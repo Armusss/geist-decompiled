@@ -321,7 +321,7 @@ extern "C" int fn_8026D428(Geom* o1, Geom* o2, int flags, ContactGeom* contact, 
     return 1;
 }
 
-int RaySphereTest(RayGeom* ray, float* sphere_pos, float radius, ContactGeom* contact, int mode);
+static int ray_sphere_helper(RayGeom* ray, float* sphere_pos, float radius, ContactGeom* contact, int mode);
 
 // 0x8026D538: ray against capsule (dCollideRayCCylinder)
 extern "C" int fn_8026D538(Geom* o1, Geom* o2, int flags, ContactGeom* contact, int skip)
@@ -442,7 +442,7 @@ extern "C" int fn_8026D538(Geom* o1, Geom* o2, int flags, ContactGeom* contact, 
     q[0] = ccyl->pos[0] + k * ccyl->rot[0 * 4 + 2];
     q[1] = ccyl->pos[1] + k * ccyl->rot[1 * 4 + 2];
     q[2] = ccyl->pos[2] + k * ccyl->rot[2 * 4 + 2];
-    return RaySphereTest(ray, q, ccyl->radius, contact, inside_ccyl);
+    return ray_sphere_helper(ray, q, ccyl->radius, contact, inside_ccyl);
 }
 
 // 0x8026DA50: ray against box (dCollideRayBox)
@@ -546,12 +546,12 @@ extern "C" int fn_8026DEAC(Geom* o1, Geom* o2, int flags, ContactGeom* contact, 
 
     contact->g1 = ray;
     contact->g2 = sphere;
-    return RaySphereTest(ray, sphere->pos, sphere->radius, contact, 0);
+    return ray_sphere_helper(ray, sphere->pos, sphere->radius, contact, 0);
 }
 
 
 // 0x8026DEE8: ray against a sphere given by centre and radius (ray_sphere_helper); mode 1 uses the exit point
-int RaySphereTest(RayGeom* ray, float* sphere_pos, float radius, ContactGeom* contact, int mode)
+static int ray_sphere_helper(RayGeom* ray, float* sphere_pos, float radius, ContactGeom* contact, int mode)
 {
     float q[3];
     q[0] = ray->pos[0] - sphere_pos[0];
@@ -1676,8 +1676,8 @@ done:
     return nr;
 }
 
-// 0x80271714: signed depth of a point inside a capsule (dGeomCCylinderPointDepth)
-extern "C" float fn_80271714(float x, float y, float z, Geom* g)
+// 0x80271714: signed depth of a point inside a capsule
+extern "C" float dGeomCCylinderPointDepth(Geom* g, float x, float y, float z)
 {
     CapsuleGeom* c = (CapsuleGeom*)g;
     float a[4];
@@ -1699,7 +1699,7 @@ extern "C" float fn_80271714(float x, float y, float z, Geom* g)
 }
 
 // 0x802718A0: reads a capsule's radius and length
-void CapsuleGetParams(Geom* g, float* radius, float* length)
+extern "C" void dGeomCCylinderGetParams(Geom* g, float* radius, float* length)
 {
     CapsuleGeom* c = (CapsuleGeom*)g;
 
@@ -1708,8 +1708,8 @@ void CapsuleGetParams(Geom* g, float* radius, float* length)
 }
 
 
-// 0x802718B4: allocates a capsule (dCreateCCylinder)
-Geom* CapsuleCreate(float radius, float length, Space* space)
+// 0x802718B4: allocates a capsule
+extern "C" Geom* dCreateCCylinder(Space* space, float radius, float length)
 {
     return new CapsuleGeom(space, radius, length);
 }
@@ -1730,8 +1730,8 @@ void CapsuleGeom::computeAABB()
     aabb[5] = pos[2] + zr;
 }
 
-// 0x802719E8: signed depth of a point inside a box (dGeomBoxPointDepth)
-float BoxPointDepth(float x, float y, float z, Geom* g)
+// 0x802719E8: signed depth of a point inside a box
+extern "C" float dGeomBoxPointDepth(Geom* g, float x, float y, float z)
 {
     BoxGeom* b = (BoxGeom*)g;
     float* R = b->rot;
@@ -1763,7 +1763,7 @@ float BoxPointDepth(float x, float y, float z, Geom* g)
 }
 
 // 0x80271AB4: reads a box's side lengths
-void BoxGetLengths(Geom* g, float* result)
+extern "C" void dGeomBoxGetLengths(Geom* g, float* result)
 {
     BoxGeom* b = (BoxGeom*)g;
 
@@ -1772,8 +1772,8 @@ void BoxGetLengths(Geom* g, float* result)
     result[2] = b->side[2];
 }
 
-// 0x80271AD0: allocates a box (dCreateBox)
-Geom* BoxCreate(float lx, float ly, float lz, Space* space)
+// 0x80271AD0: allocates a box
+extern "C" Geom* dCreateBox(Space* space, float lx, float ly, float lz)
 {
     return new BoxGeom(space, lx, ly, lz);
 }
@@ -1795,13 +1795,13 @@ void BoxGeom::computeAABB()
 }
 
 // 0x80271C90: a sphere's radius
-float SphereGetRadius(Geom* g)
+extern "C" float dGeomSphereGetRadius(Geom* g)
 {
     return ((SphereGeom*)g)->radius;
 }
 
-// 0x80271C98: allocates a sphere (dCreateSphere)
-Geom* SphereCreate(float radius, Space* space)
+// 0x80271C98: allocates a sphere
+extern "C" Geom* dCreateSphere(Space* space, float radius)
 {
     return new SphereGeom(space, radius);
 }

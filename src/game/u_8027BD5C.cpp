@@ -1,4 +1,4 @@
-// u_8027BD5C.cpp: ODE 0.5 util.cpp (0x8027BD5C-0x8027C650): dxProcessIslands (fn_8027BD5C, called by dWorldStep,
+// u_8027BD5C.cpp: ODE 0.5 util.cpp (0x8027BD5C-0x8027C650): dxProcessIslands (fn_8027BD5C, called by dWorldQuickStep,
 // with autoDisableBodies inlined) and dxStepBody (fn_8027C240: moves and rotates a body, sinc() term).
 // Split from u_80277600 on data evidence: own .sdata2 pool 0x804DA388-0x804DA3B8 (0.0f, 0.5f, 1e-4 double,
 // 1.0f, 1/6, sqrt constants 0.5/3.0 doubles, 0.0 double), again duplicating the other ODE files' constants.

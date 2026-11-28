@@ -61,9 +61,9 @@ RoomGeomData* UserGeomGetId(UserGeom* g);                  // 0x8026A374
 int RoomPortalOther(int room);                              // 0x8001A01C
 float* GeomGetPosition(Geom* g);                            // 0x8026AC58
 float* GeomGetRotation(Geom* g);                            // 0x8026AC50
-float SphereGetRadius(Geom* g);                             // 0x80271C90
-void BoxGetLengths(Geom* g, float* result);                 // 0x80271AB4
-void CapsuleGetParams(Geom* g, float* radius, float* length);  // 0x802718A0
+extern "C" float dGeomSphereGetRadius(Geom* g);                         // 0x80271C90
+extern "C" void dGeomBoxGetLengths(Geom* g, float* result);             // 0x80271AB4
+extern "C" void dGeomCCylinderGetParams(Geom* g, float* radius, float* length);  // 0x802718A0
 void MtxGetColumn(Vec3* out, const Mtx34* m, int col);            // 0x800A0238
 void Mtx34StoreTranslation(Mtx34* m, const Vec3* t);              // 0x800A0280
 
@@ -155,7 +155,7 @@ int RoomGeomCapsuleCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts,
     cy = p[1] * 419.84f;
     cz = p[2] * 419.84f;
     fn_801D7F78(&m, GeomGetRotation(o2));
-    CapsuleGetParams(o2, &radius, &length);
+    dGeomCCylinderGetParams(o2, &radius, &length);
     length *= 209.92f;
     e = length * 0.125f + length;
     radius *= 419.84f;
@@ -310,7 +310,7 @@ int RoomGeomSphereCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, 
     cx = p[0] * 419.84f;
     cy = p[1] * 419.84f;
     cz = p[2] * 419.84f;
-    r = SphereGetRadius(o2) * 419.84f;
+    r = dGeomSphereGetRadius(o2) * 419.84f;
     e = r * 0.125f + r;
     box[0] = cx - e;
     box[1] = cy - e;
@@ -437,7 +437,7 @@ int RoomGeomBoxCollide(Geom* o1, Geom* o2, int flags, ContactGeom* contacts, int
     pos.x = p[0] * 419.84f;
     pos.y = p[1] * 419.84f;
     pos.z = p[2] * 419.84f;
-    BoxGetLengths(o2, half);
+    dGeomBoxGetLengths(o2, half);
     half[0] *= 209.92f;
     half[1] *= 209.92f;
     half[2] *= 209.92f;
