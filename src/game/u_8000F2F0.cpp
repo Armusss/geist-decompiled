@@ -225,7 +225,7 @@ void fn_8000F60C(int id) {
     if (idx != 0xFFF) {
         id = idx;
     }
-    while (id > -1 && id < lbl_804D4134) {
+    while (id >= 0 && id < lbl_804D4134) {
         TexEntry* e = &lbl_804D4130[id];
         GunStateTimerTick8017BAD0((char*)e->res + 8);
         id = e->link;
@@ -288,7 +288,7 @@ void fn_8000F7E4(int id, char prio) {
     if (idx != 0xFFF) {
         id = idx;
     }
-    while (id > -1 && id < lbl_804D4134) {
+    while (id >= 0 && id < lbl_804D4134) {
         TexEntry* e = &lbl_804D4130[id];
         TexRes* r = e->res;
         r->prio = prio;
@@ -307,7 +307,7 @@ void fn_8000F874(int id) {
     if (idx != 0xFFF) {
         id = idx;
     }
-    while (id > -1 && id < lbl_804D4134) {
+    while (id >= 0 && id < lbl_804D4134) {
         TexEntry* e = &lbl_804D4130[id];
         TexRes* r = e->res;
         r->prio = 0;
@@ -343,7 +343,7 @@ int fn_8000F990(int id) {
     if (idx != 0xFFF) {
         id = idx;
     }
-    if (id > -1 && id < lbl_804D4134) {
+    if (id >= 0 && id < lbl_804D4134) {
         TexEntry* e = &lbl_804D4130[id];
         TexRes* r = e->res;
         bool ok;
