@@ -585,7 +585,7 @@ extern "C" int fn_8004A254(float dt)
 
 void PlayerInitGunState(void* p);
 void PlayerSetActionMode(void* p, int mode);
-float Fn802811A4(void);
+float MusicProgress(void);
 struct Hud;
 struct HudElem;
 void HudElemInit(Hud* hud, HudElem* elem);
@@ -611,7 +611,7 @@ extern "C" void fn_8004B2A8(void)
         m.mPlayer = p;
         p->mHandler(0x800, &m);
         if (fn_802A1D04() == 0) {
-            float v = 6800.0f * (1.0003f * Fn802811A4());
+            float v = 6800.0f * (1.0003f * MusicProgress());
             p->mUnk1500 = v;
             p->mUnk1504 = v;
             HudElemInit((Hud*)p, (HudElem*)&p->mUnk1508);
@@ -1257,12 +1257,12 @@ extern "C" int fn_80060760(PlayerViewArgs* v)
         if (p->mUnk2798 != -1) {
             OptionFov(p, &v->mFov);
         } else {
-            v->mFov = 6800.0f * (1.0003f * Fn802811A4());
+            v->mFov = 6800.0f * (1.0003f * MusicProgress());
         }
     } else if (fn_802A1D04() != 0) {
         OptionFov(p, &v->mFov);
     } else {
-        v->mFov = 6800.0f * (1.0003f * Fn802811A4());
+        v->mFov = 6800.0f * (1.0003f * MusicProgress());
     }
     return 1;
 }

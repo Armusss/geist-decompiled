@@ -145,7 +145,7 @@ int ActorPlayAnim(int handle, u32 hash, int arg);
 void ActorAimOffset2D(void* actor, float* pos, float* a, float* b);
 float OwnerValue(void* owner);
 float OwnerValue(void* owner, void* other);
-void ActorGetMatrix(Mtx34* m, void* actor);
+void ActorGetMatrix(Mtx34* m, Actor* actor);
 void EulerNormalize(Vec3* dst, Vec3* src);
 
 extern "C" {

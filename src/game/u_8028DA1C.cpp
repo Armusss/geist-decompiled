@@ -255,7 +255,7 @@ void EulerNormalize(float* a, float* b);
 void Vec3Set(float* out, float x, float y, float z);
 void MtxSetEuler(Mtx34* m, float* e);
 void PlacementToMatrix(Mtx34* m, Actor* a);
-void BoneAddRotX(Node* n, int bone, float f);
+void BoneAddRotX(void* n, int bone, float f);
 void SplineQuatRotateRamp(float f, Node* n, int a, int b, u32 key);
 void TextureLoad(short* id, int n);
 void OwnerExpireAnimActors(Actor* o);

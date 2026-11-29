@@ -167,9 +167,6 @@ void fn_800FDA10();
 void fn_800FDA90();
 void fn_800FDC48();
 void fn_800FDC78();
-void fn_800FF294(int);
-void fn_800FF530(f32);
-void fn_800FF66C();
 void fn_80100EB0(f64, void*, void*, void*, void*, void*);
 void fn_801116E4();
 void fn_80120D60();
@@ -263,6 +260,9 @@ void fn_802CEAAC(f32);
 void fn_802CEBAC();
 void fn_802CECE8();
 }
+void HudTimerClearAll();
+void HudTimerTick(f32);
+void HudDrawSlotMessages(int);
 
 // Defined later in this file.
 extern "C" {

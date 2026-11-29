@@ -17,10 +17,9 @@ int fn_80340654(void* slot);
 void fn_80340578(void* slot, u32 page);
 void* fn_803407AC(void* slot);
 void fn_8034067C(void* slot, int arg);
-void fn_80340B6C(void (*cb)(void));
+void fn_80340B6C(void (*cb)(u32));
 void fn_8028750C(void* slot);
 u32 fn_8028757C(void* slot);
-void fn_8028703C(void);
 u32 __ARGetInterruptStatus(void);
 void __ARClearInterrupt(void);
 
@@ -36,6 +35,7 @@ extern u32 lbl_804D5688;
 extern u32 lbl_804D568C;         // free pages
 extern s16* lbl_804D5690;        // per-page reference counts
 }
+void AramWritePageFromDmaBuffer(u32 page);
 
 void FatalError(const char* msg);
 void DebugPrintf(const char* format, ...);
@@ -199,4 +199,4 @@ extern "C" int fn_80286EAC(void) {
     return 0;
 }
 
-void ARAMLevelLoaded(void) { fn_80340B6C(fn_8028703C); }
+void ARAMLevelLoaded(void) { fn_80340B6C(AramWritePageFromDmaBuffer); }

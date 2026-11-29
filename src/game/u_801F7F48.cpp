@@ -188,7 +188,7 @@ extern void MtxSetEuler(Mtx34* m, Vec3* e);
 extern void MtxGetEuler(Vec3* e, Mtx34* m);
 extern void PlacementToMatrix(Actor* a, Mtx34* m);
 extern void ModelSetMatrix(int model, Mtx34* m, Pose* pose);
-extern void BoneGetMatrix(Mtx34* m, Pose* p);
+extern void BoneGetMatrix(Mtx34* m, void* p);
 extern void BoneSetMatrix(float* q, float* v);
 extern void LinkInfoInit(Mtx34* m);
 extern void EulerNormalize(Vec3* dst, Vec3* src);

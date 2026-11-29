@@ -44,8 +44,6 @@ void fn_8003BA70(s16 id, u32 arg);                                      // 0x800
 void fn_8003C308(int id);                                               // 0x8003C308
 int fn_8003C38C(int id, char* name, u32 bind, int count, void* subs, u32 arg, int unk); // 0x8003C38C
 int fn_8003C48C(char* name, u32 bind, int count, void* subs, u32 arg, int flags, int id); // 0x8003C48C
-void fn_80081D0C(char* name, int a, int b, int c);                      // 0x80081D0C
-int fn_80082874(int id, u32 handle, u32 key);                           // 0x80082874
 int fn_802810BC(u32 key);                                               // 0x802810BC
 void fn_80281124(u32 key);                                              // 0x80281124
 void fn_802A1FA0(void* p);                                              // 0x802A1FA0
@@ -57,6 +55,8 @@ void fn_801871E0(void* list, void* it);                                 // 0x801
 void* fn_80187214(void* list, void* node);                              // 0x80187214
 void fn_8018721C(void* list, void* node);                               // 0x8018721C
 }
+void AnimTrackStop(char* name, int a, int b, int c);     // 0x80081D0C
+int AnimTrackStart(int id, u32 handle, u32 key);           // 0x80082874
 void EmitterSetEnabled(u32 handle, int a);
 
 // A sub-entry of an SLT entry (0x0C bytes).

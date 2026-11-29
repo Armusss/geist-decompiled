@@ -1041,7 +1041,7 @@ extern "C" void fn_80038AE8(int a, unsigned long b, int c, int d);
 extern "C" void fn_80225CF8(void);
 void SplineSlotSetUsed(int a);
 void HuntBotSetFlag(int a);
-extern "C" void fn_800FF4E4(int a);
+void HudSlotFlagSet(int a);
 extern "C" void fn_80090390(int a, int b);
 void PlayerResetHeldSlots(void* owner);
 extern "C" void fn_8008F230(double value, int a, int b, int c);
@@ -1219,7 +1219,7 @@ unsigned long GhostPossessAttempt(GhostSlot* self) {
                 fn_80225CF8();
                 SplineSlotSetUsed(owner->unk248);
                 HuntBotSetFlag(owner->unk248);
-                fn_800FF4E4(owner->unk248);
+                HudSlotFlagSet(owner->unk248);
                 owner->unk1BA0 = owner->unk1D68;
                 fn_80090390(owner->unk7C, 0);
                 fn_80090390(owner->unkD4, 0);

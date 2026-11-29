@@ -1400,12 +1400,3 @@ void* AnimTrackBindResourceSub(void* reader) {
     *(ResNameEntry**)((char*)reader + 0xC) = entry;
     return entry;
 }
-
-// Not drafted yet (signatures unknown).
-// TODO (not drafted yet, 0x530 bytes at 0x80082118): fn_80082118
-// TODO (not drafted yet, 0X22C bytes at 0x80082648): fn_80082648
-// TODO (not drafted yet, 0XE8 bytes at 0x80082C00): fn_80082C00
-// TODO (not drafted yet, 0X1C8 bytes at 0x80082CE8): fn_80082CE8
-// TODO (not drafted yet, 0X244 bytes at 0x80082EB0): fn_80082EB0
-// TODO (not drafted yet, 0X148 bytes at 0x800830F4): fn_800830F4
-// TODO (not drafted yet, 0X124 bytes at 0x8008323C): fn_8008323C

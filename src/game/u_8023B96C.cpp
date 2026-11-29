@@ -105,10 +105,8 @@ extern "C" {
 int SendMsg(int to, int msg, void* data);
 int fn_800FD3EC(void);
 void fn_8013FCF0(int a, int b, int c);
-void fn_800FEF2C(float a, float b, float c, float d, int handle, ...);
 void fn_8013E998(u32 hash, int* out);
 void fn_801403D0(float f, int a, int b);
-void fn_800FF4E4(int a);
 void fn_80140918(void);
 void fn_801408C8(void);
 void fn_800F8ED0(void);
@@ -122,14 +120,16 @@ void fn_8010FE38(int a, int b);
 u32 fn_800FD6EC(int i);
 float* fn_800FD424(void);
 }
+void HudSlotFlagSet(int a);
+void HudMessagePush(float a, float b, float c, float d, int handle, ...);
 
 int HandleToPlayer(int handle);
 int PlayerTeam(int player);
 u32 StrFindKeySkip(u32 key);
 void StatAdd(int a, int b, int c, float v);
 float StatGet(int a, int b, int c);
-void StatSet(float v, int a, int b, int c);
-void StatRegister(float v, int a, int b, int c, void (*fn)(void*), void* p);
+void StatSet(int a, int b, int c, float v);
+void StatRegister(int a, int b, int c, float v, void (*fn)(void*), void* p);
 void TextBegin();
 void TextSetSize(int s);
 void TextSetColor(int r, int g, int b, int a);
@@ -452,7 +452,7 @@ int RulesPlayerMsg(int from, u32 key, int arg1, int arg2) {
         } else {
             u32 name = StrFindKeySkip(0xCEFFE6B);
 
-            fn_800FEF2C(1.0f, 1.0f, 1.0f, 22.0f, pb, name);
+            HudMessagePush(1.0f, 1.0f, 1.0f, 22.0f, pb, name);
         }
         sc = GetVar(arg1, 0x9BD4EF06);
         StatAdd(0xE2D6A9C0, 0, pb, -1.0f);
@@ -666,7 +666,7 @@ void RulesUpdate(float dt, Game* g) {
                     ItemColorSendMode1(i);
                     SendVar(g->handle[i], 0x640D1F4D, 0);
                 }
-                fn_800FF4E4(-1);
+                HudSlotFlagSet(-1);
                 lbl_804A28A0.fade = 5000.0f;
                 lbl_804A28A0.phase = 3;
                 m.arg = 0x1E0B3621;
@@ -757,12 +757,12 @@ void RulesStart(Game* g) {
         fn_80140918();
         RulesNop();
         for (i = 0; i < g->count; i++) {
-            StatRegister(0.0f, 0xE2D6A9C0, 0, i, 0, 0);
+            StatRegister(0xE2D6A9C0, 0, i, 0.0f, 0, 0);
         }
         i = 0;
         do {
             if ((g->mask & (4 << i)) != 0) {
-                StatRegister(0.0f, 0xE2D6A9C0, 1, i, 0, 0);
+                StatRegister(0xE2D6A9C0, 1, i, 0.0f, 0, 0);
             }
             i++;
         } while (i < 8);
@@ -821,7 +821,7 @@ void RulesEnd(Game* g) {
     fn_800F8ED0();
     fn_800B969C();
     for (i = 0; i < g->count2; i++) {
-        StatSet(0.0f, 0xE2D6A9C0, 1, i);
+        StatSet(0xE2D6A9C0, 1, i, 0.0f);
     }
     for (u32 j = 0; (int)j < fn_800A3854(); j++) {
         fn_800FC764((j & 0xFFFFFF) | 0x13000000, 0);
@@ -829,8 +829,8 @@ void RulesEnd(Game* g) {
     for (i = 0; i < g->count; i++) {
         u32 h;
 
-        StatSet(0.0f, 0x7BFB940D, 0, i);
-        StatSet(0.0f, 0xE2D6A9C0, 0, i);
+        StatSet(0x7BFB940D, 0, i, 0.0f);
+        StatSet(0xE2D6A9C0, 0, i, 0.0f);
         h = g->handle[i];
         if ((h >> 24) == 0x13) {
             int m[2];

@@ -113,7 +113,7 @@ void* FxFind(const char* name);                           // 0x80170834
 extern "C" void FxStart(void* fx, int a, int b);                     // 0x8016F390
 int GameEvent(int event, int arg);                        // 0x8007EA84
 void Fn80281424(void);                                    // 0x80281424
-float Fn802811A4(void);                                   // 0x802811A4
+float MusicProgress(void);                                   // 0x802811A4
 void TimerAdd(int id, float (*func)(void* user), void* user, float delay); // 0x8007DC5C
 int Fn800DF814(u32 key, int value);                       // 0x800DF814
 int Fn800DF3B8(u32 key, int value, u32 key2);             // 0x800DF3B8
@@ -215,6 +215,6 @@ float CollectionGhostShow(void* user) {
     index = Fn800DF3B8(0x258124CE, Fn800DF814(0x258124CE, GameEvent(0x110A6, a->flags)), 0x8829DC51);
     len = 0;
     HudMessageN(PlayerHud(player), StrGetIndex(index, &len), len, 1.0f, 1.0f, 1.0f, 15.0f);
-    player->health = 6800.0f * (1.0003f * Fn802811A4());
+    player->health = 6800.0f * (1.0003f * MusicProgress());
     return 0.0f;
 }

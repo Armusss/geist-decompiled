@@ -661,7 +661,7 @@ void MinigameSetTeam(int i, int team) {
     if (i < 0) {
         return;
     }
-    if (gMinigame.count <= i) {
+    if (i >= gMinigame.count) {
         return;
     }
     gMinigame.team[i] = team;

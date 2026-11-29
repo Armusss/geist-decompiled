@@ -130,7 +130,7 @@ extern "C" int SendMsg(int to, int msg, void* data);
 extern "C" void* memcpy(void* dst, const void* src, u32 n);
 extern "C" int fn_80127274(int flag, void* msg);
 extern "C" void fn_8013FCF0(int a0, int a1, int a2);
-extern "C" void fn_800FEF2C(float a, float b, float c, float d, int handle, ...);
+void HudMessagePush(float a, float b, float c, float d, int handle, ...);
 extern "C" void fn_801403D0(float time, int a, int b);
 extern int lbl_804D2DA8;
 
@@ -510,7 +510,7 @@ struct SplineCmdMsg {
 extern int lbl_8045E7BC[8];
 extern int lbl_8045E7DC[8];
 int OwnerGetInfo(u32 id);
-extern "C" void fn_800FF4E4(int a);
+void HudSlotFlagSet(int a);
 
 void SplineSceneUnload(SplineGroup* g);
 void SplineResetState(void);
@@ -612,7 +612,7 @@ int SplineMsg(int owner, int msg, void* p) {
             fn_8013FCF0(owner, -1, p2);
         } else {
             u32 t = StrFindKeySkip(0xceffe6b);
-            fn_800FEF2C(1.0f, 1.0f, 1.0f, 22.0f, p2, t);
+            HudMessagePush(1.0f, 1.0f, 1.0f, 22.0f, p2, t);
         }
         fn_80120C80(-1.0f, 0xe2d6a9c0, 0, p2);
         fn_80120C80(-1.0f, 0xe2d6a9c0, 1, h);
@@ -784,7 +784,7 @@ void SplineTick(float time, SplineGroup* g) {
                 *(int*)&q.result = 0;
                 SendMsg(g->ids[i], 0x41d, &q);
             }
-            fn_800FF4E4(0xffffffff);
+            HudSlotFlagSet(0xffffffff);
             lbl_8045E768.unk00 = 3;
             lbl_8045E768.unk08 = 5000.0f;
             out.a = 1;
@@ -1282,7 +1282,7 @@ int SplineEntryAttach(int owner, int a, int b) {
                 FxStart(text, 0, 0);
                 for (i = 0; i < ((SplineGroup*)owner)->count; i++) {
                     if (fn_800FD6EC(i) >> 24 == 2) {
-                        fn_800FEF2C(color[0], color[1], color[2], 22.0f, i, buf);
+                        HudMessagePush(color[0], color[1], color[2], 22.0f, i, buf);
                     }
                 }
                 text = AssetFind(0x92234d44, 0xbbd48fcc);

@@ -156,7 +156,7 @@ void ActorAnimTableSet(int count, AnimTableEntry* table, u32* lists)
 // 0x800C5190: qsort comparator for the animation table
 int AnimEntryCompare(const u32* a, const u32* b)
 {
-    return (*a >= *b) ? 1 : -1;
+    return (*a < *b) ? -1 : 1;
 }
 
 // 0x800C51AC: empty
