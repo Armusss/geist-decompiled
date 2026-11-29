@@ -466,7 +466,7 @@ extern "C" int fn_800BC01C(void* owner, Vec3* target) {
 }
 
 // NavSteerToGraph: graph-only variant of NavSteerTo.
-int NavSteerToGraph(void* owner, void* targetPos) {
+int NavSteerToGraph(Actor* owner, Vec3* targetPos) {
     Actor* actor;
     Vec3* target;
     int a, b;
