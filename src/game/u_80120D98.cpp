@@ -633,7 +633,7 @@ s32 HazardCreate(Actor* owner, s32 typeA, Vec3* vec, s32 typeB, s32 typeC, f32 p
 // spline parameters, selecting the sprite set from typeC; returns its serial
 // number. The symbol stays the placeholder fn_80122108: other units
 // (u_80285ACC, u_80247EB0) call it through extern "C" declarations of that name.
-s32 fn_80122108(Actor* owner, s32 typeA, Vec3* vec, s32 typeB, s32 typeC, f32 p1, f32 p2,
+extern "C" s32 fn_80122108(Actor* owner, s32 typeA, Vec3* vec, s32 typeB, s32 typeC, f32 p1, f32 p2,
                         f32 p3, f32 p4, f32 p5, f32 p6, f32 p7) {
     HazardSplineZone* obj = (HazardSplineZone*)VAlloc(0x4cc);
 

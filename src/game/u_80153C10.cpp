@@ -948,7 +948,7 @@ unsigned long fn_801554E0(GhostSlot* self, GhostSlot* target, int mode) {
 // active slot already possesses the target and, in the spirit world, when the
 // target does not answer the possession query; otherwise commits the
 // possession through fn_801554E0.
-unsigned long fn_80155A84(GhostSlot* self, GhostSlot* target, int mode) {
+extern "C" unsigned long fn_80155A84(GhostSlot* self, GhostSlot* target, int mode) {
     for (int i = 0; i < lbl_804D4E20; i++) {
         GhostSlot* s = lbl_803A5968[i];
         if (s->active != 0 && s->unk04 == target) {

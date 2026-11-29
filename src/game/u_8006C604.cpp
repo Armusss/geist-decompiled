@@ -373,7 +373,7 @@ void Fn8006CE5C(Player* player, int value, int index, int flags, int param5,
 
 // Stores one pending held-slot entry into both slot groups and refreshes the
 // three stream slots (name is a guess; offsets are from retail).
-void fn_8006CF44(void* owner, int value, int index, u32 flags, int param5,
+void fn_8006CF44(void* owner, int value, int index, unsigned int flags, int param5,
                  int param6, int param7)
 {
     u8* p = (u8*)owner;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""linkcheck.py [UNIT...]: report undefined symbols of compiled game objects that symbols.txt does not define.
+"""linkcheck.py [UNIT...]: report symbols of compiled game objects whose names symbols.txt does not define.
 
 For each game unit (default: every NonMatching game unit in configure.py; name units like u_80157730 to limit it),
 reads the undefined symbols of build/GITE01/src/game/UNIT.o (run `ninja` first) with powerpc-eabi-nm and prints each
@@ -10,6 +10,9 @@ one that no symbols.txt line defines, with the likely fix:
   RENAMED    an fn_/lbl_ placeholder whose address symbols.txt now names -> use the real name
   ?          nothing matches (a call the retail object does not make, or a name symbols.txt lacks)
 Each line also says whether the retail object (build/GITE01/obj/game/UNIT.o) references the suggested name.
+Functions the unit DEFINES are checked the same way (marked "def"): objdiff pairs a compiled function with the retail
+one by name, so a definition named fn_X__Fv (a C++ forward declaration) when the retail one is fn_X never matches.
+Undefined (called) names only matter for linking; relocation names do not change the match.
 Options: --all (every game unit, Matching ones too), --quiet (only units with findings)."""
 import os, re, subprocess, sys
 
@@ -33,6 +36,10 @@ def undefined(obj):
     out = subprocess.run([NM, '-u', obj], capture_output=True, text=True).stdout
     return [l.split()[-1] for l in out.splitlines() if l.strip()]
 
+def defined_text(obj):
+    out = subprocess.run([NM, '--defined-only', obj], capture_output=True, text=True).stdout
+    return [l.split()[2] for l in out.splitlines() if len(l.split()) == 3 and l.split()[1] in 'Tt']
+
 def units(all_units):
     cfg = open(os.path.join(GM, 'configure.py')).read()
     return [(m.group(2), m.group(1)) for m in re.finditer(r'Object\((\w+),\s*"game/([^"]+)\.c(?:pp)?"', cfg)
@@ -43,8 +50,11 @@ def check(unit, names, by_addr, by_base):
     if not os.path.exists(obj): return None
     tobj = os.path.join(GM, 'build/GITE01/obj/game', unit + '.o')
     retail = set(undefined(tobj)) if os.path.exists(tobj) else set()
+    rdef = set(defined_text(tobj)) if os.path.exists(tobj) else set()
     res = []
-    for u in undefined(obj):
+    refs = [(u, False) for u in undefined(obj)] + [(d, True) for d in defined_text(obj)
+                                                    if not d.startswith(('@', '__sinit_')) and '$' not in d]
+    for u, isdef in refs:
         if u in names: continue
         kind, sugg = '?', []
         m = re.match(r'(?:fn|lbl)_([0-9A-Fa-f]{8})$', u)
@@ -57,7 +67,11 @@ def check(unit, names, by_addr, by_base):
             kind, sugg = 'SIGNATURE', by_base[b]
         elif b is None and u in by_base:
             kind, sugg = 'CXX', by_base[u]
-        tag = lambda s: s + (' [retail uses]' if s in retail else '')
+        if isdef:
+            tag = lambda s: s + (' [retail defines]' if s in rdef else '')
+            kind = 'def ' + kind
+        else:
+            tag = lambda s: s + (' [retail uses]' if s in retail else '')
         res.append((u, kind, [tag(s) for s in sugg]))
     return res
 
@@ -79,7 +93,7 @@ def main():
         if not res and quiet: continue
         print(f'{unit} ({st}): {len(res)} unresolved')
         for u, kind, sugg in res:
-            print(f'  {kind:9} {u}' + (' -> ' + ', '.join(sugg[:4]) + (' ...' if len(sugg) > 4 else '') if sugg else ''))
+            print(f'  {kind:13} {u}' + (' -> ' + ', '.join(sugg[:4]) + (' ...' if len(sugg) > 4 else '') if sugg else ''))
         total += len(res)
     print(f'{total} unresolved references in {len(todo)} units')
 

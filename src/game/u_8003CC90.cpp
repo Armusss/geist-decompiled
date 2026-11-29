@@ -233,7 +233,7 @@ struct ModelEntryRaw {
 
 // Releases the data of models whose streaming slot is in the "releasing" state: converts the
 // pointers inside the model back into offsets and clears the relocation bases.
-void fn_8003CF98(void) {
+extern "C" void fn_8003CF98(void) {
     if (lbl_804D4358 != 0 && lbl_804D26D0 != 0) {
         lbl_804D4358 = 0;
         for (int i = 0; i < lbl_804D4350; i++) {

@@ -1247,14 +1247,14 @@ void HudNotifyTick(float dt) {
 }
 
 // Small wrappers: reset the notification block's helper (0x80140834) and clear it.
-void fn_8010080C(void) {
+extern "C" void fn_8010080C(void) {
     fn_80140834(0);
 }
 
-void fn_80100830(void) {
+extern "C" void fn_80100830(void) {
 }
 
-void fn_80100834(void) {
+extern "C" void fn_80100834(void) {
     memset(&lbl_8045E740, 0, 0x24);
 }
 

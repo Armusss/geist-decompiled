@@ -105,15 +105,15 @@ void* VAlloc(int size);
 void VFree(void* p);
 int ActorPlayAnim(int handle, u32 hash, int arg);
 
-int fn_801D12D8(Actor* actor, int msg, void* data, int arg);
-void fn_801D1054(Actor* actor, float dt);
-int fn_801D0E10(Actor* actor);
-void fn_801D0FCC(Actor* actor);
-void fn_801D0FC8(Actor* actor);
-void fn_801D0FC4(Actor* actor);
-void fn_801D1A48(Fire* f);
-void fn_801D1D3C(Fire* f);
-int fn_801D2114(Actor* actor, Fire* f);
+extern "C" int fn_801D12D8(Actor* actor, int msg, void* data, int arg);
+extern "C" void fn_801D1054(Actor* actor, float dt);
+extern "C" int fn_801D0E10(Actor* actor);
+extern "C" void fn_801D0FCC(Actor* actor);
+extern "C" void fn_801D0FC8(Actor* actor);
+extern "C" void fn_801D0FC4(Actor* actor);
+extern "C" void fn_801D1A48(Fire* f);
+extern "C" void fn_801D1D3C(Fire* f);
+extern "C" int fn_801D2114(Actor* actor, Fire* f);
 extern "C" int fn_801D20BC(Actor* a, FireGroup** out);
 
 ActorType lbl_803AD370 = {
@@ -243,7 +243,7 @@ extern "C" int fn_801D0C18(IVec3* pos, void (*onOut)(int arg), int arg) {
     return 1;
 }
 
-int fn_801D0E10(Actor* actor) {
+extern "C" int fn_801D0E10(Actor* actor) {
     Fire* f;
     Vec3 pos;
 
@@ -277,18 +277,18 @@ int fn_801D0E10(Actor* actor) {
 }
 
 // Ground probe callback of fn_801D0C18.
-int fn_801D0FA4(Actor* a, int* out) {
+extern "C" int fn_801D0FA4(Actor* a, int* out) {
     out[0] = a->handle;
     out[1] = ((int*)a)[3];
     out[2] = -1;
     return 1;
 }
 
-void fn_801D0FC4(Actor* actor) {}
+extern "C" void fn_801D0FC4(Actor* actor) {}
 
-void fn_801D0FC8(Actor* actor) {}
+extern "C" void fn_801D0FC8(Actor* actor) {}
 
-void fn_801D0FCC(Actor* actor) {
+extern "C" void fn_801D0FCC(Actor* actor) {
     Fire* f = (Fire*)actor->data;
     int i;
 
@@ -311,7 +311,7 @@ inline int ActorIsHidden(Actor* a) {
     return 0;
 }
 
-void fn_801D1054(Actor* actor, float dt) {
+extern "C" void fn_801D1054(Actor* actor, float dt) {
     Fire* f = (Fire*)actor->data;
     int i;
 
@@ -373,7 +373,7 @@ void fn_801D1054(Actor* actor, float dt) {
     }
 }
 
-int fn_801D12D8(Actor* self, int msg, void* data, int arg) {
+extern "C" int fn_801D12D8(Actor* self, int msg, void* data, int arg) {
     int* d = (int*)data;
     Actor* actor = (Actor*)d[0];
     Fire* f = (Fire*)actor->data;
@@ -492,7 +492,7 @@ int fn_801D12D8(Actor* self, int msg, void* data, int arg) {
 }
 
 // Leaves the fire's group; frees the group when it is empty.
-void fn_801D1A48(Fire* f) {
+extern "C" void fn_801D1A48(Fire* f) {
     FireGroup* g = f->group;
     int m0, m1, m2, m3;
 
@@ -523,7 +523,7 @@ void fn_801D1A48(Fire* f) {
 }
 
 // Joins a group of a fire nearby, or starts a new one.
-void fn_801D1D3C(Fire* f) {
+extern "C" void fn_801D1D3C(Fire* f) {
     FireGroup* g;
 
     if (f->group == 0 && fn_80212730(f->id) == -1) {
@@ -574,7 +574,7 @@ extern "C" int fn_801D20BC(Actor* a, FireGroup** out) {
 }
 
 // Creates the four particle emitters at the actor's position.
-int fn_801D2114(Actor* actor, Fire* f) {
+extern "C" int fn_801D2114(Actor* actor, Fire* f) {
     FireEmitDesc* desc;
     int i;
     float x, y, z;

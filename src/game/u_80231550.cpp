@@ -940,7 +940,7 @@ void fn_80234F88(void);
 }
 
 // Starts an async draw pass: snapshots the camera and replays the queued draw jobs.
-void fn_80234900(void) {
+extern "C" void fn_80234900(void) {
     DrawJob* j = gDrawJobs;
     int i;
     void* rd;
