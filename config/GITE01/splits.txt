@@ -1546,6 +1546,9 @@ game/u_802D1D7C.cpp:
 
 game/u_802D221C.cpp:
 	.text       start:0x802D221C end:0x802D2448
+	.rodata     start:0x8034C178 end:0x8034C1D0
+	.data       start:0x803C5350 end:0x803C5380
+	.sdata2     start:0x804DB0A0 end:0x804DB0A8
 
 game/u_802D2448.cpp:
 	.text       start:0x802D2448 end:0x802D2DD0

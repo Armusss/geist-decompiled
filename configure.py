@@ -896,7 +896,7 @@ config.libs = [
             Object(NonMatching, "game/u_802CBB44.cpp"),  # pinned
             Object(NonMatching, "game/u_802CED5C.cpp"),  # split 2026-11-29
             Object(NonMatching, "game/u_802D1D7C.cpp"),  # hash handler (split from u_802CED5C)
-            Object(NonMatching, "game/u_802D221C.cpp"),  # "Damage Area" effect type (split from u_802CED5C)
+            Object(Matching, "game/u_802D221C.cpp"),  # "Damage Area" effect type (split from u_802CED5C)
             Object(NonMatching, "game/u_802D2448.cpp"),  # "STATUE BEAM" effect type (split from u_802CED5C)
             Object(NonMatching, "game/u_802D2DD0.cpp"),  # "Statue Ammo" effect type (split from u_802CED5C)
             Object(NonMatching, "game/u_802D3090.cpp"),  # split from u_802CED5C
