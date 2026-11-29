@@ -65,7 +65,7 @@ static inline u32 AramTimerNow(void)
 }
 
 // Writes the pending 4 KB transfer buffer into the ARAM page belonging to `page`.
-extern "C" void AramWritePageFromDmaBuffer(u32 page)
+void AramWritePageFromDmaBuffer(u32 page)
 {
     void* src = fn_803407AC();
     void* irq = __RAS_OSDisableInterrupts_begin();
