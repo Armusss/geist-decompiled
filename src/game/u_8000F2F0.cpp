@@ -221,8 +221,9 @@ void fn_8000F550(short* ids, int n) {
 
 void fn_8000F60C(int id) {
     lbl_804D4144 = 1;
-    if ((id & 0xFFF) != 0xFFF) {
-        id = id & 0xFFF;
+    int idx = id & 0xFFF;
+    if (idx != 0xFFF) {
+        id = idx;
     }
     while (id > -1 && id < lbl_804D4134) {
         TexEntry* e = &lbl_804D4130[id];
@@ -283,8 +284,9 @@ void TextureLoad(short* ids, int n) {
 
 void fn_8000F7E4(int id, char prio) {
     lbl_804D4140 = 1;
-    if ((id & 0xFFF) != 0xFFF) {
-        id = id & 0xFFF;
+    int idx = id & 0xFFF;
+    if (idx != 0xFFF) {
+        id = idx;
     }
     while (id > -1 && id < lbl_804D4134) {
         TexEntry* e = &lbl_804D4130[id];
@@ -301,8 +303,9 @@ void fn_8000F7E4(int id, char prio) {
 
 void fn_8000F874(int id) {
     lbl_804D4140 = 1;
-    if ((id & 0xFFF) != 0xFFF) {
-        id = id & 0xFFF;
+    int idx = id & 0xFFF;
+    if (idx != 0xFFF) {
+        id = idx;
     }
     while (id > -1 && id < lbl_804D4134) {
         TexEntry* e = &lbl_804D4130[id];
@@ -318,10 +321,11 @@ void fn_8000F874(int id) {
 }
 
 int fn_8000F904(int id) {
-    if ((id & 0xFFF) != 0xFFF) {
-        id = id & 0xFFF;
+    int idx = id & 0xFFF;
+    if (idx != 0xFFF) {
+        id = idx;
     }
-    if (id > -1 && id < lbl_804D4134) {
+    if (id >= 0 && id < lbl_804D4134) {
         return lbl_804D4130[id].count;
     }
     return 0;
@@ -335,8 +339,9 @@ void GfxLoadTexObj(GXTexObj* obj, int map) {
 
 // Bind a texture's GX object, building it from the streamed data on first use.
 int fn_8000F990(int id) {
-    if ((id & 0xFFF) != 0xFFF) {
-        id = id & 0xFFF;
+    int idx = id & 0xFFF;
+    if (idx != 0xFFF) {
+        id = idx;
     }
     if (id > -1 && id < lbl_804D4134) {
         TexEntry* e = &lbl_804D4130[id];
@@ -521,8 +526,9 @@ void GfxSetBlendColor(u8 r, u8 g, u8 b, char a, int mode) {
 
 // Select the current texture (or none) for the next draw.
 void GfxSelectTexture(int id) {
-    if ((id & 0xFFF) != 0xFFF) {
-        id = id & 0xFFF;
+    int idx = id & 0xFFF;
+    if (idx != 0xFFF) {
+        id = idx;
     }
     if (id < 0 || id >= lbl_804D4134 || lbl_804D2604 == 0) {
         lbl_804D25CC = -1;
@@ -536,8 +542,9 @@ void GfxSelectTexture(int id) {
 }
 
 int fn_8000FECC(int id) {
-    if ((id & 0xFFF) != 0xFFF) {
-        id = id & 0xFFF;
+    int idx = id & 0xFFF;
+    if (idx != 0xFFF) {
+        id = idx;
     }
     if (id > -1 && id < lbl_804D4134) {
         return lbl_804D4130[id].unk02;
@@ -579,7 +586,7 @@ void GfxSetFlag1(int on) {
 
 // Invalidate the cached render state.
 void fn_8000FF7C() {
-    lbl_804D25C8 = -10000;
+    lbl_804D25C8 = -9999;
     fn_801D8FC8();
 }
 
@@ -593,8 +600,9 @@ void GfxAdvanceTimer(float f) {
 }
 
 u32 fn_80010000(int id) {
-    if ((id & 0xFFF) != 0xFFF) {
-        id = id & 0xFFF;
+    int idx = id & 0xFFF;
+    if (idx != 0xFFF) {
+        id = idx;
     }
     if (id < lbl_804D4134) {
         return lbl_804D4130[id].flags;
@@ -611,18 +619,20 @@ void TextureReleaseAll() {
 }
 
 void fn_800102C8(int id, u32 v) {
-    if ((id & 0xFFF) != 0xFFF) {
-        id = id & 0xFFF;
+    int idx = id & 0xFFF;
+    if (idx != 0xFFF) {
+        id = idx;
     }
-    if (lbl_804D4134 <= id) {
+    if (id >= lbl_804D4134) {
         return;
     }
     lbl_804D4130[id].flags2 = v;
 }
 
 u32 fn_800102F8(int id) {
-    if ((id & 0xFFF) != 0xFFF) {
-        id = id & 0xFFF;
+    int idx = id & 0xFFF;
+    if (idx != 0xFFF) {
+        id = idx;
     }
     if (id < lbl_804D4134) {
         return lbl_804D4130[id].flags2;
@@ -674,8 +684,9 @@ void TextureSystemInit() {
 
 // Simpler variant of fn_80010448: always flushes the cached state.
 int fn_80010330(int id, int alpha) {
-    if ((id & 0xFFF) != 0xFFF) {
-        id = id & 0xFFF;
+    int idx = id & 0xFFF;
+    if (idx != 0xFFF) {
+        id = idx;
     }
     if (lbl_804D4130 == 0) {
         lbl_804D25C8 = -3;
