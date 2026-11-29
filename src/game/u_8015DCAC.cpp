@@ -458,8 +458,7 @@ void WeaponState13Enter(Actor* a) {
     fn_80050EB0(a);
     host = PlayerInHost(a);
     weapon = a->weapon;
-    hd = a->hosts[host];
-    a->anim = fn_800A1BC8(hd->set, hd->aim, sWeaponNodes[13].actions[weapon], 0, 0);
+    a->anim = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->aim, sWeaponNodes[13].actions[weapon], 0, 0);
     a->animMode = 80;
     if (a->bone == -1) {
         chain = 8;
@@ -469,13 +468,7 @@ void WeaponState13Enter(Actor* a) {
             chain = 8;
         }
     }
-    if (a->flags & 0x80000) {
-        hd = a->hosts[host];
-        a->anim2 = fn_800A1BC8(hd->set, hd->run, sWeaponNodes[13].actions[weapon], chain * 2, 0);
-    } else {
-        hd = a->hosts[host];
-        a->anim2 = fn_800A1BC8(hd->set, hd->walk, sWeaponNodes[13].actions[weapon], chain * 2, 0);
-    }
+    a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->walk, sWeaponNodes[13].actions[weapon], chain * 2, 0);
     a->msgHandler2 = WeaponMsg;
     a->animMode2 = 80;
 }
@@ -490,34 +483,26 @@ void WeaponState11Update(Actor* a, float dt) {
 }
 
 void WeaponState11Enter(Actor* a) {
-    int r1;
-    int r2;
-    int host;
-    int weapon;
-
-    Query(&r1, a->handle, 0x41E, 0x2DA8293C);
-    Query(&r2, a->handle, 0x41E, 0xDFF3097A);
+    int id1;
+    int id2;
+    int idx;
+    int v;
+    int r;
+    Query(&id1, a->handle, 0x41E, 0x2DA8293C);
+    Query(&id2, a->handle, 0x41E, 0xDFF3097A);
     fn_80048BA8(a, a->buf, 1);
-    Fn800F7F5C(r1, r2, 0xBC78F550, fn_800498D0(a), a->buf, a->speed);
-    host = PlayerInHost(a);
-    weapon = a->weapon;
-    a->anim = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->aim, sWeaponNodes[11].actions[weapon], 0, 0);
+    Fn800F7F5C(id1, id2, 0xBC78F550, fn_800498D0(a), a->buf, a->speed);
+    idx = PlayerInHost(a);
+    v = a->weapon;
+    a->anim = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->aim, sWeaponNodes[11].actions[v], 0, 0);
     a->msgHandler = WeaponMsg;
-    a->animMode = 17;
-    if (a->flags & 0x80000) {
-        a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->run, sWeaponNodes[11].actions[weapon], 0, 0);
-        if (a->anim2 == fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->run, sWeaponNodes[3].actions[weapon], 0, 0)) {
-            a->animMode2 = 1;
-        } else {
-            a->animMode2 = 17;
-        }
+    a->animMode = 0x11;
+    a->anim2 = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->walk, sWeaponNodes[11].actions[v], 0, 0);
+    r = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->walk, sWeaponNodes[3].actions[v], 0, 0);
+    if (a->anim2 == r) {
+        a->animMode2 = 1;
     } else {
-        a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->walk, sWeaponNodes[11].actions[weapon], 0, 0);
-        if (a->anim2 == fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->walk, sWeaponNodes[3].actions[weapon], 0, 0)) {
-            a->animMode2 = 1;
-        } else {
-            a->animMode2 = 17;
-        }
+        a->animMode2 = 0x11;
     }
 }
 
@@ -531,34 +516,23 @@ void WeaponState10Update(Actor* a, float dt) {
 }
 
 void WeaponState10Enter(Actor* a) {
-    int r1;
-    int r2;
-    int host;
-    int weapon;
-
-    Query(&r1, a->handle, 0x41E, 0x2DA8293C);
-    Query(&r2, a->handle, 0x41E, 0xDFF3097A);
+    int id1;
+    int id2;
+    Query(&id1, a->handle, 0x41E, 0x2DA8293C);
+    Query(&id2, a->handle, 0x41E, 0xDFF3097A);
     fn_80048BA8(a, a->buf, 1);
-    Fn800F7F5C(r1, r2, 0x8FDD7599, fn_800498D0(a), a->buf, a->speed);
-    host = PlayerInHost(a);
-    weapon = a->weapon;
-    a->anim = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->aim, sWeaponNodes[10].actions[weapon], 0, 0);
+    Fn800F7F5C(id1, id2, 0x8FDD7599, fn_800498D0(a), a->buf, a->speed);
+    int idx = PlayerInHost(a);
+    int v = a->weapon;
+    a->anim = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->aim, sWeaponNodes[10].actions[v], 0, 0);
     a->msgHandler = WeaponMsg;
-    a->animMode = 17;
-    if (a->flags & 0x80000) {
-        a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->run, sWeaponNodes[10].actions[weapon], 0, 0);
-        if (a->anim2 == fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->run, sWeaponNodes[3].actions[weapon], 0, 0)) {
-            a->animMode2 = 1;
-        } else {
-            a->animMode2 = 17;
-        }
+    a->animMode = 0x11;
+    a->anim2 = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->walk, sWeaponNodes[10].actions[v], 0, 0);
+    int r = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->walk, sWeaponNodes[3].actions[v], 0, 0);
+    if (a->anim2 == r) {
+        a->animMode2 = 1;
     } else {
-        a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->walk, sWeaponNodes[10].actions[weapon], 0, 0);
-        if (a->anim2 == fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->walk, sWeaponNodes[3].actions[weapon], 0, 0)) {
-            a->animMode2 = 1;
-        } else {
-            a->animMode2 = 17;
-        }
+        a->animMode2 = 0x11;
     }
 }
 
@@ -576,23 +550,16 @@ void WeaponState9Update(Actor* a, float dt) {
 }
 
 void WeaponState9Enter(Actor* a) {
-    int r2;
-    int host;
-    int weapon;
-
-    Query(&r2, a->handle, 0x41E, 0xDFF3097A);
-    host = PlayerInHost(a);
-    weapon = a->weapon;
-    a->anim = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->aim, sWeaponNodes[9].actions[weapon], 0, 0);
+    int id;
+    Query(&id, a->handle, 0x41E, 0xDFF3097A);
+    int idx = PlayerInHost(a);
+    int v = a->weapon;
+    a->anim = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->aim, sWeaponNodes[9].actions[v], 0, 0);
     a->msgHandler = WeaponMsg;
-    a->animMode = 16;
-    if (a->flags & 0x80000) {
-        a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->run, sWeaponNodes[9].actions[weapon], 0, 0);
-    } else {
-        a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->walk, sWeaponNodes[9].actions[weapon], 0, 0);
-    }
-    a->animMode2 = 16;
-    lbl_804D2F74 = fn_800F7994(r2, 0x9D1C245C);
+    a->animMode = 0x10;
+    a->anim2 = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->walk, sWeaponNodes[9].actions[v], 0, 0);
+    a->animMode2 = 0x10;
+    lbl_804D2F74 = fn_800F7994(id, 0x9D1C245C);
     FxStart((void*)lbl_804D2F74, 0, 0);
 }
 
@@ -611,25 +578,13 @@ void WeaponState8Update(Actor* a, float dt) {
 }
 
 void WeaponState8Enter(Actor* a) {
-    int r2;
-    int host;
-    int weapon;
-
-    Query(&r2, a->handle, 0x41E, 0xDFF3097A);
-    host = PlayerInHost(a);
-    weapon = a->weapon;
-    a->anim = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->aim, sWeaponNodes[8].actions[weapon], 0, 0);
+    int idx = PlayerInHost(a);
+    int v = a->weapon;
+    a->anim = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->aim, sWeaponNodes[8].actions[v], 0, 0);
     a->msgHandler = WeaponMsg;
-    a->animMode = 1;
-    if (a->flags & 0x80000) {
-        a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->run, sWeaponNodes[8].actions[weapon], 0, 0);
-    } else {
-        a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->walk, sWeaponNodes[8].actions[weapon], 0, 0);
-    }
-    a->msgHandler2 = 0;
-    a->animMode2 = 1;
-    lbl_804D2F78 = fn_800F7994(r2, 0x6E56393C);
-    fn_8016F120((void*)lbl_804D2F78, a->pos);
+    a->animMode = 0x11;
+    a->anim2 = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->walk, sWeaponNodes[8].actions[v], 0, 0);
+    a->animMode2 = 0x11;
 }
 
 void WeaponState5Update(Actor* a, float dt) {
@@ -697,37 +652,14 @@ void WeaponAimUpdate(Actor* a, float dt) {
 }
 
 void WeaponAimEnter(Actor* a) {
-    int weapon;
-    int r1;
-    int r2;
-    int host;
-    int empty;
-    int r;
-
-    Query(&r1, a->handle, 0x41E, 0x2DA8293C);
-    Query(&r2, a->handle, 0x41E, 0xDFF3097A);
-    host = PlayerInHost(a);
-    weapon = a->weapon;
-    r = Fn800F7DEC(r1, r2, 0x0020EE36, fn_800498D0(a), 0);
-    empty = 0;
-    if (r == 0xC0BECF7E || r == 0x11D2C025) {
-        empty = 1;
-    }
-    a->anim = -1;
-    while (a->anim == -1) {
-        a->anim = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->aim, sWeaponNodes[3].actions[weapon], empty, 0);
-        a->msgHandler = WeaponMsg;
-        a->animMode = 1;
-        if (a->anim == -1 && empty) {
-            empty = 0;
-        }
-    }
-    if (a->flags & 0x80000) {
-        a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->run, sWeaponNodes[3].actions[weapon], 0, 0);
-    } else {
-        a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->walk, sWeaponNodes[3].actions[weapon], 0, 0);
-    }
+    int idx = PlayerInHost(a);
+    int v = a->weapon;
+    a->anim = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->aim, sWeaponNodes[3].actions[v], 0, 0);
+    a->msgHandler = WeaponMsg;
+    a->animMode = 1;
+    a->anim2 = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->walk, sWeaponNodes[3].actions[v], 0, 0);
     a->animMode2 = 1;
+    DashUpdate(a);
 }
 
 void WeaponSignal(Actor* a) {
@@ -744,23 +676,16 @@ void WeaponIdleUpdate(Actor* a, float dt) {
 }
 
 void WeaponFireEnter(Actor* a) {
-    int r2;
-    int host;
-    int weapon;
-
-    Query(&r2, a->handle, 0x41E, 0xDFF3097A);
-    host = PlayerInHost(a);
-    weapon = a->weapon;
-    a->anim = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->aim, sWeaponNodes[2].actions[weapon], 0, 0);
-    a->animMode = 16;
+    int id;
+    Query(&id, a->handle, 0x41E, 0xDFF3097A);
+    int idx = PlayerInHost(a);
+    int v = a->weapon;
+    a->anim = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->aim, sWeaponNodes[2].actions[v], 0, 0);
+    a->animMode = 0x10;
     a->msgHandler = WeaponMsg;
-    if (a->flags & 0x80000) {
-        a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->run, sWeaponNodes[2].actions[weapon], 0, 0);
-    } else {
-        a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->walk, sWeaponNodes[2].actions[weapon], 0, 0);
-    }
-    a->animMode2 = 16;
-    lbl_804D2F70 = fn_800F7994(r2, 0xAFEF562B);
+    a->anim2 = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->walk, sWeaponNodes[2].actions[v], 0, 0);
+    a->animMode2 = 0x10;
+    lbl_804D2F70 = fn_800F7994(id, 0xAFEF562B);
     FxStart((void*)lbl_804D2F70, 0, 0);
 }
 
@@ -821,44 +746,23 @@ void WeaponWalkUpdate(Actor* a, float dt) {
 }
 
 void WeaponThrowEnter(Actor* a) {
-    int r1;
-    int r2;
-    int host;
-    int r;
-    int walk;
-
-    Query(&r1, a->handle, 0x41E, 0x2DA8293C);
-    Query(&r2, a->handle, 0x41E, 0xDFF3097A);
-    r = Fn800F7DEC(r1, r2, 0x0020EE36, fn_800498D0(a), 0);
-    if (r == 0xC0BECF7E || r == 0x11D2C025) {
-        a->variant = 2;
-    } else if (rand() / 32767.0f >= 0.5f) {
+    if ((float)rand() / 32767.0f >= 0.5f) {
         a->variant = 0;
     } else {
         a->variant = 1;
     }
-    host = PlayerInHost(a);
-    a->anim = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->aim, sWeaponNodes[0].actions[0], a->variant, 0);
+    int idx = PlayerInHost(a);
+    a->anim = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->aim, sWeaponNodes[0].actions[0], a->variant, 0);
     if (a->anim == -1) {
         a->variant = 0;
-        a->anim = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->aim, sWeaponNodes[0].actions[0], a->variant, 0);
+        a->anim = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->aim, sWeaponNodes[0].actions[0], a->variant, 0);
     }
     a->msgHandler = WeaponMsg;
     a->animMode = 1;
-    {
-        HostData* h = a->hosts[host];
-        int set = h->set;
-
-        if (a->flags & 0x80000) {
-            walk = h->run;
-        } else {
-            walk = h->walk;
-        }
-        a->anim2 = fn_800A1BC8(set, walk, sWeaponNodes[0].actions[0], a->variant, 0);
-    }
+    a->anim2 = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->walk, sWeaponNodes[0].actions[0], a->variant, 0);
     if (a->anim2 == -1) {
         a->variant = 0;
-        a->anim2 = fn_800A1BC8(a->hosts[host]->set, walk, sWeaponNodes[0].actions[0], a->variant, 0);
+        a->anim2 = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->walk, sWeaponNodes[0].actions[0], a->variant, 0);
     }
     a->msgHandler2 = WeaponMsg;
     a->animMode2 = 1;
