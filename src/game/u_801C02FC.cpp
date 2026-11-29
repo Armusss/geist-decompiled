@@ -138,7 +138,7 @@ int ModelBoneName(int model, int bone);                         // 0x80018B44
 int ModelBoneNodeChain(int model, int name, int* chain, int count); // 0x80018814
 int OwnerId(Owner* o);                                          // 0x800A3A40
 int ActorPlayAnim(int owner, u32 anim, int arg);                // 0x800C5654
-int AnimBankGetSetCount(int a, int b, u32 anim);                // 0x800A1AC4
+int AnimBankGetSetCount(int a, int b, int anim);                // 0x800A1AC4
 Actor* GetPlayer(void);                                         // 0x80049948
 int ActorAnimState(int owner, u32 anim);                        // 0x800C5028
 int AssetFind(u32 bank, u32 name);                              // 0x8007EB34

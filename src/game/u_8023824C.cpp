@@ -4,7 +4,7 @@
 #include "game/types.h"
 
 typedef unsigned char u8;
-typedef unsigned int u32;
+typedef unsigned long u32;
 typedef int s32;
 
 // From a shared header: names of the ghost actions (the table itself is unused here). It opens this
