@@ -2936,7 +2936,7 @@ extern "C" void fn_80022D98(AgentSlot* agent, int value);
 extern "C" void fn_80022E8C(AgentSlot* agent);
 extern "C" int fn_800B26B8(AgentSlot* agent);
 extern "C" int fn_800B22F8(AgentSlot* agent);
-extern "C" void fn_80082118(unsigned int handle, int a, int b, int c);
+int AnimTrackAnimate(int actor, int model, int count, void* out);
 extern "C" void* fn_8003AA9C(int a, int b, int c);
 extern "C" void* fn_8003A1F0(int a, int b, void* c);
 extern "C" void fn_800FC764(unsigned int handle, int value);
@@ -3308,7 +3308,7 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
         // Reset path: rebuild the placement from the agent's integer position.
         agent->f138 = dt;
         handle = AgentLiveHandle(agent->id);
-        fn_80082118(handle, agent->fCC, agent->fD0, agent->fF0);
+        AnimTrackAnimate(handle, agent->fCC, agent->fD0, (void*)agent->fF0);
         place = fn_8003AA9C(agent->fCC, 0, 0);
         place = fn_8003A1F0(agent->fCC, agent->fF0, place);
         PlacementToMatrix((Mtx34*)(void*)agent, (PlaceF*)place);

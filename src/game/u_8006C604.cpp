@@ -936,7 +936,7 @@ void SplineQuatRotateRamp(float value, float* anim, int boneA, int boneB,
 void SplineQuatRotateRange(float value, float* anim, int boneA, int boneB,
                            unsigned long owner);
 
-extern "C" int fn_80082118(int, int, int, int);
+int AnimTrackAnimate(int actor, int model, int count, void* out);
 extern "C" int fn_8003A1F0(int, int, int);
 extern "C" void fn_8009F63C(void*, void*);
 extern "C" void fn_8009F44C(void*, void*, void*);
@@ -987,7 +987,7 @@ void PlayerUpdateGunMotion(float dt, void* owner)
         char* anim;
         int place;
 
-        fn_80082118(handle, *(int*)(p + 0x58), boneCount, *(int*)(p + 0x140C));
+        AnimTrackAnimate(handle, *(int*)(p + 0x58), boneCount, *(void**)(p + 0x140C));
         anim = ModelAnimate(*(int*)(p + 0x58), 0, 0);
         place = fn_8003A1F0(*(int*)(p + 0x58), *(int*)(p + 0x140C), (int)anim);
         PlacementToMatrix((Mtx34*)p, (PlaceF*)place);
@@ -1322,8 +1322,8 @@ void PlayerModelAnimUpdate(float dt, void* owner)
         u8 msg[0x10];
 
         boneCount = ModelBoneCount(*(int*)(p + 0x54));
-        fn_80082118(*(int*)(p + 0x38), *(int*)(p + 0x54), boneCount,
-                    *(int*)(p + 0x1400));
+        AnimTrackAnimate(*(int*)(p + 0x38), *(int*)(p + 0x54), boneCount,
+                    *(void**)(p + 0x1400));
         if (PlayerInHost((Actor*)p) == 0)
         {
             *(int*)(msg + 4) = AssetFind(0xD9044CBB, 0x50EC64DA);
