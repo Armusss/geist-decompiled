@@ -46,7 +46,7 @@ int fn_800FD3EC(void);                                        // 0x800FD3EC
 extern "C" void* fn_800FD424(void);                                      // 0x800FD424
 extern "C" u32 fn_800FD6EC(int i);                                       // 0x800FD6EC
 void fn_800FD424_alt(void);                                   // unused placeholder
-extern "C" void fn_800FF4E4(int a);                                      // 0x800FF4E4
+void HudSlotFlagSet(int a);                                      // 0x800FF4E4
 void fn_80101F00(int a);                                      // 0x80101F00
 void fn_8010FE38(int a);                                      // 0x8010FE38
 void fn_8010FE64(int a);                                      // 0x8010FE64
@@ -533,7 +533,7 @@ void HuntBotUpdate(HuntScreen* screen, float dt) {
                 q.unk8 = 0;
                 SendMsg(h, 0x41D, &q);
             }
-            fn_800FF4E4(-1);
+            HudSlotFlagSet(-1);
             lbl_8046D5B8.state = 3;
             lbl_8046D5B8.timer = 5000.0f;
             {

@@ -49,7 +49,6 @@ struct GhostHintDrawParams {
 };
 
 extern "C" {
-void fn_800FF530(void);
 void fn_8009F7A8(void* obj, void* vec);
 void fn_800C6900(int handle);
 int fn_800C6AE8(void* obj, int a, int b, int c);
@@ -64,6 +63,7 @@ void fn_800C6664(int handle);
 void fn_80009E10(void);
 void fn_80008F64(void);
 }
+void HudTimerTick(void);
 void ModelFreeIds(short* ids, int count);
 
 // Model interface (definitions live in the model unit).
@@ -138,7 +138,7 @@ void GhostHintUpdate(float dt)
         break;
     case 2:
         lbl_804D5128 -= dt;
-        fn_800FF530();
+        HudTimerTick();
         if (lbl_804D5128 <= 0.0f) {
             lbl_804D5128 = 0.0f;
             lbl_804D5124 = 3;
@@ -146,7 +146,7 @@ void GhostHintUpdate(float dt)
         break;
     case 3:
         lbl_804D3060 += 55.0f * dt;
-        fn_800FF530();
+        HudTimerTick();
         if (lbl_804D3060 >= 15000.0f) {
             lbl_804D3060 = 15000.0f;
             lbl_804D5124 = 0;

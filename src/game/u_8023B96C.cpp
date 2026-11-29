@@ -105,10 +105,8 @@ extern "C" {
 int SendMsg(int to, int msg, void* data);
 int fn_800FD3EC(void);
 void fn_8013FCF0(int a, int b, int c);
-void fn_800FEF2C(float a, float b, float c, float d, int handle, ...);
 void fn_8013E998(u32 hash, int* out);
 void fn_801403D0(float f, int a, int b);
-void fn_800FF4E4(int a);
 void fn_80140918(void);
 void fn_801408C8(void);
 void fn_800F8ED0(void);
@@ -122,6 +120,8 @@ void fn_8010FE38(int a, int b);
 u32 fn_800FD6EC(int i);
 float* fn_800FD424(void);
 }
+void HudSlotFlagSet(int a);
+void HudMessagePush(float a, float b, float c, float d, int handle, ...);
 
 int HandleToPlayer(int handle);
 int PlayerTeam(int player);
@@ -452,7 +452,7 @@ int RulesPlayerMsg(int from, u32 key, int arg1, int arg2) {
         } else {
             u32 name = StrFindKeySkip(0xCEFFE6B);
 
-            fn_800FEF2C(1.0f, 1.0f, 1.0f, 22.0f, pb, name);
+            HudMessagePush(1.0f, 1.0f, 1.0f, 22.0f, pb, name);
         }
         sc = GetVar(arg1, 0x9BD4EF06);
         StatAdd(0xE2D6A9C0, 0, pb, -1.0f);
@@ -666,7 +666,7 @@ void RulesUpdate(float dt, Game* g) {
                     ItemColorSendMode1(i);
                     SendVar(g->handle[i], 0x640D1F4D, 0);
                 }
-                fn_800FF4E4(-1);
+                HudSlotFlagSet(-1);
                 lbl_804A28A0.fade = 5000.0f;
                 lbl_804A28A0.phase = 3;
                 m.arg = 0x1E0B3621;

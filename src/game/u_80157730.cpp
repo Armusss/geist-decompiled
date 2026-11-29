@@ -141,9 +141,6 @@ void fn_800FDA10();
 void fn_800FDA90();
 void fn_800FDC48();
 void fn_800FDC78();
-void fn_800FF294(int);
-void fn_800FF530(f32);
-void fn_800FF66C();
 void fn_801116E4();
 void fn_8013ECCC();
 void fn_8016F120(int, void*);
@@ -223,6 +220,9 @@ void fn_802CEAAC(f32);
 void fn_802CEBAC();
 void fn_802CECE8();
 }
+void HudTimerClearAll();
+void HudTimerTick(f32);
+void HudDrawSlotMessages(int);
 
 // Defined later in this file.
 extern "C" {
@@ -694,7 +694,7 @@ void fn_8015779C(f32 dt, int mode, int view, int flag) {
             fn_80215A24();
         }
         if (lbl_804D2F28 != 0 && gCamLetterbox == 0) {
-            fn_800FF294(view);
+            HudDrawSlotMessages(view);
             fn_800FD924(view);
             fn_800499E8(dt, view);
             fn_8007F064(2, view);
@@ -703,7 +703,7 @@ void fn_8015779C(f32 dt, int mode, int view, int flag) {
     case 1:
         if (lbl_804D2F28 != 0) {
             if (gCamLetterbox != 0) {
-                fn_800FF294(0);
+                HudDrawSlotMessages(0);
                 fn_800FD924(0);
                 fn_800499E8(dt, 0);
                 fn_8007F064(2, 0);
@@ -747,7 +747,7 @@ void fn_801581DC(f32 dt) {
     fn_8017E288(dt);
     GhostShotUpdateAll(dt);
     fn_802CEAAC(dt);
-    fn_800FF530(dt);
+    HudTimerTick(dt);
     fn_80200650(dt);
     fn_800FD998(dt);
     GhostsTick(dt);
@@ -857,7 +857,7 @@ void fn_8015860C() {
     fn_8028A8D4();
     StatReset();
     fn_801868AC();
-    fn_800FF66C();
+    HudTimerClearAll();
     fn_800FDC78();
     GhostSystemReset();
     fn_801764F0();

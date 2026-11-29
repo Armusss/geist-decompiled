@@ -78,7 +78,7 @@ int fn_80015B64(int a, void* b, void* c);                       // 0x80015B64
 extern "C" int SendMsg(int to, int msg, void* data);            // 0x800265D4
 extern "C" void* fn_800C9414(void);                                        // 0x800C9414
 int VarEventInt(int a, u32 ev);                                 // 0x800DEF3C
-extern "C" void fn_800FF294(void);                                         // 0x800FF294
+void HudDrawSlotMessages(void);                                         // 0x800FF294
 extern "C" void fn_80190018(short v);                                      // 0x80190018
 struct Actor;
 Actor* GetPlayer(void);                                         // 0x80049948
@@ -576,6 +576,6 @@ void SoundPlay(u32 id) {
 int GhostShotExit(void) {
     fn_80190018(lbl_804D5122);
     PlayerHud(GetPlayer());
-    fn_800FF294();
+    HudDrawSlotMessages();
     return 1;
 }
