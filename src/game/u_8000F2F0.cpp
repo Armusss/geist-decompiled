@@ -32,7 +32,7 @@ struct StreamEntry;
 struct TexSlot {
     int tex;            // 0x00
     int pending;        // 0x04
-    short state;        // 0x08: 0 free, 1 queued, 2 requested, 3 releasing
+    u16 state;          // 0x08: 0 free, 1 queued, 2 requested, 3 releasing
     short pad0A;
     int pad0C;
     int size;           // 0x10
