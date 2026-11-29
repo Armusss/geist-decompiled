@@ -334,7 +334,7 @@ void GfxFbSave(int keep) {
     gFbD = 0;
 }
 
-// 0x80115EE0: allocate the frame buffer pool (kept as fn_80115EE0 in symbols.txt: called elsewhere).
+// 0x80115EE0: allocate the frame buffer pool.
 void GfxFbInit(void) {
     gFbBase = fn_802869DC(0x14A000);
     gFbBase2 = gFbBase + 0xA5000;

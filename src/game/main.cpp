@@ -31,7 +31,6 @@ void fn_80170C28(void);
 void fn_80005A64(float dt);
 void fn_80170AA4(void);
 void fn_8000B604(int arg);
-void fn_80115EE0(void);
 void fn_80288C9C(void);
 void fn_80088574(void);
 void fn_80170B14(int arg);
@@ -56,6 +55,7 @@ float fn_800A1394(float x);
 const char* fn_80086B9C(const char* level, int* arg);
 void fn_800880D0(void);
 }
+void GfxFbInit(void);
 void PadManagerInit(void);
 void PadUpdateAll(float dt);
 int PadActiveChannelMask(void);
@@ -247,7 +247,7 @@ int main(int argc, char** argv) {
         }
         restart = 1;
     }
-    fn_80115EE0();
+    GfxFbInit();
     fn_80288C9C();
     SAMAllocBuffers();
     sAppInit();

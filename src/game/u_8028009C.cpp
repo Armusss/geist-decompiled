@@ -485,18 +485,17 @@ void fn_80281124(int key) {
 }
 
 // Fraction (0..1+) of the music tracks heard.
-double MusicProgress(void) {
-    float base = 1.0f;
+float MusicProgress(void) {
     if (gMusicBits != NULL) {
-        u32 pct;
-        if (gMusicBits == NULL || gMusicTotal == 0) {
-            pct = 0;
-        } else {
+        int pct;
+        if (gMusicBits != NULL && gMusicTotal != 0) {
             pct = (BitsetCount(gMusicBits, gMusicCount, 1) * 100) / gMusicTotal;
+        } else {
+            pct = 0;
         }
-        base = base + (float)(int)pct / 100.0f;
+        return 1.0f + (float)pct / 100.0f;
     }
-    return base;
+    return 1.0f;
 }
 
 // Is movie `key` unlocked?
