@@ -6,22 +6,38 @@ register/scheduling-only near-misses. It never decides what goes into src/: a wi
 source by hand and verified with the real build (rules in fullmatch.task.md still apply: no compiler/flag
 changes, no fake matches, nothing invented).
 
-Locations (outside the repo):
-- tool: `~/geist-work/tools/decomp-permuter` (upstream, unmodified), Python: `~/geist-work/tools/permuter-venv/bin/python`
-- harness: `~/geist-work/tools/permuter-harness/` (`mkperm.py`, `objdump.py`, `verify.sh`), run dirs in `runs/UNIT.FUNC/`
+Locations:
+- tool: `~/geist-work/tools/decomp-permuter` (upstream, unmodified, outside the repo; `$GEIST_PERMUTER`),
+  Python: `~/geist-work/tools/permuter-venv/bin/python`
+- harness (in the repo): `tools/matching/permuter/` (`pick.py`, `mkperm.py`, `objdump.py`, `verify.sh`, README);
+  run dirs in `build/permuter/UNIT.FUNC/` (`$GEIST_PERMUTER_RUNS`)
 
 ## How to run
 
     P=~/geist-work/tools/permuter-venv/bin/python
     cd <worktree>                      # its build must be up to date (ninja)
-    $P ~/geist-work/tools/permuter-harness/mkperm.py u_8029A5E4 fn_8029AC60 [--helpers InlineFn,...]
-    cd ~/geist-work/tools/permuter-harness/runs/u_8029A5E4.fn_8029AC60
+    python3 tools/matching/permuter/pick.py | head -40       # candidates (see "Picking candidates")
+    $P tools/matching/permuter/mkperm.py u_8029A5E4 fn_8029AC60 [--helpers InlineFn,...]
+    cd build/permuter/u_8029A5E4.fn_8029AC60
     timeout 900 $P ~/geist-work/tools/decomp-permuter/permuter.py -j2 --best-only --stop-on-zero .
     # improvements land in output-SCORE-N/source.c (+ diff.txt); read them, port by hand, then:
-    ~/geist-work/tools/permuter-harness/verify.sh <worktree> u_8029A5E4    # ninja + udiff + asm_guard
+    tools/matching/permuter/verify.sh . u_8029A5E4         # ninja + udiff + asm_guard
 
 Always run with `timeout`, and kill only your own runs by PID. FUNC is the symbols.txt name; a mangled
 name (`Foo__FPv`) is looked up as `Foo` in the source. Member functions are not supported.
+
+## Picking candidates (pick.py)
+
+`pick.py` lists the functions of src/game units with 1..40 differing slots (mdiff's count) and splits them:
+- by kind: `r` same instruction, other registers; `o` other instruction or order; `i` only an immediate
+  differs (a constant or field offset: fix the source fact by hand); `d` only the relocated part differs
+  (SDA vs absolute, symbol section/size: a data/linkage question). Rows with only `i`/`d` are hidden.
+- by origin: a probe compiles the unit's `-EP` output as one file with the unit's flags plus `-sym on` and
+  checks that its code equals the ninja build. mwcc's line table puts inlined code on the caller's line, so a
+  differing instruction counts as inlined when its statement (or the previous one: the scheduler mixes
+  neighbours) calls a function whose body the file or a header defines and that line has no `bl` to it.
+  This reproduces the first runs below (VecScaleTo, Count/Begin, PropSpawn, AnimRecSetResetItems).
+Order: codegen diffs first, 100% own-body, free functions, fewest diffs. `--all` shows everything.
 
 ## What mkperm.py builds
 
