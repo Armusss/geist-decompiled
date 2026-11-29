@@ -643,7 +643,11 @@ config.libs = [
             Object(NonMatching, "game/u_800E48A0.cpp"),  # split from u_800E1B5C
             Object(NonMatching, "game/u_800E7E20.cpp"),  # split from u_800E1B5C
             Object(Matching, "game/u_800E9418.cpp"),  # guess
-            Object(NonMatching, "game/u_800EB1B8.cpp"),  # guess
+            Object(NonMatching, "game/u_800EB1B8.cpp"),  # effect type registry ("NULL" type, def array)
+            Object(NonMatching, "game/u_800EBBB8.cpp"),  # split from u_800EB1B8
+            Object(NonMatching, "game/u_800ED6C0.cpp"),  # "OVERUNDER" effect type (split from u_800EB1B8)
+            Object(Matching, "game/u_800EEA48.cpp"),  # "Grenade" effect type (split from u_800EB1B8)
+            Object(NonMatching, "game/u_800EEFAC.cpp"),  # "Slippable Foo" actor type (split from u_800EB1B8)
             Object(Matching, "game/SpiritGun.cpp"),  # "SpiritGun" effect type
             Object(Matching, "game/Homing.cpp"),  # "Homing" effect type
             Object(Matching, "game/DeferPriority.cpp"),  # guess
