@@ -396,7 +396,7 @@ void HostDestroyBehaviour(void* owner)
 }
 
 // Shared helpers that are still fn_/lbl_ placeholders in symbols.txt.
-extern "C" void* VAlloc(int size);
+void* VAlloc(int size);
 extern "C" void  fn_80290B80(void* owner);
 extern "C" void  fn_800CF064(void* owner);
 extern "C" int   fn_800A2DE8(void* params, int a, int b, int c);
@@ -560,7 +560,7 @@ extern "C" int  fn_800BB218(float speed, void* owner, int filter, float* origin,
 extern "C" void fn_800BC5A8(void* owner, float* position);
 extern "C" void fn_800E1098(float length, float* direction, float* out);
 extern "C" void FollowGetTargetPos(void* state, float* out);
-extern "C" void FollowSetTargetObj(void* state, void* target);
+void FollowSetTargetObj(void* state, void* target);
 extern "C" int  fn_8016325C(void* object);
 
 extern float lbl_804DA61C;

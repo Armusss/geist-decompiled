@@ -154,9 +154,9 @@ void fn_80050EB0(Actor* a);                                    // 0x80050EB0
 int ModelBoneName(int model, int bone);                        // 0x80018B44
 int ModelBoneNodeChain(int model, int name, int* table, int count); // 0x80018814
 extern int lbl_8046D270[16];                                   // 0x8046D270
-float fn_800699B8(void* p);                                    // 0x800699B8
-void fn_800699A8(void* p);                                     // 0x800699A8
-void fn_8008E824(int a, int b);                                // 0x8008E824
+extern "C" float fn_800699B8(void* p);                                    // 0x800699B8
+extern "C" void fn_800699A8(void* p);                                     // 0x800699A8
+extern "C" void fn_8008E824(int a, int b);                                // 0x8008E824
 float fabsf(float f);
 void PlayerSetActionMode(void* owner, int mode);
 void PlayerSetHeldSlotMode(void* owner, int mode);

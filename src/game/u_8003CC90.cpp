@@ -579,7 +579,7 @@ extern int lbl_804D2698;
 int FileAddHandler(int type, int (*fn)(void*, int, void*), void* arg);
 extern "C" void fn_80043270(void);
 void ShadowResetAll();
-void fn_80234AD8();
+extern "C" void fn_80234AD8();
 int FxLookupScrollType(const u8* name);
 
 // Resets the model table and its colour/parameter caches and registers the stream handler.

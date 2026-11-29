@@ -114,8 +114,8 @@ struct TeamBase {
     TeamBaseData* data;     // 0xA4
 };
 
-extern "C" int AssetFind(u32 a, u32 b);
-extern "C" int Rand(void);
+int AssetFind(u32 a, u32 b);
+int Rand(void);
 u32 MinigameGetRule(int id);
 char* TeamColorB(int i);
 int fn_800FBE88(TeamBase* a, int* m);
@@ -132,7 +132,6 @@ extern char gTeamNames[];       // 0x8039CF68 (name table, "PH_Blue", ...)
 extern char gTeamSplineBase[];  // 0x8039CFE8
 extern int gTeamSplineLen;      // 0x804D2D7C
 extern "C" {
-void EmitterDestroy(int id);                                        // 0x800D3694
 int SplineAssetResolve(char* names, int n, int i);                  // 0x80101FC8
 void SplineBitClearSpan(void* a, void* b, int c, void* d);          // 0x801020B4
 void SplineClearNameHashes(char* names, int n);                     // 0x80101F3C
@@ -144,10 +143,11 @@ void ModelSetMatrix(int model, void* m, int bone);                  // 0x8003A66
 int ActorDefaultMsg(int a, int msg, void* data);                    // 0x800E4C64
 int fn_800E6444(void* a);
 void fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
-void ModelNodeSetup(int model, int node, int a, int b);
 void fn_800FB630(TeamBase* a);
 void ActorUpdate(float dt, void* a);
 }
+void ModelNodeSetup(int model, int node, int a, int b);
+void EmitterDestroy(int id);                                        // 0x800D3694
 
 // Hides the team colour nodes and clears the spline slots when the pad is destroyed.
 void TeamBaseDestroy(TeamBase* a) {

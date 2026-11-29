@@ -164,11 +164,8 @@ void fn_800B20B8(Actor* a, int handle);
 void fn_800C99E8(float f, Actor* a, int b, int c, int d, int e);
 void fn_80162658(Actor* a, void* p);
 void fn_8009FB94(void* a, void* b);
-int ActorCount(void);
-void* ActorGet(int i);
 void VFree(void* p);
 void* VAlloc(int size);
-int AssetFind(u32 a, u32 b);
 
 int SendMsg(int to, int msg, void* data);
 float fn_802A2080(void);
@@ -196,6 +193,9 @@ void fn_800A025C(Vec3* out, Mtx34* m, int col);
 void fn_8016D440(float* out, Vec3* v);
 void fn_8016D4EC(Vec3* out, float* e);
 }
+int AssetFind(u32 a, u32 b);
+void* ActorGet(int i);
+int ActorCount(void);
 int AllyTargetFilter(int first, int second, Actor* a);
 bool AllyPickFilter(int id, Actor* self);
 int AllyNearCallback(Actor* a, Actor* b);
@@ -919,9 +919,9 @@ int fn_8003A1F0(int a, int b, int c);
 void fn_8003F15C(float f, int a, int b, int c, void* d, int e);
 int fn_8003AA9C(int model, int a, int b);
 int fn_800A3A40(Actor* a);
-void* GetPlayer(void);
 int PlayerInHost(void* p);
 }
+void* GetPlayer(void);
 extern int gAllyStates_placeholder;
 extern float gAllyScaleA;       // 0x804D38E0
 extern float gAllyScaleB;       // 0x804D38E4

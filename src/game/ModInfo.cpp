@@ -91,17 +91,17 @@ extern int lbl_804D431C;
 void* MemAlloc(int size, const char* file, int line);
 void MemFree(void* p, const char* file, int line);
 void* memset(void* dst, int c, unsigned long n);
-void VFree(void* p);
 int fn_8003B538(void* data, int size, void* ctx);
 }
+void VFree(void* p);
 
 typedef int (*FileHandlerFn)(void*, int, void*);
 void FileAddHandler(int type, FileHandlerFn fn, void* ctx);
 
 extern "C" {
-int AssetFind(u32 group, u32 name);
 void fn_8003AE54(int count, Vec3* v, void* a, void* b, void* c, void* out);
 }
+int AssetFind(u32 group, u32 name);
 
 // 0x80037B6C (called from other units under this placeholder name)
 extern "C" s16* fn_80037B6C(int model) {

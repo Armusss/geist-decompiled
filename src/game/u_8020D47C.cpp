@@ -1286,7 +1286,7 @@ void PossessAimStateCommit(PossessAimState* state)
     state->unkF0 = state->unk11C;
 }
 
-extern "C" void PlayerResetGunTimer(void* obj);
+void PlayerResetGunTimer(void* obj);
 extern "C" int fn_80175EFC(int id);
 extern "C" void fn_80155A84(void* self, void* data, int flag);
 

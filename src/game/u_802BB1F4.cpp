@@ -2001,9 +2001,7 @@ void* fn_800AFD48(void* actor, s32* out, s32 mode);
 void* fn_8003A1F0(void* handle, u32 id, int shape);
 void  fn_8003F15C(void* a, void* b, u32 c, void* d, void* e, f32 f);
 void  fn_800C9970(Actor* actor);
-int   ModelAnimate(int a, char* b, int c);
 int   SkinBlendTint(void* skin, int a, int b, int c, f32 d);
-void  HazardDestroy(int id);
 int   HazardCreate(Actor* owner, int id, void* vec, int a, int b,
                    f32 c, f32 d, f32 e, f32 f);
 void  fn_80158C3C(void* obj, u32 hash, s32 a, s32 b, s32 c, s32 d, s32 e);
@@ -2012,8 +2010,10 @@ u32   fn_800BA84C(int a);
 int   fn_800BA7FC(int a);
 s32   fn_80049660(void* player);
 s32   fn_800CC21C(void);
-s32   Fn80080FA8(void);
 }
+int   ModelAnimate(int a, char* b, int c);
+void  HazardDestroy(int id);
+s32   Fn80080FA8(void);
 
 // Per-frame update (message 0). Asks the follow target whether it is still
 // linked, plays the release animation, blends the skin tint from the fade

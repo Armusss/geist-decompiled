@@ -141,7 +141,7 @@ extern "C" void fn_8028B9C0(void* self, int flag);
 void EmitterDestroy(int id);
 void EmitterSetEnabled(unsigned long id, int enabled);
 int HasCondition(void* cond, int id);
-int fn_8008EA9C(void* handle, int arg);
+extern "C" int fn_8008EA9C(void* handle, int arg);
 int ZoneClassifyDirection(void* self, Vec3* dir);
 float __fabsf(float f);
 extern "C" void fn_8016D440(Vec3* out, Vec3* in);
@@ -1749,13 +1749,13 @@ extern "C" float lbl_804D38F0;
 extern "C" float lbl_804D38F4;
 
 extern "C" int fn_8008E964(void* handle);
-extern "C" int ModelAnimate(int model, char* node, int loop);
-extern "C" void AnimApply(int handle, char* node, int anim, int arg);
+int ModelAnimate(int model, char* node, int loop);
+void AnimApply(int handle, char* node, int anim, int arg);
 extern "C" float fn_800CC308(void* actor, int a, int b, int c, void* out);
-extern "C" void BoneGetMatrix(Mtx34* mtx, void* node);
-extern "C" void MtxGetEuler(Vec3* out, Mtx34* mtx);
-extern "C" void Vec3Set(Vec3* v, float x, float y, float z);
-extern "C" void ModelSetMatrix(int model, Mtx34* mtx, char* node);
+void BoneGetMatrix(Mtx34* mtx, void* node);
+void MtxGetEuler(Vec3* out, Mtx34* mtx);
+void Vec3Set(Vec3* v, float x, float y, float z);
+void ModelSetMatrix(int model, Mtx34* mtx, char* node);
 extern "C" void ActorGetMatrix(Mtx34* mtx, void* actor);
 extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* v);  // MtxTransformVec3 (u_8009DE94)
@@ -1764,7 +1764,7 @@ extern "C" void fn_8016D648(Vec3* out, Vec3* a, Vec3* b);
 extern "C" float fn_800E1020(Vec3* v);
 extern "C" void fn_8016D4EC(Vec3* out, Vec3* in);
 extern "C" void fn_800E1098(Vec3* out, Vec3* in, float f);
-extern "C" int MemFlagIsSet(void* cond, int bit);
+int MemFlagIsSet(void* cond, int bit);
 extern "C" float fn_800A1394(float x);
 extern "C" float fn_800A1418(float x);
 
@@ -1993,15 +1993,15 @@ extern "C" int fn_80158AFC(int id, void* stream);
 extern "C" int fn_80116E08(void* actor);
 extern "C" int fn_800AFD20(void* actor);
 extern "C" int fn_80162940(void* ctx, int flag);
-extern "C" void ModelNodeSetup(int model, int node, int a, int b);
-extern "C" int ModelFindBone(int model, int bone);
+void ModelNodeSetup(int model, int node, int a, int b);
+int ModelFindBone(int model, int bone);
 extern "C" void Mtx34SetTranslation(Mtx34* mtx, Vec3* v);
 extern "C" void fn_8009FC6C(void* node, void* node2, Mtx34* mtx);
 extern "C" void fn_8003F15C(int handle, int node, int arg, float f,
                             int* stream, void* desc);
 extern "C" int fn_8003A1F0(int handle, void* node, int anim);
-extern "C" int HandleToPlayer(int handle);
-extern "C" int PlayerTeam(int player);
+int HandleToPlayer(int handle);
+int PlayerTeam(int player);
 extern "C" void* fn_800FD3FC(int team);
 
 // Per-frame ghost model/effect update driven by the serialisation message

@@ -828,7 +828,7 @@ extern "C" void fn_8016D440(float* out, float* in);                // 0x8016D440
 extern "C" void fn_800E1098(float angle, float* out, float* in);   // 0x800E1098
 extern "C" void Vec3Set(float* dst, float x, float y, float z);    // 0x8016D67C
 extern "C" void EulerNormalize(float* dst, float* src);            // 0x8016D55C
-extern "C" int FollowOffsetUpdate(void* p);
+int FollowOffsetUpdate(void* p);
 
 // Per-frame follow/position update installed as owner->unk10C: tracks the
 // follow target position, clamps the approach angle, turns the offset into a

@@ -146,11 +146,6 @@ extern int gInstPool;           // 0x804D4B8C
 extern float gZeroF;            // 0x804D7488
 
 extern "C" {
-u32 VarGetHash(u32 table, int index, u32 key);              // 0x800DF1D8
-float VarGetFloat(u32 table, int index, u32 key);           // 0x800DF2C8
-int Fn800DF3B8(u32 table, int index, u32 key);              // 0x800DF3B8
-int VarFindHash(u32 a, u32 b, u32 c);                       // 0x800DF4A8
-float VarFindFloat(u32 a, u32 b, u32 c);                    // 0x800DF5CC
 EffectInst* fn_80086928(void* list, u32 key, void* pred);
 int fn_800869CC(void* list);
 EffectInst* fn_800869A0(void* list, int i);
@@ -159,6 +154,11 @@ void fn_80086B20(void* list, void* n);
 void* fn_80086AC0(void* pool);
 void fn_800EB744(void);
 }
+u32 VarGetHash(u32 table, int index, u32 key);              // 0x800DF1D8
+float VarGetFloat(u32 table, int index, u32 key);           // 0x800DF2C8
+int VarFindHash(u32 a, u32 b, u32 c);                       // 0x800DF4A8
+float VarFindFloat(u32 a, u32 b, u32 c);                    // 0x800DF5CC
+int Fn800DF3B8(u32 table, int index, u32 key);              // 0x800DF3B8
 
 static inline Emitter* EmitterOf(u32 handle) {
     return (handle >> 24 == 0x4C) ? &gEmitters[handle & 0xFFFFFF] : NULL;
@@ -615,15 +615,15 @@ extern "C" {
 float fn_802A2080(void);
 int SendMsg(int to, int msg, void* data);
 void fn_80086B60(void* pool, void* n);
-int VarGroupObjCount(u32 table);                    // 0x800DED98
-int VarObjKey(u32 table, int index);                // 0x800DF160
-int Fn800DF814(u32 table, int key);                 // 0x800DF814
-int GameEvent(int a, int b);                        // 0x8007EA84
 void* VAlloc(int size);
 void fn_8028BA9C(void* v);
 void fn_800EB834(void);
 void* memset(void* p, int c, u32 n);
 }
+int VarObjKey(u32 table, int index);                // 0x800DF160
+int VarGroupObjCount(u32 table);                    // 0x800DED98
+int GameEvent(int a, int b);                        // 0x8007EA84
+int Fn800DF814(u32 table, int key);                 // 0x800DF814
 
 struct ActorBits {
     u8 pad00[0x4C];

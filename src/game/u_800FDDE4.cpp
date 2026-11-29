@@ -138,17 +138,17 @@ extern float lbl_804D7540;       // .sdata2, 0x804D7540
 
 extern unsigned char __upper_map[];  // 0x803C6B08 (character case table)
 
-int fn_800FD6EC(int arg);                       // 0x800FD6EC
-void fn_801408A8(int a, int b);                 // 0x801408A8
-void fn_801403D0(int a, int b);                 // 0x801403D0
-void fn_8013EB40(u32 key, int* out);            // 0x8013EB40
-void fn_8016359C(int mode);                     // 0x8016359C
+extern "C" int fn_800FD6EC(int arg);                       // 0x800FD6EC
+extern "C" void fn_801408A8(int a, int b);                 // 0x801408A8
+extern "C" void fn_801403D0(int a, int b);                 // 0x801403D0
+extern "C" void fn_8013EB40(u32 key, int* out);            // 0x8013EB40
+extern "C" void fn_8016359C(int mode);                     // 0x8016359C
 void fn_801635F4(float, float, float, int, int, int, int, int, int, int, int,
                  int, int, int, int, int, int); // 0x801635F4
 int ActorGet(int id);                           // ActorGet__Fi   0x802A2024
-float fn_802A2080(void);                        // 0x802A2080
-void fn_802A1DA4(void);                         // 0x802A1DA4
-float fn_800A1394(void);                        // 0x800A1394
+extern "C" float fn_802A2080(void);                        // 0x802A2080
+extern "C" void fn_802A1DA4(void);                         // 0x802A1DA4
+extern "C" float fn_800A1394(void);                        // 0x800A1394
 int PlayerInHost(void* actor);                  // PlayerInHost__FP5Actor 0x80049750
 void ActorPlayAnim(int handle, u32 hash, int arg); // ActorPlayAnim__FiUli 0x800C5654
 u32 StrFindKey(u32 hash, u32* out);             // StrFindKey__FUlPUl 0x80086234

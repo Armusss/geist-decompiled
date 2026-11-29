@@ -1543,7 +1543,7 @@ void PlayerGunFxUpdate(float dt, void* owner)
     }
 }
 
-extern "C" void* OwnerGetInfo(u32);
+void* OwnerGetInfo(u32);
 extern "C" void fn_8009F700(int*, void*, int);
 extern "C" int fn_8001ACD4(void*, float*, float*, float*, float*, float*, u32,
                            u32 (*)(int*, float*), void*);
@@ -3912,7 +3912,7 @@ float* PlayerGetGunVec(void* owner)
     return (float*)((u8*)owner + 0x650);
 }
 
-extern "C" int FxFind(const char* name);
+int FxFind(const char* name);
 struct GhostFxPair
 {
     int speed[2];

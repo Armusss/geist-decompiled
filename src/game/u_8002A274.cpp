@@ -65,8 +65,8 @@ void fn_8002FC30(int, void*, void*);
 void fn_800368CC(StreamSlot* s, char* p);
 int fn_800334A4(int a, float* box, void* c);
 int fn_800337B8(int a, float* box, Mtx34* m, void* d);
-void LinkInfoInit(void* m);
 }
+void LinkInfoInit(void* m);
 
 // Hit result shared by the ray tests (0x803DE5D8, 0x5C bytes).
 struct RayHit {

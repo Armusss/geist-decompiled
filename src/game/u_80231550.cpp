@@ -49,7 +49,6 @@ struct Shard {
 extern "C" {
 void* VAlloc(int size);
 void VFree(void* p);
-int AssetFind(u32 a, u32 b);
 extern unsigned char __upper_map[256];
 void fn_8028BA9C(PtrArray* a);
 float fn_802A2080(void);
@@ -65,6 +64,7 @@ void fn_8013A30C(int a, void* m);
 void GXBegin(int prim, int fmt, int n);
 void fn_8013A2E8(void);
 }
+int AssetFind(u32 a, u32 b);
 
 extern PtrArray* gShotArray;    // 0x804D5440
 extern PtrArray* gShardArray;   // 0x804D544C
@@ -403,7 +403,7 @@ struct ClipVert {
 };
 
 extern float gClipPlanes[4][4];     // 0x8049F410: the four clip planes (normal, distance)
-extern "C" void DebugPrintf(const char* fmt, ...);      // 0x8000781C
+void DebugPrintf(const char* fmt, ...);      // 0x8000781C
 
 // Outcode of vertex `v` against the rectangle {minX, minZ, ?, maxX, ?, maxZ}.
 static inline u32 ClipOutcode(ClipVert* v, float* rect) {

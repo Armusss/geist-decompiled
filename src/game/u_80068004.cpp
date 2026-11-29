@@ -61,10 +61,10 @@ double fn_800E1020(Vec3* v);
 void fn_800E1098(double scale, Vec3* in, Vec3* out);
 int fn_8001F928(Actor* a, int* box, int mask, void* cb, int arg);
 int rand(void);
-void WeatherSetB0(int v);
 void fn_8016F018(int fx, int level);
 void fn_80163918(double a, double b, double c, double d, double e, Player* p, void* at);
 }
+void WeatherSetB0(int v);
 void ActorGetMatrix(Mtx34* m, Actor* a);
 extern "C" void fn_800A0030(void* out, void* m, void* v);
 int TargetSlotUsable(int** slot, int* arg);

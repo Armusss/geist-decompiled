@@ -29,22 +29,17 @@ int SendMsg(int to, int msg, void* data);
 void* memset(void* p, int c, u32 n);
 void* VAlloc(int size);
 void VFree(void* p);
-int AssetFind(u32 a, u32 b);
 int fn_80019F88(void* m, void* actor);
 int PlayerInHost(void* player);
-int ActorPlayAnim(int handle, u32 hash, int arg);
 int ActorDefaultMsg(void* a, int msg, void* data, int arg);
 void fn_802A2078(float f);
 void fn_802A2054(float f);
-void* ActorGet(int i);
 void fn_802A209C(int mode);
 int fn_80049940(void);
-void PlayerResetGunTimer(void* p);
 void PlayerSetValue4(void* p, int v);
 void PlayerSetActionMode(void* p, int mode);
 void PlayerSetHeldSlotIndex(void* p, int v);
 int PlayerGetHeldSlotIndex(void* p);
-void PlayerSetHeldSlotMode(void* p, int v);
 void PlayerSelectCollisionUpdate(float dt, void* p);
 void fn_800769A0(float dt, void* p);
 int fn_800A384C(void* o);
@@ -61,10 +56,15 @@ int OwnerGetInfo(u32 id);
 void fn_8009F63C(void* m, int a);
 void fn_8009F44C(void* out, void* m, void* in);
 int fn_800E6444(void* a);
-void ModelNodeSetup(int model, int node, int a, int b);
-int ModelFindBone(int model, int bone);
 void fn_80038474(int model, int node, int a, int b);
 }
+void PlayerSetHeldSlotMode(void* p, int v);
+void PlayerResetGunTimer(void* p);
+void ModelNodeSetup(int model, int node, int a, int b);
+int ModelFindBone(int model, int bone);
+int AssetFind(u32 a, u32 b);
+int ActorPlayAnim(int handle, u32 hash, int arg);
+void* ActorGet(int i);
 
 int HasCondition(void* conds, int bit);
 
@@ -125,10 +125,6 @@ extern float gRivetT4;          // 0x804D95F8 (900.0)
 extern float gRivetT5;          // 0x804D95FC (2000.0)
 extern float gRivetFadeK;       // 0x804D9600 (-255.0)
 extern "C" {
-void* PlayerGetPossessor(int i);
-int PadPressed(int pad, int kind, int button);
-void PlayerSetHeldSlotMode(void* p, int v);
-void PlayerResetGunTimer(void* p);
 void fn_8006811C(void* p, u32 hash);
 int TimerAdd(float t, void* fn, void* arg, float f);
 int fn_800498D0(void* p);
@@ -138,10 +134,7 @@ void fn_800A0EF0(void* m, float* q);
 void MtxGetEuler(float* e, void* m);
 void C_QUATSlerp(float* a, float* b, float t, float* out);
 void fn_8009FAC0(void* m, float* e);
-int ActorPlayAnim(int handle, u32 hash, int arg);
-int Fn800F7DEC(int a, int b, int c, int d, void* e);
 void fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
-void ModelNodeSetup(int model, int node, int a, int b);
 int FxStart(int a, int b, int c);
 void PlacementToMatrix(void* a, void* m);
 void fn_8009ED70(void* out, void* in);
@@ -149,6 +142,13 @@ void fn_800A0328(void* m);
 int fn_8001F0DC(void* a, int* pos, u32 mask, int b, int c, int d, int* out, int e);
 void fn_8016D440(float* out, float* v);
 }
+void PlayerSetHeldSlotMode(void* p, int v);
+void PlayerResetGunTimer(void* p);
+void* PlayerGetPossessor(int i);
+int PadPressed(int pad, int kind, int button);
+void ModelNodeSetup(int model, int node, int a, int b);
+int Fn800F7DEC(int a, int b, int c, int d, void* e);
+int ActorPlayAnim(int handle, u32 hash, int arg);
 double RivetPlayerBusy(void* player);
 int RivetSelect(RivetData* d, RivetActor* a);
 
@@ -594,13 +594,11 @@ inline u32 StrHash(u32 h, const char* s) {
     return h;
 }
 
-extern "C" {
-void TextBegin(void);
 void TextSetSize(int n);
 void TextSetColor(int r, int g, int b, int a);
+void TextBegin(void);
 void DebugTextPos(int x, int y, int z);
 void DebugText(const char* s, ...);
-}
 
 int RivetVarSet(int* m);
 
@@ -608,14 +606,14 @@ extern float gRivetPos[9][3];   // 0x80349B34: rivet positions (relative to the 
 extern double gRivetBias;       // 0x804D9608
 extern float gRivetSpeed;       // 0x804D9610
 extern "C" {
-void* PlayerGetPossessor(int i);                                    // 0x80049888
-int PadPressed(int pad, int kind, int button);                      // 0x800DC930
 int fn_8001F0DC(void* a, int* pos, u32 mask, int b, int c, int d, int* out, int e);
 void fn_800A0328(void* m);
 void fn_8009ED70(void* out, void* in);
 void fn_8016D440(float* out, float* v);
 void fn_8009FAC0(void* m, float* e);
 }
+void* PlayerGetPossessor(int i);                                    // 0x80049888
+int PadPressed(int pad, int kind, int button);                      // 0x800DC930
 
 // Rivet selection: moves the cursor over the 3x3 rivet grid with the pad, eases the cursor
 // model to the chosen rivet and returns 1 when the selection changed.

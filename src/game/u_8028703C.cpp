@@ -321,7 +321,7 @@ struct AramPageFreeNode {
     AramPageFreeNode* prev;
 };
 
-extern "C" void VFree(void* ptr);
+void VFree(void* ptr);
 extern "C" AramPageFreeNode* lbl_804D56B0;
 
 // AramFreePageList: unlinks and frees every block on the ARAM page descriptor

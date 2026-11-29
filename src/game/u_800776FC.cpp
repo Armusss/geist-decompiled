@@ -983,11 +983,11 @@ int fn_8003E620(int a, int b, int c, int d, void* e, void* f);
 void fn_8003E5AC(void);
 void fn_8003E5B0(void);
 void fn_8003D8F4(int v);
-int ModelBoneCount(int v);
 int fn_802F6B10(const char* a, const char* b);
 double fmod(double a, double b);
 void* memcpy(void* d, const void* s, u32 n);
 }
+int ModelBoneCount(int v);
 void ActorGetMatrix(Mtx34* m, Actor* a);
 int TimerAdd(int a, float (*cb)(void*), void* arg, float delay);
 

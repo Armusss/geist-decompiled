@@ -50,7 +50,7 @@ struct SplineState {
 };
 extern SplineState lbl_8045E768;
 
-extern "C" int BitsetFirstClear(u32* bits, int words, int n);
+int BitsetFirstClear(u32* bits, int words, int n);
 extern "C" void* memset(void* dst, int c, u32 n);
 
 // Query payload: a hash, a spare word and a String whose first word the receiver overwrites
@@ -96,7 +96,7 @@ extern "C" void fn_8007E570(int a, int b, int c);
 extern "C" void fn_8010FE64(int actor, int hash);
 extern "C" void fn_8010FE38(int actor, int a);
 extern "C" int fn_802A2024(u32 id);
-extern "C" void Fn80140778();
+void Fn80140778();
 extern "C" void Fn801408C8();
 extern "C" void Fn801ED0C8();
 extern "C" void Fn801ED2A0(int a);

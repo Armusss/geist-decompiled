@@ -699,7 +699,7 @@ extern "C" void   fn_800A0030(float* out, void* mtx, float* vec);
 extern "C" void   fn_800E1098(float scale, float* src, float* dst);
 extern "C" void   fn_800BB218(float a, int owner, u32 unk, void* pos, void* point,
                               int owner2, float* out, void* out1, void* out2);
-extern "C" void   ConditionSetBit(void* object, int bit, int value);
+void   ConditionSetBit(void* object, int bit, int value);
 extern "C" double fabs(double x);
 
 extern "C" float fn_800B5028(int ownerPtr, float* out)

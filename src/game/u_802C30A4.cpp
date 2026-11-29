@@ -154,10 +154,10 @@ void BossHitFeedback(BossMsg* m);
 
 extern "C" {
 void fn_8009F7A8(Mtx34* out, Vec3* dir);
-void MtxGetEuler(Vec3* out, Mtx34* m);
 void fn_800E1098(double scale, Vec3* in, Vec3* out);
 int fn_800C7E80(Vec3* pos);
 }
+void MtxGetEuler(Vec3* out, Mtx34* m);
 
 void VFree(void* p);
 extern "C" {
@@ -239,9 +239,9 @@ void fn_8008F4E8(int anim, int a);
 void fn_8008F4EC(int anim, int a);
 void fn_8008F378(double a, int anim);
 int fn_800A1AC4(int a, int b, int c);
-int Rand(void);
 int fn_8008E7D0(int anim);
 }
+int Rand(void);
 extern float lbl_804DAE6C;
 extern float lbl_804D3A00;
 
@@ -304,15 +304,15 @@ double fn_800CC2D0(Boss* b, int a, int c, int d);
 void fn_800A0168(void* a, void* b);
 void fn_800A0030(void* out, void* a, void* b);
 void ActorGetMatrix(Mtx34* m, Boss* a);
-int AnimApply(int anim, char* bone, int a, int b);
-void EulerNormalize(Vec3* a, Vec3* b);
-void Vec3Set(Vec3* v, float x, float y, float z);
-void MtxGetEuler(Vec3* out, Mtx34* m);
-void MtxSetEuler(Mtx34* m, Vec3* rot);
-void PlacementToMatrix(Mtx34* m, PlaceF* p);
-void ModelSetMatrix(int model, Mtx34* m, char* bone);
-void BoneGetMatrix(Mtx34* m, void* b);
 }
+void Vec3Set(Vec3* v, float x, float y, float z);
+void PlacementToMatrix(Mtx34* m, PlaceF* p);
+void MtxSetEuler(Mtx34* m, Vec3* rot);
+void MtxGetEuler(Vec3* out, Mtx34* m);
+void ModelSetMatrix(int model, Mtx34* m, char* bone);
+void EulerNormalize(Vec3* a, Vec3* b);
+void BoneGetMatrix(Mtx34* m, void* b);
+int AnimApply(int anim, char* bone, int a, int b);
 extern float lbl_804DAEC0;
 
 // Message handler of the final boss actor.

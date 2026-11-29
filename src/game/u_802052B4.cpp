@@ -1590,7 +1590,7 @@ int TurretGunStateMsg(int msg, void* data)
 
 extern "C" float lbl_804D33A0;
 
-extern "C" void LinkInfoClear(void* info);
+void LinkInfoClear(void* info);
 extern "C" int fn_800F8A98(int type);
 extern "C" void fn_800F7F5C(double a, int b, int c, int msg, u32 id, void* info);
 extern "C" int fn_800EB1B8(int fx, int idx);

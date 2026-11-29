@@ -118,12 +118,12 @@ void fn_80027158(Actor** arr, int lo, int hi);
 void fn_8002828C(float dt, Actor* a, int b, int c);
 void fn_80028A98(int index);
 void fn_80029080(int msg, void* data);
-void* VAlloc(int size);
-void VFree(void* p);
 extern "C" void fn_80026680(int, ChunkHandler, void*);
 extern "C" void fn_80026660(int, MsgHandler, void*);
 int fn_80112188(void* p);
 }
+void VFree(void* p);
+void* VAlloc(int size);
 
 typedef int (*FileHandlerFn)(void*, int, void*);
 void FileRemoveHandler(int type, FileHandlerFn fn, void* ctx);

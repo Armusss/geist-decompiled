@@ -674,8 +674,8 @@ struct GunAimBeh80176F14 {
 void BehDone(void* beh);
 void BehReset(void* beh);
 void* FollowGetTargetObj(void* follow);
-void fn_800A0168(Mtx34* out, const Mtx34* in);
-void fn_800A0030(Vec3* out, const Mtx34* m, const Vec3* v);
+extern "C" void fn_800A0168(Mtx34* out, const Mtx34* in);
+extern "C" void fn_800A0030(Vec3* out, const Mtx34* m, const Vec3* v);
 float Fn800AA050(void* actor, void* target);
 
 
