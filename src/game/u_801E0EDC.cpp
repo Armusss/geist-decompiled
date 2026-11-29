@@ -168,7 +168,8 @@ extern "C" void* fn_801E1230(void* a, void* b, void* c, void* d, void* e, void* 
         delete node;
         return 0;
     }
-    ActiveEntry* entry = (ActiveEntry*)VAlloc(8);
+    void* mem = VAlloc(sizeof(ActiveEntry));
+    ActiveEntry* entry = (ActiveEntry*)mem;
     if (entry == 0) {
         delete node;
         return 0;
