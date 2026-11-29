@@ -363,7 +363,7 @@ extern "C" void fn_80013F50(void) {   // TurfBeginPass; called from other units
 // 0x80013F88 returns the item list of the zone a region belongs to (or null).
 TurfItem* TurfRegionItems(TurfRegion* region) {
     s16 zone = region->zone;
-    if (zone > -1 && zone < gTurfZoneCount) {
+    if (zone >= 0 && zone < gTurfZoneCount) {
         return gTurfZones[zone].items;
     }
     return 0;

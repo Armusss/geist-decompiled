@@ -47,7 +47,7 @@ struct Particle;
 extern "C" void fn_8007902C(void);
 extern "C" void fn_8007AE7C(void);
 extern "C" void fn_8007AFBC(void);
-extern "C" int fn_8007C5C8(double dt, Particle* p, u32 mask);
+extern "C" int fn_8007C5C8(float dt, Particle* p, u32 mask);
 
 // One light placed in a level (0x3C bytes in the chunk).
 struct LightDef {
@@ -1411,7 +1411,7 @@ struct Particle {
     void (*custom)(double dt, Particle* p, Vec3* newPos, Vec3* newVel, Vec3* newRot); // 0x3C
 };
 
-int fn_8007C5C8(double dt, Particle* p, u32 mask) {
+int fn_8007C5C8(float dt, Particle* p, u32 mask) {
     return ParticleStep(dt / 1000.0f, p, mask);
 }
 

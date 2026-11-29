@@ -51,7 +51,7 @@ struct GfxMaterial {
 
 // Luma of an RGB vector, clamped to 0..1.
 float GfxLuma(float* rgb) {
-    float v = rgb[1] * 0.114f + rgb[0] * 0.299f + rgb[2] * 0.587f;
+    float v = rgb[0] * 0.299f + rgb[1] * 0.114f + rgb[2] * 0.587f;
     if (v < 0.0f) {
         v = 0.0f;
     }
