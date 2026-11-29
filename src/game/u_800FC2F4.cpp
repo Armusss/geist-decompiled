@@ -720,7 +720,8 @@ int MinigameAddBot(int handle) {
 
 // Calls the current game type's update hook while the engine is running.
 void fn_800FD924(int arg) {
-    if (gMinigame.state == 1 && gMinigame.type > -1 && gMinigame.type < 6 &&
+    if (gMinigame.state == 1 && gMinigame.type >= 0 &&
+        gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) &&
         gGameTypes[gMinigame.type] != NULL && gGameTypes[gMinigame.type]->draw != NULL) {
         gGameTypes[gMinigame.type]->draw(&gMinigame, arg);
     }
