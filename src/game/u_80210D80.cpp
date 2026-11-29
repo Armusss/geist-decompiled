@@ -3,16 +3,16 @@
 
 #include "game/actor.h"
 
-extern "C" void Draw3DBegin(int texture, void* arg);
+void Draw3DBegin(int texture, void* arg);
 extern "C" void DrawWorldQuadFlipped(float alpha, float depth, float* pos,
                                      unsigned char r, unsigned char g,
                                      unsigned char b, unsigned char a);
-extern "C" void Draw3DEnd();
-extern "C" void Draw3DBeginLine(int texture, void* arg, float width);
+void Draw3DEnd();
+void Draw3DBeginLine(int texture, void* arg, float width);
 extern "C" void DrawLine(float* from, float* to, unsigned char c0, unsigned char c1,
                          unsigned char c2, unsigned char c3, unsigned char c4,
                          unsigned char c5, unsigned char c6, unsigned char c7);
-extern "C" void DrawDisableTexOffsets();
+void DrawDisableTexOffsets();
 
 extern "C" double fmod(double x, double y);
 

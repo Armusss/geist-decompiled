@@ -165,7 +165,6 @@ extern "C" {
 int SendMsg(int to, int msg, void* data);
 void fn_800CDD10(void);
 void fn_8000F550(short* id, int n);
-void fn_8000F738(short* id, int n);
 void fn_80162610(Actor* a, void* anim, u32 key);
 String fn_800225C8(const String& a, const String& b);
 void fn_8028C188(Buffer* b, char* data, int len);
@@ -195,12 +194,11 @@ float fn_800AA9FC(Actor* a, float* pos);
 void fn_800AACF4(Actor* a, float* pos, float* x, float* y);
 float fn_800CC2D0(Actor* a, int b, int c, int d);
 int fn_8016F120(int fx, int* pos);
-void fn_8016F390(int fx, int a, int b);
+void FxStart(int fx, int a, int b);
 void fn_8016D864(void* out, void* in);
 int fn_80018674(void* a, void* b, void* c, void* d);
 void fn_800E0CB8(int* in, int* out);
 void fn_80090390(int anim, int a);
-void fn_800C5654(int id, u32 key, int arg);
 void fn_8008F4E8(int anim, int a);
 void fn_8008F378(int anim);
 void fn_8008F4EC(int anim, int a);
@@ -227,6 +225,8 @@ void fn_8009FB94(float* out, Mtx34* m);
 void fn_80022E8C(Actor* a);
 int fn_8016325C(void* anim);
 }
+void ActorPlayAnim(int id, u32 key, int arg);
+void TextureLoad(short* id, int n);
 
 int ConditionSetBit(void* cond, int bit, int set);
 int ConditionUpdateBit(void* cond, int bit, int set);
@@ -334,7 +334,7 @@ int CrabMsg(int msg, int* data) {
         if (data[1] == 0) {
             fn_8000F550(ids, 2);
         } else {
-            fn_8000F738(ids, 2);
+            TextureLoad(ids, 2);
         }
         return 0;
     }
@@ -905,7 +905,7 @@ void CrabAnimate(Actor* a) {
             lbl_803C43A8[b->state].enter(a);
         }
         if (HasCondition(a->st, 0x1C) != 0 && HasCondition(a->st, 0xD) != 0 && fn_8008E964(a->anim) != 0) {
-            fn_800C5654(a->id, 0xB2CB0AA4, a->id);
+            ActorPlayAnim(a->id, 0xB2CB0AA4, a->id);
             ConditionSetBit(a->st, 0x1C, 0);
             ConditionSetBit(a->st, 0x1D, 1);
         }
@@ -1131,7 +1131,7 @@ int CrabHitCb(u32 unused, Actor* other, Actor* self) {
                 hit.back[2] = -hit.dir[2];
                 SendMsg(other->id, 0x407, &hit);
                 if (((u32)other->id >> 24) == 2) {
-                    fn_8016F390(lbl_804D3914, 0, 0);
+                    FxStart(lbl_804D3914, 0, 0);
                     b->hitDelay = 2000.0f;
                 }
             }

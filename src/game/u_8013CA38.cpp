@@ -9,8 +9,8 @@ void* fn_800EB21C(int id);
 int fn_800F80DC(int a);
 int fn_800F8A30(int a);
 int fn_80019A04();
-int fn_800F8A98(u32);
 }
+int Fn800F8A98(u32);
 
 void* VAlloc(int size);
 void Fn800F840C(int emitter, int a, int b);
@@ -79,7 +79,7 @@ void* AsrRifleCreate(int a, int id) {
         return 0;
     }
     g->def = (AsrRifleDef*)fn_800EB21C(id);
-    g->unk20 = fn_800F8A98(0xB1F8B047);
+    g->unk20 = Fn800F8A98(0xB1F8B047);
     g->unk04 = 0.0f;
     g->unk28 = -1;
     g->unk24 = 0.0f;

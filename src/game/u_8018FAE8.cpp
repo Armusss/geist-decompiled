@@ -52,7 +52,6 @@ extern "C" {
 void fn_800FF530(void);
 void fn_8009F7A8(void* obj, void* vec);
 void fn_800C6900(int handle);
-void ModelFreeIds(short* ids, int count);
 int fn_800C6AE8(void* obj, int a, int b, int c);
 void fn_8016D6A8(Vec3* angle);
 void fn_80190018(int modelId, unsigned int frame = 0);
@@ -65,6 +64,7 @@ void fn_800C6664(int handle);
 void fn_80009E10(void);
 void fn_80008F64(void);
 }
+void ModelFreeIds(short* ids, int count);
 
 // Model interface (definitions live in the model unit).
 int ModelBoneCount(int modelId);
@@ -403,11 +403,11 @@ extern int lbl_80495A60[16];  // string table per hint page (this unit's .bss; r
 extern "C" int SendMsg(int to, int msg, void* data);
 
 void* ActorGet(int index);
-int fn_800F81EC(const char* list);
-int fn_800F8130(const char* list, int index);
-int fn_800F7A90(void);
-unsigned int fn_800F8AF4(int entry);
-int fn_800F7994(int entry, unsigned long key);
+extern "C" int fn_800F81EC(const char* list);
+extern "C" int fn_800F8130(const char* list, int index);
+extern "C" int fn_800F7A90(void);
+extern "C" unsigned int fn_800F8AF4(int entry);
+extern "C" int fn_800F7994(int entry, unsigned long key);
 int fn_800DEF3C(int entry, unsigned long key);
 double fn_800DEDF8(int entry, unsigned long key);
 int fn_8007EB34(unsigned long a, unsigned long b);

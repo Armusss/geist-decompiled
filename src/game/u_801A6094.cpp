@@ -185,11 +185,11 @@ void VFree(void* ptr);
 void* VAlloc(int size);
 void SplineClearNameHashes(SplineNameEntry* entries, int count);
 int FxFind(const char* name);
-void fn_800B5004(Vec3* out, Vec3* in);
+extern "C" void fn_800B5004(Vec3* out, Vec3* in);
 void MemCopyVec3(float* dest, float* src);
-void fn_800BBCA8(Actor* actor);
+extern "C" void fn_800BBCA8(Actor* actor);
 void ExtraTrailAttach(void* holder);
-void fn_801D55CC(void);
+extern "C" void fn_801D55CC(void);
 void fn_800A7B08(void* cond, int a, int b);
 void fn_800A7A54(void* cond, int a, int b);
 

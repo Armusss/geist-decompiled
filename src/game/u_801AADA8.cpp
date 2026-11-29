@@ -639,7 +639,6 @@ extern "C" u32 fn_800B1ED4(Actor* actor, int idx);
 extern "C" void fn_800B1F20(Actor* actor, int idx);
 extern "C" void fn_800B2418(float time, Actor* actor, int idx);
 extern "C" void fn_800B1AB8(float time, Actor* actor, int idx, int flag);
-extern "C" int fn_800A7AC4(void* cond, int bit);
 extern "C" int fn_8029B3B0(Actor* actor, u32 msg);
 extern "C" int fn_800A8CDC(float blend, Actor* actor, void* target);
 extern "C" void fn_800BC56C(Actor* actor, void* target);
@@ -729,8 +728,8 @@ int FSHSVEFollowUpdate(Actor* actor)
 
         bool ready;
         if ((st->unk24 & 2) == 0 && st->unk2C == 1.0f &&
-            fn_800A7AC4(actor->unk270, 9) == 0 &&
-            fn_800A7AC4(actor->unk270, 10) == 0 &&
+            HasCondition(actor->unk270, 9) == 0 &&
+            HasCondition(actor->unk270, 10) == 0 &&
             fn_8029B3B0(actor, 0x3c72b83) != 0) {
             ready = true;
         } else {

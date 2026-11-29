@@ -62,7 +62,7 @@ extern int gWideScreen;
 
 extern "C" int SendMsg(int to, int msg, void* data);
 extern "C" void fn_8000706C(int a, int b);
-extern "C" void fn_800F47FC(float value);
+void WeatherSetF90(float value);
 extern "C" void fn_800F60E4(int a, int b, u32 hash);
 int FontRelease(int handle);
 int FontLoad(int a, const char* name, int b, int c, int callback, int d);
@@ -204,10 +204,10 @@ int ScreenEffectMessage(void* p)
         FontLoad(0, "Boost Flash", 0, 0, (int)ScreenEffectAnimFinish, 0);
         return 1;
     case 0x2A1BCBAC:
-        fn_800F47FC(1.0f);
+        WeatherSetF90(1.0f);
         return 1;
     case 0x195DA922:
-        fn_800F47FC(0.0f);
+        WeatherSetF90(0.0f);
         return 1;
     }
     return 0;

@@ -373,7 +373,7 @@ void Fn8006CE5C(Player* player, int value, int index, int flags, int param5,
 
 // Stores one pending held-slot entry into both slot groups and refreshes the
 // three stream slots (name is a guess; offsets are from retail).
-void fn_8006CF44(void* owner, int value, int index, u32 flags, int param5,
+void fn_8006CF44(void* owner, int value, int index, unsigned int flags, int param5,
                  int param6, int param7)
 {
     u8* p = (u8*)owner;
@@ -590,12 +590,12 @@ int PlayerSetSlotCallbacks(void* owner, int kind, const void* id)
 extern "C" void* memset(void*, int, unsigned long);
 extern "C" u8 __upper_map[256];
 
-extern "C" void fn_8012B9E8(void);
+void AiLoadAssets(void);
 extern "C" void fn_80136DC8(void);
 extern "C" void fn_8013A0CC(void);
 extern "C" void fn_8018B100(void);
 extern "C" void fn_801963E0(void);
-extern "C" void fn_801B8080(void);
+void AiLoadAssets_801B8080(void);
 extern "C" void fn_801C9F50(void);
 extern "C" void fn_801D09FC(void);
 extern "C" void fn_801EA660(void);
@@ -722,13 +722,13 @@ void PlayerInitGunState(void* owner)
     state->flags &= ~0x200u;
 
     GunLoadAssets();
-    fn_8012B9E8();
+    AiLoadAssets();
     fn_80136DC8();
     fn_8013A0CC();
     GrenadeLoadSounds();
     fn_8018B100();
     fn_801963E0();
-    fn_801B8080();
+    AiLoadAssets_801B8080();
     fn_801C9F50();
     fn_801D09FC();
     fn_801EA660();
@@ -783,7 +783,7 @@ extern "C" float lbl_804D2984;
 extern "C" float lbl_804D2988;
 extern "C" float lbl_804D298C;
 
-extern "C" void fn_800F47F4(float value);
+void WeatherSetF98(float value);
 int ActorPlayAnim(int actor, unsigned long anim, int mask);
 extern "C" int rand(void);
 
@@ -845,7 +845,7 @@ int PlayerHandleGunEvent(void* owner, void* data)
                 }
                 else if (*(int*)(p + 0x794) != 0)
                 {
-                    fn_800F47F4(0.0f);
+                    WeatherSetF98(0.0f);
                     ActorPlayAnim(*(int*)(p + 0x38), 0xEC152137,
                                   *(int*)(p + 0x38));
                     *(int*)(p + 0x794) = 0;
@@ -1543,7 +1543,7 @@ void PlayerGunFxUpdate(float dt, void* owner)
     }
 }
 
-extern "C" void* OwnerGetInfo(u32);
+void* OwnerGetInfo(u32);
 extern "C" void fn_8009F700(int*, void*, int);
 extern "C" int fn_8001ACD4(void*, float*, float*, float*, float*, float*, u32,
                            u32 (*)(int*, float*), void*);
@@ -2111,7 +2111,7 @@ extern "C" float lbl_80394A34[3];   // last contact normal
 extern "C" int fn_80049914(void);
 extern "C" int fn_80212730(void);
 extern "C" int fn_800A3990(u32 id);
-extern "C" int fn_800A7AC4(void* obj, int msg);
+int HasCondition(void* obj, int msg);
 extern "C" float sqrtf(float);
 
 // Normalises a 3-vector in place; a near-zero vector becomes zero.
@@ -2424,9 +2424,9 @@ u32 PlayerCollisionCallback(int* contact, float* out)
 
             if ((player.mask & hit.mask) == 0)
                 return 0;
-            if (fn_800A7AC4((u8*)obj + 0x270, 0xB) != 0)
+            if (HasCondition((u8*)obj + 0x270, 0xB) != 0)
                 return 0;
-            if (fn_800A7AC4((u8*)obj + 0x270, 10) != 0)
+            if (HasCondition((u8*)obj + 0x270, 10) != 0)
                 return 0;
         }
         else
@@ -3912,7 +3912,7 @@ float* PlayerGetGunVec(void* owner)
     return (float*)((u8*)owner + 0x650);
 }
 
-extern "C" int FxFind(const char* name);
+int FxFind(const char* name);
 struct GhostFxPair
 {
     int speed[2];

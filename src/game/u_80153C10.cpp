@@ -57,7 +57,7 @@ extern double lbl_804D7CB0;
 
 extern "C" int SendMsg(int to, int msg, void* data);
 extern "C" int fn_802A1D04(void);
-extern "C" float fn_80115F68(unsigned long id);
+float GfxOwnerBrightness(unsigned long id);
 extern "C" GhostSlot* fn_80116DC4(GhostSlot* target);
 extern "C" void fn_80116E30(GhostSlot* target);
 extern "C" void fn_800F7AF0(int a, int b);
@@ -192,7 +192,7 @@ unsigned long GhostPossessBegin(GhostSlot* self, GhostSlot* target, int mode) {
                 goto check_done;
             }
         }
-        if (fn_80115F68(target->id) <= lbl_804D7CA0 || fn_802A1D04() != 0 || answer != 0) {
+        if (GfxOwnerBrightness(target->id) <= lbl_804D7CA0 || fn_802A1D04() != 0 || answer != 0) {
             ok = 1;
         } else {
             ok = 0;
@@ -840,7 +840,7 @@ unsigned long fn_801554E0(GhostSlot* self, GhostSlot* target, int mode) {
     }
     int answer;
     Query(&answer, self->unk00->id, 0x41E, 0xFA969430);
-    if (fn_80115F68(target->id) > lbl_804D7CA0 && fn_802A1D04() == 0 && answer == 0) {
+    if (GfxOwnerBrightness(target->id) > lbl_804D7CA0 && fn_802A1D04() == 0 && answer == 0) {
         return 0;
     }
     if ((self->unk00->id >> 24) == 2) {
@@ -948,7 +948,7 @@ unsigned long fn_801554E0(GhostSlot* self, GhostSlot* target, int mode) {
 // active slot already possesses the target and, in the spirit world, when the
 // target does not answer the possession query; otherwise commits the
 // possession through fn_801554E0.
-unsigned long fn_80155A84(GhostSlot* self, GhostSlot* target, int mode) {
+extern "C" unsigned long fn_80155A84(GhostSlot* self, GhostSlot* target, int mode) {
     for (int i = 0; i < lbl_804D4E20; i++) {
         GhostSlot* s = lbl_803A5968[i];
         if (s->active != 0 && s->unk04 == target) {
@@ -1035,12 +1035,12 @@ extern "C" void fn_80088700(void* callback, int arg);
 extern "C" void fn_800A1860(int id, int value);
 extern "C" void fn_8003D7A0(void* data, int count);
 extern "C" void fn_80007158(void);
-extern "C" int fn_8007EB34(unsigned long a, unsigned long b);
-extern "C" void fn_8016F390(int handle, int arg, int flag);
+int AssetFind(unsigned long a, unsigned long b);
+extern "C" void FxStart(int handle, int arg, int flag);
 extern "C" void fn_80038AE8(int a, unsigned long b, int c, int d);
 extern "C" void fn_80225CF8(void);
-extern "C" void fn_80103ABC(int a);
-extern "C" void fn_8014284C(int a);
+void SplineSlotSetUsed(int a);
+void HuntBotSetFlag(int a);
 extern "C" void fn_800FF4E4(int a);
 extern "C" void fn_80090390(int a, int b);
 void PlayerResetHeldSlots(void* owner);
@@ -1051,7 +1051,7 @@ extern "C" int fn_80176044(double a, double b, double c, int d, unsigned long e,
                            int f, void* callback, int g);
 extern "C" void fn_80176000(int a, int b);
 extern "C" int fn_8003AA9C(int a, int b, int c);
-extern "C" int fn_80037BEC(int a);
+int ModelBoneCount(int a);
 extern "C" void fn_8008F630(int a, int b, int c, int d);
 extern "C" void fn_8009ED70(void* dst, void* src);
 extern "C" void fn_8003A66C(int a, void* b, int c);
@@ -1089,7 +1089,7 @@ unsigned long GhostPossessAttempt(GhostSlot* self) {
                     goto taken13;
                 }
             }
-            if (fn_80115F68(target->id) <= lbl_804D7CA0 || fn_802A1D04() != 0 || answer != 0) {
+            if (GfxOwnerBrightness(target->id) <= lbl_804D7CA0 || fn_802A1D04() != 0 || answer != 0) {
                 ok = 1;
             } else {
                 ok = 0;
@@ -1136,7 +1136,7 @@ unsigned long GhostPossessAttempt(GhostSlot* self) {
                         goto taken1;
                     }
                 }
-                if (fn_80115F68(target->id) <= lbl_804D7CA0 || fn_802A1D04() != 0 ||
+                if (GfxOwnerBrightness(target->id) <= lbl_804D7CA0 || fn_802A1D04() != 0 ||
                     answer != 0) {
                     ok = 1;
                 } else {
@@ -1196,17 +1196,17 @@ unsigned long GhostPossessAttempt(GhostSlot* self) {
                     fn_80007158();
                     ConditionUpdateBit((char*)target + 0x270, 5, 1);
                     ConditionUpdateBit((char*)target + 0x270, 0xB, 1);
-                    int handle = fn_8007EB34(0x92234D44,
+                    int handle = AssetFind(0x92234D44,
                                              *(unsigned long*)((char*)src + 0x14C));
                     if (handle != -1) {
-                        fn_8016F390(handle, 0, 0);
+                        FxStart(handle, 0, 0);
                     }
-                    unsigned long ev = fn_8007EB34(0xD9044CBB, 0x50EC64DA);
+                    unsigned long ev = AssetFind(0xD9044CBB, 0x50EC64DA);
                     fn_80038AE8(owner->unk58, ev, 1, 1);
                 } else if (kind2 == 1) {
                     int handle = *(int*)((char*)target->unk84 + 0xAC);
                     if (handle != -1) {
-                        fn_8016F390(handle, 0, 0);
+                        FxStart(handle, 0, 0);
                     }
                 }
 
@@ -1217,8 +1217,8 @@ unsigned long GhostPossessAttempt(GhostSlot* self) {
                 owner->unk658 = zero;
                 owner->unk26E8 = owner->unk1D68;
                 fn_80225CF8();
-                fn_80103ABC(owner->unk248);
-                fn_8014284C(owner->unk248);
+                SplineSlotSetUsed(owner->unk248);
+                HuntBotSetFlag(owner->unk248);
                 fn_800FF4E4(owner->unk248);
                 owner->unk1BA0 = owner->unk1D68;
                 fn_80090390(owner->unk7C, 0);
@@ -1274,7 +1274,7 @@ unsigned long GhostPossessAttempt(GhostSlot* self) {
                 owner->unk78 = 1;
                 owner->unk1BA0 = owner->unk26E8;
                 int draw = fn_8003AA9C(owner->unk58, owner->unk140C, 1);
-                unsigned long arg = fn_80037BEC(owner->unk58);
+                unsigned long arg = ModelBoneCount(owner->unk58);
                 fn_8008F630(owner->unkD4, owner->unk140C, draw, arg);
                 float zero2 = lbl_804D7CA0;
                 int state = owner->unk78;
@@ -1321,7 +1321,7 @@ unsigned long GhostPossessAttempt(GhostSlot* self) {
                     goto taken3;
                 }
             }
-            if (fn_80115F68(target->id) <= lbl_804D7CA0 || fn_802A1D04() != 0 || answer != 0) {
+            if (GfxOwnerBrightness(target->id) <= lbl_804D7CA0 || fn_802A1D04() != 0 || answer != 0) {
                 ok = 1;
             } else {
                 ok = 0;
@@ -1413,7 +1413,7 @@ int GhostSlotCanPossess(GhostSlot* self, GhostActor* target) {
             return 0;
         }
     }
-    if (fn_80115F68(target->id) <= lbl_804D7CA0 || fn_802A1D04() != 0 || answer != 0) {
+    if (GfxOwnerBrightness(target->id) <= lbl_804D7CA0 || fn_802A1D04() != 0 || answer != 0) {
         return 1;
     }
     return 0;

@@ -409,15 +409,15 @@ extern "C" int fn_800B912C(int a, u32 id, int b, int c, void* fn, void* actor);
 extern "C" int fn_800B9360(int a, u32 id, int b, int c);
 extern "C" int fn_800BAF40(int actor);
 extern "C" void fn_800BBCA8(int actor);
-extern "C" int FollowGetTargetObj(void* follow);
+int FollowGetTargetObj(void* follow);
 extern "C" int FollowGetTargetPos(void* follow, void* pos);
 extern "C" void FollowSetTargetVec(void* follow, void* pos);
-extern "C" void ActorAimOffset2D(void* actor, float* pos, float* yaw, float* pitch);
+void ActorAimOffset2D(void* actor, float* pos, float* yaw, float* pitch);
 extern "C" void ActorGetMatrix(void* mtx, void* actor);
-extern "C" int ActorPlayAnim(int actor, u32 anim, int arg);
+int ActorPlayAnim(int actor, u32 anim, int arg);
 extern "C" void fn_800A025C(float* out, void* mtx, int idx);
 extern "C" void fn_800E1098(float* dst, float* src, float scale);
-extern "C" void RangeResetPending(void* p);
+void RangeResetPending(void* p);
 int GeistA28A4FetchAimCheck(int targetId, int actor);
 extern "C" void fn_8016F120(int a, int b);
 
@@ -720,9 +720,9 @@ int GeistA28A4StateAlwaysTrue(void)
 // Dog-fetch target tracking update (0x801A3ED8): picks the current target
 // object or slot position from the actor's mode list, keeps the follow
 // condition in sync and decides the next fetch step from the target value.
-extern "C" void FollowSetTargetObj(void* follow, void* obj);
-extern "C" int ConditionGetOwner(void* cond);
-extern "C" void OwnerSlotGetPosition(int actor, int slot, float* pos);
+void FollowSetTargetObj(void* follow, void* obj);
+int ConditionGetOwner(void* cond);
+void OwnerSlotGetPosition(int actor, int slot, float* pos);
 class Owner;
 float OwnerValue(Owner* owner, void* p);
 
@@ -1529,8 +1529,8 @@ void SplineHermiteEval(float t, Vec3* a, Vec3* b, Vec3* c, Vec3* d, Vec3* out);
 void Draw3DBeginLine(int mode, void* arg, float v);
 void DrawLine(float* from, float* to, u8, u8, u8, u8, u8, u8, u8, u8);
 void DrawDisableTexOffsets(void);
-void fn_8016D440(float* out, Vec3* v);
-void fn_8016D4EC(Vec3* v, float* s);
+extern "C" void fn_8016D440(float* out, Vec3* v);
+extern "C" void fn_8016D4EC(Vec3* v, float* s);
 float OwnerValue(Owner* owner, Vec3* v);
 
 // Debug/interaction sub-message handler (0x801A5934), dispatched by the unit's

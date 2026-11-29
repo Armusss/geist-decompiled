@@ -50,7 +50,7 @@ struct SplineState {
 };
 extern SplineState lbl_8045E768;
 
-extern "C" int BitsetFirstClear(u32* bits, int words, int n);
+int BitsetFirstClear(u32* bits, int words, int n);
 extern "C" void* memset(void* dst, int c, u32 n);
 
 // Query payload: a hash, a spare word and a String whose first word the receiver overwrites
@@ -78,25 +78,24 @@ extern int lbl_804D4C18;
 extern int lbl_804D4C1C;
 extern int lbl_803A59A8[8];
 
-extern "C" void fn_8000519C(void* dst, void* src, int n);
 extern "C" void fn_800F8ED0();
 extern "C" void fn_800B969C();
 extern "C" void fn_800FC764(int a, int b);
 extern "C" int fn_800A3854();
 extern "C" void fn_8028C500(void* str);
 extern "C" void fn_8028B9C0(void* str, int a);
-extern "C" u32 fn_80086364(u32 hash);
+u32 StrFindKeySkip(u32 hash);
 extern "C" void fn_80120C80(float a, int b, int c, int d);
-extern "C" int fn_800FD720(int id);
-extern "C" int fn_800FD68C(int player);
-extern "C" float fn_80120C14(int b, int c, int d);
+int HandleToPlayer(int id);
+int PlayerTeam(int player);
+float StatGet(int b, int c, int d);
 extern "C" float* fn_800FD424(int a);
-extern "C" void fn_8007E1E8(int a);
-extern "C" void fn_8007E570(int a, int b, int c);
+void TextSizeScaled(int a);
+void DebugTextPos(int a, int b, int c);
 extern "C" void fn_8010FE64(int actor, int hash);
 extern "C" void fn_8010FE38(int actor, int a);
 extern "C" int fn_802A2024(u32 id);
-extern "C" void Fn80140778();
+void Fn80140778();
 extern "C" void Fn801408C8();
 extern "C" void Fn801ED0C8();
 extern "C" void Fn801ED2A0(int a);
@@ -106,18 +105,17 @@ extern "C" void Fn801ED3FC(int a, int b, int c, int d);
 extern "C" void Fn801EB188(const char* s, ...);
 extern "C" int fn_80116DC4();
 extern "C" void fn_8012E5A8(int a);
-extern "C" void fn_8012071C(int a, int b, int* out, int c, int d);
+void StatRank(int a, int b, int* out, int c, int d);
 extern "C" int fn_800FD334(int a);
-extern "C" int fn_80170834(const char* s);
-extern "C" void fn_8016F390(int a, int b, int c);
-extern "C" int fn_8007EB34(int a, int b);
+int FxFind(const char* s);
+extern "C" void FxStart(int a, int b, int c);
 extern "C" void fn_8013E998(u32 hash, void* out);
 extern "C" void fn_800B949C(u32 hash, void* out, int a, int b);
 extern "C" int fn_800A3990();
-extern "C" int fn_8007EA84(int a, int b);
+int GameEvent(int a, int b);
 extern "C" void fn_80120D28(float a, int b, int c, int d, int e, int f);
 extern "C" void fn_80120AC0(float a, int b, int c, int d);
-extern "C" void fn_802F09EC(void* out, int a, int b, int c, int d);
+extern "C" void sprintf(void* out, int a, int b, int c, int d);
 
 // Quaternion helpers from the SDK and neighbours.
 extern "C" void PSQUATMultiply(const Quat* p, const Quat* q, Quat* out);
@@ -126,7 +124,7 @@ extern "C" int fn_800C6448();
 extern "C" void fn_8013AC68(int handle, int value);
 extern "C" void fn_8013A400(int handle, int r, int g, int b, int a, float time, float scale);
 extern "C" void fn_8013A834(int handle, int r, int g, int b, int a, float time, float scale);
-extern "C" void fn_8013A3D4();
+void Draw3DEnd();
 extern "C" u32 fn_800FD6EC(int index);
 extern "C" int SendMsg(int to, int msg, void* data);
 extern "C" void* memcpy(void* dst, const void* src, u32 n);
@@ -375,7 +373,7 @@ void ItemColorDrawQuad(int owner, int value, int start, int count, float* color)
     b = (int)(255.0f * color[2]) & 0xff;
     a = (int)(255.0f * color[3]) & 0xff;
     fn_8013A400(value, r, g, b, a, (float)(start + count) * 0.5f, 0.0f);
-    fn_8013A3D4();
+    Draw3DEnd();
 }
 
 // Draws one item-colour swatch sized from an explicit start/count range rather than a table
@@ -389,7 +387,7 @@ void ItemColorDrawQuadRange(int owner, int value, int start, int count, float* c
     b = (int)(255.0f * color[2]) & 0xff;
     a = (int)(255.0f * color[3]) & 0xff;
     fn_8013A834(value, r, g, b, a, (float)(start + count) * 0.5f, 180.0f);
-    fn_8013A3D4();
+    Draw3DEnd();
 }
 
 // Payload of the item-colour draw-state message 0x40d: a leading word the handler ignores, the
@@ -511,7 +509,7 @@ struct SplineCmdMsg {
 
 extern int lbl_8045E7BC[8];
 extern int lbl_8045E7DC[8];
-extern "C" int fn_8002394C(u32 id);
+int OwnerGetInfo(u32 id);
 extern "C" void fn_800FF4E4(int a);
 
 void SplineSceneUnload(SplineGroup* g);
@@ -566,7 +564,7 @@ int SplineMsg(int owner, int msg, void* p) {
             n = lbl_8045E768.count;
         }
         m->c = n;
-        fn_8000519C((void*)m->c, lbl_8045E768.entries, n * 4);
+        memcpy((void*)m->c, lbl_8045E768.entries, n * 4);
         return 1;
     }
     if (msg < 0x420) {
@@ -604,8 +602,8 @@ int SplineMsg(int owner, int msg, void* p) {
     a = m->a;
     b = m->b;
     if (n == 0x53d74347) {
-        int p1 = fn_800FD720(a);
-        int p2 = fn_800FD720(b);
+        int p1 = HandleToPlayer(a);
+        int p2 = HandleToPlayer(b);
         int h = fn_800FD6EC(a);
         if (p2 == -1) {
             return 0;
@@ -613,7 +611,7 @@ int SplineMsg(int owner, int msg, void* p) {
         if (p1 == -1) {
             fn_8013FCF0(owner, -1, p2);
         } else {
-            u32 t = fn_80086364(0xceffe6b);
+            u32 t = StrFindKeySkip(0xceffe6b);
             fn_800FEF2C(1.0f, 1.0f, 1.0f, 22.0f, p2, t);
         }
         fn_80120C80(-1.0f, 0xe2d6a9c0, 0, p2);
@@ -673,7 +671,7 @@ void SplineModeUpdate(SplineGroup* g, int msg) {
     }
     if (lbl_8045E768.unk00 == 2) {
         for (i = 0; i < g->count; i++) {
-            if ((g->ids[i] >> 24) == 2 && *(int*)(fn_8002394C(g->ids[i]) + 0x358) == 1 &&
+            if ((g->ids[i] >> 24) == 2 && *(int*)(OwnerGetInfo(g->ids[i]) + 0x358) == 1 &&
                 g->ids[i] != -1) {
                 SplineCmdMsg out;
                 out.a = 1;
@@ -715,7 +713,7 @@ void SplineModeUpdate(SplineGroup* g, int msg) {
             Fn801ED1E4(0xff, 0xff, 0xff, 0xff);
             Fn801ED1A0(2);
             Fn801ED3FC(0, 0x280, 0, 0x150);
-            fn_80086364(0xbaac06c9);
+            StrFindKeySkip(0xbaac06c9);
             Fn801EB188(0);
         } else if (lbl_8045E768.unk00 >= 0) {
             if (lbl_804D4C18 == 0) {
@@ -733,7 +731,7 @@ void SplineModeUpdate(SplineGroup* g, int msg) {
             Fn801ED1E4(0xff, 0xff, 0xff, t & 0xff);
             Fn801ED1A0(2);
             Fn801ED3FC(0, 0x280, 0, 0x150);
-            fn_80086364(0xbaac06c9);
+            StrFindKeySkip(0xbaac06c9);
             Fn801EB188(0);
         }
     } else if (lbl_8045E768.unk00 < 4) {
@@ -770,7 +768,7 @@ void SplineTick(float time, SplineGroup* g) {
         if (lbl_8039F6B0[0] > 0) {
             for (i = 0; i < 8; i++) {
                 if ((g->unk128 & (4 << i)) != 0) {
-                    if (lbl_8039F6B0[0] <= (int)fn_80120C14(0xe2d6a9c0, 1, i)) {
+                    if (lbl_8039F6B0[0] <= (int)StatGet(0xe2d6a9c0, 1, i)) {
                         done = 1;
                     }
                 }
@@ -974,7 +972,7 @@ void SplineSetup(int* cfg) {
         for (i = 0; i < g->count; i++) {
             if ((u32)g->ids[i] >> 24 == 0x13) {
                 int a = fn_800A3990();
-                int r = fn_8007EA84(-1, b1[0]);
+                int r = GameEvent(-1, b1[0]);
                 *(int*)(*(int*)(a + 200) + 0xc) = r;
             }
         }
@@ -982,7 +980,7 @@ void SplineSetup(int* cfg) {
         for (i = 0; i < g->count; i++) {
             if ((u32)g->ids[i] >> 24 == 0x13) {
                 int a = fn_800A3990();
-                int r = fn_8007EA84(-1, b2[0]);
+                int r = GameEvent(-1, b2[0]);
                 *(int*)(*(int*)(a + 200) + 0xc) = r;
             }
         }
@@ -1098,9 +1096,9 @@ void SplineEntryUpdate(SplineGroup* g, int index) {
     if (lbl_8039EB70[index] != 0) {
         lbl_8039EB70[index] = 0;
     }
-    team = fn_800FD68C(index);
+    team = PlayerTeam(index);
     color = fn_800FD424(team);
-    score = (int)fn_80120C14(0xe2d6a9c0, 1, team);
+    score = (int)StatGet(0xe2d6a9c0, 1, team);
     if (index == 2) {
         fn_8013E998(0x1d65ccec, text);
     } else if (index < 2) {
@@ -1119,8 +1117,8 @@ void SplineEntryUpdate(SplineGroup* g, int index) {
     Fn801ED0C8();
     Fn801ED1E4((int)(255.0f * color[0]) & 0xff, (int)(255.0f * color[1]) & 0xff,
                (int)(255.0f * color[2]) & 0xff, 0xff);
-    fn_8007E1E8(text[3]);
-    fn_8007E570(text[0], text[1], 2);
+    TextSizeScaled(text[3]);
+    DebugTextPos(text[0], text[1], 2);
     Fn801EB188(" %02d", score);
     if (score != lbl_8045E7BC[index]) {
         lbl_8045E7BC[index] = score;
@@ -1129,7 +1127,7 @@ void SplineEntryUpdate(SplineGroup* g, int index) {
         lbl_8039EB70[0x08 + index] = 1;
     }
     if (lbl_8039F6B0[4] != 0) {
-        int s = (int)fn_80120C14(0x7bfb940d, 0, index);
+        int s = (int)StatGet(0x7bfb940d, 0, index);
         if (s > 0) {
             if (lbl_8039EB70[0x18 + index] == 0) {
                 lbl_8039EB70[0x18 + index] = 1;
@@ -1169,17 +1167,17 @@ int SplineEntryLink(int owner, int a, int b) {
     int t1;
     int t2;
 
-    p1 = fn_800FD720(a);
-    t1 = fn_800FD68C(p1);
-    p2 = fn_800FD720(b);
-    t2 = fn_800FD68C(p2);
+    p1 = HandleToPlayer(a);
+    t1 = PlayerTeam(p1);
+    p2 = HandleToPlayer(b);
+    t2 = PlayerTeam(p2);
     if (p1 == -1 || p2 == -1) {
         return 0;
     }
     if (lbl_8039F6B0[12] == 0 && lbl_8039F6B0[5] != 0) {
         int out[2];
-        fn_8012071C(0xe2d6a9c0, 0, out, 1, 1);
-        if (fn_80120C14(0xe2d6a9c0, 0, out[0]) == fn_80120C14(0xe2d6a9c0, 0, p1)) {
+        StatRank(0xe2d6a9c0, 0, out, 1, 1);
+        if (StatGet(0xe2d6a9c0, 0, out[0]) == StatGet(0xe2d6a9c0, 0, p1)) {
             time = 2.0f;
         }
     }
@@ -1199,18 +1197,18 @@ int SplineEntryLink(int owner, int a, int b) {
         return 1;
     }
     if (lbl_8039F6B0[12] == 0) {
-        if (fn_80120C14(0x7bfb940d, 0, p2) >= 16.0f) {
+        if (StatGet(0x7bfb940d, 0, p2) >= 16.0f) {
             time = 0.0f;
         }
     } else {
-        float d = fn_80120C14(0x7bfb940d, 0, p2);
+        float d = StatGet(0x7bfb940d, 0, p2);
         time = (d < 1.0f) ? 1.0f
                                   : ((16.0f <= d) ? 0.0f : d);
     }
     {
         u32 id = fn_800FD6EC(p2);
         if (id >> 24 == 0x13) {
-            fn_8002394C(id);
+            OwnerGetInfo(id);
             int x = fn_80116DC4();
             if (x == 0) {
                 id = 0xffffffff;
@@ -1238,11 +1236,11 @@ int SplineEntryAttach(int owner, int a, int b) {
     char buf[0x100];
     int i;
 
-    h = fn_800FD720(b);
+    h = HandleToPlayer(b);
     fn_8012E5A8(b);
-    team = fn_800FD68C(h);
+    team = PlayerTeam(h);
     if (lbl_8039F6B0[4] == 0 || lbl_8039F6B0[7] == 0 ||
-        fn_80120C14(0x7bfb940d, 0, h) != 0.0f) {
+        StatGet(0x7bfb940d, 0, h) != 0.0f) {
         add = (lbl_8039F6B0[8] != 0);
         if (h == -1) {
             fn_80120C80((float)add, 0xe2d6a9c0, 1, team);
@@ -1252,12 +1250,12 @@ int SplineEntryAttach(int owner, int a, int b) {
             SendMsg(owner, 0x41d, &q);
         } else {
             if (lbl_8039F6B0[4] != 0) {
-                add = add + (int)fn_80120C14(0x7bfb940d, 0, h);
+                add = add + (int)StatGet(0x7bfb940d, 0, h);
             }
-            if (team != fn_800FD68C(h) && lbl_8039F6B0[3] == 0) {
+            if (team != PlayerTeam(h) && lbl_8039F6B0[3] == 0) {
                 return 0;
             }
-            cur = (int)fn_80120C14(0xe2d6a9c0, 1, team);
+            cur = (int)StatGet(0xe2d6a9c0, 1, team);
             if (lbl_8039F6B0[0] < cur + add) {
                 add = lbl_8039F6B0[0] - cur;
             }
@@ -1276,19 +1274,19 @@ int SplineEntryAttach(int owner, int a, int b) {
                 int mag = add < 0 ? -add : add;
 
                 color = fn_800FD424(team);
-                key = fn_80086364(0x2c49feb0);
+                key = StrFindKeySkip(0x2c49feb0);
                 ent = fn_800FD334(h);
                 fl = mag > 1 ? 0x73 : 0;
-                fn_802F09EC(buf, key, ent, add, fl);
-                text = fn_80170834("multi_score");
-                fn_8016F390(text, 0, 0);
+                sprintf(buf, key, ent, add, fl);
+                text = FxFind("multi_score");
+                FxStart(text, 0, 0);
                 for (i = 0; i < ((SplineGroup*)owner)->count; i++) {
                     if (fn_800FD6EC(i) >> 24 == 2) {
                         fn_800FEF2C(color[0], color[1], color[2], 22.0f, i, buf);
                     }
                 }
-                text = fn_8007EB34(0x92234d44, 0xbbd48fcc);
-                fn_8016F390(text, 0, 0);
+                text = AssetFind(0x92234d44, 0xbbd48fcc);
+                FxStart(text, 0, 0);
             }
         }
         return 1;

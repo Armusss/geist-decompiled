@@ -14,8 +14,8 @@ extern "C" {
 void* fn_800EB21C(int id);
 int fn_800F80DC(int a);
 int fn_800F8A30(int a);
-int fn_800F8A98(u32);
 }
+int Fn800F8A98(u32);
 
 void* VAlloc(int size);
 void Fn800F840C(int emitter, int a, int b);
@@ -96,7 +96,7 @@ void* McgCreate(int a, int id) {
         return 0;
     }
     g->def = (McgDef*)fn_800EB21C(id);
-    g->unk24 = fn_800F8A98(0xB1F8B047);
+    g->unk24 = Fn800F8A98(0xB1F8B047);
     g->unk28 = 0.0f;
     g->unk2C = 0.0f;
     g->unk34 = 0;

@@ -187,7 +187,7 @@ void ShotFire(Actor* actor, int model, int node, float f1, float f2,
               Vec3* pos, Mtx34* mtx, Vec3* off1, Vec3* off2);
 extern "C" int fn_80037230(int model, int name);
 extern "C" void fn_8000F550(short* ids, int count);
-extern "C" void fn_801FAD18(Actor* actor, int mode);
+void CrouchSpawnFx(Actor* actor, int mode);
 
 int PossessShotFire(void* data, int a, int b);
 int PossessAnimQuery(void* data);
@@ -404,7 +404,7 @@ int PossessableMsg(Actor* actor, int msg, void* data, int arg) {
     case 0x0:
         result = PossessShotFire(data, 0, 0);
         if (info->unk2C == 0x2CAD3C2E) {
-            fn_801FAD18(owner, 2);
+            CrouchSpawnFx(owner, 2);
         }
         break;
     case 0x1:
@@ -673,7 +673,6 @@ extern "C" float sqrtf(float);
 extern "C" int fn_80158AFC(int, void*);
 extern "C" int fn_80158BE0(void);
 extern "C" int fn_802837C4(int);
-extern "C" int fn_8003AA9C(int, int, int);
 extern "C" ShotNode* fn_8003A1F0(int, Bone*, int);
 extern "C" void fn_8003F15C(float, int, int, int, Skin*, ShotStats*);
 extern "C" float fn_80115F68(int);
@@ -828,13 +827,13 @@ int PossessShotFire(void* data, int a, int b)
                 lbl_803BB968.unk1C = (int)(lbl_804D9428 * scale);
 
                 if (adata->unk1C == (int)0x946B64F0) {
-                    anim = fn_8003AA9C(model2, 0, 0);
+                    anim = ModelAnimate(model2, 0, 0);
                     node = fn_8003A1F0(adata->unk10, actor->bones, anim);
                 }
                 fn_8003F15C(lbl_804D93EC, model2, (int)node, actor->unk94, 0,
                             &lbl_803BB968);
                 if (adata->unk1C == (int)0x946B64F0) {
-                    anim = fn_8003AA9C(actor->unk90, 0, 0);
+                    anim = ModelAnimate(actor->unk90, 0, 0);
                     node = fn_8003A1F0(actor->unk90, actor->bones, anim);
                 }
 
@@ -1286,7 +1285,7 @@ void PossessAimStateCommit(PossessAimState* state)
     state->unkF0 = state->unk11C;
 }
 
-extern "C" void PlayerResetGunTimer(void* obj);
+void PlayerResetGunTimer(void* obj);
 extern "C" int fn_80175EFC(int id);
 extern "C" void fn_80155A84(void* self, void* data, int flag);
 

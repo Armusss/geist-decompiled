@@ -66,7 +66,7 @@ extern "C" void fn_800FDA90(void);
 extern "C" void fn_800FDC48(void);
 extern "C" void fn_800FDC78(void);
 
-void fn_80026660(int msg, void* fn, int arg);
+extern "C" void fn_80026660(int msg, void* fn, int arg);
 extern "C" int SendMsg(int to, int msg, void* data);
 
 static inline void SetVarInt(int target, u32 hash, int value) {
@@ -139,23 +139,23 @@ void fn_800872BC(int level, const char* msg);
 int fn_80142E94(void);
 int fn_800B705C(void);
 u32 fn_80153B9C(void);
-void* PlayerGetPossessor(int i);                            // 0x80049888
-int Rand(void);                                             // 0x8000DDD0
-void StatSet(int a, int b, int c, float v);                 // 0x80120AC0
-const char* StrFindKeySkip(u32 key);                        // 0x80086364
-int ActorCount(void);                                       // 0x80049930
-void fn_80128C8C(void);
 void fn_80140984(void);
 void fn_801289D0(GameType* t);
 void HudRefreshSlots(void* hud);                            // 0x800FE518
-void fn_80128D7C(void);
 void fn_800094D8(int a, int b);
 void fn_802A1D0C(void);
 void fn_802D1D7C(int a);
 void fn_8027D3E4(float f);
-void EmitterSetMode(int m);                                 // 0x800D8BD4
 void fn_8014C858(void);
 }
+void BotEngineInit(void);
+void BotEngineShutdown(void);
+const char* StrFindKeySkip(u32 key);                        // 0x80086364
+void StatSet(int a, int b, int c, float v);                 // 0x80120AC0
+int Rand(void);                                             // 0x8000DDD0
+void* PlayerGetPossessor(int i);                            // 0x80049888
+void EmitterSetMode(int m);                                 // 0x800D8BD4
+int ActorCount(void);                                       // 0x80049930
 
 extern int gMinigameLevel;      // 0x804D2D88
 extern int gStatThreshold;      // 0x804D2D90
@@ -340,12 +340,12 @@ void MinigameStreakDown(u32 handle);
 
 extern "C" {
 int fn_802A1D04(void);
-int HuntBotPickable(u32 who);                                       // 0x80142864
 u32 fn_800B8B64(int a, int b, int c, void* fn, int d);
 u32 fn_800B8D68(u32 a, u32 b, int c);
 void fn_8009F190(void* out, void* in);
 void VecSwapXY2(void* a, void* b);                                  // 0x8016D18C
 }
+int HuntBotPickable(u32 who);                                       // 0x80142864
 int MinigameIsArenaMap(void);
 
 // Finds a target or spawn point for actor `who` and links the two (variable 0x7C18FE9E on
@@ -740,7 +740,7 @@ void fn_800FDA10(void) {
         gGameTypes[gMinigame.type]->term != NULL) {
         gGameTypes[gMinigame.type]->term();
     }
-    fn_80128C8C();
+    BotEngineShutdown();
     fn_80140984();
 }
 
@@ -783,7 +783,7 @@ void fn_800FDC48(void) {
 // Starts the minigame engine: registers the message handlers and picks the game type.
 void fn_800FDC78(void) {
     fn_800872BC(0x40000, "Minigame : Minigame engine intializing");
-    fn_80128D7C();
+    BotEngineInit();
     fn_80026660(0x4B, (void*)fn_800FDDE4, 0);
     fn_80026660(0x52, (void*)MinigameMsgB, 0);
     fn_800094D8(0xB, gMinigameLevel);

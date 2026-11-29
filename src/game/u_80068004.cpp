@@ -61,10 +61,10 @@ double fn_800E1020(Vec3* v);
 void fn_800E1098(double scale, Vec3* in, Vec3* out);
 int fn_8001F928(Actor* a, int* box, int mask, void* cb, int arg);
 int rand(void);
-void WeatherSetB0(int v);
 void fn_8016F018(int fx, int level);
 void fn_80163918(double a, double b, double c, double d, double e, Player* p, void* at);
 }
+void WeatherSetB0(int v);
 void ActorGetMatrix(Mtx34* m, Actor* a);
 extern "C" void fn_800A0030(void* out, void* m, void* v);
 int TargetSlotUsable(int** slot, int* arg);
@@ -75,7 +75,7 @@ int RepelPush(float strength, float swirl, float lift, float inner, float outer,
 
 extern int lbl_804D4500;
 extern int lbl_804D4504;
-extern "C" int fn_80170834(const char* name);
+int FxFind(const char* name);
 
 // Sets the walk-bob amplitude curve.
 void PlayerSetBobAmplitude(float x) {
@@ -315,8 +315,8 @@ void AimInputInit(float* a, int mode) {
     a[0xAE] = 0.0f;
     a[0xAF] = 0.0f;
     a[0xB0] = 2000.0f;
-    lbl_804D4500 = fn_80170834("panic_1");
-    lbl_804D4504 = fn_80170834("panic_2");
+    lbl_804D4500 = FxFind("panic_1");
+    lbl_804D4504 = FxFind("panic_2");
     lbl_804D44F8 = 250.0f;
     lbl_804D44FC = 800.0f;
     lbl_804D2880 = 0.65f;

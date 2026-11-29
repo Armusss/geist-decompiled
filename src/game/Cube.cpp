@@ -235,14 +235,14 @@ extern "C" float fn_80007244(float v) {
 }
 
 extern "C" {
-void fn_8002FB90(void);
-void fn_80012F78(void);
 void fn_8003CF98(void);
 void fn_80093180(void);
-void fn_8002FAE4(void);
-void fn_80012ECC(void);
 void fn_800930D0(void);
 }
+void StreamSlotsRelease(void);
+void StreamSlotsStartPending(void);
+void TurfReleaseFinished(void);
+void TurfStartPending(void);
 void TextureFlushReleases(void);
 void ModelFlushRequests(void);
 void TextureFlushRequests(void);
@@ -265,13 +265,13 @@ extern char lbl_803CFFE4[];
 
 // ResourceFlush: lets every cache release and request what it queued.
 extern "C" void fn_80007158(void) {
-    fn_8002FB90();
-    fn_80012F78();
+    StreamSlotsRelease();
+    TurfReleaseFinished();
     fn_8003CF98();
     TextureFlushReleases();
     fn_80093180();
-    fn_8002FAE4();
-    fn_80012ECC();
+    StreamSlotsStartPending();
+    TurfStartPending();
     ModelFlushRequests();
     TextureFlushRequests();
     fn_800930D0();
@@ -349,7 +349,6 @@ void fn_8000FF7C(void);
 void fn_8010F7EC(void);
 void fn_801D8FC8(void);
 void fn_80013F50(void);
-void fn_800F0FAC(void);
 void fn_80040600(void);
 double tan(double x);
 }
@@ -479,14 +478,10 @@ extern "C" void fn_8000ADD0(int v) { lbl_804D2550 = v; }
 extern "C" void fn_8000ADD8(void) {}
 
 extern "C" {
-void fn_80013560(void);
 void fn_8004065C(void);
-void fn_80013710(void);
-void fn_8010F0AC(void);
 void fn_801D8D30(void);
 void fn_80234DAC(void);
 void fn_800F724C(void);
-void fn_8010EFB0(void);
 void fn_801D8D3C(void);
 int fn_80286EAC(void);
 void fn_800E23CC(void);
@@ -494,6 +489,10 @@ void fn_8000BC5C(int arg);
 void* MemAlloc(int size, const char* file, int line);
 void MemFree(void* p, const char* file, int line);
 }
+void TevResetCache(void);
+void TevFreeBuffers(void);
+void TurfInit(void);
+void TurfShutdown(void);
 void MeshNop1(void);
 void TextureReleaseAll(void);
 void GfxLightsClearStats(void);
@@ -565,7 +564,7 @@ extern "C" void fn_80009848(Mtx out, Mtx in, float fov) {
 }
 
 extern "C" void fn_8000AE40(void) {
-    fn_80013560();
+    TurfShutdown();
     fn_8004065C();
     MeshNop1();
     TextureReleaseAll();
@@ -573,13 +572,13 @@ extern "C" void fn_8000AE40(void) {
 
 extern "C" void fn_8000AFB0(void) {
     GfxLightsClearStats();
-    fn_80013710();
+    TurfInit();
     ModelTableInit();
     TextureSystemInit();
     MeshEnable();
     DeferNop();
     lbl_804D4034 = 0;
-    fn_8010F0AC();
+    TevResetCache();
     fn_801D8D30();
     fn_80234DAC();
     lbl_804D404C = VIGetRetraceCount();
@@ -589,7 +588,7 @@ extern "C" void fn_8000B000(void) {
     fn_800F724C();
     ARQReset();
     DeferShutdown();
-    fn_8010EFB0();
+    TevFreeBuffers();
     fn_801D8D3C();
     MemShutdown();
 }
@@ -685,7 +684,7 @@ extern "C" void fn_80009E44(int arg, int skip) {
         fn_8000BC5C(-1);
     } else {
         lbl_804D2548 = -2;
-        fn_800F0FAC();
+        DeferFlush0to2();
         fn_80013F50();
         fn_80040600();
         MeshNop0();

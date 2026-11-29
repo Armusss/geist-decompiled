@@ -2910,28 +2910,26 @@ extern const float lbl_804D6BE8;          // damage scale when the target is an 
 extern "C" int fn_800BA7F4(void);
 extern "C" int fn_800BA7FC(int event);
 extern "C" int fn_800BA84C(int event);
-extern "C" void fn_800C5654(int a, int b, int c);
-extern "C" void fn_801EA9F0(const char* fmt, ...);
+void ScreenPrintf(const char* fmt, ...);
 
 // Agents, animation sub-objects and the RTLP message helpers used by the
 // per-agent update. The latter two take their float argument through the
 // variable part of the list, hence the double parameter.
-extern "C" int fn_800A7B78(void* sub, int id);
-extern "C" int fn_800A7AC4(void* sub, int id);
-extern "C" void fn_800A7A54(void* sub, int id, int value);
+int MemFlagIsSet(void* sub, int id);
+int HasCondition(void* sub, int id);
+void ConditionSetBit(void* sub, int id, int value);
 extern "C" void fn_800A8500(AgentSlot* agent);
 extern "C" void fn_800C99E8(double amount, void* agent, int a, int b, int c,
                             int d);
 extern "C" float fn_802A2080(void);
 extern "C" int fn_802A1D04(void);
 extern "C" int fn_8020B97C(void);
-extern "C" void* fn_80049948(void);
+void* GetPlayer(void);
 extern "C" int fn_80049940(void);
 extern "C" int fn_80212730(unsigned int id);
 extern "C" void fn_80230B1C(double value, ...);
 extern "C" void fn_80230F08(void* extra);
 extern "C" int fn_80230450(void* extra = 0);
-extern "C" void fn_800265D4(unsigned int id, int type, void* msg);
 extern "C" void fn_80025CFC(void* bitmap, int index);
 extern "C" int fn_80022D80(AgentSlot* agent);
 extern "C" void fn_80022D98(AgentSlot* agent, int value);
@@ -3019,11 +3017,11 @@ void NeoAgentFrameUpdate(float dt)
     if (index >= 0 && index < gNeoAgentExtraCount + 0x10) {
         agent = (AgentSlot*)((char*)lbl_804D47D0 + index * 0x928);
         if (fn_800BA7FC(0x38)) {
-            fn_801EA9F0("%0.02f %0.02f %0.02f\n", (double)agent->posX, (double)agent->posY,
+            ScreenPrintf("%0.02f %0.02f %0.02f\n", (double)agent->posX, (double)agent->posY,
                         (double)agent->posZ);
         }
         if (fn_800BA7FC(0x39)) {
-            fn_801EA9F0("%0.02f %0.02f %0.02f\n", (double)agent->f24C, (double)agent->f254,
+            ScreenPrintf("%0.02f %0.02f %0.02f\n", (double)agent->f24C, (double)agent->f254,
                         (double)agent->f250);
         }
         if (fn_800BA7FC(0x3A)) {
@@ -3031,7 +3029,7 @@ void NeoAgentFrameUpdate(float dt)
             const char* names[8] = {
                 "Asleep", "Awake", "Doze", "Braindead", "Dying", "Flatline", "Dead", "Broken",
             };
-            fn_801EA9F0("%s\n", names[agent->state]);
+            ScreenPrintf("%s\n", names[agent->state]);
         }
     }
 
@@ -3049,24 +3047,24 @@ void NeoAgentFrameUpdate(float dt)
     gNeoAgentCursor = next;
 
     if (lbl_804D4798 < 2 && lbl_804D479C > 1)
-        fn_800C5654(0x2000000, 0xd4025a1b, 0x30000000);
+        ActorPlayAnim(0x2000000, 0xd4025a1b, 0x30000000);
     if (lbl_804D4798 != lbl_804D479C) {
         lbl_804D479C = lbl_804D4798;
         switch (lbl_804D4798) {
         case 0:
-            fn_800C5654(0x23000000, 0xb0f4705f, 0x13000000);
+            ActorPlayAnim(0x23000000, 0xb0f4705f, 0x13000000);
             break;
         case 1:
-            fn_800C5654(0x23000000, 0x34b5171a, 0x13000000);
+            ActorPlayAnim(0x23000000, 0x34b5171a, 0x13000000);
             break;
         case 2:
-            fn_800C5654(0x23000000, 0x3e2ebe98, 0x13000000);
+            ActorPlayAnim(0x23000000, 0x3e2ebe98, 0x13000000);
             break;
         case 3:
-            fn_800C5654(0x23000000, 0x82640e55, 0x13000000);
+            ActorPlayAnim(0x23000000, 0x82640e55, 0x13000000);
             break;
         case 4:
-            fn_800C5654(0x23000000, 0x6af713df, 0x13000000);
+            ActorPlayAnim(0x23000000, 0x6af713df, 0x13000000);
             break;
         }
     }
@@ -3077,7 +3075,7 @@ void NeoAgentFrameUpdate(float dt)
             "Asleep", "Awake", "Doze", "Braindead", "Dying", "Flatline", "Dead", "Broken",
         };
         for (i = 0; i < 8; i++)
-            fn_801EA9F0("%s:  %i\n", names[i], counts.v[i]);
+            ScreenPrintf("%s:  %i\n", names[i], counts.v[i]);
     }
 }
 
@@ -3120,7 +3118,7 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
             (agent->id & 0xFFFFFF) != (unsigned int)fn_800BA84C(4)) {
             return 0;
         }
-        if (fn_800A7B78(agent->sub270, 0x29))
+        if (MemFlagIsSet(agent->sub270, 0x29))
             fn_800C99E8((double)lbl_804D6BE4, agent, 0x19, 100, 5, 5);
 
         if ((agent->flags & 1) == 0) {
@@ -3129,9 +3127,9 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
                 delta = dt * fn_802A2080();
             speed = delta * agent->f91C;
             if (fn_802A1D04() == 0) {
-                fn_80049948();
+                GetPlayer();
                 if (fn_8020B97C() != 0) {
-                    obj = fn_80049948();
+                    obj = GetPlayer();
                     if (*(int*)((char*)obj + 0x934) != (int)agent->id)
                         speed = speed * lbl_804D6BE8;
                 }
@@ -3197,7 +3195,7 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
                         agent->cb110(agent);
                     if (agent->extra != 0)
                         fn_80230B1C((double)agent->f138);
-                    if (fn_800A7AC4(agent->sub270, 0x1B) == 0)
+                    if (HasCondition(agent->sub270, 0x1B) == 0)
                         fn_800A8500(agent);
                     fn_80022E8C(agent);
                     fn_80025CFC(lbl_80449098, index);
@@ -3232,20 +3230,20 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
                     if ((float)(unsigned int)fn_800BA84C(7) <= agent->f8FC) {
                         agent->f8FC = lbl_804D6BE0;
                         agent->state = 6;
-                        if (fn_800A7AC4(agent->sub270, 10) == 0) {
-                            fn_800A7A54(agent->sub270, 10, 1);
-                            fn_800C5654(agent->id, 0xdc04e3d5, agent->id);
+                        if (HasCondition(agent->sub270, 10) == 0) {
+                            ConditionSetBit(agent->sub270, 10, 1);
+                            ActorPlayAnim(agent->id, 0xdc04e3d5, agent->id);
                         }
                     } else if ((float)(unsigned int)fn_800BA84C(8) <=
                                agent->f13C) {
                         agent->f8FC = lbl_804D6BE0;
                         agent->state = 6;
-                        if (fn_800A7AC4(agent->sub270, 10) == 0) {
-                            fn_800A7A54(agent->sub270, 10, 1);
-                            fn_800C5654(agent->id, 0xdc04e3d5, agent->id);
+                        if (HasCondition(agent->sub270, 10) == 0) {
+                            ConditionSetBit(agent->sub270, 10, 1);
+                            ActorPlayAnim(agent->id, 0xdc04e3d5, agent->id);
                         }
                     }
-                    if (fn_800A7AC4(agent->sub270, 0x1B) == 0)
+                    if (HasCondition(agent->sub270, 0x1B) == 0)
                         fn_800A8500(agent);
                     fn_80022E8C(agent);
                     fn_80025CFC(lbl_80449098, index);
@@ -3269,7 +3267,7 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
                                 msg[0] = 0;
                                 msg[1] = (int)agent->id;
                                 msg[2] = 0xfcfca566;
-                                fn_800265D4(agent->id, 0xc14, msg);
+                                SendMsg(agent->id, 0xc14, msg);
                             }
                             iv = fn_802A1D04();
                             if (iv == 0) {
@@ -3314,10 +3312,10 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
         place = fn_8003AA9C(agent->fCC, 0, 0);
         place = fn_8003A1F0(agent->fCC, agent->fF0, place);
         PlacementToMatrix((Mtx34*)(void*)agent, (PlaceF*)place);
-        if (fn_800A7AC4(agent->sub270, 0x1B) == 0)
+        if (HasCondition(agent->sub270, 0x1B) == 0)
             fn_800A8500(agent);
-        fn_800A7A54(agent->sub270, 0xC, 0);
-        fn_800A7A54(agent->sub270, 0xD, 0);
+        ConditionSetBit(agent->sub270, 0xC, 0);
+        ConditionSetBit(agent->sub270, 0xD, 0);
         agent->f220 = 0;
         fn_80022E8C(agent);
         return 1;
@@ -3352,19 +3350,19 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
         if ((float)(unsigned int)fn_800BA84C(7) <= agent->f8FC) {
             agent->f8FC = lbl_804D6BE0;
             agent->state = 6;
-            if (fn_800A7AC4(agent->sub270, 10) == 0) {
-                fn_800A7A54(agent->sub270, 10, 1);
-                fn_800C5654(agent->id, 0xdc04e3d5, agent->id);
+            if (HasCondition(agent->sub270, 10) == 0) {
+                ConditionSetBit(agent->sub270, 10, 1);
+                ActorPlayAnim(agent->id, 0xdc04e3d5, agent->id);
             }
         } else if ((float)(unsigned int)fn_800BA84C(8) <= agent->f13C) {
             agent->f8FC = lbl_804D6BE0;
             agent->state = 6;
-            if (fn_800A7AC4(agent->sub270, 10) == 0) {
-                fn_800A7A54(agent->sub270, 10, 1);
-                fn_800C5654(agent->id, 0xdc04e3d5, agent->id);
+            if (HasCondition(agent->sub270, 10) == 0) {
+                ConditionSetBit(agent->sub270, 10, 1);
+                ActorPlayAnim(agent->id, 0xdc04e3d5, agent->id);
             }
         }
-        if (fn_800A7AC4(agent->sub270, 0x1B) == 0)
+        if (HasCondition(agent->sub270, 0x1B) == 0)
             fn_800A8500(agent);
         fn_80022E8C(agent);
         agent->f8FC = lbl_804D6BD8;
@@ -3379,7 +3377,7 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
                     msg[0] = 0;
                     msg[1] = (int)agent->id;
                     msg[2] = 0xfcfca566;
-                    fn_800265D4(agent->id, 0xc14, msg);
+                    SendMsg(agent->id, 0xc14, msg);
                 }
                 iv = fn_802A1D04();
                 if (iv == 0) {

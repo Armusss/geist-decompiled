@@ -208,7 +208,6 @@ int fn_8016325C(void* anim);
 void fn_80162610(Actor* a, void* anim, u32 key);
 void fn_8008DE4C(int anim, int a, int b, int c);
 void fn_802127A0(int a, int b, int c, void* d, int e, int f, int g);
-void fn_800C5654(int id, u32 key, int arg);
 float fn_800CC308(Actor* a, int b, int c, int* d, int* e);
 void fn_800A0168(Mtx34* in, Mtx34* out);
 void fn_800A0030(float* v, Mtx34* m, float* out);
@@ -224,10 +223,10 @@ int fn_8008E7D0(int a);
 void fn_800B3164(Actor* a, int b, int c);
 void fn_800CECCC(Actor* a);
 void fn_800B42E0(float f, float* pos, int id, int a, int b);
-void fn_800A7068(void* p);
 void fn_800B1834(Actor* a);
 void fn_800B2BFC(Actor* a);
 }
+void RangeResetFields(void* p);
 
 int ConditionSetBit(void* cond, int bit, int set);
 int ConditionUpdateBit(void* cond, int bit, int set);
@@ -600,9 +599,9 @@ int HostDriveUpdate(Actor* a) {
                 }
             }
             if (tb > -0.5f && b->prevA <= -0.5f) {
-                fn_800C5654(a->id, 0x15466978, 0x2000000);
+                ActorPlayAnim(a->id, 0x15466978, 0x2000000);
             } else if (tb >= 0.5f && b->prevA < 0.5f) {
-                fn_800C5654(a->id, 0x93DD26AB, 0x2000000);
+                ActorPlayAnim(a->id, 0x93DD26AB, 0x2000000);
             }
             b->prevA = tb;
             b->prevB = ta;
@@ -1062,7 +1061,7 @@ int HostDriveWalkB(Actor* a) {
 int HostDriveEnter5(Actor* a) {
     Beh* b = a->beh;
 
-    a->f10C = (void*)fn_800A7068;
+    a->f10C = (void*)RangeResetFields;
     b->state = 5;
     b->next = 5;
     b->flag = 0;
@@ -1071,7 +1070,7 @@ int HostDriveEnter5(Actor* a) {
     }
     if (HasCondition(a->st, 10) == 0) {
         ConditionSetBit(a->st, 10, 1);
-        fn_800C5654(a->id, 0xDC04E3D5, a->id);
+        ActorPlayAnim(a->id, 0xDC04E3D5, a->id);
     }
     return 1;
 }

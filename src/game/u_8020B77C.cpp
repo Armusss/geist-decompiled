@@ -846,7 +846,7 @@ void FxTextRectUpdate(short start, int line, int lines, int unused6, int page, i
 
 extern "C" float fabsf(float value);
 extern "C" float sqrtf(float value);
-extern "C" void Vec3Set(Vec3* out, float x, float y, float z);
+void Vec3Set(Vec3* out, float x, float y, float z);
 extern "C" void fn_8009F7A8(Mtx34* out, Vec3* dir);
 extern "C" void fn_800A025C(Vec3* out, Mtx34* mtx, int arg);
 extern "C" float fn_800A1394(float value);

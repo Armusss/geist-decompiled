@@ -1640,7 +1640,7 @@ float ZoneCastVertical(void* self, int* pos, int mask, Vec3* outPos,
 // Angle range constants used to wrap a bearing into canonical form.
 
 // Game math helper: angle of the vector (x, y), declared in another unit.
-float fn_800A1128(float y, float x);
+extern "C" float fn_800A1128(float y, float x);
 
 // Bearing from an actor's aim direction to a world position.  The actor keeps
 // integer coordinates at +0x24..+0x2c; the aim direction comes from the engine

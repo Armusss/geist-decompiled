@@ -25,37 +25,16 @@ inline u32 StrHash(u32 h, const char* s) {
 
 extern "C" {
 void* memset(void* p, int c, u32 n);
-void TextBegin(void);                               // 0x801ED0C8
-void TextSetMode(int m);                            // 0x801ED1A0
-void TextSetColor(int r, int g, int b, int a);      // 0x801ED1E4
-void TextSetSize(int n);                            // 0x801ED2A0
-void TextSetBox(int a, int b, int c, int d);        // 0x801ED3FC
-void TextDraw(const char* s, u32 len);              // 0x801EB11C
-const char* StrFindKey(u32 key, u32* len);          // 0x80086234
-const char* StrGetIndex(int idx, u32* len);         // 0x800862F0
 int* fn_8014FEE4(int i);
-int VarObjKey(u32 table, int index);                // 0x800DF160
 int fn_80007138(void);
 void fn_800C6834(int ctl);
 void fn_800C5FB4(float f, int a);
-void DeferFlush3(void);                             // 0x800F0ED4
-void DeferFlush4(void);                             // 0x800F0DFC
 void fn_80009E10(void);
 void fn_80008F64(void);
 void fn_800C6664(int ctl);
 int SendMsg(int to, int msg, void* data);
-int Fn800DF814(u32 key, int value);                 // 0x800DF814: index of a record by name
-int Fn800DF3B8(u32 key, int index, u32 field);      // 0x800DF3B8: record field
-char* VarObjData(u32 key, int index);               // 0x800DF8A4
-int VarGetHash(u32 key, int index, u32 field);      // 0x800DF1D8
-int GameEvent(int a, int b);                        // 0x8007EA84
-int AssetFind(u32 a, u32 b);                        // 0x8007EB34
-int SaveCommand(int a, int b);                      // 0x800DE2F8
 int fn_802A1FA0(void);
-int BitsetCount(u32* bits, int a, int b);           // 0x800259C8
-int PadPressed(int a, int b, int c);                // 0x800DC930
 int FxStart(int a, int b, int c);                   // 0x8016F390
-void GhostActionSetActive(int a);                   // 0x80215390
 int fn_80026660(int a, void* fn, int b);
 void fn_8027E954(void);
 void fn_8028253C(float dt);
@@ -65,6 +44,27 @@ void fn_80282BA4(float dt);
 void fn_80283310(float dt);
 void fn_80284CE0(void);
 }
+int VarObjKey(u32 table, int index);                // 0x800DF160
+char* VarObjData(u32 key, int index);               // 0x800DF8A4
+int VarGetHash(u32 key, int index, u32 field);      // 0x800DF1D8
+void TextSetSize(int n);                            // 0x801ED2A0
+void TextSetMode(int m);                            // 0x801ED1A0
+void TextSetColor(int r, int g, int b, int a);      // 0x801ED1E4
+void TextSetBox(int a, int b, int c, int d);        // 0x801ED3FC
+void TextDraw(const char* s, u32 len);              // 0x801EB11C
+void TextBegin(void);                               // 0x801ED0C8
+const char* StrGetIndex(int idx, u32* len);         // 0x800862F0
+const char* StrFindKey(u32 key, u32* len);          // 0x80086234
+int SaveCommand(int a, int b);                      // 0x800DE2F8
+int PadPressed(int a, int b, int c);                // 0x800DC930
+void GhostActionSetActive(int a);                   // 0x80215390
+int GameEvent(int a, int b);                        // 0x8007EA84
+int Fn800DF814(u32 key, int value);                 // 0x800DF814: index of a record by name
+int Fn800DF3B8(u32 key, int index, u32 field);      // 0x800DF3B8: record field
+void DeferFlush4(void);                             // 0x800F0DFC
+void DeferFlush3(void);                             // 0x800F0ED4
+int BitsetCount(u32* bits, int a, int b);           // 0x800259C8
+int AssetFind(u32 a, u32 b);                        // 0x8007EB34
 
 extern int gMovieCount;         // 0x804D55BC
 extern int gMovieSel;           // 0x804D55C4
@@ -133,13 +133,13 @@ static inline void BitSet(u32* bits, int i) {
 extern "C" {
 void GhostShotDrawBeam(float a, float b, float c, float d, float e, int tex, int x0, int y0, int x1,
                        int y1, u8 r, u8 g, u8 bl, u8 al);           // 0x8018F56C
-const char* StrFindKeySkip(u32 key);                                // 0x80086364
 int sprintf(char* s, const char* fmt, ...);
 void TextDrawStr(const char* s);                                    // 0x801EB188
-void Draw2DBegin(void);                                             // 0x8013C6F0
-void Draw2DEnd(void);                                               // 0x8013C6C4
-void DrawTexQuad(int tex, float x0, float y0, float x1, float y1, u8 r, u8 g, u8 b, u8 a);  // 0x8013C308
 }
+const char* StrFindKeySkip(u32 key);                                // 0x80086364
+void DrawTexQuad(int tex, float x0, float y0, float x1, float y1, u8 r, u8 g, u8 b, u8 a);  // 0x8013C308
+void Draw2DEnd(void);                                               // 0x8013C6C4
+void Draw2DBegin(void);                                             // 0x8013C6F0
 void BonusShow(u32 idx);
 void ArtShow(u32 idx);
 void MusicPlay(u32 idx);
@@ -642,10 +642,10 @@ void Vec3Set(float* v, float x, float y, float z);                  // 0x8016D67
 int fn_800C7E80(float* spawn);
 void fn_800C7B14(int model);
 void ActorRender(void);                                             // 0x800C7CE8
-float VarGetFloat(u32 table, int index, u32 key);                   // 0x800DF2C8
 void fn_80093424(void);
-void fn_800934D0(int id);
 }
+void AnimRef(int id);
+float VarGetFloat(u32 table, int index, u32 key);                   // 0x800DF2C8
 
 // Is list entry `i` of `table` hidden (no data record)?
 static inline int ExtrasHidden(u32 table, int i) {
@@ -1133,7 +1133,7 @@ void ExtrasBonusPage(float dt) {
             if (act != 0) {
                 SendMsg(*(int*)(act + 0x38), 6, gun);
             }
-            fn_800934D0(*(int*)&spawn[4]);
+            AnimRef(*(int*)&spawn[4]);
             memset(fx, 0, 0x20);
             SendMsg(*(int*)(act + 0x38), 0xC04, fx);
             gun[0] = AssetFind(0xD9044CBB, StrHash(0, "MUZZLEFLASH"));
@@ -1460,14 +1460,14 @@ void SecretShow(u32 idx) {
 }
 
 extern "C" {
-void Draw2DBegin(void);                                             // 0x8013C6F0
-void Draw2DEnd(void);                                               // 0x8013C6C4
-void DrawTexQuad(int tex, float x0, float y0, float x1, float y1, u8 r, u8 g, u8 b, u8 a);  // 0x8013C308
 void GhostShotDrawSprite(float a, float b, float c, float d, int tex, int x, int y, int w, int h,
                          u8 r, u8 g, u8 bl, u8 al);                 // 0x8018F880
 void TextDrawStr(const char* s);                                    // 0x801EB188
 int sprintf(char* s, const char* fmt, ...);
 }
+void DrawTexQuad(int tex, float x0, float y0, float x1, float y1, u8 r, u8 g, u8 b, u8 a);  // 0x8013C308
+void Draw2DEnd(void);                                               // 0x8013C6C4
+void Draw2DBegin(void);                                             // 0x8013C6F0
 extern int gArrowTexL;          // 0x804A3278
 extern int gArrowTexR;          // 0x804A327C
 
@@ -1604,14 +1604,14 @@ void fn_802845CC(void) {
 }
 
 extern "C" {
-int VarExists(u32 table, u32 a, u32 b);                             // 0x800DF080
-int VarGroupObjCount(u32 table);                                    // 0x800DED98
 void SaveGetOptions(void* p, int n);                                // 0x800DEC54
-void* VAlloc(int size);
 void* memset(void* p, int c, u32 n);
 float fn_800D8BE4(int a, int b, int axis, int c);
-int FxFind(const char* name);                                       // 0x80170834
 }
+int VarGroupObjCount(u32 table);                                    // 0x800DED98
+int VarExists(u32 table, u32 a, u32 b);                             // 0x800DF080
+void* VAlloc(int size);
+int FxFind(const char* name);                                       // 0x80170834
 extern int gArrowTexUp;         // 0x804A3280
 extern int gArrowTexDown;       // 0x804A3284
 extern int gBonusUnlockCount;   // 0x804D5560
@@ -1826,7 +1826,7 @@ void ExtrasPadUpdate(void) {
     sRepeat++;
 }
 
-extern "C" int FxFind(const char* name);        // 0x80170834
+int FxFind(const char* name);        // 0x80170834
 
 // Looks up the menu sounds.
 void ExtrasMenuFxInit(void) {

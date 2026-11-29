@@ -34,19 +34,19 @@ void TextSetColor(int r, int g, int b, int a);                // 0x801ED1E4
 void TextSetBox(int x0, int x1, int y0, int y1);              // 0x801ED3FC
 void Fn80140778(void);                                        // 0x80140778
 
-void fn_800872BC(int level, const char* format, ...); // 0x800872BC
+extern "C" void fn_800872BC(int level, const char* format, ...); // 0x800872BC
 void fn_800A2DE8(int a);                                      // 0x800A2DE8
-void* fn_800A3990(u32 handle);                                // 0x800A3990
-void fn_800A31A0(int a);                                      // 0x800A31A0
-int fn_800B949C(u32 hash, void* out, int count, int flag);    // 0x800B949C
-void fn_800B969C(void);                                       // 0x800B969C
-void fn_800F8ED0(void);                                       // 0x800F8ED0
+extern "C" void* fn_800A3990(u32 handle);                                // 0x800A3990
+extern "C" void fn_800A31A0(int a);                                      // 0x800A31A0
+extern "C" int fn_800B949C(u32 hash, void* out, int count, int flag);    // 0x800B949C
+extern "C" void fn_800B969C(void);                                       // 0x800B969C
+extern "C" void fn_800F8ED0(void);                                       // 0x800F8ED0
 void fn_800FC764(int a, int b);                               // 0x800FC764
 int fn_800FD3EC(void);                                        // 0x800FD3EC
-void* fn_800FD424(void);                                      // 0x800FD424
-u32 fn_800FD6EC(int i);                                       // 0x800FD6EC
+extern "C" void* fn_800FD424(void);                                      // 0x800FD424
+extern "C" u32 fn_800FD6EC(int i);                                       // 0x800FD6EC
 void fn_800FD424_alt(void);                                   // unused placeholder
-void fn_800FF4E4(int a);                                      // 0x800FF4E4
+extern "C" void fn_800FF4E4(int a);                                      // 0x800FF4E4
 void fn_80101F00(int a);                                      // 0x80101F00
 void fn_8010FE38(int a);                                      // 0x8010FE38
 void fn_8010FE64(int a);                                      // 0x8010FE64
@@ -55,14 +55,14 @@ float fn_80120C14(u32 hash, int a, int b);                    // 0x80120C14
 int fn_80120C80(u32 hash, int a, int b);                      // 0x80120C80
 void fn_80120D28(int a);                                      // 0x80120D28
 void fn_80120D60(int a);                                      // 0x80120D60
-void fn_8013E998(u32 hash, void* out);                        // 0x8013E998
-void fn_8013EB40(u32 hash, void* out);                        // 0x8013EB40
-int fn_8013ECD0(int a, void* data);                           // 0x8013ECD0
-void fn_8013EFB8(void);                                       // 0x8013EFB8
+extern "C" void fn_8013E998(u32 hash, void* out);                        // 0x8013E998
+extern "C" void fn_8013EB40(u32 hash, void* out);                        // 0x8013EB40
+extern "C" int fn_8013ECD0(int a, void* data);                           // 0x8013ECD0
+extern "C" void fn_8013EFB8(void);                                       // 0x8013EFB8
 int fn_8013FCF0(int a, int b, int c);                         // 0x8013FCF0
-void fn_801403D0(int a, int b, float c);                      // 0x801403D0
-void fn_801408C8(void);                                       // 0x801408C8
-void fn_80140918(void);                                       // 0x80140918
+extern "C" void fn_801403D0(int a, int b, float c);                      // 0x801403D0
+extern "C" void fn_801408C8(void);                                       // 0x801408C8
+extern "C" void fn_80140918(void);                                       // 0x80140918
 void fn_8016D6A8(int a);                                      // 0x8016D6A8
 
 struct HudPos {

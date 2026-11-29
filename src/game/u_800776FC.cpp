@@ -148,7 +148,6 @@ void fn_800C6534(float a);
 int fn_800C69B8(void* a, void* update, void* cb);
 void fn_800A025C(void* out, void* m, int axis);
 void fn_800A02C0(void* m, void* v, int axis);
-int fn_8007EB34(u32 a, u32 b);
 void fn_80212814(u32 a, int b, int c, int d, int e, int f);
 int SendMsg(int to, int msg, void* data);
 void* memset(void* p, int c, u32 n);
@@ -158,6 +157,7 @@ void fn_800070C0(void* p);
 void FileFlushBuffer(void* p, int n);
 void fn_800070E0(void* p, int n);
 }
+int AssetFind(u32 a, u32 b);
 
 void MtxMulQ12(int*, int*, int*);
 void* VAlloc(int size);
@@ -340,8 +340,8 @@ void LightFxBuild(int index) {
     ActorFn8002378C(&inst->base, id, (int)&outMtx, (int)LightFxMsg, (int)inst->boundsB0, (int)inst->boundsB0, 0);
     ActorFn800231A8(&inst->base);
     {
-        int a = fn_8007EB34(0xFFFFFFFF, inst->hash130);
-        int b = fn_8007EB34(0xF1754BF2, inst->hash134);
+        int a = AssetFind(0xFFFFFFFF, inst->hash130);
+        int b = AssetFind(0xF1754BF2, inst->hash134);
         fn_80212814(inst->base.id, a, b, 1, 0, 0);
     }
     SendMsg(id, 0x800, tmp);
@@ -597,7 +597,7 @@ int LightFxMsg(int msg, Msg* m) {
         m->arg1 = index | 0x9000000;
         return 1;
     case 0x41A:
-        m->arg1 = fn_8007EB34(0xFFFFFFFF, inst->hash12C);
+        m->arg1 = AssetFind(0xFFFFFFFF, inst->hash12C);
         return 1;
     case 0x411:
     case 0x412:
@@ -612,7 +612,7 @@ int LightFxMsg(int msg, Msg* m) {
         if (m->arg1 == 0x110AD)
             return (int)inst->f84;
         if (m->arg1 == 0x7C18FE9E) {
-            m->arg3 = fn_8007EB34(0xFFFFFFFF, inst->hash12C);
+            m->arg3 = AssetFind(0xFFFFFFFF, inst->hash12C);
             return 1;
         }
         return 0;
@@ -897,12 +897,12 @@ void FxListSpawnAll(void) {
         if ((inst->base.flags4C & 0x10000) != 0)
             ActorFn80022D98(&inst->base, 0);
         {
-            int a = fn_8007EB34(0xFFFFFFFF, def->hash34);
-            int b = fn_8007EB34(0xF1754BF2, def->hash38);
+            int a = AssetFind(0xFFFFFFFF, def->hash34);
+            int b = AssetFind(0xF1754BF2, def->hash38);
             fn_80212814(inst->base.id, a, b, 1, 0, 0);
         }
         if (def->kind40 == 0x1F85A947)
-            inst->h5C = fn_8007EB34(0x92234D44, def->hash44);
+            inst->h5C = AssetFind(0x92234D44, def->hash44);
         else
             inst->h5C = -1;
         if (SelectionSetTest(def->select48) == 0) {
@@ -983,11 +983,11 @@ int fn_8003E620(int a, int b, int c, int d, void* e, void* f);
 void fn_8003E5AC(void);
 void fn_8003E5B0(void);
 void fn_8003D8F4(int v);
-int ModelBoneCount(int v);
-int fn_802F6B10(const char* a, const char* b);
+int stricmp(const char* a, const char* b);
 double fmod(double a, double b);
 void* memcpy(void* d, const void* s, u32 n);
 }
+int ModelBoneCount(int v);
 void ActorGetMatrix(Mtx34* m, Actor* a);
 int TimerAdd(int a, float (*cb)(void*), void* arg, float delay);
 
@@ -1345,7 +1345,7 @@ int FlickerStart(Msg* m, void* def, int (*cb)(int, int, FlickerEntry*), FlickerE
     int prev;
 
     for (k = 0; k < 11; k++) {
-        if (fn_802F6B10((const char*)w[5], lbl_80395154[k].name) == 0)
+        if (stricmp((const char*)w[5], lbl_80395154[k].name) == 0)
             break;
     }
     if (k == 11)

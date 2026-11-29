@@ -1337,8 +1337,8 @@ void ZoneLinkedUpdate(Actor* owner) {
 
 int ModelBoneName(int model, int bone);            // 0x80018834
 int ModelBoneCount(int model);                     // 0x80018B88
-u32 fn_80037230(int model, int bone);              // 0x80037230
-unsigned short* fn_80037B6C(int model);            // 0x80037B6C
+extern "C" u32 fn_80037230(int model, int bone);              // 0x80037230
+extern "C" unsigned short* fn_80037B6C(int model);            // 0x80037B6C
 
 // Candidate handed to the line query: the actor, the flags that select which
 // bone the line must hit, and the two integer endpoints of the segment.

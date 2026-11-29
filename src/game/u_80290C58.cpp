@@ -396,7 +396,7 @@ void HostDestroyBehaviour(void* owner)
 }
 
 // Shared helpers that are still fn_/lbl_ placeholders in symbols.txt.
-extern "C" void* VAlloc(int size);
+void* VAlloc(int size);
 extern "C" void  fn_80290B80(void* owner);
 extern "C" void  fn_800CF064(void* owner);
 extern "C" int   fn_800A2DE8(void* params, int a, int b, int c);
@@ -560,7 +560,7 @@ extern "C" int  fn_800BB218(float speed, void* owner, int filter, float* origin,
 extern "C" void fn_800BC5A8(void* owner, float* position);
 extern "C" void fn_800E1098(float length, float* direction, float* out);
 extern "C" void FollowGetTargetPos(void* state, float* out);
-extern "C" void FollowSetTargetObj(void* state, void* target);
+void FollowSetTargetObj(void* state, void* target);
 extern "C" int  fn_8016325C(void* object);
 
 extern float lbl_804DA61C;
@@ -885,7 +885,7 @@ struct HostTraceBox {
 extern "C" void  fn_8009F44C(void* out, const void* a, const void* b);
 extern "C" void  fn_8009F63C(void* out, const void* in);
 extern "C" void  fn_8009EC5C(void* owner, void* value);
-extern "C" float fn_80018A40(int id);
+float ModelBoneMotionZ(int id);
 extern "C" int   fn_800BF2D0(const void* position);
 extern "C" int   fn_800A8A74(void* owner, void* position);
 extern "C" void  fn_8016D440(void* dest, const void* src);
@@ -938,7 +938,7 @@ int HostCarrierDropUpdate(void* owner)
     s32 hit = -0x7fffffff - 1;
     fn_8001F928(host, &box, 0x20000000, fn_80294548, &hit);
 
-    float height = fn_80018A40(host->iCC);
+    float height = ModelBoneMotionZ(host->iCC);
     position.z = hit + (int)height;
 
     Vec3f point;

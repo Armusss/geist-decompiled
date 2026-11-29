@@ -57,7 +57,7 @@ void ActorUpdate(Actor*, f32);
 s32 FxFind(const char*);
 s32 HazardZoneNodeCheck(s32 unused, f32 dist, void* walker, void* owner);
 extern "C" s32 SendMsg(s32, s32, void*);
-extern "C" void fn_8012C968(s32);
+void MineSlotsNotify(s32);
 extern "C" void fn_8016EEF4(s32);
 extern "C" s32 fn_8016F120(s32, void*);
 
@@ -108,7 +108,7 @@ void HazardUpdate(Actor* self, f32 dt) {
                 SendMsg(reply.sender, 0xc14, &ev);
             }
             if (lbl_804D4CB8 != 0) {
-                fn_8012C968(self->handle);
+                MineSlotsNotify(self->handle);
                 fn_8016EEF4(lbl_804D4CC0);
             }
             lbl_804D4CB8 = 0;
@@ -633,7 +633,7 @@ s32 HazardCreate(Actor* owner, s32 typeA, Vec3* vec, s32 typeB, s32 typeC, f32 p
 // spline parameters, selecting the sprite set from typeC; returns its serial
 // number. The symbol stays the placeholder fn_80122108: other units
 // (u_80285ACC, u_80247EB0) call it through extern "C" declarations of that name.
-s32 fn_80122108(Actor* owner, s32 typeA, Vec3* vec, s32 typeB, s32 typeC, f32 p1, f32 p2,
+extern "C" s32 fn_80122108(Actor* owner, s32 typeA, Vec3* vec, s32 typeB, s32 typeC, f32 p1, f32 p2,
                         f32 p3, f32 p4, f32 p5, f32 p6, f32 p7) {
     HazardSplineZone* obj = (HazardSplineZone*)VAlloc(0x4cc);
 

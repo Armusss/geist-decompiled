@@ -670,7 +670,7 @@ ActiveNode::~ActiveNode()
 
 
 
-extern "C" unsigned long AssetFind(unsigned long kind, unsigned long hash);
+unsigned long AssetFind(unsigned long kind, unsigned long hash);
 
 // Lazy string hash used by every name table: 31x multiply, upper-cased
 // characters, with 0xFF meaning "keep -1".

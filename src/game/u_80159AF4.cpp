@@ -77,11 +77,11 @@ void fn_80210FC8(f32, f64, f64, int, int, int, int, void*, void*, void*);
 void fn_802113F0(f32, int, int, int, void*);
 void fn_80211470(f32, int, int, int);
 void fn_80211638(f64, int, f64, f64, int, void*, void*, int, int);
-void fn_8028B2D4(void*);
-int fn_800391DC(int);
+extern "C" void fn_8028B2D4(void*);
+extern "C" int fn_800391DC(int);
 void fn_800A0094(void*, void*);
-void fn_800A0100(void*);
-f32 fn_800A1394(f32);
+extern "C" void fn_800A0100(void*);
+extern "C" f32 fn_800A1394(f32);
 void fn_800A1418();
 
 extern "C" {

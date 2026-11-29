@@ -1590,13 +1590,13 @@ int TurretGunStateMsg(int msg, void* data)
 
 extern "C" float lbl_804D33A0;
 
-extern "C" void LinkInfoClear(void* info);
+void LinkInfoClear(void* info);
 extern "C" int fn_800F8A98(int type);
 extern "C" void fn_800F7F5C(double a, int b, int c, int msg, u32 id, void* info);
 extern "C" int fn_800EB1B8(int fx, int idx);
-extern "C" void fn_800F840C(int a, int handle, int value);
+void Fn800F840C(int a, int handle, int value);
 extern "C" int fn_80027A58(int a, Vec3* pos, void* rot, int seed, int count);
-extern "C" u32 fn_802F2CFC(void);
+extern "C" u32 rand(void);
 extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int row);
 extern "C" void* fn_800D3D88(void* desc);
 extern "C" void fn_800D3430(void* handle, int value);
@@ -1733,15 +1733,15 @@ int TurretGunOpenMsg(int msg, void* data)
         fn_800F7F5C(32.0f, beh->f04, fx, 0xE6B71BCC, self->id, &info);
         int handle = fn_800EB1B8(fx, 0);
         if (handle != -1) {
-            fn_800F840C(beh->f04, handle, 9999);
+            Fn800F840C(beh->f04, handle, 9999);
         }
     }
 
-    int seed = (int)(8e+02f * ((float)fn_802F2CFC() / 32767.0f) +
+    int seed = (int)(8e+02f * ((float)rand() / 32767.0f) +
                      1.8e+03f);
     Vec4 rot;
     rot.x = 1.0f;
-    rot.y = 0.3f * ((float)fn_802F2CFC() / 32767.0f) + 0.4f;
+    rot.y = 0.3f * ((float)rand() / 32767.0f) + 0.4f;
     rot.z = 0.0f;
     rot.w = 1.0f;
 

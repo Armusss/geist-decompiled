@@ -51,9 +51,9 @@ void* fn_80024834(void* list, int size, void* mask, int count); // 0x80024834
 void fn_80024794(void* obj, void* list, void* mask, int count);  // 0x80024794
 int AssetFind(u32 a, u32 b);                                    // 0x8007EB34
 extern "C" int rand(void);                                      // 0x802F2CFC
-float fn_800A1394(float x);                                     // 0x800A1394
-float fn_800A1418(float x);                                     // 0x800A1418
-void* fn_8016F120(void* fx, int* pos);                          // 0x8016F120
+extern "C" float fn_800A1394(float x);                                     // 0x800A1394
+extern "C" float fn_800A1418(float x);                                     // 0x800A1418
+extern "C" void* fn_8016F120(void* fx, int* pos);                          // 0x8016F120
 void* FxFind(const char* name);                                 // 0x80170834
 float fn_80100EB0(float f, void* a, void* b, void* c, void* d, void* out); // 0x80100EB0
 void fn_8013A3D4(void);                                         // 0x8013A3D4
@@ -72,14 +72,14 @@ void fn_8013C0F4(int tex, u8, u8, u8, u8, float, float, float, float, float, flo
 void Draw2DEnd(void);                                           // 0x8013C6C4
 void Draw2DBegin(void);                                         // 0x8013C6F0
 
-float fn_800E1020(Vec3* v);                                     // 0x800E1020
-void fn_800E1098(float f, void* a, void* b);                    // 0x800E1098
+extern "C" float fn_800E1020(Vec3* v);                                     // 0x800E1020
+extern "C" void fn_800E1098(float f, void* a, void* b);                    // 0x800E1098
 int fn_80015B64(int a, void* b, void* c);                       // 0x80015B64
 extern "C" int SendMsg(int to, int msg, void* data);            // 0x800265D4
-void* fn_800C9414(void);                                        // 0x800C9414
+extern "C" void* fn_800C9414(void);                                        // 0x800C9414
 int VarEventInt(int a, u32 ev);                                 // 0x800DEF3C
-void fn_800FF294(void);                                         // 0x800FF294
-void fn_80190018(short v);                                      // 0x80190018
+extern "C" void fn_800FF294(void);                                         // 0x800FF294
+extern "C" void fn_80190018(short v);                                      // 0x80190018
 struct Actor;
 Actor* GetPlayer(void);                                         // 0x80049948
 void PlayerHud(Actor* a);                                       // 0x80049928
