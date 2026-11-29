@@ -1139,7 +1139,16 @@ game/u_80231550.cpp:
 	.text       start:0x80231550 end:0x80234AD8
 
 game/Corona.cpp:
-	.text       start:0x80234AD8 end:0x8023824C
+	.text       start:0x80234AD8 end:0x80235388
+
+game/u_80235388.cpp:
+	.text       start:0x80235388 end:0x80237268
+
+game/u_80237268.cpp:
+	.text       start:0x80237268 end:0x80237690
+
+game/u_80237690.cpp:
+	.text       start:0x80237690 end:0x8023824C
 
 game/u_8023824C.cpp:
 	.text       start:0x8023824C end:0x8023B96C
@@ -1527,7 +1536,25 @@ game/u_802CBB44.cpp:
 	.text       start:0x802CBB44 end:0x802CED5C
 
 game/u_802CED5C.cpp:
-	.text       start:0x802CED5C end:0x802D439C
+	.text       start:0x802CED5C end:0x802D1D7C
+
+game/u_802D1D7C.cpp:
+	.text       start:0x802D1D7C end:0x802D221C
+
+game/u_802D221C.cpp:
+	.text       start:0x802D221C end:0x802D2448
+
+game/u_802D2448.cpp:
+	.text       start:0x802D2448 end:0x802D2DD0
+
+game/u_802D2DD0.cpp:
+	.text       start:0x802D2DD0 end:0x802D3090
+
+game/u_802D3090.cpp:
+	.text       start:0x802D3090 end:0x802D38AC
+
+game/u_802D38AC.cpp:
+	.text       start:0x802D38AC end:0x802D439C
 
 game/u_802D439C.cpp:
 	.text       start:0x802D439C end:0x802D4D18
