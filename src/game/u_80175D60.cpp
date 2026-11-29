@@ -23,8 +23,9 @@ extern "C" void fn_80175D80(void) {
 // No-op callback, retail body is a bare `blr`; address 0x80175D84.
 extern "C" void fn_80175D84(void) {}
 
-// No-op helper, retail body is a bare `blr`; address 0x80175D88.
-void GunNoOp80175D88(void) {}
+// No-op fire hook of the empty second trail, retail body is a bare `blr`; address 0x80175D88. OverUnderMsg
+// calls it with the trail, the shot position, the shot and the shooter, like fn_80175E40.
+void GunNoOp80175D88(void* trail, float* pos, void* hit, int arg) {}
 
 // Name is a guess: empty helper, retail body is a bare `blr`; address 0x80175D8C.
 // fn_80175D8C

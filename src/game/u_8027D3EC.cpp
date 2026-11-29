@@ -11,7 +11,7 @@ typedef double f64;
 
 extern "C" void* memset(void* dst, int val, u32 len);
 extern "C" void* memcpy(void* dst, const void* src, u32 len);
-extern "C" void fn_8016D68C(void* dst, u32 arg);
+extern "C" void fn_8016D68C(void* dst, void* src);
 extern "C" u32 fn_800C7E80(void* desc);
 extern "C" u32 fn_801DE990(void* params);
 extern "C" void fn_800265D4(u32 handle, s32 flag, void** out);
@@ -119,7 +119,8 @@ struct EffectParams {
 };
 
 // Builds the effect set for an object spawned from a descriptor.
-u32 ActorCreateEffects(u32 effectId, u32 ownerHandle, f32* pos, u32 orient, int persistent) {
+// The RPG caller (RpgMsg) also passes the launch speed in f1; nothing here reads it.
+u32 ActorCreateEffects(u32 effectId, u32 ownerHandle, f32* pos, Vec3* orient, int persistent, float speed) {
     SpawnDesc desc;
     EffectParams fx;
     EffObject* outs[8];

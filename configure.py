@@ -643,7 +643,11 @@ config.libs = [
             Object(NonMatching, "game/u_800E48A0.cpp"),  # split from u_800E1B5C
             Object(NonMatching, "game/u_800E7E20.cpp"),  # split from u_800E1B5C
             Object(Matching, "game/u_800E9418.cpp"),  # guess
-            Object(NonMatching, "game/u_800EB1B8.cpp"),  # guess
+            Object(NonMatching, "game/u_800EB1B8.cpp"),  # effect type registry ("NULL" type, def array)
+            Object(NonMatching, "game/u_800EBBB8.cpp"),  # split from u_800EB1B8
+            Object(Matching, "game/u_800ED6C0.cpp"),  # "OVERUNDER" effect type (split from u_800EB1B8)
+            Object(Matching, "game/u_800EEA48.cpp"),  # "Grenade" effect type (split from u_800EB1B8)
+            Object(NonMatching, "game/u_800EEFAC.cpp"),  # "Slippable Foo" actor type (split from u_800EB1B8)
             Object(Matching, "game/SpiritGun.cpp"),  # "SpiritGun" effect type
             Object(Matching, "game/Homing.cpp"),  # "Homing" effect type
             Object(Matching, "game/DeferPriority.cpp"),  # guess
@@ -679,7 +683,9 @@ config.libs = [
             Object(Matching, "game/u_8015AA24.cpp"),  # split from u_80157730 (own Buffer-template block)
             Object(Matching, "game/Hazard.cpp"),  # (helper-game-b)
             Object(Matching, "game/EvacPoint.cpp"),  # (helper-game-b)
-            Object(NonMatching, "game/u_8015C79C.cpp"),  # split from u_80157730
+            Object(Matching, "game/u_8015C79C.cpp"),  # "RPG" effect type
+            Object(Matching, "game/u_8015D9D8.cpp"),  # "Rocket" effect type (split from u_8015C79C)
+            Object(Matching, "game/u_8015DCAC.cpp"),  # weapon node states (split from u_8015C79C)
             Object(Matching, "game/u_80160188.cpp"),  # guess
             Object(Matching, "game/GrenadeFx.cpp"),  # starts 0x801608A4 (helper-game-b)
             Object(Matching, "game/u_80160DB0.cpp"),  # Health Powerup effect type

@@ -340,7 +340,26 @@ game/u_800E9418.cpp:
 	.sdata2     start:0x804D7230 end:0x804D7258
 
 game/u_800EB1B8.cpp:
-	.text       start:0x800EB1B8 end:0x800F0374
+	.text       start:0x800EB1B8 end:0x800EBBB8
+
+game/u_800EBBB8.cpp:
+	.text       start:0x800EBBB8 end:0x800ED6C0
+
+game/u_800ED6C0.cpp:
+	.text       start:0x800ED6C0 end:0x800EEA48
+	.rodata     start:0x80345110 end:0x80345168
+	.data       start:0x8039CCC8 end:0x8039CCF8
+	.sbss       start:0x804D4A48 end:0x804D4A50
+	.sdata2     start:0x804D72B0 end:0x804D72C8
+
+game/u_800EEA48.cpp:
+	.text       start:0x800EEA48 end:0x800EEFAC
+	.rodata     start:0x80345168 end:0x803451B8
+	.data       start:0x8039CCF8 end:0x8039CD28
+	.sdata2     start:0x804D72C8 end:0x804D72F0
+
+game/u_800EEFAC.cpp:
+	.text       start:0x800EEFAC end:0x800F0374
 
 game/SpiritGun.cpp:
 	.text       start:0x800F0374 end:0x800F0B10
@@ -521,7 +540,23 @@ game/EvacPoint.cpp:
 	.sdata2     start:0x804D7DE0 end:0x804D7DE8
 
 game/u_8015C79C.cpp:
-	.text       start:0x8015C79C end:0x80160188
+	.text       start:0x8015C79C end:0x8015D9D8
+	.rodata     start:0x80346658 end:0x803466A8
+	.data       start:0x803A70C8 end:0x803A70F8
+	.sdata2     start:0x804D7DE8 end:0x804D7E00
+
+game/u_8015D9D8.cpp:
+	.text       start:0x8015D9D8 end:0x8015DCAC
+	.rodata     start:0x803466A8 end:0x803466F8
+	.data       start:0x803A70F8 end:0x803A7128
+	.sdata      start:0x804D2F58 end:0x804D2F70
+	.sdata2     start:0x804D7E00 end:0x804D7E10
+
+game/u_8015DCAC.cpp:
+	.text       start:0x8015DCAC end:0x80160188
+	.data       start:0x803A7128 end:0x803A7830
+	.sdata      start:0x804D2F70 end:0x804D2F80
+	.sdata2     start:0x804D7E10 end:0x804D7E30
 
 game/u_80160188.cpp:
 	.text       start:0x80160188 end:0x801608A4
