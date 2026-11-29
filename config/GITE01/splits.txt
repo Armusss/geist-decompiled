@@ -1562,10 +1562,10 @@ game/u_802D2DD0.cpp:
 	.sdata2     start:0x804DB0A8 end:0x804DB0C0
 
 game/u_802D3090.cpp:
-	.text       start:0x802D3090 end:0x802D38AC
+	.text       start:0x802D3090 end:0x802D36E4
 
-game/u_802D38AC.cpp:
-	.text       start:0x802D38AC end:0x802D439C
+game/u_802D36E4.cpp:
+	.text       start:0x802D36E4 end:0x802D439C
 
 game/u_802D439C.cpp:
 	.text       start:0x802D439C end:0x802D4D18
