@@ -15,7 +15,7 @@ extern "C" void fn_80175D80(void);
 extern "C" void fn_80175D84(void);
 
 // No-op helper, retail body is a bare `blr`; address 0x80175D88.
-void GunNoOp80175D88(void);
+void GunNoOp80175D88(void* trail, float* pos, void* hit, int arg);
 
 // Name is a guess: empty helper, retail body is a bare `blr`; address 0x80175D8C.
 // fn_80175D8C

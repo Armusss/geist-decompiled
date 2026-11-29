@@ -347,6 +347,10 @@ game/u_800EBBB8.cpp:
 
 game/u_800ED6C0.cpp:
 	.text       start:0x800ED6C0 end:0x800EEA48
+	.rodata     start:0x80345110 end:0x80345168
+	.data       start:0x8039CCC8 end:0x8039CCF8
+	.sbss       start:0x804D4A48 end:0x804D4A50
+	.sdata2     start:0x804D72B0 end:0x804D72C8
 
 game/u_800EEA48.cpp:
 	.text       start:0x800EEA48 end:0x800EEFAC
