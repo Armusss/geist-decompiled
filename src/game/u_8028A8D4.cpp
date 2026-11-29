@@ -378,7 +378,7 @@ static inline void BufferReserve(Buffer* self, u32 size, u8 exact)
         if (!exact)
             want = AlignUp(want, AlignUp(0x40, (u32)self->GetAlignment()));
         store = (char*)VRealloc(old, (int)want);
-        self->Commit((int)(store + self->mOwned), want - self->mOwned);
+        self->Commit((int)store + self->mOwned, want - self->mOwned);
         if (old == 0 && self->mData != 0) {
             u32 count = want;
             if ((u32)self->mLength + 1 < want)
@@ -422,7 +422,7 @@ extern "C" void fn_8028B5FC(Buffer* self, int size, u8 exact)
         if (!exact)
             want = AlignUp(want, AlignUp(0x40, (u32)self->GetAlignment()));
         store = (char*)VRealloc(old, (int)want);
-        self->Commit((int)(store + self->mOwned), want - self->mOwned);
+        self->Commit((int)store + self->mOwned, want - self->mOwned);
         if (old == 0 && self->mData != 0) {
             u32 count = want;
             if ((u32)self->mLength + 1 < want)
@@ -438,10 +438,8 @@ extern "C" void fn_8028B5FC(Buffer* self, int size, u8 exact)
 // 0x8028B828: replace the contents with `size` bytes copied from `text`.
 void ScreenEffectSlotReserveAndCopy(ScreenEffectSlot* slot, int text, int size)
 {
-    Buffer* self = (Buffer*)slot;
-
-    BufferResize(self, size, 1);
-    ScreenEffectSlotQueueCopy(self, (u32)self->mUnk0C, text, size);
+    BufferResize((Buffer*)slot, size, 1);
+    ScreenEffectSlotQueueCopy(slot, (u32)slot->mUnk0C, text, size);
 }
 
 // 0x8028B960: release the backing store through VFree when the slot holds
@@ -494,16 +492,14 @@ Buffer::Buffer()
 
 // 0x8028BB3C: copy `size` bytes from `src` to `dst`, returning the first
 // byte past the copied range.  The parameter order (source, size,
-// destination) and the alignment / word / block loops are as retail shows;
-// the name is a guess.
+// destination) are as retail shows; the name is a guess.  The 8-way unrolled
+// byte tail (bdnz) is GC/2.0's own unrolling of the plain byte loop.
 u8* CopyBytes(const u8* src, u32 size, u8* dst)
 {
     if (size >> 2 > 2) {
         while (size != 0 && ((((u32)src & 3) != 0) || (((u32)dst & 3) != 0))) {
-            *dst = *src;
-            dst++;
-            src++;
             size--;
+            *dst++ = *src++;
         }
         u32 words = size >> 2;
         if (words != 0) {
@@ -515,31 +511,8 @@ u8* CopyBytes(const u8* src, u32 size, u8* dst)
             size &= 3;
         }
     }
-    if (size != 0) {
-        u32 blocks = size >> 3;
-        if (blocks != 0) {
-            do {
-                dst[0] = src[0];
-                dst[1] = src[1];
-                dst[2] = src[2];
-                dst[3] = src[3];
-                dst[4] = src[4];
-                dst[5] = src[5];
-                dst[6] = src[6];
-                dst[7] = src[7];
-                dst += 8;
-                src += 8;
-            } while (--blocks != 0);
-            size &= 7;
-            if (size == 0)
-                return dst;
-        }
-        do {
-            *dst = *src;
-            src++;
-            dst++;
-        } while (--size != 0);
-    }
+    for (; size != 0; size--)
+        *dst++ = *src++;
     return dst;
 }
 
@@ -553,7 +526,7 @@ void ScreenEffectBuffer::Commit(int start, unsigned long size)
     ScreenEffectMemFill((void*)start, size, lbl_804D37C8);
 }
 
-void ScreenEffectRotateBytes(char* start, char* middle, char* end);
+char* ScreenEffectRotateBytes(char* start, char* middle, char* end);
 
 // fn_8028BC5C: mark [pos, pos + size) of the window that ends at the slot's
 // current write position (mUnk0C + mLength).
@@ -611,104 +584,64 @@ extern u32 lbl_804D37D8;
 extern "C" void ScreenEffectMemFill(void* dst, u32 size, u8 fill)
 {
     u8* p = (u8*)dst;
-    u32 shift;
     u32 word;
     u32 words;
-    u32 blocks;
 
     if (size >> 2 > 2) {
+        u32 c = (u8)fill;
         while (((u32)p & 3) != 0) {
-            *p = fill;
+            *p = c;
             p++;
             size--;
         }
-        shift = lbl_804D37D0;
-        if (lbl_804D37CC < lbl_804D37D0)
-            shift = lbl_804D37CC;
-        word = fill | ((u32)fill << shift);
-        shift = lbl_804D37D8;
-        if (lbl_804D37D4 < lbl_804D37D8)
-            shift = lbl_804D37D4;
-        word |= word << shift;
         words = size >> 2;
+        word = c | (c << (lbl_804D37CC < lbl_804D37D0 ? lbl_804D37CC : lbl_804D37D0));
+        word |= word << (lbl_804D37D4 < lbl_804D37D8 ? lbl_804D37D4 : lbl_804D37D8);
         do {
             *(u32*)p = word;
             p += 4;
         } while (--words != 0);
         size &= 3;
     }
-    if (size == 0)
-        return;
-    blocks = size >> 3;
-    if (blocks != 0) {
-        do {
-            p[0] = fill;
-            p[1] = fill;
-            p[2] = fill;
-            p[3] = fill;
-            p[4] = fill;
-            p[5] = fill;
-            p[6] = fill;
-            p[7] = fill;
-            p += 8;
-        } while (--blocks != 0);
-        size &= 7;
-        if (size == 0)
-            return;
-    }
-    do {
-        *p = fill;
-        p++;
-    } while (--size != 0);
+    for (; size != 0; size--)
+        *p++ = (u8)fill;
 }
 
 // Reverse the byte range [first, last) in place.  Each pass swaps the outer
 // bytes and stops as soon as the two ends meet.
-static inline void ScreenEffectReverseBytes(u8* first, u8* last)
+static inline void ScreenEffectSwapBytes(char& a, char& b)
 {
-    while (first != last) {
-        u8 tmp;
+    char tmp = a;
+    a = b;
+    b = tmp;
+}
 
-        --last;
-        if (first == last)
-            return;
-        tmp = *first;
-        *first = *last;
-        *last = tmp;
+static inline void ScreenEffectReverseBytes(char* first, char* last)
+{
+    while (first != last && first != --last) {
+        ScreenEffectSwapBytes(*first, *last);
         ++first;
     }
 }
 
-// Rotate the byte range [start, end) so that the part from `middle` on comes
-// first: reverse both halves, then reverse the whole range.  The last pass is
-// written so that it stops as soon as one end reaches the old middle and the
-// remaining stretch is reversed on its own.  The callers pass byte addresses.
-void ScreenEffectRotateBytes(char* start, char* middle, char* end)
+// Rotate the byte range [first, last) so that the part from `middle` on comes
+// first (the bidirectional std::rotate shape).  Retail keeps the advanced
+// `first` in r3 to the end (the last reverse works on a copy), so it is returned.
+char* ScreenEffectRotateBytes(char* first, char* middle, char* last)
 {
-    u8* first = (u8*)start;
-    u8* mid = (u8*)middle;
-    u8* last = (u8*)end;
-
-    if (first == mid)
-        return;
-    if (mid == last)
-        return;
-
-    ScreenEffectReverseBytes(first, mid);
-    ScreenEffectReverseBytes(mid, last);
-
-    while (first != mid && mid != last) {
-        u8 tmp = *first;
-
-        *first = *(last - 1);
+    if (first == middle || middle == last)
+        return first;
+    ScreenEffectReverseBytes(first, middle);
+    ScreenEffectReverseBytes(middle, last);
+    while (first != middle && middle != last) {
+        ScreenEffectSwapBytes(*first, *--last);
         ++first;
-        --last;
-        *last = tmp;
     }
-    if (first != mid)
-        ScreenEffectReverseBytes(first, mid);
+    if (first == middle)
+        ScreenEffectReverseBytes(middle, last);
     else
-        ScreenEffectReverseBytes(mid, last);
+        ScreenEffectReverseBytes(first, middle);
+    return first;
 }
 
 // The formatting routine comes from the C runtime and takes the destination,
@@ -721,21 +654,26 @@ extern "C" int vsnprintf(char* buffer, unsigned long count, const char* format,
 // the text is; when the store cannot hold the result plus its terminator it is
 // grown and the text is formatted again into the real store.  Other units call
 // this under its placeholder name, so it keeps C linkage.
+
+// Room for text in the store (one byte is kept for the terminator).
+static inline int BufferRoom(Buffer* self)
+{
+    return self->mOwned ? (int)self->mOwned - 1 : 0;
+}
+
 extern "C" int fn_8028BF80(Buffer* self, const char* format, ...)
 {
     va_list args;
-    char empty[4] = "";
     int len;
 
     va_start(args, format);
-    len = vsnprintf(self->mOwned ? (char*)self->mUnk0C : empty,
-                    self->mOwned ? (u32)self->mOwned : 1u, format, args);
+    char empty[1] = "";
+    len = vsnprintf(BufferRoom(self) ? (char*)self->mUnk0C : empty, BufferRoom(self) + 1, format, args);
     if (len >= 0) {
-        if ((u32)len >= (u32)(self->mOwned ? self->mOwned : 1)) {
+        if (len > BufferRoom(self)) {
             fn_8028B5FC(self, len, 1);
             va_start(args, format);
-            len = vsnprintf((char*)self->mUnk0C, (u32)self->mOwned, format,
-                            args);
+            len = vsnprintf((char*)self->mUnk0C, (u32)self->mOwned, format, args);
         }
         if ((u32)self->mOwned < (u32)(len + self->GetSpan()))
             fn_8028B5FC(self, len, 1);
