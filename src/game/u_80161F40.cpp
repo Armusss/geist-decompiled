@@ -108,11 +108,11 @@ int fn_802E2C30(void* owner, void* beh);
 int fn_802E29F8(void* owner, void* beh, int msg);
 int fn_802E29F0(void* owner, void* beh);
 int fn_802D4288(void* owner, void* beh);
-int fn_802D4250(void* owner, void* beh);
-int fn_802D4178(void* owner, void* beh);
 int fn_802D3A58(void* owner, void* beh, int msg);
-int fn_802D3A50(void* owner, void* beh);
 }
+int WatchBehDestroy(void* owner, void* beh);
+int WatchBehUpdate(void* owner, void* beh);
+int WatchBehFn5(void* owner, void* beh);
 
 BehType gBehTypes[] = {
     { 0x0024BD87, 0, 0, 0, 0, 0, "" },
@@ -130,7 +130,7 @@ BehType gBehTypes[] = {
     { 0x12DD2E2A, fn_80253360, fn_80253328, fn_802531B4, fn_80252F34, fn_80252F2C, "" },
     { 0x1BABAB25, ThermoBehInit, ThermoBehDestroy, ThermoBehUpdate, ThermoBehMsg, ThermoBehFn5, "" },
     { 0xF2BEA07D, fn_802E2DD0, fn_802E2D98, fn_802E2C30, fn_802E29F8, fn_802E29F0, "" },
-    { 0x3194066B, fn_802D4288, fn_802D4250, fn_802D4178, fn_802D3A58, fn_802D3A50, "" },
+    { 0x3194066B, fn_802D4288, WatchBehDestroy, WatchBehUpdate, fn_802D3A58, WatchBehFn5, "" },
 };
 int gBehTypeCount = 16;
 
