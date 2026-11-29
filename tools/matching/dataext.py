@@ -99,7 +99,7 @@ def parse_asm(asmdir):
             cur = None; mine = refs.setdefault(unit, set()); recent = []
             for l in open(path, errors='replace'):
                 if l.startswith('/*'):   # text line
-                    for m in re.finditer(r'([A-Za-z_.@$][\w.@$<>]*)@(ha|l|h|sda21)', l): mine.add(m.group(1))
+                    for m in re.finditer(r'(?:"([^"]+)"|([A-Za-z_.@$][\w.@$<>]*))@(ha|l|h|sda21)', l): mine.add(m.group(1) or m.group(2))
                     # signedness of small globals: lbz + extsb -> signed char, lha -> s16, lhz -> u16
                     m = re.search(r'\t(lbz|lha|lhz) (r\d+), ([\w.@$]+)@(sda21|l)', l)
                     if m: SIGNED.setdefault(m.group(3), set()).add({'lha': 's', 'lhz': 'u'}.get(m.group(1), 'u'))
@@ -121,8 +121,8 @@ def parse_asm(asmdir):
                     for a in [x.strip() for x in arg.split(',')]:
                         if not re.match(r'^-?(0x[0-9A-Fa-f]+|\d+)$', a):
                             m = re.match(r'(.+?)([+-]0x[0-9A-Fa-f]+)?$', a)
-                            relocs[cur] = (m.group(1), None, int(m.group(2), 16) if m.group(2) else 0)
-                            mine.add(m.group(1))
+                            relocs[cur] = (m.group(1).strip('"'), None, int(m.group(2), 16) if m.group(2) else 0)
+                            mine.add(m.group(1).strip('"'))
                         cur += 4
                 elif d == '.rel':
                     m = re.match(r'"?([^",]+)"?,\s*(\S+)', arg)
@@ -240,7 +240,13 @@ def parse_structs(path):
 class Ctx:
     def __init__(s):
         s.syms = load_symbols(); s.dol = Dol(); s.splits = load_splits()
-        s.relocs, s.refs = parse_asm(fresh_split())
+        asm = fresh_split(); pk = os.path.join(CACHE, 'parsed.pickle')
+        import pickle
+        if os.path.exists(pk) and os.path.getmtime(pk) >= os.path.getmtime(os.path.join(CACHE, 'stamp')):
+            s.relocs, s.refs, sg = pickle.load(open(pk, 'rb')); SIGNED.update(sg)
+        else:
+            s.relocs, s.refs = parse_asm(asm)
+            pickle.dump((s.relocs, s.refs, SIGNED), open(pk, 'wb'))
         s.by_name = {x.name: x for x in s.syms}
         s.data = sorted((x for x in s.syms if x.sec in DATA_SECS), key=lambda x: x.addr)
         s.funcs = {}; s.objs = {}; s.notes = []; s.dm = {}
@@ -249,8 +255,11 @@ class Ctx:
             for sec, (a, b) in secs.items(): s.secof.setdefault(sec, []).append((a, b, u))
 
     def sym_at(s, addr):
-        for x in s.data:
-            if x.addr <= addr < max(x.end, x.addr + 1): return x
+        import bisect
+        if not hasattr(s, 'daddr'): s.daddr = [x.addr for x in s.data]
+        i = bisect.bisect_right(s.daddr, addr) - 1
+        while i >= 0 and s.data[i].addr == addr and i > 0 and s.data[i - 1].addr == addr: i -= 1
+        if i >= 0 and s.data[i].addr <= addr < max(s.data[i].end, s.data[i].addr + 1): return s.data[i]
         return None
 
     def string_at(s, addr):
@@ -319,6 +328,12 @@ class Ctx:
         b = s.dol.read(sym.addr, sym.size)
         if b is None: return [f'// {sym.name}: no bytes']
         pool = sym.name.startswith('lbl_') and sym.sec in ('.sdata2', '.rodata')
+        if sym.name.startswith('jumptable_'):
+            return [f'// {sym.name}: switch jump table (compiler-emitted from a switch in code; write nothing)']
+        if sym.name.startswith('__vt__'):
+            ents = [s.word(a)[0] for a in range(sym.addr, sym.end, 4)]
+            return [f'// {sym.name}: vtable (compiler-emitted from the class; declare its virtuals in this order, write no table):'] + \
+                   ['//   +0x%02X %s' % (4 * i, e) for i, e in enumerate(ents)]
         # strings: one string, or a string pool (several NUL-terminated strings: a matched file's @stringBase0)
         strs = as_strings(b) if sym.addr not in s.relocs else None
         fl = sym.data in ('float', 'double') or (len(b) in (4, 8) and looks_float(int.from_bytes(b[:4], 'big')))
@@ -335,7 +350,8 @@ class Ctx:
             esz = 4 if sym.data == 'float' else 8
             if not any(b[esz:]):
                 if esz == 8 and b[:4] == b'\x43\x30\x00\x00':
-                    return [f'// {sym.name} = 0x{b[:8].hex().upper()}: int->float conversion constant (compiler emits it; write nothing)']
+                    kind = 'int' if b[4] == 0x80 else 'unsigned int'
+                    return [f'// {sym.name} = 0x{b[:8].hex().upper()}: {kind}->float conversion constant (compiler emits it; write nothing)']
                 v = flit(int.from_bytes(b[:4], 'big')) if esz == 4 else dlit(b[:8])
                 return [f'// {sym.name}: pool literal {v}' + (' (double)' if esz == 8 else '') +
                         ('' if len(b) == esz else f' + 0x{len(b) - esz:X} padding') + ': write it in code (pool order = first use)']
@@ -347,6 +363,12 @@ class Ctx:
             return [f'{st}{cst}{t} {sym.name}[{n}] = {{'] + ['    %s,' % r for r in rows] + ['};']
         if sym.name in args.stride:
             return s.infer_struct(sym, args.stride[sym.name], st, cst)
+        # a float/double whose symbol size includes trailing padding
+        if sym.data in ('float', 'double') and sym.addr not in s.relocs:
+            esz = 4 if sym.data == 'float' else 8
+            if len(b) > esz and not any(b[esz:]):
+                v = flit(int.from_bytes(b[:4], 'big')) if esz == 4 else dlit(b[:esz])
+                return [f'{st}{cst}{sym.data} {sym.name} = {v};  // + 0x{len(b) - esz:X} padding in the symbol (check symbols.txt size)']
         # scalars and plain arrays
         k = {'float': 'f', 'double': 'd', 'byte': 'u', '2byte': 'u', '4byte': 'u'}.get(sym.data, '?')
         esz = {'double': 8, 'byte': 1, '2byte': 2}.get(sym.data, 4)
@@ -480,6 +502,11 @@ class Ctx:
                     n, ta, _ = s.relocs[a]
                     y = s.by_name.get(n) if n else s.sym_at(ta)
                     if y and y.sec in DATA_SECS and not s.used_elsewhere(y, asmu): todo.append(y)
+        lib = [x for x in list(seen) if any(not u.startswith(('game/', 'auto_')) for u in s.users(s.by_name[x]) if x in s.by_name)]
+        for n in lib:
+            x = s.by_name[n]; want[x.sec].remove(x); seen.discard(n)
+            print(f'// skipped {n} ({x.sec} 0x{x.addr:08X}): a library object (also used by {sorted(s.users(x))[0]})')
+        want = {k: v for k, v in want.items() if v}
         ranges = {}
         for sec in DATA_SECS:
             if sec not in want: continue
@@ -499,10 +526,11 @@ class Ctx:
         return ranges
 
     def users(s, x):
-        us = set()
-        for u, names in s.refs.items():
-            if x.name in names: us.add(u)
-        return us
+        if not hasattr(s, 'uidx'):
+            s.uidx = {}
+            for u, names in s.refs.items():
+                for n in names: s.uidx.setdefault(n, set()).add(u)
+        return set(s.uidx.get(x.name, ()))
 
     def used_elsewhere(s, y, unit):
         return bool(s.users(y) - {unit})
