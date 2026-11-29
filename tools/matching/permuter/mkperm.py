@@ -61,7 +61,8 @@ os.chmod(os.path.join(out, 'compile.sh'), 0o755)
 with open(os.path.join(out, 'env.txt'), 'w') as f:
     f.write(f'FUNC={a.func}\nOBJDUMP={objdump}\nUNIT={a.unit}\nGM={GM}\nSRC={srcrel}\n')
 with open(os.path.join(out, 'settings.toml'), 'w') as f:
-    f.write(f'func_name = "{a.func}"\ncompiler_type = "mwcc"\n'
+    # func_name is the name in base.c (a C++ function's source name); objdump.py scores the mangled FUNC
+    f.write(f'func_name = "{a.func.split("__")[0] if not a.func.startswith("__") else a.func}"\ncompiler_type = "mwcc"\n'
             f'objdump_command = "{sys.executable} {os.path.join(HERE, "objdump.py")} {out}"\n'
             '\n[weight_overrides]\n# changing the signature makes a C++ overload (mangled name), never a match\n'
             'perm_randomize_function_type = 0\n')
