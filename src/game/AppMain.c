@@ -60,18 +60,15 @@ int ChunkHandler(void* data, int size, void* arg);
 // Starts every entry of the loaded chunk.
 int ChunkStart(void)
 {
-    int off;
     ChunkEntry* e;
     int i;
     if (sChunk != 0 && sEntries != 0) {
-        off = 0;
         for (i = 0; i < sChunk->mCount; i++) {
-            e = (ChunkEntry*)((u8*)sEntries + off);
+            e = &sEntries[i];
             fn_80088C10(e->mId, &e->mArg[0], e->mArg[1], e->mArg[2], e->mArg[3], e->mArg[4], e->mArg[5], e->mArg[6]);
             fn_80088FB0(e->mId, 1);
             fn_80088F0C(e->mId, 1);
             fn_80088E68(e->mId, 0);
-            off += 0x20;
         }
     }
     return 1;
