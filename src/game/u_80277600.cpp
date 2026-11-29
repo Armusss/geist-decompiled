@@ -255,7 +255,7 @@ void dWorldSetAutoDisableFlag(dWorldID w, int do_auto_disable) {
     w->adis_flag = (do_auto_disable != 0);
 }
 
-void dWorldStep(dWorldID w, float stepsize) {
+void dWorldQuickStep(dWorldID w, float stepsize) {
     fn_8027BD5C(w, stepsize, &fn_80279558);
 }
 

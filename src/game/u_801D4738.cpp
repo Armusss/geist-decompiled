@@ -131,13 +131,16 @@ void SpaceAddGeom(Space* space, Geom* g, int a);                // 0x8026C1A8
 void GeomDelete(Geom* g);                                       // 0x8026C1D4
 void SpaceSetFields(Space* space, int a, int b);                // 0x8026C1F4
 Space* HashSpaceCreate(Space* parent);                          // 0x8026C200
-void CapsuleGetParams(Geom* g, float* radius, float* length);   // 0x802718A0
-Geom* CapsuleCreate(float radius, float length, Space* space);  // 0x802718B4
-float BoxPointDepth(float x, float y, float z, Geom* g);        // 0x802719E8
-void BoxGetLengths(Geom* g, float* out);                        // 0x80271AB4
-Geom* BoxCreate(float x, float y, float z, Space* space);       // 0x80271AD0
-float SphereGetRadius(Geom* g);                                 // 0x80271C90
-Geom* SphereCreate(float radius, Space* space);                 // 0x80271C98
+extern "C" {
+void dGeomCCylinderGetParams(Geom* g, float* radius, float* length);   // 0x802718A0
+Geom* dCreateCCylinder(Space* space, float radius, float length);       // 0x802718B4
+float dGeomBoxPointDepth(Geom* g, float x, float y, float z);           // 0x802719E8
+void dGeomBoxGetLengths(Geom* g, float* out);                           // 0x80271AB4
+Geom* dCreateBox(Space* space, float x, float y, float z);              // 0x80271AD0
+float dGeomSphereGetRadius(Geom* g);                                    // 0x80271C90
+Geom* dCreateSphere(Space* space, float radius);                        // 0x80271C98
+float dGeomCCylinderPointDepth(Geom* g, float x, float y, float z);     // 0x80271714
+}
 void SetErrorHandler(void (*fn)(int, const char*, void*));      // 0x80273640
 void SetMessageHandler(void (*fn)(int, const char*, void*));    // 0x80273648
 void dSetFreeHandler(void (*fn)(void*, u32));                   // 0x80277208
@@ -145,7 +148,7 @@ void dSetReallocHandler(void* (*fn)(void*, u32, u32));          // 0x80277210
 void dSetAllocHandler(void* (*fn)(u32));                        // 0x80277218
 void dWorldSetQuickStepNumIterations(dxWorld* w, int n);        // 0x802775AC
 void dWorldSetAutoDisableFlag(dxWorld* w, int flag);            // 0x802775B4
-void dWorldStep(dxWorld* w, float dt);                          // 0x802775C8
+void dWorldQuickStep(dxWorld* w, float dt);                     // 0x802775C8
 void dWorldSetGravity(dxWorld* w, float x, float y, float z);   // 0x802775F0
 void dBodySetGravityMode(dxBody* b, int mode);                  // 0x8027835C
 int dBodyIsEnabled(dxBody* b);                                  // 0x80278384
@@ -182,7 +185,6 @@ void fn_801E13A0(float dt);
 void fn_801E1400();
 void fn_801E1420();
 void fn_801E1494();
-float fn_80271714(float x, float y, float z, Geom* g);          // capsule point depth
 void fn_80273650(void* j, int a);
 void fn_80273688(float v, void* j, int param);
 void fn_802737A4(float x, float y, float z, void* j, int row, int rel);
@@ -275,9 +277,9 @@ int fn_801D4738(PhysObj* o, Vec3* p, float r) {
     margin = r;
     type = GeomGetType(o->geom);
     if (type == 1) {
-        depth = -BoxPointDepth(0.0023818598f * p->x, 0.0023818598f * p->y, 0.0023818598f * p->z, o->geom);
+        depth = -dGeomBoxPointDepth(o->geom, 0.0023818598f * p->x, 0.0023818598f * p->y, 0.0023818598f * p->z);
     } else if (type == 2) {
-        depth = -fn_80271714(0.0023818598f * p->x, 0.0023818598f * p->y, 0.0023818598f * p->z, o->geom);
+        depth = -dGeomCCylinderPointDepth(o->geom, 0.0023818598f * p->x, 0.0023818598f * p->y, 0.0023818598f * p->z);
     } else {
         return 0;
     }
@@ -647,7 +649,7 @@ PhysObj* fn_801D5694(float radius, float length, int owner, int mat, int materia
     fn_8027649C(&m);
     radius = 0.0023818598f * radius;
     length = 0.0023818598f * length;
-    Geom* g = CapsuleCreate(radius, length, sSpace);
+    Geom* g = dCreateCCylinder(sSpace, radius, length);
     if (noBody != 0) {
         *(u32*)((char*)g + 4) |= 0x10;
     }
@@ -668,7 +670,7 @@ PhysObj* fn_801D5810(float x, float y, float z, int owner, int mat, int material
     x = 0.0023818598f * x;
     y = 0.0023818598f * y;
     z = 0.0023818598f * z;
-    Geom* g = BoxCreate(x, y, z, sSpace);
+    Geom* g = dCreateBox(sSpace, x, y, z);
     if (noBody != 0) {
         *(u32*)((char*)g + 4) |= 0x10;
     }
@@ -759,7 +761,7 @@ PhysObj* fn_801D5B38(float x, float y, float z, int owner, int mat, int shape, i
         Mass m;
         fn_8027649C(&m);
         float r = 0.0023818598f * (0.5f * z);
-        Geom* g = SphereCreate(r, sSpace);
+        Geom* g = dCreateSphere(sSpace, r);
         if (noBody != 0) {
             *(u32*)((char*)g + 4) |= 0x10;
         }
@@ -827,7 +829,7 @@ void fn_801D6104(Geom* space) {
             float x = p[0] * 419.84f;
             float y = p[1] * 419.84f;
             float z = p[2] * 419.84f;
-            DebugDrawSphereWire(color[0], color[1], color[2], x, y, z, SphereGetRadius(g) * 419.84f);
+            DebugDrawSphereWire(color[0], color[1], color[2], x, y, z, dGeomSphereGetRadius(g) * 419.84f);
             break;
         }
         case 1: {
@@ -842,7 +844,7 @@ void fn_801D6104(Geom* space) {
             pos.y = p[1] * 419.84f;
             pos.z = p[2] * 419.84f;
             RotToMtx((float*)&rot, GeomGetRotation(g));
-            BoxGetLengths(g, lengths);
+            dGeomBoxGetLengths(g, lengths);
             lengths[0] *= 419.84f;
             lengths[1] *= 419.84f;
             lengths[2] *= 419.84f;
@@ -867,7 +869,7 @@ void fn_801D6104(Geom* space) {
             pos.y = p[1] * 419.84f;
             pos.z = p[2] * 419.84f;
             RotToMtx((float*)&rot, GeomGetRotation(g));
-            CapsuleGetParams(g, &radius, &length);
+            dGeomCCylinderGetParams(g, &radius, &length);
             radius *= 419.84f;
             length *= 419.84f;
             fn_801D64B8(radius, length, &pos, &rot, color);
@@ -1010,7 +1012,7 @@ void fn_801D6928(float dt) {
         if (sPaused == 0) {
             static int sIterations = 2;
             dWorldSetQuickStepNumIterations(sWorld, sIterations);
-            dWorldStep(sWorld, h);
+            dWorldQuickStep(sWorld, h);
         }
         fn_80277958(sContacts);
     }
