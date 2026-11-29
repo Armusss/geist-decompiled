@@ -364,7 +364,11 @@ class Ctx:
             if any(v[0].startswith('"') for v in vals) and all(v[0].startswith('"') or v[0] == '0' for v in vals): t = 'const char*'
         elif 'p' in kinds or ('f' in kinds and len(kinds) > 1):
             return s.infer_struct(sym, s.guess_stride(sym), st, cst)
-        else: t = {1: 'u8', 2: 'u16', 4: 'u32'}[esz]
+        else:
+            t = {1: 'u8', 2: 'u16', 4: 'u32'}[esz]
+            iv = [int(v[0], 0) for v in vals if v[1] == 'u']
+            if esz == 4 and len(iv) == n and all(x < 0x100000 or x >= 0xFFF00000 for x in iv):
+                t = 'int'; vals = [(str(x - (1 << 32) if x >= 0x80000000 else x), 'i') for x in iv]
         if t == 'double' and b[:4] == b'\x43\x30\x00\x00' and pool:
             return [f'// {sym.name} = {b.hex().upper()}: int->float conversion constant, emitted by the compiler (write nothing)']
         if pool and n == 1 and t in ('float', 'double'):
