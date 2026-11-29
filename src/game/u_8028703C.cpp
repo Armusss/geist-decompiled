@@ -46,10 +46,9 @@ extern "C" void* OSGetArenaLo(void);
 extern "C" void OSSetArenaLo(u32 lo);
 
 // Audio driver registration helper (placeholder name) and its callback.
-extern "C" void fn_80340418(void (*callback)(void));
-extern "C" void fn_802870F0(void);
+extern "C" void fn_80340418(void (*callback)(u32 addr));
+void AramTransferPage(u32 addr);
 extern "C" void fn_80287E84(int msg, int* data);
-extern "C" int fn_80287EB8(u32 handle, int* data);
 
 // Helpers of this unit, defined below.
 extern "C" void fn_8028750C(u32 handle);
@@ -66,7 +65,7 @@ static inline u32 AramTimerNow(void)
 }
 
 // Writes the pending 4 KB transfer buffer into the ARAM page belonging to `page`.
-void AramWritePageFromDmaBuffer(u32 page)
+extern "C" void AramWritePageFromDmaBuffer(u32 page)
 {
     void* src = fn_803407AC();
     void* irq = __RAS_OSDisableInterrupts_begin();
@@ -136,12 +135,6 @@ void AramTransferPage(u32 addr)
     }
 }
 
-// TODO fn_8028703C (0xB4 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_8028703C(void);
-
-// TODO fn_802870F0 (0x1F4 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_802870F0(void);
-
 // Reads the pending page count of the last ARAM transfer.
 u32 AramGetPendingPageCount(void)
 {
@@ -184,7 +177,7 @@ void AramInit(u32 size, u32 pageCount, u32 pageState)
         lbl_804D5660 = pageState;
         lbl_804D5658 = size;
         lbl_804D5664 = size >> 12;
-        fn_80340418(fn_802870F0);
+        fn_80340418(AramTransferPage);
         AramAllocPageBuffer();
         AramInitPageTable();
         lbl_804D565C = (u8*)OSGetArenaLo();
@@ -344,14 +337,14 @@ extern "C" void fn_802876F0(void)
     }
 }
 
-int AramPageNodeMessageHandler(u32 handle, int msg, int* data);
+int AramPageNodeMessageHandler(u32 handle, int msg, int* data, int flag);
 
 // Engine event/timer registration (placeholder callee).
-extern "C" void fn_80026660(int slot, int (*callback)(u32, int, int*), int arg);
+extern "C" void fn_80026660(int slot, int (*callback)(u32, int, int*, int), int arg);
 extern "C" u32 lbl_804D56B4;
 
 // Resets the ARAM page free list and (re)registers the page-table maintenance
-// timer that fn_8028787C services.
+// timer that AramPageNodeMessageHandler services.
 extern "C" void fn_80287764(void)
 {
     lbl_804D56B0 = 0;
@@ -455,7 +448,6 @@ extern "C" int fn_802127A0(u32 id, int param1, int param2, int* data, int flag1,
 extern "C" int fn_80212814(u32 id, int param1, int param2, int flag1, int flag2, int flag3);
 extern "C" int fn_8021284C(u32 id);
 // Late functions of this unit (defined below).
-void AramPageSetupNodeCallback(u32 handle, int* data);
 int AramPageUpdateNodeState(u32 handle, int* data);
 
 // Initial page settings (audio driver defaults).
@@ -477,7 +469,7 @@ static inline AramPageNode* AramFindPageNode(u32 key)
 
 // Message handler for the ARAM page node list: looks the page up by handle and
 // services creation, transfer, timing and teardown requests.
-int AramPageNodeMessageHandler(u32 handle, int msg, int* data)
+int AramPageNodeMessageHandler(u32 handle, int msg, int* data, int flag)
 {
     u32 key = handle & 0xFFFFFF;
     AramPageNode* node = AramFindPageNode(key);
@@ -519,7 +511,7 @@ int AramPageNodeMessageHandler(u32 handle, int msg, int* data)
         return 1;
     }
     case 0x414:
-        return fn_80287EB8(handle, data);
+        return AramPageUpdateNodeState(handle, data);
     case 0x415: {
         AramPageNode* found = AramFindPageNode(key);
         if (found == 0) {
@@ -626,7 +618,6 @@ int OwnerGetInfo(u32 ownerId);
 void ActorGetMatrix(Mtx34* out, Actor* actor);
 
 extern "C" Mtx34* fn_800C6448(void);
-extern "C" void fn_8028787C(u32 handle, int msg, int* data, int flag);
 extern "C" void fn_800A025C(float* out, Mtx34* mtx, int axis);
 extern "C" void fn_800E1098(float angle, float* out, float* in);
 extern "C" float fn_800E1020(float* v);
@@ -651,14 +642,6 @@ struct AramPageFxParams {
     u32 pad50[2];     // 0x50
     u32 zero58;       // 0x58
 };
-
-// Page-node setup callback: starts the page transfer for the node stored in
-// the message payload (installed as AramPageNode::callback).
-void AramPageSetupNodeCallback(u32 handle, int* data)
-{
-    AramPageNode* node = *(AramPageNode**)data;
-    fn_8028787C(node->id, handle, data, 0);
-}
 
 // Per-frame page update (message 0x414): relinks the node's owners, keeps the
 // node positioned relative to its matrix and restarts the page FX emitter.
@@ -729,15 +712,9 @@ int AramPageUpdateNodeState(u32 handle, int* data)
     return 1;
 }
 
-// TODO fn_8028787C (0x608 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_8028787C(u32 handle, int msg, int* data, int flag);
-
-// Message handler of a page node: forwards the message to fn_8028787C together with
+// Message handler of a page node: forwards the message to AramPageNodeMessageHandler together with
 // the handle of the object that sent it (first word of the message data).
 extern "C" void fn_80287E84(int msg, int* data)
 {
-    fn_8028787C(*(u32*)(data[0] + 0x38), msg, data, 0);
+    AramPageNodeMessageHandler(*(u32*)(data[0] + 0x38), msg, data, 0);
 }
-
-// TODO fn_80287EB8 (0x32C bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" int fn_80287EB8(u32 handle, int* data);
