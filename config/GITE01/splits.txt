@@ -1146,6 +1146,9 @@ game/u_80235388.cpp:
 
 game/u_80237268.cpp:
 	.text       start:0x80237268 end:0x80237690
+	.rodata     start:0x8034A050 end:0x8034A0A8
+	.data       start:0x803BE1A8 end:0x803BE1D8
+	.sdata2     start:0x804D9938 end:0x804D9968
 
 game/u_80237690.cpp:
 	.text       start:0x80237690 end:0x8023824C
