@@ -27,6 +27,7 @@ Open shapes worth a dedicated investigation: tick `li r4,N` before `addi r3,rA,6
 - APPROVED: collision_std ODE API renames (CapsuleGetParams->dGeomCCylinderGetParams, CapsuleCreate->dCreateCCylinder, BoxPointDepth->dGeomBoxPointDepth, BoxGetLengths->dGeomBoxGetLengths, BoxCreate->dCreateBox, SphereGetRadius->dGeomSphereGetRadius, SphereCreate->dCreateSphere, RaySphereTest->ray_sphere_helper, fn_80271714->dGeomCCylinderPointDepth) and dWorldStep__FP7dxWorldf -> dWorldQuickStep; then try ODE source order + -inline deferred for collision_std, kept only if not worse.
 - `-sym on` (per-file): NOT YET (user, 2026-11-28). Scratch: it fixes part of u_8029B070's end-block order and u_8008DCDC's array-dtor position, breaks u_8015AA24 project-wide. Bring back only when a unit would fully match with it.
 - Open (bring to user only once u_8028A8D4 is otherwise 41/41): ~ScreenEffectSlot placement at 0x8028B258 needs either `#pragma auto_inline on` around the dtor (rule allows only `off`) or a file split at 0x8028B2A0.
+- u_8007EE68 font glyph bitmaps (~11 KB game art): user keeps the no-game-data rule (2026-11-29). Unit stays 14/14 NonMatching unless a build-time asset extraction is added later.
 - ODE 0.5.0 reference source at ~/geist-work/ref/ode-0.5 (read-only, user-approved download).
 
 ## User decisions (2026-11-27)
