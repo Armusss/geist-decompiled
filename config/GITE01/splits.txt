@@ -535,6 +535,9 @@ game/u_8015D9D8.cpp:
 
 game/u_8015DCAC.cpp:
 	.text       start:0x8015DCAC end:0x80160188
+	.data       start:0x803A7128 end:0x803A7830
+	.sdata      start:0x804D2F70 end:0x804D2F80
+	.sdata2     start:0x804D7E10 end:0x804D7E30
 
 game/u_80160188.cpp:
 	.text       start:0x80160188 end:0x801608A4

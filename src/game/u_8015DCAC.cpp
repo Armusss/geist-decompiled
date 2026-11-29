@@ -52,16 +52,16 @@ inline u32 StrHash(const char* s) {
 
 struct Actor;
 
-// Per-host-type behaviour table (25 entries at 0x803BF068).
+// One node of the weapon node table (25 entries at 0x803A7128, defined at the end of this file).
 struct HostType {
     void (*enter)(Actor* actor);
-    void (*update)(Actor* actor, int arg, float dt);
+    void (*update)(Actor* actor, float dt);
     void (*msg)(Actor* actor);
     u32 actions[14];
     void* name;
 };
 
-extern HostType sWeaponNodes[];
+extern HostType sWeaponNodes[25];
 
 // The host's per-instance animation block, reached through the actor's host array.
 struct HostData {
@@ -179,8 +179,6 @@ void PlayerSetHeldSlotMode(void* owner, int mode);
 int HasCondition(void* conditions, int which);
 int ModelBoneName(int model, int bone);
 int ModelBoneNodeChain(int model, int name, int* chain, int count);
-extern int lbl_804D2F74;
-extern int lbl_804D2F78;
 
 int ActorPlayAnim(int actor, u32 anim, int arg);
 void DashUpdate(Actor* a);
@@ -190,7 +188,10 @@ int Fn800F7DEC(int a, int b, int c, int d, void* e);
 void Fn800F7F5C(int a, int b, int c, int d, void* e, float f);
 void* FxFind(const char* name);
 extern "C" int FxStart(void* fx, int a, int b);
-extern int lbl_804D2F70;
+// Handles of the sounds the states start (-1 until started).
+int sWeaponSoundA = -1;  // 0x804D2F70
+int sWeaponSoundB = -1;  // 0x804D2F74
+int sWeaponSoundC = -1;  // 0x804D2F78
 
 struct MsgQuery {
     int unk0;
@@ -559,8 +560,8 @@ void WeaponState9Enter(Actor* a) {
     a->animMode = 0x10;
     a->anim2 = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->walk, sWeaponNodes[9].actions[v], 0, 0);
     a->animMode2 = 0x10;
-    lbl_804D2F74 = fn_800F7994(id, 0x9D1C245C);
-    FxStart((void*)lbl_804D2F74, 0, 0);
+    sWeaponSoundB = fn_800F7994(id, 0x9D1C245C);
+    FxStart((void*)sWeaponSoundB, 0, 0);
 }
 
 void WeaponState8Update(Actor* a, float dt) {
@@ -570,11 +571,6 @@ void WeaponState8Update(Actor* a, float dt) {
     PlayerSelectCollisionUpdate(a, dt);
     PlayerSetValue4(&a->type, 8);
     DashUpdate(a);
-    if (a->grenades == 0) {
-        PlayerSetValue4(&a->type, 3);
-    } else {
-        PlayerResetGunTimer(a);
-    }
 }
 
 void WeaponState8Enter(Actor* a) {
@@ -587,18 +583,43 @@ void WeaponState8Enter(Actor* a) {
     a->animMode2 = 0x11;
 }
 
+void WeaponState6Update(Actor* a, float dt) {
+    a->unk638 = 1;
+    a->flags &= ~1;
+    fn_800769A0(a, dt);
+    PlayerSelectCollisionUpdate(a, dt);
+    PlayerSetValue4(&a->type, 3);
+    DashUpdate(a);
+}
+
+void WeaponState6Enter(Actor* a) {
+    int r1;
+    int r2;
+    int host;
+    int weapon;
+    char shot[0x60];  // passed to the weapon as is (retail never fills it)
+
+    Query(&r1, a->handle, 0x41E, 0x2DA8293C);
+    Query(&r2, a->handle, 0x41E, 0xDFF3097A);
+    host = PlayerInHost(a);
+    weapon = a->weapon;
+    Fn800F7F5C(r1, r2, 0x0D19E338, fn_800498D0(a), shot, a->speed);
+    a->anim = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->aim, sWeaponNodes[6].actions[weapon], 0, 0);
+    a->msgHandler = WeaponMsg;
+    a->animMode = 17;
+    a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->walk, sWeaponNodes[6].actions[weapon], 0, 0);
+    a->animMode2 = 17;
+    sWeaponSoundC = fn_800F7994(r2, 0xF8BEC2B7);
+    FxStart((void*)sWeaponSoundC, 0, 0);
+}
+
 void WeaponState5Update(Actor* a, float dt) {
     a->unk638 = 1;
     a->flags &= ~1;
     fn_800769A0(a, dt);
     PlayerSelectCollisionUpdate(a, dt);
-    PlayerSetValue4(&a->type, 5);
+    PlayerSetValue4(&a->type, 6);
     DashUpdate(a);
-    if (a->ammo == 0 || a->grenades != 0) {
-        PlayerSetValue4(&a->type, 3);
-    } else {
-        PlayerResetGunTimer(a);
-    }
 }
 
 void WeaponState5Enter(Actor* a) {
@@ -607,22 +628,14 @@ void WeaponState5Enter(Actor* a) {
 
     a->anim = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->aim, sWeaponNodes[5].actions[weapon], 0, 0);
     a->msgHandler = WeaponMsg;
-    a->animMode = 1;
-    if (a->flags & 0x80000) {
-        a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->run, sWeaponNodes[5].actions[weapon], 0, 0);
-    } else {
-        a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->walk, sWeaponNodes[5].actions[weapon], 0, 0);
-    }
-    a->animMode2 = 1;
+    a->animMode = 17;
+    a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->walk, sWeaponNodes[5].actions[weapon], 0, 0);
+    a->animMode2 = 17;
 }
 
 void WeaponAimUpdate(Actor* a, float dt) {
-    int r1;
-    int r2;
     float m;
 
-    Query(&r1, a->handle, 0x41E, 0x2DA8293C);
-    Query(&r2, a->handle, 0x41E, 0xDFF3097A);
     a->unk638 = 1;
     a->flags &= ~1;
     fn_800769A0(a, dt);
@@ -645,7 +658,7 @@ void WeaponAimUpdate(Actor* a, float dt) {
     } else {
         PlayerSetValue4(&a->type, 3);
         DashUpdate(a);
-        if (!WeaponStateCheckGrenade(a) && !WeaponStateCheckGun(a)) {
+        if (!WeaponStateCheckGun(a) && !WeaponStateCheckGrenade(a)) {
             WeaponStateCheckReload(a, dt);
         }
     }
@@ -685,8 +698,8 @@ void WeaponFireEnter(Actor* a) {
     a->msgHandler = WeaponMsg;
     a->anim2 = fn_800A1BC8(a->hosts[idx]->set, a->hosts[idx]->walk, sWeaponNodes[2].actions[v], 0, 0);
     a->animMode2 = 0x10;
-    lbl_804D2F70 = fn_800F7994(id, 0xAFEF562B);
-    FxStart((void*)lbl_804D2F70, 0, 0);
+    sWeaponSoundA = fn_800F7994(id, 0xAFEF562B);
+    FxStart((void*)sWeaponSoundA, 0, 0);
 }
 
 void WeaponFireUpdate(Actor* a, float dt) {
@@ -716,12 +729,7 @@ void WeaponIdleEnter(Actor* a) {
 
     a->anim = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->aim, sWeaponNodes[1].actions[weapon], 0, 0);
     a->animMode = 1;
-    a->msgHandler = 0;
-    if (a->flags & 0x80000) {
-        a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->run, sWeaponNodes[1].actions[weapon], 0, 0);
-    } else {
-        a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->walk, sWeaponNodes[1].actions[weapon], 0, 0);
-    }
+    a->anim2 = fn_800A1BC8(a->hosts[host]->set, a->hosts[host]->walk, sWeaponNodes[1].actions[weapon], 0, 0);
     a->msgHandler2 = WeaponMsg;
     a->animMode2 = 1;
     a->unk7D0 = 0;
@@ -815,11 +823,6 @@ int WeaponStateCheckReload(Actor* a, float dt) {
                 fn_800699A8(a->timer);
                 return 1;
             }
-            if (Fn800F7DEC(r1, r2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
-                PlayerSetHeldSlotMode(a, 11);
-                fn_800699A8(a->timer);
-                return 1;
-            }
         }
         fn_800699A8(a->timer);
     }
@@ -839,17 +842,17 @@ int WeaponStateCheckGrenade(Actor* a) {
             return 1;
         }
         PlayerResetGunTimer(a);
-        r = Fn800F7DEC(r1, r2, 0xF829DB93, fn_800498D0(a), 0);
+        r = Fn800F7DEC(r1, r2, 0x0020EE36, fn_800498D0(a), 0);
         switch (r) {
         case 0x04A3E183:
-            if (a->type != 8) {
-                PlayerSetHeldSlotMode(a, 8);
+            if (a->type != 5) {
+                PlayerSetHeldSlotMode(a, 5);
                 return 1;
             }
             break;
         case 0xC0BECF7E:
-            if (Fn800F7DEC(r1, r2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
-                PlayerSetHeldSlotMode(a, 11);
+            if (Fn800F7DEC(r1, r2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 10);
                 return 1;
             }
             break;
@@ -857,17 +860,17 @@ int WeaponStateCheckGrenade(Actor* a) {
             if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
                 QueryValue(a->handle, 0x7FFCFD4F, 0x91A0CEF7);
             }
-            if (a->type == 8) {
+            if (a->type == 5) {
                 PlayerSetHeldSlotMode(a, 3);
             }
             break;
         case 0x3DA260F7:
-            if (a->type == 8) {
+            if (a->type == 5) {
                 PlayerSetHeldSlotMode(a, 3);
             }
             break;
         }
-    } else if (a->type == 8) {
+    } else if (a->type == 5) {
         PlayerSetHeldSlotMode(a, 3);
     }
     return 0;
@@ -890,7 +893,6 @@ int WeaponStateCheckGun(Actor* a) {
         switch (r) {
         case 0x04A3E183:
             PlayerSetHeldSlotMode(a, 5);
-            PlayerSetValue4(&a->type, 5);
             return 1;
         case 0xC0BECF7E:
             if (Fn800F7DEC(r1, r2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
@@ -917,3 +919,62 @@ int WeaponStateCheckGun(Actor* a) {
     }
     return 0;
 }
+
+// The shared dash state (entry 12, 0x80243778-0x80243B0C).
+class LargeActor;
+void PlayerDashStart(Actor* actor);
+void PlayerDashCheck(Actor* actor);
+void LargeActorResetFlags(LargeActor* actor);
+
+HostType sWeaponNodes[25] = {
+    { WeaponThrowEnter, WeaponWalkUpdate, WeaponStop,
+      { 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4 }, 0 },
+    { WeaponIdleEnter, WeaponFireUpdate, 0,
+      { 0xA8BE217B, 0x744B56B9, 0x90A41C8E, 0x29D70F30, 0xA81C49F3, 0x0A798111, 0x35FC8E1C, 0xA9D72F66, 0x8254AA67, 0xD3193F08, 0x81548F05, 0x40EC2F58, 0xB1BEC6A3, 0x11042941 }, 0 },
+    { WeaponFireEnter, WeaponIdleUpdate, WeaponSignal,
+      { 0x34CD59AA, 0xD84584AC, 0x23823037, 0x30B56155, 0x454C4232, 0x58FCAF54, 0x83AE54E9, 0xB0B5625F, 0x230C033E, 0x9101D67D, 0x4C4E12E0, 0xFFE79C2D, 0x140F6F82, 0x1F644124 }, 0 },
+    { WeaponAimEnter, WeaponAimUpdate, 0,
+      { 0x02A1A099, 0xC5D70D57, 0x3BE1446C, 0x5514778E, 0xD9DF8711, 0xC1BBEDAF, 0xE424C17A, 0x2FEB2D44, 0x3BDD7485, 0xDC50BD66, 0x1C29E8A3, 0x5BC381B6, 0x1A596FC1, 0x0A32E1DF }, 0 },
+    { 0, 0, 0,
+      { 0x6DB3B0E5, 0x3940E623, 0x5599ABF8, 0xEECC9E9A, 0x6D11D95D, 0xCF6F107B, 0xFAF21D86, 0x6ECCBED0, 0x474A39D1, 0x980ECE72, 0x464A1E6F, 0x05E1BEC2, 0x76B4560D, 0xD5F9B8AB }, 0 },
+    { WeaponState5Enter, WeaponState5Update, 0,
+      { 0xCE83F460, 0x50AEF7E2, 0xF9A70A2D, 0x5D8FEACB, 0xCD335EE8, 0x1F00AC8A, 0x0F98B35F, 0x2AD0A655, 0x7DC7F2F4, 0xCD4789F3, 0x2A2D8316, 0x4D42FBA3, 0xB681A038, 0xCEC2725A }, 0 },
+    { WeaponState6Enter, WeaponState6Update, 0,
+      { 0x48C2836E, 0xEEDBF5F0, 0x5D9BEABB, 0xEAC74C59, 0x352969F6, 0x1E731698, 0x6351AAED, 0x6ACB32E3, 0xA1FD1802, 0x69CB1781, 0x82F9C724, 0xB6563131, 0x5FD68346, 0xE93D7468 }, 0 },
+    { 0, 0, 0,
+      { 0x21820DA8, 0xA708E7AA, 0x659ED5B5, 0x557847D3, 0x8FC97230, 0x4D5A7E52, 0xD4E55167, 0xE41CB3DD, 0x1669CD3C, 0x22B5E8FB, 0xAAF73BDE, 0x78E156AB, 0xC3957780, 0x8F04A822 }, 0 },
+    { WeaponState8Enter, WeaponState8Update, 0,
+      { 0x48C24DC9, 0xEEDBC04B, 0x5D9BB516, 0xEAC716B4, 0x35293451, 0x1E72E0F3, 0x63517548, 0x6ACAFD3E, 0xA1FCE25D, 0x69CAE1DC, 0x82F9917F, 0xB655FB8C, 0x5FD64DA1, 0xE93D3EC3 }, 0 },
+    { WeaponState9Enter, WeaponState9Update, WeaponState9Msg,
+      { 0x64DDF349, 0x306B2887, 0x4CC3EE5C, 0xE5F6E0FE, 0x643C1BC1, 0xC69952DF, 0xF21C5FEA, 0x65F70134, 0x3E747C35, 0x8F3910D6, 0x3D7460D3, 0xFD0C0126, 0x6DDE9871, 0xCD23FB0F }, 0 },
+    { WeaponState10Enter, WeaponState10Update, 0,
+      { 0x51979943, 0xF50FC445, 0x404C6FD0, 0x4D7FA0EE, 0x621681CB, 0x75C6EEED, 0xA0789482, 0xCD7FA1F8, 0x3FD642D7, 0xADCC1616, 0x69185279, 0x1CB1DBC6, 0x30D9AF1B, 0x3C2E80BD }, 0 },
+    { WeaponState11Enter, WeaponState11Update, 0,
+      { 0x1DE2C92C, 0xA369A32E, 0x61FF9139, 0x51D90357, 0x8C2A2DB4, 0x49BB39D6, 0xD1460CEB, 0xE07D6F61, 0x12CA88C0, 0x1F16A47F, 0xA757F762, 0x7542122F, 0xBFF63304, 0x8B6563A6 }, 0 },
+    { PlayerDashStart, (void (*)(Actor*, float))PlayerDashCheck, (void (*)(Actor*))LargeActorResetFlags,
+      { 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236 }, 0 },
+    { WeaponState13Enter, WeaponState13Update, WeaponState13Msg,
+      { 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6 }, 0 },
+    { 0, 0, 0,
+      { 0xF8B4BD22, 0x15C99AE0, 0x7F083F75, 0x97491197, 0x992AA79A, 0xD9168F38, 0x300A8583, 0x17C1FC4D, 0xC6CCBB0E, 0xF8BEAB6F, 0x0565F02C, 0x3D96C7BF, 0xC420B84A, 0x6797EB68 }, 0 },
+    { 0, 0, 0,
+      { 0x1DE2FED1, 0xA369D8D3, 0x61FFC6DE, 0x51D938FC, 0x8C2A6359, 0x49BB6F7B, 0xD1464290, 0xE07DA506, 0x12CABE65, 0x1F16DA24, 0xA7582D07, 0x754247D4, 0xBFF668A9, 0x8B65994B }, 0 },
+    { 0, 0, 0,
+      { 0x3FE4C227, 0x5CF99FE5, 0xC638447A, 0xDE79169C, 0xE05AAC9F, 0x2046943D, 0x773A8A88, 0x5EF20152, 0x0DFCC013, 0x3FEEB074, 0x4C95F531, 0x84C6CCC4, 0x0B50BD4F, 0xAEC7F06D }, 0 },
+    { 0, 0, 0,
+      { 0x38243A5E, 0xDB9C6560, 0x26D910EB, 0x340C4209, 0x48A322E6, 0x5C539008, 0x8705359D, 0xB40C4313, 0x2662E3F2, 0x9458B731, 0x4FA4F394, 0x033E7CE1, 0x17665036, 0x22BB21D8 }, 0 },
+    { WeaponState18Enter, WeaponState18Update, WeaponState18Msg,
+      { 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C }, 0 },
+    { WeaponState19Enter, WeaponState19Update, 0,
+      { 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466 }, 0 },
+    { WeaponState20Enter, WeaponState20Update, 0,
+      { 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85 }, 0 },
+    { WeaponState21Enter, WeaponState21Update, 0,
+      { 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89 }, 0 },
+    { WeaponState22Enter, WeaponState22Update, 0,
+      { 0x02A1A099, 0xC5D70D57, 0x3BE1446C, 0x5514778E, 0xD9DF8711, 0xC1BBEDAF, 0xE424C17A, 0x2FEB2D44, 0x3BDD7485, 0xDC50BD66, 0x1C29E8A3, 0x5BC381B6, 0x1A596FC1, 0x0A32E1DF }, 0 },
+    { 0, 0, 0,
+      { 0 }, 0 },
+    { 0, 0, 0,
+      { 0 }, 0 },
+};

@@ -681,7 +681,7 @@ config.libs = [
             Object(Matching, "game/EvacPoint.cpp"),  # (helper-game-b)
             Object(Matching, "game/u_8015C79C.cpp"),  # "RPG" effect type
             Object(Matching, "game/u_8015D9D8.cpp"),  # "Rocket" effect type (split from u_8015C79C)
-            Object(NonMatching, "game/u_8015DCAC.cpp"),  # weapon node states (split from u_8015C79C)
+            Object(Matching, "game/u_8015DCAC.cpp"),  # weapon node states (split from u_8015C79C)
             Object(Matching, "game/u_80160188.cpp"),  # guess
             Object(Matching, "game/GrenadeFx.cpp"),  # starts 0x801608A4 (helper-game-b)
             Object(Matching, "game/u_80160DB0.cpp"),  # Health Powerup effect type
