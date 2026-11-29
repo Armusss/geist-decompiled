@@ -99,6 +99,9 @@ void Fn8006CDE8(Player* p, int a, int b);                // 0x8006CDE8
 void Fn8006CD84(Player* p, int a, float f);              // 0x8006CD84
 void ActorPlayAnim(int handle, unsigned long anim, int handle2); // 0x800C5654
 void Fn80211AA4(Actor* a, float dt);                     // 0x80211AA4
+int AssetFind(unsigned long table, unsigned long key);
+
+int gWatchAsset;  // asset looked up by the init function
 
 void WatchEnter0(void* owner, void* beh);
 void WatchExit0(void* owner, void* beh);
@@ -247,3 +250,34 @@ int WatchBehDestroy(void* owner, void* beh) {
     return 1;
 }
 
+
+int WatchBehInit(void* owner, void* beh) {
+    Owner* o;
+    Beh* b;
+    WatchState* st;
+
+    if (beh == 0) return 0;
+    o = (Owner*)owner;
+    b = (Beh*)beh;
+    if (o == 0) return 0;
+
+    st = (WatchState*)VAlloc(sizeof(WatchState));
+    if (st == 0) {
+        b->data = 0;
+        return 0;
+    }
+
+    b->data = st;
+    b->state = 0;
+    st->cur = 0;
+    st->next = 0;
+    st->arg = 0;
+    st->unkC = 0;
+    st->sound = Fn800F8A98(0x1970BECE);
+    if (st->sound == -1 || !Fn800F840C(o->beh.unk58, st->sound, 1)) {
+        st->sound = -1;
+    }
+    if (gWatchStates[st->cur].enter) gWatchStates[st->cur].enter(owner, beh);
+    gWatchAsset = AssetFind(0xF1754BF2, 0x0021C5E0);
+    return 1;
+}
