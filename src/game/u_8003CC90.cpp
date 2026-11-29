@@ -35,7 +35,7 @@ struct ModelEntry {
     int unk38;
     int size;           // 0x3C
     char pad40[4];
-    int hasData;        // 0x44
+    void* hasData;      // 0x44: stream buffer (freed through ModelEntryRaw::base)
     char pad48[0x68 - 0x48];
 };
 
