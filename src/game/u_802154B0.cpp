@@ -167,7 +167,7 @@ extern "C" void fn_801EB060(int v);
 void MenuClose();
 extern const char* lbl_804D3458; // "MainMenu"
 extern "C" int fn_800498D0(MenuScreen* screen);
-extern "C" int fn_800C5654(int a, u32 hash, int b);
+int ActorPlayAnim(int a, u32 hash, int b);
 extern "C" void fn_80142E88();
 int GunPoolFreeSize8017BA2C();
 extern "C" void fn_8002FD68();
@@ -187,7 +187,7 @@ void SaveCommand(int a, int b);
 extern "C" int fn_802A1FA0();
 extern MenuPage lbl_8049EC00;
 void MenuReturnToMain(MenuPage* page);
-extern "C" const char* fn_802A1F08();
+const char* LevelFileName();
 extern "C" int fn_80010448(int a, int b);
 extern "C" void fn_80010330(int a, int b);
 extern "C" void fn_801D8A68(int a);
@@ -863,16 +863,16 @@ void MenuSelectPage(MenuPage* page) {
     MenuPage* cur;
     switch (page->unkb0) {
     case 1:
-        fn_800C5654(fn_800498D0(lbl_804D53DC), 0xCB2B18BE, 0);
+        ActorPlayAnim(fn_800498D0(lbl_804D53DC), 0xCB2B18BE, 0);
         break;
     case 2:
-        fn_800C5654(fn_800498D0(lbl_804D53DC), 0x044CEF3E, 0);
+        ActorPlayAnim(fn_800498D0(lbl_804D53DC), 0x044CEF3E, 0);
         break;
     case 3:
-        fn_800C5654(fn_800498D0(lbl_804D53DC), 0x5A7E5498, 0);
+        ActorPlayAnim(fn_800498D0(lbl_804D53DC), 0x5A7E5498, 0);
         break;
     case 4:
-        fn_800C5654(fn_800498D0(lbl_804D53DC), 0x5A7E5498, 0);
+        ActorPlayAnim(fn_800498D0(lbl_804D53DC), 0x5A7E5498, 0);
         break;
     }
     if (lbl_804D345C > -1) {
@@ -1154,7 +1154,7 @@ void MenuReturnToMain(MenuPage* page) {
     MenuPage* armed;
     MenuPageClear(page);
     if (page == &lbl_8049EC00) {
-        msg.name = fn_802A1F08();
+        msg.name = LevelFileName();
     } else {
         msg.name = lbl_804D3458;
         fn_80142E88();

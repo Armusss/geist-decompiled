@@ -121,9 +121,6 @@ extern float lbl_804D39F8;
 extern float lbl_804D39FC;
 
 extern "C" {
-int fn_800A7AC4(void* set, int i);
-int fn_800A7B78(void* set, int i);
-void fn_800A7A54(void* set, int i, int v);
 int fn_8003AA9C(int model, int a, int b);
 int fn_8003A1F0(int a, int b, int c);
 int fn_800183A8(float* a, float* b, int model, int c, int* d, int* e, float* f, float* g, void* h, int* i);
@@ -131,21 +128,24 @@ int fn_800AFD20(Boss* b);
 void* fn_8002431C(double a, void* b, int c, int d, int e);
 int fn_800BA84C(int i);
 void fn_8003F15C(double a, int b, int c, int d, void* e, int f);
-int fn_8007EB34(u32 a, u32 b);
 void fn_8000F550(void* ids, int n);
 void fn_8000F738(void* ids, int n);
 void fn_8003D84C(void* ids, int n);
 void fn_800225C8(void* out, String* a, String* b);
 void fn_8028C188(void* out, int a, int b);
 int fn_8007EF48(int a, int b, const char* c, int d, int e, int f, int g, int h, int i, int j);
-int fn_80018BBC(int model, int node);
-int fn_80170834(const char* name);
 int FxStart(int a, int b, int c);
-int fn_80049948(void);
 int SendMsg(int to, int msg, void* data);
-void fn_80038AE8(int model, int id, int a, int b);
 void* memset(void* p, int c, u32 n);
 }
+int FxFind(const char* name);
+int MemFlagIsSet(void* set, int i);
+int HasCondition(void* set, int i);
+void ConditionSetBit(void* set, int i, int v);
+int AssetFind(u32 a, u32 b);
+int GetPlayer(void);
+void ModelNodeSetup(int model, int id, int a, int b);
+int ModelNodeLookup(int model, int node);
 extern "C" double __fabs(double);
 extern "C" float sqrtf(float);
 int BossSetupHit(BossMsg* m);
@@ -162,9 +162,9 @@ void MtxGetEuler(Vec3* out, Mtx34* m);
 void VFree(void* p);
 extern "C" {
 void fn_8016EEF4(int fx);
-void fn_800A7B08(void* set, int i, int v);
 void fn_8006DB74(double v);
 }
+void ConditionUpdateBit(void* set, int i, int v);
 extern BossStateOps lbl_803C4E60[16];   // boss state table (0x803C4E60, 16 * 0x18)
 extern float lbl_804D3A48;
 extern int lbl_804D3A54;
@@ -193,8 +193,8 @@ void BossPartInit(Boss* b);
 extern "C" {
 double fn_800A127C(double a);
 double fn_800A1418(double a);
-int fn_80018AD4(int model, int node);
 }
+int ModelFindBone(int model, int node);
 extern float lbl_804D3A04;
 extern float lbl_804D3A18;
 
@@ -223,14 +223,14 @@ extern "C" {
 void fn_80090974(double a, int anim, int b, int c, int d, int e, int f);
 int fn_8016325C(void* p);
 int fn_8008DE4C(int anim, int a, int b, int c);
-void fn_800A7068(void* p);
-int fn_800C5654(int to, u32 msg, int from);
 void fn_8008F230(double a, int anim, int b, int c);
 int fn_800A1BC8(int a, int b, int c, int d, int e);
-void fn_800A7028(void* set);
 void fn_800913EC(double a, int anim, void* b);
 void fn_80211A84(void);
 }
+int ActorPlayAnim(int to, u32 msg, int from);
+void RangeResetFields(void* p);
+void RangeResetPending(void* set);
 extern float lbl_804DAEA4;
 extern float lbl_804DAEA8;
 
@@ -238,9 +238,9 @@ extern "C" {
 void fn_8008F4E8(int anim, int a);
 void fn_8008F4EC(int anim, int a);
 void fn_8008F378(double a, int anim);
-int fn_800A1AC4(int a, int b, int c);
 int fn_8008E7D0(int anim);
 }
+int AnimBankGetSetCount(int a, int b, int c);
 int Rand(void);
 extern float lbl_804DAE6C;
 extern float lbl_804D3A00;
@@ -251,14 +251,14 @@ static inline void BossPlayStateAnim(Boss* b, int pick, bool randomize) {
         BossState* s = b->state;
         int anim = *(int*)((u8*)b + 0xD4);
         int count;
-        if (fn_800A7AC4(&b->flags270, 0xC) != 0) {
-            fn_800A7A54(&b->flags270, 0xC, 0);
-            fn_800A7A54(&b->flags270, 0xE, 1);
+        if (HasCondition(&b->flags270, 0xC) != 0) {
+            ConditionSetBit(&b->flags270, 0xC, 0);
+            ConditionSetBit(&b->flags270, 0xE, 1);
             fn_8008F4E8(anim, 0);
             fn_8008F378(0.0f, anim);
             fn_8008F4EC(anim, 0);
         }
-        count = fn_800A1AC4(*(int*)((u8*)b->cfg + 0x14), *(int*)((u8*)b->cfg + 0x1C), lbl_803C4E60[s->type].hash);
+        count = AnimBankGetSetCount(*(int*)((u8*)b->cfg + 0x14), *(int*)((u8*)b->cfg + 0x1C), lbl_803C4E60[s->type].hash);
         if (count != 0) {
             int idx;
             if (randomize || pick < 0 || count <= pick) {
@@ -267,11 +267,11 @@ static inline void BossPlayStateAnim(Boss* b, int pick, bool randomize) {
             }
             idx = fn_800A1BC8(*(int*)((u8*)b->cfg + 0x14), *(int*)((u8*)b->cfg + 0x1C), lbl_803C4E60[s->type].hash, pick, 0);
             if (fn_8008E7D0(anim) != 0) {
-                fn_800A7A54(&b->flags270, 0x1C, 0);
-                if (fn_800A7AC4(&b->flags270, 0xE) == 0) {
+                ConditionSetBit(&b->flags270, 0x1C, 0);
+                if (HasCondition(&b->flags270, 0xE) == 0) {
                     fn_8008F230(lbl_804DAE6C, anim, 0, 1);
                 } else {
-                    fn_800A7A54(&b->flags270, 0xE, 0);
+                    ConditionSetBit(&b->flags270, 0xE, 0);
                     fn_8008F230(0.0f, anim, 0, 0);
                 }
                 fn_80090974(1.0f, anim, 0, idx, 9, (int)lbl_803C4E60[s->type].unk10, (int)b);
@@ -328,8 +328,8 @@ int BossMsgHandler(int msg, BossMsg* m) {
                 Boss* b = m->boss;
                 if (b->state->type == 5) {
                     if ((m->flags & 0x8000000) == 0) {
-                        if (fn_800A7AC4(&b->flags270, 2) == 0) {
-                            if (fn_800A7AC4(&b->flags270, 3) == 0 || m->hitNode == 0 || (*(u32*)(m->hitNode + 0x38) >> 24) != 0x13) {
+                        if (HasCondition(&b->flags270, 2) == 0) {
+                            if (HasCondition(&b->flags270, 3) == 0 || m->hitNode == 0 || (*(u32*)(m->hitNode + 0x38) >> 24) != 0x13) {
                                 m->model1C = b->model;
                                 if ((m->flags & 0x20000000) == 0) {
                                     int a = fn_8003AA9C(b->model, 0, 0);
@@ -398,8 +398,8 @@ int BossMsgHandler(int msg, BossMsg* m) {
         } else if (msg == 6) {
             s16 ids[2];
             s16 one[1];
-            ids[0] = fn_8007EB34(0xF2E2BEB8, 0x415E24EA);
-            ids[1] = fn_8007EB34(0xF2E2BEB8, 0x929869B8);
+            ids[0] = AssetFind(0xF2E2BEB8, 0x415E24EA);
+            ids[1] = AssetFind(0xF2E2BEB8, 0x929869B8);
             one[0] = (s16)lbl_804D3AC0;
             if (m->arg1 == 0) {
                 fn_8000F550(ids, 2);
@@ -462,10 +462,10 @@ int BossMsgHandler(int msg, BossMsg* m) {
 int BossSetupHit(BossMsg* m) {
     Boss* b = m->boss;
     BossState* s = b->state;
-    int node = fn_80018BBC(b->model, m->hitIndex);
+    int node = ModelNodeLookup(b->model, m->hitIndex);
     int r;
     if (m->p14 == 0x403548D0) {
-        if (fn_800A7B78(&b->flags270, 10) == 0) {
+        if (MemFlagIsSet(&b->flags270, 10) == 0) {
             if (node == lbl_804D3AB4) {
                 if (s->partHp[0] <= 0.0f && s->partHp[1] <= 0.0f && s->partHp[2] <= 0.0f && s->partHp[3] <= 0.0f &&
                     0.0f < s->heartHp) {
@@ -474,15 +474,15 @@ int BossSetupHit(BossMsg* m) {
                     m->dmg = (int)((float)m->dmg * 0.01f * (float)fn_800BA84C(6));
                     b->health -= (float)m->dmg;
                     s->heartFlash = lbl_804D3A14;
-                    FxStart(fn_80170834("finalboss_hearthit"), 0, 0);
+                    FxStart(FxFind("finalboss_hearthit"), 0, 0);
                     if (s->heartHp <= 0.0f || b->health <= 0.0f) {
-                        fn_800A7A54(&b->flags270, 4, 1);
+                        ConditionSetBit(&b->flags270, 4, 1);
                         if (b->health <= 0.0f) {
-                            if (b->phase != 4 && b->phase != 6 && fn_800A7AC4(&b->flags270, 9) == 0 &&
-                                fn_800A7AC4(&b->flags270, 10) == 0)
-                                fn_800A7A54(&b->flags270, 9, 1);
+                            if (b->phase != 4 && b->phase != 6 && HasCondition(&b->flags270, 9) == 0 &&
+                                HasCondition(&b->flags270, 10) == 0)
+                                ConditionSetBit(&b->flags270, 9, 1);
                             {
-                                int player = fn_80049948();
+                                int player = GetPlayer();
                                 struct {
                                     int a;
                                     int hash;
@@ -503,7 +503,7 @@ int BossSetupHit(BossMsg* m) {
                     if (node == lbl_803C4DF0[8 + i]) {
                         if (s->partHp[i] <= 0.0f)
                             return 1;
-                        FxStart(fn_80170834("finalboss_parthit"), 0, 0);
+                        FxStart(FxFind("finalboss_parthit"), 0, 0);
                         m->dmg = (int)((float)m->dmg * 0.01f * (float)fn_800BA84C(6));
                         s->partHp[i] -= (float)m->dmg;
                         s->partFlash[i] = lbl_804D3A14;
@@ -518,14 +518,14 @@ int BossSetupHit(BossMsg* m) {
                         }
                         if (s->partHp[i] <= 0.0f) {
                             bool any = false;
-                            fn_800A7A54(&b->flags270, 4, 1);
+                            ConditionSetBit(&b->flags270, 4, 1);
                             if (s->partHp[0] > 0.0f || s->partHp[1] > 0.0f || s->partHp[2] > 0.0f || s->partHp[3] > 0.0f)
                                 any = true;
                             if (!any) {
-                                fn_80038AE8(b->model, fn_8007EB34(0xD9044CBB, 0xFE64CE60), 0, 1);
-                                fn_80038AE8(b->model, fn_8007EB34(0xD9044CBB, 0xFE64CF1A), 0, 1);
-                                fn_80038AE8(b->model, fn_8007EB34(0xD9044CBB, 0x20FA84FF), 0, 1);
-                                fn_80038AE8(b->model, fn_8007EB34(0xD9044CBB, 0x20FA85B9), 0, 1);
+                                ModelNodeSetup(b->model, AssetFind(0xD9044CBB, 0xFE64CE60), 0, 1);
+                                ModelNodeSetup(b->model, AssetFind(0xD9044CBB, 0xFE64CF1A), 0, 1);
+                                ModelNodeSetup(b->model, AssetFind(0xD9044CBB, 0x20FA84FF), 0, 1);
+                                ModelNodeSetup(b->model, AssetFind(0xD9044CBB, 0x20FA85B9), 0, 1);
                                 if (lbl_804D3ACC == -1)
                                     lbl_804D3ACC = FxStart(lbl_804D57B4, 0, 0);
                             }
@@ -538,13 +538,13 @@ int BossSetupHit(BossMsg* m) {
         } else {
             s->stunHp -= (float)m->dmg;
             s->mode = 6;
-            FxStart(fn_80170834("finalboss_stunhit"), 0, 0);
+            FxStart(FxFind("finalboss_stunhit"), 0, 0);
             BossHitFeedback(m);
             if (s->stunHp <= 0.0f) {
                 s->stunHp = lbl_804D3A08;
-                fn_800A7A54(&b->flags270, 5, 1);
+                ConditionSetBit(&b->flags270, 5, 1);
                 {
-                    int player = fn_80049948();
+                    int player = GetPlayer();
                     struct {
                         int a;
                         int hash;
@@ -675,46 +675,46 @@ void BossInit(int unused, Boss* b) {
         s->hitIds[3] = -1;
         s->hitTimers[3] = -1.0f;
         memset(s->slots, 0xFF, 0x10);
-        lbl_804D3A9C = fn_8007EB34(0xF1754BF2, 0x450B2BB);
-        lbl_804D3AA0 = fn_8007EB34(0xF1754BF2, 0x4A53FC1);
-        lbl_804D3AA4 = fn_8007EB34(0xF1754BF2, 0x930D5E58);
-        lbl_804D3AA8 = fn_8007EB34(0xF1754BF2, 0x8C73DFA9);
-        lbl_804D3AAC = fn_8007EB34(0xD9044CBB, 0xBF47ABB4);
-        lbl_803C4DF0[0] = fn_8007EB34(0xD9044CBB, 0x25357BEE);
-        lbl_803C4DF0[1] = fn_8007EB34(0xD9044CBB, 0x7E9E82);
-        lbl_803C4DF0[2] = fn_8007EB34(0xD9044CBB, 0xB49CC4C1);
-        lbl_803C4DF0[3] = fn_8007EB34(0xD9044CBB, 0x824BB112);
-        lbl_803C4DF0[4] = fn_8007EB34(0xF1754BF2, 0x25357BEE);
-        lbl_803C4DF0[5] = fn_8007EB34(0xF1754BF2, 0x7E9E82);
-        lbl_803C4DF0[6] = fn_8007EB34(0xF1754BF2, 0xB49CC4C1);
-        lbl_803C4DF0[7] = fn_8007EB34(0xF1754BF2, 0x824BB112);
-        lbl_803C4DF0[8] = fn_8007EB34(0xD9044CBB, 0x25357BEE);
-        lbl_803C4DF0[9] = fn_8007EB34(0xD9044CBB, 0x7E9E82);
-        lbl_803C4DF0[10] = fn_8007EB34(0xD9044CBB, 0xB49CC4C1);
-        lbl_803C4DF0[11] = fn_8007EB34(0xD9044CBB, 0xB6135425);
-        lbl_804D3AB0 = fn_8007EB34(0xD9044CBB, 0x8FAF0157);
-        lbl_804D3AB4 = fn_8007EB34(0xD9044CBB, 0x3D36D22A);
+        lbl_804D3A9C = AssetFind(0xF1754BF2, 0x450B2BB);
+        lbl_804D3AA0 = AssetFind(0xF1754BF2, 0x4A53FC1);
+        lbl_804D3AA4 = AssetFind(0xF1754BF2, 0x930D5E58);
+        lbl_804D3AA8 = AssetFind(0xF1754BF2, 0x8C73DFA9);
+        lbl_804D3AAC = AssetFind(0xD9044CBB, 0xBF47ABB4);
+        lbl_803C4DF0[0] = AssetFind(0xD9044CBB, 0x25357BEE);
+        lbl_803C4DF0[1] = AssetFind(0xD9044CBB, 0x7E9E82);
+        lbl_803C4DF0[2] = AssetFind(0xD9044CBB, 0xB49CC4C1);
+        lbl_803C4DF0[3] = AssetFind(0xD9044CBB, 0x824BB112);
+        lbl_803C4DF0[4] = AssetFind(0xF1754BF2, 0x25357BEE);
+        lbl_803C4DF0[5] = AssetFind(0xF1754BF2, 0x7E9E82);
+        lbl_803C4DF0[6] = AssetFind(0xF1754BF2, 0xB49CC4C1);
+        lbl_803C4DF0[7] = AssetFind(0xF1754BF2, 0x824BB112);
+        lbl_803C4DF0[8] = AssetFind(0xD9044CBB, 0x25357BEE);
+        lbl_803C4DF0[9] = AssetFind(0xD9044CBB, 0x7E9E82);
+        lbl_803C4DF0[10] = AssetFind(0xD9044CBB, 0xB49CC4C1);
+        lbl_803C4DF0[11] = AssetFind(0xD9044CBB, 0xB6135425);
+        lbl_804D3AB0 = AssetFind(0xD9044CBB, 0x8FAF0157);
+        lbl_804D3AB4 = AssetFind(0xD9044CBB, 0x3D36D22A);
         {
             int i;
             for (i = 0; i < 9; i++)
-                lbl_803C4DF0[12 + i] = fn_8007EB34(0xD9044CBB, 0x81F567 + i);
+                lbl_803C4DF0[12 + i] = AssetFind(0xD9044CBB, 0x81F567 + i);
             for (i = 0; i < 7; i++)
-                lbl_803C4DF0[21 + i] = fn_8007EB34(0xD9044CBB, 0x81F585 + i);
+                lbl_803C4DF0[21 + i] = AssetFind(0xD9044CBB, 0x81F585 + i);
         }
-        lbl_804D3AC4 = fn_8007EB34(0xD9044CBB, 0x2DF40732);
-        lbl_804D3AC0 = fn_8007EB34(0x87DE5E6A, 0x1159B855);
-        lbl_804D3AB8 = fn_80170834("demon_fire");
-        lbl_804D3ABC = fn_80170834("demon_death");
-        lbl_804D57B0 = fn_80170834("finalboss_wind");
-        lbl_804D57B4 = fn_80170834("finalboss_heart");
-        lbl_804D57B8 = fn_80170834("finalboss_phaseout");
-        lbl_804D57BC = fn_80170834("finalboss_phasein");
-        lbl_804D57C0 = fn_80170834("finalboss_pain");
+        lbl_804D3AC4 = AssetFind(0xD9044CBB, 0x2DF40732);
+        lbl_804D3AC0 = AssetFind(0x87DE5E6A, 0x1159B855);
+        lbl_804D3AB8 = FxFind("demon_fire");
+        lbl_804D3ABC = FxFind("demon_death");
+        lbl_804D57B0 = FxFind("finalboss_wind");
+        lbl_804D57B4 = FxFind("finalboss_heart");
+        lbl_804D57B8 = FxFind("finalboss_phaseout");
+        lbl_804D57BC = FxFind("finalboss_phasein");
+        lbl_804D57C0 = FxFind("finalboss_pain");
         lbl_804D3AC8 = -1;
         lbl_804D3ACC = -1;
         b->state = s;
         BossPartInit(b);
-        fn_800A7B08(&b->flags270, 10, 1);
+        ConditionUpdateBit(&b->flags270, 10, 1);
         fn_80090634(*(int*)((u8*)b + 0xD4), 0, 0, 0);
         lbl_803C4E60[s->type].enter(b);
     }
@@ -771,8 +771,8 @@ int BossEnterState(Boss* b, int next) {
     BossState* s = b->state;
     s->next = next;
     if (s->type == 6) {
-        fn_800A7B08(&b->flags270, 10, 1);
-        fn_80049948();
+        ConditionUpdateBit(&b->flags270, 10, 1);
+        GetPlayer();
         fn_8006DB74(lbl_804D3A48);
         s->stunHp = lbl_804D3A08;
     }
@@ -781,7 +781,7 @@ int BossEnterState(Boss* b, int next) {
 
 int BossSetNext(Boss* b, int next) {
     b->state->next = next;
-    fn_800A7A54(&b->flags270, 0, 0);
+    ConditionSetBit(&b->flags270, 0, 0);
     return 1;
 }
 
@@ -874,9 +874,9 @@ int BossStunTick(Boss* b) {
 int BossIdleNext(Boss* b) {
     BossState* s = b->state;
     BossRefreshStates(b);
-    if (fn_800A7AC4(&b->flags270, 4) == 0) {
+    if (HasCondition(&b->flags270, 4) == 0) {
         if (0.0f < s->heartHp) {
-            if (fn_800A7B78(&b->flags270, 10) == 0)
+            if (MemFlagIsSet(&b->flags270, 10) == 0)
                 s->hitTimer -= *(float*)((u8*)b + 0x138);
             if (0.0f < s->hitTimer) {
                 BossUpdateParts(b, s);
@@ -886,7 +886,7 @@ int BossIdleNext(Boss* b) {
         }
         return 6;
     }
-    fn_800A7A54(&b->flags270, 4, 0);
+    ConditionSetBit(&b->flags270, 4, 0);
     if (0.0f < b->health) {
         if (0.0f < s->heartHp) {
             bool any = false;
@@ -953,7 +953,7 @@ void BossUpdateParts(Boss* b, BossState* s) {
     pulse = ClampByte((int)(127.0f * (float)(1.0 + fn_800A1418(s->fade2))));
     s->phaseAngle = (int)(10.0f * 360.0f * 0.001f * *(float*)((u8*)b + 0x138) + (float)s->phaseAngle);
     for (i = 0; i < 4; i++) {
-        int node = fn_80018AD4(b->model, lbl_803C4DF0[4 + i]);
+        int node = ModelFindBone(b->model, lbl_803C4DF0[4 + i]);
         bool active = false;
         int r;
         int g;
@@ -1035,9 +1035,9 @@ int BossUpdateWalk(Boss* b) {
 int BossPickMove(Boss* b) {
     BossState* s = b->state;
     BossRefreshStates(b);
-    if (fn_800A7AC4(&b->flags270, 0x31) == 0) {
+    if (HasCondition(&b->flags270, 0x31) == 0) {
         if (__fabs(*(float*)((u8*)b + 0x284)) <= lbl_804DAEA4) {
-            if (fn_800A7AC4(&b->flags270, 0x2E) == 0) {
+            if (HasCondition(&b->flags270, 0x2E) == 0) {
                 if (fn_8016325C((u8*)b + 0x894) == 4)
                     return 2;
                 return s->type;
@@ -1055,11 +1055,11 @@ int BossEnterDeath(Boss* b) {
     s->next = 11;
     b->phaseTimer = lbl_804DAEA8;
     fn_8008DE4C(*(int*)((u8*)b + 0xD4), 0, s->anim, 0x18);
-    *(void**)((u8*)b + 0x10C) = (void*)fn_800A7068;
+    *(void**)((u8*)b + 0x10C) = (void*)RangeResetFields;
     b->phase = 6;
-    if (fn_800A7AC4(&b->flags270, 10) == 0) {
-        fn_800A7A54(&b->flags270, 10, 1);
-        fn_800C5654(*(int*)((u8*)b + 0x38), 0xDC04E3D5, *(int*)((u8*)b + 0x38));
+    if (HasCondition(&b->flags270, 10) == 0) {
+        ConditionSetBit(&b->flags270, 10, 1);
+        ActorPlayAnim(*(int*)((u8*)b + 0x38), 0xDC04E3D5, *(int*)((u8*)b + 0x38));
     }
     return 1;
 }
@@ -1069,16 +1069,16 @@ int BossEnterDie(Boss* b) {
     int anim;
     s->type = 10;
     s->next = 11;
-    fn_800A7A54(&b->flags270, 0xE, 1);
+    ConditionSetBit(&b->flags270, 0xE, 1);
     fn_8008F230(0.0f, *(int*)((u8*)b + 0xD4), 0, 1);
     *(int*)((u8*)b + 0x220) = 4;
-    fn_800A7A54(&b->flags270, 0xD, 1);
+    ConditionSetBit(&b->flags270, 0xD, 1);
     anim = fn_800A1BC8(*(int*)((u8*)b->cfg + 0x14), *(int*)((u8*)b->cfg + 0x1C), lbl_803C4E60[s->type].hash, 0, 0);
     fn_80090974(1.0f, *(int*)((u8*)b + 0xD4), 0, anim, 0x58, (int)lbl_803C4E60[s->type].unk10, (int)b);
     s->anim = anim;
-    fn_800A7028(&b->flags270);
-    fn_800A7A54(&b->flags270, 0xC, 1);
-    fn_800A7A54(&b->flags270, 0xD, 1);
+    RangeResetPending(&b->flags270);
+    ConditionSetBit(&b->flags270, 0xC, 1);
+    ConditionSetBit(&b->flags270, 0xD, 1);
     fn_800913EC(0.0f, *(int*)((u8*)b + 0xD4), 0);
     if (lbl_804D3AC8 != -1) {
         fn_8016EEF4(lbl_804D3AC8);
@@ -1142,7 +1142,7 @@ int BossEnterStun(Boss* b) {
     s->type = 6;
     s->next = 0;
     BossPlayStateAnim(b, 0, true);
-    fn_800A7A54(&b->flags270, 0x2F, 0);
+    ConditionSetBit(&b->flags270, 0x2F, 0);
     BossPartInit(b);
     FxStart(lbl_804D57BC, 0, 0);
     if (lbl_804D3ACC != -1) {
@@ -1155,7 +1155,7 @@ int BossEnterStun(Boss* b) {
 int BossEnterIdle(Boss* b) {
     BossState* s = b->state;
     if (s->type != 5)
-        fn_800C5654(*(int*)((u8*)b + 0x38), 0xBAC4B348, *(int*)((u8*)b + 0x38));
+        ActorPlayAnim(*(int*)((u8*)b + 0x38), 0xBAC4B348, *(int*)((u8*)b + 0x38));
     s->type = 5;
     s->next = 5;
     BossPlayStateAnim(b, 0, true);
@@ -1170,10 +1170,10 @@ int BossEnterPhaseOut(Boss* b) {
     s->type = 4;
     s->next = 5;
     BossPlayStateAnim(b, 0, true);
-    fn_800A7A54(&b->flags270, 0x2F, 1);
-    fn_800A7A54(&b->flags270, 0x2E, 0);
-    fn_800A7A54(&b->flags270, 4, 0);
-    fn_800A7B08(&b->flags270, 10, 0);
+    ConditionSetBit(&b->flags270, 0x2F, 1);
+    ConditionSetBit(&b->flags270, 0x2E, 0);
+    ConditionSetBit(&b->flags270, 4, 0);
+    ConditionUpdateBit(&b->flags270, 10, 0);
     s->partHp[0] = lbl_804D3A0C;
     s->partFlash[0] = -1.0f;
     s->partHp[1] = lbl_804D3A0C;
@@ -1198,13 +1198,13 @@ int BossEnterPhaseOut(Boss* b) {
         SendMsg(target, 0x41D, &q);
         ((Buffer*)&s->list)->Erase((char*)((void*)s->list.mUnk0C), 4);
     }
-    fn_80049948();
+    GetPlayer();
     fn_8006DB74(lbl_804D3A44);
     s->maxFloat70 = lbl_804DAEAC;
-    fn_80038AE8(b->model, fn_8007EB34(0xD9044CBB, 0xFE64CE60), 1, 1);
-    fn_80038AE8(b->model, fn_8007EB34(0xD9044CBB, 0xFE64CF1A), 1, 1);
-    fn_80038AE8(b->model, fn_8007EB34(0xD9044CBB, 0x20FA84FF), 1, 1);
-    fn_80038AE8(b->model, fn_8007EB34(0xD9044CBB, 0x20FA85B9), 1, 1);
+    ModelNodeSetup(b->model, AssetFind(0xD9044CBB, 0xFE64CE60), 1, 1);
+    ModelNodeSetup(b->model, AssetFind(0xD9044CBB, 0xFE64CF1A), 1, 1);
+    ModelNodeSetup(b->model, AssetFind(0xD9044CBB, 0x20FA84FF), 1, 1);
+    ModelNodeSetup(b->model, AssetFind(0xD9044CBB, 0x20FA85B9), 1, 1);
     FxStart(lbl_804D57B8, 0, 0);
     return 1;
 }
@@ -1331,7 +1331,7 @@ void BossRefreshStates(Boss* b) {
 
     if (bone == NULL)
         return;
-    if (fn_8008E964(anim) == 0 && fn_800A7AC4(&b->flags270, 0xC) != 0)
+    if (fn_8008E964(anim) == 0 && HasCondition(&b->flags270, 0xC) != 0)
         return;
     fn_801BE4B8(b);
     fn_800913EC(dt, anim, delta);
@@ -1339,7 +1339,7 @@ void BossRefreshStates(Boss* b) {
         int pose = fn_8003AA9C(model, (int)bone, 1);
         AnimApply(anim, (char*)bone, pose, b->skin);
     }
-    if (fn_800A7AC4(&b->flags270, 0xD) == 0 && fn_800A7AC4(&b->flags270, 0xC) == 0) {
+    if (HasCondition(&b->flags270, 0xD) == 0 && HasCondition(&b->flags270, 0xC) == 0) {
         double ground = fn_800CC2D0(b, 0, 0, 0);
         float in1 = *(float*)((u8*)b + 0x284);
         float in2 = *(float*)((u8*)b + 0x27C);
@@ -1394,7 +1394,7 @@ void BossRefreshStates(Boss* b) {
         }
         if (1.1920929e-07f < __fabs(in1))
             *(int*)((u8*)b + 0x258) = *(int*)((u8*)b + 0x2B0);
-        if (fn_800A7AC4(&b->flags270, 0) != 0) {
+        if (HasCondition(&b->flags270, 0) != 0) {
             ActorGetMatrix(&rot, b);
             fn_800A0168(&rot, &rot);
             fn_800A0030(delta, &rot, delta);
@@ -1426,7 +1426,7 @@ void BossRefreshStates(Boss* b) {
         place.m[2][2] += d[1];
         place.m[2][3] += d[2];
         ModelSetMatrix(model, &place, (char*)bone);
-    } else if (fn_800A7AC4(&b->flags270, 0xC) == 0) {
+    } else if (HasCondition(&b->flags270, 0xC) == 0) {
         *yaw = 0.0f;
         {
             double ground = fn_800CC2D0(b, 0, 0, 0);
@@ -1460,7 +1460,7 @@ void BossRefreshStates(Boss* b) {
     } else {
         fn_800CC2D0(b, 0, 0, 0);
         if (fn_8008EA9C(anim, 0) != 0) {
-            if (fn_800A7AC4(&b->flags270, 0xC) == 0) {
+            if (HasCondition(&b->flags270, 0xC) == 0) {
                 Vec3Set(&e, *pitch, 0.0f, 0.0f);
                 EulerNormalize(&e, &e);
                 MtxSetEuler(&place, &e);

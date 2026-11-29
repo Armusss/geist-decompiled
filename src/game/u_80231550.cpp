@@ -57,13 +57,13 @@ int fn_800F1138(int a, void* pos, void* fn, void* arg);
 void ActorGetMatrix(void* m, void* actor);
 void fn_80122370(void);
 void fn_8021284C(int id);
-int fn_80170834(const char* name);
 void fn_8000F874(int tex);
 void fn_801123E4(int a, int b);
 void fn_8013A30C(int a, void* m);
 void GXBegin(int prim, int fmt, int n);
 void fn_8013A2E8(void);
 }
+int FxFind(const char* name);
 int AssetFind(u32 a, u32 b);
 
 extern PtrArray* gShotArray;    // 0x804D5440
@@ -190,12 +190,12 @@ double sin(double x);
 float fn_800A1394(float x);
 float fn_800A1418(float x);
 float DistPointLineSq(float* p, float* a, float* b, float* t, float* u);
-void fn_800A0328(void* m);
 void fn_800A0168(void* out, void* m);
 void fn_800A0030(float* out, void* m, float* v);
 int fn_802A1D04(void);
 int rand(void);
 }
+void LinkInfoInit(void* m);
 
 // Spawns a glass shatter: builds a pool of shard triangles fanned out around the impact point
 // `hit` (rings of fracture lines), clips them to the pane rectangle `box` and registers the
@@ -266,7 +266,7 @@ int ShotFire(Actor* actor, int texA, int texB, float fA, float fB, Vec3* box, Mt
     if (hi[2] <= lo[2]) hi[2] = 1.0f + lo[2];
 
     if (mtx == NULL) {
-        fn_800A0328(matBuf);
+        LinkInfoInit(matBuf);
     } else {
         fn_800A0168(matBuf, mtx);
     }
@@ -597,7 +597,7 @@ void fn_80233A20(float dt) {
 void fn_80233B60(void) {
     u32 h = StrHash("P:\\Fear\\Data\\Effects\\GlassShatter.tga");
     gGlassTexId = (short)AssetFind(0xF2E2BEB8, h);
-    gGlassFxId = fn_80170834("glassshatter");
+    gGlassFxId = FxFind("glassshatter");
     fn_8000F874((short)gGlassTexId);
     gShardInit = 0;
 }

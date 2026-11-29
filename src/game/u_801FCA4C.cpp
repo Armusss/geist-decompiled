@@ -255,13 +255,13 @@ void fn_800A0100(Mtx34* mtx);
 void fn_8013B6F8(float, int, int);
 void fn_8013B608(float* mtx, Vec3* pos, int a, int b, int c, int d, int e, int f, int g,
                  int alpha);
-void fn_8013B5D4(void);
 int fn_8001A1B4(int* pos);
 char* fn_8001A194(int id);
 int fn_8001A14C(void* obj, int id);
 void fn_8003D710(int);
 void fn_801ED8CC(int a, void* hit, int b, int c, void* delta, int d, int e, float f1, float f2);
 }
+void DrawDisableTexOffsets(void);
 Vec3* PlayerGetGunVec(void* owner);
 
 unsigned long AssetFind(unsigned long table, unsigned long key);
@@ -634,7 +634,7 @@ void FearRivetDraw(FearRivet* self, Actor* actor) {
     fn_8013B6F8(4.0f, -4, 0);
     alpha = (int)(((self->unk14 - actor->unkC4) / 1000.0f) * 255.0f);
     fn_8013B608(wp, &p, 0x6B, 0xF, 6, 0, 0xFF, 0, 0, alpha & 0xFF);
-    fn_8013B5D4();
+    DrawDisableTexOffsets();
 }
 
 // ---------------------------------------------------------------------------------------------

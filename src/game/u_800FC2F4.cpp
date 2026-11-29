@@ -139,17 +139,17 @@ void fn_800872BC(int level, const char* msg);
 int fn_80142E94(void);
 int fn_800B705C(void);
 u32 fn_80153B9C(void);
-void fn_80128C8C(void);
 void fn_80140984(void);
 void fn_801289D0(GameType* t);
 void HudRefreshSlots(void* hud);                            // 0x800FE518
-void fn_80128D7C(void);
 void fn_800094D8(int a, int b);
 void fn_802A1D0C(void);
 void fn_802D1D7C(int a);
 void fn_8027D3E4(float f);
 void fn_8014C858(void);
 }
+void BotEngineInit(void);
+void BotEngineShutdown(void);
 const char* StrFindKeySkip(u32 key);                        // 0x80086364
 void StatSet(int a, int b, int c, float v);                 // 0x80120AC0
 int Rand(void);                                             // 0x8000DDD0
@@ -740,7 +740,7 @@ void fn_800FDA10(void) {
         gGameTypes[gMinigame.type]->term != NULL) {
         gGameTypes[gMinigame.type]->term();
     }
-    fn_80128C8C();
+    BotEngineShutdown();
     fn_80140984();
 }
 
@@ -783,7 +783,7 @@ void fn_800FDC48(void) {
 // Starts the minigame engine: registers the message handlers and picks the game type.
 void fn_800FDC78(void) {
     fn_800872BC(0x40000, "Minigame : Minigame engine intializing");
-    fn_80128D7C();
+    BotEngineInit();
     fn_80026660(0x4B, (void*)fn_800FDDE4, 0);
     fn_80026660(0x52, (void*)MinigameMsgB, 0);
     fn_800094D8(0xB, gMinigameLevel);

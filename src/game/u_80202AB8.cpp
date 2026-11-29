@@ -153,13 +153,12 @@ extern "C" void fn_80090974(int a, int b, f32 c, int d, int e, int f, int g);
 extern "C" void fn_80090390(int handle, int value);
 extern "C" u32 fn_800e4c64(int from, int msg, int* data, int arg);
 extern "C" u8* fn_80049948();
-extern "C" u32 fn_8003aa9c(u32 handle, int a, int b);
-extern "C" u32 fn_8003a1f0(u32 handle, u32 unk, u32 asset);
-extern "C" void fn_8016d864(void* out, void* src);
+extern "C" u32 fn_8003A1F0(u32 handle, u32 unk, u32 asset);
+extern "C" void fn_8016D864(void* out, void* src);
 extern "C" void fn_8009ed70(void* out, void* actor);
-extern "C" u32 fn_8002d4e0(u32 handle, void* mat, void* info, u32 asset, int a, int b, int c,
+extern "C" u32 fn_8002D4E0(u32 handle, void* mat, void* info, u32 asset, int a, int b, int c,
                            int d, int e, u32 flags, int f, int g);
-extern "C" s32 fn_8007eb34(u32 id, u32 kind);
+s32 AssetFind(u32 id, u32 kind);
 extern "C" u8 __upper_map[];
 extern "C" u32 fn_8028C400(String* out, const char* text);
 extern "C" void fn_800225C8(String* out, String* a, String* b);
@@ -541,12 +540,12 @@ u32 HostActorMessage(int from, int msg, int* data, int arg)
                             u32 handle = actor->unk90;
                             u8 mat[24];
                             u8 info[60];
-                            u32 asset = fn_8003aa9c(handle, 0, 0);
+                            u32 asset = ModelAnimate(handle, 0, 0);
 
-                            asset = fn_8003a1f0(handle, actor->unk9c, asset);
-                            fn_8016d864(mat, actor->unk50);
+                            asset = fn_8003A1F0(handle, actor->unk9c, asset);
+                            fn_8016D864(mat, actor->unk50);
                             fn_8009ed70(info, actor);
-                            return fn_8002d4e0(handle, mat, info, asset, data[1], data[2],
+                            return fn_8002D4E0(handle, mat, info, asset, data[1], data[2],
                                               data[3], data[4], data[5],
                                               (flags & 0xEFFFFFFF) | 0x20000000, data[0xb],
                                               data[0xc]);
@@ -578,9 +577,9 @@ u32 HostActorMessage(int from, int msg, int* data, int arg)
                     animMsg.unk08 = data[3];
                     animMsg.asset = -1;
                     if ((beh->flags & 4) == 0)
-                        asset = fn_8007eb34(0xC0A77187, 0x251E4A);
+                        asset = AssetFind(0xC0A77187, 0x251E4A);
                     else
-                        asset = fn_8007eb34(0xC0A77187, 0x8629270A);
+                        asset = AssetFind(0xC0A77187, 0x8629270A);
                     animMsg.asset = asset;
                     SendMsg(target, 0x40b, &animMsg);
                     result = 1;
@@ -807,8 +806,8 @@ u32 HostActorHitTest(int* data)
                     Mtx34 mtxSelf;
                     Mtx34 mtxTarget;
 
-                    fn_8016d864(hitSelf, actor->unk40);
-                    fn_8016d864(hitTarget, target->unk40);
+                    fn_8016D864(hitSelf, actor->unk40);
+                    fn_8016D864(hitTarget, target->unk40);
                     ActorGetMatrix(&mtxSelf, actor);
                     ActorGetMatrix(&mtxTarget, target);
                     if (ModelBoneHitBox((int)hitSelf, (int)&mtxSelf, (int)hitTarget,
@@ -828,7 +827,7 @@ u32 HostActorHitTest(int* data)
         Vec3 range;
         s32 asset = ModelAnimate((int)actor->unk90, 0, 0);
 
-        asset = (s32)fn_8003a1f0(actor->unk90, actor->unk9c, (u32)asset);
+        asset = (s32)fn_8003A1F0(actor->unk90, actor->unk9c, (u32)asset);
 
         pos.x = (f32)src[0];
         pos.y = (f32)src[1];

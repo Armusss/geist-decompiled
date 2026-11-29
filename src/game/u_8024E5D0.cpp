@@ -1162,7 +1162,6 @@ int HostBehaviourEnterIdleState(void* actorArg)
     return 1;
 }
 
-extern "C" int fn_800C5654(int arg0, unsigned int hash, int arg2);
 
 // Enters state 6 of the host-ride behaviour: resets the state, picks a random animation
 // from the state's bank, restarts the effect and forwards a message (descriptive name).
@@ -1218,7 +1217,7 @@ int HostBehaviourEnterState6(void* actorArg)
     } else if (beh->unk28 == -1) {
         beh->unk28 = fn_8016F120(lbl_804D35EC, &actor->unk024);
     }
-    fn_800C5654(actor->unk038, 0xa30cfd53, actor->unk038);
+    ActorPlayAnim(actor->unk038, 0xa30cfd53, actor->unk038);
     return 1;
 }
 

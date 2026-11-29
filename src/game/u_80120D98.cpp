@@ -57,7 +57,7 @@ void ActorUpdate(Actor*, f32);
 s32 FxFind(const char*);
 s32 HazardZoneNodeCheck(s32 unused, f32 dist, void* walker, void* owner);
 extern "C" s32 SendMsg(s32, s32, void*);
-extern "C" void fn_8012C968(s32);
+void MineSlotsNotify(s32);
 extern "C" void fn_8016EEF4(s32);
 extern "C" s32 fn_8016F120(s32, void*);
 
@@ -108,7 +108,7 @@ void HazardUpdate(Actor* self, f32 dt) {
                 SendMsg(reply.sender, 0xc14, &ev);
             }
             if (lbl_804D4CB8 != 0) {
-                fn_8012C968(self->handle);
+                MineSlotsNotify(self->handle);
                 fn_8016EEF4(lbl_804D4CC0);
             }
             lbl_804D4CB8 = 0;

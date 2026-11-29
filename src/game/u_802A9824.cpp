@@ -909,7 +909,6 @@ inline u32 StrHash(u32 h, const char* s) {
 }
 
 extern "C" {
-int fn_800C5028(int handle, u32 hash);
 int fn_800C5210(int handle, int msg, void* data);
 int fn_80019F88(void* m);
 void* fn_8002431C(float f, int* col, int a, int b, int c);
@@ -921,6 +920,7 @@ int fn_8003AA9C(int model, int a, int b);
 int fn_800A3A40(Actor* a);
 int PlayerInHost(void* p);
 }
+int ActorAnimState(int handle, u32 hash);
 void* GetPlayer(void);
 extern int gAllyStates_placeholder;
 extern float gAllyScaleA;       // 0x804D38E0
@@ -980,7 +980,7 @@ int AllyMsg(int msg, int* m) {
             HasCondition(a->conds, 0xB) != 0) {
             return 0;
         }
-        if (fn_800C5028(a->handle, 0xDC35206A) == 0) {
+        if (ActorAnimState(a->handle, 0xDC35206A) == 0) {
             return 0;
         }
         if (MemFlagIsSet(a->conds, 0xB) != 0) {

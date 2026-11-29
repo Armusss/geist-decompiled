@@ -19,10 +19,10 @@ extern "C" {
 void* memset(void* dst, int c, unsigned long n);
 void qsort(void* base, unsigned long n, unsigned long size, int (*cmp)(const void*, const void*));
 void fn_80026660(int msg, void* handler, int arg);
-void fn_800933D0(int anim);
-void fn_8009337C(int anim);
 int fn_80084540(int to, int msg, void* data, void* result);
 }
+void AnimAbortB(int anim);
+void AnimAbortA(int anim);
 void AnimUnref(int anim);
 void AnimRef(int anim);
 
@@ -168,9 +168,9 @@ extern "C" void fn_800C51AC()
 void ActorAnimRef(int anim, int release)
 {
     if (release != 0) {
-        fn_8009337C(anim);
+        AnimAbortA(anim);
     } else {
-        fn_800933D0(anim);
+        AnimAbortB(anim);
     }
 }
 

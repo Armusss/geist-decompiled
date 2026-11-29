@@ -643,8 +643,8 @@ int fn_800C7E80(float* spawn);
 void fn_800C7B14(int model);
 void ActorRender(void);                                             // 0x800C7CE8
 void fn_80093424(void);
-void fn_800934D0(int id);
 }
+void AnimRef(int id);
 float VarGetFloat(u32 table, int index, u32 key);                   // 0x800DF2C8
 
 // Is list entry `i` of `table` hidden (no data record)?
@@ -1133,7 +1133,7 @@ void ExtrasBonusPage(float dt) {
             if (act != 0) {
                 SendMsg(*(int*)(act + 0x38), 6, gun);
             }
-            fn_800934D0(*(int*)&spawn[4]);
+            AnimRef(*(int*)&spawn[4]);
             memset(fx, 0, 0x20);
             SendMsg(*(int*)(act + 0x38), 0xC04, fx);
             gun[0] = AssetFind(0xD9044CBB, StrHash(0, "MUZZLEFLASH"));

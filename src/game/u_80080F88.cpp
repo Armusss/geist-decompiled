@@ -243,7 +243,7 @@ extern ResNameTable* lbl_804D4674;
 extern ResNode* lbl_8043EBA0[];
 extern ResBucket lbl_8043ED30[];
 extern int lbl_804D29D8;
-extern "C" ResNode* fn_8007C868(int type, int size);
+ResNode* ArenaAlloc(int type, int size);
 
 // Argument of the visibility message 0xC00.
 struct AnimVisArg {
@@ -1234,7 +1234,7 @@ void* AnimTrackBindResource(void* reader) {
                 node = node->next;
             }
             if (node == 0) {
-                node = fn_8007C868(lbl_804D29D8, 0x14);
+                node = ArenaAlloc(lbl_804D29D8, 0x14);
                 node->next = lbl_8043ED30[id >> 24].nodes[id & 0xF];
                 lbl_8043ED30[id >> 24].nodes[id & 0xF] = node;
             }
@@ -1253,7 +1253,7 @@ void* AnimTrackBindResource(void* reader) {
                 node = node->next;
             }
             if (node == 0) {
-                node = fn_8007C868(lbl_804D29D8, 0x14);
+                node = ArenaAlloc(lbl_804D29D8, 0x14);
                 node->next = lbl_8043ED30[id >> 24].nodes[id & 0xF];
                 lbl_8043ED30[id >> 24].nodes[id & 0xF] = node;
             }
@@ -1272,7 +1272,7 @@ void* AnimTrackBindResource(void* reader) {
                 node = node->next;
             }
             if (node == 0) {
-                node = fn_8007C868(lbl_804D29D8, 0x14);
+                node = ArenaAlloc(lbl_804D29D8, 0x14);
                 node->next = lbl_8043ED30[id >> 24].nodes[id & 0xF];
                 lbl_8043ED30[id >> 24].nodes[id & 0xF] = node;
             }
@@ -1332,7 +1332,7 @@ void* AnimTrackBindResourceId(void* reader) {
             node = node->next;
         }
         if (node == 0) {
-            node = fn_8007C868(lbl_804D29D8, 0x14);
+            node = ArenaAlloc(lbl_804D29D8, 0x14);
             node->next = lbl_8043ED30[id >> 24].nodes[id & 0xF];
             lbl_8043ED30[id >> 24].nodes[id & 0xF] = node;
         }
@@ -1389,7 +1389,7 @@ void* AnimTrackBindResourceSub(void* reader) {
             node = node->next;
         }
         if (node == 0) {
-            node = fn_8007C868(lbl_804D29D8, 0x14);
+            node = ArenaAlloc(lbl_804D29D8, 0x14);
             node->next = lbl_8043EBA0[id];
             lbl_8043EBA0[id] = node;
         }

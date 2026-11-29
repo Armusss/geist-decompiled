@@ -744,7 +744,7 @@ int fn_8007EF48(int a, int b, const char* name, int c, int d, int e, int f,
                 int g, int h, void* owner);
 void GhostNotify(void* ghost, int a, int b);
 extern "C" void fn_80158C3C(Vec3* pos, u32 hash, int a, int b, int c, int d, int e);
-extern "C" u32 fn_800DF5CC(u32 a, u32 b, u32 c);
+u32 VarFindFloat(u32 a, u32 b, u32 c);
 extern "C" void fn_80122108(u32 a, u32 b, f64 c, f64 d, u32 e, u32 f, f64 g,
                             int h, int i, Vec3* pos, u32 j, int k);
 
@@ -791,10 +791,10 @@ void PossessionEffectWhiteOut(Actor* actor, u32 id) {
     }
 
     {
-        u32 h0 = fn_800DF5CC(0x866f7eab, 0xdb3b5046, 0x88ff8a1a);
-        u32 h1 = fn_800DF5CC(0x866f7eab, 0xdb3b5046, 0x1727c1bf);
-        u32 h2 = fn_800DF5CC(0x866f7eab, 0xdb3b5046, 0xcf962098);
-        u32 h3 = fn_800DF5CC(0x866f7eab, 0xdb3b5046, 0xa7355386);
+        u32 h0 = VarFindFloat(0x866f7eab, 0xdb3b5046, 0x88ff8a1a);
+        u32 h1 = VarFindFloat(0x866f7eab, 0xdb3b5046, 0x1727c1bf);
+        u32 h2 = VarFindFloat(0x866f7eab, 0xdb3b5046, 0xcf962098);
+        u32 h3 = VarFindFloat(0x866f7eab, 0xdb3b5046, 0xa7355386);
 
         fn_80122108(h0, h1, lbl_804DA40C, lbl_804DA40C, h2, h3, lbl_804DA3CC,
                     0, obj->a38, &pos, 0xb9fc42f5, actor->a38);

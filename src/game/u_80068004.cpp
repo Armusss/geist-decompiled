@@ -75,7 +75,7 @@ int RepelPush(float strength, float swirl, float lift, float inner, float outer,
 
 extern int lbl_804D4500;
 extern int lbl_804D4504;
-extern "C" int fn_80170834(const char* name);
+int FxFind(const char* name);
 
 // Sets the walk-bob amplitude curve.
 void PlayerSetBobAmplitude(float x) {
@@ -315,8 +315,8 @@ void AimInputInit(float* a, int mode) {
     a[0xAE] = 0.0f;
     a[0xAF] = 0.0f;
     a[0xB0] = 2000.0f;
-    lbl_804D4500 = fn_80170834("panic_1");
-    lbl_804D4504 = fn_80170834("panic_2");
+    lbl_804D4500 = FxFind("panic_1");
+    lbl_804D4504 = FxFind("panic_2");
     lbl_804D44F8 = 250.0f;
     lbl_804D44FC = 800.0f;
     lbl_804D2880 = 0.65f;

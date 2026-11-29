@@ -186,25 +186,25 @@ int fn_80019F88(Msg* m, Actor* a);
 void fn_8003F15C(float f, int model, int bone, int d, void* c, int e);
 int fn_8003A1F0(int model, float* pose, int anim);
 void fn_8018F880(float a, float b, float c, float d, int e, int f, int g, int h, int i, int j, int k, int l, int m);
-void fn_8007E570(int a, int b, int c);
-void fn_801ED0C8(void);
-void fn_801ED2A0(int a);
-void fn_801ED1E4(int a, int b, int c, int d);
-void fn_801ED15C(int a);
 void fn_801EB188(const char* s);
 int fn_80049940(void);
 int fn_80049750(int p);
-int fn_80049948(void);
 int fn_8020B97C(void* p);
 int fn_8001F928(Actor* a, void* seg, u32 mask, int (*cb)(void), int n);
 int fn_800A8CDC(float f, Actor* a, void* target);
-void fn_800901AC(int h, int n);
 void fn_800AA9FC(Actor* a, float* v);
 void fn_8016D440(float* dst, float* src);
 void fn_80230FA8(int p);
 void fn_80230504(int p, Msg* m);
 int fn_80230450(void);
 }
+void TextSetSize(int a);
+void TextSetColor(int a, int b, int c, int d);
+void TextSetAlign(int a);
+void TextBegin(void);
+void Fn800901AC(int h, int n);
+void DebugTextPos(int a, int b, int c);
+int GetPlayer(void);
 extern int ModelAnimate(int model, char* anim, int n);
 extern int OwnerId(Actor* a);
 extern int ActorPlayAnim(int h, u32 hash, int arg);
@@ -480,7 +480,7 @@ int FoeQuery(Actor* a, Msg* m) {
         return 0;
     }
     {
-        int pl = fn_80049948();
+        int pl = GetPlayer();
         if (pl == 0) {
             return 0;
         }
@@ -544,11 +544,11 @@ int FoeStunDraw(Actor* a, Msg* m) {
                 alpha = 0x80;
             }
             fn_8018F880(1.0f, 1.0f, 1.0f, r, -3, 0x140, 0x1A6, 0x140, 7, 0xFF, alpha, 0, 0xFF);
-            fn_801ED0C8();
-            fn_801ED2A0(10);
-            fn_8007E570(0xA0, 0x1AE, 1);
-            fn_801ED1E4(0xFF, 0xFF, 0, 0xFF);
-            fn_801ED15C(1);
+            TextBegin();
+            TextSetSize(10);
+            DebugTextPos(0xA0, 0x1AE, 1);
+            TextSetColor(0xFF, 0xFF, 0, 0xFF);
+            TextSetAlign(1);
             fn_801EB188("Stun");
             return 1;
         }
@@ -612,7 +612,7 @@ int FoeSaveHit(Actor* a, Msg* m) {
                 HasCondition(a->flags, 10) == 0) {
                 if (HasCondition(a->flags, 0xC) != 0) {
                     ConditionSetBit(a->flags, 0xC, 0);
-                    fn_800901AC(a->unkD4, 0);
+                    Fn800901AC(a->unkD4, 0);
                 }
                 ConditionSetBit(a->flags, 9, 1);
                 if (m->arg14 == 0x6CA5F172) {
@@ -838,7 +838,7 @@ u32 FoeUpdateStunCheck(Actor* a) {
     }
     {
         int h = a->handle;
-        int pl = fn_80049948();
+        int pl = GetPlayer();
         if (*(int*)(pl + 0x38) != -1) {
             EventMsg e;
             e.key = 0xAF699ED0;
@@ -1022,7 +1022,7 @@ int FoeEnterFire(Actor* a) {
         fn_8016D440(&dir.x, tmp);
         dir.x = -20.0f;
         if (b->fire != -1) {
-            int pl = fn_80049948();
+            int pl = GetPlayer();
             if (*(int*)(pl + 0x26E4) == 0 || *(int*)(*(int*)(pl + 0x26E4) + 0x38) != b->fire) {
                 String s;
                 SendMsg(b->fire, 0x41D, &s);
@@ -1200,7 +1200,7 @@ int FoeUpdateChase(Actor* a) {
             }
         }
         if (distSq < 409600.0f && a->unk21C == 0) {
-            fn_800901AC(a->unkD4, 1);
+            Fn800901AC(a->unkD4, 1);
             ConditionSetBit(a->flags, 0x30, 1);
             return 1;
         }

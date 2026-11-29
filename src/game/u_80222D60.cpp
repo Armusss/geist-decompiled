@@ -138,10 +138,10 @@ void fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
 int FxStart(int a, int b, int c);
 void PlacementToMatrix(void* a, void* m);
 void fn_8009ED70(void* out, void* in);
-void fn_800A0328(void* m);
 int fn_8001F0DC(void* a, int* pos, u32 mask, int b, int c, int d, int* out, int e);
 void fn_8016D440(float* out, float* v);
 }
+void LinkInfoInit(void* m);
 void PlayerSetHeldSlotMode(void* p, int v);
 void PlayerResetGunTimer(void* p);
 void* PlayerGetPossessor(int i);
@@ -238,13 +238,13 @@ static inline void RivetStartEase(RivetData* d, RivetActor* a, char* pl, int idx
     q.unk8 = 0;
     q.hash = AssetFind(0xF1754BF2, fromNode);
     if (SendMsg(a->handle, 0x411, &q) == 0) {
-        fn_800A0328(from);
+        LinkInfoInit(from);
     } else {
         fn_8009ED70(from, &q);
     }
     q.hash = AssetFind(0xF1754BF2, toNode);
     if (SendMsg(a->handle, 0x411, &q) == 0) {
-        fn_800A0328(to);
+        LinkInfoInit(to);
     } else {
         fn_8009ED70(to, &q);
     }
@@ -607,11 +607,11 @@ extern double gRivetBias;       // 0x804D9608
 extern float gRivetSpeed;       // 0x804D9610
 extern "C" {
 int fn_8001F0DC(void* a, int* pos, u32 mask, int b, int c, int d, int* out, int e);
-void fn_800A0328(void* m);
 void fn_8009ED70(void* out, void* in);
 void fn_8016D440(float* out, float* v);
 void fn_8009FAC0(void* m, float* e);
 }
+void LinkInfoInit(void* m);
 void* PlayerGetPossessor(int i);                                    // 0x80049888
 int PadPressed(int pad, int kind, int button);                      // 0x800DC930
 
@@ -675,13 +675,13 @@ int RivetSelect(RivetData* d, RivetActor* a) {
                     q.unk8 = 0;
                     q.hash = AssetFind(0xF1754BF2, 0x429A14B6);
                     if (SendMsg(a->handle, 0x411, &q) == 0) {
-                        fn_800A0328(from);
+                        LinkInfoInit(from);
                     } else {
                         fn_8009ED70(from, &q);
                     }
                     q.hash = AssetFind(0xF1754BF2, next + 0x144E4B52);
                     if (SendMsg(a->handle, 0x411, &q) == 0) {
-                        fn_800A0328(to);
+                        LinkInfoInit(to);
                     } else {
                         fn_8009ED70(to, &q);
                     }

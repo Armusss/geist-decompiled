@@ -174,14 +174,12 @@ extern u8    __upper_map[];
 
 extern u32 fn_80049940(void);
 extern s32 fn_800C5654(u32 a, s32 b, s32 c);
-extern void fn_800265D4(s32 a, s32 b, void* c);
 extern u32 fn_80019F88(MsgArg* args, Actor* self);
 extern void fn_8028C188(void* out, u32 a, u32 b);
 extern String fn_800225C8(String* a, String* b);
 extern void fn_800C99E8(Actor* self, u32 a, u32 b, s32 c, s32 d);
 extern f32 fn_802A2080(void);
 extern u32 fn_8016F120(u32 a, void* b);
-extern s32 fn_800A7AC4(void* obj, s32 a);
 extern s32 fn_800BEF9C(void* p);
 extern s32 fn_800BAF40(Actor* self);
 extern void fn_80162658(Actor* self, void* p);
@@ -282,7 +280,7 @@ u32 fn_802BB1F4(int msg, MsgArg* args)
             send[1].p = self->unk38;
             if (args[2].i != -1) {
                 send[2].u = 0xAF699ED0;
-                fn_800265D4(args[2].i, 0xC14, send);
+                SendMsg(args[2].i, 0xC14, send);
             }
             return 1;
         }
@@ -462,11 +460,11 @@ u32 fn_802BB8E0(Actor* self)
     else
         self->unk91C = value * (lbl_804D3980 - 1.0f) + 1.0f;
 
-    r = fn_800A7AC4(self->unk270, 9);
+    r = HasCondition(self->unk270, 9);
     if (r == 0) {
-        r = fn_800A7AC4(self->unk270, 10);
+        r = HasCondition(self->unk270, 10);
         if (r == 0) {
-            r = fn_800A7AC4(self->unk270, 11);
+            r = HasCondition(self->unk270, 11);
             if (r == 0) {
                 r = fn_800BEF9C(self->unk2C4);
                 if (r < self->unk268)
@@ -2005,12 +2003,12 @@ int   SkinBlendTint(void* skin, int a, int b, int c, f32 d);
 int   HazardCreate(Actor* owner, int id, void* vec, int a, int b,
                    f32 c, f32 d, f32 e, f32 f);
 void  fn_80158C3C(void* obj, u32 hash, s32 a, s32 b, s32 c, s32 d, s32 e);
-f32   fn_80115F68(u32 id);
 u32   fn_800BA84C(int a);
 int   fn_800BA7FC(int a);
 s32   fn_80049660(void* player);
 s32   fn_800CC21C(void);
 }
+f32   GfxOwnerBrightness(u32 id);
 int   ModelAnimate(int a, char* b, int c);
 void  HazardDestroy(int id);
 s32   Fn80080FA8(void);
@@ -2137,7 +2135,7 @@ u32 FshSveFrameUpdate(MsgArg* args)
             return 1;
     }
 
-    if (fn_80115F68(*(u32*)((u8*)actor + 0x38)) <= 0.0f) {
+    if (GfxOwnerBrightness(*(u32*)((u8*)actor + 0x38)) <= 0.0f) {
         tints->unk1E0.unk14 = 0;
         tints->unk1E0.unk10 = 0xFF;
         tints->unk1E0.unk18 = 0;

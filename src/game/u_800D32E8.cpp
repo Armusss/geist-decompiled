@@ -253,14 +253,14 @@ extern "C" int fn_8000F904(u32 handle);
 extern "C" void fn_8013AC68(u32 handle, int mode);
 extern "C" void fn_8013A834(float a, float b, Vec3* pos, u8 c, u8 d, u8 e,
                             u8 f);
-extern "C" void fn_8013A3D4(void);
+void Draw3DEnd(void);
 extern "C" void fn_8013B6F8(float alpha, u32 handle, Mtx34* mtx);
 extern "C" void fn_8013B608(Vec3* pos, Vec3* dir, u8 a, u8 b, u8 c, u8 d,
                             u8 e, u8 f, u8 g, u32 h);
-extern "C" void fn_8013B5D4(void);
+void DrawDisableTexOffsets(void);
 extern "C" void fn_8013B918(float alpha, u32 handle, Mtx34* mtx);
 extern "C" void fn_8013B884(Vec3* pos, u8 a, u8 b, u8 c, u8 d);
-extern "C" void fn_8013B850(void);
+void DrawDisablePointOffsets(void);
 extern "C" void fn_8013A30C(u32 handle, Mtx34* mtx);
 extern "C" void fn_8013A2E8(void);
 extern "C" void fn_8009FC6C(Mtx34* out, Mtx34* a, Mtx34* b);
@@ -2248,12 +2248,12 @@ extern "C" void fn_800D72CC(void* param)
                                     slots[i].byte0D, slots[i].byte0E,
                                     slots[i].byte0F);
                         if (flags != 0) {
-                            fn_8013A3D4();
+                            Draw3DEnd();
                         }
                     }
                 }
                 if (flags == 0) {
-                    fn_8013A3D4();
+                    Draw3DEnd();
                 }
                 start += perGroup;
                 group++;
@@ -2386,12 +2386,12 @@ extern "C" void fn_800D72CC(void* param)
                                     slots[i].byte10, slots[i].byte11,
                                     slots[i].byte12, alphaByte);
                         if (flags != 0) {
-                            fn_8013B5D4();
+                            DrawDisableTexOffsets();
                         }
                     }
                 }
                 if (flags == 0) {
-                    fn_8013B5D4();
+                    DrawDisableTexOffsets();
                 }
                 start += perGroup;
                 group++;
@@ -2526,12 +2526,12 @@ extern "C" void fn_800D72CC(void* param)
                                     slots[i].byte10, slots[i].byte11,
                                     slots[i].byte12, alphaByte);
                         if (flags != 0) {
-                            fn_8013B5D4();
+                            DrawDisableTexOffsets();
                         }
                     }
                 }
                 if (flags == 0) {
-                    fn_8013B5D4();
+                    DrawDisableTexOffsets();
                 }
                 start += perGroup;
                 group++;
@@ -2662,12 +2662,12 @@ extern "C" void fn_800D72CC(void* param)
                                     slots[i].byte0D, slots[i].byte0E,
                                     slots[i].byte0F);
                         if (flags != 0) {
-                            fn_8013B850();
+                            DrawDisablePointOffsets();
                         }
                     }
                 }
                 if (flags == 0) {
-                    fn_8013B850();
+                    DrawDisablePointOffsets();
                 }
                 start += perGroup;
                 group++;

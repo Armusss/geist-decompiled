@@ -885,7 +885,7 @@ struct HostTraceBox {
 extern "C" void  fn_8009F44C(void* out, const void* a, const void* b);
 extern "C" void  fn_8009F63C(void* out, const void* in);
 extern "C" void  fn_8009EC5C(void* owner, void* value);
-extern "C" float fn_80018A40(int id);
+float ModelBoneMotionZ(int id);
 extern "C" int   fn_800BF2D0(const void* position);
 extern "C" int   fn_800A8A74(void* owner, void* position);
 extern "C" void  fn_8016D440(void* dest, const void* src);
@@ -938,7 +938,7 @@ int HostCarrierDropUpdate(void* owner)
     s32 hit = -0x7fffffff - 1;
     fn_8001F928(host, &box, 0x20000000, fn_80294548, &hit);
 
-    float height = fn_80018A40(host->iCC);
+    float height = ModelBoneMotionZ(host->iCC);
     position.z = hit + (int)height;
 
     Vec3f point;

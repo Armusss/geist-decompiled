@@ -435,7 +435,7 @@ extern "C" void fn_800C5E9C(int arg);
 extern "C" void fn_800C6664(void* handle);
 extern "C" void fn_800C6834(void* handle);
 extern "C" void fn_8010CF00();
-extern "C" void fn_80115F28(int mode);
+void GfxSetCopyFilter(int mode);
 extern void ActorGetMatrix(Mtx34* mtx, Actor* actor);
 extern void ViewPlaneFromNormal(float* plane, const Vec3* normal,
                                 const Vec3* point);
@@ -517,7 +517,7 @@ void fn_80288CE0(void* texId, ClockProximitySource* source, void* trigger,
     fn_80093D18(0xFF, 0xFF, 0xFF);
     fn_800C6664(lbl_804D56CC);
     fn_800C5E9C(0);
-    fn_80115F28(2);
+    GfxSetCopyFilter(2);
     GXSetAlphaUpdate(1);
     GXSetColorUpdate(1);
     GXSetTexCopySrc(0, 0, 0x100, 0x100);
