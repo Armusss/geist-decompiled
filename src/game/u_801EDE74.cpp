@@ -931,32 +931,20 @@ int Fn800F7DEC(int, int, int, int, void*);
 // held sound, retrying once without the flag if the first lookup failed.
 void PlayerSetupGunItemQueryFollow(void* pv)
 {
-    PlayerObj* p = (PlayerObj*)pv;
-    void* nameA;
-    void* nameB;
-    int hostIndex;
     int slot;
+    int hostIndex;
+    int nameA;
+    int nameB;
     int flag;
     u32 ret;
+    PlayerObj* p = (PlayerObj*)pv;
 
-    {
-        QueryMsg msg;
-        msg.hash = 0x2da8293c;
-        msg.unk8 = 0;
-        SendMsg((int)p->field38, 0x41e, &msg);
-        nameA = *(void**)&msg.result.name;
-    }
-    {
-        QueryMsg msg;
-        msg.hash = 0xdff3097a;
-        msg.unk8 = 0;
-        SendMsg((int)p->field38, 0x41e, &msg);
-        nameB = *(void**)&msg.result.name;
-    }
+    PlayerWeaponQueryName(&nameA, p->field38, 0x2da8293c);
+    PlayerWeaponQueryName(&nameB, p->field38, 0xdff3097a);
 
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
-    ret = (u32)Fn800F7DEC((int)nameA, (int)nameB, 0x20ee36,
+    ret = (u32)Fn800F7DEC(nameA, nameB, 0x20ee36,
                           fn_800498D0(p), 0);
     flag = 0;
     if (ret == 0xC0BECF7Eu || ret == 0x11D2C025u)
@@ -1217,53 +1205,40 @@ done:
 // fails) and installs the per-frame held-item callbacks.
 void PlayerSetupHeldItemRandomState(void* pv)
 {
-    PlayerObj* p = (PlayerObj*)pv;
-    HostSound* host;
-    void* nameA;
-    void* nameB;
+    int nameA;
+    int nameB;
     int hostIndex;
     u32 ret;
+    PlayerObj* p = (PlayerObj*)pv;
 
-    {
-        QueryMsg msg;
-        msg.hash = 0x2da8293c;
-        msg.unk8 = 0;
-        SendMsg((int)p->field38, 0x41e, &msg);
-        nameA = *(void**)&msg.result.name;
-    }
-    {
-        QueryMsg msg;
-        msg.hash = 0xdff3097a;
-        msg.unk8 = 0;
-        SendMsg((int)p->field38, 0x41e, &msg);
-        nameB = *(void**)&msg.result.name;
-    }
+    PlayerWeaponQueryName(&nameA, p->field38, 0x2da8293c);
+    PlayerWeaponQueryName(&nameB, p->field38, 0xdff3097a);
 
-    ret = (u32)Fn800F7DEC((int)nameA, (int)nameB, 0x20ee36,
+    ret = (u32)Fn800F7DEC(nameA, nameB, 0x20ee36,
                           fn_800498D0(p), 0);
     if (ret == 0xC0BECF7Eu || ret == 0x11D2C025u)
         p->field7d4 = 2;
-    else if ((float)rand() / 32767.0f < 0.5f)
-        p->field7d4 = 1;
-    else
+    else if ((float)rand() / 32767.0f >= 0.5f)
         p->field7d4 = 0;
+    else
+        p->field7d4 = 1;
 
     hostIndex = PlayerInHost((Actor*)p);
     p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
-                             ((s32*)lbl_803B9378)[3], p->field7d4, 0);
+                             lbl_803B9378[0].anims[0], p->field7d4, 0);
     if (p->field98 == -1) {
         p->field7d4 = 0;
         p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
-                                 ((s32*)lbl_803B9378)[3], p->field7d4, 0);
+                                 lbl_803B9378[0].anims[0], p->field7d4, 0);
     }
     p->field8c = (void*)fn_801F0ED8;
     p->fielda4 = 1;
     p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
-                             ((s32*)lbl_803B9378)[3], p->field7d4, 0);
+                             lbl_803B9378[0].anims[0], p->field7d4, 0);
     if (p->fieldf0 == -1) {
         p->field7d4 = 0;
         p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
-                                 ((s32*)lbl_803B9378)[3], p->field7d4, 0);
+                                 lbl_803B9378[0].anims[0], p->field7d4, 0);
     }
     p->fielde4 = fn_801F0ED8;
     p->fieldfc = 1;
