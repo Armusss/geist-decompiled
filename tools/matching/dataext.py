@@ -91,10 +91,12 @@ def parse_asm(asmdir):
     """relocs: addr -> (target name or None, target addr or None, addend); refs: unit -> set of symbol names."""
     relocs, refs = {}, {}
     global SIGNED
+    t0 = os.path.getmtime(os.path.join(CACHE, 'stamp')) - 120  # dtk leaves .s files of units that no longer exist
     for root, _, files in os.walk(asmdir):
         for f in files:
             if not f.endswith('.s'): continue
             path = os.path.join(root, f)
+            if os.path.getmtime(path) < t0: continue
             unit = os.path.relpath(path, asmdir)[:-2]
             cur = None; mine = refs.setdefault(unit, set()); recent = []
             for l in open(path, errors='replace'):
@@ -240,7 +242,7 @@ def parse_structs(path):
 class Ctx:
     def __init__(s):
         s.syms = load_symbols(); s.dol = Dol(); s.splits = load_splits()
-        asm = fresh_split(); pk = os.path.join(CACHE, 'parsed.pickle')
+        asm = fresh_split(); pk = os.path.join(CACHE, 'parsed2.pickle')
         import pickle
         if os.path.exists(pk) and os.path.getmtime(pk) >= os.path.getmtime(os.path.join(CACHE, 'stamp')):
             s.relocs, s.refs, sg = pickle.load(open(pk, 'rb')); SIGNED.update(sg)
