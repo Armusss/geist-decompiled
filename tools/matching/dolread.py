@@ -108,7 +108,7 @@ def main():
         for _ in range(int(a.size or '1', 0)):
             s = cstr(dol, addr, 4096)
             if s is None: print(f'{addr:08X}: not a string'); break
-            print(f'{addr:08X} {by.get(addr, ""):24s} "{s}"')
+            print(f'{addr:08X} {by.get(addr, ""):24s} "' + s.encode('unicode_escape').decode() + '"')
             addr += len(s) + 1
             while dol.read(addr, 1) == b'\0': addr += 1
         return
