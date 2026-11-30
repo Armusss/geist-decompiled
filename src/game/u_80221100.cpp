@@ -16,6 +16,8 @@
 typedef unsigned char u8;
 typedef unsigned long u32;
 
+#include "game/bufarray.h"
+
 struct Vec3 {
     float x, y, z;
 };
@@ -110,32 +112,9 @@ static const char* sStateNames[5] = {"", "", "", "", ""};
 
 struct Actor;
 
-// Growable pointer array base class (out of line ctor/dtor).
-class Buffer {
-public:
-    Buffer();
-    virtual ~Buffer();
-    u32 unk04;     // 0x04
-    u32 size;      // 0x08 (bytes used)
-    u8* data;      // 0x0c
-    char* Erase(char* pos, int size);  // 0x8028B35C
-    char* Insert(char* pos, int size); // 0x8028B3BC
-    void Free();                       // 0x8028B960
-};
-
-
-// Intermediate class: its destructor releases the storage before the base destructor runs.
-class BeeBase : public Buffer {
-public:
-    BeeBase() {}
-    virtual ~BeeBase() { Free(); }
-};
-
-class BeeList : public BeeBase {
-public:
-    BeeList() {}
-    virtual ~BeeList() {}
-};
+struct Bee;
+// The swarm's bee list: vtables 0x803BC9B4 (BufferArray<Bee*>) and 0x803BC9D4 (BufferPtrArray<Bee>).
+typedef BufferPtrArray<Bee> BeeList;
 
 extern "C" {
 int fn_80049940();
@@ -193,7 +172,6 @@ struct BeesState {
     float timer;             // 0x04
     u32 flags;               // 0x08
     BeeList bees;            // 0x0c
-    u8 unk1c[0x20 - 0x1c];
     Vec3 center;             // 0x20
     float sumDist;           // 0x2c
     float minDist;           // 0x30
@@ -351,14 +329,14 @@ inline float VecNormalize(Vec3* v)
 // Frees the swarm's bees and resets the counters.
 inline void BeesFreeAll(BeesState* s)
 {
-    while ((s->bees.size >> 2) != 0) {
-        Bee* b = *(Bee**)s->bees.data;
+    while (s->bees.Count() != 0) {
+        Bee* b = *s->bees.Begin();
         ActorRender(b->actor);
         TrailDestroy(b->trail[0]);
         TrailDestroy(b->trail[1]);
         TrailDestroy(b->trail[2]);
-        VFree(*(void**)s->bees.data);
-        ((Buffer*)&s->bees)->Erase((char*)((int)s->bees.data), 4);
+        VFree(*(void**)s->bees.Begin());
+        s->bees.Erase((char*)s->bees.Begin(), 4);
     }
 }
 
@@ -381,7 +359,7 @@ inline void BeesShow(BeesState* s, int show)
             Bee** p;
             ShowMsg m;
             m.show = show;
-            for (p = (Bee**)s->bees.data; p != (Bee**)(s->bees.data + s->bees.size); p++) {
+            for (p = s->bees.Begin(); p != s->bees.End(); p++) {
                 SendMsg((*p)->actor->handle, 0xC00, &m);
             }
         }
@@ -437,7 +415,7 @@ int BeesUpdate(Actor* a)
                 cx += aim.x;
                 cy += aim.y;
                 cz += aim.z;
-                for (p = (Bee**)s->bees.data; p != (Bee**)(s->bees.data + s->bees.size); p++) {
+                for (p = s->bees.Begin(); p != s->bees.End(); p++) {
                     Bee* b = *p;
                     b->steer.x = cx - b->pos.x;
                     b->steer.y = cy - b->pos.y;
@@ -450,7 +428,7 @@ int BeesUpdate(Actor* a)
             float cy = (float)place.w[10];
             float cz = (float)place.w[11];
             Bee** p;
-            for (p = (Bee**)s->bees.data; p != (Bee**)(s->bees.data + s->bees.size); p++) {
+            for (p = s->bees.Begin(); p != s->bees.End(); p++) {
                 Bee* b = *p;
                 b->steer.x = b->pos.x - cx;
                 b->steer.y = b->pos.y - cy;
@@ -478,7 +456,7 @@ int BeesUpdate(Actor* a)
             float cy = (float)place.w[10];
             float cz = (float)place.w[11];
             Bee** p;
-            for (p = (Bee**)s->bees.data; p != (Bee**)(s->bees.data + s->bees.size); p++) {
+            for (p = s->bees.Begin(); p != s->bees.End(); p++) {
                 Bee* b = *p;
                 b->steer.x = cx - b->pos.x;
                 b->steer.y = cy - b->pos.y;
@@ -499,9 +477,9 @@ int BeesUpdate(Actor* a)
             if ((float)rand() / 32767.0f < s->unka4) {
                 u32 r = rand();
                 Bee* pick = 0;
-                Bee** p2 = (Bee**)s->bees.data;
-                u32 k = r % (s->bees.size >> 2);
-                Bee** end = (Bee**)(s->bees.data + s->bees.size);
+                Bee** p2 = s->bees.Begin();
+                u32 k = r % s->bees.Count();
+                Bee** end = s->bees.End();
                 for (; p2 != end; p2++) {
                     if (k == 0) {
                         pick = *p2;
@@ -540,7 +518,7 @@ int BeesUpdate(Actor* a)
         s->maxDist = 0.0f;
         fn_8016D864(camMtx, a->unk40);
         ActorGetMatrix(&aMtx, a);
-        for (p = (Bee**)s->bees.data; p != (Bee**)(s->bees.data + s->bees.size); p++) {
+        for (p = s->bees.Begin(); p != s->bees.End(); p++) {
             Bee* b = *p;
             Vec3 oldPos;
             Vec3 toBee;
@@ -657,12 +635,12 @@ int BeesUpdate(Actor* a)
             }
         }
         {
-            float inv = 1.0f / (float)(s->bees.size >> 2);
+            float inv = 1.0f / (float)s->bees.Count();
             s->center.x = sx * inv;
             s->center.y = sy * inv;
             s->center.z = sz * inv;
         }
-        s->sumDist = s->sumDist / (float)(s->bees.size >> 2);
+        s->sumDist = s->sumDist / (float)s->bees.Count();
         if (PlayerInHost(a) != 0 && (*(u32*)(a->unk26e4 + 0x38) >> 24) != 1) {
             BeesShow(s, 0);
         } else {
@@ -683,7 +661,7 @@ void BeesDestroy(Actor* a)
     void* state = a->bees;
     if (state != 0) {
         BeesState* s = (BeesState*)state;
-        if ((s->bees.size >> 2) != 0) {
+        if (s->bees.Count() != 0) {
             BeesFreeReset(s);
         }
         delete s;
@@ -781,7 +759,7 @@ void BeesSpawn(Actor* actor, BeesState* s, int count)
         if (b == 0) {
             break;
         }
-        slot = (Bee**)((Buffer*)&s->bees)->Insert((char*)((int)s->bees.data + s->bees.size), 4);
+        slot = (Bee**)s->bees.Insert((char*)s->bees.End(), 4);
         *slot = b;
         {
             float r1 = (float)rand() / 32767.0f;
@@ -802,7 +780,7 @@ void BeesSpawn(Actor* actor, BeesState* s, int count)
         sd.pos = b->pos;
         b->actor = (Actor*)fn_800C7E80(&sd);
         if (b->actor == 0) {
-            VFree(*(void**)(s->bees.data + s->bees.size - 4));
+            VFree(*(void**)(s->bees.End() - 1));
             fn_8028B2D4(&s->bees);
         } else {
             td.target = b->actor->handle;
