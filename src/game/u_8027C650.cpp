@@ -5,6 +5,8 @@
 // fn_8027C240); this part reads game .data (0x803C0570, 0x80393D7C) and .sdata2 0x804DA3B8 only.
 
 #include "game/types.h"
+#include "game/string.h"
+#include "game/msg.h"
 
 typedef unsigned long u32;
 typedef unsigned short u16;
@@ -23,49 +25,316 @@ struct ActorBig {
     int timer;              // 0x7D0
 };
 
-// State table entry (0x48 bytes; 25 entries at 0x803C0570, the same shape as the player state table).
-struct ActorStateEntry {
-    u8 pad00[0x44];
-    int value;              // 0x44
-};
-extern ActorStateEntry lbl_803C0570[25];
 extern float lbl_804D3780;
+extern "C" int lbl_804A31C8[16];
 
 // Functions called from other units under their placeholder names.
 extern "C" void fn_8027D3E4(float v);
 
-// TODO (not drafted yet, 0x9C bytes at 0x8027C650)
-extern "C" void fn_8027C650(void);
+struct Actor;
 
-// TODO (not drafted yet, 0x2C bytes at 0x8027C6EC)
-extern "C" void fn_8027C6EC(void);
+struct HostModel {
+    u8 pad00[0x14];
+    int model;            // 0x14
+    int animSet;          // 0x18
+    int animSet2;         // 0x1C
+};
+
+// A world object the player is attached to (only the fields used here).
+struct LinkObj {
+    u8 pad00[0x38];
+    u32 handle;           // 0x38
+    u8 pad3C[0x48];
+    struct { u8 pad[0x9C]; int anim; }* info;  // 0x84
+    u8 pad88[0x1E8];
+    u8 conds[4];          // 0x270
+};
+
+// The player object (only the fields used here).
+struct Player {
+    u8 pad00[0x38];
+    int handle;           // 0x38
+    u8 pad3C[0x14];
+    u32 flags50;          // 0x50
+    u8 pad54[0x4];
+    int model;            // 0x58
+    u8 pad5C[0x1C];
+    int unk78;            // 0x78
+    u8 pad7C[0x10];
+    void* animDone;       // 0x8C
+    u8 pad90[0x8];
+    int anim;             // 0x98
+    u8 pad9C[0x8];
+    int animLoop;         // 0xA4
+    u8 padA8[0x1C];
+    int animC4;           // 0xC4
+    u8 padC8[0x1C];
+    void* animDone2;      // 0xE4
+    u8 padE8[0x8];
+    int anim2;            // 0xF0
+    u8 padF4[0x8];
+    int animLoop2;        // 0xFC
+    u8 pad100[0x1C];
+    int anim11C;          // 0x11C
+    u8 pad120[0x128];
+    int unk248;           // 0x248
+    u8 pad24C[0xC8];
+    int unk314;           // 0x314
+    int unk318;           // 0x318
+    u8 pad31C[0xC];
+    int unk328;           // 0x328
+    u8 pad32C[0x60];
+    float unk38C;         // 0x38C
+    float unk390;         // 0x390
+    float unk394;         // 0x394
+    float unk398;         // 0x398
+    u8 pad39C[0x29C];
+    int unk638;           // 0x638
+    u8 pad63C[0x3C];
+    int unk678;           // 0x678
+    u8 pad67C[0x8];
+    float unk684;         // 0x684
+    u8 pad688[0xB4];
+    int animVariant;      // 0x73C
+    u8 pad740[0xC];
+    int unk74C;           // 0x74C
+    int unk750;           // 0x750
+    u8 pad754[0x50];
+    int state;            // 0x7A4
+    int unk7A8;           // 0x7A8
+    u8 pad7AC[0x8];
+    u32 flags7B4;         // 0x7B4
+    u8 pad7B8[0x18];
+    int unk7D0;           // 0x7D0
+    int unk7D4;           // 0x7D4
+    float unk7D8;         // 0x7D8
+    int unk7DC;           // 0x7DC
+    u8 pad7E0[0x10];
+    int unk7F0;           // 0x7F0
+    u8 pad7F4[0x14];
+    int unk808;           // 0x808
+    u8 pad80C[0x1D0];
+    int unk9DC;           // 0x9DC
+    u8 pad9E0[0xB1C];
+    float unk14FC;        // 0x14FC
+    u8 pad1500[0x7D4];
+    float unk1CD4;        // 0x1CD4
+    u8 pad1CD8[0x2C];
+    u8 unk1D04[4];        // 0x1D04
+    u8 pad1D08[0x964];
+    float unk266C;        // 0x266C
+    u8 pad2670[0x40];
+    int bone;             // 0x26B0
+    u8 pad26B4[0x10];
+    HostModel* hosts[2];  // 0x26C4
+    u8 pad26CC[0x14];
+    u8 unk26E0[4];        // 0x26E0
+    LinkObj* unk26E4;     // 0x26E4
+    LinkObj* link;        // 0x26E8
+    u8 pad26EC[0xB0];
+    int unk279C;          // 0x279C
+};
+
+struct PlayerState {
+    void (*enter)(Player* p);                 // 0x00
+    void (*update)(Player* p, int arg);       // 0x04 (the hook slot type of 0x80394168: (object, int))
+    void (*exit)(Player* p);                  // 0x08
+    u32 anims[14];                            // 0x0C
+    u32 unk44;                                // 0x44
+};
+
+void PlayerResetGunTimer(void* p);
+void PlayerSelectCollisionUpdate(void* p, float dt);
+void PlayerSetValue4(void* p, int v);
+int PlayerInHost(Actor* a);
+int ModelBoneName(int model, int bone);
+int ModelBoneNodeChain(int model, int name, int* out, int max);
+int HasCondition(void* conds, int id);
+void PlayerSetActionMode(void* p, int mode);
+void PlayerSetHeldSlotIndex(void* p, int i);
+
+extern "C" {
+void fn_80155A84(void* a, int b, int c);
+void fn_800769A0(Player* p, float dt);
+int fn_800A1BC8(int model, int set, u32 anim, int a, int b);
+int fn_8027D1E8(int msg, void* data);  // the imp action-message handler (defined below)
+HostModel* fn_800A384C(LinkObj* obj);
+int SendMsg(int to, int msg, void* data);
+void fn_80050EB0(Player* p);
+
+extern PlayerState lbl_803C0570[25];
+
+// Address of one entry of a state's animation-hash row.
+inline u32* StateAnimEntry(u32* anims, int variant) {
+    return &anims[variant];
+}
+
+// The linked host's animation set and whether it is in condition 11 (only for a host of kind 0x13).
+inline void LinkHostSet(LinkObj* link, HostModel** m, int* blend) {
+    if ((int)(link->handle >> 24) == 0x13) {
+        *m = fn_800A384C(link);
+        if (HasCondition(link->conds, 11)) {
+            *blend = 1;
+        }
+    }
+}
+
+}
+
+// twin of u_80192AC4 fn_80192AC4
+extern "C" void fn_8027C650(Player* p, float dt) {
+    p->unk638 = 0;
+    p->flags7B4 &= ~1;
+    fn_800769A0(p, dt);
+    PlayerSelectCollisionUpdate(p, dt);
+    if (p->animC4 == -1) {
+        if (p->unk7D0 != 0) {
+            PlayerSetValue4(&p->state, 3);
+        } else {
+            PlayerSetValue4(&p->state, 1);
+        }
+    } else {
+        PlayerSetValue4(&p->state, 22);
+    }
+}
+
+// twin of u_80192AC4 fn_80192B60
+extern "C" void fn_8027C6EC(Player* p) {
+    p->animDone = 0;
+    if (p->animC4 != -1) {
+        p->anim = p->animC4;
+    }
+    if (p->anim11C != -1) {
+        p->anim2 = p->anim11C;
+    }
+}
 
 // TODO (not drafted yet, 0x80 bytes at 0x8027C718)
 extern "C" void fn_8027C718(void);
 
-// TODO (not drafted yet, 0xFC bytes at 0x8027C798)
-extern "C" void fn_8027C798(void);
+// twin of u_80192AC4 fn_80192C0C
+extern "C" void fn_8027C798(Player* p) {
+    LinkObj* link = p->link;
+    HostModel* m;
+    int blend = 0;
+    u32* anim;
+
+    if ((int)(link->handle >> 24) == 0x13) {
+        m = fn_800A384C(link);
+        if (HasCondition(link->conds, 11)) {
+            blend = 1;
+        }
+    }
+    PlayerInHost((Actor*)p);
+    anim = StateAnimEntry(lbl_803C0570[21].anims, p->animVariant);
+    p->anim = fn_800A1BC8(m->model, m->animSet, *anim, blend, 0);
+    p->animDone = (void*)fn_8027D1E8;
+    p->animLoop = 0x19;
+    p->anim2 = fn_800A1BC8(m->model, m->animSet2, *anim, blend, 0);
+    p->animLoop2 = 0x19;
+    PlayerSetValue4(&p->state, 21);
+}
 
 // TODO (not drafted yet, 0x78 bytes at 0x8027C894)
 extern "C" void fn_8027C894(void);
 
-// TODO (not drafted yet, 0x170 bytes at 0x8027C90C)
-extern "C" void fn_8027C90C(void);
+// twin of u_80192AC4 fn_80192DD8
+extern "C" void fn_8027C90C(Player* p) {
+    int idx = PlayerInHost((Actor*)p);
+    int v = p->animVariant;
+    p->unk78 = 0;
+    p->flags50 &= ~0x20000;
+    p->anim = fn_800A1BC8(p->hosts[idx]->model, p->hosts[idx]->animSet, lbl_803C0570[20].anims[v], 0, 0);
+    p->animDone = (void*)fn_8027D1E8;
+    p->animLoop = 1;
+    p->anim2 = fn_800A1BC8(p->hosts[idx]->model, p->hosts[idx]->animSet2, lbl_803C0570[20].anims[v], 0, 0);
+    p->animLoop2 = 1;
+    QueryMsg m;
+    m.hash = 0x8783452;
+    SendMsg(p->unk26E4->handle, 0x41E, &m);
+    if (*(int*)&m.result != 0) {
+        PlayerSetHeldSlotIndex(p, 0);
+        if (p->anim == -1) {
+            PlayerSetActionMode(p, 1);
+        }
+    } else {
+        PlayerSetHeldSlotIndex(p, 1);
+        if (p->anim == -1) {
+            PlayerSetActionMode(p, 3);
+        }
+    }
+}
 
 // TODO (not drafted yet, 0x60 bytes at 0x8027CA7C)
 extern "C" void fn_8027CA7C(void);
 
-// TODO (not drafted yet, 0x160 bytes at 0x8027CADC)
-extern "C" void fn_8027CADC(void);
+// twin of u_80192AC4 fn_80192FA4
+extern "C" void fn_8027CADC(void* raw) {
+    u32* anim;
+    HostModel* m;
+    int blend = 0;
+    int host;
+    LinkHostSet(((Player*)raw)->link, &m, &blend);
+    Player* p = (Player*)raw;
+    host = PlayerInHost((Actor*)p);
+    anim = StateAnimEntry(lbl_803C0570[19].anims, p->animVariant);
+    p->anim = fn_800A1BC8(m->model, m->animSet, *anim, blend, 0);
+    p->animDone = (void*)fn_8027D1E8;
+    p->animLoop = 0x19;
+    p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, *anim, 0, 0);
+    p->animLoop2 = 0x19;
+    QueryMsg q;
+    q.hash = 0x08783452;
+    SendMsg(p->link->handle, 0x41E, &q);
+    if (*(int*)&q.result != 0) {
+        PlayerSetHeldSlotIndex(p, 0);
+    } else {
+        PlayerSetHeldSlotIndex(p, 1);
+    }
+}
 
-// TODO (not drafted yet, 0x2C bytes at 0x8027CC3C)
-extern "C" void fn_8027CC3C(void);
+// twin of u_80192AC4 fn_80193104
+extern "C" void fn_8027CC3C(Player* p) {
+    fn_80155A84(p->unk26E0, (int)p->link, 1);
+}
 
 // TODO (not drafted yet, 0x60 bytes at 0x8027CC68)
 extern "C" void fn_8027CC68(void);
 
-// TODO (not drafted yet, 0x15C bytes at 0x8027CCC8)
-extern "C" void fn_8027CCC8(void);
+// twin of u_80192AC4 fn_8019318C
+extern "C" void fn_8027CCC8(void* raw) {
+    Player* p = (Player*)raw;
+    LinkObj* link;
+    HostModel* m;
+    int host;
+    int variant;
+    int blend;
+    u32* anim;
+    host = PlayerInHost((Actor*)p);
+    link = p->link;
+    variant = p->animVariant;
+    blend = 0;
+    if ((int)(link->handle >> 24) == 0x13) {
+        m = fn_800A384C(link);
+        if (HasCondition(link->conds, 11)) {
+            blend = 1;
+        }
+    }
+    anim = StateAnimEntry(lbl_803C0570[18].anims, variant);
+    p->anim = fn_800A1BC8(m->model, m->animSet, *anim, blend, 0);
+    p->animDone = (void*)fn_8027D1E8;
+    p->animLoop = 0x59;
+    p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, *anim, 0, 0);
+    p->animLoop2 = 0x59;
+    QueryMsg q;
+    q.hash = 0x08783452;
+    SendMsg(p->link->handle, 0x41E, &q);
+    if (*(int*)&q.result != 0) {
+        PlayerSetHeldSlotIndex(p, 0);
+    } else {
+        PlayerSetHeldSlotIndex(p, 1);
+    }
+}
 
 void ActorClearFlag50(ActorBig* a) {
     a->flags50 &= ~0x40000;
@@ -74,8 +343,34 @@ void ActorClearFlag50(ActorBig* a) {
 // TODO (not drafted yet, 0x58 bytes at 0x8027CE34)
 extern "C" void fn_8027CE34(void);
 
-// TODO (not drafted yet, 0x110 bytes at 0x8027CE8C)
-extern "C" void fn_8027CE8C(void);
+// twin of u_80208238 PlayerBatsqueekWeaponMotionSetup
+extern "C" void fn_8027CE8C(Player* p) {
+    int slot;
+    int index;
+    int bone;
+
+    PlayerResetGunTimer(p);
+    p->flags50 |= 0x40000;
+    fn_80050EB0(p);
+
+    slot = PlayerInHost((Actor*)p);
+    index = p->animVariant;
+
+    p->anim = fn_800A1BC8(p->hosts[slot]->model, p->hosts[slot]->animSet, lbl_803C0570[13].anims[index], 0, 0);
+    p->animLoop = 0x50;
+
+    if (p->bone == -1) {
+        bone = 8;
+    } else {
+        bone = ModelBoneNodeChain(p->model, ModelBoneName(p->model, p->bone), lbl_804A31C8, 0x10);
+        if (bone == -1)
+            bone = 8;
+    }
+
+    p->anim2 = fn_800A1BC8(p->hosts[slot]->model, p->hosts[slot]->animSet2, lbl_803C0570[13].anims[index], bone << 1, 0);
+    p->animDone2 = (void*)fn_8027D1E8;
+    p->animLoop2 = 0x50;
+}
 
 // TODO (not drafted yet, 0x1A0 bytes at 0x8027CF9C)
 extern "C" void fn_8027CF9C(void);
@@ -92,9 +387,6 @@ void ActorResetTargetAndTimer(ActorBig* a) {
     a->timer = 0;
 }
 
-// TODO (not drafted yet, 0x5C bytes at 0x8027D1E8)
-extern "C" void fn_8027D1E8(void);
-
 // TODO (not drafted yet, 0x9C bytes at 0x8027D244)
 extern "C" void fn_8027D244(void);
 
@@ -107,17 +399,29 @@ void ActorSetFlag678(ActorBig* a) {
 }
 
 int ActorGetStateValue(ActorBig* a) {
-    return lbl_803C0570[a->stateIndex].value;
+    return lbl_803C0570[a->stateIndex].unk44;
 }
 
-// TODO (not drafted yet, 0x44 bytes at 0x8027D31C)
-extern "C" void fn_8027D31C(void);
+// twin of u_80192AC4 fn_80196318
+extern "C" void fn_8027D31C(Player* p) {
+    if (lbl_803C0570[p->state].exit != 0) {
+        lbl_803C0570[p->state].exit(p);
+    }
+}
 
-// TODO (not drafted yet, 0x44 bytes at 0x8027D360)
-extern "C" void fn_8027D360(void);
+// twin of u_80192AC4 fn_8019635C
+extern "C" void fn_8027D360(Player* p, int arg) {
+    if (lbl_803C0570[p->state].update) {
+        lbl_803C0570[p->state].update(p, arg);
+    }
+}
 
-// TODO (not drafted yet, 0x40 bytes at 0x8027D3A4)
-extern "C" void fn_8027D3A4(void);
+// twin of u_80192AC4 fn_801963A0
+extern "C" void fn_8027D3A4(Player* p) {
+    if (lbl_803C0570[p->state].enter != 0) {
+        lbl_803C0570[p->state].enter(p);
+    }
+}
 
 void fn_8027D3E4(float v) {
     lbl_804D3780 = v;
