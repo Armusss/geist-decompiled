@@ -32,7 +32,7 @@ struct StreamEntry;
 struct TexSlot {
     int tex;            // 0x00
     int pending;        // 0x04
-    short state;        // 0x08: 0 free, 1 queued, 2 requested, 3 releasing
+    u16 state;          // 0x08: 0 free, 1 queued, 2 requested, 3 releasing
     short pad0A;
     int pad0C;
     int size;           // 0x10
@@ -332,7 +332,7 @@ int fn_8000F904(int id) {
 }
 
 void GfxLoadTexObj(GXTexObj* obj, int map) {
-    lbl_804D25C8 = -10000;
+    lbl_804D25C8 = -9999;
     fn_801D8FC8();
     GXLoadTexObj(obj, (GXTexMapID)map);
 }
@@ -530,13 +530,15 @@ void GfxSelectTexture(int id) {
     if (idx != 0xFFF) {
         id = idx;
     }
-    if (id < 0 || id >= lbl_804D4134 || lbl_804D2604 == 0) {
+    if (id > -1 && id < lbl_804D4134 && lbl_804D2604 != 0) {
+        if (lbl_804D25CC != id) {
+            lbl_804D25CC = id;
+            lbl_804D25C8 = -9999;
+            fn_801D8FC8();
+        }
+    } else {
         lbl_804D25CC = -1;
-        lbl_804D25C8 = -10000;
-        fn_801D8FC8();
-    } else if (lbl_804D25CC != id) {
-        lbl_804D25C8 = -10000;
-        lbl_804D25CC = id;
+        lbl_804D25C8 = -9999;
         fn_801D8FC8();
     }
 }
@@ -630,9 +632,9 @@ void fn_800102C8(int id, u32 v) {
 }
 
 u32 fn_800102F8(int id) {
-    int idx = id & 0xFFF;
-    if (idx != 0xFFF) {
-        id = idx;
+    int i = id & 0xFFF;
+    if (i != 0xFFF) {
+        id = i;
     }
     if (id < lbl_804D4134) {
         return lbl_804D4130[id].flags2;

@@ -1010,7 +1010,8 @@ void CrouchNop(void) {}
 
 // 0x801FAE20: advance the three effect phase counters.
 void CrouchAdvancePhases(float dt) {
-    float f = dt * 1.75f;
+    float rate = 1.75f;
+    float f = dt * rate;
     sCrouchAngA = sCrouchAngA + (int)f;
     sCrouchAngB = sCrouchAngB + (int)(0.9f * f);
     sCrouchAngC = sCrouchAngC + (int)(0.8f * f);

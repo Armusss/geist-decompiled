@@ -78,7 +78,7 @@ void PlayerSetValue4(void* p, int v);
 void PlayerSelectCollisionUpdate(void* p, float dt);
 extern "C" void fn_800769A0(float dt, void* p);
 extern "C" void fn_80155A84(void* a, void* b, int c);
-extern "C" int fn_80175EFC(void);
+extern "C" int fn_80175EFC(int id);
 
 // TODO (not drafted yet, 0xBC bytes at 0x800E7E20)
 // fn_800E7E20
@@ -119,7 +119,7 @@ void fn_800E7FA4(Player* p) {
     p->v638 = 1;
     p->flags7B4 &= ~1;
     PlayerSetValue4(&p->sub7A4, 0x15);
-    if (p->v279C == -1 || fn_80175EFC() != 0) {
+    if (p->v279C == -1 || fn_80175EFC(p->v279C) != 0) {
         PlayerSetValue4(&p->sub7A4, 3);
         fn_80155A84(&p->obj26E0, p->held, 1);
     }

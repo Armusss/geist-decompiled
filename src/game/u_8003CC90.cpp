@@ -29,13 +29,13 @@ struct ModelEntry {
     char pad04[0x28];
     int data;           // 0x2C: loaded data pointer
     char pad30[4];
-    short state;        // 0x34: stream slot state (0 free, 1 queued, 2 requested, 4 resident)
+    u16 state;          // 0x34: stream slot state (0 free, 1 queued, 2 requested, 4 resident)
     char prio;          // 0x36
     char pad37;
     int unk38;
     int size;           // 0x3C
     char pad40[4];
-    int hasData;        // 0x44
+    void* hasData;      // 0x44: stream buffer (freed through ModelEntryRaw::base)
     char pad48[0x68 - 0x48];
 };
 
@@ -218,7 +218,7 @@ struct ModelEntryRaw {
     char pad08[0x24];
     MeshWords* meshes;  // 0x2C
     char pad30[4];
-    short state;        // 0x34
+    u16 state;          // 0x34
     char pad36[0x0E];
     int base;           // 0x44
     int off48;          // 0x48

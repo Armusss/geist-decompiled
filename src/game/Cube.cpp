@@ -148,7 +148,7 @@ extern "C" void fn_80006D28(void) {}
 extern "C" u32 fn_80007060(u32 mask) { return lbl_804D2580 & mask; }
 
 // SystemFlagsSet: sets or clears the bits of mask.
-extern "C" void fn_8000706C(u32 mask, int set) {
+extern "C" void fn_8000706C(int mask, int set) {
     if (set != 0) {
         lbl_804D2580 |= mask;
     } else {

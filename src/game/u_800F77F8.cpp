@@ -249,7 +249,7 @@ int EffectRowClass(int row) {
 
 void fn_800F7A90(u32 row) {
     u32 id;
-    if ((int)row < 0 || (gEffectRows->bytes >> 4) <= row) {
+    if ((int)row < 0 || row >= (gEffectRows->bytes >> 4)) {
         id = 0;
     } else {
         id = ((EffectRow*)gEffectRows->data)[row].id;
