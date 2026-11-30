@@ -46,7 +46,7 @@ struct Actor {
     int field314;                 // 0x0314
     int field318;                 // 0x0318
     u8 pad31C[0x320 - 0x31C];     // 0x031C
-    u32 field320;                 // 0x0320
+    int field320;                 // 0x0320
     u32 field324;                 // 0x0324
     int field328;                 // 0x0328
     u8 pad32C[0x38C - 0x32C];     // 0x032C
@@ -1245,13 +1245,15 @@ void PlayerGunSetupActionRandSlot(void* p) {
 // PlayerGunAction. It fetches the weapon's two linked names (messages 0x41E)
 // once, then matches them against the action hashes and switches the held-slot
 // mode; the timer branch also charges/ticks the weapon's gauge.
-int PlayerGunActionFallback(void* p, float f) {
-    Actor* a = (Actor*)p;
-    int name1;
-    NameQueryOut(&name1, a->handle, 0x41E, 0x2DA8293C);
-    int name2;
-    NameQueryOut(&name2, a->handle, 0x41E, 0xDFF3097A);
-    float t;
+// twin of u_800E9418 GunCheckCommon__FP5Actorf
+int PlayerGunActionFallback(void* p, float dt) {
+    int q1;
+    int q2;
+    Actor* a;
+
+    QueryGet(&q1, ((Actor*)p)->handle, 0x2DA8293C);
+    QueryGet(&q2, ((Actor*)p)->handle, 0xDFF3097A);
+    a = (Actor*)p;
 
     if (a->field588 == 5 || a->field588 == 4) {
         if (a->field320 & 1) {
@@ -1265,33 +1267,18 @@ int PlayerGunActionFallback(void* p, float f) {
         }
         if (a->field324 & 1) {
             PlayerResetGunTimer(a);
-            if (Fn800F7DEC(name1, name2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
+            if (Fn800F7DEC(q1, q2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
                 PlayerSetHeldSlotMode(a, 10);
                 return 1;
             }
-            if (Fn800F7DEC(name1, name2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
+            if (Fn800F7DEC(q1, q2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
                 PlayerSetHeldSlotMode(a, 0xB);
                 return 1;
             }
         }
-    } else if (a->field320 == 0) {
-        t = fn_800699B8(a);
-        if (-1.0f < t && t < 0.0f) {
-            if (Fn800F7DEC(name1, name2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
-                PlayerSetHeldSlotMode(a, 10);
-                fn_800699A8(&a->field2F4);
-                return 1;
-            }
-            if (Fn800F7DEC(name1, name2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
-                PlayerSetHeldSlotMode(a, 0xB);
-                fn_800699A8(&a->field2F4);
-                return 1;
-            }
-        }
-        fn_800699A8(&a->field2F4);
-    } else {
+    } else if (a->field320 != 0) {
         PlayerResetGunTimer(a);
-        a->field5E8 += f;
+        a->field5E8 += dt;
         if (fn_800699B8(a) == 1.0f) {
             if (a->field7D0 == 0) {
                 PlayerSetHeldSlotMode(a, 2);
@@ -1301,6 +1288,22 @@ int PlayerGunActionFallback(void* p, float f) {
             fn_800699A8(&a->field2F4);
             return 1;
         }
+    } else {
+        float d = fn_800699B8(a);
+
+        if (d > -1.0f && d < 0.0f) {
+            if (Fn800F7DEC(q1, q2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 10);
+                fn_800699A8(&a->field2F4);
+                return 1;
+            }
+            if (Fn800F7DEC(q1, q2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 0xB);
+                fn_800699A8(&a->field2F4);
+                return 1;
+            }
+        }
+        fn_800699A8(&a->field2F4);
     }
     return 0;
 }
