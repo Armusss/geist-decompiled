@@ -354,44 +354,33 @@ void PlayerGunZoomSetup(void* pv)
 // name and selects the held slot.
 void PlayerBeginHeldItemStateAlt(void* pv)
 {
-    PlayerObj* p = (PlayerObj*)pv;
-    OwnerObject* owner;
-    HostSound* host;
-    HostSound* held;
-    void* nameData;
+    HostSound* hd;
     int hostIndex;
     int slot;
-    int flag;
-    PlayerMsgArg arg;
+    int cond;
+    PlayerObj* p = (PlayerObj*)pv;
 
     hostIndex = PlayerInHost((Actor*)p);
-    flag = 0;
-    owner = (OwnerObject*)p->field26e8;
     slot = p->field73c;
-    if (((u32)owner->target >> 24) == 0x13) {
-        host = (HostSound*)fn_800A384C(owner);
-        if (HasCondition((char*)owner + 0x270, 0xb) != 0)
-            flag = 1;
-    }
-
-    p->field98 = fn_800A1BC8(host->field14, host->field18,
-                             lbl_803B9378[18].anims[slot], flag, 0);
+    cond = 0;
+    PlayerWeaponDataOf((OwnerObject*)p->field26e8, &hd, &cond);
+    p->field98 = fn_800A1BC8(hd->field14, hd->field18, lbl_803B9378[18].anims[slot], cond, 0);
     p->field8c = (void*)fn_801F0ED8;
     p->fielda4 = 0x59;
-    held = (HostSound*)(&p->field26c4)[hostIndex];
-    p->fieldf0 = fn_800A1BC8(held->field14, held->field1c,
+    p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
                              lbl_803B9378[18].anims[slot], 0, 0);
     p->fieldfc = 0x59;
+    {
+        QueryMsg m;
 
-    String name;
-    arg.hash = 0x08783452;
-    SendMsg((int)owner->target, 0x41e, &arg);
-
-    nameData = *(void**)&name;
-    if (nameData != 0)
-        PlayerSetHeldSlotIndex(p, 0);
-    else
-        PlayerSetHeldSlotIndex(p, 1);
+        m.hash = 0x08783452;
+        SendMsg((int)((OwnerObject*)p->field26e8)->target, 0x41e, &m);
+        if (*(int*)&m.result != 0) {
+            PlayerSetHeldSlotIndex(p, 0);
+        } else {
+            PlayerSetHeldSlotIndex(p, 1);
+        }
+    }
 }
 
 // 0x801EE560: clear the 0x40000 state bit on the player.
