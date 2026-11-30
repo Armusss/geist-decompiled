@@ -184,10 +184,6 @@ void fn_8016D440(Vec3* out, Vec3* in);
 void fn_8016D4EC(Vec3* out, Vec3* in);
 void fn_80186A88(int owner, void* info, int arg, int a, int b, float f);
 
-inline int SpitRange(int base, SpitShot* shot) {
-    return base + shot->spread;
-}
-
 int fn_8017EC24(void* obj_, void* ctx_) {
     SpitTarget* obj = (SpitTarget*)obj_;
     SpitCtx* ctx = (SpitCtx*)ctx_;
@@ -478,7 +474,7 @@ u32 fn_8017F700(EffectObj* obj, int msg) {
 }
 
 int fn_8017F70C(EffectObj* obj, int msg, int arg, void* data, float dt) {
-    int busy = Fn80175D60(arg);
+    Fn80175D60(arg);
 
     switch (msg) {
     case 0x14967: {
@@ -487,13 +483,14 @@ int fn_8017F70C(EffectObj* obj, int msg, int arg, void* data, float dt) {
         SpitShot* shot = fire->shot;
         EffectType* type = &lbl_803A8508;
         int owner;
-        float a;
         float b;
+        float a;
         SpitInfo info;
         Vec3 rot;
         Vec3 up;
 
-        range = SpitRange(10, shot);
+        range = 10;
+        range += shot->spread;
         owner = obj->unk0;
         EffectTypeHash(type);
         memset(&info, 0, sizeof(SpitInfo));
