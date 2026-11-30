@@ -157,7 +157,7 @@ struct PlayerSlotEntry {
     void (*callback0)(void);            // 0x0
     void (*callback4)(void);            // 0x4
     void (*callback)(void);             // 0x8
-    u8 unkC[0x44 - 0xc];                // 0xc
+    s32 anims[14];                      // 0xc, per host index
     s32 value44;                        // 0x44
 };
 extern "C" PlayerSlotEntry lbl_803B9378[];
@@ -244,7 +244,6 @@ done:
 void PlayerBeginHeldItemState(void* pv)
 {
     PlayerObj* p = (PlayerObj*)pv;
-    HostSound* host;
     void* nameData;
     int hostIndex;
     int slot;
@@ -254,14 +253,12 @@ void PlayerBeginHeldItemState(void* pv)
     slot = p->field73c;
     p->field78 = 0;
     p->flags50 &= 0xffffbfffu;
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->field98 = fn_800A1BC8(host->field14, host->field18,
-                             ((s32*)lbl_803B9378)[0x16b + slot], 0, 0);
+    p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
+                             lbl_803B9378[20].anims[slot], 0, 0);
     p->field8c = (void*)fn_801F0ED8;
     p->fielda4 = 1;
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->fieldf0 = fn_800A1BC8(host->field14, host->field1c,
-                             ((s32*)lbl_803B9378)[0x16b + slot], 0, 0);
+    p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
+                             lbl_803B9378[20].anims[slot], 0, 0);
     p->fieldfc = 1;
 
     String name;
@@ -322,12 +319,12 @@ void PlayerBeginZoomState(void* pv)
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
     p->field98 = fn_800A1BC8(host->field14, host->field18,
-                             ((s32*)lbl_803B9378)[0x159 + slot], flag, 0);
+                             lbl_803B9378[19].anims[slot], flag, 0);
     p->field8c = (void*)fn_801F0ED8;
     p->fielda4 = 0x19;
     held = (HostSound*)(&p->field26c4)[hostIndex];
     p->fieldf0 = fn_800A1BC8(held->field14, held->field1c,
-                             ((s32*)lbl_803B9378)[0x159 + slot], 0, 0);
+                             lbl_803B9378[19].anims[slot], 0, 0);
     p->fieldfc = 0x19;
 
     String name;
@@ -390,12 +387,12 @@ void PlayerBeginHeldItemStateAlt(void* pv)
     }
 
     p->field98 = fn_800A1BC8(host->field14, host->field18,
-                             ((s32*)lbl_803B9378)[0x147 + slot], flag, 0);
+                             lbl_803B9378[18].anims[slot], flag, 0);
     p->field8c = (void*)fn_801F0ED8;
     p->fielda4 = 0x59;
     held = (HostSound*)(&p->field26c4)[hostIndex];
     p->fieldf0 = fn_800A1BC8(held->field14, held->field1c,
-                             ((s32*)lbl_803B9378)[0x147 + slot], 0, 0);
+                             lbl_803B9378[18].anims[slot], 0, 0);
     p->fieldfc = 0x59;
 
     String name;
@@ -444,20 +441,20 @@ void PlayerSetupHeldItemState(void* pv)
     fn_80050EB0(p);
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->field98 = fn_800A1BC8(host->field14, host->field18,
-                             ((s32*)lbl_803B9378)[0xed + slot], 0, 0);
+    p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
+                             lbl_803B9378[13].anims[slot], 0, 0);
     p->fielda4 = 0x50;
     if (p->field26b0 == -1) {
         bone = 8;
     } else {
-        bone = ModelBoneName((int)p->field58, p->field26b0);
-        if (ModelBoneNodeChain((int)p->field58, bone, lbl_8049D1C8, 0x10) == -1)
+        bone = ModelBoneNodeChain((int)p->field58, ModelBoneName((int)p->field58, p->field26b0),
+                                  lbl_8049D1C8, 0x10);
+        if (bone == -1) {
             bone = 8;
+        }
     }
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->fieldf0 = fn_800A1BC8(host->field14, host->field1c,
-                             ((s32*)lbl_803B9378)[0xed + slot], bone << 1, 0);
+    p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
+                             lbl_803B9378[13].anims[slot], bone << 1, 0);
     p->fielde4 = fn_801F0ED8;
     p->fieldfc = 0x50;
     p->field7e0 = 0;
@@ -545,15 +542,14 @@ void PlayerSetupGunItemState(void* pv)
 
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->field98 = fn_800A1BC8(host->field14, host->field18,
-                             ((s32*)lbl_803B9378)[0xc9 + slot], 0, 0);
+    p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
+                             lbl_803B9378[11].anims[slot], 0, 0);
     p->field8c = (void*)fn_801F0ED8;
     p->fielda4 = 0x11;
-    p->fieldf0 = fn_800A1BC8(host->field14, host->field1c,
-                             ((s32*)lbl_803B9378)[0xc9 + slot], 0, 0);
-    alt = fn_800A1BC8(host->field14, host->field1c,
-                      ((s32*)lbl_803B9378)[0x39 + slot], 0, 0);
+    p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
+                             lbl_803B9378[11].anims[slot], 0, 0);
+    alt = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
+                      lbl_803B9378[3].anims[slot], 0, 0);
     if (p->fieldf0 == alt)
         p->fieldfc = 1;
     else
@@ -646,15 +642,14 @@ void PlayerSetupGunItemStateAlt(void* pv)
 
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->field98 = fn_800A1BC8(host->field14, host->field18,
-                             ((s32*)lbl_803B9378)[0xb7 + slot], 0, 0);
+    p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
+                             lbl_803B9378[10].anims[slot], 0, 0);
     p->field8c = (void*)fn_801F0ED8;
     p->fielda4 = 0x11;
-    p->fieldf0 = fn_800A1BC8(host->field14, host->field1c,
-                             ((s32*)lbl_803B9378)[0xb7 + slot], 0, 0);
-    alt = fn_800A1BC8(host->field14, host->field1c,
-                      ((s32*)lbl_803B9378)[0x39 + slot], 0, 0);
+    p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
+                             lbl_803B9378[10].anims[slot], 0, 0);
+    alt = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
+                      lbl_803B9378[3].anims[slot], 0, 0);
     if (p->fieldf0 == alt)
         p->fieldfc = 1;
     else
@@ -733,7 +728,6 @@ extern "C" void* lbl_804D332C;
 void PlayerBeginHeldItemStateAim(void* pv)
 {
     PlayerObj* p = (PlayerObj*)pv;
-    HostSound* host;
     void* nameData;
     int hostIndex;
     int slot;
@@ -748,14 +742,12 @@ void PlayerBeginHeldItemStateAim(void* pv)
 
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->field98 = fn_800A1BC8(host->field14, host->field18,
-                             ((s32*)lbl_803B9378)[0xa5 + slot], 0, 0);
+    p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
+                             lbl_803B9378[9].anims[slot], 0, 0);
     p->field8c = (void*)fn_801F0ED8;
     p->fielda4 = 0x10;
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->fieldf0 = fn_800A1BC8(host->field14, host->field1c,
-                             ((s32*)lbl_803B9378)[0xa5 + slot], 0, 0);
+    p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
+                             lbl_803B9378[9].anims[slot], 0, 0);
     p->fieldfc = 0x10;
 
     lbl_804D332C = fn_800F7994(nameData, 0x9d1c245c);
@@ -829,13 +821,11 @@ void PlayerBeginHeldItemStateId11(void* pv)
 
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
-    id = ((s32*)lbl_803B9378)[0x93 + slot];
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->field98 = fn_800A1BC8(host->field14, host->field18, id, 0, 0);
+    id = lbl_803B9378[8].anims[slot];
+    p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18, id, 0, 0);
     p->field8c = (void*)fn_801F0ED8;
     p->fielda4 = 0x11;
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->fieldf0 = fn_800A1BC8(host->field14, host->field1c, id, 0, 0);
+    p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c, id, 0, 0);
     p->fieldfc = 0x11;
 }
 
@@ -903,14 +893,12 @@ void PlayerBeginHeldItemStateAim1(void* pv)
 
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->field98 = fn_800A1BC8(host->field14, host->field18,
-                             ((s32*)lbl_803B9378)[0x5d + slot], 0, 0);
+    p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
+                             lbl_803B9378[5].anims[slot], 0, 0);
     p->field8c = (void*)fn_801F0ED8;
     p->fielda4 = 1;
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->fieldf0 = fn_800A1BC8(host->field14, host->field1c,
-                             ((s32*)lbl_803B9378)[0x5d + slot], 0, 0);
+    p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
+                             lbl_803B9378[5].anims[slot], 0, 0);
     p->fieldfc = 1;
 }
 
@@ -1005,7 +993,6 @@ int Fn800F7DEC(int, int, int, int, void*);
 void PlayerSetupGunItemQueryFollow(void* pv)
 {
     PlayerObj* p = (PlayerObj*)pv;
-    HostSound* host;
     void* nameA;
     void* nameB;
     int hostIndex;
@@ -1038,18 +1025,16 @@ void PlayerSetupGunItemQueryFollow(void* pv)
 
     p->field98 = -1;
     while (p->field98 == -1) {
-        host = (HostSound*)(&p->field26c4)[hostIndex];
-        p->field98 = fn_800A1BC8(host->field14, host->field18,
-                                 ((s32*)lbl_803B9378)[0x39 + slot], flag, 0);
+            p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
+                                 lbl_803B9378[3].anims[slot], flag, 0);
         p->field8c = (void*)fn_801F0ED8;
         p->fielda4 = 1;
         if (p->field98 == -1 && flag != 0)
             flag = 0;
     }
 
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->fieldf0 = fn_800A1BC8(host->field14, host->field1c,
-                             ((s32*)lbl_803B9378)[0x39 + slot], 0, 0);
+    p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
+                             lbl_803B9378[3].anims[slot], 0, 0);
     p->fieldfc = 1;
 }
 
@@ -1131,14 +1116,12 @@ void PlayerBeginZoomHeldItemState(void* pv)
 
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->field98 = fn_800A1BC8(host->field14, host->field18,
-                             ((s32*)lbl_803B9378)[0x27 + slot], 0, 0);
+    p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
+                             lbl_803B9378[2].anims[slot], 0, 0);
     p->fielda4 = 0x10;
     p->field8c = (void*)fn_801F0ED8;
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->fieldf0 = fn_800A1BC8(host->field14, host->field1c,
-                             ((s32*)lbl_803B9378)[0x27 + slot], 0, 0);
+    p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
+                             lbl_803B9378[2].anims[slot], 0, 0);
     p->fieldfc = 0x10;
 
     lbl_804D3328 = fn_800F7994(nameData, 0xafef562b);
@@ -1228,13 +1211,11 @@ void PlayerStartHeldItemZoom(void* pv)
 
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->field98 = fn_800A1BC8(host->field14, host->field18,
-                             ((s32*)lbl_803B9378)[0x15 + slot], 0, 0);
+    p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
+                             lbl_803B9378[1].anims[slot], 0, 0);
     p->fielda4 = 1;
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->fieldf0 = fn_800A1BC8(host->field14, host->field1c,
-                             ((s32*)lbl_803B9378)[0x16 + slot], 0, 0);
+    p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
+                             lbl_803B9378[1].anims[slot], 0, 0);
     p->fielde4 = fn_801F0ED8;
     p->fieldfc = 1;
     p->field7d0 = 0;
@@ -1335,21 +1316,20 @@ void PlayerSetupHeldItemRandomState(void* pv)
         p->field7d4 = 0;
 
     hostIndex = PlayerInHost((Actor*)p);
-    host = (HostSound*)(&p->field26c4)[hostIndex];
-    p->field98 = fn_800A1BC8(host->field14, host->field18,
+    p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
                              ((s32*)lbl_803B9378)[3], p->field7d4, 0);
     if (p->field98 == -1) {
         p->field7d4 = 0;
-        p->field98 = fn_800A1BC8(host->field14, host->field18,
+        p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
                                  ((s32*)lbl_803B9378)[3], p->field7d4, 0);
     }
     p->field8c = (void*)fn_801F0ED8;
     p->fielda4 = 1;
-    p->fieldf0 = fn_800A1BC8(host->field14, host->field1c,
+    p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
                              ((s32*)lbl_803B9378)[3], p->field7d4, 0);
     if (p->fieldf0 == -1) {
         p->field7d4 = 0;
-        p->fieldf0 = fn_800A1BC8(host->field14, host->field1c,
+        p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
                                  ((s32*)lbl_803B9378)[3], p->field7d4, 0);
     }
     p->fielde4 = fn_801F0ED8;
