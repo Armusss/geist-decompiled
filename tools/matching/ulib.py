@@ -183,6 +183,18 @@ def fresh_asm_dir():
     import dataext
     return dataext.fresh_split()
 
+def current_asm_files():
+    """[(path relative to the asm dir, abs path)] written by the latest split (dtk leaves files of units that no
+    longer exist; those are older than the split and skipped)."""
+    d = fresh_asm_dir()
+    t0 = os.path.getmtime(os.path.join(os.path.dirname(d), 'stamp')) - 120
+    out = []
+    for root, _, files in os.walk(d):
+        for f in files:
+            p = os.path.join(root, f)
+            if f.endswith('.s') and os.path.getmtime(p) >= t0: out.append((os.path.relpath(p, d), p))
+    return sorted(out)
+
 def asm_file(entry):
     p = os.path.join(fresh_asm_dir(), os.path.splitext(entry)[0] + '.s')
     return p if os.path.exists(p) else None
