@@ -824,25 +824,19 @@ extern int lbl_804D2E74;                          // 0x804D2E74 active gun effec
 
 // 0x8013842C: starts the gun's idle effect variant. The weapon's second linked
 // name picks the effect, and the per-slot motion names fill the two state slots.
+// twin of u_80127D80 AiState80129F88__FP5Actor
 void PlayerGunIdleEffectStart(void* p) {
+    int id;
     Actor* a = (Actor*)p;
-    PlayerRef* ref;
-    int* types;
-    int slot;
-    int kind;
-    int name;
-
-    NameQueryOut(&name, a->handle, 0x41E, 0xDFF3097A);
-    slot = PlayerInHost(a);
-    kind = a->field73C;
-    ref = a->refs[slot];
-    types = (int*)lbl_803A07D8[9].ids;
-    a->field98 = fn_800A1BC8(ref->field14, ref->field18, types[kind], 0, 0);
+    QueryGet(&id, a->handle, 0xDFF3097A);
+    int idx = PlayerInHost(a);
+    int v = a->field73C;
+    a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[9].ids[v], 0, 0);
     a->field8C = (int)PlayerGunActionMsg;
     a->fieldA4 = 0x10;
-    a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, types[kind], 0, 0);
+    a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[9].ids[v], 0, 0);
     a->fieldFC = 0x10;
-    lbl_804D2E74 = fn_800F7994(name, 0x9D1C245C);
+    lbl_804D2E74 = fn_800F7994(id, 0x9D1C245C);
     FxStart((void*)lbl_804D2E74, 0, 0);
 }
 
@@ -1044,18 +1038,19 @@ extern int lbl_804D2E70;                                     // 0x804D2E70 activ
 
 // 0x80138CC0: starts a weapon's effect and resolves its two linked name assets
 // into the actor's 0x98 and 0xF0 slots.
+// twin of u_80127D80 AiState8012A6E4__FP5Actor
 void PlayerGunStartWeaponFx(void* p) {
+    int id;
     Actor* a = (Actor*)p;
-    int handle = a->handle;
-    u32 name = NameQuery(handle, 0x41E, 0xDFF3097A);
-    int slot = PlayerInHost(a);
-    PlayerRef* ref = a->refs[slot];
-    a->field98 = fn_800A1BC8(ref->field14, ref->field18, lbl_803A07D8[2].ids[slot], 0, 0);
+    QueryGet(&id, a->handle, 0xDFF3097A);
+    int idx = PlayerInHost(a);
+    int v = a->field73C;
+    a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[2].ids[v], 0, 0);
     a->fieldA4 = 0x10;
     a->field8C = (int)PlayerGunActionMsg;
-    a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, lbl_803A07D8[2].ids[slot], 0, 0);
+    a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[2].ids[v], 0, 0);
     a->fieldFC = 0x10;
-    lbl_804D2E70 = fn_800F7994(name, 0xAFEF562B);
+    lbl_804D2E70 = fn_800F7994(id, 0xAFEF562B);
     FxStart((void*)lbl_804D2E70, 0, 0);
 }
 
