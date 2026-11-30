@@ -1066,18 +1066,12 @@ done:
 // applies the current zoom FOV. Names are descriptive guesses.
 void PlayerBeginZoomHeldItemState(void* pv)
 {
-    PlayerObj* p = (PlayerObj*)pv;
-    HostSound* host;
-    void* nameData;
+    int name;
     int hostIndex;
     int slot;
+    PlayerObj* p = (PlayerObj*)pv;
 
-    QueryMsg msg;
-    msg.hash = 0xdff3097a;
-    msg.unk8 = 0;
-    *(void**)&msg.result.name = 0;
-    SendMsg((int)p->field38, 0x41e, &msg);
-    nameData = *(void**)&msg.result.name;
+    PlayerWeaponQueryName(&name, p->field38, 0xdff3097a);
 
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
@@ -1089,7 +1083,7 @@ void PlayerBeginZoomHeldItemState(void* pv)
                              lbl_803B9378[2].anims[slot], 0, 0);
     p->fieldfc = 0x10;
 
-    lbl_804D3328 = fn_800F7994(nameData, 0xafef562b);
+    lbl_804D3328 = fn_800F7994((void*)name, 0xafef562b);
     FxStart(lbl_804D3328, 0, 0);
 
     p->field7e0 = 0;
