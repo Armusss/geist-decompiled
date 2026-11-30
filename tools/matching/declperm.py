@@ -98,10 +98,10 @@ def main():
           f'{total} orders, trying {len(combos)}', flush=True)
     d = ulib.scratch_dir('declperm')
     def run(i, c):
-        obj, _ = ulib.scratch_compile(entry, render(text, regs, c), os.path.join(d, f'p{i % 64}_{i}'))
-        if obj is None: return None
-        sc = ulib.score_funcs(ulib.obj_funcs(obj), allf)
-        os.remove(obj)
+        w = os.path.join(d, f'p{i}')
+        obj, _ = ulib.scratch_compile(entry, render(text, regs, c), w)
+        sc = ulib.score_funcs(ulib.obj_funcs(obj), allf) if obj else None
+        shutil.rmtree(w, ignore_errors=True)
         return sc
     res, fails = [], 0
     try:

@@ -158,12 +158,14 @@ def scratch_dir(tag):
     os.makedirs(d, exist_ok=True)
     return d
 
-def scratch_compile(entry, text, path_noext, cc=None, extra=(), flags=None):
-    """Compile `text` as the unit's source with its build.ninja command into path_noext.o.
+def scratch_compile(entry, text, workdir, cc=None, extra=(), flags=None):
+    """Compile `text` as the unit's source with its build.ninja command, as workdir/<unit file name> (same base name
+    as the real source, so __sinit_<name> and similar names are unchanged) -> workdir/<stem>.o.
     cc (e.g. 'GC/2.0') / extra flags / full flag list override are for evidence tools only (cmpcc.py).
     Returns (obj path or None, compiler log tail)."""
-    ext = os.path.splitext(entry)[1]
-    src, obj = path_noext + ext, path_noext + '.o'
+    os.makedirs(workdir, exist_ok=True)
+    src = os.path.join(workdir, os.path.basename(entry))
+    obj = os.path.join(workdir, stem(entry) + '.o')
     open(src, 'w').write(text)
     if os.path.exists(obj): os.remove(obj)
     argv = compile_cmd(entry)
