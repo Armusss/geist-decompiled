@@ -7,72 +7,19 @@
 // Names are descriptive guesses; unmatched against retail unless noted.
 
 #include <dolphin/types.h>
+#include "game/bufarray.h"
 
-void* VAlloc(int size);
-void VFree(void* p);
-extern "C" void fn_8028B5FC(void* self, int size, int a);
+// The particle list: vtables 0x803B3AC0 (BufferArray<Particle*>) and 0x803B3AE0 (BufferPtrArray<Particle>).
+struct Particle;   // name is a guess
+typedef BufferPtrArray<Particle> WordList;
 
-inline void* operator new(unsigned long, void* p) { return p; }
-
-// The Buffer class chain of u_8028A8D4.cpp (ScreenEffectSlot -> ScreenEffectBuffer -> Buffer; base names are
-// guesses there). The arrays below override the element hooks and call the base ones directly.
-class ScreenEffectSlot {
-public:
-    virtual ~ScreenEffectSlot() {}
-    virtual void Clear();
-    virtual int GetAlignment();
-    virtual void Commit(int start, unsigned long size) = 0;
-
-    char* mStart;   // 0x04
-    int mSize;      // 0x08
-    char* mStore;   // 0x0C
-    u32 mCapacity;  // 0x10
-};
-
-class ScreenEffectBuffer : public ScreenEffectSlot {
-public:
-    virtual void Commit(int start, unsigned long size);
-    virtual void Append(unsigned char* data, unsigned long size);
-    virtual int GetSpan() = 0;
-};
-
-class Buffer : public ScreenEffectBuffer {
-public:
-    virtual ~Buffer();
-    Buffer();
-    virtual void Clear();
-    virtual int GetSpan() { return 0; }
-    char* Erase(char* pos, int size);  // 0x8028B35C
-    char* Insert(char* pos, int size); // 0x8028B3BC
-    void Free();                       // 0x8028B960
-};
-
-extern "C" void fn_801E4584(u32* first, u32* last);
-extern "C" void fn_801E45A4(u32* first, u32* last);
-
-// An array of 4-byte words (vtable 0x803B3AC0). Class name is a guess.
-class WordArray : public Buffer {
-public:
-    WordArray() {}
-    virtual ~WordArray() { Free(); }
-    virtual int GetAlignment();
-    virtual void Commit(int start, unsigned long size);
-    virtual void Append(unsigned char* data, unsigned long size);
-    static void operator delete(void* p) { VFree(p); }
-    void Resize(u32 bytes) {
-        if (mCapacity < bytes + GetSpan()) {
-            fn_8028B5FC(this, bytes, 1);
-        }
-        mSize = bytes;
+// Sizes the store exactly (the same reserve the array's copy constructor does).
+static inline void ListResize(WordList* list, u32 bytes) {
+    if (list->mOwned < bytes + list->GetSpan()) {
+        fn_8028B5FC(list, bytes, 1);
     }
-};
-
-// The same array with its own vtable (0x803B3AE0, only the destructor differs). Class name is a guess.
-class WordList : public WordArray {
-public:
-    WordList() {}
-    virtual ~WordList() {}
-};
+    list->mLength = bytes;
+}
 
 //@@801E3714
 extern int lbl_804D32A4;
@@ -106,9 +53,9 @@ extern int lbl_804D523C;
 
 extern "C" void fn_801E3AD4(void);
 void fn_801E3AD4(void) {
-    while (lbl_804D5230->mSize / sizeof(u32) != 0) {
-        VFree(*(void**)lbl_804D5230->mStore);
-        ((Buffer*)lbl_804D5230)->Erase((char*)lbl_804D5230->mStore, sizeof(u32));
+    while (lbl_804D5230->Count() != 0) {
+        VFree(*(void**)lbl_804D5230->Begin());
+        lbl_804D5230->Erase((char*)lbl_804D5230->Begin(), sizeof(u32));
     }
     lbl_804D523C = 0;
     delete lbl_804D5230;
@@ -122,7 +69,7 @@ void fn_801E3AD4(void) {
 extern "C" void fn_801E3E14(void);
 void fn_801E3E14(void) {
     lbl_804D5230 = new WordList;
-    lbl_804D5230->Resize(0);
+    ListResize(lbl_804D5230, 0);
     lbl_804D523C = 0;
 }
 //@@end
@@ -132,40 +79,8 @@ void fn_801E3E14(void) {
 // fn_801E3F5C
 // TODO (not drafted yet, 0x68 bytes at 0x801E446C)
 // fn_801E446C
-//@@801E44D4
-void WordArray::Commit(int start, unsigned long size) {
-    ScreenEffectBuffer::Commit(start, size);
-    fn_801E4584((u32*)start, (u32*)start + size / sizeof(u32));
-}
-//@@end
-//@@801E451C
-static inline void WordsDestroy(void* p, u32 bytes) {
-    u32* first = (u32*)p;
-    fn_801E45A4(first, first + bytes / sizeof(u32));
-}
-
-void WordArray::Append(unsigned char* data, unsigned long size) {
-    WordsDestroy(data, size);
-    ScreenEffectBuffer::Append(data, size);
-}
-//@@end
-//@@801E457C
-int WordArray::GetAlignment() {
-    return sizeof(u32);
-}
-//@@end
-//@@801E4584
-void fn_801E4584(u32* first, u32* last) {
-    for (; first < last; first++) {
-    }
-}
-//@@end
-//@@801E45A4
-void fn_801E45A4(u32* first, u32* last) {
-    for (; first < last; first++) {
-    }
-}
-//@@end
+// 0x801E446C-0x801E45C4: BufferArray<Particle*>'s destructor, Commit, Append, GetAlignment and range loops
+// (include/game/bufarray.h), instantiated at the end of the file.
 // TODO (not drafted yet, 0x44 bytes at 0x801E45C4)
 // fn_801E45C4
 //@@801E4608
