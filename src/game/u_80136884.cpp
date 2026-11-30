@@ -26,7 +26,7 @@ struct Actor {
     int field78;                  // 0x0078
     int field7C;                  // 0x007C
     u8 pad80[0x8C - 0x80];        // 0x0080
-    int field8C;                  // 0x008C
+    void* field8C;                 // 0x008C
     u8 pad90[0x98 - 0x90];        // 0x0090
     int field98;                  // 0x0098
     u8 pad9C[0xA4 - 0x9C];        // 0x009C
@@ -34,7 +34,7 @@ struct Actor {
     u8 padA8[0xC4 - 0xA8];        // 0x00A8
     int fieldC4;                  // 0x00C4
     u8 padC8[0xE4 - 0xC8];        // 0x00C8
-    int fieldE4;                  // 0x00E4 state callback
+    void* fieldE4;                 // 0x00E4 state callback
     u8 padE8[0xF0 - 0xE8];        // 0x00E8
     int fieldF0;                  // 0x00F0
     u8 padF4[0xFC - 0xF4];        // 0x00F4
@@ -439,7 +439,7 @@ void PlayerGunStartAction(void* p) {
     kind = ((Actor*)p)->field73C;
     types = (int*)lbl_803A07D8[21].ids;
     ((Actor*)p)->field98 = fn_800A1BC8(ref->field14, ref->field18, types[kind], flag, 0);
-    ((Actor*)p)->field8C = (int)PlayerGunActionMsg;
+    ((Actor*)p)->field8C = (void*)PlayerGunActionMsg;
     ((Actor*)p)->fieldA4 = 0x19;
     ((Actor*)p)->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, types[kind], flag, 0);
     ((Actor*)p)->fieldFC = 0x19;
@@ -477,7 +477,7 @@ void PlayerGunStartActionSlot(void* p) {
     a->field78 = 0;
     a->field50 &= ~0x20000u;
     a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[20].ids[v], 0, 0);
-    a->field8C = (int)PlayerGunActionMsg;
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 1;
     a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[20].ids[v], 0, 0);
     a->fieldFC = 1;
@@ -526,7 +526,7 @@ void PlayerGunStartActionWeapon(void* raw) {
     host = PlayerInHost(p);
     anim = StateAnimEntry(lbl_803A07D8[19].ids, p->field73C);
     p->field98 = fn_800A1BC8(m->field14, m->field18, *anim, blend, 0);
-    p->field8C = (int)PlayerGunActionMsg;
+    p->field8C = (void*)PlayerGunActionMsg;
     p->fieldA4 = 0x19;
     p->fieldF0 = fn_800A1BC8(p->refs[host]->field14, p->refs[host]->field1C, *anim, 0, 0);
     p->fieldFC = 0x19;
@@ -573,7 +573,7 @@ void PlayerGunSetup(Actor* a) {
         }
     }
     a->field98 = fn_800A1BC8(set->field14, set->field18, lbl_803A07D8[18].ids[v], ride, 0);
-    a->field8C = (int)PlayerGunActionMsg;
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 0x59;
     PlayerRef* set2 = a->refs[idx];
     a->fieldF0 = fn_800A1BC8(set2->field14, set2->field1C, lbl_803A07D8[18].ids[v], 0, 0);
@@ -658,7 +658,7 @@ void PlayerGunSetupNames(void* p) {
     ref = a->refs[slot];
     types = lbl_803A07D8[17].ids;
     a->field98 = fn_800A1BC8(ref->field14, ref->field18, types[kind], mode, 0);
-    a->field8C = (int)PlayerGunActionMsg;
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 1;
     a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, types[kind], 0, 0);
     a->fieldFC = 1;
@@ -719,7 +719,7 @@ void PlayerGunSetupState(void* p) {
         }
     }
     a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, types[kind], bone << 1, 0);
-    a->fieldE4 = (int)PlayerGunActionMsg;
+    a->fieldE4 = (void*)PlayerGunActionMsg;
     a->fieldFC = 0x50;
 }
 
@@ -751,7 +751,7 @@ void PlayerGunFollowSetup(Actor* a) {
     int idx = PlayerInHost(a);
     int v = a->field73C;
     a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[11].ids[v], 0, 0);
-    a->field8C = (int)PlayerGunActionMsg;
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 0x11;
     a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[11].ids[v], 0, 0);
     int r = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[3].ids[v], 0, 0);
@@ -790,7 +790,7 @@ void PlayerGunReadySetup(Actor* a) {
     int idx = PlayerInHost(a);
     int v = a->field73C;
     a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[10].ids[v], 0, 0);
-    a->field8C = (int)PlayerGunActionMsg;
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 0x11;
     a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[10].ids[v], 0, 0);
     int r = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[3].ids[v], 0, 0);
@@ -832,7 +832,7 @@ void PlayerGunIdleEffectStart(void* p) {
     int idx = PlayerInHost(a);
     int v = a->field73C;
     a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[9].ids[v], 0, 0);
-    a->field8C = (int)PlayerGunActionMsg;
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 0x10;
     a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[9].ids[v], 0, 0);
     a->fieldFC = 0x10;
@@ -867,7 +867,7 @@ void PlayerGunSetupActionSlot1(Actor* a) {
     int idx = PlayerInHost(a);
     int v = a->field73C;
     a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[8].ids[v], 0, 0);
-    a->field8C = (int)PlayerGunActionMsg;
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 1;
     a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[8].ids[v], 0, 0);
     a->fieldFC = 1;
@@ -910,7 +910,7 @@ void PlayerGunStoredHashIntro(void* p) {
     ref = a->refs[slot];
     types = lbl_803A07D8[5].ids;
     a->field98 = fn_800A1BC8(ref->field14, ref->field18, types[kind], mode, 0);
-    a->field8C = (int)PlayerGunActionMsg;
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 1;
     a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, types[kind], 0, 0);
     a->fieldFC = 1;
@@ -1009,7 +1009,7 @@ void PlayerGunSetupActionSlot2(void* p) {
 
     a->field98 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field18,
                              types[kind], 0, 0);
-    a->field8C = (int)PlayerGunActionMsg;
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 1;
     a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C,
                              types[kind], 0, 0);
@@ -1047,7 +1047,7 @@ void PlayerGunStartWeaponFx(void* p) {
     int v = a->field73C;
     a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[2].ids[v], 0, 0);
     a->fieldA4 = 0x10;
-    a->field8C = (int)PlayerGunActionMsg;
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[2].ids[v], 0, 0);
     a->fieldFC = 0x10;
     lbl_804D2E70 = fn_800F7994(id, 0xAFEF562B);
@@ -1135,7 +1135,7 @@ void PlayerGunStartSlotState(void* p) {
     a->fieldA4 = 1;
     a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C,
                              lbl_803A07D8[1].ids[kind], 0, 0);
-    a->fieldE4 = (int)PlayerGunActionMsg;
+    a->fieldE4 = (void*)PlayerGunActionMsg;
     a->fieldFC = 1;
     a->field7D0 = 0;
 }
@@ -1216,36 +1216,28 @@ void PlayerGunFollowCommitUpdate(void* p, float f) {
 // 0x80139504: sets up the gun action's two motion slots. The variant flag is
 // picked at random (a chance out of rand()/scale) and both slot requests retry
 // once with the flag cleared when the motion is not found.
+// twin of u_80127D80 AiState8012ADFC__FP5Actor
 void PlayerGunSetupActionRandSlot(void* p) {
     Actor* a = (Actor*)p;
-    u32 r = rand();
-    u32* types;
-    int slot;
-
-    if ((float)r / 32767.0f < 0.5f) {
-        a->field7D4 = 1;
-    } else {
+    if ((float)rand() / 32767.0f >= 0.5f) {
         a->field7D4 = 0;
+    } else {
+        a->field7D4 = 1;
     }
-    slot = PlayerInHost(a);
-
-    a->field98 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field18,
-                             lbl_803A07D8[0].ids[0], a->field7D4, 0);
+    int idx = PlayerInHost(a);
+    a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[0].ids[0], a->field7D4, 0);
     if (a->field98 == -1) {
         a->field7D4 = 0;
-        a->field98 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field18,
-                                 lbl_803A07D8[0].ids[0], a->field7D4, 0);
+        a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[0].ids[0], a->field7D4, 0);
     }
-    a->field8C = (int)PlayerGunActionMsg;
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 1;
-    a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C,
-                             lbl_803A07D8[0].ids[0], a->field7D4, 0);
+    a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[0].ids[0], a->field7D4, 0);
     if (a->fieldF0 == -1) {
         a->field7D4 = 0;
-        a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C,
-                                 lbl_803A07D8[0].ids[0], a->field7D4, 0);
+        a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[0].ids[0], a->field7D4, 0);
     }
-    a->fieldE4 = (int)PlayerGunActionMsg;
+    a->fieldE4 = (void*)PlayerGunActionMsg;
     a->fieldFC = 1;
 }
 
