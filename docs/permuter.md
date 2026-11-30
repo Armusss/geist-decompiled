@@ -97,3 +97,26 @@ Recommended use: set up with mkperm.py and run 10-15 minutes on register-only ne
 code is in the function's own body (not in an inline helper or template method). Treat a win as a hint, rewrite
 it as plausible source, and verify with verify.sh. For diffs inside inlines, brute-force the helper by hand
 or with PERM_ macros in a hand-edited base.c.
+
+Batch 2 (2026-11-29, sonnet-3; candidates from pick.py, 10 min each, `-j2`, one at a time):
+
+| unit / function | diffs | best score (base) | outcome |
+|---|---|---|---|
+| u_801CA16C HostRideJTick | 2 | 60 (60), 16k candidates | no gain: the open `li r4,N` before `addi r3,rA,624` shape (matching-tricks.md) |
+| Cube fn_8000706C | 5 | 0 (90), 1 s | **match**: permuter cast `~mask` to int; ported as `int mask` (the prototype u_8028A8D4 already uses) |
+| AppMain ChunkStart | 2 | 5 (10) | **match** from the hint (index the typed table): `e = &sEntries[i]` instead of a byte offset |
+| u_800E7E20 fn_800E7FA4 | 2 | - (10) | **match** by hand during the run: `fn_80175EFC(p->v279C)` takes the id (as u_80225E34 calls it) |
+| u_80127D80 AiState80129804 | 2 | 10 (10) | no gain |
+| u_802698D0 SensorSeeActor | 5 | 245 (280) | nonsense only (a `volatile` copy of s->handle); a plain local is worse (65) |
+| u_801A0F2C MirrorObjRegister | 11 | 155 (295) | not ported: a second copy of `actor` (coalesced away in plain source) |
+| u_80254F54 GunHostState13Enter | 21 | 140 (165) | not ported: reuses `host` as -1 (changes meaning) and an `(x = a)->` copy |
+| u_802D439C GhostGunUpdate | 9 | 385 (490) | no portable variant read |
+| u_801F7F48 CrouchAdvancePhases | 1 | 0 (10), seconds | **match**: permuter passed 1.75f through an inline (constant keeps the operand order); ported as a local `float rate = 1.75f` |
+
+Found with pick.py while the runs went (operand order and types, no permuter needed): u_800F77F8 fn_800F7A90,
+u_800FC2F4 MinigameSetTeam/fn_800FD924, u_8000F2F0 x11 (masked id in `idx`, -9999 reset constant, `id >= 0`,
+TexSlot.state u16), Turf TurfRegionItems, u_8003CC90 ModelFlushRequests/fn_8003DEFC.
+Lessons: comparisons written `count <= i` instead of `i >= count`, and `> -1` vs `>= 0`, are common 1-2 diff
+leftovers; `cmplw` vs `cmpw`/`lhz` vs `lha` diffs are type facts. The permuter helps most on tiny functions
+(zero in seconds); on 100+ instruction functions it mostly finds register-pressure tricks that do not port.
+Not supported yet: Script.c (mkperm's cut fails on ScriptOpIntMul).
