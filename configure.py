@@ -797,7 +797,10 @@ config.libs = [
             Object(Matching, "game/ExtraData.cpp"),  # split from u_80230224
             Object(NonMatching, "game/u_80230504.cpp"),  # guess
             Object(NonMatching, "game/u_80231550.cpp"),  # guess
-            Object(NonMatching, "game/Corona.cpp"),  # guess
+            Object(NonMatching, "game/Corona.cpp"),  # corona sprites (split 2026-11-29)
+            Object(NonMatching, "game/u_80235388.cpp"),  # player state functions (split from Corona)
+            Object(Matching, "game/u_80237268.cpp"),  # "SELF EXPLODE" effect type (split from Corona)
+            Object(NonMatching, "game/u_80237690.cpp"),  # split from Corona
             Object(NonMatching, "game/u_8023824C.cpp"),  # guess
             Object(NonMatching, "game/u_8023B96C.cpp"),  # guess
             Object(Matching, "game/u_8023E7E0.cpp"),  # pinned
@@ -891,7 +894,13 @@ config.libs = [
             Object(Matching, "game/u_802C8900.cpp"),  # guess
             Object(NonMatching, "game/u_802C9818.cpp"),  # pinned
             Object(NonMatching, "game/u_802CBB44.cpp"),  # pinned
-            Object(NonMatching, "game/u_802CED5C.cpp"),  # guess
+            Object(NonMatching, "game/u_802CED5C.cpp"),  # split 2026-11-29
+            Object(NonMatching, "game/u_802D1D7C.cpp"),  # hash handler (split from u_802CED5C)
+            Object(Matching, "game/u_802D221C.cpp"),  # "Damage Area" effect type (split from u_802CED5C)
+            Object(Matching, "game/u_802D2448.cpp"),  # "STATUE BEAM" effect type (split from u_802CED5C)
+            Object(Matching, "game/u_802D2DD0.cpp"),  # "Statue Ammo" effect type (split from u_802CED5C)
+            Object(NonMatching, "game/u_802D3090.cpp"),  # split from u_802CED5C
+            Object(NonMatching, "game/u_802D36E4.cpp"),  # ThermoBeh-like behaviour (split from u_802CED5C)
             Object(NonMatching, "game/u_802D439C.cpp"),  # guess
             Object(NonMatching, "game/u_802D4D18.cpp"),  # pinned
             Object(NonMatching, "game/u_802D77AC.cpp"),  # pinned
