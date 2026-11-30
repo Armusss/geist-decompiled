@@ -757,18 +757,15 @@ done:
 void PlayerBeginHeldItemStateId11(void* pv)
 {
     PlayerObj* p = (PlayerObj*)pv;
-    HostSound* host;
     int hostIndex;
     int slot;
-    int id;
 
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
-    id = lbl_803B9378[8].anims[slot];
-    p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18, id, 0, 0);
+    p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18, lbl_803B9378[8].anims[slot], 0, 0);
     p->field8c = (void*)fn_801F0ED8;
     p->fielda4 = 0x11;
-    p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c, id, 0, 0);
+    p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c, lbl_803B9378[8].anims[slot], 0, 0);
     p->fieldfc = 0x11;
 }
 
@@ -830,7 +827,6 @@ done:
 void PlayerBeginHeldItemStateAim1(void* pv)
 {
     PlayerObj* p = (PlayerObj*)pv;
-    HostSound* host;
     int hostIndex;
     int slot;
 
