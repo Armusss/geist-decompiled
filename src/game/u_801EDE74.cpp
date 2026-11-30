@@ -129,6 +129,17 @@ int ModelBoneName(int, int);
 int ModelBoneNodeChain(int, int, int*, int);
 extern "C" void* fn_800A384C(void*);
 int HasCondition(void*, int);
+
+// The host data of the owner when it is a character (handle kind 0x13); cond is set when it has condition 11.
+static inline void PlayerWeaponDataOf(OwnerObject* h, HostSound** hd, int* cond)
+{
+    if ((int)((u32)h->target >> 24) == 0x13) {
+        *hd = (HostSound*)fn_800A384C(h);
+        if (HasCondition((char*)h + 0x270, 0xb) != 0) {
+            *cond = 1;
+        }
+    }
+}
 extern "C" void fn_801F0ED8(void);
 extern "C" void FxStart(void*, int, int);
 extern "C" int SendMsg(int to, int msg, void* data);
@@ -237,15 +248,13 @@ done:
 void PlayerBeginHeldItemState(void* pv)
 {
     PlayerObj* p = (PlayerObj*)pv;
-    void* nameData;
     int hostIndex;
     int slot;
-    PlayerMsgArg arg;
 
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
     p->field78 = 0;
-    p->flags50 &= 0xffffbfffu;
+    p->flags50 &= ~0x20000u;
     p->field98 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field18,
                              lbl_803B9378[20].anims[slot], 0, 0);
     p->field8c = (void*)fn_801F0ED8;
@@ -254,13 +263,11 @@ void PlayerBeginHeldItemState(void* pv)
                              lbl_803B9378[20].anims[slot], 0, 0);
     p->fieldfc = 1;
 
-    String name;
-    arg.hash = 0x08783452;
-    SendMsg((int)(((OwnerObject*)p->field26e4)->target), 0x41e, &arg);
+    QueryMsg m;
+    m.hash = 0x08783452;
+    SendMsg((int)(((OwnerObject*)p->field26e4)->target), 0x41e, &m);
 
-    // Retail tests the String object's first word (0x14(r1)).
-    nameData = *(void**)&name;
-    if (nameData != 0) {
+    if (*(int*)&m.result != 0) {
         PlayerSetHeldSlotIndex(p, 0);
         if (p->field98 == -1)
             PlayerSetActionMode(p, 1);
@@ -291,44 +298,32 @@ void PlayerGunZoomEnter(void* pv)
 // the zoom callback, ask the owner for the item name and pick the held slot.
 void PlayerBeginZoomState(void* pv)
 {
-    PlayerObj* p = (PlayerObj*)pv;
-    OwnerObject* owner;
-    HostSound* host;
-    HostSound* held;
-    void* nameData;
+    HostSound* hd;
     int hostIndex;
     int slot;
-    int flag;
-    PlayerMsgArg arg;
+    int cond = 0;
+    PlayerObj* p = (PlayerObj*)pv;
 
-    flag = 0;
-    owner = (OwnerObject*)p->field26e8;
-    if (((u32)owner->target >> 24) == 0x13) {
-        host = (HostSound*)fn_800A384C(owner);
-        if (HasCondition((char*)owner + 0x270, 0xb) != 0)
-            flag = 1;
-    }
-
+    PlayerWeaponDataOf((OwnerObject*)p->field26e8, &hd, &cond);
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
-    p->field98 = fn_800A1BC8(host->field14, host->field18,
-                             lbl_803B9378[19].anims[slot], flag, 0);
+    p->field98 = fn_800A1BC8(hd->field14, hd->field18, lbl_803B9378[19].anims[slot], cond, 0);
     p->field8c = (void*)fn_801F0ED8;
     p->fielda4 = 0x19;
-    held = (HostSound*)(&p->field26c4)[hostIndex];
-    p->fieldf0 = fn_800A1BC8(held->field14, held->field1c,
+    p->fieldf0 = fn_800A1BC8(((HostSound*)(&p->field26c4)[hostIndex])->field14, ((HostSound*)(&p->field26c4)[hostIndex])->field1c,
                              lbl_803B9378[19].anims[slot], 0, 0);
     p->fieldfc = 0x19;
+    {
+        QueryMsg m;
 
-    String name;
-    arg.hash = 0x08783452;
-    SendMsg((int)owner->target, 0x41e, &arg);
-
-    nameData = *(void**)&name;
-    if (nameData != 0)
-        PlayerSetHeldSlotIndex(p, 0);
-    else
-        PlayerSetHeldSlotIndex(p, 1);
+        m.hash = 0x08783452;
+        SendMsg((int)((OwnerObject*)p->field26e8)->target, 0x41e, &m);
+        if (*(int*)&m.result != 0) {
+            PlayerSetHeldSlotIndex(p, 0);
+        } else {
+            PlayerSetHeldSlotIndex(p, 1);
+        }
+    }
 }
 
 // 0x801EE37C: hand the message block at 0x26e0 and its owner object (0x26e8)
@@ -692,18 +687,12 @@ extern "C" void* lbl_804D332C;
 
 void PlayerBeginHeldItemStateAim(void* pv)
 {
-    PlayerObj* p = (PlayerObj*)pv;
-    void* nameData;
+    int name;
     int hostIndex;
     int slot;
+    PlayerObj* p = (PlayerObj*)pv;
 
-    {
-        String name;
-        PlayerMsgArg arg;
-        arg.hash = 0xdff3097a;
-        SendMsg((int)p->field38, 0x41e, &arg);
-        nameData = *(void**)&name;
-    }
+    PlayerWeaponQueryName(&name, p->field38, 0xdff3097a);
 
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
@@ -715,7 +704,7 @@ void PlayerBeginHeldItemStateAim(void* pv)
                              lbl_803B9378[9].anims[slot], 0, 0);
     p->fieldfc = 0x10;
 
-    lbl_804D332C = fn_800F7994(nameData, 0x9d1c245c);
+    lbl_804D332C = fn_800F7994((void*)name, 0x9d1c245c);
     FxStart(lbl_804D332C, 0, 0);
 
     p->field7e0 = 0;
