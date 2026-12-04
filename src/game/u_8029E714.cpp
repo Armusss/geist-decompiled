@@ -41,6 +41,17 @@ struct FxData {
     int i1C;            // 0x1C
 };
 
+struct StateData {
+    int unk00;          // 0x00 current state id
+    int unk04;          // 0x04
+    int unk08;          // 0x08
+    float unk0c;          // 0x0c state timer
+    float unk10;          // 0x10
+    float unk14;          // 0x14
+    float unk18;          // 0x18
+    float unk1c;          // 0x1c
+};
+
 struct HostObj {
     char pad0[0x24];
     int pos24; // 0x24
@@ -71,7 +82,7 @@ struct HostObj {
     char pad108[0x4];
     void (*cb10C)(void*); // 0x10C
     char pad110[0x20];
-    int* ptr130; // 0x130
+    StateData* ptr130; // 0x130
     char pad134[0xC];
     float f140; // 0x140
     char pad144[0xD8];
@@ -483,7 +494,7 @@ bool HostResetFollowB(HostObj* o) {
         return false;
     }
     o->cb10C = FollowOffsetUpdate;
-    *(float*)(o->ptr130 + 5) = zero;
+    o->ptr130->unk14 = zero;
     o->i288 = 0;
     o->i21C = 0;
     o->i220 = 0;
@@ -499,7 +510,7 @@ bool HostEnterCarry(HostObj* o) {
     if (o == 0) {
         return false;
     }
-    *o->ptr130 = 7;
+    o->ptr130->unk00 = 7;
     fn_8029B3B0(o, 0x13E6B);
     ConditionUpdateBit(o->conditions, 4, 1);
     ConditionUpdateBit(o->conditions, 0x16, 1);
@@ -522,7 +533,7 @@ bool HostResetFollowD(HostObj* o) {
         return false;
     }
     o->cb10C = FollowOffsetUpdate;
-    *(float*)(o->ptr130 + 5) = zero;
+    o->ptr130->unk14 = zero;
     o->i288 = 0;
     o->i21C = 0;
     o->i220 = 0;
@@ -561,11 +572,11 @@ bool HostEnterB(HostObj* o) {
     if (o == 0) {
         return false;
     }
-    int* st = o->ptr130;
-    if (*st == 8) {
+    StateData* st = o->ptr130;
+    if (st->unk00 == 8) {
         ConditionSetBit(o->conditions, 0x2A, 1);
     }
-    *st = 5;
+    st->unk00 = 5;
     ConditionUpdateBit(o->conditions, 4, 0);
     void* t = FollowGetTargetObj(o->conditions);
     if (t != 0) {
@@ -629,7 +640,7 @@ bool HostResetFollow(HostObj* o) {
         return false;
     }
     o->cb10C = FollowOffsetUpdate;
-    *(float*)(o->ptr130 + 5) = zero;
+    o->ptr130->unk14 = zero;
     o->i288 = 0;
     o->i21C = 0;
     o->i220 = 0;
@@ -648,7 +659,7 @@ bool HostResetFollowC(HostObj* o) {
         return false;
     }
     o->cb10C = FollowOffsetUpdate;
-    *(float*)(o->ptr130 + 5) = zero;
+    o->ptr130->unk14 = zero;
     o->i288 = 0;
     o->i21C = 0;
     o->i220 = 0;
@@ -664,7 +675,7 @@ bool HostEnterGrab(HostObj* o) {
     if (o == 0) {
         return false;
     }
-    *o->ptr130 = 3;
+    o->ptr130->unk00 = 3;
     fn_8029B3B0(o, 0x13E6B);
     ConditionUpdateBit(o->conditions, 4, 1);
     ConditionUpdateBit(o->conditions, 0x16, 1);
@@ -697,7 +708,7 @@ int HostEnterRide(HostObj* o) {
     if (o == 0) {
         return 0;
     }
-    *o->ptr130 = 2;
+    o->ptr130->unk00 = 2;
     ConditionUpdateBit(o->conditions, 3, 1);
     ConditionUpdateBit(o->conditions, 0x17, 0);
     fn_8029B3B0(o, 0x13E6B);
@@ -724,7 +735,7 @@ bool HostResetFloat(HostObj* o) {
     if (o == 0) {
         return false;
     }
-    *(float*)(o->ptr130 + 4) = lbl_804DA7C0;
+    o->ptr130->unk10 = lbl_804DA7C0;
     ConditionUpdateBit(o->conditions, 4, 1);
     fn_80162610(o, o->anim894, 0);
     fn_8029B070(o, 0x73B1E248);
@@ -744,17 +755,6 @@ extern "C" int  fn_800B2454(void* self, int index);
 extern "C" int  fn_800B261C(void* self, int value, int* out);
 extern "C" int  fn_80162940(void* mem, int value);
 extern "C" int  fn_8029B140(void* self, u32 id);
-struct StateData {
-    int unk00;          // 0x00 current state id
-    int unk04;          // 0x04
-    int unk08;          // 0x08
-    float unk0c;          // 0x0c state timer
-    float unk10;          // 0x10
-    float unk14;          // 0x14
-    float unk18;          // 0x18
-    float unk1c;          // 0x1c
-};
-
 u32 fn_802A0870(HostObj* owner)
 {
     HostObj* self = (HostObj*)owner;
@@ -765,7 +765,7 @@ u32 fn_802A0870(HostObj* owner)
     if (self == 0)
         return 0;
 
-    st = (StateData*)self->ptr130;
+    st = self->ptr130;
     if (fn_8029B140(self, 0x73b1e248u) == 0)
         return 1;
 
@@ -829,7 +829,7 @@ bool HostResetFloatB(HostObj* o) {
     if (o == 0) {
         return false;
     }
-    *(float*)(o->ptr130 + 4) = lbl_804DA7C0;
+    o->ptr130->unk10 = lbl_804DA7C0;
     ConditionUpdateBit(o->conditions, 4, 0);
     ConditionSetBit(o->conditions, 0x2A, 0);
     fn_80162610(o, o->anim894, 0);
