@@ -718,9 +718,9 @@ void PlayerBeginHeldItemStateAim(void* pv)
 // mode and starts the matching zoom sound when the mode changes.
 void PlayerGunZoomUpdateAlt(void* pv, float f)
 {
-    PlayerObj* p = (PlayerObj*)pv;
     int prevMode;
     int mode;
+    PlayerObj* p = (PlayerObj*)pv;
 
     p->field638 = 1;
     p->field7b4 &= ~1u;
