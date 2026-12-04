@@ -90,7 +90,11 @@ struct HostObj {
     int i220; // 0x220
     char pad224[0x8];
     u32 i22C; // 0x22C
-    char pad230[0x40];
+    char pad230[0x10];
+    float f240; // 0x240
+    float f244; // 0x244
+    float f248; // 0x248
+    char pad24C[0x24];
     char conditions[0x10]; // 0x270
     char pad280[0x8];
     int i288; // 0x288
@@ -564,22 +568,23 @@ bool HostEnterCarry(HostObj* o) {
 }
 
 // TODO (not drafted yet, 0x39C bytes at 0x8029F4B8): not analysed
-bool HostResetFollowD(HostObj* o) {
-    float zero = lbl_804DA7C0;
-    if (o == 0) {
-        return false;
-    }
-    o->cb10C = FollowOffsetUpdate;
-    o->ptr130->unk14 = zero;
-    o->i288 = 0;
-    o->i21C = 0;
-    o->i220 = 0;
-    fn_800BBCA8(o);
-    o->cb10C = FollowOffsetUpdate;
-    ConditionUpdateBit(o->conditions, 0x16, 0);
-    fn_8029B070(o, 0x73B1E248);
-    fn_8029B070(o, 0x13E6B);
-    return true;
+// twin of u_802D8C7C ActorFollowBegin__FPv
+bool HostResetFollowD(HostObj* owner) {
+    if (owner == 0)
+        return 0;
+    HostObj* self = (HostObj*)owner;
+    StateData* st = self->ptr130;
+    self->cb10C = FollowOffsetUpdate;
+    st->unk14 = 0.0f;
+    self->i288 = 0;
+    self->i21C = 0;
+    self->i220 = 0;
+    fn_800BBCA8(self);
+    self->cb10C = FollowOffsetUpdate;
+    ConditionUpdateBit(self->conditions, 0x16, 0);
+    fn_8029B070(self, 0x73b1e248);
+    fn_8029B070(self, 0x13e6b);
+    return 1;
 }
 
 // TODO (not drafted yet, 0xE0 bytes at 0x8029F8F8): not analysed
@@ -691,22 +696,23 @@ bool HostResetFollow(HostObj* owner) {
 
 // TODO (not drafted yet, 0xE4 bytes at 0x8029FD70): not analysed
 // TODO (not drafted yet, 0x39C bytes at 0x8029FE54): not analysed
-bool HostResetFollowC(HostObj* o) {
-    float zero = lbl_804DA7C0;
-    if (o == 0) {
-        return false;
-    }
-    o->cb10C = FollowOffsetUpdate;
-    o->ptr130->unk14 = zero;
-    o->i288 = 0;
-    o->i21C = 0;
-    o->i220 = 0;
-    fn_800BBCA8(o);
-    o->cb10C = FollowOffsetUpdate;
-    ConditionUpdateBit(o->conditions, 0x16, 0);
-    fn_8029B070(o, 0x73B1E248);
-    fn_8029B070(o, 0x13E6B);
-    return true;
+// twin of u_802D8C7C ActorFollowBegin__FPv
+bool HostResetFollowC(HostObj* owner) {
+    if (owner == 0)
+        return 0;
+    HostObj* self = (HostObj*)owner;
+    StateData* st = self->ptr130;
+    self->cb10C = FollowOffsetUpdate;
+    st->unk14 = 0.0f;
+    self->i288 = 0;
+    self->i21C = 0;
+    self->i220 = 0;
+    fn_800BBCA8(self);
+    self->cb10C = FollowOffsetUpdate;
+    ConditionUpdateBit(self->conditions, 0x16, 0);
+    fn_8029B070(self, 0x73b1e248);
+    fn_8029B070(self, 0x13e6b);
+    return 1;
 }
 
 bool HostEnterGrab(HostObj* o) {
@@ -780,7 +786,54 @@ bool HostResetFloat(HostObj* o) {
     return true;
 }
 
-// TODO (not drafted yet, 0x170 bytes at 0x802A0700): not analysed
+extern "C" void fn_800B1AB8(void* self, int a, float delay, int b);
+extern "C" void fn_800B1F20(void* self, int index);
+extern "C" int  fn_800B261C(void* self, int value, int* out);
+extern "C" void fn_800C9FC0(void* self, void* arg, float value);
+// twin of u_802D8C7C FollowWaitStateEnter__FP5Owner
+int fn_802A0700(HostObj* owner)
+{
+    HostObj* self = (HostObj*)owner;
+    StateData* st;
+    int index;
+    HostObj* t;
+
+    if (self == 0)
+        return 0;
+
+    st = self->ptr130;
+    self->i288 = 0;
+    if (FollowGetTargetObj(self->conditions) != 0) {
+        self->f240 = 0.0f;
+        self->f244 = 0.0f;
+        self->f248 = 0.0f;
+        fn_800BBCA8(self);
+    }
+
+    st->unk00 = 8;
+    st->unk00 = 9;
+    st->unk08 = 0;
+    st->unk10 = 0.0f;
+    st->unk18 = 0.0f;
+
+    ConditionUpdateBit(self->conditions, 4, 0);
+    ConditionUpdateBit(self->conditions, 0x17, 1);
+    ConditionSetBit(self->conditions, 0x2b, 1);
+    ConditionSetBit(self->conditions, 0x2c, 1);
+    fn_80162610(self, self->anim894, 0);
+    if (self->i220 == 4)
+        self->i220 = 0;
+
+    index = fn_800B26B8(self);
+    if (index < 4 && fn_800B1EF4(self, index) == 0) {
+        fn_800B1F20(self, index);
+        fn_800B1AB8(self, index, -1.0f, 1);
+        fn_800B261C(self, index, (int*)&t);
+        if (t != 0)
+            fn_800C9FC0(self, (void*)t->handle38, 10000.0f);
+    }
+    return 1;
+}
 // twin of u_802D8C7C FollowSearchStateUpdate__FP5Owner
 int  FollowLineCheckActorDist(void* self, void* target, float dist);
 int OwnerId(void*);
