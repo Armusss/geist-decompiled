@@ -11,6 +11,7 @@
 //   just before Corona's own pool.
 
 #include <dolphin/types.h>
+#include "game/types.h"
 
 
 extern int gGfxDisabled;        // 0x804D4084
@@ -21,7 +22,6 @@ extern int gAsyncActive;        // 0x804D545C
 extern int gAsyncDone;          // 0x804D5460
 extern int gAsyncRequest;       // 0x804D5464
 extern int gAsyncBusy;          // 0x804D5468
-extern float gAsyncTimeout;     // 0x804D98E0
 extern char gAsyncThreadObj[];  // 0x804A0180
 extern "C" {
 int OSGetTick(void);
@@ -30,30 +30,23 @@ void OSYieldThread(void);
 void OSResumeThread(void* t);
 }
 
-// Waits for the async draw thread to finish; returns the elapsed ticks (1 on timeout).
+// Waits for the async draw thread to finish (at most 100 ms); returns the elapsed ticks (1 on timeout).
 int AsyncDrawWait(void) {
-    int start;
-    int r;
-    if (gAsyncThread == 0 || gAsyncActive == 0 || gGfxDisabled != 0) {
-        r = 0;
-    } else {
-        float timeout = gAsyncTimeout;
-        start = OSGetTick();
+    if (gAsyncThread != 0 && gAsyncActive != 0 && gGfxDisabled == 0) {
+        u32 start = OSGetTick();
         while (gAsyncDone == 0) {
-            int now = OSGetTick();
-            if (timeout < (float)((u32)(now - start) / (*(u32*)0x800000F8 / 4000))) {
+            if ((float)((OSGetTick() - start) / ((*(u32*)0x800000F8 / 4) / 1000)) > 100.0f) {
                 GXSetCurrentGXThread();
-                r = 1;
                 gAsyncActive = 0;
-                return r;
+                return 1;
             }
             OSYieldThread();
         }
         GXSetCurrentGXThread();
         gAsyncActive = 0;
-        r = OSGetTick() - start;
+        return OSGetTick() - start;
     }
-    return r;
+    return 0;
 }
 
 // Kicks the async draw thread.
@@ -67,27 +60,40 @@ void AsyncDrawKick(void) {
     }
 }
 
-struct GfxSnapshot {
-    float view[12];         // 0x804A0060
-    float proj[2];          // 0x804A0090: fov scales (filled from +0x34 / +0x40 of the camera)
-    float aspect;           // 0x804A0094
-};
-
 struct DrawJob {
     int valid;              // 0x00
     int data[11];           // 0x04
 };
 
-extern DrawJob gDrawJobs[0x40];     // 0x8049F460
-extern u32 gAsyncSnapView[12];      // 0x804A0060
-extern float gAsyncFovA;            // 0x804A0090
-extern float gAsyncFovB;            // 0x804A0094
-extern u8 gAsyncProj[0x1C];         // 0x804A009C
-extern u8 gAsyncView[0x18];         // 0x804A00B8
-extern u8 gAsyncMisc[0x18];         // 0x804A00D0
+// The camera the async pass snapshots (only the fields read here).
+struct AsyncCamera {
+    Mtx34 view;             // 0x00
+    float pad30;            // 0x30
+    float fovA;             // 0x34
+    float pad38[2];         // 0x38
+    float fovB;             // 0x40
+};
+
+struct CoronaSnap {
+    Mtx34 view;             // 0x00
+    float fovA;             // 0x30
+    float fovB;             // 0x34
+};
+
+// The corona draw state (.bss 0x8049F460, 0xD20 bytes).
+struct CoronaState {
+    DrawJob jobs[0x40];     // 0x000
+    CoronaSnap snap;        // 0xC00: camera snapshot
+    u8 pad38[4];            // 0xC38
+    u8 proj[0x1C];          // 0xC3C
+    u8 viewport[0x18];      // 0xC58
+    u8 misc[0xB0];          // 0xC70
+};
+
+extern CoronaState lbl_8049F460;
 extern void* gAsyncFifo;            // 0x804D5458
 extern "C" {
-u32* fn_800C5DD8(void);
+AsyncCamera* fn_800C5DD8(void);
 void fn_80008D7C(void);
 void GXFlush(void);
 void* GXGetGPFifo(void);
@@ -107,53 +113,54 @@ void fn_80234F88(void);
 
 // Starts an async draw pass: snapshots the camera and replays the queued draw jobs.
 extern "C" void fn_80234900(void) {
-    DrawJob* j = gDrawJobs;
-    int i;
-    void* rd;
-    void* wr;
-    if (gAsyncThread == 0 || gGfxDisabled != 0) {
-        return;
-    }
-    gAsyncActive = 0;
-    for (i = 0x40; i != 0; i--, j++) {
-        if (j->valid != 0) {
-            u32* cam;
-            gAsyncDone = 0;
-            gAsyncBusy = 0;
-            gAsyncRequest = 0;
-            gAsyncActive = 1;
-            cam = fn_800C5DD8();
-            for (i = 0; i < 12; i++) {
-                gAsyncSnapView[i] = cam[i];
-            }
-            gAsyncFovB = ((float*)cam)[0x10];
-            gAsyncFovA = ((float*)cam)[0xD];
-            fn_80008D7C();
-            GXFlush();
-            gAsyncFifo = GXGetGPFifo();
-            GXGetFifoPtrs(gAsyncFifo, &rd, &wr);
-            if (rd == wr) {
+    CoronaState* s = &lbl_8049F460;
+    CoronaSnap* snap = &s->snap;
+    DrawJob* j;
+    int n;
+    if (gAsyncThread != 0 && gGfxDisabled == 0) {
+        gAsyncActive = 0;
+        for (n = 0, j = s->jobs; n < 0x40; n++, j++) {
+            if (j->valid != 0) {
+                AsyncCamera* cam;
+                void* rd;
+                void* wr;
+                gAsyncDone = 0;
+                gAsyncBusy = 0;
+                gAsyncRequest = 0;
+                gAsyncActive = 1;
+                cam = fn_800C5DD8();
+                snap->view = cam->view;
+                snap->fovB = cam->fovB;
+                snap->fovA = cam->fovA;
                 fn_80008D7C();
-                fn_80009E44(0, 1);
-                fn_80009398(gAsyncFovA, 2);
-                fn_80009398(gAsyncFovB, 3);
-                fn_800098B8(gAsyncSnapView);
-                fn_800092CC();
-                GXGetProjectionv(gAsyncProj);
-                GXGetViewportv(gAsyncView);
-                fn_80008C78(gAsyncMisc);
-                for (i = 0; i < 0x40; i++) {
-                    if (gDrawJobs[i].valid != 0) {
-                        fn_80235114(&gDrawJobs[i]);
+                GXFlush();
+                gAsyncFifo = GXGetGPFifo();
+                GXGetFifoPtrs(gAsyncFifo, &rd, &wr);
+                if ((int)rd == (int)wr) {
+                    DrawJob* p;
+                    int i;
+                    fn_80008D7C();
+                    fn_80009E44(0, 1);
+                    fn_80009398(snap->fovA, 2);
+                    fn_80009398(snap->fovB, 3);
+                    fn_800098B8(&snap->view);
+                    fn_800092CC();
+                    GXGetProjectionv(s->proj);
+                    GXGetViewportv(s->viewport);
+                    fn_80008C78(s->misc);
+                    for (i = 0, p = s->jobs; i < 0x40; i++, p++) {
+                        if (p->valid != 0) {
+                            fn_80235114(p);
+                        }
                     }
+                    fn_80008D7C();
+                    gAsyncActive = 0;
+                    return;
                 }
-                fn_80008D7C();
-                gAsyncActive = 0;
+                GXSetBreakPtCallback((void*)fn_80234F88);
+                GXEnableBreakPt(wr);
                 return;
             }
-            GXSetBreakPtCallback((void*)fn_80234F88);
-            GXEnableBreakPt(wr);
-            return;
         }
     }
 }
