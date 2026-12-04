@@ -163,6 +163,7 @@ extern HostType gHostTypes[25];
 extern int gHostSounds[16];
 extern "C" void fn_802A770C(void);
 extern "C" int fn_800B84E4(int a, int b, int c);
+extern "C" int fn_800B7CBC(int a, int b);
 extern "C" int fn_800B7CE0(int a);
 extern "C" void* memset(void* p, int c, u32 n);
 extern "C" int SendMsg(int to, int msg, void* data);
@@ -587,7 +588,43 @@ bool HostResetFollowD(HostObj* owner) {
     return 1;
 }
 
-// TODO (not drafted yet, 0xE0 bytes at 0x8029F8F8): not analysed
+struct TargetRef {
+    u8  unk00[0x38];    // 0x00
+    int unk38;          // 0x38
+};
+
+// twin of u_802D8C7C ActorFollowTargetDetach__FP5Owner
+int fn_8029F8F8(HostObj* self)
+{
+    struct DetachMsg {
+        u8  unk00[4];               // 0x00
+        int unk04;                  // 0x04 follow target handle
+        int unk08;                  // 0x08 message id
+        u8  unk0c[0x20 - 0x0c];     // 0x0c
+    };
+
+    if (self == 0)
+        return 0;
+
+    self->ptr130->unk00 = 6;
+    fn_8029B3B0(self, 0x13e6b);
+    ConditionUpdateBit(self->conditions, 4, 1);
+    ConditionUpdateBit(self->conditions, 0x16, 1);
+    ConditionUpdateBit(self->conditions, 0x17, 1);
+
+    TargetRef* target = (TargetRef*)FollowGetTargetObj(self->conditions);
+    if (target != 0) {
+        int handle = fn_800B7CBC(self->handle38, target->unk38);
+        if (handle != -1) {
+            DetachMsg msg;
+            memset(&msg, 0, sizeof(msg));
+            msg.unk04 = handle;
+            msg.unk08 = 0x13e6b;
+            SendMsg(self->handle38, 0x1800, &msg);
+        }
+    }
+    return 1;
+}
 bool HostRideDone(HostObj* o) {
     if (o == 0) {
         return false;
@@ -694,7 +731,40 @@ bool HostResetFollow(HostObj* owner) {
     return 1;
 }
 
-// TODO (not drafted yet, 0xE4 bytes at 0x8029FD70): not analysed
+// twin of u_802D8C7C ActorFollowDetachTarget__FPv
+int fn_8029FD70(void* p)
+{
+    struct DetachMsg {
+        u8  unk00[4];               // 0x00
+        int unk04;                  // 0x04 follow target handle
+        int unk08;                  // 0x08 message id
+        u8  unk0c[0x20 - 0x0c];     // 0x0c
+    };
+
+    HostObj* self = (HostObj*)p;
+
+    if (self == 0)
+        return 0;
+
+    self->ptr130->unk00 = 4;
+    fn_8029B3B0(self, 0x13e6b);
+    ConditionUpdateBit(self->conditions, 4, 0);
+    ConditionUpdateBit(self->conditions, 0x16, 0);
+    ConditionUpdateBit(self->conditions, 0x17, 0);
+
+    TargetRef* target = (TargetRef*)FollowGetTargetObj(self->conditions);
+    if (target != 0) {
+        int handle = fn_800B84E4(self->handle38, target->unk38, 0);
+        if (handle != -1) {
+            DetachMsg msg;
+            memset(&msg, 0, sizeof(msg));
+            msg.unk04 = handle;
+            msg.unk08 = 0x13e6b;
+            SendMsg(self->handle38, 0x1800, &msg);
+        }
+    }
+    return 1;
+}
 // TODO (not drafted yet, 0x39C bytes at 0x8029FE54): not analysed
 // twin of u_802D8C7C ActorFollowBegin__FPv
 bool HostResetFollowC(HostObj* owner) {
@@ -928,7 +998,40 @@ bool HostResetFloatB(HostObj* o) {
     return true;
 }
 
-// TODO (not drafted yet, 0x138 bytes at 0x802A0BF4): not analysed
+// twin of u_802D8C7C FollowSearchTimerArm__FP5Owner
+u32 fn_802A0BF4(HostObj* owner)
+{
+    HostObj* self = (HostObj*)owner;
+    StateData* st;
+    int index;
+    TargetRef* target;
+
+    if (self == 0)
+        return 0;
+
+    st = self->ptr130;
+    self->i288 = 0;
+    st->unk00 = 8;
+    st->unk08 = 0;
+    st->unk10 = 0.0f;
+    ConditionUpdateBit(self->conditions, 4, 1);
+    ConditionUpdateBit(self->conditions, 3, 1);
+    ConditionUpdateBit(self->conditions, 0x17, 1);
+    ConditionSetBit(self->conditions, 0x2a, 1);
+    fn_8029B3B0(self, 0x73b1e248u);
+    if (self->i220 == 4)
+        self->i220 = 0;
+
+    index = fn_800B26B8(self);
+    if (index < 4 && fn_800B1EF4(self, index) == 0) {
+        fn_800B1F20(self, index);
+        fn_800B1AB8(self, index, -1.0f, 1);
+        fn_800B261C(self, index, (int*)&target);
+        if (target != 0)
+            fn_800C9FC0(self, (void*)target->unk38, 10000.0f);
+    }
+    return 1;
+}
 // TODO (not drafted yet, 0x528 bytes at 0x802A0D2C): not analysed
 bool HostReset(HostObj* o) {
     if (o == 0) {
