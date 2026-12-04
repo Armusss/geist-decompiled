@@ -1444,15 +1444,14 @@ void PlayerGunHeldTypeCallback(void* p) {
 
 // 0x8013A02C: one-time init, then runs the held type's "start" callback (table +0x04).
 void PlayerGunHeldTypeBegin(void* p, int arg) {
-    HeldTypeEntry* e;
+    Actor* actor = (Actor*)p;
 
     if (lbl_804D4D04 == 0) {
         lbl_804D4D00 = 0;
         lbl_804D4D04 = 1;
     }
-    e = &lbl_803A07D8[((Actor*)p)->type];
-    if (e->begin) {
-        e->begin(p, arg);
+    if (lbl_803A07D8[actor->type].begin) {
+        lbl_803A07D8[actor->type].begin(actor, arg);
     }
 }
 
