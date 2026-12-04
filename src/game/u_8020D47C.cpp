@@ -1563,34 +1563,23 @@ void PossessSelectGunBusy(PossessSelectActor* obj)
 // empty. Name and field meaning are guesses.
 void PossessSelectEnterHostSlot(PlayerSelectObj* obj)
 {
-    Actor* host;
     HostPossessInfo* info;
-    int index;
-    unsigned int flag;
-    int player;
-    int kind;
-
-    player = PlayerInHost((Actor*)obj);
-    host = (Actor*)obj->unk26E8;
-    index = obj->unk73C;
-    flag = 0;
-    kind = host->unk38 >> 24;
-    if (kind == 0x13) {
-        info = (HostPossessInfo*)fn_800A384C(host);
-        if (HasCondition((unsigned char*)host + 0x270, 0xB) != 0)
-            flag = 1;
+    int idx = PlayerInHost((Actor*)obj);
+    Actor* t = (Actor*)obj->unk26E8;
+    int v = obj->unk73C;
+    int ride = 0;
+    if ((int)((unsigned int)t->unk38 >> 24) == 0x13) {
+        info = (HostPossessInfo*)fn_800A384C(t);
+        if (HasCondition((unsigned char*)t + 0x270, 0xB) != 0) {
+            ride = 1;
+        }
     }
-    {
-        HostPossessInfo* slotInfo = (HostPossessInfo*)obj->unk26C4[player];
-
-        obj->unk98 = fn_800A1BC8(info->unk14, info->unk18,
-                                  lbl_803BB9E0.selectValue[index], flag, 0);
-        obj->unk8C = (int)PossessSelectEventDispatch;
-        obj->unkA4 = 0x59;
-        obj->unkF0 = fn_800A1BC8(slotInfo->unk14, slotInfo->unk1C,
-                                  lbl_803BB9E0.selectValue[index], 0, 0);
-        obj->unkFC = 0x59;
-    }
+    obj->unk98 = fn_800A1BC8(info->unk14, info->unk18, lbl_803BB9E0.selectValue[v], ride, 0);
+    obj->unk8C = (int)PossessSelectEventDispatch;
+    obj->unkA4 = 0x59;
+    HostPossessInfo* info2 = (HostPossessInfo*)obj->unk26C4[idx];
+    obj->unkF0 = fn_800A1BC8(info2->unk14, info2->unk1C, lbl_803BB9E0.selectValue[v], 0, 0);
+    obj->unkFC = 0x59;
     {
         PossessTextQuery q;
 
