@@ -6,23 +6,13 @@
 // Shot messages (ShotMsg), the shatter spawn (ShotFire), shard clipping/physics/drawing and the per-id
 // message handler. Names are descriptive guesses; unmatched against retail so far.
 
-#include "game/string.h"
+#include "game/bufarray.h"
 
 typedef unsigned long u32;
 typedef unsigned short u16;
 typedef unsigned char u8;
 
 #define NULL 0
-
-// Growable pointer array (Buffer-derived container with a virtual destructor).
-class PtrArray {
-public:
-    virtual ~PtrArray();    // vtable pointer at 0x00
-    int unk04;              // 0x04
-    u32 bytes;              // 0x08: used size in bytes
-    char* data;             // 0x0C
-    int unk10;              // 0x10
-};
 
 struct Vec3 {
     float x, y, z;
@@ -50,7 +40,6 @@ extern "C" {
 void* VAlloc(int size);
 void VFree(void* p);
 extern unsigned char __upper_map[256];
-void fn_8028BA9C(PtrArray* a);
 float fn_802A2080(void);
 void fn_80026660(int msg, void* fn, int arg);
 int fn_800F1138(int a, void* pos, void* fn, void* arg);
@@ -66,7 +55,10 @@ void fn_8013A2E8(void);
 int FxFind(const char* name);
 int AssetFind(u32 a, u32 b);
 
-extern PtrArray* gShardArray;   // 0x804D544C
+// The live shard pools: vtables 0x803BDA34 (BufferArray<ShardPool*>) and 0x803BDA54 (BufferPtrArray<ShardPool>).
+struct ShardPool;
+typedef BufferPtrArray<ShardPool> ShardList;
+extern ShardList* gShardArray;  // 0x804D544C
 extern int gShardInit;          // 0x804D5448
 extern float gShardZero;        // 0x804D9848
 extern float gShardOne;         // 0x804D9838
@@ -271,7 +263,7 @@ int ShotFire(Actor* actor, int texA, int texB, float fA, float fB, Vec3* box, Mt
     if (pool == NULL) {
         return 0;
     }
-    *(char**)((Buffer*)gShardArray)->Insert((char*)(gShardArray->data + gShardArray->bytes), 4) = pool;
+    *(char**)gShardArray->Insert((char*)gShardArray->End(), 4) = pool;
     handle = (gShardInit & 0xFFFFFF) | 0xD000000;
     gShardInit++;
     if (fn_802A1D04() == 0) {
@@ -500,9 +492,9 @@ int ShardClip(char* shard, float* rect) {
 // Deletes every shard and then the shard array.
 // ShardArrayShutdown
 void fn_80233848(void) {
-    while (gShardArray->bytes >> 2 != 0) {
-        VFree(*(void**)gShardArray->data);
-        ((Buffer*)gShardArray)->Erase((char*)gShardArray->data, 4);
+    while (gShardArray->Count() != 0) {
+        VFree(*(void**)gShardArray->Begin());
+        gShardArray->Erase((char*)gShardArray->Begin(), 4);
     }
     delete gShardArray;
 }
@@ -529,7 +521,7 @@ int ShardMsg(u32 id, int msg, int* m);
 void fn_80233928(void) {
     void** it;
     float zero = gShardZero;
-    for (it = (void**)gShardArray->data; it != (void**)(gShardArray->data + gShardArray->bytes);
+    for (it = (void**)gShardArray->Begin(); it != (void**)gShardArray->End();
          it++) {
         ShardPool* p = (ShardPool*)*it;
         if (zero < p->life && (gGfxDisabled == 0 || (p->flags & 1) == 0)) {
@@ -547,10 +539,10 @@ void fn_80233928(void) {
 // Ages every glass pool by dt and frees the ones that ran out or finished.
 // ShardPoolsUpdate
 void fn_80233A20(float dt) {
-    void** it = (void**)gShardArray->data;
+    void** it = (void**)gShardArray->Begin();
     float scaled = dt * fn_802A2080();
     float zero = gShardZero;
-    while (it != (void**)(gShardArray->data + gShardArray->bytes)) {
+    while (it != (void**)gShardArray->End()) {
         ShardPool* p = (ShardPool*)*it;
         float step = scaled;
         if ((p->flags & 0x20000) != 0) {
@@ -565,7 +557,7 @@ void fn_80233A20(float dt) {
             }
             fn_8021284C(*(int*)((char*)p + 0x38));
             VFree(*it);
-            ((Buffer*)gShardArray)->Erase((char*)it, 4);
+            gShardArray->Erase((char*)it, 4);
         } else {
             it++;
         }
@@ -585,19 +577,15 @@ void fn_80233B60(void) {
 // Creates the shard array and registers its message handler.
 // ShardArrayInit
 void fn_80233C30(void) {
-    PtrArray* a = (PtrArray*)VAlloc(0x14);
-    if (a != NULL) {
-        fn_8028BA9C(a);
-    }
-    gShardArray = a;
+    gShardArray = new ShardList;
     fn_80026660(0xD, (void*)ShardMsg, 0);
 }
 
 // Message handler registered for type 0xD: finds the pool whose handle matches `id` and
 // answers like ShotMsg.
 int ShardMsg(u32 id, int msg, int* m) {
-    void** it = (void**)gShardArray->data;
-    void** end = (void**)(gShardArray->data + gShardArray->bytes);
+    void** it = (void**)gShardArray->Begin();
+    void** end = (void**)gShardArray->End();
     int* shot;
     float one;
     int found = 0;
