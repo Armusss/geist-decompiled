@@ -158,9 +158,9 @@ static inline void PlayerWeaponQueryName(int* out, void* host, u32 hash)
 // One 0x48-byte row of the held-item state table: three state callbacks, then
 // per-state data.
 struct PlayerSlotEntry {
-    void (*callback0)(void);            // 0x0
-    void (*callback4)(void);            // 0x4
-    void (*callback)(void);             // 0x8
+    void (*callback0)(PlayerObj*);            // 0x0
+    void (*callback4)(PlayerObj*);            // 0x4
+    void (*callback)(PlayerObj*);             // 0x8
     s32 anims[14];                      // 0xc, per host index
     s32 value44;                        // 0x44
 };
@@ -1576,12 +1576,9 @@ s32 PlayerHeldSlotField44(PlayerObj* p)
 // 0x801F1434: calls the callback at 0x8 of the same table entry, if any.
 void PlayerHeldSlotDispatchCallback(PlayerObj* p)
 {
-    PlayerSlotEntry* entry = &lbl_803B9378[p->field7a4];
-    void (*callback)(void);
-
-    callback = entry->callback;
-    if (callback != 0)
-        callback();
+    if (lbl_803B9378[p->field7a4].callback != 0) {
+        lbl_803B9378[p->field7a4].callback(p);
+    }
 }
 
 // 0x801F1478: advances the held-item effect value at 0x800 by the frame delta,
@@ -1591,39 +1588,32 @@ void PlayerHeldSlotDispatchCallback(PlayerObj* p)
 
 void PlayerUpdateHeldEffectDelta(PlayerObj* p, float dt)
 {
-    float* value = (float*)&p->field800;
-    PlayerSlotEntry* entry;
-    void (*callback)(void);
-    float v;
+    float& aim = *(float*)&p->field800;
 
     if (p->field7a4 == 5) {
-        if (*value < 1.0f)
-            *value = 0.0005f * dt + *value;
-        v = *value;
-        *value = (v < 1.0f) ? v : 1.0f;
+        if (aim < 1.0f) {
+            aim = 0.0005f * dt + aim;
+        }
+        aim = aim < 1.0f ? aim : 1.0f;
     } else {
-        if (*value > 0.0f)
-            *value = *value - 0.001f * dt;
-        v = *value;
-        *value = (v <= 0.0f) ? 0.0f : v;
+        if (aim > 0.0f) {
+            aim = -(0.001f * dt - aim);
+        }
+        aim = aim > 0.0f ? aim : 0.0f;
     }
 
-    entry = &lbl_803B9378[p->field7a4];
-    callback = entry->callback4;
-    if (callback != 0)
-        callback();
+    if (lbl_803B9378[p->field7a4].callback4 != 0) {
+        lbl_803B9378[p->field7a4].callback4(p);
+    }
 }
 
 // 0x801F153C: runs the state's first callback from the same 0x48-byte table
 // slot, if there is one. Names are descriptive guesses.
 void PlayerHeldSlotCallback0(PlayerObj* p)
 {
-    PlayerSlotEntry* entry = &lbl_803B9378[p->field7a4];
-    void (*callback)(void);
-
-    callback = entry->callback0;
-    if (callback != 0)
-        callback();
+    if (lbl_803B9378[p->field7a4].callback0 != 0) {
+        lbl_803B9378[p->field7a4].callback0(p);
+    }
 }
 
 // Resolves the 16 asset handles the player gun code looks up by name hash.
