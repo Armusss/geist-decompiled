@@ -235,8 +235,9 @@ inline void QueryNameOut(int* out, int target, unsigned long hash) {
     *out = *(int*)&q.result;
 }
 
-inline u32* PlayerStateAnim(Player* p, int state) {
-    return &gPlayerStates[state].anims[p->animVariant];
+// Address of one entry of a state's animation-hash row.
+inline u32* StateAnimEntry(u32* anims, int variant) {
+    return &anims[variant];
 }
 
 void fn_80187370(Player* p) {
@@ -259,7 +260,7 @@ void fn_801873D8(Player* p) {
     PlayerResetGunTimer(p);
     HostAction((Actor*)p);
     host = PlayerInHost((Actor*)p);
-    anim = PlayerStateAnim(p, 24);
+    anim = StateAnimEntry(gPlayerStates[24].anims, p->animVariant);
     p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, *anim, 0, 0);
     p->animLoop = 0x50;
     if (p->bone == -1) {
@@ -323,7 +324,7 @@ void fn_80187698(Player* p, float dt) {
 
 void fn_80187878(Player* p) {
     int host = PlayerInHost((Actor*)p);
-    u32* anim = PlayerStateAnim(p, 16);
+    u32* anim = StateAnimEntry(gPlayerStates[16].anims, p->animVariant);
     p->unk1CD4 = 500.0f;
     p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, *anim, 0, 0);
     p->animDone = (void*)fn_8018ABFC;
@@ -357,7 +358,7 @@ void fn_801879BC(Player* p) {
             if (HasCondition(link->conds, 11)) {
                 blend = 1;
             }
-            anim = PlayerStateAnim(p, 21);
+            anim = StateAnimEntry(gPlayerStates[21].anims, p->animVariant);
             p->anim = fn_800A1BC8(m->model, m->animSet, *anim, blend, 0);
             p->anim2 = fn_800A1BC8(m->model, m->animSet2, *anim, blend, 0);
         }
@@ -385,11 +386,6 @@ void fn_80187AE0(Player* p, float dt) {
     }
     PlayerInHost((Actor*)p);
     PlayerGunInput(p);
-}
-
-// Address of one entry of a state's animation-hash row.
-inline u32* StateAnimEntry(u32* anims, int variant) {
-    return &anims[variant];
 }
 
 // The linked host's animation set and whether it is in condition 11 (only for a host of kind 0x13).
@@ -564,8 +560,9 @@ void fn_801885AC(Player* p) {
     }
     {
         int host = PlayerInHost((Actor*)p);
-        u32* anim = PlayerStateAnim(p, 17);
-        p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, *anim, blend, 0);
+        HostModel* h = p->hosts[host];
+        u32* anim = StateAnimEntry(gPlayerStates[17].anims, p->animVariant);
+        p->anim = fn_800A1BC8(h->model, h->animSet, *anim, blend, 0);
         p->animDone = (void*)fn_8018ABFC;
         p->animLoop = 1;
         p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, *anim, 0, 0);
@@ -606,7 +603,7 @@ void fn_8018886C(Player* p) {
     fn_80050EB0(p);
     {
         int host = PlayerInHost((Actor*)p);
-        u32* anim = PlayerStateAnim(p, 13);
+        u32* anim = StateAnimEntry(gPlayerStates[13].anims, p->animVariant);
         p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, *anim, 0, 0);
         p->animLoop = 0x50;
         p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, *anim, 1, 0);
@@ -637,7 +634,7 @@ void fn_80188BE0(Player* p) {
     Fn800F7F5C(a, b, 0xBC78F550, fn_800498D0(p), p->unk1D04, p->unk14FC);
     {
         int host = PlayerInHost((Actor*)p);
-        u32* anim = PlayerStateAnim(p, 11);
+        u32* anim = StateAnimEntry(gPlayerStates[11].anims, p->animVariant);
         p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, *anim, 0, 0);
         p->animDone = (void*)fn_8018ABFC;
         p->animLoop = 0x11;
@@ -663,7 +660,7 @@ void fn_80188F38(Player* p) {
     Fn800F7F5C(a, b, 0x8FDD7599, fn_800498D0(p), p->unk1D04, p->unk14FC);
     {
         int host = PlayerInHost((Actor*)p);
-        u32* anim = PlayerStateAnim(p, 10);
+        u32* anim = StateAnimEntry(gPlayerStates[10].anims, p->animVariant);
         p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, *anim, 0, 0);
         p->animDone = (void*)fn_8018ABFC;
         p->animLoop = 0x11;
@@ -722,7 +719,7 @@ void fn_80189598(Player* p) {
     }
     {
         int host = PlayerInHost((Actor*)p);
-        u32* anim = PlayerStateAnim(p, 8);
+        u32* anim = StateAnimEntry(gPlayerStates[8].anims, p->animVariant);
         p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, *anim, blend, 0);
         p->animDone = (void*)fn_8018ABFC;
         p->animLoop = 1;
@@ -750,7 +747,7 @@ void fn_801896A0(Player* p, float dt) {
 
 void fn_80189880(Player* p) {
     int host = PlayerInHost((Actor*)p);
-    u32* anim = PlayerStateAnim(p, 5);
+    u32* anim = StateAnimEntry(gPlayerStates[5].anims, p->animVariant);
     p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, *anim, 0, 0);
     p->animDone = (void*)fn_8018ABFC;
     p->animLoop = 1;
@@ -812,7 +809,7 @@ void fn_80189940(Player* p, float dt) {
 
 void fn_80189D54(Player* p) {
     int host = PlayerInHost((Actor*)p);
-    u32* anim = PlayerStateAnim(p, 3);
+    u32* anim = StateAnimEntry(gPlayerStates[3].anims, p->animVariant);
     p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, *anim, 0, 0);
     p->animDone = (void*)fn_8018ABFC;
     p->animLoop = 1;
