@@ -387,30 +387,44 @@ void fn_80187AE0(Player* p, float dt) {
     PlayerGunInput(p);
 }
 
+// Address of one entry of a state's animation-hash row.
+inline u32* StateAnimEntry(u32* anims, int variant) {
+    return &anims[variant];
+}
+
+// The linked host's animation set and whether it is in condition 11 (only for a host of kind 0x13).
+inline void LinkHostSet(LinkObj* link, HostModel** m, int* blend) {
+    if ((int)(link->handle >> 24) == 0x13) {
+        *m = fn_800A384C(link);
+        if (HasCondition(link->conds, 11)) {
+            *blend = 1;
+        }
+    }
+}
+
+// twin of u_800E7E20 fn_800E81E8
 void fn_80187CB4(Player* p) {
-    int host = PlayerInHost((Actor*)p);
-    u32* anim = PlayerStateAnim(p, 20);
+    int idx = PlayerInHost((Actor*)p);
+    int v = p->animVariant;
     p->unk78 = 0;
     p->flags50 &= ~0x20000;
-    p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, *anim, 0, 0);
+    p->anim = fn_800A1BC8(p->hosts[idx]->model, p->hosts[idx]->animSet, gPlayerStates[20].anims[v], 0, 0);
     p->animDone = (void*)fn_8018ABFC;
     p->animLoop = 1;
-    p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, *anim, 0, 0);
+    p->anim2 = fn_800A1BC8(p->hosts[idx]->model, p->hosts[idx]->animSet2, gPlayerStates[20].anims[v], 0, 0);
     p->animLoop2 = 1;
-    {
-        QueryMsg q;
-        q.hash = 0x08783452;
-        SendMsg(p->unk26E4->handle, 0x41E, &q);
-        if (*(int*)&q.result != 0) {
-            PlayerSetHeldSlotIndex(p, 0);
-            if (p->anim == -1) {
-                PlayerSetActionMode(p, 1);
-            }
-        } else {
-            PlayerSetHeldSlotIndex(p, 1);
-            if (p->anim == -1) {
-                PlayerSetActionMode(p, 3);
-            }
+    QueryMsg m;
+    m.hash = 0x8783452;
+    SendMsg(p->unk26E4->handle, 0x41E, &m);
+    if (*(int*)&m.result != 0) {
+        PlayerSetHeldSlotIndex(p, 0);
+        if (p->anim == -1) {
+            PlayerSetActionMode(p, 1);
+        }
+    } else {
+        PlayerSetHeldSlotIndex(p, 1);
+        if (p->anim == -1) {
+            PlayerSetActionMode(p, 3);
         }
     }
 }
@@ -426,35 +440,28 @@ void fn_80187E24(Player* p) {
     }
 }
 
-void fn_80187E80(Player* p) {
-    int blend = 0;
-    LinkObj* link = p->link;
-    HostModel* m;
-    int host;
+// twin of u_800E7E20 fn_800E83B4
+void fn_80187E80(Player* raw) {
     u32* anim;
-
-    if ((int)(link->handle >> 24) == 0x13) {
-        m = fn_800A384C(link);
-        if (HasCondition(link->conds, 11)) {
-            blend = 1;
-        }
-    }
+    HostModel* m;
+    int blend = 0;
+    int host;
+    LinkHostSet(((Player*)raw)->link, &m, &blend);
+    Player* p = (Player*)raw;
     host = PlayerInHost((Actor*)p);
-    anim = PlayerStateAnim(p, 19);
+    anim = StateAnimEntry(gPlayerStates[19].anims, p->animVariant);
     p->anim = fn_800A1BC8(m->model, m->animSet, *anim, blend, 0);
     p->animDone = (void*)fn_8018ABFC;
     p->animLoop = 0x19;
     p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, *anim, 0, 0);
     p->animLoop2 = 0x19;
-    {
-        QueryMsg q;
-        q.hash = 0x08783452;
-        SendMsg(p->link->handle, 0x41E, &q);
-        if (*(int*)&q.result != 0) {
-            PlayerSetHeldSlotIndex(p, 0);
-        } else {
-            PlayerSetHeldSlotIndex(p, 1);
-        }
+    QueryMsg q;
+    q.hash = 0x08783452;
+    SendMsg(p->link->handle, 0x41E, &q);
+    if (*(int*)&q.result != 0) {
+        PlayerSetHeldSlotIndex(p, 0);
+    } else {
+        PlayerSetHeldSlotIndex(p, 1);
     }
 }
 
@@ -471,35 +478,38 @@ void fn_8018800C(Player* p) {
     PlayerSetValue4(&p->state, 0x13);
 }
 
-void fn_80188068(Player* p) {
-    int host = PlayerInHost((Actor*)p);
-    LinkObj* link = p->link;
-    int variant = p->animVariant;
-    int blend = 0;
+// twin of u_800E7E20 fn_800E859C
+void fn_80188068(Player* raw) {
+    Player* p = (Player*)raw;
+    LinkObj* link;
     HostModel* m;
+    int host;
+    int variant;
+    int blend;
     u32* anim;
-
+    host = PlayerInHost((Actor*)p);
+    link = p->link;
+    variant = p->animVariant;
+    blend = 0;
     if ((int)(link->handle >> 24) == 0x13) {
         m = fn_800A384C(link);
         if (HasCondition(link->conds, 11)) {
             blend = 1;
         }
     }
-    anim = &gPlayerStates[18].anims[variant];
+    anim = StateAnimEntry(gPlayerStates[18].anims, variant);
     p->anim = fn_800A1BC8(m->model, m->animSet, *anim, blend, 0);
     p->animDone = (void*)fn_8018ABFC;
     p->animLoop = 0x59;
     p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, *anim, 0, 0);
     p->animLoop2 = 0x59;
-    {
-        QueryMsg q;
-        q.hash = 0x08783452;
-        SendMsg(p->link->handle, 0x41E, &q);
-        if (*(int*)&q.result != 0) {
-            PlayerSetHeldSlotIndex(p, 0);
-        } else {
-            PlayerSetHeldSlotIndex(p, 1);
-        }
+    QueryMsg q;
+    q.hash = 0x08783452;
+    SendMsg(p->link->handle, 0x41E, &q);
+    if (*(int*)&q.result != 0) {
+        PlayerSetHeldSlotIndex(p, 0);
+    } else {
+        PlayerSetHeldSlotIndex(p, 1);
     }
 }
 
@@ -674,19 +684,19 @@ void fn_80189124(Player* p, float dt) {
     PlayerSetValue4(&p->state, 1);
 }
 
+// twin of u_80136884 PlayerGunIdleEffectStart__FPv
 void fn_801892C4(Player* p) {
-    int v;
-    QueryNameOut(&v, p->handle, 0xDFF3097A);
-    {
-        int host = PlayerInHost((Actor*)p);
-        u32* anim = PlayerStateAnim(p, 9);
-        p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, *anim, 0, 0);
-        p->animDone = (void*)fn_8018ABFC;
-        p->animLoop = 0x10;
-        p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, *anim, 0, 0);
-        p->animLoop2 = 0x10;
-    }
-    lbl_804D3054 = fn_800F7994(v, 0x9D1C245C);
+    int id;
+    Player* a = (Player*)p;
+    QueryNameOut(&id, a->handle, 0xDFF3097A);
+    int idx = PlayerInHost((Actor*)a);
+    int v = a->animVariant;
+    a->anim = fn_800A1BC8(a->hosts[idx]->model, a->hosts[idx]->animSet, gPlayerStates[9].anims[v], 0, 0);
+    a->animDone = (void*)fn_8018ABFC;
+    a->animLoop = 0x10;
+    a->anim2 = fn_800A1BC8(a->hosts[idx]->model, a->hosts[idx]->animSet2, gPlayerStates[9].anims[v], 0, 0);
+    a->animLoop2 = 0x10;
+    lbl_804D3054 = fn_800F7994(id, 0x9D1C245C);
     FxStart(lbl_804D3054, 0, 0);
 }
 
@@ -824,19 +834,19 @@ void fn_80189F40(Player* p, float dt) {
     PlayerSetValue4(&p->state, 3);
 }
 
+// twin of u_80136884 PlayerGunStartWeaponFx__FPv
 void fn_8018A0E0(Player* p) {
-    int v;
-    QueryNameOut(&v, p->handle, 0xDFF3097A);
-    {
-        int host = PlayerInHost((Actor*)p);
-        u32* anim = PlayerStateAnim(p, 2);
-        p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, *anim, 0, 0);
-        p->animLoop = 0x10;
-        p->animDone = (void*)fn_8018ABFC;
-        p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, *anim, 0, 0);
-        p->animLoop2 = 0x10;
-    }
-    lbl_804D3050 = fn_800F7994(v, 0xAFEF562B);
+    int id;
+    Player* a = (Player*)p;
+    QueryNameOut(&id, a->handle, 0xDFF3097A);
+    int idx = PlayerInHost((Actor*)a);
+    int v = a->animVariant;
+    a->anim = fn_800A1BC8(a->hosts[idx]->model, a->hosts[idx]->animSet, gPlayerStates[2].anims[v], 0, 0);
+    a->animLoop = 0x10;
+    a->animDone = (void*)fn_8018ABFC;
+    a->anim2 = fn_800A1BC8(a->hosts[idx]->model, a->hosts[idx]->animSet2, gPlayerStates[2].anims[v], 0, 0);
+    a->animLoop2 = 0x10;
+    lbl_804D3050 = fn_800F7994(id, 0xAFEF562B);
     FxStart(lbl_804D3050, 0, 0);
 }
 
@@ -885,12 +895,16 @@ void fn_8018A220(Player* p, float dt) {
     }
 }
 
+// twin of u_80192AC4 fn_801954D4
 void fn_8018A604(Player* p) {
-    int host = PlayerInHost((Actor*)p);
-    u32* anim = PlayerStateAnim(p, 1);
-    p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, *anim, 0, 0);
+    int slot = PlayerInHost((Actor*)p);
+    int kind = p->animVariant;
+
+    p->anim = fn_800A1BC8(p->hosts[slot]->model, p->hosts[slot]->animSet,
+                             gPlayerStates[1].anims[kind], 0, 0);
     p->animLoop = 1;
-    p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, *anim, 0, 0);
+    p->anim2 = fn_800A1BC8(p->hosts[slot]->model, p->hosts[slot]->animSet2,
+                             gPlayerStates[1].anims[kind], 0, 0);
     p->animDone2 = (void*)fn_8018ABFC;
     p->animLoop2 = 1;
     p->unk7D0 = 0;

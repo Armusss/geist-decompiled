@@ -1426,11 +1426,26 @@ struct PossessSelectHost {
 
 // Query payload for message 0x41E: the second word is the hash of the property
 // being asked about; the receiver fills the embedded String with the answer.
+// Plain 0x20-byte action query sent before an event is handled.
+struct PossessActionQuery {
+    int unk00;                             // 0x00
+    int event;                             // 0x04
+    int unk08;                             // 0x08
+    int handle;                            // 0x0C
+    int unk10[4];                          // 0x10
+};
+
+struct PossessTextReply {
+    String s;
+    int pad0C;
+    int pad10;
+};
+
 struct PossessTextQuery {
     int unk00;                             // 0x00
     unsigned int hash;                     // 0x04
     int unk08;                             // 0x08
-    String text;                           // 0x0C
+    PossessTextReply text;                           // 0x0C
     // First word of the reply block (the host overwrites the start of the block).
     int answer() { return *(int*)&text; }
 };
@@ -1486,35 +1501,43 @@ void PossessSelectGunRecover(PossessSelectActor* obj)
 // durations, then asks the possessed host for the 0x08783452 property and picks
 // the held-slot index from whether the answer is empty. Name and field meaning
 // are guesses.
+// Address of one entry of a state's animation-hash row.
+inline unsigned int* PossessAnimEntry(unsigned int* anims, int variant)
+{
+    return &anims[variant];
+}
+
+// The linked host's possess info and whether it is in condition 11 (only for a host of kind 0x13).
+inline void PossessLinkHostSet(Actor* link, HostPossessInfo** m, int* blend)
+{
+    if ((int)((unsigned int)link->unk38 >> 24) == 0x13) {
+        *m = (HostPossessInfo*)fn_800A384C(link);
+        if (HasCondition((unsigned char*)link + 0x270, 11) != 0)
+            *blend = 1;
+    }
+}
+
 void PossessSelectEnterHostQuery(PlayerSelectObj* obj)
 {
-    Actor* host = (Actor*)obj->unk26E8;
-    HostPossessInfo* info;
-    unsigned int flag = 0;
-
-    if (((unsigned int)host->unk38 >> 24) == 0x13) {
-        info = (HostPossessInfo*)fn_800A384C(host);
-        if (HasCondition((unsigned char*)host + 0x270, 0xB) != 0)
-            flag = 1;
-    }
-    PlayerInHost((Actor*)obj);
-    {
-        int index = obj->unk73C;
-
-        obj->unk98 = fn_800A1BC8(info->unk14, info->unk18,
-                                  lbl_803BB9E0.hostValue[index], flag, 0);
-        obj->unk8C = (int)PossessSelectEventDispatch;
-        obj->unkA4 = 0x19;
-        obj->unkF0 = fn_800A1BC8(info->unk14, info->unk1C,
-                                  lbl_803BB9E0.hostValue[index], 0, 0);
-        obj->unkFC = 0x19;
-    }
+    unsigned int* anim;
+    HostPossessInfo* m;
+    int blend = 0;
+    int host;
+    PossessLinkHostSet((Actor*)obj->unk26E8, &m, &blend);
+    host = PlayerInHost((Actor*)obj);
+    anim = PossessAnimEntry(lbl_803BB9E0.hostValue, obj->unk73C);
+    obj->unk98 = fn_800A1BC8(m->unk14, m->unk18, *anim, blend, 0);
+    obj->unk8C = (int)PossessSelectEventDispatch;
+    obj->unkA4 = 0x19;
+    obj->unkF0 = fn_800A1BC8(((HostPossessInfo*)obj->unk26C4[host])->unk14,
+                              ((HostPossessInfo*)obj->unk26C4[host])->unk1C, *anim, 0, 0);
+    obj->unkFC = 0x19;
     {
         PossessTextQuery q;
 
         q.hash = 0x08783452;
         SendMsg(((PossessSelectHost*)(void*)obj->unk26E8)->unk38, 0x41E, &q);
-        if (q.text.unk04 != 0)
+        if (q.answer() != 0)
             PlayerSetHeldSlotIndex(obj, 0);
         else
             PlayerSetHeldSlotIndex(obj, 1);
@@ -1549,40 +1572,29 @@ void PossessSelectGunBusy(PossessSelectActor* obj)
 // empty. Name and field meaning are guesses.
 void PossessSelectEnterHostSlot(PlayerSelectObj* obj)
 {
-    Actor* host;
     HostPossessInfo* info;
-    int index;
-    unsigned int flag;
-    int player;
-    int kind;
-
-    player = PlayerInHost((Actor*)obj);
-    host = (Actor*)obj->unk26E8;
-    index = obj->unk73C;
-    flag = 0;
-    kind = host->unk38 >> 24;
-    if (kind == 0x13) {
-        info = (HostPossessInfo*)fn_800A384C(host);
-        if (HasCondition((unsigned char*)host + 0x270, 0xB) != 0)
-            flag = 1;
+    int idx = PlayerInHost((Actor*)obj);
+    Actor* t = (Actor*)obj->unk26E8;
+    int v = obj->unk73C;
+    int ride = 0;
+    if ((int)((unsigned int)t->unk38 >> 24) == 0x13) {
+        info = (HostPossessInfo*)fn_800A384C(t);
+        if (HasCondition((unsigned char*)t + 0x270, 0xB) != 0) {
+            ride = 1;
+        }
     }
-    {
-        HostPossessInfo* slotInfo = (HostPossessInfo*)obj->unk26C4[player];
-
-        obj->unk98 = fn_800A1BC8(info->unk14, info->unk18,
-                                  lbl_803BB9E0.selectValue[index], flag, 0);
-        obj->unk8C = (int)PossessSelectEventDispatch;
-        obj->unkA4 = 0x59;
-        obj->unkF0 = fn_800A1BC8(slotInfo->unk14, slotInfo->unk1C,
-                                  lbl_803BB9E0.selectValue[index], 0, 0);
-        obj->unkFC = 0x59;
-    }
+    obj->unk98 = fn_800A1BC8(info->unk14, info->unk18, lbl_803BB9E0.selectValue[v], ride, 0);
+    obj->unk8C = (int)PossessSelectEventDispatch;
+    obj->unkA4 = 0x59;
+    HostPossessInfo* info2 = (HostPossessInfo*)obj->unk26C4[idx];
+    obj->unkF0 = fn_800A1BC8(info2->unk14, info2->unk1C, lbl_803BB9E0.selectValue[v], 0, 0);
+    obj->unkFC = 0x59;
     {
         PossessTextQuery q;
 
         q.hash = 0x08783452;
         SendMsg(((PossessSelectHost*)(void*)obj->unk26E8)->unk38, 0x41E, &q);
-        if (q.text.unk04 != 0)
+        if (q.answer() != 0)
             PlayerSetHeldSlotIndex(obj, 0);
         else
             PlayerSetHeldSlotIndex(obj, 1);
@@ -1958,69 +1970,59 @@ struct PossessEventObj {
 // for its state-name value, then reports the possession event with those
 // values and drives the value block. Name, signature and field meaning are
 // guesses.
+// Requests a name through message 0x41E; the receiver leaves it in the first word of the reply.
+inline void PossessQueryText(int* out, int target, unsigned int hash)
+{
+    PossessTextQuery q;
+
+    q.hash = hash;
+    *(int*)&q.text = 0;
+    q.unk08 = 0;
+    SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.text;
+}
+
 int PossessSelectEventDispatch(int event, void* self)
 {
     PossessEventObj* obj = (PossessEventObj*)self;
     PossessSelectHost* host;
     int first;
     int second;
-    int status;
-    int state;
+    PossessActionQuery status;
+    int h = ((PossessEventObj*)self)->unk038;
 
-    if (fn_800C5210(obj->unk038, 0xC06, &status) == 1) {
+    status.handle = h;
+    status.event = event;
+    if (fn_800C5210(h, 0xC06, &status) == 1) {
         return 0;
     }
 
-    {
-        PossessTextQuery q;
-
-        q.hash = 0x2DA8293C;
-        q.unk08 = 0;
-        *(int*)&q.text = 0;
-        SendMsg(obj->unk038, 0x41E, &q);
-        first = *(int*)&q.text;
-    }
-    {
-        PossessTextQuery q;
-
-        q.hash = 0xDFF3097A;
-        q.unk08 = 0;
-        *(int*)&q.text = 0;
-        SendMsg(obj->unk038, 0x41E, &q);
-        second = *(int*)&q.text;
-    }
+    PossessQueryText(&first, obj->unk038, 0x2DA8293C);
+    PossessQueryText(&second, obj->unk038, 0xDFF3097A);
 
     switch (event) {
     case 0x1B83833F:
-        state = obj->unk7A4;
-        if (state == 5) {
-            if (Fn800F7DEC(first, second, 0x20EE36, fn_800498D0(obj), 0) !=
-                0x4A3E183) {
+        if (obj->unk7A4 == 5) {
+            if (Fn800F7DEC(first, second, 0x20EE36, fn_800498D0(obj), 0) != 0x4A3E183) {
                 PlayerSetHeldSlotMode(obj, 3);
-                return 0;
+            } else {
+                PlayerSetActionMode(obj, obj->unk7A8);
             }
-            PlayerSetActionMode(obj, obj->unk7A8);
-            return 0;
-        }
-        if (state == 8) {
-            if (Fn800F7DEC(first, second, 0xF829DB93, fn_800498D0(obj), 0) !=
-                0x4A3E183) {
+        } else if (obj->unk7A4 == 8) {
+            if (Fn800F7DEC(first, second, 0xF829DB93, fn_800498D0(obj), 0) != 0x4A3E183) {
                 PlayerSetHeldSlotMode(obj, 3);
-                return 0;
+            } else {
+                PlayerSetActionMode(obj, obj->unk7A8);
             }
-            PlayerSetActionMode(obj, obj->unk7A8);
-            return 0;
-        }
-        if (state == 0xD) {
+        } else if (obj->unk7A4 == 0xD) {
             obj->unk7B4 |= 0x20000;
-            return 0;
+        } else {
+            PlayerSetActionMode(obj, obj->unk7A8);
         }
-        PlayerSetActionMode(obj, obj->unk7A8);
-        return 0;
+        break;
     case 0x20EE36:
         fn_80048BA8(obj, obj->unk1D04, 1);
-        Fn800F7F5C(first, second, event, fn_800498D0(obj), obj->unk1D04,
-                   obj->unk14FC);
+        Fn800F7F5C(first, second, event, fn_800498D0(obj), obj->unk1D04, obj->unk14FC);
         host = (PossessSelectHost*)obj->unk26E4;
         if (host != 0) {
             ActorPlayAnim(host->unk38, 0x8B3AF095, obj->unk038);
@@ -2028,20 +2030,22 @@ int PossessSelectEventDispatch(int event, void* self)
         break;
     case 0xF829DB93:
         fn_80048BA8(obj, obj->unk1D04, 0);
-        Fn800F7F5C(first, second, event, fn_800498D0(obj), obj->unk1D04,
-                   obj->unk14FC);
+        Fn800F7F5C(first, second, event, fn_800498D0(obj), obj->unk1D04, obj->unk14FC);
         break;
-    case 0xE6B71BCC:
-    case 0x968CBE3D:
     case 0x9791AF51:
     case 0x96224FCC:
     case 0xD19E338:
     case 0x42E50A3D:
         fn_80048BA8(obj, obj->unk1D04, 1);
-        Fn800F7F5C(first, second, event, fn_800498D0(obj), obj->unk1D04,
-                   obj->unk14FC);
+        Fn800F7F5C(first, second, event, fn_800498D0(obj), obj->unk1D04, obj->unk14FC);
         break;
-    default:
+    case 0xE6B71BCC:
+        fn_80048BA8(obj, obj->unk1D04, 1);
+        Fn800F7F5C(first, second, event, fn_800498D0(obj), obj->unk1D04, obj->unk14FC);
+        break;
+    case 0x968CBE3D:
+        fn_80048BA8(obj, obj->unk1D04, 1);
+        Fn800F7F5C(first, second, event, fn_800498D0(obj), obj->unk1D04, obj->unk14FC);
         break;
     }
     return 0;

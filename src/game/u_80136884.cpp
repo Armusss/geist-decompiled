@@ -6,6 +6,7 @@
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include "game/string.h"
+#include "game/msg.h"
 
 typedef unsigned char u8;
 typedef unsigned long u32;
@@ -25,7 +26,7 @@ struct Actor {
     int field78;                  // 0x0078
     int field7C;                  // 0x007C
     u8 pad80[0x8C - 0x80];        // 0x0080
-    int field8C;                  // 0x008C
+    void* field8C;                 // 0x008C
     u8 pad90[0x98 - 0x90];        // 0x0090
     int field98;                  // 0x0098
     u8 pad9C[0xA4 - 0x9C];        // 0x009C
@@ -33,7 +34,7 @@ struct Actor {
     u8 padA8[0xC4 - 0xA8];        // 0x00A8
     int fieldC4;                  // 0x00C4
     u8 padC8[0xE4 - 0xC8];        // 0x00C8
-    int fieldE4;                  // 0x00E4 state callback
+    void* fieldE4;                 // 0x00E4 state callback
     u8 padE8[0xF0 - 0xE8];        // 0x00E8
     int fieldF0;                  // 0x00F0
     u8 padF4[0xFC - 0xF4];        // 0x00F4
@@ -45,7 +46,7 @@ struct Actor {
     int field314;                 // 0x0314
     int field318;                 // 0x0318
     u8 pad31C[0x320 - 0x31C];     // 0x031C
-    u32 field320;                 // 0x0320
+    int field320;                 // 0x0320
     u32 field324;                 // 0x0324
     int field328;                 // 0x0328
     u8 pad32C[0x38C - 0x32C];     // 0x032C
@@ -221,6 +222,28 @@ static inline int NameQuery(int target, int msg, u32 hash) {
     return *(int*)&m.name;
 }
 
+inline void QueryGet(int* out, int target, u32 hash) {
+    QueryMsg m;
+    m.hash = hash;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
+    SendMsg(target, 0x41E, &m);
+    *out = *(int*)&m.result;
+}
+
+inline u32* StateAnimEntry(u32* anims, int variant) {
+    return &anims[variant];
+}
+
+inline void LinkHostSet(GunOwner* link, PlayerRef** m, int* blend) {
+    if ((int)(link->flags38 >> 24) == 0x13) {
+        *m = (PlayerRef*)fn_800A384C(link);
+        if (HasCondition(link->cond, 11)) {
+            *blend = 1;
+        }
+    }
+}
+
 // 0x80136884: player gun action handler.
 int PlayerGunAction(int action, void* p) {
     Actor* actor = (Actor*)p;
@@ -233,65 +256,65 @@ int PlayerGunAction(int action, void* p) {
     if (fn_800C5210(q0.handle, 0xC06, &q0) == 1) {
         return 0;
     }
-    NameQueryOut(&r1, actor->handle, 0x41E, 0x2DA8293C);
-    NameQueryOut(&r2, actor->handle, 0x41E, 0xDFF3097A);
+    QueryGet(&r1, actor->handle, 0x2DA8293C);
+    QueryGet(&r2, actor->handle, 0xDFF3097A);
 
     switch (action) {
     case 0x1B83833F:
         if (actor->type == 5) {
             int r = Fn800F7DEC(r1, r2, 0x0020EE36, fn_800498D0(actor), 0);
-            if (r == 0x04A3E183) {
-                PlayerSetActionMode(actor, actor->nextType);
-            } else {
+            if (r != 0x04A3E183) {
                 if (r == 0xC0BECF7E || r == 0x11D2C025) {
                     FxStart(FxFind("gun_empty"), 0, 0);
                 }
                 PlayerSetHeldSlotMode(actor, 3);
+            } else {
+                PlayerSetActionMode(actor, actor->nextType);
             }
         } else if (actor->type == 8) {
             int r = Fn800F7DEC(r1, r2, 0xF829DB93, fn_800498D0(actor), 0);
-            if (r == 0x04A3E183) {
-                PlayerSetActionMode(actor, actor->nextType);
-            } else {
+            if (r != 0x04A3E183) {
                 if (r == 0xC0BECF7E || r == 0x11D2C025) {
                     FxStart(FxFind("gun_empty"), 0, 0);
                 }
                 PlayerSetHeldSlotMode(actor, 3);
+            } else {
+                PlayerSetActionMode(actor, actor->nextType);
             }
         } else if (actor->type == 0xD) {
             actor->flags |= 0x20000;
         } else if (actor->type == 0xA) {
             int r = Fn800F7DEC(r1, r2, 0xE6B71BCC, fn_800498D0(actor), 0);
-            if (r == 0x04A3E183) {
-                PlayerSetActionMode(actor, 10);
-            } else {
+            if (r != 0x04A3E183) {
                 PlayerSetHeldSlotMode(actor, 15);
+            } else {
+                PlayerSetActionMode(actor, 10);
             }
         } else {
             PlayerSetActionMode(actor, actor->nextType);
         }
         break;
-    case 0x9791AF51:
-    case 0x96224FCC:
-    case 0x0D19E338:
-    case 0x42E50A3D:
-        fn_80048BA8(actor, actor->buf, 0);
+    case 0x0020EE36:
+        fn_80048BA8(actor, actor->buf, 1);
         Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
         break;
     case 0xF829DB93:
         fn_80048BA8(actor, actor->buf, 0);
         Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
         break;
+    case 0x9791AF51:
+    case 0x96224FCC:
+    case 0x0D19E338:
+    case 0x42E50A3D:
+        fn_80048BA8(actor, actor->buf, 1);
+        Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
+        break;
     case 0xE6B71BCC:
-        fn_80048BA8(actor, actor->buf, 0);
+        fn_80048BA8(actor, actor->buf, 1);
         Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
         break;
     case 0x968CBE3D:
-        fn_80048BA8(actor, actor->buf, 0);
-        Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
-        break;
-    case 0x0020EE36:
-        fn_80048BA8(actor, actor->buf, 0);
+        fn_80048BA8(actor, actor->buf, 1);
         Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
         break;
     }
@@ -416,7 +439,7 @@ void PlayerGunStartAction(void* p) {
     kind = ((Actor*)p)->field73C;
     types = (int*)lbl_803A07D8[21].ids;
     ((Actor*)p)->field98 = fn_800A1BC8(ref->field14, ref->field18, types[kind], flag, 0);
-    ((Actor*)p)->field8C = (int)PlayerGunActionMsg;
+    ((Actor*)p)->field8C = (void*)PlayerGunActionMsg;
     ((Actor*)p)->fieldA4 = 0x19;
     ((Actor*)p)->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, types[kind], flag, 0);
     ((Actor*)p)->fieldFC = 0x19;
@@ -446,27 +469,22 @@ void PlayerGunSelectUpdate(void* p, float f) {
 // linked names become the action and follow-up values, the name-intro handler is
 // installed as the state callback, and the held-slot and action modes are chosen
 // from the queried weapon name.
+// twin of u_80127D80 AiState8012928C__FP5Actor
 void PlayerGunStartActionSlot(void* p) {
     Actor* a = (Actor*)p;
-    PlayerRef* ref;
-    int slot;
-    int kind;
-    int* types;
-    int name;
-
-    slot = PlayerInHost(a);
-    kind = a->field73C;
+    int idx = PlayerInHost(a);
+    int v = a->field73C;
     a->field78 = 0;
     a->field50 &= ~0x20000u;
-    ref = a->refs[slot];
-    types = (int*)lbl_803A07D8[20].ids + kind;
-    a->field98 = fn_800A1BC8(ref->field14, ref->field18, *types, 0, 0);
-    a->field8C = (int)PlayerGunActionMsg;
+    a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[20].ids[v], 0, 0);
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 1;
-    a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, *types, 0, 0);
+    a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[20].ids[v], 0, 0);
     a->fieldFC = 1;
-    NameQueryOut(&name, a->field26E4->flags38, 0x41E, 0x08783452);
-    if (name != 0) {
+    QueryMsg m;
+    m.hash = 0x8783452;
+    SendMsg(a->field26E4->flags38, 0x41E, &m);
+    if (*(int*)&m.result != 0) {
         PlayerSetHeldSlotIndex(a, 0);
         if (a->field98 == -1) {
             PlayerSetActionMode(a, 1);
@@ -498,36 +516,27 @@ void PlayerGunResumeState(void* p) {
 // two linked names become the action and follow-up values and the name-intro
 // handler is installed as the state callback; the held-slot mode is chosen from
 // the queried weapon name.
-void PlayerGunStartActionWeapon(void* p) {
-    Actor* a = (Actor*)p;
-    GunOwner* g = (GunOwner*)a->field26E8;
-    PlayerRef* ref;
-    int flag = 0;
-    int slot;
-    int kind;
-    int* types;
-    int name;
-
-    if ((int)(g->flags38 >> 24) == 0x13) {
-        ref = (PlayerRef*)fn_800A384C(g);
-        if (HasCondition(g->cond, 0xB) != 0) {
-            flag = 1;
-        }
-    }
-    slot = PlayerInHost(a);
-    kind = a->field73C;
-    types = (int*)lbl_803A07D8[19].ids + kind;
-    a->field98 = fn_800A1BC8(ref->field14, ref->field18, *types, flag, 0);
-    a->field8C = (int)PlayerGunActionMsg;
-    a->fieldA4 = 0x19;
-    a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C,
-                             *types, 0, 0);
-    a->fieldFC = 0x19;
-    NameQueryOut(&name, g->flags38, 0x41E, 0x08783452);
-    if (name != 0) {
-        PlayerSetHeldSlotIndex(a, 0);
+void PlayerGunStartActionWeapon(void* raw) {
+    u32* anim;
+    PlayerRef* m;
+    int blend = 0;
+    int host;
+    LinkHostSet((GunOwner*)((Actor*)raw)->field26E8, &m, &blend);
+    Actor* p = (Actor*)raw;
+    host = PlayerInHost(p);
+    anim = StateAnimEntry(lbl_803A07D8[19].ids, p->field73C);
+    p->field98 = fn_800A1BC8(m->field14, m->field18, *anim, blend, 0);
+    p->field8C = (void*)PlayerGunActionMsg;
+    p->fieldA4 = 0x19;
+    p->fieldF0 = fn_800A1BC8(p->refs[host]->field14, p->refs[host]->field1C, *anim, 0, 0);
+    p->fieldFC = 0x19;
+    QueryMsg q;
+    q.hash = 0x08783452;
+    SendMsg(((GunOwner*)p->field26E8)->flags38, 0x41E, &q);
+    if (*(int*)&q.result != 0) {
+        PlayerSetHeldSlotIndex(p, 0);
     } else {
-        PlayerSetHeldSlotIndex(a, 1);
+        PlayerSetHeldSlotIndex(p, 1);
     }
 }
 
@@ -550,30 +559,33 @@ void PlayerGunReset(Actor* actor) {
 
 // 0x8013767C: set up the gun's two linked state slots, the gun action callback
 // and the held-slot index from the weapon's action-name entries.
-void PlayerGunSetup(Actor* actor) {
-    int slot = PlayerInHost(actor);
-    GunOwner* owner = (GunOwner*)actor->field26E8;
-    int idx = actor->field73C;
-    PlayerRef* ref = 0;
-    int flag = 0;
-    u32 name;
-
-    if (owner->flags38 >> 24 == 0x13) {
-        ref = (PlayerRef*)fn_800A384C(owner);
-        if (HasCondition(owner->cond, 0xB) != 0) {
-            flag = 1;
+// twin of u_80127D80 AiState80129640__FP5Actor
+void PlayerGunSetup(Actor* a) {
+    PlayerRef* set;
+    int idx = PlayerInHost(a);
+    GunOwner* t = ((GunOwner*)a->field26E8);
+    int v = a->field73C;
+    int ride = 0;
+    if ((int)(t->flags38 >> 24) == 0x13) {
+        set = (PlayerRef*)fn_800A384C(t);
+        if (HasCondition(t->cond, 0xB) != 0) {
+            ride = 1;
         }
     }
-    actor->field98 = fn_800A1BC8(ref->field14, ref->field18,
-                                 lbl_803A07D8[18].ids[idx], flag, 0);
-    actor->field8C = (int)PlayerGunActionMsg;
-    actor->fieldA4 = 0x59;
-    ref = actor->refs[slot];
-    actor->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C,
-                                 lbl_803A07D8[18].ids[idx], 0, 0);
-    actor->fieldFC = 0x59;
-    name = (u32)NameQuery(owner->flags38, 0x41E, 0x08783452);
-    PlayerSetHeldSlotIndex(actor, name == 0 ? 1 : 0);
+    a->field98 = fn_800A1BC8(set->field14, set->field18, lbl_803A07D8[18].ids[v], ride, 0);
+    a->field8C = (void*)PlayerGunActionMsg;
+    a->fieldA4 = 0x59;
+    PlayerRef* set2 = a->refs[idx];
+    a->fieldF0 = fn_800A1BC8(set2->field14, set2->field1C, lbl_803A07D8[18].ids[v], 0, 0);
+    a->fieldFC = 0x59;
+    QueryMsg m;
+    m.hash = 0x8783452;
+    SendMsg(((GunOwner*)a->field26E8)->flags38, 0x41E, &m);
+    if (*(int*)&m.result != 0) {
+        PlayerSetHeldSlotIndex(a, 0);
+    } else {
+        PlayerSetHeldSlotIndex(a, 1);
+    }
 }
 
 // 0x801377D8: empty placeholder, kept to preserve the unit's function order.
@@ -646,7 +658,7 @@ void PlayerGunSetupNames(void* p) {
     ref = a->refs[slot];
     types = lbl_803A07D8[17].ids;
     a->field98 = fn_800A1BC8(ref->field14, ref->field18, types[kind], mode, 0);
-    a->field8C = (int)PlayerGunActionMsg;
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 1;
     a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, types[kind], 0, 0);
     a->fieldFC = 1;
@@ -707,7 +719,7 @@ void PlayerGunSetupState(void* p) {
         }
     }
     a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, types[kind], bone << 1, 0);
-    a->fieldE4 = (int)PlayerGunActionMsg;
+    a->fieldE4 = (void*)PlayerGunActionMsg;
     a->fieldFC = 0x50;
 }
 
@@ -728,30 +740,22 @@ void PlayerGunReengage(void* p, float dt) {
 // the motion system, then sets up the gun's two state slots from the per-slot and
 // per-type motion tables. The second slot keeps the type's first variant (1) when
 // it equals the motion name, and uses the follow-up variant (0x11) otherwise.
+// twin of u_80127D80 AiState80129A84__FP5Actor
 void PlayerGunFollowSetup(Actor* a) {
-    int name1;
-    NameQueryOut(&name1, a->handle, 0x41E, 0x2DA8293C);
-    int name2;
-    NameQueryOut(&name2, a->handle, 0x41E, 0xDFF3097A);
-    PlayerRef* ref;
-    int* types;
-    int slot;
-    int kind;
-    int motion;
-
+    int id1;
+    int id2;
+    QueryGet(&id1, a->handle, 0x2DA8293C);
+    QueryGet(&id2, a->handle, 0xDFF3097A);
     fn_80048BA8(a, a->buf, 1);
-    Fn800F7F5C(name1, name2, 0xBC78F550, fn_800498D0(a), a->buf, a->speed);
-    slot = PlayerInHost(a);
-    kind = a->field73C;
-    ref = a->refs[slot];
-    types = (int*)lbl_803A07D8[11].ids + kind;
-    a->field98 = fn_800A1BC8(ref->field14, ref->field18, *types, 0, 0);
-    a->field8C = (int)PlayerGunActionMsg;
+    Fn800F7F5C(id1, id2, 0xBC78F550, fn_800498D0(a), a->buf, a->speed);
+    int idx = PlayerInHost(a);
+    int v = a->field73C;
+    a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[11].ids[v], 0, 0);
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 0x11;
-    a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, *types, 0, 0);
-    motion = fn_800A1BC8(ref->field14, ref->field1C,
-                         ((int*)lbl_803A07D8[3].ids)[kind], 0, 0);
-    if (a->fieldF0 == motion) {
+    a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[11].ids[v], 0, 0);
+    int r = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[3].ids[v], 0, 0);
+    if (a->fieldF0 == r) {
         a->fieldFC = 1;
     } else {
         a->fieldFC = 0x11;
@@ -775,30 +779,22 @@ void PlayerGunResume(void* p, float dt) {
 // the motion system, then fills the gun's two state slots from the per-slot and
 // per-type motion tables. The second slot keeps the type's first variant (1) when
 // it equals the motion name, and uses the follow-up variant (0x11) otherwise.
+// twin of u_80127D80 AiState80129CF0__FP5Actor
 void PlayerGunReadySetup(Actor* a) {
-    int name1;
-    NameQueryOut(&name1, a->handle, 0x41E, 0x2DA8293C);
-    int name2;
-    NameQueryOut(&name2, a->handle, 0x41E, 0xDFF3097A);
-    PlayerRef* ref;
-    int* types;
-    int slot;
-    int kind;
-    int motion;
-
+    int id1;
+    int id2;
+    QueryGet(&id1, a->handle, 0x2DA8293C);
+    QueryGet(&id2, a->handle, 0xDFF3097A);
     fn_80048BA8(a, a->buf, 1);
-    Fn800F7F5C(name1, name2, 0x8FDD7599, fn_800498D0(a), a->buf, a->speed);
-    slot = PlayerInHost(a);
-    kind = a->field73C;
-    ref = a->refs[slot];
-    types = (int*)lbl_803A07D8[10].ids;
-    a->field98 = fn_800A1BC8(ref->field14, ref->field18, types[kind], 0, 0);
-    a->field8C = (int)PlayerGunActionMsg;
+    Fn800F7F5C(id1, id2, 0x8FDD7599, fn_800498D0(a), a->buf, a->speed);
+    int idx = PlayerInHost(a);
+    int v = a->field73C;
+    a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[10].ids[v], 0, 0);
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 0x11;
-    a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, types[kind], 0, 0);
-    motion = fn_800A1BC8(ref->field14, ref->field1C,
-                         ((int*)lbl_803A07D8[3].ids)[kind], 0, 0);
-    if (a->fieldF0 == motion) {
+    a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[10].ids[v], 0, 0);
+    int r = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[3].ids[v], 0, 0);
+    if (a->fieldF0 == r) {
         a->fieldFC = 1;
     } else {
         a->fieldFC = 0x11;
@@ -828,25 +824,19 @@ extern int lbl_804D2E74;                          // 0x804D2E74 active gun effec
 
 // 0x8013842C: starts the gun's idle effect variant. The weapon's second linked
 // name picks the effect, and the per-slot motion names fill the two state slots.
+// twin of u_80127D80 AiState80129F88__FP5Actor
 void PlayerGunIdleEffectStart(void* p) {
+    int id;
     Actor* a = (Actor*)p;
-    PlayerRef* ref;
-    int* types;
-    int slot;
-    int kind;
-    int name;
-
-    NameQueryOut(&name, a->handle, 0x41E, 0xDFF3097A);
-    slot = PlayerInHost(a);
-    kind = a->field73C;
-    ref = a->refs[slot];
-    types = (int*)lbl_803A07D8[9].ids;
-    a->field98 = fn_800A1BC8(ref->field14, ref->field18, types[kind], 0, 0);
-    a->field8C = (int)PlayerGunActionMsg;
+    QueryGet(&id, a->handle, 0xDFF3097A);
+    int idx = PlayerInHost(a);
+    int v = a->field73C;
+    a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[9].ids[v], 0, 0);
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 0x10;
-    a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, types[kind], 0, 0);
+    a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[9].ids[v], 0, 0);
     a->fieldFC = 0x10;
-    lbl_804D2E74 = fn_800F7994(name, 0x9D1C245C);
+    lbl_804D2E74 = fn_800F7994(id, 0x9D1C245C);
     FxStart((void*)lbl_804D2E74, 0, 0);
 }
 
@@ -872,21 +862,14 @@ void PlayerGunFireUpdate(void* p, float f) {
 // 0x801385FC: starts the gun's action for the first slot variant. Both motion
 // slots come from the per-slot motion table, the state callback is the
 // name-intro handler and both slot modes are 1.
+// twin of u_80127D80 AiState801355A4__FP5Actor
 void PlayerGunSetupActionSlot1(Actor* a) {
-    PlayerRef* ref;
-    int slot;
-    int kind;
-    u32* types;
-
-    slot = PlayerInHost(a);
-    kind = a->field73C;
-    ref = a->refs[slot];
-    types = lbl_803A07D8[8].ids;
-    a->field98 = fn_800A1BC8(ref->field14, ref->field18, types[kind], 0, 0);
-    a->field8C = (int)PlayerGunActionMsg;
+    int idx = PlayerInHost(a);
+    int v = a->field73C;
+    a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[8].ids[v], 0, 0);
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 1;
-    ref = a->refs[slot];
-    a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, types[kind], 0, 0);
+    a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[8].ids[v], 0, 0);
     a->fieldFC = 1;
 }
 
@@ -927,7 +910,7 @@ void PlayerGunStoredHashIntro(void* p) {
     ref = a->refs[slot];
     types = lbl_803A07D8[5].ids;
     a->field98 = fn_800A1BC8(ref->field14, ref->field18, types[kind], mode, 0);
-    a->field8C = (int)PlayerGunActionMsg;
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 1;
     a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, types[kind], 0, 0);
     a->fieldFC = 1;
@@ -1026,7 +1009,7 @@ void PlayerGunSetupActionSlot2(void* p) {
 
     a->field98 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field18,
                              types[kind], 0, 0);
-    a->field8C = (int)PlayerGunActionMsg;
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 1;
     a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C,
                              types[kind], 0, 0);
@@ -1055,18 +1038,19 @@ extern int lbl_804D2E70;                                     // 0x804D2E70 activ
 
 // 0x80138CC0: starts a weapon's effect and resolves its two linked name assets
 // into the actor's 0x98 and 0xF0 slots.
+// twin of u_80127D80 AiState8012A6E4__FP5Actor
 void PlayerGunStartWeaponFx(void* p) {
+    int id;
     Actor* a = (Actor*)p;
-    int handle = a->handle;
-    u32 name = NameQuery(handle, 0x41E, 0xDFF3097A);
-    int slot = PlayerInHost(a);
-    PlayerRef* ref = a->refs[slot];
-    a->field98 = fn_800A1BC8(ref->field14, ref->field18, lbl_803A07D8[2].ids[slot], 0, 0);
+    QueryGet(&id, a->handle, 0xDFF3097A);
+    int idx = PlayerInHost(a);
+    int v = a->field73C;
+    a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[2].ids[v], 0, 0);
     a->fieldA4 = 0x10;
-    a->field8C = (int)PlayerGunActionMsg;
-    a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, lbl_803A07D8[2].ids[slot], 0, 0);
+    a->field8C = (void*)PlayerGunActionMsg;
+    a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[2].ids[v], 0, 0);
     a->fieldFC = 0x10;
-    lbl_804D2E70 = fn_800F7994(name, 0xAFEF562B);
+    lbl_804D2E70 = fn_800F7994(id, 0xAFEF562B);
     FxStart((void*)lbl_804D2E70, 0, 0);
 }
 
@@ -1151,7 +1135,7 @@ void PlayerGunStartSlotState(void* p) {
     a->fieldA4 = 1;
     a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C,
                              lbl_803A07D8[1].ids[kind], 0, 0);
-    a->fieldE4 = (int)PlayerGunActionMsg;
+    a->fieldE4 = (void*)PlayerGunActionMsg;
     a->fieldFC = 1;
     a->field7D0 = 0;
 }
@@ -1232,36 +1216,28 @@ void PlayerGunFollowCommitUpdate(void* p, float f) {
 // 0x80139504: sets up the gun action's two motion slots. The variant flag is
 // picked at random (a chance out of rand()/scale) and both slot requests retry
 // once with the flag cleared when the motion is not found.
+// twin of u_80127D80 AiState8012ADFC__FP5Actor
 void PlayerGunSetupActionRandSlot(void* p) {
     Actor* a = (Actor*)p;
-    u32 r = rand();
-    u32* types;
-    int slot;
-
-    if ((float)r / 32767.0f < 0.5f) {
-        a->field7D4 = 1;
-    } else {
+    if ((float)rand() / 32767.0f >= 0.5f) {
         a->field7D4 = 0;
+    } else {
+        a->field7D4 = 1;
     }
-    slot = PlayerInHost(a);
-
-    a->field98 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field18,
-                             lbl_803A07D8[0].ids[0], a->field7D4, 0);
+    int idx = PlayerInHost(a);
+    a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[0].ids[0], a->field7D4, 0);
     if (a->field98 == -1) {
         a->field7D4 = 0;
-        a->field98 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field18,
-                                 lbl_803A07D8[0].ids[0], a->field7D4, 0);
+        a->field98 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field18, lbl_803A07D8[0].ids[0], a->field7D4, 0);
     }
-    a->field8C = (int)PlayerGunActionMsg;
+    a->field8C = (void*)PlayerGunActionMsg;
     a->fieldA4 = 1;
-    a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C,
-                             lbl_803A07D8[0].ids[0], a->field7D4, 0);
+    a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[0].ids[0], a->field7D4, 0);
     if (a->fieldF0 == -1) {
         a->field7D4 = 0;
-        a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C,
-                                 lbl_803A07D8[0].ids[0], a->field7D4, 0);
+        a->fieldF0 = fn_800A1BC8(a->refs[idx]->field14, a->refs[idx]->field1C, lbl_803A07D8[0].ids[0], a->field7D4, 0);
     }
-    a->fieldE4 = (int)PlayerGunActionMsg;
+    a->fieldE4 = (void*)PlayerGunActionMsg;
     a->fieldFC = 1;
 }
 
@@ -1269,13 +1245,15 @@ void PlayerGunSetupActionRandSlot(void* p) {
 // PlayerGunAction. It fetches the weapon's two linked names (messages 0x41E)
 // once, then matches them against the action hashes and switches the held-slot
 // mode; the timer branch also charges/ticks the weapon's gauge.
-int PlayerGunActionFallback(void* p, float f) {
-    Actor* a = (Actor*)p;
-    int name1;
-    NameQueryOut(&name1, a->handle, 0x41E, 0x2DA8293C);
-    int name2;
-    NameQueryOut(&name2, a->handle, 0x41E, 0xDFF3097A);
-    float t;
+// twin of u_800E9418 GunCheckCommon__FP5Actorf
+int PlayerGunActionFallback(void* p, float dt) {
+    int q1;
+    int q2;
+    Actor* a;
+
+    QueryGet(&q1, ((Actor*)p)->handle, 0x2DA8293C);
+    QueryGet(&q2, ((Actor*)p)->handle, 0xDFF3097A);
+    a = (Actor*)p;
 
     if (a->field588 == 5 || a->field588 == 4) {
         if (a->field320 & 1) {
@@ -1289,33 +1267,18 @@ int PlayerGunActionFallback(void* p, float f) {
         }
         if (a->field324 & 1) {
             PlayerResetGunTimer(a);
-            if (Fn800F7DEC(name1, name2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
+            if (Fn800F7DEC(q1, q2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
                 PlayerSetHeldSlotMode(a, 10);
                 return 1;
             }
-            if (Fn800F7DEC(name1, name2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
+            if (Fn800F7DEC(q1, q2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
                 PlayerSetHeldSlotMode(a, 0xB);
                 return 1;
             }
         }
-    } else if (a->field320 == 0) {
-        t = fn_800699B8(a);
-        if (-1.0f < t && t < 0.0f) {
-            if (Fn800F7DEC(name1, name2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
-                PlayerSetHeldSlotMode(a, 10);
-                fn_800699A8(&a->field2F4);
-                return 1;
-            }
-            if (Fn800F7DEC(name1, name2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
-                PlayerSetHeldSlotMode(a, 0xB);
-                fn_800699A8(&a->field2F4);
-                return 1;
-            }
-        }
-        fn_800699A8(&a->field2F4);
-    } else {
+    } else if (a->field320 != 0) {
         PlayerResetGunTimer(a);
-        a->field5E8 += f;
+        a->field5E8 += dt;
         if (fn_800699B8(a) == 1.0f) {
             if (a->field7D0 == 0) {
                 PlayerSetHeldSlotMode(a, 2);
@@ -1325,6 +1288,22 @@ int PlayerGunActionFallback(void* p, float f) {
             fn_800699A8(&a->field2F4);
             return 1;
         }
+    } else {
+        float d = fn_800699B8(a);
+
+        if (d > -1.0f && d < 0.0f) {
+            if (Fn800F7DEC(q1, q2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 10);
+                fn_800699A8(&a->field2F4);
+                return 1;
+            }
+            if (Fn800F7DEC(q1, q2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 0xB);
+                fn_800699A8(&a->field2F4);
+                return 1;
+            }
+        }
+        fn_800699A8(&a->field2F4);
     }
     return 0;
 }
@@ -1336,6 +1315,7 @@ struct ActQuery {
     int action;                   // 0x04
     int pad08;                    // 0x08
     int handle;                   // 0x0C
+    int pad10[4];                 // 0x10
 };
 
 // 0x801399A8: gun gauge/action state. Queries the weapon's two names, then
@@ -1401,16 +1381,26 @@ int PlayerGunActionMsg(int action, void* p) {
     if (fn_800C5210(q.handle, 0xC06, &q) == 1) {
         return 0;
     }
-    NameQueryOut(&name0, a->handle, 0x41E, 0x2DA8293C);
-    NameQueryOut(&name1, a->handle, 0x41E, 0xDFF3097A);
+    QueryGet(&name0, a->handle, 0x2DA8293C);
+    QueryGet(&name1, a->handle, 0xDFF3097A);
     switch (action) {
-    case 0x20EE36:
-    case 0x96224FCC:
-    case 0x9791AF51:
-    case 0x968CBE3D:
-    case 0xE6B71BCC:
-    case 0x42E50A3D:
-    case 0x0D19E338:
+    case 0x1B83833F:
+        if (a->type == 5) {
+            PlayerSetActionMode(a, 3);
+        } else if (a->type == 8) {
+            if (Fn800F7DEC(name0, name1, 0xF829DB93, fn_800498D0(a), 0) != 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 3);
+            } else {
+                PlayerSetActionMode(a, a->nextType);
+            }
+        } else if (a->type == 0xD) {
+            a->flags |= 0x20000;
+        } else if (a->type == 0x11) {
+        } else {
+            PlayerSetActionMode(a, a->nextType);
+        }
+        break;
+    case 0x0020EE36:
         fn_80048BA8(a, a->buf, 1);
         Fn800F7F5C(name0, name1, action, fn_800498D0(a), a->buf, a->speed);
         break;
@@ -1418,27 +1408,20 @@ int PlayerGunActionMsg(int action, void* p) {
         fn_80048BA8(a, a->buf, 0);
         Fn800F7F5C(name0, name1, action, fn_800498D0(a), a->buf, a->speed);
         break;
-    case 0x1B83833F:
-        switch (a->type) {
-        case 5:
-            PlayerSetActionMode(a, 3);
-            break;
-        case 8:
-            if (Fn800F7DEC(name0, name1, 0xF829DB93, fn_800498D0(a), 0) == 0x04A3E183) {
-                PlayerSetActionMode(a, a->nextType);
-            } else {
-                PlayerSetHeldSlotMode(a, 3);
-            }
-            break;
-        case 0xD:
-            a->flags |= 0x20000;
-            break;
-        case 0x11:
-            break;
-        default:
-            PlayerSetActionMode(a, a->nextType);
-            break;
-        }
+    case 0x9791AF51:
+    case 0x96224FCC:
+    case 0x0D19E338:
+    case 0x42E50A3D:
+        fn_80048BA8(a, a->buf, 1);
+        Fn800F7F5C(name0, name1, action, fn_800498D0(a), a->buf, a->speed);
+        break;
+    case 0xE6B71BCC:
+        fn_80048BA8(a, a->buf, 1);
+        Fn800F7F5C(name0, name1, action, fn_800498D0(a), a->buf, a->speed);
+        break;
+    case 0x968CBE3D:
+        fn_80048BA8(a, a->buf, 1);
+        Fn800F7F5C(name0, name1, action, fn_800498D0(a), a->buf, a->speed);
         break;
     }
     return 0;

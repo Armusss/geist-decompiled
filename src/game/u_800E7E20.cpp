@@ -77,6 +77,7 @@ struct HostType {
 };
 
 void PlayerResetGunTimer(void* p);
+void DashUpdate(void* p);
 void PlayerSetValue4(void* p, int v);
 void PlayerSelectCollisionUpdate(void* p, float dt);
 extern "C" void fn_800769A0(float dt, void* p);
@@ -435,12 +436,36 @@ void fn_800E8708(float dt, Player* p) {
 //@@end
 // TODO (not drafted yet, 0x140 bytes at 0x800E8760)
 // fn_800E8760
-// TODO (not drafted yet, 0x94 bytes at 0x800E88A0)
-// fn_800E88A0
+//@@800E88A0
+extern "C" void fn_800E88A0(float dt, Player* p);
+void fn_800E88A0(float dt, Player* p) {
+    p->v638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(dt, p);
+    PlayerSelectCollisionUpdate(p, dt);
+    if (p->hosts[1] != 0 && *(int*)((char*)p->hosts[1] + 0x12C) != 0xA921FADD) {
+        p->flags7B4 &= ~0x200000;
+    }
+    DashUpdate(p);
+    PlayerSetValue4(&p->sub7A4, 3);
+}
+//@@end
 // TODO (not drafted yet, 0x270 bytes at 0x800E8934)
 // fn_800E8934
-// TODO (not drafted yet, 0x94 bytes at 0x800E8BA4)
-// fn_800E8BA4
+//@@800E8BA4
+extern "C" void fn_800E8BA4(float dt, Player* p);
+void fn_800E8BA4(float dt, Player* p) {
+    p->v638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(dt, p);
+    PlayerSelectCollisionUpdate(p, dt);
+    if (p->hosts[1] != 0 && *(int*)((char*)p->hosts[1] + 0x12C) != 0xA921FADD) {
+        p->flags7B4 &= ~0x200000;
+    }
+    DashUpdate(p);
+    PlayerSetValue4(&p->sub7A4, 3);
+}
+//@@end
 // TODO (not drafted yet, 0x270 bytes at 0x800E8C38)
 // fn_800E8C38
 // twin of u_80192AC4 fn_801939E4
