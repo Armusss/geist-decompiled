@@ -521,6 +521,139 @@ extern "C" void fn_8001C23C(u32* bits, int n, Vec3* pos) {
     }
 }
 
+extern "C" void fn_8016D724(IBox* out, const Box* b);   // float box -> integer box
+extern "C" int fn_80031E48(IBox* a, IBox* b);           // integer boxes overlap
+int ModelBoneHitReset(int model, const Box* box, int* out);
+
+// Runs the bone hit test of every volume model of the portals touched by `box` (rooms from 1).
+extern "C" int fn_8001F368(const Box* box, int* out) {
+    IBox ib;
+    int i;
+    Room* r;
+    int j;
+    Portal* p;
+    int k;
+
+    fn_8016D724(&ib, box);
+    for (i = 1; i != lbl_804D41D0; i++) {
+        r = &lbl_804D41D4[i];
+        if (fn_80031E48(&ib, &r->box)) {
+            for (j = 0; j != r->portalCount; j++) {
+                p = &r->portals[j];
+                if (fn_80031E48(&ib, &p->box)) {
+                    for (k = 0; k != p->volCount; k++) {
+                        ModelBoneHitReset(p->vols[k], box, out);
+                    }
+                }
+            }
+        }
+    }
+    return *out != 0;
+}
+
+extern "C" void fn_8001F928(int a, IBox* box);
+
+// fn_8001F928 with a float box, truncated to integers.
+extern "C" void fn_800201E4(int a, Box* b) {
+    IBox ib;
+
+    ib.min.x = (int)b->min.x;
+    ib.min.y = (int)b->min.y;
+    ib.min.z = (int)b->min.z;
+    ib.max.x = (int)b->max.x;
+    ib.max.y = (int)b->max.y;
+    ib.max.z = (int)b->max.z;
+    fn_8001F928(a, &ib);
+}
+
+extern "C" void MemFree(void* p, const char* file, int line);
+extern void* lbl_804D41F0;
+extern void* lbl_804D4204;
+extern void* lbl_804D4208;
+extern void* lbl_804D4264;
+extern void* lbl_804D420C;
+extern void* lbl_804D4210;
+
+// Frees the room database's tables. Matches except the "DbRoom.c" pool offset (+0x249 in retail: the
+// file's .rodata pool is not in place yet).
+extern "C" void fn_80020280(void) {
+    if (lbl_804D41EC != 0) {
+        MemFree(lbl_804D41EC, "DbRoom.c", 3153);
+    }
+    lbl_804D41EC = 0;
+    if (lbl_804D41F0 != 0) {
+        MemFree(lbl_804D41F0, "DbRoom.c", 3158);
+    }
+    lbl_804D41F0 = 0;
+    if (lbl_804D4204 != 0) {
+        MemFree(lbl_804D4204, "DbRoom.c", 3163);
+    }
+    lbl_804D4204 = 0;
+    if (lbl_804D4208 != 0) {
+        MemFree(lbl_804D4208, "DbRoom.c", 3168);
+    }
+    lbl_804D4208 = 0;
+    if (lbl_804D4264 != 0) {
+        MemFree(lbl_804D4264, "DbRoom.c", 3173);
+    }
+    lbl_804D4264 = 0;
+    if (lbl_804D420C != 0) {
+        MemFree(lbl_804D420C, "DbRoom.c", 3178);
+    }
+    lbl_804D420C = 0;
+    if (lbl_804D4210 != 0) {
+        MemFree(lbl_804D4210, "DbRoom.c", 3183);
+    }
+    lbl_804D4210 = 0;
+}
+
+// The first word of an actor handle's top byte is its kind.
+typedef struct ActorHead {
+    u8 pad0[0x38];
+    u32 handle;       // 0x38: kind in the top byte
+} ActorHead;
+
+#define ACTOR_KIND(a) ((int)(((ActorHead*)(a))->handle >> 24))
+
+typedef struct HitInfo {
+    Actor* actor;     // 0x00
+    u8 pad04[0x0c - 0x04];
+    int kind;         // 0x0c
+    u8 pad10[0x24 - 0x10];
+    int part;         // 0x24
+    u8 pad28[0x30 - 0x28];
+    int data[6];      // 0x30
+} HitInfo;
+
+typedef struct HitReport {
+    Actor* target;    // 0x00
+    Actor* actor;     // 0x04
+    int kind;         // 0x08
+    int part;         // 0x0c
+    u8 pad10[0x14 - 0x10];
+    int data[6];      // 0x14
+} HitReport;
+
+int PlayerInHost(Actor* a);
+
+// Fills a hit report from a hit; a kind-0x13 actor does not hit a kind-2 target unless the player is in it.
+extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
+    if (rep->target != 0 && ACTOR_KIND(rep->target) == 2 && PlayerInHost(rep->target) == 0 && hit->actor != 0 &&
+        ACTOR_KIND(hit->actor) == 0x13) {
+        return 0;
+    }
+    rep->actor = hit->actor;
+    rep->data[0] = hit->data[0];
+    rep->data[1] = hit->data[1];
+    rep->data[2] = hit->data[2];
+    rep->data[3] = hit->data[3];
+    rep->data[4] = hit->data[4];
+    rep->data[5] = hit->data[5];
+    rep->kind = hit->kind;
+    rep->part = hit->part;
+    return 1;
+}
+
 // Functions not drafted yet (symbol names are still the placeholders):
 // TODO (not drafted yet, 0x178 bytes at 0x8001BB00): fn_8001BB00
 // TODO (not drafted yet, 0x1B0 bytes at 0x8001BC84): fn_8001BC84
@@ -538,18 +671,14 @@ extern "C" void fn_8001C23C(u32* bits, int n, Vec3* pos) {
 // TODO (not drafted yet, 0x2A0 bytes at 0x8001EAF8): fn_8001EAF8
 // TODO (not drafted yet, 0x344 bytes at 0x8001ED98): fn_8001ED98
 // TODO (not drafted yet, 0x28C bytes at 0x8001F0DC): fn_8001F0DC
-// TODO (not drafted yet, 0xF4 bytes at 0x8001F368): fn_8001F368
 // TODO (not drafted yet, 0x2BC bytes at 0x8001F45C): fn_8001F45C
 // TODO (not drafted yet, 0x210 bytes at 0x8001F718): fn_8001F718
 // TODO (not drafted yet, 0x8BC bytes at 0x8001F928): fn_8001F928
-// TODO (not drafted yet, 0x9C bytes at 0x800201E4): fn_800201E4
-// TODO (not drafted yet, 0x134 bytes at 0x80020280): fn_80020280
 // TODO (not drafted yet, 0x280 bytes at 0x80020414): fn_80020414
 // TODO (not drafted yet, 0x1FC bytes at 0x80020694): fn_80020694
 // TODO (not drafted yet, 0x6C8 bytes at 0x80020890): fn_80020890
 // TODO (not drafted yet, 0x32C bytes at 0x80020F58): fn_80020F58
 // TODO (not drafted yet, 0x708 bytes at 0x80021284): fn_80021284
-// TODO (not drafted yet, 0xCC bytes at 0x8002198C): fn_8002198C
 // TODO (not drafted yet, 0x30C bytes at 0x80021A58): fn_80021A58
 // TODO (not drafted yet, 0x7F0 bytes at 0x80021D64): fn_80021D64
 // TODO (not drafted yet, 0x74 bytes at 0x80022554): fn_80022554

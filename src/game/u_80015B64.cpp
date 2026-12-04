@@ -5,6 +5,8 @@
 
 #include "game/types.h"
 
+struct Box;
+
 #define fabs(x) __fabs(x)
 #define fabsf(x) __fabsf(x)
 
@@ -518,7 +520,7 @@ int fn_80032D34(int a, int b, void* pts, int c, int count, int* out, void* o1, v
 int fn_80032E54(int model, int a, float b, int c);
 int fn_80032FD4(int a, int b, const void* p, int c);
 int fn_800331F8(int a, int b, const void* p, int c, int* o1, int* o2, float* dist);
-int fn_800333E0(void);
+int fn_800333E0(int model, const struct Box* box, int* out);
 int fn_80033450(int a, int b, int c);
 int fn_800345BC(Vec3** corner, Vec3* pos, Vec3* dir, float* t, float* u, float* v);
 int fn_80037230(int model, int node);
@@ -781,8 +783,9 @@ int ModelBoneHitBox(int a, int b, int c, int d) {
     return result;
 }
 
-int ModelBoneHitReset(void) {
-    return fn_800333E0();
+// Signature from its callers (DbRoom 0x8001F3F8: model, box, result) and fn_800333E0's three arguments.
+int ModelBoneHitReset(int model, const struct Box* box, int* out) {
+    return fn_800333E0(model, box, out);
 }
 
 int ModelBoneHitCylinder(int a, int b, int c) {
