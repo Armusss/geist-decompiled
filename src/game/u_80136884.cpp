@@ -1315,6 +1315,7 @@ struct ActQuery {
     int action;                   // 0x04
     int pad08;                    // 0x08
     int handle;                   // 0x0C
+    int pad10[4];                 // 0x10
 };
 
 // 0x801399A8: gun gauge/action state. Queries the weapon's two names, then
@@ -1380,16 +1381,26 @@ int PlayerGunActionMsg(int action, void* p) {
     if (fn_800C5210(q.handle, 0xC06, &q) == 1) {
         return 0;
     }
-    NameQueryOut(&name0, a->handle, 0x41E, 0x2DA8293C);
-    NameQueryOut(&name1, a->handle, 0x41E, 0xDFF3097A);
+    QueryGet(&name0, a->handle, 0x2DA8293C);
+    QueryGet(&name1, a->handle, 0xDFF3097A);
     switch (action) {
-    case 0x20EE36:
-    case 0x96224FCC:
-    case 0x9791AF51:
-    case 0x968CBE3D:
-    case 0xE6B71BCC:
-    case 0x42E50A3D:
-    case 0x0D19E338:
+    case 0x1B83833F:
+        if (a->type == 5) {
+            PlayerSetActionMode(a, 3);
+        } else if (a->type == 8) {
+            if (Fn800F7DEC(name0, name1, 0xF829DB93, fn_800498D0(a), 0) != 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 3);
+            } else {
+                PlayerSetActionMode(a, a->nextType);
+            }
+        } else if (a->type == 0xD) {
+            a->flags |= 0x20000;
+        } else if (a->type == 0x11) {
+        } else {
+            PlayerSetActionMode(a, a->nextType);
+        }
+        break;
+    case 0x0020EE36:
         fn_80048BA8(a, a->buf, 1);
         Fn800F7F5C(name0, name1, action, fn_800498D0(a), a->buf, a->speed);
         break;
@@ -1397,27 +1408,20 @@ int PlayerGunActionMsg(int action, void* p) {
         fn_80048BA8(a, a->buf, 0);
         Fn800F7F5C(name0, name1, action, fn_800498D0(a), a->buf, a->speed);
         break;
-    case 0x1B83833F:
-        switch (a->type) {
-        case 5:
-            PlayerSetActionMode(a, 3);
-            break;
-        case 8:
-            if (Fn800F7DEC(name0, name1, 0xF829DB93, fn_800498D0(a), 0) == 0x04A3E183) {
-                PlayerSetActionMode(a, a->nextType);
-            } else {
-                PlayerSetHeldSlotMode(a, 3);
-            }
-            break;
-        case 0xD:
-            a->flags |= 0x20000;
-            break;
-        case 0x11:
-            break;
-        default:
-            PlayerSetActionMode(a, a->nextType);
-            break;
-        }
+    case 0x9791AF51:
+    case 0x96224FCC:
+    case 0x0D19E338:
+    case 0x42E50A3D:
+        fn_80048BA8(a, a->buf, 1);
+        Fn800F7F5C(name0, name1, action, fn_800498D0(a), a->buf, a->speed);
+        break;
+    case 0xE6B71BCC:
+        fn_80048BA8(a, a->buf, 1);
+        Fn800F7F5C(name0, name1, action, fn_800498D0(a), a->buf, a->speed);
+        break;
+    case 0x968CBE3D:
+        fn_80048BA8(a, a->buf, 1);
+        Fn800F7F5C(name0, name1, action, fn_800498D0(a), a->buf, a->speed);
         break;
     }
     return 0;
