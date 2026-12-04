@@ -108,7 +108,7 @@ struct PlayerRef {
 // Per-type dispatch table entry (base lbl_803A00D0, stride 0x48).
 struct TypeEntry {
     void (*cb00)(Actor*);         // 0x00
-    void (*cb04)(Actor*);         // 0x04
+    void (*cb04)(Actor*, int);   // 0x04
     void (*msg)(Actor*);          // 0x08
     u8 pad0C[0x48 - 0x0C];        // 0x0C
 };
@@ -171,7 +171,7 @@ extern u32 lbl_8046D230[16];                                   // 0x8046D230
 // callbacks, fourteen asset ids indexed by weapon kind, and a value word.
 struct HeldTypeEntry {
     void (*stop)(void*);          // 0x00
-    void (*begin)(void*);         // 0x04
+    void (*begin)(void*, int);   // 0x04
     void (*msg)(void*);           // 0x08
     u32 ids[14];                  // 0x0C
     int value;                    // 0x44
@@ -331,11 +331,11 @@ void PlayerGunTypeMsg(void* p) {
 }
 
 // 0x80136D44: runs the current type's 0x04 callback, if it has one.
-void PlayerGunTypeCallback04(void* p, int) {
+void PlayerGunTypeCallback04(void* p, int arg) {
     Actor* actor = (Actor*)p;
 
     if (lbl_803A00D0[actor->type].cb04) {
-        lbl_803A00D0[actor->type].cb04(actor);
+        lbl_803A00D0[actor->type].cb04(actor, arg);
     }
 }
 
@@ -1443,7 +1443,7 @@ void PlayerGunHeldTypeCallback(void* p) {
 }
 
 // 0x8013A02C: one-time init, then runs the held type's "start" callback (table +0x04).
-void PlayerGunHeldTypeBegin(void* p, int) {
+void PlayerGunHeldTypeBegin(void* p, int arg) {
     HeldTypeEntry* e;
 
     if (lbl_804D4D04 == 0) {
@@ -1452,7 +1452,7 @@ void PlayerGunHeldTypeBegin(void* p, int) {
     }
     e = &lbl_803A07D8[((Actor*)p)->type];
     if (e->begin) {
-        e->begin(p);
+        e->begin(p, arg);
     }
 }
 

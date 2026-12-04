@@ -328,7 +328,7 @@ extern "C" void fn_800F86A0(int h);
 // Animation lookup table: one row per animation kind, one slot per character variant (data of another unit).
 struct AnimRow {
     void (*cb00)(Actor*);  // 0x00
-    void (*cb04)(Actor*);  // 0x04
+    void (*cb04)(Actor*, int);  // 0x04
     void (*msg)(Actor*);   // 0x08
     int byVariant[15];     // 0x0C
 };
@@ -1115,9 +1115,9 @@ void AiTypeMsg(Actor* a) {
     }
 }
 
-void AiTypeCallback04(Actor* a, int) {
+void AiTypeCallback04(Actor* a, int arg) {
     if (lbl_8039F7C8[a->state.cur].cb04) {
-        lbl_8039F7C8[a->state.cur].cb04(a);
+        lbl_8039F7C8[a->state.cur].cb04(a, arg);
     }
 }
 
