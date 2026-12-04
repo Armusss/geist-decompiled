@@ -1,14 +1,20 @@
-// u_80230504.cpp: the "extra" body-trail system (0x80230504-0x80231550).
+// u_80230504.cpp: the "extra" body-trail system (0x80230504-0x802317E4).
 // An ExtraHolder can carry a short-lived copy of an actor's moving body: the owner sends it
 // positions and motion each frame, they are collected in a four-slot ring buffer, and when the
 // effect is switched on the averaged path is handed to the actor-system trail.
 // .rodata holds the shared ghost action names and skeleton part names (unused here) plus the
 // "RD_HUMAN_MALE_TYPE1" model name used as the effect's animation key.
+// The file ends (0x80231550-0x802317E4, moved here from the split-off u_80231550 on 2026-12-04, Lead-approved)
+// with the create/destroy of the live holder list lbl_804D5440 (this file's .sbss, used by the functions
+// above) and the BufferPtrArray<ExtraHolder> template block that `new`/`delete` instantiate (deleting
+// destructors 0x802315C0 / 0x8023168C, Commit/Append/GetAlignment and the two range loops, vtables
+// 0x803BD9E8 / 0x803BDA08 in .data).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include <math.h>
 #include "game/types.h"
 #include "game/string.h"
+#include "game/bufarray.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -64,16 +70,12 @@ struct ActorMsg {
     char pad04[0x1C]; // generic message payload
 };
 
-struct ExtraList {
-    char pad0[8];
-    u32 size;     // 0x08
-    void** data;  // 0x0C
-};
+typedef BufferPtrArray<ExtraHolder> ExtraHolderList;
 
 struct PlaceF;
 
-// The holder list, shared with the neighbouring file that owns its class.
-ExtraList* lbl_804D5440;
+// The live holder list (created and deleted at the end of this file).
+ExtraHolderList* lbl_804D5440;
 int lbl_804D5444;
 extern float lbl_804D3488;
 extern int lbl_804D348C;
@@ -131,11 +133,11 @@ inline u32 StrHash(const char* s) {
 
 // Removes the holder from the live list if present.
 inline void ExtraListRemove(ExtraHolder* e) {
-    ExtraHolder** p = (ExtraHolder**)lbl_804D5440->data;
-    ExtraHolder** end = (ExtraHolder**)((char*)p + lbl_804D5440->size);
+    ExtraHolder** p = (ExtraHolder**)lbl_804D5440->mUnk0C;
+    ExtraHolder** end = (ExtraHolder**)((char*)p + lbl_804D5440->mLength);
     for (; p != end; p++) {
         if (e == *p) {
-            ((Buffer*)lbl_804D5440)->Erase((char*)p, 4);
+            lbl_804D5440->Erase((char*)p, 4);
             break;
         }
     }
@@ -143,8 +145,8 @@ inline void ExtraListRemove(ExtraHolder* e) {
 
 // Adds the holder to the live list if it is not there yet.
 inline void ExtraListAdd(ExtraHolder* e) {
-    ExtraHolder** p = (ExtraHolder**)lbl_804D5440->data;
-    ExtraHolder** end = (ExtraHolder**)((char*)p + lbl_804D5440->size);
+    ExtraHolder** p = (ExtraHolder**)lbl_804D5440->mUnk0C;
+    ExtraHolder** end = (ExtraHolder**)((char*)p + lbl_804D5440->mLength);
     int found = 0;
     for (; p != end; p++) {
         if (e == *p) {
@@ -153,14 +155,14 @@ inline void ExtraListAdd(ExtraHolder* e) {
         }
     }
     if (!found) {
-        *(ExtraHolder**)((Buffer*)lbl_804D5440)->Insert((char*)end, 4) = e;
+        *(ExtraHolder**)lbl_804D5440->Insert((char*)end, 4) = e;
     }
 }
 
 // Appends the holder to the live list.
 inline void ExtraListAppend(ExtraHolder* e) {
-    ExtraHolder** end = (ExtraHolder**)((char*)lbl_804D5440->data + lbl_804D5440->size);
-    *(ExtraHolder**)((Buffer*)lbl_804D5440)->Insert((char*)end, 4) = e;
+    ExtraHolder** end = (ExtraHolder**)((char*)lbl_804D5440->mUnk0C + lbl_804D5440->mLength);
+    *(ExtraHolder**)lbl_804D5440->Insert((char*)end, 4) = e;
 }
 
 // Switches the trail off.
@@ -445,9 +447,9 @@ void ExtraTrailAttach(ExtraHolder* e) {
     if (e->hash == 0) {
         e->hash = StrHash("RD_HUMAN_MALE_TYPE1");
     }
-    end = (ExtraHolder**)lbl_804D5440->data;
+    end = (ExtraHolder**)lbl_804D5440->mUnk0C;
     p = end;
-    end = (ExtraHolder**)((char*)end + lbl_804D5440->size);
+    end = (ExtraHolder**)((char*)end + lbl_804D5440->mLength);
     for (; p != end; p++) {
         other = *p;
         if (other->actor && other->model == e->model) {
@@ -492,13 +494,13 @@ void ExtraTrailAttach(ExtraHolder* e) {
         VFree(e->recs);
         e->recs = 0;
     }
-    if ((lbl_804D5440->size >> 2) >= 8) {
+    if ((lbl_804D5440->Count()) >= 8) {
         ExtraHolder** q;
         ExtraHolder** qe;
         best = -1.0f;
-        qe = (ExtraHolder**)lbl_804D5440->data;
+        qe = (ExtraHolder**)lbl_804D5440->mUnk0C;
         q = qe;
-        qe = (ExtraHolder**)((char*)qe + lbl_804D5440->size);
+        qe = (ExtraHolder**)((char*)qe + lbl_804D5440->mLength);
         for (; q != qe; q++) {
             other = *q;
             if (other->life > best) {
@@ -510,7 +512,7 @@ void ExtraTrailAttach(ExtraHolder* e) {
         fn_801E0FD0(&other->actor);
         other->actor = 0;
         other->state = 2;
-        ((Buffer*)lbl_804D5440)->Erase((char*)victim, 4);
+        lbl_804D5440->Erase((char*)victim, 4);
     }
     ExtraListAppend(e);
     e->state = 1;
@@ -547,4 +549,21 @@ void ExtraTrailInit(ExtraHolder* e, u32 handle, u32 model, char* name, u32 hash)
     e->name = name;
     e->hash = hash;
     e->state = 0;
+}
+
+// Empties and deletes the holder list (called from AppMain).
+void ShotArrayShutdown(void) {
+    if (lbl_804D5440->Count() != 0) {
+        lbl_804D5440->Erase((char*)lbl_804D5440->Begin(),
+                            (lbl_804D5440->End() - lbl_804D5440->Begin()) * sizeof(ExtraHolder*));
+    }
+    delete lbl_804D5440;
+    lbl_804D5440 = 0;
+}
+
+// 0x802315C0 is ExtraHolderList's deleting destructor, emitted here for the delete above.
+
+// Creates the holder list (called from AppMain).
+void ShotArrayInit(void) {
+    lbl_804D5440 = new ExtraHolderList;
 }

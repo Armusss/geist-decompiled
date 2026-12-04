@@ -796,7 +796,6 @@ config.libs = [
             Object(Matching, "game/PadRecord.cpp"),  # 0x802301E0 (helper-game-b)
             Object(Matching, "game/ExtraData.cpp"),  # split from u_80230224
             Object(NonMatching, "game/u_80230504.cpp"),  # guess
-            Object(Matching, "game/u_80231550.cpp"),  # extra-holder list tail (split 2026-12-04)
             Object(NonMatching, "game/u_802317E4.cpp"),  # glass shatter (split from u_80231550)
             Object(NonMatching, "game/u_80234784.cpp"),  # async GX draw (split from u_80231550)
             Object(NonMatching, "game/Corona.cpp"),  # corona sprites (split 2026-11-29)
