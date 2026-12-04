@@ -331,7 +331,7 @@ void PlayerGunTypeMsg(void* p) {
 }
 
 // 0x80136D44: runs the current type's 0x04 callback, if it has one.
-void PlayerGunTypeCallback04(void* p) {
+void PlayerGunTypeCallback04(void* p, int) {
     Actor* actor = (Actor*)p;
 
     if (lbl_803A00D0[actor->type].cb04) {
@@ -1443,7 +1443,7 @@ void PlayerGunHeldTypeCallback(void* p) {
 }
 
 // 0x8013A02C: one-time init, then runs the held type's "start" callback (table +0x04).
-void PlayerGunHeldTypeBegin(void* p) {
+void PlayerGunHeldTypeBegin(void* p, int) {
     HeldTypeEntry* e;
 
     if (lbl_804D4D04 == 0) {
