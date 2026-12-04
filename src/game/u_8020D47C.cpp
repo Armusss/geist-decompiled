@@ -1426,11 +1426,17 @@ struct PossessSelectHost {
 
 // Query payload for message 0x41E: the second word is the hash of the property
 // being asked about; the receiver fills the embedded String with the answer.
+struct PossessTextReply {
+    String s;
+    int pad0C;
+    int pad10;
+};
+
 struct PossessTextQuery {
     int unk00;                             // 0x00
     unsigned int hash;                     // 0x04
     int unk08;                             // 0x08
-    String text;                           // 0x0C
+    PossessTextReply text;                           // 0x0C
     // First word of the reply block (the host overwrites the start of the block).
     int answer() { return *(int*)&text; }
 };
@@ -1486,35 +1492,43 @@ void PossessSelectGunRecover(PossessSelectActor* obj)
 // durations, then asks the possessed host for the 0x08783452 property and picks
 // the held-slot index from whether the answer is empty. Name and field meaning
 // are guesses.
+// Address of one entry of a state's animation-hash row.
+inline unsigned int* PossessAnimEntry(unsigned int* anims, int variant)
+{
+    return &anims[variant];
+}
+
+// The linked host's possess info and whether it is in condition 11 (only for a host of kind 0x13).
+inline void PossessLinkHostSet(Actor* link, HostPossessInfo** m, int* blend)
+{
+    if ((int)((unsigned int)link->unk38 >> 24) == 0x13) {
+        *m = (HostPossessInfo*)fn_800A384C(link);
+        if (HasCondition((unsigned char*)link + 0x270, 11) != 0)
+            *blend = 1;
+    }
+}
+
 void PossessSelectEnterHostQuery(PlayerSelectObj* obj)
 {
-    Actor* host = (Actor*)obj->unk26E8;
-    HostPossessInfo* info;
-    unsigned int flag = 0;
-
-    if (((unsigned int)host->unk38 >> 24) == 0x13) {
-        info = (HostPossessInfo*)fn_800A384C(host);
-        if (HasCondition((unsigned char*)host + 0x270, 0xB) != 0)
-            flag = 1;
-    }
-    PlayerInHost((Actor*)obj);
-    {
-        int index = obj->unk73C;
-
-        obj->unk98 = fn_800A1BC8(info->unk14, info->unk18,
-                                  lbl_803BB9E0.hostValue[index], flag, 0);
-        obj->unk8C = (int)PossessSelectEventDispatch;
-        obj->unkA4 = 0x19;
-        obj->unkF0 = fn_800A1BC8(info->unk14, info->unk1C,
-                                  lbl_803BB9E0.hostValue[index], 0, 0);
-        obj->unkFC = 0x19;
-    }
+    unsigned int* anim;
+    HostPossessInfo* m;
+    int blend = 0;
+    int host;
+    PossessLinkHostSet((Actor*)obj->unk26E8, &m, &blend);
+    host = PlayerInHost((Actor*)obj);
+    anim = PossessAnimEntry(lbl_803BB9E0.hostValue, obj->unk73C);
+    obj->unk98 = fn_800A1BC8(m->unk14, m->unk18, *anim, blend, 0);
+    obj->unk8C = (int)PossessSelectEventDispatch;
+    obj->unkA4 = 0x19;
+    obj->unkF0 = fn_800A1BC8(((HostPossessInfo*)obj->unk26C4[host])->unk14,
+                              ((HostPossessInfo*)obj->unk26C4[host])->unk1C, *anim, 0, 0);
+    obj->unkFC = 0x19;
     {
         PossessTextQuery q;
 
         q.hash = 0x08783452;
         SendMsg(((PossessSelectHost*)(void*)obj->unk26E8)->unk38, 0x41E, &q);
-        if (q.text.unk04 != 0)
+        if (q.answer() != 0)
             PlayerSetHeldSlotIndex(obj, 0);
         else
             PlayerSetHeldSlotIndex(obj, 1);
@@ -1582,7 +1596,7 @@ void PossessSelectEnterHostSlot(PlayerSelectObj* obj)
 
         q.hash = 0x08783452;
         SendMsg(((PossessSelectHost*)(void*)obj->unk26E8)->unk38, 0x41E, &q);
-        if (q.text.unk04 != 0)
+        if (q.answer() != 0)
             PlayerSetHeldSlotIndex(obj, 0);
         else
             PlayerSetHeldSlotIndex(obj, 1);
