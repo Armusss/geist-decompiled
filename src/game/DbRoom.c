@@ -566,6 +566,47 @@ extern "C" void fn_800201E4(int a, Box* b) {
     fn_8001F928(a, &ib);
 }
 
+extern "C" void MemFree(void* p, const char* file, int line);
+extern void* lbl_804D41F0;
+extern void* lbl_804D4204;
+extern void* lbl_804D4208;
+extern void* lbl_804D4264;
+extern void* lbl_804D420C;
+extern void* lbl_804D4210;
+
+// Frees the room database's tables. Matches except the "DbRoom.c" pool offset (+0x249 in retail: the
+// file's .rodata pool is not in place yet).
+extern "C" void fn_80020280(void) {
+    if (lbl_804D41EC != 0) {
+        MemFree(lbl_804D41EC, "DbRoom.c", 3153);
+    }
+    lbl_804D41EC = 0;
+    if (lbl_804D41F0 != 0) {
+        MemFree(lbl_804D41F0, "DbRoom.c", 3158);
+    }
+    lbl_804D41F0 = 0;
+    if (lbl_804D4204 != 0) {
+        MemFree(lbl_804D4204, "DbRoom.c", 3163);
+    }
+    lbl_804D4204 = 0;
+    if (lbl_804D4208 != 0) {
+        MemFree(lbl_804D4208, "DbRoom.c", 3168);
+    }
+    lbl_804D4208 = 0;
+    if (lbl_804D4264 != 0) {
+        MemFree(lbl_804D4264, "DbRoom.c", 3173);
+    }
+    lbl_804D4264 = 0;
+    if (lbl_804D420C != 0) {
+        MemFree(lbl_804D420C, "DbRoom.c", 3178);
+    }
+    lbl_804D420C = 0;
+    if (lbl_804D4210 != 0) {
+        MemFree(lbl_804D4210, "DbRoom.c", 3183);
+    }
+    lbl_804D4210 = 0;
+}
+
 // The first word of an actor handle's top byte is its kind.
 typedef struct ActorHead {
     u8 pad0[0x38];
@@ -633,7 +674,6 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
 // TODO (not drafted yet, 0x2BC bytes at 0x8001F45C): fn_8001F45C
 // TODO (not drafted yet, 0x210 bytes at 0x8001F718): fn_8001F718
 // TODO (not drafted yet, 0x8BC bytes at 0x8001F928): fn_8001F928
-// TODO (not drafted yet, 0x134 bytes at 0x80020280): fn_80020280
 // TODO (not drafted yet, 0x280 bytes at 0x80020414): fn_80020414
 // TODO (not drafted yet, 0x1FC bytes at 0x80020694): fn_80020694
 // TODO (not drafted yet, 0x6C8 bytes at 0x80020890): fn_80020890
