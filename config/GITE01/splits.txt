@@ -1566,6 +1566,9 @@ game/u_802D3090.cpp:
 
 game/u_802D36E4.cpp:
 	.text       start:0x802D36E4 end:0x802D439C
+	.data       start:0x803C5408 end:0x803C5468
+	.sbss       start:0x804D5800 end:0x804D5808
+	.sdata2     start:0x804DB0E0 end:0x804DB0F8
 
 game/u_802D439C.cpp:
 	.text       start:0x802D439C end:0x802D4D18

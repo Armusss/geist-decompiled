@@ -74,7 +74,8 @@ struct Player {
     int hostIndex;          // 0x73C
     u8 pad740[0x7A4 - 0x740];
     int sub7A4;             // 0x7A4: movement sub-state object
-    u8 pad7A8[0x7B4 - 0x7A8];
+    int v7A8;               // 0x7A8: action mode to return to
+    u8 pad7AC[0x7B4 - 0x7AC];
     u32 flags7B4;           // 0x7B4
     u8 pad7B8[0x7D0 - 0x7B8];
     int v7D0;               // 0x7D0
@@ -82,7 +83,9 @@ struct Player {
     float f7D8;             // 0x7D8
     u8 pad7DC[0x14FC - 0x7DC];
     float f14FC;            // 0x14FC
-    u8 pad1500[0x26B0 - 0x1500];
+    u8 pad1500[0x1D04 - 0x1500];
+    char buf[0x60];         // 0x1D04: shot block filled by fn_80048BA8
+    u8 pad1D64[0x26B0 - 0x1D64];
     int bone26B0;           // 0x26B0
     u8 pad26B4[0x26C4 - 0x26B4];
     HostInfo* hosts[2];     // 0x26C4 (indexed by PlayerInHost)
@@ -202,8 +205,227 @@ int fn_8022CF30(EffectObj* obj, int msg, int arg, void* data, float dt) {
     return 0;
 }
 //@@end
-// TODO (not drafted yet, 0x538 bytes at 0x8022CFB8)
-// fn_8022CFB8
+
+extern unsigned char __upper_map[256];
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+inline u32 StrHash(const char* s) {
+    if (s == 0) {
+        return 0;
+    } else {
+        u32 h = 0;
+        int i;
+        for (i = 0; s[i] != 0; i++) {
+            h *= 31;
+            h += (unsigned char)toupper(s[i]);
+        }
+        h %= 0xFFFFFFFF;
+        return h;
+    }
+}
+
+inline u32 EffectTypeHash(EffectType* type) {
+    if (type->hash == 0) {
+        const char* name = type->name;
+        type->hash = StrHash(name);
+    }
+    return type->hash;
+}
+
+extern EffectType lbl_803BD1F8;  // "MCG Ammo"
+
+struct Actor;
+Vec3* PlayerGetGunVec(void* p);                                   // 0x800772E0
+extern "C" void fn_800E1098(Vec3* out, Vec3* dir, float speed);  // 0x800E1098
+extern "C" void fn_800E0E9C(IVec3* out, IVec3* in, int len);     // 0x800E0E9C
+extern "C" void fn_800E1020(Vec3* v);                            // 0x800E1020
+extern "C" void fn_800C5E00(int obj, int a, int b, int c, int d); // 0x800C5E00
+extern "C" void fn_800B4C50(Vec3* pos, int target, int a, int b, float f1, float f2); // 0x800B4C50
+extern "C" int fn_8001F928(void* from, void* seg, u32 mask, void* cb, void* hit); // 0x8001F928
+extern "C" int fn_80049940(void);                                // 0x80049940
+extern "C" float fn_800F7920(int row, u32 key);                  // 0x800F7920
+extern "C" void fn_8015AF74(int target, int a, void* obj, int b, int c, int d, int e, int f, int g); // 0x8015AF74
+extern "C" void fn_8015AC70(int target, int a, Vec3* pos, int b, int c, int d, int e, int f, int g); // 0x8015AC70
+extern "C" u32 fn_8022D4F0(struct QueryBlock48* src, struct QueryBlock48* dst);
+
+// The shot an MCG ammo fire request points at.
+struct McgShot {
+    u8 pad00[0x30];
+    Vec3 pos;               // 0x30
+    Vec3 dir;               // 0x3C
+    u8 pad48[0x14];
+    int unk5C;              // 0x5C
+};
+
+struct McgFire {
+    McgShot* shot;          // 0x00
+    float speed;            // 0x04
+    int unk8;               // 0x08
+    int unkC;               // 0x0C
+    int unk10;              // 0x10
+};
+
+// The projectile launch block (0x4C bytes, cleared first).
+struct McgLaunch {
+    Vec3 pos;               // 0x00
+    Vec3 rot;               // 0x0C
+    Vec3 vel;               // 0x18
+    u8 pad24[0x28];
+};
+
+// The shooter the fire request comes from (message 0x400 reply).
+struct McgShooter {
+    u8 pad000[0x248];
+    int obj248;             // 0x248
+    u8 pad24C[0x1C6C - 0x24C];
+    int useOwn;             // 0x1C6C
+    int own1C70;            // 0x1C70
+    int own1C74;            // 0x1C74
+};
+
+// A hit-test segment and its result (fn_8001F928).
+struct McgSegment {
+    IVec3 start;
+    IVec3 end;
+};
+
+struct McgHitObj {
+    u8 pad00[0x30];
+    int (*handler)(int msg, void* data);  // 0x30
+    u8 pad34[4];
+    u32 handle;             // 0x38
+};
+
+struct McgHit {
+    McgHitObj* obj;         // 0x00
+    u8 pad04[0x2C];
+    IVec3 pos;              // 0x30
+    u8 pad3C[0xC];
+};
+
+// Message 0x407: damage.
+struct McgDamageMsg {
+    McgHitObj* obj;         // 0x00
+    void* from;             // 0x04
+    int target;             // 0x08
+    float damage;           // 0x0C
+    int unk10;              // 0x10
+    u32 type;               // 0x14
+    IVec3 pos;              // 0x18
+    u8 pad24[0x38];
+};
+
+inline void VecScale(Vec3* out, Vec3* v, float s) {
+    out->x = v->x * s;
+    out->y = v->y * s;
+    out->z = v->z * s;
+}
+
+inline void VecAdd(Vec3* out, Vec3* a, Vec3* b) {
+    out->x = a->x + b->x;
+    out->y = a->y + b->y;
+    out->z = a->z + b->z;
+}
+
+// Fires an MCG round: launches the tracer along the shot direction, hit-tests a 50000-unit ray from the shot
+// position and damages what it hits.
+void fn_8022CFB8(int target, int busy, void* data, int owner) {
+    EffectType* type = &lbl_803BD1F8;
+    McgFire* fire = (McgFire*)data;
+    McgShot* shot;
+    McgLaunch launch;
+    McgHit hit;
+    McgDamageMsg m;
+    Msg400 info;
+    MsgResult res;
+    McgSegment seg;
+    Vec3 rot;
+    Vec3 d;
+    Vec3 p;
+
+    EffectTypeHash(type);
+    shot = fire->shot;
+    memset(&launch, 0, 0x4C);
+    fn_800E1098(&launch.vel, &shot->dir, fire->speed);
+    launch.pos = shot->pos;
+    fn_8016D440(&rot, &shot->dir);
+    launch.rot = rot;
+    if (busy == 0) {
+        McgShooter* s;
+        Vec3* g;
+        Vec3 t;
+
+        SendMsg(target, 0x400, &info);
+        s = (McgShooter*)info.actor;
+        g = PlayerGetGunVec(s);
+        VecScale(&t, g, 1000.0f);
+        VecAdd(&launch.vel, &launch.vel, &t);
+        if (s->useOwn == 0) {
+            fn_800C5E00(s->obj248, 1, fire->unkC, fire->unk10, 0);
+        } else {
+            fn_800C5E00(s->obj248, 1, s->own1C70, s->own1C74, 0);
+        }
+        if (info.flags & 2) {
+            fn_800B4C50(&shot->pos, target, 1, 0, 1000.0f, 32000.0f);
+        }
+    }
+    SendMsg(target, 0x400, &res);
+    seg.start.x = (int)shot->pos.x;
+    seg.start.y = (int)shot->pos.y;
+    seg.start.z = (int)shot->pos.z;
+    seg.end.x = (int)shot->dir.x;
+    seg.end.y = (int)shot->dir.y;
+    seg.end.z = (int)shot->dir.z;
+    fn_800E0E9C(&seg.end, &seg.end, 50000);
+    seg.end.x = seg.start.x + seg.end.x;
+    seg.end.y = seg.start.y + seg.end.y;
+    seg.end.z = seg.start.z + seg.end.z;
+    hit.obj = 0;
+    if (fn_8001F928(res.p, &seg, 0x10002000, (void*)fn_8022D4F0, &hit)) {
+        if (hit.obj != 0) {
+            float damage;
+            if (fn_80049940()) {
+                damage = fn_800F7920(owner, 0xA236FD15);
+                if ((int)(hit.obj->handle >> 24) == 2) {
+                    damage *= fn_800F7920(owner, 0x36F335AC);
+                }
+            } else {
+                damage = fn_800F7920(owner, 0x269718BC);
+                if ((int)(hit.obj->handle >> 24) == 2) {
+                    damage *= fn_800F7920(owner, 0x835DD393);
+                }
+            }
+            m.obj = hit.obj;
+            m.from = res.p;
+            m.target = target;
+            m.damage = damage;
+            m.type = 0x1F336D;
+            m.pos.x = hit.pos.x;
+            m.pos.y = hit.pos.y;
+            m.pos.z = hit.pos.z;
+            hit.obj->handler(0x407, &m);
+        }
+        d.x = (float)hit.pos.x;
+        d.y = (float)hit.pos.y;
+        d.z = (float)hit.pos.z;
+        d.x -= shot->pos.x;
+        d.y -= shot->pos.y;
+        d.z -= shot->pos.z;
+        fn_800E1020(&d);
+    } else {
+        hit.pos.x = seg.end.x;
+        hit.pos.y = seg.end.y;
+        hit.pos.z = seg.end.z;
+    }
+    if (hit.obj != 0) {
+        fn_8015AF74(target, shot->unk5C, hit.obj, 0xFC, 0x32, 4, 0xFC, 0x32, 4);
+    } else {
+        p.x = (float)hit.pos.x;
+        p.y = (float)hit.pos.y;
+        p.z = (float)hit.pos.z;
+        fn_8015AC70(target, shot->unk5C, &p, 0xFC, 0x32, 4, 0xFC, 0x32, 4);
+    }
+}
 // A 0x48-byte query result block, copied out whole (laid out like u_802A815C's Actor62State, whose
 // copy has the same paired word moves).
 struct QueryBlock48 {
@@ -462,8 +684,8 @@ static inline void McgWeaponMotionSetup(Player* p) {
 //@@8022DD5C
 extern "C" void fn_8022DD5C(Player* p);
 void fn_8022DD5C(Player* p) {
-    int first;
     int second;
+    int first;
     char buf[0x60];
 
     QueryGet(&first, p->handle, 0x2DA8293C);
@@ -646,8 +868,80 @@ int fn_8022E4C4(Player* p) {
     return 0;
 }
 //@@end
-// TODO (not drafted yet, 0x3A0 bytes at 0x8022E7E0)
-// fn_8022E7E0
+// Message 0xC06: ask the target whether it knows the node for a given message.
+struct NodeQuery {
+    int unk0;
+    int msg;
+    int unk8;
+    int target;
+    int unk10[4];
+};
+
+int ActorPlayAnim(int anim, u32 name, int arg);             // 0x800C5654
+extern "C" void fn_80048BA8(void* a, void* buf, int flag); // 0x80048BA8
+extern "C" int fn_800C5210(int target, int msg, void* data); // 0x800C5210
+
+// Anim-event handler of the MCG host states (Player::fn8C): the node messages of GunMsg (u_800E9418.cpp).
+int fn_8022E7E0(int msg, void* data) {
+    Player* a = (Player*)data;
+    NodeQuery nq;
+
+    nq.target = a->handle;
+    nq.msg = msg;
+    if (fn_800C5210(a->handle, 0xC06, &nq) == 1) {
+        return 0;
+    }
+
+    int q1;
+    int q2;
+    QueryGet(&q1, a->handle, 0x2DA8293C);
+    QueryGet(&q2, a->handle, 0xDFF3097A);
+
+    switch (msg) {
+    case 0x1B83833F:
+        if (a->sub7A4 == 5) {
+            PlayerSetActionMode(a, a->v7A8);
+        } else if (a->sub7A4 == 8) {
+            if (Fn800F7DEC(q1, q2, 0xF829DB93, fn_800498D0(a), 0) != 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 3);
+            } else {
+                PlayerSetActionMode(a, a->v7A8);
+            }
+        } else if (a->sub7A4 == 0xD) {
+            a->flags7B4 |= 0x20000;
+        } else {
+            PlayerSetActionMode(a, a->v7A8);
+        }
+        break;
+    case 0x20EE36:
+        fn_80048BA8(a, a->buf, 1);
+        Fn800F7F5C(q1, q2, msg, fn_800498D0(a), a->buf, a->f14FC);
+        break;
+    case 0xF829DB93:
+        fn_80048BA8(a, a->buf, 0);
+        Fn800F7F5C(q1, q2, msg, fn_800498D0(a), a->buf, a->f14FC);
+        break;
+    case 0x9791AF51:
+    case 0x96224FCC:
+    case 0x42E50A3D:
+    case 0x0D19E338:
+        fn_80048BA8(a, a->buf, 1);
+        Fn800F7F5C(q1, q2, msg, fn_800498D0(a), a->buf, a->f14FC);
+        break;
+    case 0xE6B71BCC:
+        fn_80048BA8(a, a->buf, 1);
+        Fn800F7F5C(q1, q2, msg, fn_800498D0(a), a->buf, a->f14FC);
+        break;
+    case 0x968CBE3D:
+        fn_80048BA8(a, a->buf, 1);
+        Fn800F7F5C(q1, q2, msg, fn_800498D0(a), a->buf, a->f14FC);
+        break;
+    case 0x0021D542:
+        ActorPlayAnim(a->handle, 0x0021D542, a->handle);
+        break;
+    }
+    return 0;
+}
 //@@8022EB80
 extern "C" void* fn_8022EB80(Player* p);
 void* fn_8022EB80(Player* p) {

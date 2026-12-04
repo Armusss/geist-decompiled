@@ -9,6 +9,8 @@
 
 #include <dolphin/types.h>
 #include "game/owner.h"
+#include "game/actor.h"
+#include "game/msg.h"
 
 void* VAlloc(int size);
 void VFree(void* p);
@@ -50,14 +52,254 @@ extern BehState gFollowBehStates[8];
 // The attack request filled by fn_8022A180 and passed to Fn800F7F5C: a header pointing at its own data block.
 struct AttackInfo {
     void* data;   // 0x00: points at the caller's data block
-    int unk4;     // 0x04
+    float speed;  // 0x04: set by the lobbed shot (fn_8022A180 with alt)
     char pad8[0x1C];
 };
 
 extern "C" int fn_8022A180(Owner* o, AttackInfo* info, int alt);
 
-// TODO (not drafted yet, 0xAF4 bytes at 0x8022A180)
-// fn_8022A180
+extern "C" int SendMsg(int to, int msg, void* data);      // 0x800265D4
+int BehTarget(Beh* b);                                    // 0x8016334C
+int ModelFindBone(int model, int bone);                   // 0x80018AD4
+int ModelAnimate(int model, char* name, int a);           // 0x8003AA9C
+void ActorGetMatrix(Mtx34* out, Actor* actor);            // 0x8009ED70
+void Mtx34StoreColumn(Mtx34* m, const Vec3* v, int col);  // 0x800A02C0
+extern "C" int fn_8003A3F0(int model, int node, int anim); // 0x8003A3F0
+extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int col); // 0x800A025C
+extern "C" void fn_800A0168(Mtx33* out, Mtx34* m);       // 0x800A0168
+extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in); // 0x800A0030
+extern "C" float fn_800A127C(float x);                   // 0x800A127C
+extern "C" float fn_800A1394(float angle);               // 0x800A1394
+extern "C" float fn_800A1418(float angle);               // 0x800A1418
+extern "C" int fn_800F7C64(int channel, unsigned long id); // 0x800F7C64
+extern "C" int fn_800FC3B8(int condition);               // 0x800FC3B8
+
+extern int lbl_804D4EC0;  // position query id for characters
+extern int lbl_804D4EC4;  // position query id for other objects
+
+float __fabsf(float x);
+
+// Square root through the reciprocal square root estimate. Retail has the paired-single asm block
+// (lfs/ps_rsqrte/ps_res/stfs); kept in C while the unit does not fully match.
+inline float FastSqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = __fres(__frsqrte(x));
+    }
+    return r;
+}
+
+// Normalizes src into dst and returns the old length (0 for a near-zero vector). Retail uses the shared
+// asm VecNormalize (include/game/vecnorm.h); kept in C while the unit does not fully match.
+inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// The 0x60-byte shot block the attack request points at.
+struct AttackShot {
+    Mtx33 rot;                                 // 0x00
+    Vec3 pos;                                  // 0x24
+    Vec3 origin;                               // 0x30
+    Vec3 dir;                                  // 0x3C
+    Actor* target;                             // 0x48
+    float range;                               // 0x4C
+    float unk50;                               // 0x50
+    char pad54[8];                             // 0x54
+    int bone;                                  // 0x5C
+};
+
+// Message 0x412: ask an object for its aim position.
+struct AimQuery {
+    Actor* obj;                                // 0x00
+    int id;                                    // 0x04
+    char pad8[0x2C];                           // 0x08
+    int x, y, z;                               // 0x34
+};
+
+// The owner words this file reads past the shared Owner layout.
+struct FollowOwner {
+    char pad0[0x5C4];
+    float spread;                              // 0x5C4: random aim cone of the lobbed shot
+    float range;                               // 0x5C8
+};
+
+// Fill the attack request aimed at the behaviour's target from the gun bone; `alt` lobs the shot along a fixed
+// height and sets its speed from the distance, otherwise the aim follows the bone direction with a random spread.
+int fn_8022A180(Owner* o, AttackInfo* info, int alt) {
+    int x, y, z;
+    Actor* target;
+    Placement* bones;
+    IVec3* p;
+    float dist;
+    Mtx34 m;
+    AimQuery q;
+    MsgResult res;
+    Vec3 side;
+    Vec3 delta;
+    Vec3 up;
+    Vec3 dir;
+    Vec3 flat;
+    AttackShot* shot = (AttackShot*)info->data;
+
+    if (!SendMsg(BehTarget(&o->beh), 0x400, &res)) return 0;
+    target = (Actor*)res.p;
+    shot->unk50 = 0.0f;
+    if (alt) {
+        shot->bone = ModelFindBone(o->model, o->boneId2);
+    } else {
+        shot->bone = ModelFindBone(o->model, o->boneId1);
+    }
+    if (target != 0 && shot->bone != -1) {
+        shot->target = target;
+        shot->range = ((FollowOwner*)o)->range;
+        if (fn_800F7C64(o->beh.unk58, 0x20A5AA68) > 0 || fn_800FC3B8(0x12) != 0) {
+            shot->range *= 1.5f;
+        }
+        q.obj = target;
+        q.id = lbl_804D4EC0;
+        if ((int)(target->handle >> 24) != 2) {
+            q.id = lbl_804D4EC4;
+        }
+        if (q.id != -1) {
+            if (SendMsg(target->handle, 0x412, &q)) {
+                x = q.x;
+                y = q.y;
+                z = q.z;
+            }
+        } else {
+            x = target->place.pos.x;
+            y = target->place.pos.y;
+            z = target->place.pos.z;
+        }
+        bones = (Placement*)fn_8003A3F0(o->model, o->nodeF0, ModelAnimate(o->model, 0, 0));
+        if (alt) {
+            ActorGetMatrix(&m, (Actor*)&bones[shot->bone]);
+            shot->origin.x = m.m[2][1];
+            shot->origin.y = m.m[2][2];
+            shot->origin.z = m.m[2][3];
+            shot->pos.x = m.m[2][1];
+            shot->pos.y = m.m[2][2];
+            shot->pos.z = m.m[2][3];
+            p = &bones[shot->bone].pos;
+            {
+                int dx = x - p->x;
+                int dy = y - p->y;
+                delta.x = (float)dx;
+                delta.y = (float)dy;
+            }
+            delta.z = 0.0f;
+            delta.z = 1275.47f;
+            {
+                float sq = delta.x * delta.x + delta.y * delta.y + delta.z * delta.z;
+                dist = FastSqrt(sq);
+            }
+            VecNormalize(&delta, &delta);
+            ActorGetMatrix(&m, (Actor*)bones);
+            fn_800A025C(&side, &m, 0);
+            fn_800A025C(&up, &m, 2);
+            up.x = side.y * delta.z - side.z * delta.y;
+            up.y = side.z * delta.x - side.x * delta.z;
+            up.z = side.x * delta.y - side.y * delta.x;
+            side.x = delta.y * up.z - delta.z * up.y;
+            side.y = delta.z * up.x - delta.x * up.z;
+            side.z = delta.x * up.y - delta.y * up.x;
+            Mtx34StoreColumn(&m, &side, 0);
+            Mtx34StoreColumn(&m, &delta, 1);
+            Mtx34StoreColumn(&m, &up, 2);
+            shot->dir.x = delta.x;
+            shot->dir.y = delta.y;
+            shot->dir.z = delta.z;
+            fn_800A0168(&shot->rot, &m);
+            info->speed = 0.95f * dist / 1.1065f;
+        } else {
+            float ax;
+            float az;
+            float r;
+            float angle;
+            float spread;
+
+            ActorGetMatrix(&m, (Actor*)&bones[shot->bone]);
+            shot->origin.x = m.m[2][1];
+            shot->origin.y = m.m[2][2];
+            shot->origin.z = m.m[2][3];
+            shot->pos.x = m.m[2][1];
+            shot->pos.y = m.m[2][2];
+            shot->pos.z = m.m[2][3];
+            fn_800A025C(&dir, &m, 1);
+            dir.z = 0.0f;
+            VecNormalize(&dir, &dir);
+            p = &bones[shot->bone].pos;
+            {
+                int dx = x - p->x;
+                int dy = y - p->y;
+                int dz = z - p->z;
+                delta.x = (float)dx;
+                delta.y = (float)dy;
+                delta.z = (float)dz;
+            }
+            dist = FastSqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+            VecNormalize(&delta, &delta);
+            flat.x = delta.x;
+            flat.y = delta.y;
+            flat.z = 0.0f;
+            VecNormalize(&flat, &flat);
+            if (delta.x * dir.x + delta.y * dir.y + delta.z * dir.z < 0.9f) {
+                delta.x = dir.x;
+                delta.y = dir.y;
+                delta.z = dir.z;
+            }
+            ActorGetMatrix(&m, (Actor*)bones);
+            fn_800A025C(&side, &m, 0);
+            fn_800A025C(&up, &m, 2);
+            up.x = side.y * delta.z - side.z * delta.y;
+            up.y = side.z * delta.x - side.x * delta.z;
+            up.z = side.x * delta.y - side.y * delta.x;
+            side.x = delta.y * up.z - delta.z * up.y;
+            side.y = delta.z * up.x - delta.x * up.z;
+            side.z = delta.x * up.y - delta.y * up.x;
+            VecNormalize(&up, &up);
+            VecNormalize(&side, &side);
+            Mtx34StoreColumn(&m, &side, 0);
+            Mtx34StoreColumn(&m, &delta, 1);
+            Mtx34StoreColumn(&m, &up, 2);
+            spread = ((FollowOwner*)o)->spread * ((float)rand() / 32767.0f);
+            angle = (float)(rand() % 360);
+            r = dist * fn_800A127C(spread);
+            az = r * fn_800A1418(angle);
+            ax = r * fn_800A1394(angle);
+            delta.x = ax;
+            delta.y = dist;
+            delta.z = az;
+            fn_800A0030(&delta, &m, &delta);
+            shot->dir.x = delta.x;
+            shot->dir.y = delta.y;
+            shot->dir.z = delta.z;
+            fn_800A0168(&shot->rot, &m);
+        }
+        return 1;
+    }
+    return 0;
+}
 //@@8022AC74
 extern "C" void fn_8022AC74(void* owner, void* beh);
 void fn_8022AC74(void* owner, void* beh) {

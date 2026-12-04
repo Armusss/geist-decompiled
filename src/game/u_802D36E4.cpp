@@ -100,6 +100,26 @@ void Fn8006CD84(Player* p, int a, float f);              // 0x8006CD84
 void ActorPlayAnim(int handle, unsigned long anim, int handle2); // 0x800C5654
 void Fn80211AA4(Actor* a, float dt);                     // 0x80211AA4
 int AssetFind(unsigned long table, unsigned long key);
+int ModelFindBone(int model, int bone);                  // 0x80018AD4
+int ModelAnimate(int model, char* name, int a);          // 0x8003AA9C
+void ActorGetMatrix(Mtx34* out, Actor* actor);           // 0x8009ED70
+extern "C" int fn_8003A3F0(int model, int node, int anim); // 0x8003A3F0
+extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int index); // 0x800A025C
+extern "C" void fn_800A0168(Mtx33* out, Mtx34* m);       // 0x800A0168
+
+// The 0x60-byte shot block handed to the weapon with Fn800F7F5C (ThermoBeh fills it with Fn80161FF4).
+struct WatchShot {
+    Mtx33 rot;                                 // 0x00
+    Vec3 pos;                                  // 0x24
+    Vec3 origin;                               // 0x30
+    Vec3 dir;                                  // 0x3C
+    void* target;                              // 0x48
+    float range;                               // 0x4C
+    float unk50;                               // 0x50
+    float unk54;                               // 0x54
+    int unk58;                                 // 0x58
+    int bone;                                  // 0x5C
+};
 
 int gWatchAsset;  // asset looked up by the init function
 
@@ -219,6 +239,139 @@ void WatchEnter0(void* owner, void* beh) {
 }
 
 int WatchBehFn5(void* owner, void* beh) { return 0; }
+
+inline void WatchChangeState(Owner* o, WatchState* st) {
+    if (gWatchStates[st->cur].exit) gWatchStates[st->cur].exit(o, &o->beh);
+    st->cur = st->next;
+    o->beh.state = st->next;
+    if (o->beh.callback) o->beh.callback(o, &o->beh, st->arg);
+    if (gWatchStates[st->cur].enter) gWatchStates[st->cur].enter(o, &o->beh);
+}
+
+// Fill the shot block from a model bone aimed at the behaviour's target (the inline form of ThermoBeh's
+// Fn80161FF4); 0 without a target or bone.
+inline int WatchAim1(Owner* o, void* data, float f) {
+    MsgResult res;
+    Mtx34 m;
+    void* target;
+    int base;
+    int bone;
+    IVec3* p;
+    WatchShot* shot = (WatchShot*)data;
+
+    if (!SendMsg(BehTarget(&o->beh), 0x400, &res)) return 0;
+    target = res.p;
+    shot->bone = ModelFindBone(o->model, o->boneId1);
+    if (target != 0 && shot->bone != -1) {
+        shot->target = target;
+        shot->range = *(float*)((char*)o + 0x5C8);
+        bone = ModelFindBone(o->model, gWatchAsset);
+        base = fn_8003A3F0(o->model, o->nodeF0, ModelAnimate(o->model, 0, 0));
+        ActorGetMatrix(&m, (Actor*)(base + bone * 0x30));
+        p = &((Placement*)base)[shot->bone].pos;
+        m.m[2][1] = (float)p->x;
+        m.m[2][2] = (float)p->y;
+        m.m[2][3] = (float)p->z;
+        shot->origin.x = m.m[2][1];
+        shot->origin.y = m.m[2][2];
+        shot->origin.z = m.m[2][3];
+        shot->pos.x = m.m[2][1];
+        shot->pos.y = m.m[2][2];
+        shot->pos.z = m.m[2][3];
+        fn_800A025C(&shot->dir, &m, 1);
+        fn_800A0168(&shot->rot, &m);
+        shot->unk50 = f;
+        shot->unk54 = f;
+        return 1;
+    }
+    return 0;
+}
+
+inline int WatchAim2(Owner* o, void* data, float f) {
+    MsgResult res;
+    Mtx34 m;
+    void* target;
+    int base;
+    int bone;
+    IVec3* p;
+    WatchShot* shot = (WatchShot*)data;
+
+    if (!SendMsg(BehTarget(&o->beh), 0x400, &res)) return 0;
+    target = res.p;
+    shot->bone = ModelFindBone(o->model, o->boneId2);
+    if (target != 0 && shot->bone != -1) {
+        shot->target = target;
+        shot->range = *(float*)((char*)o + 0x5C8);
+        bone = ModelFindBone(o->model, gWatchAsset);
+        base = fn_8003A3F0(o->model, o->nodeF0, ModelAnimate(o->model, 0, 0));
+        ActorGetMatrix(&m, (Actor*)(base + bone * 0x30));
+        p = &((Placement*)base)[shot->bone].pos;
+        m.m[2][1] = (float)p->x;
+        m.m[2][2] = (float)p->y;
+        m.m[2][3] = (float)p->z;
+        shot->origin.x = m.m[2][1];
+        shot->origin.y = m.m[2][2];
+        shot->origin.z = m.m[2][3];
+        shot->pos.x = m.m[2][1];
+        shot->pos.y = m.m[2][2];
+        shot->pos.z = m.m[2][3];
+        fn_800A025C(&shot->dir, &m, 1);
+        fn_800A0168(&shot->rot, &m);
+        shot->unk50 = f;
+        shot->unk54 = f;
+        return 1;
+    }
+    return 0;
+}
+
+int WatchBehMsg(void* owner, void* beh, int msg) {
+    Owner* o;
+    Beh* b;
+    WatchState* st;
+
+    if (beh == 0) return 0;
+    o = (Owner*)owner;
+    b = (Beh*)beh;
+
+    st = ((WatchState*)b->data);
+    switch (msg) {
+    case 0:
+        st->next = 0;
+        st->arg = 0;
+        WatchChangeState(o, st);
+        break;
+    case 1:
+        st->next = 4;
+        st->arg = 1;
+        if (st->cur == 0) WatchChangeState(o, st);
+        break;
+    case 2:
+        st->next = 5;
+        st->arg = 2;
+        if (st->cur == 0) WatchChangeState(o, st);
+        break;
+    case 0x1B83833F:
+        WatchChangeState(o, st);
+        break;
+    case 0x0020EE36:
+        if (Fn800F7DEC(o->beh.unk58, o->beh.unk5C, 0x0020EE36, OwnerId(o), 0) == 0x04A3E183) {
+            WatchShot shot;
+            if (!WatchAim1(o, &shot, 0.0f)) return 0;
+            Fn800F7F5C(o->beh.unk58, o->beh.unk5C, 0x0020EE36, OwnerId(o), &shot, 0.0f);
+            st->next = 0;
+            WatchChangeState(o, st);
+        }
+        break;
+    case 0xF829DB93:
+        if (Fn800F7DEC(o->beh.unk58, o->beh.unk5C, 0xF829DB93, OwnerId(o), 0) == 0x04A3E183) {
+            WatchShot shot;
+            if (!WatchAim2(o, &shot, 0.0f)) return 0;
+            Fn800F7F5C(o->beh.unk58, o->beh.unk5C, 0xF829DB93, OwnerId(o), &shot, 0.0f);
+        }
+        break;
+    }
+    return 1;
+}
 
 int WatchBehUpdate(void* owner, void* beh) {
     Owner* o;
