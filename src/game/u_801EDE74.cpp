@@ -302,9 +302,9 @@ void PlayerBeginZoomState(void* pv)
     int hostIndex;
     int slot;
     int cond = 0;
-    PlayerObj* p = (PlayerObj*)pv;
 
-    PlayerWeaponDataOf((OwnerObject*)p->field26e8, &hd, &cond);
+    PlayerWeaponDataOf((OwnerObject*)((PlayerObj*)pv)->field26e8, &hd, &cond);
+    PlayerObj* p = (PlayerObj*)pv;
     hostIndex = PlayerInHost((Actor*)p);
     slot = p->field73c;
     p->field98 = fn_800A1BC8(hd->field14, hd->field18, lbl_803B9378[19].anims[slot], cond, 0);
