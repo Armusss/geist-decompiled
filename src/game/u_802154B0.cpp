@@ -256,8 +256,8 @@ extern "C" int fn_80215C04(MenuScreen* screen) {
 
 // MenuReset: clear the menu state and register the menu message handler.
 extern "C" void fn_80217AFC() {
-    lbl_804D3434 = -1;
     lbl_804D53DC = 0;
+    lbl_804D3434 = -1;
     lbl_804D53C0 = 0.0f;
     lbl_804D53C4 = 0;
     lbl_804D53CC = 0;
@@ -812,6 +812,13 @@ void MenuCursorNext(MenuPage* page) {
     }
 }
 
+// Activates the focused item of a page, if any.
+extern "C" void fn_8021E668(MenuPage* page, int flag) {
+    if (page->cursor != -1) {
+        page->items[page->cursor]->activate(flag);
+    }
+}
+
 // MenuCursorPrev: move the cursor to the previous focusable item (wrapping).
 void MenuCursorPrev(MenuPage* page) {
     int i;
@@ -903,8 +910,7 @@ void MenuAdjustLevel(int steps) {
 
 // MenuLevelPercent: current level as a 0-100 value.
 int MenuLevelPercent() {
-    float cur = fn_800071A4();
-    return (int)((0.5f + cur) * 100.0f);
+    return (int)(100.0f * (0.5f + fn_800071A4()));
 }
 
 // MenuMainMenu: leave to the main menu.
