@@ -1,9 +1,166 @@
-// Corona.cpp (0x80234AD8-0x80235388): corona (light flare) sprites drawn through a second GX FIFO thread.
+// Corona.cpp (0x80234784-0x80235388): corona (light flare) sprites drawn through a second GX FIFO thread.
 // Names are descriptive guesses; the code is matched against the retail DOL.
 //
 // Boundaries (2026-11-29, split from the old 0x80234AD8-0x8023824C unit):
 //   own .rodata pool "Out of coronas\n", "Corona.cpp" (0x8034A030); own .sdata2 pool 0x804D98F0-0x804D9920;
 //   own .data 0x803BDA78/0x803BDA8C, .bss 0x8049F460/0x804A0180, .sbss 0x804D5450-0x804D546C.
 //   The next file (0x80235388) reads none of these and shares lbl_803BDAA0 with the player-state code.
+// 2026-12-04 (Lead-approved): the file starts at 0x80234784, not 0x80234AD8. The async draw helpers
+//   0x80234784-0x80234AD8 (formerly u_80234784) work only on Corona's .bss (0x8049F460, 0x804A0180) and
+//   .sbss (0x804D5450-0x804D5468, 0x804D545C used only by them), and their .sdata2 0x804D98E0-0x804D98F0 sits
+//   just before Corona's own pool.
 
 #include <dolphin/types.h>
+#include "game/types.h"
+
+
+extern int gGfxDisabled;        // 0x804D4084
+
+
+extern int gAsyncThread;        // 0x804D5450
+extern int gAsyncActive;        // 0x804D545C
+extern int gAsyncDone;          // 0x804D5460
+extern int gAsyncRequest;       // 0x804D5464
+extern int gAsyncBusy;          // 0x804D5468
+extern char gAsyncThreadObj[];  // 0x804A0180
+extern "C" {
+int OSGetTick(void);
+void GXSetCurrentGXThread(void);
+void OSYieldThread(void);
+void OSResumeThread(void* t);
+}
+
+// Waits for the async draw thread to finish (at most 100 ms); returns the elapsed ticks (1 on timeout).
+int AsyncDrawWait(void) {
+    if (gAsyncThread != 0 && gAsyncActive != 0 && gGfxDisabled == 0) {
+        u32 start = OSGetTick();
+        while (gAsyncDone == 0) {
+            if ((float)((OSGetTick() - start) / ((*(u32*)0x800000F8 / 4) / 1000)) > 100.0f) {
+                GXSetCurrentGXThread();
+                gAsyncActive = 0;
+                return 1;
+            }
+            OSYieldThread();
+        }
+        GXSetCurrentGXThread();
+        gAsyncActive = 0;
+        return OSGetTick() - start;
+    }
+    return 0;
+}
+
+// Kicks the async draw thread.
+void AsyncDrawKick(void) {
+    if (gAsyncThread != 0 && gAsyncActive != 0 && gGfxDisabled == 0) {
+        if (gAsyncBusy != 0) {
+            OSResumeThread(gAsyncThreadObj);
+        } else {
+            gAsyncRequest = 1;
+        }
+    }
+}
+
+struct DrawJob {
+    int valid;              // 0x00
+    int data[11];           // 0x04
+};
+
+// The camera the async pass snapshots (only the fields read here).
+struct AsyncCamera {
+    Mtx34 view;             // 0x00
+    float pad30;            // 0x30
+    float fovA;             // 0x34
+    float pad38[2];         // 0x38
+    float fovB;             // 0x40
+};
+
+struct CoronaSnap {
+    Mtx34 view;             // 0x00
+    float fovA;             // 0x30
+    float fovB;             // 0x34
+};
+
+// The corona draw state (.bss 0x8049F460, 0xD20 bytes).
+struct CoronaState {
+    DrawJob jobs[0x40];     // 0x000
+    CoronaSnap snap;        // 0xC00: camera snapshot
+    u8 pad38[4];            // 0xC38
+    u8 proj[0x1C];          // 0xC3C
+    u8 viewport[0x18];      // 0xC58
+    u8 misc[0xB0];          // 0xC70
+};
+
+extern CoronaState lbl_8049F460;
+extern void* gAsyncFifo;            // 0x804D5458
+extern "C" {
+AsyncCamera* fn_800C5DD8(void);
+void fn_80008D7C(void);
+void GXFlush(void);
+void* GXGetGPFifo(void);
+void GXGetFifoPtrs(void* fifo, void** read, void** write);
+void fn_80009E44(int a, int b);
+void fn_80009398(float f, int n);
+void fn_800098B8(void* m);
+void fn_800092CC(void);
+void GXGetProjectionv(void* p);
+void GXGetViewportv(void* v);
+void fn_80008C78(void* p);
+void fn_80235114(DrawJob* j);
+void GXSetBreakPtCallback(void* cb);
+void GXEnableBreakPt(void* p);
+void fn_80234F88(void);
+}
+
+// Starts an async draw pass: snapshots the camera and replays the queued draw jobs.
+extern "C" void fn_80234900(void) {
+    CoronaState* s = &lbl_8049F460;
+    CoronaSnap* snap = &s->snap;
+    DrawJob* j;
+    int n;
+    if (gAsyncThread != 0 && gGfxDisabled == 0) {
+        gAsyncActive = 0;
+        for (n = 0, j = s->jobs; n < 0x40; n++, j++) {
+            if (j->valid != 0) {
+                AsyncCamera* cam;
+                void* rd;
+                void* wr;
+                gAsyncDone = 0;
+                gAsyncBusy = 0;
+                gAsyncRequest = 0;
+                gAsyncActive = 1;
+                cam = fn_800C5DD8();
+                snap->view = cam->view;
+                snap->fovB = cam->fovB;
+                snap->fovA = cam->fovA;
+                fn_80008D7C();
+                GXFlush();
+                gAsyncFifo = GXGetGPFifo();
+                GXGetFifoPtrs(gAsyncFifo, &rd, &wr);
+                if ((int)rd == (int)wr) {
+                    DrawJob* p;
+                    int i;
+                    fn_80008D7C();
+                    fn_80009E44(0, 1);
+                    fn_80009398(snap->fovA, 2);
+                    fn_80009398(snap->fovB, 3);
+                    fn_800098B8(&snap->view);
+                    fn_800092CC();
+                    GXGetProjectionv(s->proj);
+                    GXGetViewportv(s->viewport);
+                    fn_80008C78(s->misc);
+                    for (i = 0, p = s->jobs; i < 0x40; i++, p++) {
+                        if (p->valid != 0) {
+                            fn_80235114(p);
+                        }
+                    }
+                    fn_80008D7C();
+                    gAsyncActive = 0;
+                    return;
+                }
+                GXSetBreakPtCallback((void*)fn_80234F88);
+                GXEnableBreakPt(wr);
+                return;
+            }
+        }
+    }
+}

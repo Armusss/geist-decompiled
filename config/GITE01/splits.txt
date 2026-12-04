@@ -51,10 +51,10 @@ game/File.cpp:
 	.sdata2     start:0x804D60A0 end:0x804D60A8
 
 game/DbRoom.c:
-	.text       start:0x80019A04 end:0x80022B10
+	.text       start:0x80019A04 end:0x8002388C
 
 game/u_80022B10.cpp:
-	.text       start:0x80022B10 end:0x800265C8
+	.text       start:0x8002388C end:0x800265C8
 	.rodata     start:0x80342208 end:0x80342480
 	.data       start:0x80393DA0 end:0x80393DC0
 	.bss        start:0x803DD598 end:0x803DDB98
@@ -1129,24 +1129,18 @@ game/ExtraData.cpp:
 	.text       start:0x8023040C end:0x80230504
 
 game/u_80230504.cpp:
-	.text       start:0x80230504 end:0x80231550
+	.text       start:0x80230504 end:0x802317E4
 	.rodata     start:0x80349EF8 end:0x80349FB8
+	.data       start:0x803BD9E8 end:0x803BDA28
 	.sdata      start:0x804D3488 end:0x804D3498
 	.sbss       start:0x804D5440 end:0x804D5448
 	.sdata2     start:0x804D9810 end:0x804D9838
 
-game/u_80231550.cpp:
-	.text       start:0x80231550 end:0x802317E4
-	.data       start:0x803BD9E8 end:0x803BDA28
-
 game/u_802317E4.cpp:
 	.text       start:0x802317E4 end:0x80234784
 
-game/u_80234784.cpp:
-	.text       start:0x80234784 end:0x80234AD8
-
 game/Corona.cpp:
-	.text       start:0x80234AD8 end:0x80235388
+	.text       start:0x80234784 end:0x80235388
 
 game/u_80235388.cpp:
 	.text       start:0x80235388 end:0x80237268
