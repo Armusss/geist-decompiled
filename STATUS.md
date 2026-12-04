@@ -112,6 +112,10 @@ Names, signatures, classes (all kept only if the build stays byte-identical):
   count/out swap, GunActionMessage optional).
 - 2026-11-21: free functions become class virtuals where vtables prove it (ScreenEffect* virtuals, Buffer
   Append/GetAlignment -> BufferOwner, ReturnZero__Fv in vtables, SoundList ~11 members, AnimRecordSize).
+- 2026-12-04 (user): renaming functions whose current name is a wrong guess is approved when the code proves what
+  they do (descriptive names marked as guesses; byte-identical; reported). E.g. ShotArrayInit/Shutdown -> ExtraListCreate/Destroy.
+- 2026-12-04 (user): unreferenced string tables that really are in a unit's retail .rodata (e.g. DbRoom's
+  "Never/When Outside the Database/Always" list and 21 material names) may be declared as unused static tables, like sActionNames.
 - 2026-11-27/28 ODE renames: SpaceGetNumGeoms -> dSpaceGetGeom(Space*, int); AmmoRefillResetStatics (0x8026A31C) ->
   dCloseODE and collision_kernel.cpp starts there; u_80277600 "SceneNode" accessors -> real dBody names;
   collision_std renames (CapsuleGetParams->dGeomCCylinderGetParams, CapsuleCreate->dCreateCCylinder,
