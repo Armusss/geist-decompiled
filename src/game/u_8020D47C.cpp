@@ -1426,6 +1426,15 @@ struct PossessSelectHost {
 
 // Query payload for message 0x41E: the second word is the hash of the property
 // being asked about; the receiver fills the embedded String with the answer.
+// Plain 0x20-byte action query sent before an event is handled.
+struct PossessActionQuery {
+    int unk00;                             // 0x00
+    int event;                             // 0x04
+    int unk08;                             // 0x08
+    int handle;                            // 0x0C
+    int unk10[4];                          // 0x10
+};
+
 struct PossessTextReply {
     String s;
     int pad0C;
@@ -1961,69 +1970,59 @@ struct PossessEventObj {
 // for its state-name value, then reports the possession event with those
 // values and drives the value block. Name, signature and field meaning are
 // guesses.
+// Requests a name through message 0x41E; the receiver leaves it in the first word of the reply.
+inline void PossessQueryText(int* out, int target, unsigned int hash)
+{
+    PossessTextQuery q;
+
+    q.hash = hash;
+    *(int*)&q.text = 0;
+    q.unk08 = 0;
+    SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.text;
+}
+
 int PossessSelectEventDispatch(int event, void* self)
 {
     PossessEventObj* obj = (PossessEventObj*)self;
     PossessSelectHost* host;
     int first;
     int second;
-    int status;
-    int state;
+    PossessActionQuery status;
+    int h = ((PossessEventObj*)self)->unk038;
 
-    if (fn_800C5210(obj->unk038, 0xC06, &status) == 1) {
+    status.handle = h;
+    status.event = event;
+    if (fn_800C5210(h, 0xC06, &status) == 1) {
         return 0;
     }
 
-    {
-        PossessTextQuery q;
-
-        q.hash = 0x2DA8293C;
-        q.unk08 = 0;
-        *(int*)&q.text = 0;
-        SendMsg(obj->unk038, 0x41E, &q);
-        first = *(int*)&q.text;
-    }
-    {
-        PossessTextQuery q;
-
-        q.hash = 0xDFF3097A;
-        q.unk08 = 0;
-        *(int*)&q.text = 0;
-        SendMsg(obj->unk038, 0x41E, &q);
-        second = *(int*)&q.text;
-    }
+    PossessQueryText(&first, obj->unk038, 0x2DA8293C);
+    PossessQueryText(&second, obj->unk038, 0xDFF3097A);
 
     switch (event) {
     case 0x1B83833F:
-        state = obj->unk7A4;
-        if (state == 5) {
-            if (Fn800F7DEC(first, second, 0x20EE36, fn_800498D0(obj), 0) !=
-                0x4A3E183) {
+        if (obj->unk7A4 == 5) {
+            if (Fn800F7DEC(first, second, 0x20EE36, fn_800498D0(obj), 0) != 0x4A3E183) {
                 PlayerSetHeldSlotMode(obj, 3);
-                return 0;
+            } else {
+                PlayerSetActionMode(obj, obj->unk7A8);
             }
-            PlayerSetActionMode(obj, obj->unk7A8);
-            return 0;
-        }
-        if (state == 8) {
-            if (Fn800F7DEC(first, second, 0xF829DB93, fn_800498D0(obj), 0) !=
-                0x4A3E183) {
+        } else if (obj->unk7A4 == 8) {
+            if (Fn800F7DEC(first, second, 0xF829DB93, fn_800498D0(obj), 0) != 0x4A3E183) {
                 PlayerSetHeldSlotMode(obj, 3);
-                return 0;
+            } else {
+                PlayerSetActionMode(obj, obj->unk7A8);
             }
-            PlayerSetActionMode(obj, obj->unk7A8);
-            return 0;
-        }
-        if (state == 0xD) {
+        } else if (obj->unk7A4 == 0xD) {
             obj->unk7B4 |= 0x20000;
-            return 0;
+        } else {
+            PlayerSetActionMode(obj, obj->unk7A8);
         }
-        PlayerSetActionMode(obj, obj->unk7A8);
-        return 0;
+        break;
     case 0x20EE36:
         fn_80048BA8(obj, obj->unk1D04, 1);
-        Fn800F7F5C(first, second, event, fn_800498D0(obj), obj->unk1D04,
-                   obj->unk14FC);
+        Fn800F7F5C(first, second, event, fn_800498D0(obj), obj->unk1D04, obj->unk14FC);
         host = (PossessSelectHost*)obj->unk26E4;
         if (host != 0) {
             ActorPlayAnim(host->unk38, 0x8B3AF095, obj->unk038);
@@ -2031,20 +2030,22 @@ int PossessSelectEventDispatch(int event, void* self)
         break;
     case 0xF829DB93:
         fn_80048BA8(obj, obj->unk1D04, 0);
-        Fn800F7F5C(first, second, event, fn_800498D0(obj), obj->unk1D04,
-                   obj->unk14FC);
+        Fn800F7F5C(first, second, event, fn_800498D0(obj), obj->unk1D04, obj->unk14FC);
         break;
-    case 0xE6B71BCC:
-    case 0x968CBE3D:
     case 0x9791AF51:
     case 0x96224FCC:
     case 0xD19E338:
     case 0x42E50A3D:
         fn_80048BA8(obj, obj->unk1D04, 1);
-        Fn800F7F5C(first, second, event, fn_800498D0(obj), obj->unk1D04,
-                   obj->unk14FC);
+        Fn800F7F5C(first, second, event, fn_800498D0(obj), obj->unk1D04, obj->unk14FC);
         break;
-    default:
+    case 0xE6B71BCC:
+        fn_80048BA8(obj, obj->unk1D04, 1);
+        Fn800F7F5C(first, second, event, fn_800498D0(obj), obj->unk1D04, obj->unk14FC);
+        break;
+    case 0x968CBE3D:
+        fn_80048BA8(obj, obj->unk1D04, 1);
+        Fn800F7F5C(first, second, event, fn_800498D0(obj), obj->unk1D04, obj->unk14FC);
         break;
     }
     return 0;
