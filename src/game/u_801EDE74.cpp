@@ -76,12 +76,12 @@ struct PlayerObj {
     u8 unk7dc[0x7e0 - 0x7dc];
     s32 field7e0;                       // 0x7e0
     u8 unk7e4[0x800 - 0x7e4];
-    s32 field800;                       // 0x800, held-item effect id
+    float field800;                     // 0x800, held-item aim value
     u8 unk804[0x14fc - 0x804];
     float field14fc;                    // 0x14fc
     u8 unk1500[0x1d04 - 0x1500];
     u8 field1d04[0x1d54 - 0x1d04];      // 0x1d04, held-object effect state
-    s32 field1d54;                      // 0x1d54, effect id copied from 0x800
+    float field1d54;                    // 0x1d54, aim value copied from 0x800
     u8 unk1d58[0x26b0 - 0x1d58];
     s32 field26b0;                      // 0x26b0, model bone id or -1
     u8 unk26b4[0x26c4 - 0x26b4];
@@ -157,6 +157,15 @@ static inline void PlayerWeaponQueryName(int* out, void* host, u32 hash)
 }
 // One 0x48-byte row of the held-item state table: three state callbacks, then
 // per-state data.
+// Plain 0x20-byte action query sent before a message is handled.
+struct ItemActionQuery {
+    int result;                         // 0x00
+    int action;                         // 0x04
+    int pad08;                          // 0x08
+    int handle;                         // 0x0C
+    int pad10[4];                       // 0x10
+};
+
 struct PlayerSlotEntry {
     void (*callback0)(PlayerObj*);            // 0x0
     void (*callback4)(PlayerObj*);            // 0x4
@@ -1439,97 +1448,73 @@ int PlayerGunAimStateUpdate(void* pv, float f)
 int PlayerItemMessageHandler(int param, void* pv)
 {
     PlayerObj* p = (PlayerObj*)pv;
-    void* nameA;
-    void* nameB;
-    void* fx;
-    int out;
+    int nameA;
+    int nameB;
     int ret;
-    int mode;
+    ItemActionQuery out;
 
-    if (fn_800C5210((int)p->field38, 0xc06, &out) == 1)
+    out.handle = (int)p->field38;
+    out.action = param;
+    if (fn_800C5210(out.handle, 0xc06, &out) == 1)
         return 0;
 
-    {
-        QueryMsg msg;
-        msg.hash = 0x2da8293c;
-        msg.unk8 = 0;
-        SendMsg((int)p->field38, 0x41e, &msg);
-        nameA = *(void**)&msg.result.name;
-    }
-    {
-        QueryMsg msg;
-        msg.hash = 0xdff3097a;
-        msg.unk8 = 0;
-        SendMsg((int)p->field38, 0x41e, &msg);
-        nameB = *(void**)&msg.result.name;
-    }
+    PlayerWeaponQueryName(&nameA, p->field38, 0x2da8293c);
+    PlayerWeaponQueryName(&nameB, p->field38, 0xdff3097a);
 
     switch (param) {
-    case 0xf829db93:
-        fn_80048BA8(p, p->field1d04, 0);
-        Fn800F7F5C((int)nameA, (int)nameB, 0xf829db93, fn_800498D0(p),
-                   p->field1d04, p->field14fc);
-        break;
-    case 0xe6b71bcc:
-        fn_80048BA8(p, p->field1d04, 1);
-        Fn800F7F5C((int)nameA, (int)nameB, 0xe6b71bcc, fn_800498D0(p),
-                   p->field1d04, p->field14fc);
-        break;
-    case 0x968cbe3d:
-        fn_80048BA8(p, p->field1d04, 1);
-        Fn800F7F5C((int)nameA, (int)nameB, 0x968cbe3d, fn_800498D0(p),
-                   p->field1d04, p->field14fc);
+    case 0x1b83833f:
+        if (p->field7a4 == 5) {
+            ret = Fn800F7DEC(nameA, nameB, 0x20ee36, fn_800498D0(p), 0);
+            if (ret != 0x4a3e183) {
+                if (ret == -0x3f413082 || ret == 0x11d2c025) {
+                    ActorPlayAnim((int)p->field38, 0xa7d124de, (int)p->field38);
+                    FxStart(FxFind("gun_empty"), 0, 0);
+                }
+                PlayerSetHeldSlotMode(p, 3);
+            } else {
+                PlayerSetActionMode(p, p->field7a8);
+            }
+        } else if (p->field7a4 == 8) {
+            ret = Fn800F7DEC(nameA, nameB, 0xf829db93, fn_800498D0(p), 0);
+            if (ret != 0x4a3e183) {
+                if (ret == -0x3f413082 || ret == 0x11d2c025) {
+                    FxStart(FxFind("gun_empty"), 0, 0);
+                }
+                PlayerSetHeldSlotMode(p, 3);
+            } else {
+                PlayerSetActionMode(p, p->field7a8);
+            }
+        } else if (p->field7a4 == 0xd) {
+            p->field7b4 |= 0x20000;
+        } else {
+            PlayerSetActionMode(p, p->field7a8);
+        }
         break;
     case 0x20ee36:
-        if ((u32)Fn800F7DEC((int)nameA, (int)nameB, 0x20ee36,
-                            fn_800498D0(p), 0) != 0x4a3e183u)
+        if ((u32)Fn800F7DEC(nameA, nameB, 0x20ee36, fn_800498D0(p), 0) != 0x4a3e183u)
             break;
         fn_80048BA8(p, p->field1d04, 1);
         p->field1d54 = p->field800;
-        Fn800F7F5C((int)nameA, (int)nameB, 0x20ee36, fn_800498D0(p),
-                   p->field1d04, p->field14fc);
+        Fn800F7F5C(nameA, nameB, param, fn_800498D0(p), p->field1d04, p->field14fc);
         break;
-    case 0x1b83833f:
-        mode = p->field7a4;
-        if (mode == 5) {
-            ret = Fn800F7DEC((int)nameA, (int)nameB, 0x20ee36,
-                             fn_800498D0(p), 0);
-            if (ret == 0x4a3e183) {
-                PlayerSetActionMode(p, p->field7a8);
-                break;
-            }
-            if (ret == -0x3f413082 || ret == 0x11d2c025) {
-                ActorPlayAnim((int)p->field38, 0xa7d124de, (int)p->field38);
-                fx = FxFind("gun_empty");
-                FxStart(fx, 0, 0);
-            }
-            PlayerSetHeldSlotMode(p, 3);
-            break;
-        }
-        if (mode != 8) {
-            if (mode == 0xd) {
-                p->field7b4 |= 0x20000;
-                break;
-            }
-            PlayerSetActionMode(p, p->field7a8);
-            break;
-        }
-        ret = Fn800F7DEC((int)nameA, (int)nameB, 0xf829db93,
-                         fn_800498D0(p), 0);
-        if (ret == 0x4a3e183) {
-            PlayerSetActionMode(p, p->field7a8);
-            break;
-        }
-        if (ret == -0x3f413082 || ret == 0x11d2c025) {
-            fx = FxFind("gun_empty");
-            FxStart(fx, 0, 0);
-        }
-        PlayerSetHeldSlotMode(p, 3);
+    case 0xf829db93:
+        fn_80048BA8(p, p->field1d04, 0);
+        Fn800F7F5C(nameA, nameB, param, fn_800498D0(p), p->field1d04, p->field14fc);
         break;
-    default:
+    case 0x9791af51:
+    case 0x96224fcc:
+    case 0x0d19e338:
+    case 0x42e50a3d:
         fn_80048BA8(p, p->field1d04, 1);
-        Fn800F7F5C((int)nameA, (int)nameB, param, fn_800498D0(p),
-                   p->field1d04, p->field14fc);
+        Fn800F7F5C(nameA, nameB, param, fn_800498D0(p), p->field1d04, p->field14fc);
+        break;
+    case 0xe6b71bcc:
+        fn_80048BA8(p, p->field1d04, 1);
+        Fn800F7F5C(nameA, nameB, param, fn_800498D0(p), p->field1d04, p->field14fc);
+        break;
+    case 0x968cbe3d:
+        fn_80048BA8(p, p->field1d04, 1);
+        Fn800F7F5C(nameA, nameB, param, fn_800498D0(p), p->field1d04, p->field14fc);
         break;
     }
 
