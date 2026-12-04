@@ -256,65 +256,65 @@ int PlayerGunAction(int action, void* p) {
     if (fn_800C5210(q0.handle, 0xC06, &q0) == 1) {
         return 0;
     }
-    NameQueryOut(&r1, actor->handle, 0x41E, 0x2DA8293C);
-    NameQueryOut(&r2, actor->handle, 0x41E, 0xDFF3097A);
+    QueryGet(&r1, actor->handle, 0x2DA8293C);
+    QueryGet(&r2, actor->handle, 0xDFF3097A);
 
     switch (action) {
     case 0x1B83833F:
         if (actor->type == 5) {
             int r = Fn800F7DEC(r1, r2, 0x0020EE36, fn_800498D0(actor), 0);
-            if (r == 0x04A3E183) {
-                PlayerSetActionMode(actor, actor->nextType);
-            } else {
+            if (r != 0x04A3E183) {
                 if (r == 0xC0BECF7E || r == 0x11D2C025) {
                     FxStart(FxFind("gun_empty"), 0, 0);
                 }
                 PlayerSetHeldSlotMode(actor, 3);
+            } else {
+                PlayerSetActionMode(actor, actor->nextType);
             }
         } else if (actor->type == 8) {
             int r = Fn800F7DEC(r1, r2, 0xF829DB93, fn_800498D0(actor), 0);
-            if (r == 0x04A3E183) {
-                PlayerSetActionMode(actor, actor->nextType);
-            } else {
+            if (r != 0x04A3E183) {
                 if (r == 0xC0BECF7E || r == 0x11D2C025) {
                     FxStart(FxFind("gun_empty"), 0, 0);
                 }
                 PlayerSetHeldSlotMode(actor, 3);
+            } else {
+                PlayerSetActionMode(actor, actor->nextType);
             }
         } else if (actor->type == 0xD) {
             actor->flags |= 0x20000;
         } else if (actor->type == 0xA) {
             int r = Fn800F7DEC(r1, r2, 0xE6B71BCC, fn_800498D0(actor), 0);
-            if (r == 0x04A3E183) {
-                PlayerSetActionMode(actor, 10);
-            } else {
+            if (r != 0x04A3E183) {
                 PlayerSetHeldSlotMode(actor, 15);
+            } else {
+                PlayerSetActionMode(actor, 10);
             }
         } else {
             PlayerSetActionMode(actor, actor->nextType);
         }
         break;
-    case 0x9791AF51:
-    case 0x96224FCC:
-    case 0x0D19E338:
-    case 0x42E50A3D:
-        fn_80048BA8(actor, actor->buf, 0);
+    case 0x0020EE36:
+        fn_80048BA8(actor, actor->buf, 1);
         Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
         break;
     case 0xF829DB93:
         fn_80048BA8(actor, actor->buf, 0);
         Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
         break;
+    case 0x9791AF51:
+    case 0x96224FCC:
+    case 0x0D19E338:
+    case 0x42E50A3D:
+        fn_80048BA8(actor, actor->buf, 1);
+        Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
+        break;
     case 0xE6B71BCC:
-        fn_80048BA8(actor, actor->buf, 0);
+        fn_80048BA8(actor, actor->buf, 1);
         Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
         break;
     case 0x968CBE3D:
-        fn_80048BA8(actor, actor->buf, 0);
-        Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
-        break;
-    case 0x0020EE36:
-        fn_80048BA8(actor, actor->buf, 0);
+        fn_80048BA8(actor, actor->buf, 1);
         Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
         break;
     }
