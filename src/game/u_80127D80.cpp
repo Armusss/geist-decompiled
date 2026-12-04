@@ -565,31 +565,38 @@ void AiState801293FC(Actor* a) {
     }
 }
 
-void AiState80129458(Actor* a) {
-    int idx;
-    AiTarget* t;
-    AiAnimSet* set;
-    int ride;
+// Address of one entry of a state's animation-hash row.
+inline u32* StateAnimEntry(int* anims, int variant) {
+    return (u32*)&anims[variant];
+}
 
-    ride = 0;
-    t = a->target;
-    if ((int)(t->handle >> 24) == 0x13) {
-        set = (AiAnimSet*)fn_800A384C(t);
-        if (HasCondition(t->conditions, 0xB) != 0) {
-            ride = 1;
+// The linked host's animation set and whether it is in condition 11 (only for a host of kind 0x13).
+inline void LinkHostSet(AiTarget* link, AiAnimSet** m, int* blend) {
+    if ((int)(link->handle >> 24) == 0x13) {
+        *m = (AiAnimSet*)fn_800A384C(link);
+        if (HasCondition(link->conditions, 11)) {
+            *blend = 1;
         }
     }
-    idx = PlayerInHost(a);
-    int v = a->variant;
-    a->anim98 = fn_800A1BC8(set->a14, set->a18, lbl_8039F7C8[19].byVariant[v], ride, 0);
+}
+
+void AiState80129458(Actor* a) {
+    u32* anim;
+    AiAnimSet* m;
+    int blend = 0;
+    int host;
+    LinkHostSet(a->target, &m, &blend);
+    host = PlayerInHost(a);
+    anim = StateAnimEntry(lbl_8039F7C8[19].byVariant, a->variant);
+    a->anim98 = fn_800A1BC8(m->a14, m->a18, *anim, blend, 0);
     a->cb8C = (void*)fn_8012B4C8;
     a->animFlagA4 = 0x19;
-    a->animF0 = fn_800A1BC8(a->set[idx]->a14, a->set[idx]->a1C, lbl_8039F7C8[19].byVariant[v], 0, 0);
+    a->animF0 = fn_800A1BC8(a->set[host]->a14, a->set[host]->a1C, *anim, 0, 0);
     a->animFlagFC = 0x19;
-    QueryMsg m;
-    m.hash = 0x8783452;
-    SendMsg(a->target->handle, 0x41E, &m);
-    if (*(int*)&m.result != 0) {
+    QueryMsg q;
+    q.hash = 0x8783452;
+    SendMsg(a->target->handle, 0x41E, &q);
+    if (*(int*)&q.result != 0) {
         PlayerSetHeldSlotIndex(a, 0);
     } else {
         PlayerSetHeldSlotIndex(a, 1);
