@@ -171,6 +171,7 @@ struct MsgQuery {
     u32 hash;        // 0x04
     int pad08;       // 0x08
     int handle;      // 0x0C
+    int pad10[4];    // 0x10
 };
 extern "C" void fn_800699A8(void* a);
 void PlayerSetActionMode(void* a, int mode);
@@ -1050,60 +1051,53 @@ int fn_8012B4C8(int action, void* p) {
     QueryGet(&id2, a->handle, 0xDFF3097A);
     switch (action) {
     case 0x1B83833F:
-        switch (a->state.cur) {
-        case 5: {
+        if (a->state.cur == 5) {
             int r = Fn800F7DEC(id1, id2, 0x20EE36, fn_800498D0(a), 0);
             if (r == 0x11D2C025) {
                 PlayerSetActionMode(a, 1);
             } else {
                 PlayerSetActionMode(a, 10);
             }
-            return 0;
-        }
-        case 8: {
+        } else if (a->state.cur == 8) {
             int r = Fn800F7DEC(id1, id2, 0xF829DB93, fn_800498D0(a), 0);
             if (r != 0x4A3E183) {
                 PlayerSetHeldSlotMode(a, 3);
             } else {
                 PlayerSetActionMode(a, a->state.next);
             }
-            return 0;
-        }
-        case 2: {
+        } else if (a->state.cur == 2) {
             int r = Fn800F7DEC(id1, id2, 0x20EE36, fn_800498D0(a), 0);
             if (r == -0x3F413082) {
                 fn_80048BA8(a, a->unk1D04, 1);
                 Fn800F7F5C(id1, id2, 0xE6B71BCC, fn_800498D0(a), a->unk1D04, a->unk14FC);
             }
             PlayerSetActionMode(a, a->state.next);
-            return 0;
-        }
-        case 0xD:
+        } else if (a->state.cur == 0xD) {
             a->flags7B4 |= 0x20000;
-            return 0;
+        } else {
+            PlayerSetActionMode(a, a->state.next);
         }
-        PlayerSetActionMode(a, a->state.next);
-        return 0;
+        break;
     case 0x20EE36:
         fn_80048BA8(a, a->unk1D04, 1);
-        Fn800F7F5C(id1, id2, 0x20EE36, fn_800498D0(a), a->unk1D04, a->unk14FC);
-        return 0;
-    case 0xE6B71BCC:
-        fn_80048BA8(a, a->unk1D04, 1);
-        Fn800F7F5C(id1, id2, 0xE6B71BCC, fn_800498D0(a), a->unk1D04, a->unk14FC);
-        return 0;
-    case 0x968CBE3D:
-        fn_80048BA8(a, a->unk1D04, 1);
-        Fn800F7F5C(id1, id2, 0x968CBE3D, fn_800498D0(a), a->unk1D04, a->unk14FC);
-        return 0;
+        Fn800F7F5C(id1, id2, action, fn_800498D0(a), a->unk1D04, a->unk14FC);
+        break;
     case 0xF829DB93:
         fn_80048BA8(a, a->unk1D04, 1);
-        Fn800F7F5C(id1, id2, 0xF829DB93, fn_800498D0(a), a->unk1D04, a->unk14FC);
+        Fn800F7F5C(id1, id2, action, fn_800498D0(a), a->unk1D04, a->unk14FC);
         break;
     case 0x9791AF51:
     case 0x96224FCC:
     case 0x0D19E338:
     case 0x42E50A3D:
+        fn_80048BA8(a, a->unk1D04, 1);
+        Fn800F7F5C(id1, id2, action, fn_800498D0(a), a->unk1D04, a->unk14FC);
+        break;
+    case 0xE6B71BCC:
+        fn_80048BA8(a, a->unk1D04, 1);
+        Fn800F7F5C(id1, id2, action, fn_800498D0(a), a->unk1D04, a->unk14FC);
+        break;
+    case 0x968CBE3D:
         fn_80048BA8(a, a->unk1D04, 1);
         Fn800F7F5C(id1, id2, action, fn_800498D0(a), a->unk1D04, a->unk14FC);
         break;
