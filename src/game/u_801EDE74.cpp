@@ -46,7 +46,7 @@ struct PlayerObj {
     u8 unk2f8[0x314 - 0x2f8];
     s32 field314;                       // 0x314
     u8 unk318[0x320 - 0x318];
-    u32 field320;                       // 0x320, player action flags
+    s32 field320;                       // 0x320, player action flags
     s32 field324;                       // 0x324, player action flags
     s32 field328;                       // 0x328
     u8 unk32c[0x38c - 0x32c];
@@ -1248,78 +1248,64 @@ void PlayerSetupHeldItemRandomState(void* pv)
 // item. It resolves the two item-name hashes, then either reacts to the attack
 // button (held-item states 4/5), runs the aim-timer path, or picks the held
 // slot mode from the item hash. Returns non-zero when it handled the frame.
-int PlayerHeldItemSlotCheck(void* pv, float f)
-{
-    PlayerObj* p = (PlayerObj*)pv;
-    void* nameA;
-    void* nameB;
-    float v;
+int PlayerHeldItemSlotCheck(void* pv, float dt) {
+    int q1;
+    int q2;
+    PlayerObj* a;
 
-    {
-        QueryMsg msg;
-        msg.hash = 0x2da8293c;
-        msg.unk8 = 0;
-        SendMsg((int)p->field38, 0x41e, &msg);
-        nameA = *(void**)&msg.result.name;
-    }
-    {
-        QueryMsg msg;
-        msg.hash = 0xdff3097a;
-        msg.unk8 = 0;
-        SendMsg((int)p->field38, 0x41e, &msg);
-        nameB = *(void**)&msg.result.name;
-    }
+    PlayerWeaponQueryName(&q1, ((PlayerObj*)pv)->field38, 0x2DA8293C);
+    PlayerWeaponQueryName(&q2, ((PlayerObj*)pv)->field38, 0xDFF3097A);
+    a = (PlayerObj*)pv;
 
-    if (p->field588 == 5 || p->field588 == 4) {
-        if (p->field320 & 1) {
-            PlayerResetGunTimer(p);
-            if (p->field7d0 == 0)
-                PlayerSetHeldSlotMode(p, 2);
-            else
-                PlayerSetHeldSlotMode(p, 9);
+    if (a->field588 == 5 || a->field588 == 4) {
+        if (a->field320 & 1) {
+            PlayerResetGunTimer(a);
+            if (a->field7d0 == 0) {
+                PlayerSetHeldSlotMode(a, 2);
+            } else {
+                PlayerSetHeldSlotMode(a, 9);
+            }
             return 1;
         }
-        if (p->field324 & 1) {
-            PlayerResetGunTimer(p);
-            if ((u32)Fn800F7DEC((int)nameA, (int)nameB, 0xe6b71bcc,
-                                fn_800498D0(p), 0) == 0x4A3E183u) {
-                PlayerSetHeldSlotMode(p, 10);
+        if (a->field324 & 1) {
+            PlayerResetGunTimer(a);
+            if (Fn800F7DEC(q1, q2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 10);
                 return 1;
             }
-            if ((u32)Fn800F7DEC((int)nameA, (int)nameB, 0x968cbe3d,
-                                fn_800498D0(p), 0) == 0x4A3E183u) {
-                PlayerSetHeldSlotMode(p, 11);
-                return 1;
-            }
-        }
-    } else if (p->field320 == 0) {
-        v = fn_800699B8(p);
-        if (v > -1.0f && v < 0.0f) {
-            if ((u32)Fn800F7DEC((int)nameA, (int)nameB, 0xe6b71bcc,
-                                fn_800498D0(p), 0) == 0x4A3E183u) {
-                PlayerSetHeldSlotMode(p, 10);
-                fn_800699A8(p->field2f4);
-                return 1;
-            }
-            if ((u32)Fn800F7DEC((int)nameA, (int)nameB, 0x968cbe3d,
-                                fn_800498D0(p), 0) == 0x4A3E183u) {
-                PlayerSetHeldSlotMode(p, 11);
-                fn_800699A8(p->field2f4);
+            if (Fn800F7DEC(q1, q2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 0xB);
                 return 1;
             }
         }
-        fn_800699A8(p->field2f4);
+    } else if (a->field320 != 0) {
+        PlayerResetGunTimer(a);
+        a->field5e8 += dt;
+        if (fn_800699B8(a) == 1.0f) {
+            if (a->field7d0 == 0) {
+                PlayerSetHeldSlotMode(a, 2);
+            } else {
+                PlayerSetHeldSlotMode(a, 9);
+            }
+            fn_800699A8(a->field2f4);
+            return 1;
+        }
     } else {
-        PlayerResetGunTimer(p);
-        p->field5e8 += f;
-        if (fn_800699B8(p) == 1.0f) {
-            if (p->field7d0 == 0)
-                PlayerSetHeldSlotMode(p, 2);
-            else
-                PlayerSetHeldSlotMode(p, 9);
-            fn_800699A8(p->field2f4);
-            return 1;
+        float d = fn_800699B8(a);
+
+        if (d > -1.0f && d < 0.0f) {
+            if (Fn800F7DEC(q1, q2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 10);
+                fn_800699A8(a->field2f4);
+                return 1;
+            }
+            if (Fn800F7DEC(q1, q2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 0xB);
+                fn_800699A8(a->field2f4);
+                return 1;
+            }
         }
+        fn_800699A8(a->field2f4);
     }
     return 0;
 }
