@@ -51,10 +51,10 @@ game/File.cpp:
 	.sdata2     start:0x804D60A0 end:0x804D60A8
 
 game/DbRoom.c:
-	.text       start:0x80019A04 end:0x80022B10
+	.text       start:0x80019A04 end:0x8002388C
 
 game/u_80022B10.cpp:
-	.text       start:0x80022B10 end:0x800265C8
+	.text       start:0x8002388C end:0x800265C8
 	.rodata     start:0x80342208 end:0x80342480
 	.data       start:0x80393DA0 end:0x80393DC0
 	.bss        start:0x803DD598 end:0x803DDB98

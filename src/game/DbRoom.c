@@ -1,13 +1,28 @@
-// DbRoom.c: the room database ("Loaded Rooms" debug page, DbRoom.c asserts) 0x80019A04-0x80022B10.
+// DbRoom.c: the room database ("Loaded Rooms" debug page, DbRoom.c asserts) 0x80019A04-0x8002388C.
 // Rooms (0x68 bytes each) hold a name, a bounding box, a list of portals and a link chain; the file finds
 // rooms by name hash or position, tracks which rooms are loaded and visible, and draws the room debug text.
 // Compiled as C++ although the file is called .c: it calls String/Buffer constructors and destructors.
+// The file ends (0x80022B10-0x8002388C, moved here from u_80022B10 on 2026-12-04, Lead-approved) with the
+// actor side of the rooms: linking an actor's box into the rooms it touches (per-layer node lists in the
+// room, free list lbl_804D41E8, node array lbl_804D41EC), its visibility against the visible-room bitset
+// lbl_803DCF7C, and String::GetSpan (0x80023884), which emits __vt__6String, this file's last .data object.
+// Those functions read only this file's data (lbl_80393C50, lbl_803DCF7C, lbl_804D41D0-lbl_804D41EC).
 // Names are descriptive guesses; the code is matched against the retail DOL.
+
+#include "game/string.h"
+
+// File-level auto_inline off (evidence carried over from u_80022B10): without it ActorSetOwnerLayer is inlined
+// into ActorFn800231A8 and ActorUnlinkOwnerObjects into ActorAttachOwnerObjects; every function matched
+// earlier in the file matches either way.
+#pragma auto_inline off
 
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned long u32;
 typedef short s16;
+typedef signed char s8;
+typedef signed long s32;
+typedef float f32;
 
 typedef struct Vec3 {
     float x, y, z;
@@ -25,7 +40,19 @@ typedef struct Mtx34 {
 typedef struct Box {
     Vec3 min, max;
 } Box;
-typedef struct Actor Actor;
+// The actor header the room code reads (u_80022B10's layout).
+typedef struct Actor {
+    u8 pad00[0x30];
+    void (*msgFn)(int, void*);   // 0x30
+    s8 layer;                    // 0x34: which per-room object list (0..2)
+    u8 pad35[3];
+    u32 id;                      // 0x38
+    void* model;                 // 0x3C
+    void* ptr40;                 // 0x40
+    s32 objIndex;                // 0x44: first node of the actor's own room list
+    s32 objIndex2;               // 0x48
+    u32 flags;                   // 0x4C
+} Actor;
 
 // A message: id at +4, argument at +0xc.
 typedef struct Msg {
@@ -59,9 +86,8 @@ typedef struct Room {
     u8 r, g, b;       // 0x40..0x42
     u8 pad43[0x44 - 0x43];
     int link;         // 0x44
-    u8 pad48[0x4c - 0x48];
-    u32 flags;        // 0x4c
-    u8 pad50[0x5c - 0x50];
+    s32 head[3];      // 0x48: first node of the room's actor list, per actor layer
+    u8 pad54[0x5c - 0x54];
     int portalCount;  // 0x5c
     Portal* portals;  // 0x60
     u8 pad64[0x68 - 0x64];
@@ -76,19 +102,21 @@ typedef struct Volume {
     int result;       // 0x44
 } Volume;
 
-// Link chain entry (8 bytes): byte at +4 is the key, bits 8.. of the word at +4 hold the next index.
-typedef struct LinkEntry {
-    int pad0;
-    int key : 8;
-    int next : 24;
-} LinkEntry;
+// Node of both the per-room actor lists and the per-actor room list (8 bytes): the actor, then the room
+// index (signed byte; read as a key by the room link chains) and the next node index.
+typedef struct ObjNode {
+    Actor* actor;
+    s32 owner : 8;
+    s32 next : 24;
+} ObjNode;
 
 extern short lbl_804D41F8;
 extern int lbl_804D41D0;       // number of rooms
 extern Room* lbl_804D41D4;     // room table
 extern int lbl_804D41D8;       // number of volumes
 extern Volume* lbl_804D41DC;   // volume table
-extern LinkEntry* lbl_804D41EC;
+extern ObjNode* lbl_804D41EC;   // node array
+extern s32 lbl_804D41E8;        // free node head
 extern unsigned char __upper_map[256];
 extern IVec3 lbl_80341F8C;     // margin added around each room box when testing a point
 
@@ -214,21 +242,21 @@ int RoomMsgState(Msg* m) {
     return 0;
 }
 
-// RoomMsgFlags: messages that set or clear a room flag (0x200 / 0x100).
-extern "C" int fn_80019F88(Msg* m, Room* r) {
+// ActorMsgFlags: messages that set or clear an actor flag (0x200 / 0x100).
+extern "C" int fn_80019F88(Msg* m, Actor* a) {
     switch (m->id) {
     case 0x16A8A76D:
         if (m->arg != 0) {
-            r->flags |= 0x100;
+            a->flags |= 0x100;
         } else {
-            r->flags &= ~0x100;
+            a->flags &= ~0x100;
         }
         return 1;
     case 0x5FAE72FE:
         if (m->arg != 0) {
-            r->flags |= 0x200;
+            a->flags |= 0x200;
         } else {
-            r->flags &= ~0x200;
+            a->flags &= ~0x200;
         }
         return 1;
     }
@@ -268,8 +296,8 @@ extern "C" int fn_8001A14C(Room* r, int key) {
     int i = r->link;
 
     while (i != -1) {
-        LinkEntry* e = &lbl_804D41EC[i];
-        if (key == e->key) {
+        ObjNode* e = &lbl_804D41EC[i];
+        if (key == e->owner) {
             return 1;
         }
         i = e->next;
@@ -686,3 +714,380 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
 // TODO (not drafted yet, 0x60 bytes at 0x80022638): fn_80022638
 // TODO (not drafted yet, 0x25C bytes at 0x80022698): fn_80022698
 // TODO (not drafted yet, 0x21C bytes at 0x800228F4): fn_800228F4
+
+// ---------------------------------------------------------------------------
+// Actors in rooms (0x80022B10-0x8002388C).
+
+// Message block sent to an actor when its visibility changes.
+struct ActorVisMsg {
+    Actor* actor;
+    s32 arg;
+    s32 arg2;
+    s32 arg3;
+};
+
+extern s32 lbl_80393C50[];      // box corner table (8 * 3 component indices)
+
+extern "C" {
+void fn_8009F5B0(Actor*);
+void fn_8009F50C(s32* out, const s32* in);
+void fn_8009F6E4(s32* out, Actor*);
+void fn_8001CAAC(void* a, void* b, s32 nbits, Actor* actor);
+int ActorPlayAnim(u32 id, u32 anim, u32 arg);
+}
+
+u32 ActorVisibleFlag(Actor* a) {
+    return a->flags & 0x80;
+}
+
+int ActorRefreshHostState(Actor* a, int host) {
+    s32 type = a->id >> 24;
+    if (type == 1 || type == 2 || type == 0x13 || type == 0x14 ||
+        type == 6 || type == 9 || type == 0xa || type == 0xc || type == 8) {
+        int found = 0;
+        for (s32 i = a->objIndex; i != -1; i = lbl_804D41EC[i].next) {
+            s32 o = lbl_804D41EC[i].owner;
+            if (lbl_803DCF7C[o / 32] & (1 << (o & 31))) {
+                found = 1;
+                break;
+            }
+        }
+        if (host == -1) {
+            a->flags |= 0x20;
+            if (found) {
+                if (a->msgFn) {
+                    ActorVisMsg m;
+                    m.actor = a;
+                    m.arg = 1;
+                    if (!(a->flags & 0x40)) {
+                        a->msgFn(6, &m);
+                        ActorPlayAnim(a->id, 0xd29ded53, 0x24000000);
+                    }
+                    a->flags |= 0x40;
+                }
+            } else {
+                if (a->msgFn) {
+                    ActorVisMsg m;
+                    m.actor = a;
+                    m.arg = 0;
+                    if (a->flags & 0x40) {
+                        a->msgFn(6, &m);
+                        ActorPlayAnim(a->id, 0xb22a9c2c, 0x24000000);
+                    }
+                    a->flags &= ~0x40;
+                }
+            }
+        } else {
+            a->flags &= ~0x20;
+            if (host == 1) {
+                if (a->msgFn) {
+                    ActorVisMsg m;
+                    m.actor = a;
+                    m.arg = 1;
+                    if (!(a->flags & 0x40)) {
+                        a->msgFn(6, &m);
+                        ActorPlayAnim(a->id, 0xd29ded53, 0x24000000);
+                    }
+                    a->flags |= 0x40;
+                }
+            } else {
+                if (a->msgFn) {
+                    ActorVisMsg m;
+                    m.actor = a;
+                    m.arg = 0;
+                    if (a->flags & 0x40) {
+                        a->msgFn(6, &m);
+                        ActorPlayAnim(a->id, 0xb22a9c2c, 0x24000000);
+                    }
+                    a->flags &= ~0x40;
+                }
+            }
+        }
+    }
+    return 1;
+}
+
+int ActorIsActive(Actor* a) {
+    return (a->flags & 0x1c) != 0;
+}
+
+int ActorFn80022D98(Actor* a, int arg) {
+    a->flags &= ~0x101c;
+    if (arg != 0) {
+        s32 type = a->id >> 24;
+        u32 bits = 0;
+        if (a->ptr40 != 0) {
+            if (type == 1 || type == 2 || type == 0x13 || type == 9 || type == 0xa)
+                bits |= 8;
+        }
+        if (type == 1 || type == 2 || type == 0x13 || type == 0x14 ||
+            type == 6 || type == 9 || type == 0x4a ||
+            type == 0x57 || type == 0x58 || type == 0x5a || type == 0x5b)
+            bits |= 4;
+        if (a->ptr40 != 0) {
+            if (type == 1 || type == 2 || type == 0x13 || type == 0xa || type == 9)
+                bits |= 0x10;
+        }
+        if (type == 0x13)
+            bits |= 0x1000;
+        a->flags |= bits;
+    }
+    return 1;
+}
+
+void BitsetClear(void* bits, int nbits);
+
+inline void FillOwnerBits(u32* bits, Actor* a) {
+    if ((s32)(a->id >> 24) == 0xc)
+        return;
+    for (s32 i = a->objIndex; i != -1; i = lbl_804D41EC[i].next) {
+        s32 o = lbl_804D41EC[i].owner;
+        bits[o / 32] |= 1 << (o & 31);
+    }
+}
+
+void ActorDetachOwnerObjects(Actor* a);
+int ActorAttachOwnerObjects(Actor* a);
+
+int ActorRelinkOwners(Actor* a) {
+    if (a->model == 0)
+        return 0;
+    u32 before[32];
+    u32 after[32];
+    BitsetClear(before, 0x400);
+    FillOwnerBits(before, a);
+    ActorDetachOwnerObjects(a);
+    ActorAttachOwnerObjects(a);
+    BitsetClear(after, 0x400);
+    FillOwnerBits(after, a);
+    fn_8001CAAC(before, after, 0x400, a);
+    return 1;
+}
+
+int ActorFn80022FD8(Actor* a) {
+    return a->objIndex != -1;
+}
+
+void ActorUnlinkOwnerObjects(Actor* a) {
+    u32 bits[32];
+    u32 empty[32];
+    BitsetClear(bits, 0x400);
+    FillOwnerBits(bits, a);
+    ActorDetachOwnerObjects(a);
+    BitsetClear(empty, 0x400);
+    fn_8001CAAC(bits, empty, 0x400, a);
+    a->flags &= ~0x80;
+}
+
+inline s32 OwnerGetHead(int owner, s8 layer) {
+    if (layer >= 0 && layer < 3)
+        return lbl_804D41D4[owner].head[layer];
+    return lbl_804D41D4[owner].head[0];
+}
+
+inline void OwnerSetHead(int owner, s8 layer, s32 v) {
+    if (layer >= 0 && layer < 3)
+        lbl_804D41D4[owner].head[layer] = v;
+    else
+        lbl_804D41D4[owner].head[0] = v;
+}
+
+int ActorSetOwnerLayer(Actor* a, int layer) {
+    if (layer >= 0 && layer < 3) {
+        a->layer = (s8)layer;
+        if (ActorAttachOwnerObjects(a)) {
+            u32 empty[32];
+            u32 bits[32];
+            BitsetClear(empty, 0x400);
+            BitsetClear(bits, 0x400);
+            FillOwnerBits(bits, a);
+            fn_8001CAAC(empty, bits, 0x400, a);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int ActorSetOwnerLayer(Actor* a, int layer);
+
+int ActorFn800231A8(Actor* a) {
+    if ((s32)(a->id >> 24) == 0xc)
+        return ActorSetOwnerLayer(a,1);
+    return ActorSetOwnerLayer(a,0);
+}
+
+void ActorDetachOwnerObjects(Actor* a) {
+    s32 i = a->objIndex;
+    if (i >= 0 && i < 0x1600) {
+        while (i != -1) {
+            ObjNode* n = &lbl_804D41EC[i];
+            s8 owner = (s8)n->owner;
+            if (owner == -1)
+                break;
+            s32 next = n->next;
+            if (next == i)
+                break;
+            s8 layer = a->layer;
+            i = next;
+            s32 h = OwnerGetHead(owner, layer);
+            if (lbl_804D41EC[h].actor == a) {
+                OwnerSetHead(owner, layer, lbl_804D41EC[h].next);
+                lbl_804D41EC[h].actor = 0;
+                lbl_804D41EC[h].next = lbl_804D41E8;
+                lbl_804D41EC[h].owner = 0xff;
+                lbl_804D41E8 = h;
+            } else {
+                s32 nx;
+                while ((nx = lbl_804D41EC[h].next) != -1) {
+                    s32 prev = h;
+                    h = nx;
+                    if (lbl_804D41EC[h].actor == a) {
+                        lbl_804D41EC[prev].next = lbl_804D41EC[h].next;
+                        lbl_804D41EC[h].actor = 0;
+                        lbl_804D41EC[h].next = lbl_804D41E8;
+                        lbl_804D41EC[h].owner = 0;
+                        lbl_804D41E8 = h;
+                        break;
+                    }
+                }
+            }
+            s32 j = a->objIndex;
+            if ((s8)lbl_804D41EC[j].owner == owner) {
+                a->objIndex = lbl_804D41EC[j].next;
+                lbl_804D41EC[j].actor = 0;
+                lbl_804D41EC[j].next = lbl_804D41E8;
+                lbl_804D41EC[j].owner = 0xff;
+                lbl_804D41E8 = j;
+            } else {
+                s32 nx;
+                while ((nx = lbl_804D41EC[j].next) != -1) {
+                    s32 prev = j;
+                    j = nx;
+                    if ((s8)lbl_804D41EC[j].owner == owner) {
+                        lbl_804D41EC[prev].next = lbl_804D41EC[j].next;
+                        lbl_804D41EC[j].actor = 0;
+                        lbl_804D41EC[j].next = lbl_804D41E8;
+                        lbl_804D41EC[j].owner = 0;
+                        lbl_804D41E8 = j;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    a->objIndex = -1;
+    a->objIndex2 = -1;
+}
+
+void ActorNoOp234AC() {
+}
+
+inline void ActorModelBox(Actor* a, s32* box) {
+    s32 maxz, maxy, maxx;
+    s32 minz, miny, minx;
+    int base;
+    s32 v[3];
+    s32 out[3];
+    minx = 0x2000;
+    miny = minx;
+    minz = minx;
+    maxx = -0x2000;
+    maxy = maxx;
+    maxz = maxx;
+    base = (int)a->model;
+    fn_8009F5B0(a);
+    for (int i = 0; i < 8; i++) {
+        v[0] = *(s32*)(base + lbl_80393C50[i * 3 + 0] * 4);
+        v[1] = *(s32*)(base + lbl_80393C50[i * 3 + 1] * 4);
+        v[2] = *(s32*)(base + lbl_80393C50[i * 3 + 2] * 4);
+        fn_8009F50C(out, v);
+        if (out[0] < minx) minx = out[0];
+        if (out[1] < miny) miny = out[1];
+        if (out[2] < minz) minz = out[2];
+        if (out[0] > maxx) maxx = out[0];
+        if (out[1] > maxy) maxy = out[1];
+        if (out[2] > maxz) maxz = out[2];
+    }
+    box[0] = minx;
+    box[1] = miny;
+    box[2] = minz;
+    box[3] = maxx;
+    box[4] = maxy;
+    box[5] = maxz;
+}
+
+int ActorAttachOwnerObjects(Actor* a) {
+    if (a == 0 || a->model == 0)
+        return 0;
+    if (a->objIndex != -1)
+        ActorUnlinkOwnerObjects(a);
+    a->objIndex = -1;
+    a->objIndex2 = -1;
+    s32 off[3];
+    s32 box[6];
+    ActorModelBox(a, box);
+    fn_8009F6E4(off, a);
+    box[0] += off[0];
+    box[1] += off[1];
+    box[2] += off[2];
+    box[3] += off[0];
+    box[4] += off[1];
+    box[5] += off[2];
+    for (int i = 1; i < lbl_804D41D0; i++) {
+        if (fn_80031E48((IBox*)box, &lbl_804D41D4[i].box)) {
+            s32 idx = lbl_804D41E8;
+            if (idx != -1) {
+                ObjNode* n = &lbl_804D41EC[idx];
+                lbl_804D41E8 = lbl_804D41EC[idx].next;
+                n->actor = a;
+                n->owner = i;
+                n->next = OwnerGetHead(i, a->layer);
+                OwnerSetHead(i, a->layer, idx);
+            }
+            idx = lbl_804D41E8;
+            if (idx != -1) {
+                ObjNode* n = &lbl_804D41EC[idx];
+                lbl_804D41E8 = n->next;
+                n->next = a->objIndex;
+                n->owner = i;
+                a->objIndex = idx;
+            }
+        }
+    }
+    return 1;
+}
+
+extern "C" void memset(void*, int, u32);
+extern "C" void* memcpy(void*, const void*, u32);
+extern "C" int SendMsg(int to, int msg, void* data);
+extern "C" void fn_8009F76C(void*);
+extern "C" int fn_800090BC(Vec3*, Vec3*, u8, u8, u8);
+void DebugDrawBoneBox(Vec3*, void*, int, int, int);
+extern "C" void* fn_80037B6C(int);
+extern "C" u32 fn_80037230(int, u16);
+Vec3* ModelBonePositions(int);
+void Vec3Copy(Vec3*, const Vec3*);
+
+int ActorFn8002378C(Actor* a, int id, int mtx, int msgFn, int model,
+                               int ptr40, int p6) {
+    memset(a, 0, 0x50);
+    if ((u32)mtx != 0)
+        *(Mtx34*)a = *(Mtx34*)mtx;
+    else
+        fn_8009F76C(a);
+    a->msgFn = (void (*)(int, void*))msgFn;
+    a->id = (u32)id;
+    a->ptr40 = (void*)ptr40;
+    a->model = (void*)model;
+    a->objIndex = -1;
+    a->objIndex2 = -1;
+    a->flags = 0;
+    ActorFn80022D98(a, 1);
+    return ActorRefreshHostState(a, -1);
+}
+
+// String's GetSpan (room for the terminator): its definition here makes this file emit __vt__6String,
+// the last object of this file's .data.
+int String::GetSpan() {
+    return 1;
+}
