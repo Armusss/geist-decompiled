@@ -1139,11 +1139,8 @@ game/u_80230504.cpp:
 game/u_802317E4.cpp:
 	.text       start:0x802317E4 end:0x80234784
 
-game/u_80234784.cpp:
-	.text       start:0x80234784 end:0x80234AD8
-
 game/Corona.cpp:
-	.text       start:0x80234AD8 end:0x80235388
+	.text       start:0x80234784 end:0x80235388
 
 game/u_80235388.cpp:
 	.text       start:0x80235388 end:0x80237268
