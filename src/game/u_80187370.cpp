@@ -253,15 +253,15 @@ void fn_80187380(Player* p, float dt) {
 
 void fn_801873D8(Player* p) {
     int host;
-    u32* anim;
+    int v;
     int chain;
     QuerySend(p->handle, 0x2DA8293C);
     QuerySend(p->handle, 0xDFF3097A);
     PlayerResetGunTimer(p);
     HostAction((Actor*)p);
     host = PlayerInHost((Actor*)p);
-    anim = StateAnimEntry(gPlayerStates[24].anims, p->animVariant);
-    p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, *anim, 0, 0);
+    v = p->animVariant;
+    p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, gPlayerStates[24].anims[v], 0, 0);
     p->animLoop = 0x50;
     if (p->bone == -1) {
         chain = 8;
@@ -271,7 +271,7 @@ void fn_801873D8(Player* p) {
             chain = 8;
         }
     }
-    p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, *anim, chain * 2, 0);
+    p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, gPlayerStates[24].anims[v], chain * 2, 0);
     p->animDone2 = (void*)fn_8018ABFC;
     p->animLoop2 = 0x50;
 }
