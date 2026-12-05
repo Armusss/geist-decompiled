@@ -836,21 +836,15 @@ struct GunAimBeh801773B8 {
 // whether the aim should stop; on the 0x04a3e183 reply the behaviour's aim
 // flags are marked done (address 0x801773B8).
 void GunAimStateDone801773B8(void* ownerArg, void* behArg) {
-    GunAimOwner80176D4C* owner;
-    GunAimBeh801773B8* beh;
-    int result;
+    if (behArg) {
+        Owner* o = (Owner*)ownerArg;
+        GunAimBeh801773B8* beh = (GunAimBeh801773B8*)behArg;
 
-    if (behArg == 0) {
-        return;
-    }
-    owner = (GunAimOwner80176D4C*)ownerArg;
-    beh = (GunAimBeh801773B8*)behArg;
-    beh->block->flags = 0;
-    BehDone(behArg);
-    result = Fn800F7DEC(owner->field8EC, owner->field8F0, 0xe6b71bcc,
-                        OwnerId((Owner*)ownerArg), 0);
-    if (result == 0x04a3e183) {
-        beh->flags |= 0x10;
+        beh->block->flags = 0;
+        BehDone(beh);
+        if (Fn800F7DEC(((GunAimOwner80176D4C*)o)->field8EC, ((GunAimOwner80176D4C*)o)->field8F0, 0xe6b71bcc, OwnerId(o), 0) == 0x04a3e183) {
+            beh->flags |= 0x10;
+        }
     }
 }
 
