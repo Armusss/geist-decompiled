@@ -412,33 +412,34 @@ struct GunSlotInfo {
 int GunFillSlotInfo(unsigned long id, int msg, void* data) {
     GunSlotInfo* info = (GunSlotInfo*)data;
 
-    if (msg != 0x1c01) {
-        return 0;
+    switch (msg) {
+    case 0x1c01:
+        if ((info->flags & 1) != 0) {
+            info->field08 = lbl_80491020[id & 0xffffff].field30;
+        }
+        if ((info->flags & 2) != 0) {
+            info->field0C = lbl_80491020[id & 0xffffff].field34;
+        }
+        if ((info->flags & 4) != 0) {
+            info->field10 = lbl_80491020[id & 0xffffff].field40;
+        }
+        if ((info->flags & 8) != 0) {
+            info->field14 = lbl_80491020[id & 0xffffff].field44;
+        }
+        if ((info->flags & 0x10) != 0) {
+            info->field18 = lbl_80491020[id & 0xffffff].field48;
+        }
+        if ((info->flags & 0x20) != 0) {
+            info->field1C = lbl_80491020[id & 0xffffff].field4C;
+            info->field20 = lbl_80491020[id & 0xffffff].field50;
+            info->field24 = lbl_80491020[id & 0xffffff].field54;
+        }
+        if ((info->flags & 0x40) != 0) {
+            info->field28 = lbl_80491020[id & 0xffffff].handle;
+        }
+        return 1;
     }
-    if ((info->flags & 1) != 0) {
-        info->field08 = lbl_80491020[id & 0xffffff].field30;
-    }
-    if ((info->flags & 2) != 0) {
-        info->field0C = lbl_80491020[id & 0xffffff].field34;
-    }
-    if ((info->flags & 4) != 0) {
-        info->field10 = lbl_80491020[id & 0xffffff].field40;
-    }
-    if ((info->flags & 8) != 0) {
-        info->field14 = lbl_80491020[id & 0xffffff].field44;
-    }
-    if ((info->flags & 0x10) != 0) {
-        info->field18 = lbl_80491020[id & 0xffffff].field48;
-    }
-    if ((info->flags & 0x20) != 0) {
-        info->field1C = lbl_80491020[id & 0xffffff].field4C;
-        info->field20 = lbl_80491020[id & 0xffffff].field50;
-        info->field24 = lbl_80491020[id & 0xffffff].field54;
-    }
-    if ((info->flags & 0x40) != 0) {
-        info->field28 = lbl_80491020[id & 0xffffff].handle;
-    }
-    return 1;
+    return 0;
 }
 
 // Three floats of a direction/basis vector (names are guesses).
