@@ -1236,20 +1236,22 @@ struct FxRec {
 };
 
 // Destroys every effect record in the list, then the list itself.
+static inline void FxRecDestroyEmitters(FxRec* rec) {
+    int i;
+    for (i = 0; i != rec->count; i++) {
+        if (rec->items[i].handle != -1) {
+            EmitterDestroy(rec->items[i].handle);
+        }
+    }
+}
+
 void EffectListFreeAll() {
     while (((u32)lbl_804D5750->mLength >> 2) != 0) {
-        FxRec* rec = *(FxRec**)lbl_804D5750->mUnk0C;
-        for (int i = 0; i != rec->count; i++) {
-            if (rec->items[i].handle != -1) {
-                EmitterDestroy(rec->items[i].handle);
-            }
-        }
+        FxRecDestroyEmitters(*(FxRec**)lbl_804D5750->mUnk0C);
         VFree(*(FxRec**)lbl_804D5750->mUnk0C);
         ((Buffer*)lbl_804D5750)->Erase((char*)lbl_804D5750->mUnk0C, 4);
     }
-    if (lbl_804D5750 != 0) {
-        delete lbl_804D5750;
-    }
+    delete lbl_804D5750;
 }
 
 // Ticks every effect record by dt and frees the expired ones.
