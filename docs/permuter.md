@@ -26,6 +26,13 @@ Locations:
 Always run with `timeout`, and kill only your own runs by PID. FUNC is the symbols.txt name; a mangled
 name (`Foo__FPv`) is looked up as `Foo` in the source. Member functions are not supported.
 
+A placeholder that the source defines as a C++ function (`int fn_802CED5C(RingObj*, float)` in a NonMatching
+unit) is `fn_802CED5C` in target.o but `fn_802CED5C__FP7RingObjf` in our object. mkperm.py looks FUNC up in
+base.o by exact name, else as the unique `FUNC__...`, prints `note: FUNC is X in our object`, and records X as
+`BASEFUNC` in env.txt; objdump.py scores that block under the retail name (header and branch targets renamed).
+Before this fix (2026-12-05) such runs found no function on our side: "reloc layouts differ (0 vs N)",
+"0 vs N instructions", a huge base score, and a false `SAME` (both lookups were empty).
+
 ## Picking candidates (pick.py)
 
 `pick.py` lists the functions of src/game units with 1..40 differing slots (mdiff's count) and splits them:
@@ -112,6 +119,8 @@ Batch 2 (2026-11-29, sonnet-3; candidates from pick.py, 10 min each, `-j2`, one 
 | u_80254F54 GunHostState13Enter | 21 | 140 (165) | not ported: reuses `host` as -1 (changes meaning) and an `(x = a)->` copy |
 | u_802D439C GhostGunUpdate | 9 | 385 (490) | no portable variant read |
 | u_801F7F48 CrouchAdvancePhases | 1 | 0 (10), seconds | **match**: permuter passed 1.75f through an inline (constant keeps the operand order); ported as a local `float rate = 1.75f` |
+| u_802CED5C fn_802CED5C (705 instr.) | 11 | 60 (60), 1.4k candidates in ~10 min `-j4` | no gain (first run after the BASEFUNC fix); **match** by hand with variants.py: int-returning `LerpInt` inline for the shake/rumble lerps, `ScaleInt(p2, 2.0f)` keeps the operand order |
+| u_802CED5C fn_802CFEA4 (draft, shared VecNormalize) | 22 | 55 (165), ~1k candidates `-j3` | same win as variants.py (`1 << seg` written again in the test: 22 -> 10); the leftover f2/f3 swap of the shared 0.0f constant has no portable variant |
 
 Found with pick.py while the runs went (operand order and types, no permuter needed): u_800F77F8 fn_800F7A90,
 u_800FC2F4 MinigameSetTeam/fn_800FD924, u_8000F2F0 x11 (masked id in `idx`, -9999 reset constant, `id >= 0`,

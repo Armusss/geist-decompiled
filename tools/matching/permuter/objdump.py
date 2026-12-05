@@ -9,6 +9,9 @@ import os, re, subprocess, sys
 rundir, path = sys.argv[1], sys.argv[2]
 env = dict(l.split('=', 1) for l in open(os.path.join(rundir, 'env.txt')).read().split('\n') if '=' in l)
 fn = env['FUNC']
+# our object may name FUNC differently (a C++-mangled placeholder: fn_X__FPv); mkperm.py records that name as
+# BASEFUNC. A candidate whose signature the randomizer changed gets yet another name: no block, worst score.
+own = fn if os.path.basename(path) == 'target.o' else env.get('BASEFUNC', fn)
 out = subprocess.run([env['OBJDUMP'], '-dr', '-EB', '-mpowerpc', '-M', 'broadway', path],
                      capture_output=True, text=True, check=True).stdout.split('\n')
 names = {}
@@ -19,7 +22,7 @@ if os.path.basename(path) != 'target.o' and os.path.exists(os.path.join(rundir, 
 keep = []; on = False
 for l in out:
     if re.match(r'^[0-9a-f]+ <(.*)>:$', l):
-        on = l.split('<', 1)[1][:-2] == fn
+        on = l.split('<', 1)[1][:-2] == own
         if on: keep.append(l)
         continue
     if not on: continue
@@ -29,6 +32,8 @@ for l in out:
         if sym in names:
             l = l[:l.rindex(p[1])] + names[sym] + plus + add
     keep.append(l)
+if own != fn:   # header and branch targets under the retail name, like target.o
+    keep = [re.sub(r'<%s([+>])' % re.escape(own), r'<%s\1' % fn, l) for l in keep]
 if not keep and os.path.basename(path) == 'target.o':
     sys.exit(f'objdump.py: {fn} not found in {path}')
 # a candidate whose signature the randomizer changed gets a C++-mangled name: empty output = worst score

@@ -92,6 +92,7 @@ struct RingObj {
     float fC0;                                 // 0xC0
     float fC4;                                 // 0xC4
     float fC8;                                 // 0xC8
+    unsigned long maskCC;                      // 0xCC segments touched by a ray
 };
 
 struct Actor;
@@ -154,6 +155,8 @@ extern float lbl_804D57FC;
 inline float RandUnit() { return rand() / 32767.0f; }
 inline int RandRange(int lo, int hi) { return (hi - lo) * RandUnit() + lo; }
 inline float Lerp(float lo, float hi, float t) { return t * (hi - lo) + lo; }
+inline int ScaleInt(int v, float f) { return v * f; }
+inline int LerpInt(float lo, float hi, float t) { return t * (hi - lo) + lo; }
 // Ring update: counts down the start delay, rises between two heights, grows the radius and spins;
 // every unhit 15-degree segment of the ring sends its hit test, and near the player the ring drives
 // the blur effect, the camera shake and the pad rumble.
@@ -314,10 +317,10 @@ int fn_802CED5C(RingObj* o, float dt) {
                     b0 = k * (lbl_804D3CC8 - lbl_804D57FC) + lbl_804D57FC;
                     b1 = k * (lbl_804D3CCC - lbl_804D3CBC) + lbl_804D3CBC;
                     if (s < 1.0f && !(o->flags4C & 0x20000)) {
-                        a0 = a0 * s;
-                        a1 = a1 * s;
-                        b0 = b0 * s;
-                        b1 = b1 * s;
+                        a0 = ScaleInt(a0, s);
+                        a1 = ScaleInt(a1, s);
+                        b0 = ScaleInt(b0, s);
+                        b1 = ScaleInt(b1, s);
                     }
                     n = RandRange(b0, b1);
                     n = n >= 1 ? n : 1;
@@ -325,17 +328,20 @@ int fn_802CED5C(RingObj* o, float dt) {
                     m = m >= 1 ? m : 1;
                     fn_8007EE6C(o->blur, m, n, 0, 0, 0);
                 }
-                fn_800C5E00(pl->i248, 1, k * (lbl_804D3C94 - lbl_804D3C90) + lbl_804D3C90,
-                            k * (lbl_804D3C9C - lbl_804D3C98) + lbl_804D3C98, 0);
                 {
-                    int p0 = k * (lbl_804D3CA4 - lbl_804D3CA0) + lbl_804D3CA0;
-                    int p1 = k * (lbl_804D3CAC - lbl_804D3CA8) + lbl_804D3CA8;
-                    int p2 = k * (lbl_804D3CB4 - lbl_804D3CB0) + lbl_804D3CB0;
+                    int shake0 = LerpInt(lbl_804D3C90, lbl_804D3C94, k);
+                    int shake1 = LerpInt(lbl_804D3C98, lbl_804D3C9C, k);
+                    fn_800C5E00(pl->i248, 1, shake0, shake1, 0);
+                }
+                {
+                    int p0 = LerpInt(lbl_804D3CA0, lbl_804D3CA4, k);
+                    int p1 = LerpInt(lbl_804D3CA8, lbl_804D3CAC, k);
+                    int p2 = LerpInt(lbl_804D3CB0, lbl_804D3CB4, k);
                     int q1 = p1;
                     int q2 = p2;
                     if (s < 1.0f) {
-                        q1 = p1 * s;
-                        q2 = p2 * 2.0f;
+                        q1 = ScaleInt(p1, s);
+                        q2 = ScaleInt(p2, 2.0f);
                     }
                     fn_800E1C04(pl->i58C, 3, p0, q1, q1, q2, q2);
                 }
@@ -542,6 +548,125 @@ int fn_802CFC54(int msg, void* data) {
     default:
         return 0;
     }
+}
+
+extern "C" double __frsqrte(double);
+extern "C" float __fres(float);
+
+// C stand-in for the shared VecNormalize of include/game/vecnorm.h (retail's ps_rsqrte/ps_res block, same zero
+// test). The asm helper may only be used once the whole unit flips to Matching; swap it in then.
+inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+    } else {
+        double sq = (double)src->x * src->x + (double)src->y * src->y + (double)src->z * src->z;
+        double r = __frsqrte(sq);
+        dst->x = src->x * r;
+        dst->y = src->y * r;
+        dst->z = src->z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// Message 1 payload: a segment test against the ring. The handler fills the hit point and the
+// surface normal (both 20.12 fixed point) when the segment crosses an unhit segment of the ring.
+struct RingRayMsg {
+    RingObj* obj;                              // 0x00
+    IVec3* seg;                                // 0x04 start, end
+    int unk08;                                 // 0x08
+    int unk0C;                                 // 0x0C
+    int material;                              // 0x10
+    int unk14;                                 // 0x14
+    int unk18;                                 // 0x18
+    int unk1C;                                 // 0x1C
+    char pad20[0x10];
+    IVec3 hit;                                 // 0x30
+    IVec3 normal;                              // 0x3C
+};
+
+void ActorGetMatrix(Mtx34* m, Actor* a);
+extern "C" {
+void fn_800A025C(Vec3* out, Mtx34* m, int row);
+int fn_8002A274(Vec3* start, Vec3* end, Vec3* center, Vec3* axis, Vec3* out, float radius, float width);
+}
+extern int lbl_804D3C3C;
+
+// Message 1: tests a segment against the ring's band; a crossing of an unhit 15-degree segment fills the
+// hit point and the in-plane normal. Draft: with vecnorm.h's VecNormalize instead of VecNormalizeC this is
+// at 10 diffs (the shared 0.0f constant of the wrap loop and the zero branch is f3 here, f2 in retail, and
+// the fabs temps swap with it); the C stand-in frees f30/f31 and reshapes the frame (271 diffs).
+int fn_802CFEA4(void* data) {
+    RingRayMsg* q = (RingRayMsg*)data;
+    RingObj* o = q->obj;
+    Vec3 start;
+    Vec3 end;
+    Vec3 axis;
+    Vec3 hit;
+    Vec3 d;
+    int aim[3];
+    Vec3 aimF;
+    Vec3 euler;
+    PlaceF place;
+    float yaw;
+    int seg;
+
+    if (o->f9C <= 1.1920929e-07f) {
+        return 0;
+    }
+    start.x = q->seg[0].x;
+    start.y = q->seg[0].y;
+    start.z = q->seg[0].z;
+    end.x = q->seg[1].x;
+    end.y = q->seg[1].y;
+    end.z = q->seg[1].z;
+    ActorGetMatrix((Mtx34*)&place, (Actor*)o);
+    fn_800A025C(&axis, (Mtx34*)&place, 2);
+    if (fn_8002A274(&start, &end, &place.pos, &axis, &hit, o->f7C, o->f9C) != 0) {
+        d.x = hit.x - place.pos.x;
+        d.y = hit.y - place.pos.y;
+        d.z = hit.z - place.pos.z;
+        d.z = 0.0f;
+        if (d.x * d.x + d.y * d.y + d.z * d.z > 0.997f * (o->f7C * o->f7C)) {
+            fn_8016D440(&euler, &d);
+            yaw = euler.z;
+            ActorAim(aim, (Actor*)o, 1);
+            aimF.x = aim[0];
+            aimF.y = aim[1];
+            aimF.z = aim[2];
+            fn_8016D440(&euler, &aimF);
+            yaw -= euler.z;
+            while (yaw > 360.0f) {
+                yaw -= 360.0f;
+            }
+            while (yaw < 0.0f) {
+                yaw += 360.0f;
+            }
+            seg = (int)(yaw / 15.0f) % 24;
+            o->maskCC |= 1 << seg;
+            if (!(o->mask8C & (1 << seg))) {
+                q->hit.x = hit.x;
+                q->hit.y = hit.y;
+                q->hit.z = hit.z;
+                VecNormalizeC(&d, &d);
+                q->normal.x = 4096.0f * d.x;
+                q->normal.y = 4096.0f * d.y;
+                q->normal.z = 4096.0f * d.z;
+                q->material = lbl_804D3C3C;
+                q->unk14 = 0;
+                q->unk18 = 0;
+                q->unk1C = -1;
+                return 1;
+            }
+        }
+    }
+    return 0;
 }
 
 // The weak list-class helpers (4-byte pointer elements) emitted after the file's own functions.

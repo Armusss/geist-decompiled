@@ -285,7 +285,20 @@ real_o = os.path.join(GM, 'build/GITE01', os.path.splitext(srcrel)[0] + '.o')
 subprocess.run(['ninja', os.path.relpath(real_o, GM)], cwd=GM, capture_output=True)
 fb = {n: (c, k) for n, c, k in common.elf_funcs(bo)}
 fr = {n: (c, k) for n, c, k in common.elf_funcs(real_o)}
-same = fb.get(a.func) == fr.get(a.func)
+# FUNC is the retail (symbols.txt) name. Our object may carry another name for it: a placeholder fn_X that the
+# source defines as a C++ function compiles to fn_X__F<args> (NonMatching units need not link, so this is legal).
+# Look the function up in base.o by exact name, else by FUNC + '__' (unique); objdump.py scores that block.
+def own_name(names):
+    if a.func in names: return a.func
+    c = [n for n in names if '__' not in a.func.lstrip('_') and n.startswith(a.func + '__')]
+    return c[0] if len(c) == 1 else None
+bfunc = own_name(fb)
+if not bfunc: sys.exit(f'{a.func} not found in base.o (functions: {", ".join(sorted(fb))[:400]})')
+if bfunc != a.func:
+    print(f'note: {a.func} is {bfunc} in our object (scored under the retail name)')
+with open(os.path.join(out, 'env.txt'), 'a') as f:
+    f.write(f'BASEFUNC={bfunc}\n')
+same = bfunc in fr and fb[bfunc] == fr[bfunc]
 print('base.o vs ninja build of', a.func, ':', 'SAME' if same else 'DIFFERENT (do not trust this run dir)')
 
 # ---- names.map: align reloc sequences of FUNC in base.o and target.o
@@ -294,7 +307,7 @@ def relocs(path):
     on = False; rs = []
     for l in o:
         mm = re.match(r'^[0-9a-f]+ <(.*)>:$', l)
-        if mm: on = mm[1] == a.func; continue
+        if mm: on = mm[1] == (a.func if path.endswith('target.o') else bfunc); continue
         if on and 'R_PPC_' in l:
             t, s = l.split()[-2:]
             rs.append((t, s.split('+')[0]))

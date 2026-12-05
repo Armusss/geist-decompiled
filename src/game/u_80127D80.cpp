@@ -1,4 +1,4 @@
-// u_80127D80.cpp: FearAIBot bot engine and enemy-character AI behaviour code (0x80127D80-0x80136884).
+// u_80127D80.cpp: FearAIBot bot engine and enemy-character AI behaviour code (0x80127D80-0x80136FE4).
 // Several near-identical per-character-type blocks of state callbacks follow each other here.
 // Only the functions drafted so far have bodies; every other function is declared with a TODO comment.
 // Names are descriptive guesses; unmatched against retail so far.
@@ -2264,3 +2264,144 @@ extern "C" void fn_80135F6C();
 
 // TODO (not drafted yet, 0x2F0 bytes at 0x80136594): game logic
 
+
+// ---- 0x80136884-0x80136FE4: the gun state code's action handler, the three per-type table
+// dispatchers and the asset table fill (moved here from u_80136884; Lead-approved boundary move).
+// The callbacks of their table (lbl_803A00D0) all lie in 0x80134164-0x80135E00, and their string
+// pool at 0x80345D10 holds the ghost action names followed by "gun_empty". That pool starts a
+// fresh POSSESS..SCAN header block, separate from the FearAIBot pool at 0x80345AB8, so in retail
+// this tail is its own translation unit (as are the Proximity Mine, ShotgunShell, Shotgun and
+// Timed Powerup blocks whose pools lie in 0x80345B60-0x80345D10).
+
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
+extern u32 lbl_8046D230[16];                                   // 0x8046D230
+void* FxFind(const char* name);                               // 0x80170834
+
+// 0x80136884: player gun action handler.
+int PlayerGunAction(int action, void* p) {
+    Actor* actor = (Actor*)p;
+    int r1;
+    int r2;
+    MsgQuery q0;
+
+    q0.handle = actor->handle;
+    q0.hash = action;
+    if (fn_800C5210(q0.handle, 0xC06, &q0) == 1) {
+        return 0;
+    }
+    QueryGet(&r1, actor->handle, 0x2DA8293C);
+    QueryGet(&r2, actor->handle, 0xDFF3097A);
+
+    switch (action) {
+    case 0x1B83833F:
+        if (actor->state.cur == 5) {
+            int r = Fn800F7DEC(r1, r2, 0x0020EE36, fn_800498D0(actor), 0);
+            if (r != 0x04A3E183) {
+                if (r == 0xC0BECF7E || r == 0x11D2C025) {
+                    FxStart(FxFind("gun_empty"), 0, 0);
+                }
+                PlayerSetHeldSlotMode(actor, 3);
+            } else {
+                PlayerSetActionMode(actor, actor->state.next);
+            }
+        } else if (actor->state.cur == 8) {
+            int r = Fn800F7DEC(r1, r2, 0xF829DB93, fn_800498D0(actor), 0);
+            if (r != 0x04A3E183) {
+                if (r == 0xC0BECF7E || r == 0x11D2C025) {
+                    FxStart(FxFind("gun_empty"), 0, 0);
+                }
+                PlayerSetHeldSlotMode(actor, 3);
+            } else {
+                PlayerSetActionMode(actor, actor->state.next);
+            }
+        } else if (actor->state.cur == 0xD) {
+            actor->flags7B4 |= 0x20000;
+        } else if (actor->state.cur == 0xA) {
+            int r = Fn800F7DEC(r1, r2, 0xE6B71BCC, fn_800498D0(actor), 0);
+            if (r != 0x04A3E183) {
+                PlayerSetHeldSlotMode(actor, 15);
+            } else {
+                PlayerSetActionMode(actor, 10);
+            }
+        } else {
+            PlayerSetActionMode(actor, actor->state.next);
+        }
+        break;
+    case 0x0020EE36:
+        fn_80048BA8(actor, actor->unk1D04, 0);
+        Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->unk1D04, actor->unk14FC);
+        break;
+    case 0xF829DB93:
+        fn_80048BA8(actor, actor->unk1D04, 0);
+        Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->unk1D04, actor->unk14FC);
+        break;
+    case 0x9791AF51:
+    case 0x96224FCC:
+    case 0x0D19E338:
+    case 0x42E50A3D:
+        fn_80048BA8(actor, actor->unk1D04, 0);
+        Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->unk1D04, actor->unk14FC);
+        break;
+    case 0xE6B71BCC:
+        fn_80048BA8(actor, actor->unk1D04, 0);
+        Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->unk1D04, actor->unk14FC);
+        break;
+    case 0x968CBE3D:
+        fn_80048BA8(actor, actor->unk1D04, 0);
+        Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->unk1D04, actor->unk14FC);
+        break;
+    }
+    return 0;
+}
+
+// 0x80136D00: runs the current type's message callback, if it has one.
+void PlayerGunTypeMsg(void* p) {
+    Actor* actor = (Actor*)p;
+
+    if (lbl_803A00D0[actor->state.cur].msg) {
+        lbl_803A00D0[actor->state.cur].msg(actor);
+    }
+}
+
+// 0x80136D44: runs the current type's 0x04 callback, if it has one.
+void PlayerGunTypeCallback04(void* p, int arg) {
+    Actor* actor = (Actor*)p;
+
+    if (lbl_803A00D0[actor->state.cur].cb04) {
+        lbl_803A00D0[actor->state.cur].cb04(actor, arg);
+    }
+}
+
+// 0x80136D88: runs the current type's 0x00 callback, if it has one.
+void PlayerGunTypeCallback00(void* p) {
+    Actor* actor = (Actor*)p;
+
+    if (lbl_803A00D0[actor->state.cur].cb00) {
+        lbl_803A00D0[actor->state.cur].cb00(actor);
+    }
+}
+
+// 0x80136DC8: resolves the sixteen assets used by the gun code into the table
+// that starts at 0x8046D230.
+extern "C" void fn_80136DC8(void) {
+    lbl_8046D230[0] = AssetFind(0xF1754BF2, 0x0021C5E0);
+    lbl_8046D230[1] = AssetFind(0xF1754BF2, 0x0024805F);
+    lbl_8046D230[2] = AssetFind(0xF1754BF2, 0x101844CC);
+    lbl_8046D230[3] = AssetFind(0xF1754BF2, 0x48874F6E);
+    lbl_8046D230[4] = AssetFind(0xF1754BF2, 0x04A53FC1);
+    lbl_8046D230[5] = AssetFind(0xF1754BF2, 0x967DAAC6);
+    lbl_8046D230[6] = AssetFind(0xF1754BF2, 0xD9404234);
+    lbl_8046D230[7] = AssetFind(0xF1754BF2, 0x0450B2BB);
+    lbl_8046D230[8] = AssetFind(0xF1754BF2, 0x922BF04E);
+    lbl_8046D230[9] = AssetFind(0xF1754BF2, 0x8C73DFA9);
+    lbl_8046D230[10] = AssetFind(0xF1754BF2, 0x90AEEEE4);
+    lbl_8046D230[11] = AssetFind(0xF1754BF2, 0x04A2F9AA);
+    lbl_8046D230[12] = AssetFind(0xF1754BF2, 0x04A48BC0);
+    lbl_8046D230[13] = AssetFind(0xF1754BF2, 0x8671DB2A);
+    lbl_8046D230[14] = AssetFind(0xF1754BF2, 0x044E6CA4);
+    lbl_8046D230[15] = AssetFind(0xF1754BF2, 0x044FFEBA);
+}
