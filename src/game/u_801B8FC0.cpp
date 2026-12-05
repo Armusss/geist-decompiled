@@ -1321,10 +1321,10 @@ inline void HostFadeMsg(Actor* a, HostBeh* b) {
     }
 }
 
-extern "C" int fn_801BBE28(int msg, void* data) {
-    Actor* a = *(Actor**)data;
+extern "C" int fn_801BBE28(int msg, MsgHost* m) {
+    Actor* a = m->actor;
     HostBeh* b = a->beh;
-    MsgHost* m = (MsgHost*)data;
+    void* data = m;
     MsgResult res;
     Msg400 q;
     Msg40B r;
