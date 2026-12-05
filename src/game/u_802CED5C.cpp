@@ -90,12 +90,15 @@ int fn_802CF860(HitSource* p, Hitter* source) {
 
 void DeferAdd(int layer, Vec3* pos, void (*fn)(void*), void* arg);
 int fn_802CFEA4(void* data);
+extern Buffer* lbl_804D57E0;
 void fn_802D02EC(void* arg);
 
 // The object the 0x9/0x400/0x41D handler below works on.
 struct RingObj {
     Placement place;                           // 0x00
-    char pad30[0x1C];
+    char pad30[8];
+    unsigned long handle;                      // 0x38
+    char pad3C[0x10];
     unsigned long flags4C;                     // 0x4C
     char pad50[0x18];
     float f68;                                 // 0x68
@@ -112,6 +115,94 @@ struct RingObj {
     float fC0;                                 // 0xC0
     float fC4;                                 // 0xC4
 };
+
+int fn_802CF9AC(int id, int msg, void* data) {
+    Msg400* q0 = (Msg400*)data;
+    RingObj* o0;
+    q0->actor = 0;
+    if (lbl_804D57E0 != 0) {
+        RingObj* e;
+        char* begin = lbl_804D57E0->mUnk0C;
+        char* p = begin;
+        for (; p != begin + lbl_804D57E0->mLength; p += 4) {
+            e = *(RingObj**)p;
+            if ((int)(e->handle & 0xFFFFFF) == id) {
+                q0->actor = (Actor*)e;
+                break;
+            }
+        }
+    }
+    o0 = (RingObj*)q0->actor;
+    if (o0 == 0) {
+        return 0;
+    }
+    switch (msg) {
+    case 0x400: {
+        Msg400* q = (Msg400*)data;
+        RingObj* o = o0;
+        if ((o->flags90 & 1) && o->fC4 < 0.0f) {
+            q->state = 1;
+        } else {
+            q->state = 0;
+        }
+        q->f10 = 1.0f;
+        q->f14 = 1.0f;
+        q->flags = 0;
+        q->unk1C = 0;
+        return 1;
+    }
+    case 9: {
+        RingObj* o = o0;
+        Vec3 pos;
+        pos.x = (float)o->place.pos.x;
+        pos.y = (float)o->place.pos.y;
+        pos.z = (float)o->place.pos.z;
+        DeferAdd(4, &pos, fn_802D02EC, o);
+        return 1;
+    }
+    case 0x41D: {
+        Msg41D* m = (Msg41D*)data;
+        RingObj* o = o0;
+        switch (m->cmd) {
+        case 0xCD52CF56:
+            if (m->arg != 0) {
+                o->flags4C |= 0x20000;
+            } else {
+                o->flags4C &= ~0x20000;
+            }
+            return 1;
+        case 0x170B68B4:
+            if (m->arg != 0) {
+                o->flags90 |= 1;
+            } else {
+                o->fC4 = 1000.0f;
+            }
+            return 1;
+        case 0x1FF464:
+            if (m->arg != 0) {
+                if (o->flags90 & 2) {
+                    o->flags90 &= ~2;
+                    o->fC0 = 1.0f;
+                } else {
+                    o->flags90 &= ~1;
+                    o->f68 = o->f7C;
+                    o->f6C = 3.0f * o->f68;
+                    o->f74 = (o->f6C - o->f68) / o->f70;
+                    o->f84 = 0.0f;
+                    o->i80 = 0;
+                }
+            }
+            return 1;
+        default:
+            return 0;
+        }
+    }
+    case 1:
+        return fn_802CFEA4(data);
+    default:
+        return 0;
+    }
+}
 
 int fn_802CFC54(int msg, void* data) {
     switch (msg) {
