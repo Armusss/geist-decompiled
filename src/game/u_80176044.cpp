@@ -448,6 +448,10 @@ struct Vec3 {
     float z;   // 0x08
 };
 
+struct Vec4 {
+    float x, y, z, w;
+};
+
 // Scales a 3-vector to unit length; a vector shorter than the epsilon is left at
 // zero, which the callers read as a degenerate direction.
 static inline void GunNormalizeVec(Vec3* v) {
@@ -2964,29 +2968,25 @@ GunMsgTarget8017A494* GetPlayer();
 // without that bone, at the owner position) with a random lifetime and
 // randomised colour/parameter vector. The effect handle is kept in the block.
 void GunSpawnStart8017A494(void* ownerArg, void* behArg) {
-    GunSpawnOwner8017A494* owner = (GunSpawnOwner8017A494*)ownerArg;
-    GunSpawnBeh8017A45C* beh;
-    GunSpawnBlock8017A45C* block;
-    GunMsgPayload8017A494 ownerMsg;
-    GunMsgPayload8017A494 playerMsg;
-    Vec3 pos;
-    float params[4];
-    Mtx34 mtx;
-    int bone;
-    int delay;
-
     if (behArg != 0) {
-        beh = (GunSpawnBeh8017A45C*)behArg;
-        block = beh->block;
+        GunSpawnOwner8017A494* owner = (GunSpawnOwner8017A494*)ownerArg;
+        GunSpawnBeh8017A45C* beh = (GunSpawnBeh8017A45C*)behArg;
+        GunSpawnBlock8017A45C* block = beh->block;
+
         block->flags = 0;
         BehDone(beh);
         if (fn_800BA7FC(0x29) == 0 && block->effect == -1) {
+            GunMsgPayload8017A494 ownerMsg;
+            GunMsgPayload8017A494 playerMsg;
+
             ownerMsg.target = &owner->target;
             playerMsg.target = GetPlayer();
             ownerMsg.target->send(0x400, &ownerMsg);
             playerMsg.target->send(0x400, &playerMsg);
             if ((ownerMsg.flags & playerMsg.flags) != 0) {
-                bone = ModelFindBone(owner->model, owner->boneA);
+                Vec4 col;
+                Vec3 pos;
+                int bone = ModelFindBone(owner->model, owner->boneA);
                 if (bone == -1) {
                     bone = ModelFindBone(owner->model, owner->boneB);
                 }
@@ -2994,6 +2994,7 @@ void GunSpawnStart8017A494(void* ownerArg, void* behArg) {
                     Mtx34* mats = (Mtx34*)fn_8003A3F0(
                         owner->model, owner->anim,
                         ModelAnimate(owner->model, 0, 0));
+                    Mtx34 mtx;
                     ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
                     pos.x = mtx.trans[0];
                     pos.y = mtx.trans[1];
@@ -3003,16 +3004,13 @@ void GunSpawnStart8017A494(void* ownerArg, void* behArg) {
                     pos.y = owner->pos.y;
                     pos.z = owner->pos.z;
                 }
-                params[0] = 1.0f;
-                params[1] = 0.3f *
-                                ((float)(unsigned)rand() / 32767.0f) +
-                            0.3f;
-                params[2] = 0.0f;
-                params[3] = 1.0f;
-                delay = (int)(250.0f *
-                                  ((float)(unsigned)rand() / 32767.0f) +
-                              800.0f);
-                block->effect = fn_80027A58(1, &pos, params, delay, 9);
+                float r = (float)rand() / 32767.0f;
+                float t = (float)rand() / 32767.0f;
+                col.x = 1.0f;
+                col.y = 0.3f * r + 0.3f;
+                col.z = 0.0f;
+                col.w = 1.0f;
+                block->effect = fn_80027A58(1, &pos, (float*)&col, (int)(250.0f * t + 800.0f), 9);
             }
         }
     }
