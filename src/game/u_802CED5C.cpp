@@ -73,7 +73,7 @@ struct RingObj {
     float f74;                                 // 0x74 grow rate
     float f78;                                 // 0x78 start delay
     float f7C;                                 // 0x7C radius
-    int i80;                                   // 0x80
+    unsigned long i80;                         // 0x80
     float f84;                                 // 0x84
     int i88;                                   // 0x88
     unsigned long mask8C;                      // 0x8C segments already hit
@@ -151,6 +151,9 @@ extern float lbl_804D3CCC;
 extern float lbl_804D57F8;
 extern float lbl_804D57FC;
 
+inline float RandUnit() { return rand() / 32767.0f; }
+inline int RandRange(int lo, int hi) { return (hi - lo) * RandUnit() + lo; }
+inline float Lerp(float lo, float hi, float t) { return t * (hi - lo) + lo; }
 // Ring update: counts down the start delay, rises between two heights, grows the radius and spins;
 // every unhit 15-degree segment of the ring sends its hit test, and near the player the ring drives
 // the blur effect, the camera shake and the pad rumble.
@@ -163,10 +166,10 @@ int fn_802CED5C(RingObj* o, float dt) {
     int box[6];
     Mtx34 mtx;
     PlaceF place;
-    float yaw;
     float x;
     float y;
     float z;
+    float yaw;
     int i;
 
     if (o->f78 > 0.0f) {
@@ -233,10 +236,10 @@ int fn_802CED5C(RingObj* o, float dt) {
         fn_8009EC5C(o, aim);
     }
     yaw = euler.z;
-    o->fA0 = o->f7C;
     x = o->place.pos.x;
     y = o->place.pos.y;
     z = o->place.pos.z;
+    o->fA0 = o->f7C;
     if (!(o->flags90 & 1)) {
         o->f7C = dt * o->f74 + o->f7C;
         if (o->f7C >= o->f6C) {
@@ -299,13 +302,7 @@ int fn_802CED5C(RingObj* o, float dt) {
             if (dist < lbl_804D3C8C) {
                 float s = fn_802A2080();
                 float t = 1.0f - (dist - lbl_804D3C88) / (lbl_804D3C8C - lbl_804D3C88);
-                float k = 0.0f;
-                if (t < 0.0f) {
-                } else if (t > 1.0f) {
-                    k = 1.0f;
-                } else {
-                    k = t;
-                }
+                float k = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
                 if (o->f9C > 1.1920929e-07f) {
                     int a0, a1, b0, b1, n;
                     int m;
@@ -322,14 +319,10 @@ int fn_802CED5C(RingObj* o, float dt) {
                         b0 = b0 * s;
                         b1 = b1 * s;
                     }
-                    n = (b1 - b0) * (rand() / 32767.0f) + b0;
-                    if (n < 1) {
-                        n = 1;
-                    }
-                    m = (a1 - a0) * (rand() / 32767.0f) + a0;
-                    if (m < 1) {
-                        m = 1;
-                    }
+                    n = RandRange(b0, b1);
+                    n = n >= 1 ? n : 1;
+                    m = RandRange(a0, a1);
+                    m = m >= 1 ? m : 1;
                     fn_8007EE6C(o->blur, m, n, 0, 0, 0);
                 }
                 fn_800C5E00(pl->i248, 1, k * (lbl_804D3C94 - lbl_804D3C90) + lbl_804D3C90,
