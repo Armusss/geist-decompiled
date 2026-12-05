@@ -126,10 +126,9 @@ struct LightInst {
     int fxTime;             // 0x158
     int fxTotal;            // 0x15C
     int fxStep;             // 0x160
-    int fxAccum;            // 0x164
-    int fxFrames;           // 0x168
-    int fxElapsed;          // 0x16C
-    int fxSpare;            // 0x170
+    int fxFrames;           // 0x164
+    int fxElapsed;          // 0x168
+    int pad16C[2];          // 0x16C
 };
 
 extern LightHeader* lbl_804D4560;
@@ -188,7 +187,7 @@ void ActorGetMatrix(Mtx34* m, Actor* a);
 void ActorRelinkOwners(Actor* a);
 void ObjSendC00(void* o, int v);
 int LightFxMsg(int msg, Msg* m);
-void LightFxUpdate(double dt, void* sub, int unused);
+void LightFxUpdate(float dt, void* sub, int unused);
 void LightFxSetFlash(int sub, int kind, int frames, int amount, int force);
 int LightFxSetPlace(Msg* m);
 void LightFxBuild(int index);
@@ -395,8 +394,8 @@ void LightFxSetFlash(int sub, int kind, int frames, int amount, int force) {
     inst->fxTime = frames;
     inst->fxTotal = amount << 12;
     inst->fxStep = inst->fxTotal / frames;
-    inst->fxAccum = 0;
     inst->fxFrames = 0;
+    inst->fxElapsed = 0;
 }
 
 // Per-frame update of a light: follows its animation, fades, runs the flash effect.
@@ -415,7 +414,7 @@ inline LightInst* LightSubToInst(void* sub) {
     return sub != NULL ? (LightInst*)((u8*)sub - 0x50) : NULL;
 }
 
-void LightFxUpdate(double dt, void* subp, int unused) {
+void LightFxUpdate(float dt, void* subp, int unused) {
     LightSub* s = (LightSub*)subp;
     LightInst* inst = LightSubToInst(subp);
     bool active;
@@ -484,7 +483,7 @@ void LightFxUpdate(double dt, void* subp, int unused) {
             s->f34 = s->f38;
             s->flags &= ~0x4000;
         } else {
-            s->f34 = (s->f38 - s->f34) * (float)(dt / s->f3C) + s->f34;
+            s->f34 += (s->f38 - s->f34) * (dt / s->f3C);
             s->f3C = s->f3C - dt;
         }
     }
@@ -781,7 +780,7 @@ int LightFxSetPlace(Msg* m) {
         fn_800A02C0(&inst->mtx, &a, 2);
         fn_800A02C0(&inst->mtx, &b, 1);
     }
-    LightFxUpdate((double)(float)m->arg1, (u8*)inst + 0x50, 0);
+    LightFxUpdate((float)m->arg1, (u8*)inst + 0x50, 0);
     return 1;
 }
 
