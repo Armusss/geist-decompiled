@@ -375,45 +375,48 @@ int GunAccess(GunBeh* b, int msg, int* p, int set) {
     return 1;
 }
 
-int GunUpdate(FoeObj* o, GunBeh* b) {
+// Which state the gun object should be in: 1 while it has a target, 4 when the tracked object
+// is out of range, 3 when there is nothing to track and fewer than 4 sensors fired, else 0.
+inline int GunPickState(FoeObj* o, GunBeh* b) {
+    GunData* d;
+    int sensed;
+
     if (o == 0) {
         return 0;
     }
-    GunData* d = b->data;
+    d = b->data;
+    sensed = o->f268;
+    if (d->hC != -1) {
+        return 1;
+    }
+    if (d->h4 != -1) {
+        int msg[8];
+        SendMsg(d->h4, 0x400, msg);
+        if (OwnerValue((Owner*)o, (void*)msg[0]) > d->f8) {
+            return 4;
+        }
+    } else if (sensed < 4) {
+        return 3;
+    }
+    return 0;
+}
+
+int GunUpdate(FoeObj* o, GunBeh* b) {
+    GunData* d;
+    int next;
+
+    if (o == 0) {
+        return 0;
+    }
+    d = b->data;
     if ((b->fBC == -1 && d->f14 != 1) || (b->fBC != -1 && (d->f14 & 2) == 0)) {
         return 0;
     }
-    if (lbl_803A0090[d->mode].update(o, b) == 0) {
-        return 1;
-    }
-    int next;
-    if (o == 0) {
-        next = 0;
-    } else {
-        GunData* e = b->data;
-        if (e->hC != -1) {
-            next = 1;
-        } else {
-            int msg[10];
-            if (e->h4 == -1) {
-                if (o->f268 < 4) {
-                    next = 3;
-                } else {
-                    next = 0;
-                }
-            } else {
-                SendMsg(e->h4, 0x400, msg);
-                float dist = fn_800AA050(o, (void*)msg[0]);
-                if (e->f8 < dist) {
-                    next = 4;
-                } else {
-                    next = 0;
-                }
-            }
+    if (lbl_803A0090[d->mode].update(o, b) != 0) {
+        next = GunPickState(o, b);
+        if (next != d->mode && lbl_803A0090[d->mode].exit(o, b) != 0) {
+            lbl_803A0090[next].enter(o, b);
         }
-    }
-    if (next != d->mode && lbl_803A0090[d->mode].exit(o, b) != 0) {
-        lbl_803A0090[next].enter(o, b);
     }
     return 1;
 }
