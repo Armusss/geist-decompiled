@@ -606,13 +606,33 @@ void PlayerGunNoop(void) {}
 // when the follow-up action hash no longer matches the stored one it forces action
 // mode 0x11. Then it clears the active state, runs the shared update, queries the
 // names again and either starts the slot-0x11 name intro or rearms the gun timer.
-void PlayerGunFollowUpdate(Actor* actor, float dt) {
-    int r1;
-    NameQueryOut(&r1, actor->handle, 0x41E, 0x2DA8293C);
-    int r2;
-    NameQueryOut(&r2, actor->handle, 0x41E, 0xDFF3097A);
+// Re-queries the two linked names; when the gun is free (field314 == 0) it settles the state and, in state
+// 0x11, starts the follow-up action and sets the held slot mode; otherwise it rearms the gun timer.
+static inline void GunFollowCheck(Actor* actor) {
+    int c;
+    int d;
+    QueryNameOut(&c, actor->handle, 0x2DA8293C);
+    QueryNameOut(&d, actor->handle, 0xDFF3097A);
+    if (actor->field314 == 0) {
+        PlayerSetValue4(&actor->type, 3);
+        if (actor->type == 0x11) {
+            fn_80048BA8(actor, actor->buf, 1);
+            Fn800F7F5C(c, d, 0x0D19E338, fn_800498D0(actor), actor->buf,
+                       actor->speed);
+            PlayerSetHeldSlotMode(actor, 5);
+        }
+    } else {
+        PlayerResetGunTimer(actor);
+    }
+}
 
-    if (Fn800F7DEC(r1, r2, 0x6FAB23FE, fn_800498D0(actor), 0) != actor->field7DC) {
+void PlayerGunFollowUpdate(Actor* actor, float dt) {
+    int a;
+    int b;
+    QueryNameOut(&a, actor->handle, 0x2DA8293C);
+    QueryNameOut(&b, actor->handle, 0xDFF3097A);
+    int hash = Fn800F7DEC(a, b, 0x6FAB23FE, fn_800498D0(actor), 0);
+    if (hash != actor->field7DC) {
         PlayerSetActionMode(actor, 0x11);
     }
     actor->field638 = 1;
@@ -620,19 +640,7 @@ void PlayerGunFollowUpdate(Actor* actor, float dt) {
     fn_800769A0(actor, dt);
     PlayerSelectCollisionUpdate(actor, dt);
     DashUpdate(actor);
-    NameQueryOut(&r1, actor->handle, 0x41E, 0x2DA8293C);
-    NameQueryOut(&r2, actor->handle, 0x41E, 0xDFF3097A);
-    if (actor->field314 == 0) {
-        PlayerSetValue4(&actor->type, 3);
-        if (actor->type == 0x11) {
-            fn_80048BA8(actor, actor->buf, 1);
-            Fn800F7F5C(r1, r2, 0x0D19E338, fn_800498D0(actor), actor->buf,
-                       actor->speed);
-            PlayerSetHeldSlotMode(actor, 5);
-        }
-    } else {
-        PlayerResetGunTimer(actor);
-    }
+    GunFollowCheck(actor);
 }
 
 // 0x80137A94: sets up the gun action from the two linked weapon names: the
