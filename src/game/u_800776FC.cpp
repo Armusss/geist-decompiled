@@ -1056,17 +1056,12 @@ int ReturnEight(void) {
 }
 
 void FlickerBufClear(void* begin, void* end) {
-    int* p = (int*)begin;
-    int* e = (int*)end;
-    if (p >= e)
-        return;
-    do {
+    for (int* p = (int*)begin; p < (int*)end; p += 2) {
         if (p != NULL) {
             p[0] = 0;
             p[1] = 0;
         }
-        p += 2;
-    } while (p < e);
+    }
 }
 
 void FlickerBufNop(void* begin, void* end) {
