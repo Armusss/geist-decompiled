@@ -74,7 +74,7 @@ typedef struct Portal {
 // A room (0x68 bytes). The name hash is taken from the string at offset 0.
 typedef struct Room {
     char name[0x1c];  // 0x00
-    u16 state;        // 0x1c
+    s16 state;        // 0x1c
     u8 pad1e[0x20 - 0x1e];
     IBox box;         // 0x20
     float fogNear;    // 0x38
@@ -643,33 +643,38 @@ void fn_800137DC(int id, int flag, VolList* list);
 void fn_8002AAC4(int id, int material);
 }
 
-// Applies a region volume that a hunter's probe hit: mode 0 first lights the room's layer-1 actors from the
-// volume centre and passes the shared list, mode 2 passes the caller's list.
-static inline void RoomVolumeApply(int room, int id, Box* b, int flag, int mode, VolList* list) {
-    if (mode == 0) {
-        Vec3 c;
-        Room* r;
-        s32 n;
+// The fog state saved/restored around the per-view room fog (0x14 bytes).
+typedef struct FogColor {
+    u8 r, g, b, a;
+} FogColor;
+typedef struct FogState {
+    float start;     // 0x00
+    int on;          // 0x04
+    FogColor color;  // 0x08
+    float fogNear;   // 0x0C
+    float fogFar;    // 0x10
+} FogState;
 
-        c.x = b->max.x + b->min.x;
-        c.y = b->max.y + b->min.y;
-        c.z = b->max.z + b->min.z;
-        r = &lbl_804D41D4[room];
-        LightsClearPending();
-        for (n = r->head[1]; n != -1; n = lbl_804D41EC[n].next) {
-            fn_80027CD8(lbl_804D41EC[n].actor, &c, 1);
-        }
-        fn_80026B50(&lbl_803DD194, 1, 0);
-        lbl_803DD194.count = 0;
-        fn_800137DC(id, flag, &lbl_803DD194);
-    } else {
-        fn_800137DC(id, flag, mode == 2 ? list : 0);
-    }
+// A view the rooms are drawn for (0x80 bytes): the room it is in and the probe the hunters test.
+typedef struct RoomView {
+    int room;        // 0x00
+    u8 pad04[0x10 - 0x04];
+    u8 probe[0x70];  // 0x10
+} RoomView;
+
+extern FogState lbl_803DAF68;
+extern int lbl_804D2640;     // room fog on
+extern int lbl_804D4200;     // number of views
+extern RoomView* lbl_804D4204;
+extern "C" {
+void fn_80008AD8(void* state);   // save render state
+void fn_8000895C(void* state);   // restore render state
 }
 
-// RoomProbeVolumes: tests a hunter's probe against the region volumes of a room's open portals and applies
-// the ones it hits; then the material debug and the room debug line break.
-extern "C" void fn_8001D5DC(int room, void* hunter, VolList* list) {
+// RoomProbeVolumes: tests a probe against the region volumes of a room's open portals and applies the ones it
+// hits (mode 0: light the room's layer-1 actors from the volume centre and fill the shared list; mode 2: the
+// caller's list; mode 1: no list); then the material debug and the room debug line break.
+static inline void RoomProbeVolumes(int room, void* probe, int mode, VolList* list) {
     int i;
     int j;
 
@@ -684,10 +689,28 @@ extern "C" void fn_8001D5DC(int room, void* hunter, VolList* list) {
                     int hit;
 
                     if (TurfGetRegionBounds(id, (int*)&b) != 0) {
-                        hit = HuntBotHit(hunter, &b.min.x);
+                        hit = HuntBotHit(probe, &b.min.x);
                         if (hit != -1) {
                             int flag = hit != 1;
-                            RoomVolumeApply(room, id, &b, flag, list ? 2 : 1, list);
+                            if (mode == 0) {
+                                Vec3 c;
+                                Room* r;
+                                s32 n;
+
+                                c.x = b.max.x + b.min.x;
+                                c.y = b.max.y + b.min.y;
+                                c.z = b.max.z + b.min.z;
+                                r = &lbl_804D41D4[room];
+                                LightsClearPending();
+                                for (n = r->head[1]; n != -1; n = lbl_804D41EC[n].next) {
+                                    fn_80027CD8(lbl_804D41EC[n].actor, &c, 1);
+                                }
+                                fn_80026B50(&lbl_803DD194, 1, 0);
+                                lbl_803DD194.count = 0;
+                                fn_800137DC(id, flag, &lbl_803DD194);
+                            } else {
+                                fn_800137DC(id, flag, mode == 2 ? list : 0);
+                            }
                         }
                     }
                 }
@@ -706,6 +729,51 @@ extern "C" void fn_8001D5DC(int room, void* hunter, VolList* list) {
     if (lbl_804D4214 != 0) {
         ScreenPrintf("\n");
     }
+}
+
+// The fog of a view's room: its own fog when it has one, else the saved fog; the start comes from the room.
+static inline void RoomApplyFog(int room) {
+    FogState f;
+    FogState saved;
+
+    if (lbl_804D2640 != 0) {
+        Room* r = &lbl_804D41D4[room];
+        if (r->link & 2) {
+            f.on = 1;
+            f.color.r = r->r;
+            f.color.g = r->g;
+            f.color.b = r->b;
+            f.color.a = 0xFF;
+            f.fogNear = r->fogNear;
+            f.fogFar = r->fogFar;
+            f.start = r->state / 4096.0f;
+            fn_8000895C(&f);
+        } else {
+            saved = lbl_803DAF68;
+            saved.start = r->state / 4096.0f;
+            fn_8000895C(&saved);
+        }
+    }
+}
+
+// RoomsDrawViews: for every view, the fog of its room (or the saved fog with the room's start) and the
+// probe of the room's volumes; the render state is saved before and restored after.
+extern "C" void fn_8001D258(void) {
+    int i;
+
+    if (lbl_804D41D4 != 0) {
+        fn_80008AD8(&lbl_803DAF68);
+        for (i = 0; i < lbl_804D4200; i++) {
+            RoomApplyFog(lbl_804D4204[i].room);
+            RoomProbeVolumes(lbl_804D4204[i].room, lbl_804D4204[i].probe, 0, 0);
+        }
+        fn_8000895C(&lbl_803DAF68);
+    }
+}
+
+// RoomProbe: the volume probe of one room for a hunter, with the caller's list if it gives one.
+extern "C" void fn_8001D5DC(int room, void* probe, VolList* list) {
+    RoomProbeVolumes(room, probe, list ? 2 : 1, list);
 }
 
 extern "C" void fn_8016D724(IBox* out, const Box* b);   // float box -> integer box
@@ -755,7 +823,6 @@ extern "C" void fn_800201E4(int a, Box* b) {
 
 extern "C" void MemFree(void* p, const char* file, int line);
 extern void* lbl_804D41F0;
-extern void* lbl_804D4204;
 extern void* lbl_804D4208;
 extern void* lbl_804D4264;
 extern void* lbl_804D420C;
@@ -885,7 +952,7 @@ extern "C" int fn_80020694(void) {
         memset(p, 0, 0x800);
     }
     p = MemAlloc(0x1000, "DbRoom.c", 3038);
-    lbl_804D4204 = p;
+    lbl_804D4204 = (RoomView*)p;
     if (p != 0) {
         memset(p, 0, 0x1000);
     }
@@ -986,7 +1053,6 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
 // TODO (not drafted yet, 0x2C0 bytes at 0x8001CAAC): fn_8001CAAC
 // TODO (not drafted yet, 0x218 bytes at 0x8001CE28): fn_8001CE28
 // TODO (not drafted yet, 0x218 bytes at 0x8001D040): fn_8001D040
-// TODO (not drafted yet, 0x384 bytes at 0x8001D258): fn_8001D258
 // TODO (not drafted yet, 0xAD4 bytes at 0x8001D89C): fn_8001D89C
 // TODO (not drafted yet, 0x664 bytes at 0x8001E370): fn_8001E370
 // TODO (not drafted yet, 0x2A0 bytes at 0x8001EAF8): fn_8001EAF8
