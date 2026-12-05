@@ -163,7 +163,8 @@ extern int lbl_8046D270[16];                                   // 0x8046D270
 extern "C" float fn_800699B8(void* p);                                    // 0x800699B8
 extern "C" void fn_800699A8(void* p);                                     // 0x800699A8
 extern "C" void fn_8008E824(int a, int b);                                // 0x8008E824
-float fabsf(float f);
+float __fabsf(float x);
+inline float fabsf(float x) { return __fabsf(x); }
 void PlayerSetActionMode(void* owner, int mode);
 void PlayerSetHeldSlotMode(void* owner, int mode);
 void PlayerSetHeldSlotIndex(void* owner, int index);          // 0x8006CAC0
@@ -205,17 +206,6 @@ void ActorPlayAnim(int handle, u32 anim, int value);           // 0x800C5654
 int Fn800F7DEC(int a, int b, int c, int d, void* e);          // 0x800F7DEC
 void Fn800F7F5C(int a, int b, int c, int d, void* e, float f); // 0x800F7F5C
 void* FxFind(const char* name);                               // 0x80170834
-
-// Requests a name through message 0x41E; the receiver leaves it in the trailing object.
-static inline void NameQueryOut(int* out, int target, int msg, u32 hash) {
-    NameMsg m;
-
-    *(int*)&m.name = 0;
-    m.nameHash = hash;
-    m.pad08 = 0;
-    SendMsg(target, msg, &m);
-    *out = *(int*)&m.name;
-}
 
 // Asks the target's 0x41E handler for the value stored under a name hash.
 static inline void QueryNameOut(int* out, int target, unsigned long hash) {
@@ -932,24 +922,67 @@ void PlayerGunStoredHashIntro(void* p) {
 // changed, then dispatches on the weapon's linked names: the resulting action hash
 // selects a held-slot mode and may commit a new state. When no branch committed a
 // state it falls through to the common follow update.
+// Fires the held grenade when there is one: the weapon's linked names give the action hash that picks the
+// held-slot mode. Returns 1 when a mode was committed.
+inline int PlayerGunCheckGrenade(Actor* a) {
+    int r1;
+    int r2;
+    int r;
+
+    QueryGet(&r1, a->handle, 0x2DA8293C);
+    QueryGet(&r2, a->handle, 0xDFF3097A);
+    if (a->field318 >= 1) {
+        if (a->type == 1) {
+            PlayerSetHeldSlotMode(a, 2);
+            return 1;
+        }
+        PlayerResetGunTimer(a);
+        r = Fn800F7DEC(r1, r2, 0xF829DB93, fn_800498D0(a), 0);
+        switch (r) {
+        case 0x04A3E183:
+            if (a->type != 8) {
+                PlayerSetHeldSlotMode(a, 8);
+                return 1;
+            }
+            break;
+        case 0xC0BECF7E:
+            if (Fn800F7DEC(r1, r2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 0xB);
+                return 1;
+            }
+            break;
+        case 0x11D2C025:
+            if (a->type == 8) {
+                PlayerSetHeldSlotMode(a, 3);
+            }
+            break;
+        case 0x3DA260F7:
+            if (a->type == 8) {
+                PlayerSetHeldSlotMode(a, 3);
+            }
+            break;
+        }
+    } else if (a->type == 8) {
+        PlayerSetHeldSlotMode(a, 3);
+    }
+    return 0;
+}
+
 void PlayerGunFollowNameCheck(void* p, float f) {
     Actor* a = (Actor*)p;
     float speed;
-    int r1;
-    int r2;
-    int h;
-    int handled;
 
     a->field638 = 1;
     a->flags &= ~1u;
     fn_800769A0(a, f);
     PlayerSelectCollisionUpdate(a, f);
     a->field7D0 = 1;
-    speed = fabsf(a->field394);
-    if (speed < fabsf(a->field38C)) {
-        speed = fabsf(a->field38C);
+    {
+        float fwd = fabsf(a->field38C);
+        float side = fabsf(a->field394);
+        speed = fwd > side ? fwd : side;
     }
-    if (speed != 0.0f) {
+    if (speed) {
         fn_8008E824(a->field7C, 0);
     }
     if (0.0f == a->field7D8) {
@@ -963,48 +996,7 @@ void PlayerGunFollowNameCheck(void* p, float f) {
     }
     PlayerSetValue4(&a->type, 3);
     DashUpdate(a);
-    if (PlayerGunGaugeState(a) != 0) {
-        return;
-    }
-    NameQueryOut(&r1, a->handle, 0x41E, 0x2DA8293C);
-    NameQueryOut(&r2, a->handle, 0x41E, 0xDFF3097A);
-    handled = 0;
-    if (a->field318 < 1) {
-        if (a->type == 8) {
-            PlayerSetHeldSlotMode(a, 3);
-        }
-    } else if (a->type == 1) {
-        PlayerSetHeldSlotMode(a, 2);
-        handled = 1;
-    } else {
-        PlayerResetGunTimer(a);
-        h = Fn800F7DEC(r1, r2, 0xF829DB93, fn_800498D0(a), 0);
-        switch (h) {
-        case 0x11D2C025:
-            if (a->type == 8) {
-                PlayerSetHeldSlotMode(a, 3);
-            }
-            break;
-        case 0x3DA260F7:
-            if (a->type == 8) {
-                PlayerSetHeldSlotMode(a, 3);
-            }
-            break;
-        case 0x04A3E183:
-            if (a->type != 8) {
-                PlayerSetHeldSlotMode(a, 8);
-                handled = 1;
-            }
-            break;
-        case 0xC0BECF7E:
-            if (Fn800F7DEC(r1, r2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
-                PlayerSetHeldSlotMode(a, 0xB);
-                handled = 1;
-            }
-            break;
-        }
-    }
-    if (!handled) {
+    if (!PlayerGunGaugeState(a) && !PlayerGunCheckGrenade(a)) {
         PlayerGunActionFallback(a, f);
     }
 }
@@ -1069,10 +1061,6 @@ void PlayerGunStartWeaponFx(void* p) {
 // linked names and picks the held-slot mode from the action hash.
 void PlayerGunActionUpdate(void* p, float f) {
     Actor* a = (Actor*)p;
-    int name0;
-    int name1;
-    int handled = 0;
-    int r;
 
     a->field638 = 1;
     a->flags &= ~1u;
@@ -1085,46 +1073,7 @@ void PlayerGunActionUpdate(void* p, float f) {
     PlayerSetValue4(&a->type, 1);
     a->field7D0 = 0;
     DashUpdate(a);
-    if (PlayerGunGaugeState(a) != 0) {
-        return;
-    }
-    NameQueryOut(&name0, a->handle, 0x41E, 0x2DA8293C);
-    NameQueryOut(&name1, a->handle, 0x41E, 0xDFF3097A);
-
-    if (a->field318 < 1) {
-        if (a->type == 8) {
-            PlayerSetHeldSlotMode(a, 3);
-        }
-    } else if (a->type == 1) {
-        PlayerSetHeldSlotMode(a, 2);
-        handled = 1;
-    } else {
-        PlayerResetGunTimer(a);
-        r = Fn800F7DEC(name0, name1, 0xF829DB93, fn_800498D0((Actor*)a), 0);
-        if (r == 0x11D2C025) {
-            if (a->type == 8) {
-                PlayerSetHeldSlotMode(a, 3);
-            }
-        } else if (r < 0x11D2C025) {
-            if (r == 0x04A3E183) {
-                if (a->type != 8) {
-                    PlayerSetHeldSlotMode(a, 8);
-                    handled = 1;
-                }
-            } else if (r < 0x04A3E183) {
-                if (r == 0xC0BECF7E) {
-                    if (Fn800F7DEC(name0, name1, 0x968CBE3D,
-                                    fn_800498D0((Actor*)a), 0) == 0x04A3E183) {
-                        PlayerSetHeldSlotMode(a, 0xB);
-                        handled = 1;
-                    }
-                }
-            }
-        } else if (r == 0x3DA260F7 && a->type == 8) {
-            PlayerSetHeldSlotMode(a, 3);
-        }
-    }
-    if (!handled && (a->field320 & 1)) {
+    if (!PlayerGunGaugeState(a) && !PlayerGunCheckGrenade(a) && (a->field320 & 1)) {
         if (a->field7D0 == 0) {
             PlayerSetHeldSlotMode(a, 2);
         } else {
@@ -1165,57 +1114,14 @@ void PlayerGunRearmTimerCb(void* p) {
 // motion fields are no longer at rest.
 void PlayerGunFollowCommitUpdate(void* p, float f) {
     Actor* a = (Actor*)p;
-    int name0;
-    int name1;
-    int h;
-    int handled = 0;
 
     a->field638 = 1;
     a->flags &= ~1u;
     a->field7D0 = 1;
     PlayerSetValue4(&a->type, 3);
     DashUpdate(a);
-    if (PlayerGunGaugeState(a) == 0) {
-        NameQueryOut(&name0, a->handle, 0x41E, 0x2DA8293C);
-        NameQueryOut(&name1, a->handle, 0x41E, 0xDFF3097A);
-        if (a->field318 < 1) {
-            if (a->type == 8) {
-                PlayerSetHeldSlotMode(a, 3);
-            }
-        } else if (a->type == 1) {
-            PlayerSetHeldSlotMode(a, 2);
-            handled = 1;
-        } else {
-            PlayerResetGunTimer(a);
-            h = Fn800F7DEC(name0, name1, 0xF829DB93, fn_800498D0(a), 0);
-            if (h == 0x11D2C025) {
-                if (a->type == 8) {
-                    PlayerSetHeldSlotMode(a, 3);
-                }
-            } else if (h < 0x11D2C025) {
-                if (h == 0x04A3E183) {
-                    if (a->type != 8) {
-                        PlayerSetHeldSlotMode(a, 8);
-                        handled = 1;
-                    }
-                } else if (h < 0x04A3E183) {
-                    if (h == 0xC0BECF7E) {
-                        if (Fn800F7DEC(name0, name1, 0x968CBE3D,
-                                        fn_800498D0(a), 0) == 0x04A3E183) {
-                            PlayerSetHeldSlotMode(a, 0xB);
-                            handled = 1;
-                        }
-                    }
-                }
-            } else if (h == 0x3DA260F7) {
-                if (a->type == 8) {
-                    PlayerSetHeldSlotMode(a, 3);
-                }
-            }
-        }
-        if (!handled) {
-            PlayerGunActionFallback(a, f);
-        }
+    if (!PlayerGunGaugeState(a) && !PlayerGunCheckGrenade(a)) {
+        PlayerGunActionFallback(a, f);
     }
     if (0.0f != a->field394 || 0.0f != a->field38C ||
         0.0f != a->field390 || 0.0f != a->field398 ||
@@ -1334,45 +1240,47 @@ struct ActQuery {
 // the empty-fire effect and moves the slot mode to 0x11.
 int PlayerGunGaugeState(void* p) {
     Actor* a = (Actor*)p;
-    int name0;
-    int name1;
-    int hash;
+    int r1;
+    int r2;
+    int r;
 
-    NameQueryOut(&name0, a->handle, 0x41E, 0x2DA8293C);
-    NameQueryOut(&name1, a->handle, 0x41E, 0xDFF3097A);
-    if (a->field314 < 1) {
-        if (a->type == 5) {
-            PlayerSetHeldSlotMode(a, 3);
+    QueryGet(&r1, a->handle, 0x2DA8293C);
+    QueryGet(&r2, a->handle, 0xDFF3097A);
+    if (a->field314 >= 1) {
+        if (a->type == 1) {
+            PlayerSetHeldSlotMode(a, 2);
+            return 1;
         }
-        return 0;
-    }
-    if (a->type == 1) {
-        PlayerSetHeldSlotMode(a, 2);
-        return 1;
-    }
-    PlayerResetGunTimer(a);
-    hash = Fn800F7DEC(name0, name1, 0x20EE36, fn_800498D0(a), 0);
-    if (hash == 0x11D2C025) {
-        if (a->type == 5) {
-            PlayerSetHeldSlotMode(a, 3);
-        }
-    } else if (hash < 0x11D2C025) {
-        if (hash == 0x04A3E183) {
+        PlayerResetGunTimer(a);
+        r = Fn800F7DEC(r1, r2, 0x0020EE36, fn_800498D0(a), 0);
+        switch (r) {
+        case 0x04A3E183:
             if (a->type != 0x11) {
                 fn_80048BA8(a, a->buf, 1);
-                Fn800F7F5C(name0, name1, 0x96224FCC, fn_800498D0(a), a->buf, a->speed);
+                Fn800F7F5C(r1, r2, 0x96224FCC, fn_800498D0(a), a->buf, a->speed);
                 a->field7DC = 0;
                 PlayerSetHeldSlotMode(a, 0x11);
                 return 1;
             }
-        } else if (hash < 0x04A3E183 && hash == -0x3F413082) {
-            hash = Fn800F7DEC(name0, name1, 0xE6B71BCC, fn_800498D0(a), 0);
-            if (hash == 0x04A3E183) {
+            break;
+        case 0xC0BECF7E:
+            if (Fn800F7DEC(r1, r2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
                 PlayerSetHeldSlotMode(a, 0xA);
                 return 1;
             }
+            break;
+        case 0x11D2C025:
+            if (a->type == 5) {
+                PlayerSetHeldSlotMode(a, 3);
+            }
+            break;
+        case 0x3DA260F7:
+            if (a->type == 5) {
+                PlayerSetHeldSlotMode(a, 3);
+            }
+            break;
         }
-    } else if (hash == 0x3DA260F7 && a->type == 5) {
+    } else if (a->type == 5) {
         PlayerSetHeldSlotMode(a, 3);
     }
     return 0;
