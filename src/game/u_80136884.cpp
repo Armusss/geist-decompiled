@@ -698,11 +698,9 @@ void PlayerGunSetupState(void* p) {
     int slot;
     int kind;
     int bone;
-    PlayerRef* ref;
-    u32* types;
 
-    NameQueryOut(&r1, a->handle, 0x41E, 0x2DA8293C);
-    NameQueryOut(&r2, a->handle, 0x41E, 0xDFF3097A);
+    QueryNameOut(&r1, a->handle, 0x2DA8293C);
+    QueryNameOut(&r2, a->handle, 0xDFF3097A);
     PlayerResetGunTimer(a);
     a->field50 |= 0x40000;
     fn_800F7AF0(r1, r2);
@@ -710,20 +708,17 @@ void PlayerGunSetupState(void* p) {
 
     slot = PlayerInHost(a);
     kind = a->field73C;
-    ref = a->refs[slot];
-    types = lbl_803A07D8[13].ids;
-    a->field98 = fn_800A1BC8(ref->field14, ref->field18, types[kind], 0, 0);
+    a->field98 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field18, lbl_803A07D8[13].ids[kind], 0, 0);
     a->fieldA4 = 0x50;
     if (a->field26B0 == -1) {
         bone = 8;
     } else {
-        bone = ModelBoneName(a->field58, a->field26B0);
-        bone = ModelBoneNodeChain(a->field58, bone, lbl_8046D270, 0x10);
+        bone = ModelBoneNodeChain(a->field58, ModelBoneName(a->field58, a->field26B0), lbl_8046D270, 0x10);
         if (bone == -1) {
             bone = 8;
         }
     }
-    a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, types[kind], bone << 1, 0);
+    a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C, lbl_803A07D8[13].ids[kind], bone * 2, 0);
     a->fieldE4 = (void*)PlayerGunActionMsg;
     a->fieldFC = 0x50;
 }
