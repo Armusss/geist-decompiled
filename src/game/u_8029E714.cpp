@@ -99,9 +99,18 @@ struct HostObj {
     char conditions[0x10]; // 0x270
     char pad280[0x8];
     int i288; // 0x288
-    char pad28C[0x32C];
+    char pad28C[0x68];
+    char sub2F4[4]; // 0x2F4
+    char pad2F8[0x28];
+    int i320; // 0x320
+    int i324; // 0x324
+    char pad328[0x260];
+    int i588; // 0x588
+    char pad58C[0x2C];
     float f5B8; // 0x5B8
-    char pad5BC[0x48];
+    char pad5BC[0x2C];
+    float f5E8; // 0x5E8
+    char pad5EC[0x18];
     void (*cb604)(void*); // 0x604
     char pad608[0x30];
     int i638; // 0x638
@@ -112,7 +121,8 @@ struct HostObj {
     u32 flags7B4; // 0x7B4
     char pad7B8[0x18];
     int i7D0; // 0x7D0
-    char pad7D4[0xC0];
+    int i7D4; // 0x7D4
+    char pad7D8[0xBC];
     char anim894[0x58]; // 0x894
     u32 i8EC; // 0x8EC
     u32 i8F0; // 0x8F0
@@ -131,6 +141,9 @@ void fn_80155A84(void* a, int b, int c);
 void fn_800769A0(void);
 void fn_8003F15C(int model, void* mtx, int a, int b, int c, float scale);
 }
+void PlayerSetHeldSlotMode(void* owner, int mode);
+void fn_800699A8(void* p);
+float fn_800699B8(HostObj* a);
 void PlayerSelectCollisionUpdate(void* o, float dt);   // 0x80072058
 void PlayerSetValue4(void* sub, int v);                 // 0x8006D17C
 void PlayerResetGunTimer(void* p);                      // 0x8006D76C
@@ -1689,7 +1702,38 @@ void HostSetAnimsB(HostObj* o) {
 }
 
 // TODO (not drafted yet, 0x61C bytes at 0x802A5C5C): not analysed
-// TODO (not drafted yet, 0x1F4 bytes at 0x802A6278): not analysed
+// twin of u_80235388 fn_80236180
+void fn_802A6278(HostObj* p) {
+    int index;
+    int first;
+    int second;
+
+    QueryNameOut(&first, p->handle38, 0x2da8293c);
+    QueryNameOut(&second, p->handle38, 0xdff3097a);
+
+    int host = PlayerInHost((Actor*)p);
+    index = p->i73C;
+    int found = Fn800F7DEC(first, second, 0x20ee36, fn_800498D0(p), 0);
+    int used = 0;
+
+    if (found == -0x3F413082 || found == 0x11D2C025)
+        used = 1;
+
+    p->i98 = -1;
+    while (p->i98 == -1)
+    {
+        p->i98 = fn_800A1BC8(p->fxData[host]->i14, p->fxData[host]->i18,
+                                       gHostTypes[3].anims[index], used, 0);
+        p->cb8C = (void*)HostAction;
+        p->iA4 = 1;
+        if (p->i98 == -1 && used)
+            used = 0;
+    }
+
+    FxData* slot = p->fxData[host];
+    p->iF0 = fn_800A1BC8(slot->i14, slot->i1C, gHostTypes[3].anims[index], 0, 0);
+    p->iFC = 1;
+}
 void ActorPlayAnim8B3A(HostObj* o) {
     int h = fn_800498D0(o);
     ActorPlayAnim(0x2000000, 0x8B3A27A3, h);
@@ -1736,5 +1780,98 @@ void GunTimerResetForward(void* p) {
 }
 
 // TODO (not drafted yet, 0x510 bytes at 0x802A6C48): not analysed
-// TODO (not drafted yet, 0x27C bytes at 0x802A7158): not analysed
-// TODO (not drafted yet, 0x338 bytes at 0x802A73D4): not analysed
+// twin of u_80235388 fn_80236A94
+void fn_802A7158(HostObj* p) {
+    int first;
+    int second;
+
+    QueryNameOut(&first, p->handle38, 0x2da8293c);
+    QueryNameOut(&second, p->handle38, 0xdff3097a);
+
+    int found = Fn800F7DEC(first, second, 0x20ee36, fn_800498D0(p), 0);
+
+    if (found == -0x3F413082 || found == 0x11D2C025)
+        p->i7D4 = 2;
+    else if ((float)rand() / 32767.0f >= 0.5f)
+        p->i7D4 = 0;
+    else
+        p->i7D4 = 1;
+
+    int slot = PlayerInHost((Actor*)p);
+
+    p->i98 = fn_800A1BC8(p->fxData[slot]->i14, p->fxData[slot]->i18, gHostTypes[0].anims[0], p->i7D4, 0);
+    if (p->i98 == -1) {
+        p->i7D4 = 0;
+        p->i98 = fn_800A1BC8(p->fxData[slot]->i14, p->fxData[slot]->i18, gHostTypes[0].anims[0], p->i7D4, 0);
+    }
+    p->cb8C = (void*)HostAction;
+    p->iA4 = 1;
+
+    p->iF0 = fn_800A1BC8(p->fxData[slot]->i14, p->fxData[slot]->i1C, gHostTypes[0].anims[0], p->i7D4, 0);
+    if (p->iF0 == -1) {
+        p->i7D4 = 0;
+        p->iF0 = fn_800A1BC8(p->fxData[slot]->i14, p->fxData[slot]->i1C, gHostTypes[0].anims[0], p->i7D4, 0);
+    }
+    p->cbE4 = (void*)HostAction;
+    p->iFC = 1;
+}
+// twin of u_800E9418 GunCheckCommon
+int fn_802A73D4(HostObj* a, float dt) {
+    int q1;
+    int q2;
+
+    QueryNameOut(&q1, a->handle38, 0x2DA8293C);
+    QueryNameOut(&q2, a->handle38, 0xDFF3097A);
+
+    if (a->i588 == 5 || a->i588 == 4) {
+        if (a->i320 & 1) {
+            PlayerResetGunTimer(a);
+            if (a->i7D0 == 0) {
+                PlayerSetHeldSlotMode(a, 2);
+            } else {
+                PlayerSetHeldSlotMode(a, 9);
+            }
+            return 1;
+        }
+        if (a->i324 & 1) {
+            PlayerResetGunTimer(a);
+            if (Fn800F7DEC(q1, q2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 10);
+                return 1;
+            }
+            if (Fn800F7DEC(q1, q2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 0xB);
+                return 1;
+            }
+        }
+    } else if (a->i320 != 0) {
+        PlayerResetGunTimer(a);
+        a->f5E8 += dt;
+        if (fn_800699B8(a) == 1.0f) {
+            if (a->i7D0 == 0) {
+                PlayerSetHeldSlotMode(a, 2);
+            } else {
+                PlayerSetHeldSlotMode(a, 9);
+            }
+            fn_800699A8(&a->sub2F4);
+            return 1;
+        }
+    } else {
+        float d = fn_800699B8(a);
+
+        if (d > -1.0f && d < 0.0f) {
+            if (Fn800F7DEC(q1, q2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 10);
+                fn_800699A8(&a->sub2F4);
+                return 1;
+            }
+            if (Fn800F7DEC(q1, q2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 0xB);
+                fn_800699A8(&a->sub2F4);
+                return 1;
+            }
+        }
+        fn_800699A8(&a->sub2F4);
+    }
+    return 0;
+}
