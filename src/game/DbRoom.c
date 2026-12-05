@@ -11,10 +11,6 @@
 
 #include "game/string.h"
 
-// File-level auto_inline off (evidence carried over from u_80022B10): without it ActorSetOwnerLayer is inlined
-// into ActorFn800231A8 and ActorUnlinkOwnerObjects into ActorAttachOwnerObjects; every function matched
-// earlier in the file matches either way.
-#pragma auto_inline off
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -78,7 +74,7 @@ typedef struct Portal {
 // A room (0x68 bytes). The name hash is taken from the string at offset 0.
 typedef struct Room {
     char name[0x1c];  // 0x00
-    u16 state;        // 0x1c
+    s16 state;        // 0x1c
     u8 pad1e[0x20 - 0x1e];
     IBox box;         // 0x20
     float fogNear;    // 0x38
@@ -131,6 +127,84 @@ void fn_8016D920(Vec3* out, Box* box, int corner);  // corner of a box
 void ActorGetMatrix(Mtx34* out, Actor* actor);
 void LinkInfoInit(void* p);
 int ModelBoneHitBox(int a, int b, int c, int d);
+
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
+// Editor choice lists (unused by the game code; only their strings remain in the pool).
+static const char* sOutsideModeNames[] = {
+    "Never",
+    "When Outside the Database",
+    "Always",
+};
+static const char* sMaterialNames[] = {
+    "With material", "No material", "Metal",  "Wood",   "Heavy Metal", "Metal Grate", "Rock",
+    "Gravel",        "Dirt",        "Mud",    "Carpet", "Ice",         "Snow",        "Flesh",
+    "Cloth",         "Leaves",      "Sand",   "Neon",   "Fire",        "Human Blood", "Alien Blood",
+};
+
+// Names of the database object types, by type id (.data 0x80393D04; not read by the game code).
+const char* gDbObjectTypeNames[] = {
+    "Default",
+    "Foo",
+    "Player",
+    "AI Waypoint",
+    "NOT USED",
+    "NOT USED",
+    "Volume Model",
+    "Environment",
+    "Environment Map",
+    "Camera",
+    "TriggerBox",
+    "Rail",
+    "Light",
+    "NOT USED",
+    "NOT USED",
+    "Audio Launch",
+    "Reverb Box",
+    "AI Neo Path",
+    "AI Neo Area",
+    "AI Neo Agent",
+    "Particle2 Emitter",
+    "Simple Camera",
+    "Head Camera",
+    "Dexter Robot",
+    "Possession Camera",
+    "Splat",
+    "Shockwave",
+};
+
+extern int lbl_803DBF7C[0x400];          // per-room G number (shown on the "Loaded Rooms" page)
+extern u32 lbl_803DCF7C[0x400 / 32];     // bitset of visible rooms
+extern "C" void fn_8001C23C(u32* bits, int n, Vec3* pos);   // marks the room around a position
+extern "C" void* fn_800C6448(void);
+void ScreenPrintf(const char* fmt, ...);
+
+// RoomsPrintLoaded: the "Loaded Rooms" debug page: every loaded room by name and G number, '+' marking the
+// room(s) around the camera. Only its auto-inlined copy in fn_80020414 is in the DOL (the out-of-line copy
+// is dead-stripped by the linker); its strings are the first code strings of the pool, before the "\n" of
+// fn_8001D258 and the "DbRoom.c" of fn_80020280, which is why it is defined this early.
+static void RoomsPrintLoaded(void) {
+    u32 bits[0x400 / 32];
+    int i;
+
+    fn_8001C23C(bits, 0x400, (Vec3*)((char*)fn_800C6448() + 0x24));
+    ScreenPrintf("\nLoaded Rooms\n");
+    ScreenPrintf("==================\n");
+    for (i = 1; i < lbl_804D41D0; i++) {
+        if (lbl_803DCF7C[i / 32] & (1 << (i & 31))) {
+            if (bits[i / 32] & (1 << (i & 31))) {
+                ScreenPrintf("+");
+            } else {
+                ScreenPrintf(" ");
+            }
+            ScreenPrintf("    %s (G-%d),\n", lbl_804D41D4[i].name, lbl_803DBF7C[i]);
+        }
+    }
+    ScreenPrintf("\n");
+}
 
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
@@ -422,9 +496,7 @@ extern int lbl_804D4238;
 extern int lbl_804D423C;
 extern int lbl_804D4240;
 extern int lbl_804D4244;
-extern u32 lbl_803DCF7C[0x400 / 32];   // bitset of visible rooms
 
-extern "C" void fn_8001C23C(u32* bits, int n, Vec3* pos);   // marks the room around a position
 extern "C" {
 void fn_8001C6F4(void* dst, void* src, int n);
 int fn_8001D89C(void);
@@ -432,7 +504,6 @@ void fn_80012F78(void);
 void fn_8003CF98(void);
 void fn_8002FB90(void);
 void fn_80093180(void);
-void* fn_800C6448(void);
 }
 void BitClear(u32* bits, int n);
 void BitsetClear(void* bits, int n);
@@ -549,6 +620,162 @@ extern "C" void fn_8001C23C(u32* bits, int n, Vec3* pos) {
     }
 }
 
+// The 0x404-byte list block handed to fn_800137DC (a count, then the entries).
+typedef struct VolList {
+    int count;
+    int items[0x100];
+} VolList;
+
+extern int lbl_804D2654;     // room volume updates on
+extern int lbl_804D4228;     // material debug on
+extern int lbl_804D263C;     // material debug: only this portal (modulo the count), or all when negative
+extern int lbl_804D422C;     // material debug: index into lbl_80393CB0
+extern int lbl_804D4214;     // room debug text on
+extern int lbl_80393CB0[];   // material ids ("With material" -1, "No material" 0, then 0x81..)
+extern VolList lbl_803DD194;
+int TurfGetRegionBounds(int id, int* out);
+int HuntBotHit(void* obj, float* p);
+void LightsClearPending(void);
+extern "C" {
+void fn_80027CD8(Actor* actor, Vec3* pos, int arg);
+void fn_80026B50(void* block, int a, int b);
+void fn_800137DC(int id, int flag, VolList* list);
+void fn_8002AAC4(int id, int material);
+}
+
+// The fog state saved/restored around the per-view room fog (0x14 bytes).
+typedef struct FogColor {
+    u8 r, g, b, a;
+} FogColor;
+typedef struct FogState {
+    float start;     // 0x00
+    int on;          // 0x04
+    FogColor color;  // 0x08
+    float fogNear;   // 0x0C
+    float fogFar;    // 0x10
+} FogState;
+
+// A view the rooms are drawn for (0x80 bytes): the room it is in and the probe the hunters test.
+typedef struct RoomView {
+    int room;        // 0x00
+    u8 pad04[0x10 - 0x04];
+    u8 probe[0x70];  // 0x10
+} RoomView;
+
+extern FogState lbl_803DAF68;
+extern int lbl_804D2640;     // room fog on
+extern int lbl_804D4200;     // number of views
+extern RoomView* lbl_804D4204;
+extern "C" {
+void fn_80008AD8(void* state);   // save render state
+void fn_8000895C(void* state);   // restore render state
+}
+
+// RoomProbeVolumes: tests a probe against the region volumes of a room's open portals and applies the ones it
+// hits (mode 0: light the room's layer-1 actors from the volume centre and fill the shared list; mode 2: the
+// caller's list; mode 1: no list); then the material debug and the room debug line break.
+static inline void RoomProbeVolumes(int room, void* probe, int mode, VolList* list) {
+    int i;
+    int j;
+
+    if (lbl_804D2654 != 0) {
+        for (i = 0; i != lbl_804D41D4[room].portalCount; i++) {
+            s16 flags = lbl_804D41D4[room].portals[i].other;
+            if (!(flags & 4) && (flags & 8)) {
+                Portal* pt = &lbl_804D41D4[room].portals[i];
+                for (j = 0; j < pt->volCount; j++) {
+                    Box b;
+                    int id = (s16)pt->vols[j];
+                    int hit;
+
+                    if (TurfGetRegionBounds(id, (int*)&b) != 0) {
+                        hit = HuntBotHit(probe, &b.min.x);
+                        if (hit != -1) {
+                            int flag = hit != 1;
+                            if (mode == 0) {
+                                Vec3 c;
+                                Room* r;
+                                s32 n;
+
+                                c.x = b.max.x + b.min.x;
+                                c.y = b.max.y + b.min.y;
+                                c.z = b.max.z + b.min.z;
+                                r = &lbl_804D41D4[room];
+                                LightsClearPending();
+                                for (n = r->head[1]; n != -1; n = lbl_804D41EC[n].next) {
+                                    fn_80027CD8(lbl_804D41EC[n].actor, &c, 1);
+                                }
+                                fn_80026B50(&lbl_803DD194, 1, 0);
+                                lbl_803DD194.count = 0;
+                                fn_800137DC(id, flag, &lbl_803DD194);
+                            } else {
+                                fn_800137DC(id, flag, mode == 2 ? list : 0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (lbl_804D4228 != 0) {
+        for (i = 0; i != lbl_804D41D4[room].portalCount; i++) {
+            Portal* pt = &lbl_804D41D4[room].portals[i];
+            if ((pt->other & 0x10) &&
+                (lbl_804D263C < 0 || i == lbl_804D263C % lbl_804D41D4[room].portalCount)) {
+                fn_8002AAC4(pt->id, lbl_80393CB0[lbl_804D422C]);
+            }
+        }
+    }
+    if (lbl_804D4214 != 0) {
+        ScreenPrintf("\n");
+    }
+}
+
+// The fog of a view's room: its own fog when it has one, else the saved fog; the start comes from the room.
+static inline void RoomApplyFog(int room) {
+    FogState f;
+    FogState saved;
+
+    if (lbl_804D2640 != 0) {
+        Room* r = &lbl_804D41D4[room];
+        if (r->link & 2) {
+            f.on = 1;
+            f.color.r = r->r;
+            f.color.g = r->g;
+            f.color.b = r->b;
+            f.color.a = 0xFF;
+            f.fogNear = r->fogNear;
+            f.fogFar = r->fogFar;
+            f.start = r->state / 4096.0f;
+            fn_8000895C(&f);
+        } else {
+            saved = lbl_803DAF68;
+            saved.start = r->state / 4096.0f;
+            fn_8000895C(&saved);
+        }
+    }
+}
+
+// RoomsDrawViews: for every view, the fog of its room (or the saved fog with the room's start) and the
+// probe of the room's volumes; the render state is saved before and restored after.
+extern "C" void fn_8001D258(void) {
+    int i;
+
+    if (lbl_804D41D4 != 0) {
+        fn_80008AD8(&lbl_803DAF68);
+        for (i = 0; i < lbl_804D4200; i++) {
+            RoomApplyFog(lbl_804D4204[i].room);
+            RoomProbeVolumes(lbl_804D4204[i].room, lbl_804D4204[i].probe, 0, 0);
+        }
+        fn_8000895C(&lbl_803DAF68);
+    }
+}
+
+// RoomProbe: the volume probe of one room for a hunter, with the caller's list if it gives one.
+extern "C" void fn_8001D5DC(int room, void* probe, VolList* list) {
+    RoomProbeVolumes(room, probe, list ? 2 : 1, list);
+}
+
 extern "C" void fn_8016D724(IBox* out, const Box* b);   // float box -> integer box
 extern "C" int fn_80031E48(IBox* a, IBox* b);           // integer boxes overlap
 int ModelBoneHitReset(int model, const Box* box, int* out);
@@ -596,14 +823,12 @@ extern "C" void fn_800201E4(int a, Box* b) {
 
 extern "C" void MemFree(void* p, const char* file, int line);
 extern void* lbl_804D41F0;
-extern void* lbl_804D4204;
 extern void* lbl_804D4208;
 extern void* lbl_804D4264;
 extern void* lbl_804D420C;
 extern void* lbl_804D4210;
 
-// Frees the room database's tables. Matches except the "DbRoom.c" pool offset (+0x249 in retail: the
-// file's .rodata pool is not in place yet).
+// Frees the room database's tables.
 extern "C" void fn_80020280(void) {
     if (lbl_804D41EC != 0) {
         MemFree(lbl_804D41EC, "DbRoom.c", 3153);
@@ -633,6 +858,142 @@ extern "C" void fn_80020280(void) {
         MemFree(lbl_804D4210, "DbRoom.c", 3183);
     }
     lbl_804D4210 = 0;
+}
+
+extern int lbl_804D4218;   // debug toggle flipped by the pad
+extern int lbl_804D421C;   // "Loaded Rooms" page on
+extern int lbl_804D4224;
+extern "C" int fn_800059D0(int button);
+extern "C" void fn_800094D8(int a, int b);
+extern "C" void fn_8001BC84(void);
+void ModelPhysicsReset(int a, int b);
+void TurfReleaseFinished(void);
+void StreamSlotsRelease(void);
+
+static void RoomsReleaseUnloaded(void) {
+    u32 bits[0x400 / 32];
+
+    BitClear(bits, 0x400);
+    fn_8001C6F4(lbl_803DCF7C, bits, 0x400);
+    TurfReleaseFinished();
+    fn_8003CF98();
+    TextureFlushReleases();
+    StreamSlotsRelease();
+    fn_80093180();
+    BitsetClear(lbl_803DCF7C, 0x400);
+    lbl_804D425C = 0;
+}
+
+// RoomsUpdate: per-frame room work: debug pad keys, the current room, the "Loaded Rooms" page and the
+// release of what the rooms that are no longer loaded held.
+extern "C" int fn_80020414(void) {
+    if (fn_800059D0(0) == 1) {
+        if (lbl_804D4218 != 0) {
+            lbl_804D4218 = 0;
+        } else {
+            lbl_804D4218 = 1;
+        }
+    }
+    if (fn_800059D0(0) == 1) {
+        fn_800094D8(1, -1);
+    }
+    if (fn_800059D0(0) == 1) {
+        fn_800094D8(0, -1);
+    }
+    if (fn_800059D0(0) == 1) {
+        fn_800094D8(4, -1);
+    }
+    if (fn_800059D0(0) == 1) {
+        ModelPhysicsReset(0, -1);
+    }
+    RoomsSelectCurrent();
+    if (lbl_804D4258 != 0) {
+        lbl_804D425C = 0;
+    } else {
+        if (lbl_804D421C != 0) {
+            if (lbl_804D4224 != 0) {
+                goto done;
+            }
+            RoomsPrintLoaded();
+        }
+        if (lbl_804D425C != 0) {
+            RoomsReleaseUnloaded();
+        }
+        fn_8001C4B4();
+        fn_8001BC84();
+    }
+done:
+    return 1;
+}
+
+extern "C" void* MemAlloc(int size, const char* file, int line);
+extern "C" void memset(void*, int, u32);
+extern void* lbl_804D41F0;
+extern int lbl_804D41F4;
+extern int lbl_804D41FC;
+extern int lbl_804D4260;
+extern u32 lbl_803DCFFC[0x400 / 32];
+extern u32 lbl_803DD07C[0x400 / 32];
+extern u32 lbl_803DD0FC[0x400 / 32];
+int FileAddHandler(int tag, int (*handler)(void*, int, void*), void* arg);
+extern "C" void fn_80026660(int tag, int (*handler)(void*, int, void*), void* arg);
+extern "C" int fn_80021284(void* data, int size, void* arg);
+extern "C" int fn_80020890(void* data, int size, void* arg);
+
+// RoomsInit: allocates the room database's tables and registers its file chunk handlers. The four bitsets
+// are this file's .bss statics in retail (one section base in r31 for all four BitsetClear calls); with the
+// externs below the shape is right but they are addressed one by one (as statics: 4 offset diffs left).
+extern "C" int fn_80020694(void) {
+    void* p;
+
+    p = MemAlloc(0x800, "DbRoom.c", 3033);
+    lbl_804D41F0 = p;
+    if (p != 0) {
+        memset(p, 0, 0x800);
+    }
+    p = MemAlloc(0x1000, "DbRoom.c", 3038);
+    lbl_804D4204 = (RoomView*)p;
+    if (p != 0) {
+        memset(p, 0, 0x1000);
+    }
+    p = MemAlloc(0x1200, "DbRoom.c", 3043);
+    lbl_804D4208 = p;
+    if (p != 0) {
+        memset(p, 0, 0x1200);
+    }
+    p = MemAlloc(0x2C00, "DbRoom.c", 3048);
+    lbl_804D4264 = p;
+    if (p != 0) {
+        memset(p, 0, 0x2C00);
+    }
+    p = MemAlloc(0x1A00, "DbRoom.c", 3053);
+    lbl_804D420C = p;
+    if (p != 0) {
+        memset(p, 0, 0x1A00);
+    }
+    p = MemAlloc(0x1A00, "DbRoom.c", 3058);
+    lbl_804D4210 = p;
+    if (p != 0) {
+        memset(p, 0, 0x1A00);
+    }
+    lbl_804D41F8 = 0;
+    lbl_804D41F4 = 0;
+    lbl_804D41FC = 0;
+    lbl_804D41E8 = 0;
+    lbl_804D41D0 = 0;
+    lbl_804D41EC = (ObjNode*)MemAlloc(0xB000, "DbRoom.c", 3073);
+    if (lbl_804D41EC != 0) {
+        FileAddHandler(0x23, fn_80021284, 0);
+        fn_80026660(0x24, fn_80020890, 0);
+        lbl_804D4258 = 0;
+        lbl_804D4260 = 0;
+        BitsetClear(lbl_803DCF7C, 0x400);
+        BitsetClear(lbl_803DCFFC, 0x400);
+        BitsetClear(lbl_803DD07C, 0x400);
+        BitsetClear(lbl_803DD0FC, 0x400);
+    }
+    lbl_804D4218 = 0;
+    return 1;
 }
 
 // The first word of an actor handle's top byte is its kind.
@@ -692,8 +1053,6 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
 // TODO (not drafted yet, 0x2C0 bytes at 0x8001CAAC): fn_8001CAAC
 // TODO (not drafted yet, 0x218 bytes at 0x8001CE28): fn_8001CE28
 // TODO (not drafted yet, 0x218 bytes at 0x8001D040): fn_8001D040
-// TODO (not drafted yet, 0x384 bytes at 0x8001D258): fn_8001D258
-// TODO (not drafted yet, 0x27C bytes at 0x8001D5DC): fn_8001D5DC
 // TODO (not drafted yet, 0xAD4 bytes at 0x8001D89C): fn_8001D89C
 // TODO (not drafted yet, 0x664 bytes at 0x8001E370): fn_8001E370
 // TODO (not drafted yet, 0x2A0 bytes at 0x8001EAF8): fn_8001EAF8
@@ -702,8 +1061,6 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
 // TODO (not drafted yet, 0x2BC bytes at 0x8001F45C): fn_8001F45C
 // TODO (not drafted yet, 0x210 bytes at 0x8001F718): fn_8001F718
 // TODO (not drafted yet, 0x8BC bytes at 0x8001F928): fn_8001F928
-// TODO (not drafted yet, 0x280 bytes at 0x80020414): fn_80020414
-// TODO (not drafted yet, 0x1FC bytes at 0x80020694): fn_80020694
 // TODO (not drafted yet, 0x6C8 bytes at 0x80020890): fn_80020890
 // TODO (not drafted yet, 0x32C bytes at 0x80020F58): fn_80020F58
 // TODO (not drafted yet, 0x708 bytes at 0x80021284): fn_80021284
@@ -717,6 +1074,10 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
 
 // ---------------------------------------------------------------------------
 // Actors in rooms (0x80022B10-0x8002388C).
+
+// auto_inline off from here on (evidence carried over from u_80022B10, whose file started here): without it
+// ActorSetOwnerLayer is inlined into ActorFn800231A8 and ActorUnlinkOwnerObjects into ActorAttachOwnerObjects.
+#pragma auto_inline off
 
 // Message block sent to an actor when its visibility changes.
 struct ActorVisMsg {
