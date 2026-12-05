@@ -59,6 +59,300 @@ struct HitMsg407 {
     int unk58;                                 // 0x58
 };
 
+// The ring object: the 0x9/0x400/0x41D handler and the ring update below work on it.
+struct RingObj {
+    Placement place;                           // 0x00
+    char pad30[8];
+    unsigned long handle;                      // 0x38
+    char pad3C[0x10];
+    unsigned long flags4C;                     // 0x4C
+    char pad50[0x18];
+    float f68;                                 // 0x68 radius start
+    float f6C;                                 // 0x6C radius end
+    float f70;                                 // 0x70 grow time
+    float f74;                                 // 0x74 grow rate
+    float f78;                                 // 0x78 start delay
+    float f7C;                                 // 0x7C radius
+    int i80;                                   // 0x80
+    float f84;                                 // 0x84
+    int i88;                                   // 0x88
+    unsigned long mask8C;                      // 0x8C segments already hit
+    unsigned long flags90;                     // 0x90
+    float f94;                                 // 0x94
+    float f98;                                 // 0x98
+    float f9C;                                 // 0x9C
+    float fA0;                                 // 0xA0 previous radius
+    float fA4;                                 // 0xA4 spin speed
+    float fA8;                                 // 0xA8 rise speed
+    float fAC;                                 // 0xAC low height
+    float fB0;                                 // 0xB0 high height
+    float fB4;                                 // 0xB4
+    int blur;                                  // 0xB8 blur effect handle, -1 if none
+    float fBC;                                 // 0xBC age
+    float fC0;                                 // 0xC0
+    float fC4;                                 // 0xC4
+    float fC8;                                 // 0xC8
+};
+
+struct Actor;
+struct RingPlayer {
+    char pad000[0x248];
+    int i248;                                  // 0x248
+    char pad24C[0x58C - 0x24C];
+    int i58C;                                  // 0x58C
+    char pad590[0x67C - 0x590];
+    Vec3 pos;                                  // 0x67C
+};
+
+void ActorAim(int* out, Actor* a, int mode);
+void EulerNormalize(Vec3* out, Vec3* in);
+void MtxSetEuler(Mtx34* m, Vec3* e);
+void PlacementToMatrix(Mtx34* m, PlaceF* p);
+void Vec3Set(Vec3* v, float x, float y, float z);
+void FontRelease(int h);
+RingPlayer* GetPlayer();
+int fn_8007EF48(int a, int b, const char* name, int c, int d, int e, int f, int g, int h, int i);
+void fn_8007EE6C(int h, int a, int b, int c, int d, int e);
+float __fabsf(float x);
+extern "C" {
+void fn_8016D440(Vec3* out, Vec3* in);
+void fn_8016D4EC(Vec3* out, Vec3* in);
+void fn_8009EC5C(void* actor, int* pos);
+float fn_800A1394(float angle);
+void fn_8016E1E4(int* box);
+void fn_800E1098(Vec3* out, Vec3* in, float length);
+int fn_8001F45C(void* self, int* box, Mtx34* m, int mask, int (*cb)(HitSource*, Hitter*), void* arg);
+float fn_800E1020(Vec3* v);
+float fn_802A2080(void);
+void fn_800C5E00(int a, int b, int c, int d, int e);
+void fn_800E1C04(int chan, int mode, int a, int b, int c, int d, int e);
+int rand(void);
+}
+int fn_802CF860(HitSource* p, Hitter* source);
+extern float lbl_804D3C08;
+extern float lbl_804D3C88;
+extern float lbl_804D3C8C;
+extern float lbl_804D3C90;
+extern float lbl_804D3C94;
+extern float lbl_804D3C98;
+extern float lbl_804D3C9C;
+extern float lbl_804D3CA0;
+extern float lbl_804D3CA4;
+extern float lbl_804D3CA8;
+extern float lbl_804D3CAC;
+extern float lbl_804D3CB0;
+extern float lbl_804D3CB4;
+extern float lbl_804D3CB8;
+extern float lbl_804D3CBC;
+extern float lbl_804D3CC0;
+extern float lbl_804D3CC4;
+extern float lbl_804D3CC8;
+extern float lbl_804D3CCC;
+extern float lbl_804D57F8;
+extern float lbl_804D57FC;
+
+// Ring update: counts down the start delay, rises between two heights, grows the radius and spins;
+// every unhit 15-degree segment of the ring sends its hit test, and near the player the ring drives
+// the blur effect, the camera shake and the pad rumble.
+int fn_802CED5C(RingObj* o, float dt) {
+    int aim[3];
+    Vec3 aimF;
+    Vec3 euler;
+    Vec3 segEuler;
+    Vec3 d;
+    int box[6];
+    Mtx34 mtx;
+    PlaceF place;
+    float yaw;
+    float x;
+    float y;
+    float z;
+    int i;
+
+    if (o->f78 > 0.0f) {
+        o->f78 -= dt;
+        return 1;
+    }
+    if (o->fC0 >= 0.0f) {
+        o->fC0 -= dt;
+        if (o->fC0 < 0.0f) {
+            return 0;
+        }
+    }
+    if (0.0f != o->fA8) {
+        o->place.pos.z += 0.001f * (o->fA8 * dt);
+        if (o->place.pos.z < o->fAC || o->place.pos.z > o->fB0) {
+            if (o->fC0 < 0.0f) {
+                o->fC0 = lbl_804D3C08;
+            }
+        } else if (o->flags90 & 1) {
+            float lo;
+            o->f7C = 180.0f * (o->place.pos.z - o->fAC) / (o->fB0 - o->fAC);
+            lo = o->f68;
+            o->f7C = (o->f6C - lo) * fn_800A1394(o->f7C) + lo;
+        }
+    }
+    if (o->fC8 >= 0.0f) {
+        o->fC8 -= dt;
+        if (o->fC8 < 0.0f) {
+            o->f68 = o->f94;
+            o->f6C = o->f98;
+            o->fC8 = -1.0f;
+            o->fBC = 0.0f;
+            o->flags90 &= ~2;
+            o->flags90 |= 1;
+        } else {
+            return 1;
+        }
+    }
+    if (o->fC4 >= 0.0f) {
+        o->fC4 -= dt;
+        if (o->fC4 < 0.0f) {
+            o->flags90 &= ~1;
+            o->flags90 |= 2;
+            o->f94 = o->f68;
+            o->f98 = o->f6C;
+            o->f68 = o->f7C;
+            o->f6C = 3.0f * o->f68;
+            o->f74 = (o->f6C - o->f68) / o->f70;
+        }
+    }
+    o->fBC += dt;
+    ActorAim(aim, (Actor*)o, 1);
+    aimF.x = aim[0];
+    aimF.y = aim[1];
+    aimF.z = aim[2];
+    fn_8016D440(&euler, &aimF);
+    if (0.0f != o->fA4) {
+        euler.z += 0.001f * (o->fA4 * dt);
+        EulerNormalize(&euler, &euler);
+        fn_8016D4EC(&aimF, &euler);
+        aim[0] = 4096.0f * aimF.x;
+        aim[1] = 4096.0f * aimF.y;
+        aim[2] = 4096.0f * aimF.z;
+        fn_8009EC5C(o, aim);
+    }
+    yaw = euler.z;
+    o->fA0 = o->f7C;
+    x = o->place.pos.x;
+    y = o->place.pos.y;
+    z = o->place.pos.z;
+    if (!(o->flags90 & 1)) {
+        o->f7C = dt * o->f74 + o->f7C;
+        if (o->f7C >= o->f6C) {
+            if (o->blur != -1) {
+                FontRelease(o->blur);
+                o->blur = -1;
+            }
+            if (o->flags90 & 2) {
+                o->fC8 = o->fB4;
+                return 1;
+            }
+            return 0;
+        }
+    }
+    fn_8016E1E4(box);
+    box[4] = 0;
+    box[3] = (int)(3.1415927f * o->f7C / 24.0f);
+    box[0] = -box[3];
+    {
+        int dr = (int)(o->f7C - o->fA0);
+        box[1] = -(dr > 10 ? dr : 10);
+    }
+    {
+        int w = (int)(0.5f * o->f9C);
+        box[5] = w > 10 ? w : 10;
+        box[2] = -box[5];
+    }
+    if (!(o->flags90 & 1) && o->i80 != 0) {
+        for (i = 0; i < 24; i++) {
+            if (!(o->mask8C & (1 << i))) {
+                Vec3Set(&segEuler, 15.0f * (0.5f + i) + yaw, 0.0f, 0.0f);
+                MtxSetEuler((Mtx34*)&place, &segEuler);
+                fn_8016D4EC(&place.pos, &segEuler);
+                fn_800E1098(&place.pos, &place.pos, o->f7C);
+                place.pos.x += x;
+                place.pos.y += y;
+                place.pos.z += z;
+                PlacementToMatrix(&mtx, &place);
+                {
+                    int w = (int)(0.5f * o->f9C);
+                    box[5] = w > 10 ? w : 10;
+                    box[2] = -box[5];
+                }
+                if (fn_8001F45C(o, box, &mtx, 0x40000000, fn_802CF860, o) != 0) {
+                    return 0;
+                }
+            }
+        }
+        {
+            RingPlayer* pl = GetPlayer();
+            float dist;
+            d.x = o->place.pos.x;
+            d.y = o->place.pos.y;
+            d.z = o->place.pos.z;
+            d.x -= pl->pos.x;
+            d.y -= pl->pos.y;
+            d.z -= pl->pos.z;
+            d.z = 0.0f;
+            dist = __fabsf(fn_800E1020(&d) - o->f7C);
+            if (dist < lbl_804D3C8C) {
+                float s = fn_802A2080();
+                float t = 1.0f - (dist - lbl_804D3C88) / (lbl_804D3C8C - lbl_804D3C88);
+                float k = 0.0f;
+                if (t < 0.0f) {
+                } else if (t > 1.0f) {
+                    k = 1.0f;
+                } else {
+                    k = t;
+                }
+                if (o->f9C > 1.1920929e-07f) {
+                    int a0, a1, b0, b1, n;
+                    int m;
+                    if (o->blur == -1) {
+                        o->blur = fn_8007EF48(-1, 0, "Blur", 0, 0, 0, 0, 0, 0, 0);
+                    }
+                    a0 = k * (lbl_804D3CC0 - lbl_804D57F8) + lbl_804D57F8;
+                    a1 = k * (lbl_804D3CC4 - lbl_804D3CB8) + lbl_804D3CB8;
+                    b0 = k * (lbl_804D3CC8 - lbl_804D57FC) + lbl_804D57FC;
+                    b1 = k * (lbl_804D3CCC - lbl_804D3CBC) + lbl_804D3CBC;
+                    if (s < 1.0f && !(o->flags4C & 0x20000)) {
+                        a0 = a0 * s;
+                        a1 = a1 * s;
+                        b0 = b0 * s;
+                        b1 = b1 * s;
+                    }
+                    n = (b1 - b0) * (rand() / 32767.0f) + b0;
+                    if (n < 1) {
+                        n = 1;
+                    }
+                    m = (a1 - a0) * (rand() / 32767.0f) + a0;
+                    if (m < 1) {
+                        m = 1;
+                    }
+                    fn_8007EE6C(o->blur, m, n, 0, 0, 0);
+                }
+                fn_800C5E00(pl->i248, 1, k * (lbl_804D3C94 - lbl_804D3C90) + lbl_804D3C90,
+                            k * (lbl_804D3C9C - lbl_804D3C98) + lbl_804D3C98, 0);
+                {
+                    int p0 = k * (lbl_804D3CA4 - lbl_804D3CA0) + lbl_804D3CA0;
+                    int p1 = k * (lbl_804D3CAC - lbl_804D3CA8) + lbl_804D3CA8;
+                    int p2 = k * (lbl_804D3CB4 - lbl_804D3CB0) + lbl_804D3CB0;
+                    if (s < 1.0f) {
+                        p1 = p1 * s;
+                        p2 = p2 * 2.0f;
+                    }
+                    fn_800E1C04(pl->i58C, 3, p0, p1, p1, p2, p2);
+                }
+            } else if (o->blur != -1) {
+                FontRelease(o->blur);
+                o->blur = -1;
+            }
+        }
+    }
+    return 1;
+}
+
 int fn_802CF860(HitSource* p, Hitter* source) {
     HitSource* target = p;
     Msg400Reply reply;
@@ -97,29 +391,6 @@ void DeferAdd(int layer, Vec3* pos, void (*fn)(void*), void* arg);
 int fn_802CFEA4(void* data);
 extern Buffer* lbl_804D57E0;
 void fn_802D02EC(void* arg);
-
-// The object the 0x9/0x400/0x41D handler below works on.
-struct RingObj {
-    Placement place;                           // 0x00
-    char pad30[8];
-    unsigned long handle;                      // 0x38
-    char pad3C[0x10];
-    unsigned long flags4C;                     // 0x4C
-    char pad50[0x18];
-    float f68;                                 // 0x68
-    float f6C;                                 // 0x6C
-    float f70;                                 // 0x70
-    float f74;                                 // 0x74
-    char pad78[4];
-    float f7C;                                 // 0x7C
-    int i80;                                   // 0x80
-    float f84;                                 // 0x84
-    char pad88[8];
-    unsigned long flags90;                     // 0x90
-    char pad94[0x2C];
-    float fC0;                                 // 0xC0
-    float fC4;                                 // 0xC4
-};
 
 int fn_802CF9AC(int id, int msg, void* data) {
     Msg400* q0 = (Msg400*)data;
