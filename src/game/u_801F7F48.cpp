@@ -655,14 +655,15 @@ int CrouchEnterStagger(Actor* a) {
 
 // 0x801F9550: enter the cower state.
 bool CrouchEnterCower(Actor* a) {
-    if (a != 0) {
-        CrouchBeh* b = a->beh;
-        b->next = b->state;
-        b->state = 6;
-        a->unk26C = 0;
-        fn_80162610(a, a->sm, 3);
+    if (a == 0) {
+        return false;
     }
-    return a != 0;
+    CrouchBeh* b = a->beh;
+    b->next = b->state;
+    b->state = 6;
+    a->unk26C = 0;
+    fn_80162610(a, a->sm, 3);
+    return true;
 }
 
 // 0x801F95A8: enter state 5.
