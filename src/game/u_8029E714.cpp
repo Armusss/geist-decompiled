@@ -128,7 +128,7 @@ void fn_80162610(void* obj, void* anim, u32 id);
 int fn_80175EFC(void);
 void fn_80155A84(void* a, int b, int c);
 void fn_800769A0(void);
-void fn_8003F15C(float scale, int model, void* mtx, int a, int b, int c);
+void fn_8003F15C(int model, void* mtx, int a, int b, int c, float scale);
 }
 void PlayerSelectCollisionUpdate(void* o, float dt);   // 0x80072058
 void PlayerSetValue4(void* sub, int v);                 // 0x8006D17C
@@ -1355,7 +1355,7 @@ void HostFxA(int unused, HostObjFx* o) {
     if (o->model != -1) {
         char m[0x30];
         ActorGetMatrix(m, (Actor*)o);
-        fn_8003F15C(lbl_804DA8C4, o->model, m, 1, 0, 0);
+        fn_8003F15C(o->model, m, 1, 0, 0, lbl_804DA8C4);
     }
 }
 
@@ -1364,7 +1364,7 @@ void HostFxB(int unused, HostObjFx* o) {
     if (o->model != -1) {
         char m[0x30];
         ActorGetMatrix(m, (Actor*)o);
-        fn_8003F15C(lbl_804DA8E8, o->model, m, 1, 0, 0);
+        fn_8003F15C(o->model, m, 1, 0, 0, lbl_804DA8E8);
     }
 }
 
