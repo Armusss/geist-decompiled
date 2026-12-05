@@ -13,6 +13,11 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned long u32;
 
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
@@ -56,7 +61,9 @@ struct AiAnimSet {
     int a1C;         // 0x1C
     int a20;         // 0x20
     int a24;         // 0x24
-    u8 pad28[0xC0 - 0x28];
+    u8 pad28[0x30 - 0x28];
+    int a30;         // 0x30
+    u8 pad34[0xC0 - 0x34];
     float c0;        // 0xC0
     u8 padC4[0x124 - 0xC4];
     int a124;        // 0x124
@@ -86,7 +93,7 @@ struct HostBeh {
     int f8;          // 0x08
     int fC;          // 0x0C
     float f10;       // 0x10
-    u8 pad14[4];
+    int f14;         // 0x14
     float f18;       // 0x18
     float f1C;       // 0x1C
     float f20;       // 0x20
@@ -99,6 +106,12 @@ struct HostBeh {
 };
 
 struct Actor;
+
+// The object an actor is linked to (+0x5EC); only its target is used.
+struct EnemyLink {
+    u8 pad00[0x14];
+    AiTarget* target; // 0x14
+};
 
 // Animation pose of an actor (only the root position is used here).
 struct PoseRec {
@@ -124,7 +137,8 @@ struct Actor {
     int px;          // 0x24
     int py;          // 0x28
     int pz;          // 0x2C
-    u8 pad30[0x38 - 0x30];
+    int (*msgFn)(int msg, void* data); // 0x30
+    u8 pad34[4];
     int handle;      // 0x38
     u8 pad3C[0x50 - 0x3C];
     u32 flags;       // 0x50
@@ -194,7 +208,8 @@ struct Actor {
     float f390;      // 0x390
     float f394;      // 0x394
     float f398;      // 0x398
-    u8 pad39C[0x5F0 - 0x39C];
+    u8 pad39C[0x5EC - 0x39C];
+    EnemyLink* link; // 0x5EC
     u32 f5F0;        // 0x5F0
     u8 pad5F4[0x638 - 0x5F4];
     int unk638;      // 0x638
@@ -210,7 +225,10 @@ struct Actor {
     int unk7D4;      // 0x7D4
     float unk7D8;    // 0x7D8
     int unk7DC;      // 0x7DC
-    u8 pad7E0[0x904 - 0x7E0];
+    u8 pad7E0[0x8F8 - 0x7E0];
+    int state8F8;    // 0x8F8
+    float f8FC;      // 0x8FC
+    u8 pad900[4];
     float f904;      // 0x904
     u8 pad908[0x914 - 0x908];
     u32 flags914;    // 0x914
@@ -255,7 +273,7 @@ struct MsgQuery {
 extern "C" void fn_800699A8(void* a);
 void PlayerSetActionMode(void* a, int mode);
 void DashUpdate(Actor* a);
-void ActorPlayAnim(int a, u32 b, int c);
+int ActorPlayAnim(int a, u32 b, int c);
 int ModelBoneName(int model, int bone);
 int ModelBoneNodeChain(int model, int bone, int* out, int n);
 int Fn800F7DEC(int a, int b, int c, int d, void* e);
@@ -379,7 +397,7 @@ extern "C" void fn_8016D68C(void* dst, void* src);
 extern "C" int fn_80116E08(Actor* a);
 extern "C" int fn_800E0DBC(void* v);
 
-extern HostState lbl_803AB5D0[];
+extern HostState gFassveStates[];
 void RangeResetFields(void* p);
 int fn_80212730(int handle);
 void fn_8008DE4C(int anim, int a, int b, int c);
@@ -398,7 +416,7 @@ inline void HostEnterState(Actor* actor, int bone = 0) {
             fn_8008F378(actor->anim);
             fn_8008F4EC(actor->anim, 0);
         }
-        b->f8 = fn_800A1BC8(actor->animSet->a14, actor->animSet->a1C, lbl_803AB5D0[b->state].type, bone, 0);
+        b->f8 = fn_800A1BC8(actor->animSet->a14, actor->animSet->a1C, gFassveStates[b->state].type, bone, 0);
         if (HasCondition(actor->conditions, 14) != 0) {
             fn_8008F230(actor->anim, 0, 0.0f, 0);
             ConditionSetBit(actor->conditions, 14, 0);
@@ -407,7 +425,7 @@ inline void HostEnterState(Actor* actor, int bone = 0) {
         } else {
             fn_8008F230(actor->anim, 0, 150.0f, 1);
         }
-        fn_80090974(actor->anim, 0, b->f8, 9, lbl_803AB5D0[b->state].event, actor, 1.0f);
+        fn_80090974(actor->anim, 0, b->f8, 9, gFassveStates[b->state].event, actor, 1.0f);
         b->fC = b->f8;
     }
 }
@@ -494,15 +512,15 @@ extern "C" int fn_801B916C(int msg, Actor* actor) {
         break;
     case 0x1B83833F: {
         HostBeh* b = actor->beh;
-        lbl_803AB5D0[b->state].setState(actor, b->next);
-        lbl_803AB5D0[b->next].enter(actor);
+        gFassveStates[b->state].setState(actor, b->next);
+        gFassveStates[b->next].enter(actor);
         break;
     }
     }
     return 1;
 }
 
-extern HostState lbl_803AB5D0[];
+extern HostState gFassveStates[];
 void RangeResetFields(void* p);
 int fn_80212730(int handle);
 void fn_8008DE4C(int anim, int a, int b, int c);
@@ -519,7 +537,7 @@ void Vec3Set(Vec3* v, float x, float y, float z);
 extern "C" void fn_801BB69C(Actor* actor);
 extern "C" void fn_800B5004(float* dst, float* src);
 extern "C" void fn_800BBCA8(Actor* actor);
-extern int lbl_80496CD8[16];
+int gFassveAssets[16];
 void MemCopyVec3(float* dst, float* src);
 void RangeResetPending(void* range);
 
@@ -530,8 +548,8 @@ int FassveEvent(int msg, Actor* actor) {
     switch (msg) {
     case 0x1B83833F: {
         HostBeh* b = actor->beh;
-        lbl_803AB5D0[b->state].setState(actor, b->next);
-        lbl_803AB5D0[b->next].enter(actor);
+        gFassveStates[b->state].setState(actor, b->next);
+        gFassveStates[b->next].enter(actor);
     }
     }
     return 1;
@@ -907,7 +925,7 @@ extern "C" int fn_801BADB0(Actor* actor) {
         if (actor->f214 == -1) {
             bone = 8;
         } else {
-            int r = ModelBoneNodeChain(actor->model2, ModelBoneName(actor->model2, actor->f214), lbl_80496CD8, 16);
+            int r = ModelBoneNodeChain(actor->model2, ModelBoneName(actor->model2, actor->f214), gFassveAssets, 16);
             if (r == -1) {
                 bone = 8;
             } else {
@@ -928,9 +946,9 @@ extern "C" int fn_801BAFF4(Actor* actor) {
     b->next = 8;
     ConditionSetBit(actor->conditions, 0, 1);
     if (actor->vec27C.z > 0.0f) {
-        lbl_803AB5D0[b->state].type = 0xFF45A5A5;
+        gFassveStates[b->state].type = 0xFF45A5A5;
     } else {
-        lbl_803AB5D0[b->state].type = 0xDAB4FC08;
+        gFassveStates[b->state].type = 0xDAB4FC08;
     }
     HostEnterState(actor);
     return 1;
@@ -1145,10 +1163,463 @@ extern "C" void fn_801BB69C(Actor* actor) {
     }
 }
 
-// TODO (not drafted yet, 0x1180 bytes at 0x801BBE28): game logic (string: QUERY | FASSVE])
-extern "C" void fn_801BBE28();
+int gFassveTexAsset[2] = { -1, 0 };
 
-extern "C" float fn_800CC2D0(Actor* a, int b, int c, int d);
+HostState gFassveStates[13] = {
+    { 0x1B854C37, fn_801B9F5C, fn_801B94FC, FassveGetState3, FassveEvent, "" },
+    { 0x0E1A94A8, fn_801B9C04, FassveSetPendingResetCondition, fn_801B9AEC, FassveEvent, "" },
+    { 0x4FEF6E4C, fn_801BAAC0, fn_801B94FC, fn_801B9774, FassveEvent, "" },
+    { 0x6A5089FD, fn_801BA918, fn_801B9590, fn_801B96B0, FassveEvent, "" },
+    { 0x169F2494, fn_801BA774, fn_801B9590, FassveGetState2, FassveEvent, "" },
+    { 0x91CDA13D, fn_801BA5D0, fn_801B94FC, FassveGetState3, FassveEvent, "" },
+    { 0x6DBF368F, fn_801BA424, fn_801B962C, fn_801B9AEC, FassveEvent, "" },
+    { 0x7CE29345, fn_801BA26C, fn_801B94FC, FassveGetState3, FassveEvent, "" },
+    { 0xA8BE217B, fn_801BB4D8, fn_801B9590, fn_801B9AEC, FassveEvent, "" },
+    { 0x967B1E50, fn_801BAFF4, fn_801B9590, fn_801B98E4, FassveEvent, "" },
+    { 0x1F6F94F6, fn_801BADB0, fn_801B962C, FassveGetState1, fn_801B916C, "" },
+    { 0x967B1E50, fn_801BACC4, fn_801B962C, fn_801B998C, 0, "" },
+    { 0xA8BE217B, fn_801BB1F8, fn_801B942C, fn_801B99A8, (int (*)(int, Actor*))fn_801B8FC0, "" },
+};
+
+inline u32 StrHash(const char* s) {
+    int i;
+    u32 h;
+
+    if (s == 0) {
+        return 0;
+    }
+    h = 0;
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
+inline u32 StrHash(const char* s, u32 h) {
+    int i;
+
+    if (s == 0) {
+        return 0;
+    }
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
+struct MsgC14 {
+    int unk0;       // 0x00
+    int unk4;       // 0x04
+    int handle;     // 0x08
+    u32 key;        // 0x0C
+};
+
+inline int SendC14(int to, int unk4, int handle, u32 key) {
+    MsgC14 c;
+    c.handle = handle;
+    c.key = key;
+    c.unk4 = unk4;
+    return SendMsg(to, 0xC14, &c);
+}
+
+struct MsgHost {
+    Actor* actor;   // 0x00
+    int unk04;      // 0x04
+    int unk08;      // 0x08
+    int key;        // 0x0C
+    int unk10;      // 0x10
+    u32 type;       // 0x14
+    u8 pad18[0x2C];
+    int unk44;      // 0x44
+};
+
+struct MsgSave {
+    Actor* actor;   // 0x00
+    int size;       // 0x04: room left
+    u8* buf;        // 0x08
+    int used;       // 0x0C
+    int ok;         // 0x10
+};
+
+struct Msg40B {
+    int unk0;       // 0x00
+    int unk4;       // 0x04
+    int unk8;       // 0x08
+    int unk0C;      // 0x0C
+    int unk10;      // 0x10
+};
+
+struct MsgC15 {
+    int unk0;       // 0x00
+    int unk4;       // 0x04
+    int unk8;       // 0x08
+    u8 r;           // 0x0C
+    u8 g;           // 0x0D
+    u8 b;           // 0x0E
+    u8 a;           // 0x0F
+};
+
+extern "C" int fn_800BA84C(int n);
+extern "C" int fn_80049940();
+extern "C" void fn_80090390(int anim, int a);
+extern "C" void fn_8013F4B8(Actor* a, u32 handle);
+extern "C" void fn_800A3210(Actor* a);
+extern "C" void fn_802C24E4(void* a, void* b);
+extern "C" float fn_800CC2D0(Actor* a, int b, int c, void* d);
+extern "C" void fn_8028C188(Buffer* b, char* data, int len);
+extern "C" String fn_800225C8(const String& a, const String& b);
+extern "C" void* memcpy(void* dst, const void* src, u32 n);
+void MineSlotsNotifyTarget(u32 handle);
+void MineSlotsNotifyEither(u32 handle);
+void StatSet(int stat, int kind, int index, float value);
+void ActorRender(Actor* a);
+extern unsigned long lbl_803A59A8[8];
+
+// Reads a saved block's tag word and checks it against the hash of the block's name.
+inline int SaveCheckTag(MsgSave* m, const char* name) {
+    if (m->used < 4) {
+        return 0;
+    } else {
+        u32* p = (u32*)m->buf;
+
+        m->used += 4;
+        m->size -= 4;
+        m->buf += 4;
+        if (*p == StrHash(name)) {
+            return 1;
+        } else {
+            return 0;
+        }
+    }
+}
+
+inline int TargetHandle(AiTarget* t) {
+    if (t != 0) {
+        return t->handle;
+    }
+    return -1;
+}
+
+// Fades the host's carried object with the remaining time of the possession.
+inline void HostFadeMsg(Actor* a, HostBeh* b) {
+    if (a->state8F8 == 6 && b->spawned != -1) {
+        MsgC15 m;
+        float total = (float)fn_800BA84C(9);
+        float t = (total - a->f8FC) / total;
+        t = (t < 0.0f) ? 0.0f : ((t > 1.0f) ? 1.0f : t);
+        m.unk4 = -1;
+        m.unk8 = 1;
+        m.r = 0xFF;
+        m.g = 0xFF;
+        m.b = 0xFF;
+        m.a = (u8)(255.0f * t);
+        SendMsg(b->spawned, 0xC15, &m);
+    }
+}
+
+extern "C" int fn_801BBE28(int msg, void* data) {
+    Actor* a = *(Actor**)data;
+    HostBeh* b = a->beh;
+    MsgHost* m = (MsgHost*)data;
+    MsgResult res;
+    Msg400 q;
+    Msg40B r;
+    u32 tag;
+
+    switch (msg) {
+    case 0xC14:
+        switch (m->key) {
+        case 0x1FF464:
+            if (b->target != 0 && b->target != -1 && ((int)((u32)m->unk04 >> 24) != 1 || fn_802A1D04() != 3)) {
+                int ok = 1;
+
+                if ((int)((u32)b->target >> 24) == 2) {
+                    float v;
+                    QueryGetFloat(&v, b->target, 0x2B4784C0);
+                    if (v == 0.0f) {
+                        SendC14(0x4B000000, b->target, b->target, 0x7C3F4E3E);
+                        ok = 0;
+                    }
+                }
+                if (ok) {
+                    SendC14(0x4B000000, b->target, b->target, 0x53D74347);
+                }
+                QuerySetFloat(b->target, 0x2B4784C0, 0.0f);
+                if ((int)((u32)m->unk04 >> 24) != 1) {
+                    if (m->unk04 != b->target) {
+                        SendC14(0x4B000000, b->target, m->unk04, 0x7C3F4E3E);
+                    }
+                    int v;
+                    QueryGet(&v, 0x4B000000, 0x2D88B734);
+                    if (v != 0) {
+                        fn_8013F4B8(a, a->handle);
+                    }
+                }
+            }
+            if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
+                SendC14(0x53000000, 5, a->handle, 0x2840341C);
+            }
+            return 1;
+        case 0x6C345908: {
+            int v;
+            MineSlotsNotifyEither(a->handle);
+            QueryGet(&v, 0x4B000000, 0x1512C7);
+            if (v != 0) {
+                StatSet(0x7BFB940D, 3, OwnerId(a) & 0xFFFFFF, 0.0f);
+            }
+            if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
+                SendC14(0x53000000, 5, a->handle, 0xEB4A0875);
+            }
+            b->target = -1;
+            b->f30 = -1;
+            fn_800A3210(a);
+            return 1;
+        }
+        case 0x39CB0CB0:
+            MineSlotsNotifyTarget(a->handle);
+            if (b->target != -1) {
+                if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
+                    SendC14(0x53000000, 5, a->handle, 0x2840341C);
+                }
+                gFassveStates[b->state].setState(a, 12);
+                gFassveStates[12].enter(a);
+            }
+            b->f30 = -1;
+            return 1;
+        case 0x672F35C2:
+            b->f1C = 999999.0f;
+            if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
+                SendC14(0x53000000, 5, a->handle, 0xEB4A0875);
+            }
+            if (b->target == m->unk08) {
+                QuerySetFloat(b->target, 0x2B4784C0, 0.0f);
+            }
+            b->target = m->unk08;
+            b->f30 = m->unk08;
+            break;
+        case 0xFCFCA566:
+            if (b->spawned != -1) {
+                SendMsg(b->spawned, 0x400, &res);
+                ActorRender((Actor*)res.p);
+                b->spawned = -1;
+            }
+            return 1;
+        }
+        {
+            Actor* o = m->actor;
+            HostBeh* ob;
+
+            if (o == 0) {
+                return 0;
+            }
+            ob = o->beh;
+            switch (m->key) {
+            case 0xEE14BF26:
+                ob->f20 = -1.0f;
+                return 1;
+            }
+            return 0;
+        }
+    case 0x407:
+        if (fn_800C5210(OwnerId(a), msg, data) != 0) {
+            return 1;
+        }
+        if (MemFlagIsSet(a->conditions, 10) != 0) {
+            return 1;
+        }
+        if (m->type == 0x672F35C2) {
+            int ok = 0;
+
+            fn_80090390(a->anim, 0);
+            ConditionSetBit(a->conditions, 13, 0);
+            ConditionSetBit(a->conditions, 12, 0);
+            ConditionSetBit(a->conditions, 14, 1);
+            a->f918 = -999999.0f;
+            b->f10 = fn_800CC2D0(a, 1, 0, &b->f14);
+            if (a->f904 > 0.0f) {
+                if (a->f924 == 0) {
+                    u32 who = m->unk08;
+                    int id = OwnerId(a);
+
+                    ok = (b->f14 == -1) ? 0 : SendC14(b->f14, who, id, 0x44A2E959);
+                } else {
+                    ok = 0;
+                    a->f924 = 0;
+                }
+                for (int i = 0; i < 4; i++) {
+                    if (a->handle == lbl_803A59A8[i * 2]) {
+                        lbl_803A59A8[i * 2] = 0;
+                        lbl_803A59A8[i * 2 + 1] = 0;
+                        break;
+                    }
+                }
+            }
+            if (ok != 0) {
+                int v;
+                QueryGet(&v, 0x4B000000, 0x1512C7);
+                if (v != 0) {
+                    StatSet(0x7BFB940D, 3, OwnerId(a) & 0xFFFFFF, 0.0f);
+                }
+                QuerySetFloat(b->target, 0x2B4784C0, 0.0f);
+                fn_800FC764(OwnerId(a), 0);
+                return 1;
+            }
+            if (HasCondition(a->conditions, 12) != 0) {
+                ConditionSetBit(a->conditions, 12, 0);
+                fn_80090390(a->anim, 0);
+            }
+            if (b->state != 12) {
+                gFassveStates[b->state].setState(a, 8);
+                gFassveStates[8].enter(a);
+            }
+            ConditionUpdateBit(a->conditions, 11, 0);
+            return 1;
+        }
+        if (m->type == 0x75715902) {
+            fn_802C24E4(&m->pad18[0], &m->pad18[0xC]);
+        } else if (m->type == 0x403548D0) {
+            return 1;
+        }
+        {
+            int r2;
+
+            if (m->unk44 == -1) {
+                r2 = 8;
+            } else {
+                r2 = ModelBoneNodeChain(a->model2, ModelBoneName(a->model2, m->unk44), gFassveAssets, 16);
+                if (r2 == -1) {
+                    r2 = 8;
+                }
+            }
+            if (r2 == 0) {
+                *(float*)&m->key = (float)a->animSet->a30;
+            }
+        }
+        return 0;
+    case 0x409:
+        return 0;
+    case 0x40A: {
+        q.actor = a;
+        q.ownerId = OwnerId(a);
+        m->actor->msgFn(0x400, &q);
+        u32 h = StrHash("QUERY", m->unk08);
+        if (ActorPlayAnim(OwnerId(a), h, m->unk04) != 0) {
+            m->key = 0;
+            return 1;
+        }
+        if (MemFlagIsSet(a->conditions, 11) != 0) {
+            return 1;
+        }
+        if (a->f904 > 0.0f && (q.flags & 2)) {
+            if (m->unk08 == 0x3CA34BD6) {
+                m->key = 0x1379C466;
+                return 1;
+            }
+            if (m->unk08 == 0x7C44EC3D) {
+                if (fn_80049940() != 0) {
+                    m->key = 0xA53F7E23;
+                    return 1;
+                }
+                r.unk4 = 0;
+                r.unk0C = -1;
+                m->key = 0xF21581DE;
+                r.unk8 = m->key;
+                r.unk0C = AssetFind(0xC0A77187, 0x25A645);
+                SendMsg(m->unk04, 0x40B, &r);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    case 0x7102: {
+        MsgSave* s = (MsgSave*)data;
+
+        if (b != 0) {
+            if (s->size < 0x48) {
+                s->ok = 0;
+                return 1;
+            }
+            tag = StrHash("[FASSVE]");
+            memcpy(s->buf, &tag, 4);
+            s->used += 4;
+            s->size -= 4;
+            s->buf += 4;
+            memcpy(s->buf, b, 0x44);
+            s->used += 0x44;
+            s->size -= 0x44;
+            s->buf += 0x44;
+            return 1;
+        }
+        return 1;
+    }
+    case 0x7103: {
+        MsgSave* s = (MsgSave*)data;
+
+        if (b != 0) {
+            if (s->used < 0x48) {
+                s->ok = 0;
+                return 1;
+            }
+            if (!SaveCheckTag(s, "[FASSVE]")) {
+                return 1;
+            }
+            memcpy(b, s->buf, 0x44);
+            s->used -= 0x44;
+            s->buf += 0x44;
+            return 1;
+        }
+        return 1;
+    }
+    case 0x803:
+        if (b != 0) {
+            gFassveStates[b->state].enter(a);
+        }
+        return 0;
+    case 0x41E:
+        switch (m->unk04) {
+        case 0xAD8576FA: {
+            String name(gFassveStates[b->state].name);
+            String newline("\n");
+            const String& text = fn_800225C8(name, newline);
+
+            fn_8028C188((Buffer*)&m->key, text.mData, text.mLength);
+            return 0;
+        }
+        case 0x6C47D293:
+            m->key = b->f30;
+            return 1;
+        case 0x1E4326A:
+            m->key = b->target;
+            return 1;
+        case 0xDC13F8AB:
+            {
+                u8 busy = 0;
+
+                if (b->f30 != -1 || b->target != -1) {
+                    busy = 1;
+                }
+                m->key = busy ? 0 : 1;
+            }
+            return 1;
+        case 0x717E6E02:
+            m->key = (a->link != 0) ? TargetHandle(a->link->target) : -1;
+            return 1;
+        }
+        return 0;
+    case 0:
+        HostFadeMsg(a, b);
+        return 0;
+    case 0x7300:
+        HostFadeMsg(a, b);
+        return 0;
+    }
+    return 0;
+}
+
 extern "C" int fn_8008EA9C(int anim, int a);
 
 extern "C" int fn_801BCFA8(Actor* actor) {
@@ -1173,18 +1644,18 @@ extern "C" int fn_801BCFA8(Actor* actor) {
     }
     if ((fn_8008EA9C(actor->anim, 0) == 0 || fn_8008EA9C(actor->anim, 0) == 2) &&
         HasCondition(actor->conditions, 13) == 0 && HasCondition(actor->conditions, 10) == 0) {
-        lbl_803AB5D0[b->state].enter(actor);
+        gFassveStates[b->state].enter(actor);
     }
     int next;
     if (actor->f220 == 4) {
         fn_801BB69C(actor);
         next = b->state;
     } else {
-        next = lbl_803AB5D0[b->state].getState(actor);
+        next = gFassveStates[b->state].getState(actor);
     }
     if (next != b->state) {
-        if (lbl_803AB5D0[b->state].setState(actor, next) != 0) {
-            lbl_803AB5D0[next].enter(actor);
+        if (gFassveStates[b->state].setState(actor, next) != 0) {
+            gFassveStates[next].enter(actor);
         }
     }
     return 1;
@@ -1204,14 +1675,14 @@ struct Msg0C14 {
 };
 
 void TextureLoad(short* ids, int count);
-extern int lbl_804D31F8;
+extern int gFassveTexAsset[2];
 extern "C" void fn_800CDD10();
 extern "C" int fn_801BCFA8(Actor* actor);
 
 extern "C" void fn_801BD1C8(int unused, Actor* actor) {
     if (actor != 0) {
-        lbl_804D31F8 = AssetFind(0xF2E2BEB8, 0xEDA570C7);
-        short tex = (short)lbl_804D31F8;
+        gFassveTexAsset[0] = AssetFind(0xF2E2BEB8, 0xEDA570C7);
+        short tex = (short)gFassveTexAsset[0];
         TextureLoad(&tex, 1);
         HostBeh* b = (HostBeh*)VAlloc(0x44);
         if (b == 0) {
@@ -1253,21 +1724,21 @@ extern "C" void fn_801BD1C8(int unused, Actor* actor) {
             m.kind = 5;
             SendMsg(0x53000000, 0xC14, &m);
         }
-        lbl_80496CD8[0] = AssetFind(0xF1754BF2, 0x21C5E0);
-        lbl_80496CD8[1] = AssetFind(0xF1754BF2, 0x24805F);
-        lbl_80496CD8[2] = AssetFind(0xF1754BF2, 0x101844CC);
-        lbl_80496CD8[3] = AssetFind(0xF1754BF2, 0x48874F6E);
-        lbl_80496CD8[4] = AssetFind(0xF1754BF2, 0x04A53FC1);
-        lbl_80496CD8[5] = AssetFind(0xF1754BF2, 0x967DAAC6);
-        lbl_80496CD8[6] = AssetFind(0xF1754BF2, 0xD9404234);
-        lbl_80496CD8[7] = AssetFind(0xF1754BF2, 0x0450B2BB);
-        lbl_80496CD8[8] = AssetFind(0xF1754BF2, 0x922BF04E);
-        lbl_80496CD8[9] = AssetFind(0xF1754BF2, 0x8C73DFA9);
-        lbl_80496CD8[10] = AssetFind(0xF1754BF2, 0x90AEEEE4);
-        lbl_80496CD8[11] = AssetFind(0xF1754BF2, 0x04A2F9AA);
-        lbl_80496CD8[12] = AssetFind(0xF1754BF2, 0x04A48BC0);
-        lbl_80496CD8[13] = AssetFind(0xF1754BF2, 0x8671DB2A);
-        lbl_80496CD8[14] = AssetFind(0xF1754BF2, 0x044E6CA4);
-        lbl_80496CD8[15] = AssetFind(0xF1754BF2, 0x044FFEBA);
+        gFassveAssets[0] = AssetFind(0xF1754BF2, 0x21C5E0);
+        gFassveAssets[1] = AssetFind(0xF1754BF2, 0x24805F);
+        gFassveAssets[2] = AssetFind(0xF1754BF2, 0x101844CC);
+        gFassveAssets[3] = AssetFind(0xF1754BF2, 0x48874F6E);
+        gFassveAssets[4] = AssetFind(0xF1754BF2, 0x04A53FC1);
+        gFassveAssets[5] = AssetFind(0xF1754BF2, 0x967DAAC6);
+        gFassveAssets[6] = AssetFind(0xF1754BF2, 0xD9404234);
+        gFassveAssets[7] = AssetFind(0xF1754BF2, 0x0450B2BB);
+        gFassveAssets[8] = AssetFind(0xF1754BF2, 0x922BF04E);
+        gFassveAssets[9] = AssetFind(0xF1754BF2, 0x8C73DFA9);
+        gFassveAssets[10] = AssetFind(0xF1754BF2, 0x90AEEEE4);
+        gFassveAssets[11] = AssetFind(0xF1754BF2, 0x04A2F9AA);
+        gFassveAssets[12] = AssetFind(0xF1754BF2, 0x04A48BC0);
+        gFassveAssets[13] = AssetFind(0xF1754BF2, 0x8671DB2A);
+        gFassveAssets[14] = AssetFind(0xF1754BF2, 0x044E6CA4);
+        gFassveAssets[15] = AssetFind(0xF1754BF2, 0x044FFEBA);
     }
 }
