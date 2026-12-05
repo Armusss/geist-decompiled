@@ -284,7 +284,7 @@ void LightFxFreeAll(void) {
 void LightFxSpawnAll(void) {
     if (lbl_804D4560 != NULL) {
         int i;
-        if (lbl_804D4560->f08 != 0.0f) {
+        if (lbl_804D4560->f08) {
             fn_800C6558();
             fn_800C654C(lbl_804D4560->f10, lbl_804D4560->f14);
             fn_800C653C(lbl_804D4560->r, lbl_804D4560->g, lbl_804D4560->b);

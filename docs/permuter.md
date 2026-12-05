@@ -129,3 +129,23 @@ Lessons: comparisons written `count <= i` instead of `i >= count`, and `> -1` vs
 leftovers; `cmplw` vs `cmpw`/`lhz` vs `lha` diffs are type facts. The permuter helps most on tiny functions
 (zero in seconds); on 100+ instruction functions it mostly finds register-pressure tricks that do not port.
 Not supported yet: Script.c (mkperm's cut fails on ScriptOpIntMul).
+
+## Batch 2026-12-05
+
+Source: `ds/lead/permbatch/results.tsv` (rows are against main 7125cd9 at batch start; sonnet-3 read it at start and
+before stopping; 9 rows, 3 with best < base). Ports verified with the real build (0 diffs, DOL SHA-1 holds).
+
+| unit / function | score base -> best | outcome |
+|---|---|---|
+| u_800776FC LightFxSpawnAll | 20 -> 0 | **ported, match**: `if (lbl_804D4560->f08)` instead of `!= 0.0f` (float truthiness loads the field before the constant) |
+| u_802154B0 MenuToggleB | 10 -> 0 | **ported, match**: the permuter's inline/`new_var` are not needed; two statements `v = (-v | v) >> 31; v = (v + delta) & 1;` |
+| u_80244728 FoeLeaveFire | 200 -> 105 | **ported, match**: the `(char)` cast was nonsense; the real shape is `if (HasCondition(a->flags, 0x30) != 0) { return 0; } return 1;` (and `int` return) instead of `return !HasCondition(...)` (which gives `rlwinm r3,r0,27,24,31` instead of `srwi`) |
+| u_800C5028 ActorAnimState | 100 -> 100 | no win |
+| u_801AADA8 FSHSVEFollowSelectTarget | 10 -> 10 | no win |
+| u_801B47CC AiState801B5948 | 10 -> 10 | no win |
+| Cube fn_800070C0, fn_80007118; Script ScriptOpIntMul | setup-failed | not run |
+
+By hand after the batch (variants.py): u_8012BC04 MineUpdate 8 -> 0 with a local `float half = 0.5f;` used in
+`d->unk8 * half`. MineCreate (34 diffs) not solved: retail keeps the call arguments and the stored constants in the same
+registers (li r4..r7 once, reused by the stores and the fn_800F80DC call); locals, chains, an inline init helper and
+re-reading through `d` do not reproduce it (best 24 with reads through `d`, which is not retail's shape).

@@ -1039,11 +1039,14 @@ int FoeEnterFire(Actor* a) {
 }
 
 // 0x80246830: leave check for the fire state.
-u32 FoeLeaveFire(Actor* a) {
+int FoeLeaveFire(Actor* a) {
     if (MemFlagIsSet(a->flags, 5) != 0) {
         return 1;
     }
-    return !HasCondition(a->flags, 0x30);
+    if (HasCondition(a->flags, 0x30) != 0) {
+        return 0;
+    }
+    return 1;
 }
 
 // 0x80246888: states with nothing to check.
