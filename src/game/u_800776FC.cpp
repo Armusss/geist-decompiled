@@ -147,8 +147,6 @@ int fn_8008EA9C(int handle, int flag);
 void fn_800A0168(void* a, void* b);
 void fn_800A0030(void* out, void* a, void* b);
 void fn_8009FC6C(void* out, void* a, void* b);
-void fn_8009ED70(void* dst, void* src);
-void fn_80022E8C(void* actor);
 int rand(void);
 void fn_8009F5B0(int* m);
 void fn_8009F50C(int* out, int* in);
@@ -871,7 +869,7 @@ int FxListUpdate(double dt) {
                         inst->f58 = 0.0f;
                     }
                 }
-                fn_80022E8C(inst);
+                ActorRelinkOwners((Actor*)inst);
             }
         } else {
             inst->base.flags4C &= ~0x400;

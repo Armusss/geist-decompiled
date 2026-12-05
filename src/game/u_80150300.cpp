@@ -149,7 +149,7 @@ void* VAlloc(int size);                                 // 0x8009DA68
 void VFree(void* p);                                    // 0x8009DA3C
 int AssetFind(u32 table, u32 name);                     // 0x8007EB34
 int ModelFindBone(int model, int id);                   // 0x80018AD4
-int ModelBoneName(int model);                           // 0x80018B44
+int ModelBoneName(int model, int bone);                         // 0x80018B44
 int OwnerId(Actor* a);                                  // 0x800A3A40
 int TrailCreate(TrailDesc* desc);                       // 0x801DE960
 void TrailDestroy(int trail);                           // 0x801DE904
@@ -1088,7 +1088,7 @@ static inline int HostBoneIndex(Actor* a) {
     if (n == -1) {
         return 8;
     }
-    n = fn_80018814(a->iCC, ModelBoneName(a->iCC), lbl_8046DDA8, 0x10);
+    n = fn_80018814(a->iCC, ModelBoneName(a->iCC, n), lbl_8046DDA8, 0x10);
     if (n == -1) {
         return 8;
     }
