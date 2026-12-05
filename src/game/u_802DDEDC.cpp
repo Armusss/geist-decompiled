@@ -2182,10 +2182,11 @@ int fn_802E2C30(Actor* a, Beh* beh) {
 
 // AimBehFree (called by other units under its placeholder name)
 int fn_802E2D98(void* unused, Beh* beh) {
-    if (beh != NULL) {
-        VFree(beh->data);
+    if (beh == NULL) {
+        return 0;
     }
-    return beh != NULL;
+    VFree(beh->data);
+    return 1;
 }
 
 // AimBehInit (called by other units under its placeholder name)

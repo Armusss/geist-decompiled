@@ -995,12 +995,12 @@ extern "C" int fn_80177694(void* ownerArg, void* behArg) {
     }
     if (block->next != block->state) {
         if (lbl_803A8140[block->state].change != 0) {
-            lbl_803A8140[block->state].change(ownerArg, behArg);
+            lbl_803A8140[block->state].change(ownerArg, beh);
         }
         block->state = block->next;
         beh->field10 = block->next;
         if (lbl_803A8140[block->state].enter != 0) {
-            lbl_803A8140[block->state].enter(ownerArg, behArg);
+            lbl_803A8140[block->state].enter(ownerArg, beh);
         }
     }
     return 1;
@@ -3268,12 +3268,12 @@ extern "C" int fn_8017AD38(void* ownerArg, void* behArg) {
     }
     if (block->next != block->state) {
         if (lbl_803A8260[block->state].change != 0) {
-            lbl_803A8260[block->state].change(ownerArg, behArg);
+            lbl_803A8260[block->state].change(ownerArg, beh);
         }
         block->state = block->next;
         beh->field10 = block->next;
         if (lbl_803A8260[block->state].enter != 0) {
-            lbl_803A8260[block->state].enter(ownerArg, behArg);
+            lbl_803A8260[block->state].enter(ownerArg, beh);
         }
     }
     return 1;
