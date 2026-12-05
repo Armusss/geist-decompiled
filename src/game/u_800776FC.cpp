@@ -305,24 +305,21 @@ void LightFxSpawnAll(void) {
 // Builds light actor `index` from its level definition.
 void LightFxBuild(int index) {
     LightInst* inst = &lbl_804D4568[index];
-    LightDef* def = &lbl_804D4564[index];
-    int* sub = (int*)((u8*)inst + 0x50);
-    int* mtxWords = (int*)&inst->mtx;
+    int* sub;
     u32 id;
-    Mtx34 outMtx;
-    Vec3 axisA;
+    Placement place;
+    float tmp[4];
     Vec3 axisB;
-    float tmp[3];
-    int pos[3];
-    int i;
+    Vec3 axisA;
 
-    inst->handle128 = fn_800C69B8(sub, (void*)LightFxUpdate, (void*)LightFxSetFlash);
-    MtxSetEuler(&inst->mtx, &def->rot);
-    inst->mtx.m[2][1] = def->pos.x;
-    inst->mtx.m[2][2] = def->pos.y;
-    inst->mtx.m[2][3] = def->pos.z;
-    for (i = 0; i < 12; i++)
-        sub[i] = mtxWords[i];
+    lbl_804D4568[index].handle128 = fn_800C69B8(&lbl_804D4568[index].pad50, (void*)LightFxUpdate, (void*)LightFxSetFlash);
+    MtxSetEuler(&lbl_804D4568[index].mtx, &lbl_804D4564[index].rot);
+    *(Vec3*)&lbl_804D4568[index].mtx.m[2][1] = lbl_804D4564[index].pos;
+    {
+        LightInst* li = &lbl_804D4568[index];
+        sub = (int*)((u8*)li + 0x50);
+        *(PlaceF*)sub = *(PlaceF*)&li->mtx;
+    }
     fn_800A025C(&axisA, sub, 1);
     fn_800A025C(&axisB, sub, 2);
     fn_800A02C0(sub, &axisA, 2);
@@ -330,28 +327,28 @@ void LightFxBuild(int index) {
     axisB.y = -axisB.y;
     axisB.z = -axisB.z;
     fn_800A02C0(sub, &axisB, 1);
-    inst->f84 = def->f18;
-    inst->f90 = def->f1C;
-    inst->f94 = def->f20;
-    inst->f98 = def->f24;
-    inst->i9C = def->r;
-    inst->iA0 = def->g;
-    inst->iA4 = def->b;
-    inst->hash12C = def->hash2C;
-    inst->hash130 = def->hash30;
-    inst->hash134 = def->hash34;
+    lbl_804D4568[index].f84 = lbl_804D4564[index].f18;
+    lbl_804D4568[index].f90 = lbl_804D4564[index].f1C;
+    lbl_804D4568[index].f94 = lbl_804D4564[index].f20;
+    lbl_804D4568[index].f98 = lbl_804D4564[index].f24;
+    lbl_804D4568[index].i9C = lbl_804D4564[index].r;
+    lbl_804D4568[index].iA0 = lbl_804D4564[index].g;
+    lbl_804D4568[index].iA4 = lbl_804D4564[index].b;
+    lbl_804D4568[index].hash12C = lbl_804D4564[index].hash2C;
+    lbl_804D4568[index].hash130 = lbl_804D4564[index].hash30;
+    lbl_804D4568[index].hash134 = lbl_804D4564[index].hash34;
     inst->boundsB0[0] = -32;
     inst->boundsB0[1] = -32;
     inst->boundsB0[2] = -32;
     inst->boundsB0[3] = 32;
     inst->boundsB0[4] = 32;
     inst->boundsB0[5] = 32;
-    PlacementToMatrix(&outMtx, (PlaceF*)sub);
+    PlacementToMatrix((Mtx34*)&place, (PlaceF*)&inst->pad50);
     id = (index & 0xFFFFFF) | 0x9000000;
-    pos[0] = (int)((float*)sub)[0x24 / 4];
-    pos[1] = (int)((float*)sub)[0x28 / 4];
-    pos[2] = (int)((float*)sub)[0x2C / 4];
-    ActorFn8002378C(&inst->base, id, (int)&outMtx, (int)LightFxMsg, (int)inst->boundsB0, (int)inst->boundsB0, 0);
+    place.pos.x = (int)((PlaceF*)&inst->pad50)->pos.x;
+    place.pos.y = (int)((PlaceF*)&inst->pad50)->pos.y;
+    place.pos.z = (int)((PlaceF*)&inst->pad50)->pos.z;
+    ActorFn8002378C(&inst->base, id, (int)&place, (int)LightFxMsg, (int)inst->boundsB0, (int)inst->boundsB0, 0);
     ActorFn800231A8(&inst->base);
     {
         int a = AssetFind(0xFFFFFFFF, inst->hash130);
@@ -359,7 +356,7 @@ void LightFxBuild(int index) {
         fn_80212814(inst->base.id, a, b, 1, 0, 0);
     }
     SendMsg(id, 0x800, tmp);
-    if (SelectionSetTest(def->select38) == 0) {
+    if (SelectionSetTest(lbl_804D4564[index].select38) == 0) {
         ActorRefreshHostState(&inst->base, 0);
         ObjSendC00(inst, 0);
     }
