@@ -620,6 +620,94 @@ extern "C" void fn_8001C23C(u32* bits, int n, Vec3* pos) {
     }
 }
 
+// The 0x404-byte list block handed to fn_800137DC (a count, then the entries).
+typedef struct VolList {
+    int count;
+    int items[0x100];
+} VolList;
+
+extern int lbl_804D2654;     // room volume updates on
+extern int lbl_804D4228;     // material debug on
+extern int lbl_804D263C;     // material debug: only this portal (modulo the count), or all when negative
+extern int lbl_804D422C;     // material debug: index into lbl_80393CB0
+extern int lbl_804D4214;     // room debug text on
+extern int lbl_80393CB0[];   // material ids ("With material" -1, "No material" 0, then 0x81..)
+extern VolList lbl_803DD194;
+int TurfGetRegionBounds(int id, int* out);
+int HuntBotHit(void* obj, float* p);
+void LightsClearPending(void);
+extern "C" {
+void fn_80027CD8(Actor* actor, Vec3* pos, int arg);
+void fn_80026B50(void* block, int a, int b);
+void fn_800137DC(int id, int flag, VolList* list);
+void fn_8002AAC4(int id, int material);
+}
+
+// Applies a region volume that a hunter's probe hit: mode 0 first lights the room's layer-1 actors from the
+// volume centre and passes the shared list, mode 2 passes the caller's list.
+static inline void RoomVolumeApply(int room, int id, Box* b, int flag, int mode, VolList* list) {
+    if (mode == 0) {
+        Vec3 c;
+        Room* r;
+        s32 n;
+
+        c.x = b->max.x + b->min.x;
+        c.y = b->max.y + b->min.y;
+        c.z = b->max.z + b->min.z;
+        r = &lbl_804D41D4[room];
+        LightsClearPending();
+        for (n = r->head[1]; n != -1; n = lbl_804D41EC[n].next) {
+            fn_80027CD8(lbl_804D41EC[n].actor, &c, 1);
+        }
+        fn_80026B50(&lbl_803DD194, 1, 0);
+        lbl_803DD194.count = 0;
+        fn_800137DC(id, flag, &lbl_803DD194);
+    } else {
+        fn_800137DC(id, flag, mode == 2 ? list : 0);
+    }
+}
+
+// RoomProbeVolumes: tests a hunter's probe against the region volumes of a room's open portals and applies
+// the ones it hits; then the material debug and the room debug line break.
+extern "C" void fn_8001D5DC(int room, void* hunter, VolList* list) {
+    int i;
+    int j;
+
+    if (lbl_804D2654 != 0) {
+        for (i = 0; i != lbl_804D41D4[room].portalCount; i++) {
+            s16 flags = lbl_804D41D4[room].portals[i].other;
+            if (!(flags & 4) && (flags & 8)) {
+                Portal* pt = &lbl_804D41D4[room].portals[i];
+                for (j = 0; j < pt->volCount; j++) {
+                    Box b;
+                    int id = (s16)pt->vols[j];
+                    int hit;
+
+                    if (TurfGetRegionBounds(id, (int*)&b) != 0) {
+                        hit = HuntBotHit(hunter, &b.min.x);
+                        if (hit != -1) {
+                            int flag = hit != 1;
+                            RoomVolumeApply(room, id, &b, flag, list ? 2 : 1, list);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (lbl_804D4228 != 0) {
+        for (i = 0; i != lbl_804D41D4[room].portalCount; i++) {
+            Portal* pt = &lbl_804D41D4[room].portals[i];
+            if ((pt->other & 0x10) &&
+                (lbl_804D263C < 0 || i == lbl_804D263C % lbl_804D41D4[room].portalCount)) {
+                fn_8002AAC4(pt->id, lbl_80393CB0[lbl_804D422C]);
+            }
+        }
+    }
+    if (lbl_804D4214 != 0) {
+        ScreenPrintf("\n");
+    }
+}
+
 extern "C" void fn_8016D724(IBox* out, const Box* b);   // float box -> integer box
 extern "C" int fn_80031E48(IBox* a, IBox* b);           // integer boxes overlap
 int ModelBoneHitReset(int model, const Box* box, int* out);
@@ -899,7 +987,6 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
 // TODO (not drafted yet, 0x218 bytes at 0x8001CE28): fn_8001CE28
 // TODO (not drafted yet, 0x218 bytes at 0x8001D040): fn_8001D040
 // TODO (not drafted yet, 0x384 bytes at 0x8001D258): fn_8001D258
-// TODO (not drafted yet, 0x27C bytes at 0x8001D5DC): fn_8001D5DC
 // TODO (not drafted yet, 0xAD4 bytes at 0x8001D89C): fn_8001D89C
 // TODO (not drafted yet, 0x664 bytes at 0x8001E370): fn_8001E370
 // TODO (not drafted yet, 0x2A0 bytes at 0x8001EAF8): fn_8001EAF8
