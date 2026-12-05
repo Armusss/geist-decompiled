@@ -26,19 +26,19 @@ extern "C" void fn_80175D8C(void);
 extern "C" void fn_80175D90(void);
 
 // Name is a guess: empty helper, retail body is a bare `blr`; address 0x80175D94.
-void GunNoOp80175D94(void);
+void GunNoOp80175D94(void* trail);
 
 // Name is a guess: empty helper, retail body is a bare `blr`; address 0x80175D98.
-void GunNoOp80175D98(void);
+void GunNoOp80175D98(void* trail, float dt);
 
 // Name is a guess: empty helper, retail body is a bare `blr`; address 0x80175D9C.
-void GunNoOp80175D9C(void);
+void GunNoOp80175D9C(void* trail, float* pos, void* hit, int arg);
 
 // Name is a guess: empty helper, retail body is a bare `blr`; address 0x80175DA0.
-void GunNoOp80175DA0(void);
+void GunNoOp80175DA0(void* trail);
 
 // Name is a guess: empty helper, retail body is a bare `blr`; address 0x80175DA4.
-void GunNoOp80175DA4(void);
+void GunNoOp80175DA4(void* trail);
 
 // Name is a guess (fn_80175DA8 is called from GunWithGrenade.cpp, so the placeholder
 // name is kept): releases a trail handle held in a caller-supplied id slot; the id is
