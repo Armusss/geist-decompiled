@@ -255,9 +255,9 @@ int fn_802CED5C(RingObj* o, float dt) {
         }
     }
     fn_8016E1E4(box);
-    box[4] = 0;
     box[3] = (int)(3.1415927f * o->f7C / 24.0f);
     box[0] = -box[3];
+    box[4] = 0;
     {
         int dr = (int)(o->f7C - o->fA0);
         box[1] = -(dr > 10 ? dr : 10);
@@ -331,11 +331,13 @@ int fn_802CED5C(RingObj* o, float dt) {
                     int p0 = k * (lbl_804D3CA4 - lbl_804D3CA0) + lbl_804D3CA0;
                     int p1 = k * (lbl_804D3CAC - lbl_804D3CA8) + lbl_804D3CA8;
                     int p2 = k * (lbl_804D3CB4 - lbl_804D3CB0) + lbl_804D3CB0;
+                    int q1 = p1;
+                    int q2 = p2;
                     if (s < 1.0f) {
-                        p1 = p1 * s;
-                        p2 = p2 * 2.0f;
+                        q1 = p1 * s;
+                        q2 = p2 * 2.0f;
                     }
-                    fn_800E1C04(pl->i58C, 3, p0, p1, p1, p2, p2);
+                    fn_800E1C04(pl->i58C, 3, p0, q1, q1, q2, q2);
                 }
             } else if (o->blur != -1) {
                 FontRelease(o->blur);
