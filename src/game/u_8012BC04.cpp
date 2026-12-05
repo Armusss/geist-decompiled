@@ -146,8 +146,9 @@ void MineUpdate(EffectObj* obj, float dt) {
 
     d->unk24 = 0;
     if (d->mode == 1) {
+        float half = 0.5f;
         d->unk4 -= dt;
-        if (d->unk4 < d->unk8 * 0.5f) {
+        if (d->unk4 < d->unk8 * half) {
             MineSetFlagByOwner(d->shot.owner, 1);
         }
         while (d->unk4 <= 0.0f) {
