@@ -889,31 +889,29 @@ void PlayerGunDashStateUpdate(Actor* a, float dt) {
 // slots come from row 5 of the motion table (lbl_803A07D8[5].ids) for the current weapon
 // slot, and the name-intro handler becomes the state callback.
 void PlayerGunStoredHashIntro(void* p) {
-    Actor* a = (Actor*)p;
-    PlayerRef* ref;
-    u32* types;
-    int slot;
-    int kind;
     int mode;
-
-    if (a->field7DC == 0x7183F329) {
+    switch (((Actor*)p)->field7DC) {
+    case 0x7183F329:
         mode = 0;
-    } else if (a->field7DC < 0x7183F329) {
-        if (a->field7DC == (int)0xBEF8884D) {
-            mode = 2;
-        }
-    } else if (a->field7DC == 0x7183F5A1) {
+        break;
+    case 0x7183F5A1:
         mode = 1;
+        break;
+    case 0xBEF8884D:
+        mode = 2;
+        break;
     }
-    slot = PlayerInHost(a);
-    kind = a->field73C;
-    ref = a->refs[slot];
-    types = lbl_803A07D8[5].ids;
-    a->field98 = fn_800A1BC8(ref->field14, ref->field18, types[kind], mode, 0);
-    a->field8C = (void*)PlayerGunActionMsg;
-    a->fieldA4 = 1;
-    a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, types[kind], 0, 0);
-    a->fieldFC = 1;
+    {
+        Actor* a = (Actor*)p;
+        int slot = PlayerInHost(a);
+        PlayerRef* ref = a->refs[slot];
+        u32* anim = StateAnimEntry(lbl_803A07D8[5].ids, a->field73C);
+        a->field98 = fn_800A1BC8(ref->field14, ref->field18, *anim, mode, 0);
+        a->field8C = (void*)PlayerGunActionMsg;
+        a->fieldA4 = 1;
+        a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C, *anim, 0, 0);
+        a->fieldFC = 1;
+    }
 }
 
 // 0x80138818: follow-state gun update. It clears the leaving flag, runs the shared
