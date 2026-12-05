@@ -100,7 +100,9 @@ struct Actor {
     u8 pad5C[0x78 - 0x5C];
     int hold;        // 0x78
     int unk7C;       // 0x7C
-    u8 pad80[0x8C - 0x80];
+    u8 pad80[4];
+    float f84;       // 0x84
+    u8 pad88[4];
     void* cb8C;      // 0x8C
     u8 pad90[0x98 - 0x90];
     int anim98;      // 0x98
@@ -155,7 +157,9 @@ struct Actor {
     int unk7D4;      // 0x7D4
     float unk7D8;    // 0x7D8
     int unk7DC;      // 0x7DC
-    u8 pad7E0[0x14FC - 0x7E0];
+    u8 pad7E0[0x914 - 0x7E0];
+    u32 flags914;    // 0x914
+    u8 pad918[0x14FC - 0x918];
     float unk14FC;   // 0x14FC
     u8 pad1500[0x1D04 - 0x1500];
     u8 unk1D04[0x1D94 - 0x1D04];
@@ -320,6 +324,10 @@ extern "C" void fn_801B916C();
 
 extern HostState lbl_803AB5D0[];
 int OwnerId(Actor* o);
+extern "C" int fn_800B42E0(float* pos, int actor, int priority, u32 flags, float value);
+extern "C" float fn_800A1394(float x);
+void MineSetFlagByOwner(int owner, int flag);
+int MemFlagIsSet(void* c, int bit);
 extern "C" void fn_800FC764(int who, int arg);
 void ConditionUpdateBit(void* c, int bit, int on);
 inline float fabsf(float x) { return __fabsf(x); }
@@ -506,11 +514,59 @@ extern "C" int fn_801B998C(Actor* actor) {
     return b->state;
 }
 
-// TODO (not drafted yet, 0x144 bytes at 0x801B99A8): game logic
-extern "C" void fn_801B99A8();
+extern "C" int fn_801B99A8(Actor* actor) {
+    HostBeh* b;
+    if (actor == 0) {
+        return 0;
+    }
+    b = actor->beh;
+    fn_801BB69C(actor);
+    fn_800B42E0(&actor->f84, actor->handle, 1, 2, 101.0f);
+    if (HasCondition(actor->conditions, 9) != 0 && HasCondition(actor->conditions, 10) == 0 &&
+        HasCondition(actor->conditions, 11) == 0) {
+        return 10;
+    }
+    float t = b->f1C - actor->f138;
+    b->f1C = t;
+    if (t <= 0.0f) {
+        actor->flags914 = 0;
+        ConditionSetBit(actor->conditions, 0x46, 1);
+        MineSetFlagByOwner(actor->handle, 1);
+        fn_800FC764(OwnerId(actor), 0);
+    } else {
+        actor->flags914 = 0xE0000000;
+        actor->flags914 |= (int)(100.0f * (0.5f * fabsf(fn_800A1394(0.125f * b->f1C)) + 0.35f));
+    }
+    return b->state;
+}
 
-// TODO (not drafted yet, 0x118 bytes at 0x801B9AEC): game logic
-extern "C" void fn_801B9AEC();
+extern "C" int fn_801B9AEC(Actor* actor) {
+    HostBeh* b;
+    if (actor == 0) {
+        return 8;
+    }
+    b = actor->beh;
+    ConditionSetBit(actor->conditions, 0x46, 0);
+    fn_801BB69C(actor);
+    if (HasCondition(actor->conditions, 9) != 0 && HasCondition(actor->conditions, 10) == 0 &&
+        HasCondition(actor->conditions, 11) == 0) {
+        return 10;
+    }
+    float v = actor->vec27C.z;
+    if (v < 0.0f) {
+        v = -v;
+    }
+    if (v > 35.0f) {
+        return 9;
+    }
+    if (b->state == 1 && MemFlagIsSet(actor->conditions, 9) == 0) {
+        return 8;
+    }
+    if (b->state != 0 && MemFlagIsSet(actor->conditions, 9) != 0) {
+        return 0;
+    }
+    return b->state;
+}
 
 // TODO (not drafted yet, 0x358 bytes at 0x801B9C04): game logic
 extern "C" void fn_801B9C04();
