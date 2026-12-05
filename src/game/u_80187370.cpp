@@ -512,20 +512,11 @@ void fn_80188068(Player* raw) {
 void fn_801881C4(Player* p) {
 }
 
-void fn_801881C8(Player* p, float dt) {
-    int a;
-    int b;
+// Re-queries the two linked names; when the player is free (unk318 == 0) it settles the state and, in state
+// 0x11, starts the follow-up action and sets the held slot mode; otherwise it rearms the gun timer.
+static inline void GunFollowCheck(Player* p) {
     int c;
     int d;
-    QueryNameOut(&a, p->handle, 0x2DA8293C);
-    QueryNameOut(&b, p->handle, 0xDFF3097A);
-    if (Fn800F7DEC(a, b, 0x6FAB23FE, fn_800498D0(p), 0) != p->unk7DC) {
-        PlayerSetActionMode(p, 0x11);
-    }
-    p->unk638 = 1;
-    p->flags7B4 &= ~1;
-    PlayerMove(p, dt);
-    PlayerGunInput(p);
     QueryNameOut(&c, p->handle, 0x2DA8293C);
     QueryNameOut(&d, p->handle, 0xDFF3097A);
     if (p->unk318 == 0) {
@@ -538,6 +529,22 @@ void fn_801881C8(Player* p, float dt) {
     } else {
         PlayerResetGunTimer(p);
     }
+}
+
+void fn_801881C8(Player* p, float dt) {
+    int a;
+    int b;
+    QueryNameOut(&a, p->handle, 0x2DA8293C);
+    QueryNameOut(&b, p->handle, 0xDFF3097A);
+    int hash = Fn800F7DEC(a, b, 0x6FAB23FE, fn_800498D0(p), 0);
+    if (hash != p->unk7DC) {
+        PlayerSetActionMode(p, 0x11);
+    }
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    PlayerMove(p, dt);
+    PlayerGunInput(p);
+    GunFollowCheck(p);
 }
 
 void fn_801885AC(Player* p) {
