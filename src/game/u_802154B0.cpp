@@ -350,7 +350,8 @@ void MenuToggleA(int delta) {
 void MenuToggleB(int delta) {
     u32 v = fn_800E1BD0();
     v = v & (1 << lbl_804D53DC->bit58c);
-    v = (((-v | v) >> 31) + delta) & 1;
+    v = (-v | v) >> 31;
+    v = (v + delta) & 1;
     fn_80053FEC(lbl_804D53DC->handle14a8, v);
     if (fn_802A1D04() != 0) {
         fn_8014FF94(3, lbl_804D53DC->handle14a8, v);
