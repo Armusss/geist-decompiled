@@ -660,12 +660,11 @@ void PlayerGunSetupNames(void* p) {
     }
     {
         int slot = PlayerInHost(a);
-        PlayerRef* ref = a->refs[slot];
-        u32* anim = StateAnimEntry(lbl_803A07D8[17].ids, a->field73C);
-        a->field98 = fn_800A1BC8(ref->field14, ref->field18, *anim, mode, 0);
+        int v = a->field73C;
+        a->field98 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field18, lbl_803A07D8[17].ids[v], mode, 0);
         a->field8C = (void*)PlayerGunActionMsg;
         a->fieldA4 = 1;
-        a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C, *anim, 0, 0);
+        a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C, lbl_803A07D8[17].ids[v], 0, 0);
         a->fieldFC = 1;
     }
 }
