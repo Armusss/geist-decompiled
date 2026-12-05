@@ -68,7 +68,9 @@ struct HostBeh {
     int next;        // 0x04
     int f8;          // 0x08
     int fC;          // 0x0C
-    u8 pad10[0xC];
+    float f10;       // 0x10
+    u8 pad14[4];
+    float f18;       // 0x18
     float f1C;       // 0x1C
     float f20;       // 0x20
     float f24;       // 0x24
@@ -121,7 +123,8 @@ struct Actor {
     int anim;        // 0xD4
     u8 padD8[0xE4 - 0xD8];
     void* cbE4;      // 0xE4
-    u8 padE8[0xF0 - 0xE8];
+    u8 padE8[0xEC - 0xE8];
+    int fEC;         // 0xEC
     int animF0;      // 0xF0
     u8 padF4[0xFC - 0xF4];
     int animFlagFC;  // 0xFC
@@ -134,9 +137,12 @@ struct Actor {
     u8 pad120[0x134 - 0x120];
     HostBeh* beh;    // 0x134
     float f138;      // 0x138
-    u8 pad13C[0x214 - 0x13C];
+    float f13C;      // 0x13C
+    u8 pad140[0x214 - 0x140];
     int f214;        // 0x214
-    u8 pad218[0x240 - 0x218];
+    u8 pad218[0x220 - 0x218];
+    int f220;        // 0x220
+    u8 pad224[0x240 - 0x224];
     float f240;      // 0x240
     float f244;      // 0x244
     float f248;      // 0x248
@@ -176,7 +182,8 @@ struct Actor {
     int unk7DC;      // 0x7DC
     u8 pad7E0[0x914 - 0x7E0];
     u32 flags914;    // 0x914
-    u8 pad918[0x14FC - 0x918];
+    float f918;      // 0x918
+    u8 pad91C[0x14FC - 0x91C];
     float unk14FC;   // 0x14FC
     u8 pad1500[0x1D04 - 0x1500];
     u8 unk1D04[0x1D94 - 0x1D04];
@@ -800,16 +807,65 @@ extern "C" int fn_801BAFF4(Actor* actor) {
 // TODO (not drafted yet, 0x2E0 bytes at 0x801BB1F8): game logic
 extern "C" void fn_801BB1F8();
 
-// TODO (not drafted yet, 0x1C4 bytes at 0x801BB4D8): game logic
-extern "C" void fn_801BB4D8();
+extern "C" int fn_801BB4D8(Actor* actor) {
+    if (actor == 0) {
+        return 0;
+    }
+    HostBeh* b = actor->beh;
+    b->state = 8;
+    b->next = 8;
+    ConditionSetBit(actor->conditions, 0, 1);
+    HostEnterState(actor);
+    ConditionSetBit(actor->conditions, 70, 1);
+    return 1;
+}
 
 // TODO (not drafted yet, 0x78C bytes at 0x801BB69C): game logic
 
 // TODO (not drafted yet, 0x1180 bytes at 0x801BBE28): game logic (string: QUERY | FASSVE])
 extern "C" void fn_801BBE28();
 
-// TODO (not drafted yet, 0x1E0 bytes at 0x801BCFA8): game logic
-extern "C" void fn_801BCFA8();
+extern "C" float fn_800CC2D0(Actor* a, int b, int c, int d);
+extern "C" int fn_8008EA9C(int anim, int a);
+
+extern "C" int fn_801BCFA8(Actor* actor) {
+    if (actor == 0) {
+        return 0;
+    }
+    HostBeh* b = actor->beh;
+    if (b->state != 12) {
+        if (actor->f13C > 100.0f) {
+            return 0;
+        }
+        if (actor->fEC == 10) {
+            return 0;
+        }
+    }
+    if (b->f18 > 0.0f) {
+        b->f18 = b->f18 - actor->f138;
+    }
+    if (b->f10 == -99987.6f) {
+        actor->f918 = -999999.0f;
+        b->f10 = fn_800CC2D0(actor, 1, 0, 0);
+    }
+    if ((fn_8008EA9C(actor->anim, 0) == 0 || fn_8008EA9C(actor->anim, 0) == 2) &&
+        HasCondition(actor->conditions, 13) == 0 && HasCondition(actor->conditions, 10) == 0) {
+        lbl_803AB5D0[b->state].enter(actor);
+    }
+    int next;
+    if (actor->f220 == 4) {
+        fn_801BB69C(actor);
+        next = b->state;
+    } else {
+        next = lbl_803AB5D0[b->state].getState(actor);
+    }
+    if (next != b->state) {
+        if (lbl_803AB5D0[b->state].setState(actor, next) != 0) {
+            lbl_803AB5D0[next].enter(actor);
+        }
+    }
+    return 1;
+}
 
 void FassveDestroy(Actor* actor) {
     actor->cb110 = 0;
