@@ -1028,10 +1028,10 @@ extern "C" bool fn_801777E8(void* ownerArg, void* behArg) {
     GunMsgBeh8017744C* beh;
     GunMsgBlock8017744C* block;
 
-    if (behArg == 0) {
+    beh = (GunMsgBeh8017744C*)behArg;
+    if (beh == 0) {
         return false;
     }
-    beh = (GunMsgBeh8017744C*)behArg;
     block = (GunMsgBlock8017744C*)VAlloc(0x10);
     if (block == 0) {
         beh->block = 0;
@@ -1376,26 +1376,18 @@ void GunFlagStateDone80177E78(void* owner, void* beh) {
 // twice (hashes 0xe6b71bcc and 0x968cbe3d); each 0x04a3e183 reply marks a
 // different aim flag done (address 0x80177EB0).
 void GunAimBothFlagsDone80177EB0(void* ownerArg, void* behArg) {
-    GunAimOwner80176D4C* owner;
-    GunAimBeh801773B8* beh;
-    int result;
+    if (behArg) {
+        Owner* o = (Owner*)ownerArg;
+        GunAimBeh801773B8* beh = (GunAimBeh801773B8*)behArg;
 
-    if (behArg == 0) {
-        return;
-    }
-    owner = (GunAimOwner80176D4C*)ownerArg;
-    beh = (GunAimBeh801773B8*)behArg;
-    beh->block->flags = 0;
-    BehDone(behArg);
-    result = Fn800F7DEC(owner->field8EC, owner->field8F0, 0xe6b71bcc,
-                        OwnerId((Owner*)ownerArg), 0);
-    if (result == 0x04a3e183) {
-        beh->flags |= 0x10;
-    }
-    result = Fn800F7DEC(owner->field8EC, owner->field8F0, 0x968cbe3d,
-                        OwnerId((Owner*)ownerArg), 0);
-    if (result == 0x04a3e183) {
-        beh->flags |= 0x20;
+        beh->block->flags = 0;
+        BehDone(beh);
+        if (Fn800F7DEC(((GunAimOwner80176D4C*)o)->field8EC, ((GunAimOwner80176D4C*)o)->field8F0, 0xe6b71bcc, OwnerId(o), 0) == 0x04a3e183) {
+            beh->flags |= 0x10;
+        }
+        if (Fn800F7DEC(((GunAimOwner80176D4C*)o)->field8EC, ((GunAimOwner80176D4C*)o)->field8F0, 0x968cbe3d, OwnerId(o), 0) == 0x04a3e183) {
+            beh->flags |= 0x20;
+        }
     }
 }
 
