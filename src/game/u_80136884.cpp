@@ -977,11 +977,11 @@ void PlayerGunFollowNameCheck(Actor* a, float f) {
     PlayerSelectCollisionUpdate(a, f);
     a->field7D0 = 1;
     {
-        float fwd = fabsf(a->field38C);
-        float side = fabsf(a->field394);
-        speed = fwd > side ? fwd : side;
+        float side = a->field394;
+        float fwd = a->field38C;
+        speed = fabsf(fwd) > fabsf(side) ? fabsf(fwd) : fabsf(side);
     }
-    if (speed) {
+    if (0.0f != speed) {
         fn_8008E824(a->field7C, 0);
     }
     if (0.0f == a->field7D8) {
