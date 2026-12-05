@@ -86,6 +86,102 @@ int fn_802CF860(HitSource* p, Hitter* source) {
     return 1;
 }
 
+#include "game/msg.h"
+
+void DeferAdd(int layer, Vec3* pos, void (*fn)(void*), void* arg);
+int fn_802CFEA4(void* data);
+void fn_802D02EC(void* arg);
+
+// The object the 0x9/0x400/0x41D handler below works on.
+struct RingObj {
+    Placement place;                           // 0x00
+    char pad30[0x1C];
+    unsigned long flags4C;                     // 0x4C
+    char pad50[0x18];
+    float f68;                                 // 0x68
+    float f6C;                                 // 0x6C
+    float f70;                                 // 0x70
+    float f74;                                 // 0x74
+    char pad78[4];
+    float f7C;                                 // 0x7C
+    int i80;                                   // 0x80
+    float f84;                                 // 0x84
+    char pad88[8];
+    unsigned long flags90;                     // 0x90
+    char pad94[0x2C];
+    float fC0;                                 // 0xC0
+    float fC4;                                 // 0xC4
+};
+
+int fn_802CFC54(int msg, void* data) {
+    switch (msg) {
+    case 0x400: {
+        Msg400* q = (Msg400*)data;
+        RingObj* o = (RingObj*)q->actor;
+        if ((o->flags90 & 1) && o->fC4 < 0.0f) {
+            q->state = 1;
+        } else {
+            q->state = 0;
+        }
+        q->f10 = 1.0f;
+        q->f14 = 1.0f;
+        q->flags = 0;
+        q->unk1C = 0;
+        return 1;
+    }
+    case 9: {
+        RingObj* o = (RingObj*)((Msg400*)data)->actor;
+        Vec3 pos;
+        pos.x = (float)o->place.pos.x;
+        pos.y = (float)o->place.pos.y;
+        pos.z = (float)o->place.pos.z;
+        DeferAdd(4, &pos, fn_802D02EC, o);
+        return 1;
+    }
+    case 0x41D: {
+        Msg41D* m = (Msg41D*)data;
+        RingObj* o = (RingObj*)m->actor;
+        switch (m->cmd) {
+        case 0xCD52CF56:
+            if (m->arg != 0) {
+                o->flags4C |= 0x20000;
+            } else {
+                o->flags4C &= ~0x20000;
+            }
+            return 1;
+        case 0x170B68B4:
+            if (m->arg != 0) {
+                o->flags90 |= 1;
+            } else {
+                o->fC4 = 1000.0f;
+            }
+            return 1;
+        case 0x1FF464:
+            if (m->arg != 0) {
+                if (o->flags90 & 2) {
+                    o->flags90 &= ~2;
+                    o->fC0 = 1.0f;
+                } else {
+                    o->flags90 &= ~1;
+                    o->f68 = o->f7C;
+                    o->f6C = 3.0f * o->f68;
+                    o->f74 = (o->f6C - o->f68) / o->f70;
+                    o->f84 = 0.0f;
+                    o->i80 = 0;
+                }
+            }
+            return 1;
+        default:
+            return 0;
+        }
+    }
+    case 1:
+        return fn_802CFEA4(data);
+    default:
+        return 0;
+    }
+}
+
 // The weak list-class helpers (4-byte pointer elements) emitted after the file's own functions.
 class ActionListBase : public Buffer {
 public:
