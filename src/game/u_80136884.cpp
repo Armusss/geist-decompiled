@@ -4,6 +4,11 @@
 // runs dry, switches the held-slot/action modes, and forwards the two names to the
 // motion system. The per-type table callback starts a type's message handler.
 // Names are descriptive guesses; the code is matched against the retail DOL.
+// Boundary note: the first five functions (0x80136884-0x80136FE4: PlayerGunAction, the three
+// lbl_803A00D0 dispatchers and fn_80136DC8, which fills lbl_8046D230) serve the previous file's
+// state table, whose callbacks all lie in 0x80134164-0x80135E00; this file's own table
+// (lbl_803A07D8) only points into 0x80136FE4-0x80139504. Their "gun_empty" literal is why the
+// 0x80345D10 string block sits here while the boundary stays at 0x80136884.
 
 #include "game/string.h"
 #include "game/msg.h"
@@ -151,7 +156,7 @@ void fn_80155A84(void* p, int a, int b);                      // 0x80155A84
 int rand(void);
 }
 int PlayerGunActionFallback(void* p, float f);                // 0x80139670
-int PlayerGunGaugeState(void* p);                             // 0x801399A8
+int PlayerGunGaugeState(Actor* a);                             // 0x801399A8
 int PlayerGunActionMsg(int action, void* p);                  // 0x80139C48
 extern "C" {
 void fn_800F7AF0(int a, int b);                                // 0x800F7AF0
@@ -159,7 +164,9 @@ void fn_80050EB0(Actor* a);                                    // 0x80050EB0
 }
 int ModelBoneName(int model, int bone);                        // 0x80018B44
 int ModelBoneNodeChain(int model, int name, int* table, int count); // 0x80018814
-extern int lbl_8046D270[16];                                   // 0x8046D270
+int lbl_804D2E70 = -1;                                         // 0x804D2E70 weapon effect
+int lbl_804D2E74 = -1;                                         // 0x804D2E74 idle effect
+int lbl_8046D270[16];                                          // 0x8046D270
 extern "C" float fn_800699B8(void* p);                                    // 0x800699B8
 extern "C" void fn_800699A8(void* p);                                     // 0x800699A8
 extern "C" void fn_8008E824(int a, int b);                                // 0x8008E824
@@ -183,8 +190,6 @@ struct HeldTypeEntry {
     int value;                    // 0x44
 };
 extern HeldTypeEntry lbl_803A07D8[];                           // 0x803A07D8
-extern u32 lbl_804D4D00;                                       // 0x804D4D00
-extern char lbl_804D4D04;                                      // 0x804D4D04
 extern void* lbl_804D4D20;                                     // 0x804D4D20
 extern "C" {
 void* fn_801D89A4(void* p);                                    // 0x801D89A4
@@ -823,7 +828,6 @@ void PlayerGunEnterState(void* p, float dt) {
 }
 
 extern "C" int fn_800F7994(int name, u32 hash);   // 0x800F7994 effect lookup by name id
-extern int lbl_804D2E74;                          // 0x804D2E74 active gun effect
 
 // 0x8013842C: starts the gun's idle effect variant. The weapon's second linked
 // name picks the effect, and the per-slot motion names fill the two state slots.
@@ -968,8 +972,7 @@ inline int PlayerGunCheckGrenade(Actor* a) {
     return 0;
 }
 
-void PlayerGunFollowNameCheck(void* p, float f) {
-    Actor* a = (Actor*)p;
+void PlayerGunFollowNameCheck(Actor* a, float f) {
     float speed;
 
     a->field638 = 1;
@@ -978,11 +981,11 @@ void PlayerGunFollowNameCheck(void* p, float f) {
     PlayerSelectCollisionUpdate(a, f);
     a->field7D0 = 1;
     {
-        float fwd = fabsf(a->field38C);
-        float side = fabsf(a->field394);
-        speed = fwd > side ? fwd : side;
+        float side = a->field394;
+        float fwd = a->field38C;
+        speed = fabsf(fwd) > fabsf(side) ? fabsf(fwd) : fabsf(side);
     }
-    if (speed) {
+    if (0.0f != speed) {
         fn_8008E824(a->field7C, 0);
     }
     if (0.0f == a->field7D8) {
@@ -1037,7 +1040,6 @@ void PlayerGunLeaveTarget(void* p, float f) {
     PlayerSetValue4(&a->type, 3);
 }
 
-extern int lbl_804D2E70;                                     // 0x804D2E70 active gun effect
 
 // 0x80138CC0: starts a weapon's effect and resolves its two linked name assets
 // into the actor's 0x98 and 0xF0 slots.
@@ -1112,8 +1114,7 @@ void PlayerGunRearmTimerCb(void* p) {
 // from the resulting action hash, falling through to the shared follow update when
 // no branch committed a state. Finally it forces action mode 3 when the actor's
 // motion fields are no longer at rest.
-void PlayerGunFollowCommitUpdate(void* p, float f) {
-    Actor* a = (Actor*)p;
+void PlayerGunFollowCommitUpdate(Actor* a, float f) {
 
     a->field638 = 1;
     a->flags &= ~1u;
@@ -1238,8 +1239,7 @@ struct ActQuery {
 // 0x801399A8: gun gauge/action state. Queries the weapon's two names, then
 // checks the gauge timer and the held type; on a matching action pair it starts
 // the empty-fire effect and moves the slot mode to 0x11.
-int PlayerGunGaugeState(void* p) {
-    Actor* a = (Actor*)p;
+int PlayerGunGaugeState(Actor* a) {
     int r1;
     int r2;
     int r;
@@ -1346,6 +1346,91 @@ int PlayerGunActionMsg(int action, void* p) {
     return 0;
 }
 
+// Shared player states (dash and large-actor) that the gun table reuses in row 12.
+void PlayerDashStart(Actor* a);
+void PlayerDashCheck(Actor* a);
+struct LargeActor;
+void LargeActorResetFlags(LargeActor* a);
+
+// The held-type state table: enter/update/exit callbacks, then the fourteen per-kind motion ids.
+HeldTypeEntry lbl_803A07D8[25] = {
+    {PlayerGunSetupActionRandSlot, (void (*)(void*, int))PlayerGunFollowCommitUpdate, PlayerGunRearmTimerCb,
+     {0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4},
+     0},
+    {PlayerGunStartSlotState, (void (*)(void*, int))PlayerGunActionUpdate, 0,
+     {0xA8BE217B, 0x744B56B9, 0x90A41C8E, 0x29D70F30, 0xA81C49F3, 0x0A798111, 0x35FC8E1C, 0xA9D72F66, 0x8254AA67, 0xD3193F08, 0x81548F05, 0x40EC2F58, 0xB1BEC6A3, 0x11042941},
+     0},
+    {PlayerGunStartWeaponFx, (void (*)(void*, int))PlayerGunLeaveTarget, PlayerGunPlayHeldIdleAnim,
+     {0x34CD59AA, 0xD84584AC, 0x23823037, 0x30B56155, 0x454C4232, 0x58FCAF54, 0x83AE54E9, 0xB0B5625F, 0x230C033E, 0x9101D67D, 0x4C4E12E0, 0xFFE79C2D, 0x140F6F82, 0x1F644124},
+     0},
+    {PlayerGunSetupActionSlot2, (void (*)(void*, int))PlayerGunFollowNameCheck, 0,
+     {0x02A1A099, 0xC5D70D57, 0x3BE1446C, 0x5514778E, 0xD9DF8711, 0xC1BBEDAF, 0xE424C17A, 0x2FEB2D44, 0x3BDD7485, 0xDC50BD66, 0x1C29E8A3, 0x5BC381B6, 0x1A596FC1, 0x0A32E1DF},
+     0},
+    {0, 0, 0,
+     {0x6DB3B0E5, 0x3940E623, 0x5599ABF8, 0xEECC9E9A, 0x6D11D95D, 0xCF6F107B, 0xFAF21D86, 0x6ECCBED0, 0x474A39D1, 0x980ECE72, 0x464A1E6F, 0x05E1BEC2, 0x76B4560D, 0xD5F9B8AB},
+     0},
+    {PlayerGunStoredHashIntro, (void (*)(void*, int))PlayerGunDashStateUpdate, 0,
+     {0xCE83F460, 0x50AEF7E2, 0xF9A70A2D, 0x5D8FEACB, 0xCD335EE8, 0x1F00AC8A, 0x0F98B35F, 0x2AD0A655, 0x7DC7F2F4, 0xCD4789F3, 0x2A2D8316, 0x4D42FBA3, 0xB681A038, 0xCEC2725A},
+     0},
+    {0, 0, 0,
+     {0x48C2836E, 0xEEDBF5F0, 0x5D9BEABB, 0xEAC74C59, 0x352969F6, 0x1E731698, 0x6351AAED, 0x6ACB32E3, 0xA1FD1802, 0x69CB1781, 0x82F9C724, 0xB6563131, 0x5FD68346, 0xE93D7468},
+     0},
+    {0, 0, 0,
+     {0x21820DA8, 0xA708E7AA, 0x659ED5B5, 0x557847D3, 0x8FC97230, 0x4D5A7E52, 0xD4E55167, 0xE41CB3DD, 0x1669CD3C, 0x22B5E8FB, 0xAAF73BDE, 0x78E156AB, 0xC3957780, 0x8F04A822},
+     0},
+    {(void (*)(void*))PlayerGunSetupActionSlot1, (void (*)(void*, int))PlayerGunFireUpdate, 0,
+     {0x48C24DC9, 0xEEDBC04B, 0x5D9BB516, 0xEAC716B4, 0x35293451, 0x1E72E0F3, 0x63517548, 0x6ACAFD3E, 0xA1FCE25D, 0x69CAE1DC, 0x82F9917F, 0xB655FB8C, 0x5FD64DA1, 0xE93D3EC3},
+     0},
+    {PlayerGunIdleEffectStart, (void (*)(void*, int))PlayerGunEnterState, PlayerGunPlayIdleAnim,
+     {0x64DDF349, 0x306B2887, 0x4CC3EE5C, 0xE5F6E0FE, 0x643C1BC1, 0xC69952DF, 0xF21C5FEA, 0x65F70134, 0x3E747C35, 0x8F3910D6, 0x3D7460D3, 0xFD0C0126, 0x6DDE9871, 0xCD23FB0F},
+     0},
+    {(void (*)(void*))PlayerGunReadySetup, (void (*)(void*, int))PlayerGunResume, 0,
+     {0x51979943, 0xF50FC445, 0x404C6FD0, 0x4D7FA0EE, 0x621681CB, 0x75C6EEED, 0xA0789482, 0xCD7FA1F8, 0x3FD642D7, 0xADCC1616, 0x69185279, 0x1CB1DBC6, 0x30D9AF1B, 0x3C2E80BD},
+     0},
+    {(void (*)(void*))PlayerGunFollowSetup, (void (*)(void*, int))PlayerGunReengage, 0,
+     {0x1DE2C92C, 0xA369A32E, 0x61FF9139, 0x51D90357, 0x8C2A2DB4, 0x49BB39D6, 0xD1460CEB, 0xE07D6F61, 0x12CA88C0, 0x1F16A47F, 0xA757F762, 0x7542122F, 0xBFF63304, 0x8B6563A6},
+     0},
+    {(void (*)(void*))PlayerDashStart, (void (*)(void*, int))PlayerDashCheck, (void (*)(void*))LargeActorResetFlags,
+     {0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236},
+     0},
+    {PlayerGunSetupState, (void (*)(void*, int))PlayerGunResetCollision, PlayerGunClearPendingFlag,
+     {0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6},
+     0},
+    {0, 0, 0,
+     {0xF8B4BD22, 0x15C99AE0, 0x7F083F75, 0x97491197, 0x992AA79A, 0xD9168F38, 0x300A8583, 0x17C1FC4D, 0xC6CCBB0E, 0xF8BEAB6F, 0x0565F02C, 0x3D96C7BF, 0xC420B84A, 0x6797EB68},
+     0},
+    {0, 0, 0,
+     {0x1DE2FED1, 0xA369D8D3, 0x61FFC6DE, 0x51D938FC, 0x8C2A6359, 0x49BB6F7B, 0xD1464290, 0xE07DA506, 0x12CABE65, 0x1F16DA24, 0xA7582D07, 0x754247D4, 0xBFF668A9, 0x8B65994B},
+     0},
+    {0, 0, 0,
+     {0x3FE4C227, 0x5CF99FE5, 0xC638447A, 0xDE79169C, 0xE05AAC9F, 0x2046943D, 0x773A8A88, 0x5EF20152, 0x0DFCC013, 0x3FEEB074, 0x4C95F531, 0x84C6CCC4, 0x0B50BD4F, 0xAEC7F06D},
+     0},
+    {PlayerGunSetupNames, (void (*)(void*, int))PlayerGunFollowUpdate, (void (*)(void*))PlayerGunNoop,
+     {0x38243A5E, 0xDB9C6560, 0x26D910EB, 0x340C4209, 0x48A322E6, 0x5C539008, 0x8705359D, 0xB40C4313, 0x2662E3F2, 0x9458B731, 0x4FA4F394, 0x033E7CE1, 0x17665036, 0x22BB21D8},
+     0},
+    {(void (*)(void*))PlayerGunSetup, (void (*)(void*, int))PlayerGunReset, PlayerGunHoldReset,
+     {0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C},
+     0},
+    {PlayerGunStartActionWeapon, (void (*)(void*, int))PlayerGunResumeState, 0,
+     {0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466},
+     0},
+    {PlayerGunStartActionSlot, (void (*)(void*, int))PlayerGunSelectUpdate, 0,
+     {0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85},
+     0},
+    {PlayerGunStartAction, (void (*)(void*, int))PlayerGunReactivate, 0,
+     {0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89},
+     0},
+    {PlayerGunResetState, (void (*)(void*, int))PlayerGunLeaveState, 0,
+     {0x02A1A099, 0xC5D70D57, 0x3BE1446C, 0x5514778E, 0xD9DF8711, 0xC1BBEDAF, 0xE424C17A, 0x2FEB2D44, 0x3BDD7485, 0xDC50BD66, 0x1C29E8A3, 0x5BC381B6, 0x1A596FC1, 0x0A32E1DF},
+     0},
+    {0, 0, 0,
+     {0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000},
+     0},
+    {0, 0, 0,
+     {0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000},
+     0},
+};
+
 // 0x80139FCC: returns the current held type's value from the 0x44 table field.
 int PlayerGunHeldTypeValue(Actor* a) {
     HeldTypeEntry* table = lbl_803A07D8;
@@ -1363,12 +1448,10 @@ void PlayerGunHeldTypeCallback(void* p) {
 
 // 0x8013A02C: one-time init, then runs the held type's "start" callback (table +0x04).
 void PlayerGunHeldTypeBegin(void* p, int arg) {
+    // Unused; the float initializer makes it a guarded (run-time) static, laid out before its guard byte.
+    static int sTime = (int)0.0f;
     Actor* actor = (Actor*)p;
 
-    if (lbl_804D4D04 == 0) {
-        lbl_804D4D00 = 0;
-        lbl_804D4D04 = 1;
-    }
     if (lbl_803A07D8[actor->type].begin) {
         lbl_803A07D8[actor->type].begin(actor, arg);
     }
