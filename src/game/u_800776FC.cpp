@@ -866,14 +866,21 @@ int FxListUpdate(double dt) {
 }
 
 void FxListBroadcast(void) {
+    struct {
+        Actor* a;
+        int info[3];
+    } m;
     int i;
-    int msg = 0x800;
-    if (SaveIsBusy() != 0)
+    int msg;
+    if (SaveIsBusy() != 0) {
         msg = 0x803;
+    } else {
+        msg = 0x800;
+    }
     for (i = 0; i < lbl_804D4578; i++) {
-        struct { Actor* a; } data;
-        data.a = &lbl_804D4574[i].base;
-        data.a->handler(msg, &data);
+        FxInst* o = &lbl_804D4574[i];
+        m.a = &o->base;
+        o->base.handler(msg, &m);
     }
 }
 
