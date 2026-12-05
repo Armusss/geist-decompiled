@@ -123,7 +123,9 @@ struct Actor {
     int animF0;      // 0xF0
     u8 padF4[0xFC - 0xF4];
     int animFlagFC;  // 0xFC
-    u8 pad100[0x110 - 0x100];
+    u8 pad100[0x10C - 0x100];
+    void* f10C;      // 0x10C
+
     int cb110;       // 0x110
     u8 pad114[0x11C - 0x114];
     int anim11C;     // 0x11C
@@ -150,7 +152,9 @@ struct Actor {
     float f390;      // 0x390
     float f394;      // 0x394
     float f398;      // 0x398
-    u8 pad39C[0x638 - 0x39C];
+    u8 pad39C[0x5F0 - 0x39C];
+    u32 f5F0;        // 0x5F0
+    u8 pad5F4[0x638 - 0x5F4];
     int unk638;      // 0x638
     u8 pad63C[0x678 - 0x63C];
     u32 flags678;    // 0x678
@@ -329,6 +333,9 @@ extern "C" int fn_80116E08(Actor* a);
 extern "C" int fn_800E0DBC(void* v);
 
 extern HostState lbl_803AB5D0[];
+void RangeResetFields(void* p);
+int fn_80212730(int handle);
+void fn_8008DE4C(int anim, int a, int b, int c);
 int ConditionSetBit(void* cond, int bit, int set);
 
 inline void HostEnterState(Actor* actor) {
@@ -377,6 +384,9 @@ extern "C" int fn_801B8FC0(int msg, Actor* actor) {
 extern "C" void fn_801B916C();
 
 extern HostState lbl_803AB5D0[];
+void RangeResetFields(void* p);
+int fn_80212730(int handle);
+void fn_8008DE4C(int anim, int a, int b, int c);
 int OwnerId(Actor* o);
 extern "C" int fn_800B42E0(float* pos, int actor, int priority, u32 flags, float value);
 extern "C" float fn_800A1394(float x);
@@ -646,8 +656,27 @@ extern "C" void fn_801BA918();
 // TODO (not drafted yet, 0x204 bytes at 0x801BAAC0): game logic
 extern "C" void fn_801BAAC0();
 
-// TODO (not drafted yet, 0xEC bytes at 0x801BACC4): game logic
-extern "C" void fn_801BACC4();
+extern "C" int fn_801BACC4(Actor* actor) {
+    HostBeh* b;
+    if (actor == 0) {
+        return 0;
+    }
+    b = actor->beh;
+    b->state = 11;
+    b->next = 11;
+    b->f1C = 5000.0f;
+    actor->f10C = (void*)RangeResetFields;
+    if (actor->f5F0 == 0 || fn_80212730(actor->handle) != -1) {
+        ConditionSetBit(actor->conditions, 0, 1);
+        fn_8008DE4C(actor->anim, 0, b->f8, 24);
+    }
+    if (HasCondition(actor->conditions, 10) == 0) {
+        ConditionSetBit(actor->conditions, 9, 0);
+        ConditionSetBit(actor->conditions, 10, 1);
+        ActorPlayAnim(actor->handle, 0xDC04E3D5, actor->handle);
+    }
+    return 1;
+}
 
 // TODO (not drafted yet, 0x244 bytes at 0x801BADB0): game logic
 extern "C" void fn_801BADB0();
