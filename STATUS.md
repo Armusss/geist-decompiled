@@ -153,6 +153,8 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
   HostDestroyBehaviour): passing the actor as fn_80019F88's 2nd arg forces r4 in ours.
 - `cmplwi r4,0` then parameter copies after the branch (non-leaf `void f(Owner*, Beh*)` behaviour callbacks; Credits, 2026-10-11).
   No compiler 1.0-3.0a5 or flag fixed it; `int`-returning `if (!b) return 0;` forms match.
+  SOLVED 2026-12-05: make the behaviour parameter(s) `void*` and cast after the null test (or, when already void*, pass the
+  cast local to callbacks). User gave standing approval for these void* renames. ~45 candidates: ~/geist-work/ds/opus-1-tools/cmpscan.out.
 - Switch tree pivoting on 1: RideBehavior inline in u_802B9088 RideUpdate/RideInit (5 each); tools ~/geist-work/ds/opus-full-A9-tools/.
 - Inlined icon loop does `i += 1` before the `i*8` offset (14 retail loops: StoreSave/Init, BossUpdate, AllyMsg,
   EffectEmitterInit/Shutdown/TablesLoad, fn_8003E1C8, fn_8004B378, fn_800C9D3C, u_80277600). Store.c was later reported fully matched
