@@ -851,6 +851,11 @@ game/u_801B829C.cpp:
 
 game/u_801B8FC0.cpp:
 	.text       start:0x801B8FC0 end:0x801BD5A4
+	.rodata     start:0x80348640 end:0x803486A0
+	.data       start:0x803AB5D0 end:0x803AB708
+	.bss        start:0x80496CD8 end:0x80496D18
+	.sdata      start:0x804D31F8 end:0x804D3200
+	.sdata2     start:0x804D8988 end:0x804D8A00
 
 game/u_801BD5A4.cpp:
 	.text       start:0x801BD5A4 end:0x801BE008
