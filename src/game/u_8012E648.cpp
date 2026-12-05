@@ -7,6 +7,7 @@
 
 #include "game/string.h"
 #include "game/msg.h"
+#include "game/types.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -53,14 +54,21 @@ struct FoeTargetSlot {
     int pad4[2];
 };
 struct FoeObj {
-    u8 pad00[0x1E4];
+    u8 pad00[0x24];
+    IVec3 pos;       // 0x24: fixed-point position
+    u8 pad30[0x130 - 0x30];
+    void* p130;      // 0x130
+    u8 pad134[0x1E4 - 0x134];
     FoeTargetSlot slots[4]; // 0x1E4
-    u8 pad214[0x268 - 0x214];
+    u8 pad214[0x240 - 0x214];
+    u8 follow[0x28]; // 0x240
     int f268;        // 0x268
     u8 pad26C[4];
     u8 cond[0x18];   // 0x270
     int f288;        // 0x288
-    u8 pad28C[0x5EC - 0x28C];
+    u8 pad28C[0x5B4 - 0x28C];
+    float f5B4;      // 0x5B4
+    u8 pad5B8[0x5EC - 0x5B8];
     FoeBeh* beh;     // 0x5EC
     u8 pad5F0[0x894 - 0x5F0];
     u8 pad894[4];    // 0x894
@@ -119,8 +127,39 @@ extern "C" void fn_8012E9C0();
 // TODO (not drafted yet, 0x5D4 bytes at 0x8012EC3C): game logic
 extern "C" void fn_8012EC3C();
 
-// TODO (not drafted yet, 0x140 bytes at 0x8012F210): game logic
-extern "C" void fn_8012F210();
+void* FollowGetTargetObj(void* c);
+void fn_800E1098(Vec3* out, Vec3* in, float length);
+
+// Steering callback (placeholder name kept): points `dir` from the followed target to the object, scaled by
+// 200 * (1 - f5B4), and returns its weight.
+extern "C" float fn_8012F210(FoeObj* o, Vec3* dir) {
+    FoeObj* t;
+
+    if (o == 0 || dir == 0) {
+        return 0.0f;
+    }
+    void* follow = o->follow;
+    void* cond = o->cond;
+    if (o == 0 || follow == 0 || cond == 0 || o->p130 == 0) {
+        return 0.0f;
+    }
+    t = (FoeObj*)FollowGetTargetObj(cond);
+    if (o->beh->data == 0) {
+        return 0.0f;
+    }
+    if (t == 0) {
+        return 0.0f;
+    }
+    IVec3 d;
+    d.x = o->pos.x - t->pos.x;
+    d.y = o->pos.y - t->pos.y;
+    d.z = o->pos.z - t->pos.z;
+    dir->x = d.x;
+    dir->y = d.y;
+    dir->z = d.z;
+    fn_800E1098(dir, dir, 200.0f * (1.0f - o->f5B4));
+    return 0.7f;
+}
 
 // TODO (not drafted yet, 0x804 bytes at 0x8012F350): game logic
 extern "C" void fn_8012F350();
