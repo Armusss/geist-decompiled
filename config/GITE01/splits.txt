@@ -454,14 +454,14 @@ game/u_80120D98.cpp:
 	.text       start:0x80120D98 end:0x80125DE4
 
 game/u_80125DE4.cpp:
-	.text       start:0x80125DE4 end:0x80127D80
+	.text       start:0x80125DE4 end:0x80127274
 
 game/u_80127D80.cpp:
-	.text       start:0x80127D80 end:0x801289D0
+	.text       start:0x80127274 end:0x801289D0
 	.data       start:0x8039F6B0 end:0x8039F788
 	.sdata      start:0x804D2E38 end:0x804D2E40
 	.sbss       start:0x804D4CE0 end:0x804D4CE8
-	.sdata2     start:0x804D78B0 end:0x804D78C0
+	.sdata2     start:0x804D78A8 end:0x804D78C0
 
 game/u_801289D0.cpp:
 	.text       start:0x801289D0 end:0x80128EC8

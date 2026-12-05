@@ -668,7 +668,7 @@ config.libs = [
             Object(Matching, "game/u_8012071C.cpp", mw_version="GC/2.0"),  # stat table; only GC/2.0 matches its qsort comparators (STATUS G4)
             Object(NonMatching, "game/u_80120D98.cpp"),  # guess
             Object(NonMatching, "game/u_80125DE4.cpp"),  # guess
-            Object(NonMatching, "game/u_80127D80.cpp"),  # split from u_80127D80 (pools/descriptors)
+            Object(NonMatching, "game/u_80127D80.cpp"),  # split from u_80127D80 (pools/descriptors); starts 0x80127274
             Object(NonMatching, "game/u_801289D0.cpp"),  # split from u_80127D80 (pools/descriptors)
             Object(NonMatching, "game/u_80128EC8.cpp"),  # split from u_80127D80 (pools/descriptors)
             Object(NonMatching, "game/u_8012BC04.cpp"),  # split from u_80127D80 (pools/descriptors)

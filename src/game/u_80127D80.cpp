@@ -1,11 +1,13 @@
-// u_80127D80.cpp (0x80127D80-0x801289D0): bot spawn helpers ahead of the FearAIBot engine.
-// Names are descriptive guesses; the code is matched against the retail DOL.
+// u_80127D80.cpp (0x80127274-0x801289D0): global option get/set dispatcher and bot spawn helpers ahead of the
+// FearAIBot engine. Names are descriptive guesses; the code is matched against the retail DOL.
 //
 // Boundaries (2026-12-05, split of the old 0x80127D80-0x80136FE4 file into its retail units): own .data
-// 0x8039F6B0-0x8039F788 and .sdata2 1000.0f/int-to-float double at 0x804D78B0 (the next unit repeats the
-// double at 0x804D78C8). BotQuerySet stays here with its only caller fn_80128310. fn_80127274 in u_80125DE4
-// shares lbl_8039F6B0, lbl_804D2E38 and the .sdata2 pool that starts at 0x804D78A8 and calls fn_80127D80, so the
-// retail unit probably starts at 0x80127274 (not moved: needs a decision).
+// 0x8039F6B0-0x8039F788 (the option block), .sdata 0x804D2E38 and .sdata2 from 0x804D78A8 (the option dispatcher's
+// two float limits, then 1000.0f and the int-to-float double; the next unit repeats the double at 0x804D78C8).
+// The unit starts at 0x80127274 (Lead-approved move, 2026-12-05): fn_80127274 and the empty fn_80127D7C left the
+// pickup key file because fn_80127274 shares lbl_8039F6B0/lbl_804D2E38 with fn_80127D80, calls it, and its .sdata2
+// pool (0x804D78A8) runs straight into this unit's. The file keeps its name (as in a59256a: names are identifiers,
+// not boundaries). BotQuerySet stays here with its only caller fn_80128310.
 
 #include "game/string.h"
 #include "game/msg.h"
@@ -15,9 +17,359 @@ typedef unsigned short u16;
 typedef unsigned long u32;
 
 extern "C" int SendMsg(int to, int msg, void* data);                 // 0x800265D4
+extern "C" void fn_80127D80(int id);                                 // 0x80127D80, the "option changed" handler below
+
+// ---- Option blocks of the settings message below (names are descriptive guesses) ----
+// The 0x64-byte option block at 0x8039F6B0: 25 consecutive words, meanings unknown.
+struct KeyOptions {
+    int unk00;               // 0x00
+    int unk04;               // 0x04
+    int unk08;               // 0x08
+    int unk0C;               // 0x0c
+    int unk10;               // 0x10
+    int unk14;               // 0x14
+    int unk18;               // 0x18
+    int unk1C;               // 0x1c
+    int unk20;               // 0x20
+    int unk24;               // 0x24
+    int unk28;               // 0x28
+    int unk2C;               // 0x2c
+    int unk30;               // 0x30
+    int unk34;               // 0x34
+    int unk38;               // 0x38
+    int unk3C;               // 0x3c
+    int unk40;               // 0x40
+    int unk44;               // 0x44
+    int unk48;               // 0x48
+    int unk4C;               // 0x4c
+    int unk50;               // 0x50
+    int unk54;               // 0x54
+    int unk58;               // 0x58
+    int unk5C;               // 0x5c
+    int unk60;               // 0x60
+};
+
+// The 0x54-byte limit block at 0x8045E768; only +0x04 (float) and +0x0c (count) are used.
+struct KeyLimits {
+    char pad00[4];           // 0x00
+    float unk04;             // 0x04
+    char pad08[4];           // 0x08
+    int maxKeys;             // 0x0c
+    char pad10[0x44];        // 0x10
+};
+
+extern "C" KeyOptions lbl_8039F6B0;      // 0x8039F6B0
+extern "C" KeyLimits lbl_8045E768;       // 0x8045E768
+extern "C" int lbl_804D2E38;             // 0x804D2E38
+
+// One get/set request of the settings dispatcher: `id` names the option, `value` carries
+// the number (an int, or a float for the camera-distance option).
+union SettingValue {
+    int i;
+    float f;
+};
+
+struct SettingMsg {
+    int unk0;                // 0x0
+    int id;                  // 0x4
+    int unk8;                // 0x8
+    SettingValue value;      // 0xc
+};
+
+#define CLAMP(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
+
+// Global option get/set dispatcher. With `mode` 0 the value carried by `msg` is clamped
+// and stored into the global option block (then the change is announced with the option
+// id); otherwise the stored value is copied back into the message. Returns 1 when the
+// option id was recognised.
+extern "C" int fn_80127274(int mode, SettingMsg* msg) {
+    int handled = 0;
+    int maxKeys = lbl_8045E768.maxKeys;
+
+    switch (msg->id) {
+    case -0x16F4AEBB: {                  // 0xE90B5145
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk50 = CLAMP(v, 0, 1);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk50;
+        }
+        handled = 1;
+        break;
+    }
+    case -0x3E720AE8: {                  // 0xC18DF518
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk28 = CLAMP(v, -5, 5);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk28;
+        }
+        handled = 1;
+        break;
+    }
+    case -0x57781077: {                  // 0xA887EF89
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk04 = CLAMP(v, 0, 1);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk04;
+        }
+        handled = 1;
+        break;
+    }
+    case -0x65A561CD: {                  // 0x9A5A9E33
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk60 = CLAMP(v, 0, 1);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk60;
+        }
+        handled = 1;
+        break;
+    }
+    case -0x76907381: {                  // 0x896F8C7F
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk40 = CLAMP(v, 0, 1);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk40;
+        }
+        handled = 1;
+        break;
+    }
+    case -0x63CA6632: {                  // 0x9C3599CE
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk18 = CLAMP(v, 0, 1);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk18;
+        }
+        handled = 1;
+        break;
+    }
+    case -0x42123DB8: {                  // 0xBDEDC248
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk14 = CLAMP(v, 0, 1);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk14;
+        }
+        handled = 1;
+        break;
+    }
+    case -0x57063F12: {                  // 0xA8F9C0EE
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk08 = CLAMP(v, 5, 0x4B0);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk08;
+        }
+        handled = 1;
+        break;
+    }
+    case -0x2E25ED19: {                  // 0xD1DA12E7
+        if (mode == 0) {
+            float v = msg->value.f;
+            lbl_8045E768.unk04 = CLAMP(v, 5000.0f, 1200000.0f);
+        } else {
+            msg->value.f = lbl_8045E768.unk04;
+        }
+        handled = 1;
+        break;
+    }
+    case -0x3CAA1712: {                  // 0xC355E8EE
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk3C = CLAMP(v, 0, 1);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk3C;
+        }
+        handled = 1;
+        break;
+    }
+    case -0x3D6E4CD3: {                  // 0xC291B32D
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk1C = CLAMP(v, 0, 1);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk1C;
+        }
+        handled = 1;
+        break;
+    }
+    case -0x2E6637B6: {                  // 0xD199C84A
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk34 = CLAMP(v, 0, 1);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk34;
+        }
+        handled = 1;
+        break;
+    }
+    case -0x16FA55FE: {                  // 0xE905AA02
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk00 = CLAMP(v, 1, 0x32);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk00;
+        }
+        handled = 1;
+        break;
+    }
+    case -0x1D5CDB3C: {                  // 0xE2A324C4
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk44 = CLAMP(v, 0, 1);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk44;
+        }
+        handled = 1;
+        break;
+    }
+    case 0x0B55C799: {
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk5C = CLAMP(v, 1, 300);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk5C;
+        }
+        handled = 1;
+        break;
+    }
+    case -0x0402983E: {                  // 0xFBFD67C2
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk10 = CLAMP(v, 0, 1);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk10;
+        }
+        handled = 1;
+        break;
+    }
+    case -0x0F046D21: {                  // 0xF0FB92DF
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk58 = CLAMP(v, 1, 0x78);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk58;
+        }
+        handled = 1;
+        break;
+    }
+    case -0x167D1E20: {                  // 0xE982E1E0
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk4C = CLAMP(v, 0x400, 0x2000);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk4C;
+        }
+        handled = 1;
+        break;
+    }
+    case -0x06F9AC36: {                  // 0xF90653CA
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk24 = CLAMP(v, 1, 8);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk24;
+        }
+        handled = 1;
+        break;
+    }
+    case 0x02D7303A: {
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk48 = CLAMP(v, 1, maxKeys);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk48;
+        }
+        handled = 1;
+        break;
+    }
+    case 0x01512C7: {
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk2C = CLAMP(v, 0, 1);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk2C;
+        }
+        handled = 1;
+        break;
+    }
+    case 0x31809F6F: {
+        if (mode == 0) {
+            lbl_804D2E38 = msg->value.i;
+        } else {
+            msg->value.i = lbl_804D2E38;
+        }
+        handled = 1;
+        break;
+    }
+    case 0x1783A79C: {
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk30 = CLAMP(v, 0, 1);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk30;
+        }
+        handled = 1;
+        break;
+    }
+    case 0x0E1CEE7E: {
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk20 = CLAMP(v, 0, 1);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk20;
+        }
+        handled = 1;
+        break;
+    }
+    case 0x2D88B734: {
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk38 = CLAMP(v, 0, 1);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk38;
+        }
+        handled = 1;
+        break;
+    }
+    case 0x78F28F77: {
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk54 = CLAMP(v, 0, 1);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk54;
+        }
+        handled = 1;
+        break;
+    }
+    case 0x6E9F5FB8: {
+        if (mode == 0) {
+            int v = msg->value.i;
+            lbl_8039F6B0.unk0C = CLAMP(v, 0, 1);
+        } else {
+            msg->value.i = lbl_8039F6B0.unk0C;
+        }
+        handled = 1;
+        break;
+    }
+    }
+
+    if (handled != 0 && mode == 0) {
+        fn_80127D80(msg->id);
+    }
+    return handled;
+}
+
+// PickupKeyNoop: empty trailing function of the unit (retail is a bare `blr`).
+// u_80100EB0.cpp calls it under the placeholder name, so the symbol keeps it.
+extern "C" void fn_80127D7C() {
+}
 
 // TODO (not drafted yet, 0x590 bytes at 0x80127D80): game logic
-extern "C" void fn_80127D80();
 
 // TODO (not drafted yet, 0x620 bytes at 0x80128310): game logic
 extern "C" void fn_80128310();
