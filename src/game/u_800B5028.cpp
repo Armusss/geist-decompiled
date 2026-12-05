@@ -613,9 +613,8 @@ int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
 // Store a sight entry: refresh the entry whose actor/priority/flags triple
 // matches, otherwise take the first free slot of the 16-entry table. Returns 1
 // when the entry was stored, 0 when the table is full.
-// fn_800B42E0
-// fn_800B42E0
-extern "C" int fn_800B42E0(float value, float* pos, int actor, int priority, u32 flags);
+// fn_800B42E0 (float last: see u_800B1834)
+extern "C" int fn_800B42E0(float* pos, int actor, int priority, u32 flags, float value);
 
 
 

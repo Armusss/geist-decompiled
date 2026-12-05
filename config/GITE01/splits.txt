@@ -342,6 +342,9 @@ game/u_800E9418.cpp:
 
 game/u_800EB1B8.cpp:
 	.text       start:0x800EB1B8 end:0x800EBBB8
+	.rodata     start:0x80345108 end:0x80345110
+	.data       start:0x8039CC78 end:0x8039CCC8
+	.sbss       start:0x804D4A20 end:0x804D4A28
 
 game/u_800EBBB8.cpp:
 	.text       start:0x800EBBB8 end:0x800ED6C0
@@ -1547,6 +1550,8 @@ game/u_802CBB44.cpp:
 
 game/u_802CED5C.cpp:
 	.text       start:0x802CED5C end:0x802D1D7C
+	.rodata     start:0x8034C118 end:0x8034C178
+	.sdata2     start:0x804DB010 end:0x804DB070
 
 game/u_802D1D7C.cpp:
 	.text       start:0x802D1D7C end:0x802D221C

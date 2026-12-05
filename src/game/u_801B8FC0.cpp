@@ -571,7 +571,7 @@ extern "C" int fn_801B98E4(Actor* actor) {
 
 extern "C" int fn_801B998C(Actor* actor) {
     HostBeh* b;
-    if (!actor) {
+    if (actor == 0) {
         return 0;
     }
     b = actor->beh;
@@ -599,7 +599,7 @@ extern "C" int fn_801B99A8(Actor* actor) {
         fn_800FC764(OwnerId(actor), 0);
     } else {
         actor->flags914 = 0xE0000000;
-        actor->flags914 |= (int)(100.0f * (0.5f * fabsf(fn_800A1394(0.125f * b->f1C)) + 0.35f));
+        actor->flags914 |= (int)(100.0f * (fabsf(fn_800A1394(b->f1C / 8.0f)) / 2.0f + 0.35f));
     }
     return b->state;
 }
