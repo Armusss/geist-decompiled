@@ -148,8 +148,17 @@ def flit(bits):
     if bits == 0x80000000: return '-0.0f'
     for p in range(1, 10):
         s = '%.*g' % (p, v)
-        if struct.unpack('>I', struct.pack('>f', float(s)))[0] == bits: break
+        try:
+            if struct.unpack('>I', struct.pack('>f', float(s)))[0] == bits: break
+        except OverflowError:   # rounding past FLT_MAX: try more digits
+            continue
+    else:
+        return None             # no float literal gives these bits: callers fall back to a hex word
     s = repr(float(s))
+    try:
+        if struct.unpack('>I', struct.pack('>f', float(s)))[0] != bits: return None
+    except OverflowError:
+        return None
     return s + 'f'
 
 def dlit(b8):
@@ -354,7 +363,7 @@ class Ctx:
                 if esz == 8 and b[:4] == b'\x43\x30\x00\x00':
                     kind = 'int' if b[4] == 0x80 else 'unsigned int'
                     return [f'// {sym.name} = 0x{b[:8].hex().upper()}: {kind}->float conversion constant (compiler emits it; write nothing)']
-                v = flit(int.from_bytes(b[:4], 'big')) if esz == 4 else dlit(b[:8])
+                v = (flit(int.from_bytes(b[:4], 'big')) or '0x%08X' % int.from_bytes(b[:4], 'big')) if esz == 4 else dlit(b[:8])
                 return [f'// {sym.name}: pool literal {v}' + (' (double)' if esz == 8 else '') +
                         ('' if len(b) == esz else f' + 0x{len(b) - esz:X} padding') + ': write it in code (pool order = first use)']
         if sym.name in layout:
@@ -369,7 +378,7 @@ class Ctx:
         if sym.data in ('float', 'double') and sym.addr not in s.relocs:
             esz = 4 if sym.data == 'float' else 8
             if len(b) > esz and not any(b[esz:]):
-                v = flit(int.from_bytes(b[:4], 'big')) if esz == 4 else dlit(b[:esz])
+                v = (flit(int.from_bytes(b[:4], 'big')) or '0x%08X' % int.from_bytes(b[:4], 'big')) if esz == 4 else dlit(b[:esz])
                 return [f'{st}{cst}{sym.data} {sym.name} = {v};  // + 0x{len(b) - esz:X} padding in the symbol (check symbols.txt size)']
         # scalars and plain arrays
         k = {'float': 'f', 'double': 'd', 'byte': 'u', '2byte': 'u', '4byte': 'u'}.get(sym.data, '?')
