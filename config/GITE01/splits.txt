@@ -695,6 +695,11 @@ game/u_80187108.cpp:
 
 game/u_80187370.cpp:
 	.text       start:0x80187370 end:0x8018B31C
+	.data       start:0x803A8800 end:0x803A8F08
+	.bss        start:0x80495890 end:0x804958D0
+	.sdata      start:0x804D3050 end:0x804D3058
+	.sbss       start:0x804D50E0 end:0x804D50F0
+	.sdata2     start:0x804D8418 end:0x804D8440
 
 game/u_8018B31C.cpp:
 	.text       start:0x8018B31C end:0x8018C2F8
