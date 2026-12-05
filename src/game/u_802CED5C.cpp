@@ -66,7 +66,7 @@ struct RingObj {
     unsigned long handle;                      // 0x38
     char pad3C[0x10];
     unsigned long flags4C;                     // 0x4C
-    char pad50[0x18];
+    int box[6];                                // 0x50
     float f68;                                 // 0x68 radius start
     float f6C;                                 // 0x6C radius end
     float f70;                                 // 0x70 grow time
@@ -667,6 +667,146 @@ int fn_802CFEA4(void* data) {
         }
     }
     return 0;
+}
+
+extern int lbl_804D3C40;
+extern int lbl_804D3C44;
+extern int lbl_804D57E4;
+extern float lbl_804D3C48;
+extern float lbl_804D3C4C;
+extern float lbl_804D3C50;
+extern float lbl_804D3C54;
+extern float lbl_804D3C58;
+extern float lbl_804D3C5C;
+extern float lbl_804D3C60;
+extern float lbl_804D3C64;
+extern float lbl_804D3C68;
+extern float lbl_804D3C6C;
+extern float lbl_804D3C70;
+extern float lbl_804D3C74;
+extern float lbl_804D3C78;
+extern float lbl_804D3C7C;
+extern float lbl_804D3C80;
+extern float lbl_804D3C84;
+int AssetFind(unsigned long a, unsigned long b);
+int ActorCount();
+RingPlayer* ActorGet(int i);
+void ActorFn8002378C(Actor* a, int b, int c, int d, int e, int f, int g);
+void ActorFn800231A8(Actor* a);
+
+// Spawns a ring, registers it in the global ring list and returns its handle; every player is then given
+// blur and rumble settings by distance (unless the ring is a ray ring).
+extern "C" int fn_802D1640(float rStart, float rEnd, float f84, float growTime, float delay, float width,
+                           float spin, float rise, HitSource* owner, Vec3* pos, unsigned long hash,
+                           unsigned long mask, int flag, float low, float high, float fB4) {
+    RingObj* o;
+    Placement place;
+    int aim[3];
+    Vec3 aimF;
+    Vec3 euler;
+    Vec3 d;
+    int h;
+    int rz;
+    int i;
+
+    if (owner == 0 || pos == 0) {
+        return -1;
+    }
+    o = (RingObj*)VAlloc(0xD0);
+    if (o == 0) {
+        return -1;
+    }
+    lbl_804D57E4++;
+    if (lbl_804D57E4 > 0xFFFFFF) {
+        lbl_804D57E4 = 1;
+    }
+    if (width > 1.1920929e-07f && lbl_804D3C3C == -1) {
+        lbl_804D3C3C = AssetFind(0xF2E2BEB8, 0x35E0C459);
+        lbl_804D3C40 = AssetFind(0xF2E2BEB8, 0x92373E14);
+    } else if (width <= 1.1920929e-07f && lbl_804D3C44 == -1) {
+        lbl_804D3C44 = AssetFind(0xF2E2BEB8, 0x4A9BE9A9);
+    }
+    place = owner->place;
+    rz = 100;
+    place.pos.x = (int)pos->x;
+    place.pos.y = (int)pos->y;
+    place.pos.z = (int)pos->z;
+    h = (int)(0.5f * width);
+    if (h > 100) {
+        rz = h;
+    }
+    o->box[4] = o->box[3] = (int)rEnd;
+    o->box[5] = rz;
+    o->box[0] = -o->box[3];
+    o->box[1] = -o->box[4];
+    o->box[2] = -o->box[5];
+    ActorFn8002378C((Actor*)o, (lbl_804D57E4 & 0xFFFFFF) | 0x1A000000, (int)&place, (int)fn_802CFC54,
+                    (int)&o->box, (int)&o->box, 0);
+    ActorFn800231A8((Actor*)o);
+    o->flags4C = 0x44;
+    if (width > 1.1920929e-07f) {
+        o->flags4C |= 8;
+    }
+    *(RingObj**)lbl_804D57E0->Insert((char*)(lbl_804D57E0->mUnk0C + lbl_804D57E0->mLength), 4) = o;
+    o->f7C = rStart;
+    o->f68 = rStart;
+    o->f6C = rEnd;
+    o->f70 = growTime;
+    o->i80 = hash;
+    o->f84 = f84;
+    o->mask8C = mask;
+    o->i88 = owner->handle;
+    o->f74 = (o->f6C - o->f68) / o->f70;
+    o->f78 = delay;
+    o->f9C = width;
+    o->blur = -1;
+    o->flags90 = 0;
+    o->fBC = 0.0f;
+    o->fC0 = -1.0f;
+    o->fC4 = -1.0f;
+    o->fC8 = -1.0f;
+    o->fB4 = fB4;
+    o->fA4 = spin;
+    o->fA8 = rise;
+    o->fAC = low;
+    o->fB0 = high;
+    if (flag != 0) {
+        o->flags90 |= 1;
+    }
+    ActorAim(aim, (Actor*)o, 1);
+    aimF.x = aim[0];
+    aimF.y = aim[1];
+    aimF.z = aim[2];
+    fn_8016D440(&euler, &aimF);
+    if (!(o->flags90 & 1)) {
+        for (i = 0; i < ActorCount(); i++) {
+            RingPlayer* pl = ActorGet(i);
+            float t;
+            d.x = pl->pos.x - pos->x;
+            d.y = pl->pos.y - pos->y;
+            d.z = pl->pos.z - pos->z;
+            t = 1.0f - (fn_800E1020(&d) - lbl_804D3C48) / (lbl_804D3C4C - lbl_804D3C48);
+            if (t < 0.0f) {
+                t = 0.0f;
+            } else if (t > 1.0f) {
+                t = 1.0f;
+            }
+            {
+                int s0 = LerpInt(lbl_804D3C50, lbl_804D3C54, t);
+                int s1 = LerpInt(lbl_804D3C58, lbl_804D3C5C, t);
+                fn_800C5E00(pl->i248, 1, s0, s1, 0);
+            }
+            {
+                int p0 = LerpInt(lbl_804D3C60, lbl_804D3C64, t);
+                int p1 = LerpInt(lbl_804D3C68, lbl_804D3C6C, t);
+                int p2 = LerpInt(lbl_804D3C70, lbl_804D3C74, t);
+                int p3 = LerpInt(lbl_804D3C78, lbl_804D3C7C, t);
+                int p4 = LerpInt(lbl_804D3C80, lbl_804D3C84, t);
+                fn_800E1C04(pl->i58C, 3, p0, p1, p3, p2, p4);
+            }
+        }
+    }
+    return o->handle;
 }
 
 // The weak list-class helpers (4-byte pointer elements) emitted after the file's own functions.
