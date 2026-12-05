@@ -281,11 +281,11 @@ int Fn800F7F5C(int a, int b, int c, int d, void* e, float f);
 extern "C" int fn_80175EFC(int v);
 extern "C" void fn_80155A84(void* a, void* b, int c);
 extern "C" int fn_800A1BC8(int a, int b, int c, int d, int e);
-void fn_8008F230(int anim, int a, float f, int b);
-void fn_8008F378(int anim);
-void fn_8008F4E8(int anim, int a);
-void fn_8008F4EC(int anim, int a);
-void fn_80090974(int anim, int a, int h, int b, int (*cb)(int, Actor*), Actor* owner, float f);
+extern "C" void fn_8008F230(int anim, int a, float f, int b);
+extern "C" void fn_8008F378(int anim);
+extern "C" void fn_8008F4E8(int anim, int a);
+extern "C" void fn_8008F4EC(int anim, int a);
+extern "C" void fn_80090974(int anim, int a, int h, int b, int (*cb)(int, Actor*), Actor* owner, float f);
 int HasCondition(void* conditions, int id);
 extern "C" void* fn_800A384C(void* t);
 extern "C" int fn_800498D0(Actor* a);
@@ -399,8 +399,8 @@ extern "C" int fn_800E0DBC(void* v);
 
 extern HostState gFassveStates[];
 void RangeResetFields(void* p);
-int fn_80212730(int handle);
-void fn_8008DE4C(int anim, int a, int b, int c);
+extern "C" int fn_80212730(int handle);
+extern "C" void fn_8008DE4C(int anim, int a, int b, int c);
 int ConditionSetBit(void* cond, int bit, int set);
 
 inline void HostEnterState(Actor* actor, int bone = 0) {
@@ -522,9 +522,10 @@ extern "C" int fn_801B916C(int msg, Actor* actor) {
 
 extern HostState gFassveStates[];
 void RangeResetFields(void* p);
-int fn_80212730(int handle);
-void fn_8008DE4C(int anim, int a, int b, int c);
-int OwnerId(Actor* o);
+extern "C" int fn_80212730(int handle);
+extern "C" void fn_8008DE4C(int anim, int a, int b, int c);
+struct Owner;
+int OwnerId(Owner* o);
 extern "C" int fn_800B42E0(float* pos, int actor, int priority, u32 flags, float value);
 extern "C" float fn_800A1394(float x);
 void MineSetFlagByOwner(int owner, int flag);
@@ -644,7 +645,7 @@ extern "C" int fn_801B96B0(Actor* actor) {
     float t = b->f1C - actor->f138;
     b->f1C = t;
     if (t <= 0.0f) {
-        fn_800FC764(OwnerId(actor), 0);
+        fn_800FC764(OwnerId((Owner*)actor), 0);
     }
     return b->state;
 }
@@ -738,7 +739,7 @@ extern "C" int fn_801B99A8(Actor* actor) {
         actor->flags914 = 0;
         ConditionSetBit(actor->conditions, 0x46, 1);
         MineSetFlagByOwner(actor->handle, 1);
-        fn_800FC764(OwnerId(actor), 0);
+        fn_800FC764(OwnerId((Owner*)actor), 0);
     } else {
         actor->flags914 = 0xE0000000;
         actor->flags914 |= (int)(100.0f * (fabsf(fn_800A1394(b->f1C / 8.0f)) / 2.0f + 0.35f));
@@ -783,7 +784,7 @@ extern "C" int fn_801B9C04(Actor* actor) {
     HostBeh* b = actor->beh;
     b->state = 1;
     b->next = 1;
-    if (GfxOwnerBrightness(OwnerId(actor)) <= 0.0f) {
+    if (GfxOwnerBrightness(OwnerId((Owner*)actor)) <= 0.0f) {
         HostEnterState(actor, rand() % 2);
     } else {
         HostEnterState(actor, rand() % 2 + 2);
@@ -799,7 +800,7 @@ extern "C" int fn_801B9F5C(Actor* actor) {
     HostBeh* b = actor->beh;
     b->state = 0;
     b->next = 1;
-    if (GfxOwnerBrightness(OwnerId(actor)) <= 0.0f) {
+    if (GfxOwnerBrightness(OwnerId((Owner*)actor)) <= 0.0f) {
         HostEnterState(actor, 0);
     } else {
         HostEnterState(actor, 1);
@@ -996,7 +997,7 @@ extern "C" int fn_801BB4D8(Actor* actor) {
 }
 
 void PlacementToMatrix(Mtx34* m, PlaceF* p);
-void SplineQuatRotateRamp(float f, PoseRec* pose, int a, int b, u32 id);
+void SplineQuatRotateRamp(float f, float* pose, int a, int b, u32 id);
 void ActorGetMatrix(Mtx34* m, Actor* a);
 void BoneGetMatrix(Mtx34* m, void* bone);
 void MtxGetEuler(Vec3* rot, Mtx34* m);
@@ -1041,7 +1042,7 @@ extern "C" void fn_801BB69C(Actor* actor) {
         HasCondition(actor->conditions, 11) == 0) {
         bone1 = ModelFindBone(actor->model2, AssetFind(0xF1754BF2, 0x922BF04E));
         bone2 = ModelFindBone(actor->model2, AssetFind(0xF1754BF2, 0x21C5E0));
-        SplineQuatRotateRamp(actor->rot.x, actor->pose, bone1, bone2, actor->animSet->id);
+        SplineQuatRotateRamp(actor->rot.x, (float*)actor->pose, bone1, bone2, actor->animSet->id);
     }
     if (!HasCondition(actor->conditions, 13) && !HasCondition(actor->conditions, 12)) {
         actor->rot.x = ClampMotion(actor->rot.x, actor->animSet->lim);
@@ -1369,7 +1370,7 @@ extern "C" int fn_801BBE28(int msg, MsgHost* m) {
             MineSlotsNotifyEither(a->handle);
             QueryGet(&v, 0x4B000000, 0x1512C7);
             if (v != 0) {
-                StatSet(0x7BFB940D, 3, OwnerId(a) & 0xFFFFFF, 0.0f);
+                StatSet(0x7BFB940D, 3, OwnerId((Owner*)a) & 0xFFFFFF, 0.0f);
             }
             if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
                 SendC14(0x53000000, 5, a->handle, 0xEB4A0875);
@@ -1425,7 +1426,7 @@ extern "C" int fn_801BBE28(int msg, MsgHost* m) {
             return 0;
         }
     case 0x407:
-        if (fn_800C5210(OwnerId(a), msg, data) != 0) {
+        if (fn_800C5210(OwnerId((Owner*)a), msg, data) != 0) {
             return 1;
         }
         if (MemFlagIsSet(a->conditions, 10) != 0) {
@@ -1443,7 +1444,7 @@ extern "C" int fn_801BBE28(int msg, MsgHost* m) {
             if (a->f904 > 0.0f) {
                 if (a->f924 == 0) {
                     u32 who = m->unk08;
-                    int id = OwnerId(a);
+                    int id = OwnerId((Owner*)a);
 
                     ok = (b->f14 == -1) ? 0 : SendC14(b->f14, who, id, 0x44A2E959);
                 } else {
@@ -1462,10 +1463,10 @@ extern "C" int fn_801BBE28(int msg, MsgHost* m) {
                 int v;
                 QueryGet(&v, 0x4B000000, 0x1512C7);
                 if (v != 0) {
-                    StatSet(0x7BFB940D, 3, OwnerId(a) & 0xFFFFFF, 0.0f);
+                    StatSet(0x7BFB940D, 3, OwnerId((Owner*)a) & 0xFFFFFF, 0.0f);
                 }
                 QuerySetFloat(b->target, 0x2B4784C0, 0.0f);
-                fn_800FC764(OwnerId(a), 0);
+                fn_800FC764(OwnerId((Owner*)a), 0);
                 return 1;
             }
             if (HasCondition(a->conditions, 12) != 0) {
@@ -1504,10 +1505,10 @@ extern "C" int fn_801BBE28(int msg, MsgHost* m) {
         return 0;
     case 0x40A: {
         q.actor = a;
-        q.ownerId = OwnerId(a);
+        q.ownerId = OwnerId((Owner*)a);
         m->actor->msgFn(0x400, &q);
         u32 h = StrHash("QUERY", m->unk08);
-        if (ActorPlayAnim(OwnerId(a), h, m->unk04) != 0) {
+        if (ActorPlayAnim(OwnerId((Owner*)a), h, m->unk04) != 0) {
             m->key = 0;
             return 1;
         }
