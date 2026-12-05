@@ -6,15 +6,19 @@
 typedef unsigned long u32;
 typedef unsigned char u8;
 #include "game/string.h"
+#include "game/bufarray.h"
 
 
-extern Buffer* lbl_804D4A20;
 void* VAlloc(int size);
 int GameEvent(int a, int b);                        // 0x8007EA84
-int fn_800F7994(int a, u32 b);
 int Fn800F8A98(u32 hash);
+extern "C" {
+int fn_800F7994(int a, u32 b);
+float fn_800F7920(int a, u32 b);
+u32 fn_800F8AF4(int id);
+}
 
-void fn_800EB1B8(int self, int mode) {
+extern "C" void fn_800EB1B8(int self, int mode) {
     int ev;
     if (mode == 0) {
         ev = GameEvent(0xC0A77187, fn_800F7994(self, 0x7395AD8C));
@@ -22,15 +26,6 @@ void fn_800EB1B8(int self, int mode) {
         ev = GameEvent(0xC0A77187, fn_800F7994(self, 0x9DBCFB35));
     }
     Fn800F8A98(ev);
-}
-
-class EffectTypeListBase : public Buffer {
-public:
-    virtual ~EffectTypeListBase();
-};
-
-EffectTypeListBase::~EffectTypeListBase() {
-    Free();
 }
 
 struct EffectTypeDef {
@@ -84,10 +79,11 @@ struct EffectTypeDef {
     int fBC;  // 0xBC
 };
 
-float fn_800F7920(int a, u32 b);
-u32 fn_800F8AF4(int id);
+typedef BufferArray<EffectTypeDef*> EffectTypeList;
+EffectTypeList* lbl_804D4A20;
 
-EffectTypeDef* fn_800EB21C(int handle) {
+
+extern "C" EffectTypeDef* fn_800EB21C(int handle) {
     EffectTypeDef* def = 0;
     int ev;
     u32 key = fn_800F8AF4(handle);
@@ -161,7 +157,7 @@ EffectTypeDef* fn_800EB21C(int handle) {
     return def;
 }
 
-void fn_800EB744(void) {
+extern "C" void fn_800EB744(void) {
     if (lbl_804D4A20 != 0) {
         char* p;
         while ((p = lbl_804D4A20->mUnk0C) != p + lbl_804D4A20->mLength) {
@@ -173,7 +169,18 @@ void fn_800EB744(void) {
     }
 }
 
-struct EffectKind;
+// An effect type record as u_800F77F8 reads it (0x2C bytes; the registry's own "NULL" type fills only the name).
+struct EffectKind {
+    const char* name;       // 0x00
+    u32 hash;               // 0x04
+    u8 pad08[0x14 - 0x08];
+    void* create;           // 0x14
+    void* destroy;          // 0x18
+    void* update;           // 0x1C
+    void* message;          // 0x20
+    u8 pad24[4];
+    void* onAdd;            // 0x28
+};
 void EffectKindRegister(EffectKind* kind);
 extern EffectKind gAshBulletType;
 extern EffectKind gAugType;
@@ -205,7 +212,6 @@ extern EffectKind gStatueAmmoType;
 extern EffectKind gStatueBeamType;
 extern EffectKind gTentacleSpitType;
 extern EffectKind gToolType;
-extern EffectKind lbl_8039CC78;
 extern EffectKind lbl_8039F664;
 extern EffectKind lbl_8039FED0;
 extern EffectKind lbl_8039FFD0;
@@ -224,8 +230,11 @@ extern EffectKind lbl_803BD224;
 extern EffectKind lbl_803C0310;
 extern EffectKind lbl_803C49F0;
 
-void fn_800EB834(void) {
-    EffectKindRegister(&lbl_8039CC78);
+// The "NULL" effect type (0x8039CC78): no handlers.
+EffectKind gNullEffectType = {"NULL"};
+
+extern "C" void fn_800EB834(void) {
+    EffectKindRegister(&gNullEffectType);
     EffectKindRegister(&gPistolType);
     EffectKindRegister(&gAugType);
     EffectKindRegister(&gOverUnderType);
@@ -274,34 +283,6 @@ void fn_800EB834(void) {
     EffectKindRegister(&gStatueAmmoType);
     EffectKindRegister(&gDamageAreaType);
     if (lbl_804D4A20 == 0) {
-        lbl_804D4A20 = new EffectTypeListBase;
-    }
-}
-
-void EffectTypeArrayClear(void* begin, void* end);
-void EffectTypeArrayNop(void* begin, void* end);
-
-void EffectTypeArrayConstruct(void* self, void* begin, u32 size) {
-    ((ScreenEffectBuffer*)self)->ScreenEffectBuffer::Commit((int)begin, size);
-    EffectTypeArrayClear(begin, (u8*)begin + (size & ~3u));
-}
-
-void EffectTypeArrayDestruct(void* self, void* begin, u32 size) {
-    u32 start = (u32)begin;
-    EffectTypeArrayNop((void*)start, (void*)(start + (size & ~3u)));
-    ((ScreenEffectBuffer*)self)->ScreenEffectBuffer::Append((unsigned char*)begin, size);
-}
-
-int EffectTypeElementSize(void) {
-    return 4;
-}
-
-void EffectTypeArrayClear(void* begin, void* end) {
-    for (u32* p = (u32*)begin; p < (u32*)end; p++) {
-    }
-}
-
-void EffectTypeArrayNop(void* begin, void* end) {
-    for (u32* p = (u32*)begin; p < (u32*)end; p++) {
+        lbl_804D4A20 = new EffectTypeList;
     }
 }
