@@ -11,10 +11,6 @@
 
 #include "game/string.h"
 
-// File-level auto_inline off (evidence carried over from u_80022B10): without it ActorSetOwnerLayer is inlined
-// into ActorFn800231A8 and ActorUnlinkOwnerObjects into ActorAttachOwnerObjects; every function matched
-// earlier in the file matches either way.
-#pragma auto_inline off
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -131,6 +127,84 @@ void fn_8016D920(Vec3* out, Box* box, int corner);  // corner of a box
 void ActorGetMatrix(Mtx34* out, Actor* actor);
 void LinkInfoInit(void* p);
 int ModelBoneHitBox(int a, int b, int c, int d);
+
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
+// Editor choice lists (unused by the game code; only their strings remain in the pool).
+static const char* sOutsideModeNames[] = {
+    "Never",
+    "When Outside the Database",
+    "Always",
+};
+static const char* sMaterialNames[] = {
+    "With material", "No material", "Metal",  "Wood",   "Heavy Metal", "Metal Grate", "Rock",
+    "Gravel",        "Dirt",        "Mud",    "Carpet", "Ice",         "Snow",        "Flesh",
+    "Cloth",         "Leaves",      "Sand",   "Neon",   "Fire",        "Human Blood", "Alien Blood",
+};
+
+// Names of the database object types, by type id (.data 0x80393D04; not read by the game code).
+const char* gDbObjectTypeNames[] = {
+    "Default",
+    "Foo",
+    "Player",
+    "AI Waypoint",
+    "NOT USED",
+    "NOT USED",
+    "Volume Model",
+    "Environment",
+    "Environment Map",
+    "Camera",
+    "TriggerBox",
+    "Rail",
+    "Light",
+    "NOT USED",
+    "NOT USED",
+    "Audio Launch",
+    "Reverb Box",
+    "AI Neo Path",
+    "AI Neo Area",
+    "AI Neo Agent",
+    "Particle2 Emitter",
+    "Simple Camera",
+    "Head Camera",
+    "Dexter Robot",
+    "Possession Camera",
+    "Splat",
+    "Shockwave",
+};
+
+extern int lbl_803DBF7C[0x400];          // per-room G number (shown on the "Loaded Rooms" page)
+extern u32 lbl_803DCF7C[0x400 / 32];     // bitset of visible rooms
+extern "C" void fn_8001C23C(u32* bits, int n, Vec3* pos);   // marks the room around a position
+extern "C" void* fn_800C6448(void);
+void ScreenPrintf(const char* fmt, ...);
+
+// RoomsPrintLoaded: the "Loaded Rooms" debug page: every loaded room by name and G number, '+' marking the
+// room(s) around the camera. Only its auto-inlined copy in fn_80020414 is in the DOL (the out-of-line copy
+// is dead-stripped by the linker); its strings are the first code strings of the pool, before the "\n" of
+// fn_8001D258 and the "DbRoom.c" of fn_80020280, which is why it is defined this early.
+static void RoomsPrintLoaded(void) {
+    u32 bits[0x400 / 32];
+    int i;
+
+    fn_8001C23C(bits, 0x400, (Vec3*)((char*)fn_800C6448() + 0x24));
+    ScreenPrintf("\nLoaded Rooms\n");
+    ScreenPrintf("==================\n");
+    for (i = 1; i < lbl_804D41D0; i++) {
+        if (lbl_803DCF7C[i / 32] & (1 << (i & 31))) {
+            if (bits[i / 32] & (1 << (i & 31))) {
+                ScreenPrintf("+");
+            } else {
+                ScreenPrintf(" ");
+            }
+            ScreenPrintf("    %s (G-%d),\n", lbl_804D41D4[i].name, lbl_803DBF7C[i]);
+        }
+    }
+    ScreenPrintf("\n");
+}
 
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
@@ -422,9 +496,7 @@ extern int lbl_804D4238;
 extern int lbl_804D423C;
 extern int lbl_804D4240;
 extern int lbl_804D4244;
-extern u32 lbl_803DCF7C[0x400 / 32];   // bitset of visible rooms
 
-extern "C" void fn_8001C23C(u32* bits, int n, Vec3* pos);   // marks the room around a position
 extern "C" {
 void fn_8001C6F4(void* dst, void* src, int n);
 int fn_8001D89C(void);
@@ -432,7 +504,6 @@ void fn_80012F78(void);
 void fn_8003CF98(void);
 void fn_8002FB90(void);
 void fn_80093180(void);
-void* fn_800C6448(void);
 }
 void BitClear(u32* bits, int n);
 void BitsetClear(void* bits, int n);
@@ -602,8 +673,7 @@ extern void* lbl_804D4264;
 extern void* lbl_804D420C;
 extern void* lbl_804D4210;
 
-// Frees the room database's tables. Matches except the "DbRoom.c" pool offset (+0x249 in retail: the
-// file's .rodata pool is not in place yet).
+// Frees the room database's tables.
 extern "C" void fn_80020280(void) {
     if (lbl_804D41EC != 0) {
         MemFree(lbl_804D41EC, "DbRoom.c", 3153);
@@ -633,6 +703,72 @@ extern "C" void fn_80020280(void) {
         MemFree(lbl_804D4210, "DbRoom.c", 3183);
     }
     lbl_804D4210 = 0;
+}
+
+extern int lbl_804D4218;   // debug toggle flipped by the pad
+extern int lbl_804D421C;   // "Loaded Rooms" page on
+extern int lbl_804D4224;
+extern "C" int fn_800059D0(int button);
+extern "C" void fn_800094D8(int a, int b);
+extern "C" void fn_8001BC84(void);
+void ModelPhysicsReset(int a, int b);
+void TurfReleaseFinished(void);
+void StreamSlotsRelease(void);
+
+static void RoomsReleaseUnloaded(void) {
+    u32 bits[0x400 / 32];
+
+    BitClear(bits, 0x400);
+    fn_8001C6F4(lbl_803DCF7C, bits, 0x400);
+    TurfReleaseFinished();
+    fn_8003CF98();
+    TextureFlushReleases();
+    StreamSlotsRelease();
+    fn_80093180();
+    BitsetClear(lbl_803DCF7C, 0x400);
+    lbl_804D425C = 0;
+}
+
+// RoomsUpdate: per-frame room work: debug pad keys, the current room, the "Loaded Rooms" page and the
+// release of what the rooms that are no longer loaded held.
+extern "C" int fn_80020414(void) {
+    if (fn_800059D0(0) == 1) {
+        if (lbl_804D4218 != 0) {
+            lbl_804D4218 = 0;
+        } else {
+            lbl_804D4218 = 1;
+        }
+    }
+    if (fn_800059D0(0) == 1) {
+        fn_800094D8(1, -1);
+    }
+    if (fn_800059D0(0) == 1) {
+        fn_800094D8(0, -1);
+    }
+    if (fn_800059D0(0) == 1) {
+        fn_800094D8(4, -1);
+    }
+    if (fn_800059D0(0) == 1) {
+        ModelPhysicsReset(0, -1);
+    }
+    RoomsSelectCurrent();
+    if (lbl_804D4258 != 0) {
+        lbl_804D425C = 0;
+    } else {
+        if (lbl_804D421C != 0) {
+            if (lbl_804D4224 != 0) {
+                goto done;
+            }
+            RoomsPrintLoaded();
+        }
+        if (lbl_804D425C != 0) {
+            RoomsReleaseUnloaded();
+        }
+        fn_8001C4B4();
+        fn_8001BC84();
+    }
+done:
+    return 1;
 }
 
 // The first word of an actor handle's top byte is its kind.
@@ -702,7 +838,6 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
 // TODO (not drafted yet, 0x2BC bytes at 0x8001F45C): fn_8001F45C
 // TODO (not drafted yet, 0x210 bytes at 0x8001F718): fn_8001F718
 // TODO (not drafted yet, 0x8BC bytes at 0x8001F928): fn_8001F928
-// TODO (not drafted yet, 0x280 bytes at 0x80020414): fn_80020414
 // TODO (not drafted yet, 0x1FC bytes at 0x80020694): fn_80020694
 // TODO (not drafted yet, 0x6C8 bytes at 0x80020890): fn_80020890
 // TODO (not drafted yet, 0x32C bytes at 0x80020F58): fn_80020F58
@@ -717,6 +852,10 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
 
 // ---------------------------------------------------------------------------
 // Actors in rooms (0x80022B10-0x8002388C).
+
+// auto_inline off from here on (evidence carried over from u_80022B10, whose file started here): without it
+// ActorSetOwnerLayer is inlined into ActorFn800231A8 and ActorUnlinkOwnerObjects into ActorAttachOwnerObjects.
+#pragma auto_inline off
 
 // Message block sent to an actor when its visibility changes.
 struct ActorVisMsg {
