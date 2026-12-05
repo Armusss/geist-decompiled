@@ -2097,47 +2097,43 @@ extern "C" int fn_80178D54(void* ownerArg, void* behArg, int msg) {
 // the state and runs the new state's enter callback. Returns 1
 // (address 0x80178FA0).
 extern "C" int fn_80178FA0(void* ownerArg, void* behArg) {
-    GunAimOwner80178D54* owner = (GunAimOwner80178D54*)ownerArg;
-    GunAimBeh80178D54* beh;
-    GunAimBlock80178D54* block;
-    GunAimStateEntry80178D54* entry;
+    GunAimOwner80178D54* o;
+    GunAimBeh80178D54* b;
+    GunAimBlock80178D54* d;
 
-    if (behArg == 0) {
+    if (!behArg) {
         return 0;
     }
-    beh = (GunAimBeh80178D54*)behArg;
-    block = beh->block;
-    if (HasCondition(owner->conditions, 9) != 0 ||
-        HasCondition(owner->conditions, 10) != 0 ||
-        HasCondition(owner->conditions, 11) != 0) {
-        if (block->effect != -1) {
-            fn_80027690(block->effect);
-            block->effect = -1;
+    o = (GunAimOwner80178D54*)ownerArg;
+    b = (GunAimBeh80178D54*)behArg;
+    d = b->block;
+    if (HasCondition(o->conditions, 9) || HasCondition(o->conditions, 10) ||
+        HasCondition(o->conditions, 11)) {
+        if (d->effect != -1) {
+            fn_80027690(d->effect);
+            d->effect = -1;
         }
-        ModelNodeSetup(owner->fieldCC, owner->fieldE4, 0, 1);
-        block->flags = 0;
-        block->time = 0.0f;
-        BehReset(behArg);
-        BehDone(behArg);
+        ModelNodeSetup(o->fieldCC, o->fieldE4, 0, 1);
+        d->flags = 0;
+        d->time = 0.0f;
+        BehReset(b);
+        BehDone(b);
     } else {
-        entry = &lbl_803A8200[block->state];
-        if (entry->update != 0) {
-            entry->update(ownerArg, behArg);
+        if (lbl_803A8200[d->state].update) {
+            lbl_803A8200[d->state].update(ownerArg, behArg);
         }
-        if (block->time >= 0.0f) {
-            beh->flags &= ~4;
-            block->time = block->time - owner->field138;
+        if (d->time >= 0.0f) {
+            b->flags &= ~4;
+            d->time = d->time - o->field138;
         }
-        if (block->next != block->state) {
-            entry = &lbl_803A8200[block->state];
-            if (entry->change != 0) {
-                entry->change(ownerArg, behArg);
+        if (d->next != d->state) {
+            if (lbl_803A8200[d->state].change) {
+                lbl_803A8200[d->state].change(ownerArg, behArg);
             }
-            block->state = block->next;
-            beh->field10 = block->next;
-            entry = &lbl_803A8200[block->state];
-            if (entry->enter != 0) {
-                entry->enter(ownerArg, behArg);
+            d->state = d->next;
+            b->field10 = d->next;
+            if (lbl_803A8200[d->state].enter) {
+                lbl_803A8200[d->state].enter(ownerArg, behArg);
             }
         }
     }
