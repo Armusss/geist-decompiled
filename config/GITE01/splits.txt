@@ -457,8 +457,78 @@ game/u_80125DE4.cpp:
 	.text       start:0x80125DE4 end:0x80127D80
 
 game/u_80127D80.cpp:
-	.text       start:0x80127D80 end:0x80136FE4
+	.text       start:0x80127D80 end:0x801289D0
+	.data       start:0x8039F6B0 end:0x8039F788
+	.sdata      start:0x804D2E38 end:0x804D2E40
+	.sbss       start:0x804D4CE0 end:0x804D4CE8
+	.sdata2     start:0x804D78B0 end:0x804D78C0
+
+game/u_801289D0.cpp:
+	.text       start:0x801289D0 end:0x80128EC8
+	.rodata     start:0x80345AB8 end:0x80345B60
+	.data       start:0x8039F788 end:0x8039F7C8
+	.sdata2     start:0x804D78C0 end:0x804D78D0
+
+game/u_80128EC8.cpp:
+	.text       start:0x80128EC8 end:0x8012BC04
+	.data       start:0x8039F7C8 end:0x8039FED0
+	.bss        start:0x8046D1F0 end:0x8046D230
+	.sdata      start:0x804D2E40 end:0x804D2E48
+	.sdata2     start:0x804D78D0 end:0x804D78E8
+
+game/u_8012BC04.cpp:
+	.text       start:0x8012BC04 end:0x8012C5A0
+	.rodata     start:0x80345B60 end:0x80345BB8
+	.data       start:0x8039FED0 end:0x8039FF00
+	.sdata      start:0x804D2E48 end:0x804D2E58
+	.sbss       start:0x804D4CE8 end:0x804D4CF0
+	.sdata2     start:0x804D78E8 end:0x804D7900
+
+game/u_8012C5A0.cpp:
+	.text       start:0x8012C5A0 end:0x8012E648
+	.rodata     start:0x80345BB8 end:0x80345C10
+	.data       start:0x8039FF00 end:0x8039FF90
+	.sdata      start:0x804D2E58 end:0x804D2E60
+	.sdata2     start:0x804D7900 end:0x804D7948
+
+game/u_8012E648.cpp:
+	.text       start:0x8012E648 end:0x80131704
+	.data       start:0x8039FF90 end:0x8039FFD0
+	.sbss       start:0x804D4CF0 end:0x804D4CF8
+	.sdata2     start:0x804D7948 end:0x804D79C0
+
+game/u_80131704.cpp:
+	.text       start:0x80131704 end:0x80131E58
+	.rodata     start:0x80345C10 end:0x80345C68
+	.data       start:0x8039FFD0 end:0x803A0000
+	.sdata      start:0x804D2E60 end:0x804D2E68
+	.sdata2     start:0x804D79C0 end:0x804D79F0
+
+game/u_80131E58.cpp:
+	.text       start:0x80131E58 end:0x80132EFC
+	.rodata     start:0x80345C68 end:0x80345CB8
+	.data       start:0x803A0000 end:0x803A0030
+	.sbss       start:0x804D4CF8 end:0x804D4D00
+	.sdata2     start:0x804D79F0 end:0x804D7A08
+
+game/u_80132EFC.cpp:
+	.text       start:0x80132EFC end:0x80133574
+	.rodata     start:0x80345CB8 end:0x80345D10
+	.data       start:0x803A0030 end:0x803A0090
+	.sdata2     start:0x804D7A08 end:0x804D7A20
+
+game/u_80133574.cpp:
+	.text       start:0x80133574 end:0x80134164
+	.data       start:0x803A0090 end:0x803A00D0
+	.sdata2     start:0x804D7A20 end:0x804D7A38
+
+game/u_80134164.cpp:
+	.text       start:0x80134164 end:0x80136FE4
 	.rodata     start:0x80345D10 end:0x80345D68
+	.data       start:0x803A00D0 end:0x803A07D8
+	.bss        start:0x8046D230 end:0x8046D270
+	.sdata      start:0x804D2E68 end:0x804D2E70
+	.sdata2     start:0x804D7A38 end:0x804D7A58
 
 game/u_80136884.cpp:
 	.text       start:0x80136FE4 end:0x8013A3D4
