@@ -1310,7 +1310,8 @@ void EffectListArrayConstruct(void* self, void* begin, u32 size) {
 }
 
 void EffectListArrayDestruct(void* self, void* begin, u32 size) {
-    EmptyRangeLoopB(begin, (char*)begin + (size & ~3));
+    u32 start = (u32)begin;
+    EmptyRangeLoopB((void*)start, (void*)(start + (size & ~3u)));
     ((ScreenEffectBuffer*)self)->ScreenEffectBuffer::Append((unsigned char*)begin, size);
 }
 
