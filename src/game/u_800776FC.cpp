@@ -108,6 +108,7 @@ struct LightInst {
     int iA0;                // 0x0A0
     int iA4;                // 0x0A4
     int animA8;             // 0x0A8
+    int iAC;                // 0x0AC
     int boundsB0[6];        // 0x0B0
     Mtx34 mtx;              // 0x0C8 (pos at 0xEC)
     Mtx34 savedMtx;         // 0x0F8
