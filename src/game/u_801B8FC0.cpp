@@ -737,10 +737,23 @@ extern "C" int fn_801B9AEC(Actor* actor) {
     return b->state;
 }
 
-// TODO (not drafted yet, 0x358 bytes at 0x801B9C04): game logic
-extern "C" void fn_801B9C04();
-
 float GfxOwnerBrightness(u32 id);
+
+extern "C" int fn_801B9C04(Actor* actor) {
+    if (actor == 0) {
+        return 0;
+    }
+    HostBeh* b = actor->beh;
+    b->state = 1;
+    b->next = 1;
+    if (GfxOwnerBrightness(OwnerId(actor)) <= 0.0f) {
+        HostEnterState(actor, rand() % 2);
+    } else {
+        HostEnterState(actor, rand() % 2 + 2);
+    }
+    ConditionSetBit(actor->conditions, 0, 1);
+    return 1;
+}
 
 extern "C" int fn_801B9F5C(Actor* actor) {
     if (actor == 0) {
