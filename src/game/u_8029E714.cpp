@@ -125,7 +125,7 @@ struct HostObj {
 
 extern "C" {
 void fn_80162610(void* obj, void* anim, u32 id);
-int fn_80175EFC(void);
+int fn_80175EFC(int v);
 void fn_80155A84(void* a, int b, int c);
 void fn_800769A0(void);
 void fn_8003F15C(int model, void* mtx, int a, int b, int c, float scale);
@@ -1374,10 +1374,10 @@ void HostStateEnterE(HostObj* o, float dt) {
     fn_800769A0();
     PlayerSelectCollisionUpdate(o, dt);
     if (o->iC4 == -1) {
-        if (o->i7D0 == 0) {
-            PlayerSetValue4(o->sub7A4, 1);
-        } else {
+        if (o->i7D0 != 0) {
             PlayerSetValue4(o->sub7A4, 3);
+        } else {
+            PlayerSetValue4(o->sub7A4, 1);
         }
     } else {
         PlayerSetValue4(o->sub7A4, 0x16);
@@ -1412,7 +1412,7 @@ void HostStateEnterD(HostObj* o) {
     o->i638 = 1;
     o->flags7B4 &= 0xFFFFFFFE;
     PlayerSetValue4(o->sub7A4, 0x15);
-    if (o->i279C == -1 || fn_80175EFC() != 0) {
+    if (o->i279C == -1 || fn_80175EFC(o->i279C) != 0) {
         PlayerSetValue4(o->sub7A4, 3);
         fn_80155A84(o->sub26E0, o->i26E8, 1);
     }
@@ -1488,11 +1488,11 @@ extern "C" void fn_802A4AF8(StatePlayer* p) {
 void HostStateEnterB(HostObj* o) {
     PlayerResetGunTimer(o);
     o->i638 = 1;
-    if ((o->flags7B4 & 1) == 0) {
+    if ((o->flags7B4 & 1) != 0) {
+        o->flags7B4 &= 0xFFFFFFFE;
+    } else {
         o->flags50 |= 0x20000;
         o->i78 = 1;
-    } else {
-        o->flags7B4 &= 0xFFFFFFFE;
     }
 }
 
