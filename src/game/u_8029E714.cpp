@@ -19,7 +19,8 @@ void TextureLoad(short* ids, int n);                            // 0x8000F738
 int HasCondition(void* conditions, int which);                  // 0x800A7AC4
 int ConditionSetBit(void* cond, int bit, int set);              // 0x800A7A54
 int ActorPlayAnim(int actor, u32 anim, int arg);                // 0x800C5654
-extern "C" int fn_800498D0(void);
+struct HostObj;
+extern "C" int fn_800498D0(HostObj* actor);
 extern "C" void fn_800BBCA8(void* o);
 extern "C" void fn_8029B070(void* o, int v);
 extern "C" void fn_800C9ED0(void* o);
@@ -1638,8 +1639,8 @@ void HostStateEnter3A4(HostObj* o, float dt) {
 }
 
 // TODO (not drafted yet, 0x1B8 bytes at 0x802A5410): not analysed
-void ActorPlayAnimD39F() {
-    int h = fn_800498D0();
+void ActorPlayAnimD39F(HostObj* o) {
+    int h = fn_800498D0(o);
     ActorPlayAnim(0x2000000, 0xD39F69B4, h);
 }
 
@@ -1689,8 +1690,8 @@ void HostSetAnimsB(HostObj* o) {
 
 // TODO (not drafted yet, 0x61C bytes at 0x802A5C5C): not analysed
 // TODO (not drafted yet, 0x1F4 bytes at 0x802A6278): not analysed
-void ActorPlayAnim8B3A() {
-    int h = fn_800498D0();
+void ActorPlayAnim8B3A(HostObj* o) {
+    int h = fn_800498D0(o);
     ActorPlayAnim(0x2000000, 0x8B3A27A3, h);
 }
 
