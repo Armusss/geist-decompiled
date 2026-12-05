@@ -314,22 +314,27 @@ int GunEnterIdle(FoeObj* o, GunBeh* b) {
 }
 
 int GunMsg(int msg, int* p) {
+    int sender;
     Owner* obj = (Owner*)p[0];
-    if (msg == 0xC14) {
+    switch (msg) {
+    case 0xC14:
         switch (p[3]) {
-        case 0x1FF464:
-            if (p[1] == OwnerId(obj)) {
+        case 0x1FF464: {
+            int me = OwnerId(obj);
+            sender = p[1];
+            if (sender == me) {
                 int id = OwnerId(obj);
                 int target = OwnerId(obj);
                 if (target != -1) {
                     OwnerMsg m;
-                    m.a = p[1];
                     m.b = id;
                     m.hash = 0x8140BB1F;
+                    m.a = sender;
                     SendMsg(target, 0xC14, &m);
                 }
             }
             return 1;
+        }
         }
         return 0;
     }
