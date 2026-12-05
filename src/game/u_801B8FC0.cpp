@@ -357,8 +357,19 @@ int FassveGetState1(Actor* actor) {
     return b->state;
 }
 
-// TODO (not drafted yet, 0x90 bytes at 0x801B9814): game logic
-extern "C" void fn_801B9814();
+int FassveGetState3(Actor* actor) {
+    HostBeh* b;
+    if (!actor) {
+        return 0;
+    }
+    b = actor->beh;
+    if (HasCondition(actor->conditions, 9) != 0 && HasCondition(actor->conditions, 10) == 0 &&
+        HasCondition(actor->conditions, 11) == 0) {
+        return 10;
+    }
+    fn_801BB69C(actor);
+    return b->state;
+}
 
 int FassveGetState2(Actor* actor) {
     HostBeh* b;
