@@ -245,28 +245,26 @@ void LightFxRandomOffset(void* desc, int* m) {
     };
     Desc* d = (Desc*)desc;
     int v[3];
-    int t[3];
-    int rot[12];
-    int amt;
+    int out[3];
+    int mtx[12];
+    int amp;
     v[0] = 0;
     v[1] = 0;
     v[2] = 0;
-    amt = d->amount / 4096;
-    if (amt > 0) {
-        u32 r = rand();
-        v[0] = -amt;
-        if (r & 1)
-            v[0] = amt;
-        r = rand();
-        v[2] = amt;
-        if (!(r & 1))
-            v[2] = -amt;
+    amp = d->amount / 0x1000;
+    if (amp > 0) {
+        v[0] = rand() % 2 ? amp : -amp;
+        if (rand() % 2) {
+            v[2] = amp;
+        } else {
+            v[2] = -amp;
+        }
     }
-    fn_8009F63C(rot, m);
-    fn_8009F44C(t, rot, v);
-    m[9] += t[0];
-    m[10] += t[1];
-    m[11] += t[2];
+    fn_8009F63C(mtx, m);
+    fn_8009F44C(out, mtx, v);
+    m[9] += out[0];
+    m[10] += out[1];
+    m[11] += out[2];
 }
 
 void LightFxFreeAll(void) {
