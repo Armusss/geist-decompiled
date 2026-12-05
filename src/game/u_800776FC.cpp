@@ -1045,9 +1045,10 @@ void FlickerBufConstruct(void* self, void* begin, u32 size) {
     FlickerBufClear(begin, (u8*)begin + (size & ~7));
 }
 
-void FlickerBufDestruct(void* self, void* begin, u32 size) {
-    FlickerBufNop(begin, (u8*)begin + (size & ~7));
-    ((ScreenEffectBuffer*)self)->ScreenEffectBuffer::Append((unsigned char*)begin, size);
+void FlickerBufDestruct(void* self, void* data, u32 size) {
+    u32 start = (u32)data;
+    FlickerBufNop((void*)start, (void*)(start + (size & ~7u)));
+    ((ScreenEffectBuffer*)self)->ScreenEffectBuffer::Append((unsigned char*)data, size);
 }
 
 int ReturnEight(void) {
@@ -1069,14 +1070,8 @@ void FlickerBufClear(void* begin, void* end) {
 }
 
 void FlickerBufNop(void* begin, void* end) {
-    u32 b = (u32)begin;
-    u32 e = (u32)end;
-    u32 n = (e + 7 - b) >> 3;
-    if (e <= b)
-        return;
-    do {
-        n--;
-    } while (n != 0);
+    for (u8* p = (u8*)begin; p < (u8*)end; p += 8) {
+    }
 }
 
 extern int lbl_804D4584;
