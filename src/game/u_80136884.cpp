@@ -1499,16 +1499,15 @@ extern "C" void fn_8013A2E8(void) {
 }
 
 // 0x8013A30C: sets up the render state for the held gun. A non-null camera
-// object is converted into the stack render buffer; the view query result then
+// object is converted into a 3x4 view matrix; the view query result then
 // decides whether the view is resumed (2), reset (0/8) or left untouched.
 // fn_8013A30C
 extern "C" void fn_8013A30C(int view, void* cam) {
-    u8 buf[0x34];
-    int mode;
+    float mtx[3][4];
 
     if (cam) {
-        fn_8004320C(cam, buf);
-        fn_80009324(buf, 0);
+        fn_8004320C(cam, mtx);
+        fn_80009324(mtx, 0);
     } else {
         fn_800092CC();
     }
@@ -1517,10 +1516,13 @@ extern "C" void fn_8013A30C(int view, void* cam) {
     GXSetAlphaUpdate(1);
     GXSetColorUpdate(1);
     GfxSetCullMode(0);
-    mode = fn_80010448(view, 1);
-    if (mode == 2) {
+    switch (fn_80010448(view, 1)) {
+    case 2:
         fn_80010330(view, 1);
-    } else if (mode == 0 || mode == 8) {
+        break;
+    case 0:
+    case 8:
         fn_80010448(-3, 1);
+        break;
     }
 }
