@@ -88,7 +88,7 @@ struct HostBeh {
     float f24;       // 0x24
     float f28;       // 0x28
     float f2C;       // 0x2C
-    u8 pad30[4];
+    int f30;         // 0x30
     int target;      // 0x34
     int spawned;     // 0x38
 };
@@ -141,11 +141,14 @@ struct Actor {
     int animF0;      // 0xF0
     u8 padF4[0xFC - 0xF4];
     int animFlagFC;  // 0xFC
-    u8 pad100[0x10C - 0x100];
+    int f100;        // 0x100
+    u8 pad104[4];
+    int f108;        // 0x108
     void* f10C;      // 0x10C
 
-    int cb110;       // 0x110
-    u8 pad114[0x11C - 0x114];
+    int (*cb110)(Actor* actor); // 0x110
+    int f114;        // 0x114
+    void (*cb118)(); // 0x118
     int anim11C;     // 0x11C
     u8 pad120[0x134 - 0x120];
     HostBeh* beh;    // 0x134
@@ -193,7 +196,9 @@ struct Actor {
     int unk7D4;      // 0x7D4
     float unk7D8;    // 0x7D8
     int unk7DC;      // 0x7DC
-    u8 pad7E0[0x914 - 0x7E0];
+    u8 pad7E0[0x904 - 0x7E0];
+    float f904;      // 0x904
+    u8 pad908[0x914 - 0x908];
     u32 flags914;    // 0x914
     float f918;      // 0x918
     u8 pad91C[0x924 - 0x91C];
@@ -1011,5 +1016,78 @@ void FassveDestroy(Actor* actor) {
     actor->beh = 0;
 }
 
-// TODO (not drafted yet, 0x3DC bytes at 0x801BD1C8): game logic
-extern "C" void fn_801BD1C8();
+struct Msg0C14 {
+    int unk0;        // 0x00
+    int kind;        // 0x04
+    int handle;      // 0x08
+    int hash;        // 0x0C
+};
+
+void TextureLoad(short* ids, int count);
+extern int lbl_804D31F8;
+extern "C" void fn_800CDD10();
+extern "C" int fn_801BCFA8(Actor* actor);
+
+extern "C" void fn_801BD1C8(int unused, Actor* actor) {
+    if (actor != 0) {
+        lbl_804D31F8 = AssetFind(0xF2E2BEB8, 0xEDA570C7);
+        short tex = (short)lbl_804D31F8;
+        TextureLoad(&tex, 1);
+        HostBeh* b = (HostBeh*)VAlloc(0x44);
+        if (b == 0) {
+            actor->beh = 0;
+            return;
+        }
+        actor->beh = b;
+        actor->cb110 = fn_801BCFA8;
+        actor->cb118 = fn_800CDD10;
+        actor->animFlagFC = 0;
+        actor->f100 = 0;
+        actor->f108 = 0;
+        actor->f114 = 0;
+        actor->cb118 = 0;
+        actor->anim11C = 0;
+        b->f10 = -99987.6f;
+        b->f18 = 0.0f;
+        b->f1C = 5000.0f + (float)(Rand() % 5000);
+        b->spawned = -1;
+        b->target = -1;
+        b->f30 = -1;
+        if (HasCondition(actor->conditions, 11) != 0) {
+            b->state = 3;
+            b->next = 3;
+        } else if (HasCondition(actor->conditions, 10) != 0) {
+            b->state = 10;
+            b->next = 11;
+        } else if (actor->f904 > 0.0f) {
+            b->state = 8;
+            b->next = 8;
+        } else {
+            b->state = 10;
+            b->next = 11;
+        }
+        if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
+            Msg0C14 m;
+            m.handle = actor->handle;
+            m.hash = 0x2840341C;
+            m.kind = 5;
+            SendMsg(0x53000000, 0xC14, &m);
+        }
+        lbl_80496CD8[0] = AssetFind(0xF1754BF2, 0x21C5E0);
+        lbl_80496CD8[1] = AssetFind(0xF1754BF2, 0x24805F);
+        lbl_80496CD8[2] = AssetFind(0xF1754BF2, 0x101844CC);
+        lbl_80496CD8[3] = AssetFind(0xF1754BF2, 0x48874F6E);
+        lbl_80496CD8[4] = AssetFind(0xF1754BF2, 0x04A53FC1);
+        lbl_80496CD8[5] = AssetFind(0xF1754BF2, 0x967DAAC6);
+        lbl_80496CD8[6] = AssetFind(0xF1754BF2, 0xD9404234);
+        lbl_80496CD8[7] = AssetFind(0xF1754BF2, 0x0450B2BB);
+        lbl_80496CD8[8] = AssetFind(0xF1754BF2, 0x922BF04E);
+        lbl_80496CD8[9] = AssetFind(0xF1754BF2, 0x8C73DFA9);
+        lbl_80496CD8[10] = AssetFind(0xF1754BF2, 0x90AEEEE4);
+        lbl_80496CD8[11] = AssetFind(0xF1754BF2, 0x04A2F9AA);
+        lbl_80496CD8[12] = AssetFind(0xF1754BF2, 0x04A48BC0);
+        lbl_80496CD8[13] = AssetFind(0xF1754BF2, 0x8671DB2A);
+        lbl_80496CD8[14] = AssetFind(0xF1754BF2, 0x044E6CA4);
+        lbl_80496CD8[15] = AssetFind(0xF1754BF2, 0x044FFEBA);
+    }
+}
