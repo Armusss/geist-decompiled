@@ -47,13 +47,18 @@ inline void QuerySetFloat(int target, u32 hash, float v) {
 
 // Animation set of a character type (three words used here).
 struct AiAnimSet {
-    u8 pad00[0x14];
+    u32 id;          // 0x00
+    u8 pad04[4];
+    float lim;       // 0x08
+    u8 pad0C[0x14 - 0xC];
     int a14;         // 0x14
     int a18;         // 0x18
     int a1C;         // 0x1C
     int a20;         // 0x20
     int a24;         // 0x24
-    u8 pad28[0x124 - 0x28];
+    u8 pad28[0xC0 - 0x28];
+    float c0;        // 0xC0
+    u8 padC4[0x124 - 0xC4];
     int a124;        // 0x124
     int a128;        // 0x128
 };
@@ -95,6 +100,14 @@ struct HostBeh {
 
 struct Actor;
 
+// Animation pose of an actor (only the root position is used here).
+struct PoseRec {
+    u8 pad00[0x10];
+    float x;         // 0x10
+    float y;         // 0x14
+    float z;         // 0x18
+};
+
 // Per-state definition of the host (0x18 bytes each, table at 0x803AB5D0).
 struct HostState {
     u32 type;                                   // 0x00
@@ -132,13 +145,13 @@ struct Actor {
     AiAnimSet* animSet; // 0xC4
     u8 padC8[4];
     int model2;      // 0xCC
-    u8 padD0[0xD4 - 0xD0];
+    int animCount;   // 0xD0
     int anim;        // 0xD4
     u8 padD8[0xE4 - 0xD8];
     void* cbE4;      // 0xE4
     u8 padE8[0xEC - 0xE8];
     int fEC;         // 0xEC
-    int animF0;      // 0xF0
+    PoseRec* pose;   // 0xF0
     u8 padF4[0xFC - 0xF4];
     int animFlagFC;  // 0xFC
     int f100;        // 0x100
@@ -162,7 +175,8 @@ struct Actor {
     float f240;      // 0x240
     float f244;      // 0x244
     float f248;      // 0x248
-    u8 pad24C[0x26C - 0x24C];
+    Vec3 rot;        // 0x24C
+    u8 pad258[0x26C - 0x258];
     int f26C;        // 0x26C
     u8 conditions[0x27C - 0x270]; // 0x270
     Vec3 vec27C;     // 0x27C
@@ -963,7 +977,173 @@ extern "C" int fn_801BB4D8(Actor* actor) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x78C bytes at 0x801BB69C): game logic
+void PlacementToMatrix(Mtx34* m, PlaceF* p);
+void SplineQuatRotateRamp(float f, PoseRec* pose, int a, int b, u32 id);
+void ActorGetMatrix(Mtx34* m, Actor* a);
+void BoneGetMatrix(Mtx34* m, void* bone);
+void MtxGetEuler(Vec3* rot, Mtx34* m);
+void MtxSetEuler(Mtx34* m, Vec3* rot);
+void EulerNormalize(Vec3* in, Vec3* out);
+int ModelAnimate(int model, char* bones, int a);
+int ModelFindBone(int model, int name);
+void ModelSetMatrix(int model, Mtx34* m, char* bones);
+extern "C" void fn_800913EC(int anim, float scale, Vec3* out);
+extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
+extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
+extern "C" float fn_800E1020(float* v);
+extern "C" void fn_800E1098(float* out, float* in, float len);
+extern "C" void fn_8016D4EC(float* a, float* b);
+extern "C" int fn_8008EA9C(int anim, int a);
+void AnimApply(int anim, char* bones, int a, int count);
+
+static inline float ClampMotion(float value, float limit) {
+    float lo = -limit;
+    return value < lo ? lo : (value > limit ? limit : value);
+}
+
+static inline float TurnRate(Actor* actor) {
+    return actor->animSet->c0 * actor->f138 / 1000.0f;
+}
+
+extern "C" void fn_801BB69C(Actor* actor) {
+    int bone1;
+    int bone2;
+    PlaceF place;
+    Mtx34 motion;
+    Mtx34 matrix;
+    Vec3 rot;
+    Vec3 delta;
+
+    HostBeh* b = actor->beh;
+    fn_800913EC(actor->anim, actor->f138, &delta);
+    int anim = ModelAnimate(actor->model2, (char*)actor->pose, 1);
+    AnimApply(actor->anim, (char*)actor->pose, anim, actor->animCount);
+
+    if (HasCondition(actor->conditions, 10) == 0 && HasCondition(actor->conditions, 9) == 0 &&
+        HasCondition(actor->conditions, 11) == 0) {
+        bone1 = ModelFindBone(actor->model2, AssetFind(0xF1754BF2, 0x922BF04E));
+        bone2 = ModelFindBone(actor->model2, AssetFind(0xF1754BF2, 0x21C5E0));
+        SplineQuatRotateRamp(actor->rot.x, actor->pose, bone1, bone2, actor->animSet->id);
+    }
+    if (!HasCondition(actor->conditions, 13) && !HasCondition(actor->conditions, 12)) {
+        actor->rot.x = ClampMotion(actor->rot.x, actor->animSet->lim);
+        if (-999999.0f != b->f10) {
+            actor->f8C = b->f10 + actor->pose->z;
+        }
+        actor->pz = (int)actor->f8C;
+        {
+            PoseRec* pose = actor->pose;
+            pose->x = 0.0f;
+            pose->y = 0.0f;
+            pose->z = 0.0f;
+        }
+        if (HasCondition(actor->conditions, 0)) {
+            b->f24 += delta.x;
+            b->f28 += delta.y;
+            b->f2C += delta.z;
+            ActorGetMatrix(&motion, actor);
+            fn_800A0168(&motion, &motion);
+            fn_800A0030(&delta, &motion, &delta);
+            if (actor->f138 > 0.0f) {
+                actor->f240 = delta.x;
+                actor->f244 = delta.y;
+                actor->f248 = delta.z;
+                actor->f248 = 0.0f;
+                float scale = 1000.0f / actor->f138;
+                actor->f240 *= scale;
+                actor->f244 *= scale;
+                actor->f248 *= scale;
+            } else {
+                actor->f240 = 0.0f;
+                actor->f244 = 0.0f;
+                actor->f248 = 0.0f;
+            }
+        } else {
+            float turn = actor->vec27C.z;
+            float tilt = actor->vec27C.x;
+            if (turn > 1.1920929e-07f) {
+                float rate = TurnRate(actor);
+                actor->rot.z += rate < turn ? rate : turn;
+            } else if (turn < -1.1920929e-07f) {
+                float rate = TurnRate(actor);
+                actor->rot.z += -rate > turn ? -rate : turn;
+            }
+            if (tilt > 1.1920929e-07f) {
+                float rate = TurnRate(actor);
+                actor->rot.x += rate < tilt ? rate : tilt;
+            } else if (tilt < -1.1920929e-07f) {
+                float rate = TurnRate(actor);
+                actor->rot.x += -rate > tilt ? -rate : tilt;
+            }
+        }
+        EulerNormalize(&actor->rot, &actor->rot);
+        if (HasCondition(actor->conditions, 0) == 0 && MemFlagIsSet(actor->conditions, 4) == 0) {
+            float len = fn_800E1020(&actor->f240);
+            fn_8016D4EC(&actor->f240, &actor->rot.x);
+            fn_800E1098(&actor->f240, &actor->f240, len);
+        }
+        Vec3Set(&rot, actor->rot.z, 0.0f, 0.0f);
+        EulerNormalize(&rot, &rot);
+        MtxSetEuler((Mtx34*)&place.rot, &rot);
+        place.pos.x = (float)actor->px;
+        place.pos.y = (float)actor->py;
+        place.pos.z = (float)actor->pz;
+        PlacementToMatrix((Mtx34*)actor, &place);
+        ModelSetMatrix(actor->model2, (Mtx34*)&place, (char*)actor->pose);
+    } else if (HasCondition(actor->conditions, 12)) {
+        if (fn_8008EA9C(actor->anim, 0) != 0) {
+            if (HasCondition(actor->conditions, 12)) {
+                BoneGetMatrix((Mtx34*)&place, actor->pose);
+                MtxGetEuler(&actor->rot, (Mtx34*)&place);
+                PlacementToMatrix((Mtx34*)actor, &place);
+                PoseRec* pp = actor->pose;
+                actor->f84 = pp->x;
+                actor->f88 = pp->y;
+                actor->f8C = pp->z;
+                pp = actor->pose;
+                actor->px = (int)pp->x;
+                actor->py = (int)pp->y;
+                actor->pz = (int)pp->z;
+            } else {
+                Vec3Set(&rot, actor->rot.z, 0.0f, 0.0f);
+                EulerNormalize(&rot, &rot);
+                MtxSetEuler((Mtx34*)&place, &rot);
+                place.pos.x = (float)actor->px;
+                place.pos.y = (float)actor->py;
+                place.pos.z = (float)actor->pz;
+                PlacementToMatrix((Mtx34*)actor, &place);
+            }
+        }
+        ModelSetMatrix(actor->model2, 0, (char*)actor->pose);
+    } else {
+        fn_800913EC(actor->anim, actor->f138, &delta);
+        float g = b->f10;
+        if (-999999.0f != g) {
+            actor->f8C = g + actor->pose->z;
+            actor->pose->z = 0.0f;
+        }
+        actor->pz = (int)actor->f8C;
+        ActorGetMatrix(&matrix, actor);
+        fn_800A0168(&matrix, &matrix);
+        fn_800A0030(&delta, &matrix, &delta);
+        actor->f240 = delta.x;
+        actor->f244 = delta.y;
+        actor->f248 = delta.z;
+        actor->f248 = 0.0f;
+        float scale = 1000.0f / actor->f138;
+        actor->f240 *= scale;
+        actor->f244 *= scale;
+        actor->f248 *= scale;
+        Vec3Set(&rot, actor->rot.z, 0.0f, 0.0f);
+        EulerNormalize(&rot, &rot);
+        MtxSetEuler((Mtx34*)&place, &rot);
+        place.pos.x = (float)actor->px;
+        place.pos.y = (float)actor->py;
+        place.pos.z = (float)actor->pz;
+        PlacementToMatrix((Mtx34*)actor, &place);
+        ModelSetMatrix(actor->model2, (Mtx34*)&place, (char*)actor->pose);
+    }
+}
 
 // TODO (not drafted yet, 0x1180 bytes at 0x801BBE28): game logic (string: QUERY | FASSVE])
 extern "C" void fn_801BBE28();
