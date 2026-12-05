@@ -44,6 +44,9 @@ struct AiAnimSet {
     int a1C;         // 0x1C
     int a20;         // 0x20
     int a24;         // 0x24
+    u8 pad28[0x124 - 0x28];
+    int a124;        // 0x124
+    int a128;        // 0x128
 };
 
 // The actor a character is currently targeting / carried by.
@@ -78,6 +81,7 @@ struct HostBeh {
     float f2C;       // 0x2C
     u8 pad30[4];
     int target;      // 0x34
+    int spawned;     // 0x38
 };
 
 struct Actor;
@@ -109,8 +113,8 @@ struct Actor {
     int unk7C;       // 0x7C
     u8 pad80[4];
     float f84;       // 0x84
-    u8 pad88[4];
-    void* cb8C;      // 0x8C
+    float f88;       // 0x88
+    float f8C;       // 0x8C
     u8 pad90[0x98 - 0x90];
     int anim98;      // 0x98
     u8 pad9C[0xA4 - 0x9C];
@@ -394,8 +398,79 @@ extern "C" int fn_801B8FC0(int msg, void* p) {
 }
 
 
-// TODO (not drafted yet, 0x21C bytes at 0x801B916C): game logic
-extern "C" void fn_801B916C();
+struct SpawnDesc {
+    Vec3 pos;        // 0x00
+    Vec3 rot;        // 0x0C
+    int unk18;       // 0x18
+    int type;        // 0x1C
+    int unk20;       // 0x20
+    int unk24;       // 0x24
+    int unk28;       // 0x28
+    u8 pad2C[0x38 - 0x2C];
+};
+
+struct SpawnedActor {
+    u8 pad00[0x38];
+    int handle;      // 0x38
+};
+
+struct FxSpawnMsg {
+    int unk0;        // 0x00
+    int fx;          // 0x04
+    int unk8;        // 0x08
+    int size;        // 0x0C
+    u8 pad10[0x10];
+};
+
+void Vec3Set(Vec3* v, float x, float y, float z);
+extern "C" int fn_800C8198();
+extern "C" SpawnedActor* fn_800C7E80(SpawnDesc* desc);
+extern "C" void* memset(void* p, int c, unsigned long n);
+extern "C" void fn_80158C3C(float* pos, u32 hash, int a, int b, int c, int d, int e);
+extern "C" void fn_80122108(float a, float b, float c, float d, float e, float f, int h, int id, float* pos, int k,
+                            float g, int id2);
+
+extern "C" int fn_801B916C(int msg, Actor* actor) {
+    if (actor == 0) {
+        return 0;
+    }
+    switch (msg) {
+    case 0xB9FC42F5:
+        if (fn_800C8198() != 0) {
+            SpawnDesc sd;
+            memset(&sd, 0, 0x38);
+            sd.unk20 = 0;
+            sd.type = AssetFind(0x87DE5E6A, actor->animSet->a124);
+            sd.unk28 = AssetFind(0x2FA2416F, actor->animSet->a128);
+            float r = (float)rand() / 32767.0f;
+            Vec3Set(&sd.rot, 360.0f * r - 180.0f, 0.0f, 0.0f);
+            sd.pos.x = actor->f84;
+            sd.pos.y = actor->f88;
+            sd.pos.z = actor->f8C;
+            SpawnedActor* spawned = fn_800C7E80(&sd);
+            if (spawned != 0) {
+                HostBeh* b = actor->beh;
+                FxSpawnMsg m;
+                memset(&m, 0, 0x20);
+                m.fx = sd.unk28;
+                m.size = 0x18;
+                SendMsg(spawned->handle, 0xC04, &m);
+                b->spawned = spawned->handle;
+            }
+            fn_80158C3C(&actor->f84, 0x12DD2E2A, -1, -1, -1, -1, -1);
+            fn_80122108(200.0f, 500.0f, 500.0f, 100.0f, 0.75f, 0.4f, 0, actor->handle, &actor->f84, 0x12DD2E2A,
+                        500.0f, actor->handle);
+        }
+        break;
+    case 0x1B83833F: {
+        HostBeh* b = actor->beh;
+        lbl_803AB5D0[b->state].setState(actor, b->next);
+        lbl_803AB5D0[b->next].enter(actor);
+        break;
+    }
+    }
+    return 1;
+}
 
 extern HostState lbl_803AB5D0[];
 void RangeResetFields(void* p);
