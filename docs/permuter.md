@@ -119,6 +119,7 @@ Batch 2 (2026-11-29, sonnet-3; candidates from pick.py, 10 min each, `-j2`, one 
 | u_80254F54 GunHostState13Enter | 21 | 140 (165) | not ported: reuses `host` as -1 (changes meaning) and an `(x = a)->` copy |
 | u_802D439C GhostGunUpdate | 9 | 385 (490) | no portable variant read |
 | u_801F7F48 CrouchAdvancePhases | 1 | 0 (10), seconds | **match**: permuter passed 1.75f through an inline (constant keeps the operand order); ported as a local `float rate = 1.75f` |
+| u_802CED5C fn_802CED5C (705 instr.) | 11 | 60 (60), 1.4k candidates in ~10 min `-j4` | no gain (first run after the BASEFUNC fix); **match** by hand with variants.py: int-returning `LerpInt` inline for the shake/rumble lerps, `ScaleInt(p2, 2.0f)` keeps the operand order |
 
 Found with pick.py while the runs went (operand order and types, no permuter needed): u_800F77F8 fn_800F7A90,
 u_800FC2F4 MinigameSetTeam/fn_800FD924, u_8000F2F0 x11 (masked id in `idx`, -9999 reset constant, `id >= 0`,
