@@ -218,13 +218,14 @@ void BotEngineShutdown() {
         if (lbl_8039F788.count == 0) {
             fn_800872BC(0x40000, "FearAIBot : No more bots to remove!!");
         } else {
-            int i = lbl_8039F788.count - 1;
-            int id = lbl_8039F788.slot[i];
+            int id;
+            int* slot = &lbl_8039F788.slot[lbl_8039F788.count - 1];
+            id = *slot;
             MinigameRemovePlayer(id);
             fn_800A3990(id);
             fn_800A31A0();
             lbl_8039F788.count--;
-            lbl_8039F788.slot[i] = -1;
+            *slot = -1;
         }
     }
 }
