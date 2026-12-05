@@ -13,8 +13,16 @@ typedef unsigned char u8;
 #define NULL 0
 
 // Fixed point (Q12) 3x4 matrix as 12 ints.
+// A 3x4 fixed-point (Q12) matrix, copied as a whole.
+struct RotQ12 {
+    int m[9];
+};
+struct PosQ12 {
+    int x, y, z;
+};
 struct MtxQ12 {
-    int m[12];
+    RotQ12 rot;
+    PosQ12 pos;
 };
 
 struct Actor;
@@ -188,20 +196,22 @@ void LightFxJitterMatrix(void* desc, int* m) {
         u32 seed;       // 0x14
     };
     Desc* d = (Desc*)desc;
-    int sinA = fn_800A1624((d->seed & 0x1FF) << 3);
-    int cosA = fn_800A1688((d->seed & 0x1FF) << 3);
-    int sinB = fn_800A1624((d->seed * 4 + 0x800) & 0xFFF);
-    int dist = 0x101 - d->amount / 4096;
-    int tmp[12];
-    int src[12];
-    int i;
-    fn_8009F76C(tmp);
-    tmp[0] = 0x1000 - (sinA << 2) / dist;
-    tmp[8] = (sinB << 2) / dist + 0x1000;
-    tmp[4] = (cosA << 1) / dist + 0x1000;
-    for (i = 0; i < 12; i++)
-        src[i] = m[i];
-    MtxMulQ12(m, tmp, src);
+    int div;
+    int sinA;
+    int cosA;
+    int sinB;
+    MtxQ12 rot;
+    MtxQ12 tmp;
+    sinA = fn_800A1624((d->seed & 0x1FF) << 3) * 4;
+    cosA = fn_800A1688((d->seed & 0x1FF) << 3) * 2;
+    sinB = fn_800A1624(d->seed * 4 + 0x800 & 0xFFF) * 4;
+    div = 0x101 - d->amount / 0x1000;
+    fn_8009F76C(rot.rot.m);
+    rot.rot.m[0] = 0x1000 - sinA / div;
+    rot.rot.m[8] = sinB / div + 0x1000;
+    rot.rot.m[4] = cosA / div + 0x1000;
+    tmp = *(MtxQ12*)m;
+    MtxMulQ12(m, rot.rot.m, tmp.rot.m);
 }
 
 void LightFxApplyOffset(void* desc, int* m) {
