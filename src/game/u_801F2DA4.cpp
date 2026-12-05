@@ -481,23 +481,28 @@ int FearSmHandlerA(int msg, void* aArg) {
     }
     Actor* a = (Actor*)aArg;
     fn_80162610(a, a->sm, msg);
-    if (msg == 0x1B83833F) {
+    switch (msg) {
+    case 0x1B83833F:
         a->beh->flags |= 2;
         a->unk5E4 = 0.0f;
+        break;
     }
     return 1;
 }
 
 // 0x801F3904: state-machine handler B (switches state on the end-of-state message).
-int FearSmHandlerB(int msg, Actor* a) {
-    if (a == 0) {
+int FearSmHandlerB(int msg, void* aArg) {
+    if (aArg == 0) {
         return 0;
     }
+    Actor* a = (Actor*)aArg;
     fn_80162610(a, a->sm, msg);
-    if (msg == 0x1B83833F) {
+    switch (msg) {
+    case 0x1B83833F:
         FearBeh* b = a->beh;
-        gFearStates[b->state].canLeave(a, b->next);
-        gFearStates[b->next].enter(a);
+        gFearStates[b->state].canLeave((Actor*)aArg, b->next);
+        gFearStates[b->next].enter((Actor*)aArg);
+        break;
     }
     return 1;
 }

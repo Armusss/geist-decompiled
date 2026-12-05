@@ -871,10 +871,10 @@ extern "C" int fn_800B2DC8(void* object)
 // fn_800B2E34
 extern "C" void fn_800B2E34(void* owner_, int a, int b)
 {
-    Owner* owner = (Owner*)owner_;
-    if (owner == 0) {
+    if (owner_ == 0) {
         return;
     }
+    Owner* owner = (Owner*)owner_;
 
     OwnerSlot* slot = &owner->slots[3];
 

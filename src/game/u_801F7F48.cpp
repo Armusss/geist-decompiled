@@ -413,22 +413,27 @@ int CrouchSmHandlerA(int msg, void* aArg) {
     }
     Actor* a = (Actor*)aArg;
     fn_80162610(a, a->sm, msg);
-    if (msg == 0x1B83833F) {
+    switch (msg) {
+    case 0x1B83833F:
         a->beh->flags |= 2;
+        break;
     }
     return 1;
 }
 
 // 0x801F8870: state-machine handler B.
-int CrouchSmHandlerB(int msg, Actor* a) {
-    if (a == 0) {
+int CrouchSmHandlerB(int msg, void* aArg) {
+    if (aArg == 0) {
         return 0;
     }
+    Actor* a = (Actor*)aArg;
     fn_80162610(a, a->sm, msg);
-    if (msg == 0x1B83833F) {
+    switch (msg) {
+    case 0x1B83833F:
         CrouchBeh* b = a->beh;
-        gCrouchStates[b->state].canLeave(a, b->next);
-        gCrouchStates[b->next].enter(a);
+        gCrouchStates[b->state].canLeave((Actor*)aArg, b->next);
+        gCrouchStates[b->next].enter((Actor*)aArg);
+        break;
     }
     return 1;
 }
