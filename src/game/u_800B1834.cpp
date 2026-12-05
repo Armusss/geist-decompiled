@@ -376,16 +376,18 @@ extern float          lbl_804D2B78;   // time stamp of the last registration
 extern float          lbl_804D6D44;
 
 // Drop every registry entry that belongs to this owner.
-void OwnerSlotRemove(Owner* owner)
+void OwnerSlotRemove(void* ownerArg)
 {
     OwnerSlotEntry* e;
+    Owner* owner;
     int i;
 
-    if (owner == 0) {
+    if (ownerArg == 0) {
         return;
     }
-    e = lbl_80449568;
-    for (i = 0; i < 8; i++, e++) {
+    owner = (Owner*)ownerArg;
+    for (i = 0; i < 8; i++) {
+        e = &lbl_80449568[i];
         if (e->id == OwnerId(owner)) {
             e->id = -1;
             e->a = 0;

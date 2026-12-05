@@ -304,7 +304,7 @@ extern float          lbl_804D2B78;   // time stamp of the last registration
 extern float          lbl_804D6D44;
 
 // Drop every registry entry that belongs to this owner.
-void OwnerSlotRemove(Owner* owner);
+void OwnerSlotRemove(void* owner);
 
 // Register one of the owner's behaviour slots in the global slot registry,
 // then attach the three caller values to it.
