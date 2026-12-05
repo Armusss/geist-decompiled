@@ -606,13 +606,33 @@ void PlayerGunNoop(void) {}
 // when the follow-up action hash no longer matches the stored one it forces action
 // mode 0x11. Then it clears the active state, runs the shared update, queries the
 // names again and either starts the slot-0x11 name intro or rearms the gun timer.
-void PlayerGunFollowUpdate(Actor* actor, float dt) {
-    int r1;
-    NameQueryOut(&r1, actor->handle, 0x41E, 0x2DA8293C);
-    int r2;
-    NameQueryOut(&r2, actor->handle, 0x41E, 0xDFF3097A);
+// Re-queries the two linked names; when the gun is free (field314 == 0) it settles the state and, in state
+// 0x11, starts the follow-up action and sets the held slot mode; otherwise it rearms the gun timer.
+static inline void GunFollowCheck(Actor* actor) {
+    int c;
+    int d;
+    QueryNameOut(&c, actor->handle, 0x2DA8293C);
+    QueryNameOut(&d, actor->handle, 0xDFF3097A);
+    if (actor->field314 == 0) {
+        PlayerSetValue4(&actor->type, 3);
+        if (actor->type == 0x11) {
+            fn_80048BA8(actor, actor->buf, 1);
+            Fn800F7F5C(c, d, 0x0D19E338, fn_800498D0(actor), actor->buf,
+                       actor->speed);
+            PlayerSetHeldSlotMode(actor, 5);
+        }
+    } else {
+        PlayerResetGunTimer(actor);
+    }
+}
 
-    if (Fn800F7DEC(r1, r2, 0x6FAB23FE, fn_800498D0(actor), 0) != actor->field7DC) {
+void PlayerGunFollowUpdate(Actor* actor, float dt) {
+    int a;
+    int b;
+    QueryNameOut(&a, actor->handle, 0x2DA8293C);
+    QueryNameOut(&b, actor->handle, 0xDFF3097A);
+    int hash = Fn800F7DEC(a, b, 0x6FAB23FE, fn_800498D0(actor), 0);
+    if (hash != actor->field7DC) {
         PlayerSetActionMode(actor, 0x11);
     }
     actor->field638 = 1;
@@ -620,19 +640,7 @@ void PlayerGunFollowUpdate(Actor* actor, float dt) {
     fn_800769A0(actor, dt);
     PlayerSelectCollisionUpdate(actor, dt);
     DashUpdate(actor);
-    NameQueryOut(&r1, actor->handle, 0x41E, 0x2DA8293C);
-    NameQueryOut(&r2, actor->handle, 0x41E, 0xDFF3097A);
-    if (actor->field314 == 0) {
-        PlayerSetValue4(&actor->type, 3);
-        if (actor->type == 0x11) {
-            fn_80048BA8(actor, actor->buf, 1);
-            Fn800F7F5C(r1, r2, 0x0D19E338, fn_800498D0(actor), actor->buf,
-                       actor->speed);
-            PlayerSetHeldSlotMode(actor, 5);
-        }
-    } else {
-        PlayerResetGunTimer(actor);
-    }
+    GunFollowCheck(actor);
 }
 
 // 0x80137A94: sets up the gun action from the two linked weapon names: the
@@ -660,12 +668,11 @@ void PlayerGunSetupNames(void* p) {
     }
     {
         int slot = PlayerInHost(a);
-        PlayerRef* ref = a->refs[slot];
-        u32* anim = StateAnimEntry(lbl_803A07D8[17].ids, a->field73C);
-        a->field98 = fn_800A1BC8(ref->field14, ref->field18, *anim, mode, 0);
+        int v = a->field73C;
+        a->field98 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field18, lbl_803A07D8[17].ids[v], mode, 0);
         a->field8C = (void*)PlayerGunActionMsg;
         a->fieldA4 = 1;
-        a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C, *anim, 0, 0);
+        a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C, lbl_803A07D8[17].ids[v], 0, 0);
         a->fieldFC = 1;
     }
 }
@@ -699,11 +706,9 @@ void PlayerGunSetupState(void* p) {
     int slot;
     int kind;
     int bone;
-    PlayerRef* ref;
-    u32* types;
 
-    NameQueryOut(&r1, a->handle, 0x41E, 0x2DA8293C);
-    NameQueryOut(&r2, a->handle, 0x41E, 0xDFF3097A);
+    QueryNameOut(&r1, a->handle, 0x2DA8293C);
+    QueryNameOut(&r2, a->handle, 0xDFF3097A);
     PlayerResetGunTimer(a);
     a->field50 |= 0x40000;
     fn_800F7AF0(r1, r2);
@@ -711,20 +716,17 @@ void PlayerGunSetupState(void* p) {
 
     slot = PlayerInHost(a);
     kind = a->field73C;
-    ref = a->refs[slot];
-    types = lbl_803A07D8[13].ids;
-    a->field98 = fn_800A1BC8(ref->field14, ref->field18, types[kind], 0, 0);
+    a->field98 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field18, lbl_803A07D8[13].ids[kind], 0, 0);
     a->fieldA4 = 0x50;
     if (a->field26B0 == -1) {
         bone = 8;
     } else {
-        bone = ModelBoneName(a->field58, a->field26B0);
-        bone = ModelBoneNodeChain(a->field58, bone, lbl_8046D270, 0x10);
+        bone = ModelBoneNodeChain(a->field58, ModelBoneName(a->field58, a->field26B0), lbl_8046D270, 0x10);
         if (bone == -1) {
             bone = 8;
         }
     }
-    a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, types[kind], bone << 1, 0);
+    a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C, lbl_803A07D8[13].ids[kind], bone * 2, 0);
     a->fieldE4 = (void*)PlayerGunActionMsg;
     a->fieldFC = 0x50;
 }
@@ -895,31 +897,29 @@ void PlayerGunDashStateUpdate(Actor* a, float dt) {
 // slots come from row 5 of the motion table (lbl_803A07D8[5].ids) for the current weapon
 // slot, and the name-intro handler becomes the state callback.
 void PlayerGunStoredHashIntro(void* p) {
-    Actor* a = (Actor*)p;
-    PlayerRef* ref;
-    u32* types;
-    int slot;
-    int kind;
     int mode;
-
-    if (a->field7DC == 0x7183F329) {
+    switch (((Actor*)p)->field7DC) {
+    case 0x7183F329:
         mode = 0;
-    } else if (a->field7DC < 0x7183F329) {
-        if (a->field7DC == (int)0xBEF8884D) {
-            mode = 2;
-        }
-    } else if (a->field7DC == 0x7183F5A1) {
+        break;
+    case 0x7183F5A1:
         mode = 1;
+        break;
+    case 0xBEF8884D:
+        mode = 2;
+        break;
     }
-    slot = PlayerInHost(a);
-    kind = a->field73C;
-    ref = a->refs[slot];
-    types = lbl_803A07D8[5].ids;
-    a->field98 = fn_800A1BC8(ref->field14, ref->field18, types[kind], mode, 0);
-    a->field8C = (void*)PlayerGunActionMsg;
-    a->fieldA4 = 1;
-    a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, types[kind], 0, 0);
-    a->fieldFC = 1;
+    {
+        Actor* a = (Actor*)p;
+        int slot = PlayerInHost(a);
+        PlayerRef* ref = a->refs[slot];
+        u32* anim = StateAnimEntry(lbl_803A07D8[5].ids, a->field73C);
+        a->field98 = fn_800A1BC8(ref->field14, ref->field18, *anim, mode, 0);
+        a->field8C = (void*)PlayerGunActionMsg;
+        a->fieldA4 = 1;
+        a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C, *anim, 0, 0);
+        a->fieldFC = 1;
+    }
 }
 
 // 0x80138818: follow-state gun update. It clears the leaving flag, runs the shared

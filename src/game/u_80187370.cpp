@@ -253,15 +253,15 @@ void fn_80187380(Player* p, float dt) {
 
 void fn_801873D8(Player* p) {
     int host;
-    u32* anim;
+    int v;
     int chain;
     QuerySend(p->handle, 0x2DA8293C);
     QuerySend(p->handle, 0xDFF3097A);
     PlayerResetGunTimer(p);
     HostAction((Actor*)p);
     host = PlayerInHost((Actor*)p);
-    anim = StateAnimEntry(gPlayerStates[24].anims, p->animVariant);
-    p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, *anim, 0, 0);
+    v = p->animVariant;
+    p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, gPlayerStates[24].anims[v], 0, 0);
     p->animLoop = 0x50;
     if (p->bone == -1) {
         chain = 8;
@@ -271,7 +271,7 @@ void fn_801873D8(Player* p) {
             chain = 8;
         }
     }
-    p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, *anim, chain * 2, 0);
+    p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, gPlayerStates[24].anims[v], chain * 2, 0);
     p->animDone2 = (void*)fn_8018ABFC;
     p->animLoop2 = 0x50;
 }
@@ -512,20 +512,11 @@ void fn_80188068(Player* raw) {
 void fn_801881C4(Player* p) {
 }
 
-void fn_801881C8(Player* p, float dt) {
-    int a;
-    int b;
+// Re-queries the two linked names; when the player is free (unk318 == 0) it settles the state and, in state
+// 0x11, starts the follow-up action and sets the held slot mode; otherwise it rearms the gun timer.
+static inline void GunFollowCheck(Player* p) {
     int c;
     int d;
-    QueryNameOut(&a, p->handle, 0x2DA8293C);
-    QueryNameOut(&b, p->handle, 0xDFF3097A);
-    if (Fn800F7DEC(a, b, 0x6FAB23FE, fn_800498D0(p), 0) != p->unk7DC) {
-        PlayerSetActionMode(p, 0x11);
-    }
-    p->unk638 = 1;
-    p->flags7B4 &= ~1;
-    PlayerMove(p, dt);
-    PlayerGunInput(p);
     QueryNameOut(&c, p->handle, 0x2DA8293C);
     QueryNameOut(&d, p->handle, 0xDFF3097A);
     if (p->unk318 == 0) {
@@ -538,6 +529,22 @@ void fn_801881C8(Player* p, float dt) {
     } else {
         PlayerResetGunTimer(p);
     }
+}
+
+void fn_801881C8(Player* p, float dt) {
+    int a;
+    int b;
+    QueryNameOut(&a, p->handle, 0x2DA8293C);
+    QueryNameOut(&b, p->handle, 0xDFF3097A);
+    int hash = Fn800F7DEC(a, b, 0x6FAB23FE, fn_800498D0(p), 0);
+    if (hash != p->unk7DC) {
+        PlayerSetActionMode(p, 0x11);
+    }
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    PlayerMove(p, dt);
+    PlayerGunInput(p);
+    GunFollowCheck(p);
 }
 
 void fn_801885AC(Player* p) {
@@ -560,12 +567,11 @@ void fn_801885AC(Player* p) {
     }
     {
         int host = PlayerInHost((Actor*)p);
-        HostModel* h = p->hosts[host];
-        u32* anim = StateAnimEntry(gPlayerStates[17].anims, p->animVariant);
-        p->anim = fn_800A1BC8(h->model, h->animSet, *anim, blend, 0);
+        int v = p->animVariant;
+        p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, gPlayerStates[17].anims[v], blend, 0);
         p->animDone = (void*)fn_8018ABFC;
         p->animLoop = 1;
-        p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, *anim, 0, 0);
+        p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, gPlayerStates[17].anims[v], 0, 0);
         p->animLoop2 = 1;
     }
 }
@@ -603,11 +609,10 @@ void fn_8018886C(Player* p) {
     fn_80050EB0(p);
     {
         int host = PlayerInHost((Actor*)p);
-        HostModel* h = p->hosts[host];
-        u32* anim = StateAnimEntry(gPlayerStates[13].anims, p->animVariant);
-        p->anim = fn_800A1BC8(h->model, h->animSet, *anim, 0, 0);
+        int v = p->animVariant;
+        p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, gPlayerStates[13].anims[v], 0, 0);
         p->animLoop = 0x50;
-        p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, *anim, 1, 0);
+        p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, gPlayerStates[13].anims[v], 1, 0);
         p->animDone2 = (void*)fn_8018ABFC;
         p->animLoop2 = 0x50;
     }
@@ -635,12 +640,11 @@ void fn_80188BE0(Player* p) {
     Fn800F7F5C(a, b, 0xBC78F550, fn_800498D0(p), p->unk1D04, p->unk14FC);
     {
         int host = PlayerInHost((Actor*)p);
-        HostModel* h = p->hosts[host];
-        u32* anim = StateAnimEntry(gPlayerStates[11].anims, p->animVariant);
-        p->anim = fn_800A1BC8(h->model, h->animSet, *anim, 0, 0);
+        int v = p->animVariant;
+        p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, gPlayerStates[11].anims[v], 0, 0);
         p->animDone = (void*)fn_8018ABFC;
         p->animLoop = 0x11;
-        p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, *anim, 0, 0);
+        p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, gPlayerStates[11].anims[v], 0, 0);
         p->animLoop2 = 0x11;
     }
 }
@@ -662,12 +666,11 @@ void fn_80188F38(Player* p) {
     Fn800F7F5C(a, b, 0x8FDD7599, fn_800498D0(p), p->unk1D04, p->unk14FC);
     {
         int host = PlayerInHost((Actor*)p);
-        HostModel* h = p->hosts[host];
-        u32* anim = StateAnimEntry(gPlayerStates[10].anims, p->animVariant);
-        p->anim = fn_800A1BC8(h->model, h->animSet, *anim, 0, 0);
+        int v = p->animVariant;
+        p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, gPlayerStates[10].anims[v], 0, 0);
         p->animDone = (void*)fn_8018ABFC;
         p->animLoop = 0x11;
-        p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, *anim, 0, 0);
+        p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, gPlayerStates[10].anims[v], 0, 0);
         p->animLoop2 = 0x11;
     }
 }
