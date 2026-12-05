@@ -1,5 +1,6 @@
-// u_800EB1B8.cpp (0x800EB1B8-0x800EBBB8): effect type registry. Only the tail is drafted so far: the weak
-// pointer-array helpers of the registry's list class (4-byte elements), emitted after the file's own functions.
+// u_800EB1B8.cpp (0x800EB1B8-0x800EBBB8): effect type registry: the "NULL" effect type (.data 0x8039CC78, "NULL" at
+// .rodata 0x80345108), the registry list gEffectTypeList (BufferArray<EffectTypeDef*>, vtable at 0x8039CCA4 and its
+// weak methods after the file's own functions), the type definition cache and the registration of every effect type.
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include "game/types.h"
