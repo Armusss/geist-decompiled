@@ -28,14 +28,11 @@ struct FoeData {
     int f14;         // 0x14
     int f18;         // 0x18
     float f1C;       // 0x1C
-    int f20;         // 0x20
+    int count;       // 0x20: entries in ids
     float f24;       // 0x24
     int f28;         // 0x28
     int f2C;         // 0x2C
-    int h30;         // 0x30
-    int f34;         // 0x34
-    int f38;         // 0x38
-    int f3C;         // 0x3C
+    int ids[4];      // 0x30: handles of the objects in range
 };
 struct FoeBeh {
     void (*notify)(u32 hash, void* obj); // 0x00
@@ -56,7 +53,8 @@ struct FoeTargetSlot {
 struct FoeObj {
     u8 pad00[0x24];
     IVec3 pos;       // 0x24: fixed-point position
-    u8 pad30[0x130 - 0x30];
+    int (*handler)(int msg, void* data); // 0x30
+    u8 pad34[0x130 - 0x34];
     void* p130;      // 0x130
     u8 pad134[0x1E4 - 0x134];
     FoeTargetSlot slots[4]; // 0x1E4
@@ -121,8 +119,99 @@ inline void QueryNameOut(int* out, int target, u32 hash) {
 // TODO (not drafted yet, 0x378 bytes at 0x8012E648): game logic
 extern "C" void fn_8012E648();
 
-// TODO (not drafted yet, 0x27C bytes at 0x8012E9C0): game logic
-extern "C" void fn_8012E9C0();
+int FollowLineCheck(void* a, void* b);
+
+// Reply of message 0x400: the object and its handle.
+struct FoeQuery {
+    void* obj;       // 0x00
+    int handle;      // 0x04
+    int pad08[6];
+};
+
+// C stand-in for the approved FastSqrt asm block (ps_rsqrte/ps_res), which may only be used once the whole
+// unit matches.
+inline float FoeSqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = (float)__fres((float)__frsqrte(x));
+    }
+    return r;
+}
+
+inline int FoeHasId(FoeObj* o, FoeBeh* b, int handle) {
+    FoeData* d;
+    int i;
+    if (o == 0 || b == 0) {
+        return 0;
+    }
+    d = b->data;
+    for (i = 0; i < d->count; i++) {
+        if (handle == d->ids[i]) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+inline void FoeAddId(FoeData* d, int handle) {
+    if (d->count != 4) {
+        d->ids[d->count] = handle;
+        d->count++;
+    }
+}
+
+inline void FoeRemoveId(FoeData* d, int handle) {
+    int found = 0;
+    int i;
+    for (i = 0; i < d->count; i++) {
+        if (handle == d->ids[i]) {
+            found = 1;
+        } else if (found) {
+            d->ids[i - 1] = d->ids[i];
+        }
+    }
+    if (found) {
+        d->count--;
+        d->ids[d->count] = -1;
+    }
+}
+
+// Zone walk callback (placeholder name kept): keeps the list of objects of type 0xBE8E7AFD within 5500 units.
+extern "C" int fn_8012E9C0(u32 kind, u32 node, float distSq, int arg) {
+    FoeObj* o;
+    FoeBeh* b;
+    FoeQuery q;
+
+    if (node == 0) {
+        return 0;
+    }
+    o = (FoeObj*)arg;
+    b = o->beh;
+    q.obj = (void*)node;
+    ((FoeObj*)node)->handler(0x400, &q);
+    switch (kind) {
+    case 0:
+    case 1: {
+        int name;
+        QueryNameOut(&name, q.handle, 0x5C8F66F9);
+        if (q.obj != 0 && name == 0xBE8E7AFD) {
+            if (!FoeHasId(o, b, q.handle)) {
+                if (FoeSqrt(distSq) < 5500.0f && FollowLineCheck(o, q.obj) != 0) {
+                    FoeAddId(b->data, q.handle);
+                }
+            } else if (FoeSqrt(distSq) > 5500.0f) {
+                FoeRemoveId(b->data, q.handle);
+            }
+        }
+        break;
+    }
+    case 2:
+        break;
+    }
+    return 1;
+}
 
 // TODO (not drafted yet, 0x5D4 bytes at 0x8012EC3C): game logic
 extern "C" void fn_8012EC3C();
@@ -249,7 +338,7 @@ int FoeEnterChase(FoeObj* o, FoeBeh* b) {
     ConditionUpdateBit(o->cond, 3, 1);
     ConditionUpdateBit(o->cond, 4, 1);
     o->f288 = 0;
-    if (SendMsg(d->h30, 0x400, msg) != 0) {
+    if (SendMsg(d->ids[0], 0x400, msg) != 0) {
         FollowSetTargetObj(o->cond, (void*)msg[0]);
     }
     return 1;
@@ -269,7 +358,7 @@ int FoeEnterTrack(FoeObj* o, FoeBeh* b) {
     ConditionUpdateBit(o->cond, 4, 1);
     o->f288 = 3;
     RangeResetPending(o->cond);
-    if (SendMsg(d->h30, 0x400, msg) != 0) {
+    if (SendMsg(d->ids[0], 0x400, msg) != 0) {
         FollowSetTargetObj(o->cond, (void*)msg[0]);
         fn_800B6CAC(o, (void*)fn_8012EC3C);
         fn_800B6D04(o, (void*)fn_8012EC3C);
@@ -409,7 +498,7 @@ inline int FoePickState(FoeObj* o, FoeBeh* b) {
             MsgResult m;
             SendMsg(d->h4, 0x400, &m);
             if (fn_80162940(o->pad894, 0x80) != 0 || fn_80162940(o->pad894, 0x800) != 0) {
-                if (d->f20 > 0) {
+                if (d->count > 0) {
                     int kind;
                     QueryNameOut(&kind, OwnerId((Owner*)o), 0xDFF3097A);
                     if (kind != Fn800F8A98(0x5FC4CF74) && kind != Fn800F8A98(0x78DE5990) && d->f24 < 0.0f) {
@@ -489,14 +578,14 @@ void FoeInit(FoeObj* o, void* p) {
             d->f14 = 0;
             d->f18 = (b->fBC == -1) ? 1 : 2;
             d->f1C = attack;
-            d->f20 = 0;
+            d->count = 0;
             d->f24 = track;
             d->f28 = -1;
             d->f2C = 0;
-            d->h30 = -1;
-            d->f34 = -1;
-            d->f38 = -1;
-            d->f3C = -1;
+            d->ids[0] = -1;
+            d->ids[1] = -1;
+            d->ids[2] = -1;
+            d->ids[3] = -1;
             fn_800BBCA8(o);
             RangeResetPending(o->cond);
             lbl_8039FF90[d->mode].enter(o, b);
