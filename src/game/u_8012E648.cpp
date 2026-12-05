@@ -17,6 +17,7 @@ extern "C" int SendMsg(int to, int msg, void* data);                 // 0x800265
 extern "C" int rand();
 
 // Weapon-object behaviour support (descriptive guesses; fields used by this file).
+struct FoeBeh;
 struct FoeData {
     int mode;        // 0x00
     int h4;          // 0x04
@@ -43,14 +44,25 @@ struct FoeBeh {
     void* cbD8;      // 0xD8
     u8 padDC[4];
     FoeData* data;   // 0xE0
+    u8 padE4[0x1E8 - 0xE4];
+    u8 zones[4];     // 0x1E8: zone list walked by the update
+};
+// Target slot of the owner (0xC bytes; the first word is the target handle).
+struct FoeTargetSlot {
+    int handle;
+    int pad4[2];
 };
 struct FoeObj {
-    u8 pad00[0x268];
+    u8 pad00[0x1E4];
+    FoeTargetSlot slots[4]; // 0x1E4
+    u8 pad214[0x268 - 0x214];
     int f268;        // 0x268
     u8 pad26C[4];
     u8 cond[0x18];   // 0x270
     int f288;        // 0x288
-    u8 pad28C[0x894 - 0x28C];
+    u8 pad28C[0x5EC - 0x28C];
+    FoeBeh* beh;     // 0x5EC
+    u8 pad5F0[0x894 - 0x5F0];
     u8 pad894[4];    // 0x894
 };
 extern "C" int fn_80162940(void* a, int b);
@@ -67,12 +79,36 @@ extern "C" void fn_800B1AB8(float f, void* o, int r, int n);
 void* VAlloc(int n);
 struct FoeState {
     int (*enter)(FoeObj*, FoeBeh*);
-    int (*unk4)();
-    int (*unk8)();
+    int (*exit)(FoeObj*, FoeBeh*);
+    int (*update)(FoeObj*, FoeBeh*);
 };
 extern FoeState lbl_8039FF90[];
 
 void VFree(void* p);
+struct Owner;
+int OwnerId(Owner* o);
+struct OwnerMsg {
+    int pad0;
+    int a;           // 0x04
+    int b;           // 0x08
+    u32 hash;        // 0x0C
+};
+struct ZoneList;
+typedef int (*ZoneWalkFn)(u32, u32, float, int);
+void ZoneWalkNodes(ZoneList* list, ZoneWalkFn fn, int arg);
+int Fn800F8A98(u32 id);
+int FollowLineCheckActorDist(void* a, void* b, float dist);
+extern "C" int fn_802A1D04(void);
+
+// Asks the target's 0x41E handler for the value stored under a name hash.
+inline void QueryNameOut(int* out, int target, u32 hash) {
+    QueryMsg q;
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.result;
+}
 
 // TODO (not drafted yet, 0x378 bytes at 0x8012E648): game logic
 extern "C" void fn_8012E648();
@@ -239,14 +275,154 @@ int FoeEnterIdle(FoeObj* o, FoeBeh* b) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x114 bytes at 0x80131004): game logic
-extern "C" void fn_80131004();
+// Message handler (placeholder name kept: u_80116B28's behaviour table references it): a 0xC14 notice that the
+// object with handle data[2] went away clears the target slots and tells the owner.
+extern "C" int fn_80131004(int msg, int* p) {
+    int sender;
+    FoeObj* o = (FoeObj*)p[0];
+    switch (msg) {
+    case 0xC14: {
+        FoeData* d;
+        FoeBeh* b = o->beh;
+        d = b->data;
+        switch (p[3]) {
+        case 0x1FF464: {
+            if (p[2] == d->h4) {
+                o->slots[0].handle = -1;
+                o->slots[1].handle = -1;
+                o->slots[2].handle = -1;
+                o->slots[3].handle = -1;
+                d->h4 = -1;
+                b->notify(0xBAB106C1, o);
+            } else if (p[2] == d->f10) {
+                d->f10 = -1;
+            }
+            sender = p[2];
+            int id = OwnerId((Owner*)o);
+            int target = OwnerId((Owner*)o);
+            if (target != -1) {
+                OwnerMsg m;
+                m.b = id;
+                m.hash = 0x8140BB1F;
+                m.a = sender;
+                SendMsg(target, 0xC14, &m);
+            }
+            return 1;
+        }
+        }
+        return 0;
+    }
+    }
+    return 0;
+}
 
-// TODO (not drafted yet, 0x1C8 bytes at 0x80131118): game logic
-extern "C" void fn_80131118();
+// Property access (placeholder name kept: u_80116B28 references it): set == 0 writes, otherwise reads.
+extern "C" int fn_80131118(void* sub, int msg, int v, int set) {
+    FoeData* d = ((FoeBeh*)sub)->data;
+    if (set == 0) {
+        switch (msg) {
+        case 0x315C41D:
+        case -0x45DC69E:
+            d->h4 = *(int*)v;
+            QueryNameOut(&d->f28, d->h4, 0x1C1A4CC9);
+            return 1;
+        case 0x4D4915E6:
+            d->f10 = *(int*)v;
+        case 0x4A6C281E:
+            if (v == 0) {
+                d->f2C |= 1;
+            } else {
+                d->f2C &= ~1;
+            }
+        case 0x99A725C:
+            if (v == 0) {
+                d->f2C |= 2;
+            } else {
+                d->f2C &= ~2;
+            }
+            break;
+        }
+        return 0;
+    } else {
+        switch (msg) {
+        case 0x315C41D:
+        case -0x45DC69E:
+            *(int*)v = d->h4;
+            return 1;
+        case 0x4D4915E6:
+            *(int*)v = d->f10;
+            break;
+        }
+    }
+    return 0;
+}
 
-// TODO (not drafted yet, 0x2CC bytes at 0x801312E0): game logic
-extern "C" void fn_801312E0();
+// Which state the object should be in next (0 idle, 1 attack, 2 track, 3 chase, 4 wait).
+inline int FoePickState(FoeObj* o, FoeBeh* b) {
+    FoeData* d;
+    int next;
+
+    if (o == 0) {
+        next = 0;
+    } else {
+        d = b->data;
+        if (d->h4 != -1) {
+            MsgResult m;
+            SendMsg(d->h4, 0x400, &m);
+            if (fn_80162940(o->pad894, 0x80) != 0 || fn_80162940(o->pad894, 0x800) != 0) {
+                if (d->f20 > 0) {
+                    int kind;
+                    QueryNameOut(&kind, OwnerId((Owner*)o), 0xDFF3097A);
+                    if (kind != Fn800F8A98(0x5FC4CF74) && kind != Fn800F8A98(0x78DE5990) && d->f24 < 0.0f) {
+                        next = 3;
+                    } else {
+                        next = 2;
+                    }
+                } else {
+                    next = 1;
+                }
+            } else if (FollowLineCheckActorDist(o, m.p, 1.0f) == 0) {
+                next = 1;
+            } else {
+                next = 4;
+            }
+        } else {
+            next = 0;
+        }
+    }
+    return next;
+}
+
+// Per-frame update (placeholder name kept: u_80116B28 references it).
+extern "C" int fn_801312E0(FoeObj* o, void* p) {
+    FoeBeh* b;
+    FoeData* d;
+    int next;
+
+    if (o == 0) {
+        return 0;
+    }
+    b = (FoeBeh*)p;
+    d = b->data;
+    if ((b->fBC == -1 && d->f18 != 1) || (b->fBC != -1 && (d->f18 & 2) == 0)) {
+        return 0;
+    }
+    if (fn_802A1D04() == 3) {
+        int name;
+        QueryNameOut(&name, d->h4, 0x1C1A4CC9);
+        if (name != d->f28) {
+            return 0;
+        }
+    }
+    ZoneWalkNodes((ZoneList*)b->zones, (ZoneWalkFn)fn_8012E9C0, (int)o);
+    if (lbl_8039FF90[d->mode].update(o, b) != 0) {
+        next = FoePickState(o, b);
+        if (lbl_8039FF90[d->mode].exit(o, b) != 0) {
+            lbl_8039FF90[next].enter(o, b);
+        }
+    }
+    return 1;
+}
 
 void FoeFree(FoeObj* o, FoeBeh* b) {
     if (o != 0) {
