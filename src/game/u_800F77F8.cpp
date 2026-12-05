@@ -752,3 +752,79 @@ int EffectEmitterInit(void) {
     EffectKindsCall(8);
     return 1;
 }
+
+// The effect kind / row lists: Buffer-derived arrays (4-byte pointers, 16-byte rows); their destructors, element
+// constructor/destructor wrappers and range loops are emitted last.
+class EffectRowListBase : public Buffer {
+public:
+    virtual ~EffectRowListBase();
+};
+
+EffectRowListBase::~EffectRowListBase() {
+    Free();
+}
+
+void EffectRowArrayClear(void* begin, void* end);
+void EffectRowArrayNop(void* begin, void* end);
+
+void EffectRowArrayConstruct(void* self, void* begin, u32 size) {
+    ((ScreenEffectBuffer*)self)->ScreenEffectBuffer::Commit((int)begin, size);
+    EffectRowArrayClear(begin, (u8*)begin + (size & ~15u));
+}
+
+void EffectRowArrayDestruct(void* self, void* begin, u32 size) {
+    u32 start = (u32)begin;
+    EffectRowArrayNop((void*)start, (void*)(start + (size & ~15u)));
+    ((ScreenEffectBuffer*)self)->ScreenEffectBuffer::Append((unsigned char*)begin, size);
+}
+
+int EffectRowElementSize(void) {
+    return 16;
+}
+
+void EffectRowArrayClear(void* begin, void* end) {
+    for (u8* p = (u8*)begin; p < (u8*)end; p += 16) {
+    }
+}
+
+void EffectRowArrayNop(void* begin, void* end) {
+    for (u8* p = (u8*)begin; p < (u8*)end; p += 16) {
+    }
+}
+
+class EffectKindListBase : public Buffer {
+public:
+    virtual ~EffectKindListBase();
+};
+
+EffectKindListBase::~EffectKindListBase() {
+    Free();
+}
+
+void EffectKindArrayClear(void* begin, void* end);
+void EffectKindArrayNop(void* begin, void* end);
+
+void EffectKindArrayConstruct(void* self, void* begin, u32 size) {
+    ((ScreenEffectBuffer*)self)->ScreenEffectBuffer::Commit((int)begin, size);
+    EffectKindArrayClear(begin, (u8*)begin + (size & ~3u));
+}
+
+void EffectKindArrayDestruct(void* self, void* begin, u32 size) {
+    u32 start = (u32)begin;
+    EffectKindArrayNop((void*)start, (void*)(start + (size & ~3u)));
+    ((ScreenEffectBuffer*)self)->ScreenEffectBuffer::Append((unsigned char*)begin, size);
+}
+
+int EffectKindElementSize(void) {
+    return 4;
+}
+
+void EffectKindArrayClear(void* begin, void* end) {
+    for (u32* p = (u32*)begin; p < (u32*)end; p++) {
+    }
+}
+
+void EffectKindArrayNop(void* begin, void* end) {
+    for (u32* p = (u32*)begin; p < (u32*)end; p++) {
+    }
+}

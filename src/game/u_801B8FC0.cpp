@@ -53,6 +53,24 @@ struct AiStateRec {
     int unkC;        // 0x0C
 };
 
+// Host behaviour block (VAlloc'd, at actor+0x134): current and requested state.
+struct HostBeh {
+    int state;       // 0x00
+    int next;        // 0x04
+};
+
+struct Actor;
+
+// Per-state definition of the host (0x18 bytes each, table at 0x803AB5D0).
+struct HostState {
+    u32 type;                                   // 0x00
+    int (*enter)(Actor* actor);                 // 0x04
+    int (*setState)(Actor* actor, int state);   // 0x08
+    int (*getState)(Actor* actor);              // 0x0C
+    int (*event)(int msg, Actor* actor);        // 0x10
+    const char* name;                           // 0x14
+};
+
 // Enemy character actor (descriptive guess; only the fields used in this file).
 struct Actor {
     u8 pad00[0x24];
@@ -82,9 +100,14 @@ struct Actor {
     int animF0;      // 0xF0
     u8 padF4[0xFC - 0xF4];
     int animFlagFC;  // 0xFC
-    u8 pad100[0x11C - 0x100];
+    u8 pad100[0x110 - 0x100];
+    int cb110;       // 0x110
+    u8 pad114[0x11C - 0x114];
     int anim11C;     // 0x11C
-    u8 pad120[0x2F4 - 0x120];
+    u8 pad120[0x134 - 0x120];
+    HostBeh* beh;    // 0x134
+    u8 pad138[0x270 - 0x138];
+    u8 conditions[0x2F4 - 0x270]; // 0x270
     u8 sub2F4[0x20]; // 0x2F4
     int unk314;      // 0x314
     int unk318;      // 0x318
@@ -275,8 +298,21 @@ extern "C" void fn_801B8FC0();
 // TODO (not drafted yet, 0x21C bytes at 0x801B916C): game logic
 extern "C" void fn_801B916C();
 
-// TODO (not drafted yet, 0xA4 bytes at 0x801B9388): game logic
-extern "C" void fn_801B9388();
+extern HostState lbl_803AB5D0[];
+
+int FassveEvent(int msg, Actor* actor) {
+    if (!actor) {
+        return 0;
+    }
+    switch (msg) {
+    case 0x1B83833F: {
+        HostBeh* b = actor->beh;
+        lbl_803AB5D0[b->state].setState(actor, b->next);
+        lbl_803AB5D0[b->next].enter(actor);
+    }
+    }
+    return 1;
+}
 
 // TODO (not drafted yet, 0xD0 bytes at 0x801B942C): game logic
 extern "C" void fn_801B942C();
@@ -287,8 +323,18 @@ extern "C" void fn_801B94FC();
 // TODO (not drafted yet, 0x54 bytes at 0x801B9590): game logic
 extern "C" void fn_801B9590();
 
-// TODO (not drafted yet, 0x48 bytes at 0x801B95E4): game logic
-extern "C" void fn_801B95E4();
+int ConditionSetBit(void* cond, int bit, int set);
+
+int FassveSetPendingResetCondition(Actor* actor, int pending) {
+    HostBeh* beh;
+    if (actor == 0) {
+        return 0;
+    }
+    beh = actor->beh;
+    beh->next = pending;
+    ConditionSetBit(actor->conditions, 0, 0);
+    return 1;
+}
 
 // TODO (not drafted yet, 0x84 bytes at 0x801B962C): game logic
 extern "C" void fn_801B962C();
@@ -299,14 +345,41 @@ extern "C" void fn_801B96B0();
 // TODO (not drafted yet, 0x60 bytes at 0x801B9774): game logic
 extern "C" void fn_801B9774();
 
-// TODO (not drafted yet, 0x40 bytes at 0x801B97D4): game logic
-extern "C" void fn_801B97D4();
+extern "C" void fn_801BB69C(Actor* actor);
 
-// TODO (not drafted yet, 0x90 bytes at 0x801B9814): game logic
-extern "C" void fn_801B9814();
+int FassveGetState1(Actor* actor) {
+    HostBeh* b;
+    if (!actor) {
+        return 0;
+    }
+    b = actor->beh;
+    fn_801BB69C(actor);
+    return b->state;
+}
 
-// TODO (not drafted yet, 0x40 bytes at 0x801B98A4): game logic
-extern "C" void fn_801B98A4();
+int FassveGetState3(Actor* actor) {
+    HostBeh* b;
+    if (!actor) {
+        return 0;
+    }
+    b = actor->beh;
+    if (HasCondition(actor->conditions, 9) != 0 && HasCondition(actor->conditions, 10) == 0 &&
+        HasCondition(actor->conditions, 11) == 0) {
+        return 10;
+    }
+    fn_801BB69C(actor);
+    return b->state;
+}
+
+int FassveGetState2(Actor* actor) {
+    HostBeh* b;
+    if (!actor) {
+        return 0;
+    }
+    b = actor->beh;
+    fn_801BB69C(actor);
+    return b->state;
+}
 
 // TODO (not drafted yet, 0xA8 bytes at 0x801B98E4): game logic
 extern "C" void fn_801B98E4();
@@ -360,7 +433,6 @@ extern "C" void fn_801BB1F8();
 extern "C" void fn_801BB4D8();
 
 // TODO (not drafted yet, 0x78C bytes at 0x801BB69C): game logic
-extern "C" void fn_801BB69C();
 
 // TODO (not drafted yet, 0x1180 bytes at 0x801BBE28): game logic (string: QUERY | FASSVE])
 extern "C" void fn_801BBE28();
@@ -368,8 +440,11 @@ extern "C" void fn_801BBE28();
 // TODO (not drafted yet, 0x1E0 bytes at 0x801BCFA8): game logic
 extern "C" void fn_801BCFA8();
 
-// TODO (not drafted yet, 0x40 bytes at 0x801BD188): game logic
-extern "C" void fn_801BD188();
+void FassveDestroy(Actor* actor) {
+    actor->cb110 = 0;
+    VFree(actor->beh);
+    actor->beh = 0;
+}
 
 // TODO (not drafted yet, 0x3DC bytes at 0x801BD1C8): game logic
 extern "C" void fn_801BD1C8();

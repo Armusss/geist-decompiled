@@ -13,8 +13,16 @@ typedef unsigned char u8;
 #define NULL 0
 
 // Fixed point (Q12) 3x4 matrix as 12 ints.
+// A 3x4 fixed-point (Q12) matrix, copied as a whole.
+struct RotQ12 {
+    int m[9];
+};
+struct PosQ12 {
+    int x, y, z;
+};
 struct MtxQ12 {
-    int m[12];
+    RotQ12 rot;
+    PosQ12 pos;
 };
 
 struct Actor;
@@ -100,6 +108,7 @@ struct LightInst {
     int iA0;                // 0x0A0
     int iA4;                // 0x0A4
     int animA8;             // 0x0A8
+    int iAC;                // 0x0AC
     int boundsB0[6];        // 0x0B0
     Mtx34 mtx;              // 0x0C8 (pos at 0xEC)
     Mtx34 savedMtx;         // 0x0F8
@@ -188,20 +197,22 @@ void LightFxJitterMatrix(void* desc, int* m) {
         u32 seed;       // 0x14
     };
     Desc* d = (Desc*)desc;
-    int sinA = fn_800A1624((d->seed & 0x1FF) << 3);
-    int cosA = fn_800A1688((d->seed & 0x1FF) << 3);
-    int sinB = fn_800A1624((d->seed * 4 + 0x800) & 0xFFF);
-    int dist = 0x101 - d->amount / 4096;
-    int tmp[12];
-    int src[12];
-    int i;
-    fn_8009F76C(tmp);
-    tmp[0] = 0x1000 - (sinA << 2) / dist;
-    tmp[8] = (sinB << 2) / dist + 0x1000;
-    tmp[4] = (cosA << 1) / dist + 0x1000;
-    for (i = 0; i < 12; i++)
-        src[i] = m[i];
-    MtxMulQ12(m, tmp, src);
+    int div;
+    int sinA;
+    int cosA;
+    int sinB;
+    MtxQ12 rot;
+    MtxQ12 tmp;
+    sinA = fn_800A1624((d->seed & 0x1FF) << 3) * 4;
+    cosA = fn_800A1688((d->seed & 0x1FF) << 3) * 2;
+    sinB = fn_800A1624(d->seed * 4 + 0x800 & 0xFFF) * 4;
+    div = 0x101 - d->amount / 0x1000;
+    fn_8009F76C(rot.rot.m);
+    rot.rot.m[0] = 0x1000 - sinA / div;
+    rot.rot.m[8] = sinB / div + 0x1000;
+    rot.rot.m[4] = cosA / div + 0x1000;
+    tmp = *(MtxQ12*)m;
+    MtxMulQ12(m, rot.rot.m, tmp.rot.m);
 }
 
 void LightFxApplyOffset(void* desc, int* m) {
@@ -235,28 +246,26 @@ void LightFxRandomOffset(void* desc, int* m) {
     };
     Desc* d = (Desc*)desc;
     int v[3];
-    int t[3];
-    int rot[12];
-    int amt;
+    int out[3];
+    int mtx[12];
+    int amp;
     v[0] = 0;
     v[1] = 0;
     v[2] = 0;
-    amt = d->amount / 4096;
-    if (amt > 0) {
-        u32 r = rand();
-        v[0] = -amt;
-        if (r & 1)
-            v[0] = amt;
-        r = rand();
-        v[2] = amt;
-        if (!(r & 1))
-            v[2] = -amt;
+    amp = d->amount / 0x1000;
+    if (amp > 0) {
+        v[0] = rand() % 2 ? amp : -amp;
+        if (rand() % 2) {
+            v[2] = amp;
+        } else {
+            v[2] = -amp;
+        }
     }
-    fn_8009F63C(rot, m);
-    fn_8009F44C(t, rot, v);
-    m[9] += t[0];
-    m[10] += t[1];
-    m[11] += t[2];
+    fn_8009F63C(mtx, m);
+    fn_8009F44C(out, mtx, v);
+    m[9] += out[0];
+    m[10] += out[1];
+    m[11] += out[2];
 }
 
 void LightFxFreeAll(void) {
@@ -781,7 +790,6 @@ struct FxDef {
 
 struct FxInst {
     Actor base;             // 0x00
-    u8 pad50[4];
     u32 kind50;             // 0x50
     u8 rgba[4];             // 0x54
     float f58;              // 0x58
@@ -791,7 +799,9 @@ struct FxInst {
 
 class FxList : public Buffer {
 public:
-    virtual ~FxList();
+    virtual ~FxList() { Free(); }
+    static void* operator new(unsigned long n) { return VAlloc(n); }
+    static void operator delete(void* p) { VFree(p); }
 };
 
 extern int lbl_804D4570;
@@ -817,8 +827,6 @@ void FxListFree(void) {
     if (lbl_804D457C != NULL)
         delete lbl_804D457C;
 }
-
-FxList::~FxList() {}
 
 // Per-frame update of every instance: sends the 0x801 update message and fades f58 toward zero.
 int FxListUpdate(double dt) {
@@ -858,14 +866,21 @@ int FxListUpdate(double dt) {
 }
 
 void FxListBroadcast(void) {
+    struct {
+        Actor* a;
+        int info[3];
+    } m;
     int i;
-    int msg = 0x800;
-    if (SaveIsBusy() != 0)
+    int msg;
+    if (SaveIsBusy() != 0) {
         msg = 0x803;
+    } else {
+        msg = 0x800;
+    }
     for (i = 0; i < lbl_804D4578; i++) {
-        struct { Actor* a; } data;
-        data.a = &lbl_804D4574[i].base;
-        data.a->handler(msg, &data);
+        FxInst* o = &lbl_804D4574[i];
+        m.a = &o->base;
+        o->base.handler(msg, &m);
     }
 }
 
@@ -1037,9 +1052,10 @@ void FlickerBufConstruct(void* self, void* begin, u32 size) {
     FlickerBufClear(begin, (u8*)begin + (size & ~7));
 }
 
-void FlickerBufDestruct(void* self, void* begin, u32 size) {
-    FlickerBufNop(begin, (u8*)begin + (size & ~7));
-    ((ScreenEffectBuffer*)self)->ScreenEffectBuffer::Append((unsigned char*)begin, size);
+void FlickerBufDestruct(void* self, void* data, u32 size) {
+    u32 start = (u32)data;
+    FlickerBufNop((void*)start, (void*)(start + (size & ~7u)));
+    ((ScreenEffectBuffer*)self)->ScreenEffectBuffer::Append((unsigned char*)data, size);
 }
 
 int ReturnEight(void) {
@@ -1047,28 +1063,17 @@ int ReturnEight(void) {
 }
 
 void FlickerBufClear(void* begin, void* end) {
-    int* p = (int*)begin;
-    int* e = (int*)end;
-    if (p >= e)
-        return;
-    do {
+    for (int* p = (int*)begin; p < (int*)end; p += 2) {
         if (p != NULL) {
             p[0] = 0;
             p[1] = 0;
         }
-        p += 2;
-    } while (p < e);
+    }
 }
 
 void FlickerBufNop(void* begin, void* end) {
-    u32 b = (u32)begin;
-    u32 e = (u32)end;
-    u32 n = (e + 7 - b) >> 3;
-    if (e <= b)
-        return;
-    do {
-        n--;
-    } while (n != 0);
+    for (u8* p = (u8*)begin; p < (u8*)end; p += 8) {
+    }
 }
 
 extern int lbl_804D4584;

@@ -125,10 +125,10 @@ struct HostObj {
 
 extern "C" {
 void fn_80162610(void* obj, void* anim, u32 id);
-int fn_80175EFC(void);
+int fn_80175EFC(int v);
 void fn_80155A84(void* a, int b, int c);
 void fn_800769A0(void);
-void fn_8003F15C(float scale, int model, void* mtx, int a, int b, int c);
+void fn_8003F15C(int model, void* mtx, int a, int b, int c, float scale);
 }
 void PlayerSelectCollisionUpdate(void* o, float dt);   // 0x80072058
 void PlayerSetValue4(void* sub, int v);                 // 0x8006D17C
@@ -1201,28 +1201,18 @@ void ActorMsgForward(int a, int* b) {
 
 // TODO (not drafted yet, 0x218 bytes at 0x802A2A7C): not analysed
 // TODO (not drafted yet, 0x95C bytes at 0x802A2C94): not analysed
+// A 0x48-byte state block, copied out whole.
+struct Block48 {
+    int f0, f1, f2, f3, f4, f5, f6, f7, f8, f9;  // 0x00
+    int p0[2];   // 0x28
+    int p1[2];   // 0x30
+    int f10;     // 0x38
+    int p2[2];   // 0x3C
+    int f11;     // 0x44
+};
+
 int StructCopy18(u32* src, u32* dst) {
-    dst[0] = src[0];
-    dst[1] = src[1];
-    dst[2] = src[2];
-    dst[3] = src[3];
-    dst[4] = src[4];
-    dst[5] = src[5];
-    dst[6] = src[6];
-    dst[7] = src[7];
-    dst[8] = src[8];
-    dst[9] = src[9];
-    u32 a = src[11];
-    dst[10] = src[10];
-    dst[11] = a;
-    u32 b = src[13];
-    dst[12] = src[12];
-    dst[13] = b;
-    dst[14] = src[14];
-    u32 c = src[16];
-    dst[15] = src[15];
-    dst[16] = c;
-    dst[17] = src[17];
+    *(Block48*)dst = *(Block48*)src;
     return 1;
 }
 
@@ -1246,20 +1236,22 @@ struct FxRec {
 };
 
 // Destroys every effect record in the list, then the list itself.
+static inline void FxRecDestroyEmitters(FxRec* rec) {
+    int i;
+    for (i = 0; i != rec->count; i++) {
+        if (rec->items[i].handle != -1) {
+            EmitterDestroy(rec->items[i].handle);
+        }
+    }
+}
+
 void EffectListFreeAll() {
     while (((u32)lbl_804D5750->mLength >> 2) != 0) {
-        FxRec* rec = *(FxRec**)lbl_804D5750->mUnk0C;
-        for (int i = 0; i != rec->count; i++) {
-            if (rec->items[i].handle != -1) {
-                EmitterDestroy(rec->items[i].handle);
-            }
-        }
+        FxRecDestroyEmitters(*(FxRec**)lbl_804D5750->mUnk0C);
         VFree(*(FxRec**)lbl_804D5750->mUnk0C);
         ((Buffer*)lbl_804D5750)->Erase((char*)lbl_804D5750->mUnk0C, 4);
     }
-    if (lbl_804D5750 != 0) {
-        delete lbl_804D5750;
-    }
+    delete lbl_804D5750;
 }
 
 // Ticks every effect record by dt and frees the expired ones.
@@ -1320,7 +1312,8 @@ void EffectListArrayConstruct(void* self, void* begin, u32 size) {
 }
 
 void EffectListArrayDestruct(void* self, void* begin, u32 size) {
-    EmptyRangeLoopB(begin, (char*)begin + (size & ~3));
+    u32 start = (u32)begin;
+    EmptyRangeLoopB((void*)start, (void*)(start + (size & ~3u)));
     ((ScreenEffectBuffer*)self)->ScreenEffectBuffer::Append((unsigned char*)begin, size);
 }
 
@@ -1362,7 +1355,7 @@ void HostFxA(int unused, HostObjFx* o) {
     if (o->model != -1) {
         char m[0x30];
         ActorGetMatrix(m, (Actor*)o);
-        fn_8003F15C(lbl_804DA8C4, o->model, m, 1, 0, 0);
+        fn_8003F15C(o->model, m, 1, 0, 0, lbl_804DA8C4);
     }
 }
 
@@ -1371,7 +1364,7 @@ void HostFxB(int unused, HostObjFx* o) {
     if (o->model != -1) {
         char m[0x30];
         ActorGetMatrix(m, (Actor*)o);
-        fn_8003F15C(lbl_804DA8E8, o->model, m, 1, 0, 0);
+        fn_8003F15C(o->model, m, 1, 0, 0, lbl_804DA8E8);
     }
 }
 
@@ -1381,10 +1374,10 @@ void HostStateEnterE(HostObj* o, float dt) {
     fn_800769A0();
     PlayerSelectCollisionUpdate(o, dt);
     if (o->iC4 == -1) {
-        if (o->i7D0 == 0) {
-            PlayerSetValue4(o->sub7A4, 1);
-        } else {
+        if (o->i7D0 != 0) {
             PlayerSetValue4(o->sub7A4, 3);
+        } else {
+            PlayerSetValue4(o->sub7A4, 1);
         }
     } else {
         PlayerSetValue4(o->sub7A4, 0x16);
@@ -1419,7 +1412,7 @@ void HostStateEnterD(HostObj* o) {
     o->i638 = 1;
     o->flags7B4 &= 0xFFFFFFFE;
     PlayerSetValue4(o->sub7A4, 0x15);
-    if (o->i279C == -1 || fn_80175EFC() != 0) {
+    if (o->i279C == -1 || fn_80175EFC(o->i279C) != 0) {
         PlayerSetValue4(o->sub7A4, 3);
         fn_80155A84(o->sub26E0, o->i26E8, 1);
     }
@@ -1495,11 +1488,11 @@ extern "C" void fn_802A4AF8(StatePlayer* p) {
 void HostStateEnterB(HostObj* o) {
     PlayerResetGunTimer(o);
     o->i638 = 1;
-    if ((o->flags7B4 & 1) == 0) {
+    if ((o->flags7B4 & 1) != 0) {
+        o->flags7B4 &= 0xFFFFFFFE;
+    } else {
         o->flags50 |= 0x20000;
         o->i78 = 1;
-    } else {
-        o->flags7B4 &= 0xFFFFFFFE;
     }
 }
 
@@ -1687,12 +1680,10 @@ void HostStateEnter7A8(HostObj* o, float dt) {
 void HostSetAnimsB(HostObj* o) {
     int slot = PlayerInHost((Actor*)o);
     int v = o->i73C;
-    FxData* d = o->fxData[slot];
-    o->i98 = fn_800A1BC8(d->i14, d->i18, gHostTypes[5].anims[v], 0, 0);
+    o->i98 = fn_800A1BC8(o->fxData[slot]->i14, o->fxData[slot]->i18, gHostTypes[5].anims[v], 0, 0);
     o->cb8C = (void*)fn_802A770C;
     o->iA4 = 0x11;
-    d = o->fxData[slot];
-    o->iF0 = fn_800A1BC8(d->i14, d->i1C, gHostTypes[5].anims[v], 0, 0);
+    o->iF0 = fn_800A1BC8(o->fxData[slot]->i14, o->fxData[slot]->i1C, gHostTypes[5].anims[v], 0, 0);
     o->iFC = 0x11;
 }
 
@@ -1730,11 +1721,9 @@ extern "C" void fn_802A650C(StatePlayer* p) {
 void HostSetAnimsA(HostObj* o) {
     int slot = PlayerInHost((Actor*)o);
     int v = o->i73C;
-    FxData* d = o->fxData[slot];
-    o->i98 = fn_800A1BC8(d->i14, d->i18, gHostTypes[1].anims[v], 0, 0);
+    o->i98 = fn_800A1BC8(o->fxData[slot]->i14, o->fxData[slot]->i18, gHostTypes[1].anims[v], 0, 0);
     o->iA4 = 1;
-    d = o->fxData[slot];
-    o->iF0 = fn_800A1BC8(d->i14, d->i1C, gHostTypes[1].anims[v], 0, 0);
+    o->iF0 = fn_800A1BC8(o->fxData[slot]->i14, o->fxData[slot]->i1C, gHostTypes[1].anims[v], 0, 0);
     o->cbE4 = (void*)fn_802A770C;
     o->iFC = 1;
     o->i7D0 = 0;
