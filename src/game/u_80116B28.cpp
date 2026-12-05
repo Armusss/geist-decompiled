@@ -865,14 +865,14 @@ void HazardTrackStateShutdown(void* owner, HazardTrackStateActor* self);
 void HazardTrackStateUpdate(void* owner, HazardTrackStateActor* self);
 int HazardTrackStateMsg(void* self, int msg, void* data, int set);
 int HazardTrackReleaseMsg(int msg, void* data);
-void FoeInit(FoeObj* o, FoeBeh* b);
+void FoeInit(FoeObj* o, void* p);
 void FoeFree(FoeObj* o, FoeBeh* b);
 extern "C" void fn_801312E0(void* owner, void* sub);
 extern "C" int fn_80131118(void* sub, int arg1, int arg2, int active);
 extern "C" int fn_80131004(int msg, void* data);
-void GunInit(FoeObj* o, GunBeh* b);
+void GunInit(FoeObj* o, void* p);
 void GunFree(FoeObj* o, GunBeh* b);
-void GunUpdate(FoeObj* o, GunBeh* b);
+void GunUpdate(FoeObj* o, void* p);
 int GunAccess(GunBeh* b, int msg, int* p, int set);
 int GunMsg(int msg, int* data);
 

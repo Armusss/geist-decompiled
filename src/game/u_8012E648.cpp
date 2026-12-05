@@ -256,8 +256,9 @@ void FoeFree(FoeObj* o, FoeBeh* b) {
     }
 }
 
-void FoeInit(FoeObj* o, FoeBeh* b) {
+void FoeInit(FoeObj* o, void* p) {
     if (o != 0) {
+        FoeBeh* b = (FoeBeh*)p;
         FoeData* d = (FoeData*)VAlloc(0x40);
         if (d == 0) {
             b->data = 0;

@@ -401,13 +401,15 @@ inline int GunPickState(FoeObj* o, GunBeh* b) {
     return 0;
 }
 
-int GunUpdate(FoeObj* o, GunBeh* b) {
+int GunUpdate(FoeObj* o, void* p) {
+    GunBeh* b;
     GunData* d;
     int next;
 
     if (o == 0) {
         return 0;
     }
+    b = (GunBeh*)p;
     d = b->data;
     if ((b->fBC == -1 && d->f14 != 1) || (b->fBC != -1 && (d->f14 & 2) == 0)) {
         return 0;
@@ -427,8 +429,9 @@ void GunFree(FoeObj* o, GunBeh* b) {
     }
 }
 
-void GunInit(FoeObj* o, GunBeh* b) {
+void GunInit(FoeObj* o, void* p) {
     if (o != 0) {
+        GunBeh* b = (GunBeh*)p;
         GunData* d = (GunData*)VAlloc(0x18);
         if (d == 0) {
             b->data = 0;

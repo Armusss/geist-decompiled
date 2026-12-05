@@ -677,7 +677,7 @@ config.libs = [
             Object(Matching, "game/u_80131704.cpp"),  # "ShotgunShell" effect type (split from u_80127D80)
             Object(NonMatching, "game/u_80131E58.cpp"),  # split from u_80127D80 (pools/descriptors)
             Object(NonMatching, "game/u_80132EFC.cpp"),  # split from u_80127D80 (pools/descriptors)
-            Object(NonMatching, "game/u_80133574.cpp"),  # split from u_80127D80 (pools/descriptors)
+            Object(Matching, "game/u_80133574.cpp"),  # split from u_80127D80 (pools/descriptors)
             Object(NonMatching, "game/u_80134164.cpp"),  # split from u_80127D80 (pools/descriptors)
             Object(Matching, "game/u_80136884.cpp"),  # guess
             Object(NonMatching, "game/u_8013A3D4.cpp"),  # guess
