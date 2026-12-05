@@ -8,6 +8,11 @@
 #include "game/string.h"
 #include "game/msg.h"
 
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 typedef unsigned char u8;
 typedef unsigned long u32;
 
@@ -306,7 +311,7 @@ int PlayerGunAction(int action, void* p) {
         }
         break;
     case 0x0020EE36:
-        fn_80048BA8(actor, actor->buf, 1);
+        fn_80048BA8(actor, actor->buf, 0);
         Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
         break;
     case 0xF829DB93:
@@ -317,15 +322,15 @@ int PlayerGunAction(int action, void* p) {
     case 0x96224FCC:
     case 0x0D19E338:
     case 0x42E50A3D:
-        fn_80048BA8(actor, actor->buf, 1);
+        fn_80048BA8(actor, actor->buf, 0);
         Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
         break;
     case 0xE6B71BCC:
-        fn_80048BA8(actor, actor->buf, 1);
+        fn_80048BA8(actor, actor->buf, 0);
         Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
         break;
     case 0x968CBE3D:
-        fn_80048BA8(actor, actor->buf, 1);
+        fn_80048BA8(actor, actor->buf, 0);
         Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
         break;
     }
