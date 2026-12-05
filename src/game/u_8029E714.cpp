@@ -1680,12 +1680,10 @@ void HostStateEnter7A8(HostObj* o, float dt) {
 void HostSetAnimsB(HostObj* o) {
     int slot = PlayerInHost((Actor*)o);
     int v = o->i73C;
-    FxData* d = o->fxData[slot];
-    o->i98 = fn_800A1BC8(d->i14, d->i18, gHostTypes[5].anims[v], 0, 0);
+    o->i98 = fn_800A1BC8(o->fxData[slot]->i14, o->fxData[slot]->i18, gHostTypes[5].anims[v], 0, 0);
     o->cb8C = (void*)fn_802A770C;
     o->iA4 = 0x11;
-    d = o->fxData[slot];
-    o->iF0 = fn_800A1BC8(d->i14, d->i1C, gHostTypes[5].anims[v], 0, 0);
+    o->iF0 = fn_800A1BC8(o->fxData[slot]->i14, o->fxData[slot]->i1C, gHostTypes[5].anims[v], 0, 0);
     o->iFC = 0x11;
 }
 
@@ -1723,11 +1721,9 @@ extern "C" void fn_802A650C(StatePlayer* p) {
 void HostSetAnimsA(HostObj* o) {
     int slot = PlayerInHost((Actor*)o);
     int v = o->i73C;
-    FxData* d = o->fxData[slot];
-    o->i98 = fn_800A1BC8(d->i14, d->i18, gHostTypes[1].anims[v], 0, 0);
+    o->i98 = fn_800A1BC8(o->fxData[slot]->i14, o->fxData[slot]->i18, gHostTypes[1].anims[v], 0, 0);
     o->iA4 = 1;
-    d = o->fxData[slot];
-    o->iF0 = fn_800A1BC8(d->i14, d->i1C, gHostTypes[1].anims[v], 0, 0);
+    o->iF0 = fn_800A1BC8(o->fxData[slot]->i14, o->fxData[slot]->i1C, gHostTypes[1].anims[v], 0, 0);
     o->cbE4 = (void*)fn_802A770C;
     o->iFC = 1;
     o->i7D0 = 0;
