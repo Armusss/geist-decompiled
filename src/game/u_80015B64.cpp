@@ -967,7 +967,7 @@ void ModelBoneTranslations(int model, float* out) {
     }
 }
 
-void ModelPhysicsReset(void) {
+void ModelPhysicsReset(int, int) {
     fn_80032094();
 }
 
