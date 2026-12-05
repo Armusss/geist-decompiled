@@ -127,7 +127,7 @@ void fn_800B6CAC(Actor* actor, void* fn);
 void fn_800B5028();
 void fn_800A31A0(Actor* actor);
 void fn_8001ED98(void* pos, int id, int (*cb)(void*, void*), Actor* actor, int unk);
-void fn_800B42E0(void* a, int b, float f, int c, int d);
+void fn_800B42E0(void* a, int b, int c, int d, float f);
 int fn_800BB218(Actor* actor, int flags, Vec3* from, Vec3* to, Actor* actor2,
                 float* scale, float* unk1, float* unk2, float dist);
 void fn_8009F63C(void* mtx, Actor* actor);
@@ -443,7 +443,7 @@ int CollectTick(void* p) {
         st->state = (o == 0) ? 0 : 0;
         gCollectBehTypes[st->state].enter(o);
     }
-    fn_800B42E0(o->f84, o->handle, 101.0f, 3, 0x82);
+    fn_800B42E0(o->f84, o->handle, 3, 0x82, 101.0f);
     ZoneUpdate(&o->obj->zone, &o->pos);
     st->unk18 = (st->unk18 == 0);
     if (gCollectBehTypes[st->state].update(o) != 0) {

@@ -542,7 +542,7 @@ void fn_800CE75C();
 void fn_800CEE08();
 int fn_80117D80(void* owner);
 int fn_80162658(void* owner, void* p);
-void fn_800B42E0(void* p, int handle, float f, int a, int b);
+void fn_800B42E0(void* p, int handle, int a, int b, float f);
 int fn_800BAF40(void* owner);
 extern unsigned long lbl_804D2E10;
 }
@@ -2746,9 +2746,9 @@ int ItemUpdate(EventOwner* o)
             lbl_8039EDD8[info->unk0].enter(o);
         }
         if (o->state->fBC == -1) {
-            fn_800B42E0((char*)o + 0x84, o->handle, 101.0f, 1, 1);
+            fn_800B42E0((char*)o + 0x84, o->handle, 1, 1, 101.0f);
         } else {
-            fn_800B42E0((char*)o + 0x84, o->handle, 101.0f, 1, 2);
+            fn_800B42E0((char*)o + 0x84, o->handle, 1, 2, 101.0f);
         }
         ZoneUpdate((char*)o->state + 0x1E8, (IVec3*)((char*)o + 0x24));
         active = lbl_8039EDD8[info->unk0].check(o);
