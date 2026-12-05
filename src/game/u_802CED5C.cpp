@@ -154,6 +154,8 @@ extern float lbl_804D57FC;
 inline float RandUnit() { return rand() / 32767.0f; }
 inline int RandRange(int lo, int hi) { return (hi - lo) * RandUnit() + lo; }
 inline float Lerp(float lo, float hi, float t) { return t * (hi - lo) + lo; }
+inline int ScaleInt(int v, float f) { return v * f; }
+inline int LerpInt(float lo, float hi, float t) { return t * (hi - lo) + lo; }
 // Ring update: counts down the start delay, rises between two heights, grows the radius and spins;
 // every unhit 15-degree segment of the ring sends its hit test, and near the player the ring drives
 // the blur effect, the camera shake and the pad rumble.
@@ -314,10 +316,10 @@ int fn_802CED5C(RingObj* o, float dt) {
                     b0 = k * (lbl_804D3CC8 - lbl_804D57FC) + lbl_804D57FC;
                     b1 = k * (lbl_804D3CCC - lbl_804D3CBC) + lbl_804D3CBC;
                     if (s < 1.0f && !(o->flags4C & 0x20000)) {
-                        a0 = a0 * s;
-                        a1 = a1 * s;
-                        b0 = b0 * s;
-                        b1 = b1 * s;
+                        a0 = ScaleInt(a0, s);
+                        a1 = ScaleInt(a1, s);
+                        b0 = ScaleInt(b0, s);
+                        b1 = ScaleInt(b1, s);
                     }
                     n = RandRange(b0, b1);
                     n = n >= 1 ? n : 1;
@@ -325,17 +327,20 @@ int fn_802CED5C(RingObj* o, float dt) {
                     m = m >= 1 ? m : 1;
                     fn_8007EE6C(o->blur, m, n, 0, 0, 0);
                 }
-                fn_800C5E00(pl->i248, 1, k * (lbl_804D3C94 - lbl_804D3C90) + lbl_804D3C90,
-                            k * (lbl_804D3C9C - lbl_804D3C98) + lbl_804D3C98, 0);
                 {
-                    int p0 = k * (lbl_804D3CA4 - lbl_804D3CA0) + lbl_804D3CA0;
-                    int p1 = k * (lbl_804D3CAC - lbl_804D3CA8) + lbl_804D3CA8;
-                    int p2 = k * (lbl_804D3CB4 - lbl_804D3CB0) + lbl_804D3CB0;
+                    int shake0 = LerpInt(lbl_804D3C90, lbl_804D3C94, k);
+                    int shake1 = LerpInt(lbl_804D3C98, lbl_804D3C9C, k);
+                    fn_800C5E00(pl->i248, 1, shake0, shake1, 0);
+                }
+                {
+                    int p0 = LerpInt(lbl_804D3CA0, lbl_804D3CA4, k);
+                    int p1 = LerpInt(lbl_804D3CA8, lbl_804D3CAC, k);
+                    int p2 = LerpInt(lbl_804D3CB0, lbl_804D3CB4, k);
                     int q1 = p1;
                     int q2 = p2;
                     if (s < 1.0f) {
-                        q1 = p1 * s;
-                        q2 = p2 * 2.0f;
+                        q1 = ScaleInt(p1, s);
+                        q2 = ScaleInt(p2, 2.0f);
                     }
                     fn_800E1C04(pl->i58C, 3, p0, q1, q1, q2, q2);
                 }
