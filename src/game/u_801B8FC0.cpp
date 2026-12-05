@@ -642,8 +642,17 @@ extern "C" void fn_801B9F5C();
 // TODO (not drafted yet, 0x1B8 bytes at 0x801BA26C): game logic
 extern "C" void fn_801BA26C();
 
-// TODO (not drafted yet, 0x1AC bytes at 0x801BA424): game logic
-extern "C" void fn_801BA424();
+extern "C" int fn_801BA424(Actor* actor) {
+    if (actor == 0) {
+        return 0;
+    }
+    HostBeh* b = actor->beh;
+    b->state = 6;
+    b->next = 7;
+    b->f20 = 10000.0f;
+    HostEnterState(actor);
+    return 1;
+}
 
 extern "C" int fn_801BA5D0(Actor* actor) {
     if (actor == 0) {
@@ -667,8 +676,17 @@ extern "C" int fn_801BA774(Actor* actor) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x1A8 bytes at 0x801BA918): game logic
-extern "C" void fn_801BA918();
+extern "C" int fn_801BA918(Actor* actor) {
+    if (actor == 0) {
+        return 0;
+    }
+    HostBeh* b = actor->beh;
+    b->state = 3;
+    b->next = 3;
+    b->f20 = 5000.0f;
+    HostEnterState(actor);
+    return 1;
+}
 
 // TODO (not drafted yet, 0x204 bytes at 0x801BAAC0): game logic
 extern "C" void fn_801BAAC0();
