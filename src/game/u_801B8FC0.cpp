@@ -5,6 +5,7 @@
 // 0x804D8998), .sdata 0x804D31F8-0x804D3200, .bss 0x80496CD8, .rodata 0x80348640-0x803486A0 (string pool: ghost-action
 // names, "QUERY", "[FASSVE]") and .data 0x803AB5D0-0x803AB708.
 
+#include "game/types.h"
 #include "game/string.h"
 #include "game/msg.h"
 
@@ -25,6 +26,14 @@ inline void QueryGet(int* out, int target, u32 hash) {
     m.unk8 = 0;
     SendMsg(target, 0x41E, &m);
     *out = *(int*)&m.result;
+}
+
+inline void QuerySetFloat(int target, u32 hash, float v) {
+    QueryMsg m;
+    m.hash = hash;
+    *(float*)&m.result = v;
+    m.unk8 = 1;
+    SendMsg(target, 0x41D, &m);
 }
 
 // Animation set of a character type (three words used here).
@@ -57,6 +66,16 @@ struct AiStateRec {
 struct HostBeh {
     int state;       // 0x00
     int next;        // 0x04
+    int f8;          // 0x08
+    int fC;          // 0x0C
+    u8 pad10[0xC];
+    float f1C;       // 0x1C
+    float f20;       // 0x20
+    float f24;       // 0x24
+    float f28;       // 0x28
+    float f2C;       // 0x2C
+    u8 pad30[4];
+    int target;      // 0x34
 };
 
 struct Actor;
@@ -86,28 +105,41 @@ struct Actor {
     u8 pad5C[0x78 - 0x5C];
     int hold;        // 0x78
     int unk7C;       // 0x7C
-    u8 pad80[0x8C - 0x80];
+    u8 pad80[4];
+    float f84;       // 0x84
+    u8 pad88[4];
     void* cb8C;      // 0x8C
     u8 pad90[0x98 - 0x90];
     int anim98;      // 0x98
     u8 pad9C[0xA4 - 0x9C];
     int animFlagA4;  // 0xA4
     u8 padA8[0xC4 - 0xA8];
-    int animC4;      // 0xC4
-    u8 padC8[0xE4 - 0xC8];
+    AiAnimSet* animSet; // 0xC4
+    u8 padC8[0xD4 - 0xC8];
+    int anim;        // 0xD4
+    u8 padD8[0xE4 - 0xD8];
     void* cbE4;      // 0xE4
     u8 padE8[0xF0 - 0xE8];
     int animF0;      // 0xF0
     u8 padF4[0xFC - 0xF4];
     int animFlagFC;  // 0xFC
-    u8 pad100[0x110 - 0x100];
+    u8 pad100[0x10C - 0x100];
+    void* f10C;      // 0x10C
+
     int cb110;       // 0x110
     u8 pad114[0x11C - 0x114];
     int anim11C;     // 0x11C
     u8 pad120[0x134 - 0x120];
     HostBeh* beh;    // 0x134
-    u8 pad138[0x270 - 0x138];
-    u8 conditions[0x2F4 - 0x270]; // 0x270
+    float f138;      // 0x138
+    u8 pad13C[0x240 - 0x13C];
+    float f240;      // 0x240
+    float f244;      // 0x244
+    float f248;      // 0x248
+    u8 pad24C[0x270 - 0x24C];
+    u8 conditions[0x27C - 0x270]; // 0x270
+    Vec3 vec27C;     // 0x27C
+    u8 pad288[0x2F4 - 0x288];
     u8 sub2F4[0x20]; // 0x2F4
     int unk314;      // 0x314
     int unk318;      // 0x318
@@ -120,7 +152,9 @@ struct Actor {
     float f390;      // 0x390
     float f394;      // 0x394
     float f398;      // 0x398
-    u8 pad39C[0x638 - 0x39C];
+    u8 pad39C[0x5F0 - 0x39C];
+    u32 f5F0;        // 0x5F0
+    u8 pad5F4[0x638 - 0x5F4];
     int unk638;      // 0x638
     u8 pad63C[0x678 - 0x63C];
     u32 flags678;    // 0x678
@@ -134,7 +168,9 @@ struct Actor {
     int unk7D4;      // 0x7D4
     float unk7D8;    // 0x7D8
     int unk7DC;      // 0x7DC
-    u8 pad7E0[0x14FC - 0x7E0];
+    u8 pad7E0[0x914 - 0x7E0];
+    u32 flags914;    // 0x914
+    u8 pad918[0x14FC - 0x918];
     float unk14FC;   // 0x14FC
     u8 pad1500[0x1D04 - 0x1500];
     u8 unk1D04[0x1D94 - 0x1D04];
@@ -172,7 +208,6 @@ struct MsgQuery {
 extern "C" void fn_800699A8(void* a);
 void PlayerSetActionMode(void* a, int mode);
 void DashUpdate(Actor* a);
-int HasCondition(void* conditions, int id);
 void ActorPlayAnim(int a, u32 b, int c);
 int ModelBoneName(int model);
 int ModelBoneNodeChain(int model, int bone, int* out, int n);
@@ -181,6 +216,12 @@ int Fn800F7F5C(int a, int b, int c, int d, void* e, float f);
 extern "C" int fn_80175EFC(int v);
 extern "C" void fn_80155A84(void* a, void* b, int c);
 extern "C" int fn_800A1BC8(int a, int b, int c, int d, int e);
+void fn_8008F230(int anim, int a, float f, int b);
+void fn_8008F378(int anim);
+void fn_8008F4E8(int anim, int a);
+void fn_8008F4EC(int anim, int a);
+void fn_80090974(int anim, int a, int h, int b, int (*cb)(int, Actor*), Actor* owner, float f);
+int HasCondition(void* conditions, int id);
 extern "C" void* fn_800A384C(void* t);
 extern "C" int fn_800498D0(Actor* a);
 extern "C" void fn_80048BA8(Actor* a, void* b, int c);
@@ -245,7 +286,6 @@ extern "C" int rand();
 int Rand();
 void ClearStateMachine(void* o);
 void SetStateMachineState(void* o, u32 state);
-void ConditionUpdateBit(void* c, int bit, int on);
 extern "C" void fn_80118084(void* link, u32 hash, void* data);
 extern "C" int fn_800B949C(u32 hash, int* out, int n, int x);
 extern "C" int fn_801B1F18(EnemyObj* o);
@@ -292,13 +332,72 @@ extern "C" void fn_8016D68C(void* dst, void* src);
 extern "C" int fn_80116E08(Actor* a);
 extern "C" int fn_800E0DBC(void* v);
 
-// TODO (not drafted yet, 0x1AC bytes at 0x801B8FC0): game logic
-extern "C" void fn_801B8FC0();
+extern HostState lbl_803AB5D0[];
+void RangeResetFields(void* p);
+int fn_80212730(int handle);
+void fn_8008DE4C(int anim, int a, int b, int c);
+int ConditionSetBit(void* cond, int bit, int set);
+
+inline void HostEnterState(Actor* actor) {
+    if (actor != 0) {
+        HostBeh* b = actor->beh;
+        b->f24 = 0.0f;
+        b->f28 = 0.0f;
+        b->f2C = 0.0f;
+        if (HasCondition(actor->conditions, 12) != 0) {
+            ConditionSetBit(actor->conditions, 12, 0);
+            ConditionSetBit(actor->conditions, 14, 1);
+            fn_8008F4E8(actor->anim, 0);
+            fn_8008F378(actor->anim);
+            fn_8008F4EC(actor->anim, 0);
+        }
+        b->f8 = fn_800A1BC8(actor->animSet->a14, actor->animSet->a1C, lbl_803AB5D0[b->state].type, 0, 0);
+        if (HasCondition(actor->conditions, 14) != 0) {
+            fn_8008F230(actor->anim, 0, 0.0f, 0);
+            ConditionSetBit(actor->conditions, 14, 0);
+        } else if (b->fC == b->f8) {
+            fn_8008F230(actor->anim, 0, 0.0f, 0);
+        } else {
+            fn_8008F230(actor->anim, 0, 150.0f, 1);
+        }
+        fn_80090974(actor->anim, 0, b->f8, 9, lbl_803AB5D0[b->state].event, actor, 1.0f);
+        b->fC = b->f8;
+    }
+}
+
+extern "C" int fn_801B8FC0(int msg, Actor* actor) {
+    if (actor == 0) {
+        return 0;
+    }
+    switch (msg) {
+    case 0x1B83833F:
+        HostEnterState(actor);
+        break;
+    default:
+        break;
+    }
+    return 1;
+}
+
 
 // TODO (not drafted yet, 0x21C bytes at 0x801B916C): game logic
 extern "C" void fn_801B916C();
 
 extern HostState lbl_803AB5D0[];
+void RangeResetFields(void* p);
+int fn_80212730(int handle);
+void fn_8008DE4C(int anim, int a, int b, int c);
+int OwnerId(Actor* o);
+extern "C" int fn_800B42E0(float* pos, int actor, int priority, u32 flags, float value);
+extern "C" float fn_800A1394(float x);
+void MineSetFlagByOwner(int owner, int flag);
+int MemFlagIsSet(void* c, int bit);
+extern "C" void fn_800FC764(int who, int arg);
+void ConditionUpdateBit(void* c, int bit, int on);
+inline float fabsf(float x) { return __fabsf(x); }
+int ConditionSetBit(void* cond, int bit, int set);
+void Vec3Set(Vec3* v, float x, float y, float z);
+extern "C" void fn_801BB69C(Actor* actor);
 
 int FassveEvent(int msg, Actor* actor) {
     if (!actor) {
@@ -314,16 +413,51 @@ int FassveEvent(int msg, Actor* actor) {
     return 1;
 }
 
-// TODO (not drafted yet, 0xD0 bytes at 0x801B942C): game logic
-extern "C" void fn_801B942C();
+extern "C" int fn_801B942C(Actor* actor, int next) {
+    HostBeh* b;
+    if (actor == 0) {
+        return 0;
+    }
+    b = actor->beh;
+    QuerySetFloat(b->target, 0x2B4784C0, 0.0f);
+    ConditionSetBit(actor->conditions, 0x46, 1);
+    b->next = next;
+    if (b->state == 4) {
+        ConditionSetBit(actor->conditions, 11, 0);
+    }
+    return 1;
+}
 
-// TODO (not drafted yet, 0x94 bytes at 0x801B94FC): game logic
-extern "C" void fn_801B94FC();
+extern "C" int fn_801B94FC(Actor* actor, int next) {
+    HostBeh* b;
+    if (actor == 0) {
+        return 0;
+    }
+    b = actor->beh;
+    if (next == 11) {
+        return 1;
+    }
+    b->next = next;
+    ConditionSetBit(actor->conditions, 0, 0);
+    ConditionSetBit(actor->conditions, 4, 0);
+    if (b->state == 2) {
+        ConditionUpdateBit(actor->conditions, 11, 0);
+    }
+    return 0;
+}
 
-// TODO (not drafted yet, 0x54 bytes at 0x801B9590): game logic
-extern "C" void fn_801B9590();
-
-int ConditionSetBit(void* cond, int bit, int set);
+extern "C" int fn_801B9590(Actor* actor, int next) {
+    HostBeh* b;
+    if (actor == 0) {
+        return 0;
+    }
+    b = actor->beh;
+    b->next = next;
+    if (b->state == 4) {
+        ConditionSetBit(actor->conditions, 11, 0);
+    }
+    return 1;
+}
 
 int FassveSetPendingResetCondition(Actor* actor, int pending) {
     HostBeh* beh;
@@ -336,16 +470,53 @@ int FassveSetPendingResetCondition(Actor* actor, int pending) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x84 bytes at 0x801B962C): game logic
-extern "C" void fn_801B962C();
+extern "C" int fn_801B962C(Actor* actor, int next) {
+    HostBeh* b;
+    if (actor == 0) {
+        return 0;
+    }
+    b = actor->beh;
+    ConditionSetBit(actor->conditions, 0, 0);
+    actor->f240 = 0.0f;
+    actor->f244 = 0.0f;
+    actor->f248 = 0.0f;
+    b->next = next;
+    ConditionSetBit(actor->conditions, 4, 0);
+    return 0;
+}
 
-// TODO (not drafted yet, 0xC4 bytes at 0x801B96B0): game logic
-extern "C" void fn_801B96B0();
+extern "C" int fn_801B96B0(Actor* actor) {
+    HostBeh* b;
+    if (actor == 0) {
+        return 0;
+    }
+    b = actor->beh;
+    Vec3Set(&actor->vec27C, 0.0f, 0.0f, 0.0f);
+    fn_801BB69C(actor);
+    if (b->f20 < 0.0f) {
+        return 4;
+    }
+    if (HasCondition(actor->conditions, 9) != 0) {
+        return 11;
+    }
+    float t = b->f1C - actor->f138;
+    b->f1C = t;
+    if (t <= 0.0f) {
+        fn_800FC764(OwnerId(actor), 0);
+    }
+    return b->state;
+}
 
-// TODO (not drafted yet, 0x60 bytes at 0x801B9774): game logic
-extern "C" void fn_801B9774();
-
-extern "C" void fn_801BB69C(Actor* actor);
+extern "C" int fn_801B9774(Actor* actor) {
+    HostBeh* b;
+    if (actor == 0) {
+        return 0;
+    }
+    b = actor->beh;
+    Vec3Set(&actor->vec27C, 0.0f, 0.0f, 0.0f);
+    fn_801BB69C(actor);
+    return b->state;
+}
 
 int FassveGetState1(Actor* actor) {
     HostBeh* b;
@@ -381,17 +552,85 @@ int FassveGetState2(Actor* actor) {
     return b->state;
 }
 
-// TODO (not drafted yet, 0xA8 bytes at 0x801B98E4): game logic
-extern "C" void fn_801B98E4();
+extern "C" int fn_801B98E4(Actor* actor) {
+    HostBeh* b;
+    if (actor == 0) {
+        return 0;
+    }
+    b = actor->beh;
+    fn_801BB69C(actor);
+    if (HasCondition(actor->conditions, 9) != 0 && HasCondition(actor->conditions, 10) == 0 &&
+        HasCondition(actor->conditions, 11) == 0) {
+        return 10;
+    }
+    if (fabsf(actor->vec27C.z) < 1.0f) {
+        return b->next;
+    }
+    return b->state;
+}
 
-// TODO (not drafted yet, 0x1C bytes at 0x801B998C): game logic
-extern "C" void fn_801B998C();
+extern "C" int fn_801B998C(Actor* actor) {
+    HostBeh* b;
+    if (!actor) {
+        return 0;
+    }
+    b = actor->beh;
+    return b->state;
+}
 
-// TODO (not drafted yet, 0x144 bytes at 0x801B99A8): game logic
-extern "C" void fn_801B99A8();
+extern "C" int fn_801B99A8(Actor* actor) {
+    HostBeh* b;
+    if (actor == 0) {
+        return 0;
+    }
+    b = actor->beh;
+    fn_801BB69C(actor);
+    fn_800B42E0(&actor->f84, actor->handle, 1, 2, 101.0f);
+    if (HasCondition(actor->conditions, 9) != 0 && HasCondition(actor->conditions, 10) == 0 &&
+        HasCondition(actor->conditions, 11) == 0) {
+        return 10;
+    }
+    float t = b->f1C - actor->f138;
+    b->f1C = t;
+    if (t <= 0.0f) {
+        actor->flags914 = 0;
+        ConditionSetBit(actor->conditions, 0x46, 1);
+        MineSetFlagByOwner(actor->handle, 1);
+        fn_800FC764(OwnerId(actor), 0);
+    } else {
+        actor->flags914 = 0xE0000000;
+        actor->flags914 |= (int)(100.0f * (0.5f * fabsf(fn_800A1394(0.125f * b->f1C)) + 0.35f));
+    }
+    return b->state;
+}
 
-// TODO (not drafted yet, 0x118 bytes at 0x801B9AEC): game logic
-extern "C" void fn_801B9AEC();
+extern "C" int fn_801B9AEC(Actor* actor) {
+    HostBeh* b;
+    if (actor == 0) {
+        return 8;
+    }
+    b = actor->beh;
+    ConditionSetBit(actor->conditions, 0x46, 0);
+    fn_801BB69C(actor);
+    if (HasCondition(actor->conditions, 9) != 0 && HasCondition(actor->conditions, 10) == 0 &&
+        HasCondition(actor->conditions, 11) == 0) {
+        return 10;
+    }
+    float v = actor->vec27C.z;
+    if (v < 0.0f) {
+        v = -v;
+    }
+    if (v > 35.0f) {
+        return 9;
+    }
+    if (b->state == 1 && MemFlagIsSet(actor->conditions, 9) == 0) {
+        return 8;
+    }
+    if (b->state != 0 && MemFlagIsSet(actor->conditions, 9) != 0) {
+        return 0;
+    }
+    return b->state;
+}
 
 // TODO (not drafted yet, 0x358 bytes at 0x801B9C04): game logic
 extern "C" void fn_801B9C04();
@@ -417,8 +656,27 @@ extern "C" void fn_801BA918();
 // TODO (not drafted yet, 0x204 bytes at 0x801BAAC0): game logic
 extern "C" void fn_801BAAC0();
 
-// TODO (not drafted yet, 0xEC bytes at 0x801BACC4): game logic
-extern "C" void fn_801BACC4();
+extern "C" int fn_801BACC4(Actor* actor) {
+    HostBeh* b;
+    if (actor == 0) {
+        return 0;
+    }
+    b = actor->beh;
+    b->state = 11;
+    b->next = 11;
+    b->f1C = 5000.0f;
+    actor->f10C = (void*)RangeResetFields;
+    if (actor->f5F0 == 0 || fn_80212730(actor->handle) != -1) {
+        ConditionSetBit(actor->conditions, 0, 1);
+        fn_8008DE4C(actor->anim, 0, b->f8, 24);
+    }
+    if (HasCondition(actor->conditions, 10) == 0) {
+        ConditionSetBit(actor->conditions, 9, 0);
+        ConditionSetBit(actor->conditions, 10, 1);
+        ActorPlayAnim(actor->handle, 0xDC04E3D5, actor->handle);
+    }
+    return 1;
+}
 
 // TODO (not drafted yet, 0x244 bytes at 0x801BADB0): game logic
 extern "C" void fn_801BADB0();
