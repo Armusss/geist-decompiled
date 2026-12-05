@@ -113,13 +113,13 @@ struct Actor {
     PlayerView* views[4];         // 0x26C4 (per local player; element 1 is at 0x26C8)
 };
 
+int PlayerInHost(Actor* actor);
 extern "C" {
 extern void fn_80050EB0(void*);
 extern int fn_800A1BC8(int, int, int, int, int);
 extern void SendMsg(void* to, int msg, void* data);
 extern void fn_80048BA8(void* actor, void* stream, int flag);
 extern int fn_800498D0(void* actor);
-extern int fn_80049750(void* actor);
 extern void fn_800769A0(void*, float);
 extern int fn_80049940(void);
 extern int fn_802A1D04(void);

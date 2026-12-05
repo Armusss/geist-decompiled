@@ -533,7 +533,6 @@ int fn_800388A4(int model, int node);
 void* fn_80039478(int model);
 void* fn_80039638(int model);
 int fn_800398A8(int name);
-void fn_8003AA9C(int model, char* buf, int flag);
 int fn_8003B30C(void);
 int fn_8003B400(void);
 int fn_8003B4A4(void);

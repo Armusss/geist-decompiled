@@ -176,7 +176,7 @@ extern int AssetFind(u32 a, u32 b);
 
 extern "C" {
 int fn_800A1BC8(int a, int b, u32 hash, int c, int d);
-int fn_800A1AC4(int a, int b, u32 hash);
+int AnimBankGetSetCount(int a, int b, int hash);
 int fn_8008E7D0(void);
 void fn_8008F4F0(float f, int h, int n);
 void fn_80090974(float f, int h, int n, int v, int m, int (*cb)(int, Actor*), Actor* a);
@@ -235,7 +235,7 @@ inline void FearPlayAnim(Actor* a, int variant, int mode) {
         fn_8008F4EC(a->unkD4, 0);
     }
     if (variant < 0) {
-        int count = fn_800A1AC4(b->hash, b->animSet, gFearStates[b->state].hash);
+        int count = AnimBankGetSetCount(b->hash, b->animSet, gFearStates[b->state].hash);
         variant = rand();
         variant = variant - (variant / count) * count;
     }

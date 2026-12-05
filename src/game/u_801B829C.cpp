@@ -151,7 +151,7 @@ void PlayerSetActionMode(void* a, int mode);
 void DashUpdate(Actor* a);
 int HasCondition(void* conditions, int id);
 void ActorPlayAnim(int a, u32 b, int c);
-int ModelBoneName(int model);
+int ModelBoneName(int model, int bone);
 int ModelBoneNodeChain(int model, int bone, int* out, int n);
 int Fn800F7DEC(int a, int b, int c, int d, void* e);
 int Fn800F7F5C(int a, int b, int c, int d, void* e, float f);

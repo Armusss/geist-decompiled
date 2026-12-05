@@ -152,7 +152,7 @@ void PlayerSetActionMode(void* a, int mode);
 void DashUpdate(Actor* a);
 int HasCondition(void* conditions, int id);
 void ActorPlayAnim(int a, u32 b, int c);
-int ModelBoneName(int model);
+int ModelBoneName(int model, int bone);
 int ModelBoneNodeChain(int model, int bone, int* out, int n);
 int Fn800F7DEC(int a, int b, int c, int d, void* e);
 int Fn800F7F5C(int a, int b, int c, int d, void* e, float f);
@@ -603,7 +603,7 @@ void AiState801B5948(Actor* a) {
     if (e == -1) {
         n = 8;
     } else {
-        int bone = ModelBoneName(a->model);
+        int bone = ModelBoneName(a->model, e);
         int r = ModelBoneNodeChain(a->model, bone, lbl_80496C98, 0x10);
         if (r == -1) {
             n = 8;
