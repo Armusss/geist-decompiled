@@ -457,11 +457,11 @@ game/u_80125DE4.cpp:
 	.text       start:0x80125DE4 end:0x80127D80
 
 game/u_80127D80.cpp:
-	.text       start:0x80127D80 end:0x80136884
+	.text       start:0x80127D80 end:0x80136FE4
+	.rodata     start:0x80345D10 end:0x80345D68
 
 game/u_80136884.cpp:
-	.text       start:0x80136884 end:0x8013A3D4
-	.rodata     start:0x80345D10 end:0x80345D68
+	.text       start:0x80136FE4 end:0x8013A3D4
 	.data       start:0x803A07D8 end:0x803A0EE0
 	.bss        start:0x8046D270 end:0x8046D2B0
 	.sdata      start:0x804D2E70 end:0x804D2E78

@@ -1,22 +1,16 @@
-// u_80136884.cpp: player gun (held weapon) message handling (0x80136884-0x8013A3D4).
-// The gun action handler queries the weapon's two linked names through message 0x41E,
-// then dispatches on the action hash: it starts the "gun_empty" effect when the weapon
-// runs dry, switches the held-slot/action modes, and forwards the two names to the
-// motion system. The per-type table callback starts a type's message handler.
+// u_80136884.cpp: player gun (held weapon) message handling (0x80136FE4-0x8013A3D4).
+// The gun state callbacks query the weapon's two linked names through message 0x41E,
+// switch the held-slot/action modes and forward the names to the motion system; the
+// per-held-type table (lbl_803A07D8) holds each type's start/stop/message callbacks.
 // Names are descriptive guesses; the code is matched against the retail DOL.
-// Boundary note: the first five functions (0x80136884-0x80136FE4: PlayerGunAction, the three
-// lbl_803A00D0 dispatchers and fn_80136DC8, which fills lbl_8046D230) serve the previous file's
-// state table, whose callbacks all lie in 0x80134164-0x80135E00; this file's own table
-// (lbl_803A07D8) only points into 0x80136FE4-0x80139504. Their "gun_empty" literal is why the
-// 0x80345D10 string block sits here while the boundary stays at 0x80136884.
+// Boundary note: the file starts at 0x80136FE4. The five functions at 0x80136884-0x80136FE4
+// (PlayerGunAction, the three lbl_803A00D0 dispatchers and fn_80136DC8) and their string pool
+// at 0x80345D10 (the ghost action names plus "gun_empty") belong to the previous file, whose
+// state table holds their callbacks; this file's own table (lbl_803A07D8) only points into
+// 0x80136FE4-0x80139504. They now live at the end of u_80127D80.cpp.
 
 #include "game/string.h"
 #include "game/msg.h"
-
-// From a shared header: names of the ghost actions (the table itself is unused here).
-static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
-};
 
 typedef unsigned char u8;
 typedef unsigned long u32;
@@ -115,25 +109,6 @@ struct PlayerRef {
     int field1C;                  // 0x001C
 };
 
-// Per-type dispatch table entry (base lbl_803A00D0, stride 0x48).
-struct TypeEntry {
-    void (*cb00)(Actor*);         // 0x00
-    void (*cb04)(Actor*, int);   // 0x04
-    void (*msg)(Actor*);          // 0x08
-    u8 pad0C[0x48 - 0x0C];        // 0x0C
-};
-
-extern TypeEntry lbl_803A00D0[];
-
-// Payload of the 0xC06 "can I act" query.
-struct MsgQuery {
-    int result;                   // 0x00
-    u32 hash;                     // 0x04
-    int pad08;                    // 0x08
-    int handle;                   // 0x0C
-    int pad10[4];                 // 0x10
-};
-
 // Payload of the 0x41E name request: the answer String follows the header.
 struct NameMsg {
     int pad00;                    // 0x00
@@ -179,7 +154,6 @@ void PlayerSelectCollisionUpdate(void* p, float f);            // 0x80072058
 void PlayerSetValue4(void* p, int v);                          // 0x8006D17C
 void PlayerResetGunTimer(void* p);                             // 0x8006D76C
 u32 AssetFind(u32 group, u32 hash);                            // 0x8007EB34
-extern u32 lbl_8046D230[16];                                   // 0x8046D230
 // Per-held-type row of the table at lbl_803A07D8 (25 rows, stride 0x48): three
 // callbacks, fourteen asset ids indexed by weapon kind, and a value word.
 struct HeldTypeEntry {
@@ -210,7 +184,6 @@ void DashUpdate(Actor* a);                                     // 0x80243DC8
 void ActorPlayAnim(int handle, u32 anim, int value);           // 0x800C5654
 int Fn800F7DEC(int a, int b, int c, int d, void* e);          // 0x800F7DEC
 void Fn800F7F5C(int a, int b, int c, int d, void* e, float f); // 0x800F7F5C
-void* FxFind(const char* name);                               // 0x80170834
 
 // Asks the target's 0x41E handler for the value stored under a name hash.
 static inline void QueryNameOut(int* out, int target, unsigned long hash) {
@@ -253,132 +226,6 @@ inline void LinkHostSet(GunOwner* link, PlayerRef** m, int* blend) {
             *blend = 1;
         }
     }
-}
-
-// 0x80136884: player gun action handler.
-int PlayerGunAction(int action, void* p) {
-    Actor* actor = (Actor*)p;
-    int r1;
-    int r2;
-    MsgQuery q0;
-
-    q0.handle = actor->handle;
-    q0.hash = action;
-    if (fn_800C5210(q0.handle, 0xC06, &q0) == 1) {
-        return 0;
-    }
-    QueryGet(&r1, actor->handle, 0x2DA8293C);
-    QueryGet(&r2, actor->handle, 0xDFF3097A);
-
-    switch (action) {
-    case 0x1B83833F:
-        if (actor->type == 5) {
-            int r = Fn800F7DEC(r1, r2, 0x0020EE36, fn_800498D0(actor), 0);
-            if (r != 0x04A3E183) {
-                if (r == 0xC0BECF7E || r == 0x11D2C025) {
-                    FxStart(FxFind("gun_empty"), 0, 0);
-                }
-                PlayerSetHeldSlotMode(actor, 3);
-            } else {
-                PlayerSetActionMode(actor, actor->nextType);
-            }
-        } else if (actor->type == 8) {
-            int r = Fn800F7DEC(r1, r2, 0xF829DB93, fn_800498D0(actor), 0);
-            if (r != 0x04A3E183) {
-                if (r == 0xC0BECF7E || r == 0x11D2C025) {
-                    FxStart(FxFind("gun_empty"), 0, 0);
-                }
-                PlayerSetHeldSlotMode(actor, 3);
-            } else {
-                PlayerSetActionMode(actor, actor->nextType);
-            }
-        } else if (actor->type == 0xD) {
-            actor->flags |= 0x20000;
-        } else if (actor->type == 0xA) {
-            int r = Fn800F7DEC(r1, r2, 0xE6B71BCC, fn_800498D0(actor), 0);
-            if (r != 0x04A3E183) {
-                PlayerSetHeldSlotMode(actor, 15);
-            } else {
-                PlayerSetActionMode(actor, 10);
-            }
-        } else {
-            PlayerSetActionMode(actor, actor->nextType);
-        }
-        break;
-    case 0x0020EE36:
-        fn_80048BA8(actor, actor->buf, 0);
-        Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
-        break;
-    case 0xF829DB93:
-        fn_80048BA8(actor, actor->buf, 0);
-        Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
-        break;
-    case 0x9791AF51:
-    case 0x96224FCC:
-    case 0x0D19E338:
-    case 0x42E50A3D:
-        fn_80048BA8(actor, actor->buf, 0);
-        Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
-        break;
-    case 0xE6B71BCC:
-        fn_80048BA8(actor, actor->buf, 0);
-        Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
-        break;
-    case 0x968CBE3D:
-        fn_80048BA8(actor, actor->buf, 0);
-        Fn800F7F5C(r1, r2, action, fn_800498D0(actor), actor->buf, actor->speed);
-        break;
-    }
-    return 0;
-}
-
-// 0x80136D00: runs the current type's message callback, if it has one.
-void PlayerGunTypeMsg(void* p) {
-    Actor* actor = (Actor*)p;
-
-    if (lbl_803A00D0[actor->type].msg) {
-        lbl_803A00D0[actor->type].msg(actor);
-    }
-}
-
-// 0x80136D44: runs the current type's 0x04 callback, if it has one.
-void PlayerGunTypeCallback04(void* p, int arg) {
-    Actor* actor = (Actor*)p;
-
-    if (lbl_803A00D0[actor->type].cb04) {
-        lbl_803A00D0[actor->type].cb04(actor, arg);
-    }
-}
-
-// 0x80136D88: runs the current type's 0x00 callback, if it has one.
-void PlayerGunTypeCallback00(void* p) {
-    Actor* actor = (Actor*)p;
-
-    if (lbl_803A00D0[actor->type].cb00) {
-        lbl_803A00D0[actor->type].cb00(actor);
-    }
-}
-
-// 0x80136DC8: resolves the sixteen assets used by the gun code into the table
-// that starts at 0x8046D230.
-// fn_80136DC8
-extern "C" void fn_80136DC8(void) {
-    lbl_8046D230[0] = AssetFind(0xF1754BF2, 0x0021C5E0);
-    lbl_8046D230[1] = AssetFind(0xF1754BF2, 0x0024805F);
-    lbl_8046D230[2] = AssetFind(0xF1754BF2, 0x101844CC);
-    lbl_8046D230[3] = AssetFind(0xF1754BF2, 0x48874F6E);
-    lbl_8046D230[4] = AssetFind(0xF1754BF2, 0x04A53FC1);
-    lbl_8046D230[5] = AssetFind(0xF1754BF2, 0x967DAAC6);
-    lbl_8046D230[6] = AssetFind(0xF1754BF2, 0xD9404234);
-    lbl_8046D230[7] = AssetFind(0xF1754BF2, 0x0450B2BB);
-    lbl_8046D230[8] = AssetFind(0xF1754BF2, 0x922BF04E);
-    lbl_8046D230[9] = AssetFind(0xF1754BF2, 0x8C73DFA9);
-    lbl_8046D230[10] = AssetFind(0xF1754BF2, 0x90AEEEE4);
-    lbl_8046D230[11] = AssetFind(0xF1754BF2, 0x04A2F9AA);
-    lbl_8046D230[12] = AssetFind(0xF1754BF2, 0x04A48BC0);
-    lbl_8046D230[13] = AssetFind(0xF1754BF2, 0x8671DB2A);
-    lbl_8046D230[14] = AssetFind(0xF1754BF2, 0x044E6CA4);
-    lbl_8046D230[15] = AssetFind(0xF1754BF2, 0x044FFEBA);
 }
 
 // 0x80136FE4: drops the gun's active flag and picks the follow-up state from
