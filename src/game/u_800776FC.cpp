@@ -38,7 +38,9 @@ struct Actor {
     ActorHandler handler;   // 0x30
     u8 pad34[4];
     u32 id;                 // 0x38
-    u8 pad3C[0x10];
+    u8 pad3C[4];
+    int model40;            // 0x40
+    u8 pad44[8];
     u32 flags4C;            // 0x4C
 };
 
@@ -152,7 +154,7 @@ void fn_8009F5B0(int* m);
 void fn_8009F50C(int* out, int* in);
 void fn_8009F63C(int* out, int* in);
 void fn_8009F44C(int* out, int* a, int* b);
-void fn_8021284C(int h);
+int fn_8021284C(int h);
 int fn_800C6558(void);
 void fn_800C654C(float a, float b);
 void fn_800C653C(int r, int g, int b);
@@ -160,7 +162,7 @@ void fn_800C6534(float a);
 int fn_800C69B8(void* a, void* update, void* cb);
 void fn_800A025C(void* out, void* m, int axis);
 void fn_800A02C0(void* m, void* v, int axis);
-void fn_80212814(u32 a, int b, int c, int d, int e, int f);
+int fn_80212814(u32 a, int b, int c, int d, int e, int f);
 int SendMsg(int to, int msg, void* data);
 void* memset(void* p, int c, u32 n);
 void fn_80026680(int kind, void* cb, int arg);
@@ -971,7 +973,6 @@ void FxMsgThunk(int index, int msg, Msg* m) {
     FxMsg(msg, m);
 }
 
-// TODO (not drafted yet, 0x1248 bytes at 0x80079618): message handler of the FxInst actors.
 int FxMsg(int msg, Msg* m);
 
 struct FadeTask {
@@ -1022,6 +1023,499 @@ extern "C" int fn_802A1D04();
 int PlayerInHost(Actor* a);
 float VarFindFloat(u32 set, u32 id, u32 key);
 u32 VarFindHash(u32 set, u32 id, u32 key);
+
+// Message stream view of Msg: the save/load messages 0x7100/0x7101 use the same words as a cursor.
+struct FxMsgStream {
+    Actor* actor;           // 0x00
+    int remaining;          // 0x04
+    u8* cursor;             // 0x08
+    int written;            // 0x0C
+    int status;             // 0x10
+};
+
+extern "C" {
+void* memcpy(void* d, const void* s, u32 n);
+int fn_802127A0(u32 id, int a, int b, int* c, int d, int e, int f);
+int fn_80212730(u32 id);
+void fn_8009F190(void* out, void* in);
+void fn_8016EEF4(int fx);
+void fn_8016D864(void* out, int src);
+int fn_8016F120(int fx, void* pos);
+void fn_800A0030(void* out, void* a, void* b);
+}
+extern "C" char* lbl_804D29A8;
+void ActorGetMatrix(Mtx34* m, Actor* a);
+void* GetPlayer();
+int PlayerInHost(Actor* a);
+int ActorIsActive(Actor* a);
+void ActorRelinkOwners(Actor* a);
+void VecSwapXY2(IVec3* out, IVec3* in);
+int ActorPlayAnim(int actor, u32 anim, int arg);
+int ModelBoneHitBox(int a, int b, int c, int d);
+extern const char __upper_map[];
+void FxTouch(Actor* fx, FxDef* def, Actor* other);
+
+// Lazy name hash of the level tag: h = h * 31 + upper(c).
+static inline u32 FxNameHash(const char* str, u32 h) {
+    if (str == 0)
+        return 0;
+    const char* p = str;
+    const char* e = p;
+    while (*e != 0) {
+        u32 c;
+        if (*p == (char)0xff) {
+            c = 0xffffffff;
+        } else {
+            c = __upper_map[(u8)*p];
+        }
+        h = h * 31 + (c & 0xff);
+        p++;
+        e++;
+    }
+    return h % 0xffffffffu;
+}
+
+// Six-word snapshot of the actor's collision source.
+struct FxHitBox {
+    u32 data[6];
+};
+
+// Message handler of the FxInst actors.
+int FxMsg(int msg, Msg* m) {
+    FxMsgStream* s = (FxMsgStream*)m;
+    Actor* actor = m->actor;
+    FxInst* inst = &lbl_804D4574[actor->id & 0xFFFFFF];
+    FxDef* def = &((FxDef*)lbl_804D4570)[actor->id & 0xFFFFFF];
+
+    switch (msg) {
+    case 0x415:
+        if (m->arg1 != -1) {
+            if (m->arg3 != 0)
+                return fn_802127A0(actor->id, m->arg1, m->arg2, &m->arg4, 1, 0, 0);
+            return fn_80212814(actor->id, m->arg1, m->arg2, 1, 0, 0);
+        }
+        return fn_8021284C(actor->id);
+    case 0x414: {
+        float dt = *(float*)&m->arg1;
+        bool active = false;
+        if (actor != NULL &&
+            ((actor->flags4C & 0x40) != 0 || (actor->flags4C & 1) != 0 || (actor->id >> 24) == 0xC))
+            active = true;
+        if (active) {
+            if ((actor->flags4C & 0x400) != 0) {
+                actor->flags4C &= ~0x400;
+            } else if (ActorIsActive(actor) != 0) {
+                struct { Actor* a; int unused; float dt; } tick;
+                tick.dt = dt;
+                tick.unused = 0;
+                tick.a = actor;
+                actor->handler(0x801, &tick);
+                if (0.0f != inst->f58) {
+                    if (dt >= __fabs((double)inst->f58)) {
+                        inst->f58 = 0.0f;
+                    } else {
+                        float sign = 1.0f;
+                        if (inst->f58 < 0.0f)
+                            sign = -1.0f;
+                        inst->f58 = -(float)(dt * sign - inst->f58);
+                    }
+                }
+                ActorRelinkOwners(actor);
+            }
+        }
+        m->actor->flags4C |= 0x400;
+        return 1;
+    }
+    case 0x413:
+        if (actor != NULL) {
+            MtxQ12* src = (MtxQ12*)m->arg1;
+            *(RotQ12*)actor = src->rot;
+            *(PosQ12*)((u8*)actor + 0x24) = src->pos;
+            return 1;
+        }
+        return 0;
+    case 0x7100: {
+        int count = lbl_804D4578;
+        int words = count / 32 + ((count % 32) != 0) + 1;
+        int bytes = words * 4;
+        int i;
+        u32 h;
+        u32* bits;
+        if (s->remaining < bytes + 4) {
+            s->status = 0;
+            return 0;
+        }
+        h = FxNameHash(lbl_804D29A8, 0);
+        memcpy(s->cursor, &h, 4);
+        s->written += 4;
+        s->remaining -= 4;
+        s->cursor += 4;
+        bits = (u32*)s->cursor;
+        s->written += bytes;
+        s->remaining -= bytes;
+        s->cursor += bytes;
+        *bits = count;
+        memset(bits + 1, 0, (words - 1) * 4);
+        for (i = 0; i < lbl_804D4578; i++) {
+            if (ActorIsActive(&lbl_804D4574[i].base) != 0)
+                bits[1 + i / 32] |= 1 << (i & 31);
+        }
+        return 1;
+    }
+    case 0x7101: {
+        int ok;
+        int count;
+        int i;
+        u32* bits;
+        if (s->written < 4) {
+            ok = 0;
+        } else {
+            u32* word = (u32*)s->cursor;
+            s->written += 4;
+            s->remaining -= 4;
+            s->cursor += 4;
+            ok = (*word == FxNameHash(lbl_804D29A8, 0));
+        }
+        if (ok == 0)
+            return 0;
+        {
+            u32* cnt = (u32*)s->cursor;
+            s->written += 4;
+            s->remaining -= 4;
+            s->cursor += 4;
+            count = *cnt;
+        }
+        bits = (u32*)s->cursor;
+        {
+            int bytes = (count / 32 + ((count % 32) != 0)) * 4;
+            s->written += bytes;
+            s->remaining -= bytes;
+            s->cursor += bytes;
+        }
+        for (i = 0; i < count; i++)
+            ActorFn80022D98(&lbl_804D4574[i].base, (1 << (i & 31)) & bits[i / 32]);
+        return 1;
+    }
+    case 0x406: {
+        Actor* other;
+        inst->f58 = -600.0f;
+        other = (Actor*)m->arg1;
+        if (inst != NULL && def != NULL && other != NULL) {
+            if (inst->h60 == (int)other->id && fn_802A1D04() == 0) {
+                if (PlayerInHost((Actor*)GetPlayer()) != 0)
+                    inst->h60 = -1;
+            }
+            if (def->kind40 == 0x1F85A947 && (int)(other->id >> 24) == 2) {
+                FxTouchEntry* it = (FxTouchEntry*)lbl_804D457C->mUnk0C;
+                FxTouchEntry* end = (FxTouchEntry*)((char*)it + lbl_804D457C->mLength);
+                for (; it != end; it++) {
+                    if (it->id == (int)inst->base.id) {
+                        if (it == end - 1) {
+                            FadeTask* t = (FadeTask*)VAlloc(sizeof(FadeTask));
+                            t->fx = it->fx;
+                            t->level = 0x1000;
+                            t->fadeIn = 0;
+                            TimerAdd(0, FadeTaskTick, t, 0.0f);
+                        }
+                        lbl_804D457C->Erase((char*)it, 8);
+                        if (lbl_804D457C->mLength != 0) {
+                            int handle = -1;
+                            FxTouchEntry* last = (FxTouchEntry*)(lbl_804D457C->mUnk0C + (lbl_804D457C->mLength - 8));
+                            if (lbl_804D4574[last->id & 0xFFFFFF].h5C != -1)
+                                handle = FxStart(0, 0, 0);
+                            fn_8016F018(handle, 0x64);
+                            FadeTask* t = (FadeTask*)VAlloc(sizeof(FadeTask));
+                            t->fx = handle;
+                            t->level = 0x64;
+                            t->fadeIn = 1;
+                            TimerAdd(0, FadeTaskTick, t, 100.0f);
+                            last->fx = handle;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        break;
+    }
+    case 0x422: {
+        Actor* other = (Actor*)m->arg1;
+        if (inst != NULL && def != NULL && other != NULL) {
+            switch (def->kind40) {
+            case 0x72C27236:
+            case 0x86DF6221:
+                break;
+            case 0x20CFC0:
+            case 0x37E73403:
+            case 0x20EE36:
+            case 0x922BE52D:
+            case 0xB96F8651:
+            default:
+                if (0.0f != VarFindFloat(0x085B43DE, def->kind40, 0x4D18C229) &&
+                    ((int)(other->id >> 24) != 2 || PlayerInHost(other) != 0)) {
+                    FxTouchMsg407 hit;
+                    memset(&hit, 0, 0x5C);
+                    hit.actor = &inst->base;
+                    hit.actorId = inst->base.id;
+                    hit.value = VarFindFloat(0x085B43DE, def->kind40, 0x4D18C229);
+                    hit.hash = VarFindHash(0x085B43DE, def->kind40, 0xAFAA454B);
+                    hit.x = other->posX;
+                    hit.y = other->posY;
+                    hit.z = other->posZ;
+                    hit.i24 = 0;
+                    hit.i28 = 0;
+                    hit.s2C = 0x1000;
+                    hit.i30 = 0;
+                    hit.i34 = 0;
+                    hit.s38 = 0x1000;
+                    hit.m3C = -1;
+                    hit.m40 = -1;
+                    hit.m44 = -1;
+                    hit.i48 = 0;
+                    hit.f4C = 0.0f;
+                    hit.f50 = 0.0f;
+                    hit.i54 = 0;
+                    hit.i58 = 0;
+                    SendMsg(other->id, 0x407, &hit);
+                }
+                break;
+            }
+        }
+    }
+    // fall through
+    case 0x405: {
+        int hit = 0;
+        FxInst* self = &lbl_804D4574[m->actor->id & 0xFFFFFF];
+        Actor* other = (Actor*)m->arg1;
+        switch (self->kind50) {
+        case 0x101AB: {
+            Mtx34 selfMtx;
+            Mtx34 otherMtx;
+            FxHitBox selfBox;
+            FxHitBox otherBox;
+            ActorGetMatrix(&selfMtx, m->actor);
+            ActorGetMatrix(&otherMtx, other);
+            fn_8016D864(&selfBox, m->actor->model40);
+            fn_8016D864(&otherBox, other->model40);
+            if (ModelBoneHitBox((int)&selfBox, (int)&selfMtx, (int)&otherBox, (int)&otherMtx) != 0) {
+                if ((int)(other->id >> 24) == 2 && fn_802A1D04() == 0) {
+                    if (PlayerInHost((Actor*)GetPlayer()) != 0)
+                        self->h60 = other->id;
+                }
+                hit = 1;
+            }
+            break;
+        }
+        case 0x48AE23C: {
+            Mtx34 selfMtx;
+            Mtx34 otherMtx;
+            FxHitBox selfBox;
+            FxHitBox otherBox;
+            Vec3 d;
+            ActorGetMatrix(&selfMtx, m->actor);
+            ActorGetMatrix(&otherMtx, other);
+            fn_8016D864(&selfBox, m->actor->model40);
+            fn_8016D864(&otherBox, other->model40);
+            if (ModelBoneHitBox((int)&selfBox, (int)&selfMtx, (int)&otherBox, (int)&otherMtx) != 0) {
+                d.x = otherMtx.m[2][1] - selfMtx.m[2][1];
+                d.y = otherMtx.m[2][2] - selfMtx.m[2][2];
+                d.z = otherMtx.m[2][3] - selfMtx.m[2][3];
+                fn_800A0030(&d, &selfMtx, &d);
+                if (d.y >= 0.0f) {
+                    if ((int)(other->id >> 24) == 2 && fn_802A1D04() == 0) {
+                        if (PlayerInHost((Actor*)GetPlayer()) != 0)
+                            self->h60 = other->id;
+                    }
+                    hit = 1;
+                }
+            }
+            break;
+        }
+        }
+        m->arg4 = hit;
+        if (hit == 1) {
+            fn_800C5210(actor->id, msg, m);
+            inst->f58 = 600.0f;
+            FxTouch(&inst->base, def, other);
+        }
+        return hit;
+    }
+    default:
+        break;
+    }
+
+    if (fn_800C5210(actor->id, msg, m) != 0)
+        return 1;
+    {
+        char buf[0x20];
+        if (fn_80084540(actor->id, msg, m, buf) != 0)
+            return 1;
+    }
+    switch (msg) {
+    case 0x1:
+        if ((int)((FxInst*)&lbl_804D4574[m->actor->id & 0xFFFFFF])->h60 != -1 && fn_802A1D04() == 0) {
+            if (PlayerInHost((Actor*)GetPlayer()) == 0)
+                return 0;
+        }
+        if (((FxDef*)lbl_804D4570)[m->actor->id & 0xFFFFFF].kind40 == 0x72C27236 && (m->arg2 & 0x800) != 0)
+            return 1;
+        return 0;
+    case 0x2:
+        return 0;
+    case 0x400:
+        m->arg1 = m->actor->id;
+        m->arg7 = (int)m->actor;
+        m->arg6 = -1;
+        return 1;
+    case 0x409: {
+        u32 oid = actor->id;
+        if (def->kind40 != 0x72C27236)
+            return 0;
+        if (ActorPlayAnim(oid, m->arg3, m->arg2) != 0)
+            return 1;
+        {
+            Actor* other = (Actor*)m->arg1;
+            int r = ActorPlayAnim(oid, 0xDC35206A, other->id);
+            if ((int)other->id != -1) {
+                int c14[4];
+                c14[1] = r;
+                c14[2] = oid;
+                c14[3] = 0xAF699ED0;
+                SendMsg(other->id, 0xC14, c14);
+            }
+        }
+        return 1;
+    }
+    case 0x40A: {
+        u32 oid = actor->id;
+        if (def->kind40 != 0x72C27236)
+            return 0;
+        if (((FxInst*)m->actor)->h60 != -1 && fn_802A1D04() == 0) {
+            if (PlayerInHost((Actor*)GetPlayer()) == 0)
+                return 0;
+        }
+        if (ActorPlayAnim(oid, FxNameHash("QUERY", m->arg2), m->arg1) != 0)
+            return 1;
+        {
+            int q[4];
+            q[1] = 0;
+            q[2] = -1;
+            m->arg3 = 0x26BE7D;
+            q[2] = m->arg3;
+            q[3] = AssetFind(0xC0A77187, 0x26BE7D);
+            SendMsg(m->arg1, 0x40B, q);
+        }
+        return 1;
+    }
+    case 0x402:
+    case 0x403:
+    case 0x411:
+    case 0x412:
+        if (m != NULL && m->actor != NULL) {
+            int* src = (int*)m->actor;
+            m->arg2 = 0;
+            m->arg4 = src[0];
+            m->arg5 = src[1];
+            m->arg6 = src[2];
+            m->arg7 = src[3];
+            ((int*)m)[8] = src[4];
+            ((int*)m)[9] = src[5];
+            ((int*)m)[10] = src[6];
+            ((int*)m)[11] = src[7];
+            ((int*)m)[12] = src[8];
+            ((int*)m)[13] = src[9];
+            ((int*)m)[14] = src[10];
+            ((int*)m)[15] = src[11];
+            return 1;
+        }
+        return 0;
+    case 0x41A:
+        m->arg1 = AssetFind(0xFFFFFFFF, def->hash30);
+        return 1;
+    case 0x41D:
+        if (m->arg1 != 0x169B5712)
+            return 0;
+        if (m->arg3 == 0x1CF1A2)
+            inst->kind50 = 0x048AE23C;
+        else
+            inst->kind50 = 0x101AB;
+        return 1;
+    case 0x7002:
+        if ((u32)m->arg1 != 0xB43E38AC)
+            return 0;
+        m->arg2 = def->hash30;
+        return 1;
+    case 0xC00:
+        ActorFn80022D98(m->actor, m->arg1);
+        return 1;
+    case 0xC01:
+        return ActorIsActive(m->actor);
+    case 0x3000:
+        actor->flags4C |= 1;
+        return 1;
+    case 0x3001:
+        actor->flags4C &= ~1;
+        return 1;
+    case 0x2400:
+        if (m->actor != NULL) {
+            FxInst* o = (FxInst*)m->actor;
+            if (o->h5C != -1)
+                fn_8016EEF4(o->h5C);
+            o->h5C = fn_8016F120(m->arg1, (u8*)m->actor + 0x24);
+            return 1;
+        }
+        return 0;
+    case 0x2401:
+        if (m->actor != NULL) {
+            FxInst* o = (FxInst*)m->actor;
+            if (o->h5C != -1) {
+                fn_8016EEF4(o->h5C);
+                o->h5C = -1;
+            }
+            return 1;
+        }
+        return 0;
+    case 0xC15: {
+        FxInst* o = &lbl_804D4574[m->actor->id & 0xFFFFFF];
+        o->rgba[0] = m->arg3;
+        o->rgba[1] = m->arg3 >> 8;
+        o->rgba[2] = m->arg3 >> 16;
+        return 1;
+    }
+    case 0xC07: {
+        Actor* a = m->actor;
+        int active;
+        Mtx34 mt;
+        IVec3 sw;
+        if (fn_80212730(a->id) != -1)
+            fn_8021284C(a->id);
+        if ((m->arg1 & 4) != 0) {
+            struct { int a; int b; short c; } q;
+            q.c = 0;
+            if (SendMsg(m->arg2, 0x402, &q) == 0)
+                return 0;
+        }
+        if ((m->arg1 & 1) != 0) {
+            a->posX = m->arg4;
+            a->posY = m->arg5;
+            a->posZ = m->arg6;
+        }
+        if ((m->arg1 & 2) != 0) {
+            VecSwapXY(&sw, (IVec3*)&m->arg7);
+            fn_8009F028(a, &sw);
+        }
+        active = ActorIsActive(a);
+        ActorRelinkOwners(a);
+        if (active == 0) {
+            int z[2];
+            z[1] = 0;
+            SendMsg(a->id, 0xC00, z);
+        }
+        return 1;
+    }
+    }
+    return 0;
+}
 
 // Spawns the spirit-trail effects when an actor is touched.
 void FxTouch(Actor* fx, FxDef* def, Actor* other) {
