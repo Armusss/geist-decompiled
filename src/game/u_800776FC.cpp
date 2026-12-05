@@ -799,7 +799,9 @@ struct FxInst {
 
 class FxList : public Buffer {
 public:
-    virtual ~FxList();
+    virtual ~FxList() { Free(); }
+    static void* operator new(unsigned long n) { return VAlloc(n); }
+    static void operator delete(void* p) { VFree(p); }
 };
 
 extern int lbl_804D4570;
@@ -825,8 +827,6 @@ void FxListFree(void) {
     if (lbl_804D457C != NULL)
         delete lbl_804D457C;
 }
-
-FxList::~FxList() {}
 
 // Per-frame update of every instance: sends the 0x801 update message and fades f58 toward zero.
 int FxListUpdate(double dt) {
