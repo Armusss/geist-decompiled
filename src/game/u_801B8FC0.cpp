@@ -136,10 +136,12 @@ struct Actor {
     float f240;      // 0x240
     float f244;      // 0x244
     float f248;      // 0x248
-    u8 pad24C[0x270 - 0x24C];
+    u8 pad24C[0x26C - 0x24C];
+    int f26C;        // 0x26C
     u8 conditions[0x27C - 0x270]; // 0x270
     Vec3 vec27C;     // 0x27C
-    u8 pad288[0x2F4 - 0x288];
+    int f288;        // 0x288
+    u8 pad28C[0x2F4 - 0x28C];
     u8 sub2F4[0x20]; // 0x2F4
     int unk314;      // 0x314
     int unk318;      // 0x318
@@ -399,6 +401,10 @@ inline float fabsf(float x) { return __fabsf(x); }
 int ConditionSetBit(void* cond, int bit, int set);
 void Vec3Set(Vec3* v, float x, float y, float z);
 extern "C" void fn_801BB69C(Actor* actor);
+extern "C" void fn_800B5004(float* dst, float* src);
+extern "C" void fn_800BBCA8(Actor* actor);
+void MemCopyVec3(float* dst, float* src);
+void RangeResetPending(void* range);
 
 int FassveEvent(int msg, Actor* actor) {
     if (!actor) {
@@ -639,8 +645,17 @@ extern "C" void fn_801B9C04();
 // TODO (not drafted yet, 0x310 bytes at 0x801B9F5C): game logic
 extern "C" void fn_801B9F5C();
 
-// TODO (not drafted yet, 0x1B8 bytes at 0x801BA26C): game logic
-extern "C" void fn_801BA26C();
+extern "C" int fn_801BA26C(Actor* actor) {
+    if (actor == 0) {
+        return 0;
+    }
+    HostBeh* b = actor->beh;
+    b->state = 7;
+    b->next = 8;
+    ConditionSetBit(actor->conditions, 11, 0);
+    HostEnterState(actor);
+    return 1;
+}
 
 extern "C" int fn_801BA424(Actor* actor) {
     if (actor == 0) {
@@ -688,8 +703,28 @@ extern "C" int fn_801BA918(Actor* actor) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x204 bytes at 0x801BAAC0): game logic
-extern "C" void fn_801BAAC0();
+extern "C" int fn_801BAAC0(Actor* actor) {
+    if (actor == 0) {
+        return 0;
+    }
+    HostBeh* b = actor->beh;
+    b->state = 2;
+    b->next = 3;
+    b->f1C = 5000.0f;
+    float zero[3];
+    zero[0] = 0.0f;
+    zero[1] = 0.0f;
+    zero[2] = 0.0f;
+    actor->f288 = 0;
+    actor->f26C = 0;
+    fn_800B5004(&actor->f240, zero);
+    MemCopyVec3((float*)actor->conditions, zero);
+    fn_800BBCA8(actor);
+    RangeResetPending(actor->conditions);
+    ConditionSetBit(actor->conditions, 11, 1);
+    HostEnterState(actor);
+    return 1;
+}
 
 extern "C" int fn_801BACC4(Actor* actor) {
     HostBeh* b;
