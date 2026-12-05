@@ -2,7 +2,7 @@
 // Names are descriptive guesses; the code is matched against the retail DOL.
 //
 // Boundaries (2026-12-05, split from u_80127D80): own .rodata pool 0x80345C68 (ghost action header + "Shotgun");
-// descriptor lbl_803A0000 whose callbacks are exactly 0x80131E58-0x80132ED8 (reverse order, GunWeaponReset
+// descriptor gShotgunType whose callbacks are exactly 0x80131E58-0x80132ED8 (reverse order, GunWeaponReset
 // last); .sdata2 0x804D79F0-0x804D7A08, .sbss 0x804D4CF8.
 
 #include <dolphin/types.h>

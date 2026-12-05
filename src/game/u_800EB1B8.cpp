@@ -216,7 +216,7 @@ extern EffectKind gTentacleSpitType;
 extern EffectKind gToolType;
 extern EffectKind lbl_8039F664;
 extern EffectKind lbl_8039FED0;
-extern EffectKind lbl_803A0000;
+extern EffectKind gShotgunType;
 extern EffectKind lbl_803A0060;
 extern EffectKind lbl_803A0EF0;
 extern EffectKind lbl_803A0F20;
@@ -241,7 +241,7 @@ extern "C" void fn_800EB834(void) {
     EffectKindRegister(&gOverUnderType);
     EffectKindRegister(&gSpiritGunType);
     EffectKindRegister(&lbl_8039FED0);
-    EffectKindRegister(&lbl_803A0000);
+    EffectKindRegister(&gShotgunType);
     EffectKindRegister(&lbl_803A0F50);
     EffectKindRegister(&gRpgType);
     EffectKindRegister(&lbl_803A8538);
