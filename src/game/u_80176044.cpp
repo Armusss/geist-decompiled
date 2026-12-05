@@ -1536,45 +1536,43 @@ extern GunTrailStateEntry80178270 lbl_803A81A0[];
 // otherwise runs the current state's update callback and, when a new state was
 // requested, the change callback, the state copy and the new state's enter callback.
 extern "C" int fn_80178270(void* ownerArg, void* behArg) {
-    GunTrailOwner80177F80* owner = (GunTrailOwner80177F80*)ownerArg;
-    GunTrailBlock80177F80* block;
-    GunTrailStateEntry80178270* entry;
+    GunTrailOwner80177F80* o;
+    GunTrailBeh80177F80* b;
+    GunTrailBlock80177F80* d;
 
-    if (behArg == 0) {
+    if (!behArg) {
         return 0;
     }
-    block = ((GunTrailBeh80177F80*)behArg)->block;
-    if (HasCondition(owner->conditions, 9) != 0 ||
-        HasCondition(owner->conditions, 10) != 0 ||
-        HasCondition(owner->conditions, 11) != 0) {
-        if (block->effect != -1) {
-            fn_80027690(block->effect);
-            block->effect = -1;
+    o = (GunTrailOwner80177F80*)ownerArg;
+    b = (GunTrailBeh80177F80*)behArg;
+    d = b->block;
+    if (HasCondition(o->conditions, 9) || HasCondition(o->conditions, 10) ||
+        HasCondition(o->conditions, 11)) {
+        if (d->effect != -1) {
+            fn_80027690(d->effect);
+            d->effect = -1;
         }
-        ModelNodeSetup(owner->fieldCC, owner->fieldE4, 0, 1);
-        block->flags = 0;
-        block->time = 0.0f;
-        BehReset(behArg);
-        BehDone(behArg);
-        return 1;
-    }
-    if (block->time >= 0.0f) {
-        block->time -= owner->field138;
-    }
-    entry = &lbl_803A81A0[block->state];
-    if (entry->update != 0) {
-        entry->update(ownerArg, behArg);
-    }
-    if (block->next != block->state) {
-        entry = &lbl_803A81A0[block->state];
-        if (entry->change != 0) {
-            entry->change(ownerArg, behArg);
+        ModelNodeSetup(o->fieldCC, o->fieldE4, 0, 1);
+        d->flags = 0;
+        d->time = 0.0f;
+        BehReset(b);
+        BehDone(b);
+    } else {
+        if (d->time >= 0.0f) {
+            d->time = d->time - o->field138;
         }
-        block->state = block->next;
-        ((GunTrailBeh80177F80*)behArg)->field10 = block->next;
-        entry = &lbl_803A81A0[block->state];
-        if (entry->enter != 0) {
-            entry->enter(ownerArg, behArg);
+        if (lbl_803A81A0[d->state].update) {
+            lbl_803A81A0[d->state].update(ownerArg, behArg);
+        }
+        if (d->next != d->state) {
+            if (lbl_803A81A0[d->state].change) {
+                lbl_803A81A0[d->state].change(ownerArg, behArg);
+            }
+            d->state = d->next;
+            b->field10 = d->next;
+            if (lbl_803A81A0[d->state].enter) {
+                lbl_803A81A0[d->state].enter(ownerArg, behArg);
+            }
         }
     }
     return 1;
