@@ -184,6 +184,8 @@ int SelectionSetTest(u32 sel);
 void ActorRefreshHostState(Actor* a, int v);
 int AnimApply(int handle, char* out, int a, int b);
 void BoneGetMatrix(Mtx34* m, void* q);
+void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorRelinkOwners(Actor* a);
 void ObjSendC00(void* o, int v);
 int LightFxMsg(int msg, Msg* m);
 void LightFxUpdate(double dt, void* sub, int unused);
@@ -305,24 +307,21 @@ void LightFxSpawnAll(void) {
 // Builds light actor `index` from its level definition.
 void LightFxBuild(int index) {
     LightInst* inst = &lbl_804D4568[index];
-    LightDef* def = &lbl_804D4564[index];
-    int* sub = (int*)((u8*)inst + 0x50);
-    int* mtxWords = (int*)&inst->mtx;
+    int* sub;
     u32 id;
-    Mtx34 outMtx;
-    Vec3 axisA;
+    Placement place;
+    float tmp[4];
     Vec3 axisB;
-    float tmp[3];
-    int pos[3];
-    int i;
+    Vec3 axisA;
 
-    inst->handle128 = fn_800C69B8(sub, (void*)LightFxUpdate, (void*)LightFxSetFlash);
-    MtxSetEuler(&inst->mtx, &def->rot);
-    inst->mtx.m[2][1] = def->pos.x;
-    inst->mtx.m[2][2] = def->pos.y;
-    inst->mtx.m[2][3] = def->pos.z;
-    for (i = 0; i < 12; i++)
-        sub[i] = mtxWords[i];
+    lbl_804D4568[index].handle128 = fn_800C69B8(&lbl_804D4568[index].pad50, (void*)LightFxUpdate, (void*)LightFxSetFlash);
+    MtxSetEuler(&lbl_804D4568[index].mtx, &lbl_804D4564[index].rot);
+    *(Vec3*)&lbl_804D4568[index].mtx.m[2][1] = lbl_804D4564[index].pos;
+    {
+        LightInst* li = &lbl_804D4568[index];
+        sub = (int*)((u8*)li + 0x50);
+        *(PlaceF*)sub = *(PlaceF*)&li->mtx;
+    }
     fn_800A025C(&axisA, sub, 1);
     fn_800A025C(&axisB, sub, 2);
     fn_800A02C0(sub, &axisA, 2);
@@ -330,28 +329,28 @@ void LightFxBuild(int index) {
     axisB.y = -axisB.y;
     axisB.z = -axisB.z;
     fn_800A02C0(sub, &axisB, 1);
-    inst->f84 = def->f18;
-    inst->f90 = def->f1C;
-    inst->f94 = def->f20;
-    inst->f98 = def->f24;
-    inst->i9C = def->r;
-    inst->iA0 = def->g;
-    inst->iA4 = def->b;
-    inst->hash12C = def->hash2C;
-    inst->hash130 = def->hash30;
-    inst->hash134 = def->hash34;
+    lbl_804D4568[index].f84 = lbl_804D4564[index].f18;
+    lbl_804D4568[index].f90 = lbl_804D4564[index].f1C;
+    lbl_804D4568[index].f94 = lbl_804D4564[index].f20;
+    lbl_804D4568[index].f98 = lbl_804D4564[index].f24;
+    lbl_804D4568[index].i9C = lbl_804D4564[index].r;
+    lbl_804D4568[index].iA0 = lbl_804D4564[index].g;
+    lbl_804D4568[index].iA4 = lbl_804D4564[index].b;
+    lbl_804D4568[index].hash12C = lbl_804D4564[index].hash2C;
+    lbl_804D4568[index].hash130 = lbl_804D4564[index].hash30;
+    lbl_804D4568[index].hash134 = lbl_804D4564[index].hash34;
     inst->boundsB0[0] = -32;
     inst->boundsB0[1] = -32;
     inst->boundsB0[2] = -32;
     inst->boundsB0[3] = 32;
     inst->boundsB0[4] = 32;
     inst->boundsB0[5] = 32;
-    PlacementToMatrix(&outMtx, (PlaceF*)sub);
+    PlacementToMatrix((Mtx34*)&place, (PlaceF*)&inst->pad50);
     id = (index & 0xFFFFFF) | 0x9000000;
-    pos[0] = (int)((float*)sub)[0x24 / 4];
-    pos[1] = (int)((float*)sub)[0x28 / 4];
-    pos[2] = (int)((float*)sub)[0x2C / 4];
-    ActorFn8002378C(&inst->base, id, (int)&outMtx, (int)LightFxMsg, (int)inst->boundsB0, (int)inst->boundsB0, 0);
+    place.pos.x = (int)((PlaceF*)&inst->pad50)->pos.x;
+    place.pos.y = (int)((PlaceF*)&inst->pad50)->pos.y;
+    place.pos.z = (int)((PlaceF*)&inst->pad50)->pos.z;
+    ActorFn8002378C(&inst->base, id, (int)&place, (int)LightFxMsg, (int)inst->boundsB0, (int)inst->boundsB0, 0);
     ActorFn800231A8(&inst->base);
     {
         int a = AssetFind(0xFFFFFFFF, inst->hash130);
@@ -359,7 +358,7 @@ void LightFxBuild(int index) {
         fn_80212814(inst->base.id, a, b, 1, 0, 0);
     }
     SendMsg(id, 0x800, tmp);
-    if (SelectionSetTest(def->select38) == 0) {
+    if (SelectionSetTest(lbl_804D4564[index].select38) == 0) {
         ActorRefreshHostState(&inst->base, 0);
         ObjSendC00(inst, 0);
     }
@@ -401,97 +400,102 @@ void LightFxSetFlash(int sub, int kind, int frames, int amount, int force) {
 }
 
 // Per-frame update of a light: follows its animation, fades, runs the flash effect.
+// The part of a light actor from +0x50 on: the placement the world sees, then the fade state.
+struct LightSub {
+    PlaceF place;           // 0x00
+    u32 flags;              // 0x30
+    float f34;              // 0x34
+    float f38;              // 0x38
+    float f3C;              // 0x3C
+    u8 pad40[0x18];
+    int anim;               // 0x58
+};
+
+inline LightInst* LightSubToInst(void* sub) {
+    return sub != NULL ? (LightInst*)((u8*)sub - 0x50) : NULL;
+}
+
 void LightFxUpdate(double dt, void* subp, int unused) {
-    LightInst* inst;
+    LightSub* s = (LightSub*)subp;
+    LightInst* inst = LightSubToInst(subp);
     bool active;
     u32 flags;
-    Mtx34 tmpMtx;
-    Mtx34 m1;
-    Mtx34 m2;
-    Vec3 axA;
-    Vec3 axB;
-    float anim[3];
     Mtx34 outMtx;
+    PlaceF w;
+    Mtx34 tmpMtx;
+    float anim[3];
+    Vec3 axT;
+    Vec3 mT;
+    Vec3 ax1;
+    Vec3 m1;
+    Vec3 ax2;
+    Vec3 m2;
 
-    if (subp == NULL)
-        inst = NULL;
-    else
-        inst = (LightInst*)((u8*)subp - 0x50);
     flags = inst->base.flags4C;
     if ((flags & 0x400) != 0) {
         inst->base.flags4C = flags & ~0x400;
         return;
     }
     active = false;
-    if (inst != NULL && ((flags & 0x40) != 0 || (flags & 1) != 0 || (inst->base.id >> 24) == 0xC))
+    if (inst != NULL && ((flags & 0x40) != 0 || (flags & 1) != 0 || (int)(inst->base.id >> 24) == 0xC))
         active = true;
     if (!active)
         return;
-    if (inst->animA8 != -1) {
-        fn_800913EC(dt, inst->animA8, anim);
-        if (fn_8008EA9C(inst->animA8, 0) != 0) {
-            if ((inst->flags80 & 0x1000) == 0) {
-                AnimApply(inst->animA8, (char*)&inst->pose138, 0, 1);
-                BoneGetMatrix(&inst->mtx, &inst->pose138);
-                inst->mtx.m[2][1] = inst->pose138.pos.x;
-                inst->mtx.m[2][2] = inst->pose138.pos.y;
-                inst->mtx.m[2][3] = inst->pose138.pos.z;
+    if (s->anim != -1) {
+        LightInst* li = LightSubToInst(subp);
+        fn_800913EC(dt, s->anim, anim);
+        if (fn_8008EA9C(s->anim, 0) != 0) {
+            if ((s->flags & 0x1000) != 0) {
+                AnimApply(s->anim, (char*)&li->pose138, 0, 1);
+                w = *(PlaceF*)&li->savedMtx;
+                fn_800A025C(&m1, &w, 1);
+                fn_800A025C(&ax1, &w, 2);
+                fn_800A02C0(&w, &m1, 2);
+                ax1.x = -ax1.x;
+                ax1.y = -ax1.y;
+                ax1.z = -ax1.z;
+                fn_800A02C0(&w, &ax1, 1);
+                fn_800A0168(&w, &w);
+                fn_800A0030(&li->mtx.m[2][1], &w, &li->pose138.pos);
+                li->mtx.m[2][1] += li->savedMtx.m[2][1];
+                li->mtx.m[2][2] += li->savedMtx.m[2][2];
+                li->mtx.m[2][3] += li->savedMtx.m[2][3];
+                BoneGetMatrix(&tmpMtx, &li->pose138);
+                w = *(PlaceF*)&li->savedMtx;
+                fn_800A025C(&m2, &w, 1);
+                fn_800A025C(&ax2, &w, 2);
+                fn_800A02C0(&w, &m2, 2);
+                ax2.x = -ax2.x;
+                ax2.y = -ax2.y;
+                ax2.z = -ax2.z;
+                fn_800A02C0(&w, &ax2, 1);
+                fn_8009FC6C(&li->mtx, &tmpMtx, &w);
             } else {
-                int w[12];
-                int i;
-                int* saved = (int*)&inst->savedMtx;
-                AnimApply(inst->animA8, (char*)&inst->pose138, 0, 1);
-                for (i = 0; i < 12; i++)
-                    w[i] = saved[i];
-                fn_800A025C(&m1, w, 1);
-                fn_800A025C(&axA, w, 2);
-                fn_800A02C0(w, &m1, 2);
-                axA.x = -axA.x;
-                axA.y = -axA.y;
-                axA.z = -axA.z;
-                fn_800A02C0(w, &axA, 1);
-                fn_800A0168(w, w);
-                fn_800A0030(&inst->mtx.m[2][1], w, &inst->pose138.pos);
-                inst->mtx.m[2][1] += inst->savedMtx.m[2][1];
-                inst->mtx.m[2][2] += inst->savedMtx.m[2][2];
-                inst->mtx.m[2][3] += inst->savedMtx.m[2][3];
-                BoneGetMatrix(&tmpMtx, &inst->pose138);
-                for (i = 0; i < 12; i++)
-                    w[i] = saved[i];
-                fn_800A025C(&m2, w, 1);
-                fn_800A025C(&axB, w, 2);
-                fn_800A02C0(w, &m2, 2);
-                axB.x = -axB.x;
-                axB.y = -axB.y;
-                axB.z = -axB.z;
-                fn_800A02C0(w, &axB, 1);
-                fn_8009FC6C(&inst->mtx, &tmpMtx, w);
+                AnimApply(s->anim, (char*)&li->pose138, 0, 1);
+                BoneGetMatrix(&li->mtx, &li->pose138);
+                li->mtx.m[2][1] = li->pose138.pos.x;
+                li->mtx.m[2][2] = li->pose138.pos.y;
+                li->mtx.m[2][3] = li->pose138.pos.z;
             }
         }
     }
-    if ((inst->flags80 & 0x4000) != 0) {
-        if (dt < (double)inst->f8C) {
-            inst->f84 = (inst->f88 - inst->f84) * (float)(dt / (double)inst->f8C) + inst->f84;
-            inst->f8C = (float)((double)inst->f8C - dt);
+    if ((s->flags & 0x4000) != 0) {
+        if (dt >= s->f3C) {
+            s->f34 = s->f38;
+            s->flags &= ~0x4000;
         } else {
-            inst->f84 = inst->f88;
-            inst->flags80 &= ~0x4000;
+            s->f34 = (s->f38 - s->f34) * (float)(dt / s->f3C) + s->f34;
+            s->f3C = s->f3C - dt;
         }
     }
-    {
-        int i;
-        int* dst = (int*)subp;
-        int* src = (int*)&inst->mtx;
-        for (i = 0; i < 12; i++)
-            dst[i] = src[i];
-    }
-    fn_800A025C(&m1, subp, 1);
-    fn_800A025C(&axA, subp, 2);
-    fn_800A02C0(subp, &m1, 2);
-    axA.x = -axA.x;
-    axA.y = -axA.y;
-    axA.z = -axA.z;
-    fn_800A02C0(subp, &axA, 1);
+    s->place = *(PlaceF*)&inst->mtx;
+    fn_800A025C(&mT, subp, 1);
+    fn_800A025C(&axT, subp, 2);
+    fn_800A02C0(subp, &mT, 2);
+    axT.x = -axT.x;
+    axT.y = -axT.y;
+    axT.z = -axT.z;
+    fn_800A02C0(subp, &axT, 1);
     if (inst->fxKind != 0) {
         int step;
         PlacementToMatrix(&outMtx, (PlaceF*)subp);
@@ -507,10 +511,10 @@ void LightFxUpdate(double dt, void* subp, int unused) {
             inst->fxFrames += 1;
             inst->fxElapsed += step;
         }
-        fn_8009ED70(subp, &outMtx);
+        ActorGetMatrix((Mtx34*)subp, (Actor*)&outMtx);
     }
     PlacementToMatrix((Mtx34*)inst, (PlaceF*)subp);
-    fn_80022E8C(inst);
+    ActorRelinkOwners((Actor*)inst);
 }
 
 // Level chunk 6 loader: byte-swaps the header and the light definitions in place.
@@ -571,183 +575,189 @@ void FixedToRad(Vec3* out, const IVec3* in);
 int LightFxMsg(int msg, Msg* m) {
     u32 id = m->actor->id;
     u32 index = id & 0xFFFFFF;
-    LightInst* inst;
-    int r;
     char buf[4];
 
     if (msg == 0x414) {
-        LightFxSetPlace(m);
-        m->actor->flags4C |= 0x400;
+        Msg* q = m;
+        LightFxSetPlace(q);
+        q->actor->flags4C |= 0x400;
         return 1;
     }
-    r = fn_800C5210(id, msg, m);
-    if (r != 0)
-        return r;
-    r = fn_80084540(id, msg, m, buf);
-    if (r != 0)
-        return r;
-    inst = &lbl_804D4568[index];
-    switch (msg) {
-    case 0:
-        if (lbl_804D2998 != 0) {
-            int w[12];
-            Vec3 a;
-            Vec3 b;
-            int i;
-            int* src = (int*)&inst->mtx;
-            for (i = 0; i < 12; i++)
-                w[i] = src[i];
-            fn_800A025C(&a, w, 1);
-            fn_800A025C(&b, w, 2);
-            fn_800A02C0(w, &a, 2);
-            b.x = -b.x;
-            b.y = -b.y;
-            b.z = -b.z;
-            fn_800A02C0(w, &b, 1);
-            fn_80024128(128.0f, &w[9], w);
-        }
-        return 1;
-    case 0x400:
-        m->arg1 = index | 0x9000000;
-        return 1;
-    case 0x41A:
-        m->arg1 = AssetFind(0xFFFFFFFF, inst->hash12C);
-        return 1;
-    case 0x411:
-    case 0x412:
-        PlacementToMatrix((Mtx34*)&m->arg4, (PlaceF*)&inst->mtx);
-        return 1;
-    case 0x413:
-        fn_8009ED70(&inst->mtx, (void*)m->arg1);
-        return 1;
-    case 0x41E:
-        if (m->arg1 == 0x4F498E60)
-            return (int)inst->f8C;
-        if (m->arg1 == 0x110AD)
-            return (int)inst->f84;
-        if (m->arg1 == 0x7C18FE9E) {
-            m->arg3 = AssetFind(0xFFFFFFFF, inst->hash12C);
-            return 1;
-        }
-        return 0;
-    case 0x41D:
-        if (m->arg1 == 0x110AD) {
-            inst->f88 = (float)m->arg3;
-            if ((inst->flags80 & 0x4000) == 0) {
-                inst->f8C = 0.0f;
-                inst->flags80 |= 0x4000;
-            }
-            return 1;
-        }
-        if (m->arg1 == -0x6617C20E) {
-            inst->f8C = (float)m->arg3;
-            inst->flags80 |= 0x4000;
-            return 1;
-        }
-        return 0;
-    case 0xC00:
-        if (m->arg1 == 0)
-            fn_800C6664(inst->handle128);
-        else
-            fn_800C6834(inst->handle128);
-        return 1;
-    case 0xC18:
-        if (m->arg1 == 0)
-            fn_800C6560(inst->handle128, m->arg3);
-        else
-            fn_800C6760(inst->handle128, m->arg3);
-        return 1;
-    case 0xC07:
-        if ((m->arg1 & 2) != 0) {
-            IVec3 swapped;
-            Vec3 euler;
-            Vec3 axA;
-            Vec3 axB;
-            VecSwapXY(&swapped, (IVec3*)&m->arg7);
-            FixedToRad(&euler, &swapped);
-            MtxSetEuler(&inst->mtx, &euler);
-            fn_800A025C(&axA, &inst->mtx, 1);
-            fn_800A025C(&axB, &inst->mtx, 2);
-            axA.x = -axA.x;
-            axA.y = -axA.y;
-            axA.z = -axA.z;
-            fn_800A02C0(&inst->mtx, &axB, 1);
-            fn_800A02C0(&inst->mtx, &axA, 2);
-        }
-        if ((m->arg1 & 1) != 0) {
-            inst->mtx.m[2][1] = (float)m->arg4;
-            inst->mtx.m[2][2] = (float)m->arg5;
-            inst->mtx.m[2][3] = (float)m->arg6;
-        }
-        return 1;
-    case 0xC04:
-    case 0xC09:
-    case 0xC0D:
-    case 0xC10:
-    case 0xC11:
-    case 0xC12: {
-        float rate;
-        if (inst->animA8 == -1) {
-            inst->animA8 = fn_80090EA4(index | 0x9000000, -2);
-            if (inst->animA8 == -1)
+    if (fn_800C5210(id, msg, m) == 0) {
+        if (fn_80084540(id, msg, m, buf) == 0) {
+            switch (msg) {
+            case 0xC00:
+                if (m->arg1 != 0)
+                    fn_800C6834(lbl_804D4568[index].handle128);
+                else
+                    fn_800C6664(lbl_804D4568[index].handle128);
+                return 1;
+            case 0xC18:
+                if (m->arg1 != 0)
+                    fn_800C6760(lbl_804D4568[index].handle128, m->arg3);
+                else
+                    fn_800C6560(lbl_804D4568[index].handle128, m->arg3);
+                return 1;
+            case 0x41E: {
+                LightInst* li = &lbl_804D4568[index];
+                if (m->arg1 == 0x4F498E60)
+                    return (int)li->f8C;
+                if (m->arg1 == 0x110AD)
+                    return (int)li->f84;
+                if (m->arg1 == 0x7C18FE9E) {
+                    m->arg3 = AssetFind(0xFFFFFFFF, li->hash12C);
+                    return 1;
+                }
                 return 0;
+            }
+            case 0x41D: {
+                LightSub* sb = (LightSub*)&lbl_804D4568[index].pad50;
+                if (m->arg1 == 0x110AD) {
+                    sb->f38 = (float)m->arg3;
+                    if ((sb->flags & 0x4000) == 0) {
+                        sb->f3C = 0.0f;
+                        sb->flags |= 0x4000;
+                    }
+                    return 1;
+                }
+                if (m->arg1 == -0x6617C20E) {
+                    sb->f3C = (float)m->arg3;
+                    sb->flags |= 0x4000;
+                    return 1;
+                }
+                return 0;
+            }
+            case 0x41A:
+                m->arg1 = AssetFind(0xFFFFFFFF, lbl_804D4568[index].hash12C);
+                return 1;
+            case 0xC04:
+            case 0xC09:
+            case 0xC0D:
+            case 0xC10:
+            case 0xC11:
+            case 0xC12: {
+                LightInst* li = &lbl_804D4568[index];
+                float rate;
+                if (li->animA8 == -1) {
+                    li->animA8 = fn_80090EA4(index | 0x9000000, -2);
+                    if (li->animA8 == -1)
+                        return 0;
+                }
+                li->flags80 &= ~0x3000;
+                if (msg == 0xC0D || msg == 0xC10) {
+                    li->flags80 |= 0x1000;
+                    *(PlaceF*)&li->savedMtx = *(PlaceF*)&li->mtx;
+                } else if (msg == 0xC09 || msg == 0xC11) {
+                    li->flags80 |= 0x2000;
+                }
+                if (m->arg4 != 0)
+                    rate = (float)m->arg4 / 4096.0f;
+                else
+                    rate = 1.0f;
+                fn_8008F378(rate, li->animA8);
+                switch (msg) {
+                case 0xC10:
+                case 0xC11:
+                case 0xC12:
+                    fn_80090974(rate, li->animA8, 0, m->arg1, m->arg3, m->arg5, m->arg6);
+                    break;
+                case 0xC04:
+                case 0xC09:
+                case 0xC0D:
+                    fn_80090778(rate, li->animA8, 0, m->arg1, m->arg3, m->arg5, m->arg6);
+                    break;
+                }
+                return 1;
+            }
+            case 0x411:
+            case 0x412: {
+                LightInst* i2 = LightSubToInst(&lbl_804D4568[index].pad50);
+                if (i2 == NULL)
+                    return 0;
+                PlacementToMatrix((Mtx34*)&m->arg4, (PlaceF*)&i2->mtx);
+                return 1;
+            }
+            case 0x413: {
+                LightInst* i2 = LightSubToInst(&lbl_804D4568[index].pad50);
+                if (i2 == NULL)
+                    return 0;
+                ActorGetMatrix(&i2->mtx, (Actor*)m->arg1);
+                return 1;
+            }
+            case 0x400:
+                m->arg1 = index | 0x9000000;
+                return 1;
+            case 0:
+                if (lbl_804D2998 != 0) {
+                    PlaceF w;
+                    Vec3 b;
+                    Vec3 a;
+                    w = *(PlaceF*)&lbl_804D4568[index].mtx;
+                    fn_800A025C(&a, &w, 1);
+                    fn_800A025C(&b, &w, 2);
+                    fn_800A02C0(&w, &a, 2);
+                    b.x = -b.x;
+                    b.y = -b.y;
+                    b.z = -b.z;
+                    fn_800A02C0(&w, &b, 1);
+                    fn_80024128(128.0f, &w.pos, &w);
+                }
+                return 1;
+            case 0x1801: {
+                LightInst* li = LightSubToInst(&lbl_804D4568[index].pad50);
+                Placement mt;
+                int found[3];
+                IVec3 delta;
+                Vec3 axA;
+                Vec3 axB;
+                if (li != NULL && SendMsg(m->arg1, 0x400, found) != 0 && found[0] != 0) {
+                    Actor* other = (Actor*)found[0];
+                    PlacementToMatrix((Mtx34*)&mt, (PlaceF*)&li->mtx);
+                    delta.x = ((int*)other)[0x24 / 4] - mt.pos.x;
+                    delta.y = ((int*)other)[0x28 / 4] - mt.pos.y;
+                    delta.z = ((int*)other)[0x2C / 4] - mt.pos.z;
+                    fn_8009EC5C(&mt, &delta);
+                    ActorGetMatrix(&li->mtx, (Actor*)&mt);
+                    fn_800A025C(&axA, &li->mtx, 1);
+                    fn_800A025C(&axB, &li->mtx, 2);
+                    fn_800A02C0(&li->mtx, &axB, 1);
+                    axA.x = -axA.x;
+                    axA.y = -axA.y;
+                    axA.z = -axA.z;
+                    fn_800A02C0(&li->mtx, &axA, 2);
+                }
+                return 1;
+            }
+            case 0xC07: {
+                LightInst* li = LightSubToInst(&lbl_804D4568[index].pad50);
+                IVec3 swapped;
+                Vec3 euler;
+                Vec3 axA;
+                Vec3 axB;
+                if ((m->arg1 & 2) != 0) {
+                    VecSwapXY(&swapped, (IVec3*)&m->arg7);
+                    FixedToRad(&euler, &swapped);
+                    MtxSetEuler(&li->mtx, &euler);
+                    fn_800A025C(&axA, &li->mtx, 1);
+                    fn_800A025C(&axB, &li->mtx, 2);
+                    axA.x = -axA.x;
+                    axA.y = -axA.y;
+                    axA.z = -axA.z;
+                    fn_800A02C0(&li->mtx, &axB, 1);
+                    fn_800A02C0(&li->mtx, &axA, 2);
+                }
+                if ((m->arg1 & 1) != 0) {
+                    li->mtx.m[2][1] = (float)m->arg4;
+                    li->mtx.m[2][2] = (float)m->arg5;
+                    li->mtx.m[2][3] = (float)m->arg6;
+                }
+                return 1;
+            }
+            case 0x7203:
+                ActorRefreshHostState(m->actor, m->arg1);
+                return 1;
+            }
         }
-        inst->flags80 &= ~0x3000;
-        if (msg == 0xC0D || msg == 0xC10) {
-            int i;
-            int* dst = (int*)&inst->savedMtx;
-            int* src = (int*)&inst->mtx;
-            inst->flags80 |= 0x1000;
-            for (i = 0; i < 12; i++)
-                dst[i] = src[i];
-        } else if (msg == 0xC09 || msg == 0xC11) {
-            inst->flags80 |= 0x2000;
-        }
-        rate = 1.0f;
-        if (m->arg4 != 0)
-            rate = (float)m->arg4 / 4096.0f;
-        fn_8008F378(rate, inst->animA8);
-        switch (msg) {
-        case 0xC04:
-        case 0xC09:
-        case 0xC0D:
-            fn_80090778(rate, inst->animA8, 0, m->arg1, m->arg3, m->arg5, m->arg6);
-            break;
-        case 0xC10:
-        case 0xC11:
-        case 0xC12:
-            fn_80090974(rate, inst->animA8, 0, m->arg1, m->arg3, m->arg5, m->arg6);
-            break;
-        }
-        return 1;
-    }
-    case 0x1801: {
-        int found[3];
-        if (SendMsg(m->arg1, 0x400, found) != 0 && found[0] != 0) {
-            Mtx34 mt;
-            IVec3 delta;
-            Vec3 axA;
-            Vec3 axB;
-            Actor* other = (Actor*)found[0];
-            PlacementToMatrix(&mt, (PlaceF*)&inst->mtx);
-            delta.x = ((int*)other)[0x24 / 4] - (int)mt.m[2][1];
-            delta.y = ((int*)other)[0x28 / 4] - (int)mt.m[2][2];
-            delta.z = ((int*)other)[0x2C / 4] - (int)mt.m[2][3];
-            fn_8009EC5C(&mt, &delta);
-            fn_8009ED70(&inst->mtx, &mt);
-            fn_800A025C(&axA, &inst->mtx, 1);
-            fn_800A025C(&axB, &inst->mtx, 2);
-            fn_800A02C0(&inst->mtx, &axB, 1);
-            axA.x = -axA.x;
-            axA.y = -axA.y;
-            axA.z = -axA.z;
-            fn_800A02C0(&inst->mtx, &axA, 2);
-        }
-        return 1;
-    }
-    case 0x7203:
-        ActorRefreshHostState(m->actor, m->arg1);
-        return 1;
     }
     return 0;
 }
