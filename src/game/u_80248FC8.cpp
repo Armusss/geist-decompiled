@@ -465,16 +465,17 @@ inline void CordHitFx(Actor* o, int fxId) {
 }
 
 // 0x80249AAC: state handler (animation/hit events).
-int CordHandlerBasic(int msg, Actor* a) {
+int CordHandlerBasic(int msg, void* aArg) {
     CordBeh* b;
-    if (a == 0) {
+    if (aArg == 0) {
         return 0;
     }
+    Actor* a = (Actor*)aArg;
     b = a->beh;
     switch (msg) {
     case 0x1B83833F:
-        gCordStates[b->state].canLeave(a, b->next);
-        gCordStates[b->next].enter(a);
+        gCordStates[b->state].canLeave((Actor*)aArg, b->next);
+        gCordStates[b->next].enter((Actor*)aArg);
         break;
     case 0x239807:
     case 0x4A5C9FC:
@@ -500,11 +501,13 @@ struct PosQuery {
 };
 
 // 0x80249BA8: state handler for attack states.
-int CordHandlerAttack(int msg, Actor* a) {
+int CordHandlerAttack(int msg, void* aArg) {
+    Actor* a;
     CordBeh* b;
-    if (a == 0) {
+    if (aArg == 0) {
         return 0;
     }
+    a = (Actor*)aArg;
     b = a->beh;
     switch (msg) {
     case 0x26772E:
@@ -549,8 +552,8 @@ int CordHandlerAttack(int msg, Actor* a) {
         break;
     }
     case 0x1B83833F:
-        gCordStates[b->state].canLeave(a, b->next);
-        gCordStates[b->next].enter(a);
+        gCordStates[b->state].canLeave((Actor*)aArg, b->next);
+        gCordStates[b->next].enter((Actor*)aArg);
         if (fn_8016325C(a->sm) == 0) {
             break;
         }
