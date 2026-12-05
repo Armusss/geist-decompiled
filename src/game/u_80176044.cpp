@@ -611,14 +611,19 @@ void GunAimStateSwitch80176D4C(Owner* owner, Beh* beh) {
 
 // Name is a guess: updates the behaviour, then asks the owner whether it is
 // still wanted and moves the flag block to the next state from the reply.
-void GunAimStateUpdate80176E20(Owner* owner, Beh* beh) {
-    GunAimOwner80176D4C* o = (GunAimOwner80176D4C*)owner;
+void GunAimStateUpdate80176E20(void* ownerArg, void* p) {
+    Owner* owner;
+    Beh* beh;
     GunFlagBlock80176CF4* b;
+    GunAimOwner80176D4C* o;
     int result;
 
-    if (beh == 0) {
+    if (p == 0) {
         return;
     }
+    owner = (Owner*)ownerArg;
+    beh = (Beh*)p;
+    o = (GunAimOwner80176D4C*)owner;
     b = ((GunFlagOwner80176CF4*)beh)->flags;
     BehUpdate(owner, beh);
     Fn8016295C(owner, beh);
@@ -630,7 +635,7 @@ void GunAimStateUpdate80176E20(Owner* owner, Beh* beh) {
     }
     result = Fn800F7DEC(o->field8EC, o->field8F0, 0x20ee36, OwnerId(owner), 0);
     switch (result) {
-    case 0xc0bfcf7e:
+    case 0xc0becf7e:
         b->field04 = 6;
         break;
     case 0x04a3e183:
