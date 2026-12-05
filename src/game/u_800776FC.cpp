@@ -31,7 +31,10 @@ typedef int (*ActorHandler)(int msg, void* msgData);
 
 // Common actor header; the effect actors below embed it at offset 0.
 struct Actor {
-    u8 pad00[0x30];
+    u8 pad00[0x24];
+    int posX;               // 0x24
+    int posY;               // 0x28
+    int posZ;               // 0x2C
     ActorHandler handler;   // 0x30
     u8 pad34[4];
     u32 id;                 // 0x38
@@ -971,16 +974,176 @@ void FxMsgThunk(int index, int msg, Msg* m) {
 // TODO (not drafted yet, 0x1248 bytes at 0x80079618): message handler of the FxInst actors.
 int FxMsg(int msg, Msg* m);
 
-// TODO (not drafted yet, 0x424 bytes at 0x8007A860): spawns the spirit-trail effects when an actor is touched.
-void FxTouch(Actor* fx, FxDef* def, Actor* other);
-
-// ---- Flicker lights (level chunk 5) and the pool of running flicker patterns ----
-
 struct FadeTask {
     int fx;                 // 0x00
     int level;              // 0x04
     int fadeIn;             // 0x08
 };
+
+extern "C" void fn_8016F018(int fx, int level);
+extern "C" int FxStart(int a, int b, int c);
+int TimerAdd(int a, float (*cb)(void*), void* arg, float delay);
+float FadeTaskTick(void* p);
+
+// One entry of the list of touched-effect handles: the toucher's id and its running fx handle.
+struct FxTouchEntry {
+    int id;                 // 0x00
+    int fx;                 // 0x04
+};
+
+// Payload of message 0x407 (0x5C bytes, the whole record is cleared first).
+struct FxTouchMsg407 {
+    int pad00;              // 0x00
+    Actor* actor;           // 0x04
+    int actorId;            // 0x08
+    float value;            // 0x0C
+    int pad10;              // 0x10
+    u32 hash;               // 0x14
+    int x, y, z;            // 0x18
+    int i24, i28;           // 0x24
+    int s2C;                // 0x2C
+    int i30, i34;           // 0x30
+    int s38;                // 0x38
+    int m3C, m40, m44;      // 0x3C
+    int i48;                // 0x48
+    float f4C, f50;         // 0x4C
+    int i54, i58;           // 0x54
+};
+
+// Payload of message 0xC14.
+struct FxTouchMsgC14 {
+    int pad00;              // 0x00
+    int i04;                // 0x04
+    int actorId;            // 0x08
+    u32 hash;               // 0x0C
+};
+
+extern "C" int fn_802A1D04();
+int PlayerInHost(Actor* a);
+float VarFindFloat(u32 set, u32 id, u32 key);
+u32 VarFindHash(u32 set, u32 id, u32 key);
+
+// Spawns the spirit-trail effects when an actor is touched.
+void FxTouch(Actor* fx, FxDef* def, Actor* other) {
+    if (fx != NULL && def != NULL && other != NULL) {
+        switch (def->kind40) {
+        case 0x792A625D:
+            if ((int)(other->id >> 24) != 2 || PlayerInHost(other) != 0) {
+                FxTouchMsg407 msg;
+                memset(&msg, 0, 0x5C);
+                msg.actor = fx;
+                msg.actorId = fx->id;
+                msg.value = 3.4028234663852886e+38f;
+                msg.hash = 0x20C4AB6B;
+                msg.x = other->posX;
+                msg.y = other->posY;
+                msg.z = other->posZ;
+                msg.i24 = 0;
+                msg.i28 = 0;
+                msg.s2C = 0x1000;
+                msg.i30 = 0;
+                msg.i34 = 0;
+                msg.s38 = 0x1000;
+                msg.m3C = -1;
+                msg.m40 = -1;
+                msg.m44 = -1;
+                msg.i48 = 0;
+                msg.f4C = 0.0f;
+                msg.f50 = 0.0f;
+                msg.i54 = 0;
+                msg.i58 = 0;
+                SendMsg(other->id, 0x407, &msg);
+            }
+            break;
+        case 0x1F85A947:
+            if ((int)(other->id >> 24) == 2) {
+                FxInst* inst = (FxInst*)fx;
+                int h = inst->h5C;
+                FxTouchEntry* it = (FxTouchEntry*)lbl_804D457C->mUnk0C;
+                u32 count = lbl_804D457C->mLength;
+                FxTouchEntry* end = (FxTouchEntry*)((char*)it + count);
+                int id = fx->id;
+                for (; it != end; it++) {
+                    if (it->id == id)
+                        return;
+                }
+                if (count != 0) {
+                    int last = end[-1].fx;
+                    FadeTask* t = (FadeTask*)VAlloc(sizeof(FadeTask));
+                    t->fx = last;
+                    t->level = 0x1000;
+                    t->fadeIn = 0;
+                    TimerAdd(0, FadeTaskTick, t, 0.0f);
+                }
+                int handle = -1;
+                if (h != -1) {
+                    handle = FxStart(h, 0, 0);
+                    fn_8016F018(handle, 0x64);
+                    FadeTask* t = (FadeTask*)VAlloc(sizeof(FadeTask));
+                    t->fx = handle;
+                    t->level = 0x64;
+                    t->fadeIn = 1;
+                    TimerAdd(0, FadeTaskTick, t, 100.0f);
+                }
+                FxTouchEntry* e = (FxTouchEntry*)lbl_804D457C->Insert(lbl_804D457C->mUnk0C + lbl_804D457C->mLength, 8);
+                e->id = id;
+                e->fx = handle;
+            }
+            break;
+        case 0x86DF6221:
+        case 0x72C27236:
+            break;
+        case 0x20EE36:
+        case 0x37E73403:
+        case 0xB96F8651:
+        case 0x20CFC0:
+        case 0x922BE52D:
+        default:
+            if ((int)(other->id >> 24) == 2 && PlayerInHost(other) != 0) {
+                int oid = other->id;
+                int fid = fx->id;
+                if (oid != -1) {
+                FxTouchMsgC14 m;
+                m.actorId = fid;
+                m.hash = 0xEB9EE198;
+                m.i04 = 0;
+                SendMsg(oid, 0xC14, &m);
+                }
+            }
+            if (fn_802A1D04() == 3 && 0.0f != VarFindFloat(0x085B43DE, def->kind40, 0x4D18C229) &&
+                ((int)(other->id >> 24) != 2 || PlayerInHost(other) != 0)) {
+                FxTouchMsg407 msg;
+                memset(&msg, 0, 0x5C);
+                msg.actor = fx;
+                msg.actorId = fx->id;
+                msg.value = 1000000.0f;
+                msg.hash = VarFindHash(0x085B43DE, def->kind40, 0xAFAA454B);
+                msg.x = other->posX;
+                msg.y = other->posY;
+                msg.z = other->posZ;
+                msg.i24 = 0;
+                msg.i28 = 0;
+                msg.s2C = 0x1000;
+                msg.i30 = 0;
+                msg.i34 = 0;
+                msg.s38 = 0x1000;
+                msg.m3C = -1;
+                msg.m40 = -1;
+                msg.m44 = -1;
+                msg.i48 = 0;
+                msg.f4C = 0.0f;
+                msg.f50 = 0.0f;
+                msg.i54 = 0;
+                msg.i58 = 0;
+                SendMsg(other->id, 0x407, &msg);
+            }
+            break;
+        }
+    }
+}
+
+// ---- Flicker lights (level chunk 5) and the pool of running flicker patterns ----
+
 
 extern int lbl_804D29A0;
 extern int lbl_804D29A4;
