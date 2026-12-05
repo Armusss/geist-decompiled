@@ -28,6 +28,15 @@ inline void QueryGet(int* out, int target, u32 hash) {
     *out = *(int*)&m.result;
 }
 
+inline void QueryGetFloat(float* out, int target, u32 hash) {
+    QueryMsg m;
+    m.hash = hash;
+    *(float*)&m.result = 0.0f;
+    m.unk8 = 1;
+    SendMsg(target, 0x41E, &m);
+    *out = *(float*)&m.result;
+}
+
 inline void QuerySetFloat(int target, u32 hash, float v) {
     QueryMsg m;
     m.hash = hash;
@@ -187,7 +196,9 @@ struct Actor {
     u8 pad7E0[0x914 - 0x7E0];
     u32 flags914;    // 0x914
     float f918;      // 0x918
-    u8 pad91C[0x14FC - 0x91C];
+    u8 pad91C[0x924 - 0x91C];
+    int f924;        // 0x924
+    u8 pad928[0x14FC - 0x928];
     float unk14FC;   // 0x14FC
     u8 pad1500[0x1D04 - 0x1500];
     u8 unk1D04[0x1D94 - 0x1D04];
@@ -879,8 +890,33 @@ extern "C" int fn_801BAFF4(Actor* actor) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x2E0 bytes at 0x801BB1F8): game logic
-extern "C" void fn_801BB1F8();
+// Message 0x401 reply: a float at +0x10.
+struct Msg401 {
+    u8 pad00[0x10];
+    float f10;       // 0x10
+    u8 pad14[0xC];
+};
+
+extern "C" int fn_801BB1F8(Actor* actor) {
+    if (actor == 0) {
+        return 0;
+    }
+    HostBeh* b = actor->beh;
+    b->state = 12;
+    b->next = 12;
+    QueryGetFloat(&b->f1C, 0x4B000000, 0x6A055115);
+    if ((int)((u32)b->target >> 24) == 2 && actor->f924 == 0) {
+        Msg401 q;
+        SendMsg(b->target, 0x401, &q);
+        if (q.f10 > 0.0f) {
+            QuerySetFloat(b->target, 0x2B4784C0, b->f1C);
+        }
+    }
+    ConditionSetBit(actor->conditions, 0, 1);
+    ConditionSetBit(actor->conditions, 70, 0);
+    HostEnterState(actor);
+    return 1;
+}
 
 extern "C" int fn_801BB4D8(Actor* actor) {
     if (actor == 0) {
