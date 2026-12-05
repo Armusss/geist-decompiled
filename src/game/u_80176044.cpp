@@ -2967,6 +2967,49 @@ GunMsgTarget8017A494* GetPlayer();
 // they overlap it starts a muzzle effect at the model bone (or, for an actor
 // without that bone, at the owner position) with a random lifetime and
 // randomised colour/parameter vector. The effect handle is kept in the block.
+// Starts the light at the owner's bone (or its position) when both the owner and
+// the player can see it.
+static inline void GunLightStart(GunSpawnOwner8017A494* owner, GunSpawnBlock8017A45C* block) {
+    if (fn_800BA7FC(0x29) == 0 && block->effect == -1) {
+        GunMsgPayload8017A494 playerMsg;
+        GunMsgPayload8017A494 ownerMsg;
+
+        ownerMsg.target = &owner->target;
+        playerMsg.target = GetPlayer();
+        ownerMsg.target->send(0x400, &ownerMsg);
+        playerMsg.target->send(0x400, &playerMsg);
+        if ((ownerMsg.flags & playerMsg.flags) != 0) {
+            Vec3 pos;
+            Vec4 col;
+            int bone = ModelFindBone(owner->model, owner->boneA);
+            if (bone == -1) {
+                bone = ModelFindBone(owner->model, owner->boneB);
+            }
+            if (bone != -1) {
+                Mtx34* mats = (Mtx34*)fn_8003A3F0(
+                    owner->model, owner->anim,
+                    ModelAnimate(owner->model, 0, 0));
+                Mtx34 mtx;
+                ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
+                pos.x = mtx.trans[0];
+                pos.y = mtx.trans[1];
+                pos.z = mtx.trans[2];
+            } else {
+                pos.x = owner->pos.x;
+                pos.y = owner->pos.y;
+                pos.z = owner->pos.z;
+            }
+            float r = (float)rand() / 32767.0f;
+            float t = (float)rand() / 32767.0f;
+            col.x = 1.0f;
+            col.y = 0.3f * r + 0.3f;
+            col.z = 0.0f;
+            col.w = 1.0f;
+            block->effect = fn_80027A58(1, &pos, (float*)&col, (int)(250.0f * t + 800.0f), 9);
+        }
+    }
+}
+
 void GunSpawnStart8017A494(void* ownerArg, void* behArg) {
     if (behArg != 0) {
         GunSpawnOwner8017A494* owner = (GunSpawnOwner8017A494*)ownerArg;
@@ -2975,44 +3018,7 @@ void GunSpawnStart8017A494(void* ownerArg, void* behArg) {
 
         block->flags = 0;
         BehDone(beh);
-        if (fn_800BA7FC(0x29) == 0 && block->effect == -1) {
-            GunMsgPayload8017A494 ownerMsg;
-            GunMsgPayload8017A494 playerMsg;
-
-            ownerMsg.target = &owner->target;
-            playerMsg.target = GetPlayer();
-            ownerMsg.target->send(0x400, &ownerMsg);
-            playerMsg.target->send(0x400, &playerMsg);
-            if ((ownerMsg.flags & playerMsg.flags) != 0) {
-                Vec4 col;
-                Vec3 pos;
-                int bone = ModelFindBone(owner->model, owner->boneA);
-                if (bone == -1) {
-                    bone = ModelFindBone(owner->model, owner->boneB);
-                }
-                if (bone != -1) {
-                    Mtx34* mats = (Mtx34*)fn_8003A3F0(
-                        owner->model, owner->anim,
-                        ModelAnimate(owner->model, 0, 0));
-                    Mtx34 mtx;
-                    ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
-                    pos.x = mtx.trans[0];
-                    pos.y = mtx.trans[1];
-                    pos.z = mtx.trans[2];
-                } else {
-                    pos.x = owner->pos.x;
-                    pos.y = owner->pos.y;
-                    pos.z = owner->pos.z;
-                }
-                float r = (float)rand() / 32767.0f;
-                float t = (float)rand() / 32767.0f;
-                col.x = 1.0f;
-                col.y = 0.3f * r + 0.3f;
-                col.z = 0.0f;
-                col.w = 1.0f;
-                block->effect = fn_80027A58(1, &pos, (float*)&col, (int)(250.0f * t + 800.0f), 9);
-            }
-        }
+        GunLightStart(owner, block);
     }
 }
 
@@ -3045,67 +3051,21 @@ struct GunSpawnOwner8017A698 {
 // with a random colour parameter and delay. It then sends the aim-matrix payload
 // on when the spawn message answers with the start reply.
 void GunSpawnStart8017A698(Owner* ownerArg, void* behArg) {
-    GunSpawnOwner8017A698* owner = (GunSpawnOwner8017A698*)ownerArg;
-    GunSpawnBeh8017A45C* beh;
-    GunSpawnBlock8017A45C* block;
-    GunMsgPayload8017A494 ownerMsg;
-    GunMsgPayload8017A494 playerMsg;
-    unsigned char payload[0x60];
-    Vec3 pos;
-    float params[4];
-    Mtx34 mtx;
-    Mtx34* mats;
-    float ratio;
-    int bone;
-    int delay;
+    if (behArg != 0) {
+        Owner* o = ownerArg;
+        GunSpawnBeh8017A45C* beh = (GunSpawnBeh8017A45C*)behArg;
+        GunSpawnBlock8017A45C* block = beh->block;
 
-    if (behArg == 0) {
-        return;
-    }
-    beh = (GunSpawnBeh8017A45C*)behArg;
-    block = beh->block;
-    block->flags = 0;
-    BehDone(beh);
-    if (fn_800BA7FC(0x29) == 0 && block->effect != -1) {
-        ownerMsg.target = &owner->target;
-        playerMsg.target = GetPlayer();
-        ownerMsg.target->send(0x400, &ownerMsg);
-        playerMsg.target->send(0x400, &playerMsg);
-        if ((ownerMsg.flags & playerMsg.flags) != 0) {
-            bone = ModelFindBone(owner->model, owner->boneA);
-            if (bone == -1) {
-                bone = ModelFindBone(owner->model, owner->boneB);
+        block->flags = 0;
+        BehDone(beh);
+        GunLightStart((GunSpawnOwner8017A494*)o, block);
+        if (Fn800F7DEC(((GunSpawnOwner8017A698*)o)->field8EC, ((GunSpawnOwner8017A698*)o)->field8F0, 0x20ee36, OwnerId(o), 0) == 0x04a3e183) {
+            unsigned char payload[0x60];
+
+            block->flags |= 2;
+            if (GunAimMatrixUpdate80179268(0.0f, o, (Beh*)payload) != 0) {
+                Fn800F7F5C(((GunSpawnOwner8017A698*)o)->field8EC, ((GunSpawnOwner8017A698*)o)->field8F0, 0x20ee36, OwnerId(o), payload, ((GunSpawnOwner8017A698*)o)->field138);
             }
-            if (bone != -1) {
-                mats = (Mtx34*)fn_8003A3F0(owner->model, owner->anim,
-                                            ModelAnimate(owner->model, 0, 0));
-                ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
-                pos.x = mtx.trans[0];
-                pos.y = mtx.trans[1];
-                pos.z = mtx.trans[2];
-            } else {
-                pos.x = owner->pos.x;
-                pos.y = owner->pos.y;
-                pos.z = owner->pos.z;
-            }
-            ratio = (float)(unsigned)rand() / 32767.0f;
-            params[0] = 1.0f;
-            params[1] = 0.3f * ratio + 0.3f;
-            params[2] = 0.0f;
-            params[3] = 1.0f;
-            delay = (int)(250.0f *
-                              ((float)(unsigned)rand() / 32767.0f) +
-                          800.0f);
-            block->effect = fn_80027A58(1, &pos, params, delay, 9);
-        }
-    }
-    if (Fn800F7DEC(owner->field8EC, owner->field8F0, 0x20ee36, OwnerId(ownerArg),
-                   0) == 0x04a3e183) {
-        block->flags |= 2;
-        if (GunAimMatrixUpdate80179268(0.0f, ownerArg, (Beh*)payload) !=
-            0) {
-            Fn800F7F5C(owner->field8EC, owner->field8F0, 0x20ee36,
-                       OwnerId(ownerArg), payload, owner->field138);
         }
     }
 }
