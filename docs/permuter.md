@@ -26,6 +26,13 @@ Locations:
 Always run with `timeout`, and kill only your own runs by PID. FUNC is the symbols.txt name; a mangled
 name (`Foo__FPv`) is looked up as `Foo` in the source. Member functions are not supported.
 
+A placeholder that the source defines as a C++ function (`int fn_802CED5C(RingObj*, float)` in a NonMatching
+unit) is `fn_802CED5C` in target.o but `fn_802CED5C__FP7RingObjf` in our object. mkperm.py looks FUNC up in
+base.o by exact name, else as the unique `FUNC__...`, prints `note: FUNC is X in our object`, and records X as
+`BASEFUNC` in env.txt; objdump.py scores that block under the retail name (header and branch targets renamed).
+Before this fix (2026-12-05) such runs found no function on our side: "reloc layouts differ (0 vs N)",
+"0 vs N instructions", a huge base score, and a false `SAME` (both lookups were empty).
+
 ## Picking candidates (pick.py)
 
 `pick.py` lists the functions of src/game units with 1..40 differing slots (mdiff's count) and splits them:
