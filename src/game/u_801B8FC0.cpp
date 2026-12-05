@@ -308,6 +308,35 @@ extern int lbl_80496C98[16];
 u32 AssetFind(u32 table, u32 key);
 extern "C" int fn_801B7B88(int action, void* p);
 
+struct MsgC15 {
+    int unk0;       // 0x00
+    int unk4;       // 0x04
+    int unk8;       // 0x08
+    u8 r;           // 0x0C
+    u8 g;           // 0x0D
+    u8 b;           // 0x0E
+    u8 a;           // 0x0F
+};
+
+extern "C" int fn_800BA84C(int n);
+
+// Fades the host's carried object with the remaining time of the possession.
+inline void HostFadeMsg(Actor* a, HostBeh* b) {
+    if (a->state8F8 == 6 && b->spawned != -1) {
+        MsgC15 m;
+        float total = (float)fn_800BA84C(9);
+        float t = (total - a->f8FC) / total;
+        t = (t < 0.0f) ? 0.0f : ((t > 1.0f) ? 1.0f : t);
+        m.unk4 = -1;
+        m.unk8 = 1;
+        m.r = 0xFF;
+        m.g = 0xFF;
+        m.b = 0xFF;
+        m.a = (u8)(255.0f * t);
+        SendMsg(b->spawned, 0xC15, &m);
+    }
+}
+
 // Per-enemy data block (descriptive guess; only the fields used here).
 struct EnemyData {
     int f0;          // 0x00
@@ -556,7 +585,8 @@ int FassveEvent(int msg, Actor* actor) {
     return 1;
 }
 
-extern "C" int fn_801B942C(Actor* actor, int next) {
+extern "C" int fn_801B942C(Actor* actor, int next);
+int fn_801B942C(Actor* actor, int next) {
     HostBeh* b;
     if (actor == 0) {
         return 0;
@@ -1254,17 +1284,7 @@ struct Msg40B {
     int unk10;      // 0x10
 };
 
-struct MsgC15 {
-    int unk0;       // 0x00
-    int unk4;       // 0x04
-    int unk8;       // 0x08
-    u8 r;           // 0x0C
-    u8 g;           // 0x0D
-    u8 b;           // 0x0E
-    u8 a;           // 0x0F
-};
 
-extern "C" int fn_800BA84C(int n);
 extern "C" int fn_80049940();
 extern "C" void fn_80090390(int anim, int a);
 extern "C" void fn_8013F4B8(Actor* a, u32 handle);
@@ -1305,24 +1325,8 @@ inline int TargetHandle(AiTarget* t) {
     return -1;
 }
 
-// Fades the host's carried object with the remaining time of the possession.
-inline void HostFadeMsg(Actor* a, HostBeh* b) {
-    if (a->state8F8 == 6 && b->spawned != -1) {
-        MsgC15 m;
-        float total = (float)fn_800BA84C(9);
-        float t = (total - a->f8FC) / total;
-        t = (t < 0.0f) ? 0.0f : ((t > 1.0f) ? 1.0f : t);
-        m.unk4 = -1;
-        m.unk8 = 1;
-        m.r = 0xFF;
-        m.g = 0xFF;
-        m.b = 0xFF;
-        m.a = (u8)(255.0f * t);
-        SendMsg(b->spawned, 0xC15, &m);
-    }
-}
-
-extern "C" int fn_801BBE28(int msg, MsgHost* m) {
+extern "C" int fn_801BBE28(int msg, MsgHost* m);
+int fn_801BBE28(int msg, MsgHost* m) {
     Actor* a = m->actor;
     HostBeh* b = a->beh;
     void* data = m;
