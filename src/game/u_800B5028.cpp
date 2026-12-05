@@ -304,11 +304,11 @@ extern float          lbl_804D2B78;   // time stamp of the last registration
 extern float          lbl_804D6D44;
 
 // Drop every registry entry that belongs to this owner.
-void OwnerSlotRemove(Owner* owner);
+void OwnerSlotRemove(void* owner);
 
 // Register one of the owner's behaviour slots in the global slot registry,
 // then attach the three caller values to it.
-void OwnerSlotAdd(Owner* owner, int index, u32 a, u32 b, u32 c);
+void OwnerSlotAdd(void* owner, int index, u32 a, u32 b, u32 c);
 
 // Value stored in behaviour slot `index` at owner+0x158 (slot field 0x14).
 extern "C" u32 fn_800B1ED4(Owner* owner, int index);

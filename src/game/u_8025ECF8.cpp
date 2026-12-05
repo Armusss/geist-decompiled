@@ -289,7 +289,7 @@ void ShellCrabFree(Actor* a);
 void ShellCrabInit(int owner, Actor* a);
 int ShellCrabEvent(int msg, Actor* a);
 int ShellCrabEventSimple(int msg, Actor* a);
-int ShellCrabAnimCb(int msg, int* data);
+int ShellCrabAnimCb(int msg, void* data);
 int ShellEnterBoneSnap(Actor* a, int next);
 int ShellEnterBoneSnapMsg(Actor* a, int next);
 bool ShellLeaveGuard(Actor* a, int next);
@@ -972,13 +972,16 @@ int ShellCrabEventSimple(int msg, Actor* a) {
 }
 
 // Animation event: blends the next animation for the actor and frees the event block.
-int ShellCrabAnimCb(int msg, int* data) {
+int ShellCrabAnimCb(int msg, void* p) {
+    int* data = (int*)p;
     Actor* a = (Actor*)data[0];
 
-    if (msg == 0x1B83833F) {
+    switch (msg) {
+    case 0x1B83833F:
         int h = fn_800A1BC8(a->data->i14, a->data->i1C, 0x06C8BBAB, data[1] - 3, 0);
         fn_8008F4F0(1.0f, a->anim, data[1]);
         fn_80090974(1.0f, a->anim, data[1], h, 0, 0, 0);
+        break;
     }
     VFree(data);
     return 1;

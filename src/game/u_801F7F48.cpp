@@ -360,9 +360,10 @@ void CrouchDestroy(Actor* a) {
 }
 
 // 0x801F8608: create.
-void CrouchCreate(int unused, Actor* a) {
+void CrouchCreate(int unused, void* aArg) {
     CrouchBeh* b;
-    if (a != 0) {
+    if (aArg != 0) {
+        Actor* a = (Actor*)aArg;
         a->update = CrouchUpdate;
         a->unk118 = fn_800CDD10;
         b = (CrouchBeh*)VAlloc(0x34);
@@ -406,27 +407,33 @@ void CrouchCreate(int unused, Actor* a) {
 }
 
 // 0x801F87F4: state-machine handler A.
-int CrouchSmHandlerA(int msg, Actor* a) {
-    if (a == 0) {
+int CrouchSmHandlerA(int msg, void* aArg) {
+    if (aArg == 0) {
         return 0;
     }
+    Actor* a = (Actor*)aArg;
     fn_80162610(a, a->sm, msg);
-    if (msg == 0x1B83833F) {
+    switch (msg) {
+    case 0x1B83833F:
         a->beh->flags |= 2;
+        break;
     }
     return 1;
 }
 
 // 0x801F8870: state-machine handler B.
-int CrouchSmHandlerB(int msg, Actor* a) {
-    if (a == 0) {
+int CrouchSmHandlerB(int msg, void* aArg) {
+    if (aArg == 0) {
         return 0;
     }
+    Actor* a = (Actor*)aArg;
     fn_80162610(a, a->sm, msg);
-    if (msg == 0x1B83833F) {
+    switch (msg) {
+    case 0x1B83833F:
         CrouchBeh* b = a->beh;
-        gCrouchStates[b->state].canLeave(a, b->next);
-        gCrouchStates[b->next].enter(a);
+        gCrouchStates[b->state].canLeave((Actor*)aArg, b->next);
+        gCrouchStates[b->next].enter((Actor*)aArg);
+        break;
     }
     return 1;
 }
@@ -648,14 +655,15 @@ int CrouchEnterStagger(Actor* a) {
 
 // 0x801F9550: enter the cower state.
 bool CrouchEnterCower(Actor* a) {
-    if (a != 0) {
-        CrouchBeh* b = a->beh;
-        b->next = b->state;
-        b->state = 6;
-        a->unk26C = 0;
-        fn_80162610(a, a->sm, 3);
+    if (a == 0) {
+        return false;
     }
-    return a != 0;
+    CrouchBeh* b = a->beh;
+    b->next = b->state;
+    b->state = 6;
+    a->unk26C = 0;
+    fn_80162610(a, a->sm, 3);
+    return true;
 }
 
 // 0x801F95A8: enter state 5.

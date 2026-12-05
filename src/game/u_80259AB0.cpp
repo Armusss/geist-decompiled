@@ -722,13 +722,14 @@ int RicoClearAim(Rico* a) {
 }
 
 bool RicoResetState(Rico* a) {
-    if (a != 0) {
-        RicoData* d = a->data;
-        a->unk288 = 0;
-        ConditionUpdateBit(a->cond, 3, 0);
-        d->state = 0;
+    if (a == 0) {
+        return false;
     }
-    return a != 0;
+    RicoData* d = a->data;
+    a->unk288 = 0;
+    ConditionUpdateBit(a->cond, 3, 0);
+    d->state = 0;
+    return true;
 }
 
 // Update of state 6: climbs a.unk904 (health-like value) back toward the recovery target.

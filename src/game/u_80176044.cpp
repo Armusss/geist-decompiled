@@ -611,14 +611,19 @@ void GunAimStateSwitch80176D4C(Owner* owner, Beh* beh) {
 
 // Name is a guess: updates the behaviour, then asks the owner whether it is
 // still wanted and moves the flag block to the next state from the reply.
-void GunAimStateUpdate80176E20(Owner* owner, Beh* beh) {
-    GunAimOwner80176D4C* o = (GunAimOwner80176D4C*)owner;
+void GunAimStateUpdate80176E20(void* ownerArg, void* p) {
+    Owner* owner;
+    Beh* beh;
     GunFlagBlock80176CF4* b;
+    GunAimOwner80176D4C* o;
     int result;
 
-    if (beh == 0) {
+    if (p == 0) {
         return;
     }
+    owner = (Owner*)ownerArg;
+    beh = (Beh*)p;
+    o = (GunAimOwner80176D4C*)owner;
     b = ((GunFlagOwner80176CF4*)beh)->flags;
     BehUpdate(owner, beh);
     Fn8016295C(owner, beh);
@@ -630,7 +635,7 @@ void GunAimStateUpdate80176E20(Owner* owner, Beh* beh) {
     }
     result = Fn800F7DEC(o->field8EC, o->field8F0, 0x20ee36, OwnerId(owner), 0);
     switch (result) {
-    case 0xc0bfcf7e:
+    case 0xc0becf7e:
         b->field04 = 6;
         break;
     case 0x04a3e183:
@@ -995,12 +1000,12 @@ extern "C" int fn_80177694(void* ownerArg, void* behArg) {
     }
     if (block->next != block->state) {
         if (lbl_803A8140[block->state].change != 0) {
-            lbl_803A8140[block->state].change(ownerArg, behArg);
+            lbl_803A8140[block->state].change(ownerArg, beh);
         }
         block->state = block->next;
         beh->field10 = block->next;
         if (lbl_803A8140[block->state].enter != 0) {
-            lbl_803A8140[block->state].enter(ownerArg, behArg);
+            lbl_803A8140[block->state].enter(ownerArg, beh);
         }
     }
     return 1;
@@ -1192,7 +1197,7 @@ extern "C" void fn_80027690(int effect);
 // chosen bone of the owner's model, with a random lifetime and a randomised
 // colour/parameter vector. Finally asks the owner whether the behaviour should
 // keep running and moves the block's state counter from the reply.
-void GunFxSpawnUpdate80177A2C(Owner* ownerArg, Beh* behArg) {
+void GunFxSpawnUpdate80177A2C(Owner* ownerArg, void* p) {
     GunFxOwner80177A2C* owner = (GunFxOwner80177A2C*)ownerArg;
     GunFxBeh80177A2C* beh;
     GunFxBlock80177A2C* block;
@@ -1202,9 +1207,10 @@ void GunFxSpawnUpdate80177A2C(Owner* ownerArg, Beh* behArg) {
     int bone;
     int delay;
 
-    if (behArg == 0) {
+    if (p == 0) {
         return;
     }
+    Beh* behArg = (Beh*)p;
     beh = (GunFxBeh80177A2C*)behArg;
     block = beh->block;
     BehUpdate(ownerArg, behArg);
@@ -1677,7 +1683,7 @@ void GunFlagStateClear80178554(void* owner, void* beh) {
 // an effect at the chosen bone of the owner's model with a randomised lifetime
 // and parameter vector; finally asks the owner whether the behaviour should keep
 // running and moves the block's state counter from the reply.
-void GunFxSpawnState80178580(Owner* ownerArg, Beh* behArg) {
+void GunFxSpawnState80178580(Owner* ownerArg, void* p) {
     GunFxOwner80177A2C* owner = (GunFxOwner80177A2C*)ownerArg;
     GunFxBeh80177A2C* beh;
     GunFxBlock80177A2C* block;
@@ -1688,9 +1694,10 @@ void GunFxSpawnState80178580(Owner* ownerArg, Beh* behArg) {
     int delay;
     int result;
 
-    if (behArg == 0) {
+    if (p == 0) {
         return;
     }
+    Beh* behArg = (Beh*)p;
     beh = (GunFxBeh80177A2C*)behArg;
     block = beh->block;
     BehUpdate(ownerArg, behArg);
@@ -1756,7 +1763,7 @@ void GunFxSpawnState80178580(Owner* ownerArg, Beh* behArg) {
 // Name is a guess: effect-spawn behaviour update variant used by the second
 // behaviour table (address 0x8017883C). Same body as fn_80178580 but queries the
 // owner with 0x20ee36 and moves to state 6 (address 0x8017883C).
-void GunFxSpawnState8017883C(Owner* ownerArg, Beh* behArg) {
+void GunFxSpawnState8017883C(Owner* ownerArg, void* p) {
     GunFxOwner80177A2C* owner = (GunFxOwner80177A2C*)ownerArg;
     GunFxBeh80177A2C* beh;
     GunFxBlock80177A2C* block;
@@ -1767,9 +1774,10 @@ void GunFxSpawnState8017883C(Owner* ownerArg, Beh* behArg) {
     int delay;
     int result;
 
-    if (behArg == 0) {
+    if (p == 0) {
         return;
     }
+    Beh* behArg = (Beh*)p;
     beh = (GunFxBeh80177A2C*)behArg;
     block = beh->block;
     BehUpdate(ownerArg, behArg);
@@ -3268,12 +3276,12 @@ extern "C" int fn_8017AD38(void* ownerArg, void* behArg) {
     }
     if (block->next != block->state) {
         if (lbl_803A8260[block->state].change != 0) {
-            lbl_803A8260[block->state].change(ownerArg, behArg);
+            lbl_803A8260[block->state].change(ownerArg, beh);
         }
         block->state = block->next;
         beh->field10 = block->next;
         if (lbl_803A8260[block->state].enter != 0) {
-            lbl_803A8260[block->state].enter(ownerArg, behArg);
+            lbl_803A8260[block->state].enter(ownerArg, beh);
         }
     }
     return 1;

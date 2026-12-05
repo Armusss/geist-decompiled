@@ -200,7 +200,7 @@ void HostTypeTrails(Actor* a);                          // 0x80150614
 void HostTypeFree(Actor* a);                            // 0x8015074C
 void HostTypeInit(int owner, Actor* a);                 // 0x801507D4
 
-int HostTypeMsgA(int msg, Actor* a);                    // 0x80150B18
+int HostTypeMsgA(int msg, void* a);                     // 0x80150B18
 int HostTypeMsgB(int msg, Actor* a);                    // 0x80150C14
 int HostTypeCheckA(Actor* a, int next);                 // 0x80150D94
 int HostTypeCheckB(Actor* a, int next);                 // 0x80150DB4
@@ -439,17 +439,18 @@ void HostTypeInit(int owner, Actor* a) {
     }
 }
 
-int HostTypeMsgA(int msg, Actor* a) {
+int HostTypeMsgA(int msg, void* aArg) {
     HostState* s;
 
-    if (a == 0) {
+    if (aArg == 0) {
         return 0;
     }
+    Actor* a = (Actor*)aArg;
     s = a->state;
     switch (msg) {
     case 0x1B83833F:
-        lbl_803A5488[s->index].check(a, s->sub);
-        lbl_803A5488[s->sub].enter(a);
+        lbl_803A5488[s->index].check((Actor*)aArg, s->sub);
+        lbl_803A5488[s->sub].enter((Actor*)aArg);
         break;
     case 0x46341C3A:
     case 0x239807:

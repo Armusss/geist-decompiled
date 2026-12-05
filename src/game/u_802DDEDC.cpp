@@ -1971,11 +1971,12 @@ static inline void BehSelectRange(Actor* a, Beh* beh, int hasInfo) {
     }
 }
 
-void AimBehUpdate(Actor* a, Beh* beh) {
+void AimBehUpdate(Actor* a, void* behArg) {
     BehData* d;
-    if (beh == NULL) {
+    if (behArg == NULL) {
         return;
     }
+    Beh* beh = (Beh*)behArg;
     d = beh->data;
     BehUpdate(a, beh);
     BehSelectRange(a, beh, 0);
@@ -2001,10 +2002,11 @@ void AimBehUpdate(Actor* a, Beh* beh) {
     }
 }
 
-void AimBehScan(Actor* a, Beh* beh) {
-    if (beh == NULL) {
+void AimBehScan(Actor* a, void* behArg) {
+    if (behArg == NULL) {
         return;
     }
+    Beh* beh = (Beh*)behArg;
     BehUpdate(a, beh);
     BehSelectRange(a, beh, 0);
 }
@@ -2182,10 +2184,11 @@ int fn_802E2C30(Actor* a, Beh* beh) {
 
 // AimBehFree (called by other units under its placeholder name)
 int fn_802E2D98(void* unused, Beh* beh) {
-    if (beh != NULL) {
-        VFree(beh->data);
+    if (beh == NULL) {
+        return 0;
     }
-    return beh != NULL;
+    VFree(beh->data);
+    return 1;
 }
 
 // AimBehInit (called by other units under its placeholder name)

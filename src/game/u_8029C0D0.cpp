@@ -484,7 +484,7 @@ static inline void NpcSveSend41D(Owner* o) {
 }
 
 void NpcSveAdvanceToFollowState(Owner* o, void* target);
-void OwnerSlotAdd(Owner* o, int mode, u32 handler, u32 target, u32 size);
+void OwnerSlotAdd(void* o, int mode, u32 handler, u32 target, u32 size);
 
 // Picks up the object reported by the movement query, plays its follow
 // animation and tells the host that the follow behaviour has started.

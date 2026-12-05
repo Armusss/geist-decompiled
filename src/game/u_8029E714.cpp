@@ -832,10 +832,11 @@ bool CondObjActivate(CondObj* o) {
     return true;
 }
 
-int HostEnterRide(HostObj* o) {
-    if (o == 0) {
+int HostEnterRide(void* oArg) {
+    if (oArg == 0) {
         return 0;
     }
+    HostObj* o = (HostObj*)oArg;
     o->ptr130->unk00 = 2;
     ConditionUpdateBit(o->conditions, 3, 1);
     ConditionUpdateBit(o->conditions, 0x17, 0);

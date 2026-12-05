@@ -236,7 +236,7 @@ extern float gFoeD;         // 0x804D357C
 extern float gFoeE;         // 0x804D3580
 
 int FoeSaveHit(Actor* a, Msg* m);
-u32 FoeNextState(Actor* a);
+u32 FoeNextState(void* a);
 int FoeQuery(Actor* a, Msg* m);
 int FoeStunDraw(Actor* a, Msg* m);
 
@@ -1423,7 +1423,8 @@ int FoeEnterState0(void* p) {
 }
 
 // 0x80247CF0: choose the next state.
-u32 FoeNextState(Actor* a) {
+u32 FoeNextState(void* aArg) {
+    Actor* a = (Actor*)aArg;
     FoeBeh* b;
     u32 cur;
     int idx;

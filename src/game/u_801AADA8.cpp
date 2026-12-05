@@ -1028,11 +1028,12 @@ int FSHSVEFollowProcess(Actor* actor)
 
 // Name is a descriptive guess: resets the "[FSHSVE]" follow range and clears
 // the two follow condition bits.
-bool FSHSVEFollowReset(Actor* actor)
+bool FSHSVEFollowReset(void* actorArg)
 {
-    if (actor == 0) {
+    if (actorArg == 0) {
         return false;
     }
+    Actor* actor = (Actor*)actorArg;
     RangeResetPending(actor->unk270);
     ConditionUpdateBit(actor->unk270, 0, 0);
     ConditionUpdateBit(actor->unk270, 4, 0);

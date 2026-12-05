@@ -18,7 +18,7 @@ typedef unsigned char u8;
 typedef unsigned long u32;
 
 extern "C" int SendMsg(int to, int msg, void* data);
-void OwnerSlotRemove(Owner* o);
+void OwnerSlotRemove(void* o);
 
 // The character a registered behaviour type runs on (only the fields used here; see game/owner.h).
 struct SveInfo {
@@ -107,7 +107,7 @@ void UpdateActorState(Owner*);
 int HandleQueryActorMsg(int, MsgData*);
 void ItemCreate(void*);
 void ItemDestroy(void*);
-void ItemUpdate(EventOwner*);
+void ItemUpdate(void*);
 void FollowBehaviourInit(void*);
 void FollowBehaviourRelease(void*);
 void FollowBehaviourTick(void*);

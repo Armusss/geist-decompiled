@@ -1375,10 +1375,12 @@ int HostBehaviourActivate(void* owner)
     behaviour->state = 3;
     host->i288 = 0;
     behaviour->field18 = 1;
-    if ((behaviour->flags & 1) == 0 && (behaviour->flags & 0x80) == 0) {
-        behaviour->flags |= 1;
-        behaviour->timer = 0.0f;
-        fn_802997B0(owner, lbl_804D3804);
+    HostBehaviour* current = host->behaviour;
+    u32 flags = current->flags;
+    if ((flags & 1) == 0 && (flags & 0x80) == 0) {
+        current->flags = flags | 1;
+        current->timer = 0.0f;
+        fn_802997B0(host, lbl_804D3804);
     }
     return 1;
 }

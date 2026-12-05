@@ -636,12 +636,13 @@ done:
 
 // Starts a follow: installs the offset-update callback, resets the follow
 // state fields and clears the follow condition bit.
-int FshSveFollowBegin(Actor* self)
+int FshSveFollowBegin(void* selfArg)
 {
     BehData* bd;
 
-    if (self == 0)
+    if (selfArg == 0)
         return 0;
+    Actor* self = (Actor*)selfArg;
 
     bd = self->beh;
     if (bd == 0)
@@ -715,7 +716,7 @@ extern "C" double fabs(double x);
 // scale is derived from the actor's current scale, the follow condition bits
 // are raised, and the follow target's owner is asked to acknowledge the
 // possession with message 0x400.
-int FshSvePossessionBegin(Actor* self)
+int FshSvePossessionBegin(void* selfArg)
 {
     BehData* bd;
     void* target;
@@ -723,8 +724,9 @@ int FshSvePossessionBegin(Actor* self)
     s32 r;
     u32 buf[8];
 
-    if (self == 0)
+    if (selfArg == 0)
         return 0;
+    Actor* self = (Actor*)selfArg;
 
     bd = self->beh;
     bd->state = 8;
@@ -907,14 +909,16 @@ int FshSveCheckEnter(void)
 // Prepares the follow state: switches to state 7, clears the force counter and
 // the follow condition bits, re-acquires the follow target and resets the aim
 // timer that drives the next attack.
-int FshSvePrepareFollow(Actor* self)
+int FshSvePrepareFollow(void* selfArg)
 {
+    Actor* self;
     BehData* bd;
     void* target;
     s32 mode;
 
-    if (self == 0)
+    if (selfArg == 0)
         return 0;
+    self = (Actor*)selfArg;
 
     bd = self->beh;
     bd->state = 7;

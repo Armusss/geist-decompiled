@@ -425,10 +425,11 @@ int EnemyMsg801B02E4(EnemyObj* o) {
     return 1;
 }
 
-int EnemyEnterMode7(EnemyObj* o) {
-    if (o == 0) {
+int EnemyEnterMode7(void* oArg) {
+    if (oArg == 0) {
         return 0;
     }
+    EnemyObj* o = (EnemyObj*)oArg;
     EnemyData* d = o->data;
     if (d->state != 7) {
         d->f3C = 0.0f;
@@ -452,10 +453,11 @@ int EnemyEnterMode7(EnemyObj* o) {
     return 1;
 }
 
-int EnemyEnterMode6(EnemyObj* o) {
-    if (o == 0) {
+int EnemyEnterMode6(void* oArg) {
+    if (oArg == 0) {
         return 0;
     }
+    EnemyObj* o = (EnemyObj*)oArg;
     EnemyData* d = o->data;
     d->state = 6;
     d->f0 = 0;
@@ -476,10 +478,11 @@ int EnemyEnterMode6(EnemyObj* o) {
 // TODO (not drafted yet, 0x1E4 bytes at 0x801B0858): game logic
 extern "C" void fn_801B0858();
 
-int EnemyEnterWander(EnemyObj* o) {
-    if (o == 0) {
+int EnemyEnterWander(void* oArg) {
+    if (oArg == 0) {
         return 0;
     }
+    EnemyObj* o = (EnemyObj*)oArg;
     EnemyData* d = o->data;
     d->state = 4;
     d->f0 = 0;

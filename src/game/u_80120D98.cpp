@@ -2497,7 +2497,7 @@ struct HazardTrackStateActor {
     u8 pad00[0xBC];
     s32 unkBC;                   // 0xBC, -1 while the actor is not attached
     u8 padC0[0x18];
-    s32 (*update)(void*, HazardTrackStateActor*);  // 0xD8, per-frame callback
+    s32 (*update)(void*, void*);  // 0xD8, per-frame callback
     u8 padDC[0x4];
     HazardTrackStateList* list;  // 0xE0
     u8 padE4[0x104];
@@ -2542,10 +2542,11 @@ static inline s32 HazardTrackStatePick(void* owner, HazardTrackStateActor* self)
 
 // Runs the state callback of the frame, then moves the list to the state it
 // asks for. Returns 0 when the actor is not attached to a zone.
-s32 HazardTrackStateUpdate(void* owner, HazardTrackStateActor* self) {
+s32 HazardTrackStateUpdate(void* owner, void* p) {
     if (owner == 0) {
         return 0;
     }
+    HazardTrackStateActor* self = (HazardTrackStateActor*)p;
 
     HazardTrackStateList* list = self->list;
     if (self->unkBC == -1) {
@@ -2578,10 +2579,11 @@ extern "C" void fn_800BBCA8(void*);
 
 // Installs the tracking state callbacks on a hazard track actor: allocates the
 // state list, fills in its defaults and runs the entry callback of state 0.
-void HazardTrackStateInit(void* owner, HazardTrackStateActor* self) {
+void HazardTrackStateInit(void* owner, void* p) {
     if (owner == 0) {
         return;
     }
+    HazardTrackStateActor* self = (HazardTrackStateActor*)p;
 
     HazardTrackStateList* list = (HazardTrackStateList*)VAlloc(0x3c);
     if (list == 0) {
