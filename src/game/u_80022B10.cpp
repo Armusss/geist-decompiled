@@ -58,7 +58,6 @@ extern ObjNode* lbl_804D41EC;   // node array
 extern Owner* lbl_804D41D4;     // owner array
 extern s32 lbl_804D41D0;        // owner count
 extern s32 lbl_804D41E8;        // free node head
-extern u32 lbl_803DCF7C[];      // owner id bit table
 extern s32 lbl_80393C50[];      // triangle corner table (8 * 3)
 
 void fn_8009F5B0(Actor*);
