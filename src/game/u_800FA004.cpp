@@ -141,7 +141,7 @@ int ModelAnimate(int model, int bone, int a);                       // 0x8003AA9
 void AnimApply(int a, int b, int c, int d);                         // 0x8008F630
 void ModelSetMatrix(int model, void* m, int bone);                  // 0x8003A66C
 int ActorDefaultMsg(int a, int msg, void* data);                    // 0x800E4C64
-int fn_800E6444(void* a);
+int ActorInitBase(Actor* a);
 void fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
 void fn_800FB630(TeamBase* a);
 void ActorUpdate(float dt, void* a);
@@ -352,7 +352,7 @@ int TeamBaseCreate(TeamBase* a) {
         SetVarInt(0x4B000000, 0xF0FB92DF, 7);
         sInit = 1;
     }
-    if (fn_800E6444(a) == 0) {
+    if (ActorInitBase((Actor*)a) == 0) {
         return 0;
     }
     d = (TeamBaseData*)SplineSlotAlloc(gTeamSplineBase, 0x5B4, &gTeamSplineLen, 4);

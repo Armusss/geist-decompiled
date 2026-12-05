@@ -203,7 +203,6 @@ int fn_80027A58(int a, int pos, void* v, int flags, int c);
 void fn_8016F120(int fx, void* pos);
 int fn_8015A570(float a, float b, int c, int d, int e, int f, int g, int h, int i, int j, int k, int l);
 int fn_8003A1F0(int model, int boneSet, int anim);
-int fn_8009DA3C(void* p);
 void fn_80090634(int a, int b, int c, int d);
 void fn_800B5004(float* v, float* o);
 void fn_800BBCA8(Actor* a);
