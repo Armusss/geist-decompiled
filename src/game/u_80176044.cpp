@@ -448,6 +448,10 @@ struct Vec3 {
     float z;   // 0x08
 };
 
+struct Vec4 {
+    float x, y, z, w;
+};
+
 // Scales a 3-vector to unit length; a vector shorter than the epsilon is left at
 // zero, which the callers read as a degenerate direction.
 static inline void GunNormalizeVec(Vec3* v) {
@@ -836,21 +840,15 @@ struct GunAimBeh801773B8 {
 // whether the aim should stop; on the 0x04a3e183 reply the behaviour's aim
 // flags are marked done (address 0x801773B8).
 void GunAimStateDone801773B8(void* ownerArg, void* behArg) {
-    GunAimOwner80176D4C* owner;
-    GunAimBeh801773B8* beh;
-    int result;
+    if (behArg) {
+        Owner* o = (Owner*)ownerArg;
+        GunAimBeh801773B8* beh = (GunAimBeh801773B8*)behArg;
 
-    if (behArg == 0) {
-        return;
-    }
-    owner = (GunAimOwner80176D4C*)ownerArg;
-    beh = (GunAimBeh801773B8*)behArg;
-    beh->block->flags = 0;
-    BehDone(behArg);
-    result = Fn800F7DEC(owner->field8EC, owner->field8F0, 0xe6b71bcc,
-                        OwnerId((Owner*)ownerArg), 0);
-    if (result == 0x04a3e183) {
-        beh->flags |= 0x10;
+        beh->block->flags = 0;
+        BehDone(beh);
+        if (Fn800F7DEC(((GunAimOwner80176D4C*)o)->field8EC, ((GunAimOwner80176D4C*)o)->field8F0, 0xe6b71bcc, OwnerId(o), 0) == 0x04a3e183) {
+            beh->flags |= 0x10;
+        }
     }
 }
 
@@ -1034,10 +1032,10 @@ extern "C" bool fn_801777E8(void* ownerArg, void* behArg) {
     GunMsgBeh8017744C* beh;
     GunMsgBlock8017744C* block;
 
-    if (behArg == 0) {
+    beh = (GunMsgBeh8017744C*)behArg;
+    if (beh == 0) {
         return false;
     }
-    beh = (GunMsgBeh8017744C*)behArg;
     block = (GunMsgBlock8017744C*)VAlloc(0x10);
     if (block == 0) {
         beh->block = 0;
@@ -1382,26 +1380,18 @@ void GunFlagStateDone80177E78(void* owner, void* beh) {
 // twice (hashes 0xe6b71bcc and 0x968cbe3d); each 0x04a3e183 reply marks a
 // different aim flag done (address 0x80177EB0).
 void GunAimBothFlagsDone80177EB0(void* ownerArg, void* behArg) {
-    GunAimOwner80176D4C* owner;
-    GunAimBeh801773B8* beh;
-    int result;
+    if (behArg) {
+        Owner* o = (Owner*)ownerArg;
+        GunAimBeh801773B8* beh = (GunAimBeh801773B8*)behArg;
 
-    if (behArg == 0) {
-        return;
-    }
-    owner = (GunAimOwner80176D4C*)ownerArg;
-    beh = (GunAimBeh801773B8*)behArg;
-    beh->block->flags = 0;
-    BehDone(behArg);
-    result = Fn800F7DEC(owner->field8EC, owner->field8F0, 0xe6b71bcc,
-                        OwnerId((Owner*)ownerArg), 0);
-    if (result == 0x04a3e183) {
-        beh->flags |= 0x10;
-    }
-    result = Fn800F7DEC(owner->field8EC, owner->field8F0, 0x968cbe3d,
-                        OwnerId((Owner*)ownerArg), 0);
-    if (result == 0x04a3e183) {
-        beh->flags |= 0x20;
+        beh->block->flags = 0;
+        BehDone(beh);
+        if (Fn800F7DEC(((GunAimOwner80176D4C*)o)->field8EC, ((GunAimOwner80176D4C*)o)->field8F0, 0xe6b71bcc, OwnerId(o), 0) == 0x04a3e183) {
+            beh->flags |= 0x10;
+        }
+        if (Fn800F7DEC(((GunAimOwner80176D4C*)o)->field8EC, ((GunAimOwner80176D4C*)o)->field8F0, 0x968cbe3d, OwnerId(o), 0) == 0x04a3e183) {
+            beh->flags |= 0x20;
+        }
     }
 }
 
@@ -1550,45 +1540,43 @@ extern GunTrailStateEntry80178270 lbl_803A81A0[];
 // otherwise runs the current state's update callback and, when a new state was
 // requested, the change callback, the state copy and the new state's enter callback.
 extern "C" int fn_80178270(void* ownerArg, void* behArg) {
-    GunTrailOwner80177F80* owner = (GunTrailOwner80177F80*)ownerArg;
-    GunTrailBlock80177F80* block;
-    GunTrailStateEntry80178270* entry;
+    GunTrailOwner80177F80* o;
+    GunTrailBeh80177F80* b;
+    GunTrailBlock80177F80* d;
 
-    if (behArg == 0) {
+    if (!behArg) {
         return 0;
     }
-    block = ((GunTrailBeh80177F80*)behArg)->block;
-    if (HasCondition(owner->conditions, 9) != 0 ||
-        HasCondition(owner->conditions, 10) != 0 ||
-        HasCondition(owner->conditions, 11) != 0) {
-        if (block->effect != -1) {
-            fn_80027690(block->effect);
-            block->effect = -1;
+    o = (GunTrailOwner80177F80*)ownerArg;
+    b = (GunTrailBeh80177F80*)behArg;
+    d = b->block;
+    if (HasCondition(o->conditions, 9) || HasCondition(o->conditions, 10) ||
+        HasCondition(o->conditions, 11)) {
+        if (d->effect != -1) {
+            fn_80027690(d->effect);
+            d->effect = -1;
         }
-        ModelNodeSetup(owner->fieldCC, owner->fieldE4, 0, 1);
-        block->flags = 0;
-        block->time = 0.0f;
-        BehReset(behArg);
-        BehDone(behArg);
-        return 1;
-    }
-    if (block->time >= 0.0f) {
-        block->time -= owner->field138;
-    }
-    entry = &lbl_803A81A0[block->state];
-    if (entry->update != 0) {
-        entry->update(ownerArg, behArg);
-    }
-    if (block->next != block->state) {
-        entry = &lbl_803A81A0[block->state];
-        if (entry->change != 0) {
-            entry->change(ownerArg, behArg);
+        ModelNodeSetup(o->fieldCC, o->fieldE4, 0, 1);
+        d->flags = 0;
+        d->time = 0.0f;
+        BehReset(b);
+        BehDone(b);
+    } else {
+        if (d->time >= 0.0f) {
+            d->time = d->time - o->field138;
         }
-        block->state = block->next;
-        ((GunTrailBeh80177F80*)behArg)->field10 = block->next;
-        entry = &lbl_803A81A0[block->state];
-        if (entry->enter != 0) {
-            entry->enter(ownerArg, behArg);
+        if (lbl_803A81A0[d->state].update) {
+            lbl_803A81A0[d->state].update(ownerArg, behArg);
+        }
+        if (d->next != d->state) {
+            if (lbl_803A81A0[d->state].change) {
+                lbl_803A81A0[d->state].change(ownerArg, behArg);
+            }
+            d->state = d->next;
+            b->field10 = d->next;
+            if (lbl_803A81A0[d->state].enter) {
+                lbl_803A81A0[d->state].enter(ownerArg, behArg);
+            }
         }
     }
     return 1;
@@ -2113,47 +2101,43 @@ extern "C" int fn_80178D54(void* ownerArg, void* behArg, int msg) {
 // the state and runs the new state's enter callback. Returns 1
 // (address 0x80178FA0).
 extern "C" int fn_80178FA0(void* ownerArg, void* behArg) {
-    GunAimOwner80178D54* owner = (GunAimOwner80178D54*)ownerArg;
-    GunAimBeh80178D54* beh;
-    GunAimBlock80178D54* block;
-    GunAimStateEntry80178D54* entry;
+    GunAimOwner80178D54* o;
+    GunAimBeh80178D54* b;
+    GunAimBlock80178D54* d;
 
-    if (behArg == 0) {
+    if (!behArg) {
         return 0;
     }
-    beh = (GunAimBeh80178D54*)behArg;
-    block = beh->block;
-    if (HasCondition(owner->conditions, 9) != 0 ||
-        HasCondition(owner->conditions, 10) != 0 ||
-        HasCondition(owner->conditions, 11) != 0) {
-        if (block->effect != -1) {
-            fn_80027690(block->effect);
-            block->effect = -1;
+    o = (GunAimOwner80178D54*)ownerArg;
+    b = (GunAimBeh80178D54*)behArg;
+    d = b->block;
+    if (HasCondition(o->conditions, 9) || HasCondition(o->conditions, 10) ||
+        HasCondition(o->conditions, 11)) {
+        if (d->effect != -1) {
+            fn_80027690(d->effect);
+            d->effect = -1;
         }
-        ModelNodeSetup(owner->fieldCC, owner->fieldE4, 0, 1);
-        block->flags = 0;
-        block->time = 0.0f;
-        BehReset(behArg);
-        BehDone(behArg);
+        ModelNodeSetup(o->fieldCC, o->fieldE4, 0, 1);
+        d->flags = 0;
+        d->time = 0.0f;
+        BehReset(b);
+        BehDone(b);
     } else {
-        entry = &lbl_803A8200[block->state];
-        if (entry->update != 0) {
-            entry->update(ownerArg, behArg);
+        if (lbl_803A8200[d->state].update) {
+            lbl_803A8200[d->state].update(ownerArg, behArg);
         }
-        if (block->time >= 0.0f) {
-            beh->flags &= ~4;
-            block->time = block->time - owner->field138;
+        if (d->time >= 0.0f) {
+            b->flags &= ~4;
+            d->time = d->time - o->field138;
         }
-        if (block->next != block->state) {
-            entry = &lbl_803A8200[block->state];
-            if (entry->change != 0) {
-                entry->change(ownerArg, behArg);
+        if (d->next != d->state) {
+            if (lbl_803A8200[d->state].change) {
+                lbl_803A8200[d->state].change(ownerArg, behArg);
             }
-            block->state = block->next;
-            beh->field10 = block->next;
-            entry = &lbl_803A8200[block->state];
-            if (entry->enter != 0) {
-                entry->enter(ownerArg, behArg);
+            d->state = d->next;
+            b->field10 = d->next;
+            if (lbl_803A8200[d->state].enter) {
+                lbl_803A8200[d->state].enter(ownerArg, behArg);
             }
         }
     }
@@ -2983,58 +2967,58 @@ GunMsgTarget8017A494* GetPlayer();
 // they overlap it starts a muzzle effect at the model bone (or, for an actor
 // without that bone, at the owner position) with a random lifetime and
 // randomised colour/parameter vector. The effect handle is kept in the block.
-void GunSpawnStart8017A494(void* ownerArg, void* behArg) {
-    GunSpawnOwner8017A494* owner = (GunSpawnOwner8017A494*)ownerArg;
-    GunSpawnBeh8017A45C* beh;
-    GunSpawnBlock8017A45C* block;
-    GunMsgPayload8017A494 ownerMsg;
-    GunMsgPayload8017A494 playerMsg;
-    Vec3 pos;
-    float params[4];
-    Mtx34 mtx;
-    int bone;
-    int delay;
+// Starts the light at the owner's bone (or its position) when both the owner and
+// the player can see it.
+static inline void GunLightStart(GunSpawnOwner8017A494* owner, GunSpawnBlock8017A45C* block) {
+    if (fn_800BA7FC(0x29) == 0 && block->effect == -1) {
+        GunMsgPayload8017A494 playerMsg;
+        GunMsgPayload8017A494 ownerMsg;
 
+        ownerMsg.target = &owner->target;
+        playerMsg.target = GetPlayer();
+        ownerMsg.target->send(0x400, &ownerMsg);
+        playerMsg.target->send(0x400, &playerMsg);
+        if ((ownerMsg.flags & playerMsg.flags) != 0) {
+            Vec3 pos;
+            Vec4 col;
+            int bone = ModelFindBone(owner->model, owner->boneA);
+            if (bone == -1) {
+                bone = ModelFindBone(owner->model, owner->boneB);
+            }
+            if (bone != -1) {
+                Mtx34* mats = (Mtx34*)fn_8003A3F0(
+                    owner->model, owner->anim,
+                    ModelAnimate(owner->model, 0, 0));
+                Mtx34 mtx;
+                ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
+                pos.x = mtx.trans[0];
+                pos.y = mtx.trans[1];
+                pos.z = mtx.trans[2];
+            } else {
+                pos.x = owner->pos.x;
+                pos.y = owner->pos.y;
+                pos.z = owner->pos.z;
+            }
+            float r = (float)rand() / 32767.0f;
+            float t = (float)rand() / 32767.0f;
+            col.x = 1.0f;
+            col.y = 0.3f * r + 0.3f;
+            col.z = 0.0f;
+            col.w = 1.0f;
+            block->effect = fn_80027A58(1, &pos, (float*)&col, (int)(250.0f * t + 800.0f), 9);
+        }
+    }
+}
+
+void GunSpawnStart8017A494(void* ownerArg, void* behArg) {
     if (behArg != 0) {
-        beh = (GunSpawnBeh8017A45C*)behArg;
-        block = beh->block;
+        GunSpawnOwner8017A494* owner = (GunSpawnOwner8017A494*)ownerArg;
+        GunSpawnBeh8017A45C* beh = (GunSpawnBeh8017A45C*)behArg;
+        GunSpawnBlock8017A45C* block = beh->block;
+
         block->flags = 0;
         BehDone(beh);
-        if (fn_800BA7FC(0x29) == 0 && block->effect == -1) {
-            ownerMsg.target = &owner->target;
-            playerMsg.target = GetPlayer();
-            ownerMsg.target->send(0x400, &ownerMsg);
-            playerMsg.target->send(0x400, &playerMsg);
-            if ((ownerMsg.flags & playerMsg.flags) != 0) {
-                bone = ModelFindBone(owner->model, owner->boneA);
-                if (bone == -1) {
-                    bone = ModelFindBone(owner->model, owner->boneB);
-                }
-                if (bone != -1) {
-                    Mtx34* mats = (Mtx34*)fn_8003A3F0(
-                        owner->model, owner->anim,
-                        ModelAnimate(owner->model, 0, 0));
-                    ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
-                    pos.x = mtx.trans[0];
-                    pos.y = mtx.trans[1];
-                    pos.z = mtx.trans[2];
-                } else {
-                    pos.x = owner->pos.x;
-                    pos.y = owner->pos.y;
-                    pos.z = owner->pos.z;
-                }
-                params[0] = 1.0f;
-                params[1] = 0.3f *
-                                ((float)(unsigned)rand() / 32767.0f) +
-                            0.3f;
-                params[2] = 0.0f;
-                params[3] = 1.0f;
-                delay = (int)(250.0f *
-                                  ((float)(unsigned)rand() / 32767.0f) +
-                              800.0f);
-                block->effect = fn_80027A58(1, &pos, params, delay, 9);
-            }
-        }
+        GunLightStart(owner, block);
     }
 }
 
@@ -3067,67 +3051,21 @@ struct GunSpawnOwner8017A698 {
 // with a random colour parameter and delay. It then sends the aim-matrix payload
 // on when the spawn message answers with the start reply.
 void GunSpawnStart8017A698(Owner* ownerArg, void* behArg) {
-    GunSpawnOwner8017A698* owner = (GunSpawnOwner8017A698*)ownerArg;
-    GunSpawnBeh8017A45C* beh;
-    GunSpawnBlock8017A45C* block;
-    GunMsgPayload8017A494 ownerMsg;
-    GunMsgPayload8017A494 playerMsg;
-    unsigned char payload[0x60];
-    Vec3 pos;
-    float params[4];
-    Mtx34 mtx;
-    Mtx34* mats;
-    float ratio;
-    int bone;
-    int delay;
+    if (behArg != 0) {
+        Owner* o = ownerArg;
+        GunSpawnBeh8017A45C* beh = (GunSpawnBeh8017A45C*)behArg;
+        GunSpawnBlock8017A45C* block = beh->block;
 
-    if (behArg == 0) {
-        return;
-    }
-    beh = (GunSpawnBeh8017A45C*)behArg;
-    block = beh->block;
-    block->flags = 0;
-    BehDone(beh);
-    if (fn_800BA7FC(0x29) == 0 && block->effect != -1) {
-        ownerMsg.target = &owner->target;
-        playerMsg.target = GetPlayer();
-        ownerMsg.target->send(0x400, &ownerMsg);
-        playerMsg.target->send(0x400, &playerMsg);
-        if ((ownerMsg.flags & playerMsg.flags) != 0) {
-            bone = ModelFindBone(owner->model, owner->boneA);
-            if (bone == -1) {
-                bone = ModelFindBone(owner->model, owner->boneB);
+        block->flags = 0;
+        BehDone(beh);
+        GunLightStart((GunSpawnOwner8017A494*)o, block);
+        if (Fn800F7DEC(((GunSpawnOwner8017A698*)o)->field8EC, ((GunSpawnOwner8017A698*)o)->field8F0, 0x20ee36, OwnerId(o), 0) == 0x04a3e183) {
+            unsigned char payload[0x60];
+
+            block->flags |= 2;
+            if (GunAimMatrixUpdate80179268(0.0f, o, (Beh*)payload) != 0) {
+                Fn800F7F5C(((GunSpawnOwner8017A698*)o)->field8EC, ((GunSpawnOwner8017A698*)o)->field8F0, 0x20ee36, OwnerId(o), payload, ((GunSpawnOwner8017A698*)o)->field138);
             }
-            if (bone != -1) {
-                mats = (Mtx34*)fn_8003A3F0(owner->model, owner->anim,
-                                            ModelAnimate(owner->model, 0, 0));
-                ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
-                pos.x = mtx.trans[0];
-                pos.y = mtx.trans[1];
-                pos.z = mtx.trans[2];
-            } else {
-                pos.x = owner->pos.x;
-                pos.y = owner->pos.y;
-                pos.z = owner->pos.z;
-            }
-            ratio = (float)(unsigned)rand() / 32767.0f;
-            params[0] = 1.0f;
-            params[1] = 0.3f * ratio + 0.3f;
-            params[2] = 0.0f;
-            params[3] = 1.0f;
-            delay = (int)(250.0f *
-                              ((float)(unsigned)rand() / 32767.0f) +
-                          800.0f);
-            block->effect = fn_80027A58(1, &pos, params, delay, 9);
-        }
-    }
-    if (Fn800F7DEC(owner->field8EC, owner->field8F0, 0x20ee36, OwnerId(ownerArg),
-                   0) == 0x04a3e183) {
-        block->flags |= 2;
-        if (GunAimMatrixUpdate80179268(0.0f, ownerArg, (Beh*)payload) !=
-            0) {
-            Fn800F7F5C(owner->field8EC, owner->field8F0, 0x20ee36,
-                       OwnerId(ownerArg), payload, owner->field138);
         }
     }
 }

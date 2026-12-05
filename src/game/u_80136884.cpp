@@ -108,7 +108,7 @@ struct PlayerRef {
 // Per-type dispatch table entry (base lbl_803A00D0, stride 0x48).
 struct TypeEntry {
     void (*cb00)(Actor*);         // 0x00
-    void (*cb04)(Actor*);         // 0x04
+    void (*cb04)(Actor*, int);   // 0x04
     void (*msg)(Actor*);          // 0x08
     u8 pad0C[0x48 - 0x0C];        // 0x0C
 };
@@ -171,7 +171,7 @@ extern u32 lbl_8046D230[16];                                   // 0x8046D230
 // callbacks, fourteen asset ids indexed by weapon kind, and a value word.
 struct HeldTypeEntry {
     void (*stop)(void*);          // 0x00
-    void (*begin)(void*);         // 0x04
+    void (*begin)(void*, int);   // 0x04
     void (*msg)(void*);           // 0x08
     u32 ids[14];                  // 0x0C
     int value;                    // 0x44
@@ -210,6 +210,17 @@ static inline void NameQueryOut(int* out, int target, int msg, u32 hash) {
     m.pad08 = 0;
     SendMsg(target, msg, &m);
     *out = *(int*)&m.name;
+}
+
+// Asks the target's 0x41E handler for the value stored under a name hash.
+static inline void QueryNameOut(int* out, int target, unsigned long hash) {
+    QueryMsg q;
+
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.result;
 }
 
 static inline int NameQuery(int target, int msg, u32 hash) {
@@ -331,11 +342,11 @@ void PlayerGunTypeMsg(void* p) {
 }
 
 // 0x80136D44: runs the current type's 0x04 callback, if it has one.
-void PlayerGunTypeCallback04(void* p) {
+void PlayerGunTypeCallback04(void* p, int arg) {
     Actor* actor = (Actor*)p;
 
     if (lbl_803A00D0[actor->type].cb04) {
-        lbl_803A00D0[actor->type].cb04(actor);
+        lbl_803A00D0[actor->type].cb04(actor, arg);
     }
 }
 
@@ -628,40 +639,35 @@ void PlayerGunFollowUpdate(Actor* actor, float dt) {
 // name-intro handler becomes the state callback, the action hash selects the
 // name-intro mode, and the per-slot table provides the two motion names.
 void PlayerGunSetupNames(void* p) {
+    int mode;
     Actor* a = (Actor*)p;
     int r1;
     int r2;
-    int h;
-    int mode;
-    int slot;
-    int kind;
-    PlayerRef* ref;
-    u32* types;
 
-    NameQueryOut(&r1, a->handle, 0x41E, 0x2DA8293C);
-    NameQueryOut(&r2, a->handle, 0x41E, 0xDFF3097A);
-    h = Fn800F7DEC(r1, r2, 0x6FAB23FE, fn_800498D0(a), 0);
-    a->field7DC = h;
-    switch (h) {
+    QueryNameOut(&r1, a->handle, 0x2DA8293C);
+    QueryNameOut(&r2, a->handle, 0xDFF3097A);
+    a->field7DC = Fn800F7DEC(r1, r2, 0x6FAB23FE, fn_800498D0(a), 0);
+    switch (a->field7DC) {
     case 0x7183F329:
         mode = 0;
-        break;
-    case -0x410777B3:
-        mode = 2;
         break;
     case 0x7183F5A1:
         mode = 1;
         break;
+    case 0xBEF8884D:
+        mode = 2;
+        break;
     }
-    slot = PlayerInHost(a);
-    kind = a->field73C;
-    ref = a->refs[slot];
-    types = lbl_803A07D8[17].ids;
-    a->field98 = fn_800A1BC8(ref->field14, ref->field18, types[kind], mode, 0);
-    a->field8C = (void*)PlayerGunActionMsg;
-    a->fieldA4 = 1;
-    a->fieldF0 = fn_800A1BC8(ref->field14, ref->field1C, types[kind], 0, 0);
-    a->fieldFC = 1;
+    {
+        int slot = PlayerInHost(a);
+        PlayerRef* ref = a->refs[slot];
+        u32* anim = StateAnimEntry(lbl_803A07D8[17].ids, a->field73C);
+        a->field98 = fn_800A1BC8(ref->field14, ref->field18, *anim, mode, 0);
+        a->field8C = (void*)PlayerGunActionMsg;
+        a->fieldA4 = 1;
+        a->fieldF0 = fn_800A1BC8(a->refs[slot]->field14, a->refs[slot]->field1C, *anim, 0, 0);
+        a->fieldFC = 1;
+    }
 }
 
 // 0x80137C74: clears the gun's "action pending" bit.
@@ -1443,16 +1449,15 @@ void PlayerGunHeldTypeCallback(void* p) {
 }
 
 // 0x8013A02C: one-time init, then runs the held type's "start" callback (table +0x04).
-void PlayerGunHeldTypeBegin(void* p) {
-    HeldTypeEntry* e;
+void PlayerGunHeldTypeBegin(void* p, int arg) {
+    Actor* actor = (Actor*)p;
 
     if (lbl_804D4D04 == 0) {
         lbl_804D4D00 = 0;
         lbl_804D4D04 = 1;
     }
-    e = &lbl_803A07D8[((Actor*)p)->type];
-    if (e->begin) {
-        e->begin(p);
+    if (lbl_803A07D8[actor->type].begin) {
+        lbl_803A07D8[actor->type].begin(actor, arg);
     }
 }
 

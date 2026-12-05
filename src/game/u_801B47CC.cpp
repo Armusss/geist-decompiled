@@ -1098,7 +1098,7 @@ void AiTypeMsg_801B7FB8(Actor* a) {
     }
 }
 
-void AiTypeCallback04_801B7FFC(Actor* a) {
+void AiTypeCallback04_801B7FFC(Actor* a, int) {
     if (lbl_803AAE98[a->state.cur].cb04) {
         lbl_803AAE98[a->state.cur].cb04(a);
     }

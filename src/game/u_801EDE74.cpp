@@ -1571,7 +1571,7 @@ void PlayerHeldSlotDispatchCallback(PlayerObj* p)
 // callback. Names and constants are descriptive guesses.
 
 
-void PlayerUpdateHeldEffectDelta(PlayerObj* p, float dt)
+void PlayerUpdateHeldEffectDelta(PlayerObj* p, int, float dt)
 {
     float& aim = *(float*)&p->field800;
 

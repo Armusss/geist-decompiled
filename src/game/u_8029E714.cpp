@@ -41,6 +41,17 @@ struct FxData {
     int i1C;            // 0x1C
 };
 
+struct StateData {
+    int unk00;          // 0x00 current state id
+    int unk04;          // 0x04
+    int unk08;          // 0x08
+    float unk0c;          // 0x0c state timer
+    float unk10;          // 0x10
+    float unk14;          // 0x14
+    float unk18;          // 0x18
+    float unk1c;          // 0x1c
+};
+
 struct HostObj {
     char pad0[0x24];
     int pos24; // 0x24
@@ -71,15 +82,27 @@ struct HostObj {
     char pad108[0x4];
     void (*cb10C)(void*); // 0x10C
     char pad110[0x20];
-    int* ptr130; // 0x130
-    char pad134[0xE8];
+    StateData* ptr130; // 0x130
+    char pad134[0xC];
+    float f140; // 0x140
+    char pad144[0xD8];
     int i21C; // 0x21C
     int i220; // 0x220
-    char pad224[0x4C];
+    char pad224[0x8];
+    u32 i22C; // 0x22C
+    char pad230[0x10];
+    float f240; // 0x240
+    float f244; // 0x244
+    float f248; // 0x248
+    char pad24C[0x24];
     char conditions[0x10]; // 0x270
     char pad280[0x8];
     int i288; // 0x288
-    char pad28C[0x3AC];
+    char pad28C[0x32C];
+    float f5B8; // 0x5B8
+    char pad5BC[0x48];
+    void (*cb604)(void*); // 0x604
+    char pad608[0x30];
     int i638; // 0x638
     char pad63C[0x100];
     int i73C; // 0x73C
@@ -89,7 +112,10 @@ struct HostObj {
     char pad7B8[0x18];
     int i7D0; // 0x7D0
     char pad7D4[0xC0];
-    char anim894[0x1E30]; // 0x894
+    char anim894[0x58]; // 0x894
+    u32 i8EC; // 0x8EC
+    u32 i8F0; // 0x8F0
+    char pad8F4[0x1DD0];
     FxData* fxData[7]; // 0x26C4
     char sub26E0[8]; // 0x26E0
     int i26E8; // 0x26E8
@@ -121,8 +147,8 @@ int PlayerInHost(Actor* a);                            // 0x80049750
 extern "C" int fn_80049940(void);
 extern "C" int fn_8016325C(void* anim);
 extern "C" void fn_8029B3B0(void* o, int v);
-extern "C" void fn_800B26B8(void* o);
-extern "C" void fn_800BC56C(void* o, void* t);
+extern "C" int fn_800B26B8(void* o);
+extern "C" void fn_800BC56C(void* o, int t);
 
 extern "C" int fn_800A1BC8(int a, int b, u32 type, int c, int d);
 // Host type table (0x803C3980, 25 * 0x48 bytes; same layout as gMcgHostTypes in u_8022CE78).
@@ -137,6 +163,7 @@ extern HostType gHostTypes[25];
 extern int gHostSounds[16];
 extern "C" void fn_802A770C(void);
 extern "C" int fn_800B84E4(int a, int b, int c);
+extern "C" int fn_800B7CBC(int a, int b);
 extern "C" int fn_800B7CE0(int a);
 extern "C" void* memset(void* p, int c, u32 n);
 extern "C" int SendMsg(int to, int msg, void* data);
@@ -465,30 +492,67 @@ void HostLeaveRide(HostObj* o) {
 }
 
 // TODO (not drafted yet, 0x164 bytes at 0x8029F0BC): not analysed
-// TODO (not drafted yet, 0x128 bytes at 0x8029F220): not analysed
-bool HostResetFollowB(HostObj* o) {
-    float zero = lbl_804DA7C0;
-    if (o == 0) {
-        return false;
+extern "C" int  fn_800B1EF4(void* self, int index);
+extern "C" int  fn_800BAF40(void* self);
+extern "C" void fn_800C748C(void* self);
+// twin of u_802D8C7C ActorStateCanContinue__FP5Owner
+int fn_8029F220(HostObj* self)
+{
+    void* target;
+    int index;
+
+    if (self == 0)
+        return 0;
+
+    index = fn_800B26B8(self);
+    if (index != 4 && fn_800B1EF4(self, index) == 0)
+        return 1;
+
+    if (self->i220 == 2) {
+        self->cb10C = fn_800C748C;
+        target = FollowGetTargetObj(self->conditions);
+        if ((target != (void*)self->i22C || self->i288 != self->i21C) &&
+            self->i21C != 0) {
+            self->i288 = self->i21C;
+            fn_800BC56C(self, self->i22C);
+            ConditionUpdateBit(self->conditions, 0x17, 1);
+        }
+        if (fn_800BAF40(self) == -1 && self->i21C != 0)
+            self->i288 = 0;
+        if (self->f140 >= 500.0f) {
+            fn_800BBCA8(self);
+            self->i220 = 0;
+            return 1;
+        }
+    } else if (self->i220 == 0) {
+        return 1;
     }
-    o->cb10C = FollowOffsetUpdate;
-    *(float*)(o->ptr130 + 5) = zero;
-    o->i288 = 0;
-    o->i21C = 0;
-    o->i220 = 0;
-    fn_800BBCA8(o);
-    o->cb10C = FollowOffsetUpdate;
-    ConditionUpdateBit(o->conditions, 0x16, 0);
-    fn_8029B070(o, 0x73B1E248);
-    fn_8029B070(o, 0x13E6B);
-    return true;
+    return 0;
+}
+// twin of u_802D8C7C ActorFollowBegin__FPv
+bool HostResetFollowB(HostObj* owner) {
+    if (owner == 0)
+        return 0;
+    HostObj* self = (HostObj*)owner;
+    StateData* st = self->ptr130;
+    self->cb10C = FollowOffsetUpdate;
+    st->unk14 = 0.0f;
+    self->i288 = 0;
+    self->i21C = 0;
+    self->i220 = 0;
+    fn_800BBCA8(self);
+    self->cb10C = FollowOffsetUpdate;
+    ConditionUpdateBit(self->conditions, 0x16, 0);
+    fn_8029B070(self, 0x73b1e248);
+    fn_8029B070(self, 0x13e6b);
+    return 1;
 }
 
 bool HostEnterCarry(HostObj* o) {
     if (o == 0) {
         return false;
     }
-    *o->ptr130 = 7;
+    o->ptr130->unk00 = 7;
     fn_8029B3B0(o, 0x13E6B);
     ConditionUpdateBit(o->conditions, 4, 1);
     ConditionUpdateBit(o->conditions, 0x16, 1);
@@ -505,25 +569,62 @@ bool HostEnterCarry(HostObj* o) {
 }
 
 // TODO (not drafted yet, 0x39C bytes at 0x8029F4B8): not analysed
-bool HostResetFollowD(HostObj* o) {
-    float zero = lbl_804DA7C0;
-    if (o == 0) {
-        return false;
-    }
-    o->cb10C = FollowOffsetUpdate;
-    *(float*)(o->ptr130 + 5) = zero;
-    o->i288 = 0;
-    o->i21C = 0;
-    o->i220 = 0;
-    fn_800BBCA8(o);
-    o->cb10C = FollowOffsetUpdate;
-    ConditionUpdateBit(o->conditions, 0x16, 0);
-    fn_8029B070(o, 0x73B1E248);
-    fn_8029B070(o, 0x13E6B);
-    return true;
+// twin of u_802D8C7C ActorFollowBegin__FPv
+bool HostResetFollowD(HostObj* owner) {
+    if (owner == 0)
+        return 0;
+    HostObj* self = (HostObj*)owner;
+    StateData* st = self->ptr130;
+    self->cb10C = FollowOffsetUpdate;
+    st->unk14 = 0.0f;
+    self->i288 = 0;
+    self->i21C = 0;
+    self->i220 = 0;
+    fn_800BBCA8(self);
+    self->cb10C = FollowOffsetUpdate;
+    ConditionUpdateBit(self->conditions, 0x16, 0);
+    fn_8029B070(self, 0x73b1e248);
+    fn_8029B070(self, 0x13e6b);
+    return 1;
 }
 
-// TODO (not drafted yet, 0xE0 bytes at 0x8029F8F8): not analysed
+struct TargetRef {
+    u8  unk00[0x38];    // 0x00
+    int unk38;          // 0x38
+};
+
+// twin of u_802D8C7C ActorFollowTargetDetach__FP5Owner
+int fn_8029F8F8(HostObj* self)
+{
+    struct DetachMsg {
+        u8  unk00[4];               // 0x00
+        int unk04;                  // 0x04 follow target handle
+        int unk08;                  // 0x08 message id
+        u8  unk0c[0x20 - 0x0c];     // 0x0c
+    };
+
+    if (self == 0)
+        return 0;
+
+    self->ptr130->unk00 = 6;
+    fn_8029B3B0(self, 0x13e6b);
+    ConditionUpdateBit(self->conditions, 4, 1);
+    ConditionUpdateBit(self->conditions, 0x16, 1);
+    ConditionUpdateBit(self->conditions, 0x17, 1);
+
+    TargetRef* target = (TargetRef*)FollowGetTargetObj(self->conditions);
+    if (target != 0) {
+        int handle = fn_800B7CBC(self->handle38, target->unk38);
+        if (handle != -1) {
+            DetachMsg msg;
+            memset(&msg, 0, sizeof(msg));
+            msg.unk04 = handle;
+            msg.unk08 = 0x13e6b;
+            SendMsg(self->handle38, 0x1800, &msg);
+        }
+    }
+    return 1;
+}
 bool HostRideDone(HostObj* o) {
     if (o == 0) {
         return false;
@@ -550,11 +651,11 @@ bool HostEnterB(HostObj* o) {
     if (o == 0) {
         return false;
     }
-    int* st = o->ptr130;
-    if (*st == 8) {
+    StateData* st = o->ptr130;
+    if (st->unk00 == 8) {
         ConditionSetBit(o->conditions, 0x2A, 1);
     }
-    *st = 5;
+    st->unk00 = 5;
     ConditionUpdateBit(o->conditions, 4, 0);
     void* t = FollowGetTargetObj(o->conditions);
     if (t != 0) {
@@ -568,49 +669,127 @@ bool HostEnterB(HostObj* o) {
     return true;
 }
 
-// TODO (not drafted yet, 0x16C bytes at 0x8029FB70): not analysed
-bool HostResetFollow(HostObj* o) {
-    float zero = lbl_804DA7C0;
-    if ((u32)o == 0) {
-        return false;
+// twin of u_802D8C7C FollowStateUpdate__FP5Owner
+void RangeResetPending(void* mem);
+extern "C" int  fn_800B7098(int a, int b, int c, int d);
+extern "C" int  fn_800BAF40(void* self);
+extern "C" void fn_800C748C(void* self);
+int fn_8029FB70(HostObj* self)
+{
+    HostObj* target;
+
+    if (self == 0)
+        return 0;
+
+    target = (HostObj*)FollowGetTargetObj(self->conditions);
+    if (target == 0 ||
+        (self->cb604 != 0 &&
+         ((int (*)(HostObj*, int))self->cb604)(self, target->handle38) == 0)) {
+        RangeResetPending(self->conditions);
+        return 1;
     }
-    o->cb10C = FollowOffsetUpdate;
-    *(float*)(o->ptr130 + 5) = zero;
-    o->i288 = 0;
-    o->i21C = 0;
-    o->i220 = 0;
-    fn_800BBCA8(o);
-    o->cb10C = FollowOffsetUpdate;
-    fn_8029B070(o, 0x73B1E248);
-    fn_8029B070(o, 0x13E6B);
-    return true;
+
+    if (self->i22C == 0 ||
+        fn_800B7098(((HostObj*)self->i22C)->handle38, self->handle38, target->handle38, 0) == 0)
+        return 1;
+
+    if (self->i220 == 2) {
+        self->cb10C = fn_800C748C;
+        if ((FollowGetTargetObj(self->conditions) != (void*)self->i22C ||
+             self->i288 != self->i21C) &&
+            self->i21C != 0) {
+            self->i288 = self->i21C;
+            fn_800BC56C(self, self->i22C);
+        }
+        if (fn_800BAF40(self) == -1 && self->i21C != 0)
+            self->i288 = 0;
+        if (self->f140 >= 500.0f) {
+            fn_800BBCA8(self);
+            self->i220 = 0;
+            return 1;
+        }
+    } else if (self->i220 == 0) {
+        return 1;
+    }
+    return 0;
+}
+// twin of u_802D8C7C ActorFollowOffsetReset__FPv
+bool HostResetFollow(HostObj* owner) {
+    if (owner == 0)
+        return 0;
+    HostObj* self = (HostObj*)owner;
+    StateData* st = self->ptr130;
+    self->cb10C = FollowOffsetUpdate;
+    st->unk14 = 0.0f;
+    self->i288 = 0;
+    self->i21C = 0;
+    self->i220 = 0;
+    fn_800BBCA8(self);
+    self->cb10C = FollowOffsetUpdate;
+    fn_8029B070(self, 0x73b1e248);
+    fn_8029B070(self, 0x13e6b);
+    return 1;
 }
 
-// TODO (not drafted yet, 0xE4 bytes at 0x8029FD70): not analysed
-// TODO (not drafted yet, 0x39C bytes at 0x8029FE54): not analysed
-bool HostResetFollowC(HostObj* o) {
-    float zero = lbl_804DA7C0;
-    if (o == 0) {
-        return false;
+// twin of u_802D8C7C ActorFollowDetachTarget__FPv
+int fn_8029FD70(void* p)
+{
+    struct DetachMsg {
+        u8  unk00[4];               // 0x00
+        int unk04;                  // 0x04 follow target handle
+        int unk08;                  // 0x08 message id
+        u8  unk0c[0x20 - 0x0c];     // 0x0c
+    };
+
+    HostObj* self = (HostObj*)p;
+
+    if (self == 0)
+        return 0;
+
+    self->ptr130->unk00 = 4;
+    fn_8029B3B0(self, 0x13e6b);
+    ConditionUpdateBit(self->conditions, 4, 0);
+    ConditionUpdateBit(self->conditions, 0x16, 0);
+    ConditionUpdateBit(self->conditions, 0x17, 0);
+
+    TargetRef* target = (TargetRef*)FollowGetTargetObj(self->conditions);
+    if (target != 0) {
+        int handle = fn_800B84E4(self->handle38, target->unk38, 0);
+        if (handle != -1) {
+            DetachMsg msg;
+            memset(&msg, 0, sizeof(msg));
+            msg.unk04 = handle;
+            msg.unk08 = 0x13e6b;
+            SendMsg(self->handle38, 0x1800, &msg);
+        }
     }
-    o->cb10C = FollowOffsetUpdate;
-    *(float*)(o->ptr130 + 5) = zero;
-    o->i288 = 0;
-    o->i21C = 0;
-    o->i220 = 0;
-    fn_800BBCA8(o);
-    o->cb10C = FollowOffsetUpdate;
-    ConditionUpdateBit(o->conditions, 0x16, 0);
-    fn_8029B070(o, 0x73B1E248);
-    fn_8029B070(o, 0x13E6B);
-    return true;
+    return 1;
+}
+// TODO (not drafted yet, 0x39C bytes at 0x8029FE54): not analysed
+// twin of u_802D8C7C ActorFollowBegin__FPv
+bool HostResetFollowC(HostObj* owner) {
+    if (owner == 0)
+        return 0;
+    HostObj* self = (HostObj*)owner;
+    StateData* st = self->ptr130;
+    self->cb10C = FollowOffsetUpdate;
+    st->unk14 = 0.0f;
+    self->i288 = 0;
+    self->i21C = 0;
+    self->i220 = 0;
+    fn_800BBCA8(self);
+    self->cb10C = FollowOffsetUpdate;
+    ConditionUpdateBit(self->conditions, 0x16, 0);
+    fn_8029B070(self, 0x73b1e248);
+    fn_8029B070(self, 0x13e6b);
+    return 1;
 }
 
 bool HostEnterGrab(HostObj* o) {
     if (o == 0) {
         return false;
     }
-    *o->ptr130 = 3;
+    o->ptr130->unk00 = 3;
     fn_8029B3B0(o, 0x13E6B);
     ConditionUpdateBit(o->conditions, 4, 1);
     ConditionUpdateBit(o->conditions, 0x16, 1);
@@ -643,14 +822,14 @@ int HostEnterRide(HostObj* o) {
     if (o == 0) {
         return 0;
     }
-    *o->ptr130 = 2;
+    o->ptr130->unk00 = 2;
     ConditionUpdateBit(o->conditions, 3, 1);
     ConditionUpdateBit(o->conditions, 0x17, 0);
     fn_8029B3B0(o, 0x13E6B);
     void* t = FollowGetTargetObj(o->conditions);
     if (t != 0) {
         FollowSetTargetObj(o->conditions, t);
-        fn_800BC56C(o, t);
+        fn_800BC56C(o, (int)t);
     }
     if (o->i220 == 4) {
         o->i220 = 0;
@@ -670,20 +849,148 @@ bool HostResetFloat(HostObj* o) {
     if (o == 0) {
         return false;
     }
-    *(float*)(o->ptr130 + 4) = lbl_804DA7C0;
+    o->ptr130->unk10 = lbl_804DA7C0;
     ConditionUpdateBit(o->conditions, 4, 1);
     fn_80162610(o, o->anim894, 0);
     fn_8029B070(o, 0x73B1E248);
     return true;
 }
 
-// TODO (not drafted yet, 0x170 bytes at 0x802A0700): not analysed
-// TODO (not drafted yet, 0x300 bytes at 0x802A0870): not analysed
+extern "C" void fn_800B1AB8(void* self, int a, float delay, int b);
+extern "C" void fn_800B1F20(void* self, int index);
+extern "C" int  fn_800B261C(void* self, int value, int* out);
+extern "C" void fn_800C9FC0(void* self, void* arg, float value);
+// twin of u_802D8C7C FollowWaitStateEnter__FP5Owner
+int fn_802A0700(HostObj* owner)
+{
+    HostObj* self = (HostObj*)owner;
+    StateData* st;
+    int index;
+    HostObj* t;
+
+    if (self == 0)
+        return 0;
+
+    st = self->ptr130;
+    self->i288 = 0;
+    if (FollowGetTargetObj(self->conditions) != 0) {
+        self->f240 = 0.0f;
+        self->f244 = 0.0f;
+        self->f248 = 0.0f;
+        fn_800BBCA8(self);
+    }
+
+    st->unk00 = 8;
+    st->unk00 = 9;
+    st->unk08 = 0;
+    st->unk10 = 0.0f;
+    st->unk18 = 0.0f;
+
+    ConditionUpdateBit(self->conditions, 4, 0);
+    ConditionUpdateBit(self->conditions, 0x17, 1);
+    ConditionSetBit(self->conditions, 0x2b, 1);
+    ConditionSetBit(self->conditions, 0x2c, 1);
+    fn_80162610(self, self->anim894, 0);
+    if (self->i220 == 4)
+        self->i220 = 0;
+
+    index = fn_800B26B8(self);
+    if (index < 4 && fn_800B1EF4(self, index) == 0) {
+        fn_800B1F20(self, index);
+        fn_800B1AB8(self, index, -1.0f, 1);
+        fn_800B261C(self, index, (int*)&t);
+        if (t != 0)
+            fn_800C9FC0(self, (void*)t->handle38, 10000.0f);
+    }
+    return 1;
+}
+// twin of u_802D8C7C FollowSearchStateUpdate__FP5Owner
+int  FollowLineCheckActorDist(void* self, void* target, float dist);
+int OwnerId(void*);
+extern "C" void fn_800B1AB8(void* self, int a, float delay, int b);
+extern "C" int  fn_800B1EF4(void* self, int index);
+extern "C" void fn_800B1F20(void* self, int index);
+extern "C" int  fn_800B22F8(void* self, int index);
+extern "C" void fn_800B2418(float delay, void* self, int index);
+extern "C" int  fn_800B2454(void* self, int index);
+extern "C" int  fn_800B261C(void* self, int value, int* out);
+extern "C" int  fn_80162940(void* mem, int value);
+extern "C" int  fn_8029B140(void* self, u32 id);
+u32 fn_802A0870(HostObj* owner)
+{
+    HostObj* self = (HostObj*)owner;
+    StateData* st;
+    HostObj* target;
+    int index;
+
+    if (self == 0)
+        return 0;
+
+    st = self->ptr130;
+    if (fn_8029B140(self, 0x73b1e248u) == 0)
+        return 1;
+
+    target = (HostObj*)FollowGetTargetObj(self->conditions);
+    if (target == 0 ||
+        (self->cb604 != 0 &&
+         ((int (*)(HostObj*, int))self->cb604)(self, target->handle38) == 0)) {
+        RangeResetPending(self->conditions);
+        return 1;
+    }
+
+    index = fn_800B26B8(self);
+    if (index != 4) {
+        if (fn_800B1EF4(self, index) == 0) {
+            fn_800B261C(self, index, (int*)&target);
+            fn_800B22F8(self, index);
+            if (target != 0 && fn_800B22F8(self, index) <= 1) {
+                fn_800B2418(5000.0f, self, index);
+                fn_800B1F20(self, index);
+                fn_800B1AB8(self, index, -1.0f, 1);
+                FollowSetTargetObj(self->conditions, target);
+                if (st->unk10 > 3000.0f)
+                    return 1;
+            }
+        } else {
+            if (fn_800B2454(self, index) != 0 && st->unk10 > 3000.0f)
+                return 1;
+            fn_800B2418(5000.0f, self, index);
+        }
+    }
+
+    fn_800C9ED0(self);
+    if (FollowLineCheckActorDist(self, target, 0.8f) == 0)
+        return st->unk10 > 3000.0f;
+
+    if (fn_80162940(self->anim894, 2) != 0 &&
+        fn_80162940(self->anim894, 8) != 0) {
+        if (self->f5B8 > (float)rand() / 32767.0f) {
+            fn_80162610(self, self->anim894, 2);
+            goto CheckConditionBits;
+        }
+    }
+
+    if (fn_80162940(self->anim894, 1) != 0 &&
+        fn_80162940(self->anim894, 4) != 0) {
+        fn_80162610(self, self->anim894, 1);
+    } else {
+        if (Fn800F7DEC(self->i8EC, self->i8F0, 0x20ee36, OwnerId(self), 0) ==
+            0xc0becf7eu)
+            return 1;
+    }
+
+CheckConditionBits:
+    if ((fn_80162940(self->anim894, 0x800) != 0 ||
+         fn_80162940(self->anim894, 0x400) != 0) &&
+        st->unk10 > 3000.0f)
+        return 1;
+    return 0;
+}
 bool HostResetFloatB(HostObj* o) {
     if (o == 0) {
         return false;
     }
-    *(float*)(o->ptr130 + 4) = lbl_804DA7C0;
+    o->ptr130->unk10 = lbl_804DA7C0;
     ConditionUpdateBit(o->conditions, 4, 0);
     ConditionSetBit(o->conditions, 0x2A, 0);
     fn_80162610(o, o->anim894, 0);
@@ -691,7 +998,40 @@ bool HostResetFloatB(HostObj* o) {
     return true;
 }
 
-// TODO (not drafted yet, 0x138 bytes at 0x802A0BF4): not analysed
+// twin of u_802D8C7C FollowSearchTimerArm__FP5Owner
+u32 fn_802A0BF4(HostObj* owner)
+{
+    HostObj* self = (HostObj*)owner;
+    StateData* st;
+    int index;
+    TargetRef* target;
+
+    if (self == 0)
+        return 0;
+
+    st = self->ptr130;
+    self->i288 = 0;
+    st->unk00 = 8;
+    st->unk08 = 0;
+    st->unk10 = 0.0f;
+    ConditionUpdateBit(self->conditions, 4, 1);
+    ConditionUpdateBit(self->conditions, 3, 1);
+    ConditionUpdateBit(self->conditions, 0x17, 1);
+    ConditionSetBit(self->conditions, 0x2a, 1);
+    fn_8029B3B0(self, 0x73b1e248u);
+    if (self->i220 == 4)
+        self->i220 = 0;
+
+    index = fn_800B26B8(self);
+    if (index < 4 && fn_800B1EF4(self, index) == 0) {
+        fn_800B1F20(self, index);
+        fn_800B1AB8(self, index, -1.0f, 1);
+        fn_800B261C(self, index, (int*)&target);
+        if (target != 0)
+            fn_800C9FC0(self, (void*)target->unk38, 10000.0f);
+    }
+    return 1;
+}
 // TODO (not drafted yet, 0x528 bytes at 0x802A0D2C): not analysed
 bool HostReset(HostObj* o) {
     if (o == 0) {
