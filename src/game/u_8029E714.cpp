@@ -1201,28 +1201,18 @@ void ActorMsgForward(int a, int* b) {
 
 // TODO (not drafted yet, 0x218 bytes at 0x802A2A7C): not analysed
 // TODO (not drafted yet, 0x95C bytes at 0x802A2C94): not analysed
+// A 0x48-byte state block, copied out whole.
+struct Block48 {
+    int f0, f1, f2, f3, f4, f5, f6, f7, f8, f9;  // 0x00
+    int p0[2];   // 0x28
+    int p1[2];   // 0x30
+    int f10;     // 0x38
+    int p2[2];   // 0x3C
+    int f11;     // 0x44
+};
+
 int StructCopy18(u32* src, u32* dst) {
-    dst[0] = src[0];
-    dst[1] = src[1];
-    dst[2] = src[2];
-    dst[3] = src[3];
-    dst[4] = src[4];
-    dst[5] = src[5];
-    dst[6] = src[6];
-    dst[7] = src[7];
-    dst[8] = src[8];
-    dst[9] = src[9];
-    u32 a = src[11];
-    dst[10] = src[10];
-    dst[11] = a;
-    u32 b = src[13];
-    dst[12] = src[12];
-    dst[13] = b;
-    dst[14] = src[14];
-    u32 c = src[16];
-    dst[15] = src[15];
-    dst[16] = c;
-    dst[17] = src[17];
+    *(Block48*)dst = *(Block48*)src;
     return 1;
 }
 
