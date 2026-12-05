@@ -669,7 +669,7 @@ config.libs = [
             Object(NonMatching, "game/u_80120D98.cpp"),  # guess
             Object(NonMatching, "game/u_80125DE4.cpp"),  # guess
             Object(NonMatching, "game/u_80127D80.cpp"),  # guess
-            Object(NonMatching, "game/u_80136884.cpp"),  # guess
+            Object(Matching, "game/u_80136884.cpp"),  # guess
             Object(NonMatching, "game/u_8013A3D4.cpp"),  # guess
             Object(NonMatching, "game/u_8013CA38.cpp"),  # known
             Object(NonMatching, "game/u_80140A30.cpp"),  # guess
