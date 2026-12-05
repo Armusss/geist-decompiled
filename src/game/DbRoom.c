@@ -771,6 +771,76 @@ done:
     return 1;
 }
 
+extern "C" void* MemAlloc(int size, const char* file, int line);
+extern "C" void memset(void*, int, u32);
+extern void* lbl_804D41F0;
+extern int lbl_804D41F4;
+extern int lbl_804D41FC;
+extern int lbl_804D4260;
+extern u32 lbl_803DCFFC[0x400 / 32];
+extern u32 lbl_803DD07C[0x400 / 32];
+extern u32 lbl_803DD0FC[0x400 / 32];
+int FileAddHandler(int tag, int (*handler)(void*, int, void*), void* arg);
+extern "C" void fn_80026660(int tag, int (*handler)(void*, int, void*), void* arg);
+extern "C" int fn_80021284(void* data, int size, void* arg);
+extern "C" int fn_80020890(void* data, int size, void* arg);
+
+// RoomsInit: allocates the room database's tables and registers its file chunk handlers. The four bitsets
+// are this file's .bss statics in retail (one section base in r31 for all four BitsetClear calls); with the
+// externs below the shape is right but they are addressed one by one (as statics: 4 offset diffs left).
+extern "C" int fn_80020694(void) {
+    void* p;
+
+    p = MemAlloc(0x800, "DbRoom.c", 3033);
+    lbl_804D41F0 = p;
+    if (p != 0) {
+        memset(p, 0, 0x800);
+    }
+    p = MemAlloc(0x1000, "DbRoom.c", 3038);
+    lbl_804D4204 = p;
+    if (p != 0) {
+        memset(p, 0, 0x1000);
+    }
+    p = MemAlloc(0x1200, "DbRoom.c", 3043);
+    lbl_804D4208 = p;
+    if (p != 0) {
+        memset(p, 0, 0x1200);
+    }
+    p = MemAlloc(0x2C00, "DbRoom.c", 3048);
+    lbl_804D4264 = p;
+    if (p != 0) {
+        memset(p, 0, 0x2C00);
+    }
+    p = MemAlloc(0x1A00, "DbRoom.c", 3053);
+    lbl_804D420C = p;
+    if (p != 0) {
+        memset(p, 0, 0x1A00);
+    }
+    p = MemAlloc(0x1A00, "DbRoom.c", 3058);
+    lbl_804D4210 = p;
+    if (p != 0) {
+        memset(p, 0, 0x1A00);
+    }
+    lbl_804D41F8 = 0;
+    lbl_804D41F4 = 0;
+    lbl_804D41FC = 0;
+    lbl_804D41E8 = 0;
+    lbl_804D41D0 = 0;
+    lbl_804D41EC = (ObjNode*)MemAlloc(0xB000, "DbRoom.c", 3073);
+    if (lbl_804D41EC != 0) {
+        FileAddHandler(0x23, fn_80021284, 0);
+        fn_80026660(0x24, fn_80020890, 0);
+        lbl_804D4258 = 0;
+        lbl_804D4260 = 0;
+        BitsetClear(lbl_803DCF7C, 0x400);
+        BitsetClear(lbl_803DCFFC, 0x400);
+        BitsetClear(lbl_803DD07C, 0x400);
+        BitsetClear(lbl_803DD0FC, 0x400);
+    }
+    lbl_804D4218 = 0;
+    return 1;
+}
+
 // The first word of an actor handle's top byte is its kind.
 typedef struct ActorHead {
     u8 pad0[0x38];
@@ -838,7 +908,6 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
 // TODO (not drafted yet, 0x2BC bytes at 0x8001F45C): fn_8001F45C
 // TODO (not drafted yet, 0x210 bytes at 0x8001F718): fn_8001F718
 // TODO (not drafted yet, 0x8BC bytes at 0x8001F928): fn_8001F928
-// TODO (not drafted yet, 0x1FC bytes at 0x80020694): fn_80020694
 // TODO (not drafted yet, 0x6C8 bytes at 0x80020890): fn_80020890
 // TODO (not drafted yet, 0x32C bytes at 0x80020F58): fn_80020F58
 // TODO (not drafted yet, 0x708 bytes at 0x80021284): fn_80021284
