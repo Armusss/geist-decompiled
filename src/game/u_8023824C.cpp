@@ -1510,7 +1510,7 @@ extern "C" int fn_800A3210(void* owner);
 extern "C" int fn_800F81EC(int sink);
 extern "C" void fn_800F8130(int sink, int index);
 extern "C" int fn_80162658(void* owner, void* block);
-extern "C" void fn_800B42E0(float scale, void* block, int id, int a, int b);
+extern "C" void fn_800B42E0(void* block, int id, int a, int b, float scale);
 extern "C" int fn_800BAF40(void* owner);
 extern "C" int U80116B28RampValue(void* owner, void* msg);
 
@@ -1676,9 +1676,9 @@ int FollowBehaviourTick(void* p) {
         lbl_803BE260[state->stateKind].enter(owner);
     }
     if (((FollowSink*)owner->unk5EC)->handle == -1) {
-        fn_800B42E0(lbl_804D99FC, owner->unk84, owner->unk38, 1, 1);
+        fn_800B42E0(owner->unk84, owner->unk38, 1, 1, lbl_804D99FC);
     } else {
-        fn_800B42E0(lbl_804D99FC, owner->unk84, owner->unk38, 1, 2);
+        fn_800B42E0(owner->unk84, owner->unk38, 1, 2, lbl_804D99FC);
     }
     ZoneUpdate(((FollowSink*)owner->unk5EC)->zoneBlock, (IVec3*)&owner->x);
     int result = lbl_803BE260[state->stateKind].update(owner);

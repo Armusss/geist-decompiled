@@ -222,7 +222,7 @@ void fn_800A0EF0(Mtx34* out, Node* n);
 int fn_8008E7D0(int a);
 void fn_800B3164(Actor* a, int b, int c);
 void fn_800CECCC(Actor* a);
-void fn_800B42E0(float f, float* pos, int id, int a, int b);
+void fn_800B42E0(float* pos, int id, int a, int b, float f);
 void fn_800B1834(Actor* a);
 void fn_800B2BFC(Actor* a);
 }
@@ -1415,7 +1415,7 @@ extern "C" int fn_80290B80(Actor* a) {
     }
     if (a->i908 != 0 && HasCondition(a->st, 0xB) == 0 && HasCondition(a->st, 9) == 0 &&
         HasCondition(a->st, 10) == 0) {
-        fn_800B42E0(101.0f, &a->fx, a->id, 3, 0x12);
+        fn_800B42E0(&a->fx, a->id, 3, 0x12, 101.0f);
     }
     return 1;
 }
