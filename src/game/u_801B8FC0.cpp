@@ -740,8 +740,22 @@ extern "C" int fn_801B9AEC(Actor* actor) {
 // TODO (not drafted yet, 0x358 bytes at 0x801B9C04): game logic
 extern "C" void fn_801B9C04();
 
-// TODO (not drafted yet, 0x310 bytes at 0x801B9F5C): game logic
-extern "C" void fn_801B9F5C();
+float GfxOwnerBrightness(u32 id);
+
+extern "C" int fn_801B9F5C(Actor* actor) {
+    if (actor == 0) {
+        return 0;
+    }
+    HostBeh* b = actor->beh;
+    b->state = 0;
+    b->next = 1;
+    if (GfxOwnerBrightness(OwnerId(actor)) <= 0.0f) {
+        HostEnterState(actor, 0);
+    } else {
+        HostEnterState(actor, 1);
+    }
+    return 1;
+}
 
 extern "C" int fn_801BA26C(Actor* actor) {
     if (actor == 0) {
