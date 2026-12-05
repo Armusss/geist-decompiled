@@ -167,9 +167,12 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 - MirrorObjRegister (u_801A0F2C, 11): retail obj r31 / actor r30 / objId r29; ~57k orderings tried.
 - FPR numbering only: RetinalTrigger (33), LinkNodeCheck (6, linkObjSys), SltInit (5, u_8016A774), SensorSeeActor (5, u_80268780).
 - GC/2.0 declaration-position effect on registers (open investigation, 2026-11-22).
+- Doubled null check `cmplwi; beq; beq` on one compare (u_801B8FC0 fn_801BBE28 link->target, 5 lines; same at 0x800B1110 in u_800A6F18): ~30 forms tried, probably an unfound shared inline.
+- Call-argument load order: retail loads the pointer arg (r3) before `lfs f1` (u_801B8FC0 fn_801BB69C SplineQuatRotateRamp, 2): ~17k permuter iterations + all 120 wrapper orders failed.
 
 ## 5. Units blocked for a known reason
 
+- u_801B8FC0 (33/35): besides the two shapes in section 4, `.sdata2` pool order (retail 0.0, 1.0, 255.0, 0x4330 double, 150.0; ours puts 150.0 before 1.0). Data splits are in place.
 - u_8013A3D4 (28/28 NonMatching): `.sdata2` pool order needs a dead-stripped function (1.0f, 0.0f, int->float before DrawWorldQuad); body unknown, so invented code. Rejected 2026-11-21.
   (`DrawUpdateScreenScale__Fv` is really `__sinit_u_8013A3D4_cpp`.)
 - u_800F9458 cameras (19/19 NonMatching): `.sdata2` 0x4330 double order needs a dead-stripped earlier function. Rejected 2026-11-26.
