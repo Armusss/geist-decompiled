@@ -5,8 +5,8 @@
 // The file ends (0x80022B10-0x8002388C, moved here from u_80022B10 on 2026-12-04, Lead-approved) with the
 // actor side of the rooms: linking an actor's box into the rooms it touches (per-layer node lists in the
 // room, free list lbl_804D41E8, node array lbl_804D41EC), its visibility against the visible-room bitset
-// lbl_803DCF7C, and String::GetSpan (0x80023884), which emits __vt__6String, this file's last .data object.
-// Those functions read only this file's data (lbl_80393C50, lbl_803DCF7C, lbl_804D41D0-lbl_804D41EC).
+// sRoomsLoaded, and String::GetSpan (0x80023884), which emits __vt__6String, this file's last .data object.
+// Those functions read only this file's data (lbl_80393C50, sRoomsLoaded, lbl_804D41D0-lbl_804D41EC).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include "game/string.h"
@@ -176,8 +176,29 @@ const char* gDbObjectTypeNames[] = {
     "Shockwave",
 };
 
-extern int lbl_803DBF7C[0x400];          // per-room G number (shown on the "Loaded Rooms" page)
-extern u32 lbl_803DCF7C[0x400 / 32];     // bitset of visible rooms
+// The fog state saved/restored around the per-view room fog (0x14 bytes).
+typedef struct FogColor {
+    u8 r, g, b, a;
+} FogColor;
+typedef struct FogState {
+    float start;     // 0x00
+    int on;          // 0x04
+    FogColor color;  // 0x08
+    float fogNear;   // 0x0C
+    float fogFar;    // 0x10
+} FogState;
+
+// This file's .bss (0x803DAE88-0x803DD17C), in retail order: functions that use several of these address
+// them from one section base.
+static float sViewFrustum[0x70 / 4];       // room culling frustum of the current view
+static float sViewFrustumWide[0x70 / 4];   // the same, 25 degrees wider
+static FogState sSavedFog;                 // fog state saved around the per-view room fog
+static Room* sRoomPtrs[0x400];             // room pointers (filled when the room file is loaded)
+static int sRoomGNumbers[0x400];           // per-room G number (shown on the "Loaded Rooms" page)
+static u32 sRoomsLoaded[0x400 / 32];       // bitset of loaded (visible) rooms
+static u32 sRoomsForceLoad[0x400 / 32];    // rooms always loaded (or'ed in)
+static u32 sRoomsForceUnload[0x400 / 32];  // rooms never loaded (masked out)
+static u32 sRoomsResident[0x400 / 32];     // copy of the loaded set, cleared as each room's streams go idle
 extern "C" void fn_8001C23C(u32* bits, int n, Vec3* pos);   // marks the room around a position
 extern "C" void* fn_800C6448(void);
 void ScreenPrintf(const char* fmt, ...);
@@ -194,13 +215,13 @@ static void RoomsPrintLoaded(void) {
     ScreenPrintf("\nLoaded Rooms\n");
     ScreenPrintf("==================\n");
     for (i = 1; i < lbl_804D41D0; i++) {
-        if (lbl_803DCF7C[i / 32] & (1 << (i & 31))) {
+        if (sRoomsLoaded[i / 32] & (1 << (i & 31))) {
             if (bits[i / 32] & (1 << (i & 31))) {
                 ScreenPrintf("+");
             } else {
                 ScreenPrintf(" ");
             }
-            ScreenPrintf("    %s (G-%d),\n", lbl_804D41D4[i].name, lbl_803DBF7C[i]);
+            ScreenPrintf("    %s (G-%d),\n", lbl_804D41D4[i].name, sRoomGNumbers[i]);
         }
     }
     ScreenPrintf("\n");
@@ -566,13 +587,13 @@ void RoomsLoadedReset(void) {
     u32 bits[0x400 / 32];
 
     BitClear(bits, 0x400);
-    fn_8001C6F4(lbl_803DCF7C, bits, 0x400);
+    fn_8001C6F4(sRoomsLoaded, bits, 0x400);
     fn_80012F78();
     fn_8003CF98();
     TextureFlushReleases();
     fn_8002FB90();
     fn_80093180();
-    BitsetClear(lbl_803DCF7C, 0x400);
+    BitsetClear(sRoomsLoaded, 0x400);
 }
 
 static inline void BitSetAt(u32* bits, int i) { bits[i / 32] |= 1 << (i & 31); }
@@ -643,18 +664,6 @@ void fn_800137DC(int id, int flag, VolList* list);
 void fn_8002AAC4(int id, int material);
 }
 
-// The fog state saved/restored around the per-view room fog (0x14 bytes).
-typedef struct FogColor {
-    u8 r, g, b, a;
-} FogColor;
-typedef struct FogState {
-    float start;     // 0x00
-    int on;          // 0x04
-    FogColor color;  // 0x08
-    float fogNear;   // 0x0C
-    float fogFar;    // 0x10
-} FogState;
-
 // A view the rooms are drawn for (0x80 bytes): the room it is in and the probe the hunters test.
 typedef struct RoomView {
     int room;        // 0x00
@@ -662,7 +671,6 @@ typedef struct RoomView {
     u8 probe[0x70];  // 0x10
 } RoomView;
 
-extern FogState lbl_803DAF68;
 extern int lbl_804D2640;     // room fog on
 extern int lbl_804D4200;     // number of views
 extern RoomView* lbl_804D4204;
@@ -749,7 +757,7 @@ static inline void RoomApplyFog(int room) {
             f.start = r->state / 4096.0f;
             fn_8000895C(&f);
         } else {
-            saved = lbl_803DAF68;
+            saved = sSavedFog;
             saved.start = r->state / 4096.0f;
             fn_8000895C(&saved);
         }
@@ -762,12 +770,12 @@ extern "C" void fn_8001D258(void) {
     int i;
 
     if (lbl_804D41D4 != 0) {
-        fn_80008AD8(&lbl_803DAF68);
+        fn_80008AD8(&sSavedFog);
         for (i = 0; i < lbl_804D4200; i++) {
             RoomApplyFog(lbl_804D4204[i].room);
             RoomProbeVolumes(lbl_804D4204[i].room, lbl_804D4204[i].probe, 0, 0);
         }
-        fn_8000895C(&lbl_803DAF68);
+        fn_8000895C(&sSavedFog);
     }
 }
 
@@ -874,13 +882,13 @@ static void RoomsReleaseUnloaded(void) {
     u32 bits[0x400 / 32];
 
     BitClear(bits, 0x400);
-    fn_8001C6F4(lbl_803DCF7C, bits, 0x400);
+    fn_8001C6F4(sRoomsLoaded, bits, 0x400);
     TurfReleaseFinished();
     fn_8003CF98();
     TextureFlushReleases();
     StreamSlotsRelease();
     fn_80093180();
-    BitsetClear(lbl_803DCF7C, 0x400);
+    BitsetClear(sRoomsLoaded, 0x400);
     lbl_804D425C = 0;
 }
 
@@ -932,17 +940,13 @@ extern void* lbl_804D41F0;
 extern int lbl_804D41F4;
 extern int lbl_804D41FC;
 extern int lbl_804D4260;
-extern u32 lbl_803DCFFC[0x400 / 32];
-extern u32 lbl_803DD07C[0x400 / 32];
-extern u32 lbl_803DD0FC[0x400 / 32];
 int FileAddHandler(int tag, int (*handler)(void*, int, void*), void* arg);
 extern "C" void fn_80026660(int tag, int (*handler)(void*, int, void*), void* arg);
 extern "C" int fn_80021284(void* data, int size, void* arg);
 extern "C" int fn_80020890(void* data, int size, void* arg);
 
 // RoomsInit: allocates the room database's tables and registers its file chunk handlers. The four bitsets
-// are this file's .bss statics in retail (one section base in r31 for all four BitsetClear calls); with the
-// externs below the shape is right but they are addressed one by one (as statics: 4 offset diffs left).
+// are this file's .bss statics: all four BitsetClear calls address them from the section base in r31.
 extern "C" int fn_80020694(void) {
     void* p;
 
@@ -987,10 +991,10 @@ extern "C" int fn_80020694(void) {
         fn_80026660(0x24, fn_80020890, 0);
         lbl_804D4258 = 0;
         lbl_804D4260 = 0;
-        BitsetClear(lbl_803DCF7C, 0x400);
-        BitsetClear(lbl_803DCFFC, 0x400);
-        BitsetClear(lbl_803DD07C, 0x400);
-        BitsetClear(lbl_803DD0FC, 0x400);
+        BitsetClear(sRoomsLoaded, 0x400);
+        BitsetClear(sRoomsForceLoad, 0x400);
+        BitsetClear(sRoomsForceUnload, 0x400);
+        BitsetClear(sRoomsResident, 0x400);
     }
     lbl_804D4218 = 0;
     return 1;
@@ -1108,7 +1112,7 @@ int ActorRefreshHostState(Actor* a, int host) {
         int found = 0;
         for (s32 i = a->objIndex; i != -1; i = lbl_804D41EC[i].next) {
             s32 o = lbl_804D41EC[i].owner;
-            if (lbl_803DCF7C[o / 32] & (1 << (o & 31))) {
+            if (sRoomsLoaded[o / 32] & (1 << (o & 31))) {
                 found = 1;
                 break;
             }
