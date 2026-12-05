@@ -1,4 +1,4 @@
-// u_80133574.cpp (0x80133574-0x80134164): gun-object behaviour states of the lbl_803A0090 table.
+// u_80133574.cpp (0x80133574-0x80134164): gun-object behaviour states of the gGunStates table.
 // Names are descriptive guesses; the code is matched against the retail DOL.
 //
 // Boundaries (2026-12-05, split from u_80127D80): .data 0x803A0090-0x803A00D0 (state table; its last entry is
@@ -78,7 +78,7 @@ struct GunState {
     int (*exit)(FoeObj*, GunBeh*);
     int (*update)(FoeObj*, GunBeh*);
 };
-extern GunState lbl_803A0090[];
+extern GunState gGunStates[];
 extern "C" float fn_800AA050(void* a, void* b);
 extern "C" int rand(void);
 extern "C" int fn_800B26B8(FoeObj* o);
@@ -412,10 +412,10 @@ int GunUpdate(FoeObj* o, GunBeh* b) {
     if ((b->fBC == -1 && d->f14 != 1) || (b->fBC != -1 && (d->f14 & 2) == 0)) {
         return 0;
     }
-    if (lbl_803A0090[d->mode].update(o, b) != 0) {
+    if (gGunStates[d->mode].update(o, b) != 0) {
         next = GunPickState(o, b);
-        if (next != d->mode && lbl_803A0090[d->mode].exit(o, b) != 0) {
-            lbl_803A0090[next].enter(o, b);
+        if (next != d->mode && gGunStates[d->mode].exit(o, b) != 0) {
+            gGunStates[next].enter(o, b);
         }
     }
     return 1;
@@ -444,7 +444,18 @@ void GunInit(FoeObj* o, GunBeh* b) {
             d->f10 = 0;
             fn_800BBCA8(o);
             RangeResetPending(o->cond);
-            lbl_803A0090[d->mode].enter(o, b);
+            gGunStates[d->mode].enter(o, b);
         }
     }
 }
+
+typedef int (*GunStateFn)(FoeObj*, GunBeh*);
+
+// The five states (0x803A0090): idle, follow, 2, 3, track.
+GunState gGunStates[] = {
+    {GunEnterIdle, (GunStateFn)GunReturnTrue_80133B88, GunUpdateIdle},
+    {GunEnterFollow, (GunStateFn)GunClearBit, GunUpdateFollow},
+    {(GunStateFn)GunReturnTrue_80133C1C, (GunStateFn)GunReturnTrue_80133B50, (GunStateFn)GunReturnFalse_8013363C},
+    {(GunStateFn)GunReturnTrue_80133C14, (GunStateFn)GunReturnTrue_80133B48, (GunStateFn)GunReturnFalse_80133634},
+    {GunEnterTrack, (GunStateFn)GunDetach, GunUpdateTrack},
+};
