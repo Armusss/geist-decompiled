@@ -552,7 +552,7 @@ void ExtraTrailInit(ExtraHolder* e, u32 handle, u32 model, char* name, u32 hash)
 }
 
 // Empties and deletes the holder list (called from AppMain).
-void ShotArrayShutdown(void) {
+void ExtraListDestroy(void) {
     if (lbl_804D5440->Count() != 0) {
         lbl_804D5440->Erase((char*)lbl_804D5440->Begin(),
                             (lbl_804D5440->End() - lbl_804D5440->Begin()) * sizeof(ExtraHolder*));
@@ -564,6 +564,6 @@ void ShotArrayShutdown(void) {
 // 0x802315C0 is ExtraHolderList's deleting destructor, emitted here for the delete above.
 
 // Creates the holder list (called from AppMain).
-void ShotArrayInit(void) {
+void ExtraListCreate(void) {
     lbl_804D5440 = new ExtraHolderList;
 }
