@@ -151,7 +151,7 @@ void fn_80155A84(void* p, int a, int b);                      // 0x80155A84
 int rand(void);
 }
 int PlayerGunActionFallback(void* p, float f);                // 0x80139670
-int PlayerGunGaugeState(void* p);                             // 0x801399A8
+int PlayerGunGaugeState(Actor* a);                             // 0x801399A8
 int PlayerGunActionMsg(int action, void* p);                  // 0x80139C48
 extern "C" {
 void fn_800F7AF0(int a, int b);                                // 0x800F7AF0
@@ -968,8 +968,7 @@ inline int PlayerGunCheckGrenade(Actor* a) {
     return 0;
 }
 
-void PlayerGunFollowNameCheck(void* p, float f) {
-    Actor* a = (Actor*)p;
+void PlayerGunFollowNameCheck(Actor* a, float f) {
     float speed;
 
     a->field638 = 1;
@@ -1112,8 +1111,7 @@ void PlayerGunRearmTimerCb(void* p) {
 // from the resulting action hash, falling through to the shared follow update when
 // no branch committed a state. Finally it forces action mode 3 when the actor's
 // motion fields are no longer at rest.
-void PlayerGunFollowCommitUpdate(void* p, float f) {
-    Actor* a = (Actor*)p;
+void PlayerGunFollowCommitUpdate(Actor* a, float f) {
 
     a->field638 = 1;
     a->flags &= ~1u;
@@ -1238,8 +1236,7 @@ struct ActQuery {
 // 0x801399A8: gun gauge/action state. Queries the weapon's two names, then
 // checks the gauge timer and the held type; on a matching action pair it starts
 // the empty-fire effect and moves the slot mode to 0x11.
-int PlayerGunGaugeState(void* p) {
-    Actor* a = (Actor*)p;
+int PlayerGunGaugeState(Actor* a) {
     int r1;
     int r2;
     int r;
