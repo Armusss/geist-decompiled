@@ -790,7 +790,6 @@ struct FxDef {
 
 struct FxInst {
     Actor base;             // 0x00
-    u8 pad50[4];
     u32 kind50;             // 0x50
     u8 rgba[4];             // 0x54
     float f58;              // 0x58
