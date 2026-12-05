@@ -68,7 +68,7 @@ struct Actor {
     float unkF8;            // 0xF8
     char padFC[0x10C - 0xFC];
     void* unk10C;           // 0x10C
-    int (*update)(Actor*);  // 0x110
+    int (*update)(void*);  // 0x110
     char pad114[4];         // 0x114
     void* unk118;           // 0x118
     char pad11C[0x134 - 0x11C];
@@ -143,7 +143,7 @@ extern "C" {
 int fn_800A1BC8(int a, int b, u32 hash, int c, int d);
 int fn_8008E7D0(void);
 void fn_8008F4F0(float f, int h, int n);
-void fn_80090974(float f, int h, int n, int v, int m, int (*cb)(int, Actor*), Actor* a);
+void fn_80090974(float f, int h, int n, int v, int m, int (*cb)(int, void*), Actor* a);
 void fn_8008DE4C(int a, int b, int c, int d);
 }
 extern void RangeResetFields(void* p);
@@ -356,12 +356,14 @@ int CordMsg(int msg, void* p) {
 }
 
 // 0x80249544: per-frame update.
-int CordUpdate(Actor* a) {
+int CordUpdate(void* aArg) {
+    Actor* a;
     CordBeh* b;
     int next;
-    if (a == 0) {
+    if (aArg == 0) {
         return 0;
     }
+    a = (Actor*)aArg;
     b = a->beh;
     if (HasCondition(a->flags, 9) != 0 && b->state != 0x20 && b->state != 0x21) {
         gCordStates[b->state].canLeave(a, 0x20);
@@ -577,10 +579,11 @@ int CordHandlerAttack(int msg, Actor* a) {
 }
 
 // 0x80249F7C: callback for timed actions (hit/anim end).
-int CordHitCallback(int msg, Actor* a) {
-    if (a == 0) {
+int CordHitCallback(int msg, void* aArg) {
+    if (aArg == 0) {
         return 0;
     }
+    Actor* a = (Actor*)aArg;
     switch (msg) {
     case 0x20EE36:
     case -0x7D6246D:
@@ -1606,7 +1609,7 @@ void CordPlayAnim(Actor* a, int variant) {
             fn_8008F230(0.0f, a->unkD4, 0, 0);
             ConditionSetBit(a->flags, 0xE, 0);
         }
-        fn_80090974(blend, a->unkD4, 0, anim, 9, (int (*)(int, Actor*))gCordStates[b->state].handler, a);
+        fn_80090974(blend, a->unkD4, 0, anim, 9, (int (*)(int, void*))gCordStates[b->state].handler, a);
         b->anim = anim;
     }
 }

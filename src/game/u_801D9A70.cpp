@@ -459,11 +459,13 @@ int CreatureStopChase(Creature* c) {
     return 1;
 }
 
-int CreatureStartApproach(Creature* c) {
+int CreatureStartApproach(void* cArg) {
+    Creature* c;
     CreatureAi* ai;
     void* target;
-    if (c == NULL)
+    if (cArg == NULL)
         return 0;
+    c = (Creature*)cArg;
     ai = c->ai;
     target = FollowGetTargetObj(&c->flags270);
     if (target == 0)

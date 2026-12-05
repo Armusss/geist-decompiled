@@ -2730,15 +2730,16 @@ extern "C" void fn_8011FCEC(void);
 
 // Per-frame item update: runs the current item state's callbacks, keeps the
 // zone and the attachment position in sync and refreshes the carried state.
-int ItemUpdate(EventOwner* o)
+int ItemUpdate(void* oArg)
 {
     EventInfo* info;
     int active;
     int next;
 
-    if (o == 0) {
+    if (oArg == 0) {
         return 0;
     }
+    EventOwner* o = (EventOwner*)oArg;
     info = o->info;
     if (o->f904 > 0.0f) {
         if (info->unk0 == -1) {

@@ -187,7 +187,7 @@ Actor* GetPlayer(void);                                         // 0x80049948
 int PlayerInHost(Actor* player);                                // 0x80049750
 int ActorPlayAnim(int owner, u32 anim, int arg);                // 0x800C5654
 int ActorAnimState(int owner, u32 anim);                        // 0x800C5028
-void OwnerSlotAdd(Owner* owner, int index, u32 a, u32 b, u32 c);  // 0x800B1DCC
+void OwnerSlotAdd(void* owner, int index, u32 a, u32 b, u32 c);  // 0x800B1DCC
 float ActorAimAngleToPos(void* self, Vec3* pos);                // 0x800AA6C4
 float ActorAngleToPos(void* self, Vec3* pos);                   // 0x800AA9FC
 void ActorAimOffset3D(void* self, float* pos, float* yaw, float* dist);  // 0x800AAE5C

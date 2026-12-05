@@ -397,11 +397,12 @@ void OwnerSlotRemove(Owner* owner)
 
 // Register one of the owner's behaviour slots in the global slot registry,
 // then attach the three caller values to it.
-void OwnerSlotAdd(Owner* owner, int index, u32 a, u32 b, u32 c)
+void OwnerSlotAdd(void* ownerArg, int index, u32 a, u32 b, u32 c)
 {
-    if (owner == 0) {
+    if (ownerArg == 0) {
         return;
     }
+    Owner* owner = (Owner*)ownerArg;
 
     lbl_804495E8 = owner->slots[index];
 
@@ -584,11 +585,12 @@ extern "C" int fn_800B21EC(Owner* owner, int actorId, int* limit)
 
 // Highest animation index that the given behaviour slot may still play: the
 // smaller of the slot's own limit and the animation of the resolved actor.
-extern "C" int fn_800B22F8(Owner* owner, int slotIndex)
+extern "C" int fn_800B22F8(void* ownerArg, int slotIndex)
 {
-    if (owner == 0) {
+    if (ownerArg == 0) {
         return 4;
     }
+    Owner* owner = (Owner*)ownerArg;
 
     OwnerSlot* slot = &owner->slots[slotIndex];
     s32 id = slot->actorId;
@@ -1081,11 +1083,12 @@ void OwnerUpdateSlot1(Owner* owner)
 }
 
 // Clear all four behaviour slots and reset the animation entries.
-extern "C" void fn_800B35D0(Owner* owner)
+extern "C" void fn_800B35D0(void* ownerArg)
 {
-    if (owner == 0) {
+    if (ownerArg == 0) {
         return;
     }
+    Owner* owner = (Owner*)ownerArg;
     for (int i = 0; i < 4; i++) {
         BitClear(&owner->slots[i].flags, 0);
         owner->slots[i].actorId = -1;

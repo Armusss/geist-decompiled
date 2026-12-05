@@ -276,7 +276,7 @@ int HostDriveMsg(int msg, int* data);
 int HostDriveInit2(int* data);
 int HostDriveUpdate(Actor* a);
 void HostDriveFree(Actor* a);
-void HostDriveInit(int unused, Actor* a);
+void HostDriveInit(int unused, void* a);
 float HostDriveSweep(Actor* a);
 float HostDriveSnap(Actor* a, float* out);
 void HostDriveAnimate(Actor* a);
@@ -628,12 +628,13 @@ void HostDriveFree(Actor* a) {
 }
 
 // 0x8028E85C: init callback.
-void HostDriveInit(int unused, Actor* a) {
+void HostDriveInit(int unused, void* aArg) {
     Beh* b;
 
-    if (a == 0) {
+    if (aArg == 0) {
         return;
     }
+    Actor* a = (Actor*)aArg;
     a->f110 = (void*)HostDriveUpdate;
     a->f118 = (void*)fn_800CDD10;
     b = (Beh*)VAlloc(0x40);

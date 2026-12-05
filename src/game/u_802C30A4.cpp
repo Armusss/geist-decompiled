@@ -647,10 +647,11 @@ void BossFreeState(Boss* b) {
 }
 
 // Installs the boss behaviour on actor `b` and resolves all the model node / effect ids it uses.
-void BossInit(int unused, Boss* b) {
+void BossInit(int unused, void* bArg) {
     BossState* s;
-    if (b == NULL)
+    if (bArg == NULL)
         return;
+    Boss* b = (Boss*)bArg;
     *(void**)((u8*)b + 0x110) = (void*)BossMsgHandler;
     *(void**)((u8*)b + 0x118) = (void*)fn_800CDD10;
     s = (BossState*)VAlloc(sizeof(BossState));

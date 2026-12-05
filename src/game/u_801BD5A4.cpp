@@ -107,7 +107,7 @@ void UpdateActorState(Owner*);
 int HandleQueryActorMsg(int, MsgData*);
 void ItemCreate(void*);
 void ItemDestroy(void*);
-void ItemUpdate(EventOwner*);
+void ItemUpdate(void*);
 void FollowBehaviourInit(void*);
 void FollowBehaviourRelease(void*);
 void FollowBehaviourTick(void*);

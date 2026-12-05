@@ -360,9 +360,10 @@ void CrouchDestroy(Actor* a) {
 }
 
 // 0x801F8608: create.
-void CrouchCreate(int unused, Actor* a) {
+void CrouchCreate(int unused, void* aArg) {
     CrouchBeh* b;
-    if (a != 0) {
+    if (aArg != 0) {
+        Actor* a = (Actor*)aArg;
         a->update = CrouchUpdate;
         a->unk118 = fn_800CDD10;
         b = (CrouchBeh*)VAlloc(0x34);
@@ -406,10 +407,11 @@ void CrouchCreate(int unused, Actor* a) {
 }
 
 // 0x801F87F4: state-machine handler A.
-int CrouchSmHandlerA(int msg, Actor* a) {
-    if (a == 0) {
+int CrouchSmHandlerA(int msg, void* aArg) {
+    if (aArg == 0) {
         return 0;
     }
+    Actor* a = (Actor*)aArg;
     fn_80162610(a, a->sm, msg);
     if (msg == 0x1B83833F) {
         a->beh->flags |= 2;

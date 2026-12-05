@@ -198,9 +198,9 @@ void* ActorGet(int i);
 int ActorCount(void);
 int AllyTargetFilter(int first, int second, Actor* a);
 bool AllyPickFilter(int id, Actor* self);
-int AllyNearCallback(Actor* a, Actor* b);
+int AllyNearCallback(void* a, Actor* b);
 int AllyStartMove(Actor* a, Actor* target);
-int AllyPickState(Actor* a);
+int AllyPickState(void* a);
 extern "C" {
 int sprintf(char* s, const char* fmt, ...);
 int rand(void);
@@ -1483,12 +1483,14 @@ int AllyHit(int* m) {
 }
 
 // Picks the state to switch to from the current situation.
-int AllyPickState(Actor* a) {
+int AllyPickState(void* aArg) {
+    Actor* a;
     AllyBeh* b;
     int slot;
-    if (a == NULL) {
+    if (aArg == NULL) {
         return 0;
     }
+    a = (Actor*)aArg;
     b = a->beh;
     slot = fn_800B26B8(a);
     if (a->mode == 0) {
@@ -1545,7 +1547,8 @@ bool AllyPickFilter(int id, Actor* self) {
     return !(OwnerValue(self, info.actor) < 4000.0f);
 }
 
-int AllyNearCallback(Actor* a, Actor* b) {
+int AllyNearCallback(void* aArg, Actor* b) {
+    Actor* a = (Actor*)aArg;
     if (a != NULL && b != NULL && (u32)a->handle >> 24 == 0x13 &&
         **(int**)((char*)a + 0xC8) == -0x508DA753) {
         Actor* owner = AllyOwnerOf(a->handle);

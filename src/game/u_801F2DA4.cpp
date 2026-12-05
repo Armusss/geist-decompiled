@@ -475,10 +475,11 @@ void FearCreateB(int unused, Actor* a) {
 }
 
 // 0x801F3880: state-machine handler A (arms the finish flag on the end-of-state message).
-int FearSmHandlerA(int msg, Actor* a) {
-    if (a == 0) {
+int FearSmHandlerA(int msg, void* aArg) {
+    if (aArg == 0) {
         return 0;
     }
+    Actor* a = (Actor*)aArg;
     fn_80162610(a, a->sm, msg);
     if (msg == 0x1B83833F) {
         a->beh->flags |= 2;
