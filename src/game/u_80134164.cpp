@@ -282,7 +282,7 @@ void AiState80134614(Actor* a) {
 
     ride = 0;
     t = a->target;
-    if ((int)(t->handle >> 24) == 0x13) {
+    if ((int)(a->target->handle >> 24) == 0x13) {
         set = (AiAnimSet*)fn_800A384C(t);
         if (HasCondition(t->conditions, 0xB) != 0) {
             ride = 1;
