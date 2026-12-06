@@ -1475,7 +1475,7 @@ extern float lbl_804D7834;
 extern float lbl_804D7838;
 extern float lbl_804D783C;
 extern float lbl_804D7840;
-extern float lbl_804D7844;
+extern const float lbl_804D7844;
 extern float lbl_804D7848;
 extern float lbl_804D784C;
 extern float lbl_804D7850;
@@ -2224,7 +2224,7 @@ s32 HazardTrackReset(HazardTrackActor* self) {
 }
 
 int ConditionUpdateBit(void* cond, int bit, int set);
-extern float lbl_804D7888;
+extern const float lbl_804D7888;
 
 // Restarts the hazard's target tracking: resets the list entry and its timer,
 // re-enables the tracking helper and resolves the current target's object.

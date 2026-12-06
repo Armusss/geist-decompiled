@@ -1357,12 +1357,15 @@ void TextSetSize(int size)
 {
     if (gTextCmdCursor - gTextCmdBuffer + 3 < 0x4000) {
         u8* p = gTextCmdCursor;
+        u8* q;
 
-        p[0] = 3;                   // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u16*)(p + 1) = size;      // 0x1: size
-        gTextCmdCursor = p + 3;
-        p[3] = 0;                   // 0x3: terminator
+        *p = 3;
+        q = p + 1;
+        gTextCmdCursor = q;
+        *(u16*)q = size;
+        p = q + 2;
+        gTextCmdCursor = p;
+        *p = 0;
     }
 }
 
