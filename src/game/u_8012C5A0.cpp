@@ -148,7 +148,7 @@ struct MineMsg {
     int target;
     u32 event;
 };
-extern MineSlot* lbl_8039FF00[24];
+extern MineSlot* gMineSlots[24];
 extern u32 lbl_804D2E58;
 inline int MineSlotUsed(int i) {
     return (1 << (i & 0x1F)) & (&lbl_804D2E58)[i / 32];
@@ -163,17 +163,17 @@ static const char* sActionNames[] = {
 
 void MineSlotsFree() {
     for (int i = 0; i < 24; i++) {
-        if (lbl_8039FF00[i] != 0) {
-            VFree(lbl_8039FF00[i]);
+        if (gMineSlots[i] != 0) {
+            VFree(gMineSlots[i]);
         }
-        lbl_8039FF00[i] = 0;
+        gMineSlots[i] = 0;
     }
     lbl_804D2E58 = 0;
 }
 
 void MineSlotsClear() {
     for (int i = 0; i < 24; i++) {
-        lbl_8039FF00[i] = 0;
+        gMineSlots[i] = 0;
     }
     lbl_804D2E58 = 0;
 }
@@ -181,7 +181,7 @@ void MineSlotsClear() {
 void MineSetStateByOwner(int owner, int value) {
     for (int i = 0; i < 24; i++) {
         if (MineSlotUsed(i)) {
-            MineSlot* m = lbl_8039FF00[i];
+            MineSlot* m = gMineSlots[i];
             if (m != 0) {
                 if (m->f18 == owner) {
                     m->state = value;
@@ -229,19 +229,19 @@ extern "C" int fn_8012C7B4(int def, float* pos, void* rot, int owner, float f, i
     if (fn_800C8198() == 0) {
         int best = 0;
         int i = 1;
-        MineSlot** p = &lbl_8039FF00[1];
+        MineSlot** p = &gMineSlots[1];
 
         for (; i < 24; p++, i++) {
             MineSlot* m = *p;
             if (m != 0 && m->f1C != 0.0f) {
-                MineSlot* cur = lbl_8039FF00[best];
+                MineSlot* cur = gMineSlots[best];
                 if (cur == 0 || m->f1C < cur->f1C) {
                     best = i;
                 }
             }
         }
         MineMsg msg;
-        msg.target = lbl_8039FF00[best]->handle;
+        msg.target = gMineSlots[best]->handle;
         msg.event = 0x505DC9AA;
         SendMsg(msg.target, 0xC14, &msg);
     }
@@ -261,7 +261,7 @@ extern "C" int fn_8012C7B4(int def, float* pos, void* rot, int owner, float f, i
 
 void MineSlotsNotify(int owner) {
     for (int i = 0; i < 24; i++) {
-        MineSlot* m = lbl_8039FF00[i];
+        MineSlot* m = gMineSlots[i];
         if (m != 0) {
             m->flag2C80 = 0;
             if (MineSlotUsed(i) && m->f14 == owner) {
@@ -275,7 +275,7 @@ void MineSlotsNotify(int owner) {
 }
 
 void MineSlotsRelease(Actor* a) {
-    ListRemoveFree((void*)a->animFlagA4, (void**)lbl_8039FF00, &lbl_804D2E58, 24);
+    ListRemoveFree((void*)a->animFlagA4, (void**)gMineSlots, &lbl_804D2E58, 24);
 }
 
 struct MineInfo {
@@ -319,7 +319,7 @@ extern "C" void fn_8012D2A8();
 
 void MineSetFlagByOwner(int owner, int on) {
     for (int i = 0; i < 24; i++) {
-        MineSlot* m = lbl_8039FF00[i];
+        MineSlot* m = gMineSlots[i];
         if (m != 0) {
             m->flag2C80 = on;
             if (MineSlotUsed(i) && (m->f18 == owner || owner == -1)) {
@@ -445,7 +445,7 @@ int MineHitFilter(u32* ignore, u32 target) {
 
 void MineSlotsNotifyTarget(u32 target) {
     for (int i = 0; i < 24; i++) {
-        MineSlot* m = lbl_8039FF00[i];
+        MineSlot* m = gMineSlots[i];
         if (m != 0 && target == m->f10) {
             MineMsg msg;
             msg.target = m->handle;
@@ -457,7 +457,7 @@ void MineSlotsNotifyTarget(u32 target) {
 
 void MineSlotsNotifyEither(u32 target) {
     for (int i = 0; i < 24; i++) {
-        MineSlot* m = lbl_8039FF00[i];
+        MineSlot* m = gMineSlots[i];
         if (m != 0 && (target == m->f10 || target == m->f08)) {
             MineMsg msg;
             msg.target = m->handle;
