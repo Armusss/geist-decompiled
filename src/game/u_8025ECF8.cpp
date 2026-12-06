@@ -912,9 +912,7 @@ void ShellCrabFree(Actor* a) {
         while (((u32)b->name->mLength >> 3) != 0) {
             fn_8028B2D4();
         }
-        if (b->name != 0) {
-            delete b->name;
-        }
+        delete b->name;
         VFree(a->beh);
         a->cb110 = 0;
         a->beh = 0;

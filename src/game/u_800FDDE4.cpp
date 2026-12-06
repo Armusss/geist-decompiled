@@ -121,13 +121,13 @@ struct HudNotify {
 extern HudNotify lbl_8045E740;   // .bss, 0x8045E740
 extern float lbl_804D4BE0;       // .sbss, 0x804D4BE0 (running text y)
 extern signed char lbl_804D4BE4; // .sbss, 0x804D4BE4 (y initialised)
-extern float lbl_804D7500;       // .sdata2, 0x804D7500 (0.0f)
+extern const float lbl_804D7500;       // .sdata2, 0x804D7500 (0.0f)
 extern float lbl_804D7504;       // .sdata2, 0x804D7504 (message lifetime)
 extern float lbl_804D7508;       // .sdata2, 0x804D7508 (default message text scale)
 extern float lbl_804D750C;       // .sdata2, 0x804D750C (first text y)
 extern float lbl_804D7510;       // .sdata2, 0x804D7510 (lifetime divisor)
 extern float lbl_804D7514;       // .sdata2, 0x804D7514 (colour/lifetime cap)
-extern float lbl_804D7518;       // .sdata2, 0x804D7518 (0..1 -> 0..255)
+extern const float lbl_804D7518;       // .sdata2, 0x804D7518 (0..1 -> 0..255)
 extern float lbl_804D751C;       // .sdata2, 0x804D751C (text y scale)
 extern float lbl_804D7520;       // .sdata2, 0x804D7520 (text y step)
 extern float lbl_804D7528;       // .sdata2, 0x804D7528 (0.0f)
@@ -664,7 +664,6 @@ void HudMessagePush(int slot, const char* text, float r, float g, float b, float
 
 // Draws the live message entries of one HUD slot through the 2D text system.
 void HudDrawSlotMessages(int slot) {
-    float zero;
     float step;
     float y;
     HudSlotEntry* e;
@@ -684,11 +683,11 @@ void HudDrawSlotMessages(int slot) {
     }
     step = fn_8013E988();
     y = lbl_804D4BE0;
-    zero = lbl_804D7500;
     e = &lbl_8045D9F0[slot].entries[0];
     for (int i = 0; i < 4; i++) {
-        if (e->timer > zero) {
-            float a = e->timer / lbl_804D7510;
+        float t = e->timer;
+        if (t > lbl_804D7500) {
+            float a = t / lbl_804D7510;
 
             if (a > lbl_804D7514) {
                 a = lbl_804D7514;
@@ -1068,35 +1067,27 @@ void HudNotifyBar(float dt);    // 0x80100BC4
 
 // Asks the HUD manager for the two notification strings; when either exists, restarts the
 // countdowns of the three notification kinds that are not disabled.
+inline int HudQueryResult(int arg, u32 hash) {
+    int target = fn_800FD6EC(arg);
+    QueryMsg q;
+
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    SendMsg(target, 0x41E, &q);
+    return *(int*)&q.result;
+}
+
 void HudNotifyCheck(int owner, int arg) {
     int buf[8];
     int found0;
     int found1;
-    int target;
 
     if (arg != 0) {
         return;
     }
-    target = fn_800FD6EC(arg);
-    {
-        QueryMsg q;
-
-        q.hash = 0x640D1F4D;
-        *(int*)&q.result = 0;
-        q.unk8 = 0;
-        SendMsg(target, 0x41E, &q);
-        found0 = *(int*)&q.result;
-    }
-    target = fn_800FD6EC(arg);
-    {
-        QueryMsg q;
-
-        q.hash = 0x2B9216E5;
-        *(int*)&q.result = 0;
-        q.unk8 = 0;
-        SendMsg(target, 0x41E, &q);
-        found1 = *(int*)&q.result;
-    }
+    found0 = HudQueryResult(arg, 0x640D1F4D);
+    found1 = HudQueryResult(arg, 0x2B9216E5);
     if (found0 != 0 || found1 != 0) {
         float zero = lbl_804D7528;
         float* pf = &lbl_8045E740.f00;

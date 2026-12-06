@@ -523,7 +523,7 @@ u32 fn_800F8A30(int user) {
     }
     *(int*)((char*)e + 8) = 0;
     *(int*)((char*)e + 0xC) = user;
-    return ((((int)e - (int)gEmitters) >> 4) & 0xFFFFFF) | 0x4C000000;
+    return (((e - gEmitters)) & 0xFFFFFF) | 0x4C000000;
 }
 
 // Index of the effect row whose id is `id` (-1 if none).

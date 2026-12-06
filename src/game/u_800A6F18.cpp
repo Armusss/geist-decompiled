@@ -1578,12 +1578,15 @@ float ZoneCastVerticalColor(void* self, int* pos, int mask, Vec3* outPos,
         outColor[3] = 0xff;
     }
     memset(&hit, 0, sizeof(hit));
-    seg.start[0] = pos[0];
-    seg.start[1] = pos[1];
-    seg.start[2] = pos[2] + 0x20;
-    seg.end[0] = seg.start[0];
-    seg.end[1] = seg.start[1];
-    seg.end[2] = pos[2] - 0x8000;
+    int z = pos[2];
+    int y = pos[1];
+    int x = pos[0];
+    seg.start[0] = x;
+    seg.start[1] = y;
+    seg.start[2] = z + 0x20;
+    seg.end[0] = x;
+    seg.end[1] = y;
+    seg.end[2] = z - 0x8000;
     if (fn_8001F928(self, &seg, mask | 0x10000000, (void*)ZoneProbeHitQuery, &hit) != 0) {
         if (outPos != 0) {
             outPos->x = (float)hit.x;
@@ -1612,12 +1615,15 @@ float ZoneCastVertical(void* self, int* pos, int mask, Vec3* outPos,
     float height;
 
     memset(&hit, 0, sizeof(hit));
-    seg.start[0] = pos[0];
-    seg.start[1] = pos[1];
-    seg.start[2] = pos[2] + 0x20;
-    seg.end[0] = seg.start[0];
-    seg.end[1] = seg.start[1];
-    seg.end[2] = pos[2] - 0x8000;
+    int z = pos[2];
+    int y = pos[1];
+    int x = pos[0];
+    seg.start[0] = x;
+    seg.start[1] = y;
+    seg.start[2] = z + 0x20;
+    seg.end[0] = x;
+    seg.end[1] = y;
+    seg.end[2] = z - 0x8000;
     if (fn_8001F928(self, &seg, mask | 0x10000000, (void*)ZoneProbeHitQuery, &hit) != 0) {
         if (outPos != 0) {
             outPos->x = (float)hit.x;

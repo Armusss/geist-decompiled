@@ -467,10 +467,12 @@ void ExtrasMenuUpdate(float dt) {
 // CheatIsUnlocked
 u32 fn_802810BC(int key) {
     int idx = Fn800DF814(0x872E838C, key);
-    if (idx == -1 || gCheatBits == NULL) {
-        return 0;
+    if (idx != -1) {
+        if (gCheatBits != NULL) {
+            return BitTest(gCheatBits, idx);
+        }
     }
-    return BitTest(gCheatBits, idx);
+    return 0;
 }
 
 // Unlocks the cheat named `key` and queues a save.

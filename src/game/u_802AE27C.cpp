@@ -344,11 +344,11 @@ int BehParamsUpdate(void* actorPtr)
         lbl_803C4138[beh->state].enter(a);
     }
     if (a->mode == 4) {
-        if (!HasCondition(a->cond, 9) || *(int*)a->msgCtx != (int)0xFE14BFB5) {
+        if (HasCondition(a->cond, 9) && *(int*)a->msgCtx == (int)0xFE14BFB5) {
+            next = lbl_803C4138[beh->state].update(a);
+        } else {
             GhostActorFrameUpdate(a);
             next = beh->state;
-        } else {
-            next = lbl_803C4138[beh->state].update(a);
         }
     } else {
         next = lbl_803C4138[beh->state].update(a);

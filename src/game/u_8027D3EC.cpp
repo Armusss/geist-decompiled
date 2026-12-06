@@ -21,7 +21,7 @@ struct Actor;
 void PossessableDestroy(Actor* actor);
 
 extern f32 lbl_804D3780;
-extern f32 lbl_804DA3C0;
+extern const f32 lbl_804DA3C0;
 extern f32 lbl_804DA3C4;
 extern f32 lbl_804DA3C8;
 extern f32 lbl_804DA3CC;

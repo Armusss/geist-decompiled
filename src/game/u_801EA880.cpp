@@ -1264,16 +1264,22 @@ void TextSetOrigin(u8 mode, u16 x, u16 y)
 {
     if (gTextCmdCursor - gTextCmdBuffer + 6 < 0x4000) {
         u8* p = gTextCmdCursor;
+        u8* q;
+        u8* r;
+        u8* s;
 
-        p[0] = 7;                   // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u8*)(p + 1) = mode;       // 0x1
-        gTextCmdCursor = p + 2;
-        *(u16*)(p + 2) = x;         // 0x2
-        gTextCmdCursor = p + 4;
-        *(u16*)(p + 4) = y;         // 0x4
-        gTextCmdCursor = p + 6;
-        p[6] = 0;                   // 0x6: terminator
+        *p++ = 7;                   // command id
+        gTextCmdCursor = p;
+        q = p + 1;
+        *p = mode;                  // 0x1
+        gTextCmdCursor = q;
+        r = q + 2;
+        *(u16*)q = x;               // 0x2
+        gTextCmdCursor = r;
+        s = r + 2;
+        *(u16*)r = y;               // 0x4
+        gTextCmdCursor = s;
+        *s = 0;                     // 0x6: terminator
     }
 }
 
@@ -1318,18 +1324,26 @@ void TextSetColor(int r, int g, int b, int a)
 {
     if (gTextCmdCursor - gTextCmdBuffer + 5 < 0x4000) {
         u8* p = gTextCmdCursor;
+        u8* q1;
+        u8* q2;
+        u8* q3;
+        u8* q4;
 
-        p[0] = 2;                   // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u8*)(p + 1) = r;          // 0x1: red
-        gTextCmdCursor = p + 2;
-        *(u8*)(p + 2) = g;          // 0x2: green
-        gTextCmdCursor = p + 3;
-        *(u8*)(p + 3) = b;          // 0x3: blue
-        gTextCmdCursor = p + 4;
-        *(u8*)(p + 4) = a;          // 0x4: alpha
-        gTextCmdCursor = p + 5;
-        p[5] = 0;                   // 0x5: terminator
+        *p++ = 2;                   // command id
+        gTextCmdCursor = p;
+        q1 = p + 1;
+        *p = r;                     // 0x1: red
+        gTextCmdCursor = q1;
+        q2 = q1 + 1;
+        *q1 = g;                    // 0x2: green
+        gTextCmdCursor = q2;
+        q3 = q2 + 1;
+        *q2 = b;                    // 0x3: blue
+        gTextCmdCursor = q3;
+        q4 = q3 + 1;
+        *q3 = a;                    // 0x4: alpha
+        gTextCmdCursor = q4;
+        *q4 = 0;                    // 0x5: terminator
     }
 }
 

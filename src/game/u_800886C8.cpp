@@ -60,11 +60,12 @@ extern "C" void fn_80088700(void* callback, void* arg)
 int RunActiveStackEntry(float dt)
 {
     int (*callback)(void*) = (int (*)(void*))lbl_80441598[lbl_804D46F8];
-    if (callback == 0) {
-        return 0;
+    void* arg = lbl_804415B8[lbl_804D46F8];
+    if (callback != 0) {
+        lbl_804D46FC += dt;
+        return callback(arg);
     }
-    lbl_804D46FC += dt;
-    return callback(lbl_804415B8[lbl_804D46F8]);
+    return 0;
 }
 
 // Configuration block that follows the two stacks above in .bss; the setters
