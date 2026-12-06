@@ -386,26 +386,20 @@ struct AramPageStateRecord {
     u32 value[18];
 };
 
+// The record as retail copies it: ten words, two pairs, a word, a pair and a word (the pairs move as
+// 8-byte units, the same shape as StructCopy18 in u_8029E714).
+struct AramPageStateBlock {
+    u32 f0, f1, f2, f3, f4, f5, f6, f7, f8, f9;
+    u32 p0[2];
+    u32 p1[2];
+    u32 f10;
+    u32 p2[2];
+    u32 f11;
+};
+
 int AramCopyPageStateRecord(AramPageStateRecord* src, AramPageStateRecord* dst)
 {
-    dst->value[0] = src->value[0];
-    dst->value[1] = src->value[1];
-    dst->value[2] = src->value[2];
-    dst->value[3] = src->value[3];
-    dst->value[4] = src->value[4];
-    dst->value[5] = src->value[5];
-    dst->value[6] = src->value[6];
-    dst->value[7] = src->value[7];
-    dst->value[8] = src->value[8];
-    dst->value[9] = src->value[9];
-    dst->value[10] = src->value[10];
-    dst->value[11] = src->value[11];
-    dst->value[12] = src->value[12];
-    dst->value[13] = src->value[13];
-    dst->value[14] = src->value[14];
-    dst->value[15] = src->value[15];
-    dst->value[16] = src->value[16];
-    dst->value[17] = src->value[17];
+    *(AramPageStateBlock*)dst = *(AramPageStateBlock*)src;
     return 1;
 }
 
