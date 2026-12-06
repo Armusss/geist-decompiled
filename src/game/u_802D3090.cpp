@@ -302,8 +302,8 @@ extern "C" void fn_802D35B8(void* behp, void* hostp) {
     }
 }
 
-extern "C" bool fn_802D3610(void* behp, void* hostp) {
-    BehInst* beh = (BehInst*)behp;
+extern "C" bool fn_802D3610(const void* behp, void* hostp) {
+    const BehInst* beh = (const BehInst*)behp;
     BehHost* host = (BehHost*)hostp;
     TrailRef* t;
     TrailDesc d;
@@ -334,7 +334,7 @@ extern "C" bool fn_802D3610(void* behp, void* hostp) {
 // Behaviour descriptor: {hash, start, update, 0, 0, stop, draw, 0, 0, 0}.
 struct BehDesc {
     u32 hash;
-    bool (*start)(void* beh, void* host);
+    bool (*start)(const void* beh, void* host);
     bool (*update)(const void* beh, void* host, float dt);
     u32 unk0C;
     u32 unk10;
