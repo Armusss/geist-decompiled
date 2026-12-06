@@ -288,7 +288,7 @@ int ShellRollDustStart(Actor* a, Vec3* euler);
 void ShellCrabFree(Actor* a);
 void ShellCrabInit(int owner, Actor* a);
 int ShellCrabEvent(int msg, Actor* a);
-int ShellCrabEventSimple(int msg, Actor* a);
+int ShellCrabEventSimple(int msg, void* p);
 int ShellCrabAnimCb(int msg, void* data);
 int ShellEnterBoneSnap(Actor* a, int next);
 int ShellEnterBoneSnapMsg(Actor* a, int next);
@@ -941,7 +941,8 @@ int ShellCrabEvent(int msg, Actor* a) {
     return 1;
 }
 
-int ShellCrabEventSimple(int msg, Actor* a) {
+int ShellCrabEventSimple(int msg, void* p) {
+    Actor* a = (Actor*)p;
     ShellBeh* b = a->beh;
 
     switch (msg) {

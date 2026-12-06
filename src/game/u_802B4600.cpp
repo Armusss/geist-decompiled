@@ -494,7 +494,8 @@ void CrabRender(Actor* a) {
 }
 
 // 0x802B4EDC: animation-event callback for the charge states.
-int CrabAnimEventA(int key, Actor* a) {
+int CrabAnimEventA(int key, void* p) {
+    Actor* a = (Actor*)p;
     CrabBeh* b = a->beh;
 
     switch (key) {
@@ -511,7 +512,8 @@ int CrabAnimEventA(int key, Actor* a) {
 }
 
 // 0x802B4FAC: animation-event callback for the other states.
-int CrabAnimEventB(int key, Actor* a) {
+int CrabAnimEventB(int key, void* p) {
+    Actor* a = (Actor*)p;
     CrabBeh* b = a->beh;
 
     switch (key) {
