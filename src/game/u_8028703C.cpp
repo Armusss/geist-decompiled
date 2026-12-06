@@ -16,7 +16,7 @@ extern "C" void ARStartDMA(u32 dir, void* dram, u32 aram, u32 len);
 extern "C" void DCFlushRange(void* addr, u32 len);
 extern "C" void DCInvalidateRange(void* addr, u32 len);
 extern "C" void ICInvalidateRange(void* addr, u32 len);
-extern "C" u16 __ARGetInterruptStatus(void);
+extern "C" u32 __ARGetInterruptStatus(void);
 extern "C" void __ARClearInterrupt(void);
 extern "C" int sprintf(char* buf, const char* fmt, ...);
 extern "C" int SendMsg(int to, int msg, void* data);
