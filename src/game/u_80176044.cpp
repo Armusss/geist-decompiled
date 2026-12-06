@@ -3059,15 +3059,56 @@ struct GunSpawnOwner8017A698 {
 // reply flags and starts a muzzle effect at the model bone (or the owner position)
 // with a random colour parameter and delay. It then sends the aim-matrix payload
 // on when the spawn message answers with the start reply.
-void GunSpawnStart8017A698(Owner* ownerArg, void* behArg) {
+static inline void GunLightRestart(GunSpawnOwner8017A494* owner, GunSpawnBlock8017A45C* block) {
+    if (fn_800BA7FC(0x29) == 0 && block->effect != -1) {
+        GunMsgPayload8017A494 playerMsg;
+        GunMsgPayload8017A494 ownerMsg;
+
+        ownerMsg.target = &owner->target;
+        playerMsg.target = GetPlayer();
+        ownerMsg.target->send(0x400, &ownerMsg);
+        playerMsg.target->send(0x400, &playerMsg);
+        if ((ownerMsg.flags & playerMsg.flags) != 0) {
+            Vec3 pos;
+            Vec4 col;
+            int bone = ModelFindBone(owner->model, owner->boneA);
+            if (bone == -1) {
+                bone = ModelFindBone(owner->model, owner->boneB);
+            }
+            if (bone != -1) {
+                Mtx34* mats = (Mtx34*)fn_8003A3F0(
+                    owner->model, owner->anim,
+                    ModelAnimate(owner->model, 0, 0));
+                Mtx34 mtx;
+                ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
+                pos.x = mtx.trans[0];
+                pos.y = mtx.trans[1];
+                pos.z = mtx.trans[2];
+            } else {
+                pos.x = owner->pos.x;
+                pos.y = owner->pos.y;
+                pos.z = owner->pos.z;
+            }
+            float r = (float)rand() / 32767.0f;
+            float t = (float)rand() / 32767.0f;
+            col.x = 1.0f;
+            col.y = 0.3f * r + 0.3f;
+            col.z = 0.0f;
+            col.w = 1.0f;
+            block->effect = fn_80027A58(1, &pos, (float*)&col, (int)(250.0f * t + 800.0f), 9);
+        }
+    }
+}
+
+void GunSpawnStart8017A698(void* ownerArg, void* behArg) {
     if (behArg != 0) {
-        Owner* o = ownerArg;
+        Owner* o = (Owner*)ownerArg;
         GunSpawnBeh8017A45C* beh = (GunSpawnBeh8017A45C*)behArg;
         GunSpawnBlock8017A45C* block = beh->block;
 
         block->flags = 0;
         BehDone(beh);
-        GunLightStart((GunSpawnOwner8017A494*)o, block);
+        GunLightRestart((GunSpawnOwner8017A494*)o, block);
         if (Fn800F7DEC(((GunSpawnOwner8017A698*)o)->field8EC, ((GunSpawnOwner8017A698*)o)->field8F0, 0x20ee36, OwnerId(o), 0) == 0x04a3e183) {
             unsigned char payload[0x60];
 
@@ -3100,27 +3141,27 @@ struct GunSpawnTimerBeh8017A918 {
 // block's flag word, ends the behaviour and rolls a spawn time between the
 // block's range limits; when the spawn message answers with the start reply it
 // sends the aim payload on.
-void GunSpawnTimer8017A918(Owner* ownerArg, void* behArg) {
+void GunSpawnTimer8017A918(void* ownerArg, void* behArg) {
+    Owner* o;
     GunSpawnTimerBeh8017A918* beh;
     GunSpawnTimerBlock8017A918* block;
     unsigned char payload[0x60];
-    float ratio;
 
     if (behArg == 0) {
         return;
     }
+    o = (Owner*)ownerArg;
     beh = (GunSpawnTimerBeh8017A918*)behArg;
     block = beh->block;
     block->flags = 0;
     BehDone(beh);
-    ratio = (float)rand() / 32767.0f;
-    block->time = ratio * (float)(block->max - block->min);
+    block->time = ((float)rand() / 32767.0f) * (float)(block->max - block->min);
     block->time += (float)block->min;
-    if (Fn800F7DEC(((GunSpawnOwner8017A698*)ownerArg)->field8EC, ((GunSpawnOwner8017A698*)ownerArg)->field8F0, 0x96224fcc, OwnerId(ownerArg),
+    if (Fn800F7DEC(((GunSpawnOwner8017A698*)o)->field8EC, ((GunSpawnOwner8017A698*)o)->field8F0, 0x96224fcc, OwnerId(o),
                    0) == 0x04a3e183 &&
-        Fn80161FF4(ownerArg, payload, 0.0f) != 0) {
-        Fn800F7F5C(((GunSpawnOwner8017A698*)ownerArg)->field8EC, ((GunSpawnOwner8017A698*)ownerArg)->field8F0, 0x96224fcc,
-                   OwnerId(ownerArg), payload, ((GunSpawnOwner8017A698*)ownerArg)->field138);
+        Fn80161FF4(o, payload, 0.0f) != 0) {
+        Fn800F7F5C(((GunSpawnOwner8017A698*)o)->field8EC, ((GunSpawnOwner8017A698*)o)->field8F0, 0x96224fcc,
+                   OwnerId(o), payload, ((GunSpawnOwner8017A698*)o)->field138);
     }
 }
 
