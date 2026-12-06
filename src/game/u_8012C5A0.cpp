@@ -14,6 +14,12 @@ typedef unsigned short u16;
 typedef unsigned long u32;
 
 extern "C" int SendMsg(int to, int msg, void* data);                 // 0x800265D4
+extern "C" void* memset(void* dst, int c, unsigned long n);
+extern "C" int fn_800C8198();
+extern "C" void* fn_800C7E80(void* desc);
+extern "C" void fn_8016D68C(void* out, void* in);
+extern "C" u32 fn_8012E11C(void* pos, void* rot, void* shot, int owner, int unk58, int handle, int a, int b, float f, int c);
+void ActorRender(struct Actor* a);
 
 // Animation set of a character type (three words used here).
 struct AiAnimSet {
@@ -54,7 +60,8 @@ struct Actor {
     u8 pad5C[0x78 - 0x5C];
     int hold;        // 0x78
     int unk7C;       // 0x7C
-    u8 pad80[0x8C - 0x80];
+    u8 pad80[0x88 - 0x80];
+    void* type88;    // 0x88
     void* cb8C;      // 0x8C
     u8 pad90[0x98 - 0x90];
     int anim98;      // 0x98
@@ -173,8 +180,73 @@ void MineSetStateByOwner(int owner, int value) {
     }
 }
 
-// TODO (not drafted yet, 0x1B4 bytes at 0x8012C7B4): game logic
-extern "C" void fn_8012C7B4();
+// Spawn description passed to fn_800C7E80 (0x38 bytes).
+struct MineSpawnDesc {
+    float pos[3];    // 0x00
+    u8 rot[0xC];     // 0x0C
+    int unk18;
+    int def;         // 0x1C
+    u32 kind;        // 0x20
+    int unk24;
+    int unk28;       // 0x28
+    int unk2C[3];
+};
+
+// The shot the mine was fired with (fields used here).
+struct MineSpawnShot {
+    u8 pad00[0x3C];
+    u8 sub3C[0x1C];  // 0x3C
+    int unk58;       // 0x58
+};
+
+extern u8 lbl_8039FF60[];  // the mine type descriptor (0x30 bytes)
+
+// Place a mine actor: when the slot table is full, the oldest armed mine is told to go off first.
+extern "C" int fn_8012C7B4(int def, float* pos, void* rot, int owner, float f, int a, int b, int c, MineSpawnShot* shot) {
+    MineSpawnDesc desc;
+    Actor* actor;
+    u32 slot;
+
+    memset(&desc, 0, 0x38);
+    desc.def = def;
+    desc.kind = 0x5FC4CF74;
+    desc.unk28 = -1;
+    desc.pos[0] = pos[0];
+    desc.pos[1] = pos[1];
+    desc.pos[2] = pos[2];
+    fn_8016D68C(desc.rot, rot);
+    if (fn_800C8198() == 0) {
+        int best = 0;
+        int i = 1;
+        MineSlot** p = &lbl_8039FF00[1];
+
+        for (; i < 24; p++, i++) {
+            MineSlot* m = *p;
+            if (m != 0 && m->f1C != 0.0f) {
+                MineSlot* cur = lbl_8039FF00[best];
+                if (cur == 0 || m->f1C < cur->f1C) {
+                    best = i;
+                }
+            }
+        }
+        MineMsg msg;
+        msg.target = lbl_8039FF00[best]->handle;
+        msg.event = 0x505DC9AA;
+        SendMsg(msg.target, 0xC14, &msg);
+    }
+    actor = (Actor*)fn_800C7E80(&desc);
+    if (actor == 0) {
+        return 0;
+    }
+    slot = fn_8012E11C(pos, rot, shot->sub3C, owner, shot->unk58, actor->handle, a, b, f, c);
+    if (slot == 0) {
+        ActorRender(actor);
+        return 0;
+    }
+    actor->animFlagA4 = slot;
+    actor->type88 = lbl_8039FF60;
+    return 1;
+}
 
 void MineSlotsNotify(int owner) {
     for (int i = 0; i < 24; i++) {
@@ -236,8 +308,7 @@ int MineHitFilter(u32* ignore, u32 target) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x3F8 bytes at 0x8012E11C): game logic
-extern "C" void fn_8012E11C();
+// TODO (not drafted yet, 0x3F8 bytes at 0x8012E11C): game logic (declared above)
 
 void MineSlotsNotifyTarget(u32 target) {
     for (int i = 0; i < 24; i++) {
