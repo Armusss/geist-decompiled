@@ -487,7 +487,7 @@ void GfxSetTint(int slot, u8* c) {
     if (slot < 0) {
         return;
     }
-    if (slot > 1) {
+    if (slot >= 2) {
         return;
     }
     lbl_804D2614[slot * 4] = c[0];
