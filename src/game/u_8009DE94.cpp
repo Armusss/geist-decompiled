@@ -883,9 +883,10 @@ extern "C" void fn_800A039C(float angle, float* out, Vec3* axis)
     sc[0] = lbl_804D6AD0 * angle;
     sc[1] = lbl_804D6AD4;
     fn_800A0FC4(sc, sc);
-    out[0] = axis->x * sc[0];
-    out[1] = axis->y * sc[0];
-    out[2] = axis->z * sc[0];
+    float s = sc[0];
+    out[0] = axis->x * s;
+    out[1] = axis->y * s;
+    out[2] = axis->z * s;
     out[3] = sc[2];
 }
 
