@@ -149,3 +149,47 @@ By hand after the batch (variants.py): u_8012BC04 MineUpdate 8 -> 0 with a local
 `d->unk8 * half`. MineCreate (34 diffs) not solved: retail keeps the call arguments and the stored constants in the same
 registers (li r4..r7 once, reused by the stores and the fn_800F80DC call); locals, chains, an inline init helper and
 re-reading through `d` do not reproduce it (best 24 with reads through `d`, which is not retail's shape).
+
+### Porting pass (sonnet-4, 2026-12-05, `ds/lead/permbatch/results.tsv` second half)
+
+Rows with best == 0 first, then the largest drops; each re-checked on current main, ported as ordinary source, verified
+with the real build (DOL SHA-1 holds after every commit).
+
+| unit / function | score base -> best | outcome |
+|---|---|---|
+| u_800C5028 fn_800C6448 | 320 -> 0 | **ported, match**: `if (idx != -1) { c = slot.camera; } else { c = 0; }` (branch order) |
+| u_8029E714 FrameCounterAdd | 300 -> 0 | **ported, match**: `lbl_804D5720 += dt;` (the double casts forced `fadd`+`frsp`) |
+| u_800A6F18 ActorAimOffset2D | 235 -> 0 | **ported, match**: `float half = 0.5f;` local used in `mn * half` (same trick as MineUpdate) |
+| u_801A6094 DogActorSetTargetDelay | 50 -> 0 | **ported, match**: `(float)rand()` inline instead of an `int roll` local |
+| u_802AE27C BehParamsGhostPauseState | 40 -> 0 | **ported, match**: `int arg;` declared first |
+| u_8028DA1C HostDriveWalkB, HostDriveWalkA | 35, 320 -> 0 | **ported, match**: `b` through an inline accessor `HostDriveBeh(a)` (inline temp ranks above locals); WalkA also needs the tail as `if (x != 4 && x != 5) return target; return b->state;` |
+| Turf fn_80012E6C | 40 -> 0 | **ported, match**: a `size` local (`size = zone->size`), declared first |
+| Cube fn_80006558 | 35 -> 0 | **ported, match**: `lbl_804D2580 \|= 1;` before the `lbl_804D40FC = 0` store |
+| u_8029E714 LevelFlagPush | 30 -> 0 | **ported, match**: `n` from an inline `LevelFlagNextDepth()` (= depth + 1) |
+| u_80259AB0 RicoExitAttack, RicoExitState5 | 20 -> 0 | **ported, match**: `lbl_804D3694 = lbl_804D3698;` before `lbl_804D54E0 = 0;` |
+| u_800F396C WeatherSetSq | 210 -> 5 | **ported, match**: store the call result in `sWeatherSq`, then `sWeatherSq = sWeatherSq * sWeatherSq` (no local) |
+| u_800C5028 fn_800C5E00 | 230 -> 25 | partial 6 -> 5: index in a local, `lbl_8044FE00[i]` used for callback and camera; only `r4` vs `r8` left |
+| u_8028703C AramWritePageFromDmaBuffer | 415 -> 20 | partial 5 -> 4: `__ARGetInterruptStatus` returns u32 (was u16), `u16 intr`; AramTransferPage also better; still `cmpwi` vs `cmplwi` and a register swap |
+| u_8028703C AramCopyPageStateRecord, u_80064FD4 Pose48Copy | 170 -> 170 | **ported, match** (twin shape of StructCopy18): copy through a local struct with ten words, two pairs, a word, a pair, a word; the pairs move as 8-byte units |
+| u_800A6F18 ZoneProbeHitQuery | 450 -> 450 | **ported, match**: same paired-word block copy |
+| u_80120D98 HazardTrackRestart, HazardTargetStartMode | 120 -> 120 | **ported, match** (not the permuter's idea): `extern const float lbl_804D7888 / lbl_804D7844` (const sdata2 externs move the `lfs`); HazardTrackStateInit also better |
+| u_8000F2F0 TextureFlushReleases | 200 -> 200 | **ported, match**: `if (pending != 0) {free} else {flag = 1}` and `TexSlot::pending` as `u32` (unsigned compare); TextureReleaseAll/SlotDone also better |
+| u_801EA880 TextSetSize | 20 -> 20 | partial 9 -> 6: `*p = 3; q = p + 1; cursor = q; *(u16*)q = size; p = q + 2; cursor = p; *p = 0;`; retail's register choice (p+1 in r4) still differs |
+| u_80153C10 GhostRecordReset | 290 -> 290 | partial 6 -> 5: const sdata2 externs for lbl_804D7CA0/CC8 |
+| u_8006C604 Fn8006CE5C | 325 -> 0 | nonsense: needs `new_var = 0x114` used as an offset variable; not reproducible as plain source (slwi ordering unchanged by every plausible local) |
+| u_802B4600 CrabAnimEventB | 240 -> 0 | nonsense: `fn(new_var = a, new_var->x)` assignment inside an argument; not reproduced with a plain temp (10 diffs either way) |
+| u_801EDE74 PlayerGunZoomSetupUpdate, PlayerGunZoomUpdateAlt | 120 -> 0 | **needs approval**: the permuter casts `(PlayerObj*)pv` at every use; the real shape that gives 0 diffs is a typed parameter `PlayerObj* p` (the void* sweep made it `void*`), i.e. a mangled-name change `FPvf` -> `FP9PlayerObjf` |
+| u_80140A30 HuntBotPickable | 105 -> 0 | nonsense: needs `u32 new_var2[2]` (array local); plain declaration orders do not help |
+| u_801B47CC AiState801B4C8C | 20 -> 0 | nonsense: a second `t = a->target;` inside the if; not reproduced |
+| u_8025ECF8 ShellLeaveE | 10 -> 0 | nonsense: `if ((next && next) && next) {}` |
+| u_8006C604 TargetSlotUsable | 210 -> 10 | nonsense: `p == ((p == other) * 0)` |
+| Cube FatalError | 120 -> 10 | data (the strings share a pool with other literals); permuter output nonsense |
+| u_800776FC FxListLoad | 500 -> 15 | no plausible port (the win drops the `hdr` local, which retail keeps as a second `mr`) |
+| u_80259AB0 RicoCheckBehavior | 475 -> 10 | not ported (branch-order win still leaves the r3/r4 `lwz` swap; not reached) |
+| u_80022B10 Crc32Compute | 445 -> 255 | nonsense: declaration/assignment split of `crc` does nothing |
+| u_8009DE94 Mtx3SetRow | 485 -> 205 | nonsense: `inline_fn(row)` plus a `& 0xFFFFFFFF` index |
+| u_80120D98 HazardMove, HazardSetActive | 50 -> 20 | nonsense: the win changes the loop condition to re-read `used`; an inline `end()` helper made it worse (21) |
+| u_801EA880 TextSetAlign | 220 -> 40 | no win (inline Put8/Put16, p/q chains, `++p` forms all score >= 6) |
+| u_8025ECF8 ShellNameArrayDestruct | 205 -> 40 | nonsense: `if ((self && self) && self)` |
+| u_801EA880 TextSetMode, TextSetPosition, TextDrawChar | | not reached |
+| the remaining rows of the table | | not reached (time) |

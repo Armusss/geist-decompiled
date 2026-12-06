@@ -1010,13 +1010,14 @@ int HostDriveIdle(Actor* a) {
     return b->state;
 }
 
+static inline Beh* HostDriveBeh(Actor* a) {
+    return a->beh;
+}
+
 // 0x8028F7B4: update for the walking states (turn left variant).
 int HostDriveWalkA(Actor* a) {
-    int target;
-    Beh* b;
-
-    b = a->beh;
-    target = (a->i288 != 0) ? 1 : 0;
+    Beh* b = HostDriveBeh(a);
+    int target = (a->i288 != 0) ? 1 : 0;
     HostDriveAnimate(a);
     if (fn_8016325C(a->animState) == 6) {
         fn_80162610(a, a->animState, 0xE6B71BCC);
@@ -1028,19 +1029,16 @@ int HostDriveWalkA(Actor* a) {
     if (b->flag != target) {
         return target + 2;
     }
-    if (fn_8016325C(a->animState) == 4 || fn_8016325C(a->animState) == 5) {
-        return b->state;
+    if (fn_8016325C(a->animState) != 4 && fn_8016325C(a->animState) != 5) {
+        return target;
     }
-    return target;
+    return b->state;
 }
 
 // 0x8028F8B8: update for the walking states (turn right variant).
 int HostDriveWalkB(Actor* a) {
-    int target;
-    Beh* b;
-
-    b = a->beh;
-    target = (a->i288 != 0) ? 1 : 0;
+    Beh* b = HostDriveBeh(a);
+    int target = (a->i288 != 0) ? 1 : 0;
     HostDriveAnimate(a);
     if (fn_8016325C(a->animState) == 6) {
         fn_80162610(a, a->animState, 0xE6B71BCC);

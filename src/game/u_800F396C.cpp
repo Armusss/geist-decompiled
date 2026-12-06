@@ -124,8 +124,8 @@ void WeatherSetF8C(float v) { sWeatherF8C = v; }
 
 // 0x800F480C: squared fog factor.
 void WeatherSetSq(float v) {
-    float t = fn_800A1394(90.0f * v);
-    sWeatherSq = t * t;
+    sWeatherSq = fn_800A1394(90.0f * v);
+    sWeatherSq = sWeatherSq * sWeatherSq;
 }
 
 void WeatherSetBase(float v) { sWeatherBase = v; }

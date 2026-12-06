@@ -507,8 +507,7 @@ extern "C" int rand(void);
 int DogActorSetTargetDelay(Actor* actor, int value) {
     AiStateMachine* ai = actor->ai;
     ai->unk14 = value;
-    int roll = rand();
-    ai->unk20 = 6000.0f * ((float)roll / 32767.0f) + 2000.0f;
+    ai->unk20 = 6000.0f * ((float)rand() / 32767.0f) + 2000.0f;
     return 1;
 }
 

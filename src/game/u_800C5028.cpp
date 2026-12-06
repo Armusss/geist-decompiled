@@ -293,10 +293,10 @@ extern "C" CameraObj* fn_800C5DD8()
 extern "C" void fn_800C5E00(int view)
 {
     if (lbl_8039B760[view] != -1) {
-        CameraSlot* s = &lbl_8044FE00[lbl_8039B760[view]];
+        int i = lbl_8039B760[view];
 
-        if (s->callback != 0) {
-            s->callback(s->camera);
+        if (lbl_8044FE00[i].callback != 0) {
+            lbl_8044FE00[i].callback(lbl_8044FE00[i].camera);
         }
     }
 }
@@ -355,10 +355,10 @@ extern "C" CameraObj* fn_800C6448()
     if (gCamLetterbox != 0) {
         c = CameraTable();
     } else {
-        if (lbl_8039B760[lbl_804D48C4] == -1) {
-            c = 0;
-        } else {
+        if (lbl_8039B760[lbl_804D48C4] != -1) {
             c = lbl_8044FE00[lbl_8039B760[lbl_804D48C4]].camera;
+        } else {
+            c = 0;
         }
     }
     return c;

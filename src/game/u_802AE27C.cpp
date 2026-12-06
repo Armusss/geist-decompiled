@@ -1452,10 +1452,10 @@ int BehParamsGhostTurnState(void* actorPtr)
 // word and re-arms the state's effect with the block's 0x18 value.
 int BehParamsGhostPauseState(void* actorPtr)
 {
+    int arg;
     BehParams* beh;
     MsgBuf* buf;
     BehActor* a = (BehActor*)actorPtr;
-    int arg;
 
     if (a == 0) {
         return 0;

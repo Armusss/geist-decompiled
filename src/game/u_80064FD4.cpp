@@ -944,26 +944,20 @@ int PlayerQueryPlace(void* owner, Vec3* out) {
     return 1;
 }
 
+// The record as retail copies it: ten words, two pairs, a word, a pair and a word (the pairs move as
+// 8-byte units, the same shape as StructCopy18 in u_8029E714).
+struct Pose48Block {
+    u32 f0, f1, f2, f3, f4, f5, f6, f7, f8, f9;
+    u32 p0[2];
+    u32 p1[2];
+    u32 f10;
+    u32 p2[2];
+    u32 f11;
+};
+
 // Copies a 0x48-byte pose record.
 int Pose48Copy(Pose48* src, Pose48* dst) {
-    dst->w[0] = src->w[0];
-    dst->w[1] = src->w[1];
-    dst->w[2] = src->w[2];
-    dst->w[3] = src->w[3];
-    dst->w[4] = src->w[4];
-    dst->w[5] = src->w[5];
-    dst->w[6] = src->w[6];
-    dst->w[7] = src->w[7];
-    dst->w[8] = src->w[8];
-    dst->w[9] = src->w[9];
-    dst->w[10] = src->w[10];
-    dst->w[11] = src->w[11];
-    dst->w[12] = src->w[12];
-    dst->w[13] = src->w[13];
-    dst->w[14] = src->w[14];
-    dst->w[15] = src->w[15];
-    dst->w[16] = src->w[16];
-    dst->w[17] = src->w[17];
+    *(Pose48Block*)dst = *(Pose48Block*)src;
     return 1;
 }
 

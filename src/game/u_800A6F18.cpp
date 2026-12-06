@@ -1832,10 +1832,11 @@ void ActorAimOffset2D(void* self, float* pos, float* outAngle, float* outDist)
         }
     }
 
+    float half = 0.5f;
     adx = (dx < 0.0f) ? -dx : dx;
     ady = (dy < 0.0f) ? -dy : dy;
     mn = (adx < ady) ? adx : ady;
-    *outDist = (adx + ady) - mn * 0.5f;
+    *outDist = (adx + ady) - mn * half;
 }
 
 // 3D version of ActorAimOffset2D: the bearing is computed from the XY deltas,
@@ -1893,6 +1894,17 @@ struct ProbeQuery {
 
 typedef void (*ProbeQueryMethod)(int, ProbeQuery*);
 
+// The 0x48-byte hit record as retail copies it: the pairs move as 8-byte units (same shape as
+// StructCopy18 in u_8029E714).
+struct ProbeHitBlock {
+    int f0, f1, f2, f3, f4, f5, f6, f7, f8, f9;
+    int p0[2];
+    int p1[2];
+    int f10;
+    int p2[2];
+    int f11;
+};
+
 int ZoneProbeHitQuery(int* src, int* dst)
 {
     ProbeQuery q;
@@ -1907,24 +1919,7 @@ int ZoneProbeHitQuery(int* src, int* dst)
             return 0;
         }
     }
-    dst[0] = src[0];
-    dst[1] = src[1];
-    dst[2] = src[2];
-    dst[3] = src[3];
-    dst[4] = src[4];
-    dst[5] = src[5];
-    dst[6] = src[6];
-    dst[7] = src[7];
-    dst[8] = src[8];
-    dst[9] = src[9];
-    dst[10] = src[10];
-    dst[11] = src[11];
-    dst[12] = src[12];
-    dst[13] = src[13];
-    dst[14] = src[14];
-    dst[15] = src[15];
-    dst[16] = src[16];
-    dst[17] = src[17];
+    *(ProbeHitBlock*)dst = *(ProbeHitBlock*)src;
     return 1;
 }
 

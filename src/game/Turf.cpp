@@ -131,13 +131,15 @@ extern "C" void fn_80012E64(int mode) {   // TurfSetMode; called from other unit
 // 0x80012E6C counts the bytes of resident zones and of all zones.
 extern "C" void fn_80012E6C(int* resident, int* total) {   // TurfCountSizes; called from other units
     TurfZone* zone = gTurfZones;
+    int size;
     int resSum = 0;
     int allSum = 0;
     int i;
     for (i = 0; i < gTurfZoneCount; i++) {
-        allSum += zone->size;
+        size = zone->size;
+        allSum += size;
         if (zone->state == 1 || zone->state == 4) {
-            resSum += zone->size;
+            resSum += size;
         }
         zone++;
     }
