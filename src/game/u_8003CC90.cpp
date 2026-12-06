@@ -509,10 +509,9 @@ void fn_8003E5AC(void) {}
 
 void fn_8003E5B0() {
     if (lbl_804D26C4 != 0) {
-        u32* p = lbl_8040E054;
-        for (int i = 0; i < lbl_804D4330; i++) {
-            fn_8004256C(*p, 1);
-            p++;
+        int i;
+        for (i = 0; i < lbl_804D4330; i++) {
+            fn_8004256C(lbl_8040E054[i], 1);
         }
         lbl_804D4330 = 0;
     }

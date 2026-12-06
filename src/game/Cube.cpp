@@ -89,18 +89,11 @@ extern "C" void fn_80005878(PadSnap* out) {
 // PadAnyButton: nonzero if any pad has a button held.
 extern "C" int fn_80005974(void) {
     PADStatus* p = lbl_803CFEE0;
-
-    if (p->button != 0) {
-        return 1;
-    }
-    if ((++p)->button != 0) {
-        return 1;
-    }
-    if ((++p)->button != 0) {
-        return 1;
-    }
-    if ((++p)->button != 0) {
-        return 1;
+    int i;
+    for (i = 0; i < 4; i++) {
+        if (p->button != 0)
+            return 1;
+        p++;
     }
     return 0;
 }
@@ -280,9 +273,7 @@ extern "C" void fn_80007158(void) {
 // SetScissorOffset: converts a position in 640x448 screen units to the current screen rectangle.
 extern "C" void fn_800071CC(int x, int y) {
     ScreenRect* r = &lbl_804D400C;
-    x = x * (r->x1 - r->x0);
-    y = y * (r->y1 - r->y0);
-    GXSetScissorBoxOffset(x / 640, y / 448);
+    GXSetScissorBoxOffset(x * (r->x1 - r->x0) / 640, y * (r->y1 - r->y0) / 448);
 }
 
 extern "C" void fn_80008790(int a, int b) {

@@ -168,7 +168,7 @@ struct ItemActionQuery {
 
 struct PlayerSlotEntry {
     void (*callback0)(PlayerObj*);            // 0x0
-    void (*callback4)(PlayerObj*);            // 0x4
+    void (*callback4)(PlayerObj*, int, float);   // 0x4
     void (*callback)(PlayerObj*);             // 0x8
     s32 anims[14];                      // 0xc, per host index
     s32 value44;                        // 0x44
@@ -1569,7 +1569,7 @@ void PlayerHeldSlotDispatchCallback(PlayerObj* p)
 // callback. Names and constants are descriptive guesses.
 
 
-void PlayerUpdateHeldEffectDelta(PlayerObj* p, int, float dt)
+void PlayerUpdateHeldEffectDelta(PlayerObj* p, int arg, float dt)
 {
     float& aim = *(float*)&p->field800;
 
@@ -1586,7 +1586,7 @@ void PlayerUpdateHeldEffectDelta(PlayerObj* p, int, float dt)
     }
 
     if (lbl_803B9378[p->field7a4].callback4 != 0) {
-        lbl_803B9378[p->field7a4].callback4(p);
+        lbl_803B9378[p->field7a4].callback4(p, arg, dt);
     }
 }
 

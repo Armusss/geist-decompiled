@@ -682,12 +682,14 @@ void ZoneFlagSet(ZoneList*, s32, s32);
 // Sets the given flags on the hazard spline zone with the given serial number.
 void HazardSetFlag(s32 id, s32 flagA, s32 flagB) {
     HazardSplineZone* found = 0;
-    HazardSplineZone** p = (HazardSplineZone**)lbl_804D4CC8->used;
     HazardSplineZone** end = (HazardSplineZone**)(lbl_804D4CC8->used + lbl_804D4CC8->len);
+    HazardSplineZone* z;
+    HazardSplineZone** p = (HazardSplineZone**)lbl_804D4CC8->used;
 
     for (; p != end; p++) {
-        if ((*p)->id - id == 0) {
-            found = *p;
+        z = *p;
+        if (z->id - id == 0) {
+            found = z;
             break;
         }
     }

@@ -919,8 +919,8 @@ struct CamTune {
 
 extern CamTune gCamTune;        // 0x8049EE68
 extern float gCamScale;         // 0x804D9618
-extern float gCamZero;          // 0x804D9628
-extern float gCamOne;           // 0x804D962C
+extern const float gCamZero;          // 0x804D9628
+extern const float gCamOne;           // 0x804D962C
 extern float gCamP0;            // 0x804D9630
 extern float gCamP1;            // 0x804D9634
 extern float gCamP2;            // 0x804D9638

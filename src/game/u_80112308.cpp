@@ -384,10 +384,10 @@ float GfxOwnerBrightness(u32 id) {
 void GfxMarkPlayerLit(u32 handle, int arg1, int arg2, float v, float v2) {
     void* a = fn_800A3990();
     if (a != 0) {
-        if (1.0f <= v) {
-            ConditionUpdateBit((char*)a + 0x270, 0x18, 1);
-        } else {
+        if (v < 1.0f) {
             ConditionUpdateBit((char*)a + 0x270, 0x19, 1);
+        } else {
+            ConditionUpdateBit((char*)a + 0x270, 0x18, 1);
         }
     }
 }

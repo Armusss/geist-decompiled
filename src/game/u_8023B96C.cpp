@@ -424,8 +424,12 @@ int RulesMsg(int to, int msg, int* data) {
         switch (data[1]) {
         case 0x381B348D:
             data[3] = (data[2] < lbl_804A28A0.count) ? data[2] : lbl_804A28A0.count;
-            memcpy((void*)data[4], lbl_804A28A0.list,
+            {
+                int* src = lbl_804A28A0.list;
+                void* dst = (void*)data[4];
+                memcpy(dst, src,
                    ((data[2] < lbl_804A28A0.count) ? data[2] : lbl_804A28A0.count) << 2);
+            }
             return 1;
         }
         return 0;

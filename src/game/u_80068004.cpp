@@ -266,14 +266,12 @@ void fn_8006B360(u32* s) {
     int i;
     for (i = 0; i < 0x26; i++)
         s[i] = 0;
-    for (i = 0; i < 3; i++)
-        s[0x23 + i] = 0;
-    s[0x26] = 0;
-    s[0x27] = 0;
-    s[0x28] = 0;
-    s[0x29] = 0;
-    s[0x2A] = 0;
-    s[0x2B] = 0;
+    ((float*)s)[0x26] = 0.0f;
+    ((float*)s)[0x27] = 0.0f;
+    ((float*)s)[0x28] = 0.0f;
+    ((float*)s)[0x29] = 0.0f;
+    ((float*)s)[0x2A] = 0.0f;
+    ((float*)s)[0x2B] = 0.0f;
 }
 
 void AimNoop(void) {

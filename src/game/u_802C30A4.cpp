@@ -220,61 +220,60 @@ static inline float FlashFrac(float t) {
 }
 
 extern "C" {
-void fn_80090974(double a, int anim, int b, int c, int d, int e, int f);
+void fn_80090974(int anim, int b, int c, int d, int e, int f, float a);
 int fn_8016325C(void* p);
 int fn_8008DE4C(int anim, int a, int b, int c);
-void fn_8008F230(double a, int anim, int b, int c);
+void fn_8008F230(int anim, int a, float f, int b);
 int fn_800A1BC8(int a, int b, int c, int d, int e);
-void fn_800913EC(double a, int anim, void* b);
+void fn_800913EC(int anim, void* b, float a);
 void fn_80211A84(void);
 }
 int ActorPlayAnim(int to, u32 msg, int from);
 void RangeResetFields(void* p);
 void RangeResetPending(void* set);
 extern float lbl_804DAEA4;
-extern float lbl_804DAEA8;
+extern const float lbl_804DAEA8;
 
 extern "C" {
 void fn_8008F4E8(int anim, int a);
 void fn_8008F4EC(int anim, int a);
-void fn_8008F378(double a, int anim);
+void fn_8008F378(int anim);
 int fn_8008E7D0(int anim);
 }
 int AnimBankGetSetCount(int a, int b, int c);
 int Rand(void);
 extern float lbl_804DAE6C;
+extern const float lbl_804DAE2C;
 extern float lbl_804D3A00;
 
 // Starts the current state's animation, picking variant `pick` (or a random one if out of range).
 static inline void BossPlayStateAnim(Boss* b, int pick, bool randomize) {
     if (b != NULL) {
         BossState* s = b->state;
-        int anim = *(int*)((u8*)b + 0xD4);
         int count;
         if (HasCondition(&b->flags270, 0xC) != 0) {
             ConditionSetBit(&b->flags270, 0xC, 0);
             ConditionSetBit(&b->flags270, 0xE, 1);
-            fn_8008F4E8(anim, 0);
-            fn_8008F378(0.0f, anim);
-            fn_8008F4EC(anim, 0);
+            fn_8008F4E8(*(int*)((u8*)b + 0xD4), 0);
+            fn_8008F378(*(int*)((u8*)b + 0xD4));
+            fn_8008F4EC(*(int*)((u8*)b + 0xD4), 0);
         }
         count = AnimBankGetSetCount(*(int*)((u8*)b->cfg + 0x14), *(int*)((u8*)b->cfg + 0x1C), lbl_803C4E60[s->type].hash);
         if (count != 0) {
             int idx;
-            if (randomize || pick < 0 || count <= pick) {
-                int r = Rand();
-                pick = r - (r / count) * count;
+            if (randomize || pick < 0 || pick >= count) {
+                pick = Rand() % count;
             }
             idx = fn_800A1BC8(*(int*)((u8*)b->cfg + 0x14), *(int*)((u8*)b->cfg + 0x1C), lbl_803C4E60[s->type].hash, pick, 0);
-            if (fn_8008E7D0(anim) != 0) {
+            if (fn_8008E7D0(idx) != 0) {
                 ConditionSetBit(&b->flags270, 0x1C, 0);
-                if (HasCondition(&b->flags270, 0xE) == 0) {
-                    fn_8008F230(lbl_804DAE6C, anim, 0, 1);
-                } else {
+                if (HasCondition(&b->flags270, 0xE) != 0) {
                     ConditionSetBit(&b->flags270, 0xE, 0);
-                    fn_8008F230(0.0f, anim, 0, 0);
+                    fn_8008F230(*(int*)((u8*)b + 0xD4), 0, 0.0f, 0);
+                } else {
+                    fn_8008F230(*(int*)((u8*)b + 0xD4), 0, lbl_804DAE6C, 1);
                 }
-                fn_80090974(1.0f, anim, 0, idx, 9, (int)lbl_803C4E60[s->type].unk10, (int)b);
+                fn_80090974(*(int*)((u8*)b + 0xD4), 0, idx, 9, (int)lbl_803C4E60[s->type].unk10, (int)b, lbl_804DAE2C);
                 s->anim = idx;
             }
         }
@@ -284,8 +283,8 @@ static inline void BossPlayStateAnim(Boss* b, int pick, bool randomize) {
 extern float lbl_804D3A0C;
 extern float lbl_804D3A44;
 extern float lbl_804DAEAC;
-extern float lbl_804DAEB0;
-extern float lbl_804DAEB4;
+extern const float lbl_804DAEB0;
+extern const float lbl_804DAEB4;
 
 extern "C" {
 int fn_802D1640(double a, double b, double c, double d, double e, double f, double g, double h, Boss* owner, unsigned* mask,
@@ -929,13 +928,13 @@ int BossHitTick(Boss* b) {
         fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
     }
     BossUpdateParts(b, s);
-    if (0.4f * (float)b->cfg->maxHealth <= b->health) {
-        if (0.7f * (float)b->cfg->maxHealth <= b->health)
-            s->hitTimer = lbl_804D39F4;
-        else
-            s->hitTimer = lbl_804D39F8;
-    } else {
+    if (b->health < 0.4f * (float)b->cfg->maxHealth) {
         s->hitTimer = lbl_804D39FC;
+    } else {
+        if (b->health < 0.7f * (float)b->cfg->maxHealth)
+            s->hitTimer = lbl_804D39F8;
+        else
+            s->hitTimer = lbl_804D39F4;
     }
     return s->type;
 }
@@ -1071,16 +1070,16 @@ int BossEnterDie(Boss* b) {
     s->type = 10;
     s->next = 11;
     ConditionSetBit(&b->flags270, 0xE, 1);
-    fn_8008F230(0.0f, *(int*)((u8*)b + 0xD4), 0, 1);
+    fn_8008F230(*(int*)((u8*)b + 0xD4), 0, 0.0f, 1);
     *(int*)((u8*)b + 0x220) = 4;
     ConditionSetBit(&b->flags270, 0xD, 1);
     anim = fn_800A1BC8(*(int*)((u8*)b->cfg + 0x14), *(int*)((u8*)b->cfg + 0x1C), lbl_803C4E60[s->type].hash, 0, 0);
-    fn_80090974(1.0f, *(int*)((u8*)b + 0xD4), 0, anim, 0x58, (int)lbl_803C4E60[s->type].unk10, (int)b);
+    fn_80090974(*(int*)((u8*)b + 0xD4), 0, anim, 0x58, (int)lbl_803C4E60[s->type].unk10, (int)b, 1.0f);
     s->anim = anim;
     RangeResetPending(&b->flags270);
     ConditionSetBit(&b->flags270, 0xC, 1);
     ConditionSetBit(&b->flags270, 0xD, 1);
-    fn_800913EC(0.0f, *(int*)((u8*)b + 0xD4), 0);
+    fn_800913EC(*(int*)((u8*)b + 0xD4), 0, 0.0f);
     if (lbl_804D3AC8 != -1) {
         fn_8016EEF4(lbl_804D3AC8);
         lbl_804D3AC8 = -1;
@@ -1096,10 +1095,10 @@ int BossEnterDie(Boss* b) {
 int BossEnterHurt(Boss* b) {
     BossState* s = b->state;
     s->type = 9;
-    if (b->health <= 0.0f)
-        s->next = 10;
-    else
+    if (b->health > 0.0f)
         s->next = 5;
+    else
+        s->next = 10;
     BossPlayStateAnim(b, 0, true);
     if (lbl_804D3ACC != -1) {
         fn_8016EEF4(lbl_804D3ACC);
@@ -1127,13 +1126,13 @@ int BossEnterAttackA(Boss* b) {
     s->next = 5;
     pick = s->hitPart;
     BossPlayStateAnim(b, pick, false);
-    if (0.4f * (float)b->cfg->maxHealth <= b->health) {
-        if (0.7f * (float)b->cfg->maxHealth <= b->health)
-            s->hitTimer = lbl_804D39F4;
-        else
-            s->hitTimer = lbl_804D39F8;
-    } else {
+    if (b->health < 0.4f * (float)b->cfg->maxHealth) {
         s->hitTimer = lbl_804D39FC;
+    } else {
+        if (b->health < 0.7f * (float)b->cfg->maxHealth)
+            s->hitTimer = lbl_804D39F8;
+        else
+            s->hitTimer = lbl_804D39F4;
     }
     return 1;
 }
@@ -1215,13 +1214,13 @@ int BossEnterMove(Boss* b) {
     int pick;
     s->type = 3;
     s->next = 0;
-    if (lbl_804DAEB0 * (float)b->cfg->maxHealth <= b->health) {
-        if (lbl_804DAEB4 * (float)b->cfg->maxHealth <= b->health)
-            pick = 0;
-        else
-            pick = 1;
-    } else {
+    if (b->health < lbl_804DAEB0 * (float)b->cfg->maxHealth) {
         pick = 2;
+    } else {
+        if (b->health < lbl_804DAEB4 * (float)b->cfg->maxHealth)
+            pick = 1;
+        else
+            pick = 0;
     }
     s->attackA = -1;
     BossPlayStateAnim(b, pick, false);
@@ -1237,27 +1236,27 @@ int BossEnterWalk(Boss* b) {
 }
 
 int BossEnterRun(Boss* b) {
-    if (b != NULL) {
-        BossState* s = b->state;
-        s->type = 1;
-        s->next = 1;
-        BossPlayStateAnim(b, 0, true);
-        return 1;
-    }
-    return 0;
+    BossState* s;
+    if (b == NULL)
+        return 0;
+    s = b->state;
+    s->type = 1;
+    s->next = 1;
+    BossPlayStateAnim(b, 0, true);
+    return 1;
 }
 
 int BossEnterIdleBase(Boss* b) {
-    if (b != NULL) {
-        BossState* s = b->state;
-        s->type = 0;
-        s->next = 0;
-        BossPlayStateAnim(b, 0, true);
-        s->fade = 0.0f;
-        fn_80037EC0(b->model, lbl_804D3AAC, 0, 0xFF, 0xFF, 0xFF, 0xFF);
-        return 1;
-    }
-    return 0;
+    BossState* s;
+    if (b == NULL)
+        return 0;
+    s = b->state;
+    s->type = 0;
+    s->next = 0;
+    BossPlayStateAnim(b, 0, true);
+    s->fade = 0.0f;
+    fn_80037EC0(b->model, lbl_804D3AAC, 0, 0xFF, 0xFF, 0xFF, 0xFF);
+    return 1;
 }
 
 // Rebuilds the boss's ring of orbiting effects (one set per heart segment).
@@ -1335,7 +1334,7 @@ void BossRefreshStates(Boss* b) {
     if (fn_8008E964(anim) == 0 && HasCondition(&b->flags270, 0xC) != 0)
         return;
     fn_801BE4B8(b);
-    fn_800913EC(dt, anim, delta);
+    fn_800913EC(anim, delta, dt);
     {
         int pose = fn_8003AA9C(model, (int)bone, 1);
         AnimApply(anim, (char*)bone, pose, b->skin);
