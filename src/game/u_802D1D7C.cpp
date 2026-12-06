@@ -32,7 +32,7 @@ struct BehInst;
 
 struct BehHooks {
     void* unk00[3];
-    int (*blocked)(BehInst* beh, BehHost* host, void* hit);  // 0x0C
+    int (*blocked)(const BehInst* beh, BehHost* host, void* hit);  // 0x0C
 };
 
 struct BehInst {
@@ -116,8 +116,8 @@ extern "C" void fn_802D1D7C(int on) {
     lbl_804D3CD4 = on;
 }
 
-extern "C" bool fn_802D1D84(void* behp, void* hostp) {
-    BehInst* beh = (BehInst*)behp;
+extern "C" bool fn_802D1D84(const void* behp, void* hostp) {
+    const BehInst* beh = (const BehInst*)behp;
     BehHost* host = (BehHost*)hostp;
     SweepCtx ctx;
     int box[6];
@@ -178,10 +178,14 @@ extern "C" bool fn_802D1D84(void* behp, void* hostp) {
             msg.vel.x = host->vel.x;
             msg.vel.y = host->vel.y;
             msg.vel.z = host->vel.z;
-            msg.pos = hit.pos;
+            msg.pos.x = hit.pos.x;
+            msg.pos.y = hit.pos.y;
+            msg.pos.z = hit.pos.z;
             msg.unk48 = hit.unk0C;
             msg.unk44 = hit.unk14;
-            msg.normal = hit.normal;
+            msg.normal.x = hit.normal.x;
+            msg.normal.y = hit.normal.y;
+            msg.normal.z = hit.normal.z;
             msg.unk40 = hit.unk18;
             msg.unk3C = hit.unk10;
             msg.obj = hit.obj;
@@ -206,7 +210,7 @@ extern "C" void fn_802D21C4(void* behp, void* hostp) {
 struct BehDesc {
     u32 hash;
     u32 unk04;
-    bool (*update)(void* beh, void* host);
+    bool (*update)(const void* beh, void* host);
     u32 unk0C;
     u32 unk10;
     u32 unk14;
