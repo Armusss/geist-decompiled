@@ -1131,14 +1131,14 @@ char* LevelFileName() {
         *dot = 0;
     }
     char* slash = strrchr(lbl_804A46B8, '/');
-    if (slash == 0) {
-        slash = strrchr(lbl_804A46B8, '\\');
-        if (slash == 0) {
-            return lbl_804A46B8;
-        }
+    if (slash != 0) {
         return slash + 1;
     }
-    return slash + 1;
+    slash = strrchr(lbl_804A46B8, '\\');
+    if (slash != 0) {
+        return slash + 1;
+    }
+    return lbl_804A46B8;
 }
 
 void LevelNameSet(const char* name) {
