@@ -219,3 +219,42 @@ with the real build (DOL SHA-1 holds after every commit).
 | EmitterResolveHandle, HostFleeEnterState, fn_80225CF8, GhostGunUpdate, SplineSlotAlloc, fn_8006B360, Cube fn_800059D0/fn_80005974/fn_80008BC8/C00, EffectTablesLoad, GeistA28A4DogFetchRetreat, PlayerUpdateHeldEffectDelta | | not reached |
 | u_80150300 HostTypeUpdateF | 65 -> 0 | **ported, match**: `HostState* s;` declared before `int slotIdx;` |
 | u_8009DE94 NeoAgentFindRecord | 750 -> 530 | not reached |
+
+### Porting pass 3 (sonnet-4, 2026-12-06, rows through the end of `results.tsv` at 192 lines; batch 1 complete)
+
+Each port verified with the real build (DOL SHA-1 holds, no function worse).
+
+| unit / function | score base -> best | outcome |
+|---|---|---|
+| u_802C30A4 BossEnterDie + Hurt/AttackA/AttackB/Stun/Idle/Walk/Move/Run/IdleBase/Death | 795 -> 515 | **ported, match** (not the permuter's idea): `fn_8008F230(anim, 0, float, flag)`, `fn_800913EC(anim, out, float)`, `fn_80090974(..., float)` take the float LAST in the prototype (args go in source order), `fn_8008F378(anim)` has no float; the shared inline `BossPlayStateAnim` rewritten to retail's shape (anim re-read, `Rand() % count`, `fn_8008E7D0(idx)`); `if (health < k * max)` branch order; `extern const float` for sdata2 constants; `if (b == NULL) return 0;` early return. 11 functions 75-85% -> 0 (BossEnterPhaseOut still 113 diffs: the list-erase loop) |
+| u_80248FC8 CordEnterLedge | 60 -> 0 | **ported, match**: `float roll` local |
+| u_80222D60 fn_80225CF8 | 425 -> 180 | **ported, match**: `extern const float gCamZero/gCamOne` |
+| u_80068004 fn_8006B360 | 1700 -> 1200 | **ported, match**: one clear loop plus six `((float*)s)[0x26..0x2B] = 0.0f` (the second loop was invented) |
+| u_8009DE94 NeoAgentFindRecord | 750 -> 530 | **ported, match**: counted loop `for (i = 0; i < n; i++)` with `record = base = lbl_804D47D4;` |
+| Cube fn_80005974 | 1390 -> 205 | **ported, match**: `for (i = 0; i < 4; i++) { if (p->button) return 1; p++; }` (CW unrolls to `lhzu`) |
+| Cube fn_800071CC | 560 -> 0 | **ported, match**: do not reassign x/y; `GXSetScissorBoxOffset(x * (r->x1 - r->x0) / 640, y * (...) / 448)` |
+| u_801EDE74 PlayerUpdateHeldEffectDelta | setup-failed | **ported, match**: the state callback takes `(PlayerObj*, int, float)` and is passed the function's own `arg`, `dt` (they stay in r4/f1) |
+| Msx fn_8016E910 | 40 -> 0 | **ported, match**: `long long value` (type fact; only changes register order) |
+| u_8023B96C RulesMsg | 855 -> 0 | **ported, match**: `int* src = list; void* dst = (void*)data[4]; memcpy(dst, src, ...)` |
+| u_802D4D18 RideHandleBehaviourMsg | 275 -> 0 | **ported, match**: the state calls use `(RideActor*)argp` |
+| u_80120D98 HazardSetFlag | 145 -> 0 | **ported, match**: declaration order `found, end, z, p` with `z = *p` |
+| u_8028009C fn_80283DC4 | 110 -> 0 | **ported, match**: `int i` (and `int field` before it) |
+| u_8003CC90 fn_8003E5B0 | 105 -> 10 | **ported, match**: `lbl_8040E054[i]` indexed loop |
+| u_80112308 GfxMarkPlayerLit | 320 -> 20 | **ported, match**: `if (v < 1.0f) {bit 0x19} else {bit 0x18}` |
+| u_800886C8 CopyState12Randomize | 160 -> 60 | **ported, match**: `rand` returns `int` (signed conversion `xoris`) |
+| u_80290C58 HostFleeEnterState | 515 -> 320 | partial 11 -> 8: `HostBehaviour::field2c` is float; constant load order and `li r4`/`addi r3` order remain |
+| u_800D32E8 EmitterResolveHandle | 170 -> 160 | no win (GC/2.0; copies of `out`/`arg` are coalesced away) |
+| u_800D32E8 EmitterDestroyAll | 280 -> 0 | not ported: offset/bank register swap; declaration orders, local banks and a combined step all fail |
+| u_802D439C GhostGunUpdate | 490 -> 415 | no win: moving `msg.actor` down worsens it (9 -> 14) |
+| u_80100EB0 SplineSlotAlloc | 220 -> 80 | no win (retail computes `slot*stride` before `slwi`; locals/orders do not change it) |
+| u_800F77F8 EffectTablesLoad | 65 -> 65 | no win |
+| Cube fn_800059D0 | 450 -> 140 | no win (permuter win is a `volatile`) |
+| Cube fn_800092CC, fn_800097F0 | 1090 -> 10 | no win: retail keeps `&lbl_803CFF80` in r31; nonsense win (`new_var++; new_var--`) |
+| Cube fn_80008BC8, fn_8000D024, fn_8000D054, FatalError | | data: string literals share one pool (`lbl+0x14AC`) |
+| Cube FileFlushBuffer, fn_800070C0/E0/18 | setup-failed | 2-4 diffs, `cmplwi` before the `stw` of the args; not solved |
+| u_801E47D0 fn_801E47F0 | 100 -> 100 | nonsense: matches only with a redundant re-test `if (x != 0) { if (x == 0) return; if (y == 0) return; }` |
+| u_801A28A4 GeistA28A4DogFetchRetreat | 250 -> 250 | no win (actor/state register swap) |
+| u_80150300 HostTypeEnter0B | 275 -> 10 | no win (a/id register swap; the win is `& 0xFFFFFFFFFFFFFFFFu`) |
+| u_8027D3EC WhiteOutShutdown | 80 -> 20 | no win (obj/i register swap; decl orders and types fail) |
+| u_800886C8 CopyState17Randomize | 1170 -> 565 | partial: the `rand` fix removes the float diffs; the paired-word copy (pairs 0/1, 5/6, 7/8, 9/10) is not reproduced by a 17-word struct copy (53) |
+| remaining rows 141-192 | | not reached |
