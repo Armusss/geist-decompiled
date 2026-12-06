@@ -31,7 +31,7 @@ struct StreamEntry;
 // Disc streaming slot (0x18 bytes).
 struct TexSlot {
     int tex;            // 0x00
-    int pending;        // 0x04
+    u32 pending;        // 0x04
     u16 state;          // 0x08: 0 free, 1 queued, 2 requested, 3 releasing
     short pad0A;
     int pad0C;
@@ -157,13 +157,13 @@ void TextureFlushReleases() {
         for (int i = 0; i < lbl_804D413C; i++) {
             TexSlot* s = &lbl_804D4138[i];
             if (s->state == 3) {
-                if (s->pending == 0) {
-                    lbl_804D4144 = 1;
-                } else {
+                if (s->pending != 0) {
                     s->state = 0;
                     StreamFree((void*)s->pending);
                     s->tex = 0;
                     s->pending = 0;
+                } else {
+                    lbl_804D4144 = 1;
                 }
             }
         }
