@@ -257,4 +257,43 @@ Each port verified with the real build (DOL SHA-1 holds, no function worse).
 | u_80150300 HostTypeEnter0B | 275 -> 10 | no win (a/id register swap; the win is `& 0xFFFFFFFFFFFFFFFFu`) |
 | u_8027D3EC WhiteOutShutdown | 80 -> 20 | no win (obj/i register swap; decl orders and types fail) |
 | u_800886C8 CopyState17Randomize | 1170 -> 565 | partial: the `rand` fix removes the float diffs; the paired-word copy (pairs 0/1, 5/6, 7/8, 9/10) is not reproduced by a 17-word struct copy (53) |
-| remaining rows 141-192 | | not reached |
+| remaining rows 141-192 | | done in pass 4 |
+
+### Porting pass 4 (sonnet-4, 2026-12-06, rows 141-192 of `results.tsv`)
+
+Each port verified with the real build (DOL SHA-1 holds, no function worse).
+
+| unit / function | score base -> best | outcome |
+|---|---|---|
+| u_800F77F8 fn_800F8A30 | 530 -> 0 | **ported, match**: `(e - gEmitters) & 0xFFFFFF` (pointer difference of 16-byte `Emitter`, signed divide) instead of a shifted int difference |
+| u_80015B64 ViewFrustumBoxTest | 1010 -> 0 | **ported, match**: `diff = a \| b; diff \|= c; diff \|= d; ...` compound chain instead of one expression |
+| u_8029E714 LevelFileName | 590 -> 0 | **ported, match**: positive early returns (`if (slash != 0) return slash + 1;` twice, then `return buf`) |
+| u_80068004 PlayerStateValue | 1245 -> 0 | **ported, match**: a `switch (state)` with the cases written in retail's block order 15, 12, 14, 13 |
+| u_800886C8 RunActiveStackEntry | 655 -> 0 | **ported, match**: the argument `void* arg = lbl_804415B8[idx]` is loaded with the callback, `if (callback != 0) { time += dt; return callback(arg); } return 0;` |
+| u_80068004 ActorRepel | 395 -> 0 | **ported, match**: `RepelPush(..., &pos, (int)other)` (retail passes `other` as the probe-ignore argument, the permuter's `self = other` was the same fact) |
+| u_8025ECF8 ShellCrabFree | 100 -> 0 | **ported, match**: `delete b->name;` without the extra `if (b->name != 0)` (delete already null-checks) |
+| u_8028009C fn_802810BC | 320 -> 0 | **ported, match**: positive nested ifs `if (idx != -1) { if (bits != NULL) return BitTest(...); } return 0;` |
+| u_801EA880 TextSetOrigin | 395 -> 0 | **ported, match**: pass-2 shape `*p++ = 7; cursor = p; q = p + 1; *p = mode; cursor = q; r = q + 2; *q = x; ...` |
+| u_802C01E8 fn_802C2D5C, fn_802C2E5C | 305 -> 0 | **ported, match**: the alpha argument of `DrawWorldQuadFlipped` is the float expression without the `(int)` cast (implicit float to `u8` conversion has no `clrlwi`), and the loop is `i != 32` |
+| u_802AE27C BehParamsUpdate | 500 -> 2 | partial 18 -> 2: `if (HasCondition && ctx == magic) { next = update } else { GhostActorFrameUpdate; next = state }`; only the first `HasCondition` call has `li r4,9` before `addi r3` (declaration order, `a`/`actorPtr` copies do not change it) |
+| u_800D32E8 EmitterAttach | 270 -> 6 | partial 15 -> 6: the name hash is an inline `StrHashKey` with the shared `toupper` inline (as in NoBot.cpp); `p` and the `__upper_map` pointer swap registers |
+| u_80120D98 HazardTrackStateInit | 565 -> 3 | partial 6 -> 3: `float speed = lbl_804D785C;` loaded after `self->update` and `RangeResetPending(owner->pad270)` (the condition block is the owner's); retail loads the second constant after the `self->list` store |
+| u_8011818C HandleItemDropEvent | 280 -> 10 | partial 14 -> 10: `Msg400` padded to 0x20 bytes (moves the int-to-float temp to retail's slot) and `if (target == -1) return 1; return 0;` (not `return a == b`, which adds a `clrlwi`); the float constants still load in a different order |
+| u_8027D3EC ActorCreateEffects | 470 -> 7 | partial 15 -> 7: `extern const f32 lbl_804DA3C0;` (const zero); only the f1/f2 assignment of two later constants differs |
+| u_800FDDE4 HudNotifyCheck | 90 -> 12 | partial 18 -> 12: the two query blocks are one inline `HudQueryResult(arg, hash)` (fn_800FD6EC call inside); the found0/found1 registers still swap |
+| u_800FDDE4 HudDrawSlotMessages | 1020 -> 7 | partial 20 -> 7: `extern const float lbl_804D7518/7500`, the 0.0 compare uses the extern directly (no `zero` local), `float t = e->timer;` once; only `a` (f0 vs f1) differs |
+| u_800A6F18 ZoneCastVertical, ZoneCastVerticalColor | 900 -> 10 | partial 16 -> 10: position read as `z = pos[2]; y = pos[1]; x = pos[0];` (retail order) and stored from the locals; the else branch keeps `pos[2] - 0x8000`; x/y/z register numbering still differs |
+| u_801EA880 TextSetColor | 405 -> 3 | partial 19 -> 3: chain `p`, `q1 = p + 1`, ... `q4`; retail computes the last `+1` into r3 after the `stb` (a register-reuse difference) |
+| u_8009DE94 fn_800A039C | 905 -> 8 | partial 20 -> 8: `float s = sc[0];` read once; retail computes all three products before the stores |
+| u_8009DE94 NeoAgentIsCurrent | 695 -> 5 | partial 14 -> 5: `if (cursor == slot) return 1; return 0;` (retail branches, `return a == b` gives `cntlzw`); retail also loads `lbl_804D47D0` before the cursor |
+| u_800BAA14 NavItemMsg | 1560 -> 210 | nonsense: retail keeps three dead tests (`out`, `gItems`, `msg == 0xC00`, all returning 0); the compiler removes them in every plausible form, and the early-return form gets a `subfic/nor/andc` boolean tail. Not ported |
+| u_802A9824 AllyEnterFollow, u_801AADA8 FSHSVEFollowCheckTarget | 270 -> 185 / 260 -> 260 | nonsense: retail keeps the actor parameter in r31 (above the `kind`/`beh` locals); the permuter does it with a first-declared local copy `target = a`, which does nothing in the real build (copy coalesced) |
+| u_80022B10 BitsetToIndices | 140 -> 85 | no win: all six declaration orders of the locals score 16 or worse; the win is an inline `(n + 31) / 32` helper |
+| u_800265C8 LightsSort | 120 -> 95 | no win: declaration orders, `key` before `x`, `while` form, `n - 1` bound all score 16-18; the win adds a dead `if (1)` |
+| Cube fn_80005CEC | 1260 -> 305 | nonsense: retail keeps the `lbl_803CFEE0` address in r31 across the memsets; the permuter reaches it with `if (!p && !p && !p)` |
+| u_80015B64 ModelBoneNodeChain | 55 -> 55 | no win: explicit second pointer over `table` and declaration orders (8 -> 74+) |
+| u_80100EB0 ItemColorDrawQuad, ItemColorDrawQuadRange | 80 -> 80 | no win: retail puts the int-to-float temp of `(start + count)` in the first stack slot; computing it first, in a local or before `fn_8013AC68` does not move it |
+| u_8006C604 PlayerInitGhostFx | 110 -> 110 | data: the two string literals come from a larger pool (`lbl+1174`, `lbl+1191`) and the second store goes through an `addi r4,r13` base |
+| u_801F7F48 CrouchLoadColors | 825 -> 735 | data: `sCrouchRgb*` / `gCrouchColors*` placement (`lbzu` base, SDA stores); no source change |
+| u_801EA880 TextSetPosition (pass 2 leftover) | | unchanged (8 diffs, `p` in r7) |
+| Msx fn_8016E270, u_8000F2F0 fn_8000F2F0, u_8003CC90 fn_8003CE8C, u_800886C8 CopyState17Scaled, u_8027D3EC WhiteOutShutdown | | not reached / size differs (0x9c vs 0xa4, 0x64 vs 0x60) |
