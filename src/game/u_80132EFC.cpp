@@ -43,13 +43,16 @@ void HudMessagePush(int player, const char* text, float a, float b, float c, flo
 void ModelLoadBlockA(int* dst);
 char* ModelAnimate(int model, char* name, int flag);
 
+// One level of detail: the model part to use (-1: unchanged) while the camera is closer than range.
+struct ActorLod {
+    int part;
+    int range;
+};
+
 struct ActorInfo {
     int unk0;
     int unk4;
-    int near;  // 0x08: model part used when the camera is near (-1: unchanged)
-    int nearRange;  // 0x0C
-    int far;  // 0x10
-    int farRange;  // 0x14
+    ActorLod lod[2];  // 0x08: model part by camera distance, nearest first
     int emitter;  // 0x18: emitter hash of the powerup
     int kind;  // 0x1C
     int unk20;
@@ -155,55 +158,114 @@ void TimedPowerupUpdate(Actor* a, float dt) {
 }
 
 
-int TimedPowerupMsg(Actor* a, int msg, void* data, int arg) {
-    PowerupMsg* m = (PowerupMsg*)data;
+// Message 0x405 (touched): give the toucher as many units as it has room for and start the timer.
+inline void PowerupGive(PowerupMsg* m, Actor* self) {
     Actor* other = m->other;
-    Actor* self = m->actor;
+    GiveMsg q;
+    GiveMsg give;
 
-    switch (msg) {
-    case 0x405: {
-        GiveMsg give;
-        GiveMsg q;
+    q.actor = other;
+    if (other != 0 && other->handler(0x6705, &q)) {
+        ActorInfo* info = (ActorInfo*)self->info;
+        int emitter = info->emitter;
+        int have = fn_800F7C64(q.one, emitter);
+        GrabMsg g;
+        int room;
 
-        q.actor = other;
-        if (other != 0 && other->handler(0x6705, &q)) {
-            ActorInfo* info = (ActorInfo*)self->info;
-            int emitter = info->emitter;
-            int have = fn_800F7C64(q.one, emitter);
-            GrabMsg g;
-            int room;
+        memset(&g, 0, 0x2C);
+        g.other = other;
+        g.emitter = emitter;
+        room = (int)fn_800F7920(Fn800F8A98(emitter), 0xB7EA3D94) - have;
+        g.amount = room;
+        g.x = self->place.pos.x;
+        g.y = self->place.pos.y;
+        g.z = self->place.pos.z;
+        if (room > 0) {
+            if (other->handler(0x1501, &g)) {
+                give.actor = self;
+                give.one = 0;
+                self->handler(0xC00, &give);
+                if (!OwnerIsFollowing(other)) {
+                    int idx = fn_800F7994(Fn800F8A98(emitter), 0xD46B48CB);
 
-            memset(&g, 0, 0x2C);
-            g.other = other;
-            g.emitter = emitter;
-            room = (int)fn_800F7920(Fn800F8A98(emitter), 0xB7EA3D94) - have;
-            g.amount = room;
-            g.x = self->place.pos.x;
-            g.y = self->place.pos.y;
-            g.z = self->place.pos.z;
-            if (room > 0) {
-                if (other->handler(0x1501, &g)) {
-                    give.actor = self;
-                    give.one = 0;
-                    self->handler(0xC00, &give);
-                    if (!OwnerIsFollowing(other)) {
-                        int idx = fn_800F7994(Fn800F8A98(emitter), 0xD46B48CB);
-
-                        if (idx >= 0) {
-                            HudMessagePush(HandleToPlayer(other->handle), StrGetIndexSkip(idx), 1.0f, 1.0f, 1.0f, 24.0f);
-                        }
+                    if (idx >= 0) {
+                        HudMessagePush(HandleToPlayer(other->handle), StrGetIndexSkip(idx), 1.0f, 1.0f, 1.0f, 24.0f);
                     }
-                    info = (ActorInfo*)self->info;
-                    if (info->mode == 0x6C345908) {
-                        self->data = (void*)(int)(1000.0f * info->duration);
-                    }
-                } else {
-                    m->fail = 0;
+                }
+                info = (ActorInfo*)self->info;
+                if (info->mode == 0x6C345908) {
+                    self->data = (void*)(int)(1000.0f * info->duration);
+                }
+            } else {
+                m->fail = 0;
+            }
+        }
+    }
+}
+
+// Message 0 (scan): outline the powerup with the model part picked by camera distance.
+inline void PowerupScan(PowerupMsg* m) {
+    Actor* other = m->actor;
+
+    if ((lbl_8039B780.owner == -1 || lbl_8039B780.owner == (int)(other->handle & 0xFFFFFF)) && !(other->flags & 0x02000000)) {
+        ActorInfo* info = (ActorInfo*)other->info;
+        int skin;
+        int part = ((ActorInfo*)other->def)->kind;
+        int model;
+        ModelBlock blk;
+
+        if (info != 0) {
+            CamInfo* cam = (CamInfo*)fn_800C6448();
+            Vec3 v;
+            Vec3 p;
+            float dist;
+            int i;
+
+            v.x = cam->pos.x;
+            v.y = cam->pos.y;
+            v.z = cam->pos.z;
+            p.x = other->place.pos.x;
+            p.y = other->place.pos.y;
+            p.z = other->place.pos.z;
+            v.x -= p.x;
+            v.y -= p.y;
+            v.z -= p.z;
+            dist = fn_800E1020(&v);
+            for (i = 0; i < 2; i++) {
+                ActorLod* lod = &((ActorInfo*)other->info)->lod[i];
+
+                if (lod->part != -1) {
+                    part = lod->part;
+                }
+                if (dist < (float)lod->range) {
+                    break;
                 }
             }
         }
-        return 0;
+        model = fn_800390D8(other->model, part);
+        skin = fn_8003A1F0(model, other->bones, ModelAnimate(other->model, 0, 0));
+        ModelLoadBlockA((int*)&blk);
+        blk.col[0] = 0xFF;
+        blk.col[1] = 0;
+        blk.col[2] = 0;
+        blk.col[3] = 0xFF;
+        blk.col[4] = 0;
+        blk.col[5] = 0;
+        blk.col[6] = 0xFF;
+        blk.col[7] = 0xFF;
+        fn_8003F15C(model, skin, other->boneCount, &m->fail, (int*)&blk, other->scanRange);
+        other->flags &= ~0x08000000;
     }
+}
+
+int TimedPowerupMsg(Actor* a, int msg, void* data, int arg) {
+    PowerupMsg* m = (PowerupMsg*)data;
+    Actor* self = m->actor;
+
+    switch (msg) {
+    case 0x405:
+        PowerupGive(m, self);
+        return 0;
     case 0: {
         Actor* player = GetPlayer();
 
@@ -213,56 +275,7 @@ int TimedPowerupMsg(Actor* a, int msg, void* data, int arg) {
         if (((ActorInfo*)self->info)->kind == 0x40A726F && PlayerInHost(player)) {
             return 1;
         }
-        other = m->actor;
-        if ((lbl_8039B780.owner == -1 || lbl_8039B780.owner == (int)(other->handle & 0xFFFFFF)) && !(other->flags & 0x02000000)) {
-            ActorInfo* info = (ActorInfo*)other->info;
-            int part = ((ActorInfo*)other->def)->kind;
-            int model;
-            int skin;
-            ModelBlock blk;
-
-            if (info != 0) {
-                CamInfo* cam = (CamInfo*)fn_800C6448();
-                Vec3 v;
-                float dist;
-
-                v.x = cam->pos.x;
-                v.y = cam->pos.y;
-                v.z = cam->pos.z;
-                float px = other->place.pos.x;
-                float py = other->place.pos.y;
-                float pz = other->place.pos.z;
-                v.x -= px;
-                v.y -= py;
-                v.z -= pz;
-                dist = fn_800E1020(&v);
-                info = (ActorInfo*)other->info;
-                if (info->near != -1) {
-                    part = info->near;
-                }
-                if (!(dist < (float)info->nearRange)) {
-                    info = (ActorInfo*)other->info;
-                    if (info->far != -1) {
-                        part = info->far;
-                    }
-                    if (dist < (float)info->farRange) {
-                    }
-                }
-            }
-            model = fn_800390D8(other->model, part);
-            skin = fn_8003A1F0(model, other->bones, ModelAnimate(other->model, 0, 0));
-            ModelLoadBlockA((int*)&blk);
-            blk.col[0] = 0xFF;
-            blk.col[1] = 0;
-            blk.col[2] = 0;
-            blk.col[3] = 0xFF;
-            blk.col[4] = 0;
-            blk.col[5] = 0;
-            blk.col[6] = 0xFF;
-            blk.col[7] = 0xFF;
-            fn_8003F15C(model, skin, other->boneCount, &m->fail, (int*)&blk, other->scanRange);
-            other->flags &= ~0x08000000;
-        }
+        PowerupScan(m);
     }
     default:
         return ActorDefaultMsg(a, msg, data, arg);
