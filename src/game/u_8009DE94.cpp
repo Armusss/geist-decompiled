@@ -2691,19 +2691,17 @@ bool NeoAgentIsCurrentSlot(int agent)
 // record or null when the key is not registered.
 unsigned char* NeoAgentFindRecord(void* key)
 {
-    unsigned char* record = lbl_804D47D4;
-    int i = 0;
-    int count = lbl_804D47CC;
+    unsigned char* record;
+    unsigned char* base;
+    int i;
 
-    if (0 < count) {
-        do {
-            if (key == *(void**)record) {
-                return lbl_804D47D4 + i * 0x178;
-            }
-            count--;
-            record += 0x178;
-            i++;
-        } while (count != 0);
+    record = base = lbl_804D47D4;
+
+    for (i = 0; i < lbl_804D47CC; i++) {
+        if (key == *(void**)record) {
+            return base + i * 0x178;
+        }
+        record += 0x178;
     }
     return 0;
 }
