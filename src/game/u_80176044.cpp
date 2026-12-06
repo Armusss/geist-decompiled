@@ -1197,80 +1197,72 @@ extern "C" void fn_80027690(int effect);
 // chosen bone of the owner's model, with a random lifetime and a randomised
 // colour/parameter vector. Finally asks the owner whether the behaviour should
 // keep running and moves the block's state counter from the reply.
-void GunFxSpawnUpdate80177A2C(Owner* ownerArg, void* p) {
-    GunFxOwner80177A2C* owner = (GunFxOwner80177A2C*)ownerArg;
-    GunFxBeh80177A2C* beh;
-    GunFxBlock80177A2C* block;
-    Vec3 pos;
-    float params[4];
-    Mtx34 mtx;
-    int bone;
-    int delay;
+void GunFxSpawnUpdate80177A2C(void* ownerArg, void* p) {
+    if (p) {
+        GunFxOwner80177A2C* owner = (GunFxOwner80177A2C*)ownerArg;
+        GunFxBeh80177A2C* beh = (GunFxBeh80177A2C*)p;
+        GunFxBlock80177A2C* block = beh->block;
+        int delay;
+        float params[4];
+        Vec3 pos;
 
-    if (p == 0) {
-        return;
-    }
-    Beh* behArg = (Beh*)p;
-    beh = (GunFxBeh80177A2C*)behArg;
-    block = beh->block;
-    BehUpdate(ownerArg, behArg);
-    Fn8016295C(ownerArg, behArg);
-    if ((block->flags & 1) == 0) {
-        return;
-    }
-    if (fn_800BA7FC(0x29) == 0 && (block->flags & 0x100) == 0) {
-        bone = ModelFindBone(owner->model, owner->boneA);
-        if (bone == -1) {
-            bone = ModelFindBone(owner->model, owner->boneB);
-        }
-        if (bone != -1) {
-            Mtx34* mats = (Mtx34*)fn_8003A3F0(
-                owner->model, owner->anim, ModelAnimate(owner->model, 0, 0));
-            ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
-            pos.x = mtx.trans[0];
-            pos.y = mtx.trans[1];
-            pos.z = mtx.trans[2];
-        } else {
-            pos.x = owner->pos.x;
-            pos.y = owner->pos.y;
-            pos.z = owner->pos.z;
-        }
-        delay = (int)(250.0f *
-                          ((float)(unsigned)rand() / 32767.0f) +
-                      800.0f);
-        params[0] = 1.0f;
-        params[1] = 0.3f *
-                        ((float)(unsigned)rand() / 32767.0f) +
-                    0.3f;
-        params[2] = 0.0f;
-        params[3] = 1.0f;
-        if (block->effect == -1) {
-            block->effect = fn_80027A58(1, &pos, params, delay, 9);
-            beh->flags |= 0x100000;
-        } else {
-            fn_800277B0(block->effect, &owner->pos, params, &delay);
-            beh->flags &= ~0x100000;
-            fn_80027690(block->effect);
-            block->effect = -1;
-            block->flags |= 0x100;
-        }
-    }
-    if ((block->flags & 0x10) != 0) {
-        int result = Fn800F7DEC(owner->field8EC, owner->field8F0, 0x20ee36,
-                                OwnerId(ownerArg), 0);
-        switch (result) {
-        case 0xc0becf7e:
-            block->next = 6;
-            break;
-        case 0x04a3e183:
-            if ((beh->flags & 4) == 0) {
-                block->next = 0;
+        BehUpdate((Owner*)owner, (Beh*)beh);
+        Fn8016295C((Owner*)owner, (Beh*)beh);
+        if ((block->flags & 1) != 0) {
+            if (fn_800BA7FC(0x29) == 0 && (block->flags & 0x100) == 0) {
+                int bone = ModelFindBone(owner->model, owner->boneA);
+                if (bone == -1) {
+                    bone = ModelFindBone(owner->model, owner->boneB);
+                }
+                if (bone != -1) {
+                    Mtx34* mats = (Mtx34*)fn_8003A3F0(
+                        owner->model, owner->anim, ModelAnimate(owner->model, 0, 0));
+                    Mtx34 mtx;
+                    ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
+                    pos.x = mtx.trans[0];
+                    pos.y = mtx.trans[1];
+                    pos.z = mtx.trans[2];
+                } else {
+                    pos.x = owner->pos.x;
+                    pos.y = owner->pos.y;
+                    pos.z = owner->pos.z;
+                }
+                float t = (float)rand() / 32767.0f;
+                delay = (int)(250.0f * t + 800.0f);
+                float r = (float)rand() / 32767.0f;
+                params[0] = 1.0f;
+                params[1] = 0.3f * r + 0.3f;
+                params[2] = 0.0f;
+                params[3] = 1.0f;
+                if (block->effect == -1) {
+                    block->effect = fn_80027A58(1, &pos, params, delay, 9);
+                    beh->flags |= 0x100000;
+                } else {
+                    fn_800277B0(block->effect, &owner->pos, params, &delay);
+                    beh->flags &= ~0x100000;
+                    fn_80027690(block->effect);
+                    block->effect = -1;
+                    block->flags |= 0x100;
+                }
             }
-            break;
-        case 0x3da260f7:
-            break;
-        case 0x11d2c025:
-            break;
+            if ((block->flags & 0x10) != 0) {
+                int result = Fn800F7DEC(owner->field8EC, owner->field8F0, 0x20ee36,
+                                        OwnerId((Owner*)owner), 0);
+                switch (result) {
+                case 0xc0becf7e:
+                    block->next = 6;
+                    break;
+                case 0x04a3e183:
+                    if ((beh->flags & 4) == 0) {
+                        block->next = 0;
+                    }
+                    break;
+                case 0x3da260f7:
+                    break;
+                case 0x11d2c025:
+                    break;
+                }
+            }
         }
     }
 }
@@ -1683,79 +1675,73 @@ void GunFlagStateClear80178554(void* owner, void* beh) {
 // an effect at the chosen bone of the owner's model with a randomised lifetime
 // and parameter vector; finally asks the owner whether the behaviour should keep
 // running and moves the block's state counter from the reply.
-void GunFxSpawnState80178580(Owner* ownerArg, void* p) {
-    GunFxOwner80177A2C* owner = (GunFxOwner80177A2C*)ownerArg;
-    GunFxBeh80177A2C* beh;
-    GunFxBlock80177A2C* block;
-    Vec3 pos;
-    float params[4];
-    Mtx34 mtx;
-    int bone;
-    int delay;
-    int result;
+void GunFxSpawnState80178580(void* ownerArg, void* p) {
+    if (p) {
+        GunFxOwner80177A2C* owner = (GunFxOwner80177A2C*)ownerArg;
+        GunFxBeh80177A2C* beh = (GunFxBeh80177A2C*)p;
+        GunFxBlock80177A2C* block = beh->block;
+        int delay;
+        float params[4];
+        Vec3 pos;
+        int result;
 
-    if (p == 0) {
-        return;
-    }
-    Beh* behArg = (Beh*)p;
-    beh = (GunFxBeh80177A2C*)behArg;
-    block = beh->block;
-    BehUpdate(ownerArg, behArg);
-    Fn8016295C(ownerArg, behArg);
-    if ((block->flags & 1) == 0) {
-        return;
-    }
-    if (fn_800BA7FC(0x29) == 0 && (block->flags & 0x100) == 0) {
-        bone = ModelFindBone(owner->model, owner->boneA);
-        if (bone == -1) {
-            bone = ModelFindBone(owner->model, owner->boneB);
-        }
-        if (bone != -1) {
-            Mtx34* mats = (Mtx34*)fn_8003A3F0(
-                owner->model, owner->anim, ModelAnimate(owner->model, 0, 0));
-            ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
-            pos.x = mtx.trans[0];
-            pos.y = mtx.trans[1];
-            pos.z = mtx.trans[2];
-        } else {
-            pos.x = owner->pos.x;
-            pos.y = owner->pos.y;
-            pos.z = owner->pos.z;
-        }
-        delay = (int)(250.0f *
-                          ((float)(unsigned)rand() / 32767.0f) +
-                      800.0f);
-        params[0] = 1.0f;
-        params[1] = 0.3f *
-                        ((float)(unsigned)rand() / 32767.0f) +
-                    0.3f;
-        params[2] = 0.0f;
-        params[3] = 1.0f;
-        if (block->effect == -1) {
-            block->effect = fn_80027A58(1, &pos, params, delay, 9);
-            beh->flags |= 0x100000;
-        } else {
-            fn_800277B0(block->effect, &owner->pos, params, &delay);
-            beh->flags &= ~0x100000;
-            fn_80027690(block->effect);
-            block->effect = -1;
-            block->flags |= 0x100;
-        }
-    }
-    if ((block->flags & 0x10) != 0) {
-        result = Fn800F7DEC(owner->field8EC, owner->field8F0, 0xf829db93,
-                            OwnerId(ownerArg), 0);
-        switch (result) {
-        case 0xc0becf7e:
-            block->next = 7;
-            break;
-        case 0x04a3e183:
-            if ((beh->flags & 8) == 0) {
-                block->next = 0;
+        BehUpdate((Owner*)owner, (Beh*)beh);
+        Fn8016295C((Owner*)owner, (Beh*)beh);
+        if ((block->flags & 1) != 0) {
+            if (fn_800BA7FC(0x29) == 0 && (block->flags & 0x100) == 0) {
+                int bone = ModelFindBone(owner->model, owner->boneA);
+                if (bone == -1) {
+                    bone = ModelFindBone(owner->model, owner->boneB);
+                }
+                if (bone != -1) {
+                    Mtx34* mats = (Mtx34*)fn_8003A3F0(
+                        owner->model, owner->anim, ModelAnimate(owner->model, 0, 0));
+                    Mtx34 mtx;
+                    ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
+                    pos.x = mtx.trans[0];
+                    pos.y = mtx.trans[1];
+                    pos.z = mtx.trans[2];
+                } else {
+                    pos.x = owner->pos.x;
+                    pos.y = owner->pos.y;
+                    pos.z = owner->pos.z;
+                }
+                float t = (float)rand() / 32767.0f;
+                delay = (int)(250.0f * t + 800.0f);
+                float r = (float)rand() / 32767.0f;
+                params[0] = 1.0f;
+                params[1] = 0.3f * r + 0.3f;
+                params[2] = 0.0f;
+                params[3] = 1.0f;
+                if (block->effect == -1) {
+                    block->effect = fn_80027A58(1, &pos, params, delay, 9);
+                    beh->flags |= 0x100000;
+                } else {
+                    fn_800277B0(block->effect, &pos, params, &delay);
+                    beh->flags &= ~0x100000;
+                    fn_80027690(block->effect);
+                    block->effect = -1;
+                    block->flags |= 0x100;
+                }
             }
-            break;
-        case 0x11d2c025:
-            break;
+            if ((block->flags & 0x10) != 0) {
+                result = Fn800F7DEC(owner->field8EC, owner->field8F0, 0xf829db93,
+                                    OwnerId((Owner*)owner), 0);
+                switch (result) {
+                case 0xc0becf7e:
+                    block->next = 7;
+                    break;
+                case 0x04a3e183:
+                    if ((beh->flags & 8) == 0) {
+                        block->next = 0;
+                    }
+                    break;
+                case 0x3da260f7:
+                    break;
+                case 0x11d2c025:
+                    break;
+                }
+            }
         }
     }
 }
@@ -1763,79 +1749,73 @@ void GunFxSpawnState80178580(Owner* ownerArg, void* p) {
 // Name is a guess: effect-spawn behaviour update variant used by the second
 // behaviour table (address 0x8017883C). Same body as fn_80178580 but queries the
 // owner with 0x20ee36 and moves to state 6 (address 0x8017883C).
-void GunFxSpawnState8017883C(Owner* ownerArg, void* p) {
-    GunFxOwner80177A2C* owner = (GunFxOwner80177A2C*)ownerArg;
-    GunFxBeh80177A2C* beh;
-    GunFxBlock80177A2C* block;
-    Vec3 pos;
-    float params[4];
-    Mtx34 mtx;
-    int bone;
-    int delay;
-    int result;
+void GunFxSpawnState8017883C(void* ownerArg, void* p) {
+    if (p) {
+        GunFxOwner80177A2C* owner = (GunFxOwner80177A2C*)ownerArg;
+        GunFxBeh80177A2C* beh = (GunFxBeh80177A2C*)p;
+        GunFxBlock80177A2C* block = beh->block;
+        int delay;
+        float params[4];
+        Vec3 pos;
+        int result;
 
-    if (p == 0) {
-        return;
-    }
-    Beh* behArg = (Beh*)p;
-    beh = (GunFxBeh80177A2C*)behArg;
-    block = beh->block;
-    BehUpdate(ownerArg, behArg);
-    Fn8016295C(ownerArg, behArg);
-    if ((block->flags & 1) == 0) {
-        return;
-    }
-    if (fn_800BA7FC(0x29) == 0 && (block->flags & 0x100) == 0) {
-        bone = ModelFindBone(owner->model, owner->boneA);
-        if (bone == -1) {
-            bone = ModelFindBone(owner->model, owner->boneB);
-        }
-        if (bone != -1) {
-            Mtx34* mats = (Mtx34*)fn_8003A3F0(
-                owner->model, owner->anim, ModelAnimate(owner->model, 0, 0));
-            ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
-            pos.x = mtx.trans[0];
-            pos.y = mtx.trans[1];
-            pos.z = mtx.trans[2];
-        } else {
-            pos.x = owner->pos.x;
-            pos.y = owner->pos.y;
-            pos.z = owner->pos.z;
-        }
-        delay = (int)(250.0f *
-                          ((float)(unsigned)rand() / 32767.0f) +
-                      800.0f);
-        params[0] = 1.0f;
-        params[1] = 0.3f *
-                        ((float)(unsigned)rand() / 32767.0f) +
-                    0.3f;
-        params[2] = 0.0f;
-        params[3] = 1.0f;
-        if (block->effect == -1) {
-            block->effect = fn_80027A58(1, &pos, params, delay, 9);
-            beh->flags |= 0x100000;
-        } else {
-            fn_800277B0(block->effect, &owner->pos, params, &delay);
-            beh->flags &= ~0x100000;
-            fn_80027690(block->effect);
-            block->effect = -1;
-            block->flags |= 0x100;
-        }
-    }
-    if ((block->flags & 0x10) != 0) {
-        result = Fn800F7DEC(owner->field8EC, owner->field8F0, 0x20ee36,
-                            OwnerId(ownerArg), 0);
-        switch (result) {
-        case 0xc0becf7e:
-            block->next = 6;
-            break;
-        case 0x04a3e183:
-            if ((beh->flags & 4) == 0) {
-                block->next = 0;
+        BehUpdate((Owner*)owner, (Beh*)beh);
+        Fn8016295C((Owner*)owner, (Beh*)beh);
+        if ((block->flags & 1) != 0) {
+            if (fn_800BA7FC(0x29) == 0 && (block->flags & 0x100) == 0) {
+                int bone = ModelFindBone(owner->model, owner->boneA);
+                if (bone == -1) {
+                    bone = ModelFindBone(owner->model, owner->boneB);
+                }
+                if (bone != -1) {
+                    Mtx34* mats = (Mtx34*)fn_8003A3F0(
+                        owner->model, owner->anim, ModelAnimate(owner->model, 0, 0));
+                    Mtx34 mtx;
+                    ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
+                    pos.x = mtx.trans[0];
+                    pos.y = mtx.trans[1];
+                    pos.z = mtx.trans[2];
+                } else {
+                    pos.x = owner->pos.x;
+                    pos.y = owner->pos.y;
+                    pos.z = owner->pos.z;
+                }
+                float t = (float)rand() / 32767.0f;
+                delay = (int)(250.0f * t + 800.0f);
+                float r = (float)rand() / 32767.0f;
+                params[0] = 1.0f;
+                params[1] = 0.3f * r + 0.3f;
+                params[2] = 0.0f;
+                params[3] = 1.0f;
+                if (block->effect == -1) {
+                    block->effect = fn_80027A58(1, &pos, params, delay, 9);
+                    beh->flags |= 0x100000;
+                } else {
+                    fn_800277B0(block->effect, &pos, params, &delay);
+                    beh->flags &= ~0x100000;
+                    fn_80027690(block->effect);
+                    block->effect = -1;
+                    block->flags |= 0x100;
+                }
             }
-            break;
-        case 0x11d2c025:
-            break;
+            if ((block->flags & 0x10) != 0) {
+                result = Fn800F7DEC(owner->field8EC, owner->field8F0, 0x20ee36,
+                                    OwnerId((Owner*)owner), 0);
+                switch (result) {
+                case 0xc0becf7e:
+                    block->next = 6;
+                    break;
+                case 0x04a3e183:
+                    if ((beh->flags & 4) == 0) {
+                        block->next = 0;
+                    }
+                    break;
+                case 0x3da260f7:
+                    break;
+                case 0x11d2c025:
+                    break;
+                }
+            }
         }
     }
 }
@@ -2530,65 +2510,58 @@ struct GunAimFxOwner801798FC {
 // and colour/parameter vector, and re-issues the effect update. When the block's
 // 0x40 flag is set it also asks the owner for the effect message and drops the
 // requested state on the answers that end it.
-void GunAimFxUpdate801798FC(Owner* ownerArg, void* behArg) {
-    GunAimFxOwner801798FC* owner = (GunAimFxOwner801798FC*)ownerArg;
-    GunAimFxBeh801798FC* beh;
-    GunAimFxBlock801798FC* block;
-    Mtx34 mtx;
-    Vec3 pos;
-    float params[4];
-    int delay;
-    int bone;
-    Mtx34* mats;
+void GunAimFxUpdate801798FC(void* ownerArg, void* behArg) {
+    if (behArg) {
+        GunAimFxOwner801798FC* owner = (GunAimFxOwner801798FC*)ownerArg;
+        GunAimFxBeh801798FC* beh = (GunAimFxBeh801798FC*)behArg;
+        GunAimFxBlock801798FC* block = beh->block;
+        int delay;
+        float params[4];
+        Vec3 pos;
 
-    if (behArg == 0) {
-        return;
-    }
-    beh = (GunAimFxBeh801798FC*)behArg;
-    block = beh->block;
-    if (block->effect != -1) {
-        bone = ModelFindBone(owner->model, owner->boneA);
-        if (bone == -1) {
-            bone = ModelFindBone(owner->model, owner->boneB);
+        if (block->effect != -1) {
+            int bone = ModelFindBone(owner->model, owner->boneA);
+            if (bone == -1) {
+                bone = ModelFindBone(owner->model, owner->boneB);
+            }
+            if (bone != -1) {
+                Mtx34* mats = (Mtx34*)fn_8003A3F0(owner->model, owner->anim,
+                                                  ModelAnimate(owner->model, 0, 0));
+                Mtx34 mtx;
+                ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
+                pos.x = mtx.trans[0];
+                pos.y = mtx.trans[1];
+                pos.z = mtx.trans[2];
+            } else {
+                pos.x = owner->pos.x;
+                pos.y = owner->pos.y;
+                pos.z = owner->pos.z;
+            }
+            float t = (float)rand() / 32767.0f;
+            delay = (int)(250.0f * t + 800.0f);
+            float r = (float)rand() / 32767.0f;
+            params[0] = 1.0f;
+            params[1] = 0.3f * r + 0.3f;
+            params[2] = 0.0f;
+            params[3] = 1.0f;
+            fn_800277B0(block->effect, &pos, params, &delay);
         }
-        if (bone != -1) {
-            mats = (Mtx34*)fn_8003A3F0(owner->model, owner->anim,
-                                        ModelAnimate(owner->model, 0, 0));
-            ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
-            pos.x = mtx.trans[0];
-            pos.y = mtx.trans[1];
-            pos.z = mtx.trans[2];
-        } else {
-            pos.x = owner->pos.x;
-            pos.y = owner->pos.y;
-            pos.z = owner->pos.z;
-        }
-        delay = (int)(250.0f *
-                          ((float)(unsigned)rand() / 32767.0f) +
-                      800.0f);
-        params[0] = 1.0f;
-        params[1] = 0.3f *
-                        ((float)(unsigned)rand() / 32767.0f) +
-                    0.3f;
-        params[2] = 0.0f;
-        params[3] = 1.0f;
-        fn_800277B0(block->effect, &pos, params, &delay);
-    }
-    if ((block->flags & 0x40) != 0) {
-        switch (Fn800F7DEC(owner->field8EC, owner->field8F0, 0xf829db93,
-                           OwnerId(ownerArg), 0)) {
-        case 0xc0becf7e:
-            Fn800F7F5C(owner->field8EC, owner->field8F0, 0x968cbe3d,
-                       OwnerId(ownerArg), 0, owner->field138);
-            block->state = 0;
-            break;
-        case 0x04a3e183:
-            block->state = 0;
-            break;
-        case 0x3da260f7:
-            break;
-        case 0x11d2c025:
-            break;
+        if ((block->flags & 0x40) != 0) {
+            switch (Fn800F7DEC(owner->field8EC, owner->field8F0, 0xf829db93,
+                               OwnerId((Owner*)owner), 0)) {
+            case 0xc0becf7e:
+                Fn800F7F5C(owner->field8EC, owner->field8F0, 0x968cbe3d,
+                           OwnerId((Owner*)owner), 0, owner->field138);
+                block->state = 0;
+                break;
+            case 0x04a3e183:
+                block->state = 0;
+                break;
+            case 0x3da260f7:
+                break;
+            case 0x11d2c025:
+                break;
+            }
         }
     }
 }
@@ -2599,63 +2572,56 @@ void GunAimFxUpdate801798FC(Owner* ownerArg, void* behArg) {
 // to the owner position), rolls a fresh delay and parameter vector, and re-issues
 // the effect update. When the block's 0x02 flag is set it asks the owner for the
 // effect message and moves the requested state from the reply.
-void GunAimFxUpdate80179B40(Owner* ownerArg, void* behArg) {
-    GunAimFxOwner801798FC* owner = (GunAimFxOwner801798FC*)ownerArg;
-    GunAimFxBeh801798FC* beh;
-    GunAimFxBlock801798FC* block;
-    Mtx34 mtx;
-    Vec3 pos;
-    float params[4];
-    int delay;
-    int bone;
-    Mtx34* mats;
+void GunAimFxUpdate80179B40(void* ownerArg, void* behArg) {
+    if (behArg) {
+        GunAimFxOwner801798FC* owner = (GunAimFxOwner801798FC*)ownerArg;
+        GunAimFxBeh801798FC* beh = (GunAimFxBeh801798FC*)behArg;
+        GunAimFxBlock801798FC* block = beh->block;
+        int delay;
+        float params[4];
+        Vec3 pos;
 
-    if (behArg == 0) {
-        return;
-    }
-    beh = (GunAimFxBeh801798FC*)behArg;
-    block = beh->block;
-    if (block->effect != -1) {
-        bone = ModelFindBone(owner->model, owner->boneA);
-        if (bone == -1) {
-            bone = ModelFindBone(owner->model, owner->boneB);
+        if (block->effect != -1) {
+            int bone = ModelFindBone(owner->model, owner->boneA);
+            if (bone == -1) {
+                bone = ModelFindBone(owner->model, owner->boneB);
+            }
+            if (bone != -1) {
+                Mtx34* mats = (Mtx34*)fn_8003A3F0(owner->model, owner->anim,
+                                                  ModelAnimate(owner->model, 0, 0));
+                Mtx34 mtx;
+                ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
+                pos.x = mtx.trans[0];
+                pos.y = mtx.trans[1];
+                pos.z = mtx.trans[2];
+            } else {
+                pos.x = owner->pos.x;
+                pos.y = owner->pos.y;
+                pos.z = owner->pos.z;
+            }
+            float t = (float)rand() / 32767.0f;
+            delay = (int)(250.0f * t + 800.0f);
+            float r = (float)rand() / 32767.0f;
+            params[0] = 1.0f;
+            params[1] = 0.3f * r + 0.3f;
+            params[2] = 0.0f;
+            params[3] = 1.0f;
+            fn_800277B0(block->effect, &pos, params, &delay);
         }
-        if (bone != -1) {
-            mats = (Mtx34*)fn_8003A3F0(owner->model, owner->anim,
-                                        ModelAnimate(owner->model, 0, 0));
-            ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
-            pos.x = mtx.trans[0];
-            pos.y = mtx.trans[1];
-            pos.z = mtx.trans[2];
-        } else {
-            pos.x = owner->pos.x;
-            pos.y = owner->pos.y;
-            pos.z = owner->pos.z;
-        }
-        delay = (int)(250.0f *
-                          ((float)(unsigned)rand() / 32767.0f) +
-                      800.0f);
-        params[0] = 1.0f;
-        params[1] = 0.3f *
-                        ((float)(unsigned)rand() / 32767.0f) +
-                    0.3f;
-        params[2] = 0.0f;
-        params[3] = 1.0f;
-        fn_800277B0(block->effect, &pos, params, &delay);
-    }
-    if ((block->flags & 2) != 0) {
-        switch (Fn800F7DEC(owner->field8EC, owner->field8F0, 0x20ee36,
-                           OwnerId(ownerArg), 0)) {
-        case 0xc0becf7e:
-            block->state = 6;
-            break;
-        case 0x04a3e183:
-            block->state = 0;
-            break;
-        case 0x3da260f7:
-            break;
-        case 0x11d2c025:
-            break;
+        if ((block->flags & 2) != 0) {
+            switch (Fn800F7DEC(owner->field8EC, owner->field8F0, 0x20ee36,
+                               OwnerId((Owner*)owner), 0)) {
+            case 0xc0becf7e:
+                block->state = 6;
+                break;
+            case 0x04a3e183:
+                block->state = 0;
+                break;
+            case 0x3da260f7:
+                break;
+            case 0x11d2c025:
+                break;
+            }
         }
     }
 }
@@ -2679,52 +2645,49 @@ struct GunAimFxTimerBeh80179D5C {
 // sends the owner's current payload on, the second one asks the owner whether the
 // timer should tick (or has run out). When it has run out, a third message either
 // asks for the payload and moves the requested state to 4, or drops the state.
-void GunAimFxTimerUpdate80179D5C(Owner* ownerArg, void* behArg) {
-    GunAimFxOwner801798FC* owner = (GunAimFxOwner801798FC*)ownerArg;
-    GunAimFxTimerBeh80179D5C* beh;
-    GunAimFxTimerBlock80179D5C* block;
-    unsigned char payload315A1A7F[0x6c];
-    unsigned char payloadD19E338[0x60];
+void GunAimFxTimerUpdate80179D5C(void* ownerArg, void* behArg) {
     int expired = 0;
-    int result;
+    if (behArg) {
+        GunAimFxOwner801798FC* owner = (GunAimFxOwner801798FC*)ownerArg;
+        GunAimFxTimerBeh80179D5C* beh = (GunAimFxTimerBeh80179D5C*)behArg;
+        GunAimFxTimerBlock80179D5C* block = beh->block;
+        unsigned char payload315A1A7F[0x60];
+        unsigned char payloadD19E338[0x60];
+        int result;
 
-    if (behArg == 0) {
-        return;
-    }
-    beh = (GunAimFxTimerBeh80179D5C*)behArg;
-    block = beh->block;
-    if (Fn80161FF4(ownerArg, payload315A1A7F, 0.0f) != 0) {
-        Fn800F7F5C(owner->field8EC, owner->field8F0, 0x315a1a7f,
-                   OwnerId(ownerArg), payload315A1A7F, owner->field138);
-    }
-    result = Fn800F7DEC(owner->field8EC, owner->field8F0, 0x6fab23fe,
-                        OwnerId(ownerArg), 0);
-    switch (result) {
-    case 0x7183f329:
-    case 0x7183f5a1:
-        if (0.0f <= block->time) {
-            block->time -= owner->field138;
-        } else {
-            expired = 1;
+        if (Fn80161FF4((Owner*)owner, payload315A1A7F, 0.0f) != 0) {
+            Fn800F7F5C(owner->field8EC, owner->field8F0, 0x315a1a7f,
+                       OwnerId((Owner*)owner), payload315A1A7F, owner->field138);
         }
-        break;
-    case 0xbef8884d:
-        expired = 1;
-        break;
-    case 0x3da260f7:
-    default:
-        block->state = 0;
-        break;
-    }
-    if (expired) {
-        result = Fn800F7DEC(owner->field8EC, owner->field8F0, 0xd19e338,
-                            OwnerId(ownerArg), 0);
-        if (result == 0x04a3e183) {
-            block->state = 4;
-            if (Fn80161FF4(ownerArg, payloadD19E338, 0.0f) != 0) {
-                Fn800F7F5C(owner->field8EC, owner->field8F0, 0xd19e338,
-                           OwnerId(ownerArg), payloadD19E338,
-                           owner->field138);
+        result = Fn800F7DEC(owner->field8EC, owner->field8F0, 0x6fab23fe,
+                            OwnerId((Owner*)owner), 0);
+        switch (result) {
+        case 0x7183f329:
+        case 0x7183f5a1:
+            if (block->time < 0.0f) {
+                expired = 1;
+            } else {
+                block->time -= owner->field138;
+            }
+            break;
+        case 0xbef8884d:
+            expired = 1;
+            break;
+        case 0x3da260f7:
+        default:
+            block->state = 0;
+            break;
+        }
+        if (expired == 1) {
+            result = Fn800F7DEC(owner->field8EC, owner->field8F0, 0xd19e338,
+                                OwnerId((Owner*)owner), 0);
+            if (result == 0x04a3e183) {
+                block->state = 4;
+                if (Fn80161FF4((Owner*)owner, payloadD19E338, 0.0f) != 0) {
+                    Fn800F7F5C(owner->field8EC, owner->field8F0, 0xd19e338,
+                               OwnerId((Owner*)owner), payloadD19E338,
+                               owner->field138);
+                }
             }
         }
     }
@@ -3059,15 +3022,56 @@ struct GunSpawnOwner8017A698 {
 // reply flags and starts a muzzle effect at the model bone (or the owner position)
 // with a random colour parameter and delay. It then sends the aim-matrix payload
 // on when the spawn message answers with the start reply.
-void GunSpawnStart8017A698(Owner* ownerArg, void* behArg) {
+static inline void GunLightRestart(GunSpawnOwner8017A494* owner, GunSpawnBlock8017A45C* block) {
+    if (fn_800BA7FC(0x29) == 0 && block->effect != -1) {
+        GunMsgPayload8017A494 playerMsg;
+        GunMsgPayload8017A494 ownerMsg;
+
+        ownerMsg.target = &owner->target;
+        playerMsg.target = GetPlayer();
+        ownerMsg.target->send(0x400, &ownerMsg);
+        playerMsg.target->send(0x400, &playerMsg);
+        if ((ownerMsg.flags & playerMsg.flags) != 0) {
+            Vec3 pos;
+            Vec4 col;
+            int bone = ModelFindBone(owner->model, owner->boneA);
+            if (bone == -1) {
+                bone = ModelFindBone(owner->model, owner->boneB);
+            }
+            if (bone != -1) {
+                Mtx34* mats = (Mtx34*)fn_8003A3F0(
+                    owner->model, owner->anim,
+                    ModelAnimate(owner->model, 0, 0));
+                Mtx34 mtx;
+                ActorGetMatrix(&mtx, (Actor*)&mats[bone]);
+                pos.x = mtx.trans[0];
+                pos.y = mtx.trans[1];
+                pos.z = mtx.trans[2];
+            } else {
+                pos.x = owner->pos.x;
+                pos.y = owner->pos.y;
+                pos.z = owner->pos.z;
+            }
+            float r = (float)rand() / 32767.0f;
+            float t = (float)rand() / 32767.0f;
+            col.x = 1.0f;
+            col.y = 0.3f * r + 0.3f;
+            col.z = 0.0f;
+            col.w = 1.0f;
+            block->effect = fn_80027A58(1, &pos, (float*)&col, (int)(250.0f * t + 800.0f), 9);
+        }
+    }
+}
+
+void GunSpawnStart8017A698(void* ownerArg, void* behArg) {
     if (behArg != 0) {
-        Owner* o = ownerArg;
+        Owner* o = (Owner*)ownerArg;
         GunSpawnBeh8017A45C* beh = (GunSpawnBeh8017A45C*)behArg;
         GunSpawnBlock8017A45C* block = beh->block;
 
         block->flags = 0;
         BehDone(beh);
-        GunLightStart((GunSpawnOwner8017A494*)o, block);
+        GunLightRestart((GunSpawnOwner8017A494*)o, block);
         if (Fn800F7DEC(((GunSpawnOwner8017A698*)o)->field8EC, ((GunSpawnOwner8017A698*)o)->field8F0, 0x20ee36, OwnerId(o), 0) == 0x04a3e183) {
             unsigned char payload[0x60];
 
@@ -3100,27 +3104,27 @@ struct GunSpawnTimerBeh8017A918 {
 // block's flag word, ends the behaviour and rolls a spawn time between the
 // block's range limits; when the spawn message answers with the start reply it
 // sends the aim payload on.
-void GunSpawnTimer8017A918(Owner* ownerArg, void* behArg) {
+void GunSpawnTimer8017A918(void* ownerArg, void* behArg) {
+    Owner* o;
     GunSpawnTimerBeh8017A918* beh;
     GunSpawnTimerBlock8017A918* block;
     unsigned char payload[0x60];
-    float ratio;
 
     if (behArg == 0) {
         return;
     }
+    o = (Owner*)ownerArg;
     beh = (GunSpawnTimerBeh8017A918*)behArg;
     block = beh->block;
     block->flags = 0;
     BehDone(beh);
-    ratio = (float)rand() / 32767.0f;
-    block->time = ratio * (float)(block->max - block->min);
+    block->time = ((float)rand() / 32767.0f) * (float)(block->max - block->min);
     block->time += (float)block->min;
-    if (Fn800F7DEC(((GunSpawnOwner8017A698*)ownerArg)->field8EC, ((GunSpawnOwner8017A698*)ownerArg)->field8F0, 0x96224fcc, OwnerId(ownerArg),
+    if (Fn800F7DEC(((GunSpawnOwner8017A698*)o)->field8EC, ((GunSpawnOwner8017A698*)o)->field8F0, 0x96224fcc, OwnerId(o),
                    0) == 0x04a3e183 &&
-        Fn80161FF4(ownerArg, payload, 0.0f) != 0) {
-        Fn800F7F5C(((GunSpawnOwner8017A698*)ownerArg)->field8EC, ((GunSpawnOwner8017A698*)ownerArg)->field8F0, 0x96224fcc,
-                   OwnerId(ownerArg), payload, ((GunSpawnOwner8017A698*)ownerArg)->field138);
+        Fn80161FF4(o, payload, 0.0f) != 0) {
+        Fn800F7F5C(((GunSpawnOwner8017A698*)o)->field8EC, ((GunSpawnOwner8017A698*)o)->field8F0, 0x96224fcc,
+                   OwnerId(o), payload, ((GunSpawnOwner8017A698*)o)->field138);
     }
 }
 

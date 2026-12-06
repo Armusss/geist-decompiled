@@ -95,7 +95,7 @@ int AssetFind(u32 a, u32 b);
 
 extern "C" {
 void fn_800B1F20(Creature* c, int slot);
-void fn_800B1AB8(double a, Creature* c, int slot, int n);
+void fn_800B1AB8(float a, Creature* c, int slot, int n);
 void fn_800B1DCC(Creature* c, int slot, void* cb, void* target, int n);
 int SendMsg(int to, int msg, void* data);
 }
@@ -122,8 +122,8 @@ int CreatureShootCallback(Creature* c);
 
 
 extern "C" {
-void fn_800B2418(double a, Creature* c, int slot);
-int fn_800A8CDC(double a, Creature* c, void* target);
+void fn_800B2418(float a, Creature* c, int slot);
+int fn_800A8CDC(float a, Creature* c, void* target);
 void fn_800DDA24(int actor, int v);
 void fn_800BC5A8(Creature* c, Vec3* at);
 }
@@ -367,7 +367,8 @@ int CreatureClearFlags3(Creature* c) {
 }
 
 // Starts the ranged attack state.
-int CreatureStartShoot(Creature* c) {
+int CreatureStartShoot(void* p) {
+    Creature* c = (Creature*)p;
     CreatureAi* ai;
     int slot;
     void* who[1];
@@ -585,7 +586,8 @@ int CreatureStopHold(Creature* c) {
     return 1;
 }
 
-int CreatureStartSeek(Creature* c) {
+int CreatureStartSeek(void* p) {
+    Creature* c = (Creature*)p;
     CreatureAi* ai;
     int slot;
     void* who[1];
@@ -618,10 +620,11 @@ int CreatureStartSeek(Creature* c) {
     return 1;
 }
 
-int CreatureSeekUpdate(Creature* c) {
+int CreatureSeekUpdate(void* p) {
+    Creature* c = (Creature*)p;
+    int slot;
     CreatureAi* ai;
     void* target;
-    int slot;
     void* who[1];
     if (c == NULL)
         return 0;
@@ -633,7 +636,7 @@ int CreatureSeekUpdate(Creature* c) {
         ConditionUpdateBit(&c->flags270, 4, 0);
         return 1;
     }
-    if (slot < 2) {
+    if (slot <= 1) {
         fn_800B22F8(c, slot);
         if (fn_800B1EF4(c, slot) == 0) {
             fn_800B261C(c, slot, who);
@@ -652,7 +655,7 @@ int CreatureSeekUpdate(Creature* c) {
         fn_800BC56C(c, target);
         c->unk288 = 3;
         ai->time = 0.0f;
-    } else if (5000.0f < ai->time) {
+    } else if (ai->time > 5000.0f) {
         fn_800BC56C(c, target);
         c->unk288 = 3;
         ai->time = 0.0f;
@@ -660,7 +663,8 @@ int CreatureSeekUpdate(Creature* c) {
     return 0;
 }
 
-int CreatureStartWatch(Creature* c) {
+int CreatureStartWatch(void* p) {
+    Creature* c = (Creature*)p;
     int slot;
     void* who[1];
     if (c == NULL)
@@ -673,14 +677,14 @@ int CreatureStartWatch(Creature* c) {
     fn_800B1F20(c, slot);
     fn_800B1AB8(-1.0f, c, slot, 1);
     fn_800B261C(c, slot, who);
-    if (who[0] == 0) {
-        RangeResetPending(&c->flags270);
-        fn_800BBCA8(c);
-        c->unk288 = 0;
-    } else {
+    if (who[0] != 0) {
         FollowSetTargetObj(&c->flags270, who[0]);
         fn_800BC56C(c, who[0]);
         c->unk288 = 3;
+    } else {
+        RangeResetPending(&c->flags270);
+        fn_800BBCA8(c);
+        c->unk288 = 0;
     }
     if (c->unk220 == 4)
         c->unk220 = 0;

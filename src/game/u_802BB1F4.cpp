@@ -41,7 +41,7 @@ struct BehData {
 
 struct C4Data {
     u8  unk00[0x30];         // 0x00
-    u32 unk30;               // 0x30
+    s32 unk30;               // 0x30
     u8  unk34[0xC8 - 0x34];  // 0x34
     s32 unkC8;               // 0xc8
 };
@@ -234,7 +234,7 @@ extern "C" void fn_800C748C(void);
 u32 FshSveQueryResponse(MsgArg* args);
 u32 FshSveFrameUpdate(MsgArg* args);
 u32 FshSveNextState(Actor* self);
-u32 FshSveUpdatePossession(Actor* self);
+u32 FshSveUpdatePossession(void* p);
 u32 FshSveCheckTargetId(void* self, u32 targetId);
 
 // message handler / query entry point
@@ -716,9 +716,15 @@ extern "C" double fabs(double x);
 // scale is derived from the actor's current scale, the follow condition bits
 // are raised, and the follow target's owner is asked to acknowledge the
 // possession with message 0x400.
+static inline s32 FshSveTargetId(Actor* self, void* target)
+{
+    if (self == 0 || target == 0)
+        return -1;
+    return fn_800B9104(0x4CCF05A5, 0, ((Actor*)target)->unk38, 0);
+}
+
 int FshSvePossessionBegin(void* selfArg)
 {
-    BehData* bd;
     void* target;
     s32 id;
     s32 r;
@@ -727,6 +733,7 @@ int FshSvePossessionBegin(void* selfArg)
     if (selfArg == 0)
         return 0;
     Actor* self = (Actor*)selfArg;
+    BehData* bd;
 
     bd = self->beh;
     bd->state = 8;
@@ -740,16 +747,13 @@ int FshSvePossessionBegin(void* selfArg)
 
     target = FollowGetTargetObj(self->unk270);
     if (target != 0) {
-        if (self == 0 || target == 0)
-            id = -1;
-        else
-            id = fn_800B9104(0x4CCF05A5, 0, ((Actor*)target)->unk38, 0);
+        id = FshSveTargetId(self, target);
         if (id != -1) {
             memset(buf, 0, 0x20);
             r = SendMsg(id, 0x400, buf);
             if (r == 0 || buf[0] == 0)
                 return 1;
-            fn_800BC56C(self);
+            fn_800BC56C(self, (void*)buf[0]);
             self->unk288 = 3;
             bd->unk38 = id;
         }
@@ -1770,13 +1774,27 @@ u32 FshSveZoneCheckOwner(void* node, Owner* owner, s32* out)
     return 1;
 }
 
+// Marks the behaviour as taken over by a possession slot (once).
+static inline void FshSveMarkSlot(Actor* self)
+{
+    BehData* b = self->beh;
+
+    if ((b->flags3C & 2) == 0) {
+        b->flags3C |= 2;
+        if (lbl_804D39BC != 0)
+            self->flags4C &= ~0x1000u;
+        b->unk44 = fn_8016F120(lbl_804D3974, self->unk24);
+    }
+}
+
 // Per-frame possession update (0x802BE640): refresh the owner slots, then let
 // the first slot that requests possession take the behaviour over.
-u32 FshSveUpdatePossession(Actor* self)
+u32 FshSveUpdatePossession(void* p)
 {
+    u8* slot;
+    Actor* self = (Actor*)p;
     BehData* bd = self->beh;
     s32 i;
-    u8* slot;
 
     if (MemFlagIsSet(self->unk270, 5) == 0) {
         fn_800B2E34(self, 0, 1);
@@ -1786,28 +1804,18 @@ u32 FshSveUpdatePossession(Actor* self)
         OwnerUpdateSlots((Owner*)self);
     }
 
-    slot = (u8*)self;
-    for (i = 0; i < 4; i++) {
+    for (i = 0, slot = (u8*)self; i < 4; i++, slot += 0x28) {
         u32 flags = *(u32*)(slot + 0x144);
 
         if ((flags & 1) != 0) {
             if ((flags & 4) == 0) {
                 if ((*(u32*)(slot + 0x158) & 0x200) != 0) {
-                    BehData* b;
-
                     bd->unk40 = 1.0f;
                     bd->unk48 = 1;
-                    b = self->beh;
-                    if ((b->flags3C & 2) == 0) {
-                        b->flags3C |= 2;
-                        if (lbl_804D39BC != 0)
-                            self->flags4C &= ~0x1000u;
-                        b->unk44 = fn_8016F120(lbl_804D3974, self->unk24);
-                    }
+                    FshSveMarkSlot(self);
                 }
             }
         }
-        slot += 0x28;
     }
     return 1;
 }
