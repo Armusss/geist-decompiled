@@ -8,6 +8,7 @@
 
 #include "game/string.h"
 #include "game/msg.h"
+#include "game/types.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -60,7 +61,8 @@ struct Actor {
     u8 pad5C[0x78 - 0x5C];
     int hold;        // 0x78
     int unk7C;       // 0x7C
-    u8 pad80[0x88 - 0x80];
+    void* def80;     // 0x80
+    void* info84;    // 0x84
     void* type88;    // 0x88
     void* cb8C;      // 0x8C
     u8 pad90[0x98 - 0x90];
@@ -129,7 +131,9 @@ struct MineSlot {
     float f1C;       // 0x1C
     u8 pad20[0xC];
     u8 flag2C80 : 1; // 0x2C top bit
-    u8 flags2C : 7;
+    u8 flags2C20 : 2;
+    u8 mode : 2;
+    u8 flags2C : 3;
 };
 struct MineMsg {
     u32 size;
@@ -267,8 +271,38 @@ void MineSlotsRelease(Actor* a) {
     ListRemoveFree((void*)a->animFlagA4, (void**)lbl_8039FF00, &lbl_804D2E58, 24);
 }
 
-// TODO (not drafted yet, 0x100 bytes at 0x8012CA60): game logic
-extern "C" void fn_8012CA60();
+struct MineInfo {
+    u8 pad00[0x30];
+    float range;     // 0x30
+    float radius;    // 0x34
+};
+
+void MtxSetEuler(Mtx34* m, Vec3* rot);
+extern "C" void fn_800A025C(Vec3* out, void* m, int row);
+int ActorInitBase(Actor* a);
+
+int MineActorInit(Actor* a) {
+    if (a->info84 != 0) {
+        Mtx34 m;
+        Vec3 dir;
+        MineSlot* slot;
+
+        MtxSetEuler(&m, (Vec3*)((char*)a->def80 + 0xC));
+        fn_800A025C(&dir, &m, 2);
+        dir.x = -dir.x;
+        dir.y = -dir.y;
+        dir.z = -dir.z;
+        MineInfo* info = (MineInfo*)a->info84;
+        slot = (MineSlot*)fn_8012E11C(a->def80, (char*)a->def80 + 0xC, &dir, 0, 0, a->handle, (int)info->range,
+                                      (int)(0.3f * info->radius), 0.0f, (int)info->radius);
+        if (slot != 0) {
+            slot->mode = 2;
+            a->animFlagA4 = (int)slot;
+            return ActorInitBase(a);
+        }
+    }
+    return 0;
+}
 
 // TODO (not drafted yet, 0x748 bytes at 0x8012CB60): game logic
 extern "C" void fn_8012CB60();
