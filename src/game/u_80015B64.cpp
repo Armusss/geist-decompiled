@@ -71,8 +71,11 @@ s32 ViewFrustumBoxTest(IVec3* bounds, void* mtx, IVec3* point) {
     local[1] = point->y - *(int*)((u8*)mtx + 0x28);
     local[2] = point->z - *(int*)((u8*)mtx + 0x2C);
     fn_8009F44C(local, mtx, local);
-    diff = (local[0] - bounds[0].x) | (local[1] - bounds[0].y) | (local[2] - bounds[0].z) |
-           (bounds[1].x - local[0]) | (bounds[1].y - local[1]) | (bounds[1].z - local[2]);
+    diff = (local[0] - bounds[0].x) | (local[1] - bounds[0].y);
+    diff |= local[2] - bounds[0].z;
+    diff |= bounds[1].x - local[0];
+    diff |= bounds[1].y - local[1];
+    diff |= bounds[1].z - local[2];
     return (u8)((u32)__cntlzw(diff >> 31) >> 5);
 }
 
