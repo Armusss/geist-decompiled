@@ -1068,35 +1068,27 @@ void HudNotifyBar(float dt);    // 0x80100BC4
 
 // Asks the HUD manager for the two notification strings; when either exists, restarts the
 // countdowns of the three notification kinds that are not disabled.
+inline int HudQueryResult(int arg, u32 hash) {
+    int target = fn_800FD6EC(arg);
+    QueryMsg q;
+
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    SendMsg(target, 0x41E, &q);
+    return *(int*)&q.result;
+}
+
 void HudNotifyCheck(int owner, int arg) {
     int buf[8];
     int found0;
     int found1;
-    int target;
 
     if (arg != 0) {
         return;
     }
-    target = fn_800FD6EC(arg);
-    {
-        QueryMsg q;
-
-        q.hash = 0x640D1F4D;
-        *(int*)&q.result = 0;
-        q.unk8 = 0;
-        SendMsg(target, 0x41E, &q);
-        found0 = *(int*)&q.result;
-    }
-    target = fn_800FD6EC(arg);
-    {
-        QueryMsg q;
-
-        q.hash = 0x2B9216E5;
-        *(int*)&q.result = 0;
-        q.unk8 = 0;
-        SendMsg(target, 0x41E, &q);
-        found1 = *(int*)&q.result;
-    }
+    found0 = HudQueryResult(arg, 0x640D1F4D);
+    found1 = HudQueryResult(arg, 0x2B9216E5);
     if (found0 != 0 || found1 != 0) {
         float zero = lbl_804D7528;
         float* pf = &lbl_8045E740.f00;
