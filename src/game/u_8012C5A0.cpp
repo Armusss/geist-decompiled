@@ -52,7 +52,8 @@ struct Actor {
     int px;          // 0x24
     int py;          // 0x28
     int pz;          // 0x2C
-    u8 pad30[0x38 - 0x30];
+    int (*handler)(int msg, void* data);  // 0x30
+    u8 pad34[4];
     int handle;      // 0x38
     u8 pad3C[0x50 - 0x3C];
     u32 flags;       // 0x50
@@ -124,14 +125,15 @@ struct MineSlot {
     int state;       // 0x00
     int handle;      // 0x04
     u32 f08;         // 0x08
-    u8 pad0C[4];
+    int f0C;         // 0x0C
     u32 f10;         // 0x10
     int f14;         // 0x14
     int f18;         // 0x18
     float f1C;       // 0x1C
     u8 pad20[0xC];
     u8 flag2C80 : 1; // 0x2C top bit
-    u8 flags2C20 : 2;
+    u8 flag2C40 : 1;
+    u8 flags2C20 : 1;
     u8 mode : 2;
     u8 flags2C : 3;
 };
@@ -328,8 +330,60 @@ void MineSetFlagByOwner(int owner, int on) {
 // TODO (not drafted yet, 0x1D4 bytes at 0x8012D914): game logic
 extern "C" void fn_8012D914();
 
-// TODO (not drafted yet, 0x180 bytes at 0x8012DAE8): game logic
-extern "C" void fn_8012DAE8();
+int MineHitFilter(u32* ignore, u32 target);
+int OwnerIsFollowing(void* owner);
+extern "C" int fn_80116E08(void* owner);
+extern "C" int fn_8001F928(Actor* from, void* seg, int mask, int (*filter)(u32*, u32), void* ignore);
+int PlayerInHost(Actor* player);
+void ActorPlayAnim(int handle, unsigned long anim, int arg);
+
+struct MineSeg {
+    int a[3];
+    int b[3];
+};
+
+// A character walked into a mine: arm it and play the reaction on the character if nothing blocks the line.
+int MineActorTouch(Actor* self, Actor* other) {
+    MineSlot* slot = (MineSlot*)other->animFlagA4;
+    Msg400 q;
+    MineSeg seg;
+
+    q.actor = (::Actor*)self;
+    q.ownerId = -1;
+    self->handler(0x400, &q);
+    if (q.state == 0) {
+        return 0;
+    }
+    switch ((u32)q.ownerId >> 24) {
+    case 2:
+        if (!PlayerInHost(self)) {
+            return 0;
+        }
+        break;
+    case 0x13:
+        if (OwnerIsFollowing(self) && !fn_80116E08(self)) {
+            return 0;
+        }
+        break;
+    default:
+        return 0;
+    }
+    if (self->handle == slot->f0C) {
+        return 0;
+    }
+    seg.a[0] = self->px;
+    seg.a[1] = self->py;
+    seg.a[2] = self->pz;
+    seg.b[0] = other->px;
+    seg.b[1] = other->py;
+    seg.b[2] = other->pz;
+    if (!fn_8001F928(other, &seg, 0x12002000, MineHitFilter, self)) {
+        slot->flag2C80 = 1;
+        slot->flag2C40 = 1;
+        ActorPlayAnim(other->handle, 0x8B3F9DCA, self->handle);
+    }
+    return 1;
+}
 
 // TODO (not drafted yet, 0x48C bytes at 0x8012DC68): game logic
 extern "C" void fn_8012DC68();
