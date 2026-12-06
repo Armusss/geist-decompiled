@@ -1410,8 +1410,7 @@ void fn_80283DC4(u32 value) {
     int field;
     int i;
     char* data;
-    u32 found;
-    found = -1;
+    u32 found = -1;
     for (i = 0; i < gBonusCount; i++) {
         field = VarGetHash(0x5E130113, i, 0xDF714172);
         data = VarObjData(0x5E130113, i);
