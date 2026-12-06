@@ -164,7 +164,8 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 - Crowded-regime callee-saved ranking (SAM SAMReadCallback r28/r29, GunHostState13Enter 21 with twin fn_800E8760, fn_80286EAC);
   rule in docs/matching-tricks.md ("How GC/1.3.2 ranks callee-saved registers").
 - `intr` (OSDisableInterrupts result) takes a register retail gives another variable: fn_80286EAC 6, VMAllocPages 5 (VM.c; all 120 orders tried).
-- GhostGunUpdate (u_802D439C, 9): 0x407 hit-message block, retail stores msg.actor first; ~3000 compiles.
+- GhostGunUpdate (u_802D439C, 9): 0x407 hit-message block, retail stores msg.actor first; ~3000 compiles. LEAD 2026-12-06: make the
+  behaviour PARAMETER `const` (const void*; standing user approval) and copy pos/normal member by member; fixed fn_802D1D84 21->0.
 - HostDie (u_802DC82C, 42 words): retail emits all 18 `pos.f[]` stores before the `desc` stores.
 - MirrorObjRegister (u_801A0F2C, 11): retail obj r31 / actor r30 / objId r29; ~57k orderings tried.
 - FPR numbering only: RetinalTrigger (33), LinkNodeCheck (6, linkObjSys), SltInit (5, u_8016A774), SensorSeeActor (5, u_80268780).
@@ -173,6 +174,8 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 - Call-argument load order: retail loads the pointer arg (r3) before `lfs f1` (u_801B8FC0 fn_801BB69C SplineQuatRotateRamp, 2): ~17k permuter iterations + all 120 wrapper orders failed.
 
 ## 5. Units blocked for a known reason
+
+Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
 - u_801B8FC0 (33/35): besides the two shapes in section 4, `.sdata2` pool order (retail 0.0, 1.0, 255.0, 0x4330 double, 150.0; ours puts 150.0 before 1.0). Data splits are in place.
 - u_8013A3D4 (28/28 NonMatching): `.sdata2` pool order needs a dead-stripped function (1.0f, 0.0f, int->float before DrawWorldQuad); body unknown, so invented code. Rejected 2026-11-21.
