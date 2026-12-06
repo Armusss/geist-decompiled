@@ -1213,7 +1213,7 @@ extern void Draw3DEnd(void);
 extern "C" void fn_802C2D5C(void) {
     int i;
 
-    for (i = 0; i < 32; i++) {
+    for (i = 0; i != 32; i++) {
         EffectParticle* p = &lbl_804D57A0[i];
         float t;
 
@@ -1222,8 +1222,8 @@ extern "C" void fn_802C2D5C(void) {
             t = p->unk1C / p->unk20;
             DrawWorldQuadFlipped(p->scale * t + p->speed * (1.0f - t),
                                  p->unk24, &p->x, p->color[0], p->color[1], p->color[2],
-                                 (int)((float)p->life * t +
-                                       (float)p->alpha * (1.0f - t)));
+                                 ((float)p->life * t +
+                                  (float)p->alpha * (1.0f - t)));
             Draw3DEnd();
         }
     }
@@ -1234,7 +1234,7 @@ extern "C" void fn_802C2D5C(void) {
 extern "C" void fn_802C2E5C(void) {
     int i;
 
-    for (i = 0; i < 32; i++) {
+    for (i = 0; i != 32; i++) {
         EffectParticle* p = &lbl_804D57A0[i];
         float t;
 
@@ -1243,8 +1243,8 @@ extern "C" void fn_802C2E5C(void) {
             t = p->unk1C / p->unk20;
             DrawWorldQuadFlipped(p->scale * t + p->speed * (1.0f - t),
                                  p->unk24, &p->x, p->color[0], p->color[1], p->color[2],
-                                 (int)((float)p->life * t +
-                                       (float)p->alpha * (1.0f - t)));
+                                 ((float)p->life * t +
+                                  (float)p->alpha * (1.0f - t)));
             Draw3DEnd();
         }
     }
