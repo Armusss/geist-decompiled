@@ -50,7 +50,7 @@ struct GhostSlot {
 extern GhostSlot* lbl_803A5968[];
 extern int lbl_804D4E20;
 extern unsigned long lbl_803A59A8[8];   // four {ghost id, actor id} pairs
-extern float lbl_804D7CA0;
+extern const float lbl_804D7CA0;
 extern float lbl_804D7CA4;
 extern float lbl_804D7CA8;
 extern double lbl_804D7CB0;
@@ -1437,7 +1437,7 @@ int GhostQuickFlashNotify(unsigned int flags, int unused, GhostSlot* self) {
     return 1;
 }
 
-extern float lbl_804D7CC8;
+extern const float lbl_804D7CC8;
 void FontRelease(int font);
 extern "C" void* memset(void* dst, int value, unsigned long size);
 
