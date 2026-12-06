@@ -619,8 +619,8 @@ extern "C" void fn_80006558(int on) {
     if (on != 0) {
         lbl_804D40FC = 1;
     } else {
-        lbl_804D40FC = 0;
         lbl_804D2580 |= 1;
+        lbl_804D40FC = 0;
         lbl_804D4110 = 0;
         GXSetCurrentGXThread();
     }

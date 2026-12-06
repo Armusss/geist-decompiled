@@ -1083,11 +1083,15 @@ void AudioPauseAll() {
 extern "C" void MusicResume();
 
 // Pushes a new level-state value (1..8) on the 5-deep stack and returns the previous top.
+static inline int LevelFlagNextDepth() {
+    return gLevelFlagDepth + 1;
+}
+
 int LevelFlagPush(int v) {
     if (v <= 0 || v >= 9) {
         return 0;
     }
-    int n = gLevelFlagDepth + 1;
+    int n = LevelFlagNextDepth();
     gLevelFlagStack[gLevelFlagDepth] = lbl_804D572C;
     lbl_804D5730 = v;
     gLevelFlagDepth = n < 5 ? n : 5;

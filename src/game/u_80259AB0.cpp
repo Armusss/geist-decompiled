@@ -401,8 +401,8 @@ int RicoExitAttack(Rico* a) {
     NotifyState(a, 1, 0x665BF55F);
     d->unk58 = 0;
     ConditionSetBit(a->cond, 0x3A, 0);
-    lbl_804D54E0 = 0;
     lbl_804D3694 = lbl_804D3698;
+    lbl_804D54E0 = 0;
     return 1;
 }
 
@@ -521,8 +521,8 @@ int RicoExitState5(Rico* a) {
     NotifyState(a, 1, 0x665BF55F);
     d->unk58 = 0;
     ConditionSetBit(a->cond, 0x3A, 0);
-    lbl_804D54E0 = 0;
     lbl_804D3694 = lbl_804D3698;
+    lbl_804D54E0 = 0;
     d->unk78 = 0.0f;
     return 1;
 }
