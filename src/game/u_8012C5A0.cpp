@@ -21,6 +21,7 @@ extern "C" void* fn_800C7E80(void* desc);
 extern "C" void fn_8016D68C(void* out, void* in);
 extern "C" u32 fn_8012E11C(void* pos, void* rot, void* shot, int owner, int unk58, int handle, int a, int b, float f, int c);
 void ActorRender(struct Actor* a);
+void ActorPlayAnim(int handle, unsigned long anim, int arg);
 
 // Animation set of a character type (three words used here).
 struct AiAnimSet {
@@ -130,12 +131,16 @@ struct MineSlot {
     int f14;         // 0x14
     int f18;         // 0x18
     float f1C;       // 0x1C
-    u8 pad20[0xC];
+    u8 pad20[8];
+    int f28;         // 0x28
     u8 flag2C80 : 1; // 0x2C top bit
     u8 flag2C40 : 1;
     u8 flags2C20 : 1;
     u8 mode : 2;
     u8 flags2C : 3;
+    u8 pad2D[7];
+    float f34;       // 0x34
+    Vec3 pos38;      // 0x38
 };
 struct MineMsg {
     u32 size;
@@ -327,15 +332,55 @@ void MineSetFlagByOwner(int owner, int on) {
     }
 }
 
-// TODO (not drafted yet, 0x1D4 bytes at 0x8012D914): game logic
-extern "C" void fn_8012D914();
+void HazardCreateSpline(Actor* actor, int type, Vec3* pos, int id, float f1, float f2, float f3, float f4, float f5,
+                        float f6, float f7);
+extern "C" void fn_80158C3C(Vec3* pos, u32 hash, int a, int b, int c, int d, int e);
+extern "C" int fn_800F7C64(int emitter, u32 hash);
+extern "C" int fn_800FC3B8(int a);
+
+inline void Query(int* out, int target, int msg, u32 hash) {
+    QueryMsg m;
+    m.hash = hash;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
+    SendMsg(target, msg, &m);
+    *out = *(int*)&m.result;
+}
+
+// A mine goes off: the blast spline, the sound/effect, then the mine actor is removed.
+void MineDetonate(Actor* a) {
+    Msg400 m;
+    Msg400 q;
+    MineSlot* slot = (MineSlot*)a->animFlagA4;
+    float range = 8700.0f;
+
+    if (slot->flags2C20) {
+        if ((u32)slot->state >> 24 == 2) {
+            int r;
+
+            SendMsg(slot->state, 0x400, &q);
+            Query(&r, ((Actor*)q.actor)->handle, 0x41E, 0x2DA8293C);
+            if (fn_800F7C64(r, 0x20A5AA68) > 0 || fn_800FC3B8(0x12) != 0) {
+                range *= 1.5f;
+            }
+        }
+        HazardCreateSpline(0, slot->state, &slot->pos38, 0xB9FC42F5, (float)slot->f28, (float)slot->f28, range, 0.0f,
+                           0.75f, 0.4f, 750.0f);
+        fn_80158C3C(&slot->pos38, 0x3BB8992E, -1, -1, -1, -1, -1);
+        slot->f34 = -1.0f;
+        slot->f08 = -1;
+        m.ownerId = -1;
+        SendMsg(a->handle, 0x415, &m);
+        ActorPlayAnim(a->handle, 0xFD3666FF, a->handle);
+        ActorRender(a);
+    }
+}
 
 int MineHitFilter(u32* ignore, u32 target);
 int OwnerIsFollowing(void* owner);
 extern "C" int fn_80116E08(void* owner);
 extern "C" int fn_8001F928(Actor* from, void* seg, int mask, int (*filter)(u32*, u32), void* ignore);
 int PlayerInHost(Actor* player);
-void ActorPlayAnim(int handle, unsigned long anim, int arg);
 
 struct MineSeg {
     int a[3];
