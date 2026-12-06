@@ -1264,16 +1264,22 @@ void TextSetOrigin(u8 mode, u16 x, u16 y)
 {
     if (gTextCmdCursor - gTextCmdBuffer + 6 < 0x4000) {
         u8* p = gTextCmdCursor;
+        u8* q;
+        u8* r;
+        u8* s;
 
-        p[0] = 7;                   // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u8*)(p + 1) = mode;       // 0x1
-        gTextCmdCursor = p + 2;
-        *(u16*)(p + 2) = x;         // 0x2
-        gTextCmdCursor = p + 4;
-        *(u16*)(p + 4) = y;         // 0x4
-        gTextCmdCursor = p + 6;
-        p[6] = 0;                   // 0x6: terminator
+        *p++ = 7;                   // command id
+        gTextCmdCursor = p;
+        q = p + 1;
+        *p = mode;                  // 0x1
+        gTextCmdCursor = q;
+        r = q + 2;
+        *(u16*)q = x;               // 0x2
+        gTextCmdCursor = r;
+        s = r + 2;
+        *(u16*)r = y;               // 0x4
+        gTextCmdCursor = s;
+        *s = 0;                     // 0x6: terminator
     }
 }
 
