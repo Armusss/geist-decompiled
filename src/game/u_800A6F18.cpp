@@ -431,11 +431,11 @@ void* FollowGetTargetObj(void* range)
 {
     FollowState* st;
 
-    if (range != 0 && ((FollowState*)range)->mode == 2) {
-        st = (FollowState*)range;
-        return st->target.obj;
+    if (range == 0 || ((FollowState*)range)->mode != 2) {
+        return 0;
     }
-    return 0;
+    st = (FollowState*)range;
+    return st->target.obj;
 }
 
 // Bit-clear helper from another unit: clears bit `bit` of the word at `p`.
