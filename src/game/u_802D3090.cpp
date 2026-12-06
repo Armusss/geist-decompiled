@@ -54,7 +54,7 @@ struct BehInst;
 
 struct BehHooks {
     void* unk00[3];
-    int (*blocked)(BehInst* beh, BehHost* host, void* hit);  // 0x0C
+    int (*blocked)(const BehInst* beh, BehHost* host, void* hit);  // 0x0C
 };
 
 struct BehInst {
@@ -173,8 +173,8 @@ static inline float Clamp01(float t) {
     return t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
 }
 
-extern "C" bool fn_802D3090(void* behp, void* hostp, float dt) {
-    BehInst* beh = (BehInst*)behp;
+extern "C" bool fn_802D3090(const void* behp, void* hostp, float dt) {
+    const BehInst* beh = (const BehInst*)behp;
     BehHost* host = (BehHost*)hostp;
     SweepCtx ctx;
     Vec3 euler;
@@ -184,7 +184,6 @@ extern "C" bool fn_802D3090(void* behp, void* hostp, float dt) {
     Vec3 dir;
     int box[6];
     SweepHit hit;
-    HomeTarget* home;
 
     ctx.hit = &hit;
     ctx.id = host->id;
@@ -196,8 +195,8 @@ extern "C" bool fn_802D3090(void* behp, void* hostp, float dt) {
     box[5] = host->pos.z;
     fn_8016D440(&euler, &host->vel);
     host->rot.z = euler.z;
-    home = host->home;
-    if (home != 0) {
+    if (host->home != 0) {
+        HomeTarget* home = host->home;
         AimQuery q;
         PlaceF place;
         int x, y, z;
@@ -257,17 +256,21 @@ extern "C" bool fn_802D3090(void* behp, void* hostp, float dt) {
                 }
             }
             msg.host = host;
+            msg.id = host->id;
             msg.unk14 = beh->unk1C;
             msg.damage = damage;
             msg.unk4C = beh->unk18;
             msg.vel.x = host->vel.x;
-            msg.id = host->id;
             msg.vel.y = host->vel.y;
             msg.vel.z = host->vel.z;
-            msg.pos = hit.pos;
+            msg.pos.x = hit.pos.x;
+            msg.pos.y = hit.pos.y;
+            msg.pos.z = hit.pos.z;
             msg.unk48 = hit.unk0C;
             msg.unk44 = hit.unk14;
-            msg.normal = hit.normal;
+            msg.normal.x = hit.normal.x;
+            msg.normal.y = hit.normal.y;
+            msg.normal.z = hit.normal.z;
             msg.unk40 = hit.unk18;
             msg.unk3C = hit.unk10;
             msg.obj = hit.obj;
@@ -332,7 +335,7 @@ extern "C" bool fn_802D3610(void* behp, void* hostp) {
 struct BehDesc {
     u32 hash;
     bool (*start)(void* beh, void* host);
-    bool (*update)(void* beh, void* host, float dt);
+    bool (*update)(const void* beh, void* host, float dt);
     u32 unk0C;
     u32 unk10;
     void (*stop)(void* beh, void* host);
