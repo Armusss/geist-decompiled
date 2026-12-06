@@ -1081,7 +1081,8 @@ int GeistA8198EnterState20(Actor* actor) {
 // Enters state 0x13: arms the state timer, restarts the animation set (random
 // clip) and plays the direction sound. Returns 1, or 0 without an actor.
 // Name is a guess.
-int GeistA81D0EnterState19(Actor* actor) {
+int GeistA81D0EnterState19(void* p) {
+    Actor* actor = (Actor*)p;
     if (actor == 0)
         return 0;
 
@@ -1364,9 +1365,10 @@ int GeistA8AE0EnterState14(Actor* actor) {
 // Enters state 0x0d: records the state it came from, resets the direction timer
 // and starts a fixed animation slot (index 0) in the current animation set.
 // Returns 1. Name is a guess.
-int GeistA8C98EnterState13(Actor* actor) {
+int GeistA8C98EnterState13(void* p) {
+    AiStateMachine* ai = ((Actor*)p)->ai;
+    Actor* actor = (Actor*)p;
     AiStateMachine* anim;
-    AiStateMachine* ai = actor->ai;
 
     ai->state = 0x0d;
     ai->unk14 = 3;
@@ -1404,9 +1406,10 @@ int GeistA8C98EnterState13(Actor* actor) {
 
 // Enters state 0x0c: records the state it came from and starts animation slot 2
 // of the current animation set. Returns 1. Name is a guess.
-int GeistA8E2CEnterState12(Actor* actor) {
+int GeistA8E2CEnterState12(void* p) {
+    AiStateMachine* ai = ((Actor*)p)->ai;
+    Actor* actor = (Actor*)p;
     AiStateMachine* anim;
-    AiStateMachine* ai = actor->ai;
 
     ai->state = 0x0c;
     ai->unk14 = 3;
@@ -1445,7 +1448,8 @@ int GeistA8E2CEnterState12(Actor* actor) {
 // Enters state 0x0b: records state 0x0b as the previous state, resets the
 // direction timer and starts animation slot 1 of the current animation set.
 // Returns 1. Name is a guess.
-int GeistA8FC4EnterState11(Actor* actor) {
+int GeistA8FC4EnterState11(void* p) {
+    Actor* actor = (Actor*)p;
     AiStateMachine* anim;
     AiStateMachine* ai = actor->ai;
 
@@ -1466,7 +1470,7 @@ int GeistA8FC4EnterState11(Actor* actor) {
     int count = AnimBankGetSetCount(actor->context->value14,
                                     actor->context->value1C,
                                     lbl_803AAAD8[anim->state].unk00);
-    if (count != 0 && count > 0) {
+    if (count != 0 && count >= 1) {
         anim->unk04 = fn_800A1BC8(actor->context->value14,
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00,
@@ -1486,9 +1490,10 @@ int GeistA8FC4EnterState11(Actor* actor) {
 // Enters state 0x0a: records state 0x0b as the previous state, resets the
 // direction timer and starts animation slot 0 of the current animation set.
 // Returns 1. Name is a guess.
-int GeistA9158EnterState10(Actor* actor) {
+int GeistA9158EnterState10(void* p) {
+    AiStateMachine* ai = ((Actor*)p)->ai;
+    Actor* actor = (Actor*)p;
     AiStateMachine* anim;
-    AiStateMachine* ai = actor->ai;
 
     ai->state = 0x0a;
     ai->unk14 = 0x0b;
@@ -1530,7 +1535,8 @@ int GeistA9158EnterState10(Actor* actor) {
 extern "C" int fn_800A1AC4(int a, int b, int c);
 int SplineAssetResolve(SplineNameEntry* entries, int a, int b);
 
-int GeistA92ECEnterState9(Actor* actor) {
+int GeistA92ECEnterState9(void* p) {
+    Actor* actor = (Actor*)p;
     AiStateMachine* anim;
     AiStateMachine* ai = actor->ai;
 
@@ -1570,7 +1576,8 @@ int GeistA92ECEnterState9(Actor* actor) {
 // Enters state 8 (the dog's cower state): remembers the previous state, resets
 // the direction timer and, when the cowering spline entry is active, restarts
 // the animation set with animation slot 1 or 0. Returns 1. Name is a guess.
-int GeistA9484EnterState8(Actor* actor) {
+int GeistA9484EnterState8(void* p) {
+    Actor* actor = (Actor*)p;
     AiStateMachine* anim;
     AiStateMachine* ai = actor->ai;
 
@@ -1618,7 +1625,7 @@ int GeistA9484EnterState8(Actor* actor) {
         int count = AnimBankGetSetCount(actor->context->value14,
                                         actor->context->value1C,
                                         lbl_803AAAD8[anim->state].unk00);
-        if (count != 0 && count > 0) {
+        if (count != 0 && count >= 0) {
             anim->unk04 = fn_800A1BC8(actor->context->value14,
                                       actor->context->value1C,
                                       lbl_803AAAD8[anim->state].unk00, 0, 0);
