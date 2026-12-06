@@ -302,17 +302,9 @@ u32 ShotgunQuery(EffectObj* obj, int msg) {
     return 0x3DA260F7;
 }
 
-void ShotgunDestroy(EffectObj* obj) {
-    Shotgun* g = (Shotgun*)obj->data;
-
-    fn_800F86A0(g->emitter);
-    VFree(g);
-    GunNoOp80175DA0(g->trail);
-}
-
-
 int ShotgunMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
     Shotgun* g = (Shotgun*)obj->data;
+    int kind;
     ShotgunDef* def = g->def;
     int busy = Fn80175D60(arg);
 
@@ -325,7 +317,6 @@ int ShotgunMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
         int posA[3];
         int posB[3];
         void* fx;
-        int kind;
 
         if (!fn_800F7D28(g->emitter, def->ammo)) {
             return 0;
@@ -413,7 +404,10 @@ int ShotgunMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
         if (m == 0) {
             return 0;
         }
-        n = (m < def->unk08 - n) ? m : def->unk08 - n;
+        n = def->unk08 - n;
+        if (m < n) {
+            n = m;
+        }
         Query(&r, arg, 0x41E, 0x5A32795A);
         if (r == 0) {
             fn_800F825C(obj->emitter, def->ammo, n);
@@ -489,6 +483,14 @@ int ShotgunMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
     }
     }
     return 0;
+}
+
+void ShotgunDestroy(EffectObj* obj) {
+    Shotgun* g = (Shotgun*)obj->data;
+
+    fn_800F86A0(g->emitter);
+    VFree(g);
+    GunNoOp80175DA0(g->trail);
 }
 
 void* ShotgunCreate(int a, int id) {

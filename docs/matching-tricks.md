@@ -275,6 +275,39 @@ fix: only the rank (the order the values are created in) differs. What worked:
   parameter reuse, definition after the range check, whole body in one inline, no inline) gave 39 or worse; the
   open question is how a local gets ranked between two hoisted address temporaries.
 
+**"Retail ranks the parameter above a local loaded from it" (opus-1, 2026-12-05).** Parameters are always popped
+last (group 4), so when retail has a parameter (or a pointer loaded from one) in a HIGHER callee-saved register than
+a function local, the parameter is not really a parameter in the ranking. Three causes, each confirmed by a match:
+1. **The parameter only borrows a local's colour.** A parameter that dies early (a `switch (msg)` selector) is
+   popped last and takes the first register no overlapping value holds, often the register of a later, non-
+   overlapping local. Retail `msg=r30, def=r29` really meant `kind` (a case-block local `(arg >> 24) & 0xFF`)
+   ranked above `def`: declaring `int kind;` at function scope between `g` and `def` fixed it (u_80131E58
+   ShotgunMsg 69 -> 9). Look at which local reuses the parameter's register, and move that local.
+2. **`void*` parameter copied into a typed local declared first** (the known group-3 move): `int
+   MineActorTouch(Actor* self, void* p) { Actor* other = (Actor*)p; MineSlot* slot = ...` gives other r31, slot
+   r30, self r29 (13 -> 0); same for MineDetonate(void* p). Both are callbacks registered with a context pointer.
+3. **A value loaded from the parameter inside one case ranks above the function's locals: the case body is an
+   inline**, and the value is that inline's local (group 2). TimedPowerupMsg: `case 0x405: PowerupGive(m, self);`
+   with `Actor* other = m->other;` inside the inline gives other r31 above the function's `self` r30, and the
+   scan case as `PowerupScan(m)` (own `Actor* other = m->actor;`) pushes the caller's block-local `player` down to
+   r25. Inline locals are last-declared-first: `int skin;` before `int part; int model;` gives part/model r30,
+   skin r25. Re-declaring the value in the case block or at function scope (5 shapes) never moved it.
+Related facts found on the way:
+- A **dead `fcmpo` with no branch** after it is the last iteration of a small unrolled loop whose `break` jumps to
+  the loop exit: `for (i = 0; i < 2; i++) { ActorLod* l = &info->lod[i]; if (l->part != -1) part = l->part;
+  if (dist < (float)l->range) break; }` also gave the per-iteration reload of `other->info` (85 -> 4).
+- Float temporaries of an int vector: `Vec3 p; p.x = ipos.x; ...; v.x -= p.x;` ordered f6/f7 like retail where
+  three `float px, py, pz` locals in any order did not (4 -> 0).
+- A 0x20 "extra" stack object is often a payload that is simply bigger: message 0x415's payload is 0x40 bytes
+  (Foam/Fuel SpawnMsg, LaserScope LinkMsg), not a 0x20 Msg400 (MineDetonate frame 0xA0 -> 0xC0). An unused
+  local adds no stack space at all.
+- Splitting `n = (m < max - n) ? m : max - n;` into `n = max - n; if (m < n) n = m;` keeps both values of n in one
+  register (ShotgunMsg 9 -> 0).
+- Candidates (same size, a parameter copied to a higher register in retail than ours; scanner
+  ~/geist-work/ds/opus-1-tools/rankscan.py, 29 functions on 2026-12-05): ShellCrabEventSimple, CrabAnimEventA/B,
+  MirrorObjRegister, GeistA28A4DogFetchRetreat, the u_801A6094 EnterState* family, FshSveUpdatePossession,
+  GunSpawnStart8017A698, CreatureSeekUpdate, PlayerDashStart, ActorInitCollection802B8308, ...
+
 ## Shared engine types (fable-types, 2026-11-16)
 `include/game/` now holds one definition per shared type: `types.h` (Vec3, IVec3, Vec4, Quat, Mtx33, Mtx34, PlaceF,
 Placement), `string.h` (Buffer, String), `msg.h` (QueryMsg, QueryResult, MsgResult, Msg400/409/40A/41D/41E),
