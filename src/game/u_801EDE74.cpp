@@ -716,11 +716,10 @@ void PlayerBeginHeldItemStateAim(void* pv)
 // 0x801EF22C: per-frame gun/zoom update variant: keeps the aim factor across
 // the timer and collision calls, pushes held-slot value 3, toggles the zoom
 // mode and starts the matching zoom sound when the mode changes.
-void PlayerGunZoomUpdateAlt(void* pv, float f)
+void PlayerGunZoomUpdateAlt(PlayerObj* p, float f)
 {
     int prevMode;
     int mode;
-    PlayerObj* p = (PlayerObj*)pv;
 
     p->field638 = 1;
     p->field7b4 &= ~1u;
@@ -783,9 +782,8 @@ void PlayerBeginHeldItemStateId11(void* pv)
 // unarmed/aiming stance, applies the FOV for the new state, plays zoom_out /
 // zoom_level1 when the state changed this frame and finally either pushes
 // held-slot value 3 or restarts the gun timer.
-void PlayerGunZoomSetupUpdate(void* pv, float f)
+void PlayerGunZoomSetupUpdate(PlayerObj* p, float f)
 {
-    PlayerObj* p = (PlayerObj*)pv;
     int prevMode;
     int mode;
 
