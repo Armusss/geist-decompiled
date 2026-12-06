@@ -817,7 +817,7 @@ void FxAdvanceScrollItem(int* item, int delta)
 // Copies a 12-word state block and hands a randomly scaled value (0..1 times
 // 3.6e+02f) to fn_80105188. Names are descriptive guesses.
 extern "C" void fn_80105188(float value);
-extern "C" unsigned int rand(void);
+extern "C" int rand(void);
 
 int CopyState12Randomize(unsigned int* dst, unsigned int* src)
 {
@@ -834,8 +834,7 @@ int CopyState12Randomize(unsigned int* dst, unsigned int* src)
     dst[10] = src[10];
     dst[11] = src[11];
 
-    unsigned int r = rand();
-    fn_80105188(3.6e+02f * ((float)r / 32767.0f));
+    fn_80105188(360.0f * ((float)rand() / 32767.0f));
     return 1;
 }
 
