@@ -117,15 +117,15 @@ void fn_8006811C(Player* p, float dt);
 // Per-state look-up of a tuning value kept in the player record.
 u32 PlayerStateValue(int unused, int state) {
     int p = fn_80049840();
-    if (state == 0xE)
-        return *(u32*)(p + 0x53C);
-    if (state < 0xE) {
-        if (state == 0xC)
-            return *(u32*)(p + 0x538);
-        if (state > 0xB)
-            return *(u32*)(p + 0x540);
-    } else if (state < 0x10) {
+    switch (state) {
+    case 15:
         return *(u32*)(p + 0x534);
+    case 12:
+        return *(u32*)(p + 0x538);
+    case 14:
+        return *(u32*)(p + 0x53C);
+    case 13:
+        return *(u32*)(p + 0x540);
     }
     return 1;
 }
