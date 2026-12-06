@@ -692,8 +692,8 @@ int RideHandleBehaviourMsg(int msg, void* argp)
 
     switch (msg) {
     case 0x1B83833F:
-        lbl_803C5664[beh->type].unk08(a, beh->unk04);
-        lbl_803C5664[beh->unk04].unk04(a);
+        lbl_803C5664[beh->type].unk08((RideActor*)argp, beh->unk04);
+        lbl_803C5664[beh->unk04].unk04((RideActor*)argp);
         break;
     case 0x04A5C9FC:
     case 0x00239807:
