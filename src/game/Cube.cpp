@@ -89,18 +89,11 @@ extern "C" void fn_80005878(PadSnap* out) {
 // PadAnyButton: nonzero if any pad has a button held.
 extern "C" int fn_80005974(void) {
     PADStatus* p = lbl_803CFEE0;
-
-    if (p->button != 0) {
-        return 1;
-    }
-    if ((++p)->button != 0) {
-        return 1;
-    }
-    if ((++p)->button != 0) {
-        return 1;
-    }
-    if ((++p)->button != 0) {
-        return 1;
+    int i;
+    for (i = 0; i < 4; i++) {
+        if (p->button != 0)
+            return 1;
+        p++;
     }
     return 0;
 }
