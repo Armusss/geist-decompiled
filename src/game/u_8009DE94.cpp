@@ -2675,7 +2675,10 @@ int NeoAgentIsCurrent(int agent)
 
     if (fn_800BA7FC(0x33) != 0) {
         slot = (agent - (int)lbl_804D47D0) / 0x928;
-        return slot == gNeoAgentCursor;
+        if (gNeoAgentCursor == slot) {
+            return 1;
+        }
+        return 0;
     }
     return 1;
 }
