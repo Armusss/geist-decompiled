@@ -250,7 +250,7 @@ void fn_802A1D0C(int v) {
 
 void FrameCounterAdd(float dt) {
     lbl_804D5724++;
-    lbl_804D5720 = (float)((double)lbl_804D5720 + (double)dt);
+    lbl_804D5720 += dt;
 }
 
 void FrameCounterReset() {

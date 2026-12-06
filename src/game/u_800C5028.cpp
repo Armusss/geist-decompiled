@@ -355,10 +355,10 @@ extern "C" CameraObj* fn_800C6448()
     if (gCamLetterbox != 0) {
         c = CameraTable();
     } else {
-        if (lbl_8039B760[lbl_804D48C4] == -1) {
-            c = 0;
-        } else {
+        if (lbl_8039B760[lbl_804D48C4] != -1) {
             c = lbl_8044FE00[lbl_8039B760[lbl_804D48C4]].camera;
+        } else {
+            c = 0;
         }
     }
     return c;

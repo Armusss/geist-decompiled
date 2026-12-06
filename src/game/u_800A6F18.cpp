@@ -1832,10 +1832,11 @@ void ActorAimOffset2D(void* self, float* pos, float* outAngle, float* outDist)
         }
     }
 
+    float half = 0.5f;
     adx = (dx < 0.0f) ? -dx : dx;
     ady = (dy < 0.0f) ? -dy : dy;
     mn = (adx < ady) ? adx : ady;
-    *outDist = (adx + ady) - mn * 0.5f;
+    *outDist = (adx + ady) - mn * half;
 }
 
 // 3D version of ActorAimOffset2D: the bearing is computed from the XY deltas,
