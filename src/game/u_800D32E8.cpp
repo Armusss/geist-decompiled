@@ -209,6 +209,8 @@ extern "C" int lbl_804D497C;
 extern "C" int lbl_804D4980;
 extern "C" u8 __upper_map[];
 
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
 extern "C" void* memset(void* dst, int c, u32 n);
 extern "C" void SendMsg(int to, int msg, void* data);
 extern "C" int fn_8021284C(int handle);
@@ -430,6 +432,21 @@ int EmitterSetEnabled(u32 handle, int on)
 
 // Attach an emitter asset (looked up by the hashed name) to an actor via
 // message 0x415. The message block carries the owner id and the asset.
+inline u32 StrHashKey(const char* s) {
+    const char* p;
+    u32 h;
+
+    if (s == 0) {
+        return 0;
+    }
+    h = 0;
+    for (p = s; *p != 0; p++) {
+        h = h * 31 + (unsigned char)toupper(*p);
+    }
+    h = h % 0xFFFFFFFF;
+    return h;
+}
+
 int EmitterAttach(int handle, int value, const char* name)
 {
     EmitterAttachMsg msg;
@@ -437,25 +454,7 @@ int EmitterAttach(int handle, int value, const char* name)
 
     memset(&msg, 0, sizeof(msg));
     msg.value = value;
-    if (name == 0) {
-        hash = 0;
-    } else {
-        const s8* p = (const s8*)name;
-
-        hash = 0;
-        for (; *p != 0; p++) {
-            s8 c = *p;
-            u32 v;
-
-            if (c == -1) {
-                v = 0xFFFFFFFF;
-            } else {
-                v = __upper_map[(u8)c];
-            }
-            hash = hash * 0x1F + (v & 0xFF);
-        }
-        hash = hash % 0xFFFFFFFF;
-    }
+    hash = StrHashKey(name);
     msg.asset = AssetFind(0xF1754BF2, hash);
     SendMsg(handle, 0x415, &msg);
     return 0;
