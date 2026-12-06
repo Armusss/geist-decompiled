@@ -60,7 +60,7 @@ struct Params {
 
 struct Owner {
     char pad0[0xC];
-    int (*onHit)(Params*, Actor*, void*);   // 0x0C
+    int (*onHit)(const Params*, Actor*, void*);   // 0x0C
 };
 
 struct Particle {
@@ -161,6 +161,7 @@ extern "C" void FxStart(void* fx, int a, int b);
 void ActorGetMatrix(Mtx34* mtx, Actor* actor);
 void BoneGetMatrix(Mtx34* mtx, void* quat);
 
+static const Vec3 sZero = {0.0f, 0.0f, 0.0f};
 static float sParticleStep = 65.0f;
 static int sTextureA = -1;
 static int sTextureB = -1;
@@ -170,7 +171,7 @@ static float sParticleTable[] = {
 };
 
 static float sColorTable[] = {
-    0.0f,    167.0f, 0.56f,  3.5f,   0.339f, 0.0f,
+    0.0f,    167.0f, 0.56f,  0.875f, 0.339f, 0.0f,
     0.8f,    0.8f,   0.8f,   1.0f,   0.3f,   0.3f,
     0.3f,    0.2f,
 };
@@ -186,9 +187,9 @@ void GhostGunDestroy(Params* p, Actor* a) {
     a->data = 0;
 }
 
-int GhostGunUpdate(void* pp, Actor* a, float dt) {
+int GhostGunUpdate(const void* pp, Actor* a, float dt) {
     EffectData* d = (EffectData*)a->data;
-    Params* p = (Params*)pp;
+    const Params* p = (const Params*)pp;
     HitResult hit;
     Msg msg;
     Mtx34 mtx;
@@ -271,21 +272,22 @@ int GhostGunUpdate(void* pp, Actor* a, float dt) {
                 }
             }
 
-            float unk4C = p->unk18;
-            int unk14 = p->unk1C;
-            int cc = a->unkCC;
             msg.actor = a;
-            msg.unk14 = unk14;
+            msg.actorCC = a->unkCC;
+            msg.unk14 = p->unk1C;
             msg.damage = dmg;
-            msg.unk4C = unk4C;
+            msg.unk4C = p->unk18;
             msg.dir.x = (int)a->dir.x;
-            msg.actorCC = cc;
             msg.dir.y = (int)a->dir.y;
             msg.dir.z = (int)a->dir.z;
-            msg.pos = hit.pos;
+            msg.pos.x = hit.pos.x;
+            msg.pos.y = hit.pos.y;
+            msg.pos.z = hit.pos.z;
             msg.unk48 = hit.unk0C;
             msg.unk44 = hit.unk14;
-            msg.normal = hit.unk3C;
+            msg.normal.x = hit.unk3C.x;
+            msg.normal.y = hit.unk3C.y;
+            msg.normal.z = hit.unk3C.z;
             msg.unk40 = hit.unk18;
             msg.unk3C = hit.unk10;
             msg.obj = hit.obj;
@@ -328,7 +330,7 @@ int GhostGunInit(Params* p, Actor* a) {
     desc.model = a->model;
     desc.type = -1;
 
-    Vec3 zero = {0.0f, 0.0f, 0.0f};
+    Vec3 zero = sZero;
 
     float t = 0.0f;
     rot.x = -1.0f;

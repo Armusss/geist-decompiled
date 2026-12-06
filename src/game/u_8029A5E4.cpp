@@ -38,7 +38,7 @@ struct Projectile {
 
 struct ProjHook {
     u8 pad00[0xC];
-    int (*hit)(void* type, Projectile* p, void* info);  // 0x0C
+    int (*hit)(const void* type, Projectile* p, void* info);  // 0x0C
 };
 
 // The projectile type descriptor passed to the callbacks (fields used here only).
@@ -117,9 +117,9 @@ extern "C" int fn_80122108(void* owner, int typeA, Vec3* pos, u32 typeB, int typ
 
 //@@8029A5E4
 // Hit test along the last step; on a hit, tell the target (message 0x407) or leave a hazard zone.
-extern "C" bool fn_8029A5E4(void* type, void* proj);
-bool fn_8029A5E4(void* type, void* proj) {
-    ProjType* self = (ProjType*)type;
+extern "C" bool fn_8029A5E4(const void* type, void* proj);
+bool fn_8029A5E4(const void* type, void* proj) {
+    const ProjType* self = (const ProjType*)type;
     Projectile* p = (Projectile*)proj;
     int ints[6];
     HitBlob hitInfo;
@@ -162,10 +162,14 @@ bool fn_8029A5E4(void* type, void* proj) {
             m.vel.x = p->vel.x;
             m.vel.y = p->vel.y;
             m.vel.z = p->vel.z;
-            m.pos = hitInfo.pos;
+            m.pos.x = hitInfo.pos.x;
+            m.pos.y = hitInfo.pos.y;
+            m.pos.z = hitInfo.pos.z;
             m.unk48 = hitInfo.unk0C;
             m.unk44 = hitInfo.unk14;
-            m.normal = hitInfo.vec;
+            m.normal.x = hitInfo.vec.x;
+            m.normal.y = hitInfo.vec.y;
+            m.normal.z = hitInfo.vec.z;
             m.unk40 = hitInfo.unk18;
             m.unk3C = hitInfo.unk10;
             m.target = (Hit*)hitInfo.obj;
@@ -198,9 +202,9 @@ static inline void Vec3Erase(Vec3Array* a, Vec3* first, Vec3* last) {
 }
 
 // Trail step: record the position (at most 6 kept), then hit test along the last step like fn_8029A5E4.
-extern "C" bool fn_8029A914(void* type, void* proj);
-bool fn_8029A914(void* type, void* proj) {
-    ProjType* self = (ProjType*)type;
+extern "C" bool fn_8029A914(const void* type, void* proj);
+bool fn_8029A914(const void* type, void* proj) {
+    const ProjType* self = (const ProjType*)type;
     Projectile* p = (Projectile*)proj;
     int ints[6];
     HitBlob hitInfo;
@@ -255,10 +259,14 @@ bool fn_8029A914(void* type, void* proj) {
             m.vel.x = p->vel.x;
             m.vel.y = p->vel.y;
             m.vel.z = p->vel.z;
-            m.pos = hitInfo.pos;
+            m.pos.x = hitInfo.pos.x;
+            m.pos.y = hitInfo.pos.y;
+            m.pos.z = hitInfo.pos.z;
             m.unk48 = hitInfo.unk0C;
             m.unk44 = hitInfo.unk14;
-            m.normal = hitInfo.vec;
+            m.normal.x = hitInfo.vec.x;
+            m.normal.y = hitInfo.vec.y;
+            m.normal.z = hitInfo.vec.z;
             m.unk40 = hitInfo.unk18;
             m.unk3C = hitInfo.unk10;
             m.target = (Hit*)hitInfo.obj;
