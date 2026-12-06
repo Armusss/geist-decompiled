@@ -139,7 +139,7 @@ int ActorRepel(Actor* self, Actor* other, float strength, float swirl, float lif
         pos.x = (float)((int*)other)[0x24 / 4];
         pos.y = (float)((int*)other)[0x28 / 4];
         pos.z = (float)((int*)other)[0x2C / 4];
-        return RepelPush(strength, swirl, lift, inner, outer, (Player*)self, &pos, 0);
+        return RepelPush(strength, swirl, lift, inner, outer, (Player*)self, &pos, (int)other);
     }
 }
 
