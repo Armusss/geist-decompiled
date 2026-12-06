@@ -232,7 +232,7 @@ int ActorPlayAnim(int to, u32 msg, int from);
 void RangeResetFields(void* p);
 void RangeResetPending(void* set);
 extern float lbl_804DAEA4;
-extern float lbl_804DAEA8;
+extern const float lbl_804DAEA8;
 
 extern "C" {
 void fn_8008F4E8(int anim, int a);
@@ -283,8 +283,8 @@ static inline void BossPlayStateAnim(Boss* b, int pick, bool randomize) {
 extern float lbl_804D3A0C;
 extern float lbl_804D3A44;
 extern float lbl_804DAEAC;
-extern float lbl_804DAEB0;
-extern float lbl_804DAEB4;
+extern const float lbl_804DAEB0;
+extern const float lbl_804DAEB4;
 
 extern "C" {
 int fn_802D1640(double a, double b, double c, double d, double e, double f, double g, double h, Boss* owner, unsigned* mask,
@@ -928,13 +928,13 @@ int BossHitTick(Boss* b) {
         fn_80037EC0(b->model, lbl_804D3AAC, 1, 0xFF, 0xFF, 0xFF, a & 0xFF);
     }
     BossUpdateParts(b, s);
-    if (0.4f * (float)b->cfg->maxHealth <= b->health) {
-        if (0.7f * (float)b->cfg->maxHealth <= b->health)
-            s->hitTimer = lbl_804D39F4;
-        else
-            s->hitTimer = lbl_804D39F8;
-    } else {
+    if (b->health < 0.4f * (float)b->cfg->maxHealth) {
         s->hitTimer = lbl_804D39FC;
+    } else {
+        if (b->health < 0.7f * (float)b->cfg->maxHealth)
+            s->hitTimer = lbl_804D39F8;
+        else
+            s->hitTimer = lbl_804D39F4;
     }
     return s->type;
 }
@@ -1126,13 +1126,13 @@ int BossEnterAttackA(Boss* b) {
     s->next = 5;
     pick = s->hitPart;
     BossPlayStateAnim(b, pick, false);
-    if (0.4f * (float)b->cfg->maxHealth <= b->health) {
-        if (0.7f * (float)b->cfg->maxHealth <= b->health)
-            s->hitTimer = lbl_804D39F4;
-        else
-            s->hitTimer = lbl_804D39F8;
-    } else {
+    if (b->health < 0.4f * (float)b->cfg->maxHealth) {
         s->hitTimer = lbl_804D39FC;
+    } else {
+        if (b->health < 0.7f * (float)b->cfg->maxHealth)
+            s->hitTimer = lbl_804D39F8;
+        else
+            s->hitTimer = lbl_804D39F4;
     }
     return 1;
 }
@@ -1214,13 +1214,13 @@ int BossEnterMove(Boss* b) {
     int pick;
     s->type = 3;
     s->next = 0;
-    if (lbl_804DAEB0 * (float)b->cfg->maxHealth <= b->health) {
-        if (lbl_804DAEB4 * (float)b->cfg->maxHealth <= b->health)
-            pick = 0;
-        else
-            pick = 1;
-    } else {
+    if (b->health < lbl_804DAEB0 * (float)b->cfg->maxHealth) {
         pick = 2;
+    } else {
+        if (b->health < lbl_804DAEB4 * (float)b->cfg->maxHealth)
+            pick = 1;
+        else
+            pick = 0;
     }
     s->attackA = -1;
     BossPlayStateAnim(b, pick, false);
@@ -1236,27 +1236,27 @@ int BossEnterWalk(Boss* b) {
 }
 
 int BossEnterRun(Boss* b) {
-    if (b != NULL) {
-        BossState* s = b->state;
-        s->type = 1;
-        s->next = 1;
-        BossPlayStateAnim(b, 0, true);
-        return 1;
-    }
-    return 0;
+    BossState* s;
+    if (b == NULL)
+        return 0;
+    s = b->state;
+    s->type = 1;
+    s->next = 1;
+    BossPlayStateAnim(b, 0, true);
+    return 1;
 }
 
 int BossEnterIdleBase(Boss* b) {
-    if (b != NULL) {
-        BossState* s = b->state;
-        s->type = 0;
-        s->next = 0;
-        BossPlayStateAnim(b, 0, true);
-        s->fade = 0.0f;
-        fn_80037EC0(b->model, lbl_804D3AAC, 0, 0xFF, 0xFF, 0xFF, 0xFF);
-        return 1;
-    }
-    return 0;
+    BossState* s;
+    if (b == NULL)
+        return 0;
+    s = b->state;
+    s->type = 0;
+    s->next = 0;
+    BossPlayStateAnim(b, 0, true);
+    s->fade = 0.0f;
+    fn_80037EC0(b->model, lbl_804D3AAC, 0, 0xFF, 0xFF, 0xFF, 0xFF);
+    return 1;
 }
 
 // Rebuilds the boss's ring of orbiting effects (one set per heart segment).
