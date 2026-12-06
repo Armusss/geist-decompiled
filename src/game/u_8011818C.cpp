@@ -166,6 +166,7 @@ struct Msg400 {
     float f10;        // 0x10
     float f14;        // 0x14
     int flags;        // 0x18
+    int unk1c;        // 0x1C
 };
 
 struct OwnerInfo {
@@ -809,7 +810,10 @@ int HandleItemDropEvent(void* arg)
     default:
         break;
     }
-    return info->target == -1;
+    if (info->target == -1) {
+        return 1;
+    }
+    return 0;
 }
 
 int ItemUseBeginDrop(void* arg);
