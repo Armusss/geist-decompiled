@@ -612,8 +612,8 @@ static inline int SeqIndex(int row, int base, int off) {
 }
 
 int HostTypeUpdateF(Actor* a) {
-    int slotIdx;
     HostState* s;
+    int slotIdx;
 
     if (a == 0) {
         return 0;

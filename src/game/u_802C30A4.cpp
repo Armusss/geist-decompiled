@@ -1027,9 +1027,9 @@ int BossUpdateIdle(Boss* b) {
 int BossUpdateWalk(Boss* b) {
     BossState* s = b->state;
     BossRefreshStates(b);
-    if (__fabs(*(float*)((u8*)b + 0x284)) >= 5.0f)
-        return s->type;
-    return 0;
+    if (__fabsf(*(float*)((u8*)b + 0x284)) < 5.0f)
+        return 0;
+    return s->type;
 }
 
 // Picks the locomotion state from the input flags.

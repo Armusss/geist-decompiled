@@ -193,3 +193,29 @@ with the real build (DOL SHA-1 holds after every commit).
 | u_8025ECF8 ShellNameArrayDestruct | 205 -> 40 | nonsense: `if ((self && self) && self)` |
 | u_801EA880 TextSetMode, TextSetPosition, TextDrawChar | | not reached |
 | the remaining rows of the table | | not reached (time) |
+
+### Porting pass 2 (sonnet-4, 2026-12-05, rows through the end of `results.tsv` at 136 lines)
+
+| unit / function | score base -> best | outcome |
+|---|---|---|
+| u_801EDE74 PlayerGunZoomSetupUpdate, PlayerGunZoomUpdateAlt | 120 -> 0 | **ported, match** (user-approved): typed `PlayerObj* p` parameter, symbols `FPvf` -> `FP9PlayerObjf` |
+| u_801EA880 TextSetMode, TextSetAlign, TextSetSize, TextDrawChar | 220/220/20/45 -> 0 | **ported, match**: `*p++ = id; gTextCmdCursor = p; q = p + N; *p = value; gTextCmdCursor = q; *q = 0;` (the next pointer is computed before the value store, no `p++` on the value) |
+| u_801EA880 TextSetPosition | 90 -> 55 | partial 11 -> 8: same shape with `p`, `q = p + 2`, `r = q + 2`, `p[4] = 0`; only the register choice (p in r7 instead of r5) differs; declaration orders do not change it |
+| u_800FC2F4 MinigameRemovePlayer | 1145 -> 725 | **ported, match** (not the permuter's idea): plain `for (i = 0; i < gMinigame.count; i++) { if (handle[i] == h) { slot = i; break; } }` and `slot >= ActorCount()` |
+| u_800A6F18 FollowGetTargetObj | 320 -> 200 | **ported, match**: `if (range == 0 \|\| mode != 2) return 0; return target;` (the permuter output was garbage) |
+| u_80290C58 HostFollowLineAction | 175 -> 60 | **ported, match**: `HostBehaviour* behaviour;` declared before `host`, and `extern const float lbl_804DA62C` |
+| u_802C30A4 BossUpdateWalk | 620 -> 320 | **ported, match** (not the permuter's idea): `__fabsf` (float) and `if (... < 5.0f) return 0; return s->type;` |
+| u_8000F2F0 GfxSetTint | 470 -> 255 | partial 12 -> 10: `slot >= 2` bound; retail loads `c[0]` into a temp before the indexed store (win is nonsense: `& 0xFFFFFFFF` chains) |
+| u_800B1834 OwnerSlotRemove | 645 -> 125 | already 0 on main (the row is stale: the function is `OwnerSlotRemove__FPv`) |
+| u_802C30A4 BossEnterDie | 795 -> 515 | not ported: the 8 diffs are `lfd` vs `lfs` for the 0.0f argument, i.e. `fn_8008F230`/`fn_800913EC` take `float` in retail; declaring them `float` in the unit fixes BossEnterDie but lowers 10 other Boss functions' scores (they pass doubles), so reverted |
+| u_8009DE94 fn_800A3990 | 405 -> 265 | no win: retail does `mulli; add; lwz 0x8F8(r3)` (pointer then field), CW folds every typed-pointer/array/inline form into `addi; lwzx` (3 diffs in all of them) |
+| u_8009DE94 ActorAim | 235 -> 225 | no win: retail loads e0 with `lwzx`, e1 through the pointer before storing e0, then e2; temps, `row *= 3`, struct copy all give 5-7 diffs |
+| u_80022B10 PoolFree | 160 -> 45 | no win: `idx >> 5` shrinks it to 0x30 bytes but drops the `addze` (changes the signed division); not ported |
+| u_8002A274 StreamSlotIdle | 335 -> 215 | no win: retail keeps `r` as a register (`li r4,1; clrlwi r3,r4,24`); `int`/`u8` `r` or a `u8` return type do not reproduce it |
+| u_800776FC FlickerNotify | 285 -> 185 | nonsense: moves `n.b = b` after the call |
+| u_801FCA4C FearRivetDraw, u_800776FC LightFxBuild | 115->110, 160->140 | nonsense / negligible (`do {} while (0)` wrapper, inline pointer helper) |
+| u_8028DA1C HostDriveAnimEvent | 120 -> 100 | nonsense: `new_var = b` inside the switch body |
+| u_800A6F18 / others | | `MirrorObjRegister`, `GunSpawnTimer8017A918`, u_8025ECF8, u_802B4600, u_801A6094 skipped (assigned to Agent A) |
+| EmitterResolveHandle, HostFleeEnterState, fn_80225CF8, GhostGunUpdate, SplineSlotAlloc, fn_8006B360, Cube fn_800059D0/fn_80005974/fn_80008BC8/C00, EffectTablesLoad, GeistA28A4DogFetchRetreat, PlayerUpdateHeldEffectDelta | | not reached |
+| u_80150300 HostTypeUpdateF | 65 -> 0 | **ported, match**: `HostState* s;` declared before `int slotIdx;` |
+| u_8009DE94 NeoAgentFindRecord | 750 -> 530 | not reached |

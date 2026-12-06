@@ -682,23 +682,16 @@ int HandleToPlayer(int handle) {
 
 // Removes the (non-local) player `handle` from the player list.
 void MinigameRemovePlayer(int handle) {
-    int i = 0;
+    int i;
     int slot = -1;
-    int* p = gMinigame.handle;
-    int n = gMinigame.count;
-    if (n > 0) {
-        do {
+
+    for (i = 0; i < gMinigame.count; i++) {
+        if (gMinigame.handle[i] == handle) {
             slot = i;
-            if (*p == handle) {
-                break;
-            }
-            p++;
-            i++;
-            n--;
-            slot = -1;
-        } while (n != 0);
+            break;
+        }
     }
-    if (slot != -1 && ActorCount() <= slot) {
+    if (slot != -1 && slot >= ActorCount()) {
         gMinigame.count--;
         gMinigame.handle[slot] = -1;
     }
