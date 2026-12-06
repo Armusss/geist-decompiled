@@ -1034,15 +1034,14 @@ int HostDriveWalkA(Actor* a) {
     return target;
 }
 
-// 0x8028F8B8: update for the walking states (turn right variant).
 static inline Beh* HostDriveBeh(Actor* a) {
     return a->beh;
 }
 
+// 0x8028F8B8: update for the walking states (turn right variant).
 int HostDriveWalkB(Actor* a) {
     Beh* b = HostDriveBeh(a);
     int target = (a->i288 != 0) ? 1 : 0;
-    target = (a->i288 != 0) ? 1 : 0;
     HostDriveAnimate(a);
     if (fn_8016325C(a->animState) == 6) {
         fn_80162610(a, a->animState, 0xE6B71BCC);
