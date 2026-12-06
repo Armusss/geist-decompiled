@@ -986,8 +986,9 @@ int GeistA28A4FetchSlotCheck(int actor)
 // Dog-fetch retreat enter (0x801A4734): plays the fetch animation at the
 // current target, switches the state block to the retreat state, arms the
 // fetch condition bits and clears the pending step.
-int GeistA28A4DogFetchRetreat(int actor)
+int GeistA28A4DogFetchRetreat(void* p)
 {
+    int actor = (int)p;
     u8* state = *(u8**)(actor + 0x130);
 
     if (state[0x14] != 5) {
@@ -1012,9 +1013,9 @@ int GeistA28A4DogFetchRetreatCheck(void)
 }
 
 extern "C" void fn_800BC5A8(int actor, void* pos);
-extern "C" int fn_800BB218(float f, void* actor, int arg, float* origin,
+extern "C" int fn_800BB218(void* actor, int arg, float* origin,
                            float* target, void* owner, float* factor,
-                           float* out1, float* out2);
+                           float* out1, float* out2, float f);
 
 // Dog-fetch retreat state update (0x801A47E4): refreshes the follow target
 // from the actor's mode slot, then ends the retreat once the target leaves
@@ -1080,9 +1081,24 @@ int GeistA28A4DogFetchRetreatUpdate(int actor)
 
 // Dog-fetch approach state update (0x801A49C0): moves the follow target a
 // fraction of the way from the actor's position to the target's position and
-// switches the pending action to state 2.
-int GeistA28A4DogFetchApproachUpdate(int actor)
+static inline void Lerp3(float* to, float* from, float t)
 {
+    float dz, dy, dx;
+    dx = to[0] - from[0];
+    dy = to[1] - from[1];
+    dz = to[2] - from[2];
+    dx *= t;
+    dy *= t;
+    dz *= t;
+    to[0] = from[0] + dx;
+    to[1] = from[1] + dy;
+    to[2] = from[2] + dz;
+}
+
+// switches the pending action to state 2.
+int GeistA28A4DogFetchApproachUpdate(void* p)
+{
+    int actor = (int)p;
     char* state = *(char**)(actor + 0x130);
     float tgtPos[3];
     float actorPos[3];
@@ -1096,16 +1112,11 @@ int GeistA28A4DogFetchApproachUpdate(int actor)
     actorPos[0] = (float)*(int*)(actor + 0x24);
     actorPos[1] = (float)*(int*)(actor + 0x28);
     actorPos[2] = (float)*(int*)(actor + 0x2c);
-    if (fn_800BB218(*(float*)(actor + 0x900), (void*)actor,
+    if (fn_800BB218((void*)actor,
                     *(int*)(actor + 0x2c4), actorPos, tgtPos, (void*)actor,
-                    &factor, &out1, &out2) != 0) {
+                    &factor, &out1, &out2, *(float*)(actor + 0x900)) != 0) {
         factor *= 0.95f;
-        float dx = (tgtPos[0] - actorPos[0]) * factor;
-        float dy = (tgtPos[1] - actorPos[1]) * factor;
-        float dz = (tgtPos[2] - actorPos[2]) * factor;
-        tgtPos[0] = actorPos[0] + dx;
-        tgtPos[1] = actorPos[1] + dy;
-        tgtPos[2] = actorPos[2] + dz;
+        Lerp3(tgtPos, actorPos, factor);
     }
     fn_800BC5A8(actor, tgtPos);
     *(int*)(actor + 0x288) = 2;
