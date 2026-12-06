@@ -217,3 +217,5 @@ with the real build (DOL SHA-1 holds after every commit).
 | u_8028DA1C HostDriveAnimEvent | 120 -> 100 | nonsense: `new_var = b` inside the switch body |
 | u_800A6F18 / others | | `MirrorObjRegister`, `GunSpawnTimer8017A918`, u_8025ECF8, u_802B4600, u_801A6094 skipped (assigned to Agent A) |
 | EmitterResolveHandle, HostFleeEnterState, fn_80225CF8, GhostGunUpdate, SplineSlotAlloc, fn_8006B360, Cube fn_800059D0/fn_80005974/fn_80008BC8/C00, EffectTablesLoad, GeistA28A4DogFetchRetreat, PlayerUpdateHeldEffectDelta | | not reached |
+| u_80150300 HostTypeUpdateF | 65 -> 0 | **ported, match**: `HostState* s;` declared before `int slotIdx;` |
+| u_8009DE94 NeoAgentFindRecord | 750 -> 530 | not reached |
