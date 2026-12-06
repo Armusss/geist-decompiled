@@ -376,12 +376,14 @@ void TextDrawChar(int ch)
     if ((int)(gTextCmdCursor - gTextCmdBuffer + 5) < 0x4000) {
         u8* p = gTextCmdCursor;
 
+        u8* q;
+
         *p++ = 8;
         gTextCmdCursor = p;
+        q = p + 4;
         *(u32*)p = ch;
-        p += 4;
-        gTextCmdCursor = p;
-        *p = 0;
+        gTextCmdCursor = q;
+        *q = 0;
     }
 }
 
@@ -1282,11 +1284,14 @@ void TextSetAlign(int align)
     if (gTextCmdCursor - gTextCmdBuffer + 2 < 0x4000) {
         u8* p = gTextCmdCursor;
 
+        u8* q;
+
         *p++ = 5;
         gTextCmdCursor = p;
-        *p++ = align;
-        gTextCmdCursor = p;
-        *p = 0;
+        q = p + 1;
+        *p = align;
+        gTextCmdCursor = q;
+        *q = 0;
     }
 }
 
@@ -1296,12 +1301,14 @@ void TextSetMode(int mode)
 {
     if (gTextCmdCursor - gTextCmdBuffer + 2 < 0x4000) {
         u8* p = gTextCmdCursor;
+        u8* q;
 
         *p++ = 6;
         gTextCmdCursor = p;
-        *p++ = mode;
-        gTextCmdCursor = p;
-        *p = 0;
+        q = p + 1;
+        *p = mode;
+        gTextCmdCursor = q;
+        *q = 0;
     }
 }
 
@@ -1332,14 +1339,18 @@ void TextSetPosition(u16 x, u16 y)
 {
     if (gTextCmdCursor - gTextCmdBuffer + 5 < 0x4000) {
         u8* p = gTextCmdCursor;
+        u8* q;
+        u8* r;
 
-        p[0] = 4;                   // 0x0: command id
-        gTextCmdCursor = p + 1;
-        *(u16*)(p + 1) = x;         // 0x1: x offset
-        gTextCmdCursor = p + 3;
-        *(u16*)(p + 3) = y;         // 0x3: y offset
-        gTextCmdCursor = p + 5;
-        p[5] = 0;                   // 0x5: terminator
+        *p++ = 4;                   // command id
+        gTextCmdCursor = p;
+        q = p + 2;
+        r = q + 2;
+        *(u16*)p = x;               // x offset
+        gTextCmdCursor = q;
+        *(u16*)(p + 2) = y;         // y offset
+        gTextCmdCursor = r;
+        p[4] = 0;                   // terminator
     }
 }
 
@@ -1359,13 +1370,12 @@ void TextSetSize(int size)
         u8* p = gTextCmdCursor;
         u8* q;
 
-        *p = 3;
-        q = p + 1;
-        gTextCmdCursor = q;
-        *(u16*)q = size;
-        p = q + 2;
+        *p++ = 3;
         gTextCmdCursor = p;
-        *p = 0;
+        q = p + 2;
+        *(u16*)p = size;
+        gTextCmdCursor = q;
+        *q = 0;
     }
 }
 
