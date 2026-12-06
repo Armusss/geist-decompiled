@@ -1099,7 +1099,8 @@ int CordEnterLedge(Actor* a) {
     b->state = 0x16;
     b->next = 3;
     b->prevInput = 0;
-    CordPlayAnim(a, (float)rand() / 32767.0f > 0.5f ? 0 : 1);
+    float roll = (float)rand() / 32767.0f;
+    CordPlayAnim(a, roll > 0.5f ? 0 : 1);
     return 1;
 }
 
