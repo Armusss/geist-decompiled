@@ -1130,19 +1130,20 @@ extern "C" void fn_800BC56C(void* owner, void* target);
 extern "C" int  fn_80162940(void* object, int index);
 extern "C" int  fn_8000DDD0(void);
 
-extern float lbl_804DA62C;
+extern const float lbl_804DA62C;
 extern float lbl_804DA630;
 
 // 0x80292784: enter action of the follow-line behaviour state (state 5).
 bool HostFollowLineAction(void* owner)
 {
+    HostBehaviour* behaviour;
     Host* host = (Host*)owner;
 
     if (host == 0) {
         return false;
     }
 
-    HostBehaviour* behaviour = host->behaviour;
+    behaviour = host->behaviour;
 
     ConditionUpdateBit(host->field270, 4, 1);
     ConditionUpdateBit(host->field270, 0, 1);
