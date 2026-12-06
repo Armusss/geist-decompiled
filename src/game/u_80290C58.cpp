@@ -32,7 +32,7 @@ struct HostBehaviour {
     float field20;                // 0x20
     s32 field24;                  // 0x24
     float timer;                  // 0x28
-    s32 field2c;                  // 0x2c
+    float field2c;                // 0x2c
     s32 mode;                     // 0x30
     float field34;                // 0x34
     u32 flags;                    // 0x38
@@ -419,8 +419,8 @@ void ConditionUpdateBit(void* state, int bit, int value);
 extern s32    lbl_804D3800;
 extern float  lbl_804DA60C;
 extern double lbl_804DA5F8;
-extern float  lbl_804DA610;
-extern float  lbl_804DA614;
+extern const float lbl_804DA610;
+extern const float lbl_804DA614;
 extern float  lbl_804DA618;
 
 // Scratch transform handed to the effect helper.
