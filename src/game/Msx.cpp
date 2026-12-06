@@ -572,7 +572,7 @@ extern "C" void fn_8016E768(float level, int on) {
 extern "C" void fn_8016E910(int on, int param) {
     int enable;
     int off;
-    u32 value;
+    long long value;
     int i;
 
     if (lbl_804D4FA4 != on || lbl_804D2FD4 != param) {
