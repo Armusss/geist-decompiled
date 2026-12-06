@@ -293,10 +293,10 @@ extern "C" CameraObj* fn_800C5DD8()
 extern "C" void fn_800C5E00(int view)
 {
     if (lbl_8039B760[view] != -1) {
-        CameraSlot* s = &lbl_8044FE00[lbl_8039B760[view]];
+        int i = lbl_8039B760[view];
 
-        if (s->callback != 0) {
-            s->callback(s->camera);
+        if (lbl_8044FE00[i].callback != 0) {
+            lbl_8044FE00[i].callback(lbl_8044FE00[i].camera);
         }
     }
 }
