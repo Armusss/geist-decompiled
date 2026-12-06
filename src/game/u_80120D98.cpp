@@ -2594,11 +2594,12 @@ void HazardTrackStateInit(void* owner, void* p) {
     }
 
     self->update = HazardTrackStateUpdate;
+    float speed = lbl_804D785C;
     self->list = list;
     list->index = 0;
     list->target = -1;
     list->active = 0;
-    list->speed = lbl_804D785C;
+    list->speed = speed;
     list->state = -1;
     list->queued = -1;
     list->timer = lbl_804D7844;
@@ -2610,7 +2611,7 @@ void HazardTrackStateInit(void* owner, void* p) {
     list->unk38 = -1;
 
     fn_800BBCA8(owner);
-    RangeResetPending(((HazardTrackActor*)self)->pad270);
+    RangeResetPending(((HazardTrackActor*)owner)->pad270);
     lbl_8039F528[list->index].enter(owner, self);
 }
 
