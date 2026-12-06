@@ -347,15 +347,26 @@ inline void Query(int* out, int target, int msg, u32 hash) {
     *out = *(int*)&m.result;
 }
 
+// Message 0x415 payload (0x40 bytes, as in Foam/Fuel SpawnMsg and LaserScope LinkMsg): owner -1 detaches.
+struct Msg415 {
+    int unk0;
+    int owner;       // 0x04
+    int asset;       // 0x08
+    int unkC;
+    float rot[9];    // 0x10
+    Vec3 pos;        // 0x34
+};
+
 // A mine goes off: the blast spline, the sound/effect, then the mine actor is removed.
-void MineDetonate(Actor* a) {
-    Msg400 m;
+void MineDetonate(void* p) {
+    Actor* a = (Actor*)p;
+    Msg415 m;
     Msg400 q;
     MineSlot* slot = (MineSlot*)a->animFlagA4;
     float range = 8700.0f;
 
     if (slot->flags2C20) {
-        if ((u32)slot->state >> 24 == 2) {
+        if (((slot->state >> 24) & 0xFF) == 2) {
             int r;
 
             SendMsg(slot->state, 0x400, &q);
@@ -369,7 +380,7 @@ void MineDetonate(Actor* a) {
         fn_80158C3C(&slot->pos38, 0x3BB8992E, -1, -1, -1, -1, -1);
         slot->f34 = -1.0f;
         slot->f08 = -1;
-        m.ownerId = -1;
+        m.owner = -1;
         SendMsg(a->handle, 0x415, &m);
         ActorPlayAnim(a->handle, 0xFD3666FF, a->handle);
         ActorRender(a);
@@ -388,7 +399,8 @@ struct MineSeg {
 };
 
 // A character walked into a mine: arm it and play the reaction on the character if nothing blocks the line.
-int MineActorTouch(Actor* self, Actor* other) {
+int MineActorTouch(Actor* self, void* p) {
+    Actor* other = (Actor*)p;
     MineSlot* slot = (MineSlot*)other->animFlagA4;
     Msg400 q;
     MineSeg seg;
