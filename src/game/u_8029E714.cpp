@@ -1275,18 +1275,19 @@ void EffectListFreeAll() {
 
 // Ticks every effect record by dt and frees the expired ones.
 void EffectListUpdate(float dt) {
+    int i;
     int* p = (int*)lbl_804D5750->mUnk0C;
     while (p != (int*)(lbl_804D5750->mUnk0C + lbl_804D5750->mLength)) {
         FxRec* rec = (FxRec*)*p;
         int r;
-        if (dt <= rec->time) {
+        if (rec->time < dt) {
+            r = -1;
+        } else {
             r = 0;
             rec->time = rec->time - dt;
-        } else {
-            r = -1;
         }
         if (r == -1) {
-            for (int i = 0; i != rec->count; i++) {
+            for (i = 0; i != rec->count; i++) {
                 if (rec->items[i].handle != -1) {
                     EmitterDestroy(rec->items[i].handle);
                 }
