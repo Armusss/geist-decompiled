@@ -320,24 +320,19 @@ unsigned int* FxDispatchScrollSource(unsigned int* key)
         return key;
     }
     index = *key & 0xfff;
-    if (index < 0 || index >= lbl_804D4704) {
-        return key;
+    if (index >= 0 && index < lbl_804D4704) {
+        source = lbl_804D4700[index];
+        if (source != 0 && (source->flags & 2) != 0) {
+            handler = ((ScrollDispatchEntry*)lbl_80398468)[source->type].handler;
+            if (handler != 0) {
+                if (handler(&lbl_8044162C, key, source) != 0) {
+                    return &lbl_8044162C;
+                }
+                return 0;
+            }
+        }
     }
-    source = lbl_804D4700[index];
-    if (source == 0) {
-        return key;
-    }
-    if ((source->flags & 2) == 0) {
-        return key;
-    }
-    handler = ((ScrollDispatchEntry*)lbl_80398468)[source->type].handler;
-    if (handler == 0) {
-        return key;
-    }
-    if (handler(&lbl_8044162C, key, source) != 0) {
-        return &lbl_8044162C;
-    }
-    return 0;
+    return key;
 }
 
 // Stores the six configuration words into the scroll source selected by the
