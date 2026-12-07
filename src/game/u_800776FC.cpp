@@ -305,7 +305,7 @@ void LightFxSpawnAll(void) {
 void LightFxBuild(int index) {
     LightInst* inst = &lbl_804D4568[index];
     int* sub;
-    u32 id;
+    int id;
     Placement place;
     float tmp[4];
     Vec3 axisB;
