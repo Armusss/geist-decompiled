@@ -597,8 +597,8 @@ extern "C" void fn_800A0FC4(float* out, float* in);
 // their cosines. The (z, x) pair is evaluated together with the (y, 0) pair.
 void MtxSetEuler(Mtx34* m, Vec3* euler)
 {
-    float zx[4];
     float y0[4];
+    float zx[4];
     float sz, sx, cz, cx, sy, cy;
 
     zx[0] = euler->z;
