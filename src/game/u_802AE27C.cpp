@@ -1258,9 +1258,9 @@ int AnimBankGetSetCount(int a, int b, int c);
 // bank and primes the fade emitter, like the other ghost states.
 int BehParamsGhostSearchState(void* actorPtr)
 {
-    BehActor* a = (BehActor*)actorPtr;
     BehParams* beh;
     MsgBuf* buf;
+    BehActor* a = (BehActor*)actorPtr;
 
     if (a == 0) {
         return 0;
