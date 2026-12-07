@@ -302,7 +302,7 @@ extern "C" void* OSInitFont(void* font);
 extern "C" void OSSetArenaLo(void* arenaLo);
 extern "C" int sprintf(char* buf, const char* fmt, ...);
 extern "C" void GXInitTexObj(void* texObj, void* image, u16 width, u16 height,
-                             u8 format, u8 wrapS, u8 wrapT, u8 mipmap);
+                             int format, u8 wrapS, u8 wrapT, u8 mipmap);
 extern "C" void GXInitTexObjLOD(void* texObj, int minFilt, int magFilt,
                                 f32 minLod, f32 maxLod, f32 lodBias,
                                 u8 biasClamp, u8 edgeLod, int maxAniso);
@@ -333,11 +333,12 @@ void TextFontInit(void)
     sprintf(name, "fonts/%s.bin", gTextFontNames[lbl_804D3310]);
     OSInitFont(gTextFont);
     gTextFont->sheetImage = 0x120;
+    tex = (u8*)gTextFont + 0x20120;  // OS_FONT_SIZE_ANSI
     lbl_804D5294 = (u8*)gTextFont +
         (gTextFont->sheetImage + 0x1f & ~0x1f);
     lbl_804D529C = gTextFont->sheetFullSize /
                    gTextFont->sheetSize;
-    OSSetArenaLo((u8*)gTextFont + 0x20120);  // OS_FONT_SIZE_ANSI
+    OSSetArenaLo(tex);
 
     tex = lbl_8049D014;
     for (i = 0; i < (int)lbl_804D529C; i++) {

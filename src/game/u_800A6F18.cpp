@@ -487,9 +487,9 @@ int ConditionUpdateBit(void* cond, int bit, int set)
     }
     if (set == 0) {
         BitClear((unsigned long*)((char*)cond + 0x24), bit);
-    } else {
-        ((unsigned long*)((char*)cond + 0x24))[bit / 32] |= 1 << (bit & 0x1f);
+        return 1;
     }
+    ((unsigned long*)((char*)cond + 0x24))[bit / 32] |= 1 << (bit & 0x1f);
     return 1;
 }
 
@@ -539,13 +539,12 @@ int FollowBoneMatrix(void* self, Mtx34* mtx, int flag)
     } else {
         bone = ModelFindBone(*(int*)((char*)self + 0xcc), *(int*)((char*)self + 0xd8));
     }
-    if (bone == -1) {
-        ActorGetMatrix(mtx, (Actor*)self);
-    } else {
-        int frame = ModelAnimate(*(int*)((char*)self + 0xcc), 0, 0);
-        void* base = fn_8003A3F0(*(int*)((char*)self + 0xcc),
-                                 *(int*)((char*)self + 0xf0), frame);
+    if (bone != -1) {
+        void* base = fn_8003A3F0(*(int*)((char*)self + 0xcc), *(int*)((char*)self + 0xf0),
+                                 ModelAnimate(*(int*)((char*)self + 0xcc), 0, 0));
         ActorGetMatrix(mtx, (Actor*)((char*)base + bone * 0x30));
+    } else {
+        ActorGetMatrix(mtx, (Actor*)self);
     }
     return 1;
 }

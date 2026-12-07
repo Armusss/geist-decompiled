@@ -718,12 +718,13 @@ extern Mtx34 lbl_80449068;
 // fn_800A0094
 extern "C" void fn_800A0094(Vec3* out, const Vec3* v)
 {
-    out->x = lbl_80449068.m[1] * v->y + lbl_80449068.m[0] * v->x +
-             lbl_80449068.m[2] * v->z;
-    out->y = lbl_80449068.m[4] * v->y + lbl_80449068.m[3] * v->x +
-             lbl_80449068.m[5] * v->z;
-    out->z = lbl_80449068.m[7] * v->y + lbl_80449068.m[6] * v->x +
-             lbl_80449068.m[8] * v->z;
+    float x = v->x;
+    float y = v->y;
+    float z = v->z;
+
+    out->x = lbl_80449068.m[0] * x + lbl_80449068.m[1] * y + lbl_80449068.m[2] * z;
+    out->y = lbl_80449068.m[3] * x + lbl_80449068.m[4] * y + lbl_80449068.m[5] * z;
+    out->z = lbl_80449068.m[6] * x + lbl_80449068.m[7] * y + lbl_80449068.m[8] * z;
 }
 
 // Store a 3x4 matrix into the shared global, transposing the 3x3 basis part

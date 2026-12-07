@@ -259,9 +259,7 @@ int ActorPendingMsgHandler(int self, int msg, int* data)
         int target = data[1];
         PendingMsg* m;
 
-        if (lbl_804D4894 == 0) {
-            m = 0;
-        } else {
+        if (lbl_804D4894 != 0) {
             PendingMsg** link = &lbl_804D4890;
             PendingMsg* p;
 
@@ -272,6 +270,8 @@ int ActorPendingMsgHandler(int self, int msg, int* data)
             lbl_804D4894 = lbl_804D4894->next;
             (*link)->next = 0;
             m = *link;
+        } else {
+            m = 0;
         }
         if (m != 0) {
             m->target = target;

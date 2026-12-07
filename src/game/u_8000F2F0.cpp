@@ -238,13 +238,13 @@ void fn_8000F60C(int id) {
 
 void TexturePrefetchIds(short* ids, int n) {
     for (int i = 0; i < n; i++) {
-        int idx = *ids & 0xFFF;
-        lbl_804D4140 = 1;
         int v = *ids;
+        int idx = v & 0xFFF;
+        lbl_804D4140 = 1;
         if (idx != 0xFFF) {
             v = idx;
         }
-        while (v > -1 && v < lbl_804D4134) {
+        while (v >= 0 && v < lbl_804D4134) {
             TexEntry* e = &lbl_804D4130[v];
             TexRes* r = e->res;
             r->prio = 1;
@@ -261,13 +261,13 @@ void TexturePrefetchIds(short* ids, int n) {
 
 void TextureLoad(short* ids, int n) {
     for (int i = 0; i < n; i++) {
-        int idx = *ids & 0xFFF;
-        lbl_804D4140 = 1;
         int v = *ids;
+        int idx = v & 0xFFF;
+        lbl_804D4140 = 1;
         if (idx != 0xFFF) {
             v = idx;
         }
-        while (v > -1 && v < lbl_804D4134) {
+        while (v >= 0 && v < lbl_804D4134) {
             TexEntry* e = &lbl_804D4130[v];
             TexRes* r = e->res;
             r->prio = 0;

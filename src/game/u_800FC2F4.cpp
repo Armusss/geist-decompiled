@@ -700,14 +700,15 @@ void MinigameRemovePlayer(int handle) {
 // Adds a bot player with handle `handle`; returns its slot (-1 when full).
 int MinigameAddBot(int handle) {
     int slot;
-    if (gMinigame.count < 8) {
-        slot = gMinigame.bots + ActorCount();
-        gMinigame.bots++;
-        gMinigame.handle[slot] = handle;
-        sprintf(gMinigame.name[slot], StrFindKeySkip(0x32405BBF), (slot - ActorCount()) + 1);
-    } else {
-        slot = -1;
+    const char* fmt;
+    if (gMinigame.count >= 8) {
+        return -1;
     }
+    slot = gMinigame.bots + ActorCount();
+    gMinigame.bots++;
+    gMinigame.handle[slot] = handle;
+    fmt = StrFindKeySkip(0x32405BBF);
+    sprintf(gMinigame.name[slot], fmt, (slot - ActorCount()) + 1);
     return slot;
 }
 
