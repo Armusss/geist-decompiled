@@ -206,23 +206,22 @@ void ActorAnimTableClear()
 void ActorPendingMsgsFlush()
 {
     PendingMsg* m = lbl_804D4890;
-    PendingMsg* n;
+    PendingMsg* done;
     int msg[3];
     char result[4];
 
     lbl_804D4890 = 0;
     while (m != 0) {
-        msg[2] = m->arg1;
-        msg[1] = m->arg0;
         msg[0] = 0;
+        msg[1] = m->arg0;
+        msg[2] = m->arg1;
         fn_80084540(m->target, 0x7000, msg, result);
-        n = m;
+        done = m;
         if (m != 0) {
-            n = m->next;
-            m->next = lbl_804D4894;
-            lbl_804D4894 = m;
+            m = m->next;
+            done->next = lbl_804D4894;
+            lbl_804D4894 = done;
         }
-        m = n;
     }
 }
 
