@@ -876,33 +876,32 @@ int GeistA28A4State7Leave(int actor)
 int GeistA28A4FetchRangeUpdate(int actor)
 {
     u8* state = *(u8**)(actor + 0x130);
+    int mode;
+    float pos[3];
+    float slotPos[3];
 
-    if (400.0f <= *(float*)state) {
-        int mode = fn_800B26B8(actor);
+    if (*(float*)state < 400.0f)
+        return 0;
 
-        if (mode < 4 && (fn_800B1ED4(actor, mode) & 0x40) == 0) {
-            int pending = fn_800B1EF4(actor, mode);
-            int obj;
+    mode = fn_800B26B8(actor);
+    if (mode < 4 && (fn_800B1ED4(actor, mode) & 0x40) == 0) {
+        int pending = fn_800B1EF4(actor, mode);
+        int obj;
 
-            fn_800B1F20(actor, mode);
-            if (fn_800B261C(actor, mode, &obj) != 0) {
-                FollowSetTargetObj((void*)(actor + 0x270), (void*)obj);
-            } else {
-                float pos[3];
-
-                OwnerSlotGetPosition(actor, mode, pos);
-                FollowSetTargetVec((void*)(actor + 0x270), pos);
-            }
-            if (pending == 0)
-                ConditionUpdateBit((void*)(actor + 0x270), 3, 1);
+        fn_800B1F20(actor, mode);
+        if (fn_800B261C(actor, mode, &obj) != 0) {
+            FollowSetTargetObj((void*)(actor + 0x270), (void*)obj);
+        } else {
+            OwnerSlotGetPosition(actor, mode, slotPos);
+            FollowSetTargetVec((void*)(actor + 0x270), slotPos);
         }
-        if (ConditionGetOwner((void*)(actor + 0x270)) != 0) {
-            float pos[3];
-
-            FollowGetTargetPos((void*)(actor + 0x270), pos);
-            if (750.0f < OwnerValue((Owner*)actor, pos))
-                return 1;
-        }
+        if (pending == 0)
+            ConditionUpdateBit((void*)(actor + 0x270), 3, 1);
+    }
+    if (ConditionGetOwner((void*)(actor + 0x270)) != 0) {
+        FollowGetTargetPos((void*)(actor + 0x270), pos);
+        if (OwnerValue((Owner*)actor, pos) > 750.0f)
+            return 1;
     }
     return 0;
 }
