@@ -305,8 +305,8 @@ Source: `ds/lead/permbatch2/port1` snapshots. Each port verified with the real b
 | unit / function | diffs before -> after | outcome |
 |---|---|---|
 | u_8025ECF8 ShellNameArrayDestruct | 4 -> 0 | **ported, match**: `char* p = (char*)begin;` used for the clear call (`Nop(p, p + (size & ~7))`), `Append` still takes `begin`; the permuter's `if (!x && !x)` noise was not needed |
-| u_802BB1F4 FshSvePrepareFollow | 4 -> 0 | **ported, match**: the first field store goes through `((Actor*)selfArg)->unk288 = 0;` (cast of the parameter, as the permuter's win did) |
-| u_802BB1F4 FshSveFollowBegin | 3 -> 1 | partial: `((Actor*)selfArg)->unk10C = ...` for the first store (the `0 & 0xFF` was noise); one `stw` base register (r3 vs r30) still differs |
+| u_802BB1F4 FshSvePrepareFollow | 4 -> 4 | rejected by lead: the win needs one store through `((Actor*)selfArg)` while every other store uses `self` (a cast only to move a register); reverted |
+| u_802BB1F4 FshSveFollowBegin | 3 -> 3 | rejected by lead: same one-off parameter cast (3 -> 1); reverted |
 | u_8028703C AramWritePageFromDmaBuffer | 4 -> 0 | **ported, match**: `int intr` declared before `irq`, `intr = __ARGetInterruptStatus() & 0xFFFF;` (signed int compare gives `cmpwi`); the permuter's `short new_var = 0` compare was the same type fact |
 | u_80153C10 GhostRecordReset | 5 -> 0 | **ported, match**: `float flash` local declared before `float reset` (plain declaration order) |
 | u_80120D98 HazardSetActive | 7 -> 7 | not portable: the win needs `new_var = &(new_var2 = obj)->id` copy chains; all declaration orders, `idp`/`cur` locals, `==` and indexing forms stay at 7 |
