@@ -458,7 +458,6 @@ void HuntBotUpdate(HuntScreen* screen, float dt) {
         int teams;
         u32 seen;
         int hosts;
-        float threshold;
         for (i = 0; i < screen->count; i++) {
             if ((int)(screen->handles[i] >> 24) == 2 &&
                 *((int*)OwnerGetInfo(screen->handles[i]) + 0x358 / 4) == 1 && (int)screen->handles[i] != -1) {
@@ -508,13 +507,12 @@ void HuntBotUpdate(HuntScreen* screen, float dt) {
         if ((seen & 1) == 0 || (seen & 2) == 0) {
             redraw = 1;
         }
-        threshold = 1000.0f * (float)lbl_803A4028.limit;
         for (i = 0; i < 8; i++) {
             if (screen->teamMask & (4 << i)) {
                 if (lbl_8046D5B8.reg[i] != 0) {
                     lbl_8046D5B8.reg[i] = 0;
                     lbl_8046D5B8.scores[i] += dt;
-                    if (lbl_8046D5B8.scores[i] >= threshold) {
+                    if (lbl_8046D5B8.scores[i] >= 1000.0f * (float)lbl_803A4028.limit) {
                         lbl_8046D5B8.slot = i;
                         redraw = 1;
                     }
