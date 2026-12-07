@@ -320,18 +320,7 @@ void TurfInit(void) {
 // 0x8001376C stores the hunt argument and a 12-word draw definition.
 void TurfSetDef(int huntArg, int* def) {
     gTurfHuntArg = huntArg;
-    gTurfDef.w[0] = def[0];
-    gTurfDef.w[1] = def[1];
-    gTurfDef.w[2] = def[2];
-    gTurfDef.w[3] = def[3];
-    gTurfDef.w[4] = def[4];
-    gTurfDef.w[5] = def[5];
-    gTurfDef.w[6] = def[6];
-    gTurfDef.w[7] = def[7];
-    gTurfDef.w[8] = def[8];
-    gTurfDef.w[9] = def[9];
-    gTurfDef.w[10] = def[10];
-    gTurfDef.w[11] = def[11];
+    gTurfDef = *(TurfDef*)def;
 }
 
 // TODO (not drafted yet, 0x700 bytes at 0x800137DC): draws the visible tiles of a region (30 callees)
