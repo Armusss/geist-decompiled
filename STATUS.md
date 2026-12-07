@@ -199,6 +199,8 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - u_802C8900 2/5 (Lead TODO before a flip): `.rodata` pool 0x8034BF90, `.data` 0x803C4FE0-0x803C5050, `.sdata2` 0x804DAEC0.. splits; convert lbl_804DAE* externs to literals.
 - u_80268780 / u_80268528: boundary TODO (HermitSpitMsg 0x80268780-0x802690C8, HermitSpitAmmo 0x802690C8-0x802698D0, Sensor 0x802698D0-0x8026A0F0).
 - Largest undrafted units: FearActor (one file, 55/128), ModInfo (53/133), u_8009DE94 (42 shared math/AI helpers keep `fn_` names until relinked).
+- u_801E0EDC fn_801E0EDC (2 diffs, y/z store order swapped; 2026-12-06 sonnet-3): not flipped. Tried inline VecScaleTo store orders (all 6 permutations), local decl orders, direct stores, Vec3 temp + struct copy, struct return, references, `s * x`, const s, named inverse local, hand-inlined in caller. Best stays 2 (natural x,y,z stores gives 6: loads reorder).
+- u_80180868 fn_80180868 (4 diffs, 0.3f const in f2/m00 in f1 vs retail f1/f3; 2026-12-06 sonnet-3): not flipped. Tried s expression order/local/decl order, s before h or MtxSetEuler (65), Mtx33Scale/Scaled inlines, `m = m * s`, loops, pos copy forms, split AssetFind, const k. All 4 (or worse).
 
 ## 6. Archive
 
