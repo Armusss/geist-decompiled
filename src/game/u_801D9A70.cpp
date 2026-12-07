@@ -113,7 +113,7 @@ struct QueryMsg {
 extern "C" {
 int fn_800A87A0(Creature* c);
 u32 fn_800B1ED4(Creature* c, int slot);
-double fn_800AA050(Creature* c, void* target);
+float fn_800AA050(Creature* c, void* target);
 void fn_800BBCA8(Creature* c);
 void fn_800BC56C(Creature* c, void* target);
 }
@@ -277,7 +277,7 @@ bool CreatureShouldLeave(Creature* c) {
         fn_800B261C(c, slot, who);
         if (who[0] != FollowGetTargetObj(&c->flags270))
             return true;
-        if (fn_800B22F8(c, slot) < 3)
+        if (fn_800B22F8(c, slot) <= 2)
             return true;
     }
     return 3000.0f < ai->time;
@@ -347,7 +347,7 @@ u32 CreatureCanChase(Creature* c) {
         return 1;
     fn_800B261C(c, slot, who);
     if (who[0] == FollowGetTargetObj(&c->flags270)) {
-        if (fn_800B22F8(c, slot) < 3)
+        if (fn_800B22F8(c, slot) <= 2)
             return 1;
         r = 3000.0f < ai->time;
     } else {
@@ -423,21 +423,19 @@ int CreatureShootUpdate(Creature* c) {
         return 1;
     fn_800B1F20(c, slot);
     {
-        double d = fn_800AA050(c, who[0]);
+        float d = fn_800AA050(c, who[0]);
         if (d < 600.0f || (ai->flags & 4) != 0) {
-            if (c->unk288 == 0) {
-                if ((ai->flags & 4) == 0) {
-                    ConditionUpdateBit(&c->flags270, 4, 0);
-                    if (ActorPlayAnim(*(int*)((u8*)c + 0x38), 0xFA658DD0, *(int*)((u8*)who[0] + 0x38)) != 0)
-                        return 1;
-                    ConditionUpdateBit(&c->flags270, 0x14, 1);
-                    ai->flags |= 4;
-                } else if (MemFlagIsSet(&c->flags270, 0x14) == 0) {
-                    return 1;
-                }
-            } else {
+            if (c->unk288 != 0) {
                 fn_800BBCA8(c);
                 c->unk288 = 0;
+            } else if ((ai->flags & 4) == 0) {
+                ConditionUpdateBit(&c->flags270, 4, 0);
+                if (ActorPlayAnim(*(int*)((u8*)c + 0x38), 0xFA658DD0, *(int*)((u8*)who[0] + 0x38)) != 0)
+                    return 1;
+                ConditionUpdateBit(&c->flags270, 0x14, 1);
+                ai->flags |= 4;
+            } else if (MemFlagIsSet(&c->flags270, 0x14) == 0) {
+                return 1;
             }
         } else if (fn_800BAF40(c) == -1) {
             c->unk288 = 0;
