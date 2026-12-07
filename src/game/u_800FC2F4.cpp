@@ -455,17 +455,14 @@ int fn_800FC764(u32 who, int arg) {
 
 // Is the current level one of the four deathmatch-style maps?
 int MinigameIsArenaMap(void) {
-    int id = fn_800B705C();
-    if (id != 0xD5B0588) {
-        if (id < 0xD5B0588) {
-            if (id != -0x5B49449E && (id > -0x5B49449F || id != -0x5D3DBB55)) {
-                return 0;
-            }
-        } else if (id != 0x5BE2B379) {
-            return 0;
-        }
+    switch (fn_800B705C()) {
+    case 0xD5B0588:
+    case -0x5B49449E:
+    case -0x5D3DBB55:
+    case 0x5BE2B379:
+        return 1;
     }
-    return 1;
+    return 0;
 }
 
 // Awards a "kill streak" step to the player `handle` when the match counters allow it.
