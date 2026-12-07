@@ -868,12 +868,20 @@ extern "C" void fn_801D52E0(void* obj, Mtx34* mtx);
 // The attach object at +0x5f4, when present, gets the actor matrix as well.
 void ActorUpdateBoneBounds(void* self)
 {
-    Mtx34 attachMtx;
     Mtx34 poseMtx;
+    Mtx34 attachMtx;
 
-    if (*(float*)((char*)self + 0x13c) <= 100.0f &&
+    if (!(*(float*)((char*)self + 0x13c) > 100.0f) &&
         *(int*)((char*)self + 0xec) != 10) {
-        if (*(int*)((char*)self + 0xf0) == 0) {
+        if (*(unsigned int*)((char*)self + 0xf0) != 0) {
+            void* pose = fn_8003A1F0(*(int*)((char*)self + 0xcc),
+                                     *(unsigned int*)((char*)self + 0xf0),
+                                     ModelAnimate(*(int*)((char*)self + 0xcc), 0, 0));
+
+            ActorGetMatrix(&poseMtx, (Actor*)self);
+            fn_80039958(*(int*)((char*)self + 0xcc), &poseMtx, pose,
+                        (char*)self + 0x90, (char*)self + 0xa8);
+        } else {
             *(int*)((char*)self + 0x90) = -0x20;
             *(int*)((char*)self + 0x94) = -0x20;
             *(int*)((char*)self + 0x98) = -0x20;
@@ -886,14 +894,6 @@ void ActorUpdateBoneBounds(void* self)
             *(int*)((char*)self + 0xb4) = 0x20;
             *(int*)((char*)self + 0xb8) = 0x20;
             *(int*)((char*)self + 0xbc) = 0x20;
-        } else {
-            int frame = ModelAnimate(*(int*)((char*)self + 0xcc), 0, 0);
-            void* pose = fn_8003A1F0(*(int*)((char*)self + 0xcc),
-                                     *(int*)((char*)self + 0xf0), frame);
-
-            ActorGetMatrix(&poseMtx, (Actor*)self);
-            fn_80039958(*(int*)((char*)self + 0xcc), &poseMtx, pose,
-                        (char*)self + 0x90, (char*)self + 0xa8);
         }
         if (*(void**)((char*)self + 0x5f4) != 0) {
             ActorGetMatrix(&attachMtx, (Actor*)self);
