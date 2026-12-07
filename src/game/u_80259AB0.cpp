@@ -849,12 +849,12 @@ int RicoUpdateWatch(void* p) {
                     }
                 } else {
                     d->unk84 = d->unk84 - a->dt;
-                    if (d->unk84 <= 0.0f) {
+                    if (d->unk84 > 0.0f) {
+                        fn_80162610(a, a->beh, 1);
+                    } else {
                         fn_80162610(a, a->beh, 0);
                         ConditionUpdateBit(a->cond, 3, 0);
                         d->unk84 = lbl_804D3654;
-                    } else {
-                        fn_80162610(a, a->beh, 1);
                     }
                 }
             } else if (d->unk88 > 12000.0f) {
