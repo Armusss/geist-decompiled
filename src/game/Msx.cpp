@@ -703,20 +703,19 @@ extern "C" int fn_8016F018(int handle, int volume) {
     int idx = SoundSlotIndex(handle);
 
     if (idx > -1 && idx < 0x100 && lbl_804D4F68 != 0) {
-        SoundSlot* slot = &lbl_804D4FBC[idx];
-        SoundDef* def = &lbl_804D4F68[slot->def];
-        if (slot->music == 0) {
+        SoundDef* def = &lbl_804D4F68[lbl_804D4FBC[idx].def];
+        if (lbl_804D4FBC[idx].music == 0) {
             int v = def->baseVolume;
             if (v > 0x7F) {
                 v = 0x7F;
             }
-            slot->volume = (v * volume) / 0x1000;
+            lbl_804D4FBC[idx].volume = (v * volume) / 0x1000;
         } else {
             int v = def->volume;
             if (v > 0x7F) {
                 v = 0x7F;
             }
-            slot->volume = (v * volume) / 0x1000;
+            lbl_804D4FBC[idx].volume = (v * volume) / 0x1000;
             sndFXCtrl(lbl_804D4FBC[idx].voice, 7, (u8)lbl_804D4FBC[idx].volume);
         }
     }
