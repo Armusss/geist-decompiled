@@ -1346,17 +1346,12 @@ void fn_80283A44(u32 event) {
 
 // Returns the image field of art entry `event`, or 0.
 int ArtImage(int event) {
-    int i = 0;
-    while (true) {
-        if (gArtCountA <= i) {
-            return 0;
-        }
+    for (int i = 0; i < gArtCountA; i++) {
         if (event == GameEvent(0x2F9DF01F, Fn800DF3B8(0x80EDD05C, i, 0xD83EE6B4))) {
-            break;
+            return Fn800DF3B8(0x80EDD05C, i, 0x198917DC);
         }
-        i++;
     }
-    return Fn800DF3B8(0x80EDD05C, i, 0x198917DC);
+    return 0;
 }
 
 void BonusShow(u32 idx) {
