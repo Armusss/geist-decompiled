@@ -340,22 +340,19 @@ u32 CreatureCanChase(Creature* c) {
     CreatureAi* ai;
     int slot;
     void* who[1];
-    u32 r;
     if (c == NULL)
         return 0;
     ai = c->ai;
     slot = fn_800B26B8(c);
-    if (slot == 4)
-        return 1;
-    fn_800B261C(c, slot, who);
-    if (who[0] == FollowGetTargetObj(&c->flags270)) {
-        if (fn_800B22F8(c, slot) < 3)
+    if (slot != 4) {
+        fn_800B261C(c, slot, who);
+        if (who[0] != FollowGetTargetObj(&c->flags270))
             return 1;
-        r = 3000.0f < ai->time;
-    } else {
-        r = 1;
+        if (fn_800B22F8(c, slot) <= 2)
+            return 1;
+        return ai->time > 3000.0f;
     }
-    return r;
+    return 1;
 }
 
 int CreatureClearFlags3(Creature* c) {
