@@ -577,8 +577,10 @@ int CrouchUpdateWait(Actor* a) {
     if (HasCondition(a->flags, 9) != 0 && HasCondition(a->flags, 10) == 0 && HasCondition(a->flags, 0xB) == 0) {
         return 8;
     }
-    if (HasCondition(a->flags, 4) == 0 || HasCondition(a->flags, 9) != 0 || HasCondition(a->flags, 10) != 0 ||
-        b->timer2 > 0.0f) {
+    if (HasCondition(a->flags, 4) != 0 && HasCondition(a->flags, 9) == 0 && HasCondition(a->flags, 10) == 0 &&
+        b->timer2 <= 0.0f) {
+        ConditionSetBit(a->flags, 4, 0);
+    } else {
         if ((b->flags & 1) != 0) {
             return 1;
         }
@@ -586,8 +588,6 @@ int CrouchUpdateWait(Actor* a) {
             Fn800F7DEC(a->unk8EC, a->unk8F0, 0xF829DB93, a->handle, 0) == -0x3F413082) {
             return 6;
         }
-    } else {
-        ConditionSetBit(a->flags, 4, 0);
     }
     if (MemFlagIsSet(a->flags, 3) != 0) {
         return 3;
