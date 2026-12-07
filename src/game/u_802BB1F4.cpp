@@ -648,7 +648,7 @@ int FshSveFollowBegin(void* selfArg)
     if (bd == 0)
         return 0;
 
-    ((Actor*)selfArg)->unk10C = (void*)FollowOffsetUpdate;
+    self->unk10C = (void*)FollowOffsetUpdate;
     self->unk288 = 0;
     self->unk21C = 0;
     self->unk220 = 0;
@@ -926,7 +926,7 @@ int FshSvePrepareFollow(void* selfArg)
 
     bd = self->beh;
     bd->state = 7;
-    ((Actor*)selfArg)->unk288 = 0;
+    self->unk288 = 0;
     bd->unk4C = 0;
     fn_800BBCA8();
     ConditionUpdateBit(self->unk270, 4, 1);
