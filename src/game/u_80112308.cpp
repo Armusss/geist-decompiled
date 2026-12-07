@@ -235,6 +235,7 @@ int GfxSetSrcsAndColor(int* args, GfxMaterial* out) {
 extern int gLightStats[7];       // 0x8046B5B4..0x8046B5CC
 extern int gLightStats2[7];      // 0x8046B598..0x8046B5B0
 extern int gLightsLoaded;        // 0x804D4C78
+extern int gLightsDisabled;        // 0x804D4C80
 extern int gLightsFrame;         // 0x804D4C70
 extern int gLightsCalced;        // 0x804D4C74
 extern u8* gLightsBuf;           // 0x804D4C6C
@@ -272,11 +273,12 @@ void GfxLightsClearStats(void) {
 
 // 0x80114040: allocate/look up a light by id (1..200); returns slot or -1.
 int GfxLightSlot(int id) {
+    if (gLightsDisabled != 0) {
+        return -1;
+    }
     int bit = id - 1;
-    if (bit < 0 || bit >= 200) {
-        id = -1;
-    } else {
-        int word = bit >> 5;
+    if (bit > -1 && bit < 200) {
+        int word = bit / 32;
         u32 mask = 1 << (bit & 0x1F);
         if ((mask & gLightStats[word]) == 0) {
             gLightStats[word] |= mask;
@@ -284,9 +286,9 @@ int GfxLightSlot(int id) {
             fn_801145FC();
             fn_801140E8(id - 1);
         }
-        id = id - 1;
+        return id - 1;
     }
-    return id;
+    return -1;
 }
 
 // 0x8011496C: thunk.
