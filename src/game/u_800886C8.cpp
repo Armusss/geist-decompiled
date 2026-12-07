@@ -601,10 +601,10 @@ extern "C" void fn_80088FB0(unsigned int key, int active)
         if ((source->flags & 1) == 0) {
             return;
         }
-        if (source->prev == -1) {
-            lbl_804D4708 = source->next;
-        } else {
+        if (source->prev != -1) {
             lbl_804D4700[source->prev]->next = source->next;
+        } else {
+            lbl_804D4708 = source->next;
         }
         if (lbl_804D4700[index]->next != -1) {
             lbl_804D4700[lbl_804D4700[index]->next]->prev = lbl_804D4700[index]->prev;
