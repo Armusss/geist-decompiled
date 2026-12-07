@@ -113,20 +113,17 @@ void TextureSlotDone(int result, void* arg, void* slotp);
 
 // Total and resident streaming memory.
 void fn_8000F2F0(int* resident, int* total) {
+    int n = lbl_804D413C;
+    TexSlot* s = lbl_804D4138;
     int r = 0;
     int t = 0;
-    TexSlot* s = lbl_804D4138;
-    int n = lbl_804D413C;
 
-    if (n > 0) {
-        do {
-            t += s->size;
-            if (s->state == 1 || s->state == 4) {
-                r += s->size;
-            }
-            s++;
-            n--;
-        } while (n != 0);
+    for (int i = 0; i < n; i++) {
+        t += s->size;
+        if (s->state == 1 || s->state == 4) {
+            r += s->size;
+        }
+        s++;
     }
     if (resident != 0) {
         *resident = r;
