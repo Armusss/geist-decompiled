@@ -133,21 +133,17 @@ void ActorAnimTableSet(int count, AnimTableEntry* table, u32* lists)
     int i;
     int dropped = 0;
     int offset = 0;
-    int n = count;
 
     lbl_804D4898 = table;
     lbl_804D489C = count;
-    if (count > 0) {
-        do {
-            AnimTableEntry* e = (AnimTableEntry*)((char*)lbl_804D4898 + offset);
+    for (i = 0; i < count; i++) {
+        AnimTableEntry* e = (AnimTableEntry*)((char*)lbl_804D4898 + offset);
 
-            if (e->key == (u32)-1) {
-                dropped++;
-            }
-            offset += 12;
-            e->states = lists + (int)e->states;
-            n--;
-        } while (n != 0);
+        if (e->key == (u32)-1) {
+            dropped++;
+        }
+        offset += 12;
+        e->states = lists + (int)e->states;
     }
     qsort(lbl_804D4898, count, 12, (int (*)(const void*, const void*))AnimEntryCompare);
     lbl_804D489C = count - dropped;
