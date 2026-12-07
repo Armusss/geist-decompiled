@@ -957,7 +957,7 @@ void FxListLoad(int unused, void* data) {
     int i;
     fn_800070E0(hdr, 0x10);
     if (hdr[0] == 9) {
-        lbl_804D4570 = (int)(hdr + 16);
+        lbl_804D4570 = (int)data + 0x10;
         lbl_804D4578 = hdr[1];
         for (i = 0; i < lbl_804D4578; i++) {
             FxDef* d = &((FxDef*)lbl_804D4570)[i];
