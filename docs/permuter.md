@@ -401,3 +401,5 @@ Worker sonnet-4, worktree ds/sonnet-4, list `ds/lead/permbatch3/portlist.tsv` ro
 | u_801A28A4 GeistA28A4StateAttach | | not portable (same as DogFetchInit: parameter copied through r0; the win adds a `volatile` index) |
 
 Stopped at row 33 (u_801A28A4 GeistA28A4StateAttach); rows 34 onward (fn_802CEAAC, fn_8017B7A4, BehParamsGhostIdleState, ...) not reached.
+
+Lead review (2026-12-07): the fn_8002756C `ActorRadius` and HostRecoilAction `RecoilAmount` one-use inline helpers were removed (register-only, not plausible); both are back at 54 and 67 diffs.
