@@ -327,21 +327,22 @@ void TurfSetDef(int huntArg, int* def) {
 
 // 0x80013EDC copies a region's first six words (its bounds) out, if drawing is enabled.
 int TurfGetRegionBounds(int index, int* out) {
-    int* region;
+    float* region;
+    float* bounds = (float*)out;
     if (gTurfDrawEnabled == 0) {
         return 0;
     }
-    if (index > -1 && index < gTurfRegionCount) {
-        region = (int*)((u8*)gTurfRegions + index * 0x20);
-        out[0] = region[0];
-        out[1] = region[1];
-        out[2] = region[2];
-        out[3] = region[3];
-        out[4] = region[4];
-        out[5] = region[5];
-        return 1;
+    if (index < 0 || index >= gTurfRegionCount) {
+        return 0;
     }
-    return 0;
+    region = (float*)((u8*)gTurfRegions + index * 0x20);
+    bounds[0] = region[0];
+    bounds[1] = region[1];
+    bounds[2] = region[2];
+    bounds[3] = region[3];
+    bounds[4] = region[4];
+    bounds[5] = region[5];
+    return 1;
 }
 
 // 0x80013F50 starts a new draw pass: bumps the stamp so every item is drawn once.
