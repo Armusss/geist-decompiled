@@ -135,7 +135,7 @@ int strlen(const char* s);
 char* strncpy(char* d, const char* s, u32 n);
 int strncmp(const char* a, const char* b, u32 n);
 int sprintf(char* s, const char* fmt, ...);
-void fn_800872BC(int level, const char* msg);
+void fn_800872BC(int level, const char* msg, ...);
 int fn_80142E94(void);
 int fn_800B705C(void);
 u32 fn_80153B9C(void);
@@ -722,7 +722,8 @@ void fn_800FD924(int arg) {
 }
 
 void fn_800FD998(void) {
-    if (gMinigame.state == 1 && gMinigame.type > -1 && gMinigame.type < 6 &&
+    if (gMinigame.state == 1 && gMinigame.type >= 0 &&
+        gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) &&
         gGameTypes[gMinigame.type] != NULL && gGameTypes[gMinigame.type]->update != NULL) {
         gGameTypes[gMinigame.type]->update();
     }
@@ -731,8 +732,8 @@ void fn_800FD998(void) {
 // Shuts the minigame engine down.
 void fn_800FDA10(void) {
     fn_800872BC(0x40000, "Minigame : Terminating minigame engine");
-    if (gMinigame.type > -1 && gMinigame.type < 6 && gGameTypes[gMinigame.type] != NULL &&
-        gGameTypes[gMinigame.type]->term != NULL) {
+    if (gMinigame.type >= 0 && gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) &&
+        gGameTypes[gMinigame.type] != NULL && gGameTypes[gMinigame.type]->term != NULL) {
         gGameTypes[gMinigame.type]->term();
     }
     BotEngineShutdown();
