@@ -223,23 +223,18 @@ int FollowStateRandUpdate(void* p) {
         return 1;
     }
     switch (state->stateId) {
-    case 0x30A0D567:
+    case -0x454EF93F:  // 0xBAB106C1
         return 1;
-    case 0x3529A482:
+    case 0x30A0D567:
         return 1;
     case -0x53413F58:  // 0xACBFC0A8
         return 1;
-    case -0x454EF93F:  // 0xBAB106C1
-        return 1;
-    case -0x16D6524A:  // 0xE92AADB6
-        fn_80116E30(owner);
+    case 0x3529A482:
         return 1;
     case 0x64F367A2: {
         int id = -1;
-        if (owner->unk5BC <
-            lbl_804D99AC +
-                (lbl_804D99B0 * ((float)rand() / lbl_804D99A8)) /
-                    lbl_804D99B4) {
+        float unit = (float)rand() / lbl_804D99A8;
+        if (owner->unk5BC < lbl_804D99AC + (lbl_804D99B0 * unit) / lbl_804D99B4) {
             fn_80117FF8(owner->unk5EC, 0x4D4915E6, &id);
             if (id == -1) {
                 fn_80117FF8(owner->unk5EC, 0xFBA23962, &id);
@@ -254,6 +249,9 @@ int FollowStateRandUpdate(void* p) {
         }
         break;
     }
+    case -0x16D6524A:  // 0xE92AADB6
+        fn_80116E30(owner);
+        return 1;
     default:
         break;
     }
