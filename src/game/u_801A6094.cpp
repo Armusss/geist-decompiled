@@ -957,13 +957,14 @@ int GeistA28A4State24Enter(Actor* actor) {
 // Enters the death state 0x17: arms the state timer, restarts the animation set
 // (random clip) and plays the death sound. Returns 1. Name is a guess.
 int GeistA7DA0EnterDeathState(Actor* actor) {
-    int result = 1;
     AiStateMachine* ai = actor->ai;
 
     ai->state = 0x17;
     ai->unk14 = 0x18;
     ai->unk10 = ai->unk0C;
     ai->unk0C = 0;
+
+    int result = 1;
 
     if (actor->unk5F0 == 0 || fn_80212730(actor->anim) != -1) {
         ai = actor->ai;
