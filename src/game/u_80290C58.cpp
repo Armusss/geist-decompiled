@@ -1900,6 +1900,8 @@ int HostCarrierReleaseState(void* owner)
     return 1;
 }
 
+static inline float RecoilAmount(float norm, float scale) { return norm * (lbl_804DA5F0 - scale); }
+
 // 0x80293E4C: reaction action. Enters behaviour state 2, picks a random
 // recovery delay, then traces the ground under the follow target and moves the
 // actor to the hit height.
@@ -1943,7 +1945,7 @@ int HostRecoilAction(void* owner)
                         (float*)&position, host, &scale, &outA, &outB) != 0) {
             float norm = fn_800E1020(&offset);
             fn_800BAFF8(host, (float*)&offset, outA, outB, (float*)&position,
-                        scale, norm * (lbl_804DA5F0 - scale));
+                        scale, RecoilAmount(norm, scale));
         }
 
         int x = (int)position.x;
