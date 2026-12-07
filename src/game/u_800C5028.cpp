@@ -133,21 +133,17 @@ void ActorAnimTableSet(int count, AnimTableEntry* table, u32* lists)
     int i;
     int dropped = 0;
     int offset = 0;
-    int n = count;
 
     lbl_804D4898 = table;
     lbl_804D489C = count;
-    if (count > 0) {
-        do {
-            AnimTableEntry* e = (AnimTableEntry*)((char*)lbl_804D4898 + offset);
+    for (i = 0; i < count; i++) {
+        AnimTableEntry* e = (AnimTableEntry*)((char*)lbl_804D4898 + offset);
 
-            if (e->key == (u32)-1) {
-                dropped++;
-            }
-            offset += 12;
-            e->states = lists + (int)e->states;
-            n--;
-        } while (n != 0);
+        if (e->key == (u32)-1) {
+            dropped++;
+        }
+        offset += 12;
+        e->states = lists + (int)e->states;
     }
     qsort(lbl_804D4898, count, 12, (int (*)(const void*, const void*))AnimEntryCompare);
     lbl_804D489C = count - dropped;
@@ -206,23 +202,22 @@ void ActorAnimTableClear()
 void ActorPendingMsgsFlush()
 {
     PendingMsg* m = lbl_804D4890;
-    PendingMsg* n;
+    PendingMsg* done;
     int msg[3];
     char result[4];
 
     lbl_804D4890 = 0;
     while (m != 0) {
-        msg[2] = m->arg1;
-        msg[1] = m->arg0;
         msg[0] = 0;
+        msg[1] = m->arg0;
+        msg[2] = m->arg1;
         fn_80084540(m->target, 0x7000, msg, result);
-        n = m;
+        done = m;
         if (m != 0) {
-            n = m->next;
-            m->next = lbl_804D4894;
-            lbl_804D4894 = m;
+            m = m->next;
+            done->next = lbl_804D4894;
+            lbl_804D4894 = done;
         }
-        m = n;
     }
 }
 
@@ -705,11 +700,9 @@ extern "C" void fn_800C6D08(float dt, int slot)
     float now = fn_802A1DA4();
 
     if (slot > -1 && slot < 0x80) {
-        CameraSlot* s = &lbl_8044FE00[slot];
-
-        if (s->update != 0 && now != s->lastTime) {
-            s->update(dt, s->camera, lbl_8039B760[lbl_804D48C4] == slot);
-            s->lastTime = now;
+        if (lbl_8044FE00[slot].update != 0 && now != lbl_8044FE00[slot].lastTime) {
+            lbl_8044FE00[slot].update(dt, lbl_8044FE00[slot].camera, lbl_8039B760[lbl_804D48C4] == slot);
+            lbl_8044FE00[slot].lastTime = now;
         }
     }
 }

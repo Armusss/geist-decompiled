@@ -320,24 +320,19 @@ unsigned int* FxDispatchScrollSource(unsigned int* key)
         return key;
     }
     index = *key & 0xfff;
-    if (index < 0 || index >= lbl_804D4704) {
-        return key;
+    if (index >= 0 && index < lbl_804D4704) {
+        source = lbl_804D4700[index];
+        if (source != 0 && (source->flags & 2) != 0) {
+            handler = ((ScrollDispatchEntry*)lbl_80398468)[source->type].handler;
+            if (handler != 0) {
+                if (handler(&lbl_8044162C, key, source) != 0) {
+                    return &lbl_8044162C;
+                }
+                return 0;
+            }
+        }
     }
-    source = lbl_804D4700[index];
-    if (source == 0) {
-        return key;
-    }
-    if ((source->flags & 2) == 0) {
-        return key;
-    }
-    handler = ((ScrollDispatchEntry*)lbl_80398468)[source->type].handler;
-    if (handler == 0) {
-        return key;
-    }
-    if (handler(&lbl_8044162C, key, source) != 0) {
-        return &lbl_8044162C;
-    }
-    return 0;
+    return key;
 }
 
 // Stores the six configuration words into the scroll source selected by the
@@ -840,30 +835,23 @@ int CopyState12Randomize(unsigned int* dst, unsigned int* src)
     return 1;
 }
 
+// 0x44-byte render state block copied as one struct.
+struct StateBlock17 {
+    int p0[2];
+    int s0, s1, s2;
+    int p1[2];
+    int p2[2];
+    int p3[2];
+    int t0, t1, t2, t3, t4, t5;
+};
+
 // Copies a 17-word state block and hands a randomly scaled value (0..1 times
 // 3.6e+02f) to fn_80105188. Names are descriptive guesses.
 int CopyState17Randomize(unsigned int* dst, unsigned int* src)
 {
-    dst[0] = src[0];
-    dst[1] = src[1];
-    dst[2] = src[2];
-    dst[3] = src[3];
-    dst[4] = src[4];
-    dst[5] = src[5];
-    dst[6] = src[6];
-    dst[7] = src[7];
-    dst[8] = src[8];
-    dst[9] = src[9];
-    dst[10] = src[10];
-    dst[11] = src[11];
-    dst[12] = src[12];
-    dst[13] = src[13];
-    dst[14] = src[14];
-    dst[15] = src[15];
-    dst[16] = src[16];
+    *(StateBlock17*)dst = *(StateBlock17*)src;
 
-    unsigned int r = rand();
-    fn_80105188(3.6e+02f * ((float)r / 32767.0f));
+    fn_80105188(360.0f * ((float)rand() / 32767.0f));
     return 1;
 }
 
@@ -892,23 +880,7 @@ int CopyState12Scaled(unsigned int* dst, unsigned int* src, int* scale)
 // caller's rate field (scale[1]) to fn_80105188. Names are descriptive guesses.
 int CopyState17Scaled(unsigned int* dst, unsigned int* src, int* scale)
 {
-    dst[0] = src[0];
-    dst[1] = src[1];
-    dst[2] = src[2];
-    dst[3] = src[3];
-    dst[4] = src[4];
-    dst[5] = src[5];
-    dst[6] = src[6];
-    dst[7] = src[7];
-    dst[8] = src[8];
-    dst[9] = src[9];
-    dst[10] = src[10];
-    dst[11] = src[11];
-    dst[12] = src[12];
-    dst[13] = src[13];
-    dst[14] = src[14];
-    dst[15] = src[15];
-    dst[16] = src[16];
+    *(StateBlock17*)dst = *(StateBlock17*)src;
 
     fn_80105188(((float)lbl_804D470C / 4096.0f) * (float)scale[1]);
     return 1;
@@ -1155,15 +1127,6 @@ int GfxApplyStateConfig12(int* dst, int* src, void* config)
 
 // Same as GfxApplyStateConfig12, but for a 17-word state block (the larger
 // 0x44-byte variant of the state record). Names are descriptive guesses.
-// 0x44-byte render state block copied as one struct.
-struct StateBlock17 {
-    int p0[2];
-    int s0, s1, s2;
-    int p1[2];
-    int p2[2];
-    int p3[2];
-    int t0, t1, t2, t3, t4, t5;
-};
 
 int GfxApplyStateConfig17(int* dst, int* src, void* config)
 {
@@ -1766,23 +1729,7 @@ int CopyState17BindTexture(void* dst, void* src, void* source)
     unsigned int* in = (unsigned int*)src;
     FxTextureSource* tex = (FxTextureSource*)source;
 
-    out[0] = in[0];
-    out[1] = in[1];
-    out[2] = in[2];
-    out[3] = in[3];
-    out[4] = in[4];
-    out[5] = in[5];
-    out[6] = in[6];
-    out[7] = in[7];
-    out[8] = in[8];
-    out[9] = in[9];
-    out[10] = in[10];
-    out[11] = in[11];
-    out[12] = in[12];
-    out[13] = in[13];
-    out[14] = in[14];
-    out[15] = in[15];
-    out[16] = in[16];
+    *(StateBlock17*)out = *(StateBlock17*)in;
 
     if (tex->handle != -1) {
         fn_80010448(tex->handle, 0);

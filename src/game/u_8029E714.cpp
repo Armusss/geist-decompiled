@@ -138,7 +138,7 @@ extern "C" {
 void fn_80162610(void* obj, void* anim, u32 id);
 int fn_80175EFC(int v);
 void fn_80155A84(void* a, int b, int c);
-void fn_800769A0(void);
+void fn_800769A0(void* o, float dt);
 void fn_8003F15C(int model, void* mtx, int a, int b, int c, float scale);
 }
 void PlayerSetHeldSlotMode(void* owner, int mode);
@@ -1391,7 +1391,7 @@ void HostFxB(int unused, HostObjFx* o) {
 void HostStateEnterE(HostObj* o, float dt) {
     o->i638 = 0;
     o->flags7B4 &= 0xFFFFFFFE;
-    fn_800769A0();
+    fn_800769A0(o, dt);
     PlayerSelectCollisionUpdate(o, dt);
     if (o->iC4 == -1) {
         if (o->i7D0 != 0) {
@@ -1464,16 +1464,14 @@ void HostStateEnterF(HostObj* o, float dt) {
     PlayerResetGunTimer(o);
     o->i638 = 1;
     o->flags7B4 &= 0xFFFFFFFE;
-    fn_800769A0();
+    fn_800769A0(o, dt);
     PlayerSelectCollisionUpdate(o, dt);
-    if (fn_80049940() == 0) {
-        if (PlayerGetHeldSlotIndex(o) == 0) {
-            PlayerSetValue4(o->sub7A4, 1);
-        } else {
-            PlayerSetValue4(o->sub7A4, 2);
-        }
-    } else {
+    if (fn_80049940() != 0) {
         PlayerSetValue4(o->sub7A4, 2);
+    } else if (PlayerGetHeldSlotIndex(o) != 0) {
+        PlayerSetValue4(o->sub7A4, 2);
+    } else {
+        PlayerSetValue4(o->sub7A4, 1);
     }
     PlayerInHost((Actor*)o);
     DashUpdate((Actor*)o);
@@ -1641,7 +1639,7 @@ extern "C" void fn_802A5070(StatePlayer* p) {
 void HostStateEnter180(HostObj* o, float dt) {
     o->i638 = 1;
     o->flags7B4 &= 0xFFFFFFFE;
-    fn_800769A0();
+    fn_800769A0(o, dt);
     PlayerSelectCollisionUpdate(o, dt);
     DashUpdate((Actor*)o);
     PlayerSetValue4(o->sub7A4, 3);
@@ -1651,7 +1649,7 @@ void HostStateEnter180(HostObj* o, float dt) {
 void HostStateEnter3A4(HostObj* o, float dt) {
     o->i638 = 1;
     o->flags7B4 &= 0xFFFFFFFE;
-    fn_800769A0();
+    fn_800769A0(o, dt);
     PlayerSelectCollisionUpdate(o, dt);
     DashUpdate((Actor*)o);
     PlayerSetValue4(o->sub7A4, 3);
@@ -1666,7 +1664,7 @@ void ActorPlayAnimD39F(HostObj* o) {
 void HostStateEnter5FC(HostObj* o, float dt) {
     o->i638 = 1;
     o->flags7B4 &= 0xFFFFFFFE;
-    fn_800769A0();
+    fn_800769A0(o, dt);
     PlayerSelectCollisionUpdate(o, dt);
     DashUpdate((Actor*)o);
     PlayerSetValue4(o->sub7A4, 1);
@@ -1689,7 +1687,7 @@ extern "C" void fn_802A5668(StatePlayer* p) {
 void HostStateEnter7A8(HostObj* o, float dt) {
     o->i638 = 1;
     o->flags7B4 &= 0xFFFFFFFE;
-    fn_800769A0();
+    fn_800769A0(o, dt);
     PlayerSelectCollisionUpdate(o, dt);
     PlayerSetValue4(o->sub7A4, 3);
     DashUpdate((Actor*)o);
@@ -1748,7 +1746,7 @@ void ActorPlayAnim8B3A(HostObj* o) {
 void HostStateEnter4A0(HostObj* o, float dt) {
     o->i638 = 1;
     o->flags7B4 &= 0xFFFFFFFE;
-    fn_800769A0();
+    fn_800769A0(o, dt);
     PlayerSelectCollisionUpdate(o, dt);
     DashUpdate((Actor*)o);
     PlayerSetValue4(o->sub7A4, 3);

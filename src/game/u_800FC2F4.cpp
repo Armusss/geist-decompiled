@@ -455,17 +455,14 @@ int fn_800FC764(u32 who, int arg) {
 
 // Is the current level one of the four deathmatch-style maps?
 int MinigameIsArenaMap(void) {
-    int id = fn_800B705C();
-    if (id != 0xD5B0588) {
-        if (id < 0xD5B0588) {
-            if (id != -0x5B49449E && (id > -0x5B49449F || id != -0x5D3DBB55)) {
-                return 0;
-            }
-        } else if (id != 0x5BE2B379) {
-            return 0;
-        }
+    switch (fn_800B705C()) {
+    case 0xD5B0588:
+    case -0x5B49449E:
+    case -0x5D3DBB55:
+    case 0x5BE2B379:
+        return 1;
     }
-    return 1;
+    return 0;
 }
 
 // Awards a "kill streak" step to the player `handle` when the match counters allow it.
@@ -722,7 +719,8 @@ void fn_800FD924(int arg) {
 }
 
 void fn_800FD998(void) {
-    if (gMinigame.state == 1 && gMinigame.type > -1 && gMinigame.type < 6 &&
+    if (gMinigame.state == 1 && gMinigame.type >= 0 &&
+        gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) &&
         gGameTypes[gMinigame.type] != NULL && gGameTypes[gMinigame.type]->update != NULL) {
         gGameTypes[gMinigame.type]->update();
     }
@@ -731,8 +729,8 @@ void fn_800FD998(void) {
 // Shuts the minigame engine down.
 void fn_800FDA10(void) {
     fn_800872BC(0x40000, "Minigame : Terminating minigame engine");
-    if (gMinigame.type > -1 && gMinigame.type < 6 && gGameTypes[gMinigame.type] != NULL &&
-        gGameTypes[gMinigame.type]->term != NULL) {
+    if (gMinigame.type >= 0 && gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) &&
+        gGameTypes[gMinigame.type] != NULL && gGameTypes[gMinigame.type]->term != NULL) {
         gGameTypes[gMinigame.type]->term();
     }
     BotEngineShutdown();

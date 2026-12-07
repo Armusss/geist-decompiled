@@ -376,9 +376,9 @@ void LightFxSetFlash(int sub, int kind, int frames, int amount, int force) {
     LightInst* inst;
     if (frames == 0)
         return;
-    if (kind < 1)
+    if (kind <= 0)
         return;
-    if (kind > 3)
+    if (kind >= 4)
         return;
     if (sub == 0)
         return;

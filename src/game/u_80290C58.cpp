@@ -760,7 +760,7 @@ int HostTrackTargetUpdate(void* owner)
     }
 
     HostBehaviour* behaviour = host->behaviour;
-    void* weapon = behaviour->weapon;
+    void* weapon = host->behaviour->weapon;
 
     if (host->i220 != 0) {
         FollowSetTargetObj(host->field270, (void*)host->i22c);
@@ -785,14 +785,14 @@ int HostTrackTargetUpdate(void* owner)
         }
     }
 
-    if (target == 0 && behaviour->field04 == -1) {
-        if (fn_800BAF40(host) == -1) {
-            return 1;
-        }
-        fn_800BBCA8(host);
-        return 0;
+    if (target != 0 || behaviour->field04 != -1) {
+        return 1;
     }
-    return 1;
+    if (fn_800BAF40(host) == -1) {
+        return 1;
+    }
+    fn_800BBCA8(host);
+    return 0;
 }
 
 // 0x80291E20: leave the carrier's state, clearing the movement condition.

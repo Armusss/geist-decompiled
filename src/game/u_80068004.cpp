@@ -209,20 +209,15 @@ void fn_800699A8(Player* p) {
 
 // Stamina as a fraction: negative stamina scales by one constant, positive by another.
 float fn_800699B8(Player* p) {
-    double r;
-    if (0.0f <= p->stamina) {
-        if (fn_80049940() == 0) {
-            double t = p->stamina / lbl_804D44FC;
-            r = 1.0f;
-            if (t < r)
-                r = t;
-        } else {
-            r = -0.5f;
-        }
-    } else {
-        r = p->stamina / lbl_804D44F8;
+    float r;
+    if (p->stamina < 0.0f) {
+        return p->stamina / lbl_804D44F8;
     }
-    return r;
+    if (fn_80049940() != 0) {
+        return -0.5f;
+    }
+    r = p->stamina / lbl_804D44FC;
+    return r < 1.0f ? r : 1.0f;
 }
 
 // Charge-up meter: grows while a hostile possessed target is near, and fires the ready effect.

@@ -113,20 +113,17 @@ void TextureSlotDone(int result, void* arg, void* slotp);
 
 // Total and resident streaming memory.
 void fn_8000F2F0(int* resident, int* total) {
+    int n = lbl_804D413C;
+    TexSlot* s = lbl_804D4138;
     int r = 0;
     int t = 0;
-    TexSlot* s = lbl_804D4138;
-    int n = lbl_804D413C;
 
-    if (n > 0) {
-        do {
-            t += s->size;
-            if (s->state == 1 || s->state == 4) {
-                r += s->size;
-            }
-            s++;
-            n--;
-        } while (n != 0);
+    for (int i = 0; i < n; i++) {
+        t += s->size;
+        if (s->state == 1 || s->state == 4) {
+            r += s->size;
+        }
+        s++;
     }
     if (resident != 0) {
         *resident = r;
@@ -174,26 +171,24 @@ void TextureFlushReleases() {
 void TextureSlotDone(int result, void* arg, void* slotp) {
     TexSlot* s = (TexSlot*)slotp;
 
-    if (result < 1) {
-        if (result < 0) {
-            int st = GunBlockClear8017BD20(&s->state);
-            if (st == 2 || st == 1) {
-                if (s->pending == 0) {
-                    StreamRead(2, (StreamEntry*)&s->state, TextureSlotDone, s);
-                }
-                s->state = 1;
-            } else {
-                s->tex = 0;
-                s->pending = 0;
+    if (result > 0) {
+        s->tex = 0;
+        s->pending = (int)arg;
+    } else if (result < 0) {
+        int st = GunBlockClear8017BD20(&s->state);
+        if (st == 2 || st == 1) {
+            if (s->pending == 0) {
+                StreamRead(2, (StreamEntry*)&s->state, TextureSlotDone, s);
             }
+            s->state = 1;
         } else {
-            GunBlockClear8017BCD0(&s->state);
             s->tex = 0;
             s->pending = 0;
         }
     } else {
+        GunBlockClear8017BCD0(&s->state);
         s->tex = 0;
-        s->pending = (int)arg;
+        s->pending = 0;
     }
 }
 

@@ -1266,17 +1266,12 @@ void ExtrasSecretPage(void) {
 // Is the concept-art entry with game event `event` unlocked? (1 when it is not in the list.)
 // ArtIsUnlocked
 u32 fn_802837C4(int event) {
-    u32 i = 0;
-    while (true) {
-        if (gArtCountA <= (int)i) {
-            return 1;
-        }
+    for (u32 i = 0; (int)i < gArtCountA; i++) {
         if (event == GameEvent(0x2F9DF01F, Fn800DF3B8(0x80EDD05C, i, 0xD83EE6B4))) {
-            break;
+            return BitTest(gArtBitsA, i);
         }
-        i++;
     }
-    return BitTest(gArtBitsA, i);
+    return 1;
 }
 
 // Unlocks every art entry whose game event is `event` and has the "starts unlocked" flag;
@@ -1305,17 +1300,12 @@ void fn_80283864(u32 event) {
 
 // Is there an art entry for game event `event`?
 int ArtExists(int event) {
-    int i = 0;
-    while (true) {
-        if (gArtCountA <= i) {
-            return 0;
-        }
+    for (int i = 0; i < gArtCountA; i++) {
         if (event == GameEvent(0x2F9DF01F, Fn800DF3B8(0x80EDD05C, i, 0xD83EE6B4))) {
-            break;
+            return 1;
         }
-        i++;
     }
-    return 1;
+    return 0;
 }
 
 // Shows art entry `idx` or reports the lock.
@@ -1351,17 +1341,12 @@ void fn_80283A44(u32 event) {
 
 // Returns the image field of art entry `event`, or 0.
 int ArtImage(int event) {
-    int i = 0;
-    while (true) {
-        if (gArtCountA <= i) {
-            return 0;
-        }
+    for (int i = 0; i < gArtCountA; i++) {
         if (event == GameEvent(0x2F9DF01F, Fn800DF3B8(0x80EDD05C, i, 0xD83EE6B4))) {
-            break;
+            return Fn800DF3B8(0x80EDD05C, i, 0x198917DC);
         }
-        i++;
     }
-    return Fn800DF3B8(0x80EDD05C, i, 0x198917DC);
+    return 0;
 }
 
 void BonusShow(u32 idx) {
@@ -1373,17 +1358,12 @@ void BonusShow(u32 idx) {
 }
 
 u32 Bonus2IsUnlocked(int event) {
-    u32 i = 0;
-    while (true) {
-        if (gBonusCount2 <= (int)i) {
-            return 0;
-        }
+    for (u32 i = 0; (int)i < gBonusCount2; i++) {
         if (event == GameEvent(0x78198479, Fn800DF3B8(0x5E130113, i, 0xDF714172))) {
-            break;
+            return BitTest(gBonusBits2, i);
         }
-        i++;
     }
-    return BitTest(gBonusBits2, i);
+    return 0;
 }
 
 void Bonus2MarkUnlocked(u32 event) {

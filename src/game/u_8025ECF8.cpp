@@ -1404,20 +1404,20 @@ int ShellUpdateK(Actor* a) {
 
     b->timer += a->dt;
     ShellCrabStep(a);
-    if (HasCondition(a->conditions, 0x30) == 0) {
-        if (HasCondition(a->conditions, 0x34) || HasCondition(a->conditions, 0x35) ||
-            MemFlagIsSet(a->conditions, 0x25) || b->timer > 250.0f) {
-            return 0x13;
-        }
-        if (fn_8016325C(a->animState) == 5) {
-            return 0x13;
-        }
-        if (HasCondition(a->conditions, 6) == 0) {
-            return b->state;
-        }
+    if (HasCondition(a->conditions, 0x30) != 0) {
+        return 0x14;
+    }
+    if (HasCondition(a->conditions, 0x34) || HasCondition(a->conditions, 0x35) ||
+        MemFlagIsSet(a->conditions, 0x25) || b->timer > 250.0f) {
+        return 0x13;
+    }
+    if (fn_8016325C(a->animState) == 5) {
+        return 0x13;
+    }
+    if (HasCondition(a->conditions, 6) != 0) {
         return 1;
     }
-    return 0x14;
+    return b->state;
 }
 
 int ShellUpdateL(Actor* a) {
@@ -1476,19 +1476,19 @@ int ShellUpdateN(Actor* a) {
     ShellBeh* b = a->beh;
 
     ShellCrabStep(a);
-    if (HasCondition(a->conditions, 0x30) == 0) {
-        if (fn_8016325C(a->animState) == 4) {
-            return 3;
-        }
-        if (fn_8016325C(a->animState) == 5) {
-            return 0x22;
-        }
-        if (HasCondition(a->conditions, 6) == 0) {
-            return b->state;
-        }
+    if (HasCondition(a->conditions, 0x30) != 0) {
+        return 0x1D;
+    }
+    if (fn_8016325C(a->animState) == 4) {
+        return 3;
+    }
+    if (fn_8016325C(a->animState) == 5) {
+        return 0x22;
+    }
+    if (HasCondition(a->conditions, 6) != 0) {
         return 0x23;
     }
-    return 0x1D;
+    return b->state;
 }
 
 // State 0x30: dead; park both animation slots and announce it once.

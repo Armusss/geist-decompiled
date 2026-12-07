@@ -320,39 +320,29 @@ void TurfInit(void) {
 // 0x8001376C stores the hunt argument and a 12-word draw definition.
 void TurfSetDef(int huntArg, int* def) {
     gTurfHuntArg = huntArg;
-    gTurfDef.w[0] = def[0];
-    gTurfDef.w[1] = def[1];
-    gTurfDef.w[2] = def[2];
-    gTurfDef.w[3] = def[3];
-    gTurfDef.w[4] = def[4];
-    gTurfDef.w[5] = def[5];
-    gTurfDef.w[6] = def[6];
-    gTurfDef.w[7] = def[7];
-    gTurfDef.w[8] = def[8];
-    gTurfDef.w[9] = def[9];
-    gTurfDef.w[10] = def[10];
-    gTurfDef.w[11] = def[11];
+    gTurfDef = *(TurfDef*)def;
 }
 
 // TODO (not drafted yet, 0x700 bytes at 0x800137DC): draws the visible tiles of a region (30 callees)
 
 // 0x80013EDC copies a region's first six words (its bounds) out, if drawing is enabled.
 int TurfGetRegionBounds(int index, int* out) {
-    int* region;
+    float* region;
+    float* bounds = (float*)out;
     if (gTurfDrawEnabled == 0) {
         return 0;
     }
-    if (index > -1 && index < gTurfRegionCount) {
-        region = (int*)((u8*)gTurfRegions + index * 0x20);
-        out[0] = region[0];
-        out[1] = region[1];
-        out[2] = region[2];
-        out[3] = region[3];
-        out[4] = region[4];
-        out[5] = region[5];
-        return 1;
+    if (index < 0 || index >= gTurfRegionCount) {
+        return 0;
     }
-    return 0;
+    region = (float*)((u8*)gTurfRegions + index * 0x20);
+    bounds[0] = region[0];
+    bounds[1] = region[1];
+    bounds[2] = region[2];
+    bounds[3] = region[3];
+    bounds[4] = region[4];
+    bounds[5] = region[5];
+    return 1;
 }
 
 // 0x80013F50 starts a new draw pass: bumps the stamp so every item is drawn once.
