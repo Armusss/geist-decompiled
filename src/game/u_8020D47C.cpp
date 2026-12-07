@@ -95,7 +95,7 @@ public:
 
 extern "C" float lbl_804D93E8;
 extern "C" float lbl_804D93EC;
-extern "C" float lbl_804D93F0;
+extern "C" const float lbl_804D93F0;
 extern "C" float lbl_804D93F4;
 
 extern "C" void* memset(void*, int, unsigned long);
@@ -248,11 +248,13 @@ int PossessableInit(Actor* actor) {
         return 0;
     }
 
-    PossessionInfo* info = actor->possess;
-    if (info == 0) {
+    PossessionInfo* info;
+    if (actor->possess == 0) {
         info = (PossessionInfo*)VAlloc(0x30);
         actor->possess = info;
         memset(info, 0, 0x30);
+    } else {
+        info = actor->possess;
     }
 
     info->unk10 = actor->data->unk30;
