@@ -174,26 +174,24 @@ void TextureFlushReleases() {
 void TextureSlotDone(int result, void* arg, void* slotp) {
     TexSlot* s = (TexSlot*)slotp;
 
-    if (result < 1) {
-        if (result < 0) {
-            int st = GunBlockClear8017BD20(&s->state);
-            if (st == 2 || st == 1) {
-                if (s->pending == 0) {
-                    StreamRead(2, (StreamEntry*)&s->state, TextureSlotDone, s);
-                }
-                s->state = 1;
-            } else {
-                s->tex = 0;
-                s->pending = 0;
+    if (result > 0) {
+        s->tex = 0;
+        s->pending = (int)arg;
+    } else if (result < 0) {
+        int st = GunBlockClear8017BD20(&s->state);
+        if (st == 2 || st == 1) {
+            if (s->pending == 0) {
+                StreamRead(2, (StreamEntry*)&s->state, TextureSlotDone, s);
             }
+            s->state = 1;
         } else {
-            GunBlockClear8017BCD0(&s->state);
             s->tex = 0;
             s->pending = 0;
         }
     } else {
+        GunBlockClear8017BCD0(&s->state);
         s->tex = 0;
-        s->pending = (int)arg;
+        s->pending = 0;
     }
 }
 
