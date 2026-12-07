@@ -1305,17 +1305,12 @@ void fn_80283864(u32 event) {
 
 // Is there an art entry for game event `event`?
 int ArtExists(int event) {
-    int i = 0;
-    while (true) {
-        if (gArtCountA <= i) {
-            return 0;
-        }
+    for (int i = 0; i < gArtCountA; i++) {
         if (event == GameEvent(0x2F9DF01F, Fn800DF3B8(0x80EDD05C, i, 0xD83EE6B4))) {
-            break;
+            return 1;
         }
-        i++;
     }
-    return 1;
+    return 0;
 }
 
 // Shows art entry `idx` or reports the lock.
