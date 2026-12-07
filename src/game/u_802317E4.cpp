@@ -519,18 +519,21 @@ int ShardMsg(u32 id, int msg, int* m);
 // Draws the live glass pools: those not yet shattered are deferred, the rest drawn at once.
 // ShardPoolsDraw
 void fn_80233928(void) {
+    ShardPool* p;
     void** it;
     float zero = gShardZero;
     for (it = (void**)gShardArray->Begin(); it != (void**)gShardArray->End();
          it++) {
-        ShardPool* p = (ShardPool*)*it;
-        if (zero < p->life && (gGfxDisabled == 0 || (p->flags & 1) == 0)) {
-            if ((p->flags & 1) == 0) {
+        p = (ShardPool*)*it;
+        if (p->life > zero && (gGfxDisabled == 0 || (p->flags & 1) == 0)) {
+            if ((p->flags & 1) != 0) {
+                if (gGfxDisabled == 0) {
+                    Mtx34 m;
+                    ActorGetMatrix(&m, p);
+                    ShardRender(p->shards, 0xEC, p->count, &m, 0xFF, 0xFF, 0xFF, 0xFF, p->flags);
+                }
+            } else {
                 fn_800F1138(1, (char*)p + 0x50, (void*)ShardDrawFn, p);
-            } else if (gGfxDisabled == 0) {
-                Mtx34 m;
-                ActorGetMatrix(&m, p);
-                ShardRender(p->shards, 0xEC, p->count, &m, 0xFF, 0xFF, 0xFF, 0xFF, p->flags);
             }
         }
     }
