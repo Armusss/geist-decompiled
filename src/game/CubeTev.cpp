@@ -44,9 +44,13 @@ extern int gTevForcedLevel;   // 0x804D2DB8
 extern int gTevLevel;         // 0x804D2DBC
 extern int gTevResetKey;      // 0x804D4C24
 extern void* gTevBufA;   // 0x804D4C28
+extern void* gTevBufB;   // 0x804D4C2C
+extern void* gTevBufC;   // 0x804D4C30
 extern void* gTevBufD;   // 0x804D4C34
 extern void* gTevBufE;   // 0x804D4C38
 extern void* gTevBufF;   // 0x804D4C3C
+extern void* gTevBufG;   // 0x804D4C40
+extern void* gTevBufH;   // 0x804D4C44
 extern Mtx gTevSkyMtx;        // 0x8039EC50
 extern "C" float fn_800A1394(float x);   // sine of a scaled angle
 extern "C" float fn_800A1418(float x);   // cosine of a scaled angle
@@ -1456,6 +1460,12 @@ void TevFreeBuffers(void) {
     if (gTevBufA != 0) {
         MemFree(gTevBufA, "CubeTev.cpp", 253);
     }
+    if (gTevBufB != 0) {
+        MemFree(gTevBufB, "CubeTev.cpp", 256);
+    }
+    if (gTevBufC != 0) {
+        MemFree(gTevBufC, "CubeTev.cpp", 259);
+    }
     if (gTevBufD != 0) {
         MemFree(gTevBufD, "CubeTev.cpp", 262);
     }
@@ -1464,6 +1474,12 @@ void TevFreeBuffers(void) {
     }
     if (gTevBufF != 0) {
         MemFree(gTevBufF, "CubeTev.cpp", 268);
+    }
+    if (gTevBufG != 0) {
+        MemFree(gTevBufG, "CubeTev.cpp", 271);
+    }
+    if (gTevBufH != 0) {
+        MemFree(gTevBufH, "CubeTev.cpp", 274);
     }
 }
 
