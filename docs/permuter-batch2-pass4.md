@@ -51,3 +51,61 @@ top-down. Each port verified with the real build (`tools/matching/fdiff.py`); no
 - u_8009DE94 fn_800A3990: 3 -> 24-37 with a `slot` pointer local (top or inside the condition); left at 3
 
 Stopped at row: u_8009DE94 fn_800A3990 (best 250; the remaining rows from `u_8027D3EC ActorCreateEffects` on, best 250 and above, were not reached).
+
+## Pass 5 (2026-12-07)
+
+Worked down `permbatch2/portlist.tsv` from line 96 (u_8027D3EC ActorCreateEffects). Diff counts are before -> after on this branch.
+
+Ported (0 diffs):
+- u_800C5028 fn_800C6D08 36 -> 3 (index the slot array directly); ActorAnimTableSet 26 -> 0 (counted for loop)
+- u_8000F2F0 TextureSlotDone 40 -> 0 (`result > 0` first)
+- u_80290C58 HostTrackTargetUpdate 27 -> 0 (named weapon pointer, early returns)
+- u_8025ECF8 ShellUpdateN 21 -> 0, ShellUpdateK 36 -> 0 (early returns, `!= 0` tests)
+- u_8029E714 HostStateEnterF 35 -> 0 (fn_800769A0 prototype fixed to `(void* o, float dt)`, 7 call sites updated; extern "C" name unchanged)
+- u_800886C8 CopyState17BindTexture 25 -> 0, CopyState17Randomize 29 -> 0 (struct copy, float rand scale), CopyState17Scaled 17 -> 0
+- u_8006C604 PlayerStartGunCharge 33 -> 0, PlayerHandleSoundMsg 32 -> 0 (single-case switch)
+- u_800FC2F4 MinigameIsArenaMap 27 -> 0 (switch over the hash constants; fn_800872BC prototype made variadic)
+- u_8003CC90 fn_8003D710 30 -> 0, fn_8003D8F4 31 -> 0 (signed index range test)
+- u_80068004 fn_800699B8 23 -> 0 (float result, early returns)
+- u_801EA880 DebugText 30 -> 0
+- Turf TurfGetRegionBounds 21 -> 0 (bounds copied as floats)
+- CubeTev TevFreeBuffers 35 -> 0 (frees all 8 buffers; added externs gTevBufB/C/G/H)
+
+Partial:
+- u_800C5028 ActorPendingMsgsFlush 27 -> 17 (frame size 48 vs 32 remains)
+- u_802AE27C BehParamsInit 32 -> 1 (string-pool relocation only)
+- u_8000F2F0 fn_8000F2F0 20 -> 6
+- u_801A6094 GeistA7DA0EnterDeathState 36 -> 27
+- u_8009DE94 MtxSetEuler 32 -> 27
+- u_800886C8 FxDispatchScrollSource 39 -> 27
+- u_8006C604 PlayerApplyFrameOffset 23 -> 5
+- u_800FC2F4 fn_800FDA10 25 -> 7 (unit total also dropped by about 50)
+- u_8003CC90 ModelLoadIds 39 -> 17, ModelFreeIds 38 -> 17, fn_8003D7A0 40 -> 18
+- u_8028009C ArtExists 22 -> 18, ArtImage 27 -> 23, fn_802837C4 30 -> 26, Bonus2IsUnlocked 30 -> 26
+- Turf TurfSetDef 21 -> 7 (struct copy)
+- u_801D9A70 CreatureShouldLeave 24 -> 8, CreatureCanChase 35 -> 16
+- u_800776FC LightFxSetFlash 27 -> 23
+- u_80112308 GfxLightSlot 37 -> 15 (added `gLightsDisabled` for the sbss word at 0x804D4C80; name inferred)
+- u_800F77F8 EffectKindRegister 38 -> 11 (unit-local StrHash inline, same shape as u_800D14A8)
+
+Stale (already 0 or renamed on main): BossEnterDie, PlayerStateValue, fn_8006B360, NeoAgentFindRecord, RunActiveStackEntry, LevelFileName, FshSveUpdatePossession (now FPv), CreatureStartSeek (now FPv)
+
+Not portable:
+- ActorCreateEffects: hoisted constant local made it worse (7 -> 12)
+- Crc32Compute: win moves `crc = 0xffffffff` after the loop, changes semantics
+- HudDrawSlotMessages: re-assigns `zero`
+- NeoAgentSaveNotify, Cube fn_80005CEC: copy chains
+- fn_8003E0FC: `stride += stride` changes semantics
+- TexturePrefetchIds: win leaves `v` uninitialised; natural variant 18 -> 39
+- ShellCrabAnimCb: `& 0xFFFF...` u64 cast
+- ZoneCastVertical, ZoneCastVerticalColor: win is a `long long` temp; natural variants 10-16
+- fn_800A0030 (21 stays), fn_800C6900 (31), fn_800FD998 (23), MinigameSetRule (40), fn_800FC3B8 (29): no natural variant improved
+- HostFleeEnterState: win writes `timer` twice
+- HazardTargetStartTrack: retail has an extra `bge; b`
+- CreatureStartShoot: a local made it 88
+- RulesInit: chained assignment
+- CrouchUpdate, FearUpdate, fn_80009848, ItemColorApply, FshSveCheckTargetId: `new_var` aliases / dummy locals
+- TextSetColor, GeistA28A4StateUpdate (28 -> 40), fn_8003F0D4 (26 -> 27), GunStateStep8017BBBC (33 vs 31), MinigameMsgB (retail frame 32, extra cases): variants worse
+- NeoAgentIsCurrent (cntlzw vs branches), WeatherReset (needs a single-anchor static layout), fn_800BF2D0, fn_80034E30, GunTrailEntryInit8017AFA4, u_80176044 GunTrail: no plausible source change
+
+Stopped at row: MinigameSetRule / TurfGetRegionBounds area (rows after TurfGetRegionBounds, starting with CrabRender, HazardCreate, HazardSplineZoneCreate, FollowInit, were not reached).
