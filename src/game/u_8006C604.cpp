@@ -3040,8 +3040,8 @@ int PlayerApplyFrameOffset(Player* player)
     Mtx34 mtx;
     int host;
 
-    offset[0] = 0.0f;
     offset[1] = *(float*)(*(u8**)(p + 0x738) + 0x74);
+    offset[0] = 0.0f;
     offset[2] = 0.0f;
 
     fn_800A0168(&mtx, (Mtx34*)(p + 0x1C0));
@@ -3054,10 +3054,11 @@ int PlayerApplyFrameOffset(Player* player)
                            *(float*)(*(u8**)(p + 0x738) + 0x78);
 
     host = PlayerInHost((Actor*)p);
-    fn_800495BC(p, VarFindInt(0x7982059C,
-                               *(int*)(*(u8**)(p + host * 4 + 0x26C4) + 0x15C),
-                               0x22EC2E),
-                0);
+    int value = VarFindInt(0x7982059C,
+                           *(u32*)(((int*)(p + 0x26C4))[host] + 0x15C),
+                           0x22EC2E);
+
+    fn_800495BC(p, value, 0);
     return 1;
 }
 
