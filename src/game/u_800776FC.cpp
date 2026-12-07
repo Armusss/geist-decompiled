@@ -1995,11 +1995,11 @@ int FlickerLightMsg(int msg, Msg* m) {
 // Notifies the owning actor that a pattern finished or advanced.
 int FlickerNotify(int a, int b, FlickerEntry* e) {
     struct { int z; int a; int b; int data; int out; } n;
+    n.b = b;
     n.z = 0;
+    n.a = a;
     n.data = e->cbData;
     n.out = 0;
-    n.a = a;
-    n.b = b;
     SendMsg(e->target, 0x6002, &n);
     return n.out;
 }
