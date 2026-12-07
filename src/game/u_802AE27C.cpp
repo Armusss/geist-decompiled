@@ -415,12 +415,12 @@ void BehParamsInit(int id, void* actorPtr)
     if (*(int*)a->msgCtx == (int)0xFC5A4B84 || *(int*)a->msgCtx == (int)0xFE14BFB5) {
         beh->unk64 = 0x5dc;
     }
-    if (a->unk904 <= 0.0f) {
-        beh->state = 0xb;
-        beh->state2 = 0xc;
-    } else {
+    if (a->unk904 > 0.0f) {
         beh->state = 0;
         beh->state2 = 0;
+    } else {
+        beh->state = 0xb;
+        beh->state2 = 0xc;
     }
     ConditionSetBit((int*)a->cond, 0, 0);
     fn_80090634(a->unk0d4, 0, 0, 0);
