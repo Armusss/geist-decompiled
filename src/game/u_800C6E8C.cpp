@@ -26,6 +26,7 @@ void AnimRef(int anim);
 
 
 struct TargetPoint {
+    char pad0[0x24];
     int x;  // 0x24
     int y;  // 0x28
     int z;  // 0x2c
@@ -51,15 +52,17 @@ struct Actor {
 // 0x800C6E8C: the point an actor is aiming at; true when it is a real target
 int ActorAimPoint(Actor* a, float* out)
 {
+    TargetPoint* t;
+
     if (a->targetMode == 1) {
         out[0] = a->point[0];
         out[1] = a->point[1];
         out[2] = a->point[2];
         return 1;
-    } else if (a->targetMode == 2 && a->target != 0) {
-        out[0] = (float)a->target->x;
-        out[1] = (float)a->target->y;
-        out[2] = (float)a->target->z;
+    } else if (a->targetMode == 2 && (t = a->target) != 0) {
+        out[0] = (float)t->x;
+        out[1] = (float)t->y;
+        out[2] = (float)t->z;
         return 1;
     } else {
         out[0] = a->pos[0];
