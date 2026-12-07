@@ -595,7 +595,9 @@ int FearUpdateRun(Actor* a) {
     if ((b->flags & 1) != 0 && (b->flags & 8) == 0) {
         b->flags |= 2;
     }
-    if (HasCondition(a->flags, 9) == 0 || HasCondition(a->flags, 10) != 0 || HasCondition(a->flags, 0xB) != 0) {
+    if (HasCondition(a->flags, 9) != 0 && HasCondition(a->flags, 10) == 0 && HasCondition(a->flags, 0xB) == 0) {
+        next = 9;
+    } else {
         if (HasCondition(a->flags, 4) != 0 && HasCondition(a->flags, 9) == 0 &&
             HasCondition(a->flags, 10) == 0) {
             if (b->timer2 <= 0.0f) {
@@ -611,8 +613,6 @@ int FearUpdateRun(Actor* a) {
         } else {
             next = b->state;
         }
-    } else {
-        next = 9;
     }
     return next;
 }

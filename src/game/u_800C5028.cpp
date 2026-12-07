@@ -688,12 +688,11 @@ extern "C" void fn_800C6C28(float dt)
         int cur = lbl_8039B760[view];
 
         while (cur != -1) {
-            CameraSlot* s = &lbl_8044FE00[cur];
-            int next = s->next[view];
+            int next = lbl_8044FE00[cur].next[view];
 
-            if (s->update != 0 && now != s->lastTime) {
-                s->update(dt, s->camera, lbl_8039B760[view] == cur);
-                s->lastTime = now;
+            if (lbl_8044FE00[cur].update != 0 && now != lbl_8044FE00[cur].lastTime) {
+                lbl_8044FE00[cur].update(dt, lbl_8044FE00[cur].camera, lbl_8039B760[view] == cur);
+                lbl_8044FE00[cur].lastTime = now;
             }
             cur = next;
         }

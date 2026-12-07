@@ -846,11 +846,11 @@ int HostTimerCountdownUpdate(void* owner)
     behaviour->field14 = behaviour->field14 - host->field138 / host->field91c;
     if (behaviour->field14 <= 0.0f) {
         if (rand() % 1000 < 500) {
-            if (lbl_803C2B38[behaviour->state].check(host) != 0) {
+            if (lbl_803C2B38[host->behaviour->state].check(host) != 0) {
                 lbl_803C2B38[5].action(host);
             }
         } else {
-            if (lbl_803C2B38[behaviour->state].check(host) != 0) {
+            if (lbl_803C2B38[host->behaviour->state].check(host) != 0) {
                 lbl_803C2B38[7].action(host);
             }
         }

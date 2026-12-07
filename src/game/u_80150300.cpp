@@ -330,18 +330,15 @@ int PossessHostUpdate(Actor* a) {
 
 void HostTypeTrails(Actor* a) {
     HostState* s;
-    int* trail;
     int i;
 
     s = a->state;
     if (fn_80116E08(a) != 0) {
-        trail = s->trail;
         for (i = 0; i != 3; i++) {
-            if (*trail >= 0) {
-                TrailDestroy(*trail);
-                *trail = -1;
+            if (s->trail[i] >= 0) {
+                TrailDestroy(s->trail[i]);
+                s->trail[i] = -1;
             }
-            trail++;
         }
     } else if (s->trail[0] < 0 && s->trail[1] < 0 && s->trail[2] < 0) {
         TrailDesc d;

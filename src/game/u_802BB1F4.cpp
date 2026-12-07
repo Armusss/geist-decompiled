@@ -530,7 +530,7 @@ void FshSveCreateBehaviour(Actor* self)
         b->unk40 = 0.0f;
         b->unk44 = 0xFFFFFFFF;
         b->unk14 = 3.4028235e+38f;
-        b->unk24 = (f32)(u32)lbl_804D3988;
+        b->unk24 = (f32)lbl_804D3988;
         b->unk48 = 0;
         b->unk4C = 0;
         b->unk18 = 0;

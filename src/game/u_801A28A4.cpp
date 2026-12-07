@@ -1367,7 +1367,7 @@ int GeistA28A4SlotTargetCheck(int actor)
 {
     float* state = *(float**)(actor + 0x130);
 
-    if (!(400.0f <= state[0]))
+    if (state[0] < 400.0f)
         return 0;
 
     state[3] = state[3] - *(float*)(actor + 0x138);

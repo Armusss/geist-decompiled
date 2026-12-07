@@ -95,7 +95,7 @@ public:
 
 extern "C" float lbl_804D93E8;
 extern "C" float lbl_804D93EC;
-extern "C" float lbl_804D93F0;
+extern "C" const float lbl_804D93F0;
 extern "C" float lbl_804D93F4;
 
 extern "C" void* memset(void*, int, unsigned long);
@@ -248,11 +248,13 @@ int PossessableInit(Actor* actor) {
         return 0;
     }
 
-    PossessionInfo* info = actor->possess;
-    if (info == 0) {
+    PossessionInfo* info;
+    if (actor->possess == 0) {
         info = (PossessionInfo*)VAlloc(0x30);
         actor->possess = info;
         memset(info, 0, 0x30);
+    } else {
+        info = actor->possess;
     }
 
     info->unk10 = actor->data->unk30;
@@ -1854,20 +1856,22 @@ void PossessSelectResetHostValue(void* self)
     PossessUpdateObj* obj = (PossessUpdateObj*)self;
 
     {
+        int host = obj->unk38;
         PossessTextQuery q;
 
         q.hash = 0x2DA8293C;
-        q.unk08 = 0;
         *(int*)&q.text = 0;
-        SendMsg(obj->unk38, 0x41E, &q);
+        q.unk08 = 0;
+        SendMsg(host, 0x41E, &q);
     }
     {
+        int host = obj->unk38;
         PossessTextQuery q;
 
         q.hash = 0xDFF3097A;
-        q.unk08 = 0;
         *(int*)&q.text = 0;
-        SendMsg(obj->unk38, 0x41E, &q);
+        q.unk08 = 0;
+        SendMsg(host, 0x41E, &q);
     }
 
     PlayerInHost((Actor*)self);

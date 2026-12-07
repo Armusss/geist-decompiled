@@ -1431,13 +1431,11 @@ void fn_80283DC4(u32 value) {
 
 void SecretMarkUnlocked(u32 event) {
     u32 i;
-    int field;
     int ev;
     char* data;
     u32 found = -1;
     for (i = 0; (int)i < gSecretCount; i++) {
-        field = Fn800DF3B8(0x5EB7A22E, i, 0x273D2D);
-        ev = GameEvent(0xBAA22E62, field);
+        ev = GameEvent(0xBAA22E62, Fn800DF3B8(0x5EB7A22E, i, 0x273D2D));
         data = VarObjData(0x5EB7A22E, i);
         if (ev == event) {
             if (data != NULL && *data != 0) {

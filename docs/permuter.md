@@ -356,3 +356,48 @@ Worker sonnet-3, worktree ds/sonnet-3. Each port verified with the real build; n
 | u_8027D3EC WhiteOutShutdown | 16 -> 16 | not portable: the win adds a dead load `obj = lbl_804D559C;` before the first loop |
 | ModInfo fn_8003B400 | 31 -> 31 | not portable: retail keeps the first store of the unaligned size to the global and the +7 stays in a register; the compiler drops the first store for `size = f; size = (size+7)&~7`; `+=`/`&=` keeps an intermediate store (34), a local drops the store (31); the win is `new_var = 1` / `field0C += 0` noise |
 
+
+## Batch 3 porting pass 1 (2026-12-07)
+
+Worker sonnet-4, worktree ds/sonnet-4, list `ds/lead/permbatch3/portlist.tsv` rows 1-33. Each port verified with the real build (no function of the unit got worse; no renames, no signature changes, no unit fully matched).
+
+| unit / function | diffs before -> after | outcome |
+|---|---|---|
+| u_8028009C SecretMarkUnlocked | 45 -> 0 | **ported, match**: `ev = GameEvent(hash, Fn800DF3B8(...))` nested, no `field` local |
+| u_801F2DA4 FearUpdateRun | 59 -> 0 | **ported, match**: positive test first (`HasCondition(9) != 0 && (10) == 0 && (0xB) == 0` -> `next = 9`, else the rest) |
+| u_801A6094 GeistA9484EnterState8 | 5 -> 5 | not portable: the win re-casts `(Actor*)p` in the second block (a parameter re-cast to move a register) |
+| u_802BB1F4 FshSveCreateBehaviour | 44 -> 2 | **ported**: `(f32)lbl_804D3988` is a signed int-to-float (`xoris`), no `(u32)` cast; the 2 left are string pool offsets (`+11` vs `+83`) |
+| u_800776FC FlickerUpdateAll | 57 -> 0 | **ported, match**: index `lbl_80423870[i].field` everywhere, no entry pointer local |
+| u_800265C8 fn_8002756C | 54 -> 8 | partial: radius read through a small inline accessor `ActorRadius(i)` (borderline: invented helper, but a plain field getter); v/m stack slots (12 bytes) still differ, the win's `if (!i) {}` is noise |
+| u_80150300 HostTypeTrails | 70 -> 0 | **ported, match**: `for (i = 0; i != 3; i++) { if (s->trail[i] >= 0) { TrailDestroy(s->trail[i]); s->trail[i] = -1; } }` (CW turns the index into the `s += 4` walk) |
+| u_80290C58 HostRecoilAction | 67 -> 2 | **ported**: the bounce amount `norm * (c - scale)` is a small inline `RecoilAmount(norm, scale)` (borderline: invented helper); the 2 left are the `lfs`/`lwz` order of `fn_800BB218` arguments |
+| u_801BE008 fn_801BE008 | 80 -> 74 | not portable: the win only adds a reused `k = (int)pos[0].z;` temp (reverted) |
+| u_80015B64 ViewFrustumClassifyPoints | 48 -> 48 | not portable: the win hoists `p` out of the `while` (changes behaviour) and adds `new_var = 5` noise; assigning `p` after `*out = 0` does not change the hoisted `add` |
+| u_80015B64 ModelBoneHitTest | 53 -> 53 | not portable: the win only reorders the nodes/pos calls plus a copy; neither declaration order changes the extra saved register (retail frame 0x50) |
+| u_802D3090 fn_802D35B8 | 4 -> 4 | not portable: win is a `new_var = (new_var3 = host)->trail` copy chain; a `t` local before/inside the `if` stays at 4 |
+| u_802C01E8 fn_802C2AEC | 45 -> 0 | **ported, match**: `rand` declared `int` (signed `xoris` conversion; the unit declared it `unsigned int`) and `p = &lbl_804D57A0[idx];` before the cursor store. The `rand` fix also took three other functions down (Randomize 106 -> 98, fn_802C24E4 121 -> 119, SpawnEffectParticleTinted 125 -> 123) |
+| u_80176044 GunAimStateCheck801778F0 | 65 -> 3 | partial: one test `result == 0xC0BECF7E \|\| Fn800F7DEC(...) == 0x11D2C025` then `field04 = 7`; the 3 left are the `mr r30,r3` position (before vs after the `beq`) |
+| u_801A28A4 GeistA28A4DogFetchInit | 68 -> 68 | not portable: retail copies the parameter through r0 (`mr r0,r3; li r3,36; ...; mr r30,r0`); the win is only `& 0xFF`, `u8*` mem does not change it |
+| u_800A6F18 FollowGetTargetPos | 51 -> 0 | **ported, match**: `st = (FollowState*)range; if (range == 0 \|\| st->mode == 0) return 0;` |
+| u_80290C58 HostTimerCountdownUpdate | 47 -> 10 | partial: `lbl_803C2B38[host->behaviour->state]` (read through the host, as in HostDestroyBehaviour); retail has a duplicated `li r3,0; b` return tail that no form gave |
+| u_800776FC FlickerLoad | 59 -> 0 | **ported, match**: the list data is `(u8*)data + 0x10` (header is 0x10 bytes, not `hdr + 16` shorts), the count store has no `(u16)`, `int off; short* hdr; int i;` in that order with `for (i = 0, off = 0; ...; off += 0x90, i++)` |
+| u_80022B10 ListAlloc | 66 -> 57 | partial: `(max % 32 != 0) + max / 32`; retail is 4 bytes smaller (the `goto done` search loop shape differs) |
+| u_801A28A4 GeistA28A4SlotTargetCheck | 74 -> 0 | **ported, match**: `if (state[0] < 400.0f) return 0;` instead of `!(400.0f <= state[0])` |
+| u_802BB1F4 FshSveFollowTargetUpdate | 42 -> 40 | not portable: `mode <= 1` and `else if` do not change the register ranking (self in r31 above bd/target); all 120 orders of the first five locals stay at 37-40 |
+| u_8020D47C PossessSelectResetHostValue | 63 -> 13 | partial: `int host = obj->unk38;` read in each block before the query (retail loads it before the String constructor) and the reply word cleared before `unk08`; only the host/q register swap remains |
+| u_80202AB8 HostActorTimerDone | 54 -> 52 | not portable: win is an inline accessor for `actor->behaviour` (54 -> 52); the retail frame is 16 bytes larger |
+| u_800D32E8 EmitterSubLookup | 49 -> 49 | not portable: retail keeps the fourth argument in its own saved register; the win is an `id = arg` copy chain |
+| u_8020D47C PossessableInit | 71 -> 0 | **ported, match**: `if (actor->possess == 0) { alloc } else { info = actor->possess; }` and `extern "C" const float lbl_804D93F0` (the constant is loaded first). The unit total dropped 2091 -> 2020 |
+| u_800C5028 fn_800C6C28 | 43 -> 6 | partial: index `lbl_8044FE00[cur]` directly (no slot pointer); left: the `top` argument (`srwi` vs `rlwinm`) and the view/cur register swap |
+| u_80022B10 DebugDrawModelBones | 58 -> 58 | not portable: only brace/operand noise in the win; retail keeps a second copy of the position pointer (`mr r31,r28`) |
+| u_8009DE94 BoneGetMatrix | 56 -> 56 | not portable: the win is `new_var` temporaries around the FP products (scheduling only) |
+| u_802DC82C HostDie | 42 -> 42 | not portable: the win is `& 0xFFFFFFFF` chains; a `bone` local for `BoneWorldMatrix` does not change the position-store schedule |
+| u_802A9824 AllyEnterState3 | 48 -> 20 | partial: the target position is copied through `int* tp = t->pos;` (fixes the size, 0x158 -> 0x150); only the a/b register swap (a must be r31) remains, same as AllyEnterFollow |
+| u_80140A30 HuntBotUpdate | 43 -> 38 | partial: the `1000.0f * (float)limit` threshold is written in the comparison instead of a local; the stack slots of the message structs still differ |
+| u_801F7F48 CrouchUpdateWait | 53 -> 0 | **ported, match**: `if (HasCondition(4) != 0 && (9) == 0 && (10) == 0 && b->timer2 <= 0.0f) { ConditionSetBit(...) } else { ... }` |
+| u_801F7F48 CrouchUpdateRun | 51 -> 0 | **ported, match**: same polarity flip (the `fn_801BE5D4(a)` call stays in the positive branch) |
+| u_802CBB44 StoneMenTimedStateUpdate | 52 -> 43 | not portable: only an inline accessor for `self->control` helps (52 -> 43), the rest of the win is a `new_var = self` copy chain |
+| u_800BAA14 fn_800BC01C | 42 -> 41 | not portable: dropping the `link` local and `int b; int a;` order barely change it (retail is 4 bytes smaller) |
+| u_801A28A4 GeistA28A4StateAttach | | not portable (same as DogFetchInit: parameter copied through r0; the win adds a `volatile` index) |
+
+Stopped at row 33 (u_801A28A4 GeistA28A4StateAttach); rows 34 onward (fn_802CEAAC, fn_8017B7A4, BehParamsGhostIdleState, ...) not reached.

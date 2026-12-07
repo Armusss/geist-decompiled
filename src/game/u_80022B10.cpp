@@ -434,7 +434,7 @@ done:
 
 void* ListAlloc(void** arr, int size, u32* bits, int max) {
     if (arr) {
-        s32 words = max / 32 + (max % 32 != 0);
+        s32 words = (max % 32 != 0) + max / 32;
         s32 found;
         u32* p = bits;
         for (s32 i = 0; i < words; i++, p++) {
