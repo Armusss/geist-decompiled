@@ -403,11 +403,8 @@ int FollowGetTargetPos(void* range, Vec3* out)
     FollowState* st;
     FollowTargetObj* obj;
 
-    if (range == 0) {
-        return 0;
-    }
     st = (FollowState*)range;
-    if (st->mode == 0) {
+    if (range == 0 || st->mode == 0) {
         return 0;
     }
     if (st->mode == 1) {
