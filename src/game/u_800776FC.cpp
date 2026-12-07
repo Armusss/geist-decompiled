@@ -1909,20 +1909,20 @@ int FlickerInit(void) {
 }
 
 void FlickerLoad(int unused, void* data) {
+    int off;
     short* hdr = (short*)data;
     int i;
     fn_800070E0(hdr, 0x10);
     if (hdr[0] == 5) {
-        int off = 0;
-        lbl_804D4580 = (u8*)(hdr + 16);
-        lbl_804D4584 = (u16)hdr[1];
-        for (i = 0; i < lbl_804D4584; i++, off += 0x90) {
+        lbl_804D4580 = (u8*)data + 0x10;
+        lbl_804D4584 = hdr[1];
+        for (i = 0, off = 0; i < lbl_804D4584; off += 0x90, i++) {
             FileFlushBuffer(lbl_804D4580 + off, 0x50);
             fn_800070C0(lbl_804D4580 + off + 0x5C);
             FileFlushBuffer(lbl_804D4580 + off + 0x50, 0xC);
             FileFlushBuffer(lbl_804D4580 + off + 0x60, 0x20);
         }
-        lbl_804D4588 = (u32*)(hdr + lbl_804D4584 * 0x90 + 16);
+        lbl_804D4588 = (u32*)((u8*)data + lbl_804D4584 * 0x90 + 0x10);
         lbl_804D458C = lbl_804D4584 / 32 + 1;
         FileFlushBuffer(lbl_804D4588, lbl_804D458C * 4);
     }
