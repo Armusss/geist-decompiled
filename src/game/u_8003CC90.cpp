@@ -291,9 +291,10 @@ void ModelFreeIds(short* ids, int n) {
 }
 
 void fn_8003D710(u32 id) {
-    if ((int)(id & 0xFFFF) < lbl_804D4350) {
+    int index = id & 0xFFFF;
+    if (index >= 0 && index < lbl_804D4350) {
         lbl_804D4358 = 1;
-        ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[id & 0xFFFF];
+        ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[index];
         GunStateTimerTick8017BAD0(e->stream);
         for (int j = 0; j < e->texCount; j++) {
             fn_8000F60C(e->texIds[j]);
@@ -334,9 +335,10 @@ void ModelLoadIds(short* ids, int n) {
 }
 
 void fn_8003D8F4(u32 id) {
-    if ((int)(id & 0xFFFF) < lbl_804D4350) {
+    int index = id & 0xFFFF;
+    if (index >= 0 && index < lbl_804D4350) {
         lbl_804D4354 = 1;
-        ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[id & 0xFFFF];
+        ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[index];
         GunStateStep8017BBBC(e->stream);
         ((ModelEntry*)e)->prio = 0;
         for (int j = 0; j < e->texCount; j++) {
