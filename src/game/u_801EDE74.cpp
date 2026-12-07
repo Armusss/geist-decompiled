@@ -1183,11 +1183,15 @@ void PlayerGunZoomActionUpdate(void* pv, float f)
             p->field7e0 = 0;
     }
 
-    if (p->field7e0 == 3) {
-        CameraSetFov(p->field184, 26.0f);
-    } else if (p->field7e0 == 0) {
+    switch (p->field7e0) {
+    case 0: {
         ZoomSource* z = (ZoomSource*)p->field26c8;
         CameraSetFov(p->field184, (float)z->field104);
+        break;
+    }
+    case 3:
+        CameraSetFov(p->field184, 26.0f);
+        break;
     }
 
     if (p->field7e0 != prevMode) {
