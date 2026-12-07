@@ -277,9 +277,10 @@ extern "C" void fn_8003CF98(void) {
 
 void ModelFreeIds(short* ids, int n) {
     for (int i = 0; i < n; i++) {
-        if ((int)(u16)*ids < lbl_804D4350) {
+        int id = (u16)*ids;
+        if (id >= 0 && id < lbl_804D4350) {
             lbl_804D4358 = 1;
-            ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[(u16)*ids];
+            ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[id];
             GunStateTimerTick8017BAD0(e->stream);
             for (int j = 0; j < e->texCount; j++) {
                 fn_8000F60C(e->texIds[j]);
@@ -302,9 +303,10 @@ void fn_8003D710(u32 id) {
 
 void fn_8003D7A0(short* ids, int n) {
     for (int i = 0; i < n; i++) {
-        if ((int)(u16)*ids < lbl_804D4350) {
+        int id = (u16)*ids;
+        if (id >= 0 && id < lbl_804D4350) {
             lbl_804D4354 = 1;
-            ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[(u16)*ids];
+            ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[id];
             ((ModelEntry*)e)->prio = 1;
             GunStateStep8017BBBC(e->stream);
             for (int j = 0; j < e->texCount; j++) {
