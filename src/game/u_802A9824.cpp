@@ -678,9 +678,10 @@ int AllyEnterState3(Actor* a) {
     }
     FollowSetTargetObj(a->conds, t);
     b->timer = 0.0f;
-    b->pos[0] = (float)t->pos[0];
-    b->pos[1] = (float)t->pos[1];
-    b->pos[2] = (float)t->pos[2];
+    int* tp = t->pos;
+    b->pos[0] = (float)tp[0];
+    b->pos[1] = (float)tp[1];
+    b->pos[2] = (float)tp[2];
     AllyStartMove(a, t);
     a->anim = 3;
     b->unk34 = gAllyPosZ;
