@@ -334,3 +334,25 @@ Source: `ds/lead/permbatch2/portlist.tsv` rows with best == 0 (19 functions). Po
 | u_801AADA8 FSHSVEFollowRetargetUpdate | 29 -> 29 | not portable: the win is a `new_var2 = actor` copy chain used for later accesses; declaration orders of `st/kind` give 28-29 |
 
 No signature renames in this pass.
+
+## Batch 2 porting pass 3 (2026-12-07, best 1-30)
+
+Worker sonnet-3, worktree ds/sonnet-3. Each port verified with the real build; no renames, no signature changes.
+
+| unit / function | diffs before -> after | outcome |
+|---|---|---|
+| u_8003CC90 fn_8003E5B0 | 0 -> 0 | already matches on main (nothing to port) |
+| Cube fn_800092CC, fn_800097F0 | 20 -> 20 | not portable: retail addresses the camera globals as `base-128` + offsets from one register (`addi r31,r3,-128`); the permuter win only adds dead `new_var++/--` noise; data-base question, would need lbl+offset |
+| Cube FatalError, fn_80008BC8 | 9 -> 9 | not portable: retail takes the string pool address once and offsets (`addi r5,r3,5292`; `r3,r5,476`; `r5,r5,676`); the win is `new_var++; new_var = ..; new_var--` noise |
+| u_8006C604 TargetSlotUsable | 4 -> 4 | not portable: retail lays out `return 1` before `return 0`; positive/negative if forms, a result local and else forms give 7-15 diffs; the win is `(p == other) * 0` noise |
+| u_80100EB0 SplineSlotAlloc | 5 -> 5 | not portable: `stride * slot` (retail operand order) moves the mullw operands but not the schedule; result-first local, word local, `full = count / 32` local stay at 5; the win is `slot * (slot * 0, stride)` noise |
+| u_80259AB0 RicoCheckBehavior | 8 -> 2 | partial: `else if (fn_800B26B8() != 4) { r = 1; } else { fn_800BBCA8(a); r = 0; }` (retail branches on the negated test); `a->data` is in r3 instead of r4 (a `d` local does not change it) |
+| u_80120D98 HazardTrackStateInit | 3 -> 2 | partial: `float speed = lbl_804D785C;` moved after the `self->list = list` store; the speed/timer constants still use f0/f1 swapped |
+| u_800C6E8C ActorAimPoint | 34 -> 0 | **ported, match**: `TargetPoint` starts with `char pad0[0x24]` (the point really is at +0x24, as the member comment said) and the target is read once, `else if (a->targetMode == 2 && (t = a->target) != 0)`; borderline only for the assignment inside the condition |
+| u_800776FC FxListLoad | 8 -> 0 | **ported, match**: the list data pointer is `(int)data + 0x10` (header is 0x10 bytes, as the flush length says) instead of `hdr + 16` shorts (= 0x20); data and hdr are then both live like retail |
+| u_80112308 GfxMarkPlayerLit | 0 -> 0 | already matches on main |
+| u_8025ECF8 ShellCrabEventSimple | 0 -> 0 | already matches on main (it is `ShellCrabEventSimple__FiPv` now) |
+| u_80120D98 HazardMove | 7 -> 7 | not portable: the win is a dead `long long new_var = used` copy; `for` form, end-first order and a `start` local give 13-23 |
+| u_8027D3EC WhiteOutShutdown | 16 -> 16 | not portable: the win adds a dead load `obj = lbl_804D559C;` before the first loop |
+| ModInfo fn_8003B400 | 31 -> 31 | not portable: retail keeps the first store of the unaligned size to the global and the +7 stays in a register; the compiler drops the first store for `size = f; size = (size+7)&~7`; `+=`/`&=` keeps an intermediate store (34), a local drops the store (31); the win is `new_var = 1` / `field0C += 0` noise |
+

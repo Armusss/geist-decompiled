@@ -2594,8 +2594,8 @@ void HazardTrackStateInit(void* owner, void* p) {
     }
 
     self->update = HazardTrackStateUpdate;
-    float speed = lbl_804D785C;
     self->list = list;
+    float speed = lbl_804D785C;
     list->index = 0;
     list->target = -1;
     list->active = 0;

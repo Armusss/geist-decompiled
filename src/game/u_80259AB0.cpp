@@ -707,11 +707,11 @@ int RicoCheckBehavior(Rico* a) {
         r = 0;
     } else if (a->data->unk08 <= 0.0f) {
         r = 1;
-    } else if (fn_800B26B8() == 4) {
+    } else if (fn_800B26B8() != 4) {
+        r = 1;
+    } else {
         fn_800BBCA8(a);
         r = 0;
-    } else {
-        r = 1;
     }
     return r;
 }
