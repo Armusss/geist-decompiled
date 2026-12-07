@@ -1458,8 +1458,8 @@ void GhostRecordReset(GhostSlot* self) {
     }
     self->unk04 = 0;
     self->unk08 = 0;
-    float reset = lbl_804D7CA0;
     float flash = lbl_804D7CC8;
+    float reset = lbl_804D7CA0;
     self->unk50 = reset;
     self->unk48 = -1;
     self->unk4C = reset;
