@@ -493,7 +493,7 @@ extern float lbl_804D39D8;                     // shared float constant (other u
 extern float lbl_804D39DC;                     // shared float constant (other unit)
 
 extern "C" double fabs(double x);
-extern "C" unsigned int rand();
+extern "C" int rand();
 PlayerActor* GetPlayer();                      // 0x80049948
 extern "C" int fn_800B8B64(int obj, int a, int b, int (*cb)(int, void*, int, int), Owner* owner);
 extern "C" int fn_800B8D68(int obj, int a, int b);
@@ -1170,8 +1170,8 @@ extern "C" bool fn_802C2AEC(int* start, int* dir, float scale, float speed, floa
         return false;
     }
     idx = lbl_804D57A4;
-    lbl_804D57A4 = (idx + 1) % 32;
     p = &lbl_804D57A0[idx];
+    lbl_804D57A4 = (idx + 1) % 32;
     fn_800E1098(angle, &p->x, vec);
     p->x += pos[0];
     p->y += pos[1];
