@@ -240,7 +240,7 @@ void ConditionUpdateBit(void* cond, int bit, int value);
 int HasCondition(void* cond, int bit);
 void ActorPlayAnim(int anim, unsigned long flags, int arg);
 const char* OLTFindValue(unsigned long hash, int id);
-u8 ZoneClassifyDirection(void* obj, Vec3* vec);
+int ZoneClassifyDirection(void* obj, Vec3* vec);
 int MemFlagIsSet(void* cond, int bit);
 int AnimBankGetSetCount(int a, int b, int c);
 
@@ -832,12 +832,11 @@ int DogActorChooseFlagSubState(Actor* actor) {
         return 2;
     if (MemFlagIsSet(&actor->conditions, 0x0f) != 0)
         return 3;
-    if (MemFlagIsSet(&actor->conditions, 0x10) != 0) {
-        if (ai->unk20 <= 0.0f)
-            return 5;
-        return ai->state;
-    }
-    return 0;
+    if (MemFlagIsSet(&actor->conditions, 0x10) == 0)
+        return 0;
+    if (ai->unk20 <= 0.0f)
+        return 5;
+    return ai->state;
 }
 
 // Picks the AI sub-state from the queued hit/death conditions, the zone
