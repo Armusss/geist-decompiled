@@ -1253,22 +1253,25 @@ int PlayerHandleSoundMsg(int unused, int msg, int* data)
 {
     int result;
 
-    if (msg == 0x415)
-    {
+    switch (msg) {
+    case 0x415: {
         int id = data[1];
         int obj = data[0];
 
-        if (id == -1)
+        if (id != -1) {
+            if (data[3] != 0)
+                result = fn_802127A0(*(int*)(obj + 0x38), id, data[2], data + 4,
+                                     1, 0, 0);
+            else
+                result = fn_80212814(*(int*)(obj + 0x38), id, data[2], 1, 0, 0);
+        } else {
             result = fn_8021284C(*(int*)(obj + 0x38));
-        else if (data[3] == 0)
-            result = fn_80212814(*(int*)(obj + 0x38), id, data[2], 1, 0, 0);
-        else
-            result = fn_802127A0(*(int*)(obj + 0x38), id, data[2], data + 4,
-                                 1, 0, 0);
+        }
+        break;
     }
-    else
-    {
+    default:
         result = 0;
+        break;
     }
 
     return result;
