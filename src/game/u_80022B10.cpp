@@ -228,7 +228,6 @@ void DebugDrawSphere(int r, int g, int b, int a, f32 cx, f32 cy, f32 cz,
 }
 
 void DebugDrawBoneBox(Vec3* p, void* bonep, int cr, int cg, int cb) {
-    u8* bone = (u8*)bonep;
     Vec3 v[8];
     v[0].x = p[0].x;
     v[0].y = p[1].y;
@@ -254,12 +253,12 @@ void DebugDrawBoneBox(Vec3* p, void* bonep, int cr, int cg, int cb) {
     v[7].x = p[1].x;
     v[7].y = p[0].y;
     v[7].z = p[0].z;
-    fn_800A0100(bone);
+    fn_800A0100(bonep);
     for (int i = 0; i < 8; i++) {
         fn_800A0094(&v[i], &v[i]);
-        v[i].x += *(f32*)(bone + 0x24);
-        v[i].y += *(f32*)(bone + 0x28);
-        v[i].z += *(f32*)(bone + 0x2c);
+        v[i].x += *(f32*)((u8*)bonep + 0x24);
+        v[i].y += *(f32*)((u8*)bonep + 0x28);
+        v[i].z += *(f32*)((u8*)bonep + 0x2c);
     }
     fn_800090BC(&v[0], &v[1], (u8)cr, (u8)cg, (u8)cb);
     fn_800090BC(&v[0], &v[2], (u8)cr, (u8)cg, (u8)cb);

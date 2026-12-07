@@ -552,12 +552,13 @@ s32 HazardCreateSpline(Actor* owner, s32 typeA, Vec3* vec, s32 typeB, f32 p1, f3
     HazardSplineZone** slot = (HazardSplineZone**)((Buffer*)lbl_804D4CC8)->Insert((char*)(lbl_804D4CC8->used + lbl_804D4CC8->len), 4);
     *slot = obj;
 
+    f32 base = lbl_804D7810;
     s32 id = ++lbl_804D4CCC;
     obj->id = id;
     obj->unk10 = 0;
     obj->unk14 = p3;
     obj->unk18 = p4;
-    obj->unk28 = lbl_804D7810;
+    obj->unk28 = base;
     obj->unk68 = typeB;
     obj->unk24 = p7;
     obj->unk6C = typeA;
@@ -567,7 +568,7 @@ s32 HazardCreateSpline(Actor* owner, s32 typeA, Vec3* vec, s32 typeB, f32 p1, f3
     obj->unk78 = 1;
     obj->unk7C = 0;
     obj->unk80 = 0;
-    obj->unk70 = lbl_804D7810;
+    obj->unk70 = base;
     obj->unk74 = -1;
     obj->unk1C = p5;
     obj->unk20 = p6;
@@ -643,12 +644,13 @@ extern "C" s32 fn_80122108(Actor* owner, s32 typeA, Vec3* vec, s32 typeB, s32 ty
     HazardSplineZone** slot = (HazardSplineZone**)((Buffer*)lbl_804D4CC8)->Insert((char*)(lbl_804D4CC8->used + lbl_804D4CC8->len), 4);
     *slot = obj;
 
+    f32 base = lbl_804D7810;
     s32 id = ++lbl_804D4CCC;
     obj->id = id;
     obj->unk10 = 0;
     obj->unk14 = p3;
     obj->unk18 = p4;
-    obj->unk28 = lbl_804D7810;
+    obj->unk28 = base;
     obj->unk68 = typeB;
     obj->unk24 = p7;
     obj->unk6C = typeA;
@@ -658,7 +660,7 @@ extern "C" s32 fn_80122108(Actor* owner, s32 typeA, Vec3* vec, s32 typeB, s32 ty
     obj->unk78 = 1;
     obj->unk7C = typeC;
     obj->unk80 = 0;
-    obj->unk70 = lbl_804D7810;
+    obj->unk70 = base;
     obj->unk74 = -1;
     obj->unk1C = p5;
     obj->unk20 = p6;

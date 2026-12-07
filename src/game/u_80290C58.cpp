@@ -1555,9 +1555,11 @@ int HostFollowStateCheck(void* owner)
     }
 
     Host* host = (Host*)owner;
+    void* object;
     HostBehaviour* behaviour = host->behaviour;
     void* target = FollowGetTargetObj(host->field270);
-    void* object = behaviour->weapon;
+
+    object = behaviour->weapon;
 
     if (target == 0) {
         behaviour->flags &= ~2u;
@@ -1565,21 +1567,21 @@ int HostFollowStateCheck(void* owner)
     }
 
     if (FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
-        int result = 0;
         int mode;
+        int result = 0;
 
-        if ((behaviour->flags & 4) == 0) {
-            mode = 1;
-            object = host;
-        } else {
+        if ((behaviour->flags & 4) != 0) {
             mode = 2;
+        } else {
+            object = host;
+            mode = 1;
         }
 
         if (mode == 2) {
             float random = (float)rand();
             if (random / lbl_804DA610 < lbl_804DA630 &&
                 (result = fn_80162610(object, (u8*)object + 0x894, 2)) != 0) {
-                behaviour->mode = 2;
+                behaviour->mode = mode;
             }
         }
 

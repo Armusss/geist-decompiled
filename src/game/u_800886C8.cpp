@@ -622,16 +622,16 @@ extern int lbl_804D470C;
 // name because another unit calls it.
 extern "C" void fn_8008910C(double dt)
 {
-    int elapsed = (int)dt;
+    int elapsed;
     int index;
 
     if (fn_80049940() != 0) {
         return;
     }
+    elapsed = (int)dt;
     lbl_804D470C += elapsed;
-    index = lbl_804D4708;
     if (lbl_804D4704 != 0) {
-        for (; index >= 0; index = lbl_804D4700[index]->next) {
+        for (index = lbl_804D4708; index > -1; index = lbl_804D4700[index]->next) {
             ScrollSource* source = lbl_804D4700[index];
             ((ScrollNameHandlerEntry*)lbl_80398468)[source->type].handler(source, elapsed);
         }

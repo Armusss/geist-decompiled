@@ -1612,23 +1612,23 @@ void ActorUnlinkOwnerObjects(Actor* actor);
 // fn_802CEAAC
 extern "C" void fn_802CEAAC(float value)
 {
+    Actor* actor;
     Actor** it = lbl_804D57E0->Items();
 
     while (it !=
            (Actor**)((u8*)lbl_804D57E0->Items() + lbl_804D57E0->mSize)) {
-        float scaled = value;
+        float scaled;
 
-        if (((*it)->field04C & 0x20000) == 0)
+        if (((*it)->field04C & 0x20000) != 0)
+            scaled = value;
+        else
             scaled = value * fn_802A2080(*it);
-        if (fn_802CED5C(scaled, *it) != 0) {
-            it++;
-            continue;
-        } else {
-            Actor* actor = *it;
+        if (fn_802CED5C(scaled, *it) == 0) {
             Actor** found = lbl_804D57E0->Items();
             Actor** end = (Actor**)((u8*)lbl_804D57E0->Items() +
                                     lbl_804D57E0->mSize);
 
+            actor = *it;
             for (; found != end; found++) {
                 if (*found == actor) {
                     ((Buffer*)lbl_804D57E0)->Erase((char*)found, sizeof(Actor*));
@@ -1641,6 +1641,8 @@ extern "C" void fn_802CEAAC(float value)
                     break;
                 }
             }
+        } else {
+            it++;
         }
     }
 }

@@ -601,24 +601,24 @@ int BehParamsGhostIdleState(void* actorPtr)
     }
     GhostActorFrameUpdate(a);
     beh = a->beh;
-    if (!HasCondition(a->cond, 9) || HasCondition(a->cond, 10) ||
-        HasCondition(a->cond, 0xb)) {
-        if (HasCondition(a->cond, 0x19)) {
-            return 0xd;
-        }
-        if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
-            !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
-            return 6;
-        }
-        if (a->unk26c == 0) {
-            return 3;
-        }
-        if (1.0f <= __fabsf(a->turn.z)) {
-            return beh->state;
-        }
+    if (HasCondition(a->cond, 9) != 0 && HasCondition(a->cond, 10) == 0 &&
+        HasCondition(a->cond, 0xb) == 0) {
+        return 0xb;
+    }
+    if (HasCondition(a->cond, 0x19)) {
+        return 0xd;
+    }
+    if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
+        !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
+        return 6;
+    }
+    if (a->unk26c == 0) {
+        return 3;
+    }
+    if (__fabsf(a->turn.z) < 1.0f) {
         return 4;
     }
-    return 0xb;
+    return beh->state;
 }
 
 // Picks the ghost's hunting behaviour state: 5 when the target direction
@@ -732,24 +732,24 @@ int BehParamsGhostWatchState(void* actorPtr)
     }
     GhostActorFrameUpdate(a);
     beh = a->beh;
-    if (!HasCondition(a->cond, 9) || HasCondition(a->cond, 10) ||
-        HasCondition(a->cond, 0xb)) {
-        if (HasCondition(a->cond, 0x19)) {
-            return 0xd;
-        }
-        if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
-            !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
-            return 2;
-        }
-        if (a->unk26c == 0) {
-            if (1.0f <= __fabsf(a->turn.z)) {
-                return beh->state;
-            }
-            return 0;
-        }
+    if (HasCondition(a->cond, 9) != 0 && HasCondition(a->cond, 10) == 0 &&
+        HasCondition(a->cond, 0xb) == 0) {
+        return 0xb;
+    }
+    if (HasCondition(a->cond, 0x19)) {
+        return 0xd;
+    }
+    if (HasCondition(a->cond, 4) && !HasCondition(a->cond, 9) &&
+        !HasCondition(a->cond, 10) && beh->fade <= 0.0f) {
+        return 2;
+    }
+    if (a->unk26c != 0) {
         return 7;
     }
-    return 0xb;
+    if (__fabsf(a->turn.z) < 1.0f) {
+        return 0;
+    }
+    return beh->state;
 }
 
 // Picks the ghost's next state while it tracks the player after losing sight:
