@@ -277,10 +277,12 @@ bool CreatureShouldLeave(Creature* c) {
         fn_800B261C(c, slot, who);
         if (who[0] != FollowGetTargetObj(&c->flags270))
             return true;
-        if (fn_800B22F8(c, slot) < 3)
+        if (fn_800B22F8(c, slot) <= 2)
             return true;
     }
-    return 3000.0f < ai->time;
+    if (ai->time > 3000.0f)
+        return true;
+    return false;
 }
 
 int CreatureClearFlags2(Creature* c) {
