@@ -174,11 +174,11 @@ int FollowStateTimerUpdate(void* p) {
     switch (state->stateId) {
     case 0x3147A953:
         return 1;
-    case 0x3529A482:
+    case -0x454EF93F:  // 0xBAB106C1
         return 1;
     case -0x53413F58:  // 0xACBFC0A8
         return 1;
-    case -0x454EF93F:  // 0xBAB106C1
+    case 0x3529A482:
         return 1;
     case -0x16D6524A:  // 0xE92AADB6
         fn_80116E30(owner);
@@ -205,7 +205,6 @@ int FollowStateTimerUpdate(void* p) {
             return 1;
         }
         state->stateId = 0;
-        return 0;
     }
     default:
         return 0;
