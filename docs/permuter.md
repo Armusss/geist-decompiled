@@ -297,3 +297,19 @@ Each port verified with the real build (DOL SHA-1 holds, no function worse).
 | u_801F7F48 CrouchLoadColors | 825 -> 735 | data: `sCrouchRgb*` / `gCrouchColors*` placement (`lbzu` base, SDA stores); no source change |
 | u_801EA880 TextSetPosition (pass 2 leftover) | | unchanged (8 diffs, `p` in r7) |
 | Msx fn_8016E270, u_8000F2F0 fn_8000F2F0, u_8003CC90 fn_8003CE8C, u_800886C8 CopyState17Scaled, u_8027D3EC WhiteOutShutdown | | not reached / size differs (0x9c vs 0xa4, 0x64 vs 0x60) |
+
+## Batch 2 porting pass 1 (2026-12-06)
+
+Source: `ds/lead/permbatch2/port1` snapshots. Each port verified with the real build (DOL SHA-1 holds, no function worse).
+
+| unit / function | diffs before -> after | outcome |
+|---|---|---|
+| u_8025ECF8 ShellNameArrayDestruct | 4 -> 0 | **ported, match**: `char* p = (char*)begin;` used for the clear call (`Nop(p, p + (size & ~7))`), `Append` still takes `begin`; the permuter's `if (!x && !x)` noise was not needed |
+| u_802BB1F4 FshSvePrepareFollow | 4 -> 4 | rejected by lead: the win needs one store through `((Actor*)selfArg)` while every other store uses `self` (a cast only to move a register); reverted |
+| u_802BB1F4 FshSveFollowBegin | 3 -> 3 | rejected by lead: same one-off parameter cast (3 -> 1); reverted |
+| u_8028703C AramWritePageFromDmaBuffer | 4 -> 0 | **ported, match**: `int intr` declared before `irq`, `intr = __ARGetInterruptStatus() & 0xFFFF;` (signed int compare gives `cmpwi`); the permuter's `short new_var = 0` compare was the same type fact |
+| u_80153C10 GhostRecordReset | 5 -> 0 | **ported, match**: `float flash` local declared before `float reset` (plain declaration order) |
+| u_80120D98 HazardSetActive | 7 -> 7 | not portable: the win needs `new_var = &(new_var2 = obj)->id` copy chains; all declaration orders, `idp`/`cur` locals, `==` and indexing forms stay at 7 |
+| u_801EA880 TextSetPosition | 8 -> 8 | not portable: the win is `if (!q && !q && !q) {}` noise; all 6 orders of p/q/r (declared or assigned late) and late-declared q/r stay at 8 |
+
+No signature renames in this pass.

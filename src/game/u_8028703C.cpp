@@ -68,11 +68,11 @@ static inline u32 AramTimerNow(void)
 void AramWritePageFromDmaBuffer(u32 page)
 {
     void* src = fn_803407AC();
+    int intr;
     void* irq = __RAS_OSDisableInterrupts_begin();
-    u16 intr;
     while (ARGetDMAStatus() != 0) {
     }
-    intr = __ARGetInterruptStatus();
+    intr = __ARGetInterruptStatus() & 0xFFFF;
     DCFlushRange(src, 0x1000);
     ARStartDMA(0, src, fn_8028757C(page), 0x1000);
     while (ARGetDMAStatus() != 0) {
