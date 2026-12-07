@@ -2418,7 +2418,7 @@ void FxAdvanceRingRandom(int* ring, u32 delta)
     int period;
     int scale;
 
-    ring[0] += (int)((float)delta * step);
+    ring[0] += (int)((float)(int)delta * step);
     ring[7] = 0;
     ring[8] = ring[5];
     period = ring[1];
@@ -2533,7 +2533,6 @@ void AdvanceScaledCounter(int* counter, int delta)
 int ClearEntryFlags(unsigned int param)
 {
     int idx;
-    int old;
     u32* entry;
 
     idx = (int)(param >> 16) / 8;
@@ -2542,7 +2541,6 @@ int ClearEntryFlags(unsigned int param)
     }
     entry = (u32*)((u8*)lbl_804416A0 + idx * 0x24);
     lbl_804482A0.count = 0;
-    old = lbl_804482A0.key;
     lbl_804482A0.values[0] = -1;
     *entry &= ~0x2;
     *entry &= ~0x4;
@@ -2551,7 +2549,7 @@ int ClearEntryFlags(unsigned int param)
     *entry &= ~0x20;
     *entry &= ~0x40;
     *entry &= ~0x80;
-    return old;
+    return lbl_804482A0.key;
 }
 
 // fn_8008DADC: reports whether the "enabled" bit (bit 0) of the 0x24-byte table
