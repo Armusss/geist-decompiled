@@ -1854,20 +1854,22 @@ void PossessSelectResetHostValue(void* self)
     PossessUpdateObj* obj = (PossessUpdateObj*)self;
 
     {
+        int host = obj->unk38;
         PossessTextQuery q;
 
         q.hash = 0x2DA8293C;
-        q.unk08 = 0;
         *(int*)&q.text = 0;
-        SendMsg(obj->unk38, 0x41E, &q);
+        q.unk08 = 0;
+        SendMsg(host, 0x41E, &q);
     }
     {
+        int host = obj->unk38;
         PossessTextQuery q;
 
         q.hash = 0xDFF3097A;
-        q.unk08 = 0;
         *(int*)&q.text = 0;
-        SendMsg(obj->unk38, 0x41E, &q);
+        q.unk08 = 0;
+        SendMsg(host, 0x41E, &q);
     }
 
     PlayerInHost((Actor*)self);
