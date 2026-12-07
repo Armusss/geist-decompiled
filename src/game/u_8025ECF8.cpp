@@ -390,7 +390,8 @@ void ShellNameArrayConstruct(void* self, void* begin, u32 size) {
 }
 
 void ShellNameArrayDestruct(void* self, void* begin, u32 size) {
-    ShellNameArrayNop(begin, (char*)begin + (size & ~7));
+    char* p = (char*)begin;
+    ShellNameArrayNop(p, p + (size & ~7));
     ((ScreenEffectBuffer*)self)->Append((unsigned char*)begin, size);
 }
 
