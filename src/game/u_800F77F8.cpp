@@ -89,6 +89,21 @@ static inline int GetVarInt(int target, u32 hash) {
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
+inline u32 StrHash(const char* s) {
+    int i;
+    u32 h;
+
+    if (s == 0) {
+        return 0;
+    }
+    h = 0;
+    for (i = 0; s[i] != 0; i++) {
+        h = h * 31 + (u8)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
 // ---- effect table and emitters -----------------------------------------------------------
 // gEffectKinds is a vector of effect type records (name hash at +4, handlers at +0x14..+0x28),
 // gEffectRows a vector of 16-byte rows {id, ?, table, index} describing the effects, and each
@@ -184,29 +199,7 @@ static inline EffectKind* KindOfRow(u32 row) {
 
 // Registers an effect kind: hashes its name and appends it to the kind vector.
 void EffectKindRegister(EffectKind* k) {
-    const unsigned char* p = (const unsigned char*)k->name;
-    u32 h;
-    if (p == NULL) {
-        h = 0;
-    } else {
-        h = 0;
-        while (true) {
-            unsigned char c = *p;
-            u32 u;
-            if (c == 0) {
-                break;
-            }
-            if (c == 0xFF) {
-                u = 0xFFFFFFFF;
-            } else {
-                u = __upper_map[c];
-            }
-            p++;
-            h = h * 31 + (u & 0xFF);
-        }
-        h = h % 0xFFFFFFFF;
-    }
-    k->hash = h;
+    k->hash = StrHash(k->name);
     *(EffectKind**)((Buffer*)gEffectKinds)->Insert((char*)(gEffectKinds->data + gEffectKinds->bytes), 4) = k;
 }
 
