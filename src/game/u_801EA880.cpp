@@ -413,13 +413,12 @@ void DebugText(const char* fmt, ...)
     if (*fmt != '\0') {
         buf = (char*)ScratchAAlloc(0x2000);
         va_start(args, fmt);
-        len = vsprintf(buf, fmt, args);
+        len = vsprintf(buf, fmt, args) + 1;
         va_end(args);
-        if ((int)(gTextCmdCursor + len + 3 - gTextCmdBuffer) < 0x4000) {
-            *gTextCmdCursor = 1;      // 0x0: command id
-            gTextCmdCursor++;
+        if ((int)(gTextCmdCursor - gTextCmdBuffer) + len + 2 < 0x4000) {
+            DebugPut8(1);             // 0x0: command id
             strcpy((char*)gTextCmdCursor, buf);
-            gTextCmdCursor += len + 1;
+            gTextCmdCursor += len;
             *gTextCmdCursor = 0;
         }
     }
