@@ -487,9 +487,9 @@ int ConditionUpdateBit(void* cond, int bit, int set)
     }
     if (set == 0) {
         BitClear((unsigned long*)((char*)cond + 0x24), bit);
-    } else {
-        ((unsigned long*)((char*)cond + 0x24))[bit / 32] |= 1 << (bit & 0x1f);
+        return 1;
     }
+    ((unsigned long*)((char*)cond + 0x24))[bit / 32] |= 1 << (bit & 0x1f);
     return 1;
 }
 
