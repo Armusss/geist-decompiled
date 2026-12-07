@@ -3225,24 +3225,27 @@ extern "C" float fn_800D8BE4(int idx, int mode, int type, int arg)
 // saturates at one from 0x5C on.  The curve is odd-symmetric around zero.
 extern "C" float fn_800D9E44(float x)
 {
+    float* t;
     float a = (x > 0.0f) ? x : -x;
     float r;
 
-    if (a <= lbl_80452500[18]) {
+    t = lbl_80452500;
+
+    if (a <= t[18]) {
         r = 0.0f;
-    } else if (a <= lbl_80452500[19]) {
-        r = lbl_80452500[20] * ((a - lbl_80452500[18]) /
-                                (lbl_80452500[19] - lbl_80452500[18]));
-    } else if (a <= lbl_80452500[21]) {
-        r = (lbl_80452500[22] - lbl_80452500[20]) *
-                ((a - lbl_80452500[19]) /
-                 (lbl_80452500[21] - lbl_80452500[19])) +
-            lbl_80452500[20];
-    } else if (a <= lbl_80452500[23]) {
-        r = (1.0f - lbl_80452500[22]) *
-                ((a - lbl_80452500[21]) /
-                 (lbl_80452500[23] - lbl_80452500[21])) +
-            lbl_80452500[22];
+    } else if (a <= t[19]) {
+        r = t[20] * ((a - t[18]) /
+                                (t[19] - t[18]));
+    } else if (a <= t[21]) {
+        r = (t[22] - t[20]) *
+                ((a - t[19]) /
+                 (t[21] - t[19])) +
+            t[20];
+    } else if (a <= t[23]) {
+        r = (1.0f - t[22]) *
+                ((a - t[21]) /
+                 (t[23] - t[21])) +
+            t[22];
     } else {
         r = 1.0f;
     }
@@ -3254,24 +3257,27 @@ extern "C" float fn_800D9E44(float x)
 // saturates at one past 0x14.  The curve is odd-symmetric around zero.
 float ShapeRampA(float x)
 {
+    float* t;
     float a = (x > 0.0f) ? x : -x;
     float r;
 
-    if (a <= lbl_80452500[0]) {
+    t = lbl_80452500;
+
+    if (a <= t[0]) {
         r = 0.0f;
-    } else if (a <= lbl_80452500[1]) {
-        r = lbl_80452500[2] * ((a - lbl_80452500[0]) /
-                               (lbl_80452500[1] - lbl_80452500[0]));
-    } else if (a <= lbl_80452500[3]) {
-        r = (lbl_80452500[4] - lbl_80452500[2]) *
-                ((a - lbl_80452500[1]) /
-                 (lbl_80452500[3] - lbl_80452500[1])) +
-            lbl_80452500[2];
-    } else if (a <= lbl_80452500[5]) {
-        r = (1.0f - lbl_80452500[4]) *
-                ((a - lbl_80452500[3]) /
-                 (lbl_80452500[5] - lbl_80452500[3])) +
-            lbl_80452500[4];
+    } else if (a <= t[1]) {
+        r = t[2] * ((a - t[0]) /
+                               (t[1] - t[0]));
+    } else if (a <= t[3]) {
+        r = (t[4] - t[2]) *
+                ((a - t[1]) /
+                 (t[3] - t[1])) +
+            t[2];
+    } else if (a <= t[5]) {
+        r = (1.0f - t[4]) *
+                ((a - t[3]) /
+                 (t[5] - t[3])) +
+            t[4];
     } else {
         r = 1.0f;
     }
@@ -3283,24 +3289,27 @@ float ShapeRampA(float x)
 // and 0x24/0x28 and saturates at one past 0x2C.  Odd-symmetric around zero.
 float ShapeRampB(float x)
 {
+    float* t;
     float a = (x > 0.0f) ? x : -x;
     float r;
 
-    if (a <= lbl_80452500[6]) {
+    t = lbl_80452500;
+
+    if (a <= t[6]) {
         r = 0.0f;
-    } else if (a <= lbl_80452500[7]) {
-        r = lbl_80452500[8] * ((a - lbl_80452500[6]) /
-                               (lbl_80452500[7] - lbl_80452500[6]));
-    } else if (a <= lbl_80452500[9]) {
-        r = (lbl_80452500[10] - lbl_80452500[8]) *
-                ((a - lbl_80452500[7]) /
-                 (lbl_80452500[9] - lbl_80452500[7])) +
-            lbl_80452500[8];
-    } else if (a <= lbl_80452500[11]) {
-        r = (1.0f - lbl_80452500[10]) *
-                ((a - lbl_80452500[9]) /
-                 (lbl_80452500[11] - lbl_80452500[9])) +
-            lbl_80452500[10];
+    } else if (a <= t[7]) {
+        r = t[8] * ((a - t[6]) /
+                               (t[7] - t[6]));
+    } else if (a <= t[9]) {
+        r = (t[10] - t[8]) *
+                ((a - t[7]) /
+                 (t[9] - t[7])) +
+            t[8];
+    } else if (a <= t[11]) {
+        r = (1.0f - t[10]) *
+                ((a - t[9]) /
+                 (t[11] - t[9])) +
+            t[10];
     } else {
         r = 1.0f;
     }
@@ -3312,24 +3321,27 @@ float ShapeRampB(float x)
 // and 0x3C/0x40 and saturates at one past 0x44.  Odd-symmetric around zero.
 float ShapeRampC(float x)
 {
+    float* t;
     float a = (x > 0.0f) ? x : -x;
     float r;
 
-    if (a <= lbl_80452500[12]) {
+    t = lbl_80452500;
+
+    if (a <= t[12]) {
         r = 0.0f;
-    } else if (a <= lbl_80452500[13]) {
-        r = lbl_80452500[14] * ((a - lbl_80452500[12]) /
-                                (lbl_80452500[13] - lbl_80452500[12]));
-    } else if (a <= lbl_80452500[15]) {
-        r = (lbl_80452500[16] - lbl_80452500[14]) *
-                ((a - lbl_80452500[13]) /
-                 (lbl_80452500[15] - lbl_80452500[13])) +
-            lbl_80452500[14];
-    } else if (a <= lbl_80452500[17]) {
-        r = (1.0f - lbl_80452500[16]) *
-                ((a - lbl_80452500[15]) /
-                 (lbl_80452500[17] - lbl_80452500[15])) +
-            lbl_80452500[16];
+    } else if (a <= t[13]) {
+        r = t[14] * ((a - t[12]) /
+                                (t[13] - t[12]));
+    } else if (a <= t[15]) {
+        r = (t[16] - t[14]) *
+                ((a - t[13]) /
+                 (t[15] - t[13])) +
+            t[14];
+    } else if (a <= t[17]) {
+        r = (1.0f - t[16]) *
+                ((a - t[15]) /
+                 (t[17] - t[15])) +
+            t[16];
     } else {
         r = 1.0f;
     }

@@ -518,6 +518,7 @@ extern "C" void fn_80088E68(unsigned int key, unsigned int value)
     }
     source->unk00 = value;
     entries = (ScrollNameHandlerEntry*)lbl_80398468;
+    source = lbl_804D4700[index];
     handler = entries[source->type].handler;
     if (handler != 0) {
         handler(source, 0);

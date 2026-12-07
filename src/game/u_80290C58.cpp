@@ -384,7 +384,7 @@ void HostDestroyBehaviour(void* owner)
 {
     Host* host = (Host*)owner;
     HostBehaviour* behaviour = host->behaviour;
-    void* weapon = behaviour->weapon;
+    void* weapon = host->behaviour->weapon;
 
     host->field104 = 0;
     if (weapon != 0) {

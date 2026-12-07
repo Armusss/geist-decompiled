@@ -313,3 +313,24 @@ Source: `ds/lead/permbatch2/port1` snapshots. Each port verified with the real b
 | u_801EA880 TextSetPosition | 8 -> 8 | not portable: the win is `if (!q && !q && !q) {}` noise; all 6 orders of p/q/r (declared or assigned late) and late-declared q/r stay at 8 |
 
 No signature renames in this pass.
+
+## Batch 2 porting pass 2 (2026-12-07, zeros)
+
+Source: `ds/lead/permbatch2/portlist.tsv` rows with best == 0 (19 functions). Ported rows verified with the real build (no other function in the unit changed).
+
+| unit / function | diffs before -> after | outcome |
+|---|---|---|
+| u_80290C58 HostDestroyBehaviour | 21 -> 0 | **ported, match**: `void* weapon = host->behaviour->weapon;` (read through the host, not the `behaviour` local) |
+| u_800D32E8 fn_800D9E44, ShapeRampA, ShapeRampB, ShapeRampC | 22 -> 0 each | **ported, match**: `float* t;` declared before `a`, then `t = lbl_80452500;` after `a` is computed, and the table read as `t[N]` (the permuter's `float (*)[]` was the same fact) |
+| u_8023824C FollowStateTimerUpdate | 26 -> 0 | **ported, match**: the 0x5A19E256/0x64F367A2 case falls through into `default: return 0` (no trailing `return 0`), and the four `return 1` cases are written in retail's block order (0x3147A953, 0xBAB106C1, 0xACBFC0A8, 0x3529A482) |
+| u_800886C8 fn_80088E68 | 23 -> 0 | **ported, match**: `source = lbl_804D4700[index];` is re-read after the `source->unk00 = value` store, before the handler lookup |
+| u_80150300 HostTypeEnter0B | 15 -> 15 | not portable: the win assigns `id = OwnerId(a)` inside the `if` (uninitialised on the other path) plus a `new_var = &a->i270` copy; all declaration orders of `s/msg/id/a` stay at 15 |
+| Msx fn_8016F018 | 38 -> 0 | **ported, match**: no `slot` pointer local; each access is `lbl_804D4FBC[idx].field` (retail reloads the base and recomputes the address) |
+| u_802A9824 AllyEnterFollow | 15 -> 15 | not portable: the win is a `new_var2 = (new_var = a)` copy chain mixed with `a`; all 5 declaration orders of `target/slot/b` stay at 15 |
+| u_801A0F2C MirrorObjRegister | 11 -> 11 | not portable: the win's only effective change is a `(long long)` index cast (9 diffs) plus `& 0xFFFFFFFFFFFFFFFFu` chains; `-2 == r`, declaration orders, loop forms, nested ifs, an element pointer (24) do not move the actor/objId register swap |
+| u_801A6094 GeistA8C98EnterState13, GeistA8E2CEnterState12, GeistA9158EnterState10, GeistA92ECEnterState9, GeistA81D0EnterState19 | 0 on main | stale rows: the symbols are `...FPv` and already match on main (the snapshot used an `Actor*` parameter, a name that does not exist) |
+| u_801A6094 DogActorChooseIndexedSubState | 34 -> 0 | **ported, match**: `if (MemFlagIsSet(&actor->conditions, 9) == 0) { ...; result = 9; } else { result = ai->state; }` (zero test first) |
+| u_802AE27C BehParamsGhostSearchState | 24 -> 0 | **ported, match** (not the permuter's re-cast of `actorPtr`): declaration order `beh`, `buf`, then `a = (BehActor*)actorPtr` |
+| u_801AADA8 FSHSVEFollowRetargetUpdate | 29 -> 29 | not portable: the win is a `new_var2 = actor` copy chain used for later accesses; declaration orders of `st/kind` give 28-29 |
+
+No signature renames in this pass.
