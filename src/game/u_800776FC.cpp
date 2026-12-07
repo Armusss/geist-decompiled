@@ -1826,17 +1826,16 @@ int FlickerEntryRun(double dt, FlickerEntry* e);
 int FlickerUpdateAll(double dt) {
     int i = lbl_804D4598;
     while (i != -1) {
-        FlickerEntry* e = &lbl_80423870[i];
-        int next = e->next;
-        if (FlickerEntryRun(dt, e) == 0) {
-            e->buf = NULL;
+        int next = lbl_80423870[i].next;
+        if (FlickerEntryRun(dt, &lbl_80423870[i]) == 0) {
+            lbl_80423870[i].buf = NULL;
             if (lbl_804D4598 == i)
-                lbl_804D4598 = e->next;
+                lbl_804D4598 = lbl_80423870[i].next;
             else
-                lbl_80423870[e->prev].next = e->next;
-            if (e->next != -1)
-                lbl_80423870[e->next].prev = e->prev;
-            e->next = lbl_804D4594;
+                lbl_80423870[lbl_80423870[i].prev].next = lbl_80423870[i].next;
+            if (lbl_80423870[i].next != -1)
+                lbl_80423870[lbl_80423870[i].next].prev = lbl_80423870[i].prev;
+            lbl_80423870[i].next = lbl_804D4594;
             lbl_804D4594 = i;
         }
         i = next;
