@@ -135,7 +135,7 @@ int strlen(const char* s);
 char* strncpy(char* d, const char* s, u32 n);
 int strncmp(const char* a, const char* b, u32 n);
 int sprintf(char* s, const char* fmt, ...);
-void fn_800872BC(int level, const char* msg);
+void fn_800872BC(int level, const char* format, ...);
 int fn_80142E94(void);
 int fn_800B705C(void);
 u32 fn_80153B9C(void);
@@ -787,7 +787,7 @@ void fn_800FDC78(void) {
     gMinigame.count = 0;
     gMinigame.type = SysCheckMemory();
     fn_802A1D0C();
-    if (gMinigame.type > -1 && gMinigame.type < 6 && gGameTypes[gMinigame.type] != NULL &&
+    if (gMinigame.type >= 0 && gMinigame.type < 6 && gGameTypes[gMinigame.type] != NULL &&
         gGameTypes[gMinigame.type]->init != NULL) {
         gGameTypes[gMinigame.type]->init();
     }
