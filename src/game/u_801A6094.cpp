@@ -746,9 +746,7 @@ int DogActorChooseIndexedSubState(Actor* actor) {
         if (ai->unk1C <= 0.0f)
             return 0x16;
     }
-    if (MemFlagIsSet(&actor->conditions, 9) != 0) {
-        result = ai->state;
-    } else {
+    if (MemFlagIsSet(&actor->conditions, 9) == 0) {
         if (MemFlagIsSet(&actor->conditions, 8) != 0)
             ai->unk18 = 7;
         if (MemFlagIsSet(&actor->conditions, 0x0f) != 0)
@@ -759,6 +757,8 @@ int DogActorChooseIndexedSubState(Actor* actor) {
             ai->unk18 = 4;
         ai->unk18 = 0;
         result = 9;
+    } else {
+        result = ai->state;
     }
     return result;
 }
