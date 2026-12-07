@@ -3418,24 +3418,22 @@ int PlayerStartGunCharge(void* owner)
 {
     u8* p = (u8*)owner;
 
-    if (*(int*)(p + 0x634) == 1 || *(int*)(p + 0x720) != 0)
-        return 0;
+    if (*(int*)(p + 0x634) != 1 && *(int*)(p + 0x720) == 0) {
+        *(float*)(p + 0x658) =
+            *(float*)(p + 0x658) + *(float*)(*(int*)(p + 0x738) + 0x78);
+        *(int*)(p + 0x720) = 1;
+        *(u32*)(p + 0x7B4) |= 0x8000000;
+        *(u32*)(p + 0x7B4) &= ~0x1000u;
 
-    *(float*)(p + 0x658) =
-        *(float*)(p + 0x658) + *(float*)(*(int*)(p + 0x738) + 0x78);
-    *(int*)(p + 0x720) = 1;
-    *(u32*)(p + 0x7B4) |= 0x8000000;
-    *(u32*)(p + 0x7B4) &= ~0x1000u;
-
-    {
         int host = PlayerInHost((Actor*)p);
         int value = VarFindInt(
-            0x7982059C, *(u32*)(*(int*)(p + host * 4 + 0x26C4) + 0x15C),
+            0x7982059C, *(u32*)(((int*)(p + 0x26C4))[host] + 0x15C),
             0x22EC2E);
 
         fn_800495BC(p, value, 0);
+        return 1;
     }
-    return 1;
+    return 0;
 }
 
 // Query payload: the receiver writes its answer over the first word of the
