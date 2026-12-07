@@ -277,6 +277,8 @@ void IntSwap(int* a, int i, int j) {
     a[j] = t;
 }
 
+static inline float ActorRadius(int i) { return lbl_804D4280[i].radius; }
+
 // 0x8002756C (called from another unit under this placeholder name; ActorDebugDrawAll): debug draw of every flagged actor (sphere + bone box)
 extern "C" void fn_8002756C() {
     int i;
@@ -286,7 +288,7 @@ extern "C" void fn_8002756C() {
                 u8 r = (u8)(int)(255.0f * lbl_804D4280[i].color[0]);
                 u8 g = (u8)(int)(255.0f * lbl_804D4280[i].color[1]);
                 u8 b = (u8)(int)(255.0f * lbl_804D4280[i].color[2]);
-                float rad = lbl_804D4280[i].radius;
+                float rad = ActorRadius(i);
                 Vec3 v;
                 Mtx34 m;
                 rad = (rad > 100.0f) ? rad : 100.0f;
