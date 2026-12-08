@@ -162,7 +162,7 @@ extern float lbl_804D35D4;
 extern float lbl_804D35D8;
 extern float lbl_804D35DC;
 extern float lbl_804D9D70;
-extern float lbl_804D9D74;
+extern const float lbl_804D9D74;
 
 int HostStateMsgHandler(int msg, void* data)
 {
@@ -607,18 +607,15 @@ int HostRideUpdateConditionalState(HostActor* actor)
     } else if (fn_8016325C(actor->unk894) == 5) {
         result = 8;
     } else {
-        target = actor->unk288;
-        if (beh->unk0c != target) {
-            if (target == 3) {
+        if (beh->unk0c != (target = actor->unk288)) {
+            switch (target) {
+            case 0:
+                return 3;
+            case 1:
+            case 2:
+                return 9;
+            case 3:
                 return 10;
-            }
-            if (target < 3) {
-                if (target == 0) {
-                    return 3;
-                }
-                if (target >= 0) {
-                    return 9;
-                }
             }
         }
         {
