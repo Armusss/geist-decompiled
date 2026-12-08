@@ -1327,10 +1327,10 @@ int GeistA8AE0EnterState14(Actor* actor) {
     AiStateMachine* anim;
     AiStateMachine* ai = actor->ai;
 
-    if (ai->state == 0x16)
-        ai->unk14 = 3;
-    else
+    if (ai->state != 0x16)
         ai->unk14 = ai->state;
+    else
+        ai->unk14 = 3;
     ai->state = 0x0e;
     ai->unk10 = ai->unk0C;
     ai->unk0C = 0;
