@@ -1023,13 +1023,15 @@ extern "C" int fn_800C5B6C(float* pos, float f);
 // integer storage); returns 0 when the spawn check at the position fails.
 // fn_802C24E4
 extern "C" bool fn_802C24E4(int* start, int* dir) {
-    float pos[3];
     float vec[3];
+    float pos[3];
     u8 color[4];
     EffectParticle* p;
     int idx;
+    s16 handle;
 
     color[0] = 0xFF;
+    handle = lbl_803C4D00[1].handle;
     color[1] = 0xFF;
     color[2] = 0xFF;
     color[3] = 0xFF;
@@ -1057,7 +1059,7 @@ extern "C" bool fn_802C24E4(int* start, int* dir) {
     p->speed = 128.0f;
     p->life = 0x32;
     p->alpha = 0xFF;
-    p->id = lbl_803C4D00[1].handle;
+    p->id = handle;
     p->unk28 = 1;
     return true;
 }
@@ -1066,14 +1068,16 @@ extern "C" bool fn_802C24E4(int* start, int* dir) {
 // integer storage); returns false when the spawn check at the position fails.
 bool SpawnEffectParticleTinted(int* start, int* dir) {
     u8 color[4];
-    float pos[3];
     float vec[3];
+    float pos[3];
     EffectParticle* p;
     int idx;
+    s16 handle;
 
     color[0] = 0x32;
     color[1] = 0x64;
     color[2] = 0x64;
+    handle = lbl_803C4D00[2].handle;
     color[3] = 0xFF;
     pos[0] = (float)start[0];
     pos[1] = (float)start[1];
@@ -1099,7 +1103,7 @@ bool SpawnEffectParticleTinted(int* start, int* dir) {
     p->speed = 800.0f;
     p->life = 0xFF;
     p->alpha = 0x32;
-    p->id = lbl_803C4D00[2].handle;
+    p->id = handle;
     p->unk28 = 1;
     return true;
 }
@@ -1109,10 +1113,11 @@ bool SpawnEffectParticleTinted(int* start, int* dir) {
 // kept as fn_802C28EC with C linkage; descriptive name: SpawnEffectParticleWhite.
 extern "C" bool fn_802C28EC(int* pos, int* dir) {
     u8 color[4];
-    float vec[3];
     float posf[3];
+    float vec[3];
     EffectParticle* p;
     int idx;
+    s16 handle = lbl_803C4D00[0].handle;
 
     posf[0] = (float)pos[0];
     posf[1] = (float)pos[1];
@@ -1142,7 +1147,7 @@ extern "C" bool fn_802C28EC(int* pos, int* dir) {
     p->speed = 64.0f;
     p->life = 0;
     p->alpha = 0xFF;
-    p->id = lbl_803C4D00[0].handle;
+    p->id = handle;
     p->unk28 = 0;
     return true;
 }

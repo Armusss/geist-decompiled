@@ -300,6 +300,7 @@ void HostBehaviourDestroy(void* actorArg)
 // Allocates and initialises the host-ride behaviour of an actor (descriptive name).
 void HostBehaviourCreate(int handle, HostActor* actor)
 {
+    float zero;
     HostBehaviour* beh;
 
     if (actor == 0) {
@@ -313,15 +314,16 @@ void HostBehaviourCreate(int handle, HostActor* actor)
     actor->beh = beh;
     actor->unk110 = (void*)HostStateMachineTick;
     actor->unk118 = fn_800CDD10;
+    zero = lbl_804D9D74;
     beh->unk00 = handle;
     beh->unk28 = -1;
     beh->unk24 = 0;
     beh->unk04 = -1;
     beh->unk0c = 0;
-    beh->unk10 = lbl_804D9D74;
-    beh->unk18 = lbl_804D9D74;
-    beh->unk1c = lbl_804D9D74;
-    beh->unk20 = lbl_804D9D74;
+    beh->unk10 = zero;
+    beh->unk18 = zero;
+    beh->unk1c = zero;
+    beh->unk20 = zero;
     beh->stream = -1;
     beh->unk30 = rand() % 256;
     lbl_804D35EC = FxFind("imp_pants");

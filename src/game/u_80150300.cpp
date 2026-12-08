@@ -406,12 +406,12 @@ void HostTypeInit(int owner, Actor* a) {
             s->f3C = 0.0f;
             s->f40 = 0.0f;
             s->f44 = 0.0f;
-            if (a->f904 <= 0.0f) {
-                s->index = 0xB;
-                s->sub = 0xC;
-            } else {
+            if (a->f904 > 0.0f) {
                 s->index = 0;
                 s->sub = 0;
+            } else {
+                s->index = 0xB;
+                s->sub = 0xC;
             }
             lbl_8046DDA8[0] = AssetFind(0xF1754BF2, 0x21C5E0);
             lbl_8046DDA8[1] = AssetFind(0xF1754BF2, 0x24805F);

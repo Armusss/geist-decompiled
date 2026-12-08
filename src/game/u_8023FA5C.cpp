@@ -475,6 +475,7 @@ void HydraSetupBehaviour(void* owner, void* actorPtr)
 {
     Actor* actor = (Actor*)actorPtr;
     Behaviour* beh;
+    float time;
     int i;
 
     if (actorPtr == 0) {
@@ -490,10 +491,11 @@ void HydraSetupBehaviour(void* owner, void* actorPtr)
         actor->mRenderCallback = fn_800CDD10;
 
         beh->mOwner = owner;
+        time = lbl_804D9A98;
         beh->mUnk04 = -1;
-        beh->mTime18 = lbl_804D9A98;
-        beh->mTime10 = lbl_804D9A98;
-        beh->mTime14 = lbl_804D9A98;
+        beh->mTime18 = time;
+        beh->mTime10 = time;
+        beh->mTime14 = time;
         beh->mPad22 = 0;
         beh->mUnk1C = -1;
         beh->mFxHandle = -1;
@@ -864,8 +866,7 @@ int HydraGetNextState(Actor* actor)
 int HydraGetHitNextState(Actor* actor)
 {
     Behaviour* beh = actor->mBehaviour;
-    int c4v;
-    u32 roll;
+    int tmp;
 
     SkinnedActorUpdateModel(actor);
 
@@ -884,12 +885,12 @@ int HydraGetHitNextState(Actor* actor)
         if (beh->mTime14 <= 0.0f) {
             beh->mTime10 = 0.0f;
             beh->mPad22 = beh->mPad22 - 1;
-            roll = (u32)rand();
-            beh->mTime14 = 400.0f * ((float)roll / 32767.0f) + 900.0f;
-            c4v = fn_800A1BC8(*(int*)((u8*)actor->mDataC4 + 0x14),
+            tmp = (u32)rand();
+            beh->mTime14 = 400.0f * ((float)tmp / 32767.0f) + 900.0f;
+            tmp = fn_800A1BC8(*(int*)((u8*)actor->mDataC4 + 0x14),
                               *(int*)((u8*)actor->mDataC4 + 0x1c),
                               0x20ee36, 0, 0);
-            fn_80090974(actor->mUnkD4, 1, c4v, 0x10,
+            fn_80090974(actor->mUnkD4, 1, tmp, 0x10,
                         HydraOnBehaviourHitMessage, actor, 1.0f);
             fn_8008F4F0(actor->mUnkD4, 1.0f, 1);
             beh->mFlags |= 0x10;
@@ -1196,7 +1197,6 @@ int HydraEnterBehaviourState3(Actor* actor)
     const float* table;
     float roll;
     float total;
-    float value;
     int i;
 
     if (MemFlagIsSet(actor->mCondition, 0) == 0) {
@@ -1204,10 +1204,9 @@ int HydraEnterBehaviourState3(Actor* actor)
         ConditionUpdateBit(actor->mCondition, 0, 1);
         beh->mFlags &= ~8;
         roll = (float)rand() / 32767.0f;
-        value = (float)(int)actor->mDataC4->mValue30;
-        if (actor->mUnk904 < value * lbl_804D3558) {
+        if (actor->mUnk904 < (float)(int)actor->mDataC4->mValue30 * lbl_804D3558) {
             table = lbl_803BE6F8[2];
-        } else if (actor->mUnk904 < value * lbl_804D355C) {
+        } else if (actor->mUnk904 < (float)(int)actor->mDataC4->mValue30 * lbl_804D355C) {
             table = lbl_803BE6F8[1];
         } else {
             table = lbl_803BE6F8[0];
@@ -1219,7 +1218,7 @@ int HydraEnterBehaviourState3(Actor* actor)
                 break;
             }
         }
-        if (beh->mPad22 < 1) {
+        if (beh->mPad22 <= 0) {
             actor->mBehaviour->mState = 5;
             actor->mBehaviour->mNextState = 0;
             SkinnedActorPlayAnimSet(actor, 0x19, 0);

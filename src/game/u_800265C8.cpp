@@ -211,7 +211,7 @@ static inline bool Fits(int avail, int need) {
 int ModInfoLoad(void* data, int size, void* ctx) {
     char* p = (char*)data;
     int left;
-    lbl_804D4278 = (ModInfoHeader*)(Fits(size, size) ? data : 0);
+    lbl_804D4278 = (ModInfoHeader*)(Fits(size, size) ? p : 0);
     p += 0x10;
     left = size - 0x10;
     fn_80007118(&lbl_804D4278->version);

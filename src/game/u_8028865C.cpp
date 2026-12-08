@@ -984,9 +984,9 @@ extern "C" int fn_80289CEC(int* a, int* b)
 {
     float pa[3];
     float pb[3];
-    Vec3  neg;
     Mtx34 basis;
     u8    boneMtx[0x10];
+    Vec3  neg;
     void* handle;
     int*  slot;
 

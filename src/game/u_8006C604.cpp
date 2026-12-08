@@ -1457,7 +1457,55 @@ void PlayerGunFxUpdate(float dt, void* owner)
     int target;
     int cur;
 
-    if (PlayerInHost((Actor*)owner) == 0)
+    if (PlayerInHost((Actor*)owner) != 0)
+    {
+        if (*(int*)(p + 0x708) != -1)
+        {
+            fn_8016EEF4(*(int*)(p + 0x708));
+            *(int*)(p + 0x708) = -1;
+        }
+
+        if (**(int**)(p + 0x26C8) == 0x1091C ||
+            **(int**)(p + 0x26C8) == (int)0xA7F71344)
+        {
+            if (*(int*)(p + 0x710) == -1)
+                *(int*)(p + 0x710) = FxStart(lbl_804D4530, 0, 0);
+
+            limit = (int)(1500.0f +
+                          (2596.0f * *(float*)(p + 0x65C)) /
+                              *(float*)(*(int*)(p + 0x738) + 8));
+            target = 0x1000;
+            if (limit < 0x1000)
+                target = limit;
+
+            cur = *(int*)(p + 0x714);
+            if (target < cur)
+            {
+                *(int*)(p + 0x714) = cur - (int)(1.25f * dt);
+                if (*(int*)(p + 0x714) < target)
+                    *(int*)(p + 0x714) = target;
+            }
+            else
+            {
+                *(int*)(p + 0x714) = cur + (int)(1.25f * dt);
+                if (*(int*)(p + 0x714) > target)
+                    *(int*)(p + 0x714) = target;
+            }
+
+            if (*(int*)(p + 0x314) != 0)
+                *(int*)(p + 0x714) = 0;
+
+            if (*(int*)(p + 0x710) != -1)
+                fn_8016F018(*(int*)(p + 0x710), *(int*)(p + 0x714));
+        }
+        else if (*(int*)(p + 0x710) != -1)
+        {
+            fn_8016EEF4(*(int*)(p + 0x710));
+            *(int*)(p + 0x710) = -1;
+        }
+    
+    }
+    else
     {
         if (*(int*)(p + 0x708) == -1 &&
             ActorPlayAnim(0x4E000000, 0xF4CEBF7B, 0x4E000000) == 0 &&
@@ -1490,59 +1538,12 @@ void PlayerGunFxUpdate(float dt, void* owner)
         else
         {
             *(int*)(p + 0x70C) = cur + (int)(1.25f * dt);
-            if (target < *(int*)(p + 0x70C))
+            if (*(int*)(p + 0x70C) > target)
                 *(int*)(p + 0x70C) = target;
         }
 
         if (*(int*)(p + 0x708) != -1)
             fn_8016F018(*(int*)(p + 0x708), *(int*)(p + 0x70C));
-    }
-    else
-    {
-        if (*(int*)(p + 0x708) != -1)
-        {
-            fn_8016EEF4(*(int*)(p + 0x708));
-            *(int*)(p + 0x708) = -1;
-        }
-
-        if (**(int**)(p + 0x26C8) == 0x1091C ||
-            **(int**)(p + 0x26C8) == (int)0xA7F71344)
-        {
-            if (*(int*)(p + 0x710) == -1)
-                *(int*)(p + 0x710) = FxStart(lbl_804D4530, 0, 0);
-
-            limit = (int)(1500.0f +
-                          (2596.0f * *(float*)(p + 0x65C)) /
-                              *(float*)(*(int*)(p + 0x738) + 8));
-            target = 0x1000;
-            if (limit < 0x1000)
-                target = limit;
-
-            cur = *(int*)(p + 0x714);
-            if (target < cur)
-            {
-                *(int*)(p + 0x714) = cur - (int)(1.25f * dt);
-                if (*(int*)(p + 0x714) < target)
-                    *(int*)(p + 0x714) = target;
-            }
-            else
-            {
-                *(int*)(p + 0x714) = cur + (int)(1.25f * dt);
-                if (target < *(int*)(p + 0x714))
-                    *(int*)(p + 0x714) = target;
-            }
-
-            if (*(int*)(p + 0x314) != 0)
-                *(int*)(p + 0x714) = 0;
-
-            if (*(int*)(p + 0x710) != -1)
-                fn_8016F018(*(int*)(p + 0x710), *(int*)(p + 0x714));
-        }
-        else if (*(int*)(p + 0x710) != -1)
-        {
-            fn_8016EEF4(*(int*)(p + 0x710));
-            *(int*)(p + 0x710) = -1;
-        }
     }
 }
 
