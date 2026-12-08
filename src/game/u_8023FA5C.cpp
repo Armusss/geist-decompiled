@@ -866,8 +866,7 @@ int HydraGetNextState(Actor* actor)
 int HydraGetHitNextState(Actor* actor)
 {
     Behaviour* beh = actor->mBehaviour;
-    int c4v;
-    u32 roll;
+    int tmp;
 
     SkinnedActorUpdateModel(actor);
 
@@ -886,12 +885,12 @@ int HydraGetHitNextState(Actor* actor)
         if (beh->mTime14 <= 0.0f) {
             beh->mTime10 = 0.0f;
             beh->mPad22 = beh->mPad22 - 1;
-            roll = (u32)rand();
-            beh->mTime14 = 400.0f * ((float)roll / 32767.0f) + 900.0f;
-            c4v = fn_800A1BC8(*(int*)((u8*)actor->mDataC4 + 0x14),
+            tmp = (u32)rand();
+            beh->mTime14 = 400.0f * ((float)tmp / 32767.0f) + 900.0f;
+            tmp = fn_800A1BC8(*(int*)((u8*)actor->mDataC4 + 0x14),
                               *(int*)((u8*)actor->mDataC4 + 0x1c),
                               0x20ee36, 0, 0);
-            fn_80090974(actor->mUnkD4, 1, c4v, 0x10,
+            fn_80090974(actor->mUnkD4, 1, tmp, 0x10,
                         HydraOnBehaviourHitMessage, actor, 1.0f);
             fn_8008F4F0(actor->mUnkD4, 1.0f, 1);
             beh->mFlags |= 0x10;
