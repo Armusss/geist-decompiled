@@ -1389,9 +1389,9 @@ void TevSetupViewMtx(float x, float y) {
     fn_80008C78(cam);
     PSMTXInverse(cam, cam);
     PSMTXConcat(cam, gTevBaseMtx, cam);
-    PSMTXRotRad(rx, 'X', 0.017453292f * 0.05f * cam[0][3]);
-    PSMTXRotRad(ry, 'Y', 0.017453292f * 0.05f * cam[1][3]);
-    PSMTXRotRad(rz, 'Z', 0.017453292f * 0.05f * cam[2][3]);
+    PSMTXRotRad(rx, 'X', 0.017453292f * (0.05f * cam[0][3]));
+    PSMTXRotRad(ry, 'Y', 0.017453292f * (0.05f * cam[1][3]));
+    PSMTXRotRad(rz, 'Z', 0.017453292f * (0.05f * cam[2][3]));
     PSMTXInvXpose(cam, cam);
     PSMTXConcat(rx, cam, out);
     PSMTXConcat(ry, out, out);
