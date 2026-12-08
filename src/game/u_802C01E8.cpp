@@ -1066,14 +1066,16 @@ extern "C" bool fn_802C24E4(int* start, int* dir) {
 // integer storage); returns false when the spawn check at the position fails.
 bool SpawnEffectParticleTinted(int* start, int* dir) {
     u8 color[4];
-    float pos[3];
     float vec[3];
+    float pos[3];
     EffectParticle* p;
     int idx;
+    s16 handle;
 
     color[0] = 0x32;
     color[1] = 0x64;
     color[2] = 0x64;
+    handle = lbl_803C4D00[2].handle;
     color[3] = 0xFF;
     pos[0] = (float)start[0];
     pos[1] = (float)start[1];
@@ -1099,7 +1101,7 @@ bool SpawnEffectParticleTinted(int* start, int* dir) {
     p->speed = 800.0f;
     p->life = 0xFF;
     p->alpha = 0x32;
-    p->id = lbl_803C4D00[2].handle;
+    p->id = handle;
     p->unk28 = 1;
     return true;
 }
