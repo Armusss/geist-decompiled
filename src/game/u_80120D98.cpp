@@ -1428,7 +1428,7 @@ struct HazardTargetList {
         Vec3 pos;   // 0x0C, target position while active == 1
         s32 target; // 0x0C, target handle while active == 2
     };
-    u32 state;     // 0x18
+    s32 state;     // 0x18
     s32 handle;    // 0x1C
     s32 count;     // 0x20
     f32 timer;     // 0x24
@@ -2359,33 +2359,39 @@ struct HazardTrackDetachMsg {
 // object and drops the entry from the owner's list.
 s32 HazardTrackReleaseMsg(s32 msg, void* p) {
     HazardMsgData* data = (HazardMsgData*)p;
+    HazardTargetList* list;
+    s32 item;
     HazardTrackActor* actor = (HazardTrackActor*)data->owner;
 
-    if (msg != 0xc14) {
+    switch (msg) {
+    case 0xc14: {
+        list = actor->owner->list;
+        switch (data->value) {
+        case 0x1ff464: {
+            item = data->unk08;
+            s32 ownerId = OwnerId((Owner*)actor);
+            s32 handle = OwnerId((Owner*)actor);
+
+            if (handle != -1) {
+                HazardTrackDetachMsg out;
+
+                out.owner = ownerId;
+                out.hash = 0x8140bb1f;
+                out.item = item;
+                SendMsg(handle, 0xc14, &out);
+            }
+            if (data->unk08 == list->state) {
+                list->state = -1;
+            } else if (data->unk08 == list->handle) {
+                list->handle = -1;
+            }
+            return 1;
+        }
+        }
         return 0;
     }
-    HazardTargetList* list = actor->owner->list;
-    if (data->value != 0x1ff464) {
-        return 0;
     }
-    s32 item = data->unk08;
-    s32 ownerId = OwnerId((Owner*)actor);
-    s32 handle = OwnerId((Owner*)actor);
-
-    if (handle != -1) {
-        HazardTrackDetachMsg out;
-
-        out.item = item;
-        out.owner = ownerId;
-        out.hash = 0x8140bb1f;
-        SendMsg(handle, 0xc14, &out);
-    }
-    if (data->unk08 == list->state) {
-        list->state = -1;
-    } else if (data->unk08 == list->handle) {
-        list->handle = -1;
-    }
-    return 1;
+    return 0;
 }
 
 // Handler of the track-state messages: reads (set != 0) or writes the fields of
