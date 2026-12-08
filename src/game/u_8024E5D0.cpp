@@ -346,7 +346,7 @@ extern unsigned char __upper_map[];
 extern float lbl_804D9D78;
 extern float lbl_804D9D7C;
 extern float lbl_804D9D80;
-extern float lbl_804D9D84;
+extern const float lbl_804D9D84;
 extern float lbl_804D9D9C;
 extern float lbl_804D9DA0;
 
@@ -543,7 +543,7 @@ int HostRideTrySetTargetState(void* actorArg, int target)
     return 1;
 }
 
-extern float lbl_804D9D90;
+extern const float lbl_804D9D90;
 extern float lbl_804D9D94;
 
 // Stores the requested target state and a randomised delay for it (descriptive name).
@@ -684,13 +684,7 @@ int HostRideUpdateChargeState(HostActor* actor)
         {
             int percent = (int)(lbl_804D9D84 * (beh->unk1c / lbl_804D9D90));
 
-            if (percent < 0) {
-                beh->unk31 = 0;
-            } else if (percent < 0x65) {
-                beh->unk31 = (u8)percent;
-            } else {
-                beh->unk31 = 100;
-            }
+            beh->unk31 = percent < 0 ? 0 : percent > 100 ? 100 : percent;
         }
         if (beh->unk1c >= lbl_804D9D90) {
             ConditionUpdateBit(actor->cond, 3, 0);
