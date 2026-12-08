@@ -475,6 +475,7 @@ void HydraSetupBehaviour(void* owner, void* actorPtr)
 {
     Actor* actor = (Actor*)actorPtr;
     Behaviour* beh;
+    float time;
     int i;
 
     if (actorPtr == 0) {
@@ -490,10 +491,11 @@ void HydraSetupBehaviour(void* owner, void* actorPtr)
         actor->mRenderCallback = fn_800CDD10;
 
         beh->mOwner = owner;
+        time = lbl_804D9A98;
         beh->mUnk04 = -1;
-        beh->mTime18 = lbl_804D9A98;
-        beh->mTime10 = lbl_804D9A98;
-        beh->mTime14 = lbl_804D9A98;
+        beh->mTime18 = time;
+        beh->mTime10 = time;
+        beh->mTime14 = time;
         beh->mPad22 = 0;
         beh->mUnk1C = -1;
         beh->mFxHandle = -1;
