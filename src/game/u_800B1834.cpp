@@ -820,7 +820,7 @@ int OwnerExpireAnimActors(Owner* owner)
         }
 
         if (((u32)entry->actorId >> 24) == 0x13) {
-            int actor = 0;
+            u32 actor = 0;
             SendMsg(entry->actorId, 0x416, &actor);
             if (actor == 0) {
                 entry->actorId = -1;
