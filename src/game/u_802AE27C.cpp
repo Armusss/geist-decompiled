@@ -1395,7 +1395,7 @@ int BehParamsGhostTurnState(void* actorPtr)
     beh->state2 = 7;
     beh->unk18 = 0;
     beh->unk10 = beh->unk0c;
-    if (a->turn.z <= 0.0f) {
+    if (a->turn.z > 0.0f) {
         if (a != 0) {
             beh = a->beh;
             if (HasCondition(a->cond, 0xc)) {
@@ -1407,7 +1407,7 @@ int BehParamsGhostTurnState(void* actorPtr)
             }
             buf = (MsgBuf*)a->msgCtx;
             beh->unk0c = fn_800A1BC8(buf->unk14, buf->unk1c,
-                                      lbl_803C4138[beh->state].unk00, 1, 0);
+                                      lbl_803C4138[beh->state].unk00, 0, 0);
             fn_80090974(a->unk0d4, 0, 1.0f, beh->unk0c, 9,
                         lbl_803C4138[beh->state].unk10, a);
             if (HasCondition(a->cond, 0xe)) {
@@ -1431,7 +1431,7 @@ int BehParamsGhostTurnState(void* actorPtr)
             }
             buf = (MsgBuf*)a->msgCtx;
             beh->unk0c = fn_800A1BC8(buf->unk14, buf->unk1c,
-                                      lbl_803C4138[beh->state].unk00, 0, 0);
+                                      lbl_803C4138[beh->state].unk00, 1, 0);
             fn_80090974(a->unk0d4, 0, 1.0f, beh->unk0c, 9,
                         lbl_803C4138[beh->state].unk10, a);
             if (HasCondition(a->cond, 0xe)) {
