@@ -1109,10 +1109,11 @@ bool SpawnEffectParticleTinted(int* start, int* dir) {
 // kept as fn_802C28EC with C linkage; descriptive name: SpawnEffectParticleWhite.
 extern "C" bool fn_802C28EC(int* pos, int* dir) {
     u8 color[4];
-    float vec[3];
     float posf[3];
+    float vec[3];
     EffectParticle* p;
     int idx;
+    s16 handle = lbl_803C4D00[0].handle;
 
     posf[0] = (float)pos[0];
     posf[1] = (float)pos[1];
@@ -1142,7 +1143,7 @@ extern "C" bool fn_802C28EC(int* pos, int* dir) {
     p->speed = 64.0f;
     p->life = 0;
     p->alpha = 0xFF;
-    p->id = lbl_803C4D00[0].handle;
+    p->id = handle;
     p->unk28 = 0;
     return true;
 }
