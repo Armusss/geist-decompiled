@@ -2338,18 +2338,14 @@ extern "C" float fn_802A2080(void);
 // descriptive guesses.
 void FxCounterAdvance(int* rec, u32 v)
 {
-    int d;
-
-    *rec += (int)((float)v * fn_802A2080());
+    *rec += (int)((float)(int)v * fn_802A2080());
     rec[8] = 0;
     rec[7] = 0;
-    d = rec[1];
-    if (d != 0 || rec[4] != 0) {
-        rec[7] = rec[4] * (((*rec % d) * 0x1000) / d);
+    if ((rec[1] | rec[4]) != 0) {
+        rec[7] = rec[4] * (((*rec % rec[1]) * 0x1000) / rec[1]);
     }
-    d = rec[2];
-    if (d != 0 || rec[5] != 0) {
-        rec[8] = rec[5] * (((*rec % d) * 0x1000) / d);
+    if ((rec[2] | rec[5]) != 0) {
+        rec[8] = rec[5] * (((*rec % rec[2]) * 0x1000) / rec[2]);
     }
 }
 
