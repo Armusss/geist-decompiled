@@ -206,7 +206,7 @@ void BoneAddRotX(void* bones, int index, float angle) {
     MtxGetEuler(&euler, &mtx);
     euler.x += angle;
     d = 0.83f * fabsf(angle);
-    if (d >= 45.0f) {
+    if (!(d < 45.0f)) {
         d = 45.0f;
     }
     d = fn_800A127C(d);
