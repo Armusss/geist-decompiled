@@ -1214,10 +1214,11 @@ int GeistA85BCEnterState17(Actor* actor) {
                                     actor->context->value1C,
                                     lbl_803AAAD8[anim->state].unk00);
     if (count != 0) {
+        int pick = rand() % count;
         anim->unk04 = fn_800A1BC8(actor->context->value14,
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00,
-                                  rand() % count, 0);
+                                  pick, 0);
         fn_8008F230(actor->zone, 100.0f, 0, 1);
         ConditionSetBit(&actor->conditions, 0, 0);
         fn_80090974(actor->zone, 0, anim->unk04, 1,
@@ -1302,10 +1303,11 @@ int GeistA8940EnterState15(Actor* actor) {
                                     actor->context->value1C,
                                     lbl_803AAAD8[anim->state].unk00);
     if (count != 0) {
+        int pick = rand() % count;
         anim->unk04 = fn_800A1BC8(actor->context->value14,
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00,
-                                  rand() % count, 0);
+                                  pick, 0);
         fn_8008F230(actor->zone, 100.0f, 0, 1);
         ConditionSetBit(&actor->conditions, 0, 0);
         fn_80090974(actor->zone, 0, anim->unk04, 1,
@@ -1346,10 +1348,11 @@ int GeistA8AE0EnterState14(Actor* actor) {
                                     actor->context->value1C,
                                     lbl_803AAAD8[anim->state].unk00);
     if (count != 0) {
+        int pick = rand() % count;
         anim->unk04 = fn_800A1BC8(actor->context->value14,
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00,
-                                  rand() % count, 0);
+                                  pick, 0);
         fn_8008F230(actor->zone, 100.0f, 0, 1);
         ConditionSetBit(&actor->conditions, 0, 1);
         fn_80090974(actor->zone, 0, anim->unk04, 9,
