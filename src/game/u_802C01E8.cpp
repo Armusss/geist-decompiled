@@ -1023,13 +1023,15 @@ extern "C" int fn_800C5B6C(float* pos, float f);
 // integer storage); returns 0 when the spawn check at the position fails.
 // fn_802C24E4
 extern "C" bool fn_802C24E4(int* start, int* dir) {
-    float pos[3];
     float vec[3];
+    float pos[3];
     u8 color[4];
     EffectParticle* p;
     int idx;
+    s16 handle;
 
     color[0] = 0xFF;
+    handle = lbl_803C4D00[1].handle;
     color[1] = 0xFF;
     color[2] = 0xFF;
     color[3] = 0xFF;
@@ -1057,7 +1059,7 @@ extern "C" bool fn_802C24E4(int* start, int* dir) {
     p->speed = 128.0f;
     p->life = 0x32;
     p->alpha = 0xFF;
-    p->id = lbl_803C4D00[1].handle;
+    p->id = handle;
     p->unk28 = 1;
     return true;
 }
