@@ -384,7 +384,6 @@ extern "C" void fn_80105D84(u32 phase) {   // called from other units
 
 // 0x801060C4 indirect "heat haze" warp: a texture object distorts the second texture coordinate.
 extern "C" void fn_801060C4(float strength, GXColor* color) {   // called from other units
-    GXColor c;
     float ind[2][3];
     Mtx m;
     float fov;
@@ -406,8 +405,7 @@ extern "C" void fn_801060C4(float strength, GXColor* color) {   // called from o
     GXSetNumTexGens(2);
     GfxSetChannelEnables(0, 0, 0);
     GXLoadTexObj(&gTevTexObjs[4], GX_TEXMAP1);
-    c = *color;
-    GXSetTevColor(GX_TEVREG0, c);
+    GXSetTevColor(GX_TEVREG0, *color);
     TexGen(0, 0, 0, 0x39, 0, 0x43);
     TexGen(1, 0, 1, 0x36, 0, 0x46);
     fov = fn_80008C70();
