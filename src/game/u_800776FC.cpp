@@ -519,26 +519,25 @@ void LightFxLoad(int unused, void* data) {
     int* hdr = (int*)data;
     int i;
     lbl_804D4560 = (LightHeader*)data;
-    fn_800070C0(&hdr[0]);
-    fn_800070C0(&hdr[1]);
-    fn_800070C0(&hdr[2]);
-    fn_800070C0(&hdr[3]);
-    fn_800070C0(&hdr[4]);
-    fn_800070C0(&hdr[5]);
+    fn_800070C0(&lbl_804D4560->magic);
+    fn_800070C0(&lbl_804D4560->count);
+    fn_800070C0(&lbl_804D4560->f08);
+    fn_800070C0(&lbl_804D4560->f0C);
+    fn_800070C0(&lbl_804D4560->f10);
+    fn_800070C0(&lbl_804D4560->f14);
     if (lbl_804D4560->magic == 6) {
         if (lbl_804D4560->count > 0) {
             lbl_804D4564 = (LightDef*)(hdr + 8);
             for (i = 0; i < lbl_804D4560->count; i++) {
-                LightDef* d = &lbl_804D4564[i];
-                FileFlushBuffer(&d->pos, 0xC);
-                FileFlushBuffer(&d->rot, 0xC);
-                fn_800070C0(&d->f18);
-                fn_800070C0(&d->f1C);
-                fn_800070C0(&d->f20);
-                fn_800070C0(&d->f24);
-                fn_800070C0(&d->hash2C);
-                fn_800070C0(&d->hash30);
-                fn_800070C0(&d->hash34);
+                FileFlushBuffer(&lbl_804D4564[i].pos, 0xC);
+                FileFlushBuffer(&lbl_804D4564[i].rot, 0xC);
+                fn_800070C0(&lbl_804D4564[i].f18);
+                fn_800070C0(&lbl_804D4564[i].f1C);
+                fn_800070C0(&lbl_804D4564[i].f20);
+                fn_800070C0(&lbl_804D4564[i].f24);
+                fn_800070C0(&lbl_804D4564[i].hash2C);
+                fn_800070C0(&lbl_804D4564[i].hash30);
+                fn_800070C0(&lbl_804D4564[i].hash34);
             }
         }
     } else {
