@@ -202,11 +202,11 @@ void WeatherSetZoneMode(int zone, int mode) {
 // 0x800F671C: build the 128-entry ripple table.
 void WeatherBuildTable(void) {
     int i;
-    int* p = sWeatherTable;
     u32 ang = 0;
+    int* p = sWeatherTable;
     for (i = 0; i < 0x80; i++) {
-        float s = fn_80017084(0.0f * (float)(int)ang);
-        *p = (int)(0.0f * s);
+        float s = fn_80017084(0.025f * (float)(int)ang);
+        *p = (int)(12.0f * s);
         p++;
         ang += 0x10;
     }

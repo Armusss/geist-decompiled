@@ -677,17 +677,20 @@ void FollowSetTargetVec(void* owner, Vec3* target);
 int HydraAimAtFollowTarget(Actor* actor)
 {
     Behaviour* beh = actor->mBehaviour;
-    int aim[3];
     Vec3 target;
+    int aim[3];
     // The three integers at 0x24 are the actor's aim offset.
     int* offset = (int*)actor->mMsgBlock24;
 
     SkinnedActorUpdateModel(actor);
 
     ActorAim(aim, actor, 1);
-    aim[0] = aim[0] * 1000 + offset[0];
-    aim[1] = aim[1] * 1000 + offset[1];
-    aim[2] = aim[2] * 1000 + offset[2];
+    aim[0] *= 1000;
+    aim[1] *= 1000;
+    aim[2] *= 1000;
+    aim[0] += offset[0];
+    aim[1] += offset[1];
+    aim[2] += offset[2];
 
     target.x = (float)aim[0];
     target.y = (float)aim[1];

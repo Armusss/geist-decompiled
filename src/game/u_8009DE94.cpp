@@ -3462,12 +3462,12 @@ extern "C" void NeoAgentRelease(void* agent)
     NeoAgent* a;
     int* list;
     unsigned int count;
-    unsigned int id;
+    int id;
 
-    if (agent == 0) {
+    a = (NeoAgent*)agent;
+    if (a == 0) {
         return;
     }
-    a = (NeoAgent*)agent;
     fn_8021284C(*(void**)((char*)a + 0x38));
     if (a->state == 7) {
         return;
@@ -3489,17 +3489,16 @@ extern "C" void NeoAgentRelease(void* agent)
     list = *(int**)((char*)a + 0x90C);
     count = (unsigned int)list[2];
     if (count >> 2) {
-        ((Buffer*)list)->Erase((char*)((void*)list[3]), ((int)count / 4) * 4);
+        int* first = (int*)list[3];
+        int* last = (int*)((char*)first + count);
+
+        ((Buffer*)list)->Erase((char*)first, (last - first) * sizeof(int));
     }
     list = *(int**)((char*)a + 0x90C);
-    if (list != 0) {
-        void** vtbl = *(void***)list;
+    delete (Buffer*)list;
 
-        ((void (*)(void*, int))vtbl[2])(list, 1);
-    }
-
-    id = *(unsigned int*)((char*)a + 0x238);
-    if (id != 0xFFFFFFFF && (id >> 24) == 3) {
+    id = *(int*)((char*)a + 0x238);
+    if (id != -1 && (int)((unsigned int)id >> 24) == 3) {
         fn_800B6EDC(id, 0);
         *(int*)((char*)a + 0x238) = -1;
     }

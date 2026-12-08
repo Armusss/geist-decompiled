@@ -1362,19 +1362,19 @@ typedef void (*VoidFn)(void*);
 // var-objects and install the follow-offset callback on the object.
 int OwnerGroupBindTarget(u32 handle, void* object)
 {
-    if ((handle >> 24) != 3 || (int)(handle & 0xffffff) >= lbl_804D4838) {
+    if ((int)(handle >> 24) != 3 || (int)(handle & 0xffffff) >= lbl_804D4838) {
         return 0;
     }
     if (object == 0) {
         return 0;
     }
 
+    u8* obj = (u8*)object;
     GroupEntry* entry =
         (GroupEntry*)((u8*)lbl_804D4830 + (handle & 0xffffff) * 0x78);
-    int first = VarObjValue2(entry->data->id, 0);
-    int second = VarObjValue2(entry->data->id, 1);
+    u32 first = VarObjValue2(entry->data->id, 0);
+    u32 second = VarObjValue2(entry->data->id, 1);
     if (first != -1 && first != 0 && second != -1 && second != 0) {
-        u8* obj = (u8*)object;
         *(u32*)(obj + 0x608) = handle;
 
         u8 saved[8];

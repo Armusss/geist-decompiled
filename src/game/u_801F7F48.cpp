@@ -994,19 +994,19 @@ void CrouchSpawnFx(Actor* a, int kind) {
     v[0] = (float)a->pos[0];
     v[1] = (float)a->pos[1];
     v[2] = (float)a->pos[2];
-    if (kind == 2) {
+    switch (kind) {
+    case 1:
+        fn_800F1138(sCrouchMode, v, CrouchDrawA);
+        break;
+    case 2:
         fn_800F1138(sCrouchMode, v, CrouchDrawB);
-    } else {
-        if (kind < 2) {
-            if (0 < kind) {
-                fn_800F1138(sCrouchMode, v, CrouchDrawA);
-                return;
-            }
-        } else if (kind < 4) {
-            fn_800F1138(sCrouchMode, v, CrouchDrawC);
-            return;
-        }
+        break;
+    case 3:
+        fn_800F1138(sCrouchMode, v, CrouchDrawC);
+        break;
+    default:
         fn_800F1138(sCrouchMode, v, CrouchDrawD);
+        break;
     }
 }
 

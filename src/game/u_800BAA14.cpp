@@ -68,7 +68,7 @@ struct Actor {
     int navPhase;           // 0x4c8
     u8 unk4cc[0x4fc - 0x4cc]; // 0x4cc
     GraphQuery query;       // 0x4fc
-    u8 unk594[4];           // 0x594
+    u8 unk590[8];           // 0x590
     int unk598;             // 0x598
 };
 

@@ -162,7 +162,7 @@ extern float lbl_804D35D4;
 extern float lbl_804D35D8;
 extern float lbl_804D35DC;
 extern float lbl_804D9D70;
-extern float lbl_804D9D74;
+extern const float lbl_804D9D74;
 
 int HostStateMsgHandler(int msg, void* data)
 {
@@ -348,7 +348,7 @@ extern unsigned char __upper_map[];
 extern float lbl_804D9D78;
 extern float lbl_804D9D7C;
 extern float lbl_804D9D80;
-extern float lbl_804D9D84;
+extern const float lbl_804D9D84;
 extern float lbl_804D9D9C;
 extern float lbl_804D9DA0;
 
@@ -545,7 +545,7 @@ int HostRideTrySetTargetState(void* actorArg, int target)
     return 1;
 }
 
-extern float lbl_804D9D90;
+extern const float lbl_804D9D90;
 extern float lbl_804D9D94;
 
 // Stores the requested target state and a randomised delay for it (descriptive name).
@@ -609,18 +609,15 @@ int HostRideUpdateConditionalState(HostActor* actor)
     } else if (fn_8016325C(actor->unk894) == 5) {
         result = 8;
     } else {
-        target = actor->unk288;
-        if (beh->unk0c != target) {
-            if (target == 3) {
+        if (beh->unk0c != (target = actor->unk288)) {
+            switch (target) {
+            case 0:
+                return 3;
+            case 1:
+            case 2:
+                return 9;
+            case 3:
                 return 10;
-            }
-            if (target < 3) {
-                if (target == 0) {
-                    return 3;
-                }
-                if (target >= 0) {
-                    return 9;
-                }
             }
         }
         {
@@ -686,13 +683,7 @@ int HostRideUpdateChargeState(HostActor* actor)
         {
             int percent = (int)(lbl_804D9D84 * (beh->unk1c / lbl_804D9D90));
 
-            if (percent < 0) {
-                beh->unk31 = 0;
-            } else if (percent < 0x65) {
-                beh->unk31 = (u8)percent;
-            } else {
-                beh->unk31 = 100;
-            }
+            beh->unk31 = percent < 0 ? 0 : percent > 100 ? 100 : percent;
         }
         if (beh->unk1c >= lbl_804D9D90) {
             ConditionUpdateBit(actor->cond, 3, 0);

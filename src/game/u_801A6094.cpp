@@ -461,15 +461,15 @@ int GeistA28A4Message(int msg, Actor* actor) {
     AiStateMachine* ai = actor->ai;
 
     switch (msg) {
-    case 0x4a5c9fc:
-    case 0x46341c3a:
-    case 0x239807:
-        fn_800CB8BC(actor, actor->context, ai->value24, actor->unk26C);
-        break;
     case 0x1b83833f:
         fn_80162610(actor, (u8*)actor + 0x894);
         lbl_803AAAD8[ai->state].change(actor, ai->unk14);
         lbl_803AAAD8[ai->unk14].update(actor);
+        break;
+    case 0x4a5c9fc:
+    case 0x46341c3a:
+    case 0x239807:
+        fn_800CB8BC(actor, actor->context, ai->value24, actor->unk26C);
         break;
     case 0x10b38: {
         void* target = FollowGetTargetObj(&actor->conditions);
@@ -477,9 +477,9 @@ int GeistA28A4Message(int msg, Actor* actor) {
             int id = *(int*)((u8*)target + 0x38);
             if (id != -1) {
                 TargetLostMsg data;
-                data.unk04 = 0;
                 data.unk08 = actor->anim;
                 data.unk0C = 0x879f2bda;
+                data.unk04 = 0;
                 SendMsg(id, 0xc14, &data);
             }
             RangeResetPending(&actor->conditions);

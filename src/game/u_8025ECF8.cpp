@@ -18,7 +18,7 @@ static const char* sActionNames[] = {
 // Root bone: the translation column of its matrix lives at 0x10.
 struct Bone {
     char pad0[0x10];
-    float x, y, z;
+    Vec3 pos;
 };
 
 // Growable character buffer (code at 0x8028B1E4-0x8028C5xx).
@@ -990,7 +990,6 @@ int ShellCrabAnimCb(int msg, void* p) {
 int ShellEnterBoneSnap(Actor* a, int next) {
     ShellBeh* b = a->beh;
     Mtx34 m;
-    Vec3 p;
     PlaceF place;
 
     a->f240 = 0.0f;
@@ -998,9 +997,7 @@ int ShellEnterBoneSnap(Actor* a, int next) {
     a->f248 = 0.0f;
     BoneGetMatrix(&m, a->bones);
     MtxGetEuler(&a->euler, &m);
-    p.x = a->bones->x;
-    p.y = a->bones->y;
-    p.z = a->bones->z;
+    Vec3 p = a->bones->pos;
     PlacementToMatrix((Mtx34*)a, (PlaceF*)&m);
     a->f84 = p.x;
     a->f88 = p.y;
@@ -1024,9 +1021,7 @@ int ShellEnterBoneSnapMsg(Actor* a, int next) {
     a->f248 = 0.0f;
     BoneGetMatrix(&m, a->bones);
     MtxGetEuler(&a->euler, &m);
-    p.x = a->bones->x;
-    p.y = a->bones->y;
-    p.z = a->bones->z;
+    p = a->bones->pos;
     PlacementToMatrix((Mtx34*)a, (PlaceF*)&m);
     a->f84 = p.x;
     a->f88 = p.y;
@@ -1129,14 +1124,17 @@ int ShellGetState(Actor* a) {
 
 int ShellStepAndAim(Actor* a) {
     ShellBeh* b = a->beh;
-    int v[3];
     Vec3 p;
+    int v[3];
 
     ShellCrabStep(a);
     ActorAim(v, a, 1);
-    v[0] = v[0] * 1000 + a->i24;
-    v[1] = v[1] * 1000 + a->i28;
-    v[2] = v[2] * 1000 + a->i2C;
+    v[0] *= 1000;
+    v[1] *= 1000;
+    v[2] *= 1000;
+    v[0] += a->i24;
+    v[1] += a->i28;
+    v[2] += a->i2C;
     p.x = (float)v[0];
     p.y = (float)v[1];
     p.z = (float)v[2];

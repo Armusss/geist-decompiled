@@ -1554,7 +1554,8 @@ int TurretGunStateMsg(int msg, void* data)
     int idx;
     int v;
 
-    if (msg == 0x1B83833F) {
+    switch (msg) {
+    case 0x1B83833F:
         if (beh->state == 4) {
             beh->state = 5;
         } else {
@@ -1579,6 +1580,7 @@ int TurretGunStateMsg(int msg, void* data)
             m.owner = 0;
             SendMsg(self->id, 0xC10, &m);
         }
+        break;
     }
     return 1;
 }

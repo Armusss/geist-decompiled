@@ -324,19 +324,19 @@ int FollowState0Update(void* owner) {
     }
     if (HasCondition(a->conditions, 0x3B) == 0) {
         int k = fn_800B26B8(a);
-        if (k == 4) {
-            target = (Actor*)FollowGetTargetObj(a->conditions);
-            if (target != 0) {
-                SendMsg(*(int*)((u8*)target + 0x38), 0x400, &reply);
-                if ((*(u32*)((u8*)&reply + 0x18) & 2) == 0)
-                    RangeResetPending(a->conditions);
-            }
-        } else {
+        if (k != 4) {
             fn_800B261C(a, k, &target);
             if (target != 0) {
                 SendMsg(*(int*)((u8*)target + 0x38), 0x400, &reply);
                 if ((*(u32*)((u8*)&reply + 0x18) & 2) != 0)
                     FollowSetTargetObj(a->conditions, target);
+            }
+        } else {
+            target = (Actor*)FollowGetTargetObj(a->conditions);
+            if (target != 0) {
+                SendMsg(*(int*)((u8*)target + 0x38), 0x400, &reply);
+                if ((*(u32*)((u8*)&reply + 0x18) & 2) == 0)
+                    RangeResetPending(a->conditions);
             }
         }
         target = (Actor*)FollowGetTargetObj(a->conditions);
@@ -346,7 +346,7 @@ int FollowState0Update(void* owner) {
             if (reply.actor != 0) {
                 f32 s = OwnerValue((Owner*)reply.actor, target);
                 f32 t = OwnerValue((Owner*)a, target);
-                if (s <= t)
+                if (!(s > t))
                     return 2;
             }
             if (fn_8029B3B0(a, 0x31992E8D) != 0) {
