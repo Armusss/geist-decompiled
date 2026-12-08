@@ -1124,14 +1124,17 @@ int ShellGetState(Actor* a) {
 
 int ShellStepAndAim(Actor* a) {
     ShellBeh* b = a->beh;
-    int v[3];
     Vec3 p;
+    int v[3];
 
     ShellCrabStep(a);
     ActorAim(v, a, 1);
-    v[0] = v[0] * 1000 + a->i24;
-    v[1] = v[1] * 1000 + a->i28;
-    v[2] = v[2] * 1000 + a->i2C;
+    v[0] *= 1000;
+    v[1] *= 1000;
+    v[2] *= 1000;
+    v[0] += a->i24;
+    v[1] += a->i28;
+    v[2] += a->i2C;
     p.x = (float)v[0];
     p.y = (float)v[1];
     p.z = (float)v[2];
