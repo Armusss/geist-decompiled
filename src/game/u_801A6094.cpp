@@ -1130,7 +1130,6 @@ int GeistA8370EnterState18(Actor* actor) {
     if (actor == 0)
         return 0;
 
-    AiStateMachine* anim;
     AiStateMachine* ai = actor->ai;
     Vec3 zero;
     zero.x = 0.0f;
@@ -1150,8 +1149,15 @@ int GeistA8370EnterState18(Actor* actor) {
     ai->unk10 = ai->unk0C;
     ai->unk0C = 0;
 
-    if (actor->unk5F0 == 0) {
-        anim = actor->ai;
+    if (actor->unk5F0 != 0) {
+        ExtraTrailAttach(actor->unk5F0);
+        if (actor->unk5F4 != 0) {
+            fn_801D55CC();
+            actor->unk5F4 = 0;
+        }
+    
+    } else {
+        AiStateMachine* anim = actor->ai;
         if (HasCondition(&actor->conditions, 0x0c) != 0) {
             ConditionSetBit(&actor->conditions, 0x0c, 0);
             ConditionSetBit(&actor->conditions, 0x0e, 1);
@@ -1174,12 +1180,6 @@ int GeistA8370EnterState18(Actor* actor) {
                 fn_8016EEF4(anim->unk28);
                 anim->unk28 = -1;
             }
-        }
-    } else {
-        ExtraTrailAttach(actor->unk5F0);
-        if (actor->unk5F4 != 0) {
-            fn_801D55CC();
-            actor->unk5F4 = 0;
         }
     }
 
