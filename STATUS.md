@@ -201,6 +201,30 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - Largest undrafted units: FearActor (one file, 55/128), ModInfo (53/133), u_8009DE94 (42 shared math/AI helpers keep `fn_` names until relinked).
 - u_801E0EDC fn_801E0EDC (2 diffs, y/z store order swapped; 2026-12-06 sonnet-3): not flipped. Tried inline VecScaleTo store orders (all 6 permutations), local decl orders, direct stores, Vec3 temp + struct copy, struct return, references, `s * x`, const s, named inverse local, hand-inlined in caller. Best stays 2 (natural x,y,z stores gives 6: loads reorder).
 - u_80180868 fn_80180868 (4 diffs, 0.3f const in f2/m00 in f1 vs retail f1/f3; 2026-12-06 sonnet-3): not flipped. Tried s expression order/local/decl order, s before h or MtxSetEuler (65), Mtx33Scale/Scaled inlines, `m = m * s`, loops, pos copy forms, split AssetFind, const k. All 4 (or worse).
+- u_800DE0C4 SaveCommand (21 diffs, register-only; opus-1 2026-12-09): the only difference is `arg` (and the case-1 `name`
+  web that shares its register): ours r30, retail r28. Every other register matches (base r31, blk r30, data r29, key
+  r28, end/slot r27, used r26, i r25, hdr/entry r24). arg is popped last and in ours takes r30 (blk's colour, no overlap);
+  retail keeps it off r30 and r29 as if arg overlapped blk and data (the collect loop), yet no retail instruction uses
+  arg/name after the strcpy. Diagnostic: with the loop or the whole collect inline removed, arg still takes r30.
+  ~136 earlier variants (~/geist-work/ds/opus-1-tools/o3/, cv1-10, all local/inline/declaration orders) plus this pass
+  gave nothing better. Open question: what makes a parameter's colour skip two free registers.
+- u_801E14E8 BarrierActorMsg (16 diffs, was 18; opus-1 2026-12-09): case 1 now uses the function-scope `result` instead of
+  a shadowing block local (fixes its r28/r29). Left: (1) case 0x405, 3 words: retail copies `result = hit` (`mr r28,r29`)
+  BEFORE the `beq` with both values kept apart; every unconditional form (`result = data[4] = hit`, separate statements,
+  hit in the inner block, int/u32/long/unsigned result) coalesces them (396, one word shorter); a `bool hit` gives the
+  right placement but adds `clrlwi.` (18). (2) case 0x40A, 8 words: the String temp `&q.result` must be r31 and `target`
+  r29 (ours swapped); declaration orders of all function-scope locals (72 perms), `target` as block local/inline local/
+  `int* data` inline parameter, out-parameter and open-coded query block all fail (the open-coded block moves the dtor,
+  386). (3) case 0x409, 5 words: `beh` r28 vs r29; it stays r28 whatever else is removed (diagnostic: any single case
+  deleted), function-scope `beh` no change. `const void*` data parameter: 18 (worse).
+- u_80158C3C fn_80159554 (87 diffs, FPR crowded regime with one spill; opus-1 2026-12-09): all 18 FPRs are live in the
+  loop. Retail spills pz and keeps px/py in the lowest registers (f15/f16, reusing lift/spreadY), with the spreadZ 0.0
+  at f26; ours spills the hoisted (int)fabs(spreadZ) and ranks px/py/pz high (f25-f23), 0.0 lowest (f14). Retail also
+  hoists the four fabs in the order spreadY, spreadX, velSpread, spreadZ (ours X, Y, Z, V). Declaration order of every
+  local (px/py/pz, spreadZ, angle, p/v/x/y/z at function scope) changes nothing; `pos[i]` read in the loop is not hoisted
+  (298), `RandSpread(0.0f)` literal folds the fabs (286), `o[3]` copy array 87, RandSpread taking the int with the
+  `(int)__fabs()` in the caller 87, no float cast on the return 87. The allocation looks fixed by the loop's IR, not by
+  declarations; next step would be the hoisting order (why spreadY's fabs comes first in retail).
 
 ## 6. Archive
 
