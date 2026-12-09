@@ -1045,8 +1045,8 @@ extern "C" bool fn_802C24E4(int* start, int* dir) {
         return false;
     }
     idx = lbl_804D57A4;
-    lbl_804D57A4 = (idx + 1) % 32;
     p = &lbl_804D57A0[idx];
+    lbl_804D57A4 = (idx + 1) % 32;
     fn_800E1098(8.0f, &p->x, vec);
     p->x += pos[0];
     p->y += pos[1];
@@ -1089,8 +1089,8 @@ bool SpawnEffectParticleTinted(int* start, int* dir) {
         return false;
     }
     idx = lbl_804D57A4;
-    lbl_804D57A4 = (idx + 1) % 32;
     p = &lbl_804D57A0[idx];
+    lbl_804D57A4 = (idx + 1) % 32;
     fn_800E1098(15.0f, &p->x, vec);
     p->x += pos[0];
     p->y += pos[1];
@@ -1133,8 +1133,8 @@ extern "C" bool fn_802C28EC(int* pos, int* dir) {
         return false;
     }
     idx = lbl_804D57A4;
-    lbl_804D57A4 = (idx + 1) % 32;
     p = &lbl_804D57A0[idx];
+    lbl_804D57A4 = (idx + 1) % 32;
     fn_800E1098(8.0f, &p->x, vec);
     p->x += posf[0];
     p->y += posf[1];

@@ -475,9 +475,10 @@ int GeistA28A4Message(int msg, Actor* actor) {
         void* target = FollowGetTargetObj(&actor->conditions);
         if (target != 0) {
             int id = *(int*)((u8*)target + 0x38);
+            int anim = actor->anim;
             if (id != -1) {
                 TargetLostMsg data;
-                data.unk08 = actor->anim;
+                data.unk08 = anim;
                 data.unk0C = 0x879f2bda;
                 data.unk04 = 0;
                 SendMsg(id, 0xc14, &data);
