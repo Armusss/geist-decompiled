@@ -2357,17 +2357,11 @@ extern "C" float fn_802A2080(void); // 0x802A2080
 // Names are descriptive guesses.
 void FxAdvanceRingRandom(int* ring, u32 delta)
 {
-    float step = fn_802A2080();
-    int period;
-    int scale;
-
-    ring[0] += (int)((float)(int)delta * step);
+    ring[0] += (int)((float)(int)delta * fn_802A2080());
     ring[7] = 0;
     ring[8] = ring[5];
-    period = ring[1];
-    if (period != 0 && ring[4] != 0) {
-        scale = ring[4];
-        ring[7] = scale * (((ring[0] % period) * 0x1000) / period);
+    if (ring[1] != 0 && ring[4] != 0) {
+        ring[7] = ring[4] * (((ring[0] % ring[1]) * 0x1000) / ring[1]);
     }
 }
 
