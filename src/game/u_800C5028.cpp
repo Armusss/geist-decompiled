@@ -249,9 +249,9 @@ void ActorPendingMsgsInit()
 int ActorPendingMsgHandler(int self, int msg, int* data)
 {
     if (msg == 0x7001) {
-        int arg1 = data[3];
-        int arg0 = data[2];
         int target = data[1];
+        int arg0 = data[2];
+        int arg1 = data[3];
         PendingMsg* m;
 
         if (lbl_804D4894 != 0) {
