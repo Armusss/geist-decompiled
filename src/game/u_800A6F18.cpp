@@ -1577,9 +1577,9 @@ float ZoneCastVerticalColor(void* self, int* pos, int mask, Vec3* outPos,
     int z = pos[2];
     int y = pos[1];
     int x = pos[0];
-    seg.start[0] = x;
     seg.start[1] = y;
     seg.start[2] = z + 0x20;
+    seg.start[0] = x;
     seg.end[0] = x;
     seg.end[1] = y;
     seg.end[2] = z - 0x8000;
@@ -1614,9 +1614,9 @@ float ZoneCastVertical(void* self, int* pos, int mask, Vec3* outPos,
     int z = pos[2];
     int y = pos[1];
     int x = pos[0];
-    seg.start[0] = x;
     seg.start[1] = y;
     seg.start[2] = z + 0x20;
+    seg.start[0] = x;
     seg.end[0] = x;
     seg.end[1] = y;
     seg.end[2] = z - 0x8000;
