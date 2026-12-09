@@ -791,20 +791,16 @@ void MenuEnter(MenuPage* page) {
 // MenuCursorNext: move the cursor to the next focusable item (wrapping).
 void MenuCursorNext(MenuPage* page) {
     int i;
-    MenuItem** p;
-    i = page->cursor + 1;
-    p = &page->items[i];
-    for (; i < page->itemCount; i++) {
-        if ((*p)->canFocus() != 0) {
+    for (i = page->cursor + 1; i < page->itemCount; i++) {
+        if (page->items[i]->canFocus() != 0) {
             page->items[page->cursor]->defocus();
             page->cursor = i;
             FxStart(lbl_804D3454, 0, 0);
             return;
         }
-        p++;
     }
-    for (i = 0, p = page->items; i < page->cursor; i++, p++) {
-        if ((*p)->canFocus() != 0) {
+    for (i = 0; i < page->cursor; i++) {
+        if (page->items[i]->canFocus() != 0) {
             page->items[page->cursor]->defocus();
             page->cursor = i;
             FxStart(lbl_804D3454, 0, 0);
@@ -823,22 +819,16 @@ extern "C" void fn_8021E668(MenuPage* page, int flag) {
 // MenuCursorPrev: move the cursor to the previous focusable item (wrapping).
 void MenuCursorPrev(MenuPage* page) {
     int i;
-    MenuItem** p;
-    i = page->cursor - 1;
-    p = &page->items[i];
-    for (; i > -1; i--) {
-        if ((*p)->canFocus() != 0) {
+    for (i = page->cursor - 1; i > -1; i--) {
+        if (page->items[i]->canFocus() != 0) {
             page->items[page->cursor]->defocus();
             page->cursor = i;
             FxStart(lbl_804D3454, 0, 0);
             return;
         }
-        p--;
     }
-    i = page->itemCount - 1;
-    p = &page->items[i];
-    for (; i > page->cursor; i--, p--) {
-        if ((*p)->canFocus() != 0) {
+    for (i = page->itemCount - 1; i > page->cursor; i--) {
+        if (page->items[i]->canFocus() != 0) {
             page->items[page->cursor]->defocus();
             page->cursor = i;
             FxStart(lbl_804D3454, 0, 0);
