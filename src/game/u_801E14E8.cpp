@@ -323,7 +323,7 @@ int BarrierActorMsg(Actor* actor, int msg, void* dataPtr, int arg) {
         }
         return 0;
     case 1: {
-        int result = ActorDefaultMsg(actor, msg, data, arg);
+        result = ActorDefaultMsg(actor, msg, data, arg);
         if (result != 0 && BarrierBoneDiffers(self, data)) {
             return result;
         }

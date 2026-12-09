@@ -204,6 +204,30 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - u_800448D0 MeshDeferPrim (211 -> 198 diffs, 2026-12-09 sonnet-3): vertex copy is a struct assignment (`dv[i] = verts[...]`, word `lwz/stw` for the colour; the old per-field inline gave byte copies, a u32 union only a workaround). Left: retail keeps the triangle loop as a `mtctr` loop with the destination recomputed per iteration (`mr r4,r8; mulli r0,r4,24`, only the two s16 index arrays strength-reduced) and hoists four `li 0` before the second switch; ours fully unrolls the triangle loop. Tried: for/while/do-while/!=/<=, s16 and unsigned counter, per-vertex inline taking `i`, inline run-copy helper for strip/fan/linestrip, byte-offset and `copy + 1` destination forms, local pointers (all 198 or worse; do-while 176 but not a ctr loop).
 - u_80210D80 PerturbDirectionRandom (170 -> 108 with asm helper, NOT committed: asm_guard rejects VecNormalize in a NonMatching unit, 2026-12-09 sonnet-3): retail is two VecNormalize sites (`Vec3 r; VecNormalize(&r, &r)` and the in-place one on `out`), not a C sqrtf/1/x normalize. With the helper: size is right (0x2d4 vs 0x2d0) and left diffs are float register numbers in the third rand expression/fabs block plus the `out` parameter: retail keeps `out` only in its stack slot (`stw r3,8(r1)` at entry, reloaded into r5 after the first site, one extra pointer copy at 0x18, slots ascending 8,0xc,0x10,0x14,0x18,0x1c) while ours keeps it in r30/r31 and allocates the second site's slots first. `Vec3* o = (Vec3*)out` used for the stores makes `o` memory-resident (matches the entry store) but at slot 0x1c, and the float colouring is still shifted (128). Scratch copy of the 108-diff source: ~/geist-work/ds/sonnet-3-scratch/u_80210D80.vecnorm.cpp, re-derive with `Vec3 r; r.x/y/z = RandomComponent(); VecNormalize(&r,&r); ...; VecNormalize((Vec3*)out,(Vec3*)out);` and `#include "game/vecnorm.h"`.
 - u_802690C8 HermitSpitAmmoFire (475 -> 45 diffs with the asm helper, NOT committed: asm_guard rejects it in a NonMatching unit, 2026-12-09 sonnet-3): the old local C VecNormalize (`__frsqrte/__fres`) was wrong; retail uses the shared asm VecNormalize (copy the body from include/game/vecnorm.h, this file's own Mtx34 clashes with game/types.h). Other findings: delete the unused `sActionNames` array (it shifted the type descriptor to lbl_803C0238+0xfc instead of +0xd8); `ang.z += 5.0f*(rand()/32767.0f) - 2.5f;` must come before `ang.x = yaw;`; `AmmoType* type = &sHermitSpitAmmoType; AmmoTypeHash(type);` fixes the h/s register swap in the name hash but makes the name load go through r8 instead of `216(r31)` (1 diff; the global form has the load right and h/s swapped, 10 diffs). Left (all float register numbering, same instruction stream, size 0x774 = retail): ang.z/jitter constants (retail magic double f2, 5.0 f1), the cone expression constants (7800/3800 f0/f3, sub f4), the facing-normalize 0.0f/fabs registers (f1 vs f3), and the hit-message field/constant order. Expression rewrites of these (operand order, temps, split statements) all gave the identical 45. Scratch copy: ~/geist-work/ds/sonnet-3-scratch/u_802690C8.asm45.cpp.
+- u_800DE0C4 SaveCommand (21 diffs, register-only; opus-1 2026-12-09): the only difference is `arg` (and the case-1 `name`
+  web that shares its register): ours r30, retail r28. Every other register matches (base r31, blk r30, data r29, key
+  r28, end/slot r27, used r26, i r25, hdr/entry r24). arg is popped last and in ours takes r30 (blk's colour, no overlap);
+  retail keeps it off r30 and r29 as if arg overlapped blk and data (the collect loop), yet no retail instruction uses
+  arg/name after the strcpy. Diagnostic: with the loop or the whole collect inline removed, arg still takes r30.
+  ~136 earlier variants (~/geist-work/ds/opus-1-tools/o3/, cv1-10, all local/inline/declaration orders) plus this pass
+  gave nothing better. Open question: what makes a parameter's colour skip two free registers.
+- u_801E14E8 BarrierActorMsg (16 diffs, was 18; opus-1 2026-12-09): case 1 now uses the function-scope `result` instead of
+  a shadowing block local (fixes its r28/r29). Left: (1) case 0x405, 3 words: retail copies `result = hit` (`mr r28,r29`)
+  BEFORE the `beq` with both values kept apart; every unconditional form (`result = data[4] = hit`, separate statements,
+  hit in the inner block, int/u32/long/unsigned result) coalesces them (396, one word shorter); a `bool hit` gives the
+  right placement but adds `clrlwi.` (18). (2) case 0x40A, 8 words: the String temp `&q.result` must be r31 and `target`
+  r29 (ours swapped); declaration orders of all function-scope locals (72 perms), `target` as block local/inline local/
+  `int* data` inline parameter, out-parameter and open-coded query block all fail (the open-coded block moves the dtor,
+  386). (3) case 0x409, 5 words: `beh` r28 vs r29; it stays r28 whatever else is removed (diagnostic: any single case
+  deleted), function-scope `beh` no change. `const void*` data parameter: 18 (worse).
+- u_80158C3C fn_80159554 (87 diffs, FPR crowded regime with one spill; opus-1 2026-12-09): all 18 FPRs are live in the
+  loop. Retail spills pz and keeps px/py in the lowest registers (f15/f16, reusing lift/spreadY), with the spreadZ 0.0
+  at f26; ours spills the hoisted (int)fabs(spreadZ) and ranks px/py/pz high (f25-f23), 0.0 lowest (f14). Retail also
+  hoists the four fabs in the order spreadY, spreadX, velSpread, spreadZ (ours X, Y, Z, V). Declaration order of every
+  local (px/py/pz, spreadZ, angle, p/v/x/y/z at function scope) changes nothing; `pos[i]` read in the loop is not hoisted
+  (298), `RandSpread(0.0f)` literal folds the fabs (286), `o[3]` copy array 87, RandSpread taking the int with the
+  `(int)__fabs()` in the caller 87, no float cast on the return 87. The allocation looks fixed by the loop's IR, not by
+  declarations; next step would be the hoisting order (why spreadY's fabs comes first in retail).
 
 ## 6. Archive
 
