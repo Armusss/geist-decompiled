@@ -88,15 +88,6 @@ void MeshNop1(void) {}
 
 void MeshEnable(void) { sMeshEnabled = 1; }
 
-inline void MeshCopyVertex(MeshVertex* dst, MeshVertex* src) {
-    dst->x = src->x;
-    dst->y = src->y;
-    dst->z = src->z;
-    dst->u = src->u;
-    dst->v = src->v;
-    dst->color = src->color;
-}
-
 void MeshDrawDeferred(void* p);
 
 void MeshDeferPrim(MeshPrim* prim, MeshVertex* verts) {
@@ -133,32 +124,32 @@ void MeshDeferPrim(MeshPrim* prim, MeshVertex* verts) {
     switch (prim->type) {
     case MESH_TRIANGLE:
         for (i = 0; i < 3; i++) {
-            MeshCopyVertex(&dv[i], &verts[prim->idx[i]]);
+            dv[i] = verts[prim->idx[i]];
             copy->idx[i] = i;
         }
         break;
     case MESH_STRIP:
         copy->range.start = 0;
         for (i = 0; i < prim->range.count; i++) {
-            MeshCopyVertex(&dv[i], &verts[prim->range.start + i]);
+            dv[i] = verts[prim->range.start + i];
         }
         break;
     case MESH_FAN:
         copy->range.start = 0;
         for (i = 0; i < prim->range.count; i++) {
-            MeshCopyVertex(&dv[i], &verts[prim->range.start + i]);
+            dv[i] = verts[prim->range.start + i];
         }
         break;
     case MESH_LINE:
-        MeshCopyVertex(&dv[0], &verts[prim->range.start]);
+        dv[0] = verts[prim->range.start];
         copy->range.start = 0;
-        MeshCopyVertex(&dv[1], &verts[prim->range.count]);
+        dv[1] = verts[prim->range.count];
         copy->range.count = 1;
         break;
     case MESH_LINESTRIP:
         copy->range.start = 0;
         for (i = 0; i < prim->range.count; i++) {
-            MeshCopyVertex(&dv[i], &verts[prim->range.start + i]);
+            dv[i] = verts[prim->range.start + i];
         }
         break;
     }
