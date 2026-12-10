@@ -713,7 +713,7 @@ config.libs = [
             Object(Matching, "game/DataStream.cpp"),
             Object(NonMatching, "game/u_8017D794.cpp"),  # split from u_8017D794 (see file header)
             Object(NonMatching, "game/u_8017EC24.cpp"),  # split from u_8017D794 (see file header)
-            Object(NonMatching, "game/u_8017F9C0.cpp"),  # split from u_8017D794 (see file header)
+            Object(Matching, "game/u_8017F9C0.cpp"),  # split from u_8017D794 (see file header)
             Object(NonMatching, "game/u_80180868.cpp"),  # split from u_8017D794 (see file header)
             Object(Matching, "game/u_80180F18.cpp"),  # behaviour 0xB7AAD36E
             Object(NonMatching, "game/u_80181644.cpp"),  # split from u_8017D794 (see file header)
@@ -748,7 +748,7 @@ config.libs = [
             Object(Matching, "game/VMem.cpp"),  # known start; end 0x801BF578 (helper-game-b)
             Object(Matching, "game/u_801BF578.cpp"),  # own POSSESS pool 0x803486C8, state table 0x803ABBA8
             Object(NonMatching, "game/u_801C02FC.cpp"),  # own pool 0x80348718, 161-entry state table 0x803ABBC0, own 0.0/1.0 consts
-            Object(NonMatching, "game/u_801C8B6C.cpp"),  # ASHEAVY effect type 0x803ACAD8 (reset cb is first fn)
+            Object(Matching, "game/u_801C8B6C.cpp"),  # ASHEAVY effect type 0x803ACAD8 (reset cb is first fn)
             Object(Matching, "game/u_801C9CE0.cpp"),  # AshBullet effect type 0x803ACB08 (destroy cb is first fn) + asset preload
             Object(NonMatching, "game/u_801CA16C.cpp"),  # own pool 0x80348818, state table 0x803ACB38
             Object(NonMatching, "game/u_801CC6D0.cpp"),  # Script Move actor type 0x803ACBB8, register fn first
