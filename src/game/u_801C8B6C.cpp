@@ -1,10 +1,7 @@
-// u_801C8B6C.cpp: 0x801C8B6C-0x801C9CE0, 7 functions. The "ASHEAVY" effect type.
-// Split from u_801BF578 (0x801BF578-0x801D9A70). Evidence for the boundaries:
-//   type descriptor 0x803ACAD8 {"ASHEAVY" 0x803487B7, ..., create AsHeavyCreate, destroy fn_801C9B30,
-//   msg fn_801C8FA0, query fn_801C8D24, update fn_801C8BA4, reset fn_801C8B6C}: the reset callback is the
-//   first function; the previous file's last function (fn_801C8934) reads that file's 0.0 at 0x804D8A64
-//   string pool 0x80348770 (POSSESS..SCAN, "ASHEAVY"); .sdata2 0x804D8AD8-0x804D8AE8; .sbss 0x804D5190 (+4 pad)
-// Names are descriptive guesses; the code is matched against the retail DOL.
+// u_801C8B6C.cpp (0x801C8B6C-0x801C9CE0): the "ASHEAVY" effect type (two beam modes, ammo ids 1 and 2).
+// Split from u_801BF578. Descriptor gAsHeavyType (0x803ACAD8) lists AsHeavyReset..AsHeavyCreate (reverse order);
+// the previous file's last function reads that file's 0.0 at 0x804D8A64. Own .rodata 0x80348770 (action-name
+// table + "ASHEAVY"), .sdata2 0x804D8AD8-0x804D8AF0, .sbss 0x804D5190 (+4 pad). Names are descriptive guesses.
 
 #include <dolphin/types.h>
 #include <string.h>
@@ -41,7 +38,12 @@ void ModelLoadIds(short* ids, int count);
 void ModelFreeIds(short* ids, int count);
 struct Player;
 void PlayerAnimOffUpdate(Player* p, float dt);
-extern int lbl_804D5190;
+static int sAsHeavyLastFxTick;  // tick of the last extra impact effect (shot throttle)
+
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
 
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
@@ -144,7 +146,17 @@ struct AsHeavy {
 inline float Max(float a, float b) { return a > b ? a : b; }
 inline float Min(float a, float b) { return a < b ? a : b; }
 
-extern EffectType lbl_803ACAD8;  // the "ASHEAVY" type descriptor
+void AsHeavyReset(EffectObj* obj);
+void AsHeavyUpdate(EffectObj* obj, float dt);
+u32 AsHeavyQuery(EffectObj* obj, int msg);
+int AsHeavyMsg(EffectObj* obj, int msg, int arg, void* data, float dt);
+void AsHeavyDestroy(EffectObj* obj);
+void* AsHeavyCreate(int a, int id);
+
+EffectType gAsHeavyType = {
+    "ASHEAVY", 0, {0, 0, 0}, AsHeavyCreate, AsHeavyDestroy, AsHeavyMsg, AsHeavyQuery,
+    AsHeavyUpdate, AsHeavyReset, 0,
+};
 
 void AsHeavyReset(EffectObj* obj) {
     AsHeavy* g = (AsHeavy*)obj->data;
@@ -276,7 +288,7 @@ int AsHeavyMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
             info.charge = g->charge;
             Fn800F7F5C(g->emitter, def->id, 0x14967, arg, &info, dt);
             fn_800F825C(g->emitter, def->id, 1);
-            if (fn_80019A04() - lbl_804D5190 >= 3 && ((arg >> 24) & 0xFF) == 2) {
+            if (fn_80019A04() - sAsHeavyLastFxTick >= 3 && ((arg >> 24) & 0xFF) == 2) {
                 fx = def->fx0;
                 p = &info.hit->x;
                 if (p) {
@@ -287,7 +299,7 @@ int AsHeavyMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
                 } else {
                     FxStart(fx, 0, 0);
                 }
-                lbl_804D5190 = fn_80019A04();
+                sAsHeavyLastFxTick = fn_80019A04();
             }
             fx = def->fx;
             p = &info.hit->x;
@@ -543,7 +555,7 @@ void AsHeavyDestroy(EffectObj* obj) {
 }
 
 void* AsHeavyCreate(int a, int id) {
-    EffectType* type = &lbl_803ACAD8;
+    EffectType* type = &gAsHeavyType;
     AsHeavy* g;
 
     EffectTypeHash(type);
@@ -562,7 +574,7 @@ void* AsHeavyCreate(int a, int id) {
     g->busy = 1;
     g->state = 0;
     g->emitter = fn_800F8A30(fn_800F80DC(a));
-    lbl_804D5190 = fn_80019A04();
+    sAsHeavyLastFxTick = fn_80019A04();
     Fn800F840C(g->emitter, g->def->id, g->def->max);
     Fn800F840C(g->emitter, g->def->id2, 1);
     return g;

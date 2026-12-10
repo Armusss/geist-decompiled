@@ -225,7 +225,7 @@ extern EffectKind lbl_803A8508;
 extern EffectKind gHydragunType;
 extern EffectKind lbl_803A8F08;
 extern EffectKind gImpMeleeType;
-extern EffectKind lbl_803ACAD8;
+extern EffectKind gAsHeavyType;
 extern EffectKind lbl_803BD1F8;
 extern EffectKind lbl_803BD224;
 extern EffectKind lbl_803C0310;
@@ -250,7 +250,7 @@ extern "C" void fn_800EB834(void) {
     EffectKindRegister(&gImpMeleeType);
     EffectKindRegister(&gImpFireType);
     EffectKindRegister(&gExtinguisherType);
-    EffectKindRegister(&lbl_803ACAD8);
+    EffectKindRegister(&gAsHeavyType);
     EffectKindRegister(&gDogMeleeType);
     EffectKindRegister(&gToolType);
     EffectKindRegister(&gMcgType);
