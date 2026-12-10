@@ -17,7 +17,7 @@
 extern int gGfxDisabled;        // 0x804D4084
 
 
-extern int gAsyncThread;        // 0x804D5450
+extern int gAsyncThread;        // 0x804D5450 (set once at init: whether the async pass is available)
 extern int gAsyncActive;        // 0x804D545C
 extern int gAsyncDone;          // 0x804D5460
 extern int gAsyncRequest;       // 0x804D5464
@@ -60,9 +60,14 @@ void AsyncDrawKick(void) {
     }
 }
 
+// One queued corona (0x30 bytes).
 struct DrawJob {
-    int valid;              // 0x00
-    int data[11];           // 0x04
+    int valid;              // 0x00: slot in use
+    int active;             // 0x04: still being drawn
+    float pos[3];           // 0x08
+    int texture;            // 0x14: -2 when free
+    float fade;             // 0x18
+    u8 state[0x14];         // 0x1C: render state saved with fn_80008AD8
 };
 
 // The camera the async pass snapshots (only the fields read here).
@@ -87,12 +92,32 @@ struct CoronaState {
     u8 pad38[4];            // 0xC38
     u8 proj[0x1C];          // 0xC3C
     u8 viewport[0x18];      // 0xC58
-    u8 misc[0xB0];          // 0xC70
+    u8 misc[0x30];          // 0xC70
+    u8 fifo[0x80];          // 0xCA0: GXFifoObj the async pass renders through
+    u8 thread[0x320];       // 0xD20: OSThread (0x318 bytes) plus padding
+    u8 stack[0x2000];       // 0x1040
 };
 
 extern CoronaState lbl_8049F460;
 extern void* gAsyncFifo;            // 0x804D5458
 extern "C" {
+void* MemAlloc(int size, const char* file, int line);
+void GXSetCPUFifo(void* fifo);
+void GXSetGPFifo(void* fifo);
+void GXInitFifoBase(void* fifo, void* base, u32 size);
+void GXInitFifoPtrs(void* fifo, void* read, void* write);
+void GXDisableBreakPt(void);
+void GXGetGPStatus(u8* overhi, u8* underlow, u8* readIdle, u8* cmdIdle, u8* brkpt);
+void OSSuspendThread(void* t);
+int OSCreateThread(void* thread, void* (*func)(void*), void* param, void* stack, u32 stackSize, int priority, u16 attr);
+void GXProject(float x, float y, float z, void* mtx, void* proj, void* viewport, float* sx, float* sy, float* sz);
+void GXPeekZ(u16 x, u16 y, u32* z);
+void GXSetZMode(int compareEnable, int func, int updateEnable);
+void fn_80008AD8(void* state);
+void fn_8000895C(void* state);
+void fn_8000FF7C(void);
+float fn_800A1418(float deg);
+int fn_80142E94(void);
 AsyncCamera* fn_800C5DD8(void);
 void fn_80008D7C(void);
 void GXFlush(void);
@@ -110,6 +135,13 @@ void GXSetBreakPtCallback(void* cb);
 void GXEnableBreakPt(void* p);
 void fn_80234F88(void);
 }
+void ScreenPrintf(const char* fmt, ...);
+void Draw3DBeginPoint(int texture, void* arg, float size);
+void DrawPoint(float* pos, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
+void DrawDisablePointOffsets(void);
+extern void* gAsyncFifoBuf;      // 0x804D5454
+extern int lbl_803BDA78[5];
+extern int lbl_803BDA8C[5];
 
 // Starts an async draw pass: snapshots the camera and replays the queued draw jobs.
 extern "C" void fn_80234900(void) {
@@ -162,5 +194,191 @@ extern "C" void fn_80234900(void) {
                 return;
             }
         }
+    }
+}
+
+// Frees every corona slot.
+extern "C" void fn_80234AD8(void) {
+    for (int i = 0; i < 0x40; i++) {
+        DrawJob* j = &lbl_8049F460.jobs[i];
+        j->valid = 0;
+        j->active = 0;
+        j->fade = 0.0f;
+        j->pos[0] = 0.0f;
+        j->pos[1] = 0.0f;
+        j->pos[2] = 0.0f;
+        j->texture = -2;
+    }
+}
+
+// Adds a corona at pos (reuses the slot already holding that position, else the first free one).
+extern "C" void fn_80234BE0(float* pos, int texture) {
+    if (gAsyncThread != 0 && gGfxDisabled == 0) {
+        DrawJob* free = 0;
+        for (int i = 0; i < 0x40; i++) {
+            DrawJob* j = &lbl_8049F460.jobs[i];
+            if (j->valid == 0) {
+                if (free == 0) {
+                    free = j;
+                }
+            } else {
+                float dx = pos[0] - j->pos[0];
+                float dy = pos[1] - j->pos[1];
+                float dz = pos[2] - j->pos[2];
+                if ((__fabsf(dx) > 1.1920929e-07f) + (__fabsf(dy) > 1.1920929e-07f) +
+                        (__fabsf(dz) > 1.1920929e-07f) == 0) {
+                    j->active = 1;
+                    fn_80008AD8(j->state);
+                    return;
+                }
+            }
+        }
+        if (free != 0) {
+            free->valid = 1;
+            free->active = 1;
+            free->pos[0] = pos[0];
+            free->pos[1] = pos[1];
+            free->pos[2] = pos[2];
+            free->texture = texture;
+            fn_80008AD8(free->state);
+        } else {
+            ScreenPrintf("Out of coronas\n");
+        }
+    }
+}
+
+// Clears the corona slots and records whether the async pass is available.
+extern "C" void fn_80234DAC(void) {
+    fn_80234AD8();
+    gAsyncThread = (fn_80142E94() == 3) ? 1 : 0;
+}
+
+extern "C" void* fn_80234FC8(void* arg);
+
+// Creates the async draw thread and its private GX FIFO.
+extern "C" void fn_80234EE0(void) {
+    CoronaState* s = &lbl_8049F460;
+    void* gpFifo;
+    GXFlush();
+    gpFifo = GXGetGPFifo();
+    gAsyncFifoBuf = MemAlloc(0x10000, "Corona.cpp", 0x119);
+    GXInitFifoBase(s->fifo, gAsyncFifoBuf, 0x10000);
+    GXSetCPUFifo(gpFifo);
+    GXSetGPFifo(gpFifo);
+    OSCreateThread(s->thread, fn_80234FC8, 0, s->stack + 0x2000, 0x2000, 1, 1);
+}
+
+// GX breakpoint callback: wakes the async thread, or flags that the break was reached first.
+extern "C" void fn_80234F88(void) {
+    if (gAsyncRequest != 0) {
+        OSResumeThread(gAsyncThreadObj);
+    } else {
+        gAsyncBusy = 1;
+    }
+}
+
+// Async draw thread: replays the queued coronas through its own FIFO, then suspends until kicked again.
+extern "C" void* fn_80234FC8(void* arg) {
+    CoronaState* s = &lbl_8049F460;
+    CoronaSnap* snap = &s->snap;
+    DrawJob* j;
+    int i;
+    void* rd;
+    void* wr;
+    u8 overhi, underlow, readIdle, cmdIdle, brkpt;
+    for (;;) {
+        GXSetCurrentGXThread();
+        GXFlush();
+        GXGetFifoPtrs(gAsyncFifo, &rd, &wr);
+        GXSetCPUFifo(s->fifo);
+        GXSetGPFifo(s->fifo);
+        GXInitFifoPtrs(gAsyncFifo, rd, wr);
+        GXDisableBreakPt();
+        fn_80008D7C();
+        fn_80009E44(0, 1);
+        fn_80009398(snap->fovA, 2);
+        fn_80009398(snap->fovB, 3);
+        fn_800098B8(snap);
+        fn_800092CC();
+        GXGetProjectionv(s->proj);
+        GXGetViewportv(s->viewport);
+        fn_80008C78(s->misc);
+        for (i = 0, j = s->jobs; i < 0x40; i++, j++) {
+            if (j->valid != 0) {
+                fn_80235114(j);
+            }
+        }
+        fn_80008D7C();
+        GXFlush();
+        do {
+            GXGetGPStatus(&overhi, &underlow, &readIdle, &cmdIdle, &brkpt);
+        } while (readIdle == 0);
+        GXGetFifoPtrs(s->fifo, &rd, &wr);
+        GXSetCPUFifo(gAsyncFifo);
+        GXSetGPFifo(gAsyncFifo);
+        GXInitFifoPtrs(s->fifo, rd, wr);
+        gAsyncDone = 1;
+        OSSuspendThread(s->thread);
+    }
+}
+
+inline float Clamp(float x, float lo, float hi) {
+    if (x < lo) {
+        return lo;
+    }
+    if (x > hi) {
+        return hi;
+    }
+    return x;
+}
+
+// Draws one corona: fades it by whether its screen position is in front of the depth buffer, then retires it.
+extern "C" void fn_80235114(DrawJob* j) {
+    CoronaState* s = &lbl_8049F460;
+    float sx, sy, sz;
+    int px, py;
+    u32 depth;
+    int visible = 0;
+    float fade;
+    float alpha;
+    GXProject(j->pos[0], j->pos[1], j->pos[2], s->misc, s->proj, s->viewport, &sx, &sy, &sz);
+    if (j->active != 0 && sx >= 0.0f && sx < 640.0f && sy >= 0.0f && sy < 480.0f) {
+        px = (int)sx;
+        py = (int)sy;
+        for (int i = 0; i < 5; i++) {
+            int x = px + lbl_803BDA78[i];
+            int y = py + lbl_803BDA8C[i];
+            if (x >= 0 && x < 640 && y >= 0 && y < 480) {
+                GXPeekZ(x, y, &depth);
+                if ((int)(16777215.0f * sz) <= depth) {
+                    visible = 1;
+                    break;
+                }
+            }
+        }
+    }
+    fade = j->fade;
+    fade += visible ? 0.15f : -fade;
+    fade = Clamp(fade, 0.0f, 1.0f);
+    j->fade = fade;
+    alpha = 1.0f - (0.5f * fn_800A1418(180.0f * fade) + 0.5f);
+    if (alpha > 1.1920929e-07f) {
+        fn_8000FF7C();
+        fn_8000895C(j->state);
+        Draw3DBeginPoint(j->texture, 0, 42.5f);
+        GXSetZMode(0, 7, 0);
+        DrawPoint(j->pos, 255, 255, 255, (u8)(int)(255.0f * alpha));
+        DrawDisablePointOffsets();
+    }
+    if (fade > 1.1920929e-07f) {
+        j->active = 0;
+    } else {
+        j->valid = 0;
+        j->active = 0;
+        j->fade = 0.0f;
+        j->pos[0] = 0.0f;
+        j->pos[1] = 0.0f;
+        j->pos[2] = 0.0f;
+        j->texture = -2;
     }
 }
