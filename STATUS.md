@@ -371,6 +371,27 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   .sdata2 0x804D8E60-0x804D8E80 (unchecked).
   u_80125DE4 (PickupKey): not attempted (out of time budget).
 
+- 2026-12-10 sonnet-3 p7 (write unwritten functions; nothing flipped, all three units stay NonMatching):
+  u_80237690 (value-tween pool, 16 slots of 0x3C at .bss 0x804A24E0, mask in .sbss 0x804D5470; messages 0x3407 start / 0x3408 stop / 0x3409 value to target):
+  fn_80237690, fn_802379CC (memset + fn_80026660(0x5E, TweenMsg)), fn_80237EF0 (same-team test) and fn_80237F68 (target filter) MATCH. Renamed
+  fn_80237A20 -> TweenMsg__FiiPv, fn_80237B84 -> TweenApply__FP9TweenSlotf. TweenMsg 5 diffs (only the slot address: retail keeps `addi r0,r4,lo` separate and
+  adds idx*0x3C, ours folds into r4), TweenApply 29 (case 2 lerp+VecNormalize: FPR numbering only, `1.0f - t` lands in f11 vs retail f6; tried `inv` local, operand order,
+  `Vec3*` local (adds a stack slot; use `&msg.value.v` twice), fn_802376BC 140 (retail keeps TWO induction variables: r31 index (dead after r24=r31*0x3C),
+  r27 bit counter, and re-materialises the slot base `lis/addi` + `add r25,r3,r24` each iteration; ours strength-reduces the pointer itself. Tried u32/u8/short i,
+  second counter j, slots local, bytes arithmetic, s declared outside the loop, `u32* pmask` (needed: retail keeps &mask in r30 and stores `stw r28,0(r30)`).
+  Shapes that did fix things: `(float)fmod()` in the ping-pong branch, `u32 ticks` (unsigned int->double, magic 2^52), Clamp(t,0,1) inline, `PlayerTeam(a) == PlayerTeam(b)`
+  with NO local (CW evaluates the right operand first), QueryGet inline (3 separate stack slots), Msg400 m + m2 at function scope, `((x >> 24) & 0xFF) == 2`.
+  u_801B829C (Overlay actor): fn_801B829C (draw; needs `case 0: break;` in the 1/2 text switch), fn_801B8488, OverlayUpdate (was AiState801B84B8, it is the
+  type's update: ActorUpdate(a, dt)), OverlayDestroy, OverlayInit (a->data/a->info arrays as `((int*)((char*)a->info + 0x80))[idx]`, which gives retail's
+  `add; lwz 128(r)` instead of `addi; lwzx`) and OverlayMsg (5 cases 0x400/0x409/0x40A/0x41D/0x41E, `StrHash("QUERY", data[2])` as in Retinal.cpp) MATCH (6/7).
+  gOverlayType (0x803AB5A0) defined in the file with the sActionNames block (needed for the `QUERY` pool offset 0x4F); symbols renamed: lbl_803AB5A0 -> gOverlayType,
+  fn_801B84D8 -> OverlayMsg__FP5ActoriPvi, fn_801B894C -> OverlayDestroy__FP5Actor, fn_801B8990 -> OverlayInit__FP5Actor, AiState801B84B8 -> OverlayUpdate__FP5Actorf,
+  fn_801B8A60 -> OverlayTick__FP5Actorf. OverlayTick (0x560, the per-frame callback: states 0/2/3/4, fade timers, PadPressed buttons) is written, 145 diffs: retail lays case 3's
+  `if (!ok || !host) state = 4; else body` as `beq THEN; ...; beq THEN; b BODY; THEN:` (ours inverts the last test), and the QueryGet String pointer is r31/result r30 (ours swapped).
+  Data splits NOT added (units not flipped). u_801E3714: fn_801E45C4 (two AssetFind preloads) matches; fn_801E4608/46A0/4738 are one loop clearing int slots[2][32]
+  (outer ctr loop of 2, inner 32 stores unrolled, `addi r3,r3,0x80`); ours flattens to 64 stores (i-outer) or does not unroll (j-outer, row pointer, do-while,
+  inline bank helper), 37-67 diffs. fn_801E3738/3BBC/3EA4/3F5C and the Corona drafts were not reached.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
