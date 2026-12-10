@@ -99,3 +99,25 @@ value takes. Tools and raw data are local (not in the repo): `~/geist-work/ds/re
   pick rule gives a lead: `arg` taking r28 (key's register) in retail means that, when `arg` is coloured, r28 is the
   lowest used register it does not overlap; in ours it overlaps key (or is coloured at another time), so compare the
   live range of `arg` against key's, not against blk's.
+
+## Field results (opus-1, 2026-12-10, register-only stuck functions)
+- **Hit, BarrierActorMsg case 0x409** (16 -> 11): `beh` overlaps only `data`, so by the pick rule its register is
+  the lowest one in use when it is coloured; retail's r29 meant "coloured before the r28 values of the earlier
+  case". But in switch code the lever was not declaration order: a function-scope `beh` used only in 0x409 stays
+  put at any declaration position; assigning the same function-scope variable in the earlier case 0x40A moved it.
+  Likewise removing the function-scope `target` from one case re-coloured `target` in three other cases. Treat
+  "rank" in multi-case functions as tied to the variable and its earliest use, not only to its declaration.
+- **Correction to the SaveCommand lead above**: `arg` is not placed by an overlap with `key`. A parameter that is
+  live across a large switch is a crowded node: with only cases 1+11 it is coloured late (r25, rank 4 as
+  predicted), with cases 1+11+12 r26, with 9+10 added it pops first (r31 when the base is not hoisted). In the full
+  function it is coloured second (r30), right after the hoisted base. Retail colours it after blk/data/key; why is
+  open. Practical: when a parameter of a big switch sits too high, it is the simplify step, not the rank classes.
+- **Crowded regime confirmed as the limit** (fn_80127D80): with the trailing 16-register struct copy removed the
+  loop values follow the model exactly (hoisted constant, base, strength-reduced pointer, then `i`); retail, with
+  the copy, has `i` before the pointer. fn_80159554 (FPR, one spill) is the same regime.
+- **Temps among temps** (fn_8029AC60): retail colours the loop offset before two hoisted constants; ours (named
+  local or strength-reduced temp) after them. "Temporaries: last created first" does not say how a source shape
+  could create the offset after the hoisting; open.
+- **Out of scope, not colouring**: volatile-register swaps (ExtraTrailUpdate r4/r5), copy propagation choosing
+  which of two equal values a use reads (HostRideBMsg: the `mr r31` copy comes from an inline re-reading
+  `*(Actor**)data`), and the `li` before `addi` scheduling shape (HostRideBUpdate/HostRideTick).
