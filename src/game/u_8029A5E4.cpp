@@ -127,8 +127,8 @@ bool fn_8029A5E4(const void* type, void* proj) {
     int delta[3];
     Vec3 vtmp;
 
-    ctx[0] = &hitInfo;
     ctx[1] = (void*)p->owner;
+    ctx[0] = &hitInfo;
     ints[0] = (int)p->lastPos.x;
     ints[1] = (int)p->lastPos.y;
     ints[2] = (int)p->lastPos.z;
