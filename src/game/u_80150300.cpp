@@ -466,23 +466,24 @@ int HostTypeMsgB(int msg, Actor* a) {
     }
     s = a->state;
     switch (msg) {
-    case 0x4A5C9FC:
-    case 0x46341C3A:
-        fn_800CB8BC(a, a->iC4, s->unk2C, a->i26C);
-        break;
-    case 0x239807:
-        if (fn_8016325C(a->obj894) == 4) {
-            fn_80162610(a, a->obj894, 0x20EE36);
-        } else if (fn_8016325C(a->obj894) == 5) {
-            fn_80162610(a, a->obj894, 0xF829DB93);
-        }
-        break;
     case 0x1B83833F:
         lbl_803A5488[s->index].check(a, s->sub);
         lbl_803A5488[s->sub].enter(a);
         if (fn_8016325C(a->obj894) != 0) {
             fn_80162610(a, a->obj894, 0x1B83833F);
         }
+        break;
+    case 0x20EE36:
+        if (fn_8016325C(a->obj894) == 4) {
+            fn_80162610(a, a->obj894, 0x20EE36);
+        } else if (fn_8016325C(a->obj894) == 5) {
+            fn_80162610(a, a->obj894, 0xF829DB93);
+        }
+        break;
+    case 0x4A5C9FC:
+    case 0x239807:
+    case 0x46341C3A:
+        fn_800CB8BC(a, a->iC4, s->unk2C, a->i26C);
         break;
     }
     return 1;
