@@ -153,7 +153,7 @@ int HandleToPlayer(int handle);
 int PlayerTeam(int player);
 void MtxSetEuler(Mtx34* m, Vec3* rot);                          // 0x8009FAC0
 void PlacementToMatrix(Mtx34* m, PlaceF* p);                    // 0x8009EF04
-int ClockEmitParticlePageFromInts(int* a, int* b, u8 type, void* owner); // 0x802899B8
+int ClockEmitParticlePageFromInts(int* a, int* b, int type, void* owner); // 0x802899B8
 
 extern "C" {
 int SendMsg(int to, int msg, void* data);
@@ -483,8 +483,8 @@ int fn_80181DDC(BehKind* kind, Projectile* p, float dt) {
                 return 0;
             } else {
                 Vec3 v;
-                Vec3 tilt;
                 Vec3 q;
+                Vec3 tilt;
                 float speed;
                 float spread;
                 float angle;
@@ -681,8 +681,8 @@ int fn_80182BB0(BehKind* kind, Projectile* p) {
                 return 0;
             } else {
                 Vec3 v;
-                Vec3 tilt;
                 Vec3 q;
+                Vec3 tilt;
                 float speed;
                 float spread;
                 float angle;
