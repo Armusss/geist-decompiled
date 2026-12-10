@@ -348,7 +348,8 @@ struct Msg415 {
 };
 
 // A mine goes off: the blast spline, the sound/effect, then the mine actor is removed.
-inline void MineExplode(Actor* a) {
+inline void MineExplode(void* p) {
+    Actor* a = (Actor*)p;
     Msg415 m;
     Msg400 q;
     MineSlot* slot = (MineSlot*)a->animFlagA4;
@@ -550,9 +551,7 @@ void MineSetFlagByOwner(int owner, int on) {
 }
 
 void MineDetonate(void* p) {
-    Actor* a = (Actor*)p;
-
-    MineExplode(a);
+    MineExplode(p);
 }
 
 int MineHitFilter(u32* ignore, u32 target);

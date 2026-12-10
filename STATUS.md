@@ -392,6 +392,32 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   (outer ctr loop of 2, inner 32 stores unrolled, `addi r3,r3,0x80`); ours flattens to 64 stores (i-outer) or does not unroll (j-outer, row pointer, do-while,
   inline bank helper), 37-67 diffs. fn_801E3738/3BBC/3EA4/3F5C and the Corona drafts were not reached.
 
+- 2026-12-10 sonnet-3 p9 (write unwritten functions; nothing flipped, no data splits added):
+  u_801B829C: the real-array form for `info + 0x80` / `info + 0x30` (struct fields `float rate[20]` at 0x30, `int texture[20]` at 0x80, pad to 0xDC; also texture[1],
+  [21], [100], and a local `OverlayInfo* info`) does NOT match: CW emits `addi r,128; lwzx` / `addi r,48; lfsx` where retail has `add r,r5,r4; lwz 128(r)` / `lfs 48(r)`;
+  only the `(char*)info + 0x80` cast form gives retail's, so the casts stay (OverlayInit/OverlayMsg match 6/7 only with them). OverlayTick 145 -> 135: QueryGet as
+  `void QueryGet(int* out, ...)` + `int seen; QueryGet(&seen, ...); if (seen == 0)` fixes the String/result register swap (r31/r30). Left: case 3's
+  `if (SendMsg()==0 || (host = m.actor)==0) state = 4; else BODY` is laid out by retail as `beq THEN; ...; beq THEN; b BODY; THEN:` (ours `bne BODY` inverted last test);
+  all one-instruction shifts after it make up the rest. Tried: `!a || !(h=..)`, `!(a != 0 && b != 0)`, `||0`, comma, else-if chain (139), THEN after body (B, 131), early `break`.
+  u_8022BA30 (MCG gun effect, sibling of GunWithGrenade): McgReset, McgUpdate, McgQuery, McgDestroy MATCH (renamed fn_8022BA30/BAA8/BCB8/CC64 and fn_8022BF94 ->
+  McgReset__FP9EffectObj, McgUpdate__FP9EffectObjf, McgQuery__FP9EffectObji, McgDestroy__FP9EffectObj, McgMsg__FP9EffectObjiiPvf); McgCreate already matched, so
+  5/6. McgMsg (0xCD0) written, 18 diffs, all register numbers match: the message data is a `GunShot**` (first word deref'd for memcpy/hit), McgShotInfo is 0x24 bytes,
+  case F829DB93 needs `int ret = 1` at case scope with a fall-out `return ret`, `hit = *data` before `g->unk20 = 1` in the two hit-fx cases, `short model; short tex;`
+  declaration order for the 141109BD ids. Left: (1) the three `fn_8015A4AC(f1,f2,dst,&shot,0,0,0)` calls: retail loads dst (r3) BEFORE the float args (f2/f1) in 42E50A3D/24725EAA
+  and after f1 in 96224FCC/315A1A7F's neighbours; ours always loads f1/f2 first (u32 dst param, void* dst: same); (2) stack slot of F829DB93's `int pos[3]`: retail 0x2c
+  (between the 8FDD and 24725EAA ones), ours 0x44 (reverse source order puts it between 42E50A3D and 315A1A7F); permuting its sibling locals / hoisting it does not move it.
+  Data splits NOT needed yet (needs .sdata 0x804D3470 bar colours, which is not in this unit's range: `lbl_804D3470` extern), unit not flipped.
+  u_8012C5A0: fn_8012E11C (slot constructor, 1016 bytes) MATCHES EXACTLY with the asm VecNormalize from vecnorm.h (verified in a scratch edit); committed with the C stand-in
+  because the unit is not fully matching (stand-in: 253 diffs, prologue saves f31 only). fn_8012DC68 (the mine's contact callback, passed to fn_8001F928 by the update) written,
+  35 diffs, all stack slots: frame is 0x120 vs retail 0x160; retail reserves ~0x40 more bytes (0x30 at 0xE0 plus 12 at 0x140), exactly one more MineStick inline expansion's
+  locals (data 0x30 + offset[3] 12 + msg 8), i.e. a third expansion that was optimised away, which I could not reproduce without dead code. Structure that matched: q.actor is
+  re-read from the stack (no local for the toucher), `slot->f10 = slot->f10 == -1 ? q.ownerId : slot->f10`, MineTypeRec.id is u32 (cmplw), the 0x415 message is 0x10 bytes.
+  fn_8012D2A8 (the type's message handler) written, 284 diffs: all after one missing instruction; retail has `mr r30,r29` (a copy of the actor for the inlined MineExplode)
+  where ours merges the inline parameter (tried Actor*/void* params, local copy). MineDetonate is now `inline MineExplode(void*)` + a wrapper so D2A8 can inline it (retail does
+  inline it in fn_8012CB60 x2 and fn_8012D2A8 and keeps a standalone copy at 0x8012D914); that regressed MineDetonate itself from 6 to 18 diffs (retail standalone has
+  slot r30 / a r31, the inline has slot r31 / a r30: the two are different source shapes). fn_8012CB60 (update, 1864 bytes) NOT written (time). u_801E47D0 fn_801E4BBC NOT written
+  (time; 835 instructions, 16 FPRs).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
