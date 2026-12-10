@@ -7,6 +7,7 @@
 // Names are descriptive guesses; unmatched against retail unless noted.
 
 #include <dolphin/types.h>
+#include <dolphin/gx.h>
 #include "game/types.h"
 #include "game/bufarray.h"
 #include "game/msg.h"
@@ -16,7 +17,15 @@ void ActorGetMatrix(Mtx34* m, Actor* a);
 void ActorFn800231A8(Actor* a);
 void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
 void DeferAdd(int priority, Vec3* pos, void (*draw)(void*), void* arg);
+void GfxSetVtxDesc(int desc);
+void GfxSetMaterial(void* material);
+void GfxSetCullMode(int mode);
+void CubeTevSetupWarp(u32 phase);
 extern "C" {
+void fn_80009324(Mtx34* view, int mode);
+int fn_80010448(int tex, int mode);
+void fn_80010330(int tex, int mode);
+float fn_800A1394(float deg);
 int SendMsg(int to, int msg, void* data);
 int rand();
 void fn_800A025C(float* v, Mtx34* m, int row);
@@ -60,11 +69,12 @@ extern WordList* lbl_804D5230;
 extern int lbl_804D523C;
 extern u32 lbl_804D5238;
 extern int lbl_804D5234;
+extern int lbl_804D32A0;
+extern int lbl_804D32A4;
 extern Vec3 lbl_80348F08;
 extern float lbl_804D8E30;
 
 //@@801E3714
-extern int lbl_804D32A4;
 
 extern "C" void fn_801E3714(float t);
 void fn_801E3714(float t) {
@@ -201,7 +211,7 @@ void fn_801E3E14(void) {
 //@@end
 // The effect's message callback: when the owner reports it is shown (message 0x41E reply non-zero), queues the
 // deferred draw fn_801E3F5C at the effect's position.
-extern "C" void fn_801E3F5C(void* arg);
+extern "C" void fn_801E3F5C(Particle* p);
 
 int fn_801E3EA4(int msg, Particle** pp) {
     Particle* p = *pp;
@@ -214,15 +224,99 @@ int fn_801E3EA4(int msg, Particle** pp) {
         *(int*)&q.result = 1;
         SendMsg(p->owner, 0x41E, &q);
         if (*(int*)&q.result != 0) {
-            DeferAdd(lbl_804D5234, &p->pos, fn_801E3F5C, p);
+            DeferAdd(lbl_804D5234, &p->pos, (void (*)(void*))fn_801E3F5C, p);
         }
         break;
     }
     }
     return 0;
 }
-// TODO (not drafted yet, 0x510 bytes at 0x801E3F5C)
-// fn_801E3F5C
+// One point of a spark's curved path, `x` along the spark's direction (cubic in the two horizontal axes).
+static inline void SparkPoint(const Spark* s, float x) {
+    GXPosition3f32(48.0f * s->dir.x + 512.0f * (s->dir.x * (x * (x * x))),
+                   48.0f * s->dir.y + 512.0f * (s->dir.y * x),
+                   48.0f * s->dir.z + 512.0f * (s->dir.z * (x * (x * x))));
+}
+
+// Deferred draw of the effect: every spark is a line strip that grows out of the origin while its life is below 1
+// and a two-vertex streak that shrinks while it is between 1 and 2; then a quad on the ground.
+void fn_801E3F5C(Particle* p) {
+    int i;
+    int j;
+
+    p->flags |= 1;
+    fn_80009324(&p->view, 0);
+    GXEnableTexOffsets(GX_TEXCOORD0, GX_TRUE, GX_FALSE);
+    GXSetLineWidth(0x30, GX_TO_ONE);
+    GfxSetVtxDesc(2);
+    GfxSetMaterial(0);
+    GXSetAlphaUpdate(GX_TRUE);
+    GXSetColorUpdate(GX_TRUE);
+    switch (fn_80010448(lbl_804D32A0, 1)) {
+    case 2:
+        fn_80010330(lbl_804D32A0, 1);
+        break;
+    case 0:
+    case 8:
+        fn_80010448(-3, 1);
+        break;
+    }
+    GfxSetCullMode(0);
+    for (i = 0; i < 64; i++) {
+        Spark* s = &p->sparks[i];
+
+        if (s->life < 1.0f) {
+            float f = fn_800A1394(90.0f * s->life);
+            float end = f * 0.95f;
+            float start = 0.95f * (s->life * (f * s->life));
+            float step = (end - start) * 0.0625f;
+            float x;
+
+            GXBegin(GX_LINESTRIP, GX_VTXFMT2, 16);
+            x = start;
+            for (j = 0; j < 16; j++) {
+                SparkPoint(s, x);
+                GXColor4u8(90, 110, 195, lbl_804D32A4);
+                GXTexCoord2f32(1.0f, (float)j * 0.0625f);
+                GXTexCoord2f32(0.0f, 0.0f);
+                x += step;
+            }
+        } else if (s->life < 2.0f) {
+            float a = 1.0f - (s->life - 1.0f);
+            int alpha = (int)(a * (float)lbl_804D32A4);
+
+            GXBegin(GX_LINESTRIP, GX_VTXFMT2, 2);
+            SparkPoint(s, 1.0f - 0.025f * a);
+            GXColor4u8(90, 110, 195, alpha);
+            GXTexCoord2f32(1.0f, 0.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            SparkPoint(s, 1.0f - 0.05f * a);
+            GXColor4u8(90, 110, 195, alpha);
+            GXTexCoord2f32(1.0f, 1.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+        }
+    }
+    GXEnableTexOffsets(GX_TEXCOORD0, GX_FALSE, GX_FALSE);
+    CubeTevSetupWarp(lbl_804D5238);
+    GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT2, 4);
+    GXPosition3f32(-96.0f, 0.0f, -96.0f);
+    GXColor4u8(65, 90, 255, 255);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(96.0f, 0.0f, -96.0f);
+    GXColor4u8(65, 90, 255, 255);
+    GXTexCoord2f32(1.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(-96.0f, 0.0f, 96.0f);
+    GXColor4u8(65, 90, 255, 255);
+    GXTexCoord2f32(0.0f, 1.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(96.0f, 0.0f, 96.0f);
+    GXColor4u8(65, 90, 255, 255);
+    GXTexCoord2f32(1.0f, 1.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GfxSetCullMode(1);
+}
 // TODO (not drafted yet, 0x68 bytes at 0x801E446C)
 // fn_801E446C
 // 0x801E446C-0x801E45C4: BufferArray<Particle*>'s destructor, Commit, Append, GetAlignment and range loops
