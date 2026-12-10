@@ -4,7 +4,7 @@
 // Boundaries (2026-11-29, split from the old 0x80234AD8-0x8023824C unit):
 //   own .rodata pool "Out of coronas\n", "Corona.cpp" (0x8034A030); own .sdata2 pool 0x804D98F0-0x804D9920;
 //   own .data 0x803BDA78/0x803BDA8C, .bss 0x8049F460/0x804A0180, .sbss 0x804D5450-0x804D546C.
-//   The next file (0x80235388) reads none of these and shares lbl_803BDAA0 with the player-state code.
+//   The next file (0x80235388) reads none of these and shares gHostStateTable with the player-state code.
 // 2026-12-04 (Lead-approved): the file starts at 0x80234784, not 0x80234AD8. The async draw helpers
 //   0x80234784-0x80234AD8 (formerly u_80234784) work only on Corona's .bss (0x8049F460, 0x804A0180) and
 //   .sbss (0x804D5450-0x804D5468, 0x804D545C used only by them), and their .sdata2 0x804D98E0-0x804D98F0 sits
