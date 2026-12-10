@@ -81,7 +81,7 @@ void fn_801E3714(float t) {
     lbl_804D32A4 = (int)(255.0f * t);
 }
 //@@end
-int fn_801E3EA4(int msg, Particle** pp);
+extern "C" int fn_801E3EA4(int msg, Particle** pp);
 
 // Creates an effect for `owner` and returns its handle (-1 if out of memory).
 extern "C" int fn_801E3738(int owner, int unused, int arg);
