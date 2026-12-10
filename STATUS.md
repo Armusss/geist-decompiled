@@ -340,8 +340,9 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   mData/mLength/mStore/mOwned and a declared copy ctor; `const String& out = fn_800225C8(..)` binds the return slot),
   Actor +0x270 as a union with a FollowBlock overlay (entries[25]; no `mem` pointer local, index/entries read through `a`),
   `(float)a->vitals->max` signed (no unsigned cast), SetDamageReply takes `const float&` (constants loaded lazily).
-  u_800D14A8 ZoneActorSetup: MATCHES. Retail calls ZoneInit from it; `#pragma auto_inline off` placed only around ZoneInit's
-  definition (on again right after) keeps ZoneListInit inlined into ZoneInit. ZoneListInit itself (23 diffs: retail shares one
+  u_800D14A8 ZoneActorSetup (54 diffs): retail calls ZoneInit (0x800D1900) from it while ZoneInit has ZoneListInit inlined.
+  A `#pragma auto_inline off` right before ZoneInit's definition and `#pragma auto_inline on` after it makes it match, but the
+  audit's scan_fakes rejects `auto_inline on`, so it is NOT committed. ZoneListInit itself (23 diffs: retail shares one
   `li 0` between head/free stores and the loop offset) not fixed: declaration/for-init variants tried, none match.
   u_801920B8 (IMP MELEE effect): all six functions match (reset, update, query, msg, destroy, create). NOT flipped: needs data
   splits .rodata 0x80347247-0x80347258 ("IMP MELEE"), .data 0x803A8FA8-0x803A8FD8 (type descriptor lbl_803A8FA8, to be defined
