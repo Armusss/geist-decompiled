@@ -202,13 +202,6 @@ u32 AsHeavyQuery(EffectObj* obj, int msg) {
         if (fn_800F7D28(obj->emitter, def->id) != 0)
             return 0xC0BECF7E;
         return 0x11D2C025;
-    case 0xF829DB93:
-    case 0x42E50A3D:
-        if (fn_800F7D28(g->emitter, def->id2) != 0)
-            return 0x04A3E183;
-        if (fn_800F7D28(obj->emitter, def->id2) != 0)
-            return 0xC0BECF7E;
-        return 0x11D2C025;
     case 0x0D19E338:
         if (g->state == 1)
             return 0x04A3E183;
@@ -218,6 +211,13 @@ u32 AsHeavyQuery(EffectObj* obj, int msg) {
             return 0x4848CA1E;
         if (fn_800F7D28(obj->emitter, def->id) != 0)
             return 0x04A3E183;
+        return 0x11D2C025;
+    case 0xF829DB93:
+    case 0x42E50A3D:
+        if (fn_800F7D28(g->emitter, def->id2) != 0)
+            return 0x04A3E183;
+        if (fn_800F7D28(obj->emitter, def->id2) != 0)
+            return 0xC0BECF7E;
         return 0x11D2C025;
     case 0x9791AF51:
         if (g->state == 2)
@@ -243,6 +243,10 @@ int AsHeavyMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
     int busy = Fn80175D60(arg);
     MsgResult q1;
     MsgResult q2;
+    int posA[3];
+    int posB[3];
+    int posC[3];
+    int posD[3];
 
     switch (msg) {
     case 0x0020EE36:
@@ -298,30 +302,25 @@ int AsHeavyMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
             g->timer1 = 0.0f;
         }
         return 1;
-    case 0x96224FCC: {
-        int pos[3];
-
+    case 0x96224FCC:
         if (g->state != 1) {
             g->state = 1;
         }
         memcpy(&g->shot, data, sizeof(g->shot));
         g->arg = arg;
-        pos[0] = g->shot.x;
-        pos[1] = g->shot.y;
-        pos[2] = g->shot.z;
-        g->fx = fn_8016F120(def->fx, pos);
+        posA[0] = g->shot.x;
+        posA[1] = g->shot.y;
+        posA[2] = g->shot.z;
+        g->fx = fn_8016F120(def->fx, posA);
         return 1;
-    }
     case 0x315A1A7F:
         memcpy(&g->shot, data, sizeof(g->shot));
         g->arg = arg;
         if (g->fx != -1) {
-            int pos[3];
-
-            pos[0] = g->shot.x;
-            pos[1] = g->shot.y;
-            pos[2] = g->shot.z;
-            fn_8016EDD8(g->fx, pos);
+            posB[0] = g->shot.x;
+            posB[1] = g->shot.y;
+            posB[2] = g->shot.z;
+            fn_8016EDD8(g->fx, posB);
         }
         return 1;
     case 0x0D19E338:
@@ -399,30 +398,25 @@ int AsHeavyMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
             g->timer2 = 0.0f;
         }
         return 1;
-    case 0x42E50A3D: {
-        int pos[3];
-
+    case 0x42E50A3D:
         if (g->state != 2) {
             g->state = 2;
         }
         memcpy(&g->shot, data, sizeof(g->shot));
         g->arg = arg;
-        pos[0] = g->shot.x;
-        pos[1] = g->shot.y;
-        pos[2] = g->shot.z;
-        g->fx = fn_8016F120(def->fx2, pos);
+        posC[0] = g->shot.x;
+        posC[1] = g->shot.y;
+        posC[2] = g->shot.z;
+        g->fx = fn_8016F120(def->fx2, posC);
         return 1;
-    }
     case 0x24725EAA:
         memcpy(&g->shot, data, sizeof(g->shot));
         g->arg = arg;
         if (g->fx != -1) {
-            int pos[3];
-
-            pos[0] = g->shot.x;
-            pos[1] = g->shot.y;
-            pos[2] = g->shot.z;
-            fn_8016EDD8(g->fx, pos);
+            posD[0] = g->shot.x;
+            posD[1] = g->shot.y;
+            posD[2] = g->shot.z;
+            fn_8016EDD8(g->fx, posD);
         }
         return 1;
     case 0x9791AF51:
@@ -461,33 +455,35 @@ int AsHeavyMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
     }
     case 0x8FDD7599: {
         int pos[3];
-        float* p;
+        AsHeavyHit* hit = (AsHeavyHit*)data;
+        void* fx;
 
         g->busy = 1;
-        p = &((AsHeavyHit*)data)->x;
-        if (p) {
-            pos[0] = p[0];
-            pos[1] = p[1];
-            pos[2] = p[2];
-            fn_8016F118(fn_8016F120(def->fxA, pos), 0, 100000);
+        fx = def->fxA;
+        if (&hit->x) {
+            pos[0] = hit->x;
+            pos[1] = hit->y;
+            pos[2] = hit->z;
+            fn_8016F118(fn_8016F120(fx, pos), 0, 100000);
         } else {
-            FxStart(def->fxA, 0, 0);
+            FxStart(fx, 0, 0);
         }
         return 1;
     }
     case 0xBC78F550: {
         int pos[3];
-        float* p;
+        AsHeavyHit* hit = (AsHeavyHit*)data;
+        void* fx;
 
         g->busy = 1;
-        p = &((AsHeavyHit*)data)->x;
-        if (p) {
-            pos[0] = p[0];
-            pos[1] = p[1];
-            pos[2] = p[2];
-            fn_8016F118(fn_8016F120(def->fxB, pos), 0, 100000);
+        fx = def->fxB;
+        if (&hit->x) {
+            pos[0] = hit->x;
+            pos[1] = hit->y;
+            pos[2] = hit->z;
+            fn_8016F118(fn_8016F120(fx, pos), 0, 100000);
         } else {
-            FxStart(def->fxB, 0, 0);
+            FxStart(fx, 0, 0);
         }
         return 1;
     }
