@@ -1,6 +1,7 @@
-// u_8017F9C0.cpp (0x8017F9C0-0x80180868), split from u_8017D794: the "Hydragun" effect type.
-// Descriptor 0x803A8538 (name "Hydragun", own action-name copy at rodata 0x80346F98) lists HydragunReset..HydragunCreate;
-// fn_80180868 after it belongs to behaviour 0x803A8568. sdata2 0x804D8298-0x804D82B0. Names are descriptive guesses.
+// u_8017F9C0.cpp (0x8017F9C0-0x80180868): the "Hydragun" effect type (two beam modes; state 1 uses ammo id 1, state 2 id 2).
+// Descriptor gHydragunType (0x803A8538) lists HydragunReset..HydragunCreate (callbacks in reverse descriptor order);
+// fn_80180868 after it belongs to behaviour 0x803A8568. Own .rodata 0x80346F98 (action-name table + "Hydragun"),
+// own .sdata2 0x804D8298-0x804D82B0. Names are descriptive guesses.
 
 #include <dolphin/types.h>
 #include <string.h>
@@ -36,6 +37,11 @@ void ModelLoadIds(short* ids, int count);
 void ModelFreeIds(short* ids, int count);
 struct Player;
 void PlayerAnimOffUpdate(Player* p, float dt);
+
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
 
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
@@ -130,7 +136,17 @@ struct HydragunShotInfo {
 inline float Max(float a, float b) { return a > b ? a : b; }
 inline float Min(float a, float b) { return a < b ? a : b; }
 
-extern EffectType lbl_803A8538;  // the "Hydragun" type descriptor
+void HydragunReset(EffectObj* obj);
+void HydragunUpdate(EffectObj* obj, float dt);
+u32 HydragunQuery(EffectObj* obj, int msg);
+int HydragunMsg(EffectObj* obj, int msg, int arg, void* data, float dt);
+void HydragunDestroy(EffectObj* obj);
+void* HydragunCreate(int a, int id);
+
+EffectType gHydragunType = {
+    "Hydragun", 0, {0, 0, 0}, HydragunCreate, HydragunDestroy, HydragunMsg, HydragunQuery,
+    HydragunUpdate, HydragunReset, 0,
+};
 
 void HydragunReset(EffectObj* obj) {
     Hydragun* g = (Hydragun*)obj->data;
@@ -443,7 +459,7 @@ void HydragunDestroy(EffectObj* obj) {
 }
 
 void* HydragunCreate(int a, int id) {
-    EffectType* type = &lbl_803A8538;
+    EffectType* type = &gHydragunType;
     Hydragun* g;
 
     EffectTypeHash(type);
