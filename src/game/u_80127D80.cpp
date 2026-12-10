@@ -49,18 +49,20 @@ struct KeyOptions {
     int unk60;               // 0x60
 };
 
-// The 0x54-byte limit block at 0x8045E768; only +0x04 (float) and +0x0c (count) are used.
+// The 0x54-byte block at 0x8045E768 (SplineState in u_80100EB0.cpp): `maxKeys` actor ids in `entries`.
 struct KeyLimits {
     char pad00[4];           // 0x00
     float unk04;             // 0x04
     char pad08[4];           // 0x08
     int maxKeys;             // 0x0c
-    char pad10[0x44];        // 0x10
+    int entries[16];         // 0x10
+    int unk50;               // 0x50
 };
 
 extern "C" KeyOptions lbl_8039F6B0;      // 0x8039F6B0
 extern "C" KeyLimits lbl_8045E768;       // 0x8045E768
 extern "C" int lbl_804D2E38;             // 0x804D2E38
+extern "C" KeyOptions lbl_8039F714;      // 0x8039F714: copy of the option block
 
 // One get/set request of the settings dispatcher: `id` names the option, `value` carries
 // the number (an int, or a float for the camera-distance option).
@@ -369,15 +371,183 @@ extern "C" int fn_80127274(int mode, SettingMsg* msg) {
 extern "C" void fn_80127D7C() {
 }
 
-// TODO (not drafted yet, 0x590 bytes at 0x80127D80): game logic
-
-// TODO (not drafted yet, 0x620 bytes at 0x80128310): game logic
 extern "C" void fn_80128310();
+int BotQuerySet(int target, u32 hash, int value);
+extern "C" int fn_800FD3EC(void);                                   // 0x800FD3EC
+extern "C" u32 lbl_8039F778[4];         // 0x8039F778: the four preset game-mode hashes
+extern "C" int lbl_804D4CE0;            // 0x804D4CE0: index of the active preset mode
 
-int BotQuerySet(int target, u32 hash, int value) {
+// Message 0xC00: show/hide (`visible` at +4).
+struct ShowMsg {
+    int unk0;                // 0x0
+    int visible;             // 0x4
+    int unk8;                // 0x8
+    int unkC;                // 0xc
+};
+
+// Message 0x41A reply: the linked actor id at +4.
+struct LinkMsg {
+    int unk0;                // 0x0
+    int link;                // 0x4
+};
+
+// Keyed 0x41D set with an integer argument (the body of BotQuerySet).
+static inline int QuerySet(int target, u32 hash, int value) {
     QueryMsg m;
     m.hash = hash;
     *(int*)&m.result = value;
     m.unk8 = 0;
     return SendMsg(target, 0x41D, &m);
+}
+
+// Option-changed handler: pushes the new value of option `id` to the actors that use it.
+extern "C" void fn_80127D80(int id) {
+    switch (id) {
+    case 0xA8F9C0EE:
+        lbl_8045E768.unk04 = 1000.0f * lbl_8039F6B0.unk08;
+        break;
+    case 0x02D7303A: {
+        ShowMsg show;
+        LinkMsg link;
+        int i;
+
+        for (i = 0; i < lbl_8039F6B0.unk48; i++) {
+            show.visible = 1;
+            SendMsg(lbl_8045E768.entries[i], 0xC00, &show);
+            show.visible = lbl_8039F6B0.unk18;
+            SendMsg(lbl_8045E768.entries[i], 0x41A, &link);
+            SendMsg(link.link, 0xC00, &show);
+        }
+        show.visible = 0;
+        for (; i < lbl_8045E768.maxKeys; i++) {
+            SendMsg(lbl_8045E768.entries[i], 0xC00, &show);
+            SendMsg(lbl_8045E768.entries[i], 0x41A, &link);
+            SendMsg(link.link, 0xC00, &show);
+        }
+        break;
+    }
+    case 0x9C3599CE: {
+        ShowMsg show;
+        LinkMsg link;
+        int i;
+
+        show.visible = lbl_8039F6B0.unk18;
+        SendMsg(lbl_8045E768.unk50, 0xC00, &show);
+        for (i = 0; i < lbl_8039F6B0.unk48; i++) {
+            SendMsg(lbl_8045E768.entries[i], 0x41A, &link);
+            SendMsg(link.link, 0xC00, &show);
+        }
+        break;
+    }
+    case 0x31809F6F:
+        fn_80128310();
+        return;
+    case 0xE982E1E0:
+        QuerySet(lbl_8045E768.entries[0], 0xE982E1E0, lbl_8039F6B0.unk4C);
+        break;
+    case 0xE90B5145:
+        QuerySet(lbl_8045E768.entries[0], 0xE90B5145, lbl_8039F6B0.unk50);
+        break;
+    case 0x78F28F77:
+        QuerySet(lbl_8045E768.entries[0], 0x78F28F77, lbl_8039F6B0.unk54);
+        break;
+    case 0xF0FB92DF:
+        QuerySet(lbl_8045E768.entries[0], 0xF0FB92DF, lbl_8039F6B0.unk58);
+        break;
+    case 0x0B55C799:
+        QuerySet(lbl_8045E768.unk50, 0x0B55C799, lbl_8039F6B0.unk5C);
+        break;
+    }
+    if (lbl_804D2E38 == 0x77297F71) {
+        lbl_8039F714 = lbl_8039F6B0;
+    }
+}
+
+// Game-mode change: remember which of the four preset modes is active, then load the mode's
+// option preset into the bot settings (custom mode 0x77297F71 restores the saved option block).
+extern "C" void fn_80128310() {
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        if (lbl_804D2E38 == lbl_8039F778[i]) {
+            lbl_804D4CE0 = i;
+            break;
+        }
+    }
+    switch (lbl_804D2E38) {
+    case 0x77297F71:
+        BotQuerySet(0x4B000000, 0xE905AA02, lbl_8039F714.unk00);
+        BotQuerySet(0x4B000000, 0xA887EF89, lbl_8039F714.unk04);
+        BotQuerySet(0x4B000000, 0xBDEDC248, lbl_8039F714.unk14);
+        BotQuerySet(0x4B000000, 0xFBFD67C2, lbl_8039F714.unk10);
+        BotQuerySet(0x4B000000, 0x6E9F5FB8, lbl_8039F714.unk0C);
+        BotQuerySet(0x4B000000, 0xC291B32D, lbl_8039F714.unk1C);
+        BotQuerySet(0x4B000000, 0x9C3599CE, lbl_8039F714.unk18);
+        BotQuerySet(0x4B000000, 0x0E1CEE7E, lbl_8039F714.unk20);
+        BotQuerySet(0x4B000000, 0xA267AD6C, fn_800FD3EC());
+        BotQuerySet(0x4B000000, 0xE90B5145, lbl_8039F714.unk50);
+        BotQuerySet(0x4B000000, 0xF90653CA, lbl_8039F714.unk24);
+        BotQuerySet(0x4B000000, 0xC18DF518, lbl_8039F714.unk28);
+        BotQuerySet(0x4B000000, 0x001512C7, lbl_8039F714.unk2C);
+        BotQuerySet(0x4B000000, 0x2D88B734, 1);
+        BotQuerySet(0x4B000000, 0xC355E8EE, lbl_8039F714.unk3C);
+        BotQuerySet(0x4B000000, 0x896F8C7F, 0);
+        BotQuerySet(0x4B000000, 0xE2A324C4, 0);
+        break;
+    case 0xC00D5BD1:
+        BotQuerySet(0x4B000000, 0xE905AA02, 15);
+        BotQuerySet(0x4B000000, 0xA887EF89, 1);
+        BotQuerySet(0x4B000000, 0xBDEDC248, 0);
+        BotQuerySet(0x4B000000, 0xFBFD67C2, 1);
+        BotQuerySet(0x4B000000, 0x6E9F5FB8, 0);
+        BotQuerySet(0x4B000000, 0xC291B32D, 0);
+        BotQuerySet(0x4B000000, 0x9C3599CE, 1);
+        BotQuerySet(0x4B000000, 0x0E1CEE7E, 1);
+        BotQuerySet(0x4B000000, 0xE90B5145, 1);
+        BotQuerySet(0x4B000000, 0xC18DF518, -1);
+        BotQuerySet(0x4B000000, 0x001512C7, 1);
+        BotQuerySet(0x4B000000, 0x2D88B734, 1);
+        BotQuerySet(0x4B000000, 0xC355E8EE, 1);
+        BotQuerySet(0x4B000000, 0x896F8C7F, 0);
+        BotQuerySet(0x4B000000, 0xE2A324C4, 0);
+        break;
+    case 0xF34BFDA9:
+        BotQuerySet(0x4B000000, 0xE905AA02, 15);
+        BotQuerySet(0x4B000000, 0xA887EF89, 1);
+        BotQuerySet(0x4B000000, 0xBDEDC248, 0);
+        BotQuerySet(0x4B000000, 0xFBFD67C2, 1);
+        BotQuerySet(0x4B000000, 0x6E9F5FB8, 1);
+        BotQuerySet(0x4B000000, 0xC291B32D, 0);
+        BotQuerySet(0x4B000000, 0x9C3599CE, 0);
+        BotQuerySet(0x4B000000, 0x0E1CEE7E, 1);
+        BotQuerySet(0x4B000000, 0xE90B5145, 0);
+        BotQuerySet(0x4B000000, 0xC18DF518, -1);
+        BotQuerySet(0x4B000000, 0x001512C7, 1);
+        BotQuerySet(0x4B000000, 0x2D88B734, 1);
+        BotQuerySet(0x4B000000, 0xC355E8EE, 1);
+        BotQuerySet(0x4B000000, 0x896F8C7F, 0);
+        BotQuerySet(0x4B000000, 0xE2A324C4, 0);
+        break;
+    case 0xBE3C4734:
+        BotQuerySet(0x4B000000, 0xE905AA02, 15);
+        BotQuerySet(0x4B000000, 0xA887EF89, 1);
+        BotQuerySet(0x4B000000, 0xBDEDC248, 0);
+        BotQuerySet(0x4B000000, 0xFBFD67C2, 1);
+        BotQuerySet(0x4B000000, 0x6E9F5FB8, 0);
+        BotQuerySet(0x4B000000, 0xC291B32D, 0);
+        BotQuerySet(0x4B000000, 0x9C3599CE, 1);
+        BotQuerySet(0x4B000000, 0x0E1CEE7E, 1);
+        BotQuerySet(0x4B000000, 0xE90B5145, 0);
+        BotQuerySet(0x4B000000, 0xC18DF518, -1);
+        BotQuerySet(0x4B000000, 0x001512C7, 1);
+        BotQuerySet(0x4B000000, 0x2D88B734, 1);
+        BotQuerySet(0x4B000000, 0xC355E8EE, 1);
+        BotQuerySet(0x4B000000, 0x896F8C7F, 0);
+        BotQuerySet(0x4B000000, 0xE2A324C4, 0);
+        break;
+    }
+}
+
+int BotQuerySet(int target, u32 hash, int value) {
+    return QuerySet(target, hash, value);
 }
