@@ -39,7 +39,8 @@ struct Player {
     int model;            // 0x58
     u8 pad5C[0x1C];
     int unk78;            // 0x78
-    u8 pad7C[0x10];
+    void* unk7C;          // 0x7C
+    u8 pad80[0xC];
     void* animDone;       // 0x8C
     u8 pad90[0x8];
     int anim;             // 0x98
@@ -60,7 +61,7 @@ struct Player {
     u8 pad24C[0xC8];
     int unk314;           // 0x314
     int unk318;           // 0x318
-    u32 flags31C;         // 0x31C
+    int unk31C;           // 0x31C
     u8 pad320[0x8];
     int unk328;           // 0x328
     u8 pad32C[0x60];
@@ -143,6 +144,7 @@ void fn_80050EB0(Player* p);
 int fn_802A1D04();
 void fn_8004C9C8(Player* p);
 void fn_80073E80(Player* p);
+void fn_8008E824(void* p, int arg);
 int rand();
 void fn_80155A84(void* a, int b, int c);
 int fn_800498D0(Player* p);
@@ -169,9 +171,32 @@ inline void QueryNameOut(int* out, int target, unsigned long hash) {
     *out = *(int*)&q.result;
 }
 
+// The same query when only the call matters.
+inline int QueryName(int target, unsigned long hash) {
+    QueryMsg q;
+
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    SendMsg(target, 0x41E, &q);
+    return *(int*)&q.result;
+}
+
 // Address of one entry of a state's animation-hash row.
 inline u32* StateAnimEntry(u32* anims, int variant) {
     return &anims[variant];
+}
+
+// The "leave to the weapon-select state" check of the host states: the zoom update while the zoom flag is set,
+// otherwise a re-entry of the weapon-select state once the host asks for it and the player is free.
+inline void PlayerHostLeaveCheck(Player* p) {
+    if ((p->unk31C & 1) && fn_802A1D04()) {
+        fn_8004C9C8(p);
+    } else if ((p->unk328 & 1) && PlayerInHost((Actor*)p)) {
+        if (!(p->flags7B4 & 0x40000) && !(p->flags7B4 & 0x80000)) {
+            fn_80073E80(p);
+        }
+    }
 }
 
 // The linked host's animation set and whether it is in condition 11 (only for a host of kind 0x13).
@@ -261,13 +286,7 @@ void fn_802355CC(Player* p, float dt) {
         PlayerSetValue4(&p->state, 1);
     }
     PlayerInHost((Actor*)p);
-    if ((p->flags31C & 1) && fn_802A1D04()) {
-        fn_8004C9C8(p);
-    } else if ((p->unk328 & 1) && PlayerInHost((Actor*)p)) {
-        if (!(p->flags7B4 & 0x40000) && !(p->flags7B4 & 0x80000)) {
-            fn_80073E80(p);
-        }
-    }
+    PlayerHostLeaveCheck(p);
 }
 
 // twin of u_80192AC4 fn_80192DD8
@@ -424,6 +443,69 @@ void fn_80235C38(Player* p) {
     p->anim2 = fn_800A1BC8(p->hosts[slot]->model, p->hosts[slot]->animSet2, lbl_803BDAA0[13].anims[index], bone << 1, 0);
     p->animDone2 = (void*)fn_80236D10;
     p->animLoop2 = 0x50;
+}
+
+// Per-frame update of the weapon-held idle state: keeps the view in sync with the larger view angle, drops back to
+// the weapon-select state on request and, while the host reports a weapon, reacts to the result of the action
+// lookup for the two weapon names.
+void fn_80235D48(Player* p, float dt) {
+    int nameB;
+    int nameA;
+
+    QueryName(p->handle, 0x2da8293c);
+    QueryName(p->handle, 0xdff3097a);
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(p, dt);
+    PlayerSelectCollisionUpdate(p, dt);
+    p->unk7D0 = 1;
+    {
+        float fovAbs;
+        float z = p->unk394;
+        float x = p->unk38C;
+
+        fovAbs = __fabsf(x) > __fabsf(z) ? __fabsf(x) : __fabsf(z);
+        if (0.0f != fovAbs) {
+            fn_8008E824(p->unk7C, 0);
+        }
+    }
+    if (0.0f == p->unk7D8) {
+        PlayerSetHeldSlotMode(p, 0);
+    } else if (p->unk678 & 0x80) {
+        p->unk678 &= ~0x80;
+        PlayerSetActionMode(p, 3);
+    } else {
+        PlayerSetValue4(&p->state, 3);
+        PlayerHostLeaveCheck(p);
+        QueryNameOut(&nameA, p->handle, 0x2da8293c);
+        QueryNameOut(&nameB, p->handle, 0xdff3097a);
+        if (p->unk31C >= 1) {
+            PlayerResetGunTimer(p);
+            switch (Fn800F7DEC(nameA, nameB, 0x20ee36, fn_800498D0(p), 0)) {
+            case 0x4a3e183:
+                fn_80048BA8(p, p->unk1D04, 1);
+                Fn800F7F5C(nameA, nameB, 0x20ee36, fn_800498D0(p), p->unk1D04, p->unk14FC);
+                break;
+            case -0x3f413082:
+                if (Fn800F7DEC(nameA, nameB, 0xe6b71bcc, fn_800498D0(p), 0) == 0x4a3e183) {
+                    PlayerSetHeldSlotMode(p, 10);
+                }
+                break;
+            case 0x11d2c025:
+                if (p->state == 5) {
+                    PlayerSetHeldSlotMode(p, 3);
+                }
+                break;
+            case 0x3da260f7:
+                if (p->state == 5) {
+                    PlayerSetHeldSlotMode(p, 3);
+                }
+                break;
+            }
+        } else if (p->state == 5) {
+            PlayerSetHeldSlotMode(p, 3);
+        }
+    }
 }
 
 // twin of u_80192AC4 fn_80194D84
