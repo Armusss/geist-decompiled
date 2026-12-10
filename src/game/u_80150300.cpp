@@ -5,6 +5,7 @@
 #include <math.h>
 #include "game/string.h"
 #include "game/msg.h"
+#include "game/types.h"
 
 typedef unsigned long u32;
 typedef unsigned char u8;
@@ -46,18 +47,45 @@ typedef int (*HostEnterFunc)(Actor* actor);
 typedef int (*HostCheckFunc)(Actor* actor, int next);
 typedef int (*HostUpdateFunc)(Actor* actor);
 
+// Root bone of a host's pose block (actor +0xF0): the animation's root motion.
+struct Bone {
+    char pad0[0x10];     // 0x00
+    float x, y, z;       // 0x10
+};
+
+// Host description (actor +0xC4).
+struct HostParams {
+    u32 id;              // 0x00
+    char pad04[4];       // 0x04
+    float tiltLimit;     // 0x08
+    char pad0C[0xB8];    // 0x0C
+    float turnRate;      // 0xC4
+};
+
 struct Actor {
-    char pad00[0x30];    // 0x00
+    char pad00[0x24];    // 0x00
+    int i24;             // 0x24 position (fixed point)
+    int i28;             // 0x28
+    int i2C;             // 0x2C
     int msgFn;           // 0x30
     char pad34[4];       // 0x34
     int i38;             // 0x38
-    char pad3C[0x88];    // 0x3C
+    char pad3C[4];       // 0x3C
+    int i40;             // 0x40
+    char pad44[0xC];     // 0x44
+    char obj50[0x34];    // 0x50
+    float f84;           // 0x84
+    float f88;           // 0x88
+    float f8C;           // 0x8C
+    char pad90[0x34];    // 0x90
     int iC4;             // 0xC4
     char padC8[4];       // 0xC8
     int iCC;             // 0xCC
-    char padD0[4];       // 0xD0
+    int iD0;             // 0xD0
     int iD4;             // 0xD4
-    char padD8[0x34];    // 0xD8
+    char padD8[0x18];    // 0xD8
+    char* bones;         // 0xF0
+    char padF4[0x18];    // 0xF4
     void (*fn10C)();     // 0x10C
     HostUpdateFunc fn110;// 0x110
     char pad114[4];      // 0x114
@@ -71,10 +99,13 @@ struct Actor {
     int i220;            // 0x220
     char pad224[0x1C];   // 0x224
     float pos[3];        // 0x240
-    char pad24C[0x20];   // 0x24C
+    Vec3 rot;            // 0x24C
+    char pad258[0x14];   // 0x258
     int i26C;            // 0x26C
     int i270;            // 0x270
-    char pad274[0x10];   // 0x274
+    char pad274[8];      // 0x274
+    float f27C;          // 0x27C
+    char pad280[4];      // 0x280
     float f284;          // 0x284
     int i288;            // 0x288
     char pad28C[0x364];  // 0x28C
@@ -143,7 +174,28 @@ struct HostEntry {
     Actor* trail;   // 0x04
 };
 
+// Message 0x420: list query; hash 0x381B348D asks for up to `max` actor ids, copied to `list`.
+struct ListMsg {
+    int unk00;      // 0x00
+    u32 hash;       // 0x04
+    int max;        // 0x08
+    int count;      // 0x0C
+    int* list;      // 0x10
+};
+
 // Mangled C++ callees.
+int ModelAnimate(int model, char* bones, int a);        // 0x8003AA9C
+void AnimApply(int anim, char* bones, int a, int count);// 0x8008F630
+void SplineQuatRotateRange(float t, float* bones, int from, int to, u32 id); // 0x801011B4
+void ModelSetMatrix(int model, Mtx34* m, char* bones);  // 0x8003A66C
+void ActorGetMatrix(Mtx34* m, Actor* a);                // 0x8009ED70
+void BoneGetMatrix(Mtx34* m, void* bone);               // 0x800A0EF0
+void MtxGetEuler(Vec3* rot, Mtx34* m);                  // 0x8009FB94
+void MtxSetEuler(Mtx34* m, Vec3* rot);                  // 0x8009FAC0
+void PlacementToMatrix(Mtx34* m, PlaceF* p);            // 0x8009EF04
+void EulerNormalize(Vec3* in, Vec3* out);               // 0x8016D55C
+void Vec3Set(Vec3* v, float x, float y, float z);       // 0x8016D67C
+int ModelBoneHitSphere(int a, int b, int c, int d, int e, int f); // 0x8001877C
 int HasCondition(void* conditions, int which);          // 0x800A7AC4
 void* VAlloc(int size);                                 // 0x8009DA68
 void VFree(void* p);                                    // 0x8009DA3C
@@ -163,7 +215,14 @@ int fn_80116E08(Actor* actor);                          // 0x80116E08
 int fn_80116DC4(Actor* actor);                          // 0x80116DC4
 void fn_800CB8BC(Actor* actor, int a, int b, int c);    // 0x800CB8BC
 int fn_8008EA9C(int a, int b);                          // 0x8008EA9C
-extern "C" void fn_80152990(Actor* actor);  // TODO (not drafted yet, 0xE58 bytes at 0x80152990)
+void fn_80152990(Actor* actor);                         // 0x80152990
+void* memset(void* dst, int c, unsigned long n);
+void fn_800913EC(int anim, float dt, Vec3* out);        // 0x800913EC
+void fn_800A0168(Mtx34* out, Mtx34* in);                // 0x800A0168
+void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);        // 0x800A0030
+void fn_8016D864(void* out, int handle);                // 0x8016D864
+int fn_8001F718(Actor* a, IVec3* ray, int mask, void* skip,
+                int (*filter)(int*, int*), int* out);   // 0x8001F718
 void fn_801537E8(Actor* actor, int arg);                // 0x801537E8
 void fn_80162610(Actor* actor, void* obj, u32 hash);    // 0x80162610
 int fn_8016325C(void* obj);                             // 0x8016325C
@@ -188,7 +247,6 @@ extern float lbl_804D2F10;
 extern HostEntry* lbl_803A5968[];
 extern int lbl_804D4E20;
 }
-struct Vec3;
 int ZoneClassifyDirection(void* self, Vec3* dir);
 int ConditionSetBit(void* cond, int bit, int set);
 int RangeResetFields(void* range);
@@ -1287,6 +1345,223 @@ int HostTypeEnter00(Actor* a) {
     fn_801537E8(a, -1);
     s->unk38 = 0;
     return 1;
+}
+
+// Turn step for this frame (as TurnRate2 in u_802BF114.cpp).
+static inline float TurnRate(Actor* a) {
+    return ((HostParams*)a->iC4)->turnRate * a->dt / 1000.0f;
+}
+
+// Keyed query with an integer reply (as in Credits.cpp).
+static inline int Query(int target, int msg, u32 hash) {
+    QueryMsg m;
+    m.hash = hash;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
+    SendMsg(target, msg, &m);
+    return *(int*)&m.result;
+}
+
+// Height of the ground under a host: first the actors the rules object lists (bone hit spheres),
+// then the world (fn_8001F718, which also reports the floor ids). -999999 when nothing is below.
+static inline float HostGroundHeight(Actor* a) {
+    HostState* s = a->state;
+    int ground[3];
+    IVec3 ray[2];
+    Msg400 info;
+    ListMsg list;
+    int ids[8];
+    Vec3 seg[2];
+    int i;
+    int n;
+    int* id;
+
+    memset(ground, 0, sizeof(ground));
+    ray[0].x = a->i24;
+    ray[0].y = a->i28;
+    ray[0].z = a->i2C;
+    ray[1] = ray[0];
+    ray[1].z -= 25000;
+    SendMsg(OwnerId(a), 0x400, &info);
+    list.hash = 0x381B348D;
+    list.max = 8;
+    list.list = ids;
+    list.count = 0;
+    SendMsg(0x4B000000, 0x420, &list);
+    n = list.count;
+    id = ids;
+    seg[0].x = ray[0].x;
+    seg[0].y = ray[0].y;
+    seg[0].z = ray[0].z;
+    seg[1].x = ray[1].x;
+    seg[1].y = ray[1].y;
+    seg[1].z = ray[1].z;
+    for (i = 0; i < n; i++) {
+        Mtx34 m;
+        char box[0x18];
+        Vec3 hit;
+        Vec3 normal;
+
+        SendMsg(*id, 0x400, &info);
+        ActorGetMatrix(&m, info.actor);
+        fn_8016D864(box, info.actor->i40);
+        if (ModelBoneHitSphere((int)&seg[0], (int)&seg[1], (int)box, (int)&m, (int)&hit, (int)&normal)) {
+            return hit.z;
+        }
+        id++;
+    }
+    if (fn_8001F718(a, ray, 0x4000000, a->obj50, fn_80153A64, ground)) {
+        s->unk2C = ground[1];
+        s->unk30 = ground[2];
+        return ground[0];
+    }
+    return -999999.0f;
+}
+
+// Per-frame motion of a possessed host: root motion, ground height and the model matrix.
+void fn_80152990(Actor* a) {
+    PlaceF place;
+    Mtx34 matrix;
+    Vec3 rot;
+    Vec3 delta;
+    HostState* s = a->state;
+
+    fn_800913EC(a->iD4, a->dt, &delta);
+    int anim = ModelAnimate(a->iCC, a->bones, 1);
+    AnimApply(a->iD4, a->bones, anim, a->iD0);
+    if (!HasCondition(&a->i270, 10) && !HasCondition(&a->i270, 9) && !HasCondition(&a->i270, 11)) {
+        int spine = ModelFindBone(a->iCC, AssetFind(0xF1754BF2, 0x922BF04E));
+        int neck = ModelFindBone(a->iCC, AssetFind(0xF1754BF2, 0x21C5E0));
+        SplineQuatRotateRange(a->rot.x * 0.5f, (float*)a->bones, spine, spine, ((HostParams*)a->iC4)->id);
+        SplineQuatRotateRange(a->rot.x * 1.75, (float*)a->bones, neck, neck, ((HostParams*)a->iC4)->id);
+    }
+    if (!HasCondition(&a->i270, 13) && !HasCondition(&a->i270, 12)) {
+        float x = a->rot.x;
+        float limit = ((HostParams*)a->iC4)->tiltLimit;
+        a->rot.x = x < -limit ? -limit : (x > limit ? limit : x);
+        float h = HostGroundHeight(a);
+        if (h != -999999.0f) {
+            float fall = a->f8C - s->f48 - 6000.0f * a->dt * 0.001f;
+            a->f8C = ((Bone*)a->bones)->z + (h > fall ? h : fall);
+            if (fall > h) {
+                a->i26C = 0;
+            }
+            s->f48 = ((Bone*)a->bones)->z;
+        }
+        a->i2C = (int)a->f8C;
+        Bone* bone = (Bone*)a->bones;
+        bone->x = 0.0f;
+        bone->y = 0.0f;
+        bone->z = 0.0f;
+        if (HasCondition(&a->i270, 0)) {
+            s->f3C += delta.x;
+            s->f40 += delta.y;
+            s->f44 += delta.z;
+            ActorGetMatrix(&matrix, a);
+            fn_800A0168(&matrix, &matrix);
+            fn_800A0030(&delta, &matrix, &delta);
+            a->pos[0] = delta.x;
+            a->pos[1] = delta.y;
+            a->pos[2] = delta.z;
+            a->pos[2] = 0.0f;
+            float scale = 1000.0f / a->dt;
+            a->pos[0] *= scale;
+            a->pos[1] *= scale;
+            a->pos[2] *= scale;
+        } else {
+            float turn = a->f284;
+            float tilt = a->f27C;
+            if (turn > 1.1920929e-07f) {
+                float rate = TurnRate(a);
+                a->rot.z += rate < turn ? rate : turn;
+            } else if (turn < -1.1920929e-07f) {
+                float rate = TurnRate(a);
+                a->rot.z += -rate > turn ? -rate : turn;
+            }
+            if (tilt > 1.1920929e-07f) {
+                float rate = TurnRate(a);
+                a->rot.x += rate < tilt ? rate : tilt;
+            } else if (tilt < -1.1920929e-07f) {
+                float rate = TurnRate(a);
+                a->rot.x += -rate > tilt ? -rate : tilt;
+            }
+        }
+        EulerNormalize(&a->rot, &a->rot);
+        int floor = Query(a->i38, 0x41E, 0x1C1A4CC9);
+        if (floor != 0 && floor != -1) {
+            ConditionSetBit(&a->i270, 0x2D, 0);
+        } else {
+            ConditionSetBit(&a->i270, 0x2D, 1);
+        }
+        Vec3Set(&rot, a->rot.z, 0.0f, 0.0f);
+        EulerNormalize(&rot, &rot);
+        MtxSetEuler((Mtx34*)&place, &rot);
+        place.pos.x = (float)a->i24;
+        place.pos.y = (float)a->i28;
+        place.pos.z = (float)a->i2C;
+        PlacementToMatrix((Mtx34*)a, &place);
+        ModelSetMatrix(a->iCC, (Mtx34*)&place, a->bones);
+    } else if (HasCondition(&a->i270, 12)) {
+        HostGroundHeight(a);
+        if (fn_8008EA9C(a->iD4, 0) != 0) {
+            if (HasCondition(&a->i270, 12)) {
+                BoneGetMatrix((Mtx34*)&place, a->bones);
+                MtxGetEuler(&a->rot, (Mtx34*)&place);
+                PlacementToMatrix((Mtx34*)a, &place);
+                Bone* bone = (Bone*)a->bones;
+                a->f84 = bone->x;
+                a->f88 = bone->y;
+                a->f8C = bone->z;
+                bone = (Bone*)a->bones;
+                a->i24 = (int)bone->x;
+                a->i28 = (int)bone->y;
+                a->i2C = (int)bone->z;
+            } else {
+                Vec3Set(&rot, a->rot.z, 0.0f, 0.0f);
+                EulerNormalize(&rot, &rot);
+                MtxSetEuler((Mtx34*)&place, &rot);
+                place.pos.x = (float)a->i24;
+                place.pos.y = (float)a->i28;
+                place.pos.z = (float)a->i2C;
+                PlacementToMatrix((Mtx34*)a, &place);
+            }
+        }
+        ModelSetMatrix(a->iCC, 0, a->bones);
+    } else {
+        float h = HostGroundHeight(a);
+        if (h != -999999.0f) {
+            float fall = a->f8C - s->f48 - 6000.0f * a->dt * 0.001f;
+            a->f8C = ((Bone*)a->bones)->z + (h > fall ? h : fall);
+            if (fall > h) {
+                a->i26C = 0;
+            }
+            s->f48 = ((Bone*)a->bones)->z;
+        }
+        a->i2C = (int)a->f8C;
+        Bone* bone = (Bone*)a->bones;
+        bone->x = 0.0f;
+        bone->y = 0.0f;
+        bone->z = 0.0f;
+        ActorGetMatrix(&matrix, a);
+        fn_800A0168(&matrix, &matrix);
+        fn_800A0030(&delta, &matrix, &delta);
+        a->pos[0] = delta.x;
+        a->pos[1] = delta.y;
+        a->pos[2] = delta.z;
+        a->pos[2] = 0.0f;
+        float scale = 1000.0f / a->dt;
+        a->pos[0] *= scale;
+        a->pos[1] *= scale;
+        a->pos[2] *= scale;
+        Vec3Set(&rot, a->rot.z, 0.0f, 0.0f);
+        EulerNormalize(&rot, &rot);
+        MtxSetEuler((Mtx34*)&place, &rot);
+        place.pos.x = (float)a->i24;
+        place.pos.y = (float)a->i28;
+        place.pos.z = (float)a->i2C;
+        PlacementToMatrix((Mtx34*)a, &place);
+        ModelSetMatrix(a->iCC, (Mtx34*)&place, a->bones);
+    }
 }
 
 // Enter a host-type state: allocate the type's action id and prime the state block.
