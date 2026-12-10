@@ -153,7 +153,7 @@ int HandleToPlayer(int handle);
 int PlayerTeam(int player);
 void MtxSetEuler(Mtx34* m, Vec3* rot);                          // 0x8009FAC0
 void PlacementToMatrix(Mtx34* m, PlaceF* p);                    // 0x8009EF04
-int ClockEmitParticlePageFromInts(int* a, int* b, u8 type);     // 0x802899B8
+int ClockEmitParticlePageFromInts(int* a, int* b, u8 type, void* owner); // 0x802899B8
 
 extern "C" {
 int SendMsg(int to, int msg, void* data);
@@ -434,12 +434,12 @@ int fn_80181DDC(BehKind* kind, Projectile* p, float dt) {
     p->place.pos.z = ctx.hit->pos.z;
     if (hit.obj == 0) {
         if ((int)((u32)p->id >> 24) == 2 && !fn_80049940()) {
-            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface);
+            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface, p);
             if (!(p->state & 1)) {
                 fn_80184704(&hit.pos, &hit.normal, hit.surface, p);
             }
         } else {
-            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface);
+            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface, p);
         }
         if (!(p->state & 4)) {
             fn_80184194(hit.material, &hit.pos, lbl_804D3018);
@@ -632,12 +632,12 @@ int fn_80182BB0(BehKind* kind, Projectile* p) {
     p->place.pos.z = ctx.hit->pos.z;
     if (hit.obj == 0) {
         if ((int)((u32)p->id >> 24) == 2 && !fn_80049940()) {
-            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface);
+            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface, p);
             if (!(p->state & 1)) {
                 fn_80184704(&hit.pos, &hit.normal, hit.surface, p);
             }
         } else {
-            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface);
+            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface, p);
         }
         if (!(p->state & 4)) {
             fn_80184194(hit.material, &hit.pos, lbl_804D3018);

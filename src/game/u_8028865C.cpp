@@ -853,7 +853,7 @@ void SetParticleDrawTransform(float scale, float radius, float* mtx,
 // Emit the particle transforms for one page: the type byte selects the
 // material class's particle-group table, dir is the view direction the
 // transforms are fanned around. Type 0x8A is not handled by the original.
-int ClockEmitParticlePage(float* pos, float* dir, u8 type)
+int ClockEmitParticlePage(float* pos, float* dir, u8 type, void* owner)
 {
     ClockParticleTable*    table;
     ClockParticleGroup*    group;
@@ -929,7 +929,7 @@ int ClockEmitParticlePage(float* pos, float* dir, u8 type)
 }
 
 // Convert two integer position triples to float and emit a page for them.
-int ClockEmitParticlePageFromInts(int* a, int* b, u8 type)
+int ClockEmitParticlePageFromInts(int* a, int* b, u8 type, void* owner)
 {
     float va[3];
     float vb[3];
@@ -944,7 +944,7 @@ int ClockEmitParticlePageFromInts(int* a, int* b, u8 type)
     vb[1] = (float)b[1];
     vb[2] = (float)b[2];
 
-    return ClockEmitParticlePage(va, vb, type);
+    return ClockEmitParticlePage(va, vb, type, owner);
 }
 
 // One emitter of a live particle page (stride 0x30).
