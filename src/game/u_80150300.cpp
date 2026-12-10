@@ -120,6 +120,14 @@ struct MsgHdr {
     int unk08;      // 0x08
 };
 
+// Message 0x41E: hash query whose reply is a text string.
+struct MsgTextQuery {
+    int unk00;      // 0x00
+    int hash;       // 0x04
+    int unk08;      // 0x08
+    String text;    // 0x0C
+};
+
 struct MsgC14 {
     int unk00;      // 0x00
     int unk04;      // 0x04
@@ -160,7 +168,7 @@ extern "C" {
 String fn_800225C8(const String& a, const String& b);   // 0x800225C8
 void fn_8028C188(Buffer* b, char* data, int len);       // 0x8028C188
 int fn_80116E08(Actor* actor);                          // 0x80116E08
-int fn_80116DC4(Actor* actor);                          // 0x80116DC4
+Actor* fn_80116DC4(Actor* actor);                         // 0x80116DC4
 void fn_800CB8BC(Actor* actor, int a, int b, int c);    // 0x800CB8BC
 int fn_8008EA9C(int a, int b);                          // 0x8008EA9C
 extern "C" void fn_80152990(Actor* actor);  // TODO (not drafted yet, 0xE58 bytes at 0x80152990)
@@ -174,7 +182,7 @@ void SendMsg(int to, int msg, void* data);              // 0x800265D4
 int fn_800A1BC8(int a, int b, u32 hash, int c, int d);  // 0x800A1BC8
 void fn_80090974(int id, int a, int b, float t, int c,
                  HostMsgFunc cb, Actor* actor);         // 0x80090974
-void fn_80120AC0(double t, u32 hash, int n, int id);    // 0x80120AC0
+void fn_80120AC0(float t, u32 hash, int n, int id);    // 0x80120AC0
 void fn_800FC764(int actor, int flag);                  // 0x800FC764
 int fn_802A1D04(void);                                  // 0x802A1D04
 void fn_800CDD10(void);                                 // 0x800CDD10
@@ -831,28 +839,32 @@ int HostTypeUpdateJ(Actor* a) {
 
 int HostTypeUpdateK(Actor* a) {
     HostState* s;
-    int result;
-    String str;
-    MsgC14 msg;
 
     if (a == 0) {
         return 0;
     }
     s = a->state;
-    s->f24 = s->f24 - a->dt;
-    if (s->f24 <= 0.0f) {
-        str.mData = 0;
-        msg.unk04 = 0;
-        msg.unk08 = 0;
-        msg.hash = 0x1512C7;
-        SendMsg(0x4B000000, 0x41E, &msg);
-        if (str.mData != 0) {
-            int id = OwnerId(a);
-            fn_80120AC0(0.0, 0x7BFB940D, 3, id & 0xFFFFFF);
+    if ((s->f24 = s->f24 - a->dt) <= 0.0f) {
+        int text;
+
+        {
+            MsgTextQuery msg;
+
+            msg.text.mData = 0;
+            msg.hash = 0x1512C7;
+            msg.unk08 = 0;
+            SendMsg(0x4B000000, 0x41E, &msg);
+            text = (int)msg.text.mData;
         }
-        int obj = fn_80116E08(a);
-        if (obj != 0 && (obj = fn_80116DC4(a), obj != 0) && ((u32)(*(int*)(obj + 0x38)) >> 24) == 0x13) {
-            fn_800FC764(*(int*)(obj + 0x38), 0);
+        if (text != 0) {
+            int id = OwnerId(a);
+            fn_80120AC0(0.0f, 0x7BFB940D, 3, id & 0xFFFFFF);
+        }
+        if (fn_80116E08(a) != 0) {
+            Actor* o = fn_80116DC4(a);
+            if (o != 0 && (int)((u32)o->i38 >> 24) == 0x13) {
+                fn_800FC764(o->i38, 0);
+            }
         }
         if (fn_802A1D04() != 3) {
             int id = OwnerId(a);
