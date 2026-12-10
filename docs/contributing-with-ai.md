@@ -57,7 +57,7 @@ You are working on a byte-for-byte matching decompilation of Geist (GameCube, GI
 Read AGENTS.md and CONTRIBUTING.md fully before doing anything, then docs/matching-tricks.md. Confirm the
 setup works by running `python3 configure.py && ninja`; it must end with `build/GITE01/main.dol: OK`.
 Never modify anything under orig/. Follow AGENTS.md's hard rules exactly: no fake matches, no compiler or
-flag changes, no pragmas except an evidence-backed file-level `#pragma auto_inline off`, no Ghidra artifacts
+flag changes, no pragmas except an evidence-backed `#pragma auto_inline off` (file-level, or scoped off/on around one function definition when retail provably calls a function we inline), no Ghidra artifacts
 in source. Reply with a short summary of the rules and the result of the build, then wait for my next message.
 ```
 

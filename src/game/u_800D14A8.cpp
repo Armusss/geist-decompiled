@@ -467,6 +467,10 @@ int ZoneListInit(ZoneList* list) {
     return 1;
 }
 
+// Retail calls ZoneInit (0x800D1900) from ZoneActorSetup instead of inlining it, while ZoneInit itself
+// has ZoneListInit inlined: automatic inlining is off for ZoneInit's definition only.
+#pragma auto_inline off
+
 // Initialises a zone: clears it, records the actor, the search mode and
 // radius, copies the search target, then clears the node pool and threads
 // every node onto the free list.
@@ -484,6 +488,7 @@ int ZoneInit(void* zone, Actor* actor, IVec3* pos, void* buf, int count, float r
     z->target.z = pos->z;
     return ZoneListInit((ZoneList*)z);
 }
+#pragma auto_inline on
 
 // Six-word snapshot of the actor's collision source.
 struct ZoneHitBox {

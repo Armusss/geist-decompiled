@@ -42,7 +42,7 @@ Compiler and flags (G4):
   function line up; each file uses the compiler its retail code shows (rule G4, approved by the user).
 - 2026-10-13: game code defaults to GC/1.3.2 (configure.py game block, `cflags_game`: `-lang=c++ -O4,p -inline auto
   -fp_contract on -use_lmw_stmw on`, string pooling, `-i include/libc`). `-inline auto` stays global; use
-  `#pragma auto_inline off` per file only on evidence (e.g. DataStream.cpp, u_80022B10, u_8026A37C, AppMain, ModInfo).
+  `#pragma auto_inline off` per file only on evidence, or scoped off/on around one definition (user-approved 2026-12-10) (e.g. DataStream.cpp, u_80022B10, u_8026A37C, AppMain, ModInfo).
 - 2026-10-13: a file may use `mw_version="GC/2.0"` only if (a) its retail code has a fingerprint 1.3.2 cannot make (today:
   loads scheduled before `stwu r1`, via `tools/compiler_fingerprint.py`) and (b) GC/2.0 then matches the whole
   file. Record evidence per file. Never 2.0 for a file that matches on 1.3.2 or for a merely hard function. New
@@ -342,7 +342,7 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   `(float)a->vitals->max` signed (no unsigned cast), SetDamageReply takes `const float&` (constants loaded lazily).
   u_800D14A8 ZoneActorSetup (54 diffs): retail calls ZoneInit (0x800D1900) from it while ZoneInit has ZoneListInit inlined.
   A `#pragma auto_inline off` right before ZoneInit's definition and `#pragma auto_inline on` after it makes it match, but the
-  audit's scan_fakes rejects `auto_inline on`, so it is NOT committed. ZoneListInit itself (23 diffs: retail shares one
+  audit's scan_fakes rejects `auto_inline on`, so it was not committed at first; committed 2026-12-10 after the user approved scoped pairs. ZoneListInit itself (23 diffs: retail shares one
   `li 0` between head/free stores and the loop offset) not fixed: declaration/for-init variants tried, none match.
   u_801920B8 (IMP MELEE effect): all six functions match (reset, update, query, msg, destroy, create). NOT flipped: needs data
   splits .rodata 0x80347247-0x80347258 ("IMP MELEE"), .data 0x803A8FA8-0x803A8FD8 (type descriptor lbl_803A8FA8, to be defined
