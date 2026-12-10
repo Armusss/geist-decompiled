@@ -285,6 +285,22 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   registers for both QueryGet inlines (query r31, target r29, p r28); ours gives the second inline fresh registers.
   u_8028C54C HostRideBMsg (15): retail keeps `actor` in volatile r5 with a separate r31 copy for HostRideBPlayQuery/0xC04;
   ours puts `actor` in r29, so something uses `actor` across a call in ours that retail does not.
+- opus-1 p3 2026-12-09 (unwritten functions; all three units stay NonMatching):
+  u_80150300 fn_80152990 (host motion, 0 -> 854): written after RideAction2Animate in u_802BF114 (same shape); the
+  ground probe (0x400 owner query, 0x420 actor list 0x381B348D, ModelBoneHitSphere loop, fn_8001F718 with filter
+  fn_80153A64, -999999 when nothing) is an inline used 3 times. Fixed: clamp `float x = rot.x; float limit; x < -limit ? ...`,
+  TurnRate inline (as TurnRate2), Query inline (as Credits). Left: (1) CW hoists the six `(int)&local` arguments of
+  ModelBoneHitSphere__Fiiiiii out of the probe loop (r20-r25), retail rematerialises `addi` each iteration; pointer
+  parameters stop the hoisting (839) but the symbol is Fiiiiii; wrapper inline, u32/long casts, array form, block-scoped
+  locals: no change (u_80221100 has the same call shape). (2) frame 0x3D0 vs 0x410 and stack slot order. (3) `rot.x * 0.5f`
+  / `* 1.75` load order (both operand orders tried).
+  u_80127D80: fn_80128310 matches (0); fn_80127D80 16, register-only (loop counter i r19 vs retail r18, the strength-
+  reduced entries pointer the other way round; i at function/block scope, before the messages, `id` reused, a BotId
+  inline: all 16). QuerySet inline = BotQuerySet body (BotQuerySet still matches). fn_80127274 (547) not touched.
+  u_80181644: fn_80181DDC 845 and fn_80182BB0 780, both the retail instruction count. fn_80182BB0 is the second half of
+  fn_80181DDC (a shared inline is NOT inlined by CW at this size, so the body is written twice). ClockEmitParticlePageFromInts
+  (0x802899B8, FPiPiUc) is called with a 4th argument (r6 = projectile) in retail: its signature in u_8028865C is
+  probably short one parameter (not changed). Left: hit/ctx stack order, `>>24` srwi vs rlwinm, msg field store order.
 
 ## 6. Archive
 
