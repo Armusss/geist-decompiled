@@ -173,6 +173,7 @@ void fn_801E3BBC(float dt) {
     int i;
     Particle** it;
     float rate;
+    float angle;
 
     it = lbl_804D5230->Begin();
     lbl_804D5238 += (int)dt;
@@ -190,7 +191,8 @@ void fn_801E3BBC(float dt) {
                     Mtx34 rz;
                     Mtx34 rx;
 
-                    PSMTXRotRad(&rx, 'y', 0.017453292f * ((float)(i * 5) + (float)((rand() & 0x3FFF) * 5) / 16383.0f));
+                    angle = (float)(i * 5) + (float)((rand() & 0x3FFF) * 5) / 16383.0f;
+                    PSMTXRotRad(&rx, 'y', 0.017453292f * angle);
                     PSMTXRotRad(&rz, 'z', 0.017453292f * (10.0f + 30.0f * (float)(rand() & 0x3FFF) / 16383.0f));
                     PSMTXConcat(&rx, &rz, &rot);
                     PSMTXMultVec(&rot, &axis, &p->sparks[i].dir);
