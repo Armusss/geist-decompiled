@@ -198,6 +198,33 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     ours has an extra `beq` from the dtor's own `if (this)`. `delete` via a local, assignment in condition, explicit dtor/operator
     delete and spelled-out TrailDestroy+VFree all stay at 4 or get worse. fn_802D3090 (16): only FPR numbering around the
     Clamp01 turn-rate block (tz/tx f5/f6 vs retail f6/f7); 6 declaration orders and 5 expression-order forms give 15-16.
+- 2026-12-09 sonnet-3 p3 (cheap fixes, 5 units, all stay NonMatching):
+  - u_80125DE4 (3/7 -> same count, but PickupKeyMessage 301 -> 3 diffs): case order in source must be 0x405, 0xC14, 0x41E, 0x41D;
+    0x41D is an inlined int-returning helper (`if (KeyConfigure(...) == 1) return 1;`, which is why retail's tail is `cmpwi r3,1`
+    and the params stay live: r23-r31); inside it `switch (data[1])` (signed, lis/addi/cmpw) with 0x9BD4EF06 first in source, and
+    the query!=0 arm first. 0x405 uses `((KeyMsg*)dataPtr)->target` without a local (retail reloads 4(r27)), query!=0 arm first,
+    send()!=0 success arm first, flags test as `(int)(flags >> 24) == 2` (srwi+cmpwi). Stack: the 0x400 reply message is 0x20
+    bytes (CW sorts address-taken locals by size, so KeyResultMsg's size decided every offset). Remaining 3: the 0x405 query
+    reg (retail reuses `a`'s r25, ours r23) and the string-pool offset (+231 vs +0 and +278 vs +47: retail's .rodata has the 71-byte
+    POSSESS table plus HOST_KEY_*/"Base Shield Key"/"Shield Key" before the first string, so this unit NEEDS a `.rodata`
+    split starting at 0x80345990 (file strings only start at +231) and `.data` 0x8039F568/0x8039F610 + `.sdata` 0x804D2E30..;
+    also explains PickupKeyUpdate's 37 (every lis/addi of ScreenPrintf strings and the `lwz r3,-30444(r13)` order).
+    PickupKeyInit 326 -> 177: the first QueryMsg lives in an inner block (String ctor inside the if, `lbl_804D4CD8 = 1` after the
+    dtor), `switch (*(int*)info) { case 0xBA60EF56: <rest>; break; default: return 0; }` (lis/addi/cmpw, default placed after
+    the body), result written before unk8, FxSpawnMsg 0x20 and HitMsg 0x2c bytes (frame 256 -> 272 now exact). Open: stack slot
+    order (retail hit8 m2 20 m1 36 inl52 probe84 q108 fm140 hm172; ours m2 8 m1 24 hit40 inl52 q84 fm116 hm148 probe176;
+    all 1440 declaration orders of probe/hit/m1/m2/hm/fm leave 175-181) and String/answer regs r27/r28 swapped.
+    PickupKeyCmdMsg (335, frame 272 vs 288): retail converts all three pos floats (fctiwz) before `d->unk10 = 0`, d=r30
+    count=r29 pos=r27; not found.
+  - u_8024CAA0: CamRailUpdate (30) is one expression: retail `(id*fe8)*fc` as `fmuls f5,f5,f4` with fe8/fc loaded early; ours
+    `fmuls f0,f4,f1`; 7 forms of the product and all 380 statement moves in the msg block give 29-31. ScannableRailMove (139):
+    actor/obj param regs swapped (retail obj r28, actor r27), 0x407 message build order differs (retail interleaves the
+    f0 converts with line->dx copies), f28-f31 numbering; not attempted further.
+  - u_801FCA4C: FearRivetDraw (7) is only the load order of `unk14`/1000.0f/unkC4/255.0f around `li r0,0`; alpha forms
+    (255*x, x/1000*255, *0.001f, u8 alpha) give 7 or worse. FearRivetUpdate (742) not attempted (too large for a cheap fix).
+  - u_80230504: ExtraTrailUpdate (17) is register-only (r4/r5 swap in the loop). ExtraTrailApply (388): retail frame 176 and saves
+    f28-f31 (ours 144, f30-f31), i.e. the VecNormalize/FastSqrt helper shape; waits on that.
+  - u_8017D794: fn_8017DCBC / fn_8017DF34 / fn_8017D794 are dominated by register numbering (f/r) and .sdata2 pool order; not attempted.
 - u_8029B070 (23/23 on GC/2.0): end-block order; `-sym on` fixes part of it but is NOT YET approved.
 - u_8008DCDC: array-dtor position; `-sym on` fixes it but breaks u_8015AA24 project-wide.
 - u_8026D428 (ODE collision_std, 34/34, GC/2.6, ODE order + -inline deferred): its 3 out-of-line inline copies

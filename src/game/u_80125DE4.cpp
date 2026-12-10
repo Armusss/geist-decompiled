@@ -98,6 +98,10 @@ struct HitMsg {
     int x;                   // 0x10
     int y;                   // 0x14
     int z;                   // 0x18
+    int unk1C;               // 0x1c
+    int unk20;               // 0x20
+    int unk24;               // 0x24
+    int unk28;               // 0x28
 };
 
 // Effect spawn request (0xC04).
@@ -109,6 +113,7 @@ struct FxSpawnMsg {
     int unk10;               // 0x10
     int unk14;               // 0x14
     int unk18;               // 0x18
+    int unk1C;               // 0x1c
 };
 
 // Shared spline-slot table of the pickup keys; field 0xc is a player handle.
@@ -296,7 +301,6 @@ int PickupKeyMessage(Actor* a, int msg, void* dataPtr, int arg) {
 int PickupKeyInit(Actor* actor) {
     KeyData* d;
     KeyData* d2;
-    QueryMsg q;
     int answer;
     int probe[6];
     int hit[3];
@@ -312,10 +316,14 @@ int PickupKeyInit(Actor* actor) {
         lbl_804D4CDC = 1;
     }
     if (lbl_804D4CD8 == 0) {
-        q.hash = 0x0B55C799;
-        q.unk8 = 0;
-        *(int*)&q.result = 0x14;
-        SendMsg(0x4B000000, 0x41D, &q);
+        {
+            QueryMsg q;
+
+            q.hash = 0x0B55C799;
+            *(int*)&q.result = 0x14;
+            q.unk8 = 0;
+            SendMsg(0x4B000000, 0x41D, &q);
+        }
         lbl_804D4CD8 = 1;
     }
     if (ActorInitBase(actor) == 0) {
@@ -337,27 +345,30 @@ int PickupKeyInit(Actor* actor) {
     ModelNodeSetup(actor->model, AssetFind(0xD9044CBB, 0x7DA1C2DA), 0, 1);
     ModelNodeSetup(actor->model, AssetFind(0xD9044CBB, 0x9BA7670C), 0, 1);
     ModelNodeSetup(actor->model, AssetFind(0xD9044CBB, 0xF748CD6B), 0, 1);
-    if (*(int*)((u8*)actor->info) != (int)0xBA60EF56) {
-        return 0;
-    }
-    d2 = (KeyData*)actor->data;
-    if (d2 != 0) {
-        KeyQuerySend(&answer, 0x4B000000, 0x56CF46F2);
-        if (answer == 0) {
-            asset = AssetFind(0xD9044CBB, 0x3691C91A);
-            ModelNodeSetup(actor->model, asset, 1, 1);
-            c = fn_800FD3FC(0);
-            fn_80037EC0(actor->model, asset, 1,
-                        (int)(float)(255.0 * c[0]) & 0xFF,
-                        (int)(float)(255.0 * c[1]) & 0xFF,
-                        (int)(float)(255.0 * c[2]) & 0xFF,
-                        (int)(float)(255.0 * c[3]) & 0xFF);
-            ModelNodeSetup(actor->model, AssetFind(0xD9044CBB, 0xD1EB3B71), 0, 1);
-        } else {
-            ModelNodeSetup(actor->model, AssetFind(0xD9044CBB, 0x3691C91A), 0, 1);
-            ModelNodeSetup(actor->model, AssetFind(0xD9044CBB, 0xD1EB3B71), 1, 1);
+    switch (*(int*)((u8*)actor->info)) {
+    case 0xBA60EF56:
+        d2 = (KeyData*)actor->data;
+        if (d2 != 0) {
+            KeyQuerySend(&answer, 0x4B000000, 0x56CF46F2);
+            if (answer == 0) {
+                asset = AssetFind(0xD9044CBB, 0x3691C91A);
+                ModelNodeSetup(actor->model, asset, 1, 1);
+                c = fn_800FD3FC(0);
+                fn_80037EC0(actor->model, asset, 1,
+                            (int)(float)(255.0 * c[0]) & 0xFF,
+                            (int)(float)(255.0 * c[1]) & 0xFF,
+                            (int)(float)(255.0 * c[2]) & 0xFF,
+                            (int)(float)(255.0 * c[3]) & 0xFF);
+                ModelNodeSetup(actor->model, AssetFind(0xD9044CBB, 0xD1EB3B71), 0, 1);
+            } else {
+                ModelNodeSetup(actor->model, AssetFind(0xD9044CBB, 0x3691C91A), 0, 1);
+                ModelNodeSetup(actor->model, AssetFind(0xD9044CBB, 0xD1EB3B71), 1, 1);
+            }
+            d2->asset = 0;
         }
-        d2->asset = 0;
+        break;
+    default:
+        return 0;
     }
     actor->flags |= 0x20000000;
     m1.unk4 = 0x5E5BCE3E;
