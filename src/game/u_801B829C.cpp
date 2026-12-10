@@ -7,6 +7,7 @@
 
 #include "game/string.h"
 #include "game/actor.h"
+#include "game/msg.h"
 
 // From a shared header: names of the ghost actions (the table itself is unused here).
 static const char* sActionNames[] = {
@@ -66,6 +67,18 @@ extern "C" int SendMsg(int target, int msg, void* data);
 extern "C" void fn_80088700(void* fn, void* arg);
 extern "C" void fn_8000F874(int tex);
 extern "C" void fn_801E4850(void);
+extern "C" void fn_80005A64(void);
+extern "C" void fn_8000AE6C(int a, float dt);
+extern "C" void fn_80007158(void);
+extern "C" int fn_80007138(void);
+extern "C" void fn_8000F60C(int tex);
+extern "C" void fn_801E47F0(int a);
+extern "C" void fn_801E47D0(int a);
+extern "C" void fn_801E4A14(float dt);
+extern "C" void fn_800886F0(void);
+void PadUpdateAll(float dt);
+void TimerUpdate(float dt);
+int PadPressed(int pad, int a, int button);
 void* VAlloc(int size);
 void VFree(void* p);
 int ActorDefaultMsg(Actor* actor, int msg, void* data, int arg);
@@ -88,6 +101,11 @@ const char* StrFindKey(u32 key, u32* len);
 void TextDraw(const char* text, u32 len);
 extern float gAspectScale;                  // 0x804D2520
 
+extern int lbl_804D5180;
+extern int lbl_804D517C;
+extern int lbl_804D31E4;
+extern int lbl_804D31C8;
+extern int lbl_804D31CC;
 extern int lbl_804D5178;                    // overlay state (0 = off)
 extern int lbl_804D31D0;
 extern int lbl_804D31D4;
@@ -98,7 +116,7 @@ extern float lbl_804D31E8;
 extern float lbl_804D31EC;
 extern int lbl_804D31F0;
 
-extern "C" void fn_801B8A60();
+int OverlayTick(Actor* a, float dt);
 
 int OverlayMsg(Actor* a, int msg, void* data, int arg);
 void OverlayUpdate(Actor* a, float dt);
@@ -204,7 +222,7 @@ static inline int OverlayOnAnim(void* data) {
     }
     if (d != 0 && lbl_804D5178 == 0) {
         d->unkC = ((int*)data)[2];
-        fn_80088700((void*)fn_801B8A60, actor);
+        fn_80088700((void*)OverlayTick, actor);
     }
     m.unk4 = ((int*)data)[2];
     m.unk8 = actor->handle;
@@ -329,4 +347,145 @@ int OverlayInit(Actor* a) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x560 bytes at 0x801B8A60): the overlay's per-frame callback
+// Reads the value the object `target` stores under `hash`.
+inline int QueryGet(int target, u32 hash) {
+    QueryMsg q;
+
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    SendMsg(target, 0x41E, &q);
+    return *(int*)&q.result;
+}
+
+// Stores `value` under `hash` in the object `target`.
+inline void QuerySet(int target, u32 hash, int value) {
+    QueryMsg q;
+
+    q.hash = hash;
+    *(int*)&q.result = value;
+    q.unk8 = 0;
+    SendMsg(target, 0x41D, &q);
+}
+
+struct OverlayHost {
+    u8 pad00[0x38];
+    int handle;         // 0x38
+    u8 pad3C[0x58C - 0x3C];
+    int pad;            // 0x58C
+};
+
+// Per-frame callback of the overlay: fades the picture in, waits for the host's button and fades out.
+int OverlayTick(Actor* a, float dt) {
+    OverlayData* d = (OverlayData*)a->data;
+
+    if (d != 0) {
+        fn_80005A64();
+        PadUpdateAll(dt);
+        TimerUpdate(dt);
+        fn_8000AE6C(0, dt);
+        fn_80007158();
+        switch (lbl_804D5178) {
+        case 0:
+            fn_8000F874(d->texture);
+            if (d->unk10 != -1) {
+                fn_8000F874(d->unk10);
+            }
+            lbl_804D5178 = 2;
+            if (lbl_804D31F0 != 0) {
+                lbl_804D5180 = 0;
+                lbl_804D517C = 0;
+                lbl_804D31EC = 0.0f;
+                lbl_804D31E8 = 0.0f;
+            } else {
+                lbl_804D517C = lbl_804D31C8;
+                lbl_804D5180 = lbl_804D31CC;
+                lbl_804D31EC = 1.0f;
+                lbl_804D31E8 = 1.0f;
+            }
+            if (QueryGet(0x4B000000, 0xC6D2473B) == 0) {
+                lbl_804D31E4 = 0;
+                QuerySet(0x4B000000, 0xC6D2473B, 1);
+                fn_801E47F0(-1);
+                fn_801E47D0(1);
+            }
+            break;
+        case 2:
+            if (fn_80007138() == 0) {
+                lbl_804D31D0 = d->texture;
+                lbl_804D31D8 = d->rate;
+                lbl_804D31DC = d->unk10;
+                if (lbl_804D31D4 != -1) {
+                    fn_8000F60C(lbl_804D31D4);
+                    lbl_804D31D4 = -1;
+                }
+                lbl_804D517C = (int)((float)lbl_804D517C + dt);
+                if (lbl_804D517C >= lbl_804D31C8) {
+                    lbl_804D5180 = (int)((float)lbl_804D5180 + dt);
+                    if (lbl_804D5180 >= lbl_804D31CC) {
+                        lbl_804D5178 = 3;
+                        ActorPlayAnim(a->handle, 0xBC6D52A7, 0);
+                    }
+                }
+                if (lbl_804D517C > lbl_804D31C8) {
+                    lbl_804D517C = lbl_804D31C8;
+                }
+                if (lbl_804D5180 > lbl_804D31CC) {
+                    lbl_804D5180 = lbl_804D31CC;
+                }
+            }
+            lbl_804D31E8 = (float)lbl_804D517C / (float)lbl_804D31C8;
+            lbl_804D31EC = (float)lbl_804D5180 / (float)lbl_804D31CC;
+            break;
+        case 3:
+            if (((d->unkC >> 24) & 0xFF) == 2) {
+                Msg400 m;
+                OverlayHost* host;
+
+                if (SendMsg(d->unkC, 0x400, &m) == 0 || (host = (OverlayHost*)m.actor) == 0) {
+                    lbl_804D5178 = 4;
+                } else {
+                    fn_801E4A14(dt);
+                    switch (lbl_804D31E0) {
+                    case 1:
+                        if (PadPressed(host->pad, 0, 4) == 1) {
+                            lbl_804D5178 = 4;
+                            ActorPlayAnim(a->handle, 0x7AE5FF65, host->handle);
+                        }
+                        break;
+                    case 2:
+                        if (PadPressed(host->pad, 0, 3) == 1) {
+                            ActorPlayAnim(a->handle, 0x779385F3, host->handle);
+                        }
+                        break;
+                    }
+                    if (PadPressed(host->pad, 0, 0) == 1) {
+                        ActorPlayAnim(a->handle, 0x070A1506, host->handle);
+                    }
+                    if (PadPressed(host->pad, 0, 1) == 1) {
+                        ActorPlayAnim(a->handle, 0x6CD1384D, host->handle);
+                    }
+                    if (PadPressed(host->pad, 0, 5) == 1) {
+                        ActorPlayAnim(a->handle, 0x6CD4B3B2, host->handle);
+                    }
+                    if (PadPressed(host->pad, 0, 6) == 1) {
+                        ActorPlayAnim(a->handle, 0x2E1823B1, host->handle);
+                    }
+                }
+            }
+            break;
+        case 4:
+        default:
+            lbl_804D5178 = 0;
+            lbl_804D31D0 = -1;
+            lbl_804D31DC = -1;
+            fn_8000F60C(d->texture);
+            fn_8000F60C(d->unk10);
+            QuerySet(0x4B000000, 0xC6D2473B, lbl_804D31E4);
+            fn_801E47D0(0);
+            fn_800886F0();
+            break;
+        }
+    }
+    return 1;
+}
