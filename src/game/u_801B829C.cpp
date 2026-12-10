@@ -348,14 +348,14 @@ int OverlayInit(Actor* a) {
 }
 
 // Reads the value the object `target` stores under `hash`.
-inline int QueryGet(int target, u32 hash) {
+inline void QueryGet(int* out, int target, u32 hash) {
     QueryMsg q;
 
     q.hash = hash;
     *(int*)&q.result = 0;
     q.unk8 = 0;
     SendMsg(target, 0x41E, &q);
-    return *(int*)&q.result;
+    *out = *(int*)&q.result;
 }
 
 // Stores `value` under `hash` in the object `target`.
@@ -403,7 +403,9 @@ int OverlayTick(Actor* a, float dt) {
                 lbl_804D31EC = 1.0f;
                 lbl_804D31E8 = 1.0f;
             }
-            if (QueryGet(0x4B000000, 0xC6D2473B) == 0) {
+            int seen;
+            QueryGet(&seen, 0x4B000000, 0xC6D2473B);
+            if (seen == 0) {
                 lbl_804D31E4 = 0;
                 QuerySet(0x4B000000, 0xC6D2473B, 1);
                 fn_801E47F0(-1);
