@@ -45,23 +45,20 @@ inline u32 EffectTypeHash(EffectType* type) {
     }
     return type->hash;
 }
-// TODO (not drafted yet, 0x78 bytes at 0x8022BA30)
-// fn_8022BA30
-// TODO (not drafted yet, 0x210 bytes at 0x8022BAA8)
-// fn_8022BAA8
-// TODO (not drafted yet, 0x2DC bytes at 0x8022BCB8)
-// fn_8022BCB8
 // TODO (not drafted yet, 0xCD0 bytes at 0x8022BF94)
 // fn_8022BF94
-// TODO (not drafted yet, 0x80 bytes at 0x8022CC64)
-// fn_8022CC64
 
 struct McgDef {
     u8 pad00[0x4];
     int unk04;
     int unk08;
-    u8 pad0C[0x58];
+    u8 pad0C[0x10];
+    int drain;          // 0x1C
+    u8 pad20[0x30];
+    float recoilRate;   // 0x50
+    u8 pad54[0x10];
     int unk64;
+    int unk68;
 };
 
 struct Mcg {
@@ -78,12 +75,186 @@ struct Mcg {
     float unk28;
     float unk2C;
     int unk30;
-    int unk34;
-    int unk38;
-    u8 pad3C[0x68];
+    void* unk34;
+    void* unk38;
+    int arg;            // 0x3C
+    u8 pad40[0x64];
 };
 
 extern EffectType gMcgType;  // the "MCG" type descriptor
+
+extern "C" {
+int fn_800F7D28(int emitter, int id);
+void fn_800F825C(int emitter, int id, int count);
+void fn_8015A10C(void* p);
+void fn_8016EEF4(int handle);
+void fn_800F86A0(int emitter);
+}
+struct Player;
+void PlayerAnimOffUpdate(Player* p, float dt);
+int SendMsg(int to, int msg, void* data);
+void VFree(void* p);
+
+struct MsgResult {
+    void* p;
+    char pad[0x1C];
+};
+
+void McgReset(EffectObj* obj) {
+    Mcg* g = (Mcg*)obj->data;
+
+    g->unk00 = 0;
+    if (g->unk34 != 0) {
+        fn_8015A10C(g->unk34);
+        g->unk34 = 0;
+    }
+    if (g->unk38 != 0) {
+        fn_8015A10C(g->unk38);
+        g->unk38 = 0;
+    }
+    if (g->unk30 != -1) {
+        fn_8016EEF4(g->unk30);
+        g->unk30 = -1;
+    }
+}
+
+void McgUpdate(EffectObj* obj, float dt) {
+    Mcg* g = (Mcg*)obj->data;
+    McgDef* def = g->def;
+    int ammo = fn_800F7D28(g->emitter, g->unk24);
+
+    if (g->unk00 == 1) {
+        if (g->unk28 < 3000.0f && ammo > 0) {
+            g->unk28 += dt;
+            fn_800F825C(g->emitter, g->unk24, (int)(0.1f * dt));
+            if (fn_800F7D28(g->emitter, g->unk24) < 1) {
+                Fn800F840C(g->emitter, g->unk24, 1);
+            }
+            g->unk04 = 0.0f;
+            g->unk20 = 0;
+        } else {
+            g->unk04 += dt;
+        }
+    }
+    if (g->unk0C > 0.0f) {
+        g->unk0C -= 0.001f * dt * def->drain;
+        g->unk0C = g->unk0C > 0.0f ? g->unk0C : 0.0f;
+    }
+    g->unk14 -= dt;
+    g->unk14 = g->unk14 > 0.0f ? g->unk14 : 0.0f;
+    if (g->unk10 > 0.0f && 0.0f == g->unk14) {
+        float step = def->recoilRate * dt;
+        if (step <= 0.0f) {
+            g->unk10 = 0.0f;
+        }
+        if (g->unk10 > step) {
+            if (((g->arg >> 24) & 0xFF) == 2) {
+                MsgResult q;
+                SendMsg(g->arg, 0x400, &q);
+                PlayerAnimOffUpdate((Player*)q.p, -step);
+            }
+            g->unk10 -= step;
+        } else {
+            if (((g->arg >> 24) & 0xFF) == 2) {
+                MsgResult q;
+                SendMsg(g->arg, 0x400, &q);
+                PlayerAnimOffUpdate((Player*)q.p, -g->unk10);
+            }
+            g->unk10 = 0.0f;
+        }
+    }
+}
+
+u32 McgQuery(EffectObj* obj, int msg) {
+    Mcg* g = (Mcg*)obj->data;
+    McgDef* def = g->def;
+
+    switch (msg) {
+    case 0x96224FCC:
+    case 0x0020EE36:
+        if (fn_800F7D28(g->emitter, g->unk24)) {
+            return 0x04A3E183;
+        }
+        if (fn_800F7D28(obj->emitter, def->unk04)) {
+            return 0xC0BECF7E;
+        }
+        return 0x11D2C025;
+    case 0x0D19E338:
+        if (g->unk00 == 1) {
+            return 0x04A3E183;
+        }
+        return 0x3DA260F7;
+    case 0xE6B71BCC:
+        if (def->unk08 == fn_800F7D28(g->emitter, g->unk24)) {
+            return 0x4848CA1E;
+        }
+        if (fn_800F7D28(obj->emitter, def->unk04)) {
+            return 0x04A3E183;
+        }
+        return 0x11D2C025;
+    case 0xF829DB93:
+    case 0x42E50A3D:
+        if (fn_800F7D28(g->emitter, def->unk64)) {
+            return 0x04A3E183;
+        }
+        if (fn_800F7D28(obj->emitter, def->unk64)) {
+            return 0xC0BECF7E;
+        }
+        return 0x11D2C025;
+    case 0x9791AF51:
+        if (g->unk00 == 2) {
+            return 0x04A3E183;
+        }
+        return 0x3DA260F7;
+    case 0x968CBE3D:
+        if (def->unk68 == fn_800F7D28(g->emitter, def->unk64)) {
+            return 0x4848CA1E;
+        }
+        if (fn_800F7D28(obj->emitter, def->unk64)) {
+            return 0x04A3E183;
+        }
+        return 0x11D2C025;
+    case 0x6FAB23FE: {
+        float t;
+
+        if (g->unk00 != 1 && g->unk00 != 2) {
+            return 0x3DA260F7;
+        }
+        if (g->unk00 == 1) {
+            t = g->unk28 / 3000.0f;
+        } else {
+            t = g->unk2C / 3000.0f;
+        }
+        if (t < 0.5f) {
+            return 0x7183F329;
+        }
+        if (t < 1.0f) {
+            return 0x7183F5A1;
+        }
+        return 0xBEF8884D;
+    }
+    }
+    return 0x3DA260F7;
+}
+
+void McgDestroy(EffectObj* obj) {
+    Mcg* g = (Mcg*)obj->data;
+
+    if (g->unk34 != 0) {
+        fn_8015A10C(g->unk34);
+        g->unk34 = 0;
+    }
+    if (g->unk38 != 0) {
+        fn_8015A10C(g->unk38);
+        g->unk38 = 0;
+    }
+    if (g->unk30 != -1) {
+        fn_8016EEF4(g->unk30);
+        g->unk30 = -1;
+    }
+    fn_800F86A0(g->emitter);
+    VFree(g);
+}
 
 void* McgCreate(int a, int id) {
     EffectType* type = &gMcgType;
