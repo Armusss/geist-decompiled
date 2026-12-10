@@ -6,7 +6,12 @@
 // ghost-action names, "Overlay", "QUERY") and .data 0x803AB5A0-0x803AB5D0.
 
 #include "game/string.h"
-#include "game/msg.h"
+#include "game/actor.h"
+
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -15,278 +20,316 @@ typedef unsigned long u32;
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
-extern "C" int SendMsg(int to, int msg, void* data);                 // 0x800265D4
-extern "C" void fn_800872BC(int flags, const char* fmt, ...);        // debug log
-
-inline void QueryGet(int* out, int target, u32 hash) {
-    QueryMsg m;
-    m.hash = hash;
-    *(int*)&m.result = 0;
-    m.unk8 = 0;
-    SendMsg(target, 0x41E, &m);
-    *out = *(int*)&m.result;
+inline u32 StrHash(const char* s, u32 h) {
+    int i;
+    if (s == 0) {
+        return 0;
+    }
+    for (i = 0; s[i] != 0; i++) {
+        h = h * 31 + (u8)toupper(s[i]);
+    }
+    return h % 0xFFFFFFFF;
 }
 
-// Animation set of a character type (three words used here).
-struct AiAnimSet {
-    u8 pad00[0x14];
-    int a14;         // 0x14
-    int a18;         // 0x18
-    int a1C;         // 0x1C
-    int a20;         // 0x20
-    int a24;         // 0x24
+// Overlay state (descriptive guesses).
+struct OverlayInfo {
+    u8 pad00[0x18];
+    int kind;           // 0x18
+    u8 pad1C[0x30 - 0x1C];
+    float rate[20];     // 0x30
+    int tex[16];        // 0x80 (only the first 20 slots of rate and the first words of tex are read)
+    u8 pad[0xDC - 0xC0];
+    int unkDC;          // 0xDC
 };
 
-// The actor a character is currently targeting / carried by.
-struct AiTarget {
-    u8 pad00[0x38];
-    u32 handle;      // 0x38: type in the top byte
-    u8 pad3C[0x270 - 0x3C];
-    u8 conditions[4]; // 0x270
+struct OverlayData {
+    int index;          // 0x00
+    int texture;        // 0x04
+    float rate;         // 0x08
+    int unkC;           // 0x0C
+    int unk10;          // 0x10
 };
 
-// Current / next state of a character (a Player-style state record).
-struct AiStateRec {
-    int cur;         // 0x00
-    int next;        // 0x04
-    int unk8;        // 0x08
-    int unkC;        // 0x0C
+struct AnimMsg {
+    int unk0;
+    int sound;
+    u32 anim;
+    int asset;
+    int unk10;
 };
 
-// Enemy character actor (descriptive guess; only the fields used in this file).
-struct Actor {
-    u8 pad00[0x24];
-    int px;          // 0x24
-    int py;          // 0x28
-    int pz;          // 0x2C
-    u8 pad30[0x38 - 0x30];
-    int handle;      // 0x38
-    u8 pad3C[0x50 - 0x3C];
-    u32 flags;       // 0x50
-    u8 pad54[0x58 - 0x54];
-    int model;       // 0x58
-    u8 pad5C[0x78 - 0x5C];
-    int hold;        // 0x78
-    int unk7C;       // 0x7C
-    u8 pad80[0x8C - 0x80];
-    void* cb8C;      // 0x8C
-    u8 pad90[0x98 - 0x90];
-    int anim98;      // 0x98
-    u8 pad9C[0xA4 - 0x9C];
-    int animFlagA4;  // 0xA4
-    u8 padA8[0xC4 - 0xA8];
-    int animC4;      // 0xC4
-    u8 padC8[0xE4 - 0xC8];
-    void* cbE4;      // 0xE4
-    u8 padE8[0xF0 - 0xE8];
-    int animF0;      // 0xF0
-    u8 padF4[0xFC - 0xF4];
-    int animFlagFC;  // 0xFC
-    u8 pad100[0x11C - 0x100];
-    int anim11C;     // 0x11C
-    u8 pad120[0x2F4 - 0x120];
-    u8 sub2F4[0x20]; // 0x2F4
-    int unk314;      // 0x314
-    int unk318;      // 0x318
-    u32 flags31C;    // 0x31C
-    u32 flags320;    // 0x320
-    u8 pad324[4];
-    int unk328;      // 0x328
-    u8 pad32C[0x38C - 0x32C];
-    float f38C;      // 0x38C
-    float f390;      // 0x390
-    float f394;      // 0x394
-    float f398;      // 0x398
-    u8 pad39C[0x638 - 0x39C];
-    int unk638;      // 0x638
-    u8 pad63C[0x678 - 0x63C];
-    u32 flags678;    // 0x678
-    u8 pad67C[0x73C - 0x67C];
-    int variant;     // 0x73C
-    u8 pad740[0x7A4 - 0x740];
-    AiStateRec state;   // 0x7A4
-    u32 flags7B4;    // 0x7B4
-    u8 pad7B8[0x7D0 - 0x7B8];
-    int unk7D0;      // 0x7D0
-    int unk7D4;      // 0x7D4
-    float unk7D8;    // 0x7D8
-    int unk7DC;      // 0x7DC
-    u8 pad7E0[0x14FC - 0x7E0];
-    float unk14FC;   // 0x14FC
-    u8 pad1500[0x1D04 - 0x1500];
-    u8 unk1D04[0x1D94 - 0x1D04];
-    int unk1D94;     // 0x1D94
-    u8 pad1D98[0x26B0 - 0x1D98];
-    int unk26B0;     // 0x26B0
-    u8 pad26B4[0x26C4 - 0x26B4];
-    AiAnimSet* set[7]; // 0x26C4
-    u8 sub26E0[4];   // 0x26E0
-    Actor* host;   // 0x26E4
-    AiTarget* target; // 0x26E8
-    u8 pad26EC[0x279C - 0x26EC];
-    int unk279C;     // 0x279C
+struct OverlayAnimMsg {
+    int unk0;
+    int unk4;
+    int unk8;
+    int unkC;
 };
 
-// Engine services (names in symbols.txt come from other units).
-void PlayerSetValue4(void* state, int v);
-void PlayerResetGunTimer(void* a);
-void PlayerSelectCollisionUpdate(void* a, float dt);
-extern "C" void fn_800769A0(void* a, float dt);
-int PlayerInHost(Actor* a);
-void PlayerSetHeldSlotIndex(void* a, int slot);
-void PlayerSetHeldSlotMode(void* a, int mode);
-void PlayerSlideByVar(void* a);
-void PlayerDispatchMotionUpdate(void* a, int mode, float dt);
-extern "C" int fn_802A1D04();
-extern "C" int fn_800C5210(int to, int msg, void* data);
+extern "C" int SendMsg(int target, int msg, void* data);
+extern "C" void fn_80088700(void* fn, void* arg);
+extern "C" void fn_8000F874(int tex);
+extern "C" void fn_801E4850(void);
+void* VAlloc(int size);
+void VFree(void* p);
+int ActorDefaultMsg(Actor* actor, int msg, void* data, int arg);
+void ActorUpdate(Actor* a, float dt);
+int ActorInitBase(Actor* a);
+int ActorPlayAnim(int handle, u32 anim, int arg);
+int ActorIsActive(Actor* a);
+int ActorTypeRegister(ActorType* type);
+int AssetFind(u32 bank, u32 name);
+void Draw2DBegin(void);
+void Draw2DEnd(void);
+void DrawTexQuad(int tex, float x, float y, float w, float h, u8 r, u8 g, u8 b, u8 a);
+void DrawWhiteTexQuad(int tex, float x0, float y0, float x1, float y1);
+void TextBegin(void);
+void TextSetBox(int x0, int x1, int y0, int y1);
+void TextSetMode(int mode);
+void TextSetSize(int size);
+void TextSetFlags(int a, int b);
+const char* StrFindKey(u32 key, u32* len);
+void TextDraw(const char* text, u32 len);
+extern float gAspectScale;                  // 0x804D2520
 
-struct MsgQuery {
-    int result;      // 0x00
-    u32 hash;        // 0x04
-    int pad08;       // 0x08
-    int handle;      // 0x0C
-};
-extern "C" void fn_800699A8(void* a);
-void PlayerSetActionMode(void* a, int mode);
-void DashUpdate(Actor* a);
-int HasCondition(void* conditions, int id);
-void ActorPlayAnim(int a, u32 b, int c);
-int ModelBoneName(int model, int bone);
-int ModelBoneNodeChain(int model, int bone, int* out, int n);
-int Fn800F7DEC(int a, int b, int c, int d, void* e);
-int Fn800F7F5C(int a, int b, int c, int d, void* e, float f);
-extern "C" int fn_80175EFC(int v);
-extern "C" void fn_80155A84(void* a, void* b, int c);
-extern "C" int fn_800A1BC8(int a, int b, int c, int d, int e);
-extern "C" void* fn_800A384C(void* t);
-extern "C" int fn_800498D0(Actor* a);
-extern "C" void fn_80048BA8(Actor* a, void* b, int c);
-extern "C" void fn_80050EB0(Actor* a);
-extern "C" int fn_800F7994(int a, u32 b);
-extern "C" int FxStart(void* fx, int a, int b);
+extern int lbl_804D5178;                    // overlay state (0 = off)
+extern int lbl_804D31D0;
+extern int lbl_804D31D4;
+extern float lbl_804D31D8;
+extern int lbl_804D31DC;
+extern int lbl_804D31E0;
+extern float lbl_804D31E8;
+extern float lbl_804D31EC;
+extern int lbl_804D31F0;
 
-// Animation lookup table: one row per animation kind, one slot per character variant (data of another unit).
-struct AnimRow {
-    void (*cb00)(Actor*);  // 0x00
-    void (*cb04)(Actor*);  // 0x04
-    void (*msg)(Actor*);   // 0x08
-    int byVariant[15];     // 0x0C
-};
-extern AnimRow lbl_803AAE98[];
-extern AnimRow lbl_803A00D0[];
-int PlayerGunAction(int action, void* p);
-extern int lbl_80496C98[16];
-u32 AssetFind(u32 table, u32 key);
-extern "C" int fn_801B7B88(int action, void* p);
+extern "C" void fn_801B8A60();
 
-// Per-enemy data block (descriptive guess; only the fields used here).
-struct EnemyData {
-    int f0;          // 0x00
-    int state;       // 0x04
-    int f8;          // 0x08
-    u8 padC[0x14 - 0xC];
-    int f14;         // 0x14
-    u8 pad18[0x24 - 0x18];
-    float f24;       // 0x24
-    u8 pad28[0x3C - 0x28];
-    float f3C;       // 0x3C
-    u8 pad40[0x50 - 0x40];
-    float f50;       // 0x50
-};
+int OverlayMsg(Actor* a, int msg, void* data, int arg);
+void OverlayUpdate(Actor* a, float dt);
+int OverlayInit(Actor* a);
+void OverlayDestroy(Actor* a);
 
-// Behaviour object with a data block at 0x130 (descriptive guess).
-struct EnemyObj {
-    u8 pad00[0x130];
-    EnemyData* data; // 0x130
-    u8 pad134[0x270 - 0x134];
-    u8 cond[0x18];   // 0x270
-    u8 pad288[0x5B8 - 0x288];
-    float f5B8;      // 0x5B8
-    u8 pad5BC[0x5D0 - 0x5BC];
-    int i5D0;        // 0x5D0
-    u8 pad5D4[0x5EC - 0x5D4];
-    void* link;      // 0x5EC
-    u8 pad5F0[0x91C - 0x5F0];
-    float f91C;      // 0x91C
-};
+ActorType gOverlayType = { 0, "Overlay", OverlayMsg, OverlayUpdate, OverlayInit, 0, OverlayDestroy };
 
-inline float Lerp(float lo, float hi, float t) {
-    float d = hi - lo;
-    return lo + d * t;
+extern "C" int fn_801B829C(int pass) {
+    if (lbl_804D5178 != 0) {
+        if (pass == -1) {
+            u32 len = 0;
+            float x;
+            float y;
+
+            Draw2DBegin();
+            DrawTexQuad(-3, 0.0f, 0.0f, 640.0f, 480.0f, 0, 0, 0, 255);
+            x = lbl_804D31E8 * (1.33f * (320.0f * (0.08f * lbl_804D31D8)) / gAspectScale);
+            y = 1.3333334f * (lbl_804D31EC * (240.0f * (0.08f * lbl_804D31D8))) + 1.0f;
+            if (lbl_804D31D0 != -1) {
+                DrawWhiteTexQuad(lbl_804D31D0, 320.0f - x, 240.0f - y, 320.0f + x, 240.0f + y);
+            }
+            if (lbl_804D31DC != -1) {
+                DrawWhiteTexQuad(lbl_804D31DC, 320.0f - x, 240.0f - y, 320.0f + x, 240.0f + y);
+            }
+            Draw2DEnd();
+            TextBegin();
+            if (lbl_804D5178 == 3) {
+                switch (lbl_804D31E0) {
+                case 1:
+                    TextSetBox(0, 640, 0, 60);
+                    TextSetMode(2);
+                    TextSetSize(14);
+                    TextSetFlags(2, 0);
+                    TextDraw(StrFindKey(0x6349E9EB, &len), len);
+                    break;
+                case 2:
+                    TextSetBox(0, 640, 0, 60);
+                    TextSetMode(2);
+                    TextSetSize(14);
+                    TextSetFlags(2, 0);
+                    TextDraw(StrFindKey(0x61622C75, &len), len);
+                    break;
+                case 0:
+                    break;
+                }
+            }
+            fn_801E4850();
+        }
+        return 1;
+    }
+    return 0;
 }
-extern int lbl_804D31C4;
-extern int lbl_804D31C0;
-extern "C" int fn_800F7994(int a, u32 b);
-extern "C" int FxStart(void* fx, int a, int b);
-extern "C" int rand();
-int Rand();
-void ClearStateMachine(void* o);
-void SetStateMachineState(void* o, u32 state);
-void ConditionUpdateBit(void* c, int bit, int on);
-extern "C" void fn_80118084(void* link, u32 hash, void* data);
-extern "C" int fn_800B949C(u32 hash, int* out, int n, int x);
-extern "C" int fn_801B1F18(EnemyObj* o);
-extern "C" int fn_801B1594(EnemyObj* o, EnemyData* d);
 
-// Picks the next goal: a random entry of a table or the result of the planner.
-inline int EnemyPickGoal(EnemyObj* o) {
-    int list[16];
-    int goal;
-    if (0.5f * (o->f5B8 * (float)o->i5D0) > (float)rand() / 32767.0f) {
-        goal = fn_801B1F18(o);
-    } else {
-        int n = fn_800B949C(0x6D8FDBFF, list, 0x10, 1);
-        if (n == 0) {
-            goal = -1;
-        } else {
-            int r = Rand();
-            goal = list[r - (r / n) * n];
+extern "C" void fn_801B8488(void) {
+    lbl_804D31D0 = -1;
+    ActorTypeRegister(&gOverlayType);
+}
+
+void OverlayUpdate(Actor* a, float dt) {
+    ActorUpdate(a, dt);
+}
+
+static inline int OverlayOnQuery(void* data) {
+    Actor* actor = ((Actor**)data)[0];
+
+    if (ActorPlayAnim(actor->handle, StrHash("QUERY", ((u32*)data)[2]), ((int*)data)[1])) {
+        return 1;
+    }
+    if (((u32*)data)[2] == 0x7C44EC3D) {
+        AnimMsg am;
+
+        am.sound = 0;
+        am.asset = -1;
+        ((u32*)data)[3] = 0xF21581DE;
+        am.anim = ((u32*)data)[3];
+        am.asset = AssetFind(0xC0A77187, 0x0023BE9F);
+        SendMsg(((int*)data)[1], 0x40B, &am);
+    } else if (((u32*)data)[2] == 0x3CA34BD6) {
+        if (((OverlayInfo*)actor->info)->kind == 0x3CA34BD6) {
+            AnimMsg am;
+
+            am.sound = 0;
+            am.asset = -1;
+            ((u32*)data)[3] = 0x3D831565;
+            am.anim = ((u32*)data)[3];
+            am.asset = AssetFind(0xC0A77187, 0x0023BE9F);
+            SendMsg(((int*)data)[1], 0x40B, &am);
+            return 1;
+        }
+        return 0;
+    }
+    return 1;
+}
+
+static inline int OverlayOnAnim(void* data) {
+    Actor* actor = ((Actor**)data)[0];
+    OverlayData* d = (OverlayData*)actor->data;
+    OverlayAnimMsg m;
+
+    if (ActorPlayAnim(actor->handle, ((u32*)data)[3], ((int*)data)[2])) {
+        return 1;
+    }
+    if (d != 0 && lbl_804D5178 == 0) {
+        d->unkC = ((int*)data)[2];
+        fn_80088700((void*)fn_801B8A60, actor);
+    }
+    m.unk4 = ((int*)data)[2];
+    m.unk8 = actor->handle;
+    SendMsg(((int*)data)[2], 0x40C, &m);
+    return 1;
+}
+
+static inline int OverlayOnStatus(void* data) {
+    Actor* actor = ((Actor**)data)[0];
+
+    ((int*)data)[1] = actor->id;
+    ((int*)data)[3] = 1;
+    ((float*)data)[4] = ActorIsActive(actor) ? 1.0f : 0.0f;
+    ((float*)data)[5] = 0.0f;
+    ((Actor**)data)[7] = actor;
+    ((int*)data)[2] = 0;
+    ((int*)data)[6] = 3;
+    return 1;
+}
+
+static inline int OverlayOnSet(void* data) {
+    Actor* actor = ((Actor**)data)[0];
+    OverlayData* d = (OverlayData*)actor->data;
+
+    switch (((int*)data)[1]) {
+    case 0xF24B1D22:
+        lbl_804D31E0 = ((int*)data)[3];
+        return 1;
+    case 0x951B113A:
+        lbl_804D31F0 = ((int*)data)[3] != 0;
+        return 1;
+    case 0xA6E4D60E:
+        d->index = ((int*)data)[3];
+        d->texture = ((OverlayInfo*)actor->info)->tex[((int*)data)[3]];
+        if (((int*)data)[3] < 20) {
+            d->rate = ((OverlayInfo*)actor->info)->rate[((int*)data)[3]];
+        }
+        if (lbl_804D5178 != 0) {
+            lbl_804D31D4 = lbl_804D31D0;
+            fn_8000F874(d->texture);
+            lbl_804D5178 = 2;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+static inline int OverlayOnGet(void* data) {
+    Actor* actor = ((Actor**)data)[0];
+    OverlayData* d = (OverlayData*)actor->data;
+
+    switch (((int*)data)[1]) {
+    case 0xA6E4D60E:
+        ((int*)data)[3] = d->index;
+        return 1;
+    case 0xF24B1D22:
+        ((int*)data)[3] = lbl_804D31E0;
+        return 1;
+    case 0x951B113A:
+        ((int*)data)[3] = lbl_804D31F0;
+        return 1;
+    }
+    return 0;
+}
+
+int OverlayMsg(Actor* a, int msg, void* data, int arg) {
+    int ret = 0;
+
+    switch (msg) {
+    case 0x40A:
+        ret = OverlayOnQuery(data);
+        break;
+    case 0x409:
+        ret = OverlayOnAnim(data);
+        break;
+    case 0x400:
+        ret = OverlayOnStatus(data);
+        break;
+    case 0x41D:
+        ret = OverlayOnSet(data);
+        break;
+    case 0x41E:
+        ret = OverlayOnGet(data);
+        break;
+    }
+
+    if (ret == 0) {
+        return ActorDefaultMsg(a, msg, data, arg);
+    }
+    return ret == -999999 ? 0 : ret;
+}
+
+void OverlayDestroy(Actor* a) {
+    if (a != 0) {
+        if (a->data != 0) {
+            VFree(a->data);
+            a->data = 0;
         }
     }
-    return goal;
 }
 
-// Enters the wander mode (state 4); shared tail of several mode-enter functions.
-inline void EnemyEnterWanderBody(EnemyObj* o) {
-    EnemyData* d = o->data;
-    d->state = 4;
-    d->f0 = 0;
-    d->f8 = EnemyPickGoal(o);
-    float speed = 1000.0f;
-    ClearStateMachine(o);
-    SetStateMachineState(o, 0xF1C37C5C);
-    fn_80118084(o->link, 0x315C41D, &d->f8);
-    fn_80118084(o->link, 0x33FA508, &speed);
-    fn_80118084(o->link, 0x99A725C, (void*)1);
+int OverlayInit(Actor* a) {
+    OverlayData* d;
+
+    if (ActorInitBase(a) == 0) {
+        return 0;
+    }
+    if (a->data == 0) {
+        d = (OverlayData*)VAlloc(0x14);
+        a->data = d;
+    } else {
+        d = (OverlayData*)a->data;
+    }
+    if (a->data == 0 || a->info == 0) {
+        return 0;
+    }
+    d->index = 0;
+    d->texture = ((OverlayInfo*)a->info)->tex[d->index];
+    d->rate = ((OverlayInfo*)a->info)->rate[d->index];
+    d->unk10 = ((OverlayInfo*)a->info)->unkDC;
+    lbl_804D31E0 = 1;
+    return 1;
 }
 
-extern float lbl_804D31A8;
-extern float lbl_804D31AC;
-extern "C" void fn_8016EEF4(int v);
-extern "C" void fn_80073E80(Actor* a);
-extern "C" void fn_800B4C50(float a, float b, float* pos, int c, int d, int e);
-extern "C" void fn_8016D68C(void* dst, void* src);
-extern "C" int fn_80116E08(Actor* a);
-extern "C" int fn_800E0DBC(void* v);
-
-// TODO (not drafted yet, 0x1EC bytes at 0x801B829C): game logic
-extern "C" void fn_801B829C();
-
-// TODO (not drafted yet, 0x30 bytes at 0x801B8488): game logic
-extern "C" void fn_801B8488();
-
-void AiState801B84B8(Actor* a) {
-    PlayerResetGunTimer(a);
-}
-
-// TODO (not drafted yet, 0x474 bytes at 0x801B84D8): game logic (string: QUERY)
-extern "C" void fn_801B84D8();
-
-// TODO (not drafted yet, 0x44 bytes at 0x801B894C): game logic
-extern "C" void fn_801B894C();
-
-// TODO (not drafted yet, 0xD0 bytes at 0x801B8990): game logic
-extern "C" void fn_801B8990();
-
-// TODO (not drafted yet, 0x560 bytes at 0x801B8A60): game logic
-extern "C" void fn_801B8A60();
+// TODO (not drafted yet, 0x560 bytes at 0x801B8A60): the overlay's per-frame callback
