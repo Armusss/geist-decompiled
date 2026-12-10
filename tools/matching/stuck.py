@@ -48,7 +48,7 @@ CHAINS = {
     'REG_ONLY': ['declperm', 'variants', 'permone'],
     'STACK_ONLY': ['stackperm', 'declperm', 'permone'],
     'REG_STACK': ['declperm', 'permone'],
-    'ORDER': ['variants', 'permone'],
+    'ORDER': ['permone'],  # 2026-12-10 test: generated swaps never helped ORDER; permone found the only fix
     'MIXED': ['declperm', 'variants', 'permone'],
     'BRANCH': ['permone'],
     'POOL': [], 'STRUCTURAL': [], 'NOTCOMPILED': [], 'MATCH': [],
