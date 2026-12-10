@@ -544,8 +544,61 @@ void AiState8012A25C(Actor* a) {
     ActorPlayAnim(a->handle, 0xFB38FB7A, a->handle);
 }
 
-// TODO (not drafted yet, 0x264 bytes at 0x8012A324): game logic
-extern "C" void fn_8012A324();
+// Fires the held gun when the trigger flag is set: forwards the two linked names to the motion system.
+inline void AiGunFire(Actor* a) {
+    int id1;
+    int id2;
+    QueryGet(&id1, a->handle, 0x2DA8293C);
+    QueryGet(&id2, a->handle, 0xDFF3097A);
+    if (a->flags320 & 1) {
+        PlayerResetGunTimer(a);
+        int r = Fn800F7DEC(id1, id2, 0x20EE36, fn_800498D0(a), 0);
+        if (a->unk7D0 == 0) {
+            if (r != 0x11D2C025) {
+                PlayerSetHeldSlotMode(a, 2);
+            }
+        } else {
+            PlayerSetHeldSlotMode(a, 9);
+        }
+        fn_800699A8(a->sub2F4);
+    }
+}
+
+float __fabsf(float x);
+inline float fabsf(float x) { return __fabsf(x); }
+extern "C" void fn_8008E824(int model, int a);
+
+void AiState8012A324(Actor* a, float dt) {
+    float speed;
+
+    a->unk638 = 1;
+    a->flags7B4 &= ~1;
+    fn_800769A0(a, dt);
+    PlayerSelectCollisionUpdate(a, dt);
+    a->unk7D0 = 1;
+    {
+        float side = a->f394;
+        float fwd = a->f38C;
+        speed = fabsf(fwd) > fabsf(side) ? fabsf(fwd) : fabsf(side);
+    }
+    if (0.0f != speed) {
+        fn_8008E824(a->unk7C, 0);
+    }
+    if (0.0f == a->unk7D8) {
+        PlayerSetHeldSlotMode(a, 0);
+        return;
+    }
+    if (a->flags678 & 0x80) {
+        a->flags678 &= ~0x80;
+        PlayerSetActionMode(a, 3);
+        return;
+    }
+    PlayerSetValue4(&a->state, 3);
+    DashUpdate(a);
+    if (fn_8012B1F4(a) == 0 && fn_8012AF68(a) == 0) {
+        AiGunFire(a);
+    }
+}
 
 void AiState8012A588(Actor* a) {
     int idx = PlayerInHost(a);
@@ -598,22 +651,7 @@ void AiState8012A824(Actor* a, float dt) {
     a->unk7D0 = 0;
     DashUpdate(a);
     if (fn_8012B1F4(a) == 0 && fn_8012AF68(a) == 0) {
-        int id1;
-        int id2;
-        QueryGet(&id1, a->handle, 0x2DA8293C);
-        QueryGet(&id2, a->handle, 0xDFF3097A);
-        if (a->flags320 & 1) {
-            PlayerResetGunTimer(a);
-            int r = Fn800F7DEC(id1, id2, 0x20EE36, fn_800498D0(a), 0);
-            if (a->unk7D0 == 0) {
-                if (r != 0x11D2C025) {
-                    PlayerSetHeldSlotMode(a, 2);
-                }
-            } else {
-                PlayerSetHeldSlotMode(a, 9);
-            }
-            fn_800699A8(a->sub2F4);
-        }
+        AiGunFire(a);
     }
 }
 
@@ -644,22 +682,7 @@ void AiState8012ABF0(Actor* a) {
     PlayerSetValue4(&a->state, 3);
     DashUpdate(a);
     if (fn_8012B1F4(a) == 0 && fn_8012AF68(a) == 0) {
-        int id1;
-        int id2;
-        QueryGet(&id1, a->handle, 0x2DA8293C);
-        QueryGet(&id2, a->handle, 0xDFF3097A);
-        if (a->flags320 & 1) {
-            PlayerResetGunTimer(a);
-            int r = Fn800F7DEC(id1, id2, 0x20EE36, fn_800498D0(a), 0);
-            if (a->unk7D0 == 0) {
-                if (r != 0x11D2C025) {
-                    PlayerSetHeldSlotMode(a, 2);
-                }
-            } else {
-                PlayerSetHeldSlotMode(a, 9);
-            }
-            fn_800699A8(a->sub2F4);
-        }
+        AiGunFire(a);
     }
     if (a->f394 != 0.0f || a->f38C != 0.0f || a->f390 != 0.0f || a->f398 != 0.0f || a->unk328 != 0) {
         PlayerSetActionMode(a, 3);
