@@ -338,7 +338,7 @@ def tool_permone(entry, fname, secs):
             if mj.get('recorded_score') is not None and mj.get('base_score') is not None and \
                     mj['recorded_score'] >= mj['base_score']:
                 res['note'] = f'no improvement over base score {mj["base_score"]}'
-                res.pop('verdict', None); res['clean'] = None; res.pop('minimal_diff', None); res['ran'] = S
+                res.pop('verdict', None); res['clean'] = None; res.pop('minimal_diff', None); res['ran'] = S; res['detail'] = ''
                 return res
             res['zero'] = mj.get('minimal_score') == 0
             res['best'] = 0 if res['zero'] else None
@@ -432,8 +432,11 @@ def main():
             rec['fixed_by'] = tool
             if tool != 'permone' or r.get('clean'): break
     print('\nRECOMMENDATION:')
+    if not chain:
+        print('  ' + STOP_MSG[cls])
     z = [t for t in rec['tools'] if t['zero']]
-    if z:
+    if not chain: pass
+    elif z:
         t = z[0]
         if t['tool'] == 'permone':
             print(f'  permone reached 0 ({t.get("verdict")}); read {t.get("minimal_diff")}. '
