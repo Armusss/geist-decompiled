@@ -91,10 +91,7 @@ void fn_801E4830(void) {
 //@@801E4850
 extern "C" void fn_801E4850(void);
 void fn_801E4850(void) {
-    int r;
-
-    r = Query(0x4B000000, 0x41E, 0xC6D2473B);
-    if (r != 0 || lbl_804D5248 != 0) {
+    if (Query(0x4B000000, 0x41E, 0xC6D2473B) != 0 || lbl_804D5248 != 0) {
         if (Fn800816B0() > -1) {
             CreditsTipDraw();
         }

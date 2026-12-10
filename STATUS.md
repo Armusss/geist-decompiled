@@ -353,6 +353,23 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   inlines keep `lwz r0,8(r4); add r4,r5,r0; b cond` out of line at the function end behind a dead `b cond` stub, while the
   fourth (statement-form) copy keeps it inline. Tried: early returns, nested ifs, id variable, if/else, for-init, while,
   Begin()/End() members, static/non-static/inline: all 178-193 diffs, none move the init block.
+- 2026-12-10 sonnet-4 p6 (write unwritten functions, flip units):
+  u_8017F9C0 (Hydragun): all six functions written and Matching; flipped with data (.rodata 0x80346F98-0x80346FE8, .data 0x803A8538-0x803A8568
+  = gHydragunType defined in the file, .sdata2 0x804D8298-0x804D82B0). Shapes: u_802D2448/Extinguisher template; `((arg >> 24) & 0xFF) == 2`
+  (cmpwi after srwi), both 0x400 reply MsgResults hoisted to function scope (q1, q2) before block-scoped QueryMsg, `short model; short tex;`
+  declared in that order, symbols.txt lbl_80346F87 shrunk to 0x11 and lbl_80346F98 (0x47 table) added.
+  u_801C8B6C (ASHEAVY): all six functions written and Matching; flipped with data (.rodata 0x80348770-0x803487C0, .data 0x803ACAD8-0x803ACB08
+  = gAsHeavyType, .sdata2 0x804D8AD8-0x804D8AF0, .sbss 0x804D5190-0x804D5198 = sAsHeavyLastFxTick). Shapes: all `int pos[3]` arrays hoisted to
+  function scope in the retail slot order (posA..posD for the shot-copy cases, block-scoped ones for the rest), `if (&hit->x)` null test with
+  hit->x/y/z loads (no `float* p`) for the two small fx cases, Query case 0x6FAB23FE as `if (state==1||state==2) break; return X;`.
+  u_801E47D0 (credits tip screens): NOT flipped. fn_801E4AC4 and fn_801E47F0 match (both share `A == 0 || (A != 0 && B != 0)` as the
+  condition around the body; an inline bool helper breaks it). fn_801E58BC is 3 diffs (the three `fmuls` operand orders `expr*h`, `h`
+  is a local loaded before `v`; CW ignores source operand order here). fn_801E4850 is 62 diffs: only register numbering left (retail
+  String temp r31 / query result r30, then x0 r30, x1 r29, y1 r31, y0 r28; all 6 legal declaration orders of x0/x1/y1/y0 give 62-65,
+  dropping the `r` local gives 62). fn_801E4BBC (0xD00, 16 FPRs: frame drawing with Draw2DBegin/DrawVertex/DrawLine2D, three inline-looking
+  quad+line blocks plus a loop of four) NOT written. Data for flipping would be .sdata 0x804D32A8-0x804D32F0, .sbss 0x804D5240-0x804D5270,
+  .sdata2 0x804D8E60-0x804D8E80 (unchecked).
+  u_80125DE4 (PickupKey): not attempted (out of time budget).
 
 ## 6. Archive
 
