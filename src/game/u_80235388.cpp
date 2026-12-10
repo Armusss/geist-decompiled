@@ -665,6 +665,18 @@ void fn_80236690(Player* p) {
     p->unk7D0 = 0;
 }
 
+// Enter state of the weapon-ready host: asks for the weapon-select state when the view or the host is moving.
+void fn_80236774(Player* p) {
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    p->unk7D0 = 1;
+    PlayerSetValue4(&p->state, 3);
+    PlayerWeaponActionCheck(p);
+    if (p->unk394 != 0.0f || p->unk38C != 0.0f || p->unk390 != 0.0f || p->unk398 != 0.0f || p->unk328 != 0) {
+        PlayerSetActionMode(p, 3);
+    }
+}
+
 // twin of u_80192AC4 fn_80195590
 void fn_80236754(Player* p) {
     PlayerResetGunTimer(p);
