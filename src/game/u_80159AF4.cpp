@@ -82,12 +82,12 @@ extern "C" int fn_800391DC(int);
 void fn_800A0094(void*, void*);
 extern "C" void fn_800A0100(void*);
 extern "C" f32 fn_800A1394(f32);
-void fn_800A1418();
+extern "C" f32 fn_800A1418(f32);
 
 extern "C" {
 void memset(void*, int, u32);
 int SendMsg(int to, int msg, void* data);
-void rand();
+int rand();
 
 int fn_800059D0(int);
 void fn_80005A64();
@@ -302,7 +302,7 @@ void fn_80159FEC();
 void fn_8015A050();
 void* fn_8015A0A4(void*, short);
 void fn_8015A10C(void*);
-void fn_8015A1A0(f32, int);
+void fn_8015A1A0(f32, struct GrenadeFx*);
 void fn_8015A4AC(f32, f32, void*, void*, int, int, void*);
 int fn_8015A570(f32, f32, u8, u8, u8, u8, u8, u8, u8, u8, int, int);
 int fn_8015A78C(u8, u8, u8, u8, u8, u8, u8, u8);
@@ -531,7 +531,7 @@ void fn_80159F88(f32 dt) {
 
     p = ((void**)lbl_804D4EA8->mUnk0C);
     while (p != (void**)((u8*)((void**)lbl_804D4EA8->mUnk0C) + lbl_804D4EA8->mLength)) {
-        fn_8015A1A0(dt, (int)*p);
+        fn_8015A1A0(dt, (GrenadeFx*)*p);
         p = p + 1;
     }
 }
@@ -572,7 +572,87 @@ void fn_8015A10C(void* arg) {
         }
     }
 }
-// TODO (not drafted yet, 0x30C bytes at 0x8015A1A0)
+
+// A spark of a grenade HUD effect: unit-sphere direction plus age.
+struct GrenadeSpark {
+    s32 active;       // 0x00
+    f32 x;            // 0x04
+    f32 y;            // 0x08
+    f32 z;            // 0x0C
+    f32 age;          // 0x10
+};
+
+// A grenade HUD entry (HudFxList element), the part the update touches.
+struct GrenadeFx {
+    u8 pad00[0x30];
+    s32 sparkCount;   // 0x30
+    u8 pad34[0xC];
+    f32 duration;     // 0x40
+    u8 pad44[0x14];
+    f32 spin;         // 0x58
+    f32 phase;        // 0x5C
+    u8 pad60[0xC];
+    s32 kind;         // 0x6C
+    GrenadeSpark sparks[0x40];  // 0x70
+};
+
+// Square root through the paired-single estimates (stand-in for the FastSqrt asm block, which may only be
+// used once the whole unit matches).
+inline f32 GrenadeSqrt(f32 x) {
+    f32 r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = (f32)__fres((f32)__frsqrte(x));
+    }
+    return r;
+}
+
+// 0x8015A1A0: advance one grenade HUD entry: spin, spawn new sparks, age the live ones.
+void fn_8015A1A0(f32 dt, GrenadeFx* p) {
+    if (p == 0) {
+        return;
+    }
+    f32 tick;
+    int n = (int)((f32)p->sparkCount / (1.0f / p->duration) * (dt / 1000.0f));
+    f32 ageStep = p->duration * (dt / 1000.0f);
+    p->spin += (tick = 0.001f * dt);
+    if (p->kind != 0) {
+        return;
+    }
+    p->phase += 163.63635f * tick;
+    while (p->phase >= 360.0f) {
+        p->phase -= 360.0f;
+    }
+    int i;
+    for (i = 0; i < 0x40 && n > 0; i++) {
+        GrenadeSpark* s = &p->sparks[i];
+        if (s->active == 0) {
+            f32 z, x, y, angle, r, deg;
+            z = 2.0f * ((f32)rand() / 32767.0f) - 1.0f;
+            angle = 6.2831855f * ((f32)rand() / 32767.0f);
+            r = GrenadeSqrt(1.0f - z * z);
+            deg = 57.29578f * angle;
+            x = r * fn_800A1418(deg);
+            y = r * fn_800A1394(deg);
+            s->x = x;
+            s->y = y;
+            s->z = z;
+            s->active = 1;
+            s->age = 0.0f;
+            n--;
+        }
+    }
+    for (i = 0; i < 0x40; i++) {
+        GrenadeSpark* s = &p->sparks[i];
+        if (s->active != 0) {
+            s->age += ageStep;
+            if (s->age >= 1.0f) {
+                s->active = 0;
+            }
+        }
+    }
+}
 
 // 0x8015A4AC: copy a HUD/effect description into a new entry.
 // The light record an overlay effect follows (fn_8015A4AC fills it from the caller's light).
