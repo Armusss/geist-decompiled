@@ -9,6 +9,7 @@
 
 #include <dolphin/types.h>
 #include "game/effect.h"
+#include "game/msg.h"
 
 extern "C" {
 void* fn_800EB21C(int id);
@@ -45,20 +46,45 @@ inline u32 EffectTypeHash(EffectType* type) {
     }
     return type->hash;
 }
-// TODO (not drafted yet, 0xCD0 bytes at 0x8022BF94)
-// fn_8022BF94
 
 struct McgDef {
     u8 pad00[0x4];
-    int unk04;
-    int unk08;
-    u8 pad0C[0x10];
+    int unk04;          // gun ammo id
+    int unk08;          // gun ammo max
+    float speed;        // 0x0C
+    u8 pad10[4];
+    int unk14;
+    int charge;         // 0x18
     int drain;          // 0x1C
-    u8 pad20[0x30];
+    int maxCharge;      // 0x20
+    u8 pad24[4];
+    int unk28;
+    int unk2C;
+    void* fx;           // 0x30
+    u8 pad34[0x8];
+    void* hitFx;        // 0x3C
+    u8 pad40[0x8];
+    int model;          // 0x48
+    float recoil;       // 0x4C
     float recoilRate;   // 0x50
     u8 pad54[0x10];
-    int unk64;
-    int unk68;
+    int unk64;          // grenade ammo id
+    int unk68;          // grenade ammo max
+    u8 pad6C[4];
+    float unk70;
+    u8 pad74[0x1C];
+    void* fx2;          // 0x90
+    void* hitFx2;       // 0x94
+    u8 pad98[4];
+    float recoil2;      // 0x9C
+    u8 padA0[0x1C];
+    int hud;            // 0xBC
+};
+
+struct GunShot {
+    u8 pad00[0x30];
+    float x, y, z;
+    u8 pad3C[0x60 - 0x3C];
 };
 
 struct Mcg {
@@ -78,7 +104,8 @@ struct Mcg {
     void* unk34;
     void* unk38;
     int arg;            // 0x3C
-    u8 pad40[0x64];
+    int unk40;
+    GunShot shot;       // 0x44
 };
 
 extern EffectType gMcgType;  // the "MCG" type descriptor
@@ -89,16 +116,31 @@ void fn_800F825C(int emitter, int id, int count);
 void fn_8015A10C(void* p);
 void fn_8016EEF4(int handle);
 void fn_800F86A0(int emitter);
+int SendMsg(int to, int msg, void* data);
+int fn_8016F120(void* fx, int* pos);
+void fn_8016F118(int handle, int a, int b);
+void fn_8016EDD8(int handle, int* pos);
+int FxStart(void* fx, int a, int b);
+int fn_8015A570(float a, float b, u8 p3, u8 p4, u8 p5, u8 p6, u8 p7, u8 p8, u8 p9, u8 p10, int p11, int p12);
+int fn_8015A78C(u8 p1, u8 p2, u8 p3, u8 p4, u8 p5, u8 p6, u8 p7, u8 p8);
+void fn_8015A4AC(float a, float b, void* dst, void* src, int active, int arg, void* vec);
+int fn_800B4C50(float value, float radius, float* pos, int actor, int p5, int p6);
+void fn_8013EB40(u32 key, void* out);
+int fn_800F8AF4(int id);
+void fn_8000F550(short* ids, int count);
 }
+int Fn80175D60(unsigned long arg);
+int Fn800F7F5C(int a, int b, int c, int d, void* e, float f);
+int AssetFind(u32 table, u32 key);
+void ModelLoadIds(short* ids, int count);
+void ModelFreeIds(short* ids, int count);
+void TextureLoad(short* ids, int count);
+void GhostShotDrawSprite(int tex, int x, int y, int w, int h, u8 r, u8 g, u8 b, u8 a, float u0, float v0, float u1,
+                         float v1);
+extern u8 lbl_804D3470[2][4];  // bar colours (the second set when the bar is full)
 struct Player;
 void PlayerAnimOffUpdate(Player* p, float dt);
-int SendMsg(int to, int msg, void* data);
 void VFree(void* p);
-
-struct MsgResult {
-    void* p;
-    char pad[0x1C];
-};
 
 void McgReset(EffectObj* obj) {
     Mcg* g = (Mcg*)obj->data;
@@ -235,6 +277,341 @@ u32 McgQuery(EffectObj* obj, int msg) {
     }
     }
     return 0x3DA260F7;
+}
+
+inline float Min(float a, float b) { return a < b ? a : b; }
+
+struct McgShotInfo {
+    GunShot* hit;
+    float speed;
+    float unk8;
+    int unkC;
+    int charge;
+    int unk14;
+    int unk18;
+    int unk1C;
+    int unk20;
+};
+
+struct McgHudRect {
+    int x, y, w, h;
+    u8 r, g, b, a;
+};
+
+struct McgHudMsg {
+    u8 pad00[0x84];
+    int hud;            // 0x84
+};
+
+inline void Query(int* out, int target, int msg, u32 hash) {
+    QueryMsg m;
+    m.hash = hash;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
+    SendMsg(target, msg, &m);
+    *out = *(int*)&m.result;
+}
+
+inline int FxStartAt(void* fx, float* p, int* pos) {
+    int h;
+    if (p) {
+        pos[0] = p[0];
+        pos[1] = p[1];
+        pos[2] = p[2];
+        h = fn_8016F120(fx, pos);
+        fn_8016F118(h, 0, 100000);
+    } else {
+        h = FxStart(fx, 0, 0);
+    }
+    return h;
+}
+
+int McgMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
+    Mcg* g = (Mcg*)obj->data;
+    McgDef* def = g->def;
+    int busy = Fn80175D60(arg);
+
+    switch (msg) {
+    case 0x0020EE36:
+        if (g->unk00 == 1) {
+            memcpy(&g->shot, *(GunShot**)data, 0x60);
+            g->arg = arg;
+        } else {
+            McgShotInfo info;
+            MsgResult q;
+
+            g->unk20 = 1;
+            g->unk0C += def->charge;
+            g->unk0C = Min(g->unk0C, def->maxCharge);
+            if (((arg >> 24) & 0xFF) == 2) {
+                SendMsg(arg, 0x400, &q);
+                PlayerAnimOffUpdate((Player*)q.p, def->recoil);
+                g->unk10 += def->recoil;
+                g->unk14 = 300.0f;
+            }
+            info.hit = *(GunShot**)data;
+            info.speed = def->speed;
+            info.unkC = def->unk14;
+            info.charge = g->unk0C;
+            info.unk18 = def->unk28;
+            info.unk1C = def->unk2C;
+            Fn800F7F5C(g->emitter, def->unk04, 0x14967, arg, &info, dt);
+            g->unk04 = 0.0f;
+        }
+        return 1;
+    case 0x96224FCC: {
+        int pos[3];
+
+        if (g->unk00 != 1) {
+            g->unk00 = 1;
+            g->unk28 = 0.0f;
+        }
+        memcpy(&g->shot, *(GunShot**)data, 0x60);
+        g->arg = arg;
+        if (g->unk34 == 0) {
+            g->unk34 = (void*)fn_8015A570(2.22f, 1.0f, 0x77, 0x39, 0xF0, 0xFF, 0x77, 0x39, 0xF0, 0, 1, def->model);
+            fn_8015A4AC(0.001f * g->unk28, 0.0f, g->unk34, &g->shot, 0, 0, 0);
+        }
+        if (g->unk30 != -1) {
+            fn_8016EEF4(g->unk30);
+            g->unk30 = -1;
+        }
+        pos[0] = g->shot.x;
+        pos[1] = g->shot.y;
+        pos[2] = g->shot.z;
+        g->unk30 = fn_8016F120(def->fx, pos);
+        return 1;
+    }
+    case 0x315A1A7F: {
+        int pos[3];
+
+        memcpy(&g->shot, *(GunShot**)data, 0x60);
+        g->arg = arg;
+        if (g->unk34 != 0) {
+            g->unk20 = 1;
+            fn_8015A4AC(0.001f * g->unk28, 0.0f, g->unk34, &g->shot, 0, 0, 0);
+            if (((arg >> 24) & 0xFF) == 2) {
+                fn_800B4C50(101.0f, 32000.0f, &g->shot.x, arg, 1, 0);
+            }
+        }
+        if (g->unk30 != -1) {
+            pos[0] = g->shot.x;
+            pos[1] = g->shot.y;
+            pos[2] = g->shot.z;
+            fn_8016EDD8(g->unk30, pos);
+        }
+        return 1;
+    }
+    case 0x0D19E338:
+        g->unk00 = 0;
+        if (g->unk34 != 0) {
+            fn_8015A10C(g->unk34);
+            g->unk34 = 0;
+        }
+        fn_8016EEF4(g->unk30);
+        g->unk30 = -1;
+        return 1;
+    case 0xE6B71BCC: {
+        int n;
+        int m;
+        int r;
+
+        g->unk20 = 1;
+        n = fn_800F7D28(g->emitter, def->unk04);
+        if (n == def->unk08) {
+            return 0;
+        }
+        m = fn_800F7D28(obj->emitter, def->unk04);
+        if (m == 0) {
+            return 0;
+        }
+        int take = m < 1 ? m : 1;
+        Query(&r, arg, 0x41E, 0x5A32795A);
+        if (r == 0) {
+            fn_800F825C(obj->emitter, def->unk04, take);
+        }
+        Fn800F840C(g->emitter, g->unk24, def->unk08 - n);
+        return 1;
+    }
+    case 0xF829DB93: {
+        int ret = 1;
+
+        if (g->unk00 == 2) {
+            memcpy(&g->shot, *(GunShot**)data, 0x60);
+            g->arg = arg;
+        } else {
+            McgShotInfo info;
+            MsgResult q;
+            int pos[3];
+            void* fx;
+
+            g->unk20 = 1;
+            if (!fn_800F7D28(g->emitter, def->unk64)) {
+                return 0;
+            }
+            g->unk0C += def->charge;
+            g->unk0C = Min(g->unk0C, def->maxCharge);
+            if (((arg >> 24) & 0xFF) == 2) {
+                SendMsg(arg, 0x400, &q);
+                PlayerAnimOffUpdate((Player*)q.p, def->recoil2);
+                g->unk10 += def->recoil2;
+                g->unk14 = 300.0f;
+            }
+            info.hit = *(GunShot**)data;
+            info.speed = ((float*)data)[1];
+            info.unk8 = def->unk70;
+            info.unkC = def->unk14;
+            info.charge = g->unk0C;
+            ret = Fn800F7F5C(g->emitter, def->unk64, 0x14967, arg, &info, dt);
+            if (g->unk30 == -1) {
+                fn_8016EEF4(g->unk30);
+                g->unk30 = -1;
+            }
+            fx = def->fx2;
+            g->unk30 = FxStartAt(fx, &info.hit->x, pos);
+        }
+        return ret;
+    }
+    case 0x42E50A3D: {
+        int pos[3];
+
+        if (g->unk00 != 2) {
+            g->unk00 = 2;
+            g->unk2C = 0.0f;
+        }
+        memcpy(&g->shot, *(GunShot**)data, 0x60);
+        g->arg = arg;
+        if (g->unk38 == 0) {
+            g->unk38 = (void*)fn_8015A78C(0xFC, 0x7F, 4, 0xFF, 0xFC, 0x7F, 4, 0);
+            fn_8015A4AC(g->unk2C, 0.0f, g->unk38, &g->shot, 0, 0, 0);
+        }
+        if (g->unk30 != -1) {
+            fn_8016EEF4(g->unk30);
+            g->unk30 = -1;
+        }
+        pos[0] = g->shot.x;
+        pos[1] = g->shot.y;
+        pos[2] = g->shot.z;
+        g->unk30 = fn_8016F120(def->fx2, pos);
+        return 1;
+    }
+    case 0x24725EAA: {
+        int pos[3];
+
+        memcpy(&g->shot, *(GunShot**)data, 0x60);
+        g->arg = arg;
+        if (g->unk38 != 0) {
+            g->unk20 = 1;
+            fn_8015A4AC(g->unk2C, 0.0f, g->unk38, &g->shot, 0, 0, 0);
+            if (((arg >> 24) & 0xFF) == 2) {
+                fn_800B4C50(101.0f, 32000.0f, &g->shot.x, arg, 1, 0);
+            }
+        }
+        if (g->unk30 != -1) {
+            pos[0] = g->shot.x;
+            pos[1] = g->shot.y;
+            pos[2] = g->shot.z;
+            fn_8016EDD8(g->unk30, pos);
+        }
+        return 1;
+    }
+    case 0x9791AF51:
+        g->unk00 = 0;
+        if (g->unk38 != 0) {
+            fn_8015A10C(g->unk38);
+            g->unk38 = 0;
+        }
+        if (g->unk30 != -1) {
+            fn_8016EEF4(g->unk30);
+            g->unk30 = -1;
+        }
+        return 1;
+    case 0x968CBE3D: {
+        int n;
+        int m;
+        int r;
+
+        g->unk20 = 1;
+        n = fn_800F7D28(g->emitter, def->unk64);
+        if (n == def->unk68) {
+            return 0;
+        }
+        m = fn_800F7D28(obj->emitter, def->unk64);
+        if (m == 0) {
+            return 0;
+        }
+        n = (m < def->unk68 - n) ? m : def->unk68 - n;
+        Query(&r, arg, 0x41E, 0x5A32795A);
+        if (r == 0) {
+            fn_800F825C(obj->emitter, def->unk64, n);
+        }
+        Fn800F840C(g->emitter, def->unk64, n);
+        return 1;
+    }
+    case 0x8FDD7599: {
+        GunShot* hit;
+        void* fx;
+        int pos[3];
+
+        hit = *(GunShot**)data;
+        g->unk20 = 1;
+        fx = def->hitFx;
+        FxStartAt(fx, &hit->x, pos);
+        return 1;
+    }
+    case 0xBC78F550: {
+        GunShot* hit;
+        void* fx;
+        int pos[3];
+
+        hit = *(GunShot**)data;
+        g->unk20 = 1;
+        fx = def->hitFx2;
+        FxStartAt(fx, &hit->x, pos);
+        return 1;
+    }
+    case 0x141109BD: {
+        short model;
+        short tex;
+
+        model = def->model;
+        tex = AssetFind(0xF2E2BEB8, 0x5F678088);
+        if ((int)data == 1) {
+            ModelLoadIds(&model, 1);
+            TextureLoad(&tex, 1);
+        } else {
+            ModelFreeIds(&model, 1);
+            fn_8000F550(&tex, 1);
+        }
+        return 1;
+    }
+    case 0x0B59E861: {
+        int full = 0;
+        McgHudRect rect;
+        int n;
+
+        if (busy != 0) {
+            return 1;
+        }
+        ((McgHudMsg*)data)->hud = def->hud;
+        fn_8013EB40(fn_800F8AF4(def->unk04), &rect);
+        if (g->unk04 > 150.0f) {
+            g->unk04 = 1.0f;
+            full = 1;
+        }
+        if (0.0f == g->unk04) {
+            full = 0;
+        }
+        n = fn_800F7D28(g->emitter, g->unk24) - 1;
+        if (n < 0) {
+            n = 0;
+        }
+        GhostShotDrawSprite(-3, rect.x, rect.y, rect.w, rect.h, lbl_804D3470[full][0], lbl_804D3470[full][1],
+                            lbl_804D3470[full][2], rect.a, 1.0f, 0.125f, 1.0f, (float)n / (float)def->unk08);
+        return 1;
+    }
+    }
+    return 0;
 }
 
 void McgDestroy(EffectObj* obj) {
