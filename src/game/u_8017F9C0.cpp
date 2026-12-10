@@ -1,5 +1,5 @@
 // u_8017F9C0.cpp (0x8017F9C0-0x80180868), split from u_8017D794: the "Hydragun" effect type.
-// Descriptor 0x803A8538 (name "Hydragun", own action-name copy at rodata 0x80346F98) lists fn_8017F9C0..HydragunCreate;
+// Descriptor 0x803A8538 (name "Hydragun", own action-name copy at rodata 0x80346F98) lists HydragunReset..HydragunCreate;
 // fn_80180868 after it belongs to behaviour 0x803A8568. sdata2 0x804D8298-0x804D82B0. Names are descriptive guesses.
 
 #include <dolphin/types.h>
@@ -269,6 +269,8 @@ int HydragunMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
     Hydragun* g = (Hydragun*)obj->data;
     HydragunDef* def = g->def;
     int busy = Fn80175D60(arg);
+    MsgResult q1;
+    MsgResult q2;
 
     switch (msg) {
     case 0x0020EE36:
@@ -276,7 +278,6 @@ int HydragunMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
             memcpy(g->shot, data, sizeof(g->shot));
             g->arg = arg;
         } else {
-            MsgResult q;
             HydragunShotInfo info;
             int pos[3];
             float* p;
@@ -288,8 +289,8 @@ int HydragunMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
             g->charge += def->chargeAdd;
             g->charge = Min(g->charge, def->chargeMax);
             if (((arg >> 24) & 0xFF) == 2) {
-                SendMsg(arg, 0x400, &q);
-                PlayerAnimOffUpdate((Player*)q.p, def->animA);
+                SendMsg(arg, 0x400, &q1);
+                PlayerAnimOffUpdate((Player*)q1.p, def->animA);
                 g->unk10 += def->animA;
                 g->unk14 = 300.0f;
             }
@@ -338,7 +339,6 @@ int HydragunMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
             memcpy(g->shot, data, sizeof(g->shot));
             g->arg = arg;
         } else {
-            MsgResult q;
             HydragunShotInfo info;
             int pos[3];
             float* p;
@@ -350,8 +350,8 @@ int HydragunMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
             g->charge += def->chargeAdd2;
             g->charge = Min(g->charge, def->chargeMax2);
             if (((arg >> 24) & 0xFF) == 2) {
-                SendMsg(arg, 0x400, &q);
-                PlayerAnimOffUpdate((Player*)q.p, def->animB);
+                SendMsg(arg, 0x400, &q2);
+                PlayerAnimOffUpdate((Player*)q2.p, def->animB);
                 g->unk10 += def->animB;
                 g->unk14 = 300.0f;
             }
@@ -418,11 +418,11 @@ int HydragunMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
         fn_80163854(player, player + 0x1508, def->hud);
     }
     case 0x141109BD: {
-        short tex;
         short model;
+        short tex;
 
         model = def->model;
-        tex = AssetFind(0xF2E2BEB8, 0x5F688088);
+        tex = AssetFind(0xF2E2BEB8, 0x5F678088);
         if ((int)data == 1) {
             ModelLoadIds(&model, 1);
             TextureLoad(&tex, 1);
