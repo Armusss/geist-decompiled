@@ -183,6 +183,21 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - u_800F9458 cameras (19/19 NonMatching): `.sdata2` 0x4330 double order needs a dead-stripped earlier function. Rejected 2026-11-26.
 - u_8007EE68 (14/14 NonMatching): the font glyph bitmaps (lbl_80395278..lbl_80397DE4, ~11 KB) are game data (user rule 2026-11-29); `.data` is 8-aligned so sFontDefs lands at 0x80397E90 instead of 0x80397E8C.
 - u_8028A8D4 (u_8028A77C family): `~ScreenEffectSlot` placement at 0x8028B258 (see open decisions); on GC/2.0.
+- 2026-12-09 sonnet-3 one-or-two-left sweep (no source change, all five units stay NonMatching):
+  - u_8028A8D4: ReserveAndCopy (12) is the inlined BufferReserve ranking `want` r28/`store` r26 where retail has store r28,
+    old r27, want r26; all 6 declaration orders of want/old/store and 3 other forms leave it at 12 (Insert, fn_8028B5FC unaffected).
+    ScreenEffectMemFill (6): retail jumps over a trailing block `clrlwi r5,r5,24; b tail` placed after the loop; for/while/do-while
+    tail forms, fill hoisted to a function-scope local and `size--`/`--size` forms give 6 or worse.
+  - u_8018424C: using the approved include/game/vecnorm.h VecNormalize in fn_80184A70 takes it 87 -> 7 (only d f3 vs f8 and
+    normal.x f4 vs f3); fn_80184BCC has the same shape (normal.x r9 vs r5, d r5 vs r9). All 24 local declaration orders, d declared
+    at first use / in the condition, dot written inline, const params, swapped dot args and removing `t` did not change either.
+    Not committed (asm helper only allowed once the unit fully matches).
+  - u_802D8C7C: FollowStateEnterClear/UpdateActorState are exactly the recorded `li r4,N` before `addi r3,rA,624` shape; nothing new.
+  - u_802B9088: RideInit/RideUpdate are the recorded switch-tree shape (retail: beq 1 / bge / cmpwi 3); opus-full-A9 forms exhausted, nothing new.
+  - u_802D3090: fn_802D35B8 retail loads the trail pointer into r4 and copies to r31 after the dtor-argument load (single null test);
+    ours has an extra `beq` from the dtor's own `if (this)`. `delete` via a local, assignment in condition, explicit dtor/operator
+    delete and spelled-out TrailDestroy+VFree all stay at 4 or get worse. fn_802D3090 (16): only FPR numbering around the
+    Clamp01 turn-rate block (tz/tx f5/f6 vs retail f6/f7); 6 declaration orders and 5 expression-order forms give 15-16.
 - u_8029B070 (23/23 on GC/2.0): end-block order; `-sym on` fixes part of it but is NOT YET approved.
 - u_8008DCDC: array-dtor position; `-sym on` fixes it but breaks u_8015AA24 project-wide.
 - u_8026D428 (ODE collision_std, 34/34, GC/2.6, ODE order + -inline deferred): its 3 out-of-line inline copies
