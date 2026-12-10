@@ -370,9 +370,13 @@ struct PosMsg {
 
 // Update of the homing projectiles: steer towards the target, move, then sweep.
 int fn_80181DDC(BehKind* kind, Projectile* p, float dt) {
+    SweepCtx ctx;
+    SweepHit hit;
     Mtx34 m;
     Vec3 rot;
 
+    ctx.hit = &hit;
+    ctx.id = p->id;
     if (p->target != 0 && (int)((u32)p->id >> 24) != 2) {
         float speed = fn_800E1020(&p->spawn.dir);
         PosMsg q;
@@ -395,14 +399,10 @@ int fn_80181DDC(BehKind* kind, Projectile* p, float dt) {
     p->place.pos.y = p->spawn.pos.y;
     p->place.pos.z = p->spawn.pos.z;
     {
-    SweepCtx ctx;
     IVec3 d;
     int box[6];
-    SweepHit hit;
     u32 mask;
 
-    ctx.hit = &hit;
-    ctx.id = p->id;
     box[0] = p->prev.x;
     box[1] = p->prev.y;
     box[2] = p->prev.z;
@@ -478,7 +478,10 @@ int fn_80181DDC(BehKind* kind, Projectile* p, float dt) {
         msg.result = 0;
         hit.obj->handler(0x407, &msg);
         if (msg.result == 1) {
-            if ((int)((u32)p->id >> 24) == 2 && !fn_80049940()) {
+            if ((int)((u32)p->id >> 24) != 2 || fn_80049940()) {
+                fn_802C28EC(&hit.pos, &hit.normal, 0x86, p);
+                return 0;
+            } else {
                 Vec3 v;
                 Vec3 tilt;
                 Vec3 q;
@@ -521,8 +524,6 @@ int fn_80181DDC(BehKind* kind, Projectile* p, float dt) {
                 p->spawn.pos.z += p->start.z;
                 return 1;
             }
-            fn_802C28EC(&hit.pos, &hit.normal, 0x86, p);
-            return 0;
         }
         target = hit.obj;
         if ((int)(target->handle >> 24) == 0x13 && (int)((u32)p->id >> 24) == 2) {
@@ -675,7 +676,10 @@ int fn_80182BB0(BehKind* kind, Projectile* p) {
         msg.result = 0;
         hit.obj->handler(0x407, &msg);
         if (msg.result == 1) {
-            if ((int)((u32)p->id >> 24) == 2 && !fn_80049940()) {
+            if ((int)((u32)p->id >> 24) != 2 || fn_80049940()) {
+                fn_802C28EC(&hit.pos, &hit.normal, 0x86, p);
+                return 0;
+            } else {
                 Vec3 v;
                 Vec3 tilt;
                 Vec3 q;
@@ -718,8 +722,6 @@ int fn_80182BB0(BehKind* kind, Projectile* p) {
                 p->spawn.pos.z += p->start.z;
                 return 1;
             }
-            fn_802C28EC(&hit.pos, &hit.normal, 0x86, p);
-            return 0;
         }
         target = hit.obj;
         if ((int)(target->handle >> 24) == 0x13 && (int)((u32)p->id >> 24) == 2) {
