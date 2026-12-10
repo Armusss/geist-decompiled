@@ -39,11 +39,6 @@ void TextureLoad(short* ids, int count);
 void ModelLoadIds(short* ids, int count);
 void ModelFreeIds(short* ids, int count);
 
-// From a shared header: names of the ghost actions (the table itself is unused here).
-static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
-};
-
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
@@ -251,6 +246,8 @@ u32 HermitSpitAmmoQuery(EffectObj* obj, int msg) {
     return 0x3DA260F7;
 }
 
+inline float RandUnit() { return rand() / 32767.0f; }
+
 // Spits one glob from the player's mouth towards its target (or ahead), and tells a target that is in
 // front of the player that it was hit.
 void HermitSpitAmmoFire(int arg, int busy, void* data, int unk) {
@@ -282,8 +279,8 @@ void HermitSpitAmmoFire(int arg, int busy, void* data, int unk) {
     FollowBoneMatrix(actor, &mtx, 0);
     rot.z = 0.0f;
     rot.x = 0.0f;
-    rot.y = 90.0f * (rand() / 32767.0f) - 45.0f;
-    if (rand() / 32767.0f < 0.5f) {
+    rot.y = 90.0f * RandUnit() - 45.0f;
+    if (RandUnit() < 0.5f) {
         rot.y += 180.0f;
     }
     MtxSetEuler(&rotMtx, &rot);
@@ -312,8 +309,8 @@ void HermitSpitAmmoFire(int arg, int busy, void* data, int unk) {
         yaw = ang.x;
     }
     fn_8016D440(&ang, &fwd);
+    ang.z += 5.0f * RandUnit() - 2.5f;
     ang.x = yaw;
-    ang.z += 5.0f * (rand() / 32767.0f) - 2.5f;
     fn_8016D4EC(&fwd, &ang);
     if (target) {
         dist = fn_800E1020(&delta);
@@ -345,9 +342,9 @@ void HermitSpitAmmoFire(int arg, int busy, void* data, int unk) {
         if (facing.x * toTarget.x + facing.y * toTarget.y + facing.z * toTarget.z > cone) {
             memset(&hit, 0, sizeof(hit));
             hit.source = actor->handle;
+            hit.damage = 600.0f * (0.001f * actor->scale);
             hit.kind = 0x53D456BE;
             hit.unk4C = 10.0f;
-            hit.damage = 600.0f * (0.001f * actor->scale);
             hit.pos = actor->pos;
             hit.dir.x = hit.pos.x - target->pos.x;
             hit.dir.y = hit.pos.y - target->pos.y;
