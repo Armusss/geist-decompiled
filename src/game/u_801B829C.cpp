@@ -35,10 +35,7 @@ inline u32 StrHash(const char* s, u32 h) {
 struct OverlayInfo {
     u8 pad00[0x18];
     int kind;           // 0x18
-    u8 pad1C[0x30 - 0x1C];
-    float rate[20];     // 0x30
-    int tex[16];        // 0x80 (only the first 20 slots of rate and the first words of tex are read)
-    u8 pad[0xDC - 0xC0];
+    u8 pad1C[0xDC - 0x1C];  // 0x30: float rate[20], 0x80: int texture[]
     int unkDC;          // 0xDC
 };
 
@@ -241,9 +238,9 @@ static inline int OverlayOnSet(void* data) {
         return 1;
     case 0xA6E4D60E:
         d->index = ((int*)data)[3];
-        d->texture = ((OverlayInfo*)actor->info)->tex[((int*)data)[3]];
+        d->texture = ((int*)((char*)actor->info + 0x80))[((int*)data)[3]];
         if (((int*)data)[3] < 20) {
-            d->rate = ((OverlayInfo*)actor->info)->rate[((int*)data)[3]];
+            d->rate = ((float*)((char*)actor->info + 0x30))[((int*)data)[3]];
         }
         if (lbl_804D5178 != 0) {
             lbl_804D31D4 = lbl_804D31D0;
@@ -325,8 +322,8 @@ int OverlayInit(Actor* a) {
         return 0;
     }
     d->index = 0;
-    d->texture = ((OverlayInfo*)a->info)->tex[d->index];
-    d->rate = ((OverlayInfo*)a->info)->rate[d->index];
+    d->texture = ((int*)((char*)a->info + 0x80))[d->index];
+    d->rate = ((float*)((char*)a->info + 0x30))[d->index];
     d->unk10 = ((OverlayInfo*)a->info)->unkDC;
     lbl_804D31E0 = 1;
     return 1;
