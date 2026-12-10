@@ -81,8 +81,12 @@ void fn_801E3E14(void) {
 // fn_801E446C
 // 0x801E446C-0x801E45C4: BufferArray<Particle*>'s destructor, Commit, Append, GetAlignment and range loops
 // (include/game/bufarray.h), instantiated at the end of the file.
-// TODO (not drafted yet, 0x44 bytes at 0x801E45C4)
-// fn_801E45C4
+// Preloads two textures of the Fear screen.
+extern "C" void fn_801E45C4(void);
+void fn_801E45C4(void) {
+    AssetFind(0xF2E2BEB8, 0xC6E5603E);
+    AssetFind(0xF2E2BEB8, 0x98909881);
+}
 //@@801E4608
 // The fear object's two banks of 32 slot handles at +0x82C (FearActor.cpp calls these).
 struct FearSlots {
@@ -94,14 +98,32 @@ extern "C" void fn_801E4608(FearSlots* f);
 void fn_801E4608(FearSlots* f) {
     int i;
     int j;
-    for (j = 0; j < 32; j++) {
-        for (i = 0; i < 2; i++) {
+    for (i = 0; i < 2; i++) {
+        for (j = 0; j < 32; j++) {
             f->slots[i][j] = -1;
         }
     }
 }
 //@@end
-// TODO (not drafted yet, 0x98 bytes at 0x801E46A0)
-// fn_801E46A0
-// TODO (not drafted yet, 0x98 bytes at 0x801E4738)
-// fn_801E4738
+// 0x801E46A0 and 0x801E4738 are the same loop again (the three clear the same two banks of slots).
+extern "C" void fn_801E46A0(FearSlots* f);
+void fn_801E46A0(FearSlots* f) {
+    int i;
+    int j;
+    for (i = 0; i < 2; i++) {
+        for (j = 0; j < 32; j++) {
+            f->slots[i][j] = -1;
+        }
+    }
+}
+
+extern "C" void fn_801E4738(FearSlots* f);
+void fn_801E4738(FearSlots* f) {
+    int i;
+    int j;
+    for (i = 0; i < 2; i++) {
+        for (j = 0; j < 32; j++) {
+            f->slots[i][j] = -1;
+        }
+    }
+}
