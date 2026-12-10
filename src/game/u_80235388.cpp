@@ -445,13 +445,47 @@ void fn_80235C38(Player* p) {
     p->animLoop2 = 0x50;
 }
 
+// What the weapon-held states do after their own update: the leave check, then the host's reaction to the two
+// weapon names (an action lookup that plays the held-weapon effect or switches the held slot mode).
+inline void PlayerWeaponActionCheck(Player* p) {
+    int nameA;
+    int nameB;
+
+    PlayerHostLeaveCheck(p);
+    QueryNameOut(&nameA, p->handle, 0x2da8293c);
+    QueryNameOut(&nameB, p->handle, 0xdff3097a);
+    if (p->unk31C >= 1) {
+        PlayerResetGunTimer(p);
+        switch (Fn800F7DEC(nameA, nameB, 0x20ee36, fn_800498D0(p), 0)) {
+        case 0x4a3e183:
+            fn_80048BA8(p, p->unk1D04, 1);
+            Fn800F7F5C(nameA, nameB, 0x20ee36, fn_800498D0(p), p->unk1D04, p->unk14FC);
+            break;
+        case -0x3f413082:
+            if (Fn800F7DEC(nameA, nameB, 0xe6b71bcc, fn_800498D0(p), 0) == 0x4a3e183) {
+                PlayerSetHeldSlotMode(p, 10);
+            }
+            break;
+        case 0x11d2c025:
+            if (p->state == 5) {
+                PlayerSetHeldSlotMode(p, 3);
+            }
+            break;
+        case 0x3da260f7:
+            if (p->state == 5) {
+                PlayerSetHeldSlotMode(p, 3);
+            }
+            break;
+        }
+    } else if (p->state == 5) {
+        PlayerSetHeldSlotMode(p, 3);
+    }
+}
+
 // Per-frame update of the weapon-held idle state: keeps the view in sync with the larger view angle, drops back to
 // the weapon-select state on request and, while the host reports a weapon, reacts to the result of the action
 // lookup for the two weapon names.
 void fn_80235D48(Player* p, float dt) {
-    int nameB;
-    int nameA;
-
     QueryName(p->handle, 0x2da8293c);
     QueryName(p->handle, 0xdff3097a);
     p->unk638 = 1;
@@ -476,35 +510,7 @@ void fn_80235D48(Player* p, float dt) {
         PlayerSetActionMode(p, 3);
     } else {
         PlayerSetValue4(&p->state, 3);
-        PlayerHostLeaveCheck(p);
-        QueryNameOut(&nameA, p->handle, 0x2da8293c);
-        QueryNameOut(&nameB, p->handle, 0xdff3097a);
-        if (p->unk31C >= 1) {
-            PlayerResetGunTimer(p);
-            switch (Fn800F7DEC(nameA, nameB, 0x20ee36, fn_800498D0(p), 0)) {
-            case 0x4a3e183:
-                fn_80048BA8(p, p->unk1D04, 1);
-                Fn800F7F5C(nameA, nameB, 0x20ee36, fn_800498D0(p), p->unk1D04, p->unk14FC);
-                break;
-            case -0x3f413082:
-                if (Fn800F7DEC(nameA, nameB, 0xe6b71bcc, fn_800498D0(p), 0) == 0x4a3e183) {
-                    PlayerSetHeldSlotMode(p, 10);
-                }
-                break;
-            case 0x11d2c025:
-                if (p->state == 5) {
-                    PlayerSetHeldSlotMode(p, 3);
-                }
-                break;
-            case 0x3da260f7:
-                if (p->state == 5) {
-                    PlayerSetHeldSlotMode(p, 3);
-                }
-                break;
-            }
-        } else if (p->state == 5) {
-            PlayerSetHeldSlotMode(p, 3);
-        }
+        PlayerWeaponActionCheck(p);
     }
 }
 
@@ -628,6 +634,21 @@ int fn_80236D10(int msg, void* data) {
         break;
     }
     return 0;
+}
+
+// Per-frame update of the weapon-ready state of the host: puts the host back to state 1.
+void fn_80236374(Player* p, float dt) {
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(p, dt);
+    PlayerSelectCollisionUpdate(p, dt);
+    if (p->unk678 & 0x80) {
+        p->unk678 &= ~0x80;
+        PlayerSetActionMode(p, 1);
+    }
+    PlayerSetValue4(&p->state, 1);
+    p->unk7D0 = 0;
+    PlayerWeaponActionCheck(p);
 }
 
 // Sets up the idle animation of the host state 1 on both animation slots.
