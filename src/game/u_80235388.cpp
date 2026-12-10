@@ -60,7 +60,8 @@ struct Player {
     u8 pad24C[0xC8];
     int unk314;           // 0x314
     int unk318;           // 0x318
-    u8 pad31C[0xC];
+    u32 flags31C;         // 0x31C
+    u8 pad320[0x8];
     int unk328;           // 0x328
     u8 pad32C[0x60];
     float unk38C;         // 0x38C
@@ -126,6 +127,7 @@ void PlayerResetGunTimer(void* p);
 void PlayerSelectCollisionUpdate(void* p, float dt);
 void PlayerSetValue4(void* p, int v);
 int PlayerInHost(Actor* a);
+int PlayerGetHeldSlotIndex(void* p);
 int HasCondition(void* conds, int id);
 int ModelBoneName(int model, int bone);
 int ModelBoneNodeChain(int model, int name, int* out, int max);
@@ -133,9 +135,14 @@ int AssetFind(unsigned long bank, unsigned long name);
 void PlayerSetActionMode(void* p, int mode);
 void PlayerSetHeldSlotIndex(void* p, int i);
 int Fn800F7DEC(int a, int b, int msg, int who, void* data);
+void Fn800F7F5C(int a, int b, int msg, int who, void* data, float f);
+void PlayerSetHeldSlotMode(void* p, int mode);
 
 extern "C" {
 void fn_80050EB0(Player* p);
+int fn_802A1D04();
+void fn_8004C9C8(Player* p);
+void fn_80073E80(Player* p);
 int rand();
 void fn_80155A84(void* a, int b, int c);
 int fn_800498D0(Player* p);
@@ -143,6 +150,8 @@ void fn_800769A0(Player* p, float dt);
 int fn_800A1BC8(int model, int set, u32 anim, int a, int b);
 int fn_80175EFC(int slot);
 int fn_80236D10(int msg, void* data);
+int fn_800C5210(int host, int msg, void* data);
+void fn_80048BA8(void* p, void* stream, int flag);
 HostModel* fn_800A384C(LinkObj* obj);
 int SendMsg(int to, int msg, void* data);
 
@@ -236,6 +245,29 @@ void fn_802354D0(Player* p) {
     p->anim2 = fn_800A1BC8(m->model, m->animSet2, *anim, blend, 0);
     p->animLoop2 = 0x19;
     PlayerSetValue4(&p->state, 21);
+}
+
+// Per-frame update of the weapon-ready state (host in the weapon-select pose): leaves through the zoom update or
+// the weapon re-entry once the host asks for it.
+void fn_802355CC(Player* p, float dt) {
+    PlayerResetGunTimer(p);
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(p, dt);
+    PlayerSelectCollisionUpdate(p, dt);
+    if (PlayerGetHeldSlotIndex(p) != 0) {
+        PlayerSetValue4(&p->state, 2);
+    } else {
+        PlayerSetValue4(&p->state, 1);
+    }
+    PlayerInHost((Actor*)p);
+    if ((p->flags31C & 1) && fn_802A1D04()) {
+        fn_8004C9C8(p);
+    } else if ((p->unk328 & 1) && PlayerInHost((Actor*)p)) {
+        if (!(p->flags7B4 & 0x40000) && !(p->flags7B4 & 0x80000)) {
+            fn_80073E80(p);
+        }
+    }
 }
 
 // twin of u_80192AC4 fn_80192DD8
@@ -461,6 +493,73 @@ void fn_80236A94(Player* p) {
     }
     p->animDone2 = (void*)fn_80236D10;
     p->animLoop2 = 1;
+}
+
+// Plain 0x20-byte query block handed to fn_800C5210 (no String member).
+struct ActionQuery {
+    int unk00;      // 0x00
+    u32 hash;       // 0x04
+    int unk08;      // 0x08
+    int result;     // 0x0C
+    int unk10[4];   // 0x10
+};
+
+// The animation-done / action message handler of the host states (a shorter twin of PlayerGunActionMessage in
+// u_801E7534.cpp). The player arrives as void* and is copied to a local.
+int fn_80236D10(int msg, void* data) {
+    Player* p = (Player*)data;
+    ActionQuery q;
+    int nameA;
+    int nameB;
+
+    q.result = p->handle;
+    q.hash = msg;
+    if (fn_800C5210(p->handle, 0xc06, &q) == 1) {
+        return 0;
+    }
+    QueryNameOut(&nameA, p->handle, 0x2da8293c);
+    QueryNameOut(&nameB, p->handle, 0xdff3097a);
+
+    switch (msg) {
+    case 0x1b83833f:
+        if (p->state == 5) {
+            int result = Fn800F7DEC(nameA, nameB, 0x20ee36, fn_800498D0(p), 0);
+            if (result != 0x4a3e183) {
+                PlayerSetHeldSlotMode(p, 3);
+            } else {
+                PlayerSetActionMode(p, p->unk7A8);
+            }
+        } else if (p->state == 0xd) {
+            p->flags7B4 |= 0x20000;
+        } else {
+            PlayerSetActionMode(p, p->unk7A8);
+        }
+        break;
+    case 0x20ee36:
+        fn_80048BA8(p, p->unk1D04, 1);
+        Fn800F7F5C(nameA, nameB, msg, fn_800498D0(p), p->unk1D04, p->unk14FC);
+        break;
+    case 0x96224fcc:
+    case 0xd19e338:
+        fn_80048BA8(p, p->unk1D04, 1);
+        Fn800F7F5C(nameA, nameB, msg, fn_800498D0(p), p->unk1D04, p->unk14FC);
+        break;
+    }
+    return 0;
+}
+
+// Sets up the idle animation of the host state 1 on both animation slots.
+void fn_80236690(Player* p) {
+    int slot = PlayerInHost((Actor*)p);
+    int kind = p->animVariant;
+
+    p->anim = fn_800A1BC8(p->hosts[slot]->model, p->hosts[slot]->animSet, lbl_803BDAA0[1].anims[kind], 0, 0);
+    p->animLoop = 1;
+    p->animDone = 0;
+    p->anim2 = fn_800A1BC8(p->hosts[slot]->model, p->hosts[slot]->animSet2, lbl_803BDAA0[1].anims[kind], 0, 0);
+    p->animDone2 = (void*)fn_80236D10;
+    p->animLoop2 = 1;
+    p->unk7D0 = 0;
 }
 
 // twin of u_80192AC4 fn_80195590
