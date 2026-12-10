@@ -321,3 +321,64 @@ extern "C" void* fn_80234FC8(void* arg) {
         OSSuspendThread(s->thread);
     }
 }
+
+inline float Clamp(float x, float lo, float hi) {
+    if (x < lo) {
+        return lo;
+    }
+    if (x > hi) {
+        return hi;
+    }
+    return x;
+}
+
+// Draws one corona: fades it by whether its screen position is in front of the depth buffer, then retires it.
+extern "C" void fn_80235114(DrawJob* j) {
+    CoronaState* s = &lbl_8049F460;
+    float sx, sy, sz;
+    int px, py;
+    u32 depth;
+    int visible = 0;
+    float fade;
+    float alpha;
+    GXProject(j->pos[0], j->pos[1], j->pos[2], s->misc, s->proj, s->viewport, &sx, &sy, &sz);
+    if (j->active != 0 && sx >= 0.0f && sx < 640.0f && sy >= 0.0f && sy < 480.0f) {
+        px = (int)sx;
+        py = (int)sy;
+        for (int i = 0; i < 5; i++) {
+            int x = px + lbl_803BDA78[i];
+            int y = py + lbl_803BDA8C[i];
+            if (x >= 0 && x < 640 && y >= 0 && y < 480) {
+                GXPeekZ(x, y, &depth);
+                if ((int)(16777215.0f * sz) <= depth) {
+                    visible = 1;
+                    break;
+                }
+            }
+        }
+    }
+    fade = j->fade;
+    fade += visible ? 0.15f : -fade;
+    fade = Clamp(fade, 0.0f, 1.0f);
+    j->fade = fade;
+    alpha = 1.0f - (0.5f * fn_800A1418(180.0f * fade) + 0.5f);
+    if (alpha > 1.1920929e-07f) {
+        fn_8000FF7C();
+        fn_8000895C(j->state);
+        Draw3DBeginPoint(j->texture, 0, 42.5f);
+        GXSetZMode(0, 7, 0);
+        DrawPoint(j->pos, 255, 255, 255, (u8)(int)(255.0f * alpha));
+        DrawDisablePointOffsets();
+    }
+    if (fade > 1.1920929e-07f) {
+        j->active = 0;
+    } else {
+        j->valid = 0;
+        j->active = 0;
+        j->fade = 0.0f;
+        j->pos[0] = 0.0f;
+        j->pos[1] = 0.0f;
+        j->pos[2] = 0.0f;
+        j->texture = -2;
+    }
+}
