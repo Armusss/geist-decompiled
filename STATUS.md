@@ -397,3 +397,9 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
 sections, the Team board, Opus queue (per-unit leftovers), per-round notes, sections G0-G4, and chunks 1-12 (SDK, MSL, MusyX,
 zlib work). Search it by unit name, e.g. `grep -n u_8028A8D4 STATUS-archive.md`.
+
+### 2026-12-10 sonnet-4 notes (ds/sonnet-4)
+- u_801E3714: wrote fn_801E3738 (56 diffs, GPR/FPR numbering only: retail p=r28/handle=r30, ours rotated), fn_801E3BBC (12, scheduling), fn_801E3EA4 (matches via one-case switch), fn_801E3F5C (69, retail loads dir.y/x/z, ours x/y/z; a local y made it worse). Sharing a spark-respawn inline between 3738 and 3BBC changed stack layout, no gain, reverted. fn_801E4608/46A0/4738 untouched.
+- u_80235388: all six functions matched, data split added, unit flipped, audit OK. lbl_803BDAA0 renamed gHostStateTable.
+- Corona: not changed. Reordering dz/dx/dy in fn_80234BE0 raised diffs 28 to 36, reverted.
+- u_800FA004: fn_800FBE88 written (7 diffs, only r27/r31 register swap in the 0x372C8784 case; local order swap did not fix). Added TeamBaseSetTeam inline (shared colour-node code) and gTeamNode0..7 for lbl_804D4BA0..BC. fn_800FB630 not reached; TeamBase* drafts otherwise unchanged. Swapping `int i` / `d` declaration order in TeamBaseDestroy made it worse (15 to 28 diffs), reverted.
