@@ -186,21 +186,16 @@ void AramInit(u32 size, u32 pageCount, u32 pageState)
     }
 }
 
-// Clears the 0x200-entry ARAM page descriptor table (0x4000 bytes) taken from
+// Clears the ARAM page descriptor table (0x4000 bytes) taken from
 // the current OS arena.
 void AramInitPageTable(void)
 {
     gAramPageTable = (u32*)OSGetArenaLo();
     OSSetArenaLo((u32)&gAramPageTable[0x1000]);
-    for (u32 i = 0; i < 0x200; i++) {
-        gAramPageTable[i * 8 + 0] = 0;
-        gAramPageTable[i * 8 + 1] = 0;
-        gAramPageTable[i * 8 + 2] = 0;
-        gAramPageTable[i * 8 + 3] = 0;
-        gAramPageTable[i * 8 + 4] = 0;
-        gAramPageTable[i * 8 + 5] = 0;
-        gAramPageTable[i * 8 + 6] = 0;
-        gAramPageTable[i * 8 + 7] = 0;
+    int off = 0;
+    for (int n = 0x1000; n != 0; n--) {
+        *(u32*)((u8*)gAramPageTable + off) = 0;
+        off += 4;
     }
 }
 
