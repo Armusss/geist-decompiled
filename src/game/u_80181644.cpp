@@ -134,7 +134,9 @@ struct DamageMsg {
     int unk14;            // 0x44
     int surface;          // 0x48
     float force;          // 0x4C
-    u8 pad50[0xC];
+    int unk50;            // 0x50
+    int unk54;            // 0x54
+    int result;           // 0x58: set to 1 by the target to deflect the projectile
 };
 
 void ActorGetMatrix(Mtx34* m, Actor* a);
@@ -149,6 +151,9 @@ int VarFindInt(unsigned long group, unsigned long def, unsigned long name);
 int PlayerInHost(Actor* a);
 int HandleToPlayer(int handle);
 int PlayerTeam(int player);
+void MtxSetEuler(Mtx34* m, Vec3* rot);                          // 0x8009FAC0
+void PlacementToMatrix(Mtx34* m, PlaceF* p);                    // 0x8009EF04
+int ClockEmitParticlePageFromInts(int* a, int* b, u8 type);     // 0x802899B8
 
 extern "C" {
 int SendMsg(int to, int msg, void* data);
@@ -167,6 +172,21 @@ void fn_802C28EC(IVec3* pos, IVec3* normal, int surface, Projectile* p);
 void fn_801ED8CC(float a, float b, int kind, SweepHit* hit, int time, int c, IVec3* dir, int d, int e);
 
 int fn_80183DD0(SweepHit* hit, SweepCtx* ctx);
+int rand(void);
+float fn_800E1020(Vec3* v);                                     // 0x800E1020: length
+void fn_800E1098(float len, Vec3* out, Vec3* in);               // 0x800E1098: scale to length
+void fn_8007C5C8(float dt, Vec3* pos, int a);                   // 0x8007C5C8
+float fn_800A127C(float deg);                                   // 0x800A127C
+float fn_800A1418(float deg);                                   // 0x800A1418
+float fn_800A1394(float deg);                                   // 0x800A1394
+void fn_8016D440(Vec3* out, Vec3* in);                          // 0x8016D440
+void fn_8016D648(Vec3* out, Vec3* a, Vec3* b);                  // 0x8016D648
+void fn_8016D4EC(Vec3* out, Vec3* in);                          // 0x8016D4EC
+void fn_80289CEC(IVec3* pos, IVec3* normal);                    // 0x80289CEC
+void fn_802C2AEC(float a, float b, float c, float d, IVec3* pos, IVec3* normal, unsigned char* color,
+                 int tex, int n, int e, int f);                 // 0x802C2AEC
+extern int lbl_804D4EC4;
+extern int lbl_804D3044;
 void fn_80184194(int material, IVec3* pos, u32 def);
 
 struct BoneSet {
@@ -338,6 +358,432 @@ bool fn_80181644(void* behp, void* hostp) {
     return 0;
     }
     return 1;
+}
+
+// Message 0x411: position query; the reply position is at +0x34.
+struct PosMsg {
+    int unk00;            // 0x00
+    int id;               // 0x04
+    u8 pad08[0x2C];       // 0x08
+    IVec3 pos;            // 0x34
+};
+
+// Update of the homing projectiles: steer towards the target, move, then sweep.
+int fn_80181DDC(BehKind* kind, Projectile* p, float dt) {
+    Mtx34 m;
+    Vec3 rot;
+
+    if (p->target != 0 && (int)((u32)p->id >> 24) != 2) {
+        float speed = fn_800E1020(&p->spawn.dir);
+        PosMsg q;
+        Vec3 to;
+
+        q.id = lbl_804D4EC4;
+        SendMsg(p->target->handle, 0x411, &q);
+        IVec3ToVec3(&to, &q.pos);
+        to.x -= p->spawn.pos.x;
+        to.y -= p->spawn.pos.y;
+        to.z -= p->spawn.pos.z;
+        fn_800E1098(speed, &p->spawn.dir, &to);
+    }
+    p->prev = p->spawn.pos;
+    fn_8007C5C8(dt, &p->spawn.pos, 0);
+    rot = p->spawn.rot;
+    MtxSetEuler(&m, &rot);
+    PlacementToMatrix((Mtx34*)p, (PlaceF*)&m);
+    p->place.pos.x = p->spawn.pos.x;
+    p->place.pos.y = p->spawn.pos.y;
+    p->place.pos.z = p->spawn.pos.z;
+    {
+    SweepCtx ctx;
+    IVec3 d;
+    int box[6];
+    SweepHit hit;
+    u32 mask;
+
+    ctx.hit = &hit;
+    ctx.id = p->id;
+    box[0] = p->prev.x;
+    box[1] = p->prev.y;
+    box[2] = p->prev.z;
+    box[3] = p->spawn.pos.x;
+    box[4] = p->spawn.pos.y;
+    box[5] = p->spawn.pos.z;
+    d.x = p->start.x;
+    d.y = p->start.y;
+    d.z = p->start.z;
+    d.x -= p->place.pos.x;
+    d.y -= p->place.pos.y;
+    d.z -= p->place.pos.z;
+    fn_8009F44C(&d, p, &d);
+    fn_8016E13C(p->shape, &d, 1);
+    mask = 0x1200A000;
+    if (p->state & 0x10) {
+        mask |= 0x80000000;
+    }
+    if (fn_8001F928(p, box, mask, kind->desc->filter, &ctx) == 0) {
+        return 1;
+    }
+    if (kind->desc != 0 && kind->desc->blocked != 0) {
+        return kind->desc->blocked(kind, p, &hit) == 0;
+    }
+    fn_8016F120(kind->hitFx, &hit.pos);
+    IVec3ToVec3(&p->spawn.pos, &ctx.hit->pos);
+    p->place.pos.x = ctx.hit->pos.x;
+    p->place.pos.y = ctx.hit->pos.y;
+    p->place.pos.z = ctx.hit->pos.z;
+    if (hit.obj == 0) {
+        if ((int)((u32)p->id >> 24) == 2 && !fn_80049940()) {
+            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface);
+            if (!(p->state & 1)) {
+                fn_80184704(&hit.pos, &hit.normal, hit.surface, p);
+            }
+        } else {
+            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface);
+        }
+        if (!(p->state & 4)) {
+            fn_80184194(hit.material, &hit.pos, lbl_804D3018);
+        }
+    } else {
+        DamageMsg msg;
+        float amount;
+        HitTarget* target;
+
+        if (fn_80049940()) {
+            amount = kind->count2 * p->scale;
+            if ((int)(hit.obj->handle >> 24) == 2) {
+                amount *= kind->unk10;
+            }
+        } else {
+            amount = kind->count * p->scale;
+            if ((int)(hit.obj->handle >> 24) == 2) {
+                amount *= kind->unk0C;
+            }
+        }
+        msg.source = p;
+        msg.owner = p->id;
+        msg.hash = kind->hash1C;
+        msg.amount = amount;
+        msg.force = kind->unk18;
+        msg.pos = hit.pos;
+        msg.normal = hit.normal;
+        msg.dir.x = p->spawn.dir.x;
+        msg.dir.y = p->spawn.dir.y;
+        msg.dir.z = p->spawn.dir.z;
+        msg.surface = hit.surface;
+        msg.unk14 = hit.unk14;
+        msg.unk18 = hit.unk18;
+        msg.material = hit.material;
+        msg.target = hit.obj;
+        msg.result = 0;
+        hit.obj->handler(0x407, &msg);
+        if (msg.result == 1) {
+            if ((int)((u32)p->id >> 24) == 2 && !fn_80049940()) {
+                Vec3 v;
+                Vec3 tilt;
+                Vec3 q;
+                float speed;
+                float spread;
+                float angle;
+                unsigned char color[4];
+
+                p->age = 0.0f;
+                p->state |= 0x10;
+                fn_80289CEC(&hit.pos, &hit.normal);
+                color[0] = 0xFF;
+                color[1] = 0xFF;
+                color[2] = 0xFF;
+                color[3] = 0xFF;
+                fn_802C2AEC(50.0f, 256.0f, 200.0f, 8.0f, &hit.pos, &hit.normal, color, lbl_804D3044, 200, 0, 1);
+                fn_80184194(hit.material, &hit.pos, lbl_804D3018);
+                spread = rand() / 32767.0f;
+                angle = rand() % 360;
+                spread = fn_800A127C(15.0f * spread + 10.0f);
+                speed = fn_800E1020(&p->spawn.dir);
+                v.z = spread * fn_800A1418(angle);
+                v.x = spread * fn_800A1394(angle);
+                v.y = 1.0f;
+                fn_8016D440(&tilt, &v);
+                v.x = -p->spawn.dir.x;
+                v.y = -p->spawn.dir.y;
+                v.z = -p->spawn.dir.z;
+                fn_8016D440(&q, &v);
+                fn_8016D648(&q, &q, &tilt);
+                fn_8016D4EC(&p->spawn.dir, &q);
+                fn_800E1098(0.5f * speed, &p->spawn.dir, &p->spawn.dir);
+                p->spawn.rot = q;
+                p->start.x = hit.pos.x;
+                p->start.y = hit.pos.y;
+                p->start.z = hit.pos.z;
+                fn_800E1098(100.0f, &p->spawn.pos, &p->spawn.dir);
+                p->spawn.pos.x += p->start.x;
+                p->spawn.pos.y += p->start.y;
+                p->spawn.pos.z += p->start.z;
+                return 1;
+            }
+            fn_802C28EC(&hit.pos, &hit.normal, 0x86, p);
+            return 0;
+        }
+        target = hit.obj;
+        if ((int)(target->handle >> 24) == 0x13 && (int)((u32)p->id >> 24) == 2) {
+            int handled = 0;
+            SweepHit h = hit;
+            IVec3 dist;
+            int v;
+            int type;
+            int other;
+
+            if (target->unk908 == 0x8CD18EE1) {
+                return 0;
+            }
+            QueryName(&v, 0x4B000000, 0x0E83B88B);
+            if (fn_80049940() && PlayerTeam(HandleToPlayer(hit.obj->handle)) == PlayerTeam(HandleToPlayer(p->id)) &&
+                v == 0) {
+                return 0;
+            }
+            dist.x = box[3] - box[0];
+            dist.y = box[4] - box[1];
+            dist.z = box[5] - box[2];
+            type = target->type[3];
+            other = kind->desc->hash == 0x3E8A8A7C;
+            if (type == 0x11BAC) {
+                fn_801ED8CC(300.0f, 100.0f, 0, &h, 2000, 0, &dist, 1, !other);
+                handled = 1;
+            } else if (type == 0x4BD66AD8) {
+                fn_801ED8CC(150.0f, 50.0f, 2, &h, 2000, 0, &dist, 0, !other);
+                handled = 1;
+            } else if (type == 0x942B64F0 || type == 0x69C4FA75 || type == 0xE1ADBFE9) {
+                fn_801ED8CC(150.0f, 50.0f, 3, &h, 2000, 0, &dist, 0, !other);
+                handled = 1;
+            } else if (type == 0xB48706DB || type == 0x66B15822 || type == 0x737CF478 || target->type[0] == 0x1EFDFF) {
+                handled = 1;
+            }
+            if (!handled) {
+                fn_801ED8CC(300.0f, 100.0f, 1, &h, 2000, 1, &dist, 0, !other);
+            }
+        } else if ((int)(target->handle >> 24) == 2 && (int)((u32)p->id >> 24) == 2 &&
+                   (int)target->handle != p->id) {
+            SweepHit h = hit;
+            IVec3 dist;
+            int v;
+            int other;
+
+            QueryName(&v, 0x4B000000, 0x0E83B88B);
+            if (fn_80049940() && PlayerTeam(HandleToPlayer(hit.obj->handle)) == PlayerTeam(HandleToPlayer(p->id)) &&
+                v == 0) {
+                return 0;
+            }
+            dist.x = box[3] - box[0];
+            dist.y = box[4] - box[1];
+            dist.z = box[5] - box[2];
+            other = kind->desc->hash == 0x3E8A8A7C;
+            if (!PlayerInHost((Actor*)target)) {
+                return 0;
+            }
+            if (target->host == 0 || (int)(target->host->handle >> 24) != 0x13) {
+                return 0;
+            }
+            fn_801ED8CC(300.0f, 100.0f, 1, &h, 2000, 1, &dist, 0, !other);
+        }
+    }
+    return 0;
+    }
+}
+
+// Sweep-only update (the projectile is moved elsewhere): the second half of fn_80181DDC.
+int fn_80182BB0(BehKind* kind, Projectile* p) {
+    SweepCtx ctx;
+    IVec3 d;
+    int box[6];
+    SweepHit hit;
+    u32 mask;
+
+    ctx.hit = &hit;
+    ctx.id = p->id;
+    box[0] = p->prev.x;
+    box[1] = p->prev.y;
+    box[2] = p->prev.z;
+    box[3] = p->spawn.pos.x;
+    box[4] = p->spawn.pos.y;
+    box[5] = p->spawn.pos.z;
+    d.x = p->start.x;
+    d.y = p->start.y;
+    d.z = p->start.z;
+    d.x -= p->place.pos.x;
+    d.y -= p->place.pos.y;
+    d.z -= p->place.pos.z;
+    fn_8009F44C(&d, p, &d);
+    fn_8016E13C(p->shape, &d, 1);
+    mask = 0x1200A000;
+    if (p->state & 0x10) {
+        mask |= 0x80000000;
+    }
+    if (fn_8001F928(p, box, mask, kind->desc->filter, &ctx) == 0) {
+        return 1;
+    }
+    if (kind->desc != 0 && kind->desc->blocked != 0) {
+        return kind->desc->blocked(kind, p, &hit) == 0;
+    }
+    fn_8016F120(kind->hitFx, &hit.pos);
+    IVec3ToVec3(&p->spawn.pos, &ctx.hit->pos);
+    p->place.pos.x = ctx.hit->pos.x;
+    p->place.pos.y = ctx.hit->pos.y;
+    p->place.pos.z = ctx.hit->pos.z;
+    if (hit.obj == 0) {
+        if ((int)((u32)p->id >> 24) == 2 && !fn_80049940()) {
+            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface);
+            if (!(p->state & 1)) {
+                fn_80184704(&hit.pos, &hit.normal, hit.surface, p);
+            }
+        } else {
+            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface);
+        }
+        if (!(p->state & 4)) {
+            fn_80184194(hit.material, &hit.pos, lbl_804D3018);
+        }
+    } else {
+        DamageMsg msg;
+        float amount;
+        HitTarget* target;
+
+        if (fn_80049940()) {
+            amount = kind->count2 * p->scale;
+            if ((int)(hit.obj->handle >> 24) == 2) {
+                amount *= kind->unk10;
+            }
+        } else {
+            amount = kind->count * p->scale;
+            if ((int)(hit.obj->handle >> 24) == 2) {
+                amount *= kind->unk0C;
+            }
+        }
+        msg.source = p;
+        msg.owner = p->id;
+        msg.hash = kind->hash1C;
+        msg.amount = amount;
+        msg.force = kind->unk18;
+        msg.pos = hit.pos;
+        msg.normal = hit.normal;
+        msg.dir.x = p->spawn.dir.x;
+        msg.dir.y = p->spawn.dir.y;
+        msg.dir.z = p->spawn.dir.z;
+        msg.surface = hit.surface;
+        msg.unk14 = hit.unk14;
+        msg.unk18 = hit.unk18;
+        msg.material = hit.material;
+        msg.target = hit.obj;
+        msg.result = 0;
+        hit.obj->handler(0x407, &msg);
+        if (msg.result == 1) {
+            if ((int)((u32)p->id >> 24) == 2 && !fn_80049940()) {
+                Vec3 v;
+                Vec3 tilt;
+                Vec3 q;
+                float speed;
+                float spread;
+                float angle;
+                unsigned char color[4];
+
+                p->age = 0.0f;
+                p->state |= 0x10;
+                fn_80289CEC(&hit.pos, &hit.normal);
+                color[0] = 0xFF;
+                color[1] = 0xFF;
+                color[2] = 0xFF;
+                color[3] = 0xFF;
+                fn_802C2AEC(50.0f, 256.0f, 200.0f, 8.0f, &hit.pos, &hit.normal, color, lbl_804D3044, 200, 0, 1);
+                fn_80184194(hit.material, &hit.pos, lbl_804D3018);
+                spread = rand() / 32767.0f;
+                angle = rand() % 360;
+                spread = fn_800A127C(15.0f * spread + 10.0f);
+                speed = fn_800E1020(&p->spawn.dir);
+                v.z = spread * fn_800A1418(angle);
+                v.x = spread * fn_800A1394(angle);
+                v.y = 1.0f;
+                fn_8016D440(&tilt, &v);
+                v.x = -p->spawn.dir.x;
+                v.y = -p->spawn.dir.y;
+                v.z = -p->spawn.dir.z;
+                fn_8016D440(&q, &v);
+                fn_8016D648(&q, &q, &tilt);
+                fn_8016D4EC(&p->spawn.dir, &q);
+                fn_800E1098(0.5f * speed, &p->spawn.dir, &p->spawn.dir);
+                p->spawn.rot = q;
+                p->start.x = hit.pos.x;
+                p->start.y = hit.pos.y;
+                p->start.z = hit.pos.z;
+                fn_800E1098(100.0f, &p->spawn.pos, &p->spawn.dir);
+                p->spawn.pos.x += p->start.x;
+                p->spawn.pos.y += p->start.y;
+                p->spawn.pos.z += p->start.z;
+                return 1;
+            }
+            fn_802C28EC(&hit.pos, &hit.normal, 0x86, p);
+            return 0;
+        }
+        target = hit.obj;
+        if ((int)(target->handle >> 24) == 0x13 && (int)((u32)p->id >> 24) == 2) {
+            int handled = 0;
+            SweepHit h = hit;
+            IVec3 dist;
+            int v;
+            int type;
+            int other;
+
+            if (target->unk908 == 0x8CD18EE1) {
+                return 0;
+            }
+            QueryName(&v, 0x4B000000, 0x0E83B88B);
+            if (fn_80049940() && PlayerTeam(HandleToPlayer(hit.obj->handle)) == PlayerTeam(HandleToPlayer(p->id)) &&
+                v == 0) {
+                return 0;
+            }
+            dist.x = box[3] - box[0];
+            dist.y = box[4] - box[1];
+            dist.z = box[5] - box[2];
+            type = target->type[3];
+            other = kind->desc->hash == 0x3E8A8A7C;
+            if (type == 0x11BAC) {
+                fn_801ED8CC(300.0f, 100.0f, 0, &h, 2000, 0, &dist, 1, !other);
+                handled = 1;
+            } else if (type == 0x4BD66AD8) {
+                fn_801ED8CC(150.0f, 50.0f, 2, &h, 2000, 0, &dist, 0, !other);
+                handled = 1;
+            } else if (type == 0x942B64F0 || type == 0x69C4FA75 || type == 0xE1ADBFE9) {
+                fn_801ED8CC(150.0f, 50.0f, 3, &h, 2000, 0, &dist, 0, !other);
+                handled = 1;
+            } else if (type == 0xB48706DB || type == 0x66B15822 || type == 0x737CF478 || target->type[0] == 0x1EFDFF) {
+                handled = 1;
+            }
+            if (!handled) {
+                fn_801ED8CC(300.0f, 100.0f, 1, &h, 2000, 1, &dist, 0, !other);
+            }
+        } else if ((int)(target->handle >> 24) == 2 && (int)((u32)p->id >> 24) == 2 &&
+                   (int)target->handle != p->id) {
+            SweepHit h = hit;
+            IVec3 dist;
+            int v;
+            int other;
+
+            QueryName(&v, 0x4B000000, 0x0E83B88B);
+            if (fn_80049940() && PlayerTeam(HandleToPlayer(hit.obj->handle)) == PlayerTeam(HandleToPlayer(p->id)) &&
+                v == 0) {
+                return 0;
+            }
+            dist.x = box[3] - box[0];
+            dist.y = box[4] - box[1];
+            dist.z = box[5] - box[2];
+            other = kind->desc->hash == 0x3E8A8A7C;
+            if (!PlayerInHost((Actor*)target)) {
+                return 0;
+            }
+            if (target->host == 0 || (int)(target->host->handle >> 24) != 0x13) {
+                return 0;
+            }
+            fn_801ED8CC(300.0f, 100.0f, 1, &h, 2000, 1, &dist, 0, !other);
+        }
+    }
+    return 0;
 }
 
 void fn_801837FC(BehKind* kind, Projectile* p) {
