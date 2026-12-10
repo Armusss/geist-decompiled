@@ -445,7 +445,7 @@ def main():
         else:
             print(f'  {t["tool"]} reached 0: apply the best order/variant shown above by hand and re-run fdiff.py.')
     else:
-        bests = [(t['best'], t['tool']) for t in rec['tools'] if t['best'] is not None]
+        bests = [(t['best'], t['tool']) for t in rec['tools'] if t['best'] is not None and t['best'] < cnt.get('bad', 0)]
         if bests:
             b = min(bests)
             print(f'  no tool reached 0; closest: {b[1]} with {b[0]} diffs (class {cls}, {cnt.get("bad")} before).')
