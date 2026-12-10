@@ -248,7 +248,7 @@ int MineMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
         memcpy(&d->shot, data, 0x60);
         d->unk2C = arg;
         d->unk4 = d->unk8;
-        if (((u32)arg >> 24) == 0x13) {
+        if ((int)((u32)arg >> 24) == 0x13) {
             void* owner = fn_800A3990((void*)arg);
             if (OwnerIsFollowing(owner)) {
                 d->shot.owner = ((MineHandle*)fn_80116DC4(owner))->handle;
@@ -258,7 +258,7 @@ int MineMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
     case 0x315A1A7F:
         memcpy(&d->shot, data, 0x60);
         d->unk2C = arg;
-        if (((u32)arg >> 24) == 0x13) {
+        if ((int)((u32)arg >> 24) == 0x13) {
             void* owner = fn_800A3990((void*)arg);
             if (OwnerIsFollowing(owner)) {
                 d->shot.owner = ((MineHandle*)fn_80116DC4(owner))->handle;
@@ -310,7 +310,8 @@ int MineMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
             int b = fn_800F7D28(d->unkC, g->unk4);
 
             fn_80163824(player, 0x878DC2AD, a, b, g->unk8);
-            fn_80163854(PlayerGetPossessor(arg), PlayerGetPossessor(arg) + 0x1508, g->hud);
+            player = PlayerGetPossessor(arg);
+            fn_80163854(player, player + 0x1508, g->hud);
         }
         return 1;
     case 0xE452286F: {
