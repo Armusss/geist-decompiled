@@ -49,7 +49,7 @@ extern "C" float fn_800F95E4(u32 handle);
 extern "C" int fn_800F9614(u32 handle);
 extern "C" void fn_800F96E0(u32 handle);
 extern "C" u32 fn_800F9724(int owner, int id);
-extern "C" u32 fn_800FC3B8(int id);
+extern "C" int fn_800FC3B8(int id);
 extern "C" int fn_800FC764(u32 who, int arg);
 extern "C" char* fn_800FD334(int i);
 extern "C" int fn_800FD3DC(void);
@@ -68,12 +68,12 @@ extern "C" void fn_800FDC78(void);
 
 extern "C" int SendMsg(int to, int msg, void* data);
 
-static inline void SetVarInt(int target, u32 hash, int value) {
+static inline int SetVarInt(int target, u32 hash, int value) {
     QueryMsg m;
     m.hash = hash;
     *(int*)&m.result = value;
     m.unk8 = 0;
-    SendMsg(target, 0x41D, &m);
+    return SendMsg(target, 0x41D, &m);
 }
 
 static inline int GetVarInt(int target, u32 hash) {
@@ -116,10 +116,15 @@ struct TeamBase {
 
 int AssetFind(u32 a, u32 b);
 int Rand(void);
-u32 MinigameGetRule(int id);
 char* TeamColorB(int i);
-int fn_800FBE88(TeamBase* a, int* m);
-extern int gTeamNodeTop[8];     // 0x804D4BA0 .. 0x804D4BBC: model nodes of the team colours
+extern int gTeamNode0;     // 0x804D4BA0: model node of the team colours
+extern int gTeamNode1;     // 0x804D4BA4: model node of the team colours
+extern int gTeamNode2;     // 0x804D4BA8: model node of the team colours
+extern int gTeamNode3;     // 0x804D4BAC: model node of the team colours
+extern int gTeamNode4;     // 0x804D4BB0: model node of the team colours
+extern int gTeamNode5;     // 0x804D4BB4: model node of the team colours
+extern int gTeamNode6;     // 0x804D4BB8: model node of the team colours
+extern int gTeamNode7;     // 0x804D4BBC: model node of the team colours
 extern int gTeamBaseAllowed;    // 0x804D4BC4
 extern int gTeamBaseRandom;     // 0x804D4BC8
 extern int gTeamRollMs;         // 0x804D2D80
@@ -129,7 +134,7 @@ extern double gTeamColorScale;  // 0x804D74A8 (255.0)
 extern float gTeamNone;         // 0x804D74B8 (-1.0)
 extern char gTeamDefaultColor[16];  // 0x80345388
 extern char gTeamNames[];       // 0x8039CF68 (name table, "PH_Blue", ...)
-extern char gTeamSplineBase[];  // 0x8039CFE8
+extern TeamBaseData gTeamSplineBase[4];  // 0x8039CFE8
 extern int gTeamSplineLen;      // 0x804D2D7C
 extern "C" {
 int SplineAssetResolve(char* names, int n, int i);                  // 0x80101FC8
@@ -144,6 +149,8 @@ int ActorDefaultMsg(int a, int msg, void* data);                    // 0x800E4C6
 int ActorInitBase(Actor* a);
 void fn_80037EC0(int model, int node, int a, int r, int g, int b, int al);
 void fn_800FB630(TeamBase* a);
+int fn_800FBE88(TeamBase* a, int* m);
+int fn_80019F88(int* m, TeamBase* a);
 void ActorUpdate(float dt, void* a);
 }
 void ModelNodeSetup(int model, int node, int a, int b);
@@ -158,9 +165,14 @@ void TeamBaseDestroy(TeamBase* a) {
             EmitterDestroy(d->slot[i]);
             d->slot[i] = -1;
         }
-        for (i = 0; i < 8; i++) {
-            ModelNodeSetup(a->model, gTeamNodeTop[i], 0, 1);
-        }
+        ModelNodeSetup(a->model, gTeamNode0, 0, 1);
+        ModelNodeSetup(a->model, gTeamNode1, 0, 1);
+        ModelNodeSetup(a->model, gTeamNode2, 0, 1);
+        ModelNodeSetup(a->model, gTeamNode3, 0, 1);
+        ModelNodeSetup(a->model, gTeamNode4, 0, 1);
+        ModelNodeSetup(a->model, gTeamNode5, 0, 1);
+        ModelNodeSetup(a->model, gTeamNode6, 0, 1);
+        ModelNodeSetup(a->model, gTeamNode7, 0, 1);
         for (i = 0; i < 8; i++) {
             if (i == d->team) {
                 ModelNodeSetup(a->model, SplineAssetResolve(gTeamNames, 8, i), 1, 1);
@@ -171,13 +183,21 @@ void TeamBaseDestroy(TeamBase* a) {
     SplineClearNameHashes(gTeamNames, 8);
 }
 
-static inline void TeamBaseColorNodes(TeamBase* a, int team) {
-    char* c = (team < 0) ? gTeamDefaultColor : TeamColorB(team);
-    float* f = (float*)c;
-    fn_80037EC0(a->model, AssetFind(0xD9044CBB, 0x10B6E46B), 1, (int)(255.0 * f[0]) & 0xFF,
-                (int)(255.0 * f[1]) & 0xFF, (int)(255.0 * f[2]) & 0xFF, (int)(255.0 * f[3]) & 0xFF);
-    fn_80037EC0(a->model, AssetFind(0xD9044CBB, 0xFF1A2296), 1, (int)(255.0 * f[0]) & 0xFF,
-                (int)(255.0 * f[1]) & 0xFF, (int)(255.0 * f[2]) & 0xFF, (int)(255.0 * f[3]) & 0xFF);
+// Sets the team colour of a pad: lights the two colour nodes with the team's colour (the neutral colour when
+// the minigame has no team rule) and remembers the team.
+static inline void TeamBaseSetTeam(TeamBase* a, int team) {
+    TeamBaseData* d = a->data;
+    float* c;
+
+    if (team >= 0 && fn_800FC3B8(10) != 0) {
+        c = (float*)TeamColorB(team);
+    } else {
+        team = -1;
+        c = (float*)gTeamDefaultColor;
+    }
+    fn_80037EC0(a->model, AssetFind(0xD9044CBB, 0x10B6E46B), 1, (int)(float)(255.0 * c[0]) & 0xFF, (int)(float)(255.0 * c[1]) & 0xFF, (int)(float)(255.0 * c[2]) & 0xFF, (int)(float)(255.0 * c[3]) & 0xFF);
+    fn_80037EC0(a->model, AssetFind(0xD9044CBB, 0xFF1A2296), 1, (int)(float)(255.0 * c[0]) & 0xFF, (int)(float)(255.0 * c[1]) & 0xFF, (int)(float)(255.0 * c[2]) & 0xFF, (int)(float)(255.0 * c[3]) & 0xFF);
+    d->team = team;
 }
 
 // Per-frame update of a team pad: follows its bone, shows the active colour, and rolls a new
@@ -195,18 +215,24 @@ void TeamBaseUpdate(float dt, TeamBase* a) {
     AnimApply(0, a->bone, boneAnim, a->id);
     if (d->active == 1) {
         int i;
-        for (i = 4; i < 8; i++) {
-            ModelNodeSetup(a->model, gTeamNodeTop[i], 1, 1);
-        }
+        ModelNodeSetup(a->model, gTeamNode4, 1, 1);
+        ModelNodeSetup(a->model, gTeamNode5, 1, 1);
+        ModelNodeSetup(a->model, gTeamNode6, 1, 1);
+        ModelNodeSetup(a->model, gTeamNode7, 1, 1);
         d->cooldown -= dt;
         if (d->cooldown <= gTeamZero) {
             for (i = 0; i < 6; i++) {
                 EmitterDestroy(d->slot[i]);
                 d->slot[i] = -1;
             }
-            for (i = 0; i < 8; i++) {
-                ModelNodeSetup(a->model, gTeamNodeTop[i], 0, 1);
-            }
+            ModelNodeSetup(a->model, gTeamNode0, 0, 1);
+            ModelNodeSetup(a->model, gTeamNode1, 0, 1);
+            ModelNodeSetup(a->model, gTeamNode2, 0, 1);
+            ModelNodeSetup(a->model, gTeamNode3, 0, 1);
+            ModelNodeSetup(a->model, gTeamNode4, 0, 1);
+            ModelNodeSetup(a->model, gTeamNode5, 0, 1);
+            ModelNodeSetup(a->model, gTeamNode6, 0, 1);
+            ModelNodeSetup(a->model, gTeamNode7, 0, 1);
             for (i = 0; i < 8; i++) {
                 if (i == d->team) {
                     ModelNodeSetup(a->model, SplineAssetResolve(gTeamNames, 8, i), 1, 1);
@@ -228,22 +254,15 @@ void TeamBaseUpdate(float dt, TeamBase* a) {
                 int r = Rand();
                 d->team = r % mask;
             }
-            if (MinigameGetRule(10) == 0) {
+            if (fn_800FC3B8(10) == 0) {
                 d->team = -1;
             } else {
-                int team = d->team;
-                TeamBaseData* dd = a->data;
-                if (team < 0 || MinigameGetRule(10) == 0) {
-                    team = -1;
-                }
-                TeamBaseColorNodes(a, team);
-                dd->team = team;
-                {
-                    int reply[8];
-                    SendMsg(a->id, 0x41A, reply);
-                    if (reply[1] != -1) {
-                        SetVarInt(reply[1], 0x9BD4EF06, d->team);
-                    }
+                int reply[8];
+
+                TeamBaseSetTeam(a, d->team);
+                SendMsg(a->id, 0x41A, reply);
+                if (reply[1] != -1) {
+                    SetVarInt(reply[1], 0x9BD4EF06, d->team);
                 }
             }
         }
@@ -378,12 +397,7 @@ int TeamBaseCreate(TeamBase* a) {
             team = 0;
         }
         if (team != -2) {
-            TeamBaseData* dd = a->data;
-            if (MinigameGetRule(10) == 0) {
-                team = -1;
-            }
-            TeamBaseColorNodes(a, team);
-            dd->team = team;
+            TeamBaseSetTeam(a, team);
         }
     }
     fn_800FB630(a);
@@ -425,22 +439,22 @@ void TeamBaseActivate(TeamBase* a) {
     }
     team = d->team;
     if (team == 2) {
-        ModelNodeSetup(a->model, gTeamNodeTop[2], 1, 1);
-        ModelNodeSetup(a->model, gTeamNodeTop[6], 1, 1);
+        ModelNodeSetup(a->model, gTeamNode2, 1, 1);
+        ModelNodeSetup(a->model, gTeamNode6, 1, 1);
     } else if (team < 2) {
         if (team == 0) {
-            ModelNodeSetup(a->model, gTeamNodeTop[0], 1, 1);
-            ModelNodeSetup(a->model, gTeamNodeTop[4], 1, 1);
+            ModelNodeSetup(a->model, gTeamNode0, 1, 1);
+            ModelNodeSetup(a->model, gTeamNode4, 1, 1);
         } else if (team >= 0) {
-            ModelNodeSetup(a->model, gTeamNodeTop[1], 1, 1);
-            ModelNodeSetup(a->model, gTeamNodeTop[5], 1, 1);
+            ModelNodeSetup(a->model, gTeamNode1, 1, 1);
+            ModelNodeSetup(a->model, gTeamNode5, 1, 1);
         } else {
-            ModelNodeSetup(a->model, gTeamNodeTop[3], 1, 1);
-            ModelNodeSetup(a->model, gTeamNodeTop[7], 1, 1);
+            ModelNodeSetup(a->model, gTeamNode3, 1, 1);
+            ModelNodeSetup(a->model, gTeamNode7, 1, 1);
         }
     } else {
-        ModelNodeSetup(a->model, gTeamNodeTop[3], 1, 1);
-        ModelNodeSetup(a->model, gTeamNodeTop[7], 1, 1);
+        ModelNodeSetup(a->model, gTeamNode3, 1, 1);
+        ModelNodeSetup(a->model, gTeamNode7, 1, 1);
     }
     d->cooldown = gTeamActiveMs;
     fn_80090390(*(int*)((char*)a + 0x110), 0);
@@ -472,4 +486,74 @@ void TeamBaseActivate(TeamBase* a) {
         d->slot[i] = EmitterCreate(e + 0x24);
         e += 0xEC;
     }
+}
+
+// Message handler for the team pads' variable messages: the colour of the pad (0x9BD4EF06), the minigame's
+// settings (allowed, random, roll time), a forwarded team message and the pad's on/off toggle.
+extern "C" int fn_800FBE88(TeamBase* a, int* m) {
+    if (fn_80019F88(m, a) != 0) {
+        return 1;
+    }
+    switch (m[1]) {
+    case 0x9BD4EF06: {
+        TeamBaseSetTeam(a, m[3]);
+        return 1;
+    }
+    case 0xE90B5145:
+        gTeamBaseAllowed = m[3];
+        return 1;
+    case 0x78F28F77:
+        gTeamBaseRandom = m[3];
+        return 1;
+    case 0xF0FB92DF: {
+        float t;
+
+        gTeamRollMs = m[3];
+        t = gTeamRollScale * (float)gTeamRollMs;
+        gTeamSplineBase[0].timer = t;
+        gTeamSplineBase[1].timer = t;
+        gTeamSplineBase[2].timer = t;
+        gTeamSplineBase[3].timer = t;
+        return 1;
+    }
+    case 0xE982E1E0: {
+        int reply[2];
+
+        SendMsg(a->id, 0x41A, reply);
+        if (reply[1] != -1) {
+            return SetVarInt(reply[1], 0xE982E1E0, m[3]);
+        }
+        break;
+    }
+    case 0x372C8784: {
+        int i;
+        TeamBaseData* d = a->data;
+
+        if (d->active != 1) {
+            d->active = 1;
+            TeamBaseActivate(a);
+        } else {
+            for (i = 0; i < 6; i++) {
+                EmitterDestroy(d->slot[i]);
+                d->slot[i] = -1;
+            }
+            ModelNodeSetup(a->model, gTeamNode0, 0, 1);
+            ModelNodeSetup(a->model, gTeamNode1, 0, 1);
+            ModelNodeSetup(a->model, gTeamNode2, 0, 1);
+            ModelNodeSetup(a->model, gTeamNode3, 0, 1);
+            ModelNodeSetup(a->model, gTeamNode4, 0, 1);
+            ModelNodeSetup(a->model, gTeamNode5, 0, 1);
+            ModelNodeSetup(a->model, gTeamNode6, 0, 1);
+            ModelNodeSetup(a->model, gTeamNode7, 0, 1);
+            for (i = 0; i < 8; i++) {
+                if (i == d->team) {
+                    ModelNodeSetup(a->model, SplineAssetResolve(gTeamNames, 8, i), 1, 1);
+                }
+            }
+            TeamBaseActivate(a);
+        }
+        break;
+    }
+    }
+    return 0;
 }
