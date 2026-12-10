@@ -19,7 +19,9 @@ extern "C" void* memset(void* dst, int c, unsigned long n);
 extern "C" int fn_800C8198();
 extern "C" void* fn_800C7E80(void* desc);
 extern "C" void fn_8016D68C(void* out, void* in);
-extern "C" u32 fn_8012E11C(void* pos, void* rot, void* shot, int owner, int unk58, int handle, int a, int b, float f, int c);
+struct MineSlot;
+extern "C" MineSlot* fn_8012E11C(Vec3* pos, Vec3* rot, Vec3* dir, int owner, int unk18, int handle, int a, int b, float f,
+                                 int c);
 void ActorRender(struct Actor* a);
 void ActorPlayAnim(int handle, unsigned long anim, int arg);
 
@@ -58,7 +60,7 @@ struct Actor {
     int handle;      // 0x38
     u8 pad3C[0x50 - 0x3C];
     u32 flags;       // 0x50
-    u8 pad54[0x58 - 0x54];
+    int unk54;       // 0x54
     int model;       // 0x58
     u8 pad5C[0x78 - 0x5C];
     int hold;        // 0x78
@@ -66,7 +68,7 @@ struct Actor {
     void* def80;     // 0x80
     void* info84;    // 0x84
     void* type88;    // 0x88
-    void* cb8C;      // 0x8C
+    int owner8C;     // 0x8C
     u8 pad90[0x98 - 0x90];
     int anim98;      // 0x98
     u8 pad9C[0xA4 - 0x9C];
@@ -127,20 +129,29 @@ struct MineSlot {
     int handle;      // 0x04
     u32 f08;         // 0x08
     int f0C;         // 0x0C
-    u32 f10;         // 0x10
+    int f10;         // 0x10
     int f14;         // 0x14
     int f18;         // 0x18
     float f1C;       // 0x1C
-    u8 pad20[8];
+    int f20;         // 0x20
+    int f24;         // 0x24
     int f28;         // 0x28
     u8 flag2C80 : 1; // 0x2C top bit
     u8 flag2C40 : 1;
     u8 flags2C20 : 1;
     u8 mode : 2;
-    u8 flags2C : 3;
-    u8 pad2D[7];
+    u8 flag2C04 : 1;
+    u8 flag2C02 : 1;
+    u8 flag2C01 : 1;
+    u8 pad2D[3];
+    float f30;       // 0x30
     float f34;       // 0x34
     Vec3 pos38;      // 0x38
+    Vec3 rot44;      // 0x44
+    Vec3 vel50;      // 0x50
+    Vec3 jit5C;      // 0x5C
+    Vec3 f68;        // 0x68
+    int f74;         // 0x74
 };
 struct MineMsg {
     u32 size;
@@ -216,7 +227,7 @@ extern u8 lbl_8039FF60[];  // the mine type descriptor (0x30 bytes)
 extern "C" int fn_8012C7B4(int def, float* pos, void* rot, int owner, float f, int a, int b, int c, MineSpawnShot* shot) {
     MineSpawnDesc desc;
     Actor* actor;
-    u32 slot;
+    MineSlot* slot;
 
     memset(&desc, 0, 0x38);
     desc.def = def;
@@ -249,12 +260,12 @@ extern "C" int fn_8012C7B4(int def, float* pos, void* rot, int owner, float f, i
     if (actor == 0) {
         return 0;
     }
-    slot = fn_8012E11C(pos, rot, shot->sub3C, owner, shot->unk58, actor->handle, a, b, f, c);
+    slot = fn_8012E11C((Vec3*)pos, (Vec3*)rot, (Vec3*)shot->sub3C, owner, shot->unk58, actor->handle, a, b, f, c);
     if (slot == 0) {
         ActorRender(actor);
         return 0;
     }
-    actor->animFlagA4 = slot;
+    actor->animFlagA4 = (int)slot;
     actor->type88 = lbl_8039FF60;
     return 1;
 }
@@ -300,7 +311,7 @@ int MineActorInit(Actor* a) {
         dir.y = -dir.y;
         dir.z = -dir.z;
         MineInfo* info = (MineInfo*)a->info84;
-        slot = (MineSlot*)fn_8012E11C(a->def80, (char*)a->def80 + 0xC, &dir, 0, 0, a->handle, (int)info->range,
+        slot = fn_8012E11C((Vec3*)a->def80, (Vec3*)((char*)a->def80 + 0xC), &dir, 0, 0, a->handle, (int)info->range,
                                       (int)(0.3f * info->radius), 0.0f, (int)info->radius);
         if (slot != 0) {
             slot->mode = 2;
@@ -309,27 +320,6 @@ int MineActorInit(Actor* a) {
         }
     }
     return 0;
-}
-
-// TODO (not drafted yet, 0x748 bytes at 0x8012CB60): game logic
-extern "C" void fn_8012CB60();
-
-// TODO (not drafted yet, 0x598 bytes at 0x8012D2A8): game logic
-extern "C" void fn_8012D2A8();
-
-void MineSetFlagByOwner(int owner, int on) {
-    for (int i = 0; i < 24; i++) {
-        MineSlot* m = gMineSlots[i];
-        if (m != 0) {
-            m->flag2C80 = on;
-            if (MineSlotUsed(i) && (m->f18 == owner || owner == -1)) {
-                MineMsg msg;
-                msg.target = m->handle;
-                msg.event = 0x3700759A;
-                SendMsg(msg.target, 0xC14, &msg);
-            }
-        }
-    }
 }
 
 void HazardCreateSpline(Actor* actor, int type, Vec3* pos, int id, float f1, float f2, float f3, float f4, float f5,
@@ -358,8 +348,7 @@ struct Msg415 {
 };
 
 // A mine goes off: the blast spline, the sound/effect, then the mine actor is removed.
-void MineDetonate(void* p) {
-    Actor* a = (Actor*)p;
+inline void MineExplode(Actor* a) {
     Msg415 m;
     Msg400 q;
     MineSlot* slot = (MineSlot*)a->animFlagA4;
@@ -385,6 +374,185 @@ void MineDetonate(void* p) {
         ActorPlayAnim(a->handle, 0xFD3666FF, a->handle);
         ActorRender(a);
     }
+}
+
+
+void MineDetonate(void* p);
+
+// TODO (not drafted yet, 0x748 bytes at 0x8012CB60): game logic
+extern "C" void fn_8012CB60();
+
+extern "C" int fn_800F7994(int a, u32 b);
+extern "C" void fn_8016F25C(int a, Vec3* pos, void (*cb)(void*), void* arg);
+int Fn800F8A98(u32 hash);
+int ActorDefaultMsg(Actor* a, int msg, void* data, int arg);
+void MineDetonate(void* p);
+
+// Payload of the mine's messages (the fields each message uses).
+struct MineMsgData {
+    Actor* actor;    // 0x00
+    int unk4;        // 0x04: property hash / on flag
+    int unk8;        // 0x08: sender
+    u32 unkC;        // 0x0C: value / event
+    Actor* unk10;    // 0x10
+    u32 unk14;       // 0x14: hash
+    u8 pad18[4];
+    Actor* unk1C;    // 0x1C
+    Actor* unk20;    // 0x20
+};
+
+// True when `who` is a player or a character (the kinds that may touch a mine).
+inline int MineToucherIsActor(Actor* who) {
+    Msg400 q;
+
+    q.actor = (::Actor*)who;
+    who->handler(0x400, &q);
+    int kind = (u32)q.ownerId >> 24;
+    return kind == 0x13 || kind == 2;
+}
+
+inline int MineSetProp(MineSlot* slot, MineMsgData* d) {
+    int ok;
+
+    if (slot == 0) {
+        ok = 0;
+    } else {
+        switch (d->unk4) {
+        case 0x931F10FD:
+            slot->f0C = d->unkC;
+            ok = 1;
+            break;
+        case 0xAC3AEF64:
+            slot->flag2C04 = d->unkC != 0;
+            ok = 1;
+            break;
+        default:
+            ok = 0;
+            break;
+        }
+    }
+    return ok;
+}
+
+inline int MineGetProp(MineMsgData* d) {
+    int ok;
+
+    switch (d->unk4) {
+    case 0x5C8F66F9:
+        d->unkC = 0xBE8E7AFD;
+        ok = 1;
+        break;
+    default:
+        ok = 0;
+        break;
+    }
+    return ok;
+}
+
+// Message handler of the mine actor type.
+extern "C" int fn_8012D2A8(Actor* a, int msg, void* data, int arg) {
+    MineMsgData* d = (MineMsgData*)data;
+    Actor* actor = d->actor;
+    MineSlot* slot = (MineSlot*)actor->animFlagA4;
+
+    if (slot == 0) {
+        return 0;
+    }
+    switch (msg) {
+    case 0x41D:
+        if (MineSetProp(slot, d) == 1) {
+            return 1;
+        }
+    case 0x41E:
+        if (MineGetProp(d) == 1) {
+            return 1;
+        }
+        break;
+    case 0xC14:
+        if (d->unkC == 0x3700759A) {
+            if (d->unk8 == slot->state || d->unk8 == slot->handle) {
+                if (!slot->flags2C20) {
+                    slot->flag2C40 = 1;
+                    slot->flags2C20 = 1;
+                    if (slot->flag2C80) {
+                        fn_8016F25C(fn_800F7994(Fn800F8A98(((MineSpawnDesc*)actor->def80)->kind), 0xD0A983F0),
+                                    &slot->pos38, MineDetonate, actor);
+                    } else {
+                        MineExplode(actor);
+                    }
+                }
+                return 1;
+            }
+        } else if (d->unkC == 0x505DC9AA) {
+            if (d->unk8 == slot->state || d->unk8 == slot->handle) {
+                ActorRender(actor);
+                return 1;
+            }
+        }
+        break;
+    case 0x407:
+        if (d->unk14 == 0x403548D0) {
+            return 0;
+        }
+        if (d->unk14 == 0xB062628C) {
+            slot->flag2C40 = 1;
+            return 1;
+        }
+        if (!slot->flag2C40 && !slot->flag2C02) {
+            slot->flag2C40 = 1;
+            return 1;
+        }
+        break;
+    case 1:
+        if (d->unk20 != 0 && MineToucherIsActor(d->unk20)) {
+            return 0;
+        }
+        break;
+    case 2:
+        if (d->unkC != 0 && MineToucherIsActor((Actor*)d->unkC)) {
+            return 0;
+        }
+        break;
+    case 3:
+        if (d->unk10 != 0 && MineToucherIsActor(d->unk10)) {
+            return 0;
+        }
+        break;
+    case 4:
+        if (d->unk1C != 0 && MineToucherIsActor(d->unk1C)) {
+            return 0;
+        }
+        break;
+    case 0xC16:
+        if (d->unk4 != 0) {
+            slot->flag2C02 = 1;
+        } else {
+            slot->flag2C02 = 0;
+        }
+        return 1;
+    }
+    return ActorDefaultMsg(a, msg, data, arg);
+}
+
+void MineSetFlagByOwner(int owner, int on) {
+    for (int i = 0; i < 24; i++) {
+        MineSlot* m = gMineSlots[i];
+        if (m != 0) {
+            m->flag2C80 = on;
+            if (MineSlotUsed(i) && (m->f18 == owner || owner == -1)) {
+                MineMsg msg;
+                msg.target = m->handle;
+                msg.event = 0x3700759A;
+                SendMsg(msg.target, 0xC14, &msg);
+            }
+        }
+    }
+}
+
+void MineDetonate(void* p) {
+    Actor* a = (Actor*)p;
+
+    MineExplode(a);
 }
 
 int MineHitFilter(u32* ignore, u32 target);
@@ -442,8 +610,168 @@ int MineActorTouch(Actor* self, void* p) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x48C bytes at 0x8012DC68): game logic
-extern "C" void fn_8012DC68();
+// A collision record handed to the mine's contact callback (fields used here).
+struct MineHit {
+    Actor* actor;    // 0x00: what was touched
+    u8 pad04[0x10];
+    int bone;        // 0x14
+    u8 pad18[4];
+    int model;       // 0x1C
+    u8 pad20[0x10];
+    int pos[3];      // 0x30
+    int normal[3];   // 0x3C
+};
+
+// Message 0x413 payload: where the mine sticks (a rotation and a position).
+struct MineStickData {
+    float rot[9];    // 0x00
+    int pos[3];      // 0x24
+};
+
+struct MineStickMsg {
+    int unk0;
+    MineStickData* data;
+};
+
+// Message 0x415 as sent when a mine changes hands: new owner and the bone it hangs on.
+struct MineOwnerMsg {
+    int unk0;
+    int owner;       // 0x04
+    int asset;       // 0x08
+    int unkC;
+};
+
+struct MineTypeRec {
+    u8 pad00[0xC];
+    u32 id;          // 0x0C
+};
+
+extern "C" void fn_8009EC5C(void* out, void* in);
+extern "C" void fn_800E0E9C(int* out, void* in, int scale);
+extern "C" int fn_802A1D04();
+Actor* OwnerGetInfo(u32 owner);
+Actor* PlayerGetPossessor(int owner);
+int ModelBoneName(int model, int bone);
+
+// Tells the mine's actor where it sticks (the touched thing's contact point pushed out along its normal).
+inline void MineStick(MineHit* hit, Actor* mine) {
+    MineStickData data;
+    int offset[3];
+    MineStickMsg msg;
+
+    fn_8009EC5C(data.rot, hit->normal);
+    data.pos[0] = hit->pos[0];
+    data.pos[1] = hit->pos[1];
+    data.pos[2] = hit->pos[2];
+    fn_800E0E9C(offset, hit->normal, -mine->unk54);
+    data.pos[0] += offset[0];
+    data.pos[1] += offset[1];
+    data.pos[2] += offset[2];
+    msg.data = &data;
+    SendMsg(mine->handle, 0x413, &msg);
+}
+
+inline void MineSlotStop(MineSlot* slot) {
+    slot->rot44.x = 0.0f;
+    slot->rot44.y = 0.0f;
+    slot->rot44.z = 0.0f;
+    slot->vel50.x = 0.0f;
+    slot->vel50.y = 0.0f;
+    slot->vel50.z = 0.0f;
+    slot->jit5C.x = 0.0f;
+    slot->jit5C.y = 0.0f;
+    slot->jit5C.z = 0.0f;
+    slot->f68.x = 0.0f;
+    slot->f68.y = 0.0f;
+    slot->f68.z = 0.0f;
+}
+
+// The mine's contact callback: whatever touched it (a player or character) is told to take the mine along; the
+// slot remembers the new owner and stops moving. Passed to the collision query by the mine's update.
+extern "C" int fn_8012DC68(MineHit* hit, Actor* mine) {
+    MineSlot* slot = (MineSlot*)mine->animFlagA4;
+
+    if (hit->actor != 0) {
+        Msg400 q;
+        MineOwnerMsg m;
+        int type;
+        int owner;
+
+        q.actor = (::Actor*)hit->actor;
+        hit->actor->handler(0x400, &q);
+        if (q.ownerId == mine->owner8C || q.ownerId == slot->state) {
+            return 0;
+        }
+        type = (u32)q.ownerId >> 24;
+        if (type == 0x13 && OwnerIsFollowing(q.actor) && fn_80116E08(q.actor) == 0) {
+            return 0;
+        }
+        if (type == 2 && !PlayerInHost((Actor*)q.actor)) {
+            return 0;
+        }
+        ActorPlayAnim(q.ownerId, 0xDB76B377, mine->handle);
+        if (type == 0x13 || type == 2 || type == 1) {
+            MineStick(hit, mine);
+            slot->f08 = q.ownerId;
+            owner = q.ownerId;
+            m.owner = owner;
+            switch ((u32)owner >> 24) {
+            case 0x13:
+                Query(&slot->f10, owner, 0x41E, 0x717E6E02);
+                if (fn_802A1D04() != 0) {
+                    slot->f10 = slot->f10 == -1 ? q.ownerId : slot->f10;
+                }
+                break;
+            case 2: {
+                Actor* p = PlayerGetPossessor(owner);
+                if (p != 0 && p->host != 0) {
+                    slot->f10 = p->host->handle;
+                } else {
+                    slot->f10 = -1;
+                }
+                break;
+            }
+            case 1: {
+                Actor* info;
+
+                slot->f10 = -1;
+                info = OwnerGetInfo(q.ownerId);
+                if (info != 0 && info->type88 != 0 && mine->type88 != 0 &&
+                    ((MineTypeRec*)info->type88)->id == ((MineTypeRec*)mine->type88)->id) {
+                    MineSlot* other = (MineSlot*)info->animFlagA4;
+
+                    slot->f30 = 0.0f;
+                    slot->f1C = 0.0f;
+                    slot->flag2C80 = 1;
+                    slot->flag2C40 = 1;
+                    other->flag2C80 = 1;
+                    other->flag2C40 = 1;
+                    return 1;
+                }
+                break;
+            }
+            default:
+                slot->f10 = -1;
+                break;
+            }
+            m.asset = ModelBoneName(hit->model, hit->bone);
+            m.unkC = 0;
+            SendMsg(mine->handle, 0x415, &m);
+            MineSlotStop(slot);
+            return 1;
+        } else {
+            int r;
+
+            Query(&r, q.ownerId, 0x41E, 0x5C8F66F9);
+            if (r == 0x6CE2B7E8) {
+                slot->f14 = q.ownerId;
+            }
+        }
+    }
+    MineSlotStop(slot);
+    MineStick(hit, mine);
+    return 1;
+}
 
 int MineHitFilter(u32* ignore, u32 target) {
     u32 x = *ignore;
@@ -453,7 +781,114 @@ int MineHitFilter(u32* ignore, u32 target) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x3F8 bytes at 0x8012E11C): game logic (declared above)
+extern "C" int rand();
+void* ListAlloc(void** list, int size, u32* bits, int count);
+int BitsetCount(u32* bits, int a, int b);
+float __fabsf(float f);
+
+inline int VecNonZero(const Vec3* v) {
+    return (__fabsf(v->x) > 1.1920929e-7f) + (__fabsf(v->y) > 1.1920929e-7f) + (__fabsf(v->z) > 1.1920929e-7f);
+}
+
+inline float VecNormalize(Vec3* out, const Vec3* in) {
+    double x, y, z, len;
+    float inv;
+
+    if (VecNonZero(in) == 0) {
+        out->x = 0.0f;
+        out->y = 0.0f;
+        out->z = 0.0f;
+        return 0.0f;
+    }
+    x = (double)in->x;
+    y = (double)in->y;
+    z = (double)in->z;
+    len = x * x + y * y + z * z;
+    inv = __frsqrte((float)len);
+    out->x = (float)(x * inv);
+    out->y = (float)(y * inv);
+    out->z = (float)(z * inv);
+    return __fres(inv);
+}
+
+// Mine slot constructor (descriptive name: MineSlotCreate): takes a free slot (telling the oldest armed mine to go off
+// when the table is full), places it at `pos` with orientation `rot` and a launch velocity along `dir`.
+extern "C" MineSlot* fn_8012E11C(Vec3* pos, Vec3* rot, Vec3* dir, int owner, int unk18, int handle, int a, int b, float f,
+                                 int c) {
+    MineSlot* m;
+    Vec3 v;
+
+    if (BitsetCount(&lbl_804D2E58, 24, 1) >= 24) {
+        int best = 0;
+        int i = 1;
+        MineSlot** p = &gMineSlots[1];
+
+        for (; i < 24; p++, i++) {
+            MineSlot* o = *p;
+            if (o != 0 && o->f1C != 0.0f) {
+                MineSlot* cur = gMineSlots[best];
+                if (cur == 0 || o->f1C < cur->f1C) {
+                    best = i;
+                }
+            }
+        }
+        MineMsg msg;
+        msg.target = gMineSlots[best]->handle;
+        msg.event = 0x505DC9AA;
+        SendMsg(msg.target, 0xC14, &msg);
+    }
+    m = (MineSlot*)ListAlloc((void**)gMineSlots, 0x84, &lbl_804D2E58, 24);
+    if (m == 0) {
+        return 0;
+    }
+    m->f08 = -1;
+    m->pos38.x = pos->x;
+    m->pos38.y = pos->y;
+    m->pos38.z = pos->z;
+    m->rot44.x = rot->x;
+    m->rot44.y = rot->y;
+    m->rot44.z = rot->z;
+    m->jit5C.x = 800.0f * ((float)rand() / 32767.0f) - 400.0f;
+    m->jit5C.y = 800.0f * ((float)rand() / 32767.0f) - 400.0f;
+    m->jit5C.z = 800.0f * ((float)rand() / 32767.0f) - 400.0f;
+    m->f74 = 0;
+    v = *dir;
+    VecNormalize(&v, &v);
+    v.x *= 4000.0f;
+    v.y *= 4000.0f;
+    v.z *= 4000.0f;
+    m->vel50.x = v.x;
+    m->vel50.y = v.y;
+    m->vel50.z = v.z;
+    m->f68.x = 0.0f;
+    m->f68.y = 0.0f;
+    m->f68.z = -2000.0f;
+    m->f18 = unk18;
+    m->pos38.x = pos->x;
+    m->pos38.y = pos->y;
+    m->pos38.z = pos->z;
+    m->state = owner;
+    m->f1C = f;
+    m->f20 = a;
+    m->f24 = b;
+    m->f28 = c;
+    m->flag2C40 = 0;
+    m->flag2C80 = 0;
+    m->flags2C20 = 0;
+    m->mode = 0;
+    m->f14 = -1;
+    m->f30 = 0.0f;
+    m->f0C = -1;
+    m->flag2C04 = 0;
+    m->flag2C02 = 0;
+    if (((m->state >> 24) & 0xFF) == 0x13) {
+        m->f34 = 4000.0f;
+    } else {
+        m->f34 = -1.0f;
+    }
+    m->handle = handle;
+    return m;
+}
 
 void MineSlotsNotifyTarget(u32 target) {
     for (int i = 0; i < 24; i++) {
