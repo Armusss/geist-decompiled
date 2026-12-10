@@ -11,7 +11,35 @@
 #include <string.h>
 #include "game/types.h"
 #include "game/msg.h"
-#include "game/vecnorm.h"
+
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
+// whole unit matches (same stand-in as u_802690C8).
+float __fabsf(float f);
+
+inline int VecNonZero(const Vec3* v) {
+    return (__fabsf(v->x) > 1.1920929e-7f) + (__fabsf(v->y) > 1.1920929e-7f) + (__fabsf(v->z) > 1.1920929e-7f);
+}
+
+inline float VecNormalize(Vec3* out, const Vec3* in) {
+    double x, y, z, len;
+    float inv;
+
+    if (VecNonZero(in) == 0) {
+        out->x = 0.0f;
+        out->y = 0.0f;
+        out->z = 0.0f;
+        return 0.0f;
+    }
+    x = (double)in->x;
+    y = (double)in->y;
+    z = (double)in->z;
+    len = x * x + y * y + z * z;
+    inv = __frsqrte((float)len);
+    out->x = (float)(x * inv);
+    out->y = (float)(y * inv);
+    out->z = (float)(z * inv);
+    return __fres(inv);
+}
 
 class Owner;
 
