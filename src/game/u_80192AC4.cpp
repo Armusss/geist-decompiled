@@ -1,6 +1,6 @@
 // u_80192AC4.cpp (0x80192AC4-0x801965FC): the imp actor's state machine. Split from u_801920B8.
 // Evidence: u_801920B8's own .sdata2 pool (0.0f at 0x804D8638, int->float double at 0x804D8648) is used only
-// up to the IMP MELEE effect type (descriptor lbl_803A8FA8 -> 0x801920B8..0x80192994); this file has its own
+// up to the IMP MELEE effect type (descriptor gImpMeleeType -> 0x801920B8..0x80192994); this file has its own
 // copies (0.0f at 0x804D8658, double at 0x804D8668). Its 0x708-byte state table lbl_803A8FD8 (25 states of
 // 0x48 bytes, the layout of u_80187370's gPlayerStates) points only into 0x80192AC4-0x80195A5C, and the
 // behaviour-node hooks fn_801962FC..fn_801963A0 read it too. fn_801963E0 fills .bss lbl_80495CA8.

@@ -1,5 +1,4 @@
-// u_801920B8.cpp: the "IMP MELEE" effect type. Only the create function is written so far; names are
-// descriptive guesses and the code is matched against the retail DOL.
+// u_801920B8.cpp: the "IMP MELEE" effect type. Names are descriptive guesses and the code is matched against the retail DOL.
 
 #include <dolphin/types.h>
 #include "game/effect.h"
@@ -30,11 +29,17 @@ struct Vec3 {
 struct Mtx34 {
     float m[3][4];
 };
-void ActorGetMatrix(Mtx34* mtx, int actor);
+struct Actor;
+void ActorGetMatrix(Mtx34* mtx, Actor* actor);
 void MtxGetEuler(Vec3* out, Mtx34* mtx);
 
 void* VAlloc(int size);
 void Fn800F840C(int emitter, int a, int b);
+
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
 
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
@@ -114,13 +119,17 @@ struct ImpMelee {
     int target;                 // 0x78
 };
 
-extern EffectType lbl_803A8FA8;  // the "IMP MELEE" type descriptor
 extern "C" int fn_80192558(EffectObj* obj, int msg, int arg, void* data, float dt);
 
 extern "C" void fn_801920B8(EffectObj* obj);
 extern "C" void fn_801920D4(EffectObj* obj, float dt);
 extern "C" unsigned long fn_801923EC(EffectObj* obj, int msg);
 extern "C" void fn_8019295C(EffectObj* obj);
+void* ImpMeleeCreate(int a, int id);
+
+EffectType gImpMeleeType = {
+    "IMP MELEE", 0, {0, 0, 0}, ImpMeleeCreate, fn_8019295C, fn_80192558, fn_801923EC, fn_801920D4, fn_801920B8, 0,
+};
 
 // The "IMP MELEE" effect's reset callback.
 extern "C" void fn_801920B8(EffectObj* obj) {
@@ -191,7 +200,7 @@ extern "C" void fn_801920D4(EffectObj* obj, float dt) {
 
                     t.unk4 = m->actor;
                     SendMsg(m->actor, 0x400, &t);
-                    ActorGetMatrix(&mtx, (int)t.p);
+                    ActorGetMatrix(&mtx, (Actor*)t.p);
                     MtxGetEuler(&rot, &mtx);
                     rot.z += 180.0f;
                     rot.z += (float)(rand() % 15 - 8);
@@ -211,6 +220,34 @@ extern "C" void fn_801920D4(EffectObj* obj, float dt) {
             }
             break;
         }
+    }
+}
+
+// The "IMP MELEE" query callback.
+extern "C" unsigned long fn_801923EC(EffectObj* obj, int msg) {
+    ImpMelee* m = (ImpMelee*)obj->data;
+    ImpMeleeDef* def = m->def;
+
+    switch (msg) {
+    case 0x0020EE36:
+        return m->state != 0 ? 0x3DA260F7 : 0x04A3E183;
+    case 0xF829DB93:
+        if (m->state != 0) {
+            return 0x3DA260F7;
+        }
+        if (fn_800F7D28(m->emitter, def->id)) {
+            return 0x04A3E183;
+        }
+        return fn_800F7D28(obj->emitter, def->id) ? 0xC0BECF7E : 0x11D2C025;
+    case 0x9791AF51:
+    case 0x968CBE3D:
+    case 0x96224FCC:
+    case 0xE6B71BCC:
+    case 0x0D19E338:
+    case 0x42E50A3D:
+        return 0x3DA260F7;
+    default:
+        return 0x3DA260F7;
     }
 }
 
@@ -268,7 +305,7 @@ extern "C" int fn_80192558(EffectObj* obj, int msg, int arg, void* data, float d
             }
             t.unk4 = m->actor;
             SendMsg(m->actor, 0x400, &t);
-            ActorGetMatrix(&mtx, (int)t.p);
+            ActorGetMatrix(&mtx, (Actor*)t.p);
             MtxGetEuler(&rot, &mtx);
             rot.z += 180.0f;
             rot.z += (float)(rand() % 50 - 24);
@@ -293,7 +330,7 @@ extern "C" int fn_80192558(EffectObj* obj, int msg, int arg, void* data, float d
     case 0x0B59E861:
         return 1;
     case 0xE452286F: {
-        short id = fn_800F7994(Fn800F8A98(lbl_803A8FA8.hash), 0xC66596C0);
+        short id = fn_800F7994(Fn800F8A98(gImpMeleeType.hash), 0xC66596C0);
 
         if ((int)data == 1) {
             ModelLoadIds(&id, 1);
@@ -303,7 +340,7 @@ extern "C" int fn_80192558(EffectObj* obj, int msg, int arg, void* data, float d
         return 1;
     }
     case 0x141109BD: {
-        short id = fn_800F7994(Fn800F8A98(lbl_803A8FA8.hash), 0xC66596C0);
+        short id = fn_800F7994(Fn800F8A98(gImpMeleeType.hash), 0xC66596C0);
 
         if ((int)data == 1) {
             ModelLoadIds(&id, 1);
@@ -316,34 +353,6 @@ extern "C" int fn_80192558(EffectObj* obj, int msg, int arg, void* data, float d
     return 0;
 }
 
-// The "IMP MELEE" query callback.
-extern "C" unsigned long fn_801923EC(EffectObj* obj, int msg) {
-    ImpMelee* m = (ImpMelee*)obj->data;
-    ImpMeleeDef* def = m->def;
-
-    switch (msg) {
-    case 0x0020EE36:
-        return m->state != 0 ? 0x3DA260F7 : 0x04A3E183;
-    case 0xF829DB93:
-        if (m->state != 0) {
-            return 0x3DA260F7;
-        }
-        if (fn_800F7D28(m->emitter, def->id)) {
-            return 0x04A3E183;
-        }
-        return fn_800F7D28(obj->emitter, def->id) ? 0xC0BECF7E : 0x11D2C025;
-    case 0x9791AF51:
-    case 0x968CBE3D:
-    case 0x96224FCC:
-    case 0xE6B71BCC:
-    case 0x0D19E338:
-    case 0x42E50A3D:
-        return 0x3DA260F7;
-    default:
-        return 0x3DA260F7;
-    }
-}
-
 // The "IMP MELEE" destroy callback.
 extern "C" void fn_8019295C(EffectObj* obj) {
     ImpMelee* m = (ImpMelee*)obj->data;
@@ -353,7 +362,7 @@ extern "C" void fn_8019295C(EffectObj* obj) {
 }
 
 void* ImpMeleeCreate(int a, int id) {
-    EffectType* type = &lbl_803A8FA8;
+    EffectType* type = &gImpMeleeType;
     ImpMelee* g;
 
     EffectTypeHash(type);

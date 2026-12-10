@@ -224,7 +224,7 @@ extern EffectKind lbl_803A0F50;
 extern EffectKind lbl_803A8508;
 extern EffectKind lbl_803A8538;
 extern EffectKind lbl_803A8F08;
-extern EffectKind lbl_803A8FA8;
+extern EffectKind gImpMeleeType;
 extern EffectKind lbl_803ACAD8;
 extern EffectKind lbl_803BD1F8;
 extern EffectKind lbl_803BD224;
@@ -247,7 +247,7 @@ extern "C" void fn_800EB834(void) {
     EffectKindRegister(&lbl_803A8538);
     EffectKindRegister(&gSplineGunType);
     EffectKindRegister(&gSpitAndSquealType);
-    EffectKindRegister(&lbl_803A8FA8);
+    EffectKindRegister(&gImpMeleeType);
     EffectKindRegister(&gImpFireType);
     EffectKindRegister(&gExtinguisherType);
     EffectKindRegister(&lbl_803ACAD8);
