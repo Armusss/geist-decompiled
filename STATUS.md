@@ -228,6 +228,27 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   (298), `RandSpread(0.0f)` literal folds the fabs (286), `o[3]` copy array 87, RandSpread taking the int with the
   `(int)__fabs()` in the caller 87, no float cast on the return 87. The allocation looks fixed by the loop's IR, not by
   declarations; next step would be the hoisting order (why spreadY's fabs comes first in retail).
+- sonnet-4 2026-12-09 (partly matched units, all still NonMatching):
+  u_8003B98C fn_8003C008 (4 diffs: StreamOpen inline writes `lis r4; li r3,1`, retail `lis r3; li r4,1`): slot via
+  `&slots[i]`, `(StreamSlot*)lbl + i`, slot declared at function scope, no `slots` local, slot assigned before the
+  `inUse` test: 4 or worse (178). fn_8003BAD0 (168): retail builds `state` late (after stmw) and ranks
+  budget r25 < read r26 < half r27 < i r28 < stream r29 < state r30; moving `state` into the loop (`&lbl[s]` or for-header
+  increments) and reordering all locals changed nothing useful (168-176).
+  u_8012BC04 MineMsg 127->118 (kept): the second PlayerGetPossessor call is one result reused (`player = ...;
+  fn_80163854(player, player + 0x1508, hud)`) and the `(u32)arg >> 24 == 0x13` tests need an `(int)` cast on the shift
+  (retail cmpwi). Remaining diffs are only the callee-saved ranking: retail state r31, info r30, data r29, arg r28; ours
+  arg r31, state r30, info r29, data r28 (declaration order of d/g/busy only moves it to 108 with d r29). MineCreate (34):
+  retail shares the stored constants with the call arguments (li r7=2000, r6=800, r5=-1, r4=1 used by both the stores and
+  fn_800F80DC); passing `d->unk24/unk28/unk1C/unk14/unk8` gets the registers right (22) but adds reloads; named locals or
+  file-scope const ints are not accepted shapes and gave 34 anyway.
+  u_801BE008 fn_801BE690 (93): retail keeps a separate copy of `o` (r28) for the inlined RegLeave while ours merges it
+  (stmw r27 vs r28); early return / no outer if / locals for type and arg1C: 91-93. fn_801BE008 (80): second d -= pos block
+  retail converts y,z,x and stores y,z,x but loads d.x,d.y,d.z up front; statement order permutations give 79-82.
+  u_8022CE78 fn_8022CFB8 (14): only the `VecScale(&t, g, 1000)` + `VecAdd` load order (retail loads g.x,g.y,g.z, then the
+  constant; ours y,z,x); `s * v->x` 13, compound `+=` without `t` 258. fn_8022DD5C (33): retail reuses the same
+  registers for both QueryGet inlines (query r31, target r29, p r28); ours gives the second inline fresh registers.
+  u_8028C54C HostRideBMsg (15): retail keeps `actor` in volatile r5 with a separate r31 copy for HostRideBPlayQuery/0xC04;
+  ours puts `actor` in r29, so something uses `actor` across a call in ours that retail does not.
 
 ## 6. Archive
 
