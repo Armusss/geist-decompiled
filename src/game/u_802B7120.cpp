@@ -4,6 +4,7 @@
 #include "game/types.h"
 
 struct Owner;
+struct Actor;
 
 struct ActorVitals {
     unsigned char pad00[0x30];
@@ -25,6 +26,23 @@ struct ExtraState {
     unsigned char pad34[0x08];  // 0x34
     int f3c;                    // 0x3c  follow target acquired
     int slot;                   // 0x40
+};
+
+// One follower slot (stride 0x20) inside the actor's +0x270 block.
+struct FollowEntry {
+    Actor* target;              // 0x00
+    unsigned char pad04[0x08];
+    int state;                  // 0x0c
+    unsigned char pad10[0x10];
+};
+
+// Overlay of the actor's +0x270 block (0x38c bytes).  The block is handed to
+// the condition helpers as raw bytes.
+struct FollowBlock {
+    unsigned char pad00[0x60];
+    int index;                  // 0x2d0
+    unsigned char pad64[0x08];
+    FollowEntry entries[25];    // 0x2dc
 };
 
 struct Actor {
@@ -64,7 +82,10 @@ struct Actor {
     unsigned char pad230[0x38]; // 0x230
     int i268;                   // 0x268
     unsigned char pad26c[0x04];
-    unsigned char mem270[0x38c];// 0x270
+    union {
+        unsigned char mem270[0x38c];// 0x270
+        FollowBlock follow;
+    };
     void (*cb5fc)(void*);       // 0x5fc
     void (*cb600)(void*);       // 0x600
     void (*cb604)(void*);       // 0x604
@@ -346,7 +367,7 @@ int ActorDamageHandler802B7710(Actor* a, int* data)
                 *(float*)(data + 3) * (0.01f * (float)rnd);
             a->i214 = data[0x11];
             a->health -= *(float*)(data + 3);
-            max = (float)(unsigned int)a->vitals->max;
+            max = (float)a->vitals->max;
             {
                 float h = a->health;
                 float out = 0.0f;
@@ -392,31 +413,16 @@ struct NameEntry {
     const char* name;           // 0x0c
 };
 
-// One follower slot (stride 0x20) inside the actor's +0x270 block.
-struct FollowEntry {
-    Actor* target;              // 0x00
-    unsigned char pad04[0x08];
-    int state;                  // 0x0c
-    unsigned char pad10[0x10];
-};
-
-// Overlay of the actor's +0x270 block (0x688 bytes).  The block is handed to
-// the condition helpers as raw bytes, so it is cast where it is used here.
-struct FollowBlock {
-    unsigned char pad00[0x60];
-    int index;                  // 0x2d0
-    unsigned char pad64[0x08];
-    FollowEntry entries[48];    // 0x2dc
-    unsigned char padTail[0x1c];
-};
-
-
+// The engine's text class (0x14 bytes: vtable, text start, length, store, capacity).
 class String : public Buffer {
 public:
     String(const char* text);
+    String(const String& src);  // 0x8028C46C
     virtual ~String() {}
-    int data;                   // 0x04
-    int size;                   // 0x08
+    char* mData;                // 0x04
+    int mLength;                // 0x08
+    char* mStore;               // 0x0c
+    unsigned long mOwned;       // 0x10
 };
 
 extern NameEntry lbl_803C49D0[];
@@ -450,11 +456,11 @@ void* GetPlayer();
 void* FollowGetTargetObj(void* p);
 
 // Damage-level reply for the current health ratio.
-static inline void SetDamageReply(Actor* a, int* data, float high, float mid, float low)
+static inline void SetDamageReply(Actor* a, int* data, const float& high, const float& mid, const float& low)
 {
-    if (a->health < (float)(unsigned int)a->vitals->max * lbl_804D393C * 0.01f)
+    if (a->health < (float)a->vitals->max * lbl_804D393C * 0.01f)
         data[3] = (int)high;
-    else if (a->health < (float)(unsigned int)a->vitals->max * lbl_804D392C * 0.01f)
+    else if (a->health < (float)a->vitals->max * lbl_804D392C * 0.01f)
         data[3] = (int)mid;
     else
         data[3] = (int)low;
@@ -463,18 +469,30 @@ static inline void SetDamageReply(Actor* a, int* data, float high, float mid, fl
 int ActorQueryHandler802B79DC(Actor* a, int* data)
 {
     ExtraState* extra = a->extra;
-    FollowBlock* mem = (FollowBlock*)a->mem270;
     int hash = data[1];
 
     switch (hash) {
-    case (int)0xBA8B6271: {
-        void* player = GetPlayer();
-        int valueA;
-        int valueB;
-        fn_800BAA90(player, &valueA, &valueB);
-        if (fn_800BAA90(player, &valueA, &valueB) != 0) {
-            data[3] = valueB;
-            return 1;
+    case (int)0x63F94A69: {
+        Actor* target = (Actor*)FollowGetTargetObj(a->mem270);
+        if (target != 0)
+            data[3] = target->id;
+        else
+            data[3] = -1;
+        return 1;
+    }
+    case (int)0xAD8576FA: {
+        String name(lbl_803C49D0[extra->unk00].name);
+        String suffix("\n");
+        const String& out = fn_800225C8(&name, &suffix);
+        fn_8028C188(data + 3, (int)out.mData, out.mLength);
+        return 0;
+    }
+    case (int)0x29FADCC0: {
+        if (a->follow.index != -1) {
+            if (a->follow.entries[a->follow.index].state == 2) {
+                data[3] = a->follow.entries[a->follow.index].target->id;
+                return 1;
+            }
         }
         data[3] = -1;
         return 0;
@@ -489,54 +507,41 @@ int ActorQueryHandler802B79DC(Actor* a, int* data)
         data[3] = -1;
         return 0;
     }
+    case (int)0xBA8B6271: {
+        void* player = GetPlayer();
+        int valueA;
+        int valueB;
+        fn_800BAA90(player, &valueA, &valueB);
+        if (fn_800BAA90(player, &valueA, &valueB) != 0) {
+            data[3] = valueB;
+            return 1;
+        }
+        data[3] = -1;
+        return 0;
+    }
     case (int)0xA0F20BDF:
         SetDamageReply(a, data, lbl_804D3944, lbl_804D3934, lbl_804D578C);
         return 1;
-    case (int)0x8D0EBDD3:
+    case (int)0x8D0DBDD3:
         SetDamageReply(a, data, lbl_804D3940, lbl_804D3930, lbl_804D5788);
         return 1;
-    case (int)0xBECAC197:
+    case (int)0xBEC9C197:
         SetDamageReply(a, data, lbl_804D3948, lbl_804D3938, lbl_804D5790);
         return 1;
-    case (int)0x929AD7A4:
+    case (int)0x9299D7A4:
         if (extra->slot != -1) {
             data[3] = lbl_803C44F0[extra->slot].unk08;
             return 1;
         }
         data[3] = 0;
         return 0;
-    case (int)0xF086E6C4:
+    case (int)0xF085E6C4:
         if (extra->slot != -1) {
             data[3] = lbl_803C44F0[extra->slot].unk0c;
             return 1;
         }
         data[3] = 0;
         return 0;
-    case (int)0xAD8576FA: {
-        String name(lbl_803C49D0[extra->unk00].name);
-        String suffix("\n");
-        String out = fn_800225C8(&name, &suffix);
-        fn_8028C188(data + 3, out.data, out.size);
-        return 0;
-    }
-    case (int)0x29FADCC0:
-        if (mem->index != -1) {
-            FollowEntry* e = &mem->entries[mem->index];
-            if (e->state == 2) {
-                data[3] = e->target->id;
-                return 1;
-            }
-        }
-        data[3] = -1;
-        return 0;
-    case (int)0x63F94A69: {
-        Actor* target = (Actor*)FollowGetTargetObj(a->mem270);
-        if (target != 0)
-            data[3] = target->id;
-        else
-            data[3] = -1;
-        return 1;
-    }
     default:
         return 0;
     }

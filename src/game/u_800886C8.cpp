@@ -563,6 +563,7 @@ extern "C" void fn_80088FB0(unsigned int key, int active)
 {
     ScrollSource* source;
     int index;
+    ScrollNameHandlerEntry* handlers;
 
     if (fn_80049940() != 0) {
         return;
@@ -582,7 +583,8 @@ extern "C" void fn_80088FB0(unsigned int key, int active)
         if ((source->flags & 1) != 0) {
             return;
         }
-        if (((ScrollNameHandlerEntry*)lbl_80398468)[source->type].handler == 0) {
+        handlers = (ScrollNameHandlerEntry*)lbl_80398468;
+        if (handlers[source->type].handler == 0) {
             return;
         }
         source->next = (short)lbl_804D4708;

@@ -330,6 +330,30 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   (0x802899B8, FPiPiUc) is called with a 4th argument (r6 = projectile) in retail: its signature in u_8028865C is
   probably short one parameter (not changed). Left: hit/ctx stack order, `>>24` srwi vs rlwinm, msg field store order.
 
+- sonnet-3 p5 2026-12-10 (permuter clean ports + partly matched units):
+  Permuter ports (docs/permuter-clean-ports.md): only u_800886C8 fn_80088FB0 ported (local `handlers` table pointer).
+  The other eight clean wins all need a copy chain, a comma operator, a one-use inline, a duplicated `q = p + 2`, or change
+  semantics (HostTypeEnter0B); not ported.
+  u_802B7120 ActorQueryHandler802B79DC: MATCHES except one string-pool offset (`"\n"` at +82 in the retail pool, +10 in ours;
+  settles when the earlier strings of the unit are written). Fixes: the four case hashes had a lis/addi sign slip
+  (0x9299D7A4, 0x8D0DBDD3, 0xBEC9C197, 0xF085E6C4), case order as in retail, the real 0x14-byte String (local class with
+  mData/mLength/mStore/mOwned and a declared copy ctor; `const String& out = fn_800225C8(..)` binds the return slot),
+  Actor +0x270 as a union with a FollowBlock overlay (entries[25]; no `mem` pointer local, index/entries read through `a`),
+  `(float)a->vitals->max` signed (no unsigned cast), SetDamageReply takes `const float&` (constants loaded lazily).
+  u_800D14A8 ZoneActorSetup (54 diffs): retail calls ZoneInit (0x800D1900) from it while ZoneInit has ZoneListInit inlined.
+  A `#pragma auto_inline off` right before ZoneInit's definition and `#pragma auto_inline on` after it makes it match, but the
+  audit's scan_fakes rejects `auto_inline on`, so it is NOT committed. ZoneListInit itself (23 diffs: retail shares one
+  `li 0` between head/free stores and the loop offset) not fixed: declaration/for-init variants tried, none match.
+  u_801920B8 (IMP MELEE effect): all six functions match (reset, update, query, msg, destroy, create). NOT flipped: needs data
+  splits .rodata 0x80347247-0x80347258 ("IMP MELEE"), .data 0x803A8FA8-0x803A8FD8 (type descriptor lbl_803A8FA8, to be defined
+  in the file) and .sdata2 0x804D8638-0x804D8654. Shapes: `&m->shot.x` null test (as in Extinguisher), msg struct 0x5C bytes,
+  float constants 200/150/180/400 are real literals, switch with an empty `case 0` for the state tree.
+  u_801D4738 fn_801D77C4 (227 -> 178 diffs): WIP structure confirmed (flag-4 branch first, `hits >= 16`, `bits <= 2`, clamp
+  as `s < 1.0f ? 1.0f : (s > 40.0f ? 40.0f : s)` and the same for t: float part now matches). Left: all three GeomOwnerId
+  inlines keep `lwz r0,8(r4); add r4,r5,r0; b cond` out of line at the function end behind a dead `b cond` stub, while the
+  fourth (statement-form) copy keeps it inline. Tried: early returns, nested ifs, id variable, if/else, for-init, while,
+  Begin()/End() members, static/non-static/inline: all 178-193 diffs, none move the init block.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

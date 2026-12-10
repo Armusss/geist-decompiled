@@ -1298,20 +1298,20 @@ void fn_801D72F8(void* data, Geom* a, Geom* b) {
 // The owner id of the object that owns a geom (-1 if the geom is gone).
 static inline int GeomOwnerId(Geom* g) {
     Geom** p = (Geom**)sGeoms->mUnk0C;
-    if (g == 0) {
+    if (g != 0) {
+        Geom** end = (Geom**)((char*)p + sGeoms->mLength);
+        for (; p != end; p++) {
+            if (*p == g) {
+                break;
+            }
+        }
+        if (p != end) {
+            PhysObj* o = GeomGetGFlags(g);
+            return o == 0 ? -1 : o->owner;
+        }
         return -1;
     }
-    Geom** end = (Geom**)((char*)p + sGeoms->mLength);
-    for (; p != end && *p != g; p++) {
-    }
-    if (p == end) {
-        return -1;
-    }
-    PhysObj* o = GeomGetGFlags(g);
-    if (o == 0) {
-        return -1;
-    }
-    return o->owner;
+    return -1;
 }
 
 // 0x801D77C4: reports impacts and slides of an object.
@@ -1323,8 +1323,19 @@ void fn_801D77C4(PhysObj* o, const float* vel) {
         o->hits <<= 1;
     }
     u32 hits = o->hits;
-    if ((o->flags & 4) == 0) {
-        if (hits > 15) {
+    if ((o->flags & 4) != 0) {
+        if ((hits & 0xF) == 0) {
+            o->flags &= ~6;
+            o->hits = 0;
+        } else {
+            float s = LenSq(vel);
+            float c = s < 1.0f ? 1.0f : (s > 40.0f ? 40.0f : s);
+            float d = 0.1010101f * c - 0.01010101f;
+            float t = d < 0.0f ? 0.0f : (d > 1.0f ? 1.0f : d);
+            fn_801D8FD4(t, o->owner, GeomOwnerId(o->other), 4, o->surface, &o->normal, o->material);
+        }
+    } else {
+        if (hits >= 16) {
             int bits = 0;
             int id;
             for (; hits != 0; hits >>= 1) {
@@ -1332,7 +1343,7 @@ void fn_801D77C4(PhysObj* o, const float* vel) {
                     bits++;
                 }
             }
-            if (LenSq(vel) < 1.0f || bits < 3) {
+            if (LenSq(vel) < 1.0f || bits <= 2) {
                 id = GeomOwnerId(o->other);
                 fn_801D8FD4(o->strength, o->owner, id, 1, o->surface, &o->normal, o->material);
                 o->flags &= ~6;
@@ -1362,27 +1373,6 @@ void fn_801D77C4(PhysObj* o, const float* vel) {
                 fn_801D8FD4(0.0f, id, o->owner, 1, 0, &n, mat);
             }
         }
-    } else if ((hits & 0xF) == 0) {
-        o->flags &= ~6;
-        o->hits = 0;
-    } else {
-        float s = LenSq(vel);
-        float c = 1.0f;
-        if (s >= 1.0f) {
-            c = s;
-            if (s > 40.0f) {
-                c = 40.0f;
-            }
-        }
-        float t = 0.0f;
-        float d = 0.1010101f * c - 0.01010101f;
-        if (d >= t) {
-            t = d;
-            if (d > 1.0f) {
-                t = 1.0f;
-            }
-        }
-        fn_801D8FD4(t, o->owner, GeomOwnerId(o->other), 4, o->surface, &o->normal, o->material);
     }
     o->flags &= ~2;
 }
