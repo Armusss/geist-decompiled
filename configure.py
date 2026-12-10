@@ -808,7 +808,7 @@ config.libs = [
             Object(NonMatching, "game/u_80230504.cpp"),  # guess
             Object(NonMatching, "game/u_802317E4.cpp"),  # glass shatter (split from u_80231550)
             Object(NonMatching, "game/Corona.cpp"),  # corona sprites (split 2026-11-29)
-            Object(NonMatching, "game/u_80235388.cpp"),  # player state functions (split from Corona)
+            Object(Matching, "game/u_80235388.cpp"),  # player state functions (split from Corona)
             Object(Matching, "game/u_80237268.cpp"),  # "SELF EXPLODE" effect type (split from Corona)
             Object(NonMatching, "game/u_80237690.cpp"),  # split from Corona
             Object(NonMatching, "game/u_8023824C.cpp"),  # guess

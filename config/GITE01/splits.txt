@@ -1244,6 +1244,9 @@ game/Corona.cpp:
 
 game/u_80235388.cpp:
 	.text       start:0x80235388 end:0x80237268
+	.data       start:0x803BDAA0 end:0x803BE1A8
+	.bss        start:0x804A24A0 end:0x804A24E0
+	.sdata2     start:0x804D9920 end:0x804D9938
 
 game/u_80237268.cpp:
 	.text       start:0x80237268 end:0x80237690
