@@ -1,4 +1,4 @@
-// u_80237690.cpp (0x80237690-0x8023824C): the value-tween pool (32 slots of 0x3C bytes, bit mask in .sbss) and
+// u_80237690.cpp (0x80237690-0x8023824C): the value-tween pool (16 slots of 0x3C bytes, bit mask in .sbss) and
 // the team test used by the follow behaviour. Names are descriptive guesses; the code is matched against the
 // retail DOL.
 //
@@ -86,7 +86,7 @@ struct TweenSlot {
     TweenValue end;         // 0x2C
 };
 
-extern TweenSlot lbl_804A24E0[32];
+extern TweenSlot lbl_804A24E0[16];
 
 void TweenApply(TweenSlot* s, float t);
 
