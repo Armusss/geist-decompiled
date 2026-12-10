@@ -212,6 +212,7 @@ static inline int BarrierAnswer41E(int* data) {
 int BarrierActorMsg(Actor* actor, int msg, void* dataPtr, int arg) {
     BarrierActor* self = *(BarrierActor**)dataPtr;
     int* data = (int*)dataPtr;
+    BarrierBeh* beh;
     int result;
     int target;
 
@@ -240,7 +241,7 @@ int BarrierActorMsg(Actor* actor, int msg, void* dataPtr, int arg) {
         return result;
     }
     case 0x40A: {
-        BarrierBeh* beh = self->behaviour;
+        beh = self->behaviour;
         if (beh != 0 && (u32)data[2] == 0x7C44EC3D && (beh->flags & 1) != 0) {
             if (BarrierAsk(target = data[1], 0x947E97) != 0) {
                 data[3] = (int)0xF21581DEu;
@@ -268,7 +269,7 @@ int BarrierActorMsg(Actor* actor, int msg, void* dataPtr, int arg) {
         return 1;
     }
     case 0x409: {
-        BarrierBeh* beh = self->behaviour;
+        beh = self->behaviour;
         if (beh != 0) {
             int kind = data[2];
             if ((int)((u32)kind >> 24) == 2) {

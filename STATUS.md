@@ -418,6 +418,43 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   slot r30 / a r31, the inline has slot r31 / a r30: the two are different source shapes). fn_8012CB60 (update, 1864 bytes) NOT written (time). u_801E47D0 fn_801E4BBC NOT written
   (time; 835 instructions, 16 FPRs).
 
+- 2026-12-10 opus-1 p10 (regalloc model applied to register-only stuck functions; variants compiled with
+  regalloc-tools/rc.py and scored against retail by a throwaway script). Nothing flipped.
+  u_801E14E8 BarrierActorMsg 16 -> 11: one function-scope `beh` assigned in cases 0x40A and 0x409 fixes case 0x409
+  (beh r29). Model: beh only overlaps data (r30), so its register is the lowest one in use when it is coloured; retail
+  r29 means it is coloured before the r28 values of case 0x405, i.e. earlier than a block local of a later case. Held
+  in that sense, but the trigger is NOT declaration order (a function-scope beh used only in 0x409 at any of 5
+  positions stays 16); sharing the variable with the earlier case moves it. Left: 0x405 copy placement (coalescing,
+  not colouring) and 0x40A (retail colours the String `this` temp before `target`; target as statement, direct
+  argument (41: it moves cases 2/3/4 too, so the function-scope `target` couples the cases), 6 init orders: no gain).
+  u_801E3714 fn_801E3EA4: the report showed 0% because the C++ symbol fn_801E3EA4__FiPP8Particle did not pair with
+  retail `fn_801E3EA4`; declared extern "C" like its neighbours -> 100%.
+  u_800DE0C4 SaveCommand (21, unchanged): the 2026-12-09 lead (arg overlapping key) is wrong. Diagnostics: `name =
+  sSavePath` leaves arg in r30 alone while name takes r25 (the model's lowest-used pick), so arg itself is coloured
+  2nd, right after the hoisted sSave base and before every SaveCollectBlocks local; params should be last. Keeping only
+  cases 1+11 gives arg r25 (late, as the model says), 1+11+12 r26, adding 9+10 r31 (first): the parameter live across
+  the whole switch is a crowded node (simplify skips it, so it pops first). Retail colours it after key and before
+  end, which needs blk/data/key to pop before it; no source shape found. Also no gain: 52 sampled orders of the 7
+  pre-loop statements after `used = 0` and all 120 orders of the loop-head statements (arg always r30, best 22), open-coded
+  SaveBaseName, the collect as loop-only inline with slot/name handled in the caller, slot as inline parameter,
+  `int arg = arg0` copy, name/hdr at function scope.
+  u_80127D80 fn_80127D80 (16): with the trailing `lbl_8039F714 = lbl_8039F6B0` copy removed (diagnostic) ours colours
+  const 1, base, entries pointer, i: exactly the model (temps before locals). Retail with the 16-register struct copy
+  has i before the pointer: a crowded-regime effect, out of the model; 9 declaration orders of both case blocks: 16.
+  u_8029A5E4 fn_8029AC60 (8): retail colours `off` before the hoisted 0xAAAAAAAB and 0x43300000; ours after them. With
+  `(*a)[i]` / `Begin() + i` the strength-reduced temp is also coloured after them (9). Model: temps last created
+  first, so retail's off is created after the hoisting; no source shape found.
+  u_80230504 ExtraTrailUpdate (17): only volatile r4/r5 (record pointer vs `time`); the model does not cover volatile
+  registers. s16 local for time (185), loop increment order (18), open-coded RecTick (17).
+  u_8028C54C HostRideBMsg (15): not a colouring problem. The `mr r31` copy exists only because HostRideBInfo reloads
+  `*(Actor**)data` (with an Actor* parameter or `m->actor` the copy vanishes, 568); retail uses that copy for
+  `actor->f904` after OwnerId, ours rewrites that use to the outer actor, which then needs r29. HostRideBUpdate /
+  HostRideTick (2): the known `li r4,9` before `addi r3,r30,624` scheduling shape (section 4), out of model scope.
+  u_8022CE78 fn_8022DD5C (33): retail's fresh-register order is r31 {query1 this, query2 this, &hosts[slot]}, r30 first,
+  r29 {target1, target2, second}, r28 p, r27; ours r31 {query1 this, target2, second}, r30 {first, target1}, r29 p.
+  Declaration orders (6) and McgWeaponMotionSetup open-coded with 720 declaration orders: 33.
+  Not reached: fn_80159554, TweenMsg, fn_8029A914, HostTypeEnter0B, MineMsg, HostRideMsg.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
