@@ -84,7 +84,7 @@ struct ImpHitMsg {
     int unk44;
     int unk48;
     float unk4C;
-    u8 pad50[8];
+    u8 pad50[16];
 };
 
 struct ImpMelee {
@@ -127,6 +127,8 @@ extern "C" void fn_801920D4(EffectObj* obj, float dt) {
 
     if (m != 0) {
         switch (m->state) {
+        case 0:
+            break;
         case 1:
             m->timer = m->timer - dt;
             if (m->timer < 0.0f) {
@@ -147,7 +149,7 @@ extern "C" void fn_801920D4(EffectObj* obj, float dt) {
                 SendMsg(m->target, 0x400, &t);
                 dst = (int*)t.p;
                 msg.src = m->actor;
-                msg.force = 1.0f;
+                msg.force = 200.0f;
                 msg.hash = 0xB3082735;
                 msg.unk4C = 0.0f;
                 msg.unk44 = -1;
@@ -159,10 +161,10 @@ extern "C" void fn_801920D4(EffectObj* obj, float dt) {
                 msg.delta[2] = dst[11] - msg.pos[2];
                 SendMsg(m->target, 0x407, &msg);
                 m->count++;
-                if (m->count < 6) {
-                    m->timer = 0.0f;
-                } else {
+                if (m->count >= 6) {
                     m->state = 3;
+                } else {
+                    m->timer = 150.0f;
                 }
             }
             break;
@@ -174,23 +176,21 @@ extern "C" void fn_801920D4(EffectObj* obj, float dt) {
                     Mtx34 mtx;
                     Vec3 rot;
                     void* fx;
-                    float* p;
 
                     t.unk4 = m->actor;
                     SendMsg(m->actor, 0x400, &t);
                     ActorGetMatrix(&mtx, (int)t.p);
                     MtxGetEuler(&rot, &mtx);
-                    rot.z += 0.0f;
+                    rot.z += 180.0f;
                     rot.z += (float)(rand() % 15 - 8);
                     rot.x = (float)(rand() % 30 + 20);
                     fx = def->fx;
-                    p = &m->px;
-                    if (p) {
+                    if (&m->px) {
                         int pos[3];
 
-                        pos[0] = (int)p[0];
-                        pos[1] = (int)p[1];
-                        pos[2] = (int)p[2];
+                        pos[0] = (int)m->px;
+                        pos[1] = (int)m->py;
+                        pos[2] = (int)m->pz;
                         fn_8016F118(fn_8016F120(fx, pos), 0, 100000);
                     } else {
                         FxStart(fx, 0, 0);
