@@ -15,7 +15,13 @@ void fn_8016F118(int handle, int a, int b);
 int FxStart(void* fx, int a, int b);
 int SendMsg(int target, int msg, void* data);
 int rand(void);
+short fn_800F7994(int a, unsigned long id);
 }
+
+int Fn80175D60(unsigned long arg);
+int Fn800F8A98(unsigned long hash);
+void ModelLoadIds(short* ids, int count);
+void ModelFreeIds(short* ids, int count);
 
 void VFree(void* p);
 struct Vec3 {
@@ -84,7 +90,16 @@ struct ImpHitMsg {
     int unk44;
     int unk48;
     float unk4C;
-    u8 pad50[16];
+    u8 pad50[12];
+};
+
+// The 0x60-byte shot block the owner sends with the fire and start messages.
+struct ShotHit {
+    u8 pad00[0x30];
+    float x, y, z;              // 0x30
+    Vec3 dir;                   // 0x3C
+    int* obj;                   // 0x48: what the shot hit
+    u8 pad4C[0x14];
 };
 
 struct ImpMelee {
@@ -95,15 +110,12 @@ struct ImpMelee {
     int emitter;                // 0x0C
     ImpMeleeDef* def;           // 0x10
     int actor;                  // 0x14
-    u8 pad18[0x30];
-    float px;                   // 0x48
-    float py;                   // 0x4C
-    float pz;                   // 0x50
-    u8 pad54[0x24];
+    ShotHit shot;               // 0x18
     int target;                 // 0x78
 };
 
 extern EffectType lbl_803A8FA8;  // the "IMP MELEE" type descriptor
+extern "C" int fn_80192558(EffectObj* obj, int msg, int arg, void* data, float dt);
 
 extern "C" void fn_801920B8(EffectObj* obj);
 extern "C" void fn_801920D4(EffectObj* obj, float dt);
@@ -185,12 +197,12 @@ extern "C" void fn_801920D4(EffectObj* obj, float dt) {
                     rot.z += (float)(rand() % 15 - 8);
                     rot.x = (float)(rand() % 30 + 20);
                     fx = def->fx;
-                    if (&m->px) {
+                    if (&m->shot.x) {
                         int pos[3];
 
-                        pos[0] = (int)m->px;
-                        pos[1] = (int)m->py;
-                        pos[2] = (int)m->pz;
+                        pos[0] = (int)m->shot.x;
+                        pos[1] = (int)m->shot.y;
+                        pos[2] = (int)m->shot.z;
                         fn_8016F118(fn_8016F120(fx, pos), 0, 100000);
                     } else {
                         FxStart(fx, 0, 0);
@@ -200,6 +212,108 @@ extern "C" void fn_801920D4(EffectObj* obj, float dt) {
             break;
         }
     }
+}
+
+// The "IMP MELEE" message callback: fire (0xF829DB93) spawns the slash fx, start (0x0020EE36) arms the
+// slash timer and hits the target once; the 0x1B83833F message resets the state.
+extern "C" int fn_80192558(EffectObj* obj, int msg, int arg, void* data, float dt) {
+    ImpMelee* m = (ImpMelee*)obj->data;
+    ImpMeleeDef* def = m->def;
+
+    m->actor = arg;
+    Fn80175D60(m->actor);
+    switch (msg) {
+    case 0x1B83833F:
+        m->state = 0;
+        return 1;
+    case 0x0020EE36: {
+        MsgResult t;
+        ImpHitMsg hit;
+        int* dst;
+        int* src;
+
+        if (data != 0) {
+            memcpy(&m->shot, data, 0x60);
+        }
+        SendMsg(arg, 0x400, &t);
+        src = (int*)t.p;
+        dst = (int*)m->shot.obj;
+        m->state = 1;
+        m->timer = 400.0f;
+        m->count = 0;
+        m->target = dst[14];
+        hit.src = src[14];
+        hit.force = 0.0f;
+        hit.hash = 0x21824C;
+        hit.unk4C = 0.0f;
+        hit.unk44 = -1;
+        hit.pos[0] = src[9];
+        hit.pos[1] = src[10];
+        hit.pos[2] = src[11];
+        hit.delta[0] = dst[9] - hit.pos[0];
+        hit.delta[1] = dst[10] - hit.pos[1];
+        hit.delta[2] = dst[11] - hit.pos[2];
+        SendMsg(m->target, 0x407, &hit);
+        return 1;
+    }
+    case 0xF829DB93:
+        if (fn_800F7D28(m->emitter, def->id) > 0) {
+            MsgResult t;
+            Mtx34 mtx;
+            Vec3 rot;
+            void* fx;
+
+            if (data != 0) {
+                memcpy(&m->shot, data, 0x60);
+            }
+            t.unk4 = m->actor;
+            SendMsg(m->actor, 0x400, &t);
+            ActorGetMatrix(&mtx, (int)t.p);
+            MtxGetEuler(&rot, &mtx);
+            rot.z += 180.0f;
+            rot.z += (float)(rand() % 50 - 24);
+            rot.x = (float)(rand() % 20 + 20);
+            fx = def->fx;
+            if (&m->shot.x) {
+                int pos[3];
+
+                pos[0] = (int)m->shot.x;
+                pos[1] = (int)m->shot.y;
+                pos[2] = (int)m->shot.z;
+                fn_8016F118(fn_8016F120(fx, pos), 0, 100000);
+            } else {
+                FxStart(fx, 0, 0);
+            }
+        }
+        return 1;
+    case 0xBC78F550:
+    case 0x968CBE3D:
+    case 0x8FDD7599:
+    case 0xE6B71BCC:
+    case 0x0B59E861:
+        return 1;
+    case 0xE452286F: {
+        short id = fn_800F7994(Fn800F8A98(lbl_803A8FA8.hash), 0xC66596C0);
+
+        if ((int)data == 1) {
+            ModelLoadIds(&id, 1);
+        } else {
+            ModelFreeIds(&id, 1);
+        }
+        return 1;
+    }
+    case 0x141109BD: {
+        short id = fn_800F7994(Fn800F8A98(lbl_803A8FA8.hash), 0xC66596C0);
+
+        if ((int)data == 1) {
+            ModelLoadIds(&id, 1);
+        } else {
+            ModelFreeIds(&id, 1);
+        }
+        return 1;
+    }
+    }
+    return 0;
 }
 
 // The "IMP MELEE" query callback.
