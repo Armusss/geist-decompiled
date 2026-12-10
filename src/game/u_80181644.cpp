@@ -153,7 +153,7 @@ int HandleToPlayer(int handle);
 int PlayerTeam(int player);
 void MtxSetEuler(Mtx34* m, Vec3* rot);                          // 0x8009FAC0
 void PlacementToMatrix(Mtx34* m, PlaceF* p);                    // 0x8009EF04
-int ClockEmitParticlePageFromInts(int* a, int* b, u8 type);     // 0x802899B8
+int ClockEmitParticlePageFromInts(int* a, int* b, int type, void* owner); // 0x802899B8
 
 extern "C" {
 int SendMsg(int to, int msg, void* data);
@@ -369,7 +369,9 @@ struct PosMsg {
 };
 
 // Update of the homing projectiles: steer towards the target, move, then sweep.
-int fn_80181DDC(BehKind* kind, Projectile* p, float dt) {
+int fn_80181DDC(void* behp, void* hostp, float dt) {
+    BehKind* kind = (BehKind*)behp;
+    Projectile* p = (Projectile*)hostp;
     SweepCtx ctx;
     SweepHit hit;
     Mtx34 m;
@@ -421,25 +423,24 @@ int fn_80181DDC(BehKind* kind, Projectile* p, float dt) {
     if (p->state & 0x10) {
         mask |= 0x80000000;
     }
-    if (fn_8001F928(p, box, mask, kind->desc->filter, &ctx) == 0) {
-        return 1;
-    }
+    if (fn_8001F928(p, box, mask, kind->desc->filter, &ctx) != 0) {
     if (kind->desc != 0 && kind->desc->blocked != 0) {
-        return kind->desc->blocked(kind, p, &hit) == 0;
+        if (kind->desc->blocked(kind, p, &hit)) {
+            return 0;
+        }
+        return 1;
     }
     fn_8016F120(kind->hitFx, &hit.pos);
     IVec3ToVec3(&p->spawn.pos, &ctx.hit->pos);
-    p->place.pos.x = ctx.hit->pos.x;
-    p->place.pos.y = ctx.hit->pos.y;
-    p->place.pos.z = ctx.hit->pos.z;
+    p->place.pos = ctx.hit->pos;
     if (hit.obj == 0) {
         if ((int)((u32)p->id >> 24) == 2 && !fn_80049940()) {
-            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface);
+            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface, p);
             if (!(p->state & 1)) {
                 fn_80184704(&hit.pos, &hit.normal, hit.surface, p);
             }
         } else {
-            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface);
+            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface, p);
         }
         if (!(p->state & 4)) {
             fn_80184194(hit.material, &hit.pos, lbl_804D3018);
@@ -483,8 +484,8 @@ int fn_80181DDC(BehKind* kind, Projectile* p, float dt) {
                 return 0;
             } else {
                 Vec3 v;
-                Vec3 tilt;
                 Vec3 q;
+                Vec3 tilt;
                 float speed;
                 float spread;
                 float angle;
@@ -589,10 +590,14 @@ int fn_80181DDC(BehKind* kind, Projectile* p, float dt) {
     }
     return 0;
     }
+    return 1;
+    }
 }
 
 // Sweep-only update (the projectile is moved elsewhere): the second half of fn_80181DDC.
-int fn_80182BB0(BehKind* kind, Projectile* p) {
+int fn_80182BB0(void* behp, void* hostp) {
+    BehKind* kind = (BehKind*)behp;
+    Projectile* p = (Projectile*)hostp;
     SweepCtx ctx;
     IVec3 d;
     int box[6];
@@ -619,25 +624,24 @@ int fn_80182BB0(BehKind* kind, Projectile* p) {
     if (p->state & 0x10) {
         mask |= 0x80000000;
     }
-    if (fn_8001F928(p, box, mask, kind->desc->filter, &ctx) == 0) {
-        return 1;
-    }
+    if (fn_8001F928(p, box, mask, kind->desc->filter, &ctx) != 0) {
     if (kind->desc != 0 && kind->desc->blocked != 0) {
-        return kind->desc->blocked(kind, p, &hit) == 0;
+        if (kind->desc->blocked(kind, p, &hit)) {
+            return 0;
+        }
+        return 1;
     }
     fn_8016F120(kind->hitFx, &hit.pos);
     IVec3ToVec3(&p->spawn.pos, &ctx.hit->pos);
-    p->place.pos.x = ctx.hit->pos.x;
-    p->place.pos.y = ctx.hit->pos.y;
-    p->place.pos.z = ctx.hit->pos.z;
+    p->place.pos = ctx.hit->pos;
     if (hit.obj == 0) {
         if ((int)((u32)p->id >> 24) == 2 && !fn_80049940()) {
-            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface);
+            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface, p);
             if (!(p->state & 1)) {
                 fn_80184704(&hit.pos, &hit.normal, hit.surface, p);
             }
         } else {
-            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface);
+            ClockEmitParticlePageFromInts(&hit.pos.x, &hit.normal.x, hit.surface, p);
         }
         if (!(p->state & 4)) {
             fn_80184194(hit.material, &hit.pos, lbl_804D3018);
@@ -681,8 +685,8 @@ int fn_80182BB0(BehKind* kind, Projectile* p) {
                 return 0;
             } else {
                 Vec3 v;
-                Vec3 tilt;
                 Vec3 q;
+                Vec3 tilt;
                 float speed;
                 float spread;
                 float angle;
@@ -786,6 +790,8 @@ int fn_80182BB0(BehKind* kind, Projectile* p) {
         }
     }
     return 0;
+    }
+    return 1;
 }
 
 void fn_801837FC(BehKind* kind, Projectile* p) {

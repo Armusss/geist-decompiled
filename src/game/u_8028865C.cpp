@@ -853,7 +853,7 @@ void SetParticleDrawTransform(float scale, float radius, float* mtx,
 // Emit the particle transforms for one page: the type byte selects the
 // material class's particle-group table, dir is the view direction the
 // transforms are fanned around. Type 0x8A is not handled by the original.
-int ClockEmitParticlePage(float* pos, float* dir, u8 type)
+int ClockEmitParticlePage(float* pos, float* dir, int type, void* owner)
 {
     ClockParticleTable*    table;
     ClockParticleGroup*    group;
@@ -876,26 +876,32 @@ int ClockEmitParticlePage(float* pos, float* dir, u8 type)
     if (fn_800C5B6C(lbl_804D56F8, pos) == 0)
         return 0;
 
-    if (type == 0x89)
-        idx = 8;
-    else if (type >= 0x89)
+    switch ((u8)type)
     {
-        if (type == 0x8B)
-            idx = 1;
-        else if (type > 0x8B)
-            idx = 2;
-    }
-    else if (type >= 0x83)
-    {
-        if (type >= 0x86)
-            idx = 7;
-        else
-            idx = 2;
-    }
-    else if (type >= 0x81)
+    case 0x81:
+    case 0x82:
+    case 0x8B:
         idx = 1;
-    else
+        break;
+    case 0x83:
+    case 0x84:
+    case 0x85:
         idx = 2;
+        break;
+    case 0x86:
+    case 0x87:
+    case 0x88:
+        idx = 7;
+        break;
+    case 0x89:
+        idx = 8;
+        break;
+    case 0x8A:
+        break;
+    default:
+        idx = 2;
+        break;
+    }
 
     table = &lbl_803C0D90[idx];
     group = table->groups;
@@ -929,7 +935,7 @@ int ClockEmitParticlePage(float* pos, float* dir, u8 type)
 }
 
 // Convert two integer position triples to float and emit a page for them.
-int ClockEmitParticlePageFromInts(int* a, int* b, u8 type)
+int ClockEmitParticlePageFromInts(int* a, int* b, int type, void* owner)
 {
     float va[3];
     float vb[3];
@@ -944,7 +950,7 @@ int ClockEmitParticlePageFromInts(int* a, int* b, u8 type)
     vb[1] = (float)b[1];
     vb[2] = (float)b[2];
 
-    return ClockEmitParticlePage(va, vb, type);
+    return ClockEmitParticlePage(va, vb, type, owner);
 }
 
 // One emitter of a live particle page (stride 0x30).
