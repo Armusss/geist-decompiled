@@ -28,8 +28,8 @@ value takes. Tools and raw data are local (not in the repo): `~/geist-work/ds/re
    3. the caller's own locals in declaration order (first declared first);
    4. parameters, last parameter first.
 3. **Simplify** (crowded functions only): walk from the lowest rank up; a value with >= K remaining neighbours
-   is skipped to the next pass and so is popped first (takes r31 down). K = 17 fits the random data slightly
-   better than 18 (1699 vs 1695 of 1740), not settled.
+   is skipped to the next pass and so is popped first (takes r31 down). Settled in p11 (see "Crowded regime"):
+   a call-crossing value is skipped at >= 18 remaining neighbours of any kind (K = 29 incl. 11 volatile regs).
 4. **Pick (new):** each value takes the **lowest-numbered callee-saved register already used by an earlier value
    that it does not overlap**; only if there is none does it open the next new register (r31, r30, ... down).
    It is not "the highest free register".
@@ -112,12 +112,69 @@ value takes. Tools and raw data are local (not in the repo): `~/geist-work/ds/re
   predicted), with cases 1+11+12 r26, with 9+10 added it pops first (r31 when the base is not hoisted). In the full
   function it is coloured second (r30), right after the hoisted base. Retail colours it after blk/data/key; why is
   open. Practical: when a parameter of a big switch sits too high, it is the simplify step, not the rank classes.
-- **Crowded regime confirmed as the limit** (fn_80127D80): with the trailing 16-register struct copy removed the
+- **(Corrected in p11: not crowding, temp order; see "Temp order in loops".) Crowded regime confirmed as the limit** (fn_80127D80): with the trailing 16-register struct copy removed the
   loop values follow the model exactly (hoisted constant, base, strength-reduced pointer, then `i`); retail, with
   the copy, has `i` before the pointer. fn_80159554 (FPR, one spill) is the same regime.
-- **Temps among temps** (fn_8029AC60): retail colours the loop offset before two hoisted constants; ours (named
+- **(Solved in p11: unsigned SR temp.) Temps among temps** (fn_8029AC60): retail colours the loop offset before two hoisted constants; ours (named
   local or strength-reduced temp) after them. "Temporaries: last created first" does not say how a source shape
   could create the offset after the hoisting; open.
 - **Out of scope, not colouring**: volatile-register swaps (ExtraTrailUpdate r4/r5), copy propagation choosing
   which of two equal values a use reads (HostRideBMsg: the `mr r31` copy comes from an inline re-reading
   `*(Actor**)data`), and the `li` before `addi` scheduling shape (HostRideBUpdate/HostRideTick).
+
+## Crowded regime (opus-1 p11, 2026-12-10)
+Probes: `~/geist-work/ds/regalloc-tools/p11/crowd3-9.py` (+ crowd1.py), scored with `p11/score2.py`.
+- **Rule.** Simplify is Chaitin with K = 29 colours (r0, r3-r12, r14-r31). A value live across a call cannot use the
+  11 volatile registers, so it is skipped while it has **>= 18 remaining neighbours**; a value not crossing a call
+  only at >= 29 (in practice never). Passes walk the nodes in ascending index (the reverse of the uncrowded
+  colouring order: params first); a skipped node waits for the next pass and so is popped, i.e. coloured, before
+  every node pushed in an earlier pass.
+- **Neighbours = every overlapping value, counted over the whole live range** (not "simultaneously live"): named
+  values, call results, loads, and volatile-only expression temporaries alike. crowd5: a parameter live across a
+  chain of n short values pops first exactly from n = 18, whether the chain values cross calls, do not, or alternate.
+  crowd1/crowd3: a clique flips at 19 values whatever the number of parameters (so incoming parameter registers do
+  not count). Copies (`w = v`) do not count (coalesced); `G = v + 1` counts its temp; **a call result later passed as
+  an argument (`v = f(); ... k(v)`) counts twice**, a load passed as an argument or `k(v + 1)` once (crowd7/crowd8).
+- **Degrees are dynamic**: a node whose lower-index neighbours were already pushed in the same pass sees the
+  reduced degree (crowd9: a local declared first, overlapping 20 chain locals, is never crowded). So crowding
+  mostly affects low-index nodes: parameters, then early-declared caller locals.
+- A clique where every node is crowded keeps the normal order (crowd4: when nothing can be pushed the lowest index
+  goes first, after which the rest simplify normally).
+- K is fitted, not assumed: 28/29/30 score 497/522/495 of 546 probe functions. The remaining probe misses are real
+  spills (more values than registers) and the known load/store scheduling overlap.
+- predict.py now colours every value (`colour_full`, default; `{"full": 0}` = old K=17 approximation): random sets
+  1699 -> 1701/1740 (no regressions per file), probes 307 -> 522/546, two fresh crowded held-out sets (held31/32,
+  heavy inline use) 179 -> 209/300, real.py still 12/13.
+- `p11/asmgraph.py OBJ FUNC`: rebuilds webs and interference degrees from our compiled asm (jump tables followed),
+  marks call-crossing webs with degree >= 18. Copied-call-result doubles are invisible in asm, so it can be 1 low.
+- **fn_80127D80 was not a crowding case**: every loop value has degree <= 12 (asmgraph); the 16-register struct
+  copy only changes the pick (its temporaries are coloured first because they are created last, and the loop
+  values then take the lowest used registers in their own order). The real question was temp order (below).
+- **SaveCommand**: `arg` has degree 25 (crowded, as the field notes said); blk/data/key/used/i are all at exactly
+  18 in the asm graph, i.e. on the threshold. Retail's order (base, blk, data, key, arg, end, used, i) needs
+  blk/data/key crowded too, which with their current (highest) inline indices needs several more neighbours;
+  declaring key/data/blk first (lowest index) or `sSaveKeys[i]` instead of the key pointer (makes key a signed SR
+  temp, ranked last) both made it worse (52 / 50). Unsolved; the lever is "one more neighbour for blk/data/key
+  only", which no tried source shape gives (`ok`/`len` locals are copies and do not count: 21).
+
+## Temp order in loops (opus-1 p11, 2026-12-10)
+Probes `p11/tempB.py` (b1-b3.cpp), `p11/s1.cpp`, `p11/loopA-D.py`. Colouring order of loop values, first to last:
+1. strength-reduced induction temps of an **unsigned** product (`i * sizeof(T)`, `i * 12u`, `(unsigned)i * 12`,
+   `i * 12UL`, `(unsigned)i << 3`);
+2. hoisted loop-invariant constants and addresses (0x43300000, `lis/addi` magic, `&global`);
+3. inline locals (a loop counter declared inside an inline helper);
+4. strength-reduced temps of a **signed** product (`i * 12`, `i * 12L`, `i << 3`, `p[i]`, `&p[i]`, `a->Begin()[i]`);
+5. the caller's named locals (an explicit `off += 12` induction variable is one of these), then parameters.
+Read as vreg creation: unsigned scaled indices are strength-reduced after loop-invariant hoisting, signed ones
+before it. s1.cpp: 9/9 shapes fit (signed vs unsigned decides, not sizeof or shift). loopD: one loop with all
+kinds gives uSR r31 > 0x4330 r30 > base r29 > [inline i r28] > sSR > [caller i r27].
+- **Hit, fn_8029AC60 (u_8029A5E4, 8 -> 0, committed)**: retail's `off` above the two constants means an unsigned
+  SR temp: `(char*)a->Begin() + i * sizeof(Vec3)` instead of the `off` induction variable.
+- **Hit, fn_80127D80 (u_80127D80, 16 -> 0, NOT committed)**: retail's `i` above the SR pointer means `i` is an
+  inline local (a caller local, a parameter, function-scope/shared `i`, while/do forms all keep the pointer above
+  `i`, loopA/loopB). Moving the two loop cases into inline helpers (`KeysShow()` for 0x02D7303A, `KeyLinksShow()`
+  for 0x9C3599CE, each with its own show/link/i) matches the function and the whole unit (4/4), but both helpers
+  are new one-use inlines, which the standing rules forbid; patch kept as
+  `regalloc-tools/p11/u_80127D80.inline-match.patch` for the Lead/user to decide.
+- Negative: off as u32, in-body increment, for-scoped, initialised at declaration, while/do-while, `i * 12` (int),
+  `(*a)[i]`, reusing i/off in an earlier web: all keep the constants above `off` (tempB b1-b3).
