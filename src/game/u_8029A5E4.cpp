@@ -283,7 +283,6 @@ void DrawLine(float* a, float* b, u8 r0, u8 g0, u8 b0, u8 a0, u8 r1, u8 g1, u8 b
 void DrawDisableTexOffsets(void);
 extern "C" void fn_8029AC60(void* self, Projectile* o);
 void fn_8029AC60(void* self, Projectile* o) {
-    int off;
     Vec3Array* a = o->trail;
     int i;
     float step;
@@ -292,8 +291,8 @@ void fn_8029AC60(void* self, Projectile* o) {
     }
     step = 255.0f / (a->Count() - 1);
     Draw3DBeginLine(-3, 0, 2.0f);
-    for (i = 0, off = 0; i < a->Count() - 1; i++, off += sizeof(Vec3)) {
-        DrawLine((float*)((char*)a->Begin() + off), (float*)((char*)a->Begin() + (i + 1) * sizeof(Vec3)), 255, 255, 255,
+    for (i = 0; i < a->Count() - 1; i++) {
+        DrawLine((float*)((char*)a->Begin() + i * sizeof(Vec3)), (float*)((char*)a->Begin() + (i + 1) * sizeof(Vec3)), 255, 255, 255,
                  (u8)(i * step), 255, 255, 255, (u8)((i + 1) * step));
     }
     DrawDisableTexOffsets();

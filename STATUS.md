@@ -455,6 +455,18 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   Declaration orders (6) and McgWeaponMotionSetup open-coded with 720 declaration orders: 33.
   Not reached: fn_80159554, TweenMsg, fn_8029A914, HostTypeEnter0B, MineMsg, HostRideMsg.
 
+- opus-1 p11 2026-12-10 (regalloc study, crowded regime + temp order; docs/regalloc.md "Crowded regime" / "Temp order in loops"):
+  u_8029A5E4 fn_8029AC60 8 -> 0 (`(char*)a->Begin() + i * sizeof(Vec3)` instead of the `off` induction variable: an
+  unsigned-scaled SR temp is created after the hoisted constants, so it is coloured before them). Unit stays
+  NonMatching (fn_8029A5E4 6, fn_8029A914 27).
+  u_80127D80 fn_80127D80 16 -> 0 only with the two loop cases moved into new one-use inlines (KeysShow / KeyLinksShow;
+  inline locals rank above the signed SR pointer, caller locals below); the unit then matches 4/4, but new one-use
+  inlines are against the rules, so NOT committed: patch in ~/geist-work/ds/regalloc-tools/p11/u_80127D80.inline-match.patch
+  for a Lead/user decision. Not a crowding case (loop degrees <= 12).
+  u_800DE0C4 SaveCommand 21 (unchanged): `arg` is crowded (degree 25 >= 18); blk/data/key/used/i sit at exactly 18.
+  Retail needs blk/data/key crowded as well; key/data/blk declared first 52, `sSaveKeys[i]` 50, `ok`/`len` copy
+  locals 21 (copies do not count). fn_80159554 not attempted (spill choice, not colouring order).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
