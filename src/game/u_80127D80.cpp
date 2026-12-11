@@ -400,45 +400,53 @@ static inline int QuerySet(int target, u32 hash, int value) {
     return SendMsg(target, 0x41D, &m);
 }
 
+// KeysShow/KeyLinksShow: one-use inlines, user-approved exception 2026-12-11. Loop temp-order rule (docs/regalloc.md
+// "Temp order in loops"): retail's counter ranks as an inline local; ~10 plain rewrites of the loops did not reorder.
+static inline void KeysShow(void) {
+    ShowMsg show;
+    LinkMsg link;
+    int i;
+
+    for (i = 0; i < lbl_8039F6B0.unk48; i++) {
+        show.visible = 1;
+        SendMsg(lbl_8045E768.entries[i], 0xC00, &show);
+        show.visible = lbl_8039F6B0.unk18;
+        SendMsg(lbl_8045E768.entries[i], 0x41A, &link);
+        SendMsg(link.link, 0xC00, &show);
+    }
+    show.visible = 0;
+    for (; i < lbl_8045E768.maxKeys; i++) {
+        SendMsg(lbl_8045E768.entries[i], 0xC00, &show);
+        SendMsg(lbl_8045E768.entries[i], 0x41A, &link);
+        SendMsg(link.link, 0xC00, &show);
+    }
+}
+
+static inline void KeyLinksShow(void) {
+    ShowMsg show;
+    LinkMsg link;
+    int i;
+
+    show.visible = lbl_8039F6B0.unk18;
+    SendMsg(lbl_8045E768.unk50, 0xC00, &show);
+    for (i = 0; i < lbl_8039F6B0.unk48; i++) {
+        SendMsg(lbl_8045E768.entries[i], 0x41A, &link);
+        SendMsg(link.link, 0xC00, &show);
+    }
+}
+
 // Option-changed handler: pushes the new value of option `id` to the actors that use it.
 extern "C" void fn_80127D80(int id) {
     switch (id) {
     case 0xA8F9C0EE:
         lbl_8045E768.unk04 = 1000.0f * lbl_8039F6B0.unk08;
         break;
-    case 0x02D7303A: {
-        ShowMsg show;
-        LinkMsg link;
-        int i;
-
-        for (i = 0; i < lbl_8039F6B0.unk48; i++) {
-            show.visible = 1;
-            SendMsg(lbl_8045E768.entries[i], 0xC00, &show);
-            show.visible = lbl_8039F6B0.unk18;
-            SendMsg(lbl_8045E768.entries[i], 0x41A, &link);
-            SendMsg(link.link, 0xC00, &show);
-        }
-        show.visible = 0;
-        for (; i < lbl_8045E768.maxKeys; i++) {
-            SendMsg(lbl_8045E768.entries[i], 0xC00, &show);
-            SendMsg(lbl_8045E768.entries[i], 0x41A, &link);
-            SendMsg(link.link, 0xC00, &show);
-        }
+    case 0x02D7303A:
+        KeysShow();
         break;
-    }
-    case 0x9C3599CE: {
-        ShowMsg show;
-        LinkMsg link;
-        int i;
-
-        show.visible = lbl_8039F6B0.unk18;
-        SendMsg(lbl_8045E768.unk50, 0xC00, &show);
-        for (i = 0; i < lbl_8039F6B0.unk48; i++) {
-            SendMsg(lbl_8045E768.entries[i], 0x41A, &link);
-            SendMsg(link.link, 0xC00, &show);
-        }
+    case 0x9C3599CE:
+        KeyLinksShow();
         break;
-    }
     case 0x31809F6F:
         fn_80128310();
         return;
