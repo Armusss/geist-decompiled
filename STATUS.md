@@ -43,6 +43,9 @@ Compiler and flags (G4):
 - 2026-10-13: game code defaults to GC/1.3.2 (configure.py game block, `cflags_game`: `-lang=c++ -O4,p -inline auto
   -fp_contract on -use_lmw_stmw on`, string pooling, `-i include/libc`). `-inline auto` stays global; use
   `#pragma auto_inline off` per file only on evidence, or scoped off/on around one definition (user-approved 2026-12-10) (e.g. DataStream.cpp, u_80022B10, u_8026A37C, AppMain, ModInfo).
+- 2026-12-12 (user): a new one-use inline helper is allowed when retail shows inlined-helper evidence (repeated null
+  check, inline-local zero copy), cited in a comment; never for register order alone. Earlier one-offs: fn_80127D80
+  KeysShow/KeyLinksShow, u_80127D80 BotSet (function order), u_80180868 per-element scale.
 - 2026-10-13: a file may use `mw_version="GC/2.0"` only if (a) its retail code has a fingerprint 1.3.2 cannot make (today:
   loads scheduled before `stwu r1`, via `tools/compiler_fingerprint.py`) and (b) GC/2.0 then matches the whole
   file. Record evidence per file. Never 2.0 for a file that matches on 1.3.2 or for a merely hard function. New
