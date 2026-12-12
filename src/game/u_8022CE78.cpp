@@ -315,12 +315,6 @@ struct McgDamageMsg {
     u8 pad24[0x38];
 };
 
-inline void VecScale(Vec3* out, Vec3* v, float s) {
-    out->x = v->x * s;
-    out->y = v->y * s;
-    out->z = v->z * s;
-}
-
 inline void VecAdd(Vec3* out, Vec3* a, Vec3* b) {
     out->x = a->x + b->x;
     out->y = a->y + b->y;
@@ -358,7 +352,10 @@ void fn_8022CFB8(int target, int busy, void* data, int owner) {
         SendMsg(target, 0x400, &info);
         s = (McgShooter*)info.actor;
         g = PlayerGetGunVec(s);
-        VecScale(&t, g, 1000.0f);
+        t = *g;
+        t.x *= 1000.0f;
+        t.y *= 1000.0f;
+        t.z *= 1000.0f;
         VecAdd(&launch.vel, &launch.vel, &t);
         if (s->useOwn == 0) {
             fn_800C5E00(s->obj248, 1, fire->unkC, fire->unk10, 0);
