@@ -537,9 +537,13 @@ int fn_801E2DF8(Actor* a, int msg, void* data, int arg) {
         return 1;
     }
     case 0x409: {
-        Actor* target = ((Actor**)data)[0];
-        Actor* host = ((Actor**)data)[1];
-        PlantData* d = (PlantData*)target->data;
+        PlantData* d;
+        Actor* host;
+        Actor* target;
+
+        target = ((Actor**)data)[0];
+        host = ((Actor**)data)[1];
+        d = (PlantData*)target->data;
 
         if (ActorPlayAnim((int)a, ((u32*)data)[3], ((int*)data)[2])) {
             return 1;
@@ -566,6 +570,7 @@ int fn_801E2DF8(Actor* a, int msg, void* data, int arg) {
         return 1;
     }
     case 0x41D: {
+        PlantData* d;
         Actor* t = ((Actor**)data)[0];
 
         if (fn_80019F88(data, t) != 0) {
@@ -573,7 +578,7 @@ int fn_801E2DF8(Actor* a, int msg, void* data, int arg) {
         }
         switch (((int*)data)[1]) {
         case 0x03E481D8: {
-            PlantData* d = (PlantData*)t->data;
+            d = (PlantData*)t->data;
 
             if (((int*)data)[3] == 1 && d->state == 0) {
                 if (PlantStart(t, d)) {
@@ -585,7 +590,7 @@ int fn_801E2DF8(Actor* a, int msg, void* data, int arg) {
             return 0;
         }
         case 0x27624C28: {
-            PlantData* d = (PlantData*)t->data;
+            d = (PlantData*)t->data;
 
             if (d != 0) {
                 d->enabled = ((int*)data)[3];
