@@ -59,10 +59,10 @@ struct KeyLimits {
     int unk50;               // 0x50
 };
 
-extern "C" KeyOptions lbl_8039F6B0;      // 0x8039F6B0
+extern "C" KeyOptions lbl_8039F6B0 = {0}; // 0x8039F6B0
 extern "C" KeyLimits lbl_8045E768;       // 0x8045E768
-extern "C" int lbl_804D2E38;             // 0x804D2E38
-extern "C" KeyOptions lbl_8039F714;      // 0x8039F714: copy of the option block
+extern "C" int lbl_804D2E38 = 0x77297F71; // 0x804D2E38: active game-mode hash (starts as the custom mode)
+extern "C" KeyOptions lbl_8039F714 = {0}; // 0x8039F714: copy of the option block
 
 // One get/set request of the settings dispatcher: `id` names the option, `value` carries
 // the number (an int, or a float for the camera-distance option).
@@ -374,8 +374,9 @@ extern "C" void fn_80127D7C() {
 extern "C" void fn_80128310();
 int BotQuerySet(int target, u32 hash, int value);
 extern "C" int fn_800FD3EC(void);                                   // 0x800FD3EC
-extern "C" u32 lbl_8039F778[4];         // 0x8039F778: the four preset game-mode hashes
+extern "C" u32 lbl_8039F778[4] = {0x77297F71, 0xC00D5BD1, 0xF34BFDA9, 0xBE3C4734}; // 0x8039F778: the four preset game-mode hashes
 extern "C" int lbl_804D4CE0;            // 0x804D4CE0: index of the active preset mode
+int lbl_804D4CE0;
 
 // Message 0xC00: show/hide (`visible` at +4).
 struct ShowMsg {
@@ -471,6 +472,13 @@ extern "C" void fn_80127D80(int id) {
     }
 }
 
+// BotSet: the bot-settings query fn_80128310 repeats ~20 times (target 0x4B000000). Defined here, between
+// fn_80127D80 and fn_80128310: CW holds back a function with a struct assignment (fn_80127D80's option-block copy)
+// until the next inline definition (docs/matching-tricks.md "Function order"). User-approved 2026-12-11.
+static inline int BotSet(u32 hash, int value) {
+    return BotQuerySet(0x4B000000, hash, value);
+}
+
 // Game-mode change: remember which of the four preset modes is active, then load the mode's
 // option preset into the bot settings (custom mode 0x77297F71 restores the saved option block).
 extern "C" void fn_80128310() {
@@ -484,74 +492,74 @@ extern "C" void fn_80128310() {
     }
     switch (lbl_804D2E38) {
     case 0x77297F71:
-        BotQuerySet(0x4B000000, 0xE905AA02, lbl_8039F714.unk00);
-        BotQuerySet(0x4B000000, 0xA887EF89, lbl_8039F714.unk04);
-        BotQuerySet(0x4B000000, 0xBDEDC248, lbl_8039F714.unk14);
-        BotQuerySet(0x4B000000, 0xFBFD67C2, lbl_8039F714.unk10);
-        BotQuerySet(0x4B000000, 0x6E9F5FB8, lbl_8039F714.unk0C);
-        BotQuerySet(0x4B000000, 0xC291B32D, lbl_8039F714.unk1C);
-        BotQuerySet(0x4B000000, 0x9C3599CE, lbl_8039F714.unk18);
-        BotQuerySet(0x4B000000, 0x0E1CEE7E, lbl_8039F714.unk20);
-        BotQuerySet(0x4B000000, 0xA267AD6C, fn_800FD3EC());
-        BotQuerySet(0x4B000000, 0xE90B5145, lbl_8039F714.unk50);
-        BotQuerySet(0x4B000000, 0xF90653CA, lbl_8039F714.unk24);
-        BotQuerySet(0x4B000000, 0xC18DF518, lbl_8039F714.unk28);
-        BotQuerySet(0x4B000000, 0x001512C7, lbl_8039F714.unk2C);
-        BotQuerySet(0x4B000000, 0x2D88B734, 1);
-        BotQuerySet(0x4B000000, 0xC355E8EE, lbl_8039F714.unk3C);
-        BotQuerySet(0x4B000000, 0x896F8C7F, 0);
-        BotQuerySet(0x4B000000, 0xE2A324C4, 0);
+        BotSet(0xE905AA02, lbl_8039F714.unk00);
+        BotSet(0xA887EF89, lbl_8039F714.unk04);
+        BotSet(0xBDEDC248, lbl_8039F714.unk14);
+        BotSet(0xFBFD67C2, lbl_8039F714.unk10);
+        BotSet(0x6E9F5FB8, lbl_8039F714.unk0C);
+        BotSet(0xC291B32D, lbl_8039F714.unk1C);
+        BotSet(0x9C3599CE, lbl_8039F714.unk18);
+        BotSet(0x0E1CEE7E, lbl_8039F714.unk20);
+        BotSet(0xA267AD6C, fn_800FD3EC());
+        BotSet(0xE90B5145, lbl_8039F714.unk50);
+        BotSet(0xF90653CA, lbl_8039F714.unk24);
+        BotSet(0xC18DF518, lbl_8039F714.unk28);
+        BotSet(0x001512C7, lbl_8039F714.unk2C);
+        BotSet(0x2D88B734, 1);
+        BotSet(0xC355E8EE, lbl_8039F714.unk3C);
+        BotSet(0x896F8C7F, 0);
+        BotSet(0xE2A324C4, 0);
         break;
     case 0xC00D5BD1:
-        BotQuerySet(0x4B000000, 0xE905AA02, 15);
-        BotQuerySet(0x4B000000, 0xA887EF89, 1);
-        BotQuerySet(0x4B000000, 0xBDEDC248, 0);
-        BotQuerySet(0x4B000000, 0xFBFD67C2, 1);
-        BotQuerySet(0x4B000000, 0x6E9F5FB8, 0);
-        BotQuerySet(0x4B000000, 0xC291B32D, 0);
-        BotQuerySet(0x4B000000, 0x9C3599CE, 1);
-        BotQuerySet(0x4B000000, 0x0E1CEE7E, 1);
-        BotQuerySet(0x4B000000, 0xE90B5145, 1);
-        BotQuerySet(0x4B000000, 0xC18DF518, -1);
-        BotQuerySet(0x4B000000, 0x001512C7, 1);
-        BotQuerySet(0x4B000000, 0x2D88B734, 1);
-        BotQuerySet(0x4B000000, 0xC355E8EE, 1);
-        BotQuerySet(0x4B000000, 0x896F8C7F, 0);
-        BotQuerySet(0x4B000000, 0xE2A324C4, 0);
+        BotSet(0xE905AA02, 15);
+        BotSet(0xA887EF89, 1);
+        BotSet(0xBDEDC248, 0);
+        BotSet(0xFBFD67C2, 1);
+        BotSet(0x6E9F5FB8, 0);
+        BotSet(0xC291B32D, 0);
+        BotSet(0x9C3599CE, 1);
+        BotSet(0x0E1CEE7E, 1);
+        BotSet(0xE90B5145, 1);
+        BotSet(0xC18DF518, -1);
+        BotSet(0x001512C7, 1);
+        BotSet(0x2D88B734, 1);
+        BotSet(0xC355E8EE, 1);
+        BotSet(0x896F8C7F, 0);
+        BotSet(0xE2A324C4, 0);
         break;
     case 0xF34BFDA9:
-        BotQuerySet(0x4B000000, 0xE905AA02, 15);
-        BotQuerySet(0x4B000000, 0xA887EF89, 1);
-        BotQuerySet(0x4B000000, 0xBDEDC248, 0);
-        BotQuerySet(0x4B000000, 0xFBFD67C2, 1);
-        BotQuerySet(0x4B000000, 0x6E9F5FB8, 1);
-        BotQuerySet(0x4B000000, 0xC291B32D, 0);
-        BotQuerySet(0x4B000000, 0x9C3599CE, 0);
-        BotQuerySet(0x4B000000, 0x0E1CEE7E, 1);
-        BotQuerySet(0x4B000000, 0xE90B5145, 0);
-        BotQuerySet(0x4B000000, 0xC18DF518, -1);
-        BotQuerySet(0x4B000000, 0x001512C7, 1);
-        BotQuerySet(0x4B000000, 0x2D88B734, 1);
-        BotQuerySet(0x4B000000, 0xC355E8EE, 1);
-        BotQuerySet(0x4B000000, 0x896F8C7F, 0);
-        BotQuerySet(0x4B000000, 0xE2A324C4, 0);
+        BotSet(0xE905AA02, 15);
+        BotSet(0xA887EF89, 1);
+        BotSet(0xBDEDC248, 0);
+        BotSet(0xFBFD67C2, 1);
+        BotSet(0x6E9F5FB8, 1);
+        BotSet(0xC291B32D, 0);
+        BotSet(0x9C3599CE, 0);
+        BotSet(0x0E1CEE7E, 1);
+        BotSet(0xE90B5145, 0);
+        BotSet(0xC18DF518, -1);
+        BotSet(0x001512C7, 1);
+        BotSet(0x2D88B734, 1);
+        BotSet(0xC355E8EE, 1);
+        BotSet(0x896F8C7F, 0);
+        BotSet(0xE2A324C4, 0);
         break;
     case 0xBE3C4734:
-        BotQuerySet(0x4B000000, 0xE905AA02, 15);
-        BotQuerySet(0x4B000000, 0xA887EF89, 1);
-        BotQuerySet(0x4B000000, 0xBDEDC248, 0);
-        BotQuerySet(0x4B000000, 0xFBFD67C2, 1);
-        BotQuerySet(0x4B000000, 0x6E9F5FB8, 0);
-        BotQuerySet(0x4B000000, 0xC291B32D, 0);
-        BotQuerySet(0x4B000000, 0x9C3599CE, 1);
-        BotQuerySet(0x4B000000, 0x0E1CEE7E, 1);
-        BotQuerySet(0x4B000000, 0xE90B5145, 0);
-        BotQuerySet(0x4B000000, 0xC18DF518, -1);
-        BotQuerySet(0x4B000000, 0x001512C7, 1);
-        BotQuerySet(0x4B000000, 0x2D88B734, 1);
-        BotQuerySet(0x4B000000, 0xC355E8EE, 1);
-        BotQuerySet(0x4B000000, 0x896F8C7F, 0);
-        BotQuerySet(0x4B000000, 0xE2A324C4, 0);
+        BotSet(0xE905AA02, 15);
+        BotSet(0xA887EF89, 1);
+        BotSet(0xBDEDC248, 0);
+        BotSet(0xFBFD67C2, 1);
+        BotSet(0x6E9F5FB8, 0);
+        BotSet(0xC291B32D, 0);
+        BotSet(0x9C3599CE, 1);
+        BotSet(0x0E1CEE7E, 1);
+        BotSet(0xE90B5145, 0);
+        BotSet(0xC18DF518, -1);
+        BotSet(0x001512C7, 1);
+        BotSet(0x2D88B734, 1);
+        BotSet(0xC355E8EE, 1);
+        BotSet(0x896F8C7F, 0);
+        BotSet(0xE2A324C4, 0);
         break;
     }
 }
