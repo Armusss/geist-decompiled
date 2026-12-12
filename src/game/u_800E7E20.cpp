@@ -17,6 +17,16 @@ struct HostInfo {
     int animB;              // 0x18
     int animC;              // 0x1C
 };
+// From a shared header: the ghost actions (this file's table is lbl_8039C498).
+struct GhostAction {
+    const char* name;
+    u32 hash;
+    int time;
+    float range;
+    float range2;
+    int hostOnly;
+};
+
 struct Player {
     u8 pad00[0x24];
     int pos[3];             // 0x24
@@ -42,7 +52,8 @@ struct Player {
     int v11C;               // 0x11C
     u8 pad120[0x314 - 0x120];
     int v314;               // 0x314
-    u8 pad318[0x638 - 0x318];
+    int v318;               // 0x318
+    u8 pad31C[0x638 - 0x31C];
     int v638;               // 0x638
     u8 pad63C[0x678 - 0x63C];
     u32 flags678;           // 0x678
@@ -57,7 +68,10 @@ struct Player {
     u32 flags7B4;           // 0x7B4
     u8 pad7B8[0x7D0 - 0x7B8];
     int v7D0;               // 0x7D0
-    u8 pad7D4[0x26C4 - 0x7D4];
+    u8 pad7D4[0x1288 - 0x7D4];
+    GhostAction* actions;   // 0x1288
+    int actionTimes[9];     // 0x128C
+    u8 pad12B0[0x26C4 - 0x12B0];
     HostInfo* hosts[2];     // 0x26C4 (indexed by PlayerInHost)
     u8 pad26CC[0x26E0 - 0x26CC];
     int obj26E0;            // 0x26E0
@@ -77,9 +91,10 @@ struct HostType {
 };
 
 void PlayerResetGunTimer(void* p);
-void DashUpdate(void* p);
+void DashUpdate(Actor* a);
 void PlayerSetValue4(void* p, int v);
 void PlayerSelectCollisionUpdate(void* p, float dt);
+struct Actor;
 extern "C" void fn_800769A0(float dt, void* p);
 extern "C" void fn_80155A84(void* a, void* b, int c);
 extern "C" int fn_80175EFC(int id);
@@ -91,6 +106,8 @@ struct StateHostModel {
     int model;            // 0x14
     int animSet;          // 0x18
     int animSet2;         // 0x1C
+    int unk20;            // 0x20
+    int animSetRun;       // 0x24
 };
 
 // A world object the player is attached to (only the fields used here).
@@ -201,19 +218,58 @@ int HasCondition(void* conds, int id);
 void ActorPlayAnim(int handle, unsigned long anim, int a);
 void PlayerSetActionMode(void* p, int mode);
 void PlayerSetHeldSlotIndex(void* p, int i);
+int PlayerGetHeldSlotIndex(void* p);
+int GunMsg(int msg, void* data);
+int ModelBoneName(int model, int bone);
+int ModelBoneNodeChain(int model, int name, int* chain, int count);
+void Fn800F7F5C(int a, int b, int c, int d, void* e, float f);
 
 extern "C" {
 int fn_800498D0(StatePlayer* p);
 int fn_800A1BC8(int model, int set, u32 anim, int a, int b);
-int GunMsg(int msg, void* data);
 StateHostModel* fn_800A384C(StateLinkObj* obj);
 int SendMsg(int to, int msg, void* data);
 
 extern PlayerState sGunNodes[25];
+extern GhostAction lbl_8039C498[9];
+extern int sGunAssetIds[16];
+extern int lbl_804D2C34;
+int FxStart(void* fx, int a, int b);
+int fn_800F7994(int a, u32 b);
+void fn_80048BA8(StatePlayer* p, void* buf, int mode);
+void fn_80050EB0(StatePlayer* p);
 
 // Address of one entry of a state's animation-hash row.
 inline u32* StateAnimEntry(u32* anims, int variant) {
     return &anims[variant];
+}
+
+// Asks the target for a value; the reply is the first word of the answer string.
+inline void Query(int* out, int target, int msg, u32 hash) {
+    QueryMsg m;
+    m.hash = hash;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
+    SendMsg(target, msg, &m);
+    *out = *(int*)&m.result;
+}
+
+extern unsigned char __upper_map[256];
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+inline u32 StrHash(const char* s) {
+    if (s == 0) {
+        return 0;
+    } else {
+        u32 h = 0;
+        int i;
+        for (i = 0; s[i] != 0; i++) {
+            h *= 31;
+            h += (unsigned char)toupper(s[i]);
+        }
+        h %= 0xFFFFFFFF;
+        return h;
+    }
 }
 
 // The linked host's animation set and whether it is in condition 11 (only for a host of kind 0x13).
@@ -228,8 +284,17 @@ inline void LinkHostSet(StateLinkObj* link, StateHostModel** m, int* blend) {
 
 }
 
-// TODO (not drafted yet, 0xBC bytes at 0x800E7E20)
-// fn_800E7E20
+// Hashes the ghost-action names and copies their times to the player.
+extern "C" void fn_800E7E20(Player* p);
+void fn_800E7E20(Player* p) {
+    int i;
+
+    p->actions = lbl_8039C498;
+    for (i = 0; i < 9; i++) {
+        p->actions[i].hash = StrHash(p->actions[i].name);
+        p->actionTimes[i] = p->actions[i].time;
+    }
+}
 //@@800E7EDC
 extern "C" void fn_800E7EDC(float dt, Player* p);
 void fn_800E7EDC(float dt, Player* p) {
@@ -297,8 +362,24 @@ extern "C" void fn_800E8024(StatePlayer* p) {
     PlayerSetValue4(&p->state, 21);
 }
 //@@end
-// TODO (not drafted yet, 0xC8 bytes at 0x800E8120)
-// fn_800E8120
+extern "C" void fn_800E8120(float dt, Player* p);
+void fn_800E8120(float dt, Player* p) {
+    PlayerResetGunTimer(p);
+    p->v638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(dt, p);
+    PlayerSelectCollisionUpdate(p, dt);
+    if (PlayerGetHeldSlotIndex(p) != 0) {
+        PlayerSetValue4(&p->sub7A4, 2);
+    } else {
+        PlayerSetValue4(&p->sub7A4, 1);
+    }
+    PlayerInHost((Actor*)p);
+    if (p->hosts[1] != 0 && *(int*)((char*)p->hosts[1] + 0x12C) != 0xA921FADD) {
+        p->flags7B4 &= ~0x200000;
+    }
+    DashUpdate((Actor*)p);
+}
 // twin of u_80192AC4 fn_80192DD8
 //@@800E81E8
 extern "C" void fn_800E81E8(StatePlayer* p) {
@@ -434,8 +515,40 @@ void fn_800E8708(float dt, Player* p) {
     PlayerSelectCollisionUpdate(p, dt);
 }
 //@@end
-// TODO (not drafted yet, 0x140 bytes at 0x800E8760)
-// fn_800E8760
+// twin of u_80254F54 GunHostState13Enter
+extern "C" void fn_800E8760(StatePlayer* a);
+void fn_800E8760(StatePlayer* a) {
+    StateHostModel* hd;
+    int host;
+    int weapon;
+    int chain;
+
+    PlayerResetGunTimer(a);
+    a->flags50 |= 0x40000;
+    fn_80050EB0(a);
+    host = PlayerInHost((Actor*)a);
+    weapon = a->animVariant;
+    hd = a->hosts[host];
+    a->anim = fn_800A1BC8(hd->model, hd->animSet, sGunNodes[13].anims[weapon], 0, 0);
+    a->animLoop = 80;
+    if (a->bone == -1) {
+        chain = 8;
+    } else {
+        chain = ModelBoneNodeChain(a->model, ModelBoneName(a->model, a->bone), sGunAssetIds, 16);
+        if (chain == -1) {
+            chain = 8;
+        }
+    }
+    if (a->flags7B4 & 0x80000) {
+        hd = a->hosts[host];
+        a->anim2 = fn_800A1BC8(hd->model, hd->animSetRun, sGunNodes[13].anims[weapon], chain * 2, 0);
+    } else {
+        hd = a->hosts[host];
+        a->anim2 = fn_800A1BC8(hd->model, hd->animSet2, sGunNodes[13].anims[weapon], chain * 2, 0);
+    }
+    a->animDone2 = (void*)GunMsg;
+    a->animLoop2 = 80;
+}
 //@@800E88A0
 extern "C" void fn_800E88A0(float dt, Player* p);
 void fn_800E88A0(float dt, Player* p) {
@@ -446,12 +559,43 @@ void fn_800E88A0(float dt, Player* p) {
     if (p->hosts[1] != 0 && *(int*)((char*)p->hosts[1] + 0x12C) != 0xA921FADD) {
         p->flags7B4 &= ~0x200000;
     }
-    DashUpdate(p);
+    DashUpdate((Actor*)p);
     PlayerSetValue4(&p->sub7A4, 3);
 }
 //@@end
-// TODO (not drafted yet, 0x270 bytes at 0x800E8934)
-// fn_800E8934
+// twin of u_80254F54 GunHostState11Enter
+extern "C" void fn_800E8934(StatePlayer* a);
+void fn_800E8934(StatePlayer* a) {
+    int r1;
+    int r2;
+    int host;
+    int weapon;
+
+    Query(&r1, a->handle, 0x41E, 0x2DA8293C);
+    Query(&r2, a->handle, 0x41E, 0xDFF3097A);
+    fn_80048BA8(a, a->unk1D04, 1);
+    Fn800F7F5C(r1, r2, 0xBC78F550, fn_800498D0(a), a->unk1D04, a->unk14FC);
+    host = PlayerInHost((Actor*)a);
+    weapon = a->animVariant;
+    a->anim = fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSet, sGunNodes[11].anims[weapon], 0, 0);
+    a->animDone = (void*)GunMsg;
+    a->animLoop = 17;
+    if (a->flags7B4 & 0x80000) {
+        a->anim2 = fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSetRun, sGunNodes[11].anims[weapon], 0, 0);
+        if (a->anim2 == fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSetRun, sGunNodes[3].anims[weapon], 0, 0)) {
+            a->animLoop2 = 1;
+        } else {
+            a->animLoop2 = 17;
+        }
+    } else {
+        a->anim2 = fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSet2, sGunNodes[11].anims[weapon], 0, 0);
+        if (a->anim2 == fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSet2, sGunNodes[3].anims[weapon], 0, 0)) {
+            a->animLoop2 = 1;
+        } else {
+            a->animLoop2 = 17;
+        }
+    }
+}
 //@@800E8BA4
 extern "C" void fn_800E8BA4(float dt, Player* p);
 void fn_800E8BA4(float dt, Player* p) {
@@ -462,27 +606,148 @@ void fn_800E8BA4(float dt, Player* p) {
     if (p->hosts[1] != 0 && *(int*)((char*)p->hosts[1] + 0x12C) != 0xA921FADD) {
         p->flags7B4 &= ~0x200000;
     }
-    DashUpdate(p);
+    DashUpdate((Actor*)p);
     PlayerSetValue4(&p->sub7A4, 3);
 }
 //@@end
-// TODO (not drafted yet, 0x270 bytes at 0x800E8C38)
-// fn_800E8C38
+// twin of u_80254F54 GunHostState10Enter
+extern "C" void fn_800E8C38(StatePlayer* a);
+void fn_800E8C38(StatePlayer* a) {
+    int r1;
+    int r2;
+    int host;
+    int weapon;
+
+    Query(&r1, a->handle, 0x41E, 0x2DA8293C);
+    Query(&r2, a->handle, 0x41E, 0xDFF3097A);
+    fn_80048BA8(a, a->unk1D04, 1);
+    Fn800F7F5C(r1, r2, 0x8FDD7599, fn_800498D0(a), a->unk1D04, a->unk14FC);
+    host = PlayerInHost((Actor*)a);
+    weapon = a->animVariant;
+    a->anim = fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSet, sGunNodes[10].anims[weapon], 0, 0);
+    a->animDone = (void*)GunMsg;
+    a->animLoop = 17;
+    if (a->flags7B4 & 0x80000) {
+        a->anim2 = fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSetRun, sGunNodes[10].anims[weapon], 0, 0);
+        if (a->anim2 == fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSetRun, sGunNodes[3].anims[weapon], 0, 0)) {
+            a->animLoop2 = 1;
+        } else {
+            a->animLoop2 = 17;
+        }
+    } else {
+        a->anim2 = fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSet2, sGunNodes[10].anims[weapon], 0, 0);
+        if (a->anim2 == fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSet2, sGunNodes[3].anims[weapon], 0, 0)) {
+            a->animLoop2 = 1;
+        } else {
+            a->animLoop2 = 17;
+        }
+    }
+}
 // twin of u_80192AC4 fn_801939E4
 //@@800E8EA8
 extern "C" void fn_800E8EA8(StatePlayer* p) {
     ActorPlayAnim(0x02000000, 0xD39F69B4, fn_800498D0(p));
 }
 //@@end
-// TODO (not drafted yet, 0x94 bytes at 0x800E8EDC)
-// fn_800E8EDC
-// TODO (not drafted yet, 0x170 bytes at 0x800E8F70)
-// fn_800E8F70
-// TODO (not drafted yet, 0xB8 bytes at 0x800E90E0)
-// fn_800E90E0
-// TODO (not drafted yet, 0xE4 bytes at 0x800E9198)
-// fn_800E9198
-// TODO (not drafted yet, 0xB8 bytes at 0x800E927C)
-// fn_800E927C
-// TODO (not drafted yet, 0xE4 bytes at 0x800E9334)
-// fn_800E9334
+// twin of u_800E9418 GunUpdateState2
+extern "C" void fn_800E8EDC(float dt, Player* p);
+void fn_800E8EDC(float dt, Player* p) {
+    p->v638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(dt, p);
+    PlayerSelectCollisionUpdate(p, dt);
+    if (p->hosts[1] != 0 && *(int*)((char*)p->hosts[1] + 0x12C) != 0xA921FADD) {
+        p->flags7B4 &= ~0x200000;
+    }
+    DashUpdate((Actor*)p);
+    PlayerSetValue4(&p->sub7A4, 1);
+}
+// twin of u_80254F54 GunHostState9Enter
+extern "C" void fn_800E8F70(StatePlayer* a);
+void fn_800E8F70(StatePlayer* a) {
+    int r2;
+    int host;
+    int weapon;
+
+    Query(&r2, a->handle, 0x41E, 0xDFF3097A);
+    host = PlayerInHost((Actor*)a);
+    weapon = a->animVariant;
+    a->anim = fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSet, sGunNodes[9].anims[weapon], 0, 0);
+    a->animDone = (void*)GunMsg;
+    a->animLoop = 16;
+    if (a->flags7B4 & 0x80000) {
+        a->anim2 = fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSetRun, sGunNodes[9].anims[weapon], 0, 0);
+    } else {
+        a->anim2 = fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSet2, sGunNodes[9].anims[weapon], 0, 0);
+    }
+    a->animLoop2 = 16;
+    lbl_804D2C34 = fn_800F7994(r2, 0x9D1C245C);
+    FxStart((void*)lbl_804D2C34, 0, 0);
+}
+extern "C" void fn_800E90E0(float dt, Player* p);
+void fn_800E90E0(float dt, Player* p) {
+    p->v638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(dt, p);
+    PlayerSelectCollisionUpdate(p, dt);
+    PlayerSetValue4(&p->sub7A4, 8);
+    if (p->hosts[1] != 0 && *(int*)((char*)p->hosts[1] + 0x12C) != 0xA921FADD) {
+        p->flags7B4 &= ~0x200000;
+    }
+    DashUpdate((Actor*)p);
+    if (p->v318 == 0) {
+        PlayerSetValue4(&p->sub7A4, 3);
+    } else {
+        PlayerResetGunTimer(p);
+    }
+}
+// twin of u_80254F54 GunHostState5Enter (state 8)
+extern "C" void fn_800E9198(StatePlayer* a);
+void fn_800E9198(StatePlayer* a) {
+    int host = PlayerInHost((Actor*)a);
+    int weapon = a->animVariant;
+
+    a->anim = fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSet, sGunNodes[8].anims[weapon], 0, 0);
+    a->animDone = (void*)GunMsg;
+    a->animLoop = 1;
+    if (a->flags7B4 & 0x80000) {
+        a->anim2 = fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSetRun, sGunNodes[8].anims[weapon], 0, 0);
+    } else {
+        a->anim2 = fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSet2, sGunNodes[8].anims[weapon], 0, 0);
+    }
+    a->animLoop2 = 1;
+}
+extern "C" void fn_800E927C(float dt, Player* p);
+void fn_800E927C(float dt, Player* p) {
+    p->v638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(dt, p);
+    PlayerSelectCollisionUpdate(p, dt);
+    PlayerSetValue4(&p->sub7A4, 5);
+    if (p->hosts[1] != 0 && *(int*)((char*)p->hosts[1] + 0x12C) != 0xA921FADD) {
+        p->flags7B4 &= ~0x200000;
+    }
+    DashUpdate((Actor*)p);
+    if (p->v314 == 0) {
+        PlayerSetValue4(&p->sub7A4, 3);
+    } else {
+        PlayerResetGunTimer(p);
+    }
+}
+// twin of u_80254F54 GunHostState5Enter
+extern "C" void fn_800E9334(StatePlayer* a);
+void fn_800E9334(StatePlayer* a) {
+    int host = PlayerInHost((Actor*)a);
+    int weapon = a->animVariant;
+
+    a->anim = fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSet, sGunNodes[5].anims[weapon], 0, 0);
+    a->animDone = (void*)GunMsg;
+    a->animLoop = 1;
+    if (a->flags7B4 & 0x80000) {
+        a->anim2 = fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSetRun, sGunNodes[5].anims[weapon], 0, 0);
+    } else {
+        a->anim2 = fn_800A1BC8(a->hosts[host]->model, a->hosts[host]->animSet2, sGunNodes[5].anims[weapon], 0, 0);
+    }
+    a->animLoop2 = 1;
+}
+

@@ -111,51 +111,51 @@ int fn_801E5B3C(int owner, int key, int life, u8 r, u8 g, u8 b) {
     TrailDesc d;
 
     if (owner != -1) {
-    for (i = 0; i < 16; i++) {
-        if (!(lbl_804D5270 & (1 << i))) {
-            break;
+        for (i = 0; i < 16; i++) {
+            if (!(lbl_804D5270 & (1 << i))) {
+                break;
+            }
         }
-    }
-    if (i < 16) {
-    p = &lbl_8049B8E8[i];
-    p->owner = owner;
-    p->key = key;
-    p->phase = i * 0x180;
-    p->age = 0;
-    p->life = life;
-    p->color[0] = r;
-    p->color[1] = g;
-    p->color[2] = b;
-    handle = ((p - lbl_8049B8E8 + 1) & 0xFFFFFF) | 0x5A000000;
-    p->pos.x = 0.0f;
-    p->pos.y = 0.0f;
-    p->pos.z = 0.0f;
-    p->bounds[0] = -0x30;
-    p->bounds[1] = -0x30;
-    p->bounds[2] = -0x30;
-    p->bounds[3] = 0x30;
-    p->bounds[4] = 0x30;
-    lbl_804D5270 |= 1 << i;
-    p->bounds[5] = 0x30;
-    fn_8009F76C(p);
-    ActorFn8002378C((Actor*)p, handle, 0, (int)fn_801E623C, (int)p->bounds, 0, 0);
-    ActorFn800231A8((Actor*)p);
-    d.owner = handle;
-    d.unk8 = -1;
-    d.segments = 500;
-    d.width = 49.0f;
-    d.unk14 = -4.0f;
-    d.unk20 = 0.01f;
-    d.unk24 = -5.0f;
-    d.unk28 = 23.0f;
-    d.unk2C = 0.3f;
-    d.texture = lbl_804D32F4;
-    d.color[0] = r;
-    d.color[1] = g;
-    d.color[2] = b;
-    p->trail = TrailCreate(&d);
-    return handle;
-    }
+        if (i < 16) {
+            p = &lbl_8049B8E8[i];
+            p->owner = owner;
+            handle = ((p - lbl_8049B8E8 + 1) & 0xFFFFFF) | 0x5A000000;
+            p->key = key;
+            lbl_804D5270 |= 1 << i;
+            p->phase = i * 0x180;
+            p->age = 0;
+            p->life = life;
+            p->color[0] = r;
+            p->color[1] = g;
+            p->color[2] = b;
+            p->pos.x = 0.0f;
+            p->pos.y = 0.0f;
+            p->pos.z = 0.0f;
+            p->bounds[0] = -0x30;
+            p->bounds[1] = -0x30;
+            p->bounds[2] = -0x30;
+            p->bounds[3] = 0x30;
+            p->bounds[4] = 0x30;
+            p->bounds[5] = 0x30;
+            fn_8009F76C(p);
+            ActorFn8002378C((Actor*)p, handle, 0, (int)fn_801E623C, (int)p->bounds, 0, 0);
+            ActorFn800231A8((Actor*)p);
+            d.owner = handle;
+            d.unk8 = -1;
+            d.segments = 500;
+            d.width = 49.0f;
+            d.unk14 = -4.0f;
+            d.unk20 = 0.01f;
+            d.unk24 = -5.0f;
+            d.unk28 = 23.0f;
+            d.unk2C = 0.3f;
+            d.texture = lbl_804D32F4;
+            d.color[0] = r;
+            d.color[1] = g;
+            d.color[2] = b;
+            p->trail = TrailCreate(&d);
+            return handle;
+        }
     }
     return -1;
 }
