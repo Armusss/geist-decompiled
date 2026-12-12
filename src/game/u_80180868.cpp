@@ -116,23 +116,19 @@ void fn_80180868(void* behp, void* hostp) {
     BehHost* host = (BehHost*)hostp;
     PlaceF place;
     int h;
-    float s;
 
     MtxSetEuler((Mtx34*)&place, &host->rot);
     place.pos.x = host->pos.x;
     place.pos.y = host->pos.y;
     place.pos.z = host->pos.z;
     h = fn_800391DC(AssetFind(0x87DE5E6A, 0xA1DE86D1));
-    s = 0.3f * host->scale;
-    place.rot.m[0][0] *= s;
-    place.rot.m[0][1] *= s;
-    place.rot.m[0][2] *= s;
-    place.rot.m[1][0] *= s;
-    place.rot.m[1][1] *= s;
-    place.rot.m[1][2] *= s;
-    place.rot.m[2][0] *= s;
-    place.rot.m[2][1] *= s;
-    place.rot.m[2][2] *= s;
+    // Scale written per element (user-approved exception 2026-12-11): a shared local makes CW create the product
+    // before the m00 load (0.3f/m00 in f3/f1, retail f1/f3); retail's shape is what a scaling macro expands to.
+    for (int r = 0; r < 3; r++) {
+        place.rot.m[r][0] *= 0.3f * host->scale;
+        place.rot.m[r][1] *= 0.3f * host->scale;
+        place.rot.m[r][2] *= 0.3f * host->scale;
+    }
     fn_8003F15C(h, &place, 1, 0, 0, 1.0f);
     fn_800390F4(h);
 }
