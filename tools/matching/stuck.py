@@ -154,13 +154,34 @@ class Runner:
         self.t0, self.budget = t0, budget
     def left(self): return self.budget - (time.time() - self.t0)
 
+_CHILD = []  # process groups of running tools, killed if stuck.py itself is terminated
+
+def _on_term(signum, frame):
+    """stuck.py killed (e.g. by an outer `timeout`): stop our tools' process groups too, then exit."""
+    for pid in _CHILD:
+        try: os.killpg(pid, signal.SIGTERM)
+        except ProcessLookupError: pass
+    sys.exit(128 + signum)
+
+signal.signal(signal.SIGTERM, _on_term)
+signal.signal(signal.SIGHUP, _on_term)
+
 def run_proc(argv, timeout, cwd=None, env=None):
     """Run argv under nice in its own session; kill that process group (ours only) on timeout."""
+    try:
+        return _run_proc(argv, timeout, cwd, env)
+    finally:
+        _CHILD.clear()  # finished (or killed): never signal a group id that may be reused
+
+def _run_proc(argv, timeout, cwd=None, env=None):
     p = subprocess.Popen(['nice', '-n', '19'] + argv, cwd=cwd or ulib.GM, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True, start_new_session=True, env=env)
+    _CHILD.append(p.pid)
     try:
         out, _ = p.communicate(timeout=timeout)
         return out, False
+    except KeyboardInterrupt:
+        _on_term(signal.SIGINT, None)
     except subprocess.TimeoutExpired:
         try: os.killpg(p.pid, signal.SIGTERM)
         except ProcessLookupError: pass
