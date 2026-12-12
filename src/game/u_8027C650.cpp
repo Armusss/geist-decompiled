@@ -196,8 +196,12 @@ inline void LinkHostSet(LinkObj* link, HostModel** m, int* blend) {
 
 }
 
+// The state functions sit in an extern "C" { } block: defined as `extern "C" void f() {}`, the ones with a
+// QueryMsg local are held back by CW and emitted out of order (docs/matching-tricks.md, template block order).
+extern "C" {
+
 // twin of u_80192AC4 fn_80192AC4
-extern "C" void fn_8027C650(Player* p, float dt) {
+void fn_8027C650(Player* p, float dt) {
     p->unk638 = 0;
     p->flags7B4 &= ~1;
     fn_800769A0(p, dt);
@@ -214,7 +218,7 @@ extern "C" void fn_8027C650(Player* p, float dt) {
 }
 
 // twin of u_80192AC4 fn_80192B60
-extern "C" void fn_8027C6EC(Player* p) {
+void fn_8027C6EC(Player* p) {
     p->animDone = 0;
     if (p->animC4 != -1) {
         p->anim = p->animC4;
@@ -225,7 +229,7 @@ extern "C" void fn_8027C6EC(Player* p) {
 }
 
 // twin of u_80192AC4 fn_80192B8C
-extern "C" void fn_8027C718(Player* p) {
+void fn_8027C718(Player* p) {
     PlayerResetGunTimer(p);
     p->unk638 = 0;
     p->flags7B4 &= ~1;
@@ -237,7 +241,7 @@ extern "C" void fn_8027C718(Player* p) {
 }
 
 // twin of u_80192AC4 fn_80192C0C
-extern "C" void fn_8027C798(Player* p) {
+void fn_8027C798(Player* p) {
     LinkObj* link = p->link;
     HostModel* m;
     int blend = 0;
@@ -259,7 +263,7 @@ extern "C" void fn_8027C798(Player* p) {
     PlayerSetValue4(&p->state, 21);
 }
 
-extern "C" void fn_8027C894(Player* p, float dt) {
+void fn_8027C894(Player* p, float dt) {
     PlayerResetGunTimer(p);
     p->unk638 = 0;
     p->flags7B4 &= ~1;
@@ -270,7 +274,7 @@ extern "C" void fn_8027C894(Player* p, float dt) {
 }
 
 // twin of u_80192AC4 fn_80192DD8
-extern "C" void fn_8027C90C(Player* p) {
+void fn_8027C90C(Player* p) {
     int idx = PlayerInHost((Actor*)p);
     int v = p->animVariant;
     p->unk78 = 0;
@@ -297,7 +301,7 @@ extern "C" void fn_8027C90C(Player* p) {
 }
 
 // twin of u_80192AC4 fn_80192F48
-extern "C" void fn_8027CA7C(Player* p) {
+void fn_8027CA7C(Player* p) {
     PlayerResetGunTimer(p);
     p->unk638 = 0;
     if (p->flags7B4 & 1) {
@@ -309,7 +313,7 @@ extern "C" void fn_8027CA7C(Player* p) {
 }
 
 // twin of u_80192AC4 fn_80192FA4
-extern "C" void fn_8027CADC(void* raw) {
+void fn_8027CADC(void* raw) {
     u32* anim;
     HostModel* m;
     int blend = 0;
@@ -334,12 +338,12 @@ extern "C" void fn_8027CADC(void* raw) {
 }
 
 // twin of u_80192AC4 fn_80193104
-extern "C" void fn_8027CC3C(Player* p) {
+void fn_8027CC3C(Player* p) {
     fn_80155A84(p->unk26E0, (int)p->link, 1);
 }
 
 // twin of u_80192AC4 fn_80193130
-extern "C" void fn_8027CC68(Player* p) {
+void fn_8027CC68(Player* p) {
     PlayerResetGunTimer(p);
     p->unk638 = 0;
     p->flags7B4 &= ~1;
@@ -349,7 +353,7 @@ extern "C" void fn_8027CC68(Player* p) {
 }
 
 // twin of u_80192AC4 fn_8019318C
-extern "C" void fn_8027CCC8(void* raw) {
+void fn_8027CCC8(void* raw) {
     Player* p = (Player*)raw;
     LinkObj* link;
     HostModel* m;
@@ -381,6 +385,8 @@ extern "C" void fn_8027CCC8(void* raw) {
     } else {
         PlayerSetHeldSlotIndex(p, 1);
     }
+}
+
 }
 
 void ActorClearFlag50(ActorBig* a) {
