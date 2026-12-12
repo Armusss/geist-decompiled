@@ -513,11 +513,12 @@ zlib work). Search it by unit name, e.g. `grep -n u_8028A8D4 STATUS-archive.md`.
 ### 2026-12-12 opus-1 notes (ds/opus-1, p13)
 - u_8016A774 SltInit 5 -> 0: `SltGroupReset();` then `for (i = 0; i < 2; i++) { sSlots[i].* = ...; }` (the unrolled loop gives
   retail's sSlots-address-first schedule; the group stores are scheduled into slot 1 by themselves). Flip blocked, see section 5.
-- u_8022BA30 McgMsg 18 -> 0, unit FLIPPED: (1) FxStartAt declares `int pos[3]` itself (retail puts the three FxStartAt arrays
+- u_8022BA30 McgMsg 18 -> 6 merged (step 1 only); step 2 REJECTED by the user 2026-12-12 (fn_8015A4AC would have three
+  conflicting parameter orders: its definition in u_80159AF4, SplineGun and this one; held patch ds/opus-1-p13/). (1) FxStartAt declares `int pos[3]` itself (retail puts the three FxStartAt arrays
   after all of the caller's own locals, i.e. they are inline locals); (2) fn_8015A4AC declared `(void* dst, float a, void* src,
   int, int, float b, void* vec)` (extern "C", no mangling): retail evaluates the light pointer before the float argument.
-  SplineGun's (float a, void* light, ...) form fixed 1 of 3 sites, dst-first fixed all. Possible use for other
-  "call-argument load order" cases with extern "C" callees (fn_801BB69C's SplineQuatRotateRamp__FfPfiiUl is mangled: no).
+  SplineGun's (float a, void* light, ...) form fixed 1 of 3 sites, dst-first fixed all. Do NOT use for other
+  "call-argument load order" cases unless one order fits every caller and the definition (fn_801BB69C's SplineQuatRotateRamp__FfPfiiUl is mangled: no).
 - u_802D8C7C FollowStateEnterClear/UpdateActorState (2+2): the s6 I/J inline-body form gives `cmplwi r3` + `mr`, not retail's
   `mr.`; nothing new. Not changed.
 - u_8029A5E4 fn_8029A5E4 (6): ctx stores after the ints (33-44), aggregate initialisers (181+), callback in a local (6/12),
