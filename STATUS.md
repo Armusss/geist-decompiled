@@ -168,7 +168,7 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
   behaviour PARAMETER `const` (const void*; standing user approval) and copy pos/normal member by member; fixed fn_802D1D84 21->0.
 - HostDie (u_802DC82C, 42 words): retail emits all 18 `pos.f[]` stores before the `desc` stores.
 - MirrorObjRegister (u_801A0F2C, 11): retail obj r31 / actor r30 / objId r29; ~57k orderings tried.
-- FPR numbering only: RetinalTrigger (33), LinkNodeCheck (6, linkObjSys), SltInit (5, u_8016A774), SensorSeeActor (5, u_80268780).
+- FPR numbering only: RetinalTrigger (33), LinkNodeCheck (6, linkObjSys), SensorSeeActor (5, u_80268780). (SltInit solved 2026-12-12.)
 - GC/2.0 declaration-position effect on registers (open investigation, 2026-11-22).
 - Doubled null check `cmplwi; beq; beq` on one compare (u_801B8FC0 fn_801BBE28 link->target, 5 lines; same at 0x800B1110 in u_800A6F18): ~30 forms tried, probably an unfound shared inline.
 - Call-argument load order: retail loads the pointer arg (r3) before `lfs f1` (u_801B8FC0 fn_801BB69C SplineQuatRotateRamp, 2): ~17k permuter iterations + all 120 wrapper orders failed.
@@ -234,8 +234,11 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - u_8017EC24 (HydraSpit, 17/17): .sdata2 0x804D8270-0x804D8298 has two 4-byte gaps the source doesn't produce.
 - u_8022A180 (23/24): fn_8022A180 is 19 diffs with the asm helpers (scratch ~/geist-work/ds/opus-full-C37-tools/), C committed.
 - u_80230504 (5/7), u_8020A650, u_801CC6D0: wait on the VecNormalize/FastSqrt helper plus their other functions.
-- u_8016A774 16/17: SltInit; file boundary at 0x8016BE58 (SltEffect*/SltAsset*, `.data` 0x803A7C60-78, `.sdata` 0x804D2FB8-C0,
-  `.sdata2` 0x804D7FF0-F8); `.bss` end should be 0x8046E480.
+- u_8016A774 13/13 (opus-1 2026-12-12): flip blocked only by linkage: our callers need AnimTrackStop(char*, int, int, int)
+  and AnimTrackStart(int, u32, u32) (an `int` first param / `int` handle+key changes SltUnload by 84 and SltLoadData by 28
+  diffs), but symbols.txt has AnimTrackStop__Fiiii / AnimTrackStart__Fiii (u_80080F88 guesses; both 200+ diffs there, and
+  AnimTrackStop's first param goes to fn_8003C008's `const char* name`). Needs a Lead/user OK to rename those two mangled
+  names (u_80080F88 + symbols.txt); data and splits are already in place.
 - u_80254F54 43/44: GunHostState13Enter 21 (register-only, shares an inline with fn_800E8760).
 - linkObjSys 22/23: boundary first (`.text` starts at 0x802126C8; the HostRide tail 0x8021399C-0x8021427C is another file).
 - SAM.cpp 12/13: SAMReadCallback r28/r29; data ready (`.sdata` 0x804D2BF0-0x804D2C28, `.sbss` 0x804D49F8-0x804D4A10, `.bss` 0x80453700-0x80455780, `.sdata2` 0x804D7178-0x804D7180).
@@ -506,3 +509,21 @@ zlib work). Search it by unit name, e.g. `grep -n u_8028A8D4 STATUS-archive.md`.
 - u_80235388: all six functions matched, data split added, unit flipped, audit OK. lbl_803BDAA0 renamed gHostStateTable.
 - Corona: not changed. Reordering dz/dx/dy in fn_80234BE0 raised diffs 28 to 36, reverted.
 - u_800FA004: fn_800FBE88 written (7 diffs, only r27/r31 register swap in the 0x372C8784 case; local order swap did not fix). Added TeamBaseSetTeam inline (shared colour-node code) and gTeamNode0..7 for lbl_804D4BA0..BC. fn_800FB630 not reached; TeamBase* drafts otherwise unchanged. Swapping `int i` / `d` declaration order in TeamBaseDestroy made it worse (15 to 28 diffs), reverted.
+
+### 2026-12-12 opus-1 notes (ds/opus-1, p13)
+- u_8016A774 SltInit 5 -> 0: `SltGroupReset();` then `for (i = 0; i < 2; i++) { sSlots[i].* = ...; }` (the unrolled loop gives
+  retail's sSlots-address-first schedule; the group stores are scheduled into slot 1 by themselves). Flip blocked, see section 5.
+- u_8022BA30 McgMsg 18 -> 0, unit FLIPPED: (1) FxStartAt declares `int pos[3]` itself (retail puts the three FxStartAt arrays
+  after all of the caller's own locals, i.e. they are inline locals); (2) fn_8015A4AC declared `(void* dst, float a, void* src,
+  int, int, float b, void* vec)` (extern "C", no mangling): retail evaluates the light pointer before the float argument.
+  SplineGun's (float a, void* light, ...) form fixed 1 of 3 sites, dst-first fixed all. Possible use for other
+  "call-argument load order" cases with extern "C" callees (fn_801BB69C's SplineQuatRotateRamp__FfPfiiUl is mangled: no).
+- u_802D8C7C FollowStateEnterClear/UpdateActorState (2+2): the s6 I/J inline-body form gives `cmplwi r3` + `mr`, not retail's
+  `mr.`; nothing new. Not changed.
+- u_8029A5E4 fn_8029A5E4 (6): ctx stores after the ints (33-44), aggregate initialisers (181+), callback in a local (6/12),
+  self/p declaration swap (31-35), `*ctx` forms (6/12). `ctx[1] = ((Projectile*)proj)->owner` with ctx[0] first gives 5 (only
+  addi r4 / mr r3 order left) but re-casts the param for one store: not committed. Not changed.
+- u_8028A8D4 ScreenEffectMemFill (6): while / while(size--) / if-do / no-cast / int fill (extern "C") / c reused as the word:
+  all 6 or 27. Retail's `clrlwi r5,r5,24` sits in an appended preheader block. permone setup failed (GC/2.0 unit?).
+  ReserveAndCopy (12): calling fn_8028B5FC (BufferReserve's out-of-line copy) instead of the inline is not inlined (75).
+- u_801B8FC0, u_802B9088, u_801A0F2C, u_802D3090 fn_802D35B8: looked, nothing beyond the recorded attempts; not changed.
