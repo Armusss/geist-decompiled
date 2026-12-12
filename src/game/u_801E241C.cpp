@@ -140,12 +140,21 @@ struct EmitterDesc {
     char padE8[4];
 };
 
-// Reply of message 0xC00 / 0xC02 (an effect object and its settings).
+// Reply of message 0xC00 (the actor's effect object).
 struct FxMsg {
+    Actor* obj;             // 0x00
+    int unk4;               // 0x04
+    int unk8;               // 0x08
+    int unkC;               // 0x0C
+};
+
+// Message 0xC02: attach an asset to an object (0x1C bytes); the object is returned in obj.
+struct FxSetMsg {
     Actor* obj;             // 0x00
     int asset;              // 0x04
     int unk8;               // 0x08
     int unkC;               // 0x0C
+    u8 pad10[0xC];
 };
 
 // Message 0xC15: tint an object.
@@ -176,7 +185,7 @@ struct DamageMsg {
     float damage;           // 0x0C
     int unk10;              // 0x10
     u32 type;               // 0x14
-    u8 pad18[0x30];
+    u8 pad18[0x44];
 };
 
 struct HostMsg {
@@ -312,7 +321,7 @@ void fn_801E26FC(Actor* a) {
     PlantData* d = (PlantData*)a->data;
     EmitterDesc ed;
     FxMsg fm;
-    FxMsg cm;
+    FxSetMsg cm;
     Vec3 pos;
     Vec3 dir;
     float color[4];
@@ -360,7 +369,7 @@ void fn_801E26FC(Actor* a) {
     ed.unk9C = 0;
     ed.unkA0 = 0;
     d->emitter = EmitterCreate(&ed);
-    fm.asset = 1;
+    fm.unk4 = 1;
     SendMsg(d->emitter, 0xC00, &fm);
     if (fm.obj != 0) {
         fm.obj->flags4C |= 0x20000;
@@ -635,7 +644,7 @@ void fn_801E3324(Actor* a) {
 // Init callback.
 int fn_801E335C(Actor* a) {
     PlantData* d;
-    FxMsg fm;
+    FxSetMsg fm;
     TintMsg tm;
 
     if (ActorInitBase(a) == 0) {
