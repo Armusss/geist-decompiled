@@ -350,11 +350,12 @@ int fn_800CFEA4(SubsysActor* c) {
         return 0;
     }
     slot = fn_800B26B8(c);
-    if (slot == 4) {
-        c->hp = 4;
-        return 1;
-    }
-    if (fn_800B22F8(c, slot) == 4) {
+    if (slot != 4) {
+        if (fn_800B22F8(c, slot) == 4) {
+            c->hp = 4;
+            return 1;
+        }
+    } else {
         c->hp = 4;
         return 1;
     }
@@ -447,8 +448,8 @@ int fn_800D0114(SubsysActor* c) {
 // State 0 update.
 extern "C" int fn_800D0138(SubsysActor* c);
 int fn_800D0138(SubsysActor* c) {
-    int slot;
     int val;
+    int slot;
     int r;
 
     if (c == 0) {
