@@ -60,7 +60,8 @@ struct Player {
     int model;            // 0x58
     u8 pad5C[0x1C];
     int unk78;            // 0x78
-    u8 pad7C[0x10];
+    int unk7C;            // 0x7C
+    u8 pad80[0xC];
     void* animDone;       // 0x8C
     u8 pad90[0x8];
     int anim;             // 0x98
@@ -152,6 +153,8 @@ int ModelBoneNodeChain(int model, int name, int* out, int max);
 int HasCondition(void* conds, int id);
 void PlayerSetActionMode(void* p, int mode);
 void PlayerSetHeldSlotIndex(void* p, int i);
+void PlayerUpdateMotionSeek(float dt, void* p);
+int GhostNotify(void* p, int mode, int unused);
 
 extern "C" {
 void fn_80155A84(void* a, int b, int c);
@@ -161,12 +164,24 @@ int fn_8027D1E8(int msg, void* data);  // the imp action-message handler (define
 HostModel* fn_800A384C(LinkObj* obj);
 int SendMsg(int to, int msg, void* data);
 void fn_80050EB0(Player* p);
+int fn_80175EFC(int slot);
+void fn_8008E824(int a, int b);
 
 extern PlayerState lbl_803C0570[25];
 
 // Address of one entry of a state's animation-hash row.
 inline u32* StateAnimEntry(u32* anims, int variant) {
     return &anims[variant];
+}
+
+// Asks the target for a value; the reply is the first word of the answer string.
+inline void QueryGet(int* out, int target, u32 hash) {
+    QueryMsg query;
+    query.hash = hash;
+    *(int*)&query.result = 0;
+    query.unk8 = 0;
+    SendMsg(target, 0x41E, &query);
+    *out = *(int*)&query.result;
 }
 
 // The linked host's animation set and whether it is in condition 11 (only for a host of kind 0x13).
@@ -209,8 +224,17 @@ extern "C" void fn_8027C6EC(Player* p) {
     }
 }
 
-// TODO (not drafted yet, 0x80 bytes at 0x8027C718)
-extern "C" void fn_8027C718(void);
+// twin of u_80192AC4 fn_80192B8C
+extern "C" void fn_8027C718(Player* p) {
+    PlayerResetGunTimer(p);
+    p->unk638 = 0;
+    p->flags7B4 &= ~1;
+    PlayerSetValue4(&p->state, 21);
+    if (p->unk279C == -1 || fn_80175EFC(p->unk279C) != 0) {
+        PlayerSetValue4(&p->state, 3);
+        fn_80155A84(p->unk26E0, (int)p->link, 1);
+    }
+}
 
 // twin of u_80192AC4 fn_80192C0C
 extern "C" void fn_8027C798(Player* p) {
@@ -235,8 +259,15 @@ extern "C" void fn_8027C798(Player* p) {
     PlayerSetValue4(&p->state, 21);
 }
 
-// TODO (not drafted yet, 0x78 bytes at 0x8027C894)
-extern "C" void fn_8027C894(void);
+extern "C" void fn_8027C894(Player* p, float dt) {
+    PlayerResetGunTimer(p);
+    p->unk638 = 0;
+    p->flags7B4 &= ~1;
+    fn_800769A0(p, dt);
+    PlayerUpdateMotionSeek(dt, p);
+    PlayerSetValue4(&p->state, 2);
+    PlayerInHost((Actor*)p);
+}
 
 // twin of u_80192AC4 fn_80192DD8
 extern "C" void fn_8027C90C(Player* p) {
@@ -265,8 +296,17 @@ extern "C" void fn_8027C90C(Player* p) {
     }
 }
 
-// TODO (not drafted yet, 0x60 bytes at 0x8027CA7C)
-extern "C" void fn_8027CA7C(void);
+// twin of u_80192AC4 fn_80192F48
+extern "C" void fn_8027CA7C(Player* p) {
+    PlayerResetGunTimer(p);
+    p->unk638 = 0;
+    if (p->flags7B4 & 1) {
+        p->flags7B4 &= ~1;
+    } else {
+        p->flags50 |= 0x20000;
+        p->unk78 = 1;
+    }
+}
 
 // twin of u_80192AC4 fn_80192FA4
 extern "C" void fn_8027CADC(void* raw) {
@@ -298,8 +338,15 @@ extern "C" void fn_8027CC3C(Player* p) {
     fn_80155A84(p->unk26E0, (int)p->link, 1);
 }
 
-// TODO (not drafted yet, 0x60 bytes at 0x8027CC68)
-extern "C" void fn_8027CC68(void);
+// twin of u_80192AC4 fn_80193130
+extern "C" void fn_8027CC68(Player* p) {
+    PlayerResetGunTimer(p);
+    p->unk638 = 0;
+    p->flags7B4 &= ~1;
+    p->flags50 |= 0x20000;
+    p->unk78 = 1;
+    PlayerSetValue4(&p->state, 0x13);
+}
 
 // twin of u_80192AC4 fn_8019318C
 extern "C" void fn_8027CCC8(void* raw) {
@@ -340,8 +387,12 @@ void ActorClearFlag50(ActorBig* a) {
     a->flags50 &= ~0x40000;
 }
 
-// TODO (not drafted yet, 0x58 bytes at 0x8027CE34)
-extern "C" void fn_8027CE34(void);
+extern "C" void fn_8027CE34(Player* p, float dt) {
+    PlayerResetGunTimer(p);
+    p->unk638 = 0;
+    p->flags7B4 &= ~1;
+    PlayerUpdateMotionSeek(dt, p);
+}
 
 // twin of u_80208238 PlayerBatsqueekWeaponMotionSetup
 extern "C" void fn_8027CE8C(Player* p) {
@@ -372,23 +423,84 @@ extern "C" void fn_8027CE8C(Player* p) {
     p->animLoop2 = 0x50;
 }
 
-// TODO (not drafted yet, 0x1A0 bytes at 0x8027CF9C)
-extern "C" void fn_8027CF9C(void);
+// twin of u_8022CE78 fn_8022E244
+extern "C" void fn_8027CF9C(Player* p, float dt) {
+    int first;
+    int second;
+
+    QueryGet(&first, p->handle, 0x2DA8293C);
+    QueryGet(&second, p->handle, 0xDFF3097A);
+
+    p->unk638 = 0;
+    p->flags7B4 &= ~1;
+    fn_800769A0(p, dt);
+    PlayerUpdateMotionSeek(dt, p);
+    p->unk7D0 = 1;
+
+    float speed;
+    {
+        float x = p->unk394;
+        float z = p->unk38C;
+        speed = __fabsf(z) > __fabsf(x) ? __fabsf(z) : __fabsf(x);
+    }
+
+    if (0.0f != speed)
+        fn_8008E824(p->unk7C, 0);
+
+    if ((p->unk678 & 0x80) != 0) {
+        p->unk678 &= ~0x80;
+        PlayerSetActionMode(p, 3);
+    } else {
+        PlayerSetValue4(&p->state, 3);
+    }
+}
 
 void ActorResetTarget(ActorBig* a) {
     a->target = -1;
 }
 
-// TODO (not drafted yet, 0x8C bytes at 0x8027D148)
-extern "C" void fn_8027D148(void);
+// twin of u_8022CE78 fn_8022E418
+extern "C" void fn_8027D148(Player* p, float dt) {
+    p->unk638 = 0;
+    p->flags7B4 &= ~1;
+    fn_800769A0(p, dt);
+    PlayerUpdateMotionSeek(dt, p);
+    if (p->unk678 & 0x80) {
+        p->unk678 &= ~0x80;
+        PlayerSetActionMode(p, 1);
+    }
+    PlayerSetValue4(&p->state, 1);
+    p->unk7D0 = 0;
+}
 
 void ActorResetTargetAndTimer(ActorBig* a) {
     a->target = -1;
     a->timer = 0;
 }
 
-// TODO (not drafted yet, 0x9C bytes at 0x8027D244)
-extern "C" void fn_8027D244(void);
+// The action-message handler of the states above.
+int fn_8027D1E8(int msg, void* data) {
+    Player* p = (Player*)data;
+    switch (msg) {
+    case 0x1B83833F:
+        if (p->state == 13) {
+            p->flags7B4 |= 0x20000;
+        } else {
+            PlayerSetActionMode(p, p->unk7A8);
+        }
+        break;
+    }
+    return 0;
+}
+
+extern "C" void fn_8027D244(Player* p) {
+    QueryMsg q;
+    q.hash = 0xDCC384C1;
+    SendMsg(p->unk26E4->handle, 0x41D, &q);
+    if (p->unk26E4 != 0) {
+        GhostNotify(p->unk26E0, 1, 0);
+    }
+}
 
 void ActorClearFlag678(ActorBig* a) {
     a->flags678 &= ~0x200;
