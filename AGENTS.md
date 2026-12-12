@@ -18,7 +18,10 @@ Humans setting you up: see [docs/contributing-with-ai.md](docs/contributing-with
 ## Hard rules
 1. No fake matches: no inline asm for ordinary code, no calls through `extern "C"` declarations of mangled
    names, no byte/string blobs for code or data, no `lbl_X + offset` address tricks, no `#pragma` other than a
-   file-level `#pragma auto_inline off` backed by evidence, no `__declspec(section)`. Run
+   file-level `#pragma auto_inline off` backed by evidence (or a scoped off/on pair around one definition), no
+   `__declspec(section)`. A NEW one-use `inline` helper is allowed only when retail shows code an inlined helper
+   would produce (e.g. a null check repeated right after the caller already handled null, or an inline-local zero
+   copy); never for register order alone. Cite the evidence in a comment above the helper. Run
    `sh tools/matching/scan_fakes.sh` before you finish.
 2. Never change compilers, compiler flags or `mw_version` to make code match. Game code is CodeWarrior GC/1.3.2.
    If you find evidence that a file needs something else, report the evidence; don't act on it.
