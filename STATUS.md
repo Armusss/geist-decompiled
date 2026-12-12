@@ -503,6 +503,20 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   nested ifs, `u32 out[1]`: 5; seg.to/seg.from order (36), apos from actor->pos (51).
   Not reached: group B (HostRideJTick/NpcSveUpdateActor are the known `li r4,N` shape) and the 79-94% group.
 
+- 2026-12-12 opus-1 p14: fn_8029A914 27 -> 0 and u_8022CE78 fn_8022CFB8 14 -> 0 (`t = *g; t.x *= 1000.0f; ...` then VecAdd;
+  the one-use VecScale inline removed). No change (all tries scratch-only):
+  - SAMReadCallback 39: `data += 0x40` / `size -= 0x40` parameter forms (43-57), all 24 decl orders of ch/block/n/src (39).
+  - HostDie 42: `float* p = pos.f` / `TrailVecs* p = &pos` / `SpawnDesc* d = &desc` stores (42), fill loops over 18 or 6x3 (230+).
+    Retail does not move the a->posX loads above the pos stores either, so it looks like an alias barrier or block boundary.
+  - fn_8022DD5C 33: buf in an inner block, first/second order, Player local, fn_800498D0 result local (33-39); permone 600 s
+    175 -> 30 only by swapping the two QueryGet calls plus pointer temps (not portable).
+  - GunHostState13Enter 21: all 24 decl orders of hd/host/weapon/chain (21), no hd (25), hd once (53), ternary run/walk (51),
+    chain if-forms (58-59), `chain << 1` (21).
+  - fn_802D3090 16: Clamp01 if-form (25), local result (16), sum/rate locals (16), t assigned then clamped (16), no tz/tx (188).
+  - u_8018424C fn_80184BCC 7: `normal->x * d` operand order 6 (not committed, only one of three mullw), IDot(&n, normal) 14,
+    `int d =` at use / in condition (7), no v copy (65).
+  - Not reached: u_801E47D0 (fn_801E4BBC still unwritten), Shadow2, fn_80184A70.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
