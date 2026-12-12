@@ -59,7 +59,7 @@ extern "C" int fn_80007138(void);
 extern "C" void fn_80008BC8(const char* msg);
 extern "C" void fn_8001BAA8(int);
 extern "C" void fn_80080714(int);
-extern "C" int fn_8003C008(int, int, int, int, int);
+extern "C" int fn_8003C008(unsigned long queue, int id, const char* name, int block, int count);
 extern "C" void fn_8004FD70(void*);
 extern "C" void fn_8017BDC0(void);
 extern "C" void fn_800070C0(void*);
@@ -798,7 +798,7 @@ int AnimTrackQueryCallback(void* obj, int* args) {
 
 // Stop the running animation track: release the level resources, flush the
 // pending track entries and free the slot pool.
-void AnimTrackStop(int level, int handle, int arg, int flags) {
+void AnimTrackStop(char* level, int handle, int arg, int flags) {
     AnimTrackEvent data;
     int flag;
     int i;
@@ -1048,7 +1048,7 @@ void AnimTrackSyncVisibility(int model, int target, AnimTrackSet* set,
 
 // Start the animation track `id` for the current level: allocate the slot
 // pool, bind every trigger slot and queue the matching file group.
-int AnimTrackStart(int level, int handle, int trackId) {
+int AnimTrackStart(int level, u32 handle, u32 trackId) {
     AnimEventSlot* group;
     AnimEventSlot* next;
     AnimTrackGroup* grp;
