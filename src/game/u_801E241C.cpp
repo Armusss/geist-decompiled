@@ -705,8 +705,10 @@ void fn_801E3524(float s) {
     int i;
 
     for (i = 0; i < 0x792; i++) {
-        lbl_803ADFA0[i + 2].x *= s;
-        lbl_803ADFA0[i + 2].y *= s;
-        lbl_803ADFA0[i + 2].z *= s;
+        Vec3* v = &lbl_803ADFA0[i + 2];
+
+        v->x *= s;
+        v->y *= s;
+        v->z *= s;
     }
 }
