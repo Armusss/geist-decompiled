@@ -491,6 +491,8 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   u_8018B31C fn_8018B3B0 64: two `VecScale(&t,...); VecAdd(&launch.vel,...)` blocks load y,z,x where retail loads x,y,z
   (same rotation as fn_801E0EDC); 36 temp/store orders of VecScale: best 62. Rest: FPR numbering in the int->float blocks
   and an r27/r30 swap (charged ? 150 : 375). Not attempted further.
+  u_802698D0 SensorSeeActor 5 (unchanged): retail sets `addi r5,r1,8` (&out) early and `li r6,1` late; declaration orders,
+  nested ifs, `u32 out[1]`: 5; seg.to/seg.from order (36), apos from actor->pos (51).
   Not reached: group B (HostRideJTick/NpcSveUpdateActor are the known `li r4,N` shape) and the 79-94% group.
 
 ## 6. Archive
