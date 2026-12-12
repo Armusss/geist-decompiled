@@ -467,6 +467,32 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   Retail needs blk/data/key crowded as well; key/data/blk declared first 52, `sSaveKeys[i]` 50, `ok`/`len` copy
   locals 21 (copies do not count). fn_80159554 not attempted (spill choice, not colouring order).
 
+- opus-1 p12 2026-12-11 (one-function-left units; nothing flipped):
+  u_801B829C OverlayTick 135 -> 8 (committed): `OverlayHost* host = 0; if (SendMsg(d->unkC, 0x400, &m) != 0) host = m.actor;
+  if (host == 0) state = 4; else BODY` gives retail's case-3 layout except retail has no `li r30,0` and threads the SendMsg
+  failure straight to THEN (`beq THEN; lwz; cmplwi; beq THEN; b BODY`). Not it: if/else assigning 0 (137/138), ternary
+  (147), `(a||b) != 0` / fail flag (339), ternary inside the condition (339), goto into the then-block (135), cse'd
+  `m.actor` test (135), new inline returning the host (159; tried as a probe only), permone 450s (only a wrong-semantics hit).
+  u_80180868 fn_80180868 4 -> 0 ONLY when the scale expression is written once per element: `place.rot.m[r][c] *= 0.3f *
+  host->scale;` x9, or a `for (r = 0; r < 3; r++)` row loop with the expression in each of the 3 statements. The CSE'd
+  temp is then created after the m00 load, so 0.3f takes f1 and m00 f3 as in retail (unit 2/2 then). Not committed: it
+  writes the expression more than once (rule); a macro `M33SCALE(m, expr)` in the original would give this. Patches:
+  ~/geist-work/ds/opus-1-p12/u_80180868.expr9-match.patch / .rowloop-match.patch. With a local `s` (row loop, Mtx33Scale,
+  Scaled) it stays 4. Lead/user decision. (Scaled and Mtx33Scale in the file are unused leftovers.)
+  u_801E0EDC fn_801E0EDC 2 (unchanged): all 36 compute x store orders of VecScaleTo (best 2: the last two stores come out z,y
+  whatever the source order), brace-init Vec3 (38), unrolled array loop (13), v at function scope / early return / inv
+  local (2-6), array/ref/non-const forms of the natural order (13), permone 400s: no improvement.
+  linkObjSys LinkNodeCheck 6 (unchanged): retail colours d.x/d.y after the a.y/b.y loads (f4/f5). float dx/dy/dz (10), d
+  first (6), yxz/zyx/xzy orders (6-10), rowA/rowB at inline top (6), `4.0f < fabs` (12), separate ifs (66), pos pointers
+  (6), expressions inside fabs (15).
+  u_801D8134 fn_801D81F4 (PropsSpawn) 38: retail order const r31 > r r30 > o r29 > SR temps > i, exactly the doc's temp
+  order; ours puts the hoisted `(int)fn_801D85F8` after the SR temps. `PropRec* r` declared before `o` gives 30 (r30
+  coincides, o/r relative order then wrong; not committed); while/!=/unsigned i/&fn/`sObjs + i`/a `cb` local: 38-42.
+  u_8018B31C fn_8018B3B0 64: two `VecScale(&t,...); VecAdd(&launch.vel,...)` blocks load y,z,x where retail loads x,y,z
+  (same rotation as fn_801E0EDC); 36 temp/store orders of VecScale: best 62. Rest: FPR numbering in the int->float blocks
+  and an r27/r30 swap (charged ? 150 : 375). Not attempted further.
+  Not reached: group B (HostRideJTick/NpcSveUpdateActor are the known `li r4,N` shape) and the 79-94% group.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
