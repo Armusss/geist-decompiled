@@ -417,37 +417,25 @@ void SltGroupReset(void) {
 
 // 0x8016ACA4
 void SltInit(void) {
-    sSlots[0].ptr = 0;
-    sSlots[0].id = -1;
-    sSlots[0].stamp = 0;
-    sSlots[0].flags = 0;
-    sSlots[0].handle = 0;
-    sSlots[0].unk10 = 0;
-    sSlots[0].unk14 = 0;
-    sSlots[0].unk18 = 0;
-    sSlots[0].unk1C = 0;
-    sSlots[0].unk20 = 0;
-    sSlots[0].unk24 = 0;
-    sSlots[0].unk28 = 0;
-    sSlots[0].unk2C = -1;
-    sSlots[0].unk30 = 0;
+    int i;
 
-    sSlots[1].ptr = 0;
-    sSlots[1].id = -1;
-    sSlots[1].stamp = 0;
-    sSlots[1].flags = 0;
-    sSlots[1].handle = 0;
-    sSlots[1].unk10 = 0;
-    sSlots[1].unk14 = 0;
-    sSlots[1].unk18 = 0;
-    sSlots[1].unk1C = 0;
-    sSlots[1].unk20 = 0;
-    sSlots[1].unk24 = 0;
-    sSlots[1].unk28 = 0;
-    sSlots[1].unk2C = -1;
-    sGroups[0].valid = 0;
-    sGroups[1].valid = 0;
-    sSlots[1].unk30 = 0;
+    SltGroupReset();
+    for (i = 0; i < 2; i++) {
+        sSlots[i].ptr = 0;
+        sSlots[i].id = -1;
+        sSlots[i].stamp = 0;
+        sSlots[i].flags = 0;
+        sSlots[i].handle = 0;
+        sSlots[i].unk10 = 0;
+        sSlots[i].unk14 = 0;
+        sSlots[i].unk18 = 0;
+        sSlots[i].unk1C = 0;
+        sSlots[i].unk20 = 0;
+        sSlots[i].unk24 = 0;
+        sSlots[i].unk28 = 0;
+        sSlots[i].unk2C = -1;
+        sSlots[i].unk30 = 0;
+    }
 
     sHandleSeq = 0;
     sLoadedMask = 0;

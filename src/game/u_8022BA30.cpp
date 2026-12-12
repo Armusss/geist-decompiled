@@ -312,8 +312,9 @@ inline void Query(int* out, int target, int msg, u32 hash) {
     *out = *(int*)&m.result;
 }
 
-inline int FxStartAt(void* fx, float* p, int* pos) {
+inline int FxStartAt(void* fx, float* p) {
     int h;
+    int pos[3];
     if (p) {
         pos[0] = p[0];
         pos[1] = p[1];
@@ -442,7 +443,6 @@ int McgMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
         } else {
             McgShotInfo info;
             MsgResult q;
-            int pos[3];
             void* fx;
 
             g->unk20 = 1;
@@ -468,7 +468,7 @@ int McgMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
                 g->unk30 = -1;
             }
             fx = def->fx2;
-            g->unk30 = FxStartAt(fx, &info.hit->x, pos);
+            g->unk30 = FxStartAt(fx, &info.hit->x);
         }
         return ret;
     }
@@ -551,23 +551,21 @@ int McgMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
     case 0x8FDD7599: {
         GunShot* hit;
         void* fx;
-        int pos[3];
 
         hit = *(GunShot**)data;
         g->unk20 = 1;
         fx = def->hitFx;
-        FxStartAt(fx, &hit->x, pos);
+        FxStartAt(fx, &hit->x);
         return 1;
     }
     case 0xBC78F550: {
         GunShot* hit;
         void* fx;
-        int pos[3];
 
         hit = *(GunShot**)data;
         g->unk20 = 1;
         fx = def->hitFx2;
-        FxStartAt(fx, &hit->x, pos);
+        FxStartAt(fx, &hit->x);
         return 1;
     }
     case 0x141109BD: {
