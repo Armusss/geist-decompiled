@@ -270,7 +270,7 @@ bool fn_8029A914(const void* type, void* proj) {
             m.unk40 = hitInfo.unk18;
             m.unk3C = hitInfo.unk10;
             m.target = (Hit*)hitInfo.obj;
-            m.target->msg(0x407, &m);
+            ((Hit*)hitInfo.obj)->msg(0x407, &m);
         }
         return 0;
     }
