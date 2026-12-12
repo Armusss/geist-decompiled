@@ -96,12 +96,12 @@ void fn_801E62BC(Beam* b);
 int fn_801E65E8(void);
 }
 
-extern Beam lbl_8049B8E8[16];
-extern int lbl_804D5270;
-extern int lbl_804D5274;
-extern int lbl_804D5278;
-extern int lbl_804D32F0;
-extern int lbl_804D32F4;
+Beam lbl_8049B8E8[16];     // the beams
+int lbl_804D32F0 = -1;     // beam texture
+int lbl_804D32F4 = -1;     // trail texture
+int lbl_804D5270;          // bit i: beam i in use
+int lbl_804D5274;          // draw priority of the beam texture
+int lbl_804D5278;          // the last updated beam is at most 1100 ticks old
 
 // Starts a beam around `owner` that lives `life` ticks (0: until removed); returns its handle or -1.
 int fn_801E5B3C(int owner, int key, int life, u8 r, u8 g, u8 b) {
