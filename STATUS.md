@@ -168,7 +168,9 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
   behaviour PARAMETER `const` (const void*; standing user approval) and copy pos/normal member by member; fixed fn_802D1D84 21->0.
 - HostDie (u_802DC82C, 42 words): retail emits all 18 `pos.f[]` stores before the `desc` stores.
 - MirrorObjRegister (u_801A0F2C, 11): retail obj r31 / actor r30 / objId r29; ~57k orderings tried.
-- FPR numbering only: RetinalTrigger (33), LinkNodeCheck (6, linkObjSys), SensorSeeActor (5, u_80268780). (SltInit solved 2026-12-12.)
+- FPR numbering only: RetinalTrigger (33; 2026-12-12 opus-1: declaring the first line block's `x` before `lo` fixes that block
+  (lo f31/x f30 as retail) but block 2 then needs one FPR less (lo2' reuses f31; retail f29) = 431; all block-2 decl orders
+  incl. a minX local, hi2-first clamps, `if` clamp, new names for the +320 values, moving the +320 lines: no fix), LinkNodeCheck (6, linkObjSys), SensorSeeActor (5, u_80268780). (SltInit solved 2026-12-12.)
 - GC/2.0 declaration-position effect on registers (open investigation, 2026-11-22).
 - Doubled null check `cmplwi; beq; beq` on one compare (u_801B8FC0 fn_801BBE28 link->target, 5 lines; same at 0x800B1110 in u_800A6F18): ~30 forms tried, probably an unfound shared inline.
 - Call-argument load order: retail loads the pointer arg (r3) before `lfs f1` (u_801B8FC0 fn_801BB69C SplineQuatRotateRamp, 2): ~17k permuter iterations + all 120 wrapper orders failed.
@@ -271,6 +273,9 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   HitMsg407 copy temps start at r29 (retail r31, then r12..r5, r29/r28); decl orders of m/damage/kind, damage outer, m
   outer, u32 kind no gain. fn_8029AC60 8: retail ranks `off` above the Count() magic and 0x43300000; operator[]/Begin()+i
   forms, unsigned off, while loop, off in body no gain.
+  2026-12-12 opus-1 p14: fn_8029A914 27 -> 0 by calling the hit object through hitInfo.obj
+  (`((Hit*)hitInfo.obj)->msg(0x407, &m)`) instead of through the stored copy m.target; a `Hit* hit` local is worse (72).
+  Struct copies of pos/normal and VecToInt for vel: no change. fn_8029A5E4 (6) not retried (studied).
 - u_800DE0C4 SaveCommand (21 diffs, register-only; opus-1 2026-12-09): the only difference is `arg` (and the case-1 `name`
   web that shares its register): ours r30, retail r28. Every other register matches (base r31, blk r30, data r29, key
   r28, end/slot r27, used r26, i r25, hdr/entry r24). arg is popped last and in ours takes r30 (blk's colour, no overlap);
@@ -497,6 +502,20 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   u_802698D0 SensorSeeActor 5 (unchanged): retail sets `addi r5,r1,8` (&out) early and `li r6,1` late; declaration orders,
   nested ifs, `u32 out[1]`: 5; seg.to/seg.from order (36), apos from actor->pos (51).
   Not reached: group B (HostRideJTick/NpcSveUpdateActor are the known `li r4,N` shape) and the 79-94% group.
+
+- 2026-12-12 opus-1 p14: fn_8029A914 27 -> 0 and u_8022CE78 fn_8022CFB8 14 -> 0 (`t = *g; t.x *= 1000.0f; ...` then VecAdd;
+  the one-use VecScale inline removed). No change (all tries scratch-only):
+  - SAMReadCallback 39: `data += 0x40` / `size -= 0x40` parameter forms (43-57), all 24 decl orders of ch/block/n/src (39).
+  - HostDie 42: `float* p = pos.f` / `TrailVecs* p = &pos` / `SpawnDesc* d = &desc` stores (42), fill loops over 18 or 6x3 (230+).
+    Retail does not move the a->posX loads above the pos stores either, so it looks like an alias barrier or block boundary.
+  - fn_8022DD5C 33: buf in an inner block, first/second order, Player local, fn_800498D0 result local (33-39); permone 600 s
+    175 -> 30 only by swapping the two QueryGet calls plus pointer temps (not portable).
+  - GunHostState13Enter 21: all 24 decl orders of hd/host/weapon/chain (21), no hd (25), hd once (53), ternary run/walk (51),
+    chain if-forms (58-59), `chain << 1` (21).
+  - fn_802D3090 16: Clamp01 if-form (25), local result (16), sum/rate locals (16), t assigned then clamped (16), no tz/tx (188).
+  - u_8018424C fn_80184BCC 7: `normal->x * d` operand order 6 (not committed, only one of three mullw), IDot(&n, normal) 14,
+    `int d =` at use / in condition (7), no v copy (65).
+  - Not reached: u_801E47D0 (fn_801E4BBC still unwritten), Shadow2, fn_80184A70.
 
 ## 6. Archive
 
