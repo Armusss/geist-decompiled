@@ -412,43 +412,57 @@ int fn_800CF4B4(int msg, void* data) {
 }
 // Update: runs the current state and moves to the state the creature wants (0 idle, 1 flag 5 set, 2 reported by
 // 0x4B000000, 3 hp above 4).
-extern "C" int fn_800CF914(SubsysActor* c);
-int fn_800CF914(SubsysActor* c) {
-    SubsysActor* a;
+// Picks the state the creature wants: 1 with memory flag 5, 2 (or back to 0 from 2) while 0x4B000000 reports,
+// 3 with hp above 4, else 0. A one-use inline: retail tests `c` against null again right after
+// fn_800CF914 has returned for a null `c` (cmplwi r25,0 at 0x800CF998), which only an inlined helper produces.
+inline int SubsysPickState(SubsysActor* c) {
+    int mode;
+    int val;
+    int hp;
     SubsysBlock* b;
-    int next;
 
     if (c == 0) {
         return 0;
     }
-    a = c;
+    hp = c->hp;
     b = c->block;
+    if (MemFlagIsSet(c->conds, 5)) {
+        mode = 1;
+    } else if (QueryGet(&val, 0x4B000000, 0xE2A324C4) != 0 && val != 0) {
+        if (b->state != 2) {
+            return 2;
+        }
+        return 0;
+    } else if (hp > 4) {
+        mode = 3;
+    } else {
+        mode = 0;
+    }
+    if (mode == 1) {
+        return 1;
+    }
+    if (mode == 3) {
+        return 3;
+    }
+    return 0;
+}
+
+extern "C" int fn_800CF914(void* owner);
+int fn_800CF914(void* owner) {
+    SubsysActor* a;
+    SubsysBlock* b;
+    int next;
+
+    if (owner == 0) {
+        return 0;
+    }
+    a = (SubsysActor*)owner;
+    b = a->block;
     if (HasCondition(a->conds, 10) || HasCondition(a->conds, 11)) {
         return 1;
     }
     if (lbl_8039B920[b->state].update(a) != 0) {
-        int hp = c->hp;
-        SubsysBlock* cb = c->block;
-        int mode;
-        int val;
-
-        if (MemFlagIsSet(c->conds, 5)) {
-            mode = 1;
-        } else if (QueryGet(&val, 0x4B000000, 0xE2A324C4) != 0 && val != 0) {
-            mode = -1;
-            next = cb->state != 2 ? 2 : 0;
-        } else if (hp > 4) {
-            mode = 3;
-        } else {
-            mode = 0;
-        }
-        if (mode == 1) {
-            next = 1;
-        } else if (mode == 3) {
-            next = 3;
-        } else if (mode != -1) {
-            next = 0;
-        }
+        next = SubsysPickState((SubsysActor*)owner);
         if (next != b->state && lbl_8039B920[b->state].canLeave(a) != 0) {
             lbl_8039B920[next].enter(a);
             ConditionSetBit(a->conds, 0x40, 0);
