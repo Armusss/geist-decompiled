@@ -82,10 +82,12 @@ struct SubsysActor {
 };
 
 // One state of the creature (16 bytes): enter, may-leave and update callbacks and a name.
+typedef int (*SubsysStateFunc)(void* actor);
+
 struct SubsysState {
-    int (*enter)(SubsysActor* a);           // 0x00
-    int (*canLeave)(SubsysActor* a);        // 0x04
-    int (*update)(SubsysActor* a);          // 0x08
+    SubsysStateFunc enter;                  // 0x00
+    SubsysStateFunc canLeave;               // 0x04
+    SubsysStateFunc update;                 // 0x08
     const char* name;                       // 0x0C
 };
 
@@ -98,7 +100,7 @@ int fn_800D0098(SubsysActor* c);
 int fn_800CFF58(SubsysActor* c);
 int fn_800CFD84(SubsysActor* c);
 int fn_800CFC78(SubsysActor* c);
-int fn_800CFC80(SubsysActor* c);
+int fn_800CFC80(void* owner);
 int fn_800CFF2C(SubsysActor* c);
 int fn_800CFF24(SubsysActor* c);
 int fn_800CFEA4(SubsysActor* c);
@@ -106,10 +108,10 @@ int fn_800CFEA4(SubsysActor* c);
 
 // The four states (0x8039B920): 0 idle, 1 follow, 2 reported, 3 attack.
 SubsysState lbl_8039B920[4] = {
-    { fn_800D022C, fn_800D0224, fn_800D0138, "" },
-    { fn_800D0114, fn_800D0098, fn_800CFF58, "" },
-    { fn_800CFD84, fn_800CFC78, fn_800CFC80, "" },
-    { fn_800CFF2C, fn_800CFF24, fn_800CFEA4, "" },
+    { (SubsysStateFunc)fn_800D022C, (SubsysStateFunc)fn_800D0224, (SubsysStateFunc)fn_800D0138, "" },
+    { (SubsysStateFunc)fn_800D0114, (SubsysStateFunc)fn_800D0098, (SubsysStateFunc)fn_800CFF58, "" },
+    { (SubsysStateFunc)fn_800CFD84, (SubsysStateFunc)fn_800CFC78, (SubsysStateFunc)fn_800CFC80, "" },
+    { (SubsysStateFunc)fn_800CFF2C, (SubsysStateFunc)fn_800CFF24, (SubsysStateFunc)fn_800CFEA4, "" },
 };
 extern u32 lbl_8039B8F8[];
 extern int lbl_804D2BB8;
@@ -516,14 +518,16 @@ extern "C" int fn_800CFC78(SubsysActor* c) {
 }
 //@@end
 // State 2 update.
-extern "C" int fn_800CFC80(SubsysActor* c);
-int fn_800CFC80(SubsysActor* c) {
+extern "C" int fn_800CFC80(void* owner);
+int fn_800CFC80(void* owner) {
     int val;
+    SubsysActor* c;
     int r;
 
-    if (c == 0) {
+    if (owner == 0) {
         return 0;
     }
+    c = (SubsysActor*)owner;
     r = QueryGet(&val, 0x4B000000, 0xE2A324C4);
     if (r != 0 && val == 0) {
         fn_800BBCA8(c);
