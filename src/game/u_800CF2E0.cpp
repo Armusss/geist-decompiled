@@ -12,6 +12,11 @@ typedef unsigned long u32;
 typedef signed long s32;
 typedef unsigned char u8;
 
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 extern "C" {
 void* memset(void* dst, int c, unsigned long n);
 void qsort(void* base, unsigned long n, unsigned long size, int (*cmp)(const void*, const void*));
@@ -40,11 +45,15 @@ struct SubsysInfo {
     u32 id;                 // 0x00
     u8 pad04[0x18];
     int anim;               // 0x1C
+    u8 pad20[0x174 - 0x20];
+    u32 type;               // 0x174
 };
 
 // The creature (only the fields used here; the layout of u_801D9A70's Creature).
 struct SubsysActor {
-    u8 pad000[0xC4];
+    u8 pad000[0x30];
+    int (*msgFn)(int msg, void* data);  // 0x030
+    u8 pad034[0xC4 - 0x34];
     SubsysInfo* info;       // 0x0C4
     int* unkC8;             // 0x0C8
     u8 pad0CC[0xFC - 0xCC];
@@ -68,6 +77,8 @@ struct SubsysActor {
     u8 pad28C[0x5FC - 0x28C];
     void* fn5FC;            // 0x5FC
     void* fn600;            // 0x600
+    u8 pad604[0x904 - 0x604];
+    float health;           // 0x904
 };
 
 // One state of the creature (16 bytes): enter, may-leave and update callbacks and a name.
@@ -78,7 +89,28 @@ struct SubsysState {
     const char* name;                       // 0x0C
 };
 
-extern SubsysState lbl_8039B920[4];
+extern "C" {
+int fn_800D022C(SubsysActor* c);
+int fn_800D0224(SubsysActor* c);
+int fn_800D0138(SubsysActor* c);
+int fn_800D0114(SubsysActor* c);
+int fn_800D0098(SubsysActor* c);
+int fn_800CFF58(SubsysActor* c);
+int fn_800CFD84(SubsysActor* c);
+int fn_800CFC78(SubsysActor* c);
+int fn_800CFC80(SubsysActor* c);
+int fn_800CFF2C(SubsysActor* c);
+int fn_800CFF24(SubsysActor* c);
+int fn_800CFEA4(SubsysActor* c);
+}
+
+// The four states (0x8039B920): 0 idle, 1 follow, 2 reported, 3 attack.
+SubsysState lbl_8039B920[4] = {
+    { fn_800D022C, fn_800D0224, fn_800D0138, "" },
+    { fn_800D0114, fn_800D0098, fn_800CFF58, "" },
+    { fn_800CFD84, fn_800CFC78, fn_800CFC80, "" },
+    { fn_800CFF2C, fn_800CFF24, fn_800CFEA4, "" },
+};
 extern u32 lbl_8039B8F8[];
 extern int lbl_804D2BB8;
 
@@ -105,6 +137,84 @@ void fn_800BC56C(SubsysActor* a, void* target);
 int fn_800B8D68(int a, int b, int c);
 void fn_801BE9FC(SubsysActor* a);
 void fn_801BEABC(u32 hash, int anim, SubsysActor* a);
+}
+
+
+extern unsigned char __upper_map[256];
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+inline u32 StrHashSeed(const char* s, u32 h) {
+    int i;
+
+    if (s == 0) {
+        return 0;
+    }
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
+struct Owner;
+struct Actor;
+int OwnerId(Owner* o);
+int ActorPlayAnim(int owner, u32 anim, int arg);
+const char* StrGetIndex(int index, u32* len);
+Actor* PlayerGetPossessor(int id);
+int PlayerHud(Actor* player);
+void HudMessageN(int hud, const char* text, u32 len, float a, float b, float c, float d);
+extern "C" {
+int fn_80049940(void);
+int fn_802A1D04(void);
+String fn_800225C8(const String& a, const String& b);
+void fn_8028C188(Buffer* b, char* data, int len);
+}
+
+// Message 0x400 (state query) as this creature reads it.
+struct SubsysQuery {
+    SubsysActor* actor;     // 0x00
+    int ownerId;            // 0x04
+    int unk08;              // 0x08
+    int state;              // 0x0C
+    float f10;              // 0x10
+    float f14;              // 0x14
+    int flags;              // 0x18
+    int unk1C;              // 0x1C
+};
+
+// Message 0x41E (keyed query with a text reply).
+struct SubsysNameMsg {
+    SubsysActor* actor;     // 0x00
+    u32 cmd;                // 0x04
+    int unk08;              // 0x08
+    Buffer result;          // 0x0C
+};
+
+// Messages 0x40A / 0xC14.
+struct SubsysAnimQuery {
+    SubsysActor* actor;     // 0x00
+    int from;               // 0x04
+    u32 anim;               // 0x08
+    u32 result;             // 0x0C
+};
+
+// Message 0x40B payload (play an animation from an asset).
+struct SubsysAnimMsg {
+    int unk0;               // 0x00
+    int unk4;               // 0x04
+    u32 key;                // 0x08
+    int asset;              // 0x0C
+    int unk10;              // 0x10
+};
+
+static inline void SubsysStateName(Buffer* out, const char* s) {
+    String name(s);
+    String newline("\n");
+    const String& text = fn_800225C8(name, newline);
+
+    fn_8028C188(out, text.mData, text.mLength);
 }
 
 // Message payload of 0x800/0x801 sent to the subsystem (0x4E000000).
@@ -197,8 +307,109 @@ int fn_800CF3C0(int msg, int a, int* data) {
     }
     return r;
 }
-// TODO (not drafted yet, 0x460 bytes at 0x800CF4B4)
-// fn_800CF4B4
+// Message handler of the creature (as ImpMsg in u_80251CB8.cpp).
+extern "C" int fn_800CF4B4(int msg, void* data);
+int fn_800CF4B4(int msg, void* data) {
+    SubsysQuery q;
+    SubsysAnimMsg am;
+
+    switch (msg) {
+    case 0x400: {
+        SubsysQuery* m = (SubsysQuery*)data;
+        SubsysActor* a = m->actor;
+
+        m->ownerId = OwnerId((Owner*)a);
+        m->state = (a->health > 0.0f) ? 1 : 0;
+        m->f10 = 1.0f;
+        m->f14 = 1.0f;
+        if (a->info->type == 0x9B934DE4) {
+            m->flags = 3;
+        } else {
+            m->flags = 2;
+        }
+        m->unk1C = 0;
+        return 1;
+    }
+    case 0x41E: {
+        SubsysNameMsg* m = (SubsysNameMsg*)data;
+        SubsysBlock* b = m->actor->block;
+
+        switch (m->cmd) {
+        case 0xAD8576FA: {
+            {
+                String name(lbl_8039B920[b->state].name);
+                String nl("\n");
+                const String& text = fn_800225C8(name, nl);
+
+                fn_8028C188(&m->result, text.mData, text.mLength);
+            }
+            return 0;
+        }
+        case 0xFF3C0C68:
+            *(int*)&m->result = b->flag;
+            return 1;
+        case 0x5ED5BF20:
+            *(u32*)&m->result = 0x8EB9A32A;
+            return 1;
+        }
+        return 0;
+    }
+    case 0x40A: {
+        SubsysAnimQuery* m = (SubsysAnimQuery*)data;
+        SubsysActor* a;
+
+        q.actor = m->actor;
+        a = q.actor;
+        q.ownerId = OwnerId((Owner*)a);
+        m->actor->msgFn(0x400, &q);
+        if (ActorPlayAnim(OwnerId((Owner*)a), StrHashSeed("QUERY", m->anim), m->from) != 0) {
+            m->result = 0;
+            return 1;
+        }
+        if (MemFlagIsSet(a->conds, 0xB) != 0) {
+            return 1;
+        }
+        if (a->health > 0.0f && (q.flags & 2)) {
+            if (m->anim == 0x3CA34BD6) {
+                m->result = 0x1379C466;
+                return 1;
+            }
+            if (m->anim == 0x7C44EC3D) {
+
+                if (fn_80049940() != 0) {
+                    m->result = 0xA53F7E23;
+                    return 1;
+                }
+                am.unk4 = 0;
+                am.asset = -1;
+                m->result = 0xF21581DE;
+                am.key = m->result;
+                am.asset = AssetFind(0xC0A77187, 0x25A645);
+                SendMsg(m->from, 0x40B, &am);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    case 0xC14: {
+        SubsysAnimQuery* m = (SubsysAnimQuery*)data;
+
+        if (m->result == 0x7BF91F20 && fn_802A1D04() != 0) {
+            SubsysInfo* info = m->actor->info;
+
+            if (info != 0 && info->id == 0x80F3B697 && (int)(m->anim >> 24) == 2) {
+                u32 len = 0;
+
+                HudMessageN(PlayerHud(PlayerGetPossessor(m->anim)), StrGetIndex(AssetFind(0xBAA22E62, 0x2DF0C512), &len),
+                            len, 1.0f, 1.0f, 1.0f, 15.0f);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    }
+    return 0;
+}
 // Update: runs the current state and moves to the state the creature wants (0 idle, 1 flag 5 set, 2 reported by
 // 0x4B000000, 3 hp above 4).
 extern "C" int fn_800CF914(SubsysActor* c);
@@ -286,7 +497,7 @@ void fn_800CFB78(SubsysActor* c) {
     c->fn600 = (void*)fn_800CC984;
 }
 //@@800CFC78
-extern "C" int fn_800CFC78(void) {
+extern "C" int fn_800CFC78(SubsysActor* c) {
     return 1;
 }
 //@@end
