@@ -322,8 +322,8 @@ void fn_801E26FC(Actor* a) {
     EmitterDesc ed;
     FxMsg fm;
     FxSetMsg cm;
-    Vec3 pos;
     Vec3 dir;
+    Vec3 pos;
     float color[4];
 
     fn_8016F120(((PlantInfo*)a->info)->fx, &a->place.pos.x);
