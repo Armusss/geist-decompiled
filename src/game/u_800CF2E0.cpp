@@ -97,7 +97,7 @@ int fn_800D0224(SubsysActor* c);
 int fn_800D0138(SubsysActor* c);
 int fn_800D0114(SubsysActor* c);
 int fn_800D0098(SubsysActor* c);
-int fn_800CFF58(SubsysActor* c);
+int fn_800CFF58(void* owner);
 int fn_800CFD84(void* owner);
 int fn_800CFC78(SubsysActor* c);
 int fn_800CFC80(void* owner);
@@ -613,9 +613,11 @@ int fn_800CFF2C(SubsysActor* c) {
 }
 
 // State 1 update.
-extern "C" int fn_800CFF58(SubsysActor* c);
-int fn_800CFF58(SubsysActor* c) {
+extern "C" int fn_800CFF58(void* owner);
+int fn_800CFF58(void* owner) {
+    SubsysActor* c = (SubsysActor*)owner;
     int slot;
+    int hp;
     void* pick;
 
     if (c == 0) {
@@ -623,7 +625,7 @@ int fn_800CFF58(SubsysActor* c) {
     }
     slot = fn_800B26B8(c);
     if (slot != 4) {
-        int hp = fn_800B22F8(c, slot);
+        hp = fn_800B22F8(c, slot);
         fn_800B261C(c, slot, &pick);
         if (hp != 4) {
             c->hp = hp;
