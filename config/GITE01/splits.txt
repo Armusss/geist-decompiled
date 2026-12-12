@@ -1476,6 +1476,7 @@ game/u_8027BD5C.cpp:
 
 game/u_8027C650.cpp:
 	.text       start:0x8027C650 end:0x8027D3EC
+	.sdata2     start:0x804DA3B8 end:0x804DA3C0
 
 game/u_8027D3EC.cpp:
 	.text       start:0x8027D3EC end:0x8028009C

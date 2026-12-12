@@ -547,3 +547,27 @@ zlib work). Search it by unit name, e.g. `grep -n u_8028A8D4 STATUS-archive.md`.
   all 6 or 27. Retail's `clrlwi r5,r5,24` sits in an appended preheader block. permone setup failed (GC/2.0 unit?).
   ReserveAndCopy (12): calling fn_8028B5FC (BufferReserve's out-of-line copy) instead of the inline is not inlined (75).
 - u_801B8FC0, u_802B9088, u_801A0F2C, u_802D3090 fn_802D35B8: looked, nothing beyond the recorded attempts; not changed.
+
+### 2026-12-12 opus-1 notes (ds/opus-1, p15: write the 0% functions of partly matched files)
+- u_8027C650 FLIPPED (27/27, .sdata2 804DA3B8 split; the 0x708 state table 0x803C0570, .sdata 804D3780 and .bss 804A31C8
+  stay extern: shared with u_8027D3EC). The 9 new functions are twins of u_80192AC4 / u_8022CE78 states with unk638 = 0.
+  Emission order: functions defined `extern "C" void f() {}` that hold a QueryMsg local were emitted after the next C++
+  function (docs/matching-tricks.md template-block notes); the state functions now sit in an extern "C" { } block.
+- u_801E5B3C (beam effect): all 10 written, 9 match. fn_801E5B3C 130 -> 0 (single return path; handle computed and the
+  slot bit set right after the owner/key stores - found from a permone hint, ported as statement order only).
+  fn_801E5F18 0 after `float sign = (i & 1) ? -1 : 1;` (retail converts the int once, keeps it in f31).
+  fn_801E62BC 53: only the GX FIFO base register (retail r5, colour bytes r4/r3/r0; ours r3, colours r5/r4). Tried u8 alpha
+  (worse), PlaceF declared at the copy (75), declaration orders (71), `place.pos = p->pos` (53), a 4-use vertex inline (53,
+  not kept); permone 300 s best 305 -> 265 only with a junk `new_var = p->color[1]` temp. Data now defined in source (bss
+  pool, sdata textures = -1, sbss mask/priority/flag); flip still needs this function plus .bss/.sdata/.sbss/.sdata2 splits.
+- u_800E7E20: 11 written, 24/26 match (twins of u_80254F54 GunHostState5/9/10/11/13Enter and u_800E9418 GunUpdateState2).
+  Also fixed two wrong declarations the matched functions linked against: GunMsg was extern "C" (retail GunMsg__FiPv) and
+  DashUpdate took void* (retail DashUpdate__FP5Actor). Left: fn_800E7E20 6 (ghost-action name hash: string pointer r5 /
+  counter r7 swapped; GunWithGrenade StrHash form; local `name` 38, u_8006C604 PlayerNameHash form 41, swapped inline
+  locals 13), fn_800E8760 21 (param r30 / host-slot r31 swapped although the u_80254F54 twin source is identical; no-hd form
+  25, Actor* param + cast 76).
+- u_800CF2E0: 16 of 17 drafted, 15/21 match. fn_800CF4B4 (0x460 message handler) not drafted. Left: fn_800CF914 132 (the
+  next-state choice is an inlined helper in retail - redundant null check of c - written in place here: no new one-use
+  inline), fn_800CFB78 47 (c/block register swap + 0xC larger counted loop), fn_800CFC80 60, fn_800CFD84 67, fn_800CFF58 23
+  (c r30 / slot r29 swapped; three declaration orders unchanged).
+- Note: stuck.py with `timeout 300` left an orphaned 600 s permone running in parallel with mine (could not kill it).
