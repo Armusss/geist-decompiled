@@ -98,7 +98,7 @@ int fn_800D0138(SubsysActor* c);
 int fn_800D0114(SubsysActor* c);
 int fn_800D0098(SubsysActor* c);
 int fn_800CFF58(SubsysActor* c);
-int fn_800CFD84(SubsysActor* c);
+int fn_800CFD84(void* owner);
 int fn_800CFC78(SubsysActor* c);
 int fn_800CFC80(void* owner);
 int fn_800CFF2C(SubsysActor* c);
@@ -543,26 +543,30 @@ int fn_800CFC80(void* owner) {
 }
 
 // State 2 enter.
-extern "C" int fn_800CFD84(SubsysActor* c);
-int fn_800CFD84(SubsysActor* c) {
+extern "C" int fn_800CFD84(void* owner);
+int fn_800CFD84(void* owner) {
+    SubsysActor* c;
     int reply[4];
 
-    if (c == 0) {
+    if (owner == 0) {
         return 0;
     }
+    c = (SubsysActor*)owner;
     c->block->state = 2;
     c->unk288 = 2;
     if ((u32)c->unkC8[3] >> 24) {
         int to = AssetFind(-1, c->unkC8[3]);
-        int target;
-        QueryMsg q;
 
-        q.hash = 0x040EFE5F;
-        *(int*)&q.result = 0;
-        q.unk8 = 2;
-        SendMsg(to, 0x41E, &q);
-        target = *(int*)&q.result;
-        SendMsg(fn_800B8D68(target, 0, 0), 0x416, reply);
+        {
+            QueryMsg q;
+
+            q.hash = 0x040EFE5F;
+            *(int*)&q.result = 0;
+            q.unk8 = 2;
+            SendMsg(to, 0x41E, &q);
+            to = *(int*)&q.result;
+        }
+        SendMsg(fn_800B8D68(to, 0, 0), 0x416, reply);
         fn_800BC56C(c, (void*)reply[0]);
         fn_801BE9FC(c);
         fn_801BEABC(0x4138C253, c->info->anim, c);
