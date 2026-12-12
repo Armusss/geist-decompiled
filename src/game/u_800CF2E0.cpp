@@ -500,7 +500,7 @@ void fn_800CFB78(SubsysActor* c) {
     c->unkFC = 0;
     b->state = 0;
     b->flag = 0;
-    lbl_8039B920[b->state].enter(c);
+    lbl_8039B920[0].enter(c);
     for (i = 0; i < lbl_804D2BB8; i++) {
         if (c->info->id == lbl_8039B8F8[i]) {
             b->flag = 1;
