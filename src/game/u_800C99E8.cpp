@@ -27,6 +27,7 @@ struct ZoneList;
 int OwnerId(Owner* owner);
 void TalkPlay(void* owner, int id);
 int HasCondition(void* set, int i);
+void* FollowGetTargetObj(void* set);
 int MemFlagIsSet(void* set, int i);
 void ConditionSetBit(void* set, int i, int v);
 extern "C" {
@@ -176,8 +177,36 @@ extern "C" int fn_800CAB48(MoveOwner* o, int* p) {
     ZoneWalkNodes((ZoneList*)o->zones, fn_800CABE8, (int)&ctx);
     return ctx.result;
 }
-// TODO (not drafted yet, 0x124 bytes at 0x800CABE8)
-// fn_800CABE8
+// The point a follower is heading for (integer position at +0x24).
+struct FollowPoint {
+    u8 pad00[0x24];
+    int x;  // 0x24
+    int y;  // 0x28
+};
+
+// Zone-node callback of fn_800CAB48: clears ctx->result when the node's own line (from its (x84, y88) to
+// its follow target) crosses the caller's line between the two points.
+extern "C" u32 fn_800CABE8(u32 unused, u32 node, float distSq, int data) {
+    MoveOwner* o = (MoveOwner*)node;
+    LineCtx* ctx = (LineCtx*)data;
+    FollowPoint* t = (FollowPoint*)FollowGetTargetObj(o->cond270);
+    float slope;
+    float d;
+    float b;
+    float x;
+    if (t == 0)
+        return 1;
+    slope = (t->y - o->y88) / (t->x - o->x84);
+    b = o->y88 - slope * o->x84;
+    d = ctx->slope - slope;
+    if (d < 1.1920929e-7f)
+        return 1;
+    x = (b - ctx->offset) / d;
+    if ((x > o->x84 && x > t->x) || (x < o->x84 && x < t->x))
+        return 1;
+    ctx->result = 0;
+    return 0;
+}
 // Optionally stops the owner (velocity length 0, clears bits 0x27/0x28); while bit 0x27 is set and the owner
 // is free, turns the velocity onto the facing direction keeping its speed.
 extern "C" void fn_800CAD0C(MoveOwner* o, u8 stop) {
