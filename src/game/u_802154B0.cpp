@@ -68,16 +68,20 @@ struct MenuButtonD : MenuItem {
     int unk48;
     int arg;                   // 0x4c
 };
-struct MenuButtonE : MenuItem {
-    u8 unk20[0xc];
+// Items drawn as one texture (E and F buttons): the texture handle follows the common head.
+struct MenuTexItem : MenuItem {
+    int tex;                   // 0x20
+};
+struct MenuButtonE : MenuTexItem {
+    u8 unk24[0x8];
     int arg;                   // 0x2c
     int sprites[12];           // 0x30
     int spriteCount;           // 0x60
     u8 unk64[4];
     void (*onPress)(int, int); // 0x68
+    int (*select)(int arg);    // 0x6c
 };
-struct MenuButtonF : MenuItem {
-    int tex;                   // 0x20
+struct MenuButtonF : MenuTexItem {
     u8 unk24[0xc];
     int arg;                   // 0x30
     u8 unk34[0x3c];
@@ -471,9 +475,11 @@ void Draw2DBegin();
 void Draw2DEnd();
 void DrawTexQuad(int tex, float x, float y, float w, float h, u8 r, u8 g, u8 b, u8 a);
 
-// Draws an F button's texture, fading it out over the first 500 units of its hold timer.
-extern "C" void fn_8021FBCC(MenuButtonF* b, int alpha) {
-    float hold = b->hold;
+// Evidence for this helper: fn_8021F8C4 repeats the `hold < 500.0f` test right after its own one, and both
+// callers multiply the alpha by a 1.0f loaded from .sdata2 (a literal 1.0f would be folded away; fn_802200A8
+// has the same shape with the label's scale field).
+inline void MenuItemDrawTex(MenuTexItem* item, int alpha, float scale) {
+    float hold = item->hold;
     if (hold < 500.0f) {
         GfxSetVtxDesc(2);
         GfxSetMaterial(0);
@@ -485,10 +491,37 @@ extern "C" void fn_8021FBCC(MenuButtonF* b, int alpha) {
         GfxSetCullMode(0);
         fn_801D8A68(8);
         Draw2DBegin();
-        DrawTexQuad(b->tex, b->arg0, b->arg1, b->arg2, b->arg3, 0xF7, 0xEF, 0xDF,
-                    (u8)(int)((500.0f - hold) / 500.0f * (alpha * 1.0f)));
+        DrawTexQuad(item->tex, item->arg0, item->arg1, item->arg2, item->arg3, 0xF7, 0xEF, 0xDF,
+                    (int)((500.0f - hold) / 500.0f * (alpha * scale)));
         Draw2DEnd();
     }
+}
+
+// Draws an E button: picks the sprite from the selector callback (-3 when none), then draws it.
+extern "C" void fn_8021F8C4(MenuButtonE* b, int alpha) {
+    int i;
+    if (b->hold < 500.0f) {
+        i = -1;
+        if (b->select != 0) {
+            i = b->select(b->arg);
+            if (i < 0) {
+                i = -1;
+            } else if (i > b->spriteCount - 1) {
+                i = -1;
+            }
+        }
+        if (i > -1) {
+            b->tex = b->sprites[i];
+        } else {
+            b->tex = -3;
+        }
+        MenuItemDrawTex(b, alpha, 1.0f);
+    }
+}
+
+// Draws an F button's texture, fading it out over the first 500 units of its hold timer.
+extern "C" void fn_8021FBCC(MenuButtonF* b, int alpha) {
+    MenuItemDrawTex(b, alpha, 1.0f);
 }
 
 void MenuItemActivate3(MenuItem* item) {
