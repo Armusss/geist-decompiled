@@ -40,7 +40,9 @@ struct CarrierData {
 struct CarrierBehState {
     u8 pad00[0x28];
     float unk28;        // 0x28
-    u8 pad2C[0x38 - 0x2C];
+    u8 pad2C[0x30 - 0x2C];
+    int unk30;          // 0x30
+    u8 pad34[0x38 - 0x34];
     u32 flags;          // 0x38
 };
 
@@ -223,10 +225,83 @@ int fn_80296A10(void* p) {
     return d->state;
 }
 //@@end
-// TODO (not drafted yet, 0x13C bytes at 0x80296A78)
-// fn_80296A78
-// TODO (not drafted yet, 0x10C bytes at 0x80296BB4)
-// fn_80296BB4
+//@@80296A78
+extern "C" int fn_80162610(Owner* o, Beh* b, u32 key);
+extern "C" int fn_80296A78(void* p) {
+    CarrierData* d;
+    Owner* carried;
+    CarrierBehState* bs;
+    int dir;
+    Owner* o = (Owner*)p;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    carried = d->owner;
+    dir = ZoneClassifyDirection(o, &o->moveDir);
+    bs = (CarrierBehState*)o->state;
+    if (HasCondition(o->conditions, 9)) {
+        return 2;
+    }
+    if (HasCondition(o->conditions, 4) && d->unk38 <= 0.0f) {
+        return 1;
+    }
+    if (bs->unk30 != 2) {
+        return dir + 0xD;
+    }
+    if (o->unk288 == 0) {
+        return 0x11;
+    }
+    if (d->unk24 != dir) {
+        return dir + 0x12;
+    }
+    if (fn_8016325C(&carried->beh) == 0) {
+        return dir + 0xD;
+    }
+    if ((fn_8016325C(&carried->beh) == 6 || fn_8016325C(&carried->beh) == 7) &&
+        fn_80162610(carried, &carried->beh, 0x968CBE3D) != 0) {
+        return dir + 0xD;
+    }
+    fn_80297CDC(o);
+    return d->state;
+}
+//@@end
+//@@80296BB4
+extern "C" int fn_80296BB4(void* p) {
+    CarrierData* d;
+    Owner* carried;
+    CarrierBehState* bs;
+    int dir;
+    Owner* o = (Owner*)p;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    carried = d->owner;
+    dir = ZoneClassifyDirection(o, &o->moveDir);
+    bs = (CarrierBehState*)o->state;
+    if (HasCondition(o->conditions, 9)) {
+        return 2;
+    }
+    if (HasCondition(o->conditions, 4) && d->unk38 <= 0.0f) {
+        return 1;
+    }
+    if (bs->unk30 != 2) {
+        return 0xC;
+    }
+    if (o->unk288 != 0) {
+        return dir + 0x12;
+    }
+    if (fn_8016325C(&carried->beh) == 0) {
+        return 0xC;
+    }
+    if (fn_8016325C(&carried->beh) == 6 || fn_8016325C(&carried->beh) == 7) {
+        return 0xC;
+    }
+    fn_80297CDC(o);
+    return d->state;
+}
+//@@end
 //@@80296CC0
 extern "C" int fn_80296CC0(void* p) {
     CarrierData* d;
