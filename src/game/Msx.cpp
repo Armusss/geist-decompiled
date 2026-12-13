@@ -843,6 +843,8 @@ static inline void SoundGroupRestart(int group) {
 }
 
 // SoundPauseGroup: pause != 0 stops the group's sounds (resumable ones are kept as paused), 0 restarts them.
+// auto_inline off: retail calls it from fn_80173DD0/fn_80173DF8 (bl fn_8016F4DC) instead of inlining it.
+#pragma auto_inline off
 extern "C" int fn_8016F4DC(int pause, int group) {
     if (pause != 0) {
         int off;
@@ -875,6 +877,7 @@ extern "C" int fn_8016F4DC(int pause, int group) {
     }
     return 1;
 }
+#pragma auto_inline on
 
 // SoundPauseAll
 extern "C" int fn_8016F6A0(int pause) {

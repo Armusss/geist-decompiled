@@ -56,7 +56,7 @@ void ActorFn800C7B5C(Actor* a, void* p);                  // 0x800C7B5C
 int ActorFn80022FD8(Actor* a);                            // 0x80022FD8
 void ActorFn800231A8(Actor* a);                           // 0x800231A8
 void ActorSetPlacement(Actor* a, PlaceF* p);           // 0x800E7898
-void ActorCollide(void);                                  // 0x800C8394
+int ActorCollide(int, void**);                                 // 0x800C8394
 void ActorUpdate(Actor* a, float dt);                     // 0x800E48A0
 void* VAlloc(int size);                                   // 0x8009DA68
 void VFree(void* p);                                      // 0x8009DA3C

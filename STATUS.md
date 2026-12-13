@@ -593,6 +593,37 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     unchanged). fn_80297BF4 inlines the earlier fn_80297AFC. fn_80298718's 3rd argument is 0x10 in fn_80297B54 /
     fn_8029730C, 0 elsewhere (m2c showed leftover r5/r6 values as args).
 
+- 2026-12-13 opus-1 (p19, small functions first): u_800C6E8C 23 -> 23/34 (+1 written), Msx 31 -> 33/71, CubeTev 33 -> 43/73,
+  Cube 53 -> 57/112.
+  - u_800C6E8C: ActorCollide__Fv renamed ActorCollide__FiPPv (user-approved; symbols.txt, EvacPoint.cpp, Hazard.cpp) and
+    written as `int ActorCollide(int mode, void** q)`: 12 diffs, retail keeps `mode` in r6 (`mr r6,r3; mr r5,r4` ...
+    `mr r4,r6`) where ours coalesces it into r4; or-condition, nested ifs, single result, no local, CollideQuery cast and
+    a 240 s permone (no improvement) tried. In blocked.txt. GC/2.0 test (cmpcc.py, nothing committed): every function has
+    the same diff count under GC/2.0 and GC/2.6 as under GC/1.3.2 (fn_800C702C 75, fn_800C7178 50, fn_800C81DC 104,
+    ActorCollide 12); GC/1.2.5n is far worse. No evidence for GC/2.0 here.
+  - Msx: fn_80173DD0/fn_80173DF8 match after a scoped `#pragma auto_inline off/on` around fn_8016F4DC (retail calls it).
+    fn_8016E270, fn_8016E4C8, fn_8016F8EC, fn_801701B4, fn_80174FD0/fn_80175000, LevelUnload ...: the remaining diffs are
+    the "Msx.cpp" literal at lbl_80346A58+0xD4 (string pool; resolves when the file's strings are complete/flip).
+    fn_8016E910 (7): value r29 / offset r30 swapped; declaration orders, no value/enable locals tried.
+  - CubeTev: fn_8010F7C0, fn_8010F7EC (TevStateReset body), fn_8010FB1C, fn_8010FE38, fn_8010FE64, fn_801113DC,
+    fn_80111654, fn_80111D94 (`int b = m->arg4;` hoisted before the hash tests), fn_80112158, fn_80112188 (2-use inline
+    LightSlotsReserve(bits, positions, limit); `bits << b` tested then or-ed) match. fn_801116E4 (8), fn_80111DF4 (10),
+    fn_80111F58 (10): five separate static int arrays at 0x8045E990 (a struct folds the member offset, 42 diffs);
+    the only diffs are the pool base: retail addresses them from lbl_8045E990 (offsets 0x1C/0x2C/0x4C/0x8C), ours
+    from ...bss.0 = 0x8045E800 (+0x190). Making gTevSlots/gTevBaseMtx/gTevTexObjs* extern gives 0 diffs for all three
+    (but breaks fn_8010883C/CubeTevSetupIndirectTwo, which use the 0x8045E800 pool). So retail has a second TU whose
+    .bss starts at 0x8045E990: every function from fn_8010FE6C on references only lbl_8045E990 (none from 0x8045E800),
+    the sbss 0x804D4C48-0x804D4C58 (fn_8010FB1C/fn_8010FE38/kind-0 id) belongs to the same group, the lists end at
+    0x8045EA78 = u_80112308's gLightsPool, fn_80112158 reads u_80112308's gChanCur and fn_80112188 its light bitmap.
+    Split candidate: CubeTev ends at 0x8010F850 or 0x8010FB1C and the rest joins u_80112308 (Lead decision).
+  - u_8009DE94 (GC/2.0): ActorAim (5) / Mtx3SetRow (7): loaded-into-locals and index forms tried, no fix (permuter notes
+    only had junk). BufferObjectRelease__FPvs (1): retail passes 0 to Buffer::~Buffer, an explicit dtor call passes -1;
+    its twins (FxList/EffectRowListBase dtors) match as real `virtual ~X()` destructors, so this is a destructor whose
+    mangled name would need to be __dt__...Fv (Lead decision: not renamed). Not otherwise worked.
+  - Cube: fn_8000C334 is an endless loop (`for (;;)`, retail has no epilogue); DebugPrintf (empty variadic), SystemIdle,
+    GfxFrameEnd (`GXColor c = {r, g, b, 0}` template from .sbss2) match. fn_8000D024/D054, FatalError, fn_80008BC8/C00:
+    string-pool offsets only. fn_800070C0/fn_80007118: hand asm (known).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

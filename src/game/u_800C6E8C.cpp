@@ -621,8 +621,21 @@ extern "C" void fn_800C81DC(void)
     }
 }
 //@@end
-// TODO (not drafted yet, 0x5C bytes at 0x800C8394)
-// ActorCollide__Fv
+//@@800C8394
+// Collision callback: runs the query against the queried actor's id unless that
+// actor is missing or flagged 0x01000000.
+int ActorCollide(int mode, void** q)
+{
+    Actor* a = (Actor*)*q;
+    if (a == 0) {
+        return 0;
+    }
+    if (a->flags & 0x01000000) {
+        return 0;
+    }
+    return fn_800C94E4(a->w.id, mode, q, 0);
+}
+//@@end
 //@@800C83F0
 // Adds a type to the first free registry slot; false when all 64 are used.
 int ActorTypeRegister(ActorType* t)
