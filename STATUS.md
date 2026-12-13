@@ -542,6 +542,34 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   - u_800EEFAC (14 at 0%) not started: 0x13C8 bytes, a 0x940 message handler with two inlined VecNormalize and a
     slot-callback state machine (0x24-byte slots); budget ran out.
 
+- 2026-12-12 opus-1 p17 (small functions first):
+  - u_8013CA38 1/39 -> 24/39. Written and matching: fn_8013CA38/fn_8013CF30 (AsrGrenade/AsrBullet query), fn_8013CA44/
+    fn_8013CF3C (msg, u_800E39F4 fn_800E3A04 twin), fn_8013D450 (QueryBlock48 copy, u_8022CE78 twin), fn_8013D4E8/fn_8013E7B4
+    (ASR RIFLE reset/destroy), fn_8013E988/fn_8013E990 (HUD alpha get/set), stubs fn_8013ECCC/EFB8/FCEC, fn_8013F8D8,
+    fn_8013E998/fn_8013EB40 (HUD layout lookups: `int ws = gWideScreen` read early (fn_8013E998 uses it twice),
+    `mode += wide` before the loop, `*out = table[i].mode[mode]` struct copy, `out->a = (int)(out->a * alpha)`),
+    fn_8013EFBC (hunt setting switch), Fn80140778/fn_80140834/fn_801408A8 (three FILE-STATIC slot arrays at 0x8046D438/
+    D498/D4B8, retail addresses them from one base; mask is `int`; store order on, a[], mask, b[]; Fn80140778 is not
+    an inlined call of fn_80140834 (later definition, tried)), fn_801408C8/80140918/80140984/801409EC (HUD textures).
+    Drafted, not matching: fn_801406B0 (time sprintf) and fn_80140030 use string literals at .rodata pool offsets
+    +0x237/+0x217: they match only once every earlier string of the file is in source (retail `addi r4,r9,0x237`).
+    Not started: everything > 0x200.
+  - u_801D9A70 15/51 -> 28/51. Matching: fn_801DC354, fn_801DC8C4, fn_801DCFFC, fn_801DD4E4, fn_801DDB74, fn_801DDDB0,
+    fn_801DDACC, fn_801DDE08 (`void* p` param, HostRideState0Enter twin), fn_801DD1B4/fn_801DD2B0 (`else return 0;`
+    before the shared unk220 tail), fn_801DD528, fn_801DD3AC (`void* p` param fixes c r31/slot r30), CreatureSeekCallback.
+    Slot callbacks take (Creature*, void* target) (r4 goes to FollowSetTargetObj): symbols.txt renamed
+    Creature{Seek,Charge,Shoot}Callback__FP8Creature -> __FP8CreaturePv. CreatureCharge/ShootCallback (44 each): retail
+    has `bne +8; b end` for the ai null test and c r30/target r29; void* p param (13), early returns, if/else, inline
+    helper forms tried. fn_801DC930/fn_801DC388 2 diffs: ai in r6 instead of r5 at `ai->state = N` before
+    ConditionUpdateBit (the same shape as CreatureStartWatch); not solved.
+  - u_800C99E8 5/43 -> 17/43: fn_800C9ED0/fn_800C9F48 (zone walk, `(int)(id >> 24) == 0x13`), fn_800C9FC0, fn_800CC2D0,
+    fn_800CD5B8, fn_800CC21C (14-hash || chain), fn_800CAD0C, fn_800CEE08 (type test written at each use; a local
+    `type` swaps r3/r4), fn_800CAB48/fn_800CABE8 (line-crossing zone walk; intercept b computed right after the slope),
+    fn_800CC8CC (fn_80153A64 twin). Left small: fn_800C9BF0/fn_800C9CD4 are list-class destructors (twins are __dt__)
+    and fn_800C9C68/fn_800C9B68 the list alloc/free: need the two Buffer-derived classes + placeholder renames.
+  - Script: fn_80085A94 (empty) written, matches (9 -> 10/37).
+  - Not reached: u_800C6E8C, u_802154B0, u_80294548, Msx, CubeTev, u_8009DE94, Cube.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

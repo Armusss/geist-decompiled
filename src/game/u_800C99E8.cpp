@@ -22,6 +22,68 @@ int fn_80084540(int to, int msg, void* data, void* result);
 void AnimUnref(int anim);
 void AnimRef(int anim);
 
+struct Owner;
+struct ZoneList;
+int OwnerId(Owner* owner);
+void TalkPlay(void* owner, int id);
+int HasCondition(void* set, int i);
+void* FollowGetTargetObj(void* set);
+int MemFlagIsSet(void* set, int i);
+void ConditionSetBit(void* set, int i, int v);
+extern "C" {
+void fn_800E1098(float* out, float* in, float length);
+float fn_800E1020(float* v);
+void fn_8016D4EC(float* out, float* in);
+}
+void ZoneWalkNodes(ZoneList* list, u32 (*cb)(u32, u32, float, int), int data);
+extern "C" {
+int SendMsg(int target, int msg, void* data);
+void fn_8001EAF8(void* pos, int radius, int (*fn)(), void* data, int a);
+int fn_800B26B8(void* owner);
+}
+
+// Reply to message 0x400 (as game/msg.h).
+struct Msg400 {
+    void* actor;  // 0x00
+    int ownerId;  // 0x04
+    int unk08;    // 0x08
+    int state;    // 0x0C
+    float f10;    // 0x10
+    float f14;    // 0x14
+    int flags;    // 0x18
+    int unk1C;    // 0x1C
+};
+
+// An actor seen by the movement code (only the id is read here).
+struct MoveTarget {
+    u8 pad00[0x38];
+    u32 id;  // 0x38
+};
+
+// The moving owner (only the fields read here).
+struct MoveOwner {
+    u8 pad000[0x24];
+    int pos[3];        // 0x024
+    u8 pad030[0x8];
+    int id;            // 0x038
+    u8 pad03C[0x48];
+    float x84;         // 0x084
+    float y88;         // 0x088
+    u8 pad08C[0x1B4];
+    float vel[3];      // 0x240
+    float dir[3];      // 0x24C
+    u8 pad258[0x18];
+    u8 cond270[0x18];  // 0x270: condition bits
+    u8 pad288[0x3D0];
+    u8 zones[0x10];    // 0x658: zone list
+};
+
+// A record whose integer position sits at +0x30.
+struct PosRecord {
+    u8 pad00[0x30];
+    int x, y, z;  // 0x30
+};
+
 
 class ScreenEffectBuffer {
 public:
@@ -43,22 +105,122 @@ extern "C" void fn_800CF2C0(u8* begin, u8* end);
 // fn_800C9CD4
 // TODO (not drafted yet, 0x194 bytes at 0x800C9D3C)
 // fn_800C9D3C
-// TODO (not drafted yet, 0x78 bytes at 0x800C9ED0)
-// fn_800C9ED0
-// TODO (not drafted yet, 0x78 bytes at 0x800C9F48)
-// fn_800C9F48
-// TODO (not drafted yet, 0xC0 bytes at 0x800C9FC0)
-// fn_800C9FC0
+// Plays talk line 6 when a ghost-type actor (id class 0x13) in state 1 is within 8000 units of the owner's
+// zone nodes, else line 5.
+extern "C" u32 fn_800C9F48(u32 unused, u32 node, float distSq, int data);
+extern "C" int fn_800C9ED0(MoveOwner* o) {
+    int found = 0;
+    ZoneWalkNodes((ZoneList*)o->zones, fn_800C9F48, (int)&found);
+    if (found != 0) {
+        TalkPlay((void*)OwnerId((Owner*)o), 6);
+    } else {
+        TalkPlay((void*)OwnerId((Owner*)o), 5);
+    }
+    return 1;
+}
+extern "C" u32 fn_800C9F48(u32 unused, u32 node, float distSq, int data) {
+    Msg400 q;
+    if ((int)(((MoveTarget*)node)->id >> 24) == 0x13 && distSq < 6.4e7f &&
+        SendMsg(((MoveTarget*)node)->id, 0x400, &q) != 0 && q.state == 1) {
+        *(int*)data = 1;
+        return 1;
+    }
+    return 1;
+}
+// Counts nearby actors (fn_800CA080 per actor in range) and plays talk line 0-3 by result and slot mode.
+struct NearCount {
+    MoveOwner* self;  // 0x00
+    int arg;          // 0x04
+    int count;        // 0x08
+};
+extern "C" int fn_800CA080();
+extern "C" int fn_800C9FC0(MoveOwner* self, int arg, float radius) {
+    NearCount ctx;
+    int mode;
+    ctx.self = self;
+    ctx.arg = arg;
+    ctx.count = 0;
+    fn_8001EAF8(self->pos, (int)radius, fn_800CA080, &ctx, 0);
+    mode = fn_800B26B8(self);
+    if (ctx.count > 0) {
+        if (mode == 3) {
+            TalkPlay((void*)self->id, 3);
+        } else {
+            TalkPlay((void*)self->id, 1);
+        }
+    } else if (mode == 3) {
+        TalkPlay((void*)self->id, 2);
+    } else {
+        TalkPlay((void*)self->id, 0);
+    }
+    return ctx.count;
+}
 // TODO (not drafted yet, 0x130 bytes at 0x800CA080)
 // fn_800CA080
 // TODO (not drafted yet, 0x998 bytes at 0x800CA1B0)
 // fn_800CA1B0
-// TODO (not drafted yet, 0xA0 bytes at 0x800CAB48)
-// fn_800CAB48
-// TODO (not drafted yet, 0x124 bytes at 0x800CABE8)
-// fn_800CABE8
-// TODO (not drafted yet, 0xD4 bytes at 0x800CAD0C)
-// fn_800CAD0C
+// Walks the zone nodes against the line through the owner's (x84, y88) and the point `p`
+// (y = slope * x + offset); fn_800CABE8 clears `result` on a hit.
+struct LineCtx {
+    float slope;      // 0x00
+    float offset;     // 0x04
+    MoveOwner* self;  // 0x08
+    int result;       // 0x0C
+};
+extern "C" u32 fn_800CABE8(u32 unused, u32 node, float distSq, int data);
+extern "C" int fn_800CAB48(MoveOwner* o, int* p) {
+    LineCtx ctx;
+    ctx.result = 1;
+    ctx.self = o;
+    ctx.slope = (p[1] - o->y88) / (p[0] - o->x84);
+    ctx.offset = o->y88 - ctx.slope * o->x84;
+    ZoneWalkNodes((ZoneList*)o->zones, fn_800CABE8, (int)&ctx);
+    return ctx.result;
+}
+// The point a follower is heading for (integer position at +0x24).
+struct FollowPoint {
+    u8 pad00[0x24];
+    int x;  // 0x24
+    int y;  // 0x28
+};
+
+// Zone-node callback of fn_800CAB48: clears ctx->result when the node's own line (from its (x84, y88) to
+// its follow target) crosses the caller's line between the two points.
+extern "C" u32 fn_800CABE8(u32 unused, u32 node, float distSq, int data) {
+    MoveOwner* o = (MoveOwner*)node;
+    LineCtx* ctx = (LineCtx*)data;
+    FollowPoint* t = (FollowPoint*)FollowGetTargetObj(o->cond270);
+    float slope;
+    float d;
+    float b;
+    float x;
+    if (t == 0)
+        return 1;
+    slope = (t->y - o->y88) / (t->x - o->x84);
+    b = o->y88 - slope * o->x84;
+    d = ctx->slope - slope;
+    if (d < 1.1920929e-7f)
+        return 1;
+    x = (b - ctx->offset) / d;
+    if ((x > o->x84 && x > t->x) || (x < o->x84 && x < t->x))
+        return 1;
+    ctx->result = 0;
+    return 0;
+}
+// Optionally stops the owner (velocity length 0, clears bits 0x27/0x28); while bit 0x27 is set and the owner
+// is free, turns the velocity onto the facing direction keeping its speed.
+extern "C" void fn_800CAD0C(MoveOwner* o, u8 stop) {
+    if (stop) {
+        fn_800E1098(o->vel, o->vel, 0.0f);
+        ConditionSetBit(o->cond270, 0x27, 0);
+        ConditionSetBit(o->cond270, 0x28, 0);
+    }
+    if (HasCondition(o->cond270, 0) == 0 && MemFlagIsSet(o->cond270, 4) == 0 && HasCondition(o->cond270, 0x27) != 0) {
+        float speed = fn_800E1020(o->vel);
+        fn_8016D4EC(o->vel, o->dir);
+        fn_800E1098(o->vel, o->vel, speed);
+    }
+}
 // TODO (not drafted yet, 0xADC bytes at 0x800CADE0)
 // fn_800CADE0
 // TODO (not drafted yet, 0x1E4 bytes at 0x800CB8BC)
@@ -67,22 +229,82 @@ extern "C" void fn_800CF2C0(u8* begin, u8* end);
 // fn_800CBAA0
 // TODO (not drafted yet, 0x12C bytes at 0x800CC0F0)
 // fn_800CC0F0
-// TODO (not drafted yet, 0xB4 bytes at 0x800CC21C)
-// fn_800CC21C
-// TODO (not drafted yet, 0x38 bytes at 0x800CC2D0)
-// fn_800CC2D0
+// True for the fourteen kinds (hash at the kind record's start) this check accepts.
+struct MoveKindOwner {
+    u8 pad00[0xC4];
+    u32* kind;  // 0xC4
+};
+extern "C" int fn_800CC21C(MoveKindOwner* o) {
+    u32 k = *o->kind;
+    if (k == 0x11BAC ||
+        k == 0x1091C ||
+        k == 0xA7F71344 ||
+        k == 0x04624485 ||
+        k == 0x13C05 ||
+        k == 0xFFF5 ||
+        k == 0x04A86D09 ||
+        k == 0x8FA05C1A ||
+        k == 0xF63E7769 ||
+        k == 0x745A81AE ||
+        k == 0x8FA80B9E ||
+        k == 0x0BE90C1A ||
+        k == 0x80F3B697 ||
+        k == 0x8C3E2D96) {
+        return 1;
+    }
+    return 0;
+}
+extern "C" void fn_800CC308(int a, int b, int c, int d, int e);
+extern "C" void fn_800CC2D0(int a, int c, int d, int e) {
+    fn_800CC308(a, 0, c, d, e);
+}
 // TODO (not drafted yet, 0x5C4 bytes at 0x800CC308)
 // fn_800CC308
-// TODO (not drafted yet, 0xB8 bytes at 0x800CC8CC)
-// fn_800CC8CC
+// An actor with its message handler at +0x30.
+struct MsgActor {
+    u8 pad00[0x30];
+    int (*msg)(int msg, void* data);  // 0x30
+    u8 pad34[4];
+    u32 id;                           // 0x38
+};
+
+// Ray-hit callback (same shape as u_80150300's fn_80153A64, without the flag check): out = hit id,
+// surface word and the hit actor's owner id (-1 when the hit has no actor); ghosts and class 2 are skipped.
+extern "C" int fn_800CC8CC(int* hit, int* out) {
+    Msg400 q;
+    MsgActor* a = (MsgActor*)hit[0];
+    int type;
+    if (a != 0) {
+        q.actor = a;
+        ((MsgActor*)q.actor)->msg(0x400, &q);
+        type = (int)(((MsgActor*)hit[0])->id >> 24);
+        if (type == 0x13 || type == 2) {
+            return 0;
+        }
+        out[0] = hit[0xE];
+        out[1] = hit[3];
+        out[2] = q.ownerId;
+        return 1;
+    } else {
+        out[0] = hit[0xE];
+        out[1] = hit[3];
+        out[2] = -1;
+        return 1;
+    }
+}
 // TODO (not drafted yet, 0x104 bytes at 0x800CC984)
 // fn_800CC984
 // TODO (not drafted yet, 0x560 bytes at 0x800CCA88)
 // fn_800CCA88
 // TODO (not drafted yet, 0x5D0 bytes at 0x800CCFE8)
 // fn_800CCFE8
-// TODO (not drafted yet, 0x20 bytes at 0x800CD5B8)
-// fn_800CD5B8
+// Copies the actor's integer position (+0x30) out.
+extern "C" int fn_800CD5B8(PosRecord* t, int* out) {
+    out[0] = t->x;
+    out[1] = t->y;
+    out[2] = t->z;
+    return 1;
+}
 // TODO (not drafted yet, 0x608 bytes at 0x800CD5D8)
 // fn_800CD5D8
 // TODO (not drafted yet, 0x130 bytes at 0x800CDBE0)
@@ -101,8 +323,21 @@ extern "C" void fn_800CF2C0(u8* begin, u8* end);
 // fn_800CEB84
 // TODO (not drafted yet, 0x13C bytes at 0x800CECCC)
 // fn_800CECCC
-// TODO (not drafted yet, 0xC0 bytes at 0x800CEE08)
-// fn_800CEE08
+// Whether actor `id` answers message 0x400 as a valid target: ghosts (0x13) and class 2 must be flagged
+// active and in a nonzero state, and a ghost must not have condition 0xB.
+extern "C" int fn_800CEE08(void* self, u32 id) {
+    Msg400 q;
+    memset(&q, 0, sizeof(q));
+    if (SendMsg(id, 0x400, &q) == 0 || q.actor == 0)
+        return 0;
+    // Type test written at each use (user-approved 2026-12-12): the file writes it inline elsewhere too (an original
+    // idiom/macro); a local swaps r3/r4.
+    if (((int)(id >> 24) == 0x13 || (int)(id >> 24) == 2) && (!(q.flags & 1) || q.state == 0))
+        return 0;
+    if ((int)(id >> 24) == 0x13 && HasCondition((u8*)q.actor + 0x270, 0xB) != 0)
+        return 0;
+    return 1;
+}
 // TODO (not drafted yet, 0x19C bytes at 0x800CEEC8)
 // fn_800CEEC8
 // TODO (not drafted yet, 0x18C bytes at 0x800CF064)

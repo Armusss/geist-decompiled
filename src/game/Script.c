@@ -642,8 +642,7 @@ void fn_80085490();
 void fn_80085600();
 // TODO (not drafted yet, 0x2EC bytes at 0x800857A8): script VM function
 void fn_800857A8();
-// TODO (not drafted yet, 0x4 bytes at 0x80085A94): script VM function
-void fn_80085A94();
+void fn_80085A94(void) {}
 // TODO (not drafted yet, 0x98 bytes at 0x80085A98): script VM function
 void fn_80085A98();
 // TODO (not drafted yet, 0x1AC bytes at 0x80085B30): script VM function
