@@ -3,6 +3,7 @@
 
 #include <dolphin/types.h>
 #include "game/effect.h"
+#include <stdio.h>
 
 extern "C" {
 void* fn_800EB21C(int id);
@@ -190,3 +191,45 @@ extern "C" int fn_8013F8D8(Unk8013F8D8* p, int* out) {
 }
 
 extern "C" void fn_8013FCEC(void) {}
+
+// Formats a time in milliseconds as "minutes:seconds.hundredths".
+extern "C" void fn_801406B0(char* buf, float time) {
+    int ms = (int)time;
+    sprintf(buf, "%d:%d.%d\n", ms / 60000, (ms / 1000) % 60, (ms / 10) % 100);
+}
+
+// Eight slots of per-slot state (file statics: retail addresses all three from one base).
+static int sSlotA[8][3];   // 0x8046D438
+static int sSlotOn[8];     // 0x8046D498
+static int sSlotB[8][8];   // 0x8046D4B8
+extern int lbl_804D4D38;  // one bit per active slot
+
+// Clears every slot (the same stores as fn_80140834, written out per slot).
+void Fn80140778() {
+    int i;
+    int j;
+    for (i = 0; i < 8; i++) {
+        sSlotOn[i] = 0;
+        for (j = 0; j < 3; j++) {
+            sSlotA[i][j] = 0;
+        }
+        lbl_804D4D38 &= ~(1 << i);
+        for (j = 0; j < 8; j++) {
+            sSlotB[i][j] = 0;
+        }
+    }
+}
+
+extern "C" void fn_80140834(int i) {
+    int j;
+    sSlotOn[i] = 0;
+    for (j = 0; j < 3; j++) {
+        sSlotA[i][j] = 0;
+    }
+    lbl_804D4D38 &= ~(1 << i);
+    for (j = 0; j < 8; j++) {
+        sSlotB[i][j] = 0;
+    }
+}
+
+extern "C" void fn_801408A8(int i, int j) { sSlotA[i][j] = 1; }
