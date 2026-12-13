@@ -48,7 +48,7 @@ void ActorFn800231A8(Actor* a);                           // 0x800231A8
 void ActorSetPlacement(Actor* a, PlaceF* p);           // 0x800E7898
 int HazardCreate(Actor* a, int handle, Vec3* pos, int type, int sound, float w, float h, float d, float s); // 0x80121F58
 void HazardSetFlag(int hazard, int flag, int on);         // 0x80122304
-void ActorCollide(void);                                  // 0x800C8394
+int ActorCollide(int, void**);                                 // 0x800C8394
 
 int HazardMsg(Actor* a, int msg, void* data, int arg);
 int HazardInit(Actor* a);
