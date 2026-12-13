@@ -65,7 +65,10 @@ struct MoveOwner {
     int pos[3];        // 0x024
     u8 pad030[0x8];
     int id;            // 0x038
-    u8 pad03C[0x204];
+    u8 pad03C[0x48];
+    float x84;         // 0x084
+    float y88;         // 0x088
+    u8 pad08C[0x1B4];
     float vel[3];      // 0x240
     float dir[3];      // 0x24C
     u8 pad258[0x18];
@@ -155,8 +158,24 @@ extern "C" int fn_800C9FC0(MoveOwner* self, int arg, float radius) {
 // fn_800CA080
 // TODO (not drafted yet, 0x998 bytes at 0x800CA1B0)
 // fn_800CA1B0
-// TODO (not drafted yet, 0xA0 bytes at 0x800CAB48)
-// fn_800CAB48
+// Walks the zone nodes against the line through the owner's (x84, y88) and the point `p`
+// (y = slope * x + offset); fn_800CABE8 clears `result` on a hit.
+struct LineCtx {
+    float slope;      // 0x00
+    float offset;     // 0x04
+    MoveOwner* self;  // 0x08
+    int result;       // 0x0C
+};
+extern "C" u32 fn_800CABE8(u32 unused, u32 node, float distSq, int data);
+extern "C" int fn_800CAB48(MoveOwner* o, int* p) {
+    LineCtx ctx;
+    ctx.result = 1;
+    ctx.self = o;
+    ctx.slope = (p[1] - o->y88) / (p[0] - o->x84);
+    ctx.offset = o->y88 - ctx.slope * o->x84;
+    ZoneWalkNodes((ZoneList*)o->zones, fn_800CABE8, (int)&ctx);
+    return ctx.result;
+}
 // TODO (not drafted yet, 0x124 bytes at 0x800CABE8)
 // fn_800CABE8
 // Optionally stops the owner (velocity length 0, clears bits 0x27/0x28); while bit 0x27 is set and the owner
