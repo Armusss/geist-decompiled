@@ -138,7 +138,7 @@ extern CamSlot lbl_80451100[16];
 extern ActorState lbl_8039B780;
 extern LevelFile* lbl_804D48D0;
 extern u8* lbl_804D48D4;
-extern int lbl_804D48D8;
+extern u32* lbl_804D48D8;
 extern u8* lbl_804D48DC;
 extern u32* lbl_804D48E0;
 extern int lbl_804D48E4;
@@ -147,13 +147,82 @@ void MineSlotsFree();
 void MineSlotsClear();
 void ActorGetMatrix(Mtx34* m, Actor* a);
 extern int lbl_804D48F0;
+struct Owner;
+int ConditionUpdateBit(void* cond, int bit, int set);
+void ConditionSetBit(void* cond, int bit, int value);
+void FollowSetTargetObj(void* range, void* obj);
+void RangeResetPending(void* cond);
+int ActorPlayAnim(int actor, u32 anim, int arg);
+int OwnerId(Owner* o);
+void VFree(void* p);
+void ActorRender(Actor* a);
+extern "C" {
+int SendMsg(int to, int msg, void* data);
+void fn_800B20B8(Actor* a, int b);
+void fn_8016D68C(void* dst, void* src);
+}
+// Aim/animation message payloads.
+struct AimMsg {
+    int unk0;
+    int unk4;           // 0x4
+    int unk8;           // 0x8
+    int unkC;           // 0xc
+    char point[0xC];    // 0x10
+};
+struct AnimMsg {
+    int unk0;
+    int target;         // 0x4
+    int unk8;
+    int anim;           // 0xc
+    u32 animHash;       // 0x10
+};
 
-// TODO (not drafted yet, 0xA8 bytes at 0x800C6F84)
-// fn_800C6F84
+//@@800C6F84
+// Aim mode 3: aims at a point from the message.
+extern "C" int fn_800C6F84(Actor* a, AimMsg* m)
+{
+    if (a == 0) {
+        return 0;
+    }
+    a->unk21C = 0;
+    a->unk218 = m->unk4;
+    a->unk224 = m->unk8;
+    a->unk228 = m->unkC;
+    a->targetMode = 3;
+    ConditionUpdateBit(&a->memFlags, 4, 1);
+    ConditionSetBit(&a->memFlags, 0, 0);
+    ConditionSetBit(&a->memFlags, 0xD, 0);
+    fn_8016D68C(a->point, m->point);
+    return 1;
+}
+//@@end
 // TODO (not drafted yet, 0x14C bytes at 0x800C702C)
 // fn_800C702C
-// TODO (not drafted yet, 0xE4 bytes at 0x800C7178)
-// fn_800C7178
+//@@800C7178
+// Follows the message target's object if it has one, else stops following and plays the animation.
+extern "C" int fn_800C7178(Actor* a, AnimMsg* m)
+{
+    void* obj;
+    if (a == 0) {
+        return 0;
+    }
+    obj = 0;
+    SendMsg(m->target, 0x416, &obj);
+    if (obj != 0) {
+        fn_800B20B8(a, m->target);
+        FollowSetTargetObj(&a->memFlags, obj);
+        ConditionUpdateBit(&a->memFlags, 0x15, 1);
+        ConditionUpdateBit(&a->memFlags, 4, 1);
+    } else {
+        ConditionUpdateBit(&a->memFlags, 0x15, 0);
+        RangeResetPending(&a->memFlags);
+        a->unk21C = 0;
+        a->targetMode = 0;
+        ActorPlayAnim(m->anim, m->animHash, OwnerId((Owner*)a));
+    }
+    return 1;
+}
+//@@end
 // TODO (not drafted yet, 0x230 bytes at 0x800C725C)
 // fn_800C725C
 // TODO (not drafted yet, 0x464 bytes at 0x800C748C)
@@ -225,8 +294,37 @@ int ActorTypeRegister(ActorType* t)
     return 0;
 }
 //@@end
-// TODO (not drafted yet, 0x128 bytes at 0x800C843C)
-// fn_800C843C
+//@@800C843C
+// Renders every live actor record, then frees the record pools.
+extern "C" void fn_800C843C(void)
+{
+    int i;
+    fn_800C78F0();
+    if (lbl_804D48E0 != 0) {
+        for (i = 0; i < lbl_804D48E4; i++) {
+            if ((1 << (i & 0x1F)) & lbl_804D48D8[i / 32]) {
+                ActorRender((Actor*)(lbl_804D48D4 + i * 0x130));
+            }
+        }
+        for (i = 0; i < 0x20; i++) {
+            if ((1 << (i & 0x1F)) & lbl_804D48E0[i / 32]) {
+                ActorRender((Actor*)(lbl_804D48DC + i * 0x168));
+            }
+        }
+        VFree(lbl_804D48E0);
+        VFree(lbl_804D48DC);
+        if (lbl_804D48D8 != 0) {
+            VFree(lbl_804D48D8);
+            VFree(lbl_804D48D4);
+        }
+        lbl_804D48D4 = 0;
+        lbl_804D48D8 = 0;
+        lbl_804D48DC = 0;
+        lbl_804D48E0 = 0;
+        lbl_804D48E4 = -1;
+    }
+}
+//@@end
 // TODO (not drafted yet, 0x3E0 bytes at 0x800C8564)
 // fn_800C8564
 // TODO (not drafted yet, 0x584 bytes at 0x800C8944)
