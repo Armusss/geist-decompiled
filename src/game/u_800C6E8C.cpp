@@ -45,7 +45,8 @@ struct ActorType {
     void* unk1C[5];                            // 0x1C
 };
 struct ActorDef {
-    char pad0[0x2C];
+    char pad0[0x28];
+    int unk28;          // 0x28
     u32 asset;          // 0x2c
     u32 asset2;         // 0x30
 };
@@ -61,9 +62,13 @@ struct ActorEffect {
     void* effect;       // 0x4
 };
 struct Actor {
-    char pad0[0x38];
+    char pad0[0x30];
+    int (*handler)(int msg, void* data);  // 0x30
+    char pad34[0x38 - 0x34];
     int handle;         // 0x38
-    char pad3C[0x4C - 0x3C];
+    int unk3C;          // 0x3c
+    int unk40;          // 0x40
+    char pad44[0x4C - 0x44];
     int unk4C;          // 0x4c
     char pad50[0x80 - 0x50];
     ActorDef* def;      // 0x80
@@ -217,6 +222,31 @@ void fn_8021284C(int handle);
 void fn_801D55CC(void* effect);
 }
 void PoolFree(void* p, void* base, int size, void* bits);
+int ModelAnimate(int model, char* bones, int arg);
+extern "C" {
+int fn_8003A1F0(int model, void* bones, int frame);
+void fn_80039958(int model, Mtx34* m, int frame, int a, int b);
+}
+// Collision query passed to fn_800C94E4.
+struct CollideQuery {
+    Actor* actor;
+    int unk4;
+    int unk8[2];
+};
+// Message 0xC0D payload.
+struct ActorMsgC0D {
+    Actor* actor;
+    int unk4;
+    int unk8;
+    int unkC;
+    int unk10;
+    int unk14;
+    int unk18;
+    int unk1C;
+};
+struct Mtx34 {
+    float m[3][4];
+};
 extern "C" {
 int SendMsg(int to, int msg, void* data);
 void fn_800B20B8(Actor* a, int b);
@@ -460,8 +490,56 @@ extern "C" int fn_800C8198(void)
     return BitsetCount(lbl_804D48E0, 0x20, 1) < 0x20;
 }
 //@@end
-// TODO (not drafted yet, 0x1B8 bytes at 0x800C81DC)
-// fn_800C81DC
+//@@800C81DC
+// Per-frame pass: runs the collision query for every live actor record and animates/draws the models of
+// the 0x130-byte records.
+extern "C" void fn_800C81DC(void)
+{
+    Mtx34 m;
+    ActorMsgC0D msg;
+    CollideQuery q;
+    int mode;
+    int i;
+    Actor* a;
+    int anim;
+    int frame;
+    int v;
+
+    mode = lbl_804D48E8 != 0 ? 0x803 : 0x800;
+    for (i = 0; i < lbl_804D48E4; i++) {
+        a = (Actor*)(lbl_804D48D4 + i * 0x130);
+        if (((1 << (i & 0x1F)) & lbl_804D48D8[i / 32]) && !(a->flags & 0x01000000)) {
+            q.unk4 = 0;
+            fn_800C94E4(i, mode, (void**)&q, 0);
+            if (a->model != -1) {
+                ActorGetMatrix(&m, a);
+                anim = ModelAnimate(a->model, (char*)a->bones, 0);
+                frame = fn_8003A1F0(a->model, a->bones, anim);
+                v = a->def->unk28;
+                if (v != -1) {
+                    msg.actor = a;
+                    msg.unk4 = v;
+                    msg.unk8 = 0;
+                    msg.unkC = 8;
+                    msg.unk10 = 0x1000;
+                    msg.unk14 = 0;
+                    msg.unk18 = 0;
+                    if (a->handler != 0) {
+                        a->handler(0xC0D, &msg);
+                    }
+                }
+                fn_80039958(a->model, &m, frame, a->unk3C, a->unk40);
+            }
+        }
+    }
+    for (i = 0; i < 0x20; i++) {
+        if ((1 << (i & 0x1F)) & lbl_804D48E0[i / 32]) {
+            q.unk4 = 0;
+            fn_800C94E4(i + lbl_804D48E4, mode, (void**)&q, 0);
+        }
+    }
+}
+//@@end
 // TODO (not drafted yet, 0x5C bytes at 0x800C8394)
 // ActorCollide__Fv
 //@@800C83F0
