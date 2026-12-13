@@ -738,11 +738,61 @@ extern "C" int fn_801DCFFC(Creature* c) {
 // TODO (not drafted yet, 0x158 bytes at 0x801DD05C)
 extern "C" void fn_801DD05C(void);
 
-// TODO (not drafted yet, 0xFC bytes at 0x801DD1B4)
-extern "C" void fn_801DD1B4(void);
+extern "C" int fn_801DD1B4(Creature* c) {
+    CreatureAi* ai;
+    int slot;
+    void* who[1];
+    if (c == NULL)
+        return 0;
+    ai = c->ai;
+    c->unk288 = 3;
+    ai->state = 4;
+    ConditionUpdateBit(&c->flags270, 3, 1);
+    RangeResetPending(&c->flags270);
+    slot = fn_800B26B8(c);
+    if (slot != 4) {
+        fn_800B261C(c, slot, who);
+        if (who[0] == 0)
+            return 0;
+        fn_800B1F20(c, slot);
+        fn_800B1AB8(-1.0f, c, slot, 1);
+        FollowSetTargetObj(&c->flags270, who[0]);
+        fn_800BC56C(c, who[0]);
+    } else {
+        return 0;
+    }
+    if (c->unk220 == 4)
+        c->unk220 = 0;
+    return 1;
+}
 
-// TODO (not drafted yet, 0xFC bytes at 0x801DD2B0)
-extern "C" void fn_801DD2B0(void);
+extern "C" int fn_801DD2B0(Creature* c) {
+    CreatureAi* ai;
+    int slot;
+    void* who[1];
+    if (c == NULL)
+        return 0;
+    ai = c->ai;
+    c->unk288 = 1;
+    ai->state = 3;
+    ConditionUpdateBit(&c->flags270, 3, 1);
+    RangeResetPending(&c->flags270);
+    slot = fn_800B26B8(c);
+    if (slot != 4) {
+        fn_800B261C(c, slot, who);
+        if (who[0] == 0)
+            return 0;
+        fn_800B1F20(c, slot);
+        fn_800B1AB8(-1.0f, c, slot, 3);
+        FollowSetTargetObj(&c->flags270, who[0]);
+        fn_800BC56C(c, who[0]);
+    } else {
+        return 0;
+    }
+    if (c->unk220 == 4)
+        c->unk220 = 0;
+    return 1;
+}
 
 // TODO (not drafted yet, 0x138 bytes at 0x801DD3AC)
 extern "C" void fn_801DD3AC(void);
@@ -755,8 +805,31 @@ extern "C" int fn_801DD4E4(Creature* c) {
     return 1;
 }
 
-// TODO (not drafted yet, 0xF4 bytes at 0x801DD528)
-extern "C" void fn_801DD528(void);
+extern "C" int fn_801DD528(Creature* c) {
+    CreatureAi* ai;
+    int slot;
+    void* who[1];
+    if (c == NULL)
+        return 0;
+    ai = c->ai;
+    c->unk288 = 2;
+    ai->state = 2;
+    ConditionUpdateBit(&c->flags270, 3, 1);
+    RangeResetPending(&c->flags270);
+    slot = fn_800B26B8(c);
+    if (slot == 4)
+        return 0;
+    fn_800B261C(c, slot, who);
+    if (who[0] == 0)
+        return 0;
+    if (c->unk220 == 4)
+        c->unk220 = 0;
+    fn_800B1F20(c, slot);
+    fn_800B1AB8(-1.0f, c, slot, 3);
+    FollowSetTargetObj(&c->flags270, who[0]);
+    fn_800BC56C(c, who[0]);
+    return 1;
+}
 
 // TODO (not drafted yet, 0x4B0 bytes at 0x801DD61C)
 extern "C" void fn_801DD61C(void);
