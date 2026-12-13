@@ -1578,39 +1578,34 @@ extern "C" void fn_80111654(TevFxOwner* o) {   // called from other units, keeps
 }
 
 // Effect id lists, one per kind (fn_80111F58 adds, fn_80111DF4 removes; -1 = free slot).
-struct TevFxLists {
-    int kind3[7];    // 0x00
-    int kind2[4];    // 0x1c
-    int kind1[8];    // 0x2c
-    int kind4[16];   // 0x4c
-    int kind5[22];   // 0x8c
-    int unkE4;
-};
-static TevFxLists gTevFxLists;   // 0x8045E990
+static int gTevFxKind3[7];    // 0x8045E990
+static int gTevFxKind2[4];    // 0x8045E9AC
+static int gTevFxKind1[8];    // 0x8045E9BC
+static int gTevFxKind4[16];   // 0x8045E9DC
+static int gTevFxKind5[22];   // 0x8045EA1C
 static int gTevFxKind0;          // 0x804D4C4C (kind 0: a single id)
 extern "C" void fn_80026660(int type, void* handler, int arg);
 extern "C" int fn_80111D94(int id, int msg, struct TevMsgC14* m);
 
 // 0x801116E4 registers the effect message handler and clears every list.
 extern "C" void fn_801116E4(void) {   // called from other units, keeps its placeholder name
-    TevFxLists* l = &gTevFxLists;
     int i;
     fn_80026660(0x53, (void*)fn_80111D94, 0);
-    for (i = 0; i < 22; i++) {
-        l->kind5[i] = -1;
-    }
-    for (i = 0; i < 16; i++) {
-        l->kind4[i] = -1;
-    }
     gTevFxKind0 = -1;
     for (i = 0; i < 4; i++) {
-        l->kind2[i] = -1;
+        gTevFxKind2[i] = -1;
     }
     for (i = 0; i < 7; i++) {
-        l->kind3[i] = -1;
+        gTevFxKind3[i] = -1;
     }
     for (i = 0; i < 8; i++) {
-        l->kind1[i] = -1;
+        gTevFxKind1[i] = -1;
+    }
+    for (i = 0; i < 16; i++) {
+        gTevFxKind4[i] = -1;
+    }
+    for (i = 0; i < 22; i++) {
+        gTevFxKind5[i] = -1;
     }
 }
 
@@ -1644,38 +1639,37 @@ extern "C" int fn_80111D94(int id, int msg, TevMsgC14* m) {
 
 // 0x80111DF4 removes an effect id from whichever list holds it; 0 when it is in none.
 extern "C" int fn_80111DF4(int id, int kind) {
-    TevFxLists* l = &gTevFxLists;
     int i;
     if (gTevFxKind0 == id) {
         gTevFxKind0 = -1;
     }
     for (i = 0; i < 8; i++) {
-        if (id == l->kind1[i]) {
-            l->kind1[i] = -1;
+        if (id == gTevFxKind1[i]) {
+            gTevFxKind1[i] = -1;
             return 1;
         }
     }
     for (i = 0; i < 4; i++) {
-        if (id == l->kind2[i]) {
-            l->kind2[i] = -1;
+        if (id == gTevFxKind2[i]) {
+            gTevFxKind2[i] = -1;
             return 1;
         }
     }
     for (i = 0; i < 22; i++) {
-        if (id == l->kind5[i]) {
-            l->kind5[i] = -1;
+        if (id == gTevFxKind5[i]) {
+            gTevFxKind5[i] = -1;
             return 1;
         }
     }
     for (i = 0; i < 7; i++) {
-        if (id == l->kind3[i]) {
-            l->kind3[i] = -1;
+        if (id == gTevFxKind3[i]) {
+            gTevFxKind3[i] = -1;
             return 1;
         }
     }
     for (i = 0; i < 16; i++) {
-        if (id == l->kind4[i]) {
-            l->kind4[i] = -1;
+        if (id == gTevFxKind4[i]) {
+            gTevFxKind4[i] = -1;
             return 1;
         }
     }
@@ -1684,7 +1678,6 @@ extern "C" int fn_80111DF4(int id, int kind) {
 
 // 0x80111F58 adds an effect id to the list of its kind (kept once); 0 when the list is full.
 extern "C" int fn_80111F58(int id, int kind) {
-    TevFxLists* l = &gTevFxLists;
     int i;
     switch (kind) {
     case 0:
@@ -1694,55 +1687,55 @@ extern "C" int fn_80111F58(int id, int kind) {
         return 1;
     case 5:
         for (i = 0; i < 22; i++) {
-            if (id == l->kind5[i]) {
+            if (id == gTevFxKind5[i]) {
                 return 1;
             }
-            if (l->kind5[i] == -1) {
-                l->kind5[i] = id;
+            if (gTevFxKind5[i] == -1) {
+                gTevFxKind5[i] = id;
                 return 1;
             }
         }
         return 0;
     case 1:
         for (i = 0; i < 8; i++) {
-            if (id == l->kind1[i]) {
+            if (id == gTevFxKind1[i]) {
                 return 1;
             }
-            if (l->kind1[i] == -1) {
-                l->kind1[i] = id;
+            if (gTevFxKind1[i] == -1) {
+                gTevFxKind1[i] = id;
                 return 1;
             }
         }
         return 0;
     case 2:
         for (i = 0; i < 4; i++) {
-            if (id == l->kind2[i]) {
+            if (id == gTevFxKind2[i]) {
                 return 1;
             }
-            if (l->kind2[i] == -1) {
-                l->kind2[i] = id;
+            if (gTevFxKind2[i] == -1) {
+                gTevFxKind2[i] = id;
                 return 1;
             }
         }
         return 0;
     case 3:
         for (i = 0; i < 7; i++) {
-            if (id == l->kind3[i]) {
+            if (id == gTevFxKind3[i]) {
                 return 1;
             }
-            if (l->kind3[i] == -1) {
-                l->kind3[i] = id;
+            if (gTevFxKind3[i] == -1) {
+                gTevFxKind3[i] = id;
                 return 1;
             }
         }
         return 0;
     case 4:
         for (i = 0; i < 16; i++) {
-            if (id == l->kind4[i]) {
+            if (id == gTevFxKind4[i]) {
                 return 1;
             }
-            if (l->kind4[i] == -1) {
-                l->kind4[i] = id;
+            if (gTevFxKind4[i] == -1) {
+                gTevFxKind4[i] = id;
                 return 1;
             }
         }
