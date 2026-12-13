@@ -1762,5 +1762,50 @@ extern "C" GXColor* fn_80112158(void) {
     return 0;
 }
 
-// TODO (not drafted yet, 0x180 bytes at 0x80112188): helper
-void CubeTevUndrafted_80112188();
+// A light handed to fn_80112188 (u_80112308's light objects).
+struct TevLight {
+    int type;          // 0x00: 0 takes two consecutive slots
+    char pad4[0x38 - 4];
+    int slot;          // 0x38: slot + 1, 0 when none
+};
+extern int gLightStats2[7];       // 0x8046B598 slot bitmap (u_80112308)
+extern TevLight* gLightSlots[];   // 0x8046B278
+
+// Reserves a run of free slots (of 200) in the bitmap: `bits` shifted to each position of a word; the first slot, or -1.
+static inline int LightSlotsReserve(u32 bits, int positions, int limit) {
+    int n;
+    int w;
+    int b;
+    for (w = 0; w < 7; w++) {
+        for (b = 0, n = w * 32; b < positions; n++, b++) {
+            if (!((bits << b) & gLightStats2[w]) && n < limit) {
+                gLightStats2[w] |= bits << b;
+                return b + w * 32;
+            }
+        }
+    }
+    return -1;
+}
+
+// 0x80112188 gives a light its slot(s); returns slot + 1 (also stored in the light), or -1.
+extern "C" int fn_80112188(TevLight* l) {
+    int s;
+    if (l->type == 0) {
+        s = LightSlotsReserve(3, 31, 199);
+        if (s > -1) {
+            gLightSlots[s] = l;
+            gLightSlots[s + 1] = 0;
+            l->slot = s + 1;
+            return s + 1;
+        }
+    } else {
+        s = LightSlotsReserve(1, 32, 200);
+        if (s > -1) {
+            gLightSlots[s] = l;
+            l->slot = s + 1;
+            return s + 1;
+        }
+    }
+    l->slot = 0;
+    return -1;
+}
