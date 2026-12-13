@@ -245,7 +245,7 @@ extern "C" int fn_8013E998(u32 key, HudLayout* out) {
     for (i = 0; i < 10; i++) {
         if (key == lbl_803A3808[i].key) {
             *out = lbl_803A3808[i].mode[mode];
-            out->a = out->a * lbl_804D2E88;
+            out->a = (int)(out->a * lbl_804D2E88);
             return 1;
         }
     }
@@ -292,7 +292,7 @@ extern "C" int fn_8013EB40(u32 key, HudLayout* out) {
     for (i = 0; i < 81; i++) {
         if (key == lbl_803A0F88[i].key) {
             *out = lbl_803A0F88[i].mode[mode];
-            out->a = out->a * lbl_804D2E88;
+            out->a = (int)(out->a * lbl_804D2E88);
             return 1;
         }
     }
