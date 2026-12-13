@@ -1577,8 +1577,42 @@ extern "C" void fn_80111654(TevFxOwner* o) {   // called from other units, keeps
     }
 }
 
-// TODO (not drafted yet, 0x168 bytes at 0x801116E4): helper (called from other units)
-void CubeTevUndrafted_801116E4();
+// Effect id lists, one per kind (fn_80111F58 adds, fn_80111DF4 removes; -1 = free slot).
+struct TevFxLists {
+    int kind3[7];    // 0x00
+    int kind2[4];    // 0x1c
+    int kind1[8];    // 0x2c
+    int kind4[16];   // 0x4c
+    int kind5[22];   // 0x8c
+    int unkE4;
+};
+static TevFxLists gTevFxLists;   // 0x8045E990
+static int gTevFxKind0;          // 0x804D4C4C (kind 0: a single id)
+extern "C" void fn_80026660(int type, void* handler, int arg);
+extern "C" int fn_80111D94(int id, int msg, struct TevMsgC14* m);
+
+// 0x801116E4 registers the effect message handler and clears every list.
+extern "C" void fn_801116E4(void) {   // called from other units, keeps its placeholder name
+    TevFxLists* l = &gTevFxLists;
+    int i;
+    fn_80026660(0x53, (void*)fn_80111D94, 0);
+    for (i = 0; i < 22; i++) {
+        l->kind5[i] = -1;
+    }
+    for (i = 0; i < 16; i++) {
+        l->kind4[i] = -1;
+    }
+    gTevFxKind0 = -1;
+    for (i = 0; i < 4; i++) {
+        l->kind2[i] = -1;
+    }
+    for (i = 0; i < 7; i++) {
+        l->kind3[i] = -1;
+    }
+    for (i = 0; i < 8; i++) {
+        l->kind1[i] = -1;
+    }
+}
 
 // TODO (not drafted yet, 0x548 bytes at 0x8011184C): effect helper
 void CubeTevUndrafted_8011184C();
@@ -1608,11 +1642,114 @@ extern "C" int fn_80111D94(int id, int msg, TevMsgC14* m) {
     return 0;
 }
 
-// TODO (not drafted yet, 0x164 bytes at 0x80111DF4): helper
-void CubeTevUndrafted_80111DF4();
+// 0x80111DF4 removes an effect id from whichever list holds it; 0 when it is in none.
+extern "C" int fn_80111DF4(int id, int kind) {
+    TevFxLists* l = &gTevFxLists;
+    int i;
+    if (gTevFxKind0 == id) {
+        gTevFxKind0 = -1;
+    }
+    for (i = 0; i < 8; i++) {
+        if (id == l->kind1[i]) {
+            l->kind1[i] = -1;
+            return 1;
+        }
+    }
+    for (i = 0; i < 4; i++) {
+        if (id == l->kind2[i]) {
+            l->kind2[i] = -1;
+            return 1;
+        }
+    }
+    for (i = 0; i < 22; i++) {
+        if (id == l->kind5[i]) {
+            l->kind5[i] = -1;
+            return 1;
+        }
+    }
+    for (i = 0; i < 7; i++) {
+        if (id == l->kind3[i]) {
+            l->kind3[i] = -1;
+            return 1;
+        }
+    }
+    for (i = 0; i < 16; i++) {
+        if (id == l->kind4[i]) {
+            l->kind4[i] = -1;
+            return 1;
+        }
+    }
+    return 0;
+}
 
-// TODO (not drafted yet, 0x200 bytes at 0x80111F58): helper
-void CubeTevUndrafted_80111F58();
+// 0x80111F58 adds an effect id to the list of its kind (kept once); 0 when the list is full.
+extern "C" int fn_80111F58(int id, int kind) {
+    TevFxLists* l = &gTevFxLists;
+    int i;
+    switch (kind) {
+    case 0:
+        if (gTevFxKind0 == -1) {
+            gTevFxKind0 = id;
+        }
+        return 1;
+    case 5:
+        for (i = 0; i < 22; i++) {
+            if (id == l->kind5[i]) {
+                return 1;
+            }
+            if (l->kind5[i] == -1) {
+                l->kind5[i] = id;
+                return 1;
+            }
+        }
+        return 0;
+    case 1:
+        for (i = 0; i < 8; i++) {
+            if (id == l->kind1[i]) {
+                return 1;
+            }
+            if (l->kind1[i] == -1) {
+                l->kind1[i] = id;
+                return 1;
+            }
+        }
+        return 0;
+    case 2:
+        for (i = 0; i < 4; i++) {
+            if (id == l->kind2[i]) {
+                return 1;
+            }
+            if (l->kind2[i] == -1) {
+                l->kind2[i] = id;
+                return 1;
+            }
+        }
+        return 0;
+    case 3:
+        for (i = 0; i < 7; i++) {
+            if (id == l->kind3[i]) {
+                return 1;
+            }
+            if (l->kind3[i] == -1) {
+                l->kind3[i] = id;
+                return 1;
+            }
+        }
+        return 0;
+    case 4:
+        for (i = 0; i < 16; i++) {
+            if (id == l->kind4[i]) {
+                return 1;
+            }
+            if (l->kind4[i] == -1) {
+                l->kind4[i] = id;
+                return 1;
+            }
+        }
+        return 0;
+    }
+    return 0;
+}
 
 // Channel state (u_80112308): current values at 0x8039ECC0.
 struct TevChanState {
