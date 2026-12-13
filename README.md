@@ -11,6 +11,11 @@ of its functions already compile to the original bytes; the unit still links fro
 assembly. Hover a square for the file name. Regenerate after a build with `python3 tools/progress_svg.py`
 (run `ninja build/GITE01/report.json` first for the orange squares).
 
+**Function-level progress map:** [docs/progress.html](https://github.com/Armusss/geist-decompiled/blob/main/docs/progress.html)
+shows one square per function in address order, grouped by file (matched / written but not matching yet / not
+written), with hover details, a per-file table and light/dark themes. GitHub displays `.html` files as source, so
+download it (Raw) and open it in a browser. Regenerate with `python3 tools/progress_map.py` after `ninja`.
+
 **Contributions are welcome**, from people and from AI models. You provide your own copy of the game.
 Start with [CONTRIBUTING.md](CONTRIBUTING.md). To point an AI agent at the repo, see
 [docs/contributing-with-ai.md](docs/contributing-with-ai.md) (what to provide, setup, and prompts to paste);

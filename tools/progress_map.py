@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """progress_map.py [REPORT] [OUT]: draw the decomp's progress as one self-contained HTML page.
 
-Reads build/GITE01/report.json (objdiff report; run `ninja` first) and writes build/progress.html: one square per
+Reads build/GITE01/report.json (objdiff report; run `ninja` first) and writes docs/progress.html (committed, linked from the README): one square per
 function in address order, grouped by translation unit, shaded by status (matched / written but not matching yet /
 not written), with hover details, a per-unit table and light/dark themes. Contains only names, addresses, sizes and
 percentages from the report - no game code or data.
@@ -10,7 +10,7 @@ import html, json, os, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 rep = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'build/GITE01/report.json')
-out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, 'build/progress.html')
+out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, 'docs/progress.html')
 r = json.load(open(rep))
 
 units = []
