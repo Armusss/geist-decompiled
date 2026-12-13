@@ -41,7 +41,7 @@ struct CarrierList {
 
 extern "C" {
 int fn_80297CDC(void* p);
-void fn_80294564(CarrierData* d);
+void fn_80294564(CarrierData* d, void* p);
 void fn_80298718(void* p, int a, int b, float t);
 }
 int HasCondition(void* conditions, int bit);
@@ -172,14 +172,13 @@ int fn_80296914(void* p) {
 //@@80296954
 extern "C" int fn_80296954(void* p);
 int fn_80296954(void* p) {
-    Owner* o = (Owner*)p;
     CarrierData* d;
-    if (o == 0) {
+    if (p == 0) {
         return 0;
     }
-    d = (CarrierData*)o->unk134;
+    d = (CarrierData*)((Owner*)p)->unk134;
     if (d->list->bytes / 8 == 0) {
-        fn_80294564(d);
+        fn_80294564(d, p);
     }
     return d->state;
 }
