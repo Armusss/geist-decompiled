@@ -176,6 +176,79 @@ extern "C" float fn_8013E988(void) { return lbl_804D2E88; }
 
 extern "C" void fn_8013E990(float v) { lbl_804D2E88 = v; }
 
+// One HUD element's placement for each screen layout.
+struct HudLayout {
+    int x, y, w, h;  // 0x00
+    u8 r, g, b, a;   // 0x10
+};
+
+struct HudLayoutEntry {
+    int unk0;           // 0x00
+    u32 key;            // 0x04
+    HudLayout mode[6];  // 0x08: full, top, bottom (4:3), then the same for widescreen
+};
+
+extern HudLayoutEntry lbl_803A0F88[81];
+extern int gWideScreen;
+extern "C" {
+int fn_800C5E6C(void);
+int fn_802A1E90(void);
+}
+
+// Looks the HUD element `key` up for the current split-screen layout; the alpha is scaled by
+// lbl_804D2E88 (fn_8013E988/fn_8013E990).
+extern "C" int fn_8013EB40(u32 key, HudLayout* out) {
+    int player = fn_800C5E6C();
+    int count = fn_802A1E90();
+    int ws = gWideScreen;
+    int wide;
+    int mode = 0;
+    int i;
+
+    if (player != -1) {
+        switch (count) {
+        case 1:
+        case 5:
+            mode = 1;
+            break;
+        case 3:
+            mode = 2;
+            break;
+        case 2:
+            mode = 2;
+            break;
+        case 4:
+        case 6:
+            if (player == 0) {
+                mode = 1;
+            } else {
+                mode = 2;
+            }
+            break;
+        }
+    }
+    wide = 0;
+    if (ws != 0) {
+        wide = 3;
+    }
+    mode += wide;
+    for (i = 0; i < 81; i++) {
+        if (key == lbl_803A0F88[i].key) {
+            out->x = lbl_803A0F88[i].mode[mode].x;
+            out->y = lbl_803A0F88[i].mode[mode].y;
+            out->w = lbl_803A0F88[i].mode[mode].w;
+            out->h = lbl_803A0F88[i].mode[mode].h;
+            out->r = lbl_803A0F88[i].mode[mode].r;
+            out->g = lbl_803A0F88[i].mode[mode].g;
+            out->b = lbl_803A0F88[i].mode[mode].b;
+            out->a = lbl_803A0F88[i].mode[mode].a;
+            out->a = out->a * lbl_804D2E88;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 extern "C" void fn_8013ECCC(void) {}
 
 extern "C" void fn_8013EFB8(void) {}
