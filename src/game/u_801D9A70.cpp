@@ -46,7 +46,9 @@ struct Creature {
     void* fnFC;             // 0x0FC
     u8 pad100[4];
     void* update104;        // 0x104
-    u8 pad108[0x28];
+    u8 pad108[4];
+    void* fn10C;            // 0x10C
+    u8 pad110[0x20];
     CreatureAi* ai;         // 0x130
     u8 pad134[4];
     float dt;               // 0x138
@@ -91,6 +93,7 @@ int HasCondition(void* set, int i);
 void ConditionSetBit(void* set, int i, int v);
 void* FollowGetTargetObj(void* set);
 void RangeResetPending(void* set);
+int FollowOffsetUpdate(void* self);
 int AssetFind(u32 a, u32 b);
 
 extern "C" {
@@ -691,8 +694,12 @@ int CreatureStartWatch(void* p) {
 // TODO (not drafted yet, 0x190 bytes at 0x801DC1C4)
 extern "C" void fn_801DC1C4(void);
 
-// TODO (not drafted yet, 0x34 bytes at 0x801DC354)
-extern "C" void fn_801DC354(void);
+extern "C" int fn_801DC354(Creature* c) {
+    if (c == NULL)
+        return 0;
+    fn_800BBCA8(c);
+    return 1;
+}
 
 // TODO (not drafted yet, 0x110 bytes at 0x801DC388)
 extern "C" void fn_801DC388(void);
@@ -700,8 +707,15 @@ extern "C" void fn_801DC388(void);
 // TODO (not drafted yet, 0x42C bytes at 0x801DC498)
 extern "C" void fn_801DC498(void);
 
-// TODO (not drafted yet, 0x6C bytes at 0x801DC8C4)
-extern "C" void fn_801DC8C4(void);
+extern "C" int fn_801DC8C4(Creature* c) {
+    if (c == NULL)
+        return 0;
+    c->fn10C = (void*)FollowOffsetUpdate;
+    ConditionUpdateBit(&c->flags270, 0x16, 0);
+    ConditionUpdateBit(&c->flags270, 0x15, 0);
+    RangeResetPending(&c->flags270);
+    return 1;
+}
 
 // TODO (not drafted yet, 0x108 bytes at 0x801DC930)
 extern "C" void fn_801DC930(void);
@@ -709,8 +723,14 @@ extern "C" void fn_801DC930(void);
 // TODO (not drafted yet, 0x5C4 bytes at 0x801DCA38)
 extern "C" void fn_801DCA38(void);
 
-// TODO (not drafted yet, 0x60 bytes at 0x801DCFFC)
-extern "C" void fn_801DCFFC(void);
+extern "C" int fn_801DCFFC(Creature* c) {
+    if (c == NULL)
+        return 0;
+    RangeResetPending(&c->flags270);
+    ConditionUpdateBit(&c->flags270, 4, 0);
+    ConditionUpdateBit(&c->flags270, 0x17, 0);
+    return 1;
+}
 
 // TODO (not drafted yet, 0x158 bytes at 0x801DD05C)
 extern "C" void fn_801DD05C(void);
@@ -724,8 +744,13 @@ extern "C" void fn_801DD2B0(void);
 // TODO (not drafted yet, 0x138 bytes at 0x801DD3AC)
 extern "C" void fn_801DD3AC(void);
 
-// TODO (not drafted yet, 0x44 bytes at 0x801DD4E4)
-extern "C" void fn_801DD4E4(void);
+extern "C" int fn_801DD4E4(Creature* c) {
+    if (c == NULL)
+        return 0;
+    fn_800BBCA8(c);
+    RangeResetPending(&c->flags270);
+    return 1;
+}
 
 // TODO (not drafted yet, 0xF4 bytes at 0x801DD528)
 extern "C" void fn_801DD528(void);
@@ -736,14 +761,24 @@ extern "C" void fn_801DD61C(void);
 // TODO (not drafted yet, 0xA8 bytes at 0x801DDACC)
 extern "C" void fn_801DDACC(void);
 
-// TODO (not drafted yet, 0x4C bytes at 0x801DDB74)
-extern "C" void fn_801DDB74(void);
+extern "C" int fn_801DDB74(Creature* c) {
+    if (c == NULL)
+        return 0;
+    c->ai->state = 1;
+    ConditionUpdateBit(&c->flags270, 0x16, 1);
+    return 1;
+}
 
 // TODO (not drafted yet, 0x1F0 bytes at 0x801DDBC0)
 extern "C" void fn_801DDBC0(void);
 
-// TODO (not drafted yet, 0x58 bytes at 0x801DDDB0)
-extern "C" void fn_801DDDB0(void);
+extern "C" int fn_801DDDB0(Creature* c) {
+    if (c == NULL)
+        return 0;
+    ConditionUpdateBit(&c->flags270, 4, 0);
+    ConditionUpdateBit(&c->flags270, 0x16, 0);
+    return 1;
+}
 
 // TODO (not drafted yet, 0xE8 bytes at 0x801DDE08)
 extern "C" void fn_801DDE08(void);
