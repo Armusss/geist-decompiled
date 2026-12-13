@@ -643,8 +643,45 @@ extern "C" int fn_80297B54(void* p) {
     return 1;
 }
 //@@end
-// TODO (not drafted yet, 0xE8 bytes at 0x80297BF4)
-// fn_80297BF4
+//@@80297BF4
+// Type data at owner +0xC4 (animation bank and set).
+struct CarrierInfo {
+    u8 pad00[0x14];
+    int bank;           // 0x14
+    u8 pad18[0x1C - 0x18];
+    int set;            // 0x1C
+};
+// One 0x18-byte entry of the state table: the first word is the state's animation name.
+struct CarrierStateDef {
+    int anim;
+    u8 pad04[0x14];
+};
+extern CarrierStateDef lbl_803C2CE0[];
+extern void* lbl_804D381C;
+extern "C" int rand(void);
+int AnimBankGetSetCount(int bank, int set, int anim);
+// State 0: plays a random animation of the state's set; with none, falls through to state 12.
+extern "C" int fn_80297BF4(void* p) {
+    CarrierData* d;
+    CarrierInfo* info;
+    int n;
+    if (p == 0) {
+        return 0;
+    }
+    d = (CarrierData*)((Owner*)p)->unk134;
+    d->state = 0;
+    d->next = 12;
+    info = (CarrierInfo*)((Owner*)p)->info;
+    n = AnimBankGetSetCount(info->bank, info->set, lbl_803C2CE0[d->state].anim);
+    fn_8016F120(lbl_804D381C, &((Owner*)p)->place.pos);
+    if (n > 0) {
+        fn_80298718(p, rand() % n, 0, 1.0f);
+    } else {
+        fn_80297AFC(p);
+    }
+    return 1;
+}
+//@@end
 // TODO (not drafted yet, 0x874 bytes at 0x80297CDC)
 // fn_80297CDC
 // TODO (not drafted yet, 0x1C8 bytes at 0x80298550)
