@@ -521,9 +521,10 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   - Not reached: u_801E47D0 (fn_801E4BBC still unwritten), Shadow2, fn_80184A70.
 
 - 2026-12-12 opus-1 p16:
-  - u_800CF2E0 20/21 (was 15/21): fn_800CF4B4 written (ImpMsg twin) and matches: the state table lbl_8039B920 is now
+  - u_800CF2E0 20/21 (was 15/21): fn_800CF4B4 written (ImpMsg twin), 3 diffs: the state table lbl_8039B920 is now
     defined (names "" give the right .rodata pool offsets), q/am declared at function scope, the state-name Strings in an
-    inner block (reverse stack order, as u_801F676C), `q.actor = m->actor; a = q.actor;` gives retail's `mr r31,r3`.
+    inner block (reverse stack order, as u_801F676C), `q.actor = m->actor; a = q.actor;` would give retail's `mr r31,r3` (0 diffs) but the user
+    REJECTED it 2026-12-12 as a copy chain; plain `a = m->actor; q.actor = a;` kept (3 diffs).
     fn_800CF914 matches with a NEW one-use inline SubsysPickState (evidence: retail tests `c` against null again at
     0x800CF998 after the caller returned for null; comment above the helper) plus a `void* owner` param (ImpTick shape);
     fn_800CFB78 matches (`lbl_8039B920[0].enter`), fn_800CFC80 and fn_800CFF58 match (void* owner param; the
