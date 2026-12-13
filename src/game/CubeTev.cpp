@@ -1521,6 +1521,7 @@ struct TevFxOwner {
     char pad0[0x15F4];
     int hash;      // 0x15f4
     u32 level;     // 0x15f8
+    char unk15FC[0x14];   // 0x15fc
 };
 // Per-level effect settings (0x8039EC80).
 struct TevFxLevel {
@@ -1559,8 +1560,22 @@ extern "C" void fn_801113DC(void* p) {
 // TODO (not drafted yet, 0x250 bytes at 0x80111404): effect helper (called from other units)
 void CubeTevUndrafted_80111404();
 
-// TODO (not drafted yet, 0x90 bytes at 0x80111654): helper
-void CubeTevUndrafted_80111654();
+int VarGroupVarCount(u32 key);
+int VarObjValue2(u32 key, int index);
+extern "C" void fn_8000F874(int id);   // texture acquire
+
+// 0x80111654 resets the effect fields to the default texture group and acquires its textures.
+extern "C" void fn_80111654(TevFxOwner* o) {   // called from other units, keeps its placeholder name
+    int n;
+    int i;
+    o->hash = 0x6596D416;
+    o->level = 0;
+    memset(o->unk15FC, 0, sizeof(o->unk15FC));
+    n = VarGroupVarCount(0x486A4EA9);
+    for (i = 0; i < n; i++) {
+        fn_8000F874(VarObjValue2(o->hash, i));
+    }
+}
 
 // TODO (not drafted yet, 0x168 bytes at 0x801116E4): helper (called from other units)
 void CubeTevUndrafted_801116E4();
@@ -1568,8 +1583,30 @@ void CubeTevUndrafted_801116E4();
 // TODO (not drafted yet, 0x548 bytes at 0x8011184C): effect helper
 void CubeTevUndrafted_8011184C();
 
-// TODO (not drafted yet, 0x60 bytes at 0x80111D94): helper
-void CubeTevUndrafted_80111D94();
+extern "C" int fn_80111F58(int a, int b);
+extern "C" int fn_80111DF4(int a, int b);
+
+// Payload of message 0xC14: {pad, arg, arg, hash}.
+struct TevMsgC14 {
+    int pad0;
+    int arg4;    // 0x4
+    int arg8;    // 0x8
+    u32 hash;    // 0xc
+};
+
+// 0x80111D94 message handler (registered for type 0x53 by fn_801116E4): 0xC14 runs one of two effect commands.
+extern "C" int fn_80111D94(int id, int msg, TevMsgC14* m) {
+    if (msg == 0xC14) {
+        int b = m->arg4;
+        if (m->hash == 0x2840341C) {
+            return fn_80111F58(m->arg8, b);
+        }
+        if (m->hash == 0xEB4A0875) {
+            return fn_80111DF4(m->arg8, b);
+        }
+    }
+    return 0;
+}
 
 // TODO (not drafted yet, 0x164 bytes at 0x80111DF4): helper
 void CubeTevUndrafted_80111DF4();
