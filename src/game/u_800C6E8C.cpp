@@ -56,6 +56,10 @@ struct WorldView {
     ActorType* type;    // 0x88
     int id;             // 0x8c
 };
+struct ActorEffect {
+    int unk0;
+    void* effect;       // 0x4
+};
 struct Actor {
     char pad0[0x38];
     int handle;         // 0x38
@@ -74,7 +78,12 @@ struct Actor {
     u32 flags;          // 0xac
     char sound[0x110 - 0xB0];  // 0xb0
     int anim;           // 0x110
-    char pad114[0x218 - 0x114];
+    char pad114[0x11C - 0x114];
+    void* effect;       // 0x11c
+    char pad120[0x124 - 0x120];
+    int effectCount;    // 0x124
+    ActorEffect* effects;  // 0x128
+    char pad12C[0x218 - 0x12C];
     int unk218;         // 0x218
     int unk21C;         // 0x21c
     int targetMode;     // 0x220
@@ -204,7 +213,10 @@ void fn_800390F4(int model);
 void SoundSetStopAll(void* s);
 int fn_80049940(void);
 int fn_80212814(int handle, int a, int b, int c, int d, int e);
+void fn_8021284C(int handle);
+void fn_801D55CC(void* effect);
 }
+void PoolFree(void* p, void* base, int size, void* bits);
 extern "C" {
 int SendMsg(int to, int msg, void* data);
 void fn_800B20B8(Actor* a, int b);
@@ -395,8 +407,50 @@ extern "C" int fn_800C7B78(Actor* a)
     return 1;
 }
 //@@end
-// TODO (not drafted yet, 0x198 bytes at 0x800C7CE8)
-// ActorRender__FP5Actor
+//@@800C7CE8
+// Releases an actor (model, bones, effects, sounds, type destroy callback) and returns its record to the
+// pool it came from.
+void ActorRender(Actor* a)
+{
+    int i;
+    if (a != 0) {
+        fn_8021284C(a->handle);
+        if (ActorFn80022FD8(a) != 0) {
+            ActorUnlinkOwnerObjects(a);
+        }
+        if (a->model != -1) {
+            fn_80090D6C(a->anim);
+            fn_800390F4(a->model);
+        }
+        if (a->bones != 0) {
+            VFree(a->bones);
+            a->bones = 0;
+        }
+        if (a->effect != 0) {
+            fn_801D55CC(a->effect);
+            a->effect = 0;
+        }
+        if (a->effectCount != 0) {
+            for (i = 0; i != a->effectCount; i++) {
+                fn_801D55CC(a->effects[i].effect);
+                a->effects[i].effect = 0;
+            }
+            VFree(a->effects);
+            a->effects = 0;
+            a->effectCount = 0;
+        }
+        SoundSetStopAll(a->sound);
+        if (a->w.type != 0 && a->w.type->destroy != 0) {
+            a->w.type->destroy(a);
+        }
+        if ((u8*)a >= lbl_804D48D4 && (u8*)a < lbl_804D48D4 + lbl_804D48E4 * 0x130) {
+            PoolFree(a, lbl_804D48D4, 0x130, lbl_804D48D8);
+        } else if ((u8*)a >= lbl_804D48DC && (u8*)a < lbl_804D48DC + 0x20 * 0x168) {
+            PoolFree(a, lbl_804D48DC, 0x168, lbl_804D48E0);
+        }
+    }
+}
+//@@end
 // TODO (not drafted yet, 0x318 bytes at 0x800C7E80)
 // fn_800C7E80
 //@@800C8198
