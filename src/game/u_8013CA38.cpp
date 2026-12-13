@@ -9,7 +9,11 @@ void* fn_800EB21C(int id);
 int fn_800F80DC(int a);
 int fn_800F8A30(int a);
 int fn_80019A04();
+void fn_8016EEF4(int handle);
+void fn_800F86A0(int emitter);
 }
+void VFree(void* p);
+int Fn80175D60(unsigned long arg);
 int Fn800F8A98(u32);
 
 void* VAlloc(int size);
@@ -68,6 +72,74 @@ struct AsrRifle {
 
 extern EffectType lbl_803A0F50;  // the "ASR RIFLE" type descriptor
 
+// Query callback of the "AsrGrenade" type (descriptor 0x803A0EF0).
+extern "C" u32 fn_8013CA38(EffectObj* obj, int msg) { return 0x3DA260F7; }
+
+// Message callback of the "AsrGrenade" type: message 0x14967 fires one grenade (same shape as
+// u_800E39F4's fn_800E3A04).
+extern "C" void fn_8013CACC(int arg, int busy, void* data, int owner);
+extern "C" int fn_8013CA44(EffectObj* obj, int msg, int arg, void* data, float dt) {
+    int busy = Fn80175D60(arg);
+
+    switch (msg) {
+    case 0x14967:
+        fn_8013CACC(arg, busy, data, obj->unk0);
+        return 1;
+    }
+    return 0;
+}
+
+// Query callback of the "AsrBullet" type (descriptor 0x803A0F20).
+extern "C" u32 fn_8013CF30(EffectObj* obj, int msg) { return 0x3DA260F7; }
+
+// Message callback of the "AsrBullet" type: message 0x14967 fires one bullet.
+extern "C" void fn_8013CFC4(int arg, int busy, void* data, int owner);
+extern "C" int fn_8013CF3C(EffectObj* obj, int msg, int arg, void* data, float dt) {
+    int busy = Fn80175D60(arg);
+
+    switch (msg) {
+    case 0x14967:
+        fn_8013CFC4(arg, busy, data, obj->unk0);
+        return 1;
+    }
+    return 0;
+}
+
+// A 0x48-byte hit record, copied out whole by the collision callback (laid out like u_8022CE78's
+// QueryBlock48, whose copy has the same paired word moves).
+struct QueryBlock48 {
+    int f0, f1, f2, f3, f4, f5, f6, f7, f8, f9;  // 0x00
+    int p0[2];   // 0x28
+    int p1[2];   // 0x30
+    int f10;     // 0x38
+    int p2[2];   // 0x3C
+    int f11;     // 0x44
+};
+
+extern "C" u32 fn_8013D450(QueryBlock48* src, QueryBlock48* dst) {
+    *dst = *src;
+    return 1;
+}
+
+// "ASR RIFLE" reset callback.
+extern "C" void fn_8013D4E8(EffectObj* obj) {
+    AsrRifle* g = (AsrRifle*)obj->data;
+    g->unk00 = 0;
+    if (g->unk28 != -1) {
+        fn_8016EEF4(g->unk28);
+    }
+}
+
+// "ASR RIFLE" destroy callback.
+extern "C" void fn_8013E7B4(EffectObj* obj) {
+    AsrRifle* g = (AsrRifle*)obj->data;
+    if (g->unk28 != -1) {
+        fn_8016EEF4(g->unk28);
+    }
+    fn_800F86A0(g->emitter);
+    VFree(g);
+}
+
 void* AsrRifleCreate(int a, int id) {
     EffectType* type = &lbl_803A0F50;
     AsrRifle* g;
@@ -96,3 +168,25 @@ void* AsrRifleCreate(int a, int id) {
     return g;
 }
 
+
+extern float lbl_804D2E88;
+
+extern "C" float fn_8013E988(void) { return lbl_804D2E88; }
+
+extern "C" void fn_8013E990(float v) { lbl_804D2E88 = v; }
+
+extern "C" void fn_8013ECCC(void) {}
+
+extern "C" void fn_8013EFB8(void) {}
+
+struct Unk8013F8D8 {
+    u8 pad00[0x38];
+    int unk38;  // 0x38
+};
+
+extern "C" int fn_8013F8D8(Unk8013F8D8* p, int* out) {
+    *out = p->unk38;
+    return 1;
+}
+
+extern "C" void fn_8013FCEC(void) {}
