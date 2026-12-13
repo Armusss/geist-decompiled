@@ -592,7 +592,12 @@ extern "C" void fn_8000B5CC(void) {
 
 extern "C" void fn_8000C328(void) { lbl_804D40F0 = 1; }
 
-extern "C" void fn_8000C334(void) { lbl_804D40EC += fn_80286EAC(); }
+// Idle loop: adds fn_80286EAC() to the counter forever (retail has no epilogue).
+extern "C" void fn_8000C334(void) {
+    for (;;) {
+        lbl_804D40EC += fn_80286EAC();
+    }
+}
 
 // FrameCountersAdd
 extern "C" void fn_8000C354(int a, int b, int c, int d, int doExtra) {
