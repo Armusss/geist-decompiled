@@ -26,6 +26,14 @@ struct Owner;
 struct ZoneList;
 int OwnerId(Owner* owner);
 void TalkPlay(void* owner, int id);
+int HasCondition(void* set, int i);
+int MemFlagIsSet(void* set, int i);
+void ConditionSetBit(void* set, int i, int v);
+extern "C" {
+void fn_800E1098(float* out, float* in, float length);
+float fn_800E1020(float* v);
+void fn_8016D4EC(float* out, float* in);
+}
 void ZoneWalkNodes(ZoneList* list, u32 (*cb)(u32, u32, float, int), int data);
 extern "C" {
 int SendMsg(int target, int msg, void* data);
@@ -57,7 +65,12 @@ struct MoveOwner {
     int pos[3];        // 0x024
     u8 pad030[0x8];
     int id;            // 0x038
-    u8 pad03C[0x61C];
+    u8 pad03C[0x204];
+    float vel[3];      // 0x240
+    float dir[3];      // 0x24C
+    u8 pad258[0x18];
+    u8 cond270[0x18];  // 0x270: condition bits
+    u8 pad288[0x3D0];
     u8 zones[0x10];    // 0x658: zone list
 };
 
@@ -146,8 +159,20 @@ extern "C" int fn_800C9FC0(MoveOwner* self, int arg, float radius) {
 // fn_800CAB48
 // TODO (not drafted yet, 0x124 bytes at 0x800CABE8)
 // fn_800CABE8
-// TODO (not drafted yet, 0xD4 bytes at 0x800CAD0C)
-// fn_800CAD0C
+// Optionally stops the owner (velocity length 0, clears bits 0x27/0x28); while bit 0x27 is set and the owner
+// is free, turns the velocity onto the facing direction keeping its speed.
+extern "C" void fn_800CAD0C(MoveOwner* o, u8 stop) {
+    if (stop) {
+        fn_800E1098(o->vel, o->vel, 0.0f);
+        ConditionSetBit(o->cond270, 0x27, 0);
+        ConditionSetBit(o->cond270, 0x28, 0);
+    }
+    if (HasCondition(o->cond270, 0) == 0 && MemFlagIsSet(o->cond270, 4) == 0 && HasCondition(o->cond270, 0x27) != 0) {
+        float speed = fn_800E1020(o->vel);
+        fn_8016D4EC(o->vel, o->dir);
+        fn_800E1098(o->vel, o->vel, speed);
+    }
+}
 // TODO (not drafted yet, 0xADC bytes at 0x800CADE0)
 // fn_800CADE0
 // TODO (not drafted yet, 0x1E4 bytes at 0x800CB8BC)
@@ -156,8 +181,31 @@ extern "C" int fn_800C9FC0(MoveOwner* self, int arg, float radius) {
 // fn_800CBAA0
 // TODO (not drafted yet, 0x12C bytes at 0x800CC0F0)
 // fn_800CC0F0
-// TODO (not drafted yet, 0xB4 bytes at 0x800CC21C)
-// fn_800CC21C
+// True for the fourteen kinds (hash at the kind record's start) this check accepts.
+struct MoveKindOwner {
+    u8 pad00[0xC4];
+    u32* kind;  // 0xC4
+};
+extern "C" int fn_800CC21C(MoveKindOwner* o) {
+    u32 k = *o->kind;
+    if (k == 0x11BAC ||
+        k == 0x1091C ||
+        k == 0xA7F71344 ||
+        k == 0x04624485 ||
+        k == 0x13C05 ||
+        k == 0xFFF5 ||
+        k == 0x04A86D09 ||
+        k == 0x8FA05C1A ||
+        k == 0xF63E7769 ||
+        k == 0x745A81AE ||
+        k == 0x8FA80B9E ||
+        k == 0x0BE90C1A ||
+        k == 0x80F3B697 ||
+        k == 0x8C3E2D96) {
+        return 1;
+    }
+    return 0;
+}
 extern "C" void fn_800CC308(int a, int b, int c, int d, int e);
 extern "C" void fn_800CC2D0(int a, int c, int d, int e) {
     fn_800CC308(a, 0, c, d, e);
@@ -197,8 +245,19 @@ extern "C" int fn_800CD5B8(PosRecord* t, int* out) {
 // fn_800CEB84
 // TODO (not drafted yet, 0x13C bytes at 0x800CECCC)
 // fn_800CECCC
-// TODO (not drafted yet, 0xC0 bytes at 0x800CEE08)
-// fn_800CEE08
+// Whether actor `id` answers message 0x400 as a valid target: ghosts (0x13) and class 2 must be flagged
+// active and in a nonzero state, and a ghost must not have condition 0xB.
+extern "C" int fn_800CEE08(void* self, u32 id) {
+    Msg400 q;
+    memset(&q, 0, sizeof(q));
+    if (SendMsg(id, 0x400, &q) == 0 || q.actor == 0)
+        return 0;
+    if (((int)(id >> 24) == 0x13 || (int)(id >> 24) == 2) && (!(q.flags & 1) || q.state == 0))
+        return 0;
+    if ((int)(id >> 24) == 0x13 && HasCondition((u8*)q.actor + 0x270, 0xB) != 0)
+        return 0;
+    return 1;
+}
 // TODO (not drafted yet, 0x19C bytes at 0x800CEEC8)
 // fn_800CEEC8
 // TODO (not drafted yet, 0x18C bytes at 0x800CF064)
