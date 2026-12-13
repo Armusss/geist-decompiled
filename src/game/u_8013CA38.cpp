@@ -253,6 +253,52 @@ extern "C" void fn_8013ECCC(void) {}
 
 extern "C" void fn_8013EFB8(void) {}
 
+// The hunt-mode state and settings (shared with u_80140A30, which names the fields).
+struct HuntState {
+    int state;          // 0x00
+    float unk4;         // 0x04
+    float timer;        // 0x08
+    int reg[8];         // 0x0C
+    float scores[8];    // 0x2C
+    int slot;           // 0x4C
+};
+
+struct HuntConf {
+    int unk0;           // 0x00
+    int unk4;           // 0x04
+    int enabled;        // 0x08
+    int startTime;      // 0x0C
+    int limit;          // 0x10
+};
+
+extern HuntState lbl_8046D5B8;
+extern HuntConf lbl_803A4028;
+extern HuntConf lbl_803A403C;  // saved copy of lbl_803A4028
+extern u32 lbl_804D2E90;
+void StatSet(int stat, int index, int who, float value);
+extern "C" void fn_8013F130(void);
+
+// A hunt setting changed (key = the setting's name hash).
+extern "C" void fn_8013EFBC(int key) {
+    switch (key) {
+    case 0xA8F9C0EE:
+        lbl_8046D5B8.unk4 = 1000.0f * lbl_803A4028.startTime;
+        break;
+    case 0x31809F6F:
+        fn_8013F130();
+        return;
+    case 0x7C09D03F:
+        StatSet(0xE2D6A9C0, 1, 0, lbl_803A4028.unk0);
+        break;
+    case 0x3C682FD8:
+        StatSet(0xE2D6A9C0, 1, 1, lbl_803A4028.unk4);
+        break;
+    }
+    if (lbl_804D2E90 == 0x77297F71) {
+        lbl_803A403C = lbl_803A4028;
+    }
+}
+
 struct Unk8013F8D8 {
     u8 pad00[0x38];
     int unk38;  // 0x38
