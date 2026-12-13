@@ -12,6 +12,11 @@ typedef unsigned long u32;
 typedef signed long s32;
 typedef unsigned char u8;
 
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 extern "C" {
 void* memset(void* dst, int c, unsigned long n);
 void qsort(void* base, unsigned long n, unsigned long size, int (*cmp)(const void*, const void*));
@@ -40,11 +45,15 @@ struct SubsysInfo {
     u32 id;                 // 0x00
     u8 pad04[0x18];
     int anim;               // 0x1C
+    u8 pad20[0x174 - 0x20];
+    u32 type;               // 0x174
 };
 
 // The creature (only the fields used here; the layout of u_801D9A70's Creature).
 struct SubsysActor {
-    u8 pad000[0xC4];
+    u8 pad000[0x30];
+    int (*msgFn)(int msg, void* data);  // 0x030
+    u8 pad034[0xC4 - 0x34];
     SubsysInfo* info;       // 0x0C4
     int* unkC8;             // 0x0C8
     u8 pad0CC[0xFC - 0xCC];
@@ -68,17 +77,42 @@ struct SubsysActor {
     u8 pad28C[0x5FC - 0x28C];
     void* fn5FC;            // 0x5FC
     void* fn600;            // 0x600
+    u8 pad604[0x904 - 0x604];
+    float health;           // 0x904
 };
 
 // One state of the creature (16 bytes): enter, may-leave and update callbacks and a name.
+typedef int (*SubsysStateFunc)(void* actor);
+
 struct SubsysState {
-    int (*enter)(SubsysActor* a);           // 0x00
-    int (*canLeave)(SubsysActor* a);        // 0x04
-    int (*update)(SubsysActor* a);          // 0x08
+    SubsysStateFunc enter;                  // 0x00
+    SubsysStateFunc canLeave;               // 0x04
+    SubsysStateFunc update;                 // 0x08
     const char* name;                       // 0x0C
 };
 
-extern SubsysState lbl_8039B920[4];
+extern "C" {
+int fn_800D022C(SubsysActor* c);
+int fn_800D0224(SubsysActor* c);
+int fn_800D0138(SubsysActor* c);
+int fn_800D0114(SubsysActor* c);
+int fn_800D0098(SubsysActor* c);
+int fn_800CFF58(void* owner);
+int fn_800CFD84(void* owner);
+int fn_800CFC78(SubsysActor* c);
+int fn_800CFC80(void* owner);
+int fn_800CFF2C(SubsysActor* c);
+int fn_800CFF24(SubsysActor* c);
+int fn_800CFEA4(SubsysActor* c);
+}
+
+// The four states (0x8039B920): 0 idle, 1 follow, 2 reported, 3 attack.
+SubsysState lbl_8039B920[4] = {
+    { (SubsysStateFunc)fn_800D022C, (SubsysStateFunc)fn_800D0224, (SubsysStateFunc)fn_800D0138, "" },
+    { (SubsysStateFunc)fn_800D0114, (SubsysStateFunc)fn_800D0098, (SubsysStateFunc)fn_800CFF58, "" },
+    { (SubsysStateFunc)fn_800CFD84, (SubsysStateFunc)fn_800CFC78, (SubsysStateFunc)fn_800CFC80, "" },
+    { (SubsysStateFunc)fn_800CFF2C, (SubsysStateFunc)fn_800CFF24, (SubsysStateFunc)fn_800CFEA4, "" },
+};
 extern u32 lbl_8039B8F8[];
 extern int lbl_804D2BB8;
 
@@ -105,6 +139,84 @@ void fn_800BC56C(SubsysActor* a, void* target);
 int fn_800B8D68(int a, int b, int c);
 void fn_801BE9FC(SubsysActor* a);
 void fn_801BEABC(u32 hash, int anim, SubsysActor* a);
+}
+
+
+extern unsigned char __upper_map[256];
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+inline u32 StrHashSeed(const char* s, u32 h) {
+    int i;
+
+    if (s == 0) {
+        return 0;
+    }
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
+struct Owner;
+struct Actor;
+int OwnerId(Owner* o);
+int ActorPlayAnim(int owner, u32 anim, int arg);
+const char* StrGetIndex(int index, u32* len);
+Actor* PlayerGetPossessor(int id);
+int PlayerHud(Actor* player);
+void HudMessageN(int hud, const char* text, u32 len, float a, float b, float c, float d);
+extern "C" {
+int fn_80049940(void);
+int fn_802A1D04(void);
+String fn_800225C8(const String& a, const String& b);
+void fn_8028C188(Buffer* b, char* data, int len);
+}
+
+// Message 0x400 (state query) as this creature reads it.
+struct SubsysQuery {
+    SubsysActor* actor;     // 0x00
+    int ownerId;            // 0x04
+    int unk08;              // 0x08
+    int state;              // 0x0C
+    float f10;              // 0x10
+    float f14;              // 0x14
+    int flags;              // 0x18
+    int unk1C;              // 0x1C
+};
+
+// Message 0x41E (keyed query with a text reply).
+struct SubsysNameMsg {
+    SubsysActor* actor;     // 0x00
+    u32 cmd;                // 0x04
+    int unk08;              // 0x08
+    Buffer result;          // 0x0C
+};
+
+// Messages 0x40A / 0xC14.
+struct SubsysAnimQuery {
+    SubsysActor* actor;     // 0x00
+    int from;               // 0x04
+    u32 anim;               // 0x08
+    u32 result;             // 0x0C
+};
+
+// Message 0x40B payload (play an animation from an asset).
+struct SubsysAnimMsg {
+    int unk0;               // 0x00
+    int unk4;               // 0x04
+    u32 key;                // 0x08
+    int asset;              // 0x0C
+    int unk10;              // 0x10
+};
+
+static inline void SubsysStateName(Buffer* out, const char* s) {
+    String name(s);
+    String newline("\n");
+    const String& text = fn_800225C8(name, newline);
+
+    fn_8028C188(out, text.mData, text.mLength);
 }
 
 // Message payload of 0x800/0x801 sent to the subsystem (0x4E000000).
@@ -197,47 +309,162 @@ int fn_800CF3C0(int msg, int a, int* data) {
     }
     return r;
 }
-// TODO (not drafted yet, 0x460 bytes at 0x800CF4B4)
-// fn_800CF4B4
+// Message handler of the creature (as ImpMsg in u_80251CB8.cpp).
+extern "C" int fn_800CF4B4(int msg, void* data);
+int fn_800CF4B4(int msg, void* data) {
+    SubsysQuery q;
+    SubsysAnimMsg am;
+
+    switch (msg) {
+    case 0x400: {
+        SubsysQuery* m = (SubsysQuery*)data;
+        SubsysActor* a = m->actor;
+
+        m->ownerId = OwnerId((Owner*)a);
+        m->state = (a->health > 0.0f) ? 1 : 0;
+        m->f10 = 1.0f;
+        m->f14 = 1.0f;
+        if (a->info->type == 0x9B934DE4) {
+            m->flags = 3;
+        } else {
+            m->flags = 2;
+        }
+        m->unk1C = 0;
+        return 1;
+    }
+    case 0x41E: {
+        SubsysNameMsg* m = (SubsysNameMsg*)data;
+        SubsysBlock* b = m->actor->block;
+
+        switch (m->cmd) {
+        case 0xAD8576FA: {
+            {
+                String name(lbl_8039B920[b->state].name);
+                String nl("\n");
+                const String& text = fn_800225C8(name, nl);
+
+                fn_8028C188(&m->result, text.mData, text.mLength);
+            }
+            return 0;
+        }
+        case 0xFF3C0C68:
+            *(int*)&m->result = b->flag;
+            return 1;
+        case 0x5ED5BF20:
+            *(u32*)&m->result = 0x8EB9A32A;
+            return 1;
+        }
+        return 0;
+    }
+    case 0x40A: {
+        SubsysAnimQuery* m = (SubsysAnimQuery*)data;
+        SubsysActor* a;
+
+        a = m->actor;
+        q.actor = a;
+        q.ownerId = OwnerId((Owner*)a);
+        m->actor->msgFn(0x400, &q);
+        if (ActorPlayAnim(OwnerId((Owner*)a), StrHashSeed("QUERY", m->anim), m->from) != 0) {
+            m->result = 0;
+            return 1;
+        }
+        if (MemFlagIsSet(a->conds, 0xB) != 0) {
+            return 1;
+        }
+        if (a->health > 0.0f && (q.flags & 2)) {
+            if (m->anim == 0x3CA34BD6) {
+                m->result = 0x1379C466;
+                return 1;
+            }
+            if (m->anim == 0x7C44EC3D) {
+
+                if (fn_80049940() != 0) {
+                    m->result = 0xA53F7E23;
+                    return 1;
+                }
+                am.unk4 = 0;
+                am.asset = -1;
+                m->result = 0xF21581DE;
+                am.key = m->result;
+                am.asset = AssetFind(0xC0A77187, 0x25A645);
+                SendMsg(m->from, 0x40B, &am);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    case 0xC14: {
+        SubsysAnimQuery* m = (SubsysAnimQuery*)data;
+
+        if (m->result == 0x7BF91F20 && fn_802A1D04() != 0) {
+            SubsysInfo* info = m->actor->info;
+
+            if (info != 0 && info->id == 0x80F3B697 && (int)(m->anim >> 24) == 2) {
+                u32 len = 0;
+
+                HudMessageN(PlayerHud(PlayerGetPossessor(m->anim)), StrGetIndex(AssetFind(0xBAA22E62, 0x2DF0C512), &len),
+                            len, 1.0f, 1.0f, 1.0f, 15.0f);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    }
+    return 0;
+}
 // Update: runs the current state and moves to the state the creature wants (0 idle, 1 flag 5 set, 2 reported by
 // 0x4B000000, 3 hp above 4).
-extern "C" int fn_800CF914(SubsysActor* c);
-int fn_800CF914(SubsysActor* c) {
-    SubsysActor* a;
+// Picks the state the creature wants: 1 with memory flag 5, 2 (or back to 0 from 2) while 0x4B000000 reports,
+// 3 with hp above 4, else 0. A one-use inline: retail tests `c` against null again right after
+// fn_800CF914 has returned for a null `c` (cmplwi r25,0 at 0x800CF998), which only an inlined helper produces.
+inline int SubsysPickState(SubsysActor* c) {
+    int mode;
+    int val;
+    int hp;
     SubsysBlock* b;
-    int next;
 
     if (c == 0) {
         return 0;
     }
-    a = c;
+    hp = c->hp;
     b = c->block;
+    if (MemFlagIsSet(c->conds, 5)) {
+        mode = 1;
+    } else if (QueryGet(&val, 0x4B000000, 0xE2A324C4) != 0 && val != 0) {
+        if (b->state != 2) {
+            return 2;
+        }
+        return 0;
+    } else if (hp > 4) {
+        mode = 3;
+    } else {
+        mode = 0;
+    }
+    if (mode == 1) {
+        return 1;
+    }
+    if (mode == 3) {
+        return 3;
+    }
+    return 0;
+}
+
+extern "C" int fn_800CF914(void* owner);
+int fn_800CF914(void* owner) {
+    SubsysActor* a;
+    SubsysBlock* b;
+    int next;
+
+    if (owner == 0) {
+        return 0;
+    }
+    a = (SubsysActor*)owner;
+    b = a->block;
     if (HasCondition(a->conds, 10) || HasCondition(a->conds, 11)) {
         return 1;
     }
     if (lbl_8039B920[b->state].update(a) != 0) {
-        int hp = c->hp;
-        SubsysBlock* cb = c->block;
-        int mode;
-        int val;
-
-        if (MemFlagIsSet(c->conds, 5)) {
-            mode = 1;
-        } else if (QueryGet(&val, 0x4B000000, 0xE2A324C4) != 0 && val != 0) {
-            mode = -1;
-            next = cb->state != 2 ? 2 : 0;
-        } else if (hp > 4) {
-            mode = 3;
-        } else {
-            mode = 0;
-        }
-        if (mode == 1) {
-            next = 1;
-        } else if (mode == 3) {
-            next = 3;
-        } else if (mode != -1) {
-            next = 0;
-        }
+        next = SubsysPickState((SubsysActor*)owner);
         if (next != b->state && lbl_8039B920[b->state].canLeave(a) != 0) {
             lbl_8039B920[next].enter(a);
             ConditionSetBit(a->conds, 0x40, 0);
@@ -275,7 +502,7 @@ void fn_800CFB78(SubsysActor* c) {
     c->unkFC = 0;
     b->state = 0;
     b->flag = 0;
-    lbl_8039B920[b->state].enter(c);
+    lbl_8039B920[0].enter(c);
     for (i = 0; i < lbl_804D2BB8; i++) {
         if (c->info->id == lbl_8039B8F8[i]) {
             b->flag = 1;
@@ -286,19 +513,21 @@ void fn_800CFB78(SubsysActor* c) {
     c->fn600 = (void*)fn_800CC984;
 }
 //@@800CFC78
-extern "C" int fn_800CFC78(void) {
+extern "C" int fn_800CFC78(SubsysActor* c) {
     return 1;
 }
 //@@end
 // State 2 update.
-extern "C" int fn_800CFC80(SubsysActor* c);
-int fn_800CFC80(SubsysActor* c) {
+extern "C" int fn_800CFC80(void* owner);
+int fn_800CFC80(void* owner) {
     int val;
+    SubsysActor* c;
     int r;
 
-    if (c == 0) {
+    if (owner == 0) {
         return 0;
     }
+    c = (SubsysActor*)owner;
     r = QueryGet(&val, 0x4B000000, 0xE2A324C4);
     if (r != 0 && val == 0) {
         fn_800BBCA8(c);
@@ -314,26 +543,30 @@ int fn_800CFC80(SubsysActor* c) {
 }
 
 // State 2 enter.
-extern "C" int fn_800CFD84(SubsysActor* c);
-int fn_800CFD84(SubsysActor* c) {
+extern "C" int fn_800CFD84(void* owner);
+int fn_800CFD84(void* owner) {
+    SubsysActor* c;
     int reply[4];
 
-    if (c == 0) {
+    if (owner == 0) {
         return 0;
     }
+    c = (SubsysActor*)owner;
     c->block->state = 2;
     c->unk288 = 2;
     if ((u32)c->unkC8[3] >> 24) {
         int to = AssetFind(-1, c->unkC8[3]);
-        int target;
-        QueryMsg q;
 
-        q.hash = 0x040EFE5F;
-        *(int*)&q.result = 0;
-        q.unk8 = 2;
-        SendMsg(to, 0x41E, &q);
-        target = *(int*)&q.result;
-        SendMsg(fn_800B8D68(target, 0, 0), 0x416, reply);
+        {
+            QueryMsg q;
+
+            q.hash = 0x040EFE5F;
+            *(int*)&q.result = 0;
+            q.unk8 = 2;
+            SendMsg(to, 0x41E, &q);
+            to = *(int*)&q.result;
+        }
+        SendMsg(fn_800B8D68(to, 0, 0), 0x416, reply);
         fn_800BC56C(c, (void*)reply[0]);
         fn_801BE9FC(c);
         fn_801BEABC(0x4138C253, c->info->anim, c);
@@ -380,9 +613,11 @@ int fn_800CFF2C(SubsysActor* c) {
 }
 
 // State 1 update.
-extern "C" int fn_800CFF58(SubsysActor* c);
-int fn_800CFF58(SubsysActor* c) {
+extern "C" int fn_800CFF58(void* owner);
+int fn_800CFF58(void* owner) {
+    SubsysActor* c = (SubsysActor*)owner;
     int slot;
+    int hp;
     void* pick;
 
     if (c == 0) {
@@ -390,7 +625,7 @@ int fn_800CFF58(SubsysActor* c) {
     }
     slot = fn_800B26B8(c);
     if (slot != 4) {
-        int hp = fn_800B22F8(c, slot);
+        hp = fn_800B22F8(c, slot);
         fn_800B261C(c, slot, &pick);
         if (hp != 4) {
             c->hp = hp;

@@ -520,6 +520,28 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     `int d =` at use / in condition (7), no v copy (65).
   - Not reached: u_801E47D0 (fn_801E4BBC still unwritten), Shadow2, fn_80184A70.
 
+- 2026-12-12 opus-1 p16:
+  - u_800CF2E0 20/21 (was 15/21): fn_800CF4B4 written (ImpMsg twin), 3 diffs: the state table lbl_8039B920 is now
+    defined (names "" give the right .rodata pool offsets), q/am declared at function scope, the state-name Strings in an
+    inner block (reverse stack order, as u_801F676C), `q.actor = m->actor; a = q.actor;` would give retail's `mr r31,r3` (0 diffs) but the user
+    REJECTED it 2026-12-12 as a copy chain; plain `a = m->actor; q.actor = a;` kept (3 diffs).
+    fn_800CF914 matches with a NEW one-use inline SubsysPickState (evidence: retail tests `c` against null again at
+    0x800CF998 after the caller returned for null; comment above the helper) plus a `void* owner` param (ImpTick shape);
+    fn_800CFB78 matches (`lbl_8039B920[0].enter`), fn_800CFC80 and fn_800CFF58 match (void* owner param; the
+    u_801CA16C twin shape `SubsysActor* c = (SubsysActor*)owner`). State table entries are cast to SubsysStateFunc.
+    Left: fn_800CFD84 8 (register-only: the 0x41E query's String `this` r31 vs `to` r30; query in its own block, to
+    reused for the reply; 6 declaration orders, target separate 11-15). permone 300 s: 40 -> 20 only with an invented inline (DIRTY), not ported. Data split not done.
+  - u_801E241C 9/9 written, all 9 match (Plant actor; twins: u_801A1D24 Pickup save/load/0x400, GrenadeFx EmitterDesc,
+    u_80251CB8 Msg407). Flip attempted and reverted: `.sdata2` pool order. Retail is 0.001, -1.0, -3204.0, pad,
+    0x4330 double, 0.0, 3.0, ... 360.0, 327.0, 255.0, 0.5 (the PlantHurt inline's constants and its int->float double
+    first, before fn_801E26FC's); ours is fn_801E26FC's constants first (0.0, -1.0, 3.0 ... 360.0, double, 327.0, 0.001,
+    -3204.0, 255.0, 0.5). Moving PlantHurt/PlantStop above all functions, making it static or non-inline: no change.
+    Same family as u_8013A3D4 / u_800F9458 (dead-stripped earlier function). Splits that were otherwise right:
+    .rodata 0x80348EA0-0x80348F08, .data 0x803ADF68-0x803ADF98 (the table lbl_803ADFA0 is 32-aligned, not ours),
+    .sbss 0x804D5228-0x804D5230, .sdata2 0x804D8DB0-0x804D8E00; lbl_804D5228 is a float the hurt inline accumulates.
+  - u_800EEFAC (14 at 0%) not started: 0x13C8 bytes, a 0x940 message handler with two inlined VecNormalize and a
+    slot-callback state machine (0x24-byte slots); budget ran out.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
@@ -569,8 +591,5 @@ zlib work). Search it by unit name, e.g. `grep -n u_8028A8D4 STATUS-archive.md`.
   counter r7 swapped; GunWithGrenade StrHash form; local `name` 38, u_8006C604 PlayerNameHash form 41, swapped inline
   locals 13), fn_800E8760 21 (param r30 / host-slot r31 swapped although the u_80254F54 twin source is identical; no-hd form
   25, Actor* param + cast 76).
-- u_800CF2E0: 16 of 17 drafted, 15/21 match. fn_800CF4B4 (0x460 message handler) not drafted. Left: fn_800CF914 132 (the
-  next-state choice is an inlined helper in retail - redundant null check of c - written in place here: no new one-use
-  inline), fn_800CFB78 47 (c/block register swap + 0xC larger counted loop), fn_800CFC80 60, fn_800CFD84 67, fn_800CFF58 23
-  (c r30 / slot r29 swapped; three declaration orders unchanged).
+- u_800CF2E0: (superseded 2026-12-12 p16, see section 5) 16 of 17 drafted, 15/21 match.
 - Note: stuck.py with `timeout 300` left an orphaned 600 s permone running in parallel with mine (could not kill it).
