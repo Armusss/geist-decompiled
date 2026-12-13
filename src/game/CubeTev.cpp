@@ -1489,32 +1489,72 @@ void TevResetCache(void) {
 // TODO (not drafted yet, 0x6B0 bytes at 0x8010F110): builds the effect lookup textures (MemAlloc buffers at lines 0x158..)
 void CubeTevUndrafted_8010F110();
 
-// TODO (not drafted yet, 0x2C bytes at 0x8010F7C0): small helper
-void CubeTevUndrafted_8010F7C0();
+extern "C" void fn_8010D258(int mask);
 
-// TODO (not drafted yet, 0x64 bytes at 0x8010F7EC): small helper (called from other units)
-void CubeTevUndrafted_8010F7EC();
+// 0x8010F7C0 rebuilds the TEV program for the last feature mask, if one was set.
+extern "C" void fn_8010F7C0(void) {   // called from other units, keeps its placeholder name
+    if (gTevPrevA != -1) {
+        fn_8010D258(gTevPrevA);
+    }
+}
+
+// 0x8010F7EC clears the cached TEV state (same body as TevResetCache).
+extern "C" void fn_8010F7EC(void) {   // called from other units, keeps its placeholder name
+    TevStateReset();
+}
 
 // TODO (not drafted yet, 0x2CC bytes at 0x8010F850): texture upload helper
 void CubeTevUndrafted_8010F850();
 
-// TODO (not drafted yet, 0x8 bytes at 0x8010FB1C): tiny accessor
-void CubeTevUndrafted_8010FB1C();
+static float gTevTime;   // 0x804D4C48
+
+// 0x8010FB1C stores the effect clock.
+extern "C" void fn_8010FB1C(float t) {   // called from other units, keeps its placeholder name
+    gTevTime = t;
+}
 
 // TODO (not drafted yet, 0x314 bytes at 0x8010FB24): effect setup helper
 void CubeTevUndrafted_8010FB24();
 
-// TODO (not drafted yet, 0x2C bytes at 0x8010FE38): small helper (called from other units)
-void CubeTevUndrafted_8010FE38();
+// The effect fields of the object handed to fn_8010FE38/fn_8010FE64.
+struct TevFxOwner {
+    char pad0[0x15F4];
+    int hash;      // 0x15f4
+    u32 level;     // 0x15f8
+};
+// Per-level effect settings (0x8039EC80).
+struct TevFxLevel {
+    int unk0;
+    int unk4;
+    float scale;   // 0x8
+};
+extern TevFxLevel gTevFxLevels[3];   // 0x8039EC80
+static float gTevFxScale;            // 0x804D4C50
 
-// TODO (not drafted yet, 0x8 bytes at 0x8010FE64): tiny accessor (called from other units)
-void CubeTevUndrafted_8010FE64();
+// 0x8010FE38 selects one of the three effect levels (larger values are ignored).
+extern "C" void fn_8010FE38(TevFxOwner* o, u32 level) {   // called from other units, keeps its placeholder name
+    if (level < 3) {
+        o->level = level;
+        gTevFxScale = gTevFxLevels[o->level].scale;
+    }
+}
+
+// 0x8010FE64 sets the effect's texture hash.
+extern "C" void fn_8010FE64(TevFxOwner* o, int hash) {   // called from other units, keeps its placeholder name
+    o->hash = hash;
+}
 
 // TODO (not drafted yet, 0x1570 bytes at 0x8010FE6C): main effect draw
 void CubeTevUndrafted_8010FE6C();
 
-// TODO (not drafted yet, 0x28 bytes at 0x801113DC): small helper
-void CubeTevUndrafted_801113DC();
+extern "C" void fn_8011184C(void* p);
+
+// 0x801113DC runs fn_8011184C on a non-null object.
+extern "C" void fn_801113DC(void* p) {
+    if (p != 0) {
+        fn_8011184C(p);
+    }
+}
 
 // TODO (not drafted yet, 0x250 bytes at 0x80111404): effect helper (called from other units)
 void CubeTevUndrafted_80111404();
@@ -1537,8 +1577,23 @@ void CubeTevUndrafted_80111DF4();
 // TODO (not drafted yet, 0x200 bytes at 0x80111F58): helper
 void CubeTevUndrafted_80111F58();
 
-// TODO (not drafted yet, 0x30 bytes at 0x80112158): helper
-void CubeTevUndrafted_80112158();
+// Channel state (u_80112308): current values at 0x8039ECC0.
+struct TevChanState {
+    int ambSrc0;          // 0x00
+    int ambSrc1;          // 0x04
+    GXColor ambColor;     // 0x08
+};
+extern TevChanState gChanCur;   // 0x8039ECC0
+extern int gGfxApplied;         // 0x804D4C58
+extern int gGfxAmbientOnly;     // 0x804D2DE8
+
+// 0x80112158 the current ambient colour while ambient-only lighting is applied, else null.
+extern "C" GXColor* fn_80112158(void) {
+    if (gGfxAmbientOnly != 0 && (gGfxApplied & 1)) {
+        return &gChanCur.ambColor;
+    }
+    return 0;
+}
 
 // TODO (not drafted yet, 0x180 bytes at 0x80112188): helper
 void CubeTevUndrafted_80112188();
