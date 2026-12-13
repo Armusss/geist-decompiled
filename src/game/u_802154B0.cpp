@@ -785,6 +785,46 @@ void MenuGotoScreen(const char* name) {
     }
 }
 
+void LevelLoadNames(const char* path, int* drive, char* dir, char* name, char* ext);
+
+// The 0x5600 screen request as sent by fn_8021A15C (16 bytes on its stack).
+struct MenuLevelMsg {
+    int unk0;
+    const char* name;
+    u8 unk8[8];
+};
+
+// MenuGotoLevelScreen: ask the front end for the screen named after the current level file.
+extern "C" void fn_8021A15C() {
+    int drive;
+    MenuLevelMsg msg;
+    char dir[0x100];
+    char name[0x100];
+    char ext[0x100];
+    MenuPage* page;
+    MenuPage* armed;
+    LevelLoadNames((const char*)fn_802A1FA0(), &drive, dir, name, ext);
+    msg.name = name;
+    if (name == lbl_804D3458) {
+        fn_80142E88();
+    }
+    SendMsg(0x38000000, 0x5600, &msg);
+    if (lbl_804D345C != -1) {
+        lbl_804D53D4 = 1;
+        page = lbl_8049EE58[lbl_804D345C];
+        if (page->unkb4 != 0) {
+            MenuPageClear(page);
+        }
+        armed = lbl_8049EE58[lbl_804D345C];
+        armed->callback = (void*)fn_8021DC40;
+        armed->unka0 = 0;
+        if (armed->state != 1) {
+            armed->timer = 500;
+        }
+        armed->state = 3;
+    }
+}
+
 struct SysObj {
     u8 unk0[0x30];
     void (*onMsg)(int code, void* data); // 0x30
