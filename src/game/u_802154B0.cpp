@@ -77,7 +77,8 @@ struct MenuButtonE : MenuItem {
     void (*onPress)(int, int); // 0x68
 };
 struct MenuButtonF : MenuItem {
-    u8 unk20[0x10];
+    int tex;                   // 0x20
+    u8 unk24[0xc];
     int arg;                   // 0x30
     u8 unk34[0x3c];
     void (*onPress)(int, int); // 0x70
@@ -461,6 +462,35 @@ void MenuItemActivate2(MenuItem* item) {
     }
 }
 
+void GfxSetVtxDesc(int v);
+void GfxSetMaterial(void* m);
+void CubeTevOneStageTextured();
+extern "C" void fn_80008D10();
+void GfxSetCullMode(int mode);
+void Draw2DBegin();
+void Draw2DEnd();
+void DrawTexQuad(int tex, float x, float y, float w, float h, u8 r, u8 g, u8 b, u8 a);
+
+// Draws an F button's texture, fading it out over the first 500 units of its hold timer.
+extern "C" void fn_8021FBCC(MenuButtonF* b, int alpha) {
+    float hold = b->hold;
+    if (hold < 500.0f) {
+        GfxSetVtxDesc(2);
+        GfxSetMaterial(0);
+        CubeTevOneStageTextured();
+        fn_80008D10();
+        GXSetAlphaUpdate(1);
+        GXSetColorUpdate(1);
+        GXSetZMode(0, GX_LEQUAL, 0);
+        GfxSetCullMode(0);
+        fn_801D8A68(8);
+        Draw2DBegin();
+        DrawTexQuad(b->tex, b->arg0, b->arg1, b->arg2, b->arg3, 0xF7, 0xEF, 0xDF,
+                    (u8)(int)((500.0f - hold) / 500.0f * (alpha * 1.0f)));
+        Draw2DEnd();
+    }
+}
+
 void MenuItemActivate3(MenuItem* item) {
     if (0.0f == item->hold) {
         item->activate(1);
@@ -508,6 +538,47 @@ void MenuButtonCFire(MenuButtonC* b) {
     if (0.0f == b->hold && b->onPress != 0) {
         b->onPress(b->arg);
         FxStart(lbl_804D344C, 0, 0);
+    }
+}
+
+void TextSetStyle(int r, int g, int b, int a, int font, int flags, int c, int d, int e, int f, int g2, int h);
+void TextSetBox(int x, int y, int w, int h);
+void TextSetFlags(int a, int b);
+void TextDraw(const char* text, u32 len);
+void DebugText(const char* fmt, ...);
+float fn_800A1394(float angle);
+
+// Draws a label, fading it out over the first 500 units of its hold timer; flag 0x10000 makes it pulse.
+extern "C" void fn_802200A8(MenuLabel* label, int alpha) {
+    int flags = 4;
+    int font = 0;
+    int dy = 0;
+    int c = 0xDF;
+    float hold = label->hold;
+    int a;
+    if (hold < 500.0f) {
+        a = (500.0f - hold) / 500.0f * (alpha * label->scale);
+        if (label->flags & 2) {
+            flags |= 1;
+            dy = -0x28;
+            font = 5;
+            c = 0x15F;
+        }
+        if (label->flags & 0x10000) {
+            c += (int)(32.0f * fn_800A1394(360.0f * (lbl_804D53B8 & 0x3FF) / 1023.0f));
+        } else {
+            c -= 0x80;
+        }
+        TextSetStyle((u8)(c - 0x18), (u8)(c - 0x10), (u8)c, (u8)a, label->kind + font, flags, -1, -1,
+                     label->style, 0, 0, 0);
+        TextSetBox(label->MenuItemBase::arg0, label->MenuItemBase::arg2, label->MenuItemBase::arg1 + dy,
+                   label->arg3);
+        TextSetFlags(2, 0);
+        if (label->flags & 0x8000) {
+            TextDraw(label->text, label->arg2);
+        } else {
+            DebugText(label->text);
+        }
     }
 }
 
