@@ -260,8 +260,38 @@ extern "C" void fn_800CC2D0(int a, int c, int d, int e) {
 }
 // TODO (not drafted yet, 0x5C4 bytes at 0x800CC308)
 // fn_800CC308
-// TODO (not drafted yet, 0xB8 bytes at 0x800CC8CC)
-// fn_800CC8CC
+// An actor with its message handler at +0x30.
+struct MsgActor {
+    u8 pad00[0x30];
+    int (*msg)(int msg, void* data);  // 0x30
+    u8 pad34[4];
+    u32 id;                           // 0x38
+};
+
+// Ray-hit callback (same shape as u_80150300's fn_80153A64, without the flag check): out = hit id,
+// surface word and the hit actor's owner id (-1 when the hit has no actor); ghosts and class 2 are skipped.
+extern "C" int fn_800CC8CC(int* hit, int* out) {
+    Msg400 q;
+    MsgActor* a = (MsgActor*)hit[0];
+    int type;
+    if (a != 0) {
+        q.actor = a;
+        ((MsgActor*)q.actor)->msg(0x400, &q);
+        type = (int)(((MsgActor*)hit[0])->id >> 24);
+        if (type == 0x13 || type == 2) {
+            return 0;
+        }
+        out[0] = hit[0xE];
+        out[1] = hit[3];
+        out[2] = q.ownerId;
+        return 1;
+    } else {
+        out[0] = hit[0xE];
+        out[1] = hit[3];
+        out[2] = -1;
+        return 1;
+    }
+}
 // TODO (not drafted yet, 0x104 bytes at 0x800CC984)
 // fn_800CC984
 // TODO (not drafted yet, 0x560 bytes at 0x800CCA88)
