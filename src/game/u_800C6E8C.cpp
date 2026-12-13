@@ -367,8 +367,89 @@ extern "C" void fn_800C7910(void) {
     MineSlotsClear();
 }
 //@@end
-// TODO (not drafted yet, 0x1E4 bytes at 0x800C7930)
-// fn_800C7930
+//@@800C7930
+int ActorTypeRegister(ActorType* t);
+extern ActorType gAmmoRefillType;
+extern ActorType gClockType;
+extern ActorType gCollectionGhostType;
+extern ActorType gCollectionHostType;
+extern ActorType gDestroyableType;
+extern ActorType gEvacPointType;
+extern ActorType gGaugeExplodeType;
+extern ActorType gGhostBarrierType;
+extern ActorType gGrenadeType;
+extern ActorType gHazardType;
+extern ActorType gLaserScopeType;
+extern ActorType gLightningType;
+extern ActorType gMirrorType;
+extern ActorType gPickupType;
+extern ActorType gPossessableClockType;
+extern ActorType gRepelType;
+extern ActorType gRetinalType;
+extern ActorType gRobotArmType;
+extern ActorType gScannableType;
+extern ActorType gThermostatType;
+extern ActorType gTimedPowerupType;
+extern ActorType gWhiteOutCrateType;
+extern ActorType gWhiteOutExplodeType;
+extern ActorType lbl_8039CD28;
+extern ActorType lbl_8039E6B8;
+extern ActorType lbl_8039F498;
+extern ActorType lbl_8039F634;
+extern ActorType lbl_8039FF60;
+extern ActorType lbl_803AD370;
+extern ActorType lbl_803ADF68;
+extern ActorType lbl_803BA100;
+extern ActorType lbl_803BA164;
+extern ActorType lbl_803BA280;
+extern ActorType lbl_803BB938;
+extern ActorType lbl_803BC9F8;
+extern ActorType lbl_803BD988;
+extern ActorType lbl_803BD9B8;
+extern ActorType lbl_803C0C78;
+// Registers every world-object actor type.
+extern "C" void fn_800C7930(void)
+{
+    ActorTypeRegister(&lbl_8039CD28);
+    ActorTypeRegister(&lbl_8039E6B8);
+    ActorTypeRegister(&lbl_8039F498);
+    ActorTypeRegister(&lbl_8039F634);
+    ActorTypeRegister(&lbl_8039FF60);
+    ActorTypeRegister(&gTimedPowerupType);
+    ActorTypeRegister(&gHazardType);
+    ActorTypeRegister(&gEvacPointType);
+    ActorTypeRegister(&gRepelType);
+    ActorTypeRegister(&gPickupType);
+    ActorTypeRegister(&gLightningType);
+    ActorTypeRegister(&gGhostBarrierType);
+    ActorTypeRegister(&lbl_803ADF68);
+    ActorTypeRegister(&lbl_803BA100);
+    ActorTypeRegister(&lbl_803BA164);
+    ActorTypeRegister(&lbl_803AD370);
+    ActorTypeRegister(&lbl_803BA280);
+    ActorTypeRegister(&lbl_803BB938);
+    ActorTypeRegister(&gWhiteOutExplodeType);
+    ActorTypeRegister(&gWhiteOutCrateType);
+    ActorTypeRegister(&lbl_803BC9F8);
+    ActorTypeRegister(&lbl_803BD988);
+    ActorTypeRegister(&lbl_803BD9B8);
+    ActorTypeRegister(&gGrenadeType);
+    ActorTypeRegister(&gScannableType);
+    ActorTypeRegister(&gLaserScopeType);
+    ActorTypeRegister(&gRobotArmType);
+    ActorTypeRegister(&gThermostatType);
+    ActorTypeRegister(&gGaugeExplodeType);
+    ActorTypeRegister(&gRetinalType);
+    ActorTypeRegister(&gAmmoRefillType);
+    ActorTypeRegister(&lbl_803C0C78);
+    ActorTypeRegister(&gMirrorType);
+    ActorTypeRegister(&gCollectionGhostType);
+    ActorTypeRegister(&gCollectionHostType);
+    ActorTypeRegister(&gClockType);
+    ActorTypeRegister(&gPossessableClockType);
+    ActorTypeRegister(&gDestroyableType);
+}
+//@@end
 //@@800C7B14
 // Actor record for a type-1 handle: the first lbl_804D48E4 records are 0x130 bytes, the rest 0x168.
 extern "C" u8* fn_800C7B14(u32 h)
