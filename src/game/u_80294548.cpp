@@ -27,7 +27,8 @@ struct CarrierData {
     float unk2C;        // 0x2C
     u8 pad30[0x48 - 0x30];
     int unk48;          // 0x48
-    u8 pad4C[0x58 - 0x4C];
+    int hazard;         // 0x4C
+    u8 pad50[0x58 - 0x50];
     struct CarrierList* list;  // 0x58
 };
 
@@ -42,6 +43,9 @@ void fn_80294564(CarrierData* d);
 void fn_80298718(void* p, int a, int b, float t);
 }
 int HasCondition(void* conditions, int bit);
+void ConditionSetBit(void* cond, int bit, int value);
+void HazardSetActive(int hazard, int on);
+int ZoneClassifyDirection(void* self, Vec3* dir);
 extern "C" void* fn_8016F120(void* fx, IVec3* pos);
 extern "C" int fn_8016325C(Beh* b);
 extern void* lbl_804D382C;
@@ -85,12 +89,58 @@ float fn_80295094(void) {
 // fn_802962FC
 // TODO (not drafted yet, 0x328 bytes at 0x80296448)
 // fn_80296448
-// TODO (not drafted yet, 0x6C bytes at 0x80296770)
-// fn_80296770
-// TODO (not drafted yet, 0x98 bytes at 0x802967DC)
-// fn_802967DC
-// TODO (not drafted yet, 0x7C bytes at 0x80296874)
-// fn_80296874
+//@@80296770
+extern "C" int fn_80296770(void* p, int next) {
+    CarrierData* d;
+    if (p == 0) {
+        return 0;
+    }
+    d = (CarrierData*)((Owner*)p)->unk134;
+    d->next = next;
+    if (d->state == 0xA) {
+        HazardSetActive(d->hazard, 0);
+    } else if (d->state == 0xB) {
+        ConditionSetBit(((Owner*)p)->conditions, 5, 0);
+    }
+    return 1;
+}
+//@@end
+//@@802967DC
+extern "C" int fn_802967DC(void* p, int next) {
+    Owner* o = (Owner*)p;
+    CarrierData* d;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    ConditionSetBit(o->conditions, 0, 0);
+    o->moveDir.x = 0.0f;
+    o->moveDir.y = 0.0f;
+    o->moveDir.z = 0.0f;
+    if (d->state == 1 && next != 1) {
+        d->next = next;
+    }
+    ConditionSetBit(o->conditions, 4, 0);
+    return 1;
+}
+//@@end
+//@@80296874
+extern "C" int fn_80296874(void* p) {
+    Owner* o = (Owner*)p;
+    CarrierData* d;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    ConditionSetBit(o->conditions, 0, 0);
+    o->moveDir.x = 0.0f;
+    o->moveDir.y = 0.0f;
+    o->moveDir.z = 0.0f;
+    ConditionSetBit(o->conditions, 4, 0);
+    d->unk2C = 3000.0f;
+    return 0;
+}
+//@@end
 //@@802968F0
 extern "C" int fn_802968F0(void* p);
 int fn_802968F0(void* p) {
@@ -162,8 +212,24 @@ int fn_80296A10(void* p) {
 // fn_80296A78
 // TODO (not drafted yet, 0x10C bytes at 0x80296BB4)
 // fn_80296BB4
-// TODO (not drafted yet, 0x84 bytes at 0x80296CC0)
-// fn_80296CC0
+//@@80296CC0
+extern "C" int fn_80296CC0(void* p) {
+    CarrierData* d;
+    if (p == 0) {
+        return 0;
+    }
+    d = (CarrierData*)((Owner*)p)->unk134;
+    ZoneClassifyDirection(p, &((Owner*)p)->moveDir);
+    if (HasCondition(((Owner*)p)->conditions, 9)) {
+        return 2;
+    }
+    if (((Owner*)p)->unk26C == 0) {
+        return 0xB;
+    }
+    fn_80297CDC(p);
+    return d->state;
+}
+//@@end
 // TODO (not drafted yet, 0xB8 bytes at 0x80296D44)
 // fn_80296D44
 // TODO (not drafted yet, 0xB8 bytes at 0x80296DFC)
@@ -190,10 +256,42 @@ int fn_80296EB4(void* p) {
 // fn_8029730C
 // TODO (not drafted yet, 0x9C bytes at 0x802973E0)
 // fn_802973E0
-// TODO (not drafted yet, 0x98 bytes at 0x8029747C)
-// fn_8029747C
-// TODO (not drafted yet, 0x94 bytes at 0x80297514)
-// fn_80297514
+//@@8029747C
+extern "C" int fn_8029747C(void* p) {
+    Owner* o = (Owner*)p;
+    CarrierData* d;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    d->state = 0xB;
+    d->next = 0xC;
+    d->unk24 = 0;
+    fn_80298718(o, 0, 0, 1.0f);
+    ConditionSetBit(o->conditions, 0x2F, 0);
+    ConditionSetBit(o->conditions, 5, 1);
+    HazardSetActive(d->hazard, 1);
+    return 1;
+}
+//@@end
+//@@80297514
+extern "C" int fn_80297514(void* p) {
+    Owner* o = (Owner*)p;
+    CarrierData* d;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    d->state = 0xA;
+    d->next = 0xA;
+    d->unk24 = 0;
+    fn_80298718(o, 0, 0, 1.0f);
+    ConditionSetBit(o->conditions, 0x2E, 0);
+    ConditionSetBit(o->conditions, 0x2F, 1);
+    HazardSetActive(d->hazard, 1);
+    return 1;
+}
+//@@end
 //@@802975A8
 extern "C" int fn_802975A8(void* p);
 int fn_802975A8(void* p) {
