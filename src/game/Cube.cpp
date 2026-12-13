@@ -8,6 +8,7 @@
 #include <dolphin/os.h>
 #include <string.h>
 #include <dolphin/vi.h>
+#include <dolphin/dvd.h>
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -701,10 +702,31 @@ extern "C" void fn_80009E44(int arg, int skip) {
 // TODO (not drafted yet, 0x1AC bytes at 0x80007254): fn_80007254
 // TODO (not drafted yet, 0x21C bytes at 0x80007400): fn_80007400
 // TODO (not drafted yet, 0x200 bytes at 0x8000761C): fn_8000761C
-// TODO (not drafted yet, 0x50 bytes at 0x8000781C): DebugPrintf__FPCce
+//@@8000781C
+// Debug text output, compiled out in retail (the body is empty; only the varargs spill remains).
+void DebugPrintf(const char* fmt, ...)
+{
+}
+//@@end
 // TODO (not drafted yet, 0x354 bytes at 0x8000786C): fn_8000786C
 // TODO (not drafted yet, 0x300 bytes at 0x80007BC0): FileReadSync__FPvPvii
-// TODO (not drafted yet, 0x54 bytes at 0x80007EC0): SystemIdle__Fv
+//@@80007EC0
+extern int lbl_804D4068;
+extern "C" void fn_80008304(void);
+extern "C" void fn_80007F14(void);
+// Polls the drive while idle: runs the disc-error handler when the cover is open and no disc is in.
+void SystemIdle(void)
+{
+    int status;
+    if (lbl_804D4068 == 0) {
+        status = DVDGetDriveStatus();
+        fn_80008304();
+        if (DVDCheckDisk() && status == 2) {
+            fn_80007F14();
+        }
+    }
+}
+//@@end
 // TODO (not drafted yet, 0x3F0 bytes at 0x80007F14): fn_80007F14
 // TODO (not drafted yet, 0x48C bytes at 0x80008304): fn_80008304
 // TODO (not drafted yet, 0x158 bytes at 0x800087E8): fn_800087E8
@@ -720,7 +742,17 @@ extern "C" void fn_80009E44(int arg, int skip) {
 // TODO (not drafted yet, 0x9B8 bytes at 0x8000A028): GfxFrameSwap__Fv
 // TODO (not drafted yet, 0x240 bytes at 0x8000AA20): SystemPoll__Fv
 // TODO (not drafted yet, 0x170 bytes at 0x8000AC60): fn_8000AC60
-// TODO (not drafted yet, 0x64 bytes at 0x8000ADDC): GfxFrameEnd__Fv
+//@@8000ADDC
+int AsyncDrawWait(void);
+extern int lbl_804D40DC;
+// Waits for the asynchronous draw (adding the wait to the frame counter) and sets the copy clear colour.
+void GfxFrameEnd(void)
+{
+    GXColor c = {lbl_804D403C, lbl_804D403D, lbl_804D403E, 0};
+    lbl_804D40DC += AsyncDrawWait();
+    GXSetCopyClear(c, 0xFFFFFF);
+}
+//@@end
 // TODO (not drafted yet, 0x88 bytes at 0x8000AE6C): fn_8000AE6C
 // TODO (not drafted yet, 0xBC bytes at 0x8000AEF4): fn_8000AEF4
 // TODO (not drafted yet, 0x598 bytes at 0x8000B034): fn_8000B034
