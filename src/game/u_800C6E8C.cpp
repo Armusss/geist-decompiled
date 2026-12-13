@@ -31,12 +31,50 @@ struct TargetPoint {
     int y;  // 0x28
     int z;  // 0x2c
 };
+struct Actor;
+// Actor type descriptor (see include/game/actor.h; that header cannot be included here because this file
+// also uses the character view of Actor, float position at +0x84).
+struct ActorType {
+    int unk0;                                  // 0x00
+    const char* name;                          // 0x04
+    void* msg;                                 // 0x08
+    void (*update)(Actor* actor, float dt);    // 0x0C
+    int (*init)(Actor* actor);                 // 0x10
+    void* unk14;                               // 0x14
+    void (*destroy)(Actor* actor);             // 0x18
+    void* unk1C[5];                            // 0x1C
+};
+struct ActorDef {
+    char pad0[0x2C];
+    u32 asset;          // 0x2c
+    u32 asset2;         // 0x30
+};
+// Two views share the name (include/game/actor.h): the world-object actor (def/info/type at +0x80..+0x88)
+// and the character (float position at +0x84, conditions at +0x270).
+struct WorldView {
+    void* info;         // 0x84
+    ActorType* type;    // 0x88
+    int id;             // 0x8c
+};
 struct Actor {
-    char pad0[0x4C];
+    char pad0[0x38];
+    int handle;         // 0x38
+    char pad3C[0x4C - 0x3C];
     int unk4C;          // 0x4c
-    char pad50[0x84 - 0x50];
-    float pos[3];       // 0x84
-    char pad90[0x218 - 0x90];
+    char pad50[0x80 - 0x50];
+    ActorDef* def;      // 0x80
+    union {
+        float pos[3];   // 0x84 (character)
+        WorldView w;    // 0x84 (world object)
+    };
+    int model;          // 0x90
+    char pad94[0x9C - 0x94];
+    void* bones;        // 0x9c
+    char padA0[0xAC - 0xA0];
+    u32 flags;          // 0xac
+    char sound[0x110 - 0xB0];  // 0xb0
+    int anim;           // 0x110
+    char pad114[0x218 - 0x114];
     int unk218;         // 0x218
     int unk21C;         // 0x21c
     int targetMode;     // 0x220
@@ -92,7 +130,6 @@ extern "C" int fn_800C6F58(Actor* a)
 
 struct Mtx34;
 struct Vec3;
-struct ActorType;
 // Level object table (set by fn_800C9480 when a file of type 0xb is loaded).
 struct LevelObj {
     u32 id;             // 0x0
@@ -157,6 +194,17 @@ int ActorPlayAnim(int actor, u32 anim, int arg);
 int OwnerId(Owner* o);
 void VFree(void* p);
 void ActorRender(Actor* a);
+int ActorFn80022FD8(Actor* a);
+void ActorUnlinkOwnerObjects(Actor* a);
+int ActorInitBase(Actor* a);
+int AssetFind(u32 table, u32 key);
+extern "C" {
+void fn_80090D6C(int anim);
+void fn_800390F4(int model);
+void SoundSetStopAll(void* s);
+int fn_80049940(void);
+int fn_80212814(int handle, int a, int b, int c, int d, int e);
+}
 extern "C" {
 int SendMsg(int to, int msg, void* data);
 void fn_800B20B8(Actor* a, int b);
@@ -303,8 +351,50 @@ void ActorFn800C7B5C(Actor* a, void* out) {
     c[3] = 0xFF;
 }
 //@@end
-// TODO (not drafted yet, 0x170 bytes at 0x800C7B78)
-// fn_800C7B78
+//@@800C7B78
+// (Re)initialises an actor: releases its old model/bones/sounds, runs the type's destroy and init
+// callbacks (ActorInitBase when there is no init), then plays the spawn animation and its asset effect.
+extern "C" int fn_800C7B78(Actor* a)
+{
+    int ok;
+    int asset;
+    int effect;
+    if (a->flags & 0x01000000) {
+        return 0;
+    }
+    if (ActorFn80022FD8(a) != 0) {
+        ActorUnlinkOwnerObjects(a);
+    }
+    fn_80090D6C(a->anim);
+    if (a->model != -1) {
+        fn_800390F4(a->model);
+    }
+    if (a->bones != 0) {
+        VFree(a->bones);
+        a->bones = 0;
+    }
+    SoundSetStopAll(a->sound);
+    if (fn_80049940() != 0 && a->w.type != 0 && a->w.type->destroy != 0) {
+        a->w.type->destroy(a);
+    }
+    if (a->w.type != 0 && a->w.type->init != 0) {
+        ok = a->w.type->init(a);
+    } else {
+        ok = ActorInitBase(a);
+    }
+    if (ok == 0) {
+        ActorRender(a);
+        return 0;
+    }
+    ActorPlayAnim(a->handle, 0xD3EE4649, a->handle);
+    if (a->def != 0) {
+        asset = AssetFind(-1, a->def->asset);
+        effect = AssetFind(0xF1754BF2, a->def->asset2);
+        fn_80212814(a->handle, asset, effect, 1, 0, 0);
+    }
+    return 1;
+}
+//@@end
 // TODO (not drafted yet, 0x198 bytes at 0x800C7CE8)
 // ActorRender__FP5Actor
 // TODO (not drafted yet, 0x318 bytes at 0x800C7E80)
