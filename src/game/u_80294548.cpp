@@ -297,8 +297,40 @@ int fn_80296EB4(void* p) {
 // fn_80297068
 // TODO (not drafted yet, 0x104 bytes at 0x80297208)
 // fn_80297208
-// TODO (not drafted yet, 0xD4 bytes at 0x8029730C)
-// fn_8029730C
+//@@8029730C
+// The behaviour-state block at owner +0x130 as this file uses it.
+struct CarrierBehState {
+    u8 pad00[0x28];
+    float unk28;        // 0x28
+    u8 pad2C[0x38 - 0x2C];
+    u32 flags;          // 0x38
+};
+extern void* lbl_804D3824;
+extern "C" int fn_8029730C(void* p) {
+    CarrierData* d;
+    CarrierBehState* bs;
+    Owner* o = (Owner*)p;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    bs = (CarrierBehState*)o->state;
+    if (d->list->bytes / 8 == 0) {
+        fn_80294564(d, o);
+    }
+    d->state = 2;
+    d->next = 3;
+    if (!(bs->flags & 1)) {
+        bs->flags |= 1;
+        bs->unk28 = 0.0f;
+    }
+    fn_80298718(o, 0, 0x10, 1.0f);
+    fn_8016F120(lbl_804D3824, &o->place.pos);
+    ConditionSetBit(o->conditions, 0, 1);
+    HazardSetActive(d->hazard, 0);
+    return 1;
+}
+//@@end
 //@@802973E0
 extern "C" int fn_802973E0(void* p) {
     Owner* o = (Owner*)p;
