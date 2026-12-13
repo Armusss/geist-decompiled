@@ -233,3 +233,53 @@ extern "C" void fn_80140834(int i) {
 }
 
 extern "C" void fn_801408A8(int i, int j) { sSlotA[i][j] = 1; }
+
+struct SplineNameEntry {
+    char* name;
+    u32 group;
+    u32 hash;
+    int asset;
+};
+int SplineAssetResolve(SplineNameEntry* entries, int count, int index);
+void SplineClearNameHashes(SplineNameEntry* entries, int count);
+int AssetFind(u32 table, u32 key);
+extern "C" void fn_8000F874(int tex);  // texture acquire
+extern "C" void fn_8000F60C(int tex);  // texture release
+
+// A texture looked up by key in the asset table.
+struct HudTexture {
+    u32 key;     // 0x00
+    int handle;  // 0x04
+};
+
+extern SplineNameEntry lbl_803A4050[12];  // HUD textures by file name ("CLOCK01.tga", ...)
+extern HudTexture lbl_803A4110[22];
+
+extern "C" void fn_801408C8(void) {
+    u32 i;
+    for (i = 0; i < 22; i++) {
+        fn_8000F60C(lbl_803A4110[i].handle);
+    }
+}
+
+extern "C" void fn_80140918(void) {
+    u32 i;
+    for (i = 0; i < 22; i++) {
+        lbl_803A4110[i].handle = AssetFind(0xF2E2BEB8, lbl_803A4110[i].key);
+        fn_8000F874(lbl_803A4110[i].handle);
+    }
+}
+
+extern "C" void fn_80140984(void) {
+    u32 i;
+    for (i = 0; i < 12; i++) {
+        fn_8000F60C(SplineAssetResolve(lbl_803A4050, 12, i));
+    }
+    SplineClearNameHashes(lbl_803A4050, 12);
+}
+
+extern "C" int fn_801409EC(int index) {
+    int tex = SplineAssetResolve(lbl_803A4050, 12, index);
+    fn_8000F874(tex);
+    return tex;
+}
