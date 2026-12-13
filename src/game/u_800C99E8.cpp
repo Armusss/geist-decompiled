@@ -22,6 +22,51 @@ int fn_80084540(int to, int msg, void* data, void* result);
 void AnimUnref(int anim);
 void AnimRef(int anim);
 
+struct Owner;
+struct ZoneList;
+int OwnerId(Owner* owner);
+void TalkPlay(void* owner, int id);
+void ZoneWalkNodes(ZoneList* list, u32 (*cb)(u32, u32, float, int), int data);
+extern "C" {
+int SendMsg(int target, int msg, void* data);
+void fn_8001EAF8(void* pos, int radius, int (*fn)(), void* data, int a);
+int fn_800B26B8(void* owner);
+}
+
+// Reply to message 0x400 (as game/msg.h).
+struct Msg400 {
+    void* actor;  // 0x00
+    int ownerId;  // 0x04
+    int unk08;    // 0x08
+    int state;    // 0x0C
+    float f10;    // 0x10
+    float f14;    // 0x14
+    int flags;    // 0x18
+    int unk1C;    // 0x1C
+};
+
+// An actor seen by the movement code (only the id is read here).
+struct MoveTarget {
+    u8 pad00[0x38];
+    u32 id;  // 0x38
+};
+
+// The moving owner (only the fields read here).
+struct MoveOwner {
+    u8 pad000[0x24];
+    int pos[3];        // 0x024
+    u8 pad030[0x8];
+    int id;            // 0x038
+    u8 pad03C[0x61C];
+    u8 zones[0x10];    // 0x658: zone list
+};
+
+// A record whose integer position sits at +0x30.
+struct PosRecord {
+    u8 pad00[0x30];
+    int x, y, z;  // 0x30
+};
+
 
 class ScreenEffectBuffer {
 public:
@@ -43,12 +88,56 @@ extern "C" void fn_800CF2C0(u8* begin, u8* end);
 // fn_800C9CD4
 // TODO (not drafted yet, 0x194 bytes at 0x800C9D3C)
 // fn_800C9D3C
-// TODO (not drafted yet, 0x78 bytes at 0x800C9ED0)
-// fn_800C9ED0
-// TODO (not drafted yet, 0x78 bytes at 0x800C9F48)
-// fn_800C9F48
-// TODO (not drafted yet, 0xC0 bytes at 0x800C9FC0)
-// fn_800C9FC0
+// Plays talk line 6 when a ghost-type actor (id class 0x13) in state 1 is within 8000 units of the owner's
+// zone nodes, else line 5.
+extern "C" u32 fn_800C9F48(u32 unused, u32 node, float distSq, int data);
+extern "C" int fn_800C9ED0(MoveOwner* o) {
+    int found = 0;
+    ZoneWalkNodes((ZoneList*)o->zones, fn_800C9F48, (int)&found);
+    if (found != 0) {
+        TalkPlay((void*)OwnerId((Owner*)o), 6);
+    } else {
+        TalkPlay((void*)OwnerId((Owner*)o), 5);
+    }
+    return 1;
+}
+extern "C" u32 fn_800C9F48(u32 unused, u32 node, float distSq, int data) {
+    Msg400 q;
+    if ((int)(((MoveTarget*)node)->id >> 24) == 0x13 && distSq < 6.4e7f &&
+        SendMsg(((MoveTarget*)node)->id, 0x400, &q) != 0 && q.state == 1) {
+        *(int*)data = 1;
+        return 1;
+    }
+    return 1;
+}
+// Counts nearby actors (fn_800CA080 per actor in range) and plays talk line 0-3 by result and slot mode.
+struct NearCount {
+    MoveOwner* self;  // 0x00
+    int arg;          // 0x04
+    int count;        // 0x08
+};
+extern "C" int fn_800CA080();
+extern "C" int fn_800C9FC0(MoveOwner* self, int arg, float radius) {
+    NearCount ctx;
+    int mode;
+    ctx.self = self;
+    ctx.arg = arg;
+    ctx.count = 0;
+    fn_8001EAF8(self->pos, (int)radius, fn_800CA080, &ctx, 0);
+    mode = fn_800B26B8(self);
+    if (ctx.count > 0) {
+        if (mode == 3) {
+            TalkPlay((void*)self->id, 3);
+        } else {
+            TalkPlay((void*)self->id, 1);
+        }
+    } else if (mode == 3) {
+        TalkPlay((void*)self->id, 2);
+    } else {
+        TalkPlay((void*)self->id, 0);
+    }
+    return ctx.count;
+}
 // TODO (not drafted yet, 0x130 bytes at 0x800CA080)
 // fn_800CA080
 // TODO (not drafted yet, 0x998 bytes at 0x800CA1B0)
@@ -69,8 +158,10 @@ extern "C" void fn_800CF2C0(u8* begin, u8* end);
 // fn_800CC0F0
 // TODO (not drafted yet, 0xB4 bytes at 0x800CC21C)
 // fn_800CC21C
-// TODO (not drafted yet, 0x38 bytes at 0x800CC2D0)
-// fn_800CC2D0
+extern "C" void fn_800CC308(int a, int b, int c, int d, int e);
+extern "C" void fn_800CC2D0(int a, int c, int d, int e) {
+    fn_800CC308(a, 0, c, d, e);
+}
 // TODO (not drafted yet, 0x5C4 bytes at 0x800CC308)
 // fn_800CC308
 // TODO (not drafted yet, 0xB8 bytes at 0x800CC8CC)
@@ -81,8 +172,13 @@ extern "C" void fn_800CF2C0(u8* begin, u8* end);
 // fn_800CCA88
 // TODO (not drafted yet, 0x5D0 bytes at 0x800CCFE8)
 // fn_800CCFE8
-// TODO (not drafted yet, 0x20 bytes at 0x800CD5B8)
-// fn_800CD5B8
+// Copies the actor's integer position (+0x30) out.
+extern "C" int fn_800CD5B8(PosRecord* t, int* out) {
+    out[0] = t->x;
+    out[1] = t->y;
+    out[2] = t->z;
+    return 1;
+}
 // TODO (not drafted yet, 0x608 bytes at 0x800CD5D8)
 // fn_800CD5D8
 // TODO (not drafted yet, 0x130 bytes at 0x800CDBE0)
