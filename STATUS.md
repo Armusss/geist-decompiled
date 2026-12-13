@@ -569,6 +569,29 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     and fn_800C9C68/fn_800C9B68 the list alloc/free: need the two Buffer-derived classes + placeholder renames.
   - Script: fn_80085A94 (empty) written, matches (9 -> 10/37).
   - Not reached: u_800C6E8C, u_802154B0, u_80294548, Msx, CubeTev, u_8009DE94, Cube.
+- 2026-12-13 opus-1 (p18, small functions first): u_800C6E8C 8 -> 23/34, u_802154B0 58 -> 69/100, u_80294548 36 -> 52/70.
+  - u_800C6E8C: the file uses both Actor views (character: float pos +0x84, conditions +0x270; world object:
+    def/info/type +0x80..+0x88), so its local Actor has a union at +0x84 (`WorldView w`). Blocked (in blocked.txt):
+    fn_800C7178 (50) and fn_800C702C (75, the 4-hash lookup written as an if chain; an inline loop with `return i`
+    gives retail's lwzu chain but swaps the registers): retail tests the actor in r3 and copies it to r31 only after
+    the null check (`cmplwi r3,0 ... mr r31,r3`), i.e. the same late-copy shape in both; `if (a != 0) {...}`, int
+    reply, an inline body helper all tried. fn_800C81DC (two copies' worth of diffs): only `li r3,0x800/0x803;
+    mr r29,r3` for the mode word; ternary, if form, inline helper, 2000 declaration orders tried. ActorCollide__Fv
+    takes (int, void**) in retail (r3/r4 used, passed to fn_800C94E4), so its mangled name is wrong: Lead decision
+    (rename needed before it can be written). STATUS item "re-test GC/2.0 once more is drafted" still open.
+  - u_802154B0: fn_8021F8C4 / fn_8021FBCC matched through a NEW 2-use inline `MenuItemDrawTex(MenuTexItem*, alpha,
+    scale)` (evidence: fn_8021F8C4 repeats the `hold < 500.0f` test right after its own one, and both multiply by a
+    1.0f loaded from .sdata2, which a literal folds away; fn_802200A8 has the same shape with the label's scale).
+    New base `MenuTexItem : MenuItem { int tex; }` for MenuButtonE/F (no mangled-name change). fn_802200A8 (21):
+    label r26/alpha r27 swapped + call-arg scheduling; 720 declaration orders, no-hold-local form tried; permone
+    setup failed for this unit. MenuLabelInit / MenuConfirmPageInit: `""` literals are at lbl_80349958+0x86 in
+    retail (string pool/data issue), not touched. MenuEnter (4): `table[++sel] = page` tried, no change.
+  - u_80294548: Owner-based state functions match with a local `Owner* o = (Owner*)p;` declared AFTER the other
+    locals when the condition block is passed 2+ times (else the `+0x270` address is CSE'd), and the plain
+    `((Owner*)p)->` form when it is passed once (fn_80296CC0). fn_80294564 takes (CarrierData*, void* owner)
+    (retail passes r4 = owner; its body reads r4). owner.h: Vec3 moveDir at +0x240 and trail at +0x5F0 (layout
+    unchanged). fn_80297BF4 inlines the earlier fn_80297AFC. fn_80298718's 3rd argument is 0x10 in fn_80297B54 /
+    fn_8029730C, 0 elsewhere (m2c showed leftover r5/r6 values as args).
 
 ## 6. Archive
 

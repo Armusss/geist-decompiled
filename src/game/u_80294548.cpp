@@ -19,16 +19,31 @@
 struct CarrierData {
     int state;          // 0x00: current state (index into the 0x18-byte state table 0x803C2CE0)
     int next;           // 0x04: state to return to
-    u8 pad08[0x1C - 0x08];
+    u8 pad08[0x14 - 0x08];
+    int sound;          // 0x14
+    u8 pad18[0x1C - 0x18];
     Owner* owner;       // 0x1C
     int unk20;          // 0x20
     int unk24;          // 0x24
     u8 pad28[0x2C - 0x28];
     float unk2C;        // 0x2C
-    u8 pad30[0x48 - 0x30];
+    u8 pad30[0x38 - 0x30];
+    float unk38;        // 0x38
+    u8 pad3C[0x48 - 0x3C];
     int unk48;          // 0x48
-    u8 pad4C[0x58 - 0x4C];
+    int hazard;         // 0x4C
+    u8 pad50[0x58 - 0x50];
     struct CarrierList* list;  // 0x58
+};
+
+// The behaviour-state block at owner +0x130 as this file uses it.
+struct CarrierBehState {
+    u8 pad00[0x28];
+    float unk28;        // 0x28
+    u8 pad2C[0x30 - 0x2C];
+    int unk30;          // 0x30
+    u8 pad34[0x38 - 0x34];
+    u32 flags;          // 0x38
 };
 
 struct CarrierList {
@@ -38,10 +53,17 @@ struct CarrierList {
 
 extern "C" {
 int fn_80297CDC(void* p);
-void fn_80294564(CarrierData* d);
+void fn_80294564(CarrierData* d, void* p);
 void fn_80298718(void* p, int a, int b, float t);
 }
 int HasCondition(void* conditions, int bit);
+void ConditionSetBit(void* cond, int bit, int value);
+void HazardSetActive(int hazard, int on);
+int ZoneClassifyDirection(void* self, Vec3* dir);
+struct ExtraHolder;
+void ExtraTrailAttach(ExtraHolder* h);
+extern "C" int fn_80212730(int handle);
+extern void* lbl_804D3828;
 extern "C" void* fn_8016F120(void* fx, IVec3* pos);
 extern "C" int fn_8016325C(Beh* b);
 extern void* lbl_804D382C;
@@ -85,12 +107,58 @@ float fn_80295094(void) {
 // fn_802962FC
 // TODO (not drafted yet, 0x328 bytes at 0x80296448)
 // fn_80296448
-// TODO (not drafted yet, 0x6C bytes at 0x80296770)
-// fn_80296770
-// TODO (not drafted yet, 0x98 bytes at 0x802967DC)
-// fn_802967DC
-// TODO (not drafted yet, 0x7C bytes at 0x80296874)
-// fn_80296874
+//@@80296770
+extern "C" int fn_80296770(void* p, int next) {
+    CarrierData* d;
+    if (p == 0) {
+        return 0;
+    }
+    d = (CarrierData*)((Owner*)p)->unk134;
+    d->next = next;
+    if (d->state == 0xA) {
+        HazardSetActive(d->hazard, 0);
+    } else if (d->state == 0xB) {
+        ConditionSetBit(((Owner*)p)->conditions, 5, 0);
+    }
+    return 1;
+}
+//@@end
+//@@802967DC
+extern "C" int fn_802967DC(void* p, int next) {
+    Owner* o = (Owner*)p;
+    CarrierData* d;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    ConditionSetBit(o->conditions, 0, 0);
+    o->moveDir.x = 0.0f;
+    o->moveDir.y = 0.0f;
+    o->moveDir.z = 0.0f;
+    if (d->state == 1 && next != 1) {
+        d->next = next;
+    }
+    ConditionSetBit(o->conditions, 4, 0);
+    return 1;
+}
+//@@end
+//@@80296874
+extern "C" int fn_80296874(void* p) {
+    Owner* o = (Owner*)p;
+    CarrierData* d;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    ConditionSetBit(o->conditions, 0, 0);
+    o->moveDir.x = 0.0f;
+    o->moveDir.y = 0.0f;
+    o->moveDir.z = 0.0f;
+    ConditionSetBit(o->conditions, 4, 0);
+    d->unk2C = 3000.0f;
+    return 0;
+}
+//@@end
 //@@802968F0
 extern "C" int fn_802968F0(void* p);
 int fn_802968F0(void* p) {
@@ -116,14 +184,13 @@ int fn_80296914(void* p) {
 //@@80296954
 extern "C" int fn_80296954(void* p);
 int fn_80296954(void* p) {
-    Owner* o = (Owner*)p;
     CarrierData* d;
-    if (o == 0) {
+    if (p == 0) {
         return 0;
     }
-    d = (CarrierData*)o->unk134;
+    d = (CarrierData*)((Owner*)p)->unk134;
     if (d->list->bytes / 8 == 0) {
-        fn_80294564(d);
+        fn_80294564(d, p);
     }
     return d->state;
 }
@@ -158,16 +225,145 @@ int fn_80296A10(void* p) {
     return d->state;
 }
 //@@end
-// TODO (not drafted yet, 0x13C bytes at 0x80296A78)
-// fn_80296A78
-// TODO (not drafted yet, 0x10C bytes at 0x80296BB4)
-// fn_80296BB4
-// TODO (not drafted yet, 0x84 bytes at 0x80296CC0)
-// fn_80296CC0
-// TODO (not drafted yet, 0xB8 bytes at 0x80296D44)
-// fn_80296D44
-// TODO (not drafted yet, 0xB8 bytes at 0x80296DFC)
-// fn_80296DFC
+//@@80296A78
+extern "C" int fn_80162610(Owner* o, Beh* b, u32 key);
+extern "C" int fn_80296A78(void* p) {
+    CarrierData* d;
+    Owner* carried;
+    CarrierBehState* bs;
+    int dir;
+    Owner* o = (Owner*)p;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    carried = d->owner;
+    dir = ZoneClassifyDirection(o, &o->moveDir);
+    bs = (CarrierBehState*)o->state;
+    if (HasCondition(o->conditions, 9)) {
+        return 2;
+    }
+    if (HasCondition(o->conditions, 4) && d->unk38 <= 0.0f) {
+        return 1;
+    }
+    if (bs->unk30 != 2) {
+        return dir + 0xD;
+    }
+    if (o->unk288 == 0) {
+        return 0x11;
+    }
+    if (d->unk24 != dir) {
+        return dir + 0x12;
+    }
+    if (fn_8016325C(&carried->beh) == 0) {
+        return dir + 0xD;
+    }
+    if ((fn_8016325C(&carried->beh) == 6 || fn_8016325C(&carried->beh) == 7) &&
+        fn_80162610(carried, &carried->beh, 0x968CBE3D) != 0) {
+        return dir + 0xD;
+    }
+    fn_80297CDC(o);
+    return d->state;
+}
+//@@end
+//@@80296BB4
+extern "C" int fn_80296BB4(void* p) {
+    CarrierData* d;
+    Owner* carried;
+    CarrierBehState* bs;
+    int dir;
+    Owner* o = (Owner*)p;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    carried = d->owner;
+    dir = ZoneClassifyDirection(o, &o->moveDir);
+    bs = (CarrierBehState*)o->state;
+    if (HasCondition(o->conditions, 9)) {
+        return 2;
+    }
+    if (HasCondition(o->conditions, 4) && d->unk38 <= 0.0f) {
+        return 1;
+    }
+    if (bs->unk30 != 2) {
+        return 0xC;
+    }
+    if (o->unk288 != 0) {
+        return dir + 0x12;
+    }
+    if (fn_8016325C(&carried->beh) == 0) {
+        return 0xC;
+    }
+    if (fn_8016325C(&carried->beh) == 6 || fn_8016325C(&carried->beh) == 7) {
+        return 0xC;
+    }
+    fn_80297CDC(o);
+    return d->state;
+}
+//@@end
+//@@80296CC0
+extern "C" int fn_80296CC0(void* p) {
+    CarrierData* d;
+    if (p == 0) {
+        return 0;
+    }
+    d = (CarrierData*)((Owner*)p)->unk134;
+    ZoneClassifyDirection(p, &((Owner*)p)->moveDir);
+    if (HasCondition(((Owner*)p)->conditions, 9)) {
+        return 2;
+    }
+    if (((Owner*)p)->unk26C == 0) {
+        return 0xB;
+    }
+    fn_80297CDC(p);
+    return d->state;
+}
+//@@end
+//@@80296D44
+extern "C" int fn_80296D44(void* p) {
+    CarrierData* d;
+    Owner* o = (Owner*)p;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    ZoneClassifyDirection(o, &o->moveDir);
+    if (HasCondition(o->conditions, 9)) {
+        return 2;
+    }
+    if (HasCondition(o->conditions, 4) && d->unk38 <= 0.0f) {
+        return 1;
+    }
+    if (fn_8016325C(&o->beh) == 0) {
+        return 0xC;
+    }
+    fn_80297CDC(o);
+    return d->state;
+}
+//@@end
+//@@80296DFC
+extern "C" int fn_80296DFC(void* p) {
+    CarrierData* d;
+    Owner* o = (Owner*)p;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    ZoneClassifyDirection(o, &o->moveDir);
+    if (HasCondition(o->conditions, 9)) {
+        return 2;
+    }
+    if (HasCondition(o->conditions, 4) && d->unk38 <= 0.0f) {
+        return 1;
+    }
+    if (fn_8016325C(&o->beh) == 0) {
+        return 7;
+    }
+    fn_80297CDC(o);
+    return d->state;
+}
+//@@end
 //@@80296EB4
 extern "C" int fn_80296EB4(void* p);
 int fn_80296EB4(void* p) {
@@ -184,16 +380,125 @@ int fn_80296EB4(void* p) {
 // fn_80296EF4
 // TODO (not drafted yet, 0x1A0 bytes at 0x80297068)
 // fn_80297068
-// TODO (not drafted yet, 0x104 bytes at 0x80297208)
-// fn_80297208
-// TODO (not drafted yet, 0xD4 bytes at 0x8029730C)
-// fn_8029730C
-// TODO (not drafted yet, 0x9C bytes at 0x802973E0)
-// fn_802973E0
-// TODO (not drafted yet, 0x98 bytes at 0x8029747C)
-// fn_8029747C
-// TODO (not drafted yet, 0x94 bytes at 0x80297514)
-// fn_80297514
+//@@80297208
+void RangeResetFields(void* p);
+extern "C" void fn_8016EEF4(int sound);
+int ActorPlayAnim(int actor, u32 anim, int arg);
+extern "C" int fn_80297208(void* p) {
+    CarrierData* d;
+    CarrierBehState* bs;
+    Owner* o = (Owner*)p;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    bs = (CarrierBehState*)o->state;
+    if (d->list->bytes / 8 == 0) {
+        fn_80294564(d, o);
+    }
+    fn_80294564(d, o);
+    o->unk10C = (void*)RangeResetFields;
+    d->state = 3;
+    d->next = 3;
+    d->unk2C = 3000.0f;
+    if (!(bs->flags & 1)) {
+        bs->flags |= 1;
+        bs->unk28 = 0.0f;
+    }
+    if (d->sound != -1) {
+        fn_8016EEF4(d->sound);
+        d->sound = -1;
+    }
+    if (HasCondition(o->conditions, 0xA) == 0) {
+        ConditionSetBit(o->conditions, 0xA, 1);
+        ActorPlayAnim(o->id, 0xDC04E3D5, o->id);
+    }
+    return 1;
+}
+//@@end
+//@@8029730C
+extern void* lbl_804D3824;
+extern "C" int fn_8029730C(void* p) {
+    CarrierData* d;
+    CarrierBehState* bs;
+    Owner* o = (Owner*)p;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    bs = (CarrierBehState*)o->state;
+    if (d->list->bytes / 8 == 0) {
+        fn_80294564(d, o);
+    }
+    d->state = 2;
+    d->next = 3;
+    if (!(bs->flags & 1)) {
+        bs->flags |= 1;
+        bs->unk28 = 0.0f;
+    }
+    fn_80298718(o, 0, 0x10, 1.0f);
+    fn_8016F120(lbl_804D3824, &o->place.pos);
+    ConditionSetBit(o->conditions, 0, 1);
+    HazardSetActive(d->hazard, 0);
+    return 1;
+}
+//@@end
+//@@802973E0
+extern "C" int fn_802973E0(void* p) {
+    Owner* o = (Owner*)p;
+    CarrierData* d;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    if (d->state != 1) {
+        d->next = d->state;
+    }
+    d->state = 1;
+    d->unk38 = 2000.0f;
+    fn_80298718(o, 0, 0, 1.0f);
+    fn_8016F120(lbl_804D3828, &o->place.pos);
+    ConditionSetBit(o->conditions, 4, 0);
+    ConditionSetBit(o->conditions, 0, 1);
+    return 1;
+}
+//@@end
+//@@8029747C
+extern "C" int fn_8029747C(void* p) {
+    Owner* o = (Owner*)p;
+    CarrierData* d;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    d->state = 0xB;
+    d->next = 0xC;
+    d->unk24 = 0;
+    fn_80298718(o, 0, 0, 1.0f);
+    ConditionSetBit(o->conditions, 0x2F, 0);
+    ConditionSetBit(o->conditions, 5, 1);
+    HazardSetActive(d->hazard, 1);
+    return 1;
+}
+//@@end
+//@@80297514
+extern "C" int fn_80297514(void* p) {
+    Owner* o = (Owner*)p;
+    CarrierData* d;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    d->state = 0xA;
+    d->next = 0xA;
+    d->unk24 = 0;
+    fn_80298718(o, 0, 0, 1.0f);
+    ConditionSetBit(o->conditions, 0x2E, 0);
+    ConditionSetBit(o->conditions, 0x2F, 1);
+    HazardSetActive(d->hazard, 1);
+    return 1;
+}
+//@@end
 //@@802975A8
 extern "C" int fn_802975A8(void* p);
 int fn_802975A8(void* p) {
@@ -430,10 +735,65 @@ int fn_80297AFC(void* p) {
     return 1;
 }
 //@@end
-// TODO (not drafted yet, 0xA0 bytes at 0x80297B54)
-// fn_80297B54
-// TODO (not drafted yet, 0xE8 bytes at 0x80297BF4)
-// fn_80297BF4
+//@@80297B54
+extern "C" int fn_80297B54(void* p) {
+    Owner* o = (Owner*)p;
+    CarrierData* d;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    d->state = 4;
+    d->next = 0xC;
+    d->unk20 = 0;
+    if (o->trail == 0 || fn_80212730(o->id) != -1) {
+        fn_80298718(o, 0, 0x10, 1.0f);
+    } else {
+        ExtraTrailAttach((ExtraHolder*)o->trail);
+        ConditionSetBit(o->conditions, 9, 1);
+    }
+    return 1;
+}
+//@@end
+//@@80297BF4
+// Type data at owner +0xC4 (animation bank and set).
+struct CarrierInfo {
+    u8 pad00[0x14];
+    int bank;           // 0x14
+    u8 pad18[0x1C - 0x18];
+    int set;            // 0x1C
+};
+// One 0x18-byte entry of the state table: the first word is the state's animation name.
+struct CarrierStateDef {
+    int anim;
+    u8 pad04[0x14];
+};
+extern CarrierStateDef lbl_803C2CE0[];
+extern void* lbl_804D381C;
+extern "C" int rand(void);
+int AnimBankGetSetCount(int bank, int set, int anim);
+// State 0: plays a random animation of the state's set; with none, falls through to state 12.
+extern "C" int fn_80297BF4(void* p) {
+    CarrierData* d;
+    CarrierInfo* info;
+    int n;
+    if (p == 0) {
+        return 0;
+    }
+    d = (CarrierData*)((Owner*)p)->unk134;
+    d->state = 0;
+    d->next = 12;
+    info = (CarrierInfo*)((Owner*)p)->info;
+    n = AnimBankGetSetCount(info->bank, info->set, lbl_803C2CE0[d->state].anim);
+    fn_8016F120(lbl_804D381C, &((Owner*)p)->place.pos);
+    if (n > 0) {
+        fn_80298718(p, rand() % n, 0, 1.0f);
+    } else {
+        fn_80297AFC(p);
+    }
+    return 1;
+}
+//@@end
 // TODO (not drafted yet, 0x874 bytes at 0x80297CDC)
 // fn_80297CDC
 // TODO (not drafted yet, 0x1C8 bytes at 0x80298550)

@@ -52,7 +52,8 @@ struct MenuButtonA : MenuItem {
     int arg;              // 0x24
 };
 struct MenuButtonB : MenuItem {
-    u8 unk20[8];
+    int sprite;           // 0x20
+    u8 unk24[4];
     void (*onPress)(int); // 0x28
     int arg;              // 0x2c
 };
@@ -67,14 +68,21 @@ struct MenuButtonD : MenuItem {
     int unk48;
     int arg;                   // 0x4c
 };
-struct MenuButtonE : MenuItem {
-    u8 unk20[0xc];
-    int arg;                   // 0x2c
-    u8 unk30[0x38];
-    void (*onPress)(int, int); // 0x68
+// Items drawn as one texture (E and F buttons): the texture handle follows the common head.
+struct MenuTexItem : MenuItem {
+    int tex;                   // 0x20
 };
-struct MenuButtonF : MenuItem {
-    u8 unk20[0x10];
+struct MenuButtonE : MenuTexItem {
+    u8 unk24[0x8];
+    int arg;                   // 0x2c
+    int sprites[12];           // 0x30
+    int spriteCount;           // 0x60
+    u8 unk64[4];
+    void (*onPress)(int, int); // 0x68
+    int (*select)(int arg);    // 0x6c
+};
+struct MenuButtonF : MenuTexItem {
+    u8 unk24[0xc];
     int arg;                   // 0x30
     u8 unk34[0x3c];
     void (*onPress)(int, int); // 0x70
@@ -311,6 +319,18 @@ void MenuItemTick(float dt, MenuItem* item) {
 void MenuNop2() {
 }
 
+extern "C" void fn_80220A6C() {
+}
+
+extern "C" void fn_80220A70() {
+}
+
+extern "C" void fn_80220A74() {
+}
+
+extern "C" void fn_80220A78() {
+}
+
 void MenuItemRelease(MenuItem* item) {
     item->flags &= ~0x10000;
     item->hold = item->hold0;
@@ -425,10 +445,83 @@ void MenuItemActivate(MenuItem* item) {
     }
 }
 
+// Show / hide the sprites of an E button.
+extern "C" void fn_8021F804(MenuButtonE* b) {
+    int i;
+    for (i = 0; i < b->spriteCount; i++) {
+        fn_8000F60C(b->sprites[i]);
+    }
+}
+
+extern "C" void fn_8021F864(MenuButtonE* b) {
+    int i;
+    for (i = 0; i < b->spriteCount; i++) {
+        fn_8000F874(b->sprites[i]);
+    }
+}
+
 void MenuItemActivate2(MenuItem* item) {
     if (0.0f == item->hold) {
         item->activate(1);
     }
+}
+
+void GfxSetVtxDesc(int v);
+void GfxSetMaterial(void* m);
+void CubeTevOneStageTextured();
+extern "C" void fn_80008D10();
+void GfxSetCullMode(int mode);
+void Draw2DBegin();
+void Draw2DEnd();
+void DrawTexQuad(int tex, float x, float y, float w, float h, u8 r, u8 g, u8 b, u8 a);
+
+// Evidence for this helper: fn_8021F8C4 repeats the `hold < 500.0f` test right after its own one, and both
+// callers multiply the alpha by a 1.0f loaded from .sdata2 (a literal 1.0f would be folded away; fn_802200A8
+// has the same shape with the label's scale field).
+inline void MenuItemDrawTex(MenuTexItem* item, int alpha, float scale) {
+    float hold = item->hold;
+    if (hold < 500.0f) {
+        GfxSetVtxDesc(2);
+        GfxSetMaterial(0);
+        CubeTevOneStageTextured();
+        fn_80008D10();
+        GXSetAlphaUpdate(1);
+        GXSetColorUpdate(1);
+        GXSetZMode(0, GX_LEQUAL, 0);
+        GfxSetCullMode(0);
+        fn_801D8A68(8);
+        Draw2DBegin();
+        DrawTexQuad(item->tex, item->arg0, item->arg1, item->arg2, item->arg3, 0xF7, 0xEF, 0xDF,
+                    (int)((500.0f - hold) / 500.0f * (alpha * scale)));
+        Draw2DEnd();
+    }
+}
+
+// Draws an E button: picks the sprite from the selector callback (-3 when none), then draws it.
+extern "C" void fn_8021F8C4(MenuButtonE* b, int alpha) {
+    int i;
+    if (b->hold < 500.0f) {
+        i = -1;
+        if (b->select != 0) {
+            i = b->select(b->arg);
+            if (i < 0) {
+                i = -1;
+            } else if (i > b->spriteCount - 1) {
+                i = -1;
+            }
+        }
+        if (i > -1) {
+            b->tex = b->sprites[i];
+        } else {
+            b->tex = -3;
+        }
+        MenuItemDrawTex(b, alpha, 1.0f);
+    }
+}
+
+// Draws an F button's texture, fading it out over the first 500 units of its hold timer.
+extern "C" void fn_8021FBCC(MenuButtonF* b, int alpha) {
+    MenuItemDrawTex(b, alpha, 1.0f);
 }
 
 void MenuItemActivate3(MenuItem* item) {
@@ -458,6 +551,15 @@ void MenuButtonFFire(MenuButtonF* b, int arg) {
     }
 }
 
+// Show / hide the sprite of a B button.
+extern "C" void fn_8021FB30(MenuButtonB* b) {
+    fn_8000F60C(b->sprite);
+}
+
+extern "C" void fn_8021FB54(MenuButtonB* b) {
+    fn_8000F874(b->sprite);
+}
+
 void MenuButtonBFire(MenuButtonB* b) {
     if (0.0f == b->hold && b->onPress != 0) {
         b->onPress(b->arg);
@@ -469,6 +571,47 @@ void MenuButtonCFire(MenuButtonC* b) {
     if (0.0f == b->hold && b->onPress != 0) {
         b->onPress(b->arg);
         FxStart(lbl_804D344C, 0, 0);
+    }
+}
+
+void TextSetStyle(int r, int g, int b, int a, int font, int flags, int c, int d, int e, int f, int g2, int h);
+void TextSetBox(int x, int y, int w, int h);
+void TextSetFlags(int a, int b);
+void TextDraw(const char* text, u32 len);
+void DebugText(const char* fmt, ...);
+float fn_800A1394(float angle);
+
+// Draws a label, fading it out over the first 500 units of its hold timer; flag 0x10000 makes it pulse.
+extern "C" void fn_802200A8(MenuLabel* label, int alpha) {
+    int flags = 4;
+    int font = 0;
+    int dy = 0;
+    int c = 0xDF;
+    float hold = label->hold;
+    int a;
+    if (hold < 500.0f) {
+        a = (500.0f - hold) / 500.0f * (alpha * label->scale);
+        if (label->flags & 2) {
+            flags |= 1;
+            dy = -0x28;
+            font = 5;
+            c = 0x15F;
+        }
+        if (label->flags & 0x10000) {
+            c += (int)(32.0f * fn_800A1394(360.0f * (lbl_804D53B8 & 0x3FF) / 1023.0f));
+        } else {
+            c -= 0x80;
+        }
+        TextSetStyle((u8)(c - 0x18), (u8)(c - 0x10), (u8)c, (u8)a, label->kind + font, flags, -1, -1,
+                     label->style, 0, 0, 0);
+        TextSetBox(label->MenuItemBase::arg0, label->MenuItemBase::arg2, label->MenuItemBase::arg1 + dy,
+                   label->arg3);
+        TextSetFlags(2, 0);
+        if (label->flags & 0x8000) {
+            TextDraw(label->text, label->arg2);
+        } else {
+            DebugText(label->text);
+        }
     }
 }
 
@@ -654,6 +797,46 @@ void MenuGotoScreen(const char* name) {
     MenuNameMsg msg;
     MenuPage* page;
     MenuPage* armed;
+    msg.name = name;
+    if (name == lbl_804D3458) {
+        fn_80142E88();
+    }
+    SendMsg(0x38000000, 0x5600, &msg);
+    if (lbl_804D345C != -1) {
+        lbl_804D53D4 = 1;
+        page = lbl_8049EE58[lbl_804D345C];
+        if (page->unkb4 != 0) {
+            MenuPageClear(page);
+        }
+        armed = lbl_8049EE58[lbl_804D345C];
+        armed->callback = (void*)fn_8021DC40;
+        armed->unka0 = 0;
+        if (armed->state != 1) {
+            armed->timer = 500;
+        }
+        armed->state = 3;
+    }
+}
+
+void LevelLoadNames(const char* path, int* drive, char* dir, char* name, char* ext);
+
+// The 0x5600 screen request as sent by fn_8021A15C (16 bytes on its stack).
+struct MenuLevelMsg {
+    int unk0;
+    const char* name;
+    u8 unk8[8];
+};
+
+// MenuGotoLevelScreen: ask the front end for the screen named after the current level file.
+extern "C" void fn_8021A15C() {
+    int drive;
+    MenuLevelMsg msg;
+    char dir[0x100];
+    char name[0x100];
+    char ext[0x100];
+    MenuPage* page;
+    MenuPage* armed;
+    LevelLoadNames((const char*)fn_802A1FA0(), &drive, dir, name, ext);
     msg.name = name;
     if (name == lbl_804D3458) {
         fn_80142E88();
