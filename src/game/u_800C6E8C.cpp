@@ -32,7 +32,9 @@ struct TargetPoint {
     int z;  // 0x2c
 };
 struct Actor {
-    char pad0[0x84];
+    char pad0[0x4C];
+    int unk4C;          // 0x4c
+    char pad50[0x84 - 0x50];
     float pos[3];       // 0x84
     char pad90[0x218 - 0x90];
     int unk218;         // 0x218
@@ -46,6 +48,10 @@ struct Actor {
     };
     int unk238;         // 0x238
     int unk23C;         // 0x23c
+    char pad240[0x270 - 0x240];
+    int memFlags;       // 0x270 (MemFlagIsSet bits)
+    char pad274[0x5F8 - 0x274];
+    u32* unk5F8;        // 0x5f8
 };
 
 
@@ -85,6 +91,58 @@ extern "C" int fn_800C6F58(Actor* a)
 }
 
 struct Mtx34;
+struct Vec3;
+struct ActorType;
+// Level object table (set by fn_800C9480 when a file of type 0xb is loaded).
+struct LevelObj {
+    u32 id;             // 0x0
+    char pad4[0xEC - 0x4];
+};
+struct LevelFile {
+    int type;           // 0x0
+    char pad4[0x10 - 0x4];
+    int objCount;       // 0x10
+    int count14;        // 0x14
+    LevelObj* objs;     // 0x18
+    void* data1C;       // 0x1c
+};
+// Camera-follow slots: a matrix block with a handle and the followed actor.
+struct CamSlot {
+    char mtx[0x60];
+    int handle;         // 0x60
+    Actor* actor;       // 0x64
+};
+struct ActorState {
+    int unk0[4];
+    int unk10;          // 0x10
+    int unk14;          // 0x14
+    int unk18;          // 0x18
+};
+extern "C" {
+void FileFlushBuffer(void* dst, u32 size);
+void fn_80026680(int msg, void* handler, int arg);
+void fn_800C6664(int handle);
+void fn_800C6834(int handle);
+int fn_800C6AE8(void* slot, void* fn, int a, int b);
+int fn_800C94E4(int a, int b, void** c, int d);
+void fn_800C9D3C(void* a);
+void fn_800C7910(void);
+void fn_800C9944(Mtx34* m);
+void fn_800C9480(int msg, struct LevelFile* f, u32 size);
+}
+int BitsetCount(u32* bits, int a, int b);
+int MemFlagIsSet(void* flags, int bit);
+void DeferAdd(int priority, Vec3* pos, void (*draw)(void*), void* arg);
+extern ActorType* lbl_80451000[64];
+extern CamSlot lbl_80451100[16];
+extern ActorState lbl_8039B780;
+extern LevelFile* lbl_804D48D0;
+extern u8* lbl_804D48D4;
+extern int lbl_804D48D8;
+extern u8* lbl_804D48DC;
+extern u32* lbl_804D48E0;
+extern int lbl_804D48E4;
+extern int lbl_804D48E8;
 void MineSlotsFree();
 void MineSlotsClear();
 void ActorGetMatrix(Mtx34* m, Actor* a);
@@ -112,8 +170,20 @@ extern "C" void fn_800C7910(void) {
 //@@end
 // TODO (not drafted yet, 0x1E4 bytes at 0x800C7930)
 // fn_800C7930
-// TODO (not drafted yet, 0x48 bytes at 0x800C7B14)
-// fn_800C7B14
+//@@800C7B14
+// Actor record for a type-1 handle: the first lbl_804D48E4 records are 0x130 bytes, the rest 0x168.
+extern "C" u8* fn_800C7B14(u32 h)
+{
+    int i = h & 0xFFFFFF;
+    if ((int)(h >> 24) == 1) {
+        if (i < lbl_804D48E4) {
+            return lbl_804D48D4 + i * 0x130;
+        }
+        return lbl_804D48DC + (i - lbl_804D48E4) * 0x168;
+    }
+    return 0;
+}
+//@@end
 //@@800C7B5C
 // Default colour callback: opaque black.
 void ActorFn800C7B5C(Actor* a, void* out) {
@@ -130,36 +200,127 @@ void ActorFn800C7B5C(Actor* a, void* out) {
 // ActorRender__FP5Actor
 // TODO (not drafted yet, 0x318 bytes at 0x800C7E80)
 // fn_800C7E80
-// TODO (not drafted yet, 0x44 bytes at 0x800C8198)
-// fn_800C8198
+//@@800C8198
+// True while fewer than 32 bits of the set are on.
+extern "C" int fn_800C8198(void)
+{
+    return BitsetCount(lbl_804D48E0, 0x20, 1) < 0x20;
+}
+//@@end
 // TODO (not drafted yet, 0x1B8 bytes at 0x800C81DC)
 // fn_800C81DC
 // TODO (not drafted yet, 0x5C bytes at 0x800C8394)
 // ActorCollide__Fv
-// TODO (not drafted yet, 0x4C bytes at 0x800C83F0)
-// ActorTypeRegister__FP9ActorType
+//@@800C83F0
+// Adds a type to the first free registry slot; false when all 64 are used.
+int ActorTypeRegister(ActorType* t)
+{
+    int i;
+    for (i = 0; i < 64; i++) {
+        if (lbl_80451000[i] == 0) {
+            lbl_80451000[i] = t;
+            return 1;
+        }
+    }
+    return 0;
+}
+//@@end
 // TODO (not drafted yet, 0x128 bytes at 0x800C843C)
 // fn_800C843C
 // TODO (not drafted yet, 0x3E0 bytes at 0x800C8564)
 // fn_800C8564
 // TODO (not drafted yet, 0x584 bytes at 0x800C8944)
 // fn_800C8944
-// TODO (not drafted yet, 0xA4 bytes at 0x800C8EC8)
-// fn_800C8EC8
+//@@800C8EC8
+// Resets the actor system state and registers the message 1 handlers.
+extern "C" void fn_800C8EC8(void)
+{
+    lbl_804D48D0 = 0;
+    lbl_804D48D4 = 0;
+    lbl_804D48D8 = 0;
+    lbl_804D48DC = 0;
+    lbl_804D48E0 = 0;
+    lbl_804D48E8 = 0;
+    memset(lbl_80451000, 0, sizeof(lbl_80451000));
+    fn_80026680(1, (void*)fn_800C9480, 0);
+    fn_80026660(1, (void*)fn_800C94E4, 0);
+    memset(&lbl_8039B780, 0, 0x1C);
+    lbl_8039B780.unk14 = -1;
+    lbl_8039B780.unk18 = -1;
+    lbl_8039B780.unk10 = -1;
+    fn_800C7910();
+}
+//@@end
 // TODO (not drafted yet, 0x4A8 bytes at 0x800C8F6C)
 // fn_800C8F6C
-// TODO (not drafted yet, 0x6C bytes at 0x800C9414)
-// fn_800C9414
-// TODO (not drafted yet, 0x64 bytes at 0x800C9480)
-// fn_800C9480
+//@@800C9414
+// Finds the level object with the given id.
+extern "C" LevelObj* fn_800C9414(u32 id)
+{
+    int i;
+    if (lbl_804D48D0 == 0) {
+        return 0;
+    }
+    if (id == 0) {
+        return 0;
+    }
+    for (i = 0; i < lbl_804D48D0->objCount; i++) {
+        if (id == lbl_804D48D0->objs[i].id) {
+            return &lbl_804D48D0->objs[i];
+        }
+    }
+    return 0;
+}
+//@@end
+//@@800C9480
+// File-loaded handler: keeps the file and, for a level file (type 0xb), sets its table pointers.
+extern "C" void fn_800C9480(int msg, LevelFile* f, u32 size)
+{
+    FileFlushBuffer(f, size);
+    lbl_804D48D0 = f;
+    if (f->type == 0xB) {
+        f->data1C = (u8*)f + 0x20;
+        lbl_804D48D0->objs = (LevelObj*)((u8*)f + lbl_804D48D0->count14 * 0x38 + 0x20);
+    }
+}
+//@@end
 // TODO (not drafted yet, 0x308 bytes at 0x800C94E4)
 // fn_800C94E4
-// TODO (not drafted yet, 0x44 bytes at 0x800C97EC)
-// fn_800C97EC
-// TODO (not drafted yet, 0x44 bytes at 0x800C9830)
-// fn_800C9830
-// TODO (not drafted yet, 0x98 bytes at 0x800C9874)
-// fn_800C9874
+//@@800C97EC
+extern "C" void fn_800C97EC(int h)
+{
+    int i = h & 0xFFFFFF;
+    if (i >= 0 && i < 16) {
+        fn_800C6664(lbl_80451100[i].handle);
+    }
+}
+//@@end
+//@@800C9830
+extern "C" void fn_800C9830(int h)
+{
+    int i = h & 0xFFFFFF;
+    if (i >= 0 && i < 16) {
+        fn_800C6834(lbl_80451100[i].handle);
+    }
+}
+//@@end
+//@@800C9874
+// Takes the next camera-follow slot for an actor; returns a 0x15 handle or -1 when all 16 are used.
+extern "C" int fn_800C9874(Actor* a, int arg)
+{
+    int i = lbl_804D48F0;
+    CamSlot* s;
+    if (i < 16) {
+        s = &lbl_80451100[i];
+        lbl_804D48F0 = i + 1;
+        s->handle = fn_800C6AE8(s, (void*)fn_800C9944, 0, arg);
+        s->actor = a;
+        ActorGetMatrix((Mtx34*)s, s->actor);
+        return (i & 0xFFFFFF) | 0x15000000;
+    }
+    return -1;
+}
+//@@end
 //@@800C990C
 extern "C" int fn_800C9968(int msg, int a, int* data);
 
@@ -180,5 +341,15 @@ extern "C" int fn_800C9968(int msg, int a, int* data) {
     return 0;
 }
 //@@end
-// TODO (not drafted yet, 0x78 bytes at 0x800C9970)
-// fn_800C9970
+//@@800C9970
+// Queues the actor's deferred draw unless flag 0x29 is clear and bit 0 of +0x4c is set.
+extern "C" void fn_800C9970(Actor* a)
+{
+    if (MemFlagIsSet(&a->memFlags, 0x29) == 0 && (a->unk4C & 1)) {
+        return;
+    }
+    if (a->unk5F8 != 0 && (a->unk5F8[2] >> 3) != 0) {
+        DeferAdd(3, (Vec3*)a->pos, fn_800C9D3C, a);
+    }
+}
+//@@end
