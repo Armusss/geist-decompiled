@@ -99,7 +99,8 @@ struct Owner {
     int unk2D0;                                // 0x2D0: u_8016C244
     char pad2D4[0x318];                        // 0x2D4
     void* obj;                                 // 0x5EC: u_8016C244
-    char pad5F0[0xC];                          // 0x5F0
+    void* trail;                               // 0x5F0: u_80294548 (ExtraTrailAttach holder)
+    char pad5F4[8];                            // 0x5F4
     void* unk5FC;                              // 0x5FC: callbacks (u_80251CB8)
     void* unk600;                              // 0x600
     void* unk604;                              // 0x604: u_80251CB8, u_8023E7E0
