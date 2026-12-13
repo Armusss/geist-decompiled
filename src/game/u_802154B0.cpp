@@ -52,7 +52,8 @@ struct MenuButtonA : MenuItem {
     int arg;              // 0x24
 };
 struct MenuButtonB : MenuItem {
-    u8 unk20[8];
+    int sprite;           // 0x20
+    u8 unk24[4];
     void (*onPress)(int); // 0x28
     int arg;              // 0x2c
 };
@@ -70,7 +71,9 @@ struct MenuButtonD : MenuItem {
 struct MenuButtonE : MenuItem {
     u8 unk20[0xc];
     int arg;                   // 0x2c
-    u8 unk30[0x38];
+    int sprites[12];           // 0x30
+    int spriteCount;           // 0x60
+    u8 unk64[4];
     void (*onPress)(int, int); // 0x68
 };
 struct MenuButtonF : MenuItem {
@@ -311,6 +314,18 @@ void MenuItemTick(float dt, MenuItem* item) {
 void MenuNop2() {
 }
 
+extern "C" void fn_80220A6C() {
+}
+
+extern "C" void fn_80220A70() {
+}
+
+extern "C" void fn_80220A74() {
+}
+
+extern "C" void fn_80220A78() {
+}
+
 void MenuItemRelease(MenuItem* item) {
     item->flags &= ~0x10000;
     item->hold = item->hold0;
@@ -425,6 +440,21 @@ void MenuItemActivate(MenuItem* item) {
     }
 }
 
+// Show / hide the sprites of an E button.
+extern "C" void fn_8021F804(MenuButtonE* b) {
+    int i;
+    for (i = 0; i < b->spriteCount; i++) {
+        fn_8000F60C(b->sprites[i]);
+    }
+}
+
+extern "C" void fn_8021F864(MenuButtonE* b) {
+    int i;
+    for (i = 0; i < b->spriteCount; i++) {
+        fn_8000F874(b->sprites[i]);
+    }
+}
+
 void MenuItemActivate2(MenuItem* item) {
     if (0.0f == item->hold) {
         item->activate(1);
@@ -456,6 +486,15 @@ void MenuButtonFFire(MenuButtonF* b, int arg) {
         b->onPress(arg, b->arg);
         FxStart(lbl_804D344C, 0, 0);
     }
+}
+
+// Show / hide the sprite of a B button.
+extern "C" void fn_8021FB30(MenuButtonB* b) {
+    fn_8000F60C(b->sprite);
+}
+
+extern "C" void fn_8021FB54(MenuButtonB* b) {
+    fn_8000F874(b->sprite);
 }
 
 void MenuButtonBFire(MenuButtonB* b) {
