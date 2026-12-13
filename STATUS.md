@@ -567,7 +567,8 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     `type` swaps r3/r4), fn_800CAB48/fn_800CABE8 (line-crossing zone walk; intercept b computed right after the slope),
     fn_800CC8CC (fn_80153A64 twin). Left small: fn_800C9BF0/fn_800C9CD4 are list-class destructors (twins are __dt__)
     and fn_800C9C68/fn_800C9B68 the list alloc/free: need the two Buffer-derived classes + placeholder renames.
-  - Not reached: Script, u_800C6E8C, u_802154B0, u_80294548, Msx, CubeTev, u_8009DE94, Cube.
+  - Script: fn_80085A94 (empty) written, matches (9 -> 10/37).
+  - Not reached: u_800C6E8C, u_802154B0, u_80294548, Msx, CubeTev, u_8009DE94, Cube.
 
 ## 6. Archive
 
