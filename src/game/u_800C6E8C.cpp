@@ -148,6 +148,7 @@ void MineSlotsClear();
 void ActorGetMatrix(Mtx34* m, Actor* a);
 extern int lbl_804D48F0;
 struct Owner;
+extern u32 lbl_8039B770[4];
 int ConditionUpdateBit(void* cond, int bit, int set);
 void ConditionSetBit(void* cond, int bit, int value);
 void FollowSetTargetObj(void* range, void* obj);
@@ -196,8 +197,47 @@ extern "C" int fn_800C6F84(Actor* a, AimMsg* m)
     return 1;
 }
 //@@end
-// TODO (not drafted yet, 0x14C bytes at 0x800C702C)
-// fn_800C702C
+//@@800C702C
+// Aim mode 2: aims at the message target's object; the aim kind comes from the hash table.
+extern "C" int fn_800C702C(Actor* a, AnimMsg* m)
+{
+    void* obj;
+    int kind;
+    int i;
+    if (a == 0) {
+        return 0;
+    }
+    obj = 0;
+    SendMsg(m->target, 0x416, &obj);
+    if (obj != 0) {
+        a->unk21C = 0;
+        if (m->unk8 == lbl_8039B770[0]) {
+            kind = 0;
+        } else if (m->unk8 == lbl_8039B770[1]) {
+            kind = 1;
+        } else if (m->unk8 == lbl_8039B770[2]) {
+            kind = 2;
+        } else if (m->unk8 == lbl_8039B770[3]) {
+            kind = 3;
+        } else {
+            kind = 2;
+        }
+        a->unk218 = kind;
+        a->unk224 = m->anim;
+        a->unk228 = m->animHash;
+        a->targetMode = 2;
+        ConditionUpdateBit(&a->memFlags, 4, 1);
+        ConditionSetBit(&a->memFlags, 0, 0);
+        ConditionSetBit(&a->memFlags, 0xD, 0);
+        a->target = (TargetPoint*)obj;
+    } else {
+        a->unk21C = 0;
+        a->targetMode = 0;
+        ActorPlayAnim(m->anim, m->animHash, OwnerId((Owner*)a));
+    }
+    return 1;
+}
+//@@end
 //@@800C7178
 // Follows the message target's object if it has one, else stops following and plays the animation.
 extern "C" int fn_800C7178(Actor* a, AnimMsg* m)
