@@ -193,6 +193,63 @@ extern int gWideScreen;
 extern "C" {
 int fn_800C5E6C(void);
 int fn_802A1E90(void);
+int fn_800FC3B8(int condition);
+}
+int ActorCount();
+
+// The same table for the ten layouts of the second HUD set.
+struct HudLayoutEntry10 {
+    int unk0;            // 0x00
+    u32 key;             // 0x04
+    HudLayout mode[10];  // 0x08: 1-4 players (4:3), the same for widescreen, then two special 3-player layouts
+};
+extern HudLayoutEntry10 lbl_803A3808[10];
+
+// Looks the HUD element `key` up in the second table for the current player count.
+extern "C" int fn_8013E998(u32 key, HudLayout* out) {
+    int player = fn_800C5E6C();
+    int count = ActorCount();
+    int mode = 0;
+    int ws = gWideScreen;
+    int wide;
+    int i;
+
+    if (player != -1) {
+        switch (count) {
+        case 1:
+            mode = 0;
+            break;
+        case 2:
+            mode = 1;
+            break;
+        case 3:
+            mode = 2;
+            break;
+        case 4:
+            mode = 3;
+            break;
+        }
+    }
+    wide = 0;
+    if (ws != 0) {
+        wide = 4;
+    }
+    mode += wide;
+    if (count == 3 && fn_800FC3B8(4) != 0) {
+        if (ws != 0) {
+            mode = 9;
+        } else {
+            mode = 8;
+        }
+    }
+    for (i = 0; i < 10; i++) {
+        if (key == lbl_803A3808[i].key) {
+            *out = lbl_803A3808[i].mode[mode];
+            out->a = out->a * lbl_804D2E88;
+            return 1;
+        }
+    }
+    return 0;
 }
 
 // Looks the HUD element `key` up for the current split-screen layout; the alpha is scaled by
@@ -234,14 +291,7 @@ extern "C" int fn_8013EB40(u32 key, HudLayout* out) {
     mode += wide;
     for (i = 0; i < 81; i++) {
         if (key == lbl_803A0F88[i].key) {
-            out->x = lbl_803A0F88[i].mode[mode].x;
-            out->y = lbl_803A0F88[i].mode[mode].y;
-            out->w = lbl_803A0F88[i].mode[mode].w;
-            out->h = lbl_803A0F88[i].mode[mode].h;
-            out->r = lbl_803A0F88[i].mode[mode].r;
-            out->g = lbl_803A0F88[i].mode[mode].g;
-            out->b = lbl_803A0F88[i].mode[mode].b;
-            out->a = lbl_803A0F88[i].mode[mode].a;
+            *out = lbl_803A0F88[i].mode[mode];
             out->a = out->a * lbl_804D2E88;
             return 1;
         }
