@@ -330,6 +330,8 @@ extern "C" int fn_800CEE08(void* self, u32 id) {
     memset(&q, 0, sizeof(q));
     if (SendMsg(id, 0x400, &q) == 0 || q.actor == 0)
         return 0;
+    // Type test written at each use (user-approved 2026-12-12): the file writes it inline elsewhere too (an original
+    // idiom/macro); a local swaps r3/r4.
     if (((int)(id >> 24) == 0x13 || (int)(id >> 24) == 2) && (!(q.flags & 1) || q.state == 0))
         return 0;
     if ((int)(id >> 24) == 0x13 && HasCondition((u8*)q.actor + 0x270, 0xB) != 0)
