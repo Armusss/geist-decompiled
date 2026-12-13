@@ -19,7 +19,9 @@
 struct CarrierData {
     int state;          // 0x00: current state (index into the 0x18-byte state table 0x803C2CE0)
     int next;           // 0x04: state to return to
-    u8 pad08[0x1C - 0x08];
+    u8 pad08[0x14 - 0x08];
+    int sound;          // 0x14
+    u8 pad18[0x1C - 0x18];
     Owner* owner;       // 0x1C
     int unk20;          // 0x20
     int unk24;          // 0x24
@@ -32,6 +34,14 @@ struct CarrierData {
     int hazard;         // 0x4C
     u8 pad50[0x58 - 0x50];
     struct CarrierList* list;  // 0x58
+};
+
+// The behaviour-state block at owner +0x130 as this file uses it.
+struct CarrierBehState {
+    u8 pad00[0x28];
+    float unk28;        // 0x28
+    u8 pad2C[0x38 - 0x2C];
+    u32 flags;          // 0x38
 };
 
 struct CarrierList {
@@ -295,16 +305,43 @@ int fn_80296EB4(void* p) {
 // fn_80296EF4
 // TODO (not drafted yet, 0x1A0 bytes at 0x80297068)
 // fn_80297068
-// TODO (not drafted yet, 0x104 bytes at 0x80297208)
-// fn_80297208
+//@@80297208
+void RangeResetFields(void* p);
+extern "C" void fn_8016EEF4(int sound);
+int ActorPlayAnim(int actor, u32 anim, int arg);
+extern "C" int fn_80297208(void* p) {
+    CarrierData* d;
+    CarrierBehState* bs;
+    Owner* o = (Owner*)p;
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    bs = (CarrierBehState*)o->state;
+    if (d->list->bytes / 8 == 0) {
+        fn_80294564(d, o);
+    }
+    fn_80294564(d, o);
+    o->unk10C = (void*)RangeResetFields;
+    d->state = 3;
+    d->next = 3;
+    d->unk2C = 3000.0f;
+    if (!(bs->flags & 1)) {
+        bs->flags |= 1;
+        bs->unk28 = 0.0f;
+    }
+    if (d->sound != -1) {
+        fn_8016EEF4(d->sound);
+        d->sound = -1;
+    }
+    if (HasCondition(o->conditions, 0xA) == 0) {
+        ConditionSetBit(o->conditions, 0xA, 1);
+        ActorPlayAnim(o->id, 0xDC04E3D5, o->id);
+    }
+    return 1;
+}
+//@@end
 //@@8029730C
-// The behaviour-state block at owner +0x130 as this file uses it.
-struct CarrierBehState {
-    u8 pad00[0x28];
-    float unk28;        // 0x28
-    u8 pad2C[0x38 - 0x2C];
-    u32 flags;          // 0x38
-};
 extern void* lbl_804D3824;
 extern "C" int fn_8029730C(void* p) {
     CarrierData* d;
