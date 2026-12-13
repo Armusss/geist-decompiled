@@ -42,7 +42,9 @@ struct CreatureOps {
 };
 
 struct Creature {
-    u8 pad000[0xFC];
+    u8 pad000[0xD4];
+    int unkD4;              // 0x0D4
+    u8 pad0D8[0x24];
     void* fnFC;             // 0x0FC
     u8 pad100[4];
     void* update104;        // 0x104
@@ -93,6 +95,7 @@ int HasCondition(void* set, int i);
 void ConditionSetBit(void* set, int i, int v);
 void* FollowGetTargetObj(void* set);
 void RangeResetPending(void* set);
+extern "C" int fn_8008DCDC(int anim, int a, int b, int c);
 int FollowOffsetUpdate(void* self);
 int AssetFind(u32 a, u32 b);
 
@@ -104,7 +107,7 @@ int SendMsg(int to, int msg, void* data);
 }
 int ActorPlayAnim(int to, u32 msg, int from);
 void FollowSetTargetObj(void* set, void* target);
-int CreatureChargeCallback(Creature* c);
+void CreatureChargeCallback(Creature* c, void* target);
 
 struct QueryMsg {
     int a;
@@ -121,7 +124,7 @@ void fn_800BBCA8(Creature* c);
 void fn_800BC56C(Creature* c, void* target);
 }
 int MemFlagIsSet(void* set, int i);
-int CreatureShootCallback(Creature* c);
+void CreatureShootCallback(Creature* c, void* target);
 
 
 extern "C" {
@@ -130,7 +133,7 @@ int fn_800A8CDC(float a, Creature* c, void* target);
 void fn_800DDA24(int actor, int v);
 void fn_800BC5A8(Creature* c, Vec3* at);
 }
-int CreatureSeekCallback(Creature* c);
+void CreatureSeekCallback(Creature* c, void* target);
 
 // TODO (not drafted yet, 0xBD0 bytes at 0x801D9A70)
 extern "C" void fn_801D9A70(void);
@@ -758,8 +761,17 @@ extern "C" void fn_801DD528(void);
 // TODO (not drafted yet, 0x4B0 bytes at 0x801DD61C)
 extern "C" void fn_801DD61C(void);
 
-// TODO (not drafted yet, 0xA8 bytes at 0x801DDACC)
-extern "C" void fn_801DDACC(void);
+extern "C" int fn_801DDACC(Creature* c) {
+    if (c == NULL)
+        return 0;
+    c->fn10C = (void*)FollowOffsetUpdate;
+    if (c->unk220 == 4 && (fn_8008DCDC(c->unkD4, 0, 0, 0) & 0x10))
+        c->unk220 = 0;
+    if (HasCondition(&c->flags270, 0xD) != 0)
+        ConditionSetBit(&c->flags270, 0xD, 0);
+    ConditionUpdateBit(&c->flags270, 0x16, 0);
+    return 1;
+}
 
 extern "C" int fn_801DDB74(Creature* c) {
     if (c == NULL)
@@ -780,17 +792,98 @@ extern "C" int fn_801DDDB0(Creature* c) {
     return 1;
 }
 
-// TODO (not drafted yet, 0xE8 bytes at 0x801DDE08)
-extern "C" void fn_801DDE08(void);
+// Reply to message 0x400 (layout as game/msg.h's Msg400, which this file cannot include: its QueryMsg differs).
+struct Msg400 {
+    void* actor;    // 0x00
+    int ownerId;    // 0x04
+    int unk08;      // 0x08
+    int state;      // 0x0C
+    float f10;      // 0x10
+    float f14;      // 0x14
+    int flags;      // 0x18
+    int unk1C;      // 0x1C
+};
+
+// The actor a target slot points at (only its id is read here).
+struct CreatureTarget {
+    u8 pad00[0x38];
+    int id;  // 0x38
+};
+
+extern "C" int fn_801DDE08(void* p) {
+    Creature* c;
+    CreatureAi* ai;
+    Msg400 q;
+    void* target;
+    int slot;
+
+    if (p == NULL)
+        return 0;
+    c = (Creature*)p;
+    ai = c->ai;
+    c->unk288 = 0;
+    slot = fn_800B26B8(c);
+    if (slot != 4) {
+        fn_800B261C(c, slot, &target);
+        if (target != 0 && SendMsg(((CreatureTarget*)target)->id, 0x400, &q) && (q.flags & 2)) {
+            FollowSetTargetObj(&c->flags270, target);
+        } else {
+            RangeResetPending(&c->flags270);
+        }
+    } else {
+        RangeResetPending(&c->flags270);
+    }
+    ConditionUpdateBit(&c->flags270, 3, 0);
+    ConditionUpdateBit(&c->flags270, 0x16, 1);
+    ai->state = 0;
+    return 1;
+}
 
 // TODO (not drafted yet, 0x3C4 bytes at 0x801DDEF0)
 extern "C" int fn_801DDEF0(Creature* c);
 
-// TODO (not drafted yet, 0x64 bytes at 0x801DE2B4)
-int CreatureSeekCallback(Creature* c);
+// Slot callbacks (fn_800B1DCC): called with the creature and the slot's target (r4 is passed on to
+// FollowSetTargetObj).
+void CreatureSeekCallback(Creature* c, void* target) {
+    CreatureAi* ai;
+    if (c == NULL)
+        return;
+    ai = c->ai;
+    if (ai == NULL)
+        return;
+    FollowSetTargetObj(&c->flags270, target);
+    if (ai->state == 13)
+        ConditionUpdateBit(&c->flags270, 0x13, 1);
+}
 
-// TODO (not drafted yet, 0xCC bytes at 0x801DE318)
-int CreatureChargeCallback(Creature* c);
+void CreatureChargeCallback(Creature* c, void* target) {
+    CreatureAi* ai;
+    if (c != NULL) {
+        ai = c->ai;
+        if (ai == NULL)
+            return;
+        if (ai->state != 14) {
+            if (lbl_803ADBF8[ai->state].canLeave(c) != 0) {
+                FollowSetTargetObj(&c->flags270, target);
+                if (lbl_803ADBF8[14].enter(c) != 0)
+                    lbl_803ADBF8[ai->state].enter(c);
+            }
+        }
+    }
+}
 
-// TODO (not drafted yet, 0xCC bytes at 0x801DE3E4)
-int CreatureShootCallback(Creature* c);
+void CreatureShootCallback(Creature* c, void* target) {
+    CreatureAi* ai;
+    if (c != NULL) {
+        ai = c->ai;
+        if (ai == NULL)
+            return;
+        if (ai->state != 12) {
+            if (lbl_803ADBF8[ai->state].canLeave(c) != 0) {
+                FollowSetTargetObj(&c->flags270, target);
+                if (lbl_803ADBF8[12].enter(c) == 0)
+                    lbl_803ADBF8[ai->state].enter(c);
+            }
+        }
+    }
+}
