@@ -94,12 +94,12 @@ inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned c
 struct GameType {
     const char* name;       // 0x00
     void (*init)(void* mg);     // 0x04
-    void (*reset)(void);    // 0x08
+    void (*reset)(void* mg);    // 0x08
     void (*term)(void* mg);     // 0x0C
     void (*update)(void* mg);   // 0x10
     void (*draw)(void* mg, int arg);    // 0x14
     u8 pad18[4];
-    void (*restart)(void);  // 0x1C
+    void (*restart)(void* mg);  // 0x1C
 };
 
 struct Minigame {
@@ -746,29 +746,24 @@ void fn_800FDA10(void) {
 void fn_800FDA90(void) {
     int n;
     int i;
-    int* hp;
-    char* np;
     gMinigame.state = 1;
     fn_801289D0(gGameTypes[gMinigame.type]);
     n = ActorCount();
     gMinigame.count = gMinigame.bots + n;
-    hp = gMinigame.handle;
-    np = gMinigame.name[0];
     for (i = 0; i < n; i++) {
-        hp[i] = (i & 0xFFFFFF) | 0x2000000;
-        SetVarInt(hp[i], 0x99E99508, i);
-        sprintf(np, StrFindKeySkip(0x1B149A29), i + 1);
-        np += 0x10;
+        gMinigame.handle[i] = (i & 0xFFFFFF) | 0x2000000;
+        SetVarInt(gMinigame.handle[i], 0x99E99508, i);
+        sprintf(gMinigame.name[i], StrFindKeySkip(0x1B149A29), i + 1);
     }
     HudRefreshSlots(&gMinigame);
-    if (gMinigame.type > -1 && gMinigame.type < 6 && gGameTypes[gMinigame.type] != NULL &&
+    if (gMinigame.type >= 0 && gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) && gGameTypes[gMinigame.type] != NULL &&
         gGameTypes[gMinigame.type]->reset != NULL) {
-        gGameTypes[gMinigame.type]->reset();
+        gGameTypes[gMinigame.type]->reset(&gMinigame);
     }
     fn_800872BC(0x40000, "Minigame : Reseting current game");
-    if (gMinigame.type > -1 && gMinigame.type < 6 && gGameTypes[gMinigame.type] != NULL &&
+    if (gMinigame.type >= 0 && gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) && gGameTypes[gMinigame.type] != NULL &&
         gGameTypes[gMinigame.type]->restart != NULL) {
-        gGameTypes[gMinigame.type]->restart();
+        gGameTypes[gMinigame.type]->restart(&gMinigame);
     }
 }
 
