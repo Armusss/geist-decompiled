@@ -91,6 +91,28 @@ extern int lbl_804D29D8;            // script arena
 extern ScriptEntry* lbl_8043EBA0[100];
 extern ScriptBucket lbl_8043ED30[100];
 
+// Global link tables (built by u_80085CDC's LinkTableBuild).
+typedef struct LinkTable {
+    /*0x0*/ int a;
+    /*0x4*/ int count;
+    /*0x8*/ f32 f;
+} LinkTable;
+extern LinkTable lbl_80440AA0[3];
+
+// 0x6C-byte records cleared at init (layout unknown beyond the first word).
+typedef struct ScriptSlot {
+    /*0x00*/ int used;
+    /*0x04*/ u8 unk04[0x6C - 0x04];
+} ScriptSlot;
+extern ScriptSlot lbl_80440AC4[16];
+
+extern void fn_80026660(int type, void* func, int arg);
+extern int fn_800059D0(int button);
+extern ScriptFunc* lbl_804D4680;    // the script's "UpdateFrame" function
+extern ScriptFunc* lbl_804D4684;    // the script's "KeyEvent" function
+extern int lbl_804D4688;            // key events disabled
+extern int lbl_80440630[27];        // last state of each button
+
 // Instruction fields.
 #define INS_SUB(i) (((i) >> 5) & 7)
 #define INS_OFF(i) ((int)((i) & 0xFFFF0000) >> 16)
@@ -655,8 +677,33 @@ int fn_80084540(int id, int msg, int* args, int arg4) {
 // ---- Functions not drafted yet (declarations only; retail assembly is used for them) ----
 // TODO (not drafted yet, 0x474 bytes at 0x80083534): script VM function
 void fn_80083534();
-// TODO (not drafted yet, 0x11C bytes at 0x800847D8): script VM function
-void fn_800847D8();
+// 0x800847D8: per-frame script update: KeyEvent(button, state) for every button that is down or was just
+// released, then UpdateFrame(frames)
+int fn_800847D8(f32 frames) {
+    int i;
+    int state;
+    if (lbl_804D4688 == 0 && lbl_804D4684 != 0) {
+        for (i = 0; i < 27; i++) {
+            state = fn_800059D0(i);
+            if (lbl_80440630[i] != 0 && state == 0) {
+                ((int*)lbl_804D4678->r[1])[1] = state;
+                ((int*)lbl_804D4678->r[1])[0] = i;
+                ScriptRun(lbl_804D4684, lbl_804D4678);
+            }
+            if (state != 0) {
+                ((int*)lbl_804D4678->r[1])[1] = state;
+                ((int*)lbl_804D4678->r[1])[0] = i;
+                ScriptRun(lbl_804D4684, lbl_804D4678);
+            }
+            lbl_80440630[i] = state;
+        }
+    }
+    if (lbl_804D4680 != 0) {
+        ((int*)lbl_804D4678->r[1])[0] = (int)frames;
+        ScriptRun(lbl_804D4680, lbl_804D4678);
+    }
+    return 1;
+}
 // Find a function of the loaded script by name.
 inline ScriptFunc* ScriptFindFunc(const char* name) {
     int i;
@@ -720,10 +767,19 @@ void fn_80085600();
 // TODO (not drafted yet, 0x2EC bytes at 0x800857A8): script VM function
 void fn_800857A8();
 void fn_80085A94(void) {}
-// TODO (not drafted yet, 0x98 bytes at 0x80085A98): script VM function
-void fn_80085A98();
 // TODO (not drafted yet, 0x1AC bytes at 0x80085B30): script VM function
 void fn_80085B30();
+
+// 0x80085A98: clear the slot and link tables and register the message handler fn_80085B30 (type 0x25)
+int fn_80085A98(void) {
+    int i;
+    for (i = 0; i < 3; i++)
+        lbl_80440AA0[i].a = -1;
+    for (i = 0; i < 16; i++)
+        lbl_80440AC4[i].used = 0;
+    fn_80026660(0x25, (void*)fn_80085B30, 0);
+    return 1;
+}
 
 #ifdef __cplusplus
 }
