@@ -524,15 +524,24 @@ void fn_8003E0FC(ModelMesh* mesh, ModelPrim* prim, void* mats, float* out, int s
 // TODO (not drafted yet, 0x2CC bytes at 0x8003E1C8): unknown
 // Per-frame bookkeeping: clears the frame counters, advances the clock and reloads the render
 // parameter block when the selected set changed.
+// Inline (evidence: ModelFrameBegin stores lbl_804D435C back with the value it was just read from, between
+// the loads and the stores of the block copy: a setter taking the set number; also used by ModelTableInit,
+// which stores 0x804D4360 then 0x804D435C in the same order).
+static inline void ModelSelectParams(int set) {
+    lbl_804D4360 = set;
+    lbl_804D435C = set;
+    ModelParams* p = &lbl_80393E08[set];
+    lbl_8040E018 = *p;
+}
+
 void ModelFrameBegin(float dt) {
-    lbl_804D4334 = 0;
     lbl_804D4378 += (int)dt;
+    lbl_804D4334 = 0;
     lbl_804D4338 = 0;
     if (lbl_804D435C != lbl_804D4360) {
-        lbl_804D4360 = lbl_804D435C;
-        lbl_8040E018 = lbl_80393E08[lbl_804D435C];
+        ModelSelectParams(lbl_804D435C);
     }
-    lbl_804D269C = (fn_80049940() == 0);
+    lbl_804D269C = fn_80049940() == 0 ? 1 : 0;
 }
 
 void fn_8003E5AC(void) {}
@@ -610,29 +619,11 @@ int FxLookupScrollType(const u8* name);
 
 // Resets the model table and its colour/parameter caches and registers the stream handler.
 void ModelTableInit() {
-    GXColor* c = lbl_8040E154;
     int i;
-    lbl_804D4360 = 0;
-    lbl_804D435C = 0;
-    lbl_8040E018 = lbl_80393E08[0];
-    for (i = 0; i < 0x100; i++) {
-        c[0].r = c[0].g = c[0].b = 0;
-        c[0].a = 0xFF;
-        c[1].r = c[1].g = c[1].b = 0;
-        c[1].a = 0xFF;
-        c[2].r = c[2].g = c[2].b = 0;
-        c[2].a = 0xFF;
-        c[3].r = c[3].g = c[3].b = 0;
-        c[3].a = 0xFF;
-        c[4].r = c[4].g = c[4].b = 0;
-        c[4].a = 0xFF;
-        c[5].r = c[5].g = c[5].b = 0;
-        c[5].a = 0xFF;
-        c[6].r = c[6].g = c[6].b = 0;
-        c[6].a = 0xFF;
-        c[7].r = c[7].g = c[7].b = 0;
-        c[7].a = 0xFF;
-        c += 8;
+    ModelSelectParams(0);
+    for (i = 0; i < 0x800; i++) {
+        lbl_8040E154[i].r = lbl_8040E154[i].g = lbl_8040E154[i].b = 0;
+        lbl_8040E154[i].a = 0xFF;
     }
     lbl_804D433C = 0;
     lbl_804D4340 = 0;
