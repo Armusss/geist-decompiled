@@ -41,7 +41,7 @@ extern "C" void fn_800B2BA4(void);
 extern "C" void fn_800B4614(void);
 extern "C" void fn_800B4EFC(void);
 extern "C" void fn_800B98F8(void);
-extern "C" void fn_800B9A8C(void);
+extern "C" int fn_800B9A8C(void);
 extern "C" int  fn_800B84E4(void* a, void* b, float* outDist);
 extern "C" int  fn_800A37CC(void* object);
 void OwnerUpdateSlot1(Owner* owner);
@@ -2120,7 +2120,21 @@ extern "C" void fn_800B9824(void);
 
 extern "C" void fn_800B985C(void);
 
+extern "C" void fn_80026680(int kind, void* cb, int arg);
+extern "C" void fn_800B9AE0(void* unused, void* buf, int size);
+struct GroupEntry;
+extern "C" void fn_800B9B8C(int index, int msg, GroupEntry** out);
 
+//@@800B9A8C
+// Clears the group table and registers its load (kind 3) and message handlers.
+extern "C" int fn_800B9A8C(void) {
+    lbl_804D4830 = 0;
+    lbl_804D4838 = 0;
+    fn_80026680(3, (void*)fn_800B9AE0, 0);
+    fn_80026660(3, (void*)fn_800B9B8C, 0);
+    return 1;
+}
+//@@end
 
 // Decode the group-table header that `data` points at.
 extern "C" void fn_800B9AE0(void* unused, void* buf, int size)
