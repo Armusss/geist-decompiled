@@ -113,7 +113,7 @@ struct RivetActor {
     RivetData* data;        // 0xA4
 };
 
-extern float gRivetZero;        // 0x804D95E0
+extern const float gRivetZero;        // 0x804D95E0
 
 extern int gRivetBusyFlag;      // 0x804D5400
 extern float gRivetT0;          // 0x804D95E4 (1000.0)
