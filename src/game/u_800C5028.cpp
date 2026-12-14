@@ -701,7 +701,7 @@ extern "C" void fn_800C6D08(float dt, int slot)
 
     if (slot > -1 && slot < 0x80) {
         if (lbl_8044FE00[slot].update != 0 && now != lbl_8044FE00[slot].lastTime) {
-            lbl_8044FE00[slot].update(dt, lbl_8044FE00[slot].camera, lbl_8039B760[lbl_804D48C4] == slot);
+            lbl_8044FE00[slot].update(dt, lbl_8044FE00[slot].camera, lbl_8039B760[lbl_804D48C4] == slot ? 1 : 0);
             lbl_8044FE00[slot].lastTime = now;
         }
     }
