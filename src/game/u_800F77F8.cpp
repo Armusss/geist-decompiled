@@ -32,7 +32,7 @@ extern "C" float fn_800F7920(u32 row, u32 key);
 extern "C" int fn_800F7994(u32 row, u32 key);
 extern "C" void fn_800F7A90(u32 row);
 extern "C" int fn_800F7AF0(u32 emitter, u32 row);
-extern "C" int fn_800F7C64(u32 emitter, int row);
+extern "C" int fn_800F7C64(u32 emitter, u32 row);
 extern "C" int fn_800F7D28(u32 emitter, u32 row);
 extern "C" int fn_800F80DC(u32 handle);
 extern "C" int fn_800F8130(u32 handle, int i);
@@ -290,7 +290,7 @@ static u32 InstRowDiffers(EffectInst* n, u32 row) {
 }
 
 // Returns the instance count of effect `row` in `emitter`, or 0.
-int fn_800F7C64(u32 emitter, int row) {
+int fn_800F7C64(u32 emitter, u32 row) {
     Emitter* e;
     EffectInst* n;
     if (row == 0) {
@@ -530,25 +530,16 @@ u32 fn_800F8A30(int user) {
 
 // Index of the effect row whose id is `id` (-1 if none).
 int Fn800F8A98(u32 id) {
-    int i = 0;
-    int off = 0;
-    u32 n;
+    int i;
     if (id == 0) {
         return -1;
     }
-    n = gEffectRows->bytes >> 4;
-    while (true) {
-        if (n == 0) {
-            return -1;
+    for (i = 0; i < (gEffectRows->bytes >> 4); i++) {
+        if (id == ((EffectRow*)gEffectRows->data)[i].id) {
+            return i;
         }
-        if (id == *(u32*)(gEffectRows->data + off)) {
-            break;
-        }
-        i++;
-        off += 0x10;
-        n--;
     }
-    return i;
+    return -1;
 }
 
 // Id of effect row `row`, or 0.
