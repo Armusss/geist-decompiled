@@ -251,8 +251,8 @@ void fn_8016EEF4(int fx);
 void fn_801D55CC(int h);
 void fn_8008DE4C(int anim, int slot, int a, int b);
 void fn_80090138(int anim);
-void fn_8008F4F0(float f, int anim, int a);
-void fn_80090974(float f, int anim, int a, int h, int b, void* fn, void* arg);
+void fn_8008F4F0(int anim, int a, float f);
+void fn_80090974(int anim, int a, int h, int b, void* fn, void* arg, float f);
 int fn_800A1BC8(int a, int b, u32 type, int c, int d);
 void fn_800CDD10(void);
 void fn_8016D864(void* out, void* in);
@@ -709,8 +709,8 @@ int ShellCrabMsg(int msg, int* data) {
             int h = fn_800A1BC8(a->data->i14, a->data->i1C, 0xA55895E6, data[1], 0);
             blk[0] = (int)a;
             blk[1] = data[1] + 3;
-            fn_8008F4F0(1.0f, a->anim, data[1] + 3);
-            fn_80090974(1.0f, a->anim, data[1] + 3, h, 0x10, (void*)ShellCrabAnimCb, blk);
+            fn_8008F4F0(a->anim, data[1] + 3, 1.0f);
+            fn_80090974(a->anim, data[1] + 3, h, 0x10, (void*)ShellCrabAnimCb, blk, 1.0f);
             return 1;
         }
         case 0x1F1BB10B:
@@ -859,11 +859,11 @@ int ShellCrabUpdate(Actor* a) {
             if (b->blend[i] >= b->ceil[i]) {
                 b->blend[i] = b->ceil[i];
             }
-            fn_8008F4F0(b->blend[i], a->anim, i + 2);
+            fn_8008F4F0(a->anim, i + 2, b->blend[i]);
         } else if (fn_8008EA9C(a->anim, i + 2) == 2) {
             b->blend[i] = (float)(0.001 * (double)a->dt * -(double)b->rate[i] + (double)b->blend[i]);
             if (b->blend[i] > 0.0f) {
-                fn_8008F4F0(b->blend[i], a->anim, i + 2);
+                fn_8008F4F0(a->anim, i + 2, b->blend[i]);
             } else {
                 b->blend[i] = 0.0f;
                 fn_80090390(a->anim, i + 2);
@@ -982,8 +982,8 @@ int ShellCrabAnimCb(int msg, void* p) {
     switch (msg) {
     case 0x1B83833F:
         int h = fn_800A1BC8(a->data->i14, a->data->i1C, 0x06C8BBAB, data[1] - 3, 0);
-        fn_8008F4F0(1.0f, a->anim, data[1]);
-        fn_80090974(1.0f, a->anim, data[1], h, 0, 0, 0);
+        fn_8008F4F0(a->anim, data[1], 1.0f);
+        fn_80090974(a->anim, data[1], h, 0, 0, 0, 1.0f);
         break;
     }
     VFree(data);
