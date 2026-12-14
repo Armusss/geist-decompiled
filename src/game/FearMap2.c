@@ -98,8 +98,25 @@ extern int gObjTexture;         // 0x804D5330
 // TODO (not drafted yet, 0x1B0 bytes at 0x801FDC84)
 // TODO (not drafted yet, 0x104 bytes at 0x801FDE34)
 // TODO (not drafted yet, 0xD0 bytes at 0x801FDF38)
-// TODO (not drafted yet, 0x4 bytes at 0x801FE008)
-// TODO (not drafted yet, 0x5C bytes at 0x801FE00C)
+// 0x801FE008: empty hook (called from u_80157730).
+void fn_801FE008(void) {
+}
+
+void MemFree(void* p, const char* file, int line);
+extern void* lbl_804D5304;      // map buffer (MemAlloc'd)
+extern void* lbl_804D530C;      // objective records (VAlloc'd)
+
+// 0x801FE00C releases the map buffers.
+void fn_801FE00C(void) {
+    if (lbl_804D5304 != 0) {
+        MemFree(lbl_804D5304, "FearMap2.c", 0x4DF);
+        lbl_804D5304 = 0;
+    }
+    if (lbl_804D530C != 0) {
+        VFree(lbl_804D530C);
+        lbl_804D530C = 0;
+    }
+}
 // TODO (not drafted yet, 0x268 bytes at 0x801FE068)
 // TODO (not drafted yet, 0x7FC bytes at 0x801FE2D0)
 // TODO (not drafted yet, 0x7E4 bytes at 0x801FEACC)
@@ -214,7 +231,11 @@ void fn_80201260(float dt, int arg, int closing) {   // ObjMenuUpdate; called fr
     fn_80200670(arg);
 }
 
-// TODO (not drafted yet, 0x30 bytes at 0x80201430): pad callback setting the up/down button flags
+// 0x80201430 pad callback: sets the up/down button flags from the scroll position.
+void fn_80201430(int pos, int cursor, int count) {
+    gObjButtonUp = pos > 0;
+    gObjButtonDown = cursor < count - 1;
+}
 
 // 0x80201460 marks an objective (and the rest of its group) done or not done, starting the "new objective" effect.
 void ObjSetState(int id, int on) {
