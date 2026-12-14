@@ -619,7 +619,7 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   - u_8009DE94 (GC/2.0): ActorAim (5) / Mtx3SetRow (7): loaded-into-locals and index forms tried, no fix (permuter notes
     only had junk). BufferObjectRelease__FPvs (1): retail passes 0 to Buffer::~Buffer, an explicit dtor call passes -1;
     its twins (FxList/EffectRowListBase dtors) match as real `virtual ~X()` destructors, so this is a destructor whose
-    mangled name would need to be __dt__...Fv (Lead decision: not renamed). Not otherwise worked.
+    mangled name would need to be __dt__...Fv (renamed __dt__8HashListFv 2026-12-13, user-approved; see p20 note). Not otherwise worked.
   - Cube: fn_8000C334 is an endless loop (`for (;;)`, retail has no epilogue); DebugPrintf (empty variadic), SystemIdle,
     GfxFrameEnd (`GXColor c = {r, g, b, 0}` template from .sbss2) match. fn_8000D024/D054, FatalError, fn_80008BC8/C00:
     string-pool offsets only. fn_800070C0/fn_80007118: hand asm (known).
