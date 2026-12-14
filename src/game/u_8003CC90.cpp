@@ -20,6 +20,7 @@ extern "C" int fn_8003DEFC(ModelEntry* e);
 extern "C" void fn_8003E5AC(void);
 extern "C" void fn_8003E5B0();
 extern "C" void fn_8003F0D4(unsigned long id);
+extern "C" void fn_80040600(void);
 
 struct StreamEntry;
 
@@ -543,7 +544,9 @@ void fn_8003F0D4(u32 id) {
 // TODO (not drafted yet, 0x9FC bytes at 0x8003F15C): unknown
 // TODO (not drafted yet, 0x414 bytes at 0x8003FB58): unknown
 // TODO (not drafted yet, 0x694 bytes at 0x8003FF6C): unknown
-// 0x80040600 (4 bytes) is another empty function; 0x80040604 .. 0x8004393C: not drafted yet:
+// 0x80040600: empty (called from Cube).
+void fn_80040600(void) {}
+
 // Returns word 8 of mesh `mesh` of model `id`, or 0 when out of range.
 u32 ModelMeshWord(u32 id, int mesh) {
     int idx = id & 0xFFFF;
@@ -552,10 +555,10 @@ u32 ModelMeshWord(u32 id, int mesh) {
         return 0;
     }
     e = (ModelEntryMesh*)&lbl_804D4340[idx];
-    if (mesh >= 0 && mesh < e->meshCount) {
-        return e->meshes[mesh].word20;
+    if (mesh < 0 || mesh >= e->meshCount) {
+        return 0;
     }
-    return 0;
+    return e->meshes[mesh].word20;
 }
 
 // TODO (not drafted yet, 0x25C bytes at 0x8004065C)
