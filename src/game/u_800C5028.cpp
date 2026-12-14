@@ -676,17 +676,17 @@ extern "C" int fn_800C6AE8(CameraObj* cam, void (*update)(float, CameraObj*, int
 // 0x800C6C28: runs every view's camera updates
 extern "C" void fn_800C6C28(float dt)
 {
-    float now = fn_802A1DA4();
+    int next;
+    int cur;
     int view;
+    float now = fn_802A1DA4();
 
     for (view = 0; view < 4; view++) {
-        int cur = lbl_8039B760[view];
-
+        cur = lbl_8039B760[view];
         while (cur != -1) {
-            int next = lbl_8044FE00[cur].next[view];
-
+            next = lbl_8044FE00[cur].next[view];
             if (lbl_8044FE00[cur].update != 0 && now != lbl_8044FE00[cur].lastTime) {
-                lbl_8044FE00[cur].update(dt, lbl_8044FE00[cur].camera, lbl_8039B760[view] == cur);
+                lbl_8044FE00[cur].update(dt, lbl_8044FE00[cur].camera, lbl_8039B760[view] == cur ? 1 : 0);
                 lbl_8044FE00[cur].lastTime = now;
             }
             cur = next;
