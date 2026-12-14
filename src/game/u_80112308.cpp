@@ -489,23 +489,21 @@ int GfxSetAmbColor(GXColor* color, GfxMaterial* out) {
 
 // Push the colour channel setup (used by both functions below).
 inline void GfxPushChanCtrl(void) {
-    if ((gGfxApplied & 8) == 0) {
-        if ((gGfxApplied & 1) == 0 || (gGfxApplied & 2) == 0) {
-            GXSetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)gMatCur.src0, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
-            GXSetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)gMatCur.src1, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
-        } else {
-            GXSetChanCtrl(GX_COLOR0, GX_ENABLE, (GXColorSrc)gAmbCur.src0, (GXColorSrc)gMatCur.src0, gGfxLightMask,
+    if ((gGfxApplied & 8) != 0) {
+        GXSetChanCtrl(GX_ALPHA1, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)gMatCur.src1, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+    } else if ((gGfxApplied & 1) != 0 && (gGfxApplied & 2) != 0) {
+        GXSetChanCtrl(GX_COLOR0, GX_ENABLE, (GXColorSrc)gAmbCur.src0, (GXColorSrc)gMatCur.src0, gGfxLightMask,
+                      GX_DF_CLAMP, GX_AF_SPOT);
+        if (gGfxSpecular != 0) {
+            GXSetChanCtrl(GX_ALPHA0, GX_ENABLE, (GXColorSrc)gAmbCur.src1, (GXColorSrc)gMatCur.src1, gGfxSpecular,
                           GX_DF_CLAMP, GX_AF_SPOT);
-            if (gGfxSpecular == 0) {
-                GXSetChanCtrl(GX_ALPHA0, GX_DISABLE, (GXColorSrc)gAmbCur.src1, (GXColorSrc)gMatCur.src1, GX_LIGHT_NULL,
-                              GX_DF_NONE, GX_AF_NONE);
-            } else {
-                GXSetChanCtrl(GX_ALPHA0, GX_ENABLE, (GXColorSrc)gAmbCur.src1, (GXColorSrc)gMatCur.src1, gGfxSpecular,
-                              GX_DF_CLAMP, GX_AF_SPOT);
-            }
+        } else {
+            GXSetChanCtrl(GX_ALPHA0, GX_DISABLE, (GXColorSrc)gAmbCur.src1, (GXColorSrc)gMatCur.src1, GX_LIGHT_NULL,
+                          GX_DF_NONE, GX_AF_NONE);
         }
     } else {
-        GXSetChanCtrl(GX_COLOR1A1, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)gMatCur.src1, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+        GXSetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)gMatCur.src0, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+        GXSetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)gMatCur.src1, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
     }
 }
 
