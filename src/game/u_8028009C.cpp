@@ -89,11 +89,17 @@ extern int gMenuInPage;         // 0x804D55F4
 extern int gMenuFxMove;         // 0x804D5604
 extern int gMenuFxSelect;       // 0x804D5608
 extern int gMenuFxBack;         // 0x804D560C
-extern int gPadDown;            // 0x803C0CB0
-extern int gPadUp;              // 0x803C0CB4
 
 extern u32* gCheatBits;         // 0x804D55E4
 extern u32* gMovieBits;         // 0x804D55B8
+// Edge-triggered stick directions (0 idle, 1 pressed, 2 held), written by ExtrasPadUpdate.
+struct PadEdges {
+    int left;   // 0x0
+    int right;  // 0x4
+    int down;   // 0x8
+    int up;     // 0xC
+};
+extern PadEdges gPadEdge;       // 0x803C0CA8
 extern u32* gMusicBits;         // 0x804D55A0
 extern int gMusicTotal;         // 0x804D55A8
 extern int gMusicCount;         // 0x804D55A4
@@ -422,20 +428,13 @@ void ExtrasMenuUpdate(float dt) {
     int page;
     fn_80284CE0();
     if (gMenuInPage == 0) {
-        if (gPadUp == 1) {
+        if (gPadEdge.up == 1) {
             gMenuPage++;
         }
-        if (gPadDown == 1) {
+        if (gPadEdge.down == 1) {
             gMenuPage--;
         }
-        if (gMenuPage < 0) {
-            page = 0;
-        } else {
-            page = 4;
-            if (gMenuPage < 5) {
-                page = gMenuPage;
-            }
-        }
+        page = gMenuPage < 0 ? 0 : (gMenuPage > 4 ? 4 : gMenuPage);
         gMenuPage = page;
         if (old != page) {
             FxStart(gMenuFxMove, 0, 0);
@@ -634,8 +633,6 @@ struct LevelGate {
 extern LevelGate gLevelGates[13];       // 0x8034B0D8
 extern int gProgressLevel;              // 0x804D55F8
 extern int gRepeatTimer;                // 0x804D5600
-extern int gPadLeftEdge;                // 0x803C0CA8
-extern int gPadRightEdge;               // 0x803C0CAC
 
 extern "C" {
 void Vec3Set(float* v, float x, float y, float z);                  // 0x8016D67C
@@ -676,7 +673,7 @@ void ExtrasMoviePage(float dt) {
         return;
     }
     if (gMovieBusy == 0) {
-        if (gPadLeftEdge == 1) {
+        if (gPadEdge.left == 1) {
             if (gMovieSel == -1) {
                 return;
             }
@@ -685,7 +682,7 @@ void ExtrasMoviePage(float dt) {
                 gMovieSel--;
             }
         }
-        if (gPadRightEdge == 1) {
+        if (gPadEdge.right == 1) {
             if (gMovieSel == -1) {
                 return;
             }
@@ -802,7 +799,7 @@ void ExtrasMusicPage(float dt) {
         return;
     }
     if (gMusicBusy == 0) {
-        if (gPadLeftEdge == 1) {
+        if (gPadEdge.left == 1) {
             if (gMusicSel == -1) {
                 return;
             }
@@ -811,7 +808,7 @@ void ExtrasMusicPage(float dt) {
                 gMusicSel--;
             }
         }
-        if (gPadRightEdge == 1) {
+        if (gPadEdge.right == 1) {
             if (gMusicSel == -1) {
                 return;
             }
@@ -928,7 +925,7 @@ void ExtrasArtPage(float dt) {
         return;
     }
     if (gArtBusy == 0) {
-        if (gPadLeftEdge == 1) {
+        if (gPadEdge.left == 1) {
             if (gArtSel == -1) {
                 return;
             }
@@ -937,7 +934,7 @@ void ExtrasArtPage(float dt) {
                 gArtSel--;
             }
         }
-        if (gPadRightEdge == 1) {
+        if (gPadEdge.right == 1) {
             if (gArtSel == -1) {
                 return;
             }
@@ -1054,7 +1051,7 @@ void ExtrasBonusPage(float dt) {
         return;
     }
     if (gBonusBusy == 0) {
-        if (gPadLeftEdge == 1) {
+        if (gPadEdge.left == 1) {
             if (gBonusSel == -1) {
                 return;
             }
@@ -1063,7 +1060,7 @@ void ExtrasBonusPage(float dt) {
                 gBonusSel--;
             }
         }
-        if (gPadRightEdge == 1) {
+        if (gPadEdge.right == 1) {
             if (gBonusSel == -1) {
                 return;
             }
@@ -1188,7 +1185,7 @@ void ExtrasSecretPage(void) {
             gSecretBusy = 0;
         }
     } else {
-        if (gPadLeftEdge == 1) {
+        if (gPadEdge.left == 1) {
             if (gSecretSel == -1) {
                 return;
             }
@@ -1197,7 +1194,7 @@ void ExtrasSecretPage(void) {
                 gSecretSel--;
             }
         }
-        if (gPadRightEdge == 1) {
+        if (gPadEdge.right == 1) {
             if (gSecretSel == -1) {
                 return;
             }
@@ -1729,80 +1726,78 @@ void fn_80284CB0(void) {
 }
 
 extern int gPadStickTimer;      // 0x804D5614 (function static)
-extern int gPadDownEdge;        // 0x803C0CB0
-extern int gPadUpEdge;          // 0x803C0CB4
 
 // Turns the stick axes into edge-triggered up/down/left/right presses (0 idle, 1 pressed,
 // 2 held) with a repeat delay.
 void ExtrasPadUpdate(void) {
     static int sRepeat = 0;             // 0x804D5614
     float v;
-    if (gPadLeftEdge == 0) {
+    if (gPadEdge.left == 0) {
         v = fn_800D8BE4(0, 0, 1, 0);
         if (v < -0.65f) {
             sRepeat = 0;
-            gPadLeftEdge = 1;
+            gPadEdge.left = 1;
         }
-    } else if (gPadLeftEdge == 1) {
+    } else if (gPadEdge.left == 1) {
         v = fn_800D8BE4(0, 0, 1, 0);
         if (v <= -0.55f) {
-            gPadLeftEdge = 2;
+            gPadEdge.left = 2;
         } else {
-            gPadLeftEdge = 0;
+            gPadEdge.left = 0;
         }
     } else if (sRepeat > 10) {
-        gPadLeftEdge = 0;
+        gPadEdge.left = 0;
     }
-    if (gPadRightEdge == 0) {
+    if (gPadEdge.right == 0) {
         v = fn_800D8BE4(0, 0, 1, 0);
         if (0.65f < v) {
-            gPadRightEdge = 1;
+            gPadEdge.right = 1;
             sRepeat = 0;
         }
-    } else if (gPadRightEdge == 1) {
+    } else if (gPadEdge.right == 1) {
         v = fn_800D8BE4(0, 0, 1, 0);
         if (0.55f <= v) {
-            gPadRightEdge = 2;
+            gPadEdge.right = 2;
         } else {
-            gPadRightEdge = 0;
+            gPadEdge.right = 0;
         }
     } else if (sRepeat > 10) {
-        gPadRightEdge = 0;
+        gPadEdge.right = 0;
     }
-    if (gPadUpEdge == 0) {
+    if (gPadEdge.up == 0) {
         v = fn_800D8BE4(0, 0, 2, 0);
         if (v < -0.65f) {
-            gPadUpEdge = 1;
+            gPadEdge.up = 1;
         }
-    } else if (gPadUpEdge == 1) {
+    } else if (gPadEdge.up == 1) {
         v = fn_800D8BE4(0, 0, 2, 0);
         if (v <= -0.55f) {
-            gPadUpEdge = 2;
+            gPadEdge.up = 2;
         } else {
-            gPadUpEdge = 0;
+            gPadEdge.up = 0;
         }
     } else {
         v = fn_800D8BE4(0, 0, 2, 0);
         if (-0.55f < v) {
-            gPadUpEdge = 0;
+            gPadEdge.up = 0;
         }
     }
-    if (gPadDownEdge == 0) {
+    if (gPadEdge.down == 0) {
         v = fn_800D8BE4(0, 0, 2, 0);
         if (0.65f < v) {
-            gPadDownEdge = 1;
+            gPadEdge.down = 1;
         }
-    } else if (gPadDownEdge == 1) {
+    } else if (gPadEdge.down == 1) {
         v = fn_800D8BE4(0, 0, 2, 0);
         if (0.55f <= v) {
-            gPadDownEdge = 2;
+            gPadEdge.down = 2;
         } else {
-            gPadDownEdge = 0;
+            gPadEdge.down = 0;
         }
     } else {
         v = fn_800D8BE4(0, 0, 2, 0);
         if (v < 0.55f) {
-            gPadDownEdge = 0;
+            gPadEdge.down = 0;
         }
     }
     sRepeat++;
