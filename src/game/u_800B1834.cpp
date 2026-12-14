@@ -799,6 +799,20 @@ extern "C" int fn_800B26B8(Owner* owner)
     return result;
 }
 
+//@@800B2BA4
+// Empties the owner slot registry.
+extern "C" void fn_800B2BA4(void)
+{
+    int i;
+
+    lbl_804D2B78 = lbl_804D6D3C;
+    for (i = 0; i < 8; i++) {
+        lbl_80449568[i].id = -1;
+        lbl_80449568[i].a = 0;
+    }
+}
+//@@end
+
 // Age the four animation entries: each entry's timer counts down with the
 // owner frame time and, once it expires, the entry's actor reference is
 // dropped unless the actor is still alive.
