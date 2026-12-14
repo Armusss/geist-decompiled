@@ -16,6 +16,8 @@ public:
 };
 
 void VFree(void* p);                                            // 0x8009DA3C
+int PadPressed(int pad, int a, int button);                     // 0x800DC930
+void GhostActionSetActive(int a);                               // 0x80215390
 int AssetFind(unsigned long a, unsigned long b);                // 0x8007EB34
 void TextureLoad(short* ids, int count);                        // 0x8000F738
 int FxFind(const char* name);                                   // 0x80170834
@@ -105,13 +107,33 @@ extern int gObjTexture;         // 0x804D5330
 // TODO (not drafted yet, 0x2F0 bytes at 0x801FD994): first function of the unit
 // TODO (not drafted yet, 0x1B0 bytes at 0x801FDC84)
 // TODO (not drafted yet, 0x104 bytes at 0x801FDE34)
-// TODO (not drafted yet, 0xD0 bytes at 0x801FDF38)
+// One RGBA colour per map room (MemAlloc'd; freed by fn_801FE00C).
+typedef struct MapColor {
+    u8 r, g, b, a;
+} MapColor;
+
+extern MapColor* lbl_804D5304;  // room colours
+extern int lbl_804D52EC;        // blink clock
+extern int lbl_804D336C;        // highlighted room, -1 for none
+void fn_801FEACC(int arg);
+float fn_800A1394(float deg);   // sine of an angle in degrees
+
+// 0x801FDF38 map screen update: advances the blink clock, draws, closes the map on the pad button and
+// pulses the highlighted room's alpha.
+void fn_801FDF38(int pad, float dt) {
+    lbl_804D52EC += (int)dt;
+    fn_801FEACC(0);
+    if (PadPressed(pad, 0, 4) == 1) {
+        GhostActionSetActive(0);
+    } else if (lbl_804D336C != -1) {
+        lbl_804D5304[lbl_804D336C].a = 16.0f * fn_800A1394(0.5f * lbl_804D52EC) + 32.0f;
+    }
+}
 // 0x801FE008: empty hook (called from u_80157730).
 void fn_801FE008(void) {
 }
 
 void MemFree(void* p, const char* file, int line);
-extern void* lbl_804D5304;      // map buffer (MemAlloc'd)
 extern void* lbl_804D530C;      // objective records (VAlloc'd)
 
 // 0x801FE00C releases the map buffers.
