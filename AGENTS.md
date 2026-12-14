@@ -23,7 +23,9 @@ Humans setting you up: see [docs/contributing-with-ai.md](docs/contributing-with
    would produce (e.g. a null check repeated right after the caller already handled null, or an inline-local zero
    copy); never for register order alone. Cite the evidence in a comment above the helper. A `static` string
    table nothing in the DOL references is allowed only to hold REAL retail strings at their retail pool position
-   (the code that used them was dead-stripped); comment it as unreferenced in the DOL, never invent text. Run
+   (the code that used them was dead-stripped); comment it as unreferenced in the DOL, never invent text. A
+   one-line name-hash wrapper around StrHash (`X(const char* s) { return StrHash(s); }`) is allowed where retail
+   shows the two-level-inline register order (docs/regalloc.md, "StrHash pointer/index swap"). Run
    `sh tools/matching/scan_fakes.sh` before you finish.
 2. Never change compilers, compiler flags or `mw_version` to make code match. Game code is CodeWarrior GC/1.3.2.
    If you find evidence that a file needs something else, report the evidence; don't act on it.

@@ -1394,11 +1394,11 @@ void fn_801D7BC8(void) {
 
 // The engine's name hash.
 static inline u32 StrHash(const char* s) {
+    int i;
     u32 h;
     if (s == 0) {
         h = 0;
     } else {
-        int i;
         h = 0;
         for (i = 0; s[i] != 0; i++) {
             h *= 31;
@@ -1408,6 +1408,10 @@ static inline u32 StrHash(const char* s) {
     }
     return h;
 }
+
+// Rule (b) candidate, needs a Lead/user decision: retail keeps the string pointer below h/i, which GC/1.3.2 only
+// produces when the block-form StrHash is inlined through another inline (docs/regalloc.md "StrHash pointer/index swap").
+static inline u32 MaterialNameHash(const char* name) { return StrHash(name); }
 
 // 0x801D7C24: sets the physics up.
 void fn_801D7C24(void) {
@@ -1433,7 +1437,7 @@ void fn_801D7C24(void) {
     {
         int i;
         for (i = 0; i < 3; i++) {
-            gMaterials[i].hash = StrHash(gMaterials[i].name);
+            gMaterials[i].hash = MaterialNameHash(gMaterials[i].name);
         }
     }
     sForceCount = 0;

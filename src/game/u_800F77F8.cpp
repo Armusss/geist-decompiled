@@ -92,17 +92,22 @@ inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned c
 inline u32 StrHash(const char* s) {
     int i;
     u32 h;
-
     if (s == 0) {
-        return 0;
+        h = 0;
+    } else {
+        h = 0;
+        for (i = 0; s[i] != 0; i++) {
+            h *= 31;
+            h += (unsigned char)toupper(s[i]);
+        }
+        h %= 0xFFFFFFFF;
     }
-    h = 0;
-    for (i = 0; s[i] != 0; i++) {
-        h = h * 31 + (u8)toupper(s[i]);
-    }
-    h %= 0xFFFFFFFF;
     return h;
 }
+
+// Rule (b) candidate, needs a Lead/user decision: retail keeps the string pointer below h/i, which GC/1.3.2 only
+// produces when the block-form StrHash is inlined through another inline (docs/regalloc.md "StrHash pointer/index swap").
+inline u32 KindNameHash(const char* name) { return StrHash(name); }
 
 // ---- effect table and emitters -----------------------------------------------------------
 // gEffectKinds is a vector of effect type records (name hash at +4, handlers at +0x14..+0x28),
@@ -207,7 +212,7 @@ static inline EffectKind* KindOfRow(u32 row) {
 
 // Registers an effect kind: hashes its name and appends it to the kind vector.
 void EffectKindRegister(EffectKind* k) {
-    k->hash = StrHash(k->name);
+    k->hash = KindNameHash(k->name);
     *(EffectKind**)((Buffer*)gEffectKinds)->Insert((char*)(gEffectKinds->data + gEffectKinds->bytes), 4) = k;
 }
 

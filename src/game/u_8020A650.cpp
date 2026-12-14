@@ -249,23 +249,25 @@ static int sTriggerCount;       // number of recent trigger positions
 
 inline u32 StrHash(const char* s)
 {
-    if (s == 0)
-    {
-        return 0;
-    }
-    else
-    {
-        u32 h = 0;
-        int i;
-        for (i = 0; s[i] != 0; i++)
-        {
+    int i;
+    u32 h;
+
+    if (s == 0) {
+        h = 0;
+    } else {
+        h = 0;
+        for (i = 0; s[i] != 0; i++) {
             h *= 31;
             h += (unsigned char)toupper(s[i]);
         }
         h %= 0xFFFFFFFF;
-        return h;
     }
+    return h;
 }
+
+// Rule (b) candidate, needs a Lead/user decision: retail keeps the string pointer below h/i, which GC/1.3.2 only
+// produces when the block-form StrHash is inlined through another inline (docs/regalloc.md "StrHash pointer/index swap").
+inline u32 ModelNameHash(const char* name) { return StrHash(name); }
 
 extern "C" int fn_801D60A0(int flag);
 extern "C" int fn_801D4738(void* source, Vec3* pos, float seek);
@@ -701,7 +703,7 @@ void u8020A650InitNameTables(void)
     int i;
 
     for (i = 0; i < 3; i++) {
-        sModels[i].hash = StrHash(sModels[i].name);
+        sModels[i].hash = ModelNameHash(sModels[i].name);
     }
     p = sParts;
     for (i = 0; i < 0x26; i++, p++) {
