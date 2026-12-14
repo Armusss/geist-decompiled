@@ -691,6 +691,43 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     `(int slot, float dt)` gives 0 (same registers; the one caller passes only the float), NOT committed: Lead
     decision. ActorPendingMsgHandler (8): declaration orders and an alloc inline tried.
 
+- 2026-12-14 opus-1 (p22, small functions first): u_8003CC90 15 -> 29/52 (+ModelTableInit string-pool only),
+  u_800FC2F4 18 -> 23/34 (+5 string-pool only), u_8028009C 14 -> 24/35, u_800C5028 28 -> 31/50 (incl. fn_800C6D08).
+  - u_800C5028: fn_800C6D08 declared `(int slot, float dt)` (user-approved 2026-12-14; comment at the definition);
+    the u_8006C604 caller keeps its float-only prototype (it passes just f1; comment there). fn_800C6C28 (`int next;
+    int cur; int view;` order, `== cur ? 1 : 0`), fn_800C5E00 (four args passed through to the slot callback, so
+    the callback type is (CameraObj*, int, int, int, int); retail picks r8 because r4-r7 are live) match.
+    ActorPendingMsgsFlush 17 -> 10: calls ActorPlayAnim (auto-inlined as in retail); left: retail frame is 16
+    bytes bigger and the `done = m` copy sits after the null test (free-list push inlines tried). fn_800C6900 31 ->
+    15: `slot > -1`, prev/cur do-while; retail enters the loop past its `cur == -1` test and stores after the loop
+    (for(;;), while, continue, return forms tried).
+  - u_8003CC90: fn_80040600 (empty), ModelMeshWord (`mesh < 0 || mesh >= count` return 0), fn_8003CE8C (indexed for
+    loop), ModelFreeIds/fn_8003D7A0/ModelLoadIds via NEW one-use inlines ModelFreeOne/ModelPrefetchOne/ModelLoadOne
+    (evidence: inner loop `li r31,0; mr r29,r31`, comment in source; `ids[i]` indexing), ModelSaveBlockA/
+    ModelLoadBlockA/ModelSaveBlockB (struct copies: ModelParams with GXColor col[2] at 0x30, new ModelBlockB with
+    8-byte members; lbl_8040E018/lbl_80393E08/lbl_80410154 retyped), ModelFrameBegin + ModelTableInit (NEW inline
+    ModelSelectParams(set), 2 uses; evidence: ModelFrameBegin stores lbl_804D435C back between the copy's loads and
+    stores; colour reset as one 0x800 loop CW unrolls by 8; ModelTableInit left = "EXPAND" pool offset),
+    fn_8003F0D4 (calls ShadowAdd(idx, (ShadowModelData*)e), fn_8003DEFC returns void*), ModelCollectTextures
+    (out[count] indexing, ModelPrim::ids is short* read as (u16)) match. fn_8003CC90 drafted (texture uv rect of a
+    node's mesh; new ModelPrim fields flags 0x04, uvs 0x24): 9 diffs, register-only (step/13*step/limit/offset
+    temps; permone 400s found nothing). Blocked: fn_8003CC90, fn_8003E0FC (33: retail does not strength-reduce `out + off`; v/off forms and a loop inline
+    tried).
+  - u_800FC2F4: MinigameSetRule, fn_800FC3B8 (switch with `case 0: ... case 20:` as one range), MinigameMsgB
+    (switch with empty `case 0`, 16-byte ScreenMsg as Credits), fn_800FD998 (same switch shape), HandleToPlayer
+    (for(;;) over the slots with the chained handle as its own local `h`) match; GameType init/reset/term/update/
+    restart take the minigame state (&gMinigame stays in r3 at every bctrl); PlayerSlotOf takes an int handle and
+    passes it to fn_80153B9C/PlayerGetPossessor (others -111). ColorNameLocal/fn_800FD5C4 case order 2,3,1,0 from
+    the jump tables; these two, fn_800FD334, fn_800FD44C, fn_800FDA10, fn_800FDC78 now differ only by string-pool
+    offsets. fn_800FDA90 94 -> 27 (indexed handle/name arrays; register-only left, stuck/permuter ran out of time).
+  - u_8028009C: MovieIsUnlocked (int idx, `!= -1`), ArtExists/ArtImage/fn_802837C4/Bonus2IsUnlocked (GameEvent
+    returns u32; `int field = Fn800DF3B8(...)` local as in matched fn_80283864), ExtrasMenuUpdate (stick edges as
+    one PadEdges object at 0x803C0CA8 replacing gPadLeftEdge/RightEdge/Down/Up; clamp as a ternary; ExtrasPadUpdate
+    177 -> 154), fn_802845CC (16-byte ShowMsg per block) match. Placeholders renamed: Fn8028138C__Fv ->
+    MovieMarkUnlocked__Fi, Fn80281424__Fv -> MusicMarkUnlocked__Fi (symbols.txt, CollectionHost/CollectionGhost:
+    the callers now pass the GameEvent result they already left in r3; CollectionHost's GameEvent returns int);
+    both match. Not worked: ExtrasModelShow (0x140, needs the 0x214-byte draw message layout).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
