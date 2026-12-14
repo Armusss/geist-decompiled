@@ -695,7 +695,10 @@ extern "C" void fn_800C6C28(float dt)
 }
 
 // 0x800C6D08: runs one slot's camera update
-extern "C" void fn_800C6D08(float dt, int slot)
+// Parameter order (int slot, float dt): ints and floats use separate argument
+// registers (r3 / f1), so either order gives the same ABI; retail copies r3
+// before touching f1, which matches slot being declared first.
+extern "C" void fn_800C6D08(int slot, float dt)
 {
     float now = fn_802A1DA4();
 
