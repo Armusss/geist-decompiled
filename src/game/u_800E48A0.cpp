@@ -102,13 +102,91 @@ void ActorSetPlacement(Actor* a, PlaceF* place) {
     a->matrix.m[2][2] = place->pos.y + off.y;
     a->matrix.m[2][3] = place->pos.z + off.z;
 }
-// TODO (not drafted yet, 0xE8 bytes at 0x800E797C)
-// fn_800E797C
-// TODO (not drafted yet, 0xF8 bytes at 0x800E7A64)
-// fn_800E7A64
-// TODO (not drafted yet, 0xE8 bytes at 0x800E7B5C)
-// fn_800E7B5C
-// TODO (not drafted yet, 0xF4 bytes at 0x800E7C44)
-// fn_800E7C44
-// TODO (not drafted yet, 0xE8 bytes at 0x800E7D38)
-// fn_800E7D38
+// The ghost actions (as in u_800E7E20: the player's table at 0x1288, one timer per action after it).
+struct GhostAction {
+    const char* name;
+    u32 hash;
+    int time;
+    float range;
+    float range2;
+    int hostOnly;
+};
+
+struct ActionOwner {
+    u8 pad0[0x1288];
+    GhostAction* actions;   // 0x1288
+    int actionTimes[9];     // 0x128C
+};
+
+// Index of the ghost action with this hash, -1 if none.  Evidence for an inline: every accessor below range-checks
+// the result (`i < 0 || i >= 9`) right after the search already produced only 0-8 or -1.
+static inline int GhostActionIndex(ActionOwner* p, u32 hash) {
+    int i;
+
+    for (i = 0; i < 9; i++) {
+        if (hash == p->actions[i].hash) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// 0x800E797C: the action's second range, -1.0f for an unknown action.
+extern "C" float fn_800E797C(ActionOwner* p, u32 hash) {
+    int i = GhostActionIndex(p, hash);
+
+    if (i < 0 || i >= 9) {
+        return -1.0f;
+    }
+    return p->actions[i].range2;
+}
+
+// 0x800E7A64: the action's default time, 0 for no or an unknown action.
+extern "C" int fn_800E7A64(ActionOwner* p, u32 hash) {
+    if (hash != 0) {
+        int i = GhostActionIndex(p, hash);
+
+        if (i < 0 || i >= 9) {
+            return 0;
+        }
+        return p->actions[i].time;
+    }
+    return 0;
+}
+
+// 0x800E7B5C: sets the action's current time.
+extern "C" void fn_800E7B5C(ActionOwner* p, u32 hash, int time) {
+    int i;
+
+    if (hash == 0) {
+        return;
+    }
+    i = GhostActionIndex(p, hash);
+    if (i < 0 || i >= 9) {
+        return;
+    }
+    p->actionTimes[i] = time;
+}
+
+// 0x800E7C44: the action's current time, 0 for no or an unknown action.
+extern "C" int fn_800E7C44(ActionOwner* p, u32 hash) {
+    if (hash != 0) {
+        int i = GhostActionIndex(p, hash);
+
+        if (i < 0 || i >= 9) {
+            return 0;
+        }
+        return p->actionTimes[i];
+    }
+    return 0;
+}
+
+// 0x800E7D38: the action's range, -1.0f for an unknown action.
+extern "C" float fn_800E7D38(ActionOwner* p, u32 hash) {
+    int i = GhostActionIndex(p, hash);
+
+    if (i < 0 || i >= 9) {
+        return -1.0f;
+    }
+    return p->actions[i].range;
+}
