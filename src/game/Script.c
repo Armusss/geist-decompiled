@@ -17,6 +17,7 @@ typedef float f32;
 void* memset(void* dst, int val, u32 n);
 int strcmp(const char* a, const char* b);
 void ArenaRelease(int arena);
+int Rand(void);
 #else
 extern void* memset(void* dst, int val, u32 n);
 #endif
@@ -99,10 +100,18 @@ typedef struct LinkTable {
 } LinkTable;
 extern LinkTable lbl_80440AA0[3];
 
-// 0x6C-byte records cleared at init (layout unknown beyond the first word).
+// 0x6C-byte blink timers: `on` alternates between random on and off periods.
 typedef struct ScriptSlot {
     /*0x00*/ int used;
-    /*0x04*/ u8 unk04[0x6C - 0x04];
+    /*0x04*/ int on;
+    /*0x08*/ f32 timer;  // counts down through one on+off cycle
+    /*0x0C*/ f32 onTime; // `on` while timer < onTime
+    /*0x10*/ u8 unk10[0x4C - 0x10];
+    /*0x4C*/ f32 offMin;
+    /*0x50*/ f32 offMax; // 0: always on
+    /*0x54*/ f32 onMin;
+    /*0x58*/ f32 onMax;
+    /*0x5C*/ u8 unk5C[0x6C - 0x5C];
 } ScriptSlot;
 extern ScriptSlot lbl_80440AC4[16];
 
@@ -766,8 +775,36 @@ void fn_80085490(void) {
     lbl_804D4680 = ScriptFindFunc("UpdateFrame");
     lbl_804D4684 = ScriptFindFunc("KeyEvent");
 }
-// TODO (not drafted yet, 0x1A8 bytes at 0x80085600): script VM function
-void fn_80085600();
+// 0x80085600: advance the blink timers by dt
+void fn_80085600(f32 dt) {
+    int i;
+    ScriptSlot* s;
+    f32 on;
+    for (i = 0; i < 16; i++) {
+        s = &lbl_80440AC4[i];
+        if (s->used == 0)
+            continue;
+        if (0.0f == s->offMax) {
+            s->on = 1;
+            s->timer -= dt;
+            if (s->timer < 0.0f)
+                s->timer = 1000.0f;
+        } else {
+            s->on = s->timer < s->onTime;
+            s->timer -= dt;
+            if (s->timer < 0.0f) {
+                f32 t;
+                f32 off;
+                t = (s->onMax - s->onMin) * (0.001f * (f32)(Rand() % 1000));
+                on = t + s->onMin;
+                t = (s->offMax - s->offMin) * (0.001f * (f32)(Rand() % 1000));
+                off = t + s->offMin;
+                s->onTime = on;
+                s->timer = on + off;
+            }
+        }
+    }
+}
 // TODO (not drafted yet, 0x2EC bytes at 0x800857A8): script VM function
 void fn_800857A8();
 void fn_80085A94(void) {}
