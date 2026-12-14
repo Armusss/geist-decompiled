@@ -16,7 +16,9 @@ extern "C" void fn_8003CE8C(int* resident, int* total);
 extern "C" void fn_8003D710(unsigned long id);
 extern "C" void fn_8003D7A0(short* ids, int n);
 extern "C" void fn_8003D8F4(unsigned long id);
-extern "C" int fn_8003DEFC(ModelEntry* e);
+extern "C" void* fn_8003DEFC(ModelEntry* e);
+struct ShadowModelData;
+void ShadowAdd(int id, ShadowModelData* model);   // 0x8009C87C
 extern "C" void fn_8003E5AC(void);
 extern "C" void fn_8003E5B0();
 extern "C" void fn_8003F0D4(unsigned long id);
@@ -58,7 +60,6 @@ void fn_8000F60C(int id);
 void fn_8000F7E4(int id, char prio);
 void fn_8000F874(int id);
 int fn_80049940(void);
-void fn_8009C87C(void);
 // TODO (not drafted yet, 0x398 bytes at 0x8004256C): release a model instance
 void fn_8004256C(u32 id, int flag);
 }
@@ -446,9 +447,9 @@ void ModelLoadBlockA(int* dst) {
 
 // TODO (not drafted yet, 0x240 bytes at 0x8003DCBC): unknown
 
-int fn_8003DEFC(ModelEntry* e) {
+void* fn_8003DEFC(ModelEntry* e) {
     if (e->hasData != 0) {
-        return e->data;
+        return (void*)e->data;
     }
     return 0;
 }
@@ -560,17 +561,18 @@ void fn_8003E5B0() {
 // TODO (not drafted yet, 0x7F8 bytes at 0x8003E8DC): unknown
 
 void fn_8003F0D4(u32 id) {
-    if (fn_80049940() == 0 && lbl_804D4340 != 0 && (int)(id & 0xFFFF) < lbl_804D4350) {
-        ModelEntry* e = &lbl_804D4340[id & 0xFFFF];
-        int d;
-        if (e->hasData == 0) {
-            d = 0;
-        } else {
-            d = e->data;
-        }
-        if (d != 0) {
-            fn_8009C87C();
-        }
+    int idx;
+    ModelEntry* e;
+    if (fn_80049940() != 0) {
+        return;
+    }
+    idx = id & 0xFFFF;
+    if (lbl_804D4340 == 0 || idx < 0 || !(idx < lbl_804D4350)) {
+        return;
+    }
+    e = &lbl_804D4340[idx];
+    if (fn_8003DEFC(e) != 0) {
+        ShadowAdd(idx, (ShadowModelData*)e);
     }
 }
 
