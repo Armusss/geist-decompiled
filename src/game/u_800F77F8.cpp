@@ -176,11 +176,19 @@ float VarFindFloat(u32 a, u32 b, u32 c);                    // 0x800DF5CC
 int Fn800DF3B8(u32 table, int index, u32 key);              // 0x800DF3B8
 
 static inline Emitter* EmitterOf(u32 handle) {
-    return (handle >> 24 == 0x4C) ? &gEmitters[handle & 0xFFFFFF] : NULL;
+    int idx;
+    if ((int)(handle >> 24) != 0x4C)
+        return NULL;
+    idx = handle & 0xFFFFFF;
+    if (idx < 0 && idx >= 0x100)
+        return NULL;
+    return &gEmitters[idx];
 }
 
 static inline int RowValid(u32 row) {
-    return (int)row >= 0 && row < (gEffectRows->bytes >> 4);
+    if ((int)row < 0 || row >= (gEffectRows->bytes >> 4))
+        return 0;
+    return 1;
 }
 
 static inline EffectKind* KindOfRow(u32 row) {
@@ -372,28 +380,29 @@ int Fn800F7F5C(int emitter, int row, int a, int b, void* c, float dt) {
 // Returns the group-handle value stored for emitter `handle`, or -1.
 int fn_800F80DC(u32 handle) {
     Emitter* e = EmitterOf(handle);
-    if (e != NULL) {
-        return *(int*)((char*)e + 0xC);
+    if (e == NULL) {
+        return -1;
     }
-    return -1;
+    return *(int*)((char*)e + 0xC);
 }
 
 // Returns the row of the instance at index `i` in `emitter`, or 0.
 int fn_800F8130(u32 handle, int i) {
     Emitter* e = EmitterOf(handle);
+    int count;
+    EffectInst* n;
     if (e == NULL) {
         return 0;
     }
-    if (i < 0 || fn_800869CC(e->list) <= i) {
+    count = fn_800869CC(e->list);
+    if (i < 0 || i >= count) {
         return 0;
     }
-    {
-        EffectInst* n = fn_800869A0(e->list, i);
-        if (n == NULL) {
-            return 0;
-        }
-        return n->row;
+    n = fn_800869A0(e->list, i);
+    if (n == NULL) {
+        return 0;
     }
+    return n->row;
 }
 
 // Number of instances in `emitter`.
@@ -544,10 +553,9 @@ int Fn800F8A98(u32 id) {
 
 // Id of effect row `row`, or 0.
 u32 fn_800F8AF4(u32 row) {
-    if ((int)row >= 0 && row < (gEffectRows->bytes >> 4)) {
-        return ((EffectRow*)gEffectRows->data)[row].id;
-    }
-    return 0;
+    if ((int)row < 0 || row >= (gEffectRows->bytes >> 4))
+        return 0;
+    return ((EffectRow*)gEffectRows->data)[row].id;
 }
 // Shuts the emitter system down: clears every emitter, runs the kinds' shutdown handlers and
 // empties and deletes the row and kind vectors.
