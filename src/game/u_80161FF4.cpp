@@ -46,13 +46,16 @@ struct Owner {
 struct Hud {
     u8 pad0000[0x1500];       // 0x0000
     float unk1500;            // 0x1500
-    u8 pad1504[0x1510 - 0x1504];  // 0x1504
+    u8 pad1504[0x1508 - 0x1504];  // 0x1504
+    int unk1508;              // 0x1508
+    int unk150C;              // 0x150C
     int unk1510;              // 0x1510
     u8 pad1514[0x1518 - 0x1514];  // 0x1514
     float unk1518;            // 0x1518
     u8 pad151C[0x1564 - 0x151C];  // 0x151C
     float unk1564;            // 0x1564
-    u8 pad1568[0x1590 - 0x1568];  // 0x1568
+    int unk1568[6];           // 0x1568
+    u8 pad1580[0x1590 - 0x1580];  // 0x1580
     int unk1590[4];           // 0x1590
     int unk15A0[4];           // 0x15A0
     u8 pad15B0[0x15B4 - 0x15B0];  // 0x15B0
@@ -439,6 +442,25 @@ void HudBlockSet(void* unused, int* block, int value) {
     block[0] = value;
 }
 
+extern "C" void fn_80111404(void);
+
+//@@80163FB0
+// Clears six HUD words, calls fn_80111404 and resets two fields.
+extern "C" void fn_80163FB0(Hud* hud) {
+    if (hud != 0) {
+        hud->unk1568[0] = 0;
+        hud->unk1568[1] = 0;
+        hud->unk1568[2] = 0;
+        hud->unk1568[3] = 0;
+        hud->unk1568[4] = 0;
+        hud->unk1568[5] = 0;
+        fn_80111404();
+        hud->unk1508 = 0;
+        hud->unk150C = 1;
+    }
+}
+//@@end
+
 // Clears the HUD flag at +0x15B4 (called from another unit).
 extern "C" void fn_80165D9C(Hud* hud);
 void fn_80165D9C(Hud* hud) {
@@ -460,10 +482,22 @@ void HudGaugesSubtract(Hud* hud, float amount) {
     hud->unk1518 = hud->unk1518 - amount;
 }
 
-// TODO (not drafted yet, 0x5C bytes at 0x80163FB0): clears six HUD words, calls fn_80111404 and resets two fields
-extern "C" void fn_80163FB0(Hud* hud);
-// TODO (not drafted yet, 0x48 bytes at 0x80168B70): stores five values into globals and the table at 0x803A7BFC
-extern "C" void fn_80168B70(int a, int b, int c, int d, int e, int f);
+extern int lbl_804D4EF8;
+extern int lbl_804D4EFC;
+extern float lbl_804D4EE0;
+extern int lbl_803A7BFC[3];
+
+//@@80168B70
+// Stores the values into the globals and the table at 0x803A7BFC.
+extern "C" void fn_80168B70(int a, int b, int c, int d, int e, int f) {
+    lbl_804D4EF8 = a;
+    lbl_804D4EFC = b;
+    lbl_804D4EE0 = c;
+    lbl_803A7BFC[2] = d;
+    lbl_803A7BFC[0] = e;
+    lbl_803A7BFC[1] = f;
+}
+//@@end
 
 // TODO (not drafted yet, 0x5B8 bytes at 0x80161FF4): behaviour spawn helper
 void Fn80161FF4(Owner* owner, void* data, float t);
