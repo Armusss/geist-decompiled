@@ -25,6 +25,19 @@ void MemFree(void* p, const char* file, int line);
 void DebugPrintf(const char* fmt, ...);
 void ScreenPrintf(const char* fmt, ...);
 
+// Name tables. Their strings open the unit's .rodata pool (0x80346A58, before "Msx.cpp" at +0xD4), in this order.
+// Reverb preset names (0x803A7CA8), indexed by the reverb setting.
+char* lbl_803A7CA8[17] = {
+    "Default", "Hallway", "Small Room", "Med Room", "Large Stone Room", "Stone Hall", "Cave", "Large Cave",
+    "Cathedral", "Tin Can", "Sewer Pipe", "Gymnasium", "Out of Cave", "Shower", "Out of Shower", "Outside",
+    "No Reverb",
+};
+// Unreferenced in the DOL (no pointer to them survives); kept for their pool slots 0xAA-0xBB.
+static const char* sLfoShapeNames[] = {"Sine", "Triangle"};
+static const char* sOffOnNames[] = {"Off", "On"};
+// Output mode names (0x803A8100, the tail of the 0x803A80E8 object).
+static const char* sOutputModeNames[] = {"Mono", "Stereo", "Surround"};
+
 // Streamed music playback: two mono ADPCM-decoded streams (left/right) fed from double buffers.
 extern u32 lbl_804D4FB0;            // sample rate of the streams
 extern SND_STREAMID lbl_804D5000;   // left stream
@@ -820,7 +833,6 @@ extern "C" int fn_8016F47C(int handle) {
 extern "C" void fn_801723B8(void);
 extern int lbl_804D4F80;   // show the playing-sounds overlay
 extern int lbl_804D4F84;   // show the reverb overlay
-extern char* lbl_803A7CA8[17];   // reverb preset names
 
 extern u32 lbl_804D4FA0;   // paused groups (bit per group)
 
