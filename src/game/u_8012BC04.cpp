@@ -315,16 +315,17 @@ int MineMsg(EffectObj* obj, int msg, int arg, void* data, float dt) {
         }
         return 1;
     case 0xE452286F: {
-        short ids[2];
+        short model;
+        short tex;
 
-        ids[0] = g->unk48;
-        ids[1] = AssetFind(0xF2E2BEB8, 0xDD15AC2A);
+        model = g->unk48;
+        tex = AssetFind(0xF2E2BEB8, 0xDD15AC2A);
         if ((int)data == 1) {
-            ModelLoadIds(&ids[0], 1);
-            TextureLoad(&ids[1], 1);
+            ModelLoadIds(&model, 1);
+            TextureLoad(&tex, 1);
         } else {
-            ModelFreeIds(&ids[0], 1);
-            fn_8000F550(&ids[1], 1);
+            ModelFreeIds(&model, 1);
+            fn_8000F550(&tex, 1);
         }
         return 1;
     }
