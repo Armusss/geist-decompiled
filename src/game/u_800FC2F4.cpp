@@ -178,43 +178,38 @@ int MinigameGetScratch(void) {
 
 // Sets rule flag `id` (0..0x13 bits, 0x14.. dedicated words).
 void MinigameSetRule(int id, int on) {
-    if (id == 0x16) {
-        gMinigame.unk14 = on;
-        return;
-    }
-    if (id > 0x15) {
-        if (id > 0x17) {
-            return;
+    switch (id) {
+    case 0: case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9: case 10:
+    case 11: case 12: case 13: case 14: case 15: case 16: case 17: case 18: case 19: case 20:
+        if (on != 0) {
+            gMinigame.flags |= 1 << id;
+        } else {
+            gMinigame.flags &= ~(1 << id);
         }
-        gMinigame.unk18 = on;
-        return;
-    }
-    if (id > 0x14) {
+        break;
+    case 21:
         gMinigame.unk10 = on;
-        return;
+        break;
+    case 22:
+        gMinigame.unk14 = on;
+        break;
+    case 23:
+        gMinigame.unk18 = on;
+        break;
     }
-    if (id < 0) {
-        return;
-    }
-    if (on != 0) {
-        gMinigame.flags |= 1 << id;
-        return;
-    }
-    gMinigame.flags &= ~(1 << id);
 }
 
+// Rules 0-20 are bits of the flag word (one case range: CW lowers it as a compare, not a jump table).
 u32 fn_800FC3B8(int id) {
-    if (id == 0x16) {
+    switch (id) {
+    case 0: case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9: case 10:
+    case 11: case 12: case 13: case 14: case 15: case 16: case 17: case 18: case 19: case 20:
+        return gMinigame.flags & 1 << id;
+    case 21:
+        return gMinigame.unk10;
+    case 22:
         return gMinigame.unk14;
-    }
-    if (id < 0x16) {
-        if (id > 0x14) {
-            return gMinigame.unk10;
-        }
-        if (id >= 0) {
-            return gMinigame.flags & 1 << id;
-        }
-    } else if (id < 0x18) {
+    case 23:
         return gMinigame.unk18;
     }
     return 0;
