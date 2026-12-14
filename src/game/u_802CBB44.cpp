@@ -216,6 +216,27 @@ struct CollisionHolder {
     /*0x134*/ void* block;
 };
 
+int StoneMenStateMessage(int msg, void* owner);
+int StoneMenSetPendingState(Actor* actor, int pending);
+int StoneMenSetPendingResetCondition(Actor* actor, int pending);
+int StoneMenGetState(Actor* actor);
+int StoneMenUpdateAndGetState(Actor* actor);
+int StoneMenTimedStateUpdate(void* owner);
+int StoneMenStateUpdate(void* owner);
+int StoneMenChargeStateUpdate(void* owner);
+int StoneMenChargeAimStateUpdate(void* owner);
+int StoneMenStunStateUpdate(void* owner);
+int StoneMenSetStateNine(void* owner);
+int CollisionSplashFx(void* owner);
+int EnterHitState(void* owner);
+int EnterStunState(void* owner);
+int EnterStunFxState(void* owner);
+int StoneMenEnterStateFour(void* owner);
+int StoneMenEnterStateThree(void* owner);
+int StoneMenProbeWalkState(void* owner);
+int StoneMenBeginWalkState(void* owner);
+int StoneMenClearState(void* owner);
+
 extern StateEntry lbl_803C51F8[];
 extern int lbl_804D3B74;
 extern int lbl_804D3B78;
@@ -248,6 +269,25 @@ extern "C" int fn_800388A4(int handle, int id);
 // file's string pool at 0x8034C060; "\n" (0x8034C0A8) and the FX/stat names follow.
 static const char* sActionNames[] = {
     "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
+// The Stone Men state table (0x803C51F8): hash, enter, change, update, message handler, name ("" for all).
+// Its names are the first literal of the unit's .rodata pool after the action names (+0x47).
+#define STONEMEN_STATE(hash, enter, change, update) \
+    {(int)(hash), (void (*)(void*))(enter), (int (*)(void*, int))(change), (int (*)(void*))(update), \
+     (void*)StoneMenStateMessage, ""}
+StateEntry lbl_803C51F8[10] = {
+    STONEMEN_STATE(0x3333CFE5, StoneMenClearState, StoneMenSetPendingResetCondition, StoneMenStunStateUpdate),
+    STONEMEN_STATE(0xB9ED7EF9, StoneMenBeginWalkState, StoneMenSetPendingState, StoneMenChargeAimStateUpdate),
+    STONEMEN_STATE(0x0026FECC, StoneMenProbeWalkState, StoneMenSetPendingState, StoneMenChargeAimStateUpdate),
+    STONEMEN_STATE(0x83C277DA, StoneMenEnterStateThree, StoneMenSetPendingState, StoneMenStateUpdate),
+    STONEMEN_STATE(0x0027787D, StoneMenEnterStateFour, StoneMenSetPendingState, StoneMenTimedStateUpdate),
+    STONEMEN_STATE(0x6C35ACF1, EnterStunFxState, StoneMenSetPendingState, StoneMenStateUpdate),
+    STONEMEN_STATE(0x002653D4, EnterStunState, StoneMenSetPendingState, StoneMenChargeStateUpdate),
+    STONEMEN_STATE(0x1A8008E2, EnterHitState, StoneMenSetPendingState, StoneMenStateUpdate),
+    STONEMEN_STATE(0, CollisionSplashFx, StoneMenSetPendingResetCondition, StoneMenUpdateAndGetState),
+    {0, (void (*)(void*))StoneMenSetStateNine, (int (*)(void*, int))StoneMenSetPendingResetCondition,
+     (int (*)(void*))StoneMenGetState, 0, ""},
 };
 
 int StoneMenTick(void* data);
