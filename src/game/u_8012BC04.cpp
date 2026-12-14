@@ -30,7 +30,7 @@ void MineSetFlagByOwner(int owner, int on);
 extern "C" void fn_800F86A0(int h);
 extern "C" int fn_800F7D28(int a, int b);
 extern "C" void fn_800F825C(int emitter, int id, int count);
-extern "C" int fn_800F80DC(int a, int b, int c, int d, int e, float f);
+extern "C" int fn_800F80DC(int a);
 extern "C" int fn_800F8A30(int a);
 extern "C" void* fn_800EB21C(int id);
 extern "C" void fn_8000F550(short* ids, int count);
@@ -385,7 +385,7 @@ void* MineCreate(int a, int id) {
     d->mode = 0;
     d->unk8 = 500.0f;
     d->unk4 = 0.0f;
-    d->unkC = fn_800F8A30(fn_800F80DC(a, 1, -1, 800, 2000, 500.0f));
+    d->unkC = fn_800F8A30(fn_800F80DC(a));
     Fn800F840C(d->unkC, d->info->unk4, d->info->unk8);
     return d;
 }
