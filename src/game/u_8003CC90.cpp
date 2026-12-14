@@ -162,18 +162,13 @@ void ModelNop(void) {}
 void fn_8003CE8C(int* resident, int* total) {
     int r = 0;
     int t = 0;
-    ModelEntry* e = lbl_804D4340;
-    int n = lbl_804D4350;
+    int i;
 
-    if (n > 0) {
-        do {
-            t += e->size;
-            if (e->state == 1 || e->state == 4) {
-                r += e->size;
-            }
-            e++;
-            n--;
-        } while (n != 0);
+    for (i = 0; i < lbl_804D4350; i++) {
+        t += lbl_804D4340[i].size;
+        if (lbl_804D4340[i].state == 1 || lbl_804D4340[i].state == 4) {
+            r += lbl_804D4340[i].size;
+        }
     }
     if (resident != 0) {
         *resident = r;
