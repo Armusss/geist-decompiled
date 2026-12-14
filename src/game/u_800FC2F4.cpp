@@ -93,13 +93,13 @@ inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned c
 
 struct GameType {
     const char* name;       // 0x00
-    void (*init)(void);     // 0x04
-    void (*reset)(void);    // 0x08
-    void (*term)(void);     // 0x0C
-    void (*update)(void);   // 0x10
+    void (*init)(void* mg);     // 0x04
+    void (*reset)(void* mg);    // 0x08
+    void (*term)(void* mg);     // 0x0C
+    void (*update)(void* mg);   // 0x10
     void (*draw)(void* mg, int arg);    // 0x14
     u8 pad18[4];
-    void (*restart)(void);  // 0x1C
+    void (*restart)(void* mg);  // 0x1C
 };
 
 struct Minigame {
@@ -138,7 +138,7 @@ int sprintf(char* s, const char* fmt, ...);
 void fn_800872BC(int level, const char* format, ...);
 int fn_80142E94(void);
 int fn_800B705C(void);
-u32 fn_80153B9C(void);
+int fn_80153B9C(int id);                                    // 0x80153B9C
 void fn_80140984(void);
 void fn_801289D0(GameType* t);
 void HudRefreshSlots(void* hud);                            // 0x800FE518
@@ -178,43 +178,38 @@ int MinigameGetScratch(void) {
 
 // Sets rule flag `id` (0..0x13 bits, 0x14.. dedicated words).
 void MinigameSetRule(int id, int on) {
-    if (id == 0x16) {
-        gMinigame.unk14 = on;
-        return;
-    }
-    if (id > 0x15) {
-        if (id > 0x17) {
-            return;
+    switch (id) {
+    case 0: case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9: case 10:
+    case 11: case 12: case 13: case 14: case 15: case 16: case 17: case 18: case 19: case 20:
+        if (on != 0) {
+            gMinigame.flags |= 1 << id;
+        } else {
+            gMinigame.flags &= ~(1 << id);
         }
-        gMinigame.unk18 = on;
-        return;
-    }
-    if (id > 0x14) {
+        break;
+    case 21:
         gMinigame.unk10 = on;
-        return;
+        break;
+    case 22:
+        gMinigame.unk14 = on;
+        break;
+    case 23:
+        gMinigame.unk18 = on;
+        break;
     }
-    if (id < 0) {
-        return;
-    }
-    if (on != 0) {
-        gMinigame.flags |= 1 << id;
-        return;
-    }
-    gMinigame.flags &= ~(1 << id);
 }
 
+// Rules 0-20 are bits of the flag word (one case range: CW lowers it as a compare, not a jump table).
 u32 fn_800FC3B8(int id) {
-    if (id == 0x16) {
+    switch (id) {
+    case 0: case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9: case 10:
+    case 11: case 12: case 13: case 14: case 15: case 16: case 17: case 18: case 19: case 20:
+        return gMinigame.flags & 1 << id;
+    case 21:
+        return gMinigame.unk10;
+    case 22:
         return gMinigame.unk14;
-    }
-    if (id < 0x16) {
-        if (id > 0x14) {
-            return gMinigame.unk10;
-        }
-        if (id >= 0) {
-            return gMinigame.flags & 1 << id;
-        }
-    } else if (id < 0x18) {
+    case 23:
         return gMinigame.unk18;
     }
     return 0;
@@ -312,26 +307,16 @@ int SysCheckMemory(void) {
     return 0;
 }
 
-static inline int PlayerSlotOf(u32 handle) {
+static inline int PlayerSlotOf(int handle) {
     int i;
-    int n;
-    int* p;
     do {
-        i = 0;
-        p = gMinigame.handle;
-        n = gMinigame.count;
-        if (n > 0) {
-            do {
-                if ((u32)*p == handle) {
-                    return i;
-                }
-                p++;
-                i++;
-                n--;
-            } while (n != 0);
+        for (i = 0; i < gMinigame.count; i++) {
+            if (gMinigame.handle[i] == handle) {
+                return i;
+            }
         }
-    } while (handle >> 24 == 0x13 && (handle = fn_80153B9C(), handle >> 24 == 2) &&
-             *(int*)((char*)PlayerGetPossessor(0) + 0x2740) == 0);
+    } while ((int)((u32)handle >> 24) == 0x13 && (handle = fn_80153B9C(handle), (int)((u32)handle >> 24) == 2) &&
+             *(int*)((char*)PlayerGetPossessor(handle) + 0x2740) == 0);
     return -1;
 }
 
@@ -582,17 +567,17 @@ const char* fn_800FD44C(int c) {
 const char* ColorNameLocal(int c) {
     const char* r;
     switch (c) {
-    case 0:
-        r = StrFindKeySkip(0x9AD441C8);
-        break;
-    case 1:
-        r = StrFindKeySkip(0xBAAC3D43);
-        break;
     case 2:
         r = StrFindKeySkip(0xBFFCEB35);
         break;
     case 3:
         r = StrFindKeySkip(0x5DA3CE62);
+        break;
+    case 1:
+        r = StrFindKeySkip(0xBAAC3D43);
+        break;
+    case 0:
+        r = StrFindKeySkip(0x9AD441C8);
         break;
     case 4:
         r = "Brown";
@@ -616,17 +601,17 @@ const char* ColorNameLocal(int c) {
 const char* fn_800FD5C4(int c) {
     const char* r;
     switch (c) {
-    case 0:
-        r = StrFindKeySkip(0x4F578E74);
-        break;
-    case 1:
-        r = StrFindKeySkip(0xA02887D9);
-        break;
     case 2:
         r = StrFindKeySkip(0x4030C127);
         break;
     case 3:
         r = StrFindKeySkip(0xE329D21A);
+        break;
+    case 1:
+        r = StrFindKeySkip(0xA02887D9);
+        break;
+    case 0:
+        r = StrFindKeySkip(0x4F578E74);
         break;
     case 4:
         r = "Brown Team";
@@ -674,7 +659,22 @@ int fn_800FD6EC(int i) {
 
 // Finds the slot of player `handle`; remaps a possessed host to its possessor.
 int HandleToPlayer(int handle) {
-    return PlayerSlotOf(handle);
+    int i;
+    for (;;) {
+        for (i = 0; i < gMinigame.count; i++) {
+            if (gMinigame.handle[i] == handle) {
+                return i;
+            }
+        }
+        if ((int)((u32)handle >> 24) == 0x13) {
+            int h = fn_80153B9C(handle);
+            if ((int)((u32)h >> 24) == 2 && *(int*)((char*)PlayerGetPossessor(h) + 0x2740) == 0) {
+                handle = h;
+                continue;
+            }
+        }
+        return -1;
+    }
 }
 
 // Removes the (non-local) player `handle` from the player list.
@@ -719,10 +719,15 @@ void fn_800FD924(int arg) {
 }
 
 void fn_800FD998(void) {
-    if (gMinigame.state == 1 && gMinigame.type >= 0 &&
-        gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) &&
-        gGameTypes[gMinigame.type] != NULL && gGameTypes[gMinigame.type]->update != NULL) {
-        gGameTypes[gMinigame.type]->update();
+    switch (gMinigame.state) {
+    case 1:
+        if (gMinigame.type >= 0 && gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) &&
+            gGameTypes[gMinigame.type] != NULL && gGameTypes[gMinigame.type]->update != NULL) {
+            gGameTypes[gMinigame.type]->update(&gMinigame);
+        }
+        break;
+    case 0:
+        break;
     }
 }
 
@@ -731,7 +736,7 @@ void fn_800FDA10(void) {
     fn_800872BC(0x40000, "Minigame : Terminating minigame engine");
     if (gMinigame.type >= 0 && gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) &&
         gGameTypes[gMinigame.type] != NULL && gGameTypes[gMinigame.type]->term != NULL) {
-        gGameTypes[gMinigame.type]->term();
+        gGameTypes[gMinigame.type]->term(&gMinigame);
     }
     BotEngineShutdown();
     fn_80140984();
@@ -741,29 +746,24 @@ void fn_800FDA10(void) {
 void fn_800FDA90(void) {
     int n;
     int i;
-    int* hp;
-    char* np;
     gMinigame.state = 1;
     fn_801289D0(gGameTypes[gMinigame.type]);
     n = ActorCount();
     gMinigame.count = gMinigame.bots + n;
-    hp = gMinigame.handle;
-    np = gMinigame.name[0];
     for (i = 0; i < n; i++) {
-        hp[i] = (i & 0xFFFFFF) | 0x2000000;
-        SetVarInt(hp[i], 0x99E99508, i);
-        sprintf(np, StrFindKeySkip(0x1B149A29), i + 1);
-        np += 0x10;
+        gMinigame.handle[i] = (i & 0xFFFFFF) | 0x2000000;
+        SetVarInt(gMinigame.handle[i], 0x99E99508, i);
+        sprintf(gMinigame.name[i], StrFindKeySkip(0x1B149A29), i + 1);
     }
     HudRefreshSlots(&gMinigame);
-    if (gMinigame.type > -1 && gMinigame.type < 6 && gGameTypes[gMinigame.type] != NULL &&
+    if (gMinigame.type >= 0 && gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) && gGameTypes[gMinigame.type] != NULL &&
         gGameTypes[gMinigame.type]->reset != NULL) {
-        gGameTypes[gMinigame.type]->reset();
+        gGameTypes[gMinigame.type]->reset(&gMinigame);
     }
     fn_800872BC(0x40000, "Minigame : Reseting current game");
-    if (gMinigame.type > -1 && gMinigame.type < 6 && gGameTypes[gMinigame.type] != NULL &&
+    if (gMinigame.type >= 0 && gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) && gGameTypes[gMinigame.type] != NULL &&
         gGameTypes[gMinigame.type]->restart != NULL) {
-        gGameTypes[gMinigame.type]->restart();
+        gGameTypes[gMinigame.type]->restart(&gMinigame);
     }
 }
 
@@ -785,9 +785,9 @@ void fn_800FDC78(void) {
     gMinigame.count = 0;
     gMinigame.type = SysCheckMemory();
     fn_802A1D0C();
-    if (gMinigame.type >= 0 && gMinigame.type < 6 && gGameTypes[gMinigame.type] != NULL &&
-        gGameTypes[gMinigame.type]->init != NULL) {
-        gGameTypes[gMinigame.type]->init();
+    if (gMinigame.type >= 0 && gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) &&
+        gGameTypes[gMinigame.type] != NULL && gGameTypes[gMinigame.type]->init != NULL) {
+        gGameTypes[gMinigame.type]->init(&gMinigame);
     }
     fn_802D1D7C(1);
     fn_8027D3E4(gMinigameZoom);
@@ -799,12 +799,28 @@ void fn_800FDC78(void) {
 }
 
 // Message handler (type 0x52): message 0x1002 with flag 1 tells the HUD to refresh.
+// The 0x5600 screen request (16 bytes, as in Credits.cpp).
+struct ScreenMsg {
+    int unk0;
+    const char* name;
+    int unk8;
+    int unkC;
+};
+
 int MinigameMsgB(u32 handle, int msg, int* data) {
-    int reply[2];
-    if (msg == 0x1002 && data[1] == 1) {
-        reply[0] = 0;
-        reply[1] = 0;
-        SendMsg(0x38000000, 0x5600, reply);
+    ScreenMsg m;
+    switch (msg) {
+    case 0x1002:
+        switch (data[1]) {
+        case 1:
+            m.unk0 = 0;
+            m.name = 0;
+            SendMsg(0x38000000, 0x5600, &m);
+            break;
+        case 0:
+            break;
+        }
+        break;
     }
     return 0;
 }

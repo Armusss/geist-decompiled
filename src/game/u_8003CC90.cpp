@@ -16,10 +16,13 @@ extern "C" void fn_8003CE8C(int* resident, int* total);
 extern "C" void fn_8003D710(unsigned long id);
 extern "C" void fn_8003D7A0(short* ids, int n);
 extern "C" void fn_8003D8F4(unsigned long id);
-extern "C" int fn_8003DEFC(ModelEntry* e);
+extern "C" void* fn_8003DEFC(ModelEntry* e);
+struct ShadowModelData;
+void ShadowAdd(int id, ShadowModelData* model);   // 0x8009C87C
 extern "C" void fn_8003E5AC(void);
 extern "C" void fn_8003E5B0();
 extern "C" void fn_8003F0D4(unsigned long id);
+extern "C" void fn_80040600(void);
 
 struct StreamEntry;
 
@@ -57,7 +60,6 @@ void fn_8000F60C(int id);
 void fn_8000F7E4(int id, char prio);
 void fn_8000F874(int id);
 int fn_80049940(void);
-void fn_8009C87C(void);
 // TODO (not drafted yet, 0x398 bytes at 0x8004256C): release a model instance
 void fn_8004256C(u32 id, int flag);
 }
@@ -77,14 +79,15 @@ struct ModelEntryMesh {
 // Mesh and primitive records as read by the skinning code.
 struct ModelPrim {
     int tex;            // 0x00: texture id
-    char pad04[4];
+    int flags;          // 0x04: bit 0: triangle list (fn_8003CC90 steps by 3)
     int count;          // 0x08: vertex count
     char pad0C[4];
     int nIds;           // 0x10
     u8* recs;           // 0x14: 13-byte vertex records, big-endian vertex index at +12
     float* verts;       // 0x18
-    char pad1C[0x0C];
-    unsigned short* ids;    // 0x28
+    char pad1C[0x08];
+    short* uvs;         // 0x24: 4.12 fixed-point u,v pairs
+    short* ids;         // 0x28: texture ids (read as u16)
     char pad2C[4];
 };
 
@@ -96,6 +99,28 @@ struct ModelMesh {
     int bone;           // 0x1C: bone index / texture override (-1: none)
     u32 word20;         // 0x20
     char pad24[0x0C];
+};
+
+// Render parameter block (0x3C bytes): the active copy at .bss 0x8040E018, one per set in the table at
+// .data 0x80393E08.  ModelSaveBlockA copies the two colours at 0x30 as one 8-byte member.
+struct ModelParams {
+    int w0;
+    float f4, f8, fC;
+    int w10, w14, w18, w1C, w20, w24, w28, w2C;
+    GXColor col[2];     // 0x30
+    int w38;
+};
+
+// Second saved block (0x30 bytes, .bss 0x80410154); ModelSaveBlockB copies it with 8-byte members at
+// 0x00/0x08/0x10/0x18/0x24 and words at 0x20/0x2C.
+struct ModelBlockB {
+    GXColor c00[2];
+    GXColor c08[2];
+    GXColor c10[2];
+    GXColor c18[2];
+    int w20;
+    GXColor c24[2];
+    int w2C;
 };
 
 // Queued model draw request.
@@ -141,7 +166,7 @@ extern int lbl_804D4378;
 extern int lbl_804D435C;
 extern int lbl_804D4360;
 extern int lbl_804D269C;
-extern int lbl_80393E08[][15];
+extern ModelParams lbl_80393E08[];
 extern ModelEntry* lbl_804D4340;
 extern int lbl_804D4350;
 extern int lbl_804D4354;
@@ -149,11 +174,68 @@ extern int lbl_804D4358;
 extern int lbl_804D26D0;
 extern int lbl_804D26C4;
 extern int lbl_804D4330;
-extern int lbl_8040E018[15];
-extern int lbl_80410154[12];
+extern ModelParams lbl_8040E018;
+extern ModelBlockB lbl_80410154;
 extern u32 lbl_8040E054[64];
 
-// TODO (not drafted yet, 0x1F8 bytes at 0x8003CC90): unknown
+extern "C" u16* fn_80037BAC(int model);
+
+// Texture rectangle of the mesh bound to node `node` of model `id`: returns the first primitive's texture
+// id and the min/max of its 4.12 fixed-point uvs (as floats), or -1 when the model is not loaded.
+extern "C" int fn_8003CC90(u32 id, int node, float* u0, float* v0, float* u1, float* v1) {
+    int idx = id & 0xFFFF;
+    int mesh = -1;
+    ModelEntry* e = &lbl_804D4340[idx];
+    u16* nodes = fn_80037BAC(idx);
+    ModelMesh* meshes;
+    ModelPrim* prim;
+    int step;
+    int i;
+    int k;
+    short minU, minV, maxU, maxV;
+
+    for (k = 0; k < ((ModelEntryMesh*)e)->meshCount; k++) {
+        if (node == nodes[k]) {
+            mesh = k;
+            break;
+        }
+    }
+    meshes = e->hasData != 0 ? (ModelMesh*)e->data : 0;
+    if (meshes == 0) {
+        return -1;
+    }
+    minU = 0x7FFF;
+    minV = 0x7FFF;
+    maxU = -0x8000;
+    prim = meshes[mesh].prims;
+    maxV = -0x8000;
+    step = 1;
+    if (prim->flags & 1) {
+        step = 3;
+    }
+    for (i = 0; i < prim->count - 2; i += step) {
+        u8* rec = prim->recs + i * 13;
+        short* uv = prim->uvs + ((rec[0x16] << 8) | rec[0x17]) * 2;
+        if (uv[0] > maxU) {
+            maxU = uv[0];
+        }
+        if (uv[0] < minU) {
+            minU = uv[0];
+        }
+        if (uv[1] > maxV) {
+            maxV = uv[1];
+        }
+        if (uv[1] < minV) {
+            minV = uv[1];
+        }
+    }
+    *u0 = minU / 4096.0f;
+    *v0 = minV / 4096.0f;
+    *u1 = maxU / 4096.0f;
+    *v1 = maxV / 4096.0f;
+    return prim->tex;
+}
+
 // (0x8003CE88 below is the empty function.)
 void ModelNop(void) {}
 
@@ -161,18 +243,13 @@ void ModelNop(void) {}
 void fn_8003CE8C(int* resident, int* total) {
     int r = 0;
     int t = 0;
-    ModelEntry* e = lbl_804D4340;
-    int n = lbl_804D4350;
+    int i;
 
-    if (n > 0) {
-        do {
-            t += e->size;
-            if (e->state == 1 || e->state == 4) {
-                r += e->size;
-            }
-            e++;
-            n--;
-        } while (n != 0);
+    for (i = 0; i < lbl_804D4350; i++) {
+        t += lbl_804D4340[i].size;
+        if (lbl_804D4340[i].state == 1 || lbl_804D4340[i].state == 4) {
+            r += lbl_804D4340[i].size;
+        }
     }
     if (resident != 0) {
         *resident = r;
@@ -275,18 +352,23 @@ extern "C" void fn_8003CF98(void) {
 }
 
 
+// Inline (evidence: the inner loop's counter and offset start as `li r31,0; mr r29,r31`, the zero copy CW
+// makes only for an inline's locals; one use; the out-of-line single-id form is fn_8003D710 below).
+static inline void ModelFreeOne(u32 id) {
+    int index = id & 0xFFFF;
+    if (index >= 0 && index < lbl_804D4350) {
+        lbl_804D4358 = 1;
+        ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[index];
+        GunStateTimerTick8017BAD0(e->stream);
+        for (int j = 0; j < e->texCount; j++) {
+            fn_8000F60C(e->texIds[j]);
+        }
+    }
+}
+
 void ModelFreeIds(short* ids, int n) {
     for (int i = 0; i < n; i++) {
-        int id = (u16)*ids;
-        if (id >= 0 && id < lbl_804D4350) {
-            lbl_804D4358 = 1;
-            ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[id];
-            GunStateTimerTick8017BAD0(e->stream);
-            for (int j = 0; j < e->texCount; j++) {
-                fn_8000F60C(e->texIds[j]);
-            }
-        }
-        ids++;
+        ModelFreeOne(ids[i]);
     }
 }
 
@@ -302,35 +384,45 @@ void fn_8003D710(u32 id) {
     }
 }
 
+// Inline (evidence: the inner loop's counter and offset start as `li r31,0; mr r29,r31`, the zero copy CW
+// makes only for an inline's locals; one use).
+static inline void ModelPrefetchOne(u32 id) {
+    int index = id & 0xFFFF;
+    if (index >= 0 && index < lbl_804D4350) {
+        lbl_804D4354 = 1;
+        ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[index];
+        ((ModelEntry*)e)->prio = 1;
+        GunStateStep8017BBBC(e->stream);
+        for (int j = 0; j < e->texCount; j++) {
+            fn_8000F7E4(e->texIds[j], 1);
+        }
+    }
+}
+
 void fn_8003D7A0(short* ids, int n) {
     for (int i = 0; i < n; i++) {
-        int id = (u16)*ids;
-        if (id >= 0 && id < lbl_804D4350) {
-            lbl_804D4354 = 1;
-            ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[id];
-            ((ModelEntry*)e)->prio = 1;
-            GunStateStep8017BBBC(e->stream);
-            for (int j = 0; j < e->texCount; j++) {
-                fn_8000F7E4(e->texIds[j], 1);
-            }
+        ModelPrefetchOne(ids[i]);
+    }
+}
+
+// Inline (evidence: the inner loop's counter and offset start as `li r31,0; mr r29,r31`, the zero copy CW
+// makes only for an inline's locals; one use; the out-of-line single-id form is fn_8003D8F4 below).
+static inline void ModelLoadOne(u32 id) {
+    int index = id & 0xFFFF;
+    if (index >= 0 && index < lbl_804D4350) {
+        lbl_804D4354 = 1;
+        ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[index];
+        GunStateStep8017BBBC(e->stream);
+        ((ModelEntry*)e)->prio = 0;
+        for (int j = 0; j < e->texCount; j++) {
+            fn_8000F874(e->texIds[j]);
         }
-        ids++;
     }
 }
 
 void ModelLoadIds(short* ids, int n) {
     for (int i = 0; i < n; i++) {
-        int id = (u16)*ids;
-        if (id >= 0 && id < lbl_804D4350) {
-            lbl_804D4354 = 1;
-            ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[id];
-            GunStateStep8017BBBC(e->stream);
-            ((ModelEntry*)e)->prio = 0;
-            for (int j = 0; j < e->texCount; j++) {
-                fn_8000F874(e->texIds[j]);
-            }
-        }
-        ids++;
+        ModelLoadOne(ids[i]);
     }
 }
 
@@ -404,76 +496,70 @@ int fn_8003D988(float* box, u32 id) {
 
 
 void ModelSaveBlockA(int* src) {
-    for (int i = 0; i < 15; i++) {
-        lbl_8040E018[i] = src[i];
-    }
+    lbl_8040E018 = *(ModelParams*)src;
 }
 
 void ModelLoadBlockA(int* dst) {
-    for (int i = 0; i < 15; i++) {
-        dst[i] = lbl_8040E018[i];
-    }
+    *(ModelParams*)dst = lbl_8040E018;
 }
 
 // TODO (not drafted yet, 0x240 bytes at 0x8003DCBC): unknown
 
-int fn_8003DEFC(ModelEntry* e) {
+void* fn_8003DEFC(ModelEntry* e) {
     if (e->hasData != 0) {
-        return e->data;
+        return (void*)e->data;
     }
     return 0;
 }
 
 void ModelSaveBlockB(int* src) {
-    for (int i = 0; i < 12; i++) {
-        lbl_80410154[i] = src[i];
-    }
+    lbl_80410154 = *(ModelBlockB*)src;
 }
 
 // Collects the distinct texture ids used by mesh `mesh` of model `id` into `out` (at most `max`).
 extern "C" int fn_80037C20(u32 id);
 int ModelCollectTextures(u32 id, int mesh, u32* out, int max) {
-    id &= 0xFFFF;
-    if ((int)id < lbl_804D4350) {
-        int count = 0;
-        if (mesh < 0 || fn_80037C20(id) < mesh) {
-            return 0;
-        }
-        ModelEntry* e = &lbl_804D4340[id];
-        ModelMesh* meshes = e->hasData == 0 ? 0 : (ModelMesh*)e->data;
-        if (meshes == 0) {
-            return 0;
-        }
-        ModelMesh* m = &meshes[mesh];
-        if (m->bone != -1) {
-            out[0] = m->bone;
-            return 1;
-        }
-        u32* dst = out;
-        for (int p = 0; p < m->nPrims; p++) {
-            ModelPrim* prim = &m->prims[p];
-            for (int k = 0; k < prim->nIds; k++) {
-                int n = 0;
-                u32* q = out;
-                for (int left = count; left > 0; left--) {
-                    if (*q == prim->ids[k]) {
-                        break;
-                    }
-                    q++;
-                    n++;
+    int idx = id & 0xFFFF;
+    ModelMesh* meshes;
+    ModelMesh* m;
+    int count;
+    int p;
+    int k;
+    int n;
+    if (idx < 0 || !(idx < lbl_804D4350)) {
+        return 0;
+    }
+    if (mesh < 0 || mesh > fn_80037C20(idx)) {
+        return 0;
+    }
+    meshes = (ModelMesh*)fn_8003DEFC(&lbl_804D4340[idx]);
+    if (meshes == 0) {
+        return 0;
+    }
+    m = &meshes[mesh];
+    if (m->bone != -1) {
+        out[0] = m->bone;
+        return 1;
+    }
+    count = 0;
+    for (p = 0; p < m->nPrims; p++) {
+        ModelPrim* prim = &m->prims[p];
+        for (k = 0; k < prim->nIds; k++) {
+            for (n = 0; n < count; n++) {
+                if (out[n] == (u16)prim->ids[k]) {
+                    break;
                 }
-                if (n == count) {
-                    count++;
-                    *dst++ = prim->ids[k];
-                    if (max <= count) {
-                        return count;
-                    }
+            }
+            if (n == count) {
+                out[count] = (u16)prim->ids[k];
+                count++;
+                if (count >= max) {
+                    return count;
                 }
             }
         }
-        return count;
     }
-    return 0;
+    return count;
 }
 
 // Skins the vertices of one primitive with the bone matrix of its mesh and offsets them by the
@@ -497,17 +583,24 @@ void fn_8003E0FC(ModelMesh* mesh, ModelPrim* prim, void* mats, float* out, int s
 // TODO (not drafted yet, 0x2CC bytes at 0x8003E1C8): unknown
 // Per-frame bookkeeping: clears the frame counters, advances the clock and reloads the render
 // parameter block when the selected set changed.
+// Inline (evidence: ModelFrameBegin stores lbl_804D435C back with the value it was just read from, between
+// the loads and the stores of the block copy: a setter taking the set number; also used by ModelTableInit,
+// which stores 0x804D4360 then 0x804D435C in the same order).
+static inline void ModelSelectParams(int set) {
+    lbl_804D4360 = set;
+    lbl_804D435C = set;
+    ModelParams* p = &lbl_80393E08[set];
+    lbl_8040E018 = *p;
+}
+
 void ModelFrameBegin(float dt) {
-    lbl_804D4334 = 0;
     lbl_804D4378 += (int)dt;
+    lbl_804D4334 = 0;
     lbl_804D4338 = 0;
     if (lbl_804D435C != lbl_804D4360) {
-        lbl_804D4360 = lbl_804D435C;
-        for (int i = 0; i < 15; i++) {
-            lbl_8040E018[i] = lbl_80393E08[lbl_804D435C][i];
-        }
+        ModelSelectParams(lbl_804D435C);
     }
-    lbl_804D269C = (fn_80049940() == 0);
+    lbl_804D269C = fn_80049940() == 0 ? 1 : 0;
 }
 
 void fn_8003E5AC(void) {}
@@ -526,24 +619,27 @@ void fn_8003E5B0() {
 // TODO (not drafted yet, 0x7F8 bytes at 0x8003E8DC): unknown
 
 void fn_8003F0D4(u32 id) {
-    if (fn_80049940() == 0 && lbl_804D4340 != 0 && (int)(id & 0xFFFF) < lbl_804D4350) {
-        ModelEntry* e = &lbl_804D4340[id & 0xFFFF];
-        int d;
-        if (e->hasData == 0) {
-            d = 0;
-        } else {
-            d = e->data;
-        }
-        if (d != 0) {
-            fn_8009C87C();
-        }
+    int idx;
+    ModelEntry* e;
+    if (fn_80049940() != 0) {
+        return;
+    }
+    idx = id & 0xFFFF;
+    if (lbl_804D4340 == 0 || idx < 0 || !(idx < lbl_804D4350)) {
+        return;
+    }
+    e = &lbl_804D4340[idx];
+    if (fn_8003DEFC(e) != 0) {
+        ShadowAdd(idx, (ShadowModelData*)e);
     }
 }
 
 // TODO (not drafted yet, 0x9FC bytes at 0x8003F15C): unknown
 // TODO (not drafted yet, 0x414 bytes at 0x8003FB58): unknown
 // TODO (not drafted yet, 0x694 bytes at 0x8003FF6C): unknown
-// 0x80040600 (4 bytes) is another empty function; 0x80040604 .. 0x8004393C: not drafted yet:
+// 0x80040600: empty (called from Cube).
+void fn_80040600(void) {}
+
 // Returns word 8 of mesh `mesh` of model `id`, or 0 when out of range.
 u32 ModelMeshWord(u32 id, int mesh) {
     int idx = id & 0xFFFF;
@@ -552,10 +648,10 @@ u32 ModelMeshWord(u32 id, int mesh) {
         return 0;
     }
     e = (ModelEntryMesh*)&lbl_804D4340[idx];
-    if (mesh >= 0 && mesh < e->meshCount) {
-        return e->meshes[mesh].word20;
+    if (mesh < 0 || mesh >= e->meshCount) {
+        return 0;
     }
-    return 0;
+    return e->meshes[mesh].word20;
 }
 
 // TODO (not drafted yet, 0x25C bytes at 0x8004065C)
@@ -569,11 +665,6 @@ void ModelStatsReset() {
     lbl_804D4390 = 0;
 }
 
-struct ModelParams {
-    int w0;
-    float f4, f8, fC;
-    int w10, w14, w18, w1C, w20, w24, w28, w2C, w30, w34, w38;
-};
 
 extern GXColor lbl_8040E154[0x800];
 extern int lbl_804D433C;
@@ -588,29 +679,11 @@ int FxLookupScrollType(const u8* name);
 
 // Resets the model table and its colour/parameter caches and registers the stream handler.
 void ModelTableInit() {
-    GXColor* c = lbl_8040E154;
     int i;
-    lbl_804D4360 = 0;
-    lbl_804D435C = 0;
-    *(ModelParams*)lbl_8040E018 = *(ModelParams*)lbl_80393E08;
-    for (i = 0; i < 0x100; i++) {
-        c[0].r = c[0].g = c[0].b = 0;
-        c[0].a = 0xFF;
-        c[1].r = c[1].g = c[1].b = 0;
-        c[1].a = 0xFF;
-        c[2].r = c[2].g = c[2].b = 0;
-        c[2].a = 0xFF;
-        c[3].r = c[3].g = c[3].b = 0;
-        c[3].a = 0xFF;
-        c[4].r = c[4].g = c[4].b = 0;
-        c[4].a = 0xFF;
-        c[5].r = c[5].g = c[5].b = 0;
-        c[5].a = 0xFF;
-        c[6].r = c[6].g = c[6].b = 0;
-        c[6].a = 0xFF;
-        c[7].r = c[7].g = c[7].b = 0;
-        c[7].a = 0xFF;
-        c += 8;
+    ModelSelectParams(0);
+    for (i = 0; i < 0x800; i++) {
+        lbl_8040E154[i].r = lbl_8040E154[i].g = lbl_8040E154[i].b = 0;
+        lbl_8040E154[i].a = 0xFF;
     }
     lbl_804D433C = 0;
     lbl_804D4340 = 0;

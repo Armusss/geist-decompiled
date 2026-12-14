@@ -56,7 +56,7 @@ struct CameraObj {
 struct CameraSlot {
     CameraObj* camera;                             // 0x00
     void (*update)(float dt, CameraObj*, int top);  // 0x04
-    void (*callback)(CameraObj*);                  // 0x08
+    void (*callback)(CameraObj*, int, int, int, int);                  // 0x08
     int view;                                      // 0x0c
     int next[4];                                   // 0x10  next slot per view
     float lastTime;                                // 0x20
@@ -77,7 +77,7 @@ extern int lbl_804D48B8;
 extern int lbl_804D48BC;
 extern int lbl_804D48C0;
 CameraObj* CameraTable();
-extern "C" void fn_800C5E00(int view);
+extern "C" void fn_800C5E00(int view, int a, int b, int c, int d);
 
 int AnimEntryCompare(const u32* a, const u32* b);
 int ActorPendingMsgHandler(int self, int msg, int* data);
@@ -203,15 +203,10 @@ void ActorPendingMsgsFlush()
 {
     PendingMsg* m = lbl_804D4890;
     PendingMsg* done;
-    int msg[3];
-    char result[4];
 
     lbl_804D4890 = 0;
     while (m != 0) {
-        msg[0] = 0;
-        msg[1] = m->arg0;
-        msg[2] = m->arg1;
-        fn_80084540(m->target, 0x7000, msg, result);
+        ActorPlayAnim(m->target, m->arg0, m->arg1);
         done = m;
         if (m != 0) {
             m = m->next;
@@ -285,13 +280,14 @@ extern "C" CameraObj* fn_800C5DD8()
 }
 
 // 0x800C5E00: runs a view's callback
-extern "C" void fn_800C5E00(int view)
+// The four extra arguments are passed through to the callback (callers pass 1, two anim values, 0).
+extern "C" void fn_800C5E00(int view, int a, int b, int c, int d)
 {
     if (lbl_8039B760[view] != -1) {
         int i = lbl_8039B760[view];
 
         if (lbl_8044FE00[i].callback != 0) {
-            lbl_8044FE00[i].callback(lbl_8044FE00[i].camera);
+            lbl_8044FE00[i].callback(lbl_8044FE00[i].camera, a, b, c, d);
         }
     }
 }
@@ -557,37 +553,36 @@ extern "C" void fn_800C6900(int slot)
     int view;
     int cur;
 
-    if (slot < 0) {
-        return;
-    }
-    view = lbl_8044FE00[slot].view;
-    cur = lbl_8039B760[view];
-    if (cur != -1) {
-        if (slot == cur) {
-            lbl_8039B760[view] = lbl_8044FE00[slot].next[view];
-        } else {
-            int n;
+    if (slot > -1) {
+        view = lbl_8044FE00[slot].view;
+        cur = lbl_8039B760[view];
+        if (cur != -1) {
+            if (slot == cur) {
+                lbl_8039B760[view] = lbl_8044FE00[slot].next[view];
+            } else {
+                int prev;
 
-            do {
-                n = lbl_8044FE00[cur].next[view];
-                if (slot == n) {
-                    lbl_8044FE00[cur].next[view] = lbl_8044FE00[slot].next[view];
-                    break;
-                }
-                cur = n;
-            } while (n != -1);
+                do {
+                    prev = cur;
+                    cur = lbl_8044FE00[prev].next[view];
+                    if (slot == cur) {
+                        lbl_8044FE00[prev].next[view] = lbl_8044FE00[slot].next[view];
+                        break;
+                    }
+                } while (cur != -1);
+            }
         }
+        lbl_8044FE00[slot].next[0] = lbl_804D2BA0;
+        lbl_804D2BA0 = slot;
+        lbl_8044FE00[slot].next[1] = -1;
+        lbl_8044FE00[slot].next[2] = -1;
+        lbl_8044FE00[slot].next[3] = -1;
     }
-    lbl_8044FE00[slot].next[0] = lbl_804D2BA0;
-    lbl_804D2BA0 = slot;
-    lbl_8044FE00[slot].next[1] = -1;
-    lbl_8044FE00[slot].next[2] = -1;
-    lbl_8044FE00[slot].next[3] = -1;
 }
 
 // Fills in a freshly allocated camera slot.
 static inline void SlotInit(CameraObj* cam, int slot, void (*update)(float, CameraObj*, int),
-                            void (*callback)(CameraObj*))
+                            void (*callback)(CameraObj*, int, int, int, int))
 {
     int* c = (int*)cam;
 
@@ -608,7 +603,7 @@ static inline void SlotInit(CameraObj* cam, int slot, void (*update)(float, Came
 
 // 0x800C69B8: allocates a camera slot on view 0
 extern "C" int fn_800C69B8(CameraObj* cam, void (*update)(float, CameraObj*, int),
-                           void (*callback)(CameraObj*))
+                           void (*callback)(CameraObj*, int, int, int, int))
 {
     int slot = lbl_804D2BA0;
     int head = lbl_8039B760[0];
@@ -642,7 +637,7 @@ extern "C" int fn_800C69B8(CameraObj* cam, void (*update)(float, CameraObj*, int
 
 // 0x800C6AE8: allocates a camera slot on the given view
 extern "C" int fn_800C6AE8(CameraObj* cam, void (*update)(float, CameraObj*, int),
-                           void (*callback)(CameraObj*), int view)
+                           void (*callback)(CameraObj*, int, int, int, int), int view)
 {
     int slot = lbl_804D2BA0;
 
@@ -676,17 +671,17 @@ extern "C" int fn_800C6AE8(CameraObj* cam, void (*update)(float, CameraObj*, int
 // 0x800C6C28: runs every view's camera updates
 extern "C" void fn_800C6C28(float dt)
 {
-    float now = fn_802A1DA4();
+    int next;
+    int cur;
     int view;
+    float now = fn_802A1DA4();
 
     for (view = 0; view < 4; view++) {
-        int cur = lbl_8039B760[view];
-
+        cur = lbl_8039B760[view];
         while (cur != -1) {
-            int next = lbl_8044FE00[cur].next[view];
-
+            next = lbl_8044FE00[cur].next[view];
             if (lbl_8044FE00[cur].update != 0 && now != lbl_8044FE00[cur].lastTime) {
-                lbl_8044FE00[cur].update(dt, lbl_8044FE00[cur].camera, lbl_8039B760[view] == cur);
+                lbl_8044FE00[cur].update(dt, lbl_8044FE00[cur].camera, lbl_8039B760[view] == cur ? 1 : 0);
                 lbl_8044FE00[cur].lastTime = now;
             }
             cur = next;
@@ -695,7 +690,10 @@ extern "C" void fn_800C6C28(float dt)
 }
 
 // 0x800C6D08: runs one slot's camera update
-extern "C" void fn_800C6D08(float dt, int slot)
+// Parameter order (int slot, float dt): ints and floats use separate argument
+// registers (r3 / f1), so either order gives the same ABI; retail copies r3
+// before touching f1, which matches slot being declared first.
+extern "C" void fn_800C6D08(int slot, float dt)
 {
     float now = fn_802A1DA4();
 

@@ -1282,6 +1282,9 @@ struct Player;
 int AssetFind(unsigned long, unsigned long);
 void PlayerModelUpdate(Player* player);
 extern "C" void fn_800C64FC(int);
+// Defined as (int slot, float dt) in u_800C5028.cpp; this caller passes only f1
+// (r3 is left over from the previous call), so the float-only prototype is
+// kept here: declaring (int, float) would force an int argument and change bytes.
 extern "C" void fn_800C6D08(float);
 
 // Per-frame model/animation update of a player-like object, including the
