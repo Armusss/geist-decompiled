@@ -465,12 +465,11 @@ void* ListAlloc(void** arr, int size, u32* bits, int max) {
     return VAlloc(size);
 }
 
-int PoolFree(void* base, void* ptr, int stride,
+void PoolFree(void* base, void* ptr, int stride,
                                   void* bitsv) {
     u32* bits = (u32*)bitsv;
     int idx = ((u8*)base - (u8*)ptr) / stride;
     bits[idx / 32] &= ~(1 << (idx & 31));
-    return 1;
 }
 
 void* PoolAlloc(void* pool, int stride, void* bitsv,
