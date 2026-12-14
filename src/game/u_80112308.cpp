@@ -636,6 +636,60 @@ extern "C" float fn_8020D47C(void);
 extern int MemFlagIsSet(void* flags, int bit);
 extern void ConditionUpdateBit(void* flags, int bit, int on);
 
+extern GXTexObj gFbTexObj;       // 0x8046B9D0
+extern int gScreenWidth;         // 0x804D2568
+extern int gScreenHeight;        // 0x804D256C
+
+// 0x80115260: copy the frame buffer (or the rectangle {x0, x1, y0, y1}) into the IA8 copy texture.
+extern "C" GXTexObj* fn_80115260(GXBool clear, u8 sync, short* rect) {
+    short x = 0;
+    short y = 0;
+    short w = gScreenWidth;
+    short h = gScreenHeight;
+    if (rect != 0) {
+        x = rect[0];
+        y = rect[2];
+        w = rect[1] - x;
+        h = rect[3] - y;
+    }
+    GXTexObj* obj = &gFbTexObj;
+    GXInitTexObj(obj, gFbBase2, w, h, GX_TF_IA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GXInitTexObjLOD(obj, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    GXSetTexCopySrc(x, y, w, h);
+    GXSetTexCopyDst(w, h, GX_TF_IA8, GX_FALSE);
+    GXCopyTex(gFbBase2, clear);
+    if (sync) {
+        GXPixModeSync();
+    }
+    GXInvalidateTexAll();
+    return obj;
+}
+
+// 0x80115374: the same as an RGB565 texture.
+extern "C" GXTexObj* fn_80115374(GXBool clear, u8 sync, short* rect) {
+    short x = 0;
+    short y = 0;
+    short w = gScreenWidth;
+    short h = gScreenHeight;
+    if (rect != 0) {
+        x = rect[0];
+        y = rect[2];
+        w = rect[1] - x;
+        h = rect[3] - y;
+    }
+    GXTexObj* obj = &gFbTexObj;
+    GXInitTexObj(obj, gFbBase2, w, h, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GXInitTexObjLOD(obj, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    GXSetTexCopySrc(x, y, w, h);
+    GXSetTexCopyDst(w, h, GX_TF_RGB565, GX_FALSE);
+    GXCopyTex(gFbBase2, clear);
+    if (sync) {
+        GXPixModeSync();
+    }
+    GXInvalidateTexAll();
+    return obj;
+}
+
 // 0x80115E10: viewport rectangle as shorts.
 void GfxGetViewportRect(short* out) {
     float vp[6];
