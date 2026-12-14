@@ -170,7 +170,7 @@ extern "C" int fn_8012AF68(Actor* a);
 extern int lbl_804D2E44;
 extern int lbl_804D2E40;
 
-// Animation lookup table: one row per animation kind, one slot per character variant (data of another unit).
+// Animation lookup table: one row per animation kind, one slot per character variant (defined at the end).
 struct AnimRow {
     void (*cb00)(Actor*);  // 0x00
     void (*cb04)(Actor*, int);  // 0x04
@@ -725,20 +725,17 @@ int fn_8012AF68(Actor* a) {
         }
         r = Fn800F7DEC(id1, id2, 0xF829DB93, fn_800498D0(a), 0);
         PlayerResetGunTimer(a);
-        if (r == 0x4A3E183) {
+        switch (r) {
+        case 0x4A3E183:
             fn_80048BA8(a, a->unk1D04, 1);
             Fn800F7F5C(id1, id2, 0xF829DB93, fn_800498D0(a), a->unk1D04, a->unk14FC);
             return 1;
-        }
-        if (r < 0x4A3E183) {
-            if (r != -0x3F413082) {
-                return 0;
+        case 0xC0BECF7E:
+        case 0x11D2C025:
+            if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
+                QuerySet(a->handle, 0x7FFCFD4F, 0x91A0CEF7);
             }
-        } else if (r != 0x11D2C025) {
-            return 0;
-        }
-        if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
-            QuerySet(a->handle, 0x7FFCFD4F, 0x91A0CEF7);
+            break;
         }
     } else {
         if (a->state.cur == 8) {
@@ -760,27 +757,32 @@ int fn_8012B1F4(Actor* a) {
             return 1;
         }
         PlayerResetGunTimer(a);
-        if (r == 0x11D2C025) {
+        switch (r) {
+        case 0x4A3E183:
+            if (a->state.cur != 5) {
+                PlayerSetHeldSlotMode(a, 5);
+                return 1;
+            }
+            break;
+        case 0xC0BECF7E:
+            if (Fn800F7DEC(id1, id2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x4A3E183) {
+                PlayerSetHeldSlotMode(a, 10);
+                return 1;
+            }
+            break;
+        case 0x11D2C025:
             if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
                 QuerySet(a->handle, 0x7FFCFD4F, 0x91A0CEF7);
             }
             if (a->state.cur == 5) {
                 PlayerSetHeldSlotMode(a, 3);
             }
-        } else if (r < 0x11D2C025) {
-            if (r == 0x4A3E183) {
-                if (a->state.cur != 5) {
-                    PlayerSetHeldSlotMode(a, 5);
-                    return 1;
-                }
-            } else if (r < 0x4A3E183 && r == -0x3F413082) {
-                if (Fn800F7DEC(id1, id2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x4A3E183) {
-                    PlayerSetHeldSlotMode(a, 10);
-                    return 1;
-                }
+            break;
+        case 0x3DA260F7:
+            if (a->state.cur == 5) {
+                PlayerSetHeldSlotMode(a, 3);
             }
-        } else if (r == 0x3DA260F7 && a->state.cur == 5) {
-            PlayerSetHeldSlotMode(a, 3);
+            break;
         }
     } else {
         if (a->state.cur == 5) {
@@ -898,3 +900,68 @@ void AiLoadAssets() {
     lbl_8046D1F0[14] = AssetFind(0xF1754BF2, 0x044E6CA4);
     lbl_8046D1F0[15] = AssetFind(0xF1754BF2, 0x044FFEBA);
 }
+
+// ---- data (retail address order)
+struct LargeActor;
+void PlayerDashStart(Actor* a);
+void PlayerDashCheck(Actor* a);
+void LargeActorResetFlags(LargeActor* a);
+
+// The state table: enter/update/exit callbacks, then the fifteen per-variant animation ids.
+AnimRow lbl_8039F7C8[25] = {
+    {(void (*)(Actor*))AiState8012ADFC, (void (*)(Actor*, int))AiState8012ABF0, (void (*)(Actor*))AiState8012ABD0,
+     {0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0x002237D4, 0}},
+    {(void (*)(Actor*))AiState8012AA24, (void (*)(Actor*, int))AiState8012A824, 0,
+     {0xA8BE217B, 0x744B56B9, 0x90A41C8E, 0x29D70F30, 0xA81C49F3, 0x0A798111, 0x35FC8E1C, 0xA9D72F66, 0x8254AA67, 0xD3193F08, 0x81548F05, 0x40EC2F58, 0xB1BEC6A3, 0x11042941, 0}},
+    {(void (*)(Actor*))AiState8012A6E4, (void (*)(Actor*, int))AiState8012A678, (void (*)(Actor*))AiState8012A644,
+     {0x34CD59AA, 0xD84584AC, 0x23823037, 0x30B56155, 0x454C4232, 0x58FCAF54, 0x83AE54E9, 0xB0B5625F, 0x230C033E, 0x9101D67D, 0x4C4E12E0, 0xFFE79C2D, 0x140F6F82, 0x1F644124, 0}},
+    {(void (*)(Actor*))AiState8012A588, (void (*)(Actor*, int))AiState8012A324, 0,
+     {0x02A1A099, 0xC5D70D57, 0x3BE1446C, 0x5514778E, 0xD9DF8711, 0xC1BBEDAF, 0xE424C17A, 0x2FEB2D44, 0x3BDD7485, 0xDC50BD66, 0x1C29E8A3, 0x5BC381B6, 0x1A596FC1, 0x0A32E1DF, 0}},
+    {0, 0, 0,
+     {0x6DB3B0E5, 0x3940E623, 0x5599ABF8, 0xEECC9E9A, 0x6D11D95D, 0xCF6F107B, 0xFAF21D86, 0x6ECCBED0, 0x474A39D1, 0x980ECE72, 0x464A1E6F, 0x05E1BEC2, 0x76B4560D, 0xD5F9B8AB, 0}},
+    {(void (*)(Actor*))AiState8012A25C, (void (*)(Actor*, int))AiState8012A1E8, 0,
+     {0xCE83F460, 0x50AEF7E2, 0xF9A70A2D, 0x5D8FEACB, 0xCD335EE8, 0x1F00AC8A, 0x0F98B35F, 0x2AD0A655, 0x7DC7F2F4, 0xCD4789F3, 0x2A2D8316, 0x4D42FBA3, 0xB681A038, 0xCEC2725A, 0}},
+    {0, 0, 0,
+     {0x48C2836E, 0xEEDBF5F0, 0x5D9BEABB, 0xEAC74C59, 0x352969F6, 0x1E731698, 0x6351AAED, 0x6ACB32E3, 0xA1FD1802, 0x69CB1781, 0x82F9C724, 0xB6563131, 0x5FD68346, 0xE93D7468, 0}},
+    {0, 0, 0,
+     {0x21820DA8, 0xA708E7AA, 0x659ED5B5, 0x557847D3, 0x8FC97230, 0x4D5A7E52, 0xD4E55167, 0xE41CB3DD, 0x1669CD3C, 0x22B5E8FB, 0xAAF73BDE, 0x78E156AB, 0xC3957780, 0x8F04A822, 0}},
+    {(void (*)(Actor*))AiState8012A134, (void (*)(Actor*, int))AiState8012A0C8, 0,
+     {0x48C24DC9, 0xEEDBC04B, 0x5D9BB516, 0xEAC716B4, 0x35293451, 0x1E72E0F3, 0x63517548, 0x6ACAFD3E, 0xA1FCE25D, 0x69CAE1DC, 0x82F9917F, 0xB655FB8C, 0x5FD64DA1, 0xE93D3EC3, 0}},
+    {(void (*)(Actor*))AiState80129F88, (void (*)(Actor*, int))AiState80129F1C, (void (*)(Actor*))AiState80129EE8,
+     {0x64DDF349, 0x306B2887, 0x4CC3EE5C, 0xE5F6E0FE, 0x643C1BC1, 0xC69952DF, 0xF21C5FEA, 0x65F70134, 0x3E747C35, 0x8F3910D6, 0x3D7460D3, 0xFD0C0126, 0x6DDE9871, 0xCD23FB0F, 0}},
+    {(void (*)(Actor*))AiState80129CF0, (void (*)(Actor*, int))AiState80129C7C, 0,
+     {0x51979943, 0xF50FC445, 0x404C6FD0, 0x4D7FA0EE, 0x621681CB, 0x75C6EEED, 0xA0789482, 0xCD7FA1F8, 0x3FD642D7, 0xADCC1616, 0x69185279, 0x1CB1DBC6, 0x30D9AF1B, 0x3C2E80BD, 0}},
+    {(void (*)(Actor*))AiState80129A84, (void (*)(Actor*, int))AiState80129A18, 0,
+     {0x1DE2C92C, 0xA369A32E, 0x61FF9139, 0x51D90357, 0x8C2A2DB4, 0x49BB39D6, 0xD1460CEB, 0xE07D6F61, 0x12CA88C0, 0x1F16A47F, 0xA757F762, 0x7542122F, 0xBFF63304, 0x8B6563A6, 0}},
+    {(void (*)(Actor*))PlayerDashStart, (void (*)(Actor*, int))PlayerDashCheck, (void (*)(Actor*))LargeActorResetFlags,
+     {0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0x72C27236, 0}},
+    {(void (*)(Actor*))AiState80129804, (void (*)(Actor*, int))AiState801297AC, (void (*)(Actor*))AiState8012979C,
+     {0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0x1F6F94F6, 0}},
+    {0, 0, 0,
+     {0xF8B4BD22, 0x15C99AE0, 0x7F083F75, 0x97491197, 0x992AA79A, 0xD9168F38, 0x300A8583, 0x17C1FC4D, 0xC6CCBB0E, 0xF8BEAB6F, 0x0565F02C, 0x3D96C7BF, 0xC420B84A, 0x6797EB68, 0}},
+    {0, 0, 0,
+     {0x1DE2FED1, 0xA369D8D3, 0x61FFC6DE, 0x51D938FC, 0x8C2A6359, 0x49BB6F7B, 0xD1464290, 0xE07DA506, 0x12CABE65, 0x1F16DA24, 0xA7582D07, 0x754247D4, 0xBFF668A9, 0x8B65994B, 0}},
+    {0, 0, 0,
+     {0x3FE4C227, 0x5CF99FE5, 0xC638447A, 0xDE79169C, 0xE05AAC9F, 0x2046943D, 0x773A8A88, 0x5EF20152, 0x0DFCC013, 0x3FEEB074, 0x4C95F531, 0x84C6CCC4, 0x0B50BD4F, 0xAEC7F06D, 0}},
+    {0, 0, 0,
+     {0x38243A5E, 0xDB9C6560, 0x26D910EB, 0x340C4209, 0x48A322E6, 0x5C539008, 0x8705359D, 0xB40C4313, 0x2662E3F2, 0x9458B731, 0x4FA4F394, 0x033E7CE1, 0x17665036, 0x22BB21D8, 0}},
+    {(void (*)(Actor*))AiState80129640, (void (*)(Actor*, int))AiState801295E4, (void (*)(Actor*))AiState801295B8,
+     {0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0x672F359C, 0}},
+    {(void (*)(Actor*))AiState80129458, (void (*)(Actor*, int))AiState801293FC, 0,
+     {0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0x1379C466, 0}},
+    {(void (*)(Actor*))AiState8012928C, (void (*)(Actor*, int))AiState8012910C, 0,
+     {0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0x1C1A4B85, 0}},
+    {(void (*)(Actor*))AiState80129010, (void (*)(Actor*, int))AiState80128F90, 0,
+     {0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0x672F1D89, 0}},
+    {(void (*)(Actor*))AiState80128F64, (void (*)(Actor*, int))AiState80128EC8, 0,
+     {0x02A1A099, 0xC5D70D57, 0x3BE1446C, 0x5514778E, 0xD9DF8711, 0xC1BBEDAF, 0xE424C17A, 0x2FEB2D44, 0x3BDD7485, 0xDC50BD66, 0x1C29E8A3, 0x5BC381B6, 0x1A596FC1, 0x0A32E1DF, 0}},
+    {0, 0, 0,
+     {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {0, 0, 0,
+     {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+};
+
+int lbl_8046D1F0[16];
+
+int lbl_804D2E40 = -1;
+int lbl_804D2E44 = -1;

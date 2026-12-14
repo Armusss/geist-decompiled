@@ -793,6 +793,19 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   plus unreferenced render-mode names "None".."Black-Out"); u_802154B0 MenuLabelInit/MenuConfirmPageInit (needs
   fn_802177F4 and a carrier for the unreferenced "Loading...").
 
+### 2026-12-14 opus-1 notes (ds/opus-1, p25: near-done files)
+- u_80128EC8 FLIPPED (43/43, AUDIT OK): fn_8012AF68 (102) and fn_8012B1F4 (83) were `switch (r)` statements, not
+  if/else chains (retail's cmpw/beq/bge ladder is CW's binary-search switch); fn_8012B1F4 needs the cases in retail body
+  order 0x4A3E183, 0xC0BECF7E, 0x11D2C025, 0x3DA260F7. Data defined in source: state table lbl_8039F7C8 (callbacks cast
+  to the AnimRow field types, as u_80136884), lbl_8046D1F0[16], lbl_804D2E40/44 = -1.
+- u_801289D0 BotEngineStart 135 -> 21 (kept): the spawn-point list passed to fn_800B93DC is its own .data object
+  lbl_8039F7AC (0x1C, symbols.txt), not a field of the engine struct; the engine global is used directly (retail
+  re-materialises its address for the slot store); StrHash in the `return 0 / u32 h = 0` form (GunWithGrenade) fixes h
+  r5; spawn stores written b, a, hash (retail store order). Left: StrHash pointer/index swap r4/r6 (the known
+  EffectKindRegister shape; same unsolved in u_8020A650 InitNameTables, u_8006C604, u_801D4738), and `bot` r30 in
+  retail (coloured before the hoisted stack addresses) vs ours below them (function-scope `bot` moves it r26 -> r27
+  only; name copy local 161; permone 600 s: no improvement).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
