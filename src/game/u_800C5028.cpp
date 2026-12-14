@@ -56,7 +56,7 @@ struct CameraObj {
 struct CameraSlot {
     CameraObj* camera;                             // 0x00
     void (*update)(float dt, CameraObj*, int top);  // 0x04
-    void (*callback)(CameraObj*);                  // 0x08
+    void (*callback)(CameraObj*, int, int, int, int);                  // 0x08
     int view;                                      // 0x0c
     int next[4];                                   // 0x10  next slot per view
     float lastTime;                                // 0x20
@@ -77,7 +77,7 @@ extern int lbl_804D48B8;
 extern int lbl_804D48BC;
 extern int lbl_804D48C0;
 CameraObj* CameraTable();
-extern "C" void fn_800C5E00(int view);
+extern "C" void fn_800C5E00(int view, int a, int b, int c, int d);
 
 int AnimEntryCompare(const u32* a, const u32* b);
 int ActorPendingMsgHandler(int self, int msg, int* data);
@@ -285,13 +285,14 @@ extern "C" CameraObj* fn_800C5DD8()
 }
 
 // 0x800C5E00: runs a view's callback
-extern "C" void fn_800C5E00(int view)
+// The four extra arguments are passed through to the callback (callers pass 1, two anim values, 0).
+extern "C" void fn_800C5E00(int view, int a, int b, int c, int d)
 {
     if (lbl_8039B760[view] != -1) {
         int i = lbl_8039B760[view];
 
         if (lbl_8044FE00[i].callback != 0) {
-            lbl_8044FE00[i].callback(lbl_8044FE00[i].camera);
+            lbl_8044FE00[i].callback(lbl_8044FE00[i].camera, a, b, c, d);
         }
     }
 }
@@ -587,7 +588,7 @@ extern "C" void fn_800C6900(int slot)
 
 // Fills in a freshly allocated camera slot.
 static inline void SlotInit(CameraObj* cam, int slot, void (*update)(float, CameraObj*, int),
-                            void (*callback)(CameraObj*))
+                            void (*callback)(CameraObj*, int, int, int, int))
 {
     int* c = (int*)cam;
 
@@ -608,7 +609,7 @@ static inline void SlotInit(CameraObj* cam, int slot, void (*update)(float, Came
 
 // 0x800C69B8: allocates a camera slot on view 0
 extern "C" int fn_800C69B8(CameraObj* cam, void (*update)(float, CameraObj*, int),
-                           void (*callback)(CameraObj*))
+                           void (*callback)(CameraObj*, int, int, int, int))
 {
     int slot = lbl_804D2BA0;
     int head = lbl_8039B760[0];
@@ -642,7 +643,7 @@ extern "C" int fn_800C69B8(CameraObj* cam, void (*update)(float, CameraObj*, int
 
 // 0x800C6AE8: allocates a camera slot on the given view
 extern "C" int fn_800C6AE8(CameraObj* cam, void (*update)(float, CameraObj*, int),
-                           void (*callback)(CameraObj*), int view)
+                           void (*callback)(CameraObj*, int, int, int, int), int view)
 {
     int slot = lbl_804D2BA0;
 
