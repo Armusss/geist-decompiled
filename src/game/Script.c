@@ -308,78 +308,66 @@ int ScriptOpLoadHigh(int ins, ScriptVM* vm) {
     return 0;
 }
 
-// 0x80083F88: store a register to memory at base register + signed 16-bit offset
-// (sub 0/1 = byte, 2/3 = halfword, 4/6 = word; sub 6 stores a float register)
-int ScriptOpStore(int ins, ScriptVM* vm) {
-    u32 sub;
-    u32 val;
-    u8* addr;
-    int err;
-    int idx = ((u32)ins >> 12) & 0xF;
-    if (INS_SUB(ins) == 6)
-        val = *(u32*)((u8*)vm + idx * 4 + 0x60);
-    else
-        val = *(u32*)((u8*)vm + idx * 4);
-    sub = ((u32)ins >> 5) & 6;
-    addr = (u8*)(*(int*)((u8*)vm + (((u32)ins >> 8) & 0xF) * 4) + (ins >> 16));
-    err = 0;
-    switch (sub) {
+// Write val with width `sub` (0/1 byte, 2/3 halfword, 4/6 word) to addr; 0 or the misalignment error.
+// Inline-helper evidence (retail ScriptOpStore/ScriptOpStorePtr): the misaligned paths load 0x40000004 and
+// then still test it (cmpwi r3,0; bnelr), and `li r3,0` sits only at the join of the successful paths: the
+// shape of an inlined function with early error returns.
+inline int ScriptWriteMem(u8* addr, u32 val, int sub) {
+    switch (sub & ~1) {
     case 0:
+    case 1:
         *addr = val;
         break;
     case 2:
-        if ((u32)addr & 1) {
-            err = 0x40000004;
-        } else {
-            *(u16*)addr = val;
-        }
+    case 3:
+        if ((u32)addr & 1)
+            return 0x40000004;
+        *(u16*)addr = val;
         break;
     case 4:
     case 6:
-        if ((u32)addr & 3) {
-            err = 0x40000004;
-        } else {
-            *(u32*)addr = val;
-        }
+        if ((u32)addr & 3)
+            return 0x40000004;
+        *(u32*)addr = val;
         break;
     }
-    if (err == 0)
-        vm->pc += 4;
+    return 0;
+}
+
+// 0x80083F88: store a register to memory at base register + signed 16-bit offset
+// (sub 0/1 = byte, 2/3 = halfword, 4/6 = word; sub 6 stores a float register)
+int ScriptOpStore(int ins, ScriptVM* vm) {
+    int sub = INS_SUB(ins);
+    int base = ((u32)ins >> 8) & 0xF;
+    int src = ((u32)ins >> 12) & 0xF;
+    u32 val;
+    int off = (int)(ins & 0xFFFF0000) >> 16;
+    int err;
+    if (sub == 6)
+        val = ((u32*)vm->f)[src];
+    else
+        val = vm->r[src];
+    err = ScriptWriteMem((u8*)vm->r[base] + off, val, sub);
+    if (err != 0)
+        return err;
+    vm->pc += 4;
     return err;
 }
 
 // 0x80084050: store a register through a pointer register (addresses with bit 28 set are stack-relative)
 int ScriptOpStorePtr(int ins, ScriptVM* vm) {
-    u32 sub;
-    u8* addr = *(u8**)((u8*)vm + (((u32)ins >> 10) & 0x3C));
-    u32 val = *(u32*)((u8*)vm + (((u32)ins >> 6) & 0x3C));
+    u32 val = vm->r[((u32)ins >> 8) & 0xF];
+    u32 addr = vm->r[((u32)ins >> 12) & 0xF];
+    int sub = INS_SUB(ins);
     int err;
-    if ((u32)addr & 0x10000000)
-        addr = (u8*)(((u32)addr & 0xFFFFFFF) + vm->r[1]);
-    sub = ((u32)ins >> 5) & 6;
-    err = 0;
-    switch (sub) {
-    case 0:
-        *addr = val;
-        break;
-    case 2:
-        if ((u32)addr & 1) {
-            err = 0x40000004;
-        } else {
-            *(u16*)addr = val;
-        }
-        break;
-    case 4:
-    case 6:
-        if ((u32)addr & 3) {
-            err = 0x40000004;
-        } else {
-            *(u32*)addr = val;
-        }
-        break;
+    if (addr & 0x10000000) {
+        addr &= 0xFFFFFFF;
+        addr += vm->r[1];
     }
-    if (err == 0)
-        vm->pc += 4;
+    err = ScriptWriteMem((u8*)addr, val, sub);
+    if (err != 0)
+        return err;
+    vm->pc += 4;
     return err;
 }
 
