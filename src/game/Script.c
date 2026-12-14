@@ -15,6 +15,13 @@ typedef float f32;
 
 #ifdef __cplusplus
 void* memset(void* dst, int val, u32 n);
+int strcmp(const char* a, const char* b);
+void ArenaRelease(int arena);
+int Rand(void);
+int ArenaCreate(void);
+int FileAddHandler(int tag, int (*handler)(void*, int, void*), void* arg);
+void ModelLoadIds(short* ids, int count);
+void ModelFreeIds(short* ids, int count);
 #else
 extern void* memset(void* dst, int val, u32 n);
 #endif
@@ -27,6 +34,10 @@ extern "C" {
 // float registers start at 0x60.
 struct ScriptFunc;
 typedef struct ScriptFunc ScriptFunc;
+struct ScriptEntry;
+typedef struct ScriptBucket {
+    struct ScriptEntry* entries[16];
+} ScriptBucket;
 typedef struct ScriptVM {
     /*0x00*/ int r[24];
     /*0x60*/ f32 f[8];
@@ -38,7 +49,8 @@ typedef struct ScriptVM {
     /*0x9C*/ u8 unk9C[0x20AC - 0x9C];
     /*0x20AC*/ int currentFunction;
     /*0x20B0*/ struct ScriptEntry* defaults[100];
-    /*0x2240*/ struct ScriptEntry* buckets[1600];
+    /*0x2240*/ ScriptBucket buckets[100];
+    /*0x3B40*/ int keys[27]; // last state of each button (also referenced as lbl_80440630)
 } ScriptVM;
 
 // Message handler registration: matches (id, msg) or, in the default list, only the message.
@@ -52,12 +64,21 @@ typedef struct ScriptEntry {
 
 // One 12-byte function record of a script.
 struct ScriptFunc {
-    /*0x00*/ int field00;
+    /*0x00*/ char* name;
     /*0x04*/ int entry;
     /*0x08*/ int field08;
 };
 
 typedef int (*ScriptOpFn)(int ins, ScriptVM* vm);
+
+// The loaded script: its named function records (the same table u_80080F88 searches by name).
+typedef struct ScriptHeader {
+    /*0x00*/ int unk00;
+    /*0x04*/ s16 count;
+    /*0x06*/ s16 pad06;
+    /*0x08*/ ScriptFunc* funcs;
+} ScriptHeader;
+
 
 extern ScriptVM lbl_8043CAF0;       // the running machine
 extern ScriptOpFn lbl_80398148[32]; // handler table
@@ -66,6 +87,57 @@ extern int lbl_804D46A0;            // executed instruction counter
 extern int lbl_804D46A4;            // return address of the running call
 extern int lbl_804D29DC;            // call depth
 extern int lbl_8044069C[0x40];      // call stack of function indices
+extern ScriptHeader* lbl_804D4674;  // the loaded script
+extern ScriptVM* lbl_804D4678;      // its machine
+extern int lbl_804D468C;
+extern int lbl_804D4690;
+extern int lbl_804D4694;
+extern int lbl_804D4698;
+extern int lbl_804D469C;
+extern u32 lbl_804D29D8;            // script arena
+extern ScriptEntry* lbl_8043EBA0[100];
+extern ScriptBucket lbl_8043ED30[100];
+
+// Global link tables (built by u_80085CDC's LinkTableBuild).
+typedef struct LinkTable {
+    /*0x0*/ int a;
+    /*0x4*/ int count;
+    /*0x8*/ f32 f;
+} LinkTable;
+extern LinkTable lbl_80440AA0[3];
+
+// 0x6C-byte blink timers: `on` alternates between random on and off periods.
+typedef struct ScriptSlot {
+    /*0x00*/ int used;
+    /*0x04*/ int on;
+    /*0x08*/ f32 timer;  // counts down through one on+off cycle
+    /*0x0C*/ f32 onTime; // `on` while timer < onTime
+    /*0x10*/ u8 unk10[0x4C - 0x10];
+    /*0x4C*/ f32 offMin;
+    /*0x50*/ f32 offMax; // 0: always on
+    /*0x54*/ f32 onMin;
+    /*0x58*/ f32 onMax;
+    /*0x5C*/ u8 unk5C[0x6C - 0x5C];
+} ScriptSlot;
+extern ScriptSlot lbl_80440AC4[16];
+
+extern void fn_80026660(int type, void* func, int arg);
+extern void fn_800390F4(int model);
+extern int fn_800391DC(int model);
+extern int fn_80037C20(int model);
+
+// Message 0x5400 (set link table `index` to `model`, -1 = clear) and message 6 (load/unload: `index` != 0 loads).
+typedef struct LinkTableMsg {
+    /*0x0*/ int unk0;
+    /*0x4*/ int index;
+    /*0x8*/ int model;
+    /*0xC*/ f32 f;
+} LinkTableMsg;
+extern int fn_800059D0(int button);
+extern ScriptFunc* lbl_804D4680;    // the script's "UpdateFrame" function
+extern ScriptFunc* lbl_804D4684;    // the script's "KeyEvent" function
+extern int lbl_804D4688;            // key events disabled
+extern int lbl_80440630[27];        // last state of each button
 
 // Instruction fields.
 #define INS_SUB(i) (((i) >> 5) & 7)
@@ -218,15 +290,15 @@ typedef union FloatBits {
 
 // 0x80083CF0: float multiply (sub 0) / divide (sub 2): f[dst] = f[b] op f[a]
 int ScriptOpFloatMul(int ins, ScriptVM* vm) {
-    f32 b = *(f32*)((u8*)vm + (((u32)ins >> 10) & 0x3C) + 0x60);
     int sub = INS_SUB(ins);
     f32 a = *(f32*)((u8*)vm + (((u32)ins >> 6) & 0x3C) + 0x60);
-    int dst = ((u32)ins >> 16) & 0xF;
     FloatBits res;
-    res.f = b;
+    int dst;
+    res.f = *(f32*)((u8*)vm + (((u32)ins >> 10) & 0x3C) + 0x60);
+    dst = ((u32)ins >> 16) & 0xF;
     switch (sub) {
-    case 0: res.f = b * a; break;
-    case 2: res.f = a / b; break;
+    case 0: res.f = res.f * a; break;
+    case 2: res.f = a / res.f; break;
     default: return 0x40000001;
     }
     ((u32*)vm->f)[dst] = res.u;
@@ -245,8 +317,8 @@ int ScriptOpIntMul(int ins, ScriptVM* vm) {
     case 0: res = b * a; break;
     case 2: if ((s32)b != 0) res = (s32)a / (s32)b; else res = 0; break;
     case 3: if ((s32)b != 0) res = a / b; else res = 0; break;
-    case 4: res = a - (s32)a / (s32)b * b; break;
-    case 5: res = a - a / b * b; break;
+    case 4: res = (s32)a % (s32)b; break;
+    case 5: res = a % b; break;
     default: return 0x40000001;
     }
     *(u32*)((u8*)vm + dst * 4) = res;
@@ -256,15 +328,15 @@ int ScriptOpIntMul(int ins, ScriptVM* vm) {
 
 // 0x80083E54: float add (sub 0) / subtract (sub 3)
 int ScriptOpFloatAdd(int ins, ScriptVM* vm) {
-    f32 b = *(f32*)((u8*)vm + (((u32)ins >> 10) & 0x3C) + 0x60);
     int sub = INS_SUB(ins);
     f32 a = *(f32*)((u8*)vm + (((u32)ins >> 6) & 0x3C) + 0x60);
-    int dst = ((u32)ins >> 16) & 0xF;
     FloatBits res;
-    res.f = b;
+    int dst;
+    res.f = *(f32*)((u8*)vm + (((u32)ins >> 10) & 0x3C) + 0x60);
+    dst = ((u32)ins >> 16) & 0xF;
     switch (sub) {
-    case 0: res.f = a + b; break;
-    case 3: res.f = a - b; break;
+    case 0: res.f = a + res.f; break;
+    case 3: res.f = a - res.f; break;
     }
     ((u32*)vm->f)[dst] = res.u;
     vm->pc += 4;
@@ -274,22 +346,26 @@ int ScriptOpFloatAdd(int ins, ScriptVM* vm) {
 // 0x80083ED0: integer add / subtract (sub 2 = add a signed 16-bit immediate)
 int ScriptOpIntAdd(int ins, ScriptVM* vm) {
     int sub = INS_SUB(ins);
-    int a = *(int*)((u8*)vm + (((u32)ins >> 6) & 0x3C));
-    int b = *(int*)((u8*)vm + (((u32)ins >> 10) & 0x3C));
     int dstA = ((u32)ins >> 12) & 0xF;
     int dst = ((u32)ins >> 16) & 0xF;
+    int a = vm->r[((u32)ins >> 8) & 0xF];
+    int b = vm->r[((u32)ins >> 12) & 0xF];
     switch (sub) {
+    case 0:
+        b = a + b;
+        break;
+    case 1:
+        b = (u32)a + (u32)b;
+        break;
     case 2:
         b = a + (s16)((int)(ins & 0xFFFF0000) >> 16);
         dst = dstA;
         break;
-    case 0:
-    case 1:
-        b = a + b;
-        break;
     case 3:
-    case 4:
         b = a - b;
+        break;
+    case 4:
+        b = (u32)a - (u32)b;
         break;
     }
     *(int*)((u8*)vm + dst * 4) = b;
@@ -304,78 +380,66 @@ int ScriptOpLoadHigh(int ins, ScriptVM* vm) {
     return 0;
 }
 
-// 0x80083F88: store a register to memory at base register + signed 16-bit offset
-// (sub 0/1 = byte, 2/3 = halfword, 4/6 = word; sub 6 stores a float register)
-int ScriptOpStore(int ins, ScriptVM* vm) {
-    u32 sub;
-    u32 val;
-    u8* addr;
-    int err;
-    int idx = ((u32)ins >> 12) & 0xF;
-    if (INS_SUB(ins) == 6)
-        val = *(u32*)((u8*)vm + idx * 4 + 0x60);
-    else
-        val = *(u32*)((u8*)vm + idx * 4);
-    sub = ((u32)ins >> 5) & 6;
-    addr = (u8*)(*(int*)((u8*)vm + (((u32)ins >> 8) & 0xF) * 4) + (ins >> 16));
-    err = 0;
-    switch (sub) {
+// Write val with width `sub` (0/1 byte, 2/3 halfword, 4/6 word) to addr; 0 or the misalignment error.
+// Inline-helper evidence (retail ScriptOpStore/ScriptOpStorePtr): the misaligned paths load 0x40000004 and
+// then still test it (cmpwi r3,0; bnelr), and `li r3,0` sits only at the join of the successful paths: the
+// shape of an inlined function with early error returns.
+inline int ScriptWriteMem(u8* addr, u32 val, int sub) {
+    switch (sub & ~1) {
     case 0:
+    case 1:
         *addr = val;
         break;
     case 2:
-        if ((u32)addr & 1) {
-            err = 0x40000004;
-        } else {
-            *(u16*)addr = val;
-        }
+    case 3:
+        if ((u32)addr & 1)
+            return 0x40000004;
+        *(u16*)addr = val;
         break;
     case 4:
     case 6:
-        if ((u32)addr & 3) {
-            err = 0x40000004;
-        } else {
-            *(u32*)addr = val;
-        }
+        if ((u32)addr & 3)
+            return 0x40000004;
+        *(u32*)addr = val;
         break;
     }
-    if (err == 0)
-        vm->pc += 4;
+    return 0;
+}
+
+// 0x80083F88: store a register to memory at base register + signed 16-bit offset
+// (sub 0/1 = byte, 2/3 = halfword, 4/6 = word; sub 6 stores a float register)
+int ScriptOpStore(int ins, ScriptVM* vm) {
+    int sub = INS_SUB(ins);
+    int base = ((u32)ins >> 8) & 0xF;
+    int src = ((u32)ins >> 12) & 0xF;
+    u32 val;
+    int off = (int)(ins & 0xFFFF0000) >> 16;
+    int err;
+    if (sub == 6)
+        val = ((u32*)vm->f)[src];
+    else
+        val = vm->r[src];
+    err = ScriptWriteMem((u8*)vm->r[base] + off, val, sub);
+    if (err != 0)
+        return err;
+    vm->pc += 4;
     return err;
 }
 
 // 0x80084050: store a register through a pointer register (addresses with bit 28 set are stack-relative)
 int ScriptOpStorePtr(int ins, ScriptVM* vm) {
-    u32 sub;
-    u8* addr = *(u8**)((u8*)vm + (((u32)ins >> 10) & 0x3C));
-    u32 val = *(u32*)((u8*)vm + (((u32)ins >> 6) & 0x3C));
+    u32 val = vm->r[((u32)ins >> 8) & 0xF];
+    u32 addr = vm->r[((u32)ins >> 12) & 0xF];
+    int sub = INS_SUB(ins);
     int err;
-    if ((u32)addr & 0x10000000)
-        addr = (u8*)(((u32)addr & 0xFFFFFFF) + vm->r[1]);
-    sub = ((u32)ins >> 5) & 6;
-    err = 0;
-    switch (sub) {
-    case 0:
-        *addr = val;
-        break;
-    case 2:
-        if ((u32)addr & 1) {
-            err = 0x40000004;
-        } else {
-            *(u16*)addr = val;
-        }
-        break;
-    case 4:
-    case 6:
-        if ((u32)addr & 3) {
-            err = 0x40000004;
-        } else {
-            *(u32*)addr = val;
-        }
-        break;
+    if (addr & 0x10000000) {
+        addr &= 0xFFFFFFF;
+        addr += vm->r[1];
     }
-    if (err == 0)
-        vm->pc += 4;
+    err = ScriptWriteMem((u8*)addr, val, sub);
+    if (err != 0)
+        return err;
+    vm->pc += 4;
     return err;
 }
 
@@ -384,32 +448,44 @@ int ScriptOpNop(int ins, ScriptVM* vm) {
     return 0;
 }
 
-// 0x80084108: load from memory at base register + signed 16-bit offset (sub 6 loads a float register)
-int ScriptOpLoad(int ins, ScriptVM* vm) {
-    int sub = INS_SUB(ins);
-    int dst = ((u32)ins >> 12) & 0xF;
-    u8* addr = (u8*)(*(int*)((u8*)vm + (((u32)ins >> 6) & 0x3C)) + (s16)((int)(ins & 0xFFFF0000) >> 16));
-    u32 val;
-    int err;
+// Read one value of width `sub` from addr into *out; 0 or the misalignment error.
+// Inline-helper evidence (retail ScriptOpLoad): the misaligned path loads 0x40000003 and then still tests it
+// (cmpwi r3,0; bnelr), and the value copy (mr r8,r0) plus `li r3,0` sit only at the join of the successful
+// paths: the shape of an inlined function with an early error return and an out parameter.
+inline int ScriptReadMem(u8* addr, int sub, u32* out) {
+    u32 v;
     switch (sub) {
-    case 0: val = *(s8*)addr; break;
-    case 1: val = *(u8*)addr; break;
-    case 2: val = *(s16*)addr; break;
-    case 3: val = *(u16*)addr; break;
+    case 0: v = *(s8*)addr; break;
+    case 1: v = *(u8*)addr; break;
+    case 2: v = *(s16*)addr; break;
+    case 3: v = *(u16*)addr; break;
     case 4:
     case 6:
         if ((u32)addr & 3)
             return 0x40000003;
-        val = *(u32*)addr;
+        v = *(u32*)addr;
         break;
-    default: val = 0; break;
+    default: v = 0; break;
     }
-    if (sub == 6)
-        *(u32*)((u8*)vm + dst * 4 + 0x60) = val;
-    else
-        *(u32*)((u8*)vm + dst * 4) = val;
-    vm->pc += 4;
+    *out = v;
     return 0;
+}
+
+// 0x80084108: load from memory at base register + signed 16-bit offset (sub 6 loads a float register)
+int ScriptOpLoad(int ins, ScriptVM* vm) {
+    int sub = INS_SUB(ins);
+    u8* addr = (u8*)vm->r[((u32)ins >> 8) & 0xF] + (s16)((int)(ins & 0xFFFF0000) >> 16);
+    int dst = ((u32)ins >> 12) & 0xF;
+    u32 val;
+    int err = ScriptReadMem(addr, sub, &val);
+    if (err != 0)
+        return err;
+    if (sub == 6)
+        ((u32*)vm->f)[dst] = val;
+    else
+        vm->r[dst] = val;
+    vm->pc += 4;
+    return err;
 }
 
 // 0x800841CC: convert float to int (sub 0) or int to float (sub 1)
@@ -420,11 +496,12 @@ int ScriptOpConvert(int ins, ScriptVM* vm) {
     FloatBits res;
     switch (sub) {
     case 0:
-        vm->r[dst] = (int)vm->f[src];
+        res.f = *(f32*)((u8*)vm + src * 4 + 0x60);
+        vm->r[dst] = (int)res.f;
         break;
     case 1:
         res.f = (f32)vm->r[src];
-        *(u32*)&vm->f[dst] = res.u;
+        ((u32*)vm->f)[dst] = res.u;
         break;
     default:
         return 0x40000001;
@@ -438,8 +515,9 @@ int ScriptOpShift(int ins, ScriptVM* vm) {
     int sub = INS_SUB(ins);
     int dst;
     u32 val = *(u32*)((u8*)vm + (((u32)ins >> 6) & 0x3C));
-    u32 n = (u32)ins >> 16;
+    u32 n;
     dst = ((u32)ins >> 12) & 0xF;
+    n = (u32)ins >> 16;
     switch (sub) {
     case 0: val = val << n; break;
     case 1: val = val >> n; break;
@@ -457,14 +535,15 @@ int ScriptOpShiftReg(int ins, ScriptVM* vm) {
     int dst;
     u32 val = *(u32*)((u8*)vm + (((u32)ins >> 6) & 0x3C));
     u32 n = *(u32*)((u8*)vm + (((u32)ins >> 10) & 0x3C));
+    u32 res;
     dst = ((u32)ins >> 16) & 0xF;
     switch (sub) {
-    case 0: val = val << n; break;
-    case 1: val = val >> n; break;
-    case 2: val = (s32)val >> n; break;
+    case 0: res = val << n; break;
+    case 1: res = val >> n; break;
+    case 2: res = (s32)val >> n; break;
     default: return 0x40000001;
     }
-    vm->r[dst] = val;
+    vm->r[dst] = res;
     vm->pc += 4;
     return 0;
 }
@@ -474,8 +553,9 @@ int ScriptOpLogicImm(int ins, ScriptVM* vm) {
     int sub = INS_SUB(ins);
     int dst;
     u32 val = *(u32*)((u8*)vm + (((u32)ins >> 6) & 0x3C));
-    u32 imm = (u32)ins >> 16;
+    u32 imm;
     dst = ((u32)ins >> 12) & 0xF;
+    imm = (u32)ins >> 16;
     switch (sub) {
     case 0: val = val & imm; break;
     case 1: val = val | imm; break;
@@ -492,6 +572,7 @@ int ScriptOpLogic(int ins, ScriptVM* vm) {
     int sub = INS_SUB(ins);
     u32 a = *(u32*)((u8*)vm + (((u32)ins >> 6) & 0x3C));
     u32 b = *(u32*)((u8*)vm + (((u32)ins >> 10) & 0x3C));
+    int dst = ((u32)ins >> 16) & 0xF;
     switch (sub) {
     case 0: b = b & a; break;
     case 1: b = b | a; break;
@@ -499,7 +580,7 @@ int ScriptOpLogic(int ins, ScriptVM* vm) {
     case 3: b = ~a; break;
     default: return 0x40000001;
     }
-    vm->r[((u32)ins >> 16) & 0xF] = b;
+    vm->r[dst] = b;
     vm->pc += 4;
     return 0;
 }
@@ -511,9 +592,9 @@ int ScriptOpMove(int ins, ScriptVM* vm) {
     int dst = ((u32)ins >> 12) & 0xF;
     switch (sub) {
     case 0: vm->r[dst] = vm->r[src]; break;
-    case 1: *(u32*)&vm->f[dst] = *(u32*)&vm->f[src]; break;
-    case 2: vm->f[dst] = -vm->f[src]; break;
     case 3: vm->r[dst] = -vm->r[src]; break;
+    case 1: ((u32*)vm->f)[dst] = ((u32*)vm->f)[src]; break;
+    case 2: *(f32*)((u8*)vm + dst * 4 + 0x60) = -*(f32*)((u8*)vm + src * 4 + 0x60); break;
     default: return 0x40000001;
     }
     vm->pc += 4;
@@ -539,7 +620,7 @@ int fn_80084540(int id, int msg, int* args, int arg4) {
     int i;
     int n;
     if (type < 100) {
-        ScriptEntry* e = base->buckets[type * 16 + (id & 0xF)];
+        ScriptEntry* e = base->buckets[type].entries[id & 0xF];
         while (e != 0) {
             if (e->id == id && e->msg == msg) {
                 func = e->func;
@@ -622,31 +703,212 @@ int fn_80084540(int id, int msg, int* args, int arg4) {
 // ---- Functions not drafted yet (declarations only; retail assembly is used for them) ----
 // TODO (not drafted yet, 0x474 bytes at 0x80083534): script VM function
 void fn_80083534();
-// TODO (not drafted yet, 0x11C bytes at 0x800847D8): script VM function
-void fn_800847D8();
-// TODO (not drafted yet, 0xC4 bytes at 0x800848F4): script VM function
-void fn_800848F4();
-// TODO (not drafted yet, 0x17C bytes at 0x800849B8): script VM function
-void fn_800849B8();
-// TODO (not drafted yet, 0x1C0 bytes at 0x80084B34): script VM function
-void fn_80084B34();
+// 0x800847D8: per-frame script update: KeyEvent(button, state) for every button that is down or was just
+// released, then UpdateFrame(frames)
+int fn_800847D8(f32 frames) {
+    int i;
+    int state;
+    if (lbl_804D4688 == 0 && lbl_804D4684 != 0) {
+        for (i = 0; i < 27; i++) {
+            state = fn_800059D0(i);
+            if (lbl_80440630[i] != 0 && state == 0) {
+                ((int*)lbl_804D4678->r[1])[1] = state;
+                ((int*)lbl_804D4678->r[1])[0] = i;
+                ScriptRun(lbl_804D4684, lbl_804D4678);
+            }
+            if (state != 0) {
+                ((int*)lbl_804D4678->r[1])[1] = state;
+                ((int*)lbl_804D4678->r[1])[0] = i;
+                ScriptRun(lbl_804D4684, lbl_804D4678);
+            }
+            lbl_80440630[i] = state;
+        }
+    }
+    if (lbl_804D4680 != 0) {
+        ((int*)lbl_804D4678->r[1])[0] = (int)frames;
+        ScriptRun(lbl_804D4680, lbl_804D4678);
+    }
+    return 1;
+}
+// Find a function of the loaded script by name.
+inline ScriptFunc* ScriptFindFunc(const char* name) {
+    int i;
+    ScriptFunc* f;
+    if (lbl_804D4674 == 0)
+        return 0;
+    f = lbl_804D4674->funcs;
+    for (i = 0; i < lbl_804D4674->count; i++) {
+        if (strcmp(f->name, name) == 0)
+            return f;
+        f++;
+    }
+    return 0;
+}
+
+// Run the function `name` of the loaded script, if it has one.
+inline void ScriptRunNamed(const char* name) {
+    ScriptVM* vm;
+    ScriptFunc* f;
+    vm = lbl_804D4678;
+    f = ScriptFindFunc(name);
+    if (f != 0)
+        ScriptRun(f, vm);
+}
+
+// 0x800848F4: reset the script counters and run the script's "Init" function
+void fn_800848F4(void) {
+    lbl_804D468C = 0;
+    lbl_804D4690 = 0;
+    lbl_804D4694 = 0;
+    lbl_804D4698 = 0;
+    lbl_804D469C = 0;
+    ScriptRunNamed("Init");
+}
+
+// 0x800849B8: run the script's "Term" function, release the script arena and clear the handler tables
+void fn_800849B8(void) {
+    int i;
+    int j;
+    ScriptRunNamed("Term");
+    ArenaRelease(lbl_804D29D8);
+    lbl_804D29D8 = -1;
+    for (i = 0; i < 100; i++) {
+        lbl_8043EBA0[i] = 0;
+        for (j = 0; j < 16; j++)
+            lbl_8043ED30[i].entries[j] = 0;
+    }
+}
 // TODO (not drafted yet, 0x200 bytes at 0x80084CF4): script VM function
 void fn_80084CF4();
-// TODO (not drafted yet, 0x25C bytes at 0x80084EF4): script VM function
-void fn_80084EF4();
 // TODO (not drafted yet, 0x340 bytes at 0x80085150): script VM function
 void fn_80085150();
-// TODO (not drafted yet, 0x170 bytes at 0x80085490): script VM function
-void fn_80085490();
-// TODO (not drafted yet, 0x1A8 bytes at 0x80085600): script VM function
-void fn_80085600();
+
+// 0x80084B34: create the script arena, register the script chunk and message handlers and clear the tables
+int fn_80084B34(void) {
+    ScriptVM* vm = &lbl_8043CAF0;
+    int i;
+    int j;
+    lbl_804D4674 = 0;
+    lbl_804D29D8 = ArenaCreate();
+    if (lbl_804D29D8 == -1)
+        return 0;
+    FileAddHandler(0xF, (int (*)(void*, int, void*))fn_80085150, 0);
+    fn_80026660(0x41, (void*)fn_80084CF4, 0);
+    {
+        ScriptEntry** d = vm->defaults;
+        ScriptBucket* b = vm->buckets;
+        for (i = 0; i < 100; i++) {
+            d[i] = 0;
+            for (j = 0; j < 16; j++)
+                b[i].entries[j] = 0;
+        }
+    }
+    {
+        int* k = vm->keys;
+        for (i = 0; i < 27; i++)
+            k[i] = 0;
+    }
+    return 1;
+}
+// TODO (not drafted yet, 0x25C bytes at 0x80084EF4): script VM function
+void fn_80084EF4();
+// 0x80085490: after loading: run "InitPostLoad" and look up the per-frame and key handlers
+void fn_80085490(void) {
+    ScriptRunNamed("InitPostLoad");
+    lbl_804D4680 = ScriptFindFunc("UpdateFrame");
+    lbl_804D4684 = ScriptFindFunc("KeyEvent");
+}
+// 0x80085600: advance the blink timers by dt
+void fn_80085600(f32 dt) {
+    int i;
+    ScriptSlot* s;
+    f32 on;
+    for (i = 0; i < 16; i++) {
+        s = &lbl_80440AC4[i];
+        if (s->used == 0)
+            continue;
+        if (0.0f == s->offMax) {
+            s->on = 1;
+            s->timer -= dt;
+            if (s->timer < 0.0f)
+                s->timer = 1000.0f;
+        } else {
+            s->on = s->timer < s->onTime;
+            s->timer -= dt;
+            if (s->timer < 0.0f) {
+                f32 t;
+                f32 off;
+                t = (s->onMax - s->onMin) * (0.001f * (f32)(Rand() % 1000));
+                on = t + s->onMin;
+                t = (s->offMax - s->offMin) * (0.001f * (f32)(Rand() % 1000));
+                off = t + s->offMin;
+                s->onTime = on;
+                s->timer = on + off;
+            }
+        }
+    }
+}
 // TODO (not drafted yet, 0x2EC bytes at 0x800857A8): script VM function
 void fn_800857A8();
 void fn_80085A94(void) {}
-// TODO (not drafted yet, 0x98 bytes at 0x80085A98): script VM function
-void fn_80085A98();
-// TODO (not drafted yet, 0x1AC bytes at 0x80085B30): script VM function
-void fn_80085B30();
+int fn_80085B30(int id, int msg, LinkTableMsg* m);
+
+// 0x80085A98: clear the slot and link tables and register the message handler fn_80085B30 (type 0x25)
+int fn_80085A98(void) {
+    int i;
+    for (i = 0; i < 3; i++)
+        lbl_80440AA0[i].a = -1;
+    for (i = 0; i < 16; i++)
+        lbl_80440AC4[i].used = 0;
+    fn_80026660(0x25, (void*)fn_80085B30, 0);
+    return 1;
+}
+
+// 0x80085B30: message handler for the link tables
+int fn_80085B30(int id, int msg, LinkTableMsg* m) {
+    short model;
+    short ids[3];
+    int n;
+    int i;
+    short* p;
+    switch (msg) {
+    case 0x5400:
+        if ((m->model >= 0 || m->model == -1) && m->index >= 0 && m->index < 3) {
+            if (lbl_80440AA0[m->index].a != -1) {
+                model = lbl_80440AA0[m->index].a;
+                fn_800390F4(model);
+                ModelFreeIds(&model, 1);
+            }
+            if (m->model != -1) {
+                model = m->model;
+                ModelLoadIds(&model, 1);
+                lbl_80440AA0[m->index].a = fn_800391DC(model);
+                lbl_80440AA0[m->index].count = fn_80037C20(model);
+                lbl_80440AA0[m->index].f = m->f;
+            } else {
+                lbl_80440AA0[m->index].a = -1;
+            }
+        }
+        return 1;
+    case 6:
+        n = 0;
+        p = ids;
+        for (i = 0; i < 3; i++) {
+            if (lbl_80440AA0[i].a != -1) {
+                *p++ = lbl_80440AA0[i].a;
+                n++;
+            }
+        }
+        if (n != 0) {
+            if (m->index != 0)
+                ModelLoadIds(ids, n);
+            else
+                ModelFreeIds(ids, n);
+        }
+        return 1;
+    }
+    return 0;
+}
 
 #ifdef __cplusplus
 }
