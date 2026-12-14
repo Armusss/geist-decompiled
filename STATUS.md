@@ -659,6 +659,38 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   drafted: fn_800EEFAC (0x168), fn_800EF19C (0x198), fn_800EF334 (0x940), fn_800EFD80 (0x134, uses the "POSSESS"
   string pool + 0x5B), fn_800EFF88 (0x1CC), fn_800F016C (0x1B4).
 
+- 2026-12-13 opus-1 (p21, small functions first): Script 10 -> 26/37 (+3 more differ only by string-pool offsets),
+  u_800F77F8 19 -> 29/40, u_800C5028 27/50 (fn_800C6D08 3 -> 2).
+  - Script handlers: ScriptOpIntMul (`%` not `a - a/b*b`), Shift/LogicImm (dst before the immediate), ShiftReg (own
+    `res`), Logic (dst local), FloatAdd/FloatMul (`res.f` loaded first, a/b order), IntAdd (cases 0/1 and 3/4 are
+    separate bodies; `vm->r[...]` index form), Move (case order 0,3,1,2; per-case address forms) match.
+    ScriptOpLoad/Store/StorePtr match through NEW inlines ScriptReadMem (1 use) / ScriptWriteMem (2 uses); evidence
+    (comment in source): the error paths load 0x4000000x and still test it (`cmpwi r3,0; bnelr`) and `li r3,0` sits
+    only at the join of the success paths; handlers end `return err` (r3 already 0). StorePtr: u32 addr with
+    `addr &= 0xFFFFFFF; addr += vm->r[1];`.
+  - Script drafts: fn_800848F4 (Init), fn_800849B8 (Term), fn_80085490 (InitPostLoad/UpdateFrame/KeyEvent lookups)
+    via inlines ScriptRunNamed(name) -> ScriptFindFunc(name) (3+ uses; nested inline puts vm above f/i, `int i;
+    ScriptFunc* f;` order): only the "Init"/"Term"/... string offsets in lbl_803438F8 differ (pool; resolves with the
+    file's strings). fn_800847D8 (key events), fn_80085A98 (3-entry loop first, scheduled after), fn_80085600 (blink
+    timers: no fmadds, so `t = (max-min)*(0.001f*(Rand()%1000)); x = t + min;` as statements), fn_80085B30 (link
+    table messages) match. New types: ScriptHeader (= u_80080F88's ResNameTable), ScriptBucket, LinkTable,
+    ScriptSlot; ScriptVM.buckets is ScriptBucket[100] (fn_80084540 148 -> 159, not worked: 0x298) and keys[27] at
+    0x3B40 (fn_800847D8 reads it as lbl_80440630: one object at flip). lbl_804D29D8 is u32 (fn_80084B34's `== -1`
+    is the addis/cmplwi 0xFFFF form).
+  - Script blocked (blocked.txt): ScriptOpConvert (34; case 1 matches; case 0 retail keeps `stfs` of the loaded float
+    into the union slot; scoped union, res.u round trip, (s32) cast tried; permuter setup fails for Script.c),
+    fn_80084B34 (58; table-clear loops: retail strength-reduces vm+0x20B0/0x2240/0x3B40 pointers; index, pointer,
+    global forms tried), fn_80084CF4 (0x200, inlined stream reader + name hash: not drafted).
+  - u_800F77F8: RowValid as `if (row < 0 || row >= n) return 0; return 1;` and EmitterOf with the retail
+    `idx < 0 && idx >= 0x100` test (sic; `(int)(handle >> 24)`) fix HashMix, fn_800F7920, fn_800F7994, fn_800F7D28,
+    fn_800F80DC (`e == NULL` first), fn_800F8130 (count called before the `i < 0` test), fn_800F81EC, fn_800F8AF4;
+    fn_800F7C64 row is u32 (as the other callers declare it); Fn800F8A98 as a for loop over `i * sizeof(EffectRow)`.
+    Blocked: EffectKindRegister (11: StrHash keeps s in r4/h in r5, ours swapped; pointer/for/2-arg/other files'
+    StrHash forms tried), EffectTablesLoad (9: inner loop offset/data temps; `(int)j * 4` gives 3 but is a cast).
+  - u_800C5028: fn_800C6D08 2 diffs left = prologue copy order (fmr f30 before mr r30): declaring it
+    `(int slot, float dt)` gives 0 (same registers; the one caller passes only the float), NOT committed: Lead
+    decision. ActorPendingMsgHandler (8): declaration orders and an alloc inline tried.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
