@@ -7,6 +7,15 @@
 // Names are descriptive guesses; unmatched against retail unless noted.
 
 #include <dolphin/types.h>
+#include "game/actor.h"
+
+int ActorPlayAnim(int handle, unsigned long hash, int arg);   // 0x800C6E8C
+void ModelBoneTranslations(int model, float* out);            // 0x8003A..
+void ModelBoneRotations(int model, float* out);
+void BoneGetMatrix(Mtx34* m, void* bone);                      // 0x800A0EF0
+extern "C" void fn_800A0168(Mtx34* m, Mtx34* src);            // transpose (inverse rotation)
+extern "C" void fn_8009FC6C(Mtx34* dst, Mtx34* a, Mtx34* b);
+extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);  // rotate a vector by the 3x3 part
 
 // TODO (not drafted yet, 0x3C4 bytes at 0x800E48A0)
 // ActorUpdate__FP5Actorf
@@ -18,8 +27,10 @@
 // fn_800E69C0
 // TODO (not drafted yet, 0x284 bytes at 0x800E6AD4)
 // fn_800E6AD4
-// TODO (not drafted yet, 0x30 bytes at 0x800E6D58)
-// fn_800E6D58
+// 0x800E6D58 plays the actor's 0xF7165AAE animation event on itself.
+extern "C" void fn_800E6D58(Actor* a) {
+    ActorPlayAnim(a->id, 0xF7165AAE, a->id);
+}
 // TODO (not drafted yet, 0x304 bytes at 0x800E6D88)
 // fn_800E6D88
 // TODO (not drafted yet, 0x188 bytes at 0x800E708C)
@@ -30,10 +41,33 @@
 // fn_800E75C0
 // TODO (not drafted yet, 0xD4 bytes at 0x800E77BC)
 // fn_800E77BC
-// TODO (not drafted yet, 0x8 bytes at 0x800E7890)
-// fn_800E7890
-// TODO (not drafted yet, 0xE4 bytes at 0x800E7898)
-// ActorSetPlacement__FP5ActorP6PlaceF
+// 0x800E7890 returns the actor's model (the second argument is unused).
+extern "C" int fn_800E7890(Actor* a, int* out) {
+    return a->model;
+}
+// Places the actor so that its root bone ends up at `place`: the actor matrix is `place` times the inverse
+// of the root bone's rest rotation, offset by the rotated rest translation.
+void ActorSetPlacement(Actor* a, PlaceF* place) {
+    Vec3 off;
+    Mtx34 bone;
+    Mtx34 rot;
+    float translations[0x2FD];
+    float rotations[0x3F8];
+
+    ModelBoneTranslations(a->model, translations);
+    ModelBoneRotations(a->model, rotations);
+    BoneGetMatrix(&bone, rotations);
+    fn_800A0168(&bone, &bone);
+    fn_8009FC6C(&a->matrix, &bone, (Mtx34*)place);
+    off.x = -translations[0];
+    off.y = -translations[1];
+    off.z = -translations[2];
+    fn_800A0168(&rot, (Mtx34*)place);
+    fn_800A0030(&off, &rot, &off);
+    a->matrix.m[2][1] = place->pos.x + off.x;
+    a->matrix.m[2][2] = place->pos.y + off.y;
+    a->matrix.m[2][3] = place->pos.z + off.z;
+}
 // TODO (not drafted yet, 0xE8 bytes at 0x800E797C)
 // fn_800E797C
 // TODO (not drafted yet, 0xF8 bytes at 0x800E7A64)
