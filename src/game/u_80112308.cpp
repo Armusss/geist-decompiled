@@ -690,6 +690,149 @@ extern "C" GXTexObj* fn_80115374(GXBool clear, u8 sync, short* rect) {
     return obj;
 }
 
+extern GXTexObj gFbTexObjs[32];  // 0x8046B5D0
+extern u8* gFbLastPtr;           // 0x804D4C9C
+extern int gFbLastSize;          // 0x804D4CA0
+
+// Takes `size` bytes from the frame buffer pool, wrapping to the saved start once when the pool is full.
+static inline void* GfxFbAlloc(int size) {
+    if (gFbA + size > 0x14A000) {
+        gFbA = gFbB;
+        gFbC = gFbD;
+        if (gFbA + size > 0x14A000) {
+            return 0;
+        }
+    }
+    gFbLastSize = size;
+    gFbLastPtr = gFbBase + gFbA;
+    gFbA += size;
+    return gFbLastPtr;
+}
+
+// Next pool texture object, with a w x h image of format fmt in the pool; null when the pool is not set up or full.
+static inline GXTexObj* GfxFbNewTex(int w, int h, GXTexFmt fmt) {
+    GXTexObj* obj;
+    void* image;
+    if (gFbBase == 0) {
+        return 0;
+    }
+    obj = &gFbTexObjs[gFbC++];
+    if (gFbC >= 32) {
+        gFbC = gFbD;
+    }
+    image = GfxFbAlloc(GXGetTexBufferSize(w, h, fmt, GX_FALSE, 0));
+    if (image == 0) {
+        return 0;
+    }
+    GXInitTexObj(obj, image, w, h, fmt, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GXInitTexObjLOD(obj, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    return obj;
+}
+
+// 0x80115488: copy the frame buffer (or the rectangle {x0, x1, y0, y1}) into a new pool texture (GX_TF_IA8 from GX_TF_Z16).
+extern "C" GXTexObj* fn_80115488(GXBool clear, u8 sync, short* rect) {
+    short x = 0;
+    short y = 0;
+    short w = gScreenWidth;
+    short h = gScreenHeight;
+    if (rect != 0) {
+        x = rect[0];
+        y = rect[2];
+        w = rect[1] - x;
+        h = rect[3] - y;
+    }
+    GXTexObj* obj = GfxFbNewTex(w, h, GX_TF_IA8);
+    if (obj == 0) {
+        return 0;
+    }
+    GXSetTexCopySrc(x, y, w, h);
+    GXSetTexCopyDst(w, h, GX_TF_Z16, GX_FALSE);
+    GXCopyTex(GXGetTexObjData(obj), clear);
+    if (sync) {
+        GXPixModeSync();
+    }
+    GXInvalidateTexAll();
+    return obj;
+}
+
+// 0x8011566C: copy the frame buffer (or the rectangle {x0, x1, y0, y1}) into a new pool texture (GX_TF_I8 from GX_CTF_A8).
+extern "C" GXTexObj* fn_8011566C(GXBool clear, u8 sync, short* rect) {
+    short x = 0;
+    short y = 0;
+    short w = gScreenWidth;
+    short h = gScreenHeight;
+    if (rect != 0) {
+        x = rect[0];
+        y = rect[2];
+        w = rect[1] - x;
+        h = rect[3] - y;
+    }
+    GXTexObj* obj = GfxFbNewTex(w, h, GX_TF_I8);
+    if (obj == 0) {
+        return 0;
+    }
+    GXSetTexCopySrc(x, y, w, h);
+    GXSetTexCopyDst(w, h, GX_CTF_A8, GX_FALSE);
+    GXCopyTex(GXGetTexObjData(obj), clear);
+    if (sync) {
+        GXPixModeSync();
+    }
+    GXInvalidateTexAll();
+    return obj;
+}
+
+// 0x80115850: copy the frame buffer (or the rectangle {x0, x1, y0, y1}) into a new pool texture (GX_TF_IA8 from GX_TF_IA8).
+extern "C" GXTexObj* fn_80115850(GXBool clear, u8 sync, short* rect) {
+    short x = 0;
+    short y = 0;
+    short w = gScreenWidth;
+    short h = gScreenHeight;
+    if (rect != 0) {
+        x = rect[0];
+        y = rect[2];
+        w = rect[1] - x;
+        h = rect[3] - y;
+    }
+    GXTexObj* obj = GfxFbNewTex(w, h, GX_TF_IA8);
+    if (obj == 0) {
+        return 0;
+    }
+    GXSetTexCopySrc(x, y, w, h);
+    GXSetTexCopyDst(w, h, GX_TF_IA8, GX_FALSE);
+    GXCopyTex(GXGetTexObjData(obj), clear);
+    if (sync) {
+        GXPixModeSync();
+    }
+    GXInvalidateTexAll();
+    return obj;
+}
+
+// 0x80115A34: copy the frame buffer (or the rectangle {x0, x1, y0, y1}) into a new pool texture (GX_TF_RGB565 from GX_TF_RGB565).
+extern "C" GXTexObj* fn_80115A34(GXBool clear, u8 sync, short* rect) {
+    short x = 0;
+    short y = 0;
+    short w = gScreenWidth;
+    short h = gScreenHeight;
+    if (rect != 0) {
+        x = rect[0];
+        y = rect[2];
+        w = rect[1] - x;
+        h = rect[3] - y;
+    }
+    GXTexObj* obj = GfxFbNewTex(w, h, GX_TF_RGB565);
+    if (obj == 0) {
+        return 0;
+    }
+    GXSetTexCopySrc(x, y, w, h);
+    GXSetTexCopyDst(w, h, GX_TF_RGB565, GX_FALSE);
+    GXCopyTex(GXGetTexObjData(obj), clear);
+    if (sync) {
+        GXPixModeSync();
+    }
+    GXInvalidateTexAll();
+    return obj;
+}
+
 // 0x80115E10: viewport rectangle as shorts.
 void GfxGetViewportRect(short* out) {
     float vp[6];

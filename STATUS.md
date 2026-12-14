@@ -633,6 +633,26 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   u_8009DE94.cpp, no other user file named it). Written as `class HashList : public Buffer { virtual ~HashList(); }`
   with an out-of-line `{ Free(); }` like EffectRowListBase: 0 diffs (was 1). Class name: the actor's +0x90C list of
   4-byte hashes (fn_800CEEC8/fn_800CF064 scan it); vtable 0x8039B67C has FxList's/EffectRowListBase's shape.
+- 2026-12-13 opus-1 (p20, small functions first): u_80112308 23 -> 38/62 after the boundary move (22 -> 16 undrafted).
+  - Look/follow behaviour tail fn_80116588..fn_80116A6C (10) match: state table 0x8039ED50 {enter, exit, update} x2;
+    fn_80116588 = port of HazardTrackSlotStart; fn_80116928/fn_80116A6C need the behaviour param as void* (cast after
+    the null test, standing rule); fn_80116690 needs an empty `case 0: break;` (switch tree pivots on 1 with cases
+    {0,1,2}); fn_80116A6C calls fn_800BBCA8 with one arg (as the other caller declares it; r4=0 is a leftover).
+  - GfxOwnerBrightness: switch on (int)(id >> 24), actor typed (no CSE of a+0x270). GfxLightsBeginFrame: missing
+    ScreenPrintf debug block (gLightsDebug 0x804D4C7C) + stats zeroed ascending + loaded/calced before frame; the
+    string pool needed the attenuation names "Off".."Steep" (0x8039ECD8 table, now defined in source).
+  - Channel state: retail addresses the material half from its own base 0x8039ECCC, so gChanCur is now gAmbCur
+    (0x8039ECC0) + gMatCur (0x8039ECCC). GfxPushChanCtrl order fixed (bit 8 -> GX_ALPHA1 first; spec != 0 first):
+    GfxSetColorSrcs matches. GfxSetMatColor 63 -> 20, GfxSetAmbColor 69 -> 29 (bit 8 uses GX_COLOR1/GX_ALPHA1;
+    `{0,0,0,a}` template). Left: retail copies the colour bytes with all four loads before the stores (no-alias
+    scheduling; field-by-field and a by-value inline tried) and the if/else layout vs stack-temp order disagree.
+    The word compare is written as an inline GfxColorNe(GXColor, GXColor) (retail spills both by-value copies).
+  - fn_80115260/fn_80115374 (IA8 / RGB565 frame copies) match with `GXTexObj* obj = &gFbTexObj;` declared after
+    the rect block. fn_80115488/566C/850/A34 (pool texture copies, 0x1E4) drafted at 80 diffs each: retail has no
+    null test of the allocated image (the allocator's two success paths branch straight to GXInitTexObj, the
+    success tail is duplicated); void*-returning, int-returning and two-call inline allocators tried (62 with the
+    success block written twice, not kept). GfxLightSlot (15, register-only: bit r3 vs ours r4) 4 variants tried.
+    GfxSetSrcsAndColor (0x264) 143 -> 63 from the struct split, not worked (> 0x200).
 
 ## 6. Archive
 
