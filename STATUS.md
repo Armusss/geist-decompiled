@@ -623,6 +623,12 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   - Cube: fn_8000C334 is an endless loop (`for (;;)`, retail has no epilogue); DebugPrintf (empty variadic), SystemIdle,
     GfxFrameEnd (`GXColor c = {r, g, b, 0}` template from .sbss2) match. fn_8000D024/D054, FatalError, fn_80008BC8/C00:
     string-pool offsets only. fn_800070C0/fn_80007118: hand asm (known).
+- 2026-12-13 opus-1 (p20): CubeTev / u_80112308 boundary moved to 0x8010F850 (user-approved item A). Evidence: from
+  fn_8010F850 on every function uses only .bss 0x8045E990+, .sbss 0x804D4C48+, .sdata 0x804D2DD0+, .sdata2 0x804D76B0+,
+  .data 0x8039EC80+; everything before (to fn_8010F7EC) uses only lower addresses (0x8045E800/860, 0x804D4C20-44,
+  0x804D2DC4/C8, 0x804D7600-76AC, 0x8039EC50), so 0x8010F850 (not 0x8010FB1C) is the earliest supported point. Moved
+  fn_8010F850..fn_80112188 (and gTevTime/gTevFxScale/effect lists) into u_80112308.cpp; CubeTev 57 functions,
+  u_80112308 62. fn_801116E4, fn_80111DF4, fn_80111F58 now match (pool base resolved; removed from blocked.txt).
 
 ## 6. Archive
 

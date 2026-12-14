@@ -428,10 +428,10 @@ game/u_80100EB0.cpp:
 	.text       start:0x80100EB0 end:0x80104134
 
 game/CubeTev.cpp:
-	.text       start:0x80104134 end:0x80112308
+	.text       start:0x80104134 end:0x8010F850
 
 game/u_80112308.cpp:
-	.text       start:0x80112308 end:0x80116B28
+	.text       start:0x8010F850 end:0x80116B28
 
 game/u_80116B28.cpp:
 	.text       start:0x80116B28 end:0x8011818C

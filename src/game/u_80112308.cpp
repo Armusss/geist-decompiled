@@ -1,4 +1,10 @@
-// u_80112308.cpp: GX lighting / channel state cache (0x80112308-0x80116B28).
+// u_80112308.cpp: GX lighting / channel state cache (0x8010F850-0x80116B28).
+// The first part (0x8010F850-0x80112308: effect clock/level, effect id lists, fn_80112158, fn_80112188) was moved
+// here from CubeTev.cpp on 2026-12-13: those functions refer only to data at or after CubeTev's last data
+// (.bss 0x8045E990 effect lists, which end exactly at this file's gLightsPool 0x8045EA78; .sbss 0x804D4C48..;
+// .sdata 0x804D2DD0..; .sdata2 0x804D76B0..; .data 0x8039EC80), and fn_80112158/fn_80112188 read this file's
+// gChanCur (0x8039ECC0) and light slot bitmap (0x8046B598). CubeTev's functions before 0x8010F850 use only
+// lower addresses. The unit keeps its old name.
 // Keeps a cached copy of the colour channel setup (lighting enable bits, ambient and material
 // colours, colour sources) and pushes only the changes to GX; GfxSetMaterial applies a whole
 // material description (and resets it when called with null).  Names are descriptive guesses;
@@ -48,6 +54,303 @@ struct GfxMaterial {
     int matSrc1;            // 0x28
     GXColor matColor;       // 0x2C
 };
+
+// TODO (not drafted yet, 0x2CC bytes at 0x8010F850): texture upload helper
+void GfxUndrafted_8010F850();
+
+static float gTevTime;   // 0x804D4C48
+
+// 0x8010FB1C stores the effect clock.
+extern "C" void fn_8010FB1C(float t) {   // called from other units, keeps its placeholder name
+    gTevTime = t;
+}
+
+// TODO (not drafted yet, 0x314 bytes at 0x8010FB24): effect setup helper
+void GfxUndrafted_8010FB24();
+
+// The effect fields of the object handed to fn_8010FE38/fn_8010FE64.
+struct TevFxOwner {
+    char pad0[0x15F4];
+    int hash;      // 0x15f4
+    u32 level;     // 0x15f8
+    char unk15FC[0x14];   // 0x15fc
+};
+// Per-level effect settings (0x8039EC80).
+struct TevFxLevel {
+    int unk0;
+    int unk4;
+    float scale;   // 0x8
+};
+extern TevFxLevel gTevFxLevels[3];   // 0x8039EC80
+static float gTevFxScale;            // 0x804D4C50
+
+// 0x8010FE38 selects one of the three effect levels (larger values are ignored).
+extern "C" void fn_8010FE38(TevFxOwner* o, u32 level) {   // called from other units, keeps its placeholder name
+    if (level < 3) {
+        o->level = level;
+        gTevFxScale = gTevFxLevels[o->level].scale;
+    }
+}
+
+// 0x8010FE64 sets the effect's texture hash.
+extern "C" void fn_8010FE64(TevFxOwner* o, int hash) {   // called from other units, keeps its placeholder name
+    o->hash = hash;
+}
+
+// TODO (not drafted yet, 0x1570 bytes at 0x8010FE6C): main effect draw
+void GfxUndrafted_8010FE6C();
+
+extern "C" void fn_8011184C(void* p);
+
+// 0x801113DC runs fn_8011184C on a non-null object.
+extern "C" void fn_801113DC(void* p) {
+    if (p != 0) {
+        fn_8011184C(p);
+    }
+}
+
+// TODO (not drafted yet, 0x250 bytes at 0x80111404): effect helper (called from other units)
+void GfxUndrafted_80111404();
+
+int VarGroupVarCount(u32 key);
+int VarObjValue2(u32 key, int index);
+extern "C" void fn_8000F874(int id);   // texture acquire
+
+// 0x80111654 resets the effect fields to the default texture group and acquires its textures.
+extern "C" void fn_80111654(TevFxOwner* o) {   // called from other units, keeps its placeholder name
+    int n;
+    int i;
+    o->hash = 0x6596D416;
+    o->level = 0;
+    memset(o->unk15FC, 0, sizeof(o->unk15FC));
+    n = VarGroupVarCount(0x486A4EA9);
+    for (i = 0; i < n; i++) {
+        fn_8000F874(VarObjValue2(o->hash, i));
+    }
+}
+
+// Effect id lists, one per kind (fn_80111F58 adds, fn_80111DF4 removes; -1 = free slot).
+static int gTevFxKind3[7];    // 0x8045E990
+static int gTevFxKind2[4];    // 0x8045E9AC
+static int gTevFxKind1[8];    // 0x8045E9BC
+static int gTevFxKind4[16];   // 0x8045E9DC
+static int gTevFxKind5[22];   // 0x8045EA1C
+static int gTevFxKind0;          // 0x804D4C4C (kind 0: a single id)
+extern "C" void fn_80026660(int type, void* handler, int arg);
+extern "C" int fn_80111D94(int id, int msg, struct TevMsgC14* m);
+
+// 0x801116E4 registers the effect message handler and clears every list.
+extern "C" void fn_801116E4(void) {   // called from other units, keeps its placeholder name
+    int i;
+    fn_80026660(0x53, (void*)fn_80111D94, 0);
+    gTevFxKind0 = -1;
+    for (i = 0; i < 4; i++) {
+        gTevFxKind2[i] = -1;
+    }
+    for (i = 0; i < 7; i++) {
+        gTevFxKind3[i] = -1;
+    }
+    for (i = 0; i < 8; i++) {
+        gTevFxKind1[i] = -1;
+    }
+    for (i = 0; i < 16; i++) {
+        gTevFxKind4[i] = -1;
+    }
+    for (i = 0; i < 22; i++) {
+        gTevFxKind5[i] = -1;
+    }
+}
+
+// TODO (not drafted yet, 0x548 bytes at 0x8011184C): effect helper
+void GfxUndrafted_8011184C();
+
+extern "C" int fn_80111F58(int a, int b);
+extern "C" int fn_80111DF4(int a, int b);
+
+// Payload of message 0xC14: {pad, arg, arg, hash}.
+struct TevMsgC14 {
+    int pad0;
+    int arg4;    // 0x4
+    int arg8;    // 0x8
+    u32 hash;    // 0xc
+};
+
+// 0x80111D94 message handler (registered for type 0x53 by fn_801116E4): 0xC14 runs one of two effect commands.
+extern "C" int fn_80111D94(int id, int msg, TevMsgC14* m) {
+    if (msg == 0xC14) {
+        int b = m->arg4;
+        if (m->hash == 0x2840341C) {
+            return fn_80111F58(m->arg8, b);
+        }
+        if (m->hash == 0xEB4A0875) {
+            return fn_80111DF4(m->arg8, b);
+        }
+    }
+    return 0;
+}
+
+// 0x80111DF4 removes an effect id from whichever list holds it; 0 when it is in none.
+extern "C" int fn_80111DF4(int id, int kind) {
+    int i;
+    if (gTevFxKind0 == id) {
+        gTevFxKind0 = -1;
+    }
+    for (i = 0; i < 8; i++) {
+        if (id == gTevFxKind1[i]) {
+            gTevFxKind1[i] = -1;
+            return 1;
+        }
+    }
+    for (i = 0; i < 4; i++) {
+        if (id == gTevFxKind2[i]) {
+            gTevFxKind2[i] = -1;
+            return 1;
+        }
+    }
+    for (i = 0; i < 22; i++) {
+        if (id == gTevFxKind5[i]) {
+            gTevFxKind5[i] = -1;
+            return 1;
+        }
+    }
+    for (i = 0; i < 7; i++) {
+        if (id == gTevFxKind3[i]) {
+            gTevFxKind3[i] = -1;
+            return 1;
+        }
+    }
+    for (i = 0; i < 16; i++) {
+        if (id == gTevFxKind4[i]) {
+            gTevFxKind4[i] = -1;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// 0x80111F58 adds an effect id to the list of its kind (kept once); 0 when the list is full.
+extern "C" int fn_80111F58(int id, int kind) {
+    int i;
+    switch (kind) {
+    case 0:
+        if (gTevFxKind0 == -1) {
+            gTevFxKind0 = id;
+        }
+        return 1;
+    case 5:
+        for (i = 0; i < 22; i++) {
+            if (id == gTevFxKind5[i]) {
+                return 1;
+            }
+            if (gTevFxKind5[i] == -1) {
+                gTevFxKind5[i] = id;
+                return 1;
+            }
+        }
+        return 0;
+    case 1:
+        for (i = 0; i < 8; i++) {
+            if (id == gTevFxKind1[i]) {
+                return 1;
+            }
+            if (gTevFxKind1[i] == -1) {
+                gTevFxKind1[i] = id;
+                return 1;
+            }
+        }
+        return 0;
+    case 2:
+        for (i = 0; i < 4; i++) {
+            if (id == gTevFxKind2[i]) {
+                return 1;
+            }
+            if (gTevFxKind2[i] == -1) {
+                gTevFxKind2[i] = id;
+                return 1;
+            }
+        }
+        return 0;
+    case 3:
+        for (i = 0; i < 7; i++) {
+            if (id == gTevFxKind3[i]) {
+                return 1;
+            }
+            if (gTevFxKind3[i] == -1) {
+                gTevFxKind3[i] = id;
+                return 1;
+            }
+        }
+        return 0;
+    case 4:
+        for (i = 0; i < 16; i++) {
+            if (id == gTevFxKind4[i]) {
+                return 1;
+            }
+            if (gTevFxKind4[i] == -1) {
+                gTevFxKind4[i] = id;
+                return 1;
+            }
+        }
+        return 0;
+    }
+    return 0;
+}
+
+// 0x80112158 the current ambient colour while ambient-only lighting is applied, else null.
+extern "C" GXColor* fn_80112158(void) {
+    if (gGfxAmbientOnly != 0 && (gGfxApplied & 1)) {
+        return &gChanCur.ambColor;
+    }
+    return 0;
+}
+
+// A light handed to fn_80112188 (this file's light objects).
+struct TevLight {
+    int type;          // 0x00: 0 takes two consecutive slots
+    char pad4[0x38 - 4];
+    int slot;          // 0x38: slot + 1, 0 when none
+};
+extern int gLightStats2[7];       // 0x8046B598 slot bitmap
+extern TevLight* gLightSlots[];   // 0x8046B278
+
+// Reserves a run of free slots (of 200) in the bitmap: `bits` shifted to each position of a word; the first slot, or -1.
+static inline int LightSlotsReserve(u32 bits, int positions, int limit) {
+    int n;
+    int w;
+    int b;
+    for (w = 0; w < 7; w++) {
+        for (b = 0, n = w * 32; b < positions; n++, b++) {
+            if (!((bits << b) & gLightStats2[w]) && n < limit) {
+                gLightStats2[w] |= bits << b;
+                return b + w * 32;
+            }
+        }
+    }
+    return -1;
+}
+
+// 0x80112188 gives a light its slot(s); returns slot + 1 (also stored in the light), or -1.
+extern "C" int fn_80112188(TevLight* l) {
+    int s;
+    if (l->type == 0) {
+        s = LightSlotsReserve(3, 31, 199);
+        if (s > -1) {
+            gLightSlots[s] = l;
+            gLightSlots[s + 1] = 0;
+            l->slot = s + 1;
+            return s + 1;
+        }
+    } else {
+        s = LightSlotsReserve(1, 32, 200);
+        if (s > -1) {
+            gLightSlots[s] = l;
+            l->slot = s + 1;
+            return s + 1;
+        }
+    }
+    l->slot = 0;
+    return -1;
+}
 
 // Luma of an RGB vector, clamped to 0..1.
 float GfxLuma(float* rgb) {
