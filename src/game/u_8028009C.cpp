@@ -1556,6 +1556,14 @@ void ExtrasModelShow(int model, u8 alpha) {
 }
 
 // Tells every unlocked music track and movie object to appear (message 0xC00).
+// The 0xC00 show message (16 bytes, as in CollectionHost.cpp).
+struct ShowMsg {
+    int unk0;
+    int unk4;
+    int unk8;
+    int unkC;
+};
+
 void fn_802845CC(void) {
     int i;
     if (gMusicBits != NULL) {
@@ -1563,9 +1571,9 @@ void fn_802845CC(void) {
             if (BitTest(gMusicBits, i) != 0) {
                 int key = VarObjKey(0x258124CE, i);
                 int h = AssetFind(0x110A6, key);
-                int msg[2];
-                msg[1] = 0;
-                SendMsg(h, 0xC00, msg);
+                ShowMsg msg;
+                msg.unk4 = 0;
+                SendMsg(h, 0xC00, &msg);
             }
         }
     }
@@ -1574,9 +1582,9 @@ void fn_802845CC(void) {
             if (BitTest(gMovieBits, i) != 0) {
                 int key = VarObjKey(0xD8E68AB7, i);
                 int h = AssetFind(0x110A6, key);
-                int msg[2];
-                msg[1] = 0;
-                SendMsg(h, 0xC00, msg);
+                ShowMsg msg;
+                msg.unk4 = 0;
+                SendMsg(h, 0xC00, &msg);
             }
         }
     }
