@@ -278,7 +278,22 @@ void HudSetUnk1510(Hud* hud, int value) {
     hud->unk1510 = value;
 }
 
-// TODO (not drafted yet, 0x38 bytes at 0x80163554): calls Fn8008E33C(lbl_8046DFC8, 0) when the id is valid (that call passes no float)
+// HUD sound/anim state block (.bss 0x8046DFA8, 0x364 bytes; only the field used here).
+struct HudAnimBlock {
+    u8 pad00[0x20];
+    int anim;                 // 0x20
+};
+extern HudAnimBlock lbl_8046DFA8;
+void Fn8008E33C(int anim, int a, float f);   // 0x8008E33C
+
+//@@80163554
+// Sets the HUD animation's time when it has one (the FearActor caller passes the float).
+extern "C" void fn_80163554(Hud* hud, float t) {
+    if (lbl_8046DFA8.anim != -1) {
+        Fn8008E33C(lbl_8046DFA8.anim, 0, t);
+    }
+}
+//@@end
 
 // Shows one of two HUD prompts.
 extern "C" void fn_8016359C(int on);
