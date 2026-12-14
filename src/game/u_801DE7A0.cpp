@@ -21,7 +21,41 @@ typedef unsigned char u8;
 #define NULL 0
 
 
-struct TrailDesc;
+// Trail description passed to TrailCreate (0x3C bytes; see u_802D3090.cpp).
+struct TrailDesc {
+    int unk0;            // 0x00
+    int owner;           // 0x04
+    int asset;           // 0x08
+    int segments;        // 0x0C
+    float width;         // 0x10
+    float unk14;         // 0x14
+    float unk18;         // 0x18
+    int unk1C;           // 0x1C
+    float unk20;         // 0x20
+    float unk24;         // 0x24
+    float unk28;         // 0x28
+    float unk2C;         // 0x2C
+    int texture;         // 0x30
+    unsigned char color[3]; // 0x34
+    char pad37[5];       // 0x37
+};
+
+// A live trail (only the fields read here).
+struct Trail {
+    u8 pad00[0x38];
+    u32 handle;          // 0x38
+    u8 pad3C[0x68 - 0x3C];
+    int state;           // 0x68: -1 = being destroyed
+};
+
+// The live trail list (a 4-byte element buffer: byte length at 0x08, store at 0x0C).
+struct TrailList {
+    void* vtable;        // 0x00
+    char* text;          // 0x04
+    int bytes;           // 0x08
+    Trail** data;        // 0x0C
+};
+extern TrailList* lbl_804D5200;
 
 int AssetFind(u32 group, u32 name);
 void CrouchNop();
@@ -60,14 +94,41 @@ extern "C" void fn_801DE7A0(void) {
 // TODO (not drafted yet, 0x128 bytes at 0x801DE7DC)
 extern "C" void fn_801DE7DC(void);
 
-// TODO (not drafted yet, 0x5C bytes at 0x801DE904)
-void TrailDestroy(int id);
-
-// TODO (not drafted yet, 0x30 bytes at 0x801DE960)
-int TrailCreate(TrailDesc* d);
-
 // TODO (not drafted yet, 0x1DC bytes at 0x801DE990)
-extern "C" void fn_801DE990(void);
+extern "C" int fn_801DE990(TrailDesc* d);
+
+// Finds a live trail by handle (low 24 bits). Inline: retail's found path branches to a second null test of the
+// result (`bne; b` to `cmplwi r3,0`), the shape of an inlined return; written out in the caller it gives `beq`.
+inline Trail* TrailFind(int id) {
+    for (Trail** p = lbl_804D5200->data; p != (Trail**)((char*)lbl_804D5200->data + lbl_804D5200->bytes); p++) {
+        Trail* t = *p;
+        if ((t->handle & 0xFFFFFF) - (id & 0xFFFFFF) == 0) {
+            return t;
+        }
+    }
+    return NULL;
+}
+
+//@@801DE904
+// Marks the trail with this handle for destruction.
+void TrailDestroy(int id) {
+    if (id == -1) {
+        return;
+    }
+    Trail* t = TrailFind(id);
+    if (t != NULL) {
+        t->state = -1;
+    }
+}
+//@@end
+
+//@@801DE960
+int TrailCreate(TrailDesc* d) {
+    d->unk1C = 0;
+    d->unk18 = 0.0f;
+    return fn_801DE990(d);
+}
+//@@end
 
 // TODO (not drafted yet, 0xC4 bytes at 0x801DEB6C)
 extern "C" void fn_801DEB6C(void);

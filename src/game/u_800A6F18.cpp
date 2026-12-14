@@ -2121,11 +2121,15 @@ extern "C" void fn_800AF198(void);
 // TODO fn_800AF5D0 (0x750 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
 extern "C" void fn_800AF5D0(void);
 
-// TODO fn_800AFD20 (0x28 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800AFD20(void);
-
 // TODO fn_800AFD48 (0x448 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800AFD48(void);
+// Signature from its caller in u_801AADA8.cpp.
+extern "C" int fn_800AFD48(Actor* actor, int* out, int arg);
+
+//@@800AFD20
+extern "C" int fn_800AFD20(Actor* actor) {
+    return fn_800AFD48(actor, 0, 0);
+}
+//@@end
 
 // TODO fn_800B0190 (0xCD8 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
 extern "C" void fn_800B0190(void);

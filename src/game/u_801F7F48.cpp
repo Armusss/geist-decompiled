@@ -1043,35 +1043,40 @@ void CrouchResetPhases(void) {
 
 struct DrawColors {
     u8 c[3];
+    u8 pad03[0x20 - 3];
 };
-extern DrawColors gCrouchColorsA;    // 0x803B9DD8
-extern DrawColors gCrouchColorsB;    // 0x803B9DF8
-extern DrawColors gCrouchColorsC;    // 0x803B9E18
-extern u8 sCrouchRgbA[3];            // 0x804D52C8
-extern u8 sCrouchRgbB[3];            // 0x804D52CB
+extern DrawColors lbl_803B9DD8;      // first colour set
+extern DrawColors lbl_803B9DF8;      // second colour set
+extern DrawColors lbl_803B9E18;      // third colour set
+extern u8 lbl_804D52C8;              // base colour A (r, g, b)
+extern u8 lbl_804D52C9;
+extern u8 lbl_804D52CA;
+extern u8 lbl_804D52CB;              // base colour B (r, g, b)
+extern u8 lbl_804D52CC;
+extern u8 lbl_804D52CD;
 void CrouchDrawGeneric(Actor* a, DrawColors* colors);
 
 // 0x801FB2A8: draw with the third colour set.
 void CrouchDrawC(Actor* a) {
-    CrouchDrawGeneric(a, &gCrouchColorsB);
+    CrouchDrawGeneric(a, &lbl_803B9DF8);
 }
 
 // 0x801FB2D0: draw with the first colour set.
 void CrouchDrawB(Actor* a) {
-    CrouchDrawGeneric(a, &gCrouchColorsA);
+    CrouchDrawGeneric(a, &lbl_803B9DD8);
 }
 
 // 0x801FB2F8: draw with the second colour set.
 void CrouchDrawD(Actor* a) {
-    CrouchDrawGeneric(a, &gCrouchColorsC);
+    CrouchDrawGeneric(a, &lbl_803B9E18);
 }
 
 // 0x801FC5F4: copy the base colours.
 void CrouchLoadColors(void) {
-    sCrouchRgbA[0] = gCrouchColorsA.c[0];
-    sCrouchRgbA[1] = gCrouchColorsA.c[1];
-    sCrouchRgbA[2] = gCrouchColorsA.c[2];
-    sCrouchRgbB[0] = gCrouchColorsB.c[0];
-    sCrouchRgbB[1] = gCrouchColorsB.c[1];
-    sCrouchRgbB[2] = gCrouchColorsB.c[2];
+    lbl_804D52C8 = lbl_803B9DD8.c[0];
+    lbl_804D52C9 = lbl_803B9DD8.c[1];
+    lbl_804D52CA = lbl_803B9DD8.c[2];
+    lbl_804D52CB = lbl_803B9DF8.c[0];
+    lbl_804D52CC = lbl_803B9DF8.c[1];
+    lbl_804D52CD = lbl_803B9DF8.c[2];
 }

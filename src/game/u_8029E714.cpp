@@ -1108,8 +1108,13 @@ void* LevelSlotCurrent() {
     return lbl_804D3858;
 }
 
-// TODO (not drafted yet, 0x2C bytes at 0x802A1E90): not analysed
 extern "C" char lbl_803C32B8[];
+
+// Index of the current level slot (0x60-byte entries).
+extern "C" int fn_802A1E90(void) {
+    return ((char*)lbl_804D3858 - lbl_803C32B8) / 0x60;
+}
+
 extern "C" void* fn_802A1EBC(u32 index);
 void* fn_802A1EBC(u32 index) {
     if ((int)index >= 0 && index < 10) {

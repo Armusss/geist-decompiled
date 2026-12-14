@@ -820,6 +820,28 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - u_801BE008 fn_801BE690 93 (not changed): the only difference is that retail's inlined RegLeave (inside RegEnter)
   works on a separate copy of `o` (r28) while RegEnter's own `enter(arg, o)` uses the outer r27; not tried further.
 
+### 2026-12-14 opus-1 notes (ds/opus-1, p26: StrHash pointer/index swap study)
+- Rule found (docs/regalloc.md "StrHash pointer/index swap"): retail's pointer-below-h/i order comes only from a
+  block-form StrHash (`int i; u32 h; if (s == 0) { h = 0; } else { ... }  return h;`) inlined THROUGH another inline
+  (all ~30 matching twins go through EffectTypeHash). No depth-1 source shape reproduces it (30 probe shapes).
+  Applied on the local side branch ds/opus-1-strhash-wrap (commit f4879d4d, new one-use wrappers = rule (b) decision):
+  u_800F77F8 EffectKindRegister 11 -> 0, u_8020A650 u8020A650InitNameTables 6 -> 0, u_801D4738 fn_801D7C24 6 -> 0,
+  u_800E7E20 fn_800E7E20 6 -> 0, u_801289D0 BotEngineStart 21 -> 15 (left: `bot` r30 vs our r27, see p25).
+  u_8006C604 PlayerInitGunState (259; ours 0x138 bytes too long for other reasons): PlayerNameHash as a wrapper of
+  the block-form StrHash gives retail-shaped hash loops (228) but was not kept.
+- Small functions (p26): u_800EBBB8 fn_800ECB10, fn_800ECB18 (first code in the file; GXColor copy from .sdata2
+  lbl_804D7258); u_800F396C fn_800F4EE0; u_801DE7A0 TrailCreate, TrailDestroy (inline TrailFind: retail's found path
+  branches to a second null test of the result, a written-out loop gives `beq`; the match test is
+  `(t->handle & 0xFFFFFF) - (id & 0xFFFFFF) == 0` = retail `subf.`, and the end pointer in the for condition);
+  u_800A6F18 fn_800AFD20; u_8029E714 fn_802A1E90; u_801AE50C fn_801B35F0 (link callback); u_80161FF4 fn_80163554
+  (takes the caller's float), fn_80163FB0, fn_80168B70; u_800B5028 fn_800B9A8C; u_800B1834 fn_800B2BA4 (float
+  store first); u_801F7F48 CrouchDrawB/C/D + CrouchLoadColors (invented gCrouchColors*/sCrouchRgb* externs replaced
+  by the real 0x20-byte .data objects lbl_803B9DD8/DF8/E18 and six .sbss bytes lbl_804D52C8-CD); u_80022B10
+  PoolFree (returns void, as all callers declare it). Skipped: fn_801DEC30/fn_801E06F8, u_800C99E8
+  fn_800C9BF0/C68/CD4, DbRoom fn_80022554/5C8/638 (class destructors under fn_ placeholder names: need the class,
+  its vtable and a placeholder rename); Shadow2 fn_8009D5E4 (compiler __arraydtor). TargetSlotUsable (u_8006C604, 4,
+  branch sense inverted): nested-if return forms and a single `&&` condition tried, no change.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

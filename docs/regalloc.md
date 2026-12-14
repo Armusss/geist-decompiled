@@ -178,3 +178,38 @@ kinds gives uSR r31 > 0x4330 r30 > base r29 > [inline i r28] > sSR > [caller i r
   `regalloc-tools/p11/u_80127D80.inline-match.patch` for the Lead/user to decide.
 - Negative: off as u32, in-body increment, for-scoped, initialised at declaration, while/do-while, `i * 12` (int),
   `(*a)[i]`, reusing i/off in an earlier web: all keep the constants above `off` (tempB b1-b3).
+
+## StrHash pointer/index swap (opus-1 p26, 2026-12-14)
+Symptom: an inlined StrHash (`h = h * 31 + toupper(s[i])`, `h %= 0xFFFFFFFF`) where retail keeps the string pointer
+in the LOWER volatile register (retail `lwz r4,0(rX)` / h r5 / dead counter i r6; ours pointer r5 or r6). Volatile
+registers only, every instruction otherwise identical. Probes: build/p26/t1f-t6f.cpp (rc.py, minimal
+`k->hash = StrHash(k->name)` + a call, 30 shapes).
+Finding: retail's order (pointer, then h, then i) appears ONLY when StrHash is inlined from inside another inline
+(depth 2) AND StrHash is in the block form (h assigned in both branches, or `return 0; } else { u32 h = 0; ...}`):
+```
+inline u32 StrHash(const char* s) {          // block form; `int i` first matters only when i survives
+    int i; u32 h;                            // (a dead counter kept in loops: h r5 / i r6 needs i first)
+    if (s == 0) { h = 0; } else { h = 0;
+        for (i = 0; s[i] != 0; i++) { h *= 31; h += (unsigned char)toupper(s[i]); }
+        h %= 0xFFFFFFFF; }
+    return h;
+}
+inline u32 KindNameHash(const char* name) { return StrHash(name); }   // depth 2
+void EffectKindRegister(EffectKind* k) { k->hash = KindNameHash(k->name); ... }   // matches retail
+```
+Every matching twin with pointer < h (AugCreate, PistolCreate, GrenadeEffectLaunch, RocketLaunch, ShotgunShellSpawn,
+the ~25 `*Create__Fii`) reaches StrHash through `EffectTypeHash(type) { const char* name = type->name; type->hash =
+StrHash(name); }`, i.e. depth 2. Every matching site with h < pointer (CollectionGhost, LaserScope, Foam, SltLoadData,
+PickupMsg, ...) calls StrHash directly. Depth 2 forms that work: wrapper taking the name (`return StrHash(name)`), an
+inline with a `name` local, an inline taking `(name, k)`; returning u32 or void does not matter.
+Ruled out (all keep pointer above h, or worse): every StrHash body at depth 1 (early-return, block, GunWithGrenade
+`return 0/else`, pointer `while (*s) s++`, 2-arg `(s, h)` with h = 0, an internal `const char* p = s` copy, `u32 h = 0`
+initialised at declaration with `if (s != 0)`); a caller local `const char* name = k->name` or a nested block
+(gives an extra `mr r3,r0`); `u32 h = StrHash(..); k->hash = h`; a depth-2 early-return StrHash (H_A) or 2-arg
+StrHash(s, h) (still swapped); a 1-arg wrapper around a 2-arg block-form StrHash(s, 0) (hoists `li h,0` out of the
+branches). Moving the whole loop body into an inline does not inline (too big).
+Applying it needs a NEW one-use inline wrapper per site, which rule (b) forbids for register order alone, so the
+fixes are on the local side branch ds/opus-1-strhash-wrap for a Lead/user decision: EffectKindRegister 11 -> 0,
+u8020A650InitNameTables 6 -> 0, fn_801D7C24 (u_801D4738) 6 -> 0, fn_800E7E20 6 -> 0, BotEngineStart 21 -> 15 (left:
+`bot` r30). PlayerInitGunState (u_8006C604) is 0x138 bytes too long for other reasons; the same rule makes its hash
+loops retail-shaped (PlayerNameHash -> StrHash, 259 -> 228) but was not kept.
