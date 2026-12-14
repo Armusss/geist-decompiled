@@ -3517,26 +3517,17 @@ extern "C" void NeoAgentRelease(void* agent)
     }
 }
 
-// Heap object whose head is a Buffer: releasing it resets the virtual table,
-// runs the base cleanup, destroys the embedded Buffer and, when the caller
-// asks for it, returns the storage to VFree.
-struct BufferObject {
-    void** vtable;
+// The actor's hash list at +0x90C (4-byte elements: fn_800CEEC8/fn_800CF064 scan it for hashes, new'd with
+// VAlloc in the actor setup). Its vtable (0x8039B67C) has the same shape as FxList's / EffectRowListBase's
+// (dtor, Clear, element size 4, MemFlushRange/MemStoreRange element hooks, GetSpan), so 0x800A5150 is its
+// virtual destructor (was BufferObjectRelease__FPvs; renamed 2026-12-13, user-approved).
+class HashList : public Buffer {
+public:
+    virtual ~HashList();
 };
 
-extern void* lbl_8039B67C[];   // virtual table of a buffer-derived object
-
-void* BufferObjectRelease(void* p, short freeIt)
-{
-    if (p != 0) {
-        ((BufferObject*)p)->vtable = lbl_8039B67C;
-        ((Buffer*)p)->Free();
-        ((Buffer*)p)->Buffer::~Buffer();
-        if (freeIt > 0) {
-            VFree(p);
-        }
-    }
-    return p;
+HashList::~HashList() {
+    Free();
 }
 
 struct AgentSaveMsg {

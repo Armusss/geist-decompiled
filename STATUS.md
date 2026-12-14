@@ -629,6 +629,10 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   0x804D2DC4/C8, 0x804D7600-76AC, 0x8039EC50), so 0x8010F850 (not 0x8010FB1C) is the earliest supported point. Moved
   fn_8010F850..fn_80112188 (and gTevTime/gTevFxScale/effect lists) into u_80112308.cpp; CubeTev 57 functions,
   u_80112308 62. fn_801116E4, fn_80111DF4, fn_80111F58 now match (pool base resolved; removed from blocked.txt).
+- 2026-12-13 opus-1 (p20): BufferObjectRelease__FPvs -> __dt__8HashListFv (user-approved item B; symbols.txt +
+  u_8009DE94.cpp, no other user file named it). Written as `class HashList : public Buffer { virtual ~HashList(); }`
+  with an out-of-line `{ Free(); }` like EffectRowListBase: 0 diffs (was 1). Class name: the actor's +0x90C list of
+  4-byte hashes (fn_800CEEC8/fn_800CF064 scan it); vtable 0x8039B67C has FxList's/EffectRowListBase's shape.
 
 ## 6. Archive
 
