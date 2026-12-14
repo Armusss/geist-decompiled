@@ -95,8 +95,8 @@ struct GameType {
     const char* name;       // 0x00
     void (*init)(void);     // 0x04
     void (*reset)(void);    // 0x08
-    void (*term)(void);     // 0x0C
-    void (*update)(void);   // 0x10
+    void (*term)(void* mg);     // 0x0C
+    void (*update)(void* mg);   // 0x10
     void (*draw)(void* mg, int arg);    // 0x14
     u8 pad18[4];
     void (*restart)(void);  // 0x1C
@@ -714,10 +714,15 @@ void fn_800FD924(int arg) {
 }
 
 void fn_800FD998(void) {
-    if (gMinigame.state == 1 && gMinigame.type >= 0 &&
-        gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) &&
-        gGameTypes[gMinigame.type] != NULL && gGameTypes[gMinigame.type]->update != NULL) {
-        gGameTypes[gMinigame.type]->update();
+    switch (gMinigame.state) {
+    case 1:
+        if (gMinigame.type >= 0 && gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) &&
+            gGameTypes[gMinigame.type] != NULL && gGameTypes[gMinigame.type]->update != NULL) {
+            gGameTypes[gMinigame.type]->update(&gMinigame);
+        }
+        break;
+    case 0:
+        break;
     }
 }
 
@@ -726,7 +731,7 @@ void fn_800FDA10(void) {
     fn_800872BC(0x40000, "Minigame : Terminating minigame engine");
     if (gMinigame.type >= 0 && gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) &&
         gGameTypes[gMinigame.type] != NULL && gGameTypes[gMinigame.type]->term != NULL) {
-        gGameTypes[gMinigame.type]->term();
+        gGameTypes[gMinigame.type]->term(&gMinigame);
     }
     BotEngineShutdown();
     fn_80140984();
