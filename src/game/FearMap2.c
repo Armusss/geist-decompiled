@@ -9,6 +9,12 @@ struct Actor;
 #ifdef __cplusplus
 #include "game/string.h"
 
+// From a shared header: names of the ghost actions (the table itself is unused here; its strings open the
+// unit's .rodata pool at 0x803492FC).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 // The objectives' pointer list (a Buffer of 4-byte entries; vtable 0x803BA0E0, destructor fn_80201FC0).
 class ObjList : public Buffer {
 public:
@@ -25,6 +31,10 @@ int AssetFind(unsigned long a, unsigned long b);                // 0x8007EB34
 void TextureLoad(short* ids, int count);                        // 0x8000F738
 int FxFind(const char* name);                                   // 0x80170834
 int ActorDefaultMsg(struct Actor* a, int msg, void* data, int arg);   // 0x800E4C64
+int ModelFindBone(int model, int name);                         // 0x80018AD4
+int ModelBoneCount(int model);
+int ModelNodeSetup(int model, int node, int a, int b);
+void DebugPrintf(const char* fmt, ...);                         // 0x8000781C
 extern "C" {
 #endif
 
@@ -107,11 +117,89 @@ extern int gObjFxCount;         // 0x804D5344
 extern ObjFxRecord gObjFxRecords[];   // 0x8049D2C0
 extern int gObjTexture;         // 0x804D5330
 
-// TODO (not drafted yet, 0x2F0 bytes at 0x801FD994): first function of the unit
-// TODO (not drafted yet, 0x1B0 bytes at 0x801FDC84)
 extern u32 lbl_804D52E8;        // bit per map: available
 extern int lbl_804D3378[2];     // -1 when the map screen is disabled
 extern int lbl_8049D2B0[4];     // per-map room id, -1 for none
+
+// One RGBA colour per map room (MemAlloc'd; freed by fn_801FE00C).
+typedef struct MapColor {
+    u8 r, g, b, a;
+} MapColor;
+
+extern MapColor* lbl_804D5304;  // room colours
+extern MapColor lbl_804D5308;   // saved colour of the highlighted room
+extern int lbl_804D5318;        // room (bone) count of the map model
+extern u16* lbl_804D531C;       // bone node ids of the map model
+extern int lbl_804D336C;        // highlighted room, -1 for none
+void* MemAlloc(int size, const char* file, int line);
+void MemFree(void* p, const char* file, int line);
+u16* fn_80037BAC(int model);
+void fn_800390F4(int inst);
+int fn_800391DC(int model);
+
+// Sets the colour of map room `room` (a name hash). Retail has no out-of-line copy: fn_801FE2D0 inlines it
+// twice (0x801FE7D8 and 0x801FE8EC: AssetFind, ModelFindBone, highlighted/other room store, else the
+// DebugPrintf), and its message sits in the .rodata pool before fn_801FDC84's "FearMap2.c" (+0x47 < +0x7C),
+// i.e. it is defined above fn_801FDC84.
+static void MapSetRoomColor(u32 room, u8 r, u8 g, u8 b) {
+    int bone = ModelFindBone(lbl_804D3378[0], AssetFind(0xF1754BF2, room));
+    if (bone > -1 && bone < lbl_804D5318) {
+        if (bone == lbl_804D336C) {
+            lbl_804D5308.r = r;
+            lbl_804D5308.g = g;
+            lbl_804D5308.b = b;
+        } else {
+            lbl_804D5304[bone].r = r;
+            lbl_804D5304[bone].g = g;
+            lbl_804D5304[bone].b = b;
+        }
+    } else {
+        DebugPrintf("Map:  can't find room %08x to set color to %d %d %d\n", room, r, g, b);
+    }
+}
+
+// TODO (not drafted yet, 0x2F0 bytes at 0x801FD994): first function of the unit
+
+// 0x801FDC84 binds the map model `model` (-1 for none): releases the old per-map instances and room colours,
+// then makes four instances and fills every room with the default colour.
+void fn_801FDC84(int model) {
+    int k;
+    int i;
+    int j;
+    if (lbl_804D3378[0] != -1) {
+        for (k = 0; k < 4; k++) {
+            fn_800390F4(lbl_8049D2B0[k]);
+        }
+        if (lbl_804D5304 != 0) {
+            MemFree(lbl_804D5304, "FearMap2.c", 0x547);
+            lbl_804D5304 = 0;
+        }
+    }
+    lbl_804D3378[0] = model;
+    if (model != -1) {
+        lbl_804D5318 = ModelBoneCount(model);
+        if (lbl_804D5318 > 0x100) {
+            lbl_804D3378[0] = -1;
+            return;
+        }
+        lbl_804D531C = fn_80037BAC(lbl_804D3378[0]);
+        for (i = 0; i < 4; i++) {
+            lbl_8049D2B0[i] = fn_800391DC(lbl_804D3378[0]);
+            for (j = 0; j < lbl_804D5318; j++) {
+                ModelNodeSetup(lbl_8049D2B0[i], lbl_804D531C[j], 0, 1);
+            }
+        }
+        if (lbl_804D5318 > -1) {
+            lbl_804D5304 = (MapColor*)MemAlloc(lbl_804D5318 * 4, "FearMap2.c", 0x56C);
+            for (i = 0; i < lbl_804D5318; i++) {
+                lbl_804D5304[i].r = 0x3C;
+                lbl_804D5304[i].g = 0xAF;
+                lbl_804D5304[i].b = 0xFF;
+                lbl_804D5304[i].a = 8;
+            }
+        }
+    }
+}
 extern int lbl_804D52F8;        // camera slot used by the map
 void fn_800C6760(int slot, int view);
 void fn_800C5E9C(int arg);
@@ -134,14 +222,7 @@ int fn_801FDE34(int map) {
     }
     return 0;
 }
-// One RGBA colour per map room (MemAlloc'd; freed by fn_801FE00C).
-typedef struct MapColor {
-    u8 r, g, b, a;
-} MapColor;
-
-extern MapColor* lbl_804D5304;  // room colours
 extern int lbl_804D52EC;        // blink clock
-extern int lbl_804D336C;        // highlighted room, -1 for none
 void fn_801FEACC(int arg);
 float fn_800A1394(float deg);   // sine of an angle in degrees
 
@@ -160,7 +241,6 @@ void fn_801FDF38(int pad, float dt) {
 void fn_801FE008(void) {
 }
 
-void MemFree(void* p, const char* file, int line);
 extern void* lbl_804D530C;      // objective records (VAlloc'd)
 
 // 0x801FE00C releases the map buffers.
