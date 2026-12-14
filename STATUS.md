@@ -793,6 +793,33 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   plus unreferenced render-mode names "None".."Black-Out"); u_802154B0 MenuLabelInit/MenuConfirmPageInit (needs
   fn_802177F4 and a carrier for the unreferenced "Loading...").
 
+### 2026-12-14 opus-1 notes (ds/opus-1, p25: near-done files)
+- u_80128EC8 FLIPPED (43/43, AUDIT OK): fn_8012AF68 (102) and fn_8012B1F4 (83) were `switch (r)` statements, not
+  if/else chains (retail's cmpw/beq/bge ladder is CW's binary-search switch); fn_8012B1F4 needs the cases in retail body
+  order 0x4A3E183, 0xC0BECF7E, 0x11D2C025, 0x3DA260F7. Data defined in source: state table lbl_8039F7C8 (callbacks cast
+  to the AnimRow field types, as u_80136884), lbl_8046D1F0[16], lbl_804D2E40/44 = -1.
+- u_801289D0 BotEngineStart 135 -> 21 (kept): the spawn-point list passed to fn_800B93DC is its own .data object
+  lbl_8039F7AC (0x1C, symbols.txt), not a field of the engine struct; the engine global is used directly (retail
+  re-materialises its address for the slot store); StrHash in the `return 0 / u32 h = 0` form (GunWithGrenade) fixes h
+  r5; spawn stores written b, a, hash (retail store order). Left: StrHash pointer/index swap r4/r6 (the known
+  EffectKindRegister shape; same unsolved in u_8020A650 InitNameTables, u_8006C604, u_801D4738), and `bot` r30 in
+  retail (coloured before the hoisted stack addresses) vs ours below them (function-scope `bot` moves it r26 -> r27
+  only; name copy local 161; permone 600 s: no improvement).
+- u_8012BC04 MineCreate 34 -> 0: fn_800F80DC takes ONE argument (every other caller declares `fn_800F80DC(int a)`); the
+  r4-r7/f1 values in retail are leftovers of the stores, not arguments. MineMsg 118 -> 63 (kept): case 0xE452286F uses
+  two short locals (model at 12, texture at 10), not a short[2] array. Left (REG_ONLY): retail d r31, g r30, data r29,
+  arg r28; ours arg r31 (crowded parameter). d/g/busy decl orders 63-67; a shared inline for the two identical
+  owner-follow tails (0x96224FCC/0x315A1A7F) 63. The stuck.py permuter found 0 only with a function-scope
+  `unsigned int new_var = (u32)arg;` used for the 0x96224FCC `>> 24` test (a register-moving temp: not ported).
+- u_8003B98C (unchanged): fn_8003C008 4 -> 4: nested-if open loop, function-scope `slot`, no `slots` local (all
+  `((StreamSlot*)lbl)[i]`), `lbl + i * sizeof`, `slot += i`, chained zero stores: 4-6; permone 420 s no improvement.
+  fn_8003BAD0 174: retail has no `stream` pointer register: it keeps `state + i*36` (r29) and folds the +40 of
+  `groups[0].streams[i]` into the displacements, and `remaining` via the offset `i*36+64` (r31) indexed from state.
+  Writing every `stream->f` as `state->groups[0].streams[i].f` hoists one address per field (183); `stream` at
+  function scope / at the top 173-174.
+- u_801BE008 fn_801BE690 93 (not changed): the only difference is that retail's inlined RegLeave (inside RegEnter)
+  works on a separate copy of `o` (r28) while RegEnter's own `enter(arg, o)` uses the outer r27; not tried further.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

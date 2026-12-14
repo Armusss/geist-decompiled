@@ -16,18 +16,18 @@ extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
 inline u32 StrHash(const char* s) {
-    u32 h;
-    int i;
     if (s == 0) {
-        h = 0;
+        return 0;
     } else {
-        h = 0;
+        u32 h = 0;
+        int i;
         for (i = 0; s[i] != 0; i++) {
-            h = h * 31 + (u8)toupper(s[i]);
+            h *= 31;
+            h += (unsigned char)toupper(s[i]);
         }
-        h = h % 0xFFFFFFFF;
+        h %= 0xFFFFFFFF;
+        return h;
     }
-    return h;
 }
 
 // Description handed to the bot spawner (descriptive guess).
@@ -51,6 +51,7 @@ struct BotEngine {
     int unk24;       // 0x24
 };
 extern BotEngine lbl_8039F788;
+extern int lbl_8039F7AC[7]; // bot spawn-point list handed to fn_800B93DC (own .data object, 0x1C bytes)
 
 inline void QueryGet(int* out, int target, u32 hash) {
     QueryMsg m;
@@ -175,33 +176,33 @@ void MinigameRemovePlayer(int id);
 
 void BotEngineStart(const char** names) {
     fn_800872BC(0x40000, "FearAIBot : Starting up bots");
-    BotEngine* e = &lbl_8039F788;
-    for (int n = 0; n < e->maxBots; n++) {
+    int bot;
+    for (int n = 0; n < lbl_8039F788.maxBots; n++) {
         BotSpawn spawn;
         int target;
         Actor* found[8];
         u32 h = StrHash(names[0]);
-        if (e->count != 7) {
-            spawn.hash = h;
-            spawn.a = 0;
+        if (lbl_8039F788.count != 7) {
             spawn.b = 0;
+            spawn.a = 0;
+            spawn.hash = h;
             spawn.pos[0] = 0.0f;
             spawn.pos[1] = 0.0f;
             spawn.pos[2] = 0.0f;
             fn_8016D6A8(spawn.matrix);
-            int r = fn_800B93DC(&e->unk24, 7, &target, 1, 1);
+            int r = fn_800B93DC(lbl_8039F7AC, 7, &target, 1, 1);
             if (r > 0 && target != -1 && SendMsg(target, 0x400, found) != 0) {
                 spawn.pos[0] = (float)found[0]->px;
                 spawn.pos[1] = (float)found[0]->py;
                 spawn.pos[2] = (float)found[0]->pz;
             }
-            int bot = fn_800A2DE8(&spawn, 0, 0, 0);
+            bot = fn_800A2DE8(&spawn, 0, 0, 0);
             if (bot != -1) {
                 if (MinigameAddBot() == -1) {
                     fn_800A3990(bot);
                     fn_800A31A0();
                 } else {
-                    e->slot[e->count++] = bot;
+                    lbl_8039F788.slot[lbl_8039F788.count++] = bot;
                     int tag;
                     QueryGet(&tag, 0x4B000000, 0xC343772);
                     QuerySet(bot, 0xC343772, tag);
