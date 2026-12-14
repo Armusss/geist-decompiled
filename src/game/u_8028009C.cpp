@@ -58,7 +58,7 @@ const char* StrFindKey(u32 key, u32* len);          // 0x80086234
 int SaveCommand(int a, int b);                      // 0x800DE2F8
 int PadPressed(int a, int b, int c);                // 0x800DC930
 void GhostActionSetActive(int a);                   // 0x80215390
-int GameEvent(int a, int b);                        // 0x8007EA84
+u32 GameEvent(int a, int b);                        // 0x8007EA84
 int Fn800DF814(u32 key, int value);                 // 0x800DF814: index of a record by name
 int Fn800DF3B8(u32 key, int index, u32 field);      // 0x800DF3B8: record field
 void DeferFlush4(void);                             // 0x800F0DFC
@@ -502,9 +502,8 @@ float MusicProgress(void) {
 
 // Is movie `key` unlocked?
 int MovieIsUnlocked(int key) {
-    u32 idx;
-    if (gMovieBits != NULL && (idx = Fn800DF814(0xD8E68AB7, key)) != 0xFFFFFFFF &&
-        BitTest(gMovieBits, idx) != 0) {
+    int idx;
+    if (gMovieBits != NULL && (idx = Fn800DF814(0xD8E68AB7, key)) != -1 && BitTest(gMovieBits, idx) != 0) {
         return 1;
     }
     return 0;
@@ -1267,7 +1266,8 @@ void ExtrasSecretPage(void) {
 // ArtIsUnlocked
 u32 fn_802837C4(int event) {
     for (u32 i = 0; (int)i < gArtCountA; i++) {
-        if (event == GameEvent(0x2F9DF01F, Fn800DF3B8(0x80EDD05C, i, 0xD83EE6B4))) {
+        int field = Fn800DF3B8(0x80EDD05C, i, 0xD83EE6B4);
+        if (event == GameEvent(0x2F9DF01F, field)) {
             return BitTest(gArtBitsA, i);
         }
     }
@@ -1301,7 +1301,8 @@ void fn_80283864(u32 event) {
 // Is there an art entry for game event `event`?
 int ArtExists(int event) {
     for (int i = 0; i < gArtCountA; i++) {
-        if (event == GameEvent(0x2F9DF01F, Fn800DF3B8(0x80EDD05C, i, 0xD83EE6B4))) {
+        int field = Fn800DF3B8(0x80EDD05C, i, 0xD83EE6B4);
+        if (event == GameEvent(0x2F9DF01F, field)) {
             return 1;
         }
     }
@@ -1342,7 +1343,8 @@ void fn_80283A44(u32 event) {
 // Returns the image field of art entry `event`, or 0.
 int ArtImage(int event) {
     for (int i = 0; i < gArtCountA; i++) {
-        if (event == GameEvent(0x2F9DF01F, Fn800DF3B8(0x80EDD05C, i, 0xD83EE6B4))) {
+        int field = Fn800DF3B8(0x80EDD05C, i, 0xD83EE6B4);
+        if (event == GameEvent(0x2F9DF01F, field)) {
             return Fn800DF3B8(0x80EDD05C, i, 0x198917DC);
         }
     }
@@ -1359,7 +1361,8 @@ void BonusShow(u32 idx) {
 
 u32 Bonus2IsUnlocked(int event) {
     for (u32 i = 0; (int)i < gBonusCount2; i++) {
-        if (event == GameEvent(0x78198479, Fn800DF3B8(0x5E130113, i, 0xDF714172))) {
+        int field = Fn800DF3B8(0x5E130113, i, 0xDF714172);
+        if (event == GameEvent(0x78198479, field)) {
             return BitTest(gBonusBits2, i);
         }
     }
