@@ -8,6 +8,7 @@ struct Actor;
 // Functions with C++ linkage elsewhere in the game (declared outside the C block below).
 #ifdef __cplusplus
 #include "game/string.h"
+#include "game/bufarray.h"
 
 // From a shared header: names of the ghost actions (the table itself is unused here; its strings open the
 // unit's .rodata pool at 0x803492FC).
@@ -15,9 +16,12 @@ static const char* sActionNames[] = {
     "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
 };
 
-// The objectives' pointer list (a Buffer of 4-byte entries; vtable 0x803BA0E0, destructor fn_80201FC0).
-class ObjList : public Buffer {
+// The objectives' pointer list (vtable 0x803BA0E0, destructor 0x80201FC0). Its base is the pointer array whose
+// vtable is 0x8039B708 (destructor 0x800B8D00; GetAlignment/Commit/Append 0x800BA7A4/0x800BA6FC/0x800BA744, the
+// copies FearMap2's vtable shares with u_800B5028): BufferArray<T*> with T unknown, written as void*.
+class ObjList : public BufferArray<void*> {
 public:
+    ObjList() {}
     virtual ~ObjList();
 };
 
@@ -466,7 +470,10 @@ void fn_80201F5C(void) {
         lbl_804D5380 = 0;
     }
 }
-// TODO (not drafted yet, 0x78 bytes at 0x80201FC0)
+
+// 0x80201FC0: the list's destructor (the base's Free and ~Buffer inline; `delete` frees with VFree).
+ObjList::~ObjList() {
+}
 
 // 0x80202038 loads the objectives texture set and remembers its asset id.
 void ObjLoadTextures(void) {
@@ -475,7 +482,39 @@ void ObjLoadTextures(void) {
     TextureLoad(id, 1);
     gObjTexture = AssetFind(0xF2E2BEB8, 0x3CC09F9A);
 }
-// TODO (not drafted yet, 0x104 bytes at 0x80202090)
+extern MapColor lbl_804D5334;   // objective text colours
+extern MapColor lbl_804D5338;
+extern MapColor lbl_804D533C;
+extern MapColor lbl_804D5340;
+int fn_80202194(int handle, int msg, void* data);
+void fn_80026660(int msg, void* fn, int arg);
+
+// 0x80202090 objectives system init: creates the pointer list, sets the text colours, registers the message
+// handler and clears the effect records.
+void fn_80202090(void) {
+    gObjCount = 0;
+    lbl_804D5380 = new ObjList;
+    lbl_804D5334.r = 0x52;
+    lbl_804D5334.g = 0x52;
+    lbl_804D5334.b = 0x52;
+    lbl_804D5334.a = 0xFF;
+    lbl_804D5338.r = 0xFF;
+    lbl_804D5338.g = 0x5D;
+    lbl_804D5338.b = 0x5D;
+    lbl_804D5338.a = 0xFF;
+    lbl_804D533C.r = 0xFB;
+    lbl_804D533C.g = 0xEA;
+    lbl_804D533C.b = 0x22;
+    lbl_804D533C.a = 0xFF;
+    lbl_804D5340.r = 0x68;
+    lbl_804D5340.g = 0xA9;
+    lbl_804D5340.b = 0xF7;
+    lbl_804D5340.a = 0xFF;
+    fn_80026660(0x5C, (void*)fn_80202194, 0);
+    memset(gObjFxRecords, 0, 0x400);
+    gObjFxCount = 0;
+    gObjFxActive = 0;
+}
 // TODO (not drafted yet, 0x3A0 bytes at 0x80202194)
 // TODO (not drafted yet, 0x1F4 bytes at 0x80202534)
 // TODO (not drafted yet, 0x1E8 bytes at 0x80202728)
