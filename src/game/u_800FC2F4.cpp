@@ -93,7 +93,7 @@ inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned c
 
 struct GameType {
     const char* name;       // 0x00
-    void (*init)(void);     // 0x04
+    void (*init)(void* mg);     // 0x04
     void (*reset)(void);    // 0x08
     void (*term)(void* mg);     // 0x0C
     void (*update)(void* mg);   // 0x10
@@ -577,17 +577,17 @@ const char* fn_800FD44C(int c) {
 const char* ColorNameLocal(int c) {
     const char* r;
     switch (c) {
-    case 0:
-        r = StrFindKeySkip(0x9AD441C8);
-        break;
-    case 1:
-        r = StrFindKeySkip(0xBAAC3D43);
-        break;
     case 2:
         r = StrFindKeySkip(0xBFFCEB35);
         break;
     case 3:
         r = StrFindKeySkip(0x5DA3CE62);
+        break;
+    case 1:
+        r = StrFindKeySkip(0xBAAC3D43);
+        break;
+    case 0:
+        r = StrFindKeySkip(0x9AD441C8);
         break;
     case 4:
         r = "Brown";
@@ -611,17 +611,17 @@ const char* ColorNameLocal(int c) {
 const char* fn_800FD5C4(int c) {
     const char* r;
     switch (c) {
-    case 0:
-        r = StrFindKeySkip(0x4F578E74);
-        break;
-    case 1:
-        r = StrFindKeySkip(0xA02887D9);
-        break;
     case 2:
         r = StrFindKeySkip(0x4030C127);
         break;
     case 3:
         r = StrFindKeySkip(0xE329D21A);
+        break;
+    case 1:
+        r = StrFindKeySkip(0xA02887D9);
+        break;
+    case 0:
+        r = StrFindKeySkip(0x4F578E74);
         break;
     case 4:
         r = "Brown Team";
@@ -785,9 +785,9 @@ void fn_800FDC78(void) {
     gMinigame.count = 0;
     gMinigame.type = SysCheckMemory();
     fn_802A1D0C();
-    if (gMinigame.type >= 0 && gMinigame.type < 6 && gGameTypes[gMinigame.type] != NULL &&
-        gGameTypes[gMinigame.type]->init != NULL) {
-        gGameTypes[gMinigame.type]->init();
+    if (gMinigame.type >= 0 && gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) &&
+        gGameTypes[gMinigame.type] != NULL && gGameTypes[gMinigame.type]->init != NULL) {
+        gGameTypes[gMinigame.type]->init(&gMinigame);
     }
     fn_802D1D7C(1);
     fn_8027D3E4(gMinigameZoom);
