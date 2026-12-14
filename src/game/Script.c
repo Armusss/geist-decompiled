@@ -218,15 +218,15 @@ typedef union FloatBits {
 
 // 0x80083CF0: float multiply (sub 0) / divide (sub 2): f[dst] = f[b] op f[a]
 int ScriptOpFloatMul(int ins, ScriptVM* vm) {
-    f32 b = *(f32*)((u8*)vm + (((u32)ins >> 10) & 0x3C) + 0x60);
     int sub = INS_SUB(ins);
     f32 a = *(f32*)((u8*)vm + (((u32)ins >> 6) & 0x3C) + 0x60);
-    int dst = ((u32)ins >> 16) & 0xF;
     FloatBits res;
-    res.f = b;
+    int dst;
+    res.f = *(f32*)((u8*)vm + (((u32)ins >> 10) & 0x3C) + 0x60);
+    dst = ((u32)ins >> 16) & 0xF;
     switch (sub) {
-    case 0: res.f = b * a; break;
-    case 2: res.f = a / b; break;
+    case 0: res.f = res.f * a; break;
+    case 2: res.f = a / res.f; break;
     default: return 0x40000001;
     }
     ((u32*)vm->f)[dst] = res.u;
@@ -245,8 +245,8 @@ int ScriptOpIntMul(int ins, ScriptVM* vm) {
     case 0: res = b * a; break;
     case 2: if ((s32)b != 0) res = (s32)a / (s32)b; else res = 0; break;
     case 3: if ((s32)b != 0) res = a / b; else res = 0; break;
-    case 4: res = a - (s32)a / (s32)b * b; break;
-    case 5: res = a - a / b * b; break;
+    case 4: res = (s32)a % (s32)b; break;
+    case 5: res = a % b; break;
     default: return 0x40000001;
     }
     *(u32*)((u8*)vm + dst * 4) = res;
@@ -256,15 +256,15 @@ int ScriptOpIntMul(int ins, ScriptVM* vm) {
 
 // 0x80083E54: float add (sub 0) / subtract (sub 3)
 int ScriptOpFloatAdd(int ins, ScriptVM* vm) {
-    f32 b = *(f32*)((u8*)vm + (((u32)ins >> 10) & 0x3C) + 0x60);
     int sub = INS_SUB(ins);
     f32 a = *(f32*)((u8*)vm + (((u32)ins >> 6) & 0x3C) + 0x60);
-    int dst = ((u32)ins >> 16) & 0xF;
     FloatBits res;
-    res.f = b;
+    int dst;
+    res.f = *(f32*)((u8*)vm + (((u32)ins >> 10) & 0x3C) + 0x60);
+    dst = ((u32)ins >> 16) & 0xF;
     switch (sub) {
-    case 0: res.f = a + b; break;
-    case 3: res.f = a - b; break;
+    case 0: res.f = a + res.f; break;
+    case 3: res.f = a - res.f; break;
     }
     ((u32*)vm->f)[dst] = res.u;
     vm->pc += 4;
@@ -274,22 +274,26 @@ int ScriptOpFloatAdd(int ins, ScriptVM* vm) {
 // 0x80083ED0: integer add / subtract (sub 2 = add a signed 16-bit immediate)
 int ScriptOpIntAdd(int ins, ScriptVM* vm) {
     int sub = INS_SUB(ins);
-    int a = *(int*)((u8*)vm + (((u32)ins >> 6) & 0x3C));
-    int b = *(int*)((u8*)vm + (((u32)ins >> 10) & 0x3C));
     int dstA = ((u32)ins >> 12) & 0xF;
     int dst = ((u32)ins >> 16) & 0xF;
+    int a = vm->r[((u32)ins >> 8) & 0xF];
+    int b = vm->r[((u32)ins >> 12) & 0xF];
     switch (sub) {
+    case 0:
+        b = a + b;
+        break;
+    case 1:
+        b = (u32)a + (u32)b;
+        break;
     case 2:
         b = a + (s16)((int)(ins & 0xFFFF0000) >> 16);
         dst = dstA;
         break;
-    case 0:
-    case 1:
-        b = a + b;
-        break;
     case 3:
-    case 4:
         b = a - b;
+        break;
+    case 4:
+        b = (u32)a - (u32)b;
         break;
     }
     *(int*)((u8*)vm + dst * 4) = b;
@@ -438,8 +442,9 @@ int ScriptOpShift(int ins, ScriptVM* vm) {
     int sub = INS_SUB(ins);
     int dst;
     u32 val = *(u32*)((u8*)vm + (((u32)ins >> 6) & 0x3C));
-    u32 n = (u32)ins >> 16;
+    u32 n;
     dst = ((u32)ins >> 12) & 0xF;
+    n = (u32)ins >> 16;
     switch (sub) {
     case 0: val = val << n; break;
     case 1: val = val >> n; break;
@@ -457,14 +462,15 @@ int ScriptOpShiftReg(int ins, ScriptVM* vm) {
     int dst;
     u32 val = *(u32*)((u8*)vm + (((u32)ins >> 6) & 0x3C));
     u32 n = *(u32*)((u8*)vm + (((u32)ins >> 10) & 0x3C));
+    u32 res;
     dst = ((u32)ins >> 16) & 0xF;
     switch (sub) {
-    case 0: val = val << n; break;
-    case 1: val = val >> n; break;
-    case 2: val = (s32)val >> n; break;
+    case 0: res = val << n; break;
+    case 1: res = val >> n; break;
+    case 2: res = (s32)val >> n; break;
     default: return 0x40000001;
     }
-    vm->r[dst] = val;
+    vm->r[dst] = res;
     vm->pc += 4;
     return 0;
 }
@@ -474,8 +480,9 @@ int ScriptOpLogicImm(int ins, ScriptVM* vm) {
     int sub = INS_SUB(ins);
     int dst;
     u32 val = *(u32*)((u8*)vm + (((u32)ins >> 6) & 0x3C));
-    u32 imm = (u32)ins >> 16;
+    u32 imm;
     dst = ((u32)ins >> 12) & 0xF;
+    imm = (u32)ins >> 16;
     switch (sub) {
     case 0: val = val & imm; break;
     case 1: val = val | imm; break;
@@ -492,6 +499,7 @@ int ScriptOpLogic(int ins, ScriptVM* vm) {
     int sub = INS_SUB(ins);
     u32 a = *(u32*)((u8*)vm + (((u32)ins >> 6) & 0x3C));
     u32 b = *(u32*)((u8*)vm + (((u32)ins >> 10) & 0x3C));
+    int dst = ((u32)ins >> 16) & 0xF;
     switch (sub) {
     case 0: b = b & a; break;
     case 1: b = b | a; break;
@@ -499,7 +507,7 @@ int ScriptOpLogic(int ins, ScriptVM* vm) {
     case 3: b = ~a; break;
     default: return 0x40000001;
     }
-    vm->r[((u32)ins >> 16) & 0xF] = b;
+    vm->r[dst] = b;
     vm->pc += 4;
     return 0;
 }
