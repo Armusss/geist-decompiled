@@ -553,32 +553,31 @@ extern "C" void fn_800C6900(int slot)
     int view;
     int cur;
 
-    if (slot < 0) {
-        return;
-    }
-    view = lbl_8044FE00[slot].view;
-    cur = lbl_8039B760[view];
-    if (cur != -1) {
-        if (slot == cur) {
-            lbl_8039B760[view] = lbl_8044FE00[slot].next[view];
-        } else {
-            int n;
+    if (slot > -1) {
+        view = lbl_8044FE00[slot].view;
+        cur = lbl_8039B760[view];
+        if (cur != -1) {
+            if (slot == cur) {
+                lbl_8039B760[view] = lbl_8044FE00[slot].next[view];
+            } else {
+                int prev;
 
-            do {
-                n = lbl_8044FE00[cur].next[view];
-                if (slot == n) {
-                    lbl_8044FE00[cur].next[view] = lbl_8044FE00[slot].next[view];
-                    break;
-                }
-                cur = n;
-            } while (n != -1);
+                do {
+                    prev = cur;
+                    cur = lbl_8044FE00[prev].next[view];
+                    if (slot == cur) {
+                        lbl_8044FE00[prev].next[view] = lbl_8044FE00[slot].next[view];
+                        break;
+                    }
+                } while (cur != -1);
+            }
         }
+        lbl_8044FE00[slot].next[0] = lbl_804D2BA0;
+        lbl_804D2BA0 = slot;
+        lbl_8044FE00[slot].next[1] = -1;
+        lbl_8044FE00[slot].next[2] = -1;
+        lbl_8044FE00[slot].next[3] = -1;
     }
-    lbl_8044FE00[slot].next[0] = lbl_804D2BA0;
-    lbl_804D2BA0 = slot;
-    lbl_8044FE00[slot].next[1] = -1;
-    lbl_8044FE00[slot].next[2] = -1;
-    lbl_8044FE00[slot].next[3] = -1;
 }
 
 // Fills in a freshly allocated camera slot.
