@@ -727,6 +727,33 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     MovieMarkUnlocked__Fi, Fn80281424__Fv -> MusicMarkUnlocked__Fi (symbols.txt, CollectionHost/CollectionGhost:
     the callers now pass the GameEvent result they already left in r3; CollectionHost's GameEvent returns int);
     both match. Not worked: ExtrasModelShow (0x140, needs the 0x214-byte draw message layout).
+- 2026-12-14 opus-1 (p23, small functions first):
+  - u_8009DE94 (GC/2.0): fn_800A3990 (3; typed 0x928 slot array still folds `mulli; addi; lwzx`), fn_800A039C (8;
+    x/y/z locals, Vec3 temp: loads/products reorder but FPR colouring stays), NeoAgentSaveNotify (35 -> 29 only with an
+    invented 16-byte msg pad + broadcast inline; retail copies `type` and `0` through registers; not committed),
+    fn_800A0030 / fn_800A1394 / fn_800A1418 (paired-single hand asm) skipped; all listed in blocked.txt.
+  - u_802D3090 fn_802D35B8 (4): retail = one null test + `mr r31,r4` after `lwz r3,0(r4)`. operator delete doing the
+    TrailDestroy, local t, a TrailRefFree inline: single test but the pointer lands straight in r31; permone 300s junk.
+  - u_8025ECF8: ShellLeaveHurt matches (`if (next == 0x30) return true;` then the two ConditionSetBit). ShellTablesInit
+    24 (divisors are the .sdata floats lbl_804D36C8/CC, now extern; retail keeps the four Vec3 addresses as pointer
+    temps: reference/const/explicit forms fold them). ShellLeaveA/D: int return gives retail's mixed epilogue but
+    `rlwinm`, bool gives `srwi` but no mixing. ShellLeaveE (2, beh in r5; permone 180s nothing). ShellCrabAnimCb (6):
+    retail loads 1.0f last, i.e. fn_8008F4F0/fn_80090974 with the float param after the ints (other files declare
+    them so); changing this file's prototypes needs a decision (rule a; callee not defined yet).
+  - u_80222D60: gRivetZero is `const` (.sdata2): RivetPlayerBusy matches, RivetVarSet 109 -> 87, RivetCreate
+    187 -> 132. CamTuneInit (46): FPR numbers follow load order; locals in any of 3000 orders give 40 (declperm), P*
+    const no change.
+  - u_80153C10 GhostSystemReset 28 -> 27: retail order is slot[0..14], count, pairs (odd word first), slot[15];
+    only the table/pairs base registers (r3/r4) are swapped now; permone found only junk.
+  - FearMap2: drafted fn_801FE008 (empty), fn_80201430 (pad flags), fn_80201F5C (ObjList : Buffer, `delete`),
+    fn_801FDF38 (map pulse; MapColor rooms) match; fn_801FE00C and fn_801FDE34 differ only by string-pool offsets
+    ("FearMap2.c", "Map not available"). Left: fn_80201FC0 is ObjList's destructor (twin of the BufferPtrArray dtors;
+    needs a rename to __dt__7ObjListFv + vtable 0x803BA0E0), fn_80202090 builds the list with `new` (vtable).
+  - u_800E48A0: drafted and matched fn_800E6D58, fn_800E7890, ActorSetPlacement (decl order off/bone/rot/trans/rot
+    arrays from declperm), fn_800E77BC (u_80132EFC's ModelBlock draw; skin declared before model),
+    fn_800E797C/7A64/7B5C/7C44/7D38 (NEW inline GhostActionIndex, evidence: every caller range-checks the index the
+    search just produced; int getters test `hash != 0` around the body), fn_800E69C0 (ModelBounds of two 12-byte
+    corners copied whole into actor +0x68/+0x50 via a cast of the char arrays).
 
 ## 6. Archive
 
