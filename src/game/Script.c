@@ -388,32 +388,44 @@ int ScriptOpNop(int ins, ScriptVM* vm) {
     return 0;
 }
 
-// 0x80084108: load from memory at base register + signed 16-bit offset (sub 6 loads a float register)
-int ScriptOpLoad(int ins, ScriptVM* vm) {
-    int sub = INS_SUB(ins);
-    int dst = ((u32)ins >> 12) & 0xF;
-    u8* addr = (u8*)(*(int*)((u8*)vm + (((u32)ins >> 6) & 0x3C)) + (s16)((int)(ins & 0xFFFF0000) >> 16));
-    u32 val;
-    int err;
+// Read one value of width `sub` from addr into *out; 0 or the misalignment error.
+// Inline-helper evidence (retail ScriptOpLoad): the misaligned path loads 0x40000003 and then still tests it
+// (cmpwi r3,0; bnelr), and the value copy (mr r8,r0) plus `li r3,0` sit only at the join of the successful
+// paths: the shape of an inlined function with an early error return and an out parameter.
+inline int ScriptReadMem(u8* addr, int sub, u32* out) {
+    u32 v;
     switch (sub) {
-    case 0: val = *(s8*)addr; break;
-    case 1: val = *(u8*)addr; break;
-    case 2: val = *(s16*)addr; break;
-    case 3: val = *(u16*)addr; break;
+    case 0: v = *(s8*)addr; break;
+    case 1: v = *(u8*)addr; break;
+    case 2: v = *(s16*)addr; break;
+    case 3: v = *(u16*)addr; break;
     case 4:
     case 6:
         if ((u32)addr & 3)
             return 0x40000003;
-        val = *(u32*)addr;
+        v = *(u32*)addr;
         break;
-    default: val = 0; break;
+    default: v = 0; break;
     }
-    if (sub == 6)
-        *(u32*)((u8*)vm + dst * 4 + 0x60) = val;
-    else
-        *(u32*)((u8*)vm + dst * 4) = val;
-    vm->pc += 4;
+    *out = v;
     return 0;
+}
+
+// 0x80084108: load from memory at base register + signed 16-bit offset (sub 6 loads a float register)
+int ScriptOpLoad(int ins, ScriptVM* vm) {
+    int sub = INS_SUB(ins);
+    u8* addr = (u8*)vm->r[((u32)ins >> 8) & 0xF] + (s16)((int)(ins & 0xFFFF0000) >> 16);
+    int dst = ((u32)ins >> 12) & 0xF;
+    u32 val;
+    int err = ScriptReadMem(addr, sub, &val);
+    if (err != 0)
+        return err;
+    if (sub == 6)
+        ((u32*)vm->f)[dst] = val;
+    else
+        vm->r[dst] = val;
+    vm->pc += 4;
+    return err;
 }
 
 // 0x800841CC: convert float to int (sub 0) or int to float (sub 1)
@@ -424,11 +436,12 @@ int ScriptOpConvert(int ins, ScriptVM* vm) {
     FloatBits res;
     switch (sub) {
     case 0:
-        vm->r[dst] = (int)vm->f[src];
+        res.f = *(f32*)((u8*)vm + src * 4 + 0x60);
+        vm->r[dst] = (int)res.f;
         break;
     case 1:
         res.f = (f32)vm->r[src];
-        *(u32*)&vm->f[dst] = res.u;
+        ((u32*)vm->f)[dst] = res.u;
         break;
     default:
         return 0x40000001;
@@ -519,9 +532,9 @@ int ScriptOpMove(int ins, ScriptVM* vm) {
     int dst = ((u32)ins >> 12) & 0xF;
     switch (sub) {
     case 0: vm->r[dst] = vm->r[src]; break;
-    case 1: *(u32*)&vm->f[dst] = *(u32*)&vm->f[src]; break;
-    case 2: vm->f[dst] = -vm->f[src]; break;
     case 3: vm->r[dst] = -vm->r[src]; break;
+    case 1: ((u32*)vm->f)[dst] = ((u32*)vm->f)[src]; break;
+    case 2: *(f32*)((u8*)vm + dst * 4 + 0x60) = -*(f32*)((u8*)vm + src * 4 + 0x60); break;
     default: return 0x40000001;
     }
     vm->pc += 4;
