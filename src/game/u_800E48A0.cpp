@@ -16,6 +16,22 @@ void BoneGetMatrix(Mtx34* m, void* bone);                      // 0x800A0EF0
 extern "C" void fn_800A0168(Mtx34* m, Mtx34* src);            // transpose (inverse rotation)
 extern "C" void fn_8009FC6C(Mtx34* dst, Mtx34* a, Mtx34* b);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);  // rotate a vector by the 3x3 part
+char* ModelAnimate(int model, char* name, int flag);           // 0x8003AA9C
+void ModelLoadBlockA(int* dst);
+extern "C" {
+int fn_800390D8(int model, int part);
+int fn_8003A1F0(int model, void* bones, char* anim);
+void fn_8003F15C(int model, int skin, int count, void* a, int* block, float f);
+void fn_800C60C4(int time, int arg);
+extern char lbl_80455810[];
+}
+
+// Model draw parameters (ModelLoadBlockA copies the current set; u_80132EFC uses the same block).
+struct ModelBlock {
+    int pad[12];
+    unsigned char col[8];  // 0x30
+    int tail;
+};
 
 // TODO (not drafted yet, 0x3C4 bytes at 0x800E48A0)
 // ActorUpdate__FP5Actorf
@@ -39,8 +55,26 @@ extern "C" void fn_800E6D58(Actor* a) {
 // fn_800E7214
 // TODO (not drafted yet, 0x1FC bytes at 0x800E75C0)
 // fn_800E75C0
-// TODO (not drafted yet, 0xD4 bytes at 0x800E77BC)
-// fn_800E77BC
+// 0x800E77BC draws the actor's model with a red/blue highlight (same sequence as u_80132EFC's powerup draw).
+extern "C" void fn_800E77BC(Actor* a) {
+    ModelBlock blk;
+    int skin;
+    int model;
+
+    model = fn_800390D8(a->model, a->model);
+    skin = fn_8003A1F0(model, a->bones, ModelAnimate(a->model, 0, 0));
+    ModelLoadBlockA((int*)&blk);
+    blk.col[0] = 0xFF;
+    blk.col[1] = 0;
+    blk.col[2] = 0;
+    blk.col[3] = 0xFF;
+    blk.col[4] = 0;
+    blk.col[5] = 0;
+    blk.col[6] = 0xFF;
+    blk.col[7] = 0xFF;
+    fn_800C60C4(500000, 1);
+    fn_8003F15C(model, skin, a->boneCount, lbl_80455810, (int*)&blk, a->scanRange);
+}
 // 0x800E7890 returns the actor's model (the second argument is unused).
 extern "C" int fn_800E7890(Actor* a, int* out) {
     return a->model;
