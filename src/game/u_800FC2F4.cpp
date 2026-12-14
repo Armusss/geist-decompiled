@@ -799,12 +799,28 @@ void fn_800FDC78(void) {
 }
 
 // Message handler (type 0x52): message 0x1002 with flag 1 tells the HUD to refresh.
+// The 0x5600 screen request (16 bytes, as in Credits.cpp).
+struct ScreenMsg {
+    int unk0;
+    const char* name;
+    int unk8;
+    int unkC;
+};
+
 int MinigameMsgB(u32 handle, int msg, int* data) {
-    int reply[2];
-    if (msg == 0x1002 && data[1] == 1) {
-        reply[0] = 0;
-        reply[1] = 0;
-        SendMsg(0x38000000, 0x5600, reply);
+    ScreenMsg m;
+    switch (msg) {
+    case 0x1002:
+        switch (data[1]) {
+        case 1:
+            m.unk0 = 0;
+            m.name = 0;
+            SendMsg(0x38000000, 0x5600, &m);
+            break;
+        case 0:
+            break;
+        }
+        break;
     }
     return 0;
 }
