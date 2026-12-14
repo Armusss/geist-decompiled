@@ -12,6 +12,12 @@ typedef int s32;
 typedef float f32;
 typedef double f64;
 
+// From a shared header: names of the ghost actions (the table itself is unused here; its strings open the
+// unit's .rodata pool).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 class Owner;
 
 // per-instance behaviour data, hung off Actor::beh (0x130)

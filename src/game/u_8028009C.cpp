@@ -11,6 +11,15 @@ typedef unsigned char u8;
 
 #define NULL 0
 
+// From a shared header: names of the ghost actions (the table itself is unused here; its strings open the
+// unit's .rodata pool).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
+// Name of the save-log entry (0x804D378C; looked up by u_8027D3EC).
+const char* lbl_804D378C = "[SYSLOG_SAVE...]";
+
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
