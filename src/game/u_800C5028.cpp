@@ -203,15 +203,10 @@ void ActorPendingMsgsFlush()
 {
     PendingMsg* m = lbl_804D4890;
     PendingMsg* done;
-    int msg[3];
-    char result[4];
 
     lbl_804D4890 = 0;
     while (m != 0) {
-        msg[0] = 0;
-        msg[1] = m->arg0;
-        msg[2] = m->arg1;
-        fn_80084540(m->target, 0x7000, msg, result);
+        ActorPlayAnim(m->target, m->arg0, m->arg1);
         done = m;
         if (m != 0) {
             m = m->next;
