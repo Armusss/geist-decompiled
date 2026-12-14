@@ -760,8 +760,12 @@ void fn_80084CF4();
 void fn_80084EF4();
 // TODO (not drafted yet, 0x340 bytes at 0x80085150): script VM function
 void fn_80085150();
-// TODO (not drafted yet, 0x170 bytes at 0x80085490): script VM function
-void fn_80085490();
+// 0x80085490: after loading: run "InitPostLoad" and look up the per-frame and key handlers
+void fn_80085490(void) {
+    ScriptRunNamed("InitPostLoad");
+    lbl_804D4680 = ScriptFindFunc("UpdateFrame");
+    lbl_804D4684 = ScriptFindFunc("KeyEvent");
+}
 // TODO (not drafted yet, 0x1A8 bytes at 0x80085600): script VM function
 void fn_80085600();
 // TODO (not drafted yet, 0x2EC bytes at 0x800857A8): script VM function
