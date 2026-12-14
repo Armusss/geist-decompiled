@@ -653,6 +653,11 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     success tail is duplicated); void*-returning, int-returning and two-call inline allocators tried (62 with the
     success block written twice, not kept). GfxLightSlot (15, register-only: bit r3 vs ours r4) 4 variants tried.
     GfxSetSrcsAndColor (0x264) 143 -> 63 from the struct split, not worked (> 0x200).
+- 2026-12-13 opus-1 (p20): u_800EEFAC 0 -> 8/14 (source was empty): slot-state functions fn_800EF114, fn_800EFC74,
+  fn_800EFD64, fn_800EFD68, fn_800EFEB4 (id as int with `(u32)` for the type extract; 0xC14 payload stored id, hash,
+  arg; the 0x40D payload declared first for the stack order), fn_800F0154, fn_800F0320, fn_800F0324 match. Not
+  drafted: fn_800EEFAC (0x168), fn_800EF19C (0x198), fn_800EF334 (0x940), fn_800EFD80 (0x134, uses the "POSSESS"
+  string pool + 0x5B), fn_800EFF88 (0x1CC), fn_800F016C (0x1B4).
 
 ## 6. Archive
 
