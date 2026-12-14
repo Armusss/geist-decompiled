@@ -661,8 +661,8 @@ config.libs = [
             Object(NonMatching, "game/u_800FC2F4.cpp"),  # minigame engine (split from u_800F73C8)
             Object(NonMatching, "game/u_800FDDE4.cpp"),  # guess
             Object(NonMatching, "game/u_80100EB0.cpp"),  # guess
-            Object(NonMatching, "game/CubeTev.cpp"),  # guess
-            Object(NonMatching, "game/u_80112308.cpp"),  # guess
+            Object(NonMatching, "game/CubeTev.cpp"),  # ends 0x8010F850 (boundary moved 2026-12-13)
+            Object(NonMatching, "game/u_80112308.cpp"),  # starts 0x8010F850 (took CubeTev's effect tail 2026-12-13)
             Object(Matching, "game/u_80116B28.cpp"),  # guess
             Object(NonMatching, "game/u_8011818C.cpp"),  # guess
             Object(Matching, "game/u_8012071C.cpp", mw_version="GC/2.0"),  # stat table; only GC/2.0 matches its qsort comparators (STATUS G4)

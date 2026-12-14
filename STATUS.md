@@ -623,6 +623,41 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   - Cube: fn_8000C334 is an endless loop (`for (;;)`, retail has no epilogue); DebugPrintf (empty variadic), SystemIdle,
     GfxFrameEnd (`GXColor c = {r, g, b, 0}` template from .sbss2) match. fn_8000D024/D054, FatalError, fn_80008BC8/C00:
     string-pool offsets only. fn_800070C0/fn_80007118: hand asm (known).
+- 2026-12-13 opus-1 (p20): CubeTev / u_80112308 boundary moved to 0x8010F850 (user-approved item A). Evidence: from
+  fn_8010F850 on every function uses only .bss 0x8045E990+, .sbss 0x804D4C48+, .sdata 0x804D2DD0+, .sdata2 0x804D76B0+,
+  .data 0x8039EC80+; everything before (to fn_8010F7EC) uses only lower addresses (0x8045E800/860, 0x804D4C20-44,
+  0x804D2DC4/C8, 0x804D7600-76AC, 0x8039EC50), so 0x8010F850 (not 0x8010FB1C) is the earliest supported point. Moved
+  fn_8010F850..fn_80112188 (and gTevTime/gTevFxScale/effect lists) into u_80112308.cpp; CubeTev 57 functions,
+  u_80112308 62. fn_801116E4, fn_80111DF4, fn_80111F58 now match (pool base resolved; removed from blocked.txt).
+- 2026-12-13 opus-1 (p20): BufferObjectRelease__FPvs -> __dt__8HashListFv (user-approved item B; symbols.txt +
+  u_8009DE94.cpp, no other user file named it). Written as `class HashList : public Buffer { virtual ~HashList(); }`
+  with an out-of-line `{ Free(); }` like EffectRowListBase: 0 diffs (was 1). Class name: the actor's +0x90C list of
+  4-byte hashes (fn_800CEEC8/fn_800CF064 scan it); vtable 0x8039B67C has FxList's/EffectRowListBase's shape.
+- 2026-12-13 opus-1 (p20, small functions first): u_80112308 23 -> 38/62 after the boundary move (22 -> 16 undrafted).
+  - Look/follow behaviour tail fn_80116588..fn_80116A6C (10) match: state table 0x8039ED50 {enter, exit, update} x2;
+    fn_80116588 = port of HazardTrackSlotStart; fn_80116928/fn_80116A6C need the behaviour param as void* (cast after
+    the null test, standing rule); fn_80116690 needs an empty `case 0: break;` (switch tree pivots on 1 with cases
+    {0,1,2}); fn_80116A6C calls fn_800BBCA8 with one arg (as the other caller declares it; r4=0 is a leftover).
+  - GfxOwnerBrightness: switch on (int)(id >> 24), actor typed (no CSE of a+0x270). GfxLightsBeginFrame: missing
+    ScreenPrintf debug block (gLightsDebug 0x804D4C7C) + stats zeroed ascending + loaded/calced before frame; the
+    string pool needed the attenuation names "Off".."Steep" (0x8039ECD8 table, now defined in source).
+  - Channel state: retail addresses the material half from its own base 0x8039ECCC, so gChanCur is now gAmbCur
+    (0x8039ECC0) + gMatCur (0x8039ECCC). GfxPushChanCtrl order fixed (bit 8 -> GX_ALPHA1 first; spec != 0 first):
+    GfxSetColorSrcs matches. GfxSetMatColor 63 -> 20, GfxSetAmbColor 69 -> 29 (bit 8 uses GX_COLOR1/GX_ALPHA1;
+    `{0,0,0,a}` template). Left: retail copies the colour bytes with all four loads before the stores (no-alias
+    scheduling; field-by-field and a by-value inline tried) and the if/else layout vs stack-temp order disagree.
+    The word compare is written as an inline GfxColorNe(GXColor, GXColor) (retail spills both by-value copies).
+  - fn_80115260/fn_80115374 (IA8 / RGB565 frame copies) match with `GXTexObj* obj = &gFbTexObj;` declared after
+    the rect block. fn_80115488/566C/850/A34 (pool texture copies, 0x1E4) drafted at 80 diffs each: retail has no
+    null test of the allocated image (the allocator's two success paths branch straight to GXInitTexObj, the
+    success tail is duplicated); void*-returning, int-returning and two-call inline allocators tried (62 with the
+    success block written twice, not kept). GfxLightSlot (15, register-only: bit r3 vs ours r4) 4 variants tried.
+    GfxSetSrcsAndColor (0x264) 143 -> 63 from the struct split, not worked (> 0x200).
+- 2026-12-13 opus-1 (p20): u_800EEFAC 0 -> 8/14 (source was empty): slot-state functions fn_800EF114, fn_800EFC74,
+  fn_800EFD64, fn_800EFD68, fn_800EFEB4 (id as int with `(u32)` for the type extract; 0xC14 payload stored id, hash,
+  arg; the 0x40D payload declared first for the stack order), fn_800F0154, fn_800F0320, fn_800F0324 match. Not
+  drafted: fn_800EEFAC (0x168), fn_800EF19C (0x198), fn_800EF334 (0x940), fn_800EFD80 (0x134, uses the "POSSESS"
+  string pool + 0x5B), fn_800EFF88 (0x1CC), fn_800F016C (0x1B4).
 
 ## 6. Archive
 
