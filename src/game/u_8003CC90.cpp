@@ -99,6 +99,28 @@ struct ModelMesh {
     char pad24[0x0C];
 };
 
+// Render parameter block (0x3C bytes): the active copy at .bss 0x8040E018, one per set in the table at
+// .data 0x80393E08.  ModelSaveBlockA copies the two colours at 0x30 as one 8-byte member.
+struct ModelParams {
+    int w0;
+    float f4, f8, fC;
+    int w10, w14, w18, w1C, w20, w24, w28, w2C;
+    GXColor col[2];     // 0x30
+    int w38;
+};
+
+// Second saved block (0x30 bytes, .bss 0x80410154); ModelSaveBlockB copies it with 8-byte members at
+// 0x00/0x08/0x10/0x18/0x24 and words at 0x20/0x2C.
+struct ModelBlockB {
+    GXColor c00[2];
+    GXColor c08[2];
+    GXColor c10[2];
+    GXColor c18[2];
+    int w20;
+    GXColor c24[2];
+    int w2C;
+};
+
 // Queued model draw request.
 struct ModelDraw {
     int model;          // 0x000
@@ -142,7 +164,7 @@ extern int lbl_804D4378;
 extern int lbl_804D435C;
 extern int lbl_804D4360;
 extern int lbl_804D269C;
-extern int lbl_80393E08[][15];
+extern ModelParams lbl_80393E08[];
 extern ModelEntry* lbl_804D4340;
 extern int lbl_804D4350;
 extern int lbl_804D4354;
@@ -150,8 +172,8 @@ extern int lbl_804D4358;
 extern int lbl_804D26D0;
 extern int lbl_804D26C4;
 extern int lbl_804D4330;
-extern int lbl_8040E018[15];
-extern int lbl_80410154[12];
+extern ModelParams lbl_8040E018;
+extern ModelBlockB lbl_80410154;
 extern u32 lbl_8040E054[64];
 
 // TODO (not drafted yet, 0x1F8 bytes at 0x8003CC90): unknown
@@ -415,15 +437,11 @@ int fn_8003D988(float* box, u32 id) {
 
 
 void ModelSaveBlockA(int* src) {
-    for (int i = 0; i < 15; i++) {
-        lbl_8040E018[i] = src[i];
-    }
+    lbl_8040E018 = *(ModelParams*)src;
 }
 
 void ModelLoadBlockA(int* dst) {
-    for (int i = 0; i < 15; i++) {
-        dst[i] = lbl_8040E018[i];
-    }
+    *(ModelParams*)dst = lbl_8040E018;
 }
 
 // TODO (not drafted yet, 0x240 bytes at 0x8003DCBC): unknown
@@ -436,9 +454,7 @@ int fn_8003DEFC(ModelEntry* e) {
 }
 
 void ModelSaveBlockB(int* src) {
-    for (int i = 0; i < 12; i++) {
-        lbl_80410154[i] = src[i];
-    }
+    lbl_80410154 = *(ModelBlockB*)src;
 }
 
 // Collects the distinct texture ids used by mesh `mesh` of model `id` into `out` (at most `max`).
@@ -514,9 +530,7 @@ void ModelFrameBegin(float dt) {
     lbl_804D4338 = 0;
     if (lbl_804D435C != lbl_804D4360) {
         lbl_804D4360 = lbl_804D435C;
-        for (int i = 0; i < 15; i++) {
-            lbl_8040E018[i] = lbl_80393E08[lbl_804D435C][i];
-        }
+        lbl_8040E018 = lbl_80393E08[lbl_804D435C];
     }
     lbl_804D269C = (fn_80049940() == 0);
 }
@@ -582,11 +596,6 @@ void ModelStatsReset() {
     lbl_804D4390 = 0;
 }
 
-struct ModelParams {
-    int w0;
-    float f4, f8, fC;
-    int w10, w14, w18, w1C, w20, w24, w28, w2C, w30, w34, w38;
-};
 
 extern GXColor lbl_8040E154[0x800];
 extern int lbl_804D433C;
@@ -605,7 +614,7 @@ void ModelTableInit() {
     int i;
     lbl_804D4360 = 0;
     lbl_804D435C = 0;
-    *(ModelParams*)lbl_8040E018 = *(ModelParams*)lbl_80393E08;
+    lbl_8040E018 = lbl_80393E08[0];
     for (i = 0; i < 0x100; i++) {
         c[0].r = c[0].g = c[0].b = 0;
         c[0].a = 0xFF;
