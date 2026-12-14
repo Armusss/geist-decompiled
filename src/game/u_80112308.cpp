@@ -25,7 +25,14 @@ struct ChanState {
     GXColor matColor;       // 0x14
 };
 extern ChanState gChanDefaults;  // 0x8039ECA8
-extern ChanState gChanCur;       // 0x8039ECC0
+// Current values: two objects in retail (code addresses the material half from its own base, 0x8039ECCC).
+struct ChanPart {
+    int src0;               // 0x00 colour channel source
+    int src1;               // 0x04 alpha channel source
+    GXColor color;          // 0x08
+};
+extern ChanPart gAmbCur;         // 0x8039ECC0 ambient sources and colour
+extern ChanPart gMatCur;         // 0x8039ECCC material sources and colour
 // 0x8039ECD8: distance attenuation names (GX_DA_OFF..GX_DA_STEEP), no code reference in retail.
 const char* gLightAttnNames[4] = {"Off", "Gentle", "Medium", "Steep"};
 extern int gGfxApplied;          // 0x804D4C58
@@ -301,7 +308,7 @@ extern "C" int fn_80111F58(int id, int kind) {
 // 0x80112158 the current ambient colour while ambient-only lighting is applied, else null.
 extern "C" GXColor* fn_80112158(void) {
     if (gGfxAmbientOnly != 0 && (gGfxApplied & 1)) {
-        return &gChanCur.ambColor;
+        return &gAmbCur.color;
     }
     return 0;
 }
@@ -418,27 +425,38 @@ void GfxSetLightingEnable(int on, int* out) {
 
 // Is the cached material colour fully opaque or specular active?
 inline int GfxBlendNeeded(void) {
-    if (gChanCur.matSrc1 == 0 && gChanCur.matColor.a < 0xFF) {
+    if (gMatCur.src1 == 0 && gMatCur.color.a < 0xFF) {
         return 1;
     }
-    if (gGfxSpecular == 0) {
-        return 0;
+    if (gGfxSpecular != 0) {
+        return 1;
     }
-    return 1;
+    return 0;
+}
+
+// Colours compared as words (both are passed by value: retail copies each to the stack first).
+inline int GfxColorNe(GXColor a, GXColor b) {
+    return *(u32*)&a != *(u32*)&b;
 }
 
 // 0x8011243C: set the material colour of channel 0.
 int GfxSetMatColor(GXColor* color, GfxMaterial* out) {
     if (out != 0) {
-        out->matColor = *color;
+        out->matColor.r = color->r;
+        out->matColor.g = color->g;
+        out->matColor.b = color->b;
+        out->matColor.a = color->a;
     }
-    if (*(u32*)&gChanCur.matColor != *(u32*)color) {
-        gChanCur.matColor = *color;
-        if ((gGfxApplied & 8) == 0) {
-            GXSetChanMatColor(GX_COLOR0A0, gChanCur.matColor);
+    if (GfxColorNe(gMatCur.color, *color)) {
+        gMatCur.color.r = color->r;
+        gMatCur.color.g = color->g;
+        gMatCur.color.b = color->b;
+        gMatCur.color.a = color->a;
+        if ((gGfxApplied & 8) != 0) {
+            GXSetChanMatColor(GX_COLOR1, gGfxAmbient);
+            GXSetChanMatColor(GX_ALPHA1, gMatCur.color);
         } else {
-            GXSetChanMatColor(GX_COLOR0, gGfxAmbient);
-            GXSetChanMatColor(GX_ALPHA0, gChanCur.matColor);
+            GXSetChanMatColor(GX_COLOR0A0, gMatCur.color);
         }
     }
     return GfxBlendNeeded();
@@ -447,22 +465,22 @@ int GfxSetMatColor(GXColor* color, GfxMaterial* out) {
 // 0x80112554: set the ambient colour of channel 0.
 int GfxSetAmbColor(GXColor* color, GfxMaterial* out) {
     if (out != 0) {
-        out->ambColor = *color;
+        out->ambColor.r = color->r;
+        out->ambColor.g = color->g;
+        out->ambColor.b = color->b;
+        out->ambColor.a = color->a;
     }
-    if (*(u32*)&gChanCur.ambColor != *(u32*)color) {
-        gChanCur.ambColor = *color;
-        if ((gGfxApplied & 8) == 0) {
-            if ((gGfxApplied & 1) != 0 && (gGfxApplied & 2) != 0) {
-                if (gGfxAmbientOnly == 0) {
-                    GXSetChanAmbColor(GX_COLOR0A0, gChanCur.ambColor);
-                } else {
-                    GXColor c;
-                    c.r = color->r;
-                    c.g = color->g;
-                    c.b = color->b;
-                    c.a = color->a;
-                    GXSetChanAmbColor(GX_COLOR0A0, c);
-                }
+    if (GfxColorNe(gAmbCur.color, *color)) {
+        gAmbCur.color.r = color->r;
+        gAmbCur.color.g = color->g;
+        gAmbCur.color.b = color->b;
+        gAmbCur.color.a = color->a;
+        if ((gGfxApplied & 8) == 0 && (gGfxApplied & 1) != 0 && (gGfxApplied & 2) != 0) {
+            if (gGfxAmbientOnly == 0) {
+                GXSetChanAmbColor(GX_COLOR0A0, gAmbCur.color);
+            } else {
+                GXColor c = {0, 0, 0, color->a};
+                GXSetChanAmbColor(GX_COLOR0A0, c);
             }
         }
     }
@@ -473,21 +491,21 @@ int GfxSetAmbColor(GXColor* color, GfxMaterial* out) {
 inline void GfxPushChanCtrl(void) {
     if ((gGfxApplied & 8) == 0) {
         if ((gGfxApplied & 1) == 0 || (gGfxApplied & 2) == 0) {
-            GXSetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)gChanCur.matSrc0, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
-            GXSetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)gChanCur.matSrc1, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+            GXSetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)gMatCur.src0, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+            GXSetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)gMatCur.src1, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
         } else {
-            GXSetChanCtrl(GX_COLOR0, GX_ENABLE, (GXColorSrc)gChanCur.ambSrc0, (GXColorSrc)gChanCur.matSrc0, gGfxLightMask,
+            GXSetChanCtrl(GX_COLOR0, GX_ENABLE, (GXColorSrc)gAmbCur.src0, (GXColorSrc)gMatCur.src0, gGfxLightMask,
                           GX_DF_CLAMP, GX_AF_SPOT);
             if (gGfxSpecular == 0) {
-                GXSetChanCtrl(GX_ALPHA0, GX_DISABLE, (GXColorSrc)gChanCur.ambSrc1, (GXColorSrc)gChanCur.matSrc1, GX_LIGHT_NULL,
+                GXSetChanCtrl(GX_ALPHA0, GX_DISABLE, (GXColorSrc)gAmbCur.src1, (GXColorSrc)gMatCur.src1, GX_LIGHT_NULL,
                               GX_DF_NONE, GX_AF_NONE);
             } else {
-                GXSetChanCtrl(GX_ALPHA0, GX_ENABLE, (GXColorSrc)gChanCur.ambSrc1, (GXColorSrc)gChanCur.matSrc1, gGfxSpecular,
+                GXSetChanCtrl(GX_ALPHA0, GX_ENABLE, (GXColorSrc)gAmbCur.src1, (GXColorSrc)gMatCur.src1, gGfxSpecular,
                               GX_DF_CLAMP, GX_AF_SPOT);
             }
         }
     } else {
-        GXSetChanCtrl(GX_COLOR1A1, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)gChanCur.matSrc1, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+        GXSetChanCtrl(GX_COLOR1A1, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)gMatCur.src1, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
     }
 }
 
@@ -499,11 +517,11 @@ int GfxSetColorSrcs(int amb0, int amb1, int mat0, int mat1, GfxMaterial* out) {
         out->matSrc0 = mat0;
         out->matSrc1 = mat1;
     }
-    if (gChanCur.ambSrc0 != amb0 || gChanCur.ambSrc1 != amb1 || gChanCur.matSrc0 != mat0 || gChanCur.matSrc1 != mat1) {
-        gChanCur.ambSrc0 = amb0;
-        gChanCur.ambSrc1 = amb1;
-        gChanCur.matSrc0 = mat0;
-        gChanCur.matSrc1 = mat1;
+    if (gAmbCur.src0 != amb0 || gAmbCur.src1 != amb1 || gMatCur.src0 != mat0 || gMatCur.src1 != mat1) {
+        gAmbCur.src0 = amb0;
+        gAmbCur.src1 = amb1;
+        gMatCur.src0 = mat0;
+        gMatCur.src1 = mat1;
         GfxPushChanCtrl();
     }
     return GfxBlendNeeded();
@@ -519,18 +537,18 @@ int GfxSetSrcsAndColor(int* args, GfxMaterial* out) {
         out->matSrc1 = mat1;
         out->matColor = *(GXColor*)&color;
     }
-    if (gChanCur.matSrc0 != mat0 || gChanCur.matSrc1 != mat1) {
-        gChanCur.matSrc0 = mat0;
-        gChanCur.matSrc1 = mat1;
+    if (gMatCur.src0 != mat0 || gMatCur.src1 != mat1) {
+        gMatCur.src0 = mat0;
+        gMatCur.src1 = mat1;
         GfxPushChanCtrl();
     }
-    if (*(int*)&gChanCur.matColor != color) {
-        *(int*)&gChanCur.matColor = color;
+    if (*(int*)&gMatCur.color != color) {
+        *(int*)&gMatCur.color = color;
         if ((gGfxApplied & 8) == 0) {
-            GXSetChanMatColor(GX_COLOR0A0, gChanCur.matColor);
+            GXSetChanMatColor(GX_COLOR0A0, gMatCur.color);
         } else {
             GXSetChanMatColor(GX_COLOR0, gGfxAmbient);
-            GXSetChanMatColor(GX_ALPHA0, gChanCur.matColor);
+            GXSetChanMatColor(GX_ALPHA0, gMatCur.color);
         }
     }
     return GfxBlendNeeded();
