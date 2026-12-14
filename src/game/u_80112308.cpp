@@ -696,3 +696,251 @@ void GfxMarkPlayerLit(u32 handle, int arg1, int arg2, float v, float v2) {
         }
     }
 }
+
+// ---- Look/follow behaviour (0x80116078-0x80116B28): two states (0 idle, 1 following a target handle or a
+// position) driven through the state table at 0x8039ED50; fn_80116814 gets/sets its properties.
+struct Vec3 {
+    float x;
+    float y;
+    float z;
+};
+struct LookActor {
+    char pad0[0x268];
+    int unk268;            // 0x268
+    char pad26C[4];
+    char conds[0x18];      // 0x270 condition bits / follow range
+    int unk288;            // 0x288
+};
+struct LookData {
+    int state;             // 0x00 current state
+    int mode;              // 0x04 0 none, 1 position, 2 target handle
+    float range;           // 0x08
+    union {
+        int target;        // 0x0C (mode 2)
+        Vec3 pos;          // 0x0C (mode 1)
+    } t;
+};
+struct LookBeh {
+    char pad0[0xBC];
+    int unkBC;             // 0xBC
+    char padC0[0x18];
+    void* update;          // 0xD8
+    char padDC[4];
+    LookData* data;        // 0xE0
+};
+typedef int (*LookStateFn)(LookActor* a, LookBeh* b);
+struct LookState {
+    LookStateFn enter;
+    LookStateFn exit;
+    LookStateFn update;
+};
+extern LookState gLookStates[2];   // 0x8039ED50
+struct LookQuery {
+    void* actor;
+    char pad4[0x1C];
+};
+
+extern "C" int SendMsg(int to, int msg, void* data);   // 0x800265D4
+void* VAlloc(int size);
+void VFree(void* p);
+void RangeResetPending(void* range);
+void FollowSetTargetObj(void* range, void* obj);
+void FollowSetTargetVec(void* range, Vec3* vec);
+extern "C" void fn_800BBCA8(void* actor);
+extern "C" int fn_800B26B8();
+extern "C" void fn_800B261C(void* actor, int slot, void** target);
+extern "C" int fn_800B1EF4(void* actor, int slot);
+extern "C" void fn_800B1F20(void* actor, int slot);
+extern "C" void fn_800B2418(float f, void* actor, int slot);
+extern "C" int fn_800B22F8(void* actor, int slot);
+extern "C" void fn_800B2454(void* actor, int slot);
+
+// TODO (not drafted yet, 0x510 bytes at 0x80116078): state 1 update
+extern "C" int fn_80116078(LookActor* a, LookBeh* b);
+
+// 0x80116588 state 0 update (same code as u_80120D98's HazardTrackSlotStart).
+extern "C" int fn_80116588(LookActor* a, LookBeh* b) {
+    if (a == 0) {
+        return 0;
+    }
+
+    int slot;
+    LookData* d;
+    void* target;
+
+    d = b->data;
+    slot = fn_800B26B8();
+    fn_800B261C(a, slot, &target);
+    if (slot == 1) {
+        if (fn_800B1EF4(a, slot) == 0) {
+            fn_800B1F20(a, slot);
+            fn_800B2418(15000.0f, a, slot);
+            a->unk268 = fn_800B22F8(a, slot);
+            return 1;
+        }
+        fn_800B2454(a, slot);
+    }
+    if (d->mode != 0) {
+        return 1;
+    }
+    return 0;
+}
+
+// 0x80116660 state 1 exit.
+extern "C" int fn_80116660(LookActor* a, LookBeh* b) {
+    RangeResetPending(a->conds);
+    return 1;
+}
+
+// 0x80116688 state 0 exit.
+extern "C" int fn_80116688(LookActor* a, LookBeh* b) {
+    return 1;
+}
+
+// 0x80116690 state 1 enter: follow the target handle or the position.
+extern "C" int fn_80116690(LookActor* a, LookBeh* b) {
+    if (a == 0) {
+        return 0;
+    }
+    LookData* d = b->data;
+    d->state = 1;
+    ConditionUpdateBit(a->conds, 3, 0);
+    ConditionUpdateBit(a->conds, 4, 0);
+    ConditionUpdateBit(a->conds, 0, 0);
+    ConditionUpdateBit(a->conds, 6, 0);
+    a->unk288 = 3;
+    switch (d->mode) {
+    case 0:
+        break;
+    case 2: {
+        LookQuery q;
+        SendMsg(d->t.target, 0x400, &q);
+        FollowSetTargetObj(a->conds, q.actor);
+        break;
+    }
+    case 1:
+        FollowSetTargetVec(a->conds, &d->t.pos);
+        break;
+    }
+    return 1;
+}
+
+// 0x8011676C state 0 enter.
+extern "C" int fn_8011676C(LookActor* a, LookBeh* b) {
+    if (a == 0) {
+        return 0;
+    }
+    b->data->state = 0;
+    ConditionUpdateBit(a->conds, 3, 0);
+    ConditionUpdateBit(a->conds, 4, 0);
+    ConditionUpdateBit(a->conds, 0, 0);
+    ConditionUpdateBit(a->conds, 6, 0);
+    a->unk288 = 0;
+    return 1;
+}
+
+// 0x801167F8 message handler: nothing handled.
+extern "C" int fn_801167F8(int msg) {
+    switch (msg) {
+    case 0xC14:
+        return 0;
+    }
+    return 0;
+}
+
+// 0x80116814 gets (get != 0) or sets a property by hash: target handle, position, range.
+extern "C" int fn_80116814(LookBeh* b, u32 hash, void* value, int get) {
+    LookData* d = b->data;
+    if (get == 0) {
+        switch (hash) {
+        case 0x0315C41D:
+            d->t.target = *(int*)value;
+            d->mode = 2;
+            break;
+        case 0x0329C15B:
+            d->t.pos = *(Vec3*)value;
+            d->mode = 1;
+            break;
+        case 0x033FA508:
+            d->range = *(float*)value;
+            break;
+        default:
+            return 0;
+        }
+    } else {
+        switch (hash) {
+        case 0x0315C41D:
+            *(int*)value = d->t.target;
+            break;
+        case 0x0329C15B:
+            *(Vec3*)value = d->t.pos;
+            break;
+        case 0x033FA508:
+            *(float*)value = d->range;
+            break;
+        default:
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// The state the behaviour should be in: 1 while it has something to follow.
+static inline int LookWantedState(LookActor* a, LookBeh* b) {
+    if (a == 0) {
+        return 0;
+    }
+    if (b->data->mode != 0) {
+        return 1;
+    }
+    return 0;
+}
+
+// 0x80116928 behaviour update: run the state, then switch states when needed.
+extern "C" int fn_80116928(LookActor* a, void* bp) {
+    if (a == 0) {
+        return 0;
+    }
+    LookBeh* b = (LookBeh*)bp;
+    LookData* d = b->data;
+    if (b->unkBC != -1) {
+        return 0;
+    }
+    if (gLookStates[d->state].update(a, b) != 0) {
+        int want = LookWantedState(a, b);
+        if (want != d->state) {
+            if (gLookStates[d->state].exit(a, b) != 0) {
+                gLookStates[want].enter(a, b);
+            }
+        }
+    }
+    return 1;
+}
+
+// 0x80116A40 frees the behaviour data.
+extern "C" void fn_80116A40(LookActor* a, LookBeh* b) {
+    if (a != 0) {
+        VFree(b->data);
+    }
+}
+
+// 0x80116A6C behaviour init.
+extern "C" void fn_80116A6C(LookActor* a, void* bp) {
+    if (a != 0) {
+        LookBeh* b = (LookBeh*)bp;
+        LookData* d = (LookData*)VAlloc(sizeof(LookData));
+        if (d == 0) {
+            b->data = 0;
+            return;
+        }
+        b->update = (void*)fn_80116928;
+        b->data = d;
+        d->state = 0;
+        d->mode = 0;
+        d->t.target = -1;
+        d->range = 1000.0f;
+        fn_800BBCA8(a);
+        RangeResetPending(a->conds);
+        gLookStates[d->state].enter(a, b);
+    }
+}
