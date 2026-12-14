@@ -820,6 +820,16 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - u_801BE008 fn_801BE690 93 (not changed): the only difference is that retail's inlined RegLeave (inside RegEnter)
   works on a separate copy of `o` (r28) while RegEnter's own `enter(arg, o)` uses the outer r27; not tried further.
 
+### 2026-12-14 opus-1 notes (ds/opus-1, p26: StrHash pointer/index swap study)
+- Rule found (docs/regalloc.md "StrHash pointer/index swap"): retail's pointer-below-h/i order comes only from a
+  block-form StrHash (`int i; u32 h; if (s == 0) { h = 0; } else { ... }  return h;`) inlined THROUGH another inline
+  (all ~30 matching twins go through EffectTypeHash). No depth-1 source shape reproduces it (30 probe shapes).
+  Applied on the local side branch ds/opus-1-strhash-wrap (commit f4879d4d, new one-use wrappers = rule (b) decision):
+  u_800F77F8 EffectKindRegister 11 -> 0, u_8020A650 u8020A650InitNameTables 6 -> 0, u_801D4738 fn_801D7C24 6 -> 0,
+  u_800E7E20 fn_800E7E20 6 -> 0, u_801289D0 BotEngineStart 21 -> 15 (left: `bot` r30 vs our r27, see p25).
+  u_8006C604 PlayerInitGunState (259; ours 0x138 bytes too long for other reasons): PlayerNameHash as a wrapper of
+  the block-form StrHash gives retail-shaped hash loops (228) but was not kept.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
