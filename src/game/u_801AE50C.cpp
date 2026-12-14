@@ -530,8 +530,16 @@ extern "C" void fn_801B2CE8();
 // TODO (not drafted yet, 0x2D4 bytes at 0x801B331C): game logic
 extern "C" void fn_801B331C();
 
-// TODO (not drafted yet, 0x20 bytes at 0x801B35F0): game logic
-extern "C" void fn_801B35F0();
+//@@801B35F0
+// Link callback (installed in link[0] with the object in link[1] by the 0x801B4618 setup): stores the value.
+extern "C" int fn_801B35F0(int v, EnemyObj* o) {
+    if (o == 0) {
+        return 0;
+    }
+    o->data->f0 = v;
+    return 1;
+}
+//@@end
 
 // TODO (not drafted yet, 0x7D8 bytes at 0x801B3610): game logic
 extern "C" void fn_801B3610();
