@@ -18,6 +18,9 @@ public:
 void VFree(void* p);                                            // 0x8009DA3C
 int PadPressed(int pad, int a, int button);                     // 0x800DC930
 void GhostActionSetActive(int a);                               // 0x80215390
+void TextSetStyle(int, int, int, int, int, int, int, int, int, int, int, int);
+void TextSetBox(int x, int y, int width, int height);
+void DebugText(const char* fmt, ...);
 int AssetFind(unsigned long a, unsigned long b);                // 0x8007EB34
 void TextureLoad(short* ids, int count);                        // 0x8000F738
 int FxFind(const char* name);                                   // 0x80170834
@@ -106,7 +109,31 @@ extern int gObjTexture;         // 0x804D5330
 
 // TODO (not drafted yet, 0x2F0 bytes at 0x801FD994): first function of the unit
 // TODO (not drafted yet, 0x1B0 bytes at 0x801FDC84)
-// TODO (not drafted yet, 0x104 bytes at 0x801FDE34)
+extern u32 lbl_804D52E8;        // bit per map: available
+extern int lbl_804D3378[2];     // -1 when the map screen is disabled
+extern int lbl_8049D2B0[4];     // per-map room id, -1 for none
+extern int lbl_804D52F8;        // camera slot used by the map
+void fn_800C6760(int slot, int view);
+void fn_800C5E9C(int arg);
+void fn_801FF2B0(int arg);
+void fn_800C6560(int slot, int view);
+
+// 0x801FDE34 opens map `map` (0-3) if it is available; prints "Map not available" otherwise.
+int fn_801FDE34(int map) {
+    if (map >= 0 && map < 4 && (lbl_804D52E8 & (1 << map))) {
+        if (lbl_804D3378[0] != -1 && lbl_8049D2B0[map] != -1) {
+            fn_800C6760(lbl_804D52F8, map);
+            fn_800C5E9C(0);
+            fn_801FF2B0(0);
+            fn_800C6560(lbl_804D52F8, map);
+            return 1;
+        }
+        TextSetStyle(0xAC, 0xB6, 0xC0, 0xFF, 0x10, 4, -1, -1, 2, 0, 0, 0);
+        TextSetBox(0, 0x280, 0, 0x104);
+        DebugText("Map not available");
+    }
+    return 0;
+}
 // One RGBA colour per map room (MemAlloc'd; freed by fn_801FE00C).
 typedef struct MapColor {
     u8 r, g, b, a;
