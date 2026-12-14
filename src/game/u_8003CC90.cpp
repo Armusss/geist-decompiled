@@ -276,18 +276,23 @@ extern "C" void fn_8003CF98(void) {
 }
 
 
+// Inline (evidence: the inner loop's counter and offset start as `li r31,0; mr r29,r31`, the zero copy CW
+// makes only for an inline's locals; one use; the out-of-line single-id form is fn_8003D710 below).
+static inline void ModelFreeOne(u32 id) {
+    int index = id & 0xFFFF;
+    if (index >= 0 && index < lbl_804D4350) {
+        lbl_804D4358 = 1;
+        ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[index];
+        GunStateTimerTick8017BAD0(e->stream);
+        for (int j = 0; j < e->texCount; j++) {
+            fn_8000F60C(e->texIds[j]);
+        }
+    }
+}
+
 void ModelFreeIds(short* ids, int n) {
     for (int i = 0; i < n; i++) {
-        int id = (u16)*ids;
-        if (id >= 0 && id < lbl_804D4350) {
-            lbl_804D4358 = 1;
-            ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[id];
-            GunStateTimerTick8017BAD0(e->stream);
-            for (int j = 0; j < e->texCount; j++) {
-                fn_8000F60C(e->texIds[j]);
-            }
-        }
-        ids++;
+        ModelFreeOne(ids[i]);
     }
 }
 
@@ -303,35 +308,45 @@ void fn_8003D710(u32 id) {
     }
 }
 
+// Inline (evidence: the inner loop's counter and offset start as `li r31,0; mr r29,r31`, the zero copy CW
+// makes only for an inline's locals; one use).
+static inline void ModelPrefetchOne(u32 id) {
+    int index = id & 0xFFFF;
+    if (index >= 0 && index < lbl_804D4350) {
+        lbl_804D4354 = 1;
+        ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[index];
+        ((ModelEntry*)e)->prio = 1;
+        GunStateStep8017BBBC(e->stream);
+        for (int j = 0; j < e->texCount; j++) {
+            fn_8000F7E4(e->texIds[j], 1);
+        }
+    }
+}
+
 void fn_8003D7A0(short* ids, int n) {
     for (int i = 0; i < n; i++) {
-        int id = (u16)*ids;
-        if (id >= 0 && id < lbl_804D4350) {
-            lbl_804D4354 = 1;
-            ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[id];
-            ((ModelEntry*)e)->prio = 1;
-            GunStateStep8017BBBC(e->stream);
-            for (int j = 0; j < e->texCount; j++) {
-                fn_8000F7E4(e->texIds[j], 1);
-            }
+        ModelPrefetchOne(ids[i]);
+    }
+}
+
+// Inline (evidence: the inner loop's counter and offset start as `li r31,0; mr r29,r31`, the zero copy CW
+// makes only for an inline's locals; one use; the out-of-line single-id form is fn_8003D8F4 below).
+static inline void ModelLoadOne(u32 id) {
+    int index = id & 0xFFFF;
+    if (index >= 0 && index < lbl_804D4350) {
+        lbl_804D4354 = 1;
+        ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[index];
+        GunStateStep8017BBBC(e->stream);
+        ((ModelEntry*)e)->prio = 0;
+        for (int j = 0; j < e->texCount; j++) {
+            fn_8000F874(e->texIds[j]);
         }
-        ids++;
     }
 }
 
 void ModelLoadIds(short* ids, int n) {
     for (int i = 0; i < n; i++) {
-        int id = (u16)*ids;
-        if (id >= 0 && id < lbl_804D4350) {
-            lbl_804D4354 = 1;
-            ModelEntryView* e = (ModelEntryView*)&lbl_804D4340[id];
-            GunStateStep8017BBBC(e->stream);
-            ((ModelEntry*)e)->prio = 0;
-            for (int j = 0; j < e->texCount; j++) {
-                fn_8000F874(e->texIds[j]);
-            }
-        }
-        ids++;
+        ModelLoadOne(ids[i]);
     }
 }
 
