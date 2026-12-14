@@ -7,7 +7,20 @@ struct Actor;
 
 // Functions with C++ linkage elsewhere in the game (declared outside the C block below).
 #ifdef __cplusplus
+#include "game/string.h"
+
+// The objectives' pointer list (a Buffer of 4-byte entries; vtable 0x803BA0E0, destructor fn_80201FC0).
+class ObjList : public Buffer {
+public:
+    virtual ~ObjList();
+};
+
 void VFree(void* p);                                            // 0x8009DA3C
+int PadPressed(int pad, int a, int button);                     // 0x800DC930
+void GhostActionSetActive(int a);                               // 0x80215390
+void TextSetStyle(int, int, int, int, int, int, int, int, int, int, int, int);
+void TextSetBox(int x, int y, int width, int height);
+void DebugText(const char* fmt, ...);
 int AssetFind(unsigned long a, unsigned long b);                // 0x8007EB34
 void TextureLoad(short* ids, int count);                        // 0x8000F738
 int FxFind(const char* name);                                   // 0x80170834
@@ -96,10 +109,71 @@ extern int gObjTexture;         // 0x804D5330
 
 // TODO (not drafted yet, 0x2F0 bytes at 0x801FD994): first function of the unit
 // TODO (not drafted yet, 0x1B0 bytes at 0x801FDC84)
-// TODO (not drafted yet, 0x104 bytes at 0x801FDE34)
-// TODO (not drafted yet, 0xD0 bytes at 0x801FDF38)
-// TODO (not drafted yet, 0x4 bytes at 0x801FE008)
-// TODO (not drafted yet, 0x5C bytes at 0x801FE00C)
+extern u32 lbl_804D52E8;        // bit per map: available
+extern int lbl_804D3378[2];     // -1 when the map screen is disabled
+extern int lbl_8049D2B0[4];     // per-map room id, -1 for none
+extern int lbl_804D52F8;        // camera slot used by the map
+void fn_800C6760(int slot, int view);
+void fn_800C5E9C(int arg);
+void fn_801FF2B0(int arg);
+void fn_800C6560(int slot, int view);
+
+// 0x801FDE34 opens map `map` (0-3) if it is available; prints "Map not available" otherwise.
+int fn_801FDE34(int map) {
+    if (map >= 0 && map < 4 && (lbl_804D52E8 & (1 << map))) {
+        if (lbl_804D3378[0] != -1 && lbl_8049D2B0[map] != -1) {
+            fn_800C6760(lbl_804D52F8, map);
+            fn_800C5E9C(0);
+            fn_801FF2B0(0);
+            fn_800C6560(lbl_804D52F8, map);
+            return 1;
+        }
+        TextSetStyle(0xAC, 0xB6, 0xC0, 0xFF, 0x10, 4, -1, -1, 2, 0, 0, 0);
+        TextSetBox(0, 0x280, 0, 0x104);
+        DebugText("Map not available");
+    }
+    return 0;
+}
+// One RGBA colour per map room (MemAlloc'd; freed by fn_801FE00C).
+typedef struct MapColor {
+    u8 r, g, b, a;
+} MapColor;
+
+extern MapColor* lbl_804D5304;  // room colours
+extern int lbl_804D52EC;        // blink clock
+extern int lbl_804D336C;        // highlighted room, -1 for none
+void fn_801FEACC(int arg);
+float fn_800A1394(float deg);   // sine of an angle in degrees
+
+// 0x801FDF38 map screen update: advances the blink clock, draws, closes the map on the pad button and
+// pulses the highlighted room's alpha.
+void fn_801FDF38(int pad, float dt) {
+    lbl_804D52EC += (int)dt;
+    fn_801FEACC(0);
+    if (PadPressed(pad, 0, 4) == 1) {
+        GhostActionSetActive(0);
+    } else if (lbl_804D336C != -1) {
+        lbl_804D5304[lbl_804D336C].a = 16.0f * fn_800A1394(0.5f * lbl_804D52EC) + 32.0f;
+    }
+}
+// 0x801FE008: empty hook (called from u_80157730).
+void fn_801FE008(void) {
+}
+
+void MemFree(void* p, const char* file, int line);
+extern void* lbl_804D530C;      // objective records (VAlloc'd)
+
+// 0x801FE00C releases the map buffers.
+void fn_801FE00C(void) {
+    if (lbl_804D5304 != 0) {
+        MemFree(lbl_804D5304, "FearMap2.c", 0x4DF);
+        lbl_804D5304 = 0;
+    }
+    if (lbl_804D530C != 0) {
+        VFree(lbl_804D530C);
+        lbl_804D530C = 0;
+    }
+}
 // TODO (not drafted yet, 0x268 bytes at 0x801FE068)
 // TODO (not drafted yet, 0x7FC bytes at 0x801FE2D0)
 // TODO (not drafted yet, 0x7E4 bytes at 0x801FEACC)
@@ -214,7 +288,11 @@ void fn_80201260(float dt, int arg, int closing) {   // ObjMenuUpdate; called fr
     fn_80200670(arg);
 }
 
-// TODO (not drafted yet, 0x30 bytes at 0x80201430): pad callback setting the up/down button flags
+// 0x80201430 pad callback: sets the up/down button flags from the scroll position.
+void fn_80201430(int pos, int cursor, int count) {
+    gObjButtonUp = pos > 0;
+    gObjButtonDown = cursor < count - 1;
+}
 
 // 0x80201460 marks an objective (and the rest of its group) done or not done, starting the "new objective" effect.
 void ObjSetState(int id, int on) {
@@ -296,7 +374,18 @@ void ObjSetState(int id, int on) {
 }
 // TODO (not drafted yet, 0x6E4 bytes at 0x802016DC)
 // TODO (not drafted yet, 0x19C bytes at 0x80201DC0)
-// TODO (not drafted yet, 0x64 bytes at 0x80201F5C)
+extern ObjList* lbl_804D5380;   // objectives pointer list
+
+// 0x80201F5C empties and deletes the objectives pointer list (called from AppMain).
+void fn_80201F5C(void) {
+    while ((unsigned long)lbl_804D5380->mLength / sizeof(void*) != 0) {
+        lbl_804D5380->Erase(lbl_804D5380->mUnk0C, sizeof(void*));
+    }
+    if (lbl_804D5380 != 0) {
+        delete lbl_804D5380;
+        lbl_804D5380 = 0;
+    }
+}
 // TODO (not drafted yet, 0x78 bytes at 0x80201FC0)
 
 // 0x80202038 loads the objectives texture set and remembers its asset id.

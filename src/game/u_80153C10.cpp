@@ -1533,18 +1533,18 @@ void GhostSystemReset(void)
     lbl_803A5968[12] = 0;
     lbl_803A5968[13] = 0;
     lbl_803A5968[14] = 0;
-    lbl_803A5968[15] = 0;
 
     lbl_804D4E20 = 0;
 
-    lbl_803A59A8[0] = 0;
     lbl_803A59A8[1] = 0;
-    lbl_803A59A8[2] = 0;
+    lbl_803A59A8[0] = 0;
     lbl_803A59A8[3] = 0;
-    lbl_803A59A8[4] = 0;
+    lbl_803A59A8[2] = 0;
     lbl_803A59A8[5] = 0;
-    lbl_803A59A8[6] = 0;
+    lbl_803A59A8[4] = 0;
     lbl_803A59A8[7] = 0;
+    lbl_803A59A8[6] = 0;
+    lbl_803A5968[15] = 0;
 }
 
 // ---- flash-position helpers used by the possession flash (0x80156B1C) ----

@@ -425,9 +425,12 @@ inline void VecDivide(Vec3* out, const Vec3* v, float f) {
     out->z = v->z / f;
 }
 
+extern float lbl_804D36C8;  // 0.1f (.sdata)
+extern float lbl_804D36CC;  // 0.3f (.sdata)
+
 void ShellTablesInit(void) {
-    VecDivide(&lbl_803BFA68.aScaled, &lbl_803BFA68.a, 0.1f);
-    VecDivide(&lbl_803BFA68.bScaled, &lbl_803BFA68.b, 0.3f);
+    VecDivide(&lbl_803BFA68.aScaled, &lbl_803BFA68.a, lbl_804D36C8);
+    VecDivide(&lbl_803BFA68.bScaled, &lbl_803BFA68.b, lbl_804D36CC);
 }
 
 void ShellCrabStep(Actor* a);
@@ -1059,11 +1062,12 @@ bool ShellLeaveHurt(Actor* a, int next) {
 
     b->next = next;
     b->i50 = 0;
-    if (next != 0x30) {
-        ConditionSetBit(a->conditions, 0x34, 0);
-        ConditionSetBit(a->conditions, 0x35, 0);
+    if (next == 0x30) {
+        return true;
     }
-    return next == 0x30;
+    ConditionSetBit(a->conditions, 0x34, 0);
+    ConditionSetBit(a->conditions, 0x35, 0);
+    return false;
 }
 
 bool ShellLeaveA(Actor* a, int next) {
