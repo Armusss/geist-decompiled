@@ -16,18 +16,19 @@ extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
 inline u32 StrHash(const char* s) {
+    int i;
+    u32 h;
     if (s == 0) {
-        return 0;
+        h = 0;
     } else {
-        u32 h = 0;
-        int i;
+        h = 0;
         for (i = 0; s[i] != 0; i++) {
             h *= 31;
             h += (unsigned char)toupper(s[i]);
         }
         h %= 0xFFFFFFFF;
-        return h;
     }
+    return h;
 }
 
 // Description handed to the bot spawner (descriptive guess).
@@ -174,6 +175,10 @@ extern "C" void fn_8016D6A8(void* m);
 int MinigameAddBot();
 void MinigameRemovePlayer(int id);
 
+// Rule (b) candidate, needs a Lead/user decision: retail keeps the string pointer below h/i, which GC/1.3.2 only
+// produces when the block-form StrHash is inlined through another inline (docs/regalloc.md "StrHash pointer/index swap").
+inline u32 NameHash(const char* name) { return StrHash(name); }
+
 void BotEngineStart(const char** names) {
     fn_800872BC(0x40000, "FearAIBot : Starting up bots");
     int bot;
@@ -181,7 +186,7 @@ void BotEngineStart(const char** names) {
         BotSpawn spawn;
         int target;
         Actor* found[8];
-        u32 h = StrHash(names[0]);
+        u32 h = NameHash(names[0]);
         if (lbl_8039F788.count != 7) {
             spawn.b = 0;
             spawn.a = 0;
