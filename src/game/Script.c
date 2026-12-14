@@ -15,6 +15,8 @@ typedef float f32;
 
 #ifdef __cplusplus
 void* memset(void* dst, int val, u32 n);
+int strcmp(const char* a, const char* b);
+void ArenaRelease(int arena);
 #else
 extern void* memset(void* dst, int val, u32 n);
 #endif
@@ -52,12 +54,24 @@ typedef struct ScriptEntry {
 
 // One 12-byte function record of a script.
 struct ScriptFunc {
-    /*0x00*/ int field00;
+    /*0x00*/ char* name;
     /*0x04*/ int entry;
     /*0x08*/ int field08;
 };
 
 typedef int (*ScriptOpFn)(int ins, ScriptVM* vm);
+
+// The loaded script: its named function records (the same table u_80080F88 searches by name).
+typedef struct ScriptHeader {
+    /*0x00*/ int unk00;
+    /*0x04*/ s16 count;
+    /*0x06*/ s16 pad06;
+    /*0x08*/ ScriptFunc* funcs;
+} ScriptHeader;
+
+typedef struct ScriptBucket {
+    ScriptEntry* entries[16];
+} ScriptBucket;
 
 extern ScriptVM lbl_8043CAF0;       // the running machine
 extern ScriptOpFn lbl_80398148[32]; // handler table
@@ -66,6 +80,16 @@ extern int lbl_804D46A0;            // executed instruction counter
 extern int lbl_804D46A4;            // return address of the running call
 extern int lbl_804D29DC;            // call depth
 extern int lbl_8044069C[0x40];      // call stack of function indices
+extern ScriptHeader* lbl_804D4674;  // the loaded script
+extern ScriptVM* lbl_804D4678;      // its machine
+extern int lbl_804D468C;
+extern int lbl_804D4690;
+extern int lbl_804D4694;
+extern int lbl_804D4698;
+extern int lbl_804D469C;
+extern int lbl_804D29D8;            // script arena
+extern ScriptEntry* lbl_8043EBA0[100];
+extern ScriptBucket lbl_8043ED30[100];
 
 // Instruction fields.
 #define INS_SUB(i) (((i) >> 5) & 7)
@@ -633,10 +657,54 @@ int fn_80084540(int id, int msg, int* args, int arg4) {
 void fn_80083534();
 // TODO (not drafted yet, 0x11C bytes at 0x800847D8): script VM function
 void fn_800847D8();
-// TODO (not drafted yet, 0xC4 bytes at 0x800848F4): script VM function
-void fn_800848F4();
-// TODO (not drafted yet, 0x17C bytes at 0x800849B8): script VM function
-void fn_800849B8();
+// Find a function of the loaded script by name.
+inline ScriptFunc* ScriptFindFunc(const char* name) {
+    int i;
+    ScriptFunc* f;
+    if (lbl_804D4674 == 0)
+        return 0;
+    f = lbl_804D4674->funcs;
+    for (i = 0; i < lbl_804D4674->count; i++) {
+        if (strcmp(f->name, name) == 0)
+            return f;
+        f++;
+    }
+    return 0;
+}
+
+// Run the function `name` of the loaded script, if it has one.
+inline void ScriptRunNamed(const char* name) {
+    ScriptVM* vm;
+    ScriptFunc* f;
+    vm = lbl_804D4678;
+    f = ScriptFindFunc(name);
+    if (f != 0)
+        ScriptRun(f, vm);
+}
+
+// 0x800848F4: reset the script counters and run the script's "Init" function
+void fn_800848F4(void) {
+    lbl_804D468C = 0;
+    lbl_804D4690 = 0;
+    lbl_804D4694 = 0;
+    lbl_804D4698 = 0;
+    lbl_804D469C = 0;
+    ScriptRunNamed("Init");
+}
+
+// 0x800849B8: run the script's "Term" function, release the script arena and clear the handler tables
+void fn_800849B8(void) {
+    int i;
+    int j;
+    ScriptRunNamed("Term");
+    ArenaRelease(lbl_804D29D8);
+    lbl_804D29D8 = -1;
+    for (i = 0; i < 100; i++) {
+        lbl_8043EBA0[i] = 0;
+        for (j = 0; j < 16; j++)
+            lbl_8043ED30[i].entries[j] = 0;
+    }
+}
 // TODO (not drafted yet, 0x1C0 bytes at 0x80084B34): script VM function
 void fn_80084B34();
 // TODO (not drafted yet, 0x200 bytes at 0x80084CF4): script VM function
