@@ -18,6 +18,8 @@ void* memset(void* dst, int val, u32 n);
 int strcmp(const char* a, const char* b);
 void ArenaRelease(int arena);
 int Rand(void);
+void ModelLoadIds(short* ids, int count);
+void ModelFreeIds(short* ids, int count);
 #else
 extern void* memset(void* dst, int val, u32 n);
 #endif
@@ -116,6 +118,17 @@ typedef struct ScriptSlot {
 extern ScriptSlot lbl_80440AC4[16];
 
 extern void fn_80026660(int type, void* func, int arg);
+extern void fn_800390F4(int model);
+extern int fn_800391DC(int model);
+extern int fn_80037C20(int model);
+
+// Message 0x5400 (set link table `index` to `model`, -1 = clear) and message 6 (load/unload: `index` != 0 loads).
+typedef struct LinkTableMsg {
+    /*0x0*/ int unk0;
+    /*0x4*/ int index;
+    /*0x8*/ int model;
+    /*0xC*/ f32 f;
+} LinkTableMsg;
 extern int fn_800059D0(int button);
 extern ScriptFunc* lbl_804D4680;    // the script's "UpdateFrame" function
 extern ScriptFunc* lbl_804D4684;    // the script's "KeyEvent" function
@@ -808,8 +821,7 @@ void fn_80085600(f32 dt) {
 // TODO (not drafted yet, 0x2EC bytes at 0x800857A8): script VM function
 void fn_800857A8();
 void fn_80085A94(void) {}
-// TODO (not drafted yet, 0x1AC bytes at 0x80085B30): script VM function
-void fn_80085B30();
+int fn_80085B30(int id, int msg, LinkTableMsg* m);
 
 // 0x80085A98: clear the slot and link tables and register the message handler fn_80085B30 (type 0x25)
 int fn_80085A98(void) {
@@ -820,6 +832,52 @@ int fn_80085A98(void) {
         lbl_80440AC4[i].used = 0;
     fn_80026660(0x25, (void*)fn_80085B30, 0);
     return 1;
+}
+
+// 0x80085B30: message handler for the link tables
+int fn_80085B30(int id, int msg, LinkTableMsg* m) {
+    short model;
+    short ids[3];
+    int n;
+    int i;
+    short* p;
+    switch (msg) {
+    case 0x5400:
+        if ((m->model >= 0 || m->model == -1) && m->index >= 0 && m->index < 3) {
+            if (lbl_80440AA0[m->index].a != -1) {
+                model = lbl_80440AA0[m->index].a;
+                fn_800390F4(model);
+                ModelFreeIds(&model, 1);
+            }
+            if (m->model != -1) {
+                model = m->model;
+                ModelLoadIds(&model, 1);
+                lbl_80440AA0[m->index].a = fn_800391DC(model);
+                lbl_80440AA0[m->index].count = fn_80037C20(model);
+                lbl_80440AA0[m->index].f = m->f;
+            } else {
+                lbl_80440AA0[m->index].a = -1;
+            }
+        }
+        return 1;
+    case 6:
+        n = 0;
+        p = ids;
+        for (i = 0; i < 3; i++) {
+            if (lbl_80440AA0[i].a != -1) {
+                *p++ = lbl_80440AA0[i].a;
+                n++;
+            }
+        }
+        if (n != 0) {
+            if (m->index != 0)
+                ModelLoadIds(ids, n);
+            else
+                ModelFreeIds(ids, n);
+        }
+        return 1;
+    }
+    return 0;
 }
 
 #ifdef __cplusplus
