@@ -39,8 +39,55 @@ struct ModelBlock {
 // ActorDefaultMsg__FP5ActoriPvi
 // TODO (not drafted yet, 0x57C bytes at 0x800E6444)
 // ActorInitBase__FP5Actor
-// TODO (not drafted yet, 0x114 bytes at 0x800E69C0)
-// fn_800E69C0
+// Two corners of a model's integer bounding box (the first 0x18 bytes of a model node; actor +0x50/+0x68).
+struct BoundsCorner {
+    int x, y, z;
+};
+
+struct ModelBounds {
+    BoundsCorner lo;
+    BoundsCorner hi;
+};
+
+extern "C" {
+void fn_800390F4(int model);
+int fn_800391DC(int model);
+int fn_80037C20(int model);
+ModelBounds* fn_8003A1C0(int model);   // model node (starts with the bounds)
+ModelBounds* fn_8003A18C(int model);
+}
+
+// 0x800E69C0 swaps the actor's model: releases the old one, loads `model`, and copies the new model's two
+// bounding boxes into the actor (zero when the model has none).
+extern "C" void fn_800E69C0(Actor* a, int model) {
+    ModelBounds* b;
+
+    fn_800390F4(a->model);
+    a->model = fn_800391DC(model);
+    a->unk98 = fn_80037C20(a->model);
+    b = fn_8003A1C0(a->model);
+    if (b != 0) {
+        *(ModelBounds*)a->unk68 = *b;
+    } else {
+        ((ModelBounds*)a->unk68)->lo.x = 0;
+        ((ModelBounds*)a->unk68)->lo.y = 0;
+        ((ModelBounds*)a->unk68)->lo.z = 0;
+        ((ModelBounds*)a->unk68)->hi.x = 0;
+        ((ModelBounds*)a->unk68)->hi.y = 0;
+        ((ModelBounds*)a->unk68)->hi.z = 0;
+    }
+    b = fn_8003A18C(a->model);
+    if (b != 0) {
+        *(ModelBounds*)a->unk50 = *b;
+    } else {
+        ((ModelBounds*)a->unk50)->lo.x = 0;
+        ((ModelBounds*)a->unk50)->lo.y = 0;
+        ((ModelBounds*)a->unk50)->lo.z = 0;
+        ((ModelBounds*)a->unk50)->hi.x = 0;
+        ((ModelBounds*)a->unk50)->hi.y = 0;
+        ((ModelBounds*)a->unk50)->hi.z = 0;
+    }
+}
 // TODO (not drafted yet, 0x284 bytes at 0x800E6AD4)
 // fn_800E6AD4
 // 0x800E6D58 plays the actor's 0xF7165AAE animation event on itself.
