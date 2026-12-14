@@ -15,7 +15,11 @@ void fn_8009425C(void);
 void fn_800F9468(int on);
 float fn_80017084(float x);
 float fn_800A1394(float x);
+int fn_800C5E6C(void);
+void fn_800F4EE0(void);
 }
+extern int lbl_804D2C70;
+
 extern int AssetFind(u32 a, u32 b);
 
 extern int sWeatherMode;        // 0x804D4A84
@@ -139,6 +143,13 @@ void WeatherLatchInit(void) {
     }
     if (sWeatherEnabled != 0) {
         sWeatherInit = 0;
+    }
+}
+
+// 0x800F4EE0
+void fn_800F4EE0(void) {
+    if (lbl_804D2C70 != 0) {
+        fn_800C5E6C();
     }
 }
 
