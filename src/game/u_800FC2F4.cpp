@@ -138,7 +138,7 @@ int sprintf(char* s, const char* fmt, ...);
 void fn_800872BC(int level, const char* format, ...);
 int fn_80142E94(void);
 int fn_800B705C(void);
-u32 fn_80153B9C(void);
+int fn_80153B9C(int id);                                    // 0x80153B9C
 void fn_80140984(void);
 void fn_801289D0(GameType* t);
 void HudRefreshSlots(void* hud);                            // 0x800FE518
@@ -307,26 +307,16 @@ int SysCheckMemory(void) {
     return 0;
 }
 
-static inline int PlayerSlotOf(u32 handle) {
+static inline int PlayerSlotOf(int handle) {
     int i;
-    int n;
-    int* p;
     do {
-        i = 0;
-        p = gMinigame.handle;
-        n = gMinigame.count;
-        if (n > 0) {
-            do {
-                if ((u32)*p == handle) {
-                    return i;
-                }
-                p++;
-                i++;
-                n--;
-            } while (n != 0);
+        for (i = 0; i < gMinigame.count; i++) {
+            if (gMinigame.handle[i] == handle) {
+                return i;
+            }
         }
-    } while (handle >> 24 == 0x13 && (handle = fn_80153B9C(), handle >> 24 == 2) &&
-             *(int*)((char*)PlayerGetPossessor(0) + 0x2740) == 0);
+    } while ((int)((u32)handle >> 24) == 0x13 && (handle = fn_80153B9C(handle), (int)((u32)handle >> 24) == 2) &&
+             *(int*)((char*)PlayerGetPossessor(handle) + 0x2740) == 0);
     return -1;
 }
 
@@ -669,7 +659,22 @@ int fn_800FD6EC(int i) {
 
 // Finds the slot of player `handle`; remaps a possessed host to its possessor.
 int HandleToPlayer(int handle) {
-    return PlayerSlotOf(handle);
+    int i;
+    for (;;) {
+        for (i = 0; i < gMinigame.count; i++) {
+            if (gMinigame.handle[i] == handle) {
+                return i;
+            }
+        }
+        if ((int)((u32)handle >> 24) == 0x13) {
+            int h = fn_80153B9C(handle);
+            if ((int)((u32)h >> 24) == 2 && *(int*)((char*)PlayerGetPossessor(h) + 0x2740) == 0) {
+                handle = h;
+                continue;
+            }
+        }
+        return -1;
+    }
 }
 
 // Removes the (non-local) player `handle` from the player list.
