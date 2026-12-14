@@ -18,6 +18,8 @@ void* memset(void* dst, int val, u32 n);
 int strcmp(const char* a, const char* b);
 void ArenaRelease(int arena);
 int Rand(void);
+int ArenaCreate(void);
+int FileAddHandler(int tag, int (*handler)(void*, int, void*), void* arg);
 void ModelLoadIds(short* ids, int count);
 void ModelFreeIds(short* ids, int count);
 #else
@@ -32,6 +34,10 @@ extern "C" {
 // float registers start at 0x60.
 struct ScriptFunc;
 typedef struct ScriptFunc ScriptFunc;
+struct ScriptEntry;
+typedef struct ScriptBucket {
+    struct ScriptEntry* entries[16];
+} ScriptBucket;
 typedef struct ScriptVM {
     /*0x00*/ int r[24];
     /*0x60*/ f32 f[8];
@@ -43,7 +49,8 @@ typedef struct ScriptVM {
     /*0x9C*/ u8 unk9C[0x20AC - 0x9C];
     /*0x20AC*/ int currentFunction;
     /*0x20B0*/ struct ScriptEntry* defaults[100];
-    /*0x2240*/ struct ScriptEntry* buckets[1600];
+    /*0x2240*/ ScriptBucket buckets[100];
+    /*0x3B40*/ int keys[27]; // last state of each button (also referenced as lbl_80440630)
 } ScriptVM;
 
 // Message handler registration: matches (id, msg) or, in the default list, only the message.
@@ -72,9 +79,6 @@ typedef struct ScriptHeader {
     /*0x08*/ ScriptFunc* funcs;
 } ScriptHeader;
 
-typedef struct ScriptBucket {
-    ScriptEntry* entries[16];
-} ScriptBucket;
 
 extern ScriptVM lbl_8043CAF0;       // the running machine
 extern ScriptOpFn lbl_80398148[32]; // handler table
@@ -90,7 +94,7 @@ extern int lbl_804D4690;
 extern int lbl_804D4694;
 extern int lbl_804D4698;
 extern int lbl_804D469C;
-extern int lbl_804D29D8;            // script arena
+extern u32 lbl_804D29D8;            // script arena
 extern ScriptEntry* lbl_8043EBA0[100];
 extern ScriptBucket lbl_8043ED30[100];
 
@@ -616,7 +620,7 @@ int fn_80084540(int id, int msg, int* args, int arg4) {
     int i;
     int n;
     if (type < 100) {
-        ScriptEntry* e = base->buckets[type * 16 + (id & 0xF)];
+        ScriptEntry* e = base->buckets[type].entries[id & 0xF];
         while (e != 0) {
             if (e->id == id && e->msg == msg) {
                 func = e->func;
@@ -774,14 +778,40 @@ void fn_800849B8(void) {
             lbl_8043ED30[i].entries[j] = 0;
     }
 }
-// TODO (not drafted yet, 0x1C0 bytes at 0x80084B34): script VM function
-void fn_80084B34();
 // TODO (not drafted yet, 0x200 bytes at 0x80084CF4): script VM function
 void fn_80084CF4();
-// TODO (not drafted yet, 0x25C bytes at 0x80084EF4): script VM function
-void fn_80084EF4();
 // TODO (not drafted yet, 0x340 bytes at 0x80085150): script VM function
 void fn_80085150();
+
+// 0x80084B34: create the script arena, register the script chunk and message handlers and clear the tables
+int fn_80084B34(void) {
+    ScriptVM* vm = &lbl_8043CAF0;
+    int i;
+    int j;
+    lbl_804D4674 = 0;
+    lbl_804D29D8 = ArenaCreate();
+    if (lbl_804D29D8 == -1)
+        return 0;
+    FileAddHandler(0xF, (int (*)(void*, int, void*))fn_80085150, 0);
+    fn_80026660(0x41, (void*)fn_80084CF4, 0);
+    {
+        ScriptEntry** d = vm->defaults;
+        ScriptBucket* b = vm->buckets;
+        for (i = 0; i < 100; i++) {
+            d[i] = 0;
+            for (j = 0; j < 16; j++)
+                b[i].entries[j] = 0;
+        }
+    }
+    {
+        int* k = vm->keys;
+        for (i = 0; i < 27; i++)
+            k[i] = 0;
+    }
+    return 1;
+}
+// TODO (not drafted yet, 0x25C bytes at 0x80084EF4): script VM function
+void fn_80084EF4();
 // 0x80085490: after loading: run "InitPostLoad" and look up the per-frame and key handlers
 void fn_80085490(void) {
     ScriptRunNamed("InitPostLoad");
