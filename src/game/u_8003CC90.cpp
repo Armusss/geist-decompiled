@@ -86,7 +86,7 @@ struct ModelPrim {
     u8* recs;           // 0x14: 13-byte vertex records, big-endian vertex index at +12
     float* verts;       // 0x18
     char pad1C[0x0C];
-    unsigned short* ids;    // 0x28
+    short* ids;         // 0x28: texture ids (read as u16)
     char pad2C[4];
 };
 
@@ -461,47 +461,47 @@ void ModelSaveBlockB(int* src) {
 // Collects the distinct texture ids used by mesh `mesh` of model `id` into `out` (at most `max`).
 extern "C" int fn_80037C20(u32 id);
 int ModelCollectTextures(u32 id, int mesh, u32* out, int max) {
-    id &= 0xFFFF;
-    if ((int)id < lbl_804D4350) {
-        int count = 0;
-        if (mesh < 0 || fn_80037C20(id) < mesh) {
-            return 0;
-        }
-        ModelEntry* e = &lbl_804D4340[id];
-        ModelMesh* meshes = e->hasData == 0 ? 0 : (ModelMesh*)e->data;
-        if (meshes == 0) {
-            return 0;
-        }
-        ModelMesh* m = &meshes[mesh];
-        if (m->bone != -1) {
-            out[0] = m->bone;
-            return 1;
-        }
-        u32* dst = out;
-        for (int p = 0; p < m->nPrims; p++) {
-            ModelPrim* prim = &m->prims[p];
-            for (int k = 0; k < prim->nIds; k++) {
-                int n = 0;
-                u32* q = out;
-                for (int left = count; left > 0; left--) {
-                    if (*q == prim->ids[k]) {
-                        break;
-                    }
-                    q++;
-                    n++;
+    int idx = id & 0xFFFF;
+    ModelMesh* meshes;
+    ModelMesh* m;
+    int count;
+    int p;
+    int k;
+    int n;
+    if (idx < 0 || !(idx < lbl_804D4350)) {
+        return 0;
+    }
+    if (mesh < 0 || mesh > fn_80037C20(idx)) {
+        return 0;
+    }
+    meshes = (ModelMesh*)fn_8003DEFC(&lbl_804D4340[idx]);
+    if (meshes == 0) {
+        return 0;
+    }
+    m = &meshes[mesh];
+    if (m->bone != -1) {
+        out[0] = m->bone;
+        return 1;
+    }
+    count = 0;
+    for (p = 0; p < m->nPrims; p++) {
+        ModelPrim* prim = &m->prims[p];
+        for (k = 0; k < prim->nIds; k++) {
+            for (n = 0; n < count; n++) {
+                if (out[n] == (u16)prim->ids[k]) {
+                    break;
                 }
-                if (n == count) {
-                    count++;
-                    *dst++ = prim->ids[k];
-                    if (max <= count) {
-                        return count;
-                    }
+            }
+            if (n == count) {
+                out[count] = (u16)prim->ids[k];
+                count++;
+                if (count >= max) {
+                    return count;
                 }
             }
         }
-        return count;
     }
-    return 0;
+    return count;
 }
 
 // Skins the vertices of one primitive with the bone matrix of its mesh and offsets them by the
