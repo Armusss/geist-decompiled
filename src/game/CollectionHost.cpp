@@ -90,8 +90,8 @@ void HudMessage(int hud, const char* text, float a, float b, float c); // 0x800F
 void SoundPlay(u32 id);                                   // 0x8018FA30
 void* FxFind(const char* name);                           // 0x80170834
 extern "C" void FxStart(void* fx, int a, int b);                     // 0x8016F390
-void GameEvent(int event, int arg);                       // 0x8007EA84
-void Fn8028138C(void);                                    // 0x8028138C
+int GameEvent(int event, int arg);                        // 0x8007EA84
+void MovieMarkUnlocked(int key);                          // 0x8028138C
 void TimerAdd(int id, float (*func)(void* user), void* user, float delay); // 0x8007DC5C
 const char* HostUnlockName(int which);                    // 0x8014FDA8
 int HostUnlockCount(void);                                // 0x8014FD54
@@ -150,8 +150,7 @@ int CollectionHostMsg(Actor* a, int msg, void* data, int arg) {
             ActorPlayAnim(t->id, 0xB94AE51B, t->id);
         }
         FxStart(FxFind("Host_Power"), 0, 0);
-        GameEvent(0x110A6, t->handle);
-        Fn8028138C();
+        MovieMarkUnlocked(GameEvent(0x110A6, t->handle));
         TimerAdd(0, CollectionHostShow, t, 500.0f);
         sm.unk4 = 0;
         SendMsg(t->id, 0xC00, &sm);

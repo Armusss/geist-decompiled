@@ -112,7 +112,7 @@ void SoundPlay(u32 id);                                   // 0x8018FA30
 void* FxFind(const char* name);                           // 0x80170834
 extern "C" void FxStart(void* fx, int a, int b);                     // 0x8016F390
 int GameEvent(int event, int arg);                        // 0x8007EA84
-void Fn80281424(void);                                    // 0x80281424
+void MusicMarkUnlocked(int key);                          // 0x80281424
 float MusicProgress(void);                                   // 0x802811A4
 void TimerAdd(int id, float (*func)(void* user), void* user, float delay); // 0x8007DC5C
 int Fn800DF814(u32 key, int value);                       // 0x800DF814
@@ -171,8 +171,7 @@ int CollectionGhostMsg(Actor* a, int msg, void* data, int arg) {
             SendMsg(0x20000000, 0xC14, &um);
         }
         FxStart(FxFind("Ghost_Power"), 0, 0);
-        GameEvent(0x110A6, t->flags);
-        Fn80281424();
+        MusicMarkUnlocked(GameEvent(0x110A6, t->flags));
         TimerAdd(0, CollectionGhostShow, t, 500.0f);
         sm.unk4 = 0;
         SendMsg(t->id, 0xC00, &sm);
