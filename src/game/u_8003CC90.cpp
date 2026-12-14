@@ -79,13 +79,14 @@ struct ModelEntryMesh {
 // Mesh and primitive records as read by the skinning code.
 struct ModelPrim {
     int tex;            // 0x00: texture id
-    char pad04[4];
+    int flags;          // 0x04: bit 0: triangle list (fn_8003CC90 steps by 3)
     int count;          // 0x08: vertex count
     char pad0C[4];
     int nIds;           // 0x10
     u8* recs;           // 0x14: 13-byte vertex records, big-endian vertex index at +12
     float* verts;       // 0x18
-    char pad1C[0x0C];
+    char pad1C[0x08];
+    short* uvs;         // 0x24: 4.12 fixed-point u,v pairs
     short* ids;         // 0x28: texture ids (read as u16)
     char pad2C[4];
 };
@@ -177,7 +178,64 @@ extern ModelParams lbl_8040E018;
 extern ModelBlockB lbl_80410154;
 extern u32 lbl_8040E054[64];
 
-// TODO (not drafted yet, 0x1F8 bytes at 0x8003CC90): unknown
+extern "C" u16* fn_80037BAC(int model);
+
+// Texture rectangle of the mesh bound to node `node` of model `id`: returns the first primitive's texture
+// id and the min/max of its 4.12 fixed-point uvs (as floats), or -1 when the model is not loaded.
+extern "C" int fn_8003CC90(u32 id, int node, float* u0, float* v0, float* u1, float* v1) {
+    int idx = id & 0xFFFF;
+    int mesh = -1;
+    ModelEntry* e = &lbl_804D4340[idx];
+    u16* nodes = fn_80037BAC(idx);
+    ModelMesh* meshes;
+    ModelPrim* prim;
+    int step;
+    int i;
+    int k;
+    short minU, minV, maxU, maxV;
+
+    for (k = 0; k < ((ModelEntryMesh*)e)->meshCount; k++) {
+        if (node == nodes[k]) {
+            mesh = k;
+            break;
+        }
+    }
+    meshes = e->hasData != 0 ? (ModelMesh*)e->data : 0;
+    if (meshes == 0) {
+        return -1;
+    }
+    minU = 0x7FFF;
+    minV = 0x7FFF;
+    maxU = -0x8000;
+    prim = meshes[mesh].prims;
+    maxV = -0x8000;
+    step = 1;
+    if (prim->flags & 1) {
+        step = 3;
+    }
+    for (i = 0; i < prim->count - 2; i += step) {
+        u8* rec = prim->recs + i * 13;
+        short* uv = prim->uvs + ((rec[0x16] << 8) | rec[0x17]) * 2;
+        if (uv[0] > maxU) {
+            maxU = uv[0];
+        }
+        if (uv[0] < minU) {
+            minU = uv[0];
+        }
+        if (uv[1] > maxV) {
+            maxV = uv[1];
+        }
+        if (uv[1] < minV) {
+            minV = uv[1];
+        }
+    }
+    *u0 = minU / 4096.0f;
+    *v0 = minV / 4096.0f;
+    *u1 = maxU / 4096.0f;
+    *v1 = maxV / 4096.0f;
+    return prim->tex;
+}
+
 // (0x8003CE88 below is the empty function.)
 void ModelNop(void) {}
 
