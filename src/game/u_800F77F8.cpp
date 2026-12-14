@@ -535,7 +535,7 @@ int Fn800F8A98(u32 id) {
         return -1;
     }
     for (i = 0; i < (gEffectRows->bytes >> 4); i++) {
-        if (id == ((EffectRow*)gEffectRows->data)[i].id) {
+        if (id == *(u32*)(gEffectRows->data + i * sizeof(EffectRow))) {
             return i;
         }
     }
