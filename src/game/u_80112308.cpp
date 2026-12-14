@@ -26,6 +26,8 @@ struct ChanState {
 };
 extern ChanState gChanDefaults;  // 0x8039ECA8
 extern ChanState gChanCur;       // 0x8039ECC0
+// 0x8039ECD8: distance attenuation names (GX_DA_OFF..GX_DA_STEEP), no code reference in retail.
+const char* gLightAttnNames[4] = {"Off", "Gentle", "Medium", "Steep"};
 extern int gGfxApplied;          // 0x804D4C58
 extern int gGfxWanted;           // 0x804D4C5C
 extern int gGfxLightMask;        // 0x804D4C60
@@ -538,7 +540,9 @@ int GfxSetSrcsAndColor(int* args, GfxMaterial* out) {
 extern int gLightStats[7];       // 0x8046B5B4..0x8046B5CC
 extern int gLightStats2[7];      // 0x8046B598..0x8046B5B0
 extern int gLightsLoaded;        // 0x804D4C78
+extern int gLightsDebug;           // 0x804D4C7C
 extern int gLightsDisabled;        // 0x804D4C80
+void ScreenPrintf(const char* fmt, ...);
 extern int gLightsFrame;         // 0x804D4C70
 extern int gLightsCalced;        // 0x804D4C74
 extern u8* gLightsBuf;           // 0x804D4C6C
@@ -549,16 +553,20 @@ extern "C" void fn_8011498C(void);
 
 // 0x80113A10: start a new lighting frame.
 void GfxLightsBeginFrame(void) {
-    gLightStats[6] = 0;
-    gLightStats[5] = 0;
-    gLightStats[4] = 0;
-    gLightStats[3] = 0;
-    gLightStats[2] = 0;
-    gLightStats[1] = 0;
     gLightStats[0] = 0;
+    gLightStats[1] = 0;
+    gLightStats[2] = 0;
+    gLightStats[3] = 0;
+    gLightStats[4] = 0;
+    gLightStats[5] = 0;
+    gLightStats[6] = 0;
+    if (gLightsDebug != 0) {
+        ScreenPrintf("Lights Loaded %d (set %d)\n", gLightsCalced, gLightsFrame);
+        ScreenPrintf("Lights Calced %d\n", gLightsLoaded);
+    }
     gLightsLoaded = 0;
-    gLightsFrame = (gLightsFrame + 1) & 3;
     gLightsCalced = 0;
+    gLightsFrame = (gLightsFrame + 1) & 3;
     gLightsBuf = gLightsPool + gLightsFrame * 0x3200;
     GXSetArray((GXAttr)24, gLightsBuf, 0x40);
 }
@@ -581,8 +589,8 @@ int GfxLightSlot(int id) {
     }
     int bit = id - 1;
     if (bit > -1 && bit < 200) {
-        int word = bit / 32;
         u32 mask = 1 << (bit & 0x1F);
+        int word = bit / 32;
         if ((mask & gLightStats[word]) == 0) {
             gLightStats[word] |= mask;
             gLightsLoaded++;
@@ -661,23 +669,32 @@ void GfxSetCopyFilter(int i) {
     GXSetCopyFilter(gCopyFilters[i].aa, (u8(*)[2])gCopyFilters[i].pattern, gCopyFilters[i].vf, gCopyFilters[i].vfilter);
 }
 
+// Actor fields used by GfxOwnerBrightness and the look behaviour below.
+struct LookActor {
+    char pad0[0x268];
+    int unk268;            // 0x268
+    char pad26C[4];
+    char conds[0x18];      // 0x270 condition bits / follow range
+    int unk288;            // 0x288
+};
+
 // 0x80115F68: light brightness scale by owner type.
 float GfxOwnerBrightness(u32 id) {
-    id = id >> 24;
-    if (id == 0x13) {
-        void* a = fn_800A3990();
-        if (a == 0) {
-            return 0.0f;
-        }
-        if (MemFlagIsSet((char*)a + 0x270, 0x18) != 0) {
-            return 0.0f;
-        }
-        if (MemFlagIsSet((char*)a + 0x270, 0x19) == 0) {
+    switch ((int)(id >> 24)) {
+    case 0x13: {
+        LookActor* a = (LookActor*)fn_800A3990();
+        if (a != 0) {
+            if (MemFlagIsSet(a->conds, 0x18) != 0) {
+                return 0.0f;
+            }
+            if (MemFlagIsSet(a->conds, 0x19) != 0) {
+                return 0.5f;
+            }
             return 1.0f;
         }
-        return 0.5f;
+        return 0.0f;
     }
-    if (id < 0x13 && id == 1) {
+    case 1:
         fn_800C7B14();
         return fn_8020D47C();
     }
@@ -703,13 +720,6 @@ struct Vec3 {
     float x;
     float y;
     float z;
-};
-struct LookActor {
-    char pad0[0x268];
-    int unk268;            // 0x268
-    char pad26C[4];
-    char conds[0x18];      // 0x270 condition bits / follow range
-    int unk288;            // 0x288
 };
 struct LookData {
     int state;             // 0x00 current state
