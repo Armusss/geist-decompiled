@@ -7,6 +7,14 @@ struct Actor;
 
 // Functions with C++ linkage elsewhere in the game (declared outside the C block below).
 #ifdef __cplusplus
+#include "game/string.h"
+
+// The objectives' pointer list (a Buffer of 4-byte entries; vtable 0x803BA0E0, destructor fn_80201FC0).
+class ObjList : public Buffer {
+public:
+    virtual ~ObjList();
+};
+
 void VFree(void* p);                                            // 0x8009DA3C
 int AssetFind(unsigned long a, unsigned long b);                // 0x8007EB34
 void TextureLoad(short* ids, int count);                        // 0x8000F738
@@ -317,7 +325,18 @@ void ObjSetState(int id, int on) {
 }
 // TODO (not drafted yet, 0x6E4 bytes at 0x802016DC)
 // TODO (not drafted yet, 0x19C bytes at 0x80201DC0)
-// TODO (not drafted yet, 0x64 bytes at 0x80201F5C)
+extern ObjList* lbl_804D5380;   // objectives pointer list
+
+// 0x80201F5C empties and deletes the objectives pointer list (called from AppMain).
+void fn_80201F5C(void) {
+    while ((unsigned long)lbl_804D5380->mLength / sizeof(void*) != 0) {
+        lbl_804D5380->Erase(lbl_804D5380->mUnk0C, sizeof(void*));
+    }
+    if (lbl_804D5380 != 0) {
+        delete lbl_804D5380;
+        lbl_804D5380 = 0;
+    }
+}
 // TODO (not drafted yet, 0x78 bytes at 0x80201FC0)
 
 // 0x80202038 loads the objectives texture set and remembers its asset id.
