@@ -755,6 +755,44 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     search just produced; int getters test `hash != 0` around the body), fn_800E69C0 (ModelBounds of two 12-byte
     corners copied whole into actor +0x68/+0x50 via a cast of the char arrays).
 
+### 2026-12-14 opus-1 notes (ds/opus-1, p24: string-pool round)
+- CW pool facts (tested on GC/1.3.2): literals are pooled in code-generation order, a function's own literals at their
+  use; an inline function's literals at the inlining site; a non-inline function's literals at its definition even when
+  every call is auto-inlined and the out-of-line copy is later dead-stripped; an unused static table keeps its strings
+  (the table itself is stripped by the linker). So a literal placed earlier than its only (later) user means a function
+  defined earlier and inlined, or a dead-stripped function/table.
+- u_800FC2F4 23 -> 28/34: header action-name table + unreferenced difficulty names ("Easy".."xXxtreme", only copy in the
+  DOL) open the pool; fn_800FD44C switch in retail case order 2,3,1,0 (jump table 0x8039E9C8). Left: fn_800FDA10 (retail
+  pools "Reseting current game" before "Terminating", but its only user fn_800FDA90 comes after: an earlier-defined
+  helper inlined into fn_800FDA90; fn_800FDA90 itself is 27 diffs, not attempted).
+- FearMap2 12 -> 17/35: action-name table; NEW static MapSetRoomColor (evidence: fn_801FE2D0 inlines the same
+  AssetFind/ModelFindBone/store-or-DebugPrintf block twice, and its message sits in the pool before fn_801FDC84's
+  "FearMap2.c"); fn_801FDC84 written (match; a separate counter for the release loop); fn_801FE00C, fn_801FDE34 match.
+  Rename fn_80201FC0 -> __dt__7ObjListFv; ObjList : BufferArray<void*> (T unknown: the base vtable 0x8039B708 and its
+  dtor/GetAlignment/Commit/Append 0x800B8D00/0x800BA7A4/0x800BA6FC/0x800BA744 are shared with u_800B5028/u_800BA6FC,
+  still extern "C" placeholders there); the vtable 0x803BA0E0 is now emitted by the class (__vt__7ObjList).
+  fn_80202090 written (match).
+- u_8025ECF8: fn_8008F4F0/fn_80090974 prototypes float-last (as u_801BE008/u_801E241C); ShellCrabAnimCb matches, the
+  other callers (ShellCrabMsg 286, ShellCrabUpdate 437) unchanged.
+- Msx 33 -> 44/71: reverb names lbl_803A7CA8 defined in source, unreferenced "Sine"/"Triangle", "Off"/"On" tables and
+  the output-mode names (0x803A8100). Left: fn_801701B4/fn_80170214/LevelLoaded need fn_8016F950 (0x864, undrafted debug
+  overlay) for "ARAM Common..".."Out of Range"; fn_8016F818 (1, li r28,0 vs mr) not a pool issue.
+- u_802DDEDC 11 -> 13/30: the card OSReport literals were "%d \n" (52 places); retail has "%d\n" only. The message-box
+  null test is `msg != NULL` first (retail branch order; fn_802DDEDC 446 -> 400). Left: CardReadPrintState: retail pools
+  CardGuide1CheckFile's CARD* messages in reverse of their code order ("%c%s" after them), cause not found.
+- u_8028009C +1 (ExtrasMenuFxInit): action names + `const char* lbl_804D378C = "[SYSLOG_SAVE...]"` (its .sdata; read by
+  u_8027D3EC). u_802CBB44 +1 (StoneMenActorInit), u_8024E5D0 +1 (HostBehaviourCreate): the state tables 0x803C51F8 /
+  0x803BEB88 defined after the action names (their "" names are the next literal). u_802AE27C / u_802BB1F4: action names
+  added, still need "" (state tables 0x803C4138 / 0x803C4B54) and "[FASSVE]"/"[FSHSVE]" from the save-stream case of
+  their message handlers (drafts 14% / far off: case 0x7102 = StrHash tag + memcpy of 0x68 bytes).
+- FearActor +1 (fn_80045EE4): unreferenced control-scheme names and LOW/MEDIUM/HIGH; next gap "MUZZLEFLASH",
+  "FearActor.c" (undrafted users).
+- Blocked: Script fn_800848F4/fn_800849B8/fn_80085490 (pool opens with ~0x44E bytes of a script disassembler's strings
+  whose code is not in the DOL); Cube FatalError/fn_80008BC8/C00/fn_8000D024/D054 ("Cube.cpp" at +476: needs the 38
+  undrafted functions' strings); u_8003CC90 ModelTableInit (needs fn_8003F15C 0x9FC light dump and the "VBones" user,
+  plus unreferenced render-mode names "None".."Black-Out"); u_802154B0 MenuLabelInit/MenuConfirmPageInit (needs
+  fn_802177F4 and a carrier for the unreferenced "Loading...").
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

@@ -28,7 +28,6 @@ struct HostStateEntry {
     const char* name;            // 0x14
 };
 
-extern HostStateEntry lbl_803BEB88[14];
 
 struct HostBehaviour {
     int   unk00;      // 0x00
@@ -152,6 +151,57 @@ int HostRideSkinUpdate(void* msg, int arg);
 // file's string pool at 0x8034A5E0; "\n" (0x8034A628) and the FX names follow.
 static const char* sActionNames[] = {
     "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
+int HostRideEffectMsgHandler(int msg, void* data);
+int HostRideHitMsgHandler(int msg, void* data);
+int HostRideSetTargetState(void* actorArg, int target);
+int HostRideTrySetTargetState(void* actorArg, int target);
+int HostRideStateRandomWait(void* actorArg, int target);
+int HostRideStateSetTarget(void* actorArg, int target);
+int HostRideGetState(HostActor* actor);
+int HostRideUpdateState(HostActor* actor);
+int HostRideUpdateConditionalState(HostActor* actor);
+int HostRideUpdateStateChecked(HostActor* actor);
+int HostRideUpdateTypeCheckedState(HostActor* actor);
+int HostRideUpdateChargeState(HostActor* actor);
+int HostRideUpdateTimerState(void* actorArg);
+int HostRideEnterRideState(void* actorArg);
+int HostBehaviourEnterPulseState(void* actorArg);
+int HostBehaviourEnterWaitState(void* actorArg);
+int HostBehaviourEnterAttackState(void* actorArg);
+int HostBehaviourEnterSearchState(void* actorArg);
+int HostBehaviourEnterFlinchState(void* actorArg);
+int HostBehaviourEnterIdleState(void* actorArg);
+int HostBehaviourEnterState6(void* actorArg);
+int HostBehaviourEnterState5(void* actorArg);
+int HostBehaviourEnterMountState(void* actorArg);
+int HostBehaviourEnterChaseState(void* actorArg);
+int HostBehaviourEnterState2(void* actorArg);
+int HostBehaviourEnterState1(void* actorArg);
+int HostBehaviourUpdateState0(void* actorArg);
+
+// The host behaviour state table (0x803BEB88): hash, enter, check, update, message handler, name ("" for
+// all). Its names are the first literal of the pool after the action names (+0x47).
+#define HOST_STATE(hash, enter, check, update, msg) \
+    {(int)(hash), (void (*)(void*))(enter), (int (*)(void*, int))(check), (int (*)(void*))(update), \
+     (void (*)(void*))(msg), ""}
+HostStateEntry lbl_803BEB88[14] = {
+    HOST_STATE(0xA8BE217B, HostBehaviourUpdateState0, HostRideStateSetTarget, HostRideUpdateTimerState, HostRideHitMsgHandler),
+    HOST_STATE(0xCE853DFE, HostBehaviourEnterState1, HostRideStateRandomWait, HostRideUpdateTimerState, HostRideHitMsgHandler),
+    HOST_STATE(0xCE886100, HostBehaviourEnterState2, HostRideTrySetTargetState, HostRideUpdateStateChecked, HostRideHitMsgHandler),
+    HOST_STATE(0xE5911A48, HostBehaviourEnterChaseState, HostRideStateSetTarget, HostRideUpdateTimerState, HostRideHitMsgHandler),
+    HOST_STATE(0x3D10C051, HostBehaviourEnterMountState, HostRideStateRandomWait, HostRideUpdateTimerState, HostRideHitMsgHandler),
+    HOST_STATE(0x3D13E353, HostBehaviourEnterState5, HostRideTrySetTargetState, HostRideUpdateStateChecked, HostRideHitMsgHandler),
+    HOST_STATE(0x03A87E11, HostBehaviourEnterState6, HostRideTrySetTargetState, HostRideUpdateChargeState, HostRideHitMsgHandler),
+    HOST_STATE(0x766A16B4, HostBehaviourEnterIdleState, HostRideTrySetTargetState, HostRideUpdateChargeState, HostRideHitMsgHandler),
+    HOST_STATE(0xCE886100, HostBehaviourEnterFlinchState, HostRideStateSetTarget, HostRideUpdateTypeCheckedState, HostRideHitMsgHandler),
+    HOST_STATE(0x002889C9, HostBehaviourEnterSearchState, HostRideStateSetTarget, HostRideUpdateConditionalState, HostRideHitMsgHandler),
+    HOST_STATE(0x00013E6B, HostBehaviourEnterAttackState, HostRideStateSetTarget, HostRideUpdateConditionalState, HostRideHitMsgHandler),
+    HOST_STATE(0x03E7CF0D, HostBehaviourEnterWaitState, HostRideSetTargetState, HostRideUpdateState, HostRideEffectMsgHandler),
+    HOST_STATE(0x03E7CF0D, HostBehaviourEnterPulseState, HostRideSetTargetState, HostRideUpdateState, HostRideEffectMsgHandler),
+    {0x001FF464, (void (*)(void*))HostRideEnterRideState, (int (*)(void*, int))HostRideSetTargetState,
+     (int (*)(void*))HostRideGetState, 0, ""},
 };
 
 int HasCondition(void* cond, int id);

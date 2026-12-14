@@ -23,6 +23,14 @@ static const char* sActionNames[] = {
     "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
 };
 
+// Controller-scheme and LOW/MEDIUM/HIGH names: unreferenced in the DOL (no pointer to them survives), kept for
+// their pool slots 0x47-0x10A between the action names and "Blur Hit".
+static const char* sControlSchemeNames[] = {
+    "Menu mapping", "Fly Cam mapping", "Halo style", "Tomb Raider style", "Halo R2 style", "Tomb Raider R2 style",
+    "GoldenEye style", "Metroid style", "Fear style", "Duke style", "Fear R2 style", "Tomb Raider R1 style",
+};
+static const char* sLevelNames[] = {"LOW", "MEDIUM", "HIGH"};
+
 // One of the two animation sets of the player (see PlayerInHost).
 struct PlayerAnimSet {
     u32 mHash;                // 0x00 kind of the set

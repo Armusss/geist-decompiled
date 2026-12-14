@@ -3,6 +3,12 @@
 
 #include "game/types.h"
 
+// From a shared header: names of the ghost actions (the table itself is unused here; its strings open the
+// unit's .rodata pool).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 struct BehSlot {
     float timerEnd;                     // 0x00
     float timer;                        // 0x04

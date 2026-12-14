@@ -16,6 +16,17 @@ typedef unsigned char u8;
 
 #define NULL 0
 
+// From a shared header: names of the ghost actions (the table itself is unused here; its strings open the
+// unit's .rodata pool at 0x80345410, as in u_800FDDE4 at 0x80345680).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
+// Difficulty names (unused here; retail pool 0x80345457, right after the action names, before "MAINMENU").
+static const char* sDifficultyNames[] = {
+    "Easy", "Normal", "Hard", "xXxtreme",
+};
+
 struct StreamNode;
 struct EffectKind;
 struct EffectInst;
@@ -542,14 +553,14 @@ char* fn_800FD424(int i) {
 // English name of player colour `c`.
 const char* fn_800FD44C(int c) {
     switch (c) {
-    case 0:
-        return "Blue";
-    case 1:
-        return "Red";
     case 2:
         return "Green";
     case 3:
         return "Yellow";
+    case 1:
+        return "Red";
+    case 0:
+        return "Blue";
     case 4:
         return "Brown";
     case 5:
