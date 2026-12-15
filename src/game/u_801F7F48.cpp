@@ -211,8 +211,8 @@ extern void BoneWorldMatrix(float* dst, Pose* p, float* src);
 extern void ActorPlayAnim(int h, u32 hash, int h2);
 extern void SplineQuatRotateRamp(float f, Pose* pose, int bone1, int bone2, u32 id);
 extern int SendMsgOut(int to, int msg, void* data);
-extern int sCrouchUnk;      // 0x804D3348
-extern int sCrouchBone;     // 0x804D334C
+extern int lbl_804D3348;      // sCrouchUnk
+extern int lbl_804D334C;     // sCrouchBone
 
 int CrouchUpdate(Actor* a);
 void CrouchAdvance(Actor* a);
@@ -385,8 +385,8 @@ void CrouchCreate(int unused, void* aArg) {
             b->pendingData = 0;
             a->unk918 = -999999.0f;
             b->ground = fn_800CC2D0(a, 1, &b->unk14, &b->unk18);
-            sCrouchUnk = AssetFind(0xF2E2BEB8, 0x154CDE5C);
-            sCrouchBone = AssetFind(0xF1754BF2, 0x21C5E0);
+            lbl_804D3348 = AssetFind(0xF2E2BEB8, 0x154CDE5C);
+            lbl_804D334C = AssetFind(0xF1754BF2, 0x21C5E0);
             for (; *q != 0; q++) {
                 u32 c;
                 if ((unsigned char)*p == 0xFF) {
@@ -973,12 +973,12 @@ void CrouchAdvance(Actor* a) {
     }
 }
 
-extern int sCrouchFlag;     // 0x804D3364
-extern int sCrouchTexture;  // 0x804D3350
-extern int sCrouchMode;     // 0x804D3354
-extern int sCrouchAngA;     // 0x804D52B8
-extern int sCrouchAngB;     // 0x804D52BC
-extern int sCrouchAngC;     // 0x804D52C0
+extern int lbl_804D3364;     // sCrouchFlag
+extern int lbl_804D3350;  // sCrouchTexture
+extern int lbl_804D3354;     // sCrouchMode
+extern int lbl_804D52B8;     // sCrouchAngA
+extern int lbl_804D52BC;     // sCrouchAngB
+extern int lbl_804D52C0;     // sCrouchAngC
 extern "C" {
 void fn_800F1138(int a, float* v, void (*cb)(Actor*));
 void fn_8000F874(void);
@@ -996,22 +996,22 @@ void CrouchSpawnFx(Actor* a, int kind) {
     v[2] = (float)a->pos[2];
     switch (kind) {
     case 1:
-        fn_800F1138(sCrouchMode, v, CrouchDrawA);
+        fn_800F1138(lbl_804D3354, v, CrouchDrawA);
         break;
     case 2:
-        fn_800F1138(sCrouchMode, v, CrouchDrawB);
+        fn_800F1138(lbl_804D3354, v, CrouchDrawB);
         break;
     case 3:
-        fn_800F1138(sCrouchMode, v, CrouchDrawC);
+        fn_800F1138(lbl_804D3354, v, CrouchDrawC);
         break;
     default:
-        fn_800F1138(sCrouchMode, v, CrouchDrawD);
+        fn_800F1138(lbl_804D3354, v, CrouchDrawD);
         break;
     }
 }
 
 // 0x801FAE14: set the effect mode flag.
-void CrouchSetFlag(int v) { sCrouchFlag = v; }
+void CrouchSetFlag(int v) { lbl_804D3364 = v; }
 
 // 0x801FAE1C: empty.
 void CrouchNop(void) {}
@@ -1020,25 +1020,25 @@ void CrouchNop(void) {}
 void CrouchAdvancePhases(float dt) {
     float rate = 1.75f;
     float f = dt * rate;
-    sCrouchAngA = sCrouchAngA + (int)f;
-    sCrouchAngB = sCrouchAngB + (int)(0.9f * f);
-    sCrouchAngC = sCrouchAngC + (int)(0.8f * f);
+    lbl_804D52B8 = lbl_804D52B8 + (int)f;
+    lbl_804D52BC = lbl_804D52BC + (int)(0.9f * f);
+    lbl_804D52C0 = lbl_804D52C0 + (int)(0.8f * f);
 }
 
 // 0x801FAE8C: load the effect texture.
 void CrouchInit(void) {
-    sCrouchTexture = AssetFind(0xF2E2BEB8, 0xFA52DE75);
-    if (sCrouchTexture != -1) {
+    lbl_804D3350 = AssetFind(0xF2E2BEB8, 0xFA52DE75);
+    if (lbl_804D3350 != -1) {
         fn_8000F874();
-        sCrouchMode = 3;
+        lbl_804D3354 = 3;
     }
 }
 
 // 0x801FAED4: reset the phase counters.
 void CrouchResetPhases(void) {
-    sCrouchAngA = 0;
-    sCrouchAngB = 0;
-    sCrouchAngC = 0;
+    lbl_804D52B8 = 0;
+    lbl_804D52BC = 0;
+    lbl_804D52C0 = 0;
 }
 
 struct DrawColors {
