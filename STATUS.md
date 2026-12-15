@@ -978,6 +978,22 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   gives retail's f31 zero / f30 weight / f0-f5 sums / f6-f8 temps; declaring bp/wp before cnt gives retail's r7/r8.
   Left in the block: j/w in r5/r6 (retail r6/r5; declaring w before d is worse), mats in r22 (retail r21), and the
   scheduler interleaves psq_l/ps_madd differently (written in retail order or loads-then-madds: same output).
+- NEW unit dolphin/amcExi2/AmcExi2Comm.c (NonMatching, DolphinLib "amcExi2", SDK flags like SISamplingRate.c;
+  file/lib names are guesses): the real AMC EXI2 driver (dolsdk has only amcstubs). Splits .text 0x8031DE10-0x8031EAF4,
+  .data 0x803CAA94 ("Can't select EXI2 port!\n"), .bss 0x804AA1A8 (0x18 control block), .sdata 0x804D3F98 (two
+  pointers), .sbss 0x804D5C68. 12/17: fn_8031DE10 = EXIImm for channel 2 (needs `s32 chan = 2;` local: retail keeps
+  2 in r21 and does mulli for the unmask shift), fn_8031E054 = EXISync with EXIBios's CompleteTransfer as an inline
+  with a chan parameter (absolute 0xCC006838 load), fn_8031E1EC (clear ints), fn_8031E298/E318 (select/deselect),
+  fn_8031E380 (PI debug handler), fn_8031E3D0, fn_8031E410 (__SIRegs[15] = 0), fn_8031E450, EXI2_EnableInterrupts,
+  EXI2_Reserve/Unreserve. File-level `#pragma auto_inline off` (evidence: retail calls every small helper defined
+  above its callers). Open: fn_8031E22C 4 (epilogue `lwz r0` before `mr r3,r31`), EXI2_Init 35 / EXI2_Poll 13 /
+  EXI2_WriteN 34 / EXI2_ReadN 139: retail frames are 8 bytes bigger per command sent (each command word has its own
+  slot: a `static inline void WriteCmd(u32 cmd)` helper got WriteN 34 -> 32 but Init's layout still differs; not
+  kept). Exi2Open is a NEW inline helper (the identical select + read-command block in EXI2_Poll and EXI2_ReadN).
+  DECISION: the "Can't select" message calls the game's DebugPrintf__FPCce (C++ mangled, in Cube) from this C file;
+  written as C `DebugPrintf`, so the reloc name differs until the Lead decides the real callee name.
+- Not reached: auto_03_8033F990 (Hu_IsStub + odemuexi2 DebuggerDriver DB* in reverse order = `-inline deferred`, plus
+  fn_8033FDF4..fn_803411A4, 48 functions, no reference source in refs/).
 
 ## 6. Archive
 
