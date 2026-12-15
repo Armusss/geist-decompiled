@@ -889,6 +889,25 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   in a NEW inline WeatherFillRipple (rule b: `li r30,0; mr r29,r30` inline-local zero copy, counter above the SR
   temps)). Left: 5 undrafted functions (fn_800F39E0, fn_800F4ACC, fn_800F4F0C, fn_800F6264, fn_800F68AC).
 
+- 2026-12-14 opus-1 (p28) near-done sweep, no source change (all stay NonMatching; ideas not in earlier notes):
+  - u_801A0F2C MirrorObjRegister 11: params as void* with typed Actor* locals (obj, actor declared first) leave it at 11
+    (the casts coalesce; objId stays above actor).
+  - u_80210D80 PerturbDirectionRandom: Vec3 r + two vecnorm.h VecNormalize sites gives 108 (as recorded); a typed
+    `Vec3* v = (Vec3*)out` 107; Vec3* signature 127. Retail stores `out` to 8(r1) at entry (memory-homed param) and
+    has an extra `frsp` on the third random component; not explained.
+  - u_800448D0 MeshDeferPrim 198: retail's triangle loop is a 3-iteration ctr loop (not unrolled); a per-vertex inline
+    taking (copy, dv, verts, prim, i) and per-field copies (196, writes the index expression 6x) both still unroll.
+  - u_8022A180 fn_8022A180: the asm-helper draft (19, ~/geist-work/ds/opus-full-C37-tools/u_8022A180.asm19.cpp) has two
+    shapes left: FastSqrt x/y slots of the second site swapped (60/56), and FPR numbering of the `dir.z = 0.0f`
+    VecNormalize site (retail constant f1). Giving the second site a `sq` local 25, removing the first site's `sq` 21.
+  - u_80237690 TweenMsg 5: shared BitSet inline (5), direct `lbl_804A24E0[idx].f` indexing (14), a TweenStart inline
+    for the `&req->start && &req->end` null tests, with or without caller locals (23-24): retail's ranking needs the
+    caller locals, so no inline.
+  - Corona fn_80235114 12: retail ranks px/py above the two table SR pointers; writing `(int)sx` in the loop (to make it
+    a hoisted invariant) is not hoisted (133).
+  - u_801E0EDC fn_801E0EDC, u_8018424C fn_80184BCC/fn_80184A70, u_801BE008 fn_801BE008, Shadow2: read, no idea beyond
+    the recorded attempts.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
