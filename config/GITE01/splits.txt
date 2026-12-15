@@ -2431,6 +2431,10 @@ dolphin/os/OSTime.c:
 Runtime.PPCEABI.H/__mem.c:
 	.init       start:0x800050B4 end:0x800051EC
 
+dolphin/os/__start.c:
+	.init       start:0x800051EC end:0x800054EC
+	.sbss       start:0x804D5B58 end:0x804D5B5C
+
 dolphin/os/__ppc_eabi_init.c:
 	.init       start:0x800054EC end:0x80005544
 	.text       start:0x8031640C end:0x803164A0
