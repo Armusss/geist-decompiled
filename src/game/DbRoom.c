@@ -1070,9 +1070,11 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
 // TODO (not drafted yet, 0x708 bytes at 0x80021284): fn_80021284
 // TODO (not drafted yet, 0x30C bytes at 0x80021A58): fn_80021A58
 // TODO (not drafted yet, 0x7F0 bytes at 0x80021D64): fn_80021D64
-// TODO (not drafted yet, 0x74 bytes at 0x80022554): fn_80022554
-// TODO (not drafted yet, 0x70 bytes at 0x800225C8): fn_800225C8
-// TODO (not drafted yet, 0x60 bytes at 0x80022638): fn_80022638
+// 0x80022554: QueryMsg's implicit destructor (game/msg.h; String reply at +0x0C, the double null test of the
+// wrapped String), an out-of-line copy FearActor calls. It is not emitted here until its DbRoom user is drafted.
+// TODO (not drafted yet, 0x70 bytes at 0x800225C8): fn_800225C8 (String concatenation, `String(a)` + b's text,
+// returned by value: String operator+(const String&, const String&); ~45 callers declare it under this name)
+// 0x80022638: String's destructor (inline ~String, emitted with __vt__6String; see String::GetSpan below).
 // TODO (not drafted yet, 0x25C bytes at 0x80022698): fn_80022698
 // TODO (not drafted yet, 0x21C bytes at 0x800228F4): fn_800228F4
 
