@@ -908,6 +908,38 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   - u_801E0EDC fn_801E0EDC, u_8018424C fn_80184BCC/fn_80184A70, u_801BE008 fn_801BE008, Shadow2: read, no idea beyond
     the recorded attempts.
 
+### 2026-12-14 opus-1 notes (ds/opus-1, p29: big unwritten functions that gate others)
+- Msx 44 -> 47/71. fn_8016F950 (SoundUpdate, 0x864) written: 23 diffs, register-only (the inlined fn_8016E910 /
+  fn_8016E768 loops: inline i/enable/off order; Paused list `li` vs `mr` zero-init; Out-of-Range col/i swap). It inlines
+  fn_8016E6D8 / fn_8016E910 / fn_8016E768 by calling them (auto-inline). Listing loops use `&lbl_804D4FBC[i]` (signed SR
+  temp) not the explicit offset (35 -> 23); `int off; int i;` order; declaration/variable permutations of the list loops
+  change nothing. fn_801701B4 moved before fn_80170214 (address order: "Tried to pop" precedes "Fear.samp" in the pool):
+  fn_801701B4, fn_80170214, LevelLoaded now match. SoundSlot: pos is int[3] (fn_80175030/fn_80175A90 read it with
+  lwz+xoris), 0x98 is `dist` (fn_80175A90's out parameter); fn_8016EDD8 takes int* pos (callers already did), still 26.
+- u_8003CC90 27 -> 28/52 (ModelTableInit matches: pool now complete through "EXPAND").
+  - fn_8003F15C (model draw + light dump, 0x9FC) written: 423 diffs with a C stand-in for VecNormalize, 213 with
+    game/vecnorm.h's asm helper (frsp-fwd form `VecNormalize(&dir, &dir)`; not used: unit not matching). With the helper
+    the rest is register-only plus one scheduling spot; params r29..r26 sit above the locals (crowded regime;
+    declaration orders do nothing). Shapes found: ternary mode `(w0 & 0x4000) ? 4 : (lit != 0)` (removes a mr),
+    alpha clamp `x < 0 ? 0 : (x > 0xFF ? 0xFF : x)`, one combined early-return condition, outline offset products as
+    float locals dx/dy/dz (no fmadds; as STATUS fn_80085600), light-dump delta Vec3 declared after out[] (stack order).
+    ModelDrawDefer: NEW 2-use inline (identical 0x268 ScratchBAlloc/DeferAdd block twice; v48/v4C loaded before the call).
+    New types ModelLight (0x3C), ModelLights (0x200), ModelDraw typed (params/mtx/nrm/pos/lights); ModelBlockB is the
+    camera `float rot[9]; Vec3 pos;` (PlaceF/Mtx33 copies flatten differently; ModelSaveBlockB still 0).
+    Unreferenced pool tables added: ghost action names, render-mode names "None".."Black-Out".
+  - fn_8003FF6C (skinning matrices, "VBones", 0x694) written: 469 diffs, ours 0x764. Retail blends the virtual bones
+    with a paired-single asm block (psq_l/ps_madd over 12 floats from 0.0f; not an approved asm form) - written as C.
+    The two PlaceF -> Mtx34 copy loops are MtxExpandPacked's body inlined (MtxExpandPacked is defined later, so a NEW
+    2-use inline PlaceToMtx before it). ModelMesh got bones/weights/nBones/weightBase/nWeights (as Shadow2's
+    ShadowMesh), ModelEntryMesh.vbones at 0x20.
+- u_802154B0 69 -> 72/100: fn_802177F4 (MenuInit, 0x308) 0 diffs; MenuLabelInit 8 -> 0, MenuConfirmPageInit 24 -> 0.
+  `new MenuLabel(...)` = MenuItem `static operator new` -> VAlloc + an inline MenuLabel ctor holding MenuLabelInit's
+  stores (the folded "<missing string>" is not pooled at the constant-text site, which is why the literal follows
+  "navigate"). Pool: sActionNames, unreferenced `static const char* sLoadingText = "Loading..."` carrier, and
+  `const char* lbl_804D3458 = "MainMenu"` defined. MenuConfirmPageInit needed locals ok/cancel (button pointer loaded
+  once). MenuPage 0x88/0x8C typed as tick(float)/exit() callbacks (GhostHintUpdate/GhostShotExit are stored there).
+- Not reached: Cube (38 undrafted functions before "Cube.cpp").
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

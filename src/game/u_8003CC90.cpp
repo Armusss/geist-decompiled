@@ -6,9 +6,20 @@
 // Names are descriptive guesses; unmatched against retail so far.
 
 #include <dolphin/gx.h>
+#include "game/types.h"
 
 typedef unsigned long u32;
 typedef unsigned short u16;
+
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+// Render mode names (unreferenced in the DOL; kept for their pool slots).
+static const char* sRenderModeNames[] = {
+    "None", "Unlit", "Unlit + Ink", "Cell Shaded", "Cell Shaded + Ink", "Blue Print", "Aura Glow", "Highlight Shell",
+    "Refract", "White-Out", "Black-Out",
+};
 
 // Functions called from other units under their placeholder names (C linkage).
 struct ModelEntry;
@@ -72,7 +83,9 @@ struct ModelMesh;
 struct ModelEntryMesh {
     int texCount;       // 0x00
     int meshCount;      // 0x04
-    char pad08[0x24];
+    char pad08[0x18];
+    int vbones;         // 0x20: has skinned (blended) meshes
+    char pad24[8];
     ModelMesh* meshes;      // 0x2C
 };
 
@@ -91,11 +104,28 @@ struct ModelPrim {
     char pad2C[4];
 };
 
+// A bone reference of a skinned mesh (0x20 bytes, as in Shadow2.cpp).
+struct Bone {
+    char pad0[0x10];
+    float pos[3];       // 0x10
+    int index;          // 0x1C: bone (link) index
+};
+
+// Blend of up to four bones into one virtual bone (0x24 bytes).
+struct ModelWeight {
+    int count;
+    int bones[4];
+    float weights[4];
+};
+
 struct ModelMesh {
     ModelPrim* prims;   // 0x00
-    char pad04[8];
+    Bone* bones;        // 0x04
+    ModelWeight* weights;   // 0x08
     int nPrims;         // 0x0C
-    char pad10[0x0C];
+    int nBones;         // 0x10
+    int weightBase;     // 0x14: first virtual bone
+    int nWeights;       // 0x18: number of virtual bones
     int bone;           // 0x1C: bone index / texture override (-1: none)
     u32 word20;         // 0x20
     char pad24[0x0C];
@@ -111,31 +141,48 @@ struct ModelParams {
     int w38;
 };
 
-// Second saved block (0x30 bytes, .bss 0x80410154); ModelSaveBlockB copies it with 8-byte members at
-// 0x00/0x08/0x10/0x18/0x24 and words at 0x20/0x2C.
+// Second saved block (0x30 bytes, .bss 0x80410154): the camera placement (fn_8003F15C reads its position).
 struct ModelBlockB {
-    GXColor c00[2];
-    GXColor c08[2];
-    GXColor c10[2];
-    GXColor c18[2];
-    int w20;
-    GXColor c24[2];
-    int w2C;
+    float rot[9];       // 0x00
+    Vec3 pos;           // 0x24
+};
+
+// A model light (0x3C bytes).
+struct ModelLight {
+    int type;           // 0x00: 0 parallel, 1 point, 2 spot
+    float range;        // 0x04
+    float angle;        // 0x08
+    int applyAlpha;     // 0x0C
+    float color[4];     // 0x10
+    Vec3 origin;        // 0x20
+    Vec3 dir;           // 0x2C
+    int unk38;          // 0x38
+};
+
+// The light set a model is drawn with (0x200 bytes).
+struct ModelLights {
+    int applyAmbient;   // 0x00
+    GXColor ambient;    // 0x04
+    int count;          // 0x08
+    int applySpecular;  // 0x0C
+    GXColor specular;   // 0x10
+    Vec3 specDir;       // 0x14
+    ModelLight light[8];    // 0x20
 };
 
 // Queued model draw request.
 struct ModelDraw {
     int model;          // 0x000
-    int anim;           // 0x004
-    int flag;           // 0x008
-    char xf[0x48 - 0x0C];   // 0x00C
-    int v48;            // 0x048
-    int v4C;            // 0x04C
-    char pos[0x5C - 0x50];  // 0x050
-    char skin[0x25C - 0x5C];    // 0x05C
-    int hasSkin;        // 0x25C
+    int anim;           // 0x004: render flags
+    int flag;           // 0x008: bone count
+    ModelParams params; // 0x00C
+    Mtx34* mtx;         // 0x048: skinning matrices (fn_8003FF6C)
+    Mtx33* nrm;         // 0x04C: their normal matrices
+    Vec3 pos;           // 0x050
+    ModelLights lights; // 0x05C
+    int hasSkin;        // 0x25C: lights valid
     int flags;          // 0x260
-    int extra;          // 0x264
+    int extra;          // 0x264: alpha
 };
 
 extern "C" {
@@ -143,7 +190,8 @@ void fn_80096390(int a, void* b);
 void fn_8010D024(void);
 void fn_8010CF00(void);
 void fn_80042BB4(void* m);
-void fn_80040AE0(int model, int anim, void* xf, int v48, int v4C, int flag, void* pos, void* skin, int extra, int flags);
+void fn_80040AE0(int model, int anim, void* xf, Mtx34* mtx, Mtx33* nrm, int flag, void* pos, void* skin, int extra,
+                 int flags);
 void fn_800A0100(float* m);
 void fn_800A0094(float* out, float* in);
 void fn_8003E0FC(struct ModelMesh* mesh, struct ModelPrim* prim, void* mats, float* out, int stride);
@@ -179,6 +227,27 @@ extern ModelBlockB lbl_80410154;
 extern u32 lbl_8040E054[64];
 
 extern "C" u16* fn_80037BAC(int model);
+void ScreenPrintf(const char* fmt, ...);
+void* ScratchBAlloc(int size);
+void DeferAdd(int layer, Vec3* pos, void (*fn)(void*), void* arg);
+void ModelDrawQueue(ModelDraw* d);
+extern "C" float fn_800E1020(Vec3* v);
+extern "C" void fn_800A0168(PlaceF* dst, PlaceF* src);
+extern "C" void fn_8003FB58(u32 model, ModelEntry* e, ModelMesh* meshes, PlaceF* bones);
+struct ModelMesh;
+extern "C" int fn_8003FF6C(ModelEntry* e, ModelMesh* meshes, PlaceF* bones, int count, Mtx34** mtx, Mtx33** nrm);
+extern "C" float __fabsf(float x);
+extern "C" double sqrt(double x);
+void ScratchAReset();
+void* ScratchAAlloc(int size);
+void BoneWorldMatrix(Mtx34* out, Bone* bone, float* pos);
+void MtxExpandPacked(float* src, float* dst);
+extern "C" void fn_8009FE18(PlaceF* out, PlaceF* link, Mtx34* m);
+extern "C" void fn_800091D4(Mtx34* src, Mtx34* mtx, Mtx33* nrm, int count);
+extern int lbl_804D4370;   // report virtual bone counts
+extern int lbl_804D26C0;   // models are drawn
+extern int lbl_804D436C;   // dump each model's lights
+extern int lbl_804D4364;   // force the active parameter set
 
 // Texture rectangle of the mesh bound to node `node` of model `id`: returns the first primitive's texture
 // id and the min/max of its 4.12 fixed-point uvs (as floats), or -1 when the model is not loaded.
@@ -634,9 +703,343 @@ void fn_8003F0D4(u32 id) {
     }
 }
 
-// TODO (not drafted yet, 0x9FC bytes at 0x8003F15C): unknown
+// fn_8003F15C: draws model `model` (index in the low half, sub-model in the high half) with `count` bones,
+// an optional light set and render parameters (default: the active set), at alpha in [0, 1]. Opaque draws go
+// out at once, the rest (and every draw with alpha lights) are deferred; render flag 4 adds an outline pass
+// with every bone pushed away from the camera by params->f8.
+static inline void ModelDrawDefer(int model, int flags, int count, ModelParams* params, Mtx34* mtx, Mtx33* nrm,
+                                  Vec3* pos, ModelLights* lights, int mode, int alpha) {
+    ModelDraw* d = (ModelDraw*)ScratchBAlloc(sizeof(ModelDraw));
+
+    d->model = model;
+    d->anim = flags;
+    d->flag = count;
+    d->params = *params;
+    d->mtx = mtx;
+    d->nrm = nrm;
+    d->pos = *pos;
+    d->flags = mode;
+    d->extra = alpha;
+    if (lights != 0) {
+        d->lights = *lights;
+        d->hasSkin = 1;
+    } else {
+        d->hasSkin = 0;
+    }
+    DeferAdd((flags & 0x9000) ? 4 : 2, pos, (void (*)(void*))ModelDrawQueue, d);
+}
+
+// Stand-in for the shared VecNormalize asm helper (game/vecnorm.h, frsp-fwd form): that helper may only be used
+// once the unit fully matches.
+inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    float inv = 0.0f;
+
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+    } else {
+        inv = 1.0f / (float)sqrt(src->x * src->x + src->y * src->y + src->z * src->z);
+        dst->x = src->x * inv;
+        dst->y = src->y * inv;
+        dst->z = src->z * inv;
+    }
+    return inv;
+}
+
+extern "C" void fn_8003F15C(u32 model, PlaceF* bones, int count, ModelLights* lights, ModelParams* params,
+                            float alpha) {
+    PlaceF local[254];
+    PlaceF out[254];
+    Vec3 delta;
+    Vec3 dir;
+    Mtx34* mtx;
+    Mtx33* nrm;
+    ModelEntry* entry;
+    int hasAlpha;
+    int a;
+    PlaceF* dst;
+    int lit;
+    ModelMesh* data;
+    PlaceF* src;
+    int i;
+    int idx;
+    int sub;
+    int x;
+    int mode;
+    int flags;
+
+    hasAlpha = 0;
+    if (lbl_804D26C0 == 0) {
+        return;
+    }
+    if (lbl_804D436C != 0) {
+        ScreenPrintf("Model 0x%08x Lights:\n", model);
+        if (lights != 0) {
+            ScreenPrintf("    Count:            %d\n", lights->count);
+            ScreenPrintf("    Apply Ambient:     %d\n", lights->applyAmbient);
+            ScreenPrintf("    Ambient Color:     %d %d %d %d\n", lights->ambient.r, lights->ambient.g,
+                         lights->ambient.b, lights->ambient.a);
+            ScreenPrintf("    ApplySpecular:    %d\n", lights->applySpecular);
+            ScreenPrintf("    Specular Color:   %d %d %d %d\n", lights->specular.r, lights->specular.g,
+                         lights->specular.b, lights->specular.a);
+            ScreenPrintf("    Specular Dir:     %f %f %f\n", lights->specDir.x, lights->specDir.y,
+                         lights->specDir.z);
+            for (i = 0; i < lights->count; i++) {
+                ModelLight* l = &lights->light[i];
+                float dist;
+
+                delta.x = l->origin.x - bones->pos.x;
+                delta.y = l->origin.y - bones->pos.y;
+                delta.z = l->origin.z - bones->pos.z;
+                dist = fn_800E1020(&delta);
+                ScreenPrintf("    Light[%d]:\n", i);
+                ScreenPrintf("        Type:         ");
+                switch (l->type) {
+                case 0:
+                    ScreenPrintf("Parallel\n");
+                    break;
+                case 1:
+                    ScreenPrintf("Point\n");
+                    break;
+                case 2:
+                    ScreenPrintf("Spot\n");
+                    break;
+                }
+                ScreenPrintf("        Range:        %f\n", l->range);
+                ScreenPrintf("        Angle:        %f\n", l->angle);
+                ScreenPrintf("        Apply Alpha:  %d\n", l->applyAlpha);
+                ScreenPrintf("        Color:        %f %f %f %f\n", l->color[0], l->color[1], l->color[2],
+                             l->color[3]);
+                ScreenPrintf("        Origin:       %f %f %f (%f)\n", l->origin.x, l->origin.y, l->origin.z, dist);
+                ScreenPrintf("        Dir:          %f %f %f\n", l->dir.x, l->dir.y, l->dir.z);
+            }
+        } else {
+            ScreenPrintf("    <none>\n");
+        }
+    }
+    lbl_804D4334++;
+    if (lights != 0) {
+        for (i = 0; i < lights->count; i++) {
+            if (lights->light[i].applyAlpha != 0) {
+                hasAlpha = 1;
+            }
+        }
+    }
+    if (lbl_804D4364 != 0 || params == 0) {
+        params = &lbl_8040E018;
+    }
+    idx = model & 0xFFFF;
+    sub = model >> 16;
+    lit = params->w0 & 0x86;
+    if (count < 1 || alpha < 0.032f || idx < 0 || idx >= lbl_804D4350 || sub < 0 || sub >= 0x300) {
+        return;
+    }
+    entry = &lbl_804D4340[idx];
+    data = (ModelMesh*)fn_8003DEFC(entry);
+    if (data == 0) {
+        return;
+    }
+    fn_8003FB58(model, entry, data, bones);
+    x = (int)(255.0f * alpha);
+    a = x < 0 ? 0 : (x > 0xFF ? 0xFF : x);
+    src = local;
+    dst = local;
+    for (i = 0; i < count; i++) {
+        fn_800A0168(dst, bones);
+        dst->pos.x = bones->pos.x;
+        dst->pos.y = bones->pos.y;
+        dst->pos.z = bones->pos.z;
+        bones++;
+        dst++;
+    }
+    if (fn_8003FF6C(entry, data, local, count, &mtx, &nrm) == 0) {
+        return;
+    }
+    if (!(params->w0 & 0x20)) {
+        mode = (params->w0 & 0x4000) ? 4 : (lit != 0);
+        flags = params->w0 & 0xAFEB;
+        if (a == 0xFF && !(params->w0 & 0x8740) && hasAlpha == 0) {
+            fn_80040AE0(model, flags, params, mtx, nrm, count, &local[0].pos, lights, a, mode);
+        } else {
+            ModelDrawDefer(model, flags, count, params, mtx, nrm, &local[0].pos, lights, mode | 8, a);
+        }
+    }
+    if (!(params->w0 & 4)) {
+        return;
+    }
+    dst = out;
+    for (i = 0; i < count; i++) {
+        float scale;
+        float dx;
+        float dy;
+        float dz;
+
+        dir.x = src->pos.x - lbl_80410154.pos.x;
+        dir.y = src->pos.y - lbl_80410154.pos.y;
+        dir.z = src->pos.z - lbl_80410154.pos.z;
+        VecNormalize(&dir, &dir);
+        scale = params->f8;
+        *dst = *src;
+        dx = dir.x * scale;
+        dy = dir.y * scale;
+        dz = dir.z * scale;
+        dst->pos.x = dx + src->pos.x;
+        dst->pos.y = dy + src->pos.y;
+        dst->pos.z = dz + src->pos.z;
+        src++;
+        dst++;
+    }
+    if (fn_8003FF6C(entry, data, out, count, &mtx, &nrm) == 0) {
+        return;
+    }
+    flags = params->w0 & 0x3014;
+    if (a != 0xFF || (params->w0 & 0x10) || params->w1C != 0xFF || hasAlpha != 0) {
+        ModelDrawDefer(model, flags, count, params, mtx, nrm, &local[0].pos, lights, 2, a);
+    } else {
+        fn_80040AE0(model, flags, params, mtx, nrm, count, &local[0].pos, lights, a, 2);
+    }
+}
 // TODO (not drafted yet, 0x414 bytes at 0x8003FB58): unknown
-// TODO (not drafted yet, 0x694 bytes at 0x8003FF6C): unknown
+// The body of MtxExpandPacked (defined at the end of the file): retail inlines this copy in fn_8003FF6C's two
+// loops, which only an inline defined before them gives.
+static inline void PlaceToMtx(const PlaceF* src, Mtx34* dst) {
+    float a = src->rot.m[0][1], b = src->rot.m[0][2], c = src->rot.m[1][0], d = src->rot.m[1][1];
+    float e = src->rot.m[1][2], f = src->rot.m[2][0], g = src->rot.m[2][1], h = src->rot.m[2][2];
+    float tx = src->pos.x, ty = src->pos.y, tz = src->pos.z;
+    dst->m[0][0] = src->rot.m[0][0];
+    dst->m[0][1] = a;
+    dst->m[0][2] = b;
+    dst->m[0][3] = tx;
+    dst->m[1][0] = c;
+    dst->m[1][1] = d;
+    dst->m[1][2] = e;
+    dst->m[1][3] = ty;
+    dst->m[2][0] = f;
+    dst->m[2][1] = g;
+    dst->m[2][2] = h;
+    dst->m[2][3] = tz;
+}
+
+// fn_8003FF6C: builds the skinning matrices of a model for the bone placements: one per bone, plus (models with
+// skinned meshes) each such mesh's virtual bones blended from up to four bones. The matrices and their normal
+// matrices go to scratch memory B (*mtx, *nrm); 0 if they would not fit.
+extern "C" int fn_8003FF6C(ModelEntry* entry, ModelMesh* meshes, PlaceF* bones, int count, Mtx34** mtx,
+                           Mtx33** nrm) {
+    int total = count;
+    u32 size;
+    u32 nsize;
+    Mtx34* m;
+    Mtx33* n;
+    Mtx34* work;
+    Mtx34* dst;
+    PlaceF* src;
+    PlaceF* mats;
+    ModelMesh* mesh;
+    int base;
+    int i;
+    int j;
+    int k;
+    int l;
+    int num;
+    Mtx34 bm;
+
+    if (((ModelEntryMesh*)entry)->vbones != 0) {
+        mesh = meshes;
+        for (i = 0; i < ((ModelEntryMesh*)entry)->meshCount; i++) {
+            if (mesh->bone < 0) {
+                total = count + (mesh->nWeights + ((total + 15) & ~15));
+            }
+            mesh++;
+        }
+    }
+    size = total * sizeof(Mtx34);
+    if (size > 0x20000) {
+        return 0;
+    }
+    m = (Mtx34*)ScratchBAlloc(size);
+    nsize = total * sizeof(Mtx33);
+    n = (Mtx33*)ScratchBAlloc(nsize);
+    work = (Mtx34*)ScratchAAlloc(0x20000);
+    src = bones;
+    dst = work;
+    for (i = 0; i < count; i++) {
+        PlaceToMtx(src, dst);
+        src++;
+        dst++;
+    }
+    fn_800091D4(work, m, n, count);
+    base = (count + 15) & ~15;
+    lbl_804D4338 += count;
+    if (((ModelEntryMesh*)entry)->vbones != 0) {
+        ScratchAReset();
+        mesh = meshes;
+        mats = (PlaceF*)ScratchAAlloc(0x20000);
+        for (i = 0; i < ((ModelEntryMesh*)entry)->meshCount; i++) {
+            if (mesh->bone < 0) {
+                Mtx34* vm = &m[base];
+                Mtx33* vn = &n[base];
+
+                base = (count + (mesh->nWeights + base) + 15) & ~15;
+                for (j = 0; j < mesh->nBones; j++) {
+                    BoneWorldMatrix(&bm, &mesh->bones[j], mesh->bones[j].pos);
+                    fn_8009FE18(&mats[mesh->bones[j].index], &bones[mesh->bones[j].index], &bm);
+                }
+                if (lbl_804D269C != 0) {
+                    // Retail blends with a paired-single asm block (psq_l / ps_madd over the twelve floats, sums
+                    // started from 0.0f): written as C until that asm form is settled.
+                    for (j = 0; j < mesh->nWeights; j++) {
+                        ModelWeight* w = &mesh->weights[j];
+                        float* d = &mats[mesh->weightBase + j].rot.m[0][0];
+                        float sum[12];
+
+                        for (k = 0; k < 12; k++) {
+                            sum[k] = 0.0f;
+                        }
+                        for (l = 0; l < w->count; l++) {
+                            float* s = &mats[w->bones[l]].rot.m[0][0];
+
+                            for (k = 0; k < 12; k++) {
+                                sum[k] += s[k] * w->weights[l];
+                            }
+                        }
+                        for (k = 0; k < 12; k++) {
+                            d[k] = sum[k];
+                        }
+                    }
+                } else {
+                    for (j = 0; j < mesh->nWeights; j++) {
+                        mats[mesh->weightBase + j] = mats[mesh->weights[j].bones[0]];
+                    }
+                }
+                if (lbl_804D4370 != 0 && mesh->nWeights != 0) {
+                    ScreenPrintf("VBones %d (%d original)\n", mesh->nWeights, count);
+                }
+                num = count + mesh->nWeights;
+                src = mats;
+                work = (Mtx34*)ScratchAAlloc(0x20000);
+                dst = work;
+                for (j = 0; j < num; j++) {
+                    PlaceToMtx(src, dst);
+                    src++;
+                    dst++;
+                }
+                fn_800091D4(work, vm, vn, num);
+                lbl_804D4338 += num;
+            }
+            mesh++;
+        }
+    }
+    DCFlushRangeNoSync(m, size);
+    DCFlushRangeNoSync(n, nsize);
+    GXInvalidateVtxCache();
+    *mtx = m;
+    *nrm = n;
+    return 1;
+}
 // 0x80040600: empty (called from Cube).
 void fn_80040600(void) {}
 
@@ -698,8 +1101,8 @@ void ModelTableInit() {
 
 // Queues the model draw described by the request, adding the "queued" flag.
 void ModelDrawQueue(ModelDraw* d) {
-    fn_80040AE0(d->model, d->anim, d->xf, d->v48, d->v4C, d->flag, d->pos, d->hasSkin != 0 ? d->skin : 0, d->extra,
-                d->flags | 4);
+    fn_80040AE0(d->model, d->anim, &d->params, d->mtx, d->nrm, d->flag, &d->pos, d->hasSkin != 0 ? &d->lights : 0,
+                d->extra, d->flags | 4);
 }
 
 // TODO (not drafted yet, 0xDBC bytes at 0x80040AE0)

@@ -4,6 +4,16 @@
 
 #include <dolphin/gx.h>
 
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+// Unreferenced in the DOL (no pointer to it survives); kept for its pool slot before "MainMenu".
+static const char* sLoadingText = "Loading...";
+const char* lbl_804D3458 = "MainMenu";
+
+void* VAlloc(int size);
+
 struct MenuItem;
 struct MenuOps;
 struct MenuLabel;
@@ -32,6 +42,7 @@ struct MenuItem : MenuItemBase {
     virtual void open();             // 0x28
     virtual void close();            // vtable offset 0x2c
     MenuItem(int a, int b, int c, int d);
+    static void* operator new(unsigned long size) { return VAlloc(size); }
 };
 
 // The menu screen that is currently shown.
@@ -112,8 +123,8 @@ struct MenuPage {
     } pairs[5];       // 0x58
     int pairCount;    // 0x80
     int minFree;      // 0x84
-    int unk88;
-    int unk8c;
+    void (*tick)(float);  // 0x88
+    void (*exit)();       // 0x8c
     void (*onOpen)(int);  // 0x90
     void (*onClose)(int); // 0x94
     int unk98;
@@ -139,6 +150,18 @@ struct MenuLabel : MenuItem {
     int arg0;         // 0x2c
     int arg1;         // 0x30
     int arg2;         // 0x34
+
+    // Same fields as MenuLabelInit (an inline constructor: retail folds the "<missing string>" choice at
+    // fn_802177F4's constant text without pooling the literal there).
+    MenuLabel(int x, int y, int w, int h, u8 k, const char* t, int a, int b, int c) : MenuItem(x, y, w, h) {
+        kind = k;
+        style = 2;
+        scale = 1.0f;
+        text = t ? t : "<missing string>";
+        arg0 = a;
+        arg1 = b;
+        arg2 = c;
+    }
 };
 
 // An item with a list of key hashes.
@@ -173,7 +196,6 @@ extern "C" void fn_800E2300(int v);
 extern "C" void fn_8013E990(float v);
 extern "C" void fn_801EB060(int v);
 void MenuClose();
-extern const char* lbl_804D3458; // "MainMenu"
 extern "C" int fn_800498D0(MenuScreen* screen);
 int ActorPlayAnim(int a, u32 hash, int b);
 extern "C" void fn_80142E88();
@@ -647,14 +669,114 @@ void MenuPageClear(MenuPage* page) {
     }
     page->itemCount = 0;
     page->pairCount = 0;
-    page->unk88 = 0;
-    page->unk8c = 0;
+    page->tick = 0;
+    page->exit = 0;
     page->onOpen = 0;
     page->onClose = 0;
     page->unk98 = 0;
     page->state = 0;
     page->unka8 = 0;
     page->minFree = 0;
+}
+
+void GhostHintUpdate(float dt);
+void GhostShotExit();
+void GhostHintReset();
+void GhostHintShutdown();
+unsigned long AssetFind(unsigned long type, unsigned long name);
+int FxFind(const char* name);
+extern "C" void fn_8021D0B8();
+extern "C" void fn_8021C818();
+extern "C" void fn_8021C13C();
+extern "C" void fn_8021B6E8();
+extern "C" void fn_8021981C();
+extern "C" void fn_8021AA14();
+extern "C" void fn_80219260();
+extern "C" void fn_80218BF8();
+extern "C" void fn_80218650();
+extern "C" void fn_80217C3C();
+extern "C" void fn_802181EC();
+
+// MenuInit: builds the menu pages for the current front-end mode and looks up the menu sounds.
+extern "C" void fn_802177F4() {
+    switch (fn_802A1D04()) {
+    case 4:
+        lbl_804D3434 = -1;
+        lbl_804D3430 = 0;
+        lbl_804D53E0 = 1;
+        break;
+    case 0: {
+        MenuLabel* label;
+
+        fn_8021D0B8();
+        fn_8021C818();
+        fn_8021C13C();
+        fn_8021B6E8();
+        fn_8021981C();
+        fn_8021AA14();
+        fn_80219260();
+        fn_80218BF8();
+        fn_80218650();
+        label = new MenuLabel(0, 0x19A, 0x280, 0x1C2, 0x15, "", 0, 0, 0);
+        label->flags &= ~1;
+        label->flags |= 2;
+        MenuPageAdd(&lbl_8049E9A8, label, -1);
+        lbl_8049E9A8.tick = GhostHintUpdate;
+        lbl_8049E9A8.exit = GhostShotExit;
+        lbl_8049E9A8.onOpen = (void (*)(int))GhostHintReset;
+        lbl_8049E9A8.onClose = (void (*)(int))GhostHintShutdown;
+        lbl_8049E9A8.unk98 = 0;
+        lbl_8049E9A8.unkb0 = 0;
+        fn_802181EC();
+        lbl_804D3430 = 1;
+        lbl_804D345C = -1;
+        lbl_804D343C = AssetFind(0xF2E2BEB8, 0x17C7B021);
+        fn_8000F874(lbl_804D343C);
+        lbl_804D53E0 = 2;
+        break;
+    }
+    case 1:
+    case 2:
+    case 3:
+        fn_8021D0B8();
+        fn_8021C818();
+        fn_8021C13C();
+        fn_8021B6E8();
+        fn_8021981C();
+        fn_8021AA14();
+        fn_80217C3C();
+        lbl_804D3430 = 1;
+        lbl_804D345C = -1;
+        lbl_804D343C = AssetFind(0xF2E2BEB8, 0x17C7B021);
+        fn_8000F874(lbl_804D343C);
+        lbl_804D53E0 = 4;
+        break;
+    case 6:
+    case 7:
+    case 8:
+        fn_8021D0B8();
+        fn_8021C818();
+        fn_8021C13C();
+        fn_8021B6E8();
+        fn_8021981C();
+        fn_8021AA14();
+        fn_80217C3C();
+        lbl_804D3430 = 1;
+        lbl_804D345C = -1;
+        lbl_804D343C = AssetFind(0xF2E2BEB8, 0x17C7B021);
+        fn_8000F874(lbl_804D343C);
+        lbl_804D53E0 = 3;
+        break;
+    default:
+        lbl_804D53E0 = 0;
+        break;
+    }
+    lbl_804D3440 = FxFind("fadein");
+    lbl_804D3444 = FxFind("back");
+    lbl_804D3448 = FxFind("select");
+    lbl_804D344C = FxFind("Toggle");
+    lbl_804D3450 = FxFind("Slider");
+    lbl_804D3454 = FxFind("navigate");
 }
 
 // MenuKeyListAdd: add the hash of a key name to the list.
@@ -1245,10 +1367,12 @@ void MenuConfirmPageInit(MenuPage* page) {
         text = (const char*)StrFindKeySkip(0xE7D3A1E6);
         title->text = text ? text : "<missing string>";
     }
-    page->okButton->onPress = (void (*)(int))MenuPageClose;
-    page->okButton->arg = (int)page;
-    page->cancelButton->onPress = (void (*)(int))MenuReturnToMain;
-    page->cancelButton->arg = (int)page;
+    MenuButtonC* ok = page->okButton;
+    ok->onPress = (void (*)(int))MenuPageClose;
+    ok->arg = (int)page;
+    MenuButtonC* cancel = page->cancelButton;
+    cancel->onPress = (void (*)(int))MenuReturnToMain;
+    cancel->arg = (int)page;
 }
 
 // MenuClose: leave the menu (state 4: resume the game, otherwise start the fade-in).
