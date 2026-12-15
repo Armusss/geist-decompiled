@@ -150,11 +150,18 @@ extern "C" void fn_8000706C(int mask, int set) {
     }
 }
 
+// FileFlushBuffer / fn_800070C0 / fn_800070E0 / fn_80007118: byte-swap helpers, hand-written assembly in retail.
+// CW's __lwbrx/__lhbrx built-ins were tried first (AGENTS rule): C never gives retail's 16-byte frame with the
+// parameter spills (and `and. r4,r4,r4` / subfc. are not compiler output). The prologue is spelled out because
+// retail puts the cmplwi between the stwu and the spills, which `fralloc` does not emit.
+
 // FileFlushBuffer: byte-swaps every 32-bit word of a buffer in place (little-endian data).
-// Hand-written assembly in retail: loops with subfc. and lwbrx, params spilled by the frame prologue.
 extern "C" asm void FileFlushBuffer(void* buf, int bytes) {
-    fralloc
+    nofralloc
+    stwu r1, -16(r1)
     cmplwi r3, 0
+    stw r3, 8(r1)
+    stw r4, 12(r1)
     beq done
     and. r4, r4, r4
     beq done
@@ -163,28 +170,33 @@ loop:
     subfc. r4, r5, r4
     lwbrx r0, r4, r3
     stwx r0, r4, r3
-    bne+ loop
+    bne- loop
 done:
-    frfree
+    addi r1, r1, 16
     blr
 }
 
-// ByteSwap32: byte-swaps one 32-bit word in place (hand-written assembly).
+// ByteSwap32: byte-swaps one 32-bit word in place.
 extern "C" asm void fn_800070C0(void* p) {
-    fralloc
+    nofralloc
+    stwu r1, -16(r1)
     cmplwi r3, 0
+    stw r3, 8(r1)
     beq done
     lwbrx r0, r0, r3
     stwx r0, r0, r3
 done:
-    frfree
+    addi r1, r1, 16
     blr
 }
 
-// ByteSwap16Array: byte-swaps every 16-bit word of a buffer in place (hand-written assembly).
+// ByteSwap16Array: byte-swaps every 16-bit word of a buffer in place.
 extern "C" asm void fn_800070E0(void* buf, int bytes) {
-    fralloc
+    nofralloc
+    stwu r1, -16(r1)
     cmplwi r3, 0
+    stw r3, 8(r1)
+    stw r4, 12(r1)
     beq done
     and. r4, r4, r4
     beq done
@@ -193,21 +205,23 @@ loop:
     subfc. r4, r5, r4
     lhbrx r0, r4, r3
     sthx r0, r4, r3
-    bne+ loop
+    bne- loop
 done:
-    frfree
+    addi r1, r1, 16
     blr
 }
 
-// ByteSwap16: byte-swaps one 16-bit word in place (hand-written assembly).
+// ByteSwap16: byte-swaps one 16-bit word in place.
 extern "C" asm void fn_80007118(void* p) {
-    fralloc
+    nofralloc
+    stwu r1, -16(r1)
     cmplwi r3, 0
+    stw r3, 8(r1)
     beq done
     lhbrx r0, r0, r3
     sthx r0, r0, r3
 done:
-    frfree
+    addi r1, r1, 16
     blr
 }
 

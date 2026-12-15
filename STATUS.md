@@ -81,7 +81,8 @@ Asm and code authenticity:
   VecNormalizeLen0 (len=0 in the zero branch, len kept in a register), same condition.
 - Asm only for hardware operations: an asm normalize in HermitSpitAmmoFire was rejected (opus-full-B9, 2026-11-15).
   Cube's four byte-swap functions are hand-written asm in retail (lwbrx/lhbrx), kept as asm pending Lead/user review
-  (2026-11-02).
+  (2026-11-02). 2026-12-14 p30: __lwbrx/__lhbrx built-ins tried first, C cannot give the 16-byte spill frame; the
+  asm now spells the prologue out (cmplwi between stwu and the spills, `bne-`) and all four match.
 - asm_guard (merge script): asm/vecnorm only in Matching units; no `lbl+offset`, no `&lbl_X[N]`, no lbl_ names
   missing from symbols.txt (2026-11-22/25).
 - No fake patterns: fake `.sdata2` float externs became literals (~600), `lbl+offset` string tricks became real
@@ -962,6 +963,10 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - dolphin/dsp/dsp_debug.c (dolsdk2004, unchanged): __DSP_debug_printf 1/1 (__DSPGetCurrentTask dead-stripped).
 - dolphin/dvd/dvdFatal.c (dolsdk2004, unchanged, -char signed like the other dvd units): __DVDPrintFatalMessage 1/1,
   .sbss FatalFunc (lbl_804D5A10 renamed FatalFunc); the message tables/ShowMessage are dead-stripped.
+- Cube byte-swaps (AGENTS asm rule): FileFlushBuffer 4 -> 0, fn_800070C0 2 -> 0, fn_800070E0 4 -> 0, fn_80007118 2 -> 0.
+  Built-ins (`*(u32*)p = __lwbrx(p, 0)`, `__stwbrx`, a loop form) compile to frameless leaf code (cmplwi/beqlr/lwbrx/stw);
+  a C body with an inline `asm {}` block is frameless too; only `&p` gives the spill frame (wrong meaning). Kept as
+  asm with an explicit nofralloc prologue (fralloc emits the spills before the cmplwi) and `bne-` (retail's y bit).
 
 ## 6. Archive
 
