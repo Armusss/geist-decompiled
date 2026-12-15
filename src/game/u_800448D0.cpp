@@ -21,7 +21,7 @@ void GfxSetVtxDesc(int desc);
 void GfxSetMaterial(void* material);
 void GfxSetCullMode(int mode);
 
-extern int gGfxPrimCount; // 0x804D4004
+extern int lbl_804D4004; // gGfxPrimCount
 
 enum {
     MESH_TRIANGLE,
@@ -198,21 +198,21 @@ void MeshDrawPrim(MeshPrim* prim, MeshVertex* verts) {
 
     switch (prim->type) {
     case MESH_TRIANGLE:
-        gGfxPrimCount++;
+        lbl_804D4004++;
         GXBegin(GX_TRIANGLES, GX_VTXFMT2, 3);
         for (i = 0; i < 3; i++) {
             MeshEmitVertex(&verts[prim->idx[i]]);
         }
         break;
     case MESH_STRIP:
-        gGfxPrimCount += prim->range.count - 2;
+        lbl_804D4004 += prim->range.count - 2;
         GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT2, prim->range.count);
         for (i = 0; i < prim->range.count; i++) {
             MeshEmitVertex(&verts[prim->range.start + i]);
         }
         break;
     case MESH_FAN:
-        gGfxPrimCount += prim->range.count - 2;
+        lbl_804D4004 += prim->range.count - 2;
         GXBegin(GX_TRIANGLEFAN, GX_VTXFMT2, prim->range.count);
         for (i = 0; i < prim->range.count; i++) {
             MeshEmitVertex(&verts[prim->range.start + i]);

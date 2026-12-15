@@ -171,12 +171,12 @@ void fn_8008F378(int h);
 void fn_8008F4EC(int h, int n);
 void fn_8008F230(float f, int h, int a, int b);
 }
-extern float gCordRise;     // 0x804D3590
-extern float gCordRiseDiv;  // 0x804D3594
-extern float gCordFall;     // 0x804D3598
-extern float gCordFallDiv;  // 0x804D359C
-extern float sCordRiseRate; // 0x804D54C8
-extern float sCordFallRate; // 0x804D54CC
+extern float lbl_804D3590;     // gCordRise
+extern float lbl_804D3594;  // gCordRiseDiv
+extern float lbl_804D3598;     // gCordFall
+extern float lbl_804D359C;  // gCordFallDiv
+extern float lbl_804D54C8; // sCordRiseRate
+extern float lbl_804D54CC; // sCordFallRate
 extern u32 gCordAnimHash[]; // 0x803BE9E0
 extern void ActorPlayAnim(int h, u32 hash, int h2);
 extern int TextureLoad(short* id, int n);
@@ -213,18 +213,18 @@ int fn_80212730(int h);
 void fn_800CDD10(void);
 }
 extern int GetPlayerHandle(void);
-extern float sCordLandSpeed; // 0x804D35A0
+extern float lbl_804D35A0; // sCordLandSpeed
 extern void fn_8007EF48(int a, int b, const char* s, int c, int d, int e, int f, int g, int h, int i);
 
-extern int sCordBone;      // 0x804D35A4
-extern int sCordHash;      // 0x804D35A8
-extern int sCordFxHurt;    // 0x804D35AC
-extern int sCordFxMad;     // 0x804D35B0
-extern int sCordFxRecover; // 0x804D35B4
-extern int sCordHash2;     // 0x804D35B8
-extern int sCordFxBeep;    // 0x804D35BC
-extern int sCordFxPower;   // 0x804D35C0
-extern int sCordFxMelee;   // 0x804D35C4
+extern int lbl_804D35A4;      // sCordBone
+extern int lbl_804D35A8;      // sCordHash
+extern int lbl_804D35AC;    // sCordFxHurt
+extern int lbl_804D35B0;     // sCordFxMad
+extern int lbl_804D35B4; // sCordFxRecover
+extern int lbl_804D35B8;     // sCordHash2
+extern int lbl_804D35BC;    // sCordFxBeep
+extern int lbl_804D35C0;   // sCordFxPower
+extern int lbl_804D35C4;   // sCordFxMelee
 
 // Stream take: advances the stream block and returns the old pointer.
 inline void* StreamTake(ActorMsg* m, int n) {
@@ -391,12 +391,12 @@ int CordUpdate(void* aArg) {
         int anim = ModelAnimate(a->model, 0, 0);
         int bone = fn_8003A1F0(a->model, (int)a->pose, anim);
         if (b->fx != 0) {
-            fn_8015A4AC(0.0f, 0.0f, b->fx, bone + sCordBone * 0x30, 0, 0, 0);
+            fn_8015A4AC(0.0f, 0.0f, b->fx, bone + lbl_804D35A4 * 0x30, 0, 0, 0);
         }
         if (b->sound != -1) {
             u32 v[4] = {gCordVec1[0], gCordVec1[1], gCordVec1[2], gCordVec1[3]};
             int flags = 0x180;
-            fn_800277B0(b->sound, bone + sCordBone * 0x30 + 0x24, v, &flags);
+            fn_800277B0(b->sound, bone + lbl_804D35A4 * 0x30 + 0x24, v, &flags);
         }
     }
     return 1;
@@ -442,17 +442,17 @@ void CordCreate(int unused, Actor* a) {
         b->unk18 = 0.0f;
         b->fx = 0;
         b->sound = -1;
-        sCordHash = AssetFind(0xF2E2BEB8, 0x49BB30EF);
-        sCordHash2 = AssetFind(0xF1754BF2, 0xD9404234);
-        sCordFxHurt = FxFind("cord_hurt");
-        sCordFxMad = FxFind("cord_mad");
-        sCordFxRecover = FxFind("cord_recover");
-        sCordFxBeep = FxFind("Cord_Grenade_Beep");
-        sCordFxPower = FxFind("Cord_Grenade_PowerUp");
-        sCordFxMelee = FxFind("Cord_Melee_Attack");
-        sCordBone = AssetFind(0xF1754BF2, 0x3B5A8CE4);
-        sCordBone = ModelFindBone(a->model, sCordBone);
-        id[0] = (short)sCordHash;
+        lbl_804D35A8 = AssetFind(0xF2E2BEB8, 0x49BB30EF);
+        lbl_804D35B8 = AssetFind(0xF1754BF2, 0xD9404234);
+        lbl_804D35AC = FxFind("cord_hurt");
+        lbl_804D35B0 = FxFind("cord_mad");
+        lbl_804D35B4 = FxFind("cord_recover");
+        lbl_804D35BC = FxFind("Cord_Grenade_Beep");
+        lbl_804D35C0 = FxFind("Cord_Grenade_PowerUp");
+        lbl_804D35C4 = FxFind("Cord_Melee_Attack");
+        lbl_804D35A4 = AssetFind(0xF1754BF2, 0x3B5A8CE4);
+        lbl_804D35A4 = ModelFindBone(a->model, lbl_804D35A4);
+        id[0] = (short)lbl_804D35A8;
         TextureLoad(id, 2);
         fn_80090634(a->unkD4, 0, 0, 0);
         return;
@@ -511,16 +511,16 @@ int CordHandlerAttack(int msg, void* aArg) {
     b = a->beh;
     switch (msg) {
     case 0x26772E:
-        fn_8016F120(sCordFxMad, (char*)a + 0x24);
+        fn_8016F120(lbl_804D35B0, (char*)a + 0x24);
         break;
     case 0x216D8D: {
         u32 v[4] = {gCordVec0[0], gCordVec0[1], gCordVec0[2], gCordVec0[3]};
         int anim = ModelAnimate(a->model, 0, 0);
         int bone = fn_8003A1F0(a->model, (int)a->pose, anim);
         b->fx = fn_8015A570(3.0f, 16.0f, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, -1);
-        b->sound = fn_80027A58(1, bone + sCordBone * 0x30 + 0x24, v, 0x180, 9);
-        fn_8016F120(sCordFxBeep, (char*)a + 0x24);
-        fn_8016F120(sCordFxPower, (char*)a + 0x24);
+        b->sound = fn_80027A58(1, bone + lbl_804D35A4 * 0x30 + 0x24, v, 0x180, 9);
+        fn_8016F120(lbl_804D35BC, (char*)a + 0x24);
+        fn_8016F120(lbl_804D35C0, (char*)a + 0x24);
         break;
     }
     case -0x7D6246D:
@@ -563,7 +563,7 @@ int CordHandlerAttack(int msg, void* aArg) {
         PosQuery q;
         float v[3];
         float big;
-        q.hash = sCordHash2;
+        q.hash = lbl_804D35B8;
         SendMsg(a->handle, 0x411, &q);
         big = 500.0f;
         v[0] = (float)q.pos[0];
@@ -867,7 +867,7 @@ int CordUpdateIdle(Actor* a) {
         if (HasCondition(a->flags, 0x30) == 0) {
             if (HasCondition(a->flags, 4) != 0) {
                 ConditionSetBit(a->flags, 4, 0);
-                if (a != 0 && a->unkF8 >= sCordLandSpeed) {
+                if (a != 0 && a->unkF8 >= lbl_804D35A0) {
                     int anim = fn_800A1BC8(a->info->unk14, a->info->unk1C, 0xC5936568, 0, 0);
                     if (fn_8008E7D0() != 0) {
                         ConditionSetBit(a->flags, 0x1C, 0);
@@ -993,7 +993,7 @@ int CordEnterRecoverB(Actor* a) {
     b->prevInput = 0;
     ConditionSetBit(a->flags, 0, 1);
     CordPlayAnim(a, 0);
-    fn_8016F120(sCordFxMad, (char*)a + 0x24);
+    fn_8016F120(lbl_804D35B0, (char*)a + 0x24);
     return 1;
 }
 
@@ -1005,7 +1005,7 @@ int CordEnterRecoverA(Actor* a) {
     b->prevInput = 0;
     ConditionSetBit(a->flags, 0, 1);
     CordPlayAnim(a, 0);
-    fn_8016F120(sCordFxRecover, (char*)a + 0x24);
+    fn_8016F120(lbl_804D35B4, (char*)a + 0x24);
     return 1;
 }
 
@@ -1051,7 +1051,7 @@ int CordEnterHurt(Actor* a) {
     ConditionSetBit(a->flags, 4, 0);
     ConditionSetBit(a->flags, 0, 1);
     CordPlayAnim(a, 0);
-    fn_8016F120(sCordFxHurt, (char*)a + 0x24);
+    fn_8016F120(lbl_804D35AC, (char*)a + 0x24);
     return 1;
 }
 
@@ -1087,7 +1087,7 @@ int CordEnterMelee(Actor* a) {
     ConditionSetBit(a->flags, 4, 0);
     ConditionSetBit(a->flags, 0, 1);
     CordPlayAnim(a, 0);
-    fn_8016F120(sCordFxMelee, (char*)a + 0x24);
+    fn_8016F120(lbl_804D35C4, (char*)a + 0x24);
     return 1;
 }
 
@@ -1293,9 +1293,9 @@ void CordAdvance(Actor* a) {
     if (a->pose == 0) {
         return;
     }
-    if (fn_8008EA9C(a->unkD4, 1) != 1 || (double)gCordRise <= (double)b->unk18) {
+    if (fn_8008EA9C(a->unkD4, 1) != 1 || (double)lbl_804D3590 <= (double)b->unk18) {
         if (fn_8008EA9C(a->unkD4, 1) == 2) {
-            b->unk18 = 0.001 * a->dt * -sCordRiseRate + b->unk18;
+            b->unk18 = 0.001 * a->dt * -lbl_804D54C8 + b->unk18;
             if (b->unk18 > 0.0f) {
                 fn_8008F4F0(b->unk18, a->unkD4, 1);
             } else {
@@ -1304,14 +1304,14 @@ void CordAdvance(Actor* a) {
             }
         }
     } else {
-        b->unk18 = 0.001 * a->dt * sCordRiseRate + b->unk18;
-        b->unk18 = (b->unk18 < gCordRise) ? b->unk18 : gCordRise;
+        b->unk18 = 0.001 * a->dt * lbl_804D54C8 + b->unk18;
+        b->unk18 = (b->unk18 < lbl_804D3590) ? b->unk18 : lbl_804D3590;
         fn_8008F4F0(b->unk18, a->unkD4, 1);
     }
     a->unkF8 = 0.001 * a->dt + a->unkF8;
-    if (fn_8008EA9C(a->unkD4, 2) != 1 || (double)gCordFall <= (double)a->unkF4) {
+    if (fn_8008EA9C(a->unkD4, 2) != 1 || (double)lbl_804D3598 <= (double)a->unkF4) {
         if (fn_8008EA9C(a->unkD4, 2) == 2) {
-            a->unkF4 = 0.001 * a->dt * -sCordFallRate + a->unkF4;
+            a->unkF4 = 0.001 * a->dt * -lbl_804D54CC + a->unkF4;
             if (a->unkF4 > 0.0f) {
                 fn_8008F4F0(a->unkF4, a->unkD4, 2);
             } else {
@@ -1320,8 +1320,8 @@ void CordAdvance(Actor* a) {
             }
         }
     } else {
-        a->unkF4 = 0.001 * a->dt * sCordFallRate + a->unkF4;
-        a->unkF4 = (a->unkF4 < gCordFall) ? a->unkF4 : gCordFall;
+        a->unkF4 = 0.001 * a->dt * lbl_804D54CC + a->unkF4;
+        a->unkF4 = (a->unkF4 < lbl_804D3598) ? a->unkF4 : lbl_804D3598;
         fn_8008F4F0(a->unkF4, a->unkD4, 2);
     }
     {
@@ -1620,6 +1620,6 @@ void CordPlayAnim(Actor* a, int variant) {
 
 // 0x8024CA7C: derive the two ramp rates.
 void CordInitRates(void) {
-    sCordRiseRate = gCordRise / gCordRiseDiv;
-    sCordFallRate = gCordFall / gCordFallDiv;
+    lbl_804D54C8 = lbl_804D3590 / lbl_804D3594;
+    lbl_804D54CC = lbl_804D3598 / lbl_804D359C;
 }

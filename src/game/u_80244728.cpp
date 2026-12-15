@@ -225,15 +225,15 @@ extern int GrenadeSpawn(float f, int owner, Vec3* pos, Vec3* vel, int n);
 extern int GrenadeTrue(void);
 extern "C" int fn_80247EB0(void* p);
 
-extern int sFoeBone;        // 0x804D3568
-extern int sFoeHeadBone;    // 0x804D356C
-extern float gFoeStunTimer; // 0x804D54B8
-extern float gFoeStunInit;  // 0x804D9B18 (placeholder constant)
-extern float gFoeA;         // 0x804D3570
-extern float gFoeB;         // 0x804D3574
-extern float gFoeC;         // 0x804D3578
-extern float gFoeD;         // 0x804D357C
-extern float gFoeE;         // 0x804D3580
+extern int lbl_804D3568;        // sFoeBone
+extern int lbl_804D356C;    // sFoeHeadBone
+extern float lbl_804D54B8; // gFoeStunTimer
+extern float lbl_804D9B18;  // gFoeStunInit: (placeholder constant)
+extern float lbl_804D3570;         // gFoeA
+extern float lbl_804D3574;         // gFoeB
+extern float lbl_804D3578;         // gFoeC
+extern float lbl_804D357C;         // gFoeD
+extern float lbl_804D3580;         // gFoeE
 
 int FoeSaveHit(Actor* a, Msg* m);
 u32 FoeNextState(void* a);
@@ -278,10 +278,10 @@ int FoeMsg(int msg, void* p) {
             return 0;
         }
         case -0x7CD20AF6:
-            if (sFoeBone == -1) {
-                sFoeBone = AssetFind(0xF1754BF2, 0x21C5E0);
+            if (lbl_804D3568 == -1) {
+                lbl_804D3568 = AssetFind(0xF1754BF2, 0x21C5E0);
             }
-            m->arg0C = sFoeBone;
+            m->arg0C = lbl_804D3568;
             return 1;
         case 0x63F94A69: {
             Target* t = (Target*)FollowGetTargetObj(a->flags);
@@ -511,7 +511,7 @@ int FoeQuery(Actor* a, Msg* m) {
 // 0x80245288: 0xC14 event (stun overlay and flag messages).
 int FoeStunDraw(Actor* a, Msg* m) {
     FoeBeh* b = a->beh;
-    float init = gFoeStunInit;
+    float init = lbl_804D9B18;
     int key = m->arg0C;
     if (key == 0x7603EBEB) {
         b->link = m->key;
@@ -554,7 +554,7 @@ int FoeStunDraw(Actor* a, Msg* m) {
         }
     } else if (key == 0x7BDA2B92) {
         a->flags4C &= ~8;
-        *(float*)&gFoeStunTimer = init;
+        *(float*)&lbl_804D54B8 = init;
         return 1;
     }
     return 0;
@@ -591,7 +591,7 @@ int FoeSaveHit(Actor* a, Msg* m) {
             }
             *(float*)&m->arg0C = lim;
         }
-        a->health = -(*(float*)&m->arg0C * gFoeE - a->health);
+        a->health = -(*(float*)&m->arg0C * lbl_804D3580 - a->health);
         {
             int hp = (int)a->health;
             int max = a->info->maxHealth;
@@ -630,7 +630,7 @@ int FoeSaveHit(Actor* a, Msg* m) {
         fn_80230504(a->unk5F0, m);
         return 1;
     }
-    if (b->hp <= 0.0f || sFoeHeadBone == ModelBoneName(a->model, m->arg44)) {
+    if (b->hp <= 0.0f || lbl_804D356C == ModelBoneName(a->model, m->arg44)) {
         m->arg58 = 1;
         return 1;
     }
@@ -646,11 +646,11 @@ int FoeSaveHit(Actor* a, Msg* m) {
         } while (i < 10);
         if (i < 10) {
             b->hp = -(0.34f * b->maxHp - b->hp);
-            a->health = -(*(float*)&m->arg0C * gFoeC - a->health);
+            a->health = -(*(float*)&m->arg0C * lbl_804D3578 - a->health);
             ConditionSetBit(a->flags, 4, 1);
             ActorPlayAnim(a->handle, 0x47DCD34, m->arg08);
         } else {
-            a->health = -(*(float*)&m->arg0C * gFoeB - a->health);
+            a->health = -(*(float*)&m->arg0C * lbl_804D3574 - a->health);
             ActorPlayAnim(a->handle, 0x47DCD34, m->arg08);
         }
         if (b->hp > 0.0f) {
@@ -661,7 +661,7 @@ int FoeSaveHit(Actor* a, Msg* m) {
         return 1;
     }
     if (b->link == -1 && b->unk30 == 1) {
-        b->unk20 = b->unk20 + gFoeD;
+        b->unk20 = b->unk20 + lbl_804D357C;
     }
     {
         int i = 0;
@@ -674,11 +674,11 @@ int FoeSaveHit(Actor* a, Msg* m) {
             bone++;
         } while (i < 10);
         if (i < 10) {
-            a->health = -(*(float*)&m->arg0C * gFoeC - a->health);
+            a->health = -(*(float*)&m->arg0C * lbl_804D3578 - a->health);
             ConditionSetBit(a->flags, 4, 1);
             ActorPlayAnim(a->handle, 0x47DCD34, m->arg08);
         } else {
-            a->health = -(*(float*)&m->arg0C * gFoeB - a->health);
+            a->health = -(*(float*)&m->arg0C * lbl_804D3574 - a->health);
             ActorPlayAnim(a->handle, 0x47DCD34, m->arg08);
         }
     }
@@ -693,7 +693,7 @@ int FoeSaveHit(Actor* a, Msg* m) {
         if (a->unk220 != 0) {
             return 1;
         }
-        if (1.0f - gFoeA <= b->unk20) {
+        if (1.0f - lbl_804D3570 <= b->unk20) {
             return 1;
         }
         if (b->link != -1) {
@@ -732,10 +732,10 @@ int FoeUpdate(Actor* a) {
         b->stunTimer = b->stunTimer + a->dt;
     }
     if (HasCondition(a->flags, 9) == 0 && HasCondition(a->flags, 10) == 0 && HasCondition(a->flags, 0xB) == 0) {
-        if (0.0f != gFoeStunTimer) {
-            gFoeStunTimer = gFoeStunTimer - a->dt;
-            if (gFoeStunTimer < 0.0f) {
-                gFoeStunTimer = 0.0f;
+        if (0.0f != lbl_804D54B8) {
+            lbl_804D54B8 = lbl_804D54B8 - a->dt;
+            if (lbl_804D54B8 < 0.0f) {
+                lbl_804D54B8 = 0.0f;
                 a->flags4C |= 8;
             }
         }
@@ -804,11 +804,11 @@ void FoeCreate(Actor* a) {
         b->bones[7] = AssetFind(0xF1754BF2, 0x101844CC);
         b->bones[8] = AssetFind(0xF1754BF2, 0x48874F6E);
         b->bones[9] = AssetFind(0xF1754BF2, 0x4A53FC1);
-        sFoeHeadBone = AssetFind(0xF1754BF2, 0x645E8EAC);
+        lbl_804D356C = AssetFind(0xF1754BF2, 0x645E8EAC);
         ConditionUpdateBit(a->flags, 6, 1);
         ConditionUpdateBit(a->flags, 0x1C, 1);
         gFoeStates[b->state].enter(a);
-        sFoeBone = AssetFind(0xF1754BF2, 0x21C5E0);
+        lbl_804D3568 = AssetFind(0xF1754BF2, 0x21C5E0);
     }
 }
 
@@ -1197,7 +1197,7 @@ int FoeUpdateChase(Actor* a) {
                 fn_8008EA9C(a->unkD4, 1) == 0) {
                 wantBurst = 1;
             }
-            if (fn_80162940(a->sm, 1) != 0 && fn_80162940(a->sm, 4) != 0 && b->unk20 < 1.0f - gFoeA &&
+            if (fn_80162940(a->sm, 1) != 0 && fn_80162940(a->sm, 4) != 0 && b->unk20 < 1.0f - lbl_804D3570 &&
                 fn_8008EA9C(a->unkD4, 1) == 0) {
                 wantMelee = 1;
             }
@@ -1217,7 +1217,7 @@ int FoeUpdateChase(Actor* a) {
                         canShoot = 0;
                     }
                 } else if (b->timerA <= 0.0f) {
-                    if (wantBurst && (float)rand() / 32767.0f < gFoeA + b->unk20) {
+                    if (wantBurst && (float)rand() / 32767.0f < lbl_804D3570 + b->unk20) {
                         fn_80162610(a, a->sm, 2);
                         b->timerA = 500.0f * ((float)rand() / 32767.0f) + 1000.0f;
                         b->unk20 = 0.0f;
@@ -1230,7 +1230,7 @@ int FoeUpdateChase(Actor* a) {
             } else if (fn_800A8CDC(0.8f, a, FollowGetTargetObj(a->flags)) == 0) {
                 canShoot = 0;
             } else if (b->timerA <= 0.0f) {
-                if (wantBurst && (float)rand() / 32767.0f < gFoeA + b->unk20) {
+                if (wantBurst && (float)rand() / 32767.0f < lbl_804D3570 + b->unk20) {
                     fn_80162610(a, a->sm, 2);
                     b->timerA = 1500.0f * ((float)rand() / 32767.0f) + 1500.0f;
                     b->unk20 = 0.0f;
@@ -1243,7 +1243,7 @@ int FoeUpdateChase(Actor* a) {
         } else if (fn_800A8CDC(0.8f, a, FollowGetTargetObj(a->flags)) == 0) {
             canShoot = 0;
         } else if (b->timerA <= 0.0f) {
-            if (wantBurst && b->timerA < 0.0f && (float)rand() / 32767.0f < gFoeA + b->unk20) {
+            if (wantBurst && b->timerA < 0.0f && (float)rand() / 32767.0f < lbl_804D3570 + b->unk20) {
                 fn_80162610(a, a->sm, 2);
                 b->timerA = 1000.0f * ((float)rand() / 32767.0f) + 3000.0f;
                 b->unk20 = 0.0f;

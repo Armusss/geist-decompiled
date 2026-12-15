@@ -98,16 +98,16 @@ typedef struct ObjState {
     int unkC;
 } ObjState;
 
-extern int gObjCount;           // 0x804D5374
-extern int gObjState;           // 0x804D5378
-extern float gObjTime;          // 0x804D537C
+extern int lbl_804D5374;           // gObjCount
+extern int lbl_804D5378;           // gObjState
+extern float lbl_804D537C;          // gObjTime
 extern int gObjCursor;          // 0x804D5384
-extern int gObjButtonUp;        // 0x804D5388
-extern int gObjButtonDown;      // 0x804D538C
-extern float gObjLo;            // 0x804D3380
-extern float gObjHi;            // 0x804D3384
-extern ObjEntry gObjEntries[];  // 0x8049D6C0
-extern ObjState gObjStates[];   // 0x803BA090
+extern int lbl_804D5388;        // gObjButtonUp
+extern int lbl_804D538C;      // gObjButtonDown
+extern float lbl_804D3380;            // gObjLo
+extern float lbl_804D3384;            // gObjHi
+extern ObjEntry lbl_8049D6C0[];  // gObjEntries
+extern ObjState lbl_803BA090[];   // gObjStates
 
 void fn_80202534(void);
 void fn_80202728(void);
@@ -115,11 +115,11 @@ int fn_80200670(int arg);
 void fn_80201DC0(int index);
 int SendMsg(int to, int msg, void* data);
 void FxStart(int fx, int a, int b);
-extern int gObjFxEnabled;       // 0x804D3390
-extern int gObjFxActive;        // 0x804D5348
-extern int gObjFxCount;         // 0x804D5344
-extern ObjFxRecord gObjFxRecords[];   // 0x8049D2C0
-extern int gObjTexture;         // 0x804D5330
+extern int lbl_804D3390;       // gObjFxEnabled
+extern int lbl_804D5348;        // gObjFxActive
+extern int lbl_804D5344;         // gObjFxCount
+extern ObjFxRecord lbl_8049D2C0[];   // gObjFxRecords
+extern int lbl_804D5330;         // gObjTexture
 
 extern u32 lbl_804D52E8;        // bit per map: available
 extern int lbl_804D3378[2];     // -1 when the map screen is disabled
@@ -280,15 +280,15 @@ void fn_80200650(void) {
 
 // 0x80201014 advances the per-entry timers; returns 3 when every entry is ready, else the current state.
 int ObjMenuAdvance(float dt) {
-    float t = gObjTime;
-    int n = gObjCount;
-    ObjEntry* e = gObjEntries;
+    float t = lbl_804D537C;
+    int n = lbl_804D5374;
+    ObjEntry* e = lbl_8049D6C0;
     int ok = 1;
     int i;
     float limit;
     for (i = 0; i < n; i++) {
         if (i != 0) {
-            limit = (float)i * ((gObjHi - gObjLo) / (float)n - 1.0f);
+            limit = (float)i * ((lbl_804D3384 - lbl_804D3380) / (float)n - 1.0f);
         } else {
             limit = 0.0f;
         }
@@ -303,69 +303,69 @@ int ObjMenuAdvance(float dt) {
         }
         e++;
     }
-    return ok ? 3 : gObjState;
+    return ok ? 3 : lbl_804D5378;
 }
 
 // 0x802010F8 resets the menu clock and clears every entry's flag.
 int ObjMenuClearFlags(void) {
     int i;
-    gObjTime = 0.0f;
-    for (i = 0; i < gObjCount; i++) {
-        gObjEntries[i].flag = 0;
+    lbl_804D537C = 0.0f;
+    for (i = 0; i < lbl_804D5374; i++) {
+        lbl_8049D6C0[i].flag = 0;
     }
     return 1;
 }
 
 // 0x802011A4 resets the menu clock.
 int ObjMenuResetClock(void) {
-    gObjTime = 0.0f;
+    lbl_804D537C = 0.0f;
     return 1;
 }
 
 // 0x802011B4 sets every entry's timer to the base delay and resets the clock.
 int ObjMenuSetTimers(void) {
     int i;
-    for (i = 0; i < gObjCount; i++) {
-        gObjEntries[i].timer = gObjLo;
+    for (i = 0; i < lbl_804D5374; i++) {
+        lbl_8049D6C0[i].timer = lbl_804D3380;
     }
-    gObjTime = 0.0f;
+    lbl_804D537C = 0.0f;
     return 1;
 }
 
 // 0x80201260 runs the objectives state machine for one frame.
 void fn_80201260(float dt, int arg, int closing) {   // ObjMenuUpdate; called from other units
     int next;
-    gObjTime = gObjTime + dt;
-    if (gObjState == 0 && gObjStates[1].enter() != 0) {
-        gObjState = 1;
+    lbl_804D537C = lbl_804D537C + dt;
+    if (lbl_804D5378 == 0 && lbl_803BA090[1].enter() != 0) {
+        lbl_804D5378 = 1;
     }
-    if (gObjState != 1 && closing != 0) {
-        if (gObjStates[gObjState].exit != 0) {
-            gObjStates[gObjState].exit();
+    if (lbl_804D5378 != 1 && closing != 0) {
+        if (lbl_803BA090[lbl_804D5378].exit != 0) {
+            lbl_803BA090[lbl_804D5378].exit();
         }
-        if (gObjStates[1].enter != 0) {
-            gObjStates[1].enter();
+        if (lbl_803BA090[1].enter != 0) {
+            lbl_803BA090[1].enter();
         }
-        gObjState = 1;
+        lbl_804D5378 = 1;
     }
-    if (gObjState == 1 && closing == 0) {
-        if (gObjStates[1].exit != 0) {
-            gObjStates[1].exit();
+    if (lbl_804D5378 == 1 && closing == 0) {
+        if (lbl_803BA090[1].exit != 0) {
+            lbl_803BA090[1].exit();
         }
-        if (gObjStates[2].enter != 0) {
-            gObjStates[2].enter();
+        if (lbl_803BA090[2].enter != 0) {
+            lbl_803BA090[2].enter();
         }
-        gObjState = 2;
+        lbl_804D5378 = 2;
     }
-    if (gObjStates[gObjState].update != 0) {
-        next = gObjStates[gObjState].update(dt, arg);
-        if (next != gObjState) {
-            if (gObjStates[gObjState].exit != 0) {
-                gObjStates[gObjState].exit();
+    if (lbl_803BA090[lbl_804D5378].update != 0) {
+        next = lbl_803BA090[lbl_804D5378].update(dt, arg);
+        if (next != lbl_804D5378) {
+            if (lbl_803BA090[lbl_804D5378].exit != 0) {
+                lbl_803BA090[lbl_804D5378].exit();
             }
-            gObjState = next;
-            if (gObjStates[next].enter != 0) {
-                gObjStates[next].enter();
+            lbl_804D5378 = next;
+            if (lbl_803BA090[next].enter != 0) {
+                lbl_803BA090[next].enter();
             }
         }
     }
@@ -374,8 +374,8 @@ void fn_80201260(float dt, int arg, int closing) {   // ObjMenuUpdate; called fr
 
 // 0x80201430 pad callback: sets the up/down button flags from the scroll position.
 void fn_80201430(int pos, int cursor, int count) {
-    gObjButtonUp = pos > 0;
-    gObjButtonDown = cursor < count - 1;
+    lbl_804D5388 = pos > 0;
+    lbl_804D538C = cursor < count - 1;
 }
 
 // 0x80201460 marks an objective (and the rest of its group) done or not done, starting the "new objective" effect.
@@ -388,17 +388,17 @@ void ObjSetState(int id, int on) {
     int fx;
     ObjFxRecord* r;
     e = 0;
-    for (i = 0; i < gObjCount; i++) {
-        if (id == gObjEntries[i].id) {
-            e = &gObjEntries[i];
+    for (i = 0; i < lbl_804D5374; i++) {
+        if (id == lbl_8049D6C0[i].id) {
+            e = &lbl_8049D6C0[i];
             break;
         }
     }
     if (e != 0 && (e->state != on || e->done == on)) {
         if (e->group == 0x44FA364) {
             n = -1;
-            for (i = 0; i < gObjCount; i++) {
-                if (id == gObjEntries[i].id) {
+            for (i = 0; i < lbl_804D5374; i++) {
+                if (id == lbl_8049D6C0[i].id) {
                     n = i;
                     break;
                 }
@@ -408,7 +408,7 @@ void ObjSetState(int id, int on) {
                 fn_80201DC0(n);
             }
             n = n + 1;
-            for (p = &gObjEntries[n]; n < gObjCount && e->group != p->group; p++) {
+            for (p = &lbl_8049D6C0[n]; n < lbl_804D5374 && e->group != p->group; p++) {
                 if (on != 0) {
                     fn_80201DC0(n);
                 }
@@ -417,8 +417,8 @@ void ObjSetState(int id, int on) {
             }
         } else {
             n = -1;
-            for (i = 0; i < gObjCount; i++) {
-                if (id == gObjEntries[i].id) {
+            for (i = 0; i < lbl_804D5374; i++) {
+                if (id == lbl_8049D6C0[i].id) {
                     n = i;
                     break;
                 }
@@ -427,26 +427,26 @@ void ObjSetState(int id, int on) {
             e->done = (on == 0);
             e->state = on;
         }
-        if (on != 0 && gObjFxEnabled != 0) {
-            if (gObjFxActive == 0) {
+        if (on != 0 && lbl_804D3390 != 0) {
+            if (lbl_804D5348 == 0) {
                 found = 0;
             } else {
                 found = 1;
-                if (gObjFxCount < 0x40) {
+                if (lbl_804D5344 < 0x40) {
                     fx = AssetFind(0xBAA22E62, 0x2317C5B2);
-                    for (i = 0; i < gObjFxCount; i++) {
-                        if (fx == gObjFxRecords[i].handle) {
+                    for (i = 0; i < lbl_804D5344; i++) {
+                        if (fx == lbl_8049D2C0[i].handle) {
                             found = 0;
                             break;
                         }
                     }
                     if (found) {
-                        r = &gObjFxRecords[gObjFxCount];
+                        r = &lbl_8049D2C0[lbl_804D5344];
                         r->b = 1;
                         r->a = 1.0f;
                         r->c = 0.0f;
                         r->handle = fx;
-                        gObjFxCount++;
+                        lbl_804D5344++;
                     }
                 }
             }
@@ -480,7 +480,7 @@ void ObjLoadTextures(void) {
     short id[4];
     id[0] = AssetFind(0xF2E2BEB8, 0x3CC09F9A);
     TextureLoad(id, 1);
-    gObjTexture = AssetFind(0xF2E2BEB8, 0x3CC09F9A);
+    lbl_804D5330 = AssetFind(0xF2E2BEB8, 0x3CC09F9A);
 }
 extern MapColor lbl_804D5334;   // objective text colours
 extern MapColor lbl_804D5338;
@@ -492,7 +492,7 @@ void fn_80026660(int msg, void* fn, int arg);
 // 0x80202090 objectives system init: creates the pointer list, sets the text colours, registers the message
 // handler and clears the effect records.
 void fn_80202090(void) {
-    gObjCount = 0;
+    lbl_804D5374 = 0;
     lbl_804D5380 = new ObjList;
     lbl_804D5334.r = 0x52;
     lbl_804D5334.g = 0x52;
@@ -511,9 +511,9 @@ void fn_80202090(void) {
     lbl_804D5340.b = 0xF7;
     lbl_804D5340.a = 0xFF;
     fn_80026660(0x5C, (void*)fn_80202194, 0);
-    memset(gObjFxRecords, 0, 0x400);
-    gObjFxCount = 0;
-    gObjFxActive = 0;
+    memset(lbl_8049D2C0, 0, 0x400);
+    lbl_804D5344 = 0;
+    lbl_804D5348 = 0;
 }
 // TODO (not drafted yet, 0x3A0 bytes at 0x80202194)
 // TODO (not drafted yet, 0x1F4 bytes at 0x80202534)

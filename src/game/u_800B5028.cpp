@@ -1,4 +1,4 @@
-// u_800B5028.cpp: owner aim/target evaluation and the group behaviour code (0x800B5028-0x800BA6FC), split
+// u_800B5028.cpp: owner aim/target evaluation and the group behaviour code (0x800B5028-0x800BA7EC), split
 // from u_800B1834.cpp (owner behaviour-slot and animation bookkeeping) on duplicate-constant evidence.
 // Drafted from the retail assembly; type and member names are descriptive guesses.
 
@@ -6,6 +6,9 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned long u32;
 typedef signed int    s32;
+
+#include "game/string.h"
+#include "game/bufarray.h"
 
 extern "C" int fn_800B4F98(u8* object);
 extern "C" void fn_800B5004(float* dst, float* src);
@@ -19,7 +22,6 @@ float OwnerValue(Owner* owner, void* actor);
 void  BitClear(u32* flags, int bit);
 void  ActorPlayAnim(int actor, u32 anim, int arg);
 
-void VFree(void* p);
 void TalkFree();
 void TalkInit();
 
@@ -55,26 +57,12 @@ extern "C" void fn_8016D68C(void* dst, void* src);
 extern "C" void* memset(void* dst, int value, u32 size);
 extern "C" void FileFlushBuffer(void* dst, u32 size);
 int HasCondition(void* object, int id);
-extern "C" void fn_800BA7AC(u8* begin, u8* end);
-extern "C" void fn_800BA7CC(u8* begin, u8* end);
 int GroupMessageHandler(int msg, void* data);
 extern float lbl_804D6DA0;
 extern float lbl_804D6DA4;
 extern float lbl_804D6D90;
 extern float lbl_804D6D94;
 
-class Buffer {
-public:
-    void* vtable;   // 0x00
-    u32   unk04;    // 0x04
-    u32   size;     // 0x08 (bytes used)
-    u8*   data;     // 0x0c
-    Buffer();
-    ~Buffer();
-    char* Erase(char* pos, int size);  // 0x8028B35C
-    char* Insert(char* pos, int size); // 0x8028B3BC
-    void Free();                       // 0x8028B960
-};
 
 extern "C" int   rand(void);
 extern "C" void fn_800A3AF4(float value);
@@ -84,7 +72,6 @@ extern "C" void fn_800B4414(float value);
 extern "C" void fn_800B29FC(float value);
 extern "C" void TalkUpdate(float value);
 extern "C" void fn_8029B85C(float value);
-extern char   lbl_8039B708[];
 extern float  lbl_804D6E48;
 extern double lbl_804D6E50;
 
@@ -1907,8 +1894,7 @@ extern "C" int fn_800B8A7C(u32 kind, u32 dataId, int needUnused,
 extern "C" int fn_800B8B64(u32 kind, u32 dataId, int needUnused,
                            int (*callback)(u32, int), int arg)
 {
-    Buffer buf;
-    buf.vtable = lbl_8039B708;
+    BufferArray<void*> buf;
 
     int offset = 0;
     for (int i = 0; i < lbl_804D4838; i++) {
@@ -1918,46 +1904,28 @@ extern "C" int fn_800B8B64(u32 kind, u32 dataId, int needUnused,
                 if ((entry->flags & 4) != 0 && (entry->flags & 3) == 0 &&
                     (needUnused == 0 || (s32)entry->asset == -1) &&
                     (callback == 0 || callback(entry->field38, arg) != 0)) {
-                    u32* slot =
-                        (u32*)((Buffer*)&buf)->Insert((char*)(buf.data + buf.size), 4);
-                    *slot = *(u32*)((u8*)lbl_804D4830 + offset + 0x38);
+                    void** slot = (void**)buf.Insert((char*)buf.End(), 4);
+                    *slot = *(void**)((u8*)lbl_804D4830 + offset + 0x38);
                 }
             }
         }
         offset += 0x78;
     }
 
-    u32 count = buf.size >> 2;
-    u32 value = 0xffffffff;
+    u32 count = buf.Count();
     if (count != 0) {
-        value = ((u32*)buf.data)[(u32)rand() % count];
+        return (int)buf[(u32)rand() % count];
     }
-
-    buf.vtable = lbl_8039B708;
-    ((Buffer*)&buf)->Free();
-    buf.~Buffer();
-    return (int)value;
+    return -1;
 }
 
-// Destroy the buffer held at `object`, optionally freeing the storage.
-extern "C" void* fn_800B8D00(void* object, short freeFlag)
-{
-    if (object != 0) {
-        *(char**)object = lbl_8039B708;
-        ((Buffer*)object)->Free();
-        ((Buffer*)object)->~Buffer();
-        if (freeFlag > 0) {
-            VFree(object);
-        }
-    }
-    return object;
-}
+// 0x800B8D00: the handle array's destructor (BufferArray<void*>, vtable 0x8039B708; the store is released
+// before ~Buffer). Emitted here because this file is the first to need the array's vtable.
 
 // Same random-handle pick as fn_800B8B64, without the predicate filter.
 extern "C" int fn_800B8D68(u32 kind, u32 dataId, int needUnused)
 {
-    Buffer buf;
-    buf.vtable = lbl_8039B708;
+    BufferArray<void*> buf;
 
     int offset = 0;
     for (int i = 0; i < lbl_804D4838; i++) {
@@ -1966,25 +1934,19 @@ extern "C" int fn_800B8D68(u32 kind, u32 dataId, int needUnused)
             if (dataId == 0 || dataId == entry->data->id) {
                 if ((entry->flags & 4) != 0 && (entry->flags & 3) == 0 &&
                     (needUnused == 0 || (s32)entry->asset == -1)) {
-                    u32* slot =
-                        (u32*)((Buffer*)&buf)->Insert((char*)(buf.data + buf.size), 4);
-                    *slot = *(u32*)((u8*)lbl_804D4830 + offset + 0x38);
+                    void** slot = (void**)buf.Insert((char*)buf.End(), 4);
+                    *slot = *(void**)((u8*)lbl_804D4830 + offset + 0x38);
                 }
             }
         }
         offset += 0x78;
     }
 
-    u32 count = buf.size >> 2;
-    u32 value = 0xffffffff;
+    u32 count = buf.Count();
     if (count != 0) {
-        value = ((u32*)buf.data)[(u32)rand() % count];
+        return (int)buf[(u32)rand() % count];
     }
-
-    buf.vtable = lbl_8039B708;
-    ((Buffer*)&buf)->Free();
-    buf.~Buffer();
-    return (int)value;
+    return -1;
 }
 
 // Group-table query forwarding to the internal matcher with default tail args.
@@ -2168,13 +2130,6 @@ extern "C" void fn_800B9B8C(int index, int msg, GroupEntry** out)
 }
 
 // ---- message handler 0x800B9BC4 -------------------------------------------
-// String scratch buffer used by the 0xad8576fa text query.  The character
-// storage lives in the shared Buffer base class.
-class String : public Buffer {
-public:
-    String();
-};
-
 // Integer vector used by the placement swap helpers.
 class IVec3 {
 public:
@@ -2214,7 +2169,7 @@ extern float lbl_804D6E04;
 extern "C" int  fn_800C5210(u32 entity, int msg, void* data);
 extern "C" int  fn_80084540(u32 entity, int msg, void* data, void* out);
 extern "C" void fn_8028BF80(void* string, const char* format);
-extern "C" void fn_8028C188(void* out, u32 a, u32 b);
+extern "C" void fn_8028C188(void* out, char* data, int len);
 extern "C" void fn_8009F190(void* out, void* src);
 extern "C" void fn_8009F028(void* actor, void* src);
 extern "C" void fn_800BADAC(u32 id, u32 value);
@@ -2342,11 +2297,11 @@ int GroupMessageHandler(int msg, void* data)
             String text;
             if (actor->data->id != 0) {
                 fn_8028BF80(&text, "Class: 0x%08x  ");
-                fn_8028C188(&message->arg3, text.unk04, text.size);
+                fn_8028C188(&message->arg3, text.mData, text.mLength);
             }
             if (actor->data->field0C != 0) {
                 fn_8028BF80(&text, "Group: 0x%08x  ");
-                fn_8028C188(&message->arg3, text.unk04, text.size);
+                fn_8028C188(&message->arg3, text.mData, text.mLength);
             }
             return 1;
         }

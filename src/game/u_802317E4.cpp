@@ -58,13 +58,13 @@ int AssetFind(u32 a, u32 b);
 // The live shard pools: vtables 0x803BDA34 (BufferArray<ShardPool*>) and 0x803BDA54 (BufferPtrArray<ShardPool>).
 struct ShardPool;
 typedef BufferPtrArray<ShardPool> ShardList;
-extern ShardList* gShardArray;  // 0x804D544C
-extern int gShardInit;          // 0x804D5448
-extern float gShardZero;        // 0x804D9848
-extern float gShardOne;         // 0x804D9838
-extern int gGlassTexId;         // 0x804D349C (short)
-extern int gGlassFxId;          // 0x804D3498
-extern int gGfxDisabled;        // 0x804D4084
+extern ShardList* lbl_804D544C;  // gShardArray
+extern int lbl_804D5448;          // gShardInit
+extern float lbl_804D9848;        // gShardZero
+extern float lbl_804D9838;         // gShardOne
+extern int lbl_804D349C;         // gGlassTexId: (short)
+extern int lbl_804D3498;          // gGlassFxId
+extern int lbl_804D4084;        // gGfxDisabled
 
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
@@ -90,7 +90,7 @@ extern "C" void fn_80233C30(void);
 // Message handler for a shot: answers the position query (0x400), hands out the shot's
 // placement matrix (0x411/0x412) and takes a new one (0x413).
 int ShotMsg(int msg, int* m) {
-    float one = gShardOne;
+    float one = lbl_804D9838;
     int* shot = (int*)m[0];
     if (shot == NULL) {
         return 0;
@@ -134,13 +134,13 @@ int ShotMsg(int msg, int* m) {
     return 0;
 }
 
-extern int gShardRings;             // 0x804D34C4 (5)
-extern int gShardSpokes;            // 0x804D34B4 (12)
-extern int gShardSegs;              // 0x804D34BC (7)
+extern int lbl_804D34C4;             // gShardRings: (5)
+extern int lbl_804D34B4;            // gShardSpokes: (12)
+extern int lbl_804D34BC;              // gShardSegs: (7)
 extern int gShardEdge;              // 0x804D34C8
-extern float gShardRadius0;         // 0x804D34AC (30.0)
-extern float gShardRadiusGrow;      // 0x804D34B0 (1.5)
-extern float gShardJitter;          // 0x804D34A0
+extern float lbl_804D34AC;         // gShardRadius0: (30.0)
+extern float lbl_804D34B0;      // gShardRadiusGrow: (1.5)
+extern float lbl_804D34A0;          // gShardJitter
 extern float gShardPlaneW;          // 0x804D34A4
 extern float gShardAngle;           // 0x804D34A8
 extern float gShardUvScale;         // 0x804D34C0
@@ -174,11 +174,11 @@ void LinkInfoInit(void* m);
 // pool as an actor.
 int ShotFire(Actor* actor, int texA, int texB, float fA, float fB, Vec3* box, Mtx34* mtx,
              Vec3* hit, Vec3* dir) {
-    int rings = gShardRings;
-    float radius = gShardRadius0;
+    int rings = lbl_804D34C4;
+    float radius = lbl_804D34AC;
     u32 attached = 0;
     int unit = 0;
-    int spokes = gShardSpokes;
+    int spokes = lbl_804D34B4;
     float uvA, uvB, uvC, uvD;
     int tex;
     u32 flags;
@@ -194,7 +194,7 @@ int ShotFire(Actor* actor, int texA, int texB, float fA, float fB, Vec3* box, Mt
     int count;
     char* pool;
     u32 handle;
-    int segs = gShardSegs;
+    int segs = lbl_804D34BC;
     int i;
     int j;
     float spanX;
@@ -225,7 +225,7 @@ int ShotFire(Actor* actor, int texA, int texB, float fA, float fB, Vec3* box, Mt
     ipos[0] = (int)mtx->m[9];
     ipos[1] = (int)mtx->m[10];
     ipos[2] = (int)mtx->m[11];
-    fn_8016F120(gGlassFxId, ipos);
+    fn_8016F120(lbl_804D3498, ipos);
 
     lo[0] = ((float*)box)[0];
     lo[1] = ((float*)box)[1];
@@ -263,9 +263,9 @@ int ShotFire(Actor* actor, int texA, int texB, float fA, float fB, Vec3* box, Mt
     if (pool == NULL) {
         return 0;
     }
-    *(char**)gShardArray->Insert((char*)gShardArray->End(), 4) = pool;
-    handle = (gShardInit & 0xFFFFFF) | 0xD000000;
-    gShardInit++;
+    *(char**)lbl_804D544C->Insert((char*)lbl_804D544C->End(), 4) = pool;
+    handle = (lbl_804D5448 & 0xFFFFFF) | 0xD000000;
+    lbl_804D5448++;
     if (fn_802A1D04() == 0) {
         *(int*)(pool + 0x74) = -1;
     } else {
@@ -290,7 +290,7 @@ int ShotFire(Actor* actor, int texA, int texB, float fA, float fB, Vec3* box, Mt
         int cur = 0;
         char* sh = pool + 0x78;
         for (i = 0; i < spokes; i++) {
-            float ang0 = gShardJitter * ((float)rand() / 32767.0f) - 0.5f * gShardJitter;
+            float ang0 = lbl_804D34A0 * ((float)rand() / 32767.0f) - 0.5f * lbl_804D34A0;
             float step = 360.0f / (float)segs;
             for (j = 0; j < segs; j++) {
                 float a = ang0 + step * j;
@@ -335,7 +335,7 @@ int ShotFire(Actor* actor, int texA, int texB, float fA, float fB, Vec3* box, Mt
                     sh += 0xEC;
                 }
             }
-            radius *= gShardRadiusGrow;
+            radius *= lbl_804D34B0;
             cur ^= 1;
         }
     }
@@ -374,7 +374,7 @@ struct ClipVert {
     float x, y, z;
 };
 
-extern float gClipPlanes[4][4];     // 0x8049F410: the four clip planes (normal, distance)
+extern float lbl_8049F410[4][4];     // gClipPlanes: the four clip planes (normal, distance)
 void DebugPrintf(const char* fmt, ...);      // 0x8000781C
 
 // Outcode of vertex `v` against the rectangle {minX, minZ, ?, maxX, ?, maxZ}.
@@ -451,7 +451,7 @@ int ShardClip(char* shard, float* rect) {
                     if (a == 0 && b == 0) {
                         out[++outCount] = in[next];
                     } else if (a == 0 || b == 0) {
-                        float* pl = gClipPlanes[plane];
+                        float* pl = lbl_8049F410[plane];
                         float d0 = pl[2] * in[i].z + pl[0] * in[i].x + pl[1] * in[i].y;
                         float d1 = pl[2] * in[next].z + pl[0] * in[next].x + pl[1] * in[next].y;
                         float t = 0.0f;
@@ -492,11 +492,11 @@ int ShardClip(char* shard, float* rect) {
 // Deletes every shard and then the shard array.
 // ShardArrayShutdown
 void fn_80233848(void) {
-    while (gShardArray->Count() != 0) {
-        VFree(*(void**)gShardArray->Begin());
-        gShardArray->Erase((char*)gShardArray->Begin(), 4);
+    while (lbl_804D544C->Count() != 0) {
+        VFree(*(void**)lbl_804D544C->Begin());
+        lbl_804D544C->Erase((char*)lbl_804D544C->Begin(), 4);
     }
-    delete gShardArray;
+    delete lbl_804D544C;
 }
 
 struct ShardPool {
@@ -521,13 +521,13 @@ int ShardMsg(u32 id, int msg, int* m);
 void fn_80233928(void) {
     ShardPool* p;
     void** it;
-    float zero = gShardZero;
-    for (it = (void**)gShardArray->Begin(); it != (void**)gShardArray->End();
+    float zero = lbl_804D9848;
+    for (it = (void**)lbl_804D544C->Begin(); it != (void**)lbl_804D544C->End();
          it++) {
         p = (ShardPool*)*it;
-        if (p->life > zero && (gGfxDisabled == 0 || (p->flags & 1) == 0)) {
+        if (p->life > zero && (lbl_804D4084 == 0 || (p->flags & 1) == 0)) {
             if ((p->flags & 1) != 0) {
-                if (gGfxDisabled == 0) {
+                if (lbl_804D4084 == 0) {
                     Mtx34 m;
                     ActorGetMatrix(&m, p);
                     ShardRender(p->shards, 0xEC, p->count, &m, 0xFF, 0xFF, 0xFF, 0xFF, p->flags);
@@ -542,10 +542,10 @@ void fn_80233928(void) {
 // Ages every glass pool by dt and frees the ones that ran out or finished.
 // ShardPoolsUpdate
 void fn_80233A20(float dt) {
-    void** it = (void**)gShardArray->Begin();
+    void** it = (void**)lbl_804D544C->Begin();
     float scaled = dt * fn_802A2080();
-    float zero = gShardZero;
-    while (it != (void**)gShardArray->End()) {
+    float zero = lbl_804D9848;
+    while (it != (void**)lbl_804D544C->End()) {
         ShardPool* p = (ShardPool*)*it;
         float step = scaled;
         if ((p->flags & 0x20000) != 0) {
@@ -560,7 +560,7 @@ void fn_80233A20(float dt) {
             }
             fn_8021284C(*(int*)((char*)p + 0x38));
             VFree(*it);
-            gShardArray->Erase((char*)it, 4);
+            lbl_804D544C->Erase((char*)it, 4);
         } else {
             it++;
         }
@@ -571,24 +571,24 @@ void fn_80233A20(float dt) {
 // GlassInit
 void fn_80233B60(void) {
     u32 h = StrHash("P:\\Fear\\Data\\Effects\\GlassShatter.tga");
-    gGlassTexId = (short)AssetFind(0xF2E2BEB8, h);
-    gGlassFxId = FxFind("glassshatter");
-    fn_8000F874((short)gGlassTexId);
-    gShardInit = 0;
+    lbl_804D349C = (short)AssetFind(0xF2E2BEB8, h);
+    lbl_804D3498 = FxFind("glassshatter");
+    fn_8000F874((short)lbl_804D349C);
+    lbl_804D5448 = 0;
 }
 
 // Creates the shard array and registers its message handler.
 // ShardArrayInit
 void fn_80233C30(void) {
-    gShardArray = new ShardList;
+    lbl_804D544C = new ShardList;
     fn_80026660(0xD, (void*)ShardMsg, 0);
 }
 
 // Message handler registered for type 0xD: finds the pool whose handle matches `id` and
 // answers like ShotMsg.
 int ShardMsg(u32 id, int msg, int* m) {
-    void** it = (void**)gShardArray->Begin();
-    void** end = (void**)gShardArray->End();
+    void** it = (void**)lbl_804D544C->Begin();
+    void** end = (void**)lbl_804D544C->End();
     int* shot;
     float one;
     int found = 0;
@@ -604,7 +604,7 @@ int ShardMsg(u32 id, int msg, int* m) {
         return 0;
     }
     m[0] = found;
-    one = gShardOne;
+    one = lbl_804D9838;
     shot = (int*)m[0];
     if (shot == NULL) {
         return 0;
@@ -648,8 +648,8 @@ int ShardMsg(u32 id, int msg, int* m) {
     return 0;
 }
 
-extern float gShardGravity[3];      // 0x803BDA28
-extern float gShardSpread;          // 0x804D34CC
+extern float lbl_803BDA28[3];      // gShardGravity
+extern float lbl_804D34CC;          // gShardSpread
 extern "C" {
 void C_QUATSlerp(float* a, float* b, float t, float* out);          // 0x8030D4D0
 void PSQUATMultiply(float* a, float* b, float* out);                // 0x8030D420
@@ -666,7 +666,7 @@ int rand(void);
 // and merge-back when the pool is `flags & 1` (attached).  Returns the number still alive.
 int ShardUpdate(float dt, float floorZ, void* shards, int stride, int count, void* owner,
                 u32 flags, u32* hit) {
-    float zero = gShardZero;
+    float zero = lbl_804D9848;
     char* sh = (char*)shards;
     int alive = 0;
     int k;
@@ -689,9 +689,9 @@ int ShardUpdate(float dt, float floorZ, void* shards, int stride, int count, voi
                             float low;
                             float off[3];
                             float add[12];
-                            f[0x38] += (float)(int)hit[0] * gShardSpread;
-                            f[0x39] += (float)(int)hit[1] * gShardSpread;
-                            f[0x3A] += (float)(int)hit[2] * gShardSpread;
+                            f[0x38] += (float)(int)hit[0] * lbl_804D34CC;
+                            f[0x39] += (float)(int)hit[1] * lbl_804D34CC;
+                            f[0x3A] += (float)(int)hit[2] * lbl_804D34CC;
                             for (i = 0; i < 12; i++) {
                                 f[i] = m[i];
                             }
@@ -722,16 +722,16 @@ int ShardUpdate(float dt, float floorZ, void* shards, int stride, int count, voi
                             C_QUATSlerp(&f[0x2A], &f[0x2E], f[0x32], q);
                             f[0x32] += dt / 1000.0f;
                             fn_800A0EF0(f, q);
-                            if (gShardOne <= f[0x32]) {
+                            if (lbl_804D9838 <= f[0x32]) {
                                 sh[0xD7] &= ~2;
                                 sh[0xD7] |= 4;
                             }
                         }
                     }
                     f[0x34] -= dt;
-                    f[0x38] += gShardGravity[0] * dt;
-                    f[0x39] += gShardGravity[1] * dt;
-                    f[0x3A] += gShardGravity[2] * dt;
+                    f[0x38] += lbl_803BDA28[0] * dt;
+                    f[0x39] += lbl_803BDA28[1] * dt;
+                    f[0x3A] += lbl_803BDA28[2] * dt;
                     if ((flags & 1) == 0) {
                         f[9] += f[0x38] * dt;
                         f[10] += f[0x39] * dt;
@@ -790,7 +790,7 @@ void ShardDrawFn(void* pool) {
 // Draws `count` shards (stride `stride`) as triangle fans with the given matrix.
 void ShardRender(void* shards, int stride, int count, Mtx34* m, int r, int g, int b, int a,
                  u32 flags) {
-    float zero = gShardZero;
+    float zero = lbl_804D9848;
     char* s = (char*)shards;
     int i;
     if (shards != NULL) {

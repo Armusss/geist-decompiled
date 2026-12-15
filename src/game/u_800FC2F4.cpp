@@ -134,11 +134,11 @@ struct Minigame {
     u8 pad138[0x160 - 0x138];
 };
 
-extern Minigame gMinigame;              // 0x8039E748
-extern GameType* gGameTypes[6];         // 0x8039E730
+extern Minigame lbl_8039E748;              // gMinigame
+extern GameType* lbl_8039E730[6];         // gGameTypes
 extern char gTeamColors[9][16];         // 0x803E9938
 extern char gTeamColors2[9][16];        // 0x803E98A8
-extern char gTeamNameBuf[0x40];         // 0x8045D9B0
+extern char lbl_8045D9B0[0x40];         // gTeamNameBuf
 
 extern "C" {
 int fn_802A1FA0(void);
@@ -168,23 +168,23 @@ void* PlayerGetPossessor(int i);                            // 0x80049888
 void EmitterSetMode(int m);                                 // 0x800D8BD4
 int ActorCount(void);                                       // 0x80049930
 
-extern int gMinigameLevel;      // 0x804D2D88
-extern int gStatThreshold;      // 0x804D2D90
-extern int gStatMid;            // 0x804D2D94
-extern int gStatHigh;           // 0x804D2D98
+extern int lbl_804D2D88;      // gMinigameLevel
+extern int lbl_804D2D90;      // gStatThreshold
+extern int lbl_804D2D94;            // gStatMid
+extern int lbl_804D2D98;           // gStatHigh
 extern double gStatBias;        // 0x804D74F0
-extern float gMinigameZoom;     // 0x804D74F8
+extern float lbl_804D74F8;     // gMinigameZoom
 
 extern "C" int fn_800FDDE4(u32 handle, int msg, int* data);   // message handler of the next unit
 int MinigameMsgB(u32 handle, int msg, int* data);
 
 // Stores/returns the minigame's scratch word.
 void MinigameSetScratch(int v) {
-    *(int*)((char*)&gMinigame + 8) = v;
+    *(int*)((char*)&lbl_8039E748 + 8) = v;
 }
 
 int MinigameGetScratch(void) {
-    return *(int*)((char*)&gMinigame + 8);
+    return *(int*)((char*)&lbl_8039E748 + 8);
 }
 
 // Sets rule flag `id` (0..0x13 bits, 0x14.. dedicated words).
@@ -193,19 +193,19 @@ void MinigameSetRule(int id, int on) {
     case 0: case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9: case 10:
     case 11: case 12: case 13: case 14: case 15: case 16: case 17: case 18: case 19: case 20:
         if (on != 0) {
-            gMinigame.flags |= 1 << id;
+            lbl_8039E748.flags |= 1 << id;
         } else {
-            gMinigame.flags &= ~(1 << id);
+            lbl_8039E748.flags &= ~(1 << id);
         }
         break;
     case 21:
-        gMinigame.unk10 = on;
+        lbl_8039E748.unk10 = on;
         break;
     case 22:
-        gMinigame.unk14 = on;
+        lbl_8039E748.unk14 = on;
         break;
     case 23:
-        gMinigame.unk18 = on;
+        lbl_8039E748.unk18 = on;
         break;
     }
 }
@@ -215,13 +215,13 @@ u32 fn_800FC3B8(int id) {
     switch (id) {
     case 0: case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9: case 10:
     case 11: case 12: case 13: case 14: case 15: case 16: case 17: case 18: case 19: case 20:
-        return gMinigame.flags & 1 << id;
+        return lbl_8039E748.flags & 1 << id;
     case 21:
-        return gMinigame.unk10;
+        return lbl_8039E748.unk10;
     case 22:
-        return gMinigame.unk14;
+        return lbl_8039E748.unk14;
     case 23:
-        return gMinigame.unk18;
+        return lbl_8039E748.unk18;
     }
     return 0;
 }
@@ -231,10 +231,10 @@ void MinigameLoadRules(int* p) {
     if (p == NULL) {
         return;
     }
-    gMinigame.flags = p[0];
-    gMinigame.unk10 = p[1];
-    gMinigame.unk14 = p[2];
-    gMinigame.unk18 = p[3];
+    lbl_8039E748.flags = p[0];
+    lbl_8039E748.unk10 = p[1];
+    lbl_8039E748.unk14 = p[2];
+    lbl_8039E748.unk18 = p[3];
 }
 
 // Saves the rule words to `p` (4 words).
@@ -242,10 +242,10 @@ void MinigameSaveRules(int* p) {
     if (p == NULL) {
         return;
     }
-    p[0] = gMinigame.flags;
-    p[1] = gMinigame.unk10;
-    p[2] = gMinigame.unk14;
-    p[3] = gMinigame.unk18;
+    p[0] = lbl_8039E748.flags;
+    p[1] = lbl_8039E748.unk10;
+    p[2] = lbl_8039E748.unk14;
+    p[3] = lbl_8039E748.unk18;
 }
 
 // Picks the game type from the name of the running level file.
@@ -321,8 +321,8 @@ int SysCheckMemory(void) {
 static inline int PlayerSlotOf(int handle) {
     int i;
     do {
-        for (i = 0; i < gMinigame.count; i++) {
-            if (gMinigame.handle[i] == handle) {
+        for (i = 0; i < lbl_8039E748.count; i++) {
+            if (lbl_8039E748.handle[i] == handle) {
                 return i;
             }
         }
@@ -390,10 +390,10 @@ int fn_800FC764(u32 who, int arg) {
         if (mode == 1 || mode == 2) {
             int slot = PlayerSlotOf(who);
             int team;
-            if (slot < 0 || gMinigame.count <= slot) {
+            if (slot < 0 || lbl_8039E748.count <= slot) {
                 team = -1;
             } else {
-                team = gMinigame.team[slot];
+                team = lbl_8039E748.team[slot];
             }
             if (team < 8 && team >= 0) {
                 found = fn_800B8B64(0, 0, 1, (void*)MinigameIsArenaMap, 0);
@@ -472,14 +472,14 @@ void MinigameStreakUp(u32 handle) {
                     int level = 0;
                     int r = Rand();
                     int q = r / 100 + (r >> 31);
-                    if (r + (q - (q >> 31)) * -100 < gStatThreshold) {
+                    if (r + (q - (q >> 31)) * -100 < lbl_804D2D90) {
                         int roll;
                         r = Rand();
                         q = r / 100 + (r >> 31);
                         roll = r + (q - (q >> 31)) * -100;
-                        if (gStatHigh < roll) {
+                        if (lbl_804D2D98 < roll) {
                             level = 9;
-                        } else if (gStatMid < roll) {
+                        } else if (lbl_804D2D94 < roll) {
                             level = 6;
                         } else {
                             level = 3;
@@ -514,26 +514,26 @@ void MinigameStreakDown(u32 handle) {
 
 // Name string for player slot `i`.
 char* fn_800FD334(int i) {
-    sprintf(gTeamNameBuf, "%s", gMinigame.name[i]);
-    return gTeamNameBuf;
+    sprintf(lbl_8045D9B0, "%s", lbl_8039E748.name[i]);
+    return lbl_8045D9B0;
 }
 
 u32 MinigameFlagB(int i) {
-    u32 v = gMinigame.flags130 & 4 << i;
+    u32 v = lbl_8039E748.flags130 & 4 << i;
     return (-v | v) >> 31;
 }
 
 u32 MinigameFlagA(int i) {
-    u32 v = gMinigame.flags12C & 4 << i;
+    u32 v = lbl_8039E748.flags12C & 4 << i;
     return (-v | v) >> 31;
 }
 
 int fn_800FD3DC(void) {
-    return gMinigame.unkC4;
+    return lbl_8039E748.unkC4;
 }
 
 int fn_800FD3EC(void) {
-    return gMinigame.count;
+    return lbl_8039E748.count;
 }
 
 char* fn_800FD3FC(int i) {
@@ -644,8 +644,8 @@ const char* fn_800FD5C4(int c) {
 
 // Team of player slot `i` (-1 when out of range).
 int PlayerTeam(int i) {
-    if (i >= 0 && i < gMinigame.count) {
-        return gMinigame.team[i];
+    if (i >= 0 && i < lbl_8039E748.count) {
+        return lbl_8039E748.team[i];
     }
     return -1;
 }
@@ -654,16 +654,16 @@ void MinigameSetTeam(int i, int team) {
     if (i < 0) {
         return;
     }
-    if (i >= gMinigame.count) {
+    if (i >= lbl_8039E748.count) {
         return;
     }
-    gMinigame.team[i] = team;
+    lbl_8039E748.team[i] = team;
 }
 
 // Handle of player slot `i` (-1 when out of range).
 int fn_800FD6EC(int i) {
-    if (i >= 0 && i < gMinigame.count) {
-        return gMinigame.handle[i];
+    if (i >= 0 && i < lbl_8039E748.count) {
+        return lbl_8039E748.handle[i];
     }
     return -1;
 }
@@ -672,8 +672,8 @@ int fn_800FD6EC(int i) {
 int HandleToPlayer(int handle) {
     int i;
     for (;;) {
-        for (i = 0; i < gMinigame.count; i++) {
-            if (gMinigame.handle[i] == handle) {
+        for (i = 0; i < lbl_8039E748.count; i++) {
+            if (lbl_8039E748.handle[i] == handle) {
                 return i;
             }
         }
@@ -693,15 +693,15 @@ void MinigameRemovePlayer(int handle) {
     int i;
     int slot = -1;
 
-    for (i = 0; i < gMinigame.count; i++) {
-        if (gMinigame.handle[i] == handle) {
+    for (i = 0; i < lbl_8039E748.count; i++) {
+        if (lbl_8039E748.handle[i] == handle) {
             slot = i;
             break;
         }
     }
     if (slot != -1 && slot >= ActorCount()) {
-        gMinigame.count--;
-        gMinigame.handle[slot] = -1;
+        lbl_8039E748.count--;
+        lbl_8039E748.handle[slot] = -1;
     }
 }
 
@@ -709,32 +709,32 @@ void MinigameRemovePlayer(int handle) {
 int MinigameAddBot(int handle) {
     int slot;
     const char* fmt;
-    if (gMinigame.count >= 8) {
+    if (lbl_8039E748.count >= 8) {
         return -1;
     }
-    slot = gMinigame.bots + ActorCount();
-    gMinigame.bots++;
-    gMinigame.handle[slot] = handle;
+    slot = lbl_8039E748.bots + ActorCount();
+    lbl_8039E748.bots++;
+    lbl_8039E748.handle[slot] = handle;
     fmt = StrFindKeySkip(0x32405BBF);
-    sprintf(gMinigame.name[slot], fmt, (slot - ActorCount()) + 1);
+    sprintf(lbl_8039E748.name[slot], fmt, (slot - ActorCount()) + 1);
     return slot;
 }
 
 // Calls the current game type's update hook while the engine is running.
 void fn_800FD924(int arg) {
-    if (gMinigame.state == 1 && gMinigame.type >= 0 &&
-        gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) &&
-        gGameTypes[gMinigame.type] != NULL && gGameTypes[gMinigame.type]->draw != NULL) {
-        gGameTypes[gMinigame.type]->draw(&gMinigame, arg);
+    if (lbl_8039E748.state == 1 && lbl_8039E748.type >= 0 &&
+        lbl_8039E748.type < sizeof(lbl_8039E730) / sizeof(lbl_8039E730[0]) &&
+        lbl_8039E730[lbl_8039E748.type] != NULL && lbl_8039E730[lbl_8039E748.type]->draw != NULL) {
+        lbl_8039E730[lbl_8039E748.type]->draw(&lbl_8039E748, arg);
     }
 }
 
 void fn_800FD998(void) {
-    switch (gMinigame.state) {
+    switch (lbl_8039E748.state) {
     case 1:
-        if (gMinigame.type >= 0 && gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) &&
-            gGameTypes[gMinigame.type] != NULL && gGameTypes[gMinigame.type]->update != NULL) {
-            gGameTypes[gMinigame.type]->update(&gMinigame);
+        if (lbl_8039E748.type >= 0 && lbl_8039E748.type < sizeof(lbl_8039E730) / sizeof(lbl_8039E730[0]) &&
+            lbl_8039E730[lbl_8039E748.type] != NULL && lbl_8039E730[lbl_8039E748.type]->update != NULL) {
+            lbl_8039E730[lbl_8039E748.type]->update(&lbl_8039E748);
         }
         break;
     case 0:
@@ -745,9 +745,9 @@ void fn_800FD998(void) {
 // Shuts the minigame engine down.
 void fn_800FDA10(void) {
     fn_800872BC(0x40000, "Minigame : Terminating minigame engine");
-    if (gMinigame.type >= 0 && gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) &&
-        gGameTypes[gMinigame.type] != NULL && gGameTypes[gMinigame.type]->term != NULL) {
-        gGameTypes[gMinigame.type]->term(&gMinigame);
+    if (lbl_8039E748.type >= 0 && lbl_8039E748.type < sizeof(lbl_8039E730) / sizeof(lbl_8039E730[0]) &&
+        lbl_8039E730[lbl_8039E748.type] != NULL && lbl_8039E730[lbl_8039E748.type]->term != NULL) {
+        lbl_8039E730[lbl_8039E748.type]->term(&lbl_8039E748);
     }
     BotEngineShutdown();
     fn_80140984();
@@ -757,29 +757,29 @@ void fn_800FDA10(void) {
 void fn_800FDA90(void) {
     int n;
     int i;
-    gMinigame.state = 1;
-    fn_801289D0(gGameTypes[gMinigame.type]);
+    lbl_8039E748.state = 1;
+    fn_801289D0(lbl_8039E730[lbl_8039E748.type]);
     n = ActorCount();
-    gMinigame.count = gMinigame.bots + n;
+    lbl_8039E748.count = lbl_8039E748.bots + n;
     for (i = 0; i < n; i++) {
-        gMinigame.handle[i] = (i & 0xFFFFFF) | 0x2000000;
-        SetVarInt(gMinigame.handle[i], 0x99E99508, i);
-        sprintf(gMinigame.name[i], StrFindKeySkip(0x1B149A29), i + 1);
+        lbl_8039E748.handle[i] = (i & 0xFFFFFF) | 0x2000000;
+        SetVarInt(lbl_8039E748.handle[i], 0x99E99508, i);
+        sprintf(lbl_8039E748.name[i], StrFindKeySkip(0x1B149A29), i + 1);
     }
-    HudRefreshSlots(&gMinigame);
-    if (gMinigame.type >= 0 && gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) && gGameTypes[gMinigame.type] != NULL &&
-        gGameTypes[gMinigame.type]->reset != NULL) {
-        gGameTypes[gMinigame.type]->reset(&gMinigame);
+    HudRefreshSlots(&lbl_8039E748);
+    if (lbl_8039E748.type >= 0 && lbl_8039E748.type < sizeof(lbl_8039E730) / sizeof(lbl_8039E730[0]) && lbl_8039E730[lbl_8039E748.type] != NULL &&
+        lbl_8039E730[lbl_8039E748.type]->reset != NULL) {
+        lbl_8039E730[lbl_8039E748.type]->reset(&lbl_8039E748);
     }
     fn_800872BC(0x40000, "Minigame : Reseting current game");
-    if (gMinigame.type >= 0 && gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) && gGameTypes[gMinigame.type] != NULL &&
-        gGameTypes[gMinigame.type]->restart != NULL) {
-        gGameTypes[gMinigame.type]->restart(&gMinigame);
+    if (lbl_8039E748.type >= 0 && lbl_8039E748.type < sizeof(lbl_8039E730) / sizeof(lbl_8039E730[0]) && lbl_8039E730[lbl_8039E748.type] != NULL &&
+        lbl_8039E730[lbl_8039E748.type]->restart != NULL) {
+        lbl_8039E730[lbl_8039E748.type]->restart(&lbl_8039E748);
     }
 }
 
 void fn_800FDC48(void) {
-    if (gMinigame.type == 4) {
+    if (lbl_8039E748.type == 4) {
         fn_8014C858();
     }
 }
@@ -790,19 +790,19 @@ void fn_800FDC78(void) {
     BotEngineInit();
     fn_80026660(0x4B, (void*)fn_800FDDE4, 0);
     fn_80026660(0x52, (void*)MinigameMsgB, 0);
-    fn_800094D8(0xB, gMinigameLevel);
-    gMinigame.state = 2;
-    gMinigame.bots = 0;
-    gMinigame.count = 0;
-    gMinigame.type = SysCheckMemory();
+    fn_800094D8(0xB, lbl_804D2D88);
+    lbl_8039E748.state = 2;
+    lbl_8039E748.bots = 0;
+    lbl_8039E748.count = 0;
+    lbl_8039E748.type = SysCheckMemory();
     fn_802A1D0C();
-    if (gMinigame.type >= 0 && gMinigame.type < sizeof(gGameTypes) / sizeof(gGameTypes[0]) &&
-        gGameTypes[gMinigame.type] != NULL && gGameTypes[gMinigame.type]->init != NULL) {
-        gGameTypes[gMinigame.type]->init(&gMinigame);
+    if (lbl_8039E748.type >= 0 && lbl_8039E748.type < sizeof(lbl_8039E730) / sizeof(lbl_8039E730[0]) &&
+        lbl_8039E730[lbl_8039E748.type] != NULL && lbl_8039E730[lbl_8039E748.type]->init != NULL) {
+        lbl_8039E730[lbl_8039E748.type]->init(&lbl_8039E748);
     }
     fn_802D1D7C(1);
-    fn_8027D3E4(gMinigameZoom);
-    if (gMinigame.type == 0) {
+    fn_8027D3E4(lbl_804D74F8);
+    if (lbl_8039E748.type == 0) {
         EmitterSetMode(0);
     } else {
         EmitterSetMode(1);

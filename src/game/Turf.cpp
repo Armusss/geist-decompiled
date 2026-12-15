@@ -52,11 +52,11 @@ extern "C" void MemFree(void* p, const char* file, int line);
 extern "C" void* MemAlloc(int size, const char* file, int line);
 extern "C" void fn_80008C00(const char* msg);
 extern "C" void fn_800050B4(void* p, int value, int size);
-extern u8 gTurfTable[];         // 0x803ADFA0
+extern u8 lbl_803ADFA0[];         // was gTurfTable
 struct TurfDef {
     int w[12];
 };
-extern TurfDef gTurfDef;        // 0x803DAA40
+extern TurfDef lbl_803DAA40;        // was gTurfDef
 
 int StreamRead(int type, StreamEntry* entry, void (*cb)(int, void*, void*), void* arg);   // 0x8017C32C
 void StreamFree(void* p);                         // 0x8017C1F4
@@ -73,24 +73,24 @@ struct TurfRegion {
     u8 unk0[0x1E];
     s16 zone;               // 0x1E
 };
-extern int gTurfPassFlag;       // 0x804D2620
+extern int lbl_804D2620;       // was gTurfPassFlag
 extern "C" void fn_80008B94(int a);
-extern int gTurfEnabled;        // 0x804D2630
-extern int gTurfDrawEnabled;    // 0x804D2624
-extern u32 gTurfKColor;         // 0x804D262C
-extern int gTurfHuntArg;        // 0x804D4160
-extern int gTurfStamp;          // 0x804D4164
-extern int* gTurfHeader;        // 0x804D4168
-extern TurfZone* gTurfZones;    // 0x804D416C
-extern void* gTurfRegions;      // 0x804D4170
-extern int gTurfUnk4174;        // 0x804D4174
-extern int gTurfUnk4178;        // 0x804D4178
-extern int gTurfZoneCount;      // 0x804D417C
-extern int gTurfRegionCount;    // 0x804D4180
-extern TurfFlag* gTurfFlags;    // 0x804D4184
-extern int gTurfLoadedDirty;    // 0x804D4188
-extern int gTurfReleaseDirty;   // 0x804D418C
-extern int gTurfMode;           // 0x804D4194
+extern int lbl_804D2630;        // was gTurfEnabled
+extern int lbl_804D2624;    // was gTurfDrawEnabled
+extern u32 lbl_804D262C;        // was lbl_804D262C
+extern int lbl_804D4160;        // was gTurfHuntArg
+extern int lbl_804D4164;          // was gTurfStamp
+extern int* lbl_804D4168;        // was gTurfHeader
+extern TurfZone* lbl_804D416C;    // was gTurfZones
+extern void* lbl_804D4170;      // was gTurfRegions
+extern int lbl_804D4174;        // was gTurfUnk4174
+extern int lbl_804D4178;        // was gTurfUnk4178
+extern int lbl_804D417C;      // was gTurfZoneCount
+extern int lbl_804D4180;    // was gTurfRegionCount
+extern TurfFlag* lbl_804D4184;    // was gTurfFlags
+extern int lbl_804D4188;    // was gTurfLoadedDirty
+extern int lbl_804D418C;   // was gTurfReleaseDirty
+extern int lbl_804D4194;           // was gTurfMode
 
 void TurfZoneCallback(int cmd, void* arg, void* zone);   // 0x800130CC
 void TurfZoneStart(TurfZone* zone, int mem);             // 0x800145B8
@@ -125,17 +125,17 @@ void TurfPlotPixel(u8* base, int width, int y, int x, u8 value) {
 
 // 0x80012E64
 extern "C" void fn_80012E64(int mode) {   // TurfSetMode; called from other units
-    gTurfMode = mode;
+    lbl_804D4194 = mode;
 }
 
 // 0x80012E6C counts the bytes of resident zones and of all zones.
 extern "C" void fn_80012E6C(int* resident, int* total) {   // TurfCountSizes; called from other units
-    TurfZone* zone = gTurfZones;
+    TurfZone* zone = lbl_804D416C;
     int size;
     int resSum = 0;
     int allSum = 0;
     int i;
-    for (i = 0; i < gTurfZoneCount; i++) {
+    for (i = 0; i < lbl_804D417C; i++) {
         size = zone->size;
         allSum += size;
         if (zone->state == 1 || zone->state == 4) {
@@ -157,11 +157,11 @@ void TurfStartPending(void) {
     int off;
     int i;
     TurfZone* zone;
-    if (gTurfLoadedDirty != 0 && gTurfEnabled != 0) {
+    if (lbl_804D4188 != 0 && lbl_804D2630 != 0) {
         off = 0;
-        gTurfLoadedDirty = 0;
-        for (i = 0; i < gTurfZoneCount; i++) {
-            zone = (TurfZone*)((u8*)gTurfZones + off);
+        lbl_804D4188 = 0;
+        for (i = 0; i < lbl_804D417C; i++) {
+            zone = (TurfZone*)((u8*)lbl_804D416C + off);
             if (zone->state == 2) {
                 zone->state = 1;
                 StreamRead(0x2A, (StreamEntry*)&zone->state, TurfZoneCallback, 0);
@@ -176,18 +176,18 @@ void TurfReleaseFinished(void) {
     int off;
     int i;
     TurfZone* zone;
-    if (gTurfReleaseDirty != 0 && gTurfEnabled != 0) {
+    if (lbl_804D418C != 0 && lbl_804D2630 != 0) {
         off = 0;
-        gTurfReleaseDirty = 0;
-        for (i = 0; i < gTurfZoneCount; i++) {
-            zone = (TurfZone*)((u8*)gTurfZones + off);
+        lbl_804D418C = 0;
+        for (i = 0; i < lbl_804D417C; i++) {
+            zone = (TurfZone*)((u8*)lbl_804D416C + off);
             if (zone->state == 3) {
                 if (zone->items != 0) {
                     zone->state = 0;
                     TurfZoneRelease(zone);
                     StreamFree(0);
                 } else {
-                    gTurfReleaseDirty = 1;
+                    lbl_804D418C = 1;
                 }
             }
             off += 0x48;
@@ -225,9 +225,9 @@ void TurfZoneCallback(int cmd, void* arg, void* zonePtr) {
 void TurfZoneTick(int index) {
     TurfZone* zone;
     int i;
-    if (index >= 0 && index < gTurfZoneCount) {
-        gTurfReleaseDirty = 1;
-        zone = &gTurfZones[index];
+    if (index >= 0 && index < lbl_804D417C) {
+        lbl_804D418C = 1;
+        zone = &lbl_804D416C[index];
         GunStateTimerTick8017BAD0(&zone->state);
         for (i = 0; i < zone->handleCount; i++) {
             fn_8000F60C(zone->handles[i]);
@@ -239,9 +239,9 @@ void TurfZoneTick(int index) {
 void TurfZoneStep(int index) {
     TurfZone* zone;
     int i;
-    if (index >= 0 && index < gTurfZoneCount) {
-        gTurfLoadedDirty = 1;
-        zone = &gTurfZones[index];
+    if (index >= 0 && index < lbl_804D417C) {
+        lbl_804D4188 = 1;
+        zone = &lbl_804D416C[index];
         GunStateStep8017BBBC(&zone->state);
         for (i = 0; i < zone->handleCount; i++) {
             fn_8000F874(zone->handles[i]);
@@ -254,10 +254,10 @@ void TurfFlagOff(int index) {
     if (index < 0) {
         return;
     }
-    if (index >= gTurfZoneCount) {
+    if (index >= lbl_804D417C) {
         return;
     }
-    gTurfFlags[index].mode = 0;
+    lbl_804D4184[index].mode = 0;
 }
 
 // 0x800134DC turns a zone flag on.
@@ -265,10 +265,10 @@ void TurfFlagOn(int index) {
     if (index < 0) {
         return;
     }
-    if (index >= gTurfZoneCount) {
+    if (index >= lbl_804D417C) {
         return;
     }
-    gTurfFlags[index].mode = 1;
+    lbl_804D4184[index].mode = 1;
 }
 
 // 0x80013504 gives a zone flag a color.
@@ -276,51 +276,51 @@ void TurfFlagColor(int index, u8 r, u8 g, u8 b) {
     if (index < 0) {
         return;
     }
-    if (index >= gTurfZoneCount) {
+    if (index >= lbl_804D417C) {
         return;
     }
-    gTurfFlags[index].mode = 2;
-    gTurfFlags[index].r = r;
-    gTurfFlags[index].g = g;
-    gTurfFlags[index].b = b;
-    gTurfFlags[index].a = 0xFF;
+    lbl_804D4184[index].mode = 2;
+    lbl_804D4184[index].r = r;
+    lbl_804D4184[index].g = g;
+    lbl_804D4184[index].b = b;
+    lbl_804D4184[index].a = 0xFF;
 }
 
 // 0x80013560 finishes all zones, releases what is left and frees the flag table.
 void TurfShutdown(void) {
     int i;
     int off = 0;
-    gTurfReleaseDirty = 1;
-    for (i = 0; i < gTurfZoneCount; i++) {
-        GunStateFinish8017BC5C((u8*)gTurfZones + off + 0x20);
+    lbl_804D418C = 1;
+    for (i = 0; i < lbl_804D417C; i++) {
+        GunStateFinish8017BC5C((u8*)lbl_804D416C + off + 0x20);
         off += 0x48;
     }
     TurfReleaseFinished();
-    if (gTurfFlags != 0) {
-        MemFree(gTurfFlags, "Turf.cpp", 0x466);
-        gTurfFlags = 0;
+    if (lbl_804D4184 != 0) {
+        MemFree(lbl_804D4184, "Turf.cpp", 0x466);
+        lbl_804D4184 = 0;
     }
 }
 
 // 0x80013710 registers the zone file handler and clears the module state.
 void TurfInit(void) {
     FileAddHandler(0x2A, TurfFileHandler, 0);
-    gTurfHeader = 0;
-    gTurfZones = 0;
-    gTurfRegions = 0;
-    gTurfUnk4174 = 0;
-    gTurfUnk4178 = 0;
-    gTurfFlags = 0;
-    gTurfZoneCount = 0;
-    gTurfRegionCount = 0;
-    gTurfLoadedDirty = 0;
-    gTurfReleaseDirty = 0;
+    lbl_804D4168 = 0;
+    lbl_804D416C = 0;
+    lbl_804D4170 = 0;
+    lbl_804D4174 = 0;
+    lbl_804D4178 = 0;
+    lbl_804D4184 = 0;
+    lbl_804D417C = 0;
+    lbl_804D4180 = 0;
+    lbl_804D4188 = 0;
+    lbl_804D418C = 0;
 }
 
 // 0x8001376C stores the hunt argument and a 12-word draw definition.
 void TurfSetDef(int huntArg, int* def) {
-    gTurfHuntArg = huntArg;
-    gTurfDef = *(TurfDef*)def;
+    lbl_804D4160 = huntArg;
+    lbl_803DAA40 = *(TurfDef*)def;
 }
 
 // TODO (not drafted yet, 0x700 bytes at 0x800137DC): draws the visible tiles of a region (30 callees)
@@ -329,13 +329,13 @@ void TurfSetDef(int huntArg, int* def) {
 int TurfGetRegionBounds(int index, int* out) {
     float* region;
     float* bounds = (float*)out;
-    if (gTurfDrawEnabled == 0) {
+    if (lbl_804D2624 == 0) {
         return 0;
     }
-    if (index < 0 || index >= gTurfRegionCount) {
+    if (index < 0 || index >= lbl_804D4180) {
         return 0;
     }
-    region = (float*)((u8*)gTurfRegions + index * 0x20);
+    region = (float*)((u8*)lbl_804D4170 + index * 0x20);
     bounds[0] = region[0];
     bounds[1] = region[1];
     bounds[2] = region[2];
@@ -347,16 +347,16 @@ int TurfGetRegionBounds(int index, int* out) {
 
 // 0x80013F50 starts a new draw pass: bumps the stamp so every item is drawn once.
 extern "C" void fn_80013F50(void) {   // TurfBeginPass; called from other units
-    gTurfPassFlag = 1;
-    gTurfStamp++;
+    lbl_804D2620 = 1;
+    lbl_804D4164++;
     fn_80008B94(0);
 }
 
 // 0x80013F88 returns the item list of the zone a region belongs to (or null).
 TurfItem* TurfRegionItems(TurfRegion* region) {
     s16 zone = region->zone;
-    if (zone >= 0 && zone < gTurfZoneCount) {
-        return gTurfZones[zone].items;
+    if (zone >= 0 && zone < lbl_804D417C) {
+        return lbl_804D416C[zone].items;
     }
     return 0;
 }
@@ -371,77 +371,77 @@ int TurfFileHandler(void* data, int size, void* unused) {
     int mem;
     int i;
     int off;
-    gTurfHeader = (int*)data;
+    lbl_804D4168 = (int*)data;
     if (size < 1) {
-        gTurfHeader = 0;
+        lbl_804D4168 = 0;
     }
-    if (*gTurfHeader < 9) {
+    if (*lbl_804D4168 < 9) {
         fn_80008C00("TRC version mismatch (old code)");
         return 0;
     }
-    if (*gTurfHeader < 10) {
-        gTurfZoneCount = gTurfHeader[1];
+    if (*lbl_804D4168 < 10) {
+        lbl_804D417C = lbl_804D4168[1];
         ok = false;
-        n = gTurfZoneCount * 0x48;
+        n = lbl_804D417C * 0x48;
         if (size - 0x20 > 0 && n > 0) {
             ok = true;
         }
-        gTurfZones = (TurfZone*)(gTurfHeader + 8);
+        lbl_804D416C = (TurfZone*)(lbl_804D4168 + 8);
         if (!ok) {
-            gTurfZones = 0;
+            lbl_804D416C = 0;
         }
-        pad = ((n + 0x1F) & ~0x1F) - gTurfZoneCount * 0x48;
-        mem = (int)(gTurfHeader + 8) + pad + n;
-        avail = (size - 0x20 - gTurfZoneCount * 0x48) - pad;
-        gTurfFlags = (TurfFlag*)MemAlloc(gTurfZoneCount << 3, "Turf.cpp", 0x229);
-        fn_800050B4(gTurfFlags, 0, gTurfZoneCount << 3);
+        pad = ((n + 0x1F) & ~0x1F) - lbl_804D417C * 0x48;
+        mem = (int)(lbl_804D4168 + 8) + pad + n;
+        avail = (size - 0x20 - lbl_804D417C * 0x48) - pad;
+        lbl_804D4184 = (TurfFlag*)MemAlloc(lbl_804D417C << 3, "Turf.cpp", 0x229);
+        fn_800050B4(lbl_804D4184, 0, lbl_804D417C << 3);
         ok = false;
-        gTurfRegionCount = gTurfHeader[2];
-        if (avail > 0 && gTurfRegionCount * 0x20 > 0) {
+        lbl_804D4180 = lbl_804D4168[2];
+        if (avail > 0 && lbl_804D4180 * 0x20 > 0) {
             ok = true;
         }
-        gTurfRegions = (void*)mem;
+        lbl_804D4170 = (void*)mem;
         if (!ok) {
-            gTurfRegions = 0;
+            lbl_804D4170 = 0;
         }
-        avail = avail - gTurfRegionCount * 0x20;
-        mem = mem + gTurfRegionCount * 0x20;
-        n = gTurfHeader[3];
+        avail = avail - lbl_804D4180 * 0x20;
+        mem = mem + lbl_804D4180 * 0x20;
+        n = lbl_804D4168[3];
         ok = false;
         if (avail > 0 && n * 2 > 0) {
             ok = true;
         }
-        gTurfUnk4174 = mem;
+        lbl_804D4174 = mem;
         if (!ok) {
-            gTurfUnk4174 = 0;
+            lbl_804D4174 = 0;
         }
         pad = ((n * 2 + 0x1F) & ~0x1F) - n * 2;
         ok = false;
         mem = mem + n * 2 + pad;
-        if ((avail - n * 2) - pad > 0 && gTurfHeader[4] * 4 > 0) {
+        if ((avail - n * 2) - pad > 0 && lbl_804D4168[4] * 4 > 0) {
             ok = true;
         }
-        gTurfUnk4178 = mem;
+        lbl_804D4178 = mem;
         if (!ok) {
-            gTurfUnk4178 = 0;
+            lbl_804D4178 = 0;
         }
-        mem = mem + ((gTurfHeader[4] * 4 + 0x1F) & ~0x1F);
+        mem = mem + ((lbl_804D4168[4] * 4 + 0x1F) & ~0x1F);
         off = 0;
-        for (i = 0; i < gTurfZoneCount; i++) {
-            int* h = (int*)((u8*)gTurfZones + off + 0x1C);
+        for (i = 0; i < lbl_804D417C; i++) {
+            int* h = (int*)((u8*)lbl_804D416C + off + 0x1C);
             off += 0x48;
-            *h = gTurfUnk4178 + *h * 4;
+            *h = lbl_804D4178 + *h * 4;
         }
         off = 0;
-        for (i = 0; i < gTurfRegionCount; i++) {
-            int* r = (int*)((u8*)gTurfRegions + off + 0x18);
+        for (i = 0; i < lbl_804D4180; i++) {
+            int* r = (int*)((u8*)lbl_804D4170 + off + 0x18);
             off += 0x20;
-            *r = gTurfUnk4174 + *r * 2;
+            *r = lbl_804D4174 + *r * 2;
         }
-        if (gTurfHeader[5] == 0) {
+        if (lbl_804D4168[5] == 0) {
             off = 0;
-            for (i = 0; i < gTurfZoneCount; i++) {
-                TurfZone* z = (TurfZone*)((u8*)gTurfZones + off);
+            for (i = 0; i < lbl_804D417C; i++) {
+                TurfZone* z = (TurfZone*)((u8*)lbl_804D416C + off);
                 z->state = 4;
                 TurfZoneStart(z, mem);
                 off += 0x48;
@@ -492,7 +492,7 @@ void TurfZoneStart(TurfZone* zone, int mem) {
     }
     zone->baseB = ok ? p : 0;
     zone->unk10 = 0x798;
-    zone->baseC = (int)gTurfTable;
+    zone->baseC = (int)lbl_803ADFA0;
     pad = ((bytes + 0x1F) & ~0x1F) - bytes;
     n = zone->countC;
     avail = (avail - bytes) - pad;

@@ -113,17 +113,17 @@ struct RivetActor {
     RivetData* data;        // 0xA4
 };
 
-extern const float gRivetZero;        // 0x804D95E0
+extern const float lbl_804D95E0;        // gRivetZero
 
-extern int gRivetBusyFlag;      // 0x804D5400
-extern float gRivetT0;          // 0x804D95E4 (1000.0)
-extern float gRivetT1;          // 0x804D95E8 (500.0)
-extern float gRivetOne;         // 0x804D95EC
-extern float gRivetT2;          // 0x804D95F0 (1300.0)
-extern float gRivetT3;          // 0x804D95F4 (600.0)
-extern float gRivetT4;          // 0x804D95F8 (900.0)
-extern float gRivetT5;          // 0x804D95FC (2000.0)
-extern float gRivetFadeK;       // 0x804D9600 (-255.0)
+extern int lbl_804D5400;      // gRivetBusyFlag
+extern float lbl_804D95E4;          // gRivetT0: (1000.0)
+extern float lbl_804D95E8;          // gRivetT1: (500.0)
+extern float lbl_804D95EC;         // gRivetOne
+extern float lbl_804D95F0;          // gRivetT2: (1300.0)
+extern float lbl_804D95F4;          // gRivetT3: (600.0)
+extern float lbl_804D95F8;          // gRivetT4: (900.0)
+extern float lbl_804D95FC;          // gRivetT5: (2000.0)
+extern float lbl_804D9600;       // gRivetFadeK: (-255.0)
 extern "C" {
 void fn_8006811C(void* p, u32 hash);
 int TimerAdd(float t, void* fn, void* arg, float f);
@@ -154,7 +154,7 @@ int RivetSelect(RivetData* d, RivetActor* a);
 
 // Shows rivet node `i` hidden/lit-up setup used when a round ends.
 static inline void RivetNodesReset(RivetData* d, RivetActor* a) {
-    float zero = gRivetZero;
+    float zero = lbl_804D95E0;
     int i;
     for (i = 0; i < 9; i++) {
         int node = AssetFind(0xD9044CBB, i + 0x732D446F);
@@ -170,7 +170,7 @@ static inline void RivetNodesReset(RivetData* d, RivetActor* a) {
 static inline void RivetReleasePlayer(char* pl) {
     PlayerSetHeldSlotMode(pl, 9);
     fn_8006811C(pl, 0x1F309F82);
-    TimerAdd(gRivetT0, (void*)RivetPlayerBusy, pl, 0.0f);
+    TimerAdd(lbl_804D95E4, (void*)RivetPlayerBusy, pl, 0.0f);
 }
 
 // Eases the controlled player toward the target pose; returns 0 when finished.
@@ -190,7 +190,7 @@ static inline int RivetEasePlayer(RivetData* d, float dt) {
             return 0;
         }
         {
-            float k = gRivetOne;
+            float k = lbl_804D95EC;
             float qa[4];
             float qb[4];
             float qc[4];
@@ -201,10 +201,10 @@ static inline int RivetEasePlayer(RivetData* d, float dt) {
             if (r < k) {
                 k = r;
             }
-            *(float*)(pl + 0x650) = gRivetZero;
-            *(float*)(pl + 0x654) = gRivetZero;
-            *(float*)(pl + 0x658) = gRivetZero;
-            inv = gRivetOne - k;
+            *(float*)(pl + 0x650) = lbl_804D95E0;
+            *(float*)(pl + 0x654) = lbl_804D95E0;
+            *(float*)(pl + 0x658) = lbl_804D95E0;
+            inv = lbl_804D95EC - k;
             fn_800A0AC4(qa, d->saved);
             fn_800A0AC4(qb, d->euler);
             C_QUATSlerp(qa, qb, k, qc);
@@ -263,8 +263,8 @@ static inline void RivetStartEase(RivetData* d, RivetActor* a, char* pl, int idx
     d->vec[0] = to[9];
     d->vec[1] = to[10];
     d->vec[2] = to[11];
-    d->duration = gRivetT1;
-    d->elapsed = gRivetZero;
+    d->duration = lbl_804D95E8;
+    d->elapsed = lbl_804D95E0;
     {
         int i;
         for (i = 0; i < 12; i++) {
@@ -295,7 +295,7 @@ void RivetUpdate(float dt, RivetActor* a) {
                     PlayerSetHeldSlotMode(pl, 2);
                 }
             }
-            d->timer = gRivetZero;
+            d->timer = lbl_804D95E0;
             d->cursor = 0;
             d->state = 2;
             d->outcome = 0;
@@ -330,7 +330,7 @@ void RivetUpdate(float dt, RivetActor* a) {
             break;
         case 2:
             if (!RivetEasePlayer(d, dt)) {
-                d->timer = gRivetT2;
+                d->timer = lbl_804D95F0;
                 d->state = 0xB;
             }
             break;
@@ -346,7 +346,7 @@ void RivetUpdate(float dt, RivetActor* a) {
                     ModelNodeSetup(a->model, AssetFind(0xD9044CBB, d->placed[d->cursor] - 0x29273EC3), 1, 0);
                     FxStart(AssetFind(0x92234D44, 0xF307998F), 0, 0);
                 } else {
-                    d->timer = gRivetZero;
+                    d->timer = lbl_804D95E0;
                     d->cursor = 0;
                     d->state = 4;
                 }
@@ -372,12 +372,12 @@ void RivetUpdate(float dt, RivetActor* a) {
                         int hB = QueryVar(*(int*)(pl + 0x38), 0xDFF3097A);
                         if (Fn800F7DEC(hA, hB, 0xF829DB93, fn_800498D0(pl), 0) != 0x4A3E183) {
                             d->state = 0xC;
-                            d->timer = gRivetZero;
+                            d->timer = lbl_804D95E0;
                         } else {
                             PlayerSetHeldSlotMode(pl, 8);
                             d->state = 5;
                             handled = 1;
-                            d->timer = gRivetT3;
+                            d->timer = lbl_804D95F4;
                         }
                     }
                 }
@@ -400,15 +400,15 @@ void RivetUpdate(float dt, RivetActor* a) {
             break;
         case 5: {
             float t = d->timer - dt;
-            float z = gRivetZero;
+            float z = lbl_804D95E0;
             if (z < t) {
                 z = t;
             }
             d->timer = z;
-            if (gRivetZero == d->timer) {
+            if (lbl_804D95E0 == d->timer) {
                 if (d->unk80 == 0) {
                     if (d->mode + 0x144E4B52 == d->placed[d->cursor]) {
-                        d->glow[d->mode] = gRivetT4;
+                        d->glow[d->mode] = lbl_804D95F8;
                         d->cursor++;
                         if (d->cursor == d->count) {
                             d->outcome = 1;
@@ -418,27 +418,27 @@ void RivetUpdate(float dt, RivetActor* a) {
                         d->outcome = -1;
                     }
                 } else {
-                    d->glow[d->mode] = gRivetT4;
+                    d->glow[d->mode] = lbl_804D95F8;
                     ActorPlayAnim(a->handle, 0x4A601EE, a->handle);
                 }
                 d->state = 4;
-                gRivetBusyFlag = 0;
+                lbl_804D5400 = 0;
             } else {
-                gRivetBusyFlag = 1;
+                lbl_804D5400 = 1;
             }
             break;
         }
         case 6:
             d->state = 8;
-            d->timer = gRivetT5;
+            d->timer = lbl_804D95FC;
             break;
         case 7:
             d->state = 9;
-            d->timer = gRivetT5;
+            d->timer = lbl_804D95FC;
             break;
         case 8:
             d->timer -= dt;
-            if (d->timer < gRivetZero) {
+            if (d->timer < lbl_804D95E0) {
                 pl = (char*)PlayerGetPossessor(d->unk88);
                 if (pl != NULL) {
                     RivetReleasePlayer(pl);
@@ -449,7 +449,7 @@ void RivetUpdate(float dt, RivetActor* a) {
             break;
         case 9:
             d->timer -= dt;
-            if (d->timer < gRivetZero) {
+            if (d->timer < lbl_804D95E0) {
                 pl = (char*)PlayerGetPossessor(d->unk88);
                 if (pl != NULL) {
                     RivetReleasePlayer(pl);
@@ -466,15 +466,15 @@ void RivetUpdate(float dt, RivetActor* a) {
             break;
         case 0xB:
             d->timer -= dt;
-            if (d->timer < gRivetZero) {
+            if (d->timer < lbl_804D95E0) {
                 if (d->unk80 == 0) {
-                    d->timer = gRivetZero;
+                    d->timer = lbl_804D95E0;
                     d->state = 3;
                     ModelNodeSetup(a->model, AssetFind(0xD9044CBB, d->placed[0] + 0x5EDEF91D), 1, 0);
                     ModelNodeSetup(a->model, AssetFind(0xD9044CBB, d->placed[0] - 0x29273EC3), 1, 0);
                     FxStart(AssetFind(0x92234D44, 0xF307998F), 0, 0);
                 } else {
-                    d->timer = gRivetZero;
+                    d->timer = lbl_804D95E0;
                     d->cursor = 0;
                     d->state = 4;
                 }
@@ -497,7 +497,7 @@ void RivetUpdate(float dt, RivetActor* a) {
         }
     }
     {
-        float zero = gRivetZero;
+        float zero = lbl_804D95E0;
         for (i = 0; i < 9; i++) {
             if (zero < d->glow[i]) {
                 float v = d->glow[i] - dt;
@@ -510,7 +510,7 @@ void RivetUpdate(float dt, RivetActor* a) {
                 if (node >= 0) {
                     int lvl;
                     ModelNodeSetup(a->model, node, 1, 0);
-                    lvl = (int)(gRivetFadeK * (c / gRivetT4));
+                    lvl = (int)(lbl_804D9600 * (c / lbl_804D95F8));
                     fn_80037EC0(a->model, node, 1, 0xFF, (lvl + 0xFF) & 0xFF, (lvl + 0xFF) & 0xFF, 0xFF);
                 }
                 d->glow[i] = c;
@@ -523,7 +523,7 @@ void RivetUpdate(float dt, RivetActor* a) {
 // Sets the "busy" flag of a player object (0x26D8) and returns 0.
 double RivetPlayerBusy(void* player) {
     *(int*)((char*)player + 0x26D8) = 1;
-    return gRivetZero;
+    return lbl_804D95E0;
 }
 
 // Clears the rivet state and hides/queries the rivet nodes; returns 1 when the state exists.
@@ -540,8 +540,8 @@ static inline int RivetReset(RivetActor* a) {
     d->state = 0;
     d->unk88 = 0;
     d->result = 0;
-    d->duration = gRivetZero;
-    d->elapsed = gRivetZero;
+    d->duration = lbl_804D95E0;
+    d->elapsed = lbl_804D95E0;
     for (i = 0; i < 9; i++) {
         int node = AssetFind(0xD9044CBB, i + 0x732D446F);
         if (node >= 0) {
@@ -604,7 +604,7 @@ int RivetVarSet(int* m);
 
 extern float gRivetPos[9][3];   // 0x80349B34: rivet positions (relative to the panel)
 extern double gRivetBias;       // 0x804D9608
-extern float gRivetSpeed;       // 0x804D9610
+extern float lbl_804D9610;       // gRivetSpeed
 extern "C" {
 int fn_8001F0DC(void* a, int* pos, u32 mask, int b, int c, int d, int* out, int e);
 void fn_8009ED70(void* out, void* in);
@@ -655,7 +655,7 @@ int RivetSelect(RivetData* d, RivetActor* a) {
                 pos[i][1] = gRivetPos[i][1];
                 pos[i][2] = gRivetPos[i][2];
             }
-            dist = gRivetZero;
+            dist = lbl_804D95E0;
             dist2 = (pos[d->mode][2] - pos[next][2]) * (pos[d->mode][2] - pos[next][2]) +
                     (pos[d->mode][0] - pos[next][0]) * (pos[d->mode][0] - pos[next][0]) +
                     (pos[d->mode][1] - pos[next][1]) * (pos[d->mode][1] - pos[next][1]);
@@ -702,8 +702,8 @@ int RivetSelect(RivetData* d, RivetActor* a) {
                 *(float*)((char*)d + 0xE0) = from[9];
                 *(float*)((char*)d + 0xE4) = from[10];
                 *(float*)((char*)d + 0xE8) = from[11];
-                d->duration = (float)(gRivetSpeed * dist);
-                d->elapsed = gRivetZero;
+                d->duration = (float)(lbl_804D9610 * dist);
+                d->elapsed = lbl_804D95E0;
             }
             return 1;
         }
@@ -917,20 +917,20 @@ struct CamTune {
     float timer1;           // 0x9C (ef04)
 };
 
-extern CamTune gCamTune;        // 0x8049EE68
-extern float gCamScale;         // 0x804D9618
-extern const float gCamZero;          // 0x804D9628
-extern const float gCamOne;           // 0x804D962C
-extern float gCamP0;            // 0x804D9630
-extern float gCamP1;            // 0x804D9634
-extern float gCamP2;            // 0x804D9638
-extern float gCamP3;            // 0x804D963C
-extern float gCamP4;            // 0x804D9640
-extern float gCamP5;            // 0x804D9644
-extern float gCamP6;            // 0x804D9648
-extern float gCamP7;            // 0x804D964C
-extern float gCamP8;            // 0x804D9650
-extern float gCamP9;            // 0x804D9654
+extern CamTune lbl_8049EE68;        // gCamTune
+extern float lbl_804D9618;         // gCamScale
+extern const float lbl_804D9628;          // gCamZero
+extern const float lbl_804D962C;           // gCamOne
+extern float lbl_804D9630;            // gCamP0
+extern float lbl_804D9634;            // gCamP1
+extern float lbl_804D9638;            // gCamP2
+extern float lbl_804D963C;            // gCamP3
+extern float lbl_804D9640;            // gCamP4
+extern float lbl_804D9644;            // gCamP5
+extern float lbl_804D9648;            // gCamP6
+extern float lbl_804D964C;            // gCamP7
+extern float lbl_804D9650;            // gCamP8
+extern float lbl_804D9654;            // gCamP9
 
 struct CamMsg {
     void* actor;            // 0x00
@@ -940,82 +940,82 @@ struct CamMsg {
 };
 
 static inline float CamScaled(int v) {
-    return gCamScale * (float)v;
+    return lbl_804D9618 * (float)v;
 }
 
 // Camera tunable variable set messages (values arrive in 1/1000ths).
 int CamTuneSet(CamMsg* m) {
     switch (m->hash) {
     case -0xE25C821:
-        gCamTune.a5 = CamScaled(m->value);
+        lbl_8049EE68.a5 = CamScaled(m->value);
         return 1;
     case -0x39B5EB82:
-        gCamTune.b7 = CamScaled(m->value);
+        lbl_8049EE68.b7 = CamScaled(m->value);
         return 1;
     case -0x49E55B69:
-        gCamTune.b3 = CamScaled(m->value);
+        lbl_8049EE68.b3 = CamScaled(m->value);
         return 1;
     case -0x71C7EEEA:
-        gCamTune.a1 = CamScaled(m->value);
+        lbl_8049EE68.a1 = CamScaled(m->value);
         return 1;
     case -0x739174D4:
-        gCamTune.active = m->value;
+        lbl_8049EE68.active = m->value;
         return 1;
     case -0x444AA7B3: {
         int host = PlayerInHost(m->actor);
         if (host != 0) {
-            gCamTune.cur0 = gCamTune.b0;
-            gCamTune.cur1 = gCamTune.b4;
-            gCamTune.delay0 = gCamTune.b1;
-            gCamTune.timer0 = gCamTune.b3;
-            gCamTune.delay1 = gCamTune.b5;
-            gCamTune.timer1 = gCamTune.b7;
+            lbl_8049EE68.cur0 = lbl_8049EE68.b0;
+            lbl_8049EE68.cur1 = lbl_8049EE68.b4;
+            lbl_8049EE68.delay0 = lbl_8049EE68.b1;
+            lbl_8049EE68.timer0 = lbl_8049EE68.b3;
+            lbl_8049EE68.delay1 = lbl_8049EE68.b5;
+            lbl_8049EE68.timer1 = lbl_8049EE68.b7;
         } else {
-            gCamTune.cur0 = gCamTune.a0;
-            gCamTune.cur1 = gCamTune.a4;
-            gCamTune.delay0 = gCamTune.a1;
-            gCamTune.timer0 = gCamTune.a3;
-            gCamTune.delay1 = gCamTune.a5;
-            gCamTune.timer1 = gCamTune.a7;
+            lbl_8049EE68.cur0 = lbl_8049EE68.a0;
+            lbl_8049EE68.cur1 = lbl_8049EE68.a4;
+            lbl_8049EE68.delay0 = lbl_8049EE68.a1;
+            lbl_8049EE68.timer0 = lbl_8049EE68.a3;
+            lbl_8049EE68.delay1 = lbl_8049EE68.a5;
+            lbl_8049EE68.timer1 = lbl_8049EE68.a7;
         }
-        gCamTune.mode = (host != 0);
+        lbl_8049EE68.mode = (host != 0);
         return 1;
     }
     case -0x2689D5FB:
-        gCamTune.b5 = CamScaled(m->value);
+        lbl_8049EE68.b5 = CamScaled(m->value);
         return 1;
     case -0x2BC58D35:
-        gCamTune.b4 = CamScaled(m->value);
+        lbl_8049EE68.b4 = CamScaled(m->value);
         return 1;
     case -0x2FD42F28:
-        gCamTune.a7 = CamScaled(m->value);
+        lbl_8049EE68.a7 = CamScaled(m->value);
         return 1;
     case -0x24425CFC:
-        gCamTune.b6 = CamScaled(m->value);
+        lbl_8049EE68.b6 = CamScaled(m->value);
         return 1;
     case 0x5BE24230:
-        gCamTune.b1 = CamScaled(m->value);
+        lbl_8049EE68.b1 = CamScaled(m->value);
         return 1;
     case 0x19AA90DD:
-        gCamTune.b2 = CamScaled(m->value);
+        lbl_8049EE68.b2 = CamScaled(m->value);
         return 1;
     case 0x1142F4FD:
-        gCamTune.a3 = CamScaled(m->value);
+        lbl_8049EE68.a3 = CamScaled(m->value);
         return 1;
     case -0xBDE4F22:
-        gCamTune.a6 = CamScaled(m->value);
+        lbl_8049EE68.a6 = CamScaled(m->value);
         return 1;
     case 0x4C005FC3:
-        gCamTune.a2 = CamScaled(m->value);
+        lbl_8049EE68.a2 = CamScaled(m->value);
         return 1;
     case 0x63D27225:
-        gCamTune.a4 = CamScaled(m->value);
+        lbl_8049EE68.a4 = CamScaled(m->value);
         return 1;
     case 0x601ED99C:
-        gCamTune.a0 = CamScaled(m->value);
+        lbl_8049EE68.a0 = CamScaled(m->value);
         return 1;
     case 0x6C012C36:
-        gCamTune.b0 = CamScaled(m->value);
+        lbl_8049EE68.b0 = CamScaled(m->value);
         return 1;
     }
     return 0;
@@ -1024,7 +1024,7 @@ int CamTuneSet(CamMsg* m) {
 // Eases `cur` from `lo` toward `hi` while `timer` runs out (after `delay` ran out).
 static inline void CamRamp(float dt, float& delay, float& timer, float& cur, float lo, float hi,
                            float dur) {
-    float zero = gCamZero;
+    float zero = lbl_804D9628;
     if (delay <= zero) {
         if (zero < timer) {
             float t = timer - dt;
@@ -1044,17 +1044,17 @@ static inline void CamRamp(float dt, float& delay, float& timer, float& cur, flo
 }
 
 static inline void CamLoad(float c0, float c1, float d0, float t0, float d1, float t1) {
-    gCamTune.cur0 = c0;
-    gCamTune.cur1 = c1;
-    gCamTune.delay0 = d0;
-    gCamTune.timer0 = t0;
-    gCamTune.delay1 = d1;
-    gCamTune.timer1 = t1;
+    lbl_8049EE68.cur0 = c0;
+    lbl_8049EE68.cur1 = c1;
+    lbl_8049EE68.delay0 = d0;
+    lbl_8049EE68.timer0 = t0;
+    lbl_8049EE68.delay1 = d1;
+    lbl_8049EE68.timer1 = t1;
 }
 
 // Per-frame camera tunable update: picks the preset for the player's state and eases toward it.
 void CamTuneUpdate(float dt) {
-    CamTune& g = gCamTune;
+    CamTune& g = lbl_8049EE68;
     char* p = (char*)ActorGet(0);
     fn_802A209C(g.active);
     if (g.active == 1 && p != NULL && fn_80049940() == 0 && (*(u32*)(p + 0x4C) & 1) == 0) {
@@ -1064,11 +1064,11 @@ void CamTuneUpdate(float dt) {
                 g.mode = 0;
             }
             if (g.mode == 2) {
-                CamLoad(g.a2, g.a6, gCamZero, gCamZero, gCamZero, gCamZero);
+                CamLoad(g.a2, g.a6, lbl_804D9628, lbl_804D9628, lbl_804D9628, lbl_804D9628);
                 g.mode = 0;
             }
             if (g.mode == 3) {
-                CamLoad(g.a2, g.a6, gCamZero, gCamZero, gCamZero, gCamZero);
+                CamLoad(g.a2, g.a6, lbl_804D9628, lbl_804D9628, lbl_804D9628, lbl_804D9628);
                 g.mode = 0;
             }
             CamRamp(dt, g.delay0, g.timer0, g.cur0, g.a0, g.a2, g.a3);
@@ -1087,11 +1087,11 @@ void CamTuneUpdate(float dt) {
                     g.mode = 1;
                 }
                 if (g.mode == 2) {
-                    CamLoad(g.b2, g.b6, gCamZero, gCamZero, gCamZero, gCamZero);
+                    CamLoad(g.b2, g.b6, lbl_804D9628, lbl_804D9628, lbl_804D9628, lbl_804D9628);
                     g.mode = 1;
                 }
                 if (g.mode == 3) {
-                    CamLoad(g.b2, g.b6, gCamZero, gCamZero, gCamZero, gCamZero);
+                    CamLoad(g.b2, g.b6, lbl_804D9628, lbl_804D9628, lbl_804D9628, lbl_804D9628);
                     g.mode = 1;
                 }
                 CamRamp(dt, g.delay0, g.timer0, g.cur0, g.b0, g.b2, g.b3);
@@ -1103,7 +1103,7 @@ void CamTuneUpdate(float dt) {
                 g.mode = 2;
             }
             if (g.mode == 3) {
-                CamLoad(g.c2, g.c6, gCamZero, gCamZero, gCamZero, gCamZero);
+                CamLoad(g.c2, g.c6, lbl_804D9628, lbl_804D9628, lbl_804D9628, lbl_804D9628);
                 g.mode = 2;
             }
             CamRamp(dt, g.delay0, g.timer0, g.cur0, g.a0, g.a2, g.a3);
@@ -1111,8 +1111,8 @@ void CamTuneUpdate(float dt) {
         }
     } else {
         g.mode = 3;
-        g.cur0 = gCamOne;
-        g.cur1 = gCamOne;
+        g.cur0 = lbl_804D962C;
+        g.cur1 = lbl_804D962C;
     }
     fn_802A2078(g.cur0);
     fn_802A2054(g.cur1);
@@ -1126,59 +1126,59 @@ extern "C" void fn_80225CF8(void);
 
 // CamTuneReset (called from another unit as fn_80225CF8)
 void fn_80225CF8(void) {
-    float one = gCamOne;
-    float zero = gCamZero;
-    gCamTune.cur0 = one;
-    gCamTune.cur1 = one;
-    gCamTune.delay0 = zero;
-    gCamTune.timer0 = zero;
-    gCamTune.delay1 = zero;
-    gCamTune.timer1 = zero;
-    fn_802A2078(gCamTune.cur0);
-    fn_802A2054(gCamTune.cur1);
+    float one = lbl_804D962C;
+    float zero = lbl_804D9628;
+    lbl_8049EE68.cur0 = one;
+    lbl_8049EE68.cur1 = one;
+    lbl_8049EE68.delay0 = zero;
+    lbl_8049EE68.timer0 = zero;
+    lbl_8049EE68.delay1 = zero;
+    lbl_8049EE68.timer1 = zero;
+    fn_802A2078(lbl_8049EE68.cur0);
+    fn_802A2054(lbl_8049EE68.cur1);
 }
 
 // Default tunables.
 void CamTuneInit(void) {
-    CamTune& g = gCamTune;
+    CamTune& g = lbl_8049EE68;
     g.active = 1;
     g.mode = 0;
-    g.cur0 = gCamP0;
-    g.cur1 = gCamOne;
-    g.a0 = gCamP0;
-    g.a1 = gCamP1;
-    g.a2 = gCamP0;
-    g.a3 = gCamP2;
-    g.a4 = gCamP3;
-    g.a5 = gCamP4;
-    g.a6 = gCamOne;
-    g.a7 = gCamP5;
-    g.b0 = gCamP0;
-    g.b1 = gCamP1;
-    g.b2 = gCamOne;
-    g.b3 = gCamP2;
-    g.b4 = gCamOne;
-    g.b5 = gCamP1;
-    g.b6 = gCamOne;
-    g.b7 = gCamP2;
-    g.c0 = gCamP0;
-    g.c1 = gCamZero;
-    g.c2 = gCamP0;
-    g.c3 = gCamZero;
-    g.c4 = gCamP6;
-    g.c5 = gCamZero;
-    g.c6 = gCamP6;
-    g.c7 = gCamZero;
-    g.d0 = gCamP7;
-    g.d1 = gCamP8;
-    g.d2 = gCamP9;
-    g.d3 = gCamP5;
-    g.d4 = gCamP7;
-    g.d5 = gCamZero;
-    g.d6 = gCamOne;
-    g.d7 = gCamZero;
-    g.delay0 = gCamZero;
-    g.timer0 = gCamZero;
-    g.delay1 = gCamZero;
-    g.timer1 = gCamZero;
+    g.cur0 = lbl_804D9630;
+    g.cur1 = lbl_804D962C;
+    g.a0 = lbl_804D9630;
+    g.a1 = lbl_804D9634;
+    g.a2 = lbl_804D9630;
+    g.a3 = lbl_804D9638;
+    g.a4 = lbl_804D963C;
+    g.a5 = lbl_804D9640;
+    g.a6 = lbl_804D962C;
+    g.a7 = lbl_804D9644;
+    g.b0 = lbl_804D9630;
+    g.b1 = lbl_804D9634;
+    g.b2 = lbl_804D962C;
+    g.b3 = lbl_804D9638;
+    g.b4 = lbl_804D962C;
+    g.b5 = lbl_804D9634;
+    g.b6 = lbl_804D962C;
+    g.b7 = lbl_804D9638;
+    g.c0 = lbl_804D9630;
+    g.c1 = lbl_804D9628;
+    g.c2 = lbl_804D9630;
+    g.c3 = lbl_804D9628;
+    g.c4 = lbl_804D9648;
+    g.c5 = lbl_804D9628;
+    g.c6 = lbl_804D9648;
+    g.c7 = lbl_804D9628;
+    g.d0 = lbl_804D964C;
+    g.d1 = lbl_804D9650;
+    g.d2 = lbl_804D9654;
+    g.d3 = lbl_804D9644;
+    g.d4 = lbl_804D964C;
+    g.d5 = lbl_804D9628;
+    g.d6 = lbl_804D962C;
+    g.d7 = lbl_804D9628;
+    g.delay0 = lbl_804D9628;
+    g.timer0 = lbl_804D9628;
+    g.delay1 = lbl_804D9628;
+    g.timer1 = lbl_804D9628;
 }

@@ -54,8 +54,6 @@ extern "C" void fn_8016D68C(void* dst, void* src);
 extern "C" void* memset(void* dst, int value, u32 size);
 extern "C" void FileFlushBuffer(void* dst, u32 size);
 int HasCondition(void* object, int id);
-extern "C" void fn_800BA7AC(u8* begin, u8* end);
-extern "C" void fn_800BA7CC(u8* begin, u8* end);
 int GroupMessageHandler(int msg, void* data);
 extern float lbl_804D6DA0;
 extern float lbl_804D6DA4;
@@ -70,7 +68,6 @@ extern "C" void fn_800B4414(float value);
 extern "C" void fn_800B29FC(float value);
 extern "C" void TalkUpdate(float value);
 extern "C" void fn_8029B85C(float value);
-extern char   lbl_8039B708[];
 extern float  lbl_804D6E48;
 extern double lbl_804D6E50;
 

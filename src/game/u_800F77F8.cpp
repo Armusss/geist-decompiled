@@ -110,8 +110,8 @@ inline u32 StrHash(const char* s) {
 inline u32 KindNameHash(const char* name) { return StrHash(name); }
 
 // ---- effect table and emitters -----------------------------------------------------------
-// gEffectKinds is a vector of effect type records (name hash at +4, handlers at +0x14..+0x28),
-// gEffectRows a vector of 16-byte rows {id, ?, table, index} describing the effects, and each
+// lbl_804D4B90 is a vector of effect type records (name hash at +4, handlers at +0x14..+0x28),
+// lbl_804D4B94 a vector of 16-byte rows {id, ?, table, index} describing the effects, and each
 // emitter (handle 0x4C......) owns a list of live instances of those rows.
 
 struct EffectKind {
@@ -158,12 +158,12 @@ struct Emitter {
     u8 list[8];             // 0x08
 };
 
-extern Vector* gEffectKinds;    // 0x804D4B90
-extern Vector* gEffectRows;     // 0x804D4B94
-extern Emitter gEmitters[];     // 0x80457F70
-extern int gEmitterPool;        // 0x804D4B88
-extern int gInstPool;           // 0x804D4B8C
-extern float gZeroF;            // 0x804D7488
+extern Vector* lbl_804D4B90;    // gEffectKinds
+extern Vector* lbl_804D4B94;     // gEffectRows
+extern Emitter lbl_80457F70[];     // gEmitters
+extern int lbl_804D4B88;        // gEmitterPool
+extern int lbl_804D4B8C;           // gInstPool
+extern float lbl_804D7488;            // gZeroF
 
 extern "C" {
 EffectInst* fn_80086928(void* list, u32 key, void* pred);
@@ -187,21 +187,21 @@ static inline Emitter* EmitterOf(u32 handle) {
     idx = handle & 0xFFFFFF;
     if (idx < 0 && idx >= 0x100)
         return NULL;
-    return &gEmitters[idx];
+    return &lbl_80457F70[idx];
 }
 
 static inline int RowValid(u32 row) {
-    if ((int)row < 0 || row >= (gEffectRows->bytes >> 4))
+    if ((int)row < 0 || row >= (lbl_804D4B94->bytes >> 4))
         return 0;
     return 1;
 }
 
 static inline EffectKind* KindOfRow(u32 row) {
-    int hash = VarFindHash(0x47F42363, ((EffectRow*)gEffectRows->data)[row].id, 0x3DC50993);
-    u32 n = gEffectKinds->bytes >> 2;
+    int hash = VarFindHash(0x47F42363, ((EffectRow*)lbl_804D4B94->data)[row].id, 0x3DC50993);
+    u32 n = lbl_804D4B90->bytes >> 2;
     int off = 0;
     for (; n != 0; n--) {
-        EffectKind* k = *(EffectKind**)(gEffectKinds->data + off);
+        EffectKind* k = *(EffectKind**)(lbl_804D4B90->data + off);
         if (hash == (int)k->hash) {
             return k;
         }
@@ -213,13 +213,13 @@ static inline EffectKind* KindOfRow(u32 row) {
 // Registers an effect kind: hashes its name and appends it to the kind vector.
 void EffectKindRegister(EffectKind* k) {
     k->hash = KindNameHash(k->name);
-    *(EffectKind**)((Buffer*)gEffectKinds)->Insert((char*)(gEffectKinds->data + gEffectKinds->bytes), 4) = k;
+    *(EffectKind**)((Buffer*)lbl_804D4B90)->Insert((char*)(lbl_804D4B90->data + lbl_804D4B90->bytes), 4) = k;
 }
 
 // HashMix: looks up key `key` in the table of effect row `row` (0 when out of range).
 u32 HashMix(u32 row, u32 key) {
     if (RowValid(row)) {
-        EffectRow* r = (EffectRow*)(gEffectRows->data + row * 0x10);
+        EffectRow* r = (EffectRow*)(lbl_804D4B94->data + row * 0x10);
         return VarGetHash(r->table, r->index, key);
     }
     return 0;
@@ -227,26 +227,26 @@ u32 HashMix(u32 row, u32 key) {
 
 float fn_800F7920(u32 row, u32 key) {
     if (RowValid(row)) {
-        EffectRow* r = (EffectRow*)(gEffectRows->data + row * 0x10);
+        EffectRow* r = (EffectRow*)(lbl_804D4B94->data + row * 0x10);
         return VarGetFloat(r->table, r->index, key);
     }
-    return gZeroF;
+    return lbl_804D7488;
 }
 
 int fn_800F7994(u32 row, u32 key) {
     if (RowValid(row)) {
-        EffectRow* r = (EffectRow*)(gEffectRows->data + row * 0x10);
+        EffectRow* r = (EffectRow*)(lbl_804D4B94->data + row * 0x10);
         return Fn800DF3B8(r->table, r->index, key);
     }
     return -1;
 }
 
 u32 EffectRowIndex(int row) {
-    return ((EffectRow*)gEffectRows->data)[row].index;
+    return ((EffectRow*)lbl_804D4B94->data)[row].index;
 }
 
 int EffectRowClass(int row) {
-    int h = VarFindHash(0x47F42363, ((EffectRow*)gEffectRows->data)[row].id, 0x799F7D1B);
+    int h = VarFindHash(0x47F42363, ((EffectRow*)lbl_804D4B94->data)[row].id, 0x799F7D1B);
     if (h == 0x39FEC2BD) {
         return 1;
     }
@@ -255,10 +255,10 @@ int EffectRowClass(int row) {
 
 void fn_800F7A90(u32 row) {
     u32 id;
-    if ((int)row < 0 || row >= (gEffectRows->bytes >> 4)) {
+    if ((int)row < 0 || row >= (lbl_804D4B94->bytes >> 4)) {
         id = 0;
     } else {
-        id = ((EffectRow*)gEffectRows->data)[row].id;
+        id = ((EffectRow*)lbl_804D4B94->data)[row].id;
     }
     VarFindHash(0x47F42363, id, 0x24C3F827);
 }
@@ -314,7 +314,7 @@ int fn_800F7C64(u32 emitter, u32 row) {
 
 // Compare callback: nonzero when the instance's row has a different id than `id`.
 static u32 RowIdDiffers(EffectInst* n, int id) {
-    int rowId = ((EffectRow*)gEffectRows->data)[n->row].id;
+    int rowId = ((EffectRow*)lbl_804D4B94->data)[n->row].id;
     return (u32)(rowId - id | id - rowId) >> 31;
 }
 
@@ -444,7 +444,7 @@ int fn_800F825C(u32 handle, u32 row, int n) {
         }
         fn_800869EC(e->list, inst);
         inst->active = 0;
-        fn_80086B20(&gInstPool, inst);
+        fn_80086B20(&lbl_804D4B8C, inst);
     }
     return n;
 }
@@ -466,7 +466,7 @@ int Fn800F840C(int handle, int row, int n) {
     inst = fn_80086928(e->list, row, (void*)InstRowDiffers);
     if (inst == NULL) {
         int off;
-        inst = (EffectInst*)fn_80086AC0(&gInstPool);
+        inst = (EffectInst*)fn_80086AC0(&lbl_804D4B8C);
         if (inst == NULL) {
             return 0;
         }
@@ -477,7 +477,7 @@ int Fn800F840C(int handle, int row, int n) {
             inst->data = k->create(handle, row);
             if (inst->data == -1) {
                 inst->active = 0;
-                fn_80086B20(&gInstPool, inst);
+                fn_80086B20(&lbl_804D4B8C, inst);
                 return 0;
             }
         } else {
@@ -486,16 +486,16 @@ int Fn800F840C(int handle, int row, int n) {
         inst->row = row;
         inst->emitter = handle;
         inst->count = n;
-        limit = VarFindFloat(0x47F42363, *(u32*)(gEffectRows->data + off), 0x61837036);
+        limit = VarFindFloat(0x47F42363, *(u32*)(lbl_804D4B94->data + off), 0x61837036);
         if ((int)limit < inst->count) {
-            limit = VarFindFloat(0x47F42363, *(u32*)(gEffectRows->data + off), 0x61837036);
+            limit = VarFindFloat(0x47F42363, *(u32*)(lbl_804D4B94->data + off), 0x61837036);
             inst->count = (int)limit;
         }
         fn_80086B20(e->list, inst);
         return inst->count;
     }
     before = inst->count;
-    limit = VarFindFloat(0x47F42363, ((EffectRow*)gEffectRows->data)[row].id, 0x61837036);
+    limit = VarFindFloat(0x47F42363, ((EffectRow*)lbl_804D4B94->data)[row].id, 0x61837036);
     inst->count += n;
     if ((int)limit < inst->count) {
         inst->count = (int)limit;
@@ -518,19 +518,19 @@ void fn_800F86A0(u32 handle) {
         fn_800F825C(handle, row, count);
     }
     if (EmitterOf(handle) != NULL) {
-        fn_80086B20(&gEmitterPool, e);
+        fn_80086B20(&lbl_804D4B88, e);
     }
 }
 
 // Allocates an emitter and returns its handle (-1 when the pool is empty).
 u32 fn_800F8A30(int user) {
-    Emitter* e = (Emitter*)fn_80086AC0(&gEmitterPool);
+    Emitter* e = (Emitter*)fn_80086AC0(&lbl_804D4B88);
     if (e == NULL) {
         return 0xFFFFFFFF;
     }
     *(int*)((char*)e + 8) = 0;
     *(int*)((char*)e + 0xC) = user;
-    return (((e - gEmitters)) & 0xFFFFFF) | 0x4C000000;
+    return (((e - lbl_80457F70)) & 0xFFFFFF) | 0x4C000000;
 }
 
 // Index of the effect row whose id is `id` (-1 if none).
@@ -539,8 +539,8 @@ int Fn800F8A98(u32 id) {
     if (id == 0) {
         return -1;
     }
-    for (i = 0; i < (gEffectRows->bytes >> 4); i++) {
-        if (id == *(u32*)(gEffectRows->data + i * sizeof(EffectRow))) {
+    for (i = 0; i < (lbl_804D4B94->bytes >> 4); i++) {
+        if (id == *(u32*)(lbl_804D4B94->data + i * sizeof(EffectRow))) {
             return i;
         }
     }
@@ -549,9 +549,9 @@ int Fn800F8A98(u32 id) {
 
 // Id of effect row `row`, or 0.
 u32 fn_800F8AF4(u32 row) {
-    if ((int)row < 0 || row >= (gEffectRows->bytes >> 4))
+    if ((int)row < 0 || row >= (lbl_804D4B94->bytes >> 4))
         return 0;
-    return ((EffectRow*)gEffectRows->data)[row].id;
+    return ((EffectRow*)lbl_804D4B94->data)[row].id;
 }
 // Shuts the emitter system down: clears every emitter, runs the kinds' shutdown handlers and
 // empties and deletes the row and kind vectors.
@@ -564,8 +564,8 @@ void fn_800F86A0(u32 handle);
 static inline void EffectKindsCall(int handler) {
     u32 k;
     int off;
-    for (k = 0, off = 0; k < gEffectKinds->bytes >> 2; k++, off += 4) {
-        EffectKind* kind = *(EffectKind**)(gEffectKinds->data + off);
+    for (k = 0, off = 0; k < lbl_804D4B90->bytes >> 2; k++, off += 4) {
+        EffectKind* kind = *(EffectKind**)(lbl_804D4B90->data + off);
         if (kind != NULL && *(void (**)(void))((char*)kind + handler) != NULL) {
             (*(void (**)(void))((char*)kind + handler))();
         }
@@ -601,13 +601,13 @@ void EffectEmitterShutdown(void) {
         i++;
     } while ((int)i < 0x100);
     EffectKindsCall(0x10);
-    EffectRowsClear(gEffectRows);
-    EffectKindsClear(gEffectKinds);
-    delete gEffectKinds;
-    delete gEffectRows;
+    EffectRowsClear(lbl_804D4B94);
+    EffectKindsClear(lbl_804D4B90);
+    delete lbl_804D4B90;
+    delete lbl_804D4B94;
 }
 
-extern EffectInst gInstances[0x200];    // 0x80458F70
+extern EffectInst lbl_80458F70[0x200];    // gInstances
 extern "C" {
 float fn_802A2080(void);
 int SendMsg(int to, int msg, void* data);
@@ -631,7 +631,7 @@ struct ActorBits {
 // scale unless the owner is exempt).
 void EmittersUpdate(float dt) {
     int i;
-    EffectInst* n = gInstances;
+    EffectInst* n = lbl_80458F70;
     for (i = 0; i < 0x200; i++, n++) {
         if (n->active != 0) {
             EffectKind* k = KindOfRow(n->row);
@@ -656,7 +656,7 @@ void EmittersUpdate(float dt) {
 // Calls every live instance's "added" handler.
 void fn_800F8ED0(void) {
     int i;
-    EffectInst* n = gInstances;
+    EffectInst* n = lbl_80458F70;
     for (i = 0; i < 0x200; i++, n++) {
         if (n->active != 0) {
             EffectKind* k = KindOfRow(n->row);
@@ -686,8 +686,8 @@ int EffectTablesLoad(void) {
         EffectRow* row;
         kind = NULL;
         hash = VarGetHash(0x47F42363, i, 0x3DC50993);
-        for (j = 0; j < gEffectKinds->bytes >> 2; j++) {
-            EffectKind* c = ((EffectKind**)gEffectKinds->data)[j];
+        for (j = 0; j < lbl_804D4B90->bytes >> 2; j++) {
+            EffectKind* c = ((EffectKind**)lbl_804D4B90->data)[j];
             if (hash == c->hash) {
                 kind = c;
                 break;
@@ -696,14 +696,14 @@ int EffectTablesLoad(void) {
         table = VarGetHash(0x47F42363, i, 0x7300AB12);
         ev = Fn800DF3B8(0x47F42363, i, 0x8DD0EEE7);
         index = Fn800DF814(table, GameEvent(0xC0A77187, ev));
-        row = (EffectRow*)((Buffer*)gEffectRows)->Insert((char*)(gEffectRows->data + gEffectRows->bytes), 0x10);
+        row = (EffectRow*)((Buffer*)lbl_804D4B94)->Insert((char*)(lbl_804D4B94->data + lbl_804D4B94->bytes), 0x10);
         row->id = key;
         row->unk04 = (int)kind;
         row->table = table;
         row->index = index;
     }
-    for (k = 0, off = 0; k < gEffectKinds->bytes >> 2; k++, off += 4) {
-        EffectKind* kind = *(EffectKind**)(gEffectKinds->data + off);
+    for (k = 0, off = 0; k < lbl_804D4B90->bytes >> 2; k++, off += 4) {
+        EffectKind* kind = *(EffectKind**)(lbl_804D4B90->data + off);
         if (kind != NULL && *(void (**)(void))((char*)kind + 0xC) != NULL) {
             (*(void (**)(void))((char*)kind + 0xC))();
         }
@@ -715,21 +715,21 @@ int EffectTablesLoad(void) {
 int EffectEmitterInit(void) {
     int i;
     char* p;
-    memset(gEmitters, 0, 0x1000);
-    memset(gInstances, 0, 0x3800);
-    gEmitterPool = 0;
-    p = (char*)gEmitters;
+    memset(lbl_80457F70, 0, 0x1000);
+    memset(lbl_80458F70, 0, 0x3800);
+    lbl_804D4B88 = 0;
+    p = (char*)lbl_80457F70;
     i = 0;
-    gInstPool = 0;
+    lbl_804D4B8C = 0;
     do {
-        fn_80086B60(&gEmitterPool, p);
+        fn_80086B60(&lbl_804D4B88, p);
         i++;
         p += 0x10;
     } while (i < 0x100);
     i = 0;
-    p = (char*)gInstances;
+    p = (char*)lbl_80458F70;
     do {
-        fn_80086B60(&gInstPool, p);
+        fn_80086B60(&lbl_804D4B8C, p);
         i++;
         p += 0x1C;
     } while (i < 0x200);
@@ -738,12 +738,12 @@ int EffectEmitterInit(void) {
         if (v != NULL) {
             fn_8028BA9C(v);
         }
-        gEffectKinds = v;
+        lbl_804D4B90 = v;
         v = (Vector*)VAlloc(0x14);
         if (v != NULL) {
             fn_8028BA9C(v);
         }
-        gEffectRows = v;
+        lbl_804D4B94 = v;
     }
     fn_800EB834();
     EffectKindsCall(8);

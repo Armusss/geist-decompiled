@@ -1,6 +1,8 @@
-// u_800BA6FC.cpp: group system front end (0x800BA6FC-0x800BAA14): unaligned copy helpers, the selected
-// group index, the 60-bit flag set and 13-entry table, and the init/update/shutdown fan-out. Split from
-// u_800B1834.cpp: its data follows that file's and it has its own 0.01f and int-to-float constants.
+// u_800BA6FC.cpp: group system front end (0x800BA7EC-0x800BAA14): the selected group index, the 60-bit
+// flag set and 13-entry table, and the init/update/shutdown fan-out. Split from u_800B1834.cpp: its data
+// follows that file's and it has its own 0.01f and int-to-float constants. The five functions at
+// 0x800BA6FC-0x800BA7EC are u_800B5028.cpp's BufferArray<void*> template copies (a file's template
+// instances follow all of its own functions; the array's vtable 0x8039B708 ends that file's .data).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 typedef unsigned char u8;
@@ -10,13 +12,6 @@ typedef signed int    s32;
 void TalkFree();
 void TalkInit();
 
-// Base Commit/Append (0x8028BC2C / 0x8028BC28) of the Buffer classes in u_8028A8D4.cpp, which the
-// array overrides here call directly. Class and member names are guesses.
-class ScreenEffectBuffer {
-public:
-    void Commit(int start, unsigned long size);
-    void Append(unsigned char* data, unsigned long size);
-};
 extern "C" void NeoAgentPoolShutdown(void);
 void NeoAgentSaveNotify();
 void NeoAgentSystemCreate();
@@ -42,45 +37,10 @@ extern "C" void fn_800B4414(float value);
 extern "C" void fn_800B29FC(float value);
 void TalkUpdate(float value);
 extern "C" void fn_8029B85C(float value);
-extern "C" void fn_800BA7AC(u8* begin, u8* end);
-extern "C" void fn_800BA7CC(u8* begin, u8* end);
 
 u32 lbl_8039B728[14] = {0};    // 13-entry global table
 u32 lbl_804D2B90[2] = {0};     // 60-bit global flag set
 int lbl_804D4840;              // selected group index
-
-// Copy `size` bytes through the unaligned helper after clearing the tail.
-extern "C" void fn_800BA6FC(void* dst, u8* src, u32 size)
-{
-    ((ScreenEffectBuffer*)dst)->Commit((int)src, size);
-    fn_800BA7AC(src, src + (size & ~3u));
-}
-
-// Clear the aligned tail, then copy `size` bytes from `src` to `dst`.
-extern "C" void fn_800BA744(void* dst, u8* src, u32 size)
-{
-    u32 start = (u32)src;
-
-    fn_800BA7CC((u8*)start, (u8*)(start + (size & ~3u)));
-    ((ScreenEffectBuffer*)dst)->Append((unsigned char*)src, size);
-}
-
-extern "C" int fn_800BA7A4(void)
-{
-    return 4;
-}
-
-extern "C" void fn_800BA7AC(u8* begin, u8* end)
-{
-    for (u8* p = begin; p < end; p += 4) {
-    }
-}
-
-extern "C" void fn_800BA7CC(u8* begin, u8* end)
-{
-    for (u8* p = begin; p < end; p += 4) {
-    }
-}
 
 extern "C" void fn_800BA7EC(int value)
 {

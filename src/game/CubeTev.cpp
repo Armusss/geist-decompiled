@@ -35,8 +35,8 @@ struct TevSlot {
     float y;
 };
 static TevSlot gTevSlots[8];   // 0x8045E800
-extern int gTevPrevA;          // 0x804D2DC4
-extern int gTevPrevB;          // 0x804D2DC8
+extern int lbl_804D2DC4;          // gTevPrevA
+extern int lbl_804D2DC8;          // gTevPrevB
 static Mtx gTevBaseMtx;        // 0x8045E860
 static GXTexObj gTevTexObjsLo[3];   // 0x8045E890 (fn_8010F110 initialises [0], fn_8010D258 loads [0] and [2])
 static GXTexObj gTevTexObjs[5];   // 0x8045E8F0 (texture objects set up by the effect code)
@@ -46,18 +46,18 @@ extern "C" void fn_8000FF7C(void);
 extern "C" void fn_80008C78(Mtx m);   // fetches the current camera matrix
 extern "C" void* MemAlloc(int size, const char* file, int line);
 extern "C" void MemFree(void* p, const char* file, int line);
-extern int gTevForcedLevel;   // 0x804D2DB8
-extern int gTevLevel;         // 0x804D2DBC
-extern int gTevResetKey;      // 0x804D4C24
-extern void* gTevBufA;   // 0x804D4C28
+extern int lbl_804D2DB8;   // gTevForcedLevel
+extern int lbl_804D2DBC;         // gTevLevel
+extern int lbl_804D4C24;      // gTevResetKey
+extern void* lbl_804D4C28;   // gTevBufA
 extern void* gTevBufB;   // 0x804D4C2C
 extern void* gTevBufC;   // 0x804D4C30
-extern void* gTevBufD;   // 0x804D4C34
-extern void* gTevBufE;   // 0x804D4C38
-extern void* gTevBufF;   // 0x804D4C3C
+extern void* lbl_804D4C34;   // gTevBufD
+extern void* lbl_804D4C38;   // gTevBufE
+extern void* lbl_804D4C3C;   // gTevBufF
 extern void* gTevBufG;   // 0x804D4C40
 extern void* gTevBufH;   // 0x804D4C44
-extern Mtx gTevSkyMtx;        // 0x8039EC50
+extern Mtx lbl_8039EC50;        // gTevSkyMtx
 extern "C" float fn_800A1394(float x);   // sine of a scaled angle
 extern "C" float fn_800A1418(float x);   // cosine of a scaled angle
 void GfxSetChannelEnables(int a, int b, int* c);   // 0x80112374
@@ -71,8 +71,8 @@ static inline void TexGen(int dst, int func, int src, int mtx, int norm, int pos
 }
 
 static inline void TevStateReset() {
-    gTevPrevA = -1;
-    gTevPrevB = -2;
+    lbl_804D2DC4 = -1;
+    lbl_804D2DC8 = -2;
     gTevSlots[0].kind = 0;
     gTevSlots[1].kind = 0;
     gTevSlots[2].kind = 0;
@@ -393,8 +393,8 @@ extern "C" void fn_801060C4(float strength, GXColor* color) {   // called from o
     float ind[2][3];
     Mtx m;
     float fov;
-    gTevPrevA = -1;
-    gTevPrevB = -2;
+    lbl_804D2DC4 = -1;
+    lbl_804D2DC8 = -2;
     gTevSlots[0].kind = 0;
     gTevSlots[1].kind = 0;
     gTevSlots[2].kind = 0;
@@ -1315,17 +1315,17 @@ void GfxResetTev() {
 
 // 0x8010E9F4 picks the quality level: a forced level (0-3) wins over the caller's.
 void TevSetLevel(int level) {
-    if (gTevForcedLevel >= 0 && gTevForcedLevel <= 3) {
-        gTevLevel = gTevForcedLevel;
+    if (lbl_804D2DB8 >= 0 && lbl_804D2DB8 <= 3) {
+        lbl_804D2DBC = lbl_804D2DB8;
         return;
     }
-    gTevLevel = level;
+    lbl_804D2DBC = level;
 }
 
 // 0x8010EA18 sets konstant color 3, clearing the cached TEV state when the key changes.
 void TevSetKColor3(int key, u8 r, u8 g, u8 b, u8 a) {
-    if (gTevResetKey != key) {
-        gTevResetKey = key;
+    if (lbl_804D4C24 != key) {
+        lbl_804D4C24 = key;
         TevStateReset();
     }
     GXColor c = {r, g, b, a};
@@ -1430,7 +1430,7 @@ void TevSetupSkyMtx(void) {
     m[0][3] = 0.0f;
     m[1][3] = 0.0f;
     m[2][3] = 0.0f;
-    PSMTXConcat(gTevSkyMtx, m, m);
+    PSMTXConcat(lbl_8039EC50, m, m);
     GXLoadTexMtxImm(m, 0x73, GX_MTX3x4);
 }
 
@@ -1461,8 +1461,8 @@ void TevNoop(void) {
 
 // 0x8010EFB0 releases the effect buffers.
 void TevFreeBuffers(void) {
-    if (gTevBufA != 0) {
-        MemFree(gTevBufA, "CubeTev.cpp", 253);
+    if (lbl_804D4C28 != 0) {
+        MemFree(lbl_804D4C28, "CubeTev.cpp", 253);
     }
     if (gTevBufB != 0) {
         MemFree(gTevBufB, "CubeTev.cpp", 256);
@@ -1470,14 +1470,14 @@ void TevFreeBuffers(void) {
     if (gTevBufC != 0) {
         MemFree(gTevBufC, "CubeTev.cpp", 259);
     }
-    if (gTevBufD != 0) {
-        MemFree(gTevBufD, "CubeTev.cpp", 262);
+    if (lbl_804D4C34 != 0) {
+        MemFree(lbl_804D4C34, "CubeTev.cpp", 262);
     }
-    if (gTevBufE != 0) {
-        MemFree(gTevBufE, "CubeTev.cpp", 265);
+    if (lbl_804D4C38 != 0) {
+        MemFree(lbl_804D4C38, "CubeTev.cpp", 265);
     }
-    if (gTevBufF != 0) {
-        MemFree(gTevBufF, "CubeTev.cpp", 268);
+    if (lbl_804D4C3C != 0) {
+        MemFree(lbl_804D4C3C, "CubeTev.cpp", 268);
     }
     if (gTevBufG != 0) {
         MemFree(gTevBufG, "CubeTev.cpp", 271);
@@ -1499,8 +1499,8 @@ extern "C" void fn_8010D258(int mask);
 
 // 0x8010F7C0 rebuilds the TEV program for the last feature mask, if one was set.
 extern "C" void fn_8010F7C0(void) {   // called from other units, keeps its placeholder name
-    if (gTevPrevA != -1) {
-        fn_8010D258(gTevPrevA);
+    if (lbl_804D2DC4 != -1) {
+        fn_8010D258(lbl_804D2DC4);
     }
 }
 

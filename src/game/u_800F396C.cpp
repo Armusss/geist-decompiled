@@ -13,136 +13,235 @@ void fn_80088FB0(int id, int on);
 void fn_80088F0C(int id, int on);
 void fn_8009425C(void);
 void fn_800F9468(int on);
-float fn_80017084(float x);
 float fn_800A1394(float x);
 int fn_800C5E6C(void);
 void fn_800F4EE0(void);
 }
 extern int lbl_804D2C70;
+float fn_80017084(float x);
 
 extern int AssetFind(u32 a, u32 b);
 
-extern int sWeatherMode;        // 0x804D4A84
-extern int sWeatherParamA;      // 0x804D4A88
-extern int sWeatherFlag;        // 0x804D4A8C
-extern float sWeatherFade;      // 0x804D4A90
-extern int sWeatherArgA;        // 0x804D4A94
-extern int sWeatherArgB;        // 0x804D4A98
-extern int sWeatherAssetA;      // 0x804D4A68
-extern int sWeatherAssetB;      // 0x804D4A6C
-extern int sWeatherAssetC;      // 0x804D4A70
-extern int sWeatherAssetD;      // 0x804D4A74
-extern int sWeatherAssetE;      // 0x804D4A78
-extern int sWeatherAssetF;      // 0x804D4A7C
-extern int sWeatherZero;        // 0x804D4A80
-extern int sWeatherSlotA[][3];     // 0x80457BEC: current type per [zone*3 + slot]
-extern int sWeatherSlotB[][3];     // 0x80457C1C: previous type
-extern int sWeatherZoneMode[];  // 0x80457BDC
-extern int sWeatherTypeIds[];   // 0x8039CDC8
-extern int sWeatherCur;         // 0x804D4AAC
-extern int sWeatherUnkA4;       // 0x804D4AA4
-extern int sWeatherUnk4190;     // 0x804D4190
-extern float sWeatherLevel;     // 0x804D4ADC
-extern float sWeatherRainA;     // 0x804D4B2C
-extern float sWeatherRainB;     // 0x804D4B30
-extern float sWeatherF00;       // 0x804D4B00
-extern float sWeatherF98;       // 0x804D4AF8
-extern float sWeatherF90;       // 0x804D4AF0
-extern float sWeatherF8C;       // 0x804D4AEC
-extern float sWeatherF9C;       // 0x804D4AFC
-extern float sWeatherF94;       // 0x804D4AF4
-extern float sWeatherSq;        // 0x804D2D18
-extern float sWeatherBase;      // 0x804D2CB8
-extern int sWeatherB0;          // 0x804D4AB0
-extern int sWeatherAssetG;      // 0x804D4B38
-extern int sWeatherTable[128];  // 0x80457C4C
-extern int sWeatherInit;        // 0x804D4B4C
-extern char sWeatherInitDone;    // 0x804D4B50
-extern int sWeatherEnabled;     // 0x804D2C74
+extern int lbl_804D4A84;        // weather Mode
+extern int lbl_804D4A88;        // weather ParamA
+extern int lbl_804D4A8C;        // weather Flag
+extern float lbl_804D4A90;      // weather Fade
+extern int lbl_804D4A94;        // weather ArgA
+extern int lbl_804D4A98;        // weather ArgB
+extern int lbl_804D4A68;        // weather AssetA
+extern int lbl_804D4A6C;        // weather AssetB
+extern int lbl_804D4A70;        // weather AssetC
+extern int lbl_804D4A74;        // weather AssetD
+extern int lbl_804D4A78;        // weather AssetE
+extern int lbl_804D4A7C;        // weather AssetF
+extern int lbl_804D4A80;        // weather Zero
+extern int lbl_80457BEC[][3];   // weather SlotA: current type per [zone*3 + slot]
+extern int lbl_80457C1C[][3];   // weather SlotB: previous type
+extern int lbl_80457BDC[];      // weather ZoneMode
+extern int lbl_8039CDC8[];      // weather TypeIds
+extern int lbl_804D4AAC;        // weather Cur
+extern int lbl_804D4AA4;        // weather UnkA4
+extern int lbl_804D4190;        // weather Unk4190
+extern float lbl_804D4ADC;      // weather Level
+extern float lbl_804D4B2C;      // weather RainA
+extern float lbl_804D4B30;      // weather RainB
+extern float lbl_804D4B00;      // weather F00
+extern float lbl_804D4AF8;      // weather F98
+extern float lbl_804D4AF0;      // weather F90
+extern float lbl_804D4AEC;      // weather F8C
+extern float lbl_804D4AFC;      // weather F9C
+extern float lbl_804D4AF4;      // weather F94
+extern float lbl_804D2D18;      // weather Sq
+extern float lbl_804D2CB8;      // weather Base
+extern int lbl_804D4AB0;        // weather B0
+extern int lbl_804D4B38;        // weather AssetG
+extern int lbl_80457C4C[128];   // weather Table
+extern int lbl_804D4B4C;        // weather Init
+extern char lbl_804D4B50;       // weather InitDone
+extern int lbl_804D2C74;        // weather Enabled
 
 
 // 0x800F396C: switch to the clear-sky fade.
 void WeatherSetClear(int a, int b) {
-    if (sWeatherMode == 3) {
+    if (lbl_804D4A84 == 3) {
         return;
     }
-    sWeatherMode = 3;
-    sWeatherFade = 1000.0f;
-    sWeatherArgA = a;
-    sWeatherArgB = b;
+    lbl_804D4A84 = 3;
+    lbl_804D4A90 = 1000.0f;
+    lbl_804D4A94 = a;
+    lbl_804D4A98 = b;
 }
 
 // 0x800F3994: switch to the fast fade.
 void WeatherSetFast(void) {
-    sWeatherParamA = 0x1000;
-    sWeatherMode = 4;
-    sWeatherFade = 150.0f;
-    sWeatherFlag = 1;
+    lbl_804D4A88 = 0x1000;
+    lbl_804D4A84 = 4;
+    lbl_804D4A90 = 150.0f;
+    lbl_804D4A8C = 1;
 }
 
 // 0x800F39B8: switch to the default fade.
 void WeatherSetDefault(void) {
-    if (sWeatherMode == 1) {
+    if (lbl_804D4A84 == 1) {
         return;
     }
-    sWeatherMode = 1;
-    sWeatherFade = 1000.0f;
-    sWeatherParamA = 0;
+    lbl_804D4A84 = 1;
+    lbl_804D4A90 = 1000.0f;
+    lbl_804D4A88 = 0;
 }
 
 // 0x800F45F8: register the sky layers.
 void WeatherInit(void) {
-    sWeatherAssetA = AssetFind(0xF2E2BEB8, 0x909F25F5);
-    sWeatherAssetB = AssetFind(0xF2E2BEB8, 0x897D991A);
-    sWeatherAssetC = AssetFind(0xF2E2BEB8, 0xCAC810DD);
-    sWeatherAssetD = AssetFind(0xF2E2BEB8, 0xF733FFE9);
-    sWeatherAssetE = AssetFind(0xF2E2BEB8, 0x19528D48);
-    sWeatherAssetF = AssetFind(0xF2E2BEB8, 0x981B2243);
-    sWeatherParamA = 0x1000;
-    sWeatherMode = 2;
-    sWeatherZero = 0;
-    sWeatherFade = 0.0f;
-    sWeatherArgA = 0;
-    sWeatherArgB = 0;
-    fn_80088C10(sWeatherAssetA, "NODRAW", 0, 0, 0, 0x40, 0, 0);
-    fn_80088C10(sWeatherAssetB, "CLOUD", 18000, 0, sWeatherParamA, 1, 1, sWeatherAssetF);
-    fn_80088C10(sWeatherAssetC, "CLOUD", 0x4844, 0, sWeatherParamA, -1, -1, sWeatherAssetF);
-    fn_80088C10(sWeatherAssetD, "TDRIL", 8000, 14000, sWeatherParamA, 4, 1, 0x1000);
-    fn_80088FB0(sWeatherAssetA, 0);
-    fn_80088FB0(sWeatherAssetB, 1);
-    fn_80088FB0(sWeatherAssetC, 1);
-    fn_80088FB0(sWeatherAssetD, 1);
-    fn_80088F0C(sWeatherAssetA, 1);
-    fn_80088F0C(sWeatherAssetB, 1);
-    fn_80088F0C(sWeatherAssetC, 1);
-    fn_80088F0C(sWeatherAssetD, 1);
+    lbl_804D4A68 = AssetFind(0xF2E2BEB8, 0x909F25F5);
+    lbl_804D4A6C = AssetFind(0xF2E2BEB8, 0x897D991A);
+    lbl_804D4A70 = AssetFind(0xF2E2BEB8, 0xCAC810DD);
+    lbl_804D4A74 = AssetFind(0xF2E2BEB8, 0xF733FFE9);
+    lbl_804D4A78 = AssetFind(0xF2E2BEB8, 0x19528D48);
+    lbl_804D4A7C = AssetFind(0xF2E2BEB8, 0x981B2243);
+    lbl_804D4A88 = 0x1000;
+    lbl_804D4A84 = 2;
+    lbl_804D4A80 = 0;
+    lbl_804D4A90 = 0.0f;
+    lbl_804D4A94 = 0;
+    lbl_804D4A98 = 0;
+    fn_80088C10(lbl_804D4A68, "NODRAW", 0, 0, 0, 0x40, 0, 0);
+    fn_80088C10(lbl_804D4A6C, "CLOUD", 18000, 0, lbl_804D4A88, 1, 1, lbl_804D4A7C);
+    fn_80088C10(lbl_804D4A70, "CLOUD", 0x4844, 0, lbl_804D4A88, -1, -1, lbl_804D4A7C);
+    fn_80088C10(lbl_804D4A74, "TDRIL", 8000, 14000, lbl_804D4A88, 4, 1, 0x1000);
+    fn_80088FB0(lbl_804D4A68, 0);
+    fn_80088FB0(lbl_804D4A6C, 1);
+    fn_80088FB0(lbl_804D4A70, 1);
+    fn_80088FB0(lbl_804D4A74, 1);
+    fn_80088F0C(lbl_804D4A68, 1);
+    fn_80088F0C(lbl_804D4A6C, 1);
+    fn_80088F0C(lbl_804D4A70, 1);
+    fn_80088F0C(lbl_804D4A74, 1);
 }
 
 // 0x800F47D8 .. 0x800F484C: plain setters.
-void WeatherSetRainA(float v) { sWeatherRainA = v; }
-void WeatherSetRainB(float v) { sWeatherRainB = v; }
-void WeatherResetF00(void) { sWeatherF00 = 1.0f; }
-void WeatherSetF98(float v) { sWeatherF98 = v; }
-void WeatherSetF90(float v) { sWeatherF90 = v; }
-void WeatherSetF8C(float v) { sWeatherF8C = v; }
+void WeatherSetRainA(float v) { lbl_804D4B2C = v; }
+void WeatherSetRainB(float v) { lbl_804D4B30 = v; }
+void WeatherResetF00(void) { lbl_804D4B00 = 1.0f; }
+void WeatherSetF98(float v) { lbl_804D4AF8 = v; }
+void WeatherSetF90(float v) { lbl_804D4AF0 = v; }
+void WeatherSetF8C(float v) { lbl_804D4AEC = v; }
 
 // 0x800F480C: squared fog factor.
 void WeatherSetSq(float v) {
-    sWeatherSq = fn_800A1394(90.0f * v);
-    sWeatherSq = sWeatherSq * sWeatherSq;
+    lbl_804D2D18 = fn_800A1394(90.0f * v);
+    lbl_804D2D18 = lbl_804D2D18 * lbl_804D2D18;
 }
 
-void WeatherSetBase(float v) { sWeatherBase = v; }
-void WeatherSetB0(int v) { sWeatherB0 = v; }
+void WeatherSetBase(float v) { lbl_804D2CB8 = v; }
+void WeatherSetB0(int v) { lbl_804D4AB0 = v; }
 
-// 0x800F4854: one-time init of the flag.
+// Screen effects of the weather (u_80093BF0.cpp); the colour arguments are bytes (callers mask them).
+extern "C" {
+void fn_80097DD0(int a, float f);
+void fn_80097EF8(int a);
+void fn_80096DD0(u8 r, u8 g, u8 b, u8 a);
+void fn_800950C8(u8 r, u8 g, u8 b, u8 a, float scale);
+void fn_80094F80(u8 r, u8 g, u8 b, u8 a, float scale);
+void fn_80097CDC(float f);
+void fn_8009775C(float x, float y, float z, int a, int b);
+void fn_800957C4(u8 r, u8 g, u8 b, u8 a);
+void fn_800980F8(int a, float f);
+void fn_800956A4(u8 r, u8 g, u8 b, u8 a);
+void fn_800946C8(void);
+void fn_800944D8(void);
+void fn_800945CC(void);
+void fn_800943DC(void);
+void fn_8009426C(u8 a, u8 b, u8 c, u8 d, u8 e, u8 f, u8 g, u8 h, u8 i);
+}
+extern int lbl_804D4AB4;        // weather effect selectors / switches
+extern int lbl_804D4AB8;
+extern int lbl_804D4ABC;
+extern int lbl_804D4AC0;
+extern int lbl_804D4AC4;
+extern int lbl_804D4AC8;
+extern int lbl_804D4ACC;
+extern int lbl_804D4AD0;
+extern int lbl_804D4AD4;
+extern float lbl_804D4AD8;
+extern int lbl_804D2C80;        // colour of the 0x800957C4 effect
+extern int lbl_804D2C84;
+extern int lbl_804D2C88;
+extern int lbl_804D2C8C;
+extern int lbl_804D2C90;        // colour of the 0x800956A4 effect
+extern int lbl_804D2C94;
+extern int lbl_804D2C98;
+extern int lbl_804D2C9C;
+extern int lbl_804D2CA0;        // 0x8009775C arguments
+extern int lbl_804D2CA4;
+extern float lbl_804D2CAC;
+extern float lbl_804D2CB0;
+extern float lbl_804D2CB4;
+
+// 0x800F4854: applies the selected weather screen effects (once the one-time latch is set up).
 void WeatherLatchInit(void) {
-    if (sWeatherInitDone == 0) {
-        sWeatherInit = 0;
-        sWeatherInitDone = 1;
+    if (lbl_804D4B50 == 0) {
+        lbl_804D4B4C = 0;
+        lbl_804D4B50 = 1;
     }
-    if (sWeatherEnabled != 0) {
-        sWeatherInit = 0;
+    if (lbl_804D2C74 == 0) {
+        return;
+    }
+    if (lbl_804D4AB4 == 1) {
+        fn_80097DD0(0, 0.6f);
+        fn_80097DD0(0, 0.6f);
+        fn_80097DD0(0, 0.6f);
+    }
+    if (lbl_804D4AB4 == 2) {
+        fn_80097EF8(0);
+    }
+    if (lbl_804D4AB8 == 1) {
+        fn_80096DD0(0xFF, 0xFF, 0xFF, 0xC0);
+    }
+    if (lbl_804D4AB8 == 2) {
+        fn_800950C8(0xFF, 0xFF, 0xFF, 0xFF, 1.0f / 60.0f);
+    }
+    if (lbl_804D4AB8 == 3) {
+        fn_80094F80(0xFF, 0xFF, 0xFF, 0xFF, 1.0f / 60.0f);
+    }
+    if (lbl_804D4ABC != 0) {
+        if (lbl_804D4B4C == 0) {
+            lbl_804D4B4C = 1;
+            fn_80097CDC(127.0f);
+        }
+        fn_8009775C(lbl_804D2CAC, lbl_804D2CB0, lbl_804D2CB4, lbl_804D2CA0, lbl_804D2CA4);
+    } else {
+        lbl_804D4B4C = 0;
+    }
+    if (lbl_804D4AC0 != 0) {
+        fn_800957C4(lbl_804D2C80, lbl_804D2C84, lbl_804D2C88, lbl_804D2C8C);
+    }
+    if (lbl_804D4AC4 != 0) {
+        fn_800980F8(0, lbl_804D4AD8);
+    }
+    if (lbl_804D4AC8 != 0) {
+        fn_800956A4(lbl_804D2C90, lbl_804D2C94, lbl_804D2C98, lbl_804D2C9C);
+    }
+    if (lbl_804D4ACC == 1) {
+        fn_800946C8();
+    }
+    if (lbl_804D4ACC == 2) {
+        fn_800944D8();
+    }
+    if (lbl_804D4ACC == 3) {
+        fn_800945CC();
+    }
+    if (lbl_804D4AD4 == 1) {
+        fn_800943DC();
+        fn_800944D8();
+    }
+    if (lbl_804D4AD4 == 2) {
+        fn_800943DC();
+    }
+    if (lbl_804D4AD0 == 1) {
+        fn_8009426C(0xC9, 0xB4, 0x9A, 0, 0, 0, 0x40, 0x40, 0x40);
+    }
+    if (lbl_804D4AD0 == 2) {
+        fn_8009426C(0, 0, 0x10, 0xC8, 0xC8, 0xC8, 0x20, 0x20, 0x20);
     }
 }
 
@@ -155,47 +254,47 @@ void fn_800F4EE0(void) {
 
 // 0x800F60B8: type id of the current weather in a zone slot.
 int WeatherGetTypeId(int zone, int slot) {
-    return sWeatherTypeIds[sWeatherSlotA[zone][slot]];
+    return lbl_8039CDC8[lbl_80457BEC[zone][slot]];
 }
 
 // 0x800F60E4: set the weather of a zone slot by type id.
 void WeatherSetByTypeId(int zone, int slot, int id) {
     int i = 0;
-    int* p = sWeatherTypeIds;
+    int* p = lbl_8039CDC8;
     int n = 14;
-    sWeatherUnkA4 = 0;
-    sWeatherUnk4190 = 0;
+    lbl_804D4AA4 = 0;
+    lbl_804D4190 = 0;
     do {
         if (id == p[0]) {
-            sWeatherSlotB[zone][slot] = sWeatherSlotA[zone][slot];
-            sWeatherSlotA[zone][slot] = i;
+            lbl_80457C1C[zone][slot] = lbl_80457BEC[zone][slot];
+            lbl_80457BEC[zone][slot] = i;
             if (zone == 0 && slot == 0) {
-                sWeatherCur = i;
+                lbl_804D4AAC = i;
             }
         }
         if (id == p[1]) {
-            sWeatherSlotB[zone][slot] = sWeatherSlotA[zone][slot];
-            sWeatherSlotA[zone][slot] = i + 1;
+            lbl_80457C1C[zone][slot] = lbl_80457BEC[zone][slot];
+            lbl_80457BEC[zone][slot] = i + 1;
             if (zone == 0 && slot == 0) {
-                sWeatherCur = i + 1;
+                lbl_804D4AAC = i + 1;
             }
         }
         if (id == p[2]) {
-            sWeatherSlotB[zone][slot] = sWeatherSlotA[zone][slot];
-            sWeatherSlotA[zone][slot] = i + 2;
+            lbl_80457C1C[zone][slot] = lbl_80457BEC[zone][slot];
+            lbl_80457BEC[zone][slot] = i + 2;
             if (zone == 0 && slot == 0) {
-                sWeatherCur = i + 2;
+                lbl_804D4AAC = i + 2;
             }
         }
         p += 3;
         i += 3;
         n--;
     } while (n != 0);
-    if (id == sWeatherTypeIds[42]) {
-        sWeatherLevel = 1000.0f;
+    if (id == lbl_8039CDC8[42]) {
+        lbl_804D4ADC = 1000.0f;
     }
     fn_8009425C();
-    if (sWeatherSlotA[zone][slot] == 0x17) {
+    if (lbl_80457BEC[zone][slot] == 0x17) {
         fn_800F9468(1);
     } else {
         fn_800F9468(0);
@@ -204,8 +303,8 @@ void WeatherSetByTypeId(int zone, int slot, int id) {
 
 // 0x800F6228: change the mode of a zone.
 void WeatherSetZoneMode(int zone, int mode) {
-    if (mode != sWeatherZoneMode[zone]) {
-        sWeatherZoneMode[zone] = mode;
+    if (mode != lbl_80457BDC[zone]) {
+        lbl_80457BDC[zone] = mode;
         fn_8009425C();
     }
 }
@@ -214,34 +313,34 @@ void WeatherSetZoneMode(int zone, int mode) {
 void WeatherBuildTable(void) {
     int i;
     u32 ang = 0;
-    int* p = sWeatherTable;
+    int* p = lbl_80457C4C;
     for (i = 0; i < 0x80; i++) {
         float s = fn_80017084(0.025f * (float)(int)ang);
         *p = (int)(12.0f * s);
         p++;
         ang += 0x10;
     }
-    sWeatherAssetG = AssetFind(0xF2E2BEB8, 0xCB11C7AF);
+    lbl_804D4B38 = AssetFind(0xF2E2BEB8, 0xCB11C7AF);
 }
 
 // 0x800F6804: clear all weather slots.
 void WeatherReset(void) {
     int i;
     for (i = 0; i < 4; i++) {
-        sWeatherSlotA[i][0] = 0;
-        sWeatherSlotB[i][0] = 0;
-        sWeatherSlotA[i][1] = 0;
-        sWeatherSlotB[i][1] = 0;
-        sWeatherSlotA[i][2] = 0;
-        sWeatherSlotB[i][2] = 0;
+        lbl_80457BEC[i][0] = 0;
+        lbl_80457C1C[i][0] = 0;
+        lbl_80457BEC[i][1] = 0;
+        lbl_80457C1C[i][1] = 0;
+        lbl_80457BEC[i][2] = 0;
+        lbl_80457C1C[i][2] = 0;
     }
     for (i = 0; i < 4; i++) {
-        sWeatherZoneMode[i] = 0;
+        lbl_80457BDC[i] = 0;
     }
-    sWeatherF9C = 0.0f;
-    sWeatherF98 = 0.0f;
-    sWeatherF94 = 0.0f;
-    sWeatherF90 = 0.0f;
-    sWeatherCur = 0;
-    sWeatherBase = 100.0f;
+    lbl_804D4AFC = 0.0f;
+    lbl_804D4AF8 = 0.0f;
+    lbl_804D4AF4 = 0.0f;
+    lbl_804D4AF0 = 0.0f;
+    lbl_804D4AAC = 0;
+    lbl_804D2CB8 = 100.0f;
 }

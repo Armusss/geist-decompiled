@@ -183,30 +183,30 @@ CardMsg gCardMsgs[2][25] = {
         { -0x80, NULL, 0, 0, {{NULL,0},{NULL,0},{NULL,0},{NULL,0},{NULL,0}} },
     },
 };
-extern char gCardVerb[0x20];        // 0x804A4A88
-extern u32 gCardCrcTable[256];      // 0x804A4AA8
-extern Color4 gCardTextColor;       // 0x804D3D90
-extern int gCardTextFont;           // 0x804D3D94
-extern int gCardTextX;              // 0x804D3D98
-extern int gCardLineHeight;         // 0x804D3D9C
-extern int gCardChoiceStep;         // 0x804D3DA0
-extern int gCardBoxStyle;           // 0x804D3DA4
-extern int gCardBoxMargin;          // 0x804D3DA8
-extern int gCardCursorX;            // 0x804D3DAC
-extern int gCardCursorY;            // 0x804D3DB0
-extern int sCardBoxHeight;          // 0x804D5854
-extern int sCardChoiceHeight;       // 0x804D5858
-extern int sCardBoxMade;            // 0x804D585C
-extern int sCardIsSaving;           // 0x804D5860
-extern int sCardSel;                // 0x804D5864
-extern int sCardOverwriteOk;        // 0x804D5828
-extern float gCardInputDelay;       // 0x804DB29C
+extern char lbl_804A4A88[0x20];        // gCardVerb
+extern u32 lbl_804A4AA8[256];      // gCardCrcTable
+extern Color4 lbl_804D3D90;       // gCardTextColor
+extern int lbl_804D3D94;           // gCardTextFont
+extern int lbl_804D3D98;              // gCardTextX
+extern int lbl_804D3D9C;         // gCardLineHeight
+extern int lbl_804D3DA0;         // gCardChoiceStep
+extern int lbl_804D3DA4;           // gCardBoxStyle
+extern int lbl_804D3DA8;          // gCardBoxMargin
+extern int lbl_804D3DAC;            // gCardCursorX
+extern int lbl_804D3DB0;            // gCardCursorY
+extern int lbl_804D5854;          // sCardBoxHeight
+extern int lbl_804D5858;       // sCardChoiceHeight
+extern int lbl_804D585C;            // sCardBoxMade
+extern int lbl_804D5860;           // sCardIsSaving
+extern int lbl_804D5864;                // sCardSel
+extern int lbl_804D5828;        // sCardOverwriteOk
+extern float lbl_804DB29C;       // gCardInputDelay
 
 static inline u32 CardCrc(u32* data, u32 len) {
     u32 crc = 0;
     u32 i;
     for (i = 0; i < len; i++) {
-        crc = (crc << 8) ^ gCardCrcTable[((crc >> 24) ^ (int)((char*)data)[i]) & 0xFF];
+        crc = (crc << 8) ^ lbl_804A4AA8[((crc >> 24) ^ (int)((char*)data)[i]) & 0xFF];
     }
     return crc;
 }
@@ -268,10 +268,10 @@ int fn_802DDEDC(float dt, int msgId, int flag, int mode) {
             while (sTimer > 0.0f) {
                 msg = CardMsgFind(sShownId);
                 if (msg != NULL) {
-                    if ((mode == 2 || mode == 1) && sCardIsSaving == 0) {
-                        sprintf(gCardVerb, OSGetFontEncode() != 0 ? "\x83\x8d\x81[\x83h" : "loading");
+                    if ((mode == 2 || mode == 1) && lbl_804D5860 == 0) {
+                        sprintf(lbl_804A4A88, OSGetFontEncode() != 0 ? "\x83\x8d\x81[\x83h" : "loading");
                     } else {
-                        sprintf(gCardVerb, OSGetFontEncode() != 0 ? "\x83Z\x81[\x83u" : "saving");
+                        sprintf(lbl_804A4A88, OSGetFontEncode() != 0 ? "\x83Z\x81[\x83u" : "saving");
                     }
                     sprintf(fmt, "%s\n\n", msg->text);
                     sprintf(line, fmt, flag == 0 ? "A" : "B");
@@ -279,13 +279,13 @@ int fn_802DDEDC(float dt, int msgId, int flag, int mode) {
                     strcpy(line, "NO MESSAGE");
                 }
                 {
-                    int y = (0x1E0 - (0x1E0 - sCardBoxHeight) / 2) - gCardBoxMargin;
+                    int y = (0x1E0 - (0x1E0 - lbl_804D5854) / 2) - lbl_804D3DA8;
                     Color4 color;
                     sTimer -= LoadingTime();
                     fn_800ECB18();
-                    fn_800EC0C4(gCardBoxStyle, sCardBoxHeight);
-                    color = gCardTextColor;
-                    fn_801EA880(line, &color, gCardTextX, y, gCardTextFont, 0x10, 0);
+                    fn_800EC0C4(lbl_804D3DA4, lbl_804D5854);
+                    color = lbl_804D3D90;
+                    fn_801EA880(line, &color, lbl_804D3D98, y, lbl_804D3D94, 0x10, 0);
                     fn_801EAEAC();
                 }
             }
@@ -296,14 +296,14 @@ int fn_802DDEDC(float dt, int msgId, int flag, int mode) {
     msg = CardMsgFind(msgId);
     if (msg == NULL) {
         count = 0;
-        sCardSel = 0;
+        lbl_804D5864 = 0;
     } else {
         if (fresh) {
-            sCardSel = msg->defaultSel;
-            if ((mode == 2 || mode == 1) && sCardIsSaving == 0) {
-                sprintf(gCardVerb, OSGetFontEncode() != 0 ? "\x83\x8d\x81[\x83h" : "LOADING");
+            lbl_804D5864 = msg->defaultSel;
+            if ((mode == 2 || mode == 1) && lbl_804D5860 == 0) {
+                sprintf(lbl_804A4A88, OSGetFontEncode() != 0 ? "\x83\x8d\x81[\x83h" : "LOADING");
             } else {
-                sprintf(gCardVerb, OSGetFontEncode() != 0 ? "\x83Z\x81[\x83u" : "SAVING");
+                sprintf(lbl_804A4A88, OSGetFontEncode() != 0 ? "\x83Z\x81[\x83u" : "SAVING");
             }
         }
         sprintf(fmt, "%s\n\n", msg->text);
@@ -311,52 +311,52 @@ int fn_802DDEDC(float dt, int msgId, int flag, int mode) {
         count = msg->count;
         if (fresh) {
             const char* text = msg->text;
-            if (sCardBoxMade == 0) {
-                sCardBoxHeight = gCardBoxMargin * 2 + gCardLineHeight * (CardCountLines(line) + 2);
-                sCardChoiceHeight = gCardLineHeight * (CardCountLines(text) + 2);
-                fn_800EBED8(gCardBoxStyle, sCardBoxHeight);
-                sCardBoxMade = 1;
+            if (lbl_804D585C == 0) {
+                lbl_804D5854 = lbl_804D3DA8 * 2 + lbl_804D3D9C * (CardCountLines(line) + 2);
+                lbl_804D5858 = lbl_804D3D9C * (CardCountLines(text) + 2);
+                fn_800EBED8(lbl_804D3DA4, lbl_804D5854);
+                lbl_804D585C = 1;
             } else {
-                int h = gCardBoxMargin * 2 + gCardLineHeight * (CardCountLines(line) + 2);
-                sCardChoiceHeight = gCardLineHeight * (CardCountLines(text) + 2);
-                if (h != sCardBoxHeight) {
-                    fn_800EC214(gCardBoxStyle, sCardBoxHeight, h);
-                    sCardBoxHeight = h;
+                int h = lbl_804D3DA8 * 2 + lbl_804D3D9C * (CardCountLines(line) + 2);
+                lbl_804D5858 = lbl_804D3D9C * (CardCountLines(text) + 2);
+                if (h != lbl_804D5854) {
+                    fn_800EC214(lbl_804D3DA4, lbl_804D5854, h);
+                    lbl_804D5854 = h;
                 }
             }
-            sDelay = gCardInputDelay;
+            sDelay = lbl_804DB29C;
             if (count < 0) {
                 sTimer = (float)(-count);
             }
         }
         fn_800ECB18();
-        fn_800EC0C4(gCardBoxStyle, sCardBoxHeight);
+        fn_800EC0C4(lbl_804D3DA4, lbl_804D5854);
         {
-            Color4 color = gCardTextColor;
-            int y = (0x1E0 - (0x1E0 - sCardBoxHeight) / 2) - gCardBoxMargin;
-            fn_801EA880(line, &color, gCardTextX, y, gCardTextFont, 0x10, 0);
+            Color4 color = lbl_804D3D90;
+            int y = (0x1E0 - (0x1E0 - lbl_804D5854) / 2) - lbl_804D3DA8;
+            fn_801EA880(line, &color, lbl_804D3D98, y, lbl_804D3D94, 0x10, 0);
             if (count > 0) {
-                int font = gCardTextFont;
+                int font = lbl_804D3D94;
                 for (i = 0; i < msg->count; i++) {
                     if (msg->choice[i].result == 5) {
                         font = 9;
                     }
                 }
-                y -= sCardChoiceHeight;
+                y -= lbl_804D5858;
                 for (i = 0; i < msg->count; i++) {
                     const char* label;
                     if (strstr(msg->choice[i].label, "%s") == 0) {
                         label = msg->choice[i].label;
                     } else {
-                        sprintf(fmt, msg->choice[i].label, gCardVerb);
+                        sprintf(fmt, msg->choice[i].label, lbl_804A4A88);
                         label = fmt;
                     }
-                    color = gCardTextColor;
-                    fn_801EA880(label, &color, gCardTextX + 0x1E, y, font, 0x10, 0);
-                    if (i == sCardSel) {
-                        fn_800EBBB8(dt, gCardCursorX + 100, y + gCardCursorY);
+                    color = lbl_804D3D90;
+                    fn_801EA880(label, &color, lbl_804D3D98 + 0x1E, y, font, 0x10, 0);
+                    if (i == lbl_804D5864) {
+                        fn_800EBBB8(dt, lbl_804D3DAC + 100, y + lbl_804D3DB0);
                     }
-                    y -= gCardChoiceStep;
+                    y -= lbl_804D3DA0;
                 }
             }
         }
@@ -369,15 +369,15 @@ int fn_802DDEDC(float dt, int msgId, int flag, int mode) {
         }
     } else if (sDelay <= 0.0f) {
         if (fn_800059D0(0xD) == 1) {
-            sCardSel--;
+            lbl_804D5864--;
         }
         if (fn_800059D0(0xE) == 1) {
-            sCardSel++;
+            lbl_804D5864++;
         }
-        if (sCardSel < 0) {
-            sCardSel = count - 1;
+        if (lbl_804D5864 < 0) {
+            lbl_804D5864 = count - 1;
         }
-        sCardSel = sCardSel % count;
+        lbl_804D5864 = lbl_804D5864 % count;
         accept = (fn_800059D0(0x14) == 1);
     } else {
         sDelay -= dt;
@@ -386,7 +386,7 @@ int fn_802DDEDC(float dt, int msgId, int flag, int mode) {
     if (accept == 0 || msg == NULL) {
         return 0;
     }
-    return msg->choice[sCardSel].result;
+    return msg->choice[lbl_804D5864].result;
 }
 
 // Looks up message `msgId`: returns its choice count (1 for timed messages, with *out set to 1)
@@ -1041,7 +1041,7 @@ int CardGuide1SaveFile(CardSave* c) {
         return -0x39;
     case -0x3B:
         if (c->mode == 1) {
-            if (c->desc->saved == 0 && sCardOverwriteOk == 1) {
+            if (c->desc->saved == 0 && lbl_804D5828 == 1) {
                 c->state = 5;
             } else {
                 c->state = 0xE2;
@@ -1710,7 +1710,7 @@ void fn_802E1C1C(int* m) {
 void fn_802E1C48(int* m, int chan, CardSaveDesc* desc, void* workArea) {
     u32 i;
     u32 v;
-    u32* p = gCardCrcTable;
+    u32* p = lbl_804A4AA8;
     for (i = 0; i < 256; i++, p++) {
         int bit;
         v = i << 24;
@@ -1839,17 +1839,17 @@ void fn_800A0168(AimPacket* p, Mtx34* m);
 int Fn800F7DEC(int a, int b, u32 hash, int c, void* d);
 void Fn800F7F5C(float f, int a, int b, u32 hash, int c, void* d);
 }
-extern u32 gAimBoneNames[4];        // 0x803C6318
+extern u32 lbl_803C6318[4];        // gAimBoneNames
 struct AimState {
     void (*enter)(Actor* a, Beh* beh);
     void (*exit)(Actor* a, Beh* beh);
     int (*update)(Actor* a, void* b);
 };
-extern AimState gAimStates[8];      // 0x803C6328
-extern float gAimDirFast;           // 0x804D3DB8
-extern float gAimThreshA;           // 0x804D3DBC
-extern float gAimThreshB;           // 0x804D3DC0
-extern float gAimThreshC;           // 0x804D3DC4
+extern AimState lbl_803C6328[8];      // gAimStates
+extern float lbl_804D3DB8;           // gAimDirFast
+extern float lbl_804D3DBC;           // gAimThreshA
+extern float lbl_804D3DC0;           // gAimThreshB
+extern float lbl_804D3DC4;           // gAimThreshC
 
 static inline void AimNormalize(Vec3* v) {
     float ax = v->x < 0.0f ? -v->x : v->x;
@@ -2042,9 +2042,9 @@ void AimBehPick(Actor* a, Beh* beh) {
     memset(d->bone, 0xFF, 0x10);
     {
         float r = (float)rand() / 32767.0f;
-        if (r >= gAimThreshC) {
-            if (r >= gAimThreshC + gAimThreshB) {
-                if (r >= gAimThreshA + gAimThreshC + gAimThreshB) {
+        if (r >= lbl_804D3DC4) {
+            if (r >= lbl_804D3DC4 + lbl_804D3DC0) {
+                if (r >= lbl_804D3DBC + lbl_804D3DC4 + lbl_804D3DC0) {
                     n = 1;
                 } else {
                     n = 2;
@@ -2069,7 +2069,7 @@ void AimBehPick(Actor* a, Beh* beh) {
             ActorGetMatrix(&m, &q);
             fn_800A025C(&col, &m, 1);
             dot = dir.z * col.z + dir.x * col.x + dir.y * col.y;
-            bone = ModelFindBone(a->model, gAimBoneNames[j]);
+            bone = ModelFindBone(a->model, lbl_803C6318[j]);
             if (best < dot && d->bone[0] != bone && d->bone[1] != bone && d->bone[2] != bone &&
                 d->bone[3] != bone) {
                 d->bone[i] = bone;
@@ -2077,7 +2077,7 @@ void AimBehPick(Actor* a, Beh* beh) {
             }
         }
         SetVar(a->handle, 0x42E653B, d->bone[i]);
-        d->timer = gAimDirFast;
+        d->timer = lbl_804D3DB8;
     }
 }
 
@@ -2097,8 +2097,8 @@ int fn_802E29F0(void) {
 }
 
 static inline void AimEnter(Actor* a, BehData* d) {
-    if (gAimStates[d->cur].enter != NULL) {
-        gAimStates[d->cur].enter(a, &a->beh);
+    if (lbl_803C6328[d->cur].enter != NULL) {
+        lbl_803C6328[d->cur].enter(a, &a->beh);
     }
 }
 
@@ -2113,8 +2113,8 @@ int fn_802E29F8(Actor* a, Beh* beh, int msg) {
         d->next = 4;
         d->arg = 1;
         if (d->cur == 0) {
-            if (gAimStates[0].exit != NULL) {
-                gAimStates[0].exit(a, &a->beh);
+            if (lbl_803C6328[0].exit != NULL) {
+                lbl_803C6328[0].exit(a, &a->beh);
             }
             d->cur = d->next;
             a->beh.state = d->next;
@@ -2127,8 +2127,8 @@ int fn_802E29F8(Actor* a, Beh* beh, int msg) {
         if (msg >= 0) {
             d->next = 0;
             d->arg = 0;
-            if (gAimStates[d->cur].exit != NULL) {
-                gAimStates[d->cur].exit(a, &a->beh);
+            if (lbl_803C6328[d->cur].exit != NULL) {
+                lbl_803C6328[d->cur].exit(a, &a->beh);
             }
             d->cur = d->next;
             a->beh.state = d->next;
@@ -2138,8 +2138,8 @@ int fn_802E29F8(Actor* a, Beh* beh, int msg) {
             AimEnter(a, d);
         }
     } else if (msg == 0x1B83833F) {
-        if (gAimStates[d->cur].exit != NULL) {
-            gAimStates[d->cur].exit(a, &a->beh);
+        if (lbl_803C6328[d->cur].exit != NULL) {
+            lbl_803C6328[d->cur].exit(a, &a->beh);
         }
         d->cur = d->next;
         a->beh.state = d->next;
@@ -2159,20 +2159,20 @@ int fn_802E2C30(Actor* a, Beh* beh) {
     }
     d = beh->data;
     if (!HasCondition(a->conds, 9) && !HasCondition(a->conds, 10) && !HasCondition(a->conds, 0xB)) {
-        if (gAimStates[d->cur].update != NULL) {
-            gAimStates[d->cur].update(a, beh);
+        if (lbl_803C6328[d->cur].update != NULL) {
+            lbl_803C6328[d->cur].update(a, beh);
         }
         if (d->next != d->cur) {
-            if (gAimStates[d->cur].exit != NULL) {
-                gAimStates[d->cur].exit(a, (Beh*)beh);
+            if (lbl_803C6328[d->cur].exit != NULL) {
+                lbl_803C6328[d->cur].exit(a, (Beh*)beh);
             }
             d->cur = d->next;
             beh->state = d->next;
             if (beh->onState != NULL) {
                 beh->onState(a, beh, d->arg);
             }
-            if (gAimStates[d->cur].enter != NULL) {
-                gAimStates[d->cur].enter(a, (Beh*)beh);
+            if (lbl_803C6328[d->cur].enter != NULL) {
+                lbl_803C6328[d->cur].enter(a, (Beh*)beh);
             }
         }
     } else {
@@ -2210,12 +2210,12 @@ int fn_802E2DD0(Actor* a, Beh* beh) {
     d->cur = 0;
     d->next = 0;
     d->arg = 0;
-    if (gAimStates[d->cur].enter != NULL) {
-        gAimStates[d->cur].enter(a, beh);
+    if (lbl_803C6328[d->cur].enter != NULL) {
+        lbl_803C6328[d->cur].enter(a, beh);
     }
-    gAimBoneNames[0] = AssetFind(0xF1754BF2, 0x25357BEE);
-    gAimBoneNames[1] = AssetFind(0xF1754BF2, 0x7E9E82);
-    gAimBoneNames[2] = AssetFind(0xF1754BF2, 0xB49CC4C1);
-    gAimBoneNames[3] = AssetFind(0xF1754BF2, 0x824BB112);
+    lbl_803C6318[0] = AssetFind(0xF1754BF2, 0x25357BEE);
+    lbl_803C6318[1] = AssetFind(0xF1754BF2, 0x7E9E82);
+    lbl_803C6318[2] = AssetFind(0xF1754BF2, 0xB49CC4C1);
+    lbl_803C6318[3] = AssetFind(0xF1754BF2, 0x824BB112);
     return 1;
 }

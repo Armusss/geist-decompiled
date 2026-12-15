@@ -1,6 +1,6 @@
 // u_800C99E8.cpp (0x800C99E8-0x800CF2E0): actor movement / physics helpers with two Buffer-derived list classes
-// (vtables .data 0x8039B8B8 / 0x8039B8D8, element hooks fn_800CF1F0..fn_800CF2C0 emitted last as inline
-// virtuals), split from the old u_800C5028 range.
+// (vtables .data 0x8039B8B8 / 0x8039B8D8, element hooks 0x800CF1F0..0x800CF2C0 emitted last as template
+// copies), split from the old u_800C5028 range.
 // Boundary evidence: own .sdata2 pool 0x804D6F30-0x804D6FE8 (1.0f and int-to-float double duplicated from
 // the previous file); it calls the camera getter fn_800C5E6C (8 bytes) out of line. End: the list classes'
 // inline virtuals end at 0x800CF2E0; the next file's pool starts at 0x804D6FE8 with its own 0.0f.
@@ -10,6 +10,9 @@
 typedef unsigned long u32;
 typedef signed long s32;
 typedef unsigned char u8;
+
+#include "game/string.h"
+#include "game/bufarray.h"
 
 extern "C" {
 void* memset(void* dst, int c, unsigned long n);
@@ -69,13 +72,21 @@ struct MoveOwner {
     u8 pad03C[0x48];
     float x84;         // 0x084
     float y88;         // 0x088
-    u8 pad08C[0x1B4];
+    u8 pad08C[0x44];
+    int boneCount;     // 0x0D0
+    u8 pad0D4[0x1C];
+    void* bones;       // 0x0F0: boneCount 0x1C-byte poses
+    u8 pad0F4[0x14C];
     float vel[3];      // 0x240
     float dir[3];      // 0x24C
     u8 pad258[0x18];
     u8 cond270[0x18];  // 0x270: condition bits
-    u8 pad288[0x3D0];
+    u8 pad288[0x370];
+    struct PoseSnapList* snaps; // 0x5F8: saved poses
+    u8 pad5FC[0x5C];
     u8 zones[0x10];    // 0x658: zone list
+    u8 pad668[0x2B4];
+    float snapRate;    // 0x91C
 };
 
 // A record whose integer position sits at +0x30.
@@ -85,24 +96,74 @@ struct PosRecord {
 };
 
 
-class ScreenEffectBuffer {
-public:
-    void Commit(int start, unsigned long size);
-    void Append(unsigned char* data, unsigned long size);
+// A saved pose: a VAlloc'd copy of the owner's bone poses and two frame bytes (8 bytes).
+struct PoseSnap {
+    void* bones;  // 0x00
+    u8 frameA;    // 0x04
+    u8 frameB;    // 0x05
 };
-extern "C" void fn_800CF2A0(u8* begin, u8* end);
-extern "C" void fn_800CF2C0(u8* begin, u8* end);
 
-// TODO (not drafted yet, 0x180 bytes at 0x800C99E8)
-// fn_800C99E8
-// TODO (not drafted yet, 0x88 bytes at 0x800C9B68)
-// fn_800C9B68
-// TODO (not drafted yet, 0x78 bytes at 0x800C9BF0)
-// fn_800C9BF0
-// TODO (not drafted yet, 0x6C bytes at 0x800C9C68)
-// fn_800C9C68
-// TODO (not drafted yet, 0x68 bytes at 0x800C9CD4)
-// fn_800C9CD4
+// The owner's saved-pose list: vtables 0x8039B8B8 (BufferArray<PoseSnap>, destructor 0x800C9CD4) and 0x8039B8D8
+// (this class, destructor 0x800C9BF0), created with `new` and released with `delete`. Name is a guess.
+struct PoseSnapList : public BufferArray<PoseSnap> {
+    PoseSnapList() {}
+    virtual ~PoseSnapList() {}
+};
+
+extern "C" float fn_802A2080(void);
+extern "C" void* memcpy(void* dst, const void* src, unsigned long n);
+static PoseSnap sEmptySnap;    // 0x804D48F8: the value new list entries start from
+
+//@@800C99E8
+// Keeps up to three saved poses: the wanted count follows the frame time scaled into [lo, hi]; the oldest
+// poses are freed down to one less than it, then the current bone poses are saved with the two frame bytes.
+extern "C" void fn_800C99E8(MoveOwner* o, u8 frameA, u8 frameB, int lo, int hi, float span) {
+    int count;
+
+    if (o->snaps != 0) {
+        float t = o->snapRate * fn_802A2080();
+        int n = lo + (int)((t - 1.0f) / span * (float)(hi - lo));
+        count = n < 0 ? 0 : (n > 3 ? 3 : n);
+        int keep = count - 1;
+        while (o->snaps->Count() > (u32)(keep < 0 ? 0 : keep)) {
+            VFree(o->snaps->Begin()->bones);
+            o->snaps->Erase((char*)o->snaps->Begin(), sizeof(PoseSnap));
+        }
+        if (count != 0) {
+            PoseSnap snap = sEmptySnap;
+            *(PoseSnap*)o->snaps->Insert((char*)o->snaps->End(), sizeof(PoseSnap)) = snap;
+            PoseSnap* last = o->snaps->End() - 1;
+            last->bones = VAlloc(o->boneCount * 0x1C);
+            memcpy(last->bones, o->bones, o->boneCount * 0x1C);
+            last->frameA = frameA;
+            last->frameB = frameB;
+        }
+    }
+}
+//@@end
+//@@800C9B68
+// Frees the owner's saved poses and the list.
+extern "C" void fn_800C9B68(MoveOwner* o) {
+    if (o->snaps != 0) {
+        while (o->snaps->Count() != 0) {
+            VFree(o->snaps->Begin()->bones);
+            o->snaps->Erase((char*)o->snaps->Begin(), sizeof(PoseSnap));
+        }
+        delete o->snaps;
+        o->snaps = 0;
+    }
+}
+//@@end
+// 0x800C9BF0: ~PoseSnapList.
+//@@800C9C68
+// Creates the owner's saved-pose list.
+extern "C" void fn_800C9C68(MoveOwner* o) {
+    if (o->snaps == 0) {
+        o->snaps = new PoseSnapList;
+    }
+}
+//@@end
+// 0x800C9CD4: ~BufferArray<PoseSnap>.
 // TODO (not drafted yet, 0x194 bytes at 0x800C9D3C)
 // fn_800C9D3C
 // Plays talk line 6 when a ghost-type actor (id class 0x13) in state 1 is within 8000 units of the owner's
@@ -342,35 +403,4 @@ extern "C" int fn_800CEE08(void* self, u32 id) {
 // fn_800CEEC8
 // TODO (not drafted yet, 0x18C bytes at 0x800CF064)
 // fn_800CF064
-//@@800CF1F0
-// Element hooks of the list classes (slots of the vtables 0x8039B8B8 / 0x8039B8D8; 8-byte elements),
-// emitted last as inline virtuals; written as free functions like u_800776FC's FlickerBuf hooks.
-extern "C" void fn_800CF1F0(void* list, u8* start, u32 size) {
-    ((ScreenEffectBuffer*)list)->Commit((int)start, size);
-    fn_800CF2A0(start, start + (size & ~7u));
-}
-//@@end
-//@@800CF238
-extern "C" void fn_800CF238(void* list, u8* data, u32 size) {
-    u32 start = (u32)data;
-    fn_800CF2C0((u8*)start, (u8*)(start + (size & ~7u)));
-    ((ScreenEffectBuffer*)list)->Append(data, size);
-}
-//@@end
-//@@800CF298
-extern "C" int fn_800CF298(void) {
-    return 8;
-}
-//@@end
-//@@800CF2A0
-extern "C" void fn_800CF2A0(u8* begin, u8* end) {
-    for (u8* p = begin; p < end; p += 8) {
-    }
-}
-//@@end
-//@@800CF2C0
-extern "C" void fn_800CF2C0(u8* begin, u8* end) {
-    for (u8* p = begin; p < end; p += 8) {
-    }
-}
-//@@end
+// 0x800CF1F0-0x800CF2E0: the pose array's template copies (Commit, Append, GetAlignment, element loops).
