@@ -17,6 +17,11 @@ mw_comment_version: 10
 #   symbols: config/GITE01/loader/symbols.txt
 #   splits: config/GITE01/loader/splits.txt
 
+# Asset-hash constants in game code (lis/addi 0x803C9EEE) that dtk took for pointers into OSThread.c's
+# string pool.
+block_relocations:
+- target: .data:0x803C9EEE
+
 # Functions unreferenced in retail that the original link still kept (dead-stripped otherwise).
 force_active:
 - StatGetDebug__Fiii

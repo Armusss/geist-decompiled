@@ -940,6 +940,13 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   once). MenuPage 0x88/0x8C typed as tick(float)/exit() callbacks (GhostHintUpdate/GhostShotExit are stored there).
 - Not reached: Cube (38 undrafted functions before "Cube.cpp").
 
+### 2026-12-14 opus-1 notes (ds/opus-1, p30: library gap + asm rule round)
+- dolphin/os/OSThread.c (dolsdk2004 source, unchanged) added as its own SDK unit: .text 0x8031439C-0x80315FE8, .data
+  0x803C9AE0-0x803CA2F0 (OSCheckActiveThreads strings), .bss RunQueue/IdleThread/DefaultThread/IdleContext, .sdata
+  SwitchThreadCallback + "", .sbss RunQueueBits/Hint/Reschedule. 26/26 match first try, main.dol OK. lbl_803C9EEE
+  (a false label inside the string pool: three game asset-hash constants 0x803C9EEE in u_80142E88) removed from
+  symbols.txt and blocked with config.yml `block_relocations: target .data:0x803C9EEE`.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
