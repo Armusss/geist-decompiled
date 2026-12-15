@@ -1,7 +1,7 @@
 // u_80112308.cpp: GX lighting / channel state cache (0x8010F850-0x80116B28).
 // The first part (0x8010F850-0x80112308: effect clock/level, effect id lists, fn_80112158, fn_80112188) was moved
 // here from CubeTev.cpp on 2026-12-13: those functions refer only to data at or after CubeTev's last data
-// (.bss 0x8045E990 effect lists, which end exactly at this file's gLightsPool 0x8045EA78; .sbss 0x804D4C48..;
+// (.bss 0x8045E990 effect lists, which end exactly at this file's lbl_8045EA78 0x8045EA78; .sbss 0x804D4C48..;
 // .sdata 0x804D2DD0..; .sdata2 0x804D76B0..; .data 0x8039EC80), and fn_80112158/fn_80112188 read this file's
 // gChanCur (0x8039ECC0) and light slot bitmap (0x8046B598). CubeTev's functions before 0x8010F850 use only
 // lower addresses. The unit keeps its old name.
@@ -31,19 +31,19 @@ struct ChanPart {
     int src1;               // 0x04 alpha channel source
     GXColor color;          // 0x08
 };
-extern ChanPart gAmbCur;         // 0x8039ECC0 ambient sources and colour
-extern ChanPart gMatCur;         // 0x8039ECCC material sources and colour
+extern ChanPart lbl_8039ECC0;         // gAmbCur: ambient sources and colour
+extern ChanPart lbl_8039ECCC;         // gMatCur: material sources and colour
 // 0x8039ECD8: distance attenuation names (GX_DA_OFF..GX_DA_STEEP), no code reference in retail.
 const char* gLightAttnNames[4] = {"Off", "Gentle", "Medium", "Steep"};
-extern int gGfxApplied;          // 0x804D4C58
-extern int gGfxWanted;           // 0x804D4C5C
-extern int gGfxLightMask;        // 0x804D4C60
+extern int lbl_804D4C58;          // gGfxApplied
+extern int lbl_804D4C5C;           // gGfxWanted
+extern int lbl_804D4C60;        // gGfxLightMask
 extern int gGfxUnk64;            // 0x804D4C64
-extern int gGfxSpecular;         // 0x804D4C68
+extern int lbl_804D4C68;         // gGfxSpecular
 extern GXColor gGfxBlack;        // 0x804D2DF4
-extern GXColor gGfxAmbient;      // 0x804D2DEC
+extern GXColor lbl_804D2DEC;      // gGfxAmbient
 extern GXColor gGfxMatDefault;   // 0x804D2DF0
-extern int gGfxAmbientOnly;      // 0x804D2DE8
+extern int lbl_804D2DE8;      // gGfxAmbientOnly
 
 extern void GfxApplyChannels(void);   // 0x80114EC8
 extern void GfxFlushState(void);      // 0x8010F7C0
@@ -90,14 +90,14 @@ struct TevFxLevel {
     int unk4;
     float scale;   // 0x8
 };
-extern TevFxLevel gTevFxLevels[3];   // 0x8039EC80
+extern TevFxLevel lbl_8039EC80[3];   // gTevFxLevels
 static float gTevFxScale;            // 0x804D4C50
 
 // 0x8010FE38 selects one of the three effect levels (larger values are ignored).
 extern "C" void fn_8010FE38(TevFxOwner* o, u32 level) {   // called from other units, keeps its placeholder name
     if (level < 3) {
         o->level = level;
-        gTevFxScale = gTevFxLevels[o->level].scale;
+        gTevFxScale = lbl_8039EC80[o->level].scale;
     }
 }
 
@@ -307,8 +307,8 @@ extern "C" int fn_80111F58(int id, int kind) {
 
 // 0x80112158 the current ambient colour while ambient-only lighting is applied, else null.
 extern "C" GXColor* fn_80112158(void) {
-    if (gGfxAmbientOnly != 0 && (gGfxApplied & 1)) {
-        return &gAmbCur.color;
+    if (lbl_804D2DE8 != 0 && (lbl_804D4C58 & 1)) {
+        return &lbl_8039ECC0.color;
     }
     return 0;
 }
@@ -319,8 +319,8 @@ struct TevLight {
     char pad4[0x38 - 4];
     int slot;          // 0x38: slot + 1, 0 when none
 };
-extern int gLightStats2[7];       // 0x8046B598 slot bitmap
-extern TevLight* gLightSlots[];   // 0x8046B278
+extern int lbl_8046B598[7];       // gLightStats2: slot bitmap
+extern TevLight* lbl_8046B278[];   // gLightSlots
 
 // Reserves a run of free slots (of 200) in the bitmap: `bits` shifted to each position of a word; the first slot, or -1.
 static inline int LightSlotsReserve(u32 bits, int positions, int limit) {
@@ -329,8 +329,8 @@ static inline int LightSlotsReserve(u32 bits, int positions, int limit) {
     int b;
     for (w = 0; w < 7; w++) {
         for (b = 0, n = w * 32; b < positions; n++, b++) {
-            if (!((bits << b) & gLightStats2[w]) && n < limit) {
-                gLightStats2[w] |= bits << b;
+            if (!((bits << b) & lbl_8046B598[w]) && n < limit) {
+                lbl_8046B598[w] |= bits << b;
                 return b + w * 32;
             }
         }
@@ -344,15 +344,15 @@ extern "C" int fn_80112188(TevLight* l) {
     if (l->type == 0) {
         s = LightSlotsReserve(3, 31, 199);
         if (s > -1) {
-            gLightSlots[s] = l;
-            gLightSlots[s + 1] = 0;
+            lbl_8046B278[s] = l;
+            lbl_8046B278[s + 1] = 0;
             l->slot = s + 1;
             return s + 1;
         }
     } else {
         s = LightSlotsReserve(1, 32, 200);
         if (s > -1) {
-            gLightSlots[s] = l;
+            lbl_8046B278[s] = l;
             l->slot = s + 1;
             return s + 1;
         }
@@ -376,7 +376,7 @@ float GfxLuma(float* rgb) {
 // 0x80112350: both lighting and ambient bits are set.
 bool GfxLightingAmbientOn(void) {
     int r = 0;
-    if ((gGfxApplied & 1) != 0 && (gGfxApplied & 8) != 0) {
+    if ((lbl_804D4C58 & 1) != 0 && (lbl_804D4C58 & 8) != 0) {
         r = 1;
     }
     return r;
@@ -389,17 +389,17 @@ void GfxSetChannelEnables(int chan0, int chan1, int* out) {
         out[2] = chan1;
     }
     if (chan0 != 0) {
-        gGfxWanted |= 2;
+        lbl_804D4C5C |= 2;
     } else {
-        gGfxWanted &= ~2;
+        lbl_804D4C5C &= ~2;
     }
     if (chan1 != 0) {
-        gGfxWanted |= 4;
+        lbl_804D4C5C |= 4;
     } else {
-        gGfxWanted &= ~4;
+        lbl_804D4C5C &= ~4;
     }
-    if (gGfxApplied != gGfxWanted) {
-        gGfxApplied = gGfxWanted;
+    if (lbl_804D4C58 != lbl_804D4C5C) {
+        lbl_804D4C58 = lbl_804D4C5C;
         GfxApplyChannels();
         GfxFlushState();
     }
@@ -411,13 +411,13 @@ void GfxSetLightingEnable(int on, int* out) {
     if (out != 0) {
         *out = on;
     }
-    bits = gGfxWanted & ~1;
+    bits = lbl_804D4C5C & ~1;
     if (on != 0) {
-        bits = gGfxWanted | 1;
+        bits = lbl_804D4C5C | 1;
     }
-    gGfxWanted = bits;
-    if (gGfxApplied != bits) {
-        gGfxApplied = bits;
+    lbl_804D4C5C = bits;
+    if (lbl_804D4C58 != bits) {
+        lbl_804D4C58 = bits;
         GfxApplyChannels();
         GfxFlushState();
     }
@@ -425,10 +425,10 @@ void GfxSetLightingEnable(int on, int* out) {
 
 // Is the cached material colour fully opaque or specular active?
 inline int GfxBlendNeeded(void) {
-    if (gMatCur.src1 == 0 && gMatCur.color.a < 0xFF) {
+    if (lbl_8039ECCC.src1 == 0 && lbl_8039ECCC.color.a < 0xFF) {
         return 1;
     }
-    if (gGfxSpecular != 0) {
+    if (lbl_804D4C68 != 0) {
         return 1;
     }
     return 0;
@@ -447,16 +447,16 @@ int GfxSetMatColor(GXColor* color, GfxMaterial* out) {
         out->matColor.b = color->b;
         out->matColor.a = color->a;
     }
-    if (GfxColorNe(gMatCur.color, *color)) {
-        gMatCur.color.r = color->r;
-        gMatCur.color.g = color->g;
-        gMatCur.color.b = color->b;
-        gMatCur.color.a = color->a;
-        if ((gGfxApplied & 8) != 0) {
-            GXSetChanMatColor(GX_COLOR1, gGfxAmbient);
-            GXSetChanMatColor(GX_ALPHA1, gMatCur.color);
+    if (GfxColorNe(lbl_8039ECCC.color, *color)) {
+        lbl_8039ECCC.color.r = color->r;
+        lbl_8039ECCC.color.g = color->g;
+        lbl_8039ECCC.color.b = color->b;
+        lbl_8039ECCC.color.a = color->a;
+        if ((lbl_804D4C58 & 8) != 0) {
+            GXSetChanMatColor(GX_COLOR1, lbl_804D2DEC);
+            GXSetChanMatColor(GX_ALPHA1, lbl_8039ECCC.color);
         } else {
-            GXSetChanMatColor(GX_COLOR0A0, gMatCur.color);
+            GXSetChanMatColor(GX_COLOR0A0, lbl_8039ECCC.color);
         }
     }
     return GfxBlendNeeded();
@@ -470,14 +470,14 @@ int GfxSetAmbColor(GXColor* color, GfxMaterial* out) {
         out->ambColor.b = color->b;
         out->ambColor.a = color->a;
     }
-    if (GfxColorNe(gAmbCur.color, *color)) {
-        gAmbCur.color.r = color->r;
-        gAmbCur.color.g = color->g;
-        gAmbCur.color.b = color->b;
-        gAmbCur.color.a = color->a;
-        if ((gGfxApplied & 8) == 0 && (gGfxApplied & 1) != 0 && (gGfxApplied & 2) != 0) {
-            if (gGfxAmbientOnly == 0) {
-                GXSetChanAmbColor(GX_COLOR0A0, gAmbCur.color);
+    if (GfxColorNe(lbl_8039ECC0.color, *color)) {
+        lbl_8039ECC0.color.r = color->r;
+        lbl_8039ECC0.color.g = color->g;
+        lbl_8039ECC0.color.b = color->b;
+        lbl_8039ECC0.color.a = color->a;
+        if ((lbl_804D4C58 & 8) == 0 && (lbl_804D4C58 & 1) != 0 && (lbl_804D4C58 & 2) != 0) {
+            if (lbl_804D2DE8 == 0) {
+                GXSetChanAmbColor(GX_COLOR0A0, lbl_8039ECC0.color);
             } else {
                 GXColor c = {0, 0, 0, color->a};
                 GXSetChanAmbColor(GX_COLOR0A0, c);
@@ -489,21 +489,21 @@ int GfxSetAmbColor(GXColor* color, GfxMaterial* out) {
 
 // Push the colour channel setup (used by both functions below).
 inline void GfxPushChanCtrl(void) {
-    if ((gGfxApplied & 8) != 0) {
-        GXSetChanCtrl(GX_ALPHA1, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)gMatCur.src1, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
-    } else if ((gGfxApplied & 1) != 0 && (gGfxApplied & 2) != 0) {
-        GXSetChanCtrl(GX_COLOR0, GX_ENABLE, (GXColorSrc)gAmbCur.src0, (GXColorSrc)gMatCur.src0, gGfxLightMask,
+    if ((lbl_804D4C58 & 8) != 0) {
+        GXSetChanCtrl(GX_ALPHA1, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)lbl_8039ECCC.src1, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+    } else if ((lbl_804D4C58 & 1) != 0 && (lbl_804D4C58 & 2) != 0) {
+        GXSetChanCtrl(GX_COLOR0, GX_ENABLE, (GXColorSrc)lbl_8039ECC0.src0, (GXColorSrc)lbl_8039ECCC.src0, lbl_804D4C60,
                       GX_DF_CLAMP, GX_AF_SPOT);
-        if (gGfxSpecular != 0) {
-            GXSetChanCtrl(GX_ALPHA0, GX_ENABLE, (GXColorSrc)gAmbCur.src1, (GXColorSrc)gMatCur.src1, gGfxSpecular,
+        if (lbl_804D4C68 != 0) {
+            GXSetChanCtrl(GX_ALPHA0, GX_ENABLE, (GXColorSrc)lbl_8039ECC0.src1, (GXColorSrc)lbl_8039ECCC.src1, lbl_804D4C68,
                           GX_DF_CLAMP, GX_AF_SPOT);
         } else {
-            GXSetChanCtrl(GX_ALPHA0, GX_DISABLE, (GXColorSrc)gAmbCur.src1, (GXColorSrc)gMatCur.src1, GX_LIGHT_NULL,
+            GXSetChanCtrl(GX_ALPHA0, GX_DISABLE, (GXColorSrc)lbl_8039ECC0.src1, (GXColorSrc)lbl_8039ECCC.src1, GX_LIGHT_NULL,
                           GX_DF_NONE, GX_AF_NONE);
         }
     } else {
-        GXSetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)gMatCur.src0, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
-        GXSetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)gMatCur.src1, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+        GXSetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)lbl_8039ECCC.src0, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+        GXSetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)lbl_8039ECCC.src1, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
     }
 }
 
@@ -515,11 +515,11 @@ int GfxSetColorSrcs(int amb0, int amb1, int mat0, int mat1, GfxMaterial* out) {
         out->matSrc0 = mat0;
         out->matSrc1 = mat1;
     }
-    if (gAmbCur.src0 != amb0 || gAmbCur.src1 != amb1 || gMatCur.src0 != mat0 || gMatCur.src1 != mat1) {
-        gAmbCur.src0 = amb0;
-        gAmbCur.src1 = amb1;
-        gMatCur.src0 = mat0;
-        gMatCur.src1 = mat1;
+    if (lbl_8039ECC0.src0 != amb0 || lbl_8039ECC0.src1 != amb1 || lbl_8039ECCC.src0 != mat0 || lbl_8039ECCC.src1 != mat1) {
+        lbl_8039ECC0.src0 = amb0;
+        lbl_8039ECC0.src1 = amb1;
+        lbl_8039ECCC.src0 = mat0;
+        lbl_8039ECCC.src1 = mat1;
         GfxPushChanCtrl();
     }
     return GfxBlendNeeded();
@@ -535,67 +535,67 @@ int GfxSetSrcsAndColor(int* args, GfxMaterial* out) {
         out->matSrc1 = mat1;
         out->matColor = *(GXColor*)&color;
     }
-    if (gMatCur.src0 != mat0 || gMatCur.src1 != mat1) {
-        gMatCur.src0 = mat0;
-        gMatCur.src1 = mat1;
+    if (lbl_8039ECCC.src0 != mat0 || lbl_8039ECCC.src1 != mat1) {
+        lbl_8039ECCC.src0 = mat0;
+        lbl_8039ECCC.src1 = mat1;
         GfxPushChanCtrl();
     }
-    if (*(int*)&gMatCur.color != color) {
-        *(int*)&gMatCur.color = color;
-        if ((gGfxApplied & 8) == 0) {
-            GXSetChanMatColor(GX_COLOR0A0, gMatCur.color);
+    if (*(int*)&lbl_8039ECCC.color != color) {
+        *(int*)&lbl_8039ECCC.color = color;
+        if ((lbl_804D4C58 & 8) == 0) {
+            GXSetChanMatColor(GX_COLOR0A0, lbl_8039ECCC.color);
         } else {
-            GXSetChanMatColor(GX_COLOR0, gGfxAmbient);
-            GXSetChanMatColor(GX_ALPHA0, gMatCur.color);
+            GXSetChanMatColor(GX_COLOR0, lbl_804D2DEC);
+            GXSetChanMatColor(GX_ALPHA0, lbl_8039ECCC.color);
         }
     }
     return GfxBlendNeeded();
 }
 
 // Per-frame light statistics and the light-array double buffer.
-extern int gLightStats[7];       // 0x8046B5B4..0x8046B5CC
-extern int gLightStats2[7];      // 0x8046B598..0x8046B5B0
-extern int gLightsLoaded;        // 0x804D4C78
-extern int gLightsDebug;           // 0x804D4C7C
+extern int lbl_8046B5B4[7];       // gLightStats:..0x8046B5CC
+extern int lbl_8046B598[7];      // 0x8046B598..0x8046B5B0
+extern int lbl_804D4C78;        // gLightsLoaded
+extern int lbl_804D4C7C;           // gLightsDebug
 extern int gLightsDisabled;        // 0x804D4C80
 void ScreenPrintf(const char* fmt, ...);
-extern int gLightsFrame;         // 0x804D4C70
-extern int gLightsCalced;        // 0x804D4C74
-extern u8* gLightsBuf;           // 0x804D4C6C
-extern u8 gLightsPool[];         // 0x8045EA78
+extern int lbl_804D4C70;         // gLightsFrame
+extern int lbl_804D4C74;        // gLightsCalced
+extern u8* lbl_804D4C6C;           // gLightsBuf
+extern u8 lbl_8045EA78[];         // gLightsPool
 extern "C" void fn_801145FC(void);
 extern "C" void fn_801140E8(int idx);
 extern "C" void fn_8011498C(void);
 
 // 0x80113A10: start a new lighting frame.
 void GfxLightsBeginFrame(void) {
-    gLightStats[0] = 0;
-    gLightStats[1] = 0;
-    gLightStats[2] = 0;
-    gLightStats[3] = 0;
-    gLightStats[4] = 0;
-    gLightStats[5] = 0;
-    gLightStats[6] = 0;
-    if (gLightsDebug != 0) {
-        ScreenPrintf("Lights Loaded %d (set %d)\n", gLightsCalced, gLightsFrame);
-        ScreenPrintf("Lights Calced %d\n", gLightsLoaded);
+    lbl_8046B5B4[0] = 0;
+    lbl_8046B5B4[1] = 0;
+    lbl_8046B5B4[2] = 0;
+    lbl_8046B5B4[3] = 0;
+    lbl_8046B5B4[4] = 0;
+    lbl_8046B5B4[5] = 0;
+    lbl_8046B5B4[6] = 0;
+    if (lbl_804D4C7C != 0) {
+        ScreenPrintf("Lights Loaded %d (set %d)\n", lbl_804D4C74, lbl_804D4C70);
+        ScreenPrintf("Lights Calced %d\n", lbl_804D4C78);
     }
-    gLightsLoaded = 0;
-    gLightsCalced = 0;
-    gLightsFrame = (gLightsFrame + 1) & 3;
-    gLightsBuf = gLightsPool + gLightsFrame * 0x3200;
-    GXSetArray((GXAttr)24, gLightsBuf, 0x40);
+    lbl_804D4C78 = 0;
+    lbl_804D4C74 = 0;
+    lbl_804D4C70 = (lbl_804D4C70 + 1) & 3;
+    lbl_804D4C6C = lbl_8045EA78 + lbl_804D4C70 * 0x3200;
+    GXSetArray((GXAttr)24, lbl_804D4C6C, 0x40);
 }
 
 // 0x80113ACC: clear the second statistics block.
 void GfxLightsClearStats(void) {
-    gLightStats2[0] = 0;
-    gLightStats2[1] = 0;
-    gLightStats2[2] = 0;
-    gLightStats2[3] = 0;
-    gLightStats2[4] = 0;
-    gLightStats2[5] = 0;
-    gLightStats2[6] = 0;
+    lbl_8046B598[0] = 0;
+    lbl_8046B598[1] = 0;
+    lbl_8046B598[2] = 0;
+    lbl_8046B598[3] = 0;
+    lbl_8046B598[4] = 0;
+    lbl_8046B598[5] = 0;
+    lbl_8046B598[6] = 0;
 }
 
 // 0x80114040: allocate/look up a light by id (1..200); returns slot or -1.
@@ -607,9 +607,9 @@ int GfxLightSlot(int id) {
     if (bit > -1 && bit < 200) {
         u32 mask = 1 << (bit & 0x1F);
         int word = bit / 32;
-        if ((mask & gLightStats[word]) == 0) {
-            gLightStats[word] |= mask;
-            gLightsLoaded++;
+        if ((mask & lbl_8046B5B4[word]) == 0) {
+            lbl_8046B5B4[word] |= mask;
+            lbl_804D4C78++;
             fn_801145FC();
             fn_801140E8(id - 1);
         }
@@ -623,12 +623,12 @@ void GfxLightsFlush(void) {
     fn_8011498C();
 }
 
-extern int gFbA;                 // 0x804D4C94
-extern int gFbB;                 // 0x804D4C98
-extern int gFbC;                 // 0x804D4C88
-extern int gFbD;                 // 0x804D4C8C
-extern u8* gFbBase;              // 0x804D4C90
-extern u8* gFbBase2;             // 0x804D4CA4
+extern int lbl_804D4C94;                 // gFbA
+extern int lbl_804D4C98;                 // gFbB
+extern int lbl_804D4C88;                 // gFbC
+extern int lbl_804D4C8C;                 // gFbD
+extern u8* lbl_804D4C90;              // gFbBase
+extern u8* lbl_804D4CA4;             // gFbBase2
 extern "C" u8* fn_802869DC(int size);
 extern "C" void* fn_800A3990(void);
 extern "C" void fn_800C7B14(void);
@@ -636,28 +636,28 @@ extern "C" float fn_8020D47C(void);
 extern int MemFlagIsSet(void* flags, int bit);
 extern void ConditionUpdateBit(void* flags, int bit, int on);
 
-extern GXTexObj gFbTexObj;       // 0x8046B9D0
-extern int gScreenWidth;         // 0x804D2568
-extern int gScreenHeight;        // 0x804D256C
+extern GXTexObj lbl_8046B9D0;       // gFbTexObj
+extern int lbl_804D2568;         // gScreenWidth
+extern int lbl_804D256C;        // gScreenHeight
 
 // 0x80115260: copy the frame buffer (or the rectangle {x0, x1, y0, y1}) into the IA8 copy texture.
 extern "C" GXTexObj* fn_80115260(GXBool clear, u8 sync, short* rect) {
     short x = 0;
     short y = 0;
-    short w = gScreenWidth;
-    short h = gScreenHeight;
+    short w = lbl_804D2568;
+    short h = lbl_804D256C;
     if (rect != 0) {
         x = rect[0];
         y = rect[2];
         w = rect[1] - x;
         h = rect[3] - y;
     }
-    GXTexObj* obj = &gFbTexObj;
-    GXInitTexObj(obj, gFbBase2, w, h, GX_TF_IA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GXTexObj* obj = &lbl_8046B9D0;
+    GXInitTexObj(obj, lbl_804D4CA4, w, h, GX_TF_IA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
     GXInitTexObjLOD(obj, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
     GXSetTexCopySrc(x, y, w, h);
     GXSetTexCopyDst(w, h, GX_TF_IA8, GX_FALSE);
-    GXCopyTex(gFbBase2, clear);
+    GXCopyTex(lbl_804D4CA4, clear);
     if (sync) {
         GXPixModeSync();
     }
@@ -669,20 +669,20 @@ extern "C" GXTexObj* fn_80115260(GXBool clear, u8 sync, short* rect) {
 extern "C" GXTexObj* fn_80115374(GXBool clear, u8 sync, short* rect) {
     short x = 0;
     short y = 0;
-    short w = gScreenWidth;
-    short h = gScreenHeight;
+    short w = lbl_804D2568;
+    short h = lbl_804D256C;
     if (rect != 0) {
         x = rect[0];
         y = rect[2];
         w = rect[1] - x;
         h = rect[3] - y;
     }
-    GXTexObj* obj = &gFbTexObj;
-    GXInitTexObj(obj, gFbBase2, w, h, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GXTexObj* obj = &lbl_8046B9D0;
+    GXInitTexObj(obj, lbl_804D4CA4, w, h, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
     GXInitTexObjLOD(obj, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
     GXSetTexCopySrc(x, y, w, h);
     GXSetTexCopyDst(w, h, GX_TF_RGB565, GX_FALSE);
-    GXCopyTex(gFbBase2, clear);
+    GXCopyTex(lbl_804D4CA4, clear);
     if (sync) {
         GXPixModeSync();
     }
@@ -690,35 +690,35 @@ extern "C" GXTexObj* fn_80115374(GXBool clear, u8 sync, short* rect) {
     return obj;
 }
 
-extern GXTexObj gFbTexObjs[32];  // 0x8046B5D0
-extern u8* gFbLastPtr;           // 0x804D4C9C
-extern int gFbLastSize;          // 0x804D4CA0
+extern GXTexObj lbl_8046B5D0[32];  // gFbTexObjs
+extern u8* lbl_804D4C9C;           // gFbLastPtr
+extern int lbl_804D4CA0;          // gFbLastSize
 
 // Takes `size` bytes from the frame buffer pool, wrapping to the saved start once when the pool is full.
 static inline void* GfxFbAlloc(int size) {
-    if (gFbA + size > 0x14A000) {
-        gFbA = gFbB;
-        gFbC = gFbD;
-        if (gFbA + size > 0x14A000) {
+    if (lbl_804D4C94 + size > 0x14A000) {
+        lbl_804D4C94 = lbl_804D4C98;
+        lbl_804D4C88 = lbl_804D4C8C;
+        if (lbl_804D4C94 + size > 0x14A000) {
             return 0;
         }
     }
-    gFbLastSize = size;
-    gFbLastPtr = gFbBase + gFbA;
-    gFbA += size;
-    return gFbLastPtr;
+    lbl_804D4CA0 = size;
+    lbl_804D4C9C = lbl_804D4C90 + lbl_804D4C94;
+    lbl_804D4C94 += size;
+    return lbl_804D4C9C;
 }
 
 // Next pool texture object, with a w x h image of format fmt in the pool; null when the pool is not set up or full.
 static inline GXTexObj* GfxFbNewTex(int w, int h, GXTexFmt fmt) {
     GXTexObj* obj;
     void* image;
-    if (gFbBase == 0) {
+    if (lbl_804D4C90 == 0) {
         return 0;
     }
-    obj = &gFbTexObjs[gFbC++];
-    if (gFbC >= 32) {
-        gFbC = gFbD;
+    obj = &lbl_8046B5D0[lbl_804D4C88++];
+    if (lbl_804D4C88 >= 32) {
+        lbl_804D4C88 = lbl_804D4C8C;
     }
     image = GfxFbAlloc(GXGetTexBufferSize(w, h, fmt, GX_FALSE, 0));
     if (image == 0) {
@@ -733,8 +733,8 @@ static inline GXTexObj* GfxFbNewTex(int w, int h, GXTexFmt fmt) {
 extern "C" GXTexObj* fn_80115488(GXBool clear, u8 sync, short* rect) {
     short x = 0;
     short y = 0;
-    short w = gScreenWidth;
-    short h = gScreenHeight;
+    short w = lbl_804D2568;
+    short h = lbl_804D256C;
     if (rect != 0) {
         x = rect[0];
         y = rect[2];
@@ -759,8 +759,8 @@ extern "C" GXTexObj* fn_80115488(GXBool clear, u8 sync, short* rect) {
 extern "C" GXTexObj* fn_8011566C(GXBool clear, u8 sync, short* rect) {
     short x = 0;
     short y = 0;
-    short w = gScreenWidth;
-    short h = gScreenHeight;
+    short w = lbl_804D2568;
+    short h = lbl_804D256C;
     if (rect != 0) {
         x = rect[0];
         y = rect[2];
@@ -785,8 +785,8 @@ extern "C" GXTexObj* fn_8011566C(GXBool clear, u8 sync, short* rect) {
 extern "C" GXTexObj* fn_80115850(GXBool clear, u8 sync, short* rect) {
     short x = 0;
     short y = 0;
-    short w = gScreenWidth;
-    short h = gScreenHeight;
+    short w = lbl_804D2568;
+    short h = lbl_804D256C;
     if (rect != 0) {
         x = rect[0];
         y = rect[2];
@@ -811,8 +811,8 @@ extern "C" GXTexObj* fn_80115850(GXBool clear, u8 sync, short* rect) {
 extern "C" GXTexObj* fn_80115A34(GXBool clear, u8 sync, short* rect) {
     short x = 0;
     short y = 0;
-    short w = gScreenWidth;
-    short h = gScreenHeight;
+    short w = lbl_804D2568;
+    short h = lbl_804D256C;
     if (rect != 0) {
         x = rect[0];
         y = rect[2];
@@ -845,28 +845,28 @@ void GfxGetViewportRect(short* out) {
 
 // 0x80115EA0: roll the saved counters forward.
 void GfxFbCommit(void) {
-    gFbA = gFbB;
-    gFbC = gFbD;
+    lbl_804D4C94 = lbl_804D4C98;
+    lbl_804D4C88 = lbl_804D4C8C;
 }
 
 // 0x80115EB4: save or clear the counters.
 void GfxFbSave(int keep) {
     if (keep != 0) {
-        gFbB = gFbA;
-        gFbD = gFbC;
+        lbl_804D4C98 = lbl_804D4C94;
+        lbl_804D4C8C = lbl_804D4C88;
         return;
     }
-    gFbB = 0;
-    gFbD = 0;
+    lbl_804D4C98 = 0;
+    lbl_804D4C8C = 0;
 }
 
 // 0x80115EE0: allocate the frame buffer pool.
 void GfxFbInit(void) {
-    gFbBase = fn_802869DC(0x14A000);
-    gFbBase2 = gFbBase + 0xA5000;
-    gFbA = 0;
-    gFbB = 0;
-    gFbD = 0;
+    lbl_804D4C90 = fn_802869DC(0x14A000);
+    lbl_804D4CA4 = lbl_804D4C90 + 0xA5000;
+    lbl_804D4C94 = 0;
+    lbl_804D4C98 = 0;
+    lbl_804D4C8C = 0;
 }
 
 struct CopyFilter {
@@ -875,11 +875,11 @@ struct CopyFilter {
     u8 vf;                  // 0x19
     u8 vfilter[7];          // 0x1A
 };
-extern CopyFilter gCopyFilters[];    // 0x8039ECE8
+extern CopyFilter lbl_8039ECE8[];    // gCopyFilters
 
 // 0x80115F28: select a copy filter preset.
 void GfxSetCopyFilter(int i) {
-    GXSetCopyFilter(gCopyFilters[i].aa, (u8(*)[2])gCopyFilters[i].pattern, gCopyFilters[i].vf, gCopyFilters[i].vfilter);
+    GXSetCopyFilter(lbl_8039ECE8[i].aa, (u8(*)[2])lbl_8039ECE8[i].pattern, lbl_8039ECE8[i].vf, lbl_8039ECE8[i].vfilter);
 }
 
 // Actor fields used by GfxOwnerBrightness and the look behaviour below.
@@ -957,7 +957,7 @@ struct LookState {
     LookStateFn exit;
     LookStateFn update;
 };
-extern LookState gLookStates[2];   // 0x8039ED50
+extern LookState lbl_8039ED50[2];   // gLookStates
 struct LookQuery {
     void* actor;
     char pad4[0x1C];
@@ -1129,11 +1129,11 @@ extern "C" int fn_80116928(LookActor* a, void* bp) {
     if (b->unkBC != -1) {
         return 0;
     }
-    if (gLookStates[d->state].update(a, b) != 0) {
+    if (lbl_8039ED50[d->state].update(a, b) != 0) {
         int want = LookWantedState(a, b);
         if (want != d->state) {
-            if (gLookStates[d->state].exit(a, b) != 0) {
-                gLookStates[want].enter(a, b);
+            if (lbl_8039ED50[d->state].exit(a, b) != 0) {
+                lbl_8039ED50[want].enter(a, b);
             }
         }
     }
@@ -1164,6 +1164,6 @@ extern "C" void fn_80116A6C(LookActor* a, void* bp) {
         d->range = 1000.0f;
         fn_800BBCA8(a);
         RangeResetPending(a->conds);
-        gLookStates[d->state].enter(a, b);
+        lbl_8039ED50[d->state].enter(a, b);
     }
 }
