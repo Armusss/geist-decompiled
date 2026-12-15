@@ -842,6 +842,39 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   its vtable and a placeholder rename); Shadow2 fn_8009D5E4 (compiler __arraydtor). TargetSlotUsable (u_8006C604, 4,
   branch sense inverted): nested-if return forms and a single `&&` condition tried, no change.
 
+### 2026-12-14 opus-1 notes (ds/opus-1, p27: destructors + real data names)
+- BufferArray<void*> (u_800B5028): fn_800B8D00 -> __dt__15BufferArray<Pv>Fv, lbl_8039B708 -> __vt__15BufferArray<Pv>,
+  fn_800BA6FC/744/7A4/7AC/7CC -> Commit/Append/GetAlignment__15BufferArray<Pv>..., BufferConstruct/BufferDestroy<Pv>.
+  The five template copies at 0x800BA6FC-0x800BA7EC are u_800B5028's tail (a file's template instances follow all of
+  its own functions; the vtable ends that file's .data, right before u_800BA6FC's 0x8039B728), so the boundary moved
+  to 0x800BA7EC (unit name kept, as for other moved boundaries); u_800BA6FC stays Matching (main.dol OK, AUDIT OK).
+  u_800B5028 now uses game/string.h + bufarray.h (local Buffer/String classes removed): fn_800B8B64 86 -> 88 and
+  fn_800B8D68 77 -> 76 with `BufferArray<void*> buf` (retail reloads lbl_804D4830 per access; not pursued).
+- u_801DE7A0: trail list = BufferPtrArray<Trail> (fn_801DEC30 -> __dt__22BufferPtrArray<5Trail>Fv, fn_801E06F8 ->
+  __dt__20BufferArray<P5Trail>Fv, vtables + the five template copies renamed). New: fn_801DEB6C (shutdown) and
+  fn_801DED94 (init, segment pool free list) match; fn_801DECA8 (update loop) 1 diff: retail converts `(int)dt` from
+  the parameter register before `dt *= fn_802A2080()`, ours from the raw copy (scaled-local form 49).
+- u_800C99E8: saved-pose list PoseSnapList : BufferArray<PoseSnap> (8-byte {bones, frameA, frameB}); fn_800C9BF0 ->
+  __dt__12PoseSnapListFv, fn_800C9CD4 -> __dt__22BufferArray<8PoseSnap>Fv, vtables + template copies renamed.
+  fn_800C9B68 (free), fn_800C9C68 (create) match; fn_800C99E8 drafted, 7 (register-only: count r28 / keep r27
+  swapped). Matches with `count - 1` written twice in the loop clamp (forbidden; permone 300 s found the same);
+  keep declaration order, for-init, reuse of n, `keep > 0 ? keep : 0` (63) tried.
+- DbRoom: fn_80022638 -> __dt__6StringFv (matches; emitted with __vt__6String), fn_80022554 -> __dt__8QueryMsgFv
+  (QueryMsg's implicit dtor, the out-of-line copy FearActor calls; still not emitted by our DbRoom: no drafted user).
+  fn_800225C8 is String operator+(const String&, const String&) (copy a, append b's text, return by value) but ~45
+  files declare and call it as fn_800225C8 (several Matching): renaming needs a Lead decision.
+- Shadow2 fn_8009D5E4 left: it is the compiler's __arraydtor for the static sShadowModels[32] (no new[]/delete[]).
+- Made-up externs -> real objects (linkcheck "?" data names mapped by the address in their declaration comment and
+  checked: every new lbl_ name is referenced by the retail object of the same unit): u_800F396C (sWeather*), Turf,
+  u_80112308, u_80222D60, u_802DDEDC, u_80248FC8, u_802317E4, FearMap2, u_800FA004, u_80244728, u_802A9824,
+  u_800FC2F4, CubeTev, u_801F7F48, Corona, u_800F77F8, u_801F2DA4, u_800448D0. Not done: u_8028009C (its comments
+  map onto existing gWhiteOutMask* names, two names onto one object: needs a look), names with no address comment
+  (gSig, gCharMap, gFoeStates, gCordStates, gCrouchStates, gFearStates ...) and names inside larger objects
+  (u_800FC2F4 gTeamColors/gTeamColors2, u_80222D60 gRivetPos, u_8028009C gArrowTex*, u_80248FC8 gCordAnimHash).
+  u_800F396C WeatherLatchInit written in full: matches (fn_8009775C declared (x, y, z, a, b): the only caller
+  evaluates the three floats first; the callee is undrafted). WeatherReset 37: retail addresses the zone tables from
+  one .bss object at 0x80457BD0 (+0x0C/+0x1C/+0x4C), symbols.txt splits it into lbl_80457BDC/BEC/C1C.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
