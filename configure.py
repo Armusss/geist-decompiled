@@ -469,6 +469,7 @@ config.libs = [
         "dsp",
         [
             Object(Matching, "dolphin/dsp/dsp.c"),
+            Object(Matching, "dolphin/dsp/dsp_debug.c"),
             Object(Matching, "dolphin/dsp/dsp_task.c"),
         ],
     ),
@@ -481,6 +482,7 @@ config.libs = [
             Object(Matching, "dolphin/dvd/dvdqueue.c", extra_cflags=["-char signed"]),
             Object(Matching, "dolphin/dvd/dvderror.c", extra_cflags=["-char signed"]),
             Object(Matching, "dolphin/dvd/dvdidutils.c", extra_cflags=["-char signed"]),
+            Object(Matching, "dolphin/dvd/dvdFatal.c", extra_cflags=["-char signed"]),
             Object(Matching, "dolphin/dvd/fstload.c", extra_cflags=["-char signed"]),
         ],
     ),

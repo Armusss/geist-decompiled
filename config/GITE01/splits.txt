@@ -2195,7 +2195,7 @@ dolphin/card/CARDStat.c:
 	.text       start:0x802FF0CC end:0x802FF594
 
 dolphin/card/CARDRename.c:
-	.text       start:0x802FF594 end:0x802FF790
+	.text       start:0x802FF594 end:0x802FF7D8
 
 dolphin/db/db.c:
 	.text       start:0x802FF7D8 end:0x802FF8C4
@@ -2207,6 +2207,9 @@ dolphin/dsp/dsp.c:
 	.data       start:0x803C70D8 end:0x803C7158
 	.sdata      start:0x804D3E70 end:0x804D3E74
 	.sbss       start:0x804D5938 end:0x804D593C
+
+dolphin/dsp/dsp_debug.c:
+	.text       start:0x802FFA44 end:0x802FFA94
 
 dolphin/dsp/dsp_task.c:
 	.text       start:0x802FFA94 end:0x80300318
@@ -2242,6 +2245,10 @@ dolphin/dvd/dvderror.c:
 
 dolphin/dvd/dvdidutils.c:
 	.text       start:0x8030494C end:0x80304A44
+
+dolphin/dvd/dvdFatal.c:
+	.text       start:0x80304A44 end:0x80304A74
+	.sbss       start:0x804D5A10 end:0x804D5A18
 
 dolphin/dvd/fstload.c:
 	.text       start:0x80304A74 end:0x80304CB4

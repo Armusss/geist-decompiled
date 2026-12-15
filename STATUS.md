@@ -957,6 +957,11 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   MSL_C/.../Double_precision/fminmaxdim.c (file name a guess from link order, math flags), 1/1. Renamed fn_802F4B38 ->
   fmax (symbols.txt, u_8020D47C's extern now `double fmax(double, double)`: retail frsp's its result).
 - dolphin/amcnotstub/amcnotstub.c (dolsdk2004, unchanged): AMC_IsStub 1/1, new DolphinLib "amcnotstub" before "ar".
+- fn_802FF790 = CARDRename (already in CARDRename.c but outside its split): CARDRename.c .text extended to 0x802FF7D8,
+  symbol renamed, `CARDRename` added to config.yml force_active (unreferenced in retail but kept). 1/1.
+- dolphin/dsp/dsp_debug.c (dolsdk2004, unchanged): __DSP_debug_printf 1/1 (__DSPGetCurrentTask dead-stripped).
+- dolphin/dvd/dvdFatal.c (dolsdk2004, unchanged, -char signed like the other dvd units): __DVDPrintFatalMessage 1/1,
+  .sbss FatalFunc (lbl_804D5A10 renamed FatalFunc); the message tables/ShowMessage are dead-stripped.
 
 ## 6. Archive
 
