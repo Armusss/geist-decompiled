@@ -214,11 +214,11 @@ void fn_800BC5A8(Actor* a, Vec3* v);
 int fn_800BF2D0(Vec3* v);
 }
 
-extern int gAllyReact0;         // 0x804D38B0
-extern int gAllyReact1;         // 0x804D38B4
-extern float gAllyTime;         // 0x804D38D4
-extern float gAllyNear;         // 0x804D38DC
-extern float gAllyPosZ;         // 0x804D38CC
+extern int lbl_804D38B0;         // gAllyReact0
+extern int lbl_804D38B4;         // gAllyReact1
+extern float lbl_804D38D4;         // gAllyTime
+extern float lbl_804D38DC;         // gAllyNear
+extern float lbl_804D38CC;         // gAllyPosZ
 
 // Reads the target actor's "owner" variable and returns the actor it names, if it is a
 // player-type actor (handle type 0x13).
@@ -240,7 +240,7 @@ static inline Actor* AllyOwnerOf(int handle) {
 }
 
 static inline float AllyReactTime(int flag) {
-    return (float)(flag == 0 ? gAllyReact0 : gAllyReact1);
+    return (float)(flag == 0 ? lbl_804D38B0 : lbl_804D38B4);
 }
 
 int AllyUpdateWander(Actor* a) {
@@ -265,8 +265,8 @@ int AllyUpdateWander(Actor* a) {
                     float step = a->dt / a->timeScale / fn_802A2080();
                     int v;
                     QueryVar(b->targetId, 0x2EAA5F62, &v);
-                    if ((float)gAllyReact1 < b->timer && v != 0) {
-                        b->timer = (float)gAllyReact1;
+                    if ((float)lbl_804D38B4 < b->timer && v != 0) {
+                        b->timer = (float)lbl_804D38B4;
                     }
                     b->timer = b->timer - step;
                     a->anim = 0;
@@ -299,7 +299,7 @@ int AllyEnterFollow(Actor* a) {
         return 0;
     }
     b->targetId = target->handle;
-    b->unk1C = gAllyTime;
+    b->unk1C = lbl_804D38D4;
     b->state = 7;
     a->anim = 0;
     RangeResetPending(a->conds);
@@ -353,7 +353,7 @@ int AllyUpdateFollow(Actor* a) {
             Actor* who = AllyOwnerOf(target->handle);
             if (who == NULL) {
                 RangeResetPending(a->conds);
-            } else if (OwnerValue(a, target) < gAllyNear) {
+            } else if (OwnerValue(a, target) < lbl_804D38DC) {
                 HitMsg hit;
                 int owner;
                 ActorPlayAnim(a->owner->controller, 0xCF0164E2, a->handle);
@@ -622,8 +622,8 @@ int AllyUpdateState4(Actor* a) {
                 b->timer = AllyReactTime(v != 0);
             } else {
                 QueryVar(t->handle, 0x2EAA5F62, &v);
-                if ((float)gAllyReact1 < b->timer && v != 0) {
-                    b->timer = (float)gAllyReact1;
+                if ((float)lbl_804D38B4 < b->timer && v != 0) {
+                    b->timer = (float)lbl_804D38B4;
                 }
                 b->timer = b->timer - step;
             }
@@ -684,7 +684,7 @@ int AllyEnterState3(Actor* a) {
     b->pos[2] = (float)tp[2];
     AllyStartMove(a, t);
     a->anim = 3;
-    b->unk34 = gAllyPosZ;
+    b->unk34 = lbl_804D38CC;
     return 1;
 }
 
@@ -717,7 +717,7 @@ int AllyUpdateState3(Actor* a) {
         if (dist >= 500.0f || fn_801174B0(a, t) == 0) {
             if (b->timer < 0.0f) {
                 AllyStartMove(a, t);
-                b->timer = (float)gAllyReact0;
+                b->timer = (float)lbl_804D38B0;
             }
             return 0;
         }
@@ -771,7 +771,7 @@ int AllyEnterState2(Actor* a) {
                 FollowSetTargetObj(a->conds, a->other);
                 AllyStartMove(a, a->other);
                 a->anim = 3;
-                b->timer = (float)gAllyReact0;
+                b->timer = (float)lbl_804D38B0;
                 return 1;
             }
             a->mode = 0;
@@ -924,11 +924,11 @@ int PlayerInHost(void* p);
 int ActorAnimState(int handle, u32 hash);
 void* GetPlayer(void);
 extern int gAllyStates_placeholder;
-extern float gAllyScaleA;       // 0x804D38E0
-extern float gAllyScaleB;       // 0x804D38E4
-extern float gAllyFade;         // 0x804D38E8
-extern int gAllyFxId;           // 0x804D38EC
-extern u32 gAllyVisible[0x80];  // 0x804A4750
+extern float lbl_804D38E0;       // gAllyScaleA
+extern float lbl_804D38E4;       // gAllyScaleB
+extern float lbl_804D38E8;         // gAllyFade
+extern int lbl_804D38EC;           // gAllyFxId
+extern u32 lbl_804A4750[0x80];  // gAllyVisible
 
 int AllyHit(int* m);                // message 0xC14 handler (defined below)
 
@@ -947,16 +947,16 @@ static inline int AllyDraw(Actor* a, int* m) {
             if (fade < 0.0f) {
                 blk = (int*)fn_8002431C(1.0f, m + 4, 0x32, 0x32, 0x32);
             } else {
-                int lvl = (int)(200.0f * (fade / gAllyFade) + 50.0f);
+                int lvl = (int)(200.0f * (fade / lbl_804D38E8) + 50.0f);
                 blk = (int*)fn_8002431C(1.0f, m + 4, 0x32, lvl, lvl);
             }
             for (i = 0; i < 0x40; i++) {
                 m[4 + i] = blk[i];
             }
-            fn_80037EC0(*(int*)((char*)a + 0xCC), gAllyFxId, 1, 0x80, 0x80, 0x80,
-                        (int)(64.0f * (fade / gAllyFade)));
+            fn_80037EC0(*(int*)((char*)a + 0xCC), lbl_804D38EC, 1, 0x80, 0x80, 0x80,
+                        (int)(64.0f * (fade / lbl_804D38E8)));
             for (i = 0; i < 0x40; i++) {
-                gAllyVisible[i] = m[4 + i];
+                lbl_804A4750[i] = m[4 + i];
             }
             return 0;
         }
@@ -1077,11 +1077,11 @@ int AllyMsg(int msg, int* m) {
             {
                 int* info = *(int**)((char*)a + 0xC4);
                 if (info[0] == -0x1EB404B) {
-                    m[3] = (int)((float)info[0xC] / gAllyScaleB);
+                    m[3] = (int)((float)info[0xC] / lbl_804D38E4);
                 } else {
-                    m[3] = (int)((float)info[0xC] / gAllyScaleA);
+                    m[3] = (int)((float)info[0xC] / lbl_804D38E0);
                 }
-                *(float*)((int*)b + 0xE) = gAllyFade;
+                *(float*)((int*)b + 0xE) = lbl_804D38E8;
             }
         } else if ((u32)a->owner->controller >> 24 == 2) {
             return 1;
@@ -1363,7 +1363,7 @@ void AllyCreate(Actor* a) {
     b->unk10 = 0;
     b->targetId = -1;
     *(float*)((int*)b + 0xE) = -1.0f;
-    gAllyFxId = AssetFind(0xD9044CBB, 0xE9042AED);
+    lbl_804D38EC = AssetFind(0xD9044CBB, 0xE9042AED);
     if (fn_80117D80(a) == 0) {
         VFree(b);
         a->beh = NULL;
@@ -1591,7 +1591,7 @@ int AllyStartMove(Actor* a, Actor* target) {
                         b->pos[0] = (float)target->pos[0];
                         b->pos[1] = (float)target->pos[1];
                         b->pos[2] = (float)target->pos[2];
-                        b->unk34 = gAllyPosZ;
+                        b->unk34 = lbl_804D38CC;
                     }
                     dir.x = b->pos[0] - a->fpos[0];
                     dir.y = b->pos[1] - a->fpos[1];
