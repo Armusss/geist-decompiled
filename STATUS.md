@@ -972,6 +972,12 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   fn_800A0030 (21) NOT converted: retail has no paired-single or other non-C instructions (lfs/fmuls/fmadds only) and
   C already gives retail's exact schedule; only FPR colouring differs (v.x/v.y/v.z = f6/f7/f8 in retail, f7/f3/f8 ours).
   Tried: x/y/z locals (both declaration orders), rx/ry/rz locals, Vec3 temp copied whole or per field: all identical.
+- u_8003CC90: fn_8003F15C now uses game/vecnorm.h's VecNormalize (Lead-approved for this partly matched unit;
+  C stand-in removed): 423 -> 213. fn_8003FF6C blend loop as an inline asm block (register variables; ps_add zero
+  from a 0.0f local, ctr loop, psq_l/ps_madd/psq_st): 469 -> 344, size 0x764 -> 0x690 (retail 0x694). The compiler
+  gives retail's f31 zero / f30 weight / f0-f5 sums / f6-f8 temps; declaring bp/wp before cnt gives retail's r7/r8.
+  Left in the block: j/w in r5/r6 (retail r6/r5; declaring w before d is worse), mats in r22 (retail r21), and the
+  scheduler interleaves psq_l/ps_madd differently (written in retail order or loads-then-madds: same output).
 
 ## 6. Archive
 
