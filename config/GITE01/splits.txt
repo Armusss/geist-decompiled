@@ -1823,6 +1823,9 @@ TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Processor/ppc/Generic/targimpl.c:
 	.data       start:0x803C6510 end:0x803C6540
 	.bss        start:0x804A7090 end:0x804A7610
 
+TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Processor/ppc/Export/targsupp.s:
+	.text       start:0x802E8DC0 end:0x802E8DE0
+
 TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Processor/ppc/Generic/mpc_7xx_603e.c:
 	.text       start:0x802E8DE0 end:0x802E9150
 
@@ -2037,6 +2040,9 @@ MSL_C/MSL_Common_Embedded/Math/Double_precision/e_rem_pio2.c:
 	.rodata     start:0x8034E898 end:0x8034EA20
 	.sdata2     start:0x804DB5A0 end:0x804DB5F8
 
+MSL_C/MSL_Common_Embedded/Math/Double_precision/fminmaxdim.c:
+	.text       start:0x802F4B38 end:0x802F4BE4
+
 MSL_C/MSL_Common_Embedded/Math/Double_precision/k_cos.c:
 	.text       start:0x802F4BE4 end:0x802F4CD8
 	.sdata2     start:0x804DB5F8 end:0x804DB640
@@ -2121,6 +2127,9 @@ MSL_C/MSL_Common_Embedded/Math/Double_precision/w_sqrt.c:
 MSL_C/MSL_Common/Src/extras.c:
 	.text       start:0x802F6ACC end:0x802F6B9C
 
+dolphin/amcnotstub/amcnotstub.c:
+	.text       start:0x802F6B9C end:0x802F6BA4
+
 dolphin/ar/ar.c:
 	.text       start:0x802F6BA4 end:0x802F86EC
 	.data       start:0x803C6E38 end:0x803C6E7C
@@ -2186,7 +2195,7 @@ dolphin/card/CARDStat.c:
 	.text       start:0x802FF0CC end:0x802FF594
 
 dolphin/card/CARDRename.c:
-	.text       start:0x802FF594 end:0x802FF790
+	.text       start:0x802FF594 end:0x802FF7D8
 
 dolphin/db/db.c:
 	.text       start:0x802FF7D8 end:0x802FF8C4
@@ -2198,6 +2207,9 @@ dolphin/dsp/dsp.c:
 	.data       start:0x803C70D8 end:0x803C7158
 	.sdata      start:0x804D3E70 end:0x804D3E74
 	.sbss       start:0x804D5938 end:0x804D593C
+
+dolphin/dsp/dsp_debug.c:
+	.text       start:0x802FFA44 end:0x802FFA94
 
 dolphin/dsp/dsp_task.c:
 	.text       start:0x802FFA94 end:0x80300318
@@ -2233,6 +2245,10 @@ dolphin/dvd/dvderror.c:
 
 dolphin/dvd/dvdidutils.c:
 	.text       start:0x8030494C end:0x80304A44
+
+dolphin/dvd/dvdFatal.c:
+	.text       start:0x80304A44 end:0x80304A74
+	.sbss       start:0x804D5A10 end:0x804D5A18
 
 dolphin/dvd/fstload.c:
 	.text       start:0x80304A74 end:0x80304CB4
@@ -2417,9 +2433,23 @@ dolphin/os/OSRtc.c:
 dolphin/os/OSSync.c:
 	.text       start:0x80314318 end:0x8031439C
 
+dolphin/os/OSThread.c:
+	.text       start:0x8031439C end:0x80315FE8
+	.data       start:0x803C9AE0 end:0x803CA2F0
+	.bss        start:0x804A9358 end:0x804A9D50
+	.sdata      start:0x804D3F48 end:0x804D3F50
+	.sbss       start:0x804D5B48 end:0x804D5B58
+
 dolphin/os/OSTime.c:
 	.text       start:0x80315FE8 end:0x8031640C
 	.data       start:0x803CA2F0 end:0x803CA350
+
+Runtime.PPCEABI.H/__mem.c:
+	.init       start:0x800050B4 end:0x800051EC
+
+dolphin/os/__start.c:
+	.init       start:0x800051EC end:0x800054EC
+	.sbss       start:0x804D5B58 end:0x804D5B5C
 
 dolphin/os/__ppc_eabi_init.c:
 	.init       start:0x800054EC end:0x80005544
@@ -2471,6 +2501,13 @@ dolphin/si/SISamplingRate.c:
 	.text       start:0x8031DD08 end:0x8031DE10
 	.data       start:0x803CAA00 end:0x803CAA94
 	.sbss       start:0x804D5C60 end:0x804D5C64
+
+dolphin/amcExi2/AmcExi2Comm.c:
+	.text       start:0x8031DE10 end:0x8031EAF4
+	.data       start:0x803CAA94 end:0x803CAAB8
+	.bss        start:0x804AA1A8 end:0x804AA1C0
+	.sdata      start:0x804D3F98 end:0x804D3FA8
+	.sbss       start:0x804D5C68 end:0x804D5C78
 
 musyx/runtime/seq.c:
 	.text       start:0x8031EAF4 end:0x80322AC0

@@ -81,7 +81,8 @@ Asm and code authenticity:
   VecNormalizeLen0 (len=0 in the zero branch, len kept in a register), same condition.
 - Asm only for hardware operations: an asm normalize in HermitSpitAmmoFire was rejected (opus-full-B9, 2026-11-15).
   Cube's four byte-swap functions are hand-written asm in retail (lwbrx/lhbrx), kept as asm pending Lead/user review
-  (2026-11-02).
+  (2026-11-02). 2026-12-14 p30: __lwbrx/__lhbrx built-ins tried first, C cannot give the 16-byte spill frame; the
+  asm now spells the prologue out (cmplwi between stwu and the spills, `bne-`) and all four match.
 - asm_guard (merge script): asm/vecnorm only in Matching units; no `lbl+offset`, no `&lbl_X[N]`, no lbl_ names
   missing from symbols.txt (2026-11-22/25).
 - No fake patterns: fake `.sdata2` float externs became literals (~600), `lbl+offset` string tricks became real
@@ -939,6 +940,60 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   `const char* lbl_804D3458 = "MainMenu"` defined. MenuConfirmPageInit needed locals ok/cancel (button pointer loaded
   once). MenuPage 0x88/0x8C typed as tick(float)/exit() callbacks (GhostHintUpdate/GhostShotExit are stored there).
 - Not reached: Cube (38 undrafted functions before "Cube.cpp").
+
+### 2026-12-14 opus-1 notes (ds/opus-1, p30: library gap + asm rule round)
+- dolphin/os/OSThread.c (dolsdk2004 source, unchanged) added as its own SDK unit: .text 0x8031439C-0x80315FE8, .data
+  0x803C9AE0-0x803CA2F0 (OSCheckActiveThreads strings), .bss RunQueue/IdleThread/DefaultThread/IdleContext, .sdata
+  SwitchThreadCallback + "", .sbss RunQueueBits/Hint/Reschedule. 26/26 match first try, main.dol OK. lbl_803C9EEE
+  (a false label inside the string pool: three game asset-hash constants 0x803C9EEE in u_80142E88) removed from
+  symbols.txt and blocked with config.yml `block_relocations: target .data:0x803C9EEE`.
+- Runtime.PPCEABI.H/__mem.c (TP source, already in src/ but unbuilt) added: .init 0x800050B4-0x800051EC, memset /
+  __fill_mem / memcpy 3/3 (retail order is the reverse of the source: the Runtime flags' `-inline deferred`). Only
+  edit: `#include <cstring>` (MSL) instead of <dolphin.h>, which the Runtime include paths cannot reach.
+- dolphin/os/__start.c (dolsdk2004, unchanged) added: .init 0x800051EC-0x800054EC + .sbss Debug_BBA; __check_pad3,
+  __set/__get_debug_bba, __start, __init_registers, __init_data 6/6.
+- TRK targsupp.s (TP assembly, already in src/ but unbuilt; the original is a .s file) added: .text 0x802E8DC0-0x802E8DE0,
+  TRKAccessFile/OpenFile/CloseFile/PositionFile 4/4 (the 8 bytes before are its `.balign 16` padding).
+- fn_802F4B38 = MSL `fmax` (x>=y, x<y, isnan(x) via float.h's inline __fpclassifyd): new unit
+  MSL_C/.../Double_precision/fminmaxdim.c (file name a guess from link order, math flags), 1/1. Renamed fn_802F4B38 ->
+  fmax (symbols.txt, u_8020D47C's extern now `double fmax(double, double)`: retail frsp's its result).
+- dolphin/amcnotstub/amcnotstub.c (dolsdk2004, unchanged): AMC_IsStub 1/1, new DolphinLib "amcnotstub" before "ar".
+- fn_802FF790 = CARDRename (already in CARDRename.c but outside its split): CARDRename.c .text extended to 0x802FF7D8,
+  symbol renamed, `CARDRename` added to config.yml force_active (unreferenced in retail but kept). 1/1.
+- dolphin/dsp/dsp_debug.c (dolsdk2004, unchanged): __DSP_debug_printf 1/1 (__DSPGetCurrentTask dead-stripped).
+- dolphin/dvd/dvdFatal.c (dolsdk2004, unchanged, -char signed like the other dvd units): __DVDPrintFatalMessage 1/1,
+  .sbss FatalFunc (lbl_804D5A10 renamed FatalFunc); the message tables/ShowMessage are dead-stripped.
+- Cube byte-swaps (AGENTS asm rule): FileFlushBuffer 4 -> 0, fn_800070C0 2 -> 0, fn_800070E0 4 -> 0, fn_80007118 2 -> 0.
+  Built-ins (`*(u32*)p = __lwbrx(p, 0)`, `__stwbrx`, a loop form) compile to frameless leaf code (cmplwi/beqlr/lwbrx/stw);
+  a C body with an inline `asm {}` block is frameless too; only `&p` gives the spill frame (wrong meaning). Kept as
+  asm with an explicit nofralloc prologue (fralloc emits the spills before the cmplwi) and `bne-` (retail's y bit).
+- u_8009DE94 (asm rule): fn_800A1394 37 -> 0 and fn_800A1418 35 -> 0 as CW asm functions (paired-single sin/cos with
+  mtfsb1/mtfsb0 31 around the wrap; constants by their existing lbl_804D6AF0.. externs); removed from blocked.txt.
+  fn_800A0030 (21) NOT converted: retail has no paired-single or other non-C instructions (lfs/fmuls/fmadds only) and
+  C already gives retail's exact schedule; only FPR colouring differs (v.x/v.y/v.z = f6/f7/f8 in retail, f7/f3/f8 ours).
+  Tried: x/y/z locals (both declaration orders), rx/ry/rz locals, Vec3 temp copied whole or per field: all identical.
+- u_8003CC90: fn_8003F15C now uses game/vecnorm.h's VecNormalize (Lead-approved for this partly matched unit;
+  C stand-in removed): 423 -> 213. fn_8003FF6C blend loop as an inline asm block (register variables; ps_add zero
+  from a 0.0f local, ctr loop, psq_l/ps_madd/psq_st): 469 -> 344, size 0x764 -> 0x690 (retail 0x694). The compiler
+  gives retail's f31 zero / f30 weight / f0-f5 sums / f6-f8 temps; declaring bp/wp before cnt gives retail's r7/r8.
+  Left in the block: j/w in r5/r6 (retail r6/r5; declaring w before d is worse), mats in r22 (retail r21), and the
+  scheduler interleaves psq_l/ps_madd differently (written in retail order or loads-then-madds: same output).
+- NEW unit dolphin/amcExi2/AmcExi2Comm.c (NonMatching, DolphinLib "amcExi2", SDK flags like SISamplingRate.c;
+  file/lib names are guesses): the real AMC EXI2 driver (dolsdk has only amcstubs). Splits .text 0x8031DE10-0x8031EAF4,
+  .data 0x803CAA94 ("Can't select EXI2 port!\n"), .bss 0x804AA1A8 (0x18 control block), .sdata 0x804D3F98 (two
+  pointers), .sbss 0x804D5C68. 12/17: fn_8031DE10 = EXIImm for channel 2 (needs `s32 chan = 2;` local: retail keeps
+  2 in r21 and does mulli for the unmask shift), fn_8031E054 = EXISync with EXIBios's CompleteTransfer as an inline
+  with a chan parameter (absolute 0xCC006838 load), fn_8031E1EC (clear ints), fn_8031E298/E318 (select/deselect),
+  fn_8031E380 (PI debug handler), fn_8031E3D0, fn_8031E410 (__SIRegs[15] = 0), fn_8031E450, EXI2_EnableInterrupts,
+  EXI2_Reserve/Unreserve. File-level `#pragma auto_inline off` (evidence: retail calls every small helper defined
+  above its callers). Open: fn_8031E22C 4 (epilogue `lwz r0` before `mr r3,r31`), EXI2_Init 35 / EXI2_Poll 13 /
+  EXI2_WriteN 34 / EXI2_ReadN 139: retail frames are 8 bytes bigger per command sent (each command word has its own
+  slot: a `static inline void WriteCmd(u32 cmd)` helper got WriteN 34 -> 32 but Init's layout still differs; not
+  kept). Exi2Open is a NEW inline helper (the identical select + read-command block in EXI2_Poll and EXI2_ReadN).
+  DECISION: the "Can't select" message calls the game's DebugPrintf__FPCce (C++ mangled, in Cube) from this C file;
+  written as C `DebugPrintf`, so the reloc name differs until the Lead decides the real callee name.
+- Not reached: auto_03_8033F990 (Hu_IsStub + odemuexi2 DebuggerDriver DB* in reverse order = `-inline deferred`, plus
+  fn_8033FDF4..fn_803411A4, 48 functions, no reference source in refs/).
 
 ## 6. Archive
 

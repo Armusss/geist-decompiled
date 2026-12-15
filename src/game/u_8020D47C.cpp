@@ -686,7 +686,7 @@ extern "C" void fn_8016D4EC(Vec3*, Rot2*);
 extern "C" float fn_800A109C(float);
 extern "C" float fn_800C63D8(void);
 extern "C" float fn_800A1418(float);
-extern "C" float fn_802F4B38(float, float);
+extern "C" double fmax(double, double);
 
 Actor* GetPlayer();
 int PlayerInHost(Actor* actor);
@@ -825,7 +825,7 @@ int PossessShotFire(void* data, int a, int b)
                     angle = lbl_804D9424;
                 }
                 angle = fn_800A1418(angle);
-                scale = fn_802F4B38(angle, cube);
+                scale = fmax(angle, cube);
                 lbl_803BB968.unk1C = (int)(lbl_804D9428 * scale);
 
                 if (adata->unk1C == (int)0x946B64F0) {
