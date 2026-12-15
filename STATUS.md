@@ -880,6 +880,14 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   u_800F396C WeatherLatchInit written in full: matches (fn_8009775C declared (x, y, z, a, b): the only caller
   evaluates the three floats first; the callee is undrafted). WeatherReset 37: retail addresses the zone tables from
   one .bss object at 0x80457BD0 (+0x0C/+0x1C/+0x4C), symbols.txt splits it into lbl_80457BDC/BEC/C1C.
+  2026-12-14 opus-1 (p28): merged into lbl_80457BD0 (size 0x7C) in symbols.txt. It is CW data pooling, not a struct:
+  a struct member gives `lwz 28(rX)` where retail folds +0x1C into the relocation (WeatherGetTypeId); four file
+  statics (sWeatherUnk[3] at +0, sZoneMode[4] +0xC, sZoneCur[4][3] +0x1C, sZonePrev[4][3] +0x4C) give retail's
+  `...bss.0+off` references. WeatherReset 37 -> 0 (one loop: mode[i], then inner j loop cur/prev);
+  WeatherSetByTypeId 52 -> 0 (natural `for (i < 42)` loop, CW unrolls by 3; table is u32[42] (cmplw); the
+  1000.0f check reads entry 17, not 42); WeatherBuildTable 45 -> 0 (`table[i] = 12 * sin(0.025 * (float)(i * 16))`
+  in a NEW inline WeatherFillRipple (rule b: `li r30,0; mr r29,r30` inline-local zero copy, counter above the SR
+  temps)). Left: 5 undrafted functions (fn_800F39E0, fn_800F4ACC, fn_800F4F0C, fn_800F6264, fn_800F68AC).
 
 ## 6. Archive
 
