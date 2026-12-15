@@ -180,11 +180,11 @@ int MinigameMsgB(u32 handle, int msg, int* data);
 
 // Stores/returns the minigame's scratch word.
 void MinigameSetScratch(int v) {
-    *(int*)((char*)&lbl_8039E748 + 8) = v;
+    lbl_8039E748.unk08 = v;
 }
 
 int MinigameGetScratch(void) {
-    return *(int*)((char*)&lbl_8039E748 + 8);
+    return lbl_8039E748.unk08;
 }
 
 // Sets rule flag `id` (0..0x13 bits, 0x14.. dedicated words).
