@@ -953,6 +953,9 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   __set/__get_debug_bba, __start, __init_registers, __init_data 6/6.
 - TRK targsupp.s (TP assembly, already in src/ but unbuilt; the original is a .s file) added: .text 0x802E8DC0-0x802E8DE0,
   TRKAccessFile/OpenFile/CloseFile/PositionFile 4/4 (the 8 bytes before are its `.balign 16` padding).
+- fn_802F4B38 = MSL `fmax` (x>=y, x<y, isnan(x) via float.h's inline __fpclassifyd): new unit
+  MSL_C/.../Double_precision/fminmaxdim.c (file name a guess from link order, math flags), 1/1. Renamed fn_802F4B38 ->
+  fmax (symbols.txt, u_8020D47C's extern now `double fmax(double, double)`: retail frsp's its result).
 
 ## 6. Archive
 

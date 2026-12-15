@@ -2040,6 +2040,9 @@ MSL_C/MSL_Common_Embedded/Math/Double_precision/e_rem_pio2.c:
 	.rodata     start:0x8034E898 end:0x8034EA20
 	.sdata2     start:0x804DB5A0 end:0x804DB5F8
 
+MSL_C/MSL_Common_Embedded/Math/Double_precision/fminmaxdim.c:
+	.text       start:0x802F4B38 end:0x802F4BE4
+
 MSL_C/MSL_Common_Embedded/Math/Double_precision/k_cos.c:
 	.text       start:0x802F4BE4 end:0x802F4CD8
 	.sdata2     start:0x804DB5F8 end:0x804DB640

@@ -1018,6 +1018,7 @@ config.libs = [
             Object(Matching, "MSL_C/MSL_Common_Embedded/Math/Double_precision/e_fmod.c", cflags=cflags_msl_math),
             Object(Matching, "MSL_C/MSL_Common_Embedded/Math/Double_precision/e_pow.c", cflags=cflags_msl_math),
             Object(Matching, "MSL_C/MSL_Common_Embedded/Math/Double_precision/e_rem_pio2.c", cflags=cflags_msl_math),
+            Object(Matching, "MSL_C/MSL_Common_Embedded/Math/Double_precision/fminmaxdim.c", cflags=cflags_msl_math),
             Object(Matching, "MSL_C/MSL_Common_Embedded/Math/Double_precision/k_cos.c", cflags=cflags_msl_math),
             Object(Matching, "MSL_C/MSL_Common_Embedded/Math/Double_precision/k_rem_pio2.c", cflags=cflags_msl_math),
             Object(Matching, "MSL_C/MSL_Common_Embedded/Math/Double_precision/k_sin.c", cflags=cflags_msl_math),
