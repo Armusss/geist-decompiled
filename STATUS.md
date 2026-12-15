@@ -853,7 +853,7 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - u_801DE7A0: trail list = BufferPtrArray<Trail> (fn_801DEC30 -> __dt__22BufferPtrArray<5Trail>Fv, fn_801E06F8 ->
   __dt__20BufferArray<P5Trail>Fv, vtables + the five template copies renamed). New: fn_801DEB6C (shutdown) and
   fn_801DED94 (init, segment pool free list) match; fn_801DECA8 (update loop) 1 diff: retail converts `(int)dt` from
-  the parameter register before `dt *= fn_802A2080()`, ours from the raw copy (scaled-local form 49).
+  the parameter register before `dt *= fn_802A2080()`, ours from the raw copy (scaled-local form 49; permone 300 s: no improvement).
 - u_800C99E8: saved-pose list PoseSnapList : BufferArray<PoseSnap> (8-byte {bones, frameA, frameB}); fn_800C9BF0 ->
   __dt__12PoseSnapListFv, fn_800C9CD4 -> __dt__22BufferArray<8PoseSnap>Fv, vtables + template copies renamed.
   fn_800C9B68 (free), fn_800C9C68 (create) match; fn_800C99E8 drafted, 7 (register-only: count r28 / keep r27
