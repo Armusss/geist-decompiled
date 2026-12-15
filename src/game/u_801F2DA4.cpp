@@ -213,8 +213,8 @@ void C_QUATSlerp(float t, float* a, float* b, Pose* out);
 extern void BoneWorldMatrix(float* dst, Pose* p, float* src);
 extern void ActorPlayAnim(int h, u32 hash, int h2);
 extern int SendMsgOut(int to, int msg, void* data);
-extern int sFearUnk;      // 0x804D3338
-extern int sFearBone;     // 0x804D333C
+extern int lbl_804D3338;      // sFearUnk
+extern int lbl_804D333C;     // sFearBone
 
 int FearUpdate(Actor* a);
 void FearAdvance(Actor* a);
@@ -410,8 +410,8 @@ void FearCreateA(int unused, Actor* a) {
             b->hash = h % 0xFFFFFFFF;
             a->unk918 = -999999.0f;
             b->unk58 = fn_800CC2D0(a, 1, &b->unk14, &b->unk18);
-            sFearUnk = AssetFind(0xF2E2BEB8, 0x154CDE5C);
-            sFearBone = AssetFind(0xF1754BF2, 0x21C5E0);
+            lbl_804D3338 = AssetFind(0xF2E2BEB8, 0x154CDE5C);
+            lbl_804D333C = AssetFind(0xF1754BF2, 0x21C5E0);
             fn_80090634(a->unkD4, 0, 0, 0);
             ConditionSetBit(a->flags, 0x1C, 1);
             ConditionSetBit(a->flags, 1, 1);
@@ -460,8 +460,8 @@ void FearCreateB(int unused, Actor* a) {
             b->hash = h % 0xFFFFFFFF;
             a->unk918 = -999999.0f;
             b->unk58 = fn_800CC2D0(a, 1, &b->unk14, &b->unk18);
-            sFearUnk = AssetFind(0xF2E2BEB8, 0x154CDE5C);
-            sFearBone = AssetFind(0xF1754BF2, 0x21C5E0);
+            lbl_804D3338 = AssetFind(0xF2E2BEB8, 0x154CDE5C);
+            lbl_804D333C = AssetFind(0xF1754BF2, 0x21C5E0);
             fn_80090634(a->unkD4, 0, 0, 0);
             ConditionSetBit(a->flags, 0x1C, 1);
             ConditionSetBit(a->flags, 1, 1);
