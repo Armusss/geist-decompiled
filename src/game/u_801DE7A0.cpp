@@ -6,13 +6,14 @@
 //   0x17C7B021) that fn_801DE7DC uses, and is the trail module's load hook in fn_801E08CC.
 // - .rodata 0x80348DD0-0x80348DF8, .data 0x803ADD28-0x803ADDD0, .sdata 0x804D3250-0x804D3280, .sbss
 //   0x804D51F8-0x804D5220.
-// - end 0x801E0850: the list classes' inline virtuals (base destructor fn_801E06F8, Commit / Append /
+// - end 0x801E0850: the list classes' inline virtuals (base destructor 0x801E06F8, Commit / Append /
 //   GetAlignment and the element hooks, slots of vtables 0x803ADD90 / 0x803ADDB0) are emitted last, as in the
 //   Bees file. The module hooks after them are another file (u_801E0850): see there.
 // Names are descriptive guesses; unmatched against retail unless noted.
 
 #include "game/types.h"
 #include "game/string.h"
+#include "game/bufarray.h"
 
 typedef unsigned long u32;
 typedef unsigned short u16;
@@ -48,13 +49,24 @@ struct Trail {
     int state;           // 0x68: -1 = being destroyed
 };
 
-// The live trail list (a 4-byte element buffer: byte length at 0x08, store at 0x0C).
-struct TrailList {
-    void* vtable;        // 0x00
-    char* text;          // 0x04
-    int bytes;           // 0x08
-    Trail** data;        // 0x0C
+// The live trail list: vtables 0x803ADD90 (BufferArray<Trail*>) and 0x803ADDB0 (BufferPtrArray<Trail>); the
+// base destructor 0x801E06F8 and the element hooks 0x801E0760-0x801E0850 are this file's template copies.
+typedef BufferPtrArray<Trail> TrailList;
+
+// Sizes the store exactly (the reserve the array's copy constructor does; as in u_801E3714).
+static inline void ListResize(TrailList* list, u32 bytes) {
+    if (list->mOwned < bytes + list->GetSpan()) {
+        fn_8028B5FC(list, bytes, 1);
+    }
+    list->mLength = bytes;
+}
+
+// Trail segment pool node (0x34 bytes; free-list link at 0x32).
+struct TrailNode {
+    u8 pad00[0x32];
+    short next;          // 0x32
 };
+
 extern TrailList* lbl_804D5200;
 
 int AssetFind(u32 group, u32 name);
@@ -77,8 +89,6 @@ void fn_801E3A88(void);
 void fn_801E3E14(void);
 void fn_801E5E44(void);
 void fn_801DECA8(float dt);
-void fn_801E0810(u8* begin, u8* end);
-void fn_801E0830(u8* begin, u8* end);
 }
 
 //@@801DE7A0
@@ -100,7 +110,7 @@ extern "C" int fn_801DE990(TrailDesc* d);
 // Finds a live trail by handle (low 24 bits). Inline: retail's found path branches to a second null test of the
 // result (`bne; b` to `cmplwi r3,0`), the shape of an inlined return; written out in the caller it gives `beq`.
 inline Trail* TrailFind(int id) {
-    for (Trail** p = lbl_804D5200->data; p != (Trail**)((char*)lbl_804D5200->data + lbl_804D5200->bytes); p++) {
+    for (Trail** p = lbl_804D5200->Begin(); p != lbl_804D5200->End(); p++) {
         Trail* t = *p;
         if ((t->handle & 0xFFFFFF) - (id & 0xFFFFFF) == 0) {
             return t;
@@ -130,20 +140,54 @@ int TrailCreate(TrailDesc* d) {
 }
 //@@end
 
-// TODO (not drafted yet, 0xC4 bytes at 0x801DEB6C)
-extern "C" void fn_801DEB6C(void);
+extern int lbl_804D5204;
+extern TrailNode* lbl_804D5208;
+extern int lbl_804D520C;
 
-// TODO (not drafted yet, 0x78 bytes at 0x801DEC30)
-extern "C" void fn_801DEC30(void);
+//@@801DEB6C
+// Trail module shutdown: frees every live trail, empties the list, frees the segment pool and the list.
+extern "C" void fn_801DEB6C(void) {
+    while (lbl_804D5200->Count() != 0) {
+        Trail* t = *lbl_804D5200->Begin();
+        lbl_804D5200->Erase((char*)lbl_804D5200->Begin(), sizeof(Trail*));
+        VFree(t);
+    }
+    ListResize(lbl_804D5200, 0);
+    if (lbl_804D5208 != NULL) {
+        VFree(lbl_804D5208);
+        lbl_804D5208 = NULL;
+    }
+    delete lbl_804D5200;
+}
+//@@end
+
+// 0x801DEC30: ~BufferPtrArray<Trail> (emitted here, after its first user).
 
 // TODO (not drafted yet, 0xEC bytes at 0x801DECA8)
 // (declared above)
 
-// TODO (not drafted yet, 0x178 bytes at 0x801DED94)
-extern "C" void fn_801DED94(void);
+extern "C" int fn_801DEF0C(int a, int b, void* c, void* d);
+void MsgHandlerSetA(int type, int (*fn)(int, int, void*, void*), void* ctx);
+
+//@@801DED94
+// Trail module init: registers the trail message handler, creates the list and links the segment pool's free list.
+extern "C" void fn_801DED94(void) {
+    int i;
+
+    MsgHandlerSetA(0x57, fn_801DEF0C, 0);
+    lbl_804D5200 = new TrailList;
+    lbl_804D5204 = 0;
+    lbl_804D5208 = (TrailNode*)VAlloc(0x13800);
+    for (i = 0; i < 0x5FF; i++) {
+        lbl_804D5208[i].next = i + 1;
+    }
+    lbl_804D5208[i].next = -1;
+    lbl_804D520C = 0;
+}
+//@@end
 
 // TODO (not drafted yet, 0x28C bytes at 0x801DEF0C)
-extern "C" void fn_801DEF0C(void);
+
 
 // TODO (not drafted yet, 0x6A8 bytes at 0x801DF198)
 extern "C" void fn_801DF198(void);
@@ -160,43 +204,5 @@ extern "C" void fn_801E00C0(void);
 // TODO (not drafted yet, 0x27C bytes at 0x801E047C)
 extern "C" void fn_801E047C(void);
 
-// TODO (not drafted yet, 0x68 bytes at 0x801E06F8)
-extern "C" void fn_801E06F8(void);
-
-//@@801E0760
-extern "C" void fn_801E0760(void* list, u8* start, u32 size) {
-    ((ScreenEffectBuffer*)list)->ScreenEffectBuffer::Commit((int)start, size);
-    fn_801E0810(start, start + (size & ~3u));
-}
-//@@end
-
-//@@801E07A8
-extern "C" void fn_801E07A8(void* list, u8* data, u32 size) {
-    u32 start = (u32)data;
-    fn_801E0830((u8*)start, (u8*)(start + (size & ~3u)));
-    ((ScreenEffectBuffer*)list)->ScreenEffectBuffer::Append(data, size);
-}
-//@@end
-
-//@@801E0808
-// Trail list element hooks (slots 0x10-0x18 of the vtables 0x803ADD90 / 0x803ADDB0; 4-byte elements).
-// Written as free functions like the matched u_800BA6FC array overrides.
-extern "C" int fn_801E0808(void) {
-    return 4;
-}
-//@@end
-
-//@@801E0810
-extern "C" void fn_801E0810(u8* begin, u8* end) {
-    for (u8* p = begin; p < end; p += 4) {
-    }
-}
-//@@end
-
-//@@801E0830
-extern "C" void fn_801E0830(u8* begin, u8* end) {
-    for (u8* p = begin; p < end; p += 4) {
-    }
-}
-//@@end
-
+// 0x801E06F8-0x801E0850: the list's template copies (~BufferArray<Trail*>, Commit, Append, GetAlignment and the
+// element loops), emitted after all of the file's own functions.
