@@ -1387,16 +1387,84 @@ extern "C" float fn_800A127C(float degrees)
     return t;
 }
 
+// fn_800A1394 / fn_800A1418 are hand-written paired-single assembly in retail (ps_abs/ps_msub/ps_nmsub/ps_madd, and
+// mtfsb1/mtfsb0 31 around the phase wrap to switch the FPSCR rounding mode), which CW cannot emit from C; kept as CW
+// asm functions (AGENTS asm rule). Same series as CosSeries above.
+
 // Sine of an angle in degrees, evaluated as cos(angle - 90).
-extern "C" float fn_800A1394(float angle)
+extern "C" asm float fn_800A1394(register float angle)
 {
-    return CosSeries(angle - lbl_804D6AF4);
+    nofralloc
+    fmr f3, f1
+    lfs f2, lbl_804D6AF0
+    lfs f4, lbl_804D6AF4
+    lfs f5, lbl_804D6AF8
+    lfs f6, lbl_804D6AFC
+    lfs f7, lbl_804D6B00
+    mtfsb1 31
+    ps_sub f3, f3, f4
+    ps_abs f3, f3
+    ps_mul f0, f3, f2
+    ps_add f0, f0, f6
+    ps_sub f0, f0, f6
+    ps_msub f0, f3, f2, f0
+    ps_nmsub f3, f5, f7, f0
+    ps_abs f3, f3
+    ps_sub f3, f3, f7
+    mtfsb0 31
+    lfs f2, lbl_804D6B04
+    lfs f4, lbl_804D6B08
+    ps_mul f1, f3, f3
+    lfs f5, lbl_804D6B0C
+    ps_mul f0, f3, f2
+    lfs f6, lbl_804D6B10
+    lfs f7, lbl_804D6B14
+    ps_mul f2, f3, f1
+    ps_mul f3, f2, f1
+    ps_madd f0, f2, f4, f0
+    ps_mul f2, f3, f1
+    ps_madd f0, f3, f5, f0
+    ps_mul f3, f2, f1
+    ps_madd f0, f2, f6, f0
+    ps_madd f1, f3, f7, f0
+    blr
 }
 
 // Cosine of an angle in degrees.
-extern "C" float fn_800A1418(float angle)
+extern "C" asm float fn_800A1418(register float angle)
 {
-    return CosSeries(angle);
+    nofralloc
+    fmr f3, f1
+    lfs f2, lbl_804D6AF0
+    lfs f4, lbl_804D6AF8
+    lfs f5, lbl_804D6AFC
+    lfs f6, lbl_804D6B00
+    mtfsb1 31
+    ps_abs f3, f3
+    ps_mul f0, f3, f2
+    ps_add f0, f0, f5
+    ps_sub f0, f0, f5
+    ps_msub f0, f3, f2, f0
+    ps_nmsub f3, f4, f6, f0
+    ps_abs f3, f3
+    ps_sub f3, f3, f6
+    mtfsb0 31
+    lfs f2, lbl_804D6B04
+    lfs f4, lbl_804D6B08
+    ps_mul f1, f3, f3
+    lfs f5, lbl_804D6B0C
+    ps_mul f0, f3, f2
+    lfs f6, lbl_804D6B10
+    lfs f7, lbl_804D6B14
+    ps_mul f2, f3, f1
+    ps_mul f3, f2, f1
+    ps_madd f0, f2, f4, f0
+    ps_mul f2, f3, f1
+    ps_madd f0, f3, f5, f0
+    ps_mul f3, f2, f1
+    ps_madd f0, f2, f6, f0
+    ps_madd f1, f3, f7, f0
+    blr
 }
 
 // Q12 sine table, offset by 0x400 so that entries cover [0, 0x800]. Entries

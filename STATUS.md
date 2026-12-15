@@ -967,6 +967,11 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   Built-ins (`*(u32*)p = __lwbrx(p, 0)`, `__stwbrx`, a loop form) compile to frameless leaf code (cmplwi/beqlr/lwbrx/stw);
   a C body with an inline `asm {}` block is frameless too; only `&p` gives the spill frame (wrong meaning). Kept as
   asm with an explicit nofralloc prologue (fralloc emits the spills before the cmplwi) and `bne-` (retail's y bit).
+- u_8009DE94 (asm rule): fn_800A1394 37 -> 0 and fn_800A1418 35 -> 0 as CW asm functions (paired-single sin/cos with
+  mtfsb1/mtfsb0 31 around the wrap; constants by their existing lbl_804D6AF0.. externs); removed from blocked.txt.
+  fn_800A0030 (21) NOT converted: retail has no paired-single or other non-C instructions (lfs/fmuls/fmadds only) and
+  C already gives retail's exact schedule; only FPR colouring differs (v.x/v.y/v.z = f6/f7/f8 in retail, f7/f3/f8 ours).
+  Tried: x/y/z locals (both declaration orders), rx/ry/rz locals, Vec3 temp copied whole or per field: all identical.
 
 ## 6. Archive
 
