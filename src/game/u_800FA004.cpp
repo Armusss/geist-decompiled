@@ -125,17 +125,17 @@ extern int gTeamNode4;     // 0x804D4BB0: model node of the team colours
 extern int gTeamNode5;     // 0x804D4BB4: model node of the team colours
 extern int gTeamNode6;     // 0x804D4BB8: model node of the team colours
 extern int gTeamNode7;     // 0x804D4BBC: model node of the team colours
-extern int gTeamBaseAllowed;    // 0x804D4BC4
-extern int gTeamBaseRandom;     // 0x804D4BC8
-extern int gTeamRollMs;         // 0x804D2D80
-extern float gTeamZero;         // 0x804D74A0
-extern float gTeamRollScale;    // 0x804D74A4 (1000.0)
+extern int lbl_804D4BC4;    // gTeamBaseAllowed
+extern int lbl_804D4BC8;     // gTeamBaseRandom
+extern int lbl_804D2D80;         // gTeamRollMs
+extern float lbl_804D74A0;         // gTeamZero
+extern float lbl_804D74A4;    // gTeamRollScale: (1000.0)
 extern double gTeamColorScale;  // 0x804D74A8 (255.0)
-extern float gTeamNone;         // 0x804D74B8 (-1.0)
-extern char gTeamDefaultColor[16];  // 0x80345388
-extern char gTeamNames[];       // 0x8039CF68 (name table, "PH_Blue", ...)
-extern TeamBaseData gTeamSplineBase[4];  // 0x8039CFE8
-extern int gTeamSplineLen;      // 0x804D2D7C
+extern float lbl_804D74B8;         // gTeamNone: (-1.0)
+extern char lbl_80345388[16];  // gTeamDefaultColor
+extern char lbl_8039CF68[];       // gTeamNames: (name table, "PH_Blue", ...)
+extern TeamBaseData lbl_8039CFE8[4];  // gTeamSplineBase
+extern int lbl_804D2D7C;      // gTeamSplineLen
 extern "C" {
 int SplineAssetResolve(char* names, int n, int i);                  // 0x80101FC8
 void SplineBitClearSpan(void* a, void* b, int c, void* d);          // 0x801020B4
@@ -175,12 +175,12 @@ void TeamBaseDestroy(TeamBase* a) {
         ModelNodeSetup(a->model, gTeamNode7, 0, 1);
         for (i = 0; i < 8; i++) {
             if (i == d->team) {
-                ModelNodeSetup(a->model, SplineAssetResolve(gTeamNames, 8, i), 1, 1);
+                ModelNodeSetup(a->model, SplineAssetResolve(lbl_8039CF68, 8, i), 1, 1);
             }
         }
     }
-    SplineBitClearSpan(a->data, gTeamSplineBase, 0x5B4, &gTeamSplineLen);
-    SplineClearNameHashes(gTeamNames, 8);
+    SplineBitClearSpan(a->data, lbl_8039CFE8, 0x5B4, &lbl_804D2D7C);
+    SplineClearNameHashes(lbl_8039CF68, 8);
 }
 
 // Sets the team colour of a pad: lights the two colour nodes with the team's colour (the neutral colour when
@@ -193,7 +193,7 @@ static inline void TeamBaseSetTeam(TeamBase* a, int team) {
         c = (float*)TeamColorB(team);
     } else {
         team = -1;
-        c = (float*)gTeamDefaultColor;
+        c = (float*)lbl_80345388;
     }
     fn_80037EC0(a->model, AssetFind(0xD9044CBB, 0x10B6E46B), 1, (int)(float)(255.0 * c[0]) & 0xFF, (int)(float)(255.0 * c[1]) & 0xFF, (int)(float)(255.0 * c[2]) & 0xFF, (int)(float)(255.0 * c[3]) & 0xFF);
     fn_80037EC0(a->model, AssetFind(0xD9044CBB, 0xFF1A2296), 1, (int)(float)(255.0 * c[0]) & 0xFF, (int)(float)(255.0 * c[1]) & 0xFF, (int)(float)(255.0 * c[2]) & 0xFF, (int)(float)(255.0 * c[3]) & 0xFF);
@@ -220,7 +220,7 @@ void TeamBaseUpdate(float dt, TeamBase* a) {
         ModelNodeSetup(a->model, gTeamNode6, 1, 1);
         ModelNodeSetup(a->model, gTeamNode7, 1, 1);
         d->cooldown -= dt;
-        if (d->cooldown <= gTeamZero) {
+        if (d->cooldown <= lbl_804D74A0) {
             for (i = 0; i < 6; i++) {
                 EmitterDestroy(d->slot[i]);
                 d->slot[i] = -1;
@@ -235,18 +235,18 @@ void TeamBaseUpdate(float dt, TeamBase* a) {
             ModelNodeSetup(a->model, gTeamNode7, 0, 1);
             for (i = 0; i < 8; i++) {
                 if (i == d->team) {
-                    ModelNodeSetup(a->model, SplineAssetResolve(gTeamNames, 8, i), 1, 1);
+                    ModelNodeSetup(a->model, SplineAssetResolve(lbl_8039CF68, 8, i), 1, 1);
                 }
             }
             d->active = 0;
             d->owner = 0;
         }
     }
-    if (gTeamBaseAllowed != 0 && d->owner == 0 && d->active == 0) {
+    if (lbl_804D4BC4 != 0 && d->owner == 0 && d->active == 0) {
         d->timer -= dt;
-        if (d->timer <= gTeamZero) {
-            d->timer = gTeamRollScale * (float)gTeamRollMs;
-            if (gTeamBaseRandom == 0) {
+        if (d->timer <= lbl_804D74A0) {
+            d->timer = lbl_804D74A4 * (float)lbl_804D2D80;
+            if (lbl_804D4BC8 == 0) {
                 do {
                     d->team = (d->team + 1) & 7;
                 } while ((mask & 4 << d->team) == 0);
@@ -374,11 +374,11 @@ int TeamBaseCreate(TeamBase* a) {
     if (ActorInitBase((Actor*)a) == 0) {
         return 0;
     }
-    d = (TeamBaseData*)SplineSlotAlloc(gTeamSplineBase, 0x5B4, &gTeamSplineLen, 4);
+    d = (TeamBaseData*)SplineSlotAlloc(lbl_8039CFE8, 0x5B4, &lbl_804D2D7C, 4);
     if (d == NULL) {
         return 0;
     }
-    d->timer = gTeamNone;
+    d->timer = lbl_804D74B8;
     a->data = d;
     ModelNodeSetup(a->model, AssetFind(0xD9044CBB, 0x8295241), 0, 1);
     ModelNodeSetup(a->model, AssetFind(0xD9044CBB, 0x8CA6B9AA), 0, 1);
@@ -416,9 +416,9 @@ int TeamBaseCreate(TeamBase* a) {
     return 1;
 }
 
-extern float gTeamActiveMs;     // 0x804D74BC (3000.0)
-extern float gTeamAnimSpeed;    // 0x804D74C0 (1.0)
-extern int gTeamAnimId;         // 0x804D4BC0
+extern float lbl_804D74BC;     // gTeamActiveMs: (3000.0)
+extern float lbl_804D74C0;    // gTeamAnimSpeed: (1.0)
+extern int lbl_804D4BC0;         // gTeamAnimId
 extern "C" {
 void fn_80090390(int a, int b);
 void fn_80090B74(float f, int a, int b, int c, int d);
@@ -434,7 +434,7 @@ void TeamBaseActivate(TeamBase* a) {
     char* e;
     for (i = 0; i < 8; i++) {
         if (i == d->team) {
-            ModelNodeSetup(a->model, SplineAssetResolve(gTeamNames, 8, i), 0, 1);
+            ModelNodeSetup(a->model, SplineAssetResolve(lbl_8039CF68, 8, i), 0, 1);
         }
     }
     team = d->team;
@@ -456,9 +456,9 @@ void TeamBaseActivate(TeamBase* a) {
         ModelNodeSetup(a->model, gTeamNode3, 1, 1);
         ModelNodeSetup(a->model, gTeamNode7, 1, 1);
     }
-    d->cooldown = gTeamActiveMs;
+    d->cooldown = lbl_804D74BC;
     fn_80090390(*(int*)((char*)a + 0x110), 0);
-    fn_80090B74(gTeamAnimSpeed, *(int*)((char*)a + 0x110), 0, gTeamAnimId, 0);
+    fn_80090B74(lbl_804D74C0, *(int*)((char*)a + 0x110), 0, lbl_804D4BC0, 0);
     e = (char*)d;
     for (i = 0; i < 6; i++) {
         switch (d->team) {
@@ -500,20 +500,20 @@ extern "C" int fn_800FBE88(TeamBase* a, int* m) {
         return 1;
     }
     case 0xE90B5145:
-        gTeamBaseAllowed = m[3];
+        lbl_804D4BC4 = m[3];
         return 1;
     case 0x78F28F77:
-        gTeamBaseRandom = m[3];
+        lbl_804D4BC8 = m[3];
         return 1;
     case 0xF0FB92DF: {
         float t;
 
-        gTeamRollMs = m[3];
-        t = gTeamRollScale * (float)gTeamRollMs;
-        gTeamSplineBase[0].timer = t;
-        gTeamSplineBase[1].timer = t;
-        gTeamSplineBase[2].timer = t;
-        gTeamSplineBase[3].timer = t;
+        lbl_804D2D80 = m[3];
+        t = lbl_804D74A4 * (float)lbl_804D2D80;
+        lbl_8039CFE8[0].timer = t;
+        lbl_8039CFE8[1].timer = t;
+        lbl_8039CFE8[2].timer = t;
+        lbl_8039CFE8[3].timer = t;
         return 1;
     }
     case 0xE982E1E0: {
@@ -547,7 +547,7 @@ extern "C" int fn_800FBE88(TeamBase* a, int* m) {
             ModelNodeSetup(a->model, gTeamNode7, 0, 1);
             for (i = 0; i < 8; i++) {
                 if (i == d->team) {
-                    ModelNodeSetup(a->model, SplineAssetResolve(gTeamNames, 8, i), 1, 1);
+                    ModelNodeSetup(a->model, SplineAssetResolve(lbl_8039CF68, 8, i), 1, 1);
                 }
             }
             TeamBaseActivate(a);
