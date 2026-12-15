@@ -66,6 +66,15 @@ def units():
     return out
 
 
+def loose_library_functions():
+    """Functions dtk has not assigned to any file yet (report units named auto_*; all library code)."""
+    path = os.path.join(ROOT, "build/GITE01/report.json")
+    if not os.path.exists(path):
+        return 0
+    return sum(1 for u in json.load(open(path)).get("units", []) if "/auto_" in u["name"]
+               for f in u.get("functions", []) if not f["name"].startswith("pad_"))
+
+
 def partial_counts():
     """{unit path prefix without extension: (matched functions, total functions)} from objdiff's report."""
     path = os.path.join(ROOT, "build/GITE01/report.json")
@@ -122,8 +131,12 @@ def main():
     lib_total = sum(1 for p, _ in us if any(p.startswith(g) for _, g in GROUPS))
     lib_done = sum(1 for p, ok in us if ok and any(p.startswith(g) for _, g in GROUPS))
     y = 26
+    loose = loose_library_functions()
     text(8, y, f"Geist (GITE01) matching decompilation — libraries: {lib_done}/{lib_total} files "
                f"({100 * lib_done / lib_total:.1f}%) byte-identical", 16, weight="bold")
+    if loose:
+        y += 18
+        text(8, y, f"plus {loose} library functions not yet assigned to a file (still assembly; not in the squares below)", 12)
     y += 14
     for label, prefix in GROUPS:
         items = [item(p, ok) for p, ok in us if p.startswith(prefix)]
