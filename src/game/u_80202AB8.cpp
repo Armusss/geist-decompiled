@@ -160,8 +160,7 @@ extern "C" u32 fn_8002D4E0(u32 handle, void* mat, void* info, u32 asset, int a, 
                            int d, int e, u32 flags, int f, int g);
 s32 AssetFind(u32 id, u32 kind);
 extern "C" u8 __upper_map[];
-extern "C" u32 fn_8028C400(String* out, const char* text);
-extern "C" void fn_800225C8(String* out, String* a, String* b);
+String operator+(const String& a, const String& b);
 extern "C" void fn_8028C188(int* out, const char* text, s32 length);
 extern "C" const char* lbl_803BA130[];
 extern "C" int fn_80019F88(int* data, Actor* actor);
@@ -648,13 +647,10 @@ u32 HostActorStateQueryMsg(int* data)
 
     switch (query) {
     case 0xAD8576FA: {
-        String stateName;
-        String separator;
-        String joined;
+        String stateName(lbl_803BA130[beh->state]);
+        String separator("\n");
+        const String& joined = stateName + separator;
 
-        fn_8028C400(&stateName, lbl_803BA130[beh->state]);
-        fn_8028C400(&separator, "\n");
-        fn_800225C8(&joined, &stateName, &separator);
         fn_8028C188(&data[3], joined.mData, joined.mLength);
         return 1;
     }

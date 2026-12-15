@@ -143,7 +143,7 @@ int OwnerId(Owner* owner);
 int ActorPlayAnim(int id, u32 anim, int arg);
 void FollowSetTargetObj(void* self, void* target);
 
-extern "C" String fn_800225C8(const String& a, const String& b);
+String operator+(const String& a, const String& b);
 extern "C" void fn_8028C188(void* out, const char* s, int length);
 extern "C" void* memcpy(void* dst, const void* src, u32 n);
 
@@ -219,7 +219,7 @@ inline int SaveCheckTag(MsgSave* m, const char* name) {
 static inline void NpcSveStateName(Buffer* out, const char* s) {
     String name(s);
     String newline("\n");
-    const String& text = fn_800225C8(name, newline);
+    const String& text = name + newline;
 
     fn_8028C188(out, text.mData, text.mLength);
 }

@@ -138,7 +138,7 @@ struct BoneQuery {
 
 extern "C" void* memset(void*, int, unsigned long);
 extern "C" int SendMsg(int to, int msg, void* data);
-extern "C" void fn_800225C8(void* out, String* a, String* b);
+String operator+(const String& a, const String& b);
 extern "C" void fn_80027690(int handle);
 extern "C" void fn_800277E0(int handle, Vec3* pos, int, Vec4* color, int, int);
 extern "C" int fn_80027A58(int type, void* pos, Vec4* color, int, int);
@@ -335,9 +335,7 @@ int SkinnedActorOnMessage(int msg, void* p)
         if (data->mHash == 0xad8576fa) {
             String stateName(lbl_803BE590[beh->mState].mName);
             String prefix("");
-            Buffer full;
-
-            fn_800225C8(&full, &stateName, &prefix);
+            const String& full = stateName + prefix;
             fn_8028C188(&data->mOut1, ((int*)&full)[1], ((int*)&full)[2]);
             return 0;
         }

@@ -157,7 +157,7 @@ extern BehaviorDesc lbl_803C4CE0[];            // state table (other unit)
 extern "C" int SendMsg(int to, int msg, void* data);
 extern "C" int fn_800B9360(u32 hash, int a, int b, int c);
 extern "C" int fn_800C725C(Owner* owner);
-extern "C" String fn_800225C8(const String& a, const String& b);
+String operator+(const String& a, const String& b);
 extern "C" void fn_8028C188(Buffer* b, char* data, int len);
 extern "C" void fn_80162658(Owner* owner, void* follow);
 extern "C" int fn_80019F88(void* data, Owner* owner);
@@ -225,7 +225,7 @@ extern "C" int fn_802C01E8(int msg, void* data)
         if (q->id == 0xAD8576FA) {
             String nm(lbl_803C4CE0[owner->state->index].sep);
             String sep("\n");
-            const String& text = fn_800225C8(nm, sep);
+            const String& text = nm + sep;
 
             fn_8028C188(&m->result.name, text.mData, text.mLength);
             return 0;

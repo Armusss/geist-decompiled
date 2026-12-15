@@ -1292,7 +1292,7 @@ extern "C" void fn_800A3210(Actor* a);
 extern "C" void fn_802C24E4(void* a, void* b);
 extern "C" float fn_800CC2D0(Actor* a, int b, int c, void* d);
 extern "C" void fn_8028C188(Buffer* b, char* data, int len);
-extern "C" String fn_800225C8(const String& a, const String& b);
+String operator+(const String& a, const String& b);
 extern "C" void* memcpy(void* dst, const void* src, u32 n);
 void MineSlotsNotifyTarget(u32 handle);
 void MineSlotsNotifyEither(u32 handle);
@@ -1589,7 +1589,7 @@ int fn_801BBE28(int msg, MsgHost* m) {
         case 0xAD8576FA: {
             String name(gFassveStates[b->state].name);
             String newline("\n");
-            const String& text = fn_800225C8(name, newline);
+            const String& text = name + newline;
 
             fn_8028C188((Buffer*)&m->key, text.mData, text.mLength);
             return 0;

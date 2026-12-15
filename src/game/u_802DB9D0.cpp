@@ -97,7 +97,7 @@ int fn_800BEF9C(int obj);                                        // 0x800BEF9C
 void fn_800CE328(void);                                          // 0x800CE328
 void fn_800B2D00(void);                                          // 0x800B2D00
 void fn_8028C188(Buffer* buffer, const char* data, int length);  // 0x8028C188
-String fn_800225C8(const String& a, const String& b);            // 0x800225C8
+String operator+(const String& a, const String& b);            // 0x800225C8
 }
 int ConditionUpdateBit(void* cond, int bit, int set);
 int ConditionSetBit(void* cond, int bit, int set);
@@ -173,7 +173,7 @@ HostBehType lbl_803C57B0[] = {
 static inline void HostBehStateName(Buffer* out, const char* s) {
     String name(s);
     String newline("\n");
-    const String& text = fn_800225C8(name, newline);
+    const String& text = name + newline;
 
     fn_8028C188(out, text.mData, text.mLength);
 }

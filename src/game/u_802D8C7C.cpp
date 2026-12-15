@@ -163,7 +163,7 @@ void fn_800C9FC0(Owner* self, void* arg, f32 value);
 void fn_80162658(Owner* self, void* arg);
 void fn_801BD7D4(Owner* self);
 void fn_8028C188(void* out, const char* s, int length);
-String fn_800225C8(const String& a, const String& b);
+String operator+(const String& a, const String& b);
 int  SendMsg(int to, int msg, void* data);
 int  rand(void);
 void fn_800B1AB8(Owner* self, int a, f32 delay, int b);
@@ -327,7 +327,7 @@ inline int SaveCheckTag(MsgSave* m, const char* name) {
 static inline void FsgSveStateName(Buffer* out, const char* s) {
     String name(s);
     String newline("\n");
-    const String& text = fn_800225C8(name, newline);
+    const String& text = name + newline;
 
     fn_8028C188(out, text.mData, text.mLength);
 }

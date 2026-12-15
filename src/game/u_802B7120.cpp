@@ -450,7 +450,7 @@ float fn_80017084(float value);
 void VFree(void* ptr);
 
 extern "C" void fn_8028C188(int* out, int a, int b);
-extern "C" String fn_800225C8(String* a, String* b);
+String operator+(const String& a, const String& b);
 extern "C" int fn_800BAA90(void* owner, int* a, int* b);
 void* GetPlayer();
 void* FollowGetTargetObj(void* p);
@@ -483,7 +483,7 @@ int ActorQueryHandler802B79DC(Actor* a, int* data)
     case (int)0xAD8576FA: {
         String name(lbl_803C49D0[extra->unk00].name);
         String suffix("\n");
-        const String& out = fn_800225C8(&name, &suffix);
+        const String& out = name + suffix;
         fn_8028C188(data + 3, (int)out.mData, out.mLength);
         return 0;
     }

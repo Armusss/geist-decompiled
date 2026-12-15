@@ -57,7 +57,6 @@ extern "C" void fn_800050B4(void*, int, int);
 extern "C" int fn_800265D4(int, int, void*);
 extern "C" void fn_800BC56C(int, int);
 extern "C" void fn_8028C188(void*, int, int);
-extern "C" void fn_800225C8(void*, void*, void*);
 extern "C" void fn_80162658(int, int);
 int GeistA28A4SplineDebugMsg(int* p);
 u32 GeistA28A4DogFetchPickState(int actor);
@@ -71,12 +70,13 @@ class String : public Buffer {
 public:
     String();
     String(const char* s);
-    String(const String& a, const String& b) { fn_800225C8(this, (void*)&a, (void*)&b); }
     virtual ~String() {}
     int mData;                        // 0x4
     int mSize;                        // 0x8
     u8 unkC[0x14 - 0xC];              // 0xc
 };
+
+String operator+(const String& a, const String& b); // 0x800225C8
 
 // Message handler for the actor this unit belongs to.
 int u801A28A4MsgHandler(int msg, int* p)
@@ -112,7 +112,7 @@ int u801A28A4MsgHandler(int msg, int* p)
                 state = (u8*)*(int*)(p[0] + 0x130);
                 String first(lbl_803AAA08[state[0x14]].name);
                 String second("\n");
-                String joined(first, second);
+                const String& joined = first + second;
                 fn_8028C188(&p[3], joined.mData, joined.mSize);
                 return 0;
             }

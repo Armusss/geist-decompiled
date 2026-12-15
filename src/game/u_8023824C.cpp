@@ -1227,7 +1227,7 @@ struct Actor;
 Actor* GetPlayer();
 int PlayerInHost(Actor* actor);
 extern "C" void fn_8028C188(void*, u32, u32);
-extern "C" String fn_800225C8(String*, String*);
+String operator+(const String& a, const String& b);
 
 // State-transition handler of the extra behaviour: turns the message id into
 // the next state hash and returns whether the state handled the message.  Names
@@ -1246,7 +1246,7 @@ int ExtraMsgStateChange(void* p, ExtraMsg* msg) {
         const char* stateName = lbl_803BE260[state->stateKind].name;
         String base(stateName);
         String suffix("\n");
-        String full = fn_800225C8(&base, &suffix);
+        String full = base + suffix;
         fn_8028C188((char*)msg + 0x0C, full.mHash, full.mUnk08);
         return 0;
     }

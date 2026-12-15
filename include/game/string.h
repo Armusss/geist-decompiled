@@ -83,4 +83,6 @@ public:
     virtual int GetSpan();
 };
 
+String operator+(const String& a, const String& b); // 0x800225C8: a copy of a, then b's text appended
+
 #endif

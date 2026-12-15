@@ -97,7 +97,7 @@ public:
     String(const char* s);
 };
 
-extern "C" String fn_800225C8(const String* a, const String* b);
+String operator+(const String& a, const String& b);
 
 // 0x0C payload word: a float magnitude for damage events, a counter for the
 // stream events (0x7102/0x7103).
@@ -283,7 +283,7 @@ int RideEventHandler(int msg, void* argp)
         RideBehaviour* beh = e->owner->behaviour;
         String a(lbl_803C5664[beh->type].name);
         String b("\n");
-        String c = fn_800225C8(&a, &b);
+        String c = a + b;
         fn_8028C188(&e->word, c.mData, c.mSize);
         return 0;
     }

@@ -137,7 +137,7 @@ int ActorPlayAnim(int owner, u32 anim, int arg);    // 0x800C5654
 // Still-unnamed helpers.
 extern "C" {
 int fn_80019F88(void* data, Actor* actor);              // 0x80019F88
-String fn_800225C8(const String& a, const String& b);   // 0x800225C8
+String operator+(const String& a, const String& b);   // 0x800225C8
 int fn_80049940();                                      // 0x80049940
 void fn_8008F230(int obj, float f, int a, int b);       // 0x8008F230
 void fn_8008F378(int obj);                              // 0x8008F378
@@ -241,7 +241,7 @@ HostRideType gHostRideTypes[] = {
 static inline void HostRideStateName(Buffer* out, const char* s) {
     String name(s);
     String newline("\n");
-    const String& text = fn_800225C8(name, newline);
+    const String& text = name + newline;
 
     fn_8028C188(out, text.mData, text.mLength);
 }

@@ -863,6 +863,12 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   (QueryMsg's implicit dtor, the out-of-line copy FearActor calls; still not emitted by our DbRoom: no drafted user).
   fn_800225C8 is String operator+(const String&, const String&) (copy a, append b's text, return by value) but ~45
   files declare and call it as fn_800225C8 (several Matching): renaming needs a Lead decision.
+  2026-12-14 opus-1 (p28): renamed to __pl__FRC6StringRC6String (user-approved); declared in game/string.h and in
+  each file's own String block; callers write `a + b` (`const String& t = a + b;` where the result was an out
+  param, binding the returned temporary like retail's frame layout). u_802AE27C's hand-written StrObj/vtable/
+  ~Buffer calls replaced by real String locals; u_801A28A4/u_8025ECF8 lose their 2-arg String ctor wrapper. All 12
+  Matching users AUDIT OK; NonMatching scores unchanged except u_801A6094 GeistA28A4StateMessage 32.27 -> 30.45
+  (frame slots of the two texts are retail's 0x78/0x64/0x50 and 0x3C/0x28/0x14; the drop is fuzzy noise elsewhere).
 - Shadow2 fn_8009D5E4 left: it is the compiler's __arraydtor for the static sShadowModels[32] (no new[]/delete[]).
 - Made-up externs -> real objects (linkcheck "?" data names mapped by the address in their declaration comment and
   checked: every new lbl_ name is referenced by the retail object of the same unit): u_800F396C (sWeather*), Turf,

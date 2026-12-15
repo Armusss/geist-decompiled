@@ -173,7 +173,7 @@ extern "C" {
 int rand(void);
 int SendMsg(int to, int msg, void* data);               // 0x800265D4
 int fn_80019F88(void* data, Actor* actor);              // 0x80019F88
-String fn_800225C8(const String& a, const String& b);   // 0x800225C8
+String operator+(const String& a, const String& b);   // 0x800225C8
 int fn_80049940();                                      // 0x80049940
 void fn_800B1AB8(Actor* actor, int state, float f, int a);  // 0x800B1AB8
 int fn_800B1EF4(Actor* actor, int state);               // 0x800B1EF4
@@ -233,7 +233,7 @@ HostRideCType gHostRideCTypes[] = {
 static inline void HostRideCStateName(Buffer* out, const char* s) {
     String name(s);
     String newline("\n");
-    const String& text = fn_800225C8(name, newline);
+    const String& text = name + newline;
 
     fn_8028C188(out, text.mData, text.mLength);
 }

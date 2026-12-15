@@ -2,6 +2,7 @@
 // per-frame update.  Names and struct layouts are descriptive guesses.
 
 #include "game/types.h"
+#include "game/string.h"
 
 // From a shared header: names of the ghost actions (the table itself is unused here; its strings open the
 // unit's .rodata pool).
@@ -117,16 +118,7 @@ struct MsgStream {
     int   status;                       // 0x10
 };
 
-struct StrObj {
-    void* vtable;                       // 0x00
-    char* data;                         // 0x04
-    int   len;                          // 0x08
-    int   unk0c;                        // 0x0c
-    int   unk10;                        // 0x10
-};
-
 extern "C" BehStateEntry lbl_803C4138[];
-extern "C" void* __vt__6String[];
 extern "C" unsigned char __upper_map[];
 extern "C" void* lbl_804D38F8;
 extern "C" int rand(void);
@@ -140,10 +132,7 @@ void* FxFind(const char* name);
 extern "C" void* memcpy(void* dst, const void* src, unsigned long n);
 extern "C" int GhostActorStreamMsg(void* stream, int mode);
 extern "C" void GhostActorFrameUpdate(void* actor);
-extern "C" void fn_8028C400(void* self, const char* s);
-extern "C" void fn_800225C8(void* dst, void* a, void* b);
 extern "C" void fn_8028C188(void* out, void* a, int b);
-extern "C" void fn_8028B9C0(void* self, int flag);
 void EmitterDestroy(int id);
 void EmitterSetEnabled(unsigned long id, int enabled);
 int HasCondition(void* cond, int id);
@@ -194,9 +183,6 @@ int BehParamsMsgHandler(int msg, void* data)
     unsigned int word;
     unsigned char* s;
     unsigned char* e;
-    StrObj strA;
-    StrObj strB;
-    StrObj strC;
     int ok;
 
     switch (msg) {
@@ -208,16 +194,12 @@ int BehParamsMsgHandler(int msg, void* data)
         if (m->remaining != (int)0xAD8576FA) {
             return 0;
         }
-        fn_8028C400(&strC, lbl_803C4138[beh->state].name);
-        fn_8028C400(&strB, "\n");
-        fn_800225C8(&strA, &strC, &strB);
-        fn_8028C188(&m->written, strA.data, strA.len);
-        strA.vtable = __vt__6String;
-        fn_8028B9C0(&strA, 0);
-        strB.vtable = __vt__6String;
-        fn_8028B9C0(&strB, 0);
-        strC.vtable = __vt__6String;
-        fn_8028B9C0(&strC, 0);
+        {
+            String name(lbl_803C4138[beh->state].name);
+            String newline("\n");
+            const String& text = name + newline;
+            fn_8028C188(&m->written, text.mData, text.mLength);
+        }
         return 0;
 
     case 0x803:

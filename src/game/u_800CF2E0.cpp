@@ -170,7 +170,7 @@ void HudMessageN(int hud, const char* text, u32 len, float a, float b, float c, 
 extern "C" {
 int fn_80049940(void);
 int fn_802A1D04(void);
-String fn_800225C8(const String& a, const String& b);
+String operator+(const String& a, const String& b);
 void fn_8028C188(Buffer* b, char* data, int len);
 }
 
@@ -214,7 +214,7 @@ struct SubsysAnimMsg {
 static inline void SubsysStateName(Buffer* out, const char* s) {
     String name(s);
     String newline("\n");
-    const String& text = fn_800225C8(name, newline);
+    const String& text = name + newline;
 
     fn_8028C188(out, text.mData, text.mLength);
 }
@@ -341,7 +341,7 @@ int fn_800CF4B4(int msg, void* data) {
             {
                 String name(lbl_8039B920[b->state].name);
                 String nl("\n");
-                const String& text = fn_800225C8(name, nl);
+                const String& text = name + nl;
 
                 fn_8028C188(&m->result, text.mData, text.mLength);
             }
