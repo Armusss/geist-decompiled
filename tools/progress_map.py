@@ -17,18 +17,24 @@ units = []
 for u in r['units']:
     fs = u.get('functions') or []
     cats = (u.get('metadata') or {}).get('progress_categories') or []
-    if not fs or not ({'game', 'sdk'} & set(cats)):
+    loose = '/auto_' in u['name']   # code dtk has not assigned to any file yet (all of it is library code)
+    fs = [f for f in fs if not f['name'].startswith('pad_')] if loose else fs
+    if not fs or not (loose or {'game', 'sdk'} & set(cats)):
         continue
+    done = bool((u.get('metadata') or {}).get('complete'))
     rows = []
     for f in fs:
         va = int((f.get('metadata') or {}).get('virtual_address') or 0)
-        p = f.get('fuzzy_match_percent') or 0
+        # a complete unit links from C and the DOL is verified byte-identical, so every function in it matches
+        # (objdiff scores a few asm-label functions below 100 there: InitMetroTRK, Run, __RAS_* markers)
+        p = 100 if done else (f.get('fuzzy_match_percent') or 0)
         rows.append([va, int(f.get('size') or 0), round(p, 1),
                      (f.get('metadata') or {}).get('demangled_name') or f['name']])
     rows.sort()
     name = u['name'].split('/', 1)[-1]
-    units.append({'n': name, 'c': 'game' if 'game' in cats else 'sdk',
-                  'done': bool((u.get('metadata') or {}).get('complete')), 'f': rows})
+    if loose:
+        name = 'not in a file yet (assembly) @ 0x%08X' % rows[0][0]
+    units.append({'n': name, 'c': 'game' if 'game' in cats else 'sdk', 'done': done, 'loose': loose, 'f': rows})
 units.sort(key=lambda x: x['f'][0][0])
 
 cat = {c['id']: c['measures'] for c in r.get('categories', [])}
@@ -37,7 +43,12 @@ def stat(c):
     return {'mf': m.get('matched_functions', 0), 'tf': m.get('total_functions', 0),
             'cu': m.get('complete_units', 0), 'tu': m.get('total_units', 0),
             'code': round(m.get('matched_code_percent', 0), 1), 'data': round(m.get('matched_data_percent', 0), 1)}
-data = {'units': units, 'game': stat('game'), 'sdk': stat('sdk'), 'when': time.strftime('%Y-%m-%d %H:%M')}
+sdk = stat('sdk')
+sdk_units = [u for u in units if u['c'] == 'sdk']
+sdk['mf'] = sum(1 for u in sdk_units for f in u['f'] if f[2] >= 100)
+sdk['tf'] = sum(len(u['f']) for u in sdk_units)
+sdk['lf'] = sum(len(u['f']) for u in sdk_units if u['loose'])
+data = {'units': units, 'game': stat('game'), 'sdk': sdk, 'when': time.strftime('%Y-%m-%d %H:%M')}
 
 PAGE = r'''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -111,7 +122,7 @@ function tiles(){
   const t=[['Game functions matched', g.mf.toLocaleString(), 'of '+g.tf.toLocaleString()+' ('+pct(g.mf,g.tf)+'%)', g.mf/g.tf],
            ['Game files fully matched', g.cu, 'of '+g.tu+' ('+pct(g.cu,g.tu)+'%)', g.cu/g.tu],
            ['Game code bytes matched', g.code+'%', 'data '+g.data+'%', g.code/100],
-           ['SDK functions matched', s.mf.toLocaleString(), 'of '+s.tf.toLocaleString(), s.mf/s.tf]];
+           ['Library functions matched', s.mf.toLocaleString(), 'of '+s.tf.toLocaleString()+' ('+s.lf+' not in a file yet)', s.mf/s.tf]];
   $('#tiles').innerHTML=t.map(x=>`<div class="tile"><div class="k">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div><div class="bar"><i style="width:${(100*x[3]).toFixed(2)}%;background:var(--s-done)"></i></div></div>`).join('');
   $('#sub').textContent='Byte-matching decompilation of Geist (GameCube, GITE01). One square per function, in address order, grouped by file. Updated '+D.when+'.';
 }
