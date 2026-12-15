@@ -1,85 +1,91 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 624" width="1000" height="624">
 <rect width="1000" height="624" fill="#0d1117"/>
-<text x="8" y="26" font-family="sans-serif" font-size="16" font-weight="bold" fill="#ffffff">Geist (GITE01) matching decompilation — libraries: 203/203 files (100.0%) byte-identical</text>
-<text x="8" y="44" font-family="sans-serif" font-size="12" font-weight="normal" fill="#ffffff">plus 109 library functions not yet assigned to a file (still assembly; not in the squares below)</text>
-<text x="8" y="78" font-family="sans-serif" font-size="13" font-weight="normal" fill="#8b949e">Dolphin SDK: 77/77</text>
-<rect x="8" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/ar/ar.c - matching</title></rect>
-<rect x="28" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/ar/arq.c - matching</title></rect>
-<rect x="48" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/base/PPCArch.c - matching</title></rect>
-<rect x="68" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDBios.c - matching</title></rect>
-<rect x="88" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDUnlock.c - matching</title></rect>
-<rect x="108" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDRdwr.c - matching</title></rect>
-<rect x="128" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDBlock.c - matching</title></rect>
-<rect x="148" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDDir.c - matching</title></rect>
-<rect x="168" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDCheck.c - matching</title></rect>
-<rect x="188" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDMount.c - matching</title></rect>
-<rect x="208" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDFormat.c - matching</title></rect>
-<rect x="228" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDOpen.c - matching</title></rect>
-<rect x="248" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDCreate.c - matching</title></rect>
-<rect x="268" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDRead.c - matching</title></rect>
-<rect x="288" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDWrite.c - matching</title></rect>
-<rect x="308" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDDelete.c - matching</title></rect>
-<rect x="328" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDStat.c - matching</title></rect>
-<rect x="348" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDRename.c - matching</title></rect>
-<rect x="368" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/db/db.c - matching</title></rect>
-<rect x="388" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dsp/dsp.c - matching</title></rect>
-<rect x="408" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dsp/dsp_task.c - matching</title></rect>
-<rect x="428" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dvd/dvdlow.c - matching</title></rect>
-<rect x="448" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dvd/dvdfs.c - matching</title></rect>
-<rect x="468" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dvd/dvd.c - matching</title></rect>
-<rect x="488" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dvd/dvdqueue.c - matching</title></rect>
-<rect x="508" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dvd/dvderror.c - matching</title></rect>
-<rect x="528" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dvd/dvdidutils.c - matching</title></rect>
-<rect x="548" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dvd/fstload.c - matching</title></rect>
-<rect x="568" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXInit.c - matching</title></rect>
-<rect x="588" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXFifo.c - matching</title></rect>
-<rect x="608" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXAttr.c - matching</title></rect>
-<rect x="628" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXMisc.c - matching</title></rect>
-<rect x="648" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXGeometry.c - matching</title></rect>
-<rect x="668" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXFrameBuf.c - matching</title></rect>
-<rect x="688" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXLight.c - matching</title></rect>
-<rect x="708" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXTexture.c - matching</title></rect>
-<rect x="728" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXBump.c - matching</title></rect>
-<rect x="748" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXTev.c - matching</title></rect>
-<rect x="768" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXPixel.c - matching</title></rect>
-<rect x="788" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXDisplayList.c - matching</title></rect>
-<rect x="808" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXTransform.c - matching</title></rect>
-<rect x="828" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXPerf.c - matching</title></rect>
-<rect x="848" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/mtx/mtx.c - matching</title></rect>
-<rect x="868" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/mtx/mtxvec.c - matching</title></rect>
-<rect x="888" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/mtx/mtx44vec.c - matching</title></rect>
-<rect x="908" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/mtx/mtx44.c - matching</title></rect>
-<rect x="928" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/mtx/vec.c - matching</title></rect>
-<rect x="948" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/mtx/quat.c - matching</title></rect>
-<rect x="8" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OS.c - matching</title></rect>
-<rect x="28" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSAlarm.c - matching</title></rect>
-<rect x="48" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSAlloc.c - matching</title></rect>
-<rect x="68" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSArena.c - matching</title></rect>
-<rect x="88" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSAudioSystem.c - matching</title></rect>
-<rect x="108" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSCache.c - matching</title></rect>
-<rect x="128" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSContext.c - matching</title></rect>
-<rect x="148" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSError.c - matching</title></rect>
-<rect x="168" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSExec.c - matching</title></rect>
-<rect x="188" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSFont.c - matching</title></rect>
-<rect x="208" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSInterrupt.c - matching</title></rect>
-<rect x="228" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSLink.c - matching</title></rect>
-<rect x="248" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSMemory.c - matching</title></rect>
-<rect x="268" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSMutex.c - matching</title></rect>
-<rect x="288" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSReboot.c - matching</title></rect>
-<rect x="308" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSReset.c - matching</title></rect>
-<rect x="328" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSResetSW.c - matching</title></rect>
-<rect x="348" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSRtc.c - matching</title></rect>
-<rect x="368" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSSync.c - matching</title></rect>
-<rect x="388" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSTime.c - matching</title></rect>
-<rect x="408" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/__ppc_eabi_init.c - matching</title></rect>
-<rect x="428" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/pad/Padclamp.c - matching</title></rect>
-<rect x="448" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/pad/Pad.c - matching</title></rect>
-<rect x="468" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/vi/vi.c - matching</title></rect>
-<rect x="488" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/ai/ai.c - matching</title></rect>
-<rect x="508" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/exi/EXIBios.c - matching</title></rect>
-<rect x="528" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/exi/EXIUart.c - matching</title></rect>
-<rect x="548" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/si/SIBios.c - matching</title></rect>
-<rect x="568" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/si/SISamplingRate.c - matching</title></rect>
+<text x="8" y="26" font-family="sans-serif" font-size="16" font-weight="bold" fill="#ffffff">Geist (GITE01) matching decompilation — libraries: 211/212 files (99.5%) byte-identical</text>
+<text x="8" y="44" font-family="sans-serif" font-size="12" font-weight="normal" fill="#ffffff">plus 48 library functions not yet assigned to a file (still assembly; not in the squares below)</text>
+<text x="8" y="78" font-family="sans-serif" font-size="13" font-weight="normal" fill="#8b949e">Dolphin SDK: 82/83</text>
+<rect x="8" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/amcnotstub/amcnotstub.c - matching</title></rect>
+<rect x="28" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/ar/ar.c - matching</title></rect>
+<rect x="48" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/ar/arq.c - matching</title></rect>
+<rect x="68" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/base/PPCArch.c - matching</title></rect>
+<rect x="88" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDBios.c - matching</title></rect>
+<rect x="108" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDUnlock.c - matching</title></rect>
+<rect x="128" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDRdwr.c - matching</title></rect>
+<rect x="148" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDBlock.c - matching</title></rect>
+<rect x="168" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDDir.c - matching</title></rect>
+<rect x="188" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDCheck.c - matching</title></rect>
+<rect x="208" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDMount.c - matching</title></rect>
+<rect x="228" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDFormat.c - matching</title></rect>
+<rect x="248" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDOpen.c - matching</title></rect>
+<rect x="268" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDCreate.c - matching</title></rect>
+<rect x="288" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDRead.c - matching</title></rect>
+<rect x="308" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDWrite.c - matching</title></rect>
+<rect x="328" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDDelete.c - matching</title></rect>
+<rect x="348" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDStat.c - matching</title></rect>
+<rect x="368" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/card/CARDRename.c - matching</title></rect>
+<rect x="388" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/db/db.c - matching</title></rect>
+<rect x="408" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dsp/dsp.c - matching</title></rect>
+<rect x="428" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dsp/dsp_debug.c - matching</title></rect>
+<rect x="448" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dsp/dsp_task.c - matching</title></rect>
+<rect x="468" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dvd/dvdlow.c - matching</title></rect>
+<rect x="488" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dvd/dvdfs.c - matching</title></rect>
+<rect x="508" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dvd/dvd.c - matching</title></rect>
+<rect x="528" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dvd/dvdqueue.c - matching</title></rect>
+<rect x="548" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dvd/dvderror.c - matching</title></rect>
+<rect x="568" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dvd/dvdidutils.c - matching</title></rect>
+<rect x="588" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dvd/dvdFatal.c - matching</title></rect>
+<rect x="608" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/dvd/fstload.c - matching</title></rect>
+<rect x="628" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXInit.c - matching</title></rect>
+<rect x="648" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXFifo.c - matching</title></rect>
+<rect x="668" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXAttr.c - matching</title></rect>
+<rect x="688" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXMisc.c - matching</title></rect>
+<rect x="708" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXGeometry.c - matching</title></rect>
+<rect x="728" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXFrameBuf.c - matching</title></rect>
+<rect x="748" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXLight.c - matching</title></rect>
+<rect x="768" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXTexture.c - matching</title></rect>
+<rect x="788" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXBump.c - matching</title></rect>
+<rect x="808" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXTev.c - matching</title></rect>
+<rect x="828" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXPixel.c - matching</title></rect>
+<rect x="848" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXDisplayList.c - matching</title></rect>
+<rect x="868" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXTransform.c - matching</title></rect>
+<rect x="888" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/gx/GXPerf.c - matching</title></rect>
+<rect x="908" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/mtx/mtx.c - matching</title></rect>
+<rect x="928" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/mtx/mtxvec.c - matching</title></rect>
+<rect x="948" y="84" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/mtx/mtx44vec.c - matching</title></rect>
+<rect x="8" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/mtx/mtx44.c - matching</title></rect>
+<rect x="28" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/mtx/vec.c - matching</title></rect>
+<rect x="48" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/mtx/quat.c - matching</title></rect>
+<rect x="68" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OS.c - matching</title></rect>
+<rect x="88" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSAlarm.c - matching</title></rect>
+<rect x="108" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSAlloc.c - matching</title></rect>
+<rect x="128" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSArena.c - matching</title></rect>
+<rect x="148" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSAudioSystem.c - matching</title></rect>
+<rect x="168" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSCache.c - matching</title></rect>
+<rect x="188" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSContext.c - matching</title></rect>
+<rect x="208" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSError.c - matching</title></rect>
+<rect x="228" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSExec.c - matching</title></rect>
+<rect x="248" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSFont.c - matching</title></rect>
+<rect x="268" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSInterrupt.c - matching</title></rect>
+<rect x="288" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSLink.c - matching</title></rect>
+<rect x="308" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSMemory.c - matching</title></rect>
+<rect x="328" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSMutex.c - matching</title></rect>
+<rect x="348" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSReboot.c - matching</title></rect>
+<rect x="368" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSReset.c - matching</title></rect>
+<rect x="388" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSResetSW.c - matching</title></rect>
+<rect x="408" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSRtc.c - matching</title></rect>
+<rect x="428" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSSync.c - matching</title></rect>
+<rect x="448" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSThread.c - matching</title></rect>
+<rect x="468" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/__start.c - matching</title></rect>
+<rect x="488" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/OSTime.c - matching</title></rect>
+<rect x="508" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/os/__ppc_eabi_init.c - matching</title></rect>
+<rect x="528" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/pad/Padclamp.c - matching</title></rect>
+<rect x="548" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/pad/Pad.c - matching</title></rect>
+<rect x="568" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/vi/vi.c - matching</title></rect>
+<rect x="588" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/ai/ai.c - matching</title></rect>
+<rect x="608" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/exi/EXIBios.c - matching</title></rect>
+<rect x="628" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/exi/EXIUart.c - matching</title></rect>
+<rect x="648" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/si/SIBios.c - matching</title></rect>
+<rect x="668" y="104" width="18" height="18" rx="2" fill="#2ea043"><title>dolphin/si/SISamplingRate.c - matching</title></rect>
+<rect x="688" y="104" width="18" height="18" rx="2" fill="#d29922"><title>dolphin/amcExi2/AmcExi2Comm.c - partial: 12/17 functions match</title></rect>
 <text x="8" y="144" font-family="sans-serif" font-size="13" font-weight="normal" fill="#8b949e">MusyX: 26/26</text>
 <rect x="8" y="150" width="18" height="18" rx="2" fill="#2ea043"><title>musyx/runtime/seq.c - matching</title></rect>
 <rect x="28" y="150" width="18" height="18" rx="2" fill="#2ea043"><title>musyx/runtime/synth.c - matching</title></rect>
@@ -120,7 +126,7 @@
 <rect x="188" y="196" width="18" height="18" rx="2" fill="#2ea043"><title>zlib/trees.c - matching</title></rect>
 <rect x="208" y="196" width="18" height="18" rx="2" fill="#2ea043"><title>zlib/uncompr.c - matching</title></rect>
 <rect x="228" y="196" width="18" height="18" rx="2" fill="#2ea043"><title>zlib/zutil.c - matching</title></rect>
-<text x="8" y="236" font-family="sans-serif" font-size="13" font-weight="normal" fill="#8b949e">MSL C: 52/52</text>
+<text x="8" y="236" font-family="sans-serif" font-size="13" font-weight="normal" fill="#8b949e">MSL C: 53/53</text>
 <rect x="8" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common/Src/abort_exit.c - matching</title></rect>
 <rect x="28" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common/Src/alloc.c - matching</title></rect>
 <rect x="48" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common/Src/ansi_files.c - matching</title></rect>
@@ -150,39 +156,41 @@
 <rect x="528" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/e_fmod.c - matching</title></rect>
 <rect x="548" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/e_pow.c - matching</title></rect>
 <rect x="568" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/e_rem_pio2.c - matching</title></rect>
-<rect x="588" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/k_cos.c - matching</title></rect>
-<rect x="608" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/k_rem_pio2.c - matching</title></rect>
-<rect x="628" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/k_sin.c - matching</title></rect>
-<rect x="648" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/k_tan.c - matching</title></rect>
-<rect x="668" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_atan.c - matching</title></rect>
-<rect x="688" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_copysign.c - matching</title></rect>
-<rect x="708" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_cos.c - matching</title></rect>
-<rect x="728" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_floor.c - matching</title></rect>
-<rect x="748" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_frexp.c - matching</title></rect>
-<rect x="768" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_ldexp.c - matching</title></rect>
-<rect x="788" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_modf.c - matching</title></rect>
-<rect x="808" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_sin.c - matching</title></rect>
-<rect x="828" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_tan.c - matching</title></rect>
-<rect x="848" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/w_acos.c - matching</title></rect>
-<rect x="868" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/w_atan2.c - matching</title></rect>
-<rect x="888" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/w_exp.c - matching</title></rect>
-<rect x="908" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/w_fmod.c - matching</title></rect>
-<rect x="928" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/w_pow.c - matching</title></rect>
-<rect x="948" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/e_sqrt.c - matching</title></rect>
-<rect x="8" y="262" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/PPC_EABI/Src/math_ppc.c - matching</title></rect>
-<rect x="28" y="262" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common/Src/math_api.c - matching</title></rect>
-<rect x="48" y="262" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/w_sqrt.c - matching</title></rect>
-<rect x="68" y="262" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common/Src/extras.c - matching</title></rect>
-<text x="8" y="302" font-family="sans-serif" font-size="13" font-weight="normal" fill="#8b949e">Runtime: 8/8</text>
-<rect x="8" y="308" width="18" height="18" rx="2" fill="#2ea043"><title>Runtime.PPCEABI.H/__va_arg.c - matching</title></rect>
-<rect x="28" y="308" width="18" height="18" rx="2" fill="#2ea043"><title>Runtime.PPCEABI.H/global_destructor_chain.c - matching</title></rect>
-<rect x="48" y="308" width="18" height="18" rx="2" fill="#2ea043"><title>Runtime.PPCEABI.H/exception.cp - matching</title></rect>
-<rect x="68" y="308" width="18" height="18" rx="2" fill="#2ea043"><title>Runtime.PPCEABI.H/NMWException.cp - matching</title></rect>
-<rect x="88" y="308" width="18" height="18" rx="2" fill="#2ea043"><title>Runtime.PPCEABI.H/runtime.c - matching</title></rect>
-<rect x="108" y="308" width="18" height="18" rx="2" fill="#2ea043"><title>Runtime.PPCEABI.H/__init_cpp_exceptions.cpp - matching</title></rect>
-<rect x="128" y="308" width="18" height="18" rx="2" fill="#2ea043"><title>Runtime.PPCEABI.H/Gecko_ExceptionPPC.cp - matching</title></rect>
-<rect x="148" y="308" width="18" height="18" rx="2" fill="#2ea043"><title>Runtime.PPCEABI.H/GCN_mem_alloc.c - matching</title></rect>
-<text x="8" y="348" font-family="sans-serif" font-size="13" font-weight="normal" fill="#8b949e">MetroTRK: 28/28</text>
+<rect x="588" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/fminmaxdim.c - matching</title></rect>
+<rect x="608" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/k_cos.c - matching</title></rect>
+<rect x="628" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/k_rem_pio2.c - matching</title></rect>
+<rect x="648" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/k_sin.c - matching</title></rect>
+<rect x="668" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/k_tan.c - matching</title></rect>
+<rect x="688" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_atan.c - matching</title></rect>
+<rect x="708" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_copysign.c - matching</title></rect>
+<rect x="728" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_cos.c - matching</title></rect>
+<rect x="748" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_floor.c - matching</title></rect>
+<rect x="768" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_frexp.c - matching</title></rect>
+<rect x="788" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_ldexp.c - matching</title></rect>
+<rect x="808" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_modf.c - matching</title></rect>
+<rect x="828" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_sin.c - matching</title></rect>
+<rect x="848" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/s_tan.c - matching</title></rect>
+<rect x="868" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/w_acos.c - matching</title></rect>
+<rect x="888" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/w_atan2.c - matching</title></rect>
+<rect x="908" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/w_exp.c - matching</title></rect>
+<rect x="928" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/w_fmod.c - matching</title></rect>
+<rect x="948" y="242" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/w_pow.c - matching</title></rect>
+<rect x="8" y="262" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/e_sqrt.c - matching</title></rect>
+<rect x="28" y="262" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/PPC_EABI/Src/math_ppc.c - matching</title></rect>
+<rect x="48" y="262" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common/Src/math_api.c - matching</title></rect>
+<rect x="68" y="262" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common_Embedded/Math/Double_precision/w_sqrt.c - matching</title></rect>
+<rect x="88" y="262" width="18" height="18" rx="2" fill="#2ea043"><title>MSL_C/MSL_Common/Src/extras.c - matching</title></rect>
+<text x="8" y="302" font-family="sans-serif" font-size="13" font-weight="normal" fill="#8b949e">Runtime: 9/9</text>
+<rect x="8" y="308" width="18" height="18" rx="2" fill="#2ea043"><title>Runtime.PPCEABI.H/__mem.c - matching</title></rect>
+<rect x="28" y="308" width="18" height="18" rx="2" fill="#2ea043"><title>Runtime.PPCEABI.H/__va_arg.c - matching</title></rect>
+<rect x="48" y="308" width="18" height="18" rx="2" fill="#2ea043"><title>Runtime.PPCEABI.H/global_destructor_chain.c - matching</title></rect>
+<rect x="68" y="308" width="18" height="18" rx="2" fill="#2ea043"><title>Runtime.PPCEABI.H/exception.cp - matching</title></rect>
+<rect x="88" y="308" width="18" height="18" rx="2" fill="#2ea043"><title>Runtime.PPCEABI.H/NMWException.cp - matching</title></rect>
+<rect x="108" y="308" width="18" height="18" rx="2" fill="#2ea043"><title>Runtime.PPCEABI.H/runtime.c - matching</title></rect>
+<rect x="128" y="308" width="18" height="18" rx="2" fill="#2ea043"><title>Runtime.PPCEABI.H/__init_cpp_exceptions.cpp - matching</title></rect>
+<rect x="148" y="308" width="18" height="18" rx="2" fill="#2ea043"><title>Runtime.PPCEABI.H/Gecko_ExceptionPPC.cp - matching</title></rect>
+<rect x="168" y="308" width="18" height="18" rx="2" fill="#2ea043"><title>Runtime.PPCEABI.H/GCN_mem_alloc.c - matching</title></rect>
+<text x="8" y="348" font-family="sans-serif" font-size="13" font-weight="normal" fill="#8b949e">MetroTRK: 29/29</text>
 <rect x="8" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Portable/mainloop.c - matching</title></rect>
 <rect x="28" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Portable/nubevent.c - matching</title></rect>
 <rect x="48" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Portable/nubinit.c - matching</title></rect>
@@ -198,22 +206,23 @@
 <rect x="248" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Processor/ppc/Generic/flush_cache.c - matching</title></rect>
 <rect x="268" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Portable/mem_TRK.c - matching</title></rect>
 <rect x="288" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Processor/ppc/Generic/targimpl.c - matching</title></rect>
-<rect x="308" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Processor/ppc/Generic/mpc_7xx_603e.c - matching</title></rect>
-<rect x="328" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Os/dolphin/dolphin_trk.c - matching</title></rect>
-<rect x="348" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Portable/main_TRK.c - matching</title></rect>
-<rect x="368" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Os/dolphin/dolphin_trk_glue.c - matching</title></rect>
-<rect x="388" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Os/dolphin/targcont.c - matching</title></rect>
-<rect x="408" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Os/dolphin/target_options.c - matching</title></rect>
-<rect x="428" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Export/mslsupp.c - matching</title></rect>
-<rect x="448" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Os/dolphin/UDP_Stubs.c - matching</title></rect>
-<rect x="468" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/gamedev/cust_connection/cc/exi2/GCN/EXI2_DDH_GCN/main.c - matching</title></rect>
-<rect x="488" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/gamedev/cust_connection/utils/common/CircleBuffer.c - matching</title></rect>
-<rect x="508" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/gamedev/cust_connection/cc/exi2/GCN/EXI2_GDEV_GCN/main.c - matching</title></rect>
-<rect x="528" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/gamedev/cust_connection/utils/common/MWTrace.c - matching</title></rect>
-<rect x="548" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/gamedev/cust_connection/utils/gc/MWCriticalSection_gc.c - matching</title></rect>
+<rect x="308" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Processor/ppc/Export/targsupp.s - matching</title></rect>
+<rect x="328" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Processor/ppc/Generic/mpc_7xx_603e.c - matching</title></rect>
+<rect x="348" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Os/dolphin/dolphin_trk.c - matching</title></rect>
+<rect x="368" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Portable/main_TRK.c - matching</title></rect>
+<rect x="388" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Os/dolphin/dolphin_trk_glue.c - matching</title></rect>
+<rect x="408" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Os/dolphin/targcont.c - matching</title></rect>
+<rect x="428" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Os/dolphin/target_options.c - matching</title></rect>
+<rect x="448" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Export/mslsupp.c - matching</title></rect>
+<rect x="468" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/debugger/embedded/MetroTRK/Os/dolphin/UDP_Stubs.c - matching</title></rect>
+<rect x="488" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/gamedev/cust_connection/cc/exi2/GCN/EXI2_DDH_GCN/main.c - matching</title></rect>
+<rect x="508" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/gamedev/cust_connection/utils/common/CircleBuffer.c - matching</title></rect>
+<rect x="528" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/gamedev/cust_connection/cc/exi2/GCN/EXI2_GDEV_GCN/main.c - matching</title></rect>
+<rect x="548" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/gamedev/cust_connection/utils/common/MWTrace.c - matching</title></rect>
+<rect x="568" y="354" width="18" height="18" rx="2" fill="#2ea043"><title>TRK_MINNOW_DOLPHIN/gamedev/cust_connection/utils/gc/MWCriticalSection_gc.c - matching</title></rect>
 <text x="8" y="404" font-family="sans-serif" font-size="16" font-weight="bold" fill="#ffffff">Game code: 169/341 files (49.6%) byte-identical</text>
-<text x="8" y="424" font-family="sans-serif" font-size="13" font-weight="normal" fill="#8b949e">171 files partly matched; functions matching: 5,170/7,120 (72.6%) (provisional file boundaries)</text>
-<rect x="8" y="430" width="18" height="18" rx="2" fill="#d29922"><title>game/Cube.cpp - partial: 57/112 functions match</title></rect>
+<text x="8" y="424" font-family="sans-serif" font-size="13" font-weight="normal" fill="#8b949e">171 files partly matched; functions matching: 5,176/7,120 (72.7%) (provisional file boundaries)</text>
+<rect x="8" y="430" width="18" height="18" rx="2" fill="#d29922"><title>game/Cube.cpp - partial: 61/112 functions match</title></rect>
 <rect x="28" y="430" width="18" height="18" rx="2" fill="#2ea043"><title>game/main.cpp - matching</title></rect>
 <rect x="48" y="430" width="18" height="18" rx="2" fill="#d29922"><title>game/u_8000F2F0.cpp - partial: 24/38 functions match</title></rect>
 <rect x="68" y="430" width="18" height="18" rx="2" fill="#d29922"><title>game/Turf.cpp - partial: 12/22 functions match</title></rect>
@@ -253,7 +262,7 @@
 <rect x="748" y="430" width="18" height="18" rx="2" fill="#d29922"><title>game/u_80093BF0.cpp - partial: 34/63 functions match</title></rect>
 <rect x="768" y="430" width="18" height="18" rx="2" fill="#d29922"><title>game/Shadow2.cpp - partial: 9/12 functions match</title></rect>
 <rect x="788" y="430" width="18" height="18" rx="2" fill="#2ea043"><title>game/Memory.cpp - matching</title></rect>
-<rect x="808" y="430" width="18" height="18" rx="2" fill="#d29922"><title>game/u_8009DE94.cpp - partial: 33/90 functions match</title></rect>
+<rect x="808" y="430" width="18" height="18" rx="2" fill="#d29922"><title>game/u_8009DE94.cpp - partial: 35/90 functions match</title></rect>
 <rect x="828" y="430" width="18" height="18" rx="2" fill="#d29922"><title>game/u_800A6F18.cpp - partial: 32/64 functions match</title></rect>
 <rect x="848" y="430" width="18" height="18" rx="2" fill="#d29922"><title>game/u_800B1834.cpp - partial: 13/37 functions match</title></rect>
 <rect x="868" y="430" width="18" height="18" rx="2" fill="#2ea043"><title>game/u_800B4F98.cpp - matching</title></rect>
