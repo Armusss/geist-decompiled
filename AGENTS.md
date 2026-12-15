@@ -25,7 +25,10 @@ Humans setting you up: see [docs/contributing-with-ai.md](docs/contributing-with
    table nothing in the DOL references is allowed only to hold REAL retail strings at their retail pool position
    (the code that used them was dead-stripped); comment it as unreferenced in the DOL, never invent text. A
    one-line name-hash wrapper around StrHash (`X(const char* s) { return StrHash(s); }`) is allowed where retail
-   shows the two-level-inline register order (docs/regalloc.md, "StrHash pointer/index swap"). Run
+   shows the two-level-inline register order (docs/regalloc.md, "StrHash pointer/index swap"). Game functions
+   whose retail code uses instructions CW cannot emit from C (paired-single psq_*/ps_*): write them as CW `asm`
+   functions in the C++ file, as the SDK does, with a comment saying why. Byte-swaps (lwbrx/lhbrx/stwbrx) must
+   first be tried with CW's __lwbrx/__lhbrx/__stwbrx built-ins in C; `asm` only if those can't reproduce them. Run
    `sh tools/matching/scan_fakes.sh` before you finish.
 2. Never change compilers, compiler flags or `mw_version` to make code match. Game code is CodeWarrior GC/1.3.2.
    If you find evidence that a file needs something else, report the evidence; don't act on it.
