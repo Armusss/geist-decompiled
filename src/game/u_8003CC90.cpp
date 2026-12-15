@@ -7,7 +7,6 @@
 
 #include <dolphin/gx.h>
 #include "game/types.h"
-#include "game/vecnorm.h"
 
 typedef unsigned long u32;
 typedef unsigned short u16;
@@ -730,6 +729,27 @@ static inline void ModelDrawDefer(int model, int flags, int count, ModelParams* 
     DeferAdd((flags & 0x9000) ? 4 : 2, pos, (void (*)(void*))ModelDrawQueue, d);
 }
 
+// Stand-in for the shared VecNormalize asm helper (game/vecnorm.h, frsp-fwd form): that helper may only be used
+// once the unit fully matches.
+inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    float inv = 0.0f;
+
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+    } else {
+        inv = 1.0f / (float)sqrt(src->x * src->x + src->y * src->y + src->z * src->z);
+        dst->x = src->x * inv;
+        dst->y = src->y * inv;
+        dst->z = src->z * inv;
+    }
+    return inv;
+}
+
 extern "C" void fn_8003F15C(u32 model, PlaceF* bones, int count, ModelLights* lights, ModelParams* params,
                             float alpha) {
     PlaceF local[254];
@@ -969,55 +989,25 @@ extern "C" int fn_8003FF6C(ModelEntry* entry, ModelMesh* meshes, PlaceF* bones, 
                     fn_8009FE18(&mats[mesh->bones[j].index], &bones[mesh->bones[j].index], &bm);
                 }
                 if (lbl_804D269C != 0) {
-                    // Paired-single blend (psq_l / ps_madd / psq_st over the twelve floats of each bone matrix,
-                    // sums started from 0.0f): instructions CW cannot emit from C, so an asm block (AGENTS rule).
+                    // Retail blends with a paired-single asm block (psq_l / ps_madd over the twelve floats, sums
+                    // started from 0.0f): written as C until that asm form is settled.
                     for (j = 0; j < mesh->nWeights; j++) {
-                        register float zero = 0.0f;
-                        register PlaceF* d = &mats[mesh->weightBase + j];
-                        register ModelWeight* w = &mesh->weights[j];
-                        register int* bp = w->bones;
-                        register float* wp = w->weights;
-                        register int cnt = w->count;
-                        register PlaceF* base = mats;
-                        register PlaceF* s;
-                        register int idx;
-                        register float wt;
-                        register float a0, a1, a2, a3, a4, a5, t0, t1, t2;
+                        ModelWeight* w = &mesh->weights[j];
+                        float* d = &mats[mesh->weightBase + j].rot.m[0][0];
+                        float sum[12];
 
-                        asm {
-                            ps_add a0, zero, zero
-                            ps_add a1, zero, zero
-                            ps_add a2, zero, zero
-                            ps_add a3, zero, zero
-                            ps_add a4, zero, zero
-                            ps_add a5, zero, zero
-                            mtctr cnt
-                        loop:
-                            lwz idx, 0(bp)
-                            addi bp, bp, 4
-                            lfs wt, 0(wp)
-                            addi wp, wp, 4
-                            mulli s, idx, 0x30
-                            add s, s, base
-                            psq_l t0, 0(s), 0, 0
-                            psq_l t1, 8(s), 0, 0
-                            psq_l t2, 16(s), 0, 0
-                            ps_madd a0, t0, wt, a0
-                            ps_madd a1, t1, wt, a1
-                            ps_madd a2, t2, wt, a2
-                            psq_l t0, 24(s), 0, 0
-                            psq_l t1, 32(s), 0, 0
-                            psq_l t2, 40(s), 0, 0
-                            ps_madd a3, t0, wt, a3
-                            ps_madd a4, t1, wt, a4
-                            ps_madd a5, t2, wt, a5
-                            bdnz loop
-                            psq_st a0, 0(d), 0, 0
-                            psq_st a1, 8(d), 0, 0
-                            psq_st a2, 16(d), 0, 0
-                            psq_st a3, 24(d), 0, 0
-                            psq_st a4, 32(d), 0, 0
-                            psq_st a5, 40(d), 0, 0
+                        for (k = 0; k < 12; k++) {
+                            sum[k] = 0.0f;
+                        }
+                        for (l = 0; l < w->count; l++) {
+                            float* s = &mats[w->bones[l]].rot.m[0][0];
+
+                            for (k = 0; k < 12; k++) {
+                                sum[k] += s[k] * w->weights[l];
+                            }
+                        }
+                        for (k = 0; k < 12; k++) {
+                            d[k] = sum[k];
                         }
                     }
                 } else {
