@@ -14,15 +14,15 @@
 #include "game/types.h"
 
 
-extern int gGfxDisabled;        // 0x804D4084
+extern int lbl_804D4084;        // gGfxDisabled
 
 
-extern int gAsyncThread;        // 0x804D5450 (set once at init: whether the async pass is available)
-extern int gAsyncActive;        // 0x804D545C
-extern int gAsyncDone;          // 0x804D5460
-extern int gAsyncRequest;       // 0x804D5464
-extern int gAsyncBusy;          // 0x804D5468
-extern char gAsyncThreadObj[];  // 0x804A0180
+extern int lbl_804D5450;        // gAsyncThread: (set once at init: whether the async pass is available)
+extern int lbl_804D545C;        // gAsyncActive
+extern int lbl_804D5460;          // gAsyncDone
+extern int lbl_804D5464;       // gAsyncRequest
+extern int lbl_804D5468;          // gAsyncBusy
+extern char lbl_804A0180[];  // gAsyncThreadObj
 extern "C" {
 int OSGetTick(void);
 void GXSetCurrentGXThread(void);
@@ -32,18 +32,18 @@ void OSResumeThread(void* t);
 
 // Waits for the async draw thread to finish (at most 100 ms); returns the elapsed ticks (1 on timeout).
 int AsyncDrawWait(void) {
-    if (gAsyncThread != 0 && gAsyncActive != 0 && gGfxDisabled == 0) {
+    if (lbl_804D5450 != 0 && lbl_804D545C != 0 && lbl_804D4084 == 0) {
         u32 start = OSGetTick();
-        while (gAsyncDone == 0) {
+        while (lbl_804D5460 == 0) {
             if ((float)((OSGetTick() - start) / ((*(u32*)0x800000F8 / 4) / 1000)) > 100.0f) {
                 GXSetCurrentGXThread();
-                gAsyncActive = 0;
+                lbl_804D545C = 0;
                 return 1;
             }
             OSYieldThread();
         }
         GXSetCurrentGXThread();
-        gAsyncActive = 0;
+        lbl_804D545C = 0;
         return OSGetTick() - start;
     }
     return 0;
@@ -51,11 +51,11 @@ int AsyncDrawWait(void) {
 
 // Kicks the async draw thread.
 void AsyncDrawKick(void) {
-    if (gAsyncThread != 0 && gAsyncActive != 0 && gGfxDisabled == 0) {
-        if (gAsyncBusy != 0) {
-            OSResumeThread(gAsyncThreadObj);
+    if (lbl_804D5450 != 0 && lbl_804D545C != 0 && lbl_804D4084 == 0) {
+        if (lbl_804D5468 != 0) {
+            OSResumeThread(lbl_804A0180);
         } else {
-            gAsyncRequest = 1;
+            lbl_804D5464 = 1;
         }
     }
 }
@@ -99,7 +99,7 @@ struct CoronaState {
 };
 
 extern CoronaState lbl_8049F460;
-extern void* gAsyncFifo;            // 0x804D5458
+extern void* lbl_804D5458;            // gAsyncFifo
 extern "C" {
 void* MemAlloc(int size, const char* file, int line);
 void GXSetCPUFifo(void* fifo);
@@ -139,7 +139,7 @@ void ScreenPrintf(const char* fmt, ...);
 void Draw3DBeginPoint(int texture, void* arg, float size);
 void DrawPoint(float* pos, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
 void DrawDisablePointOffsets(void);
-extern void* gAsyncFifoBuf;      // 0x804D5454
+extern void* lbl_804D5454;      // gAsyncFifoBuf
 extern int lbl_803BDA78[5];
 extern int lbl_803BDA8C[5];
 
@@ -149,25 +149,25 @@ extern "C" void fn_80234900(void) {
     CoronaSnap* snap = &s->snap;
     DrawJob* j;
     int n;
-    if (gAsyncThread != 0 && gGfxDisabled == 0) {
-        gAsyncActive = 0;
+    if (lbl_804D5450 != 0 && lbl_804D4084 == 0) {
+        lbl_804D545C = 0;
         for (n = 0, j = s->jobs; n < 0x40; n++, j++) {
             if (j->valid != 0) {
                 AsyncCamera* cam;
                 void* rd;
                 void* wr;
-                gAsyncDone = 0;
-                gAsyncBusy = 0;
-                gAsyncRequest = 0;
-                gAsyncActive = 1;
+                lbl_804D5460 = 0;
+                lbl_804D5468 = 0;
+                lbl_804D5464 = 0;
+                lbl_804D545C = 1;
                 cam = fn_800C5DD8();
                 snap->view = cam->view;
                 snap->fovB = cam->fovB;
                 snap->fovA = cam->fovA;
                 fn_80008D7C();
                 GXFlush();
-                gAsyncFifo = GXGetGPFifo();
-                GXGetFifoPtrs(gAsyncFifo, &rd, &wr);
+                lbl_804D5458 = GXGetGPFifo();
+                GXGetFifoPtrs(lbl_804D5458, &rd, &wr);
                 if ((int)rd == (int)wr) {
                     DrawJob* p;
                     int i;
@@ -186,7 +186,7 @@ extern "C" void fn_80234900(void) {
                         }
                     }
                     fn_80008D7C();
-                    gAsyncActive = 0;
+                    lbl_804D545C = 0;
                     return;
                 }
                 GXSetBreakPtCallback((void*)fn_80234F88);
@@ -213,7 +213,7 @@ extern "C" void fn_80234AD8(void) {
 
 // Adds a corona at pos (reuses the slot already holding that position, else the first free one).
 extern "C" void fn_80234BE0(float* pos, int texture) {
-    if (gAsyncThread != 0 && gGfxDisabled == 0) {
+    if (lbl_804D5450 != 0 && lbl_804D4084 == 0) {
         DrawJob* free = 0;
         for (int i = 0; i < 0x40; i++) {
             DrawJob* j = &lbl_8049F460.jobs[i];
@@ -250,7 +250,7 @@ extern "C" void fn_80234BE0(float* pos, int texture) {
 // Clears the corona slots and records whether the async pass is available.
 extern "C" void fn_80234DAC(void) {
     fn_80234AD8();
-    gAsyncThread = (fn_80142E94() == 3) ? 1 : 0;
+    lbl_804D5450 = (fn_80142E94() == 3) ? 1 : 0;
 }
 
 extern "C" void* fn_80234FC8(void* arg);
@@ -261,8 +261,8 @@ extern "C" void fn_80234EE0(void) {
     void* gpFifo;
     GXFlush();
     gpFifo = GXGetGPFifo();
-    gAsyncFifoBuf = MemAlloc(0x10000, "Corona.cpp", 0x119);
-    GXInitFifoBase(s->fifo, gAsyncFifoBuf, 0x10000);
+    lbl_804D5454 = MemAlloc(0x10000, "Corona.cpp", 0x119);
+    GXInitFifoBase(s->fifo, lbl_804D5454, 0x10000);
     GXSetCPUFifo(gpFifo);
     GXSetGPFifo(gpFifo);
     OSCreateThread(s->thread, fn_80234FC8, 0, s->stack + 0x2000, 0x2000, 1, 1);
@@ -270,10 +270,10 @@ extern "C" void fn_80234EE0(void) {
 
 // GX breakpoint callback: wakes the async thread, or flags that the break was reached first.
 extern "C" void fn_80234F88(void) {
-    if (gAsyncRequest != 0) {
-        OSResumeThread(gAsyncThreadObj);
+    if (lbl_804D5464 != 0) {
+        OSResumeThread(lbl_804A0180);
     } else {
-        gAsyncBusy = 1;
+        lbl_804D5468 = 1;
     }
 }
 
@@ -289,10 +289,10 @@ extern "C" void* fn_80234FC8(void* arg) {
     for (;;) {
         GXSetCurrentGXThread();
         GXFlush();
-        GXGetFifoPtrs(gAsyncFifo, &rd, &wr);
+        GXGetFifoPtrs(lbl_804D5458, &rd, &wr);
         GXSetCPUFifo(s->fifo);
         GXSetGPFifo(s->fifo);
-        GXInitFifoPtrs(gAsyncFifo, rd, wr);
+        GXInitFifoPtrs(lbl_804D5458, rd, wr);
         GXDisableBreakPt();
         fn_80008D7C();
         fn_80009E44(0, 1);
@@ -314,10 +314,10 @@ extern "C" void* fn_80234FC8(void* arg) {
             GXGetGPStatus(&overhi, &underlow, &readIdle, &cmdIdle, &brkpt);
         } while (readIdle == 0);
         GXGetFifoPtrs(s->fifo, &rd, &wr);
-        GXSetCPUFifo(gAsyncFifo);
-        GXSetGPFifo(gAsyncFifo);
+        GXSetCPUFifo(lbl_804D5458);
+        GXSetGPFifo(lbl_804D5458);
         GXInitFifoPtrs(s->fifo, rd, wr);
-        gAsyncDone = 1;
+        lbl_804D5460 = 1;
         OSSuspendThread(s->thread);
     }
 }
