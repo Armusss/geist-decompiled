@@ -45,7 +45,9 @@ struct TrailDesc {
 struct Trail {
     u8 pad00[0x38];
     u32 handle;          // 0x38
-    u8 pad3C[0x68 - 0x3C];
+    u8 pad3C[0x4C - 0x3C];
+    u32 flags;           // 0x4C: 0x20000 = runs on unscaled time
+    u8 pad50[0x68 - 0x50];
     int state;           // 0x68: -1 = being destroyed
 };
 
@@ -163,8 +165,33 @@ extern "C" void fn_801DEB6C(void) {
 
 // 0x801DEC30: ~BufferPtrArray<Trail> (emitted here, after its first user).
 
-// TODO (not drafted yet, 0xEC bytes at 0x801DECA8)
-// (declared above)
+extern int lbl_804D51F8;     // trail clock (whole frames)
+extern int lbl_804D3278;
+extern "C" float fn_802A2080(void);
+extern "C" int fn_801DF198(Trail* t, float dt);
+
+//@@801DECA8
+// Per-frame trail update: advances the clock and updates every trail (on unscaled time when its flag says so);
+// a trail whose update returns 0 is freed and removed.
+extern "C" void fn_801DECA8(float dt) {
+    Trail** p = lbl_804D5200->Begin();
+    float raw = dt;
+
+    dt *= fn_802A2080();
+    lbl_804D3278 = -1;
+    lbl_804D51F8 += (int)raw;
+    while (p != lbl_804D5200->End()) {
+        Trail* t = *p;
+        if (fn_801DF198(t, (t->flags & 0x20000) ? raw : dt) == 0) {
+            VFree(t);
+            lbl_804D5200->Erase((char*)p, sizeof(Trail*));
+        } else {
+            p++;
+        }
+    }
+}
+//@@end
+
 
 extern "C" int fn_801DEF0C(int a, int b, void* c, void* d);
 void MsgHandlerSetA(int type, int (*fn)(int, int, void*, void*), void* ctx);
@@ -190,7 +217,7 @@ extern "C" void fn_801DED94(void) {
 
 
 // TODO (not drafted yet, 0x6A8 bytes at 0x801DF198)
-extern "C" void fn_801DF198(void);
+
 
 // TODO (not drafted yet, 0x108 bytes at 0x801DF840)
 extern "C" void fn_801DF840(void);
