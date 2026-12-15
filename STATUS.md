@@ -947,6 +947,10 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   (a false label inside the string pool: three game asset-hash constants 0x803C9EEE in u_80142E88) removed from
   symbols.txt and blocked with config.yml `block_relocations: target .data:0x803C9EEE`.
 
+- Runtime.PPCEABI.H/__mem.c (TP source, already in src/ but unbuilt) added: .init 0x800050B4-0x800051EC, memset /
+  __fill_mem / memcpy 3/3 (retail order is the reverse of the source: the Runtime flags' `-inline deferred`). Only
+  edit: `#include <cstring>` (MSL) instead of <dolphin.h>, which the Runtime include paths cannot reach.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

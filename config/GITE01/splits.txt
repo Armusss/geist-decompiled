@@ -2428,6 +2428,9 @@ dolphin/os/OSTime.c:
 	.text       start:0x80315FE8 end:0x8031640C
 	.data       start:0x803CA2F0 end:0x803CA350
 
+Runtime.PPCEABI.H/__mem.c:
+	.init       start:0x800050B4 end:0x800051EC
+
 dolphin/os/__ppc_eabi_init.c:
 	.init       start:0x800054EC end:0x80005544
 	.text       start:0x8031640C end:0x803164A0

@@ -970,6 +970,7 @@ config.libs = [
         "cflags": cflags_rt,
         "progress_category": "sdk",
         "objects": [
+            Object(Matching, "Runtime.PPCEABI.H/__mem.c"),
             Object(Matching, "Runtime.PPCEABI.H/__va_arg.c"),
             Object(Matching, "Runtime.PPCEABI.H/global_destructor_chain.c"),
             Object(Matching, "Runtime.PPCEABI.H/exception.cp", extra_cflags=['-Cpp_exceptions on', '-RTTI on']),
