@@ -142,7 +142,7 @@ struct HostMsg41eOut {
 
 extern "C" int SendMsg(int to, int msg, void* data);
 extern "C" int fn_8008EA9C(int handle, int mode);
-extern "C" void fn_800225C8(void* out, const void* a, const void* b);
+String operator+(const String& a, const String& b);
 extern "C" void fn_8028C188(void* out, int a, int b);
 void HostRideEffectUpdate(void* actor);
 int HostRideSkinUpdate(void* msg, int arg);
@@ -227,8 +227,7 @@ int HostStateMsgHandler(int msg, void* data)
         {
             String name(lbl_803BEB88[b->state].name);
             String suffix("\n");
-            String text;
-            fn_800225C8(&text, &name, &suffix);
+            const String& text = name + suffix;
             fn_8028C188(&p->value, text.unk04, text.unk08);
         }
         return 0;

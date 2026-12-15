@@ -141,7 +141,7 @@ void FxStart(void* fx, int a, int b);
 int fn_8001F928(Actor* actor, int* coords, u32 flags, int (*cb)(u32*, u32), Actor* actor2);
 void fn_8028C188(String* dst, char* data, int len);
 void* memset(void* dst, int val, unsigned long n);
-String fn_800225C8(String& a, String& b);
+String operator+(const String& a, const String& b);
 }
 int OwnerIsFollowing(void* owner);
 void ClearStateMachine(void* actor);                              // 0x8011818C
@@ -317,7 +317,7 @@ int CollectSetId(int id, void* p) {
 static inline void CollectStateName(String* out, const char* s) {
     String name(s);
     String newline("\n");
-    const String& text = fn_800225C8(name, newline);
+    const String& text = name + newline;
 
     fn_8028C188(out, text.mData, text.mLength);
 }

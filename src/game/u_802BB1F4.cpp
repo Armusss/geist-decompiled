@@ -182,7 +182,7 @@ extern u32 fn_80049940(void);
 extern s32 fn_800C5654(u32 a, s32 b, s32 c);
 extern u32 fn_80019F88(MsgArg* args, Actor* self);
 extern void fn_8028C188(void* out, u32 a, u32 b);
-extern String fn_800225C8(String* a, String* b);
+String operator+(const String& a, const String& b);
 extern void fn_800C99E8(Actor* self, u32 a, u32 b, s32 c, s32 d);
 extern f32 fn_802A2080(void);
 extern u32 fn_8016F120(u32 a, void* b);
@@ -333,7 +333,7 @@ u32 fn_802BB1F4(int msg, MsgArg* args)
             if (args[1].u == 0xAD8576FA) {
                 String s1(gFshSveStates[self->beh->state].name);
                 String s2("\n");
-                String s3 = fn_800225C8(&s1, &s2);
+                String s3 = s1 + s2;
                 fn_8028C188(&args[3], (u32)s3.data, s3.length);
                 return 0;
             }

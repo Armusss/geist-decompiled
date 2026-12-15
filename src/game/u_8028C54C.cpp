@@ -181,7 +181,7 @@ struct MsgC04 {
 extern "C" {
 int SendMsg(int target, int msg, void* data);                // 0x800265D4
 void* memcpy(void* dst, const void* src, u32 n);
-String fn_800225C8(const String& a, const String& b);        // 0x800225C8
+String operator+(const String& a, const String& b);        // 0x800225C8
 void fn_8028C188(Buffer* b, char* data, int len);            // 0x8028C188
 int fn_80019F88(void* data, Actor* actor);                   // 0x80019F88
 int fn_80049940(void);                                       // 0x80049940
@@ -263,7 +263,7 @@ static inline Actor* GetActor(void* data) { return *(Actor**)data; }
 static inline void HostRideBStateName(Buffer* out, const char* s) {
     String name(s);
     String newline("\n");
-    const String& text = fn_800225C8(name, newline);
+    const String& text = name + newline;
 
     fn_8028C188(out, text.mData, text.mLength);
 }

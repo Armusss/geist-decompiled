@@ -141,7 +141,7 @@ extern "C" {
 int rand(void);
 int SendMsg(int to, int msg, void* data);
 int fn_80019F88(void* data, Actor* actor);
-String fn_800225C8(const String& a, const String& b);
+String operator+(const String& a, const String& b);
 void fn_80090390(int a, int b);
 int fn_800B1EF4(Actor* actor, int kind);
 void fn_800B1F20(Actor* actor, int kind);

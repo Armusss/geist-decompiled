@@ -35,10 +35,11 @@ extern int lbl_804D4A74;        // weather AssetD
 extern int lbl_804D4A78;        // weather AssetE
 extern int lbl_804D4A7C;        // weather AssetF
 extern int lbl_804D4A80;        // weather Zero
-extern int lbl_80457BEC[][3];   // weather SlotA: current type per [zone*3 + slot]
-extern int lbl_80457C1C[][3];   // weather SlotB: previous type
-extern int lbl_80457BDC[];      // weather ZoneMode
-extern int lbl_8039CDC8[];      // weather TypeIds
+static int sWeatherUnk[3];      // .bss 0x80457BD0
+static int sZoneMode[4];        // .bss 0x80457BDC
+static int sZoneCur[4][3];      // .bss 0x80457BEC
+static int sZonePrev[4][3];     // .bss 0x80457C1C
+extern u32 lbl_8039CDC8[42];    // weather TypeIds (asset hashes; compared unsigned)
 extern int lbl_804D4AAC;        // weather Cur
 extern int lbl_804D4AA4;        // weather UnkA4
 extern int lbl_804D4190;        // weather Unk4190
@@ -254,47 +255,28 @@ void fn_800F4EE0(void) {
 
 // 0x800F60B8: type id of the current weather in a zone slot.
 int WeatherGetTypeId(int zone, int slot) {
-    return lbl_8039CDC8[lbl_80457BEC[zone][slot]];
+    return lbl_8039CDC8[sZoneCur[zone][slot]];
 }
 
 // 0x800F60E4: set the weather of a zone slot by type id.
 void WeatherSetByTypeId(int zone, int slot, int id) {
-    int i = 0;
-    int* p = lbl_8039CDC8;
-    int n = 14;
+    int i;
     lbl_804D4AA4 = 0;
     lbl_804D4190 = 0;
-    do {
-        if (id == p[0]) {
-            lbl_80457C1C[zone][slot] = lbl_80457BEC[zone][slot];
-            lbl_80457BEC[zone][slot] = i;
+    for (i = 0; i < 42; i++) {
+        if (id == lbl_8039CDC8[i]) {
+            sZonePrev[zone][slot] = sZoneCur[zone][slot];
+            sZoneCur[zone][slot] = i;
             if (zone == 0 && slot == 0) {
                 lbl_804D4AAC = i;
             }
         }
-        if (id == p[1]) {
-            lbl_80457C1C[zone][slot] = lbl_80457BEC[zone][slot];
-            lbl_80457BEC[zone][slot] = i + 1;
-            if (zone == 0 && slot == 0) {
-                lbl_804D4AAC = i + 1;
-            }
-        }
-        if (id == p[2]) {
-            lbl_80457C1C[zone][slot] = lbl_80457BEC[zone][slot];
-            lbl_80457BEC[zone][slot] = i + 2;
-            if (zone == 0 && slot == 0) {
-                lbl_804D4AAC = i + 2;
-            }
-        }
-        p += 3;
-        i += 3;
-        n--;
-    } while (n != 0);
-    if (id == lbl_8039CDC8[42]) {
+    }
+    if (id == lbl_8039CDC8[17]) {
         lbl_804D4ADC = 1000.0f;
     }
     fn_8009425C();
-    if (lbl_80457BEC[zone][slot] == 0x17) {
+    if (sZoneCur[zone][slot] == 0x17) {
         fn_800F9468(1);
     } else {
         fn_800F9468(0);
@@ -303,39 +285,37 @@ void WeatherSetByTypeId(int zone, int slot, int id) {
 
 // 0x800F6228: change the mode of a zone.
 void WeatherSetZoneMode(int zone, int mode) {
-    if (mode != lbl_80457BDC[zone]) {
-        lbl_80457BDC[zone] = mode;
+    if (mode != sZoneMode[zone]) {
+        sZoneMode[zone] = mode;
         fn_8009425C();
     }
 }
 
 // 0x800F671C: build the 128-entry ripple table.
-void WeatherBuildTable(void) {
+// Inline (rule b): retail starts the i * 16 induction as a copy of the counter's zero (`li r30,0; mr r29,r30`),
+// the inline-local zero copy, and colours the counter above the strength-reduced temps (an inline local).
+static inline void WeatherFillRipple(int* table) {
     int i;
-    u32 ang = 0;
-    int* p = lbl_80457C4C;
     for (i = 0; i < 0x80; i++) {
-        float s = fn_80017084(0.025f * (float)(int)ang);
-        *p = (int)(12.0f * s);
-        p++;
-        ang += 0x10;
+        table[i] = (int)(12.0f * fn_80017084(0.025f * (float)(i * 16)));
     }
+}
+
+void WeatherBuildTable(void) {
+    WeatherFillRipple(lbl_80457C4C);
     lbl_804D4B38 = AssetFind(0xF2E2BEB8, 0xCB11C7AF);
 }
 
 // 0x800F6804: clear all weather slots.
 void WeatherReset(void) {
     int i;
+    int j;
     for (i = 0; i < 4; i++) {
-        lbl_80457BEC[i][0] = 0;
-        lbl_80457C1C[i][0] = 0;
-        lbl_80457BEC[i][1] = 0;
-        lbl_80457C1C[i][1] = 0;
-        lbl_80457BEC[i][2] = 0;
-        lbl_80457C1C[i][2] = 0;
-    }
-    for (i = 0; i < 4; i++) {
-        lbl_80457BDC[i] = 0;
+        sZoneMode[i] = 0;
+        for (j = 0; j < 3; j++) {
+            sZoneCur[i][j] = 0;
+            sZonePrev[i][j] = 0;
+        }
     }
     lbl_804D4AFC = 0.0f;
     lbl_804D4AF8 = 0.0f;

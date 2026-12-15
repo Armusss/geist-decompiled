@@ -150,7 +150,7 @@ int fn_8008E7D0(int anim);
 float fn_800CC2D0(Actor* a, int b, int c, int d);
 float __fabsf(float f);
 inline float fabsf(float x) { return __fabsf(x); }
-String fn_800225C8(const String& a, const String& b);
+String operator+(const String& a, const String& b);
 void fn_8028C188(Buffer* b, char* data, int len);
 }
 int ConditionSetBit(void* cond, int bit, int set);
@@ -182,7 +182,7 @@ int RideAction2Msg(int msg, void* data) {
         case 0xAD8576FA: {
             String name(gRideActionType2[b->state].name);
             String newline("\n");
-            const String& text = fn_800225C8(name, newline);
+            const String& text = name + newline;
             fn_8028C188(&d->result, text.mData, text.mLength);
             return 0;
         }

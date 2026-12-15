@@ -217,7 +217,7 @@ void ActorPlayAnim(int actor, u32 anim, int a);         // 0x800C5654
 void TalkPlay(int actor, int id);                       // 0x800DDA24
 
 extern "C" {
-String fn_800225C8(const String& a, const String& b);   // 0x800225C8
+String operator+(const String& a, const String& b);   // 0x800225C8
 void fn_8028C188(Buffer* b, char* data, int len);       // 0x8028C188
 int fn_80116E08(Actor* actor);                          // 0x80116E08
 Actor* fn_80116DC4(Actor* actor);                         // 0x80116DC4
@@ -350,7 +350,7 @@ int PossessHostMsg(int msg, void* data) {
         case 0xAD8576FA: {
             String name(lbl_803A5488[s->index].sep);
             String sep("\n");
-            const String& text = fn_800225C8(name, sep);
+            const String& text = name + sep;
 
             fn_8028C188(&q->result, text.mData, text.mLength);
             return 0;

@@ -166,7 +166,7 @@ int SendMsg(int to, int msg, void* data);
 void fn_800CDD10(void);
 void fn_8000F550(short* id, int n);
 void fn_80162610(Actor* a, void* anim, u32 key);
-String fn_800225C8(const String& a, const String& b);
+String operator+(const String& a, const String& b);
 void fn_8028C188(Buffer* b, char* data, int len);
 void fn_8016EEF4(int handle);
 void fn_80211470(float dt, void* arr, int stride, int n);
@@ -308,7 +308,7 @@ static inline void CrabClearEffects(CrabBeh* b) {
 static inline void CrabStateName(Buffer* out, const char* s) {
     String name(s);
     String newline("\n");
-    const String& text = fn_800225C8(name, newline);
+    const String& text = name + newline;
 
     fn_8028C188(out, text.mData, text.mLength);
 }

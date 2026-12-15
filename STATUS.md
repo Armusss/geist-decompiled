@@ -863,6 +863,12 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   (QueryMsg's implicit dtor, the out-of-line copy FearActor calls; still not emitted by our DbRoom: no drafted user).
   fn_800225C8 is String operator+(const String&, const String&) (copy a, append b's text, return by value) but ~45
   files declare and call it as fn_800225C8 (several Matching): renaming needs a Lead decision.
+  2026-12-14 opus-1 (p28): renamed to __pl__FRC6StringRC6String (user-approved); declared in game/string.h and in
+  each file's own String block; callers write `a + b` (`const String& t = a + b;` where the result was an out
+  param, binding the returned temporary like retail's frame layout). u_802AE27C's hand-written StrObj/vtable/
+  ~Buffer calls replaced by real String locals; u_801A28A4/u_8025ECF8 lose their 2-arg String ctor wrapper. All 12
+  Matching users AUDIT OK; NonMatching scores unchanged except u_801A6094 GeistA28A4StateMessage 32.27 -> 30.45
+  (frame slots of the two texts are retail's 0x78/0x64/0x50 and 0x3C/0x28/0x14; the drop is fuzzy noise elsewhere).
 - Shadow2 fn_8009D5E4 left: it is the compiler's __arraydtor for the static sShadowModels[32] (no new[]/delete[]).
 - Made-up externs -> real objects (linkcheck "?" data names mapped by the address in their declaration comment and
   checked: every new lbl_ name is referenced by the retail object of the same unit): u_800F396C (sWeather*), Turf,
@@ -874,6 +880,33 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   u_800F396C WeatherLatchInit written in full: matches (fn_8009775C declared (x, y, z, a, b): the only caller
   evaluates the three floats first; the callee is undrafted). WeatherReset 37: retail addresses the zone tables from
   one .bss object at 0x80457BD0 (+0x0C/+0x1C/+0x4C), symbols.txt splits it into lbl_80457BDC/BEC/C1C.
+  2026-12-14 opus-1 (p28): merged into lbl_80457BD0 (size 0x7C) in symbols.txt. It is CW data pooling, not a struct:
+  a struct member gives `lwz 28(rX)` where retail folds +0x1C into the relocation (WeatherGetTypeId); four file
+  statics (sWeatherUnk[3] at +0, sZoneMode[4] +0xC, sZoneCur[4][3] +0x1C, sZonePrev[4][3] +0x4C) give retail's
+  `...bss.0+off` references. WeatherReset 37 -> 0 (one loop: mode[i], then inner j loop cur/prev);
+  WeatherSetByTypeId 52 -> 0 (natural `for (i < 42)` loop, CW unrolls by 3; table is u32[42] (cmplw); the
+  1000.0f check reads entry 17, not 42); WeatherBuildTable 45 -> 0 (`table[i] = 12 * sin(0.025 * (float)(i * 16))`
+  in a NEW inline WeatherFillRipple (rule b: `li r30,0; mr r29,r30` inline-local zero copy, counter above the SR
+  temps)). Left: 5 undrafted functions (fn_800F39E0, fn_800F4ACC, fn_800F4F0C, fn_800F6264, fn_800F68AC).
+
+- 2026-12-14 opus-1 (p28) near-done sweep, no source change (all stay NonMatching; ideas not in earlier notes):
+  - u_801A0F2C MirrorObjRegister 11: params as void* with typed Actor* locals (obj, actor declared first) leave it at 11
+    (the casts coalesce; objId stays above actor).
+  - u_80210D80 PerturbDirectionRandom: Vec3 r + two vecnorm.h VecNormalize sites gives 108 (as recorded); a typed
+    `Vec3* v = (Vec3*)out` 107; Vec3* signature 127. Retail stores `out` to 8(r1) at entry (memory-homed param) and
+    has an extra `frsp` on the third random component; not explained.
+  - u_800448D0 MeshDeferPrim 198: retail's triangle loop is a 3-iteration ctr loop (not unrolled); a per-vertex inline
+    taking (copy, dv, verts, prim, i) and per-field copies (196, writes the index expression 6x) both still unroll.
+  - u_8022A180 fn_8022A180: the asm-helper draft (19, ~/geist-work/ds/opus-full-C37-tools/u_8022A180.asm19.cpp) has two
+    shapes left: FastSqrt x/y slots of the second site swapped (60/56), and FPR numbering of the `dir.z = 0.0f`
+    VecNormalize site (retail constant f1). Giving the second site a `sq` local 25, removing the first site's `sq` 21.
+  - u_80237690 TweenMsg 5: shared BitSet inline (5), direct `lbl_804A24E0[idx].f` indexing (14), a TweenStart inline
+    for the `&req->start && &req->end` null tests, with or without caller locals (23-24): retail's ranking needs the
+    caller locals, so no inline.
+  - Corona fn_80235114 12: retail ranks px/py above the two table SR pointers; writing `(int)sx` in the loop (to make it
+    a hoisted invariant) is not hoisted (133).
+  - u_801E0EDC fn_801E0EDC, u_8018424C fn_80184BCC/fn_80184A70, u_801BE008 fn_801BE008, Shadow2: read, no idea beyond
+    the recorded attempts.
 
 ## 6. Archive
 

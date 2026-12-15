@@ -131,7 +131,6 @@ void fn_8003F15C(double a, int b, int c, int d, void* e, int f);
 void fn_8000F550(void* ids, int n);
 void fn_8000F738(void* ids, int n);
 void fn_8003D84C(void* ids, int n);
-void fn_800225C8(void* out, String* a, String* b);
 void fn_8028C188(void* out, int a, int b);
 int fn_8007EF48(int a, int b, const char* c, int d, int e, int f, int g, int h, int i, int j);
 int FxStart(int a, int b, int c);
@@ -420,8 +419,7 @@ int BossMsgHandler(int msg, BossMsg* m) {
                 if ((int)m->arg1 == -0x527A8906) {
                     String a(lbl_803C4E60[m->boss->state->type].name);
                     String bs("\n");
-                    String c;
-                    fn_800225C8(&c, &a, &bs);
+                    const String& c = a + bs;
                     fn_8028C188((int*)m + 3, 0, 0);
                     return 0;
                 }

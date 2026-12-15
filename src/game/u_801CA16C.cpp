@@ -206,7 +206,7 @@ void* memcpy(void* dst, const void* src, u32 n);
 int SendMsg(int to, int msg, void* data);                       // 0x800265D4
 void fn_8001EAF8(void* pos, int radius, int (*fn)(), void* data, int a);  // 0x8001EAF8
 int fn_80019F88(void* data, Actor* actor);                      // 0x80019F88
-String fn_800225C8(const String& a, const String& b);           // 0x800225C8
+String operator+(const String& a, const String& b);           // 0x800225C8
 int fn_80049940();                                              // 0x80049940
 u32 fn_8008DCDC(int a, int b, int c, int d);                    // 0x8008DCDC
 void fn_800B1AB8(Actor* actor, int kind, float f, int a);       // 0x800B1AB8
@@ -473,7 +473,7 @@ int HostRideJMsg(int msg, void* data) {
         case 0xAD8576FA: {
             String name(gHostRideJTypes[b->state].name);
             String newline("\n");
-            const String& text = fn_800225C8(name, newline);
+            const String& text = name + newline;
 
             fn_8028C188(&m->result, text.mData, text.mLength);
             return 0;

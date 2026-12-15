@@ -143,7 +143,7 @@ int fn_80158AFC(int owner, void* data);
 int fn_800AFD20(Actor* a);
 int fn_8003A1F0(int a, void* bones, int b);
 void fn_8003F15C(int a, int b, int c, float f, void* d, int e);
-String fn_800225C8(const String& a, const String& b);
+String operator+(const String& a, const String& b);
 void fn_8028C188(Buffer* b, char* data, int len);
 }
 int ConditionSetBit(void* cond, int bit, int set);
@@ -202,7 +202,7 @@ int HostActionMsg(int msg, void* data) {
         case 0xAD8576FA: {
             String name(gHostActionType[b->state].name);
             String newline("\n");
-            const String& text = fn_800225C8(name, newline);
+            const String& text = name + newline;
             fn_8028C188(&d->result, text.mData, text.mLength);
             return 0;
         }

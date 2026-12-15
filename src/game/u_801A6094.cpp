@@ -50,6 +50,8 @@ public:
     String(const char* text);
 };
 
+String operator+(const String& a, const String& b); // 0x800225C8
+
 struct ConditionSet {
     u8 bits[0xc];       // 0x0
 };
@@ -212,7 +214,6 @@ int fn_800A1BC8(int a, int b, u32 c, int d, int e);
 int fn_800CDD10(Actor* actor);
 int fn_800CBAA0(void* data, int a, int b);
 void fn_80090390(void* obj, int idx);
-void fn_800225C8(String* out, String* a, String* b);
 void fn_8028C188(void* dest, void* data, unsigned long size);
 int fn_8008E964(void* zone);
 int fn_8008EA9C(void* zone, int idx);
@@ -255,16 +256,14 @@ int GeistA28A4StateMessage(int msg, int* data) {
             {
                 String stateName(lbl_803AAAD8[ai->state].name);
                 String suffix("\n");
-                String text;
-                fn_800225C8(&text, &stateName, &suffix);
+                const String& text = stateName + suffix;
                 fn_8028C188(&m->unk0C, text.mData, text.mSize);
             }
             {
                 const char* value = OLTFindValue(0x2fa2416fUL, ai->unk04);
                 String valueString(value);
                 String suffix("\n");
-                String text;
-                fn_800225C8(&text, &valueString, &suffix);
+                const String& text = valueString + suffix;
                 fn_8028C188(&m->unk0C, text.mData, text.mSize);
             }
         }

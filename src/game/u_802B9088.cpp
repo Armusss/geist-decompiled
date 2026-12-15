@@ -240,7 +240,7 @@ inline u32 StrHash(const char* s, u32 h) {
 }
 
 extern "C" {
-String fn_800225C8(const String& a, const String& b); // 0x800225C8
+String operator+(const String& a, const String& b); // 0x800225C8
 void fn_8028C188(Buffer* b, char* data, int len);      // 0x8028C188
 void fn_8028BF80(String* s, const char* format, ...);  // 0x8028BF80
 }
@@ -297,7 +297,7 @@ static inline int RideQuery(void* data) {
         {
             String name(gRideTypes[beh->idx].name);
             String newline("\n");
-            const String& text = fn_800225C8(name, newline);
+            const String& text = name + newline;
             fn_8028C188(&((Msg41E*)data)->result, text.mData, text.mLength);
         }
         fn_8028BF80(&roll, "Roll: %f\n", actor->v24C.y);

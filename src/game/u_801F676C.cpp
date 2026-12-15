@@ -196,7 +196,7 @@ struct Msg40B {
 extern "C" {
 int SendMsg(int target, int msg, void* data);                // 0x800265D4
 int rand(void);
-String fn_800225C8(const String& a, const String& b);        // 0x800225C8
+String operator+(const String& a, const String& b);        // 0x800225C8
 void fn_8028C188(Buffer* b, char* data, int len);            // 0x8028C188
 void fn_8028C258(Buffer* b, const char* s);                  // 0x8028C258
 int fn_80019F88(void* data, Actor* actor);                   // 0x80019F88
@@ -713,7 +713,7 @@ int HostRideAMsgQuery(void* data) {
         {
             String name(gRideTypes[b->state].name);
             String nl("\n");
-            const String& c = fn_800225C8(name, nl);
+            const String& c = name + nl;
 
             fn_8028C188(&m->result, c.mData, c.mLength);
         }

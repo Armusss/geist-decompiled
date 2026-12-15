@@ -39,16 +39,16 @@ public:
 
 void* VAlloc(int size);                                         // 0x8009DA68
 void VFree(void* p);                                            // 0x8009DA3C
-extern "C" void fn_800225C8(void* out, void* a, void* b);
 
 // Name buffer of the crab: two stacked classes, each with its own vtable (0x803C0060 / 0x803C0080).
 class String : public Buffer {
 public:
     String();                                  // 0x8028C500
     String(const char* s);                     // 0x8028C400
-    String(const String& a, const String& b) { fn_800225C8(this, (void*)&a, (void*)&b); }
     virtual ~String() {}
 };
+
+String operator+(const String& a, const String& b); // 0x800225C8
 
 class ShellNameBase : public Buffer {
 public:
@@ -678,7 +678,7 @@ static inline void ShellReleaseEffects(ShellBeh* b) {
 static inline void ShellAppendStateName(int* data, ShellBeh* b) {
     String first(lbl_803BFB70[b->state].name);
     String second("\n");
-    String joined(first, second);
+    const String& joined = first + second;
     fn_8028C188((Buffer*)&data[3], joined.mData, joined.mLength);
 }
 
