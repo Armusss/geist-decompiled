@@ -421,6 +421,12 @@ config.warn_missing_source = False
 config.libs = [
     # Dolphin SDK (GC/1.2.5n). Units found by matching dolsdk2004 sources against main.dol; see STATUS.md.
     DolphinLib(
+        "amcnotstub",
+        [
+            Object(Matching, "dolphin/amcnotstub/amcnotstub.c"),
+        ],
+    ),
+    DolphinLib(
         "ar",
         [
             Object(Matching, "dolphin/ar/ar.c"),

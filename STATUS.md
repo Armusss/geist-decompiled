@@ -956,6 +956,7 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - fn_802F4B38 = MSL `fmax` (x>=y, x<y, isnan(x) via float.h's inline __fpclassifyd): new unit
   MSL_C/.../Double_precision/fminmaxdim.c (file name a guess from link order, math flags), 1/1. Renamed fn_802F4B38 ->
   fmax (symbols.txt, u_8020D47C's extern now `double fmax(double, double)`: retail frsp's its result).
+- dolphin/amcnotstub/amcnotstub.c (dolsdk2004, unchanged): AMC_IsStub 1/1, new DolphinLib "amcnotstub" before "ar".
 
 ## 6. Archive
 
