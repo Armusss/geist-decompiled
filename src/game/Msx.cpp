@@ -213,8 +213,10 @@ struct SoundSlot {
     SND_PARAMETER_INFO params;   // 0x78: reverb send (0x5B) and filter (0x80) controllers
     void (*onStop)(void* arg);   // 0x80: called when the sound is stopped
     void* stopArg;               // 0x84
-    Vec3 pos;         // 0x88
-    Vec3 vel;         // 0x94: fed through fn_80175A90 (offset 0x98 as passed)
+    int pos[3];       // 0x88
+    int pad94;        // 0x94
+    int dist;         // 0x98: distance to the nearest listener (fn_80175A90)
+    int pad9C;        // 0x9C
 };
 
 struct SoundDef {
@@ -263,7 +265,7 @@ extern int lbl_804D4FB8;
 extern int lbl_804D4F8C;
 
 extern "C" void fn_80171F40(void* p);
-extern "C" void fn_80175A90(Vec3* out, Vec3* a, Vec3* b);
+extern "C" void fn_80175A90(Vec3* out, int* pos, int* dist);
 
 static inline int SoundSlotIndex(int h) {
     int idx;
@@ -662,7 +664,7 @@ extern "C" int fn_8016ED08(Actor* camera) {
 extern "C" void fn_8016EDD4(void) {}
 
 // SoundSetPosition: moves a playing sound; returns 1 if the handle was valid and the sound is not music.
-extern "C" int fn_8016EDD8(int handle, Vec3* pos) {
+extern "C" int fn_8016EDD8(int handle, int* pos) {
     int idx = SoundSlotIndex(handle);
 
     if (idx > -1 && idx < 0x100) {
@@ -670,9 +672,11 @@ extern "C" int fn_8016EDD8(int handle, Vec3* pos) {
         if (slot->kind != 0 && slot->music == 0) {
             Vec3 dir = {0.0f, 0.0f, 0.0f};
             Vec3 p;
-            slot->pos = *pos;
+            slot->pos[0] = pos[0];
+            slot->pos[1] = pos[1];
+            slot->pos[2] = pos[2];
             if (lbl_804D4FBC[idx].kind == 1) {
-                fn_80175A90(&p, pos, &lbl_804D4FBC[idx].vel);
+                fn_80175A90(&p, pos, &lbl_804D4FBC[idx].dist);
                 sndUpdateEmitter(&lbl_804D4FBC[idx].emitter, (SND_FVECTOR*)&p, (SND_FVECTOR*)&dir,
                                  (u8)lbl_804D4FBC[idx].volume, 0);
             }
@@ -845,7 +849,7 @@ static inline void SoundGroupRestart(int group) {
         SoundSlot* slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
         if ((slot->kind == 2 || slot->kind == 3) && group == lbl_804D4F68[slot->def].group) {
             if (slot->music == 0) {
-                fn_80175030(slot->def, (int*)&slot->pos, slot->onStop, slot->stopArg, i);
+                fn_80175030(slot->def, slot->pos, slot->onStop, slot->stopArg, i);
             } else {
                 fn_80175030(slot->def, 0, slot->onStop, slot->stopArg, i);
             }
@@ -922,7 +926,7 @@ extern "C" int fn_8016F6A0(int pause) {
             SoundSlot* slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
             if (slot->kind == 2 && (lbl_804D4FA0 & (1 << lbl_804D4F68[slot->def].group)) == 0) {
                 if (slot->music == 0) {
-                    fn_80175030(slot->def, (int*)&slot->pos, slot->onStop, slot->stopArg, i);
+                    fn_80175030(slot->def, slot->pos, slot->onStop, slot->stopArg, i);
                 } else {
                     fn_80175030(slot->def, 0, slot->onStop, slot->stopArg, i);
                 }
@@ -970,6 +974,150 @@ extern "C" void fn_8016F8EC(void) {
     }
     if (lbl_804D4F84 != 0) {
         ScreenPrintf("Reverb %s (%d)\n", lbl_803A7CA8[lbl_804D4FC8], lbl_804D4FCC);
+    }
+}
+
+extern SND_STUDIO_INPUT lbl_804D2FEC;   // effects studio input (vol follows the effects volume)
+extern SND_STUDIO_INPUT lbl_804D2FF0;   // music studio input (vol follows the music volume)
+extern int lbl_804D4F9C;   // show the ARAM overlay
+extern int lbl_804D4F90;   // ARAM used by the common groups
+extern int lbl_804D4F74;   // show the now-playing list
+extern int lbl_804D4F78;   // also show the paused and out-of-range lists
+extern int lbl_804D2FE0;   // requested 3d setup generation
+extern int lbl_804D2FD8;   // applied 3d setup generation
+extern int lbl_804D2FD0;   // fade-in pending
+extern float lbl_804D4F88; // fade-in delay left
+extern "C" void fn_8017575C(int frames);
+extern "C" void fn_80171618(float dt);
+extern "C" void fn_80173E20(void);
+
+// SoundUpdate: applies changed settings (volumes, output mode, filter), restarts the playing sounds when the
+// 3d setup changed, draws the debug overlays and runs the music.
+extern "C" int fn_8016F950(float dt) {
+    int off;
+    int i;
+    int n2d;
+    int n3d;
+    int col;
+
+    if (lbl_804D2FC8 != lbl_804D2FEC.vol) {
+        sndRemoveStudioInput(0, &lbl_804D2FEC);
+        lbl_804D2FEC.vol = lbl_804D2FC8;
+        sndAddStudioInput(0, &lbl_804D2FEC);
+    }
+    if (lbl_804D2FCC != lbl_804D2FF0.vol) {
+        sndRemoveStudioInput(0, &lbl_804D2FF0);
+        lbl_804D2FF0.vol = lbl_804D2FCC;
+        sndAddStudioInput(0, &lbl_804D2FF0);
+    }
+    if (lbl_804D4F9C != 0) {
+        ScreenPrintf("ARAM Common: %d\n     Level:  %d\n     Total:  %.2fm\n", lbl_804D4F90, lbl_804D4F94,
+                     (lbl_804D4F90 + lbl_804D4F94) / 1048576.0f);
+    }
+    fn_8017575C(dt);
+    if (lbl_804D2FC4 != lbl_804D2FC0) {
+        fn_8016E6D8(lbl_804D2FC4);
+    }
+    if (lbl_804D2FDC != lbl_804D2FD4 || lbl_804D4FA8 != lbl_804D4FA4) {
+        fn_8016E910(lbl_804D4FA8, lbl_804D2FDC);
+    }
+    if (lbl_804D2FE4 != lbl_804D2FE8) {
+        fn_8016E768(lbl_804D2FE8 / 8191.0f - 1.0f, 1);
+    }
+    if (lbl_804D2FE0 != lbl_804D2FD8) {
+        lbl_804D2FD8 = lbl_804D2FE0;
+        for (i = 0, off = 0; i < 0x100; i++, off += sizeof(SoundSlot)) {
+            SoundSlot* slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+            if (slot->kind == 1) {
+                if (slot->music == 0) {
+                    sndRemoveEmitter(&slot->emitter);
+                    slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                    fn_80175030(slot->def, slot->pos, slot->onStop, slot->stopArg, i);
+                } else {
+                    sndFXKeyOff(slot->voice);
+                    slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                    fn_80175030(slot->def, 0, slot->onStop, slot->stopArg, i);
+                }
+                ((SoundSlot*)((char*)lbl_804D4FBC + off))->kind = 1;
+            }
+        }
+    }
+    if (lbl_804D4F74 != 0 || lbl_804D4F78 != 0) {
+        n2d = 0;
+        n3d = 0;
+        for (i = 0; i < 0x100; i++) {
+            if (lbl_804D4FBC[i].kind == 1) {
+                if (lbl_804D4FBC[i].music == 0) {
+                    n3d++;
+                } else {
+                    n2d++;
+                }
+            }
+        }
+        ScreenPrintf("Now Playing (%d 2d, %d 3d):\n", n2d, n3d);
+        col = 0;
+        for (i = 0; i < 0x100; i++) {
+            SoundSlot* slot = &lbl_804D4FBC[i];
+            if (slot->kind == 1) {
+                ScreenPrintf("  %s (%d)", lbl_804D4F3C[slot->def], slot->dist);
+                if ((col & 1) == 1) {
+                    ScreenPrintf("\n");
+                }
+                col++;
+            }
+        }
+        ScreenPrintf("\n");
+    }
+    if (lbl_804D4F78 != 0) {
+        ScreenPrintf("Paused:\n");
+        col = 0;
+        for (i = 0; i < 0x100; i++) {
+            SoundSlot* slot = &lbl_804D4FBC[i];
+            if (slot->kind == 2) {
+                ScreenPrintf("  %s", lbl_804D4F3C[slot->def]);
+                if ((col & 1) == 1) {
+                    ScreenPrintf("\n");
+                }
+                col++;
+            }
+        }
+        ScreenPrintf("\n");
+        ScreenPrintf("Out of Range:\n");
+        col = 0;
+        for (i = 0; i < 0x100; i++) {
+            SoundSlot* slot = &lbl_804D4FBC[i];
+            if (slot->kind == 3) {
+                ScreenPrintf("  %s", lbl_804D4F3C[slot->def]);
+                if ((col & 1) == 1) {
+                    ScreenPrintf("\n");
+                }
+                col++;
+            }
+        }
+        ScreenPrintf("\n");
+    }
+    fn_80171618(dt);
+    if (lbl_804D2FD0 != 0) {
+        lbl_804D4F88 -= dt;
+        if (lbl_804D4F88 < 0.0f) {
+            sndMasterVolume(0x7F, 0xFA, 1, 1);
+            sndVolume(0x7F, 0x20, 0xFD);
+            sndVolume(0x7F, 0x20, 0xFE);
+            lbl_804D2FD0 = 0;
+        }
+    }
+    fn_80173E20();
+    return 1;
+}
+
+// SoundPopGroup
+extern "C" void fn_801701B4(void) {
+    if (lbl_804D4F38 > 0) {
+        sndPopGroup();
+        lbl_804D4F94 -= lbl_804D4F98;
+        lbl_804D4F38--;
+    } else {
+        DebugPrintf("Tried to pop a group, but the sound stack is empty\n");
     }
 }
 
@@ -1164,7 +1312,6 @@ extern "C" void fn_80175000(int size) { MemAlloc(size, "Msx.cpp", 0x413); }
 // Functions not drafted yet (symbol names are still the placeholders):
 // TODO (not drafted yet, 0x2C bytes at 0x8016E578): fn_8016E578
 // TODO (not drafted yet, 0x134 bytes at 0x8016E5A4): fn_8016E5A4
-// TODO (not drafted yet, 0x864 bytes at 0x8016F950): fn_8016F950
 // TODO (not drafted yet, 0x4EC bytes at 0x80170348): fn_80170348
 // TODO (not drafted yet, 0x114 bytes at 0x80170B14): fn_80170B14
 // TODO (not drafted yet, 0x180 bytes at 0x80170F64): fn_80170F64
@@ -1181,17 +1328,6 @@ extern "C" void fn_80175000(int size) { MemAlloc(size, "Msx.cpp", 0x413); }
 // TODO (not drafted yet, 0x294 bytes at 0x801740EC): fn_801740EC
 extern float lbl_80488910[2][SND_AUX_BLOCKSIZE];   // reverb work buffers (left, right)
 
-
-// SoundPopGroup
-extern "C" void fn_801701B4(void) {
-    if (lbl_804D4F38 > 0) {
-        sndPopGroup();
-        lbl_804D4F94 -= lbl_804D4F98;
-        lbl_804D4F38--;
-    } else {
-        DebugPrintf("Tried to pop a group, but the sound stack is empty\n");
-    }
-}
 
 extern "C" int fn_80170C28(void) { return 1; }
 
