@@ -951,6 +951,8 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   edit: `#include <cstring>` (MSL) instead of <dolphin.h>, which the Runtime include paths cannot reach.
 - dolphin/os/__start.c (dolsdk2004, unchanged) added: .init 0x800051EC-0x800054EC + .sbss Debug_BBA; __check_pad3,
   __set/__get_debug_bba, __start, __init_registers, __init_data 6/6.
+- TRK targsupp.s (TP assembly, already in src/ but unbuilt; the original is a .s file) added: .text 0x802E8DC0-0x802E8DE0,
+  TRKAccessFile/OpenFile/CloseFile/PositionFile 4/4 (the 8 bytes before are its `.balign 16` padding).
 
 ## 6. Archive
 
