@@ -39,6 +39,7 @@ static void fn_8031E1EC(int exi, int tc);
 
 // EXIImm for channel 2.
 static int fn_8031DE10(void* buf, s32 len, u32 type, EXICallback callback) {
+    s32 chan = CHAN;
     BOOL enabled;
     u32 data;
     int i;
@@ -52,7 +53,7 @@ static int fn_8031DE10(void* buf, s32 len, u32 type, EXICallback callback) {
     Ecb->tcCallback = callback;
     if (Ecb->tcCallback) {
         fn_8031E1EC(0, 1);
-        __OSUnmaskInterrupts(0x200000U >> (CHAN * 3));
+        __OSUnmaskInterrupts(0x200000U >> (chan * 3));
     }
 
     Ecb->state |= STATE_IMM;
@@ -71,29 +72,35 @@ static int fn_8031DE10(void* buf, s32 len, u32 type, EXICallback callback) {
     return 1;
 }
 
-// EXISync for channel 2 (CompleteTransfer inlined).
-static void fn_8031E054(void) {
-    BOOL enabled;
+// EXIBios's CompleteTransfer (retail folds the channel into the absolute data-register address).
+static inline void CompleteTransfer(s32 chan) {
     u8* buf;
     u32 data;
     int i;
     int len;
 
+    if (Ecb->state & STATE_BUSY) {
+        if (Ecb->state & STATE_IMM) {
+            if ((len = Ecb->immLen) != 0) {
+                buf = Ecb->immBuf;
+                data = __EXIRegs[(chan * 5) + 4];
+                for (i = 0; i < len; i++) {
+                    *buf++ = data >> ((3 - i) * 8);
+                }
+            }
+        }
+        Ecb->state &= ~STATE_BUSY;
+    }
+}
+
+// EXISync for channel 2.
+static void fn_8031E054(void) {
+    BOOL enabled;
+
     while (Ecb->state & STATE_SELECTED) {
         if (!(REG(3) & 1)) {
             enabled = OSDisableInterrupts();
-            if (Ecb->state & STATE_BUSY) {
-                if (Ecb->state & STATE_IMM) {
-                    if ((len = Ecb->immLen) != 0) {
-                        buf = Ecb->immBuf;
-                        data = REG(4);
-                        for (i = 0; i < len; i++) {
-                            *buf++ = data >> ((3 - i) * 8);
-                        }
-                    }
-                }
-                Ecb->state &= ~STATE_BUSY;
-            }
+            CompleteTransfer(CHAN);
             OSRestoreInterrupts(enabled);
             return;
         }
@@ -181,7 +188,7 @@ static void fn_8031E3D0(void) {
 static void fn_8031E410(void) {
     memset(&Ecb2, 0, sizeof(Exi2Control));
     REG(0) = 0;
-    __PIRegs[0x43C / 4] = 0;
+    __SIRegs[15] = 0;
 }
 
 static void fn_8031E450(s32 chan, OSContext* context) {
@@ -194,8 +201,8 @@ static void fn_8031E450(s32 chan, OSContext* context) {
 void EXI2_Init(volatile unsigned char** inputPendingPtrRef, EXICallback monitorCallback) {
     BOOL enabled;
     u32 cmd;
-    u32 mode = 0x01000003;
-    u32 zero = 0;
+    u32 mode;
+    u32 zero;
     int ok;
 
     *inputPendingPtrRef = InputPendingPtr;
@@ -203,6 +210,8 @@ void EXI2_Init(volatile unsigned char** inputPendingPtrRef, EXICallback monitorC
     MonitorCallback = monitorCallback;
     OSRestoreInterrupts(enabled);
     fn_8031E410();
+    zero = 0;
+    mode = 0x01000003;
     ok = 0;
     while (!ok) {
         ok = fn_8031E298(5);
