@@ -599,7 +599,7 @@ config.libs = [
         "cflags": cflags_rt,
         "progress_category": "sdk",
         "objects": [
-            Object(NonMatching, "dolphin/odemuexi2/DebuggerDriver.c"),
+            Object(Matching, "dolphin/odemuexi2/DebuggerDriver.c"),
         ],
     },
     # VMBase.c: page-table half of the ARAM virtual memory (game/VM.c is its caller). User-approved pairing

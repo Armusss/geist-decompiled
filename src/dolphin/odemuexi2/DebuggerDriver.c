@@ -127,16 +127,20 @@ static BOOL DBGWrite(u32 count, void* buffer, s32 param3) {
     return IS_FALSE(total);
 }
 
+// One result per step instead of the running total of the other routines: DBWrite's frame has an unused 4-byte slot
+// on each side of this function's command word, the slots of the (constant) sync and deselect results.
 static BOOL DBGWriteMailbox(u32 p1) {
-    BOOL total = FALSE;
+    BOOL writeFailed;
+    BOOL syncFailed;
     u32 v;
+    BOOL deselectFailed;
 
     DBGEXISelect(4);
     v = (p1 & 0x1FFFFFFF) | 0xC0000000;
-    total |= IS_FALSE(DBGEXIImm(&v, 4, 1));
-    total |= IS_FALSE(DBGEXISync());
-    total |= IS_FALSE(DBGEXIDeselect());
-    return IS_FALSE(total);
+    writeFailed = IS_FALSE(DBGEXIImm(&v, 4, 1));
+    syncFailed = IS_FALSE(DBGEXISync());
+    deselectFailed = IS_FALSE(DBGEXIDeselect());
+    return !(writeFailed | syncFailed | deselectFailed);
 }
 
 static BOOL DBGReadStatus(u32* p1) {
@@ -186,14 +190,23 @@ void DBInitInterrupts(void) {
     __OSUnmaskInterrupts(0x40);
 }
 
-// Inlined into DBQueryData: retail calls DBGReadStatus/DBGReadMailbox out of line there (one inline level
-// deeper) while DBWrite gets DBGReadStatus inlined.
+// CheckMailBox and these two forwarders are inlined into DBQueryData. Retail calls DBGReadStatus/DBGReadMailbox out
+// of line there while DBWrite gets DBGReadStatus inlined: the compiler stops inlining at the third level, so there
+// are two inlined levels above those calls (with either forwarder missing, its callee is inlined too).
+static BOOL DBGGetStatus(u32* p1) {
+    return DBGReadStatus(p1);
+}
+
+static BOOL DBGGetMailbox(u32* p1) {
+    return DBGReadMailbox(p1);
+}
+
 static void CheckMailBox(void) {
     u32 v;
 
-    DBGReadStatus(&v);
+    DBGGetStatus(&v);
     if (v & 1) {
-        DBGReadMailbox(&v);
+        DBGGetMailbox(&v);
         v &= 0x1FFFFFFF;
         if ((v & 0x1F000000) == 0x1F000000) {
             SendMailData = v;
