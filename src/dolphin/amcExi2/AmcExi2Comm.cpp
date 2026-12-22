@@ -33,10 +33,10 @@ void DebugPrintf(const char* fmt, ...);
 
 static Exi2Control Ecb2;
 static Exi2Control* Ecb = &Ecb2;
-static volatile u8 InputPending;
+static u8 InputPending;
 static int Selected;
 static EXICallback MonitorCallback;
-static volatile u8* InputPendingPtr = &InputPending;
+static u8* InputPendingPtr = &InputPending;
 
 // The helpers still have placeholder names, so they keep C linkage like the placeholders in the game units.
 extern "C" {
@@ -204,11 +204,29 @@ static void fn_8031E450(s32 chan, OSContext* context) {
     }
 }
 
+// Waits until the port is selected. Inlined helper in retail: EXI2_Init, EXI2_Poll, EXI2_ReadN and EXI2_WriteN (twice)
+// repeat the loop, and each expansion leaves its own unused 4-byte stack slot for the local `ok` (EXI2_ReadN also
+// copies the loop's result out of r3 into its own register).
+static inline int Exi2Select(void) {
+    int ok = 0;
+
+    while (!ok) {
+        ok = fn_8031E298(5);
+    }
+    return ok;
+}
+
+// Sends a 2-byte command word. Inlined helper in retail: the block repeats in the same four functions, and
+// EXI2_WriteN's two commands use two separate stack slots (the parameter copies), below all of the caller's locals.
+static inline void Exi2Command(u32 cmd) {
+    fn_8031DE10(&cmd, 2, 1, 0);
+    fn_8031E054();
+}
+
 void EXI2_Init(volatile unsigned char** inputPendingPtrRef, EXICallback monitorCallback) {
     BOOL enabled;
-    u32 cmd;
-    u32 mode;
     u32 zero;
+    u32 mode;
     int ok;
 
     *inputPendingPtrRef = InputPendingPtr;
@@ -218,13 +236,8 @@ void EXI2_Init(volatile unsigned char** inputPendingPtrRef, EXICallback monitorC
     fn_8031E410();
     zero = 0;
     mode = 0x01000003;
-    ok = 0;
-    while (!ok) {
-        ok = fn_8031E298(5);
-    }
-    cmd = 0x80000000;
-    fn_8031DE10(&cmd, 2, 1, 0);
-    fn_8031E054();
+    ok = Exi2Select();
+    Exi2Command(0x80000000);
     fn_8031DE10(&mode, 4, 1, 0);
     fn_8031E054();
     fn_8031DE10(&zero, 4, 1, 0);
@@ -240,26 +253,22 @@ void EXI2_EnableInterrupts(void) {
 // Selects the port once and sends the read command (repeated identically in EXI2_Poll and EXI2_ReadN).
 static inline int Exi2Open(void) {
     int ok;
-    u32 cmd;
     u32 status;
 
     if (Selected) {
-        return 1;
+        ok = 1;
+    } else {
+        ok = Exi2Select();
+        if (!ok) {
+            DebugPrintf("Can't select EXI2 port!\n");
+            ok = 0;
+        } else {
+            Selected = 1;
+            Exi2Command(0);
+            fn_8031DE10(&status, 2, 0, 0);
+            fn_8031E054();
+        }
     }
-    ok = 0;
-    while (!ok) {
-        ok = fn_8031E298(5);
-    }
-    if (!ok) {
-        DebugPrintf("Can't select EXI2 port!\n");
-        return 0;
-    }
-    Selected = 1;
-    cmd = 0;
-    fn_8031DE10(&cmd, 2, 1, 0);
-    fn_8031E054();
-    fn_8031DE10(&status, 2, 0, 0);
-    fn_8031E054();
     return ok;
 }
 
@@ -273,33 +282,40 @@ int EXI2_Poll(void) {
         fn_8031DE10(&n, 4, 0, 0);
         fn_8031E054();
         if (*InputPendingPtr == 0) {
+            __PIRegs[0] &= 0x1000;
             *InputPendingPtr = 1;
-            __PIRegs[0] = __PIRegs[0] & 0x1000;
         }
     }
     return n;
 }
 
 AmcExiError EXI2_ReadN(void* bytes, unsigned long length) {
-    u32 data;
-    u32 rem;
-    int extra;
-    u32 i;
-    u32 w;
-    int n;
+    u8* buf = (u8*)bytes;
     int k;
+    int n;
+    u32 words;
+    u32 word;
+    u32 lastBytes;
+    int rest;
+    int i;
+    u32 data;
 
     if (!Exi2Open()) {
         return AMC_EXI_UNSELECTED;
     }
-    rem = length & 3;
-    extra = rem ? 1 : 0;
-    for (i = 0, w = 0; i < length; i += 4, w++) {
-        fn_8031DE10(&data, (w < (length >> 2) + extra - 1) ? 4 : ((rem + (length & 1)) == 2 ? 2 : 4), 0, 0);
+    words = (length >> 2) + ((length & 3) ? 1 : 0);
+    lastBytes = (length & 3) + (length & 1);
+    rest = (int)length % 4;
+    for (i = 0, word = 0; i < length; word++, i += 4) {
+        fn_8031DE10(&data, (word < words - 1) ? 4 : (lastBytes == 2 ? 2 : 4), 0, 0);
         fn_8031E054();
-        n = (length - i >= 4) ? 4 : (int)(length % 4);
+        if (length - i >= 4) {
+            n = 4;
+        } else {
+            n = rest;
+        }
         for (k = 0; k < n; k++) {
-            ((u8*)bytes)[i + k] = data >> ((3 - k) * 8);
+            buf[i + k] = data >> ((3 - k) * 8);
         }
     }
     fn_8031E318();
@@ -309,41 +325,31 @@ AmcExiError EXI2_ReadN(void* bytes, unsigned long length) {
 }
 
 AmcExiError EXI2_WriteN(const void* bytes, unsigned long length) {
-    u32 cmd;
+    u32 len = length;
     u32 status;
-    u32 words;
     u32 i;
     int ok;
+    u32* buf = (u32*)bytes;
+    u32 words;
 
-    ok = 0;
-    while (!ok) {
-        ok = fn_8031E298(5);
-    }
+    ok = Exi2Select();
     if (!ok) {
         return AMC_EXI_UNSELECTED;
     }
-    cmd = 0x80000000;
-    fn_8031DE10(&cmd, 2, 1, 0);
+    Exi2Command(0x80000000);
+    fn_8031DE10(&len, 4, 1, 0);
     fn_8031E054();
-    fn_8031DE10(&length, 4, 1, 0);
-    fn_8031E054();
-    words = (length >> 2) + ((length & 3) ? 1 : 0);
+    words = (len >> 2) + ((len & 3) ? 1 : 0);
     for (i = 0; i < words; i++) {
-        fn_8031DE10((void*)bytes, (i < words - 1) ? 4 : (((length & 3) + (length & 1)) == 2 ? 2 : 4), 1, 0);
-        ((u8*)bytes) += 4;
+        fn_8031DE10(buf++, (i < words - 1) ? 4 : (((len & 3) + (len & 1)) == 2 ? 2 : 4), 1, 0);
         fn_8031E054();
     }
     fn_8031E318();
-    ok = 0;
-    while (!ok) {
-        ok = fn_8031E298(5);
-    }
+    ok = Exi2Select();
     if (!ok) {
         return AMC_EXI_UNSELECTED;
     }
-    cmd = 0x10000;
-    fn_8031DE10(&cmd, 2, 1, 0);
-    fn_8031E054();
+    Exi2Command(0x10000);
     fn_8031DE10(&status, 2, 0, 0);
     fn_8031E054();
     do {
