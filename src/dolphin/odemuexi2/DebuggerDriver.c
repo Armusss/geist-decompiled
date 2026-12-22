@@ -127,12 +127,17 @@ static BOOL DBGWrite(u32 count, void* buffer, s32 param3) {
     return IS_FALSE(total);
 }
 
+// The bytes do not settle this function's exact source: DBWrite's frame has an unused 4-byte slot on each side of the
+// command word, so two more locals were declared around it. The form (`cmd` and `base`) is the one the zeldaret/tp
+// decompilation uses for the same function; other forms match too.
 static BOOL DBGWriteMailbox(u32 p1) {
-    BOOL total = FALSE;
+    u32 cmd = 0xC0000000;
     u32 v;
+    u32 base = p1;
+    BOOL total = FALSE;
 
     DBGEXISelect(4);
-    v = (p1 & 0x1FFFFFFF) | 0xC0000000;
+    v = (base & 0x1FFFFFFF) | cmd;
     total |= IS_FALSE(DBGEXIImm(&v, 4, 1));
     total |= IS_FALSE(DBGEXISync());
     total |= IS_FALSE(DBGEXIDeselect());
@@ -186,14 +191,23 @@ void DBInitInterrupts(void) {
     __OSUnmaskInterrupts(0x40);
 }
 
-// Inlined into DBQueryData: retail calls DBGReadStatus/DBGReadMailbox out of line there (one inline level
-// deeper) while DBWrite gets DBGReadStatus inlined.
+// CheckMailBox and these two forwarders are inlined into DBQueryData. Retail calls DBGReadStatus/DBGReadMailbox out
+// of line there while DBWrite gets DBGReadStatus inlined: the compiler stops inlining at the third level, so there
+// are two inlined levels above those calls (with either forwarder missing, its callee is inlined too).
+static BOOL DBGGetStatus(u32* p1) {
+    return DBGReadStatus(p1);
+}
+
+static BOOL DBGGetMailbox(u32* p1) {
+    return DBGReadMailbox(p1);
+}
+
 static void CheckMailBox(void) {
     u32 v;
 
-    DBGReadStatus(&v);
+    DBGGetStatus(&v);
     if (v & 1) {
-        DBGReadMailbox(&v);
+        DBGGetMailbox(&v);
         v &= 0x1FFFFFFF;
         if ((v & 0x1F000000) == 0x1F000000) {
             SendMailData = v;

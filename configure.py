@@ -577,12 +577,20 @@ config.libs = [
             Object(Matching, "dolphin/si/SISamplingRate.c"),
         ],
     ),
-    DolphinLib(
-        "amcExi2",
-        [
-            Object(NonMatching, "dolphin/amcExi2/AmcExi2Comm.cpp"),
+    # amcExi2: GC/1.2.5, user-approved for this library only (2026-12-22). Same source and SDK flags: GC/1.2.5 17/17,
+    # GC/1.2.5n 14/17 (every leftover difference is epilogue instruction order), GC/1.3.2 2/17. GC/1.0 and 1.1 also
+    # give 17/17. The SDK units tested the same way do as well or better with 1.2.5n, so this library was probably
+    # built separately.
+    {
+        "lib": "amcExi2",
+        "mw_version": "GC/1.2.5",
+        "cflags": cflags_dolphin,
+        "progress_category": "sdk",
+        "objects": [
+            Object(Matching, "dolphin/amcExi2/AmcExi2.c"),
+            Object(Matching, "dolphin/amcExi2/AmcExi2Comm.cpp"),
         ],
-    ),
+    },
     DolphinLib(
         "odenotstub",
         [
@@ -599,7 +607,7 @@ config.libs = [
         "cflags": cflags_rt,
         "progress_category": "sdk",
         "objects": [
-            Object(NonMatching, "dolphin/odemuexi2/DebuggerDriver.c"),
+            Object(Matching, "dolphin/odemuexi2/DebuggerDriver.c"),
         ],
     },
     # VMBase.c: page-table half of the ARAM virtual memory (game/VM.c is its caller). User-approved pairing
