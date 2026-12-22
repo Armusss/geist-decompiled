@@ -46,10 +46,9 @@ ninja            # rebuilds main.dol and checks it against config/GITE01/build.s
 A good build ends with `build/GITE01/main.dol: OK`.
 
 ## State
-- **Libraries:** All 203 units build from C and match: Dolphin SDK 77/77, MusyX 26/26, zlib 12/12,
-  Runtime 8/8, MSL C 52/52, MetroTRK 28/28. Not counted in those files: 109 library functions (~18 KB) that
-  are not assigned to a file yet and still build from assembly: the SDK thread scheduler (OSThread), startup
-  code (`__start`, `memset`/`memcpy`), and debugger-link code (EXI2, DB/Hu stubs).
+- **Libraries:** done. All 216 files build from source and match (Dolphin SDK 86, MSL_C 53, MetroTRK 30, MusyX 26, zlib 12, Runtime 9).
+  Every library function is assigned to a file. Code that was assembly originally (exception vectors, cache and
+  context-switch routines) is kept as assembly.
 - **Game code** (CodeWarrior GC/1.3.2, C++) is split into 342 provisional units; file boundaries are corrected
   as files get matched. 170 are fully matched, each verified byte-identical in the linked DOL, and 171 more are
   partly matched (orange on the progress map): they have C source and some of their functions already compile
