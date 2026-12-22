@@ -100,11 +100,11 @@ void* fn_800EB21C(int id);
 int fn_800F94C8(int a);
 int fn_800C64E4(void);
 
-void* fn_803407D8(u32 page);
-int fn_80340604(void);
-int fn_8034062C(void* slot);
-int fn_80340654(void* slot);
-void fn_8034070C(void* slot, int arg);
+void* VMGetPageEA(u32 page);
+int VMIsMapped(void);
+int VMIsReferenced(void* slot);
+int VMIsChanged(void* slot);
+void VMSetReferenced(void* slot, int arg);
 u32 fn_802872F4(void);
 
 // VM/stream-heap state shared with VM.c (.sdata/.sbss).
@@ -431,15 +431,15 @@ u32 VMAllocPage(void) {
 
     if (lbl_804D3790 == 0) {
         for (;;) {
-            void* e = fn_803407D8(lbl_804D5650);
+            void* e = VMGetPageEA(lbl_804D5650);
             int a;
             int c;
 
-            if (e == 0 || fn_80340604() == 0) {
+            if (e == 0 || VMIsMapped() == 0) {
                 break;
             }
-            a = fn_8034062C(e);
-            c = fn_80340654(e);
+            a = VMIsReferenced(e);
+            c = VMIsChanged(e);
             if (a == 0 && c == 0 && VMPageRef(lbl_804D5650) == 0) {
                 result = lbl_804D5650;
                 goto done;
@@ -458,7 +458,7 @@ u32 VMAllocPage(void) {
                 }
             }
             if (a != 0) {
-                fn_8034070C(e, 0);
+                VMSetReferenced(e, 0);
             }
             if (start == lbl_804D5650) {
                 if (candA >= 0) {

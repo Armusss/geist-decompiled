@@ -12,12 +12,12 @@ extern "C" {
 void* MemAlloc(int size, const char* file, int line);
 
 // The VM page tables (0x803405xx-0x803408xx) and the ARAM slot helpers next to this file.
-void* fn_803407D8(u32 page);
-int fn_80340654(void* slot);
-void fn_80340578(void* slot, u32 page);
-void* fn_803407AC(void* slot);
-void fn_8034067C(void* slot, int arg);
-void fn_80340B6C(void (*cb)(u32));
+void* VMGetPageEA(u32 page);
+int VMIsChanged(void* slot);
+void VMUnmapPage(void* slot, u32 page);
+void* VMGetPhysAddr(void* slot);
+void VMSetChanged(void* slot, int arg);
+void VMWriteBackChanged(void (*cb)(u32));
 void fn_8028750C(void* slot);
 u32 fn_8028757C(void* slot);
 u32 __ARGetInterruptStatus(void);
@@ -107,12 +107,12 @@ void VMAllocPages(void* addr, u32 size) {
             lbl_804D5690[i] = 1;
             dirty = 0;
             page = VMPageAddr(i);
-            slot = fn_803407D8(i);
+            slot = VMGetPageEA(i);
             while (ARGetDMAStatus()) {
             }
             intr = __ARGetInterruptStatus();
             if (slot) {
-                if (fn_80340654(slot)) {
+                if (VMIsChanged(slot)) {
                     fn_8028750C(slot);
                     dirty = 1;
                     DCFlushRange(page, 0x1000);
@@ -122,7 +122,7 @@ void VMAllocPages(void* addr, u32 size) {
                 } else {
                     DCInvalidateRange(page, 0x1000);
                 }
-                fn_80340578(slot, i);
+                VMUnmapPage(slot, i);
             }
             if ((int)intr == 0) {
                 __ARClearInterrupt();
@@ -171,12 +171,12 @@ extern "C" int fn_80286EAC(void) {
         if (*(s16*)((u8*)lbl_804D5690 + off) != 0) {
             continue;
         }
-        slot = fn_803407D8(sNext++);
+        slot = VMGetPageEA(sNext++);
         if (sNext >= lbl_804D5664) {
             sNext = 0;
         }
-        if (slot && fn_80340654(slot)) {
-            page = fn_803407AC(slot);
+        if (slot && VMIsChanged(slot)) {
+            page = VMGetPhysAddr(slot);
             level = OSDisableInterrupts();
             while (ARGetDMAStatus()) {
             }
@@ -190,7 +190,7 @@ extern "C" int fn_80286EAC(void) {
             }
             OSRestoreInterrupts(level);
             fn_8028750C(slot);
-            fn_8034067C(slot, 0);
+            VMSetChanged(slot, 0);
             OSEnableInterrupts();
             return 1;
         }
@@ -199,4 +199,4 @@ extern "C" int fn_80286EAC(void) {
     return 0;
 }
 
-void ARAMLevelLoaded(void) { fn_80340B6C(AramWritePageFromDmaBuffer); }
+void ARAMLevelLoaded(void) { VMWriteBackChanged(AramWritePageFromDmaBuffer); }

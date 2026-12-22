@@ -2502,7 +2502,7 @@ dolphin/si/SISamplingRate.c:
 	.data       start:0x803CAA00 end:0x803CAA94
 	.sbss       start:0x804D5C60 end:0x804D5C64
 
-dolphin/amcExi2/AmcExi2Comm.c:
+dolphin/amcExi2/AmcExi2Comm.cpp:
 	.text       start:0x8031DE10 end:0x8031EAF4
 	.data       start:0x803CAA94 end:0x803CAAB8
 	.bss        start:0x804AA1A8 end:0x804AA1C0
@@ -2641,3 +2641,15 @@ musyx/runtime/CheapReverb/creverb.c:
 	.text       start:0x8033F190 end:0x8033F990
 	.data       start:0x803CFEC0 end:0x803CFED0
 	.sdata2     start:0x804DBA90 end:0x804DBAD0
+
+dolphin/odenotstub/odenotstub.c:
+	.text       start:0x8033F990 end:0x8033F998
+
+dolphin/odemuexi2/DebuggerDriver.c:
+	.text       start:0x8033F998 end:0x80340418
+	.sdata      start:0x804D3FC8 end:0x804D3FC9
+	.sbss       start:0x804D5E48 end:0x804D5E60
+
+game/VMBase.c:
+	.text       start:0x80340418 end:0x803411FC
+	.sbss       start:0x804D5E60 end:0x804D5E7C

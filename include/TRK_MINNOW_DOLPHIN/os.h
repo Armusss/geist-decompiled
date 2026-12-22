@@ -25,6 +25,12 @@ typedef struct OSContext {
 typedef s16 __OSInterrupt;
 typedef void (*__OSInterruptHandler)(__OSInterrupt interrupt, OSContext* context);
 typedef void (*EXICallback)(s32 chan, OSContext* context);
+typedef u32 OSInterruptMask;
+OSInterruptMask __OSMaskInterrupts(OSInterruptMask mask);
+OSInterruptMask __OSUnmaskInterrupts(OSInterruptMask mask);
+__OSInterruptHandler __OSSetInterruptHandler(__OSInterrupt interrupt, __OSInterruptHandler handler);
+volatile u32 __PIRegs[12] : 0xCC003000;
+volatile u32 __EXIRegs[0x40] : 0xCC006800;
 BOOL OSDisableInterrupts(void);
 BOOL OSRestoreInterrupts(BOOL level);
 s32 OSEnableScheduler(void);
