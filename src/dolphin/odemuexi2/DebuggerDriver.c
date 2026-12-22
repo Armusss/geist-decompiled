@@ -127,20 +127,21 @@ static BOOL DBGWrite(u32 count, void* buffer, s32 param3) {
     return IS_FALSE(total);
 }
 
-// One result per step instead of the running total of the other routines: DBWrite's frame has an unused 4-byte slot
-// on each side of this function's command word, the slots of the (constant) sync and deselect results.
+// The bytes do not settle this function's exact source: DBWrite's frame has an unused 4-byte slot on each side of the
+// command word, so two more locals were declared around it. The form (`cmd` and `base`) is the one the zeldaret/tp
+// decompilation uses for the same function; other forms match too.
 static BOOL DBGWriteMailbox(u32 p1) {
-    BOOL writeFailed;
-    BOOL syncFailed;
+    u32 cmd = 0xC0000000;
     u32 v;
-    BOOL deselectFailed;
+    u32 base = p1;
+    BOOL total = FALSE;
 
     DBGEXISelect(4);
-    v = (p1 & 0x1FFFFFFF) | 0xC0000000;
-    writeFailed = IS_FALSE(DBGEXIImm(&v, 4, 1));
-    syncFailed = IS_FALSE(DBGEXISync());
-    deselectFailed = IS_FALSE(DBGEXIDeselect());
-    return !(writeFailed | syncFailed | deselectFailed);
+    v = (base & 0x1FFFFFFF) | cmd;
+    total |= IS_FALSE(DBGEXIImm(&v, 4, 1));
+    total |= IS_FALSE(DBGEXISync());
+    total |= IS_FALSE(DBGEXIDeselect());
+    return IS_FALSE(total);
 }
 
 static BOOL DBGReadStatus(u32* p1) {
