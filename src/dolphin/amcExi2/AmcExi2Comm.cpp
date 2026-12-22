@@ -38,6 +38,9 @@ static int Selected;
 static EXICallback MonitorCallback;
 static volatile u8* InputPendingPtr = &InputPending;
 
+// The helpers still have placeholder names, so they keep C linkage like the placeholders in the game units.
+extern "C" {
+
 static void fn_8031E1EC(int exi, int tc);
 
 // EXIImm for channel 2.
@@ -354,3 +357,5 @@ AmcExiError EXI2_WriteN(const void* bytes, unsigned long length) {
 void EXI2_Reserve(void) {}
 
 void EXI2_Unreserve(void) {}
+
+}  // extern "C"
