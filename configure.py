@@ -602,8 +602,10 @@ config.libs = [
             Object(NonMatching, "dolphin/odemuexi2/DebuggerDriver.c"),
         ],
     },
-    # VMBase.c: page-table half of the ARAM virtual memory (game/VM.c is its caller). Retail uses the GC/1.3.2
-    # prologue order (stwu first; GC/1.2.5n emits mflr/stw first), so it is built with GC/1.3.2 and the SDK flags (savegpr/restgpr for 5 saved registers: no -use_lmw_stmw).
+    # VMBase.c: page-table half of the ARAM virtual memory (game/VM.c is its caller). User-approved pairing
+    # (2026-12-22) of the game's compiler with the SDK flags. Tested on the finished source: GC/1.3.2 + SDK flags
+    # 31/31, GC/1.2.5n + SDK flags 11/31 (retail has the stwu-first prologue), GC/1.3.2 + game flags as C 30/31
+    # (VMWriteBackChanged saves its five registers with _savegpr, so no -use_lmw_stmw).
     {
         "lib": "vm",
         "mw_version": "GC/1.3.2",
