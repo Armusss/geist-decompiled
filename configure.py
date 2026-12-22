@@ -586,7 +586,7 @@ config.libs = [
     DolphinLib(
         "odenotstub",
         [
-            Object(NonMatching, "dolphin/odenotstub/odenotstub.c"),
+            Object(Matching, "dolphin/odenotstub/odenotstub.c"),
         ],
     ),
     # odemuexi2 (GC/1.2.5n like the SDK, Metrowerks runtime flags): retail saves registers with stmw (DBWrite,
