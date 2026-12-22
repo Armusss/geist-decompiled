@@ -1046,3 +1046,8 @@ zlib work). Search it by unit name, e.g. `grep -n u_8028A8D4 STATUS-archive.md`.
   25, Actor* param + cast 76).
 - u_800CF2E0: (superseded 2026-12-12 p16, see section 5) 16 of 17 drafted, 15/21 match.
 - Note: stuck.py with `timeout 300` left an orphaned 600 s permone running in parallel with mine (could not kill it).
+
+### 2026-12-22 opus-1 p31b notes (ds/opus-1)
+- auto_03_80340418_text -> game/VMBase.c (new unit "vm", GC/1.3.2 + cflags_dolphin: stwu-first prologue, _savegpr for 5 regs), 31/31, flipped Matching. File and function names are guesses (page-table half of the ARAM virtual memory called by game/VM.c). Callees-defined-after-callers = no inlining needed. Asm (no C form): tlbie/tlbsync, mfsr/mtsr/mfsdr1 (VMEnableHashTable, manual prologue with `li r3,0` between mflr and stw), VMSwitchSDR1 (fn_80340CF8/D10/D3C merged, 0x48; rfi blocks), the DSI/ISI vector stubs (OSExceptionVector shape; `entry` labels for the patched nop slots). icbi: inline asm helper (no CW intrinsic). VMInstallHandlers: inline helper VMHookVector (the block repeats for DSI/ISI), `u32 vecAddr` param folds constants. .sbss declared in reverse address order.
+- odenotstub flipped Matching (Hu_IsStub; linked.py only checks game units, object is on the link line).
+- DebuggerDriver.c DBWrite (17) / DBQueryData (80) still open: DBWrite frame 112 vs retail 120 (two extra 4-byte holes under the 2nd/3rd DBGReadStatus inline); DBQueryData: retail calls DBGReadStatus/DBGReadMailbox out of line, ours inlines them (tried explicit inline, flat body, scoped auto_inline off, inline_depth). Both in blocked.txt.

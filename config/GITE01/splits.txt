@@ -2649,3 +2649,7 @@ dolphin/odemuexi2/DebuggerDriver.c:
 	.text       start:0x8033F998 end:0x80340418
 	.sdata      start:0x804D3FC8 end:0x804D3FC9
 	.sbss       start:0x804D5E48 end:0x804D5E60
+
+game/VMBase.c:
+	.text       start:0x80340418 end:0x803411FC
+	.sbss       start:0x804D5E60 end:0x804D5E7C

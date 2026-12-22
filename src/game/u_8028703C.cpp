@@ -23,11 +23,11 @@ extern "C" int SendMsg(int to, int msg, void* data);
 extern "C" void PPCHalt(void);
 
 // Audio driver / ARAM manager (callees are still fn_ placeholders in symbols.txt).
-extern "C" void* fn_803407AC(void);
-extern "C" int fn_803407D8(void);
-extern "C" int fn_80340654(int stream);
-extern "C" void fn_80340578(int stream, int page);
-extern "C" void fn_803404E4(u32 addr, void* page, int pageIndex);
+extern "C" void* VMGetPhysAddr(void);
+extern "C" int VMGetPageEA(void);
+extern "C" int VMIsChanged(int stream);
+extern "C" void VMUnmapPage(int stream, int page);
+extern "C" void VMMapPage(u32 addr, void* page, int pageIndex);
 
 int VMAllocPageAny();
 
@@ -46,7 +46,7 @@ extern "C" void* OSGetArenaLo(void);
 extern "C" void OSSetArenaLo(u32 lo);
 
 // Audio driver registration helper (placeholder name) and its callback.
-extern "C" void fn_80340418(void (*callback)(u32 addr));
+extern "C" void VMInit(void (*callback)(u32 addr));
 void AramTransferPage(u32 addr);
 extern "C" void fn_80287E84(int msg, int* data);
 
@@ -67,7 +67,7 @@ static inline u32 AramTimerNow(void)
 // Writes the pending 4 KB transfer buffer into the ARAM page belonging to `page`.
 void AramWritePageFromDmaBuffer(u32 page)
 {
-    void* src = fn_803407AC();
+    void* src = VMGetPhysAddr();
     int intr;
     void* irq = __RAS_OSDisableInterrupts_begin();
     while (ARGetDMAStatus() != 0) {
@@ -93,7 +93,7 @@ void AramTransferPage(u32 addr)
     int copied = 0;
     int pageIndex = VMAllocPageAny();
     u8* page = lbl_804D565C + pageIndex * 0x1000;
-    int stream = fn_803407D8();
+    int stream = VMGetPageEA();
     void* irq = __RAS_OSDisableInterrupts_begin();
     u16 intr;
     while (ARGetDMAStatus() != 0) {
@@ -101,7 +101,7 @@ void AramTransferPage(u32 addr)
     intr = __ARGetInterruptStatus();
 
     if (stream != 0) {
-        if (fn_80340654(stream) != 0) {
+        if (VMIsChanged(stream) != 0) {
             fn_8028750C(stream);
             copied = 1;
             DCFlushRange(page, 0x1000);
@@ -109,7 +109,7 @@ void AramTransferPage(u32 addr)
             while (ARGetDMAStatus() != 0) {
             }
         }
-        fn_80340578(stream, pageIndex);
+        VMUnmapPage(stream, pageIndex);
     }
 
     if (AramPageIsResident(aligned) != 0) {
@@ -126,7 +126,7 @@ void AramTransferPage(u32 addr)
         __ARClearInterrupt();
     }
 
-    fn_803404E4(aligned, page, pageIndex);
+    VMMapPage(aligned, page, pageIndex);
     OSRestoreInterrupts(irq);
 
     if (lbl_804D5668 != 0) {
@@ -177,7 +177,7 @@ void AramInit(u32 size, u32 pageCount, u32 pageState)
         lbl_804D5660 = pageState;
         lbl_804D5658 = size;
         lbl_804D5664 = size >> 12;
-        fn_80340418(AramTransferPage);
+        VMInit(AramTransferPage);
         AramAllocPageBuffer();
         AramInitPageTable();
         lbl_804D565C = (u8*)OSGetArenaLo();
