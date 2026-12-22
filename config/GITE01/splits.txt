@@ -2502,7 +2502,7 @@ dolphin/si/SISamplingRate.c:
 	.data       start:0x803CAA00 end:0x803CAA94
 	.sbss       start:0x804D5C60 end:0x804D5C64
 
-dolphin/amcExi2/AmcExi2Comm.c:
+dolphin/amcExi2/AmcExi2Comm.cpp:
 	.text       start:0x8031DE10 end:0x8031EAF4
 	.data       start:0x803CAA94 end:0x803CAAB8
 	.bss        start:0x804AA1A8 end:0x804AA1C0

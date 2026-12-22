@@ -1,8 +1,10 @@
 // AMC DDH EXI2 communication layer (the real AmcExi2Comm used by MetroTRK's EXI2_DDH_GCN connection; the dolsdk
 // ships only stubs for it, src/dolphin/amcstubs). No reference source: written from the retail code. The file and
 // library names are guesses.
-#include <dolphin.h>
+#include <dolphin/os.h>
+#include <dolphin/exi.h>
 #include <dolphin/amc/AmcExi2Comm.h>
+#include <string.h>
 
 // Retail calls every small helper defined above its callers (EXI2_EnableInterrupts -> fn_8031E22C/fn_8031E3D0,
 // EXI2_Init -> fn_8031E410), which the SDK flags would auto-inline.
@@ -26,6 +28,7 @@ typedef struct Exi2Control {
     u8* immBuf;               // 0x14
 } Exi2Control;
 
+// The game's C++ DebugPrintf (DebugPrintf__FPCce in Cube): this unit is C++ for that reason.
 void DebugPrintf(const char* fmt, ...);
 
 static Exi2Control Ecb2;
@@ -65,7 +68,7 @@ static int fn_8031DE10(void* buf, s32 len, u32 type, EXICallback callback) {
         REG(4) = data;
     }
 
-    Ecb->immBuf = buf;
+    Ecb->immBuf = (u8*)buf;
     Ecb->immLen = (type != 1) ? len : 0;
     REG(3) = (type << 2) | 1 | ((len - 1) << 4);
     OSRestoreInterrupts(enabled);

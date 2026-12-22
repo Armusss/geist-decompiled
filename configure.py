@@ -580,7 +580,7 @@ config.libs = [
     DolphinLib(
         "amcExi2",
         [
-            Object(NonMatching, "dolphin/amcExi2/AmcExi2Comm.c"),
+            Object(NonMatching, "dolphin/amcExi2/AmcExi2Comm.cpp"),
         ],
     ),
     DolphinLib(
