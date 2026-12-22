@@ -50,10 +50,10 @@ A good build ends with `build/GITE01/main.dol: OK`.
   Runtime 8/8, MSL C 52/52, MetroTRK 28/28. Not counted in those files: 109 library functions (~18 KB) that
   are not assigned to a file yet and still build from assembly: the SDK thread scheduler (OSThread), startup
   code (`__start`, `memset`/`memcpy`), and debugger-link code (EXI2, DB/Hu stubs).
-- **Game code** (CodeWarrior GC/1.3.2, C++) is split into 341 provisional units; file boundaries are corrected
-  as files get matched. 169 are fully matched, each verified byte-identical in the linked DOL, and 171 more are
+- **Game code** (CodeWarrior GC/1.3.2, C++) is split into 342 provisional units; file boundaries are corrected
+  as files get matched. 170 are fully matched, each verified byte-identical in the linked DOL, and 171 more are
   partly matched (orange on the progress map): they have C source and some of their functions already compile
-  to the original bytes. Across the game code, 5,176 of 7,123 functions match. STATUS.md has the per-unit queue.
+  to the original bytes. Across the game code, 5,207 of 7,123 functions match. STATUS.md has the per-unit queue.
 - There's no symbol map on the disc, so names are descriptive guesses except for SDK/runtime functions that
   were recognised by signature. Placeholders are `fn_`/`lbl_` followed by the address.
 - `loader.rel` is left out: its imports from main.dol use ELF-style section indices with absolute addresses,
