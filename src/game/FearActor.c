@@ -9516,7 +9516,7 @@ struct PlayerHitArgs {
     Actor* mFrame;    // 0x08
 };
 void Vec3Copy(Vec3* d, const Vec3* s);
-int ModelBoneHitBox(int box, int m, int v, int bone);
+int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 
 // 0x80060E94: whether the box hits one of the weapon bones
 extern "C" int fn_80060E94(PlayerHitArgs* args)
@@ -9539,7 +9539,7 @@ extern "C" int fn_80060E94(PlayerHitArgs* args)
         fn_8016D864(&box, args->mBounds);
         for (i = 0; i < p->mBoneCount120; i++) {
             Vec3Copy(&v, &p->mBoneOffsets[i]);
-            if (ModelBoneHitBox((int)&box, (int)&m, (int)&v, (int)&bones[i])) {
+            if (ModelBoneHitBox((Box*)&box, (Mtx34*)&m, (Box*)&v, (Mtx34*)&bones[i])) {
                 return 1;
             }
         }

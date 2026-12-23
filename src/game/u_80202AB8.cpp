@@ -90,7 +90,8 @@ struct Actor {
 };
 
 void ActorGetMatrix(Mtx34* out, Actor* actor);
-int ModelBoneHitBox(int a, int b, int c, int d);
+struct Box;
+int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 int ModelBoneHitNearest(int a, int b, int handle, int asset, int* out, Vec3* v0, Vec3* v1,
                         unsigned int* flags);
 int ModelAnimate(int handle, char* name, int flag);
@@ -809,8 +810,8 @@ u32 HostActorHitTest(int* data)
                     fn_8016D864(hitTarget, target->unk40);
                     ActorGetMatrix(&mtxSelf, actor);
                     ActorGetMatrix(&mtxTarget, target);
-                    if (ModelBoneHitBox((int)hitSelf, (int)&mtxSelf, (int)hitTarget,
-                                        (int)&mtxTarget) != 0)
+                    if (ModelBoneHitBox((Box*)hitSelf, (Mtx34*)&mtxSelf, (Box*)hitTarget,
+                                        (Mtx34*)&mtxTarget) != 0)
                         fn_80204A6C(actor, target->unk38);
                 }
             }

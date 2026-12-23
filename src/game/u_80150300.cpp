@@ -203,7 +203,8 @@ void MtxSetEuler(Mtx34* m, Vec3* rot);                  // 0x8009FAC0
 void PlacementToMatrix(Mtx34* m, PlaceF* p);            // 0x8009EF04
 void EulerNormalize(Vec3* in, Vec3* out);               // 0x8016D55C
 void Vec3Set(Vec3* v, float x, float y, float z);       // 0x8016D67C
-int ModelBoneHitSphere(int a, int b, int c, int d, int e, int f); // 0x8001877C
+struct Box;
+int ModelBoneHitSphere(Vec3* from, Vec3* to, Box* box, Mtx34* mtx, Vec3* pos, Vec3* normal); // 0x8001877C
 int HasCondition(void* conditions, int which);          // 0x800A7AC4
 void* VAlloc(int size);                                 // 0x8009DA68
 void VFree(void* p);                                    // 0x8009DA3C
@@ -1418,7 +1419,7 @@ static inline float HostGroundHeight(Actor* a) {
         SendMsg(*id, 0x400, &info);
         ActorGetMatrix(&m, info.actor);
         fn_8016D864(box, info.actor->i40);
-        if (ModelBoneHitSphere((int)&seg[0], (int)&seg[1], (int)box, (int)&m, (int)&hit, (int)&normal)) {
+        if (ModelBoneHitSphere((Vec3*)&seg[0], (Vec3*)&seg[1], (Box*)box, (Mtx34*)&m, (Vec3*)&hit, (Vec3*)&normal)) {
             return hit.z;
         }
         id++;

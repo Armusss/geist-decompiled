@@ -776,11 +776,11 @@ int ModelBoneHitCapsule(int model, int a, float b, int c) {
     return result;
 }
 
-int ModelBoneHitBox(int a, int b, int c, int d) {
+int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB) {
     int result;
 
     fn_80008E34(9);
-    result = fn_80032FD4(a, b, (const void*)c, d);
+    result = fn_80032FD4((int)boxA, (int)mtxA, boxB, (int)mtxB);
     fn_80008DFC(9);
     return result;
 }
@@ -799,12 +799,12 @@ int ModelBoneHitCylinder(int a, int b, int c) {
     return result;
 }
 
-int ModelBoneHitSphere(int a, int b, int c, int d, int e, int f) {
+int ModelBoneHitSphere(Vec3* from, Vec3* to, Box* box, Mtx34* mtx, Vec3* pos, Vec3* normal) {
     float dist;
     int result;
 
     fn_80008E34(9);
-    result = fn_800331F8(a, b, (const void*)c, d, (int*)e, (int*)f, &dist);
+    result = fn_800331F8((int)from, (int)to, box, (int)mtx, (int*)pos, (int*)normal, &dist);
     fn_80008DFC(9);
     return result;
 }

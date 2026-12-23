@@ -752,7 +752,8 @@ Actor* FollowGetTargetObj(void* owner);
 Vec3* ModelBonePositions(int model);
 void ActorGetMatrix(Mtx34* mtx, Actor* actor);
 void Vec3Copy(Vec3* dst, const Vec3* src);
-int ModelBoneHitBox(int, int, int, int);
+struct Box;
+int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 extern "C" void fn_8016D864(void* out, int value);
 extern "C" void fn_8016DD14(Vec3* vec, Vec3* offset);
 
@@ -801,8 +802,8 @@ int HydraGetNextState(Actor* actor)
             int b = ModelFindBone(actor->mSkin, lbl_804D54A0);
             Vec3Copy(&pos, bones + b);
             fn_8016DD14(&pos, &offset);
-            if (ModelBoneHitBox((int)&pos, hitBoxes + b * 0x30,
-                                (int)&xform, (int)&mtx) != 0) {
+            if (ModelBoneHitBox((Box*)&pos, (Mtx34*)(hitBoxes + b * 0x30),
+                                (Box*)&xform, (Mtx34*)&mtx) != 0) {
                 found = 1;
                 bone = b;
             }
@@ -810,8 +811,8 @@ int HydraGetNextState(Actor* actor)
             b = ModelFindBone(actor->mSkin, lbl_804D54A4);
             Vec3Copy(&pos, bones + b);
             fn_8016DD14(&pos, &offset);
-            if (ModelBoneHitBox((int)&pos, hitBoxes + b * 0x30,
-                                (int)&xform, (int)&mtx) != 0) {
+            if (ModelBoneHitBox((Box*)&pos, (Mtx34*)(hitBoxes + b * 0x30),
+                                (Box*)&xform, (Mtx34*)&mtx) != 0) {
                 found = 1;
                 bone = b;
             }
@@ -819,8 +820,8 @@ int HydraGetNextState(Actor* actor)
             b = ModelFindBone(actor->mSkin, lbl_804D54A8);
             Vec3Copy(&pos, bones + b);
             fn_8016DD14(&pos, &offset);
-            if (ModelBoneHitBox((int)&pos, hitBoxes + b * 0x30,
-                                (int)&xform, (int)&mtx) != 0) {
+            if (ModelBoneHitBox((Box*)&pos, (Mtx34*)(hitBoxes + b * 0x30),
+                                (Box*)&xform, (Mtx34*)&mtx) != 0) {
                 found = 1;
                 bone = b;
             }

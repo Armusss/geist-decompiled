@@ -127,7 +127,8 @@ int BarrierKindRegistryMsg(void* actor, void* data);
 extern "C" int rand(void);
 
 void ActorGetMatrix(Mtx34* out, Actor* actor);
-int ModelBoneHitBox(int a, int b, int c, int d);
+struct Box;
+int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 int ActorDefaultMsg(Actor* actor, int msg, void* data, int arg);
 int ActorInitBase(Actor* actor);
 void* PoolAlloc(void* pool, int size, void* pool2, int size2);
@@ -230,7 +231,7 @@ int BarrierActorMsg(Actor* actor, int msg, void* dataPtr, int arg) {
             ActorGetMatrix(&otherMtx, (Actor*)data[1]);
             fn_8016D864(selfBox, ((BarrierActor*)data[0])->field40);
             fn_8016D864(otherBox, ((BarrierActor*)data[1])->field40);
-            if (ModelBoneHitBox((int)selfBox, (int)&selfMtx, (int)otherBox, (int)&otherMtx) != 0) {
+            if (ModelBoneHitBox((Box*)selfBox, (Mtx34*)&selfMtx, (Box*)otherBox, (Mtx34*)&otherMtx) != 0) {
                 hit = 1;
             }
             if ((data[4] = hit) != 0) {

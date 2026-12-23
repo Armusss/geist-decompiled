@@ -136,7 +136,8 @@ float OwnerValue(Owner* o, void* value);            // 0x800AA050
 int ActorPlayAnim(int owner, u32 anim, int arg);    // 0x800C5654
 void* FxFind(const char* name);
 void ActorGetMatrix(Mtx34* m, Actor* a);
-int ModelBoneHitBox(int a, int b, int c, int d);
+struct Box;
+int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 
 extern "C" {
 int rand(void);
@@ -308,7 +309,7 @@ int fn_80252F34(void* owner, void* beh, int msg) {
                     ActorGetMatrix(&mtxB, t);
                     fn_8016D864(&boxA, o->model);
                     fn_8016D864(&boxB, t->model);
-                    if (ModelBoneHitBox((int)&boxA, (int)&mtxA, (int)&boxB, (int)&mtxB)) {
+                    if (ModelBoneHitBox((Box*)&boxA, (Mtx34*)&mtxA, (Box*)&boxB, (Mtx34*)&mtxB)) {
                         m.target = t;
                         Fn800F7F5C(o->unk8EC, o->unk8F0, 0x20EE36, OwnerId((Owner*)o), &m, o->dt);
                         return 1;

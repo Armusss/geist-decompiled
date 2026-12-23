@@ -1057,7 +1057,8 @@ int ActorIsActive(Actor* a);
 void ActorRelinkOwners(Actor* a);
 void VecSwapXY2(IVec3* out, IVec3* in);
 int ActorPlayAnim(int actor, u32 anim, int arg);
-int ModelBoneHitBox(int a, int b, int c, int d);
+struct Box;
+int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 extern const char __upper_map[];
 void FxTouch(Actor* fx, FxDef* def, Actor* other);
 
@@ -1303,7 +1304,7 @@ int FxMsg(int msg, Msg* m) {
             ActorGetMatrix(&otherMtx, other);
             fn_8016D864(&selfBox, m->actor->model40);
             fn_8016D864(&otherBox, other->model40);
-            if (ModelBoneHitBox((int)&selfBox, (int)&selfMtx, (int)&otherBox, (int)&otherMtx) != 0) {
+            if (ModelBoneHitBox((Box*)&selfBox, (Mtx34*)&selfMtx, (Box*)&otherBox, (Mtx34*)&otherMtx) != 0) {
                 if ((int)(other->id >> 24) == 2 && fn_802A1D04() == 0) {
                     if (PlayerInHost((Actor*)GetPlayer()) != 0)
                         self->h60 = other->id;
@@ -1322,7 +1323,7 @@ int FxMsg(int msg, Msg* m) {
             ActorGetMatrix(&otherMtx, other);
             fn_8016D864(&selfBox, m->actor->model40);
             fn_8016D864(&otherBox, other->model40);
-            if (ModelBoneHitBox((int)&selfBox, (int)&selfMtx, (int)&otherBox, (int)&otherMtx) != 0) {
+            if (ModelBoneHitBox((Box*)&selfBox, (Mtx34*)&selfMtx, (Box*)&otherBox, (Mtx34*)&otherMtx) != 0) {
                 d.x = otherMtx.m[2][1] - selfMtx.m[2][1];
                 d.y = otherMtx.m[2][2] - selfMtx.m[2][2];
                 d.z = otherMtx.m[2][3] - selfMtx.m[2][3];
