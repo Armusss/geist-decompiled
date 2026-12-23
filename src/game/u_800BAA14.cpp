@@ -2,6 +2,7 @@
 // An actor follows a route through a node graph (graph handles at 0x804D2B98/0x804D2B9C, route tables at
 // 0x804499D0). Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include "game/msg.h"
 #include "game/types.h"
 
 typedef unsigned long u32;
@@ -51,20 +52,49 @@ struct Waypoint {
     int edge0;    // 0x1c edge the detour started from
 };
 
+// The record an actor was made from; only its id is used here.
+struct ActorClass {
+    u8 unk0[4]; // 0x00
+    u32 id;     // 0x04 (0x255C25 = the graph node actors)
+};
+
+struct ActorDef {
+    u8 unk0[0xc]; // 0x00
+    u32 id;       // 0x0c
+};
+
+// Sent (message 0x40A) to the actor a route ends at once its waypoint is reached.
+struct NavArriveMsg {
+    Actor* to; // 0x00
+    u32 from;  // 0x04
+    u32 id;    // 0x08
+    int unkC;  // 0x0c not set here
+};
+
 // Actor placement lives at 0x24; the navigation state sits in the tail of the actor record.
 struct Actor {
     u8 unk0[0x24];          // 0x00
     IVec3 pos;              // 0x24
-    u8 unk30[0x84 - 0x30];  // 0x30
+    int (*handler)(int msg, void* data); // 0x30
+    u8 unk34[4];            // 0x34
+    u32 handle;             // 0x38
+    u8 unk3c[0x68 - 0x3c];  // 0x3c
+    ActorClass* cls;        // 0x68
+    u8 unk6c[0x84 - 0x6c];  // 0x6c
     Vec3 worldPos;          // 0x84
-    u8 unk90[0x270 - 0x90]; // 0x90
+    u8 unk90[0xc4 - 0x90];  // 0x90
+    ActorDef* def;          // 0xc4
+    u8 unkc8[0x138 - 0xc8]; // 0xc8
+    float unk138;           // 0x138 added to the replan timer every update
+    u8 unk13c[0x270 - 0x13c]; // 0x13c
     u8 flags[0x50];         // 0x270 condition bits
     int navMode;            // 0x2c0 (0 = route table, 1 = graph)
     int navCurRoute;        // 0x2c4
     int navLinkA;           // 0x2c8
     int navLinkB;           // 0x2cc
     int navRoute;           // 0x2d0
-    u8 unk2d4[8];           // 0x2d4
+    float unk2d4;           // 0x2d4 time since the last plan
+    float unk2d8;           // 0x2d8 time after which to plan again
     Waypoint wp[15];        // 0x2dc
     Waypoint goal;          // 0x4bc final target
     Waypoint exit;          // 0x4dc point on the edge shared with the next route (kind 0 = none yet)
@@ -72,8 +102,10 @@ struct Actor {
     int navPathIndex;       // 0x590 step of query.path the actor is on
     int navGoalRoute;       // 0x594 route of the final target
     int unk598;             // 0x598
-    u8 unk59c[0x900 - 0x59c]; // 0x59c
+    float unk59c;          // 0x59c
+    u8 unk5a0[0x900 - 0x5a0]; // 0x5a0
     float radius;           // 0x900
+    u8 unk904[0x20];        // 0x904 size taken from the stack probe in NavDebugDraw
 };
 
 // Global tuning block for the navigation code (0x34 bytes).
@@ -117,16 +149,22 @@ struct RouteBounds {
     int max[3]; // 0x0c
 };
 
+struct RouteTri {
+    int v[3]; // 0x00 indices into RouteInfo::verts
+    int unkC; // 0x0c
+};
+
 struct RouteInfo {
     u8 unk0[0x38];     // 0x00
     u32 id;            // 0x38
     u8 unk3c[0x14];    // 0x3c
     RouteBounds bounds; // 0x50
-    u8 unk68[8];       // 0x68
+    u8 unk68[4];       // 0x68
+    int triCount;      // 0x6c
     int legCount;      // 0x70
     int unk74;         // 0x74
     Vec3* verts;       // 0x78
-    u8 unk7c[4];       // 0x7c
+    RouteTri* tris;    // 0x7c
     RouteLeg* legs;    // 0x80
     int unk84;         // 0x84
     u32 flags;         // 0x88
@@ -143,7 +181,8 @@ struct RouteMsg {
 
 struct RouteTable {
     int unk0;
-    int count; // 0x04
+    int count;     // 0x04
+    int linkCount; // 0x08
 };
 
 extern "C" void* memset(void* dst, int val, u32 n);
@@ -158,6 +197,12 @@ struct RouteBlock {
     int* list;
 };
 extern RouteTable* gItems;      // 0x804D484C
+extern RouteLink* lbl_804D4850; // the links between routes (gRoutes->linkCount)
+extern int lbl_804D485C;        // non-zero: every route follower plans again
+extern int lbl_804D4860;        // debug: the per-route values were fetched
+extern int lbl_804D4864;        // debug: draw only one route
+extern int lbl_804D4868;        // debug: that route
+extern int lbl_8044F400[128];
 
 // A point of a path under construction (scratch pool, 0x2c bytes).
 struct PathNode {
@@ -192,7 +237,7 @@ static u32 gPathNodeBits[kMaxPathNodes / 32 + 1]; // 0x8044A0D0
 static u32 gPathBits[kMaxPaths / 32 + 1];         // 0x8044A3BC
 static Path gPaths[kMaxPaths];                    // 0x8044A400
 
-extern PathNode* lbl_804D4854; // node pool of the detour search (kMaxPathNodes)
+extern PathNode* gPathNodes; // node pool of the detour search (kMaxPathNodes)
 extern Path* lbl_804D4858;     // shortest open path
 
 void VFree(void* p);
@@ -201,6 +246,8 @@ void GraphDestroy(u32 graph);
 u32 GraphGetNodeData(u32 graph, int node);
 int GraphFindBestLink(u32 graph, SearchCostFn cost, void* ctx, int* a, int* b);
 u32 GraphCreate(void);
+int GraphFindNode(u32 graph, u32 data);
+extern "C" void fn_800BE218(int a, int b, IVec3* pos);
 int GraphAllocNodes(u32 graph, int count);
 int GraphSetNode(u32 graph, int index, u32 data, int flag);
 int GraphAddLink(u32 graph, int from, int to, int arg);
@@ -215,13 +262,27 @@ void ScratchAReset();
 int BitsetFirstClear(u32* bits, int words, int count);
 void BitClear(u32* bits, int bit);
 void DebugPrintf(const char* format, ...);
+float Vec2DistSq(float* a, float* b);
+void DebugDrawSphereWire(int r, int g, int b, float x, float y, float z, float radius);
 extern "C" int fn_800BA7FC(int id);                             // 0x800BA7FC: debug channel enabled
 extern "C" void fn_800090BC(Vec3* a, Vec3* b, int r, int g, int bl); // 0x800090BC: debug line
+extern "C" void fn_80009170(IVec3* a, IVec3* b, u8 r, u8 g, u8 bl);    // 0x80009170: debug line
+extern "C" int fn_800A3854();                                          // 0x800A3854: agent count
+extern "C" Actor* fn_800A3990(int handle);                             // 0x800A3990: agent by handle
+u32 OLTFindValue(u32 table, int id);
+int GraphQueryInit(GraphQuery* query);
+int NavUpdateRoute(void* owner);
+extern "C" void fn_800BC5E4(Actor* actor, Actor* target);
+extern "C" void fn_800BCE68(Actor* actor, Vec3* target);
+extern "C" void fn_800BDC34(void* owner, Actor* target);
+extern "C" void fn_800BDF24(void* owner, Vec3* target); // 0x800BDF24
+extern "C" void fn_800BBCA8(void* owner);
 extern "C" float fn_800A1394(float deg);
 extern "C" float fn_800A1418(float deg);
 extern "C" float fn_800E1020(Vec3* v);                          // 0x800E1020: length
 extern "C" void fn_800E1098(Vec3* out, Vec3* in, float length); // 0x800E1098: set length
 #define fabsf(x) __fabsf(x)
+float ActorAimAngleToPos(void* self, Vec3* pos);
 int MemFlagIsSet(void* flags, int bit);
 void ConditionSetBit(void* flags, int bit, int value);
 int NeoAgentIsCurrent(int value); // callers pass the actor pointer
@@ -240,30 +301,28 @@ extern "C" int fn_800B949C(u32 id, u32* out, int max, int includeUnused);
 
 float NavLinkCost(int from, int to, int arg, void* ctx, SearchState* state); // 0x800BECC8
 float NavTargetLinkCost(int from, int to, int arg, void* ctx, SearchState* state);
-// TODO (not drafted yet, 0x2C0 bytes at 0x800BC2AC): steer toward a position along the route table
-extern "C" int fn_800BC2AC(Actor* actor, Vec3* target);
+extern "C" int fn_800BC2AC(Actor* actor, Vec3* target); // 0x800BC2AC
 // TODO (not drafted yet, 0xC0 bytes at 0x800C3A10): estimate callback of the route graph search
 extern "C" float fn_800C3A10(int from, int to, int arg, void* ctx, SearchState* state);
 // TODO (not drafted yet, 0x46C bytes at 0x800C3AD0): cost callback of the route graph search
 extern "C" float fn_800C3AD0(int from, int to, int arg, void* ctx, SearchState* state);
 // TODO (not drafted yet, 0x1E0 bytes at 0x800C3F3C): the middle of the edge a link leads through, on both sides
 extern "C" int fn_800C3F3C(Actor* actor, RouteLink* link, Vec3* nearSide, Vec3* farSide);
-// TODO (not drafted yet, 0x528 bytes at 0x800C1AD8): insert a node into a path next to `at` and update its length
 extern "C" int fn_800C1AD8(Actor* actor, Path* path, PathNode* node, PathNode* at, int dir);
-// TODO (not drafted yet, 0x254 bytes at 0x800C2000): place a node past the edge it stands for, 0 if there is no room
 extern "C" int fn_800C2000(Actor* actor, RouteInfo* route, PathNode* node, Vec3* from);
-// TODO (not drafted yet, 0x2C0 bytes at 0x800C2254): copy a path into a new one, 0 when a pool is full
 extern "C" int fn_800C2254(Path** out, Path* path);
-// TODO (not drafted yet, 0x2C0 bytes at 0x800C2514): reset the pools and start with the straight path
 extern "C" void fn_800C2514(Vec3* from, Vec3* to);
+// 0x800C27D4: the next edge round the outline whose point is free, -1 for none
+extern "C" int fn_800C27D4(RouteInfo* route, Actor* actor, int leg, int edge, int dir, Vec3* from, Vec3* out);
+// TODO (not drafted yet, 0x26C bytes at 0x800C2E90): the point that goes round an edge
+extern "C" void fn_800C2E90(RouteInfo* route, int leg, int edge, int dir, Actor* actor, Vec3* out);
 extern "C" int fn_800C30FC(RouteInfo* route, RouteLink* skipA, RouteLink* skipB, Vec3* from, Vec3* to, float* outT,
                            int* outLeg, int* outEdge, float radius);
-// TODO (not drafted yet, 0x700 bytes at 0x800BF66C): follow the graph route
-void NavGraphTrack(Actor* actor);
-// TODO (not drafted yet, 0x6F0 bytes at 0x800BFD6C): follow the route table
-void NavRouteTrack(Actor* actor);
-// TODO (not drafted yet, 0x5D8 bytes at 0x800BE52C): search cost callback for route following
+extern "C" void fn_800BF66C(Actor* actor); // 0x800BF66C
+extern "C" void fn_800BFD6C(Actor* actor); // 0x800BFD6C
 float NavRouteCost(int from, int to, int arg, void* ctx, SearchState* state);
+
+#define NAV_CLAMP(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
 // NavInit (reset the navigation tuning block)
 extern "C" void fn_800BAA14() {
@@ -293,8 +352,58 @@ extern "C" int fn_800BAA90(Actor* actor, u32* nodeA, u32* nodeB) {
     return 0;
 }
 
+// NavLinkClosest: the point on the link between the actor's two nearest graph nodes that is closest to it.
+extern "C" int fn_800BAB34(Actor* actor, Vec3* out) {
+    Actor* node;
+    int a, b;
+    Vec3 from;
+    Vec3 to;
+    if (!actor || !out) {
+        return 0;
+    }
+    if (GraphFindBestLink(gNavGraph, NavLinkCost, actor, &a, &b)) {
+        if (SendMsg(GraphGetNodeData(gNavGraph, a), 0x400, &node) == 0) {
+            return 0;
+        }
+        from.x = node->pos.x;
+        from.y = node->pos.y;
+        from.z = node->pos.z;
+        if (SendMsg(GraphGetNodeData(gNavGraph, b), 0x400, &node) == 0) {
+            return 0;
+        }
+        to.x = node->pos.x;
+        to.y = node->pos.y;
+        to.z = node->pos.z;
+        float dy = to.y - from.y;
+        float ey = actor->pos.y - from.y;
+        float dx = to.x - from.x;
+        float ex = actor->pos.x - from.x;
+        float dz = to.z - from.z;
+        float ez = actor->pos.z - from.z;
+        float t = (dz * ez + dx * ex + dy * ey) / (dz * dz + dx * dx + dy * dy);
+        if (t < 0.0f) {
+            out->x = from.x;
+            out->y = from.y;
+            out->z = from.z;
+        } else if (t > 1.0f) {
+            out->x = to.x;
+            out->y = to.y;
+            out->z = to.z;
+        } else {
+            dx *= t;
+            dy *= t;
+            dz *= t;
+            out->x = dx + from.x;
+            out->y = dy + from.y;
+            out->z = dz + from.z;
+        }
+        return 1;
+    }
+    return 0;
+}
+
 // NavSetMode: switch between route-table and graph following.
-extern "C" void fn_800BBCA8(Actor* actor);
+extern "C" void fn_800BBCA8(void* owner);
 extern "C" void fn_800BAEE4(Actor* actor, int mode) {
     if (actor->navMode != mode) {
         actor->navMode = mode;
@@ -336,40 +445,46 @@ extern "C" int fn_800BAF78(Vec3* out, int route, int leg, int index) {
     return 0;
 }
 
-extern "C" int fn_800BC01C(void* owner, Vec3* target);
-
-// NavSteerToActor: steer toward another actor's position.
-extern "C" int fn_800BBF9C(Actor* actor, Actor* target) {
-    Vec3 pos;
-    pos.x = target->pos.x;
-    pos.y = target->pos.y;
-    pos.z = target->pos.z;
-    return fn_800BC01C(actor, &pos);
-}
-
-extern "C" void fn_800BC5E4(Actor* actor, Actor* target);
-// TODO (not drafted yet, 0x2F0 bytes at 0x800BDC34): per-frame graph update
-void NavGraphUpdate(Actor* actor);
-extern "C" void fn_800BCE68(Actor* actor, Vec3* target);
-// TODO (not drafted yet, 0x2F4 bytes at 0x800BDF24): graph path step
-void NavGraphStep(Actor* actor);
-
-// Go to another actor.
-extern "C" void fn_800BC56C(Actor* actor, Actor* target) {
-    if (actor->navMode == 0) {
-        fn_800BC5E4(actor, target);
-    } else if (actor->navMode == 1) {
-        NavGraphUpdate(actor);
+// NavLinkSteer: turn a movement along a route edge: the move is replaced by one along the edge, as long as the move
+// times the cosine between them (at least a quarter).
+extern "C" int fn_800BAFF8(Actor* actor, Vec3* dir, int leg, int edge, Vec3* out) {
+    RouteInfo* route = gRouteList[actor->navCurRoute];
+    Vec3* v0 = &route->verts[route->legs[leg].verts[edge]];
+    Vec3* v1 = &route->verts[route->legs[leg].verts[(edge + 1) % route->legs[leg].count]];
+    Vec3 along;
+    Vec3 unit;
+    float length = fn_800E1020(dir);
+    along.x = v1->x - v0->x;
+    along.y = v1->y - v0->y;
+    along.z = v1->z - v0->z;
+    fn_800E1098(&unit, dir, length);
+    float dot = along.x * unit.x + along.y * unit.y + along.z * unit.z;
+    float edgeLength = fn_800E1020(&along);
+    if (length < 1.1920929e-7f) {
+        out->x = actor->worldPos.x;
+        out->y = actor->worldPos.y;
+        out->z = actor->worldPos.z;
+        return 0;
     }
-}
-
-// Go to a position.
-extern "C" void fn_800BC5A8(Actor* actor, Vec3* target) {
-    if (actor->navMode == 0) {
-        fn_800BCE68(actor, target);
-    } else if (actor->navMode == 1) {
-        NavGraphStep(actor);
+    if (edgeLength < 1.1920929e-7f) {
+        out->x = actor->worldPos.x;
+        out->y = actor->worldPos.y;
+        out->z = actor->worldPos.z;
+        return 0;
     }
+    float c = dot / (edgeLength * length);
+    float sign = c < 0.0f ? -1.0f : 1.0f;
+    c = fabsf(c);
+    float scale = NAV_CLAMP(c, 0.25f, 1.0f);
+    fn_800E1098(&along, &along, scale * sign * length);
+    along.x += actor->worldPos.x;
+    along.y += actor->worldPos.y;
+    along.z += actor->worldPos.z;
+    out->x = along.x;
+    out->y = along.y;
+    out->z = along.z;
+    out->z = actor->worldPos.z;
+    return 0;
 }
 
 // RouteScan: inline copy of the route search used by NavUpdateRoute, fn_800BC5E4 and fn_800BCE68.
@@ -453,6 +568,275 @@ static inline void RouteMemberRemove(int route, Actor* actor) {
     if (id != -1 && route >= 0 && route < gRoutes->count) {
         RouteBlockRemove(route, id);
     }
+}
+
+// WaypointPos: where a waypoint is now; an actor waypoint without an actor, and any other kind, is the walker itself.
+// Retail repeats this block (all three arms) six times in fn_800C045C and three times in fn_800C1AD8.
+static inline void WaypointPos(Vec3* out, Actor* actor, Waypoint* wp) {
+    if (wp->kind == 2) {
+        Actor* target = wp->at.target;
+        if (target == 0) {
+            out->x = actor->pos.x;
+            out->y = actor->pos.y;
+            out->z = actor->pos.z;
+        } else {
+            out->x = target->pos.x;
+            out->y = target->pos.y;
+            out->z = target->pos.z;
+        }
+    } else if (wp->kind == 1) {
+        out->x = wp->at.v.x;
+        out->y = wp->at.v.y;
+        out->z = wp->at.v.z;
+    } else {
+        out->x = actor->pos.x;
+        out->y = actor->pos.y;
+        out->z = actor->pos.z;
+    }
+}
+
+// The initialiser is not a constant expression in retail (guarded static in NavDebugDraw).
+static inline float NavProbeRadius() {
+    return 382.0f;
+}
+
+static inline void NavToInt(IVec3* out, const Vec3* v) {
+    out->x = (int)v->x;
+    out->y = (int)v->y;
+    out->z = (int)v->z;
+}
+
+// NavDebugDraw: draw the route triangles, the link edges, the route outlines and the actors' waypoints, each behind
+// its own debug channel.
+extern "C" void fn_800BB3A0() {
+    int i;
+    int j;
+    if (gRoutes == 0) {
+        return;
+    }
+    if (lbl_804D4860 == 0) {
+        lbl_804D4860 = 1;
+        for (i = 0; i < gRoutes->count; i++) {
+            lbl_8044F400[i] = OLTFindValue(0x70EABB2D, 0x12000000 | (i & 0xFFFFFF));
+        }
+    }
+    if (fn_800BA7FC(0x22)) {
+        for (i = 0; i < gRoutes->count; i++) {
+            if (lbl_804D4864 == 0 || lbl_804D4868 == i) {
+                for (j = 0; j < gRouteList[i]->triCount; j++) {
+                    IVec3 a;
+                    IVec3 b;
+                    IVec3 c;
+                    RouteTri* tri = &gRouteList[i]->tris[j];
+                    Vec3* va = &gRouteList[i]->verts[tri->v[0]];
+                    Vec3* vb = &gRouteList[i]->verts[tri->v[1]];
+                    Vec3* vc = &gRouteList[i]->verts[tri->v[2]];
+                    NavToInt(&a, va);
+                    NavToInt(&b, vb);
+                    NavToInt(&c, vc);
+                    fn_80009170(&a, &b, 0, 255, 0);
+                    fn_80009170(&b, &c, 0, 255, 0);
+                    fn_80009170(&c, &a, 0, 255, 0);
+                }
+            }
+        }
+    }
+    if (fn_800BA7FC(0x24)) {
+        for (i = 0; i < gRoutes->linkCount; i++) {
+            Actor probe;
+            Vec3 nearSide;
+            Vec3 farSide;
+            static float radius = NavProbeRadius();
+            probe.radius = radius;
+            fn_800C3F3C(&probe, &lbl_804D4850[i], &nearSide, &farSide);
+            fn_800090BC(&nearSide, &farSide, 0, 0, 255);
+        }
+    }
+    if (fn_800BA7FC(0x23)) {
+        for (i = 0; i < gRoutes->count; i++) {
+            if (lbl_804D4864 == 0 || lbl_804D4868 == i) {
+                for (j = 0; j < gRouteList[i]->legCount; j++) {
+                    int e;
+                    RouteLeg* leg = &gRouteList[i]->legs[j];
+                    for (e = 0; e < leg->count; e++) {
+                        IVec3 a;
+                        IVec3 b;
+                        Vec3* va = &gRouteList[i]->verts[leg->verts[e]];
+                        Vec3* vb = &gRouteList[i]->verts[leg->verts[(e + 1) % leg->count]];
+                        NavToInt(&a, va);
+                        NavToInt(&b, vb);
+                        fn_80009170(&a, &b, 255, 0, 0);
+                    }
+                }
+            }
+        }
+    }
+    if (gItems != 0 && fn_800BA7FC(0x26)) {
+        for (i = 0; i < fn_800A3854(); i++) {
+            Actor* actor = fn_800A3990(0x13000000 | (i & 0xFFFFFF));
+            if (actor != 0) {
+                for (j = 0; j <= actor->navRoute; j++) {
+                    if (actor->wp[j].kind == 1) {
+                        fn_800090BC(&actor->worldPos, &actor->wp[j].at.v, 255, 255, 0);
+                    } else {
+                        Vec3 pos;
+                        pos.x = actor->wp[j].at.target->pos.x;
+                        pos.y = actor->wp[j].at.target->pos.y;
+                        pos.z = actor->wp[j].at.target->pos.z;
+                        fn_800090BC(&actor->worldPos, &pos, 255, 255, 0);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// NavWaypointTarget: where the waypoint being walked to is (the actor's own position when it has none). Unless
+// condition bit 0xd is set, the height is the actor's own.
+extern "C" void fn_800BB8B8(Actor* actor, Vec3* out) {
+    if (actor == 0 || out == 0) {
+        return;
+    }
+    if (actor->navRoute >= 0) {
+        WaypointPos(out, actor, &actor->wp[actor->navRoute]);
+        if (MemFlagIsSet(actor->flags, 0xd) == 0) {
+            out->z = actor->pos.z;
+        }
+    } else {
+        out->x = actor->worldPos.x;
+        out->y = actor->worldPos.y;
+        out->z = actor->worldPos.z;
+    }
+}
+
+// Go to an actor or a position, by the actor's mode: the bodies of fn_800BC56C and fn_800BC5A8, which fn_800BBAC0
+// (earlier in the unit) has inline twice.
+static inline void GoToActor(Actor* actor, Actor* target) {
+    if (actor->navMode == 0) {
+        fn_800BC5E4(actor, target);
+    } else if (actor->navMode == 1) {
+        fn_800BDC34(actor, target);
+    }
+}
+
+static inline void GoToPos(Actor* actor, Vec3* target) {
+    if (actor->navMode == 0) {
+        fn_800BCE68(actor, target);
+    } else if (actor->navMode == 1) {
+        fn_800BDF24(actor, target);
+    }
+}
+
+// NavNextWaypoint: drop the waypoint just reached. At the edge into the next route of the planned path, plan the way
+// through that route (or on to the goal). Returns 0 once there is nothing left to walk.
+extern "C" int fn_800BBAC0(Actor* actor) {
+    actor->navRoute--;
+    if (actor->navRoute == -1) {
+        actor->unk598 = -1;
+    }
+    NavUpdateRoute(actor);
+    ConditionSetBit(actor->flags, 0x26, 1);
+    ConditionSetBit(actor->flags, 0x27, 0);
+    ConditionSetBit(actor->flags, 0x28, 0);
+    if (actor->navMode == 0 && actor->navPathIndex != -1 &&
+        actor->navCurRoute == actor->query.path[actor->navPathIndex]) {
+        actor->navPathIndex++;
+        actor->exit.kind = 0;
+        if (actor->navPathIndex == 16 || actor->query.path[actor->navPathIndex] == -1) {
+            if (actor->goal.kind == 1) {
+                GoToPos(actor, &actor->goal.at.v);
+            } else if (actor->goal.kind == 2) {
+                GoToActor(actor, actor->goal.at.target);
+            }
+        } else if (actor->goal.kind == 1) {
+            GoToPos(actor, &actor->goal.at.v);
+        } else if (actor->goal.kind == 2) {
+            GoToActor(actor, actor->goal.at.target);
+        }
+        return 1;
+    }
+    return actor->unk598 != -1;
+}
+
+// retail calls it from fn_800BAEE4, fn_800BC5E4, fn_800BCE68 and fn_800BDA0C
+#pragma auto_inline off
+// NavReset: forget the actor's route and plan, then find the route it stands in again.
+extern "C" void fn_800BBCA8(void* owner) {
+    Actor* actor = (Actor*)owner;
+    if (owner != 0) {
+        GraphQueryInit(&actor->query);
+        actor->navPathIndex = -1;
+        actor->unk2d8 = 1000.0f;
+        actor->navRoute = -1;
+        if (actor->def->id == 0x03C46091) {
+            actor->unk59c = 900.0f;
+        } else if (actor->def->id == 0x2C3FD46C) {
+            actor->unk59c = 2000.0f;
+        } else {
+            actor->unk59c = 45.0f;
+        }
+        actor->navCurRoute = RouteScan(&actor->worldPos);
+        if (actor->navCurRoute != -1) {
+            RouteMemberAdd(actor->navCurRoute, actor);
+        }
+        actor->goal.kind = 0;
+        actor->exit.kind = 0;
+    }
+}
+#pragma auto_inline on
+
+extern "C" int fn_800BC01C(void* owner, Vec3* target);
+
+// NavSteerToActor: steer toward another actor's position.
+extern "C" int fn_800BBF9C(Actor* actor, Actor* target) {
+    Vec3 pos;
+    pos.x = target->pos.x;
+    pos.y = target->pos.y;
+    pos.z = target->pos.z;
+    return fn_800BC01C(actor, &pos);
+}
+
+extern "C" void fn_800BC5E4(Actor* actor, Actor* target);
+extern "C" void fn_800BDC34(void* owner, Actor* target); // 0x800BDC34
+extern "C" void fn_800BCE68(Actor* actor, Vec3* target);
+
+// retail calls it from fn_800BC01C
+#pragma auto_inline off
+// NavCanReach: 1 when the position is in the actor's route or the route graph leads to the route it is in (the actor
+// is added to that route's member list).
+extern "C" int fn_800BC2AC(Actor* actor, Vec3* target) {
+    int route;
+    GraphQuery query;
+    if (actor == 0 || target == 0) {
+        return 0;
+    }
+    if (gRoutes == 0) {
+        return 0;
+    }
+    route = RouteScan(target);
+    if (actor->navCurRoute == -1 || route == -1) {
+        return 0;
+    }
+    if (route == actor->navCurRoute) {
+        return 1;
+    }
+    if (!RouteMemberAdd(route, actor)) {
+        return 0;
+    }
+    GraphQueryInit(&query);
+    return !(1e9f ==
+             GraphSearchTo(gNavGraphB, 3, actor->navCurRoute, route, actor, fn_800C3AD0, fn_800C3A10, &query));
+}
+#pragma auto_inline on
+
+// Go to another actor.
+extern "C" void fn_800BC56C(Actor* actor, Actor* target) {
+    GoToActor(actor, target);
+}
+
+// Go to a position.
+extern "C" void fn_800BC5A8(Actor* actor, Vec3* target) {
+    GoToPos(actor, target);
 }
 
 extern "C" void fn_800C045C(Actor* actor, Vec3* from, Vec3* to);
@@ -798,13 +1182,13 @@ int NavTrack(Actor* actor) {
             return 0;
         }
         if (actor->navRoute != -1) {
-            NavRouteTrack(actor);
+            fn_800BFD6C(actor);
         }
     } else {
         if (gNavGraph == 0) {
             return 0;
         }
-        NavGraphTrack(actor);
+        fn_800BF66C(actor);
     }
     return 1;
 }
@@ -1008,6 +1392,88 @@ int NavRouteEvent(int msg, RouteMsg* data) {
     return 0;
 }
 
+// C stand-in for the shared VecNormalize asm block (include/game/vecnorm.h, as in u_80068004), which may only be
+// used once the whole unit matches.
+static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// NavRouteCost: search cost of a graph link (its squared length). A link that turns back from the way the search came
+// (from the actor's position for the first link) is refused.
+float NavRouteCost(int from, int to, int arg, void* ctx, SearchState* state) {
+    Actor* found;
+    Vec3 dir;
+    Vec3 in;
+    Vec3 back;
+    Actor* a;
+    Actor* b;
+    Actor* actor = (Actor*)ctx;
+    if (SendMsg(GraphGetNodeData(gNavGraph, from), 0x400, &found)) {
+        a = found;
+    }
+    if (SendMsg(GraphGetNodeData(gNavGraph, to), 0x400, &found)) {
+        b = found;
+    }
+    if (a == 0 || b == 0) {
+        return 1e9f;
+    }
+    float ax = a->pos.x;
+    float ay = a->pos.y;
+    float az = a->pos.z;
+    dir.x = b->pos.x - ax;
+    dir.y = b->pos.y - ay;
+    dir.z = b->pos.z - az;
+    float yy = dir.y * dir.y;
+    float xx = dir.x * dir.x;
+    float xy = xx + yy;
+    float zz = dir.z * dir.z;
+    float cost = zz + xy;
+    if (state != 0) {
+        if (state->parent == 0) {
+            in.x = ax - actor->worldPos.x;
+            in.y = ay - actor->worldPos.y;
+            in.z = az - actor->worldPos.z;
+            VecNormalizeC(&in, &in);
+            VecNormalizeC(&dir, &dir);
+            if (in.x * dir.x + in.y * dir.y + in.z * dir.z < -0.5f) {
+                return 1e9f;
+            }
+        } else if (SendMsg(GraphGetNodeData(gNavGraph, state->node), 0x400, &found) && found != 0) {
+            back.x = found->pos.x;
+            back.y = found->pos.y;
+            back.z = found->pos.z;
+            back.x = ax - back.x;
+            back.y = ay - back.y;
+            back.z = az - back.z;
+            VecNormalizeC(&dir, &dir);
+            VecNormalizeC(&back, &back);
+            if (back.x * dir.x + back.y * dir.y + back.z * dir.z < -0.5f) {
+                return 1e9f;
+            }
+        }
+    }
+    return cost;
+}
+
 // NavTargetLinkCost: squared distance from a position to the segment between two graph nodes (-1 if the
 // position projects outside the segment).
 float NavTargetLinkCost(int from, int to, int arg, void* ctx, SearchState* state) {
@@ -1043,6 +1509,51 @@ float NavTargetLinkCost(int from, int to, int arg, void* ctx, SearchState* state
         ez -= dz * t;
         return ey * ey + ex * ex + ez * ez;
     }
+}
+
+// NavLinkCost: search cost of the link between two graph nodes for an actor: the squared distance to it plus the
+// angle the actor would have to turn (-1 when its end is more than 90 degrees off or the actor is past it).
+float NavLinkCost(int from, int to, int arg, void* ctx, SearchState* state) {
+    Actor* node;
+    Actor* a;
+    Actor* actor = (Actor*)ctx;
+    Vec3 end;
+    float dist;
+    if (SendMsg(GraphGetNodeData(gNavGraph, from), 0x400, &node) == 0) {
+        return -1.0f;
+    }
+    a = node;
+    if (SendMsg(GraphGetNodeData(gNavGraph, to), 0x400, &node) == 0) {
+        return -1.0f;
+    }
+    end.x = node->pos.x;
+    end.y = node->pos.y;
+    end.z = node->pos.z;
+    float ax = a->pos.x;
+    float ay = a->pos.y;
+    float az = a->pos.z;
+    float dx = end.x - ax;
+    float dy = end.y - ay;
+    float dz = end.z - az;
+    float ex = actor->pos.x - ax;
+    float ey = actor->pos.y - ay;
+    float ez = actor->pos.z - az;
+    float angle = fabsf(ActorAimAngleToPos(actor, &end));
+    if (angle > 90.0f) {
+        return -1.0f;
+    }
+    float t = (dz * ez + dx * ex + dy * ey) / (dz * dz + dx * dx + dy * dy);
+    if (t < 0.0f) {
+        dist = ey * ey + ex * ex + ez * ez;
+    } else if (t > 1.0f) {
+        return -1.0f;
+    } else {
+        ey -= dy * t;
+        ex -= dx * t;
+        ez -= dz * t;
+        dist = ey * ey + ex * ex + ez * ez;
+    }
+    return dist + angle;
 }
 
 // NavFindRoute: index of the route whose box contains the position (best-scoring), or -1.
@@ -1113,25 +1624,8 @@ int NavUpdateRoute(void* owner) {
 void NavNop() {
 }
 
-// TODO (not drafted yet, 0x220 bytes at 0x800BAFF8): nav query helper
-extern "C" void fn_800BAFF8();
 // TODO (not drafted yet, 0x188 bytes at 0x800BB218): sweep a segment against the route geometry
 extern "C" void fn_800BB218();
-// TODO (not drafted yet, 0x518 bytes at 0x800BB3A0): nav geometry query
-extern "C" void fn_800BB3A0();
-// TODO (not drafted yet, 0x208 bytes at 0x800BB8B8): nav geometry query
-extern "C" void fn_800BB8B8();
-// TODO (not drafted yet, 0x1E8 bytes at 0x800BBAC0): nav helper
-extern "C" void fn_800BBAC0();
-// TODO (not drafted yet, 0x278 bytes at 0x800BBCA8): reset an actor's navigation state
-// TODO (not drafted yet, 0x314 bytes at 0x800BE218): nav helper
-extern "C" void fn_800BE218();
-// TODO (not drafted yet, 0x278 bytes at 0x800BAB34): project a position onto a link
-extern "C" void fn_800BAB34();
-// TODO (not drafted yet, 0x338 bytes at 0x800C27D4): nav helper
-extern "C" void fn_800C27D4();
-// TODO (not drafted yet, 0x26C bytes at 0x800C2E90): nav helper
-extern "C" void fn_800C2E90();
 // TODO (not drafted yet, 0x5F8 bytes at 0x800C4A30): nav helper
 extern "C" void fn_800C4A30();
 
@@ -1181,35 +1675,377 @@ extern "C" void fn_800BDA0C(void* owner, int (*test)(int, int, void*), void* arg
     }
 }
 
-// WaypointPos: where a waypoint is now; an actor waypoint without an actor, and any other kind, is the walker itself.
-// Retail repeats this block (all three arms) six times in fn_800C045C and three times in fn_800C1AD8.
-static inline void WaypointPos(Vec3* out, Actor* actor, Waypoint* wp) {
-    if (wp->kind == 2) {
-        Actor* target = wp->at.target;
-        if (target == 0) {
-            out->x = actor->pos.x;
-            out->y = actor->pos.y;
-            out->z = actor->pos.z;
-        } else {
-            out->x = target->pos.x;
-            out->y = target->pos.y;
-            out->z = target->pos.z;
+// NavGraphChase: plan a graph route to another actor and queue the nodes as waypoints. Nothing is done while the
+// current plan still ends at one of the target's two nodes.
+extern "C" void fn_800BDC34(void* owner, Actor* target) {
+    Actor* actor;
+    int node = -1;
+    Actor* found;
+    int a, b;
+    int last;
+    int count;
+    int k;
+    int i;
+    actor = (Actor*)owner;
+    if (owner == 0 || target == 0) {
+        return;
+    }
+    if (actor->goal.kind == 2 && actor->goal.at.target == target && actor->navRoute != -1) {
+        for (i = 0; actor->query.path[i] != -1; i++) {
+            last = actor->query.path[i];
         }
-    } else if (wp->kind == 1) {
-        out->x = wp->at.v.x;
-        out->y = wp->at.v.y;
-        out->z = wp->at.v.z;
+        if (!GraphFindBestLink(gNavGraph, NavLinkCost, target, &a, &b)) {
+            return;
+        }
+        if (a == last || b == last) {
+            return;
+        }
+    }
+    fn_800BBCA8(owner);
+    actor->goal.kind = 2;
+    actor->goal.at.target = target;
+    if (actor->navLinkA == -1 && actor->navLinkB == -1 &&
+        !GraphFindBestLink(gNavGraph, NavLinkCost, actor, &actor->navLinkA, &actor->navLinkB)) {
+        return;
+    }
+    int kind = target->handle >> 24;
+    if (kind == 3 && target->cls->id == 0x255C25) {
+        node = GraphFindNode(gNavGraph, target->handle);
+    }
+    if (node == -1 && GraphFindBestLink(gNavGraph, NavLinkCost, target, &a, &b)) {
+        if (fn_800BA7FC(0x27)) {
+            fn_800BE218(a, b, &target->pos);
+        }
+        if (a == actor->navLinkB) {
+            node = b;
+        } else if (b == actor->navLinkB) {
+            node = a;
+        } else if (a == actor->navLinkA) {
+            node = b;
+        } else if (b == actor->navLinkA) {
+            node = a;
+        } else {
+            node = a;
+        }
+    }
+    if (node == -1) {
+        return;
+    }
+    if (1e9f == GraphSearchTo(gNavGraph, 2, actor->navLinkB, node, actor, NavRouteCost, 0, &actor->query)) {
+        return;
+    }
+    count = 0;
+    k = 0;
+    if (SendMsg(GraphGetNodeData(gNavGraph, node), 0x400, &found)) {
+        actor->wp[0].at.target = found;
+        actor->wp[0].kind = 2;
+        actor->wp[0].leg = -1;
+        actor->wp[0].edge = -1;
+        actor->wp[0].dir = -1;
+    }
+    for (; actor->query.path[count] != -1; count++) {
+    }
+    actor->navRoute = count - 1;
+    actor->unk598 = -3;
+    while (--count != 0) {
+        if (SendMsg(GraphGetNodeData(gNavGraph, actor->query.path[k++]), 0x400, &found)) {
+            actor->wp[count].at.target = found;
+            actor->wp[count].kind = 2;
+            actor->wp[count].leg = -1;
+            actor->wp[count].edge = -1;
+            actor->wp[count].dir = -1;
+        }
+    }
+}
+
+// NavGraphMoveTo: plan a graph route to a position and queue the nodes as waypoints. Nothing is done while the
+// current plan already leads there.
+extern "C" void fn_800BDF24(void* owner, Vec3* target) {
+    Actor* actor = (Actor*)owner;
+    Actor* found;
+    IVec3 pos;
+    int a, b;
+    int node;
+    int count;
+    int k;
+    if (owner == 0 || target == 0) {
+        return;
+    }
+    if (actor->goal.kind == 1 && !VecDiffers(&actor->goal.at.v, target) && actor->navRoute != -1) {
+        return;
+    }
+    fn_800BBCA8(owner);
+    actor->goal.kind = 1;
+    actor->goal.at.v.x = target->x;
+    actor->goal.at.v.y = target->y;
+    actor->goal.at.v.z = target->z;
+    if (actor->navLinkA == -1 && actor->navLinkB == -1 &&
+        !GraphFindBestLink(gNavGraph, NavLinkCost, actor, &actor->navLinkA, &actor->navLinkB)) {
+        return;
+    }
+    if (!GraphFindBestLink(gNavGraph, NavTargetLinkCost, target, &a, &b)) {
+        return;
+    }
+    if (fn_800BA7FC(0x27)) {
+        NavToInt(&pos, target);
+        fn_800BE218(a, b, &pos);
+    }
+    if (a == actor->navLinkB) {
+        node = b;
+    } else if (b == actor->navLinkB) {
+        node = a;
+    } else if (a == actor->navLinkA) {
+        node = b;
+    } else if (b == actor->navLinkA) {
+        node = a;
     } else {
-        out->x = actor->pos.x;
-        out->y = actor->pos.y;
-        out->z = actor->pos.z;
+        node = a;
+    }
+    if (1e9f == GraphSearchTo(gNavGraph, 2, actor->navLinkB, node, actor, NavRouteCost, 0, &actor->query)) {
+        return;
+    }
+    count = 0;
+    k = 0;
+    if (SendMsg(GraphGetNodeData(gNavGraph, node), 0x400, &found)) {
+        actor->wp[0].at.target = found;
+        actor->wp[0].kind = 2;
+        actor->wp[0].leg = -1;
+        actor->wp[0].edge = -1;
+        actor->wp[0].dir = -1;
+    }
+    for (; actor->query.path[count] != -1; count++) {
+    }
+    actor->navRoute = count - 1;
+    actor->unk598 = -3;
+    while (--count != 0) {
+        if (SendMsg(GraphGetNodeData(gNavGraph, actor->query.path[k++]), 0x400, &found)) {
+            actor->wp[count].at.target = found;
+            actor->wp[count].kind = 2;
+            actor->wp[count].leg = -1;
+            actor->wp[count].edge = -1;
+            actor->wp[count].dir = -1;
+        }
+    }
+}
+
+// NavDebugDrawLink: draw the link between two graph nodes, a sphere at its end and, for a position, the closest
+// point on the link (red before its start, blue past its end, green on it).
+extern "C" void fn_800BE218(int a, int b, IVec3* pos) {
+    Actor* found;
+    Actor* from = 0;
+    Actor* to = 0;
+    Vec3 start;
+    Vec3 end;
+    Vec3 point;
+    Vec3 closest;
+    if (SendMsg(GraphGetNodeData(gNavGraph, a), 0x400, &found)) {
+        from = found;
+    }
+    if (SendMsg(GraphGetNodeData(gNavGraph, b), 0x400, &found)) {
+        to = found;
+    }
+    if (from == 0 || to == 0) {
+        return;
+    }
+    fn_80009170(&from->pos, &to->pos, 255, 255, 0);
+    DebugDrawSphereWire(255, 255, 0, (float)to->pos.x, (float)to->pos.y, (float)to->pos.z, 100.0f);
+    if (pos != 0) {
+        float t;
+        start.x = from->pos.x;
+        start.y = from->pos.y;
+        start.z = from->pos.z;
+        end.x = to->pos.x;
+        end.y = to->pos.y;
+        end.z = to->pos.z;
+        point.x = pos->x;
+        point.y = pos->y;
+        point.z = pos->z;
+        closest.x = end.x - start.x;
+        closest.y = end.y - start.y;
+        closest.z = end.z - start.z;
+        t = (closest.z * (point.z - start.z) + closest.x * (point.x - start.x) + closest.y * (point.y - start.y)) /
+            (closest.z * closest.z + closest.x * closest.x + closest.y * closest.y);
+        if (t < 0.0f) {
+            fn_800090BC(&point, &start, 255, 0, 0);
+        } else if (t > 1.0f) {
+            fn_800090BC(&point, &end, 0, 0, 255);
+        } else {
+            closest.x *= t;
+            closest.y *= t;
+            closest.z *= t;
+            closest.x += start.x;
+            closest.y += start.y;
+            closest.z += start.z;
+            fn_800090BC(&point, &closest, 0, 255, 0);
+        }
+    }
+}
+
+// NavReplanGoal: plan the way to the final target again. fn_800BFD6C has this block twice; the first copy is written
+// out there because only that form gives retail's hoisted address.
+static inline void NavReplanGoal(Actor* actor) {
+    if (actor->goal.kind == 1) {
+        GoToPos(actor, &actor->goal.at.v);
+    } else {
+        GoToActor(actor, actor->goal.at.target);
+    }
+}
+
+// NavGraphFollow: per-frame update of an actor following a graph route: drop the waypoint once reached and plan
+// again when it takes too long.
+extern "C" void fn_800BF66C(Actor* actor) {
+    Vec3 to;
+    Vec3 pos;
+    float radiusSq;
+    if (actor->navRoute == -1) {
+        return;
+    }
+    WaypointPos(&to, actor, &actor->wp[actor->navRoute]);
+    pos.x = actor->pos.x;
+    pos.y = actor->pos.y;
+    pos.z = actor->pos.z;
+    radiusSq = actor->radius * actor->radius;
+    if (fn_800BA7FC(0x25)) {
+        int i;
+        for (i = actor->navRoute; i >= 0; i--) {
+            Vec3 next;
+            Vec3 point;
+            WaypointPos(&point, actor, &actor->wp[i]);
+            if (i == actor->navRoute) {
+                fn_800090BC(&actor->worldPos, &point, 255, 0, 0);
+                DebugDrawSphereWire(255, 0, 0, point.x, point.y, point.z, 100.0f);
+            } else {
+                WaypointPos(&next, actor, &actor->wp[i + 1]);
+                fn_800090BC(&next, &point, 255, 255, 0);
+                DebugDrawSphereWire(255, 255, 0, point.x, point.y, point.z, 100.0f);
+            }
+        }
+    }
+    if ((Vec2DistSq(&pos.x, &to.x) < radiusSq && actor->navRoute != 0) ||
+        Vec2DistSq(&pos.x, &to.x) < actor->unk59c * actor->unk59c) {
+        if (fn_800BBAC0(actor)) {
+            if (actor->wp[actor->navRoute].kind == 2) {
+                int node = GraphFindNode(gNavGraph, actor->wp[actor->navRoute].at.target->handle);
+                if (node != -1) {
+                    actor->navLinkA = actor->navLinkB;
+                    actor->navLinkB = node;
+                }
+            }
+            if (actor->wp[0].kind == 2) {
+                NavArriveMsg msg;
+                msg.to = actor->wp[0].at.target;
+                msg.id = 0x3B54AE5;
+                msg.from = actor->handle;
+                msg.to->handler(0x40A, &msg);
+            }
+        }
+    }
+    actor->unk2d4 += actor->unk138;
+    if (actor->unk2d4 > actor->unk2d8 || lbl_804D485C != 0) {
+        if (actor->navRoute != 0 || actor->wp[0].kind == 2) {
+            actor->unk2d4 = 0.0f;
+            if (actor->goal.kind == 2) {
+                GoToActor(actor, actor->goal.at.target);
+            } else if (actor->goal.kind == 1) {
+                GoToPos(actor, &actor->goal.at.v);
+            }
+        }
+    }
+}
+
+// NavRouteFollow: per-frame update of an actor following the route table: drop the planned path when a route on it
+// is closed, follow a moving target into its new route, drop the waypoint once reached and plan again when it takes
+// too long.
+extern "C" void fn_800BFD6C(Actor* actor) {
+    int i;
+    float radiusSq;
+    if (actor->unk598 == -2 && NeoAgentIsCurrent((int)actor)) {
+        if (actor->unk598 == -2) {
+            if (actor->goal.kind == 1) {
+                Vec3* target = &actor->goal.at.v;
+                if (actor->navMode == 0) {
+                    fn_800BCE68(actor, target);
+                } else if (actor->navMode == 1) {
+                    fn_800BDF24(actor, target);
+                }
+            } else {
+                GoToActor(actor, actor->goal.at.target);
+            }
+        }
+    }
+    if (actor->unk598 == -1) {
+        return;
+    }
+    int cur = actor->navCurRoute;
+    int index = actor->navPathIndex;
+    if (cur != -1) {
+        if (!(gRouteList[cur]->flags & 1)) {
+            actor->navRoute = -1;
+        } else if (index != -1) {
+            i = index + 1;
+            while (actor->navPathIndex == 16 && actor->query.path[actor->navPathIndex] != -1) {
+                if (!(gRouteList[actor->query.path[i]]->flags & 1)) {
+                    NavReplanGoal(actor);
+                }
+            }
+        }
+    }
+    if (actor->navRoute == -2) {
+        return;
+    }
+    if (actor->unk598 == -3) {
+        Vec3 to;
+        Vec3 pos;
+        WaypointPos(&to, actor, &actor->wp[actor->navRoute]);
+        pos.x = actor->pos.x;
+        pos.y = actor->pos.y;
+        pos.z = actor->pos.z;
+        radiusSq = actor->radius * actor->radius;
+        if (actor->wp[0].kind == 2) {
+            Vec3 target;
+            target.x = actor->wp[0].at.target->pos.x;
+            target.y = actor->wp[0].at.target->pos.y;
+            target.z = actor->wp[0].at.target->pos.z;
+            if (NeoAgentIsCurrent((int)actor)) {
+                if (actor->navGoalRoute != RouteScan(&target) && NeoAgentIsCurrent((int)actor)) {
+                    GoToActor(actor, actor->wp[0].at.target);
+                }
+            }
+        }
+        if ((Vec2DistSq(&pos.x, &to.x) < radiusSq && actor->navRoute != 0) ||
+            Vec2DistSq(&pos.x, &to.x) < actor->unk59c * actor->unk59c) {
+            if (fn_800BBAC0(actor)) {
+                if (actor->wp[0].kind == 2) {
+                    NavArriveMsg msg;
+                    msg.to = actor->wp[0].at.target;
+                    msg.from = actor->handle;
+                    msg.id = 0x3B54AE5;
+                    msg.to->handler(0x40A, &msg);
+                }
+            }
+        }
+    }
+    actor->unk2d4 += actor->unk138;
+    if (actor->unk2d4 > actor->unk2d8 || lbl_804D485C != 0) {
+        if (NeoAgentIsCurrent((int)actor)) {
+            if (actor->navRoute != 0 || actor->wp[0].kind == 2) {
+                actor->unk2d4 = 0.0f;
+                if (actor->goal.kind == 2) {
+                    actor->unk598 = -2;
+                    GoToActor(actor, actor->goal.at.target);
+                } else if (actor->goal.kind == 1) {
+                    actor->unk598 = -2;
+                    GoToPos(actor, &actor->goal.at.v);
+                }
+            }
+        }
     }
 }
 
 // The path list helpers below are repeated blocks of fn_800C045C (free three times, insert and duplicate test twice);
 // the dead branch retail keeps after their early exits is an inlined return.
 static inline void PathNodeFree(PathNode* node) {
-    BitClear(gPathNodeBits, node - lbl_804D4854);
+    BitClear(gPathNodeBits, node - gPathNodes);
 }
 
 static inline void PathUnlink(Path* path) {
@@ -1294,7 +2130,7 @@ extern "C" void fn_800C045C(Actor* actor, Vec3* from, Vec3* to) {
     int i;
 
     ScratchAReset();
-    lbl_804D4854 = (PathNode*)ScratchAAlloc(0x40000);
+    gPathNodes = (PathNode*)ScratchAAlloc(0x40000);
     route = gRouteList[actor->navCurRoute];
     b.x = to->x;
     b.y = to->y;
@@ -1439,7 +2275,7 @@ extern "C" void fn_800C045C(Actor* actor, Vec3* from, Vec3* to) {
                 return;
             }
             gPathNodeBits[bit / 32] |= 1 << (bit & 31);
-            left = &lbl_804D4854[bit];
+            left = &gPathNodes[bit];
             bit = BitsetFirstClear(gPathNodeBits, kMaxPathNodes / 32 + 1, kMaxPathNodes);
             if (bit == -1) {
                 actor->navRoute = -1;
@@ -1447,7 +2283,7 @@ extern "C" void fn_800C045C(Actor* actor, Vec3* from, Vec3* to) {
                 return;
             }
             gPathNodeBits[bit / 32] |= 1 << (bit & 31);
-            right = &lbl_804D4854[bit];
+            right = &gPathNodes[bit];
             left->blocked = 0;
             left->wp.leg = leg;
             left->wp.edge = edge;
@@ -1561,8 +2397,290 @@ extern "C" void fn_800C045C(Actor* actor, Vec3* from, Vec3* to) {
     }
 }
 
+// NavPathInsert: link a node into a path next to `at` (after it when dir > 0, before it otherwise) and update the
+// path's length.
+extern "C" int fn_800C1AD8(Actor* actor, Path* path, PathNode* node, PathNode* at, int dir) {
+    Vec3 d;
+    Vec3 atPos;
+    Vec3 otherPos;
+    Vec3 nodePos;
+    PathNode* other = dir > 0 ? at->next : at->prev;
+    WaypointPos(&atPos, actor, &at->wp);
+    WaypointPos(&otherPos, actor, &other->wp);
+    WaypointPos(&nodePos, actor, &node->wp);
+    d.x = atPos.x - otherPos.x;
+    d.y = atPos.y - otherPos.y;
+    d.z = atPos.z - otherPos.z;
+    path->length -= fn_800E1020(&d);
+    d.x = atPos.x - nodePos.x;
+    d.y = atPos.y - nodePos.y;
+    d.z = atPos.z - nodePos.z;
+    path->length += fn_800E1020(&d);
+    d.x = nodePos.x - otherPos.x;
+    d.y = nodePos.y - otherPos.y;
+    d.z = nodePos.z - otherPos.z;
+    path->length += fn_800E1020(&d);
+    if (dir > 0) {
+        node->prev = at;
+        node->next = at->next;
+        at->next->prev = node;
+        at->next = node;
+    } else {
+        node->next = at;
+        node->prev = at->prev;
+        at->prev->next = node;
+        at->prev = node;
+    }
+    return 1;
+}
+
+// NavPlacePoint: the point that goes round the node's edge. When it is off the routes or walled in, the edge is moved
+// on; 0 when there is no edge left.
+extern "C" int fn_800C2000(Actor* actor, RouteInfo* route, PathNode* node, Vec3* from) {
+    Vec3 p;
+    Vec3 q;
+    float t;
+    int leg;
+    int edge;
+    fn_800C2E90(route, node->wp.leg, node->wp.edge, node->wp.dir, actor, &p);
+    q.x = p.x;
+    q.y = p.y;
+    q.z = p.z;
+    q.x += 1.0f;
+    if (RouteScan(&p) == -1 || fn_800C30FC(route, 0, 0, &q, &p, &t, &leg, &edge, actor->radius) != 0 ||
+        fn_800C30FC(route, 0, 0, &p, &q, &t, &leg, &edge, actor->radius) != 0) {
+        node->wp.edge = fn_800C27D4(route, actor, node->wp.leg, node->wp.edge, node->wp.dir, from, &p);
+        if (node->wp.edge == -1) {
+            return 0;
+        }
+    }
+    node->wp.kind = 1;
+    node->wp.at.v.x = p.x;
+    node->wp.at.v.y = p.y;
+    node->wp.at.v.z = p.z;
+    return 1;
+}
+
+// NavPathCopy: a copy of a path with its own nodes, 0 when a pool is full.
+extern "C" int fn_800C2254(Path** out, Path* path) {
+    PathNode* dst;
+    PathNode* src;
+    PathNode* node;
+    int bit;
+    *out = 0;
+    bit = BitsetFirstClear(gPathBits, kMaxPaths / 32 + 1, kMaxPaths);
+    if (bit == -1) {
+        return 0;
+    }
+    gPathBits[bit / 32] |= 1 << (bit & 31);
+    *out = &gPaths[bit];
+    bit = BitsetFirstClear(gPathNodeBits, kMaxPathNodes / 32 + 1, kMaxPathNodes);
+    if (bit == -1) {
+        return 0;
+    }
+    gPathNodeBits[bit / 32] |= 1 << (bit & 31);
+    node = &gPathNodes[bit];
+    dst = node;
+    (*out)->done = path->done;
+    (*out)->length = path->length;
+    (*out)->next = 0;
+    (*out)->count = path->count;
+    (*out)->frontTries = path->frontTries;
+    (*out)->backTries = path->backTries;
+    (*out)->dir = path->dir;
+    (*out)->head = node;
+    (*out)->head->wp = path->head->wp;
+    (*out)->head->blocked = path->head->blocked;
+    (*out)->head->prev = 0;
+    src = path->head->next;
+    if (path->head == path->front) {
+        (*out)->front = (*out)->head;
+    }
+    for (; src != 0; src = src->next) {
+        bit = BitsetFirstClear(gPathNodeBits, kMaxPathNodes / 32 + 1, kMaxPathNodes);
+        if (bit == -1) {
+            return 0;
+        }
+        gPathNodeBits[bit / 32] |= 1 << (bit & 31);
+        node = &gPathNodes[bit];
+        node->wp = src->wp;
+        node->blocked = src->blocked;
+        node->prev = dst;
+        node->next = 0;
+        dst->next = node;
+        if (src == path->front) {
+            (*out)->front = node;
+        }
+        if (src == path->back) {
+            (*out)->back = node;
+        }
+        dst = dst->next;
+    }
+    return 1;
+}
+
+// NavPathInit: empty the path and node pools and start with the straight path between the two positions.
+extern "C" void fn_800C2514(Vec3* from, Vec3* to) {
+    Vec3 d;
+    Vec3* v;
+    int i;
+    for (i = 0; i < kMaxPaths / 32 + 1; i++) {
+        gPathBits[i] = 0;
+    }
+    for (i = 0; i < sizeof(gPathNodeBits) / sizeof(u32); i++) {
+        gPathNodeBits[i] = 0;
+    }
+    gPathNodes[0].prev = 0;
+    gPathNodes[0].next = &gPathNodes[1];
+    gPathNodes[0].blocked = 0;
+    gPathNodes[0].wp.leg = -1;
+    gPathNodes[0].wp.edge = -1;
+    gPathNodes[0].wp.edge0 = -1;
+    gPathNodes[0].wp.dir = -1;
+    gPathNodes[0].wp.kind = 1;
+    v = &gPathNodes[0].wp.at.v;
+    v->x = from->x;
+    v->y = from->y;
+    v->z = from->z;
+    gPathNodes[1].prev = &gPathNodes[0];
+    gPathNodes[1].next = 0;
+    gPathNodes[1].blocked = 1;
+    gPathNodes[1].wp.leg = -1;
+    gPathNodes[1].wp.edge = -1;
+    gPathNodes[1].wp.edge0 = -1;
+    gPathNodes[1].wp.dir = -1;
+    gPathNodes[1].wp.kind = 1;
+    v = &gPathNodes[1].wp.at.v;
+    v->x = to->x;
+    v->y = to->y;
+    v->z = to->z;
+    d.x = to->x - from->x;
+    d.y = to->y - from->y;
+    d.z = to->z - from->z;
+    gPaths[0].head = gPathNodes;
+    gPaths[0].next = 0;
+    gPaths[0].done = 0;
+    gPaths[0].length = fn_800E1020(&d);
+    lbl_804D4858 = &gPaths[0];
+    lbl_804D4858->count = 2;
+    lbl_804D4858->front = &gPathNodes[0];
+    lbl_804D4858->back = &gPathNodes[1];
+    lbl_804D4858->frontTries = 0;
+    lbl_804D4858->backTries = 0;
+    lbl_804D4858->dir = 1;
+    gPathNodeBits[0] |= 1;
+    gPathNodeBits[0] |= 2;
+    gPathBits[0] |= 1;
+}
+
 #define NAV_MIN(a, b) ((a) < (b) ? (a) : (b))
 #define NAV_MAX(a, b) ((a) > (b) ? (a) : (b))
+#define NAV_ABS(x) ((x) < 0.0f ? -(x) : (x))
+
+// Asks the actor behind `target` (message 0x41E) for the handle stored under a name hash.
+static inline int NavQueryName(int* out, int target, unsigned long hash) {
+    QueryMsg q;
+    *(int*)&q.result = 0;
+    q.hash = hash;
+    q.unk8 = 0;
+    int ok = SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.result;
+    return ok;
+}
+
+// NavNextEdge: step round the leg's outline from `edge` until the point that goes round an edge is on a route and
+// can be walked to; -1 when the walk comes back to the start.
+extern "C" int fn_800C27D4(RouteInfo* route, Actor* actor, int leg, int edge, int dir, Vec3* from, Vec3* out) {
+    float t;
+    int hitLeg;
+    int hitEdge;
+    int e;
+    RouteLeg* legs = route->legs;
+    for (e = (edge + dir + legs[leg].count) % legs[leg].count; e != edge;
+         e = (e + dir + legs[leg].count) % legs[leg].count) {
+        RouteLink* other = 0;
+        fn_800C2E90(route, leg, e, dir, actor, out);
+        if (RouteScan(out) != -1) {
+            RouteLink* own = actor->navPathIndex != -1 ? (RouteLink*)actor->query.pathArgs[actor->navPathIndex] : 0;
+            int owner;
+            if (NavQueryName(&owner, actor->handle, 0x1C1A4CC9) != 0 && owner != -1 &&
+                (int)((u32)owner >> 24) == 0x13) {
+                MsgResult info;
+                if (SendMsg(owner, 0x400, &info) != 0 && info.p != 0 && ((Actor*)info.p)->navPathIndex != -1) {
+                    other = (RouteLink*)((Actor*)info.p)->query.pathArgs[((Actor*)info.p)->navPathIndex];
+                }
+            }
+            if (fn_800C30FC(route, own, other, from, out, &t, &hitLeg, &hitEdge, actor->radius) == 0 &&
+                fn_800C30FC(route, own, other, out, from, &t, &hitLeg, &hitEdge, actor->radius) == 0) {
+                return e;
+            }
+            if (hitLeg != leg) {
+                return e;
+            }
+        }
+    }
+    return -1;
+}
+
+// Plucker coordinates of the line from a to b.
+static inline void NavPlucker(float* l, const Vec3* a, const Vec3* b) {
+    l[0] = a->x * b->y - b->x * a->y;
+    l[1] = a->x * b->z - b->x * a->z;
+    l[2] = a->x - b->x;
+    l[3] = a->y * b->z - b->y * a->z;
+    l[4] = a->z - b->z;
+    l[5] = b->y - a->y;
+}
+
+// Which way one line passes the other (their permuted inner product).
+static inline float NavPluckerSide(const float* a, const float* b) {
+    return a[0] * b[4] + a[1] * b[5] + a[2] * b[3] + a[3] * b[2] + a[4] * b[0] + a[5] * b[1];
+}
+
+// NavFloorUnder: whether the route has a triangle below the position, and that triangle's mean height.
+extern "C" int fn_800C2B0C(Vec3* pos, RouteInfo* route, float* outDist) {
+    Vec3 to;
+    float ray[6];
+    int i;
+    to.x = pos->x;
+    to.y = pos->y;
+    to.z = pos->z - 32767.0f;
+    NavPlucker(ray, pos, &to);
+    for (i = 0; i < route->triCount; i++) {
+        Vec3* v0 = &route->verts[route->tris[i].v[0]];
+        Vec3* v1 = &route->verts[route->tris[i].v[1]];
+        Vec3* v2 = &route->verts[route->tris[i].v[2]];
+        float e0[6];
+        float e1[6];
+        float e2[6];
+        float s0;
+        float s1;
+        float s2;
+        NavPlucker(e0, v0, v1);
+        NavPlucker(e1, v1, v2);
+        NavPlucker(e2, v2, v0);
+        s0 = NavPluckerSide(ray, e0);
+        if (NAV_ABS(s0) < 0.01f) {
+            s0 = 0.0f;
+        }
+        s1 = NavPluckerSide(ray, e1);
+        if (NAV_ABS(s1) < 0.01f) {
+            s1 = 0.0f;
+        }
+        s2 = NavPluckerSide(ray, e2);
+        if (NAV_ABS(s2) < 0.01f) {
+            s2 = 0.0f;
+        }
+        if (NAV_ABS(s0) < 0.01f || NAV_ABS(s1) < 0.01f || NAV_ABS(s2) < 0.01f ||
+            (s0 < 0.0f && s1 < 0.0f && s2 < 0.0f) || (s0 > 0.0f && s1 > 0.0f && s2 > 0.0f)) {
+            if (NAV_MIN(v0->z, NAV_MIN(v1->z, v2->z)) < pos->z) {
+                *outDist = (v0->z + v1->z + v2->z) / 3.0f;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
 
 // C stand-in for the approved FastSqrt asm block (ps_rsqrte/ps_res, u_800E0CB8.cpp), which may only be used once
 // the whole unit matches.

@@ -183,6 +183,15 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-23 opus-1 p61 (u_800BAA14 first drafts; unit stays NonMatching; main.dol unchanged), 20/60 -> 27/60:
+  - matching: fn_800BB3A0, fn_800BB8B8, fn_800BBAC0, fn_800BBCA8, fn_800BF66C, fn_800C1AD8, fn_800C2254.
+  - close: fn_800BAFF8 1 (fmuls operand order), fn_800BC2AC 1 (bool result), fn_800BFD6C 4 (load order; the path
+    skipping loop reads path[index + 1], which looks like an original bug), fn_800C27D4 5 (registers), fn_800BDC34 6
+    (frame), fn_800C2000 9 (FPR of q = p), fn_800BDF24 25 (frame, registers), fn_800C2514 31 (retail keeps
+    &gPathNodeBits in a register), fn_800BAB34 96 (frame 0x20 larger in retail, r30/r31).
+  - open: fn_800BE218 138 and NavLinkCost 129 (frames, FPR numbering), fn_800C2B0C 237 (FPR allocation in the
+    Pluecker triangle test), NavRouteCost 373 (four VecNormalize sites need the approved asm, unit must match first).
+  - lbl_804D4854 is now gPathNodes (ScratchAAlloc(0x40000) node pool indexed by gPathNodeBits).
 - 2026-12-23 opus-1 p57 (Phase 1, first source; units stay NonMatching; main.dol unchanged):
   - u_80093BF0: fn_8009C4A4, fn_80099F18 match ((float)x / GRID_CELLS stays in the inner loop, 1.0f/N gets hoisted;
     compound `t *= 0.08f` on the parameter). fn_80098C2C 199 and fn_80098FB4 152: ours addresses the verts/prims/mesh
