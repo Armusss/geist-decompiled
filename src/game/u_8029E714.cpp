@@ -1241,7 +1241,41 @@ int StructCopy18(u32* src, u32* dst) {
 }
 
 // TODO (not drafted yet, 0xF0 bytes at 0x802A3688): not analysed
-// TODO (not drafted yet, 0xEC bytes at 0x802A3778): not analysed
+struct FxRec;
+extern "C" int fn_800C5B6C(float* pos, float radius);
+extern "C" void fn_802A3864(void* rec, int kind, float* pos, float* color);
+extern int lbl_804D3878;
+extern char lbl_804D5758;                      // set once lbl_804D5754 has its value
+extern float lbl_804D5754;
+
+// Adds an effect record when fn_800C5B6C accepts it for the range lbl_804D5754.
+extern "C" int fn_802A3778(float* pos, int kind) {
+    void* rec;
+    float color[4];
+
+    if (lbl_804D5758 == 0) {
+        lbl_804D5758 = 1;
+        lbl_804D5754 = 256.0f;
+    }
+    if (fn_800C5B6C(pos, lbl_804D5754) == 0) {
+        return 0;
+    }
+    rec = VAlloc(0x68);
+    *(void**)lbl_804D5750->Insert(lbl_804D5750->mUnk0C, 4) = rec;
+    if (lbl_804D3878 == 0) {
+        return 0;
+    }
+    if (rec == 0) {
+        return 0;
+    }
+    color[0] = 0.0f;
+    color[1] = 0.0f;
+    color[2] = 0.0f;
+    color[3] = 1.0f;
+    fn_802A3864(rec, kind, pos, color);
+    return 1;
+}
+
 // TODO (not drafted yet, 0x254 bytes at 0x802A3864): not analysed
 void EmitterDestroy(int handle);                        // 0x800D3694
 

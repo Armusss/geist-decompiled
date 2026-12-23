@@ -45,7 +45,8 @@ extern int lbl_804D2EBC;
 struct SlotBanks {
     u32 mask;               // 0x00: mask of valid slots
     int banks[4][4];        // 0x04: four value banks
-    unsigned char pad44[0xA8];
+    int unk44;                                 // 0x44: fn_8014CEDC
+    unsigned char pad48[0xA4];
 };
 extern SlotBanks lbl_8046DAFC;
 
@@ -439,8 +440,31 @@ extern "C" void fn_8014CCB4();
 // TODO (not drafted yet, 0x134 bytes at 0x8014CDA8): level progress / game state routine
 extern "C" void fn_8014CDA8();
 
-// TODO (not drafted yet, 0x80 bytes at 0x8014CEDC): level progress / game state routine
-extern "C" void fn_8014CEDC();
+extern int lbl_804D2EC8;
+extern int lbl_804D4DA8;
+
+// Sets the next state from a menu choice (0 or 1).
+extern "C" void fn_8014CEDC(int choice) {
+    switch (choice) {
+    case 0:
+        lbl_804D2EC8 = 5;
+        break;
+    case 1:
+        switch (lbl_8046DAFC.unk44) {
+        case 1:
+            lbl_804D2EC8 = 14;
+            break;
+        case 0:
+            lbl_804D2EC8 = 15;
+            break;
+        case 2:
+            lbl_804D2EC8 = 16;
+            break;
+        }
+        break;
+    }
+    lbl_804D4DA8 = 0;
+}
 
 // TODO (not drafted yet, 0xD70 bytes at 0x8014CF5C): level progress / game state routine
 extern "C" void fn_8014CF5C();

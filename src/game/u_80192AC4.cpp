@@ -325,7 +325,24 @@ void fn_80192C0C(Player* p) {
     PlayerSetValue4(&p->state, 21);
 }
 
-// TODO (not drafted yet, 0xD0 bytes at 0x80192D08)
+void fn_80192D08(Player* p, float dt) {
+    PlayerResetGunTimer(p);
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(p, dt);
+    PlayerSelectCollisionUpdate(p, dt);
+    if (PlayerGetHeldSlotIndex(p) != 0) {
+        PlayerSetValue4(&p->state, 2);
+    } else {
+        PlayerSetValue4(&p->state, 1);
+    }
+    PlayerInHost((Actor*)p);
+    if (p->unk328 != 0 && (p->flags7B4 & 0x100000) == 0) {
+        p->flags7B4 |= 0x200000;
+    } else if (p->unk328 == 0) {
+        p->flags7B4 &= ~0x200000;
+    }
+}
 
 // ported from u_80127D80 AiState8012928C__FP5Actor; renamed: lbl_8039F7C8->lbl_803A8FD8, fn_8012B4C8->fn_80195F5C
 void fn_80192DD8(Player* p) {
@@ -460,11 +477,33 @@ void fn_801932F8(Player* p, float dt) {
 
 // TODO (not drafted yet, 0x1EC bytes at 0x80193350)
 
-// TODO (not drafted yet, 0x9C bytes at 0x8019353C)
+void fn_8019353C(Player* p, float dt) {
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(p, dt);
+    PlayerSelectCollisionUpdate(p, dt);
+    if (p->unk328 != 0 && (p->flags7B4 & 0x100000) == 0) {
+        p->flags7B4 |= 0x200000;
+    } else if (p->unk328 == 0) {
+        p->flags7B4 &= ~0x200000;
+    }
+    PlayerSetValue4(&p->state, 3);
+}
 
 // TODO (not drafted yet, 0x1B8 bytes at 0x801935D8)
 
-// TODO (not drafted yet, 0x9C bytes at 0x80193790)
+void fn_80193790(Player* p, float dt) {
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(p, dt);
+    PlayerSelectCollisionUpdate(p, dt);
+    if (p->unk328 != 0 && (p->flags7B4 & 0x100000) == 0) {
+        p->flags7B4 |= 0x200000;
+    } else if (p->unk328 == 0) {
+        p->flags7B4 &= ~0x200000;
+    }
+    PlayerSetValue4(&p->state, 3);
+}
 
 // TODO (not drafted yet, 0x1B8 bytes at 0x8019382C)
 
@@ -473,7 +512,18 @@ void fn_801939E4(Player* p) {
     ActorPlayAnim(0x02000000, 0xD39F69B4, fn_800498D0(p));
 }
 
-// TODO (not drafted yet, 0x9C bytes at 0x80193A18)
+void fn_80193A18(Player* p, float dt) {
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(p, dt);
+    PlayerSelectCollisionUpdate(p, dt);
+    if (p->unk328 != 0 && (p->flags7B4 & 0x100000) == 0) {
+        p->flags7B4 |= 0x200000;
+    } else if (p->unk328 == 0) {
+        p->flags7B4 &= ~0x200000;
+    }
+    PlayerSetValue4(&p->state, 1);
+}
 
 // ported from u_80127D80 AiState80129F88__FP5Actor; renamed: lbl_8039F7C8->lbl_803A8FD8, fn_8012B4C8->fn_80195F5C, lbl_804D2E44->lbl_804D3074
 void fn_80193AB4(Player* p) {
@@ -496,7 +546,18 @@ void fn_80193AB4(Player* p) {
 
 // TODO (not drafted yet, 0x1A8 bytes at 0x80193E60)
 
-// TODO (not drafted yet, 0x9C bytes at 0x80194008)
+void fn_80194008(Player* p, float dt) {
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(p, dt);
+    PlayerSelectCollisionUpdate(p, dt);
+    PlayerSetValue4(&p->state, 3);
+    if (p->unk328 != 0 && (p->flags7B4 & 0x100000) == 0) {
+        p->flags7B4 |= 0x200000;
+    } else if (p->unk328 == 0) {
+        p->flags7B4 &= ~0x200000;
+    }
+}
 
 // TODO (not drafted yet, 0x1A4 bytes at 0x801940A4)
 
@@ -515,7 +576,18 @@ void fn_80194444(Player* p) {
 
 // TODO (not drafted yet, 0x138 bytes at 0x801944F8)
 
-// TODO (not drafted yet, 0x9C bytes at 0x80194630)
+void fn_80194630(Player* p, float dt) {
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(p, dt);
+    PlayerSelectCollisionUpdate(p, dt);
+    PlayerSetValue4(&p->state, 5);
+    if (p->unk328 != 0 && (p->flags7B4 & 0x100000) == 0) {
+        p->flags7B4 |= 0x200000;
+    } else if (p->unk328 == 0) {
+        p->flags7B4 &= ~0x200000;
+    }
+}
 
 // TODO (not drafted yet, 0xB4 bytes at 0x801946CC)
 
@@ -559,7 +631,18 @@ void fn_80194F78(Player* p) {
     ActorPlayAnim(0x02000000, 0x8B3A27A3, fn_800498D0(p));
 }
 
-// TODO (not drafted yet, 0x9C bytes at 0x80194FAC)
+void fn_80194FAC(Player* p, float dt) {
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(p, dt);
+    PlayerSelectCollisionUpdate(p, dt);
+    if (p->unk328 != 0 && (p->flags7B4 & 0x100000) == 0) {
+        p->flags7B4 |= 0x200000;
+    } else if (p->unk328 == 0) {
+        p->flags7B4 &= ~0x200000;
+    }
+    PlayerSetValue4(&p->state, 3);
+}
 
 // ported from u_80127D80 AiState8012A6E4__FP5Actor; renamed: lbl_8039F7C8->lbl_803A8FD8, fn_8012B4C8->fn_80195F5C, lbl_804D2E40->lbl_804D3070
 void fn_80195048(Player* p) {

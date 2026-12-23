@@ -430,11 +430,56 @@ extern "C" void fn_80008E34(int i) {
     lbl_803D7328[i] = lbl_804D407C;
 }
 
+void GfxSetFogA(int on);
+void GfxSetFogB(int on);
+void GfxSetFogC(int on);
+extern int lbl_804D4080;
+
+// Stores the mode and switches the three fog flags for it.
+extern "C" void fn_80008E5C(int mode) {
+    lbl_804D4080 = mode;
+    switch (mode) {
+    case 0:
+        GfxSetFogC(1);
+        break;
+    case 1:
+        GfxSetFogC(1);
+        break;
+    case 2:
+        GfxSetFogC(0);
+        GfxSetFogB(0);
+        GfxSetFogA(0);
+        break;
+    case 3:
+        GfxSetFogC(0);
+        GfxSetFogB(0);
+        GfxSetFogA(0);
+        break;
+    }
+}
+
 extern "C" void fn_80008EF0(Vec* in, Vec* out) { PSMTX44MultVecSR((float(*)[4])lbl_803CFFE4, in, out); }
 
 extern "C" void fn_80008F24(Vec* in, Vec* out) { PSMTXMultVec((float(*)[4])lbl_803CFFE4, in, out); }
 
 extern "C" void fn_80008F58(void) { lbl_804D4034 = 0; }
+
+// Queues a colored debug line whose end points are given as floats.
+extern "C" void fn_800090BC(float* from, float* to, u8 r, u8 g, u8 b) {
+    if (lbl_804D4034 < 0x400) {
+        DebugLine* line = &lbl_803D0114[lbl_804D4034];
+        line->from[0] = (int)from[0];
+        line->from[1] = (int)from[1];
+        line->from[2] = (int)from[2];
+        line->to[0] = (int)to[0];
+        line->to[1] = (int)to[1];
+        line->to[2] = (int)to[2];
+        lbl_804D4034++;
+        line->r = r;
+        line->g = g;
+        line->b = b;
+    }
+}
 
 // DebugLineAdd: queues a colored debug line (up to 1024 per frame).
 extern "C" void fn_80009170(int* from, int* to, u8 r, u8 g, u8 b) {
@@ -745,9 +790,7 @@ void SystemIdle(void)
 // TODO (not drafted yet, 0x48C bytes at 0x80008304): fn_80008304
 // TODO (not drafted yet, 0x158 bytes at 0x800087E8): fn_800087E8
 // TODO (not drafted yet, 0x17C bytes at 0x8000895C): fn_8000895C
-// TODO (not drafted yet, 0x94 bytes at 0x80008E5C): fn_80008E5C
 // TODO (not drafted yet, 0x158 bytes at 0x80008F64): fn_80008F64
-// TODO (not drafted yet, 0xB4 bytes at 0x800090BC): fn_800090BC
 // TODO (not drafted yet, 0xF8 bytes at 0x800091D4): fn_800091D4
 // TODO (not drafted yet, 0x140 bytes at 0x80009398): fn_80009398
 // TODO (not drafted yet, 0x2DC bytes at 0x800094D8): fn_800094D8
@@ -767,7 +810,29 @@ void GfxFrameEnd(void)
     GXSetCopyClear(c, 0xFFFFFF);
 }
 //@@end
-// TODO (not drafted yet, 0x88 bytes at 0x8000AE6C): fn_8000AE6C
+void ReflectAddTime(float dt);
+void ModelFrameBegin(float dt);
+void GfxAdvanceTimer(float dt);
+void TevNoop(float dt);
+void ScratchNop(void);
+extern int gWideScreen;
+extern float lbl_804D2554;
+
+// Start of a frame: sets the aspect scale and advances the graphics timers, unless paused is 1.
+extern "C" void fn_8000AE6C(int paused, float dt) {
+    if (paused != 1) {
+        if (gWideScreen != 0) {
+            gAspectScale = 1.7f * lbl_804D2554;
+        } else {
+            gAspectScale = 1.28f * lbl_804D2554;
+        }
+        ReflectAddTime(dt);
+        ModelFrameBegin(dt);
+        GfxAdvanceTimer(dt);
+        TevNoop(dt);
+        ScratchNop();
+    }
+}
 // TODO (not drafted yet, 0xBC bytes at 0x8000AEF4): fn_8000AEF4
 // TODO (not drafted yet, 0x598 bytes at 0x8000B034): fn_8000B034
 // TODO (not drafted yet, 0x36C bytes at 0x8000B604): fn_8000B604
