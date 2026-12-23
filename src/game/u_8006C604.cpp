@@ -3846,7 +3846,9 @@ extern "C" int fn_80073E80(u8* p)
 
     for (i = 0; i < ActorCount(); i++)
     {
-        if (*(int*)((u8*)ActorGet(i) + 0x62C) == *(int*)(p + 0x38))
+        int target = *(int*)((u8*)ActorGet(i) + 0x62C);
+
+        if (target == *(int*)(p + 0x38))
             return 0;
     }
 
@@ -3867,7 +3869,7 @@ extern "C" int fn_80073E80(u8* p)
 
         host = PlayerInHost((Actor*)p);
         id = VarFindInt(0x7982059C,
-                        *(u32*)(*(int*)(p + host * 4 + 0x26C4) + 0x15C),
+                        *(u32*)(((int*)(p + 0x26C4))[host] + 0x15C),
                         0x22EC2E);
         fn_800495BC(p, id, 0);
         return 1;
@@ -4753,13 +4755,13 @@ extern "C" void fn_80075560(float dt, u8* p)
             }
             else if (fall >= middle)
             {
-                msg.damage = (fall - middle) / (high - middle) * (*(float*)(p + 0x2734) * 0.5f) +
-                             *(float*)(p + 0x2734) * 0.5f;
+                msg.damage = (fall - middle) / (high - middle) * (*(float*)(p + 0x2734) / 2.0f) +
+                             *(float*)(p + 0x2734) / 2.0f;
                 SendMsg(*(int*)(p + 0x38), 0x407, &msg);
             }
             else if (fall > low)
             {
-                msg.damage = (fall - low) / (middle - low) * (*(float*)(p + 0x2734) * 0.5f);
+                msg.damage = (fall - low) / (middle - low) * (*(float*)(p + 0x2734) / 2.0f);
                 SendMsg(*(int*)(p + 0x38), 0x407, &msg);
             }
         }
@@ -5437,7 +5439,7 @@ extern "C" void fn_800769A0(u8* p, float dt)
                 yaw += 360.0f;
         }
         off = base - yaw;
-        half = arc * 0.5f;
+        half = arc / 2.0f;
         if (off > half)
         {
             *(float*)(p + 0x690) = center - half;
