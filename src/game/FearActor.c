@@ -215,7 +215,10 @@ struct Actor {
     int mUnk1C00;               // 0x1C00
     Vec3 mUnk1C04;              // 0x1C04
     IVec3 mUnk1C10;             // 0x1C10
-    u8 mUnk1C1C[0x1C5C - 0x1C1C];// 0x1C1C
+    Vec3 mUnk1C1C[4];           // 0x1C1C Bezier control points
+    Vec3* mUnk1C4C;             // 0x1C4C points of the path
+    int mUnk1C50;               // 0x1C50 their count
+    u8 mUnk1C54[0x1C5C - 0x1C54];// 0x1C54
     void (*mUnk1C5C)(Actor*, int);// 0x1C5C
     int mUnk1C60;               // 0x1C60
     u8 mUnk1C64[0x1C78 - 0x1C64];// 0x1C64
@@ -4712,6 +4715,102 @@ extern "C" void fn_80064608(LodObject* obj, int level)
 
 
 
+
+// Message 0x411 with only the joint filled in.
+struct PlayerAttachMsg {
+    int mUnk00;  // 0x00
+    int mJoint;  // 0x04
+    int mUnk08[2];
+};
+
+float ViewBezierSweepLen(int* path);
+void TimerAdd(int id, float (*func)(void* user), void* user, float delay);
+extern "C" float fn_80064418(Actor* p);
+extern float lbl_804D2804;
+extern float lbl_804D2808;
+extern float lbl_804D280C;
+extern float lbl_804D2814;
+extern const float lbl_804D63D0;
+
+// 0x80064038: starts the flight from the zone's linked actor: builds the curve and times its end
+extern "C" int fn_80064038(Actor* p)
+{
+    Actor* target = ZoneGetLinked(p);
+    if (target != 0) {
+        Placement place = *(Placement*)target;
+        PlayerAttachMsg msg;
+        PlaceF m;
+        PlaceF bone;
+        PlayerAnchor from;
+        PlayerAnchor to;
+        Vec3 euler;
+        Vec3 dir;
+        Vec3 tangent;
+        Vec3 delta;
+        msg.mJoint = AssetFind(0xF1754BF2, 0x91F39A65);
+        SendMsg(target->mId, 0x411, &msg);
+        ActorGetMatrix((Mtx34*)&m, (Actor*)&place);
+        fn_800A025C(&dir, &m, 2);
+        float length = fn_800E1020(&p->mUnk1480);
+        dir.x *= length;
+        dir.y *= length;
+        dir.z *= length;
+        m.pos.x += dir.x;
+        m.pos.y += dir.y;
+        m.pos.z += dir.z;
+        MtxGetEuler(&euler, (Mtx34*)&m);
+        MtxSetEuler((Mtx34*)&m, &euler);
+        BoneSetMatrix(&to, (Mtx34*)&m);
+        to.mPos = m.pos;
+        euler.x = p->mUnk1F0.x;
+        euler.z = p->mUnk688.z;
+        euler.y = 0.0f;
+        MtxSetEuler((Mtx34*)&m, &euler);
+        BoneSetMatrix(&from, (Mtx34*)&m);
+        from.mPos = p->mUnk67C;
+        p->mUnk1BA0 = target;
+        p->mUnk1BA4 = p->mUnk1D9C;
+        p->mUnk260 = 0.0f;
+        p->mFlags |= 0x04000000 | 2;
+        p->mUnk1C5C = 0;
+        p->mUnk1C60 = 0;
+        delta.x = to.mPos.x - from.mPos.x;
+        delta.y = to.mPos.y - from.mPos.y;
+        delta.z = to.mPos.z - from.mPos.z;
+        float dist = fn_800E1020(&delta);
+        p->mUnk1C1C[0] = from.mPos;
+        p->mUnk1C1C[3] = to.mPos;
+        BoneGetMatrix((Mtx34*)&bone, &from);
+        fn_800A025C(&tangent, &bone, 1);
+        float scale = dist * lbl_804D2808;
+        tangent.x *= scale;
+        tangent.y *= scale;
+        tangent.z *= scale;
+        p->mUnk1C1C[1].x = tangent.x + from.mPos.x;
+        p->mUnk1C1C[1].y = tangent.y + from.mPos.y;
+        p->mUnk1C1C[1].z = tangent.z + from.mPos.z;
+        BoneGetMatrix((Mtx34*)&bone, &to);
+        fn_800A025C(&tangent, &bone, 1);
+        scale = -(dist * lbl_804D280C);
+        tangent.x *= scale;
+        tangent.y *= scale;
+        tangent.z *= scale;
+        p->mUnk1C1C[2].x = tangent.x + to.mPos.x;
+        p->mUnk1C1C[2].y = tangent.y + to.mPos.y;
+        p->mUnk1C1C[2].z = tangent.z + to.mPos.z;
+        p->mUnk1C4C = p->mUnk1C1C;
+        p->mUnk1C50 = 4;
+        p->mUnk1BB4 = 0.0f;
+        float area = lbl_804D63D0 * lbl_804D2804 * ViewBezierSweepLen((int*)&p->mUnk1C4C);
+        float root = 0.0f;
+        if (area > 0.0f) {
+            root = __fres((float)__frsqrte(area));  // stand-in for FastSqrt (vecnorm.h)
+        }
+        TimerAdd(0, (float (*)(void*))fn_80064418, p, root / lbl_804D2804 - lbl_804D2814);
+        return 1;
+    }
+    return 0;
+}
 
 // 0x80064418
 extern "C" float fn_80064418(Actor* p)
