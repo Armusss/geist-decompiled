@@ -193,7 +193,7 @@ struct EnemyData {
     int f10;         // 0x10: handle of the body this one follows
     int f14;         // 0x14
     float f18;       // 0x18
-    u8 pad1C[0x20 - 0x1C];
+    float f1C;       // 0x1C
     float f20;       // 0x20: scale target
     float f24;       // 0x24: time left
     float f28;       // 0x28
@@ -1195,8 +1195,82 @@ extern "C" int fn_801B0D5C(void* oArg) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x448 bytes at 0x801B0F14): game logic
-extern "C" void fn_801B0F14();
+struct Owner;
+float OwnerValue(Owner* o, void* target);        // 0x800AA050
+
+// The mode 1 target search over list 0x53FA489C; each helper is inlined twice in fn_801B0F14.
+static inline int EnemyRandomSpot() {
+    int list[16];
+    int n = fn_800B949C(0x53FA489C, list, 0x10, 1);
+    if (n == 0) {
+        return -1;
+    }
+    return list[Rand() % n];
+}
+
+static inline int EnemyNearestSpot(EnemyObj* o) {
+    float best = 3.4028235e38f;
+    int found = -1;
+    int list[16];
+    int n = fn_800B949C(0x53FA489C, list, 0x10, 1);
+    if (n == 0) {
+        return -1;
+    }
+    for (int i = 0; i < n; i++) {
+        EnemyObj* msg[8];
+        SendMsg(list[i], 0x400, msg);
+        float value = OwnerValue((Owner*)o, msg[0]);
+        if (value < best) {
+            best = value;
+            found = list[i];
+        }
+    }
+    return found;
+}
+
+// Enters mode 1: heads for a spot picked by difficulty; falls back to mode 3 without one.
+extern "C" int fn_801B0F14(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    d->state = 1;
+    d->f0 = 0;
+    int found;
+    switch (o->i5D0) {
+    case 0:
+        found = EnemyRandomSpot();
+        break;
+    case 1:
+    default:
+        if (o->f5B8 < 0.3f) {
+            found = EnemyRandomSpot();
+        } else {
+            found = EnemyNearestSpot(o);
+        }
+        break;
+    case 2:
+    case 3:
+        found = EnemyNearestSpot(o);
+        break;
+    }
+    d->f8 = found;
+    d->f1C = 200.0f;
+    d->f18 = 7000.0f * ((float)rand() / 32767.0f) + 1500.0f;
+    if (d->f8 == -1) {
+        fn_801B0BA4(oArg);
+        return 1;
+    }
+    float speed = 200.0f;
+    int flag = 1;
+    ClearStateMachine(o);
+    SetStateMachineState(o, 0xF1C37C5C);
+    fn_80118084(o->link, 0x315C41D, &d->f8);
+    fn_80118084(o->link, 0x33FA508, &speed);
+    fn_80118084(o->link, 0x7B88DA40, &flag);
+    return 1;
+}
 
 extern "C" int fn_801B18CC(EnemyObj* o, EnemyData* d);
 
@@ -1226,7 +1300,6 @@ struct Owner;
 int OwnerId(Owner* o);                           // 0x800A3A40
 int HandleToPlayer(int handle);                  // 0x800FD720
 int PlayerTeam(int player);                      // 0x800FD68C
-float OwnerValue(Owner* o, void* target);        // 0x800AA050
 extern "C" int fn_800FD3EC(void);                // player count
 extern "C" int fn_800FD6EC(int player);          // player handle
 extern "C" void* memset(void* dst, int c, unsigned long n);
