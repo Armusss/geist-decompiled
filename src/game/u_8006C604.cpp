@@ -4383,8 +4383,239 @@ extern "C" void fn_80074018(void* owner, int mode, float dt)
         *(u32*)(p + 0x678) |= 0x80;
 }
 
-// TODO fn_80074D68 (0x7F8 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_80074D68(void);
+int ActorPlayAnim(int actor, unsigned long anim, int arg);
+void EulerNormalize(Vec3* out, Vec3* in);
+void MtxGetEuler(Vec3* euler, Mtx34* mtx);
+void WeatherSetF98(float value);
+float fn_80017084(float value);
+extern "C" float fn_800A1394(float degrees);
+extern "C" float lbl_804D2944;
+extern "C" float lbl_804D294C;
+extern "C" float lbl_804D2950;
+extern "C" float lbl_804D2954;
+extern "C" float lbl_804D2958;
+extern "C" float lbl_804D295C;
+extern "C" float lbl_804D2964;
+extern "C" float lbl_804D2968;
+extern "C" float lbl_804D2974;
+
+// Message 0x423: hands the receiver a new placement.
+struct PlayerPlaceMsg
+{
+    int unk0;
+    PlaceF* place;
+    int unk8;
+    int unkC;
+};
+
+// Per-frame movement of a player-like object that swings around a point (the placement at 0x758, at the distance
+// lbl_804D2944): turns the stick into the angular velocity at 0x788, adds the shake at 0x794-0x7A0, turns the
+// placement and sends the resulting one with message 0x423. Name and field meanings are guesses.
+extern "C" void fn_80074D68(void* owner, float dt)
+{
+    u8* p = (u8*)owner;
+    float accel = lbl_804D2950;
+    float speedX;
+    float speedY;
+    float rate;
+    float x;
+    float y;
+    float z;
+    Vec3 target;
+    Vec3 euler;
+    Vec3 offset;
+    PlaceF place;
+    Mtx34 inv;
+    PlayerPlaceMsg msg;
+
+    target.x = 0.0f;
+    target.y = 0.0f;
+    target.z = 0.0f;
+    speedY = *(float*)(*(u8**)(p + 0x738) + 0x8) * *(float*)(p + 0x734);
+    speedX = *(float*)(*(u8**)(p + 0x738) + 0xC) * *(float*)(p + 0x734);
+
+    if (*(float*)(p + 0x394) > 0.0f)
+    {
+        target.y = __fabsf(*(float*)(p + 0x394)) * speedY;
+        PlayerResetGunTimer(p);
+    }
+    else if (*(float*)(p + 0x394) < 0.0f)
+    {
+        target.y = -__fabsf(*(float*)(p + 0x394)) * speedY;
+        PlayerResetGunTimer(p);
+    }
+    else
+    {
+        target.y = 0.0f;
+    }
+    if (*(float*)(p + 0x38C) < 0.0f)
+    {
+        target.x = -__fabsf(*(float*)(p + 0x38C)) * speedX;
+        PlayerResetGunTimer(p);
+    }
+    else if (*(float*)(p + 0x38C) > 0.0f)
+    {
+        target.x = __fabsf(*(float*)(p + 0x38C)) * speedX;
+        PlayerResetGunTimer(p);
+    }
+    else
+    {
+        target.x = 0.0f;
+    }
+
+    // moves the distance towards the wanted one
+    if (lbl_804D2944 < lbl_804D2948)
+    {
+        lbl_804D2944 += 0.001f * (lbl_804D294C * dt);
+        if (lbl_804D2944 > lbl_804D2948)
+            lbl_804D2944 = lbl_804D2948;
+    }
+    else if (lbl_804D2944 > lbl_804D2948)
+    {
+        lbl_804D2944 -= 0.001f * (lbl_804D294C * dt);
+        if (lbl_804D2944 < lbl_804D2948)
+            lbl_804D2944 = lbl_804D2948;
+    }
+
+    if (lbl_804D2960 != 0)
+    {
+        Vec3 stick;
+        float strength;
+
+        // the more the stick points along the current swing, the closer to lbl_804D2950
+        if (!VecIsZero((Vec3*)(p + 0x788)) && !VecIsZero(&target))
+        {
+            Vec3 from;
+            Vec3 to;
+            float same;
+
+            VecNormalizeC(&from, (Vec3*)(p + 0x788));
+            VecNormalizeC(&to, &target);
+            same = 0.5f * (1.0f + (from.x * to.x + from.y * to.y + from.z * to.z));
+            accel = (1.0f - same) * lbl_804D2954 + same * accel;
+        }
+        stick.x = *(float*)(p + 0x394);
+        stick.y = *(float*)(p + 0x38C);
+        stick.z = 0.0f;
+        strength = fn_800E1020(&stick.x);
+        rate = (1.0f - strength) * lbl_804D2958 + strength * accel;
+    }
+    else
+    {
+        rate = lbl_804D295C;
+    }
+
+    if (*(float*)(p + 0x788) != target.x)
+    {
+        if (*(float*)(p + 0x788) < target.x)
+        {
+            *(float*)(p + 0x788) += dt * rate;
+            *(float*)(p + 0x788) = (*(float*)(p + 0x788) < target.x) ? *(float*)(p + 0x788) : target.x;
+        }
+        else if (*(float*)(p + 0x788) > target.x)
+        {
+            *(float*)(p + 0x788) -= dt * rate;
+            *(float*)(p + 0x788) = (*(float*)(p + 0x788) > target.x) ? *(float*)(p + 0x788) : target.x;
+        }
+    }
+    if (*(float*)(p + 0x78C) != target.y)
+    {
+        if (*(float*)(p + 0x78C) < target.y)
+        {
+            *(float*)(p + 0x78C) += dt * rate;
+            *(float*)(p + 0x78C) = (*(float*)(p + 0x78C) < target.y) ? *(float*)(p + 0x78C) : target.y;
+        }
+        else if (*(float*)(p + 0x78C) > target.y)
+        {
+            *(float*)(p + 0x78C) -= dt * rate;
+            *(float*)(p + 0x78C) = (*(float*)(p + 0x78C) > target.y) ? *(float*)(p + 0x78C) : target.y;
+        }
+    }
+
+    // blends the shake range over the time set by PlayerHandleGunEvent
+    if (lbl_804D2988 > 0.0f)
+    {
+        lbl_804D2988 -= dt;
+        if (lbl_804D2988 <= 0.0f)
+        {
+            lbl_804D2988 = lbl_804D298C = -1.0f;
+            lbl_804D296C = lbl_804D2980;
+            lbl_804D2970 = lbl_804D2984;
+        }
+        else
+        {
+            float t = lbl_804D2988 / lbl_804D298C;
+
+            lbl_804D296C = t * (lbl_804D2980 - lbl_804D2978) + lbl_804D2978;
+            lbl_804D2970 = t * (lbl_804D2984 - lbl_804D297C) + lbl_804D297C;
+        }
+    }
+
+    if (*(int*)(p + 0x794) != 0)
+    {
+        float low;
+
+        lbl_804D2968 += dt;
+        WeatherSetF98(1.0f);
+        low = lbl_804D296C;
+        *(float*)(p + 0x798) = (lbl_804D2970 - low) * fn_80017084(0.01f * lbl_804D2968) + low;
+        if (*(float*)(p + 0x7A0) > 0.0f)
+        {
+            *(float*)(p + 0x7A0) -= dt;
+            if (*(float*)(p + 0x7A0) <= 0.0f)
+            {
+                ActorPlayAnim(*(int*)(p + 0x38), 0xEC152137, *(int*)(p + 0x38));
+                *(int*)(p + 0x794) = 0;
+            }
+        }
+    }
+    else if (*(float*)(p + 0x798) > 0.0f)
+    {
+        WeatherSetF98(0.0f);
+        *(float*)(p + 0x798) -= lbl_804D2974 * dt;
+        if (*(float*)(p + 0x798) < 0.0f)
+            *(float*)(p + 0x798) = 0.0f;
+    }
+    else if (*(float*)(p + 0x798) < 0.0f)
+    {
+        WeatherSetF98(0.0f);
+        *(float*)(p + 0x798) += lbl_804D2974 * dt;
+        if (*(float*)(p + 0x798) > 0.0f)
+            *(float*)(p + 0x798) = 0.0f;
+    }
+    else
+    {
+        WeatherSetF98(0.0f);
+    }
+
+    MtxGetEuler(&euler, (Mtx34*)(p + 0x758));
+    euler.z += *(float*)(p + 0x788) * dt / 30.0f;
+    euler.x += *(float*)(p + 0x78C) * dt / 30.0f;
+    if (0.0f != *(float*)(p + 0x798))
+    {
+        euler.z += 0.001f * (dt * (*(float*)(p + 0x798) * fn_800A1394(*(float*)(p + 0x79C))));
+        euler.x += 0.001f * (dt * (*(float*)(p + 0x798) * fn_800A1418(*(float*)(p + 0x79C))));
+    }
+    euler.x = (euler.x < -lbl_804D2964) ? -lbl_804D2964 : (euler.x > lbl_804D2964) ? lbl_804D2964 : euler.x;
+    EulerNormalize(&euler, &euler);
+    MtxSetEuler((Mtx34*)(p + 0x758), &euler);
+
+    offset.x = 0.0f;
+    offset.y = lbl_804D2944;
+    offset.z = 0.0f;
+    fn_800A0168(&inv, p + 0x758);
+    fn_800A0030(&offset, &inv, &offset);
+    msg.place = &place;
+    x = *(float*)(p + 0x77C) + offset.x;
+    y = *(float*)(p + 0x780) + offset.y;
+    z = *(float*)(p + 0x784) + offset.z;
+    *(float*)(p + 0x690) += *(float*)(p + 0x788) * dt / 30.0f;
+    MtxSetEuler((Mtx34*)msg.place, (Vec3*)(p + 0x688));
+    msg.place->pos.x = x;
+    msg.place->pos.y = y;
+    msg.place->pos.z = z;
+    SendMsg(*(int*)(p + 0x38), 0x423, &msg);
+}
 
 // The vertical motion state at 0x604 of a player-like object (names are guesses).
 struct PlayerGroundState
@@ -4409,17 +4640,6 @@ struct PlayerGroundState
     /*0x80*/ float position;
 };
 
-// The owner's 0x407 message: the fall damage.
-struct PlayerFallMsg
-{
-    int unk0[3];
-    float damage;
-    int unk10;
-    u32 hash;
-    int unk18[18];   // retail reserves 0x60 bytes for the message
-};
-
-extern "C" float __fabsf(float);
 extern "C" void fn_8009F5B0(const void* owner);
 extern "C" void fn_8009F50C(int* out, const int* in);
 extern "C" int fn_8001F0DC(void* owner, IVec3* pos, int flags, PlayerGroundState* state, int* out,
@@ -4490,7 +4710,7 @@ extern "C" void fn_80075560(float dt, void* owner)
             float low;
             float middle;
             float high;
-            PlayerFallMsg msg;
+            PlayerDamageMsg msg;
 
             if (fn_80049940())
             {
@@ -4691,7 +4911,6 @@ void PlayerResetGunMotionFlags(void* owner)
 // TODO fn_80075F94 (0xA0C bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
 extern "C" void fn_80075F94(float dt, void* owner, float* vec);
 
-void EulerNormalize(Vec3* out, Vec3* in);
 void RadToFixed(IVec3* out, const Vec3* in);
 struct Actor;
 void* ZoneGetLinked(Actor* actor);
@@ -5054,8 +5273,6 @@ extern "C" float lbl_804D28F4;
 extern "C" float lbl_804D28F8;
 extern "C" float lbl_804D28FC;
 extern "C" float lbl_804D2900;
-extern "C" float lbl_804D2944;
-extern "C" float lbl_804D2964;
 
 // Resets the player's motion state at a spawn point: `spawn` holds the fixed-point angles at 0x38 and the
 // position at 0x44. Also clears the collision contacts and reloads the tuning values. Names are guesses.
