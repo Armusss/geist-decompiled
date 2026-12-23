@@ -10,10 +10,35 @@
 typedef unsigned long u32;
 typedef unsigned char u8;
 
-// From a shared header: names of the ghost actions (the table itself is unused here).
-static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+// One ghost or host action (as in u_80140A30.cpp and u_80142E88.cpp).
+struct ActionDef {
+    const char* name;
+    int unk4;
+    int score;
+    float unkC;
+    float unk10;
+    int flag;
 };
+
+// From a shared header: the ghost and host actions (not referenced by this file).
+ActionDef lbl_803BFA68[9] = {  // 0x803BFA68
+    { "POSSESS", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "GHOSTACTION", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "SLIP", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HIJACK", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HOSTACTION", 0, 1000, 1600.0f, 4033.0f, 1 },
+    { "EXCHANGE", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "H_HIJACK", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "TALK", 0, 1000, 1120.0f, 3600.0f, 1 },
+    { "SCAN", 0, 1000, 1120.0f, 3600.0f, 1 },
+};
+
+// The two sets of blend weights of the three spit animations (slots 2-4), and the same weights divided by their
+// fade-in times (lbl_804D36C8 / lbl_804D36CC, see ShellTablesInit): the blend speed per second.
+Vec3 gSpitWeightsA = { 0.2f, 0.3f, 1.0f };  // 0x803BFB40
+Vec3 gSpitWeightsB = { 0.8f, 0.8f, 1.0f };  // 0x803BFB4C
+Vec3 gSpitRatesA = { 0.0f, 0.0f, 0.0f };    // 0x803BFB58
+Vec3 gSpitRatesB = { 0.0f, 0.0f, 0.0f };    // 0x803BFB64
 
 // Root bone: the translation column of its matrix lives at 0x10.
 struct Bone {
@@ -590,9 +615,9 @@ bool ShellLeaveE(Actor* a, int next);
 int ShellLeaveF(Actor* a, int next);
 int ShellGetState(Actor* a);
 int ShellStepAndAim(Actor* a);
-// TODO (not drafted yet, 0x898 bytes at 0x80261480): state update
+extern "C" int fn_80261480(Actor* a);
 int ShellUpdateState(Actor* a);
-// TODO (not drafted yet, 0xB44 bytes at 0x80261D58): state update
+extern "C" int fn_80261D58(Actor* a);
 int ShellUpdateTurn(Actor* a);
 int ShellUpdateB(Actor* a);
 int ShellUpdateC(Actor* a);
@@ -608,7 +633,7 @@ int ShellUpdateL(Actor* a);
 int ShellUpdateM(Actor* a);
 int ShellUpdateN(Actor* a);
 int ShellUpdateStateB(Actor* a);
-// TODO (not drafted yet, 0x8A4 bytes at 0x8026328C): state update
+extern "C" int fn_8026328C(Actor* a);
 int ShellEnter30(Actor* a);
 int ShellEnter2F(Actor* a);
 int ShellEnter2E(Actor* a);
@@ -658,9 +683,79 @@ int ShellEnter04(Actor* a);
 int ShellEnter03(Actor* a);
 int ShellEnter01(Actor* a);
 int ShellEnter00(Actor* a);
-// TODO (not drafted yet, 0xD70 bytes at 0x80264D5C): per-frame step (state update, movement, effects)
-// TODO (not drafted yet, 0x7B8 bytes at 0x80265ACC): animation setup for a state
+extern "C" void fn_80264D5C(Actor* a);
+extern "C" void fn_80265ACC(Actor* a, int flags);
 int ShellCrabHitCb(u32 unused, Actor* other, Actor* self);
+
+typedef int (*ShellLeaveFn)(Actor* a, int state);
+typedef int (*ShellEventFn)(int msg, Actor* a);
+
+// The state table: animation type, enter, leave, update and animation event of every state.  The leave functions
+// return bool or int, and the plain event function takes a void*.
+ShellState lbl_803BFB70[0x31] = {  // 0x803BFB70
+    { 0x3333CFE5, ShellEnter00, ShellLeaveF, ShellUpdateN, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x00
+    { 0x53713D4A, ShellEnter01, (ShellLeaveFn)ShellLeaveE, fn_8026328C, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x01
+    { 0x806E6EB5, ShellEnter02, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x02
+    { 0xBE52F5F5, ShellEnter03, (ShellLeaveFn)ShellLeaveE, ShellUpdateH, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x03
+    { 0x9B614950, ShellEnter04, (ShellLeaveFn)ShellLeaveE, ShellUpdateF, fn_802600AC, "" },  // 0x04
+    { 0x0C0BE05E, ShellEnter05, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x05
+    { 0x4EEC3630, ShellEnter06, (ShellLeaveFn)ShellLeaveE, ShellUpdateF, fn_802600AC, "" },  // 0x06
+    { 0x2F6FDB0E, ShellEnter07, (ShellLeaveFn)ShellLeaveE, ShellUpdateD, fn_802600AC, "" },  // 0x07
+    { 0xED089D27, ShellEnter08, (ShellLeaveFn)ShellLeaveE, ShellUpdateD, fn_802600AC, "" },  // 0x08
+    { 0xF3BEC2F2, ShellEnter09, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x09
+    { 0xF4922E38, ShellEnter0A, ShellLeaveF, ShellUpdateM, fn_802600AC, "" },  // 0x0A
+    { 0xFF1868C3, ShellEnter0B, (ShellLeaveFn)ShellLeaveE, ShellUpdateC, fn_802600AC, "" },  // 0x0B
+    { 0x8419B301, ShellEnter0C, (ShellLeaveFn)ShellLeaveB, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x0C
+    { 0x9A9C6CED, ShellEnter0D, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x0D
+    { 0xF3BEC2F2, ShellEnter0E, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x0E
+    { 0xFF1868C3, ShellEnter0F, (ShellLeaveFn)ShellLeaveE, ShellUpdateJ, fn_802600AC, "" },  // 0x0F
+    { 0xFF1868C3, ShellEnter10, (ShellLeaveFn)ShellLeaveE, ShellUpdateJ, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x10
+    { 0x53713D4A, ShellEnter11, ShellLeaveF, ShellUpdateK, fn_802600AC, "" },  // 0x11
+    { 0x8419B301, ShellEnter12, ShellLeaveF, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x12
+    { 0xF3BEC2F2, ShellEnter13, ShellLeaveF, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x13
+    { 0xF4922E38, ShellEnter14, ShellLeaveF, ShellUpdateL, fn_802600AC, "" },  // 0x14
+    { 0x8419B301, ShellEnter15, ShellLeaveF, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x15
+    { 0x087E4586, ShellEnter16, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x16
+    { 0x0C1758EF, ShellEnter17, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x17
+    { 0x03A87E11, ShellEnter18, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x18
+    { 0xBB82A890, ShellEnter19, (ShellLeaveFn)ShellLeaveE, ShellUpdateI, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x19
+    { 0x78047B98, ShellEnter1A, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1A
+    { 0xE0490B9B, ShellEnter1B, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1B
+    { 0x53713D4A, ShellEnter1C, ShellLeaveF, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1C
+    { 0x045D9554, ShellEnter1D, (ShellLeaveFn)ShellLeaveC, ShellUpdateG, fn_802600AC, "" },  // 0x1D
+    { 0xC63A8A62, ShellEnter1E, (ShellLeaveFn)ShellLeaveC, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1E
+    { 0x0026772E, ShellEnter1F, (ShellLeaveFn)ShellLeaveA, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1F
+    { 0xD271BEC6, ShellEnter20, ShellLeaveF, ShellUpdateE, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x20
+    { 0x7C1C7B1D, ShellEnter21, ShellLeaveF, ShellUpdateE, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x21
+    { 0xD37310A0, ShellEnter22, (ShellLeaveFn)ShellLeaveHurt, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x22
+    { 0x183CCF25, ShellEnter23, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x23
+    { 0x0021D542, ShellEnter24, ShellLeaveF, ShellUpdateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x24
+    { 0xF5B57DD7, ShellEnter25, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x25
+    { 0xC4E12350, ShellEnter26, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x26
+    { 0x0026772E, ShellEnter27, (ShellLeaveFn)ShellLeaveD, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x27
+    { 0xE443B302, ShellEnter28, ShellEnterBoneSnapMsg, ShellUpdateTurn, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x28
+    { 0x702CB612, ShellEnter29, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x29
+    { 0x7CDFDBA8, ShellEnter2A, (ShellLeaveFn)ShellLeaveE, fn_80261D58, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2A
+    { 0xC458FC67, ShellEnter2B, (ShellLeaveFn)ShellLeaveE, fn_80261D58, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2B
+    { 0x1F1BB10B, ShellEnter2C, (ShellLeaveFn)ShellLeaveE, fn_80261D58, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2C
+    { 0xC458FC67, ShellEnter2D, ShellLeaveF, fn_80261480, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2D
+    { 0xA9319333, ShellEnter2E, ShellEnterBoneSnap, ShellUpdateState, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2E
+    { 0x03E7CF0D, ShellEnter2F, (ShellLeaveFn)ShellLeaveGuard, ShellStepAndAim, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2F
+    { 0x001FF464, ShellEnter30, (ShellLeaveFn)ShellLeaveGuard, ShellGetState, 0, "" },  // 0x30
+};
+
+// Asset keys of the ten pooled projectiles (looked up by ShellCrabInit).
+u32 lbl_803C0008[10] = {  // 0x803C0008
+    0xC5CC5AB4, 0xC5CC5AB5, 0xC5CC5AB6, 0xC5CC5AB7, 0xC5CC5AB8,
+    0xC5CC5AB9, 0xC5CC5ABA, 0xC5CC5ABB, 0xC5CC5ABC, 0xC5CC5AD2,
+};
+
+// End tangents of the curve that eases the aim blend (fn_80264D5C).
+Vec3 gEaseTangentIn = { -1.0f, 0.0f, 0.0f };   // 0x803C0030
+Vec3 gEaseTangentOut = { -1.0f, 0.0f, 0.0f };  // 0x803C003C
+Vec3 lbl_803C0048 = { 0.0f, 0.0f, 1.0f };      // 0x803C0048: up, used by fn_80261D58
+Vec3 lbl_803C0054 = { 0.0f, 0.0f, 1.0f };      // 0x803C0054: up, used by fn_80261480
+
 void ShellNameArrayClear(void* begin, void* end);
 void ShellNameArrayNop(void* begin, void* end);
 // Base Commit/Append (0x8028BC2C / 0x8028BC28) of the Buffer classes in u_8028A8D4.cpp, which the
@@ -697,16 +792,6 @@ void ShellNameArrayNop(void* begin, void* end) {
     }
 }
 
-// Static initialiser: derives two direction vectors from the constant table at 0x803BFB40.
-struct ShellTables {
-    char pad0[0xD8];
-    Vec3 a;         // 0xD8
-    Vec3 b;         // 0xE4
-    Vec3 aScaled;   // 0xF0
-    Vec3 bScaled;   // 0xFC
-};
-extern ShellTables lbl_803BFA68;
-
 inline void VecDivide(Vec3* out, const Vec3* v, float f) {
     out->x = v->x / f;
     out->y = v->y / f;
@@ -716,13 +801,12 @@ inline void VecDivide(Vec3* out, const Vec3* v, float f) {
 extern float lbl_804D36C8;  // 0.1f (.sdata)
 extern float lbl_804D36CC;  // 0.3f (.sdata)
 
+// Static initialiser: derives the blend speeds of the spit animations from their weights.
 void ShellTablesInit(void) {
-    VecDivide(&lbl_803BFA68.aScaled, &lbl_803BFA68.a, lbl_804D36C8);
-    VecDivide(&lbl_803BFA68.bScaled, &lbl_803BFA68.b, lbl_804D36CC);
+    VecDivide(&gSpitRatesA, &gSpitWeightsA, lbl_804D36C8);
+    VecDivide(&gSpitRatesB, &gSpitWeightsB, lbl_804D36CC);
 }
 
-void ShellCrabStep(Actor* a);
-void ShellCrabSetAnim(Actor* a, int flags);
 
 // One emitter spawn group and one particle record, as read by EmitterCreate.
 struct ShellEmitGroup {
@@ -1163,7 +1247,7 @@ int ShellCrabUpdate(Actor* a) {
             if (HasCondition(a->conditions, 4) == 0 || HasCondition(a->conditions, 9) != 0 ||
                 HasCondition(a->conditions, 10) != 0) {
                 if (b->state != 2 && HasCondition(a->conditions, 0xD) != 0) {
-                    ShellCrabStep(a);
+                    fn_80264D5C(a);
                     next = b->state;
                 }
             } else if (b->state == 0) {
@@ -1419,7 +1503,7 @@ int ShellStepAndAim(Actor* a) {
     Vec3 p;
     int v[3];
 
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     ActorAim(v, a, 1);
     v[0] *= 1000;
     v[1] *= 1000;
@@ -1439,7 +1523,7 @@ int ShellUpdateState(Actor* a) {
         return 0;
     }
     ShellBeh* b = a->beh;
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     return b->state;
 }
 
@@ -1537,11 +1621,11 @@ int ShellUpdateTurn(Actor* a) {
             }
         } else {
             b->flags |= 8;
-            ShellCrabSetAnim(a, 0x418);
+            fn_80265ACC(a, 0x418);
         }
-        ShellCrabStep(a);
+        fn_80264D5C(a);
     } else {
-        ShellCrabStep(a);
+        fn_80264D5C(a);
     }
     return b->state;
 }
@@ -1549,7 +1633,7 @@ int ShellUpdateTurn(Actor* a) {
 int ShellUpdateB(Actor* a) {
     ShellBeh* b = a->beh;
 
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 0x24) || HasCondition(a->conditions, 0x25)) {
         if ((b->flags & 2) != 0) {
             return 0x28;
@@ -1568,7 +1652,7 @@ int ShellUpdateB(Actor* a) {
 int ShellUpdateC(Actor* a) {
     ShellBeh* b = a->beh;
 
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 6) != 0) {
         return 10;
     }
@@ -1581,7 +1665,7 @@ int ShellUpdateC(Actor* a) {
 int ShellUpdateD(Actor* a) {
     ShellBeh* b = a->beh;
 
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 6) != 0) {
         return 1;
     }
@@ -1594,7 +1678,7 @@ int ShellUpdateD(Actor* a) {
 int ShellUpdateE(Actor* a) {
     ShellBeh* b = a->beh;
 
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 6) != 0) {
         return 0x22;
     }
@@ -1607,7 +1691,7 @@ int ShellUpdateE(Actor* a) {
 int ShellUpdateF(Actor* a) {
     ShellBeh* b = a->beh;
 
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 6) != 0) {
         return 5;
     }
@@ -1622,7 +1706,7 @@ int ShellUpdateG(Actor* a) {
         return 0;
     }
     ShellBeh* b = a->beh;
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 0x30) == 0 && b->next == 0x1D) {
         b->next = 0x1E;
     }
@@ -1636,7 +1720,7 @@ int ShellUpdateH(Actor* a) {
     ShellBeh* b = a->beh;
     a->f258 = 0.0f;
     a->f2B0 = 0.0f;
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     return b->state;
 }
 
@@ -1645,7 +1729,7 @@ int ShellUpdateStateB(Actor* a) {
         return 0;
     }
     ShellBeh* b = a->beh;
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     return b->state;
 }
 
@@ -1653,7 +1737,7 @@ int ShellUpdateI(Actor* a) {
     ShellBeh* b = a->beh;
 
     b->timer += a->dt;
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (b->timer > b->limit) {
         if (HasCondition(a->conditions, 0x2F)) {
             b->i58 = 1;
@@ -1679,7 +1763,7 @@ int ShellUpdateJ(Actor* a) {
     ShellBeh* b = a->beh;
 
     b->timer += a->dt;
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 6) != 0) {
         return 0x14;
     }
@@ -1693,7 +1777,7 @@ int ShellUpdateK(Actor* a) {
     ShellBeh* b = a->beh;
 
     b->timer += a->dt;
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 0x30) != 0) {
         return 0x14;
     }
@@ -1715,7 +1799,7 @@ int ShellUpdateL(Actor* a) {
     float chance;
 
     b->timer += a->dt;
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 0x30) == 0) {
         if (HasCondition(a->conditions, 0x34) == 0 && HasCondition(a->conditions, 0x35) == 0 &&
             MemFlagIsSet(a->conditions, 0x25) == 0) {
@@ -1742,7 +1826,7 @@ int ShellUpdateL(Actor* a) {
 int ShellUpdateM(Actor* a) {
     ShellBeh* b = a->beh;
 
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 0x30) == 0) {
         if (HasCondition(a->conditions, 0x37) == 0) {
             if (HasCondition(a->conditions, 0x34) == 0 && HasCondition(a->conditions, 0x35) == 0 &&
@@ -1765,7 +1849,7 @@ int ShellUpdateM(Actor* a) {
 int ShellUpdateN(Actor* a) {
     ShellBeh* b = a->beh;
 
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 0x30) != 0) {
         return 0x1D;
     }
@@ -1802,7 +1886,7 @@ int ShellEnter2F(Actor* a) {
     b->state = 0x2F;
     b->next = 0x30;
     ActorPlayAnim(a->handle, 0xDC04E3D5, a->handle);
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -1812,7 +1896,7 @@ int ShellEnter2E(Actor* a) {
     b->state = 0x2E;
     b->next = 0x24;
     ConditionSetBit(a->conditions, 0xE, 1);
-    ShellCrabSetAnim(a, 0x418);
+    fn_80265ACC(a, 0x418);
     return 1;
 }
 
@@ -1822,7 +1906,7 @@ int ShellEnter2D(Actor* a) {
     b->state = 0x2D;
     b->next = 0x2D;
     ConditionSetBit(a->conditions, 0xE, 1);
-    ShellCrabSetAnim(a, 0x408);
+    fn_80265ACC(a, 0x408);
     return 1;
 }
 
@@ -1832,7 +1916,7 @@ int ShellEnter2C(Actor* a) {
     b->state = 0x2C;
     b->next = 0x24;
     ConditionSetBit(a->conditions, 0xE, 1);
-    ShellCrabSetAnim(a, 0x418);
+    fn_80265ACC(a, 0x418);
     return 1;
 }
 
@@ -1845,7 +1929,7 @@ int ShellEnter2B(Actor* a) {
     b->state = 0x2B;
     b->next = 0x2B;
     ConditionSetBit(a->conditions, 0xE, 1);
-    ShellCrabSetAnim(a, 0x408);
+    fn_80265ACC(a, 0x408);
     return 1;
 }
 
@@ -1861,7 +1945,7 @@ int ShellEnter2A(Actor* a) {
         b->i3C = 1;
     }
     ConditionSetBit(a->conditions, 0xE, 1);
-    ShellCrabSetAnim(a, 0x418);
+    fn_80265ACC(a, 0x418);
     b->fx = fn_8016F120(lbl_804D3740, &a->i24);
     return 1;
 }
@@ -1872,7 +1956,7 @@ int ShellEnter29(Actor* a) {
     b->state = 0x29;
     b->next = 0x24;
     ConditionSetBit(a->conditions, 0xE, 1);
-    ShellCrabSetAnim(a, 0x408);
+    fn_80265ACC(a, 0x408);
     return 1;
 }
 
@@ -1901,7 +1985,7 @@ int ShellEnter27(Actor* a) {
     ConditionSetBit(a->conditions, 0x37, 1);
     b->next = 1;
     fn_8016F120(lbl_804D3754, &a->i24);
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -1914,7 +1998,7 @@ int ShellEnter26(Actor* a) {
     } else {
         b->next = 0x1D;
     }
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -1934,7 +2018,7 @@ int ShellEnter25(Actor* a) {
         m.a = 0;
         SendMsg(a->handle, 0xC14, &m);
     }
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     fn_8016F120(lbl_804D3748, &a->i24);
     return 1;
 }
@@ -1952,7 +2036,7 @@ int ShellEnter24(Actor* a) {
         m.a = 0;
         SendMsg(a->handle, 0xC14, &m);
     }
-    ShellCrabSetAnim(a, 0x408);
+    fn_80265ACC(a, 0x408);
     if (b->fx != -1) {
         fn_8016EEF4(b->fx);
         b->fx = -1;
@@ -1970,7 +2054,7 @@ int ShellEnter23(Actor* a) {
     } else {
         b->next = 0x24;
     }
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     fn_8016F120(lbl_804D3744, &a->i24);
     return 1;
 }
@@ -1981,7 +2065,7 @@ int ShellEnter02(Actor* a) {
     b->state = 2;
     b->next = 0;
     ConditionSetBit(a->conditions, 0xE, 1);
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     fn_8016F120(lbl_804D374C, &a->i24);
     return 1;
 }
@@ -1995,7 +2079,7 @@ int ShellEnter1B(Actor* a) {
     } else {
         b->next = 0x27;
     }
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2016,7 +2100,7 @@ int ShellEnter19(Actor* a) {
     b->state = 0x19;
     b->next = 0x19;
     b->limit = (lbl_804D36E8 - lbl_804D36E4) * (a->f904 / (float)a->data->i30) + lbl_804D36E4;
-    ShellCrabSetAnim(a, 0x400);
+    fn_80265ACC(a, 0x400);
     return 1;
 }
 
@@ -2026,7 +2110,7 @@ int ShellEnter1A(Actor* a) {
     b->state = 0x1A;
     b->next = 0x24;
     fn_8016F120(lbl_804D3744, &a->i24);
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2036,7 +2120,7 @@ int ShellEnter18(Actor* a) {
     b->state = 0x18;
     b->next = 0x19;
     b->timer = 0.0f;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2046,7 +2130,7 @@ int ShellEnter17(Actor* a) {
     b->state = 0x17;
     b->next = 0x19;
     b->timer = 0.0f;
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2056,7 +2140,7 @@ int ShellEnter16(Actor* a) {
     b->state = 0x16;
     b->next = 0x17;
     b->timer = 0.0f;
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2065,7 +2149,7 @@ int ShellEnter12(Actor* a) {
 
     b->state = 0x12;
     b->next = 0x11;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2074,7 +2158,7 @@ int ShellEnter13(Actor* a) {
 
     b->state = 0x13;
     b->next = 0x14;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2084,7 +2168,7 @@ int ShellEnter11(Actor* a) {
     b->state = 0x11;
     b->next = 0x11;
     b->timer = 0.0f;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2093,7 +2177,7 @@ int ShellEnter15(Actor* a) {
 
     b->state = 0x15;
     b->next = 1;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2102,7 +2186,7 @@ int ShellEnter10(Actor* a) {
 
     b->state = 0x10;
     b->next = 0x14;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2111,7 +2195,7 @@ int ShellEnter0F(Actor* a) {
 
     b->state = 0xF;
     b->next = 0x14;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2123,7 +2207,7 @@ int ShellEnter14(Actor* a) {
     }
     b->state = 0x14;
     b->next = 0x14;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2132,7 +2216,7 @@ int ShellEnter0E(Actor* a) {
 
     b->state = 0xE;
     b->next = 0x14;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2141,7 +2225,7 @@ int ShellEnter0D(Actor* a) {
 
     b->state = 0xD;
     b->next = 0x27;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2150,7 +2234,7 @@ int ShellEnter0C(Actor* a) {
 
     b->state = 0xC;
     b->next = 1;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2159,7 +2243,7 @@ int ShellEnter0B(Actor* a) {
 
     b->state = 0xB;
     b->next = 10;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2168,7 +2252,7 @@ int ShellEnter0A(Actor* a) {
 
     b->state = 10;
     b->next = 10;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2177,7 +2261,7 @@ int ShellEnter09(Actor* a) {
 
     b->state = 9;
     b->next = 10;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2193,7 +2277,7 @@ int ShellEnter05(Actor* a) {
         fn_8016EEF4(b->fx);
         b->fx = -1;
     }
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2203,7 +2287,7 @@ int ShellEnter22(Actor* a) {
     ConditionSetBit(a->conditions, 0x36, 0);
     b->state = 0x22;
     b->next = 1;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2213,7 +2297,7 @@ int ShellEnter21(Actor* a) {
     ConditionSetBit(a->conditions, 0x36, 1);
     b->state = 0x21;
     b->next = 0x21;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2223,7 +2307,7 @@ int ShellEnter20(Actor* a) {
     ConditionSetBit(a->conditions, 0x36, 1);
     b->state = 0x20;
     b->next = 0x20;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2237,7 +2321,7 @@ int ShellEnter1F(Actor* a) {
     } else {
         b->next = 0x20;
     }
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2246,7 +2330,7 @@ int ShellEnter1E(Actor* a) {
 
     b->state = 0x1E;
     b->next = 1;
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2255,7 +2339,7 @@ int ShellEnter1D(Actor* a) {
 
     b->state = 0x1D;
     b->next = 0x1D;
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2267,7 +2351,7 @@ int ShellEnter1C(Actor* a) {
     }
     b->state = 0x1C;
     b->next = 0x1D;
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2276,7 +2360,7 @@ int ShellEnter08(Actor* a) {
 
     b->state = 8;
     b->next = 1;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2285,7 +2369,7 @@ int ShellEnter07(Actor* a) {
 
     b->state = 7;
     b->next = 1;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2294,7 +2378,7 @@ int ShellEnter06(Actor* a) {
 
     b->state = 6;
     b->next = 0;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2303,7 +2387,7 @@ int ShellEnter04(Actor* a) {
 
     b->state = 4;
     b->next = 4;
-    ShellCrabSetAnim(a, 0x400);
+    fn_80265ACC(a, 0x400);
     return 1;
 }
 
@@ -2314,7 +2398,7 @@ int ShellEnter03(Actor* a) {
     b->next = 4;
     a->f258 = 0.0f;
     a->f2B0 = 0.0f;
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2326,7 +2410,7 @@ int ShellEnter01(Actor* a) {
     }
     b->next = 1;
     b->state = 1;
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2335,7 +2419,7 @@ int ShellEnter00(Actor* a) {
 
     b->next = 0;
     b->state = 0;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
