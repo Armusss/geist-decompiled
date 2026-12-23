@@ -1377,6 +1377,87 @@ extern "C" int fn_8002F108(PlaceF* out, Plane* plane) {
     return 1;
 }
 
+// Smallest root of a t^2 + b t + c in (0, *t): the same block is expanded twice in fn_8002F3F8 (vertex and edge).
+inline bool QuadraticSmaller(float a, float b, float c, float* t) {
+    float disc = b * b - 4.0f * a * c;
+    float sign;
+    float q;
+    float r1;
+    float r2;
+    float best;
+    if (disc < 0.0f)
+        return false;
+    sign = b < 0.0f ? -1.0f : 1.0f;
+    q = -0.5f * (sign * FastSqrt(disc) + b);
+    r1 = -1.0f;
+    r2 = -1.0f;
+    if (__fabsf(a) > 1.1920929e-7f)
+        r1 = q / a;
+    if (__fabsf(q) > 1.1920929e-7f)
+        r2 = c / q;
+    best = *t;
+    if (r1 > 0.0f && r1 < *t)
+        best = r1;
+    if (r2 > 0.0f && r2 < best)
+        best = r2;
+    bool found = best != *t;
+    *t = best;
+    return found;
+}
+
+// 0x8002F3F8: first time in 0..1 at which the circle of squared radius a t^2 + b t + c, centred at start + t * delta,
+// reaches a vertex or an edge of the polygon.
+extern "C" int fn_8002F3F8(Vec3* poly, int count, Vec3* start, Vec3* delta, Vec3* outPoint, float* outT, float a,
+                           float b, float c) {
+    float best = 1.0f;
+    int found = 0;
+    Vec3* prev = &poly[count - 1];
+    Vec3* p;
+
+    for (p = poly; p < &poly[count]; p++) {
+        float wx = p->x - start->x;
+        float wy = p->y - start->y;
+        float wz = p->z - start->z;
+        float ca = a - (delta->x * delta->x + delta->y * delta->y + delta->z * delta->z);
+        float cb = 2.0f * (delta->x * wx + delta->y * wy + delta->z * wz) + b;
+        float cc = c - (wx * wx + wy * wy + wz * wz);
+        float t = best;
+        float ex, ey, ez;
+        float ed, ew, ee;
+
+        if (QuadraticSmaller(ca, cb, cc, &t)) {
+            found = 1;
+            best = t;
+            VecCopy(outPoint, p);
+        }
+
+        ex = prev->x - p->x;
+        ey = prev->y - p->y;
+        ez = prev->z - p->z;
+        ed = ex * delta->x + ey * delta->y + ez * delta->z;
+        ew = ex * wx + ey * wy + ez * wz;
+        ee = ex * ex + ey * ey + ez * ez;
+        t = best;
+        if (QuadraticSmaller(ee * ca + ed * ed, ee * cb - 2.0f * ew * ed, ee * cc + ew * ew, &t)) {
+            float s = t * ed - ew;
+            if (s >= 0.0f && s <= ee) {
+                s /= ee;
+                found = 1;
+                outPoint->x = ex * s;
+                outPoint->y = ey * s;
+                outPoint->z = ez * s;
+                best = t;
+                VecAdd(outPoint, p);
+            }
+        }
+        prev = p;
+    }
+    if (!found)
+        return 0;
+    *outT = best;
+    return 1;
+}
+
 // 0x8002FA34
 bool StreamSlotIdle(int index) {
     if (index >= 0 && index < lbl_804D42E8) {
@@ -2091,7 +2172,6 @@ extern "C" int fn_80032200() {
 
 // ---- Functions not drafted yet ----
 // TODO (not drafted yet, 0x178 bytes at 0x8002CBE4)
-// TODO (not drafted yet, 0x438 bytes at 0x8002F3F8)
 // TODO (not drafted yet, 0x204 bytes at 0x8002F830)
 // TODO (not drafted yet, 0x498 bytes at 0x800312B4)
 // TODO (not drafted yet, 0x6FC bytes at 0x8003174C)
