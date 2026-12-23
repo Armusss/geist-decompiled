@@ -12,8 +12,8 @@ extern "C" {
 
 
 // Card manager and other callees in other files, not named yet.
-int fn_80115A34(int a, int b, int c);
-void fn_800ECB10(int arg);
+void* fn_80115A34(int a, int b, int c);
+void fn_800ECB10(void* tex);
 void fn_8000AA14(void);
 void fn_8000AA08(void);
 int fn_8000A9E0(void);

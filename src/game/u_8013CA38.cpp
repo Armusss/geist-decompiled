@@ -3,6 +3,9 @@
 
 #include <dolphin/types.h>
 #include "game/effect.h"
+#include "game/types.h"
+#include "game/msg.h"
+#include "game/string.h"
 #include <stdio.h>
 
 extern "C" {
@@ -48,17 +51,21 @@ inline u32 EffectTypeHash(EffectType* type) {
 }
 struct AsrRifleDef {
     u8 pad00[0x4];
-    int unk04;
-    int unk08;
-    u8 pad0C[0x58];
-    int unk64;
-    int unk68;
+    int unk04;       // 0x04
+    int unk08;       // 0x08
+    u8 pad0C[0x10];
+    int unk1C;       // 0x1C
+    u8 pad20[0x30];
+    float unk50;     // 0x50
+    u8 pad54[0x10];
+    int unk64;       // 0x64
+    int unk68;       // 0x68
 };
 
 struct AsrRifle {
     int unk00;
     float unk04;
-    u8 pad08[0x4];
+    float unk08;
     float unk0C;
     float unk10;
     AsrRifleDef* def;
@@ -67,11 +74,97 @@ struct AsrRifle {
     int unk20;
     float unk24;
     int unk28;
-    u8 pad2C[0x68];
+    u32 unk2C;         // 0x2C  owner handle
+    u8 pad30[0x64];
     int unk94;
 };
 
 extern EffectType lbl_803A0F50;  // the "ASR RIFLE" type descriptor
+
+extern EffectType lbl_803A0EF0;  // the "AsrGrenade" type descriptor
+extern EffectType lbl_803A0F20;  // the "AsrBullet" type descriptor
+
+extern "C" {
+int SendMsg(int to, int msg, void* data);
+int rand(void);
+void fn_800E1098(void* out, void* in, float length);
+float fn_800E1020(Vec3* v);
+void fn_8016D440(Vec3* out, Vec3* in);
+void fn_800C5E00(int a, int b, int c, int d, int e);
+void fn_800B4C50(float* pos, int id, int a, int b, float f1, float f2);
+void fn_80186A88(int owner, void* desc, int arg, int a, int b, float f);
+void fn_800E0E9C(int* out, int* in, int scale);
+}
+struct Player;
+void PlayerAnimOffUpdate(Player* player, float amount);
+void ActorAim(int* out, struct Actor* actor, int flag);
+extern "C" void fn_8016EDD8(int handle, int* pos);
+int fn_800F7D28(int emitter, int id);
+void* PlayerGetGunVec(void* owner);
+void* FollowGetTargetObj(void* range);
+float fn_800CC2D0(struct AsrShooter* actor, int b, int c, int d);
+int fn_8001F928(void* obj, int* box, u32 mask, void* callback, void* ctx);
+int fn_80049940();
+int fn_8015B2A0(float dist, void* shot, u8 r0, u8 g0, u8 b0, u8 r1, u8 g1, u8 b1);
+extern "C" double __frsqrte(double);
+extern "C" float __fres(float);
+
+// Square root through the reciprocal square root estimate. Retail has the paired-single asm block
+// (ps_rsqrte/ps_res); kept in C while the unit does not fully match (as u_80227DD8's FastSqrt).
+inline float FastSqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = __fres(__frsqrte(x));
+    }
+    return r;
+}
+
+// The gun's placement (only the fields read here).
+struct AsrShot {
+    u8 pad00[0x30];
+    Vec3 pos;      // 0x30
+    Vec3 dir;      // 0x3C
+    int unk48;     // 0x48
+    float unk4C;   // 0x4C
+};
+
+// Arguments of message 0x14967.
+struct AsrFire {
+    AsrShot* shot;  // 0x00
+    float speed;    // 0x04
+    float gravity;  // 0x08
+    int animA;      // 0x0C
+    int animB;      // 0x10
+};
+
+// Launch block (0x4C bytes) of a grenade.
+struct AsrLaunch {
+    Vec3 pos;          // 0x00
+    Vec3 up;           // 0x0C
+    Vec3 vel;          // 0x18
+    Vec3 spin;         // 0x24
+    Vec3 accel;        // 0x30
+    u8 pad3C[0x10];    // 0x3C
+};
+
+// The shooting character (only the fields read here).
+struct AsrShooter {
+    u8 pad00[0x248];
+    int model;              // 0x248
+    u8 pad24C[0x24];
+    char follow[0x19FC];    // 0x270
+    int hasAnim;            // 0x1C6C
+    int animA;              // 0x1C70
+    int animB;              // 0x1C74
+};
+
+// The object the shooter has locked onto.
+struct AsrTarget {
+    u8 pad00[0x24];
+    int pos[3];  // 0x24
+};
 
 // Query callback of the "AsrGrenade" type (descriptor 0x803A0EF0).
 extern "C" u32 fn_8013CA38(EffectObj* obj, int msg) { return 0x3DA260F7; }
@@ -88,6 +181,90 @@ extern "C" int fn_8013CA44(EffectObj* obj, int msg, int arg, void* data, float d
         return 1;
     }
     return 0;
+}
+
+// Fires one grenade: random spin, gravity from the fire message.  A player shooter adds the gun's velocity and
+// plays the recoil animation; an AI shooter (busy == 1) lobs the grenade so that it lands on its target.
+extern "C" void fn_8013CACC(int arg, int busy, void* data, int owner) {
+    AsrShot* shot;
+    AsrLaunch desc;
+    Msg400 q;
+    Msg400 q2;
+    Vec3 up;
+
+    EffectTypeHash(&lbl_803A0EF0);
+    shot = ((AsrFire*)data)->shot;
+    memset(&desc, 0, sizeof(desc));
+    fn_800E1098(&desc.vel, &shot->dir, ((AsrFire*)data)->speed);
+    desc.pos = shot->pos;
+    fn_8016D440(&up, &shot->dir);
+    desc.up = up;
+    desc.spin.x = 800.0f * (rand() / 32767.0f) - 400.0f;
+    desc.spin.y = 800.0f * (rand() / 32767.0f) - 400.0f;
+    desc.spin.z = 800.0f * (rand() / 32767.0f) - 400.0f;
+    desc.accel.x = 0.0f;
+    desc.accel.y = 0.0f;
+    desc.accel.z = -((AsrFire*)data)->gravity;
+    if (busy == 0) {
+        AsrShooter* t;
+        Vec3* g;
+        SendMsg(arg, 0x400, &q);
+        t = (AsrShooter*)q.actor;
+        g = (Vec3*)PlayerGetGunVec(t);
+        {
+            float x = g->x;
+            float y = g->y;
+            float z = g->z;
+            x *= 1000.0f;
+            y *= 1000.0f;
+            z *= 1000.0f;
+            desc.vel.x += x;
+            desc.vel.y += y;
+            desc.vel.z += z;
+        }
+        if (t->hasAnim == 0) {
+            fn_800C5E00(t->model, 1, ((AsrFire*)data)->animA, ((AsrFire*)data)->animB, 0);
+        } else {
+            fn_800C5E00(t->model, 1, t->animA, t->animB, 0);
+        }
+        if (q.flags & 2) {
+            fn_800B4C50(&shot->pos.x, arg, 1, 0, 1000.0f, 32000.0f);
+        }
+    } else if (busy == 1) {
+        AsrShooter* t;
+        AsrTarget* target;
+        SendMsg(arg, 0x400, &q2);
+        t = (AsrShooter*)q2.actor;
+        target = (AsrTarget*)FollowGetTargetObj(t->follow);
+        if (target != 0) {
+            Vec3 d;
+            float t1;
+            float t2sq;
+            float t2;
+            desc.vel.x = 0.0f;
+            desc.vel.y = 0.0f;
+            desc.vel.z = 2000.0f;
+            d.x = target->pos[0];
+            d.y = target->pos[1];
+            d.z = target->pos[2];
+            d.x -= desc.pos.x;
+            d.y -= desc.pos.y;
+            d.z -= desc.pos.z;
+            d.z = 0.0f;
+            float height = fn_800CC2D0(t, 0, 0, 0) - desc.pos.z;
+            t1 = -(desc.vel.z / desc.accel.z);
+            t2sq = (height - 0.5f * desc.vel.z * t1) / (0.5f * desc.accel.z);
+            t2 = FastSqrt(t2sq);
+            float dist = fn_800E1020(&d);
+            float time = t1 + t2;
+            d.z = 0.0f;
+            fn_800E1098(&d, &d, dist / time);
+            desc.vel.x += d.x;
+            desc.vel.y += d.y;
+            desc.vel.z += d.z;
+        }
+    }
+    fn_80186A88(owner, &desc, arg, shot->unk48, 0, shot->unk4C);
 }
 
 // Query callback of the "AsrBullet" type (descriptor 0x803A0F20).
@@ -122,6 +299,120 @@ extern "C" u32 fn_8013D450(QueryBlock48* src, QueryBlock48* dst) {
     return 1;
 }
 
+// The record filled by the line query (copied out by fn_8013D450).
+struct AsrHitObj {
+    u8 pad00[0x30];
+    int (*handler)(int msg, void* data);  // 0x30
+    u8 pad34[0x4];
+    u32 handle;                           // 0x38
+};
+
+// Arguments of message 0x407 (damage) sent to the object that was hit.
+struct AsrDamage {
+    AsrHitObj* obj;  // 0x00
+    void* shooter;   // 0x04
+    int arg;         // 0x08
+    float damage;    // 0x0C
+    int unk10;       // 0x10
+    int id;          // 0x14
+    int point[3];    // 0x18
+    int unk24[3];    // 0x24
+    int vel[3];      // 0x30
+    u8 unk3C[0x20];  // 0x3C  (size from the retail frame)
+};
+
+// Fires one bullet: an instant line query along the shot direction, damage to what it hits, then the tracer.
+extern "C" void fn_8013CFC4(int arg, int busy, void* data, int owner) {
+    float dist = 16384.0f;
+    AsrShot* shot;
+    AsrLaunch desc;
+    QueryBlock48 hit;
+    AsrDamage msg;
+    Msg400 q;
+    Msg400 q2;
+    int box[6];
+    Vec3 up;
+    Vec3 d;
+
+    EffectTypeHash(&lbl_803A0F20);
+    shot = ((AsrFire*)data)->shot;
+    memset(&desc, 0, sizeof(desc));
+    fn_800E1098(&desc.vel, &shot->dir, ((AsrFire*)data)->speed);
+    desc.pos = shot->pos;
+    fn_8016D440(&up, &shot->dir);
+    desc.up = up;
+    if (busy == 0) {
+        AsrShooter* t;
+        Vec3* g;
+        SendMsg(arg, 0x400, &q);
+        t = (AsrShooter*)q.actor;
+        g = (Vec3*)PlayerGetGunVec(t);
+        {
+            float x = g->x;
+            float y = g->y;
+            float z = g->z;
+            x *= 1000.0f;
+            y *= 1000.0f;
+            z *= 1000.0f;
+            desc.vel.x += x;
+            desc.vel.y += y;
+            desc.vel.z += z;
+        }
+        if (t->hasAnim == 0) {
+            fn_800C5E00(t->model, 1, ((AsrFire*)data)->animA, ((AsrFire*)data)->animB, 0);
+        } else {
+            fn_800C5E00(t->model, 1, t->animA, t->animB, 0);
+        }
+        if (q.flags & 2) {
+            fn_800B4C50(&shot->pos.x, arg, 1, 0, 1000.0f, 32000.0f);
+        }
+    }
+    SendMsg(arg, 0x400, &q2);
+    box[0] = (int)shot->pos.x;
+    box[1] = (int)shot->pos.y;
+    box[2] = (int)shot->pos.z;
+    box[3] = (int)shot->dir.x;
+    box[4] = (int)shot->dir.y;
+    box[5] = (int)shot->dir.z;
+    fn_800E0E9C(&box[3], &box[3], 0x3E800);
+    box[3] = box[0] + box[3];
+    box[4] = box[1] + box[4];
+    box[5] = box[2] + box[5];
+    if (fn_8001F928(q2.actor, box, 0x10002000, (void*)fn_8013D450, &hit) != 0) {
+        if ((AsrHitObj*)hit.f0 != 0) {
+            float damage;
+            if (fn_80049940() != 0) {
+                damage = 5100.0f * shot->unk4C;
+            } else {
+                damage = 5100.0f * shot->unk4C;
+                if ((int)(((AsrHitObj*)hit.f0)->handle >> 24) == 2) {
+                    damage *= 1.2f;
+                }
+            }
+            msg.obj = (AsrHitObj*)hit.f0;
+            msg.shooter = q2.actor;
+            msg.arg = arg;
+            msg.damage = damage;
+            msg.id = 0x403548D0;
+            msg.point[0] = hit.p1[0];
+            msg.point[1] = hit.p1[1];
+            msg.point[2] = hit.f10;
+            msg.vel[0] = (int)desc.vel.x;
+            msg.vel[1] = (int)desc.vel.y;
+            msg.vel[2] = (int)desc.vel.z;
+            msg.obj->handler(0x407, &msg);
+        }
+        d.x = hit.p1[0];
+        d.y = hit.p1[1];
+        d.z = hit.f10;
+        d.x -= shot->pos.x;
+        d.y -= shot->pos.y;
+        d.z -= shot->pos.z;
+        dist = fn_800E1020(&d);
+    }
+    fn_8015B2A0(dist, shot, 0x77, 0x39, 0xF0, 0x77, 0x39, 0xF0);
+}
+
 // "ASR RIFLE" reset callback.
 extern "C" void fn_8013D4E8(EffectObj* obj) {
     AsrRifle* g = (AsrRifle*)obj->data;
@@ -129,6 +420,143 @@ extern "C" void fn_8013D4E8(EffectObj* obj) {
     if (g->unk28 != -1) {
         fn_8016EEF4(g->unk28);
     }
+}
+
+// Moves a playing sound to the gun's aim point.  The handle test is made again after the caller's
+// identical one (retail compares once and branches twice), so this was an inline.
+static inline void AsrSoundFollow(int sound, int owner) {
+    Msg400 q;
+    int pos[3];
+
+    if (sound != -1 && owner != -1) {
+        if (SendMsg(owner, 0x400, &q) != 0 && q.actor != 0) {
+            ActorAim(pos, (Actor*)q.actor, 1);
+            fn_800E0E9C(pos, pos, 0x3E8);
+            pos[0] += ((AsrTarget*)q.actor)->pos[0];
+            pos[1] += ((AsrTarget*)q.actor)->pos[1];
+            pos[2] += ((AsrTarget*)q.actor)->pos[2];
+            fn_8016EDD8(sound, pos);
+        }
+    }
+}
+
+// "ASR RIFLE" update callback: reload, sound position, recoil decay and the owner's animation offset.
+extern "C" void fn_8013D520(EffectObj* obj, float dt) {
+    AsrRifle* g = (AsrRifle*)obj->data;
+    AsrRifleDef* def = g->def;
+    int ammo = fn_800F7D28(g->emitter, g->unk20);
+
+    if (g->unk00 == 1) {
+        if (g->unk24 < 3.0f && ammo > 0) {
+            g->unk24 += dt / 1000.0f;
+            if (fn_800F7D28(g->emitter, g->unk20) < 1) {
+                Fn800F840C(g->emitter, g->unk20, 1);
+            }
+            g->unk04 = 0.0f;
+            g->unk1C = 0;
+        } else {
+            g->unk04 += dt;
+        }
+    }
+    if (g->unk94 != -1) {
+        AsrSoundFollow(g->unk94, g->unk2C);
+    }
+    if (g->unk08 > 0.0f) {
+        g->unk08 -= 0.001f * dt * def->unk1C;
+        g->unk08 = (g->unk08 > 0.0f) ? g->unk08 : 0.0f;
+    }
+    g->unk10 -= dt;
+    g->unk10 = (g->unk10 > 0.0f) ? g->unk10 : 0.0f;
+    if (g->unk0C > 0.0f && 0.0f == g->unk10) {
+        float amount = def->unk50 * dt;
+        if (amount <= 0.0f) {
+            g->unk0C = 0.0f;
+        }
+        if (g->unk0C > amount) {
+            if ((int)(g->unk2C >> 24) == 2) {
+                Msg400 q;
+                SendMsg(g->unk2C, 0x400, &q);
+                PlayerAnimOffUpdate((Player*)q.actor, -amount);
+            }
+            g->unk0C -= amount;
+        } else {
+            if ((int)(g->unk2C >> 24) == 2) {
+                Msg400 q;
+                SendMsg(g->unk2C, 0x400, &q);
+                PlayerAnimOffUpdate((Player*)q.actor, -g->unk0C);
+            }
+            g->unk0C = 0.0f;
+        }
+    }
+}
+
+// "ASR RIFLE" query callback: ammunition and reload state.
+extern "C" u32 fn_8013D7B8(EffectObj* obj, int msg) {
+    AsrRifle* g = (AsrRifle*)obj->data;
+    AsrRifleDef* def = g->def;
+
+    switch (msg) {
+    case 0x96224FCC:
+    case 0x0020EE36:
+        if (fn_800F7D28(g->emitter, g->unk20)) {
+            return 0x04A3E183;
+        }
+        if (fn_800F7D28(obj->emitter, def->unk04)) {
+            return 0xC0BECF7E;
+        }
+        return 0x11D2C025;
+    case 0x0D19E338:
+        if (g->unk00 == 1) {
+            return 0x04A3E183;
+        }
+        return 0x3DA260F7;
+    case 0xE6B71BCC:
+        if (def->unk08 == fn_800F7D28(g->emitter, g->unk20)) {
+            return 0x4848CA1E;
+        }
+        if (fn_800F7D28(obj->emitter, def->unk04)) {
+            return 0x04A3E183;
+        }
+        return 0x11D2C025;
+    case 0xF829DB93:
+    case 0x42E50A3D:
+        if (fn_800F7D28(g->emitter, def->unk64)) {
+            return 0x04A3E183;
+        }
+        if (fn_800F7D28(obj->emitter, def->unk64)) {
+            return 0xC0BECF7E;
+        }
+        return 0x11D2C025;
+    case 0x9791AF51:
+        if (g->unk00 == 2) {
+            return 0x04A3E183;
+        }
+        return 0x3DA260F7;
+    case 0x968CBE3D:
+        if (def->unk68 == fn_800F7D28(g->emitter, def->unk64)) {
+            return 0x4848CA1E;
+        }
+        if (fn_800F7D28(obj->emitter, def->unk64)) {
+            return 0x04A3E183;
+        }
+        return 0x11D2C025;
+    case 0x6FAB23FE: {
+        float t;
+
+        if (g->unk00 != 1 && g->unk00 != 2) {
+            return 0x3DA260F7;
+        }
+        t = g->unk24 / 3.0f;
+        if (t < 0.5f) {
+            return 0x7183F329;
+        }
+        if (t < 1.0f) {
+            return 0x7183F5A1;
+        }
+        return 0xBEF8884D;
+    }
+    }
+    return 0x3DA260F7;
 }
 
 // "ASR RIFLE" destroy callback.
@@ -301,6 +729,14 @@ extern "C" int fn_8013EB40(u32 key, HudLayout* out) {
 
 extern "C" void fn_8013ECCC(void) {}
 
+static inline int HuntClamp(int v, int lo, int hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+static inline float HuntClampF(float v, float lo, float hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
 extern "C" void fn_8013EFB8(void) {}
 
 // The hunt-mode state and settings (shared with u_80140A30, which names the fields).
@@ -327,6 +763,87 @@ extern HuntConf lbl_803A403C;  // saved copy of lbl_803A4028
 extern u32 lbl_804D2E90;
 void StatSet(int stat, int index, int who, float value);
 extern "C" void fn_8013F130(void);
+extern "C" void fn_8013EFBC(int key);
+extern u32 lbl_804D2E94[2];
+extern int lbl_804D4D30;
+extern "C" int fn_800FD3EC(void);
+
+// Sends one hunt setting to the script variables (message 0x41D).
+static inline void HuntSendSetting(int target, u32 hash, int value) {
+    QueryMsg q;
+    q.hash = hash;
+    *(int*)&q.result = value;
+    q.unk8 = 0;
+    SendMsg(target, 0x41D, &q);
+}
+
+// Reads (get != 0) or writes one hunt setting, named by its hash; writes are clamped and reported.
+extern "C" int fn_8013ECD0(int get, QueryMsg* q) {
+    int handled = 0;
+
+    switch (q->hash) {
+    case 0xA887EF89:
+        if (get) {
+            *(int*)&q->result = lbl_803A4028.enabled;
+        } else {
+            lbl_803A4028.enabled = HuntClamp(*(int*)&q->result, 0, 1);
+        }
+        handled = 1;
+        break;
+    case 0xA8F9C0EE:
+        if (get) {
+            *(int*)&q->result = lbl_803A4028.startTime;
+        } else {
+            lbl_803A4028.startTime = HuntClamp(*(int*)&q->result, 5, 1200);
+        }
+        handled = 1;
+        break;
+    case 0xD1DA12E7:
+        if (get) {
+            *(float*)&q->result = lbl_8046D5B8.unk4;
+        } else {
+            lbl_8046D5B8.unk4 = HuntClampF(*(float*)&q->result, 5000.0f, 1200000.0f);
+        }
+        handled = 1;
+        break;
+    case 0x7C09D03F:
+        if (get) {
+            *(int*)&q->result = lbl_803A4028.unk0;
+        } else {
+            lbl_803A4028.unk0 = HuntClamp(*(int*)&q->result, 1, 50);
+        }
+        handled = 1;
+        break;
+    case 0x3C682FD8:
+        if (get) {
+            *(int*)&q->result = lbl_803A4028.unk4;
+        } else {
+            lbl_803A4028.unk4 = HuntClamp(*(int*)&q->result, 1, 50);
+        }
+        handled = 1;
+        break;
+    case 0xBECAF63A:
+        if (get) {
+            *(int*)&q->result = lbl_803A4028.limit;
+        } else {
+            lbl_803A4028.limit = HuntClamp(*(int*)&q->result, 1, 60);
+        }
+        handled = 1;
+        break;
+    case 0x31809F6F:
+        if (get) {
+            *(int*)&q->result = lbl_804D2E90;
+        } else {
+            lbl_804D2E90 = *(int*)&q->result;
+        }
+        handled = 1;
+        break;
+    }
+    if (handled != 0 && get == 0) {
+        fn_8013EFBC(q->hash);
+    }
+    return handled;
+}
 
 // A hunt setting changed (key = the setting's name hash).
 extern "C" void fn_8013EFBC(int key) {
@@ -346,6 +863,32 @@ extern "C" void fn_8013EFBC(int key) {
     }
     if (lbl_804D2E90 == 0x77297F71) {
         lbl_803A403C = lbl_803A4028;
+    }
+}
+
+// Applies the hunt preset (default or custom) by sending each setting.
+extern "C" void fn_8013F130(void) {
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        if (lbl_804D2E90 == lbl_804D2E94[i]) {
+            lbl_804D4D30 = i;
+            break;
+        }
+    }
+    switch (lbl_804D2E90) {
+    case 0x77297F71:
+        HuntSendSetting(0x4B000000, 0xA887EF89, lbl_803A403C.enabled);
+        HuntSendSetting(0x4B000000, 0xA267AD6C, fn_800FD3EC());
+        HuntSendSetting(0x4B000000, 0x7C09D03F, lbl_803A403C.unk0);
+        HuntSendSetting(0x4B000000, 0x3C682FD8, lbl_803A403C.unk4);
+        break;
+    case 0xC00D5BD1:
+        HuntSendSetting(0x4B000000, 0xA887EF89, 1);
+        HuntSendSetting(0x4B000000, 0xA267AD6C, fn_800FD3EC());
+        HuntSendSetting(0x4B000000, 0x7C09D03F, 7);
+        HuntSendSetting(0x4B000000, 0x3C682FD8, 7);
+        break;
     }
 }
 
