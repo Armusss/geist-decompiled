@@ -3202,7 +3202,7 @@ extern "C" int fn_800B0190(OwnerQuery* q) {
         fn_801BDE6C(q->result, actor);
         return 1;
     case 0xCD52CF56:
-        if (q->result != 0) {
+        if ((unsigned int)q->result != 0) {
             actor->flags4C |= 0x20000;
         } else {
             actor->flags4C &= ~0x20000;
@@ -3294,34 +3294,32 @@ extern "C" int fn_800B0190(OwnerQuery* q) {
         return 1;
     case 0x8E6BBF53: {
         unsigned long team = q->result;
-        BufferArray<unsigned long>* known = actor->known;
         unsigned long* it;
 
-        for (it = known->Begin(); it != known->End(); it++) {
+        for (it = actor->known->Begin(); it != actor->known->End(); it++) {
             if (*it == team) {
                 break;
             }
         }
-        if (it == known->End()) {
-            *(unsigned long*)known->Insert((char*)known->End(), 4) = team;
+        if (it == actor->known->End()) {
+            *(unsigned long*)actor->known->Insert((char*)actor->known->End(), 4) = team;
         }
         return 1;
     }
     case 0xEE76EE16: {
         unsigned long team = q->result;
-        BufferArray<unsigned long>* known = actor->known;
         unsigned long* it;
 
-        for (it = known->Begin(); it != known->End(); it++) {
+        for (it = actor->known->Begin(); it != actor->known->End(); it++) {
             if (*it == team) {
-                known->Erase((char*)it, 4);
+                actor->known->Erase((char*)it, 4);
                 break;
             }
         }
         return 1;
     }
     case 0x9B94D332:
-        ConditionUpdateBit(actor->conditions, 0x1e, q->result == 0);
+        ConditionUpdateBit(actor->conditions, 0x1e, !q->result);
         return 1;
     case 0x5768FC7D:
         ConditionUpdateBit(actor->conditions, 0x1f, q->result);
@@ -3333,7 +3331,7 @@ extern "C" int fn_800B0190(OwnerQuery* q) {
         ConditionUpdateBit(actor->conditions, 0x21, q->result);
         return 1;
     case 0xCA4F2282:
-        ConditionUpdateBit(actor->conditions, 0x22, q->result == 0);
+        ConditionUpdateBit(actor->conditions, 0x22, !q->result);
         return 1;
     case 0x6E01EDEE:
         ConditionSetBit(actor->conditions, 0x21, q->result);
@@ -3351,16 +3349,16 @@ extern "C" int fn_800B0190(OwnerQuery* q) {
         ConditionUpdateBit(actor->conditions, 0x18, q->result);
         return 1;
     case 0x08783452:
-        ConditionUpdateBit(actor->conditions, 0x23, q->result == 0);
+        ConditionUpdateBit(actor->conditions, 0x23, !q->result);
         return 1;
     case 0x77EE7124:
-        ConditionSetBit(actor->conditions, 0x44, q->result == 0);
+        ConditionSetBit(actor->conditions, 0x44, !q->result);
         return 1;
     case 0x34AF08DF:
-        ConditionUpdateBit(actor->conditions, 0x27, q->result == 0);
+        ConditionUpdateBit(actor->conditions, 0x27, !q->result);
         return 1;
     case 0xCB3587B5:
-        ConditionUpdateBit(actor->conditions, 0x28, q->result == 0);
+        ConditionUpdateBit(actor->conditions, 0x28, !q->result);
         return 1;
     case 0xC5EA33FB:
         ((OwnerInfo*)actor->info)->unkE8 = q->result;
