@@ -1117,6 +1117,19 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - u_8003CC90 28 -> 31/52. Match: fn_8003D1A0, fn_8003CF98 (was 99; inline ModelUnrelocate), fn_8003DCBC (function-local static = lbl_804D4394/4398). Drafted: fn_8003E1C8 17 (b/v register swap; decl orders, reference, pointer stepping tried), fn_8003E620 101 (register order), fn_8003FB58 260, fn_8004189C 176, fn_80041B64 150 (these three: retail inlines the asm VecNormalize, C stand-in), fn_8004065C 7 (offset/counter induction order; view cast, local counter, helper tried). fn_8003E0FC 33 -> 11.
 - Note: the 2026-12 note saying fn_8003F15C uses vecnorm.h does not match the source, which has a C stand-in.
 
+### 2026-12-23 opus-1 p52 (Phase 1 first source: ModInfo, u_800C99E8, u_802154B0)
+- ModInfo (all compile, none match): fn_8003A1F0 109 diffs, fn_8003A3F0 114, ModelSetMatrix 158, ModelAnimate 183,
+  fn_8003AE54 256, fn_8003B538 130. ModelDb/ModelBone laid out; fn_8003ADD4 params retyped (still matches).
+  FastSqrt is the C stand-in; Fits is a copy of the helper in u_800265C8.cpp.
+- u_800C99E8, matched: fn_800CB8BC, fn_800CD5D8, fn_800CE328, fn_800CE538, fn_800CE75C, fn_800CE96C.
+  Open: fn_800C9D3C 35 (retail steps the counter before the offset), fn_800CBAA0 97, fn_800CC308 318 (mostly stack
+  offsets: retail's message struct lies between the hit and the top/bottom vectors), fn_800CCA88 332, fn_800CCFE8 383,
+  fn_800CDD10 382, fn_800CEEC8 57 and fn_800CF064 53 (retail keeps q.actor in r31 and reloads the list end each step;
+  ours moves registers and loop layout; for/while forms of the search and a local for q.actor tried).
+  fn_800B4C50 is declared floats-last here as in other Matching users; its definition is floats-first (same registers).
+- u_802154B0 72 -> 74/100: fn_80215654 (menu fade, through the inline MenuDrawCurrent, also used by fn_80215B40,
+  still 0) and fn_80217C3C (in-game menu page; two new inline constructors, MenuLabel by key hash and MenuButtonA).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
