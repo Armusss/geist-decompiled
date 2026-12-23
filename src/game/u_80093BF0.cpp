@@ -69,7 +69,18 @@ extern int lbl_804D4760;
 
 extern "C" void fn_80098244(int r, int g, int b);
 extern "C" void fn_80099D74(int a, int b, int c, int alpha);
-extern "C" void fn_8009C4A4(int mode, int a, int b, int c, int d);
+// Rectangle in frame-buffer pixels (same layout as Cube.cpp's ScreenRect).
+struct ScreenRect {
+    short x0, x1, y0, y1;
+};
+
+// Draws the current texture (texture coordinates set by AnimSetRect) with colour (r, g, b, a) into the screen area
+// rect (0: whole screen).
+extern "C" void fn_8009C4A4(const ScreenRect* rect, int r, int g, int b, int a);
+extern "C" GXTexObj* fn_8011566C(GXBool clear, u8 sync, const ScreenRect* rect);
+void CubeTevOneStageSwapB();
+void CubeTevSetupKonstSteps();
+void CubeTevSetupKonstQuad();
 extern "C" void fn_8009B940(float t);
 extern "C" void fn_80099F18(int mode, float t);
 extern "C" void fn_8009925C(int alpha, float a, float b);
@@ -773,9 +784,9 @@ void fn_80095D60(GXTexObj* tex, float t) {
 // TODO (not drafted yet, 0x378 bytes at 0x80095E28)
 extern "C" void fn_80095E28();
 //@@800961A0
-// Draws texture tex masked by alpha > ref with colour (r, g, b) (blend mode 3).
-extern "C" void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, int mode);
-void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, int mode) {
+// Draws texture tex (drawn into screen area rect) masked by alpha > ref with colour (r, g, b) (blend mode 3).
+extern "C" void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* rect);
+void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* rect) {
     if (lbl_804D4154 == 0) {
         GfxSetVtxDesc(2);
         GfxSetMaterial(0);
@@ -788,7 +799,7 @@ void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, int mode) {
         GXSetAlphaCompare(GX_GREATER, ref, GX_AOP_AND, GX_ALWAYS, 0);
         GfxLoadTexObj(tex, 0);
         GfxSetBlendMode(3, 1, 1, 3);
-        fn_8009C4A4(mode, r, g, b, 0xFF);
+        fn_8009C4A4(rect, r, g, b, 0xFF);
         fn_8000FF7C();
         fn_800097F0();
         GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
@@ -796,9 +807,9 @@ void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, int mode) {
 }
 //@@end
 //@@80096298
-// Draws texture tex masked by alpha > ref with colour (r, g, b) (blend mode 1).
-extern "C" void fn_80096298(u8 ref, int r, int g, int b, GXTexObj* tex, int mode);
-void fn_80096298(u8 ref, int r, int g, int b, GXTexObj* tex, int mode) {
+// Draws texture tex (drawn into screen area rect) masked by alpha > ref with colour (r, g, b) (blend mode 1).
+extern "C" void fn_80096298(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* rect);
+void fn_80096298(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* rect) {
     if (lbl_804D4154 == 0) {
         GfxSetVtxDesc(2);
         GfxSetMaterial(0);
@@ -811,7 +822,7 @@ void fn_80096298(u8 ref, int r, int g, int b, GXTexObj* tex, int mode) {
         GXSetAlphaCompare(GX_GREATER, ref, GX_AOP_AND, GX_ALWAYS, 0);
         GfxLoadTexObj(tex, 0);
         GfxSetBlendMode(1, 1, 1, 3);
-        fn_8009C4A4(mode, r, g, b, 0xFF);
+        fn_8009C4A4(rect, r, g, b, 0xFF);
         fn_8000FF7C();
         fn_800097F0();
         GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
@@ -837,8 +848,179 @@ void fn_80096D5C(float f) {
     }
 }
 //@@end
-// TODO (not drafted yet, 0x98C bytes at 0x80096DD0)
-extern "C" void fn_80096DD0();
+// Glow (fn_80096DD0): screen areas of the four blurred pictures, each half the size of the one before.
+ScreenRect lbl_804D2A64 = {0, 160, 0, 120};
+ScreenRect lbl_804D2A6C = {400, 480, 0, 60};
+ScreenRect lbl_804D2A74 = {0, 40, 300, 330};
+ScreenRect lbl_804D2A7C = {400, 420, 300, 316};
+// Screen areas where the four taps of the 2nd to 4th picture are drawn (those of the 1st are locals).
+ScreenRect lbl_804D2A84 = {401, 481, 1, 61};
+ScreenRect lbl_804D2A8C = {483, 563, 1, 61};
+ScreenRect lbl_804D2A94 = {401, 481, 63, 123};
+ScreenRect lbl_804D2A9C = {483, 563, 63, 123};
+ScreenRect lbl_804D2AA4 = {1, 41, 301, 331};
+ScreenRect lbl_804D2AAC = {43, 83, 301, 331};
+ScreenRect lbl_804D2AB4 = {1, 41, 333, 363};
+ScreenRect lbl_804D2ABC = {43, 83, 333, 363};
+ScreenRect lbl_804D2AC4 = {401, 421, 301, 317};
+ScreenRect lbl_804D2ACC = {423, 443, 301, 317};
+ScreenRect lbl_804D2AD4 = {401, 421, 319, 335};
+ScreenRect lbl_804D2ADC = {423, 443, 319, 335};
+// Areas copied to textures for the taps: the ones above, one pixel up and left.
+ScreenRect lbl_804D2AE4 = {0, 160, 0, 120};
+ScreenRect lbl_804D2AEC = {164, 324, 0, 120};
+ScreenRect lbl_804D2AF4 = {0, 160, 124, 244};
+ScreenRect lbl_804D2AFC = {164, 324, 124, 244};
+ScreenRect lbl_804D2B04 = {400, 480, 0, 60};
+ScreenRect lbl_804D2B0C = {484, 564, 0, 60};
+ScreenRect lbl_804D2B14 = {400, 480, 64, 124};
+ScreenRect lbl_804D2B1C = {484, 564, 64, 124};
+ScreenRect lbl_804D2B24 = {0, 40, 300, 330};
+ScreenRect lbl_804D2B2C = {44, 84, 300, 330};
+ScreenRect lbl_804D2B34 = {0, 40, 334, 364};
+ScreenRect lbl_804D2B3C = {44, 84, 334, 364};
+ScreenRect lbl_804D2B44 = {400, 420, 300, 316};
+ScreenRect lbl_804D2B4C = {424, 444, 300, 316};
+ScreenRect lbl_804D2B54 = {400, 420, 320, 336};
+ScreenRect lbl_804D2B5C = {424, 444, 320, 336};
+// Weights of the four pictures in the final pass.
+GXColor lbl_804D2B64 = {128, 128, 128, 255};
+GXColor lbl_804D2B68 = {96, 96, 96, 255};
+GXColor lbl_804D2B6C = {64, 64, 64, 255};
+GXColor lbl_804D2B70 = {32, 32, 32, 255};
+
+//@@80096DD0
+// Glow: draws the frame buffer into the alpha channel at four sizes, four one-pixel-shifted taps each, blends the taps
+// into four blurred pictures and adds those to the screen with colour (r, g, b, a).
+extern "C" void fn_80096DD0(int r, int g, int b, int a);
+void fn_80096DD0(int r, int g, int b, int a) {
+    if (lbl_804D4154 == 0) {
+        GXTexObj* tex;
+        GXTexObj* tap0;
+        GXTexObj* tap1;
+        GXTexObj* tap2;
+        GXTexObj* tap3;
+        GfxFbCommit();
+        tex = (GXTexObj*)fn_80115850(0, 1, 0);
+        GXInitTexObjLOD(tex, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GfxLoadTexObj(tex, 0);
+        GfxSetVtxDesc(2);
+        fn_80008D10();
+        GfxSetMaterial(0);
+        GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+        GfxSetCullMode(1);
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GfxSetBlendMode(0, 1, 0, 3);
+        GXSetColorUpdate(GX_FALSE);
+        GXSetAlphaUpdate(GX_TRUE);
+        fn_8010D024();
+        fn_8009C4A4(0, 0, 0, 0, 0);
+        CubeTevOneStageSwapB();
+        {
+            ScreenRect area0 = {1, 161, 1, 121};
+            ScreenRect area1 = {163, 323, 1, 121};
+            ScreenRect area2 = {1, 161, 123, 243};
+            ScreenRect area3 = {163, 323, 123, 243};
+            fn_8009C4A4(&area0, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&area1, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&area2, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&area3, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2A84, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2A8C, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2A94, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2A9C, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2AA4, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2AAC, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2AB4, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2ABC, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2AC4, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2ACC, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2AD4, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2ADC, 0xFF, 0xFF, 0xFF, 200);
+        }
+        CubeTevSetupKonstSteps();
+        {
+            GXColor konst = {255, 255, 255, 200};
+            GXSetTevKColor(GX_KCOLOR0, konst);
+        }
+        tap0 = fn_8011566C(0, 1, &lbl_804D2AE4);
+        tap1 = fn_8011566C(0, 1, &lbl_804D2AEC);
+        tap2 = fn_8011566C(0, 1, &lbl_804D2AF4);
+        tap3 = fn_8011566C(0, 1, &lbl_804D2AFC);
+        GXInitTexObjLOD(tap0, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap1, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap2, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap3, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXLoadTexObj(tap0, GX_TEXMAP1);
+        GXLoadTexObj(tap1, GX_TEXMAP2);
+        GXLoadTexObj(tap2, GX_TEXMAP3);
+        GXLoadTexObj(tap3, GX_TEXMAP4);
+        fn_8009C4A4(&lbl_804D2A64, 0xFF, 0xFF, 0xFF, 32);
+        tap0 = fn_8011566C(0, 1, &lbl_804D2B04);
+        tap1 = fn_8011566C(0, 1, &lbl_804D2B0C);
+        tap2 = fn_8011566C(0, 1, &lbl_804D2B14);
+        tap3 = fn_8011566C(0, 1, &lbl_804D2B1C);
+        GXInitTexObjLOD(tap0, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap1, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap2, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap3, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXLoadTexObj(tap0, GX_TEXMAP1);
+        GXLoadTexObj(tap1, GX_TEXMAP2);
+        GXLoadTexObj(tap2, GX_TEXMAP3);
+        GXLoadTexObj(tap3, GX_TEXMAP4);
+        fn_8009C4A4(&lbl_804D2A6C, 0xFF, 0xFF, 0xFF, 32);
+        tap0 = fn_8011566C(0, 1, &lbl_804D2B24);
+        tap1 = fn_8011566C(0, 1, &lbl_804D2B2C);
+        tap2 = fn_8011566C(0, 1, &lbl_804D2B34);
+        tap3 = fn_8011566C(0, 1, &lbl_804D2B3C);
+        GXInitTexObjLOD(tap0, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap1, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap2, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap3, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXLoadTexObj(tap0, GX_TEXMAP1);
+        GXLoadTexObj(tap1, GX_TEXMAP2);
+        GXLoadTexObj(tap2, GX_TEXMAP3);
+        GXLoadTexObj(tap3, GX_TEXMAP4);
+        fn_8009C4A4(&lbl_804D2A74, 0xFF, 0xFF, 0xFF, 32);
+        tap0 = fn_8011566C(0, 1, &lbl_804D2B44);
+        tap1 = fn_8011566C(0, 1, &lbl_804D2B4C);
+        tap2 = fn_8011566C(0, 1, &lbl_804D2B54);
+        tap3 = fn_8011566C(0, 1, &lbl_804D2B5C);
+        GXInitTexObjLOD(tap0, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap1, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap2, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap3, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXLoadTexObj(tap0, GX_TEXMAP1);
+        GXLoadTexObj(tap1, GX_TEXMAP2);
+        GXLoadTexObj(tap2, GX_TEXMAP3);
+        GXLoadTexObj(tap3, GX_TEXMAP4);
+        fn_8009C4A4(&lbl_804D2A7C, 0xFF, 0xFF, 0xFF, 32);
+        CubeTevSetupKonstQuad();
+        GfxSetBlendMode(1, 4, 1, 3);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetAlphaUpdate(GX_FALSE);
+        tap0 = fn_8011566C(0, 1, &lbl_804D2A64);
+        tap1 = fn_8011566C(0, 1, &lbl_804D2A6C);
+        tap2 = fn_8011566C(0, 1, &lbl_804D2A74);
+        tap3 = fn_8011566C(0, 1, &lbl_804D2A7C);
+        GXInitTexObjLOD(tap0, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap1, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap2, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap3, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXLoadTexObj(tap0, GX_TEXMAP0);
+        GXLoadTexObj(tap1, GX_TEXMAP1);
+        GXLoadTexObj(tap2, GX_TEXMAP2);
+        GXLoadTexObj(tap3, GX_TEXMAP3);
+        GXSetTevKColor(GX_KCOLOR0, lbl_804D2B64);
+        GXSetTevKColor(GX_KCOLOR1, lbl_804D2B68);
+        GXSetTevKColor(GX_KCOLOR2, lbl_804D2B6C);
+        GXSetTevKColor(GX_KCOLOR3, lbl_804D2B70);
+        fn_8009C4A4(0, r, g, b, a);
+        fn_8000FF7C();
+        fn_800097F0();
+    }
+}
+//@@end
 // TODO (not drafted yet, 0x580 bytes at 0x8009775C)
 extern "C" void fn_8009775C();
 // TODO (not drafted yet, 0xF4 bytes at 0x80097CDC)
