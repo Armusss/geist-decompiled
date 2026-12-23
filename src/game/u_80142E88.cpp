@@ -783,9 +783,12 @@ static inline void MenuTextNormal(int size)
 }
 
 // Is a roster row a player? (retail keeps the answer as a word: fn_80142E9C adds to it, fn_801437D4 tests it twice)
-static inline bool RosterIsPlayer(int row)
+static inline int RosterIsPlayer(int row)
 {
-    return lbl_8046DA64[row] == ROSTER_PLAYER;
+    if (lbl_8046DA64[row] == ROSTER_PLAYER) {
+        return 1;
+    }
+    return 0;
 }
 
 // Asks an actor for the value named by a hash (message 0x41E); same helper as u_80125DE4.cpp.
@@ -1026,8 +1029,318 @@ extern "C" void fn_80142E9C()
 // TODO (not drafted yet, 0x16C bytes at 0x80143668): level progress / game state routine
 extern "C" void fn_80143668();
 
-// TODO (not drafted yet, 0xE60 bytes at 0x801437D4): level progress / game state routine
-extern "C" void fn_801437D4();
+// Is another player's cursor on this roster row? (retail repeats the block in both cursor moves of fn_801437D4)
+static inline int RosterRowTaken(int row)
+{
+    u32 i;
+
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        if (lbl_8046DA64[i] == ROSTER_PLAYER && row == lbl_8046DA94[i]) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Keeps the roster for the next time the menu opens (the same copy is in fn_80144634).
+static inline void RosterSave()
+{
+    int i;
+
+    lbl_8046DAFC.playerCount = lbl_804D4DA0;
+    lbl_8046DAFC.botCount = lbl_804D4DC8;
+    for (i = 0; i < ROSTER_COUNT; i++) {
+        lbl_8046DAFC.character[i] = lbl_8046DA04[i];
+        lbl_8046DAFC.skill[i] = lbl_8046DA24[i];
+        lbl_8046DAFC.column[i] = lbl_8046DA44[i];
+        lbl_8046DAFC.kind[i] = lbl_8046DA64[i];
+    }
+}
+
+// 0x801437D4: roster screen: moves each player's cursor, edits the rows and checks that the match can start.
+extern "C" void fn_801437D4(float dt)
+{
+    int pad;
+    int i;
+    int ready;
+    int mixed;
+
+    for (pad = 0; pad < PLAYER_COUNT; pad++) {
+        if ((lbl_804D4DBC & (1 << pad)) && lbl_804D4DB8 == 1) {
+            int back = PadPressed(pad, 0, 4);
+            int select = PadPressed(pad, 0, 3);
+            int left = PadPressed(pad, 0, 5);
+            int right = PadPressed(pad, 0, 6);
+            int up = PadPressed(pad, 0, 0);
+            int down = PadPressed(pad, 0, 1);
+
+            if (PadPressed(pad, 0, 16) == 1) {
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                lbl_804D2EC8 = 5;
+                fn_80144A8C();
+            } else if (back == 1 || back == 3) {
+                lbl_804D4D9C = 0;
+                switch (lbl_8046DA84[pad]) {
+                case 2:
+                    if (lbl_8046DA64[lbl_8046DA94[pad]] == ROSTER_PLAYER) {
+                        FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+                        lbl_804D4DB8 = 0;
+                        RosterSave();
+                        switch (lbl_804D2ED8) {
+                        case 1:
+                            MenuGoto(14);
+                            break;
+                        case 0:
+                            MenuGoto(15);
+                            break;
+                        case 2:
+                            MenuGoto(16);
+                            break;
+                        }
+                    } else if (lbl_8046DA64[lbl_8046DA94[pad]] == ROSTER_BOT) {
+                        lbl_8046DA04[lbl_8046DA94[pad]] = 0;
+                        lbl_8046DA64[lbl_8046DA94[pad]] = ROSTER_EMPTY;
+                        lbl_8046DA84[pad] = 4;
+                        lbl_804D4DC8--;
+                    }
+                    break;
+                case 3:
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                    lbl_8046DA84[pad]--;
+                    lbl_8046DA44[lbl_8046DA94[pad]] = 0;
+                    break;
+                case 4:
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                    if (lbl_8046DA04[lbl_8046DA94[pad]] != 0) {
+                        lbl_8046DA84[pad]--;
+                        lbl_8046DA44[lbl_8046DA94[pad]] = 1;
+                    }
+                    break;
+                }
+            } else if (select == 1 || select == 3) {
+                lbl_8046DA84[pad]++;
+                switch (lbl_8046DA84[pad]) {
+                case 2:
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                    lbl_8046DA44[lbl_8046DA94[pad]] = 0;
+                    break;
+                case 3:
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                    lbl_8046DA44[lbl_8046DA94[pad]] = 1;
+                    break;
+                case 4:
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                    lbl_8046DA44[lbl_8046DA94[pad]] = 2;
+                    break;
+                case 5:
+                    if (lbl_8046DA04[lbl_8046DA94[pad]] == 0) {
+                        FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                        lbl_8046DA84[pad] = 2;
+                        if (lbl_804D2ED8 != 2) {
+                            lbl_8046DA04[lbl_8046DA94[pad]] = 1;
+                        } else {
+                            lbl_8046DA04[lbl_8046DA94[pad]] = 9;
+                        }
+                        if (lbl_8046DA64[lbl_8046DA94[pad]] == ROSTER_EMPTY) {
+                            lbl_8046DA64[lbl_8046DA94[pad]] = ROSTER_BOT;
+                            lbl_804D4DC8++;
+                        }
+                    } else {
+                        lbl_8046DA84[pad]--;
+                    }
+                    break;
+                }
+            } else if (up == 1 || up == 3) {
+                FxStart(lbl_8046DAA4[SOUND_NAVIGATE], 0, 0);
+                if (lbl_8046DA84[pad] == 4) {
+                    int row = lbl_8046DA94[pad];
+
+                    // Only rows without a player, or the player's own row.
+                    for (;;) {
+                        if (row > 0) {
+                            row--;
+                        } else {
+                            row = ROSTER_COUNT - 1;
+                        }
+                        if (!RosterRowTaken(row)) {
+                            int player = RosterIsPlayer(row);
+
+                            if ((player == 1 && row == pad) || player == 0) {
+                                break;
+                            }
+                        }
+                    }
+                    lbl_8046DA94[pad] = row;
+                    lbl_8046DA84[pad] = 4;
+                }
+            } else if (down == 1 || down == 3) {
+                FxStart(lbl_8046DAA4[SOUND_NAVIGATE], 0, 0);
+                if (lbl_8046DA84[pad] == 4) {
+                    int row;
+                    int found = 0;
+
+                    for (row = lbl_8046DA94[pad]; row < ROSTER_COUNT; row++) {
+                        if (!RosterRowTaken(row)) {
+                            int player = RosterIsPlayer(row);
+
+                            if ((player == 1 && row == pad) || player == 0) {
+                                lbl_8046DA94[pad] = row;
+                                lbl_8046DA84[pad] = 4;
+                                found = 1;
+                                break;
+                            }
+                        }
+                    }
+                    if (!found) {
+                        lbl_8046DA94[pad] = pad;
+                    }
+                }
+            } else if (left == 1 || left == 3) {
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                switch (lbl_8046DA84[pad]) {
+                case 4:
+                    break;
+                case 2:
+                    if (lbl_804D2ED8 != 2) {
+                        if (lbl_8046DA04[lbl_8046DA94[pad]] > 1) {
+                            lbl_8046DA04[lbl_8046DA94[pad]]--;
+                        }
+                    } else {
+                        if (lbl_8046DA04[lbl_8046DA94[pad]] > 9) {
+                            lbl_8046DA04[lbl_8046DA94[pad]]--;
+                        }
+                    }
+                    break;
+                case 3:
+                    if (lbl_8046DA64[lbl_8046DA94[pad]] == ROSTER_PLAYER) {
+                        if (lbl_8046DA24[lbl_8046DA94[pad]] > 0) {
+                            lbl_8046DA24[lbl_8046DA94[pad]]--;
+                        }
+                    } else {
+                        if (lbl_8046DA24[lbl_8046DA94[pad]] > 0) {
+                            lbl_8046DA24[lbl_8046DA94[pad]]--;
+                        }
+                    }
+                    break;
+                }
+            } else if (right == 1 || right == 3) {
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                switch (lbl_8046DA84[pad]) {
+                case 4:
+                    break;
+                case 2:
+                    if (lbl_804D2ED8 != 2) {
+                        if (lbl_8046DA04[lbl_8046DA94[pad]] < 8) {
+                            lbl_8046DA04[lbl_8046DA94[pad]]++;
+                        }
+                    } else {
+                        if (lbl_8046DA04[lbl_8046DA94[pad]] == 0) {
+                            lbl_8046DA04[lbl_8046DA94[pad]] = 9;
+                        } else if (lbl_8046DA04[lbl_8046DA94[pad]] < 16) {
+                            lbl_8046DA04[lbl_8046DA94[pad]]++;
+                        }
+                    }
+                    break;
+                case 3:
+                    if (lbl_8046DA64[lbl_8046DA94[pad]] == ROSTER_PLAYER) {
+                        if ((u32)lbl_8046DA24[lbl_8046DA94[pad]] < 4) {
+                            lbl_8046DA24[lbl_8046DA94[pad]]++;
+                        }
+                    } else {
+                        if ((u32)lbl_8046DA24[lbl_8046DA94[pad]] < 3) {
+                            lbl_8046DA24[lbl_8046DA94[pad]]++;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    ready = 1;
+    mixed = 1;
+    for (i = 0; i < ROSTER_COUNT; i++) {
+        if (lbl_8046DA44[i] != 2 && lbl_8046DA04[i] != 0) {
+            lbl_804D4D9C = 0;
+            ready = 0;
+        }
+    }
+    if (lbl_804D2ED8 == 2) {
+        // The hunt characters come in pairs (9 and 10, 11 and 12, ...), one for each side.
+        int first[4];
+        int second[4];
+        int j;
+
+        for (i = 0; i < 4; i++) {
+            first[i] = 0;
+            second[i] = 0;
+        }
+        mixed = 0;
+        for (i = 0; i < ROSTER_COUNT; i++) {
+            if (lbl_8046DA04[i] != 0) {
+                int side = (lbl_8046DA04[i] - 9) % 2;
+                int color = (lbl_8046DA04[i] - 9) / 2;
+
+                if (side) {
+                    second[color]++;
+                } else {
+                    first[color]++;
+                }
+            }
+        }
+        for (i = 0; i < 4; i++) {
+            if (second[i] > 0) {
+                for (j = 0; j < 4; j++) {
+                    if (first[j] > 0 && i != j) {
+                        mixed = 1;
+                    }
+                }
+            }
+        }
+        if (ready) {
+            if (!mixed) {
+                ready = 0;
+                lbl_804D4D9C = 0xCD42D52A;
+            } else {
+                lbl_804D4D9C = 0xB8BA03F8;
+                for (i = 0; i < 4; i++) {
+                    if (first[i] > 0 && second[i] > 0) {
+                        lbl_804D4D9C = 0x7F1B3B84;
+                        mixed = 0;
+                        ready = 0;
+                    }
+                }
+            }
+        }
+    } else {
+        int count = 0;
+        int seen = 0;
+
+        for (i = 0; i < ROSTER_COUNT; i++) {
+            if (lbl_8046DA04[i] != 0 && (seen & (1 << lbl_8046DA04[i])) == 0) {
+                seen |= 1 << lbl_8046DA04[i];
+                count++;
+            }
+        }
+        if (count < 2) {
+            ready = 0;
+            lbl_804D4D9C = 0x1BD84948;
+        } else if (ready) {
+            lbl_804D4D9C = 0xB8BA03F8;
+        }
+    }
+
+    pad = PadFindPressedPlayer(0, 2);
+    if (lbl_804D4DB8 == 1 && pad >= 0) {
+        if (ready == 1 && mixed == 1) {
+            FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+            lbl_804D4D9C = 0;
+            fn_80144634();
+        } else {
+            FxStart(lbl_8046DAA4[SOUND_BUZZER], 0, 0);
+        }
+    }
+}
 
 // TODO (not drafted yet, 0x458 bytes at 0x80144634): level progress / game state routine
 
