@@ -261,6 +261,7 @@ int FxFind(const char* name);                                   // 0x80170834
 int ActorPlayAnim(int actor, u32 anim, int arg);
 void ActorGetMatrix(Mtx34* m, Actor* a);                         // 0x8009ED70                // 0x800C5654
 void FontRelease(int id);                                       // 0x8007EEA4
+int AnimBankGetSetCount(int bank, int set, int type);           // 0x800A1AC4
 void Vec3Set(Vec3* v, float x, float y, float z);               // 0x8016D67C
 void EulerNormalize(Vec3* out, Vec3* in);                       // 0x8016D55C
 void MtxSetEuler(Mtx34* m, Vec3* rot);                          // 0x8009FAC0
@@ -300,6 +301,10 @@ void fn_800913EC(int anim, Vec3* move, float dt);
 void fn_800A0168(Mtx34* out, Mtx34* in);
 void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
 float fn_800A1394(float deg);
+int fn_8008E7D0(int anim);
+void fn_8008F378(int anim);
+void fn_8008F4E8(int anim, int slot);
+void fn_8008F4EC(int anim, int slot);
 void fn_8028B2D4(void);
 }
 
@@ -389,8 +394,12 @@ void fn_80122108(int a, int b, Vec3* pos, u32 hash, int c, float d, float e, flo
 }
 extern int lbl_804D3738;
 extern int lbl_804D375C;
+extern float lbl_804D36D8;
 extern float lbl_804D36DC;
+extern float lbl_804D3704;
+extern float lbl_804D3730;
 extern float lbl_804D373C;
+extern float lbl_804D54F8;
 
 // 0x802600AC: animation events of the crab's spit attack (with the landing effects).
 extern "C" int fn_802600AC(int msg_, Actor* a) {
@@ -1883,6 +1892,81 @@ int ShellUpdateM(Actor* a) {
     return 0xC;
 }
 
+// Starts the three spit animations of a set on slots 2-4, blending in with the given weights and speeds, unless one
+// of them is still playing.  The same block stands four times in fn_8026328C, and each copy loads the state block
+// before its own null check of the actor.
+inline void ShellPlaySpit(Actor* a, u32 type, Vec3* weights, Vec3* rates) {
+    ShellBeh* b = a->beh;
+
+    if (a != 0 && fn_8008EA9C(a->anim, 2) != 1 && fn_8008EA9C(a->anim, 3) != 1 && fn_8008EA9C(a->anim, 4) != 1) {
+        b->ceil = &weights->x;
+        b->rate = &rates->x;
+        int anim0 = fn_800A1BC8(a->data->i14, a->data->i1C, type, 0, 0);
+        int anim1 = fn_800A1BC8(a->data->i14, a->data->i1C, type, 1, 0);
+        int anim2 = fn_800A1BC8(a->data->i14, a->data->i1C, type, 2, 0);
+        if (fn_8008E7D0(anim0) != 0 && fn_8008E7D0(anim1) != 0 && fn_8008E7D0(anim2) != 0) {
+            ConditionSetBit(a->conditions, 0x1C, 0);
+            fn_8008F4F0(a->anim, 2, b->blend[0]);
+            fn_8008F4F0(a->anim, 3, b->blend[1]);
+            fn_8008F4F0(a->anim, 4, b->blend[2]);
+            fn_80090974(a->anim, 2, anim0, 0x10, (void*)fn_80260788, a, 1.0f);
+            fn_80090974(a->anim, 3, anim1, 0x10, (void*)fn_80260788, a, 1.0f);
+            fn_80090974(a->anim, 4, anim2, 0x10, (void*)fn_80260788, a, 1.0f);
+        }
+    }
+}
+
+// State 1: waits for the conditions that start another state, and meanwhile fires spit salvos.
+extern "C" int fn_8026328C(Actor* a) {
+    ShellBeh* b = a->beh;
+
+    if (b->next == b->state && b->f94 < 1.1920929e-07f) {
+        b->timer += a->dt;
+    }
+    if (b->timer > 1000.0f && b->f94 < 1.1920929e-07f) {
+        b->timer = 0.0f;
+        b->flags |= 0x40;
+    }
+    fn_80264D5C(a);
+    if (b->state != 1) {
+        return b->state;
+    }
+    if (HasCondition(a->conditions, 6) != 0) {
+        b->next = 0x23;
+    }
+    if (HasCondition(a->conditions, 0x30) != 0) {
+        b->next = 0x1C;
+    }
+    if (HasCondition(a->conditions, 0x37) != 0) {
+        return 0x27;
+    }
+    if (HasCondition(a->conditions, 0x2F) != 0) {
+        b->next = 0x16;
+    }
+    if (fn_8016325C(a->animState) == 4) {
+        return 3;
+    }
+    if (HasCondition(a->conditions, 0x3A) != 0) {
+        return 9;
+    }
+    if (fn_8016325C(a->animState) == 5) {
+        if (MemFlagIsSet(a->conditions, 0x25) == 0 && b->f94 < 1.1920929e-07f) {
+            if ((float)rand() / 32767.0f > lbl_804D3704) {
+                ShellPlaySpit(a, 0x1126BA1D, &gSpitWeightsA, &gSpitRatesA);
+            } else {
+                ShellPlaySpit(a, 0x01EC717E, &gSpitWeightsA, &gSpitRatesA);
+            }
+        } else if (MemFlagIsSet(a->conditions, 0x25) != 0 && b->f94 > 0.9999999f) {
+            if ((float)rand() / 32767.0f < lbl_804D3704) {
+                ShellPlaySpit(a, 0x6696CD04, &gSpitWeightsB, &gSpitRatesB);
+            } else {
+                ShellPlaySpit(a, 0xD3E716F7, &gSpitWeightsB, &gSpitRatesB);
+            }
+        }
+    }
+    return b->state;
+}
+
 int ShellUpdateN(Actor* a) {
     ShellBeh* b = a->beh;
 
@@ -2699,6 +2783,131 @@ extern "C" void fn_80264D5C(Actor* a) {
         place.pos.z = (float)a->i2C;
         PlacementToMatrix((Mtx34*)a, &place);
         ModelSetMatrix(a->model, (Mtx34*)&place, (char*)a->bones);
+    }
+}
+
+// Starts the animations of the current state on slots 0 and 1: two variants of the state's animation set, blended by
+// the aim (states with fewer than three variants do not blend).
+extern "C" void fn_80265ACC(Actor* a, int flags) {
+    ShellBeh* b = a->beh;
+    int play = 1;
+    int animA;
+    int animB;
+    float blend;
+    float speed;
+
+    if ((flags & 0x400) != 0) {
+        play = 1;
+        flags &= ~0x400;
+    }
+    if (HasCondition(a->conditions, 0xC) != 0) {
+        ConditionSetBit(a->conditions, 0xC, 0);
+        ConditionSetBit(a->conditions, 0xE, 1);
+        fn_8008F4E8(a->anim, 0);
+        fn_8008F378(a->anim);
+        fn_8008F4EC(a->anim, 0);
+    }
+    speed = 1.0f;
+    b->flags &= ~0x10;
+    animA = fn_800A1BC8(a->data->i14, a->data->i1C, 0x6A55B03C, b->i90, 0);
+    animB = fn_800A1BC8(a->data->i14, a->data->i1C, 0x2B849BEF, b->i90, 0);
+    if (b->state == 0x25) {
+        speed = lbl_804D3730;
+    }
+    if (play != 0) {
+        if (b->state == 1) {
+            animA = fn_800A1BC8(a->data->i14, a->data->i1C, 0x6A55B03C, b->i90, 0);
+            animB = fn_800A1BC8(a->data->i14, a->data->i1C, 0x2B849BEF, b->i90, 0);
+        } else if (b->state == 0x16) {
+            animA = fn_800A1BC8(a->data->i14, a->data->i1C, 0xD2FE0D21, lbl_804D54FC, 0);
+            animB = fn_800A1BC8(a->data->i14, a->data->i1C, 0x087E4586, lbl_804D54FC, 0);
+        } else if (b->state == 0x1C) {
+            animA = fn_800A1BC8(a->data->i14, a->data->i1C, 0xCDC93FA1, lbl_804D54FC, 0);
+            animB = fn_800A1BC8(a->data->i14, a->data->i1C, 0x485013DC, lbl_804D54FC, 0);
+        } else if (b->state == 3 || b->state == 4 || b->state == 5 || b->state == 0xC || b->state == 0xD ||
+                   b->state == 9 || b->state == 10 || b->state == 0xB) {
+            float pos;
+            int n;
+            int pose;
+
+            b->flags |= 0x10;
+            pos = (108.0f + a->f258) / 108.0f;
+            n = (int)pos;
+            if (n < 0) {
+                pose = 0;
+            } else {
+                pose = 1;
+                if (n <= 1) {
+                    pose = n;
+                }
+            }
+            blend = pos - (float)pose;
+            if (blend < 0.0f) {
+                blend = 0.0f;
+            } else if (blend > 1.0f) {
+                blend = 1.0f;
+            }
+            animA = fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, pose, 0);
+            animB = fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, pose + 1, 0);
+        } else if (b->state == 0x1E) {
+            animA = fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, 0, 0);
+            animB = fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, 1, 0);
+        } else {
+            animA = fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, lbl_804D54FC, 0);
+            animB = fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, lbl_804D54FC, 0);
+        }
+    }
+    // Retail looks up these animations too, but does not use the results.
+    fn_800A1BC8(a->data->i14, a->data->i1C, 0x239825, b->flags & 1, 0);
+    if (b->state == 0x2A || b->state == 0x2B || b->state == 0x2C || b->state == 0x2D) {
+        blend = 0.0f;
+        b->flags &= ~0x10;
+        fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, b->i3C, 0);
+        speed = lbl_804D36D8;
+    } else if (AnimBankGetSetCount(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type) < 3) {
+        blend = 0.0f;
+        b->flags &= ~0x10;
+        fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, 0, 0);
+    } else if (b->state == 0x16) {
+        blend = 0.0f;
+        b->flags &= ~0x10;
+        fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, lbl_804D54FC, 0);
+    }
+    if (fn_8008E7D0(animB) != 0) {
+        ConditionSetBit(a->conditions, 0x1C, 0);
+    }
+    ConditionSetBit(a->conditions, 0, play != 0);
+    if (HasCondition(a->conditions, 0xE) != 0) {
+        fn_8008F230(a->anim, 0, 0, 0.0f);
+        fn_8008F230(a->anim, 1, 0, 0.0f);
+        fn_8008F230(a->anim, 2, 0, 0.0f);
+        fn_8008F230(a->anim, 3, 0, 0.0f);
+        fn_8008F230(a->anim, 4, 0, 0.0f);
+        ConditionSetBit(a->conditions, 0xE, 0);
+    } else {
+        fn_8008F230(a->anim, 0, 1, lbl_804D54F8);
+        fn_8008F230(a->anim, 1, 1, lbl_804D54F8);
+        fn_8008F230(a->anim, 2, 0, 0.0f);
+        fn_8008F230(a->anim, 3, 0, 0.0f);
+        fn_8008F230(a->anim, 4, 0, 0.0f);
+    }
+    if ((animA != b->animA || animB != b->animB || b->state == 0x1D || b->i40 != 0) && play != 0) {
+        b->animA = animA;
+        b->animB = animB;
+        b->i40 = 0;
+        if (b->state != 1) {
+            fn_80090974(a->anim, 0, animA, flags | 8, (void*)lbl_803BFB70[b->state].event, a, speed);
+            fn_80090974(a->anim, 1, animB, flags | 8, 0, 0, speed);
+        } else {
+            fn_80090974(a->anim, 0, animA, flags | 8, (void*)ShellCrabEvent, a, speed);
+            fn_80090974(a->anim, 1, animB, flags | 8, 0, 0, speed);
+        }
+    }
+    fn_8008F4F0(a->anim, 0, 1.0f);
+    if (b->state == 1 || b->state == 0x16 || b->state == 0x1C || b->state == 0x1E || b->state == 0x23) {
+        fn_8008F4F0(a->anim, 1, b->f94);
+    } else {
+        fn_8008F4F0(a->anim, 1, blend);
     }
 }
 
