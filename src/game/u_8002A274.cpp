@@ -558,6 +558,8 @@ extern "C" int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, CollHi
     bool loaded = lbl_804D42E4[index].buffer != 0;
     if (!loaded)
         return 0;
+    // Retail branches on the same test twice (0x8002ADC4 and 0x8002ADD0); the second one can never be taken. How the
+    // original wrote it is unknown.
     if (!loaded)
         return 0;
     SweptSphereBox(&box, start, delta, radius);
