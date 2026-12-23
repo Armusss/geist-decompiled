@@ -2563,7 +2563,7 @@ u32 PlayerCollisionCallback(int* contact, float* out)
 int PlayerUpdateGunSway(void*, int, float dt);
 int PlayerUpdateMotionBrake(void*, int, float dt);
 int PlayerUpdateMotionPath(void*, float);
-extern "C" void fn_80074018(void*, int, float dt);
+extern "C" void fn_80074018(u8* p, int mode, float dt);
 
 // Picks the post-collision update path from the movement flags at +0x7B4. A
 // blocked / host move resets the state word at +0x634, sets flag 8 and runs the
@@ -3924,6 +3924,30 @@ static inline float VecNormalizeC(Vec3* dst, const Vec3* src)
     return len;
 }
 
+// Smaller and larger of two values. Inline: retail loads both values before the compare, the second one first.
+static inline float Min(float a, float b)
+{
+    return (a < b) ? a : b;
+}
+
+static inline float Max(float a, float b)
+{
+    return (a > b) ? a : b;
+}
+
+static inline float Clamp(float x, float lo, float hi)
+{
+    return (x < lo) ? lo : (x > hi) ? hi : x;
+}
+
+// Retail loads all three values before the first store (same helper as in u_8002A274 and u_80068004).
+static inline void VecSet(Vec3* v, float x, float y, float z)
+{
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
 // The owner's 0x407 message: damage.
 struct PlayerDamageMsg
 {
@@ -3950,28 +3974,29 @@ extern "C" GhostFxPair lbl_804D2990;
 // Per-frame ground movement of a player-like object: scales the walk speeds and the acceleration by the active
 // effects, moves the local velocity towards the stick input, and picks the walk animation state (0x73C) from the
 // stick's strength and the direction of the move. `mode` 0 ignores the stick. Name and field meanings are guesses.
-extern "C" void fn_80074018(void* owner, int mode, float dt)
+extern "C" void fn_80074018(u8* p, int mode, float dt)
 {
-    u8* p = (u8*)owner;
+    Mtx34 inv;
+    Mtx34 mtx;
+    Vec3 local;
+    Vec3 dir;
     Vec3 forward = {0.0f, 1.0f, 0.0f};
     Vec3 right = {1.0f, 0.0f, 0.0f};
     int name = PlayerQueryName(*(int*)(p + 0x38), 0x41E, 0x2DA8293C);
     int boost = 0;
     int moved;
     int attached;
+    u32 flags;
     int direction;
     int oldState;
     float speedY;
-    float speedX;
-    float accel;
     float targetX;
     float targetY;
+    float speedX;
+    float accel;
     float stickX;
     float stickY;
     float stick;
-    Vec3 local;
-    Mtx34 mtx;
-    Mtx34 inv;
 
     *(int*)(p + 0x720) = 0;
     local.x = 0.0f;
@@ -4183,20 +4208,19 @@ extern "C" void fn_80074018(void* owner, int mode, float dt)
         }
     }
 
-    attached = *(u32*)(p + 0x7B4) & 0x80000;
+    flags = *(u32*)(p + 0x7B4);
+    attached = flags & 0x80000;
     if (attached != 0 && *(float*)(p + 0x648) < 1.0f)
     {
         *(float*)(p + 0x648) += 0.001f * (2.5f * *(float*)(p + 0x14FC));
-        *(float*)(p + 0x648) = (*(float*)(p + 0x648) < 0.0f) ? 0.0f
-                               : (*(float*)(p + 0x648) > 1.0f) ? 1.0f : *(float*)(p + 0x648);
+        *(float*)(p + 0x648) = Clamp(*(float*)(p + 0x648), 0.0f, 1.0f);
         *(float*)(p + 0x64C) = (float)-*(int*)(p + 0xA14);
     }
-    else if (attached == 0 && (*(u32*)(p + 0x7B4) & 0x2000000) == 0 &&
+    else if (attached == 0 && (flags & 0x2000000) == 0 &&
              *(float*)(p + 0x648) > 0.0f)
     {
         *(float*)(p + 0x648) -= 0.001f * (2.5f * *(float*)(p + 0x14FC));
-        *(float*)(p + 0x648) = (*(float*)(p + 0x648) < 0.0f) ? 0.0f
-                               : (*(float*)(p + 0x648) > 1.0f) ? 1.0f : *(float*)(p + 0x648);
+        *(float*)(p + 0x648) = Clamp(*(float*)(p + 0x648), 0.0f, 1.0f);
         *(float*)(p + 0x64C) = (float)-*(int*)(p + 0xA14);
     }
 
@@ -4209,10 +4233,10 @@ extern "C" void fn_80074018(void* owner, int mode, float dt)
         {
             case 0x1091C:
             case 0xA7F71344:
-                *(int*)(p + 0x644) = (int)(150.0f * (fn_800A1418(180.0f * *(float*)(p + 0x648)) - 1.0f) * 0.5f);
+                *(int*)(p + 0x644) = (int)(150.0f * (fn_800A1418(180.0f * *(float*)(p + 0x648)) - 1.0f) / 2.0f);
                 break;
             default:
-                *(int*)(p + 0x644) = (int)(300.0f * (fn_800A1418(180.0f * *(float*)(p + 0x648)) - 1.0f) * 0.5f);
+                *(int*)(p + 0x644) = (int)(300.0f * (fn_800A1418(180.0f * *(float*)(p + 0x648)) - 1.0f) / 2.0f);
                 break;
         }
     }
@@ -4225,12 +4249,12 @@ extern "C" void fn_80074018(void* owner, int mode, float dt)
         if (local.x < targetX)
         {
             local.x += dt * accel;
-            local.x = (local.x < targetX) ? local.x : targetX;
+            local.x = Min(local.x, targetX);
         }
         else if (local.x > targetX)
         {
             local.x -= dt * accel;
-            local.x = (local.x > targetX) ? local.x : targetX;
+            local.x = Max(local.x, targetX);
         }
     }
     if (local.y != targetY)
@@ -4238,12 +4262,12 @@ extern "C" void fn_80074018(void* owner, int mode, float dt)
         if (local.y < targetY)
         {
             local.y += dt * accel;
-            local.y = (local.y < targetY) ? local.y : targetY;
+            local.y = Min(local.y, targetY);
         }
         else if (local.y > targetY)
         {
             local.y -= dt * accel;
-            local.y = (local.y > targetY) ? local.y : targetY;
+            local.y = Max(local.y, targetY);
         }
     }
 
@@ -4298,7 +4322,6 @@ extern "C" void fn_80074018(void* owner, int mode, float dt)
     }
     else
     {
-        Vec3 dir;
         float dot;
 
         VecNormalizeC(&dir, &local);
@@ -4411,22 +4434,27 @@ struct PlayerPlaceMsg
 // Per-frame movement of a player-like object that swings around a point (the placement at 0x758, at the distance
 // lbl_804D2944): turns the stick into the angular velocity at 0x788, adds the shake at 0x794-0x7A0, turns the
 // placement and sends the resulting one with message 0x423. Name and field meanings are guesses.
-extern "C" void fn_80074D68(void* owner, float dt)
+extern "C" void fn_80074D68(u8* p, float dt)
 {
-    u8* p = (u8*)owner;
-    float accel = lbl_804D2950;
-    float speedX;
     float speedY;
+    float speedX;
+    float accel;
+    float alongAccel = lbl_804D2950;
+    float same;
+    float strength;
     float rate;
     float x;
     float y;
     float z;
-    Vec3 target;
-    Vec3 euler;
-    Vec3 offset;
-    PlaceF place;
     Mtx34 inv;
+    PlaceF place;
+    Vec3 target;
+    Vec3 offset;
     PlayerPlaceMsg msg;
+    Vec3 euler;
+    Vec3 from;
+    Vec3 to;
+    Vec3 stick;
 
     target.x = 0.0f;
     target.y = 0.0f;
@@ -4479,24 +4507,19 @@ extern "C" void fn_80074D68(void* owner, float dt)
 
     if (lbl_804D2960 != 0)
     {
-        Vec3 stick;
-        float strength;
-
-        // the more the stick points along the current swing, the closer to lbl_804D2950
-        if (!VecIsZero((Vec3*)(p + 0x788)) && !VecIsZero(&target))
+        // the more the wanted velocity points against the current one, the closer to lbl_804D2954
+        if (VecIsZero((Vec3*)(p + 0x788)) || VecIsZero(&target))
         {
-            Vec3 from;
-            Vec3 to;
-            float same;
-
+            accel = alongAccel;
+        }
+        else
+        {
             VecNormalizeC(&from, (Vec3*)(p + 0x788));
             VecNormalizeC(&to, &target);
             same = 0.5f * (1.0f + (from.x * to.x + from.y * to.y + from.z * to.z));
-            accel = (1.0f - same) * lbl_804D2954 + same * accel;
+            accel = (1.0f - same) * lbl_804D2954 + same * alongAccel;
         }
-        stick.x = *(float*)(p + 0x394);
-        stick.y = *(float*)(p + 0x38C);
-        stick.z = 0.0f;
+        VecSet(&stick, *(float*)(p + 0x394), *(float*)(p + 0x38C), 0.0f);
         strength = fn_800E1020(&stick.x);
         rate = (1.0f - strength) * lbl_804D2958 + strength * accel;
     }
@@ -4510,12 +4533,12 @@ extern "C" void fn_80074D68(void* owner, float dt)
         if (*(float*)(p + 0x788) < target.x)
         {
             *(float*)(p + 0x788) += dt * rate;
-            *(float*)(p + 0x788) = (*(float*)(p + 0x788) < target.x) ? *(float*)(p + 0x788) : target.x;
+            *(float*)(p + 0x788) = Min(*(float*)(p + 0x788), target.x);
         }
         else if (*(float*)(p + 0x788) > target.x)
         {
             *(float*)(p + 0x788) -= dt * rate;
-            *(float*)(p + 0x788) = (*(float*)(p + 0x788) > target.x) ? *(float*)(p + 0x788) : target.x;
+            *(float*)(p + 0x788) = Max(*(float*)(p + 0x788), target.x);
         }
     }
     if (*(float*)(p + 0x78C) != target.y)
@@ -4523,12 +4546,12 @@ extern "C" void fn_80074D68(void* owner, float dt)
         if (*(float*)(p + 0x78C) < target.y)
         {
             *(float*)(p + 0x78C) += dt * rate;
-            *(float*)(p + 0x78C) = (*(float*)(p + 0x78C) < target.y) ? *(float*)(p + 0x78C) : target.y;
+            *(float*)(p + 0x78C) = Min(*(float*)(p + 0x78C), target.y);
         }
         else if (*(float*)(p + 0x78C) > target.y)
         {
             *(float*)(p + 0x78C) -= dt * rate;
-            *(float*)(p + 0x78C) = (*(float*)(p + 0x78C) > target.y) ? *(float*)(p + 0x78C) : target.y;
+            *(float*)(p + 0x78C) = Max(*(float*)(p + 0x78C), target.y);
         }
     }
 
@@ -4596,7 +4619,7 @@ extern "C" void fn_80074D68(void* owner, float dt)
         euler.z += 0.001f * (dt * (*(float*)(p + 0x798) * fn_800A1394(*(float*)(p + 0x79C))));
         euler.x += 0.001f * (dt * (*(float*)(p + 0x798) * fn_800A1418(*(float*)(p + 0x79C))));
     }
-    euler.x = (euler.x < -lbl_804D2964) ? -lbl_804D2964 : (euler.x > lbl_804D2964) ? lbl_804D2964 : euler.x;
+    euler.x = Clamp(euler.x, -lbl_804D2964, lbl_804D2964);
     EulerNormalize(&euler, &euler);
     MtxSetEuler((Mtx34*)(p + 0x758), &euler);
 
@@ -4605,10 +4628,10 @@ extern "C" void fn_80074D68(void* owner, float dt)
     offset.z = 0.0f;
     fn_800A0168(&inv, p + 0x758);
     fn_800A0030(&offset, &inv, &offset);
-    msg.place = &place;
     x = *(float*)(p + 0x77C) + offset.x;
     y = *(float*)(p + 0x780) + offset.y;
     z = *(float*)(p + 0x784) + offset.z;
+    msg.place = &place;
     *(float*)(p + 0x690) += *(float*)(p + 0x788) * dt / 30.0f;
     MtxSetEuler((Mtx34*)msg.place, (Vec3*)(p + 0x688));
     msg.place->pos.x = x;
