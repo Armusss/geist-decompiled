@@ -53,7 +53,7 @@ struct PlayerAnimSet {
 struct PlayerTargetIds;
 // Object whose position follows the player.
 struct PlayerAnchor {
-    u8 mUnk00[0x10];
+    Quat mRot;                // 0x00
     Vec3 mPos;                // 0x10
 };
 struct IBox {
@@ -127,7 +127,9 @@ struct Actor {
     u8 mUnk65C[0x67C - 0x65C];  // 0x65C
     Vec3 mUnk67C;               // 0x67C
     Vec3 mUnk688;               // 0x688
-    u8 mUnk694[0x73C - 0x694];  // 0x694
+    u8 mUnk694[0x718 - 0x694];  // 0x694
+    float mUnk718;              // 0x718
+    u8 mUnk71C[0x73C - 0x71C];  // 0x71C
     int mUnk73C;                // 0x73C
     u8 mUnk740[0x7A4 - 0x740];  // 0x740
     int mMode;                  // 0x7A4
@@ -3847,6 +3849,168 @@ extern "C" int fn_8005F794(void* a, int* data)
                 return 1;
             }
         }
+    }
+    return 0;
+}
+
+struct Hud;
+struct HudElem;
+void HudElemSetSlot(Hud* hud, HudElem* e, int index);
+extern "C" void fn_800E0CB8(IVec3* out, IVec3* in);
+void BoneSetMatrix(void* bone, Mtx34* m);
+
+// 0x8005F820: points the player at the side a hit came from
+extern "C" void fn_8005F820(Actor* p, IVec3* from)
+{
+    IVec3 dir;
+    IVec3 local;
+    fn_800E0CB8(&dir, from);
+    fn_8009F44C(&local, (Mtx34*)p, &dir);
+    int x = local.x;
+    if (x > 0) {
+        int y = local.y;
+        if (x < __abs(y) && y > 0) {
+            HudElemSetSlot((Hud*)p, (HudElem*)&p->mUnk1508, 2);
+        } else if (x < __abs(y) && y < 0) {
+            HudElemSetSlot((Hud*)p, (HudElem*)&p->mUnk1508, 3);
+        } else {
+            IVec3 aim;
+            ActorAim(&aim.x, p, 1);
+            aim.x = -aim.x;
+            aim.y = -aim.y;
+            int dot = (aim.x * dir.x + aim.y * dir.y + aim.z * dir.z) / 4096;
+            int half = ((fn_800F9614(p->mCamera) * 4 / 3) << 12) / 90 / 2;
+            if (0x1000 - dot > half) {
+                HudElemSetSlot((Hud*)p, (HudElem*)&p->mUnk1508, 0);
+            }
+        }
+    } else if (x <= 0) {
+        int y = local.y;
+        if (__abs(x) < __abs(y) && y > 0) {
+            HudElemSetSlot((Hud*)p, (HudElem*)&p->mUnk1508, 2);
+        } else if (__abs(x) < __abs(y) && y < 0) {
+            HudElemSetSlot((Hud*)p, (HudElem*)&p->mUnk1508, 3);
+        } else {
+            IVec3 aim;
+            ActorAim(&aim.x, p, 1);
+            aim.x = -aim.x;
+            aim.y = -aim.y;
+            int dot = (aim.x * dir.x + aim.y * dir.y + aim.z * dir.z) / 4096;
+            int half = ((fn_800F9614(p->mCamera) * 4 / 3) << 12) / 90 / 2;
+            if (0x1000 - dot > half) {
+                HudElemSetSlot((Hud*)p, (HudElem*)&p->mUnk1508, 1);
+            }
+        }
+    }
+}
+
+// Arguments of a placement change.
+struct PlayerPlaceArgs {
+    Actor* mPlayer;   // 0x00
+    PlaceF* mPlace;   // 0x04
+};
+
+// 0x8005FAD4: takes over a float placement (position, angles and the anchor)
+extern "C" int fn_8005FAD4(PlayerPlaceArgs* args)
+{
+    Actor* p = args->mPlayer;
+    if (args->mPlayer != 0) {
+        PlacementToMatrix((Mtx34*)p, args->mPlace);
+        MtxGetEuler(&p->mUnk688, (Mtx34*)args->mPlace);
+        PlaceF* src = args->mPlace;
+        p->mUnk67C.x = src->pos.x;
+        p->mUnk67C.y = src->pos.y;
+        p->mUnk67C.z = src->pos.z;
+        PlaceF place;
+        Quat rot;
+        place = *args->mPlace;
+        BoneSetMatrix(&rot, (Mtx34*)&place);
+        PlayerAnchor* anchor = (PlayerAnchor*)p->mBone140C;
+        anchor->mPos.x = place.pos.x;
+        anchor->mPos.y = place.pos.y;
+        anchor->mPos.z = place.pos.z;
+        anchor = (PlayerAnchor*)p->mBone140C;
+        anchor->mRot.x = rot.x;
+        anchor->mRot.y = rot.y;
+        anchor->mRot.z = rot.z;
+        anchor->mRot.w = rot.w;
+        if (!(p->mState & 0x40000)) {
+            fn_800758E4(p, p->mUnk604Info, 1, 1.0f);
+            p->mUnk610 = p->mUnk614;
+            p->mUnk67C.z = p->mUnk610 + p->mUnk64C;
+            ((PlayerAnchor*)p->mBone140C)->mPos.z = p->mUnk67C.z;
+            ((Placement*)p)->pos.z = p->mUnk67C.z;
+        } else {
+            p->mUnk610 = ((Placement*)p)->pos.z - p->mUnk64C - p->mUnk63C;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+// 0x8005FCA4: takes over a fixed-point placement (position, angles and the anchor)
+extern "C" int fn_8005FCA4(PlayerPlaceArgs* args)
+{
+    Actor* p = args->mPlayer;
+    if (args->mPlayer != 0) {
+        Mtx34 m;
+        PlaceF place;
+        Quat rot;
+        *(Placement*)p = *(Placement*)args->mPlace;
+        ActorGetMatrix(&m, p);
+        MtxGetEuler(&p->mUnk688, &m);
+        p->mUnk718 = p->mUnk688.z;
+        Placement* src = (Placement*)args->mPlace;
+        p->mUnk67C.x = src->pos.x;
+        p->mUnk67C.y = src->pos.y;
+        p->mUnk67C.z = src->pos.z;
+        ActorGetMatrix((Mtx34*)&place, (Actor*)args->mPlace);
+        BoneSetMatrix(&rot, (Mtx34*)&place);
+        PlayerAnchor* anchor = (PlayerAnchor*)p->mBone140C;
+        anchor->mPos.x = place.pos.x;
+        anchor->mPos.y = place.pos.y;
+        anchor->mPos.z = place.pos.z;
+        anchor = (PlayerAnchor*)p->mBone140C;
+        anchor->mRot.x = rot.x;
+        anchor->mRot.y = rot.y;
+        anchor->mRot.z = rot.z;
+        anchor->mRot.w = rot.w;
+        if ((p->mState & 0x40000) || (p->mHost != 0 && (int)(p->mHost->mId >> 24) == 1)) {
+            p->mUnk610 = ((Placement*)p)->pos.z - p->mUnk64C - p->mUnk63C;
+        } else {
+            int hit = fn_800758E4(p, p->mUnk604Info, 1, 1.0f);
+            if (p->mUnk62C == -1 || hit == 1 || hit == 2) {
+                p->mUnk610 = ((Placement*)p)->pos.z - p->mUnk64C - p->mUnk63C;
+            } else {
+                p->mUnk610 = p->mUnk614;
+                p->mUnk67C.z = p->mUnk610 + p->mUnk64C;
+                ((PlayerAnchor*)p->mBone140C)->mPos.z = p->mUnk67C.z;
+                ((Placement*)p)->pos.z = p->mUnk67C.z;
+            }
+        }
+        return 1;
+    }
+    return 0;
+}
+
+// 0x8005FF50: matrix of one of the weapon model's bones (the player's own matrix when the bone is out of range)
+extern "C" int fn_8005FF50(PlayerMtxArgs* args)
+{
+    Placement* bones;
+    Actor* p = args->mPlayer;
+    if (args->mPlayer != 0) {
+        Mtx34 m;
+        ActorGetMatrix(&m, p);
+        bones = (Placement*)WeaponBoneAnim(p);
+        int bone = args->mBone;
+        args->mBones = bones;
+        if (bone >= 0 && bone < p->mBoneCount120) {
+            args->mMtx = bones[bone];
+        } else {
+            ActorGetMatrix(&m, p);
+            args->mMtx = *(Placement*)&m;
+        }
+        return 1;
     }
     return 0;
 }
