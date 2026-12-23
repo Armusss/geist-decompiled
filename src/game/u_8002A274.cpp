@@ -3824,12 +3824,25 @@ extern "C" int fn_800357E0(int index, Vec3* start, Vec3* end, Vec3* outPoint, Ve
     return fn_800362E0(outPoint, outNormal, surface, outShade, cache);
 }
 
-extern "C" int fn_80036200(int tri);
+// Body of fn_80036200: retail expands it in the first two levels of the inlined walk of fn_80035A84.
+inline int RayTriTest(int tri) {
+    CollTri* c = &lbl_804D42F4[tri];
+    float v;
+    float u;
+    float t;
+    if (c->surface & lbl_803DE5D8.mask)
+        return 0;
+    if (fn_80036A04(&lbl_803DE5D8.origin, &lbl_803DE5D8.dir, &lbl_804D42F0[c->v[0]], &lbl_804D42F0[c->v[1]],
+                    &lbl_804D42F0[c->v[2]], &t, &u, &v)) {
+        RayHitKeep(tri, t, u, v);
+    }
+    return 1;
+}
 
 // One child of a box tree node: a triangle leaf or another node.
 inline void CollChildVisit(int child) {
     if (child & 1)
-        fn_80036200((u32)child >> 1);
+        RayTriTest((u32)child >> 1);
     else
         fn_80035A84((StreamLink*)(child & ~1));
 }
@@ -3844,17 +3857,7 @@ extern "C" void fn_80035A84(StreamLink* node) {
 
 // 0x80036200: test the current ray against one triangle of the mesh at lbl_804D42F4
 extern "C" int fn_80036200(int tri) {
-    CollTri* c = &lbl_804D42F4[tri];
-    float t;
-    float u;
-    float v;
-    if (c->surface & lbl_803DE5D8.mask)
-        return 0;
-    if (fn_80036A04(&lbl_803DE5D8.origin, &lbl_803DE5D8.dir, &lbl_804D42F0[c->v[0]], &lbl_804D42F0[c->v[1]],
-                    &lbl_804D42F0[c->v[2]], &t, &u, &v)) {
-        RayHitKeep(tri, t, u, v);
-    }
-    return 1;
+    return RayTriTest(tri);
 }
 
 // 0x800362E0: results of the box tree walk (the fn_800357E0 outputs), and the hit triangle into the cache.
@@ -4028,31 +4031,34 @@ extern "C" int fn_80036A04(Vec3* org, Vec3* dir, Vec3* a, Vec3* b, Vec3* c, floa
 // TODO (not drafted yet, 0x1D4 bytes at 0x80036BF0)
 
 // Narrow [t0, t1] by one slab; false when nothing is left.
-inline bool ClipTest(float denom, float numer, float* t0, float* t1) {
+inline int ClipTest(float denom, float numer, float* t0, float* t1) {
     if (denom > 0.0f) {
         if (numer > denom * *t1)
-            return false;
+            return 0;
         if (numer > denom * *t0)
             *t0 = numer / denom;
-        return true;
+        return 1;
     }
     if (denom < 0.0f) {
         if (numer > denom * *t0)
-            return false;
+            return 0;
         if (numer > denom * *t1)
             *t1 = numer / denom;
-        return true;
+        return 1;
     }
     return numer <= 0.0f;
 }
 
 // 0x80036DC4: clip the line org + t * dir, t in [t0, t1], against the box of half size `half` around the origin.
 // True when the box cuts the interval.
-extern "C" bool fn_80036DC4(const Vec3* org, const Vec3* dir, const Vec3* half, float* t0, float* t1) {
+extern "C" int fn_80036DC4(const Vec3* org, const Vec3* dir, const Vec3* half, float* t0, float* t1) {
     float save0 = *t0;
     float save1 = *t1;
     bool inside = ClipTest(dir->x, -org->x - half->x, t0, t1) && ClipTest(-dir->x, org->x - half->x, t0, t1) &&
                   ClipTest(dir->y, -org->y - half->y, t0, t1) && ClipTest(-dir->y, org->y - half->y, t0, t1) &&
                   ClipTest(dir->z, -org->z - half->z, t0, t1) && ClipTest(-dir->z, org->z - half->z, t0, t1);
-    return inside && (*t0 != save0 || *t1 != save1);
+    u8 cut = 0;
+    if (inside && (*t0 != save0 || *t1 != save1))
+        cut = 1;
+    return cut;
 }
