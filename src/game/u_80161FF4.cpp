@@ -656,7 +656,32 @@ struct HudSlot {
     int anim;                 // 0x0C
     int unk10;                // 0x10
 };
-extern HudSlot lbl_8046DFA8[0x15];
+
+// Camera of a HUD 3D view (the same layout as the map camera).
+struct HudCamera {
+    PlaceF place;             // 0x00
+    u8 pad30[4];              // 0x30
+    float unk34;              // 0x34
+    u8 pad38[0x40 - 0x38];    // 0x38
+    float unk40;              // 0x40
+    float unk44;              // 0x44
+    float unk48;              // 0x48
+    int unk4C;                // 0x4C
+    int unk50;                // 0x50
+    int unk54;                // 0x54
+    u8 pad58[0x60 - 0x58];    // 0x58
+};
+
+// The HUD's .bss (0x8046DFA8 on): the sprite slots, four views and two more views. fn_801656E4 walks the three
+// arrays of the four views with separate pointers from the unit's pooled .bss base, so they are separate objects.
+HudSlot lbl_8046DFA8[0x15];
+HudCamera lbl_8046E14C[4];
+int lbl_8046E2CC[4];
+Vec3 lbl_8046E2DC[4];
+HudCamera lbl_8046E30C;
+int lbl_8046E36C[4];
+HudCamera lbl_8046E37C;
+Vec3 lbl_8046E3DC;
 
 // HUD texture table (.data 0x803A7B78): the third word of each row is the texture.
 struct HudTexture {
@@ -1113,6 +1138,165 @@ extern "C" void fn_8016523C(Hud* hud, HudElem* e) {
     }
 }
 
+extern "C" void fn_80169FF0();
+extern "C" int fn_800C6AE8(void* cam, int a, int b, int c);
+extern "C" void fn_8016D6A8(Vec3* v);
+extern "C" void fn_8009F7A8(Mtx34* m, Vec3* dir);
+extern "C" void fn_8013E990(float v);
+extern "C" int fn_800391DC(int model);
+extern "C" int fn_80090EA4(int a, int b);
+extern "C" void* memset(void* dst, int c, unsigned long n);
+void* VAlloc(int size);
+void ModelLoadIds(short* ids, int count);
+int ModelBoneCount(int model);
+void ModelSetMatrix(int model, Mtx34* m, char* bones);
+extern int lbl_804D4F14;
+extern int lbl_804D4F18;
+extern float lbl_804D2F94;    // 4500.0f
+extern float lbl_804D2FA8;    // 750.0f
+extern Vec3 lbl_803A7BC0;
+extern Vec3 lbl_803A7C08;
+
+// One 0x1C-byte pose entry of a HUD model (only the fields cleared here).
+struct HudPose {
+    u8 pad00[0x10];           // 0x00
+    float unk10;              // 0x10
+    float unk14;              // 0x14
+    float unk18;              // 0x18
+};
+
+// Creates the HUD views and models once and resets the element.
+extern "C" void fn_801656E4(Hud* hud, HudElem* e) {
+    if (lbl_804D4ED4 == 0) {
+        fn_80169FF0();
+        lbl_804D4ED4 = 1;
+    }
+    if (lbl_804D4F14 == 0) {
+        lbl_804D4F18 = fn_800C6AE8(&lbl_8046E37C, 0, 0, 0);
+        lbl_8046E37C.unk34 = 50.0f;
+        lbl_8046E37C.unk40 = 40000.0f;
+        lbl_8046E37C.unk44 = 39500.0f;
+        lbl_8046E37C.unk48 = 40000.0f;
+        lbl_8046E37C.unk4C = 0;
+        lbl_8046E37C.unk50 = 8;
+        lbl_8046E37C.unk54 = 0x10;
+        fn_8016D6A8(&lbl_8046E3DC);
+        Vec3 dir = { 0.0f, 1.0f, 0.0f };
+        lbl_8046E37C.place.pos.x = dir.x * lbl_804D2FA8 + lbl_803A7C08.x;
+        lbl_8046E37C.place.pos.y = dir.y * lbl_804D2FA8 + lbl_803A7C08.y;
+        lbl_8046E37C.place.pos.z = dir.z * lbl_804D2FA8 + lbl_803A7C08.z;
+        dir.x = -dir.x;
+        dir.y = -dir.y;
+        dir.z = -dir.z;
+        fn_8009F7A8((Mtx34*)&lbl_8046E37C, &dir);
+        lbl_804D4F14 = 1;
+    }
+    if (lbl_804D4ECC == 0) {
+        for (int i = 0; i < 4; i++) {
+            lbl_8046E2CC[i] = fn_800C6AE8(&lbl_8046E14C[i], 0, 0, i);
+            lbl_8046E14C[i].unk34 = 50.0f;
+            lbl_8046E14C[i].unk40 = 40000.0f;
+            lbl_8046E14C[i].unk44 = 39500.0f;
+            lbl_8046E14C[i].unk48 = 40000.0f;
+            lbl_8046E14C[i].unk4C = 0;
+            lbl_8046E14C[i].unk50 = 8;
+            lbl_8046E14C[i].unk54 = 0x10;
+            fn_8016D6A8(&lbl_8046E2DC[i]);
+            Vec3 dir = { 0.0f, 1.0f, 0.0f };
+            lbl_8046E2DC[i].z = -180.0f;
+            lbl_8046E14C[i].place.pos.x = dir.x * lbl_804D2F94 + lbl_803A7BC0.x;
+            lbl_8046E14C[i].place.pos.y = dir.y * lbl_804D2F94 + lbl_803A7BC0.y;
+            lbl_8046E14C[i].place.pos.z = dir.z * lbl_804D2F94 + lbl_803A7BC0.z;
+            dir.x = -dir.x;
+            dir.y = -dir.y;
+            dir.z = -dir.z;
+            fn_8009F7A8((Mtx34*)&lbl_8046E14C[i], &dir);
+        }
+        lbl_804D4ECC = 1;
+    }
+    fn_8013E990(1.0f);
+    if (hud != 0 && e != 0) {
+        memset(e, 0, sizeof(HudElem));
+        e->unk54 = 0.0f;
+        e->unkA8 = -1;
+        e->unk80 = -1;
+        e->unk84 = -1;
+        e->ready[0] = 0;
+        e->ready[1] = 1;
+        e->unkB4 = 0.0f;
+        e->unkB8.target = 0.0f;
+        e->unkC0.target = 0.0f;
+        e->unkC8.target = 0.0f;
+        e->unkD0.target = 0.0f;
+        e->unkD8 = 3000.0f;
+        e->unkDC = 1.0f;
+        e->unkE0 = 2;
+        lbl_8046DFA8[0].id = AssetFind(0x87DE5E6A, 0x7BD1371A);
+        lbl_8046DFA8[1].id = AssetFind(0x87DE5E6A, 0x8F62FF62);
+        lbl_8046DFA8[2].id = AssetFind(0x87DE5E6A, 0x4FEBE9AF);
+        lbl_8046DFA8[3].id = AssetFind(0x87DE5E6A, 0xB5BF97FA);
+        lbl_8046DFA8[4].id = AssetFind(0x87DE5E6A, 0x0B89889D);
+        lbl_8046DFA8[5].id = AssetFind(0x87DE5E6A, 0xE76DBBC3);
+        lbl_8046DFA8[6].id = AssetFind(0x87DE5E6A, 0x6F30FE5C);
+        lbl_8046DFA8[7].id = AssetFind(0x87DE5E6A, 0xFCE33457);
+        lbl_8046DFA8[8].id = AssetFind(0x87DE5E6A, 0x825D91B8);
+        lbl_8046DFA8[9].id = AssetFind(0x87DE5E6A, 0xC1A8E646);
+        lbl_8046DFA8[10].id = AssetFind(0x87DE5E6A, 0x8CD5F4FE);
+        lbl_8046DFA8[11].id = AssetFind(0x87DE5E6A, 0xC379E1DB);
+        lbl_8046DFA8[12].id = AssetFind(0x87DE5E6A, 0x880BC3FA);
+        lbl_8046DFA8[13].id = AssetFind(0x87DE5E6A, 0x4C9DA619);
+        lbl_8046DFA8[14].id = AssetFind(0x87DE5E6A, 0x112F8838);
+        lbl_8046DFA8[15].id = AssetFind(0x87DE5E6A, 0x17119899);
+        lbl_8046DFA8[16].id = AssetFind(0x87DE5E6A, 0x23AA8E1A);
+        lbl_8046DFA8[17].id = AssetFind(0x87DE5E6A, 0x72076DC9);
+        lbl_8046DFA8[18].id = AssetFind(0x87DE5E6A, 0xCE822DF6);
+        lbl_8046DFA8[19].id = AssetFind(0x87DE5E6A, 0x67DD030A);
+        lbl_8046DFA8[20].id = AssetFind(0x87DE5E6A, 0x33455638);
+        for (int i = 0; i < 0x15; i++) {
+            HudSlot* slot = &lbl_8046DFA8[i];
+            ModelLoadIds(&slot->id, 1);
+            if (slot->id != -1 && slot->data == 0) {
+                slot->instance = fn_800391DC(slot->id);
+                slot->data = VAlloc(ModelBoneCount(slot->instance) * sizeof(HudPose));
+                Mtx34 m;
+                ActorGetMatrix(&m, (Actor*)hud);
+                ModelAnimate(slot->instance, (char*)slot->data, 1);
+                HudPose* pose = (HudPose*)slot->data;
+                pose->unk10 = 0.0f;
+                pose->unk14 = 0.0f;
+                pose->unk18 = 0.0f;
+                ModelSetMatrix(slot->instance, &m, (char*)slot->data);
+                slot->anim = -1;
+            }
+        }
+        if (lbl_8046DFA8[1].anim == -1) {
+            lbl_804D4EC8 = AssetFind(0x2FA2416F, 0x8F63004D);
+            lbl_8046DFA8[1].anim = fn_80090EA4(hud->id, lbl_8046DFA8[1].id);
+        }
+        lbl_8046DFA8[0].unk10 = 0x67BBE256;
+        lbl_8046DFA8[1].unk10 = 0x391ACA5E;
+        lbl_8046DFA8[2].unk10 = 0xC2BC51B9;
+        lbl_8046DFA8[3].unk10 = 0x08A0DD84;
+        lbl_8046DFA8[4].unk10 = 0xE24A0FBD;
+        lbl_8046DFA8[5].unk10 = 0x85871AA9;
+        lbl_8046DFA8[6].unk10 = 0xA9FD91C2;
+        lbl_8046DFA8[7].unk10 = 0xE3462BBD;
+        lbl_8046DFA8[8].unk10 = 0x666E7680;
+        lbl_8046DFA8[9].unk10 = 0x63B3EC32;
+        lbl_8046DFA8[10].unk10 = 0x291835A1;
+        lbl_8046DFA8[11].unk10 = 0x9802295A;
+        lbl_8046DFA8[12].unk10 = 0x9802295A;
+        lbl_8046DFA8[13].unk10 = 0x9802295A;
+        lbl_8046DFA8[14].unk10 = 0x9802295A;
+        lbl_8046DFA8[15].unk10 = 0x9802295A;
+        lbl_8046DFA8[16].unk10 = 0x9802295A;
+        lbl_8046DFA8[17].unk10 = 0x919BC6A7;
+        lbl_8046DFA8[18].unk10 = 0xFDDA45A0;
+        lbl_8046DFA8[19].unk10 = 0x6B1FB1B4;
+        lbl_8046DFA8[20].unk10 = 0x5C6D1D18;
+    }
+}
+
 // Clears the HUD flag at +0x15B4 (called from another unit).
 extern "C" void fn_80165D9C(Hud* hud);
 void fn_80165D9C(Hud* hud) {
@@ -1157,8 +1341,6 @@ extern "C" void fn_801633FC(u32 id, float* color, int arg);
 extern "C" void fn_8016400C();
 // TODO (not drafted yet, 0xB80 bytes at 0x80164138): HUD update
 extern "C" void fn_80164138();
-// TODO (not drafted yet, 0x6B8 bytes at 0x801656E4)
-extern "C" void fn_801656E4();
 // TODO (not drafted yet, 0xCBC bytes at 0x80165DB4)
 extern "C" void fn_80165DB4();
 // TODO (not drafted yet, 0x470 bytes at 0x80166A70)
