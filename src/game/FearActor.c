@@ -303,7 +303,7 @@ struct Actor {
     u8 mUnk2744[0x278C - 0x2744];// 0x2744
     float mFov;                 // 0x278C
     float mFovTarget;           // 0x2790
-    int mUnk2794;               // 0x2794
+    u32 mUnk2794;               // 0x2794
     int mUnk2798;               // 0x2798
     u8 mUnk279C[0x27B0 - 0x279C];// 0x279C
     int mUnk27B0;               // 0x27B0
@@ -939,6 +939,7 @@ int HudBlockReady(void* unused, int* block);
 int HuntBotPick(void* obj, int* out, float radius);
 extern "C" void fn_800E1BD8(int pad, int a, int b, int c, int d);
 int HandleToPlayer(int id);
+int PlayerTeam(int handle);
 float StatGet(int stat, int index, int who);
 void TextBegin(void);
 void TextSetColor(int r, int g, int b, int a);
@@ -4026,6 +4027,92 @@ struct PlayerViewArgs {
     float mUnk18;     // 0x18
     float mFov;       // 0x1C
 };
+// The body model's bone animation at the pose set the host state selects.
+static inline int BodyBoneAnim(Actor* p)
+{
+    char* bone;
+    int model;
+    int inHost = PlayerInHostInline(p);
+    model = p->mModel54;
+    if (inHost) {
+        bone = p->mBone1408;
+    } else {
+        bone = p->mBone1404;
+    }
+    return fn_8003A1F0(model, bone, ModelAnimate(model, 0, 0));
+}
+
+// Arguments of the lookup of a model bone by its index in the animation.
+struct PlayerJointArgs {
+    Actor* mPlayer;   // 0x00
+    int mJoint;       // 0x04 (negative: the player itself)
+    Placement* mBones;  // 0x08
+    char* mMap;       // 0x0C bone map of the animation
+    Placement mMtx;   // 0x10
+};
+
+// 0x8006018C: placement of the bone joint `mJoint` of the body (`which` 0) or weapon (1) model
+extern "C" int fn_8006018C(PlayerJointArgs* args, int which)
+{
+    Actor* p = args->mPlayer;
+    if (args->mPlayer != 0) {
+        char* map;
+        Placement* bones;
+        if (which == 0) {
+            map = (char*)ModelAnimate(p->mModel54, 0, 0);
+        } else {
+            map = (char*)ModelAnimate(p->mModel58, 0, 0);
+        }
+        if (args->mJoint < 0) {
+            args->mMtx = *(Placement*)p;
+            args->mBones = 0;
+            args->mMap = 0;
+        } else if ((u8)map[args->mJoint] != 0xFF) {
+            if (which == 0) {
+                bones = fn_8003A3F0(p->mModel54, p->mUnk1400, ModelAnimate(p->mModel54, 0, 0));
+            } else if (which == 1) {
+                bones = fn_8003A3F0(p->mModel58, (int)p->mBone140C, ModelAnimate(p->mModel58, 0, 0));
+            }
+            args->mBones = bones;
+            args->mMtx = bones[(u8)map[args->mJoint]];
+            args->mMap = map;
+        } else {
+            args->mMtx = *(Placement*)p;
+            args->mBones = 0;
+            args->mMap = 0;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+// 0x800603D0: matrix of one of the body's bones at its pose (the player's own matrix when out of range)
+extern "C" int fn_800603D0(PlayerMtxArgs* args)
+{
+    Actor* p = args->mPlayer;
+    Placement* bones;
+    if (args->mPlayer != 0) {
+        switch (p->mUnk78) {
+        case 0:
+            bones = (Placement*)BodyBoneAnim(p);
+            break;
+        case 1:
+            bones = (Placement*)BodyBoneAnim(p);
+            break;
+        default:
+            return 0;
+        }
+        args->mBones = bones;
+        if (args->mBone >= 0 && args->mBone < p->mUnkC8) {
+            args->mMtx = bones[args->mBone];
+        } else {
+            ActorGetMatrix((Mtx34*)&args->mMtx, p);
+        }
+        return 1;
+    }
+    return 0;
+}
+
 // 0x800605C4: matrix of one of the body's bones (the player's own matrix when the bone is out of range)
 extern "C" int fn_800605C4(PlayerMtxArgs* args)
 {
@@ -4062,6 +4149,70 @@ extern "C" int fn_80060760(PlayerViewArgs* v)
     v->mUnk18 = p->mUnk1500;
     GhostMaxValue(p, &v->mFov);
     return 1;
+}
+
+// Hash of `s` continuing from `h` (the seeded form of the upper-case name hash).
+static inline u32 StrHash(const char* s, u32 h)
+{
+    if (s == 0) {
+        return 0;
+    } else {
+        int i;
+        for (i = 0; s[i] != 0; i++) {
+            h *= 31;
+            h += (u8)toupper(s[i]);
+        }
+        h %= 0xFFFFFFFF;
+        return h;
+    }
+}
+
+// Arguments of a command sent to the player.
+struct PlayerCmdArgs {
+    Actor* mPlayer;   // 0x00
+    int mSender;      // 0x04
+    u32 mCmd;         // 0x08
+    u32 mReply;       // 0x0C
+};
+
+// 0x800608F8: runs the "QUERY" animation of the command, or answers the one command about a teammate
+extern "C" int fn_800608F8(PlayerCmdArgs* args)
+{
+    Actor* p = args->mPlayer;
+    if (p->mUnk2730 <= 0.0f) {
+        return 0;
+    }
+    Msg400 m;
+    m.actor = p;
+    p->mHandler(0x400, &m);
+    u32 anim = StrHash("QUERY", args->mCmd);
+    if (ActorPlayAnim(fn_800498D0(p), anim, args->mSender)) {
+        return 1;
+    }
+    if (fn_802A1D04() == 3) {
+        if (args->mCmd == 0x3CA34BD6) {
+            if (p->mHost != 0 && p->mUnk2798 == -1) {
+                return 0;
+            }
+            if (p->mUnk2794 == 0) {
+                if (p->mUnk2798 != -1) {
+                    if (PlayerTeam(HandleToPlayer(args->mSender)) != PlayerTeam(HandleToPlayer(args->mPlayer->mId))) {
+                        args->mReply = 0x1379C466;
+                        return 1;
+                    }
+                } else if (PlayerInHostInline(p)) {
+                    args->mReply = 0x7F044060;
+                    return 1;
+                }
+            }
+        }
+    } else if (args->mCmd == 0x3CA34BD6) {
+        if (PlayerInHostInline(p)) {
+            args->mReply = 0x7F044060;
+            return 1;
+        }
+    }
+    return 0;
 }
 
 // 0x80060B7C: draws the player's weapon model at its bone
