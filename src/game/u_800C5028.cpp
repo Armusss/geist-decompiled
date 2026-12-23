@@ -49,9 +49,28 @@ extern PendingMsg* lbl_804D4894;      // free pool
 extern PendingMsg lbl_8044F600[64];   // message pool
 
 // The camera slots: lbl_8039B760 maps a view number to a slot (-1 when unused).
+struct Vec3 {
+    float x, y, z;
+};
+struct Mtx33 {
+    float m[3][3];
+};
+struct Point3 {
+    float v[3];
+};
+struct CameraView {
+    Mtx33 rot;        // 0x00
+    Point3 pos;       // 0x24
+};
 struct CameraObj {
-    char pad0[0x34];
-    float fov;  // 0x34
+    CameraView view;  // 0x00
+    char pad30[4];
+    float fov;        // 0x34
+    char pad38[8];
+    float unk40;      // 0x40
+    float unk44;      // 0x44
+    float unk48;      // 0x48
+    int color[3];     // 0x4c
 };
 struct CameraSlot {
     CameraObj* camera;                             // 0x00
@@ -69,6 +88,8 @@ extern CameraSlot lbl_8044FE00[];
 extern int lbl_804D48C4;  // current view
 extern int lbl_804D48C8;  // view count
 extern int gCamLetterbox;
+extern float gAspectScale;
+extern int lbl_804D4084;
 extern float lbl_804D48A8;
 extern float lbl_804D48AC;
 extern float lbl_804D48B0;
@@ -77,6 +98,20 @@ extern int lbl_804D48B8;
 extern int lbl_804D48BC;
 extern int lbl_804D48C0;
 CameraObj* CameraTable();
+int HuntBotHit(void* obj, float* p);
+void ViewFrustumUpdate(float* out, const Vec3* eye, const Vec3* side, const Vec3* fwd, float nearDist, float aspect,
+                       float scale, float farDist);
+extern "C" {
+float fn_800097B4(void);
+float fn_80009398(float value, int which);
+void fn_800A025C(Vec3* out, void* m, int col);
+void fn_800A0100(void* m);
+void fn_800A0094(Vec3* out, Vec3* in);
+void fn_800087D8(int r, int g, int b);
+void fn_80008940(int r, int g, int b);
+void fn_800094D8(int a, int b);
+void fn_800098B8(CameraObj* cam);
+}
 extern "C" void fn_800C5E00(int view, int a, int b, int c, int d);
 
 int AnimEntryCompare(const u32* a, const u32* b);
@@ -180,6 +215,83 @@ void ActorAnimRef2(int anim, int release)
     }
 }
 
+// Sends message 0x7000 to an actor's script: an event hash and one argument.
+// Evidence for the helper: fn_800C5210 has 17 expansions of this block, each with its own message and
+// result slots on the stack.
+static inline int ActorScriptSend(int actor, int event, int arg)
+{
+    int msg[4];
+    int result;
+
+    msg[0] = 0;
+    msg[1] = event;
+    msg[2] = arg;
+    return fn_80084540(actor, 0x7000, msg, &result);
+}
+
+// 0x800C5210: turns the actor messages that scripts listen for into script events.
+extern "C" int fn_800C5210(int actor, int msg, int* data)
+{
+    switch (msg) {
+    case 0x800:
+        return ActorScriptSend(actor, 0x2170BB9E, actor);
+    case 0x803:
+        return ActorScriptSend(actor, 0xBC805C38, actor);
+    case 0x801:
+        return ActorScriptSend(actor, 0xC2361368, actor);
+    case 0x802:
+        return ActorScriptSend(actor, 0xDC04E3D5, actor);
+    case 0xC00:
+        if (data[1] != 0) {
+            ActorScriptSend(actor, 0xA6CB0022, actor);
+        } else {
+            ActorScriptSend(actor, 0xF6239C09, actor);
+        }
+        return 0;
+    case 0x405:
+        return ActorScriptSend(actor, 0xD3F42F24, data[2]);
+    case 0x406:
+        return ActorScriptSend(actor, 0x3FB04868, data[2]);
+    case 0x3405:
+        return ActorScriptSend(actor, data[1], -1);
+    case 0xC06:
+        if (data[1] == 0x1B83833F) {
+            return ActorScriptSend(actor, data[2], data[3]);
+        }
+        return ActorScriptSend(actor, data[1], data[3]);
+    case 0x3005:
+        return ActorScriptSend(actor, data[1], -1);
+    case 0x240E:
+    case 0x6202:
+        return ActorScriptSend(actor, data[1], -1);
+    case 0x240F:
+        return ActorScriptSend(actor, data[1], -1);
+    case 0x407: {
+        int result = ActorScriptSend(actor, data[5], data[2]);
+        if (result == 0) {
+            result = ActorScriptSend(actor, 0xA464660E, data[2]);
+        }
+        if (result == -1) {
+            return 1;
+        }
+        return 0;
+    }
+    case 0x7404: {
+        int event;
+        if (data[2] == 1) {
+            event = 0x131A2E40;
+        } else if (data[2] == 2) {
+            event = 0xE3CC06F4;
+        } else {
+            event = 0xCD738EEE;
+        }
+        return ActorScriptSend(actor, event, data[1]);
+    }
+    default:
+        return 0;
+    }
+}
+
 // 0x800C5654: tells an actor to play an animation
 void ActorPlayAnim(int actor, u32 key, int arg)
 {
@@ -273,6 +385,120 @@ int ActorPendingMsgHandler(int self, int msg, int* data)
     return 0;
 }
 
+// The active camera (the shared one when gCamLetterbox is set).
+// Evidence for the helper: fn_800C5920, fn_800C5A44, fn_800C5B6C and fn_800C6448 hold the same block.
+static inline CameraObj* ActiveCameraGet()
+{
+    if (gCamLetterbox != 0) {
+        return CameraTable();
+    }
+    if (lbl_8039B760[lbl_804D48C4] != -1) {
+        return lbl_8044FE00[lbl_8039B760[lbl_804D48C4]].camera;
+    }
+    return 0;
+}
+
+static inline float FloatMin(float a, float b)
+{
+    return (a < b) ? a : b;
+}
+
+// 0x800C5920: the smallest squared distance from a point to any view's camera
+extern "C" float fn_800C5920(Vec3* p)
+{
+    float best = 3.4028235e38f;
+    int view = lbl_804D48C4;
+    int count = (int)FloatMin((float)lbl_804D48C8, 4.0f);
+    int i;
+
+    for (i = 0; i != count; i++) {
+        CameraObj* cam;
+        float dx, dy, dz, d;
+
+        lbl_804D48C4 = i;
+        cam = ActiveCameraGet();
+        dx = cam->view.pos.v[0] - p->x;
+        dy = cam->view.pos.v[1] - p->y;
+        dz = cam->view.pos.v[2] - p->z;
+        d = dx * dx + dy * dy + dz * dz;
+        best = (best < d) ? best : d;
+    }
+    lbl_804D48C4 = view;
+    return best;
+}
+
+// 0x800C5A44: the smallest dot product of a direction with any view's camera axis 1
+extern "C" float fn_800C5A44(Vec3* dir)
+{
+    float best = 1.0f;
+    int view = lbl_804D48C4;
+    int count = (int)FloatMin((float)lbl_804D48C8, 4.0f);
+    int i;
+
+    for (i = 0; i != count; i++) {
+        Vec3 axis;
+
+        lbl_804D48C4 = i;
+        fn_800A025C(&axis, ActiveCameraGet(), 1);
+        float d = dir->x * axis.x + dir->y * axis.y + dir->z * axis.z;
+        best = (best < d) ? best : d;
+    }
+    lbl_804D48C4 = view;
+    return best;
+}
+
+// Inline vector setter: retail evaluates the six corner values of fn_800C5B6C's box as call arguments
+// (z, y, x order, interleaved), not as six separate assignments.
+static inline void Vec3Put(Vec3* v, float x, float y, float z)
+{
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
+// The frustum of the active camera.
+static inline void CameraFrustum(float* out, float aspect, float nearDist, float farDist)
+{
+    Vec3 up;
+    Vec3 side;
+    Vec3Put(&up, 0.0f, 1.0f, 0.0f);
+    Vec3Put(&side, 0.0f, 0.0f, 1.0f);
+    CameraObj* cam = ActiveCameraGet();
+    CameraView m;
+    m.rot = cam->view.rot;
+    m.pos = cam->view.pos;
+    fn_800A0100(&m);
+    fn_800A0094(&up, &up);
+    fn_800A0094(&side, &side);
+    ViewFrustumUpdate(out, (Vec3*)m.pos.v, &side, &up, nearDist, aspect, 1.0f, farDist);
+}
+
+// 0x800C5B6C: true when the cube of half size r around pos is in any view's frustum
+extern "C" int fn_800C5B6C(Vec3* pos, float r)
+{
+    int view = lbl_804D48C4;
+    int hit = 0;
+    int count;
+    int i;
+    Vec3 box[2];
+
+    Vec3Put(&box[0], pos->x - r, pos->y - r, pos->z - r);
+    Vec3Put(&box[1], pos->x + r, pos->y + r, pos->z + r);
+    count = (int)FloatMin((float)lbl_804D48C8, 4.0f);
+    for (i = 0; i != count; i++) {
+        float frustum[28];
+
+        lbl_804D48C4 = i;
+        fn_800097B4();
+        CameraFrustum(frustum, gAspectScale, fn_80009398(-2.0f, 2), fn_80009398(-2.0f, 9));
+        if (HuntBotHit(frustum, &box[0].x) != -1) {
+            hit = 1;
+        }
+    }
+    lbl_804D48C4 = view;
+    return hit;
+}
+
 // 0x800C5DD8: the current view's camera
 extern "C" CameraObj* fn_800C5DD8()
 {
@@ -311,6 +537,105 @@ extern "C" int fn_800C5E74(int view)
     return lbl_8039B760[view] != -1;
 }
 
+// Sends the rest of a slot's camera settings to the renderer.
+// Evidence for the helper: the same block ends fn_800C5E9C, fn_800C5FB4 and fn_800C60C4.
+static inline void CameraSlotApply(int slot, int keep)
+{
+    if (keep == 0) {
+        fn_80009398(lbl_8044FE00[slot].camera->unk44, 8);
+        fn_80009398(lbl_8044FE00[slot].camera->unk48, 9);
+        fn_800087D8(lbl_8044FE00[slot].camera->color[0], lbl_8044FE00[slot].camera->color[1],
+                    lbl_8044FE00[slot].camera->color[2]);
+        fn_80008940(lbl_8044FE00[slot].camera->color[0], lbl_8044FE00[slot].camera->color[1],
+                    lbl_8044FE00[slot].camera->color[2]);
+        fn_800094D8(5, 1);
+    }
+    fn_800098B8(lbl_8044FE00[slot].camera);
+}
+
+// Sets the two range settings of a camera; offset is added to the second one.
+static inline void CameraSlotRange(int slot, float zoom, float offset)
+{
+    fn_80009398(lbl_8044FE00[slot].camera->fov, 2);
+    fn_80009398(zoom + offset, 3);
+}
+
+// 0x800C5E9C: makes the current view's camera the active one
+extern "C" int fn_800C5E9C(int keep)
+{
+    int slot = lbl_8039B760[lbl_804D48C4];
+
+    if (slot != -1) {
+        float zoom = lbl_8044FE00[slot].camera->unk40;
+
+        if (lbl_804D4084 != 0) {
+            zoom *= 2.0f;
+        }
+        CameraSlotRange(slot, zoom, 0.0f);
+        CameraSlotApply(slot, keep);
+        return 1;
+    }
+    return 0;
+}
+
+// 0x800C5FB4: the same with a given field of view
+extern "C" int fn_800C5FB4(float fov, int keep)
+{
+    int slot = lbl_8039B760[lbl_804D48C4];
+
+    if (slot != -1) {
+        float zoom = lbl_8044FE00[slot].camera->unk40;
+
+        if (lbl_804D4084 != 0) {
+            zoom *= 2.0f;
+        }
+        fn_80009398(fov, 2);
+        fn_80009398(zoom, 3);
+        CameraSlotApply(slot, keep);
+        return 1;
+    }
+    return 0;
+}
+
+// 0x800C60C4: the same with an offset added to the second setting
+extern "C" int fn_800C60C4(int offset, int keep)
+{
+    int slot = lbl_8039B760[lbl_804D48C4];
+
+    if (slot != -1) {
+        float zoom = lbl_8044FE00[slot].camera->unk40;
+
+        if (lbl_804D4084 != 0) {
+            zoom *= 2.0f;
+        }
+        CameraSlotRange(slot, zoom, offset);
+        CameraSlotApply(slot, keep);
+        return 1;
+    }
+    return 0;
+}
+
+// 0x800C6200: the frustum of the current view
+extern "C" void fn_800C6200(float* frustum)
+{
+    fn_800097B4();
+    float farDist = fn_80009398(-2.0f, 9);
+    float nearDist = fn_80009398(-2.0f, 2);
+    float aspect = gAspectScale;
+    Vec3 up;
+    Vec3 side;
+    Vec3Put(&up, 0.0f, 1.0f, 0.0f);
+    Vec3Put(&side, 0.0f, 0.0f, 1.0f);
+    CameraObj* cam = ActiveCameraGet();
+    CameraView m;
+    m.rot = cam->view.rot;
+    m.pos = cam->view.pos;
+    fn_800A0100(&m);
+    fn_800A0094(&up, &up);
+    fn_800A0094(&side, &side);
+    ViewFrustumUpdate(frustum, (Vec3*)m.pos.v, &side, &up, nearDist, aspect, 1.0f, farDist);
+}
+
 // 0x800C63A0: a view's field of view
 extern "C" float fn_800C63A0(int view)
 {
@@ -341,18 +666,7 @@ extern "C" CameraObj* fn_800C6414(int view)
 // 0x800C6448: the active camera (the shared one when gCamLetterbox is set)
 extern "C" CameraObj* fn_800C6448()
 {
-    CameraObj* c;
-
-    if (gCamLetterbox != 0) {
-        c = CameraTable();
-    } else {
-        if (lbl_8039B760[lbl_804D48C4] != -1) {
-            c = lbl_8044FE00[lbl_8039B760[lbl_804D48C4]].camera;
-        } else {
-            c = 0;
-        }
-    }
-    return c;
+    return ActiveCameraGet();
 }
 
 // 0x800C64AC: the current view's camera or null
@@ -741,18 +1055,6 @@ extern "C" void fn_800C6DD8()
     lbl_8039B760[3] = -1;
 }
 
-// TODO (not drafted yet, 0x444 bytes at 0x800C5210)
-// fn_800C5210
-// TODO (not drafted yet, 0x26C bytes at 0x800C5B6C)
-// fn_800C5B6C
-// TODO (not drafted yet, 0x118 bytes at 0x800C5E9C)
-// fn_800C5E9C
-// TODO (not drafted yet, 0x110 bytes at 0x800C5FB4)
-// fn_800C5FB4
-// TODO (not drafted yet, 0x13C bytes at 0x800C60C4)
-// fn_800C60C4
-// TODO (not drafted yet, 0x1A0 bytes at 0x800C6200)
-// fn_800C6200
 //@@800C6E88
 // Empty hook (called from u_800F73C8).
 extern "C" void fn_800C6E88(void) {
