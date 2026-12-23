@@ -496,6 +496,8 @@ int ConditionUpdateBit(void* cond, int bit, int set)
     return 1;
 }
 
+// Retail always calls MemFlagIsSet (more than 30 `bl`s, none inlined).
+#pragma auto_inline off
 // Test one bit of a 32-bit flag array: returns 1 when bit `index` is set,
 // 0 when it is clear or the array is missing.
 int MemFlagIsSet(void* bits, int index)
@@ -508,6 +510,7 @@ int MemFlagIsSet(void* bits, int index)
     set = (unsigned int)(1 << (index & 31)) & ((unsigned int*)((char*)bits + 0x24))[index / 32];
     return (-set | set) >> 31;
 }
+#pragma auto_inline on
 
 // Copy a three-float vector; returns the destination, or null when either
 // pointer is missing.
@@ -2123,6 +2126,14 @@ struct ActorLod {
     int unk8;
 };
 
+// The object a character holds (Actor::hold).
+struct ActorHold {
+    char pad0[0x14];
+    Actor* actor;             // 0x14
+    char pad18[0xA4];
+    int unkBC;                // 0xBC: -1 for none
+};
+
 struct Actor {
     char pad0[0x24];          // 0x000
     IVec3 pos;                // 0x024
@@ -2136,7 +2147,7 @@ struct Actor {
     Vec3 fpos;                // 0x084
     char pad90[0x34];         // 0x090
     void* info;               // 0x0C4: OwnerInfo
-    char padC8[4];            // 0x0C8
+    int* unkC8;               // 0x0C8
     int model;                // 0x0CC
     int boneCount;            // 0x0D0
     int unkD4;                // 0x0D4
@@ -2150,13 +2161,21 @@ struct Actor {
     ActorSlot slots[4];       // 0x144
     char pad1E4[0x8C];        // 0x1E4
     char conditions[0x18];    // 0x270
-    char pad288[0x368];       // 0x288
+    char pad288[0x364];       // 0x288
+    struct ActorHold* hold;   // 0x5EC
     void* trail;              // 0x5F0: ExtraHolder
     void* unk5F4;             // 0x5F4
-    char pad5F8[0x29C];       // 0x5F8
-    char beh[0x64];           // 0x894
+    char pad5F8[0x10];        // 0x5F8
+    int unk608;               // 0x608
+    char pad60C[0x288];       // 0x60C
+    char beh[0x58];           // 0x894
+    int unk8EC;               // 0x8EC
+    int unk8F0;               // 0x8F0
+    char pad8F4[4];           // 0x8F4
     int unk8F8;               // 0x8F8
     float unk8FC;             // 0x8FC
+    char pad900[8];           // 0x900
+    int team;                 // 0x908
 };
 
 // The type data a character points to (Actor::info), as far as these handlers read it. Names are guesses.
@@ -2168,7 +2187,9 @@ struct OwnerPartModel {
 
 struct OwnerInfo {
     int type;                    // 0x00: name hash
-    char pad4[0x10];             // 0x04
+    char pad4[8];                // 0x04
+    int unkC;                    // 0x0C
+    char pad10[4];               // 0x10
     unsigned long bank;          // 0x14
     unsigned long animAlt;       // 0x18
     unsigned long anim;          // 0x1C
@@ -2179,6 +2200,8 @@ struct OwnerInfo {
     float radius;                // 0xE0
     char padE4[0x40];            // 0xE4
     int extraModel;              // 0x124
+    char pad128[0x28];           // 0x128
+    int anim150;                 // 0x150
 };
 
 struct ExtraHolder;
@@ -2739,8 +2762,164 @@ extern "C" int fn_800AFD20(Actor* actor) {
 // TODO fn_800B0190 (0xCD8 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
 extern "C" void fn_800B0190(void);
 
-// TODO fn_800B0E68 (0x690 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800B0E68(void);
+extern "C" int fn_80019F88(int* data, Actor* actor);
+extern "C" int fn_800B22F8(Actor* actor, int slot);
+int HandleToPlayer(int handle);
+int PlayerTeam(int player);
+int ActorPlayAnim(int id, unsigned long anim, int flags);
+
+// Answers a property query about a character: q->hash names the property, the value goes to q->result.
+extern "C" int fn_800B0E68(OwnerQuery* q) {
+    Actor* actor = (Actor*)q->unk00;
+
+    if (fn_80019F88(&q->unk00, actor) != 0) {
+        return 1;
+    }
+    switch (q->hash) {
+    case 0x7C18FE9E:
+        q->result = actor->unk608;
+        return 1;
+    case 0x03D3B158:
+        q->result = *actor->unkC8;
+        return 1;
+    case 0xCD52CF56:
+        q->result = actor->flags4C & 0x20000;
+        break;
+    case 0xBBF856E1:
+        q->result = (unsigned char)!HasCondition(actor->conditions, 2);
+        return 1;
+    case 0x717E6E02:
+        if (actor->hold != 0 && actor->hold->actor != 0) {
+            q->result = actor->hold->actor->id;
+        } else {
+            q->result = -1;
+        }
+        return 1;
+    case 0x319A925A:
+        switch (actor->unk8F8) {
+        case 0:
+            q->result = 0x73A03716;
+            break;
+        case 1:
+            q->result = 0x03BC8165;
+            break;
+        case 2:
+            q->result = 0x00201CF6;
+            break;
+        case 3:
+            q->result = 0x6F36EC3A;
+            break;
+        case 4:
+            q->result = 0x03E7CF0D;
+            break;
+        case 5:
+            q->result = 0x8F9A3AED;
+            break;
+        case 6:
+            q->result = 0x001FF464;
+            break;
+        }
+        return 1;
+    case 0x8AEE3B5B:
+        q->result = HasCondition(actor->conditions, 0x20) != 0;
+        return 1;
+    case 0x2750948D: {
+        int slot = fn_800B26B8(actor);
+
+        if (slot != 4) {
+            q->result = fn_800B22F8(actor, slot);
+        } else {
+            q->result = 6;
+        }
+        return 1;
+    }
+    case 0x00273A5D:
+        if (fn_802A1D04() != 0) {
+            q->result = PlayerTeam(HandleToPlayer(actor->id));
+        } else {
+            q->result = actor->team;
+        }
+        return 1;
+    case 0xBDC9494E:
+        q->result = 1;
+        return 1;
+    case 0x9B94D332:
+        q->result = !MemFlagIsSet(actor->conditions, 0x1e);
+        return 1;
+    case 0x5768FC7D:
+        q->result = MemFlagIsSet(actor->conditions, 0x1f) != 0;
+        return 1;
+    case 0xDD2A6F81:
+        q->result = MemFlagIsSet(actor->conditions, 0x20) != 0;
+        return 1;
+    case 0x0A9B5977:
+        q->result = MemFlagIsSet(actor->conditions, 0x21) != 0;
+        return 1;
+    case 0xCA4F2282:
+        q->result = !MemFlagIsSet(actor->conditions, 0x22);
+        return 1;
+    case 0x08783452:
+        q->result = !MemFlagIsSet(actor->conditions, 0x23);
+        return 1;
+    case 0x17F428F8:
+        q->result = ActorPlayAnim(actor->id, 0x17F428F8, 0x2000000);
+        if (q->result == 0) {
+            q->result = ((OwnerInfo*)actor->info)->anim150;
+            q->result = (int)AssetFind(0x92234D44, q->result);
+        }
+        return 1;
+    case 0xDFE0BC7A:
+        if (actor->info != 0) {
+            q->result = ((OwnerInfo*)actor->info)->type;
+        } else {
+            q->result = 0;
+        }
+        return 1;
+    case 0x88B4A252:
+        if (actor->info != 0) {
+            q->result = ((OwnerInfo*)actor->info)->unkC;
+        } else {
+            q->result = 0;
+        }
+        return 1;
+    case 0x6C47D293:
+        if (actor->hold != 0 && actor->hold->unkBC != -1) {
+            q->result = actor->hold->unkBC;
+            return 1;
+        }
+        return 0;
+    case 0x84DBCFE1:
+        if (MemFlagIsSet(actor->conditions, 0x2a) != 0) {
+            q->result = 1;
+        } else {
+            q->result = 0;
+        }
+        return 1;
+    case 0x6DD7C599:
+        if (MemFlagIsSet(actor->conditions, 0x2f) != 0) {
+            q->result = 1;
+        } else {
+            q->result = 0;
+        }
+        return 1;
+    case 0xF9D0235B:
+        q->result = MemFlagIsSet(actor->conditions, 0x19) != 0;
+        return 1;
+    case 0x91712AE0:
+        q->result = MemFlagIsSet(actor->conditions, 0x18) != 0;
+        return 1;
+    case 0x2DA8293C:
+        q->result = actor->unk8EC;
+        return 1;
+    case 0xDFF3097A:
+        q->result = actor->unk8F0;
+        return 1;
+    case 0x5A32795A:
+        q->result = 1;
+        return 1;
+    }
+    return 0;
+}
 
 // TODO fn_800B14F8 (0x33C bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
 extern "C" void fn_800B14F8(void);
