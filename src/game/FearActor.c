@@ -164,7 +164,9 @@ struct Actor {
     Vec3 mUnk1F0;               // 0x1F0
     u8 mUnk1FC[0x204 - 0x1FC];  // 0x1FC
     float mUnk204;              // 0x204
-    u8 mUnk208[0x248 - 0x208];  // 0x208
+    u8 mUnk208[0x20C - 0x208];  // 0x208
+    float mUnk20C;              // 0x20C
+    u8 mUnk210[0x248 - 0x210];  // 0x210
     int mBody;                  // 0x248
     u8 mUnk24C[0x254 - 0x24C];  // 0x24C
     u32 mFlags254;              // 0x254
@@ -258,7 +260,9 @@ struct Actor {
     u8 mUnk90C[0x960 - 0x90C];  // 0x90C
     int mUnk960;                // 0x960
     int mUnk964;                // 0x964
-    u8 mUnk968[0x978 - 0x968];  // 0x968
+    u8 mUnk968[0x970 - 0x968];  // 0x968
+    float mUnk970;              // 0x970
+    int mUnk974;                // 0x974
     int mUnk978;                // 0x978
     u8 mUnk97C[0x9DC - 0x97C];  // 0x97C
     int mUnk9DC;                // 0x9DC
@@ -435,7 +439,7 @@ struct Actor {
     float mUnk2684;             // 0x2684 time in the phase of the weather pulse
     int mUnk2688;               // 0x2688 its phase (0-3)
     float mUnk268C;             // 0x268C
-    u8 mUnk2690[0x2694 - 0x2690];// 0x2690
+    float mUnk2690;             // 0x2690 phase of the glow (-lbl_804D2740 to lbl_804D2740)
     float mUnk2694;             // 0x2694 struggle meter (0-1)
     float mUnk2698;             // 0x2698 its rise per press when empty
     float mUnk269C;             // 0x269C its rise per press when full
@@ -666,7 +670,8 @@ struct HostKind1 {
     int mUnkE8;       // 0xE8 model file
 };
 struct HostKind19 {
-    u8 mUnk00[0x104];
+    u32 mHash;        // 0x00
+    u8 mUnk04[0x104 - 0x04];
     int mFov;
 };
 struct HostObj {
@@ -5824,7 +5829,8 @@ extern "C" int fn_80060B7C(PlayerQuery* q);
 extern "C" int fn_80060CF0(PlayerDrawArgs* args);
 extern "C" int fn_80060E94(PlayerHitArgs* args);
 extern "C" int fn_8006106C(PlayerRayArgs* args);
-extern "C" int fn_800614E0(void* args, int a, int b);
+struct PlayerDrawMsg;
+extern "C" int fn_800614E0(PlayerDrawMsg* m, int a, int b);
 extern "C" int fn_80064FB0(SoundSlots* s, int msg, int* data);
 int PlayerHandleSoundMsg(int unused, int msg, int* data);
 void ActorFn80022D98(Actor* actor, int a);
@@ -5942,11 +5948,11 @@ extern "C" int fn_800541C0(int msg, PlayerMsgArgs* args)
         args->mPlayer->mFlags4C |= 0x400;
         return 1;
     case 0:
-        return fn_800614E0(args, 0, 0);
+        return fn_800614E0((PlayerDrawMsg*)args, 0, 0);
     case 0x7300:
-        return fn_800614E0(args, 0, 1);
+        return fn_800614E0((PlayerDrawMsg*)args, 0, 1);
     case 0x3300:
-        return fn_800614E0(args, 1, 0);
+        return fn_800614E0((PlayerDrawMsg*)args, 1, 0);
     case 1:
         return fn_8006106C((PlayerRayArgs*)args);
     case 2:
@@ -9695,6 +9701,424 @@ static inline void BodyDrawSetup(ModelLights& lights, ModelParams& params)
     params.w0 = 0x4000;
 }
 
+// One level of detail: the model file and the distance it is used from.
+struct LodEntry {
+    int mId;        // 0x00
+    float mRange;   // 0x04
+    int mUnk08;     // 0x08
+};
+
+// The object that picks a level of detail by the camera's distance.
+struct LodObject {
+    u8 mUnk00[0x24];
+    IVec3 mPos;         // 0x24
+    u8 mUnk30[0x4C - 0x30];
+    u32 mFlags;         // 0x4C
+    u8 mUnk50[0x58 - 0x50];
+    int mModel;         // 0x58
+    u8 mUnk5C[0x6C - 0x5C];
+    LodEntry* mLevels;  // 0x6C
+};
+
+extern "C" int fn_800390D8(int model, int id);
+int* LevelSlotCurrent();
+extern float lbl_804D2704;
+extern float lbl_804D2708;
+
+// Body of fn_80064608 below: retail repeats it in fn_800614E0, for level 0 and level 1, with the reply used. The
+// function keeps its own copy: through this inline its loop registers swap (retail lod r30, offset r31).
+static inline int SelectLod(LodObject* obj, int level)
+{
+    if (level > 0) {
+        return fn_800390D8(obj->mModel, obj->mLevels[level].mId);
+    }
+    int lod;
+    if ((obj->mFlags & 1) && obj->mLevels[0].mId != -1) {
+        if (obj->mModel >= 0) {
+            return fn_800390D8(obj->mModel, obj->mLevels[0].mId);
+        }
+    } else {
+        PlaceF* cam = (PlaceF*)fn_800C6448();
+        IVec3 at;
+        at.x = cam->pos.x;
+        at.y = cam->pos.y;
+        at.z = cam->pos.z;
+        float dx = at.x - obj->mPos.x;
+        float dy = at.y - obj->mPos.y;
+        float dz = at.z - obj->mPos.z;
+        float dist = dx * dx + dy * dy + dz * dz;
+        for (lod = 10; lod >= 4; lod--) {
+            int slot = *LevelSlotCurrent();
+            float range = obj->mLevels[lod].mRange;
+            if (slot == 2) {
+                range *= lbl_804D2704;
+            } else if (slot > 2) {
+                range *= lbl_804D2708;
+            }
+            if (dist >= range * range) {
+                break;
+            }
+        }
+    }
+    return fn_800390D8(obj->mModel, obj->mLevels[lod].mId);
+}
+
+// Message 0 (0x3300, 0x7300): draws the player.
+struct PlayerDrawMsg {
+    Actor* mPlayer;      // 0x00
+    int mUnk04[3];       // 0x04
+    ModelLights mLights; // 0x10
+};
+
+struct Skin;
+extern "C" int fn_80158AFC(int id, void* msg);
+void CrouchSpawnFx(Actor* a, int kind);
+extern "C" void fn_80026B50(void* lights, int mask, int flag);
+extern "C" void fn_8009F6E4(IVec3* out, Actor* p);
+extern "C" void fn_8003E8DC(int model, IBox* box, Mtx34* m, void* lights);
+void DeferAdd(int layer, Vec3* pos, void (*fn)(void*), void* arg);
+void HostBehStop(void);
+Skin* SkinBlendTint(Skin* skin, int r, int g, int b, float blend);
+extern "C" void fn_800C5E9C(int on);
+extern "C" void fn_80062B00(Actor* p);
+extern "C" void fn_80062E54(Actor* p);
+extern "C" void fn_80063190(Actor* p);
+extern "C" void fn_8006228C(Actor* p, int model, int count, PlaceF* bones, PlayerDrawMsg* m, int kind, float alpha);
+extern int gCamLetterbox;
+extern int lbl_804D26E8;
+extern int lbl_804D26EC;
+extern float lbl_804D2740;
+extern int lbl_804D2744;
+extern int lbl_804D2748;
+extern ModelParams lbl_803940F8;
+
+// WeaponBoneAnim for the level of detail `model` of the weapon. Retail repeats the block in both cases of fn_800614E0.
+static inline PlaceF* LodBoneAnim(Actor* p, int model)
+{
+    char* bone;
+    int anim;
+    if (PlayerInHostInline(p)) {
+        bone = p->mBone1414;
+    } else {
+        bone = p->mBone1410;
+    }
+    if (p->mHost != 0 && (int)(p->mHost->mId >> 24) == 1 && 0.0f == ((HostObj*)p->mHost)->mKind1->mUnk4C) {
+        Mtx34 hm;
+        anim = ModelAnimate(p->mModel58, bone, 1);
+        AnimApply(p->mUnkD4, bone, anim, ModelBoneCount(p->mModel58));
+        ActorGetMatrix(&hm, p->mHost);
+        ModelSetMatrix(model, &hm, bone);
+        return (PlaceF*)fn_8003A1F0(model, bone, anim);
+    }
+    return (PlaceF*)fn_8003A1F0(model, bone, ModelAnimate(p->mModel58, 0, 0));
+}
+
+// How visible the ghost is to a player inside a host (retail joins the answer into a copy, as an inline's result).
+static inline float GhostVisibility(Actor* p)
+{
+    float a;
+    float b;
+    float alpha;
+    fn_800770F8(p, &a, &b, 0);
+    alpha = a > b ? a : b;
+    if (p->mUnk26B4 < 500.0f || 0.0f != alpha) {
+        alpha = ClampFloat(MaxFloat((500.0f - p->mUnk26B4) / 500.0f, alpha), 0.0f, 1.0f) *
+                (0.75f - 0.25f * fn_800A1418(360.0f * (p->mUnk26BC / 1500.0f)));
+    } else {
+        p->mUnk26BC = 750.0f;
+    }
+    return alpha;
+}
+
+// 0x800614E0: draws the player: the ghost for the other views, the host's body for its own
+extern "C" int fn_800614E0(PlayerDrawMsg* m, int lod, int b)
+{
+    Actor* p = m->mPlayer;
+    int hostBody = -1;
+    int visible = 0;
+    int i;
+    CameraQuery q;
+    if (lod == 0 && b == 0) {
+        if (fn_80158AFC(PlayerActorId(p), m) != 0) {
+            return 1;
+        }
+    }
+    if ((p->mFlags4C & 1) && lod != 0) {
+        return 1;
+    }
+    q.mMask = 0x40;
+    SendMsg(p->mCamera, 0x1C01, &q);
+    int own = q.mView;
+    int view = fn_800C64E4();
+    if (p->mHost != 0 && (int)(p->mHost->mId >> 24) == 2) {
+        hostBody = p->mHost->mBody;
+    }
+    if (fn_802A1D04() == 3 && p->mUnk2798 == -1 && p->mHost != 0 && p->mUnk2730 > 0.0f) {
+        CrouchSpawnFx(p, 3);
+    }
+    if (p->mUnk2738 == 1) {
+        for (i = 0; i < 42; i++) {
+            if (p->mUnk1358[i] != -1) {
+                SendMsg(p->mUnk1358[i], 0, m);
+            }
+        }
+    }
+    if ((p->mBody != fn_800C5E6C() && hostBody != fn_800C5E6C()) || own != view) {
+        visible = 1;
+    }
+    if (gCamLetterbox != 0 && p->mBody + 1 == fn_800C5E6C()) {
+        visible = 0;
+    }
+    if (visible) {
+        int model;
+        PlaceF* bones;
+        if (lod == 0) {
+            model = SelectLod((LodObject*)p, 0);
+        } else {
+            model = SelectLod((LodObject*)p, 1);
+        }
+        if (model < 0) {
+            return 1;
+        }
+        Actor* viewer = GetPlayer();
+        int viewerIsGhost = !PlayerInHostInline(viewer);
+        int isGhost = !PlayerInHostInline(p);
+        if (viewer == 0) {
+            return 1;
+        }
+        if (!(p->mFlags & 0x100)) {
+            if (isGhost) {
+                if (!viewerIsGhost) {
+                    fn_80026B50(&m->mLights, 0x80, 1);
+                    if (m->mLights.count == 0) {
+                        if (fn_802A1D04() != 3) {
+                            return 1;
+                        }
+                    } else {
+                        m->mLights.ambient.r = 0;
+                        m->mLights.ambient.g = 0;
+                        m->mLights.ambient.b = 0;
+                        m->mLights.ambient.a = 0;
+                        m->mLights.applyAmbient = 1;
+                    }
+                } else {
+                    m->mLights.ambient.r = 0xFF;
+                    m->mLights.ambient.g = 0xFF;
+                    m->mLights.ambient.b = 0xFF;
+                    m->mLights.ambient.a = 0xFF;
+                    m->mLights.applyAmbient = 1;
+                }
+            }
+            switch (p->mUnk78) {
+            case 0:
+                bones = LodBoneAnim(p, model);
+                break;
+            case 1:
+                bones = LodBoneAnim(p, model);
+                break;
+            default:
+                return 0;
+            }
+            IVec3 at;
+            Vec3 pos;
+            fn_8009F6E4(&at, p);
+            VecSet(&pos, at.x, at.y, at.z);
+            Mtx34StoreTranslation((Mtx34*)bones, &pos);
+            if (lod == 0) {
+                if (fn_802A1D04() == 3) {
+                    float alpha = 1.0f;
+                    if (!viewerIsGhost) {
+                        alpha = GhostVisibility(p);
+                    }
+                    fn_8006228C(p, model, p->mBoneCount120, bones, m, 0, alpha);
+                } else if (p->mUnk960 != 0) {
+                    fn_8006228C(p, model, p->mBoneCount120, bones, m, 0, p->mUnk970);
+                } else if (p->mFlags254 & 2) {
+                    fn_8006228C(p, model, p->mBoneCount120, bones, m, 1, p->mUnk20C);
+                } else {
+                    fn_8006228C(p, model, p->mBoneCount120, bones, m, 1, 1.0f);
+                }
+            }
+            if (!isGhost) {
+                Mtx34 mtx;
+                ActorGetMatrix(&mtx, p);
+                mtx.m[2][3] += p->mUnkA0C.min.z;
+                fn_8003E8DC(model, &p->mUnkA0C, &mtx, &m->mLights);
+            }
+            if (fn_802A1D04() == 3) {
+                if (p->mUnk2798 != -1) {
+                    fn_80063190(p);
+                } else if (p->mHost == 0) {
+                    fn_80063190(p);
+                }
+            } else {
+                fn_80063190(p);
+            }
+        }
+    } else {
+        Actor* by = (Actor*)p->mUnk2794;
+        if (by != 0) {
+            switch ((int)(by->mId >> 24)) {
+            case 0x13:
+                break;
+            case 2: {
+                int body = by->mBody;
+                by->mBody = p->mBody;
+                m->mPlayer = by;
+                by->mHandler(0, m);
+                by->mBody = body;
+                m->mPlayer = p;
+                break;
+            }
+            default:
+                return 0;
+            }
+        }
+        if (!(p->mFlags & 0x100)) {
+            PlaceF* bones;
+            if ((int)p->mUnk5F0 != -1) {
+                SendC14(p->mUnk5F0, p->mId, 0, 0xF6C28C61);
+            }
+            if (p->mHost != 0 && (int)(p->mHost->mId >> 24) == 1 &&
+                ((HostObj*)p->mHost)->mKind1->mHash == 0x90663AD4) {
+                DeferAdd(4, &p->mUnk67C, (void (*)(void*))fn_80062E54, p);
+                return 1;
+            }
+            if (p->mHost != 0 && (int)(p->mHost->mId >> 24) == 0x13 && ((HostObj*)p->mHost)->mKind19 != 0 &&
+                ((HostObj*)p->mHost)->mKind19->mHash == 0x80F3B697) {
+                DeferAdd(4, &p->mUnk67C, (void (*)(void*))fn_80062B00, p);
+                return 1;
+            }
+            if (!(p->mState & 0x1000000) && lod == 0 && PlayerInHostInline(p)) {
+                switch (p->mUnk78) {
+                case 0:
+                    bones = (PlaceF*)BodyBoneAnim(p);
+                    break;
+                case 1: {
+                    // BodyRootUpright written out: retail gives its matrix the first stack slot, before the weapon's
+                    Mtx34 upright;
+                    Vec3 v;
+                    PlaceF* root = (PlaceF*)BodyBoneAnim(p);
+                    bones = root;
+                    p->mUnk1450 = *root;
+                    VecSet(&v, fn_800A1418(-90.0f), fn_800A1394(-90.0f), 0.0f);
+                    fn_800A02C0(&upright, &v, 0);
+                    VecSet(&v, -fn_800A1394(-90.0f), fn_800A1418(-90.0f), 0.0f);
+                    fn_800A02C0(&upright, &v, 1);
+                    VecSet(&v, 0.0f, 0.0f, 1.0f);
+                    fn_800A02C0(&upright, &v, 2);
+                    fn_8009FC6C((Mtx34*)&p->mUnk1450, &upright, (Mtx34*)&p->mUnk1450);
+                    PlacementToMatrix((Mtx34*)&p->mUnk1420, &p->mUnk1450);
+                    break;
+                }
+                default:
+                    return 0;
+                }
+                if (p->mMode != 0xC && (p->mFlags & 0x02000000)) {
+                    fn_800C60C4(500000, 1);
+                }
+                fn_8006228C(p, p->mModel54, p->mUnkC8, bones, m, 0, 1.0f);
+            }
+        }
+    }
+    if (HostIsActive(p) != 0) {
+        HostBehStop();
+    }
+    return 1;
+}
+
+// The coloured glow of a host with one of four effects: its strength follows the phase at 0x2690. Retail repeats the
+// block for each effect.
+static inline void SetGlow(Actor* p, int kind, int r, int g, int b)
+{
+    float t = ClampFloat(__fabsf(p->mUnk2690) / lbl_804D2740, 0.0f, 1.0f);
+    int size = lbl_804D26EC;
+    if (kind == 1) {
+        size = lbl_804D26E8;
+    }
+    lbl_803940F8.f8 = size;
+    lbl_803940F8.w10 = r;
+    lbl_803940F8.w14 = g;
+    lbl_803940F8.w18 = b;
+    lbl_803940F8.w1C = (int)((float)lbl_804D2744 * t + (float)lbl_804D2748 * (1.0f - t));
+}
+
+// 0x8006228C: draws one of the player's models at its bones (`kind` 1: the weapon), in the team's colour and with the
+// tint or glow of its state
+extern "C" void fn_8006228C(Actor* p, int model, int count, PlaceF* bones, PlayerDrawMsg* m, int kind, float alpha)
+{
+    if (!PlayerInHostInline(p)) {
+        ModelLights* lights = &m->mLights;
+        if (lbl_804D43F0 != 0 && fn_802A1D04() == 3) {
+            m->mLights.ambient.r = 0xFF;
+            m->mLights.ambient.g = 0xFF;
+            m->mLights.ambient.b = 0xFF;
+            m->mLights.ambient.a = 0xFF;
+            m->mLights.applyAmbient = 1;
+            float time = p->mUnk26B4;
+            if (time < 300.0f) {
+                m->mLights.ambient.r = 0xFF;
+                m->mLights.ambient.g = 0;
+                m->mLights.ambient.b = 0;
+                m->mLights.ambient.a = 0xFF;
+                lights = (ModelLights*)SkinBlendTint((Skin*)lights, 0xFF, 0, 0, time / 300.0f);
+            } else if (time < 367.0f) {
+                m->mLights.ambient.r = 0xFF;
+                m->mLights.ambient.g = 0;
+                m->mLights.ambient.b = 0;
+                m->mLights.ambient.a = 0xFF;
+                lights = (ModelLights*)SkinBlendTint((Skin*)lights, 0xFF, 0xFF, 0xFF, (time - 300.0f) / 67.0f);
+            }
+        }
+        fn_8003F15C(model, bones, ModelBoneCount(model), lights, 0, alpha);
+    } else if (lbl_804D43F0 != 0) {
+        int hidden;
+        QueryInt(0x4B000000, 0x896F8C7F, &hidden);
+        int viewerIsGhost = !PlayerInHostInline((Actor*)ActorGet(fn_800C5E6C()));
+        if (hidden && viewerIsGhost) {
+            hidden = 0;
+        }
+        if (hidden) {
+            ItemColorApply(p->mModel58, p->mModel54, -1);
+        } else {
+            ItemColorApply(p->mModel58, p->mModel54, PlayerTeam(p->mUnk14A4));
+        }
+        p->mUnk2690 = p->mUnk2690 < lbl_804D2740 ? 1.0f + p->mUnk2690 : -lbl_804D2740;
+        if (fn_802A1D04() == 2) {
+            int effects;
+            QueryInt(p->mId, 0x2DA8293C, &effects);
+            if (fn_800F7C64(effects, 0x32819B90) != 0) {
+                SetGlow(p, kind, 0xFF, 0x6A, 0x22);
+                fn_8003F15C(model, bones, ModelBoneCount(model), &m->mLights, &lbl_803940F8, 1.0f);
+            } else if (fn_800F7C64(effects, 0x20A5AA68) != 0) {
+                SetGlow(p, kind, 0x80, 0, 0x80);
+                fn_8003F15C(model, bones, ModelBoneCount(model), &m->mLights, &lbl_803940F8, 1.0f);
+            } else if (fn_800F7C64(effects, 0x8B267329) != 0) {
+                SetGlow(p, kind, 0, 0xFF, 0x40);
+                fn_8003F15C(model, bones, ModelBoneCount(model), &m->mLights, &lbl_803940F8, 1.0f);
+            } else if (fn_800F7C64(effects, 0x3BFF94C2) != 0) {
+                SetGlow(p, kind, 0xFF, 0xFF, 0);
+                fn_8003F15C(model, bones, ModelBoneCount(model), &m->mLights, &lbl_803940F8, 1.0f);
+            } else {
+                float fade = 1.0f;
+                if ((float)p->mUnk974 > 1500.0f) {
+                    fade -= ((float)p->mUnk974 - 1500.0f) / 2000.0f;
+                }
+                fn_8003F15C(model, bones, ModelBoneCount(model), &m->mLights, 0, fade);
+            }
+        } else {
+            float fade = 1.0f;
+            if (fn_802A1D04() == 1 && (float)p->mUnk974 > 1500.0f) {
+                fade = 1.0f - ((float)p->mUnk974 - 1500.0f) / 2000.0f;
+            }
+            fn_8003F15C(model, bones, ModelBoneCount(model), &m->mLights, 0, fade);
+        }
+    } else {
+        fn_8003F15C(model, bones, ModelBoneCount(model), &m->mLights, 0, 1.0f);
+    }
+    fn_800C5E9C(1);
+}
+
 // 0x80062B00: draws the body model with the host's integer field of view
 extern "C" void fn_80062B00(Actor* p)
 {
@@ -9986,30 +10410,6 @@ extern "C" void fn_800644B4(Actor* p, int which, int model, int alt)
         }
     }
 }
-
-// One level of detail of a sound or effect object.
-struct LodEntry {
-    int mId;        // 0x00
-    float mRange;   // 0x04
-    int mUnk08;     // 0x08
-};
-
-// The object that picks a level of detail by the camera's distance.
-struct LodObject {
-    u8 mUnk00[0x24];
-    IVec3 mPos;         // 0x24
-    u8 mUnk30[0x4C - 0x30];
-    u32 mFlags;         // 0x4C
-    u8 mUnk50[0x58 - 0x50];
-    int mModel;         // 0x58
-    u8 mUnk5C[0x6C - 0x5C];
-    LodEntry* mLevels;  // 0x6C
-};
-
-void fn_800390D8(int model, int id);
-int* LevelSlotCurrent();
-extern float lbl_804D2704;
-extern float lbl_804D2708;
 
 // 0x80064608: selects the model's level of detail (`level` when positive, else by distance to the camera)
 extern "C" void fn_80064608(LodObject* obj, int level)
