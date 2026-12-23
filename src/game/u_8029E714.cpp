@@ -98,7 +98,8 @@ struct HostObj {
     u32 flags50; // 0x50
     char pad54[0x24];
     int i78; // 0x78
-    char pad7C[0x10];
+    int i7C; // 0x7C
+    char pad80[0xC];
     void* cb8C; // 0x8C
     char pad90[0x8];
     int i98; // 0x98
@@ -141,12 +142,17 @@ struct HostObj {
     int i2C4; // 0x2C4
     char pad2C8[0x2C];
     char sub2F4[4]; // 0x2F4
-    char pad2F8[0x20];
+    char pad2F8[0x1C];
+    int i314; // 0x314
     int i318; // 0x318
     char pad31C[0x4];
     int i320; // 0x320
     int i324; // 0x324
-    char pad328[0x260];
+    char pad328[0x64];
+    float f38C; // 0x38C
+    char pad390[0x4];
+    float f394; // 0x394
+    char pad398[0x1F0];
     int i588; // 0x588
     char pad58C[0x28];
     float f5B4; // 0x5B4
@@ -164,7 +170,9 @@ struct HostObj {
     void (*cb604)(void*); // 0x604
     char pad608[0x30];
     int i638; // 0x638
-    char pad63C[0x100];
+    char pad63C[0x3C];
+    int i678; // 0x678
+    char pad67C[0xC0];
     int i73C; // 0x73C
     char pad740[0x64];
     char sub7A4[0x10]; // 0x7A4
@@ -172,7 +180,8 @@ struct HostObj {
     char pad7B8[0x18];
     int i7D0; // 0x7D0
     int i7D4; // 0x7D4
-    char pad7D8[0xBC];
+    float f7D8; // 0x7D8
+    char pad7DC[0xB8];
     char anim894[0x58]; // 0x894
     u32 i8EC; // 0x8EC
     u32 i8F0; // 0x8F0
@@ -202,7 +211,7 @@ float fn_800699B8(HostObj* a);
 void PlayerSelectCollisionUpdate(void* o, float dt);   // 0x80072058
 void PlayerSetValue4(void* sub, int v);                 // 0x8006D17C
 void PlayerResetGunTimer(void* p);                      // 0x8006D76C
-void DashUpdate(Actor* a);                              // 0x80243DC8
+int DashUpdate(Actor* a);                               // 0x80243DC8
 void ActorGetMatrix(void* m, Actor* a);                 // 0x8009ED70
 int ConditionUpdateBit(void* cond, int bit, int set);   // 0x800A7B08
 extern float lbl_804DA8C4;
@@ -3264,49 +3273,98 @@ void HostStateEnter7A8(HostObj* o, float dt) {
 }
 
 // TODO (not drafted yet, 0x10C bytes at 0x802A5814): not analysed
-// Player state entry that also reacts to the action named by the two host values.
-extern "C" void fn_802A5920(HostObj* o, float dt) {
+// Held-slot reaction for one hand: true when the action named by the two host values takes the player over.  Inline
+// evidence: retail holds the result in r0 and tests it after the block (fn_802A5C5C); fn_802A5920 repeats the second
+// one's code.
+static inline int HostReactMain(HostObj* o) {
     int first;
     int second;
 
-    o->i638 = 1;
-    o->flags7B4 &= 0xFFFFFFFE;
-    fn_800769A0(o, dt);
-    PlayerSelectCollisionUpdate(o, dt);
-    PlayerSetValue4(o->sub7A4, 3);
-    DashUpdate((Actor*)o);
+    QueryNameOut(&first, o->handle38, 0x2da8293c);
+    QueryNameOut(&second, o->handle38, 0xdff3097a);
+
+    if (o->i314 >= 1) {
+        if (*(int*)o->sub7A4 == 1) {
+            PlayerSetHeldSlotMode(o, 2);
+            return 1;
+        }
+        PlayerResetGunTimer(o);
+        switch (Fn800F7DEC(first, second, 0x20EE36, fn_800498D0(o), 0)) {
+        case 0x04A3E183:
+            PlayerSetHeldSlotMode(o, 5);
+            return 1;
+        case 0xC0BECF7E:
+            if (Fn800F7DEC(first, second, 0xE6B71BCC, fn_800498D0(o), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(o, 0xA);
+                return 1;
+            }
+            break;
+        case 0x11D2C025:
+            if (*(int*)o->sub7A4 == 5) {
+                PlayerSetHeldSlotMode(o, 3);
+            }
+            break;
+        case 0x3DA260F7:
+            if (*(int*)o->sub7A4 == 5) {
+                PlayerSetHeldSlotMode(o, 3);
+            }
+            break;
+        }
+    } else if (*(int*)o->sub7A4 == 5) {
+        PlayerSetHeldSlotMode(o, 3);
+    }
+    return 0;
+}
+
+static inline int HostReactAlt(HostObj* o) {
+    int first;
+    int second;
+
     QueryNameOut(&first, o->handle38, 0x2da8293c);
     QueryNameOut(&second, o->handle38, 0xdff3097a);
 
     if (o->i318 >= 1) {
         if (*(int*)o->sub7A4 == 1) {
             PlayerSetHeldSlotMode(o, 2);
-        } else {
-            PlayerResetGunTimer(o);
-            switch (Fn800F7DEC(first, second, 0xF829DB93, fn_800498D0(o), 0)) {
-            case 0x04A3E183:
-                PlayerSetHeldSlotMode(o, 8);
-                break;
-            case 0xC0BECF7E:
-                if (Fn800F7DEC(first, second, 0x968CBE3D, fn_800498D0(o), 0) == 0x04A3E183) {
-                    PlayerSetHeldSlotMode(o, 0xB);
-                }
-                break;
-            case 0x11D2C025:
-                if (*(int*)o->sub7A4 == 8) {
-                    PlayerSetHeldSlotMode(o, 3);
-                }
-                break;
-            case 0x3DA260F7:
-                if (*(int*)o->sub7A4 == 8) {
-                    PlayerSetHeldSlotMode(o, 3);
-                }
-                break;
+            return 1;
+        }
+        PlayerResetGunTimer(o);
+        switch (Fn800F7DEC(first, second, 0xF829DB93, fn_800498D0(o), 0)) {
+        case 0x04A3E183:
+            PlayerSetHeldSlotMode(o, 8);
+            return 1;
+        case 0xC0BECF7E:
+            if (Fn800F7DEC(first, second, 0x968CBE3D, fn_800498D0(o), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(o, 0xB);
+                return 1;
             }
+            break;
+        case 0x11D2C025:
+            if (*(int*)o->sub7A4 == 8) {
+                PlayerSetHeldSlotMode(o, 3);
+            }
+            break;
+        case 0x3DA260F7:
+            if (*(int*)o->sub7A4 == 8) {
+                PlayerSetHeldSlotMode(o, 3);
+            }
+            break;
         }
     } else if (*(int*)o->sub7A4 == 8) {
         PlayerSetHeldSlotMode(o, 3);
     }
+    return 0;
+}
+
+// Player state entry that also reacts to the action of the second hand.
+extern "C" void fn_802A5920(HostObj* o, float dt) {
+    o->i638 = 1;
+    o->flags7B4 &= 0xFFFFFFFE;
+    fn_800769A0(o, dt);
+    PlayerSelectCollisionUpdate(o, dt);
+    PlayerSetValue4(o->sub7A4, 3);
+    DashUpdate((Actor*)o);
+    HostReactAlt(o);
 }
 void HostSetAnimsB(HostObj* o) {
     int slot = PlayerInHost((Actor*)o);
@@ -3318,7 +3376,43 @@ void HostSetAnimsB(HostObj* o) {
     o->iFC = 0x11;
 }
 
-// TODO (not drafted yet, 0x61C bytes at 0x802A5C5C): not analysed
+extern "C" void fn_8008E824(int a, int b);
+extern "C" int fn_802A73D4(HostObj* a, float dt);
+
+// Per-frame update of the player state: held-slot reactions first, then dashing and movement.
+extern "C" void fn_802A5C5C(HostObj* o, float dt) {
+    int first;
+    int second;
+
+    QueryNameOut(&first, o->handle38, 0x2da8293c);
+    QueryNameOut(&second, o->handle38, 0xdff3097a);
+
+    o->i638 = 1;
+    o->flags7B4 &= 0xFFFFFFFE;
+    fn_800769A0(o, dt);
+    PlayerSelectCollisionUpdate(o, dt);
+    o->i7D0 = 1;
+
+    float side = __fabsf(o->f394);
+    float forward = __fabsf(o->f38C);
+    float push = forward > side ? forward : side;
+    if (0.0f != push) {
+        fn_8008E824(o->i7C, 0);
+    }
+    if (0.0f == o->f7D8) {
+        PlayerSetHeldSlotMode(o, 0);
+        return;
+    }
+    if (o->i678 & 0x80) {
+        o->i678 &= ~0x80;
+        PlayerSetActionMode(o, 3);
+        return;
+    }
+    PlayerSetValue4(o->sub7A4, 3);
+    if (!HostReactMain(o) && !HostReactAlt(o) && !DashUpdate((Actor*)o)) {
+        fn_802A73D4(o, dt);
+    }
+}
 // twin of u_80235388 fn_80236180
 extern "C" void fn_802A6278(HostObj* p) {
     int index;
