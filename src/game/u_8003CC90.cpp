@@ -1279,7 +1279,27 @@ u32 ModelMeshWord(u32 id, int mesh) {
     return e->meshes[mesh].word20;
 }
 
-// TODO (not drafted yet, 0x25C bytes at 0x8004065C)
+void GunStateFinish8017BC5C(void* p);
+void ShadowResetAll();
+void VFree(void* p);
+extern void* lbl_804D434C;
+
+// Releases every model: ends the stream slots, runs the release pass and drops the shadows.
+extern "C" void fn_8004065C(void) {
+    int i;
+
+    lbl_804D4358 = 1;
+    for (i = 0; i < lbl_804D4350; i++) {
+        GunStateFinish8017BC5C(&lbl_804D4340[i].state);
+    }
+    fn_8003CF98();
+    ShadowResetAll();
+    if (lbl_804D434C != 0) {
+        VFree(lbl_804D434C);
+        lbl_804D434C = 0;
+    }
+}
+
 // Clears the per-frame model statistics counters.
 void ModelStatsReset() {
     lbl_804D4380 = 0;
