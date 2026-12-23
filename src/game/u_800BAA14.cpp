@@ -2965,17 +2965,31 @@ static inline void NavLinkSide(Actor* actor, RouteLink* link, Vec3* out) {
     if (actor != 0 && link != 0 && out != 0) {
         RouteInfo* route = gRouteList[link->route];
         int edge = link->edge;
-        Vec3* n = &route->legs[link->leg].normals[edge];
+        Vec3* normal = &route->legs[link->leg].normals[edge];
         Vec3* v0 = &route->verts[route->legs[link->leg].verts[edge]];
         Vec3* v1 = &route->verts[route->legs[link->leg].verts[(edge + 1) % route->legs[link->leg].count]];
         float scale;
-        out->x = (v0->x + v1->x) * 0.5f;
-        out->y = (v0->y + v1->y) * 0.5f;
-        out->z = (v0->z + v1->z) * 0.5f;
+        Vec3 n;
+        n.x = normal->x;
+        n.y = normal->y;
+        n.z = normal->z;
+        Vec3 sum;
+        sum.x = v0->x;
+        sum.y = v0->y;
+        sum.z = v0->z;
+        sum.x += v1->x;
+        sum.y += v1->y;
+        sum.z += v1->z;
+        out->x = 0.5f * sum.x;
+        out->y = 0.5f * sum.y;
+        out->z = 0.5f * sum.z;
         scale = -(1.5f * NavLarger(actor->unk59c, actor->radius));
-        out->x += n->x * scale;
-        out->y += n->y * scale;
-        out->z += n->z * scale;
+        n.x *= scale;
+        n.y *= scale;
+        n.z *= scale;
+        out->x += n.x;
+        out->y += n.y;
+        out->z += n.z;
     }
 }
 
@@ -2986,18 +3000,25 @@ static inline void NavLinkMiddle(Actor* actor, RouteLink* link, Vec3* out) {
         int edge = link->edge;
         Vec3* v0 = &route->verts[route->legs[link->leg].verts[edge]];
         Vec3* v1 = &route->verts[route->legs[link->leg].verts[(edge + 1) % route->legs[link->leg].count]];
-        out->x = (v0->x + v1->x) * 0.5f;
-        out->y = (v0->y + v1->y) * 0.5f;
-        out->z = (v0->z + v1->z) * 0.5f;
+        Vec3 sum;
+        sum.x = v0->x;
+        sum.y = v0->y;
+        sum.z = v0->z;
+        sum.x += v1->x;
+        sum.y += v1->y;
+        sum.z += v1->z;
+        out->x = 0.5f * sum.x;
+        out->y = 0.5f * sum.y;
+        out->z = 0.5f * sum.z;
     }
 }
 
 // NavRouteLinkCost: cost callback of the route graph search: the distance from where the route is entered to the
 // middle of the next edge, up to six times as much the fuller the route is; a full route is refused.
 extern "C" float fn_800C3AD0(int from, int to, int arg, void* ctx, SearchState* state) {
-    Vec3 start;
-    Vec3 end;
     Vec3 d;
+    Vec3 end;
+    Vec3 start;
     float used;
     Actor* actor = (Actor*)ctx;
     if (state == 0 || state->link == 0) {
@@ -3016,7 +3037,8 @@ extern "C" float fn_800C3AD0(int from, int to, int arg, void* ctx, SearchState* 
     d.x = end.x - start.x;
     d.y = end.y - start.y;
     d.z = end.z - start.z;
-    return fn_800E1020(&d) * (5.0f * used + 1.0f);
+    float length = fn_800E1020(&d);
+    return length * (5.0f * used + 1.0f);
 }
 
 static inline bool NavDataHas(int left, int bytes) {
