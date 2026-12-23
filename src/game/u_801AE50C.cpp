@@ -22,13 +22,14 @@ inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned c
 extern "C" int SendMsg(int to, int msg, void* data);                 // 0x800265D4
 extern "C" void fn_800872BC(int flags, const char* fmt, ...);        // debug log
 
-inline void QueryGet(int* out, int target, u32 hash) {
+inline int QueryGet(int* out, int target, u32 hash) {
     QueryMsg m;
     m.hash = hash;
     *(int*)&m.result = 0;
     m.unk8 = 0;
-    SendMsg(target, 0x41E, &m);
+    int ret = SendMsg(target, 0x41E, &m);
     *out = *(int*)&m.result;
+    return ret;
 }
 
 // Animation set of a character type (three words used here).
@@ -1243,7 +1244,113 @@ extern "C" int fn_801B1594(EnemyObj* o, EnemyData* d) {
     }
 }
 
-// TODO (not drafted yet, 0x64C bytes at 0x801B18CC): game logic
+void* OwnerGetInfo(u32 handle);                  // 0x8002394C
+extern "C" int fn_800BC01C(EnemyObj* o, Vec3* target);
+
+// Reply to message 0x401 as used by the rival search below.
+struct EnemyRivalReply {
+    u8 pad00[0x10];
+    float f10;       // 0x10
+    u8 pad14[0x20 - 0x14];
+};
+
+// A living player of another team, starting at a random one. Inlined twice in fn_801B18CC (two identical
+// blocks with their own stack buffers).
+static inline int EnemyRandomRival(EnemyObj* o) {
+    int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+    int n = fn_800FD3EC();
+    int found = -1;
+    if (n < 0) {
+        return found;
+    }
+    int count = n + rand() % n;
+    for (int i = 0; i < count; i++) {
+        int player = i % n;
+        int handle = fn_800FD6EC(player);
+        if (team != PlayerTeam(player) && handle != -1) {
+            int reply;
+            if (QueryGet(&reply, handle, 0xE321FA) != 0 && reply != -1) {
+                EnemyObj* msg[8];
+                SendMsg(handle, 0x400, msg);
+                EnemyRivalReply info;
+                SendMsg(handle, 0x401, &info);
+                Msg40A ask;
+                ask.actor = (Actor*)msg[0];
+                ask.unk04 = o->handle;
+                ask.anim = 0x3CA34BD6;
+                if (SendMsg(handle, 0x40A, &ask) != 0 && info.f10 > 0.0f) {
+                    found = handle;
+                }
+            }
+        }
+    }
+    return found;
+}
+
+// The same with the lowest OwnerValue instead; also inlined twice.
+static inline int EnemyNearestRival(EnemyObj* o) {
+    float best = 3.4028235e38f;
+    int found = -1;
+    int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+    for (int i = 0; i < fn_800FD3EC(); i++) {
+        int handle = fn_800FD6EC(i);
+        if (team != PlayerTeam(i) && handle != -1) {
+            int reply;
+            if (QueryGet(&reply, handle, 0xE321FA) != 0 && reply != -1) {
+                EnemyObj* msg[8];
+                SendMsg(handle, 0x400, msg);
+                EnemyRivalReply info;
+                SendMsg(handle, 0x401, &info);
+                Msg40A ask;
+                ask.actor = (Actor*)msg[0];
+                ask.unk04 = o->handle;
+                ask.anim = 0x3CA34BD6;
+                if (SendMsg(handle, 0x40A, &ask) != 0 && info.f10 > 0.0f) {
+                    float value = OwnerValue((Owner*)o, msg[0]);
+                    if (value < best) {
+                        best = value;
+                        found = handle;
+                    }
+                }
+            }
+        }
+    }
+    return found;
+}
+
+// Picks a rival to go for, by difficulty (+0x5D0) and by +0x5B8; gives up (-1) when fn_800BC01C refuses
+// its position.
+extern "C" int fn_801B18CC(EnemyObj* o, EnemyData* d) {
+    int found;
+    switch (o->i5D0) {
+    case 0:
+        found = EnemyRandomRival(o);
+        break;
+    case 1:
+    default:
+        if (o->f5B8 < 0.3f) {
+            found = EnemyRandomRival(o);
+        } else {
+            found = EnemyNearestRival(o);
+        }
+        break;
+    case 2:
+    case 3:
+        found = EnemyNearestRival(o);
+        break;
+    }
+    if (found != -1) {
+        EnemyObj* info = (EnemyObj*)OwnerGetInfo(found);
+        Vec3 pos;
+        pos.x = (float)info->pos.x;
+        pos.y = (float)info->pos.y;
+        pos.z = (float)info->pos.z;
+        if (fn_800BC01C(o, &pos) == 0) {
+            found = -1;
+        }
+    }
+    return found;
+}
 
 // The nearest goal (by OwnerValue, at least 3000 off) lying away from the current follow target; a random
 // one when there is none.
