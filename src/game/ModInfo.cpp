@@ -21,7 +21,8 @@ typedef float f32;
 // Model database (lbl_804D4300) and its 0x48-byte node records; layouts are partial.
 struct ModelNode {
     /*0x00*/ u8 unk00[0x18 - 0x00];
-    /*0x18*/ u8 field18[0x34 - 0x18];
+    /*0x18*/ u8 field18[0x32 - 0x18];
+    /*0x32*/ u16 field32;
     /*0x34*/ u16 field34;
     /*0x36*/ u16 field36;
     /*0x38*/ u8 unk38[0x3E - 0x38];
@@ -40,6 +41,12 @@ struct ModelBone {
     /*0x08*/ int flags;
 };
 
+// 4-byte entry of the texture tree (array2C); layout partial.
+struct ModelTexNode {
+    /*0x00*/ s16 unk00;
+    /*0x02*/ s16 parent;
+};
+
 struct ModelDb {
     /*0x00*/ u8 unk00[0x04 - 0x00];
     /*0x04*/ int count;
@@ -49,7 +56,7 @@ struct ModelDb {
     /*0x18*/ int field18;
     /*0x1C*/ u8 unk1C[0x28 - 0x1C];
     /*0x28*/ ModelNode* nodes;
-    /*0x2C*/ u8 unk2C[0x30 - 0x2C];
+    /*0x2C*/ ModelTexNode* array2C;
     /*0x30*/ ModelBone* array30;
     /*0x34*/ Vec3* positions;
     /*0x38*/ u8 unk38[0x44 - 0x38];
@@ -116,6 +123,9 @@ void* VAlloc(int size);
 void BitClear(u32* bits, int bit);
 void BitsetClear(void* bits, int count);
 int ModelCollectTextures(u32 model, int node, u32* out, int max);
+u32 ModelMeshWord(u32 model, int mesh);
+int BitsetFirstClear(u32* bits, int words, int count);
+void BitsetSetAll(void* bits, int count);
 extern "C" int fn_80037C20(int model);
 
 // A double whose words are set separately: the id maps are filled eight bytes at a time.
@@ -388,6 +398,32 @@ static inline void ModelSlotSetNode(ModelSlot* s, int node, int value) {
     }
 }
 
+// Sets or clears every node that uses a texture; textures with bit 0x400 are always cleared. Inlined into
+// ModelNodeSetup (three times) and fn_800391DC.
+static inline void ModelSlotSetTexture(ModelSlot* s, int texture, int value) {
+    u32 list[0x20];
+    int count;
+    int i;
+
+    if (ModelMeshWord(s->model, texture) & 0x400) {
+        value = 0;
+    }
+    count = ModelCollectTextures(s->model, texture, list, 0x20);
+    for (i = 0; i < count; i++) {
+        ModelSlotSetNode(s, list[i], value);
+    }
+}
+
+// Records a texture's own bit and applies it to the nodes. Inlined three times into ModelNodeSetup.
+static inline void ModelSlotShowTexture(ModelSlot* s, int texture, int value) {
+    if (value) {
+        s->bitsB[texture / 32] |= 1 << (texture & 31);
+    } else {
+        BitClear(s->bitsB, texture);
+    }
+    ModelSlotSetTexture(s, texture, value);
+}
+
 // 0x80038474: set a node's flag, optionally with all the nodes below it
 extern "C" void fn_80038474(u32 handle, int id, int value, int children) {
     int slot = handle >> 16;
@@ -435,11 +471,88 @@ extern "C" int fn_800388A4(u32 handle, int texture) {
     return 1;
 }
 
+// 0x80038AE8: show or hide a texture of a draw slot, optionally with all the textures below it
+void ModelNodeSetup(int handle, int texture, int value, int children) {
+    int slot = (u32)handle >> 16;
+    if (slot > 0 && slot < 0x300 && texture >= 0 && texture < lbl_804D4300->field0C) {
+        ModelSlot* s = &lbl_803E4998[slot];
+        ModelMapTextures((u16)s->model);
+        int e = gModInfoBits0[texture];
+        if (e != 0xFF) {
+            if (!children) {
+                ModelSlotShowTexture(s, e, value);
+            } else {
+                ModelNode* n = &lbl_804D4300->nodes[s->model];
+                ModelTexNode* tex = &lbl_804D4300->array2C[n->field32];
+                int count = n->field34;
+                u32 done[8];
+                int i;
+
+                BitsetClear(done, 0xFE);
+                done[e / 32] |= 1 << (e & 31);
+                ModelSlotShowTexture(s, e, value);
+                tex += e;
+                for (i = e; i < count; i++, tex++) {
+                    int parent = tex->parent;
+                    if (parent >= 0 && (done[parent / 32] & (1 << (parent & 31)))) {
+                        done[i / 32] |= 1 << (i & 31);
+                        ModelSlotShowTexture(s, i, value);
+                    }
+                }
+            }
+        }
+    }
+}
+
 // 0x800390D8 (called from other units under this placeholder name)
 extern "C" int fn_800390D8(int handle, int index) {
     if (index < 0)
         return -1;
     return (handle & 0xFFFF0000) | (index & 0xFFFF);
+}
+
+// 0x800391DC: give a model its own draw slot; returns the handle with the slot in the upper half
+extern "C" int fn_800391DC(int model) {
+    if (model < 0 || model > lbl_804D4300->count) {
+        return -1;
+    }
+    if ((u32)model >> 16) {
+        return model;
+    }
+    int slot = BitsetFirstClear(lbl_803F9998, 0x19, 0x300);
+    if (slot == -1) {
+        return model;
+    }
+    ModelSlot* s = &lbl_803E4998[slot];
+    s->model = model;
+    s->field04 = 0;
+    s->color[0] = s->color[1] = s->color[2] = s->color[3] = 0xFF;
+    lbl_803F9998[slot / 32] |= 1 << (slot & 31);
+    BitsetClear(s->bitsA, 0xFE);
+    BitsetSetAll(s->bitsB, 0xFE);
+    BitsetClear(s->bitsC, 0xFE);
+    s->data = 0;
+    ModelNode* n = &lbl_804D4300->nodes[s->model];
+    int i;
+    for (i = 0; i < n->boneCount; i++) {
+        ModelSlotSetNode(s, i, 1);
+    }
+    for (i = 0; i < n->field34; i++) {
+        ModelSlotSetTexture(s, i, 1);
+    }
+    return (model & 0xFFFF) | (slot << 16);
+}
+
+// 0x80039478: the node id map of a model
+extern "C" u8* fn_80039478(int model) {
+    ModelMapNodes((u16)model);
+    return gModInfoBits1;
+}
+
+// 0x80039638: the texture id map of a model
+extern "C" u8* fn_80039638(int model) {
+    ModelMapTextures((u16)model);
+    return gModInfoBits0;
 }
 
 // 0x800397F8: asset of a name in group 0xF1754BF2
@@ -486,16 +599,8 @@ extern "C" ModelNode* fn_8003A1C0(u32 model) {
 
 // ---- Functions not drafted yet ----
 // TODO (not drafted yet, 0x5C bytes at 0x8003819C)
-// TODO (not drafted yet, 0x5F0 bytes at 0x80038AE8): set up a model's node
-int ModelNodeSetup(int a, int b, int c, int d);
 // TODO (not drafted yet, 0xE8 bytes at 0x800390F4)
 extern "C" void fn_800390F4();
-// TODO (not drafted yet, 0x29C bytes at 0x800391DC)
-extern "C" void fn_800391DC();
-// TODO (not drafted yet, 0x1C0 bytes at 0x80039478)
-extern "C" void fn_80039478();
-// TODO (not drafted yet, 0x1C0 bytes at 0x80039638)
-extern "C" void fn_80039638();
 // TODO (not drafted yet, 0xB0 bytes at 0x800397F8)
 // TODO (not drafted yet, 0xB0 bytes at 0x800398A8)
 // TODO (not drafted yet, 0x7F4 bytes at 0x80039958)
