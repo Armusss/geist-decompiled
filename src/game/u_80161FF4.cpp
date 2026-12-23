@@ -80,7 +80,13 @@ struct TargetReply {
 
 // HUD owner block (only the fields used here).
 struct Hud {
-    u8 pad0000[0x1500];       // 0x0000
+    u8 pad0000[0x38];         // 0x0000
+    int id;                   // 0x0038 (actor handle)
+    u8 pad003C[0x33C - 0x3C];  // 0x003C
+    int unk33C;               // 0x033C
+    u8 pad0340[0x7A4 - 0x340];  // 0x0340
+    int unk7A4;               // 0x07A4
+    u8 pad07A8[0x1500 - 0x7A8];  // 0x07A8
     float unk1500;            // 0x1500
     u8 pad1504[0x1508 - 0x1504];  // 0x1504
     int unk1508;              // 0x1508
@@ -103,9 +109,16 @@ struct Hud {
     float unk2734;            // 0x2734
 };
 
+// A value the HUD eases towards its target.
+struct HudEase {
+    float target;             // 0x00
+    float value;              // 0x04
+};
+
 // HUD element (only the fields used here).
 struct HudElem {
-    u8 pad00[0x10];           // 0x00
+    int ready[2];             // 0x00 (read by HudBlockReady)
+    u8 pad08[0x10 - 0x08];    // 0x08
     float unk10;              // 0x10
     float unk14[4];           // 0x14
     float unk24;              // 0x24
@@ -114,14 +127,31 @@ struct HudElem {
     float unk30;              // 0x30
     float unk34;              // 0x34
     float unk38;              // 0x38
-    u8 pad3C[0x50 - 0x3C];    // 0x3C
+    int unk3C;                // 0x3C
+    float unk40;              // 0x40
+    u8 pad44[0x48 - 0x44];    // 0x44
+    float unk48;              // 0x48
+    u8 pad4C[0x50 - 0x4C];    // 0x4C
     float unk50;              // 0x50
-    u8 pad54[0x58 - 0x54];    // 0x54
+    float unk54;              // 0x54
     float unk58;              // 0x58
     float unk5C;              // 0x5C
-    u8 pad60[0x84 - 0x60];    // 0x60
+    u8 pad60[0x80 - 0x60];    // 0x60
+    int unk80;                // 0x80
     int unk84;                // 0x84
-};
+    u8 pad88[0xA8 - 0x88];    // 0x88
+    int unkA8;                // 0xA8
+    u8 padAC[0xB0 - 0xAC];    // 0xAC
+    float unkB0;              // 0xB0
+    float unkB4;              // 0xB4 (angle, degrees)
+    HudEase unkB8;            // 0xB8
+    HudEase unkC0;            // 0xC0
+    HudEase unkC8;            // 0xC8
+    HudEase unkD0;            // 0xD0
+    float unkD8;              // 0xD8 (countdown of the fade state)
+    float unkDC;              // 0xDC
+    int unkE0;                // 0xE0 (fade state 0..3)
+};                            // size 0xE4
 
 int HasCondition(void* cond, int bit);                          // 0x800A7AC4
 Actor* FollowGetTargetObj(void* cond);                          // 0x800A7A18
@@ -891,6 +921,139 @@ extern "C" void fn_80163FB0(Hud* hud) {
 }
 //@@end
 
+extern "C" void fn_801113DC(Hud* hud, float dt);
+extern "C" void fn_80167D04(Hud* hud, HudElem* e, float dt);
+extern "C" void fn_80168488(Hud* hud, HudElem* e, float dt);
+extern "C" int fn_802A1D04();
+extern "C" void fn_8013FCEC(void* player);
+extern "C" int fn_801E47D8();
+extern "C" float fn_800A1394(float degrees);
+extern "C" void fn_800913EC(int anim, float time, Vec3* out);
+int HandleToPlayer(int handle);
+int PlayerGunVecNonZero(void* owner);
+
+static inline float MaxF(float a, float b) {
+    return a > b ? a : b;
+}
+
+static inline float MinF(float a, float b) {
+    return a < b ? a : b;
+}
+
+// Moves the eased value towards its target at 0.003 per millisecond. Inline in retail: fn_80164CB8 has this block
+// four times, and reloads the target after storing the value.
+static inline void HudApproach(HudEase* ease, float dt) {
+    if (ease->target < ease->value) {
+        ease->value -= 0.003f * dt;
+        ease->value = MaxF(ease->value, ease->target);
+    } else if (ease->target > ease->value) {
+        ease->value += 0.003f * dt;
+        ease->value = MinF(ease->value, ease->target);
+    }
+}
+
+// Per-frame update of the HUD element: timers, the pulse, the eased values and the fade state.
+extern "C" void fn_80164CB8(Hud* hud, HudElem* e, float dt) {
+    if (hud != 0 && e != 0) {
+        if (HudBlockReady(hud, e->ready)) {
+            fn_801113DC(hud, dt);
+            fn_80168488(hud, e, dt);
+            for (int i = 0; i < 4; i++) {
+                if (e->unk14[i] > 0.0f) {
+                    e->unk14[i] -= dt;
+                    if (e->unk14[i] < 0.0f) {
+                        e->unk14[i] = 0.0f;
+                    }
+                }
+            }
+            fn_80167D04(hud, e, dt);
+            switch (fn_802A1D04()) {
+            case 1:
+            case 2:
+            case 3:
+                if (hud->unk33C != 0) {
+                    e->unk50 = 1500.0f;
+                }
+                if (e->unk50 > 0.0f) {
+                    e->unk50 -= dt;
+                    if (e->unk50 <= 0.0f) {
+                        e->unk50 = 0.0f;
+                        fn_8013FCEC((void*)HandleToPlayer(hud->id));
+                    }
+                }
+                break;
+            }
+            if (e->unk30 > 0.0f && !(__fabsf(dt) < 1.1920929e-7f)) {
+                e->unk30 -= e->unk34 * (dt / e->unk38);
+                if (e->unk30 < 0.0f) {
+                    e->unk30 = 0.0f;
+                }
+            }
+        }
+        if (hud->unk7A4 == 0xC) {
+            e->unk3C = 0;
+            e->unk40 = e->unk48 = 0.0f;
+        }
+        if (e->unkB0) {
+            e->unkB4 += 0.5f * dt;
+            if (e->unkB4 > 360.0f) {
+                e->unkB4 -= 360.0f;
+            }
+            e->unkB8.value = 0.5f * fn_800A1394(e->unkB4) + 0.5f;
+        } else {
+            HudApproach(&e->unkB8, dt);
+        }
+        HudApproach(&e->unkC0, dt);
+        HudApproach(&e->unkC8, dt);
+        HudApproach(&e->unkD0, dt);
+        switch (e->unkE0) {
+        case 2:
+            if (fn_801E47D8()) {
+                e->unkD8 = 3000.0f;
+                e->unkE0 = 3;
+            } else if (PlayerGunVecNonZero(hud)) {
+                e->unkD8 -= dt;
+                if (e->unkD8 <= 0.0f) {
+                    e->unkD8 = 3000.0f;
+                    e->unkE0 = 3;
+                }
+            } else {
+                e->unkD8 = 3000.0f;
+            }
+            break;
+        case 3:
+            e->unkDC -= 0.003f * dt;
+            if (e->unkDC <= 0.0f) {
+                e->unkDC = 0.0f;
+                e->unkE0 = 0;
+            }
+            break;
+        case 0:
+            if (!PlayerGunVecNonZero(hud) && !fn_801E47D8()) {
+                e->unkD8 -= dt;
+                if (e->unkD8 <= 0.0f) {
+                    e->unkD8 = 3000.0f;
+                    e->unkE0 = 1;
+                }
+            } else {
+                e->unkD8 = 3000.0f;
+            }
+            break;
+        case 1:
+            e->unkDC += 0.003f * dt;
+            if (e->unkDC >= 1.0f) {
+                e->unkDC = 1.0f;
+                e->unkE0 = 2;
+            }
+            break;
+        }
+        if (lbl_8046DFA8[1].anim != -1) {
+            Vec3 out;
+            fn_800913EC(lbl_8046DFA8[1].anim, dt, &out);
+        }
+    }
+}
+
 // Clears the HUD flag at +0x15B4 (called from another unit).
 extern "C" void fn_80165D9C(Hud* hud);
 void fn_80165D9C(Hud* hud) {
@@ -935,8 +1098,6 @@ extern "C" void fn_801633FC(u32 id, float* color, int arg);
 extern "C" void fn_8016400C();
 // TODO (not drafted yet, 0xB80 bytes at 0x80164138): HUD update
 extern "C" void fn_80164138();
-// TODO (not drafted yet, 0x584 bytes at 0x80164CB8)
-extern "C" void fn_80164CB8();
 // TODO (not drafted yet, 0x4A8 bytes at 0x8016523C)
 extern "C" void fn_8016523C();
 // TODO (not drafted yet, 0x6B8 bytes at 0x801656E4)
@@ -951,12 +1112,8 @@ extern "C" void fn_80166EE0();
 extern "C" void fn_80167278();
 // TODO (not drafted yet, 0x550 bytes at 0x801677B4)
 extern "C" void fn_801677B4();
-// TODO (not drafted yet, 0x198 bytes at 0x80167D04): host_action message
-extern "C" void fn_80167D04();
 // TODO (not drafted yet, 0x5EC bytes at 0x80167E9C)
 extern "C" void fn_80167E9C();
-// TODO (not drafted yet, 0x4DC bytes at 0x80168488)
-extern "C" void fn_80168488();
 // TODO (not drafted yet, 0x1E8 bytes at 0x80168988)
 extern "C" void fn_80168988();
 // TODO (not drafted yet, 0x1438 bytes at 0x80168BB8)
