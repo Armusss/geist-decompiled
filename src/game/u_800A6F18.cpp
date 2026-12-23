@@ -2105,20 +2105,33 @@ extern "C" int fn_800AD314(int object, int* data) { return 0; }
 
 // The character object these handlers work on (game/owner.h describes the same object as Owner; this unit
 // already has another `Owner` type, so it is the unit's `Actor` here). Only the fields used below are named.
+struct ActorSlot {
+    int flags;                // bit 0: draw the slot's position
+    char pad4[0x24];
+};
+
 struct Actor {
-    char pad0[0x38];          // 0x000
+    char pad0[0x24];          // 0x000
+    IVec3 pos;                // 0x024
+    char pad30[8];            // 0x030
     int id;                   // 0x038
-    char pad3C[0x88];         // 0x03C
+    int box3C;                // 0x03C
+    int box40;                // 0x040
+    char pad44[0x40];         // 0x044
+    Vec3 fpos;                // 0x084
+    char pad90[0x34];         // 0x090
     void* info;               // 0x0C4: OwnerInfo
     char padC8[4];            // 0x0C8
     int model;                // 0x0CC
-    char padD0[4];            // 0x0D0
+    int boneCount;            // 0x0D0
     int unkD4;                // 0x0D4
     char padD8[0x18];         // 0x0D8
     int nodeF0;               // 0x0F0
     char padF4[0x34];         // 0x0F4
     unsigned long type;       // 0x128
-    char pad12C[0x144];       // 0x12C
+    char pad12C[0x18];        // 0x12C
+    ActorSlot slots[4];       // 0x144
+    char pad1E4[0x8C];        // 0x1E4
     char conditions[0x18];    // 0x270
     char pad288[0x368];       // 0x288
     void* trail;              // 0x5F0: ExtraHolder
@@ -2142,9 +2155,12 @@ struct OwnerInfo {
     unsigned long bank;          // 0x14
     unsigned long animAlt;       // 0x18
     unsigned long anim;          // 0x1C
-    char pad20[0x1C];            // 0x20
+    char pad20[0x18];            // 0x20
+    float fov;                   // 0x38: half angle of the view cone, degrees
     OwnerPartModel parts[11];    // 0x3C
-    char padC0[0x64];            // 0xC0
+    char padC0[0x20];            // 0xC0
+    float radius;                // 0xE0
+    char padE4[0x40];            // 0xE4
     int extraModel;              // 0x124
 };
 
@@ -2366,11 +2382,185 @@ extern "C" int fn_800AEB68(Actor* owner, OwnerHitMsg* msg) {
     return 0;
 }
 
-// TODO fn_800AEEDC (0x2BC bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800AEEDC(void);
+extern "C" void fn_800AF198(Actor* owner);
+void fn_8016D864(void* out, int src);
+extern "C" int fn_800AFD48(Actor* actor, int* out, int arg);
+extern "C" int fn_800BA84C(int type);
+extern "C" void fn_800BB8B8(void* obj, Vec3* out);
+int FollowGetTargetPos(void* range, Vec3* out);
+int ActorAimPoint(Actor* actor, float* out);
+void DebugDrawModelBones(int model, int count, unsigned char* place, int bone);
+void DebugDrawAxes(Vec3* pos, void* mtx, float size);
+void DebugDrawBoneBox(Vec3* box, void* mtx, int r, int g, int b);
+void DebugDrawSphere(int r, int g, int b, int a, float x, float y, float z, float radius);
 
-// TODO fn_800AF198 (0x438 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800AF198(void);
+// Debug drawing for one character, each part switched on by its own debug flag.
+extern "C" int fn_800AEEDC(Actor* actor) {
+    int model = fn_800AFD48(actor, 0, 0);
+    unsigned char* place = (unsigned char*)fn_8003A1F0(model, (char*)actor->nodeF0, ModelAnimate(model, 0, 0));
+    int bone = fn_800BA84C(0);
+
+    if (fn_800BA7FC(0x1a) != 0) {
+        DebugDrawModelBones(actor->model, actor->boneCount, place, fn_800BA84C(0));
+    }
+    if (fn_800BA7FC(0x1b) != 0) {
+        for (int i = 0; i < actor->boneCount; i++, place += 0x30) {
+            if (bone == -1 || bone == i) {
+                DebugDrawAxes((Vec3*)(place + 0x24), place, 256.0f);
+            }
+        }
+    }
+    if (fn_800BA7FC(0x18) != 0) {
+        Vec3 box[2];
+        Mtx34 mtx;
+
+        fn_8016D864(box, actor->box40);
+        ActorGetMatrix(&mtx, actor);
+        DebugDrawBoneBox(box, &mtx, 0xff, 0, 0);
+    }
+    if (fn_800BA7FC(0x19) != 0) {
+        Vec3 box[2];
+        Mtx34 mtx;
+
+        fn_8016D864(box, actor->box3C);
+        ActorGetMatrix(&mtx, actor);
+        DebugDrawBoneBox(box, &mtx, 0, 0xff, 0);
+    }
+    if (fn_800BA7FC(0x1c) != 0) {
+        DebugDrawSphere(0xff, 0, 0, 40, actor->pos.x, actor->pos.y, actor->pos.z, ((OwnerInfo*)actor->info)->radius);
+    }
+    if (fn_800BA7FC(0x32) != 0) {
+        fn_800AF198(actor);
+    }
+    if (fn_800BA7FC(0x1d) != 0) {
+        Vec3 target;
+
+        if (FollowGetTargetPos(actor->conditions, &target) != 0) {
+            fn_800090BC(&actor->fpos, &target, 0, 0, 0xff);
+        }
+    }
+    if (fn_800BA7FC(0x1e) != 0) {
+        Vec3 aim;
+
+        if (ActorAimPoint(actor, &aim.x) != 0) {
+            fn_800090BC(&actor->fpos, &aim, 0xff, 0, 0);
+        }
+    }
+    if (fn_800BA7FC(0x1f) != 0) {
+        Vec3 eye;
+
+        fn_800BB8B8(actor, &eye);
+        fn_800090BC(&actor->fpos, &eye, 0xff, 0xff, 0);
+    }
+    return 1;
+}
+
+// An owner query whose answer is a float.
+struct OwnerFloatQuery {
+    int unk00;     // 0x00
+    int hash;      // 0x04
+    int unk08;     // 0x08
+    float result;  // 0x0C
+};
+
+void ActorAim(int* out, Actor* actor, int mode);
+int ModelFindBone(int model, int bone);
+int fn_8003A3F0(int model, char* name, int anim);
+void VecToAngles(IVec3* out, const IVec3* in);
+void RotateVec(IVec3* out, IVec3* angles);
+void OwnerSlotGetPosition(int owner, int slot, float* out);
+extern "C" void fn_800E0E9C(IVec3* out, IVec3* in, int length);
+extern "C" int fn_800B26B8(Actor* actor);
+
+// Debug drawing of a character's view cone and slot positions.
+extern "C" void fn_800AF198(Actor* actor) {
+    char* place = (char*)fn_8003A3F0(actor->model, (char*)actor->nodeF0, ModelAnimate(actor->model, 0, 0));
+    int eyeBone;
+    int ok;
+    IVec3 aim;
+    IVec3 center;
+    IVec3 angles;
+    IVec3 ring[8];
+    int i;
+
+    {
+        String name;
+        OwnerQuery query;
+
+        query.hash = 0x832df50a;
+        query.unk08 = 0;
+        query.result = 0;
+        ok = SendMsg(actor->id, 0x41e, &query);
+        (void)name;
+        eyeBone = query.result;
+    }
+    if (ok != 0 && eyeBone != -1) {
+        char* bone = place + ModelFindBone(actor->model, eyeBone) * 0x30;
+
+        center = *(IVec3*)(bone + 0x24);
+        ActorAim(&aim.x, (Actor*)bone, 1);
+    } else {
+        center = actor->pos;
+        ActorAim(&aim.x, actor, 1);
+    }
+
+    {
+        String name;
+        OwnerFloatQuery query;
+
+        query.hash = 0x52ab9e79;
+        query.unk08 = 1;
+        query.result = 0.0f;
+        ok = SendMsg(actor->id, 0x41e, &query);
+        (void)name;
+        if (ok != 0) {
+            center.z = query.result;
+        }
+    }
+
+    aim.z = -200;
+    VecToAngles(&angles, &aim);
+    angles.z -= (int)(11.377778f * ((OwnerInfo*)actor->info)->fov);
+
+    int length = MemFlagIsSet(actor->conditions, 0x1b) != 0 ? 0xdac : 0x55730;
+
+    for (i = 0; i < 8; i++) {
+        RotateVec(&ring[i], &angles);
+        fn_800E0E9C(&ring[i], &ring[i], length);
+        ring[i].x += center.x;
+        ring[i].y += center.y;
+        ring[i].z += center.z;
+        angles.z += (int)(11.377778f * (2.0f * ((OwnerInfo*)actor->info)->fov * 0.125f));
+    }
+    fn_80009170(&center, &ring[0], 0xff, 0xff, 0);
+    fn_80009170(&center, &ring[7], 0xff, 0xff, 0);
+    for (i = 0; i < 7; i++) {
+        fn_80009170(&ring[i], &ring[i + 1], 0xff, 0xff, 0);
+    }
+    for (i = 0; i < 4; i++) {
+        if (actor->slots[i].flags & 1) {
+            float p[3];
+            IVec3 at;
+
+            OwnerSlotGetPosition((int)actor, i, p);
+            at.x = p[0];
+            at.y = p[1];
+            at.z = p[2];
+            fn_80009170(&center, &at, 0, 0, 0xff);
+        }
+    }
+    int slot = fn_800B26B8(actor);
+    if (slot != 4) {
+        float p[3];
+        IVec3 at;
+
+        OwnerSlotGetPosition((int)actor, slot, p);
+        at.x = p[0];
+        at.y = p[1];
+        at.z = p[2];
+        fn_80009170(&center, &at, 0xff, 0, 0);
+    }
+}
 
 // TODO fn_800AF5D0 (0x750 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
 extern "C" void fn_800AF5D0(void);
