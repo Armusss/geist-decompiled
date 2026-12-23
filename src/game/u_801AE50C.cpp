@@ -197,7 +197,9 @@ struct EnemyData {
     float f34;       // 0x34
     float f38;       // 0x38
     float f3C;       // 0x3C
-    u8 pad40[0x50 - 0x40];
+    float f40;       // 0x40: phase
+    float f44;       // 0x44: last value of the phase's sine
+    u8 pad48[0x50 - 0x48];
     float f50;       // 0x50
 };
 
@@ -229,7 +231,9 @@ struct EnemyFollow {
 
 // Behaviour object with a data block at 0x130 (descriptive guess).
 struct EnemyObj {
-    u8 pad00[0x38];
+    u8 pad00[0x24];
+    IVec3 pos;       // 0x24: fixed-point position
+    u8 pad30[0x38 - 0x30];
     int handle;      // 0x38
     u8 pad3C[0x84 - 0x3C];
     float x;         // 0x84
@@ -255,7 +259,9 @@ struct EnemyObj {
     int i5D0;        // 0x5D0
     u8 pad5D4[0x5EC - 0x5D4];
     void* link;      // 0x5EC
-    u8 pad5F0[0x91C - 0x5F0];
+    u8 pad5F0[0x894 - 0x5F0];
+    u8 sm894[0x88];  // 0x894
+
     float f91C;      // 0x91C
 };
 
@@ -622,8 +628,160 @@ int EnemyHitFilter(HitQuery* q, int* out) {
     return 2;
 }
 
-// TODO (not drafted yet, 0x520 bytes at 0x801AEEF0): game logic
-extern "C" void fn_801AEEF0();
+void PlacementToMatrix(Mtx34* m, PlaceF* place);
+void FollowSetTargetVec(void* follow, Vec3* vec);
+extern "C" int fn_80117FB4(void);
+extern "C" void fn_800E1098(Vec3* out, Vec3* in, float length);
+extern "C" int fn_8001F928(void* obj, int* box, u32 mask, void* callback, void* ctx);
+extern "C" void fn_8009F63C(Mtx34* out, Mtx34* in);
+extern "C" void fn_8009F44C(IVec3* out, void* m, IVec3* in);
+extern "C" int fn_80162940(void* sm, int id);
+extern "C" void fn_80162610(void* obj, void* sm, int id);
+extern float lbl_804D3180;
+extern float lbl_804D3184;
+extern float lbl_804D3188;
+extern float lbl_804D318C;
+extern float lbl_804D3190;
+extern float lbl_804D3194;
+
+// Data of message 0xC14.
+struct EnemyReleaseMsg {
+    int unk0;        // 0x00
+    int unk4;        // 0x04
+    int from;        // 0x08
+    u32 hash;        // 0x0C
+};
+
+// An inline: the sender handle is read before the target is tested.
+static inline void EnemySendRelease(int to, int from) {
+    if (to != -1) {
+        EnemyReleaseMsg release;
+        release.from = from;
+        release.hash = 0x771E036F;
+        release.unk4 = 0;
+        SendMsg(to, 0xC14, &release);
+    }
+}
+
+// Per-frame update while following a body: pulse, meter, move towards it and look for it along a ray.
+extern "C" int fn_801AEEF0(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    if (d->f10 == -1) {
+        return 1;
+    }
+    if (fn_80117FB4() == 0) {
+        return 1;
+    }
+    switch (d->f0) {
+    case 0x3147A953:
+        return 1;
+    case 0xACBEC0A8:
+        return 1;
+    case 0x3529A482:
+        break;
+    }
+    if (d->f8 == -1) {
+        return 1;
+    }
+    Vec3 pos;
+    fn_800BB8B8(o, &pos);
+    d->f40 += o->f138;
+    float wave = fn_80017084(d->f40 * lbl_804D3194);
+    float rise;
+    switch (o->i5D0) {
+    case 0:
+        rise = lbl_804D3180;
+        break;
+    case 1:
+        rise = lbl_804D3184;
+        break;
+    case 2:
+        rise = lbl_804D3188;
+        break;
+    case 3:
+        rise = lbl_804D318C;
+        break;
+    default:
+        rise = lbl_804D3184;
+        break;
+    }
+    if (d->f44 * wave < 0.0f) {
+        d->f3C += 0.001f * o->f138 * rise;
+    } else {
+        d->f3C -= 0.001f * o->f138 * lbl_804D3190;
+        d->f3C = d->f3C > 0.0f ? d->f3C : 0.0f;
+    }
+    d->f44 = wave;
+
+    if (d->f3C >= 1.0f) {
+        EnemySendRelease(d->f10, o->handle);
+    }
+    float absZ = __fabsf(pos.z);
+    float absX = __fabsf(pos.x);
+    float absY = __fabsf(pos.y);
+    if ((absZ > 1.1920929e-07f) + (absX > 1.1920929e-07f) + (absY > 1.1920929e-07f)) {
+        pos.x -= o->x;
+        pos.y -= o->y;
+        pos.z -= o->z;
+        pos.z = 0.0f;
+        fn_800E1098(&pos, &pos, 350.0f);
+        pos.z = -300.0f;
+        pos.x += o->x;
+        pos.y += o->y;
+        pos.z += o->z;
+        FollowSetTargetVec(&o->follow, &pos);
+        ConditionUpdateBit(&o->follow, 4, 1);
+    }
+
+    int best = 5000;
+    d->f14 = 0;
+    IVec3 reach;
+    reach.x = 0;
+    reach.y = 5000;
+    reach.z = 0;
+    Mtx34 m;
+    int box[6];
+    EnemyObj* msg[8];
+    SendMsg(d->f10, 0x400, msg);
+    int type = (u32)d->f10 >> 24;
+    if (type == 2) {
+        PlacementToMatrix(&m, (PlaceF*)((u8*)msg[0] + 0x1C0));
+        fn_8009F63C(&m, &m);
+        fn_8009F44C(&reach, &m, &reach);
+        box[3] = o->pos.x + reach.x;
+        box[4] = o->pos.y + reach.y;
+        box[5] = o->pos.z + reach.z;
+        box[0] = o->pos.x;
+        box[1] = o->pos.y;
+        box[2] = o->pos.z;
+        fn_8001F928(o, box, 0x20000000, (void*)EnemyHitFilter, &best);
+        if (best < Rand() % 1500 + 1500) {
+            d->f14 = 1;
+        }
+    } else if (type == 0x13) {
+        EnemyObj* other = msg[0];
+        fn_8009F44C(&reach, o, &reach);
+        box[3] = o->pos.x + reach.x;
+        box[4] = o->pos.y + reach.y;
+        box[5] = o->pos.z + reach.z;
+        box[0] = o->pos.x;
+        box[1] = o->pos.y;
+        box[2] = o->pos.z;
+        fn_8001F928(o, box, 0x20000000, (void*)EnemyHitFilter, &best);
+        if (best < Rand() % 1500 + 1500 && fn_80162940(o->sm894, 2) != 0) {
+            float theirs = (float)rand() / 32767.0f;
+            float ours = (float)rand() / 32767.0f;
+            if (o->f5B8 * ours > other->f5B8 * theirs) {
+                fn_80162610(o, o->sm894, 2);
+            }
+        }
+    }
+    return 0;
+}
 
 // TODO (not drafted yet, 0xC0 bytes at 0x801AF410): game logic
 extern "C" void fn_801AF410();
