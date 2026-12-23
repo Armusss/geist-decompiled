@@ -1195,7 +1195,14 @@ extern int lbl_804D4F14;
 extern int lbl_804D4F18;
 extern float lbl_804D2F94;    // 4500.0f
 extern float lbl_804D2FA8;    // 750.0f
-extern Vec3 lbl_803A7BC0;
+// The HUD view settings in .data.
+struct HudViewData {
+    Vec3 center;              // 0x00 (0, 0, 0)
+    char* modeNames[6];       // 0x0C ("Damped", "Rigid", ...)
+    IVec3 offsetA;            // 0x24 (0, 0, 500)
+    IVec3 offsetB;            // 0x30 (0, 0, 500)
+};
+extern HudViewData lbl_803A7BC0;
 extern Vec3 lbl_803A7C08;
 
 // One 0x1C-byte pose entry of a HUD model (only the fields cleared here).
@@ -1245,9 +1252,9 @@ extern "C" void fn_801656E4(Hud* hud, HudElem* e) {
             fn_8016D6A8(&lbl_8046E2DC[i]);
             Vec3 dir = { 0.0f, 1.0f, 0.0f };
             lbl_8046E2DC[i].z = -180.0f;
-            lbl_8046E14C[i].place.pos.x = dir.x * lbl_804D2F94 + lbl_803A7BC0.x;
-            lbl_8046E14C[i].place.pos.y = dir.y * lbl_804D2F94 + lbl_803A7BC0.y;
-            lbl_8046E14C[i].place.pos.z = dir.z * lbl_804D2F94 + lbl_803A7BC0.z;
+            lbl_8046E14C[i].place.pos.x = dir.x * lbl_804D2F94 + lbl_803A7BC0.center.x;
+            lbl_8046E14C[i].place.pos.y = dir.y * lbl_804D2F94 + lbl_803A7BC0.center.y;
+            lbl_8046E14C[i].place.pos.z = dir.z * lbl_804D2F94 + lbl_803A7BC0.center.z;
             dir.x = -dir.x;
             dir.y = -dir.y;
             dir.z = -dir.z;
@@ -2032,6 +2039,63 @@ extern "C" void fn_80165DB4();
 extern "C" void fn_80168BB8();
 // TODO (not drafted yet, 0x168 bytes at 0x80169FF0)
 extern "C" void fn_80169FF0();
-// TODO (not drafted yet, 0x278 bytes at 0x8016A158)
-extern "C" void fn_8016A158();
+extern int lbl_804D4ED8;     // view mode: 1 rigid, 2 off (see modeNames)
+extern float lbl_804D4EE4;   // damping factor
+extern int lbl_804D4F04;
+extern float lbl_804D2F9C;   // 500.0f
+
+// The smoothed view state (only the yaw used here).
+struct HudViewState {
+    u8 pad00[0x78];           // 0x00
+    float yaw;                // 0x78
+};
+
+// Places the sixth HUD view from the stored angles, following the owner's yaw.
+extern "C" void fn_8016A158(Vec3* rotation, HudViewState* state) {
+    Vec3 angles;
+    angles.z = 359.0f * (float)(lbl_803A7BFC[2] + 0x800) / 4096.0f;
+    angles.x = -359.0f * (float)(lbl_803A7BFC[0] + 0x800) / 4096.0f;
+    angles.y = -359.0f * (float)(lbl_803A7BFC[1] + 0x800) / 4096.0f;
+    Vec3 dir = { 0.0f, 1.0f, 0.0f };
+    if (lbl_804D4ED8 != 2 && rotation != 0) {
+        if (lbl_804D4ED8 != 1) {
+            float d = rotation->z - state->yaw;
+            if (d > 179.0f) {
+                d -= 360.0f;
+            } else if (d < -179.0f) {
+                d += 360.0f;
+            }
+            state->yaw += d * lbl_804D4EE4;
+            angles.z += state->yaw;
+            if (state->yaw > 179.0f) {
+                state->yaw -= 360.0f;
+            } else if (state->yaw < -179.0f) {
+                state->yaw += 360.0f;
+            }
+        } else {
+            angles.z += rotation->z;
+        }
+    }
+    Mtx34 m;
+    MtxSetEuler(&m, &angles);
+    fn_800A0168(&m, &m);
+    Vec3 out;
+    fn_800A0030(&out, &m, &dir);
+    float dist;
+    IVec3* offset;
+    if (lbl_804D4F04 != 0) {
+        dist = lbl_804D2F9C;
+        offset = &lbl_803A7BC0.offsetB;
+    } else {
+        dist = lbl_804D4EE0;
+        offset = &lbl_803A7BC0.offsetA;
+    }
+    lbl_8046E30C.place.pos.x = out.x * dist + offset->x;
+    lbl_8046E30C.place.pos.y = out.y * dist + offset->y;
+    lbl_8046E30C.place.pos.z = out.z * dist + offset->z;
+    out.x = -out.x;
+    out.y = -out.y;
+    out.z = -out.z;
+    fn_8009F7A8((Mtx34*)&lbl_8046E30C, &out);
+}
 // TODO (not drafted yet, 0x3A4 bytes at 0x8016A3D0): HUD message printer
