@@ -72,7 +72,7 @@ void fn_8000F7E4(int id, char prio);
 void fn_8000F874(int id);
 int fn_80049940(void);
 // TODO (not drafted yet, 0x398 bytes at 0x8004256C): release a model instance
-void fn_8004256C(u32 id, int flag);
+void fn_8004256C(struct ModelInstance* inst, int flag);
 }
 
 typedef unsigned char u8;
@@ -195,6 +195,7 @@ void fn_80040AE0(int model, int anim, void* xf, Mtx34* mtx, Mtx33* nrm, int flag
 void fn_800A0100(float* m);
 void fn_800A0094(float* out, float* in);
 void fn_8003E0FC(struct ModelMesh* mesh, struct ModelPrim* prim, void* mats, float* out, int stride);
+void fn_8003E1C8(struct ModelPrim* prim, void* mats, float* out, int stride);
 void fn_8004320C(float* src, float* dst);
 }
 void GfxSetVtxDesc(int v);                  // 0x80008DAC
@@ -224,7 +225,26 @@ extern int lbl_804D26C4;
 extern int lbl_804D4330;
 extern ModelParams lbl_8040E018;
 extern ModelBlockB lbl_80410154;
-extern u32 lbl_8040E054[64];
+// A model instance queued for drawing (0x34 bytes, built by fn_8003E620).
+struct ModelInstance {
+    int model;          // 0x00
+    int slot;           // 0x04: -1
+    int anim;           // 0x08
+    Mtx34* mtx;         // 0x0C
+    Mtx33* nrm;         // 0x10
+    Vec3 pos;           // 0x14
+    Vec3 scale;         // 0x20
+    short h2C;          // 0x2C
+    short h2E;          // 0x2E
+    short h30;          // 0x30
+    short h32;          // 0x32
+};
+
+extern ModelInstance* lbl_8040E054[64];
+extern int lbl_804D2568;
+extern int lbl_804D256C;
+extern "C" void fn_8016D864(float* out, int* in);
+extern "C" int* fn_8003A1C0(u32 model);
 
 extern "C" u16* fn_80037BAC(int model);
 void ScreenPrintf(const char* fmt, ...);
@@ -328,7 +348,7 @@ void fn_8003CE8C(int* resident, int* total) {
     }
 }
 
-void ModelSlotDone(int result, void* arg, void* entry);
+extern "C" void fn_8003D1A0(int result, void* arg, void* entry);
 
 // Queue every model whose load was requested.
 void ModelFlushRequests() {
@@ -338,13 +358,12 @@ void ModelFlushRequests() {
             ModelEntry* e = &lbl_804D4340[i];
             if (e->state == 2) {
                 e->state = 1;
-                StreamRead(0x2B, (StreamEntry*)&e->state, ModelSlotDone, e);
+                StreamRead(0x2B, (StreamEntry*)&e->state, fn_8003D1A0, e);
             }
         }
     }
 }
 
-// TODO (not drafted yet, 0x4CC bytes at 0x8003D1A0): stream completion callback (ModelSlotDone), chains the texture loads
 // Raw integer views used while a model's pointers are turned back into offsets.
 struct PrimWords {
     int w[12];          // 0x30 bytes
@@ -366,7 +385,7 @@ struct ModelEntryRaw {
     char pad30[4];
     u16 state;          // 0x34
     char pad36[0x0E];
-    int base;           // 0x44
+    u8* base;           // 0x44
     int off48;          // 0x48
     int off4C;          // 0x4C
     int off50;          // 0x50
@@ -377,6 +396,68 @@ struct ModelEntryRaw {
     int off64;          // 0x64
 };
 
+// ModelUnrelocate: turns the pointers inside the model back into offsets, clears the bases and returns the data
+// block (the body repeats three times in fn_8003D1A0 and once in fn_8003CF98, so it was an inline).
+static inline u8* ModelUnrelocate(ModelEntryRaw* e) {
+    u8* data = e->base;
+    if (data != 0) {
+        for (int k = 0; k < e->meshCount; k++) {
+            MeshWords* m = &e->meshes[k];
+            for (int j = 0; j < m->nPrims; j++) {
+                PrimWords* pr = &m->prims[j];
+                pr->w[5] -= e->off48;
+                pr->w[6] = (pr->w[6] - e->off4C) / 12;
+                pr->w[8] = (pr->w[8] - e->off54) / 4;
+                pr->w[9] = (pr->w[9] - e->off58) / 4;
+                pr->w[10] = (pr->w[10] - e->off64) / 2;
+            }
+            m->prims = (PrimWords*)(((int)m->prims - (int)e->base) / 0x30);
+            m->w04 = (m->w04 - e->off5C) / 32;
+            m->w08 = (m->w08 - e->off60) / 0x24;
+        }
+    }
+    e->base = 0;
+    e->off4C = 0;
+    e->off50 = 0;
+    e->off54 = 0;
+    e->off58 = 0;
+    e->off5C = 0;
+    e->off60 = 0;
+    e->off64 = 0;
+    return data;
+}
+
+int GunBlockClear8017BD20(void* p);
+void GunBlockClear8017BCD0(void* p);
+extern "C" void fn_800434FC(ModelEntry* e);
+
+// Stream completion callback of a model: fixes the data up (fn_800434FC) or releases it again.
+extern "C" void fn_8003D1A0(int result, void* arg, void* entry) {
+    ModelEntryRaw* e = (ModelEntryRaw*)entry;
+
+    if (result > 0) {
+        if (arg != 0) {
+            fn_800434FC((ModelEntry*)e);
+            return;
+        }
+        ModelUnrelocate(e);
+    } else if (result < 0) {
+        int r = GunBlockClear8017BD20(&e->state);
+
+        if (r == 2 || r == 1) {
+            if (e->base == 0) {
+                StreamRead(0x2B, (StreamEntry*)&e->state, fn_8003D1A0, e);
+            }
+            e->state = 1;
+            return;
+        }
+        ModelUnrelocate(e);
+    } else {
+        GunBlockClear8017BCD0(&e->state);
+        ModelUnrelocate(e);
+    }
+}
+
 // Releases the data of models whose streaming slot is in the "releasing" state: converts the
 // pointers inside the model back into offsets and clears the relocation bases.
 extern "C" void fn_8003CF98(void) {
@@ -385,35 +466,11 @@ extern "C" void fn_8003CF98(void) {
         for (int i = 0; i < lbl_804D4350; i++) {
             ModelEntryRaw* e = (ModelEntryRaw*)&lbl_804D4340[i];
             if (e->state == 3) {
-                if (e->base == 0) {
-                    lbl_804D4358 = 1;
-                } else {
+                if (e->base != 0) {
                     e->state = 0;
-                    if (e->base != 0) {
-                        MeshWords* m = e->meshes;
-                        for (int k = 0; k < e->meshCount; k++, m++) {
-                            for (int j = 0; j < m->nPrims; j++) {
-                                PrimWords* pr = &m->prims[j];
-                                pr->w[5] -= e->off48;
-                                pr->w[6] = (pr->w[6] - e->off4C) / 12;
-                                pr->w[8] = (pr->w[8] - e->off54) / 4;
-                                pr->w[9] = (pr->w[9] - e->off58) / 4;
-                                pr->w[10] = (pr->w[10] - e->off64) / 2;
-                            }
-                            m->prims = (PrimWords*)(((int)m->prims - e->base) / 0x30);
-                            m->w04 = (m->w04 - e->off5C) / 32;
-                            m->w08 = (m->w08 - e->off60) / 0x24;
-                        }
-                    }
-                    StreamFree((void*)e->base);
-                    e->base = 0;
-                    e->off4C = 0;
-                    e->off50 = 0;
-                    e->off54 = 0;
-                    e->off58 = 0;
-                    e->off5C = 0;
-                    e->off60 = 0;
-                    e->off64 = 0;
+                    StreamFree(ModelUnrelocate(e));
+                } else {
+                    lbl_804D4358 = 1;
                 }
             }
         }
@@ -572,7 +629,34 @@ void ModelLoadBlockA(int* dst) {
     *(ModelParams*)dst = lbl_8040E018;
 }
 
-// TODO (not drafted yet, 0x240 bytes at 0x8003DCBC): unknown
+// Inline (evidence: ModelFrameBegin stores lbl_804D435C back with the value it was just read from, between
+// the loads and the stores of the block copy: a setter taking the set number; also used by ModelTableInit,
+// which stores 0x804D4360 then 0x804D435C in the same order).
+static inline void ModelSelectParams(int set) {
+    lbl_804D4360 = set;
+    lbl_804D435C = set;
+    ModelParams* p = &lbl_80393E08[set];
+    lbl_8040E018 = *p;
+}
+
+// While `on`, renders with parameter set 5; turning it off restores the set that was selected before.
+void fn_8003DCBC(int on) {
+    static int saved = -1;
+
+    if (on != 0) {
+        if (saved == -1) {
+            saved = lbl_804D4360;
+        }
+        ModelSelectParams(5);
+    } else {
+        if (saved != -1) {
+            ModelSelectParams(saved);
+        } else {
+            ModelSelectParams(0);
+        }
+        saved = -1;
+    }
+}
 
 void* fn_8003DEFC(ModelEntry* e) {
     if (e->hasData != 0) {
@@ -634,33 +718,47 @@ int ModelCollectTextures(u32 id, int mesh, u32* out, int max) {
 // Skins the vertices of one primitive with the bone matrix of its mesh and offsets them by the
 // matrix translation; writes `stride` floats apart into `out`.
 void fn_8003E0FC(ModelMesh* mesh, ModelPrim* prim, void* mats, float* out, int stride) {
-    float* m = (float*)((char*)mats + mesh->bone * 0x30);
-    int off = 0;
     int i;
+    float* m = (float*)((char*)mats + mesh->bone * 0x30);
     fn_800A0100(m);
     for (i = 0; i < prim->count; i++) {
-        float* v = out + off;
+        float* v = out + i * stride;
         u8* rec = prim->recs + i * 13;
         fn_800A0094(v, prim->verts + ((rec[12] << 8) | rec[13]) * 3);
-        off += stride;
         v[0] += m[9];
         v[1] += m[10];
         v[2] += m[11];
     }
 }
 
-// TODO (not drafted yet, 0x2CC bytes at 0x8003E1C8): unknown
+extern ModelBlockB lbl_80449068;
+
+// Skins the vertices of one primitive: each vertex uses the bone given by the matrix index in its record;
+// the bone's matrix is loaded as the current matrix of fn_800A0094 and its position is added.
+void fn_8003E1C8(ModelPrim* prim, void* mats, float* out, int stride) {
+    int bone[0x800];
+    int i;
+    int b;
+    for (i = 0; i < prim->count; i++) {
+        bone[i] = prim->recs[i * 13 + 11] / 3;
+    }
+    for (b = 0; b < prim->nIds; b++) {
+        ModelBlockB* m = &((ModelBlockB*)mats)[prim->ids[b]];
+        lbl_80449068 = *m;
+        for (i = 0; i < prim->count; i++) {
+            if (b == bone[i]) {
+                float* v = out + i * stride;
+                u8* rec = prim->recs + i * 13;
+                fn_800A0094(v, prim->verts + ((rec[12] << 8) | rec[13]) * 3);
+                v[0] += m->pos.x;
+                v[1] += m->pos.y;
+                v[2] += m->pos.z;
+            }
+        }
+    }
+}
 // Per-frame bookkeeping: clears the frame counters, advances the clock and reloads the render
 // parameter block when the selected set changed.
-// Inline (evidence: ModelFrameBegin stores lbl_804D435C back with the value it was just read from, between
-// the loads and the stores of the block copy: a setter taking the set number; also used by ModelTableInit,
-// which stores 0x804D4360 then 0x804D435C in the same order).
-static inline void ModelSelectParams(int set) {
-    lbl_804D4360 = set;
-    lbl_804D435C = set;
-    ModelParams* p = &lbl_80393E08[set];
-    lbl_8040E018 = *p;
-}
 
 void ModelFrameBegin(float dt) {
     lbl_804D4378 += (int)dt;
@@ -684,7 +782,69 @@ void fn_8003E5B0() {
     }
 }
 
-// TODO (not drafted yet, 0x2BC bytes at 0x8003E620): unknown
+// The body of fn_8004320C (defined at the end of the file), transposing the rotation; retail inlines it here.
+static inline void PlaceToMtxTranspose(const PlaceF* src, Mtx34* dst) {
+    float a = src->rot.m[1][0], b = src->rot.m[2][0], c = src->rot.m[0][1], d = src->rot.m[1][1];
+    float e = src->rot.m[2][1], f = src->rot.m[0][2], g = src->rot.m[1][2], h = src->rot.m[2][2];
+    float tx = src->pos.x, ty = src->pos.y, tz = src->pos.z;
+    dst->m[0][0] = src->rot.m[0][0];
+    dst->m[0][1] = a;
+    dst->m[0][2] = b;
+    dst->m[0][3] = tx;
+    dst->m[1][0] = c;
+    dst->m[1][1] = d;
+    dst->m[1][2] = e;
+    dst->m[1][3] = ty;
+    dst->m[2][0] = f;
+    dst->m[2][1] = g;
+    dst->m[2][2] = h;
+    dst->m[2][3] = tz;
+}
+
+// Queues an instance of a model for drawing with the bone placements `places`: converts them to matrices in
+// scratch B and records the instance.
+extern "C" void fn_8003E620(u32 model, PlaceF* places, int count, int anim, Vec3* pos, Vec3* scale) {
+    u32 size;
+    u32 nsize;
+    Mtx34* mtx;
+    Mtx33* nrm;
+    Mtx34* work;
+    int i;
+
+    if (lbl_804D26C4 != 0) {
+        size = count * sizeof(Mtx34);
+        mtx = (Mtx34*)ScratchBAlloc(size);
+        nsize = count * sizeof(Mtx33);
+        nrm = (Mtx33*)ScratchBAlloc(nsize);
+        work = (Mtx34*)ScratchAAlloc(0x20000);
+        for (i = 0; i < count; i++) {
+            PlaceToMtxTranspose(&places[i], &work[i]);
+        }
+        fn_800091D4(work, mtx, nrm, count);
+        lbl_804D4338 += count;
+        DCStoreRange(mtx, size);
+        DCStoreRange(nrm, nsize);
+        GXInvalidateVtxCache();
+        if (lbl_804D4330 < 0x40) {
+            ModelInstance* inst = (ModelInstance*)ScratchBAlloc(sizeof(ModelInstance));
+            float box[6];
+
+            lbl_8040E054[lbl_804D4330++] = inst;
+            inst->model = model;
+            inst->slot = -1;
+            inst->mtx = mtx;
+            inst->nrm = nrm;
+            inst->anim = anim;
+            inst->pos = *pos;
+            inst->scale = *scale;
+            fn_8016D864(box, fn_8003A1C0(model));
+            inst->h2C = 0;
+            inst->h2E = lbl_804D2568;
+            inst->h30 = 0;
+            inst->h32 = lbl_804D256C;
+        }
+    }
+}
 // TODO (not drafted yet, 0x7F8 bytes at 0x8003E8DC): unknown
 
 void fn_8003F0D4(u32 id) {
@@ -903,7 +1063,69 @@ extern "C" void fn_8003F15C(u32 model, PlaceF* bones, int count, ModelLights* li
         fn_80040AE0(model, flags, params, mtx, nrm, count, &local[0].pos, lights, a, 2);
     }
 }
-// TODO (not drafted yet, 0x414 bytes at 0x8003FB58): unknown
+extern "C" void fn_800A025C(Vec3* out, void* mtx, int column);
+extern "C" void fn_800A02C0(void* mtx, Vec3* v, int column);
+extern "C" void fn_80234BE0(float* pos, int texture);
+extern "C" int fn_800388A4(int model, int node);
+
+// Inline (the same cross-product block appears four times in fn_8003FB58).
+static inline void Vec3Cross(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->y * b->z - a->z * b->y;
+    out->y = a->z * b->x - a->x * b->z;
+    out->z = a->x * b->y - a->y * b->x;
+}
+
+// Special meshes of a placed model: corona emitters (flag 0x40000), billboards facing the camera (0x20) and
+// billboards that only turn about the vertical axis (0x800).
+extern "C" void fn_8003FB58(u32 model, ModelEntry* e, ModelMesh* meshes, PlaceF* bones) {
+    u16* node = fn_80037BAC(model);
+    ModelMesh* mesh = meshes;
+    int i;
+
+    for (i = 0; i < ((ModelEntryMesh*)e)->meshCount; i++, mesh++, node++) {
+        if (mesh->bone >= 0) {
+            if (mesh->word20 & 0x40000) {
+                if (mesh->nPrims > 0 && fn_800388A4(model, *node) != 0) {
+                    fn_80234BE0(&bones[mesh->bone].pos.x, mesh->prims->tex);
+                }
+            } else if (mesh->word20 & 0x20) {
+                PlaceF* bone = &bones[mesh->bone];
+                Vec3 up;
+                Vec3 side;
+                Vec3 dir;
+
+                fn_800A025C(&up, &lbl_80410154, 2);
+                dir.x = bone->pos.x - lbl_80410154.pos.x;
+                dir.y = bone->pos.y - lbl_80410154.pos.y;
+                dir.z = bone->pos.z - lbl_80410154.pos.z;
+                VecNormalize(&dir, &dir);
+                Vec3Cross(&side, &dir, &up);
+                Vec3Cross(&up, &side, &dir);
+                fn_800A02C0(bone, &side, 0);
+                fn_800A02C0(bone, &dir, 1);
+                fn_800A02C0(bone, &up, 2);
+            } else if (mesh->word20 & 0x800) {
+                PlaceF* bone = &bones[mesh->bone];
+                Vec3 up;
+                Vec3 side;
+                Vec3 dir;
+
+                fn_800A025C(&up, bone, 2);
+                dir.x = bone->pos.x - lbl_80410154.pos.x;
+                dir.y = bone->pos.y - lbl_80410154.pos.y;
+                dir.z = bone->pos.z - lbl_80410154.pos.z;
+                dir.z = 0.0f;
+                VecNormalize(&dir, &dir);
+                Vec3Cross(&side, &dir, &up);
+                Vec3Cross(&dir, &up, &side);
+                fn_800A02C0(bone, &side, 0);
+                fn_800A02C0(bone, &dir, 1);
+                fn_800A02C0(bone, &up, 2);
+            }
+        }
+    }
+}
+
 // The body of MtxExpandPacked (defined at the end of the file): retail inlines this copy in fn_8003FF6C's two
 // loops, which only an inline defined before them gives.
 static inline void PlaceToMtx(const PlaceF* src, Mtx34* dst) {
@@ -1057,7 +1279,27 @@ u32 ModelMeshWord(u32 id, int mesh) {
     return e->meshes[mesh].word20;
 }
 
-// TODO (not drafted yet, 0x25C bytes at 0x8004065C)
+void GunStateFinish8017BC5C(void* p);
+void ShadowResetAll();
+void VFree(void* p);
+extern void* lbl_804D434C;
+
+// Releases every model: ends the stream slots, runs the release pass and drops the shadows.
+extern "C" void fn_8004065C(void) {
+    int i;
+
+    lbl_804D4358 = 1;
+    for (i = 0; i < lbl_804D4350; i++) {
+        GunStateFinish8017BC5C(&lbl_804D4340[i].state);
+    }
+    fn_8003CF98();
+    ShadowResetAll();
+    if (lbl_804D434C != 0) {
+        VFree(lbl_804D434C);
+        lbl_804D434C = 0;
+    }
+}
+
 // Clears the per-frame model statistics counters.
 void ModelStatsReset() {
     lbl_804D4380 = 0;
@@ -1106,8 +1348,126 @@ void ModelDrawQueue(ModelDraw* d) {
 }
 
 // TODO (not drafted yet, 0xDBC bytes at 0x80040AE0)
-// TODO (not drafted yet, 0x2C8 bytes at 0x8004189C)
-// TODO (not drafted yet, 0x22C bytes at 0x80041B64)
+extern "C" void fn_80112D84(void* record, int mode, void* out, float scale);
+
+// The record fn_80112D84 fills (only the fields set here are known).
+struct ModelShade {
+    char pad00[0x24];
+    int h24;            // 0x24
+    int h28;            // 0x28
+    GXColor color;      // 0x2C
+};
+
+// Builds the shading record of a model from the alpha-applying lights of `lights`; without any, from one parallel
+// light pointing from the camera towards `pos` (horizontally), reversed by `flip`.
+extern "C" void fn_8004189C(ModelLights* lights, Vec3* pos, u8 r, u8 g, u8 b, u8 a, ModelShade* out, int flip,
+                            int alpha) {
+    ModelLights set;
+    int i;
+
+    set.applyAmbient = 1;
+    set.count = 0;
+    set.ambient.r = 0;
+    set.ambient.g = 0;
+    set.ambient.b = 0;
+    set.ambient.a = alpha != 0 ? 0xFF : 0;
+    set.applySpecular = 0;
+    if (lights != 0) {
+        for (i = 0; i < lights->count; i++) {
+            if (lights->light[i].applyAlpha == 1) {
+                set.light[set.count] = lights->light[i];
+                set.count++;
+            }
+        }
+    }
+    if (set.count == 0) {
+        ModelLight* light = &set.light[0];
+        Vec3 dir;
+
+        set.count = 1;
+        light->type = 0;
+        light->applyAlpha = alpha == 0;
+        light->color[0] = 1.0f;
+        light->color[1] = 1.0f;
+        light->color[2] = 1.0f;
+        light->color[3] = 1.0f;
+        dir.x = pos->x - lbl_80410154.pos.x;
+        dir.y = pos->y - lbl_80410154.pos.y;
+        dir.z = pos->z - lbl_80410154.pos.z;
+        dir.z = 0.0f;
+        VecNormalize(&light->dir, &dir);
+        if (flip != 0) {
+            light->dir.x *= -1.0f;
+            light->dir.y *= -1.0f;
+            light->dir.z *= -1.0f;
+        }
+        light->unk38 = -0x20;
+    }
+    fn_80112D84(&set, 0x105, out, 1.0f);
+    out->h24 = 0;
+    out->h28 = 0;
+    out->color.r = r;
+    out->color.g = g;
+    out->color.b = b;
+    out->color.a = a;
+}
+
+extern ModelLights lbl_80410184;
+
+// Sets up the light set for a model at `pos`: three parallel lights of the given colour, one from the camera
+// (horizontally), one from above and one from below.
+extern "C" void fn_80041B64(int unused, Vec3* pos, u8 r, u8 g, u8 b, u8 a) {
+    float red = r / 255.0f;
+    float green = g / 255.0f;
+    float blue = b / 255.0f;
+    float alpha = a / 255.0f;
+    Vec3 dir;
+
+    lbl_80410184.count = 0;
+    lbl_80410184.applyAmbient = 1;
+    lbl_80410184.ambient.r = 0;
+    lbl_80410184.ambient.g = 0;
+    lbl_80410184.ambient.b = 0;
+    lbl_80410184.ambient.a = 0;
+    lbl_80410184.applySpecular = 0;
+    lbl_80410184.count = 3;
+
+    lbl_80410184.light[0].type = 0;
+    lbl_80410184.light[0].applyAlpha = 1;
+    lbl_80410184.light[0].color[0] = red;
+    lbl_80410184.light[0].color[1] = green;
+    lbl_80410184.light[0].color[2] = blue;
+    lbl_80410184.light[0].color[3] = alpha;
+    dir.x = pos->x - lbl_80410154.pos.x;
+    dir.y = pos->y - lbl_80410154.pos.y;
+    dir.z = pos->z - lbl_80410154.pos.z;
+    dir.z = 0.0f;
+    VecNormalize(&lbl_80410184.light[0].dir, &dir);
+    lbl_80410184.light[0].unk38 = -0x20;
+
+    lbl_80410184.light[1].type = 0;
+    lbl_80410184.light[1].applyAlpha = 1;
+    lbl_80410184.light[1].color[0] = red;
+    lbl_80410184.light[1].color[1] = green;
+    lbl_80410184.light[1].color[2] = blue;
+    lbl_80410184.light[1].color[3] = alpha;
+    lbl_80410184.light[1].dir.x = 0.0f;
+    lbl_80410184.light[1].dir.y = 0.0f;
+    lbl_80410184.light[1].dir.z = 1.0f;
+    lbl_80410184.light[1].unk38 = -0x20;
+
+    lbl_80410184.light[2].type = 0;
+    lbl_80410184.light[2].applyAlpha = 1;
+    lbl_80410184.light[2].color[0] = red;
+    lbl_80410184.light[2].color[1] = green;
+    lbl_80410184.light[2].color[2] = blue;
+    lbl_80410184.light[2].color[3] = alpha;
+    lbl_80410184.light[2].dir.x = 0.0f;
+    lbl_80410184.light[2].dir.y = 0.0f;
+    lbl_80410184.light[2].dir.z = -1.0f;
+    lbl_80410184.light[2].unk38 = -0x20;
+}
+
 // TODO (not drafted yet, 0x504 bytes at 0x80041D90)
 // TODO (not drafted yet, 0x2D8 bytes at 0x80042294)
 // TODO (not drafted yet, 0x398 bytes at 0x8004256C)

@@ -11,6 +11,8 @@
 #define MUSY_VERSION_PATCH 3
 #include <musyx/musyx.h>
 #include <dolphin/dvd.h>
+#include <dolphin/ai.h>
+#include <dolphin/gx.h>
 #include <string.h>
 #include "game/types.h"
 
@@ -216,12 +218,14 @@ struct SoundSlot {
     int pos[3];       // 0x88
     int pad94;        // 0x94
     int dist;         // 0x98: distance to the nearest listener (fn_80175A90)
-    int pad9C;        // 0x9C
+    int delay;        // 0x9C: frames until the next range check
 };
 
 struct SoundDef {
     int volume;       // 0x00
-    u8 pad4[0x14 - 4];
+    u8 pad4[0x8 - 4];
+    int range;        // 0x08: audible distance
+    u8 padC[0x14 - 0xC];
     int baseVolume;   // 0x14
     int reverb;       // 0x18: MIDI controller 0x5B (reverb send) value
     int group;        // 0x1C: pause group
@@ -234,7 +238,7 @@ extern SoundDef* lbl_804D4F68;    // sound definitions
 struct Song {
     void* data;      // 0x00: the loaded song (0 when not loaded)
     SND_SEQID seq;   // 0x04: -1 when not playing
-    int pad8;
+    int group;       // 0x08: sound group pushed for the song (-1 none)
 };
 
 extern Song* lbl_804D4F6C;   // songs
@@ -264,8 +268,8 @@ extern Mtx34 gListenerMatrices[4];
 extern int lbl_804D4FB8;
 extern int lbl_804D4F8C;
 
-extern "C" void fn_80171F40(void* p);
-extern "C" void fn_80175A90(Vec3* out, int* pos, int* dist);
+extern "C" void fn_80171F40(int* pos);
+extern "C" int fn_80175A90(Vec3* out, int* pos, int* dist);
 
 static inline int SoundSlotIndex(int h) {
     int idx;
@@ -615,6 +619,24 @@ extern "C" void fn_8016E910(int on, int param) {
     }
 }
 
+// ReverbSetPreset: applies preset `preset` of the current output mode unless it is already current. Inlined into
+// fn_8016EA98 (which clears the current index first, leaving the `preset != -1` test) and into fn_80170348
+// (preset 0, leaving `lbl_804D4FC8 != 0`).
+static inline void ReverbSetPreset(int preset) {
+    if (lbl_804D4FC8 != preset && preset >= 0 && (u32)preset < 17) {
+        ReverbPreset* p = &lbl_803A7CEC[lbl_804D4FCC][preset];
+
+        lbl_804D4FC8 = preset;
+        lbl_8046F8E8 = *p;
+        lbl_8046F8FC.setroomsize(p->room);
+        lbl_8046F8FC.setdamp(p->damp);
+        lbl_8046F8FC.setwet(p->wet);
+        lbl_8046F8FC.setdry(p->dry);
+        lbl_8046F8FC.setwidth(p->width);
+        lbl_8046F8FC.update();
+    }
+}
+
 // ReverbSetMode: re-applies the current preset for output mode `mode` (0 mono, 1 stereo, 2 surround).
 extern "C" void fn_8016EA98(int mode) {
     if (mode > -1 && mode < 3) {
@@ -622,18 +644,7 @@ extern "C" void fn_8016EA98(int mode) {
 
         lbl_804D4FCC = mode;
         lbl_804D4FC8 = -1;
-        if (preset != -1 && preset >= 0 && (u32)preset < 17) {
-            ReverbPreset* p = &lbl_803A7CEC[mode][preset];
-
-            lbl_804D4FC8 = preset;
-            lbl_8046F8E8 = *p;
-            lbl_8046F8FC.setroomsize(p->room);
-            lbl_8046F8FC.setdamp(p->damp);
-            lbl_8046F8FC.setwet(p->wet);
-            lbl_8046F8FC.setdry(p->dry);
-            lbl_8046F8FC.setwidth(p->width);
-            lbl_8046F8FC.update();
-        }
+        ReverbSetPreset(preset);
     }
 }
 
@@ -648,7 +659,7 @@ extern "C" int fn_8016ECB8(Actor* camera) {
 
 // ListenerSet: sets up the sound listener from the camera.
 extern "C" int fn_8016ED08(Actor* camera) {
-    fn_80171F40((char*)camera + 0x24);
+    fn_80171F40((int*)((char*)camera + 0x24));
     ActorGetMatrix(&gListenerMatrices[0], camera);
     lbl_804D4FB8 = 1;
     if (lbl_804D4F8C != 0) {
@@ -670,8 +681,8 @@ extern "C" int fn_8016EDD8(int handle, int* pos) {
     if (idx > -1 && idx < 0x100) {
         SoundSlot* slot = &lbl_804D4FBC[idx];
         if (slot->kind != 0 && slot->music == 0) {
-            Vec3 dir = {0.0f, 0.0f, 0.0f};
             Vec3 p;
+            Vec3 dir = {0.0f, 0.0f, 0.0f};
             slot->pos[0] = pos[0];
             slot->pos[1] = pos[1];
             slot->pos[2] = pos[2];
@@ -743,12 +754,21 @@ extern "C" int fn_8016F118(void) { return 0; }
 
 // A built sound id (8 bytes): the MusyX effect id for a sound-table index.
 struct SoundId {
-    int fx;     // 0x00
-    int pad4;
+    int fx;       // 0x00
+    char* name;   // 0x04: offset into the string table until loaded
+};
+
+// A reverb entry of the sound data (0x1C bytes).
+struct SoundReverb {
+    int preset;   // 0x00: preset index (a name offset until loaded)
+    int min[3];   // 0x04: the box the preset applies in
+    int max[3];   // 0x10
 };
 
 extern SoundId* lbl_804D4FD8;   // built sound ids (0 when the sound data was not built)
 extern int lbl_804D4FE0;        // number of built sound ids
+extern SoundReverb* lbl_804D4FDC;   // reverb entries
+extern int lbl_804D4FE4;            // number of reverb entries
 extern "C" int fn_80175030(int fx, int* pos, void (*onStop)(void*), void* arg, int handle);
 
 // SoundIdResolve: table index -> effect id (-1 if unknown).
@@ -835,7 +855,7 @@ extern "C" int fn_8016F47C(int handle) {
 }
 
 extern "C" void fn_801723B8(void);
-extern int lbl_804D4F80;   // show the playing-sounds overlay
+extern int lbl_804D4F80;   // show the reverb zones
 extern int lbl_804D4F84;   // show the reverb overlay
 
 extern u32 lbl_804D4FA0;   // paused groups (bit per group)
@@ -1157,14 +1177,41 @@ static inline void SoundPushGroups(const char* prefix) {
     lbl_804D4F94 += lbl_804D4F34;
 }
 
+// StrUpper: upper-cases in place (the block repeats twice in fn_80171250, the second time on a string literal).
+static inline void StrUpper(char* s) {
+    int i;
+
+    for (i = 0; s[i] != 0; i++) {
+        s[i] = toupper(s[i]);
+    }
+}
+
 // SoundPushGroup: name is upper-cased in place.
 extern "C" void fn_80170214(char* name) {
-    char* start = name;
+    StrUpper(name);
+    SoundPushGroups(name);
+}
 
-    for (; *name != 0; name++) {
-        *name = toupper(*name);
-    }
-    SoundPushGroups(start);
+typedef int (*FileHandlerFn)(void* data, int size, void* arg);
+void FileAddHandler(int type, FileHandlerFn handler, void* arg);
+extern "C" int fn_80171D00(void* data, int size, void* arg);
+
+
+// SoundInit: registers the sound data chunk handler and resets the reverb, fade and filter state.
+extern "C" int fn_80170348(void) {
+    FileAddHandler(0x2F, fn_80171D00, 0);
+    ReverbSetPreset(0);
+    sndMasterVolume(0, 0, 1, 1);
+    lbl_804D4FD8 = 0;
+    lbl_804D2FD0 = 1;
+    lbl_804D4FDC = 0;
+    lbl_804D4FE0 = 0;
+    lbl_804D4FE4 = 0;
+    lbl_804D4F88 = 0.0f;
+    sndMasterVolume(0, 0, 1, 1);
+    fn_8016E768(0.0f, 0);
+    fn_8016E910(0, 0x3E80);
+    return 1;
 }
 
 // FxFind: sound definition index by name, tagged with the top bit; -1 if not found.
@@ -1290,11 +1337,469 @@ extern "C" void fn_80170E60(int pause) {
 // SongStop
 extern "C" void fn_80170EFC(int song) { SongStopInline(song); }
 
+void* FileLoad(const char* path, int* size, int flags);
+extern "C" int sprintf(char* dst, const char* fmt, ...);
+extern char** lbl_804D4F44;   // song names
+extern char** lbl_804D4F48;   // pairs of song name and group name
+extern int lbl_804D4F58;      // number of entries in the pair table
+
+static inline int SongFind(const char* name) {
+    int i;
+
+    for (i = 0; i < lbl_804D4F54; i++) {
+        if (stricmp(lbl_804D4F44[i], name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static inline int GroupFind(const char* name) {
+    int i;
+
+    for (i = 0; i < lbl_804D4F50; i++) {
+        if (stricmp(lbl_804D4F40[i], name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// SongGroupFind: the group listed for a song (the name is upper-cased first).
+static inline int SongGroupFind(char* name) {
+    int i;
+
+    StrUpper(name);
+    for (i = 0; i < lbl_804D4F58; i += 2) {
+        if (stricmp(lbl_804D4F48[i], name) == 0) {
+            return GroupFind(lbl_804D4F48[i + 1]);
+        }
+    }
+    return -1;
+}
+
+// SongLoad: loads a song file and pushes its sound group; returns the song index or -1.
+extern "C" int fn_80171250(char* name) {
+    int song;
+    char path[0x400];
+    int size;
+
+    StrUpper(name);
+    song = SongFind(name);
+    if (song > -1) {
+        sprintf(path, "/Songs/%s.song", name);
+        lbl_804D4F6C[song].data = FileLoad(path, &size, 0);
+        if (lbl_804D4F6C[song].data != 0) {
+            lbl_804D4F6C[song].group = SongGroupFind(name);
+            if (lbl_804D4F6C[song].group == -1) {
+                lbl_804D4F6C[song].group = SongGroupFind("DEFAULT");
+            }
+            if (lbl_804D4F6C[song].group != -1) {
+                SoundPushGroups(lbl_804D4F40[lbl_804D4F6C[song].group]);
+            }
+            return song;
+        }
+    }
+    return -1;
+}
+
 int FileReadSync(void* file, void* dst, int size, int offset);
 extern "C" int fn_8000786C(void* file, void* dst, int size, int offset);
 
+// A queued song change (0x10 bytes).
+struct SongRequest {
+    int song;      // 0x00
+    int fadeOut;   // 0x04: crossfade time of the playing song
+    int fadeIn;    // 0x08: fade time of this song
+    int volume;    // 0x0C
+};
+
+extern SongRequest lbl_80490FA0[8];   // song request ring
+extern int lbl_804D4FE8;   // ring write index
+extern int lbl_804D4FEC;   // ring read index
+extern int lbl_804D4FF0;   // a crossfade is running
+extern int lbl_804D4FF4;   // a new song is starting
+extern int lbl_804D4FF8;   // song being faded out
+extern int lbl_804D2FFC;   // free ring entries
+extern int lbl_804D4F7C;   // show the song overlay
+
+// SongUpdate: tracks the running song and crossfade, starts the next queued song, and draws the song overlay.
+extern "C" void fn_80171618(float dt) {
+    if (lbl_804D4FF0 != 0) {
+        if (sndSeqCrossFadeDone(&lbl_804D4F6C[lbl_804D3000].seq)) {
+            lbl_804D4FF0 = 0;
+        }
+    } else if (lbl_804D4FF4 != 0) {
+        if (sndSeqGetValid(lbl_804D4F6C[lbl_804D3000].seq)) {
+            lbl_804D4FF4 = 0;
+        }
+    } else if (lbl_804D3000 != -1 && !sndSeqGetValid(lbl_804D4F6C[lbl_804D3000].seq)) {
+        lbl_804D3000 = -1;
+    }
+    if (lbl_804D4FF0 == 0 && lbl_804D4FF4 == 0 && lbl_804D4FFC == 0 && lbl_804D4FE8 != lbl_804D4FEC) {
+        SongRequest* req = &lbl_80490FA0[lbl_804D4FEC++];
+
+        lbl_804D2FFC++;
+        lbl_804D4FEC &= 7;
+        if (lbl_804D3000 == -1) {
+            int volume;
+            int song;
+
+            song = req->song;
+            volume = req->volume;
+
+            lbl_804D4F6C[song].seq =
+                sndSeqPlayEx(lbl_804D4F6C[song].group, song, lbl_804D4F6C[song].data, 0, 1);
+            sndSeqVolume(volume, 0, lbl_804D4F6C[song].seq, 0);
+            lbl_804D3000 = song;
+            lbl_804D4FF0 = 0;
+            lbl_804D4FF4 = 1;
+        } else {
+            int song = req->song;
+
+            if (lbl_804D3000 != song) {
+                SND_CROSSFADE fade;
+
+                fade.seqId1 = lbl_804D4F6C[lbl_804D3000].seq;
+                fade.time1 = req->fadeOut;
+                fade.seqId2 = -1;
+                fade.time2 = req->fadeIn;
+                fade.arr2 = lbl_804D4F6C[song].data;
+                fade.gid2 = lbl_804D4F6C[song].group;
+                fade.sid2 = song;
+                fade.vol2 = req->volume;
+                fade.studio2 = 1;
+                fade.trackMute2[1] = 0;
+                fade.trackMute2[0] = 0;
+                fade.speed2 = 0;
+                fade.flags = SND_CROSSFADE_SYNC;
+                lbl_804D4F6C[lbl_804D3000].seq = -1;
+                sndSeqCrossFade(&fade, &lbl_804D4F6C[song].seq);
+                lbl_804D4FF0 = 1;
+                lbl_804D4FF8 = lbl_804D3000;
+                lbl_804D3000 = song;
+            } else {
+                DebugPrintf("Attempted to xfade same song to itself (%s)\n", lbl_804D4F44[song]);
+            }
+        }
+    }
+    if (lbl_804D4F7C != 0) {
+        int i;
+
+        if (lbl_804D3000 != -1) {
+            if (lbl_804D4FF4 == 1) {
+                ScreenPrintf("Starting: %s\n", lbl_804D4F44[lbl_804D3000]);
+            } else if (lbl_804D4FF0 == 0) {
+                ScreenPrintf("Playing: %s\n", lbl_804D4F44[lbl_804D3000]);
+            } else {
+                ScreenPrintf("XFading: %s->%s\n", lbl_804D4F44[lbl_804D4FF8], lbl_804D4F44[lbl_804D3000]);
+            }
+        } else {
+            ScreenPrintf("Playing: <nothing>\n");
+        }
+        ScreenPrintf("Queued:\n");
+        for (i = lbl_804D4FEC; i != lbl_804D4FE8; i = (i + 1) & 7) {
+            ScreenPrintf("    %s [%d, %d]\n", lbl_804D4F44[lbl_80490FA0[i].song], lbl_80490FA0[i].fadeOut,
+                         lbl_80490FA0[i].fadeIn);
+        }
+    }
+}
+
+extern "C" void* fn_80173D5C(u32 offset, u32 size);
+extern "C" void fn_80174FD0(void* p);
+extern "C" void* fn_80175000(size_t size);
+extern "C" void fn_801740EC(void);
+
+// SoundSystemInit: allocates the slot table, starts MusyX with the game's heap, sets up the studios and loads the
+// common sound groups.
+extern "C" int fn_801719BC(void) {
+    SND_HOOKS hooks = {fn_80175000, fn_80174FD0};
+    int i;
+
+    lbl_804D4FBC = (SoundSlot*)MemAlloc(0x100 * sizeof(SoundSlot), "Msx.cpp", 0x136);
+    for (i = 0; i < 0x100; i++) {
+        lbl_804D4FBC[i].kind = 0;
+        lbl_804D4FBC[i].gen = 1;
+    }
+    AIInit(0);
+    sndSetHooks(&hooks);
+    sndInit(0x40, 0x20, 0x20, 3, 1, 0x880000);
+    sndActivateStudioEx(1, 0, SND_STUDIO_TYPE_STD);
+    sndAddStudioInput(0, &lbl_804D2FEC);
+    sndActivateStudioEx(2, 0, SND_STUDIO_TYPE_STD);
+    sndAddStudioInput(0, &lbl_804D2FF0);
+    fn_801740EC();
+    sndVolume(0x7F, 0, 0xFF);
+    sndVolume(0x7F, 0x20, 0xFD);
+    sndVolume(0x7F, 0x20, 0xFE);
+    sndMasterVolume(0, 0, 1, 1);
+    fn_8016E6D8(OSGetSoundMode());
+    sndSetSampleDataUploadCallback(fn_80173D5C, 0x8000);
+    lbl_804D3000 = -1;
+    lbl_804D4FE8 = 0;
+    lbl_804D4FEC = 0;
+    lbl_804D4FF0 = 0;
+    SoundPushGroups("COMMON");
+    lbl_804D4F38 = 0;
+    lbl_804D4F90 = lbl_804D4F94;
+    lbl_804D4F94 = 0;
+    lbl_804D4F98 = 0;
+    return 0;
+}
+
+// Header of the sound data chunk (0x14 bytes): the arrays and the string table follow it.
+struct SoundDataHeader {
+    int version;      // 0x00
+    int numIds;       // 0x04
+    int numReverbs;   // 0x08
+    int stringSize;   // 0x0C
+    int pad10;
+};
+
+extern char** lbl_804D4F3C;   // sound names, by definition index
+extern int lbl_804D4F4C;      // number of sound definitions
+
+static inline int SoundNameFind(const char* name) {
+    int i;
+
+    for (i = 0; i < lbl_804D4F4C; i++) {
+        if (stricmp(lbl_804D4F3C[i], name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static inline u32 ReverbNameFind(const char* name) {
+    u32 i;
+
+    for (i = 0; i < 17; i++) {
+        if (stricmp(lbl_803A7CA8[i], name) == 0) {
+            return i;
+        }
+    }
+    DebugPrintf("Reverb mode \"%s\" not found\n", name);
+    return 0;
+}
+
+// SoundDataHandler: the chunk handler for the built sound data; resolves the names it refers to.
+extern "C" int fn_80171D00(void* data, int size, void* arg) {
+    u8* p = (u8*)data;
+    SoundDataHeader* header = size > 0 ? (SoundDataHeader*)p : 0;
+    int left = size - sizeof(SoundDataHeader);
+    p += sizeof(SoundDataHeader);
+
+    if (header->version == 2) {
+        bool ok;
+        char* strings;
+        int i;
+
+        lbl_804D4FE0 = header->numIds;
+        ok = left > 0 && lbl_804D4FE0 * sizeof(SoundId) != 0;
+        lbl_804D4FD8 = ok ? (SoundId*)p : 0;
+        p += lbl_804D4FE0 * sizeof(SoundId);
+        left -= lbl_804D4FE0 * sizeof(SoundId);
+        lbl_804D4FE4 = header->numReverbs;
+        ok = left > 0 && lbl_804D4FE4 * sizeof(SoundReverb) != 0;
+        lbl_804D4FDC = ok ? (SoundReverb*)p : 0;
+        p += lbl_804D4FE4 * sizeof(SoundReverb);
+        left -= lbl_804D4FE4 * sizeof(SoundReverb);
+        ok = left > 0 && header->stringSize > 0;
+        strings = ok ? (char*)p : 0;
+        for (i = 0; i < lbl_804D4FE0; i++) {
+            lbl_804D4FD8[i].name = strings + (int)lbl_804D4FD8[i].name;
+            lbl_804D4FD8[i].fx = SoundNameFind(lbl_804D4FD8[i].name);
+        }
+        for (i = 0; i < lbl_804D4FE4; i++) {
+            lbl_804D4FDC[i].preset = (int)(strings + lbl_804D4FDC[i].preset);
+            lbl_804D4FDC[i].preset = ReverbNameFind((const char*)lbl_804D4FDC[i].preset);
+        }
+    } else {
+        DebugPrintf("MSX version mis-match (expected %d, got %d)\n", 2);
+    }
+    return 1;
+}
+
+extern int lbl_804D2FF4;   // reverb zones enabled
+
+// ReverbUpdateZone: applies the preset of the first reverb box holding pos (preset 0 outside them all).
+extern "C" void fn_80171F40(int* pos) {
+    int i;
+
+    if (lbl_804D2FF4 != 0) {
+        for (i = 0; i < lbl_804D4FE4; i++) {
+            SoundReverb* zone = &lbl_804D4FDC[i];
+
+            if ((((pos[0] - zone->min[0]) | (pos[1] - zone->min[1]) | (pos[2] - zone->min[2]) |
+                  (zone->max[0] - pos[0]) | (zone->max[1] - pos[1]) | (zone->max[2] - pos[2])) >>
+                 31) == 0) {
+                ReverbSetPreset(lbl_804D4FDC[i].preset);
+                return;
+            }
+        }
+        ReverbSetPreset(0);
+    }
+}
+
+// The camera returned by fn_800C6448 (forward vector at 0x0C, position at 0x24).
+struct DebugCamera {
+    u8 pad0[0x0C];
+    Vec3 forward;
+    u8 pad18[0x24 - 0x18];
+    Vec3 pos;
+};
+
+extern "C" DebugCamera* fn_800C6448(void);
+extern "C" float fn_800E1020(Vec3* v);
+extern "C" void fn_800092CC(void);
+extern "C" int fn_80010330(int id, int a);
+extern "C" int fn_80010448(int id, int a);
+extern "C" void fn_80172660(SoundReverb* zone);
+void TextSetSize(int size);
+void TextSetColor(int r, int g, int b, int a);
+void GfxSetVtxDesc(int mode);
+void GfxSetMaterial(void* material);
+void GfxSetCullMode(int mode);
+void WorldToScreen(Vec3* out, Vec3* in);
+void DebugTextPos(int x, int y, int mode);
+void DebugText(const char* format, ...);
+
+// ReverbZonesDraw: labels and boxes the reverb zones in front of the camera.
+extern "C" void fn_801723B8(void) {
+    DebugCamera* camera;
+    int i;
+
+    if (lbl_804D4FE4 != 0) {
+        TextSetSize(12);
+        TextSetColor(0xFF, 0xFF, 0xFF, 0xFF);
+        camera = fn_800C6448();
+        fn_800092CC();
+        GXEnableTexOffsets(GX_TEXCOORD0, GX_TRUE, GX_FALSE);
+        GXSetLineWidth(0x18, GX_TO_ONE);
+        GfxSetVtxDesc(2);
+        GfxSetMaterial(0);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetColorUpdate(GX_TRUE);
+        switch (fn_80010448(-4, 1)) {
+        case 2:
+            fn_80010330(-4, 1);
+            break;
+        case 0:
+        case 8:
+            fn_80010448(-4, 1);
+            break;
+        }
+        GfxSetCullMode(0);
+        for (i = 0; i < lbl_804D4FE4; i++) {
+            SoundReverb* zone = &lbl_804D4FDC[i];
+            Vec3 dir;
+
+            dir.x = zone->min[0] - camera->pos.x;
+            dir.y = zone->min[1] - camera->pos.y;
+            dir.z = zone->min[2] - camera->pos.z;
+            if (fn_800E1020(&dir) < 18000.0f &&
+                dir.x * camera->forward.x + dir.y * camera->forward.y + dir.z * camera->forward.z > 0.0f) {
+                Vec3 screen;
+
+                screen.x = zone->min[0];
+                screen.y = zone->min[1];
+                screen.z = zone->min[2];
+                WorldToScreen(&screen, &screen);
+                DebugTextPos(screen.x, screen.y, 2);
+                DebugText("Reverb %s", lbl_803A7CA8[zone->preset]);
+            }
+            fn_80172660(zone);
+        }
+    }
+}
+
+// Header of the sound table file Fear.MMF (0x40 bytes). The four name tables, the string table and the MusyX
+// pool, project and sample directory follow it, each rounded up.
+struct SoundTableHeader {
+    int version;       // 0x00
+    int numSounds;     // 0x04
+    int numGroups;     // 0x08
+    int numSongs;      // 0x0C
+    int numPairs;      // 0x10
+    int stringSize;    // 0x14
+    int poolSize;      // 0x18
+    int projSize;      // 0x1C
+    int sampdirSize;   // 0x20
+    u8 pad24[0x40 - 0x24];
+};
+
+// ChunkTake: points `out` at the next `size` bytes of the chunk (0 when they are not there). The block repeats
+// once per array.
+template <class T>
+static inline void ChunkTake(T*& out, u8*& data, int& left, int size) {
+    bool ok = left > 0 && size > 0;
+
+    out = (T*)(ok ? data : 0);
+    data += size;
+    left -= size;
+}
+
+// SoundTableLoad: loads Fear.MMF, points the name tables into it and allocates the song table.
+extern "C" int fn_801738D8(void) {
+    int size = 0;
+    u8* data = (u8*)FileLoad("Fear.MMF", &size, 0);
+
+    if (data != 0) {
+        SoundTableHeader* header = size > 0 ? (SoundTableHeader*)data : 0;
+        int left = size - sizeof(SoundTableHeader);
+
+        data += sizeof(SoundTableHeader);
+        if (header->version == 3) {
+            char* strings;
+            int i;
+            int j;
+
+            ChunkTake(lbl_804D4F3C, data, left, ((header->numSounds + 7) & ~7) * sizeof(char*));
+            ChunkTake(lbl_804D4F40, data, left, ((header->numGroups + 7) & ~7) * sizeof(char*));
+            ChunkTake(lbl_804D4F44, data, left, ((header->numSongs + 7) & ~7) * sizeof(char*));
+            ChunkTake(lbl_804D4F48, data, left, ((header->numPairs + 7) & ~7) * sizeof(char*));
+            ChunkTake(strings, data, left, OSRoundUp32B(header->stringSize));
+            ChunkTake(lbl_804D4F5C, data, left, OSRoundUp32B(header->poolSize));
+            ChunkTake(lbl_804D4F60, data, left, OSRoundUp32B(header->projSize));
+            ChunkTake(lbl_804D4F64, data, left, (header->sampdirSize + 7) & ~7);
+            lbl_804D4F4C = header->numSounds;
+            for (i = 0; i < lbl_804D4F4C; i++) {
+                lbl_804D4F3C[i] = strings + (int)lbl_804D4F3C[i];
+            }
+            lbl_804D4F50 = header->numGroups;
+            for (i = 0; i < lbl_804D4F50; i++) {
+                lbl_804D4F40[i] = strings + (int)lbl_804D4F40[i];
+                for (j = 0; lbl_804D4F40[i][j] != 0; j++) {
+                    lbl_804D4F40[i][j] = toupper(lbl_804D4F40[i][j]);
+                }
+            }
+            lbl_804D4F54 = header->numSongs;
+            for (i = 0; i < lbl_804D4F54; i++) {
+                lbl_804D4F44[i] = strings + (int)lbl_804D4F44[i];
+                for (j = 0; lbl_804D4F44[i][j] != 0; j++) {
+                    lbl_804D4F44[i][j] = toupper(lbl_804D4F44[i][j]);
+                }
+            }
+            lbl_804D4F58 = header->numPairs;
+            for (i = 0; i < lbl_804D4F58; i++) {
+                lbl_804D4F48[i] = strings + (int)lbl_804D4F48[i];
+                for (j = 0; lbl_804D4F48[i][j] != 0; j++) {
+                    lbl_804D4F48[i][j] = toupper(lbl_804D4F48[i][j]);
+                }
+            }
+            lbl_804D4F6C = (Song*)MemAlloc(lbl_804D4F54 * sizeof(Song), "Msx.cpp", 0x8A3);
+            for (i = 0; i < lbl_804D4F54; i++) {
+                lbl_804D4F6C[i].data = 0;
+                lbl_804D4F6C[i].seq = -1;
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
 // SoundDataRead: reads the next chunk of the sound data file (async while the loader thread runs).
-extern "C" void* fn_80173D5C(int offset, int size) {
+extern "C" void* fn_80173D5C(u32 offset, u32 size) {
     if (lbl_804D4FB4 == 0) {
         FileReadSync(&lbl_80488F64, lbl_804D4F30, size, offset);
     } else {
@@ -1307,25 +1812,15 @@ extern "C" void* fn_80173D5C(int offset, int size) {
 // MemFreeCallback / MemAllocCallback: the memory hooks handed out through the hook table in .sdata2.
 extern "C" void fn_80174FD0(void* p) { MemFree(p, "Msx.cpp", 0x41A); }
 
-extern "C" void fn_80175000(int size) { MemAlloc(size, "Msx.cpp", 0x413); }
+extern "C" void* fn_80175000(size_t size) { return MemAlloc(size, "Msx.cpp", 0x413); }
 
 // Functions not drafted yet (symbol names are still the placeholders):
 // TODO (not drafted yet, 0x2C bytes at 0x8016E578): fn_8016E578
 // TODO (not drafted yet, 0x134 bytes at 0x8016E5A4): fn_8016E5A4
-// TODO (not drafted yet, 0x4EC bytes at 0x80170348): fn_80170348
 // TODO (not drafted yet, 0x114 bytes at 0x80170B14): fn_80170B14
 // TODO (not drafted yet, 0x180 bytes at 0x80170F64): fn_80170F64
 // TODO (not drafted yet, 0x16C bytes at 0x801710E4): fn_801710E4
-// TODO (not drafted yet, 0x3C8 bytes at 0x80171250): fn_80171250
-// TODO (not drafted yet, 0x3A4 bytes at 0x80171618): fn_80171618
-// TODO (not drafted yet, 0x344 bytes at 0x801719BC): fn_801719BC
-// TODO (not drafted yet, 0x240 bytes at 0x80171D00): fn_80171D00
-// TODO (not drafted yet, 0x478 bytes at 0x80171F40): fn_80171F40
-// TODO (not drafted yet, 0x2A8 bytes at 0x801723B8): fn_801723B8
 // TODO (not drafted yet, 0x1278 bytes at 0x80172660): fn_80172660
-// TODO (not drafted yet, 0x484 bytes at 0x801738D8): fn_801738D8
-// TODO (not drafted yet, 0x2CC bytes at 0x80173E20): fn_80173E20
-// TODO (not drafted yet, 0x294 bytes at 0x801740EC): fn_801740EC
 extern float lbl_80488910[2][SND_AUX_BLOCKSIZE];   // reverb work buffers (left, right)
 
 
@@ -1337,6 +1832,75 @@ extern "C" int fn_8016F4DC(int pause, int group);
 extern "C" void fn_80173DD0(int group) { fn_8016F4DC(0, group); }
 
 extern "C" void fn_80173DF8(int group) { fn_8016F4DC(1, group); }
+
+extern "C" void fn_80174380(u8 reason, SND_AUX_INFO* info, void* user);
+extern int lbl_804D4FC4;   // preset selected outside the reverb zones
+extern int lbl_804D4FD0;   // reverb callback installed
+extern int lbl_804D4FD4;   // reverb wanted
+extern int lbl_804D2FF8;
+
+// ReverbUpdate: applies the selected preset (when zones are off) and installs or removes the aux callback.
+extern "C" void fn_80173E20(void) {
+    if (lbl_804D2FF4 == 0) {
+        if (lbl_804D4FC4 != lbl_804D4FC8) {
+            ReverbSetPreset(lbl_804D4FC4);
+        }
+    } else {
+        lbl_804D4FC4 = lbl_804D4FC8;
+    }
+    if (lbl_804D4FD0 != lbl_804D4FD4) {
+        lbl_804D4FD0 = lbl_804D4FD4;
+        if (lbl_804D4FD4 != 0) {
+            sndSetAuxProcessingCallbacks(2, fn_80174380, &lbl_8046F8FC, 0xFF, 0, 0, 0, 0xFF, 0);
+            lbl_804D2FF8 = 1;
+        } else {
+            sndSetAuxProcessingCallbacks(2, 0, 0, 0xFF, 0, 0, 0, 0xFF, 0);
+            lbl_804D2FF8 = 0;
+        }
+    }
+}
+
+// Settings of the standard (MusyX) reverb on studio 1 (0x803A80E8; the output mode names follow it).
+struct StdReverbSettings {
+    int unk0;
+    float time;
+    float preDelay;
+    float damping;
+    float coloration;
+    float mix;
+};
+
+extern StdReverbSettings lbl_803A80E8;
+extern SND_AUX_REVERBSTD lbl_80488E10;
+
+// ReverbInit: MusyX reverb on studio 1, Freeverb (preset 0, mono) on studio 2.
+extern "C" void fn_801740EC(void) {
+    lbl_80488E10.tempDisableFX = 0;
+    lbl_80488E10.time = lbl_803A80E8.time;
+    lbl_80488E10.preDelay = lbl_803A80E8.preDelay;
+    lbl_80488E10.damping = lbl_803A80E8.damping;
+    lbl_80488E10.coloration = lbl_803A80E8.coloration;
+    lbl_80488E10.mix = lbl_803A80E8.mix;
+    sndAuxCallbackPrepareReverbSTD(&lbl_80488E10);
+    sndSetAuxProcessingCallbacks(1, sndAuxCallbackReverbSTD, &lbl_80488E10, 0xFF, 0, 0, 0, 0xFF, 0);
+    lbl_804D4FC8 = 0;
+    lbl_804D4FCC = 0;
+    {
+        ReverbPreset* p = &lbl_803A7CEC[0][0];
+
+        lbl_8046F8E8 = *p;
+        lbl_8046F8FC.setroomsize(p->room);
+        lbl_8046F8FC.setdamp(p->damp);
+        lbl_8046F8FC.setwet(p->wet);
+        lbl_8046F8FC.setdry(p->dry);
+        lbl_8046F8FC.setwidth(p->width);
+        lbl_8046F8FC.update();
+    }
+    lbl_804D4FD4 = 1;
+    lbl_804D4FD0 = 1;
+    sndSetAuxProcessingCallbacks(2, fn_80174380, &lbl_8046F8FC, 0xFF, 0, 0, 0, 0xFF, 0);
+    lbl_804D2FF8 = 1;
+}
 
 // ReverbAuxCallback: runs one MusyX aux block through the Freeverb model (user is the revmodel).
 extern "C" void fn_80174380(u8 reason, SND_AUX_INFO* info, void* user) {
@@ -1450,6 +2014,162 @@ allpass::allpass() {
 }
 
 // TODO (not drafted yet, 0x72C bytes at 0x80175030): fn_80175030
-// TODO (not drafted yet, 0x334 bytes at 0x8017575C): fn_8017575C
-// TODO (not drafted yet, 0x2A8 bytes at 0x80175A90): fn_80175A90
+// SoundSlotsUpdate: every few frames re-checks each playing sound: drops the finished ones, updates the emitters
+// and parks (kind 3) or restarts the looping ones as the listener moves.
+extern "C" void fn_8017575C(int frames) {
+    int off;
+    int i;
+
+    for (i = 0, off = 0; i < 0x100; i++, off += sizeof(SoundSlot)) {
+        SoundSlot* slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+        if (slot->kind == 1) {
+            slot->delay -= frames;
+            if (((SoundSlot*)((char*)lbl_804D4FBC + off))->delay < 0) {
+                ((SoundSlot*)((char*)lbl_804D4FBC + off))->delay = 0;
+                slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                if (slot->music == 0) {
+                    if (!(lbl_804D4F68[slot->def].flags & 1) && !sndCheckEmitter(&slot->emitter)) {
+                        if (lbl_804D4F70 != 0) {
+                            slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                            DebugPrintf("SndUpdate %d (%s) %d - ended\n", slot->def, lbl_804D4F3C[slot->def],
+                                        slot->dist);
+                        }
+                        sndRemoveEmitter(&((SoundSlot*)((char*)lbl_804D4FBC + off))->emitter);
+                        ((SoundSlot*)((char*)lbl_804D4FBC + off))->kind = 0;
+                        slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                        if (slot->onStop != 0) {
+                            slot->onStop(slot->stopArg);
+                        }
+                    } else {
+                        Vec3 p;
+                        Vec3 dir = {0.0f, 0.0f, 0.0f};
+                        SoundDef* def;
+
+                        slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                        fn_80175A90(&p, slot->pos, &slot->dist);
+                        slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                        def = &lbl_804D4F68[slot->def];
+                        if ((def->flags & 1) && slot->dist - 5000 > def->range) {
+                            if (lbl_804D4F70 != 0) {
+                                DebugPrintf("SndUpdate %d (%s) %d - fell out of range\n", slot->def,
+                                            lbl_804D4F3C[slot->def], slot->dist);
+                            }
+                            sndRemoveEmitter(&((SoundSlot*)((char*)lbl_804D4FBC + off))->emitter);
+                            ((SoundSlot*)((char*)lbl_804D4FBC + off))->kind = 3;
+                        } else {
+                            sndUpdateEmitter(&slot->emitter, (SND_FVECTOR*)&p, (SND_FVECTOR*)&dir, (u8)slot->volume,
+                                             0);
+                        }
+                    }
+                } else if (sndFXCheck(slot->voice) == -1) {
+                    if (lbl_804D4F70 != 0) {
+                        slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                        DebugPrintf("SndUpdate %d (%s) %d - ended\n", slot->def, lbl_804D4F3C[slot->def],
+                                    slot->dist);
+                    }
+                    ((SoundSlot*)((char*)lbl_804D4FBC + off))->kind = 0;
+                    slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                    if (slot->onStop != 0) {
+                        slot->onStop(slot->stopArg);
+                    }
+                }
+            }
+        } else if (slot->kind == 3) {
+            Vec3 p;
+
+            fn_80175A90(&p, slot->pos, &slot->dist);
+            slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+            if (slot->dist - 4000 < lbl_804D4F68[slot->def].range) {
+                if (lbl_804D4F70 != 0) {
+                    DebugPrintf("SndUpdate %d (%s) %d - back in range\n", slot->def, lbl_804D4F3C[slot->def],
+                                slot->dist);
+                }
+                slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                fn_80175030(slot->def, slot->pos, slot->onStop, slot->stopArg, i);
+            }
+        }
+    }
+}
+
+extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
+extern "C" float __fres(float);
+float __fabsf(float x);
+
+// Normalizes src into dst and returns the old length (0 for a near-zero vector). Retail uses the shared asm
+// VecNormalizeLen0 (include/game/vecnorm.h); kept in C while the unit does not fully match.
+inline float VecNormalizeLen0(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// SoundToListenerSpace: the position relative to the nearest listener, in that listener's frame. Returns the
+// listener index and the distance to it.
+extern "C" int fn_80175A90(Vec3* out, int* pos, int* distOut) {
+    Vec3 d = {0.0f, 0.0f, 0.0f};
+    int best;
+    int i;
+    float x;
+    float y;
+    float z;
+    float nearest;
+    float dist;
+
+    x = pos[0];
+    y = pos[1];
+    z = pos[2];
+    best = 0;
+    d.x = x - ((PlaceF*)&gListenerMatrices[0])->pos.x;
+    d.y = y - ((PlaceF*)&gListenerMatrices[0])->pos.y;
+    d.z = z - ((PlaceF*)&gListenerMatrices[0])->pos.z;
+    nearest = d.x * d.x + d.y * d.y + d.z * d.z;
+    for (i = 1; i < lbl_804D4FB8; i++) {
+        const Vec3* lp = &((PlaceF*)&gListenerMatrices[i])->pos;
+        float dx = x - lp->x;
+        float dy = y - lp->y;
+        float dz = z - lp->z;
+
+        float lenSq = dx * dx + dy * dy + dz * dz;
+
+        dist = lenSq;
+        if (lenSq < nearest) {
+            nearest = lenSq;
+            d.x = dx;
+            best = i;
+            d.y = dy;
+            d.z = dz;
+        }
+    }
+    if (nearest != 0.0f) {
+        dist = VecNormalizeLen0(&d, &d);
+        fn_800A0030(&d, &gListenerMatrices[best], &d);
+        out->x = d.x * dist;
+        out->y = d.y * dist;
+        out->z = d.z * dist;
+    } else {
+        out->x = 0.0f;
+        out->y = 1.0f;
+        out->z = 0.0f;
+    }
+    *distOut = dist;
+    return best;
+}
+
 revmodel lbl_8046F8FC;   // its constructor runs from __sinit_Msx_cpp

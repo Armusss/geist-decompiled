@@ -1097,6 +1097,10 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   GfxLightsFlush__FP11_GXLightObjP14TevLightParamsi; Lead to confirm). fn_800A3990 takes (int id).
 - u_80192AC4: fn_80193350 first source, 36 diffs (retail holds &lbl_803A8FD8[13].anims[v] in r27; pointer local,
   reference and helper forms were worse; new static inline QueryGet, a copy of the one in u_8022CE78).
+### 2026-12-23 sonnet-2 p47 (Phase 1 drafts, game/Msx.cpp and game/u_8003CC90.cpp; no unit flipped)
+- Msx 47 -> 49/71. fn_80173E20, fn_801740EC match. Drafted (diffs): fn_80170348 34 (i/off swap in the inlined 768/910 loops, lis order of the reverb table, li register), fn_80171250 36 and fn_80171618 33 (callee-saved ranking + strings), fn_801719BC 4, fn_80171D00 4, fn_80171F40 39 (box-test load order), fn_801723B8 1 and fn_801738D8 1 (string offset), fn_8017575C 4 (strings), fn_80175A90 138 (retail uses the asm VecNormalizeLen0; C stand-in). Strings resolve once fn_80170B14 / 80170F64 / 801710E4 are written. fn_8016EDD8 26 -> 24 (local order). Keep definitions in address order (string pool).
+- u_8003CC90 28 -> 31/52. Match: fn_8003D1A0, fn_8003CF98 (was 99; inline ModelUnrelocate), fn_8003DCBC (function-local static = lbl_804D4394/4398). Drafted: fn_8003E1C8 17 (b/v register swap; decl orders, reference, pointer stepping tried), fn_8003E620 101 (register order), fn_8003FB58 260, fn_8004189C 176, fn_80041B64 150 (these three: retail inlines the asm VecNormalize, C stand-in), fn_8004065C 7 (offset/counter induction order; view cast, local counter, helper tried). fn_8003E0FC 33 -> 11.
+- Note: the 2026-12 note saying fn_8003F15C uses vecnorm.h does not match the source, which has a C stand-in.
 
 ## 6. Archive
 
