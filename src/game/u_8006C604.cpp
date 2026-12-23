@@ -3447,24 +3447,15 @@ int PlayerStartGunCharge(void* owner)
     return 0;
 }
 
-// Query payload: the receiver writes its answer over the first word of the
-// trailing string (shape taken from the sibling player units; names are
-// guesses).
-struct PlayerQueryNameMsg
-{
-    int unk0;
-    u32 hash;
-    int unk8;
-    String result;
-};
-
+// Asks `target` for the name stored under `hash` (message 0x41E) and returns its first word. Inline: retail
+// repeats the block with its inlined String destructor.
 static inline int PlayerQueryName(int target, int msg, u32 hash)
 {
-    PlayerQueryNameMsg m;
+    QueryMsg m;
 
     m.hash = hash;
-    m.unk8 = 0;
     *(int*)&m.result = 0;
+    m.unk8 = 0;
     SendMsg(target, msg, &m);
     return *(int*)&m.result;
 }
@@ -3967,6 +3958,7 @@ extern "C" void fn_80074018(void* owner, int mode, float dt)
     int name = PlayerQueryName(*(int*)(p + 0x38), 0x41E, 0x2DA8293C);
     int boost = 0;
     int moved;
+    int attached;
     int direction;
     int oldState;
     float speedY;
@@ -3974,6 +3966,8 @@ extern "C" void fn_80074018(void* owner, int mode, float dt)
     float accel;
     float targetX;
     float targetY;
+    float stickX;
+    float stickY;
     float stick;
     Vec3 local;
     Mtx34 mtx;
@@ -4129,30 +4123,32 @@ extern "C" void fn_80074018(void* owner, int mode, float dt)
     ActorGetMatrix(&mtx, (Actor*)p);
     fn_800A0030(&local, &mtx, p + 0x650);
 
-    moved = 0;
+    stickY = *(float*)(p + 0x394);
     targetY = 0.0f;
-    if (*(float*)(p + 0x394) > 0.0f)
+    moved = 0;
+    if (stickY > 0.0f)
     {
-        targetY = __fabsf(*(float*)(p + 0x394)) * speedY;
+        targetY = __fabsf(stickY) * speedY;
         PlayerResetGunTimer(p);
         moved = 1;
     }
-    else if (*(float*)(p + 0x394) < 0.0f)
+    else if (stickY < 0.0f)
     {
-        targetY = -__fabsf(*(float*)(p + 0x394)) * speedY;
+        targetY = -__fabsf(stickY) * speedY;
         PlayerResetGunTimer(p);
         moved = 1;
     }
+    stickX = *(float*)(p + 0x38C);
     targetX = 0.0f;
-    if (*(float*)(p + 0x38C) < 0.0f)
+    if (stickX < 0.0f)
     {
-        targetX = -__fabsf(*(float*)(p + 0x38C)) * speedX;
+        targetX = -__fabsf(stickX) * speedX;
         PlayerResetGunTimer(p);
         moved = 1;
     }
-    else if (*(float*)(p + 0x38C) > 0.0f)
+    else if (stickX > 0.0f)
     {
-        targetX = __fabsf(*(float*)(p + 0x38C)) * speedX;
+        targetX = __fabsf(stickX) * speedX;
         PlayerResetGunTimer(p);
         moved = 1;
     }
@@ -4187,14 +4183,15 @@ extern "C" void fn_80074018(void* owner, int mode, float dt)
         }
     }
 
-    if ((*(u32*)(p + 0x7B4) & 0x80000) != 0 && *(float*)(p + 0x648) < 1.0f)
+    attached = *(u32*)(p + 0x7B4) & 0x80000;
+    if (attached != 0 && *(float*)(p + 0x648) < 1.0f)
     {
         *(float*)(p + 0x648) += 0.001f * (2.5f * *(float*)(p + 0x14FC));
         *(float*)(p + 0x648) = (*(float*)(p + 0x648) < 0.0f) ? 0.0f
                                : (*(float*)(p + 0x648) > 1.0f) ? 1.0f : *(float*)(p + 0x648);
         *(float*)(p + 0x64C) = (float)-*(int*)(p + 0xA14);
     }
-    else if ((*(u32*)(p + 0x7B4) & 0x80000) == 0 && (*(u32*)(p + 0x7B4) & 0x2000000) == 0 &&
+    else if (attached == 0 && (*(u32*)(p + 0x7B4) & 0x2000000) == 0 &&
              *(float*)(p + 0x648) > 0.0f)
     {
         *(float*)(p + 0x648) -= 0.001f * (2.5f * *(float*)(p + 0x14FC));
@@ -4259,7 +4256,9 @@ extern "C" void fn_80074018(void* owner, int mode, float dt)
     if (*(u32*)(p + 0x678) & 0x40)
     {
         // circles around: the sideways step over the circumference of the circle of radius 0x5B4
-        *(float*)(p + 0x690) += 360.0f * (local.x * dt / (3.1415927f * (2.0f * *(float*)(p + 0x5B4))));
+        float turn = 360.0f * (local.x * dt / (3.1415927f * (2.0f * *(float*)(p + 0x5B4))));
+
+        *(float*)(p + 0x690) += turn;
         MtxSetEuler(&mtx, (Vec3*)(p + 0x688));
         PlacementToMatrix((Mtx34*)p, (PlaceF*)&mtx);
         fn_800A0168(&inv, &mtx);
