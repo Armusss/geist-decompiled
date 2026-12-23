@@ -283,6 +283,8 @@ void SetStateMachineState(void* o, u32 state);
 void ConditionUpdateBit(void* c, int bit, int on);
 extern "C" void fn_80118084(void* link, u32 hash, void* data);
 extern "C" int fn_800B949C(u32 hash, int* out, int n, int x);
+extern "C" int fn_800B26B8(EnemyObj* o);
+extern "C" void fn_800B261C(EnemyObj* o, int kind, EnemyObj** out);
 extern "C" int fn_801B1F18(EnemyObj* o);
 extern "C" int fn_801B1594(EnemyObj* o, EnemyData* d);
 
@@ -1165,11 +1167,126 @@ extern "C" int fn_801B135C(void* oArg) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x338 bytes at 0x801B1594): game logic
+struct Owner;
+int OwnerId(Owner* o);                           // 0x800A3A40
+int HandleToPlayer(int handle);                  // 0x800FD720
+int PlayerTeam(int player);                      // 0x800FD68C
+float OwnerValue(Owner* o, void* target);        // 0x800AA050
+extern "C" int fn_800FD3EC(void);                // player count
+extern "C" int fn_800FD6EC(int player);          // player handle
+extern "C" void* memset(void* dst, int c, unsigned long n);
+
+// The one field read from a player (handle type 2).
+struct EnemyPreyPlayer {
+    u8 pad00[0x2794];
+    void* f2794;     // 0x2794
+};
+
+// Picks a team mate to go for: usually one that can be taken (a creature with a body, or a player with
+// +0x2794 set), and by chance (rising with +0x5D0) the one with the lowest OwnerValue.
+extern "C" int fn_801B1594(EnemyObj* o, EnemyData* d) {
+    if (0.5f * (o->f5B8 * (float)o->i5D0) > (float)rand() / 32767.0f) {
+        int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+        float best = -1.0f;
+        int found = -1;
+        for (int i = 0; i < fn_800FD3EC(); i++) {
+            if (team == PlayerTeam(i)) {
+                int handle = fn_800FD6EC(i);
+                int reply;
+                QueryGet(&reply, handle, 0xE321FA);
+                if (reply != -1) {
+                    EnemyObj* msg[8];
+                    memset(msg, 0, 0x20);
+                    SendMsg(handle, 0x400, msg);
+                    if (msg[0] != 0) {
+                        QueryGet(&reply, handle, 0x1C1A4CC9);
+                        if (reply != -1) {
+                            float value = OwnerValue((Owner*)o, msg[0]);
+                            if (best < 0.0f || value < best) {
+                                found = handle;
+                                best = value;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return found;
+    } else {
+        int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+        int found = -1;
+        int n = fn_800FD3EC();
+        int count = n + rand() % n;
+        for (int i = 0; i < count; i++) {
+            if (team == PlayerTeam(i)) {
+                int handle = fn_800FD6EC(i);
+                int reply;
+                QueryGet(&reply, handle, 0xE321FA);
+                if (reply != -1) {
+                    EnemyObj* msg[8];
+                    memset(msg, 0, 0x20);
+                    SendMsg(handle, 0x400, msg);
+                    if (msg[0] != 0) {
+                        int type = (u32)handle >> 24;
+                        if (type == 0x13) {
+                            if (msg[0]->data->f10 != -1) {
+                                found = handle;
+                            }
+                        } else if (type == 2 && ((EnemyPreyPlayer*)msg[0])->f2794 != 0) {
+                            found = handle;
+                        }
+                    }
+                }
+            }
+        }
+        return found;
+    }
+}
 
 // TODO (not drafted yet, 0x64C bytes at 0x801B18CC): game logic
 
-// TODO (not drafted yet, 0x250 bytes at 0x801B1F18): game logic
+// The nearest goal (by OwnerValue, at least 3000 off) lying away from the current follow target; a random
+// one when there is none.
+extern "C" int fn_801B1F18(EnemyObj* o) {
+    float best = 3.4028235e38f;
+    int found = -1;
+    int list[16];
+    int n = fn_800B949C(0x6D8FDBFF, list, 0x10, 1);
+    EnemyObj* target = (EnemyObj*)FollowGetTargetObj(&o->follow);
+    if (target == 0) {
+        fn_800B261C(o, fn_800B26B8(o), &target);
+    }
+    if (n == 0) {
+        return -1;
+    }
+    for (int i = 0; i < n; i++) {
+        EnemyObj* msg[8];
+        SendMsg(list[i], 0x400, msg);
+        float value = OwnerValue((Owner*)o, msg[0]);
+        Vec3 to;
+        to.x = (float)msg[0]->pos.x - o->x;
+        to.y = (float)msg[0]->pos.y - o->y;
+        to.z = (float)msg[0]->pos.z - o->z;
+        Vec3 away;
+        if (target != 0) {
+            away.x = (float)target->pos.x - o->x;
+            away.y = (float)target->pos.y - o->y;
+            away.z = (float)target->pos.z - o->z;
+        } else {
+            away.x = to.x * -1.0f;
+            away.y = to.y * -1.0f;
+            away.z = to.z * -1.0f;
+        }
+        if (value < best && value > 3000.0f && away.x * to.x + away.y * to.y + away.z * to.z < 0.0f) {
+            best = value;
+            found = list[i];
+        }
+    }
+    if (found == -1) {
+        found = EnemyRandomGoal();
+    }
+    return found;
+}
 
 // TODO (not drafted yet, 0x100 bytes at 0x801B2168): game logic
 extern "C" void fn_801B2168();
