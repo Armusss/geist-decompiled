@@ -198,6 +198,10 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     register, one instruction longer), fn_80027CD8 186, fn_80028A98 154, fn_80029F4C 201. 26B50/27CD8/29F4C
     normalize with a C stand-in (asm_guard); measured with game/vecnorm.h: 26B50 3, 27CD8 120, 29F4C 185. IntSwap
     and fn_80027158 are inline (retail inlines one level of the recursion). Inlines LightColorSave/Restore.
+  - u_8006C604: fn_80073E80 69, fn_80075560 81, fn_800758E4 371, fn_800769A0 411 (by position; instruction diffs
+    are few: PlayerQueryName store order, String dtor test, register numbers). Scoped auto_inline off around
+    PlayerResetGunTimer (retail calls it from fn_800769A0); this also improved MotionInput/Brake/Path/Sway.
+    Inlines PlayerGroundVelocity (block twice in fn_800758E4) and PlayerResetTurnRamp (four stores, four uses).
 - 2026-12-22 opus-1 p38 (Phase 1 first drafts, five units stay NonMatching; report fuzzy %):
   - u_800C6E8C: fn_800C8564, fn_800C94E4 match; fn_800C8944 99.48 (registers: bitset size, third loop),
     fn_800C8F6C 99.45 (one extra `mr r0,r3; mr r27,r0` after fn_800C7E80). Fixed the inverted handle test in the
