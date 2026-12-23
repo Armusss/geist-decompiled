@@ -2422,7 +2422,7 @@ int StructCopy18(u32* src, u32* dst) {
 // TODO (not drafted yet, 0xF0 bytes at 0x802A3688): not analysed
 struct FxRec;
 extern "C" int fn_800C5B6C(float* pos, float radius);
-extern "C" void fn_802A3864(void* rec, int kind, float* pos, float* color);
+extern "C" int fn_802A3864(void* rec, int kind, float* pos, float* color);
 extern int lbl_804D3878;
 extern char lbl_804D5758;                      // set once lbl_804D5754 has its value
 extern float lbl_804D5754;
@@ -2455,22 +2455,123 @@ extern "C" int fn_802A3778(float* pos, int kind) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x254 bytes at 0x802A3864): not analysed
-void EmitterDestroy(int handle);                        // 0x800D3694
+struct TexKey {
+    u32 key;
+    short id;
+    short pad;
+};
+extern "C" TexKey lbl_803C3678[4];
 
-struct FxRecItem {
-    int pad00;
-    int handle;         // 0x04
-    char pad08[0x28];
+// The values an effect record item takes from its template.
+struct FxItemData {
+    float pos[3];       // 0x00
+    float f0C;          // 0x0C
+    float f10;          // 0x10
+    float f14;          // 0x14
+    float f18;          // 0x18
+    int i1C;            // 0x1C
+    float f20;          // 0x20
+    float f24;          // 0x24
+    int i28;            // 0x28
 };
 
-// Effect record: time left, item count, then 0x30-byte items starting at +0x30.
+struct FxRecItem {
+    FxItemData data;    // 0x00
+    int handle;         // 0x2C: emitter
+};
+
+// Effect record: time left, item count, then the 0x30-byte items.
 struct FxRec {
     float time;         // 0x00
     int count;          // 0x04
-    char pad08[0x28];
-    FxRecItem items[1]; // 0x30
+    FxRecItem items[2]; // 0x08
 };
+
+// Emitter description (the view EmitterCreate is given).
+struct EmitterDesc {
+    Vec3 pos;           // 0x00
+    float color[4];     // 0x0C
+    char pad1C[0x28 - 0x1C];
+    int groupCount;     // 0x28
+    struct {
+        int texture;    // 0x00
+        int pad;
+    } groups[8];        // 0x2C
+    char pad6C[0xA0 - 0x6C];
+    void* owner;        // 0xA0
+    char padA4[0xEC - 0xA4];
+};
+int EmitterCreate(EmitterDesc* desc);
+
+// One emitter of an effect template.
+struct FxEmitter {
+    FxItemData data;    // 0x00
+    int texture[4];     // 0x2C: index into lbl_803C3678
+    EmitterDesc desc;   // 0x3C
+};
+
+// Effect template, one for each kind.
+struct FxTemplate {
+    float time;         // 0x00
+    int count;          // 0x04
+    FxEmitter emitters[2];  // 0x08
+};
+extern "C" FxTemplate lbl_803C3698[];
+
+// Fills an effect record from the template of its kind and starts the emitters.
+extern "C" int fn_802A3864(void* recArg, int kind, float* pos, float* color) {
+    FxRec* rec = (FxRec*)recArg;
+    FxTemplate* tmpl = &lbl_803C3698[kind];
+    EmitterDesc desc;
+
+    if (lbl_804D3878 == 0) {
+        return 0;
+    }
+    memset(rec, 0, 0x68);
+    rec->time = tmpl->time;
+
+    for (int i = 0; i != tmpl->count; i++) {
+        FxEmitter* e = &tmpl->emitters[i];
+        FxRecItem* item = &rec->items[rec->count];
+        item->data = e->data;
+        item->data.pos[0] = pos[0];
+        item->data.pos[1] = pos[1];
+        item->data.pos[2] = pos[2];
+        item->data.f0C = -1.0f;
+        item->data.f10 = 0.0f;
+        item->data.f14 = 0.0f;
+        item->data.f18 = 0.0f;
+
+        desc = e->desc;
+        desc.pos.x = pos[0];
+        desc.pos.y = pos[1];
+        desc.pos.z = pos[2];
+        desc.color[0] = color[0];
+        desc.color[1] = color[1];
+        desc.color[2] = color[2];
+        desc.color[3] = color[3];
+
+        for (int j = 0; j != e->desc.groupCount; j++) {
+            short id = e->texture[j];
+            int texture = -1;
+            if (id >= 0 && (u32)id < 4) {
+                texture = lbl_803C3678[id].id;
+            }
+            desc.groups[j].texture = texture;
+        }
+
+        if (e->desc.owner != 0) {
+            desc.owner = item;
+        }
+        item->handle = EmitterCreate(&desc);
+        if (item->handle != -1) {
+            rec->count++;
+        }
+    }
+    return 1;
+}
+
+void EmitterDestroy(int handle);                        // 0x800D3694
 
 // Destroys every effect record in the list, then the list itself.
 static inline void FxRecDestroyEmitters(FxRec* rec) {
@@ -2518,12 +2619,6 @@ void EffectListUpdate(float dt) {
     }
 }
 
-struct TexKey {
-    u32 key;
-    short id;
-    short pad;
-};
-extern "C" TexKey lbl_803C3678[4];
 extern "C" void fn_802A3CE0(void);
 
 // Resolves and loads the four effect textures.
