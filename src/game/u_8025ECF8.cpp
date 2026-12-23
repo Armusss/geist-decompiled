@@ -359,17 +359,16 @@ inline float FMin(float a, float b) { return a < b ? a : b; }
 inline float FMax(float a, float b) { return a > b ? a : b; }
 inline float FSign(float v) { return v < 0.0f ? -1.0f : 1.0f; }
 inline float FClamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
-inline int IClamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 // Speeds *speed up towards a target `diff` away, or brakes once the stopping distance is reached (the same block
 // stands in fn_80261480, fn_80261D58 and fn_80264D5C).
-inline void SpeedApproach(float* speed, float diff, float accel, float limit, float dt) {
+inline void SpeedApproach(Actor* a, float* speed, float diff, float accel, float limit) {
     if (fabsf(diff) > 0.5f * fabsf(*speed * *speed) / accel) {
-        *speed += 0.001f * (dt * (accel * FSign(diff)));
+        *speed += 0.001f * (a->dt * (accel * FSign(diff)));
     } else if (*speed > 1.1920929e-07f) {
-        *speed = FMax(0.0f, *speed - 0.001f * (accel * dt));
+        *speed = FMax(0.0f, *speed - 0.001f * (accel * a->dt));
     } else if (*speed < 1.1920929e-07f) {
-        *speed = FMin(0.0f, *speed + 0.001f * (accel * dt));
+        *speed = FMin(0.0f, *speed + 0.001f * (accel * a->dt));
     } else {
         *speed = 0.0f;
     }
@@ -2463,7 +2462,10 @@ int ShellEnter00(Actor* a) {
 
 // One of the three spit animations (slots 2-4) is playing.
 inline int ShellSpitPlaying(Actor* a) {
-    return fn_8008EA9C(a->anim, 2) == 1 || fn_8008EA9C(a->anim, 3) == 1 || fn_8008EA9C(a->anim, 4) == 1;
+    if (fn_8008EA9C(a->anim, 2) == 1 || fn_8008EA9C(a->anim, 3) == 1 || fn_8008EA9C(a->anim, 4) == 1) {
+        return 1;
+    }
+    return 0;
 }
 
 // Turns the root motion of this frame into the actor's horizontal velocity.  Inlined twice in fn_80264D5C, each time
@@ -2558,10 +2560,11 @@ extern "C" void fn_80264D5C(Actor* a) {
         if ((int)diff < 0) {
             sign = -1;
         }
-        SpeedApproach(&a->f25C, diff, 500.0f, 360.0f, a->dt);
+        SpeedApproach(a, &a->f25C, diff, 500.0f, 360.0f);
         a->f258 += 0.001f * (a->f25C * a->dt);
-        if ((float)sign != FSign(a->f2B0 - a->f258) || fabsf(a->f258 - a->f2B0) < 2.0f) {
-            a->f258 = a->f2B0;
+        float target = a->f2B0;
+        if ((float)sign != FSign(target - a->f258) || fabsf(a->f258 - target) < 2.0f) {
+            a->f258 = target;
             a->f25C = 0.0f;
         }
     }
@@ -2574,7 +2577,15 @@ extern "C" void fn_80264D5C(Actor* a) {
             b->state == 10 || b->state == 0xB || b->state == 0xC || b->state == 0xD || b->state == 0xE ||
             b->state == 0xF || b->state == 0x10 || b->state == 0x12 || b->state == 0x13 || b->state == 0x14) {
             float pos = (108.0f + a->f258) / 108.0f;
-            pose = IClamp((int)pos, 0, 1);
+            int n = (int)pos;
+            if (n < 0) {
+                pose = 0;
+            } else {
+                pose = 1;
+                if (n <= 1) {
+                    pose = n;
+                }
+            }
             blend = pos - (float)pose;
         } else if (b->state == 7 || b->state == 8) {
             if (a->f258 > 0.0f) {
@@ -2585,7 +2596,15 @@ extern "C" void fn_80264D5C(Actor* a) {
             blend = fabsf(a->f258) / 90.0f;
         } else {
             float pos = (90.0f + a->f258) / 45.0f;
-            pose = IClamp((int)pos, 0, 3);
+            int n = (int)pos;
+            if (n < 0) {
+                pose = 0;
+            } else {
+                pose = 3;
+                if (n <= 3) {
+                    pose = n;
+                }
+            }
             blend = pos - (float)pose;
         }
         blend = FClamp(blend, 0.0f, 1.0f);
@@ -2610,7 +2629,8 @@ extern "C" void fn_80264D5C(Actor* a) {
     }
 
     fn_800913EC(a->anim, &move, a->dt);
-    AnimApply(a->anim, (char*)a->bones, ModelAnimate(a->model, (char*)a->bones, 1), a->boneCount);
+    int anim = ModelAnimate(a->model, (char*)a->bones, 1);
+    AnimApply(a->anim, (char*)a->bones, anim, a->boneCount);
     if (HasCondition(a->conditions, 0xC) != 0) {
         if (fn_8008EA9C(a->anim, 0) != 0 && HasCondition(a->conditions, 0xC) != 0) {
             BoneGetMatrix((Mtx34*)&place, a->bones);
