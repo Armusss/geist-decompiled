@@ -111,9 +111,9 @@ struct Reply400 {
 };
 
 // Name hashes of the model nodes this actor animates (8 each), and the asset ids found for them.
-static const u32 sHashA[8] = {0x9CA18DD0, 0x9C9EC4D7, 0xF74B24F1, 0xEF40825B, 0xEF408315, 0x014BE569, 0x014BE623, 0x9FAFABBD};
-static const u32 sHashB[8] = {0x3D33E0B9, 0xF65F386F, 0x5C7672B5, 0x05E3C5C2, 0xBF9C6C7C, 0xC2A29D50, 0x7C5B440A, 0x4494EE74};
-static const u32 sHashC[8] = {0xD20F7090, 0xD20CA797, 0x6F999A31, 0x80C0B51B, 0x80C0B5D5, 0x92CC1829, 0x92CC18E3, 0x3E35D0FD};
+static u32 sHashA[8] = {0x9CA18DD0, 0x9C9EC4D7, 0xF74B24F1, 0xEF40825B, 0xEF408315, 0x014BE569, 0x014BE623, 0x9FAFABBD};
+static u32 sHashB[8] = {0x3D33E0B9, 0xF65F386F, 0x5C7672B5, 0x05E3C5C2, 0xBF9C6C7C, 0xC2A29D50, 0x7C5B440A, 0x4494EE74};
+static u32 sHashC[8] = {0xD20F7090, 0xD20CA797, 0x6F999A31, 0x80C0B51B, 0x80C0B5D5, 0x92CC1829, 0x92CC18E3, 0x3E35D0FD};
 static int sIdA[8];
 static int sIdB[8];
 static int sIdC[8];
@@ -134,9 +134,6 @@ extern int lbl_804D3B44;
 extern int lbl_804D3B48;
 extern int lbl_804D3B4C;
 extern int lbl_804D3B54;
-extern f32 lbl_804DAF00;
-extern f32 lbl_804DAF10;
-extern f32 lbl_804DAF38;
 int fn_802C9D1C(void* owner);
 void fn_800CE328();
 void fn_800B2D00();
@@ -487,26 +484,22 @@ void FollowInit(Actor* a) {
     if (b == 0) {
         a->block = 0;
     } else {
-        f32 other;
-        f32 zero;
         a->block = b;
         a->field0FC = (void*)fn_800CE328;
         a->field604 = (void*)fn_800B2D00;
-        a->field91C = lbl_804DAF10;
-        zero = lbl_804DAF00;
-        other = lbl_804DAF38;
+        a->field91C = 1.0f;
         b->state = 0;
         b->field08 = 0;
         b->field0A = 0;
         b->field74 = -1;
-        b->field78 = zero;
+        b->field78 = 0.0f;
         b->field7C = -1;
         b->field80 = -1;
         b->field84 = -1;
         for (i = 0; i < 8; i++) {
-            b->a[i] = zero;
-            b->b[i] = other;
-            b->c[i] = zero;
+            b->a[i] = 0.0f;
+            b->b[i] = 999999.0f;
+            b->c[i] = 0.0f;
             sIdD[i] = AssetFind(0xD9044CBB, sHashC[i]);
             sIdA[i] = AssetFind(0xD9044CBB, sHashA[i]);
             sIdB[i] = AssetFind(0xF1754BF2, sHashA[i]);
