@@ -331,7 +331,7 @@ extern float lbl_804D36DC;
 extern float lbl_804D373C;
 
 // 0x802600AC: animation events of the crab's spit attack (with the landing effects).
-int fn_802600AC(int msg_, Actor* a) {
+extern "C" int fn_802600AC(int msg_, Actor* a) {
     ShellBeh* b = a->beh;
 
     switch (msg_) {
@@ -466,7 +466,7 @@ int fn_802600AC(int msg_, Actor* a) {
 }
 
 // 0x80260788: animation events of the crab's spit attack.
-int fn_80260788(int msg_, Actor* a) {
+extern "C" int fn_80260788(int msg_, Actor* a) {
     switch (msg_) {
     case 0x1B83833F:
         if (fn_8016325C(a->animState) != 0) {
