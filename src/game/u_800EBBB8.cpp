@@ -1,4 +1,5 @@
-// u_800EBBB8.cpp (0x800EBBB8-0x800ED6C0): split from u_800EB1B8. Only the small functions are written so far.
+// u_800EBBB8.cpp (0x800EBBB8-0x800ED6C0): split from u_800EB1B8.  Loading-screen text boxes and their
+// soft round textures; partly written.
 // Names are placeholders; the code is matched against the retail DOL.
 
 #include <dolphin/gx.h>
@@ -182,8 +183,8 @@ void fn_800ECB60(GXColor color, float x, float y, float width, float height) {
 
     for (i = 0; i < 64; i++) {
         for (j = 0; j < 64; j++) {
-            vertices[i][j].x = x - 0.5f * width + width * i / 63.0f;
-            vertices[i][j].y = y - 0.5f * height + height * j / 63.0f;
+            vertices[i][j].x = x - width * 0.5f + width * i / 63.0f;
+            vertices[i][j].y = y - height * 0.5f + height * j / 63.0f;
 
             float dx = i - 31.5f;
             float dy = j - 31.5f;
@@ -209,14 +210,14 @@ void fn_800ECE14(GXColor color, float x, float y, float width, float height, flo
     for (i = 0; i < 64; i++) {
         for (j = 0; j < 64; j++) {
             if (i < 32) {
-                vertices[i][j].x = x - 0.5f * radius + radius * i / 63.0f;
+                vertices[i][j].x = x - radius * 0.5f + radius * i / 63.0f;
             } else {
-                vertices[i][j].x = x + width - 0.5f * radius + radius * i / 63.0f;
+                vertices[i][j].x = x + width - radius * 0.5f + radius * i / 63.0f;
             }
             if (j < 32) {
-                vertices[i][j].y = y + 0.5f * radius - radius * j / 63.0f;
+                vertices[i][j].y = y + radius * 0.5f - radius * j / 63.0f;
             } else {
-                vertices[i][j].y = y - height + 0.5f * radius - radius * j / 63.0f;
+                vertices[i][j].y = y - height + radius * 0.5f - radius * j / 63.0f;
             }
 
             float dx = i - 31.5f;
