@@ -16,6 +16,9 @@
 
 #include "game/types.h"
 
+float __fabsf(float x);
+extern "C" double sqrt(double x);
+
 #pragma auto_inline off
 
 typedef unsigned char u8;
@@ -34,18 +37,30 @@ struct Actor {
     /*0x38*/ u32 id;
     /*0x3C*/ u8 unk3C[0x4C - 0x3C];
     /*0x4C*/ u32 actorFlags;
-    /*0x50*/ f32 pos[3];
-    /*0x5C*/ u8 unk5C[0x68 - 0x5C];
+    /*0x50*/ int boundsMin[3];
+    /*0x5C*/ int boundsMax[3];
     /*0x68*/ f32 fieldF68;
-    /*0x6C*/ s32 owner;
+    /*0x6C*/ s32 owner;  // the light type: 1 and 2 (a cone) get their own bounds
     /*0x70*/ u32 flags;
     /*0x74*/ f32 field74;
     /*0x78*/ f32 field78;
-    /*0x7C*/ u8 unk7C[0xB4 - 0x7C];
+    /*0x7C*/ int unk7C;
+    /*0x80*/ u8 unk80[0x84 - 0x80];
+    /*0x84*/ f32 unk84;
+    /*0x88*/ f32 unk88;
+    /*0x8C*/ f32 unk8C;
+    /*0x90*/ f32 unk90;
+    /*0x94*/ f32 unk94;
+    /*0x98*/ u8 unk98[0xB4 - 0x98];
     /*0xB4*/ f32 sphere[3];
     /*0xC0*/ f32 dir[3];
     /*0xCC*/ f32 color[4];
-    /*0xDC*/ u8 unkDC[0xF8 - 0xDC];
+    /*0xDC*/ f32 savedColor[4];
+    /*0xEC*/ u8 level;
+    /*0xED*/ u8 maxLevel;
+    /*0xEE*/ u16 index;
+    /*0xF0*/ f32 rate;
+    /*0xF4*/ u8 unkF4[0xF8 - 0xF4];
     /*0xF8*/ f32 fieldF8;
     /*0xFC*/ f32 radius;
     /*0x100*/ f32 field100;
@@ -53,17 +68,59 @@ struct Actor {
     /*0x108*/ u8 unk108[0x1BC - 0x108];
     /*0x1BC*/ s32 field1BC;
     /*0x1C0*/ s32 field1C0;
-    /*0x1C4*/ u8 unk1C4[0x1C8 - 0x1C4];
+    /*0x1C4*/ u32 selection;
+};
+
+// The part of a light record that is copied into a light set (0x3C bytes).
+struct LightParams {
+    /*0x00*/ int type;
+    /*0x04*/ f32 radius;
+    /*0x08*/ f32 cone;
+    /*0x0C*/ int flag;
+    /*0x10*/ f32 color[4];
+    /*0x20*/ f32 pos[3];
+    /*0x2C*/ f32 dir[3];
+    /*0x38*/ int handle;
+};
+
+// The lights chosen for one object (output of fn_80026B50).
+struct LightSet {
+    /*0x00*/ int active;
+    /*0x04*/ u8 ambient[4];
+    /*0x08*/ int count;
+    /*0x0C*/ int intensity;
+    /*0x10*/ u8 diffuse[4];
+    /*0x14*/ Vec3 dir;
+    /*0x20*/ LightParams lights[1];
+};
+
+// Data of the two light property messages.
+struct LightSetMsg {
+    /*0x00*/ Actor* light;
+    /*0x04*/ int field;
+    /*0x08*/ int unk08;
+    union {
+        /*0x0C*/ Vec3 pos;
+        /*0x0C*/ u8 color[4];
+        /*0x0C*/ f32 value;
+    };
+};
+
+struct LightPropertyMsg {
+    /*0x00*/ Actor* light;
+    /*0x04*/ int hash;
+    /*0x08*/ int unk08;
+    /*0x0C*/ int value;
 };
 
 // Render record of one light (lbl_804D4284, 0x64 bytes each).
 struct LightRender {
-    /*0x00*/ u8 unk00[0x0C - 0x00];
+    /*0x00*/ f32 invRadius;
+    /*0x04*/ f32 invCone;
+    /*0x08*/ f32 luma;
     /*0x0C*/ f32 scaled[3];
     /*0x18*/ f32 color[4];
-    /*0x28*/ u8 unk28[0x60 - 0x28];
-    /*0x60*/ int unk60;
-    /*0x64*/ u8 end[0];
+    /*0x28*/ LightParams params;
 };
 
 typedef int (*MsgHandler)(int to, int msg, void* data, void* ctx);
@@ -104,6 +161,12 @@ extern int lbl_804D429C;
 extern Actor* lbl_803DE1D8[];
 extern Actor* lbl_803DE3D8[];
 extern int lbl_804D4298;
+extern int lbl_804D42A0;
+extern int lbl_804D2660;
+extern int lbl_804D2664;
+extern int lbl_804D2668;
+extern float lbl_804D266C;
+extern int lbl_804D2670;
 }
 
 extern "C" {
@@ -114,10 +177,14 @@ void fn_8016D864(Vec3* out, void* in);
 void fn_8021284C(u32);
 void fn_80029F4C(Actor* a, void* pos);
 void fn_800277E0(int id, float* pos, void* pos2, float* color, int* delay, float* extra);
-void fn_80027158(Actor** arr, int lo, int hi);
 void fn_8002828C(float dt, Actor* a, int b, int c);
 void fn_80028A98(int index);
 void fn_80029080(int msg, void* data);
+float fn_800A109C(float value);
+float fn_800A1394(float angle);
+void fn_80212814(int id, int other, int asset, int a, int b, int c);
+void fn_8009F76C(void* a);
+void fn_800A02C0(Mtx34* m, Vec3* v, int column);
 extern "C" void fn_80026680(int, ChunkHandler, void*);
 extern "C" void fn_80026660(int, MsgHandler, void*);
 int fn_80112188(void* p);
@@ -133,6 +200,45 @@ void DebugDrawBoneBox(Vec3* pos, void* mtx, int r, int g, int b);
 void ActorGetMatrix(Mtx34* m, Actor* a);
 void ActorUnlinkOwnerObjects(Actor* a);
 float GfxLuma(float* color);
+void ActorAim(int* out, Actor* a, int n);
+void ActorFn8002378C(Actor* a, int id, int placement, int msgFn, int boundsMin, int boundsMax, int flags);
+void ActorFn800231A8(Actor* a);
+void ActorRelinkOwners(Actor* a);
+void ActorRefreshHostState(Actor* a, int b);
+void ObjSendC00(void* object, int value);
+int SelectionSetTest(u32 set);
+int AssetFind(u32 type, u32 id);
+void PlacementToMatrix(Mtx34* m, PlaceF* p);
+
+static inline int Clamp(int v, int lo, int hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+static inline float Clamp(float v, float lo, float hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+// Stand-in for the shared VecNormalize asm helper (game/vecnorm.h, as in u_8003CC90): that helper may only be
+// used once the unit fully matches. Returns the length.
+inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    float len = 0.0f;
+
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+    } else {
+        len = (float)sqrt(src->x * src->x + src->y * src->y + src->z * src->z);
+        float inv = 1.0f / len;
+        dst->x = src->x * inv;
+        dst->y = src->y * inv;
+        dst->z = src->z * inv;
+    }
+    return len;
+}
 
 // 0x800265C8
 void ModInfoResetCount() {
@@ -253,6 +359,111 @@ int ModInfoLoad(void* data, int size, void* ctx) {
     return 1;
 }
 
+void LightsSort(Actor** arr, int n);
+
+// 0x80026B50: collect the queued lights that pass `mask` into a light set and average their colours
+extern "C" void fn_80026B50(LightSet* out, int mask, int flag) {
+    out->count = 0;
+    out->intensity = 0;
+    if (lbl_804D4280 != 0) {
+        int used = 0;
+        float sum[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        int i;
+
+        if (flag != 0) {
+            flag = 0x80;
+        }
+        if (lbl_804D428C >= lbl_804D2670) {
+            LightsSort(&lbl_803DE1D8[lbl_804D4294], lbl_804D428C - lbl_804D4294);
+        }
+        out->dir.x = 0.0f;
+        out->dir.y = 0.0f;
+        out->dir.z = 0.0f;
+        for (i = 0; out->count < lbl_804D2670 && i < lbl_804D428C; i++) {
+            Actor* a = lbl_803DE1D8[i];
+            LightRender* r = &lbl_804D4284[a - lbl_804D4280];
+            LightParams* dst = &out->lights[out->count];
+
+            if ((int)(a->flags & 0x80) == flag && (a->flags & mask)) {
+                used++;
+                *dst = r->params;
+                out->dir.x += r->scaled[0];
+                out->dir.y += r->scaled[1];
+                out->dir.z += r->scaled[2];
+                sum[0] += r->color[0];
+                sum[1] += r->color[1];
+                sum[2] += r->color[2];
+                if (lbl_804D2660 == 0) {
+                    dst->handle = -0x20;
+                }
+                out->count++;
+            }
+        }
+        if (out->count > 0) {
+            if (lbl_804D42A0 == 0) {
+                used = 1;
+            }
+            out->ambient[0] = Clamp((int)(255.0f * (lbl_804D266C * sum[0]) / used), lbl_804D2664, lbl_804D2668);
+            out->ambient[1] = Clamp((int)(255.0f * (lbl_804D266C * sum[1]) / used), lbl_804D2664, lbl_804D2668);
+            out->ambient[2] = Clamp((int)(255.0f * (lbl_804D266C * sum[2]) / used), lbl_804D2664, lbl_804D2668);
+            out->ambient[3] = 0xFF;
+            out->active = 1;
+            out->diffuse[0] = Clamp((int)(255.0f * sum[0]), 0, 0xFF);
+            out->diffuse[1] = Clamp((int)(255.0f * sum[1]), 0, 0xFF);
+            out->diffuse[2] = Clamp((int)(255.0f * sum[2]), 0, 0xFF);
+            out->diffuse[3] = 0xFF;
+            VecNormalize(&out->dir, &out->dir);
+            out->intensity = out->diffuse[0] + (out->diffuse[1] + out->diffuse[2]);
+        }
+    }
+}
+
+// 0x80027550
+inline void IntSwap(int* a, int i, int j) {
+    int t = a[i];
+    a[i] = a[j];
+    a[j] = t;
+}
+
+// 0x80027158: median-of-three quick sort of the light pointers by sort key, ranges of five or less left alone.
+// Inline: retail calls it from LightsSort yet inlines one level of its own recursion, and IntSwap is inlined in
+// the outer level only; both out-of-line copies follow their first caller.
+extern "C" inline void fn_80027158(Actor** arr, int lo, int hi) {
+    if (hi - lo > 4) {
+        int mid = (hi + lo) / 2;
+        int i;
+        int j;
+        float pivot;
+
+        if (arr[lo]->fieldF68 > arr[mid]->fieldF68) {
+            IntSwap((int*)arr, lo, mid);
+        }
+        if (arr[lo]->fieldF68 > arr[hi]->fieldF68) {
+            IntSwap((int*)arr, lo, hi);
+        }
+        if (arr[mid]->fieldF68 > arr[hi]->fieldF68) {
+            IntSwap((int*)arr, mid, hi);
+        }
+        j = hi - 1;
+        IntSwap((int*)arr, mid, j);
+        i = lo;
+        pivot = arr[j]->fieldF68;
+        for (;;) {
+            while (arr[++i]->fieldF68 < pivot) {
+            }
+            while (arr[--j]->fieldF68 > pivot) {
+            }
+            if (j < i) {
+                break;
+            }
+            IntSwap((int*)arr, i, j);
+        }
+        IntSwap((int*)arr, i, hi - 1);
+        fn_80027158(arr, lo, j);
+        fn_80027158(arr, i + 1, hi);
+    }
+}
+
 // 0x800270AC: depth-sort an array of light pointers (quick sort pass, then insertion sort)
 void LightsSort(Actor** arr, int n) {
     int i;
@@ -270,13 +481,6 @@ void LightsSort(Actor** arr, int n) {
     }
 }
 
-// 0x80027550
-void IntSwap(int* a, int i, int j) {
-    int t = a[i];
-    a[i] = a[j];
-    a[j] = t;
-}
-
 // 0x8002756C (called from another unit under this placeholder name; ActorDebugDrawAll): debug draw of every flagged actor (sphere + bone box)
 extern "C" void fn_8002756C() {
     int i;
@@ -292,7 +496,7 @@ extern "C" void fn_8002756C() {
                 rad = (rad > 100.0f) ? rad : 100.0f;
                 DebugDrawSphere(r, g, b, 100, lbl_804D4280[i].sphere[0], lbl_804D4280[i].sphere[1],
                                 lbl_804D4280[i].sphere[2], rad);
-                fn_8016D864(&v, lbl_804D4280[i].pos);
+                fn_8016D864(&v, lbl_804D4280[i].boundsMin);
                 ActorGetMatrix(&m, &lbl_804D4280[i]);
                 DebugDrawBoneBox(&v, &m, r, g, b);
             }
@@ -432,6 +636,54 @@ extern "C" int fn_80027A8C(float spread, int owner, float* pos, void* pos2, floa
     return -1;
 }
 
+// 0x80027CD8: queue one light for an object at `target`: near lights get their attenuated colour and
+// direction and go to the active list, the others to the far list
+extern "C" void fn_80027CD8(Actor* a, const Vec3* target, int mask) {
+    if (lbl_804D4280 != 0 && !(a->flags & 0x80000000)) {
+        int need = mask | 2;
+        if (need == (int)(need & a->flags)) {
+            LightRender* r = &lbl_804D4284[a - lbl_804D4280];
+            if (lbl_804D428C < 0x80) {
+                Vec3 d;
+                float len;
+
+                d.x = target->x - a->sphere[0];
+                d.y = target->y - a->sphere[1];
+                d.z = target->z - a->sphere[2];
+                len = VecNormalize(&d, &d);
+                if ((need & 1) || len < 1.5f * a->field74) {
+                    float falloff = 1.0f - len * r->invRadius;
+                    float spot;
+                    float dist;
+                    float scale;
+
+                    if (a->owner == 2) {
+                        spot = 1.0f - fn_800A109C(d.x * a->dir[0] + d.y * a->dir[1] + d.z * a->dir[2]) * r->invCone;
+                    } else {
+                        spot = 1.0f;
+                    }
+                    a->fieldF68 = 1.0f - r->luma * falloff;
+                    dist = Clamp(falloff, 0.0f, 1.0f);
+                    spot = Clamp(spot, 0.0f, 1.0f);
+                    scale = spot * (r->luma * dist);
+                    r->scaled[0] = d.x * scale;
+                    r->scaled[1] = d.y * scale;
+                    r->scaled[2] = d.z * scale;
+                    r->color[0] = a->color[0] * dist;
+                    r->color[1] = a->color[1] * dist;
+                    r->color[2] = a->color[2] * dist;
+                    r->color[3] = a->color[3] * dist;
+                    a->flags |= 0x80000000;
+                    lbl_803DE1D8[lbl_804D428C++] = a;
+                } else if (lbl_804D4290 < 0x80) {
+                    a->flags |= 0x80000000;
+                    lbl_803DE3D8[lbl_804D4290++] = a;
+                }
+            }
+        }
+    }
+}
+
 // 0x80027FD8: after a frame, drop the 0x80000000 flag of the lights queued this frame
 void LightsClearPending() {
     int i;
@@ -514,6 +766,102 @@ void LightsBroadcast() {
     }
 }
 
+// 0x80028A98: derive everything of one light from its record
+extern "C" void fn_80028A98(int index) {
+    Actor* a = &lbl_804D4280[index];
+    int aim[3];
+    int radius;
+    int model;
+
+    a->sphere[0] = (float)a->ipos[0];
+    a->sphere[1] = (float)a->ipos[1];
+    a->sphere[2] = (float)a->ipos[2];
+    ActorAim(aim, a, 2);
+    aim[0] = -aim[0];
+    aim[1] = -aim[1];
+    aim[2] = -aim[2];
+    a->dir[0] = 0.000244140625f * aim[0];
+    a->dir[1] = 0.000244140625f * aim[1];
+    a->dir[2] = 0.000244140625f * aim[2];
+    radius = (int)a->field74;
+    switch (a->owner) {
+        case 1:
+            a->boundsMin[0] = a->boundsMin[1] = a->boundsMin[2] = -radius;
+            a->boundsMax[0] = a->boundsMax[1] = a->boundsMax[2] = radius;
+            break;
+        case 2: {
+            int width = (int)(a->field74 * fn_800A1394(a->field78));
+            a->boundsMin[0] = a->boundsMin[1] = -width;
+            a->boundsMin[2] = -radius;
+            a->boundsMax[0] = a->boundsMax[1] = width;
+            a->boundsMax[2] = 0;
+            break;
+        }
+    }
+    {
+        Actor* b = &lbl_804D4280[index];
+        Placement placement = *(Placement*)b;
+        ActorFn8002378C(b, (index & 0xFFFFFF) | 0xC000000, (int)&placement, (int)fn_80029080, (int)b->boundsMin,
+                        (int)b->boundsMin, 0);
+    }
+    if ((a->flags & 2) && a->owner != 0) {
+        ActorFn800231A8(a);
+        ActorRelinkOwners(a);
+    }
+    lbl_804D4280[index].unk7C = -1;
+    model = AssetFind(0xFFFFFFFF, a->field1BC);
+    fn_80212814(a->id, model, AssetFind(0xF1754BF2, a->field1C0), 1, 0, 0);
+    {
+        LightRender* r = &lbl_804D4284[index];
+        r->luma = GfxLuma(lbl_804D4280[index].color);
+    }
+    if (lbl_804D4280[index].field74 > 0.0f) {
+        lbl_804D4284[index].invRadius = 1.0f / lbl_804D4280[index].field74;
+    } else {
+        lbl_804D4284[index].invRadius = 1.0f;
+    }
+    lbl_804D4280[index].field78 = Clamp(lbl_804D4280[index].field78, 0.0f, 90.0f);
+    if (lbl_804D4280[index].field78 > 0.0f) {
+        lbl_804D4284[index].invCone = 1.0f / lbl_804D4280[index].field78;
+    } else {
+        lbl_804D4284[index].invCone = 1.0f;
+    }
+    {
+        Actor* b = &lbl_804D4280[index];
+        LightRender* r = &lbl_804D4284[index];
+        float luma = GfxLuma(b->color);
+        r->scaled[0] = b->dir[0] * luma;
+        r->scaled[1] = b->dir[1] * luma;
+        r->scaled[2] = b->dir[2] * luma;
+        lbl_804D4284[index].color[0] = lbl_804D4280[index].color[0];
+        lbl_804D4284[index].color[1] = lbl_804D4280[index].color[1];
+        lbl_804D4284[index].color[2] = lbl_804D4280[index].color[2];
+        lbl_804D4284[index].color[3] = lbl_804D4280[index].color[3];
+    }
+    {
+        Actor* b = &lbl_804D4280[index];
+        LightParams* p = &lbl_804D4284[index].params;
+        p->type = b->owner;
+        p->radius = b->field74;
+        p->cone = b->field78;
+        p->flag = (b->flags >> 7) & 1;
+        p->color[0] = b->color[0];
+        p->color[1] = b->color[1];
+        p->color[2] = b->color[2];
+        p->color[3] = b->color[3];
+        p->pos[0] = b->sphere[0];
+        p->pos[1] = b->sphere[1];
+        p->pos[2] = b->sphere[2];
+        p->dir[0] = b->dir[0];
+        p->dir[1] = b->dir[1];
+        p->dir[2] = b->dir[2];
+    }
+    if (!SelectionSetTest(a->selection)) {
+        ActorRefreshHostState(a, 0);
+        ObjSendC00(a, 0);
+    }
+}
+
 // 0x80028F2C: chunk loader for type 0xF: the light array
 void LightsLoad(int type, void* data, int size, void* ctx) {
     char* base = (char*)data;
@@ -527,7 +875,7 @@ void LightsLoad(int type, void* data, int size, void* ctx) {
         for (i = 0; i < lbl_804D4288; i++) {
             FileFlushBuffer(&lbl_804D4280[i], 0x50);
             FileFlushBuffer((char*)&lbl_804D4280[i] + 0x50, 0x178);
-            lbl_804D4284[i].unk60 = fn_80112188(&lbl_804D4284[i].unk28[0]);
+            lbl_804D4284[i].params.handle = fn_80112188(&lbl_804D4284[i].params);
         }
     }
 }
@@ -543,18 +891,183 @@ void LightMsg(int id, int msg, void* data, void* ctx) {
     fn_80029080(msg, data);
 }
 
-// ---- Functions not drafted yet ----
-// TODO (not drafted yet, 0xAC bytes at 0x800270AC)
-extern "C" void fn_800270AC();
-// TODO (not drafted yet, 0x3F8 bytes at 0x80027158)
-// TODO (not drafted yet, 0x300 bytes at 0x80027CD8)
-extern "C" void fn_80027CD8();
-// TODO (not drafted yet, 0xE0 bytes at 0x80028060)
-extern "C" void fn_80028060();
-// TODO (not drafted yet, 0xDC bytes at 0x800281B0)
-extern "C" void fn_800281B0();
-// TODO (not drafted yet, 0x76C bytes at 0x8002828C)
-// TODO (not drafted yet, 0x1D4 bytes at 0x800298B4)
-extern "C" void fn_800298B4();
-// TODO (not drafted yet, 0x4C4 bytes at 0x80029A88)
-extern "C" void fn_80029A88();
+// Remember a light's colour and reset its level before a colour effect. Inline: retail repeats the whole
+// block for both effect messages.
+static inline void LightColorSave(Actor* a) {
+    a->level = 0;
+    a->maxLevel = 100;
+    a->rate = 64.0f;
+    a->index = a - lbl_804D4280;
+    a->savedColor[0] = a->color[0];
+    a->savedColor[1] = a->color[1];
+    a->savedColor[2] = a->color[2];
+    a->savedColor[3] = a->color[3];
+}
+
+// Undo a colour effect; repeated in retail for both effect messages.
+static inline void LightColorRestore(Actor* a) {
+    if (a->flags & 0x40) {
+        a->color[0] = a->savedColor[0];
+        a->color[1] = a->savedColor[1];
+        a->color[2] = a->savedColor[2];
+        a->color[3] = a->savedColor[3];
+        a->flags &= ~0x2040;
+    }
+}
+
+// 0x800298B4: message: set one basic property of a light
+extern "C" int fn_800298B4(LightSetMsg* msg) {
+    Actor* a = msg->light;
+    int index = a - lbl_804D4280;
+
+    if (index < 0 || index >= lbl_804D4288) {
+        return 0;
+    }
+    switch ((u16)msg->field) {
+        case 1:
+            a->ipos[0] = (int)msg->pos.x;
+            a->ipos[1] = (int)msg->pos.y;
+            a->ipos[2] = (int)msg->pos.z;
+            a->flags |= 0x60000000;
+            break;
+        case 2:
+            fn_80029F4C(a, &msg->pos);
+            a->flags |= 0x60000000;
+            break;
+        case 4:
+            a->color[0] = (1.0f / 255.0f) * msg->color[0];
+            a->color[1] = (1.0f / 255.0f) * msg->color[1];
+            a->color[2] = (1.0f / 255.0f) * msg->color[2];
+            a->color[3] = (1.0f / 255.0f) * msg->color[3];
+            a->flags |= 0x20000000;
+            break;
+        case 0x10:
+            a->field74 = a->field104 = msg->value;
+            a->flags |= 0x60000000;
+            break;
+        case 0x20:
+            a->field78 = msg->value;
+            a->flags |= 0x60000000;
+            break;
+    }
+    return 1;
+}
+
+// 0x80029A88: message: set a named property of a light
+extern "C" int fn_80029A88(LightPropertyMsg* msg) {
+    Actor* a = msg->light;
+
+    switch (msg->hash) {
+        case 0x9A6E9C08:
+            a->unk94 = (float)msg->value;
+            a->flags |= 0x400;
+            return 1;
+        case 0x8FA16092:
+            a->unk88 = (float)msg->value;
+            if (!(a->flags & 0x800)) {
+                a->unk84 = 0.0f;
+                a->flags |= 0x800;
+            }
+            return 1;
+        case 0xCD52CF56:
+            if ((u32)msg->value != 0) {
+                a->actorFlags |= 0x20000;
+            } else {
+                a->actorFlags &= ~0x20000;
+            }
+            return 1;
+        case 0x4FC44E17:
+            a->unk84 = (float)msg->value;
+            a->flags |= 0x800;
+            return 1;
+        case 0x3B880B3:
+            a->unk90 = (float)msg->value;
+            if (!(a->flags & 0x1000)) {
+                a->unk8C = 0.0f;
+                a->flags |= 0x1000;
+            }
+            return 1;
+        case 0xAFB11178:
+            a->unk8C = (float)msg->value;
+            a->flags |= 0x1000;
+            return 1;
+        case 0xFCC8CDD8:
+            if (msg->value == 0) {
+                LightColorRestore(a);
+            } else {
+                a->flags |= 0x40;
+                a->flags &= ~0x2000;
+                LightColorSave(a);
+            }
+            return 1;
+        case 0x9942AC41:
+            if (msg->value == 0) {
+                LightColorRestore(a);
+            } else {
+                a->flags |= 0x2040;
+                LightColorSave(a);
+            }
+            return 1;
+        case 0xAD8DD7EA:
+            a->level = Clamp(msg->value, 0, 100);
+            if (a->level > a->maxLevel) {
+                a->level = a->maxLevel;
+            }
+            return 1;
+        case 0xAD8DD6FC:
+            a->maxLevel = Clamp(msg->value, 0, 100);
+            if (a->maxLevel < a->level) {
+                a->maxLevel = a->level;
+            }
+            return 1;
+        case 0x42F4E28:
+            a->rate = (float)msg->value;
+            return 1;
+        case 0x42FCFB9:
+            a->index = msg->value;
+            return 1;
+        default:
+            return 0;
+    }
+}
+
+// 0x80029F4C: point a light along `dir` (without a direction, or for type 1, only reset its matrix)
+extern "C" void fn_80029F4C(Actor* a, void* dir) {
+    Mtx34 m;
+    Vec3 axis;
+    Vec3 right;
+    Vec3 up;
+
+    if (dir == 0 || a->owner == 1) {
+        IVec3 pos = *(IVec3*)a->ipos;
+
+        fn_8009F76C(a);
+        *(IVec3*)a->ipos = pos;
+        return;
+    }
+    ActorGetMatrix(&m, a);
+    VecNormalize(&axis, (const Vec3*)dir);
+    axis.x = -axis.x;
+    axis.y = -axis.y;
+    axis.z = -axis.z;
+    if (0.0f != axis.y || 0.0f != axis.x) {
+        right.x = axis.y;
+        right.y = -axis.x;
+        right.z = 0.0f;
+        VecNormalize(&right, &right);
+    } else {
+        right.x = 1.0f;
+        right.y = 0.0f;
+        right.z = 0.0f;
+    }
+    up.z = axis.x * right.y - axis.y * right.x;
+    up.y = axis.z * right.x - axis.x * right.z;
+    up.x = axis.y * right.z - axis.z * right.y;
+    right.x = up.y * axis.z - up.z * axis.y;
+    right.z = up.x * axis.y - up.y * axis.x;
+    right.y = up.z * axis.x - up.x * axis.z;
+    fn_800A02C0(&m, &up, 0);
+    fn_800A02C0(&m, &right, 1);
+    fn_800A02C0(&m, &axis, 2);
+    PlacementToMatrix((Mtx34*)a, (PlaceF*)&m);
+}

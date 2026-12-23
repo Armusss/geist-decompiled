@@ -194,6 +194,10 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     `mr r0,r3` after fn_800AFD20, a/skin r30/r31). StateEntry's fourth word is the state's name string. Inlines
     DescribeState (String slots ascend: an inline's locals), AppendText (as u_8011818C), SendAttachCommand (block
     repeated with own slot), StrHash/toupper (copies of u_802D77AC's).
+  - u_800265C8: fn_800298B4, fn_80029A88 match; fn_80026B50 339, fn_80027158 240 (retail keeps &arr[lo] in a
+    register, one instruction longer), fn_80027CD8 186, fn_80028A98 154, fn_80029F4C 201. 26B50/27CD8/29F4C
+    normalize with a C stand-in (asm_guard); measured with game/vecnorm.h: 26B50 3, 27CD8 120, 29F4C 185. IntSwap
+    and fn_80027158 are inline (retail inlines one level of the recursion). Inlines LightColorSave/Restore.
 - 2026-12-22 opus-1 p38 (Phase 1 first drafts, five units stay NonMatching; report fuzzy %):
   - u_800C6E8C: fn_800C8564, fn_800C94E4 match; fn_800C8944 99.48 (registers: bitset size, third loop),
     fn_800C8F6C 99.45 (one extra `mr r0,r3; mr r27,r0` after fn_800C7E80). Fixed the inverted handle test in the
