@@ -1836,7 +1836,7 @@ extern int lbl_804D2644;       // debug: labels up to this distance
 extern int lbl_804D2648;       // debug: label height above the actor
 extern int lbl_804D264C;       // debug: label text size
 void DebugDrawBoneBox(Vec3*, void*, int, int, int);
-void* ViewOctahedronBounds(int* model, const void* actor);
+int* ViewOctahedronBounds(int* model, const void* actor);
 const char* OLTFindValue(unsigned long table, int id);
 void WorldToScreen(Vec3* out, Vec3* in);
 void TextBegin(void);
@@ -1873,12 +1873,31 @@ static inline int ActorGetStateText(u32 id, String* out) {
     return 0;
 }
 
+// ActorMarkLights: offers every light (list 1) of the rooms the actor is in to the light chooser.
+// Inline: its position vector lies below the locals of the function around it.
+static inline void ActorMarkLights(Actor* actor) {
+    Vec3 pos;
+    int link = actor->objIndex;
+
+    pos.x = actor->pos.x;
+    pos.y = actor->pos.y;
+    pos.z = actor->pos.z;
+    LightsClearPending();
+    while (link != -1) {
+        for (int k = lbl_804D41D4[lbl_804D41EC[link].owner].head[1]; k != -1; k = lbl_804D41EC[k].next) {
+            fn_80027CD8(lbl_804D41EC[k].actor, &pos, 8);
+        }
+        link = lbl_804D41EC[link].next;
+    }
+}
+
 // Draws the actors of a room's first list that are inside the view, each at most once a frame, and their debug boxes
 // and labels.
 extern "C" void fn_80021D64(Room* room, void* probe) {
+    int n = room->head[0];
     int mirrored = lbl_804D4084;
 
-    for (int n = room->head[0]; n != -1; n = lbl_804D41EC[n].next) {
+    for (; n != -1; n = lbl_804D41EC[n].next) {
         Actor* actor = lbl_804D41EC[n].actor;
 
         if (actor->objIndex2 == lbl_804D41F8) {
@@ -1898,26 +1917,15 @@ extern "C" void fn_80021D64(Room* room, void* probe) {
         Box bounds;
 
         draw.actor = actor;
-        fn_8016D864(&bounds, ViewOctahedronBounds((int*)actor->model, actor));
+        IBox* modelBox = (IBox*)ViewOctahedronBounds((int*)actor->model, actor);
+        fn_8016D864(&bounds, modelBox);
         draw.clip = HuntBotHit(probe, &bounds.min.x);
         if (draw.clip != -1) {
             if (draw.clip == 0) {
                 draw.clip = HuntBotHit(&sViewFrustumWide, &bounds.min.x);
             }
 
-            Vec3 pos;
-            int link = actor->objIndex;
-
-            pos.x = actor->pos.x;
-            pos.y = actor->pos.y;
-            pos.z = actor->pos.z;
-            LightsClearPending();
-            while (link != -1) {
-                for (int k = lbl_804D41D4[lbl_804D41EC[link].owner].head[1]; k != -1; k = lbl_804D41EC[k].next) {
-                    fn_80027CD8(lbl_804D41EC[k].actor, &pos, 8);
-                }
-                link = lbl_804D41EC[link].next;
-            }
+            ActorMarkLights(actor);
             fn_80026B50(&draw.lights, 8, 0);
             if (actor->msgFn != 0) {
                 actor->msgFn(0, &draw);
