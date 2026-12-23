@@ -375,11 +375,11 @@ extern "C" void fn_8013CFC4(int arg, int busy, void* data, int owner) {
     box[4] = (int)shot->dir.y;
     box[5] = (int)shot->dir.z;
     fn_800E0E9C(&box[3], &box[3], 0x3E800);
-    box[3] += box[0];
-    box[4] += box[1];
-    box[5] += box[2];
+    box[3] = box[0] + box[3];
+    box[4] = box[1] + box[4];
+    box[5] = box[2] + box[5];
     if (fn_8001F928(q2.actor, box, 0x10002000, (void*)fn_8013D450, &hit) != 0) {
-        if (hit.f0 != 0) {
+        if ((AsrHitObj*)hit.f0 != 0) {
             float damage;
             if (fn_80049940() != 0) {
                 damage = 5100.0f * shot->unk4C;
