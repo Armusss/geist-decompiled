@@ -191,8 +191,9 @@ struct EnemyData {
     u8 padC[0x10 - 0xC];
     int f10;         // 0x10: handle of the body this one follows
     int f14;         // 0x14
-    u8 pad18[0x24 - 0x18];
-    float f24;       // 0x24
+    u8 pad18[0x20 - 0x18];
+    float f20;       // 0x20: scale target
+    float f24;       // 0x24: time left
     u8 pad28[0x34 - 0x28];
     float f34;       // 0x34
     float f38;       // 0x38
@@ -241,7 +242,9 @@ struct EnemyObj {
     float z;         // 0x8C
     u8 pad90[0xC4 - 0x90];
     EnemyDesc* desc; // 0xC4
-    u8 padC8[0x130 - 0xC8];
+    u8 padC8[0x10C - 0xC8];
+    void* cb10C;     // 0x10C: state copy callback
+    u8 pad110[0x130 - 0x110];
     EnemyData* data; // 0x130
     u8 pad134[0x138 - 0x134];
     float f138;      // 0x138
@@ -831,8 +834,86 @@ extern "C" void fn_801AF71C();
 // TODO (not drafted yet, 0x790 bytes at 0x801AF7EC): game logic
 extern "C" void fn_801AF7EC();
 
-// TODO (not drafted yet, 0x300 bytes at 0x801AFF7C): game logic
-extern "C" void fn_801AFF7C();
+int ConditionSetBit(void* cond, int bit, int set);
+extern "C" int fn_801174B0(EnemyObj* o, EnemyObj* other);
+extern "C" void fn_800B6CAC(EnemyObj* o, void* fn);
+extern "C" void fn_800B6D04(EnemyObj* o, void* fn);
+extern "C" void fn_800B5028();
+extern "C" int fn_8016F120(int sound, IVec3* pos);
+extern "C" void fn_8016EDD8(int handle, IVec3* pos);
+extern float lbl_804D31A4;
+extern float lbl_804D31A8;
+extern float lbl_804D31AC;
+extern int lbl_804D31BC;
+
+// Per-frame update: lets the size pulse (with its looping sound) and takes hold of the body it has reached.
+extern "C" int fn_801AFF7C(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    if (fn_80117FB4() == 0) {
+        return 1;
+    }
+    if (d->f24 > 0.0f) {
+        d->f24 -= o->f138;
+        if (d->f24 <= 0.0f) {
+            d->f20 = 1.39f;
+        }
+    }
+    if (d->f24 <= 0.0f) {
+        if (o->f91C < d->f20) {
+            o->f91C += 0.39f * (o->f138 / lbl_804D31A4);
+            if (o->f91C > d->f20) {
+                o->f91C = d->f20;
+                d->f20 = 1.0f;
+            }
+        } else if (o->f91C > d->f20) {
+            o->f91C -= 0.39f * (o->f138 / lbl_804D31A4);
+            if (o->f91C < d->f20) {
+                o->f91C = d->f20;
+                d->f24 = Lerp(lbl_804D31A8, lbl_804D31AC, (float)rand() / 32767.0f);
+            }
+        }
+        if (-1.0f == d->f50) {
+            d->f50 = fn_8016F120(lbl_804D31BC, &o->pos);
+        }
+        fn_8016EDD8((int)d->f50, &o->pos);
+    } else if (-1.0f != d->f50) {
+        fn_8016EEF4((int)d->f50);
+        d->f50 = -1.0f;
+    }
+    switch (d->f0) {
+    case 0x3147A953: {
+        EnemyObj* msg[8];
+        SendMsg(d->f8, 0x400, msg);
+        if (msg[0] != 0) {
+            if (fn_801174B0(o, msg[0]) == 1 && (int)((u32)d->f8 >> 24) == 0x13) {
+                EnemyObj* other = msg[0];
+                fn_800B6CAC(o, (void*)fn_800B5BF8);
+                fn_800B6CAC(o, (void*)fn_800B5028);
+                fn_800B6D04(o, (void*)EnemyZero);
+                ConditionSetBit(&o->follow, 0x2D, 0);
+                fn_800B6CAC(other, (void*)fn_800B5BF8);
+                fn_800B6CAC(other, (void*)fn_800B5028);
+                fn_800B6D04(other, (void*)fn_801AEC68);
+                ConditionSetBit(&other->follow, 0x2D, 0);
+                o->cb10C = (void*)EnemyCopyState;
+                other->cb10C = (void*)fn_801AEA0C;
+            }
+            return 1;
+        }
+        break;
+    }
+    case 0xACBEC0A8:
+        return 1;
+    }
+    if (d->f8 == -1) {
+        return 1;
+    }
+    return 0;
+}
 
 int EnemyMsg801B027C(EnemyObj* o) {
     o->data->f14 = 0;
@@ -928,8 +1009,35 @@ int EnemyEnterMode6(void* oArg) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x1E4 bytes at 0x801B0858): game logic
-extern "C" void fn_801B0858();
+// An inline copy of EnemyEnterWander (below): retail repeats the null check and copies the object.
+static inline void EnemyStartWander(void* oArg) {
+    if (oArg != 0) {
+        EnemyObj* o = (EnemyObj*)oArg;
+        EnemyEnterWanderBody(o);
+    }
+}
+
+// Drops the goal (mode 5); with none left it goes straight back to wandering.
+extern "C" int fn_801B0858(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    d->state = 5;
+    d->f0 = 0;
+    d->f8 = -1;
+    if (d->f8 == -1) {
+        EnemyStartWander(o);
+        return 1;
+    }
+    float speed = 300.0f;
+    ClearStateMachine(o);
+    SetStateMachineState(o, 0xF1C37C5C);
+    fn_80118084(o->link, 0x315C41D, &d->f8);
+    fn_80118084(o->link, 0x33FA508, &speed);
+    return 1;
+}
 
 int EnemyEnterWander(void* oArg) {
     if (oArg == 0) {
