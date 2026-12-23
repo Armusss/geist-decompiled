@@ -1275,6 +1275,95 @@ void BitClear(u32* bits, int n);
 void BitsetClear(void* bits, int n);
 void TextureFlushReleases(void);
 
+void ActorPlayAnim(int actor, u32 anim, int flags);
+
+// Message 6 (on/off) and the room-visibility messages 0x7207/0x7208 send these to the actor.
+typedef struct ActorRoomMsg {
+    Actor* actor;  // 0x00
+    int on;        // 0x04
+    int pad08[2];
+} ActorRoomMsg;
+
+// RoomActorUpdate: tells an actor when the rooms it is in (its own list) stop or start being loaded. loaded is the
+// bitset of rooms being added, released the one of rooms being dropped, n bits each.
+extern "C" void fn_8001CAAC(u32* loaded, u32* released, int n, Actor* actor) {
+    ActorRoomMsg onMsg;
+    ActorRoomMsg offMsg;
+    ActorRoomMsg loadedMsg;
+    ActorRoomMsg hiddenMsg;
+    int count = 0x400;
+
+    if (n < count) {
+        count = n;
+    }
+    if (actor->flags & 0x20) {
+        if (BitsetAndAcc(0, sRoomsLoaded, released, count)) {
+            if (!BitsetAndAcc(0, loaded, sRoomsLoaded, count)) {
+                if (actor->msgFn != 0) {
+                    onMsg.actor = actor;
+                    onMsg.on = 1;
+                    if (!(actor->flags & 0x40)) {
+                        actor->msgFn(6, &onMsg);
+                        ActorPlayAnim(actor->id, 0xD29DED53, 0x24000000);
+                    }
+                    actor->flags |= 0x40;
+                }
+            }
+        } else if (BitsetAndAcc(0, loaded, sRoomsLoaded, count)) {
+            if (actor->msgFn != 0) {
+                offMsg.actor = actor;
+                offMsg.on = 0;
+                if (actor->flags & 0x40) {
+                    actor->msgFn(6, &offMsg);
+                    ActorPlayAnim(actor->id, 0xB22A9C2C, 0x24000000);
+                }
+                actor->flags &= ~0x40;
+            }
+        }
+    }
+    if (actor->msgFn != 0) {
+        int node = actor->objIndex;
+
+        if (actor->flags & 0x80) {
+            int visible = 0;
+
+            while (node != -1) {
+                ObjNode* e = &lbl_804D41EC[node];
+                if (sRoomsLoaded[e->owner / 32] & (1 << (e->owner & 31))) {
+                    visible = 1;
+                    break;
+                }
+                node = e->next;
+            }
+            if (!visible) {
+                hiddenMsg.actor = actor;
+                actor->flags &= ~0x80;
+                actor->msgFn(0x7208, &hiddenMsg);
+            }
+        } else {
+            int all = 1;
+
+            while (node != -1) {
+                ObjNode* e = &lbl_804D41EC[node];
+                if (sRoomsResident[e->owner / 32] & (1 << (e->owner & 31))) {
+                    all = 0;
+                    break;
+                }
+                if (!(sRoomsLoaded[e->owner / 32] & (1 << (e->owner & 31)))) {
+                    all = 0;
+                    break;
+                }
+                node = e->next;
+            }
+            if (all) {
+                loadedMsg.actor = actor;
+                actor->flags |= 0x80;
+                actor->msgFn(0x7207, &loadedMsg);
+            }
+        }
+    }
+}
+
 // RoomsFindAtInt: indices of the rooms (from 1) whose grown box contains an integer point, at most max.
 int RoomsFindAtInt(IVec3* p, int* out, int max) {
     int i;
@@ -2564,7 +2653,6 @@ extern "C" void fn_80021D64(Room* room, void* probe) {
 // TODO (not drafted yet, 0x1B0 bytes at 0x8001BC84): fn_8001BC84
 // TODO (not drafted yet, 0x1DC bytes at 0x8001C6F4): fn_8001C6F4
 // TODO (not drafted yet, 0x1DC bytes at 0x8001C8D0): fn_8001C8D0
-// TODO (not drafted yet, 0x2C0 bytes at 0x8001CAAC): fn_8001CAAC
 // TODO (not drafted yet, 0x218 bytes at 0x8001CE28): fn_8001CE28
 // TODO (not drafted yet, 0x218 bytes at 0x8001D040): fn_8001D040
 // TODO (not drafted yet, 0x664 bytes at 0x8001E370): fn_8001E370
@@ -2610,8 +2698,6 @@ extern "C" {
 void fn_8009F5B0(Actor*);
 void fn_8009F50C(s32* out, const s32* in);
 void fn_8009F6E4(s32* out, Actor*);
-void fn_8001CAAC(void* a, void* b, s32 nbits, Actor* actor);
-int ActorPlayAnim(u32 id, u32 anim, u32 arg);
 }
 
 u32 ActorVisibleFlag(Actor* a) {
