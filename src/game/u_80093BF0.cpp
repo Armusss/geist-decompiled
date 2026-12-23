@@ -134,7 +134,6 @@ enum {
     GRID_PRIMS = GRID_CELLS * GRID_CELLS * 2,
 };
 
-//@@80093BF0
 // Fills the whole screen with colour (r, g, b).
 extern "C" void fn_80093BF0(u8 r, u8 g, u8 b);
 void fn_80093BF0(u8 r, u8 g, u8 b) {
@@ -168,8 +167,6 @@ void fn_80093BF0(u8 r, u8 g, u8 b) {
         fn_800097F0();
     }
 }
-//@@end
-//@@80093D18
 // Sets up the line-drawing state and draws with full alpha.
 extern "C" void fn_80093D18(int a, int b, int c);
 void fn_80093D18(int a, int b, int c) {
@@ -186,8 +183,6 @@ void fn_80093D18(int a, int b, int c) {
     GfxSetBlendMode(1, 4, 5, 3);
     fn_80099D74(a, b, c, 0xFF);
 }
-//@@end
-//@@80093DE4
 // Draws texture tex (or, without one, a copy of the cleared frame buffer) with effect mode at time t.
 extern "C" void fn_80093DE4(int mode, int texArg, float t);
 void fn_80093DE4(int mode, int texArg, float t) {
@@ -221,8 +216,6 @@ void fn_80093DE4(int mode, int texArg, float t) {
         }
     }
 }
-//@@end
-//@@80093F88
 // Releases image id (when in state 2), sets the flat 2D state and draws with the given colour.
 extern "C" void fn_80093F88(int id, int a, int b, int c, int d);
 void fn_80093F88(int id, int a, int b, int c, int d) {
@@ -238,8 +231,6 @@ void fn_80093F88(int id, int a, int b, int c, int d) {
     GfxSetCullMode(0);
     fn_8009C4A4(0, a, b, c, d);
 }
-//@@end
-//@@80094030
 // Draws the previous frame-buffer copy (if any), then takes a new copy.
 extern "C" void fn_80094030();
 void fn_80094030() {
@@ -269,8 +260,6 @@ void fn_80094030() {
         fn_800097F0();
     }
 }
-//@@end
-//@@80094150
 // Draws the frame-buffer copy with the given alpha, then takes a new copy.
 extern "C" void fn_80094150(int alpha);
 void fn_80094150(int alpha) {
@@ -297,7 +286,6 @@ void fn_80094150(int alpha) {
         fn_800097F0();
     }
 }
-//@@end
 
 // Clears the two cached words.
 extern "C" void fn_8009425C();
@@ -308,7 +296,6 @@ void fn_8009425C() {
 
 // TODO (not drafted yet, 0x170 bytes at 0x8009426C)
 extern "C" void fn_8009426C();
-//@@800943DC
 // Copies the frame buffer and draws it back through fn_80106AE0 (cell size 160.0f).
 extern "C" void fn_800943DC();
 void fn_800943DC() {
@@ -335,8 +322,6 @@ void fn_800943DC() {
         }
     }
 }
-//@@end
-//@@800944D8
 // Copies the frame buffer and draws it back through fn_80107BD8 (cell size 120.0f).
 extern "C" void fn_800944D8();
 void fn_800944D8() {
@@ -363,8 +348,6 @@ void fn_800944D8() {
         }
     }
 }
-//@@end
-//@@800945CC
 // Copies the frame buffer and draws it back through fn_80107BD8 (cell size 120.0f).
 extern "C" void fn_800945CC();
 void fn_800945CC() {
@@ -391,8 +374,6 @@ void fn_800945CC() {
         }
     }
 }
-//@@end
-//@@800946C8
 // Copies the frame buffer and draws it back through fn_80107514 (cell size 120.0f).
 extern "C" void fn_800946C8();
 void fn_800946C8() {
@@ -419,10 +400,8 @@ void fn_800946C8() {
         }
     }
 }
-//@@end
 // TODO (not drafted yet, 0x2F8 bytes at 0x800947C4)
 extern "C" void fn_800947C4();
-//@@80094ABC
 // Blends the current frame-buffer copy with a second copy (dark).
 extern "C" void fn_80094ABC();
 void fn_80094ABC() {
@@ -453,8 +432,6 @@ void fn_80094ABC() {
         }
     }
 }
-//@@end
-//@@80094BD4
 // Blends the current frame-buffer copy with a second copy (full).
 extern "C" void fn_80094BD4();
 void fn_80094BD4() {
@@ -485,8 +462,6 @@ void fn_80094BD4() {
         }
     }
 }
-//@@end
-//@@80094CEC
 // Combines two frame-buffer copies and tints them (r, g, b).
 extern "C" void fn_80094CEC(int r, int g, int b);
 void fn_80094CEC(int r, int g, int b) {
@@ -516,8 +491,6 @@ void fn_80094CEC(int r, int g, int b) {
         }
     }
 }
-//@@end
-//@@80094E20
 // Draws a bilinear-filtered frame-buffer copy through CubeTevSetupRingSix (scale sx, sy), faded to black by alpha.
 extern "C" void fn_80094E20(float sx, float sy, float alpha);
 void fn_80094E20(float sx, float sy, float alpha) {
@@ -545,8 +518,6 @@ void fn_80094E20(float sx, float sy, float alpha) {
         }
     }
 }
-//@@end
-//@@80094F80
 // Draws a frame-buffer copy through CubeTevSetupRingPairs (grey TEV colour) with colour (r, g, b, a).
 extern "C" void fn_80094F80(int r, int g, int b, int a, float scale);
 void fn_80094F80(int r, int g, int b, int a, float scale) {
@@ -574,8 +545,6 @@ void fn_80094F80(int r, int g, int b, int a, float scale) {
         }
     }
 }
-//@@end
-//@@800950C8
 // Draws a frame-buffer copy through CubeTevSetupRingPairs (grey TEV colour) with colour (r, g, b, a).
 extern "C" void fn_800950C8(int r, int g, int b, int a, float scale);
 void fn_800950C8(int r, int g, int b, int a, float scale) {
@@ -604,8 +573,6 @@ void fn_800950C8(int r, int g, int b, int a, float scale) {
         }
     }
 }
-//@@end
-//@@80095210
 // Draws a frame-buffer copy through CubeTevSetupRingAndBlend at the given scale with colour (r, g, b, a).
 extern "C" void fn_80095210(int r, int g, int b, int a, float scale);
 void fn_80095210(int r, int g, int b, int a, float scale) {
@@ -631,8 +598,6 @@ void fn_80095210(int r, int g, int b, int a, float scale) {
         }
     }
 }
-//@@end
-//@@80095344
 // Draws two frame-buffer copies through CubeTevSetupRingIndirect at the given scale with colour (r, g, b, a).
 extern "C" void fn_80095344(int r, int g, int b, int a, float scale);
 void fn_80095344(int r, int g, int b, int a, float scale) {
@@ -662,8 +627,6 @@ void fn_80095344(int r, int g, int b, int a, float scale) {
         }
     }
 }
-//@@end
-//@@80095490
 // Copies the frame buffer to a texture and draws it back full-screen.
 extern "C" void fn_80095490();
 void fn_80095490() {
@@ -690,8 +653,6 @@ void fn_80095490() {
         }
     }
 }
-//@@end
-//@@80095570
 // Draws a frame-buffer copy through CubeTevSetupRingBlend15 at the given scale with colour (r, g, b, a).
 extern "C" void fn_80095570(int r, int g, int b, int a, float scale);
 void fn_80095570(int r, int g, int b, int a, float scale) {
@@ -717,8 +678,6 @@ void fn_80095570(int r, int g, int b, int a, float scale) {
         }
     }
 }
-//@@end
-//@@800956A4
 // Draws two frame-buffer copies through the two-stage indirect TEV with colour (r, g, b, a).
 extern "C" void fn_800956A4(int r, int g, int b, int a);
 void fn_800956A4(int r, int g, int b, int a) {
@@ -746,8 +705,6 @@ void fn_800956A4(int r, int g, int b, int a) {
         fn_800097F0();
     }
 }
-//@@end
-//@@800957C4
 // Draws a frame-buffer copy with colour (r, g, b, a).
 extern "C" void fn_800957C4(int r, int g, int b, int a);
 void fn_800957C4(int r, int g, int b, int a) {
@@ -770,10 +727,8 @@ void fn_800957C4(int r, int g, int b, int a) {
         fn_800097F0();
     }
 }
-//@@end
 // TODO (not drafted yet, 0xFC bytes at 0x800958CC)
 extern "C" void fn_800958CC();
-//@@800959C8
 // Draws texture tex through fn_8009925C (a, b), then darkens the screen. rect is unused (u_8003CC90.cpp passes one).
 extern "C" void fn_800959C8(GXTexObj* tex, const ScreenRect* rect, float a, float b);
 void fn_800959C8(GXTexObj* tex, const ScreenRect* rect, float a, float b) {
@@ -798,10 +753,8 @@ void fn_800959C8(GXTexObj* tex, const ScreenRect* rect, float a, float b) {
         fn_800097F0();
     }
 }
-//@@end
 // TODO (not drafted yet, 0x288 bytes at 0x80095AD8)
 extern "C" void fn_80095AD8(int level, GXTexObj* tex, const ScreenRect* rect);
-//@@80095D60
 // Draws texture tex full-screen with parameter t. rect is unused (u_8003CC90.cpp passes one).
 extern "C" void fn_80095D60(GXTexObj* tex, const ScreenRect* rect, float t);
 void fn_80095D60(GXTexObj* tex, const ScreenRect* rect, float t) {
@@ -822,10 +775,8 @@ void fn_80095D60(GXTexObj* tex, const ScreenRect* rect, float t) {
         fn_800097F0();
     }
 }
-//@@end
 // TODO (not drafted yet, 0x378 bytes at 0x80095E28)
 extern "C" void fn_80095E28(int r, int g, int b, GXTexObj* tex, const ScreenRect* rect);
-//@@800961A0
 // Draws texture tex (drawn into screen area rect) masked by alpha > ref with colour (r, g, b) (blend mode 3).
 extern "C" void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* rect);
 void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* rect) {
@@ -847,8 +798,6 @@ void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* r
         GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
     }
 }
-//@@end
-//@@80096298
 // Draws texture tex (drawn into screen area rect) masked by alpha > ref with colour (r, g, b) (blend mode 1).
 extern "C" void fn_80096298(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* rect);
 void fn_80096298(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* rect) {
@@ -870,7 +819,6 @@ void fn_80096298(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* r
         GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
     }
 }
-//@@end
 // TODO (not drafted yet, 0x1F4 bytes at 0x80096390)
 extern "C" void fn_80096390();
 // TODO (not drafted yet, 0x234 bytes at 0x80096584)
@@ -881,7 +829,6 @@ extern "C" void fn_800967B8();
 extern "C" void fn_80096B30();
 // TODO (not drafted yet, 0xE8 bytes at 0x80096C74)
 extern "C" void fn_80096C74();
-//@@80096D5C
 // Sets the colour (144, 255, 160) scaled by f, unless drawing is disabled.
 extern "C" void fn_80096D5C(float f);
 void fn_80096D5C(float f) {
@@ -889,7 +836,6 @@ void fn_80096D5C(float f) {
         fn_80098244((u8)(144.0f * f), (u8)(255.0f * f), (u8)(160.0f * f));
     }
 }
-//@@end
 // Glow (fn_80096DD0): screen areas of the four blurred pictures, each half the size of the one before.
 ScreenRect lbl_804D2A64 = {0, 160, 0, 120};
 ScreenRect lbl_804D2A6C = {400, 480, 0, 60};
@@ -931,7 +877,6 @@ GXColor lbl_804D2B68 = {96, 96, 96, 255};
 GXColor lbl_804D2B6C = {64, 64, 64, 255};
 GXColor lbl_804D2B70 = {32, 32, 32, 255};
 
-//@@80096DD0
 // Glow: draws the frame buffer into the alpha channel at four sizes, four one-pixel-shifted taps each, blends the taps
 // into four blurred pictures and adds those to the screen with colour (r, g, b, a).
 extern "C" void fn_80096DD0(int r, int g, int b, int a);
@@ -1062,14 +1007,12 @@ void fn_80096DD0(int r, int g, int b, int a) {
         fn_800097F0();
     }
 }
-//@@end
 // TODO (not drafted yet, 0x580 bytes at 0x8009775C)
 extern "C" void fn_8009775C();
 // TODO (not drafted yet, 0xF4 bytes at 0x80097CDC)
 extern "C" void fn_80097CDC();
 // TODO (not drafted yet, 0x128 bytes at 0x80097DD0)
 extern "C" void fn_80097DD0();
-//@@80097EF8
 // Draws texture texArg (or a frame-buffer copy) additively.
 extern "C" void fn_80097EF8(int texArg);
 void fn_80097EF8(int texArg) {
@@ -1099,8 +1042,6 @@ void fn_80097EF8(int texArg) {
         }
     }
 }
-//@@end
-//@@80097FF0
 // Draws texture texArg (or a frame-buffer copy) with colour (r, g, b, a).
 extern "C" void fn_80097FF0(int r, int g, int b, int a, int texArg);
 void fn_80097FF0(int r, int g, int b, int a, int texArg) {
@@ -1130,7 +1071,6 @@ void fn_80097FF0(int r, int g, int b, int a, int texArg) {
         }
     }
 }
-//@@end
 // TODO (not drafted yet, 0x14C bytes at 0x800980F8)
 extern "C" void fn_800980F8();
 // TODO (not drafted yet, 0x1B8 bytes at 0x80098244)
@@ -1141,7 +1081,6 @@ extern "C" void fn_800983FC();
 extern "C" void fn_8009851C();
 // TODO (not drafted yet, 0x140 bytes at 0x8009863C)
 extern "C" void fn_8009863C();
-//@@8009877C
 // Draws texture texArg (or a frame-buffer copy) through fn_8009ADC8 with point filtering.
 extern "C" void fn_8009877C(const Vec3* offset, int texArg, float time, float strength);
 void fn_8009877C(const Vec3* offset, int texArg, float time, float strength) {
@@ -1173,8 +1112,6 @@ void fn_8009877C(const Vec3* offset, int texArg, float time, float strength) {
         }
     }
 }
-//@@end
-//@@800988A8
 // Draws texture texArg (or a frame-buffer copy) through fn_8009B940 at time t.
 extern "C" void fn_800988A8(int texArg, float t);
 void fn_800988A8(int texArg, float t) {
@@ -1206,7 +1143,6 @@ void fn_800988A8(int texArg, float t) {
         }
     }
 }
-//@@end
 // TODO (not drafted yet, 0x280 bytes at 0x800989AC)
 extern "C" void fn_800989AC();
 // TODO (not drafted yet, 0x388 bytes at 0x80098C2C)
@@ -1263,7 +1199,6 @@ static inline float PerlinNoise(float x, float persistence, int octaves) {
     return total;
 }
 
-//@@8009925C
 // Draws the current texture over the whole screen as a grid displaced by noise that changes with time.
 void fn_8009925C(int alpha, float time, float strength) {
     MeshVertex verts[GRID_VERTS];
@@ -1309,7 +1244,6 @@ void fn_8009925C(int alpha, float time, float strength) {
     }
     MeshDraw(&mesh);
 }
-//@@end
 // TODO (not drafted yet, 0x1A4 bytes at 0x80099D74)
 // (declared above)
 // TODO (not drafted yet, 0x668 bytes at 0x80099F18)
@@ -1356,7 +1290,6 @@ static inline float Minf(float a, float b) {
     return a < b ? a : b;
 }
 
-//@@8009A580
 // Draws the current texture over the whole screen as a slowly waving grid, tinted (192, 210, 255) and fading out
 // towards the middle. scale: size of the texture area.
 extern "C" void fn_8009A580(u8 alpha, float time, float scale);
@@ -1408,12 +1341,10 @@ void fn_8009A580(u8 alpha, float time, float scale) {
     }
     MeshDraw(&mesh);
 }
-//@@end
 static inline float Absf(float x) {
     return x < 0.0f ? -x : x;
 }
 
-//@@8009ADC8
 // Draws the current texture over the whole screen as a grid with a wave running through it (time, strength), pulled
 // by offset (x, y) and zoomed by offset z. The edge of the grid stays in place.
 void fn_8009ADC8(const Vec3* offset, float time, float strength) {
@@ -1526,8 +1457,6 @@ void fn_8009ADC8(const Vec3* offset, float time, float strength) {
     }
     MeshDraw(&mesh);
 }
-//@@end
-//@@8009B940
 // Draws the current texture over the whole screen as a grid bulged by t; when t is negative the grid shrinks away
 // from the screen edges and the gaps are filled with black.
 void fn_8009B940(float t) {
@@ -1611,12 +1540,9 @@ void fn_8009B940(float t) {
         MeshDraw(&border);
     }
 }
-//@@end
 // TODO (not drafted yet, 0x228 bytes at 0x8009C4A4)
 // (declared above)
-//@@8009C6CC
 // Static initialisers (__sinit_u_80093BF0_cpp, the .ctors entry): reciprocal screen size and aspect ratio.
 float lbl_804D4730 = 1.0f / lbl_804D2568;
 float lbl_804D4734 = 1.0f / lbl_804D256C;
 float lbl_804D4738 = (float)lbl_804D2568 / lbl_804D256C;
-//@@end
