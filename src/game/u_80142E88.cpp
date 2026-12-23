@@ -2135,7 +2135,56 @@ extern "C" void fn_80147EE0()
     TextDraw(StrFindKey(0x6CBE80DD, &length), length);
 }
 
-// TODO (not drafted yet, 0x29C bytes at 0x80148218): level progress / game state routine
+// 0x80148218: mode picker: up and down pick one of the three modes, A or start opens its level picker.
+extern "C" void fn_80148218(float dt)
+{
+    int i;
+
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        int back = PadPressed(i, 0, 4);
+        int start = PadPressed(i, 0, 2);
+        int select = PadPressed(i, 0, 3);
+        select |= start;
+        PadPressed(i, 0, 5);
+        PadPressed(i, 0, 6);
+        int up = PadPressed(i, 0, 0);
+        int down = PadPressed(i, 0, 1);
+
+        if (down == 1) {
+            CursorDown(&lbl_804D4D8C, 3);
+        } else if (up == 1) {
+            CursorUp(&lbl_804D4D8C, 3);
+        } else if (select == 1) {
+            FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+            switch (lbl_804D4D8C) {
+            case 1:
+                MenuGoto(14);
+                lbl_804D2ED8 = 1;
+                break;
+            case 0:
+                MenuGoto(15);
+                lbl_804D2ED8 = 0;
+                break;
+            case 2:
+                MenuGoto(16);
+                lbl_804D2ED8 = 2;
+                break;
+            }
+            if (lbl_8046DAFC.unk44 != lbl_804D2ED8) {
+                MinigameSetScratch(0);
+            }
+            lbl_8046DAFC.unk44 = lbl_804D2ED8;
+        } else if (back == 1) {
+            FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+            if (lbl_8046DAFC.unk44 != lbl_804D2ED8) {
+                MinigameSetScratch(0);
+            }
+            lbl_8046DAFC.unk44 = lbl_804D2ED8;
+            MenuGoto(12);
+            lbl_804D2EC8 = 5;
+        }
+    }
+}
 
 // TODO (not drafted yet, 0x13C bytes at 0x801484B4): level progress / game state routine
 
