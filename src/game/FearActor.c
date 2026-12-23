@@ -215,7 +215,7 @@ struct Actor {
     u8 mUnk1D70[0x1D94 - 0x1D70];// 0x1D70
     int mUnk1D94;               // 0x1D94
     u8 mUnk1D98[0x1D9C - 0x1D98];// 0x1D98
-    int mUnk1D9C;               // 0x1D9C
+    u32 mUnk1D9C;               // 0x1D9C
     int mUnk1DA0;               // 0x1DA0
     u8 mUnk1DA4[0x1DA8 - 0x1DA4];// 0x1DA4
     int mAnimSet;               // 0x1DA8 currently active animation set
@@ -888,8 +888,10 @@ extern "C" void fn_80049F70(void)
         }
         fn_80163FB0(&lbl_804D43E0[i]);
         if (lbl_804D43F0 == 0) {
-            Actor* p = &lbl_804D43E0[i];
-            PadOptions* opt = &lbl_8041FFD8[p->mUnk58C];
+            PadOptions* opt;
+            Actor* p;
+            p = &lbl_804D43E0[i];
+            opt = &lbl_8041FFD8[p->mUnk58C];
             fn_802A1FA0();
             opt->mUnk4 = p->mFlags254 & 1;
             opt->mUnk10 = p->mFlags584 & 1;
@@ -1393,9 +1395,9 @@ extern "C" void fn_8004C710(Actor* p, float speed, float turn)
 
 struct GhostSlot;
 struct FxActor;
-unsigned long GhostPossessAttempt(GhostSlot* self);
-unsigned long GhostPossessBegin(GhostSlot* self, GhostSlot* target, int mode);
-unsigned long GhostPossessNotify(GhostSlot* self, GhostSlot* target, int mode);
+int GhostPossessAttempt(GhostSlot* self);
+int GhostPossessBegin(GhostSlot* self, GhostSlot* target, int mode);
+int GhostPossessNotify(GhostSlot* self, GhostSlot* target, int mode);
 void FxEmitterSetup(FxActor* actor, int owner);
 extern "C" int fn_802837C4(int a);
 int ArtImage(int event);
@@ -1406,16 +1408,33 @@ u32 AssetFind(u32 table, u32 key);
 extern "C" int fn_8004D9CC(Actor* p, int value, Actor* target);
 extern "C" void fn_8004FD70(Actor* a);
 
+// fn_8004FD70's body: retail repeats the whole block inside fn_8004D2D8, which comes before it.
+static inline void ReleaseBlurFx(Actor* a)
+{
+    if (a->mFontA != -1) {
+        FontRelease(a->mFontA);
+        a->mFontA = -1;
+    }
+    if (a->mFontB != -1) {
+        FontRelease(a->mFontB);
+        a->mFontB = -1;
+    }
+    if (a->mUnk14B8 != -1) {
+        fn_8016EEF4(a->mUnk14B8);
+        a->mUnk14B8 = -1;
+    }
+}
+
 // Ids of the objects a player can act on (pointed to by the player at 0x1288).
 struct PlayerTargetIds {
     u8 mUnk00[4];     // 0x00
-    int mUnk04;       // 0x04
+    u32 mUnk04;       // 0x04
     u8 mUnk08[0x44];  // 0x08
-    int mUnk4C;       // 0x4C
+    u32 mUnk4C;       // 0x4C
     u8 mUnk50[0x2C];  // 0x50
-    int mUnk7C;       // 0x7C
+    u32 mUnk7C;       // 0x7C
     u8 mUnk80[0x14];  // 0x80
-    int mUnk94;       // 0x94
+    u32 mUnk94;       // 0x94
 };
 
 // 0x8004D2D8: acts on the object under the reticle (possess, show its name or pass it on)
@@ -1430,28 +1449,27 @@ extern "C" void fn_8004D2D8(Actor* p)
     m.mId = m.mFromId;
     m.mUnk14 = 0;
     if (p->mUnk1D94 != 0) {
-        PlayerTargetIds* ids = p->mUnk1288;
-        if (p->mUnk1D9C == ids->mUnk04 || p->mUnk1D9C == ids->mUnk7C) {
+        if (p->mUnk1D9C == p->mUnk1288->mUnk04 || p->mUnk1D9C == p->mUnk1288->mUnk7C) {
             if (!(p->mState & 0x00800000) && 0.0f == p->mUnk2648) {
-                if (PlayerInHostInline(p) && (target->mId >> 24 != 1 || fn_802837C4(*(int*)((HostObj*)target)->mKind1) != 0)) {
-                    if (p->mUnk273C == 0) {
-                        GhostPossessBegin((GhostSlot*)&p->mUnk26E0, (GhostSlot*)target, 1);
+                if (!PlayerInHostInline(p) || ((int)(target->mId >> 24) == 1 && fn_802837C4(*(int*)((HostObj*)target)->mKind1) == 0)) {
+                    if ((int)(target->mId >> 24) != 1 || fn_802837C4(*(int*)((HostObj*)target)->mKind1) != 0) {
+                        if (GhostPossessAttempt((GhostSlot*)&p->mUnk26E0)) {
+                            ReleaseBlurFx(p);
+                        }
+                    } else {
+                        FxEmitterSetup((FxActor*)p, target->mId);
+                        p->mUnk1D6C = target;
+                        ActorPlayAnim(target->mId, 0xDC35206A, p->mId);
+                        int event = GameEvent(0xBAA22E62, ArtImage(*(int*)((HostObj*)target)->mKind1));
+                        SendC14(p->mId, target->mId, event, 0xAF699ED0);
                     }
-                } else if (target->mId >> 24 != 1 || fn_802837C4(*(int*)((HostObj*)target)->mKind1) != 0) {
-                    if (GhostPossessAttempt((GhostSlot*)&p->mUnk26E0)) {
-                        fn_8004FD70(p);
-                    }
-                } else {
-                    FxEmitterSetup((FxActor*)p, target->mId);
-                    p->mUnk1D6C = target;
-                    ActorPlayAnim(target->mId, 0xDC35206A, p->mId);
-                    int event = GameEvent(0xBAA22E62, ArtImage(*(int*)((HostObj*)target)->mKind1));
-                    SendC14(p->mId, target->mId, event, 0xAF699ED0);
+                } else if (p->mUnk273C == 0) {
+                    GhostPossessBegin((GhostSlot*)&p->mUnk26E0, (GhostSlot*)target, 1);
                 }
             }
-        } else if (p->mUnk1D9C == ids->mUnk4C || p->mUnk1D9C == ids->mUnk94) {
+        } else if (p->mUnk1D9C == p->mUnk1288->mUnk4C || p->mUnk1D9C == p->mUnk1288->mUnk94) {
             if (0.0f == p->mUnk2648) {
-                if (GhostPossessNotify((GhostSlot*)&p->mUnk26E0, (GhostSlot*)target, 1) == 1 && target->mId >> 24 == 2) {
+                if (GhostPossessNotify((GhostSlot*)&p->mUnk26E0, (GhostSlot*)target, 1) == 1 && (int)(target->mId >> 24) == 2) {
                     HudMessage(target->mUnk14A4, StrFindKeySkip(0xE7255CF3), 1.0f, 1.0f, 1.0f);
                 }
             }
@@ -1745,18 +1763,7 @@ struct PlayerModelNode {
 // 0x8004FD70: releases the two fonts and the effect of the blur
 extern "C" void fn_8004FD70(Actor* a)
 {
-    if (a->mFontA != -1) {
-        FontRelease(a->mFontA);
-        a->mFontA = -1;
-    }
-    if (a->mFontB != -1) {
-        FontRelease(a->mFontB);
-        a->mFontB = -1;
-    }
-    if (a->mUnk14B8 != -1) {
-        fn_8016EEF4(a->mUnk14B8);
-        a->mUnk14B8 = -1;
-    }
+    ReleaseBlurFx(a);
 }
 
 // 0x8004FDE0: the breath puffs coming out of the host's mouth
