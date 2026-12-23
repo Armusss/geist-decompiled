@@ -10276,7 +10276,7 @@ struct EmitterMsg {
     Actor* mObj;      // 0x00
     int mEmitter;     // 0x04 reply
 };
-int ModelBoneHitCapsule(int box, int mtx, float radius, int pos);
+int ModelBoneHitCapsule(Box* box, Mtx34* mtx, float radius, Vec3* center);
 int ZoneUnlinkNode(ZoneList* list, unsigned long node);
 extern int lbl_804D2720;
 extern float lbl_804D2724;
@@ -10326,7 +10326,7 @@ extern "C" int fn_8006353C(int kind, Actor* obj, Actor* p, float distSq)
                         near = 1;
                     }
                 }
-                if (ModelBoneHitCapsule((int)&box, (int)&mtx, 100.0f, (int)&pos) != 0 && (state.state == 1 || near)) {
+                if (ModelBoneHitCapsule((Box*)&box, (Mtx34*)&mtx, 100.0f, (Vec3*)&pos) != 0 && (state.state == 1 || near)) {
                     if (Fn800816B0() == -1) {
                         if (p->mUnk1278 == 0 || p->mUnk1278 != obj) {
                             p->mUnk1278 = obj;
@@ -10365,7 +10365,7 @@ extern "C" int fn_8006353C(int kind, Actor* obj, Actor* p, float distSq)
                 pos.x = ((Placement*)p)->pos.x;
                 pos.y = ((Placement*)p)->pos.y;
                 pos.z = ((Placement*)p)->pos.z;
-                if (ModelBoneHitCapsule((int)&box, (int)&mtx, 1500.0f, (int)&pos) != 0) {
+                if (ModelBoneHitCapsule((Box*)&box, (Mtx34*)&mtx, 1500.0f, (Vec3*)&pos) != 0) {
                     if (p->mUnk1278 == 0 || p->mUnk1278 != obj) {
                         p->mUnk1278 = obj;
                     }

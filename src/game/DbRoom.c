@@ -1399,7 +1399,7 @@ typedef struct NearActor {
 
 extern NearActor* lbl_804D41F0;    // actors found by the running query
 extern int lbl_804D41F4;           // number of them
-int ModelBoneHitCapsule(int box, int mtx, float radius, int pos);
+int ModelBoneHitCapsule(Box* box, Mtx34* mtx, float radius, Vec3* center);
 typedef void (*NearActorFn)(Actor* actor, void* arg, float dist);
 
 // Is the actor already in the query's list? Inline: the same block in both sphere queries, leaving 1 or 0.
@@ -1430,7 +1430,7 @@ extern "C" int fn_8001EAF8(IVec3* pos, int radius, NearActorFn fn, void* arg, u3
         center.y = (float)pos->y;
         center.z = (float)pos->z;
         fn_8016D864(&box, &room->box);
-        if (ModelBoneHitCapsule((int)&box, 0, (float)radius, (int)&center)) {
+        if (ModelBoneHitCapsule(&box, 0, (float)radius, &center)) {
             for (int n = room->head[0]; n != -1; n = lbl_804D41EC[n].next) {
                 Actor* actor = lbl_804D41EC[n].actor;
 
@@ -1483,7 +1483,7 @@ extern "C" int fn_8001ED98(IVec3* pos, int radius, NearActorFn fn, void* arg, u3
         center.y = (float)pos->y;
         center.z = (float)pos->z;
         fn_8016D864(&box, &room->box);
-        if (ModelBoneHitCapsule((int)&box, 0, (float)radius, (int)&center)) {
+        if (ModelBoneHitCapsule(&box, 0, (float)radius, &center)) {
             for (int n = room->head[0]; n != -1; n = lbl_804D41EC[n].next) {
                 Actor* actor = lbl_804D41EC[n].actor;
 
@@ -1508,7 +1508,7 @@ extern "C" int fn_8001ED98(IVec3* pos, int radius, NearActorFn fn, void* arg, u3
                 p.y = (float)pos->y;
                 p.z = (float)pos->z;
                 fn_8016D864(&actorBox, actor->ptr40);
-                if (ModelBoneHitCapsule((int)&actorBox, (int)&m, (float)radius, (int)&p)) {
+                if (ModelBoneHitCapsule(&actorBox, &m, (float)radius, &p)) {
                     int dy = pos->y - actor->pos.y;
                     int dz = pos->z - actor->pos.z;
                     int dx = pos->x - actor->pos.x;

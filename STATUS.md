@@ -1327,7 +1327,7 @@ game/DbRoom, 38/76 -> 41/76 matching (diffs of the final drafts):
   fn_80022698 148, fn_800228F4 59, fn_80020F58 91, fn_80021A58 167, fn_80020890 398.
 - fn_80020890 / fn_80020F58: retail's name-hash loops keep a dead counter that ours drops (block, while and
   2-counter forms of RoomNameHash tried: no gain).
-- ModelBoneHitCapsule__Fiifi is called with the addresses of a box, a matrix and a point: as pointers the two
+- (Done 2026-12-23: now __FP3BoxP5Mtx34fP4Vec3.) ModelBoneHitCapsule__Fiifi is called with the addresses of a box, a matrix and a point: as pointers the two
   callers improve (375 -> 324 summed, scratch test). Not renamed.
 
 game/Cube, 66/112 -> 67/112:
