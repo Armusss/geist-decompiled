@@ -231,6 +231,11 @@ static inline float Dot(const Vec3& a, const Vec3& b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
+// Dot(n, a - b) without the temporary.
+static inline float DotDelta(const Vec3& n, const Vec3& a, const Vec3& b) {
+    return n.x * (a.x - b.x) + n.y * (a.y - b.y) + n.z * (a.z - b.z);
+}
+
 static inline float Length(const Vec3& v) {
     if (!((*(const u32*)&v.x | *(const u32*)&v.y | *(const u32*)&v.z) & 0x7FFFFFFF)) {
         return 0.0f;
@@ -262,6 +267,19 @@ static inline Vec3 Add(const Vec3& a, const Vec3& b) {
     return r;
 }
 
+// (p1 - p0) x (p2 - p0).
+static inline void TriNormal(Vec3& r, const Vec3& p0, const Vec3& p1, const Vec3& p2) {
+    float ax = p1.x - p0.x;
+    float ay = p1.y - p0.y;
+    float az = p1.z - p0.z;
+    float bx = p2.x - p0.x;
+    float by = p2.y - p0.y;
+    float bz = p2.z - p0.z;
+    r.x = ay * bz - az * by;
+    r.y = az * bx - ax * bz;
+    r.z = ax * by - ay * bx;
+}
+
 static inline Vec3 Neg(const Vec3& a) {
     Vec3 r;
     r.x = -a.x;
@@ -276,15 +294,6 @@ static inline Vec3 Cross(const Vec3& a, const Vec3& b) {
     r.y = a.z * b.x - a.x * b.z;
     r.z = a.x * b.y - a.y * b.x;
     return r;
-}
-
-// Where the edge from a point inside the plane to one outside it crosses the plane.
-static inline void ClipEdge(const DecalPlane* plane, const Vec3& in, const Vec3& inNrm, const Vec3& out,
-                            const Vec3& outNrm, DecalPoint& pos, DecalPoint& nrm) {
-    float t = (plane->d + Dot(plane->n, in)) / Dot(plane->n, Sub(in, out));
-    float s = 1.0f - t;
-    pos = Add(Scale(in, s), Scale(out, t));
-    nrm = Add(Scale(inNrm, s), Scale(outNrm, t));
 }
 
 extern int lbl_804D541C;
@@ -487,9 +496,15 @@ extern "C" int fn_80228F64(const DecalPlane* plane, int count, const DecalPoint*
     int numOutside = 0;
     int i;
 
+    Vec3 n;
+    float d;
+
+    n.x = plane->n.x;
+    n.y = plane->n.y;
+    n.z = plane->n.z;
+    d = plane->d;
     for (i = 0; i < count; i++) {
-        outside[i] = plane->d + Dot(plane->n, pos[i]) < 0.0f;
-        numOutside += outside[i];
+        numOutside += outside[i] = d + Dot(n, pos[i]) < 0.0f;
     }
     if (numOutside == count) {
         return 0;
@@ -502,12 +517,30 @@ extern "C" int fn_80228F64(const DecalPlane* plane, int count, const DecalPoint*
         }
         if (outside[i]) {
             if (!outside[prev]) {
-                ClipEdge(plane, pos[prev], nrm[prev], pos[i], nrm[i], outPos[num], outNrm[num]);
+                float t = (plane->d + Dot(plane->n, pos[prev])) / DotDelta(plane->n, pos[prev], pos[i]);
+                float s = 1.0f - t;
+                Vec3 p = Scale(pos[prev], s);
+                Vec3 q = Scale(nrm[prev], s);
+                outPos[num].x = p.x + pos[i].x * t;
+                outPos[num].y = p.y + pos[i].y * t;
+                outPos[num].z = p.z + pos[i].z * t;
+                outNrm[num].x = q.x + nrm[i].x * t;
+                outNrm[num].y = q.y + nrm[i].y * t;
+                outNrm[num].z = q.z + nrm[i].z * t;
                 num++;
             }
         } else {
             if (outside[prev]) {
-                ClipEdge(plane, pos[i], nrm[i], pos[prev], nrm[prev], outPos[num], outNrm[num]);
+                float t = (plane->d + Dot(plane->n, pos[i])) / DotDelta(plane->n, pos[i], pos[prev]);
+                float s = 1.0f - t;
+                Vec3 p = Scale(pos[i], s);
+                Vec3 q = Scale(nrm[i], s);
+                outPos[num].x = p.x + pos[prev].x * t;
+                outPos[num].y = p.y + pos[prev].y * t;
+                outPos[num].z = p.z + pos[prev].z * t;
+                outNrm[num].x = q.x + nrm[prev].x * t;
+                outNrm[num].y = q.y + nrm[prev].y * t;
+                outNrm[num].z = q.z + nrm[prev].z * t;
                 num++;
             }
             outPos[num] = pos[i];
@@ -528,11 +561,12 @@ extern "C" void fn_802293F4(Decal* decal, int numTris, const u16* index, const D
     DecalPoint polyNrm[9];
     int i;
 
-    for (i = 0; i < numTris; i++, index += 3) {
+    for (i = 0; i < numTris; index += 3, i++) {
         int i0 = index[0];
         int i1 = index[1];
         int i2 = index[2];
-        Vec3 normal = Cross(Sub(pos[i1], pos[i0]), Sub(pos[i2], pos[i0]));
+        Vec3 normal;
+        TriNormal(normal, pos[i0], pos[i1], pos[i2]);
 
         if (Dot(decal->dir, normal) > 0.25f * Length(normal)) {
             polyPos[0] = pos[i0];
@@ -542,8 +576,8 @@ extern "C" void fn_802293F4(Decal* decal, int numTris, const u16* index, const D
             polyNrm[1] = nrm[i1];
             polyNrm[2] = nrm[i2];
 
-            DecalPoint clipPos[9];
             DecalPoint clipNrm[9];
+            DecalPoint clipPos[9];
             int n;
 
             if ((n = fn_80228F64(&decal->planes[0], 3, polyPos, polyNrm, clipPos, clipNrm)) &&
@@ -564,21 +598,20 @@ extern "C" void fn_802293F4(Decal* decal, int numTris, const u16* index, const D
 // Appends one clipped polygon to the mesh as a triangle fan, fading it where the surface turns away.
 extern "C" bool fn_80229838(Decal* decal, int count, const DecalPoint* pos, const DecalPoint* nrm) {
     int base = decal->numVerts;
-    int i;
 
     if (base + count >= 256) {
         return false;
     }
-    int first = decal->numTris;
-    decal->numTris = count + first - 2;
-    DecalTri* tri = &decal->tris[first];
-    for (i = 2; i < count; i++) {
+    DecalTri* tri = &decal->tris[decal->numTris];
+    decal->numTris += count - 2;
+    for (int i = 2; i < count; i++) {
         tri->v[0] = base;
         tri->v[1] = base + i - 1;
         tri->v[2] = base + i;
         tri++;
     }
-    for (i = 0; i < count; i++) {
+    for (int j = 0; j < count; j++) {
+        int i = j;
         decal->pos[base] = pos[i];
         float alpha = 1.3333334f * (Dot(decal->dir, nrm[i]) / Length(nrm[i]) - 0.25f);
         alpha = alpha > 0.0f ? alpha : 0.0f;
