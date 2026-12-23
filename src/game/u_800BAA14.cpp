@@ -44,9 +44,11 @@ union WpPos {
 // One step of the actor's route.
 struct Waypoint {
     WpPos at;     // 0x00
-    int kind;     // 0x0c
-    int link[3];  // 0x10
-    int unk1c;    // 0x1c
+    int kind;     // 0x0c (1 = position, 2 = actor)
+    int leg;      // 0x10 route leg the point was cut from, -1 for none
+    int edge;     // 0x14 edge of that leg
+    int dir;      // 0x18 way round the leg's outline (-1 or 1)
+    int edge0;    // 0x1c edge the detour started from
 };
 
 // Actor placement lives at 0x24; the navigation state sits in the tail of the actor record.
@@ -55,7 +57,8 @@ struct Actor {
     IVec3 pos;              // 0x24
     u8 unk30[0x84 - 0x30];  // 0x30
     Vec3 worldPos;          // 0x84
-    u8 unk90[0x2c0 - 0x90]; // 0x90
+    u8 unk90[0x270 - 0x90]; // 0x90
+    u8 flags[0x50];         // 0x270 condition bits
     int navMode;            // 0x2c0 (0 = route table, 1 = graph)
     int navCurRoute;        // 0x2c4
     int navLinkA;           // 0x2c8
@@ -63,13 +66,14 @@ struct Actor {
     int navRoute;           // 0x2d0
     u8 unk2d4[8];           // 0x2d4
     Waypoint wp[15];        // 0x2dc
-    Actor* goalActor;       // 0x4bc
-    u8 unk4c0[0x4c8 - 0x4c0]; // 0x4c0
-    int navPhase;           // 0x4c8
-    u8 unk4cc[0x4fc - 0x4cc]; // 0x4cc
+    Waypoint goal;          // 0x4bc final target
+    Waypoint exit;          // 0x4dc point on the edge shared with the next route (kind 0 = none yet)
     GraphQuery query;       // 0x4fc
-    u8 unk590[8];           // 0x590
+    int navPathIndex;       // 0x590 step of query.path the actor is on
+    int navGoalRoute;       // 0x594 route of the final target
     int unk598;             // 0x598
+    u8 unk59c[0x900 - 0x59c]; // 0x59c
+    float radius;           // 0x900
 };
 
 // Global tuning block for the navigation code (0x34 bytes).
@@ -87,11 +91,25 @@ struct NavTuning {
     u8 unk30[4];     // 0x30
 };
 
-// One route record in the route tables.
+// One closed outline of a route: edge e runs from verts[e] to verts[e + 1] (wrapping).
 struct RouteLeg {
-    u8 unk0[0x1c]; // 0x00
-    Vec3* points;  // 0x1c
-    u8 unk20[0x10];
+    int count;     // 0x00 edges
+    float minX;    // 0x04
+    float maxX;    // 0x08
+    float minY;    // 0x0c
+    float maxY;    // 0x10
+    u8 unk14[8];   // 0x14
+    Vec3* normals; // 0x1c one per edge
+    int* verts;    // 0x20 indices into RouteInfo::verts
+    u8 unk24[0xc]; // 0x24
+};
+
+// Link data of the route graph: the edge through which one route leads to the next.
+struct RouteLink {
+    int route; // 0x00
+    int unk4;  // 0x04
+    int leg;   // 0x08
+    int edge;  // 0x0c
 };
 
 struct RouteBounds {
@@ -104,9 +122,11 @@ struct RouteInfo {
     u32 id;            // 0x38
     u8 unk3c[0x14];    // 0x3c
     RouteBounds bounds; // 0x50
-    u8 unk68[0xc];     // 0x68
+    u8 unk68[8];       // 0x68
+    int legCount;      // 0x70
     int unk74;         // 0x74
-    u8 unk78[8];       // 0x78
+    Vec3* verts;       // 0x78
+    u8 unk7c[4];       // 0x7c
     RouteLeg* legs;    // 0x80
     int unk84;         // 0x84
     u32 flags;         // 0x88
@@ -139,11 +159,41 @@ struct RouteBlock {
 };
 extern RouteTable* gItems;      // 0x804D484C
 
-// .bss at 0x804499D0, reached from one anchor (gRouteList): the route table, the per-route member lists and
-// the item table (the item area continues up to 0x8044F400).
+// A point of a path under construction (scratch pool, 0x2c bytes).
+struct PathNode {
+    Waypoint wp;    // 0x00
+    int blocked;    // 0x20 bit 0: failed from the front, bit 1: failed from the back
+    PathNode* prev; // 0x24
+    PathNode* next; // 0x28
+};
+
+// A candidate path of the detour search, kept in a list sorted by length.
+struct Path {
+    PathNode* head;  // 0x00
+    PathNode* front; // 0x04 node reached when working from the start
+    PathNode* back;  // 0x08 node reached when working from the end
+    int dir;         // 0x0c > 0: extend the front, otherwise the back
+    int frontTries;  // 0x10 hits on the same edge in a row
+    int backTries;   // 0x14
+    int done;        // 0x18
+    int count;       // 0x1c nodes
+    float length;    // 0x20
+    Path* next;      // 0x24
+};
+
+enum { kMaxPathNodes = 5957, kMaxPaths = 512 };
+
+// .bss at 0x804499D0, reached from one anchor (gRouteList): the route table, the per-route member lists, the
+// item table and the pools of the detour search (up to 0x8044F400).
 static RouteInfo* gRouteList[128];
 static RouteBlock gRouteBlocks[128];
-static u32 gRouteItems[0x150C];
+static u32 gRouteItems[64];
+static u32 gPathNodeBits[kMaxPathNodes / 32 + 1]; // 0x8044A0D0
+static u32 gPathBits[kMaxPaths / 32 + 1];         // 0x8044A3BC
+static Path gPaths[kMaxPaths];                    // 0x8044A400
+
+extern PathNode* lbl_804D4854; // node pool of the detour search (kMaxPathNodes)
+extern Path* lbl_804D4858;     // shortest open path
 
 void VFree(void* p);
 void GraphDestroy(u32 graph);
@@ -160,6 +210,21 @@ float GraphSearchTo(u32 graph, int mode, int start, int goal, void* ctx, SearchC
                     SearchCostFn estimate, GraphQuery* query);
 void* VAlloc(int size);
 extern "C" int SendMsg(int to, int msg, void* data);
+void* ScratchAAlloc(int size);
+void ScratchAReset();
+int BitsetFirstClear(u32* bits, int words, int count);
+void BitClear(u32* bits, int bit);
+void DebugPrintf(const char* format, ...);
+extern "C" int fn_800BA7FC(int id);                             // 0x800BA7FC: debug channel enabled
+extern "C" void fn_800090BC(Vec3* a, Vec3* b, int r, int g, int bl); // 0x800090BC: debug line
+extern "C" float fn_800A1394(float deg);
+extern "C" float fn_800A1418(float deg);
+extern "C" float fn_800E1020(Vec3* v);                          // 0x800E1020: length
+extern "C" void fn_800E1098(Vec3* out, Vec3* in, float length); // 0x800E1098: set length
+#define fabsf(x) __fabsf(x)
+int MemFlagIsSet(void* flags, int bit);
+void ConditionSetBit(void* flags, int bit, int value);
+int NeoAgentIsCurrent(int value); // callers pass the actor pointer
 struct Owner;
 int OwnerId(Owner* o);
 // TODO (not drafted yet, 0x384 bytes at 0x800C2B0C): distance from a position to a route's path
@@ -177,6 +242,22 @@ float NavLinkCost(int from, int to, int arg, void* ctx, SearchState* state); // 
 float NavTargetLinkCost(int from, int to, int arg, void* ctx, SearchState* state);
 // TODO (not drafted yet, 0x2C0 bytes at 0x800BC2AC): steer toward a position along the route table
 extern "C" int fn_800BC2AC(Actor* actor, Vec3* target);
+// TODO (not drafted yet, 0xC0 bytes at 0x800C3A10): estimate callback of the route graph search
+extern "C" float fn_800C3A10(int from, int to, int arg, void* ctx, SearchState* state);
+// TODO (not drafted yet, 0x46C bytes at 0x800C3AD0): cost callback of the route graph search
+extern "C" float fn_800C3AD0(int from, int to, int arg, void* ctx, SearchState* state);
+// TODO (not drafted yet, 0x1E0 bytes at 0x800C3F3C): the middle of the edge a link leads through, on both sides
+extern "C" int fn_800C3F3C(Actor* actor, RouteLink* link, Vec3* nearSide, Vec3* farSide);
+// TODO (not drafted yet, 0x528 bytes at 0x800C1AD8): insert a node into a path next to `at` and update its length
+extern "C" int fn_800C1AD8(Actor* actor, Path* path, PathNode* node, PathNode* at, int dir);
+// TODO (not drafted yet, 0x254 bytes at 0x800C2000): place a node past the edge it stands for, 0 if there is no room
+extern "C" int fn_800C2000(Actor* actor, RouteInfo* route, PathNode* node, Vec3* from);
+// TODO (not drafted yet, 0x2C0 bytes at 0x800C2254): copy a path into a new one, 0 when a pool is full
+extern "C" int fn_800C2254(Path** out, Path* path);
+// TODO (not drafted yet, 0x2C0 bytes at 0x800C2514): reset the pools and start with the straight path
+extern "C" void fn_800C2514(Vec3* from, Vec3* to);
+extern "C" int fn_800C30FC(RouteInfo* route, RouteLink* skipA, RouteLink* skipB, Vec3* from, Vec3* to, float* outT,
+                           int* outLeg, int* outEdge, float radius);
 // TODO (not drafted yet, 0x700 bytes at 0x800BF66C): follow the graph route
 void NavGraphTrack(Actor* actor);
 // TODO (not drafted yet, 0x6F0 bytes at 0x800BFD6C): follow the route table
@@ -240,10 +321,10 @@ extern "C" int fn_800BAF40(Actor* actor) {
     return -1;
 }
 
-// NavGetRoutePoint: copy one point of a route leg, or zero on failure.
+// NavGetRouteNormal: copy one edge normal of a route leg, or zero on failure.
 extern "C" int fn_800BAF78(Vec3* out, int route, int leg, int index) {
     if (gRoutes && route >= 0 && route < gRoutes->count) {
-        Vec3* p = &gRouteList[route]->legs[leg].points[index];
+        Vec3* p = &gRouteList[route]->legs[leg].normals[index];
         out->x = p->x;
         out->y = p->y;
         out->z = p->z;
@@ -266,28 +347,325 @@ extern "C" int fn_800BBF9C(Actor* actor, Actor* target) {
     return fn_800BC01C(actor, &pos);
 }
 
-// TODO (not drafted yet, 0x884 bytes at 0x800BC5E4): per-frame route-table update
-void NavRouteUpdate(Actor* actor);
+extern "C" void fn_800BC5E4(Actor* actor, Actor* target);
 // TODO (not drafted yet, 0x2F0 bytes at 0x800BDC34): per-frame graph update
 void NavGraphUpdate(Actor* actor);
-// TODO (not drafted yet, 0xAC8 bytes at 0x800BCE68): route-table path step
-void NavRouteStep(Actor* actor);
+extern "C" void fn_800BCE68(Actor* actor, Vec3* target);
 // TODO (not drafted yet, 0x2F4 bytes at 0x800BDF24): graph path step
 void NavGraphStep(Actor* actor);
 
-extern "C" void fn_800BC56C(Actor* actor) {
+// Go to another actor.
+extern "C" void fn_800BC56C(Actor* actor, Actor* target) {
     if (actor->navMode == 0) {
-        NavRouteUpdate(actor);
+        fn_800BC5E4(actor, target);
     } else if (actor->navMode == 1) {
         NavGraphUpdate(actor);
     }
 }
 
-extern "C" void fn_800BC5A8(Actor* actor) {
+// Go to a position.
+extern "C" void fn_800BC5A8(Actor* actor, Vec3* target) {
     if (actor->navMode == 0) {
-        NavRouteStep(actor);
+        fn_800BCE68(actor, target);
     } else if (actor->navMode == 1) {
         NavGraphStep(actor);
+    }
+}
+
+// RouteScan: inline copy of the route search used by NavUpdateRoute, fn_800BC5E4 and fn_800BCE68.
+static inline int RouteScan(Vec3* pos) {
+    Vec3 p;
+    float dist;
+    int iz;
+    int iy;
+    int ix;
+    int i;
+    int best = -999999;
+    int found = -1;
+    if (pos == 0) {
+        return -1;
+    }
+    if (gRoutes == 0) {
+        return -1;
+    }
+    p.x = pos->x;
+    p.y = pos->y;
+    p.z = pos->z;
+    p.z += 200.0f;
+    ix = (int)p.x;
+    iy = (int)p.y;
+    iz = (int)p.z;
+    for (i = 0; i < gRoutes->count; i++) {
+        RouteInfo* r = gRouteList[i];
+        int outside = ix - r->bounds.min[0];
+        outside |= iy - r->bounds.min[1];
+        outside |= iz - r->bounds.min[2];
+        outside |= r->bounds.max[0] - ix;
+        outside |= r->bounds.max[1] - iy;
+        if ((outside >> 31) == 0 && fn_800C2B0C(&p, r, &dist) != 0 && dist > (float)best) {
+            best = (int)dist;
+            found = i;
+        }
+    }
+    return found;
+}
+
+static inline void RouteBlockRemove(int route, int id) {
+    int i;
+    for (i = 0; i < gRouteBlocks[route].count; i++) {
+        if (id == gRouteBlocks[route].list[i]) {
+            gRouteBlocks[route].list[i] = -1;
+            break;
+        }
+    }
+}
+
+static inline int RouteBlockAdd(int route, int id) {
+    int i;
+    int slot = -1;
+    for (i = 0; i < gRouteBlocks[route].count; i++) {
+        if (id == gRouteBlocks[route].list[i]) {
+            return 1;
+        }
+        if (gRouteBlocks[route].list[i] == -1 && slot == -1) {
+            slot = i;
+        }
+    }
+    if (slot == -1) {
+        return 0;
+    }
+    gRouteBlocks[route].list[slot] = id;
+    return 1;
+}
+
+// The member-list helpers below are inlined at every use in fn_800BC5E4 and fn_800BCE68 (identical blocks, each with
+// its own OwnerId call and range check).
+static inline int RouteMemberAdd(int route, Actor* actor) {
+    int id = OwnerId((Owner*)actor);
+    if (id == -1 || route < 0 || route >= gRoutes->count) {
+        return 0;
+    }
+    return RouteBlockAdd(route, id);
+}
+
+static inline void RouteMemberRemove(int route, Actor* actor) {
+    int id = OwnerId((Owner*)actor);
+    if (id != -1 && route >= 0 && route < gRoutes->count) {
+        RouteBlockRemove(route, id);
+    }
+}
+
+extern "C" void fn_800C045C(Actor* actor, Vec3* from, Vec3* to);
+
+// StartRouteTo: copy of NavSetTarget, which retail emits later. Retail repeats it, with its null checks of a local's
+// address, in fn_800BC5E4 and (twice) in fn_800BCE68.
+static inline void StartRouteTo(Actor* actor, Vec3* target) {
+    if (actor == 0 || target == 0) {
+        return;
+    }
+    if (gRoutes != 0) {
+        Vec3 pos;
+        actor->navRoute = 0;
+        actor->wp[0].at.v.x = target->x;
+        actor->wp[0].at.v.y = target->y;
+        actor->wp[0].at.v.z = target->z;
+        actor->wp[0].kind = 1;
+        actor->wp[0].leg = -1;
+        actor->wp[0].edge = -1;
+        actor->wp[0].dir = -1;
+        pos.x = actor->pos.x;
+        pos.y = actor->pos.y;
+        pos.z = actor->pos.z;
+        fn_800C045C(actor, &pos, target);
+    }
+}
+
+// WaypointInsertFirst: put a position in front of the actor's waypoints (the same block three times in retail).
+static inline void WaypointInsertFirst(Actor* actor, Vec3* pos) {
+    int i;
+    for (i = actor->navRoute; i >= 0; i--) {
+        Waypoint* w = &actor->wp[i];
+        w[1] = w[0];
+    }
+    actor->wp[0].at.v.x = pos->x;
+    actor->wp[0].at.v.y = pos->y;
+    actor->wp[0].at.v.z = pos->z;
+    actor->wp[0].kind = 1;
+    actor->wp[0].leg = -1;
+    actor->wp[0].edge = -1;
+    actor->wp[0].dir = -1;
+    actor->navRoute++;
+}
+
+// Head for another actor along the route table. When it is on another route, plan the routes in between and go to
+// the edge that leads to the next one first.
+extern "C" void fn_800BC5E4(Actor* actor, Actor* target) {
+    Vec3 to;
+    Vec3 from;
+    Vec3 farSide;
+    Vec3 nearSide;
+    int route;
+    int i;
+    if (actor == 0 || target == 0) {
+        return;
+    }
+    if (gRoutes != 0 && (actor->goal.kind != 2 || actor->goal.at.target != target || actor->navRoute == -1 ||
+                         actor->unk598 == -2)) {
+        fn_800BBCA8(actor);
+        if (NeoAgentIsCurrent((int)actor) == 0) {
+            actor->wp[0].at.target = target;
+            actor->wp[0].kind = 2;
+            actor->navRoute = 0;
+            actor->unk598 = -2;
+            actor->goal.kind = 2;
+            actor->goal.at.target = target;
+            return;
+        }
+        to.x = target->pos.x;
+        to.y = target->pos.y;
+        to.z = target->pos.z;
+        from.x = actor->pos.x;
+        from.y = actor->pos.y;
+        from.z = actor->pos.z;
+        route = RouteScan(&to);
+        actor->navGoalRoute = route;
+        if (actor->navCurRoute == -1 || route == -1) {
+            return;
+        }
+        if (route != actor->navCurRoute && RouteMemberAdd(route, actor)) {
+            if (MemFlagIsSet(actor->flags, 0x2a)) {
+                RouteMemberRemove(route, actor);
+                return;
+            }
+            if (1e9f == GraphSearchTo(gNavGraphB, 3, actor->navCurRoute, route, actor, fn_800C3AD0, fn_800C3A10,
+                                      &actor->query)) {
+                RouteMemberRemove(route, actor);
+                return;
+            }
+            actor->goal.kind = 2;
+            actor->goal.at.target = target;
+            for (i = 0; i < 15 && actor->query.path[i + 1] != -1; i++) {
+                RouteMemberAdd(actor->query.path[i], actor);
+            }
+            actor->navPathIndex = 1;
+            fn_800C3F3C(actor, (RouteLink*)actor->query.pathArgs[actor->navPathIndex], &nearSide, &farSide);
+            actor->exit.kind = 1;
+            actor->exit.at.v.x = nearSide.x;
+            actor->exit.at.v.y = nearSide.y;
+            actor->exit.at.v.z = nearSide.z;
+            StartRouteTo(actor, &nearSide);
+            if (actor->navRoute > -1 && actor->navRoute < 15) {
+                WaypointInsertFirst(actor, &farSide);
+            }
+        } else if (route == actor->navCurRoute) {
+            actor->goal.kind = 2;
+            actor->goal.at.target = target;
+            actor->wp[0].at.target = target;
+            actor->wp[0].kind = 2;
+            actor->navRoute = 0;
+            fn_800C045C(actor, &from, &to);
+        }
+        ConditionSetBit(actor->flags, 0x26, 1);
+        ConditionSetBit(actor->flags, 0x27, 0);
+        ConditionSetBit(actor->flags, 0x28, 0);
+    }
+}
+
+// Non-zero when two positions differ (retail does the three subtractions first, then the three tests).
+static inline int VecDiffers(Vec3* a, Vec3* b) {
+    float dx = a->x - b->x;
+    float dy = a->y - b->y;
+    float dz = a->z - b->z;
+    dx = fabsf(dx);
+    dy = fabsf(dy);
+    dz = fabsf(dz);
+    return (dx > 1.1920929e-7f) + (dy > 1.1920929e-7f) + (dz > 1.1920929e-7f);
+}
+
+// Head for a position along the route table (see fn_800BC5E4). Once an exit point is known, only the way to it is
+// planned again.
+extern "C" void fn_800BCE68(Actor* actor, Vec3* target) {
+    Vec3 farSide;
+    Vec3 nearSide;
+    Vec3 farSide2;
+    Vec3 nearSide2;
+    int route;
+    int i;
+    if (actor == 0 || target == 0) {
+        return;
+    }
+    if (gRoutes != 0 &&
+        (actor->goal.kind != 1 ||
+         VecDiffers(&actor->goal.at.v, target) ||
+         actor->navRoute == -1 || actor->unk598 == -2)) {
+        fn_800BBCA8(actor);
+        if (NeoAgentIsCurrent((int)actor) == 0) {
+            actor->wp[0].at.v.x = target->x;
+            actor->wp[0].at.v.y = target->y;
+            actor->wp[0].at.v.z = target->z;
+            actor->wp[0].kind = 1;
+            actor->navRoute = 0;
+            actor->unk598 = -2;
+            actor->goal.kind = 1;
+            actor->goal.at.v.x = target->x;
+            actor->goal.at.v.y = target->y;
+            actor->goal.at.v.z = target->z;
+            return;
+        }
+        route = RouteScan(target);
+        if (actor->navCurRoute == -1 || route == -1) {
+            return;
+        }
+        if (route != actor->navCurRoute && RouteMemberAdd(route, actor)) {
+            if (MemFlagIsSet(actor->flags, 0x2a)) {
+                RouteMemberRemove(route, actor);
+                return;
+            }
+            if (1e9f == GraphSearchTo(gNavGraphB, 3, actor->navCurRoute, route, actor, fn_800C3AD0, fn_800C3A10,
+                                      &actor->query)) {
+                RouteMemberRemove(route, actor);
+                return;
+            }
+            if (actor->exit.kind == 0) {
+                actor->goal.kind = 1;
+                actor->goal.at.v.x = target->x;
+                actor->goal.at.v.y = target->y;
+                actor->goal.at.v.z = target->z;
+                for (i = 0; i < 15 && actor->query.path[i + 1] != -1; i++) {
+                    RouteMemberAdd(actor->query.path[i], actor);
+                }
+                actor->navPathIndex = 1;
+                fn_800C3F3C(actor, (RouteLink*)actor->query.pathArgs[actor->navPathIndex], &nearSide, &farSide);
+                actor->exit.kind = 1;
+                actor->exit.at.v.x = nearSide.x;
+                actor->exit.at.v.y = nearSide.y;
+                actor->exit.at.v.z = nearSide.z;
+                StartRouteTo(actor, &nearSide);
+                if (actor->navRoute >= 0 && actor->navRoute < 15) {
+                    WaypointInsertFirst(actor, &farSide);
+                }
+            } else {
+                fn_800C3F3C(actor, (RouteLink*)actor->query.pathArgs[actor->navPathIndex], &nearSide2, &farSide2);
+                StartRouteTo(actor, &nearSide2);
+                if (actor->navRoute >= 0 && actor->navRoute < 15) {
+                    WaypointInsertFirst(actor, &farSide2);
+                }
+            }
+        } else if (route == actor->navCurRoute) {
+            actor->goal.kind = 1;
+            actor->goal.at.v.x = target->x;
+            actor->goal.at.v.y = target->y;
+            actor->goal.at.v.z = target->z;
+            actor->wp[0].at.v.x = target->x;
+            actor->wp[0].at.v.y = target->y;
+            actor->wp[0].at.v.z = target->z;
+            actor->wp[0].kind = 1;
+            actor->navRoute = 0;
+            fn_800C045C(actor, &actor->worldPos, target);
+        }
+        ConditionSetBit(actor->flags, 0x26, 1);
+        ConditionSetBit(actor->flags, 0x27, 0);
+        ConditionSetBit(actor->flags, 0x28, 0);
     }
 }
 
@@ -371,25 +749,26 @@ extern "C" int fn_800BADAC(int idA, int idB) {
     return GraphAddLink(gNavGraph, nodeA, nodeB, 0);
 }
 
-// TODO (not drafted yet, 0x167C bytes at 0x800C045C): start a route toward a position
-void NavStartRoute(Actor* actor, Vec3* target);
-
-// NavSetTarget: restart the actor's route at a position.
+// NavSetTarget: restart the actor's route at a position. Same body as StartRouteTo; written out because calling the
+// inline here compiles the early return differently from retail.
 void NavSetTarget(Actor* actor, Vec3* target) {
-    if (actor != 0 && target != 0 && gRoutes != 0) {
+    if (actor == 0 || target == 0) {
+        return;
+    }
+    if (gRoutes != 0) {
         Vec3 pos;
         actor->navRoute = 0;
         actor->wp[0].at.v.x = target->x;
         actor->wp[0].at.v.y = target->y;
         actor->wp[0].at.v.z = target->z;
         actor->wp[0].kind = 1;
-        actor->wp[0].link[0] = -1;
-        actor->wp[0].link[1] = -1;
-        actor->wp[0].link[2] = -1;
+        actor->wp[0].leg = -1;
+        actor->wp[0].edge = -1;
+        actor->wp[0].dir = -1;
         pos.x = actor->pos.x;
         pos.y = actor->pos.y;
         pos.z = actor->pos.z;
-        NavStartRoute(actor, &pos);
+        fn_800C045C(actor, &pos, target);
     }
 }
 
@@ -668,47 +1047,11 @@ float NavTargetLinkCost(int from, int to, int arg, void* ctx, SearchState* state
 
 // NavFindRoute: index of the route whose box contains the position (best-scoring), or -1.
 extern "C" int fn_800BF2D0(Vec3* pos) {
+    Vec3 p;
+    float dist;
     int ix;
     int iy;
     int iz;
-    RouteInfo** w;
-    int i;
-    int best = -999999;
-    int found = -1;
-    Vec3 p;
-    float dist;
-    if (pos == 0) {
-        return -1;
-    }
-    if (gRoutes == 0) {
-        return -1;
-    }
-    p.x = pos->x;
-    ix = (int)p.x;
-    p.y = pos->y;
-    iy = (int)p.y;
-    p.z = pos->z + 200.0f;
-    iz = (int)p.z;
-    for (i = 0, w = gRouteList; i < gRoutes->count; i++, w++) {
-        RouteInfo* r = *w;
-        if ((((ix - r->bounds.min[0]) | (iy - r->bounds.min[1]) | (iz - r->bounds.min[2]) |
-              (r->bounds.max[0] - ix) | (r->bounds.max[1] - iy)) >> 31) == 0 &&
-            fn_800C2B0C(&p, r, &dist) != 0 && dist > (float)best) {
-            best = (int)dist;
-            found = i;
-        }
-    }
-    return found;
-}
-
-// RouteScan: inline copy of the route search used by NavUpdateRoute.
-static inline int RouteScan(Vec3* pos) {
-    Vec3 p;
-    float dist;
-    RouteInfo** w;
-    int iz;
-    int iy;
-    int ix;
     int i;
     int best = -999999;
     int found = -1;
@@ -719,47 +1062,25 @@ static inline int RouteScan(Vec3* pos) {
         return -1;
     }
     p.x = pos->x;
-    ix = (int)p.x;
     p.y = pos->y;
+    p.z = pos->z;
+    p.z += 200.0f;
+    ix = (int)p.x;
     iy = (int)p.y;
-    p.z = pos->z + 200.0f;
     iz = (int)p.z;
-    for (i = 0, w = gRouteList; i < gRoutes->count; i++, w++) {
-        RouteInfo* r = *w;
-        if ((((ix - r->bounds.min[0]) | (iy - r->bounds.min[1]) | (iz - r->bounds.min[2]) |
-              (r->bounds.max[0] - ix) | (r->bounds.max[1] - iy)) >> 31) == 0 &&
-            fn_800C2B0C(&p, r, &dist) != 0 && dist > (float)best) {
+    for (i = 0; i < gRoutes->count; i++) {
+        RouteInfo* r = gRouteList[i];
+        int outside = ix - r->bounds.min[0];
+        outside |= iy - r->bounds.min[1];
+        outside |= iz - r->bounds.min[2];
+        outside |= r->bounds.max[0] - ix;
+        outside |= r->bounds.max[1] - iy;
+        if ((outside >> 31) == 0 && fn_800C2B0C(&p, r, &dist) != 0 && dist > (float)best) {
             best = (int)dist;
             found = i;
         }
     }
     return found;
-}
-
-static inline void RouteBlockRemove(int route, int id) {
-    int i;
-    for (i = 0; i < gRouteBlocks[route].count; i++) {
-        if (id == gRouteBlocks[route].list[i]) {
-            gRouteBlocks[route].list[i] = -1;
-            break;
-        }
-    }
-}
-
-static inline void RouteBlockAdd(int route, int id) {
-    int i;
-    int slot = -1;
-    for (i = 0; i < gRouteBlocks[route].count; i++) {
-        if (id == gRouteBlocks[route].list[i]) {
-            return;
-        }
-        if (gRouteBlocks[route].list[i] == -1 && slot == -1) {
-            slot = i;
-        }
-    }
-    if (slot != -1) {
-        gRouteBlocks[route].list[slot] = id;
-    }
 }
 
 // NavUpdateRoute: track which route an actor is in, keeping the per-route member lists current.
@@ -807,26 +1128,10 @@ extern "C" void fn_800BBAC0();
 extern "C" void fn_800BE218();
 // TODO (not drafted yet, 0x278 bytes at 0x800BAB34): project a position onto a link
 extern "C" void fn_800BAB34();
-// TODO (not drafted yet, 0x528 bytes at 0x800C1AD8): nav helper
-extern "C" void fn_800C1AD8();
-// TODO (not drafted yet, 0x254 bytes at 0x800C2000): nav helper
-extern "C" void fn_800C2000();
-// TODO (not drafted yet, 0x2C0 bytes at 0x800C2254): nav helper
-extern "C" void fn_800C2254();
-// TODO (not drafted yet, 0x2C0 bytes at 0x800C2514): nav helper
-extern "C" void fn_800C2514();
 // TODO (not drafted yet, 0x338 bytes at 0x800C27D4): nav helper
 extern "C" void fn_800C27D4();
 // TODO (not drafted yet, 0x26C bytes at 0x800C2E90): nav helper
 extern "C" void fn_800C2E90();
-// TODO (not drafted yet, 0x914 bytes at 0x800C30FC): nav helper
-extern "C" void fn_800C30FC();
-// TODO (not drafted yet, 0xC0 bytes at 0x800C3A10): item state query via the String type
-extern "C" void fn_800C3A10();
-// TODO (not drafted yet, 0x46C bytes at 0x800C3AD0): nav helper
-extern "C" void fn_800C3AD0();
-// TODO (not drafted yet, 0x1E0 bytes at 0x800C3F3C): nav helper
-extern "C" void fn_800C3F3C();
 // TODO (not drafted yet, 0x5F8 bytes at 0x800C4A30): nav helper
 extern "C" void fn_800C4A30();
 
@@ -841,7 +1146,7 @@ extern "C" void fn_800BDA0C(void* owner, int (*test)(int, int, void*), void* arg
     if (owner != 0) {
         actor = (Actor*)owner;
         fn_800BBCA8(actor);
-        actor->navPhase = 1;
+        actor->goal.kind = 1;
         if ((actor->navLinkA != -1 || actor->navLinkB != -1 ||
              GraphFindBestLink(gNavGraph, NavLinkCost, actor, &actor->navLinkA, &actor->navLinkB) != 0) &&
             (ctx.test = test, ctx.arg = arg,
@@ -852,11 +1157,11 @@ extern "C" void fn_800BDA0C(void* owner, int (*test)(int, int, void*), void* arg
             if (SendMsg(GraphGetNodeData(gNavGraph, actor->query.endNode), 0x400, target) != 0) {
                 actor->wp[0].at.target = target[0];
                 actor->wp[0].kind = 2;
-                actor->wp[0].link[0] = -1;
-                actor->wp[0].link[1] = -1;
-                actor->wp[0].link[2] = -1;
-                actor->navPhase = 2;
-                actor->goalActor = target[0];
+                actor->wp[0].leg = -1;
+                actor->wp[0].edge = -1;
+                actor->wp[0].dir = -1;
+                actor->goal.kind = 2;
+                actor->goal.at.target = target[0];
             }
             for (n = 0; actor->query.path[n] != -1; n++) {
                 count++;
@@ -867,11 +1172,603 @@ extern "C" void fn_800BDA0C(void* owner, int (*test)(int, int, void*), void* arg
                 if (SendMsg(GraphGetNodeData(gNavGraph, actor->query.path[k]), 0x400, target) != 0) {
                     actor->wp[n - 1].at.target = target[0];
                     actor->wp[n - 1].kind = 2;
-                    actor->wp[n - 1].link[0] = -1;
-                    actor->wp[n - 1].link[1] = -1;
-                    actor->wp[n - 1].link[2] = -1;
+                    actor->wp[n - 1].leg = -1;
+                    actor->wp[n - 1].edge = -1;
+                    actor->wp[n - 1].dir = -1;
                 }
             }
         }
     }
+}
+
+// WaypointPos: where a waypoint is now; an actor waypoint without an actor, and any other kind, is the walker itself.
+// Retail repeats this block (all three arms) six times in fn_800C045C and three times in fn_800C1AD8.
+static inline void WaypointPos(Vec3* out, Actor* actor, Waypoint* wp) {
+    if (wp->kind == 2) {
+        Actor* target = wp->at.target;
+        if (target == 0) {
+            out->x = actor->pos.x;
+            out->y = actor->pos.y;
+            out->z = actor->pos.z;
+        } else {
+            out->x = target->pos.x;
+            out->y = target->pos.y;
+            out->z = target->pos.z;
+        }
+    } else if (wp->kind == 1) {
+        out->x = wp->at.v.x;
+        out->y = wp->at.v.y;
+        out->z = wp->at.v.z;
+    } else {
+        out->x = actor->pos.x;
+        out->y = actor->pos.y;
+        out->z = actor->pos.z;
+    }
+}
+
+// The path list helpers below are repeated blocks of fn_800C045C (free three times, insert and duplicate test twice);
+// the dead branch retail keeps after their early exits is an inlined return.
+static inline void PathNodeFree(PathNode* node) {
+    BitClear(gPathNodeBits, node - lbl_804D4854);
+}
+
+static inline void PathUnlink(Path* path) {
+    Path* p = lbl_804D4858;
+    if (path == p) {
+        lbl_804D4858 = p->next;
+        return;
+    }
+    while (p != 0 && p->next != path) {
+        p = p->next;
+    }
+    if (p != 0) {
+        p->next = path->next;
+    }
+}
+
+static inline void PathFree(Path* path) {
+    PathNode* node;
+    Path* p;
+    for (node = path->head; node != 0; node = node->next) {
+        PathNodeFree(node);
+    }
+    p = lbl_804D4858;
+    if (p == path) {
+        lbl_804D4858 = path->next;
+        BitClear(gPathBits, path - gPaths);
+        return;
+    }
+    while (p != 0 && p->next != path) {
+        p = p->next;
+    }
+    if (p != 0) {
+        p->next = path->next;
+    }
+    BitClear(gPathBits, path - gPaths);
+}
+
+// Keep the list sorted by length.
+static inline void PathInsert(Path* path) {
+    Path* p = lbl_804D4858;
+    if (p == 0) {
+        lbl_804D4858 = path;
+        return;
+    }
+    if (path->length < p->length) {
+        path->next = p;
+        lbl_804D4858 = path;
+        return;
+    }
+    while (p->next != 0 && p->next->length < path->length) {
+        p = p->next;
+    }
+    path->next = p->next;
+    p->next = path;
+}
+
+// 1 when the path already goes round the same edge the same way at another node.
+static inline int PathHasEdge(Path* path, PathNode* node) {
+    PathNode* n;
+    for (n = path->head; n != 0; n = n->next) {
+        if (n->wp.leg == node->wp.leg && n->wp.edge == node->wp.edge && n->wp.dir == node->wp.dir && node != n) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Plan the actor's waypoints from one position to another inside its route: start with the straight line and, where
+// it hits an edge of the route's outlines, try both ways round (shortest path first), then drop the points that are
+// not needed. `to` is moved off the walls first.
+extern "C" void fn_800C045C(Actor* actor, Vec3* from, Vec3* to) {
+    Vec3 a;
+    Vec3 b;
+    Vec3 push;
+    float t;
+    int leg;
+    int edge;
+    Path* copy;
+    RouteInfo* route;
+    Path* path;
+    PathNode* node;
+    int i;
+
+    ScratchAReset();
+    lbl_804D4854 = (PathNode*)ScratchAAlloc(0x40000);
+    route = gRouteList[actor->navCurRoute];
+    b.x = to->x;
+    b.y = to->y;
+    b.z = to->z;
+    b.x += 1.0f;
+    i = 0;
+    while ((fn_800C30FC(route, 0, 0, to, &b, &t, &leg, &edge, actor->radius) != 0 ||
+            fn_800C30FC(route, 0, 0, &b, to, &t, &leg, &edge, actor->radius) != 0) &&
+           i < 3) {
+        Vec3* n = &route->legs[leg].normals[edge];
+        Vec3* v0;
+        Vec3* v1;
+        float x0, y0, z0;
+        float dx, dy, dz;
+        float x, y, z;
+        float wx, wy, wz;
+        float s;
+        push.x = n->x;
+        push.y = n->y;
+        push.z = n->z;
+        v0 = &route->verts[route->legs[leg].verts[edge]];
+        v1 = &route->verts[route->legs[leg].verts[(edge + 1 + route->legs[leg].count) % route->legs[leg].count]];
+        x0 = v0->x;
+        y0 = v0->y;
+        z0 = v0->z;
+        dx = v1->x;
+        dy = v1->y;
+        dz = v1->z;
+        dx -= x0;
+        dy -= y0;
+        dz -= z0;
+        wx = to->x - x0;
+        wy = to->y - y0;
+        wz = to->z - z0;
+        s = (wx * dx + wy * dy + wz * dz) / (dx * dx + dy * dy + dz * dz);
+        dx *= s;
+        dy *= s;
+        dz *= s;
+        fn_800E1098(&push, &push, 1.5f * actor->radius);
+        x = dx + x0;
+        y = dy + y0;
+        z = dz + z0;
+        to->x = x + push.x;
+        to->y = y + push.y;
+        to->z = z + push.z;
+        b.x = to->x;
+        b.y = to->y;
+        b.z = to->z;
+        b.x += 1.0f;
+        i++;
+    }
+    if (i == 3) {
+        actor->navRoute = -1;
+        actor->unk598 = -1;
+        return;
+    }
+
+    fn_800C2514(from, to);
+    while ((path = lbl_804D4858) != 0 && path->done != 1) {
+        int leftOk;
+        int rightOk;
+        Path* cur;
+        PathNode* at;
+        PathNode* left;
+        PathNode* right;
+        int bit;
+        if (path->frontTries == 2 && path->backTries == 2) {
+            PathFree(path);
+            continue;
+        }
+        if (path->dir > 0 && path->frontTries == 2) {
+            path->dir *= -1;
+        } else if (path->dir < 0 && path->backTries == 2) {
+            path->dir *= -1;
+        }
+        if (lbl_804D4858->dir > 0) {
+            WaypointPos(&a, actor, &lbl_804D4858->front->wp);
+            WaypointPos(&b, actor, &lbl_804D4858->front->next->wp);
+            node = lbl_804D4858->front;
+        } else {
+            WaypointPos(&a, actor, &lbl_804D4858->back->wp);
+            WaypointPos(&b, actor, &lbl_804D4858->back->prev->wp);
+            node = lbl_804D4858->back;
+        }
+        if (fn_800BA7FC(0x27)) {
+            PathNode* n;
+            DebugPrintf("Active Search: %d\n", lbl_804D4858 - gPaths);
+            for (n = lbl_804D4858->head; n != 0; n = n->next) {
+                DebugPrintf("Nav Info: %d %d %d\n", n->wp.leg, n->wp.edge, n->wp.dir);
+                DebugPrintf("Nav Point: %.5f %.5f %.5f\n", n->wp.at.v.x, n->wp.at.v.y, n->wp.at.v.z);
+            }
+            DebugPrintf("-----------------------------\n");
+        }
+        if (fn_800C30FC(route, 0, 0, &a, &b, &t, &leg, &edge, actor->radius) != 0) {
+            if (leg == node->wp.leg && (edge == node->wp.edge || edge == node->wp.edge0)) {
+                // The same edge again: go on to the next one, and give up on this end after two.
+                if (lbl_804D4858->dir > 0) {
+                    if (lbl_804D4858->frontTries == 2) {
+                        lbl_804D4858->dir *= -1;
+                        continue;
+                    } else if (lbl_804D4858->frontTries == 1) {
+                        edge = (edge + node->wp.dir + route->legs[leg].count) % route->legs[leg].count;
+                        lbl_804D4858->frontTries++;
+                    } else {
+                        lbl_804D4858->frontTries = 1;
+                        lbl_804D4858->dir *= -1;
+                        continue;
+                    }
+                } else {
+                    if (lbl_804D4858->backTries == 2) {
+                        lbl_804D4858->dir *= -1;
+                        continue;
+                    } else if (lbl_804D4858->backTries == 1) {
+                        edge = (edge + node->wp.dir + route->legs[leg].count) % route->legs[leg].count;
+                        lbl_804D4858->backTries++;
+                    } else {
+                        lbl_804D4858->backTries = 1;
+                        lbl_804D4858->dir *= -1;
+                        continue;
+                    }
+                }
+            } else if (lbl_804D4858->dir > 0) {
+                lbl_804D4858->frontTries = 0;
+            } else {
+                lbl_804D4858->backTries = 0;
+            }
+
+            // Split: this path takes the edge one way round, a copy of it the other way.
+            copy = 0;
+            leftOk = 1;
+            rightOk = 1;
+            cur = lbl_804D4858;
+            if (fn_800C2254(&copy, lbl_804D4858) == 0) {
+                actor->navRoute = -1;
+                actor->unk598 = -1;
+                return;
+            }
+            bit = BitsetFirstClear(gPathNodeBits, kMaxPathNodes / 32 + 1, kMaxPathNodes);
+            if (bit == -1) {
+                actor->navRoute = -1;
+                actor->unk598 = -1;
+                return;
+            }
+            gPathNodeBits[bit / 32] |= 1 << (bit & 31);
+            left = &lbl_804D4854[bit];
+            bit = BitsetFirstClear(gPathNodeBits, kMaxPathNodes / 32 + 1, kMaxPathNodes);
+            if (bit == -1) {
+                actor->navRoute = -1;
+                actor->unk598 = -1;
+                return;
+            }
+            gPathNodeBits[bit / 32] |= 1 << (bit & 31);
+            right = &lbl_804D4854[bit];
+            left->blocked = 0;
+            left->wp.leg = leg;
+            left->wp.edge = edge;
+            left->wp.edge0 = edge;
+            left->wp.dir = -1;
+            right->blocked = 0;
+            right->wp.leg = leg;
+            right->wp.edge = edge;
+            right->wp.edge0 = edge;
+            right->wp.dir = 1;
+            if (fn_800C2000(actor, route, left, &a) == 0) {
+                leftOk = 0;
+            }
+            if (fn_800C2000(actor, route, right, &a) == 0) {
+                rightOk = 0;
+            }
+            if (lbl_804D4858->dir > 0) {
+                at = copy->front;
+            } else {
+                at = copy->back;
+            }
+            if (leftOk) {
+                fn_800C1AD8(actor, cur, left, node, lbl_804D4858->dir);
+            } else {
+                PathNodeFree(left);
+            }
+            if (rightOk) {
+                fn_800C1AD8(actor, copy, right, at, lbl_804D4858->dir);
+            } else {
+                PathNodeFree(right);
+            }
+            if (PathHasEdge(cur, left)) {
+                leftOk = 0;
+            }
+            if (PathHasEdge(copy, right)) {
+                rightOk = 0;
+            }
+            PathUnlink(cur);
+            if (leftOk) {
+                cur->count++;
+                PathInsert(cur);
+            } else {
+                PathFree(cur);
+            }
+            if (rightOk) {
+                copy->count++;
+                PathInsert(copy);
+            } else {
+                PathFree(copy);
+            }
+        } else if (lbl_804D4858->dir > 0) {
+            // Free way: move on to the next node of this end that is not checked yet, done when the ends meet.
+            node->blocked |= 1;
+            for (; node != 0; node = node->next) {
+                if (node == lbl_804D4858->back) {
+                    lbl_804D4858->done = 1;
+                    break;
+                }
+                if ((node->blocked & 1) == 0) {
+                    lbl_804D4858->front = node;
+                    break;
+                }
+            }
+        } else {
+            node->blocked |= 2;
+            for (; node->prev != 0; node = node->prev) {
+                if (node == lbl_804D4858->front) {
+                    lbl_804D4858->done = 1;
+                    break;
+                }
+                if ((node->blocked & 2) == 0) {
+                    lbl_804D4858->back = node;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (path != 0) {
+        PathNode* n;
+        // Drop every point whose neighbours can see each other.
+        n = path->head;
+        while (n->next->next != 0) {
+            WaypointPos(&a, actor, &n->wp);
+            WaypointPos(&b, actor, &n->next->next->wp);
+            if (fn_800C30FC(route, 0, 0, &a, &b, &t, &leg, &edge, actor->radius) == 0) {
+                lbl_804D4858->count--;
+                PathNodeFree(n->next);
+                n->next->next->prev = n;
+                n->next = n->next->next;
+                n = lbl_804D4858->head;
+            } else {
+                n = n->next;
+            }
+        }
+        // The waypoints are stored last one first; wp[0] is the target itself.
+        n = lbl_804D4858->head->next;
+        while (n->next != 0) {
+            n = n->next;
+        }
+        actor->navRoute = lbl_804D4858->count - 2;
+        n = n->prev;
+        for (i = 1; n->prev != 0; i++) {
+            actor->wp[i] = n->wp;
+            n = n->prev;
+        }
+        actor->unk598 = -3;
+    } else {
+        actor->navRoute = -1;
+        actor->unk598 = -1;
+    }
+}
+
+#define NAV_MIN(a, b) ((a) < (b) ? (a) : (b))
+#define NAV_MAX(a, b) ((a) > (b) ? (a) : (b))
+
+// C stand-in for the approved FastSqrt asm block (ps_rsqrte/ps_res, u_800E0CB8.cpp), which may only be used once
+// the whole unit matches.
+inline float NavSqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = (float)__fres((float)__frsqrte(x));
+    }
+    return r;
+}
+
+// Sweep a circle from one position to another against the outlines of a route (in the xy plane). Reports the first
+// edge hit and how far along the move (0..1) it is; the edges two links lead through can be left out.
+extern "C" int fn_800C30FC(RouteInfo* route, RouteLink* skipA, RouteLink* skipB, Vec3* from, Vec3* to, float* outT,
+                           int* outLeg, int* outEdge, float radius) {
+    Vec3 dir;
+    Vec3 a;
+    Vec3 b;
+    float radiusSq;
+    float minX;
+    float maxX;
+    float minY;
+    float maxY;
+    int i;
+    int e;
+
+    a.x = from->x;
+    a.y = from->y;
+    a.z = from->z;
+    b.x = to->x;
+    b.y = to->y;
+    b.z = to->z;
+    a.z = 0.0f;
+    b.z = 0.0f;
+    dir.x = b.x - a.x;
+    dir.y = b.y - a.y;
+    dir.z = b.z - a.z;
+    dir.z = 0.0f;
+    minX = NAV_MIN(a.x, b.x) - radius;
+    maxX = radius + NAV_MAX(a.x, b.x);
+    minY = NAV_MIN(a.y, b.y) - radius;
+    maxY = radius + NAV_MAX(a.y, b.y);
+    radiusSq = radius * radius;
+    *outT = 1.1f;
+
+    for (i = 0; i < route->legCount; i++) {
+        if (minX > route->legs[i].maxX || minY > route->legs[i].maxY || maxX < route->legs[i].minX ||
+            maxY < route->legs[i].minY) {
+            continue;
+        }
+        if (fn_800BA7FC(0x28)) {
+            // Debug view: a circle at both ends and the line between them.
+            int angle;
+            for (angle = 0; angle < 360; angle += 10) {
+                Vec3 p;
+                Vec3 q;
+                p = a;
+                q = a;
+                p.x += (int)(radius * fn_800A1394((float)angle));
+                p.y += (int)(radius * fn_800A1418((float)angle));
+                q.x += (int)(radius * fn_800A1394(15.0f + (float)angle));
+                q.y += (int)(radius * fn_800A1418(15.0f + (float)angle));
+                fn_800090BC(&p, &q, 255, 0, 255);
+                p = b;
+                q = b;
+                p.x += (int)(radius * fn_800A1394((float)angle));
+                p.y += (int)(radius * fn_800A1418((float)angle));
+                q.x += (int)(radius * fn_800A1394(15.0f + (float)angle));
+                q.y += (int)(radius * fn_800A1418(15.0f + (float)angle));
+                fn_800090BC(&p, &q, 255, 0, 255);
+                fn_800090BC(&a, &b, 255, 0, 255);
+            }
+        }
+        for (e = 0; e < route->legs[i].count; e++) {
+            Vec3* v0;
+            Vec3* v1;
+            Vec3* n;
+            RouteLeg* l;
+            float ax, bx, ay, by;
+            float ex, ey, ez;
+            float wx, wy, wz;
+            float cx, cy, cz;
+            float s, t, u, det;
+            float distSq;
+            if (skipA != 0 && skipA->leg == i && skipA->edge == e) {
+                continue;
+            }
+            if (skipB != 0 && skipB->leg == i && skipB->edge == e) {
+                continue;
+            }
+            l = &route->legs[i];
+            ax = route->verts[l->verts[e]].x;
+            ay = route->verts[l->verts[e]].y;
+            bx = route->verts[l->verts[(e + 1) % l->count]].x;
+            by = route->verts[l->verts[(e + 1) % l->count]].y;
+            if (minX > ax && minX > bx) {
+                continue;
+            }
+            if (minY > ay && minY > by) {
+                continue;
+            }
+            if (maxX < ax && maxX < bx) {
+                continue;
+            }
+            if (maxY < ay && maxY < by) {
+                continue;
+            }
+            v0 = &route->verts[l->verts[e]];
+            v1 = &route->verts[l->verts[(e + 1) % l->count]];
+            n = &route->legs[i].normals[e];
+            ex = v1->x - v0->x;
+            ey = v1->y - v0->y;
+            ez = v1->z - v0->z;
+            wx = a.x - v0->x;
+            wy = a.y - v0->y;
+            wz = 0.0f;
+            // Only edges in front of the start that the move heads into.
+            if (wx * n->x + wy * n->y + wz * n->z < 0.0f) {
+                continue;
+            }
+            if (dir.x * n->x + dir.y * n->y + dir.z * n->z > 0.0f) {
+                continue;
+            }
+            // Already touching the edge?
+            s = (ex * wx + ey * wy + ez * wz) / (ex * ex + ey * ey + ez * ez);
+            s = NAV_MAX(0.0f, s);
+            s = NAV_MIN(1.0f, s);
+            cx = ex * s;
+            cy = ey * s;
+            cx += v0->x;
+            cy += v0->y;
+            cx -= a.x;
+            cy -= a.y;
+            cz = 0.0f;
+            distSq = cx * cx + cy * cy + cz * cz;
+            if (distSq < radiusSq) {
+                *outT = 0.0f;
+                *outLeg = i;
+                *outEdge = e;
+                return 1;
+            }
+            // Cross the move with the edge pushed out by the radius.
+            wx = n->x * radius;
+            wy = n->y * radius;
+            wx = v0->x + wx;
+            wy = v0->y + wy;
+            wx -= a.x;
+            wy -= a.y;
+            det = ex * dir.y - ey * dir.x;
+            u = (dir.x * wy - dir.y * wx) / det;
+            s = (ex * wy - ey * wx) / det;
+            if (u >= 0.0f && u <= 1.0f && s >= 0.0f && s <= 1.0f) {
+                if (s < *outT) {
+                    *outT = s;
+                    *outLeg = i;
+                    *outEdge = e;
+                }
+            } else if (u < 0.0f) {
+                // Past the start of the edge: the corner itself.
+                wx = v0->x - a.x;
+                wy = v0->y - a.y;
+                wz = 0.0f;
+                s = (wx * dir.x + wy * dir.y + wz * dir.z) / (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+                cx = dir.x * s;
+                cy = dir.y * s;
+                cx += a.x;
+                cy += a.y;
+                cx -= v0->x;
+                cy -= v0->y;
+                cz = 0.0f;
+                distSq = cx * cx + cy * cy + cz * cz;
+                if (distSq > radiusSq) {
+                    continue;
+                }
+                t = s - NavSqrt(radiusSq - distSq) / fn_800E1020(&dir);
+                if (t >= 0.0f && t <= 1.0f && t < *outT) {
+                    *outT = t;
+                    *outLeg = i;
+                    *outEdge = e;
+                }
+            } else if (u > 1.0f) {
+                wx = v1->x - a.x;
+                wy = v1->y - a.y;
+                wz = 0.0f;
+                s = (wx * dir.x + wy * dir.y + wz * dir.z) / (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+                cx = dir.x * s;
+                cy = dir.y * s;
+                cx += a.x;
+                cy += a.y;
+                cx -= v1->x;
+                cy -= v1->y;
+                cz = 0.0f;
+                distSq = cx * cx + cy * cy + cz * cz;
+                if (distSq > radiusSq) {
+                    continue;
+                }
+                t = s - NavSqrt(radiusSq - distSq) / fn_800E1020(&dir);
+                if (t >= 0.0f && t <= 1.0f && t < *outT) {
+                    *outT = t;
+                    *outLeg = i;
+                    *outEdge = e;
+                }
+            }
+        }
+    }
+    return *outT <= 1.0f;
 }
