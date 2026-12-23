@@ -3,6 +3,8 @@
 
 #include <dolphin/types.h>
 #include "game/effect.h"
+#include "game/types.h"
+#include "game/msg.h"
 #include <stdio.h>
 
 extern "C" {
@@ -73,6 +75,86 @@ struct AsrRifle {
 
 extern EffectType lbl_803A0F50;  // the "ASR RIFLE" type descriptor
 
+extern EffectType lbl_803A0EF0;  // the "AsrGrenade" type descriptor
+extern EffectType lbl_803A0F20;  // the "AsrBullet" type descriptor
+
+extern "C" {
+int SendMsg(int to, int msg, void* data);
+int rand(void);
+void fn_800E1098(void* out, void* in, float length);
+float fn_800E1020(Vec3* v);
+void fn_8016D440(Vec3* out, Vec3* in);
+void fn_800C5E00(int a, int b, int c, int d, int e);
+void fn_800B4C50(float* pos, int id, int a, int b, float f1, float f2);
+void fn_80186A88(int owner, void* desc, int arg, int a, int b, float f);
+void fn_800E0E9C(int* out, int* in, int scale);
+}
+void* PlayerGetGunVec(void* owner);
+void* FollowGetTargetObj(void* range);
+float fn_800CC2D0(struct AsrShooter* actor, int b, int c, int d);
+int fn_8001F928(void* obj, int* box, u32 mask, void* callback, void* ctx);
+int fn_80049940();
+int fn_8015B2A0(float dist, void* shot, u8 r0, u8 g0, u8 b0, u8 r1, u8 g1, u8 b1);
+extern "C" double __frsqrte(double);
+extern "C" float __fres(float);
+
+// Square root through the reciprocal square root estimate. Retail has the paired-single asm block
+// (ps_rsqrte/ps_res); kept in C while the unit does not fully match (as u_80227DD8's FastSqrt).
+inline float FastSqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = __fres(__frsqrte(x));
+    }
+    return r;
+}
+
+// The gun's placement (only the fields read here).
+struct AsrShot {
+    u8 pad00[0x30];
+    Vec3 pos;      // 0x30
+    Vec3 dir;      // 0x3C
+    int unk48;     // 0x48
+    float unk4C;   // 0x4C
+};
+
+// Arguments of message 0x14967.
+struct AsrFire {
+    AsrShot* shot;  // 0x00
+    float speed;    // 0x04
+    float gravity;  // 0x08
+    int animA;      // 0x0C
+    int animB;      // 0x10
+};
+
+// Launch block (0x4C bytes) of a grenade.
+struct AsrLaunch {
+    Vec3 pos;          // 0x00
+    Vec3 up;           // 0x0C
+    Vec3 vel;          // 0x18
+    Vec3 spin;         // 0x24
+    Vec3 accel;        // 0x30
+    u8 pad3C[0x10];    // 0x3C
+};
+
+// The shooting character (only the fields read here).
+struct AsrShooter {
+    u8 pad00[0x248];
+    int model;              // 0x248
+    u8 pad24C[0x24];
+    char follow[0x19FC];    // 0x270
+    int hasAnim;            // 0x1C6C
+    int animA;              // 0x1C70
+    int animB;              // 0x1C74
+};
+
+// The object the shooter has locked onto.
+struct AsrTarget {
+    u8 pad00[0x24];
+    int pos[3];  // 0x24
+};
+
 // Query callback of the "AsrGrenade" type (descriptor 0x803A0EF0).
 extern "C" u32 fn_8013CA38(EffectObj* obj, int msg) { return 0x3DA260F7; }
 
@@ -88,6 +170,90 @@ extern "C" int fn_8013CA44(EffectObj* obj, int msg, int arg, void* data, float d
         return 1;
     }
     return 0;
+}
+
+// Fires one grenade: random spin, gravity from the fire message.  A player shooter adds the gun's velocity and
+// plays the recoil animation; an AI shooter (busy == 1) lobs the grenade so that it lands on its target.
+extern "C" void fn_8013CACC(int arg, int busy, void* data, int owner) {
+    AsrShot* shot;
+    AsrLaunch desc;
+    Msg400 q;
+    Msg400 q2;
+    Vec3 up;
+
+    EffectTypeHash(&lbl_803A0EF0);
+    shot = ((AsrFire*)data)->shot;
+    memset(&desc, 0, sizeof(desc));
+    fn_800E1098(&desc.vel, &shot->dir, ((AsrFire*)data)->speed);
+    desc.pos = shot->pos;
+    fn_8016D440(&up, &shot->dir);
+    desc.up = up;
+    desc.spin.x = 800.0f * (rand() / 32767.0f) - 400.0f;
+    desc.spin.y = 800.0f * (rand() / 32767.0f) - 400.0f;
+    desc.spin.z = 800.0f * (rand() / 32767.0f) - 400.0f;
+    desc.accel.x = 0.0f;
+    desc.accel.y = 0.0f;
+    desc.accel.z = -((AsrFire*)data)->gravity;
+    if (busy == 0) {
+        AsrShooter* t;
+        Vec3* g;
+        SendMsg(arg, 0x400, &q);
+        t = (AsrShooter*)q.actor;
+        g = (Vec3*)PlayerGetGunVec(t);
+        {
+            float x = g->x;
+            float y = g->y;
+            float z = g->z;
+            x *= 1000.0f;
+            y *= 1000.0f;
+            z *= 1000.0f;
+            desc.vel.x += x;
+            desc.vel.y += y;
+            desc.vel.z += z;
+        }
+        if (t->hasAnim == 0) {
+            fn_800C5E00(t->model, 1, ((AsrFire*)data)->animA, ((AsrFire*)data)->animB, 0);
+        } else {
+            fn_800C5E00(t->model, 1, t->animA, t->animB, 0);
+        }
+        if (q.flags & 2) {
+            fn_800B4C50(&shot->pos.x, arg, 1, 0, 1000.0f, 32000.0f);
+        }
+    } else if (busy == 1) {
+        AsrShooter* t;
+        AsrTarget* target;
+        SendMsg(arg, 0x400, &q2);
+        t = (AsrShooter*)q2.actor;
+        target = (AsrTarget*)FollowGetTargetObj(t->follow);
+        if (target != 0) {
+            Vec3 d;
+            float t1;
+            float t2sq;
+            float t2;
+            desc.vel.x = 0.0f;
+            desc.vel.y = 0.0f;
+            desc.vel.z = 2000.0f;
+            d.x = target->pos[0];
+            d.y = target->pos[1];
+            d.z = target->pos[2];
+            d.x -= desc.pos.x;
+            d.y -= desc.pos.y;
+            d.z -= desc.pos.z;
+            d.z = 0.0f;
+            float height = fn_800CC2D0(t, 0, 0, 0) - desc.pos.z;
+            t1 = -(desc.vel.z / desc.accel.z);
+            t2sq = (height - 0.5f * desc.vel.z * t1) / (0.5f * desc.accel.z);
+            t2 = FastSqrt(t2sq);
+            float dist = fn_800E1020(&d);
+            float time = t1 + t2;
+            d.z = 0.0f;
+            fn_800E1098(&d, &d, dist / time);
+            desc.vel.x += d.x;
+            desc.vel.y += d.y;
+            desc.vel.z += d.z;
+        }
+    }
+    fn_80186A88(owner, &desc, arg, shot->unk48, 0, shot->unk4C);
 }
 
 // Query callback of the "AsrBullet" type (descriptor 0x803A0F20).
@@ -120,6 +286,120 @@ struct QueryBlock48 {
 extern "C" u32 fn_8013D450(QueryBlock48* src, QueryBlock48* dst) {
     *dst = *src;
     return 1;
+}
+
+// The record filled by the line query (copied out by fn_8013D450).
+struct AsrHitObj {
+    u8 pad00[0x30];
+    int (*handler)(int msg, void* data);  // 0x30
+    u8 pad34[0x4];
+    u32 handle;                           // 0x38
+};
+
+// Arguments of message 0x407 (damage) sent to the object that was hit.
+struct AsrDamage {
+    AsrHitObj* obj;  // 0x00
+    void* shooter;   // 0x04
+    int arg;         // 0x08
+    float damage;    // 0x0C
+    int unk10;       // 0x10
+    int id;          // 0x14
+    int point[3];    // 0x18
+    int unk24[3];    // 0x24
+    int vel[3];      // 0x30
+    u8 unk3C[0x20];  // 0x3C  (size from the retail frame)
+};
+
+// Fires one bullet: an instant line query along the shot direction, damage to what it hits, then the tracer.
+extern "C" void fn_8013CFC4(int arg, int busy, void* data, int owner) {
+    float dist = 16384.0f;
+    AsrShot* shot;
+    AsrLaunch desc;
+    QueryBlock48 hit;
+    AsrDamage msg;
+    Msg400 q;
+    Msg400 q2;
+    int box[6];
+    Vec3 up;
+    Vec3 d;
+
+    EffectTypeHash(&lbl_803A0F20);
+    shot = ((AsrFire*)data)->shot;
+    memset(&desc, 0, sizeof(desc));
+    fn_800E1098(&desc.vel, &shot->dir, ((AsrFire*)data)->speed);
+    desc.pos = shot->pos;
+    fn_8016D440(&up, &shot->dir);
+    desc.up = up;
+    if (busy == 0) {
+        AsrShooter* t;
+        Vec3* g;
+        SendMsg(arg, 0x400, &q);
+        t = (AsrShooter*)q.actor;
+        g = (Vec3*)PlayerGetGunVec(t);
+        {
+            float x = g->x;
+            float y = g->y;
+            float z = g->z;
+            x *= 1000.0f;
+            y *= 1000.0f;
+            z *= 1000.0f;
+            desc.vel.x += x;
+            desc.vel.y += y;
+            desc.vel.z += z;
+        }
+        if (t->hasAnim == 0) {
+            fn_800C5E00(t->model, 1, ((AsrFire*)data)->animA, ((AsrFire*)data)->animB, 0);
+        } else {
+            fn_800C5E00(t->model, 1, t->animA, t->animB, 0);
+        }
+        if (q.flags & 2) {
+            fn_800B4C50(&shot->pos.x, arg, 1, 0, 1000.0f, 32000.0f);
+        }
+    }
+    SendMsg(arg, 0x400, &q2);
+    box[0] = (int)shot->pos.x;
+    box[1] = (int)shot->pos.y;
+    box[2] = (int)shot->pos.z;
+    box[3] = (int)shot->dir.x;
+    box[4] = (int)shot->dir.y;
+    box[5] = (int)shot->dir.z;
+    fn_800E0E9C(&box[3], &box[3], 0x3E800);
+    box[3] += box[0];
+    box[4] += box[1];
+    box[5] += box[2];
+    if (fn_8001F928(q2.actor, box, 0x10002000, (void*)fn_8013D450, &hit) != 0) {
+        if (hit.f0 != 0) {
+            float damage;
+            if (fn_80049940() != 0) {
+                damage = 5100.0f * shot->unk4C;
+            } else {
+                damage = 5100.0f * shot->unk4C;
+                if ((int)(((AsrHitObj*)hit.f0)->handle >> 24) == 2) {
+                    damage *= 1.2f;
+                }
+            }
+            msg.obj = (AsrHitObj*)hit.f0;
+            msg.shooter = q2.actor;
+            msg.arg = arg;
+            msg.damage = damage;
+            msg.id = 0x403548D0;
+            msg.point[0] = hit.p1[0];
+            msg.point[1] = hit.p1[1];
+            msg.point[2] = hit.f10;
+            msg.vel[0] = (int)desc.vel.x;
+            msg.vel[1] = (int)desc.vel.y;
+            msg.vel[2] = (int)desc.vel.z;
+            msg.obj->handler(0x407, &msg);
+        }
+        d.x = hit.p1[0];
+        d.y = hit.p1[1];
+        d.z = hit.f10;
+        d.x -= shot->pos.x;
+        d.y -= shot->pos.y;
+        d.z -= shot->pos.z;
+        dist = fn_800E1020(&d);
+    }
+    fn_8015B2A0(dist, shot, 0x77, 0x39, 0xF0, 0x77, 0x39, 0xF0);
 }
 
 // "ASR RIFLE" reset callback.
