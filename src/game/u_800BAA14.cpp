@@ -52,6 +52,11 @@ struct Waypoint {
 };
 
 // The record an actor was made from; only its id is used here.
+struct ActorClass {
+    u8 unk0[4]; // 0x00
+    u32 id;     // 0x04 (0x255C25 = the graph node actors)
+};
+
 struct ActorDef {
     u8 unk0[0xc]; // 0x00
     u32 id;       // 0x0c
@@ -61,7 +66,11 @@ struct ActorDef {
 struct Actor {
     u8 unk0[0x24];          // 0x00
     IVec3 pos;              // 0x24
-    u8 unk30[0x84 - 0x30];  // 0x30
+    u8 unk30[0x38 - 0x30];  // 0x30
+    u32 handle;             // 0x38
+    u8 unk3c[0x68 - 0x3c];  // 0x3c
+    ActorClass* cls;        // 0x68
+    u8 unk6c[0x84 - 0x6c];  // 0x6c
     Vec3 worldPos;          // 0x84
     u8 unk90[0xc4 - 0x90];  // 0x90
     ActorDef* def;          // 0xc4
@@ -224,6 +233,8 @@ void GraphDestroy(u32 graph);
 u32 GraphGetNodeData(u32 graph, int node);
 int GraphFindBestLink(u32 graph, SearchCostFn cost, void* ctx, int* a, int* b);
 u32 GraphCreate(void);
+int GraphFindNode(u32 graph, u32 data);
+extern "C" void fn_800BE218(int a, int b, IVec3* pos);
 int GraphAllocNodes(u32 graph, int count);
 int GraphSetNode(u32 graph, int index, u32 data, int flag);
 int GraphAddLink(u32 graph, int from, int to, int arg);
@@ -248,7 +259,7 @@ int GraphQueryInit(GraphQuery* query);
 int NavUpdateRoute(void* owner);
 extern "C" void fn_800BC5E4(Actor* actor, Actor* target);
 extern "C" void fn_800BCE68(Actor* actor, Vec3* target);
-extern "C" void fn_800BDC34(Actor* actor, Actor* target);
+extern "C" void fn_800BDC34(void* owner, Actor* target);
 extern "C" void fn_800BDF24(Actor* actor, Vec3* target);
 extern "C" void fn_800BBCA8(void* owner);
 extern "C" float fn_800A1394(float deg);
@@ -274,8 +285,7 @@ extern "C" int fn_800B949C(u32 id, u32* out, int max, int includeUnused);
 
 float NavLinkCost(int from, int to, int arg, void* ctx, SearchState* state); // 0x800BECC8
 float NavTargetLinkCost(int from, int to, int arg, void* ctx, SearchState* state);
-// TODO (not drafted yet, 0x2C0 bytes at 0x800BC2AC): steer toward a position along the route table
-extern "C" int fn_800BC2AC(Actor* actor, Vec3* target);
+extern "C" int fn_800BC2AC(Actor* actor, Vec3* target); // 0x800BC2AC
 // TODO (not drafted yet, 0xC0 bytes at 0x800C3A10): estimate callback of the route graph search
 extern "C" float fn_800C3A10(int from, int to, int arg, void* ctx, SearchState* state);
 // TODO (not drafted yet, 0x46C bytes at 0x800C3AD0): cost callback of the route graph search
@@ -773,11 +783,38 @@ extern "C" int fn_800BBF9C(Actor* actor, Actor* target) {
 }
 
 extern "C" void fn_800BC5E4(Actor* actor, Actor* target);
-// TODO (not drafted yet, 0x2F0 bytes at 0x800BDC34): per-frame graph update toward an actor
-extern "C" void fn_800BDC34(Actor* actor, Actor* target);
+extern "C" void fn_800BDC34(void* owner, Actor* target); // 0x800BDC34
 extern "C" void fn_800BCE68(Actor* actor, Vec3* target);
 // TODO (not drafted yet, 0x2F4 bytes at 0x800BDF24): graph path step toward a position
 extern "C" void fn_800BDF24(Actor* actor, Vec3* target);
+
+#pragma auto_inline off // retail calls it from fn_800BC01C
+// NavCanReach: 1 when the position is in the actor's route or the route graph leads to the route it is in (the actor
+// is added to that route's member list).
+extern "C" int fn_800BC2AC(Actor* actor, Vec3* target) {
+    int route;
+    GraphQuery query;
+    if (actor == 0 || target == 0) {
+        return 0;
+    }
+    if (gRoutes == 0) {
+        return 0;
+    }
+    route = RouteScan(target);
+    if (actor->navCurRoute == -1 || route == -1) {
+        return 0;
+    }
+    if (route == actor->navCurRoute) {
+        return 1;
+    }
+    if (!RouteMemberAdd(route, actor)) {
+        return 0;
+    }
+    GraphQueryInit(&query);
+    return !(1e9f ==
+             GraphSearchTo(gNavGraphB, 3, actor->navCurRoute, route, actor, fn_800C3AD0, fn_800C3A10, &query));
+}
+#pragma auto_inline on
 
 // Go to another actor.
 extern "C" void fn_800BC56C(Actor* actor, Actor* target) {
@@ -1449,8 +1486,6 @@ void NavNop() {
 
 // TODO (not drafted yet, 0x188 bytes at 0x800BB218): sweep a segment against the route geometry
 extern "C" void fn_800BB218();
-// TODO (not drafted yet, 0x314 bytes at 0x800BE218): nav helper
-extern "C" void fn_800BE218();
 // TODO (not drafted yet, 0x338 bytes at 0x800C27D4): nav helper
 extern "C" void fn_800C27D4();
 // TODO (not drafted yet, 0x26C bytes at 0x800C2E90): nav helper
@@ -1500,6 +1535,89 @@ extern "C" void fn_800BDA0C(void* owner, int (*test)(int, int, void*), void* arg
                     actor->wp[n - 1].dir = -1;
                 }
             }
+        }
+    }
+}
+
+// NavGraphChase: plan a graph route to another actor and queue the nodes as waypoints. Nothing is done while the
+// current plan still ends at one of the target's two nodes.
+extern "C" void fn_800BDC34(void* owner, Actor* target) {
+    Actor* actor;
+    int node = -1;
+    Actor* found;
+    int a, b;
+    int last;
+    int count;
+    int k;
+    int i;
+    actor = (Actor*)owner;
+    if (owner == 0 || target == 0) {
+        return;
+    }
+    if (actor->goal.kind == 2 && actor->goal.at.target == target && actor->navRoute != -1) {
+        for (i = 0; actor->query.path[i] != -1; i++) {
+            last = actor->query.path[i];
+        }
+        if (!GraphFindBestLink(gNavGraph, NavLinkCost, target, &a, &b)) {
+            return;
+        }
+        if (a == last || b == last) {
+            return;
+        }
+    }
+    fn_800BBCA8(owner);
+    actor->goal.kind = 2;
+    actor->goal.at.target = target;
+    if (actor->navLinkA == -1 && actor->navLinkB == -1 &&
+        !GraphFindBestLink(gNavGraph, NavLinkCost, actor, &actor->navLinkA, &actor->navLinkB)) {
+        return;
+    }
+    int kind = target->handle >> 24;
+    if (kind == 3 && target->cls->id == 0x255C25) {
+        node = GraphFindNode(gNavGraph, target->handle);
+    }
+    if (node == -1 && GraphFindBestLink(gNavGraph, NavLinkCost, target, &a, &b)) {
+        if (fn_800BA7FC(0x27)) {
+            fn_800BE218(a, b, &target->pos);
+        }
+        if (a == actor->navLinkB) {
+            node = b;
+        } else if (b == actor->navLinkB) {
+            node = a;
+        } else if (a == actor->navLinkA) {
+            node = b;
+        } else if (b == actor->navLinkA) {
+            node = a;
+        } else {
+            node = a;
+        }
+    }
+    if (node == -1) {
+        return;
+    }
+    if (1e9f == GraphSearchTo(gNavGraph, 2, actor->navLinkB, node, actor, NavRouteCost, 0, &actor->query)) {
+        return;
+    }
+    count = 0;
+    k = 0;
+    if (SendMsg(GraphGetNodeData(gNavGraph, node), 0x400, &found)) {
+        actor->wp[0].at.target = found;
+        actor->wp[0].kind = 2;
+        actor->wp[0].leg = -1;
+        actor->wp[0].edge = -1;
+        actor->wp[0].dir = -1;
+    }
+    for (; actor->query.path[count] != -1; count++) {
+    }
+    actor->navRoute = count - 1;
+    actor->unk598 = -3;
+    while (--count != 0) {
+        if (SendMsg(GraphGetNodeData(gNavGraph, actor->query.path[k++]), 0x400, &found)) {
+            actor->wp[count].at.target = found;
+            actor->wp[count].kind = 2;
+            actor->wp[count].leg = -1;
+            actor->wp[count].edge = -1;
+            actor->wp[count].dir = -1;
         }
     }
 }
