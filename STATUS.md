@@ -1088,6 +1088,13 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 
 ### 2026-12-22 opus-1 p44 (Phase 1, first source)
 - u_8013CA38: fn_8013F6C8 matches; fn_8013FCF0 (6) and fn_801403D0 (3) are code matches, the rest is string-pool offsets; fn_801406B0 44 -> 1 (same). fn_8013F4B8 4 (count/temp registers r29/r27), fn_8013F8E8 37, fn_80140030 15 and fn_801401B8 23 (r28/r29 swap, StrHash seed copy order). New inlines HudNameTexture (retail has fn_801409EC's body inline twice in fn_8013F8E8), HuntColorName (body twice in fn_8013FCF0), seeded StrHash. `#pragma auto_inline off/on` around fn_8013EB40 (retail calls it from fn_8013F8E8).
+- u_80112308 (first source): MATCH fn_80111404, fn_80114EC8, fn_80115C18, fn_80116078; fn_80115488/1566C/15850/15A34
+  89.3% -> 100 by rewriting the inline GfxFbNewTex (allocation inside it, image local, separate index increment).
+  Drafts: fn_8010F850 15, fn_8010FB24 9 (FPR order), fn_8011184C 33 (register assignment), GfxSetMaterial 154
+  (retail addresses the channel data from gChanDefaults: data of this unit), fn_80113AF4 175, fn_80113DBC 159,
+  fn_801140E8 317, fn_801145FC 209, fn_8011498C 173, fn_80114C4C 157 (all wait for the asm VecNormalize; C stand-in).
+  GfxLightsFlush now takes the three arguments it forwards (mangled GfxLightsFlush__Fv ->
+  GfxLightsFlush__FP11_GXLightObjP14TevLightParamsi; Lead to confirm). fn_800A3990 takes (int id).
 
 ## 6. Archive
 
