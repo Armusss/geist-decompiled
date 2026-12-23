@@ -3,15 +3,29 @@
 // Names are placeholders; the code is matched against the retail DOL.
 
 #include <dolphin/gx.h>
+#include <dolphin/mtx.h>
 #include <math.h>
 
+void GfxSetVtxDesc(int desc);
+void GfxSetMaterial(void* material);
+void GfxSetCullMode(int mode);
+void GfxSetBlendMode(int type, int src, int dst, int op);
+void GfxLoadTexObj(GXTexObj* obj, int map);
 void GfxFrameSwap(void);
 void GfxFrameBegin(void);
 float LoadingTime(void);
 
 extern "C" {
-extern int lbl_804D4A28;
+// The texture shown over a cleared frame (fn_800ED4CC), or a callback that draws it instead.
+extern GXTexObj* lbl_804D4A28;
+extern void (*lbl_804D4A2C)(void* arg);
+extern void* lbl_804D4A30;
 extern GXColor lbl_804D7258;
+
+void fn_800092CC(void);
+void fn_80008D10(void);
+void fn_8010CDD8(void);
+void fn_8010D024(void);
 
 // The colors of the frame's box (lbl_804D2C3C) and of its inside (lbl_804D2C38).
 extern GXColor lbl_804D2C38;
@@ -37,7 +51,28 @@ static inline float FastSqrt(float x) {
     return r;
 }
 
-void fn_800ED150(BoxVertex* vertices, float* alpha, GXColor color);
+void fn_800ED150(BoxVertex (*vertices)[64], float (*alpha)[64], GXColor color);
+
+// A textured quad (a copy of Image.cpp's inline: the vertex layout is the same).
+inline void ImageQuad(f32 x0, f32 y0, f32 x1, f32 y1, u8 r, u8 g, u8 b, u8 a) {
+    GXBegin(GX_QUADS, GX_VTXFMT2, 4);
+    GXPosition3f32(x0, y0, 0.0f);
+    GXColor4u8(r, g, b, a);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(x0, y1, 0.0f);
+    GXColor4u8(r, g, b, a);
+    GXTexCoord2f32(0.0f, 1.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(x1, y1, 0.0f);
+    GXColor4u8(r, g, b, a);
+    GXTexCoord2f32(1.0f, 1.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(x1, y0, 0.0f);
+    GXColor4u8(r, g, b, a);
+    GXTexCoord2f32(1.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+}
 
 // Ends the frame, starts the next one and clears it (a copy of fn_800ECB18's body: calling this from it moves its stack slots).
 static inline void NextClearedFrame(void) {
@@ -161,8 +196,8 @@ void fn_800EC80C(int x, int y, int width, int height) {
     OpenBox(x, y, width, height);
 }
 
-void fn_800ECB10(int arg) {
-    lbl_804D4A28 = arg;
+void fn_800ECB10(GXTexObj* tex) {
+    lbl_804D4A28 = tex;
 }
 
 // Ends the frame, starts the next one and clears it.
@@ -197,7 +232,7 @@ void fn_800ECB60(GXColor color, float x, float y, float width, float height) {
             }
         }
     }
-    fn_800ED150(&vertices[0][0], &alpha[0][0], color);
+    fn_800ED150(vertices, alpha, color);
 }
 
 // Draws a box from (x, y) down to (x + width, y - height) with soft round corners of the given size.
@@ -231,6 +266,83 @@ void fn_800ECE14(GXColor color, float x, float y, float width, float height, flo
             }
         }
     }
-    fn_800ED150(&vertices[0][0], &alpha[0][0], color);
+    fn_800ED150(vertices, alpha, color);
+}
+
+// Draws the 64 x 64 vertex grid as triangles, with the given color and one alpha per vertex.
+void fn_800ED150(BoxVertex (*vertices)[64], float (*alpha)[64], GXColor color) {
+    Mtx44 projection;
+    Mtx44 identity;
+    int i;
+    int j;
+
+    fn_800092CC();
+    C_MTXOrtho(projection, 480.0f, 0.0f, 0.0f, 640.0f, 0.0f, -1.0f);
+    GXSetProjection(projection, GX_ORTHOGRAPHIC);
+    PSMTX44Identity(identity);
+    GXLoadPosMtxImm(identity, 0);
+    GXSetCurrentMtx(0);
+    GfxSetVtxDesc(2);
+    GfxSetMaterial(0);
+    fn_8010D024();
+    GXSetColorUpdate(GX_TRUE);
+    GXSetAlphaUpdate(GX_TRUE);
+    GfxSetCullMode(GX_CULL_NONE);
+    GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+    GXSetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
+    GfxSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, 6);
+
+    GXBegin(GX_TRIANGLES, GX_VTXFMT2, 63 * 63 * 6);
+    u8 r = color.r;
+    u8 g = color.g;
+    u8 b = color.b;
+    for (i = 0; i < 63; i++) {
+        for (j = 0; j < 63; j++) {
+            GXPosition3f32(vertices[i][j].x, vertices[i][j].y, 0.0f);
+            GXColor4u8(r, g, b, 255.0f * alpha[i][j]);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(vertices[i][j + 1].x, vertices[i][j + 1].y, 0.0f);
+            GXColor4u8(r, g, b, 255.0f * alpha[i][j + 1]);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(vertices[i + 1][j].x, vertices[i + 1][j].y, 0.0f);
+            GXColor4u8(r, g, b, 255.0f * alpha[i + 1][j]);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(vertices[i + 1][j].x, vertices[i + 1][j].y, 0.0f);
+            GXColor4u8(r, g, b, 255.0f * alpha[i + 1][j]);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(vertices[i][j + 1].x, vertices[i][j + 1].y, 0.0f);
+            GXColor4u8(r, g, b, 255.0f * alpha[i][j + 1]);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(vertices[i + 1][j + 1].x, vertices[i + 1][j + 1].y, 0.0f);
+            GXColor4u8(r, g, b, 255.0f * alpha[i + 1][j + 1]);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+        }
+    }
+}
+
+// Draws the loading screen's picture over the whole frame.
+void fn_800ED4CC(void) {
+    if (lbl_804D4A2C) {
+        lbl_804D4A2C(lbl_804D4A30);
+    } else if (lbl_804D4A28) {
+        GfxSetVtxDesc(2);
+        fn_80008D10();
+        GfxSetMaterial(0);
+        fn_8010CDD8();
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GfxSetBlendMode(GX_BM_NONE, GX_BL_ONE, GX_BL_ONE, GX_LO_COPY);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+        GfxSetCullMode(GX_CULL_FRONT);
+        GfxLoadTexObj(lbl_804D4A28, 0);
+        ImageQuad(0.0f, 0.0f, 1.0f, 1.0f, 255, 255, 255, 255);
+    }
 }
 }
