@@ -3291,21 +3291,19 @@ extern "C" void fn_8014C4BC(SettingList* a, SettingList* b, SettingList* c)
 // 0x8014C858: looks the level pictures up and acquires the textures of the menu (fn_8014E6C8 releases them).
 extern "C" void fn_8014C858()
 {
-    u32 i;
-
-    for (i = 0; i < LEVEL_NAME_COUNT; i++) {
+    for (u32 i = 0; i < LEVEL_NAME_COUNT; i++) {
         lbl_803A466C[i].picture = AssetFind(0xF2E2BEB8, lbl_803A466C[i].pictureKey);
     }
-    for (i = 0; i < 12; i++) {
+    for (u32 i = 0; i < 12; i++) {
         lbl_803A48A4[i].picture = AssetFind(0xF2E2BEB8, lbl_803A48A4[i].pictureKey);
     }
-    for (i = 0; i < 12; i++) {
+    for (u32 i = 0; i < 12; i++) {
         lbl_803A4A54[i].picture = AssetFind(0xF2E2BEB8, lbl_803A4A54[i].pictureKey);
     }
-    for (i = 0; i < 5; i++) {
+    for (u32 i = 0; i < 5; i++) {
         lbl_803A4C04[i].picture = AssetFind(0xF2E2BEB8, lbl_803A4C04[i].pictureKey);
     }
-    for (i = 0; i < 2; i++) {
+    for (u32 i = 0; i < 2; i++) {
         gModePictures[i].texture = AssetFind(0xF2E2BEB8, gModePictures[i].key);
     }
     fn_8000F874(AssetFind(0xF2E2BEB8, 0xB6E97621));
@@ -3322,19 +3320,19 @@ extern "C" void fn_8014C858()
     fn_8000F874(AssetFind(0xF2E2BEB8, 0x1AE23BC4));
     fn_8000F874(AssetFind(0xF2E2BEB8, 0xA2D20B99));
     fn_8000F874(AssetFind(0xF2E2BEB8, 0xDE9DCF02));
-    for (i = 0; i < 2; i++) {
+    for (u32 i = 0; i < 2; i++) {
         fn_8000F874(gModePictures[i].texture);
     }
-    for (i = 0; i < LEVEL_NAME_COUNT; i++) {
+    for (u32 i = 0; i < LEVEL_NAME_COUNT; i++) {
         fn_8000F874(lbl_803A466C[i].picture);
     }
-    for (i = 0; i < 12; i++) {
+    for (u32 i = 0; i < 12; i++) {
         fn_8000F874(lbl_803A48A4[i].picture);
     }
-    for (i = 0; i < 12; i++) {
+    for (u32 i = 0; i < 12; i++) {
         fn_8000F874(lbl_803A4A54[i].picture);
     }
-    for (i = 0; i < 5; i++) {
+    for (u32 i = 0; i < 5; i++) {
         fn_8000F874(lbl_803A4C04[i].picture);
     }
     fn_8000F874(AssetFind(0xF2E2BEB8, 0xDAB45817));
@@ -4124,8 +4122,6 @@ extern "C" void fn_8014E46C()
 // 0x8014E6C8: unload callback: releases the font and the textures fn_8014C858 acquired.
 extern "C" void fn_8014E6C8()
 {
-    u32 i;
-
     if (lbl_804D2EB8 != -1) {
         FontRelease(lbl_804D2EB8);
     }
@@ -4143,19 +4139,19 @@ extern "C" void fn_8014E6C8()
     fn_8000F60C(AssetFind(0xF2E2BEB8, 0x1AE23BC4));
     fn_8000F60C(AssetFind(0xF2E2BEB8, 0xA2D20B99));
     fn_8000F60C(AssetFind(0xF2E2BEB8, 0xDE9DCF02));
-    for (i = 0; i < 2; i++) {
+    for (u32 i = 0; i < 2; i++) {
         fn_8000F60C(gModePictures[i].texture);
     }
-    for (i = 0; i < LEVEL_NAME_COUNT; i++) {
+    for (u32 i = 0; i < LEVEL_NAME_COUNT; i++) {
         fn_8000F60C(lbl_803A466C[i].picture);
     }
-    for (i = 0; i < 12; i++) {
+    for (u32 i = 0; i < 12; i++) {
         fn_8000F60C(lbl_803A48A4[i].picture);
     }
-    for (i = 0; i < 12; i++) {
+    for (u32 i = 0; i < 12; i++) {
         fn_8000F60C(lbl_803A4A54[i].picture);
     }
-    for (i = 0; i < 5; i++) {
+    for (u32 i = 0; i < 5; i++) {
         fn_8000F60C(lbl_803A4C04[i].picture);
     }
     fn_8000F60C(AssetFind(0xF2E2BEB8, 0xDAB45817));
