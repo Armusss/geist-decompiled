@@ -680,6 +680,8 @@ extern "C" int fn_8013E998(u32 key, HudLayout* out) {
     return 0;
 }
 
+// fn_8013F8E8 calls this one, so it was not auto-inlined there.
+#pragma auto_inline off
 // Looks the HUD element `key` up for the current split-screen layout; the alpha is scaled by
 // lbl_804D2E88 (fn_8013E988/fn_8013E990).
 extern "C" int fn_8013EB40(u32 key, HudLayout* out) {
@@ -726,6 +728,8 @@ extern "C" int fn_8013EB40(u32 key, HudLayout* out) {
     }
     return 0;
 }
+
+#pragma auto_inline on
 
 extern "C" void fn_8013ECCC(void) {}
 
@@ -1051,12 +1055,26 @@ extern "C" void fn_8013F6C8(HuntActor* actor) {
     }
 }
 
-extern "C" void fn_8013FCEC(void) {}
+struct SplineNameEntry {
+    char* name;
+    u32 group;
+    u32 hash;
+    int asset;
+};
+int SplineAssetResolve(SplineNameEntry* entries, int count, int index);
+void SplineClearNameHashes(SplineNameEntry* entries, int count);
+int AssetFind(u32 table, u32 key);
+extern "C" void fn_8000F874(int tex);  // texture acquire
+extern "C" void fn_8000F60C(int tex);  // texture release
 
-// Formats a time in milliseconds as "minutes:seconds.hundredths".
-extern "C" void fn_801406B0(char* buf, float time) {
-    int ms = (int)time;
-    sprintf(buf, "%d:%d.%d\n", ms / 60000, (ms / 1000) % 60, (ms / 10) % 100);
+extern SplineNameEntry lbl_803A4050[12];  // HUD textures by file name ("CLOCK01.tga", ...)
+
+// Resolves and acquires one of the HUD textures.  Retail has this body inline twice in fn_8013F8E8 and
+// once on its own as fn_801409EC.
+static inline int HudNameTexture(int index) {
+    int tex = SplineAssetResolve(lbl_803A4050, 12, index);
+    fn_8000F874(tex);
+    return tex;
 }
 
 // Eight slots of per-slot state (file statics: retail addresses all three from one base).
@@ -1064,6 +1082,107 @@ static int sSlotA[8][3];   // 0x8046D438
 static int sSlotOn[8];     // 0x8046D498
 static int sSlotB[8][8];   // 0x8046D4B8
 extern int lbl_804D4D38;  // one bit per active slot
+
+extern "C" {
+int fn_800FD3DC(void);
+float* fn_800FD424(int team);
+}
+void StatRank(int stat, int index, int* out, int count, int order);
+int PlayerTeam(int player);
+int MinigameFlagA(int team);
+int TextSizeScaledOnce(int size);
+int TextSizeScaled(int size);
+void TextBegin();
+void TextSetColor(int r, int g, int b, int a);
+void TextSetAlign(int align);
+void TextDrawChar(int tex);
+void DebugTextPos(int x, int y, int z);
+void DebugText(const char* fmt, ...);
+
+// Draws the other teams' scores of one hunt slot while it is shown (dt = 0 turns it off again).
+extern "C" void fn_8013F8E8(int slot, float dt) {
+    static int sCount = fn_800FD3DC();
+    HudLayout layout;
+    int rank[8];
+    int count = fn_800FD3DC();
+
+    StatRank(0xE2D6A9C0, 1, rank, count, 1);
+    if (0.0f != dt) {
+        lbl_804D4D38 |= 1 << slot;
+    }
+    if (lbl_804D4D38 & (1 << slot)) {
+        int score;
+        int width;
+        int shown;
+        int i;
+
+        fn_8013EB40(0x7B79E794, &layout);
+        TextSizeScaledOnce(layout.h);
+        layout.y += (int)((float)(count / 2) * (1.8f * (float)layout.h));
+        score = (int)StatGet(0xE2D6A9C0, 1, rank[0]);
+        for (width = 4; score > 100; width++) {
+            score /= 10;
+        }
+        width *= layout.h;
+        width += layout.h / 2;
+        shown = 0;
+        for (i = 0; i < count; i++) {
+            if (rank[i] != PlayerTeam(slot)) {
+                int value = (int)StatGet(0xE2D6A9C0, 1, rank[i]);
+                int tex;
+                int x;
+                float* color;
+                float r;
+                float g;
+                float b;
+                float a;
+
+                if (value != sSlotB[slot][rank[i]]) {
+                    sSlotB[rank[i]][i] = value;
+                }
+                if (MinigameFlagA(rank[i])) {
+                    tex = HudNameTexture(4);
+                } else {
+                    tex = HudNameTexture(5);
+                }
+                color = fn_800FD424(rank[i]);
+                r = color[0];
+                g = color[1];
+                b = color[2];
+                a = color[3];
+                a *= dt;
+                TextBegin();
+                TextSetColor((u8)(255.0f * r), (u8)(255.0f * g), (u8)(255.0f * b), (u8)(a * (float)layout.a));
+                if (shown & 1) {
+                    x = layout.x + layout.h;
+                } else {
+                    x = layout.x - width;
+                }
+                DebugTextPos(x, layout.y, 0);
+                TextSetAlign(4);
+                TextSizeScaled(layout.h);
+                TextDrawChar(tex);
+                DebugText(" %02d", value);
+                if (shown & 1) {
+                    layout.y -= (int)(1.8f * (float)layout.h);
+                }
+                shown++;
+            }
+        }
+        sCount = count;
+        if (0.0f == dt) {
+            lbl_804D4D38 &= ~(1 << slot);
+        }
+    }
+}
+
+extern "C" void fn_8013FCEC(void) {}
+
+// Formats a time in milliseconds as "minutes:seconds.hundredths".
+extern "C" void fn_801406B0(char* buf, float time) {
+    int ms = (int)time;
+    sprintf(buf, "%d:%d.%d\n", ms / 60000, (ms / 1000) % 60, (ms / 10) % 100);
+}
 
 // Clears every slot (the same stores as fn_80140834, written out per slot).
 void Fn80140778() {
@@ -1095,25 +1214,12 @@ extern "C" void fn_80140834(int i) {
 
 extern "C" void fn_801408A8(int i, int j) { sSlotA[i][j] = 1; }
 
-struct SplineNameEntry {
-    char* name;
-    u32 group;
-    u32 hash;
-    int asset;
-};
-int SplineAssetResolve(SplineNameEntry* entries, int count, int index);
-void SplineClearNameHashes(SplineNameEntry* entries, int count);
-int AssetFind(u32 table, u32 key);
-extern "C" void fn_8000F874(int tex);  // texture acquire
-extern "C" void fn_8000F60C(int tex);  // texture release
-
 // A texture looked up by key in the asset table.
 struct HudTexture {
     u32 key;     // 0x00
     int handle;  // 0x04
 };
 
-extern SplineNameEntry lbl_803A4050[12];  // HUD textures by file name ("CLOCK01.tga", ...)
 extern HudTexture lbl_803A4110[22];
 
 extern "C" void fn_801408C8(void) {
@@ -1139,8 +1245,4 @@ extern "C" void fn_80140984(void) {
     SplineClearNameHashes(lbl_803A4050, 12);
 }
 
-extern "C" int fn_801409EC(int index) {
-    int tex = SplineAssetResolve(lbl_803A4050, 12, index);
-    fn_8000F874(tex);
-    return tex;
-}
+extern "C" int fn_801409EC(int index) { return HudNameTexture(index); }
