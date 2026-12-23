@@ -197,14 +197,14 @@ struct EnemyData {
     float f20;       // 0x20: scale target
     float f24;       // 0x24: time left
     float f28;       // 0x28
-    u8 pad2C[0x30 - 0x2C];
+    float f2C;       // 0x2C
     int f30;         // 0x30
     float f34;       // 0x34
     float f38;       // 0x38
     float f3C;       // 0x3C
     float f40;       // 0x40: phase
     float f44;       // 0x44: last value of the phase's sine
-    u8 pad48[0x4C - 0x48];
+    float f48;       // 0x48
     float f4C;       // 0x4C
     float f50;       // 0x50
 };
@@ -214,7 +214,9 @@ struct EnemyDesc {
     u32 type;          // 0x00
     u8 pad04[0xC - 0x04];
     int fC;            // 0x0C
-    u8 pad10[0xE4 - 0x10];
+    u8 pad10[0x30 - 0x10];
+    int health;        // 0x30
+    u8 pad34[0xE4 - 0x34];
     float scale[3];    // 0xE4
     float fF0;         // 0xF0
     float fF4[3];      // 0xF4
@@ -249,7 +251,8 @@ struct EnemyHeld {
 };
 
 struct EnemyLink {
-    u8 pad00[0x8];
+    void* callback;  // 0x00: fn_801B35F0, with owner as its second argument
+    struct EnemyObj* owner; // 0x04
     float f8;        // 0x08
     u8 padC[0x14 - 0xC];
     EnemyHeld* held; // 0x14
@@ -283,7 +286,9 @@ struct EnemyObj {
     int fE4;         // 0xE4: model node name
     u8 padE8[0xF0 - 0xE8];
     char* bones;     // 0xF0
-    u8 padF4[0x104 - 0xF4];
+    u8 padF4[0xFC - 0xF4];
+    void* cbFC;      // 0xFC
+    u8 pad100[0x104 - 0x100];
     int unk104;      // 0x104: cleared on release
     u8 pad108[0x10C - 0x108];
     void* cb10C;     // 0x10C: state copy callback
@@ -311,7 +316,10 @@ struct EnemyObj {
     EnemyLink* link; // 0x5EC
     ExtraHolder* trail; // 0x5F0
     void* f5F4;      // 0x5F4
-    u8 pad5F8[0x894 - 0x5F8];
+    u8 pad5F8[0x600 - 0x5F8];
+    void* cb600;     // 0x600
+    void* cb604;     // 0x604
+    u8 pad608[0x894 - 0x608];
     u8 sm894[0x8EC - 0x894]; // 0x894
     int itemState;   // 0x8EC
     int f8F0;        // 0x8F0
@@ -2177,8 +2185,67 @@ extern "C" void fn_801B44E4(void* oArg) {
     o->unk104 = 0;
 }
 
-// TODO (not drafted yet, 0x260 bytes at 0x801B455C): game logic (string: Ghost_Speed_01_L)
-extern "C" void fn_801B455C();
+void* FxFind(const char* name);
+bool AiIsZero_801B47BC(int* p);
+extern "C" void fn_800CE75C();
+extern "C" void fn_800CEE08();
+extern "C" int fn_80117D80(EnemyObj* o);
+
+// Set-up: allocates the data block, installs the callbacks and the link to the body, then announces itself.
+extern "C" void fn_801B455C(void* oArg) {
+    if (oArg == 0) {
+        return;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = (EnemyData*)VAlloc(sizeof(EnemyData));
+    if (d == 0) {
+        o->data = 0;
+        return;
+    }
+    o->data = d;
+    o->cbFC = (void*)fn_800CE75C;
+    o->cb604 = (void*)fn_800CEE08;
+    o->health = o->desc->health;
+    o->cb10C = (void*)fn_801AE50C;
+    o->cb600 = (void*)AiIsZero_801B47BC;
+    if (fn_80117D80(o) == 0) {
+        VFree(d);
+        o->data = 0;
+        return;
+    }
+    o->link->callback = (void*)fn_801B35F0;
+    o->link->owner = o;
+    d->fC = -1;
+    d->f10 = -1;
+    d->f8 = -1;
+    d->state = -1;
+    d->f0 = 0;
+    d->f14 = 0;
+    d->f18 = 200.0f;
+    d->f38 = rand();
+    d->f44 = rand();
+    d->f1C = 0.0f;
+    d->f48 = 0.0f;
+    d->f28 = 0.0f;
+    d->f2C = 0.0f;
+    d->f30 = 1;
+    d->f20 = 1.0f;
+    d->f24 = Lerp(lbl_804D31A8, lbl_804D31AC, (float)rand() / 32767.0f);
+    d->f50 = -1.0f;
+    if (lbl_804D31BC == -1) {
+        lbl_804D31BC = (int)FxFind("Ghost_Speed_01_L");
+    }
+    ConditionSetBit(&o->follow, 1, 0);
+    ConditionUpdateBit(&o->follow, 6, 0);
+    ConditionUpdateBit(&o->follow, 0xD, 0);
+    ConditionUpdateBit(&o->follow, 0x23, 1);
+    fn_800B6CAC(o, (void*)fn_800B5028);
+    EnemyReleaseMsg msg;
+    msg.from = o->handle;
+    msg.hash = 0x2840341C;
+    msg.unk4 = 3;
+    SendMsg(0x53000000, 0xC14, &msg);
+}
 
 bool AiIsZero_801B47BC(int* p) {
     return *p == 0;
