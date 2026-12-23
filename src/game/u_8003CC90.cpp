@@ -326,7 +326,7 @@ extern "C" int fn_8003CC90(u32 id, int node, float* u0, float* v0, float* u1, fl
 }
 
 // (0x8003CE88 below is the empty function.)
-void ModelNop(void) {}
+void ModelNop(float dt) {}
 
 // Total and resident streaming memory.
 void fn_8003CE8C(int* resident, int* total) {

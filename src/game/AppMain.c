@@ -115,7 +115,7 @@ int ChunkHandler(void* data, int size, void* arg)
     return 0;
 }
 
-void ChunkNop(void)
+void ChunkNop(float dt)
 {
 }
 

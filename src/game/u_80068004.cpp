@@ -270,7 +270,7 @@ void fn_8006B360(u32* s) {
     ((float*)s)[0x2B] = 0.0f;
 }
 
-void AimNoop(void) {
+void AimNoop(Actor* player) {
 }
 
 // Resets the whole aim input block (0x310 bytes) and caches the "panic" effect ids.

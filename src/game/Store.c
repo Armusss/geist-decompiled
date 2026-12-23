@@ -275,7 +275,7 @@ int StoreCardDone(void) {
 
 void StoreNop(void) {}
 
-void StoreCardMount(void) { fn_802E1B38(&sCardWork); }
+void StoreCardMount(float dt) { fn_802E1B38(&sCardWork); }
 
 void StoreCardUnmount(void) { fn_802E1C10(&sCardWork); }
 

@@ -244,13 +244,13 @@ int fn_800F9614(u32 handle) {
     return r;
 }
 
-void CameraActivate(u32 handle) {
+void CameraActivate(u32 handle, int body) {
     if (CamIdx(handle) >= 0 && CamIdx(handle) < 16) {
         fn_800C6560(gCams[handle & 0xFFFFFF].ctl);
     }
 }
 
-void CameraDeactivate(u32 handle) {
+void CameraDeactivate(u32 handle, int body) {
     if (CamIdx(handle) >= 0 && CamIdx(handle) < 16) {
         fn_800C6760(gCams[handle & 0xFFFFFF].ctl);
     }

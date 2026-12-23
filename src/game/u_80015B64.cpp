@@ -983,7 +983,7 @@ void ModelPhysicsShutdown(void) {
     fn_800320F4();
 }
 
-int ModelPhysicsOk(void) {
+int ModelPhysicsOk(float dt) {
     return 1;
 }
 
