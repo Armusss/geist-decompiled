@@ -7,6 +7,7 @@
 #include "game/types.h"
 #include "game/string.h"
 #include "game/msg.h"
+#include "game/bufarray.h"
 
 // Range synchronisation helpers, defined later in this file.
 void RangeSyncWords(void* start, void* end);    // fn_800A6FC8
@@ -2180,9 +2181,12 @@ struct Actor {
     ActorSlot slots[4];       // 0x144
     char pad1E4[0x30];        // 0x1E4
     int hitBone;              // 0x214: bone of the last damage message
-    char pad218[0x58];        // 0x218
+    char pad218[0x24];        // 0x218
+    int unk23C;               // 0x23C: handle
+    char pad240[0x30];        // 0x240
     char conditions[0x18];    // 0x270
-    char pad288[0x364];       // 0x288
+    char pad288[0x360];       // 0x288
+    int unk5E8;               // 0x5E8
     struct ActorHold* hold;   // 0x5EC
     void* trail;              // 0x5F0: ExtraHolder
     void* unk5F4;             // 0x5F4
@@ -2198,7 +2202,8 @@ struct Actor {
     float unk900;             // 0x900
     float health;             // 0x904
     unsigned long team;       // 0x908
-    char pad90C[8];           // 0x90C
+    BufferArray<unsigned long>* known;  // 0x90C: list of team hashes
+    int variant;              // 0x910
     unsigned long tint;       // 0x914: red, green, blue and strength (percent), one byte each; 0 for none
 };
 
@@ -2224,7 +2229,15 @@ struct OwnerInfo {
     OwnerPartModel parts[11];    // 0x3C
     char padC0[0x20];            // 0xC0
     float radius;                // 0xE0
-    char padE4[0x40];            // 0xE4
+    float unkE4;                 // 0xE4
+    float unkE8;                 // 0xE8
+    float unkEC;                 // 0xEC
+    float unkF0;                 // 0xF0
+    float unkF4;                 // 0xF4
+    float unkF8;                 // 0xF8
+    float unkFC;                 // 0xFC
+    float unk100;                // 0x100
+    char pad104[0x20];           // 0x104
     int extraModel;              // 0x124
     char pad128[0x28];           // 0x128
     int anim150;                 // 0x150
@@ -3155,8 +3168,274 @@ extern "C" int fn_800AFD20(Actor* actor) {
     return fn_800AFD48(actor, 0, 0);
 }
 
-// TODO fn_800B0190 (0xCD8 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800B0190(void);
+struct ScannableBeam;
+struct RailMsg41E;
+
+int ScannableBeamSetParam(ScannableBeam* beam, RailMsg41E* msg);
+int ScannableBeamInit(ScannableBeam* beam);
+unsigned long OLTFindValue(unsigned long table, int id);
+extern "C" void fn_800C9B68(Actor* actor);
+extern "C" void fn_800C9C68(Actor* actor);
+extern "C" int fn_801174B0(Actor* actor, Actor* target);
+extern "C" void fn_801BDE6C(unsigned long hash, Actor* actor);
+extern "C" int U80116B28SetTypeId(Actor* actor, int id);
+
+// Sets a property of a character, the counterpart of fn_800B0E68: q->hash names the property, q->result holds
+// the new value.
+extern "C" int fn_800B0190(OwnerQuery* q) {
+    Actor* actor = (Actor*)q->unk00;
+
+    if (ScannableBeamSetParam((ScannableBeam*)actor, (RailMsg41E*)q) != 0) {
+        return 1;
+    }
+    switch (q->hash) {
+    case 0x7C18FE9E:
+        actor->unk608 = q->result;
+        return 1;
+    case 0x169B5712:
+        ConditionSetBit(actor->conditions, 1, q->result);
+        break;
+    case 0xBBF856E1:
+        ConditionSetBit(actor->conditions, 0x2, (unsigned char)!q->result);
+        return 1;
+    case 0x03D3B158:
+        fn_801BDE6C(q->result, actor);
+        return 1;
+    case 0xCD52CF56:
+        if (q->result != 0) {
+            actor->flags4C |= 0x20000;
+        } else {
+            actor->flags4C &= ~0x20000;
+        }
+        break;
+    case 0x319A925A:
+        switch (q->result) {
+        case 0x73A03716:
+            actor->unk8F8 = 0;
+            break;
+        case 0x03BC8165:
+            actor->unk8F8 = 1;
+            break;
+        case 0x00201CF6:
+            actor->unk8F8 = 2;
+            break;
+        case 0x6F36EC3A:
+            actor->unk8F8 = 3;
+            break;
+        case 0x03E7CF0D:
+            actor->unk8F8 = 4;
+            break;
+        case 0x8F9A3AED:
+            actor->unk8F8 = 5;
+            break;
+        case 0x001FF464:
+            actor->unk8F8 = 6;
+            break;
+        }
+        break;
+    case 0x393882DB:
+        switch (q->result) {
+        case 0x00248028:
+            ConditionUpdateBit(actor->conditions, 0x1b, 1);
+            return 1;
+        case 0x8999B0E7:
+            ConditionUpdateBit(actor->conditions, 0x1b, 0);
+            return 1;
+        }
+        break;
+    case 0x53CF1359:
+        ConditionUpdateBit(actor->conditions, 0x3, q->result);
+        return 1;
+    case 0x63F94A69:
+        if (q->result != -1) {
+            Msg400 info;
+
+            if (SendMsg(q->result, 0x400, &info) == 0 || info.actor == 0 ||
+                (ActorIsActive(info.actor) == 0 && (int)((unsigned long)info.actor->id >> 24) != 3) ||
+                (!(info.actor->flags4C & 0x40) && (int)((unsigned long)info.actor->id >> 24) != 3)) {
+                OLTFindValue(0xFFFFFFFF, actor->id);
+                OLTFindValue(0xFFFFFFFF, q->result);
+                return 0;
+            }
+            actor->slots[1].state = 2;
+            actor->slots[1].target = q->result;
+            actor->slots[1].timer = 3.4028235e38f;
+            actor->slots[1].flags |= 2;
+            actor->slots[1].flags |= 1;
+            actor->slots[1].flags |= 0x10;
+            actor->slots[1].unk0C = 1;
+        } else {
+            fn_800B35D0(actor);
+        }
+        return 1;
+    case 0x1B104807:
+        ConditionSetBit(actor->conditions, 0x1f, q->result);
+        if (HasCondition(actor->conditions, 0x1c) != 0 || HasCondition(actor->conditions, 0x1d) != 0) {
+            short model = ((OwnerInfo*)actor->info)->parts[0].model;
+
+            if (model != -1) {
+                if (q->result != 0) {
+                    ModelLoadIds(&model, 1);
+                } else {
+                    ModelFreeIds(&model, 1);
+                }
+            }
+        }
+        return 1;
+    case 0x04B8CC7F:
+        actor->variant = q->result;
+        ScannableBeamInit((ScannableBeam*)actor);
+        return 1;
+    case 0x8AEE3B5B:
+        ConditionSetBit(actor->conditions, 0x20, q->result);
+        return 1;
+    case 0x00273A5D:
+        actor->team = q->result;
+        return 1;
+    case 0x8E6BBF53: {
+        unsigned long team = q->result;
+        BufferArray<unsigned long>* known = actor->known;
+        unsigned long* it;
+
+        for (it = known->Begin(); it != known->End(); it++) {
+            if (*it == team) {
+                break;
+            }
+        }
+        if (it == known->End()) {
+            *(unsigned long*)known->Insert((char*)known->End(), 4) = team;
+        }
+        return 1;
+    }
+    case 0xEE76EE16: {
+        unsigned long team = q->result;
+        BufferArray<unsigned long>* known = actor->known;
+        unsigned long* it;
+
+        for (it = known->Begin(); it != known->End(); it++) {
+            if (*it == team) {
+                known->Erase((char*)it, 4);
+                break;
+            }
+        }
+        return 1;
+    }
+    case 0x9B94D332:
+        ConditionUpdateBit(actor->conditions, 0x1e, q->result == 0);
+        return 1;
+    case 0x5768FC7D:
+        ConditionUpdateBit(actor->conditions, 0x1f, q->result);
+        return 1;
+    case 0xDD2A6F81:
+        ConditionUpdateBit(actor->conditions, 0x20, q->result);
+        return 1;
+    case 0x0A9B5977:
+        ConditionUpdateBit(actor->conditions, 0x21, q->result);
+        return 1;
+    case 0xCA4F2282:
+        ConditionUpdateBit(actor->conditions, 0x22, q->result == 0);
+        return 1;
+    case 0x6E01EDEE:
+        ConditionSetBit(actor->conditions, 0x21, q->result);
+        return 1;
+    case 0xF30A7B62:
+        ConditionSetBit(actor->conditions, 0x23, q->result);
+        return 1;
+    case 0xF86BC5C4:
+        ConditionSetBit(actor->conditions, 0x3, q->result);
+        return 1;
+    case 0xF9D0235B:
+        ConditionUpdateBit(actor->conditions, 0x19, q->result);
+        return 1;
+    case 0x91712AE0:
+        ConditionUpdateBit(actor->conditions, 0x18, q->result);
+        return 1;
+    case 0x08783452:
+        ConditionUpdateBit(actor->conditions, 0x23, q->result == 0);
+        return 1;
+    case 0x77EE7124:
+        ConditionSetBit(actor->conditions, 0x44, q->result == 0);
+        return 1;
+    case 0x34AF08DF:
+        ConditionUpdateBit(actor->conditions, 0x27, q->result == 0);
+        return 1;
+    case 0xCB3587B5:
+        ConditionUpdateBit(actor->conditions, 0x28, q->result == 0);
+        return 1;
+    case 0xC5EA33FB:
+        ((OwnerInfo*)actor->info)->unkE8 = q->result;
+        return 1;
+    case 0x3BF46B10:
+        ((OwnerInfo*)actor->info)->unkEC = q->result;
+        return 1;
+    case 0x55279E32:
+        ((OwnerInfo*)actor->info)->unkF0 = q->result;
+        return 1;
+    case 0x629FDA2C:
+        ((OwnerInfo*)actor->info)->unkF8 = q->result;
+        return 1;
+    case 0xD3727177:
+        ((OwnerInfo*)actor->info)->unkFC = q->result;
+        return 1;
+    case 0x32B7D415:
+        ((OwnerInfo*)actor->info)->unk100 = q->result;
+        return 1;
+    case 0xD12A0E23:
+        actor->unk5E8 = q->result;
+        return 1;
+    case 0x5923B6EF:
+        ConditionUpdateBit(actor->conditions, 0x2c, q->result != 0);
+        return 1;
+    case 0x901310E9:
+        ConditionUpdateBit(actor->conditions, 0x2e, q->result != 0);
+        return 1;
+    case 0xF6F6102A:
+        ConditionUpdateBit(actor->conditions, 0x2d, q->result != 0);
+        return 1;
+    case 0xB97719BA:
+        actor->unk23C = q->result;
+        return 1;
+    case 0x84DBCFE1:
+        ConditionUpdateBit(actor->conditions, 0x2a, q->result != 0);
+        return 1;
+    case 0x4D9E13BB:
+        ConditionSetBit(actor->conditions, 0x22, q->result != 0);
+        return 1;
+    case 0x6DD7C599:
+        ConditionUpdateBit(actor->conditions, 0x2f, q->result != 0);
+        return 1;
+    case 0xF5D15BD4:
+        ConditionUpdateBit(actor->conditions, 0x2b, q->result != 0);
+        return 1;
+    case 0xD0F4AD23:
+        ConditionSetBit(actor->conditions, 0x3e, q->result != 0);
+        return 1;
+    case 0x601B1E0B:
+        ConditionSetBit(actor->conditions, 0x3f, q->result != 0);
+        return 1;
+    case 0xBC526A8B:
+        U80116B28SetTypeId(actor, q->result);
+        return 1;
+    case 0x5CE116F5: {
+        Msg400 info;
+
+        if (SendMsg(q->result, 0x400, &info) != 0 && info.actor != 0) {
+            fn_801174B0(actor, info.actor);
+        }
+        return 1;
+    }
+    case 0x730F4D0B:
+        if (q->result != 0) {
+            fn_800C9C68(actor);
+            ConditionUpdateBit(actor->conditions, 0x29, 1);
+        } else {
+            fn_800C9B68(actor);
+            ConditionUpdateBit(actor->conditions, 0x29, 0);
+        }
+        break;
+    }
+    return 0;
+}
 
 extern "C" int fn_80019F88(int* data, Actor* actor);
 extern "C" int fn_800B22F8(Actor* actor, int slot);
