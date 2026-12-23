@@ -163,6 +163,8 @@ MenuPage lbl_8049E9A8;
 MenuPage lbl_8049EA70;
 MenuPage lbl_8049EB38;
 MenuPage lbl_8049EC00;
+MenuPage lbl_8049ECC8;
+MenuPage lbl_8049ED90;
 
 // A label item: text plus three user words.
 struct MenuLabel : MenuItem {
@@ -1538,6 +1540,25 @@ int MenuPageWatch(int pad) {
         MenuArmWidget();
     }
     return 0;
+}
+
+// Page builder for lbl_8049ECC8 (only when fn_802A1D04 is not 0).
+extern "C" void fn_8021AA14() {
+    MenuLabel* label;
+
+    if (fn_802A1D04() != 0) {
+        label = new MenuLabel(0, 0x154, 0x280, 0x17C, 0x15, 0xDC36BA72, 0, 0, 0);
+        label->flags &= ~1;
+        label->flags |= 2;
+        MenuPageAdd(&lbl_8049ECC8, label, -1);
+        label = new MenuLabel(0, 0xDC, 0x280, 0x104, 0x15, 0x9268A6AF, (int)MenuArmWidget, 0, 0);
+        MenuPageAdd(&lbl_8049ECC8, label, -1);
+        label = new MenuLabel(0, 0xB4, 0x280, 0xDC, 0x15, 0xBAAC5799, (int)MenuGotoScreen, (int)lbl_804D3458, 0);
+        MenuPageAdd(&lbl_8049ECC8, label, -1);
+        lbl_8049ECC8.unkb4 = 0;
+        MenuPageAddHeading(&lbl_8049ECC8, 0xE, 0xBD3B9829);
+        lbl_8049ECC8.minFree += 0x2800;
+    }
 }
 
 static inline int PairHit(int id) {
