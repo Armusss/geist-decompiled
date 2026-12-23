@@ -247,6 +247,16 @@ inline void QueryNameOut(int* out, int target, unsigned long hash) {
     *out = *(int*)&q.result;
 }
 
+// Leaves for state 6 when unk314 has run out, else keeps the gun timer reset (retail materialises the result).
+inline int PlayerKeepFiring(Player* p) {
+    if (p->unk314 == 0) {
+        PlayerSetValue4(&p->state, 6);
+        return 0;
+    }
+    PlayerResetGunTimer(p);
+    return 1;
+}
+
 // Address of one entry of a state's animation-hash row.
 inline u32* StateAnimEntry(u32* anims, int variant) {
     return &anims[variant];
@@ -530,7 +540,22 @@ void fn_8019353C(Player* p, float dt) {
     PlayerSetValue4(&p->state, 3);
 }
 
-// TODO (not drafted yet, 0x1B8 bytes at 0x801935D8)
+// Twin of u_80187370 fn_80188BE0.
+void fn_801935D8(Player* p) {
+    int a;
+    int b;
+    QueryNameOut(&a, p->handle, 0x2DA8293C);
+    QueryNameOut(&b, p->handle, 0xDFF3097A);
+    fn_80048BA8(p, p->unk1D04, 1);
+    Fn800F7F5C(a, b, 0xBC78F550, fn_800498D0(p), p->unk1D04, p->unk14FC);
+    int host = PlayerInHost((Actor*)p);
+    int v = p->animVariant;
+    p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, lbl_803A8FD8[11].anims[v], 0, 0);
+    p->animDone = (void*)fn_80195F5C;
+    p->animLoop = 0x11;
+    p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, lbl_803A8FD8[11].anims[v], 0, 0);
+    p->animLoop2 = 0x11;
+}
 
 void fn_80193790(Player* p, float dt) {
     p->unk638 = 1;
@@ -545,7 +570,22 @@ void fn_80193790(Player* p, float dt) {
     PlayerSetValue4(&p->state, 3);
 }
 
-// TODO (not drafted yet, 0x1B8 bytes at 0x8019382C)
+// Twin of u_80187370 fn_80188F38.
+void fn_8019382C(Player* p) {
+    int a;
+    int b;
+    QueryNameOut(&a, p->handle, 0x2DA8293C);
+    QueryNameOut(&b, p->handle, 0xDFF3097A);
+    fn_80048BA8(p, p->unk1D04, 1);
+    Fn800F7F5C(a, b, 0x8FDD7599, fn_800498D0(p), p->unk1D04, p->unk14FC);
+    int host = PlayerInHost((Actor*)p);
+    int v = p->animVariant;
+    p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, lbl_803A8FD8[10].anims[v], 0, 0);
+    p->animDone = (void*)fn_80195F5C;
+    p->animLoop = 0x11;
+    p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, lbl_803A8FD8[10].anims[v], 0, 0);
+    p->animLoop2 = 0x11;
+}
 
 // ported from u_80187370 fn_801890F0; renamed: 
 void fn_801939E4(Player* p) {
@@ -584,7 +624,22 @@ void fn_80193AB4(Player* p) {
 
 // TODO (not drafted yet, 0x144 bytes at 0x80193D1C)
 
-// TODO (not drafted yet, 0x1A8 bytes at 0x80193E60)
+// Starts state 8: like fn_801935D8, but the event data goes to a local buffer.
+void fn_80193E60(Player* p) {
+    int a;
+    int b;
+    char buf[0x60];
+    QueryNameOut(&a, p->handle, 0x2DA8293C);
+    QueryNameOut(&b, p->handle, 0xDFF3097A);
+    Fn800F7F5C(a, b, 0x42E50A3D, fn_800498D0(p), buf, p->unk14FC);
+    int host = PlayerInHost((Actor*)p);
+    int v = p->animVariant;
+    p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, lbl_803A8FD8[8].anims[v], 0, 0);
+    p->animDone = (void*)fn_80195F5C;
+    p->animLoop = 1;
+    p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, lbl_803A8FD8[8].anims[v], 0, 0);
+    p->animLoop2 = 1;
+}
 
 void fn_80194008(Player* p, float dt) {
     p->unk638 = 1;
@@ -599,9 +654,48 @@ void fn_80194008(Player* p, float dt) {
     }
 }
 
-// TODO (not drafted yet, 0x1A4 bytes at 0x801940A4)
+// Starts state 6 with event 0x0D19E338.
+void fn_801940A4(Player* p) {
+    int a;
+    int b;
+    QueryNameOut(&a, p->handle, 0x2DA8293C);
+    QueryNameOut(&b, p->handle, 0xDFF3097A);
+    int host = PlayerInHost((Actor*)p);
+    int v = p->animVariant;
+    fn_80048BA8(p, p->unk1D04, 1);
+    Fn800F7F5C(a, b, 0x0D19E338, fn_800498D0(p), p->unk1D04, p->unk14FC);
+    p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, lbl_803A8FD8[6].anims[v], 0, 0);
+    p->animDone = (void*)fn_80195F5C;
+    p->animLoop = 1;
+    p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, lbl_803A8FD8[6].anims[v], 0, 0);
+    p->animLoop2 = 1;
+}
 
-// TODO (not drafted yet, 0x1FC bytes at 0x80194248)
+// Update of state 5: once the gun is empty (unk314 == 0) the state ends.
+void fn_80194248(Player* p, float dt) {
+    int a;
+    int b;
+
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    QueryNameOut(&a, p->handle, 0x2DA8293C);
+    QueryNameOut(&b, p->handle, 0xDFF3097A);
+    fn_800769A0(p, dt);
+    PlayerSelectCollisionUpdate(p, dt);
+    PlayerSetValue4(&p->state, 5);
+    if (p->unk328 != 0 && (p->flags7B4 & 0x100000) == 0) {
+        p->flags7B4 |= 0x200000;
+    } else if (p->unk328 == 0) {
+        p->flags7B4 &= ~0x200000;
+    }
+    if (PlayerKeepFiring(p)) {
+        if (Fn800F7DEC(a, b, 0x0020EE36, fn_800498D0(p), 0) != 0x04A3E183) {
+            PlayerSetHeldSlotMode(p, 6);
+        }
+    } else {
+        PlayerSetHeldSlotMode(p, 6);
+    }
+}
 
 // ported from u_80127D80 AiState801356E8__FP5Actor; renamed: lbl_803A00D0->lbl_803A8FD8, PlayerGunAction->fn_80195F5C
 void fn_80194444(Player* p) {
