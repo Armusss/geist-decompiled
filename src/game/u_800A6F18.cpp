@@ -462,6 +462,8 @@ int ConditionSetBit(void* cond, int bit, int set)
     return 1;
 }
 
+// Retail calls HasCondition at every site in this unit (more than 30 `bl`s, none inlined).
+#pragma auto_inline off
 // Test bit `bit` of the condition's flag block at +0x2c.  Returns 0 for a
 // null condition, otherwise 1 when the bit is set.
 int HasCondition(void* cond, int bit)
@@ -474,6 +476,7 @@ int HasCondition(void* cond, int bit)
     mask = 1 << (bit & 0x1f) & ((unsigned long*)((char*)cond + 0x2c))[bit / 32];
     return (-mask | mask) >> 31;
 }
+#pragma auto_inline on
 
 // Clear or set bit `bit` in the condition's flag block at +0x24.
 // Returns 0 for a null condition, 1 otherwise.
