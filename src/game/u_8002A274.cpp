@@ -58,6 +58,7 @@ extern int lbl_804D42A8;
 extern int lbl_804D42AC;
 extern void* lbl_804D42B0;
 extern int lbl_804D42B4;
+extern int lbl_804D42B8;
 extern void* lbl_804D42C4;
 extern int lbl_804D42C8;
 extern int lbl_804D42DC;
@@ -2649,12 +2650,8 @@ extern "C" int fn_80032200() {
 extern "C" void fn_80032E54();
 // TODO (not drafted yet, 0x70 bytes at 0x800333E0)
 // TODO (not drafted yet, 0x54 bytes at 0x80033450)
-// TODO (not drafted yet, 0x314 bytes at 0x800334A4)
-// TODO (not drafted yet, 0x328 bytes at 0x800337B8)
 // TODO (not drafted yet, 0x1BC bytes at 0x800345BC)
 extern "C" void fn_800345BC();
-// TODO (not drafted yet, 0x6B8 bytes at 0x80034778)
-extern "C" void fn_80034778();
 // TODO (not drafted yet, 0x144 bytes at 0x80034E30)
 // TODO (not drafted yet, 0x1A8 bytes at 0x80034F74)
 // TODO (not drafted yet, 0x214 bytes at 0x8003511C)
@@ -3101,6 +3098,203 @@ extern "C" int fn_80033450(int a, float* box, void* c) {
     else if (lbl_804D42B0 != 0)
         r = fn_800334A4(a, box, c);
     return r;
+}
+
+// Primitive of the model lists at lbl_804D42B0 (vertex positions in a plain float array).
+struct CollPrim {
+    int tex;            // 0x00
+    u8 pad04[4];
+    int count;          // 0x08: vertex count
+    u32 flags;          // 0x0C: bit 0: triangle list, else strip
+    u8 pad10[4];
+    Vec3* verts;        // 0x14
+};
+
+struct CollPrimList {
+    CollPrim** prims;   // 0x00
+    int count;          // 0x04
+};
+
+// The turf zone items and regions of Turf.cpp, as read here (same layout).
+struct TurfItem {
+    int tex;            // 0x00
+    u8 pad04[4];
+    int vtxCount;       // 0x08
+    u32 flags;          // 0x0C
+    u8 pad10[0x2C - 0x10];
+    u8* offA;           // 0x2C: display list
+    u8 pad30[4];
+    Vec3* offB;         // 0x34: vertex positions
+    u8 pad38[0x44 - 0x38];
+};
+
+struct TurfRegion {
+    float bounds[6];    // 0x00
+    s16* indices;       // 0x18
+    s16 count;          // 0x1C
+    s16 zone;           // 0x1E
+};
+
+// A 10-byte vertex of the display list; the first word is the position index.
+struct TurfDlVertex {
+    u16 pos;
+    u8 rest[8];
+};
+
+// Hit list filled by fn_800337B8 when the caller wants more than a yes/no answer.
+struct ItemHit {
+    TurfItem* item;
+    int first;
+};
+
+struct ItemHitList {
+    int count;          // 0x00
+    int max;            // 0x04
+    ItemHit* hits;      // 0x08
+};
+
+extern "C" u32 fn_800102F8(int tex);
+TurfItem* TurfRegionItems(TurfRegion* region);
+extern "C" int fn_80034778(Vec3* center, Vec3* half, Vec3* tri);
+
+inline int VecEqual(const Vec3* a, const Vec3* b) {
+    return a->x == b->x && a->y == b->y && a->z == b->z;
+}
+
+// 0x800334A4: does a box touch any solid triangle of the model list of region `index`?
+extern "C" int fn_800334A4(int index, float* bounds, void* m) {
+    CollBox* box = (CollBox*)bounds;
+    PlaceF* place = (PlaceF*)m;
+    if (index >= 0 && index < lbl_804D42B8) {
+        Vec3 local[3];
+        Vec3 tri[3];
+        Vec3 center;
+        Vec3 half;
+        Vec3 tmp;
+        Vec3 origin;
+        CollPrimList* list;
+        CollPrim** prim;
+        int i;
+        int n;
+
+        list = &((CollPrimList*)lbl_804D42B0)[index];
+        half.x = (box->max.x - box->min.x) * 0.5f;
+        center.x = box->min.x + half.x;
+        half.y = (box->max.y - box->min.y) * 0.5f;
+        center.y = box->min.y + half.y;
+        half.z = (box->max.z - box->min.z) * 0.5f;
+        center.z = box->min.z + half.z;
+        lbl_80449068 = *place;
+        origin = place->pos;
+        n = list->count;
+        prim = list->prims;
+        for (i = 0; i < n; i++) {
+            CollPrim* p = *prim++;
+            int step;
+            int v;
+            if (fn_800102F8(p->tex) & 0x1000)
+                continue;
+            step = 1;
+            if (p->flags & 1)
+                step = 3;
+            for (v = 0; v < p->count - 2; v += step) {
+                int k;
+                VecSet(&tri[0], p->verts[v].x, p->verts[v].y, p->verts[v].z);
+                VecSet(&tri[1], p->verts[v + 1].x, p->verts[v + 1].y, p->verts[v + 1].z);
+                VecSet(&tri[2], p->verts[v + 2].x, p->verts[v + 2].y, p->verts[v + 2].z);
+                if (VecEqual(&tri[0], &tri[1]) || VecEqual(&tri[1], &tri[2]) || VecEqual(&tri[2], &tri[0]))
+                    continue;
+                for (k = 0; k < 3; k++) {
+                    tri[k].x -= origin.x;
+                    tri[k].y -= origin.y;
+                    tri[k].z -= origin.z;
+                    fn_800A0094(&tmp, &tri[k]);
+                    local[k].x = tmp.x;
+                    local[k].y = tmp.y;
+                    local[k].z = tmp.z;
+                }
+                if (fn_80034778(&center, &half, local))
+                    return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+// 0x800337B8: does a box touch a solid turf triangle of region `index`? With hits, collects every touching triangle.
+extern "C" int fn_800337B8(int index, float* bounds, Mtx34* m, void* d) {
+    CollBox* box = (CollBox*)bounds;
+    PlaceF* place = (PlaceF*)m;
+    ItemHitList* hits = (ItemHitList*)d;
+    int found = 0;
+    if (index >= 0 && index < lbl_804D42C0) {
+        Vec3 local[3];
+        Vec3 tri[3];
+        Vec3 center;
+        Vec3 half;
+        Vec3 tmp;
+        Vec3 origin;
+        int idx[3];
+        TurfRegion* region;
+        TurfItem* items;
+        s16* list;
+        int count;
+        int i;
+
+        region = &((TurfRegion*)lbl_804D42BC)[index];
+        half.x = 0.5f * (box->max.x - box->min.x);
+        center.x = box->min.x + half.x;
+        half.y = 0.5f * (box->max.y - box->min.y);
+        center.y = box->min.y + half.y;
+        half.z = 0.5f * (box->max.z - box->min.z);
+        center.z = box->min.z + half.z;
+        lbl_80449068 = *place;
+        origin = place->pos;
+        items = TurfRegionItems(region);
+        list = region->indices;
+        count = region->count;
+        if (items == 0)
+            return 0;
+        for (i = 0; i < count; i++) {
+            TurfItem* item = &items[list[i]];
+            int step;
+            int v;
+            if (fn_800102F8(item->tex) & 0x1000)
+                continue;
+            step = 1;
+            if (item->flags & 1)
+                step = 3;
+            for (v = 0; v < item->vtxCount - 2; v += step) {
+                int k;
+                TurfDlVertex* dl = (TurfDlVertex*)(item->offA + 0xC);
+                idx[0] = dl[v].pos;
+                idx[1] = dl[v + 1].pos;
+                idx[2] = dl[v + 2].pos;
+                if (idx[0] == idx[1] || idx[1] == idx[2] || idx[2] == idx[0])
+                    continue;
+                for (k = 0; k < 3; k++) {
+                    tri[k].x = item->offB[idx[k]].x - origin.x;
+                    tri[k].y = item->offB[idx[k]].y - origin.y;
+                    tri[k].z = item->offB[idx[k]].z - origin.z;
+                    fn_800A0094(&tmp, &tri[k]);
+                    local[k].x = tmp.x;
+                    local[k].y = tmp.y;
+                    local[k].z = tmp.z;
+                }
+                if (fn_80034778(&center, &half, local)) {
+                    found = 1;
+                    if (hits == 0)
+                        return 1;
+                    if (hits->hits != 0 && hits->count < hits->max) {
+                        hits->hits[hits->count].item = item;
+                        hits->hits[hits->count].first = v;
+                        hits->count++;
+                    }
+                }
+            }
+        }
+    }
+    return found;
 }
 
 // 0x80034E30: collect the triangles of a slot's mesh inside a box; returns their number (0 if over 256)
