@@ -595,8 +595,27 @@ void AiState80135A1C(Actor* a) {
     FxStart((void*)lbl_804D2E68, 0, 0);
 }
 
-// TODO (not drafted yet, 0xE8 bytes at 0x80135B5C): game logic
-extern "C" void fn_80135B5C();
+// State update with the held-slot action: after the collision update, takes action mode 1 if flag 0x80 was raised.
+extern "C" void fn_80135B5C(Actor* a, float dt) {
+    a->unk638 = 1;
+    a->flags7B4 &= ~1;
+    fn_800769A0(a, dt);
+    PlayerSelectCollisionUpdate(a, dt);
+    if (a->flags678 & 0x80) {
+        a->flags678 &= ~0x80;
+        PlayerSetActionMode(a, 1);
+    }
+    PlayerSetValue4(&a->state, 1);
+    a->unk7D0 = 0;
+    DashUpdate(a);
+    if (!fn_80136594(a) && !fn_801362A4(a) && (a->flags320 & 1)) {
+        if (a->unk7D0 == 0) {
+            PlayerSetHeldSlotMode(a, 2);
+        } else {
+            PlayerSetHeldSlotMode(a, 9);
+        }
+    }
+}
 
 // TODO (not drafted yet, 0xBC bytes at 0x80135C44): game logic
 extern "C" void fn_80135C44();
@@ -605,8 +624,22 @@ void AiState80135D00(Actor* a) {
     PlayerResetGunTimer(a);
 }
 
-// TODO (not drafted yet, 0xE0 bytes at 0x80135D20): game logic
-extern "C" void fn_80135D20();
+extern "C" int fn_80135F6C(Actor* a, float dt);
+
+// State update: runs the gun-button checks and switches to action mode 3 on any movement input.
+extern "C" void fn_80135D20(Actor* a, float dt) {
+    a->unk638 = 1;
+    a->flags7B4 &= ~1;
+    a->unk7D0 = 1;
+    PlayerSetValue4(&a->state, 3);
+    DashUpdate(a);
+    if (!fn_80136594(a) && !fn_801362A4(a)) {
+        fn_80135F6C(a, dt);
+    }
+    if (a->f394 != 0.0f || a->f38C != 0.0f || a->f390 != 0.0f || a->f398 != 0.0f || a->unk328 != 0) {
+        PlayerSetActionMode(a, 3);
+    }
+}
 
 void AiState80135E00(Actor* a) {
     if ((float)rand() / 32767.0f >= 0.5f) {
