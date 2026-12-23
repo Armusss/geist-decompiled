@@ -1592,6 +1592,170 @@ extern "C" int fn_80020694(void) {
     return 1;
 }
 
+extern "C" {
+void FileFlushBuffer(void* p, int size);   // byte-swaps a block of words
+void fn_800070C0(void* p);                 // byte-swaps a word
+void fn_80007118(void* p);                 // byte-swaps a halfword
+}
+
+// Header of the room file chunk (0x20 bytes).
+typedef struct RoomFile {
+    s16 version;      // 0x00: 0x11
+    s16 blockCount;   // 0x02
+    u8 pad04[0x08 - 0x04];
+    int roomCount;    // 0x08
+    u8 pad0c[0x10 - 0x0c];
+    int volumeCount;  // 0x10
+    u8 pad14[0x18 - 0x14];
+    int count18;      // 0x18: number of the 0x10-byte entries at the end of the file
+    u8 pad1c[0x20 - 0x1c];
+} RoomFile;
+
+// A data block of the room file: its size, and its address once the file is loaded.
+typedef struct RoomBlock {
+    int size;
+    void* data;
+} RoomBlock;
+
+extern RoomFile* lbl_804D41C4;
+extern int lbl_804D41C8;       // number of data blocks
+extern RoomBlock* lbl_804D41CC;
+extern int lbl_804D41E0;       // number of entries at lbl_804D41E4
+extern void* lbl_804D41E4;
+
+static inline bool Fits(int avail, int need) {
+    return avail > 0 && need > 0;
+}
+
+// Room file chunk handler: rebuilds the free list of actor nodes, then byte-swaps the file and points its tables
+// into it.
+extern "C" int fn_80021284(void* data, int size, void* arg) {
+    char* p = (char*)data;
+    int left;
+    RoomFile* file;
+    int bytes;
+    int total;
+    int i;
+    int j;
+
+    memset(lbl_804D41EC, 0, 0xB000);
+    lbl_804D41E8 = 0;
+    for (i = 0; i < 0x1600; i++) {
+        lbl_804D41EC[i].actor = 0;
+        lbl_804D41EC[i].owner = -1;
+        lbl_804D41EC[i].next = i + 1;
+    }
+    lbl_804D41EC[0x15FF].next = -1;
+
+    file = (RoomFile*)(size > 0 ? p : 0);
+    lbl_804D41C4 = file;
+    p += sizeof(RoomFile);
+    left = size - sizeof(RoomFile);
+    if (file == 0) {
+        return 0;
+    }
+    fn_80007118(&file->version);
+    fn_80007118(&file->blockCount);
+    fn_800070C0(&file->roomCount);
+    fn_800070C0(&file->volumeCount);
+    fn_800070C0(&file->count18);
+    if (file->version < 0x11) {
+        return 0;
+    }
+    if (file->version > 0x11) {
+        return 0;
+    }
+    lbl_804D41C8 = file->blockCount;
+    lbl_804D41D0 = file->roomCount;
+    lbl_804D41D8 = file->volumeCount;
+    lbl_804D41E0 = file->count18;
+
+    bytes = (file->blockCount * sizeof(RoomBlock) + 15) & ~15;
+    lbl_804D41CC = (RoomBlock*)(Fits(left, bytes) ? p : 0);
+    p += bytes;
+    left -= bytes;
+    FileFlushBuffer(lbl_804D41CC, bytes);
+    total = 0;
+    for (i = 0; i < file->blockCount; i++) {
+        RoomBlock* block = &lbl_804D41CC[i];
+        bytes = block->size;
+        block->data = Fits(left, bytes) ? p : 0;
+        p += bytes;
+        left -= bytes;
+        total += bytes;
+    }
+    bytes = ((total + 15) & ~15) - total;
+    p += bytes;
+    left -= bytes;
+
+    bytes = file->roomCount * sizeof(Room);
+    lbl_804D41D4 = (Room*)(Fits(left, bytes) ? p : 0);
+    p += bytes;
+    left -= bytes;
+    for (i = 0; i < lbl_804D41D0; i++) {
+        Room* room = &lbl_804D41D4[i];
+        FileFlushBuffer(&room->box, sizeof(IBox));
+        fn_800070C0(&room->linkCount);
+        fn_800070C0(&room->links);
+        fn_800070C0(&room->portalCount);
+        fn_800070C0(&room->portals);
+        fn_800070C0(&room->fogNear);
+        fn_800070C0(&room->fogFar);
+        fn_800070C0(&room->link);
+        room->state = 0x1000;
+    }
+    for (i = 0; i < lbl_804D41D0; i++) {
+        Room* room = &lbl_804D41D4[i];
+        bytes = room->portalCount * sizeof(Portal);
+        room->portals = (Portal*)(Fits(left, bytes) ? p : 0);
+        p += bytes;
+        left -= bytes;
+        for (j = 0; j != room->portalCount; j++) {
+            Portal* portal = &room->portals[j];
+            fn_80007118(&portal->id);
+            fn_80007118(&portal->other);
+            fn_800070C0(&portal->volCount);
+            bytes = portal->volCount * sizeof(int);
+            portal->vols = (int*)(Fits(left, bytes) ? p : 0);
+            p += bytes;
+            left -= bytes;
+            FileFlushBuffer(portal->vols, bytes);
+            FileFlushBuffer(portal->pad28, 0x30);
+            FileFlushBuffer(&portal->box, sizeof(IBox));
+        }
+    }
+
+    bytes = file->volumeCount * sizeof(Volume);
+    lbl_804D41DC = (Volume*)(Fits(left, bytes) ? p : 0);
+    p += bytes;
+    left -= bytes;
+    for (i = 0; i < lbl_804D41D8; i++) {
+        Volume* v = &lbl_804D41DC[i];
+        fn_80007118(&v->always);
+        fn_80007118(&v->frame);
+        FileFlushBuffer(&v->box, sizeof(IBox));
+        fn_800070C0(&v->pointCount);
+        fn_800070C0(&v->points);
+        fn_800070C0(&v->value40);
+        fn_800070C0(&v->result);
+    }
+    for (i = 0; i < lbl_804D41D8; i++) {
+        Volume* v = &lbl_804D41DC[i];
+        bytes = v->pointCount * sizeof(Vec3);
+        v->points = (Vec3*)(Fits(left, bytes) ? p : 0);
+        p += bytes;
+        left -= bytes;
+        FileFlushBuffer(v->points, bytes);
+        v->result = RoomNameHash(v->name);
+        v->value40 = 1;
+    }
+
+    bytes = file->count18 * 0x10;
+    lbl_804D41E4 = Fits(left, bytes) ? p : 0;
+    FileFlushBuffer(lbl_804D41E4, bytes);
+    return 1;
+}
+
 // The first word of an actor handle's top byte is its kind.
 typedef struct ActorHead {
     u8 pad0[0x38];
@@ -1657,7 +1821,6 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
 // TODO (not drafted yet, 0x210 bytes at 0x8001F718): fn_8001F718
 // TODO (not drafted yet, 0x6C8 bytes at 0x80020890): fn_80020890
 // TODO (not drafted yet, 0x32C bytes at 0x80020F58): fn_80020F58
-// TODO (not drafted yet, 0x708 bytes at 0x80021284): fn_80021284
 // TODO (not drafted yet, 0x30C bytes at 0x80021A58): fn_80021A58
 // TODO (not drafted yet, 0x7F0 bytes at 0x80021D64): fn_80021D64
 // 0x80022554: QueryMsg's implicit destructor (game/msg.h; String reply at +0x0C, the double null test of the
