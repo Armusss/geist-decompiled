@@ -751,12 +751,20 @@ extern "C" int fn_8016F118(void) { return 0; }
 
 // A built sound id (8 bytes): the MusyX effect id for a sound-table index.
 struct SoundId {
-    int fx;     // 0x00
-    int pad4;
+    int fx;       // 0x00
+    char* name;   // 0x04: offset into the string table until loaded
+};
+
+// A reverb entry of the sound data (0x1C bytes).
+struct SoundReverb {
+    int preset;   // 0x00: preset index (a name offset until loaded)
+    u8 pad4[0x1C - 4];
 };
 
 extern SoundId* lbl_804D4FD8;   // built sound ids (0 when the sound data was not built)
 extern int lbl_804D4FE0;        // number of built sound ids
+extern SoundReverb* lbl_804D4FDC;   // reverb entries
+extern int lbl_804D4FE4;            // number of reverb entries
 extern "C" int fn_80175030(int fx, int* pos, void (*onStop)(void*), void* arg, int handle);
 
 // SoundIdResolve: table index -> effect id (-1 if unknown).
@@ -1184,8 +1192,6 @@ typedef int (*FileHandlerFn)(void* data, int size, void* arg);
 void FileAddHandler(int type, FileHandlerFn handler, void* arg);
 extern "C" int fn_80171D00(void* data, int size, void* arg);
 
-extern int lbl_804D4FDC;
-extern int lbl_804D4FE4;
 
 // SoundInit: registers the sound data chunk handler and resets the reverb, fade and filter state.
 extern "C" int fn_80170348(void) {
@@ -1500,6 +1506,79 @@ extern "C" void fn_80174FD0(void* p);
 extern "C" void* fn_80175000(size_t size);
 extern "C" void fn_801740EC(void);
 
+// Header of the sound data chunk (0x14 bytes): the arrays and the string table follow it.
+struct SoundDataHeader {
+    int version;      // 0x00
+    int numIds;       // 0x04
+    int numReverbs;   // 0x08
+    int stringSize;   // 0x0C
+    int pad10;
+};
+
+extern char** lbl_804D4F3C;   // sound names, by definition index
+extern int lbl_804D4F4C;      // number of sound definitions
+
+static inline int SoundNameFind(const char* name) {
+    int i;
+
+    for (i = 0; i < lbl_804D4F4C; i++) {
+        if (stricmp(lbl_804D4F3C[i], name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static inline u32 ReverbNameFind(const char* name) {
+    u32 i;
+
+    for (i = 0; i < 17; i++) {
+        if (stricmp(lbl_803A7CA8[i], name) == 0) {
+            return i;
+        }
+    }
+    DebugPrintf("Reverb mode \"%s\" not found\n", name);
+    return 0;
+}
+
+// SoundDataHandler: the chunk handler for the built sound data; resolves the names it refers to.
+extern "C" int fn_80171D00(void* data, int size, void* arg) {
+    u8* p = (u8*)data;
+    SoundDataHeader* header = size > 0 ? (SoundDataHeader*)p : 0;
+    int left = size - sizeof(SoundDataHeader);
+    p += sizeof(SoundDataHeader);
+
+    if (header->version == 2) {
+        bool ok;
+        char* strings;
+        int i;
+
+        lbl_804D4FE0 = header->numIds;
+        ok = left > 0 && lbl_804D4FE0 * sizeof(SoundId) != 0;
+        lbl_804D4FD8 = ok ? (SoundId*)p : 0;
+        p += lbl_804D4FE0 * sizeof(SoundId);
+        left -= lbl_804D4FE0 * sizeof(SoundId);
+        lbl_804D4FE4 = header->numReverbs;
+        ok = left > 0 && lbl_804D4FE4 * sizeof(SoundReverb) != 0;
+        lbl_804D4FDC = ok ? (SoundReverb*)p : 0;
+        p += lbl_804D4FE4 * sizeof(SoundReverb);
+        left -= lbl_804D4FE4 * sizeof(SoundReverb);
+        ok = left > 0 && header->stringSize > 0;
+        strings = ok ? (char*)p : 0;
+        for (i = 0; i < lbl_804D4FE0; i++) {
+            lbl_804D4FD8[i].name = strings + (int)lbl_804D4FD8[i].name;
+            lbl_804D4FD8[i].fx = SoundNameFind(lbl_804D4FD8[i].name);
+        }
+        for (i = 0; i < lbl_804D4FE4; i++) {
+            lbl_804D4FDC[i].preset = (int)(strings + lbl_804D4FDC[i].preset);
+            lbl_804D4FDC[i].preset = ReverbNameFind((const char*)lbl_804D4FDC[i].preset);
+        }
+    } else {
+        DebugPrintf("MSX version mis-match (expected %d, got %d)\n", 2);
+    }
+    return 1;
+}
+
 // SoundSystemInit: allocates the slot table, starts MusyX with the game's heap, sets up the studios and loads the
 // common sound groups.
 extern "C" int fn_801719BC(void) {
@@ -1559,7 +1638,6 @@ extern "C" void* fn_80175000(size_t size) { return MemAlloc(size, "Msx.cpp", 0x4
 // TODO (not drafted yet, 0x114 bytes at 0x80170B14): fn_80170B14
 // TODO (not drafted yet, 0x180 bytes at 0x80170F64): fn_80170F64
 // TODO (not drafted yet, 0x16C bytes at 0x801710E4): fn_801710E4
-// TODO (not drafted yet, 0x240 bytes at 0x80171D00): fn_80171D00
 // TODO (not drafted yet, 0x478 bytes at 0x80171F40): fn_80171F40
 // TODO (not drafted yet, 0x2A8 bytes at 0x801723B8): fn_801723B8
 // TODO (not drafted yet, 0x1278 bytes at 0x80172660): fn_80172660
