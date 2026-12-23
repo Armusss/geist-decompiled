@@ -1237,10 +1237,184 @@ extern "C" int fn_8001F368(const Box* box, int* out) {
     return *out != 0;
 }
 
-extern "C" void fn_8001F928(int a, IBox* box);
+int ModelBoneHitSphere(int from, int to, int box, int mtx, int pos, int normal);
+extern "C" {
+void fn_8009F44C(IVec3* out, void* mtx, IVec3* in);   // into the frame of an integer matrix
+int fn_800357E0(int model, Vec3* from, Vec3* to, Vec3* pos, Vec3* normal, int* flags, int a, int b);
+int fn_80036BF0(Vec3* from, Vec3* to, Box* box, float* t, Vec3* pos);   // line against a box
+void fn_800228F4(Actor* actor, int query, IBox* line, IVec3* pos, IVec3* normal, int flags, int room);
+int fn_80022698(Actor* self, int (*filter)(void*, int), int arg);
+}
+
+// LineHitPortal: casts the line against a portal's model and records the hit; the portal's box stands in for a model
+// that asks for it (0x01000000), unless the caller takes those as hits outright (0x04000000).
+// Inline: the block is in fn_8001F928 twice, leaving 0 or 1 in a register that is or'ed into the caller's count.
+static inline int LineHitPortal(Portal* portal, Vec3* from, Vec3* to, IBox* line, int query, int boxOk, int room) {
+    int flags = query;
+    Vec3 pos;
+    Vec3 normal;
+
+    if (fn_800357E0(portal->id, from, to, &pos, &normal, &flags, 0, 0)) {
+        IVec3 ipos;
+        IVec3 inormal;
+
+        if (flags & 0x01000000) {
+            Box b;
+
+            if (boxOk) {
+                return 1;
+            }
+            fn_8016D864(&b, &portal->box);
+            if (fn_80036BF0(from, to, &b, 0, &pos) == 0) {
+                return 0;
+            }
+            normal.x = 0.0f;
+            normal.y = 0.0f;
+            normal.z = 0.0f;
+        }
+        ipos.x = (int)pos.x;
+        ipos.y = (int)pos.y;
+        ipos.z = (int)pos.z;
+        inormal.x = (int)(4096.0f * normal.x);
+        inormal.y = (int)(4096.0f * normal.y);
+        inormal.z = (int)(4096.0f * normal.z);
+        fn_800228F4(0, query, line, &ipos, &inormal, flags, room);
+        return 1;
+    }
+    return 0;
+}
+
+// LineNextRoom: the room behind the first opening the line meets farther along than the last one (0 if none).
+// Inline: the result is left in a register (0 at the loop's end) before the caller copies and tests it.
+static inline Room* LineNextRoom(Room* room, Vec3* from, Vec3* to, float* last) {
+    RoomLink* links = room->links;
+    int count = room->linkCount;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        Box b;
+        float t;
+
+        fn_8016D864(&b, &lbl_804D41DC[links[i].volume].box);
+        if (fn_80036BF0(from, to, &b, &t, 0) && *last < t) {
+            *last = t;
+            return &lbl_804D41D4[links[i].room];
+        }
+    }
+    return 0;
+}
+
+// Casts a line (its two ends in `line`) from the room(s) its start is in, through the openings it crosses, against the
+// actors and portals of each room. Returns what fn_80022698 makes of the hits collected.
+extern "C" int fn_8001F928(Actor* self, IBox* line, int query, int (*filter)(void*, int), int arg) {
+    int rooms[8];
+    Vec3 from;
+    Vec3 to;
+    int* start;
+    int count;
+    int boxOk;
+
+    if (lbl_804D2638 == 0) {
+        query |= 0x80000000;
+    }
+    from.x = line->min.x;
+    from.y = line->min.y;
+    from.z = line->min.z;
+    to.x = line->max.x;
+    to.y = line->max.y;
+    to.z = line->max.z;
+    start = rooms;
+    count = RoomsListAt(&line->min, start, 8);
+    if (count == 0 || rooms[0] == 0) {
+        return 0;
+    }
+    lbl_804D4268 = 0;
+    lbl_80393D70.x = line->min.x;
+    lbl_80393D70.y = line->min.y;
+    lbl_80393D70.z = line->min.z;
+    boxOk = query & 0x04000000;
+    for (int i = 0; i < count; i++) {
+        int index = *start++;
+        Room* room = &lbl_804D41D4[index];
+        float last = 0.0f;
+
+        do {
+            int hit = 0;
+
+            if ((query & 0x80000000) == 0) {
+                for (int n = room->head[0]; n != -1;) {
+                    ObjNode* node = &lbl_804D41EC[n];
+                    Actor* actor = node->actor;
+
+                    if (actor != self && (actor->flags & 8)) {
+                        Mtx34 m;
+                        Box b;
+                        IVec3 ipos;
+                        IVec3 inormal;
+                        Vec3 pos;
+                        Vec3 normal;
+                        IVec3 local;
+                        IBox* bounds;
+
+                        ActorGetMatrix(&m, actor);
+                        fn_8016D864(&b, actor->ptr40);
+                        bounds = (IBox*)actor->ptr40;
+                        local.x = line->min.x - actor->pos.x;
+                        local.y = line->min.y - actor->pos.y;
+                        local.z = line->min.z - actor->pos.z;
+                        fn_8009F44C(&local, actor, &local);
+                        if (IBoxHas(bounds, &local)) {
+                            ipos.x = line->min.x;
+                            ipos.y = line->min.y;
+                            ipos.z = line->min.z;
+                            inormal.x = 0;
+                            inormal.y = 0;
+                            inormal.z = 0;
+                            fn_800228F4(actor, query, line, &ipos, &inormal, query, index);
+                        } else if (ModelBoneHitSphere((int)&from, (int)&to, (int)&b, (int)&m, (int)&pos,
+                                                      (int)&normal)) {
+                            ipos.x = (int)pos.x;
+                            ipos.y = (int)pos.y;
+                            ipos.z = (int)pos.z;
+                            inormal.x = (int)(4096.0f * normal.x);
+                            inormal.y = (int)(4096.0f * normal.y);
+                            inormal.z = (int)(4096.0f * normal.z);
+                            fn_800228F4(actor, query, line, &ipos, &inormal, query, index);
+                        }
+                    }
+                    n = node->next;
+                }
+            }
+            if ((query & 0x40000000) == 0) {
+                int portalCount = room->portalCount;
+
+                if ((query & 0x02000000) == 0) {
+                    for (int j = 0; j < portalCount; j++) {
+                        Portal* portal = &room->portals[j];
+                        if (!(portal->other & 2) && (portal->other & 0x10)) {
+                            hit |= LineHitPortal(portal, &from, &to, line, query, boxOk, index);
+                        }
+                    }
+                } else {
+                    for (int j = 0; j < portalCount; j++) {
+                        Portal* portal = &room->portals[j];
+                        if (!(portal->other & 2) && (portal->other & 8)) {
+                            hit |= LineHitPortal(portal, &from, &to, line, query, boxOk, index);
+                        }
+                    }
+                }
+                if (hit) {
+                    break;
+                }
+            }
+            room = LineNextRoom(room, &from, &to, &last);
+        } while (room != 0);
+    }
+    return fn_80022698(self, filter, arg);
+}
 
 // fn_8001F928 with a float box, truncated to integers.
-extern "C" void fn_800201E4(int a, Box* b) {
+extern "C" int fn_800201E4(Actor* self, Box* b, int query, int (*filter)(void*, int), int arg) {
     IBox ib;
 
     ib.min.x = (int)b->min.x;
@@ -1249,7 +1423,7 @@ extern "C" void fn_800201E4(int a, Box* b) {
     ib.max.x = (int)b->max.x;
     ib.max.y = (int)b->max.y;
     ib.max.z = (int)b->max.z;
-    fn_8001F928(a, &ib);
+    return fn_8001F928(self, &ib, query, filter, arg);
 }
 
 extern "C" void MemFree(void* p, const char* file, int line);
@@ -1484,7 +1658,6 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
 // TODO (not drafted yet, 0x28C bytes at 0x8001F0DC): fn_8001F0DC
 // TODO (not drafted yet, 0x2BC bytes at 0x8001F45C): fn_8001F45C
 // TODO (not drafted yet, 0x210 bytes at 0x8001F718): fn_8001F718
-// TODO (not drafted yet, 0x8BC bytes at 0x8001F928): fn_8001F928
 // TODO (not drafted yet, 0x6C8 bytes at 0x80020890): fn_80020890
 // TODO (not drafted yet, 0x32C bytes at 0x80020F58): fn_80020F58
 // TODO (not drafted yet, 0x708 bytes at 0x80021284): fn_80021284
