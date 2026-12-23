@@ -48,6 +48,7 @@ extern "C" void fn_80108528();
 extern "C" void fn_8010883C();
 void CubeTevSetupIndirectTwo();
 void CubeTevOneStageSwapC();
+void CubeTevSetupTwoTexGens();
 void CubeTevSetupRingAndBlend(float sx, float sy);
 void CubeTevSetupRingIndirect(float sx, float sy);
 void CubeTevSetupRingBlend15(float sx, float sy);
@@ -1323,8 +1324,34 @@ void fn_80097FF0(int r, int g, int b, int a, int texArg) {
 }
 // TODO (not drafted yet, 0x14C bytes at 0x800980F8)
 extern "C" void fn_800980F8();
-// TODO (not drafted yet, 0x1B8 bytes at 0x80098244)
-// (declared above)
+// fn_80095E28's two passes over the whole screen: takes (255 - r, g, b) away and adds it back with a logic-op blend.
+void fn_80098244(int r, int g, int b) {
+    if (lbl_804D4154 == 0) {
+        GXColor black = {0, 0, 0, 0};
+        GXColor inverse = {0, 0, 0, 255};
+        inverse.r = 255 - r;
+        inverse.g = 255 - g;
+        inverse.b = 255 - b;
+        GfxSetVtxDesc(5);
+        GfxSetMaterial(0);
+        fn_8010CF00();
+        fn_80008D10();
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+        GfxSetCullMode(1);
+        GXSetTevKColor(GX_KCOLOR0, black);
+        GfxSetBlendMode(2, 1, 1, 10);
+        DrawScreenQuad(0);
+
+        GXSetTevKColor(GX_KCOLOR0, inverse);
+        GfxSetBlendMode(3, 1, 1, 3);
+        DrawScreenQuad(0);
+        fn_8000FF7C();
+        fn_800097F0();
+    }
+}
 // TODO (not drafted yet, 0x120 bytes at 0x800983FC)
 extern "C" void fn_800983FC();
 // TODO (not drafted yet, 0x120 bytes at 0x8009851C)
@@ -1393,8 +1420,58 @@ void fn_800988A8(int texArg, float t) {
         }
     }
 }
-// TODO (not drafted yet, 0x280 bytes at 0x800989AC)
-extern "C" void fn_800989AC();
+// Draws the frame-buffer copy (or the texture at source) over the screen, its right and lower copies shifted by
+// (dx, dy) pixels, through the two-texture-coordinate TEV setup.
+extern "C" void fn_800989AC(int source, float dx, float dy);
+void fn_800989AC(int source, float dx, float dy) {
+    if (lbl_804D4154 == 0) {
+        GXTexObj* tex;
+        if (source != 0) {
+            tex = (GXTexObj*)source;
+        } else {
+            GfxFbCommit();
+            tex = (GXTexObj*)fn_80115A34(0, 1, 0);
+        }
+        if (tex != 0) {
+            float du = dx / lbl_804D2568;
+            float dv = dy / lbl_804D256C;
+            GfxSetVtxDesc(2);
+            fn_80008D10();
+            GfxSetMaterial(0);
+            CubeTevSetupTwoTexGens();
+            GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+            GXSetAlphaUpdate(GX_TRUE);
+            GXSetColorUpdate(GX_TRUE);
+            GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+            GfxSetCullMode(1);
+            GfxSetBlendMode(1, 1, 0, 3);
+            GXInitTexObjFilter(tex, GX_LINEAR, GX_LINEAR);
+            GfxLoadTexObj(tex, 0);
+
+            float x0 = 0.0f;
+            float y0 = 0.0f;
+            float x1 = 1.0f;
+            float y1 = 1.0f;
+            GXBegin(GX_QUADS, GX_VTXFMT2, 4);
+            GXPosition3f32(x0, y0, 0.0f);
+            GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
+            GXTexCoord2f32(lbl_804D2A58 * (x0 + du) + lbl_804D4728, lbl_804D2A5C * (y0 + dv) + lbl_804D472C);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(x0, y1, 0.0f);
+            GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
+            GXTexCoord2f32(lbl_804D2A58 * (x0 + du) + lbl_804D4728, lbl_804D2A5C * (y1 - dv) + lbl_804D472C);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(x1, y1, 0.0f);
+            GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
+            GXTexCoord2f32(lbl_804D2A58 * (x1 - du) + lbl_804D4728, lbl_804D2A5C * (y1 - dv) + lbl_804D472C);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(x1, y0, 0.0f);
+            GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
+            GXTexCoord2f32(lbl_804D2A58 * (x1 - du) + lbl_804D4728, lbl_804D2A5C * (y0 + dv) + lbl_804D472C);
+            GXTexCoord2f32(0.0f, 0.0f);
+        }
+    }
+}
 // TODO (not drafted yet, 0x388 bytes at 0x80098C2C)
 extern "C" void fn_80098C2C();
 // TODO (not drafted yet, 0x284 bytes at 0x80098FB4)
