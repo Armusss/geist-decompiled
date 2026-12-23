@@ -921,8 +921,49 @@ void AiState801B6B24(Actor* a) {
     a->animFlagFC = 1;
 }
 
-// TODO (not drafted yet, 0x338 bytes at 0x801B6C18): game logic
-extern "C" void fn_801B6C18();
+// Update of the state that throws the carried item.
+extern "C" void fn_801B6C18(Actor* a, float dt) {
+    int unused1;
+    int unused2;
+    QueryGet(&unused1, a->handle, 0x2DA8293C);
+    QueryGet(&unused2, a->handle, 0xDFF3097A);
+    PlayerInHost(a);
+    PlayerResetGunTimer(a);
+    a->unk638 = 1;
+    a->flags7B4 &= ~1;
+    fn_800769A0(a, dt);
+    PlayerSelectCollisionUpdate(a, dt);
+    a->unk7D0 = 1;
+    if (a->unk7D8 == 0.0f) {
+        PlayerSetHeldSlotMode(a, 0);
+    } else if (a->flags678 & 0x80) {
+        a->flags678 &= ~0x80;
+        PlayerSetActionMode(a, 3);
+    } else {
+        PlayerSetValue4(&a->state, 3);
+        if (a->unk328 & 1) {
+            if (PlayerInHost(a) != 0) {
+                if (!(a->flags7B4 & 0x40000) && !(a->flags7B4 & 0x80000)) {
+                    fn_80073E80(a);
+                }
+            }
+        }
+        if ((a->flags31C & 1) && a->unk1D94 == 0) {
+            int id1;
+            int id2;
+            QueryGet(&id1, a->handle, 0x2DA8293C);
+            QueryGet(&id2, a->handle, 0xDFF3097A);
+            fn_80048BA8(a, a->unk1D04, 1);
+            Fn800F7F5C(id1, id2, 0x0D19E338, fn_800498D0(a), a->unk1D04, a->unk14FC);
+            Fn800F7F5C(id1, id2, 0x4E424290, fn_800498D0(a), a->unk1D04, a->unk14FC);
+            if (a->state.cur != 3) {
+                PlayerSetHeldSlotMode(a, 7);
+            } else {
+                PlayerSetActionMode(a, 7);
+            }
+        }
+    }
+}
 
 void AiState801B6F50(Actor* a) {
     int d1;
@@ -1083,10 +1124,115 @@ void AiState801B767C(Actor* a) {
     }
 }
 
-// TODO (not drafted yet, 0x2C4 bytes at 0x801B78C4): game logic
-extern "C" void fn_801B78C4();
+// Enter callback: picks a throw variation from the held item (or at random) and starts both animations.
+extern "C" void fn_801B78C4(Actor* a) {
+    int id1;
+    int id2;
+    QueryGet(&id1, a->handle, 0x2DA8293C);
+    QueryGet(&id2, a->handle, 0xDFF3097A);
+    int kind = Fn800F7DEC(id1, id2, 0x0020EE36, fn_800498D0(a), 0);
+    if (kind == 0xC0BECF7E || kind == 0x11D2C025) {
+        a->unk7D4 = 2;
+    } else if (rand() / 32767.0f >= 0.5f) {
+        a->unk7D4 = 0;
+    } else {
+        a->unk7D4 = 1;
+    }
+    int idx = PlayerInHost(a);
+    int anim;
+    if (a->flags7B4 & 0x80000) {
+        anim = a->set[idx]->a20;
+    } else {
+        anim = a->set[idx]->a18;
+    }
+    a->anim98 = fn_800A1BC8(a->set[idx]->a14, anim, lbl_803AAE98[0].byVariant[0], a->unk7D4, 0);
+    if (a->anim98 == -1) {
+        a->unk7D4 = 0;
+        a->anim98 = fn_800A1BC8(a->set[idx]->a14, anim, lbl_803AAE98[0].byVariant[0], a->unk7D4, 0);
+    }
+    a->cb8C = (void*)fn_801B7B88;
+    a->animFlagA4 = 1;
+    AiAnimSet* set = a->set[idx];
+    if (a->flags7B4 & 0x80000) {
+        anim = set->a24;
+    } else {
+        anim = set->a1C;
+    }
+    a->animF0 = fn_800A1BC8(set->a14, anim, lbl_803AAE98[0].byVariant[0], a->unk7D4, 0);
+    if (a->animF0 == -1) {
+        a->unk7D4 = 0;
+        a->animF0 = fn_800A1BC8(a->set[idx]->a14, anim, lbl_803AAE98[0].byVariant[0], a->unk7D4, 0);
+    }
+    a->cbE4 = (void*)fn_801B7B88;
+    a->animFlagFC = 1;
+}
 
-// TODO (not drafted yet, 0x414 bytes at 0x801B7B88): game logic
+// Animation event handler of the throw states.
+extern "C" int fn_801B7B88(int action, void* p) {
+    Actor* a = (Actor*)p;
+    int id1;
+    int id2;
+    MsgQuery query;
+    query.handle = a->handle;
+    query.hash = action;
+    if (fn_800C5210(query.handle, 0xC06, &query) == 1) {
+        return 0;
+    }
+    QueryGet(&id1, a->handle, 0x2DA8293C);
+    QueryGet(&id2, a->handle, 0xDFF3097A);
+
+    switch (action) {
+    case 0x1B83833F:
+        if (a->state.cur == 5) {
+            if (Fn800F7DEC(id1, id2, 0x0020EE36, fn_800498D0(a), 0) != 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 3);
+            } else {
+                PlayerSetActionMode(a, a->state.next);
+            }
+        } else if (a->state.cur == 7) {
+            if (Fn800F7DEC(id1, id2, 0x953D50F2, fn_800498D0(a), 0) != 0x04A3E183) {
+                PlayerSetActionMode(a, 3);
+            } else {
+                PlayerSetActionMode(a, a->state.next);
+            }
+        } else if (a->state.cur == 8) {
+            if (Fn800F7DEC(id1, id2, 0xF829DB93, fn_800498D0(a), 0) != 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 3);
+            } else {
+                PlayerSetActionMode(a, a->state.next);
+            }
+        } else if (a->state.cur == 0xD) {
+            a->flags7B4 |= 0x20000;
+        } else {
+            PlayerSetActionMode(a, a->state.next);
+        }
+        break;
+    case 0x0020EE36:
+        fn_80048BA8(a, a->unk1D04, 1);
+        Fn800F7F5C(id1, id2, action, fn_800498D0(a), a->unk1D04, a->unk14FC);
+        break;
+    case 0xF829DB93:
+        fn_80048BA8(a, a->unk1D04, 0);
+        Fn800F7F5C(id1, id2, action, fn_800498D0(a), a->unk1D04, a->unk14FC);
+        break;
+    case 0x0D19E338:
+    case 0x42E50A3D:
+    case 0x96224FCC:
+    case 0x9791AF51:
+        fn_80048BA8(a, a->unk1D04, 1);
+        Fn800F7F5C(id1, id2, action, fn_800498D0(a), a->unk1D04, a->unk14FC);
+        break;
+    case 0xE6B71BCC:
+        fn_80048BA8(a, a->unk1D04, 1);
+        Fn800F7F5C(id1, id2, action, fn_800498D0(a), a->unk1D04, a->unk14FC);
+        break;
+    case 0x968CBE3D:
+        fn_80048BA8(a, a->unk1D04, 1);
+        Fn800F7F5C(id1, id2, action, fn_800498D0(a), a->unk1D04, a->unk14FC);
+        break;
+    }
+    return 0;
+}
 
 int AiState801B7F9C(Actor* a) {
     return lbl_803AAE98[a->state.cur].byVariant[14];

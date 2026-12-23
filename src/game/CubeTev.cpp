@@ -1492,8 +1492,130 @@ void TevResetCache(void) {
     TevStateReset();
 }
 
-// TODO (not drafted yet, 0x6B0 bytes at 0x8010F110): builds the effect lookup textures (MemAlloc buffers at lines 0x158..)
-void CubeTevUndrafted_8010F110();
+extern float lbl_804D2DB0;   // near distance of the effect projection
+extern float lbl_804D2DB4;   // far distance
+extern float lbl_804D4C20;
+void TurfPlotPixel(u8* base, int width, int y, int x, u8 value);   // Turf.cpp
+
+float __fabsf(float x);
+
+// Square root through the reciprocal square root estimate. Retail has the paired-single asm block
+// (lfs/ps_rsqrte/ps_res/stfs); kept in C while the unit does not fully match.
+static inline float TevSqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = __fres(__frsqrte(x));
+    }
+    return r;
+}
+
+// 0x8010F110 builds the effect lookup textures (depth, clamp ramp, radial ring and a 16x16 index map), clears
+// the cached TEV state and loads the two post-transform matrices.
+extern "C" void fn_8010F110(void) {   // called from other units, keeps its placeholder name
+    int size;
+    u8* buf;
+    int depth;
+    u32 i;
+    u32 j;
+    float v;
+    float dx;
+    float dy;
+    float dist;
+    int k;
+    float near;
+    float far;
+    float range;
+    float off;
+    Mtx m;
+
+    size = GXGetTexBufferSize(0x80, 0x100, GX_TF_I8, GX_FALSE, 0);
+    buf = (u8*)MemAlloc(size, "CubeTev.cpp", 0x158);
+    for (depth = 0x8000; depth < 0x10000; depth++) {
+        int x = ((depth >> 8) & 0xFF) - 0x80;
+        int y = depth & 0xFF;
+        k = (int)(255.0f * (-64.0f / ((float)depth - 65536.0f)));
+        if (k > 0xFF) {
+            k = 0xFF;
+        }
+        if (k < 0) {
+            k = 0;
+        }
+        TurfPlotPixel(buf, 0x80, y, x, k);
+    }
+    GXInitTexObj(&gTevTexObjs[0], buf, 0x80, 0x100, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GXInitTexObjLOD(&gTevTexObjs[0], GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    DCFlushRange(buf, size);
+    lbl_804D4C34 = buf;
+
+    size = GXGetTexBufferSize(8, 0x100, GX_TF_I8, GX_FALSE, 0);
+    buf = (u8*)MemAlloc(size, "CubeTev.cpp", 0x1DF);
+    for (i = 0; i < 0x100; i++) {
+        for (j = 0; j < 8; j++) {
+            v = (float)i / 255.0f;
+            if (v < 0.0f) {
+                v = 0.0f;
+            }
+            if (v > 1.0f) {
+                v = 1.0f;
+            }
+            TurfPlotPixel(buf, 8, i, j, (int)(255.0f * v));
+        }
+    }
+    GXInitTexObj(&gTevTexObjs[1], buf, 8, 0x100, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GXInitTexObjLOD(&gTevTexObjs[1], GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    DCFlushRange(buf, size);
+    lbl_804D4C38 = buf;
+
+    size = GXGetTexBufferSize(0x80, 0x80, GX_TF_I8, GX_FALSE, 0);
+    buf = (u8*)MemAlloc(size, "CubeTev.cpp", 0x207);
+    for (i = 0; i < 0x80; i++) {
+        dy = (float)i - 128.0f;
+        for (j = 0; j < 0x80; j++) {
+            dx = (float)j - 128.0f;
+            dist = TevSqrt(dy * dy + dx * dx) - 40.0f;
+            if (dist < 0.0f) {
+                v = 0.0f;
+            } else {
+                if (dist > 140.0f) {
+                    dist = 140.0f;
+                }
+                v = fn_800A1394(90.0f * dist / 140.0f);
+            }
+            TurfPlotPixel(buf, 0x80, i, j, (int)(255.0f * v));
+        }
+    }
+    GXInitTexObj(&gTevTexObjs[2], buf, 0x80, 0x80, GX_TF_I8, GX_MIRROR, GX_MIRROR, GX_FALSE);
+    GXInitTexObjLOD(&gTevTexObjs[2], GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    DCFlushRange(buf, size);
+    lbl_804D4C3C = buf;
+
+    size = GXGetTexBufferSize(0x10, 0x10, GX_TF_I8, GX_FALSE, 0);
+    buf = (u8*)MemAlloc(size, "CubeTev.cpp", 0x180);
+    for (k = 0; k < 0x100; k++) {
+        buf[((k << 3) & 0x18) + ((k << 4) & 0xC0) + ((k >> 2) & 0x20) + ((k >> 4) & 7)] = k;
+    }
+    GXInitTexObj(&gTevTexObjsLo[0], buf, 0x10, 0x10, GX_TF_I8, GX_CLAMP, GX_REPEAT, GX_FALSE);
+    GXInitTexObjLOD(&gTevTexObjsLo[0], GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    DCFlushRange(buf, size);
+    lbl_804D4C28 = buf;
+
+    TevStateReset();
+
+    near = lbl_804D2DB0;
+    far = lbl_804D2DB4;
+    off = lbl_804D4C20;
+    range = far - near;
+    PSMTXScale(m, 0.0f, 0.0f, 0.0f);
+    m[0][2] = far / range;
+    m[0][3] = far * near / range;
+    m[1][2] = m[0][2] * off;
+    m[1][3] = m[0][3] * off;
+    m[2][2] = 1.0f;
+    GXLoadTexMtxImm(m, 0x79, GX_MTX3x4);
+    GXLoadTexMtxImm(lbl_8039EC50, 0x76, GX_MTX3x4);
+}
 
 extern "C" void fn_8010D258(int mask);
 

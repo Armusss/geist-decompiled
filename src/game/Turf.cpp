@@ -5,15 +5,19 @@
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include <dolphin/types.h>
+#include <dolphin/gx.h>
+#include <dolphin/mtx.h>
 
 struct TurfItem {
     int id;                 // 0x00
-    u8 unk4[0x0C - 4];
+    int texture;            // 0x04
+    int vtxCount;           // 0x08
     u32 flags;              // 0x0C
     int stamp;              // 0x10
-    u8 unk14[0x2C - 0x14];
-    int offA;               // 0x2C
-    u8 unk30[0x34 - 0x30];
+    Vec min;                // 0x14 bounds
+    Vec max;                // 0x20
+    u32 offA;               // 0x2C display list
+    int listSize;           // 0x30
     int offB;               // 0x34
     int table;              // 0x38
     int offC;               // 0x3C
@@ -54,7 +58,8 @@ extern "C" void fn_80008C00(const char* msg);
 extern "C" void fn_800050B4(void* p, int value, int size);
 extern u8 lbl_803ADFA0[];         // was gTurfTable
 struct TurfDef {
-    int w[12];
+    int w[9];
+    Vec pos;                // 0x24
 };
 extern TurfDef lbl_803DAA40;        // was gTurfDef
 
@@ -70,7 +75,9 @@ extern "C" void fn_8000F874(int handle);
 int FileAddHandler(int type, int (*handler)(void*, int, void*), void* arg);   // 0x8001950C
 
 struct TurfRegion {
-    u8 unk0[0x1E];
+    float bounds[6];        // 0x00
+    s16* indices;           // 0x18 items of the zone drawn for this region
+    s16 count;              // 0x1C
     s16 zone;               // 0x1E
 };
 extern int lbl_804D2620;       // was gTurfPassFlag
@@ -323,7 +330,219 @@ void TurfSetDef(int huntArg, int* def) {
     lbl_803DAA40 = *(TurfDef*)def;
 }
 
-// TODO (not drafted yet, 0x700 bytes at 0x800137DC): draws the visible tiles of a region (30 callees)
+// The material a region is drawn with; only copied as a whole here (8-byte aligned, 0x280 bytes).
+struct GfxMaterial {
+    f64 data[0x50];
+};
+
+// What a deferred (translucent) item keeps until it is drawn.
+struct TurfDrawObj {
+    GfxMaterial material;   // 0x000
+    u8 unk280[0x14];        // 0x280
+    TurfItem* item;         // 0x294
+    int unk298;             // 0x298
+    int texture;            // 0x29C
+};
+
+void GfxSetVtxDesc(int format);
+void TevSetBaseMtx(Mtx src);
+void TevSetKColor2(GXColor* color);
+void GfxSetMaterial(void* obj);
+void GfxSetCullMode(int mode);
+void GfxSelectTexture(int texture);
+void GfxSetFogC(int on);
+void GfxSetLightingEnable(int on, int* out);
+int GfxSetColorSrcs(int amb0, int amb1, int mat0, int mat1, GfxMaterial* out);
+int GfxSetAmbColor(GXColor* color, GfxMaterial* out);
+int GfxSetMatColor(GXColor* color, GfxMaterial* out);
+TurfItem* FxDispatchScrollSource(u32* source);
+int HuntBotHit(void* obj, float* box);
+void DeferAdd(int priority, Vec* pos, void (*draw)(void*), void* arg);
+void* ScratchBAlloc(int size);
+void fn_80008AD8(void* state);   // save render state
+extern "C" void fn_800092CC(void);
+extern "C" void fn_8000895C(void* p);
+extern "C" u32 fn_80010000(int id);
+extern "C" int fn_80010330(int id, int a);
+extern "C" int fn_80010448(int id, int a);
+extern "C" u32 fn_800102F8(int id);
+extern "C" int fn_8000FECC(int id);
+extern "C" void fn_80112D84(void* record, int mode, void* out, float scale);
+extern "C" void fn_8016D864(float* out, int* in);
+extern "C" void fn_800147C0(TurfItem* item);
+extern "C" void fn_80013FBC(TurfDrawObj* obj);
+extern int lbl_804D4000;        // primitives drawn
+extern int lbl_804D4190;
+extern u32 lbl_804D2628;
+
+// The item list of the zone a region belongs to (the body of TurfRegionItems, which retail also has inline here).
+static inline TurfItem* RegionItems(TurfRegion* region) {
+    s16 zone = region->zone;
+    if (zone >= 0 && zone < lbl_804D417C) {
+        return lbl_804D416C[zone].items;
+    }
+    return 0;
+}
+
+// Draws an item from its display list (or through the software path). Retail repeats the whole block for the
+// scroll-source item.
+static inline void TurfDrawItem(TurfItem* item) {
+    if (item->offA != 0 && item->listSize != 0) {
+        if (lbl_804D4190 == 0) {
+            if (item->flags & 1) {
+                lbl_804D4000 += item->vtxCount / 3;
+            } else {
+                lbl_804D4000 += item->vtxCount - 2;
+            }
+            GXSetArray(GX_VA_POS, (void*)item->offB, 12);
+            GXSetArray(GX_VA_NRM, (void*)item->table, 12);
+            GXSetArray(GX_VA_CLR0, (void*)item->offC, 4);
+            GXSetArray(GX_VA_TEX0, (void*)item->offD, 4);
+            GXSetArray(GX_VA_TEX1, (void*)item->offD, 4);
+            GXCallDisplayList((void*)item->offA, item->listSize);
+        } else {
+            fn_800147C0(item);
+        }
+    }
+}
+
+// Queues a translucent item to be drawn later, sorted by its centre. Retail repeats the whole block.
+static inline void TurfDeferItem(TurfItem* item, GfxMaterial* material, int param, int texture) {
+    int priority = fn_8000FECC(item->id);
+    TurfDrawObj* obj = (TurfDrawObj*)ScratchBAlloc(sizeof(TurfDrawObj));
+    obj->item = item;
+    obj->unk298 = param;
+    obj->texture = texture;
+    fn_80008AD8(obj->unk280);
+    obj->material = *material;
+    Vec center;
+    PSVECAdd(&item->max, &item->min, &center);
+    PSVECScale(&center, &center, 0.5f);
+    DeferAdd(priority, &center, (void (*)(void*))fn_80013FBC, obj);
+}
+
+// 0x800137DC draws the items of a region; translucent ones are deferred.
+extern "C" void fn_800137DC(int index, int flag, void* lights) {
+    TurfRegion* region;
+    TurfFlag* zoneFlag;
+    TurfItem* items;
+    GfxMaterial material;
+    float box[6];
+    int bounds[6];
+    int param;
+    int i;
+
+    if (lbl_804D2624 == 0) {
+        return;
+    }
+    if (index < 0 || index >= lbl_804D4180) {
+        return;
+    }
+    region = (TurfRegion*)lbl_804D4170 + index;
+    zoneFlag = &lbl_804D4184[region->zone];
+    items = RegionItems(region);
+    if (items == 0) {
+        return;
+    }
+    GfxSetVtxDesc(6);
+    TevSetBaseMtx(0);
+    fn_800092CC();
+    if (lbl_804D4194 == 0) {
+        fn_80112D84(lights, 0xAE, &material, 1.0f);
+    } else {
+        fn_80112D84(lights, 1, &material, 1.0f);
+    }
+    GfxSetMaterial(&material);
+    GXColor color = *(GXColor*)&lbl_804D262C;
+    TevSetKColor2(&color);
+    bounds[0] = region->bounds[0];
+    bounds[1] = region->bounds[1];
+    bounds[2] = region->bounds[2];
+    bounds[3] = region->bounds[3];
+    bounds[4] = region->bounds[4];
+    bounds[5] = region->bounds[5];
+    fn_8016D864(box, bounds);
+    param = HuntBotHit((void*)lbl_804D4160, box);
+    fn_80008B94(param);
+    for (i = 0; i < region->count; i++) {
+        int texture = -1;
+        int blend;
+        TurfItem* item = &items[region->indices[i]];
+        if (lbl_804D4194 != 0 && (fn_800102F8(item->id) & 0x20000)) {
+            continue;
+        }
+        if (item->stamp == lbl_804D4164) {
+            continue;
+        }
+        item->stamp = lbl_804D4164;
+        if (lights == 0 || (item->flags & 0x20) || (fn_80010000(item->id) & 0x10000)) {
+            GfxSetLightingEnable(0, (int*)&material);
+            blend = GfxSetColorSrcs(0, 0, 1, 1, &material);
+        } else {
+            GfxSetLightingEnable(1, (int*)&material);
+            if (lbl_804D4194 == 0) {
+                if (zoneFlag->mode == 2) {
+                    GXColor amb = *(GXColor*)&zoneFlag->r;
+                    GfxSetAmbColor(&amb, &material);
+                    blend = GfxSetColorSrcs(0, 0, 0, 1, &material);
+                } else if (zoneFlag->mode == 0 && item->texture >= 0) {
+                    texture = item->texture;
+                    GXColor amb = *(GXColor*)&lbl_804D2628;
+                    GfxSetAmbColor(&amb, &material);
+                    blend = GfxSetColorSrcs(0, 0, 0, 1, &material);
+                } else {
+                    GXColor amb = *(GXColor*)&lbl_804D2628;
+                    GfxSetAmbColor(&amb, &material);
+                    blend = GfxSetColorSrcs(1, 0, 0, 1, &material);
+                }
+            } else {
+                GXColor amb = *(GXColor*)&lbl_804D2628;
+                GfxSetAmbColor(&amb, &material);
+                GXColor mat = *(GXColor*)&lbl_804D262C;
+                GfxSetMatColor(&mat, &material);
+                GfxSetColorSrcs(0, 0, 0, 0, &material);
+                blend = 0;
+            }
+        }
+        if (!(item->flags & 0x10000) && blend != 1) {
+            if (lbl_804D4194 == 0) {
+                if (!(fn_80010000(item->id) & 0x80000)) {
+                    Vec center;
+                    center.x = 0.5f * (item->max.x + item->min.x);
+                    center.y = 0.5f * (item->max.y + item->min.y);
+                    center.z = 0.5f * (item->max.z + item->min.z);
+                    PSVECSubtract(&center, &lbl_803DAA40.pos, &center);
+                    GfxSetFogC(PSVECDotProduct(&center, &center) < 100000000.0f);
+                } else {
+                    GfxSetFogC(1);
+                }
+                GfxSelectTexture(texture);
+            }
+            switch (fn_80010448(item->id, 0)) {
+            case 0:
+                break;
+            case 2:
+                if (lbl_804D4194 == 0) {
+                    TurfDeferItem(item, &material, param, texture);
+                }
+                break;
+            case 8:
+                item = FxDispatchScrollSource((u32*)item);
+                if (item == 0) {
+                    break;
+                }
+            default:
+                TurfDrawItem(item);
+                break;
+            }
+        } else if (lbl_804D4194 == 0) {
+            TurfDeferItem(item, &material, param, texture);
+        }
+    }
+    fn_80008B94(0);
+    GfxSetFogC(1);
+    GfxSelectTexture(-1);
+}
 
 // 0x80013EDC copies a region's first six words (its bounds) out, if drawing is enabled.
 int TurfGetRegionBounds(int index, int* out) {
@@ -360,7 +579,45 @@ TurfItem* TurfRegionItems(TurfRegion* region) {
     }
     return 0;
 }
-// TODO (not drafted yet, 0x310 bytes at 0x80013FBC): not read yet
+// 0x80013FBC draws one turf item of an object.
+extern "C" void fn_80013FBC(TurfDrawObj* obj) {
+    TurfItem* item = obj->item;
+    if (item != 0) {
+        GfxSetVtxDesc(6);
+        fn_800092CC();
+        TevSetBaseMtx(0);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetAlphaUpdate(GX_TRUE);
+        fn_8000895C(obj->unk280);
+        GfxSetMaterial(obj);
+        fn_80008B94(obj->unk298);
+        GfxSetCullMode(1);
+        GfxSelectTexture(obj->texture);
+        GXColor color = *(GXColor*)&lbl_804D262C;
+        TevSetKColor2(&color);
+        if (!(fn_80010000(obj->item->id) & 0x80000)) {
+            Vec center;
+            center.x = 0.5f * (obj->item->max.x + obj->item->min.x);
+            center.y = 0.5f * (obj->item->max.y + obj->item->min.y);
+            center.z = 0.5f * (obj->item->max.z + obj->item->min.z);
+            PSVECSubtract(&center, &lbl_803DAA40.pos, &center);
+            GfxSetFogC(PSVECDotProduct(&center, &center) < 100000000.0f);
+        } else {
+            GfxSetFogC(1);
+        }
+        if (fn_80010330(obj->item->id, 1) != 8) {
+            TurfDrawItem(obj->item);
+        } else {
+            TurfItem* source = FxDispatchScrollSource((u32*)item);
+            if (source != 0) {
+                TurfDrawItem(source);
+            }
+        }
+        GfxSetFogC(1);
+        GfxSelectTexture(-1);
+    }
+}
+
 
 // 0x800142CC file handler for a turf data file: checks the version and carves the tables out of the block.
 int TurfFileHandler(void* data, int size, void* unused) {

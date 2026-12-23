@@ -14,7 +14,7 @@ extern "C" int SendMsg(int to, int msg, void* data);
 class Owner;
 
 int   OwnerId(Owner* owner);
-float OwnerValue(Owner* owner, void* actor);
+float OwnerValue(Owner* owner, Vec3* pos);
 void  BitClear(u32* flags, int bit);
 void  ActorPlayAnim(int actor, u32 anim, int arg);
 
@@ -65,7 +65,7 @@ extern "C" void fn_800A3AF4(float value);
 extern "C" void fn_800B9528(float value);
 extern "C" void fn_800B4D94(float value);
 extern "C" void fn_800B4414(float value);
-extern "C" void fn_800B29FC(float value);
+extern "C" int fn_800B29FC(float value);
 extern "C" void TalkUpdate(float value);
 extern "C" void fn_8029B85C(float value);
 extern float  lbl_804D6E48;
@@ -112,6 +112,10 @@ struct GroupEntry {
 };
 
 class Actor;
+
+extern "C" void* fn_800A3990(u32 handle);
+extern "C" int fn_800BA7FC(int type);
+void DebugDrawSphere(int r, int g, int b, int a, float x, float y, float z, float radius);
 
 void BoneGetMatrix(Mtx34* out, void* bone);
 void PlacementToMatrix(Mtx34* out, PlaceF* in);
@@ -214,7 +218,7 @@ void OwnerUpdateSlots(Owner* owner)
         OwnerMsg msg;
         int ok = SendMsg(id, 0x400, &msg);
         if (ok != 0 && msg.actor != 0) {
-            float value = OwnerValue(owner, msg.actor);
+            float value = OwnerValue(owner, (Vec3*)msg.actor);
             if (slot->actorId == id && value > lbl_804D6D30) {
                 BitClear(&slot->flags, 0);
                 slot->actorId = -1;
@@ -796,6 +800,47 @@ extern "C" int fn_800B26B8(Owner* owner)
     return result;
 }
 
+// Ages the slot registry; when it expires, runs the callback of the closest slot of the highest priority and
+// empties the registry.
+extern "C" int fn_800B29FC(float dt)
+{
+    if (lbl_804D2B78 > 0.0f) {
+        lbl_804D2B78 -= dt;
+        if (lbl_804D2B78 <= 0.0f) {
+            OwnerQuery query;
+            float bestValue = 9999999.0f;
+            int best = -1;
+            int bestPriority = -1;
+            int i;
+
+            for (i = 0; i < 8; i++) {
+                OwnerSlotEntry* entry = &lbl_80449568[i];
+                if (entry->id != -1 && SendMsg(entry->id, 0x400, &query) != 0 && query.actor != 0) {
+                    float value = OwnerValue((Owner*)query.actor, (Vec3*)&lbl_804495E8.posX);
+                    if (entry->c > bestPriority) {
+                        bestValue = value;
+                        bestPriority = entry->c;
+                        best = i;
+                    } else if (bestPriority == entry->c && value < bestValue) {
+                        bestValue = OwnerValue((Owner*)query.actor, (Vec3*)&lbl_804495E8.posX);
+                        best = i;
+                    }
+                }
+            }
+            if (best != -1 && lbl_80449568[best].a != 0) {
+                void* object = fn_800A3990(lbl_80449568[best].id);
+                ((void (*)(void*, u32))lbl_80449568[best].a)(object, lbl_80449568[best].b);
+            }
+            lbl_804D2B78 = -1.0f;
+            for (i = 0; i < 8; i++) {
+                lbl_80449568[i].id = -1;
+                lbl_80449568[i].a = 0;
+            }
+        }
+    }
+    return 1;
+}
+
 //@@800B2BA4
 // Empties the owner slot registry.
 extern "C" void fn_800B2BA4(void)
@@ -1113,11 +1158,26 @@ extern "C" void fn_800B35D0(void* ownerArg)
     }
 }
 
+// One 0x20-byte entry of the AI_NEO_SOUND_DATA target table.
+struct ResetSlot2 {
+    float x;         // 0x00
+    float y;         // 0x04
+    float z;         // 0x08
+    float value;     // 0x0c selection value, smaller wins
+    int   priority;  // 0x10
+    float radius;    // 0x14
+    u32   flags;     // 0x18
+    s32   actor;     // 0x1c
+};
+extern ResetSlot2 lbl_804497D0[16];
+
 // One 0x1c-byte record of the AI_NEO_SIGHT_DATA sight table at lbl_80449610.
 struct ResetSlot1 {
-    u8    pad00[0x10];
-    float value;      // 0x10
-    u8    pad14[0x08];
+    Vec3  pos;        // 0x00
+    s32   actor;      // 0x0c
+    float value;      // 0x10 time left
+    int   color;      // 0x14
+    u8    pad18[0x04];
 };
 extern ResetSlot1 lbl_80449610[16];
 
@@ -1635,6 +1695,51 @@ extern "C" int fn_800B466C(u32* p, u32 value)
     return 0;
 }
 
+// One bit of a flag array.
+static inline u32 FlagTest(u32* flags, int bit)
+{
+    return flags[bit / 32] & (1 << (bit & 31));
+}
+
+extern s32 lbl_804D4820;
+
+// Ages the actor spheres, moves them to their actor's cell and draws them when the debug view is on.
+extern "C" void fn_800B4414(float dt)
+{
+    int i;
+
+    for (i = 0; i < 16; i++) {
+        ResetSlot1* sphere = &lbl_80449610[i];
+        if (FlagTest((u32*)&lbl_804D4820, i)) {
+            sphere->value -= dt;
+            if (sphere->value <= 0.0f) {
+                BitClear((u32*)&lbl_804D4820, i);
+            } else {
+                OwnerQuery query;
+                if (SendMsg(sphere->actor, 0x400, &query) != 0 && query.actor != 0) {
+                    Owner* actor = (Owner*)query.actor;
+                    sphere->pos.x = (int)actor->cellX;
+                    sphere->pos.y = (int)actor->cellY;
+                    sphere->pos.z = (int)actor->cellZ;
+                } else {
+                    BitClear((u32*)&lbl_804D4820, i);
+                }
+            }
+        }
+    }
+    if (fn_800BA7FC(0x32) != 0) {
+        u8 colors[5][4] = {{0xFF, 0, 0, 0x80}, {0xFF, 0, 0, 0x60}, {0xFF, 0x80, 0, 0x60},
+                           {0xFF, 0xFF, 0, 0x60}, {0, 0xFF, 0, 0x60}};
+        for (i = 0; i < 16; i++) {
+            if (FlagTest((u32*)&lbl_804D4820, i)) {
+                ResetSlot1* sphere = &lbl_80449610[i];
+                u8* c = colors[sphere->color];
+                DebugDrawSphere(c[0], c[1], c[2], c[3], sphere->pos.x, sphere->pos.y, sphere->pos.z, 1000.0f);
+            }
+        }
+    }
+}
+
 // Sound-data block written back into the global tables: the leading word is
 // compared against the hash of the AI_NEO_SOUND_DATA type name, then the
 // stream supplies the count word and the 0x200-byte sound slot table.
@@ -1642,17 +1747,6 @@ extern "C" int fn_800B466C(u32* p, u32 value)
 extern const char* lbl_804D2B88;
 extern s32        lbl_804D4828;
 
-// One 0x20-byte entry of the AI_NEO_SOUND_DATA target table.
-struct ResetSlot2 {
-    float x;         // 0x00
-    float y;         // 0x04
-    float z;         // 0x08
-    float value;     // 0x0c selection value, smaller wins
-    int   priority;  // 0x10
-    float radius;    // 0x14
-    u32   flags;     // 0x18
-    s32   actor;     // 0x1c
-};
 extern ResetSlot2 lbl_804497D0[16];
 
 // fn_800B4690
@@ -1905,6 +1999,34 @@ extern "C" int fn_800B4C50(float value, float radius, float* pos, int actor,
         }
     }
     return 0;
+}
+
+// Ages the fixed debug spheres and draws them when the debug view is on.
+extern "C" void fn_800B4D94(float dt)
+{
+    int i;
+
+    for (i = 0; i < 16; i++) {
+        ResetSlot2* sphere = &lbl_804497D0[i];
+        if (FlagTest((u32*)&lbl_804D4828, i)) {
+            sphere->value -= dt;
+            if (sphere->value < 0.0f) {
+                BitClear((u32*)&lbl_804D4828, i);
+            }
+        }
+    }
+    if (fn_800BA7FC(0x32) != 0) {
+        u8 colors[5][4] = {{0xFF, 0, 0, 0x40}, {0xFF, 0, 0, 0x20}, {0xFF, 0x80, 0, 0x20},
+                           {0xFF, 0xFF, 0, 0x20}, {0, 0xFF, 0, 0x20}};
+        for (i = 0; i < 16; i++) {
+            if (FlagTest((u32*)&lbl_804D4828, i)) {
+                ResetSlot2* sphere = &lbl_804497D0[i];
+                u8* c = colors[sphere->priority];
+                DebugDrawSphere(c[0], c[1], c[2], c[3], sphere->x, sphere->y, sphere->z,
+                                sphere->radius);
+            }
+        }
+    }
 }
 
 // ---- static table resets (defined last so callers above do not inline them) ----

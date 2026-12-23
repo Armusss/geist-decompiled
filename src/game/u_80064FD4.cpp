@@ -3,6 +3,7 @@
 // model/bone pose blending. Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include "game/types.h"
+#include "game/msg.h"
 
 typedef unsigned long u32;
 typedef unsigned char u8;
@@ -54,6 +55,20 @@ struct PlaceQueryOwner {
     Vec3 pos;           // 0x028
 };
 
+// One bone record of a model (0x1C bytes).
+struct PlayerBone {
+    char pad00[0x10];
+    Vec3 pos;           // 0x10
+};
+
+// Payload of message 0x412: an asset handle going in, a position coming back (0x40 bytes).
+struct PlayerAimQuery {
+    int unk00;
+    int asset;          // 0x04
+    char pad08[0x2C];
+    IVec3 pos;          // 0x34
+};
+
 // Raw pad input state at Player+0x40 (six 32-bit samples).
 struct PadState {
     int v[6];
@@ -65,11 +80,15 @@ struct Player {
 
     char pad0[0x24];
     u32 unk24;          // 0x024
-    char pad28[0x18];
+    char pad28[0x10];
+    int handle;         // 0x38
+    char pad3C[4];
     PadState* pad;      // 0x040
     char pad44[0xC];
     u32 flags;          // 0x50
-    char pad54[0x130];
+    int model54;        // 0x54
+    int model58;        // 0x58
+    char pad5C[0x128];
     int model;          // 0x184
     char pad188[0x38];
     PlaceF place;       // 0x1C0
@@ -117,7 +136,9 @@ struct Player {
     int unk588;         // 0x588
     char pad58C[0x14];
     float unk5A0;       // 0x5A0
-    char pad5A4[0xD8];
+    char pad5A4[0x6C];
+    float unk610;       // 0x610
+    char pad614[0x68];
     float unk67C;       // 0x67C
     float unk680;       // 0x680
     float unk684;       // 0x684
@@ -131,7 +152,17 @@ struct Player {
     u32 flags7B4;       // 0x7B4
     char pad7B8[0x28];
     int unk7E0;         // 0x7E0
-    char pad7E4[0x14B0];
+    char pad7E4[0xAD0];
+    int bone;           // 0x12B4
+    char pad12B8[0x148];
+    PlayerBone* bones1400; // 0x1400
+    char pad1404[8];
+    PlayerBone* bones140C; // 0x140C
+    char pad1410[0x78];
+    float unk1488;      // 0x1488
+    char pad148C[8];
+    float unk1494;      // 0x1494
+    char pad1498[0x7FC];
     int unk1C94;        // 0x1C94
     char pad1C98[0x10];
     int state1CA8;      // 0x1CA8
@@ -144,7 +175,9 @@ struct Player {
     int unk1DC4;        // 0x1DC4
     int unk1DC8;        // 0x1DC8
     int unk1DCC;        // 0x1DCC
-    char pad1DD0[0x914];
+    char pad1DD0[0x8F4];
+    u32* hostType[2];   // 0x26C4
+    char pad26CC[0x18];
     PossessedHost* unk26E4; // 0x26E4
 };
 
@@ -239,6 +272,7 @@ void fn_800A0168(Mtx34* out, Mtx33* m);                    // 0x800A0168
 void fn_800A0030(Vec3* out, void* m, Vec3* v);             // 0x800A0030
 float fn_800A1394(float x);                                // 0x800A1394
 float fn_800A1418(float x);                                // 0x800A1418
+void fn_800A025C(Vec3* out, Mtx34* m, int col);              // 0x800A025C
 void fn_800A02C0(Mtx34* m, Vec3* v, int col);              // 0x800A02C0
 void fn_8009FC6C(Mtx34* out, Mtx34* a, Mtx34* b);          // 0x8009FC6C
 void fn_8009F63C(void* out, void* src);                    // 0x8009F63C
@@ -252,6 +286,11 @@ void fn_8009F7A8(Mtx33* out, Vec3* v);                     // 0x8009F7A8
 void PlayerResetGunTimer(void* owner);
 
 // C++-mangled engine helpers.
+u8* ModelAnimate(int model, char* bones, int a);           // 0x8003AA9C
+void ModelSetMatrix(int model, Mtx34* m, char* bones);     // 0x8003A66C
+void LinkInfoInit(void* info);
+void Vec3Set(Vec3* v, float x, float y, float z);
+void DebugPrintf(const char* format, ...);
 int PlayerInHost(Actor* a);                                // 0x80049750
 void ActorAim(int* out, Actor* a, int idx);                // 0x8009F700
 
@@ -260,7 +299,7 @@ void PlayerPoseUpdate(Player* p, float dt);  // TODO (not drafted yet, 0xEA4 byt
 void PlayerGroundMove(Player* p, float dt);                // 0x800656EC
 void PlayerAirMove(Player* p, float dt);                   // 0x80065F58
 void PlayerAnimOffUpdate(Player* p, float dt);             // 0x80065F48
-void PlayerModelUpdate(Player* p);  // TODO (not drafted yet, 0x6F4 bytes at 0x8006766C)
+void PlayerModelUpdate(Player* p);                         // 0x8006766C
 void PlayerStepMove(Player* p, float dt);                  // 0x800653B4
 void PlayerExtraMove(Player* p, float dt);                 // 0x800652E0
 void PlayerSetTurnPreset(Player* p, int mode);             // 0x800665B8
@@ -300,7 +339,10 @@ static float sCfg20 = 85.0f;     // 0x804D2868
 static float sCfg21 = 0.00015f;  // 0x804D286C
 static float sCfg22 = 1000.0f;   // 0x804D2870
 static float sCfg23 = 500.0f;    // 0x804D2874
-static u32 sFlagPair[2] = {1, 0}; // 0x804D2878
+static int sFlagPair[2] = {1, 0}; // 0x804D2878
+
+static Vec3 sHeadOffset = {2.8f, 17.0f, -9.4f};   // 0x80394158 (.data)
+static Vec3 sLastHead;                             // 0x80420038 (.bss)
 
 // Retail .sbss state.
 static u32 sUnk44B0;     // 0x804D44B0 (air control enable flag)
@@ -320,6 +362,17 @@ static u8 sUnk44E0;      // 0x804D44E0
 static u8 sPad44E1[3];
 static float sAngleX;    // 0x804D44E4
 static float sAngleZ;    // 0x804D44E8
+
+// Name query (message 0x41E). Retail loads the target before constructing the reply String, so the query is an
+// inline taking the target and the hash.
+static inline int PlayerQueryName(int target, unsigned long hash) {
+    QueryMsg q;
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    SendMsg(target, 0x41E, &q);
+    return *(int*)&q.result;
+}
 
 void Player::Update(float dt) {
     Vec3 v;
@@ -970,6 +1023,126 @@ void PlayerBeginBlend(Player* p, PlaceF* src, float f) {
     p->unk284 = f;
     p->unk288 = 0.0f;
     p->anim = *src;
+}
+
+// 0x8006766C places the player model: from the head bone when it rides another body, from the root bone
+// (plus the held item's offset) on foot, or from the possession animation.
+void PlayerModelUpdate(Player* p) {
+    u32 flags = p->flags;
+    if (flags & 0x40000) {
+        PlaceF bm;
+        Mtx34 rotMtx;
+        PlaceF m;
+        Vec3 rot;
+        u8* names = ModelAnimate(p->model58, 0, 0);
+        BoneGetMatrix((Mtx34*)&bm, &p->bones140C[names[p->bone]]);
+        const Vec3* head = &p->bones140C[names[p->bone]].pos;
+        bm.pos.x = head->x;
+        bm.pos.y = head->y;
+        bm.pos.z = head->z;
+        int side = PlayerInHost((Actor*)p);
+        m = bm;
+        u32 type = *p->hostType[side];
+        if (type == 0x1091C || type == 0xA7F71344) {
+            Vec3Set(&rot, -90.0f, 0.0f, 90.0f);
+        } else {
+            Vec3Set(&rot, 0.0f, 0.0f, 90.0f);
+        }
+        MtxSetEuler(&rotMtx, &rot);
+        m.pos.x = 0.0f;
+        m.pos.y = 0.0f;
+        m.pos.z = 0.0f;
+        fn_8009FC6C((Mtx34*)&m, &rotMtx, (Mtx34*)&m);
+        m.pos.x = bm.pos.x;
+        m.pos.y = bm.pos.y;
+        m.pos.z = bm.pos.z;
+        bm = m;
+        const Vec3* head2 = &p->bones140C[names[p->bone]].pos;
+        bm.pos.x = head2->x;
+        bm.pos.y = head2->y;
+        bm.pos.z = head2->z;
+        p->place = bm;
+    } else if (!(flags & 0x20000) && !(flags & 0x8000)) {
+        int found = 0;
+        const PlayerBone* root = p->bones140C;
+        p->place.pos.x = root->pos.x;
+        p->place.pos.y = root->pos.y;
+        p->place.pos.z = root->pos.z;
+        if (p->unk26E4 != 0) {
+            found = PlayerQueryName(p->unk26E4->flags38, 0x7D45BF64);
+            if ((int)(p->unk26E4->flags38 >> 24) == 1) {
+                PlayerAimQuery q;
+                q.asset = p->bone;
+                SendMsg(p->handle, 0x412, &q);
+                p->place.pos.x = q.pos.x;
+                p->place.pos.y = q.pos.y;
+                p->place.pos.z = q.pos.z;
+            }
+        }
+        if (p->flags & 0x04000000) {
+            p->place.pos.z += (int)p->unk1488;
+        } else if (found == 0) {
+            p->place.pos.z = p->place.pos.z - (p->place.pos.z - (int)p->unk610);
+            p->place.pos.z += (int)p->unk1494;
+        }
+    } else {
+        PlaceF m;
+        Mtx34 bm;
+        Vec3 v;
+        const PlayerBone* root;
+        u8* names = ModelAnimate(p->model54, 0, 0);
+        BoneGetMatrix(&bm, &p->bones1400[names[p->bone]]);
+        const Vec3* head = &p->bones1400[names[p->bone]].pos;
+        ((PlaceF*)&bm)->pos.x = head->x;
+        ((PlaceF*)&bm)->pos.y = head->y;
+        ((PlaceF*)&bm)->pos.z = head->z;
+        m = *(PlaceF*)&bm;
+        fn_800A025C(&v, (Mtx34*)&m, 0);
+        fn_800A02C0((Mtx34*)&p->place, &v, 2);
+        fn_800A025C(&v, (Mtx34*)&m, 2);
+        v.x = -v.x;
+        v.y = -v.y;
+        v.z = -v.z;
+        fn_800A02C0((Mtx34*)&p->place, &v, 0);
+        fn_800A025C(&v, (Mtx34*)&m, 1);
+        fn_800A02C0((Mtx34*)&p->place, &v, 1);
+        p->place.pos.x = ((PlaceF*)&bm)->pos.x;
+        p->place.pos.y = ((PlaceF*)&bm)->pos.y;
+        p->place.pos.z = ((PlaceF*)&bm)->pos.z;
+        if (sFlagPair[0] != 0 && PlayerInHost((Actor*)p) != 0 && p->hostType[1] != 0 &&
+            *p->hostType[1] == 0xBF1791D3) {
+            Mtx34 rotMtx;
+            Mtx34 world;
+            Vec3 ofs;
+            char pose[0x1BCC];
+            LinkInfoInit(&world);
+            ModelAnimate(p->model54, pose, 1);
+            ModelSetMatrix(p->model54, &world, pose);
+            ofs.x = sHeadOffset.x;
+            ofs.y = sHeadOffset.y;
+            ofs.z = sHeadOffset.z;
+            root = &p->bones1400[7];
+            p->place.pos.x = root->pos.x;
+            p->place.pos.y = root->pos.y;
+            p->place.pos.z = root->pos.z;
+            fn_800A0168(&rotMtx, &p->place.rot);
+            fn_800A0030(&ofs, &rotMtx, &ofs);
+            p->place.pos.x += ofs.x;
+            p->place.pos.y += ofs.y;
+            p->place.pos.z += ofs.z;
+            root = &p->bones1400[7];
+            float x = root->pos.x;
+            float y = root->pos.y;
+            float z = root->pos.z;
+            float dx = x - sLastHead.x;
+            float dy = y - sLastHead.y;
+            float dz = z - sLastHead.z;
+            sLastHead.x = x;
+            sLastHead.y = y;
+            sLastHead.z = z;
+            DebugPrintf("Delta: %.2f, %.2f, %.2f\n", dx, dy, dz);
+        }
+    }
 }
 
 void PlayerNoOp() {}

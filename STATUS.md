@@ -995,6 +995,16 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - Not reached: auto_03_8033F990 (Hu_IsStub + odemuexi2 DebuggerDriver DB* in reverse order = `-inline deferred`, plus
   fn_8033FDF4..fn_803411A4, 48 functions, no reference source in refs/).
 
+### 2026-12-22 opus-1 p33 notes (ds/opus-1): Phase 1 first drafts (all compile; no unit flipped)
+- CubeTev fn_8010F110 319: register/layout diffs. TevSqrt is a C stand-in for the FastSqrt asm (retail likely expands an inline per texture; not done).
+- u_80064FD4 PlayerModelUpdate 43: frame matches; found register r27 vs r31, DebugPrintf scheduling. Tried reordering locals.
+- u_8011818C fn_8011F66C 137, fn_8011FCEC 193: register order; fn_8011FCEC HUD block has an `addi r29,r28,16` pointer in retail (adding the local: 325). fn_80117FF8 returns int; ItemStateEntry.name at 0x0C.
+- u_80140A30 HuntBotScore 135: inner loop has a `li; mr` zero copy, probably an inline not reconstructed. Declarations fixed (GhostNotify takes void*).
+- Turf fn_80013FBC 13, fn_800137DC 230 (material struct as f64 gives the retail copy shape, sits 4 bytes off); TurfSetDef now matches (camera position typed Vec in TurfDef).
+- u_800B1834 fn_800B29FC matches (returns int; OwnerValue takes Vec3*), fn_800B4414 5, fn_800B4D94 5: only the radius `lfs` scheduled before the four colour byte loads.
+- u_801B47CC fn_801B6C18 13 (register names), fn_801B78C4 10 (retail reads set->a14 before the last branch), fn_801B7B88 23: the 0xC06 query sits above the name-query temporaries and the frame is 16 bytes larger, maybe an inlined helper (not invented).
+- u_80120D98 HazardTargetAimDir 182: register allocation only as far as inspected (owner/list/self/i). NEW inline HazardTargetRemove (returns s32; retail keeps the result in a register and tests it with cmpwi).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
