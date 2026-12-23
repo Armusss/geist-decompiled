@@ -1617,7 +1617,7 @@ extern "C" int fn_801DDEF0(void* p) {
         }
         if (lowest == 3 && fn_800B1EF4(c, slot) == 0) {
             fn_800B1F20(c, slot);
-            return ai->state != state ? ai->state : 0;
+            return state != ai->state ? ai->state : 0;
         }
         fn_800B1F20(c, slot);
     }

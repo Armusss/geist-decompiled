@@ -1065,7 +1065,7 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 ### 2026-12-22 opus-1 p40 (Phase 1, first source)
 - u_80227DD8: fn_80228688 (47 diffs: r1 slots / register of the vertex loop), fn_80228AE4 (126: retail does not hoist dy*dy out of the inner loop; FastSqrt kept as the C stand-in, the asm form only gives 117), fn_80228D0C (132: register ranking in the unrolled oldest-slot search; declaration orders tried). fn_80228AE4 is extern "C". The 0x8049F380 box is used as a separate object; retail addresses it from the spot texture's base in fn_80228AE4.
 - u_8006C604: fn_800770F8 matches (parameter typed u8*; FearActor.c declares its 4th parameter as int, it is a float*). fn_80077330 (177: contact clearing loop is not strength-reduced; loop forms tried). It clears contactHit/prevContactHit with integer stores, written as an (int*) cast: the array types need a decision.
-- u_801D9A70: fn_801DB48C, fn_801DB8FC, fn_801DC1C4, fn_801DDBC0 match. fn_801DC498 and fn_801DD61C: what differs is mostly the "onLostTarget" string at pool offset 0 (retail 0x67 into the pool; the earlier strings belong to fn_801D9A70), plus li/addi order in DD61C. fn_801DCA38 2 (li r4 / addi r3 order), fn_801DD05C 2 (`li r4,3` vs r0), fn_801DDEF0 2 (subf operand order in the `state` compare).
+- u_801D9A70: fn_801DB48C, fn_801DB8FC, fn_801DC1C4, fn_801DDBC0, fn_801DDEF0 match. fn_801DC498 and fn_801DD61C: what differs is mostly the "onLostTarget" string at pool offset 0 (retail 0x67 into the pool; the earlier strings belong to fn_801D9A70), plus li/addi order in DD61C. fn_801DCA38 2 (li r4 / addi r3 order), fn_801DD05C 2 (`li r4,3` vs r0).
 
 ## 6. Archive
 
