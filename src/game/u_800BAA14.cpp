@@ -74,6 +74,7 @@ struct Actor {
     int unk598;             // 0x598
     u8 unk59c[0x900 - 0x59c]; // 0x59c
     float radius;           // 0x900
+    u8 unk904[0x20];        // 0x904 size taken from the stack probe in NavDebugDraw
 };
 
 // Global tuning block for the navigation code (0x34 bytes).
@@ -117,16 +118,22 @@ struct RouteBounds {
     int max[3]; // 0x0c
 };
 
+struct RouteTri {
+    int v[3]; // 0x00 indices into RouteInfo::verts
+    int unkC; // 0x0c
+};
+
 struct RouteInfo {
     u8 unk0[0x38];     // 0x00
     u32 id;            // 0x38
     u8 unk3c[0x14];    // 0x3c
     RouteBounds bounds; // 0x50
-    u8 unk68[8];       // 0x68
+    u8 unk68[4];       // 0x68
+    int triCount;      // 0x6c
     int legCount;      // 0x70
     int unk74;         // 0x74
     Vec3* verts;       // 0x78
-    u8 unk7c[4];       // 0x7c
+    RouteTri* tris;    // 0x7c
     RouteLeg* legs;    // 0x80
     int unk84;         // 0x84
     u32 flags;         // 0x88
@@ -143,7 +150,8 @@ struct RouteMsg {
 
 struct RouteTable {
     int unk0;
-    int count; // 0x04
+    int count;     // 0x04
+    int linkCount; // 0x08
 };
 
 extern "C" void* memset(void* dst, int val, u32 n);
@@ -158,6 +166,11 @@ struct RouteBlock {
     int* list;
 };
 extern RouteTable* gItems;      // 0x804D484C
+extern RouteLink* lbl_804D4850; // the links between routes (gRoutes->linkCount)
+extern int lbl_804D4860;        // debug: the per-route values were fetched
+extern int lbl_804D4864;        // debug: draw only one route
+extern int lbl_804D4868;        // debug: that route
+extern int lbl_8044F400[128];
 
 // A point of a path under construction (scratch pool, 0x2c bytes).
 struct PathNode {
@@ -217,6 +230,10 @@ void BitClear(u32* bits, int bit);
 void DebugPrintf(const char* format, ...);
 extern "C" int fn_800BA7FC(int id);                             // 0x800BA7FC: debug channel enabled
 extern "C" void fn_800090BC(Vec3* a, Vec3* b, int r, int g, int bl); // 0x800090BC: debug line
+extern "C" void fn_80009170(IVec3* a, IVec3* b, u8 r, u8 g, u8 bl);    // 0x80009170: debug line
+extern "C" int fn_800A3854();                                          // 0x800A3854: agent count
+extern "C" Actor* fn_800A3990(int handle);                             // 0x800A3990: agent by handle
+u32 OLTFindValue(u32 table, int id);
 extern "C" float fn_800A1394(float deg);
 extern "C" float fn_800A1418(float deg);
 extern "C" float fn_800E1020(Vec3* v);                          // 0x800E1020: length
@@ -428,6 +445,102 @@ extern "C" int fn_800BAFF8(Actor* actor, Vec3* dir, int leg, int edge, Vec3* out
     out->z = along.z;
     out->z = actor->worldPos.z;
     return 0;
+}
+
+// The initialiser is not a constant expression in retail (guarded static in NavDebugDraw).
+static inline float NavProbeRadius() {
+    return 382.0f;
+}
+
+static inline void NavToInt(IVec3* out, const Vec3* v) {
+    out->x = (int)v->x;
+    out->y = (int)v->y;
+    out->z = (int)v->z;
+}
+
+// NavDebugDraw: draw the route triangles, the link edges, the route outlines and the actors' waypoints, each behind
+// its own debug channel.
+extern "C" void fn_800BB3A0() {
+    int i;
+    int j;
+    if (gRoutes == 0) {
+        return;
+    }
+    if (lbl_804D4860 == 0) {
+        lbl_804D4860 = 1;
+        for (i = 0; i < gRoutes->count; i++) {
+            lbl_8044F400[i] = OLTFindValue(0x70EABB2D, 0x12000000 | (i & 0xFFFFFF));
+        }
+    }
+    if (fn_800BA7FC(0x22)) {
+        for (i = 0; i < gRoutes->count; i++) {
+            if (lbl_804D4864 == 0 || lbl_804D4868 == i) {
+                for (j = 0; j < gRouteList[i]->triCount; j++) {
+                    IVec3 a;
+                    IVec3 b;
+                    IVec3 c;
+                    RouteTri* tri = &gRouteList[i]->tris[j];
+                    Vec3* va = &gRouteList[i]->verts[tri->v[0]];
+                    Vec3* vb = &gRouteList[i]->verts[tri->v[1]];
+                    Vec3* vc = &gRouteList[i]->verts[tri->v[2]];
+                    NavToInt(&a, va);
+                    NavToInt(&b, vb);
+                    NavToInt(&c, vc);
+                    fn_80009170(&a, &b, 0, 255, 0);
+                    fn_80009170(&b, &c, 0, 255, 0);
+                    fn_80009170(&c, &a, 0, 255, 0);
+                }
+            }
+        }
+    }
+    if (fn_800BA7FC(0x24)) {
+        for (i = 0; i < gRoutes->linkCount; i++) {
+            Actor probe;
+            Vec3 nearSide;
+            Vec3 farSide;
+            static float radius = NavProbeRadius();
+            probe.radius = radius;
+            fn_800C3F3C(&probe, &lbl_804D4850[i], &nearSide, &farSide);
+            fn_800090BC(&nearSide, &farSide, 0, 0, 255);
+        }
+    }
+    if (fn_800BA7FC(0x23)) {
+        for (i = 0; i < gRoutes->count; i++) {
+            if (lbl_804D4864 == 0 || lbl_804D4868 == i) {
+                for (j = 0; j < gRouteList[i]->legCount; j++) {
+                    int e;
+                    RouteLeg* leg = &gRouteList[i]->legs[j];
+                    for (e = 0; e < leg->count; e++) {
+                        IVec3 a;
+                        IVec3 b;
+                        Vec3* va = &gRouteList[i]->verts[leg->verts[e]];
+                        Vec3* vb = &gRouteList[i]->verts[leg->verts[(e + 1) % leg->count]];
+                        NavToInt(&a, va);
+                        NavToInt(&b, vb);
+                        fn_80009170(&a, &b, 255, 0, 0);
+                    }
+                }
+            }
+        }
+    }
+    if (gItems != 0 && fn_800BA7FC(0x26)) {
+        for (i = 0; i < fn_800A3854(); i++) {
+            Actor* actor = fn_800A3990(0x13000000 | (i & 0xFFFFFF));
+            if (actor != 0) {
+                for (j = 0; j <= actor->navRoute; j++) {
+                    if (actor->wp[j].kind == 1) {
+                        fn_800090BC(&actor->worldPos, &actor->wp[j].at.v, 255, 255, 0);
+                    } else {
+                        Vec3 pos;
+                        pos.x = actor->wp[j].at.target->pos.x;
+                        pos.y = actor->wp[j].at.target->pos.y;
+                        pos.z = actor->wp[j].at.target->pos.z;
+                        fn_800090BC(&actor->worldPos, &pos, 255, 255, 0);
+                    }
+                }
+            }
+        }
+    }
 }
 
 extern "C" int fn_800BC01C(void* owner, Vec3* target);
@@ -1209,8 +1322,6 @@ void NavNop() {
 
 // TODO (not drafted yet, 0x188 bytes at 0x800BB218): sweep a segment against the route geometry
 extern "C" void fn_800BB218();
-// TODO (not drafted yet, 0x518 bytes at 0x800BB3A0): nav geometry query
-extern "C" void fn_800BB3A0();
 // TODO (not drafted yet, 0x208 bytes at 0x800BB8B8): nav geometry query
 extern "C" void fn_800BB8B8();
 // TODO (not drafted yet, 0x1E8 bytes at 0x800BBAC0): nav helper
