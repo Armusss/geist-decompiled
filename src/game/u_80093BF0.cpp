@@ -84,7 +84,11 @@ void CubeTevSetupKonstQuad();
 extern "C" void fn_8009B940(float t);
 extern "C" void fn_80099F18(int mode, float t);
 extern "C" void fn_8009925C(int alpha, float time, float strength);
-extern "C" void fn_8009ADC8(int mode, float a, float b);
+struct Vec3 {
+    float x, y, z;
+};
+
+extern "C" void fn_8009ADC8(const Vec3* offset, float time, float strength);
 extern float lbl_804D4728;
 extern float lbl_804D472C;
 extern float lbl_804D2A50;
@@ -1137,8 +1141,8 @@ extern "C" void fn_8009851C();
 extern "C" void fn_8009863C();
 //@@8009877C
 // Draws texture texArg (or a frame-buffer copy) through fn_8009ADC8 with point filtering.
-extern "C" void fn_8009877C(int mode, int texArg, float a, float b);
-void fn_8009877C(int mode, int texArg, float a, float b) {
+extern "C" void fn_8009877C(const Vec3* offset, int texArg, float time, float strength);
+void fn_8009877C(const Vec3* offset, int texArg, float time, float strength) {
     GXTexObj* tex;
     if (lbl_804D4154 == 0) {
         if (texArg != 0) {
@@ -1160,7 +1164,7 @@ void fn_8009877C(int mode, int texArg, float a, float b) {
             GfxSetBlendMode(1, 4, 5, 3);
             GXInitTexObjFilter(tex, GX_LINEAR, GX_LINEAR);
             GfxLoadTexObj(tex, 0);
-            fn_8009ADC8(mode, a, b);
+            fn_8009ADC8(offset, time, strength);
             fn_8000FF7C();
             fn_800097F0();
             GfxSetCullMode(1);
@@ -1399,8 +1403,123 @@ void fn_8009A580(u8 alpha, float time, float scale) {
     MeshDraw(&mesh);
 }
 //@@end
-// TODO (not drafted yet, 0xB78 bytes at 0x8009ADC8)
-// (declared above)
+static inline float Absf(float x) {
+    return x < 0.0f ? -x : x;
+}
+
+//@@8009ADC8
+// Draws the current texture over the whole screen as a grid with a wave running through it (time, strength), pulled
+// by offset (x, y) and zoomed by offset z. The edge of the grid stays in place.
+void fn_8009ADC8(const Vec3* offset, float time, float strength) {
+    MeshVertex verts[GRID_VERTS];
+    MeshPrim prims[GRID_PRIMS];
+    Mesh mesh = {0, verts, prims, GRID_VERTS, GRID_PRIMS};
+    int n;
+    int x, y;
+    float phase = 6.2831855f * time;
+    strength *= 0.025f;
+    for (y = 1; y < GRID_CELLS; y++) {
+        for (x = 1; x < GRID_CELLS; x++) {
+            float fx = (float)x / GRID_CELLS;
+            float fy = (float)y / GRID_CELLS;
+            float dx = 0.5f * ((8.5f - x) / GRID_POINTS);
+            float dy = 0.5f * ((8.5f - y) / GRID_POINTS);
+            float dist = Sqrtf(dx * dx + dy * dy);
+            float wave = (float)sin(phase + (2.0f * fx + 4.0f * fy));
+            float zoom = 4.0f * offset->z * (0.45f - dist) + strength * wave;
+            float sx = (float)sin(fx + phase);
+            float ox = dx * (strength * sx) - zoom * dx + offset->x * (0.25f - Absf(dx));
+            float sy = (float)sin(fy + phase);
+            float oy = zoom * dy + dy * (strength * sy) + offset->y * (0.25f - Absf(dy));
+            n = y * GRID_POINTS + x;
+            verts[n].u = fx * lbl_804D2A58 + lbl_804D4728;
+            verts[n].v = fy * lbl_804D2A5C + lbl_804D472C;
+            verts[n].x = fx + ox;
+            verts[n].y = fy - oy;
+            verts[n].z = 0.0f;
+            verts[n].r = 255;
+            verts[n].g = 255;
+            verts[n].b = 255;
+            verts[n].a = 255;
+        }
+    }
+    for (y = 0; y < GRID_POINTS; y++) {
+        float fx = 0.0f;
+        float fy = (float)y / GRID_CELLS;
+        n = y * GRID_POINTS;
+        verts[n].u = fx * lbl_804D2A58 + lbl_804D4728;
+        verts[n].v = fy * lbl_804D2A5C + lbl_804D472C;
+        verts[n].x = fx;
+        verts[n].y = fy;
+        verts[n].z = 0.0f;
+        verts[n].r = verts[GRID_POINTS + 1].r;
+        verts[n].g = verts[GRID_POINTS + 1].g;
+        verts[n].b = verts[GRID_POINTS + 1].b;
+        verts[n].a = verts[GRID_POINTS + 1].a;
+    }
+    for (y = 0; y < GRID_POINTS; y++) {
+        float fx = 1.0f;
+        float fy = (float)y / GRID_CELLS;
+        n = y * GRID_POINTS + GRID_CELLS;
+        verts[n].u = fx * lbl_804D2A58 + lbl_804D4728;
+        verts[n].v = fy * lbl_804D2A5C + lbl_804D472C;
+        verts[n].x = fx;
+        verts[n].y = fy;
+        verts[n].z = 0.0f;
+        verts[n].r = verts[GRID_POINTS + 1].r;
+        verts[n].g = verts[GRID_POINTS + 1].g;
+        verts[n].b = verts[GRID_POINTS + 1].b;
+        verts[n].a = verts[GRID_POINTS + 1].a;
+    }
+    for (x = 1; x < GRID_CELLS; x++) {
+        float fx = (float)x / GRID_CELLS;
+        float fy = 0.0f;
+        verts[x].u = fx * lbl_804D2A58 + lbl_804D4728;
+        verts[x].v = fy * lbl_804D2A5C + lbl_804D472C;
+        verts[x].x = fx;
+        verts[x].y = fy;
+        verts[x].z = 0.0f;
+        verts[x].r = verts[GRID_POINTS + 1].r;
+        verts[x].g = verts[GRID_POINTS + 1].g;
+        verts[x].b = verts[GRID_POINTS + 1].b;
+        verts[x].a = verts[GRID_POINTS + 1].a;
+    }
+    for (x = 1; x < GRID_CELLS; x++) {
+        float fx = (float)x / GRID_CELLS;
+        float fy = 1.0f;
+        n = GRID_CELLS * GRID_POINTS + x;
+        verts[n].u = fx * lbl_804D2A58 + lbl_804D4728;
+        verts[n].v = fy * lbl_804D2A5C + lbl_804D472C;
+        verts[n].x = fx;
+        verts[n].y = fy;
+        verts[n].z = 0.0f;
+        verts[n].r = verts[GRID_POINTS + 1].r;
+        verts[n].g = verts[GRID_POINTS + 1].g;
+        verts[n].b = verts[GRID_POINTS + 1].b;
+        verts[n].a = verts[GRID_POINTS + 1].a;
+    }
+    n = 0;
+    for (y = 0; y < GRID_CELLS; y++) {
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = y * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + GRID_POINTS;
+            prims[n].idx[2] = prims[n].idx[0] + 1;
+            n++;
+        }
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = (y + 1) * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + 1;
+            prims[n].idx[2] = prims[n].idx[1] - GRID_POINTS;
+            n++;
+        }
+    }
+    MeshDraw(&mesh);
+}
+//@@end
 // TODO (not drafted yet, 0xB64 bytes at 0x8009B940)
 // (declared above)
 // TODO (not drafted yet, 0x228 bytes at 0x8009C4A4)
