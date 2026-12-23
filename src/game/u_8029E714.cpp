@@ -2079,7 +2079,13 @@ struct ListNode {
     int i74;                      // 0x74
     char pad78[0x80 - 0x78];
     Vec3 v80;                     // 0x80
-    char pad8C[0xF9C - 0x8C];
+    Vec3 v8C;                     // 0x8C
+    Vec3 v98;                     // 0x98
+    Vec3 vA4;                     // 0xA4
+    Vec3 vB0;                     // 0xB0
+    Vec3 vBC;                     // 0xBC
+    char path[0xF98 - 0xC8];      // 0xC8
+    float fF98;                   // 0xF98
     float fF9C;                   // 0xF9C
     float fFA0;                   // 0xFA0
     float fFA4;                   // 0xFA4
@@ -2103,6 +2109,9 @@ extern "C" int fn_802127A0(int id, int anim, int arg, int* out, int a, int b, in
 extern "C" int fn_80212814(int id, int anim, int arg, int a, int b, int c);
 extern "C" void fn_8000F874();
 void DeferAdd(int kind, Vec3* pos, void (*fn)(void*), void* obj);
+extern "C" void* memcpy(void* dst, const void* src, u32 n);
+void ActorFn800231A8(Actor* a);
+extern float lbl_804D5748;      // last update's time step
 void ActorMsgForward(int a, int* b);
 void ActorUnlinkOwnerObjects(Actor* a);                 // 0x80022FF0
 
@@ -2277,7 +2286,77 @@ extern "C" int fn_802A2210(int id, int msg, int* data, int param) {
     }
     return 0;
 }
-// TODO (not drafted yet, 0x410 bytes at 0x802A2638): not analysed
+// msg 0x41D: destroy the node, start or finish a copy of it, or switch its box sizes.
+extern "C" int fn_802A2638(int id, int* data) {
+    id &= 0xFFFFFF;
+    ListNode* obj = ListFind(id);
+
+    switch (data[1]) {
+    case 0x210E6C:
+        if (obj != 0) {
+            fn_8000F60C(AssetFind(0xF2E2BEB8, 0xFAC4DCB6));
+            fn_8021284C(obj->id);
+            ActorUnlinkOwnerObjects((Actor*)obj);
+            if (obj->next != 0) {
+                obj->next->prev = obj->prev;
+            }
+            if (obj->prev != 0) {
+                obj->prev->next = obj->next;
+            }
+            if (lbl_804D5740 == obj) {
+                lbl_804D5740 = obj->next;
+            }
+            VFree(obj);
+        }
+        break;
+    case 0x7A281983:
+        if (data[3] != 0 && obj->state == 0) {
+            obj->state = 1;
+            obj->fF98 = 0.0f;
+            obj->i6C = 1;
+            break;
+        }
+        if (data[3] == 0 && obj->state == 1) {
+            int out[4];
+            int newId = ListCreate();
+            ListNode* n = ListFind(newId & 0xFFFFFF);
+
+            if (n != 0) {
+                *(float*)(out + 1) = lbl_804D5748;
+                n->state = 2;
+                memcpy(&n->v80, &obj->v80, 0x24);
+                memcpy(&n->vA4, &obj->vA4, 0x24);
+                memcpy(n->path, obj->path, 0xED0);
+                n->hdr = obj->hdr;
+                fn_80212814(n->id, fn_80212730(obj->id), -1, 1, 0, 0);
+                ActorFn800231A8((Actor*)n);
+                fn_802A2C94(n->id, out, fn_80212730(obj->id));
+            }
+            obj->state = 0;
+            memset(obj->path, 0, 0xED0);
+        }
+        break;
+    case 0x3F08D2D:
+        if (data[3] != 0) {
+            obj->fF9C = 5.0f;
+            obj->fFA0 = 40.0f;
+            obj->fFA4 = 150.0f;
+            obj->fFA8 = 35.0f;
+            obj->iFAC = 1;
+        } else {
+            obj->fF9C = 40.0f;
+            obj->fFA0 = 600.0f;
+            obj->fFA4 = 1000.0f;
+            obj->fFA8 = 2000.0f;
+            obj->iFAC = 0;
+        }
+        break;
+    default:
+        return 0;
+    }
+    return 1;
+}
+
 void ActorMsgForward(int a, int* b) {
     fn_802A2210(*(int*)(*b + 0x38), a, b, 0);
 }
