@@ -3297,6 +3297,67 @@ extern "C" int fn_800337B8(int index, float* bounds, Mtx34* m, void* d) {
     return found;
 }
 
+// Absolute value by branch (the form retail expands in fn_80033AE0, not fabs).
+inline float BranchAbs(float x) {
+    if (x < 0.0f)
+        x = -x;
+    return x;
+}
+
+// 0x80033AE0: separating-axis test of two oriented boxes (half sizes, centres, rows of axes).
+extern "C" int fn_80033AE0(Vec3* halfA, Vec3* centerA, Vec3* axesA, Vec3* halfB, Vec3* centerB, Vec3* axesB) {
+    float rot[3][3];
+    float ab[3][3];
+    float dist[3];
+    float dx = centerB->x - centerA->x;
+    float dy = centerB->y - centerA->y;
+    float dz = centerB->z - centerA->z;
+    int i;
+
+    dist[0] = dx * axesA[0].x + dy * axesA[0].y + dz * axesA[0].z;
+    dist[1] = dx * axesA[1].x + dy * axesA[1].y + dz * axesA[1].z;
+    dist[2] = dx * axesA[2].x + dy * axesA[2].y + dz * axesA[2].z;
+    for (i = 0; i < 3; i++) {
+        rot[i][0] = axesA[i].x * axesB[0].x + axesA[i].y * axesB[0].y + axesA[i].z * axesB[0].z;
+        rot[i][1] = axesA[i].x * axesB[1].x + axesA[i].y * axesB[1].y + axesA[i].z * axesB[1].z;
+        rot[i][2] = axesA[i].x * axesB[2].x + axesA[i].y * axesB[2].y + axesA[i].z * axesB[2].z;
+    }
+    for (i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++)
+            ab[i][j] = BranchAbs(rot[i][j]);
+    }
+    if (BranchAbs(dist[0]) > halfA->x + (halfB->x * ab[0][0] + halfB->y * ab[0][1] + halfB->z * ab[0][2]))
+        return 0;
+    if (BranchAbs(dist[1]) > halfA->y + (halfB->x * ab[1][0] + halfB->y * ab[1][1] + halfB->z * ab[1][2]))
+        return 0;
+    if (BranchAbs(dist[2]) > halfA->z + (halfB->x * ab[2][0] + halfB->y * ab[2][1] + halfB->z * ab[2][2]))
+        return 0;
+    for (i = 0; i < 3; i++) {
+        if (BranchAbs(dist[0] * rot[0][i] + dist[1] * rot[1][i] + dist[2] * rot[2][i]) >
+            halfA->x * ab[0][i] + halfA->y * ab[1][i] + halfA->z * ab[2][i] + ((float*)halfB)[i])
+            return 0;
+    }
+    if (BranchAbs(dist[2] * rot[1][0] - dist[1] * rot[2][0]) > halfA->y * ab[2][0] + halfA->z * ab[1][0] + (halfB->y * ab[0][2] + halfB->z * ab[0][1]))
+        return 0;
+    if (BranchAbs(dist[2] * rot[1][1] - dist[1] * rot[2][1]) > halfA->y * ab[2][1] + halfA->z * ab[1][1] + (halfB->x * ab[0][2] + halfB->z * ab[0][0]))
+        return 0;
+    if (BranchAbs(dist[2] * rot[1][2] - dist[1] * rot[2][2]) > halfA->y * ab[2][2] + halfA->z * ab[1][2] + (halfB->x * ab[0][1] + halfB->y * ab[0][0]))
+        return 0;
+    if (BranchAbs(dist[0] * rot[2][0] - dist[2] * rot[0][0]) > halfA->x * ab[2][0] + halfA->z * ab[0][0] + (halfB->y * ab[1][2] + halfB->z * ab[1][1]))
+        return 0;
+    if (BranchAbs(dist[0] * rot[2][1] - dist[2] * rot[0][1]) > halfA->x * ab[2][1] + halfA->z * ab[0][1] + (halfB->x * ab[1][2] + halfB->z * ab[1][0]))
+        return 0;
+    if (BranchAbs(dist[0] * rot[2][2] - dist[2] * rot[0][2]) > halfA->x * ab[2][2] + halfA->z * ab[0][2] + (halfB->x * ab[1][1] + halfB->y * ab[1][0]))
+        return 0;
+    if (BranchAbs(dist[1] * rot[0][0] - dist[0] * rot[1][0]) > halfA->x * ab[1][0] + halfA->y * ab[0][0] + (halfB->y * ab[2][2] + halfB->z * ab[2][1]))
+        return 0;
+    if (BranchAbs(dist[1] * rot[0][1] - dist[0] * rot[1][1]) > halfA->x * ab[1][1] + halfA->y * ab[0][1] + (halfB->x * ab[2][2] + halfB->z * ab[2][0]))
+        return 0;
+    if (BranchAbs(dist[1] * rot[0][2] - dist[0] * rot[1][2]) > halfA->x * ab[1][2] + halfA->y * ab[0][2] + (halfB->x * ab[2][1] + halfB->y * ab[2][0]))
+        return 0;
+    return 1;
+}
+
 // 0x80034E30: collect the triangles of a slot's mesh inside a box; returns their number (0 if over 256)
 extern "C" int fn_80034E30(int index, float* box, int mask) {
     StreamSlot* s;
