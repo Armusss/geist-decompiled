@@ -51,6 +51,11 @@ struct PlayerAnimSet {
 };
 
 struct PlayerTargetIds;
+// Object whose position follows the player.
+struct PlayerAnchor {
+    u8 mUnk00[0x10];
+    Vec3 mPos;                // 0x10
+};
 struct IBox {
     IVec3 min;
     IVec3 max;
@@ -106,11 +111,15 @@ struct Actor {
     u8 mUnk590[0x604 - 0x590];  // 0x590
     u8 mUnk604Info[0xC];        // 0x604
     float mUnk610;              // 0x610
-    u8 mUnk614[0x62C - 0x614];  // 0x614
+    float mUnk614;              // 0x614 lowest allowed height
+    float mUnk618;              // 0x618
+    u8 mUnk61C[0x62C - 0x61C];  // 0x61C
     int mUnk62C;                // 0x62C
-    u8 mUnk630[0x634 - 0x630];  // 0x630
+    float mUnk630;              // 0x630
     int mUnk634;                // 0x634
-    u8 mUnk638[0x644 - 0x638];  // 0x638
+    u8 mUnk638[0x63C - 0x638];  // 0x638
+    int mUnk63C;                // 0x63C
+    u8 mUnk640[0x644 - 0x640];  // 0x640
     int mUnk644;                // 0x644
     u8 mUnk648[0x64C - 0x648];  // 0x648
     float mUnk64C;              // 0x64C
@@ -180,7 +189,9 @@ struct Actor {
     int mFontD;                 // 0x14D0
     int mUnk14D4;               // 0x14D4
     int mUnk14D8;               // 0x14D8
-    u8 mUnk14DC[0x14FC - 0x14DC];// 0x14DC
+    u8 mUnk14DC[0x14E8 - 0x14DC];// 0x14DC
+    float mUnk14E8;             // 0x14E8
+    u8 mUnk14EC[0x14FC - 0x14EC];// 0x14EC
     float mUnk14FC;             // 0x14FC
     float mUnk1500;             // 0x1500
     float mUnk1504;             // 0x1504
@@ -1640,7 +1651,7 @@ extern "C" void fn_8004D2D8(Actor* p)
 
 extern "C" Mtx34* fn_800C6448(void);
 extern "C" void fn_8009F63C(Mtx34* out, Mtx34* in);
-extern "C" int fn_800758E4(Actor* p, void* a, int b);
+extern "C" int fn_800758E4(Actor* p, void* a, int b, float dt);
 extern "C" void fn_8008F230(int anim, int a, int b, float f);
 
 // 0x8004D604: state enter, sets up the possession camera path from the view to the player
@@ -1675,7 +1686,7 @@ extern "C" int fn_8004D604(Actor* p)
     p->mUnk1450.pos.y = placement.pos.y;
     p->mUnk1450.pos.z = placement.pos.z;
     ((Placement*)p)->pos.z = p->mUnk1450.pos.z;
-    p->mUnk634 = fn_800758E4(p, p->mUnk604Info, 0);
+    p->mUnk634 = fn_800758E4(p, p->mUnk604Info, 0, 100.0f);
     ((Placement*)p)->pos.z = p->mUnk610 + p->mUnk64C;
     p->mUnk67C.x = ((Placement*)p)->pos.x;
     p->mUnk67C.y = ((Placement*)p)->pos.y;
@@ -3608,6 +3619,75 @@ struct CamSetting {
 void PlayerApplyHeldSlotState(void* p);
 void PlayerSelectHeldState(void* p);
 
+// Message 0xC07: move to `mPos`, facing `mRot`.
+struct PlayerMoveMsg {
+    Actor* mFrom;     // 0x00
+    int mMode;        // 0x04
+    int mUnk08[2];    // 0x08
+    IVec3 mPos;       // 0x10
+    IVec3 mRot;       // 0x1C
+};
+// Cross product of two fixed-point vectors (no rescale).
+static inline void ICross(IVec3* out, const IVec3* a, const IVec3* b)
+{
+    out->x = a->y * b->z - a->z * b->y;
+    out->y = a->z * b->x - a->x * b->z;
+    out->z = a->x * b->y - a->y * b->x;
+}
+void PlayerUpdateGunMotion(float dt, void* owner);
+void WrapAngle(IVec3* out, IVec3* in);
+extern "C" void fn_800E0CB8(IVec3* out, IVec3* in);
+void Mtx3SetRow(int* m, int* v, int row);
+void HudBlockSet(void* unused, int* block, int value);
+void Fn8008E33C(int anim, int a, float f);
+
+// 0x8005ADAC: once flagged, re-levels the player along its aim and restarts its animations
+extern "C" int fn_8005ADAC(Actor** pp)
+{
+    Actor* p = *pp;
+    p->mFlags &= ~0x20000;
+    if (!(p->mFlags4C & 1)) {
+        return 1;
+    }
+    PlayerUpdateGunMotion(1.0f, p);
+    p->mFlags4C &= ~1;
+    PlayerMoveMsg m;
+    IVec3 angles;
+    IVec3 side;
+    IVec3 forward;
+    IVec3 up;
+    m.mFrom = *pp;
+    m.mPos = *(IVec3*)((u8*)p + 0x24);
+    fn_8009F190(&angles, p);
+    angles.z -= 0x400;
+    WrapAngle(&angles, &angles);
+    VecSwapXY2(&m.mRot, &angles);
+    m.mRot.x = 0;
+    m.mRot.y = 0;
+    m.mFrom = p;
+    m.mMode = 3;
+    p->mHandler(0xC07, &m);
+    up.x = 0;
+    up.y = 0;
+    up.z = 0x1000;
+    ActorAim(&forward.x, p, 1);
+    ICross(&side, &forward, &up);
+    fn_800E0CB8(&side, &side);
+    ICross(&forward, &up, &side);
+    fn_800E0CB8(&forward, &forward);
+    Mtx3SetRow((int*)p, &side.x, 0);
+    Mtx3SetRow((int*)p, &forward.x, 1);
+    Mtx3SetRow((int*)p, &up.x, 2);
+    HudBlockSet(p, &p->mUnk1508, 1);
+    Fn8008E33C(p->mUnk7C, 0, 0.0f);
+    Fn8008E33C(p->mUnk7C, 1, 0.0f);
+    Fn8008E33C(p->mUnk7C, 2, 0.0f);
+    Fn8008E33C(p->mUnkD4, 0, 0.0f);
+    Fn8008E33C(p->mUnkD4, 1, 0.0f);
+    Fn8008E33C(p->mUnkD4, 2, 0.0f);
+    return 1;
+}
+
 // 0x8005B010
 extern "C" int fn_8005B010(Actor** pp)
 {
@@ -3622,6 +3702,68 @@ extern "C" int fn_8005B010(Actor** pp)
     QueryInt(a->mId, 0xDFF3097A, &second);
     fn_800F7AF0(first, second);
     return 1;
+}
+
+struct Player {
+    void Update(float dt);
+};
+int ActorIsActive(Actor* a);
+void ActorRelinkOwners(Actor* a);
+int ActorVisibleFlag(Actor* a);
+extern "C" void fn_800C6C28(float dt);
+extern "C" void fn_8009F028(Actor* a, IVec3* angles);
+extern "C" int fn_800758E4(Actor* p, void* a, int b, float dt);
+
+// 0x8005B148: places the player at `pos` facing `rot` (either may be null) and settles it
+extern "C" void fn_8005B148(Actor* p, IVec3* pos, IVec3* rot)
+{
+    if (rot != 0) {
+        IVec3 angles;
+        VecSwapXY(&angles, rot);
+        FixedToRad(&p->mUnk688, &angles);
+        fn_8009F028(p, &angles);
+    }
+    if (pos != 0) {
+        ((Placement*)p)->pos.x = pos->x;
+        ((Placement*)p)->pos.y = pos->y;
+        ((Placement*)p)->pos.z = pos->z;
+        if (ActorIsActive(p)) {
+            ActorRelinkOwners(p);
+        }
+        if (ActorVisibleFlag(p)) {
+            p->mUnk610 = pos->z + 0x80;
+            p->mUnk630 = p->mUnk610;
+            p->mUnk634 = fn_800758E4(p, p->mUnk604Info, 0, 100.0f);
+            if (p->mUnk614 > ((Placement*)p)->pos.z - p->mUnk64C) {
+                ((Placement*)p)->pos.z = p->mUnk614 + p->mUnk64C;
+                p->mUnk610 = p->mUnk614;
+            }
+        } else {
+            p->mUnk610 = ((Placement*)p)->pos.z - p->mUnk64C;
+        }
+        PlayerAnchor* anchor = (PlayerAnchor*)p->mBone140C;
+        anchor->mPos.x = ((Placement*)p)->pos.x;
+        anchor->mPos.y = ((Placement*)p)->pos.y;
+        anchor->mPos.z = ((Placement*)p)->pos.z;
+    }
+    p->mUnk67C.x = ((Placement*)p)->pos.x;
+    p->mUnk67C.y = ((Placement*)p)->pos.y;
+    p->mUnk67C.z = ((Placement*)p)->pos.z;
+    p->mState &= ~0x800;
+    PlayerApplyHeldSlotState(p);
+    p->mUnk63C = 0;
+    p->mUnk650.x = 0.0f;
+    p->mUnk650.y = 0.0f;
+    p->mUnk650.z = 0.0f;
+    p->mUnk618 = 0.0f;
+    ActorGetMatrix((Mtx34*)&p->mUnk1C0, p);
+    ((Player*)p)->Update(100.0f);
+    fn_800C6C28(100.0f);
+    p->mUnk1F0.y = 0.0f;
+    if (ActorIsActive(p)) {
+        ActorRelinkOwners(p);
+    }
+    p->mUnk14E8 = 0.0f;
 }
 
 // Arguments of a player flag change.
