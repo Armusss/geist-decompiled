@@ -5526,6 +5526,132 @@ extern "C" void fn_80051ADC(int index, int pad)
     }
 }
 
+// 0x800534C4: weather effect and screen window of the host kind the player has entered
+extern "C" void fn_800534C4(Actor* p)
+{
+    switch ((int)p->mSet[1]->mHash) {
+    case 0x00013C05:
+    case 0x04624485:
+    case 0xE0AB9B4F:
+        WeatherSetByTypeId(p->mBody, 1, 0x13C05);
+        fn_80168B70(0x10C, -0x80, 0x478, -0x1BE, 0, 0);
+        break;
+    case 0x8C3E2D96:
+        WeatherSetByTypeId(p->mBody, 1, 0x8C3E2D96);
+        fn_80168B70(0x10C, -0x80, 0x478, -0x1BE, 0, 0);
+        break;
+    case 0x0001091C:
+    case 0xA7F71344:
+        WeatherSetByTypeId(p->mBody, 1, 0x1091C);
+        fn_80168B70(0x100, -0x76, 0x938, -0x1BE, 0, 0);
+        break;
+    case 0x6E51CDF1:
+    case 0x737CF478:
+    case 0x66B15822:
+    case 0x29ED29A8:
+    case 0x9EC9500A:
+    case 0xB4870625:
+        WeatherSetByTypeId(p->mBody, 1, 0x93B5D5BA);
+        fn_80168B70(0x10C, -0x76, 0x1378, -0x1BE, 0, 0);
+        break;
+    case 0xE30870DE:
+        fn_80168B70(0x104, -0x7A, 0x1E0, -0x1BE, 0, 0);
+        break;
+    case 0xEDD382AA:
+        fn_80168B70(0x102, -0x56, 0x6A0, -0x1BE, 0, 0);
+        break;
+    case 0x397F8B3A:
+        fn_80168B70(0x116, -0x74, 0x5B8, -0x1BE, 0, 0);
+        break;
+    case 0x5070C422:
+    case 0x52259CC1:
+    case 0x81206D27:
+        fn_80168B70(0x104, -0x78, 0x858, -0x1BE, 0, 0);
+        break;
+    case 0x4E92CB85:
+    case 0xD853C1B7:
+        fn_80168B70(0x102, -0x70, 0x800, -0x1BE, 0, 0);
+        break;
+    case 0x73448161:
+    case 0x6BAE4401:
+        fn_80168B70(0x104, -0x74, 0x918, -0x1BE, 0, 0);
+        break;
+    case 0x835526FA:
+        fn_80168B70(0x10C, -0x80, 0x938, -0x1BE, 0, 0);
+        break;
+    case 0x4580AE0D:
+        fn_80168B70(0x108, -0x78, 0x538, -0x1BE, 0, 0);
+        break;
+    case 0x082E3B9E:
+        fn_80168B70(0xFA, -0x74, 0x1BB8, -0x1BE, 0, 0);
+        break;
+    case 0x19873724:
+    case 0xEDED775F:
+    case 0xEDEDAD42:
+        fn_80168B70(0x104, -0x78, 0x798, -0x1BE, 0, 0);
+        break;
+    case 0x0964BA64:
+        fn_80168B70(0x10C, -0x7E, 0xC38, -0x1BE, 0, 0);
+        break;
+    case 0x766BE3F4:
+        fn_80168B70(0xFE, -0x76, 0x19D8, -0x1BE, 0, 0);
+        break;
+    case 0x58908A41:
+    case 0xEF83E138:
+    case 0xDF9D37EF:
+    case 0xDAB454EC:
+    case 0xA4FBA9E1:
+        fn_80168B70(0x104, -0x80, 0x1838, -0x1BE, 0, 0);
+        break;
+    case 0x76970213:
+        fn_80168B70(0x102, -0x82, 0x1778, -0x1BE, 0, 0);
+        break;
+    case 0x00011BAC:
+        WeatherSetByTypeId(p->mBody, 1, 0xA51CFA94);
+        fn_80168B70(0x100, -0x8C, 0xB98, -0x1BE, 0, 0);
+        break;
+    case 0x8FA05C1A:
+        WeatherSetByTypeId(p->mBody, 1, 0x8FA05C1A);
+        fn_80168B70(0x10C, -0x82, 0x8F8, -0x1BE, 0, 0);
+        break;
+    case 0xA24B5280:
+        fn_80168B70(0x100, -0x8C, 0x1198, -0x1BE, 0, 0);
+        break;
+    case 0xD2F77380:
+        fn_80168B70(0xFE, -0x6A, 0x378, -0x1BE, 0, 0);
+        break;
+    case 0x28DE4F2F:
+        fn_80168B70(0x106, -0x78, 0x5D8, -0x1BE, 0, 0);
+        break;
+    case 0xDB19C0A7:
+    case 0x87905FBF:
+        fn_80168B70(0xFE, -0x72, 0x1AB8, -0x1BE, 0, 0);
+        break;
+    case 0x908C31B6:
+        fn_80168B70(0xFC, -0x5C, 0x7B8, -0x1BE, 0, 0);
+        break;
+    case 0x0000FFF5:
+        WeatherSetByTypeId(p->mBody, 1, 0x24A738);
+        fn_80168B70(0x106, -0x78, 0x3C0, -0x1BE, 0, 0);
+        break;
+    case 0x3BB8992E:
+        fn_80168B70(0xFE, -0x76, 0x1D8, -0x1BE, 0, 0);
+        break;
+    case 0x3979D982:
+        fn_80168B70(0xF0, -0xCC, 0x17B8, -0x1BE, 0, 0);
+        break;
+    case 0x04A86D09:
+        WeatherSetByTypeId(p->mBody, 1, 0x04A86D09);
+        fn_80168B70(0x10C, -0x80, 0x478, -0x1BE, 0, 0);
+        break;
+    case 0x5BC75A8C:
+    case 0x7EB3AEC0:
+    default:
+        fn_80168B70(0x11E, -0x7C, 0xB98, -0x1BE, 0, 0);
+        break;
+    }
+}
+
 // 0x80053D08
 // The pad settings of a player (the reverse of the save in fn_80049F70).
 extern "C" void fn_80053D08(Actor* p, PadOptions* opt)
