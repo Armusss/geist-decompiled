@@ -65,6 +65,8 @@ void fn_8002FC30(int, void*, void*);
 void fn_800368CC(StreamSlot* s, char* p);
 int fn_800334A4(int a, float* box, void* c);
 int fn_800337B8(int a, float* box, Mtx34* m, void* d);
+float fn_800E1020(const Vec3* v);
+void fn_800E1098(Vec3* out, const Vec3* in, float length);
 }
 void LinkInfoInit(void* m);
 
@@ -143,6 +145,748 @@ void FileAddHandler(int type, FileHandlerFn fn, void* ctx);
 
 static inline bool Fits(int avail, int need) {
     return avail > 0 && need > 0;
+}
+
+extern "C" double __frsqrte(double);
+extern "C" float __fres(float);
+
+float __fabsf(float x);
+
+// C stand-in for the shared VecNormalize of include/game/vecnorm.h and the FastSqrt of u_800E0CB8.cpp (retail's
+// ps_rsqrte/ps_res asm blocks). The asm helpers may only be used once the whole unit flips to Matching: replace
+// both by the header and the asm FastSqrt then.
+inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+    } else {
+        double sq = (double)src->x * src->x + (double)src->y * src->y + (double)src->z * src->z;
+        double r = __frsqrte(sq);
+        dst->x = src->x * r;
+        dst->y = src->y * r;
+        dst->z = src->z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// The second approved form: the length is 0 when the vector is zero.
+inline float VecNormalizeLen0(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        double sq = (double)src->x * src->x + (double)src->y * src->y + (double)src->z * src->z;
+        double r = __frsqrte(sq);
+        dst->x = src->x * r;
+        dst->y = src->y * r;
+        dst->z = src->z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+inline float FastSqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = __fres(__frsqrte(x));
+    }
+    return r;
+}
+// End of the stand-ins
+
+// 0x8002A274: segment against a capped cylinder (centre, axis, radius, height). Same algorithm as Magic Software's
+// line-cylinder test: a frame (u, v, w) around the axis, the caps first, then the quadratic of the side.
+// Returns 1 and the hit nearest to the start of the parameter range in *hit (may be null).
+extern "C" int fn_8002A274(Vec3* start, Vec3* end, Vec3* center, Vec3* axis, Vec3* hit, float radius, float height) {
+    float t[2];
+    float discr;
+    Vec3 w;
+    Vec3 dir;
+    float len;
+    float midX, midY, midZ;
+    float ux, uy, uz;
+    float vx, vy, vz;
+    float dx, dy, dz;
+    float px, py, pz;
+    float ox, oy, oz;
+    float radiusSq;
+    float half;
+    float best;
+    int count = 0;
+    int i;
+
+    dir.x = end->x - start->x;
+    dir.y = end->y - start->y;
+    dir.z = end->z - start->z;
+    len = fn_800E1020(&dir);
+    midX = dir.x * 0.5f;
+    midY = dir.y * 0.5f;
+    midZ = dir.z * 0.5f;
+    midX += start->x;
+    midY += start->y;
+    midZ += start->z;
+    VecNormalize(&dir, &dir);
+    VecNormalize(&w, axis);
+    if (__fabsf(w.x) >= __fabsf(w.y)) {
+        float inv = 1.0f / FastSqrt(w.x * w.x + w.z * w.z);
+        ux = -w.z * inv;
+        uy = 0.0f;
+        uz = w.x * inv;
+    } else {
+        float inv = 1.0f / FastSqrt(w.y * w.y + w.z * w.z);
+        ux = 0.0f;
+        uy = w.z * inv;
+        uz = -w.y * inv;
+    }
+    vx = w.y * uz - w.z * uy;
+    vy = w.z * ux - w.x * uz;
+    vz = w.x * uy - w.y * ux;
+    radiusSq = radius * radius;
+    dz = w.x * dir.x + w.y * dir.y + w.z * dir.z;
+    ox = midX - center->x;
+    oy = midY - center->y;
+    oz = midZ - center->z;
+    half = 0.5f * height;
+    pz = w.x * ox + w.y * oy + w.z * oz;
+    py = vx * ox + vy * oy + vz * oz;
+    px = ux * ox + uy * oy + uz * oz;
+    if (__fabsf(dz) >= 0.9999999f) {
+        // parallel to the axis: only the caps
+        if (radiusSq - px * px - py * py < 0.0f)
+            return 0;
+        if (dz > 0.0f) {
+            count = 2;
+            t[0] = -pz - half;
+            t[1] = -pz + half;
+        } else {
+            count = 2;
+            t[0] = pz - half;
+            t[1] = pz + half;
+        }
+    }
+    if (count == 0) {
+        dy = vx * dir.x + vy * dir.y + vz * dir.z;
+        dx = ux * dir.x + uy * dir.y + uz * dir.z;
+        if (__fabsf(dz) <= 1.1920929e-7f) {
+            // perpendicular to the axis: only the side
+            float a, b, c;
+            if (__fabsf(pz) > half)
+                return 0;
+            a = dx * dx + dy * dy;
+            b = px * dx + py * dy;
+            c = px * px + py * py - radiusSq;
+            discr = b * b - c * a;
+            if (discr < 0.0f)
+                return 0;
+            if (discr > 1.1920929e-7f) {
+                float root = FastSqrt(discr);
+                float inv = 1.0f / a;
+                count = 2;
+                t[0] = inv * (-b - root);
+                t[1] = inv * (-b + root);
+            } else {
+                count = 1;
+                t[0] = -b / a;
+            }
+        }
+        if (count == 0) {
+            float inv = 1.0f / dz;
+            float t0 = inv * (-half - pz);
+            float t1;
+            float x = t0 * dx + px;
+            float y = t0 * dy + py;
+            if (x * x + y * y <= radiusSq)
+                t[count++] = t0;
+            t1 = inv * (half - pz);
+            x = t1 * dx + px;
+            y = t1 * dy + py;
+            if (x * x + y * y <= radiusSq)
+                t[count++] = t1;
+            if (count == 2) {
+                if (t[0] > t[1]) {
+                    float tmp = t[0];
+                    t[0] = t[1];
+                    t[1] = tmp;
+                }
+            } else {
+                float a = dx * dx + dy * dy;
+                float b = px * dx + py * dy;
+                float c = px * px + py * py - radiusSq;
+                float s;
+                discr = b * b - c * a;
+                if (discr < 0.0f)
+                    return 0;
+                if (discr > 1.1920929e-7f) {
+                    float root = FastSqrt(discr);
+                    float invA = 1.0f / a;
+                    s = invA * (-b - root);
+                    if (t0 <= t1) {
+                        if (t0 <= s && s <= t1)
+                            t[count++] = s;
+                    } else {
+                        if (t1 <= s && s <= t0)
+                            t[count++] = s;
+                    }
+                    if (count != 0) {
+                        s = invA * (-b + root);
+                        if (t0 <= t1) {
+                            if (t0 <= s && s <= t1)
+                                t[count++] = s;
+                        } else {
+                            if (t1 <= s && s <= t0)
+                                t[count++] = s;
+                        }
+                    }
+                } else {
+                    s = -b / a;
+                    if (t0 <= t1) {
+                        if (t0 <= s && s <= t1)
+                            t[count++] = s;
+                    } else {
+                        if (t1 <= s && s <= t0)
+                            t[count++] = s;
+                    }
+                }
+            }
+        }
+    }
+    if (count > 0) {
+        best = 3.4028235e38f;
+        for (i = 0; i < count; i++) {
+            if (__fabsf(t[i]) < 0.5f * len && t[i] < best)
+                best = t[i];
+        }
+        if (best < 3.4028235e38f) {
+            if (hit != 0) {
+                fn_800E1098(hit, &dir, best);
+                hit->x += midX;
+                hit->y += midY;
+                hit->z += midZ;
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
+extern "C" {
+void fn_800A0094(Vec3* out, Vec3* in);
+void fn_800A0100(PlaceF* m);
+}
+
+inline void VecCopy(Vec3* out, const Vec3* in) {
+    out->x = in->x;
+    out->y = in->y;
+    out->z = in->z;
+}
+
+inline void VecAdd(Vec3* v, const Vec3* d) {
+    v->x += d->x;
+    v->y += d->y;
+    v->z += d->z;
+}
+
+// Four corners of a box face. The same copy precedes each of the six face tests of fn_8002B760 and fn_8002DB24.
+inline void QuadSet(Vec3* q, const Vec3* a, const Vec3* b, const Vec3* c, const Vec3* d) {
+    q[0] = *a;
+    q[1] = *b;
+    q[2] = *c;
+    q[3] = *d;
+}
+
+extern "C" int fn_8002C014(Vec3* start, Vec3* delta, Vec3* poly, int count, Vec3* outPoint, Vec3* outCenter,
+                           Vec3* outNormal, float* outT, float radius);
+
+// 0x8002B760: moving sphere against the six faces of a placed box; keeps the earliest contact.
+extern "C" int fn_8002B760(Vec3* start, Vec3* delta, Vec3* box, PlaceF* place, Vec3* outPoint, Vec3* outNormal,
+                           Vec3* outCenter, float radius) {
+    Vec3 corner[8];
+    Vec3 face[4];
+    Vec3 point;
+    Vec3 normal;
+    Vec3 center;
+    float t;
+    float best;
+
+    // the eight corners of the box {min, max}, turned and moved by its placement
+    VecSet(&corner[0], box[0].x, box[0].y, box[0].z);
+    VecSet(&corner[1], box[0].x, box[0].y, box[1].z);
+    VecSet(&corner[2], box[0].x, box[1].y, box[0].z);
+    VecSet(&corner[3], box[0].x, box[1].y, box[1].z);
+    VecSet(&corner[4], box[1].x, box[0].y, box[0].z);
+    VecSet(&corner[5], box[1].x, box[0].y, box[1].z);
+    VecSet(&corner[6], box[1].x, box[1].y, box[0].z);
+    VecSet(&corner[7], box[1].x, box[1].y, box[1].z);
+    fn_800A0100(place);
+    fn_800A0094(&corner[0], &corner[0]);
+    fn_800A0094(&corner[1], &corner[1]);
+    fn_800A0094(&corner[2], &corner[2]);
+    fn_800A0094(&corner[3], &corner[3]);
+    fn_800A0094(&corner[4], &corner[4]);
+    fn_800A0094(&corner[5], &corner[5]);
+    fn_800A0094(&corner[6], &corner[6]);
+    fn_800A0094(&corner[7], &corner[7]);
+    VecAdd(&corner[0], &place->pos);
+    VecAdd(&corner[1], &place->pos);
+    VecAdd(&corner[2], &place->pos);
+    VecAdd(&corner[3], &place->pos);
+    VecAdd(&corner[4], &place->pos);
+    VecAdd(&corner[5], &place->pos);
+    VecAdd(&corner[6], &place->pos);
+    VecAdd(&corner[7], &place->pos);
+    best = 1.1f;
+
+    QuadSet(face, &corner[1], &corner[0], &corner[4], &corner[5]);
+    if (fn_8002C014(start, delta, face, 4, &point, &center, &normal, &t, radius) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[6], &corner[2], &corner[3], &corner[7]);
+    if (fn_8002C014(start, delta, face, 4, &point, &center, &normal, &t, radius) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[2], &corner[0], &corner[1], &corner[3]);
+    if (fn_8002C014(start, delta, face, 4, &point, &center, &normal, &t, radius) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[4], &corner[6], &corner[7], &corner[5]);
+    if (fn_8002C014(start, delta, face, 4, &point, &center, &normal, &t, radius) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[1], &corner[5], &corner[7], &corner[3]);
+    if (fn_8002C014(start, delta, face, 4, &point, &center, &normal, &t, radius) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[2], &corner[6], &corner[4], &corner[0]);
+    if (fn_8002C014(start, delta, face, 4, &point, &center, &normal, &t, radius) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    return best <= 1.0f;
+}
+
+// A plane: unit normal and offset (0x10 bytes).
+struct Plane {
+    Vec3 n;
+    float d;
+};
+
+// The vector and plane helpers below repeat in retail wherever they are used (the plane frame is rebuilt for every
+// point that is converted).
+inline int VecIsZero(const Vec3* v) {
+    float az = __fabsf(v->z);
+    float ay = __fabsf(v->y);
+    float ax = __fabsf(v->x);
+    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
+}
+
+inline float VecDot(const Vec3* a, const Vec3* b) {
+    return a->x * b->x + a->y * b->y + a->z * b->z;
+}
+
+inline void VecAddScaled(Vec3* out, const Vec3* a, const Vec3* b, float s) {
+    float x = b->x * s;
+    float y = b->y * s;
+    float z = b->z * s;
+    out->x = a->x + x;
+    out->y = a->y + y;
+    out->z = a->z + z;
+}
+
+// Coordinates of a point in the frame (u, v) of the plane; u is perpendicular to the normal, v = u x n.
+inline void PlaneToLocal(Vec3* out, const Plane* p, const Vec3* in) {
+    float ux, uy, uz;
+    float vx, vy, vz;
+    if (__fabsf(p->n.x) > __fabsf(p->n.y)) {
+        float len = FastSqrt(p->n.x * p->n.x + p->n.z * p->n.z);
+        ux = p->n.z / len;
+        uy = 0.0f;
+        uz = -p->n.x / len;
+    } else {
+        float len = FastSqrt(p->n.y * p->n.y + p->n.z * p->n.z);
+        ux = 0.0f;
+        uy = p->n.z / len;
+        uz = -p->n.y / len;
+    }
+    vx = uy * p->n.z - uz * p->n.y;
+    vy = uz * p->n.x - ux * p->n.z;
+    vz = ux * p->n.y - uy * p->n.x;
+    VecSet(out, ux * in->x + uy * in->y + uz * in->z, vx * in->x + vy * in->y + vz * in->z, 0.0f);
+}
+
+// Range [t1, t2] of the movement start + t * delta, t in 0..1, in which a sphere touches the plane.
+inline int PlaneSweepRange(const Plane* p, const Vec3* start, const Vec3* delta, float radius, float* t1, float* t2) {
+    float speed = VecDot(&p->n, delta);
+    float dist = p->d + VecDot(&p->n, start);
+    if (__fabsf(speed) < 1.1920929e-7f) {
+        if (__fabsf(dist) > radius)
+            return 0;
+        *t1 = 0.0f;
+        *t2 = 1.0f;
+    } else {
+        *t1 = (radius - dist) / speed;
+        *t2 = (-radius - dist) / speed;
+        if (*t1 > *t2) {
+            float t = *t2;
+            *t2 = *t1;
+            *t1 = t;
+        }
+        if (*t1 > 1.0f || *t2 < 0.0f)
+            return 0;
+        if (*t1 < 0.0f)
+            *t1 = 0.0f;
+        if (*t2 > 1.0f)
+            *t2 = 1.0f;
+    }
+    return 1;
+}
+
+extern "C" {
+void fn_8002CBE4(Vec3* out, const Plane* plane, const Vec3* in);
+int fn_8002F3F8(Vec3* poly, int count, Vec3* start, Vec3* delta, Vec3* outPoint, float* outT, float a, float b, float c);
+int fn_8002F830(Vec3* poly, int count, Vec3* center, Vec3* outPoint, float radiusSq);
+}
+
+// 0x8002C014: sphere moving from start by delta against a convex polygon of 3 or 4 vertices: the contact point, the
+// sphere centre just before the contact, the polygon normal and the fraction of the movement.
+extern "C" int fn_8002C014(Vec3* start, Vec3* delta, Vec3* poly, int count, Vec3* outPoint, Vec3* outCenter,
+                           Vec3* outNormal, float* outT, float radius) {
+    Vec3 local[4];
+    Plane plane;
+    Vec3 start2;
+    Vec3 delta2;
+    Vec3 center;
+    float t;
+    float t1;
+    float t2;
+    float speed, dist;
+    float a, b, c;
+    float e1x = poly[1].x - poly[0].x;
+    float e1y = poly[1].y - poly[0].y;
+    float e1z = poly[1].z - poly[0].z;
+    float e2x = poly[2].x - poly[0].x;
+    float e2y = poly[2].y - poly[0].y;
+    float e2z = poly[2].z - poly[0].z;
+
+    outNormal->x = e1y * e2z - e1z * e2y;
+    outNormal->y = e1z * e2x - e1x * e2z;
+    outNormal->z = e1x * e2y - e1y * e2x;
+    VecNormalize(outNormal, outNormal);
+    if (VecIsZero(outNormal))
+        return 0;
+    if (VecDot(outNormal, delta) > 0.0f && !VecIsZero(delta))
+        return 0;
+    plane.n.x = outNormal->x;
+    plane.n.y = outNormal->y;
+    plane.n.z = outNormal->z;
+    plane.d = -VecDot(outNormal, &poly[0]);
+    if (!PlaneSweepRange(&plane, start, delta, radius, &t1, &t2))
+        return 0;
+
+    PlaneToLocal(&start2, &plane, start);
+    PlaneToLocal(&delta2, &plane, delta);
+    PlaneToLocal(&local[0], &plane, &poly[0]);
+    PlaneToLocal(&local[1], &plane, &poly[1]);
+    PlaneToLocal(&local[2], &plane, &poly[2]);
+    if (count > 3)
+        PlaneToLocal(&local[3], &plane, &poly[3]);
+
+    // squared radius of the circle in which the sphere cuts the plane: a * t * t + b * t + c
+    speed = VecDot(&plane.n, delta);
+    dist = plane.d + VecDot(&plane.n, start);
+    a = -(speed * speed);
+    b = -(2.0f * speed * dist);
+    c = radius * radius - dist * dist;
+    center.x = delta2.x * t1 + start2.x;
+    center.y = delta2.y * t1 + start2.y;
+    center.z = 0.0f;
+    if (fn_8002F830(local, count, &center, outPoint, c + (a * t1 * t1 + b * t1))) {
+        float s;
+        fn_8002CBE4(outPoint, &plane, outPoint);
+        outCenter->x = start->x;
+        outCenter->y = start->y;
+        outCenter->z = start->z;
+        s = 0.95f * t1;
+        VecAddScaled(outCenter, start, delta, s);
+        *outT = s;
+        return 1;
+    }
+    if (!VecIsZero(delta) && fn_8002F3F8(local, count, &start2, &delta2, outPoint, &t, a, b, c)) {
+        float s;
+        fn_8002CBE4(outPoint, &plane, outPoint);
+        s = 0.95f * t;
+        VecAddScaled(outCenter, start, delta, s);
+        *outT = 0.95f * t;
+        return 1;
+    }
+    return 0;
+}
+
+extern "C" int fn_8002E438(Vec3* start, Vec3* delta, Vec3* worldDelta, PlaceF* world, PlaceF* toUnit, Vec3* poly,
+                           int count, Vec3* outPoint, Vec3* outCenter, Vec3* outNormal, float* outT);
+
+// 0x8002DB24: moving ellipsoid against the six faces of a placed box. start and delta are in the space where the
+// ellipsoid is the unit sphere (toUnit leads there, world back); keeps the earliest contact.
+extern "C" int fn_8002DB24(Vec3* start, PlaceF* world, PlaceF* toUnit, Vec3* delta, Vec3* worldDelta, Vec3* box,
+                           PlaceF* place, Vec3* outPoint, Vec3* outNormal, Vec3* outCenter) {
+    Vec3 corner[8];
+    Vec3 face[4];
+    Vec3 point;
+    Vec3 normal;
+    Vec3 center;
+    float t;
+    float best;
+
+    // the eight corners of the box {min, max}, turned and moved by its placement
+    VecSet(&corner[0], box[0].x, box[0].y, box[0].z);
+    VecSet(&corner[1], box[0].x, box[0].y, box[1].z);
+    VecSet(&corner[2], box[0].x, box[1].y, box[0].z);
+    VecSet(&corner[3], box[0].x, box[1].y, box[1].z);
+    VecSet(&corner[4], box[1].x, box[0].y, box[0].z);
+    VecSet(&corner[5], box[1].x, box[0].y, box[1].z);
+    VecSet(&corner[6], box[1].x, box[1].y, box[0].z);
+    VecSet(&corner[7], box[1].x, box[1].y, box[1].z);
+    fn_800A0100(place);
+    fn_800A0094(&corner[0], &corner[0]);
+    fn_800A0094(&corner[1], &corner[1]);
+    fn_800A0094(&corner[2], &corner[2]);
+    fn_800A0094(&corner[3], &corner[3]);
+    fn_800A0094(&corner[4], &corner[4]);
+    fn_800A0094(&corner[5], &corner[5]);
+    fn_800A0094(&corner[6], &corner[6]);
+    fn_800A0094(&corner[7], &corner[7]);
+    VecAdd(&corner[0], &place->pos);
+    VecAdd(&corner[1], &place->pos);
+    VecAdd(&corner[2], &place->pos);
+    VecAdd(&corner[3], &place->pos);
+    VecAdd(&corner[4], &place->pos);
+    VecAdd(&corner[5], &place->pos);
+    VecAdd(&corner[6], &place->pos);
+    VecAdd(&corner[7], &place->pos);
+    best = 1.1f;
+
+    QuadSet(face, &corner[1], &corner[0], &corner[4], &corner[5]);
+    if (fn_8002E438(start, delta, worldDelta, world, toUnit, face, 4, &point, &center, &normal, &t) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[6], &corner[2], &corner[3], &corner[7]);
+    if (fn_8002E438(start, delta, worldDelta, world, toUnit, face, 4, &point, &center, &normal, &t) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[2], &corner[0], &corner[1], &corner[3]);
+    if (fn_8002E438(start, delta, worldDelta, world, toUnit, face, 4, &point, &center, &normal, &t) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[4], &corner[6], &corner[7], &corner[5]);
+    if (fn_8002E438(start, delta, worldDelta, world, toUnit, face, 4, &point, &center, &normal, &t) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[1], &corner[5], &corner[7], &corner[3]);
+    if (fn_8002E438(start, delta, worldDelta, world, toUnit, face, 4, &point, &center, &normal, &t) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[2], &corner[6], &corner[4], &corner[0]);
+    if (fn_8002E438(start, delta, worldDelta, world, toUnit, face, 4, &point, &center, &normal, &t) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    return best <= 1.0f;
+}
+
+extern "C" {
+void fn_800A0030(Vec3* out, PlaceF* m, Vec3* v);
+void fn_800A0168(PlaceF* out, PlaceF* in);
+int fn_8002F108(PlaceF* out, Plane* plane);
+extern PlaceF lbl_80449068;
+}
+void MtxGetColumn(Vec3* out, const Mtx34* m, int col);
+
+inline void VecNegate(Vec3* v) {
+    v->x = -v->x;
+    v->y = -v->y;
+    v->z = -v->z;
+}
+
+inline void VecScaleAdd(Vec3* out, const Vec3* b, float s, const Vec3* a) {
+    float x = b->x * s;
+    float y = b->y * s;
+    float z = b->z * s;
+    out->x = x + a->x;
+    out->y = y + a->y;
+    out->z = z + a->z;
+}
+
+// out = m * v (rotation and position).
+inline void PlaceApply(Vec3* out, PlaceF* m, Vec3* v) {
+    fn_800A0030(out, m, v);
+    out->x += m->pos.x;
+    out->y += m->pos.y;
+    out->z += m->pos.z;
+}
+
+// 0x8002E438: ellipsoid (unit sphere in its own space; world leads back) moving by delta against a convex polygon
+// given in world space. Same test as fn_8002C014, done in the unit-sphere space.
+extern "C" int fn_8002E438(Vec3* start, Vec3* delta, Vec3* worldDelta, PlaceF* world, PlaceF* toUnit, Vec3* poly,
+                           int count, Vec3* outPoint, Vec3* outCenter, Vec3* outNormal, float* outT) {
+    Vec3 local[4];
+    PlaceF frame;
+    PlaceF rot;
+    Plane plane;
+    Plane unit;
+    Vec3 u;
+    Vec3 v;
+    Vec3 start2;
+    Vec3 delta2;
+    Vec3 center;
+    Vec3 p;
+    float t1;
+    float t2;
+    float t;
+    float speed, dist;
+    float a, b, c;
+    int i;
+    float e1x, e1y, e1z;
+    float e2x, e2y, e2z;
+
+    *outT = 1.1f;
+    e1x = poly[1].x - poly[0].x;
+    e1y = poly[1].y - poly[0].y;
+    e1z = poly[1].z - poly[0].z;
+    e2x = poly[2].x - poly[0].x;
+    e2y = poly[2].y - poly[0].y;
+    e2z = poly[2].z - poly[0].z;
+    outNormal->x = e1y * e2z - e1z * e2y;
+    outNormal->y = e1z * e2x - e1x * e2z;
+    outNormal->z = e1x * e2y - e1y * e2x;
+    VecNormalize(outNormal, outNormal);
+    if (VecIsZero(outNormal))
+        return 0;
+    if (VecDot(outNormal, worldDelta) > 0.0f && !VecIsZero(worldDelta))
+        return 0;
+    plane.n.x = outNormal->x;
+    plane.n.y = outNormal->y;
+    plane.n.z = outNormal->z;
+    plane.d = -VecDot(outNormal, &poly[0]);
+
+    // the plane in the unit-sphere space
+    fn_800A0168(&rot, world);
+    rot.pos.x = 0.0f;
+    rot.pos.y = 0.0f;
+    rot.pos.z = 0.0f;
+    unit.d = plane.d;
+    fn_800A0030(&unit.n, &rot, &plane.n);
+    unit.d /= VecNormalizeLen0(&unit.n, &unit.n);
+    if (!PlaneSweepRange(&unit, start, delta, 1.0f, &t1, &t2))
+        return 0;
+
+    // everything in the frame of that plane
+    fn_8002F108(&frame, &unit);
+    fn_800A0168(&frame, &frame);
+    MtxGetColumn(&u, (Mtx34*)&frame, 0);
+    MtxGetColumn(&v, (Mtx34*)&frame, 2);
+    VecSet(&start2, VecDot(&u, start), VecDot(&v, start), 0.0f);
+    VecSet(&delta2, VecDot(&u, delta), VecDot(&v, delta), 0.0f);
+    lbl_80449068 = *toUnit;
+    for (i = 0; i < count; i++) {
+        fn_800A0030(&p, toUnit, &poly[i]);
+        VecSet(&local[i], VecDot(&u, &p), VecDot(&v, &p), 0.0f);
+    }
+
+    // squared radius of the circle in which the sphere cuts the plane: a * t * t + b * t + c
+    speed = VecDot(&unit.n, delta);
+    dist = unit.d + VecDot(&unit.n, start);
+    a = -(speed * speed);
+    b = -(2.0f * speed * dist);
+    c = 1.0f - dist * dist;
+    center.x = delta2.x * t1 + start2.x;
+    center.y = delta2.y * t1 + start2.y;
+    center.z = 0.0f;
+    if (fn_8002F830(local, count, &center, outPoint, c + (a * t1 * t1 + b * t1))) {
+        Vec3 pos;
+        Vec3 off;
+        t1 *= 0.95f;
+        fn_800E1098(&pos, &u, outPoint->x);
+        fn_800E1098(&off, &v, outPoint->y);
+        VecAdd(&pos, &off);
+        fn_800E1098(&off, &unit.n, unit.d);
+        VecNegate(&off);
+        VecAdd(&pos, &off);
+        VecCopy(outPoint, &pos);
+        PlaceApply(outPoint, world, outPoint);
+        PlaneToLocal(outPoint, &plane, outPoint);
+        fn_8002CBE4(outPoint, &plane, outPoint);
+        VecScaleAdd(outCenter, delta, t1, start);
+        PlaceApply(outCenter, world, outCenter);
+        *outT = t1;
+        return 1;
+    }
+    if (!VecIsZero(delta) && fn_8002F3F8(local, count, &start2, &delta2, outPoint, &t, a, b, c)) {
+        Vec3 pos;
+        Vec3 off;
+        t *= 0.95f;
+        fn_800E1098(&pos, &u, outPoint->x);
+        fn_800E1098(&off, &v, outPoint->y);
+        VecAdd(&pos, &off);
+        fn_800E1098(&off, &unit.n, unit.d);
+        VecNegate(&off);
+        VecAdd(&pos, &off);
+        VecCopy(outPoint, &pos);
+        PlaceApply(outPoint, world, outPoint);
+        PlaneToLocal(outPoint, &plane, outPoint);
+        fn_8002CBE4(outPoint, &plane, outPoint);
+        VecScaleAdd(outCenter, delta, t, start);
+        PlaceApply(outCenter, world, outCenter);
+        *outT = t;
+        return 1;
+    }
+    return 0;
 }
 
 // 0x8002FA34
@@ -286,6 +1030,445 @@ void StreamSlotStep(int index) {
     }
 }
 
+extern "C" {
+float fn_800312B4(const Vec3* point, const Vec3* v0, const Vec3* e0, const Vec3* e1, float* s, float* t);
+float fn_8003174C(const Vec3* start, const Vec3* dir, const Vec3* org, const Vec3* edge, float* r, float* t);
+}
+
+inline float VecSqLen(const Vec3* v) {
+    float xx = v->x * v->x;
+    float yy = v->y * v->y;
+    float zz = v->z * v->z;
+    return zz + (xx + yy);
+}
+
+inline float DotXYZ(float x, float y, float z, const Vec3* v) {
+    return x * v->x + y * v->y + z * v->z;
+}
+
+inline void VecSum(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->x + b->x;
+    out->y = a->y + b->y;
+    out->z = a->z + b->z;
+}
+
+inline void VecDiff(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->x - b->x;
+    out->y = a->y - b->y;
+    out->z = a->z - b->z;
+}
+
+// 0x8002FE64: squared distance between the segment start + r * dir and the triangle v0 + s * e0 + t * e1; the
+// parameters of the nearest points are optional outputs. Same algorithm as Magic Software's segment-triangle
+// distance: solve for the lines, then pick the edges and ends to try from the signs of r, s, t and s + t - 1.
+extern "C" float fn_8002FE64(const Vec3* start, const Vec3* dir, const Vec3* v0, const Vec3* e0, const Vec3* e1,
+                             float* outR, float* outS, float* outT) {
+    Vec3 org;
+    Vec3 edge;
+    Vec3 pt;
+    float r, s, t;
+    float r0, s0, t0;
+    float dist, dist0;
+    float a00 = VecSqLen(dir);
+    float a01 = -VecDot(dir, e0);
+    float dx = v0->x - start->x;
+    float dy = v0->y - start->y;
+    float a02 = -VecDot(dir, e1);
+    float a11 = VecDot(e0, e0);
+    float a12 = VecDot(e0, e1);
+    float dz = v0->z - start->z;
+    float ny = e0->z * e1->x - e0->x * e1->z;
+    float nz = e0->x * e1->y - e0->y * e1->x;
+    float a22 = VecDot(e1, e1);
+    float b1 = DotXYZ(dx, dy, dz, e0);
+    float b0 = -DotXYZ(dx, dy, dz, dir);
+    float nx = e0->y * e1->z - e0->z * e1->y;
+    float dn = dir->x * nx + dir->y * ny + dir->z * nz;
+    float b2 = DotXYZ(dx, dy, dz, e1);
+
+    if (dn * dn >= 1.1920929e-7f * a00 * (nx * nx + ny * ny + nz * nz)) {
+        float cof02 = a01 * a12 - a02 * a11;
+        float cof00 = a11 * a22 - a12 * a12;
+        float cof12 = a02 * a01 - a00 * a12;
+        float cof01 = a02 * a12 - a01 * a22;
+        float inv = 1.0f / (a00 * cof00 + a01 * cof01 + a02 * cof02);
+        float rhs2 = -b2 * inv;
+        float cof11 = a00 * a22 - a02 * a02;
+        float rhs0 = -b0 * inv;
+        float cof22 = a00 * a11 - a01 * a01;
+        float rhs1 = -b1 * inv;
+
+        r = cof00 * rhs0 + cof01 * rhs1 + cof02 * rhs2;
+        s = cof01 * rhs0 + cof11 * rhs1 + cof12 * rhs2;
+        t = cof02 * rhs0 + cof12 * rhs1 + cof22 * rhs2;
+        if (r < 0.0f) {
+            if (s + t <= 1.0f) {
+                if (s < 0.0f) {
+                    if (t < 0.0f) {
+                        VecCopy(&org, v0);
+                        VecCopy(&edge, e1);
+                        dist = fn_8003174C(start, dir, &org, &edge, &r, &t);
+                        s = 0.0f;
+                        VecCopy(&org, v0);
+                        VecCopy(&edge, e0);
+                        dist0 = fn_8003174C(start, dir, &org, &edge, &r0, &s0);
+                        t0 = 0.0f;
+                        if (dist0 < dist) {
+                            dist = dist0;
+                            r = r0;
+                            s = s0;
+                            t = t0;
+                        }
+                        dist0 = fn_800312B4(start, v0, e0, e1, &s0, &t0);
+                        r0 = 0.0f;
+                        if (dist0 < dist) {
+                            dist = dist0;
+                            r = r0;
+                            s = s0;
+                            t = t0;
+                        }
+                    } else {
+                        VecCopy(&org, v0);
+                        VecCopy(&edge, e1);
+                        dist = fn_8003174C(start, dir, &org, &edge, &r, &t);
+                        s = 0.0f;
+                        dist0 = fn_800312B4(start, v0, e0, e1, &s0, &t0);
+                        r0 = 0.0f;
+                        if (dist0 < dist) {
+                            dist = dist0;
+                            r = r0;
+                            s = s0;
+                            t = t0;
+                        }
+                    }
+                } else if (t < 0.0f) {
+                    VecCopy(&org, v0);
+                    VecCopy(&edge, e0);
+                    dist = fn_8003174C(start, dir, &org, &edge, &r, &s);
+                    t = 0.0f;
+                    dist0 = fn_800312B4(start, v0, e0, e1, &s0, &t0);
+                    r0 = 0.0f;
+                    if (dist0 < dist) {
+                        dist = dist0;
+                        r = r0;
+                        s = s0;
+                        t = t0;
+                    }
+                } else {
+                    dist = fn_800312B4(start, v0, e0, e1, &s, &t);
+                    r = 0.0f;
+                }
+            } else {
+                if (s < 0.0f) {
+                    VecCopy(&org, v0);
+                    VecCopy(&edge, e1);
+                    dist = fn_8003174C(start, dir, &org, &edge, &r, &t);
+                    s = 0.0f;
+                    VecSum(&org, v0, e0);
+                    VecDiff(&edge, e1, e0);
+                    dist0 = fn_8003174C(start, dir, &org, &edge, &r0, &t0);
+                    s0 = 1.0f - t0;
+                    if (dist0 < dist) {
+                        dist = dist0;
+                        r = r0;
+                        s = s0;
+                        t = t0;
+                    }
+                    dist0 = fn_800312B4(start, v0, e0, e1, &s0, &t0);
+                    r0 = 0.0f;
+                    if (dist0 < dist) {
+                        dist = dist0;
+                        r = r0;
+                        s = s0;
+                        t = t0;
+                    }
+                } else if (t < 0.0f) {
+                    VecCopy(&org, v0);
+                    VecCopy(&edge, e0);
+                    dist = fn_8003174C(start, dir, &org, &edge, &r, &s);
+                    t = 0.0f;
+                    VecSum(&org, v0, e0);
+                    VecDiff(&edge, e1, e0);
+                    dist0 = fn_8003174C(start, dir, &org, &edge, &r0, &t0);
+                    s0 = 1.0f - t0;
+                    if (dist0 < dist) {
+                        dist = dist0;
+                        r = r0;
+                        s = s0;
+                        t = t0;
+                    }
+                    dist0 = fn_800312B4(start, v0, e0, e1, &s0, &t0);
+                    r0 = 0.0f;
+                    if (dist0 < dist) {
+                        dist = dist0;
+                        r = r0;
+                        s = s0;
+                        t = t0;
+                    }
+                } else {
+                    VecSum(&org, v0, e0);
+                    VecDiff(&edge, e1, e0);
+                    dist = fn_8003174C(start, dir, &org, &edge, &r, &t);
+                    s = 1.0f - t;
+                    dist0 = fn_800312B4(start, v0, e0, e1, &s0, &t0);
+                    r0 = 0.0f;
+                    if (dist0 < dist) {
+                        dist = dist0;
+                        r = r0;
+                        s = s0;
+                        t = t0;
+                    }
+                }
+            }
+        } else if (r <= 1.0f) {
+            if (s + t <= 1.0f) {
+                if (s < 0.0f) {
+                    if (t < 0.0f) {
+                        VecCopy(&org, v0);
+                        VecCopy(&edge, e1);
+                        dist = fn_8003174C(start, dir, &org, &edge, &r, &t);
+                        s = 0.0f;
+                        VecCopy(&org, v0);
+                        VecCopy(&edge, e0);
+                        dist0 = fn_8003174C(start, dir, &org, &edge, &r0, &s0);
+                        t0 = 0.0f;
+                        if (dist0 < dist) {
+                            dist = dist0;
+                            r = r0;
+                            s = s0;
+                            t = t0;
+                        }
+                    } else {
+                        VecCopy(&org, v0);
+                        VecCopy(&edge, e1);
+                        dist = fn_8003174C(start, dir, &org, &edge, &r, &t);
+                        s = 0.0f;
+                    }
+                } else if (t < 0.0f) {
+                    VecCopy(&org, v0);
+                    VecCopy(&edge, e0);
+                    dist = fn_8003174C(start, dir, &org, &edge, &r, &s);
+                    t = 0.0f;
+                } else {
+                    dist = 0.0f;
+                }
+            } else {
+                if (s < 0.0f) {
+                    VecCopy(&org, v0);
+                    VecCopy(&edge, e1);
+                    dist = fn_8003174C(start, dir, &org, &edge, &r, &t);
+                    s = 0.0f;
+                    VecSum(&org, v0, e0);
+                    VecDiff(&edge, e1, e0);
+                    dist0 = fn_8003174C(start, dir, &org, &edge, &r0, &t0);
+                    s0 = 1.0f - t0;
+                    if (dist0 < dist) {
+                        dist = dist0;
+                        r = r0;
+                        s = s0;
+                        t = t0;
+                    }
+                } else if (t < 0.0f) {
+                    VecCopy(&org, v0);
+                    VecCopy(&edge, e0);
+                    dist = fn_8003174C(start, dir, &org, &edge, &r, &s);
+                    t = 0.0f;
+                    VecSum(&org, v0, e0);
+                    VecDiff(&edge, e1, e0);
+                    dist0 = fn_8003174C(start, dir, &org, &edge, &r0, &t0);
+                    s0 = 1.0f - t0;
+                    if (dist0 < dist) {
+                        dist = dist0;
+                        r = r0;
+                        s = s0;
+                        t = t0;
+                    }
+                } else {
+                    VecSum(&org, v0, e0);
+                    VecDiff(&edge, e1, e0);
+                    dist = fn_8003174C(start, dir, &org, &edge, &r, &t);
+                    s = 1.0f - t;
+                }
+            }
+        } else {
+            if (s + t <= 1.0f) {
+                if (s < 0.0f) {
+                    if (t < 0.0f) {
+                        VecCopy(&org, v0);
+                        VecCopy(&edge, e1);
+                        dist = fn_8003174C(start, dir, &org, &edge, &r, &t);
+                        s = 0.0f;
+                        VecCopy(&org, v0);
+                        VecCopy(&edge, e0);
+                        dist0 = fn_8003174C(start, dir, &org, &edge, &r0, &s0);
+                        t0 = 0.0f;
+                        if (dist0 < dist) {
+                            dist = dist0;
+                            r = r0;
+                            s = s0;
+                            t = t0;
+                        }
+                        VecSum(&pt, start, dir);
+                        dist0 = fn_800312B4(&pt, v0, e0, e1, &s0, &t0);
+                        r0 = 1.0f;
+                        if (dist0 < dist) {
+                            dist = dist0;
+                            r = r0;
+                            s = s0;
+                            t = t0;
+                        }
+                    } else {
+                        VecCopy(&org, v0);
+                        VecCopy(&edge, e1);
+                        dist = fn_8003174C(start, dir, &org, &edge, &r, &t);
+                        s = 0.0f;
+                        VecSum(&pt, start, dir);
+                        dist0 = fn_800312B4(&pt, v0, e0, e1, &s0, &t0);
+                        r0 = 1.0f;
+                        if (dist0 < dist) {
+                            dist = dist0;
+                            r = r0;
+                            s = s0;
+                            t = t0;
+                        }
+                    }
+                } else if (t < 0.0f) {
+                    VecCopy(&org, v0);
+                    VecCopy(&edge, e0);
+                    dist = fn_8003174C(start, dir, &org, &edge, &r, &s);
+                    t = 0.0f;
+                    VecSum(&pt, start, dir);
+                    dist0 = fn_800312B4(&pt, v0, e0, e1, &s0, &t0);
+                    r0 = 1.0f;
+                    if (dist0 < dist) {
+                        dist = dist0;
+                        r = r0;
+                        s = s0;
+                        t = t0;
+                    }
+                } else {
+                    VecSum(&pt, start, dir);
+                    dist = fn_800312B4(&pt, v0, e0, e1, &s, &t);
+                    r = 1.0f;
+                }
+            } else {
+                if (s < 0.0f) {
+                    VecCopy(&org, v0);
+                    VecCopy(&edge, e1);
+                    dist = fn_8003174C(start, dir, &org, &edge, &r, &t);
+                    s = 0.0f;
+                    VecSum(&org, v0, e0);
+                    VecDiff(&edge, e1, e0);
+                    dist0 = fn_8003174C(start, dir, &org, &edge, &r0, &t0);
+                    s0 = 1.0f - t0;
+                    if (dist0 < dist) {
+                        dist = dist0;
+                        r = r0;
+                        s = s0;
+                        t = t0;
+                    }
+                    VecSum(&pt, start, dir);
+                    dist0 = fn_800312B4(&pt, v0, e0, e1, &s0, &t0);
+                    r0 = 1.0f;
+                    if (dist0 < dist) {
+                        dist = dist0;
+                        r = r0;
+                        s = s0;
+                        t = t0;
+                    }
+                } else if (t < 0.0f) {
+                    VecCopy(&org, v0);
+                    VecCopy(&edge, e0);
+                    dist = fn_8003174C(start, dir, &org, &edge, &r, &s);
+                    t = 0.0f;
+                    VecSum(&org, v0, e0);
+                    VecDiff(&edge, e1, e0);
+                    dist0 = fn_8003174C(start, dir, &org, &edge, &r0, &t0);
+                    s0 = 1.0f - t0;
+                    if (dist0 < dist) {
+                        dist = dist0;
+                        r = r0;
+                        s = s0;
+                        t = t0;
+                    }
+                    VecSum(&pt, start, dir);
+                    dist0 = fn_800312B4(&pt, v0, e0, e1, &s0, &t0);
+                    r0 = 1.0f;
+                    if (dist0 < dist) {
+                        dist = dist0;
+                        r = r0;
+                        s = s0;
+                        t = t0;
+                    }
+                } else {
+                    VecSum(&org, v0, e0);
+                    VecDiff(&edge, e1, e0);
+                    dist = fn_8003174C(start, dir, &org, &edge, &r, &t);
+                    s = 1.0f - t;
+                    VecSum(&pt, start, dir);
+                    dist0 = fn_800312B4(&pt, v0, e0, e1, &s0, &t0);
+                    r0 = 1.0f;
+                    if (dist0 < dist) {
+                        dist = dist0;
+                        r = r0;
+                        s = s0;
+                        t = t0;
+                    }
+                }
+            }
+        }
+    } else {
+        // the segment is parallel to the plane: try every edge and both ends
+        VecCopy(&org, v0);
+        VecCopy(&edge, e0);
+        dist = fn_8003174C(start, dir, &org, &edge, &r, &s);
+        t = 0.0f;
+        VecCopy(&edge, e1);
+        dist0 = fn_8003174C(start, dir, &org, &edge, &r0, &t0);
+        s0 = 0.0f;
+        if (dist0 < dist) {
+            dist = dist0;
+            r = r0;
+            s = s0;
+            t = t0;
+        }
+        VecSum(&org, v0, e0);
+        VecDiff(&edge, e1, e0);
+        dist0 = fn_8003174C(start, dir, &org, &edge, &r0, &t0);
+        s0 = 1.0f - t0;
+        if (dist0 < dist) {
+            dist = dist0;
+            r = r0;
+            s = s0;
+            t = t0;
+        }
+        dist0 = fn_800312B4(start, v0, e0, e1, &s0, &t0);
+        r0 = 0.0f;
+        if (dist0 < dist) {
+            dist = dist0;
+            r = r0;
+            s = s0;
+            t = t0;
+        }
+        VecSum(&pt, start, dir);
+        dist0 = fn_800312B4(&pt, v0, e0, e1, &s0, &t0);
+        r0 = 1.0f;
+        if (dist0 < dist) {
+            dist = dist0;
+            r = r0;
+            s = s0;
+            t = t0;
+        }
+    }
+    if (outR != 0)
+        *outR = r;
+    if (outS != 0)
+        *outS = s;
+    if (outT != 0)
+        *outT = t;
+    return dist;
+}
+
 // 0x80031E48 (called from other units under this placeholder name): do two integer boxes overlap?
 // Each box is {min x, y, z, max x, y, z}.
 static inline int Abs(int x) {
@@ -425,46 +1608,26 @@ extern "C" int fn_80032200() {
 // ---- Functions not drafted yet (declarations only; retail assembly is used for them) ----
 
 // ---- Functions not drafted yet ----
-// TODO (not drafted yet, 0x850 bytes at 0x8002A274)
-extern "C" void fn_8002A274();
 // TODO (not drafted yet, 0x28C bytes at 0x8002AAC4)
 extern "C" void fn_8002AAC4();
 // TODO (not drafted yet, 0x3CC bytes at 0x8002AD50)
 extern "C" void fn_8002AD50();
 // TODO (not drafted yet, 0x644 bytes at 0x8002B11C)
 extern "C" void fn_8002B11C();
-// TODO (not drafted yet, 0x8B4 bytes at 0x8002B760)
-extern "C" void fn_8002B760();
-// TODO (not drafted yet, 0xBD0 bytes at 0x8002C014)
-extern "C" void fn_8002C014();
 // TODO (not drafted yet, 0x178 bytes at 0x8002CBE4)
-extern "C" void fn_8002CBE4();
 // TODO (not drafted yet, 0x3C0 bytes at 0x8002CD5C)
 extern "C" void fn_8002CD5C();
 // TODO (not drafted yet, 0x3C4 bytes at 0x8002D11C)
 extern "C" void fn_8002D11C();
 // TODO (not drafted yet, 0x644 bytes at 0x8002D4E0)
 extern "C" void fn_8002D4E0();
-// TODO (not drafted yet, 0x914 bytes at 0x8002DB24)
-extern "C" void fn_8002DB24();
-// TODO (not drafted yet, 0xCD0 bytes at 0x8002E438)
-extern "C" void fn_8002E438();
 // TODO (not drafted yet, 0x2F0 bytes at 0x8002F108)
-extern "C" void fn_8002F108();
 // TODO (not drafted yet, 0x438 bytes at 0x8002F3F8)
-extern "C" void fn_8002F3F8();
 // TODO (not drafted yet, 0x204 bytes at 0x8002F830)
-extern "C" void fn_8002F830();
-// TODO (not drafted yet, 0x1450 bytes at 0x8002FE64)
-extern "C" void fn_8002FE64();
 // TODO (not drafted yet, 0x498 bytes at 0x800312B4)
-extern "C" void fn_800312B4();
 // TODO (not drafted yet, 0x6FC bytes at 0x8003174C)
-extern "C" void fn_8003174C();
 // TODO (not drafted yet, 0x210 bytes at 0x8003226C)
 extern "C" void fn_8003226C();
-// TODO (not drafted yet, 0x8B8 bytes at 0x8003247C)
-extern "C" void fn_8003247C();
 // TODO (not drafted yet, 0x120 bytes at 0x80032D34)
 // TODO (not drafted yet, 0x180 bytes at 0x80032E54)
 extern "C" void fn_80032E54();
@@ -507,6 +1670,223 @@ extern "C" void fn_80036BF0();
 // TODO (not drafted yet, 0x46C bytes at 0x80036DC4)
 extern "C" void fn_80036DC4();
 
+
+// Model records (declared the same way in u_8003CC90.cpp).
+struct ModelPrim {
+    int tex;            // 0x00: texture id
+    int flags;          // 0x04: bit 0: triangle list, else triangle strip
+    int count;          // 0x08: vertex count
+    u8 pad0C[0x14 - 0x0C];
+    u8* recs;           // 0x14: 13-byte vertex records, big-endian vertex index at +12
+    Vec3* verts;        // 0x18
+    u8 pad1C[0x30 - 0x1C];
+};
+
+struct ModelMesh {
+    ModelPrim* prims;   // 0x00
+    u8 pad04[0x0C - 0x04];
+    int nPrims;         // 0x0C
+    u8 pad10[0x1C - 0x10];
+    int bone;           // 0x1C: placement index, -1: none
+    u32 flags;          // 0x20
+    u8 pad24[0x30 - 0x24];
+};
+
+struct ModelEntry {
+    int texCount;       // 0x00
+    int meshCount;      // 0x04
+    u8 pad08[0x68 - 0x08];
+};
+
+extern "C" {
+ModelMesh* fn_8003DEFC(ModelEntry* e);
+u32 fn_800102F8(int tex);
+}
+
+// Ray (o, d) against the triangle (a, b, c): the usual determinant form (det = ab . (ac x d)); retail returns 0/1
+// through r0 from three places, so it was an inlined function.
+inline int RayTriangle(const Vec3* o, const Vec3* d, float ax, float ay, float az,
+                       float bx, float by, float bz, float cx, float cy, float cz, float* t) {
+    float e1x = bx - ax;
+    float e1y = by - ay;
+    float e1z = bz - az;
+    float e2x = cx - ax;
+    float e2y = cy - ay;
+    float e2z = cz - az;
+    float px = d->z * e2y - d->y * e2z;
+    float py = d->x * e2z - d->z * e2x;
+    float pz = d->y * e2x - d->x * e2y;
+    float det = e1x * px + e1y * py + e1z * pz;
+    float inv, u, v;
+    float sx, sy, sz;
+    float qx, qy, qz;
+    if (det > -0.0001f && det < 0.0001f)
+        return 0;
+    inv = 1.0f / det;
+    sx = o->x - ax;
+    sy = o->y - ay;
+    sz = o->z - az;
+    u = inv * (sx * px + sy * py + sz * pz);
+    if (u < 0.0f || u > 1.0f)
+        return 0;
+    qx = sz * e1y - sy * e1z;
+    qy = sx * e1z - sz * e1x;
+    qz = sy * e1x - sx * e1y;
+    v = inv * (d->x * qx + d->y * qy + d->z * qz);
+    if (v < 0.0f || u + v > 1.0f)
+        return 0;
+    *t = inv * (e2x * qx + e2y * qy + e2z * qz);
+    return 1;
+}
+
+// 0x8003247C: segment start-end against the triangles of one mesh of a model; places holds the placement of each
+// bone. Primitives whose texture flags meet *flags (or 0x1000) are skipped. Returns 1 with the nearest hit: point,
+// normal, texture flags (in *flags), texture id and squared distance (start-point distance along the segment).
+extern "C" int fn_8003247C(u32 id, int mesh, Vec3* start, Vec3* end, PlaceF* places, Vec3* outPoint, Vec3* outNormal,
+                           u32* flags, int* outTex, float* outDistSq) {
+    int model = id & 0xFFFF;
+    int found = 0;
+    Vec3 delta;
+    Vec3 dir;
+    Vec3 localStart;
+    Vec3 localEnd;
+
+    *outDistSq = 3.4028235e38f;
+    if (model >= 0 && model < lbl_804D42D0) {
+        ModelEntry* e = &((ModelEntry*)lbl_804D42CC)[model];
+        ModelMesh* m = fn_8003DEFC(e);
+        if (m == 0)
+            return 0;
+        if (mesh >= 0 && mesh < e->meshCount) {
+            u32 hitFlags = 0;
+            int hitTex = 0;
+            int flip;
+            float ax, ay, az;
+            float bx, by, bz;
+            float cx, cy, cz;
+            float best;
+            float len;
+            float hitT;
+            float t;
+            int nPrims;
+            int p;
+
+            m += mesh;
+            if (m->flags & 0x140F)
+                return 0;
+            if (m->bone >= 0) {
+                PlaceF* place = &places[m->bone];
+                localStart.x = start->x - place->pos.x;
+                localStart.y = start->y - place->pos.y;
+                localStart.z = start->z - place->pos.z;
+                localEnd.x = end->x - place->pos.x;
+                localEnd.y = end->y - place->pos.y;
+                localEnd.z = end->z - place->pos.z;
+                lbl_80449068 = *place;
+                fn_800A0094(&localStart, &localStart);
+                fn_800A0094(&localEnd, &localEnd);
+                delta.x = localEnd.x - localStart.x;
+                delta.y = localEnd.y - localStart.y;
+                delta.z = localEnd.z - localStart.z;
+                len = best = VecNormalizeLen0(&dir, &delta);
+                nPrims = m->nPrims;
+                for (p = 0; p < nPrims; p++) {
+                    ModelPrim* prim = &m->prims[p];
+                    u32 texFlags = fn_800102F8(prim->tex);
+                    int tex = prim->tex;
+                    int step;
+                    int n;
+                    int i;
+                    if (texFlags & (*flags | 0x1000))
+                        continue;
+                    step = 1;
+                    if (prim->flags & 1)
+                        step = 3;
+                    n = prim->count - 2;
+                    for (i = 0; i < n; i += step) {
+                        u8* rec = &prim->recs[i * 13];
+                        int a = (rec[12] << 8) | rec[13];
+                        int b = (rec[25] << 8) | rec[26];
+                        int c = (rec[38] << 8) | rec[39];
+                        Vec3* va;
+                        Vec3* vb;
+                        Vec3* vc;
+                        float x0, y0, z0;
+                        float x1, y1, z1;
+                        float x2, y2, z2;
+                        if (a == b || a == c || b == c)
+                            continue;
+                        va = &prim->verts[a];
+                        vb = &prim->verts[b];
+                        vc = &prim->verts[c];
+                        x0 = va->x;
+                        y0 = va->y;
+                        z0 = va->z;
+                        x1 = vb->x;
+                        y1 = vb->y;
+                        z1 = vb->z;
+                        x2 = vc->x;
+                        y2 = vc->y;
+                        z2 = vc->z;
+                        if (RayTriangle(&localStart, &dir, x0, y0, z0, x1,
+                                        y1, z1, x2, y2, z2, &t) &&
+                            t >= 0.0f && t <= best) {
+                            ax = x0;
+                            ay = y0;
+                            az = z0;
+                            bx = x1;
+                            by = y1;
+                            bz = z1;
+                            cx = x2;
+                            cy = y2;
+                            cz = z2;
+                            hitFlags = texFlags;
+                            hitTex = tex;
+                            flip = step == 1 && (i & 1);
+                            hitT = t;
+                            best = t;
+                            found = 1;
+                        }
+                    }
+                }
+            }
+            if (found) {
+                float e1x, e1y, e1z;
+                float e2x, e2y, e2z;
+                *flags = hitFlags;
+                *outTex = hitTex;
+                if (m->flags & 0x10000)
+                    *flags |= 0x8B;
+                e1x = bx - ax;
+                e1y = by - ay;
+                e1z = bz - az;
+                e2x = cx - ax;
+                e2y = cy - ay;
+                e2z = cz - az;
+                outNormal->x = e1y * e2z - e1z * e2y;
+                outNormal->y = e1z * e2x - e1x * e2z;
+                outNormal->z = e1x * e2y - e1y * e2x;
+                VecNormalize(outNormal, outNormal);
+                if (flip)
+                    VecNegate(outNormal);
+                *outDistSq = hitT * hitT;
+                if (m->bone >= 0) {
+                    fn_800A0100(&places[m->bone]);
+                    fn_800A0094(outNormal, outNormal);
+                    VecDiff(&dir, end, start);
+                    if (0.0f != len)
+                        hitT = hitT / len;
+                    else
+                        hitT = 0.0f;
+                }
+                outPoint->x = dir.x * hitT + start->x;
+                outPoint->y = dir.y * hitT + start->y;
+                outPoint->z = dir.z * hitT + start->z;
+            }
+        }
+    }
+    return found;
+}
 
 // 0x80032D34: nearest of count hits (records of 0x18 and 0x30 bytes): index, position and normal
 inline float SqDist(Vec3* a, Vec3* b) {
