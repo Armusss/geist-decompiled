@@ -175,7 +175,7 @@ int PlayerGetHeldSlotIndex(void* p);                    // 0x8006CAB8
 int PlayerInHost(Actor* a);                            // 0x80049750
 extern "C" int fn_80049940(void);
 extern "C" int fn_8016325C(void* anim);
-extern "C" void fn_8029B3B0(void* o, int v);
+extern "C" int fn_8029B3B0(void* o, int v);
 extern "C" int fn_800B26B8(void* o);
 extern "C" void fn_80162658(void* owner, void* mem);
 extern "C" void fn_800BC56C(void* o, int t);
@@ -525,6 +525,8 @@ int fn_8029EDCC(void* oArg);
 int fn_800BEF9C(int obj);
 void fn_801BD7D4(void* owner);
 int fn_802A163C(HostObj* self);
+int fn_800B7098(int a, int b, int c, int d);
+void fn_800C748C(void* self);
 }
 int FollowLineCheckActorDist(void* self, void* target, float dist);
 void RangeResetPending(void* mem);
@@ -647,7 +649,6 @@ extern "C" void fn_8029F0BC(HostObj* o) {
     lbl_804D3850 = AssetFind(0xF1754BF2, 0x21C5E0);
 }
 
-extern "C" void fn_800C748C(void* self);
 // twin of u_802D8C7C ActorStateCanContinue__FP5Owner
 extern "C" int fn_8029F220(HostObj* self)
 {
@@ -721,7 +722,80 @@ bool HostEnterCarry(HostObj* o) {
     return true;
 }
 
-// TODO (not drafted yet, 0x39C bytes at 0x8029F4B8): not analysed
+// Update of state 6: keeps the target of the slot, performs the action when the target is close and follows it.
+extern "C" int fn_8029F4B8(void* oArg) {
+    HostObj* o = (HostObj*)oArg;
+    if (o == 0) {
+        return 0;
+    }
+    HostObj* target;
+    int slot = fn_800B26B8(o);
+    if (slot != 4) {
+        if (fn_800B1EF4(o, slot) == 0) {
+            fn_800B261C(o, slot, (int*)&target);
+            fn_800B22F8(o, slot);
+            if (target != 0 && fn_800B22F8(o, slot) <= 1) {
+                fn_800B2418(5000.0f, o, slot);
+                fn_800B1F20(o, slot);
+                fn_800B1AB8(o, slot, -1.0f, 1);
+            }
+        } else if (fn_800B2454(o, slot) == 0) {
+            fn_800B2418(5000.0f, o, slot);
+        }
+        fn_800B261C(o, slot, (int*)&target);
+        if (target != FollowGetTargetObj(o->conditions)) {
+            FollowSetTargetObj(o->conditions, target);
+        }
+    }
+
+    target = (HostObj*)FollowGetTargetObj(o->conditions);
+    if (target == 0 ||
+        (o->cb604 != 0 && ((int (*)(HostObj*, int))o->cb604)(o, target->handle38) == 0)) {
+        RangeResetPending(o->conditions);
+        return 1;
+    }
+
+    if (o->i22C == 0 || fn_800B7098(((HostObj*)o->i22C)->handle38, o->handle38, target->handle38, 0) == 0) {
+        return 1;
+    }
+
+    if (FollowLineCheckActorDist(o, FollowGetTargetObj(o->conditions), 0.8f) != 0 &&
+        fn_8029B3B0(o, 0x73B1E248) != 0) {
+        ConditionUpdateBit(o->conditions, 0, 1);
+        ConditionUpdateBit(o->conditions, 3, 1);
+        ConditionUpdateBit(o->conditions, 4, 1);
+        if (fn_80162940(o->anim894, 2) != 0 && fn_80162940(o->anim894, 8) != 0 &&
+            o->f5B8 > (float)rand() / 32767.0f) {
+            fn_80162610(o, o->anim894, 2);
+        } else if (fn_80162940(o->anim894, 1) != 0 && fn_80162940(o->anim894, 4) != 0) {
+            fn_80162610(o, o->anim894, 1);
+        }
+    } else {
+        fn_80162610(o, o->anim894, 0);
+        ConditionUpdateBit(o->conditions, 0, 0);
+    }
+
+    if (o->i220 == 2) {
+        o->cb10C = fn_800C748C;
+        if ((FollowGetTargetObj(o->conditions) != (void*)o->i22C || o->i288 != o->i21C) && o->i21C != 0) {
+            o->i288 = o->i21C;
+            fn_800BC56C(o, o->i22C);
+            ConditionUpdateBit(o->conditions, 0x17, 1);
+        }
+        if (fn_800BAF40(o) == -1 && o->i21C != 0) {
+            o->i288 = 0;
+        }
+        if (o->f140 >= 500.0f) {
+            fn_800BBCA8(o);
+            o->i220 = 0;
+            return 1;
+        }
+    } else if (o->i220 == 0) {
+        return 1;
+    }
+    return 0;
+}
+
 // twin of u_802D8C7C ActorFollowBegin__FPv
 bool HostResetFollowD(HostObj* owner) {
     if (owner == 0)
@@ -823,8 +897,6 @@ bool HostEnterB(HostObj* o) {
 }
 
 // twin of u_802D8C7C FollowStateUpdate__FP5Owner
-extern "C" int  fn_800B7098(int a, int b, int c, int d);
-extern "C" void fn_800C748C(void* self);
 extern "C" int fn_8029FB70(HostObj* self)
 {
     HostObj* target;
@@ -916,7 +988,80 @@ extern "C" int fn_8029FD70(void* p)
     }
     return 1;
 }
-// TODO (not drafted yet, 0x39C bytes at 0x8029FE54): not analysed
+// Update of state 3: keeps the target of the slot, performs the action when the target is close and follows it.
+extern "C" int fn_8029FE54(void* oArg) {
+    HostObj* o = (HostObj*)oArg;
+    if (o == 0) {
+        return 0;
+    }
+    HostObj* target;
+    int slot = fn_800B26B8(o);
+    if (slot != 4) {
+        if (fn_800B1EF4(o, slot) == 0) {
+            fn_800B261C(o, slot, (int*)&target);
+            fn_800B22F8(o, slot);
+            if (target != 0 && fn_800B22F8(o, slot) <= 1) {
+                fn_800B2418(5000.0f, o, slot);
+                fn_800B1F20(o, slot);
+                fn_800B1AB8(o, slot, -1.0f, 1);
+            }
+        } else if (fn_800B2454(o, slot) == 0) {
+            fn_800B2418(5000.0f, o, slot);
+        }
+        fn_800B261C(o, slot, (int*)&target);
+        if (target != FollowGetTargetObj(o->conditions)) {
+            FollowSetTargetObj(o->conditions, target);
+        }
+    }
+
+    target = (HostObj*)FollowGetTargetObj(o->conditions);
+    if (target == 0 ||
+        (o->cb604 != 0 && ((int (*)(HostObj*, int))o->cb604)(o, target->handle38) == 0)) {
+        RangeResetPending(o->conditions);
+        return 1;
+    }
+
+    if (o->i22C == 0 || fn_800B7098(((HostObj*)o->i22C)->handle38, o->handle38, target->handle38, 0) == 0) {
+        return 1;
+    }
+
+    if (FollowLineCheckActorDist(o, FollowGetTargetObj(o->conditions), 0.8f) != 0 &&
+        fn_8029B3B0(o, 0x73B1E248) != 0) {
+        ConditionUpdateBit(o->conditions, 0, 1);
+        ConditionUpdateBit(o->conditions, 3, 1);
+        ConditionUpdateBit(o->conditions, 4, 1);
+        if (fn_80162940(o->anim894, 2) != 0 && fn_80162940(o->anim894, 8) != 0 &&
+            o->f5B8 > (float)rand() / 32767.0f) {
+            fn_80162610(o, o->anim894, 2);
+        } else if (fn_80162940(o->anim894, 1) != 0 && fn_80162940(o->anim894, 4) != 0) {
+            fn_80162610(o, o->anim894, 1);
+        }
+    } else {
+        fn_80162610(o, o->anim894, 0);
+        ConditionUpdateBit(o->conditions, 0, 0);
+    }
+
+    if (o->i220 == 2) {
+        o->cb10C = fn_800C748C;
+        if ((FollowGetTargetObj(o->conditions) != (void*)o->i22C || o->i288 != o->i21C) && o->i21C != 0) {
+            o->i288 = o->i21C;
+            fn_800BC56C(o, o->i22C);
+            ConditionUpdateBit(o->conditions, 0x17, 1);
+        }
+        if (fn_800BAF40(o) == -1 && o->i21C != 0) {
+            o->i288 = 0;
+        }
+        if (o->f140 >= 500.0f) {
+            fn_800BBCA8(o);
+            o->i220 = 0;
+            return 1;
+        }
+    } else if (o->i220 == 0) {
+        return 1;
+    }
+    return 0;
+}
+
 // twin of u_802D8C7C ActorFollowBegin__FPv
 bool HostResetFollowC(HostObj* owner) {
     if (owner == 0)
