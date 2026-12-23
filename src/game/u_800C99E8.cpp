@@ -11,6 +11,7 @@ typedef unsigned long u32;
 typedef signed long s32;
 typedef unsigned char u8;
 
+#include "game/types.h"
 #include "game/string.h"
 #include "game/bufarray.h"
 
@@ -65,8 +66,22 @@ struct MoveTarget {
 
 // The moving owner (only the fields read here).
 struct MoveLink {
-    u8 pad00[0x48];
+    u8 pad00[0x18];
+    int host;          // 0x18: draw handle used inside a host
+    u8 pad1C[0x2C];
     int node;          // 0x48
+};
+struct MovePlayer {
+    u8 pad0000[0x26E4];
+    struct MoveOwner* host;  // 0x26E4
+};
+struct MoveData {
+    u8 pad00[0x14];
+    int height;        // 0x14
+};
+struct MoveName {
+    u8 pad00[0x10];
+    u32 model;         // 0x10: asset name
 };
 
 struct MoveOwner {
@@ -74,29 +89,46 @@ struct MoveOwner {
     int pos[3];        // 0x024
     u8 pad030[0x8];
     int id;            // 0x038
-    u8 pad03C[0x48];
+    u8 pad03C[0x4];
+    struct MoveData* data40;  // 0x040
+    u8 pad044[0x8];
+    u32 flags4C;       // 0x04C
+    int skip50;        // 0x050: handed to fn_8001F718
+    u8 pad054[0x30];
     float x84;         // 0x084
     float y88;         // 0x088
-    u8 pad08C[0x40];
+    u8 pad08C[0x38];
+    u32* kind;         // 0x0C4: the kind hash first
+    struct MoveName* name;  // 0x0C8
     int model;         // 0x0CC
     int boneCount;     // 0x0D0
-    u8 pad0D4[0x14];
+    u8 pad0D4[0xC];
+    int boneName;      // 0x0E0
+    int node;          // 0x0E4
     struct MoveLink* link;  // 0x0E8
     u8 pad0EC[0x4];
     void* bones;       // 0x0F0: boneCount 0x1C-byte poses
-    u8 pad0F4[0x14C];
+    u8 pad0F4[0x48];
+    float timer13C;    // 0x13C
+    u8 pad140[0x100];
     float vel[3];      // 0x240
     float dir[3];      // 0x24C
-    u8 pad258[0x18];
+    u8 pad258[0x14];
+    int type26C;       // 0x26C
     u8 cond270[0x18];  // 0x270: condition bits
     u8 pad288[0x370];
     struct PoseSnapList* snaps; // 0x5F8: saved poses
     u8 pad5FC[0x5C];
     u8 zones[0x10];    // 0x658: zone list
-    u8 pad668[0x2A0];
+    u8 pad668[0x22C];
+    u8 block894[0x64];  // 0x894: flag block read by fn_80162940
+    int state8F8;      // 0x8F8
+    float time8FC;     // 0x8FC
+    u8 pad900[0x8];
     u32 kind908;       // 0x908: compared against `known` of the other actor
     BufferArray<u32>* known;  // 0x90C: list of hashes
-    u8 pad910[0xC];
+    u8 pad910[0x8];
+    float floor918;    // 0x918: cached ground height (-999999: none)
     float snapRate;    // 0x91C
 };
 
@@ -128,9 +160,43 @@ static PoseSnap sEmptySnap;    // 0x804D48F8: the value new list entries start f
 struct Bone;
 struct Mtx34;
 u8* ModelAnimate(int model, char* name, int frame);
+struct Actor;
+struct GroundHit;
 extern "C" int fn_800390D8(int handle, int index);
+void DeferAdd(int priority, Vec3* pos, void (*draw)(void*), void* arg);
+int WeatherGetTypeId(int view, int index);
+void ModelNodeSetup(int handle, int texture, int value, int children);
+int ModelFindBone(int model, int name);
+int Rand();
+void Mtx34SetTranslation(Mtx34* m, const Vec3* v);
+int Fn80080FA8();
+float GfxOwnerBrightness(u32 id);
+int ActorPlayAnim(int actor, u32 anim, int arg);
+Actor* GetPlayer();
+int PlayerInHost(Actor* actor);
+int ActorVisibleFlag(Actor* actor);
+int AssetFind(u32 group, u32 name);
+extern int lbl_804D4084;
+extern "C" {
+int fn_80158AFC(int owner, void* data);
+int fn_800AFD48(MoveOwner* o, int* state, int arg);
+int fn_800C5E6C();
+int fn_80162940(void* flags, int mask);
+int fn_800BA84C(int index);
+int fn_80049660(Actor* actor);
+int fn_800BA7FC(int index);
+void fn_8009FC6C(Mtx34* dst, Mtx34* a, Mtx34* b);
+int fn_80212730(u32 id);
+void fn_80212814(int id, int other, int a, int b, int c, int d);
+void fn_8021284C(int id);
+int fn_80019A04();
+int fn_8001F928(MoveOwner* o, IVec3* seg, u32 mask, int (*filter)(int*, int*), GroundHit* out);
+int fn_8001F718(MoveOwner* o, IVec3* seg, u32 mask, int* skip, int (*filter)(int*, int*), GroundHit* out);
+void fn_80009170(IVec3* a, IVec3* b, int r, int g, int blue);
+int fn_800CC8CC(int* hit, int* out);
+}
 extern "C" Mtx34* fn_8003A1F0(int model, Bone* pose, u8* map);
-extern "C" void fn_8003F15C(int handle, Mtx34* mtx, int count, int arg, int* desc, float alpha);
+extern "C" void fn_8003F15C(int handle, Mtx34* mtx, int count, float* root, int* desc, float alpha);
 int VarFindInt(u32 group, u32 obj, u32 name);
 extern "C" int fn_80049940();
 extern "C" int fn_800B4C50(float value, float radius, float* pos, int actor, int priority, u32 flags);
@@ -391,17 +457,8 @@ extern "C" int fn_800CB8BC(MoveOwner* o, MoveSoundVars* vars, u8 kind, int mode)
     }
     return fn_8016F120(sound, o->pos);
 }
-// TODO (not drafted yet, 0x650 bytes at 0x800CBAA0)
-// fn_800CBAA0
-// TODO (not drafted yet, 0x12C bytes at 0x800CC0F0)
-// fn_800CC0F0
-// True for the fourteen kinds (hash at the kind record's start) this check accepts.
-struct MoveKindOwner {
-    u8 pad00[0xC4];
-    u32* kind;  // 0xC4
-};
-extern "C" int fn_800CC21C(MoveKindOwner* o) {
-    u32 k = *o->kind;
+// The kind test of fn_800CC21C. fn_800CBAA0 (earlier in the file) has the same block inlined, so it is a helper.
+static inline int IsMoveKind(u32 k) {
     if (k == 0x11BAC ||
         k == 0x1091C ||
         k == 0xA7F71344 ||
@@ -420,12 +477,277 @@ extern "C" int fn_800CC21C(MoveKindOwner* o) {
     }
     return 0;
 }
-extern "C" void fn_800CC308(int a, int b, int c, int d, int e);
-extern "C" void fn_800CC2D0(int a, int c, int d, int e) {
-    fn_800CC308(a, 0, c, d, e);
+
+// What fn_800CBAA0 draws: the owner and the root matrix it is drawn under.
+struct MoveDraw {
+    MoveOwner* owner;  // 0x00
+    u8 pad04[0xC];
+    float mtx[12];     // 0x10
+};
+
+// Draw parameters of the copy shown inside the host, tinted by the owner's brightness.
+static int sHostDraw[15] = {0x1034, 0, (int)0xC1280000, 0, 0xFF, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, -1, -1, 0};
+
+extern "C" void fn_800CC0F0(void* owner);
+
+// Draw callback of a moving owner: hides the held node, animates the model and draws it, its pose trail and
+// the copy seen from inside the host.
+extern "C" int fn_800CBAA0(MoveDraw* draw, int force, int skip) {
+    MoveOwner* o = draw->owner;
+    if (o == 0) {
+        return 1;
+    }
+    if (force == 0 && fn_80158AFC(OwnerId((Owner*)o), draw) != 0) {
+        return 1;
+    }
+    u32 kind = *o->kind;
+    if ((kind == 0x39FB0DAD || kind == 0xFE14BFB5) && skip) {
+        return 1;
+    }
+    if (o->timer13C > 20000.0f) {
+        ActorPlayAnim(o->id, 0xDBE2CAE6, o->id);
+    }
+    o->timer13C = 0.0f;
+
+    int state;
+    int handle = fn_800AFD48(o, &state, skip);
+    u8* map = ModelAnimate(o->model, 0, 0);
+    Mtx34* mtx = fn_8003A1F0(handle, (Bone*)o->bones, map);
+    if (WeatherGetTypeId(fn_800C5E6C(), 1) == 0x9B286E6F) {
+        DeferAdd(4, (Vec3*)&o->x84, fn_800CC0F0, o);
+        return 1;
+    }
+    if (MemFlagIsSet(o->cond270, 0x29) && (MemFlagIsSet(o->cond270, 0x29) || !(o->flags4C & 1)) && o->snaps != 0
+        && o->snaps->Count() != 0) {
+        DeferAdd(3, (Vec3*)&o->x84, (void (*)(void*))fn_800C9D3C, o);
+    }
+    if (o->state8F8 == 6) {
+        float total = fn_800BA84C(9);
+        float alpha = (total - o->time8FC) / total;
+        alpha = alpha < 0.0f ? 0.0f : (alpha > 1.0f ? 1.0f : alpha);
+        if (alpha > 0.0f) {
+            fn_8003F15C(handle, mtx, o->boneCount, draw->mtx, 0, alpha);
+        }
+        return 1;
+    }
+    if (!(o->flags4C & 1)) {
+        if (fn_80162940(o->block894, 0x100000)) {
+            if (o->node != -1) {
+                ModelNodeSetup(o->model, o->node, 1, 1);
+            }
+            int bone = ModelFindBone(o->model, o->boneName);
+            Vec3 v;
+            Mtx34 m;
+            v.x = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+            v.y = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+            v.z = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+            Mtx34SetTranslation(&m, &v);
+            if (bone != -1) {
+                fn_8009FC6C(&mtx[bone], &mtx[bone], &m);
+            }
+        } else if (o->node != -1) {
+            ModelNodeSetup(o->model, o->node, 0, 1);
+        }
+    }
+    fn_8003F15C(handle, mtx, o->boneCount, draw->mtx, 0, 1.0f);
+    if (HasCondition(o->cond270, 0x22)) {
+        return 1;
+    }
+    if (!HasCondition(o->cond270, 0x21)) {
+        if (state >= 6 || *o->kind == 0x39FB0DAD || Fn80080FA8() || HasCondition(o->cond270, 9)
+            || HasCondition(o->cond270, 0xA) || skip) {
+            return 1;
+        }
+        if (fn_80049660(GetPlayer()) && !fn_800BA7FC(0x35)) {
+            return 1;
+        }
+    }
+    if (GfxOwnerBrightness(o->id) <= 0.0f) {
+        sHostDraw[4] = 0xFF;
+        sHostDraw[5] = 0;
+        sHostDraw[6] = 0;
+    } else if (GfxOwnerBrightness(o->id) >= 1.0f) {
+        sHostDraw[4] = 0xBE;
+        sHostDraw[5] = 0xBE;
+        sHostDraw[6] = 0xE1;
+    } else {
+        sHostDraw[4] = 0xFF;
+        sHostDraw[5] = 0xFF;
+        sHostDraw[6] = 0;
+    }
+    int link = o->link->host;
+    if (link >= 0) {
+        Actor* player = GetPlayer();
+        if (PlayerInHost(player) && !HasCondition(o->cond270, 0x23)) {
+            MoveOwner* host = ((MovePlayer*)player)->host;
+            if (host == 0) {
+                return 1;
+            }
+            int type = (int)((u32)host->id >> 24);
+            if (type != 1 && !(type == 0x13 && IsMoveKind(*host->kind))) {
+                return 1;
+            }
+        }
+        if (lbl_804D4084 == 0) {
+            fn_8003F15C(link, fn_8003A1F0(link, (Bone*)o->bones, map), o->boneCount, 0, sHostDraw, 1.0f);
+        }
+    }
+    return 1;
 }
-// TODO (not drafted yet, 0x5C4 bytes at 0x800CC308)
-// fn_800CC308
+// TODO (not drafted yet, 0x12C bytes at 0x800CC0F0)
+// fn_800CC0F0
+// True for the fourteen kinds (hash at the kind record's start) this check accepts.
+struct MoveKindOwner {
+    u8 pad00[0xC4];
+    u32* kind;  // 0xC4
+};
+extern "C" int fn_800CC21C(MoveKindOwner* o) {
+    return IsMoveKind(*o->kind);
+}
+extern "C" float fn_800CC308(MoveOwner* o, int rise, int sweep, int* surface, int* owner);
+extern "C" float fn_800CC2D0(MoveOwner* o, int sweep, int* surface, int* owner) {
+    return fn_800CC308(o, 0, sweep, surface, owner);
+}
+// Result of the ground queries (fn_800CC8CC fills it).
+struct GroundHit {
+    int height;   // 0x00
+    int surface;  // 0x04
+    int owner;    // 0x08: the hit actor's owner id (-1: none)
+};
+
+// Stores a ground hit: the surface and owner where asked for, the height in the cache. Inlined three times.
+static inline void MoveGroundStore(MoveOwner* o, GroundHit* hit, int* surface, int* owner) {
+    if (surface != 0) {
+        *surface = hit->surface;
+    }
+    if (owner != 0) {
+        *owner = hit->owner;
+    }
+    o->floor918 = hit->height;
+}
+
+// Payload of message 0x41E (as NoBot.cpp's QueryMsg, with the answer in `result`).
+struct FloorQuery {
+    void* actor;      // 0x00
+    u32 hash;         // 0x04
+    int unk8;         // 0x08
+    String result;    // 0x0C
+};
+
+// As NoBot.cpp's QuerySend (a file-local helper there).
+static inline int QuerySend(int* out, int target, u32 hash) {
+    FloorQuery m;
+    int sent;
+    m.hash = hash;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
+    sent = SendMsg(target, 0x41E, &m);
+    *out = *(int*)&m.result;
+    return sent;
+}
+
+// How often each actor type refreshes its ground height (frames).
+static int sFloorInterval[4] = {32, 8, 1, 1};
+
+// Finds the ground below the owner (cached while snapRate <= 1) and keeps the owner it stands on informed.
+extern "C" float fn_800CC308(MoveOwner* o, int rise, int sweep, int* surface, int* owner) {
+    if (HasCondition(o->cond270, 0x3E)) {
+        return -999999.0f;
+    }
+    if (!ActorVisibleFlag((Actor*)o)) {
+        return -999999.0f;
+    }
+    u32 name = o->name->model;
+    if (name != 0) {
+        int asset = AssetFind(-1, name);
+        if (asset != -1 && asset == fn_80212730(o->id)) {
+            return -999999.0f;
+        }
+    }
+    if (o->snapRate <= 1.0f && -999999.0f != o->floor918) {
+        int frame = fn_80019A04();
+        if ((int)((o->id & 0xFFFFFF) + frame) % sFloorInterval[o->type26C] != 0 && fn_80212730(o->id) == -1) {
+            return o->floor918;
+        }
+    }
+
+    GroundHit hit;
+    memset(&hit, 0, sizeof(hit));
+    o->floor918 = -999999.0f;
+    hit.owner = -1;
+
+    IVec3 top = *(IVec3*)o->pos;
+    IVec3 bottom = *(IVec3*)o->pos;
+    top.z += rise;
+    bottom.z -= 20000;
+    if (o->snapRate > 1.5f) {
+        top.z += __abs(o->data40->height);
+    }
+    if (sweep != 0) {
+        if (fn_8001F928(o, &top, 0x14000000, fn_800CC8CC, &hit)) {
+            MoveGroundStore(o, &hit, surface, owner);
+        } else {
+            top.z = o->pos[2] + __abs(o->data40->height);
+            if (fn_8001F928(o, &top, 0x14000000, fn_800CC8CC, &hit)) {
+                MoveGroundStore(o, &hit, surface, owner);
+            }
+        }
+    } else {
+        if (fn_8001F718(o, &top, 0x4000000, &o->skip50, fn_800CC8CC, &hit)) {
+            MoveGroundStore(o, &hit, surface, owner);
+        }
+    }
+
+    if (fn_800BA7FC(0x21)) {
+        fn_80009170(&top, &bottom, 0xFF, 0xFF, 0);
+        if (-999999.0f != o->floor918) {
+            IVec3 a;
+            IVec3 b;
+
+            a.x = top.x + 100;
+            a.y = top.y + 100;
+            a.z = 100.0f + o->floor918;
+            b.x = top.x - 100;
+            b.y = top.y - 100;
+            b.z = o->floor918 - 100.0f;
+            fn_80009170(&a, &b, 0xFF, 0, 0);
+            a.x = top.x + 100;
+            a.y = top.y + 100;
+            a.z = o->floor918 - 100.0f;
+            b.x = top.x - 100;
+            b.y = top.y - 100;
+            b.z = 100.0f + o->floor918;
+            fn_80009170(&a, &b, 0xFF, 0, 0);
+            a.x = top.x + 100;
+            a.y = top.y - 100;
+            a.z = 100.0f + o->floor918;
+            b.x = top.x - 100;
+            b.y = top.y + 100;
+            b.z = o->floor918 - 100.0f;
+            fn_80009170(&a, &b, 0xFF, 0, 0);
+            a.x = top.x + 100;
+            a.y = top.y - 100;
+            a.z = o->floor918 - 100.0f;
+            b.x = top.x - 100;
+            b.y = top.y + 100;
+            b.z = 100.0f + o->floor918;
+            fn_80009170(&a, &b, 0xFF, 0, 0);
+        }
+    }
+
+    if (!HasCondition(o->cond270, 0x44)) {
+        int below = hit.owner;
+        int answer;
+        if (below != -1 && QuerySend(&answer, below, 0xAFDE81D6) != 0 && answer == 1) {
+            fn_80212814(o->id, hit.owner, -1, 0, 0, 0);
+        } else {
+            fn_8021284C(o->id);
+        }
+    } else {
+        fn_8021284C(o->id);
+    }
+    return o->floor918;
+}
 // An actor with its message handler at +0x30.
 struct MsgActor {
     u8 pad00[0x30];
