@@ -951,7 +951,7 @@ extern "C" int fn_800C64E4(void);
 extern "C" float fabsf(float);
 void PlayerCollisionMove(void*, float*);
 void PlayerGunFxUpdate(float, void*);
-extern "C" void fn_80075F94(float, void*, float*);
+extern "C" void fn_80075F94(float dt, u8* p, float* move);
 extern "C" void fn_80075560(float, void*);
 
 // Per-frame motion update of a player holding an item: advances the streamed
@@ -4931,8 +4931,272 @@ void PlayerResetGunMotionFlags(void* owner)
     *(float*)(p + 0x618) = zero;
 }
 
-// TODO fn_80075F94 (0xA0C bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_80075F94(float dt, void* owner, float* vec);
+int MinigameGetScratch(void);
+float ZoneGetUnkC4(void);
+float ZoneGetUnkC8(void);
+void ScreenPrintf(const char* format, ...);
+extern "C" Mtx34* fn_800C6414(int view);
+extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int row);
+extern "C" void fn_8016D440(Vec3* out, Vec3* in);
+extern "C" void fn_8016D4EC(Vec3* out, Vec3* in);
+extern "C" void fn_8016D614(Vec3* out, Vec3* a, Vec3* b);
+extern "C" void fn_80009170(void* from, void* to, int r, int g, int b);
+extern "C" float lbl_804D28B8;   // AimAssistSlowdownPct (name from the debug text)
+extern "C" float lbl_804D28BC;
+extern "C" float lbl_804D28C0;
+extern "C" float lbl_804D28C4;
+extern "C" float lbl_804D28C8;
+extern "C" float lbl_804D28CC;
+extern "C" float lbl_804D28D0;
+extern "C" float lbl_804D28D4;
+extern "C" float lbl_804D28D8;
+extern "C" float lbl_804D28DC;
+extern "C" float lbl_804D28E0;
+extern "C" float lbl_804D28E4;
+extern "C" float lbl_804D28E8;
+extern "C" float lbl_804D28EC;
+extern "C" float lbl_804D28F0;
+extern "C" float lbl_804D28F4;
+extern "C" float lbl_804D28F8;
+extern "C" float lbl_804D28FC;
+extern "C" float lbl_804D2900;
+extern "C" float lbl_804D454C;
+extern "C" int lbl_804D4550;     // shows the debug text
+
+// Aim assist of a player with a gun: turns the player with the actor it aims at (0x1DAC). Compares the yaw to the
+// target now with the one after this frame's move (`next` holds the move) and turn, and turns by a part of the
+// difference that depends on the distance, the speed, the turn speed and how far off the aim is. The factor names
+// come from the debug text; the other names are guesses.
+extern "C" void fn_80075F94(float dt, u8* p, float* move)
+{
+    PlaceF place;
+    Vec3 toTarget;
+    Vec3 alpha;
+    Vec3 forward;
+    Vec3 forwardAngles;
+    Vec3 targetAngles;
+    Vec3 alphaPrime;
+    Vec3 nextToTarget;
+    Vec3 nextForward;
+    Vec3 nextForwardAngles;
+    Vec3 nextTargetAngles;
+    Vec3 deltaAlpha;
+    u8* target;
+    float velX;
+    float velY;
+    float velZ;
+    float targetX;
+    float targetY;
+    float targetZ;
+    float nextX;
+    float nextY;
+    float nextZ;
+    float distance;
+    float inner;
+    float outer;
+    float coneModifier;
+    float turn;
+    float distancePct;
+    float velocityPct;
+    float rotationPct;
+    float speedPct;
+    float rotation;
+
+    if (fn_802A1D04() != 0)
+    {
+        if (MinigameGetScratch() != 0 && fn_800FC3B8(0) == 0)
+            return;
+    }
+    else if (*(int*)(p + 0x1CB0) != 0)
+    {
+        return;
+    }
+    if (*(int*)(p + 0x7D0) == 0)
+        return;
+    if (*(u8**)(p + 0x26E4) != 0 && (int)(*(u32*)(*(u8**)(p + 0x26E4) + 0x38) >> 24) == 1 &&
+        *(u8**)(*(u8**)(p + 0x26E4) + 0x84) != 0 &&
+        *(u32*)(*(u8**)(*(u8**)(p + 0x26E4) + 0x84) + 0x1C) != 0x942B64F0)
+        return;
+    target = *(u8**)(p + 0x1DAC);
+    if (target == 0)
+        return;
+
+    if ((int)(*(u32*)(target + 0x38) >> 24) == 0x13)
+    {
+        float perTime = 1.0f / dt;
+
+        velX = *(float*)(target + 0x240) * perTime;
+        velY = *(float*)(target + 0x244) * perTime;
+        velZ = *(float*)(target + 0x248) * perTime;
+    }
+    else if ((int)(*(u32*)(target + 0x38) >> 24) == 2)
+    {
+        velX = *(float*)(target + 0x650);
+        velY = *(float*)(target + 0x654);
+        velZ = *(float*)(target + 0x658);
+    }
+
+    // the yaw between the view and the target
+    targetX = *(int*)(target + 0x24);
+    targetY = *(int*)(target + 0x28);
+    targetZ = *(int*)(target + 0x2C);
+    toTarget.x = targetX - *(float*)(p + 0x67C);
+    toTarget.y = targetY - *(float*)(p + 0x680);
+    toTarget.z = targetZ - *(float*)(p + 0x684);
+    fn_800A025C(&forward, fn_800C6414(*(int*)(p + 0x248)), 1);
+    toTarget.z = 0.0f;
+    forward.z = 0.0f;
+    VecNormalizeC(&forward, &forward);
+    VecNormalizeC(&toTarget, &toTarget);
+    fn_8016D440(&forwardAngles, &forward);
+    fn_8016D440(&targetAngles, &toTarget);
+    fn_8016D614(&alpha, &forwardAngles, &targetAngles);
+
+    // the same after this frame's move and turn
+    nextX = *(float*)(p + 0x67C) + move[0] - velX;
+    nextY = *(float*)(p + 0x680) + move[1] - velY;
+    nextZ = *(float*)(p + 0x684) + move[2] - velZ;
+    fn_8016D440(&forwardAngles, &forward);
+    forwardAngles.z -= dt * *(float*)(p + 0x6E4);
+    fn_8016D4EC(&nextForward, &forwardAngles);
+    nextToTarget.x = targetX - nextX;
+    nextToTarget.y = targetY - nextY;
+    nextToTarget.z = targetZ - nextZ;
+    nextToTarget.z = 0.0f;
+    nextForward.z = 0.0f;
+    distance = VecNormalizeC(&nextToTarget, &nextToTarget);
+    VecNormalizeC(&nextForward, &nextForward);
+    fn_8016D440(&nextForwardAngles, &nextForward);
+    fn_8016D440(&nextTargetAngles, &nextToTarget);
+    fn_8016D614(&alphaPrime, &nextForwardAngles, &nextTargetAngles);
+
+    inner = 4096.0f - 4096.0f * (ZoneGetUnkC4() / 180.0f);
+    outer = 4096.0f - 4096.0f * (ZoneGetUnkC8() / 180.0f);
+    if (*(int*)(p + 0x1DB0) > inner)
+        coneModifier = 1.0f;
+    else if (*(int*)(p + 0x1DB0) < outer)
+        coneModifier = 0.0f;
+    else
+        coneModifier = 1.0f - (inner - *(int*)(p + 0x1DB0)) / (inner - outer);
+
+    EulerNormalize(&alpha, &alpha);
+    EulerNormalize(&alphaPrime, &alphaPrime);
+    fn_8016D614(&deltaAlpha, &alphaPrime, &alpha);
+    turn = deltaAlpha.z * (lbl_804D28B8 * coneModifier);
+
+    if (distance > lbl_804D28BC)
+    {
+        if (distance < lbl_804D28C4)
+        {
+            if (distance < lbl_804D28C0)
+            {
+                distancePct = (distance - lbl_804D28BC) / (lbl_804D28C0 - lbl_804D28BC);
+                distancePct *= lbl_804D28CC - lbl_804D28C8;
+                distancePct += lbl_804D28C8;
+            }
+            else
+            {
+                distancePct = (distance - lbl_804D28C0) / (lbl_804D28C4 - lbl_804D28C0);
+                distancePct *= lbl_804D28D0 - lbl_804D28CC;
+                distancePct += lbl_804D28CC;
+            }
+        }
+        else
+        {
+            distancePct = lbl_804D28D0;
+        }
+    }
+    else
+    {
+        distancePct = lbl_804D28C8;
+    }
+
+    if (*(float*)(p + 0x65C) > lbl_804D28D4)
+    {
+        if (*(float*)(p + 0x65C) < lbl_804D28DC)
+        {
+            if (*(float*)(p + 0x65C) < lbl_804D28D8)
+            {
+                velocityPct = (*(float*)(p + 0x65C) - lbl_804D28D4) / (lbl_804D28D8 - lbl_804D28D4);
+                velocityPct *= lbl_804D28E0 - lbl_804D454C;
+                velocityPct += lbl_804D454C;
+            }
+            else
+            {
+                velocityPct = (*(float*)(p + 0x65C) - lbl_804D28D8) / (lbl_804D28DC - lbl_804D28D8);
+                velocityPct *= lbl_804D28E4 - lbl_804D28E0;
+                velocityPct += lbl_804D28E0;
+            }
+        }
+        else
+        {
+            velocityPct = lbl_804D28E4;
+        }
+    }
+    else
+    {
+        velocityPct = lbl_804D454C;
+    }
+
+    rotation = *(float*)(p + 0x6E4);
+    if (rotation < 0.0f)
+        rotation = -rotation;
+    if (rotation > lbl_804D28E8)
+    {
+        if (rotation < lbl_804D28F0)
+        {
+            if (rotation < lbl_804D28EC)
+            {
+                rotationPct = (rotation - lbl_804D28E8) / (lbl_804D28EC - lbl_804D28E8);
+                rotationPct *= lbl_804D28F8 - lbl_804D28F4;
+                rotationPct += lbl_804D28F4;
+            }
+            else
+            {
+                rotationPct = (rotation - lbl_804D28EC) / (lbl_804D28F0 - lbl_804D28EC);
+                rotationPct *= lbl_804D28FC - lbl_804D28F8;
+                rotationPct += lbl_804D28F8;
+            }
+        }
+        else
+        {
+            rotationPct = lbl_804D28FC;
+        }
+    }
+    else
+    {
+        rotationPct = lbl_804D28F4;
+    }
+
+    if (0.0f != velocityPct)
+        speedPct = rotationPct * velocityPct;
+    else if (0.0f == rotation)
+        speedPct = 0.0f;
+    else
+        speedPct = rotationPct;
+
+    if (lbl_804D4550 != 0)
+    {
+        fn_80009170(*(u8**)(p + 0x1DAC) + 0x24, p + 0x24, 0xFF, 0, 0);
+        ScreenPrintf("Alpha = %0.9f\n", alpha.z);
+        ScreenPrintf("AlphaPrime = %0.9f\n", alphaPrime.z);
+        ScreenPrintf("DeltaAlpha.yaw = %0.9f\n", deltaAlpha.z);
+        ScreenPrintf("DeltaAlpha.yaw * AimAssistSlowdownPct = %0.9f\n", deltaAlpha.z * lbl_804D28B8);
+        ScreenPrintf("Distance Pct = %0.9f\n", distancePct);
+        ScreenPrintf("Velocity Pct = %0.9f\n", velocityPct);
+        ScreenPrintf("Rotation Pct = %0.9f\n", rotationPct);
+        ScreenPrintf("OuterConeModifier = %0.9f\n", coneModifier);
+        ScreenPrintf("Final delta = %0.9f\n", speedPct * (turn * distancePct));
+    }
+
+    *(float*)(p + 0x690) -= speedPct * (Clamp(turn, -lbl_804D2900, lbl_804D2900) * distancePct);
+    EulerNormalize((Vec3*)(p + 0x688), (Vec3*)(p + 0x688));
+    MtxSetEuler((Mtx34*)&place, (Vec3*)(p + 0x688));
+    place.pos.x = *(float*)(p + 0x67C);
+    place.pos.y = *(float*)(p + 0x680);
+    place.pos.z = *(float*)(p + 0x684);
+    PlacementToMatrix((Mtx34*)p, &place);
+}
 
 void RadToFixed(IVec3* out, const Vec3* in);
 struct Actor;
@@ -5292,10 +5556,6 @@ void FixedToRad(Vec3* out, const IVec3* in);
 extern "C" int fn_8001F0DC(void* owner, IVec3* pos, int flags, PlayerGroundState* state, int* out,
                            void** hit, int* found, int a);
 extern "C" int fn_802A1D04(void);
-extern "C" float lbl_804D28F4;
-extern "C" float lbl_804D28F8;
-extern "C" float lbl_804D28FC;
-extern "C" float lbl_804D2900;
 
 // Resets the player's motion state at a spawn point: `spawn` holds the fixed-point angles at 0x38 and the
 // position at 0x44. Also clears the collision contacts and reloads the tuning values. Names are guesses.
