@@ -54,7 +54,8 @@ struct PlayerAnimSet {
     u32 mUnk13C;              // 0x13C name of the hand joint
     u8 mUnk140[0x144 - 0x140];// 0x140
     u32 mUnk144;              // 0x144 asset name
-    u8 mUnk148[0x16C - 0x148];// 0x148
+    u32 mUnk148;              // 0x148 asset name
+    u8 mUnk14C[0x16C - 0x14C];// 0x14C
     u32 mUnk16C;              // 0x16C trail
     u8 mUnk170[0x174 - 0x170];// 0x170
     const void* mUnk174;      // 0x174 slot callbacks
@@ -170,18 +171,24 @@ struct Actor {
     int mPadState[4];           // 0x2F4 per pad
     u8 mUnk304[0x31C - 0x304];  // 0x304
     int mUnk31C;                // 0x31C button state (1: pressed, 3: held)
-    u8 mUnk320[0x32C - 0x320];  // 0x320
+    u8 mUnk320[0x328 - 0x320];  // 0x320
+    int mUnk328;                // 0x328 button state
     int mUnk32C;                // 0x32C button state
-    u8 mUnk330[0x354 - 0x330];  // 0x330
+    u8 mUnk330[0x350 - 0x330];  // 0x330
+    int mUnk350;                // 0x350 button state
     int mUnk354;                // 0x354
     int mUnk358;                // 0x358
     int mUnk35C;                // 0x35C
     int mUnk360;                // 0x360
-    u8 mUnk364[0x584 - 0x364];  // 0x364
+    u8 mUnk364[0x380 - 0x364];  // 0x364
+    int mUnk380;                // 0x380 button state
+    u8 mUnk384[0x584 - 0x384];  // 0x384
     u32 mFlags584;              // 0x584
     int mUnk588;                // 0x588
     int mUnk58C;                // 0x58C pad/controller number
-    u8 mUnk590[0x5FC - 0x590];  // 0x590
+    u8 mUnk590[0x5E4 - 0x590];  // 0x590
+    int mUnk5E4;                // 0x5E4
+    u8 mUnk5E8[0x5FC - 0x5E8];  // 0x5E8
     float mUnk5FC;              // 0x5FC
     u8 mUnk600[0x604 - 0x600];  // 0x600
     u8 mUnk604Info[0xC];        // 0x604
@@ -229,7 +236,8 @@ struct Actor {
     int mUnk964;                // 0x964
     u8 mUnk968[0x9E4 - 0x968];  // 0x968
     int mUnk9E4;                // 0x9E4
-    u8 mUnk9E8[0x9F0 - 0x9E8];  // 0x9E8
+    u32 mUnk9E8;                // 0x9E8 menu opened after the death (0, 1: default)
+    u8 mUnk9EC[0x9F0 - 0x9EC];  // 0x9EC
     Vec3* mBoneOffsets;         // 0x9F0
     IBox mUnk9F4;               // 0x9F4
     IBox mUnkA0C;               // 0xA0C
@@ -265,13 +273,15 @@ struct Actor {
     int mUnk14B8;               // 0x14B8
     int mFontA;                 // 0x14BC
     int mFontB;                 // 0x14C0
-    u8 mUnk14C4[0x14C8 - 0x14C4];// 0x14C4
+    float mUnk14C4;             // 0x14C4 blur shown (moves towards 0x14C8)
     float mUnk14C8;             // 0x14C8
     int mFontC;                 // 0x14CC
     int mFontD;                 // 0x14D0
     int mUnk14D4;               // 0x14D4
     int mUnk14D8;               // 0x14D8
-    u8 mUnk14DC[0x14E8 - 0x14DC];// 0x14DC
+    float mUnk14DC;             // 0x14DC focus effect shown (moves towards 0x14E0)
+    float mUnk14E0;             // 0x14E0
+    float mUnk14E4;             // 0x14E4 weather fade shown (moves towards 0x14E8)
     float mUnk14E8;             // 0x14E8
     float mUnk14EC;             // 0x14EC size of the shake of the font 0x14B4
     float mUnk14F0;             // 0x14F0 its time left
@@ -305,7 +315,8 @@ struct Actor {
     void (*mUnk1C5C)(Actor*, int);// 0x1C5C
     int mUnk1C60;               // 0x1C60
     int mUnk1C64;               // 0x1C64
-    u8 mUnk1C68[0x1C78 - 0x1C68];// 0x1C68
+    int mUnk1C68;               // 0x1C68
+    u8 mUnk1C6C[0x1C78 - 0x1C6C];// 0x1C6C
     int mUnk1C78;               // 0x1C78
     int mUnk1C7C;               // 0x1C7C
     int mUnk1C80;               // 0x1C80
@@ -315,7 +326,9 @@ struct Actor {
     int mUnk1C90;               // 0x1C90
     u8 mUnk1C94[0x1C98 - 0x1C94];// 0x1C94
     int mUnk1C98;               // 0x1C98
-    u8 mUnk1C9C[0x1CBC - 0x1C9C];// 0x1C9C
+    u8 mUnk1C9C[0x1CA0 - 0x1C9C];// 0x1C9C
+    int mUnk1CA0;               // 0x1CA0
+    u8 mUnk1CA4[0x1CBC - 0x1CA4];// 0x1CA4
     int mUnk1CBC;               // 0x1CBC
     u8 mUnk1CC0[0x1CC4 - 0x1CC0];// 0x1CC0
     int mUnk1CC4;               // 0x1CC4
@@ -360,14 +373,17 @@ struct Actor {
     float mUnk264C;             // 0x264C
     float mUnk2650;             // 0x2650
     float mUnk2654;             // 0x2654
-    u8 mUnk2658[0x2668 - 0x2658];// 0x2658
+    float mUnk2658;             // 0x2658
+    u8 mUnk265C[0x2668 - 0x265C];// 0x265C
     float mUnk2668;             // 0x2668
-    u8 mUnk266C[0x2670 - 0x266C];// 0x266C
+    float mUnk266C;             // 0x266C
     float mUnk2670;             // 0x2670
     float mUnk2674;             // 0x2674
     float mUnk2678;             // 0x2678
     float mUnk267C;             // 0x267C
-    u8 mUnk2680[0x268C - 0x2680];// 0x2680
+    u8 mUnk2680[0x2684 - 0x2680];// 0x2680
+    float mUnk2684;             // 0x2684 time in the phase of the weather pulse
+    int mUnk2688;               // 0x2688 its phase (0-3)
     float mUnk268C;             // 0x268C
     u8 mUnk2690[0x2694 - 0x2690];// 0x2690
     float mUnk2694;             // 0x2694 struggle meter (0-1)
@@ -379,14 +395,15 @@ struct Actor {
     int mUnk26AC;               // 0x26AC
     u8 mUnk26B0[0x26B4 - 0x26B0];// 0x26B0
     float mUnk26B4;             // 0x26B4
-    u8 mUnk26B8[0x26BC - 0x26B8];// 0x26B8
+    float mUnk26B8;             // 0x26B8
     float mUnk26BC;             // 0x26BC
     float mUnk26C0;             // 0x26C0
     PlayerAnimSet* mSet[2];     // 0x26C4
     int mUnk26CC;               // 0x26CC
     int mUnk26D0;               // 0x26D0
     float mUnk26D4;             // 0x26D4
-    u8 mUnk26D8[0x26E0 - 0x26D8];// 0x26D8
+    int mUnk26D8;               // 0x26D8
+    float mUnk26DC;             // 0x26DC
     int mUnk26E0;               // 0x26E0
     Actor* mHost;               // 0x26E4
     u32 mUnk26E8;               // 0x26E8
@@ -3004,7 +3021,7 @@ void VecSwapXY(IVec3* dst, IVec3* src);
 void FixedToRad(Vec3* out, const IVec3* in);
 
 // 0x8004C3D4: moves the player along the possession camera path to the target
-extern "C" void fn_8004C3D4(Actor* p)
+extern "C" void fn_8004C3D4(Actor* p, float dt)
 {
     float x;
     float y;
@@ -3597,6 +3614,413 @@ extern "C" void fn_8004DD28(Actor* p, int index, float dt)
     if (p->mUnk1C90 != 0) {
         ScreenPrintf("Camera Pitch = %0.9f\n", p->mUnk1F0.x);
     }
+}
+
+struct Player {
+    void Update(float dt);
+};
+struct ExtraHolder;
+struct ZoneDash;
+void ZoneUpdate(void* zone, IVec3* pos);
+void HudGaugesSubtract(Hud* hud, float amount);
+void ZoneDashUpdate(ZoneDash* dash, Actor* actor);
+void ZoneDashInit(ZoneDash* dash);
+void ViewBezierPoint(double t, int* path, Vec3* out);
+float ViewBezierSweepLen(int* path);
+extern "C" void fn_8009F7A8(Mtx34* m, Vec3* dir);
+int Fn800F7DEC(int emitter, int id, int msg, int who, void* data);
+int ExtraGetId(ExtraHolder* h);
+int ExtraTrailUpdate(ExtraHolder* holder, float dt);
+void PlayerUpdateGunMotion(float dt, void* owner);
+void PlayerUpdateStun(float dt, void* owner, void* arg);
+int HostIsActive(Actor* p);
+void HostFreeVisuals(Actor* a);
+void Fn8021E654(int value);
+extern "C" u32 fn_800E1BD0(void);
+extern "C" void fn_800E1B5C(u32 mask);
+void HudMenuStartDefault(void);
+void HudMenuStartByKey(u32 key);
+extern "C" int fn_800515DC(int a, int b, Actor* p);
+float StatGet(int stat, int index, int who);
+int Rand(void);
+void WeatherSetByTypeId(int id, int a, int type);
+void WeatherSetSq(float v);
+void WeatherSetF8C(float v);
+extern "C" void fn_80050178(Actor* p, float dt);
+extern "C" void fn_80050894(Actor* p);
+extern "C" void fn_800503A8(Actor* p);
+extern "C" void fn_800277E0(int id, Vec3* pos, Vec3* dir, float* color, int* delay, float* extra);
+extern float lbl_803940A0[4];  // lengths of the four phases of the weather pulse
+extern int lbl_804D270C;
+extern float lbl_804D2734;
+extern float lbl_804D2804;
+extern float lbl_804D2810;
+
+// 0x8004E168: per-frame player update: meters, scripted motion, buttons, timers, screen fades and noise
+extern "C" void fn_8004E168(Actor* p, int index, float dt)
+{
+    Mtx34 m;
+    Vec3 pos;
+    Vec3 dir;
+    int emitter;
+    int bodyEmitter;
+    float level;
+    p->mUnk14FC = dt;
+    if (p->mUnk1C68 == 0 && !(p->mFlags4C & 1)) {
+        if (PlayerInHostInline(p) && (int)(p->mHost->mId >> 24) != 1 && lbl_804D4454 != 0) {
+            float used;
+            if (fn_8020B97C(p) == 0) {
+                used = p->mUnk2734 * (dt / lbl_804D2734);
+            } else {
+                used = 0.0f;
+            }
+            float left = p->mUnk2730 - used;
+            p->mUnk2730 = 0.0f > left ? 0.0f : left;
+        } else if (!PlayerInHostInline(p) && lbl_804D2738 != 0) {
+            float used;
+            if (fn_8020B97C(p) == 0 && !(p->mState & 0x00400000) && !(p->mFlags & 0x04000000)) {
+                used = 6800.0f * (dt / lbl_804D273C);
+            } else {
+                used = 0.0f;
+            }
+            if (p->mUnk273C == 0 && p->mUnk2740 == 0) {
+                float left = p->mUnk1500 - used;
+                p->mUnk1500 = 0.0f > left ? 0.0f : left;
+                HudGaugesSubtract((Hud*)p, used);
+            }
+        }
+    }
+    ZoneUpdate(p->mUnkA3C, &((Placement*)p)->pos);
+    fn_800C5E74(p->mBody);
+    if (p->mFlags & 0x4000) {
+        fn_8004C3D4(p, dt);
+    }
+    if (p->mFlags & 0x8000) {
+        fn_8004C0F0(p, dt);
+    }
+    if (p->mFlags & 0x1000) {
+        fn_8004C710(p, 0.8f * dt, 0.2f * dt);
+    }
+    if (p->mFlags & 0x04000000) {
+        IVec3 angles;
+        Quat rot;
+        Quat to;
+        Quat from;
+        Vec3 euler;
+        Vec3 delta;
+        Vec3 point;
+        p->mUnk650.x = 0.0f;
+        p->mUnk650.y = 0.0f;
+        p->mUnk650.z = 0.0f;
+        p->mUnk1BB4 += dt;
+        float travelled = 0.5f * lbl_804D2804 * p->mUnk1BB4 * p->mUnk1BB4;
+        float t = travelled / ViewBezierSweepLen((int*)&p->mUnk1C4C);
+        t = t < 1.0f ? t : 1.0f;
+        float x = p->mUnk67C.x;
+        float y = p->mUnk67C.y;
+        float z = p->mUnk67C.z;
+        ViewBezierPoint(t, (int*)&p->mUnk1C4C, &point);
+        p->mUnk67C.x = point.x;
+        p->mUnk67C.y = point.y;
+        p->mUnk67C.z = point.z;
+        delta.x = point.x - x;
+        delta.y = point.y - y;
+        delta.z = point.z - z;
+        fn_8009F7A8(&m, &delta);
+        BoneSetMatrix(&from, &m);
+        delta.x = p->mUnk1C1C[3].x - x;
+        delta.y = p->mUnk1C1C[3].y - y;
+        delta.z = p->mUnk1C1C[3].z - z;
+        fn_8009F7A8(&m, &delta);
+        BoneSetMatrix(&to, &m);
+        float blend = t * lbl_804D2810;
+        C_QUATSlerp(&from, &to, &rot, blend < 0.0f ? 0.0f : (blend > 1.0f ? 1.0f : blend));
+        BoneGetMatrix(&m, &rot);
+        MtxGetEuler(&euler, &m);
+        p->mUnk1F0.x = euler.x;
+        p->mUnk688.z = euler.z;
+        RadToFixed(&angles, &p->mUnk688);
+        fn_8009F028(p, &angles);
+        if (1.0f == t && p->mUnk1C5C) {
+            p->mUnk1C5C(p, p->mUnk1C60);
+        }
+    }
+    QueryInt(p->mId, 0x2DA8293C, &emitter);
+    QueryInt(p->mId, 0xDFF3097A, &bodyEmitter);
+    if ((u32)Fn800F7DEC(emitter, bodyEmitter, 0x20EE36, PlayerActorId(p), 0) == 0xC0BECF7E) {
+        ActorPlayAnim(p->mId, 0x553D805D, p->mId);
+    }
+    if (ExtraGetId((ExtraHolder*)&p->mUnk27B0) == 0) {
+        PlayerUpdateGunMotion(dt, p);
+    } else {
+        ExtraTrailUpdate((ExtraHolder*)&p->mUnk27B0, dt);
+    }
+    if (!(p->mFlags & 4)) {
+        PlayerUpdateStun(dt, p, (void*)index);
+    }
+    ((Player*)p)->Update(dt);
+    if (p->mUnk380 == 1) {
+        if (p->mUnk1C64 == 1) {
+            p->mUnk1C64 = 0;
+            p->mUnk1C68 = 0;
+        } else {
+            p->mUnk1C64 = 1;
+            p->mUnk1C68 = 1;
+        }
+    }
+    if (!(p->mFlags & 0x20)) {
+        if ((p->mId & 0xFFFFFF) == FrameCountGet() % lbl_804D43E4 || p->mUnk1D94 != 0) {
+            // Retail makes the same call on both sides.
+            if (PlayerInHostInline(p)) {
+                ZoneDashUpdate((ZoneDash*)&p->mUnk1D64, p);
+            } else {
+                ZoneDashUpdate((ZoneDash*)&p->mUnk1D64, p);
+            }
+        }
+        if (PlayerInHostInline(p) && !(p->mFlags & 8) && (p->mUnk26D8 != 0 || p->mUnk1C64 != 0) &&
+            p->mUnk26DC <= 0.0f && p->mUnk273C == 0 && p->mUnk2798 == -1 && fn_8020B97C(p) == 0 && p->mUnk9E4 == 0 &&
+            p->mUnk960 == 0 && p->mUnk964 == 0) {
+            GhostNotify(&p->mUnk26E0, 1, 0);
+            ZoneDashInit((ZoneDash*)&p->mUnk1D64);
+        }
+        fn_8004C9C8(p);
+    }
+    if (PlayerInHostInline(p) && Fn800816B0() <= -1 && fn_8020B97C(p) == 0 && HostIsActive(p) == 0 &&
+        p->mUnk2740 != 1 && p->mUnk354 == 0 && p->mUnk358 == 0 && p->mUnk35C == 0 && p->mUnk360 == 0 &&
+        p->mUnk5E4 != 0) {
+        int pressed = 0;
+        Actor* host = p->mHost;
+        if (host != 0) {
+            if ((int)(host->mId >> 24) == 1) {
+                if (p->mUnk31C == 1 || p->mUnk31C == 3) {
+                    pressed = 1;
+                }
+            } else if (p->mUnk328 == 1 || p->mUnk328 == 3) {
+                pressed = 1;
+            }
+        }
+        if (pressed == 1) {
+            ActorPlayAnim(p->mId, 0xCF0164E2, p->mId);
+            if (p->mHost != 0) {
+                ActorPlayAnim(p->mHost->mId, 0xCF0164E2, p->mId);
+                SendC14(p->mHost->mId, p->mId, 0, 0xCF0164E2);
+            }
+        }
+    }
+    p->mUnk263C -= dt;
+    p->mUnk263C = p->mUnk263C > 0.0f ? p->mUnk263C : 0.0f;
+    if (p->mState & 0x00020000) {
+        p->mUnk2640 -= dt;
+        if (p->mUnk2640 <= 0.0f) {
+            p->mUnk2640 = 3000.0f;
+            p->mState &= ~0x00010000;
+            p->mState &= ~0x00020000;
+            if (p->mUnk27F8 == 1) {
+                u32 pads = fn_800E1BD0();
+                fn_800E1B5C(pads & ~(1 << p->mUnk58C));
+            }
+            if (fn_802A1D04() != 3) {
+                if (lbl_804D43F0 == 0) {
+                    if (p->mUnk9E8 == 0 || p->mUnk9E8 == 1) {
+                        HudMenuStartDefault();
+                    } else {
+                        HudMenuStartByKey(p->mUnk9E8);
+                    }
+                }
+                p->mFontD = fn_8007EF48(p->mBody, 1, "Fade Out", 0, 0, 0xC, 0xC, 0xC, (int)fn_800515DC, (int)p);
+            } else {
+                int team = PlayerTeam(p->mUnk14A4);
+                // Unused; the float initializer makes it a guarded (run-time) static, laid out before its guard byte.
+                static int sUnused = (int)3.0f;
+                if (0.0f != StatGet(0xE2D6A9C0, 1, team)) {
+                    p->mFontD = fn_8007EF48(p->mBody, 1, "Fade Out", 0, 0, 0xC, 0xC, 0xC, (int)fn_800515DC, (int)p);
+                }
+                Actor* host = p->mHost;
+                if (host != 0 && (int)(host->mId >> 24) == 2 &&
+                    0.0f != StatGet(0xE2D6A9C0, 1, PlayerTeam(host->mUnk14A4))) {
+                    host->mFontD =
+                        fn_8007EF48(host->mBody, 1, "Fade Out", 0, 0, 0xC, 0xC, 0xC, (int)fn_800515DC, (int)host);
+                }
+            }
+            HostFreeVisuals(p);
+            Fn8021E654(0);
+        }
+    } else if (p->mState & 0x00010000) {
+        p->mUnk2644 -= dt;
+    }
+    if (p->mUnk2648 > 0.0f) {
+        p->mUnk2648 -= dt;
+        p->mUnk2648 = p->mUnk2648 > 0.0f ? p->mUnk2648 : 0.0f;
+        if (0.0f == p->mUnk2648) {
+            SendInt(p->mId, 0x97F8D1A0, 0);
+        }
+    }
+    if (p->mUnk26D8 != 0 || p->mUnk1C64 != 0) {
+        if ((p->mUnk350 == 1 || p->mUnk350 == 3) && PadPressed(p->mUnk58C, 0, 8) == 0 &&
+            PadPressed(p->mUnk58C, 0, 9) == 0) {
+            p->mUnk26DC = 0.0f;
+        } else {
+            p->mUnk26DC = 750.0f;
+        }
+    } else {
+        p->mUnk26DC = 750.0f;
+    }
+    p->mUnk2658 -= dt;
+    if (p->mUnk2658 <= 0.0f) {
+        p->mUnk2658 += (float)(Rand() % 4000 + 5000);
+        int inHost = PlayerInHostInline(p);
+        u32 asset = AssetFind(0x92234D44, p->mSet[inHost]->mUnk148);
+        u32 kind = p->mSet[inHost]->mHash;
+        if (kind == 0x04624485 || kind == 0x00013C05 || kind == 0xE0AB9B4F) {
+            AskPlayerSlot(p, asset, 0);
+        }
+    }
+    if (-9999.99f != p->mUnk2668 && 0.0f != p->mUnk2668) {
+        p->mUnk2668 -= dt;
+        if (p->mUnk2668 <= 0.0f) {
+            p->mUnk2668 = 0.0f;
+            if (p->mUnk14D4 == -1) {
+                p->mUnk14D4 = fn_8007EF48(p->mBody, 1, "Lighten Loop", 0, 0, 0, 0, 0, 0, 0);
+                p->mUnk14D8 = fn_8007EF48(p->mBody, 1, "Focus Loop", 0, 0, 0, 0, 0, 0, 0);
+                p->mUnk14E0 = 1.0f;
+            }
+        }
+    } else if (-9999.99f == p->mUnk2668) {
+        p->mUnk14E0 = 0.0f;
+        p->mUnk14DC = 0.0f;
+        if (p->mUnk14D4 != -1) {
+            FontRelease(p->mUnk14D4);
+            p->mUnk14D4 = -1;
+        }
+        if (p->mUnk14D8 != -1) {
+            FontRelease(p->mUnk14D8);
+            p->mUnk14D8 = -1;
+        }
+    }
+    if (p->mState & 0x00100000) {
+        if (p->mUnk1CA0 == 0 && fn_802A1D04() == 0) {
+            p->mUnk266C -= dt;
+        }
+        if (p->mUnk266C <= 0.0f) {
+            p->mUnk266C = 0.0f;
+        }
+    } else {
+        p->mUnk266C += dt;
+        p->mUnk266C = p->mUnk266C < 5000.0f ? p->mUnk266C : 5000.0f;
+    }
+    if (PlayerInHostInline(p)) {
+        p->mUnk2670 += dt;
+    } else {
+        p->mUnk2670 = 0.0f;
+    }
+    fn_80050178(p, dt);
+    if (p->mHost != 0 && p->mSet[1] != 0 && p->mSet[1]->mHash == 0x754D16C9) {
+        p->mUnk2684 += dt;
+        while (p->mUnk2684 > lbl_803940A0[p->mUnk2688]) {
+            p->mUnk2684 -= lbl_803940A0[p->mUnk2688];
+            p->mUnk2688++;
+            if (p->mUnk2688 >= 4) {
+                p->mUnk2688 = 0;
+            }
+        }
+        switch (p->mUnk2688) {
+        case 0:
+            WeatherSetByTypeId(p->mBody, 1, 0x24A738);
+            WeatherSetSq(0.0f);
+            break;
+        case 1:
+            WeatherSetByTypeId(p->mBody, 1, 0x04EF19F6);
+            WeatherSetSq(p->mUnk2684 / lbl_803940A0[1]);
+            break;
+        case 2:
+            WeatherSetByTypeId(p->mBody, 1, 0x04EF19F6);
+            WeatherSetSq(1.0f);
+            break;
+        case 3:
+            WeatherSetByTypeId(p->mBody, 1, 0x04EF19F6);
+            WeatherSetSq(1.0f - p->mUnk2684 / lbl_803940A0[3]);
+            break;
+        }
+    } else {
+        p->mUnk2684 = 0.0f;
+    }
+    if (Fn800816B0() != -1) {
+        ReleaseBlurFx(p);
+    } else if (p->mFontA != -1) {
+        float diff = p->mUnk14C8 - p->mUnk14C4;
+        float speed;
+        if (diff < 0.0) {
+            speed = 0.0047f * dt;
+        } else {
+            speed = 0.0085f * dt;
+        }
+        if (speed > 1.0f) {
+            speed = 1.0f;
+        }
+        level = diff * speed + p->mUnk14C4 - 1.1920928955078125e-07f;
+        level = level < 0.0f ? 0.0f : (level > 1.0f ? 1.0f : level);
+        p->mUnk14C4 = level;
+        if (p->mUnk14C8 > 1.1920928955078125e-07f || p->mUnk14C4 > 1.1920928955078125e-07f) {
+            int fade = (int)(255.0f * level);
+            fn_8007EE6C(p->mFontA, 0, 0, 0xFF, 0xFF - fade, 0xFF - fade);
+            fn_8007EE6C(p->mFontB, (int)(20.0f * level), 0, 0, 0, 0);
+        } else {
+            p->mUnk14C8 = 0.0f;
+            p->mUnk14C4 = 0.0f;
+            ReleaseBlurFx(p);
+        }
+    }
+    if (p->mUnk14E8 > p->mUnk14E4) {
+        if (0.0f == p->mUnk14E4) {
+            FxStart(FxFind("BarrierPass_NPC"), 0, 0);
+        }
+        p->mUnk14E4 += 0.01f * dt;
+        float target = p->mUnk14E8;
+        p->mUnk14E4 = p->mUnk14E4 < target ? p->mUnk14E4 : target;
+        p->mUnk14E4 = p->mUnk14E4 < 1.0f ? p->mUnk14E4 : 1.0f;
+        WeatherSetF8C(p->mUnk14E4);
+    } else {
+        p->mUnk14E4 -= 0.003f * dt;
+        float target = p->mUnk14E8;
+        p->mUnk14E4 = p->mUnk14E4 > target ? p->mUnk14E4 : target;
+        p->mUnk14E4 = p->mUnk14E4 > 0.0f ? p->mUnk14E4 : 0.0f;
+        WeatherSetF8C(p->mUnk14E4);
+    }
+    if (p->mUnk14D4 != -1) {
+        float diff = p->mUnk14E0 - p->mUnk14DC;
+        float speed;
+        if (diff < 0.0) {
+            speed = 0.0047f * dt;
+        } else {
+            speed = 0.00015f * dt;
+        }
+        if (speed > 1.0f) {
+            speed = 1.0f;
+        }
+        p->mUnk14DC += diff * speed;
+        level = p->mUnk14DC;
+        fn_8007EE6C(p->mUnk14D4, 0, 0, (int)(255.0f * level), 0, 0);
+        fn_8007EE6C(p->mUnk14D8, (int)(20.0f * level), 0, 0, 0, 0);
+    }
+    p->mUnk26B4 += dt;
+    p->mUnk26B8 -= dt;
+    if (p->mUnk26B8 < 0.0f) {
+        p->mUnk26B8 = 0.0f;
+        if (lbl_804D270C != -1) {
+            fn_8016EEF4(lbl_804D270C);
+            lbl_804D270C = -1;
+        }
+    }
+    fn_80050894(p);
+    if (p->mUnk1CCC != -1) {
+        PlaceF* view = fn_800C6414(p->mBody);
+        pos.x = view->pos.x;
+        pos.y = view->pos.y;
+        pos.z = view->pos.z;
+        fn_800A025C(&dir, view, 1);
+        fn_800277E0(p->mUnk1CCC, &pos, &dir, 0, 0, 0);
+    }
+    fn_800503A8(p);
 }
 
 // 0x8004F5C0: poses the body and weapon models and merges their bounds
@@ -5372,9 +5796,6 @@ extern "C" int fn_8005B010(Actor** pp)
     return 1;
 }
 
-struct Player {
-    void Update(float dt);
-};
 int ActorIsActive(Actor* a);
 void ActorRelinkOwners(Actor* a);
 int ActorVisibleFlag(Actor* a);
