@@ -111,8 +111,9 @@ int ActorPlayAnim(int handle, unsigned long anim, int handle2);   // 0x800C5654
 extern "C" int SendMsg(int to, int msg, void* data);                // 0x800265D4
 extern "C" int fn_802A1D04(void);
 extern "C" void fn_8000706C(int a, int b);
-int ActorInitBase(SlipOwner* a);
-void ActorUpdate(SlipOwner* a, float dt);
+class Actor;
+int ActorInitBase(Actor* a);
+void ActorUpdate(Actor* a, float dt);
 int AssetFind(u32 type, u32 id);
 u8* ModelAnimate(int model, char* anim, int flag);
 void* VAlloc(int size);
@@ -142,7 +143,7 @@ extern "C" int fn_800EEFAC(SlipOwner* o) {
     void* joint;
     SlipData* data;
 
-    result = ActorInitBase(o);
+    result = ActorInitBase((Actor*)o);
     o->flags4C |= 0x20000;
     lbl_804D2C4C = AssetFind(0xD9044CBB, 0x26E140);
     lbl_804D2C50 = AssetFind(0xF1754BF2, 0x26E140);
@@ -222,7 +223,7 @@ extern "C" void fn_800EF19C(SlipOwner* o, float dt) {
             }
         }
     }
-    ActorUpdate(o, dt);
+    ActorUpdate((Actor*)o, dt);
 }
 // TODO (not drafted yet, 0x940 bytes at 0x800EF334): message handler
 

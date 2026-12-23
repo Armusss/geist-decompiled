@@ -1,8 +1,8 @@
 // u_800F396C.cpp: weather / sky effect controller (0x800F396C-0x800F6CFC; the stream player after it is u_800F73C8).
 // Keeps the current weather type per zone slot (clear, cloud, rain, ...), ramps the effect
 // parameters.  Names are descriptive guesses; unmatched
-// against retail so far.  Of the large update and draw functions only
-// functions fn_800F39E0 and fn_800F4F0C are not.
+// against retail so far.  Of the large update and draw functions,
+// fn_800F39E0 and fn_800F4F0C are not drafted.
 
 #include <dolphin/gx.h>
 
@@ -297,7 +297,7 @@ struct WeatherOffset {
 };
 
 // 0x800F4ACC: draw the screen effects of the current camera zone's weather.
-void fn_800F4ACC(void) {
+extern "C" void fn_800F4ACC(void) {
     int cam;
     int i;
 
@@ -403,7 +403,7 @@ void WeatherSetZoneMode(int zone, int mode) {
 }
 
 // 0x800F6264: advance the weather timers and ramps by dt frames.
-void fn_800F6264(float dt) {
+extern "C" void fn_800F6264(float dt) {
     int frames = (int)dt;
     int i;
     int j;
@@ -517,7 +517,7 @@ void WeatherReset(void) {
     } while (0)
 
 // 0x800F68AC: draw the ripple table as a line trace across the screen, with a dot at its head.
-void fn_800F68AC(void) {
+extern "C" void fn_800F68AC(void) {
     int i;
     float head;
     float pos;

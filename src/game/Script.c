@@ -15,7 +15,7 @@ typedef float f32;
 
 #ifdef __cplusplus
 void* memset(void* dst, int val, u32 n);
-void* memcpy(void* dst, const void* src, u32 n);
+extern "C" void* memcpy(void* dst, const void* src, u32 n);
 int strcmp(const char* a, const char* b);
 void ArenaRelease(int arena);
 int Rand(void);
