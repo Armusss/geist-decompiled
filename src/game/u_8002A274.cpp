@@ -1458,6 +1458,71 @@ extern "C" int fn_8002F3F8(Vec3* poly, int count, Vec3* start, Vec3* delta, Vec3
     return 1;
 }
 
+// Is the point inside the convex polygon, looking down the z axis (the plane frame of fn_8002C014)?
+inline int PolygonContains(Vec3* poly, int count, Vec3* point) {
+    Vec3* end = poly + count;
+    Vec3* prev = end - 1;
+    Vec3* p;
+    for (p = poly; p < poly + count; p++) {
+        if ((p->x - prev->x) * (point->y - p->y) - (point->x - p->x) * (p->y - prev->y) > 0.0f)
+            return 0;
+        prev = p;
+    }
+    return 1;
+}
+
+// 0x8002F830: the point of the polygon nearest to center, if its squared distance is at most radiusSq.
+extern "C" int fn_8002F830(Vec3* poly, int count, Vec3* center, Vec3* outPoint, float radiusSq) {
+    if (PolygonContains(poly, count, center)) {
+        VecCopy(outPoint, center);
+        return 1;
+    }
+
+    Vec3* end = poly + count;
+    Vec3* prev = end - 1;
+    Vec3* p;
+    int found = 0;
+
+    for (p = poly; p < poly + count; p++) {
+        float wx = center->x - p->x;
+        float wy = center->y - p->y;
+        float wz = center->z - p->z;
+        float ex = prev->x - p->x;
+        float ey = prev->y - p->y;
+        float ez = prev->z - p->z;
+        float d = wx * ex + wy * ey + wz * ez;
+        if (d < 0.0f) {
+            float len = wx * wx + wy * wy + wz * wz;
+            if (len <= radiusSq) {
+                VecCopy(outPoint, p);
+                radiusSq = len;
+                found = 1;
+            }
+        } else {
+            float len = ex * ex + ey * ey + ez * ez;
+            if (d <= len) {
+                float t = d / len;
+                Vec3 q;
+                float dx, dy, dz;
+                q.x = ex * t + p->x;
+                q.y = ey * t + p->y;
+                q.z = ez * t + p->z;
+                dx = q.x - center->x;
+                dy = q.y - center->y;
+                dz = q.z - center->z;
+                float dist = dx * dx + dy * dy + dz * dz;
+                if (dist <= radiusSq) {
+                    VecCopy(outPoint, &q);
+                    radiusSq = dist;
+                    found = 1;
+                }
+            }
+        }
+        prev = p;
+    }
+    return found;
+}
+
 // 0x8002FA34
 bool StreamSlotIdle(int index) {
     if (index >= 0 && index < lbl_804D42E8) {
@@ -2172,7 +2237,6 @@ extern "C" int fn_80032200() {
 
 // ---- Functions not drafted yet ----
 // TODO (not drafted yet, 0x178 bytes at 0x8002CBE4)
-// TODO (not drafted yet, 0x204 bytes at 0x8002F830)
 // TODO (not drafted yet, 0x498 bytes at 0x800312B4)
 // TODO (not drafted yet, 0x6FC bytes at 0x8003174C)
 // TODO (not drafted yet, 0x210 bytes at 0x8003226C)
