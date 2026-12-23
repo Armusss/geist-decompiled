@@ -1686,6 +1686,168 @@ inline void VecSum(Vec3* out, const Vec3* a, const Vec3* b) {
     out->z = a->z + b->z;
 }
 
+// 0x800312B4: squared distance between a point and the triangle v0 + s * e0 + t * e1; the parameters of the nearest
+// point go to *s and *t (either may be null). Same algorithm as Magic Software's point-triangle test.
+float fn_800312B4(const Vec3* point, const Vec3* v0, const Vec3* e0, const Vec3* e1, float* sOut, float* tOut) {
+    float dx = v0->x - point->x;
+    float dy = v0->y - point->y;
+    float dz = v0->z - point->z;
+    float a00 = e0->x * e0->x + e0->y * e0->y + e0->z * e0->z;
+    float a01 = e0->x * e1->x + e0->y * e1->y + e0->z * e1->z;
+    float a11 = e1->x * e1->x + e1->y * e1->y + e1->z * e1->z;
+    float b0 = dx * e0->x + dy * e0->y + dz * e0->z;
+    float b1 = dx * e1->x + dy * e1->y + dz * e1->z;
+    float c = dx * dx + dy * dy + dz * dz;
+    float det = __fabsf(a00 * a11 - a01 * a01);
+    float s = a01 * b1 - a11 * b0;
+    float t = a01 * b0 - a00 * b1;
+    float dist;
+
+    if (s + t <= det) {
+        if (s < 0.0f) {
+            if (t < 0.0f) {
+                // region 4
+                if (b0 < 0.0f) {
+                    t = 0.0f;
+                    if (-b0 >= a00) {
+                        s = 1.0f;
+                        dist = a00 + 2.0f * b0 + c;
+                    } else {
+                        s = -b0 / a00;
+                        dist = b0 * s + c;
+                    }
+                } else {
+                    s = 0.0f;
+                    if (b1 >= 0.0f) {
+                        t = 0.0f;
+                        dist = c;
+                    } else if (-b1 >= a11) {
+                        t = 1.0f;
+                        dist = a11 + 2.0f * b1 + c;
+                    } else {
+                        t = -b1 / a11;
+                        dist = b1 * t + c;
+                    }
+                }
+            } else {
+                // region 3
+                s = 0.0f;
+                if (b1 >= 0.0f) {
+                    t = 0.0f;
+                    dist = c;
+                } else if (-b1 >= a11) {
+                    t = 1.0f;
+                    dist = a11 + 2.0f * b1 + c;
+                } else {
+                    t = -b1 / a11;
+                    dist = b1 * t + c;
+                }
+            }
+        } else if (t < 0.0f) {
+            // region 5
+            t = 0.0f;
+            if (b0 >= 0.0f) {
+                s = 0.0f;
+                dist = c;
+            } else if (-b0 >= a00) {
+                s = 1.0f;
+                dist = a00 + 2.0f * b0 + c;
+            } else {
+                s = -b0 / a00;
+                dist = b0 * s + c;
+            }
+        } else {
+            // region 0: inside
+            float inv = 1.0f / det;
+            s *= inv;
+            t *= inv;
+            dist = s * (a00 * s + a01 * t + 2.0f * b0) + t * (a01 * s + a11 * t + 2.0f * b1) + c;
+        }
+    } else if (s < 0.0f) {
+        // region 2
+        float tmp0 = a01 + b0;
+        float tmp1 = a11 + b1;
+        if (tmp1 > tmp0) {
+            float numer = tmp1 - tmp0;
+            float denom = a11 + (a00 - 2.0f * a01);
+            if (numer >= denom) {
+                s = 1.0f;
+                t = 0.0f;
+                dist = a00 + 2.0f * b0 + c;
+            } else {
+                s = numer / denom;
+                t = 1.0f - s;
+                dist = s * (a00 * s + a01 * t + 2.0f * b0) + t * (a01 * s + a11 * t + 2.0f * b1) + c;
+            }
+        } else {
+            s = 0.0f;
+            if (tmp1 <= 0.0f) {
+                t = 1.0f;
+                dist = a11 + 2.0f * b1 + c;
+            } else if (b1 >= 0.0f) {
+                t = 0.0f;
+                dist = c;
+            } else {
+                t = -b1 / a11;
+                dist = b1 * t + c;
+            }
+        }
+    } else if (t < 0.0f) {
+        // region 6
+        float tmp0 = a01 + b1;
+        float tmp1 = a00 + b0;
+        if (tmp1 > tmp0) {
+            float numer = tmp1 - tmp0;
+            float denom = a11 + (a00 - 2.0f * a01);
+            if (numer >= denom) {
+                t = 1.0f;
+                s = 0.0f;
+                dist = a11 + 2.0f * b1 + c;
+            } else {
+                t = numer / denom;
+                s = 1.0f - t;
+                dist = s * (a00 * s + a01 * t + 2.0f * b0) + t * (a01 * s + a11 * t + 2.0f * b1) + c;
+            }
+        } else {
+            t = 0.0f;
+            if (tmp1 <= 0.0f) {
+                s = 1.0f;
+                dist = a00 + 2.0f * b0 + c;
+            } else if (b0 >= 0.0f) {
+                s = 0.0f;
+                dist = c;
+            } else {
+                s = -b0 / a00;
+                dist = b0 * s + c;
+            }
+        }
+    } else {
+        // region 1
+        float numer = a11 + b1 - a01 - b0;
+        if (numer <= 0.0f) {
+            s = 0.0f;
+            t = 1.0f;
+            dist = a11 + 2.0f * b1 + c;
+        } else {
+            float denom = a11 + (a00 - 2.0f * a01);
+            if (numer >= denom) {
+                s = 1.0f;
+                t = 0.0f;
+                dist = a00 + 2.0f * b0 + c;
+            } else {
+                s = numer / denom;
+                t = 1.0f - s;
+                dist = s * (a00 * s + a01 * t + 2.0f * b0) + t * (a01 * s + a11 * t + 2.0f * b1) + c;
+            }
+        }
+    }
+    if (sOut != 0)
+        *sOut = s;
+    if (tOut != 0)
+        *tOut = t;
+    return __fabsf(dist);
+}
+
 // 0x8002FE64: squared distance between the segment start + r * dir and the triangle v0 + s * e0 + t * e1; the
 // parameters of the nearest points are optional outputs. Same algorithm as Magic Software's segment-triangle
 // distance: solve for the lines, then pick the edges and ends to try from the signs of r, s, t and s + t - 1.
@@ -2237,7 +2399,6 @@ extern "C" int fn_80032200() {
 
 // ---- Functions not drafted yet ----
 // TODO (not drafted yet, 0x178 bytes at 0x8002CBE4)
-// TODO (not drafted yet, 0x498 bytes at 0x800312B4)
 // TODO (not drafted yet, 0x6FC bytes at 0x8003174C)
 // TODO (not drafted yet, 0x210 bytes at 0x8003226C)
 extern "C" void fn_8003226C();
