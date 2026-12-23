@@ -172,6 +172,34 @@ struct ModelLights {
     ModelLight light[8];    // 0x20
 };
 
+// The table entry as fn_800434FC sees it: array sizes, then the pointers into the loaded data.
+struct ModelEntryReloc {
+    int texCount;       // 0x00
+    int meshCount;      // 0x04
+    int nPrims;         // 0x08
+    int listBytes;      // 0x0C
+    int nVerts;         // 0x10
+    int nNormals;       // 0x14: entries of the shared normal table
+    int nColors;        // 0x18
+    int nUvs;           // 0x1C
+    int nBones;         // 0x20
+    int nWeights;       // 0x24
+    int nIds;           // 0x28
+    ModelMesh* meshes;  // 0x2C
+    char pad30[0x0C];
+    int size;           // 0x3C: bytes of model data
+    char pad40[4];
+    ModelPrim* prims;   // 0x44
+    u8* lists;          // 0x48
+    Vec3* verts;        // 0x4C
+    int unk50;          // 0x50
+    GXColor* colors;    // 0x54
+    short* uvs;         // 0x58
+    Bone* bones;        // 0x5C
+    ModelWeight* weights;   // 0x60
+    short* ids;         // 0x64
+};
+
 // Queued model draw request.
 struct ModelDraw {
     int model;          // 0x000
@@ -428,7 +456,7 @@ static inline u8* ModelUnrelocate(ModelEntryRaw* e) {
 
 int GunBlockClear8017BD20(void* p);
 void GunBlockClear8017BCD0(void* p);
-extern "C" void fn_800434FC(ModelEntry* e);
+extern "C" void fn_800434FC(ModelEntry* e, void* data);
 
 // Stream completion callback of a model: fixes the data up (fn_800434FC) or releases it again.
 extern "C" void fn_8003D1A0(int result, void* arg, void* entry) {
@@ -436,7 +464,7 @@ extern "C" void fn_8003D1A0(int result, void* arg, void* entry) {
 
     if (result > 0) {
         if (arg != 0) {
-            fn_800434FC((ModelEntry*)e);
+            fn_800434FC((ModelEntry*)e, arg);
             return;
         }
         ModelUnrelocate(e);
@@ -1280,8 +1308,9 @@ u32 ModelMeshWord(u32 id, int mesh) {
 
 void GunStateFinish8017BC5C(void* p);
 void ShadowResetAll();
+void* VAlloc(int size);
 void VFree(void* p);
-extern void* lbl_804D434C;
+extern u32* lbl_804D434C;     // per model: the flags of its textures, -1 until collected
 
 // Releases every model: ends the stream slots, runs the release pass and drops the shadows.
 extern "C" void fn_8004065C(void) {
@@ -1311,12 +1340,14 @@ void ModelStatsReset() {
 
 
 extern GXColor lbl_8040E154[0x800];
-extern int lbl_804D433C;
-extern int lbl_804D4344;
-extern int lbl_804D4348;
+struct ModelFileHeader;
+extern ModelFileHeader* lbl_804D433C;
+extern ModelMesh* lbl_804D4344;     // every model's meshes
+extern int* lbl_804D4348;           // every model's texture ids
 extern int lbl_804D2698;
 int FileAddHandler(int type, int (*fn)(void*, int, void*), void* arg);
-extern "C" void fn_80043270(void);
+struct ModelFileHeader;
+extern "C" int fn_80043270(void* data, int size, void* arg);
 void ShadowResetAll();
 extern "C" void fn_80234AD8();
 int FxLookupScrollType(const u8* name);
@@ -1334,7 +1365,7 @@ void ModelTableInit() {
     lbl_804D4344 = 0;
     lbl_804D4348 = 0;
     lbl_804D4350 = 0;
-    FileAddHandler(0x2B, (int (*)(void*, int, void*))fn_80043270, 0);
+    FileAddHandler(0x2B, fn_80043270, 0);
     ShadowResetAll();
     fn_80234AD8();
     lbl_804D2698 = FxLookupScrollType((const u8*)"EXPAND");
@@ -1998,6 +2029,117 @@ void fn_8004320C(float* src, float* dst) {
     dst[11] = tz;
 }
 
-// TODO (not drafted yet, 0x28C bytes at 0x80043270)
-// TODO (not drafted yet, 0x440 bytes at 0x800434FC)
+// Header of a level's model file ("MRC", 0x20 bytes).
+struct ModelFileHeader {
+    int version;        // 0x00
+    int modelCount;     // 0x04
+    int meshCount;      // 0x08
+    int texIdCount;     // 0x0C
+    int streamed;       // 0x10: 0 when the model data follows in the same file
+};
+
+// Takes the next `size` bytes of a block, then skips to the next 32-byte boundary; 0 when there are none. The
+// same steps repeat for every array in fn_80043270 and fn_800434FC, so it was an inline.
+static inline u8* ModelTakeBlock(u8*& p, int& left, int size) {
+    bool valid = left > 0 && size > 0;
+    u8* ret = valid ? p : 0;
+    int pad = ((size + 0x1F) & ~0x1F) - size;
+
+    p += size;
+    left -= size;
+    p += pad;
+    left -= pad;
+    return ret;
+}
+
+// Stream handler of a level's model file: builds the model table and fixes up the models that came with it.
+extern "C" int fn_80043270(void* data, int size, void* arg) {
+    ModelFileHeader* header;
+    u8* p;
+    int left;
+    int i;
+
+    p = (u8*)data;
+    lbl_804D433C = size > 0 ? (ModelFileHeader*)p : 0;
+    p += 0x20;
+    left = size - 0x20;
+    if (lbl_804D433C->version < 6) {
+        fn_80008C00("MRC version mismatch: Rebuild the level");
+        return 0;
+    }
+    if (lbl_804D433C->version > 6) {
+        fn_80008C00("MRC version mismatch: Get new code");
+        return 0;
+    }
+    lbl_804D4350 = lbl_804D433C->modelCount;
+    lbl_804D4340 = (ModelEntry*)ModelTakeBlock(p, left, lbl_804D4350 * sizeof(ModelEntry));
+    lbl_804D4344 = (ModelMesh*)ModelTakeBlock(p, left, lbl_804D433C->meshCount * sizeof(ModelMesh));
+    lbl_804D4348 = (int*)ModelTakeBlock(p, left, lbl_804D433C->texIdCount * sizeof(int));
+    for (i = 0; i < lbl_804D4350; i++) {
+        lbl_804D4340[i].data = (int)(lbl_804D4344 + lbl_804D4340[i].data);
+        ((ModelEntryView*)&lbl_804D4340[i])->texIds = lbl_804D4348 + (int)((ModelEntryView*)&lbl_804D4340[i])->texIds;
+    }
+    if (lbl_804D433C->streamed == 0) {
+        for (i = 0; i < lbl_804D433C->modelCount; i++) {
+            lbl_804D4340[i].state = 4;
+            fn_800434FC(&lbl_804D4340[i], p);
+            p += lbl_804D4340[i].size;
+        }
+    }
+    lbl_804D434C = (u32*)VAlloc(lbl_804D4350 * sizeof(u32));
+    for (i = 0; i < lbl_804D4350; i++) {
+        lbl_804D434C[i] = 0xFFFFFFFF;
+    }
+    return 1;
+}
+
+extern Vec3 lbl_803ADFA0[];     // normal table shared by every model (also Turf, u_801E241C)
+
+// Turns the offsets in a loaded model's data into pointers (sizes come from the table entry) and, the first
+// time, collects the flags of every texture the model uses.
+extern "C" void fn_800434FC(ModelEntry* entry, void* data) {
+    ModelEntryReloc* e = (ModelEntryReloc*)entry;
+    u8* p = (u8*)data;
+    int left = e->size;
+    int id = entry - lbl_804D4340;
+    int i;
+    int j;
+
+    e->prims = (ModelPrim*)ModelTakeBlock(p, left, e->nPrims * sizeof(ModelPrim));
+    e->lists = ModelTakeBlock(p, left, e->listBytes);
+    e->verts = (Vec3*)ModelTakeBlock(p, left, e->nVerts * sizeof(Vec3));
+    e->nNormals = 0x798;
+    e->colors = (GXColor*)ModelTakeBlock(p, left, e->nColors * sizeof(GXColor));
+    e->uvs = (short*)ModelTakeBlock(p, left, e->nUvs * 4);
+    e->bones = (Bone*)ModelTakeBlock(p, left, e->nBones * sizeof(Bone));
+    e->weights = (ModelWeight*)ModelTakeBlock(p, left, e->nWeights * sizeof(ModelWeight));
+    e->ids = (short*)ModelTakeBlock(p, left, e->nIds * sizeof(short));
+    for (i = 0; i < e->meshCount; i++) {
+        ModelMesh* mesh = &e->meshes[i];
+
+        mesh->prims = e->prims + (int)mesh->prims;
+        mesh->bones = e->bones + (int)mesh->bones;
+        mesh->weights = e->weights + (int)mesh->weights;
+        for (j = 0; j < mesh->nPrims; j++) {
+            ModelPrim* prim = &mesh->prims[j];
+
+            prim->recs = e->lists + (int)prim->recs;
+            prim->verts = (float*)(e->verts + (int)prim->verts);
+            prim->normals = lbl_803ADFA0;
+            prim->colors = e->colors + (int)prim->colors;
+            prim->uvs = e->uvs + (int)prim->uvs * 2;
+            prim->ids = e->ids + (int)prim->ids;
+        }
+    }
+    if (id >= 0 && id < lbl_804D4350 && lbl_804D434C[id] == 0xFFFFFFFF) {
+        lbl_804D434C[id] = 0;
+        for (i = 0; i < e->meshCount; i++) {
+            ModelMesh* mesh = &e->meshes[i];
+
+            for (j = 0; j < mesh->nPrims; j++) {
+                lbl_804D434C[id] |= fn_80010000(mesh->prims[j].tex);
+            }
+        }
+    }
+}
 // TODO (not drafted yet, 0xF94 bytes at 0x8004393C)
