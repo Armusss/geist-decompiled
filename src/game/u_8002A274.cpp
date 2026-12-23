@@ -1031,6 +1031,88 @@ extern "C" void fn_8002D11C(CollBox* out, Vec3* start, Vec3* delta, Vec3* axisX,
     SweepBox(out, start, delta);
 }
 
+extern "C" int fn_8002DB24(Vec3* start, PlaceF* world, PlaceF* toUnit, Vec3* delta, Vec3* worldDelta, Vec3* box,
+                           PlaceF* place, Vec3* outPoint, Vec3* outNormal, Vec3* outCenter);
+
+// 0x8002D4E0: the ellipsoid version of fn_8002B11C (half axes axisX/Y/Z, bone boxes of a model).
+extern "C" int fn_8002D4E0(int model, CollBox* box, PlaceF* place, PlaceF* places, Vec3* start, Vec3* axisX,
+                           Vec3* axisY, Vec3* axisZ, Vec3* delta, int flags, CollHit* out, int max) {
+    CollBox bones[254];
+    PlaceF world;
+    PlaceF toUnit;
+    CollBox swept;
+    CollBox whole;
+    CollBox placed;
+    Vec3 point;
+    Vec3 normal;
+    Vec3 center;
+    Vec3 unitStart;
+    Vec3 unitDelta;
+    int count;
+    int i;
+    int num;
+    Vec3* src;
+    u16* list;
+    CollHit* hit;
+
+    if (model == 0 || box == 0 || places == 0 || start == 0 || axisX == 0 || axisY == 0 || axisZ == 0 || delta == 0 ||
+        out == 0)
+        return 0;
+    count = 0;
+    fn_8002D11C(&swept, start, delta, axisX, axisY, axisZ);
+    Mtx34StoreColumn((Mtx34*)&world, axisX, 0);
+    Mtx34StoreColumn((Mtx34*)&world, axisY, 1);
+    Mtx34StoreColumn((Mtx34*)&world, axisZ, 2);
+    VecSet(&world.pos, 0.0f, 0.0f, 0.0f);
+    MtxInvert((Mtx34*)&toUnit, (Mtx34*)&world);
+    fn_800A0030(&unitStart, &toUnit, start);
+    fn_800A0030(&unitDelta, &toUnit, delta);
+    if (box == 0)
+        return 0;
+    BoxPlace(&whole, box, place);
+    if (!BoxOverlap(&swept, &whole))
+        return 0;
+    if (flags & 0x20000000) {
+        if (fn_8002DB24(&unitStart, &world, &toUnit, &unitDelta, delta, &box->min, place, &point, &normal, &center) &&
+            max > 0) {
+            count = 1;
+            VecCopy(&out->point, &point);
+            VecCopy(&out->center, &center);
+            VecCopy(&out->normal, &normal);
+            out->unk24 = 0;
+        }
+    } else {
+        num = ModelBoneCount(model);
+        src = ModelBonePositions(model);
+        for (i = 0; i < num; i++)
+            Vec3Copy(&bones[i].min, &src[i]);
+        list = fn_80037B6C(model);
+        if (list == 0)
+            return 0;
+        hit = out;
+        for (i = 0; i < num; i++) {
+            int f = fn_80037230(model, list[i]);
+            if ((!(f & 0x800) || (flags & 0x800) != 0) && (!(f & 0x2000) || (flags & 0x2000) == 0) &&
+                fn_80038230(model, list[i])) {
+                BoxPlace(&placed, &bones[i], &places[i]);
+                if (BoxOverlap(&swept, &placed) &&
+                    fn_8002DB24(&unitStart, &world, &toUnit, &unitDelta, delta, &bones[i].min, &places[i], &point,
+                                &normal, &center)) {
+                    if (count >= max)
+                        return count;
+                    count++;
+                    VecCopy(&hit->point, &point);
+                    VecCopy(&hit->center, &center);
+                    VecCopy(&hit->normal, &normal);
+                    hit->unk24 = i;
+                    hit++;
+                }
+            }
+        }
+    }
+    return count;
+}
+
 // 0x8002DB24: moving ellipsoid against the six faces of a placed box. start and delta are in the space where the
 // ellipsoid is the unit sphere (toUnit leads there, world back); keeps the earliest contact.
 extern "C" int fn_8002DB24(Vec3* start, PlaceF* world, PlaceF* toUnit, Vec3* delta, Vec3* worldDelta, Vec3* box,
@@ -1979,8 +2061,6 @@ extern "C" int fn_80032200() {
 
 // ---- Functions not drafted yet ----
 // TODO (not drafted yet, 0x178 bytes at 0x8002CBE4)
-// TODO (not drafted yet, 0x644 bytes at 0x8002D4E0)
-extern "C" void fn_8002D4E0();
 // TODO (not drafted yet, 0x2F0 bytes at 0x8002F108)
 // TODO (not drafted yet, 0x438 bytes at 0x8002F3F8)
 // TODO (not drafted yet, 0x204 bytes at 0x8002F830)
