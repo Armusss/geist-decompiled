@@ -34,7 +34,8 @@ static const char* sLevelNames[] = {"LOW", "MEDIUM", "HIGH"};
 // One of the two animation sets of the player (see PlayerInHost).
 struct PlayerAnimSet {
     u32 mHash;                // 0x00 kind of the set
-    u8 mUnk04[0x14 - 0x04];   // 0x04
+    int mUnk04;               // 0x04 tuning record of the set
+    u8 mUnk08[0x14 - 0x08];   // 0x08
     u32 mUnk14;               // 0x14 id of the anim files below
     u32 mUnk18;               // 0x18
     u32 mUnk1C;               // 0x1C
@@ -47,7 +48,11 @@ struct PlayerAnimSet {
         int mUnk04[2];
     } mParts[11];             // 0x3C
     u8 mUnkC0[0x130 - 0xC0];  // 0xC0
-    u32 mUnk130;              // 0x130 asset released with the set
+    int mUnk130;              // 0x130 asset released with the set
+    u8 mUnk134[0x144 - 0x134];// 0x134
+    u32 mUnk144;              // 0x144 asset name
+    u8 mUnk148[0x174 - 0x148];// 0x148
+    const void* mUnk174;      // 0x174 slot callbacks
 };
 
 struct PlayerTargetIds;
@@ -59,6 +64,35 @@ struct PlayerAnchor {
 struct IBox {
     IVec3 min;
     IVec3 max;
+};
+
+// Movement tuning record of the current set (0x88 bytes; the player points at it at 0x738).
+struct PlayerTuning {
+    u8 mUnk00[0x08];          // 0x00
+    float mUnk08;             // 0x08
+    float mUnk0C;             // 0x0C
+    float mUnk10;             // 0x10
+    float mUnk14;             // 0x14
+    float mUnk18;             // 0x18
+    float mUnk1C;             // 0x1C
+    float mUnk20;             // 0x20
+    float mUnk24;             // 0x24
+    float mUnk28;             // 0x28
+    float mUnk2C;             // 0x2C
+    float mUnk30;             // 0x30
+    u8 mUnk34[0x40 - 0x34];   // 0x34
+    float mUnk40;             // 0x40
+    float mUnk44;             // 0x44
+    float mUnk48;             // 0x48
+    u8 mUnk4C[0x68 - 0x4C];   // 0x4C
+    float mUnk68;             // 0x68
+    float mUnk6C;             // 0x6C
+    float mUnk70;             // 0x70
+    float mUnk74;             // 0x74
+    float mUnk78;             // 0x78
+    float mUnk7C;             // 0x7C
+    float mUnk80;             // 0x80
+    float mUnk84;             // 0x84
 };
 
 struct Actor {
@@ -73,7 +107,10 @@ struct Actor {
     int mModel58;               // 0x58 weapon model
     int mUnk5C;                 // 0x5C
     int mUnk60;                 // 0x60
-    u8 mUnk64[0x78 - 0x64];     // 0x64
+    int mUnk64;                 // 0x64 model
+    int mUnk68;                 // 0x68 model
+    PlayerAnimSet::Part* mUnk6C;// 0x6C parts of the current set
+    u8 mUnk70[0x78 - 0x70];     // 0x70
     int mUnk78;                 // 0x78
     int mUnk7C;                 // 0x7C
     int mUnk80;                 // 0x80
@@ -89,7 +126,9 @@ struct Actor {
     u8 mUnkD8[0x11C - 0xD8];    // 0xD8
     int mUnk11C;                // 0x11C
     int mBoneCount120;          // 0x120
-    u8 mUnk124[0x184 - 0x124];  // 0x124
+    u8 mUnk124[0x12C - 0x124];  // 0x124
+    int mUnk12C;                // 0x12C animation
+    u8 mUnk130[0x184 - 0x130];  // 0x130
     int mCamera;                // 0x184
     u8 mUnk188[0x1C0 - 0x188];  // 0x188
     PlaceF mUnk1C0;             // 0x1C0
@@ -129,7 +168,8 @@ struct Actor {
     Vec3 mUnk688;               // 0x688
     u8 mUnk694[0x718 - 0x694];  // 0x694
     float mUnk718;              // 0x718
-    u8 mUnk71C[0x73C - 0x71C];  // 0x71C
+    u8 mUnk71C[0x738 - 0x71C];  // 0x71C
+    PlayerTuning* mUnk738;      // 0x738
     int mUnk73C;                // 0x73C
     u8 mUnk740[0x7A4 - 0x740];  // 0x740
     int mMode;                  // 0x7A4
@@ -171,7 +211,7 @@ struct Actor {
     char* mBone140C;            // 0x140C
     char* mBone1410;            // 0x1410
     char* mBone1414;            // 0x1414
-    u8 mUnk1418[0x141C - 0x1418];// 0x1418
+    char* mBone1418;            // 0x1418
     char* mBone141C;            // 0x141C
     Placement mUnk1420;         // 0x1420
     PlaceF mUnk1450;            // 0x1450
@@ -235,7 +275,9 @@ struct Actor {
     int mUnk1CBC;               // 0x1CBC
     u8 mUnk1CC0[0x1CC4 - 0x1CC0];// 0x1CC0
     int mUnk1CC4;               // 0x1CC4
-    u8 mUnk1CC8[0x1D04 - 0x1CC8];// 0x1CC8
+    u8 mUnk1CC8[0x1CCC - 0x1CC8];// 0x1CC8
+    int mUnk1CCC;               // 0x1CCC
+    u8 mUnk1CD0[0x1D04 - 0x1CD0];// 0x1CD0
     u8 mUnk1D04[0x30];          // 0x1D04
     float mUnk1D34;             // 0x1D34
     float mUnk1D38;             // 0x1D38
@@ -475,6 +517,50 @@ extern "C" void fn_800463F8(float dt, Actor** pp)
     CameraSetFov(a->mCamera, (float)(int)a->mFov);
 }
 
+// Data the host kinds expose that the player reads (host kind 1 at 0x84, kind 0x13 at 0xC4).
+struct HostKind1 {
+    int mUnk00;
+    u8 mUnk04[0x40];
+    float mFov;       // 0x44
+    u8 mUnk48[4];     // 0x48
+    float mUnk4C;     // 0x4C
+    u8 mUnk50[0xE4 - 0x50];
+    int mUnkE4;       // 0xE4 model file
+    int mUnkE8;       // 0xE8 model file
+};
+struct HostKind19 {
+    u8 mUnk00[0x104];
+    int mFov;
+};
+struct HostObj {
+    u8 mUnk00[0x38];
+    u32 mId;
+    u8 mUnk3C[0x84 - 0x3C];
+    HostKind1* mKind1;
+    u8 mUnk88[0xC4 - 0x88];
+    HostKind19* mKind19;
+};
+
+// Keyed query with an integer reply (message 0x41E).
+static inline void QueryInt(int target, u32 hash, int* out)
+{
+    QueryMsg q;
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.result;
+}
+
+// Keyed command with an integer argument (message 0x41D).
+static inline void SendInt(int target, u32 hash, int value)
+{
+    QueryMsg q;
+    q.hash = hash;
+    *(int*)&q.result = value;
+    q.unk8 = 0;
+    SendMsg(target, 0x41D, &q);
+}
 
 // Message 0x2400 to the level: where a player stands.
 struct PlayerPosMsg {
@@ -483,10 +569,11 @@ struct PlayerPosMsg {
     int mUnk8;     // 0x08
     int* mPos;     // 0x0C
     int mResult;   // 0x10
+    int mUnk14[3]; // 0x14
 };
 
-// 0x800495BC: asks the level for the player's slot (only when *out is still unset)
-extern "C" void fn_800495BC(Actor* a, u32 arg, int* out)
+// fn_800495BC's body: retail repeats the message inside fn_800464A0, which comes before it.
+static inline void AskPlayerSlot(Actor* a, u32 arg, int* out)
 {
     PlayerPosMsg m;
     m.mArg = arg;
@@ -497,6 +584,381 @@ extern "C" void fn_800495BC(Actor* a, u32 arg, int* out)
     } else if (out == 0) {
         SendMsg(0x23000000, 0x2400, &m);
     }
+}
+
+// Where the player should end up (read back from the previous host).
+struct PlayerReturnInfo {
+    Actor* mActor;    // 0x00
+    int mFlags;       // 0x04: 1 = position, 2 = angles, 4 = from a bone of mTarget
+    int mTarget;      // 0x08
+    int mUnk0C;       // 0x0C
+    IVec3 mPos;       // 0x10
+    IVec3 mRot;       // 0x1C
+};
+
+// The ghost's record of a possession (the player holds it at 0x26E0).
+struct GhostSlot {
+    Actor* mPlayer;    // 0x00
+    Actor* mHost;      // 0x04
+    u8 mUnk08[0x84 - 0x08];
+    void* mUnk84;      // 0x84
+};
+
+// Message 0x40D sent to a player.
+struct PlayerMsg40D {
+    Actor* mFrom;      // 0x00
+    int mUnk04;        // 0x04
+    int mUnk08;        // 0x08
+    int mUnk0C;        // 0x0C
+};
+
+struct Hud;
+struct HudElem;
+struct ExtraHolder;
+struct SoundSlots;
+float MusicProgress(void);
+extern "C" void* fn_800F94C8(int camera);
+extern "C" PlaceF* fn_800C6510(void* camera);
+void PlacementToMatrix(Mtx34* m, PlaceF* p);
+extern "C" void fn_8009F190(IVec3* out, void* src);
+void VecSwapXY2(IVec3* dst, IVec3* src);
+int ActorPlayAnim(int actor, u32 anim, int arg);
+u32 AssetFind(u32 table, u32 key);
+void fn_8005B3EC(Actor* p, u32 asset, int a);
+extern "C" int fn_800F7C64(int emitter, int hash);
+void MineSetStateByOwner(int owner, int value);
+extern "C" void fn_80050EB0(Actor* p);
+extern "C" void fn_80168B70(int a, int b, int c, int d, int e, int f);
+extern "C" int fn_800758E4(Actor* p, void* a, int b, float dt);
+void CameraActivate(u32 handle);
+void VFree(void* p);
+void fn_800390F4(int model);
+void fn_80090D6C(int anim);
+extern "C" int fn_802A1D04(void);
+void ItemColorApply(int handle, int color, int variant);
+extern "C" void fn_80090DF8(int handle, int b);
+void AnimBankUnref(u32 id, u32 anims);
+void ModelFreeIds(short* ids, int count);
+extern "C" int fn_800F81EC(int emitter);
+extern "C" int fn_800F8130(int emitter, int i);
+void Fn800F7F5C(int emitter, int id, int msg, int arg, void* info, float dt);
+extern "C" void fn_8000F60C(int handle);
+extern "C" IBox* fn_8003A18C(int model);
+extern "C" IBox* fn_8003A1C0(int model);
+Vec3* ModelBonePositions(int model);
+int ModelBoneCount(int model);
+extern "C" int fn_80037C20(int model);
+float ModelBoneMotionZ(int model);
+int Fn800DF814(u32 table, int key);
+void ActorGetMatrix(Mtx34* m, Actor* a);
+int ModelAnimate(int model, char* bone, int a);
+void ModelSetMatrix(int model, Mtx34* m, char* bone);
+void PlayerCallCallback824(void* owner);
+int PlayerSetSlotCallbacks(void* owner, int kind, const void* id);
+void PlayerApplyHeldSlotState(void* p);
+extern "C" void fn_80090390(int a, int b);
+extern "C" void fn_80064EE4(SoundSlots* s);
+void fn_80027690(int handle);
+extern "C" void fn_80007244(float f);
+extern "C" void fn_8010FE64(Actor* p, int hash);
+void HudElemInit(Hud* hud, HudElem* elem);
+extern "C" void fn_801E45C4(Actor* p);
+void WeatherSetByTypeId(int id, int a, int type);
+void ExtraTrailClear(ExtraHolder* holder);
+void ExtraTrailInit(ExtraHolder* holder, unsigned long a, unsigned long b, char* data, unsigned long hash);
+extern "C" int fn_8021284C(u32 handle);
+extern "C" void fn_801E3714(float t);
+extern const float lbl_804D629C;
+extern int lbl_804D446C;
+extern PlayerTuning* lbl_804D4488;  // one record per kind of host
+extern u32 lbl_804D448C;
+extern float lbl_804D2800;
+extern float lbl_804D43FC;
+extern float lbl_804D4400;
+extern float lbl_804D4404;
+extern float lbl_804D4408;
+extern float lbl_804D440C;
+extern float lbl_804D4410;
+extern float lbl_804D4414;
+extern float lbl_804D4418;
+extern float lbl_804D441C;
+extern float lbl_804D4420;
+extern float lbl_804D4424;
+extern float lbl_804D4428;
+extern float lbl_804D442C;
+extern float lbl_804D4430;
+extern float lbl_804D4434;
+extern float lbl_804D4438;
+extern float lbl_804D443C;
+extern float lbl_804D4440;
+extern float lbl_804D4444;
+extern float lbl_804D4448;
+extern float lbl_804D444C;
+extern float lbl_804D4450;
+
+// Record of a body model node (0x1C bytes).
+struct PlayerModelNode {
+    u8 mUnk00[0x10];  // 0x00
+    Vec3 mPos;        // 0x10
+};
+
+// 0x800464A0: leaves the host: tells it, releases the host's animation set and models and goes back to the ghost's own
+extern "C" void fn_800464A0(GhostSlot* ghost)
+{
+    PlayerReturnInfo place;
+    Placement view;
+    Mtx34 mtx;
+    Msg400 state;
+    struct {
+        Actor* mFrom;
+        int mUnk04[3];
+    } leave;
+    IVec3 angles;
+    PlayerMsg40D m;
+    Actor* p = ghost->mPlayer;
+    Actor* host = ghost->mHost;
+    int emitter;
+    int unused;
+    int i;
+    if (lbl_804D446C != 0) {
+        p->mUnk1500 = 6800.0f * (1.0003f * MusicProgress());
+    }
+    if (p->mSet != 0 && p->mSet[1] != 0 && p->mSet[1]->mHash != 0x90663AD4) {
+        fn_8009F190(&angles, p);
+    } else {
+        PlaceF* camera = fn_800C6510(fn_800F94C8(p->mCamera));
+        PlacementToMatrix((Mtx34*)&view, camera);
+        fn_8009F190(&angles, &view);
+    }
+    VecSwapXY2(&place.mRot, &angles);
+    place.mPos.x = ((Placement*)p)->pos.x;
+    place.mPos.y = ((Placement*)p)->pos.y;
+    place.mPos.z = ((Placement*)p)->pos.z;
+    place.mFlags = 3;
+    if (ActorPlayAnim(ghost->mHost->mId, 0xFB2744AA, ghost->mPlayer->mId) == 0 &&
+        (int)(ghost->mPlayer->mId >> 24) == 2 && ghost->mPlayer->mUnk738->mUnk08 > 0.0f) {
+        SendMsg(ghost->mHost->mId, 0xC07, &place);
+    }
+    fn_8005B3EC(p, AssetFind(0xD9044CBB, 0x50EC64DA), 1);
+    fn_8005B3EC(p, AssetFind(0xD9044CBB, 0x098E3BF0), 1);
+    QueryInt(p->mId, 0x2DA8293C, &emitter);
+    QueryInt(p->mId, 0xDFF3097A, &unused);
+    if (fn_800F7C64(emitter, 0x5FC4CF74) != 0 || fn_800F7C64(emitter, 0x78DE5990) != 0) {
+        MineSetStateByOwner(p->mHost->mId, p->mHost->mId);
+    }
+    fn_800462C8(p);
+    CameraSetFov(p->mCamera, lbl_804D629C);
+    p->mFov = p->mFovTarget = lbl_804D629C;
+    p->mFlags &= ~0x200000;
+    p->mState &= ~0x1000000;
+    p->mState &= ~0x80000;
+    p->mState &= ~0x10000000;
+    fn_80050EB0(p);
+    fn_80168B70(0x100, -0x8C, 0xB98, -0x1BE, 0, 0);
+    p->mUnk634 = fn_800758E4(p, p->mUnk604Info, 0, 100.0f);
+    p->mUnk630 = p->mUnk614;
+    SendMsg(p->mHost->mId, 0x401, &state);
+    if (!(p->mUnk2730 <= 0.0f) || ActorPlayAnim(p->mHost->mId, 0xE9FE6189, 0) == 0) {
+        m.mFrom = ghost->mPlayer;
+        m.mUnk04 = 0;
+        m.mUnk08 = 0x1000002;
+        ghost->mPlayer->mHandler(0x40D, &m);
+    }
+    switch ((int)(ghost->mHost->mId >> 24)) {
+    case 0x13: {
+        QueryMsg q;
+        if (p->mUnk2798 == -1) {
+            leave.mUnk04[0] = 1;
+            SendMsg(ghost->mHost->mId, 0xC00, &leave);
+        }
+        q.hash = 0x08783452;
+        *(int*)&q.result = (u8)(p->mUnk7D0 == 0);
+        SendMsg(ghost->mHost->mId, 0x41D, &q);
+        break;
+    }
+    case 2: {
+        PlayerMsg40D m;
+        m.mFrom = ghost->mHost;
+        m.mUnk04 = 0;
+        m.mUnk08 = 2;
+        ghost->mHost->mHandler(0x40D, &m);
+        host->mFlags &= ~0x188;
+        host->mUnk2794 = 0;
+        CameraActivate(p->mCamera);
+        break;
+    }
+    case 1: {
+        struct {
+            Actor* mFrom;
+            int mUnk04[3];
+        } done;
+        leave.mUnk04[0] = 1;
+        SendMsg(ghost->mHost->mId, 0xC00, &leave);
+        done.mUnk04[0] = 0;
+        SendMsg(ghost->mHost->mId, 6, &done);
+        if (p->mBone1418 != 0) {
+            VFree(p->mBone1418);
+            p->mBone1418 = 0;
+            fn_800390F4(p->mUnk64);
+            p->mUnk64 = -1;
+        }
+        fn_80090D6C(p->mUnk12C);
+        if (p->mBone141C != 0) {
+            VFree(p->mBone141C);
+            p->mBone141C = 0;
+            fn_800390F4(p->mUnk68);
+            p->mUnk68 = -1;
+        }
+        break;
+    }
+    }
+    if (fn_802A1D04() != 0) {
+        ItemColorApply(p->mModel58, p->mModel54, -1);
+    }
+    fn_800390F4(p->mModel54);
+    p->mModel54 = p->mUnk5C;
+    p->mModel58 = p->mUnk60;
+    p->mUnk6C = p->mSet[0]->mParts;
+    fn_80090DF8(p->mUnk7C, p->mModel54);
+    fn_80090DF8(p->mUnkD4, p->mModel58);
+    if (p->mSet[1] != 0) {
+        short ids[11];
+        AnimBankUnref(p->mSet[1]->mUnk14, p->mSet[1]->mUnk18);
+        AnimBankUnref(p->mSet[1]->mUnk14, p->mSet[1]->mUnk1C);
+        AnimBankUnref(p->mSet[1]->mUnk14, p->mSet[1]->mUnk24);
+        ghost->mUnk84 = 0;
+        for (i = 0; i < 11; i++) {
+            if (p->mSet[1]->mParts[i].mModel >= 0) {
+                ids[i] = p->mSet[1]->mParts[i].mModel;
+            } else {
+                ids[i] = -1;
+            }
+        }
+        ModelFreeIds(ids, 11);
+        if ((int)(ghost->mHost->mId >> 24) == 1) {
+            short id = ((HostObj*)p->mHost)->mKind1->mUnkE4;
+            if (id != 0) {
+                ModelFreeIds(&id, 1);
+            }
+            id = ((HostObj*)p->mHost)->mKind1->mUnkE8;
+            if (id != 0) {
+                ModelFreeIds(&id, 1);
+            }
+        }
+    }
+    for (i = 0; i < fn_800F81EC(emitter); i++) {
+        Fn800F7F5C(emitter, fn_800F8130(emitter, i), 0xE452286F, p->mId, 0, 0.0f);
+    }
+    if (p->mSet[1] != 0 && p->mSet[1]->mUnk130 != 0) {
+        fn_8000F60C(AssetFind(0xF2E2BEB8, p->mSet[1]->mUnk130));
+    }
+    if (p->mBone1408 != 0) {
+        VFree(p->mBone1408);
+        p->mBone1408 = 0;
+    }
+    if (p->mBone1414 != 0) {
+        VFree(p->mBone1414);
+        p->mBone1414 = 0;
+    }
+    p->mUnk1400 = (int)p->mBone1404;
+    p->mBone140C = p->mBone1410;
+    p->mUnkA0C = *fn_8003A18C(p->mModel58);
+    p->mBoneOffsets = ModelBonePositions(p->mModel58);
+    p->mBoneCount120 = ModelBoneCount(p->mModel58);
+    p->mUnk1CBC = fn_80037C20(p->mModel58);
+    p->mUnk64C = ModelBoneMotionZ(p->mModel58);
+    p->mUnk9F4 = *fn_8003A18C(p->mModel54);
+    p->mUnkA24 = *fn_8003A1C0(p->mModel54);
+    p->mUnkC8 = ModelBoneCount(p->mModel54);
+    int tuning = Fn800DF814(0x92D268F0, p->mSet[0]->mUnk04);
+    p->mUnk738 = &lbl_804D4488[tuning];
+    lbl_804D440C = lbl_804D43E0->mUnk738->mUnk28;
+    lbl_804D4410 = lbl_804D43E0->mUnk738->mUnk2C;
+    lbl_804D4414 = lbl_804D43E0->mUnk738->mUnk18;
+    lbl_804D4408 = lbl_804D43E0->mUnk738->mUnk30;
+    lbl_804D43FC = lbl_804D43E0->mUnk738->mUnk40;
+    lbl_804D4400 = lbl_804D43E0->mUnk738->mUnk44;
+    lbl_804D4404 = lbl_804D43E0->mUnk738->mUnk48;
+    lbl_804D4418 = lbl_804D43E0->mUnk738->mUnk74;
+    lbl_804D441C = lbl_804D43E0->mUnk738->mUnk78;
+    lbl_804D4420 = lbl_804D43E0->mUnk738->mUnk7C;
+    lbl_804D4424 = lbl_804D43E0->mUnk738->mUnk08;
+    lbl_804D4428 = lbl_804D43E0->mUnk738->mUnk0C;
+    lbl_804D442C = lbl_804D43E0->mUnk738->mUnk10;
+    lbl_804D4430 = lbl_804D43E0->mUnk738->mUnk14;
+    lbl_804D4434 = lbl_804D43E0->mUnk738->mUnk1C;
+    lbl_804D4438 = lbl_804D43E0->mUnk738->mUnk20;
+    lbl_804D443C = lbl_804D43E0->mUnk738->mUnk24;
+    lbl_804D4440 = lbl_804D43E0->mUnk738->mUnk80;
+    lbl_804D4444 = lbl_804D43E0->mUnk738->mUnk84;
+    lbl_804D4448 = lbl_804D43E0->mUnk738->mUnk68;
+    lbl_804D444C = lbl_804D43E0->mUnk738->mUnk6C;
+    lbl_804D4450 = lbl_804D43E0->mUnk738->mUnk70;
+    p->mUnk718 = 0.0f;
+    ActorGetMatrix(&mtx, p);
+    u8* table = (u8*)ModelAnimate(p->mModel58, p->mBone140C, 1);
+    ModelSetMatrix(p->mModel58, &mtx, p->mBone140C);
+    Vec3* from = &((PlaceF*)&mtx)->pos;
+    Vec3* to = from;
+    if (table[p->mUnk12B4] != 0xFF) {
+        to = &((PlayerModelNode*)p->mBone140C)[table[p->mUnk12B4]].mPos;
+    }
+    if (table[p->mUnk12B0] != 0xFF) {
+        from = &((PlayerModelNode*)p->mBone140C)[table[p->mUnk12B0]].mPos;
+    }
+    p->mUnk1480.x = to->x - from->x;
+    p->mUnk1480.y = to->y - from->y;
+    p->mUnk1480.z = to->z - from->z;
+    p->mUnk1480.x = 0.0f;
+    p->mUnk1480.y = 0.0f;
+    p->mUnk148C.x = p->mUnk1480.x;
+    p->mUnk148C.y = p->mUnk1480.y;
+    p->mUnk148C.z = p->mUnk1480.z;
+    p->mUnk148C.z += -p->mUnkA0C.min.z;
+    u32 hash = p->mSet[PlayerInHostInline(p)]->mHash;
+    if (hash == 0x04624485 || hash == 0x13C05 || hash == 0xE0AB9B4F || hash == 0xFFF5) {
+        p->mUnk148C.z += 50.0;
+    }
+    p->mUnk1498.x = p->mUnk148C.x;
+    p->mUnk1498.y = p->mUnk148C.y;
+    p->mUnk1498.z = p->mUnk148C.z;
+    AskPlayerSlot(p, lbl_804D448C, 0);
+    PlayerCallCallback824(p);
+    PlayerSetSlotCallbacks(p, 2, p->mSet[0]->mUnk174);
+    PlayerApplyHeldSlotState(p);
+    fn_80090390(p->mUnk7C, 0);
+    fn_80064EE4((SoundSlots*)&p->mUnk7C);
+    if (p->mUnk1CCC != -1) {
+        fn_80027690(p->mUnk1CCC);
+        p->mUnk1CCC = -1;
+    }
+    fn_80007244(1.0f);
+    fn_8010FE64(p, 0x2D3432C);
+    HudElemInit((Hud*)p, (HudElem*)&p->mUnk1508);
+    fn_801E45C4(p);
+    WeatherSetByTypeId(p->mBody, 1, 0x24A738);
+    SendInt(p->mId, 0x48194A0B, 1);
+    p->mUnk610 = ((Placement*)p)->pos.z - p->mUnk64C;
+    p->mUnk634 = fn_800758E4(p, p->mUnk604Info, 0, 100.0f);
+    PlayerModelNode* root = (PlayerModelNode*)p->mBone140C;
+    root->mPos.x = ((Placement*)p)->pos.x;
+    root->mPos.y = ((Placement*)p)->pos.y;
+    root->mPos.z = ((Placement*)p)->pos.z;
+    p->mUnk67C.z = p->mUnk63C + (p->mUnk610 + p->mUnk64C);
+    p->mSet[1] = 0;
+    p->mUnk2618 = AssetFind(0xD9044CBB, p->mSet[0]->mUnk144);
+    ExtraTrailClear((ExtraHolder*)&p->mUnk27B0);
+    ExtraTrailInit((ExtraHolder*)&p->mUnk27B0, p->mId, p->mModel58, p->mBone140C, 0);
+    fn_8021284C(p->mId);
+    fn_801E3714(lbl_804D2800);
+}
+
+
+
+// 0x800495BC: asks the level for the player's slot (only when *out is still unset)
+extern "C" void fn_800495BC(Actor* a, u32 arg, int* out)
+{
+    AskPlayerSlot(a, arg, out);
 }
 
 // 0x80049634: is the player inside a host of kind 1
@@ -636,49 +1098,8 @@ Actor* GetPlayer(void)
     return 0;
 }
 
-// Data the host kinds expose that the player reads (host kind 1 at 0x84, kind 0x13 at 0xC4).
-struct HostKind1 {
-    int mUnk00;
-    u8 mUnk04[0x40];
-    float mFov;       // 0x44
-    u8 mUnk48[4];     // 0x48
-    float mUnk4C;     // 0x4C
-};
-struct HostKind19 {
-    u8 mUnk00[0x104];
-    int mFov;
-};
-struct HostObj {
-    u8 mUnk00[0x38];
-    u32 mId;
-    u8 mUnk3C[0x84 - 0x3C];
-    HostKind1* mKind1;
-    u8 mUnk88[0xC4 - 0x88];
-    HostKind19* mKind19;
-};
 
-extern const float lbl_804D629C;
 
-// Keyed query with an integer reply (message 0x41E).
-static inline void QueryInt(int target, u32 hash, int* out)
-{
-    QueryMsg q;
-    q.hash = hash;
-    *(int*)&q.result = 0;
-    q.unk8 = 0;
-    SendMsg(target, 0x41E, &q);
-    *out = *(int*)&q.result;
-}
-
-// Keyed command with an integer argument (message 0x41D).
-static inline void SendInt(int target, u32 hash, int value)
-{
-    QueryMsg q;
-    q.hash = hash;
-    *(int*)&q.result = value;
-    q.unk8 = 0;
-    SendMsg(target, 0x41D, &q);
-}
 
 extern "C" void fn_800F7AF0(int a, int b);
 
@@ -928,7 +1349,7 @@ extern "C" void fn_80163FB0(Actor* p);
 extern "C" void fn_801E4608(Actor* p);
 extern "C" void fn_80163A80(Actor* p);
 extern int lbl_804D26F8;
-extern void* lbl_804D4488;
+extern PlayerTuning* lbl_804D4488;  // one record per kind of host
 
 static int sEffectIds[8] = {
     0x114F1979, 0x6B4B4A10, 0x21425B82, 0xFAD5AC93, 0x6BA1BC35, 0xDBEC014D, 0xE54B6BDB, 0x154F7C95,
@@ -1883,12 +2304,6 @@ extern "C" void fn_8004DD28(Actor* p, float dt)
     }
 }
 
-// Record of a body model node (0x1C bytes).
-struct PlayerModelNode {
-    u8 mUnk00[0x10];  // 0x00
-    Vec3 mPos;        // 0x10
-};
-
 // 0x8004F5C0: poses the body and weapon models and merges their bounds
 extern "C" void fn_8004F5C0(Actor* p)
 {
@@ -2556,7 +2971,6 @@ extern "C" void fn_80163FB0(Actor* p);
 struct ExtraHolder;
 void ExtraTrailRelease(ExtraHolder* h);
 extern "C" void fn_80051ADC(int index, int pad);
-extern "C" void fn_800464A0(void* ghost);
 extern "C" void fn_800A3210(Actor* a);
 extern "C" void fn_8009F190(IVec3* out, void* src);
 void VecSwapXY2(IVec3* dst, IVec3* src);
@@ -2564,15 +2978,6 @@ extern "C" void fn_8005B148(Actor* a, IVec3* pos, IVec3* rot);
 extern "C" void fn_800F96E0(int camera);
 u32 AssetFind(u32 table, u32 key);
 
-// Where the player should end up (read back from the previous host).
-struct PlayerReturnInfo {
-    Actor* mActor;    // 0x00
-    int mFlags;       // 0x04: 1 = position, 2 = angles, 4 = from a bone of mTarget
-    int mTarget;      // 0x08
-    int mUnk0C;       // 0x0C
-    IVec3 mPos;       // 0x10
-    IVec3 mRot;       // 0x1C
-};
 
 // 0x800512AC: state enter, the player leaves its host and returns to its ghost form
 extern "C" void fn_800512AC(Actor* p)
@@ -2625,7 +3030,7 @@ extern "C" void fn_800512AC(Actor* p)
         req.mPos = *(IVec3*)((u8*)p + 0x24);
         body = r.actor;
         if (p->mHost != 0) {
-            fn_800464A0(&p->mUnk26E0);
+            fn_800464A0((GhostSlot*)&p->mUnk26E0);
         }
         fn_800A3210(body);
         fn_80155A84(&p->mUnk26E0, r.actor, 0);
