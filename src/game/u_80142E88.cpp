@@ -2375,7 +2375,91 @@ extern "C" void fn_8014CF5C(void* self, int pass)
     }
 }
 
-// TODO (not drafted yet, 0x7A0 bytes at 0x8014DCCC): level progress / game state routine
+// 0x8014DCCC: draws the glowing panel behind a screen: a box around (x, y) that fades out over 13 pixels with round
+// corners. Every piece is a fan from the centre to two points of the edge.
+extern "C" void fn_8014DCCC(int x, int y, int w, int h, int r, int g, int b, int a)
+{
+    float c;
+    float s;
+    float nextC;
+    float nextS;
+    float cx;
+    float cy;
+    float halfW;
+    float halfH;
+    float angle;
+    int i;
+
+    Draw2DBegin();
+    halfW = w / 2.0f;
+    halfH = h / 2.0f;
+    cx = x;
+    cy = y;
+    angle = 0.0f;
+
+    c = 13.0f * fn_800A1418(90.0f);
+    s = 13.0f * fn_800A1394(90.0f);
+    DrawSetTexture(-3);
+    DrawVertex(r, g, b, a, cx, cy, 1.0f, 1.0f);
+    DrawVertex(r, g, b, a, cx, cy, 1.0f, 1.0f);
+    DrawVertex(r, g, b, 0, cx + (c + halfW), cy + (s + halfH), 1.0f, 1.0f);
+    DrawVertex(r, g, b, 0, cx + (-c - halfW), cy + (s + halfH), 1.0f, 1.0f);
+    DrawFlush();
+    DrawSetTexture(-3);
+    DrawVertex(r, g, b, a, cx, cy, 1.0f, 1.0f);
+    DrawVertex(r, g, b, a, cx, cy, 1.0f, 1.0f);
+    DrawVertex(r, g, b, 0, cx + (c + halfW), cy + (-s - halfH), 1.0f, 1.0f);
+    DrawVertex(r, g, b, 0, cx + (-c - halfW), cy + (-s - halfH), 1.0f, 1.0f);
+    DrawFlush();
+
+    c = 13.0f * fn_800A1418(0.0f);
+    s = 13.0f * fn_800A1394(0.0f);
+    DrawSetTexture(-3);
+    DrawVertex(r, g, b, a, cx, cy, 1.0f, 1.0f);
+    DrawVertex(r, g, b, a, cx, cy, 1.0f, 1.0f);
+    DrawVertex(r, g, b, 0, cx + (c + halfW), cy + (s + halfH), 1.0f, 1.0f);
+    DrawVertex(r, g, b, 0, cx + (c + halfW), cy + (-s - halfH), 1.0f, 1.0f);
+    DrawFlush();
+    DrawSetTexture(-3);
+    DrawVertex(r, g, b, a, cx, cy, 1.0f, 1.0f);
+    DrawVertex(r, g, b, a, cx, cy, 1.0f, 1.0f);
+    DrawVertex(r, g, b, 0, cx + (-c - halfW), cy + (s + halfH), 1.0f, 1.0f);
+    DrawVertex(r, g, b, 0, cx + (-c - halfW), cy + (-s - halfH), 1.0f, 1.0f);
+    DrawFlush();
+
+    for (i = 1; i <= 3; i++) {
+        angle += 30.0f;
+        nextC = 13.0f * fn_800A1418(angle);
+        nextS = 13.0f * fn_800A1394(angle);
+        DrawSetTexture(-3);
+        DrawVertex(r, g, b, a, cx, cy, 1.0f, 1.0f);
+        DrawVertex(r, g, b, a, cx, cy, 1.0f, 1.0f);
+        DrawVertex(r, g, b, 0, cx + (c + halfW), cy + (s + halfH), 1.0f, 1.0f);
+        DrawVertex(r, g, b, 0, cx + (nextC + halfW), cy + (nextS + halfH), 1.0f, 1.0f);
+        DrawFlush();
+        DrawSetTexture(-3);
+        DrawVertex(r, g, b, a, cx, cy, 1.0f, 1.0f);
+        DrawVertex(r, g, b, a, cx, cy, 1.0f, 1.0f);
+        DrawVertex(r, g, b, 0, cx + (-c - halfW), cy + (s + halfH), 1.0f, 1.0f);
+        DrawVertex(r, g, b, 0, cx + (-nextC - halfW), cy + (nextS + halfH), 1.0f, 1.0f);
+        DrawFlush();
+        DrawSetTexture(-3);
+        DrawVertex(r, g, b, a, cx, cy, 1.0f, 1.0f);
+        DrawVertex(r, g, b, a, cx, cy, 1.0f, 1.0f);
+        DrawVertex(r, g, b, 0, cx + (c + halfW), cy + (-s - halfH), 1.0f, 1.0f);
+        DrawVertex(r, g, b, 0, cx + (nextC + halfW), cy + (-nextS - halfH), 1.0f, 1.0f);
+        DrawFlush();
+        DrawSetTexture(-3);
+        DrawVertex(r, g, b, a, cx, cy, 1.0f, 1.0f);
+        DrawVertex(r, g, b, a, cx, cy, 1.0f, 1.0f);
+        DrawVertex(r, g, b, 0, cx + (-c - halfW), cy + (-s - halfH), 1.0f, 1.0f);
+        DrawVertex(r, g, b, 0, cx + (-nextC - halfW), cy + (-nextS - halfH), 1.0f, 1.0f);
+        DrawFlush();
+        c = nextC;
+        s = nextS;
+    }
+    Draw2DEnd();
+}
 
 // TODO (not drafted yet, 0x25C bytes at 0x8014E46C): level progress / game state routine
 
