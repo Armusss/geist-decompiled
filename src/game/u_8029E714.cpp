@@ -2674,6 +2674,8 @@ struct SweepActor {
 struct SweepHit {
     SweepActor* actor;  // 0x00
     char pad04[0x2C];
+    IVec3 point;        // 0x30: where it was hit
+    IVec3 normal;       // 0x3C
 };
 
 struct SweepContext {
@@ -2707,9 +2709,14 @@ struct ShotBeh {
 struct ShotHost {
     char pad00[0x24];
     IVec3 cell;         // 0x24
-    char pad30[0x68 - 0x30];
+    char pad30[0x38 - 0x30];
+    int handle;         // 0x38
+    char pad3C[0x68 - 0x3C];
     Vec3 pos;           // 0x68
-    char pad74[0xB4 - 0x74];
+    Vec3 rot;           // 0x74
+    Vec3 vel;           // 0x80
+    Vec3 spin;          // 0x8C
+    char pad98[0xB4 - 0x98];
     Vec3 target;        // 0xB4
     char padC0[0xCC - 0xC0];
     int id;             // 0xCC
@@ -2731,7 +2738,6 @@ extern "C" bool fn_802A3F80(const void* behp, void* hostp) {
     SweepContext ctx;
     int box[6];
     SweepHit hit;
-    IVec3 at[2];        // left unset: retail passes it to fn_8016F120 as it is (size from the frame)
 
     ctx.hit = &hit;
     ctx.id = host->id;
@@ -2758,7 +2764,7 @@ extern "C" bool fn_802A3F80(const void* behp, void* hostp) {
         if (ctx.hit->actor != 0) {
             ActorPlayAnim(ctx.hit->actor->id, 0x9E62C8BD, host->id);
         }
-        fn_8016F120(beh->sound, at);
+        fn_8016F120(beh->sound, &hit.point);
         fn_80122108(beh->f34, beh->f38, power, 0.0f, 0.75f, 0.4f, 0, host->id, &host->pos, beh->i1C, 500.0f,
                     host->id);
         return 0;
@@ -2766,6 +2772,115 @@ extern "C" bool fn_802A3F80(const void* behp, void* hostp) {
     return 1;
 }
 
+extern "C" int fn_800B42E0(float* pos, int actor, int priority, u32 flags, float value);
+extern "C" void fn_8016D440(Vec3* out, Vec3* in);
+void fn_80184A70(Vec3* dir, Vec3* normal, Vec3* out);
+
+// Number of components of v that are not zero.
+static inline int VecNonZero(const Vec3* v) {
+    return (__fabsf(v->x) > 1.1920929e-7f) + (__fabsf(v->y) > 1.1920929e-7f) + (__fabsf(v->z) > 1.1920929e-7f);
+}
+
+// Approximate normalize (the form used by u_801CC6D0 and others).
+static inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    double x, y, z, len;
+    float inv;
+
+    if (VecNonZero(src) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        return 0.0f;
+    }
+    x = (double)src->x;
+    y = (double)src->y;
+    z = (double)src->z;
+    {
+        double xx = x * x;
+        double yy = y * y;
+        double zz = z * z;
+
+        len = xx + yy + zz;
+    }
+    inv = __frsqrte((float)len);
+    dst->x = (float)(x * inv);
+    dst->y = (float)(y * inv);
+    dst->z = (float)(z * inv);
+    return __fres(inv);
+}
+
+static inline int VecDiffers(const Vec3* a, const Vec3* b) {
+    return (__fabsf(a->x - b->x) > 1.1920929e-7f) + (__fabsf(a->y - b->y) > 1.1920929e-7f) +
+           (__fabsf(a->z - b->z) > 1.1920929e-7f);
+}
+
+// Stops the projectile where it is, turned to the surface.
+static inline void ShotStop(ShotHost* host, Vec3* normal) {
+    host->vel.x = 0.0f;
+    host->vel.y = 0.0f;
+    host->vel.z = 0.0f;
+    host->spin.x = 0.0f;
+    host->spin.y = 0.0f;
+    host->spin.z = 0.0f;
+    fn_8016D440(&host->rot, normal);
+}
+
+// Flight step of a bouncing projectile: on a hit it settles on a floor-like surface or is reflected.
+extern "C" bool fn_802A42C4(const void* behp, void* hostp) {
+    ShotBeh* beh = (ShotBeh*)behp;
+    ShotHost* host = (ShotHost*)hostp;
+    SweepContext ctx;
+    int box[6];
+    SweepHit hit;
+    Vec3 light;
+
+    ctx.hit = &hit;
+    ctx.id = host->id;
+    box[0] = host->target.x;
+    box[1] = host->target.y;
+    box[2] = host->target.z;
+    box[3] = host->pos.x;
+    box[4] = host->pos.y;
+    box[5] = host->pos.z;
+    light.x = host->pos.x;
+    light.y = host->pos.y;
+    light.z = host->pos.z;
+    light.z += 200.0f;
+    fn_800B42E0(&light.x, host->handle, 2, 0x140, 101.0f);
+    if (fn_8001F928(host, box, 0x12002000, fn_80183DD0, &ctx) != 0) {
+        if (beh->hooks != 0 && beh->hooks->blocked != 0) {
+            return beh->hooks->blocked(beh, host, &hit) == 0;
+        }
+        host->pos.x = host->target.x;
+        host->pos.y = host->target.y;
+        host->pos.z = host->target.z;
+        host->cell.x = host->target.x;
+        host->cell.y = host->target.y;
+        host->cell.z = host->target.z;
+
+        Vec3 normal;
+        normal.x = hit.normal.x;
+        normal.y = hit.normal.y;
+        normal.z = hit.normal.z;
+        Vec3 up = { 0.0f, 0.0f, 1.0f };
+        VecNormalize(&normal, &normal);
+        if (normal.x * up.x + normal.y * up.y + normal.z * up.z > 0.866f) {
+            ShotStop(host, &normal);
+        } else {
+            float speed = fn_800E1020(&host->vel);
+            Vec3 dir;
+            VecNormalize(&dir, &host->vel);
+            fn_80184A70(&host->vel, &normal, &host->vel);
+            if (VecDiffers(&dir, &host->vel) == 0) {
+                ShotStop(host, &normal);
+            } else {
+                fn_800E1098(&host->vel, &host->vel, 0.1f * speed);
+            }
+        }
+        return 1;
+    }
+    return 1;
+}
 extern "C" int rand(void);
 extern float lbl_804DA8B8;
 extern float lbl_804DA8BC;
