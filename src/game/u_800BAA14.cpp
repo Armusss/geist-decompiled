@@ -221,7 +221,7 @@ extern "C" float fn_800A1394(float deg);
 extern "C" float fn_800A1418(float deg);
 extern "C" float fn_800E1020(Vec3* v);                          // 0x800E1020: length
 extern "C" void fn_800E1098(Vec3* out, Vec3* in, float length); // 0x800E1098: set length
-#define fabs(x) __fabs(x)
+#define fabsf(x) __fabsf(x)
 int MemFlagIsSet(void* flags, int bit);
 void ConditionSetBit(void* flags, int bit, int value);
 int NeoAgentIsCurrent(int value); // callers pass the actor pointer
@@ -571,6 +571,17 @@ extern "C" void fn_800BC5E4(Actor* actor, Actor* target) {
     }
 }
 
+// Non-zero when two positions differ (retail does the three subtractions first, then the three tests).
+static inline int VecDiffers(Vec3* a, Vec3* b) {
+    float dx = a->x - b->x;
+    float dy = a->y - b->y;
+    float dz = a->z - b->z;
+    dx = fabsf(dx);
+    dy = fabsf(dy);
+    dz = fabsf(dz);
+    return (dx > 1.1920929e-7f) + (dy > 1.1920929e-7f) + (dz > 1.1920929e-7f);
+}
+
 // Head for a position along the route table (see fn_800BC5E4). Once an exit point is known, only the way to it is
 // planned again.
 extern "C" void fn_800BCE68(Actor* actor, Vec3* target) {
@@ -585,10 +596,7 @@ extern "C" void fn_800BCE68(Actor* actor, Vec3* target) {
     }
     if (gRoutes != 0 &&
         (actor->goal.kind != 1 ||
-         (fabs(actor->goal.at.v.x - target->x) > 1.1920929e-7f) +
-                 (fabs(actor->goal.at.v.y - target->y) > 1.1920929e-7f) +
-                 (fabs(actor->goal.at.v.z - target->z) > 1.1920929e-7f) !=
-             0 ||
+         VecDiffers(&actor->goal.at.v, target) ||
          actor->navRoute == -1 || actor->unk598 == -2)) {
         fn_800BBCA8(actor);
         if (NeoAgentIsCurrent((int)actor) == 0) {
@@ -1173,3 +1181,378 @@ extern "C" void fn_800BDA0C(void* owner, int (*test)(int, int, void*), void* arg
     }
 }
 
+// WaypointPos: where a waypoint is now; an actor waypoint without an actor, and any other kind, is the walker itself.
+// Retail repeats this block (all three arms) six times in fn_800C045C and three times in fn_800C1AD8.
+static inline void WaypointPos(Vec3* out, Actor* actor, Waypoint* wp) {
+    if (wp->kind == 2) {
+        Actor* target = wp->at.target;
+        if (target == 0) {
+            out->x = actor->pos.x;
+            out->y = actor->pos.y;
+            out->z = actor->pos.z;
+        } else {
+            out->x = target->pos.x;
+            out->y = target->pos.y;
+            out->z = target->pos.z;
+        }
+    } else if (wp->kind == 1) {
+        out->x = wp->at.v.x;
+        out->y = wp->at.v.y;
+        out->z = wp->at.v.z;
+    } else {
+        out->x = actor->pos.x;
+        out->y = actor->pos.y;
+        out->z = actor->pos.z;
+    }
+}
+
+// The path list helpers below are repeated blocks of fn_800C045C (free three times, insert and duplicate test twice);
+// the dead branch retail keeps after their early exits is an inlined return.
+static inline void PathNodeFree(PathNode* node) {
+    BitClear(gPathNodeBits, node - lbl_804D4854);
+}
+
+static inline void PathUnlink(Path* path) {
+    Path* p = lbl_804D4858;
+    if (path == p) {
+        lbl_804D4858 = p->next;
+        return;
+    }
+    while (p != 0 && p->next != path) {
+        p = p->next;
+    }
+    if (p != 0) {
+        p->next = path->next;
+    }
+}
+
+static inline void PathFree(Path* path) {
+    PathNode* node;
+    Path* p;
+    for (node = path->head; node != 0; node = node->next) {
+        PathNodeFree(node);
+    }
+    p = lbl_804D4858;
+    if (p == path) {
+        lbl_804D4858 = path->next;
+        BitClear(gPathBits, path - gPaths);
+        return;
+    }
+    while (p != 0 && p->next != path) {
+        p = p->next;
+    }
+    if (p != 0) {
+        p->next = path->next;
+    }
+    BitClear(gPathBits, path - gPaths);
+}
+
+// Keep the list sorted by length.
+static inline void PathInsert(Path* path) {
+    Path* p = lbl_804D4858;
+    if (p == 0) {
+        lbl_804D4858 = path;
+        return;
+    }
+    if (path->length < p->length) {
+        path->next = p;
+        lbl_804D4858 = path;
+        return;
+    }
+    while (p->next != 0 && p->next->length < path->length) {
+        p = p->next;
+    }
+    path->next = p->next;
+    p->next = path;
+}
+
+// 1 when the path already goes round the same edge the same way at another node.
+static inline int PathHasEdge(Path* path, PathNode* node) {
+    PathNode* n;
+    for (n = path->head; n != 0; n = n->next) {
+        if (n->wp.leg == node->wp.leg && n->wp.edge == node->wp.edge && n->wp.dir == node->wp.dir && node != n) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Plan the actor's waypoints from one position to another inside its route: start with the straight line and, where
+// it hits an edge of the route's outlines, try both ways round (shortest path first), then drop the points that are
+// not needed. `to` is moved off the walls first.
+extern "C" void fn_800C045C(Actor* actor, Vec3* from, Vec3* to) {
+    Vec3 a;
+    Vec3 b;
+    Vec3 push;
+    float t;
+    int leg;
+    int edge;
+    Path* copy;
+    RouteInfo* route;
+    Path* path;
+    PathNode* node;
+    int i;
+
+    ScratchAReset();
+    lbl_804D4854 = (PathNode*)ScratchAAlloc(0x40000);
+    route = gRouteList[actor->navCurRoute];
+    b.x = to->x;
+    b.y = to->y;
+    b.z = to->z;
+    b.x += 1.0f;
+    i = 0;
+    while ((fn_800C30FC(route, 0, 0, to, &b, &t, &leg, &edge, actor->radius) != 0 ||
+            fn_800C30FC(route, 0, 0, &b, to, &t, &leg, &edge, actor->radius) != 0) &&
+           i < 3) {
+        Vec3* n = &route->legs[leg].normals[edge];
+        Vec3* v0;
+        Vec3* v1;
+        float x0, y0, z0;
+        float dx, dy, dz;
+        float x, y, z;
+        float s;
+        push.x = n->x;
+        push.y = n->y;
+        push.z = n->z;
+        v0 = &route->verts[route->legs[leg].verts[edge]];
+        v1 = &route->verts[route->legs[leg].verts[(edge + 1 + route->legs[leg].count) % route->legs[leg].count]];
+        x0 = v0->x;
+        y0 = v0->y;
+        z0 = v0->z;
+        dx = v1->x;
+        dy = v1->y;
+        dz = v1->z;
+        dx -= x0;
+        dy -= y0;
+        dz -= z0;
+        s = (dx * (to->x - x0) + dy * (to->y - y0) + dz * (to->z - z0)) / (dx * dx + dy * dy + dz * dz);
+        dx *= s;
+        dy *= s;
+        dz *= s;
+        fn_800E1098(&push, &push, 1.5f * actor->radius);
+        x = dx + x0;
+        y = dy + y0;
+        z = dz + z0;
+        to->x = x + push.x;
+        to->y = y + push.y;
+        to->z = z + push.z;
+        b.x = to->x;
+        b.y = to->y;
+        b.z = to->z;
+        b.x += 1.0f;
+        i++;
+    }
+    if (i == 3) {
+        actor->navRoute = -1;
+        actor->unk598 = -1;
+        return;
+    }
+
+    fn_800C2514(from, to);
+    while ((path = lbl_804D4858) != 0 && path->done != 1) {
+        int leftOk;
+        int rightOk;
+        Path* cur;
+        PathNode* at;
+        PathNode* left;
+        PathNode* right;
+        int bit;
+        if (path->frontTries == 2 && path->backTries == 2) {
+            PathFree(path);
+            continue;
+        }
+        if (path->dir > 0 && path->frontTries == 2) {
+            path->dir *= -1;
+        } else if (path->dir < 0 && path->backTries == 2) {
+            path->dir *= -1;
+        }
+        if (lbl_804D4858->dir > 0) {
+            WaypointPos(&a, actor, &lbl_804D4858->front->wp);
+            WaypointPos(&b, actor, &lbl_804D4858->front->next->wp);
+            node = lbl_804D4858->front;
+        } else {
+            WaypointPos(&a, actor, &lbl_804D4858->back->wp);
+            WaypointPos(&b, actor, &lbl_804D4858->back->prev->wp);
+            node = lbl_804D4858->back;
+        }
+        if (fn_800BA7FC(0x27)) {
+            PathNode* n;
+            DebugPrintf("Active Search: %d\n", lbl_804D4858 - gPaths);
+            for (n = lbl_804D4858->head; n != 0; n = n->next) {
+                DebugPrintf("Nav Info: %d %d %d\n", n->wp.leg, n->wp.edge, n->wp.dir);
+                DebugPrintf("Nav Point: %.5f %.5f %.5f\n", n->wp.at.v.x, n->wp.at.v.y, n->wp.at.v.z);
+            }
+            DebugPrintf("-----------------------------\n");
+        }
+        if (fn_800C30FC(route, 0, 0, &a, &b, &t, &leg, &edge, actor->radius) != 0) {
+            if (leg == node->wp.leg && (edge == node->wp.edge || edge == node->wp.edge0)) {
+                // The same edge again: go on to the next one, and give up on this end after two.
+                if (lbl_804D4858->dir > 0) {
+                    if (lbl_804D4858->frontTries == 2) {
+                        lbl_804D4858->dir *= -1;
+                        continue;
+                    } else if (lbl_804D4858->frontTries == 1) {
+                        edge = (edge + node->wp.dir + route->legs[leg].count) % route->legs[leg].count;
+                        lbl_804D4858->frontTries++;
+                    } else {
+                        lbl_804D4858->frontTries = 1;
+                        lbl_804D4858->dir *= -1;
+                        continue;
+                    }
+                } else {
+                    if (lbl_804D4858->backTries == 2) {
+                        lbl_804D4858->dir *= -1;
+                        continue;
+                    } else if (lbl_804D4858->backTries == 1) {
+                        edge = (edge + node->wp.dir + route->legs[leg].count) % route->legs[leg].count;
+                        lbl_804D4858->backTries++;
+                    } else {
+                        lbl_804D4858->backTries = 1;
+                        lbl_804D4858->dir *= -1;
+                        continue;
+                    }
+                }
+            } else if (lbl_804D4858->dir > 0) {
+                lbl_804D4858->frontTries = 0;
+            } else {
+                lbl_804D4858->backTries = 0;
+            }
+
+            // Split: this path takes the edge one way round, a copy of it the other way.
+            copy = 0;
+            leftOk = 1;
+            rightOk = 1;
+            cur = lbl_804D4858;
+            if (fn_800C2254(&copy, lbl_804D4858) == 0) {
+                actor->navRoute = -1;
+                actor->unk598 = -1;
+                return;
+            }
+            bit = BitsetFirstClear(gPathNodeBits, kMaxPathNodes / 32 + 1, kMaxPathNodes);
+            if (bit == -1) {
+                actor->navRoute = -1;
+                actor->unk598 = -1;
+                return;
+            }
+            gPathNodeBits[bit / 32] |= 1 << (bit & 31);
+            left = &lbl_804D4854[bit];
+            bit = BitsetFirstClear(gPathNodeBits, kMaxPathNodes / 32 + 1, kMaxPathNodes);
+            if (bit == -1) {
+                actor->navRoute = -1;
+                actor->unk598 = -1;
+                return;
+            }
+            gPathNodeBits[bit / 32] |= 1 << (bit & 31);
+            right = &lbl_804D4854[bit];
+            left->blocked = 0;
+            left->wp.leg = leg;
+            left->wp.edge = edge;
+            left->wp.edge0 = edge;
+            left->wp.dir = -1;
+            right->blocked = 0;
+            right->wp.leg = leg;
+            right->wp.edge = edge;
+            right->wp.edge0 = edge;
+            right->wp.dir = 1;
+            if (fn_800C2000(actor, route, left, &a) == 0) {
+                leftOk = 0;
+            }
+            if (fn_800C2000(actor, route, right, &a) == 0) {
+                rightOk = 0;
+            }
+            if (lbl_804D4858->dir > 0) {
+                at = copy->front;
+            } else {
+                at = copy->back;
+            }
+            if (leftOk) {
+                fn_800C1AD8(actor, cur, left, node, lbl_804D4858->dir);
+            } else {
+                PathNodeFree(left);
+            }
+            if (rightOk) {
+                fn_800C1AD8(actor, copy, right, at, lbl_804D4858->dir);
+            } else {
+                PathNodeFree(right);
+            }
+            if (PathHasEdge(cur, left)) {
+                leftOk = 0;
+            }
+            if (PathHasEdge(copy, right)) {
+                rightOk = 0;
+            }
+            PathUnlink(cur);
+            if (leftOk) {
+                cur->count++;
+                PathInsert(cur);
+            } else {
+                PathFree(cur);
+            }
+            if (rightOk) {
+                copy->count++;
+                PathInsert(copy);
+            } else {
+                PathFree(copy);
+            }
+        } else if (lbl_804D4858->dir > 0) {
+            // Free way: move on to the next node of this end that is not checked yet, done when the ends meet.
+            node->blocked |= 1;
+            for (; node != 0; node = node->next) {
+                if (node == lbl_804D4858->back) {
+                    lbl_804D4858->done = 1;
+                    break;
+                }
+                if ((node->blocked & 1) == 0) {
+                    lbl_804D4858->front = node;
+                    break;
+                }
+            }
+        } else {
+            node->blocked |= 2;
+            for (; node->prev != 0; node = node->prev) {
+                if (node == lbl_804D4858->front) {
+                    lbl_804D4858->done = 1;
+                    break;
+                }
+                if ((node->blocked & 2) == 0) {
+                    lbl_804D4858->back = node;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (path != 0) {
+        PathNode* n;
+        // Drop every point whose neighbours can see each other.
+        n = path->head;
+        while (n->next->next != 0) {
+            WaypointPos(&a, actor, &n->wp);
+            WaypointPos(&b, actor, &n->next->next->wp);
+            if (fn_800C30FC(route, 0, 0, &a, &b, &t, &leg, &edge, actor->radius) == 0) {
+                lbl_804D4858->count--;
+                PathNodeFree(n->next);
+                n->next->next->prev = n;
+                n->next = n->next->next;
+                n = lbl_804D4858->head;
+            } else {
+                n = n->next;
+            }
+        }
+        // The waypoints are stored last one first; wp[0] is the target itself.
+        n = lbl_804D4858->head->next;
+        while (n->next != 0) {
+            n = n->next;
+        }
+        actor->navRoute = lbl_804D4858->count - 2;
+        n = n->prev;
+        for (i = 1; n->prev != 0; i++) {
+            actor->wp[i] = n->wp;
+            n = n->prev;
+        }
+        actor->unk598 = -3;
+    } else {
+        actor->navRoute = -1;
+        actor->unk598 = -1;
+    }
+}
