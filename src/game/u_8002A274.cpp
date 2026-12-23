@@ -512,12 +512,27 @@ void fn_8016DBD4(CollBox* out, const CollBox* in);
 int fn_80034E30(int index, float* box, int mask);
 }
 
+// The box swept by a sphere from start by delta. The same block opens fn_8002AD50 and fn_8002B11C.
+inline void SweptSphereBox(CollBox* box, const Vec3* start, const Vec3* delta, float radius) {
+    CollBox end;
+    VecSet(&box->min, -radius, -radius, -radius);
+    VecSet(&box->max, radius, radius, radius);
+    VecAdd(&box->min, start);
+    VecAdd(&box->max, start);
+    end.min.x = box->min.x + delta->x;
+    end.min.y = box->min.y + delta->y;
+    end.min.z = box->min.z + delta->z;
+    end.max.x = box->max.x + delta->x;
+    end.max.y = box->max.y + delta->y;
+    end.max.z = box->max.z + delta->z;
+    fn_8016DBD4(box, &end);
+}
+
 // 0x8002AD50: sphere moving from start by delta against the collision mesh of a stream slot: gathers the triangles of
 // the swept box and stores every contact (up to max); returns their number.
 extern "C" int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, CollHit* out, int max, float radius) {
     Vec3 tri[3];
     CollBox box;
-    CollBox end;
     Vec3 point;
     Vec3 center;
     Vec3 normal;
@@ -537,17 +552,7 @@ extern "C" int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, CollHi
         return 0;
     if (!loaded)
         return 0;
-    VecSet(&box.min, -radius, -radius, -radius);
-    VecSet(&box.max, radius, radius, radius);
-    VecAdd(&box.min, start);
-    VecAdd(&box.max, start);
-    end.min.x = box.min.x + delta->x;
-    end.min.y = box.min.y + delta->y;
-    end.min.z = box.min.z + delta->z;
-    end.max.x = box.max.x + delta->x;
-    end.max.y = box.max.y + delta->y;
-    end.max.z = box.max.z + delta->z;
-    fn_8016DBD4(&box, &end);
+    SweptSphereBox(&box, start, delta, radius);
     n = fn_80034E30(index, &box.min.x, mask);
     hit = out;
     count = 0;
@@ -571,6 +576,113 @@ extern "C" int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, CollHi
             hit->unk24 = -1;
             hit++;
             count++;
+        }
+    }
+    return count;
+}
+
+extern "C" {
+void fn_8016DA30(CollBox* out, CollBox* in, PlaceF* place);
+int fn_80037230(int model, int bone);
+u16* fn_80037B6C(int model);
+int fn_80038230(int model, int bone);
+}
+int ModelBoneCount(int model);
+Vec3* ModelBonePositions(int model);
+void Vec3Copy(Vec3* out, const Vec3* in);
+
+// Do two axis boxes overlap (centre distance against the sum of the half sizes on each axis)?
+inline void BoxCenter(Vec3* out, const CollBox* b) {
+    VecSet(out, 0.5f * (b->max.x + b->min.x), 0.5f * (b->max.y + b->min.y), 0.5f * (b->max.z + b->min.z));
+}
+
+inline void BoxHalf(Vec3* out, const CollBox* b) {
+    VecSet(out, 0.5f * (b->max.x - b->min.x), 0.5f * (b->max.y - b->min.y), 0.5f * (b->max.z - b->min.z));
+}
+
+inline int BoxOverlap(const CollBox* a, const CollBox* b) {
+    Vec3 cb, ca, d, ha, hb;
+    BoxCenter(&cb, b);
+    BoxCenter(&ca, a);
+    VecDiff(&d, &cb, &ca);
+    BoxHalf(&ha, a);
+    BoxHalf(&hb, b);
+    if (__fabsf(d.x) <= ha.x + hb.x && __fabsf(d.y) <= ha.y + hb.y && __fabsf(d.z) <= ha.z + hb.z)
+        return 1;
+    return 0;
+}
+
+// Bounds of a box placed in the world.
+inline void BoxPlace(CollBox* out, CollBox* in, PlaceF* place) {
+    fn_8016DA30(out, in, place);
+    VecAdd(&out->min, &place->pos);
+    VecAdd(&out->max, &place->pos);
+}
+
+extern "C" int fn_8002B760(Vec3* start, Vec3* delta, Vec3* box, PlaceF* place, Vec3* outPoint, Vec3* outNormal,
+                           Vec3* outCenter, float radius);
+
+// 0x8002B11C: sphere moving from start by delta against the bone boxes of a model (flag 0x20000000: against the one
+// box given), places[] holding the placement of each bone. Returns the number of contacts stored (up to max).
+extern "C" int fn_8002B11C(int model, CollBox* box, PlaceF* places, Vec3* start, Vec3* delta, int flags, CollHit* out,
+                           int max, float radius) {
+    CollBox bones[254];
+    CollBox swept;
+    CollBox whole;
+    CollBox placed;
+    Vec3 point;
+    Vec3 normal;
+    Vec3 center;
+    int count;
+    int i;
+    int num;
+    Vec3* src;
+    u16* list;
+    CollHit* hit;
+
+    if (model == 0 || box == 0 || places == 0 || start == 0 || delta == 0 || out == 0)
+        return 0;
+    SweptSphereBox(&swept, start, delta, radius);
+    count = 0;
+    if (box == 0)
+        return 0;
+    BoxPlace(&whole, box, places);
+    if (!BoxOverlap(&swept, &whole))
+        return 0;
+    if (flags & 0x20000000) {
+        if (fn_8002B760(start, delta, &box->min, places, &point, &normal, &center, radius) && max > 0) {
+            count = 1;
+            VecCopy(&out->point, &point);
+            VecCopy(&out->center, &center);
+            VecCopy(&out->normal, &normal);
+            out->unk24 = 0;
+        }
+    } else {
+        num = ModelBoneCount(model);
+        src = ModelBonePositions(model);
+        list = fn_80037B6C(model);
+        for (i = 0; i < num; i++)
+            Vec3Copy(&bones[i].min, &src[i]);
+        if (list == 0)
+            return 0;
+        hit = out;
+        for (i = 0; i < num && count < max; i++) {
+            int f = fn_80037230(model, list[i]);
+            if ((!(f & 0x800) || (flags & 0x800) != 0) && (!(f & 0x2000) || (flags & 0x2000) == 0) &&
+                fn_80038230(model, list[i])) {
+                BoxPlace(&placed, &bones[i], &places[i]);
+                if (BoxOverlap(&swept, &placed) &&
+                    fn_8002B760(start, delta, &bones[i].min, &places[i], &point, &normal, &center, radius)) {
+                    if (count >= max)
+                        return count;
+                    count++;
+                    VecCopy(&hit->point, &point);
+                    VecCopy(&hit->center, &center);
+                    VecCopy(&hit->normal, &normal);
+                    hit->unk24 = i;
+                    hit++;
+                }
+            }
         }
     }
     return count;
@@ -1773,8 +1885,6 @@ extern "C" int fn_80032200() {
 // ---- Functions not drafted yet (declarations only; retail assembly is used for them) ----
 
 // ---- Functions not drafted yet ----
-// TODO (not drafted yet, 0x644 bytes at 0x8002B11C)
-extern "C" void fn_8002B11C();
 // TODO (not drafted yet, 0x178 bytes at 0x8002CBE4)
 // TODO (not drafted yet, 0x3C0 bytes at 0x8002CD5C)
 extern "C" void fn_8002CD5C();
