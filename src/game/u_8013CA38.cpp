@@ -50,17 +50,21 @@ inline u32 EffectTypeHash(EffectType* type) {
 }
 struct AsrRifleDef {
     u8 pad00[0x4];
-    int unk04;
-    int unk08;
-    u8 pad0C[0x58];
-    int unk64;
-    int unk68;
+    int unk04;       // 0x04
+    int unk08;       // 0x08
+    u8 pad0C[0x10];
+    int unk1C;       // 0x1C
+    u8 pad20[0x30];
+    float unk50;     // 0x50
+    u8 pad54[0x10];
+    int unk64;       // 0x64
+    int unk68;       // 0x68
 };
 
 struct AsrRifle {
     int unk00;
     float unk04;
-    u8 pad08[0x4];
+    float unk08;
     float unk0C;
     float unk10;
     AsrRifleDef* def;
@@ -69,7 +73,8 @@ struct AsrRifle {
     int unk20;
     float unk24;
     int unk28;
-    u8 pad2C[0x68];
+    u32 unk2C;         // 0x2C  owner handle
+    u8 pad30[0x64];
     int unk94;
 };
 
@@ -89,6 +94,11 @@ void fn_800B4C50(float* pos, int id, int a, int b, float f1, float f2);
 void fn_80186A88(int owner, void* desc, int arg, int a, int b, float f);
 void fn_800E0E9C(int* out, int* in, int scale);
 }
+struct Player;
+void PlayerAnimOffUpdate(Player* player, float amount);
+void ActorAim(int* out, struct Actor* actor, int flag);
+extern "C" void fn_8016EDD8(int handle, int* pos);
+int fn_800F7D28(int emitter, int id);
 void* PlayerGetGunVec(void* owner);
 void* FollowGetTargetObj(void* range);
 float fn_800CC2D0(struct AsrShooter* actor, int b, int c, int d);
@@ -409,6 +419,143 @@ extern "C" void fn_8013D4E8(EffectObj* obj) {
     if (g->unk28 != -1) {
         fn_8016EEF4(g->unk28);
     }
+}
+
+// Moves a playing sound to the gun's aim point.  The handle test is made again after the caller's
+// identical one (retail compares once and branches twice), so this was an inline.
+static inline void AsrSoundFollow(int sound, int owner) {
+    Msg400 q;
+    int pos[3];
+
+    if (sound != -1 && owner != -1) {
+        if (SendMsg(owner, 0x400, &q) != 0 && q.actor != 0) {
+            ActorAim(pos, (Actor*)q.actor, 1);
+            fn_800E0E9C(pos, pos, 0x3E8);
+            pos[0] += ((AsrTarget*)q.actor)->pos[0];
+            pos[1] += ((AsrTarget*)q.actor)->pos[1];
+            pos[2] += ((AsrTarget*)q.actor)->pos[2];
+            fn_8016EDD8(sound, pos);
+        }
+    }
+}
+
+// "ASR RIFLE" update callback: reload, sound position, recoil decay and the owner's animation offset.
+extern "C" void fn_8013D520(EffectObj* obj, float dt) {
+    AsrRifle* g = (AsrRifle*)obj->data;
+    AsrRifleDef* def = g->def;
+    int ammo = fn_800F7D28(g->emitter, g->unk20);
+
+    if (g->unk00 == 1) {
+        if (g->unk24 < 3.0f && ammo > 0) {
+            g->unk24 += dt / 1000.0f;
+            if (fn_800F7D28(g->emitter, g->unk20) < 1) {
+                Fn800F840C(g->emitter, g->unk20, 1);
+            }
+            g->unk04 = 0.0f;
+            g->unk1C = 0;
+        } else {
+            g->unk04 += dt;
+        }
+    }
+    if (g->unk94 != -1) {
+        AsrSoundFollow(g->unk94, g->unk2C);
+    }
+    if (g->unk08 > 0.0f) {
+        g->unk08 -= 0.001f * dt * def->unk1C;
+        g->unk08 = (g->unk08 > 0.0f) ? g->unk08 : 0.0f;
+    }
+    g->unk10 -= dt;
+    g->unk10 = (g->unk10 > 0.0f) ? g->unk10 : 0.0f;
+    if (g->unk0C > 0.0f && 0.0f == g->unk10) {
+        float amount = def->unk50 * dt;
+        if (amount <= 0.0f) {
+            g->unk0C = 0.0f;
+        }
+        if (g->unk0C > amount) {
+            if ((int)(g->unk2C >> 24) == 2) {
+                Msg400 q;
+                SendMsg(g->unk2C, 0x400, &q);
+                PlayerAnimOffUpdate((Player*)q.actor, -amount);
+            }
+            g->unk0C -= amount;
+        } else {
+            if ((int)(g->unk2C >> 24) == 2) {
+                Msg400 q;
+                SendMsg(g->unk2C, 0x400, &q);
+                PlayerAnimOffUpdate((Player*)q.actor, -g->unk0C);
+            }
+            g->unk0C = 0.0f;
+        }
+    }
+}
+
+// "ASR RIFLE" query callback: ammunition and reload state.
+extern "C" u32 fn_8013D7B8(EffectObj* obj, int msg) {
+    AsrRifle* g = (AsrRifle*)obj->data;
+    AsrRifleDef* def = g->def;
+
+    switch (msg) {
+    case 0x96224FCC:
+    case 0x0020EE36:
+        if (fn_800F7D28(g->emitter, g->unk20)) {
+            return 0x04A3E183;
+        }
+        if (fn_800F7D28(obj->emitter, def->unk04)) {
+            return 0xC0BECF7E;
+        }
+        return 0x11D2C025;
+    case 0x0D19E338:
+        if (g->unk00 == 1) {
+            return 0x04A3E183;
+        }
+        return 0x3DA260F7;
+    case 0xE6B71BCC:
+        if (def->unk08 == fn_800F7D28(g->emitter, g->unk20)) {
+            return 0x4848CA1E;
+        }
+        if (fn_800F7D28(obj->emitter, def->unk04)) {
+            return 0x04A3E183;
+        }
+        return 0x11D2C025;
+    case 0xF829DB93:
+    case 0x42E50A3D:
+        if (fn_800F7D28(g->emitter, def->unk64)) {
+            return 0x04A3E183;
+        }
+        if (fn_800F7D28(obj->emitter, def->unk64)) {
+            return 0xC0BECF7E;
+        }
+        return 0x11D2C025;
+    case 0x9791AF51:
+        if (g->unk00 == 2) {
+            return 0x04A3E183;
+        }
+        return 0x3DA260F7;
+    case 0x968CBE3D:
+        if (def->unk68 == fn_800F7D28(g->emitter, def->unk64)) {
+            return 0x4848CA1E;
+        }
+        if (fn_800F7D28(obj->emitter, def->unk64)) {
+            return 0x04A3E183;
+        }
+        return 0x11D2C025;
+    case 0x6FAB23FE: {
+        float t;
+
+        if (g->unk00 != 1 && g->unk00 != 2) {
+            return 0x3DA260F7;
+        }
+        t = g->unk24 / 3.0f;
+        if (t < 0.5f) {
+            return 0x7183F329;
+        }
+        if (t < 1.0f) {
+            return 0x7183F5A1;
+        }
+        return 0xBEF8884D;
+    }
+    }
+    return 0x3DA260F7;
 }
 
 // "ASR RIFLE" destroy callback.
