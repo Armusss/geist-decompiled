@@ -2665,7 +2665,107 @@ void EmptyRangeLoopB(void* begin, void* end) {
 }
 
 // TODO (not drafted yet, 0x84 bytes at 0x802A3EFC): not analysed
-// TODO (not drafted yet, 0x250 bytes at 0x802A3F80): not analysed
+// What the sweep of fn_8001F928 hit; the actor comes first.
+struct SweepActor {
+    char pad00[0x38];
+    int id;             // 0x38
+};
+
+struct SweepHit {
+    SweepActor* actor;  // 0x00
+    char pad04[0x2C];
+};
+
+struct SweepContext {
+    SweepHit* hit;      // 0x00
+    int id;             // 0x04: actor left out of the sweep
+};
+
+struct ShotBeh;
+struct ShotHooks {
+    char pad00[0xC];
+    int (*blocked)(ShotBeh* beh, struct ShotHost* host, SweepHit* hit);  // 0x0C
+};
+
+// Projectile behaviour description.
+struct ShotBeh {
+    char pad00[4];
+    int damage;         // 0x04
+    int altDamage;      // 0x08: used when fn_80049940 says so
+    char pad0C[0x1C - 0x0C];
+    int i1C;            // 0x1C
+    char pad20[0x2C - 0x20];
+    int sound;          // 0x2C
+    char pad30[4];
+    float f34;          // 0x34
+    float f38;          // 0x38
+    char pad3C[0x44 - 0x3C];
+    ShotHooks* hooks;   // 0x44
+};
+
+// The flying projectile.
+struct ShotHost {
+    char pad00[0x24];
+    IVec3 cell;         // 0x24
+    char pad30[0x68 - 0x30];
+    Vec3 pos;           // 0x68
+    char pad74[0xB4 - 0x74];
+    Vec3 target;        // 0xB4
+    char padC0[0xCC - 0xC0];
+    int id;             // 0xCC
+    char padD0[0xE8 - 0xD0];
+    float power;        // 0xE8
+};
+
+extern "C" int fn_8001F928(void* obj, int* box, u32 mask, void* callback, void* ctx);
+extern "C" int fn_80183DD0();
+extern "C" int fn_80049940();
+extern "C" void fn_8016F120(int sound, IVec3* pos);
+extern "C" void fn_80122108(float a, float b, float c, float d, float e, float f, int h, int id, Vec3* pos, int k,
+                            float g, int id2);
+
+// Moves a projectile to its target point: a hook or the impact effect when something is in the way.
+extern "C" bool fn_802A3F80(const void* behp, void* hostp) {
+    ShotBeh* beh = (ShotBeh*)behp;
+    ShotHost* host = (ShotHost*)hostp;
+    SweepContext ctx;
+    int box[6];
+    SweepHit hit;
+    IVec3 at[2];        // left unset: retail passes it to fn_8016F120 as it is (size from the frame)
+
+    ctx.hit = &hit;
+    ctx.id = host->id;
+    box[0] = host->target.x;
+    box[1] = host->target.y;
+    box[2] = host->target.z;
+    box[3] = host->pos.x;
+    box[4] = host->pos.y;
+    box[5] = host->pos.z;
+    if (fn_8001F928(host, box, 0x12002000, fn_80183DD0, &ctx) != 0) {
+        if (beh->hooks != 0 && beh->hooks->blocked != 0) {
+            return beh->hooks->blocked(beh, host, &hit) == 0;
+        }
+        host->pos = host->target;
+        host->cell.x = host->target.x;
+        host->cell.y = host->target.y;
+        host->cell.z = host->target.z;
+        float power;
+        if (fn_80049940() != 0) {
+            power = (float)beh->altDamage * host->power;
+        } else {
+            power = (float)beh->damage * host->power;
+        }
+        if (ctx.hit->actor != 0) {
+            ActorPlayAnim(ctx.hit->actor->id, 0x9E62C8BD, host->id);
+        }
+        fn_8016F120(beh->sound, at);
+        fn_80122108(beh->f34, beh->f38, power, 0.0f, 0.75f, 0.4f, 0, host->id, &host->pos, beh->i1C, 500.0f,
+                    host->id);
+        return 0;
+    }
+    return 1;
+}
+
 extern "C" int rand(void);
 extern float lbl_804DA8B8;
 extern float lbl_804DA8BC;
