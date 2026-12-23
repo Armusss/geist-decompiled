@@ -2912,7 +2912,7 @@ void EmitterSetMode(int mode)
 }
 
 // Feature query: this build leaves the feature disabled.
-int EmitterFeatureEnabled(void)
+int EmitterFeatureEnabled(int feature)
 {
     return 0;
 }

@@ -804,7 +804,7 @@ void MineSetStateByOwner(int owner, int value);
 extern "C" void fn_80050EB0(Actor* p);
 extern "C" void fn_80168B70(int a, int b, int c, int d, int e, int f);
 extern "C" int fn_800758E4(Actor* p, void* a, int b, float dt);
-void CameraActivate(u32 handle);
+void CameraActivate(u32 handle, int body);
 void VFree(void* p);
 void fn_800390F4(int model);
 void fn_80090D6C(int anim);
@@ -1048,7 +1048,7 @@ extern "C" void fn_800464A0(GhostSlot* ghost)
         ghost->mHost->mHandler(0x40D, &m);
         host->mFlags &= ~0x188;
         host->mUnk2794 = 0;
-        CameraActivate(p->mCamera);
+        CameraActivate(p->mCamera, host->mBody);
         break;
     }
     case 1: {
@@ -1185,7 +1185,7 @@ void GunDestroyEffectSlot(unsigned long id);
 void PlayerSetTurnPreset(Player* p, int mode);
 void ZoneDashInit(ZoneDash* dash);
 void ModelNodeSetup(int a, int b, int c, int d);
-void CameraDeactivate(u32 handle);
+void CameraDeactivate(u32 handle, int body);
 void* VAlloc(int size);
 void ModelLoadIds(short* ids, int count);
 int PlayerTeam(int handle);
@@ -1277,7 +1277,7 @@ extern "C" void fn_80047270(GhostSlot* ghost)
             SendInt(host->mId, 0x7FFCFD4F, 0xDAF75ADE);
             host->mUnk14F4++;
         }
-        CameraDeactivate(p->mCamera);
+        CameraDeactivate(p->mCamera, host->mBody);
         p->mModel58 = host->mModel58;
         break;
     case 0x13:
@@ -2148,7 +2148,7 @@ static inline void SavePadOptions(PadOptions* opt, Actor* p)
 void VFree(void* p);
 void MemFree(void* p, const char* file, int line);
 void ReleaseHandle8006DB7C(void* a);
-void FxEmitterNoOp(void);
+void FxEmitterNoOp(Actor* actor);
 void BeesDestroy(Actor* a);
 struct ExtraHolder;
 void ExtraTrailClear(ExtraHolder* holder);
@@ -2342,7 +2342,7 @@ extern "C" void fn_80049F70(void)
             fn_8016EEF4(lbl_804D43E0[i].mUnk26AC);
             lbl_804D43E0[i].mUnk26AC = -1;
         }
-        FxEmitterNoOp();
+        FxEmitterNoOp(&lbl_804D43E0[i]);
         fn_801E4608(&lbl_804D43E0[i]);
         BeesDestroy(&lbl_804D43E0[i]);
         ExtraTrailClear((ExtraHolder*)&lbl_804D43E0[i].mUnk27B0);
@@ -2765,7 +2765,7 @@ int MinigameGetScratch(void);
 void* FxFind(const char* name);
 void ZoneLoadAsset(void);
 void PlayerNoOp(void);
-void AimNoop(void);
+void AimNoop(Actor* player);
 void PlayerInitGhostFx(void);
 extern int lbl_804D43BC;
 extern int lbl_804D43C0;
@@ -2902,7 +2902,7 @@ extern "C" void fn_8004B378(void)
     lbl_804D43F4 = AssetFind(0xD9044CBB, 0xB87B120F);
     ZoneLoadAsset();
     PlayerNoOp();
-    AimNoop();
+    AimNoop(lbl_804D43E0);
     PlayerInitGhostFx();
     int mode = fn_802A1D04();
     if (mode != 0) {

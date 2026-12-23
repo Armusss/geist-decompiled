@@ -1886,7 +1886,7 @@ extern "C" void fn_801740EC(void) {
     lbl_804D4FC8 = 0;
     lbl_804D4FCC = 0;
     {
-        ReverbPreset* p = &lbl_803A7CEC[0][0];
+        ReverbPreset* p = lbl_803A7CEC[0];
 
         lbl_8046F8E8 = *p;
         lbl_8046F8FC.setroomsize(p->room);

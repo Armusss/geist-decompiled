@@ -734,7 +734,7 @@ int FxEmitterStateUpdate(FxActor* actor)
 }
 
 // Empty effect callback, stored in a state table as a no-op. (fn_8020CC14)
-void FxEmitterNoOp(void)
+void FxEmitterNoOp(Actor* actor)
 {
 }
 

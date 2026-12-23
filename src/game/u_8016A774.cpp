@@ -189,7 +189,7 @@ SltGroup sGroups[2];            // 0x8046E3E8
 SltSlot sSlots[2];              // 0x8046E400
 
 int SltMsgHandler(int actor, int msg, void* data);
-int SltUpdate(void);
+int SltUpdate(float dt);
 void SltGroupReset(void);
 void SltInit(void);
 void SltUnloadAll(void);
@@ -328,7 +328,7 @@ int SltMsgHandler(int actor, int msg, void* data) {
 }
 
 // 0x8016A9B8
-int SltUpdate(void) {
+int SltUpdate(float dt) {
     int i;
     int j;
     int result;

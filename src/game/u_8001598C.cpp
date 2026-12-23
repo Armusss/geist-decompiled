@@ -26,6 +26,6 @@ void HookNop1(void) {}
 
 int HookFalse0(void) { return 0; }
 
-int HookFalse1(void) { return 0; }
+int HookFalse1(float dt) { return 0; }
 
 void HookNop2(void) {}

@@ -184,7 +184,7 @@ int sAssetB = -1;      // 0x804D2FBC
 
 
 int SltMsgHandler(int actor, int msg, void* data);
-int SltUpdate(void);
+int SltUpdate(float dt);
 void SltGroupReset(void);
 void SltInit(void);
 void SltUnloadAll(void);
