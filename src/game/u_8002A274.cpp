@@ -361,6 +361,118 @@ extern "C" int fn_8002A274(Vec3* start, Vec3* end, Vec3* center, Vec3* axis, Vec
     return 0;
 }
 
+extern "C" {
+void fn_800A0094(Vec3* out, Vec3* in);
+void fn_800A0100(PlaceF* m);
+}
+
+inline void VecCopy(Vec3* out, const Vec3* in) {
+    out->x = in->x;
+    out->y = in->y;
+    out->z = in->z;
+}
+
+inline void VecAdd(Vec3* v, const Vec3* d) {
+    v->x += d->x;
+    v->y += d->y;
+    v->z += d->z;
+}
+
+// Four corners of a box face. The same copy precedes each of the six face tests of fn_8002B760 and fn_8002DB24.
+inline void QuadSet(Vec3* q, const Vec3* a, const Vec3* b, const Vec3* c, const Vec3* d) {
+    q[0] = *a;
+    q[1] = *b;
+    q[2] = *c;
+    q[3] = *d;
+}
+
+extern "C" int fn_8002C014(Vec3* start, Vec3* delta, Vec3* poly, int count, Vec3* outPoint, Vec3* outCenter,
+                           Vec3* outNormal, float* outT, float radius);
+
+// 0x8002B760: moving sphere against the six faces of a placed box; keeps the earliest contact.
+extern "C" int fn_8002B760(Vec3* start, Vec3* delta, Vec3* box, PlaceF* place, Vec3* outPoint, Vec3* outNormal,
+                           Vec3* outCenter, float radius) {
+    Vec3 corner[8];
+    Vec3 face[4];
+    Vec3 point;
+    Vec3 normal;
+    Vec3 center;
+    float t;
+    float best;
+
+    // the eight corners of the box {min, max}, turned and moved by its placement
+    VecSet(&corner[0], box[0].x, box[0].y, box[0].z);
+    VecSet(&corner[1], box[0].x, box[0].y, box[1].z);
+    VecSet(&corner[2], box[0].x, box[1].y, box[0].z);
+    VecSet(&corner[3], box[0].x, box[1].y, box[1].z);
+    VecSet(&corner[4], box[1].x, box[0].y, box[0].z);
+    VecSet(&corner[5], box[1].x, box[0].y, box[1].z);
+    VecSet(&corner[6], box[1].x, box[1].y, box[0].z);
+    VecSet(&corner[7], box[1].x, box[1].y, box[1].z);
+    fn_800A0100(place);
+    fn_800A0094(&corner[0], &corner[0]);
+    fn_800A0094(&corner[1], &corner[1]);
+    fn_800A0094(&corner[2], &corner[2]);
+    fn_800A0094(&corner[3], &corner[3]);
+    fn_800A0094(&corner[4], &corner[4]);
+    fn_800A0094(&corner[5], &corner[5]);
+    fn_800A0094(&corner[6], &corner[6]);
+    fn_800A0094(&corner[7], &corner[7]);
+    VecAdd(&corner[0], &place->pos);
+    VecAdd(&corner[1], &place->pos);
+    VecAdd(&corner[2], &place->pos);
+    VecAdd(&corner[3], &place->pos);
+    VecAdd(&corner[4], &place->pos);
+    VecAdd(&corner[5], &place->pos);
+    VecAdd(&corner[6], &place->pos);
+    VecAdd(&corner[7], &place->pos);
+    best = 1.1f;
+
+    QuadSet(face, &corner[1], &corner[0], &corner[4], &corner[5]);
+    if (fn_8002C014(start, delta, face, 4, &point, &center, &normal, &t, radius) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[6], &corner[2], &corner[3], &corner[7]);
+    if (fn_8002C014(start, delta, face, 4, &point, &center, &normal, &t, radius) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[2], &corner[0], &corner[1], &corner[3]);
+    if (fn_8002C014(start, delta, face, 4, &point, &center, &normal, &t, radius) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[4], &corner[6], &corner[7], &corner[5]);
+    if (fn_8002C014(start, delta, face, 4, &point, &center, &normal, &t, radius) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[1], &corner[5], &corner[7], &corner[3]);
+    if (fn_8002C014(start, delta, face, 4, &point, &center, &normal, &t, radius) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[2], &corner[6], &corner[4], &corner[0]);
+    if (fn_8002C014(start, delta, face, 4, &point, &center, &normal, &t, radius) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    return best <= 1.0f;
+}
+
 // A plane: unit normal and offset (0x10 bytes).
 struct Plane {
     Vec3 n;
@@ -518,6 +630,94 @@ extern "C" int fn_8002C014(Vec3* start, Vec3* delta, Vec3* poly, int count, Vec3
         return 1;
     }
     return 0;
+}
+
+extern "C" int fn_8002E438(Vec3* start, Vec3* delta, Vec3* worldDelta, PlaceF* world, PlaceF* toUnit, Vec3* poly,
+                           int count, Vec3* outPoint, Vec3* outCenter, Vec3* outNormal, float* outT);
+
+// 0x8002DB24: moving ellipsoid against the six faces of a placed box. start and delta are in the space where the
+// ellipsoid is the unit sphere (toUnit leads there, world back); keeps the earliest contact.
+extern "C" int fn_8002DB24(Vec3* start, PlaceF* world, PlaceF* toUnit, Vec3* delta, Vec3* worldDelta, Vec3* box,
+                           PlaceF* place, Vec3* outPoint, Vec3* outNormal, Vec3* outCenter) {
+    Vec3 corner[8];
+    Vec3 face[4];
+    Vec3 point;
+    Vec3 normal;
+    Vec3 center;
+    float t;
+    float best;
+
+    // the eight corners of the box {min, max}, turned and moved by its placement
+    VecSet(&corner[0], box[0].x, box[0].y, box[0].z);
+    VecSet(&corner[1], box[0].x, box[0].y, box[1].z);
+    VecSet(&corner[2], box[0].x, box[1].y, box[0].z);
+    VecSet(&corner[3], box[0].x, box[1].y, box[1].z);
+    VecSet(&corner[4], box[1].x, box[0].y, box[0].z);
+    VecSet(&corner[5], box[1].x, box[0].y, box[1].z);
+    VecSet(&corner[6], box[1].x, box[1].y, box[0].z);
+    VecSet(&corner[7], box[1].x, box[1].y, box[1].z);
+    fn_800A0100(place);
+    fn_800A0094(&corner[0], &corner[0]);
+    fn_800A0094(&corner[1], &corner[1]);
+    fn_800A0094(&corner[2], &corner[2]);
+    fn_800A0094(&corner[3], &corner[3]);
+    fn_800A0094(&corner[4], &corner[4]);
+    fn_800A0094(&corner[5], &corner[5]);
+    fn_800A0094(&corner[6], &corner[6]);
+    fn_800A0094(&corner[7], &corner[7]);
+    VecAdd(&corner[0], &place->pos);
+    VecAdd(&corner[1], &place->pos);
+    VecAdd(&corner[2], &place->pos);
+    VecAdd(&corner[3], &place->pos);
+    VecAdd(&corner[4], &place->pos);
+    VecAdd(&corner[5], &place->pos);
+    VecAdd(&corner[6], &place->pos);
+    VecAdd(&corner[7], &place->pos);
+    best = 1.1f;
+
+    QuadSet(face, &corner[1], &corner[0], &corner[4], &corner[5]);
+    if (fn_8002E438(start, delta, worldDelta, world, toUnit, face, 4, &point, &center, &normal, &t) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[6], &corner[2], &corner[3], &corner[7]);
+    if (fn_8002E438(start, delta, worldDelta, world, toUnit, face, 4, &point, &center, &normal, &t) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[2], &corner[0], &corner[1], &corner[3]);
+    if (fn_8002E438(start, delta, worldDelta, world, toUnit, face, 4, &point, &center, &normal, &t) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[4], &corner[6], &corner[7], &corner[5]);
+    if (fn_8002E438(start, delta, worldDelta, world, toUnit, face, 4, &point, &center, &normal, &t) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[1], &corner[5], &corner[7], &corner[3]);
+    if (fn_8002E438(start, delta, worldDelta, world, toUnit, face, 4, &point, &center, &normal, &t) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    QuadSet(face, &corner[2], &corner[6], &corner[4], &corner[0]);
+    if (fn_8002E438(start, delta, worldDelta, world, toUnit, face, 4, &point, &center, &normal, &t) && t < best) {
+        best = t;
+        VecCopy(outPoint, &point);
+        VecCopy(outNormal, &normal);
+        VecCopy(outCenter, &center);
+    }
+    return best <= 1.0f;
 }
 
 // 0x8002FA34
@@ -806,18 +1006,12 @@ extern "C" void fn_8002AAC4();
 extern "C" void fn_8002AD50();
 // TODO (not drafted yet, 0x644 bytes at 0x8002B11C)
 extern "C" void fn_8002B11C();
-// TODO (not drafted yet, 0x8B4 bytes at 0x8002B760)
-extern "C" void fn_8002B760();
 // TODO (not drafted yet, 0x3C0 bytes at 0x8002CD5C)
 extern "C" void fn_8002CD5C();
 // TODO (not drafted yet, 0x3C4 bytes at 0x8002D11C)
 extern "C" void fn_8002D11C();
 // TODO (not drafted yet, 0x644 bytes at 0x8002D4E0)
 extern "C" void fn_8002D4E0();
-// TODO (not drafted yet, 0x914 bytes at 0x8002DB24)
-extern "C" void fn_8002DB24();
-// TODO (not drafted yet, 0xCD0 bytes at 0x8002E438)
-extern "C" void fn_8002E438();
 // TODO (not drafted yet, 0x2F0 bytes at 0x8002F108)
 extern "C" void fn_8002F108();
 // TODO (not drafted yet, 0x1450 bytes at 0x8002FE64)
