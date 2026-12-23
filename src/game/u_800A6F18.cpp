@@ -2145,7 +2145,7 @@ struct OwnerInfo {
     char pad20[0x1C];            // 0x20
     OwnerPartModel parts[11];    // 0x3C
     char padC0[0x64];            // 0xC0
-    unsigned long extraModel;    // 0x124
+    int extraModel;              // 0x124
 };
 
 struct ExtraHolder;
@@ -2317,15 +2317,19 @@ extern "C" int fn_800AEB68(Actor* owner, OwnerHitMsg* msg) {
         return 1;
     }
 
+    int place;
     unsigned char* bones = (unsigned char*)ModelAnimate(owner->model, 0, 0);
-    int place = fn_8003A1F0(owner->model, (char*)owner->nodeF0, (int)bones);
+
+    place = fn_8003A1F0(owner->model, (char*)owner->nodeF0, (int)bones);
+    Vec3 bonePos;
     Vec3 start;
     Vec3 end;
-    Vec3 bonePos;
+    Vec3 hitPos;
+    Vec3 hitNrm;
     Vec3 pos;
     Vec3 nrm;
-    float t;
     unsigned int unk;
+    float t;
 
     start.x = msg->segment[0];
     start.y = msg->segment[1];
@@ -2349,9 +2353,6 @@ extern "C" int fn_800AEB68(Actor* owner, OwnerHitMsg* msg) {
             return 1;
         }
     }
-
-    Vec3 hitPos;
-    Vec3 hitNrm;
 
     if (ModelBoneHitNearest((int)&start, (int)&end, owner->model, place, &msg->bone, &hitPos, &hitNrm, &unk) != 0) {
         msg->pos.x = hitPos.x;
