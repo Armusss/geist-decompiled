@@ -1860,8 +1860,108 @@ void ModelDrawKonst(void* m) {
     fn_80042BB4(m);
 }
 
-// TODO (not drafted yet, 0x364 bytes at 0x80042BB4)
-// TODO (not drafted yet, 0x290 bytes at 0x80042F18)
+// Draws every primitive of one mesh (retail expands this twice in fn_80042BB4).
+static inline void ModelMeshDraw(ModelMesh* mesh) {
+    int i;
+
+    if (mesh->bone >= 0) {
+        GXLoadPosMtxIndx((u16)mesh->bone, 0);
+        GXLoadNrmMtxIndx3x3((u16)mesh->bone, 0);
+    }
+    for (i = 0; i < mesh->nPrims; i++) {
+        ModelPrim* prim = &mesh->prims[i];
+
+        if (mesh->bone < 0) {
+            ModelLoadPrimMtx(prim);
+        }
+        ModelPrimDraw(prim);
+    }
+}
+
+// Draws a queued model instance: its one mesh, or every mesh whose node is shown.
+extern "C" void fn_80042BB4(void* m) {
+    ModelInstance* inst = (ModelInstance*)m;
+    int idx = inst->model & 0xFFFF;
+    ModelEntry* e = &lbl_804D4340[idx];
+    ModelMesh* meshes;
+
+    if (e->hasData != 0) {
+        meshes = (ModelMesh*)e->data;
+    } else {
+        meshes = 0;
+    }
+
+    if (meshes == 0) {
+        return;
+    }
+    if (inst->slot >= 0) {
+        if (inst->slot < ((ModelEntryMesh*)e)->meshCount) {
+            ModelMeshDraw(&meshes[inst->slot]);
+        }
+    } else {
+        u16* nodes = fn_80037BAC(idx);
+        int i;
+
+        for (i = 0; i < ((ModelEntryMesh*)e)->meshCount; i++) {
+            if (fn_800388A4(inst->model, *nodes) != 0) {
+                ModelMeshDraw(meshes);
+            }
+            meshes++;
+            nodes++;
+        }
+    }
+}
+
+// Deferred pass callback: draws one saved primitive with its material and matrices.
+extern "C" void fn_80042F18(void* p) {
+    ModelDeferred* d = (ModelDeferred*)p;
+    ModelMesh* mesh;
+    ModelPrim* prim;
+    int kind;
+
+    GfxSetVtxDesc(7);
+    mesh = d->mesh;
+    prim = d->prim;
+    if (mesh == 0 || prim == 0) {
+        return;
+    }
+    GXSetArray(GX_POS_MTX_ARRAY, d->mtx, 0x30);
+    GXSetArray(GX_TEX_MTX_ARRAY, d->mtx, 0x30);
+    GXSetArray(GX_NRM_MTX_ARRAY, d->nrm, 0x24);
+    FxUpdateProximityFade(&d->pos.x);
+    GfxSetMaterial(&d->material);
+    FxSetScrollType((unsigned int)d->lights);
+    if (0.0f == d->fog) {
+        GfxSetFogB(0);
+    } else {
+        TevSetKColor1Grey(d->fog * lbl_804D26CC);
+    }
+    GXColor color = *(GXColor*)&d->material.data[6];
+    TevSetKColor2(&color);
+    fn_8000895C(d->state);
+    GfxSetCullMode(d->cull);
+    if (mesh->bone >= 0) {
+        GXLoadPosMtxIndx((u16)mesh->bone, 0);
+        GXLoadNrmMtxIndx3x3((u16)mesh->bone, 0);
+        TevSetBaseMtx(d->mtx[mesh->bone].m);
+    } else {
+        ModelLoadPrimMtx(prim);
+        TevSetBaseMtx(d->mtx[prim->ids[0]].m);
+    }
+    kind = fn_80010448(prim->tex, 1);
+    if (kind == 2) {
+        kind = fn_80010330(prim->tex, 1);
+    }
+    FxApplyEntryFlags(d->model, prim->tex);
+    if (IsEntryFlagSet(d->model) || kind == 8) {
+        prim = (ModelPrim*)FxResolveScrollEntry((unsigned int*)prim);
+        if (prim == 0) {
+            return;
+        }
+    }
+    ModelPrimDraw(prim);
+    GfxSetFogB(1);
+}
 // Expands a packed 3x3 rotation + translation (12 floats) into a 3x4 matrix.
 void MtxExpandPacked(float* src, float* dst) {
     float a = src[1], b = src[2], c = src[3], d = src[4], e = src[5], f = src[6], g = src[7], h = src[8];
