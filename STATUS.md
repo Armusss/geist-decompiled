@@ -1005,6 +1005,16 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - u_801B47CC fn_801B6C18 13 (register names), fn_801B78C4 10 (retail reads set->a14 before the last branch), fn_801B7B88 23: the 0xC06 query sits above the name-query temporaries and the frame is 16 bytes larger, maybe an inlined helper (not invented).
 - u_80120D98 HazardTargetAimDir 182: register allocation only as far as inspected (owner/list/self/i). NEW inline HazardTargetRemove (returns s32; retail keeps the result in a register and tests it with cmpwi).
 
+### 2026-12-22 opus-1 p34 notes (ds/opus-1): Phase 1 drafts (all compile; no unit flipped)
+- u_801F7F48: CrouchDrawA (was fn_801FAEE8; symbol renamed) 110 diffs, fn_801FC08C 342 (C stand-in for the vecnorm.h block). Inline CrouchTint (block repeated in the unwritten fn_801FB320).
+- u_80202AB8: HostActorReset and HostActorBegin match; fn_80204A6C 73 (r29/r31 and local.x store order). The 0x400 reply is 0x20 bytes. Inlines AttachHostLinks, HostHoldExpired, HostBeginExpired (the last two repeat the callback bodies).
+- AppMain: fn_80087BB0 matches; fn_80087428 4 (constant scheduling in TextSetStyle); fn_800880F8 255 (pooled "" offset; strings of the unwritten fn_80086B9C come first). SendQuery is a copy of Fuel.cpp's inline.
+- u_80068004: AimInputFromPad 404 (C stand-in for VecNormalize: retail has the asm block twice plus once in place).
+- u_8009DE94: fn_800A5558 263 (frame 16 bytes short in the handle helper's expansion), fn_800A59B0 413, fn_800A6054 19. ActorGetMatrix is kept out of line with auto_inline off (retail calls it).
+- u_801C02FC: fn_801C39E0 matches; fn_801C02FC 5 (string offsets: the action table's "" is pooled before "[FASSVE]" in retail), fn_801C0C14 5 (r0/r4 for the query constants).
+- u_802C9818: fn_802CB654 matches; fn_802CAFF4 7 (load order of the 0.01 product); fn_802C9818 292 (mostly one-instruction shift and string offset).
+- Script: fn_80084CF4 2; fn_80083534 259: retail keeps the argument reads of the compiled-out native calls on the stack, our compiler removes them (int and f32 arrays both tried).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
