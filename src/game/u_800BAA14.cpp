@@ -249,6 +249,7 @@ void ScratchAReset();
 int BitsetFirstClear(u32* bits, int words, int count);
 void BitClear(u32* bits, int bit);
 void DebugPrintf(const char* format, ...);
+void DebugDrawSphereWire(int r, int g, int b, float x, float y, float z, float radius);
 extern "C" int fn_800BA7FC(int id);                             // 0x800BA7FC: debug channel enabled
 extern "C" void fn_800090BC(Vec3* a, Vec3* b, int r, int g, int bl); // 0x800090BC: debug line
 extern "C" void fn_80009170(IVec3* a, IVec3* b, u8 r, u8 g, u8 bl);    // 0x80009170: debug line
@@ -260,7 +261,7 @@ int NavUpdateRoute(void* owner);
 extern "C" void fn_800BC5E4(Actor* actor, Actor* target);
 extern "C" void fn_800BCE68(Actor* actor, Vec3* target);
 extern "C" void fn_800BDC34(void* owner, Actor* target);
-extern "C" void fn_800BDF24(Actor* actor, Vec3* target);
+extern "C" void fn_800BDF24(void* owner, Vec3* target); // 0x800BDF24
 extern "C" void fn_800BBCA8(void* owner);
 extern "C" float fn_800A1394(float deg);
 extern "C" float fn_800A1418(float deg);
@@ -785,8 +786,6 @@ extern "C" int fn_800BBF9C(Actor* actor, Actor* target) {
 extern "C" void fn_800BC5E4(Actor* actor, Actor* target);
 extern "C" void fn_800BDC34(void* owner, Actor* target); // 0x800BDC34
 extern "C" void fn_800BCE68(Actor* actor, Vec3* target);
-// TODO (not drafted yet, 0x2F4 bytes at 0x800BDF24): graph path step toward a position
-extern "C" void fn_800BDF24(Actor* actor, Vec3* target);
 
 #pragma auto_inline off // retail calls it from fn_800BC01C
 // NavCanReach: 1 when the position is in the actor's route or the route graph leads to the route it is in (the actor
@@ -1618,6 +1617,129 @@ extern "C" void fn_800BDC34(void* owner, Actor* target) {
             actor->wp[count].leg = -1;
             actor->wp[count].edge = -1;
             actor->wp[count].dir = -1;
+        }
+    }
+}
+
+// NavGraphMoveTo: plan a graph route to a position and queue the nodes as waypoints. Nothing is done while the
+// current plan already leads there.
+extern "C" void fn_800BDF24(void* owner, Vec3* target) {
+    Actor* actor = (Actor*)owner;
+    Actor* found;
+    IVec3 pos;
+    int a, b;
+    int node;
+    int count;
+    int k;
+    if (owner == 0 || target == 0) {
+        return;
+    }
+    if (actor->goal.kind == 1 && !VecDiffers(&actor->goal.at.v, target) && actor->navRoute != -1) {
+        return;
+    }
+    fn_800BBCA8(owner);
+    actor->goal.kind = 1;
+    actor->goal.at.v.x = target->x;
+    actor->goal.at.v.y = target->y;
+    actor->goal.at.v.z = target->z;
+    if (actor->navLinkA == -1 && actor->navLinkB == -1 &&
+        !GraphFindBestLink(gNavGraph, NavLinkCost, actor, &actor->navLinkA, &actor->navLinkB)) {
+        return;
+    }
+    if (!GraphFindBestLink(gNavGraph, NavTargetLinkCost, target, &a, &b)) {
+        return;
+    }
+    if (fn_800BA7FC(0x27)) {
+        NavToInt(&pos, target);
+        fn_800BE218(a, b, &pos);
+    }
+    if (a == actor->navLinkB) {
+        node = b;
+    } else if (b == actor->navLinkB) {
+        node = a;
+    } else if (a == actor->navLinkA) {
+        node = b;
+    } else if (b == actor->navLinkA) {
+        node = a;
+    } else {
+        node = a;
+    }
+    if (1e9f == GraphSearchTo(gNavGraph, 2, actor->navLinkB, node, actor, NavRouteCost, 0, &actor->query)) {
+        return;
+    }
+    count = 0;
+    k = 0;
+    if (SendMsg(GraphGetNodeData(gNavGraph, node), 0x400, &found)) {
+        actor->wp[0].at.target = found;
+        actor->wp[0].kind = 2;
+        actor->wp[0].leg = -1;
+        actor->wp[0].edge = -1;
+        actor->wp[0].dir = -1;
+    }
+    for (; actor->query.path[count] != -1; count++) {
+    }
+    actor->navRoute = count - 1;
+    actor->unk598 = -3;
+    while (--count != 0) {
+        if (SendMsg(GraphGetNodeData(gNavGraph, actor->query.path[k++]), 0x400, &found)) {
+            actor->wp[count].at.target = found;
+            actor->wp[count].kind = 2;
+            actor->wp[count].leg = -1;
+            actor->wp[count].edge = -1;
+            actor->wp[count].dir = -1;
+        }
+    }
+}
+
+// NavDebugDrawLink: draw the link between two graph nodes, a sphere at its end and, for a position, the closest
+// point on the link (red before its start, blue past its end, green on it).
+extern "C" void fn_800BE218(int a, int b, IVec3* pos) {
+    Actor* found;
+    Actor* from = 0;
+    Actor* to = 0;
+    Vec3 start;
+    Vec3 end;
+    Vec3 point;
+    Vec3 closest;
+    if (SendMsg(GraphGetNodeData(gNavGraph, a), 0x400, &found)) {
+        from = found;
+    }
+    if (SendMsg(GraphGetNodeData(gNavGraph, b), 0x400, &found)) {
+        to = found;
+    }
+    if (from == 0 || to == 0) {
+        return;
+    }
+    fn_80009170(&from->pos, &to->pos, 255, 255, 0);
+    DebugDrawSphereWire(255, 255, 0, (float)to->pos.x, (float)to->pos.y, (float)to->pos.z, 100.0f);
+    if (pos != 0) {
+        float t;
+        start.x = from->pos.x;
+        start.y = from->pos.y;
+        start.z = from->pos.z;
+        end.x = to->pos.x;
+        end.y = to->pos.y;
+        end.z = to->pos.z;
+        point.x = pos->x;
+        point.y = pos->y;
+        point.z = pos->z;
+        closest.x = end.x - start.x;
+        closest.y = end.y - start.y;
+        closest.z = end.z - start.z;
+        t = (closest.z * (point.z - start.z) + closest.x * (point.x - start.x) + closest.y * (point.y - start.y)) /
+            (closest.z * closest.z + closest.x * closest.x + closest.y * closest.y);
+        if (t < 0.0f) {
+            fn_800090BC(&point, &start, 255, 0, 0);
+        } else if (t > 1.0f) {
+            fn_800090BC(&point, &end, 0, 0, 255);
+        } else {
+            closest.x *= t;
+            closest.y *= t;
+            closest.z *= t;
+            closest.x += start.x;
+            closest.y += start.y;
+            closest.z += start.z;
+            fn_800090BC(&point, &closest, 0, 255, 0);
         }
     }
 }
