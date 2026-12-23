@@ -1711,6 +1711,91 @@ extern "C" void fn_801723B8(void) {
     }
 }
 
+// Header of the sound table file Fear.MMF (0x40 bytes). The four name tables, the string table and the MusyX
+// pool, project and sample directory follow it, each rounded up.
+struct SoundTableHeader {
+    int version;       // 0x00
+    int numSounds;     // 0x04
+    int numGroups;     // 0x08
+    int numSongs;      // 0x0C
+    int numPairs;      // 0x10
+    int stringSize;    // 0x14
+    int poolSize;      // 0x18
+    int projSize;      // 0x1C
+    int sampdirSize;   // 0x20
+    u8 pad24[0x40 - 0x24];
+};
+
+// ChunkTake: points `out` at the next `size` bytes of the chunk (0 when they are not there). The block repeats
+// once per array.
+template <class T>
+static inline void ChunkTake(T*& out, u8*& data, int& left, int size) {
+    bool ok = left > 0 && size > 0;
+
+    out = (T*)(ok ? data : 0);
+    data += size;
+    left -= size;
+}
+
+// SoundTableLoad: loads Fear.MMF, points the name tables into it and allocates the song table.
+extern "C" int fn_801738D8(void) {
+    int size = 0;
+    u8* data = (u8*)FileLoad("Fear.MMF", &size, 0);
+
+    if (data != 0) {
+        SoundTableHeader* header = size > 0 ? (SoundTableHeader*)data : 0;
+        int left = size - sizeof(SoundTableHeader);
+
+        data += sizeof(SoundTableHeader);
+        if (header->version == 3) {
+            char* strings;
+            int i;
+            int j;
+
+            ChunkTake(lbl_804D4F3C, data, left, ((header->numSounds + 7) & ~7) * sizeof(char*));
+            ChunkTake(lbl_804D4F40, data, left, ((header->numGroups + 7) & ~7) * sizeof(char*));
+            ChunkTake(lbl_804D4F44, data, left, ((header->numSongs + 7) & ~7) * sizeof(char*));
+            ChunkTake(lbl_804D4F48, data, left, ((header->numPairs + 7) & ~7) * sizeof(char*));
+            ChunkTake(strings, data, left, OSRoundUp32B(header->stringSize));
+            ChunkTake(lbl_804D4F5C, data, left, OSRoundUp32B(header->poolSize));
+            ChunkTake(lbl_804D4F60, data, left, OSRoundUp32B(header->projSize));
+            ChunkTake(lbl_804D4F64, data, left, (header->sampdirSize + 7) & ~7);
+            lbl_804D4F4C = header->numSounds;
+            for (i = 0; i < lbl_804D4F4C; i++) {
+                lbl_804D4F3C[i] = strings + (int)lbl_804D4F3C[i];
+            }
+            lbl_804D4F50 = header->numGroups;
+            for (i = 0; i < lbl_804D4F50; i++) {
+                lbl_804D4F40[i] = strings + (int)lbl_804D4F40[i];
+                for (j = 0; lbl_804D4F40[i][j] != 0; j++) {
+                    lbl_804D4F40[i][j] = toupper(lbl_804D4F40[i][j]);
+                }
+            }
+            lbl_804D4F54 = header->numSongs;
+            for (i = 0; i < lbl_804D4F54; i++) {
+                lbl_804D4F44[i] = strings + (int)lbl_804D4F44[i];
+                for (j = 0; lbl_804D4F44[i][j] != 0; j++) {
+                    lbl_804D4F44[i][j] = toupper(lbl_804D4F44[i][j]);
+                }
+            }
+            lbl_804D4F58 = header->numPairs;
+            for (i = 0; i < lbl_804D4F58; i++) {
+                lbl_804D4F48[i] = strings + (int)lbl_804D4F48[i];
+                for (j = 0; lbl_804D4F48[i][j] != 0; j++) {
+                    lbl_804D4F48[i][j] = toupper(lbl_804D4F48[i][j]);
+                }
+            }
+            lbl_804D4F6C = (Song*)MemAlloc(lbl_804D4F54 * sizeof(Song), "Msx.cpp", 0x8A3);
+            for (i = 0; i < lbl_804D4F54; i++) {
+                lbl_804D4F6C[i].data = 0;
+                lbl_804D4F6C[i].seq = -1;
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
 // SoundDataRead: reads the next chunk of the sound data file (async while the loader thread runs).
 extern "C" void* fn_80173D5C(u32 offset, u32 size) {
     if (lbl_804D4FB4 == 0) {
@@ -1734,7 +1819,6 @@ extern "C" void* fn_80175000(size_t size) { return MemAlloc(size, "Msx.cpp", 0x4
 // TODO (not drafted yet, 0x180 bytes at 0x80170F64): fn_80170F64
 // TODO (not drafted yet, 0x16C bytes at 0x801710E4): fn_801710E4
 // TODO (not drafted yet, 0x1278 bytes at 0x80172660): fn_80172660
-// TODO (not drafted yet, 0x484 bytes at 0x801738D8): fn_801738D8
 // TODO (not drafted yet, 0x2CC bytes at 0x80173E20): fn_80173E20
 // TODO (not drafted yet, 0x294 bytes at 0x801740EC): fn_801740EC
 extern float lbl_80488910[2][SND_AUX_BLOCKSIZE];   // reverb work buffers (left, right)
