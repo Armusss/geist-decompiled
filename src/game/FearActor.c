@@ -4387,6 +4387,148 @@ extern "C" int fn_8006106C(PlayerRayArgs* args)
     return 0;
 }
 
+// RGBA colour (GXColor; the GX header cannot be included here).
+struct ModelColor {
+    u8 r, g, b, a;
+};
+
+// Render parameters of a model draw (copy of the block in u_8003CC90.cpp).
+struct ModelParams {
+    int w0;
+    float f4, f8, fC;
+    int w10, w14, w18, w1C, w20, w24, w28, w2C;
+    ModelColor col[2];
+    int w38;
+};
+
+// One light of a model draw, and the light set (copies of the blocks in u_8003CC90.cpp).
+struct ModelLight {
+    int type;
+    float range;
+    float angle;
+    int applyAlpha;
+    float color[4];
+    Vec3 origin;
+    Vec3 dir;
+    int unk38;
+};
+struct ModelLights {
+    int applyAmbient;
+    ModelColor ambient;
+    int count;
+    int applySpecular;
+    ModelColor specular;
+    Vec3 specDir;
+    ModelLight light[8];
+};
+
+extern "C" void fn_8003F15C(u32 model, PlaceF* bones, int count, ModelLights* lights, ModelParams* params,
+                            float alpha);
+extern "C" float fn_800A1394(float deg);  // sine of an angle in degrees
+extern "C" float fn_800A1418(float deg);  // cosine of an angle in degrees
+extern "C" float fn_800F95E4(int camera);
+void fn_800C60C4(int time, int arg);
+
+static inline void VecSet(Vec3* v, float x, float y, float z)
+{
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
+// Takes the root bone's placement as the body's and stands the model upright (shared by the two draws below).
+static inline void BodyRootUpright(Actor* p, PlaceF* root)
+{
+    Mtx34 m;
+    Vec3 v;
+    p->mUnk1450 = *root;
+    VecSet(&v, fn_800A1418(-90.0f), fn_800A1394(-90.0f), 0.0f);
+    fn_800A02C0(&m, &v, 0);
+    VecSet(&v, -fn_800A1394(-90.0f), fn_800A1418(-90.0f), 0.0f);
+    fn_800A02C0(&m, &v, 1);
+    VecSet(&v, 0.0f, 0.0f, 1.0f);
+    fn_800A02C0(&m, &v, 2);
+    fn_8009FC6C((Mtx34*)&p->mUnk1450, &m, (Mtx34*)&p->mUnk1450);
+    PlacementToMatrix((Mtx34*)&p->mUnk1420, &p->mUnk1450);
+}
+
+// Light set of the two body draws: grey ambient and one light from below.
+static inline void BodyDrawSetup(ModelLights& lights, ModelParams& params)
+{
+    lights.applyAmbient = 1;
+    lights.ambient.r = 0x80;
+    lights.ambient.g = 0x80;
+    lights.ambient.b = 0x80;
+    lights.ambient.a = 0xFF;
+    lights.count = 1;
+    lights.applySpecular = 0;
+    lights.light[0].type = 0;
+    lights.light[0].applyAlpha = 0;
+    lights.light[0].color[0] = 0.5f;
+    lights.light[0].color[1] = 0.5f;
+    lights.light[0].color[2] = 0.5f;
+    lights.light[0].dir.x = 0.0f;
+    lights.light[0].dir.y = 0.0f;
+    lights.light[0].dir.z = -1.0f;
+    lights.light[0].unk38 = -0x20;
+    params.w0 = 0x4000;
+}
+
+// 0x80062B00: draws the body model with the host's integer field of view
+extern "C" void fn_80062B00(Actor* p)
+{
+    PlaceF* anim;
+    switch (p->mUnk78) {
+    case 0:
+        anim = (PlaceF*)BodyBoneAnim(p);
+        break;
+    case 1:
+        anim = (PlaceF*)BodyBoneAnim(p);
+        BodyRootUpright(p, anim);
+        break;
+    default:
+        return;
+    }
+    ModelLights lights;
+    ModelParams params;
+    BodyDrawSetup(lights, params);
+    Actor* host = p->mHost;
+    float fov = fn_800F95E4(p->mCamera);
+    CameraSetFov(p->mCamera, (float)((HostObj*)host)->mKind19->mFov);
+    fn_800C60C4(500000, 1);
+    fn_8003F15C(p->mModel54, anim, p->mUnkC8, &lights, &params, 1.0f);
+    CameraSetFov(p->mCamera, fov);
+    fn_800C60C4(500000, 1);
+}
+
+// 0x80062E54: draws the body model with the host's field of view
+extern "C" void fn_80062E54(Actor* p)
+{
+    PlaceF* anim;
+    switch (p->mUnk78) {
+    case 0:
+        anim = (PlaceF*)BodyBoneAnim(p);
+        break;
+    case 1:
+        anim = (PlaceF*)BodyBoneAnim(p);
+        BodyRootUpright(p, anim);
+        break;
+    default:
+        return;
+    }
+    ModelLights lights;
+    ModelParams params;
+    BodyDrawSetup(lights, params);
+    Actor* host = p->mHost;
+    float fov = fn_800F95E4(p->mCamera);
+    CameraSetFov(p->mCamera, ((HostObj*)host)->mKind1->mFov);
+    fn_800C60C4(500000, 1);
+    fn_8003F15C(p->mModel54, anim, p->mUnkC8, &lights, &params, 1.0f);
+    CameraSetFov(p->mCamera, fov);
+    fn_800C60C4(500000, 1);
+}
+
+
 
 // 0x80064418
 extern "C" float fn_80064418(Actor* p)
