@@ -183,6 +183,19 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-23 opus-1 p66 (first drafts in game/u_8002A274, game/u_80142E88, game/DbRoom; all stay NonMatching; main.dol
+  unchanged), 20 functions; numbers are unit.py diffs:
+  - u_8002A274: fn_80036DC4 matches (int return, u8 result). fn_800353F8 249, fn_800357E0 131, fn_800362E0 217 (retail
+    uses the VecNormalize asm block, here the C stand-in), fn_80035A84 274 (the walk is one recursion that the compiler
+    inlines; retail calls fn_80036200 / fn_8003664C at depth, ours calls weak copies of the helpers), fn_80036A04 62
+    (registers only). fn_80036A04 and fn_80036DC4 are Magic-Software style ray-triangle and box clip.
+  - u_80142E88: fn_8014BB20, fn_8014BD5C, fn_8014C4BC, fn_8014E6C8 match. fn_8014C0C0 2 and fn_8014E46C 13 (string
+    pool offsets: strings of unwritten functions are missing), fn_8014C858 13, fn_8014FA70 130 (settings loop),
+    fn_8014B824 187 (retail keeps the list addresses in r22-r31; not found). fn_8014BD5C and fn_8014C4BC sit in
+    `auto_inline off` pairs: without them fn_8014CF5C inlines both (100% -> 50%).
+  - DbRoom: fn_8001ACD4 10, fn_8001A684 240, fn_8001AAB8 136, fn_8001AF70 242, fn_8001B3BC 141. The four cast queries
+    share one sorted-insert block (CastHitInsert). Retail takes the contact count from *count in fn_8001AAB8/B3BC and
+    returns the old value; kept as seen.
 - 2026-12-23 opus-1 p65 (first drafts in game/u_8002A274; unit stays NonMatching; main.dol unchanged), 20 functions:
   - matching: fn_8002AAC4, fn_8003226C, fn_800331F8.
   - close: fn_80032FD4 39 (scheduling in BoxHalfCenter), fn_8003511C 40 (register allocation only, exact size),

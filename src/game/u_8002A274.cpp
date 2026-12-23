@@ -23,11 +23,13 @@ typedef float f32;
 
 // Stream slot table (lbl_804D42E4, count lbl_804D42E8), 0x40 bytes per slot.
 struct StreamEntry;
-// Fix-up record of a loaded stream block (0x14 bytes): offsets with bit 0 clear are relocated.
+// Node of the collision box tree of a loaded stream block (0x14 bytes): two children and a box. A child with bit 0
+// set is a triangle index (<< 1), otherwise an offset that is relocated to a node.
 struct StreamLink {
     int a;
     int b;
-    u8 unk08[0x14 - 0x08];
+    s16 pos[3];
+    u16 size[3];
 };
 
 struct StreamSlot {
@@ -87,7 +89,10 @@ int fn_80010448(int id, int alpha);
 struct RayHit {
     /*0x00*/ Vec3 origin;
     /*0x0C*/ Vec3 dir;
-    /*0x18*/ u8 unk18[0x40 - 0x18];
+    /*0x18*/ Vec3 absHalf;   // |half|
+    /*0x24*/ Vec3 half;      // half of the segment
+    /*0x30*/ Vec3 mid;       // middle of the segment
+    /*0x3C*/ float len;
     /*0x40*/ int mask;
     /*0x44*/ f32 u;
     /*0x48*/ f32 v;
@@ -111,6 +116,14 @@ struct Rec18 {
 struct CollTri {
     u16 v[3];
     u16 surface;
+};
+
+// Last triangle hit of a caller, so that the next ray can try it first (0x2C bytes).
+struct TriCache {
+    /*0x00*/ Vec3 v[3];
+    /*0x24*/ u8 shade[3];
+    /*0x27*/ u8 valid;
+    /*0x28*/ int surface;
 };
 
 // The collision mesh (0x803DEA34, 0x24 bytes).
@@ -2657,24 +2670,12 @@ extern "C" void fn_800345BC();
 // TODO (not drafted yet, 0x144 bytes at 0x80034E30)
 // TODO (not drafted yet, 0x1A8 bytes at 0x80034F74)
 // TODO (not drafted yet, 0xC8 bytes at 0x80035330)
-// TODO (not drafted yet, 0x3E8 bytes at 0x800353F8)
-extern "C" void fn_800353F8();
-// TODO (not drafted yet, 0x2A4 bytes at 0x800357E0)
-extern "C" void fn_800357E0();
-// TODO (not drafted yet, 0x59C bytes at 0x80035A84)
-extern "C" void fn_80035A84();
 // TODO (not drafted yet, 0x1E0 bytes at 0x80036020)
-extern "C" void fn_80036020();
-// TODO (not drafted yet, 0xE0 bytes at 0x80036200)
-// TODO (not drafted yet, 0x36C bytes at 0x800362E0)
-extern "C" void fn_800362E0();
+extern "C" int fn_80036020(s16* pos, u16* size);
 // TODO (not drafted yet, 0x3C bytes at 0x8003664C)
 // TODO (not drafted yet, 0x138 bytes at 0x800368CC)
-// TODO (not drafted yet, 0x1EC bytes at 0x80036A04)
 // TODO (not drafted yet, 0x1D4 bytes at 0x80036BF0)
 extern "C" void fn_80036BF0();
-// TODO (not drafted yet, 0x46C bytes at 0x80036DC4)
-extern "C" void fn_80036DC4();
 
 
 // Model records (declared the same way in u_8003CC90.cpp).
@@ -3715,17 +3716,192 @@ extern "C" int fn_80035330(int index, Vec3* out, int* surface) {
     return 1;
 }
 
-// 0x80036200: test the current ray against one triangle of the mesh at lbl_804D42F4
-extern "C" int fn_80036200(int tri) {
-    CollTri* c = &lbl_804D42F4[tri];
+// Unit normal of a triangle. Retail repeats this block in fn_800353F8 and fn_800362E0.
+inline void TriNormal(Vec3* out, const Vec3* a, const Vec3* b, const Vec3* c) {
+    float e1x = b->x - a->x;
+    float e1y = b->y - a->y;
+    float e1z = b->z - a->z;
+    float e2x = c->x - a->x;
+    float e2y = c->y - a->y;
+    float e2z = c->z - a->z;
+    out->x = e1y * e2z - e1z * e2y;
+    out->y = e1z * e2x - e1x * e2z;
+    out->z = e1x * e2y - e1y * e2x;
+    VecNormalize(out, out);
+}
+
+// Vertex shades interpolated at (u, v) of a triangle. Retail repeats this block in fn_800353F8 and fn_800362E0.
+inline u8 TriShade(u8 s0, u8 s1, u8 s2, float u, float v) {
+    float s = s0 * (1.0f - u - v) + s1 * u + s2 * v;
+    return s < 0.0f ? 0.0f : s > 255.0f ? 255.0f : s;
+}
+
+extern "C" int fn_80036A04(Vec3* org, Vec3* dir, Vec3* a, Vec3* b, Vec3* c, float* t, float* u, float* v);
+
+// 0x800353F8: segment start-end against the cached triangle of a caller. Returns 1 with the hit point, normal,
+// surface and shade; a miss drops the cache.
+extern "C" int fn_800353F8(TriCache* cache, Vec3* start, Vec3* end, Vec3* outPoint, Vec3* outNormal,
+                           int* outSurface, u8* outShade) {
+    Vec3 dir;
+    float len;
     float t;
     float u;
     float v;
+
+    if (cache->valid == 0)
+        return 0;
+    VecDiff(&dir, end, start);
+    len = VecNormalizeLen0(&dir, &dir);
+    if (!fn_80036A04(start, &dir, &cache->v[0], &cache->v[1], &cache->v[2], &t, &u, &v)) {
+        cache->valid = 0;
+        return 0;
+    }
+    if (t < 0.0f || t > len) {
+        cache->valid = 0;
+        return 0;
+    }
+    if (outSurface != 0)
+        *outSurface = cache->surface;
+    if (outNormal != 0)
+        TriNormal(outNormal, &cache->v[0], &cache->v[1], &cache->v[2]);
+    if (outPoint != 0) {
+        outPoint->x = dir.x * t;
+        outPoint->y = dir.y * t;
+        outPoint->z = dir.z * t;
+        VecAdd(outPoint, start);
+    }
+    if (outShade != 0)
+        *outShade = TriShade(cache->shade[0], cache->shade[1], cache->shade[2], u, v);
+    return 1;
+}
+
+extern "C" void fn_80035A84(StreamLink* node);
+extern "C" int fn_800362E0(Vec3* outPoint, Vec3* outNormal, int* outSurface, u8* outShade, TriCache* cache);
+
+// 0x800357E0: segment start-end against the streamed mesh of slot `index`. surface is in/out: the surface bits to
+// ignore on entry, the surface of the hit on return. A slot that is not loaded counts as a hit at start.
+extern "C" int fn_800357E0(int index, Vec3* start, Vec3* end, Vec3* outPoint, Vec3* outNormal, int* surface,
+                           u8* outShade, TriCache* cache) {
+    StreamSlot* s;
+    CollTri* tris;
+    Vec3 delta;
+
+    if (lbl_804D42E0 == 0 || index < 0 || index >= lbl_804D42E0[1])
+        return 0;
+    s = &lbl_804D42E4[index];
+    lbl_804D42F8 = s;
+    if (s->count0 == 0 || s->linkCount == 0)
+        return 0;
+    if (s->buffer == 0) {
+        VecCopy(outPoint, start);
+        outNormal->x = 0.0f;
+        outNormal->y = 1.0f;
+        outNormal->z = 0.0f;
+        *surface = 0x1000000;
+        return 1;
+    }
+    lbl_804D42F0 = (Vec3*)s->data28;
+    lbl_804D42F4 = tris = (CollTri*)s->data2C;
+    VecCopy(&lbl_803DE5D8.origin, start);
+    VecDiff(&delta, end, start);
+    lbl_803DE5D8.len = VecNormalizeLen0(&lbl_803DE5D8.dir, &delta);
+    lbl_803DE5D8.mask = 0x1000;
+    if (surface != 0)
+        lbl_803DE5D8.mask = *surface | 0x1000;
+    delta.x *= 0.5f;
+    delta.y *= 0.5f;
+    delta.z *= 0.5f;
+    lbl_803DE5D8.tri = -1;
+    lbl_803DE5D8.t = lbl_803DE5D8.len;
+    VecCopy(&lbl_803DE5D8.half, &delta);
+    lbl_803DE5D8.absHalf.x = __fabsf(delta.x);
+    lbl_803DE5D8.absHalf.y = __fabsf(delta.y);
+    lbl_803DE5D8.absHalf.z = __fabsf(delta.z);
+    lbl_803DE5D8.mid.x = start->x + delta.x;
+    lbl_803DE5D8.mid.y = start->y + delta.y;
+    lbl_803DE5D8.mid.z = start->z + delta.z;
+    fn_80035A84((StreamLink*)(tris + s->count4));
+    return fn_800362E0(outPoint, outNormal, surface, outShade, cache);
+}
+
+// Body of fn_80036200: retail expands it in the first two levels of the inlined walk of fn_80035A84.
+inline int RayTriTest(int tri) {
+    CollTri* c = &lbl_804D42F4[tri];
+    float v;
+    float u;
+    float t;
     if (c->surface & lbl_803DE5D8.mask)
         return 0;
     if (fn_80036A04(&lbl_803DE5D8.origin, &lbl_803DE5D8.dir, &lbl_804D42F0[c->v[0]], &lbl_804D42F0[c->v[1]],
                     &lbl_804D42F0[c->v[2]], &t, &u, &v)) {
         RayHitKeep(tri, t, u, v);
+    }
+    return 1;
+}
+
+// One child of a box tree node: a triangle leaf or another node.
+inline void CollChildVisit(int child) {
+    if (child & 1)
+        RayTriTest((u32)child >> 1);
+    else
+        fn_80035A84((StreamLink*)(child & ~1));
+}
+
+// 0x80035A84: walk the box tree with the current ray.
+extern "C" void fn_80035A84(StreamLink* node) {
+    if (fn_80036020(node->pos, node->size)) {
+        CollChildVisit(node->a);
+        CollChildVisit(node->b);
+    }
+}
+
+// 0x80036200: test the current ray against one triangle of the mesh at lbl_804D42F4
+extern "C" int fn_80036200(int tri) {
+    return RayTriTest(tri);
+}
+
+// 0x800362E0: results of the box tree walk (the fn_800357E0 outputs), and the hit triangle into the cache.
+extern "C" int fn_800362E0(Vec3* outPoint, Vec3* outNormal, int* outSurface, u8* outShade, TriCache* cache) {
+    CollTri* tri;
+    Vec3* a;
+    Vec3* b;
+    Vec3* c;
+
+    if (lbl_803DE5D8.tri == -1) {
+        if (outShade != 0)
+            *outShade = 0xFF;
+        if (cache != 0)
+            cache->valid = 0;
+        return 0;
+    }
+    tri = &lbl_804D42F4[lbl_803DE5D8.tri];
+    a = &lbl_804D42F0[tri->v[0]];
+    b = &lbl_804D42F0[tri->v[1]];
+    c = &lbl_804D42F0[tri->v[2]];
+    if (outSurface != 0)
+        *outSurface = tri->surface;
+    if (outNormal != 0)
+        TriNormal(outNormal, a, b, c);
+    if (outPoint != 0) {
+        outPoint->x = lbl_803DE5D8.dir.x * lbl_803DE5D8.t;
+        outPoint->y = lbl_803DE5D8.dir.y * lbl_803DE5D8.t;
+        outPoint->z = lbl_803DE5D8.dir.z * lbl_803DE5D8.t;
+        VecAdd(outPoint, &lbl_803DE5D8.origin);
+    }
+    if (outShade != 0) {
+        u8* shades = (u8*)lbl_804D42F8->buffer;
+        *outShade = TriShade(shades[tri->v[0]], shades[tri->v[1]], shades[tri->v[2]], lbl_803DE5D8.u,
+                             lbl_803DE5D8.v);
+    }
+    if (cache != 0) {
+        VecCopy(&cache->v[0], a);
+        VecCopy(&cache->v[1], b);
+        VecCopy(&cache->v[2], c);
+        cache->shade[0] = ((u8*)lbl_804D42F8->buffer)[tri->v[0]];
+        cache->shade[1] = ((u8*)lbl_804D42F8->buffer)[tri->v[1]];
+        cache->shade[2] = ((u8*)lbl_804D42F8->buffer)[tri->v[2]];
+        cache->valid = 1;
+        cache->surface = tri->surface;
     }
     return 1;
 }
@@ -3811,4 +3987,78 @@ extern "C" void fn_800368CC(StreamSlot* s, char* p) {
     bytes = s->linkCount * 0x14;
     p = Fits(left, bytes) ? p : 0;
     LinksRelocate((StreamLink*)p, s->linkCount, (int)p);
+}
+
+// 0x80036A04: ray org + t * dir against the front face of the triangle (a, b, c): t and the barycentric (u, v).
+extern "C" int fn_80036A04(Vec3* org, Vec3* dir, Vec3* a, Vec3* b, Vec3* c, float* t, float* u, float* v) {
+    float e1x = b->x - a->x;
+    float e1y = b->y - a->y;
+    float e1z = b->z - a->z;
+    float e2x = c->x - a->x;
+    float e2y = c->y - a->y;
+    float e2z = c->z - a->z;
+    float px = dir->z * e2y - dir->y * e2z;
+    float py = dir->x * e2z - dir->z * e2x;
+    float pz = dir->y * e2x - dir->x * e2y;
+    float det = e1x * px + e1y * py + e1z * pz;
+    float inv, hu, hv;
+    float sx, sy, sz;
+    float qx, qy, qz;
+
+    if (det > -1.1920929e-7f && det < 1.1920929e-7f)
+        return 0;
+    if ((e1y * e2z - e1z * e2y) * dir->x + (e1z * e2x - e1x * e2z) * dir->y + (e1x * e2y - e1y * e2x) * dir->z > 0.0f)
+        return 0;
+    inv = 1.0f / det;
+    sx = org->x - a->x;
+    sy = org->y - a->y;
+    sz = org->z - a->z;
+    hu = inv * (sx * px + sy * py + sz * pz);
+    if (hu < 0.0f || hu > 1.0f)
+        return 0;
+    qx = sz * e1y - sy * e1z;
+    qy = sx * e1z - sz * e1x;
+    qz = sy * e1x - sx * e1y;
+    hv = inv * (dir->x * qx + dir->y * qy + dir->z * qz);
+    if (hv < 0.0f || hu + hv > 1.0f)
+        return 0;
+    *t = inv * (e2x * qx + e2y * qy + e2z * qz);
+    *u = hu;
+    *v = hv;
+    return 1;
+}
+
+// TODO (not drafted yet, 0x1D4 bytes at 0x80036BF0)
+
+// Narrow [t0, t1] by one slab; false when nothing is left.
+inline int ClipTest(float denom, float numer, float* t0, float* t1) {
+    if (denom > 0.0f) {
+        if (numer > denom * *t1)
+            return 0;
+        if (numer > denom * *t0)
+            *t0 = numer / denom;
+        return 1;
+    }
+    if (denom < 0.0f) {
+        if (numer > denom * *t0)
+            return 0;
+        if (numer > denom * *t1)
+            *t1 = numer / denom;
+        return 1;
+    }
+    return numer <= 0.0f;
+}
+
+// 0x80036DC4: clip the line org + t * dir, t in [t0, t1], against the box of half size `half` around the origin.
+// True when the box cuts the interval.
+extern "C" int fn_80036DC4(const Vec3* org, const Vec3* dir, const Vec3* half, float* t0, float* t1) {
+    float save0 = *t0;
+    float save1 = *t1;
+    bool inside = ClipTest(dir->x, -org->x - half->x, t0, t1) && ClipTest(-dir->x, org->x - half->x, t0, t1) &&
+                  ClipTest(dir->y, -org->y - half->y, t0, t1) && ClipTest(-dir->y, org->y - half->y, t0, t1) &&
+                  ClipTest(dir->z, -org->z - half->z, t0, t1) && ClipTest(-dir->z, org->z - half->z, t0, t1);
+    u8 cut = 0;
+    if (inside && (*t0 != save0 || *t1 != save1))
+        cut = 1;
+    return cut;
 }
