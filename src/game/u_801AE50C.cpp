@@ -9,6 +9,8 @@
 
 #include "game/string.h"
 #include "game/msg.h"
+#include "game/types.h"
+#include <math.h>
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -20,13 +22,14 @@ inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned c
 extern "C" int SendMsg(int to, int msg, void* data);                 // 0x800265D4
 extern "C" void fn_800872BC(int flags, const char* fmt, ...);        // debug log
 
-inline void QueryGet(int* out, int target, u32 hash) {
+inline int QueryGet(int* out, int target, u32 hash) {
     QueryMsg m;
     m.hash = hash;
     *(int*)&m.result = 0;
     m.unk8 = 0;
-    SendMsg(target, 0x41E, &m);
+    int ret = SendMsg(target, 0x41E, &m);
     *out = *(int*)&m.result;
+    return ret;
 }
 
 // Animation set of a character type (three words used here).
@@ -186,29 +189,137 @@ struct EnemyData {
     int f0;          // 0x00
     int state;       // 0x04
     int f8;          // 0x08
-    u8 padC[0x14 - 0xC];
+    int fC;          // 0x0C: -1 unless held
+    int f10;         // 0x10: handle of the body this one follows
     int f14;         // 0x14
-    u8 pad18[0x24 - 0x18];
-    float f24;       // 0x24
-    u8 pad28[0x3C - 0x28];
+    float f18;       // 0x18
+    float f1C;       // 0x1C
+    float f20;       // 0x20: scale target
+    float f24;       // 0x24: time left
+    float f28;       // 0x28
+    u8 pad2C[0x30 - 0x2C];
+    int f30;         // 0x30
+    float f34;       // 0x34
+    float f38;       // 0x38
     float f3C;       // 0x3C
-    u8 pad40[0x50 - 0x40];
+    float f40;       // 0x40: phase
+    float f44;       // 0x44: last value of the phase's sine
+    u8 pad48[0x4C - 0x48];
+    float f4C;       // 0x4C
     float f50;       // 0x50
 };
 
+// Character description shared by the objects of one type (only the fields used here).
+struct EnemyDesc {
+    u32 type;          // 0x00
+    u8 pad04[0xC - 0x04];
+    int fC;            // 0x0C
+    u8 pad10[0xE4 - 0x10];
+    float scale[3];    // 0xE4
+    float fF0;         // 0xF0
+    float fF4[3];      // 0xF4
+    u8 pad100[0x16C - 0x100];
+    int f16C;          // 0x16C: extra-trail asset, 0 for none
+};
+
+// Steering block at 0x270; its first word group doubles as the condition bits (same layout as FollowState in
+// u_800A6F18.cpp).
+struct EnemyFollow {
+    Vec3 offset;       // 0x00
+    Vec3 rot;          // 0x0C
+    int index;         // 0x18
+    float scale;       // 0x1C
+    int mode;          // 0x20
+    u32 flags;         // 0x24
+    u8 pad28[0x38 - 0x28];
+    float f38;         // 0x38
+    float f3C;         // 0x3C
+    float angle;       // 0x40
+};
+
 // Behaviour object with a data block at 0x130 (descriptive guess).
+// The body held by the object at +0x5EC: its own health copy sits at a type-dependent offset.
+struct EnemyHeld {
+    u8 pad00[0x38];
+    int handle;      // 0x38
+    u8 pad3C[0x904 - 0x3C];
+    float health904; // 0x904: type 4
+    u8 pad908[0x1500 - 0x908];
+    float health1500; // 0x1500: type 2 (player)
+};
+
+struct EnemyLink {
+    u8 pad00[0x8];
+    float f8;        // 0x08
+    u8 padC[0x14 - 0xC];
+    EnemyHeld* held; // 0x14
+    u8 pad18[0x60 - 0x18];
+    float f60;       // 0x60
+    u8 pad64[0xBC - 0x64];
+    int fBC;         // 0xBC: handle, -1 when none
+};
+
+struct ExtraHolder;
+
 struct EnemyObj {
-    u8 pad00[0x130];
+    u8 pad00[0x24];
+    IVec3 pos;       // 0x24: fixed-point position
+    u8 pad30[0x38 - 0x30];
+    int handle;      // 0x38
+    u8 pad3C[0x4C - 0x3C];
+    int flags4C;     // 0x4C
+    u8 pad50[0x84 - 0x50];
+    float x;         // 0x84
+    float y;         // 0x88
+    float z;         // 0x8C
+    u8 pad90[0xC4 - 0x90];
+    EnemyDesc* desc; // 0xC4
+    u8 padC8[0xCC - 0xC8];
+    int model;       // 0xCC
+    int fD0;         // 0xD0
+    int fD4;         // 0xD4
+    u8 padD8[0xE0 - 0xD8];
+    int fE0;         // 0xE0: bone name shaken by the draw function
+    int fE4;         // 0xE4: model node name
+    u8 padE8[0xF0 - 0xE8];
+    char* bones;     // 0xF0
+    u8 padF4[0x10C - 0xF4];
+    void* cb10C;     // 0x10C: state copy callback
+    u8 pad110[0x130 - 0x110];
     EnemyData* data; // 0x130
-    u8 pad134[0x270 - 0x134];
-    u8 cond[0x18];   // 0x270
-    u8 pad288[0x5B8 - 0x288];
+    u8 pad134[0x138 - 0x134];
+    float f138;      // 0x138
+    float f13C;      // 0x13C
+    u8 pad140[0x214 - 0x140];
+    int f214;        // 0x214: bone last hit
+    u8 pad218[0x240 - 0x218];
+    Vec3 vel;        // 0x240
+    float pitch;     // 0x24C
+    float f250;      // 0x250
+    float yaw;       // 0x254
+    float f258;      // 0x258
+    u8 pad25C[0x270 - 0x25C];
+    EnemyFollow follow; // 0x270
+    u8 pad2B4[0x5B0 - 0x2B4];
+    u8 skill[0x5B8 - 0x5B0]; // 0x5B0: set from the difficulty (fn_800CD5D8)
     float f5B8;      // 0x5B8
     u8 pad5BC[0x5D0 - 0x5BC];
     int i5D0;        // 0x5D0
     u8 pad5D4[0x5EC - 0x5D4];
-    void* link;      // 0x5EC
-    u8 pad5F0[0x91C - 0x5F0];
+    EnemyLink* link; // 0x5EC
+    ExtraHolder* trail; // 0x5F0
+    void* f5F4;      // 0x5F4
+    u8 pad5F8[0x894 - 0x5F8];
+    u8 sm894[0x8EC - 0x894]; // 0x894
+    int itemState;   // 0x8EC
+    int f8F0;        // 0x8F0
+    u8 pad8F4[0x8F8 - 0x8F4];
+    int f8F8;        // 0x8F8
+    float f8FC;      // 0x8FC
+    u8 pad900[0x904 - 0x900];
+    float health;    // 0x904
+    u8 pad908[0x918 - 0x908];
+    float f918;      // 0x918
     float f91C;      // 0x91C
 };
 
@@ -227,6 +338,8 @@ void SetStateMachineState(void* o, u32 state);
 void ConditionUpdateBit(void* c, int bit, int on);
 extern "C" void fn_80118084(void* link, u32 hash, void* data);
 extern "C" int fn_800B949C(u32 hash, int* out, int n, int x);
+extern "C" int fn_800B26B8(EnemyObj* o);
+extern "C" void fn_800B261C(EnemyObj* o, int kind, EnemyObj** out);
 extern "C" int fn_801B1F18(EnemyObj* o);
 extern "C" int fn_801B1594(EnemyObj* o, EnemyData* d);
 
@@ -271,11 +384,193 @@ extern "C" void fn_8016D68C(void* dst, void* src);
 extern "C" int fn_80116E08(Actor* a);
 extern "C" int fn_800E0DBC(void* v);
 
-// TODO (not drafted yet, 0x500 bytes at 0x801AE50C): game logic
-extern "C" void fn_801AE50C();
+struct Actor;
+void ActorGetMatrix(Mtx34* mtx, Actor* actor);
+void MtxGetEuler(Vec3* out, Mtx34* mtx);
+void EulerNormalize(Vec3* out, Vec3* in);
+void Vec3Set(Vec3* v, float x, float y, float z);
+float ActorAngleToPos(void* self, Vec3* pos);
+void FollowGetTargetPos(void* follow, Vec3* out);
+void* FollowGetTargetObj(void* follow);
+int MemFlagIsSet(void* bits, int index);
+extern "C" void fn_800BB8B8(void* obj, Vec3* out);
+extern "C" void fn_8016D440(Vec3* out, Vec3* in);
+extern "C" float fn_800E1020(Vec3* v);
 
-// TODO (not drafted yet, 0x1A4 bytes at 0x801AEA0C): game logic
-extern "C" void fn_801AEA0C();
+// Reply of message 0x411: the placement of a named bone.
+struct EnemyBoneMsg {
+    int unk0;        // 0x00
+    u32 bone;        // 0x04
+    int unk8;        // 0x08
+    int unkC;        // 0x0C
+    Placement place; // 0x10
+};
+
+static inline float EnemyClamp(float x, float lo, float hi) {
+    float r;
+    if (x < lo) {
+        r = lo;
+    } else if (x > hi) {
+        r = hi;
+    } else {
+        r = x;
+    }
+    return r;
+}
+
+// Steers the enemy towards its follow target: movement offset, turn angles and the speed scales of its type
+// (the enemy version of FollowOffsetUpdate).
+extern "C" int fn_801AE50C(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyFollow* st = &o->follow;
+    EnemyData* d = o->data;
+    float baseX = o->x;
+    float baseY = o->y;
+    float baseZ = o->z;
+    Mtx34 mtx;
+    EnemyBoneMsg msg;
+    Vec3 dir;
+    Vec3 pos;
+    Vec3 euler;
+    Vec3 ang;
+    Vec3 delta;
+    fn_800BB8B8(o, &pos);
+    st->offset.x = pos.x - baseX;
+    st->offset.y = pos.y - baseY;
+    st->offset.z = pos.z - baseZ;
+
+    u32 type;
+    if (st->mode != 0 && MemFlagIsSet(st, 0x16) && (type = o->desc->type) != 0x8FA05C1A && type != 0x00013C05 &&
+        type != 0xE0AB9B4F && type != 0x0000FFF5 && type != 0x04624485 && type != 0x04A86D09) {
+        FollowGetTargetPos(st, &ang);
+        st->angle = ActorAngleToPos(o, &ang);
+
+        msg.bone = AssetFind(0xF1754BF2, 0x8C73DFA9);
+        SendMsg(o->handle, 0x411, &msg);
+
+        ActorGetMatrix(&mtx, (Actor*)&msg.place);
+        MtxGetEuler(&euler, &mtx);
+        euler.z -= o->yaw;
+        EulerNormalize(&euler, &euler);
+
+        while (st->angle < -180.0f) {
+            st->angle += 360.0f;
+        }
+        while (st->angle >= 180.0f) {
+            st->angle -= 360.0f;
+        }
+
+        st->angle = EnemyClamp(st->angle, euler.z - 60.0f, euler.z + 60.0f);
+
+        EnemyObj* target = (EnemyObj*)FollowGetTargetObj(st);
+        if (target != 0) {
+            msg.bone = AssetFind(0xF1754BF2, 0x21C5E0);
+            SendMsg(o->handle, 0x411, &msg);
+
+            int ax = msg.place.pos.x;
+            int ay = msg.place.pos.y;
+            int az = msg.place.pos.z;
+            SendMsg(target->handle, 0x411, &msg);
+
+            delta.x = (float)(msg.place.pos.x - ax);
+            delta.y = (float)(msg.place.pos.y - ay);
+            delta.z = (float)(msg.place.pos.z - az);
+            fn_8016D440(&euler, &delta);
+            st->rot.x = euler.x;
+        }
+    } else {
+        st->angle = 0.0f;
+    }
+
+    if (MemFlagIsSet(st, 4)) {
+        if (!MemFlagIsSet(st, 0x16) || __fabsf(st->angle - o->f258) < 20.0f) {
+            FollowGetTargetPos(st, &pos);
+        }
+    } else if (fn_800E1020(&o->vel) < 1.1920929e-07f) {
+        pos.x = baseX;
+        pos.y = baseY;
+        pos.z = baseZ;
+    }
+
+    pos.z -= baseZ;
+    pos.x -= baseX;
+    pos.y -= baseY;
+
+    float absZ = __fabsf(pos.z);
+    float absX = __fabsf(pos.x);
+    float absY = __fabsf(pos.y);
+    if ((absZ > 1.1920929e-07f) + (absX > 1.1920929e-07f) + (absY > 1.1920929e-07f)) {
+        fn_8016D440(&dir, &pos);
+        Vec3Set(&st->rot, dir.z - o->yaw, dir.x - o->pitch, 0.0f);
+        if (HasCondition(st, 0x38)) {
+            st->rot.z += 180.0f;
+        }
+        EulerNormalize(&st->rot, &st->rot);
+    } else {
+        Vec3Set(&st->rot, 0.0f, -o->pitch, 0.0f);
+    }
+
+    if (!MemFlagIsSet(st, 4) && !MemFlagIsSet(st, 0x16)) {
+        st->rot.x = -o->pitch;
+    }
+
+    st->f3C = d->f34 * o->desc->fF4[o->follow.index];
+    st->f38 = d->f34 * o->desc->fF0;
+    st->scale = d->f34 * o->desc->scale[o->follow.index];
+
+    if (o->desc->fC == 0x00012EC1 && MemFlagIsSet(&o->follow, 4)) {
+        st->scale *= 0.6666f;
+    }
+    return 1;
+}
+
+int FollowOffsetUpdate(void* self);
+float fn_80017084(float degrees);
+extern "C" void fn_8016D614(Vec3* out, Vec3* a, Vec3* b);
+extern "C" void fn_8016D648(Vec3* out, Vec3* a, Vec3* b);
+extern float lbl_804D31B0;
+extern float lbl_804D31B4;
+extern float lbl_804D31B8;
+
+static inline void Vec3Scale(Vec3* v, float s) {
+    v->x *= s;
+    v->y *= s;
+    v->z *= s;
+}
+
+// Blends this body with the one it follows, with a weight that pulses with time.
+extern "C" int fn_801AEA0C(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyData* d;
+    EnemyObj* o = (EnemyObj*)oArg;
+    d = o->data;
+    EnemyObj* msg[8];
+    if (SendMsg(d->f10, 0x400, msg) == 0 || msg[0] == 0) {
+        return FollowOffsetUpdate(o);
+    }
+    EnemyObj* other = msg[0];
+    float t = lbl_804D31B4 * fn_80017084(0.04f * d->f38);
+    t += lbl_804D31B0;
+    fn_8016D68C(&o->pitch, &other->pitch);
+    FollowOffsetUpdate(o);
+    FollowOffsetUpdate(other);
+    Vec3 turn;
+    fn_8016D614(&turn, &other->follow.rot, &o->follow.rot);
+    Vec3Scale(&turn, t);
+    fn_8016D648(&o->follow.rot, &o->follow.rot, &turn);
+    o->follow.rot.x *= 0.1f;
+    Vec3Scale(&other->follow.offset, t);
+    Vec3Scale(&o->follow.offset, 1.0f - t);
+    o->follow.offset.x += other->follow.offset.x;
+    o->follow.offset.y += other->follow.offset.y;
+    o->follow.offset.z += other->follow.offset.z;
+    return 1;
+}
 
 struct PhysLink {
     u8 pad00[0xBC];
@@ -319,8 +614,44 @@ float EnemyZero() {
     return 0.0f;
 }
 
-// TODO (not drafted yet, 0x1B0 bytes at 0x801AEC68): game logic
-extern "C" void fn_801AEC68();
+extern "C" void fn_800B5BF8(void* obj, Vec3* out);
+
+// Advances the pulse and blends the two bodies' vectors (fn_800B5BF8) with it; returns 0.4f unless the result is zero.
+extern "C" float fn_801AEC68(void* oArg, Vec3* out) {
+    if (oArg == 0) {
+        return 0.0f;
+    }
+    EnemyData* d;
+    EnemyObj* other;
+    EnemyObj* o = (EnemyObj*)oArg;
+    d = o->data;
+    EnemyObj* msg[8];
+    if (SendMsg(d->f10, 0x400, msg) != 0) {
+        other = msg[0];
+        d->f38 += o->f138;
+        float t = lbl_804D31B4 * fn_80017084(0.04f * d->f38);
+        t += lbl_804D31B0;
+        t -= d->f3C * lbl_804D31B8;
+        Vec3 a;
+        Vec3 b;
+        fn_800B5BF8(other, &a);
+        fn_800B5BF8(o, &b);
+        float s = 1.0f - t;
+        Vec3Scale(&a, t);
+        Vec3Scale(&b, s);
+        out->x = a.x + b.x;
+        out->y = a.y + b.y;
+        out->z = a.z + b.z;
+        float absZ = __fabsf(out->z);
+        float absX = __fabsf(out->x);
+        float absY = __fabsf(out->y);
+        if ((absZ > 1.1920929e-07f) + (absX > 1.1920929e-07f) + (absY > 1.1920929e-07f) == 0) {
+            return 0.0f;
+        }
+        return 0.4f;
+    }
+    return 0.0f;
+}
 
 struct HitQuery {
     Actor* ignore;   // 0x00
@@ -357,8 +688,160 @@ int EnemyHitFilter(HitQuery* q, int* out) {
     return 2;
 }
 
-// TODO (not drafted yet, 0x520 bytes at 0x801AEEF0): game logic
-extern "C" void fn_801AEEF0();
+void PlacementToMatrix(Mtx34* m, PlaceF* place);
+void FollowSetTargetVec(void* follow, Vec3* vec);
+extern "C" int fn_80117FB4(void);
+extern "C" void fn_800E1098(Vec3* out, Vec3* in, float length);
+extern "C" int fn_8001F928(void* obj, int* box, u32 mask, void* callback, void* ctx);
+extern "C" void fn_8009F63C(Mtx34* out, Mtx34* in);
+extern "C" void fn_8009F44C(IVec3* out, void* m, IVec3* in);
+extern "C" int fn_80162940(void* sm, int id);
+extern "C" void fn_80162610(void* obj, void* sm, int id);
+extern float lbl_804D3180;
+extern float lbl_804D3184;
+extern float lbl_804D3188;
+extern float lbl_804D318C;
+extern float lbl_804D3190;
+extern float lbl_804D3194;
+
+// Data of message 0xC14.
+struct EnemyReleaseMsg {
+    int unk0;        // 0x00
+    int unk4;        // 0x04
+    int from;        // 0x08
+    int hash;        // 0x0C
+};
+
+// An inline: the sender handle is read before the target is tested.
+static inline void EnemySendRelease(int to, int from) {
+    if (to != -1) {
+        EnemyReleaseMsg release;
+        release.from = from;
+        release.hash = 0x771E036F;
+        release.unk4 = 0;
+        SendMsg(to, 0xC14, &release);
+    }
+}
+
+// Per-frame update while following a body: pulse, meter, move towards it and look for it along a ray.
+extern "C" int fn_801AEEF0(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    if (d->f10 == -1) {
+        return 1;
+    }
+    if (fn_80117FB4() == 0) {
+        return 1;
+    }
+    switch (d->f0) {
+    case 0x3147A953:
+        return 1;
+    case 0xACBEC0A8:
+        return 1;
+    case 0x3529A482:
+        break;
+    }
+    if (d->f8 == -1) {
+        return 1;
+    }
+    Vec3 pos;
+    fn_800BB8B8(o, &pos);
+    d->f40 += o->f138;
+    float wave = fn_80017084(d->f40 * lbl_804D3194);
+    float rise;
+    switch (o->i5D0) {
+    case 0:
+        rise = lbl_804D3180;
+        break;
+    case 1:
+        rise = lbl_804D3184;
+        break;
+    case 2:
+        rise = lbl_804D3188;
+        break;
+    case 3:
+        rise = lbl_804D318C;
+        break;
+    default:
+        rise = lbl_804D3184;
+        break;
+    }
+    if (d->f44 * wave < 0.0f) {
+        d->f3C += 0.001f * o->f138 * rise;
+    } else {
+        d->f3C -= 0.001f * o->f138 * lbl_804D3190;
+        d->f3C = d->f3C > 0.0f ? d->f3C : 0.0f;
+    }
+    d->f44 = wave;
+
+    if (d->f3C >= 1.0f) {
+        EnemySendRelease(d->f10, o->handle);
+    }
+    float absZ = __fabsf(pos.z);
+    float absX = __fabsf(pos.x);
+    float absY = __fabsf(pos.y);
+    if ((absZ > 1.1920929e-07f) + (absX > 1.1920929e-07f) + (absY > 1.1920929e-07f)) {
+        pos.x -= o->x;
+        pos.y -= o->y;
+        pos.z -= o->z;
+        pos.z = 0.0f;
+        fn_800E1098(&pos, &pos, 350.0f);
+        pos.z = -300.0f;
+        pos.x += o->x;
+        pos.y += o->y;
+        pos.z += o->z;
+        FollowSetTargetVec(&o->follow, &pos);
+        ConditionUpdateBit(&o->follow, 4, 1);
+    }
+
+    int best = 5000;
+    d->f14 = 0;
+    IVec3 reach;
+    reach.x = 0;
+    reach.y = 5000;
+    reach.z = 0;
+    Mtx34 m;
+    int box[6];
+    EnemyObj* msg[8];
+    SendMsg(d->f10, 0x400, msg);
+    int type = (u32)d->f10 >> 24;
+    if (type == 2) {
+        PlacementToMatrix(&m, (PlaceF*)((u8*)msg[0] + 0x1C0));
+        fn_8009F63C(&m, &m);
+        fn_8009F44C(&reach, &m, &reach);
+        box[3] = o->pos.x + reach.x;
+        box[4] = o->pos.y + reach.y;
+        box[5] = o->pos.z + reach.z;
+        box[0] = o->pos.x;
+        box[1] = o->pos.y;
+        box[2] = o->pos.z;
+        fn_8001F928(o, box, 0x20000000, (void*)EnemyHitFilter, &best);
+        if (best < Rand() % 1500 + 1500) {
+            d->f14 = 1;
+        }
+    } else if (type == 0x13) {
+        EnemyObj* other = msg[0];
+        fn_8009F44C(&reach, o, &reach);
+        box[3] = o->pos.x + reach.x;
+        box[4] = o->pos.y + reach.y;
+        box[5] = o->pos.z + reach.z;
+        box[0] = o->pos.x;
+        box[1] = o->pos.y;
+        box[2] = o->pos.z;
+        fn_8001F928(o, box, 0x20000000, (void*)EnemyHitFilter, &best);
+        if (best < Rand() % 1500 + 1500 && fn_80162940(o->sm894, 2) != 0) {
+            float theirs = (float)rand() / 32767.0f;
+            float ours = (float)rand() / 32767.0f;
+            if (o->f5B8 * ours > other->f5B8 * theirs) {
+                fn_80162610(o, o->sm894, 2);
+            }
+        }
+    }
+    return 0;
+}
 
 // TODO (not drafted yet, 0xC0 bytes at 0x801AF410): game logic
 extern "C" void fn_801AF410();
@@ -408,8 +891,86 @@ extern "C" void fn_801AF71C();
 // TODO (not drafted yet, 0x790 bytes at 0x801AF7EC): game logic
 extern "C" void fn_801AF7EC();
 
-// TODO (not drafted yet, 0x300 bytes at 0x801AFF7C): game logic
-extern "C" void fn_801AFF7C();
+int ConditionSetBit(void* cond, int bit, int set);
+extern "C" int fn_801174B0(EnemyObj* o, EnemyObj* other);
+extern "C" void fn_800B6CAC(EnemyObj* o, void* fn);
+extern "C" void fn_800B6D04(EnemyObj* o, void* fn);
+extern "C" void fn_800B5028();
+extern "C" int fn_8016F120(int sound, IVec3* pos);
+extern "C" void fn_8016EDD8(int handle, IVec3* pos);
+extern float lbl_804D31A4;
+extern float lbl_804D31A8;
+extern float lbl_804D31AC;
+extern int lbl_804D31BC;
+
+// Per-frame update: lets the size pulse (with its looping sound) and takes hold of the body it has reached.
+extern "C" int fn_801AFF7C(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    if (fn_80117FB4() == 0) {
+        return 1;
+    }
+    if (d->f24 > 0.0f) {
+        d->f24 -= o->f138;
+        if (d->f24 <= 0.0f) {
+            d->f20 = 1.39f;
+        }
+    }
+    if (d->f24 <= 0.0f) {
+        if (o->f91C < d->f20) {
+            o->f91C += 0.39f * (o->f138 / lbl_804D31A4);
+            if (o->f91C > d->f20) {
+                o->f91C = d->f20;
+                d->f20 = 1.0f;
+            }
+        } else if (o->f91C > d->f20) {
+            o->f91C -= 0.39f * (o->f138 / lbl_804D31A4);
+            if (o->f91C < d->f20) {
+                o->f91C = d->f20;
+                d->f24 = Lerp(lbl_804D31A8, lbl_804D31AC, (float)rand() / 32767.0f);
+            }
+        }
+        if (-1.0f == d->f50) {
+            d->f50 = fn_8016F120(lbl_804D31BC, &o->pos);
+        }
+        fn_8016EDD8((int)d->f50, &o->pos);
+    } else if (-1.0f != d->f50) {
+        fn_8016EEF4((int)d->f50);
+        d->f50 = -1.0f;
+    }
+    switch (d->f0) {
+    case 0x3147A953: {
+        EnemyObj* msg[8];
+        SendMsg(d->f8, 0x400, msg);
+        if (msg[0] != 0) {
+            if (fn_801174B0(o, msg[0]) == 1 && (int)((u32)d->f8 >> 24) == 0x13) {
+                EnemyObj* other = msg[0];
+                fn_800B6CAC(o, (void*)fn_800B5BF8);
+                fn_800B6CAC(o, (void*)fn_800B5028);
+                fn_800B6D04(o, (void*)EnemyZero);
+                ConditionSetBit(&o->follow, 0x2D, 0);
+                fn_800B6CAC(other, (void*)fn_800B5BF8);
+                fn_800B6CAC(other, (void*)fn_800B5028);
+                fn_800B6D04(other, (void*)fn_801AEC68);
+                ConditionSetBit(&other->follow, 0x2D, 0);
+                o->cb10C = (void*)EnemyCopyState;
+                other->cb10C = (void*)fn_801AEA0C;
+            }
+            return 1;
+        }
+        break;
+    }
+    case 0xACBEC0A8:
+        return 1;
+    }
+    if (d->f8 == -1) {
+        return 1;
+    }
+    return 0;
+}
 
 int EnemyMsg801B027C(EnemyObj* o) {
     o->data->f14 = 0;
@@ -479,7 +1040,7 @@ int EnemyEnterMode7(void* oArg) {
     fn_80118084(o->link, 0x315C41D, &d->f8);
     fn_80118084(o->link, 0x33FA508, &speed);
     fn_80118084(o->link, 0x7B88DA40, &one);
-    ConditionUpdateBit(o->cond, 4, 1);
+    ConditionUpdateBit(&o->follow, 4, 1);
     return 1;
 }
 
@@ -505,8 +1066,35 @@ int EnemyEnterMode6(void* oArg) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x1E4 bytes at 0x801B0858): game logic
-extern "C" void fn_801B0858();
+// An inline copy of EnemyEnterWander (below): retail repeats the null check and copies the object.
+static inline void EnemyStartWander(void* oArg) {
+    if (oArg != 0) {
+        EnemyObj* o = (EnemyObj*)oArg;
+        EnemyEnterWanderBody(o);
+    }
+}
+
+// Drops the goal (mode 5); with none left it goes straight back to wandering.
+extern "C" int fn_801B0858(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    d->state = 5;
+    d->f0 = 0;
+    d->f8 = -1;
+    if (d->f8 == -1) {
+        EnemyStartWander(o);
+        return 1;
+    }
+    float speed = 300.0f;
+    ClearStateMachine(o);
+    SetStateMachineState(o, 0xF1C37C5C);
+    fn_80118084(o->link, 0x315C41D, &d->f8);
+    fn_80118084(o->link, 0x33FA508, &speed);
+    return 1;
+}
 
 int EnemyEnterWander(void* oArg) {
     if (oArg == 0) {
@@ -526,39 +1114,945 @@ int EnemyEnterWander(void* oArg) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x1B8 bytes at 0x801B0BA4): game logic
-extern "C" void fn_801B0BA4();
+// A random entry of the goal list (-1 when empty); inlined three times in each of fn_801B0BA4 and fn_801B0D5C
+// (separate stack lists).
+static inline int EnemyRandomGoal() {
+    int list[16];
+    int n = fn_800B949C(0x6D8FDBFF, list, 0x10, 1);
+    if (n == 0) {
+        return -1;
+    }
+    return list[Rand() % n];
+}
 
-// TODO (not drafted yet, 0x1B8 bytes at 0x801B0D5C): game logic
-extern "C" void fn_801B0D5C();
+// Enters mode 3: picks a goal (the same way whatever the difficulty) and heads there.
+extern "C" int fn_801B0BA4(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    d->state = 3;
+    d->f0 = 0;
+    float speed;
+    int goal;
+    switch (o->i5D0) {
+    case 0:
+        speed = 300.0f;
+        goal = EnemyRandomGoal();
+        break;
+    case 1:
+    default:
+        speed = 300.0f;
+        goal = EnemyRandomGoal();
+        break;
+    case 2:
+    case 3:
+        speed = 300.0f;
+        goal = EnemyRandomGoal();
+        break;
+    }
+    d->f8 = goal;
+    ClearStateMachine(o);
+    SetStateMachineState(o, 0x469ABA3B);
+    fn_80118084(o->link, 0x315C41D, &d->f8);
+    fn_80118084(o->link, 0x33FA508, &speed);
+    return 1;
+}
 
-// TODO (not drafted yet, 0x448 bytes at 0x801B0F14): game logic
-extern "C" void fn_801B0F14();
+// Enters mode 2 (same as mode 3 otherwise).
+extern "C" int fn_801B0D5C(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    d->state = 2;
+    d->f0 = 0;
+    float speed;
+    int goal;
+    switch (o->i5D0) {
+    case 0:
+        speed = 300.0f;
+        goal = EnemyRandomGoal();
+        break;
+    case 1:
+    default:
+        speed = 300.0f;
+        goal = EnemyRandomGoal();
+        break;
+    case 2:
+    case 3:
+        speed = 300.0f;
+        goal = EnemyRandomGoal();
+        break;
+    }
+    d->f8 = goal;
+    ClearStateMachine(o);
+    SetStateMachineState(o, 0x469ABA3B);
+    fn_80118084(o->link, 0x315C41D, &d->f8);
+    fn_80118084(o->link, 0x33FA508, &speed);
+    return 1;
+}
 
-// TODO (not drafted yet, 0x238 bytes at 0x801B135C): game logic
-extern "C" void fn_801B135C();
+struct Owner;
+float OwnerValue(Owner* o, void* target);        // 0x800AA050
 
-// TODO (not drafted yet, 0x338 bytes at 0x801B1594): game logic
+// The mode 1 target search over list 0x53FA489C; each helper is inlined twice in fn_801B0F14.
+static inline int EnemyRandomSpot() {
+    int list[16];
+    int n = fn_800B949C(0x53FA489C, list, 0x10, 1);
+    if (n == 0) {
+        return -1;
+    }
+    return list[Rand() % n];
+}
 
-// TODO (not drafted yet, 0x64C bytes at 0x801B18CC): game logic
-extern "C" void fn_801B18CC();
+static inline int EnemyNearestSpot(EnemyObj* o) {
+    float best = 3.4028235e38f;
+    int found = -1;
+    int list[16];
+    int n = fn_800B949C(0x53FA489C, list, 0x10, 1);
+    if (n == 0) {
+        return -1;
+    }
+    for (int i = 0; i < n; i++) {
+        EnemyObj* msg[8];
+        SendMsg(list[i], 0x400, msg);
+        float value = OwnerValue((Owner*)o, msg[0]);
+        if (value < best) {
+            best = value;
+            found = list[i];
+        }
+    }
+    return found;
+}
 
-// TODO (not drafted yet, 0x250 bytes at 0x801B1F18): game logic
+// Enters mode 1: heads for a spot picked by difficulty; falls back to mode 3 without one.
+extern "C" int fn_801B0F14(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    d->state = 1;
+    d->f0 = 0;
+    int found;
+    switch (o->i5D0) {
+    case 0:
+        found = EnemyRandomSpot();
+        break;
+    case 1:
+    default:
+        if (o->f5B8 < 0.3f) {
+            found = EnemyRandomSpot();
+        } else {
+            found = EnemyNearestSpot(o);
+        }
+        break;
+    case 2:
+    case 3:
+        found = EnemyNearestSpot(o);
+        break;
+    }
+    d->f8 = found;
+    d->f1C = 200.0f;
+    d->f18 = 7000.0f * ((float)rand() / 32767.0f) + 1500.0f;
+    if (d->f8 == -1) {
+        fn_801B0BA4(oArg);
+        return 1;
+    }
+    float speed = 200.0f;
+    int flag = 1;
+    ClearStateMachine(o);
+    SetStateMachineState(o, 0xF1C37C5C);
+    fn_80118084(o->link, 0x315C41D, &d->f8);
+    fn_80118084(o->link, 0x33FA508, &speed);
+    fn_80118084(o->link, 0x7B88DA40, &flag);
+    return 1;
+}
+
+extern "C" int fn_801B18CC(EnemyObj* o, EnemyData* d);
+
+// Enters mode 0 with the planner's goal; falls back to mode 3 without one.
+extern "C" int fn_801B135C(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    d->state = 0;
+    d->f0 = 0;
+    d->f8 = fn_801B18CC(o, d);
+    if (d->f8 == -1) {
+        fn_801B0BA4(oArg);
+        return 1;
+    }
+    float speed = 300.0f;
+    ClearStateMachine(o);
+    SetStateMachineState(o, 0x469ABA3B);
+    fn_80118084(o->link, 0x315C41D, &d->f8);
+    fn_80118084(o->link, 0x33FA508, &speed);
+    return 1;
+}
+
+struct Owner;
+int OwnerId(Owner* o);                           // 0x800A3A40
+int HandleToPlayer(int handle);                  // 0x800FD720
+int PlayerTeam(int player);                      // 0x800FD68C
+extern "C" int fn_800FD3EC(void);                // player count
+extern "C" int fn_800FD6EC(int player);          // player handle
+extern "C" void* memset(void* dst, int c, unsigned long n);
+
+// The one field read from a player (handle type 2).
+struct EnemyPreyPlayer {
+    u8 pad00[0x2794];
+    void* f2794;     // 0x2794
+};
+
+// Picks a team mate to go for: usually one that can be taken (a creature with a body, or a player with
+// +0x2794 set), and by chance (rising with +0x5D0) the one with the lowest OwnerValue.
+extern "C" int fn_801B1594(EnemyObj* o, EnemyData* d) {
+    if (0.5f * (o->f5B8 * (float)o->i5D0) > (float)rand() / 32767.0f) {
+        int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+        float best = -1.0f;
+        int found = -1;
+        for (int i = 0; i < fn_800FD3EC(); i++) {
+            if (team == PlayerTeam(i)) {
+                int handle = fn_800FD6EC(i);
+                int reply;
+                QueryGet(&reply, handle, 0xE321FA);
+                if (reply != -1) {
+                    EnemyObj* msg[8];
+                    memset(msg, 0, 0x20);
+                    SendMsg(handle, 0x400, msg);
+                    if (msg[0] != 0) {
+                        QueryGet(&reply, handle, 0x1C1A4CC9);
+                        if (reply != -1) {
+                            float value = OwnerValue((Owner*)o, msg[0]);
+                            if (best < 0.0f || value < best) {
+                                found = handle;
+                                best = value;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return found;
+    } else {
+        int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+        int found = -1;
+        int n = fn_800FD3EC();
+        int count = n + rand() % n;
+        for (int i = 0; i < count; i++) {
+            if (team == PlayerTeam(i)) {
+                int handle = fn_800FD6EC(i);
+                int reply;
+                QueryGet(&reply, handle, 0xE321FA);
+                if (reply != -1) {
+                    EnemyObj* msg[8];
+                    memset(msg, 0, 0x20);
+                    SendMsg(handle, 0x400, msg);
+                    if (msg[0] != 0) {
+                        int type = (u32)handle >> 24;
+                        if (type == 0x13) {
+                            if (msg[0]->data->f10 != -1) {
+                                found = handle;
+                            }
+                        } else if (type == 2 && ((EnemyPreyPlayer*)msg[0])->f2794 != 0) {
+                            found = handle;
+                        }
+                    }
+                }
+            }
+        }
+        return found;
+    }
+}
+
+void* OwnerGetInfo(u32 handle);                  // 0x8002394C
+extern "C" int fn_800BC01C(EnemyObj* o, Vec3* target);
+
+// Reply to message 0x401 as used by the rival search below.
+struct EnemyRivalReply {
+    u8 pad00[0x10];
+    float f10;       // 0x10
+    u8 pad14[0x20 - 0x14];
+};
+
+// A living player of another team, starting at a random one. Inlined twice in fn_801B18CC (two identical
+// blocks with their own stack buffers).
+static inline int EnemyRandomRival(EnemyObj* o) {
+    int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+    int n = fn_800FD3EC();
+    int found = -1;
+    if (n < 0) {
+        return found;
+    }
+    int count = n + rand() % n;
+    for (int i = 0; i < count; i++) {
+        int player = i % n;
+        int handle = fn_800FD6EC(player);
+        if (team != PlayerTeam(player) && handle != -1) {
+            int reply;
+            if (QueryGet(&reply, handle, 0xE321FA) != 0 && reply != -1) {
+                EnemyObj* msg[8];
+                SendMsg(handle, 0x400, msg);
+                EnemyRivalReply info;
+                SendMsg(handle, 0x401, &info);
+                Msg40A ask;
+                ask.actor = (Actor*)msg[0];
+                ask.unk04 = o->handle;
+                ask.anim = 0x3CA34BD6;
+                if (SendMsg(handle, 0x40A, &ask) != 0 && info.f10 > 0.0f) {
+                    found = handle;
+                }
+            }
+        }
+    }
+    return found;
+}
+
+// The same with the lowest OwnerValue instead; also inlined twice.
+static inline int EnemyNearestRival(EnemyObj* o) {
+    float best = 3.4028235e38f;
+    int found = -1;
+    int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+    for (int i = 0; i < fn_800FD3EC(); i++) {
+        int handle = fn_800FD6EC(i);
+        if (team != PlayerTeam(i) && handle != -1) {
+            int reply;
+            if (QueryGet(&reply, handle, 0xE321FA) != 0 && reply != -1) {
+                EnemyObj* msg[8];
+                SendMsg(handle, 0x400, msg);
+                EnemyRivalReply info;
+                SendMsg(handle, 0x401, &info);
+                Msg40A ask;
+                ask.actor = (Actor*)msg[0];
+                ask.unk04 = o->handle;
+                ask.anim = 0x3CA34BD6;
+                if (SendMsg(handle, 0x40A, &ask) != 0 && info.f10 > 0.0f) {
+                    float value = OwnerValue((Owner*)o, msg[0]);
+                    if (value < best) {
+                        best = value;
+                        found = handle;
+                    }
+                }
+            }
+        }
+    }
+    return found;
+}
+
+// Picks a rival to go for, by difficulty (+0x5D0) and by +0x5B8; gives up (-1) when fn_800BC01C refuses
+// its position.
+extern "C" int fn_801B18CC(EnemyObj* o, EnemyData* d) {
+    int found;
+    switch (o->i5D0) {
+    case 0:
+        found = EnemyRandomRival(o);
+        break;
+    case 1:
+    default:
+        if (o->f5B8 < 0.3f) {
+            found = EnemyRandomRival(o);
+        } else {
+            found = EnemyNearestRival(o);
+        }
+        break;
+    case 2:
+    case 3:
+        found = EnemyNearestRival(o);
+        break;
+    }
+    if (found != -1) {
+        EnemyObj* info = (EnemyObj*)OwnerGetInfo(found);
+        Vec3 pos;
+        pos.x = (float)info->pos.x;
+        pos.y = (float)info->pos.y;
+        pos.z = (float)info->pos.z;
+        if (fn_800BC01C(o, &pos) == 0) {
+            found = -1;
+        }
+    }
+    return found;
+}
+
+// The nearest goal (by OwnerValue, at least 3000 off) lying away from the current follow target; a random
+// one when there is none.
+extern "C" int fn_801B1F18(EnemyObj* o) {
+    float best = 3.4028235e38f;
+    int found = -1;
+    int list[16];
+    int n = fn_800B949C(0x6D8FDBFF, list, 0x10, 1);
+    EnemyObj* target = (EnemyObj*)FollowGetTargetObj(&o->follow);
+    if (target == 0) {
+        fn_800B261C(o, fn_800B26B8(o), &target);
+    }
+    if (n == 0) {
+        return -1;
+    }
+    for (int i = 0; i < n; i++) {
+        EnemyObj* msg[8];
+        SendMsg(list[i], 0x400, msg);
+        float value = OwnerValue((Owner*)o, msg[0]);
+        Vec3 to;
+        to.x = (float)msg[0]->pos.x - o->x;
+        to.y = (float)msg[0]->pos.y - o->y;
+        to.z = (float)msg[0]->pos.z - o->z;
+        Vec3 away;
+        if (target != 0) {
+            away.x = (float)target->pos.x - o->x;
+            away.y = (float)target->pos.y - o->y;
+            away.z = (float)target->pos.z - o->z;
+        } else {
+            away.x = to.x * -1.0f;
+            away.y = to.y * -1.0f;
+            away.z = to.z * -1.0f;
+        }
+        if (value < best && value > 3000.0f && away.x * to.x + away.y * to.y + away.z * to.z < 0.0f) {
+            best = value;
+            found = list[i];
+        }
+    }
+    if (found == -1) {
+        found = EnemyRandomGoal();
+    }
+    return found;
+}
 
 // TODO (not drafted yet, 0x100 bytes at 0x801B2168): game logic
 extern "C" void fn_801B2168();
 
-// TODO (not drafted yet, 0x68C bytes at 0x801B2268): game logic
-extern "C" void fn_801B2268();
+// Message 0x407 (damage); same layout as u_80181644's DamageMsg.
+struct EnemyDamageMsg {
+    void* target;    // 0x00
+    void* source;    // 0x04
+    int owner;       // 0x08
+    float amount;    // 0x0C
+    float f10;       // 0x10
+    int hash;        // 0x14
+    IVec3 pos;       // 0x18
+    IVec3 normal;    // 0x24
+    IVec3 dir;       // 0x30
+    int material;    // 0x3C
+    int f40;         // 0x40
+    int bone;        // 0x44
+    int surface;     // 0x48
+    float force;     // 0x4C
+    float f50;       // 0x50
+    int f54;         // 0x54: set to 1 on entry, 0 on death
+    int result;      // 0x58
+};
 
-// TODO (not drafted yet, 0x3F4 bytes at 0x801B28F4): game logic
-extern "C" void fn_801B28F4();
+extern "C" int fn_800F7C64(int state, u32 hash);
+extern "C" int fn_800FC3B8(int arg);
+extern "C" void fn_80116E30(void* owner);
+extern "C" void fn_80090390(int p, int value);
+extern "C" void fn_801D55CC(void* p);
+extern "C" void fn_800B20B8(EnemyObj* owner, int handle);
+struct ExtraMsg;
+void ExtraTrailApply(ExtraHolder* holder, ExtraMsg* msg);
+void ExtraTrailAttach(ExtraHolder* holder);
+extern float lbl_804D5170;
 
-// TODO (not drafted yet, 0x634 bytes at 0x801B2CE8): game logic
-extern "C" void fn_801B2CE8();
+// Tells the world (0x4B000000) who killed whom; inlined twice in fn_801B2268 (two message slots).
+static inline void EnemySendKilled(int killer, int victim) {
+    EnemyReleaseMsg msg;
+    msg.from = killer;
+    msg.hash = 0x7C3F4E3E;
+    msg.unk4 = victim;
+    SendMsg(0x4B000000, 0xC14, &msg);
+}
 
-// TODO (not drafted yet, 0x2D4 bytes at 0x801B331C): game logic
-extern "C" void fn_801B331C();
+// Damage (message 0x407).
+extern "C" int fn_801B2268(EnemyObj* o, EnemyDamageMsg* msg) {
+    EnemyData* d;
+    int killed = 0;
+    if (o == 0) {
+        return 0;
+    }
+    d = o->data;
+    float damage = 0.0f;
+    msg->f54 = 1;
+    int reply;
+    QueryGet(&reply, 0x4B000000, 0x0E83B88B);
+    if (reply == 0 && msg->hash != 0x2EFC66CA) {
+        if (msg->owner != OwnerId((Owner*)o)) {
+            int team = PlayerTeam(HandleToPlayer(msg->owner));
+            if (team == PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)))) {
+                return 1;
+            }
+        }
+    }
+    int bone = AssetFind(0xF1754BF2, 0x21C5E0);
+    if (bone == ModelBoneName(o->model, msg->bone)) {
+        msg->amount *= 3.0f;
+    }
+    if (fn_800F7C64(o->itemState, 0x32819B90) != 0 || fn_800FC3B8(0x13) != 0) {
+        msg->amount *= 0.5f;
+    }
+    switch (msg->hash) {
+    case 0x2EFC66CA:
+        if (d->fC == -1) {
+            if (fn_80116E08((Actor*)o) != 0) {
+                fn_80116E30(o);
+                d->f18 = 5000.0f;
+            } else {
+                d->f34 = lbl_804D5170;
+            }
+        } else if (d->f10 != -1) {
+            SendMsg(d->f10, 0x407, msg);
+            return 1;
+        }
+        break;
+    case 0x403548D0:
+        if (d->fC == -1 && fn_80116E08((Actor*)o) == 0) {
+            damage = 0.5f * msg->amount;
+            d->f28 = 255.0f;
+            d->f30 = -1;
+            d->f4C = 300.0f;
+        }
+        break;
+    case 0x672F35C2:
+        return 1;
+    case 0x8E6B7D5C:
+        if (fn_80116E08((Actor*)o) != 0) {
+            damage = msg->amount;
+        }
+        if (msg->owner == o->handle && o->link->fBC != -1) {
+            EnemyDamageMsg copy;
+            copy = *msg;
+            copy.target = 0;
+            SendMsg(o->link->fBC, 0x407, &copy);
+        }
+        break;
+    case 0xD6439522:
+    case 0x20C4AB6B:
+    case 0x20EE36:
+    case 0xA1DA5A0F:
+    case 0xABAC17BC:
+    case 0xA1DA7885:
+    case 0x8FC151EE:
+        if (fn_80116E08((Actor*)o) != 0) {
+            damage = msg->amount;
+        }
+        break;
+    default:
+        damage = msg->amount;
+        break;
+    }
+    if (o->health <= 0.0f) {
+        if (o->trail != 0) {
+            ExtraTrailApply(o->trail, (ExtraMsg*)msg);
+        }
+        return 1;
+    }
+    if (damage > 1.1920929e-07f) {
+        o->health -= damage;
+        o->f214 = msg->bone;
+        if (fn_80116E08((Actor*)o) != 0) {
+            o->link->f60 = o->health;
+        } else {
+            o->link->f8 = o->health;
+        }
+        if (msg->hash != 0x6CA5F172) {
+            fn_800B20B8(o, msg->owner);
+        }
+        if (o->health <= 0.0f) {
+            if (o->link->fBC != -1 && d->fC == -1 && o->link->held != 0 && fn_802A1D04() == 3) {
+                EnemyHeld* held = o->link->held;
+                int type = (u32)held->handle >> 24;
+                if (type == 4) {
+                    held->health904 = o->health;
+                } else if (type == 2) {
+                    held->health1500 = o->health;
+                }
+            }
+            if (HasCondition(&o->follow, 0xC) != 0) {
+                ConditionSetBit(&o->follow, 0xC, 0);
+                fn_80090390(o->fD4, 0);
+            }
+            ConditionSetBit(&o->follow, 9, 1);
+            msg->f54 = 0;
+            if (o->trail != 0) {
+                ExtraTrailAttach(o->trail);
+                if (o->f5F4 != 0) {
+                    fn_801D55CC(o->f5F4);
+                    o->f5F4 = 0;
+                }
+            }
+            if (d->f10 != -1) {
+                EnemySendKilled(d->f10, o->handle);
+                killed = 1;
+            } else if (o->link->fBC == -1 || d->fC != -1) {
+                EnemySendKilled(msg->owner, o->handle);
+                killed = 1;
+            }
+        } else {
+            ConditionSetBit(&o->follow, 4, 1);
+        }
+        if (msg->hash != 0x6CA5F172 && o->trail != 0) {
+            ExtraTrailApply(o->trail, (ExtraMsg*)msg);
+        }
+    }
+    if (fn_802A1D04() == 3 && killed == 0) {
+        msg->f54 = 1;
+    }
+    return 1;
+}
+
+// Payload of message 0x41E (value query).
+struct EnemyQueryMsg {
+    int unk0;        // 0x00
+    int hash;        // 0x04
+    int unk8;        // 0x08
+    union {
+        int result;  // 0x0C
+        float resultF;
+    };
+};
+
+// One row of the unit's mode table (.data 0x803AAE18).
+struct EnemyModeRow {
+    void* cb00;
+    void* cb04;
+    void* cb08;
+    const char* name; // 0x0C
+};
+extern EnemyModeRow lbl_803AAE18[];
+extern "C" void fn_8028C188(void* out, char* data, int len);
+
+// Answers value queries (message 0x41E). The possessed-body cases forward the query with the address of the
+// parameter itself (retail passes r1+8).
+extern "C" int fn_801B28F4(EnemyObj* o, EnemyQueryMsg* q) {
+    if (o == 0) {
+        return 0;
+    }
+    EnemyData* d = o->data;
+    switch (q->hash) {
+    case 0x5ED5BF20:
+        if (o->health <= 0.0f) {
+            q->result = -1;
+            return 1;
+        }
+        switch (PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)))) {
+        case 1:
+            if (fn_80116E08((Actor*)o) != 0) {
+                q->result = 0x8EB9A32A;
+            } else {
+                q->result = 0xFF13CD01;
+            }
+            break;
+        case 0:
+            if (fn_80116E08((Actor*)o) != 0) {
+                q->result = 0xA78FF993;
+            } else {
+                q->result = 0x010843B8;
+            }
+            break;
+        case 2:
+            if (fn_80116E08((Actor*)o) != 0) {
+                q->result = 0xEF89229C;
+            } else {
+                q->result = 0xB8343BCF;
+            }
+            break;
+        case 3:
+            if (fn_80116E08((Actor*)o) != 0) {
+                q->result = 0x05C6D2AD;
+            } else {
+                q->result = 0x69AC8DDE;
+            }
+            break;
+        default:
+            q->result = 0x9BCFA01C;
+            break;
+        }
+        return 1;
+    case 0x9BD4EF06:
+        q->result = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+        return 1;
+    case 0x0C343772:
+        q->result = o->i5D0;
+        return 1;
+    case 0xE321FA:
+        q->result = d->fC;
+        return 1;
+    case 0xCB366D36:
+        q->result = d->f14;
+        return 1;
+    case 0x2DA8293C:
+        if (o->link->fBC != -1) {
+            return SendMsg(o->link->fBC, 0x41E, &q);
+        }
+        q->result = o->itemState;
+        return 1;
+    case 0xDFF3097A:
+        if (o->link->fBC != -1) {
+            return SendMsg(o->link->fBC, 0x41E, &q);
+        }
+        q->result = o->f8F0;
+        return 1;
+    case 0x1C1A4CC9:
+        q->result = d->f10;
+        return 1;
+    case 0xAD8576FA: {
+        String name(lbl_803AAE18[d->state].name);
+        String newline("\n");
+        const String& text = name + newline;
+        fn_8028C188(&q->result, text.mData, text.mLength);
+        return 0;
+    }
+    case 0x8132F1B1:
+        q->result = 1;
+        return 1;
+    case 0xFCA3F0E8:
+        q->resultF = d->f3C;
+        return 1;
+    }
+    return 0;
+}
+
+struct Skin;
+
+// The draw parameters handed to fn_801B2CE8.
+struct EnemyDrawArgs {
+    u8 pad00[0x10];
+    int mode;        // 0x10: a Skin starts here
+    u8 color[4];     // 0x14
+};
+
+extern "C" float* fn_800FD424(int team);
+extern "C" int fn_801409EC(int index);
+void ItemColorDrawQuad(int drawId, int pos, int width, int height, float* color);
+void ItemColorApply(int model, int color, int variant);
+void CrouchSpawnFx(Actor* a, int b);
+Actor* GetPlayer(void);
+Skin* SkinBlendTint(Skin* skin, int r, int g, int b, float t);
+extern "C" int fn_800AFD20(void* owner);
+unsigned char* ModelAnimate(int model, char* bones, int a);
+extern "C" Mtx34* fn_8003A1F0(int model, char* bones, unsigned char* anim);
+extern "C" void fn_8003F15C(int model, Mtx34* mtx, int a, Skin* skin, int flags, float t);
+int ModelNodeIndex(int model, int name);
+int ModelFindBone(int model, int name);
+void ModelNodeSetupByName(int model, int node, int a, int b);
+void Mtx34SetTranslation(Mtx34* m, const Vec3* v);
+extern "C" void fn_8009FC6C(Mtx34* out, Mtx34* a, Mtx34* b);
+extern "C" int fn_800C5E6C(void);
+void* ActorGet(int index);
+extern "C" int fn_800BA84C(int id);
+
+// The team marker above the body; inlined twice in fn_801B2CE8 (two position slots).
+static inline void EnemyDrawTeamMarker(EnemyObj* o) {
+    float* color = fn_800FD424(PlayerTeam(HandleToPlayer(OwnerId((Owner*)o))));
+    Vec3 pos;
+    pos.x = (float)o->pos.x;
+    pos.y = (float)o->pos.y;
+    pos.z = (float)o->pos.z;
+    pos.z += 450.0f;
+    ItemColorDrawQuad(fn_801409EC(5), (int)&pos, 0x60, 0x60, color);
+}
+
+// Draw function: marker, flash tint, a shaking bone, team colour and the model itself.
+extern "C" int fn_801B2CE8(EnemyObj* o, EnemyDrawArgs* args) {
+    if (o == 0) {
+        return 0;
+    }
+    EnemyData* d = o->data;
+    if (d->fC != -1) {
+        if (fn_80116E08((Actor*)o) == 0) {
+            return 1;
+        }
+        if (d->f10 != -1 && (int)((u32)d->f10 >> 24) == 2) {
+            EnemyDrawTeamMarker(o);
+            return 1;
+        }
+    } else if (o->link->fBC != -1) {
+        if (o->link->f60 > 0.0f) {
+            CrouchSpawnFx((Actor*)o, 3);
+        }
+        return 1;
+    }
+    if (d->fC == -1 && fn_80116E08((Actor*)o) == 0) {
+        if (PlayerInHost(GetPlayer()) != 0) {
+            int fade = (int)d->f28;
+            args->color[0] = fade;
+            args->color[1] = fade;
+            args->color[2] = fade;
+            args->color[3] = 0;
+            args->mode = 1;
+        } else {
+            args->color[0] = 0xFF;
+            args->color[1] = 0xFF;
+            args->color[2] = 0xFF;
+            args->color[3] = 0xFF;
+            args->mode = 1;
+        }
+    }
+    float flash = d->f4C;
+    Skin* skin;
+    if (flash > 0.0f) {
+        float t;
+        if (flash < 67.0f) {
+            t = flash / 67.0f;
+        } else if (flash > 233.0f) {
+            t = (300.0f - flash) / 67.0f;
+        } else {
+            t = 1.0f;
+        }
+        skin = SkinBlendTint((Skin*)&args->mode, 0xFF, 0, 0, t);
+    } else {
+        skin = (Skin*)&args->mode;
+    }
+    EnemyDrawTeamMarker(o);
+    if (o->f13C > 20000.0f) {
+        ActorPlayAnim(o->handle, 0xDBE2CAE6, o->handle);
+    }
+    o->f13C = 0.0f;
+    int model = fn_800AFD20(o);
+    Mtx34* mtx = fn_8003A1F0(model, o->bones, ModelAnimate(o->model, 0, 0));
+    if (!(o->flags4C & 1)) {
+        if (fn_80162940(o->sm894, 0x100000) != 0) {
+            int node = ModelNodeIndex(o->model, o->fE4);
+            int bone = ModelFindBone(o->model, o->fE0);
+            if (node != -1) {
+                ModelNodeSetupByName(o->model, node, 1, 1);
+            }
+            if (bone != -1) {
+                Vec3 jitter;
+                jitter.x = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+                jitter.y = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+                jitter.z = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+                Mtx34 shake;
+                Mtx34SetTranslation(&shake, &jitter);
+                fn_8009FC6C(&mtx[bone], &mtx[bone], &shake);
+            }
+        } else {
+            int node = ModelNodeIndex(o->model, o->fE4);
+            if (node != -1) {
+                ModelNodeSetupByName(o->model, node, 0, 1);
+            }
+        }
+    }
+    if (fn_802A1D04() != 0) {
+        int found;
+        QueryGet(&found, 0x4B000000, 0x896F8C7F);
+        if (found != 0 && PlayerInHost((Actor*)ActorGet(fn_800C5E6C())) == 0) {
+            found = 0;
+        }
+        if (found != 0) {
+            ItemColorApply(o->model, -1, -1);
+        } else {
+            ItemColorApply(o->model, -1, PlayerTeam(HandleToPlayer(o->handle)));
+        }
+    }
+    if (o->f8F8 == 6) {
+        float length = (float)fn_800BA84C(9);
+        float t = EnemyClamp((length - o->f8FC) / length, 0.0f, 1.0f);
+        if (t > 0.0f) {
+            fn_8003F15C(model, mtx, o->fD0, skin, 0, t);
+        }
+    } else {
+        fn_8003F15C(model, mtx, o->fD0, skin, 0, fn_80116E08((Actor*)o) != 0 ? 1.0f : d->f28 / 255.0f);
+    }
+    return 1;
+}
+
+void* VAlloc(int size);
+void VFree(void* p);
+void ActorUnlinkOwnerObjects(Actor* a);
+void ExtraTrailClear(ExtraHolder* holder);
+void ExtraTrailInit(ExtraHolder* holder, unsigned long handle, unsigned long model, char* bones, unsigned long arg);
+extern "C" void* fn_800A3990(int handle);
+extern "C" void fn_800A3210(void* owner);
+extern "C" void fn_800CD5D8(void* block, int value);
+
+// Payload of message 0x40D as sent here.
+struct EnemyMsg40D {
+    int unk0;        // 0x00
+    int unk4;        // 0x04
+    int unk8;        // 0x08
+};
+
+// Handles the commands of message 0xC14.
+extern "C" int fn_801B331C(EnemyObj* o, EnemyReleaseMsg* cmd) {
+    if (o == 0 || cmd == 0) {
+        return 0;
+    }
+    EnemyData* d = o->data;
+    switch (cmd->hash) {
+    case 0x6C345908: {
+        int held = d->fC;
+        if (o->link->fBC != -1) {
+            fn_80116E30(o);
+        }
+        int difficulty = o->i5D0;
+        fn_800A3210(o);
+        o->i5D0 = difficulty;
+        fn_800CD5D8(o->skill, difficulty);
+        EnemyData* fresh = o->data;
+        o->f8F8 = 1;
+        o->cb10C = (void*)fn_801AE50C;
+        fresh->fC = held;
+        if (fresh->fC != -1) {
+            EnemyObj* other = (EnemyObj*)fn_800A3990(fresh->fC);
+            fn_800A3210(other);
+            other->pos.x = o->pos.x;
+            other->pos.y = o->pos.y;
+            other->pos.z = o->pos.z;
+            other->f8F8 = 0;
+            fn_801174B0(o, other);
+        }
+        return 1;
+    }
+    case 0x672F35C2:
+        if (o->trail != 0) {
+            ExtraTrailClear(o->trail);
+            VFree(o->trail);
+            o->trail = 0;
+        }
+        return 1;
+    case 0x39CB0CB0:
+        o->cb10C = (void*)fn_801AE50C;
+        fn_800B6CAC(o, (void*)fn_801AEC68);
+        fn_800B6D04(o, (void*)fn_800B5BF8);
+        ConditionSetBit(&o->follow, 0x2D, 1);
+        if (o->trail == 0) {
+            if (o->desc->f16C != 0) {
+                o->trail = (ExtraHolder*)VAlloc(0x20);
+                ExtraTrailInit(o->trail, o->handle, o->model, o->bones, o->desc->f16C);
+            } else {
+                o->trail = 0;
+            }
+        }
+        o->f918 = -999999.0f;
+        return 1;
+    case 0xA867339B:
+        o->cb10C = (void*)fn_801AE50C;
+        fn_800B6CAC(o, (void*)EnemyZero);
+        fn_800B6D04(o, (void*)fn_800B5BF8);
+        ConditionSetBit(&o->follow, 0x2D, 1);
+        return 1;
+    case 0x771E036F:
+        fn_80116E30(o);
+        d->f18 = 5000.0f;
+        return 1;
+    case 0x8140BB1F:
+        return 1;
+    case 0xE00D8842: {
+        EnemyMsg40D msg;
+        msg.unk4 = 1;
+        msg.unk8 = 8;
+        SendMsg(o->handle, 0x40D, &msg);
+        o->f8F8 = 0;
+        ActorUnlinkOwnerObjects((Actor*)o);
+        return 1;
+    }
+    }
+    return 0;
+}
 
 //@@801B35F0
 // Link callback (installed in link[0] with the object in link[1] by the 0x801B4618 setup): stores the value.

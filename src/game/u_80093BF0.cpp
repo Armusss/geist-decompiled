@@ -116,10 +116,17 @@ struct MeshVertex {
     u8 r, g, b, a;
 };
 
+// Lines (type 3) use range.start and range.count as their two vertex indices (MeshDrawPrim).
 struct MeshPrim {
     int material;
     int type;
-    short idx[4];
+    union {
+        short idx[4];
+        struct {
+            int start;
+            int count;
+        } range;
+    };
 };
 
 struct Mesh {
@@ -131,10 +138,14 @@ struct Mesh {
 };
 
 void MeshDraw(Mesh* mesh);
+void GfxSetBlendColor(u8 r, u8 g, u8 b, char a, int mode);
+void GfxSetFlag1(int on);
+extern "C" float fn_800A1394(float degrees);   // sine of an angle in degrees
 
 extern "C" double pow(double x, double y);
 extern "C" double sin(double x);
 extern "C" double cos(double x);
+extern "C" double sqrt(double x);
 extern int __float_nan[];
 
 // The distorted screen is drawn as a grid of GRID_CELLS x GRID_CELLS cells, two triangles each.
@@ -1537,10 +1548,136 @@ void fn_800989AC(int source, float dx, float dy) {
         }
     }
 }
-// TODO (not drafted yet, 0x388 bytes at 0x80098C2C)
-extern "C" void fn_80098C2C();
-// TODO (not drafted yet, 0x284 bytes at 0x80098FB4)
-extern "C" void fn_80098FB4();
+// Draws texture texArg (or a frame-buffer copy) over itself in steps along the screen direction (x, y): one quad per
+// pixel of length, each a little further out in texture coordinates.
+extern "C" void fn_80098C2C(int x, int y, int texArg);
+void fn_80098C2C(int x, int y, int texArg) {
+    GXTexObj* tex;
+    if (lbl_804D4154 == 0) {
+        int len2 = x * x + y * y;
+        int n;
+        if (len2 <= 0) {
+            n = 0;
+        } else {
+            n = (int)(float)sqrt((double)len2);
+        }
+        float length = n;
+        if (texArg != 0) {
+            tex = (GXTexObj*)texArg;
+        } else {
+            GfxFbCommit();
+            tex = (GXTexObj*)fn_80115A34(0, 1, 0);
+        }
+        if (tex != 0) {
+            GfxSetVtxDesc(2);
+            fn_80008D10();
+            GfxSetMaterial(0);
+            CubeTevOneStageTextured();
+            GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+            GXSetAlphaUpdate(GX_TRUE);
+            GXSetColorUpdate(GX_TRUE);
+            GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+            GfxSetCullMode(1);
+            GfxSetBlendMode(1, 4, 5, 3);
+            GfxLoadTexObj(tex, 0);
+
+            float dx = x / length;
+            float dy = y / length;
+            int half = (int)length / 2;
+            for (float i = 0.0f; i < length; i += 1.0f) {
+                float px = dx * i;
+                float py = dy * i;
+                MeshVertex verts[4] = {
+                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0xFF, 0xFF, 0xFF, 0x3F},
+                    {0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0xFF, 0xFF, 0xFF, 0x3F},
+                    {1.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0xFF, 0xFF, 0xFF, 0x3F},
+                    {1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0xFF, 0xFF, 0xFF, 0x3F},
+                };
+                MeshPrim prims[2] = {{-2, 0, {0, 0, 0}}, {-2, 0, {0, 0, 0}}};
+                Mesh mesh = {0, verts, prims, 4, 2};
+                float ox = px * (1.0f / 512.0f);
+                float oy = py * (1.0f / 448.0f);
+                verts[0].v = verts[3].v = lbl_804D472C;
+                verts[1].v = verts[2].v = lbl_804D2A54;
+                verts[0].u = verts[1].u = lbl_804D4728;
+                verts[2].u = verts[3].u = lbl_804D2A50;
+                prims[0].idx[0] = 0;
+                prims[0].idx[1] = 1;
+                prims[0].idx[2] = 3;
+                prims[1].idx[0] = 3;
+                prims[1].idx[1] = 1;
+                prims[1].idx[2] = 2;
+                verts[0].x = verts[1].x = ox;
+                verts[2].x = verts[3].x = 1.0f + ox;
+                verts[0].y = verts[3].y = oy;
+                verts[1].y = verts[2].y = 1.0f + oy;
+                verts[0].a = verts[1].a = verts[2].a = verts[3].a = 0xFF / half;
+                MeshDraw(&mesh);
+            }
+            fn_8000FF7C();
+            fn_800097F0();
+        }
+    }
+}
+// Draws texture texArg (or a frame-buffer copy) count times, each pass shrunk by another 1/128 from every edge and
+// fainter.
+extern "C" void fn_80098FB4(int count, int texArg);
+void fn_80098FB4(int count, int texArg) {
+    if (lbl_804D4154 == 0) {
+        static float sStep = 1.0f / 128.0f;
+        GXTexObj* tex;
+        if (texArg != 0) {
+            tex = (GXTexObj*)texArg;
+        } else {
+            GfxFbCommit();
+            tex = (GXTexObj*)fn_80115A34(0, 1, 0);
+        }
+        if (tex != 0) {
+            GfxSetVtxDesc(2);
+            fn_80008D10();
+            GfxSetMaterial(0);
+            CubeTevOneStageTextured();
+            GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+            GXSetAlphaUpdate(GX_TRUE);
+            GXSetColorUpdate(GX_TRUE);
+            GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+            GfxSetCullMode(1);
+            GfxSetBlendMode(1, 4, 5, 3);
+            GfxLoadTexObj(tex, 0);
+
+            float inset = sStep;
+            for (int i = count; i > 0; i--) {
+                MeshVertex verts[4] = {
+                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0xFF, 0xFF, 0xFF, 0x7F},
+                    {0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0xFF, 0xFF, 0xFF, 0x7F},
+                    {1.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0xFF, 0xFF, 0xFF, 0x7F},
+                    {1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0xFF, 0xFF, 0xFF, 0x7F},
+                };
+                MeshPrim prims[2] = {{-2, 0, {0, 0, 0}}, {-2, 0, {0, 0, 0}}};
+                Mesh mesh = {0, verts, prims, 4, 2};
+                prims[0].idx[0] = 0;
+                prims[0].idx[1] = 1;
+                prims[0].idx[2] = 2;
+                prims[1].idx[0] = 2;
+                prims[1].idx[1] = 3;
+                prims[1].idx[2] = 0;
+                float u0 = inset * lbl_804D2A58 + lbl_804D4728;
+                float u1 = (1.0f - inset) * lbl_804D2A58 + lbl_804D4728;
+                float v0 = inset * lbl_804D2A5C + lbl_804D472C;
+                float v1 = (1.0f - inset) * lbl_804D2A5C + lbl_804D472C;
+                verts[0].u = verts[1].u = u0;
+                verts[2].u = verts[3].u = u1;
+                verts[0].v = verts[3].v = v0;
+                verts[1].v = verts[2].v = v1;
+                verts[0].a = verts[1].a = verts[2].a = verts[3].a = 0x7F / (count - i + 1);
+                MeshDraw(&mesh);
+                inset += sStep;
+            }
+            fn_8000FF7C();
+            fn_800097F0();
+        }
+    }
+}
 
 // Stores a rectangle (x0, y0, x1, y1) as origin and size.
 void AnimSetRect(float x0, float y0, float x1, float y1) {
@@ -1636,10 +1773,122 @@ void fn_8009925C(int alpha, float time, float strength) {
     }
     MeshDraw(&mesh);
 }
-// TODO (not drafted yet, 0x1A4 bytes at 0x80099D74)
-// (declared above)
-// TODO (not drafted yet, 0x668 bytes at 0x80099F18)
-// (declared above)
+// Draws the outline of the screen as four lines in colour (r, g, b, alpha).
+void fn_80099D74(int r, int g, int b, int alpha) {
+    MeshVertex verts[4];
+    MeshPrim prims[4];
+    Mesh mesh = {0, verts, prims, 4, 4};
+    GfxSetBlendColor(r, g, b, alpha, -3);
+    GfxSetFlag1(1);
+
+    verts[0].u = 0.0f;
+    verts[0].v = 0.0f;
+    verts[0].x = 0.0f;
+    verts[0].y = 1.0f;
+    verts[0].z = 0.0f;
+    verts[0].r = r;
+    verts[0].g = g;
+    verts[0].b = b;
+    verts[0].a = alpha;
+    verts[1].u = 1.0f;
+    verts[1].v = 0.0f;
+    verts[1].x = 1.0f;
+    verts[1].y = 1.0f;
+    verts[1].z = 0.0f;
+    verts[1].r = r;
+    verts[1].g = g;
+    verts[1].b = b;
+    verts[1].a = alpha;
+    verts[2].u = 1.0f;
+    verts[2].v = 1.0f;
+    verts[2].x = 1.0f;
+    verts[2].y = 0.0f;
+    verts[2].z = 0.0f;
+    verts[2].r = r;
+    verts[2].g = g;
+    verts[2].b = b;
+    verts[2].a = alpha;
+    verts[3].u = 0.0f;
+    verts[3].v = 1.0f;
+    verts[3].x = 0.0f;
+    verts[3].y = 0.0f;
+    verts[3].z = 0.0f;
+    verts[3].r = r;
+    verts[3].g = g;
+    verts[3].b = b;
+    verts[3].a = alpha;
+
+    prims[0].material = -3;
+    prims[0].type = 3;
+    prims[0].range.start = 0;
+    prims[0].range.count = 1;
+    prims[1].material = -3;
+    prims[1].type = 3;
+    prims[1].range.start = 1;
+    prims[1].range.count = 2;
+    prims[2].material = -3;
+    prims[2].type = 3;
+    prims[2].range.start = 2;
+    prims[2].range.count = 3;
+    prims[3].material = -3;
+    prims[3].type = 3;
+    prims[3].range.start = 3;
+    prims[3].range.count = 0;
+
+    MeshDraw(&mesh);
+    fn_80009E10();
+    GfxSetFlag1(0);
+}
+// Draws the current texture over the whole screen as a grid with a travelling sine wave; mode advances the wave
+// and pulses the vertical stretch, t scales the sideways displacement.
+void fn_80099F18(int mode, float t) {
+    MeshVertex verts[GRID_VERTS];
+    MeshPrim prims[GRID_PRIMS];
+    Mesh mesh = {0, verts, prims, GRID_VERTS, GRID_PRIMS};
+    int x, y, n;
+    int angle = mode * 360;
+    float stretch = 0.001 * fn_800A1394(angle / 750.0f) + 0.001;
+    t *= 0.08f;
+
+    n = 0;
+    for (y = 0; y < GRID_POINTS; y++) {
+        for (x = 0; x < GRID_POINTS; x++) {
+            float fx = (float)x / GRID_CELLS;
+            float fy = (float)y / GRID_CELLS;
+            float s = fn_800A1394(720.0f * fy + angle / 250.0f);
+            verts[n].u = t * s + (fx * lbl_804D2A58 + lbl_804D4728);
+            verts[n].v = (fy - 0.5f) * stretch + (fy * lbl_804D2A5C + lbl_804D472C);
+            verts[n].x = fx;
+            verts[n].y = fy;
+            verts[n].z = 0.0f;
+            verts[n].r = 255;
+            verts[n].g = 255;
+            verts[n].b = 255;
+            verts[n].a = 255;
+            n++;
+        }
+    }
+    n = 0;
+    for (y = 0; y < GRID_CELLS; y++) {
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = y * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + GRID_POINTS;
+            prims[n].idx[2] = prims[n].idx[0] + 1;
+            n++;
+        }
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = (y + 1) * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + 1;
+            prims[n].idx[2] = prims[n].idx[1] - GRID_POINTS;
+            n++;
+        }
+    }
+    MeshDraw(&mesh);
+}
 // The game's MSL sqrtf (inline in its math.h), as in ode/matrix.cpp.
 static inline int FpClassifyf(float x) {
     switch (*(unsigned long*)&x & 0x7F800000U) {
@@ -1932,8 +2181,35 @@ void fn_8009B940(float t) {
         MeshDraw(&border);
     }
 }
-// TODO (not drafted yet, 0x228 bytes at 0x8009C4A4)
-// (declared above)
+void fn_8009C4A4(const ScreenRect* rect, int r, int g, int b, int a) {
+    float x0 = 0.0f;
+    float x1 = 1.0f;
+    float y0 = 0.0f;
+    float y1 = 1.0f;
+    if (rect != 0) {
+        x0 = rect->x0 * lbl_804D4730;
+        x1 = rect->x1 * lbl_804D4730;
+        y0 = rect->y0 * lbl_804D4734;
+        y1 = rect->y1 * lbl_804D4734;
+    }
+    GXBegin(GX_QUADS, GX_VTXFMT2, 4);
+    GXPosition3f32(x0, y0, 0.0f);
+    GXColor4u8(r, g, b, a);
+    GXTexCoord2f32(lbl_804D4728, lbl_804D472C);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(x0, y1, 0.0f);
+    GXColor4u8(r, g, b, a);
+    GXTexCoord2f32(lbl_804D4728, lbl_804D2A54);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(x1, y1, 0.0f);
+    GXColor4u8(r, g, b, a);
+    GXTexCoord2f32(lbl_804D2A50, lbl_804D2A54);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(x1, y0, 0.0f);
+    GXColor4u8(r, g, b, a);
+    GXTexCoord2f32(lbl_804D2A50, lbl_804D472C);
+    GXTexCoord2f32(0.0f, 0.0f);
+}
 // Static initialisers (__sinit_u_80093BF0_cpp, the .ctors entry): reciprocal screen size and aspect ratio.
 float lbl_804D4730 = 1.0f / lbl_804D2568;
 float lbl_804D4734 = 1.0f / lbl_804D256C;
