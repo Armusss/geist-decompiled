@@ -1593,6 +1593,103 @@ static inline void RoomApplyFog(int room) {
     }
 }
 
+// The lights chosen for an object (fn_80026B50 fills it for at most 8 of them).
+typedef struct ActorLights {
+    u8 header[0x20];
+    u8 lights[8][0x3C];
+} ActorLights;
+
+// What an actor's handler is given to draw it (messages 0 and 9).
+typedef struct ActorDrawMsg {
+    Actor* actor;         // 0x00
+    int clip;             // 0x04: result of the frustum test (0: partly inside)
+    u8 pad08[0x10 - 0x08];
+    ActorLights lights;   // 0x10
+} ActorDrawMsg;
+
+// ActorMarkLights: offers every light (list 1) of the rooms the actor is in to the light chooser.
+// Inline: its position vector lies below the locals of the function around it.
+static inline void ActorMarkLights(Actor* actor, int mask) {
+    Vec3 pos;
+    int link = actor->objIndex;
+
+    pos.x = actor->pos.x;
+    pos.y = actor->pos.y;
+    pos.z = actor->pos.z;
+    LightsClearPending();
+    while (link != -1) {
+        for (int k = lbl_804D41D4[lbl_804D41EC[link].owner].head[1]; k != -1; k = lbl_804D41EC[k].next) {
+            fn_80027CD8(lbl_804D41EC[k].actor, &pos, mask);
+        }
+        link = lbl_804D41EC[link].next;
+    }
+}
+
+void ClockCheckProximityTrigger(struct ClockProximitySource* source, struct ClockProximityTarget* target, void* arg);
+int* ViewOctahedronBounds(int* model, const void* actor);
+extern "C" void fn_80021D64(Room* room, void* probe);
+
+// RoomsTickViews: for every view, checks the proximity triggers (actor flag 0x1000) of the actors in the view's
+// room that the view can see, giving them their lights.
+extern "C" void fn_8001CE28(void) {
+    int i;
+
+    lbl_804D41F8++;
+    if (lbl_804D41D4 != 0) {
+        for (i = 0; i < lbl_804D4200; i++) {
+            Room* room = &lbl_804D41D4[lbl_804D4204[i].room];
+            Frustum* probe = &lbl_804D4204[i].probe;
+
+            if (lbl_804D4228 == 0) {
+                for (int n = room->head[0]; n != -1; n = lbl_804D41EC[n].next) {
+                    Actor* actor = lbl_804D41EC[n].actor;
+
+                    if ((actor->flags & 0x1000) && actor->objIndex2 != lbl_804D41F8) {
+                        Box b;
+
+                        fn_8016D864(&b, ViewOctahedronBounds((int*)actor->model, actor));
+                        if (HuntBotHit(probe, &b.min.x) != -1) {
+                            ActorLights lights;
+
+                            ActorMarkLights(actor, 0x20);
+                            fn_80026B50(&lights, 0x20, 0);
+                            ClockCheckProximityTrigger((struct ClockProximitySource*)actor,
+                                                       (struct ClockProximityTarget*)&lights,
+                                                       (void*)(room - lbl_804D41D4));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// RoomsDrawActors: draws the actors of every view's room, with the room's fog, and sends message 0 to the actors of
+// the room's third list.
+extern "C" void fn_8001D040(void) {
+    int i;
+
+    lbl_804D41F8++;
+    if (lbl_804D41D4 != 0) {
+        fn_80008AD8(&sSavedFog);
+        for (i = 0; i < lbl_804D4200; i++) {
+            RoomApplyFog(lbl_804D4204[i].room);
+            fn_80021D64(&lbl_804D41D4[lbl_804D4204[i].room], &lbl_804D4204[i].probe);
+            for (int n = lbl_804D41D4[lbl_804D4204[i].room].head[2]; n != -1; n = lbl_804D41EC[n].next) {
+                Actor* actor = lbl_804D41EC[n].actor;
+                ActorDrawMsg draw;
+
+                draw.actor = actor;
+                if (actor->msgFn != 0) {
+                    actor->msgFn(0, &draw);
+                }
+                actor->objIndex2 = lbl_804D41F8;
+            }
+        }
+        fn_8000895C(&sSavedFog);
+    }
+}
+
 // RoomsDrawViews: for every view, the fog of its room (or the saved fog with the room's start) and the
 // probe of the room's volumes; the render state is saved before and restored after.
 extern "C" void fn_8001D258(void) {
@@ -2456,20 +2553,6 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
     return 1;
 }
 
-// The lights chosen for an object (fn_80026B50 fills it for at most 8 of them).
-typedef struct ActorLights {
-    u8 header[0x20];
-    u8 lights[8][0x3C];
-} ActorLights;
-
-// What an actor's handler is given to draw it (messages 0 and 9).
-typedef struct ActorDrawMsg {
-    Actor* actor;         // 0x00
-    int clip;             // 0x04: result of the frustum test (0: partly inside)
-    u8 pad08[0x10 - 0x08];
-    ActorLights lights;   // 0x10
-} ActorDrawMsg;
-
 extern int lbl_804D4248;       // debug: draw the model boxes
 extern int lbl_804D424C;       // debug: draw the boxes at Actor +0x40
 extern int lbl_804D4250;       // debug: actor labels: 1 name, 2 id, 4 type, 8 state text
@@ -2515,24 +2598,6 @@ static inline int ActorGetStateText(u32 id, String* out) {
     return 0;
 }
 
-// ActorMarkLights: offers every light (list 1) of the rooms the actor is in to the light chooser.
-// Inline: its position vector lies below the locals of the function around it.
-static inline void ActorMarkLights(Actor* actor) {
-    Vec3 pos;
-    int link = actor->objIndex;
-
-    pos.x = actor->pos.x;
-    pos.y = actor->pos.y;
-    pos.z = actor->pos.z;
-    LightsClearPending();
-    while (link != -1) {
-        for (int k = lbl_804D41D4[lbl_804D41EC[link].owner].head[1]; k != -1; k = lbl_804D41EC[k].next) {
-            fn_80027CD8(lbl_804D41EC[k].actor, &pos, 8);
-        }
-        link = lbl_804D41EC[link].next;
-    }
-}
-
 // Draws the actors of a room's first list that are inside the view, each at most once a frame, and their debug boxes
 // and labels.
 extern "C" void fn_80021D64(Room* room, void* probe) {
@@ -2567,7 +2632,7 @@ extern "C" void fn_80021D64(Room* room, void* probe) {
                 draw.clip = HuntBotHit(&sViewFrustumWide, &bounds.min.x);
             }
 
-            ActorMarkLights(actor);
+            ActorMarkLights(actor, 8);
             fn_80026B50(&draw.lights, 8, 0);
             if (actor->msgFn != 0) {
                 actor->msgFn(0, &draw);
