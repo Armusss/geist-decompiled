@@ -1892,18 +1892,26 @@ int ShellUpdateM(Actor* a) {
     return 0xC;
 }
 
+// The n-th animation of a type in the actor's animation bank.
+inline int ShellFindAnim(Actor* a, u32 type, int n) {
+    return fn_800A1BC8(a->data->i14, a->data->i1C, type, n, 0);
+}
+
 // Starts the three spit animations of a set on slots 2-4, blending in with the given weights and speeds, unless one
 // of them is still playing.  The same block stands four times in fn_8026328C, and each copy loads the state block
 // before its own null check of the actor.
 inline void ShellPlaySpit(Actor* a, u32 type, Vec3* weights, Vec3* rates) {
     ShellBeh* b = a->beh;
+    int anim0;
+    int anim1;
+    int anim2;
 
     if (a != 0 && fn_8008EA9C(a->anim, 2) != 1 && fn_8008EA9C(a->anim, 3) != 1 && fn_8008EA9C(a->anim, 4) != 1) {
         b->ceil = &weights->x;
         b->rate = &rates->x;
-        int anim0 = fn_800A1BC8(a->data->i14, a->data->i1C, type, 0, 0);
-        int anim1 = fn_800A1BC8(a->data->i14, a->data->i1C, type, 1, 0);
-        int anim2 = fn_800A1BC8(a->data->i14, a->data->i1C, type, 2, 0);
+        anim0 = ShellFindAnim(a, type, 0);
+        anim1 = ShellFindAnim(a, type, 1);
+        anim2 = ShellFindAnim(a, type, 2);
         if (fn_8008E7D0(anim0) != 0 && fn_8008E7D0(anim1) != 0 && fn_8008E7D0(anim2) != 0) {
             ConditionSetBit(a->conditions, 0x1C, 0);
             fn_8008F4F0(a->anim, 2, b->blend[0]);
@@ -2698,8 +2706,8 @@ extern "C" void fn_80264D5C(Actor* a) {
             float time = fn_8008E5CC(a->anim, 0);
             int flags;
 
-            b->animA = fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, pose, 0);
-            b->animB = fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, pose + 1, 0);
+            b->animA = ShellFindAnim(a, lbl_803BFB70[b->state].type, pose);
+            b->animB = ShellFindAnim(a, lbl_803BFB70[b->state].type, pose + 1);
             b->i3C = pose;
             fn_8008F230(a->anim, 0, 0, 0.0f);
             fn_8008F230(a->anim, 0, 0, 0.0f);
@@ -2791,10 +2799,7 @@ extern "C" void fn_80264D5C(Actor* a) {
 extern "C" void fn_80265ACC(Actor* a, int flags) {
     ShellBeh* b = a->beh;
     int play = 1;
-    int animA;
-    int animB;
     float blend;
-    float speed;
 
     if ((flags & 0x400) != 0) {
         play = 1;
@@ -2807,23 +2812,23 @@ extern "C" void fn_80265ACC(Actor* a, int flags) {
         fn_8008F378(a->anim);
         fn_8008F4EC(a->anim, 0);
     }
-    speed = 1.0f;
+    float speed = 1.0f;
     b->flags &= ~0x10;
-    animA = fn_800A1BC8(a->data->i14, a->data->i1C, 0x6A55B03C, b->i90, 0);
-    animB = fn_800A1BC8(a->data->i14, a->data->i1C, 0x2B849BEF, b->i90, 0);
+    int animA = ShellFindAnim(a, 0x6A55B03C, b->i90);
+    int animB = ShellFindAnim(a, 0x2B849BEF, b->i90);
     if (b->state == 0x25) {
         speed = lbl_804D3730;
     }
     if (play != 0) {
         if (b->state == 1) {
-            animA = fn_800A1BC8(a->data->i14, a->data->i1C, 0x6A55B03C, b->i90, 0);
-            animB = fn_800A1BC8(a->data->i14, a->data->i1C, 0x2B849BEF, b->i90, 0);
+            animA = ShellFindAnim(a, 0x6A55B03C, b->i90);
+            animB = ShellFindAnim(a, 0x2B849BEF, b->i90);
         } else if (b->state == 0x16) {
-            animA = fn_800A1BC8(a->data->i14, a->data->i1C, 0xD2FE0D21, lbl_804D54FC, 0);
-            animB = fn_800A1BC8(a->data->i14, a->data->i1C, 0x087E4586, lbl_804D54FC, 0);
+            animA = ShellFindAnim(a, 0xD2FE0D21, lbl_804D54FC);
+            animB = ShellFindAnim(a, 0x087E4586, lbl_804D54FC);
         } else if (b->state == 0x1C) {
-            animA = fn_800A1BC8(a->data->i14, a->data->i1C, 0xCDC93FA1, lbl_804D54FC, 0);
-            animB = fn_800A1BC8(a->data->i14, a->data->i1C, 0x485013DC, lbl_804D54FC, 0);
+            animA = ShellFindAnim(a, 0xCDC93FA1, lbl_804D54FC);
+            animB = ShellFindAnim(a, 0x485013DC, lbl_804D54FC);
         } else if (b->state == 3 || b->state == 4 || b->state == 5 || b->state == 0xC || b->state == 0xD ||
                    b->state == 9 || b->state == 10 || b->state == 0xB) {
             float pos;
@@ -2847,31 +2852,31 @@ extern "C" void fn_80265ACC(Actor* a, int flags) {
             } else if (blend > 1.0f) {
                 blend = 1.0f;
             }
-            animA = fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, pose, 0);
-            animB = fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, pose + 1, 0);
+            animA = ShellFindAnim(a, lbl_803BFB70[b->state].type, pose);
+            animB = ShellFindAnim(a, lbl_803BFB70[b->state].type, pose + 1);
         } else if (b->state == 0x1E) {
-            animA = fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, 0, 0);
-            animB = fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, 1, 0);
+            animA = ShellFindAnim(a, lbl_803BFB70[b->state].type, 0);
+            animB = ShellFindAnim(a, lbl_803BFB70[b->state].type, 1);
         } else {
-            animA = fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, lbl_804D54FC, 0);
-            animB = fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, lbl_804D54FC, 0);
+            animA = ShellFindAnim(a, lbl_803BFB70[b->state].type, lbl_804D54FC);
+            animB = ShellFindAnim(a, lbl_803BFB70[b->state].type, lbl_804D54FC);
         }
     }
     // Retail looks up these animations too, but does not use the results.
-    fn_800A1BC8(a->data->i14, a->data->i1C, 0x239825, b->flags & 1, 0);
+    ShellFindAnim(a, 0x239825, b->flags & 1);
     if (b->state == 0x2A || b->state == 0x2B || b->state == 0x2C || b->state == 0x2D) {
         blend = 0.0f;
         b->flags &= ~0x10;
-        fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, b->i3C, 0);
+        ShellFindAnim(a, lbl_803BFB70[b->state].type, b->i3C);
         speed = lbl_804D36D8;
     } else if (AnimBankGetSetCount(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type) < 3) {
         blend = 0.0f;
         b->flags &= ~0x10;
-        fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, 0, 0);
+        ShellFindAnim(a, lbl_803BFB70[b->state].type, 0);
     } else if (b->state == 0x16) {
         blend = 0.0f;
         b->flags &= ~0x10;
-        fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, lbl_804D54FC, 0);
+        ShellFindAnim(a, lbl_803BFB70[b->state].type, lbl_804D54FC);
     }
     if (fn_8008E7D0(animB) != 0) {
         ConditionSetBit(a->conditions, 0x1C, 0);
