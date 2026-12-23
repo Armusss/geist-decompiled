@@ -1012,9 +1012,8 @@ static inline void PadStopRumble() {
     fn_800E1BD8(3, 0, 1, 0, 0);
 }
 
-// SystemThread: watches the reset button and redraws the last picture each time the thread is resumed.
-extern "C" void fn_800067F8(void) {
-    lbl_804D40E8 = OSGetCurrentThread();
+// Sets up the four controller trails once. Retail holds this same block in fn_800067F8 and fn_80006D2C.
+static inline void TrailInitOnce() {
     if (lbl_804D4114 == 0) {
         lbl_804D4114 = 1;
         for (int i = 0; i < 4; i++) {
@@ -1024,6 +1023,12 @@ extern "C" void fn_800067F8(void) {
             TrailBufferInit(&lbl_803DA6C0[i], lbl_803DA0C0[i][0], 32, r, g, b, 0xFF, r >> 1, g >> 1, b >> 1, 0);
         }
     }
+}
+
+// SystemThread: watches the reset button and redraws the last picture each time the thread is resumed.
+extern "C" void fn_800067F8(void) {
+    lbl_804D40E8 = OSGetCurrentThread();
+    TrailInitOnce();
     for (;;) {
         OSSuspendThread(lbl_804D40E8);
         OSCheckActiveThreads();
@@ -1100,7 +1105,53 @@ extern "C" void fn_800067F8(void) {
         fn_800065A4();
     }
 }
-// TODO (not drafted yet, 0x334 bytes at 0x80006D2C): fn_80006D2C
+extern int lbl_804D411C;   // trail phase
+float fn_800A1418(float x);   // cosine of a scaled angle
+float fn_800A1394(float x);   // sine of a scaled angle
+void Draw2DBegin();
+void Draw2DEnd();
+void Draw3DBeginLineSimple(float width, int mode);
+struct DrawStrip;
+void DrawLineStrip(DrawStrip* s, u8 r, u8 g, u8 b, u8 a);
+void DrawClearTexOffsets();
+void TrailBufferPush(TrailBuffer* t, float* pos);
+
+// Draws the four controller trails circling the screen (the system thread's "busy" picture).
+extern "C" void fn_80006D2C(int mode, int bright) {
+    Draw2DBegin();
+    TrailInitOnce();
+    for (int i = 0; i < 4; i++) {
+        int t = lbl_804D411C + i * 0xC1C;
+        float a = t / 50.0f;
+        float x = 0.125f * fn_800A1418(a) + 0.875f;
+        float y = 0.125f * fn_800A1394(a) + 0.875f;
+        float px = 80.0f * (x * fn_800A1418(t / 5.0f)) + 530.0f;
+        float py = 25.0f * (y * fn_800A1394(t / 7.0f)) + 45.0f;
+        char c = 0x40;
+        if (bright != 0) {
+            c = 0x80;
+        }
+        float pos[3] = {0.0f, 0.0f, 0.0f};
+        pos[0] = px;
+        pos[1] = py;
+        TrailBufferPush(&lbl_803DA6C0[i], pos);
+        Draw3DBeginLineSimple(6.0f, mode);
+        DrawLineStrip((DrawStrip*)&lbl_803DA6C0[i], c, c, c, 0xFF);
+        DrawClearTexOffsets();
+        Draw3DBeginLineSimple(4.0f, mode);
+        DrawLineStrip((DrawStrip*)&lbl_803DA6C0[i], c, c, c, 0xFF);
+        DrawClearTexOffsets();
+        c = 0x80;
+        if (bright != 0) {
+            c = 0xFF;
+        }
+        Draw3DBeginLineSimple(3.0f, mode);
+        DrawLineStrip((DrawStrip*)&lbl_803DA6C0[i], c, c, c, 0xFF);
+        DrawClearTexOffsets();
+    }
+    Draw2DEnd();
+    lbl_804D411C += 5;
+}
 // TODO (not drafted yet, 0x1AC bytes at 0x80007254): fn_80007254
 // TODO (not drafted yet, 0x21C bytes at 0x80007400): fn_80007400
 // TODO (not drafted yet, 0x200 bytes at 0x8000761C): fn_8000761C
