@@ -4301,6 +4301,93 @@ extern "C" int fn_80060E94(PlayerHitArgs* args)
     return 1;
 }
 
+// Arguments of the test of a ray against the player's weapon model.
+struct PlayerRayArgs {
+    Actor* mPlayer;    // 0x00
+    IBox* mRay;        // 0x04 origin and direction
+    u32 mFlags;        // 0x08
+    u8 mUnk0C[0x14 - 0x0C];
+    int mBone;         // 0x14
+    int mUnk18;        // 0x18
+    int mModel;        // 0x1C
+    Actor* mSource;    // 0x20
+    u8 mUnk24[0x30 - 0x24];
+    IVec3 mPos;        // 0x30
+    IVec3 mNormal;     // 0x3C (4096 = 1)
+};
+
+int ModelBoneHitNearest(int org, int dir, int model, int bones, int* bone, Vec3* pos, Vec3* nrm, u32* u);
+// 0x18-byte per-bone record of the ray test (only the position is filled here).
+struct BoneShape {
+    Vec3 mPos;
+    Vec3 mUnk0C;
+};
+extern "C" int fn_800331F8(Vec3* org, Vec3* dir, BoneShape* shape, void* mtx, Vec3* pos, Vec3* nrm, float* t);
+
+// 0x8006106C: traces a ray against the weapon model (its head joint first) and reports the hit
+extern "C" int fn_8006106C(PlayerRayArgs* args)
+{
+    Actor* p = args->mPlayer;
+    BoneShape shape;
+    Vec3 org;
+    Vec3 dir;
+    Vec3 pos;
+    Vec3 nrm;
+    Vec3 hitPos;
+    Vec3 hitNrm;
+    u32 u;
+    float t;
+    if (p->mFlags & 0x80) {
+        return 0;
+    }
+    if ((args->mFlags & 0x08000000) && (int)((u32)args->mSource->mId >> 24) == 2) {
+        if (!PlayerInHostInline(p)) {
+            return 0;
+        }
+        if (fn_802A1D04() == 3) {
+            return 0;
+        }
+        args->mFlags = (args->mFlags | 0x20000000) & ~0x10000000;
+    }
+    args->mModel = p->mModel58;
+    if (args->mFlags & 0x20000000) {
+        return 1;
+    }
+    org.x = args->mRay->min.x;
+    org.y = args->mRay->min.y;
+    org.z = args->mRay->min.z;
+    dir.x = args->mRay->max.x;
+    dir.y = args->mRay->max.y;
+    dir.z = args->mRay->max.z;
+    int anim = WeaponBoneAnim(p);
+    int joint = AssetFind(0xF1754BF2, 0x0021C5E0);
+    u8* map = (u8*)ModelAnimate(p->mModel58, 0, 0);
+    if (map[joint] != 0xFF) {
+        Vec3Copy(&shape.mPos, &((Vec3*)ModelBonePositions(p->mModel58))[map[joint]]);
+        if (fn_800331F8(&org, &dir, &shape, (char*)anim + map[joint] * 0x30, &hitPos, &hitNrm, &t)) {
+            args->mPos.x = hitPos.x;
+            args->mPos.y = hitPos.y;
+            args->mPos.z = hitPos.z;
+            args->mNormal.x = 4096.0f * hitNrm.x;
+            args->mNormal.y = 4096.0f * hitNrm.y;
+            args->mNormal.z = 4096.0f * hitNrm.z;
+            args->mBone = joint;
+            return 1;
+        }
+    }
+    if (ModelBoneHitNearest((int)&org, (int)&dir, p->mModel58, anim, &args->mBone, &pos, &nrm, &u)) {
+        args->mPos.x = pos.x;
+        args->mPos.y = pos.y;
+        args->mPos.z = pos.z;
+        args->mNormal.x = 4096.0f * nrm.x;
+        args->mNormal.y = 4096.0f * nrm.y;
+        args->mNormal.z = 4096.0f * nrm.z;
+        return 1;
+    }
+    return 0;
+}
+
+
 // 0x80064418
 extern "C" float fn_80064418(Actor* p)
 {
