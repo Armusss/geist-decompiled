@@ -3473,7 +3473,28 @@ extern "C" void fn_802A650C(StatePlayer* p) {
     lbl_804D3884 = fn_800F7994(id, 0xAFEF562B);
     FxStart(lbl_804D3884, 0, 0);
 }
-// TODO (not drafted yet, 0x520 bytes at 0x802A664C): not analysed
+// Per-frame update of the standing player state.
+extern "C" void fn_802A664C(HostObj* o, float dt) {
+    o->i638 = 1;
+    o->flags7B4 &= 0xFFFFFFFE;
+    fn_800769A0(o, dt);
+    PlayerSelectCollisionUpdate(o, dt);
+    if (o->i678 & 0x80) {
+        o->i678 &= ~0x80;
+        PlayerSetActionMode(o, 1);
+    }
+    PlayerSetValue4(o->sub7A4, 1);
+    o->i7D0 = 0;
+    if (!HostReactMain(o) && !HostReactAlt(o) && !DashUpdate((Actor*)o)) {
+        if (o->i320 & 1) {
+            if (o->i7D0 == 0) {
+                PlayerSetHeldSlotMode(o, 2);
+            } else {
+                PlayerSetHeldSlotMode(o, 9);
+            }
+        }
+    }
+}
 void HostSetAnimsA(HostObj* o) {
     int slot = PlayerInHost((Actor*)o);
     int v = o->i73C;
