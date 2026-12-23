@@ -91,6 +91,9 @@ struct Vec3 {
 extern "C" void fn_8009ADC8(const Vec3* offset, float time, float strength);
 extern float lbl_804D4728;
 extern float lbl_804D472C;
+// 1 / screen width and height (defined with the static initialiser at the end).
+extern float lbl_804D4730;
+extern float lbl_804D4734;
 // Texture coordinates of the right and bottom edge, and the size of the area between the edges (AnimSetRect).
 float lbl_804D2A50 = 1.0f;
 float lbl_804D2A54 = 1.0f;
@@ -880,8 +883,62 @@ void fn_80095D60(GXTexObj* tex, const ScreenRect* rect, float t) {
         fn_800097F0();
     }
 }
-// TODO (not drafted yet, 0x378 bytes at 0x80095E28)
-extern "C" void fn_80095E28(int r, int g, int b, GXTexObj* tex, const ScreenRect* rect);
+// Draws a quad over rect (frame-buffer pixels; 0: the whole screen) in 0..1 screen coordinates. Inline in retail: the
+// same block is in fn_80095E28 (twice) and fn_80096390.
+static inline void DrawScreenQuad(const ScreenRect* rect) {
+    float x0 = 0.0f;
+    float x1 = 1.0f;
+    float y0 = 0.0f;
+    float y1 = 1.0f;
+    if (rect != 0) {
+        x0 = rect->x0 * lbl_804D4730;
+        x1 = rect->x1 * lbl_804D4730;
+        y0 = rect->y0 * lbl_804D4734;
+        y1 = rect->y1 * lbl_804D4734;
+    }
+    GXBegin(GX_QUADS, GX_VTXFMT5, 4);
+    GXPosition3f32(x0, y0, 0.0f);
+    GXPosition3f32(x0, y1, 0.0f);
+    GXPosition3f32(x1, y1, 0.0f);
+    GXPosition3f32(x1, y0, 0.0f);
+}
+// Draws tex (drawn into screen area rect) with colour (r, g, b) taken away: first fills the area with the inverse
+// colour (subtract blend), then adds it back (logic-op blend) and draws the texture over it.
+extern "C" void fn_80095E28(u8 r, u8 g, u8 b, GXTexObj* tex, const ScreenRect* rect);
+void fn_80095E28(u8 r, u8 g, u8 b, GXTexObj* tex, const ScreenRect* rect) {
+    if (lbl_804D4154 == 0) {
+        fn_80008D10();
+        GfxSetMaterial(0);
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GXSetAlphaUpdate(GX_FALSE);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+        GfxSetCullMode(1);
+
+        GXColor black = {0, 0, 0, 0};
+        GXColor inverse = {0, 0, 0, 255};
+        inverse.r = 255 - r;
+        inverse.g = 255 - g;
+        inverse.b = 255 - b;
+        GfxSetVtxDesc(5);
+        fn_8010CF00();
+        GXSetTevKColor(GX_KCOLOR0, black);
+        GfxSetBlendMode(2, 1, 1, 10);
+        DrawScreenQuad(rect);
+
+        GXSetTevKColor(GX_KCOLOR0, inverse);
+        GfxSetBlendMode(3, 1, 1, 3);
+        DrawScreenQuad(rect);
+
+        GfxLoadTexObj(tex, 0);
+        GfxSetVtxDesc(2);
+        GfxResetTev();
+        GfxSetBlendMode(1, 6, 7, 3);
+        fn_8009C4A4(rect, 0xFF, 0xFF, 0xFF, 0xFF);
+        fn_8000FF7C();
+        fn_800097F0();
+    }
+}
 // Draws texture tex (drawn into screen area rect) masked by alpha > ref with colour (r, g, b) (blend mode 3).
 extern "C" void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* rect);
 void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* rect) {
@@ -924,8 +981,28 @@ void fn_80096298(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* r
         GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
     }
 }
-// TODO (not drafted yet, 0x1F4 bytes at 0x80096390)
-extern "C" void fn_80096390();
+// Writes alpha to the destination alpha over screen area rect (0: whole screen); colour is left alone.
+extern "C" void fn_80096390(u8 alpha, const ScreenRect* rect);
+void fn_80096390(u8 alpha, const ScreenRect* rect) {
+    if (lbl_804D4154 == 0) {
+        GXColor c = {0, 0, 0, 0};
+        c.a = alpha;
+        GfxSetVtxDesc(5);
+        GfxSetMaterial(0);
+        GXSetTevKColor(GX_KCOLOR0, c);
+        fn_8010CF00();
+        fn_80008D10();
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetColorUpdate(GX_FALSE);
+        GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+        GfxSetCullMode(1);
+        GfxSetBlendMode(2, 4, 6, 3);
+        DrawScreenQuad(rect);
+        fn_8000FF7C();
+        fn_800097F0();
+    }
+}
 // TODO (not drafted yet, 0x234 bytes at 0x80096584)
 extern "C" void fn_80096584();
 // TODO (not drafted yet, 0x378 bytes at 0x800967B8)
