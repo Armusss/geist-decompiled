@@ -2718,33 +2718,43 @@ inline float NavSqrt(float x) {
     return r;
 }
 
+// Max and min as functions: retail loads the right operand first here (arguments are evaluated right to left).
+static inline float NavLarger(float a, float b) {
+    return a > b ? a : b;
+}
+static inline int NavSmaller(int a, int b) {
+    return a < b ? a : b;
+}
+
 // NavCornerPoint: the point that goes round one end of an edge (the first vertex when going backwards, else the
 // second): pushed out past the end of the edge and away from it by 1.5 times the walker's size.
 extern "C" void fn_800C2E90(RouteInfo* route, int leg, int edge, int dir, Actor* actor, Vec3* out) {
     Vec3 d;
     Vec3 n;
+    Vec3* p;
     Vec3* v0 = &route->verts[route->legs[leg].verts[edge]];
     Vec3* v1 = &route->verts[route->legs[leg].verts[(edge + 1) % route->legs[leg].count]];
     d.x = v1->x - v0->x;
     d.y = v1->y - v0->y;
     d.z = 0.0f;
     if (dir == -1) {
-        fn_800E1098(&d, &d, -(1.5f * NAV_MAX(actor->unk59c, actor->radius)));
+        fn_800E1098(&d, &d, -(1.5f * NavLarger(actor->unk59c, actor->radius)));
         out->x = v0->x;
         out->y = v0->y;
         out->z = v0->z;
-        out->z = v0->z - NAV_MIN(actor->unkB0, -10);
+        out->z = v0->z - NavSmaller(actor->unkB0, -10);
     } else {
-        fn_800E1098(&d, &d, 1.5f * NAV_MAX(actor->unk59c, actor->radius));
+        fn_800E1098(&d, &d, 1.5f * NavLarger(actor->unk59c, actor->radius));
         out->x = v1->x;
         out->y = v1->y;
         out->z = v1->z;
-        out->z = v1->z - NAV_MIN(actor->unkB0, -10);
+        out->z = v1->z - NavSmaller(actor->unkB0, -10);
     }
-    n.x = route->legs[leg].normals[edge].x;
-    n.y = route->legs[leg].normals[edge].y;
-    n.z = route->legs[leg].normals[edge].z;
-    fn_800E1098(&n, &n, 1.5f * NAV_MAX(actor->unk59c, actor->radius));
+    p = &route->legs[leg].normals[edge];
+    n.x = p->x;
+    n.y = p->y;
+    n.z = p->z;
+    fn_800E1098(&n, &n, 1.5f * NavLarger(actor->unk59c, actor->radius));
     out->x += d.x;
     out->y += d.y;
     out->z += d.z;
@@ -2962,7 +2972,7 @@ static inline void NavLinkSide(Actor* actor, RouteLink* link, Vec3* out) {
         out->x = (v0->x + v1->x) * 0.5f;
         out->y = (v0->y + v1->y) * 0.5f;
         out->z = (v0->z + v1->z) * 0.5f;
-        scale = -(1.5f * NAV_MAX(actor->unk59c, actor->radius));
+        scale = -(1.5f * NavLarger(actor->unk59c, actor->radius));
         out->x += n->x * scale;
         out->y += n->y * scale;
         out->z += n->z * scale;
