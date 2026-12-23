@@ -1115,13 +1115,6 @@ extern "C" void fn_800CD5D8(MoveStyle* s, int style) {
 }
 // TODO (not drafted yet, 0x130 bytes at 0x800CDBE0)
 // fn_800CDBE0
-static inline int MoveVecNonZero(const Vec3* v) {
-    float az = __fabsf(v->z);
-    float ay = __fabsf(v->y);
-    float ax = __fabsf(v->x);
-    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f);
-}
-
 // Moves the owner by one step of its velocity: collides against zones, slides along walls and stops short of
 // actors in the way. Returns the fraction of the step that was covered.
 extern "C" float fn_800CDD10(MoveOwner* o) {
@@ -1164,7 +1157,10 @@ extern "C" float fn_800CDD10(MoveOwner* o) {
     diff.x = limit.x - o->x84;
     diff.y = limit.y - o->y88;
     diff.z = limit.z - o->z8C;
-    if (MoveVecNonZero(&limit) && step.x * step.x + step.y * step.y + step.z * step.z
+    float az = __fabsf(limit.z);
+    float ay = __fabsf(limit.y);
+    float ax = __fabsf(limit.x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) && step.x * step.x + step.y * step.y + step.z * step.z
                                       > diff.x * diff.x + diff.y * diff.y + diff.z * diff.z) {
         end = limit;
         target = limit;
