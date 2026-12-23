@@ -315,7 +315,7 @@ extern "C" void fn_8021DCF4();
 extern MenuPage* lbl_8049EE58[];
 int MenuMsg(int sender, int msg, MenuMsgData* data);
 extern int lbl_804D53C8;
-extern int lbl_804D53F0;
+extern GXTexObj* lbl_804D53F0; // the captured game picture behind the menu
 extern "C" int SendMsg(int to, int msg, void* data);
 void TextSysInit();
 void GfxFbSave(int n);
@@ -1348,7 +1348,7 @@ extern "C" void fn_80215A24() {
             GfxFbSave(0);
             GfxFbCommit();
             GfxSetCopyFilter(2);
-            lbl_804D53F0 = fn_80115850(0, 1, 0);
+            lbl_804D53F0 = (GXTexObj*)fn_80115850(0, 1, 0);
             GfxFbSave(1);
             if (lbl_804D53E0 == 4) {
                 lbl_804D53C4 = 0;
@@ -1359,13 +1359,13 @@ extern "C" void fn_80215A24() {
                 GfxFbSave(0);
                 GfxFbCommit();
                 GfxSetCopyFilter(2);
-                lbl_804D53F0 = fn_80115850(0, 1, 0);
+                lbl_804D53F0 = (GXTexObj*)fn_80115850(0, 1, 0);
             }
         } else if (lbl_804D53C8 != 0) {
             GfxFbSave(0);
             GfxFbCommit();
             GfxSetCopyFilter(2);
-            lbl_804D53F0 = fn_80115850(0, 1, 0);
+            lbl_804D53F0 = (GXTexObj*)fn_80115850(0, 1, 0);
             lbl_804D53C8 = 0;
         }
     }
@@ -2305,5 +2305,71 @@ extern "C" void fn_8021FDC4(MenuKeyList* list, int alpha) {
         }
         list->text = buffer;
         fn_802200A8(list, alpha);
+    }
+}
+
+// A full-screen quad that shows the texture inset by (s, t) on each side.
+inline void MenuQuadZoom(f32 s, f32 t, u8 r, u8 g, u8 b, u8 a) {
+    GXBegin(GX_QUADS, GX_VTXFMT2, 4);
+    GXPosition3f32(0.0f, 0.0f, 0.0f);
+    GXColor4u8(r, g, b, a);
+    GXTexCoord2f32(s, t);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 1.0f, 0.0f);
+    GXColor4u8(r, g, b, a);
+    GXTexCoord2f32(s, 1.0f - t);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(1.0f, 1.0f, 0.0f);
+    GXColor4u8(r, g, b, a);
+    GXTexCoord2f32(1.0f - s, 1.0f - t);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(1.0f, 0.0f, 0.0f);
+    GXColor4u8(r, g, b, a);
+    GXTexCoord2f32(1.0f - s, t);
+    GXTexCoord2f32(0.0f, 0.0f);
+}
+
+void GfxSetCullMode(int mode);
+
+// MenuDrawBackground: the captured picture (zoomed in as the menu opens) under the dimming quad.
+extern "C" void fn_8022034C(int alpha) {
+    switch (lbl_804D53E0) {
+    case 4:
+        GfxSetVtxDesc(2);
+        GfxSetMaterial(0);
+        CubeTevOneStageTextured();
+        fn_80008D10();
+        GXSetAlphaUpdate(1);
+        GXSetColorUpdate(1);
+        GfxSetCullMode(0);
+        fn_801D8A68(8);
+        if (lbl_804D53F0 != 0) {
+            GfxLoadTexObj(lbl_804D53F0, 0);
+            GXSetZMode(GX_TRUE, GX_ALWAYS, GX_FALSE);
+            MenuQuad(0.0f, 0.0f, 1.0f, 1.0f, 0x46, 0x50, 0x69, 0xFF);
+        }
+        fn_802154B0(0xFF);
+        fn_8013E990((float)(0xFF - alpha) / 255.0f);
+        break;
+    case 1:
+        break;
+    default:
+        if (lbl_804D3430 != 0) {
+            GfxSetVtxDesc(2);
+            GfxSetMaterial(0);
+            CubeTevOneStageTextured();
+            fn_80008D10();
+            GXSetAlphaUpdate(1);
+            GXSetColorUpdate(1);
+            GfxSetCullMode(0);
+            fn_801D8A68(8);
+            if (lbl_804D53F0 != 0) {
+                GfxLoadTexObj(lbl_804D53F0, 0);
+                GXSetZMode(GX_TRUE, GX_ALWAYS, GX_FALSE);
+                MenuQuadZoom(0.2f * alpha / 255.0f, 0.15f * alpha / 255.0f, 0x46, 0x50, 0x69, alpha);
+            }
+            fn_802154B0(alpha);
+        }
+        break;
     }
 }
