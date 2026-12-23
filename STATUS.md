@@ -1130,6 +1130,18 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - u_802154B0 72 -> 74/100: fn_80215654 (menu fade, through the inline MenuDrawCurrent, also used by fn_80215B40,
   still 0) and fn_80217C3C (in-game menu page; two new inline constructors, MenuLabel by key hash and MenuButtonA).
 
+### 2026-12-23 opus-1 p53 (Phase 1 first source: u_802154B0, u_80161FF4; no unit flipped)
+- u_802154B0 74 -> 92/100. 0 diffs: fn_802181EC, fn_80218650, fn_80218BF8, fn_80219260, fn_8021A298, fn_8021AA14,
+  fn_8021C13C, fn_8021C818, fn_8021D0B8, fn_8021E09C, fn_8021E9FC, fn_8021F120, fn_8021F454, fn_8021FDC4,
+  fn_8022034C and __sinit (was fn_80220A7C); also fn_802200A8 (21 -> 0) and MenuReturnToMain (6 -> 0).
+- fn_8021AE24 7 (retail schedules `mr r31,r3` before the `lis` of the page compare; ternary and reversed compare).
+- fn_8021DCF4 12 -> 15: it inlines MenuPageClear, which now indexes page->items[i] (needed by __sinit and
+  MenuReturnToMain). Inline helper, predecrement and declaration moves did not recover it.
+- The fifteen menu pages are defined in the unit (retail addresses them from the pooled .bss base); merged .bss
+  symbols split into 0xC8 each. SAMPause__Fv is called with 0/1 in r3 (name probably wrong; not changed).
+- u_80161FF4 33 -> 36/59. 0 diffs: fn_80162EDC, fn_801635F4, fn_80163A80. Fn80161FF4 359 and Fn8016295C 339: complete
+  logic, C stand-ins for the VecNormalize and FastSqrt asm blocks (not allowed until the unit is Matching).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
