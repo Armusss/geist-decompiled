@@ -591,7 +591,7 @@ extern "C" void fn_8029F0BC(HostObj* o) {
 
 extern "C" void fn_800C748C(void* self);
 // twin of u_802D8C7C ActorStateCanContinue__FP5Owner
-int fn_8029F220(HostObj* self)
+extern "C" int fn_8029F220(HostObj* self)
 {
     void* target;
     int index;
@@ -689,7 +689,7 @@ struct TargetRef {
 };
 
 // twin of u_802D8C7C ActorFollowTargetDetach__FP5Owner
-int fn_8029F8F8(HostObj* self)
+extern "C" int fn_8029F8F8(HostObj* self)
 {
     struct DetachMsg {
         u8  unk00[4];               // 0x00
@@ -767,7 +767,7 @@ bool HostEnterB(HostObj* o) {
 // twin of u_802D8C7C FollowStateUpdate__FP5Owner
 extern "C" int  fn_800B7098(int a, int b, int c, int d);
 extern "C" void fn_800C748C(void* self);
-int fn_8029FB70(HostObj* self)
+extern "C" int fn_8029FB70(HostObj* self)
 {
     HostObj* target;
 
@@ -825,7 +825,7 @@ bool HostResetFollow(HostObj* owner) {
 }
 
 // twin of u_802D8C7C ActorFollowDetachTarget__FPv
-int fn_8029FD70(void* p)
+extern "C" int fn_8029FD70(void* p)
 {
     struct DetachMsg {
         u8  unk00[4];               // 0x00
@@ -990,7 +990,7 @@ bool HostResetFloat(HostObj* o) {
 
 extern "C" void fn_800C9FC0(void* self, void* arg, float value);
 // twin of u_802D8C7C FollowWaitStateEnter__FP5Owner
-int fn_802A0700(HostObj* owner)
+extern "C" int fn_802A0700(HostObj* owner)
 {
     HostObj* self = (HostObj*)owner;
     StateData* st;
@@ -1036,7 +1036,7 @@ int fn_802A0700(HostObj* owner)
 // twin of u_802D8C7C FollowSearchStateUpdate__FP5Owner
 int OwnerId(void*);
 extern "C" int  fn_8029B140(void* self, u32 id);
-u32 fn_802A0870(HostObj* owner)
+extern "C" u32 fn_802A0870(HostObj* owner)
 {
     HostObj* self = (HostObj*)owner;
     StateData* st;
@@ -1119,7 +1119,7 @@ bool HostResetFloatB(HostObj* o) {
 }
 
 // twin of u_802D8C7C FollowSearchTimerArm__FP5Owner
-u32 fn_802A0BF4(HostObj* owner)
+extern "C" u32 fn_802A0BF4(HostObj* owner)
 {
     HostObj* self = (HostObj*)owner;
     StateData* st;
@@ -1882,7 +1882,7 @@ void HostSetAnimsB(HostObj* o) {
 
 // TODO (not drafted yet, 0x61C bytes at 0x802A5C5C): not analysed
 // twin of u_80235388 fn_80236180
-void fn_802A6278(HostObj* p) {
+extern "C" void fn_802A6278(HostObj* p) {
     int index;
     int first;
     int second;
@@ -1960,7 +1960,7 @@ void GunTimerResetForward(void* p) {
 
 // TODO (not drafted yet, 0x510 bytes at 0x802A6C48): not analysed
 // twin of u_80235388 fn_80236A94
-void fn_802A7158(HostObj* p) {
+extern "C" void fn_802A7158(HostObj* p) {
     int first;
     int second;
 
@@ -1995,7 +1995,7 @@ void fn_802A7158(HostObj* p) {
     p->iFC = 1;
 }
 // twin of u_800E9418 GunCheckCommon
-int fn_802A73D4(HostObj* a, float dt) {
+extern "C" int fn_802A73D4(HostObj* a, float dt) {
     int q1;
     int q2;
 
