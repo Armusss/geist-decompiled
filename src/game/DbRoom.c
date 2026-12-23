@@ -2221,15 +2221,36 @@ extern "C" void fn_8016D724(IBox* out, const Box* b);   // float box -> integer 
 extern "C" int fn_80031E48(IBox* a, IBox* b);           // integer boxes overlap
 int ModelBoneHitReset(int model, const Box* box, int* out);
 
+// What a line hit gives the filter (the info part of a collected hit).
 typedef struct HitInfo {
     Actor* actor;     // 0x00
-    u8 pad04[0x0c - 0x04];
-    int kind;         // 0x0c
-    u8 pad10[0x24 - 0x10];
-    int part;         // 0x24
+    IBox* line;       // 0x04
+    int query;        // 0x08
+    int kind;         // 0x0c: the hit's flags
+    int unk10;        // 0x10
+    int unk14;        // 0x14
+    int unk18;        // 0x18
+    int unk1c;        // 0x1c
+    Actor* self;      // 0x20: who is casting
+    int part;         // 0x24: room index
     u8 pad28[0x30 - 0x28];
-    int data[6];      // 0x30
+    int data[6];      // 0x30: position, then normal (fixed point)
 } HitInfo;
+
+// Fills a line hit's info. Inline: the same stores in the same order in fn_800228F4 and fn_8001F718.
+static inline void HitInfoFill(HitInfo* h, Actor* actor, IBox* line, int query, const IVec3* pos,
+                               const IVec3* normal, int flags) {
+    h->actor = actor;
+    *(IVec3*)&h->data[0] = *pos;
+    *(IVec3*)&h->data[3] = *normal;
+    h->query = query;
+    h->line = line;
+    h->kind = flags;
+    h->unk14 = 0;
+    h->unk18 = 0;
+    h->unk1c = -1;
+    h->unk10 = -1;
+}
 
 typedef struct HitReport {
     Actor* target;    // 0x00
@@ -2320,6 +2341,159 @@ extern "C" int fn_8001F368(const Box* box, int* out) {
         }
     }
     return *out != 0;
+}
+
+struct TriCache;
+extern "C" int fn_800353F8(TriCache* cache, Vec3* start, Vec3* end, Vec3* outPoint, Vec3* outNormal, int* outSurface,
+                           u8* outShade);
+
+// What the box hit test of the rooms is given.
+typedef struct BoxHitQuery {
+    Actor* self;                       // 0x00
+    IBox* box;                         // 0x04: the tested box, in at's frame
+    Actor* at;                         // 0x08: places the box
+    int (*filter)(void*, int);         // 0x0C
+    int arg;                           // 0x10
+} BoxHitQuery;
+
+extern "C" void fn_80021A58(Room* room, BoxHitQuery* q, int* result);
+extern "C" void fn_8009F5B0(Actor* actor);
+extern "C" void fn_8009F50C(s32* out, const s32* in);
+extern s32 lbl_80393C50[];      // box corner table (8 * 3 component indices)
+int ModelBoneHitCylinder(int model, int box, int mtx);
+
+// Bounds of a box (its six words) rotated by an actor.
+static inline void BoxRotatedBounds(const int* box, Actor* at, IBox* out) {
+    int maxz, maxy, maxx;
+    int minz, miny, minx;
+    s32 v[3];
+    s32 t[3];
+    int i;
+
+    minx = 0x2000;
+    miny = minx;
+    minz = minx;
+    maxx = -0x2000;
+    maxy = maxx;
+    maxz = maxx;
+    fn_8009F5B0(at);
+    for (i = 0; i < 8; i++) {
+        v[0] = box[lbl_80393C50[i * 3 + 0]];
+        v[1] = box[lbl_80393C50[i * 3 + 1]];
+        v[2] = box[lbl_80393C50[i * 3 + 2]];
+        fn_8009F50C(t, v);
+        if (t[0] < minx) minx = t[0];
+        if (t[1] < miny) miny = t[1];
+        if (t[2] < minz) minz = t[2];
+        if (t[0] > maxx) maxx = t[0];
+        if (t[1] > maxy) maxy = t[1];
+        if (t[2] > maxz) maxz = t[2];
+    }
+    out->min.x = minx;
+    out->min.y = miny;
+    out->min.z = minz;
+    out->max.x = maxx;
+    out->max.y = maxy;
+    out->max.z = maxz;
+}
+
+// Does any volume model of the portal touch the query's box? Inline: leaves 1 or 0 for the caller to test.
+static inline int PortalBoxHit(Portal* portal, BoxHitQuery* q) {
+    int k;
+
+    for (k = 0; k < portal->volCount; k++) {
+        u16 id = portal->vols[k];
+        Mtx34 m;
+        Box b;
+
+        ActorGetMatrix(&m, q->at);
+        fn_8016D864(&b, q->box);
+        if (ModelBoneHitCylinder(id, (int)&b, (int)&m)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// RoomsBoxHit: does the box (placed by at) hit anything in the rooms: their actors, then their portals' volumes.
+extern "C" int fn_8001F45C(Actor* self, IBox* box, Actor* at, u32 flags, int (*filter)(void*, int), int arg) {
+    int result = 0;
+    IBox bounds;
+    BoxHitQuery q;
+    int i;
+    int j;
+
+    if (lbl_804D2638 == 0) {
+        flags |= 0x80000000;
+    }
+    BoxRotatedBounds((const int*)box, at, &bounds);
+    bounds.min.x += at->pos.x;
+    bounds.min.y += at->pos.y;
+    bounds.min.z += at->pos.z;
+    bounds.max.x += at->pos.x;
+    bounds.max.y += at->pos.y;
+    bounds.max.z += at->pos.z;
+    q.box = box;
+    q.filter = filter;
+    q.arg = arg;
+    q.self = self;
+    q.at = at;
+    for (i = 1; i < lbl_804D41D0; i++) {
+        if (fn_80031E48(&bounds, &lbl_804D41D4[i].box)) {
+            if ((flags & 0x80000000) == 0) {
+                fn_80021A58(&lbl_804D41D4[i], &q, &result);
+            }
+            if (result == 0 && (flags & 0x40000000) == 0) {
+                for (j = 0; j != lbl_804D41D4[i].portalCount; j++) {
+                    result = PortalBoxHit(&lbl_804D41D4[i].portals[j], &q);
+                    if (result) {
+                        return result;
+                    }
+                }
+            }
+            if (result) {
+                return result;
+            }
+        }
+    }
+    return result;
+}
+
+// RoomsLineHit: a cast along line against one triangle cache; without a cache, or when it misses, against the rooms.
+extern "C" int fn_8001F718(Actor* self, IBox* line, u32 query, TriCache* cache, int (*filter)(void*, int), int arg) {
+    if (cache != 0) {
+        Vec3 start;
+        Vec3 end;
+        Vec3 pos;
+        Vec3 normal;
+        int surface;
+
+        start.x = (float)line->min.x;
+        start.y = (float)line->min.y;
+        start.z = (float)line->min.z;
+        end.x = (float)line->max.x;
+        end.y = (float)line->max.y;
+        end.z = (float)line->max.z;
+        surface = query;
+        if (fn_800353F8(cache, &start, &end, &pos, &normal, &surface, 0)) {
+            if (filter != 0) {
+                HitInfo info;
+                IVec3 ipos;
+                IVec3 inormal;
+
+                ipos.x = (int)pos.x;
+                ipos.y = (int)pos.y;
+                ipos.z = (int)pos.z;
+                inormal.x = (int)(4096.0f * normal.x);
+                inormal.y = (int)(4096.0f * normal.y);
+                inormal.z = (int)(4096.0f * normal.z);
+                HitInfoFill(&info, 0, line, query, &ipos, &inormal, surface);
+                return filter(&info, arg);
+            }
+            return 1;
+        }
+    }
+    return fn_8001F928(self, line, query | 0x84000000, filter, arg);
 }
 
 int ModelBoneHitSphere(Vec3* from, Vec3* to, Box* box, Mtx34* mtx, Vec3* pos, Vec3* normal);
@@ -3035,8 +3209,6 @@ extern "C" void fn_80021D64(Room* room, void* probe) {
 // TODO (not drafted yet, 0x1DC bytes at 0x8001C8D0): fn_8001C8D0
 // TODO (not drafted yet, 0x218 bytes at 0x8001CE28): fn_8001CE28
 // TODO (not drafted yet, 0x218 bytes at 0x8001D040): fn_8001D040
-// TODO (not drafted yet, 0x2BC bytes at 0x8001F45C): fn_8001F45C
-// TODO (not drafted yet, 0x210 bytes at 0x8001F718): fn_8001F718
 // TODO (not drafted yet, 0x6C8 bytes at 0x80020890): fn_80020890
 // TODO (not drafted yet, 0x32C bytes at 0x80020F58): fn_80020F58
 // TODO (not drafted yet, 0x30C bytes at 0x80021A58): fn_80021A58
@@ -3050,8 +3222,101 @@ String operator+(const String& a, const String& b)
     return sum;
 }
 // 0x80022638: String's destructor (inline ~String, emitted with __vt__6String; see String::GetSpan below).
-// TODO (not drafted yet, 0x25C bytes at 0x80022698): fn_80022698
-// TODO (not drafted yet, 0x21C bytes at 0x800228F4): fn_800228F4
+
+// RoomsHitAdd: adds a line hit to the cast's hits, nearest first.
+extern "C" void fn_800228F4(Actor* actor, int query, IBox* line, IVec3* pos, IVec3* normal, int flags, int room) {
+    int count = lbl_804D4268;
+
+    if (count < 0x80) {
+        float dx = lbl_80393D70.x - (float)pos->x;
+        float dy = lbl_80393D70.y - (float)pos->y;
+        float dz = lbl_80393D70.z - (float)pos->z;
+        float dist = dx * dx + dy * dy + dz * dz;
+        int i;
+        int j;
+        HitInfo* info;
+
+        for (i = 0; i < count; i++) {
+            if (((CastHit*)lbl_804D4264)[i].dist > dist) {
+                break;
+            }
+        }
+        for (j = count; j > i; j--) {
+            ((CastHit*)lbl_804D4264)[j] = ((CastHit*)lbl_804D4264)[j - 1];
+        }
+        ((CastHit*)lbl_804D4264)[i].unk00 = 0;
+        ((CastHit*)lbl_804D4264)[i].dist = dist;
+        info = (HitInfo*)&((CastHit*)lbl_804D4264)[i].info;
+        HitInfoFill(info, actor, line, query, pos, normal, flags);
+        info->part = room;
+        lbl_804D4268++;
+    }
+}
+
+// RoomsHitFilter: passes the collected hits to the filter, nearest first (actors are asked first, message 1; up to
+// three hits are sorted at a time). Without a filter, returns whether an actor or portal took the hit.
+extern "C" int fn_80022698(Actor* self, int (*filter)(void*, int), int arg) {
+    int result = 0;
+    int i = 0;
+    int n = 0;
+
+    if (filter != 0) {
+        CastHit* list[3];
+
+        for (;;) {
+            while (i < lbl_804D4268 && n < 3) {
+                CastHit* h = &((CastHit*)lbl_804D4264)[i++];
+                Actor* actor = (Actor*)h->info.actor;
+
+                if (actor != 0 && actor->msgFn != 0) {
+                    HitInfo* info = (HitInfo*)&h->info;
+
+                    info->self = self;
+                    if (actor->msgFn(1, info)) {
+                        float dx = lbl_80393D70.x - (float)info->data[0];
+                        float dy = lbl_80393D70.y - (float)info->data[1];
+                        float dz = lbl_80393D70.z - (float)info->data[2];
+
+                        list[n++] = h;
+                        h->dist = dx * dx + dy * dy + dz * dz;
+                    }
+                } else {
+                    list[n++] = h;
+                }
+            }
+            if (n <= 0) {
+                break;
+            }
+            int k;
+            for (k = 1; k < n; k++) {
+                if (list[k]->dist > list[k - 1]->dist) {
+                    CastHit* t = list[k];
+                    list[k] = list[k - 1];
+                    list[k - 1] = t;
+                }
+            }
+            result |= filter(&list[n - 1]->info, arg);
+            if (result & 1) {
+                return 1;
+            }
+            n--;
+        }
+        return (result >> 1) & 1;
+    }
+    for (i = 0; i < lbl_804D4268; i++) {
+        HitInfo* info = (HitInfo*)&((CastHit*)lbl_804D4264)[i].info;
+        Actor* actor = info->actor;
+
+        if (actor == 0 || actor->msgFn == 0) {
+            break;
+        }
+        info->self = self;
+        if (actor->msgFn(1, info)) {
+            break;
+        }
+    }
+    return i != lbl_804D4268;
+}
 
 // ---------------------------------------------------------------------------
 // Actors in rooms (0x80022B10-0x8002388C).
@@ -3068,11 +3333,7 @@ struct ActorVisMsg {
     s32 arg3;
 };
 
-extern s32 lbl_80393C50[];      // box corner table (8 * 3 component indices)
-
 extern "C" {
-void fn_8009F5B0(Actor*);
-void fn_8009F50C(s32* out, const s32* in);
 void fn_8009F6E4(s32* out, Actor*);
 }
 
