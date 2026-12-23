@@ -512,11 +512,9 @@ void fn_8016DBD4(CollBox* out, const CollBox* in);
 int fn_80034E30(int index, float* box, int mask);
 }
 
-// The box swept by a sphere from start by delta. The same block opens fn_8002AD50 and fn_8002B11C.
-inline void SweptSphereBox(CollBox* box, const Vec3* start, const Vec3* delta, float radius) {
+// Move a box to start and merge in the same box moved by delta: the tail of every sweep box.
+inline void SweepBox(CollBox* box, const Vec3* start, const Vec3* delta) {
     CollBox end;
-    VecSet(&box->min, -radius, -radius, -radius);
-    VecSet(&box->max, radius, radius, radius);
     VecAdd(&box->min, start);
     VecAdd(&box->max, start);
     end.min.x = box->min.x + delta->x;
@@ -526,6 +524,13 @@ inline void SweptSphereBox(CollBox* box, const Vec3* start, const Vec3* delta, f
     end.max.y = box->max.y + delta->y;
     end.max.z = box->max.z + delta->z;
     fn_8016DBD4(box, &end);
+}
+
+// The box swept by a sphere from start by delta. The same block opens fn_8002AD50 and fn_8002B11C.
+inline void SweptSphereBox(CollBox* box, const Vec3* start, const Vec3* delta, float radius) {
+    VecSet(&box->min, -radius, -radius, -radius);
+    VecSet(&box->max, radius, radius, radius);
+    SweepBox(box, start, delta);
 }
 
 // 0x8002AD50: sphere moving from start by delta against the collision mesh of a stream slot: gathers the triangles of
@@ -930,8 +935,101 @@ extern "C" int fn_8002C014(Vec3* start, Vec3* delta, Vec3* poly, int count, Vec3
     return 0;
 }
 
+extern "C" {
+void fn_800A0030(Vec3* out, PlaceF* m, Vec3* v);
+void fn_800A02C0(Vec3* arr, const Vec3* v, int index);
+}
+void Mtx34StoreColumn(Mtx34* m, const Vec3* v, int col);
+void MtxInvert(Mtx34* dst, Mtx34* src);
+
+extern "C" void fn_8002D11C(CollBox* out, Vec3* start, Vec3* delta, Vec3* axisX, Vec3* axisY, Vec3* axisZ);
 extern "C" int fn_8002E438(Vec3* start, Vec3* delta, Vec3* worldDelta, PlaceF* world, PlaceF* toUnit, Vec3* poly,
                            int count, Vec3* outPoint, Vec3* outCenter, Vec3* outNormal, float* outT);
+
+// 0x8002CD5C: ellipsoid (half axes axisX/Y/Z) moving from start by delta against the collision mesh of a stream slot;
+// faces with surface bit 8 are skipped. Stores every contact (up to max); returns their number.
+extern "C" int fn_8002CD5C(int index, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3* axisZ, Vec3* delta, int mask,
+                           CollHit* out, int max) {
+    PlaceF world;
+    PlaceF toUnit;
+    Vec3 tri[3];
+    CollBox box;
+    Vec3 unitStart;
+    Vec3 unitDelta;
+    Vec3 point;
+    Vec3 center;
+    Vec3 normal;
+    Vec3 e0;
+    Vec3 e1;
+    Vec3 e2;
+    float t;
+    int surface;
+    int n;
+    int i;
+    int count;
+    CollHit* hit;
+
+    if (start == 0 || axisX == 0 || axisY == 0 || axisZ == 0 || delta == 0 || out == 0)
+        return 0;
+    if (lbl_804D42E4[index].buffer == 0)
+        return 0;
+    fn_8002D11C(&box, start, delta, axisX, axisY, axisZ);
+    n = fn_80034E30(index, &box.min.x, mask);
+    count = 0;
+    if (n > 0) {
+        Mtx34StoreColumn((Mtx34*)&world, axisX, 0);
+        Mtx34StoreColumn((Mtx34*)&world, axisY, 1);
+        Mtx34StoreColumn((Mtx34*)&world, axisZ, 2);
+        VecSet(&world.pos, 0.0f, 0.0f, 0.0f);
+        MtxInvert((Mtx34*)&toUnit, (Mtx34*)&world);
+        fn_800A0030(&unitStart, &toUnit, start);
+        fn_800A0030(&unitDelta, &toUnit, delta);
+    }
+    hit = out;
+    for (i = 0; i < n; i++) {
+        CollTriGet(i, tri, &surface);
+        if (surface & 0x100)
+            continue;
+        VecDiff(&e0, &tri[0], &tri[1]);
+        if (VecIsZero(&e0))
+            continue;
+        VecDiff(&e1, &tri[0], &tri[2]);
+        if (VecIsZero(&e1))
+            continue;
+        VecDiff(&e2, &tri[2], &tri[1]);
+        if (VecIsZero(&e2))
+            continue;
+        if (fn_8002E438(&unitStart, &unitDelta, delta, &world, &toUnit, tri, 3, &point, &center, &normal, &t)) {
+            if (count >= max)
+                return count;
+            VecCopy(&hit->point, &point);
+            VecCopy(&hit->center, &center);
+            VecCopy(&hit->normal, &normal);
+            hit->unk24 = -1;
+            hit++;
+            count++;
+        }
+    }
+    return count;
+}
+
+// 0x8002D11C: the box around an ellipsoid (half axes axisX/Y/Z) swept from start by delta.
+extern "C" void fn_8002D11C(CollBox* out, Vec3* start, Vec3* delta, Vec3* axisX, Vec3* axisY, Vec3* axisZ) {
+    Vec3 axes[3];
+    Vec3 dir;
+
+    out->max.x = VecNormalizeLen0(&dir, axisX);
+    fn_800A02C0(axes, &dir, 0);
+    out->min.x = -out->max.x;
+    out->max.y = VecNormalizeLen0(&dir, axisY);
+    fn_800A02C0(axes, &dir, 1);
+    out->min.y = -out->max.y;
+    out->max.z = VecNormalizeLen0(&dir, axisZ);
+    fn_800A02C0(axes, &dir, 2);
+    out->min.z = -out->max.z;
+    fn_8016DA30(out, out, (PlaceF*)axes);
+    SweepBox(out, start, delta);
+}
 
 // 0x8002DB24: moving ellipsoid against the six faces of a placed box. start and delta are in the space where the
 // ellipsoid is the unit sphere (toUnit leads there, world back); keeps the earliest contact.
@@ -1881,10 +1979,6 @@ extern "C" int fn_80032200() {
 
 // ---- Functions not drafted yet ----
 // TODO (not drafted yet, 0x178 bytes at 0x8002CBE4)
-// TODO (not drafted yet, 0x3C0 bytes at 0x8002CD5C)
-extern "C" void fn_8002CD5C();
-// TODO (not drafted yet, 0x3C4 bytes at 0x8002D11C)
-extern "C" void fn_8002D11C();
 // TODO (not drafted yet, 0x644 bytes at 0x8002D4E0)
 extern "C" void fn_8002D4E0();
 // TODO (not drafted yet, 0x2F0 bytes at 0x8002F108)
