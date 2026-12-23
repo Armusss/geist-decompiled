@@ -3052,9 +3052,8 @@ static inline int NavPadWords(int rest) {
     return rest;
 }
 
-// Take an array of `count` words out of the data, padded to a multiple of four words.
-static inline int* NavTakeWords(u8*& data, int& left, int count) {
-    int* words = (int*)data;
+// Step over an array of `count` words in the data, padded to a multiple of four words.
+static inline void NavSkipWords(u8*& data, int& left, int count) {
     int rest = count % 4;
     data += count * sizeof(int);
     left -= count * sizeof(int);
@@ -3063,13 +3062,13 @@ static inline int* NavTakeWords(u8*& data, int& left, int count) {
         data += rest * sizeof(int);
         left -= rest * sizeof(int);
     }
-    return words;
 }
 
 // NavRoutesLoad: take the route records and the links between them out of the level data.
 extern "C" void fn_800C411C(int kind, u8* data, int size) {
     int i;
     int j;
+    Mtx34 m;
     if (kind != 0x12) {
         return;
     }
@@ -3114,8 +3113,10 @@ extern "C" void fn_800C411C(int kind, u8* data, int size) {
             size -= gRouteList[i]->legCount * sizeof(RouteLeg);
             FileFlushBuffer(gRouteList[i]->legs, gRouteList[i]->legCount * sizeof(RouteLeg));
             for (j = 0; j < gRouteList[i]->legCount; j++) {
-                gRouteList[i]->legs[j].verts = NavTakeWords(data, size, gRouteList[i]->legs[j].count);
-                gRouteList[i]->legs[j].unk24 = NavTakeWords(data, size, gRouteList[i]->legs[j].count);
+                gRouteList[i]->legs[j].verts = (int*)data;
+                NavSkipWords(data, size, gRouteList[i]->legs[j].count);
+                gRouteList[i]->legs[j].unk24 = (int*)data;
+                NavSkipWords(data, size, gRouteList[i]->legs[j].count);
                 gRouteList[i]->legs[j].normals = (Vec3*)data;
                 data += gRouteList[i]->legs[j].count * sizeof(Vec3);
                 size -= gRouteList[i]->legs[j].count * sizeof(Vec3);
@@ -3131,14 +3132,12 @@ extern "C" void fn_800C411C(int kind, u8* data, int size) {
         for (j = 0; j < gRouteBlocks[i].count; j++) {
             gRouteBlocks[i].list[j] = -1;
         }
-        {
-            Mtx34 m;
-            fn_8009F76C(&m);
-            ActorFn8002378C((Actor*)gRouteList[i], 0x12000000 | (i & 0xFFFFFF), (int)&m, (int)NavRouteEvent,
-                            (int)&gRouteList[i]->bounds, (int)&gRouteList[i]->bounds, 0);
-        }
+        fn_8009F76C(&m);
+        ActorFn8002378C((Actor*)gRouteList[i], 0x12000000 | (i & 0xFFFFFF), (int)&m, (int)NavRouteEvent,
+                        (int)&gRouteList[i]->bounds, (int)&gRouteList[i]->bounds, 0);
     }
-    lbl_804D4850 = (RouteLink*)(NavDataHas(size, gRoutes->linkCount * sizeof(RouteLink)) ? data : 0);
+    bool hasLinks = size > 0 && gRoutes->linkCount * sizeof(RouteLink) != 0;
+    lbl_804D4850 = (RouteLink*)(hasLinks ? data : 0);
     FileFlushBuffer(lbl_804D4850, gRoutes->linkCount * sizeof(RouteLink));
     GraphAllocNodes(gNavGraphB, gRoutes->count);
     for (i = 0; i < gRoutes->linkCount; i++) {
