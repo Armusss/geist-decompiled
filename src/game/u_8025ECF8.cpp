@@ -3196,7 +3196,11 @@ extern "C" void fn_80265ACC(Actor* a, int flags) {
                 }
             }
             blend = pos - (float)pose;
-            blend = FLimit(blend, 0.0f, 1.0f);
+            if (blend < 0.0f) {
+                blend = 0.0f;
+            } else if (blend > 1.0f) {
+                blend = 1.0f;
+            }
             animA = ShellFindAnim(a, lbl_803BFB70[b->state].type, pose);
             animB = ShellFindAnim(a, lbl_803BFB70[b->state].type, pose + 1);
         } else if (b->state == 0x1E) {
