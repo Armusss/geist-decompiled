@@ -9,7 +9,7 @@
 #include <dolphin/types.h>
 #include "game/actor.h"
 
-int ActorPlayAnim(int handle, unsigned long hash, int arg);   // 0x800C6E8C
+int ActorPlayAnim(int handle, unsigned long hash, int arg);   // 0x800C5654
 void ModelBoneTranslations(int model, float* out);            // 0x8003A..
 void ModelBoneRotations(int model, float* out);
 void BoneGetMatrix(Mtx34* m, void* bone);                      // 0x800A0EF0
@@ -25,6 +25,47 @@ void fn_8003F15C(int model, int skin, int count, void* a, int* block, float f);
 void fn_800C60C4(int time, int arg);
 extern char lbl_80455810[];
 }
+extern "C" {
+int fn_80019F88(void* data, Actor* actor);
+int SendMsg(int to, int msg, void* data);
+void fn_8009F028(Actor* a, IVec3* angles);
+int fn_801D54DC(void* effect);
+void fn_801D52E0(void* effect, PlaceF* m);
+int fn_80090EA4(int owner, int model);
+void fn_8008F378(int anim);
+void fn_80090974(int anim, int layer, int a, int b, int c, int d, float speed);
+void fn_80090778(int anim, int layer, int a, int b, int c, int d, float speed);
+int fn_80037230(int model, int name);
+int fn_800388A4(int model, int node);
+}
+struct Bone {
+    float rot[4];
+    float pos[3];           // 0x10
+};
+void ActorSetPlacement(Actor* a, PlaceF* place);
+void ReflectActorNotify(Actor* a, int value);
+void fn_8009F190(IVec3* out, void* place);
+void VecSwapXY2(IVec3* out, IVec3* in);
+void VecSwapXY(IVec3* out, IVec3* in);
+void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorFn800C7B5C(Actor* a, void* out);
+int ActorIsActive(Actor* a);
+void ActorRelinkOwners(Actor* a);
+void ModelSetMatrix(int model, Mtx34* m, char* bones);
+void AnimApply(int anim, char* bones, int a, int count);
+void ModelLoadIds(short* ids, int count);
+void ModelFreeIds(short* ids, int count);
+void AnimRef(int anim);
+void AnimUnref(int anim);
+int ModelBoneCount(int model);
+int ModelBoneName(int model, int bone);
+int ModelNodeFind(int model, int name);
+void ModelNodeSetup(int model, int node, int a, int b);
+Vec3* ModelBonePositions(int model);
+void Vec3Copy(Vec3* out, const Vec3* in);
+void BoneWorldMatrix(Mtx34* out, Bone* bone, float* pos);
+void ShotFire(Actor* a, int model, int node, float f, float g, Vec3* pos, Mtx34* m, Vec3* hit, Vec3* vel);
+void LinkInfoInit(void* p);
 
 // Model draw parameters (ModelLoadBlockA copies the current set; u_80132EFC uses the same block).
 struct ModelBlock {
@@ -88,20 +129,363 @@ extern "C" void fn_800E69C0(Actor* a, int model) {
         ((ModelBounds*)a->unk50)->hi.z = 0;
     }
 }
-// TODO (not drafted yet, 0x284 bytes at 0x800E6AD4)
-// fn_800E6AD4
+// The script commands ActorDefaultMsg forwards: the target actor, the command's name hash and its argument.
+struct ActorCommand {
+    Actor* actor;           // 0x00
+    int command;            // 0x04
+    int unk8;               // 0x08
+    int value;              // 0x0c
+};
+
+// 0x800E6AD4: the script commands every actor understands.
+extern "C" int fn_800E6AD4(ActorCommand* c) {
+    Actor* a = c->actor;
+
+    if (fn_80019F88(c, a) != 0) {
+        return 1;
+    }
+    switch (c->command) {
+    case 0x24FB579E:
+        ReflectActorNotify(a, c->value);
+        return 1;
+    case 0x74A5E221:
+        if (c->value != 0) {
+            a->flags |= 0x200000;
+            if (a->flags4C & 1) {
+                a->flags4C |= 0x1000;
+            }
+        } else {
+            a->flags &= ~0x200000;
+            if (a->flags4C & 1) {
+                a->flags4C &= ~0x1000;
+            }
+        }
+        return 1;
+    case 0x7C18FE9E:
+        a->unkA8 = c->value;
+        return 1;
+    case 0x7BFEA567: {
+        float range = (float)(unsigned long)c->value / 255.0f;
+
+        a->scanRange = (range < 0.0f) ? 0.0f : (range > 1.0f) ? 1.0f : range;
+        return 1;
+    }
+    case 0xBBF856E1:
+        if (c->value != 0) {
+            a->flags &= ~0x20000000;
+        } else {
+            a->flags |= 0x20000000;
+        }
+        return 1;
+    case 0xCD52CF56:
+        if ((unsigned long)c->value != 0) {
+            a->flags4C |= 0x20000;
+        } else {
+            a->flags4C &= ~0x20000;
+        }
+        return 1;
+    case 0xC6C10F19:
+        if (c->value != 0) {
+            a->flags |= 0x100000;
+        } else {
+            a->flags &= ~0x100000;
+        }
+        return 1;
+    case 0x6220F224:
+        if (c->value != 0) {
+            a->flags |= 0x80000;
+        } else {
+            a->flags &= ~0x80000;
+        }
+        return 1;
+    default:
+        return 0;
+    }
+}
 // 0x800E6D58 plays the actor's 0xF7165AAE animation event on itself.
 extern "C" void fn_800E6D58(Actor* a) {
     ActorPlayAnim(a->id, 0xF7165AAE, a->id);
 }
-// TODO (not drafted yet, 0x304 bytes at 0x800E6D88)
-// fn_800E6D88
-// TODO (not drafted yet, 0x188 bytes at 0x800E708C)
-// fn_800E708C
-// TODO (not drafted yet, 0x3AC bytes at 0x800E7214)
-// fn_800E7214
-// TODO (not drafted yet, 0x1FC bytes at 0x800E75C0)
-// fn_800E75C0
+// Arguments of the move command.
+struct ActorMove {
+    Actor* actor;           // 0x00
+    int flags;              // 0x04: 1 position, 2 angles, 4 take both from the target
+    int target;             // 0x08
+    int unkC;               // 0x0c
+    IVec3 pos;              // 0x10
+    IVec3 angles;           // 0x1c
+};
+
+// Message 0x402 payload: where an object is.
+struct PlaceQuery {
+    int unk0;
+    short unk4;
+    short unk6;
+    int unk8[2];
+    Placement place;        // 0x10
+};
+
+// 0x800E6D88: moves an actor and everything attached to its model.
+extern "C" int fn_800E6D88(ActorMove* m) {
+    int i;
+    Actor* a = m->actor;
+
+    if (m->flags & 4) {
+        PlaceQuery query;
+        IVec3 angles;
+
+        query.unk4 = 0;
+        if (SendMsg(m->target, 0x402, &query) == 0) {
+            return 0;
+        }
+        fn_8009F190(&angles, &query.place);
+        VecSwapXY2(&m->angles, &angles);
+        m->pos = query.place.pos;
+    }
+    if (m->flags & 1) {
+        a->place.pos = m->pos;
+        a->unk118 = (float)m->pos.z;
+    }
+    if (m->flags & 2) {
+        IVec3 swapped;
+
+        VecSwapXY(&swapped, &m->angles);
+        fn_8009F028(a, &swapped);
+    }
+    if (!(a->flags4C & 1)) {
+        PlaceF place;
+        char* anim;
+        PlaceF* mtx;
+
+        ActorGetMatrix((Mtx34*)&place, a);
+        ActorSetPlacement(a, &place);
+        if (a->effect != 0 && fn_801D54DC(a->effect) != 0) {
+            PlaceF inverse;
+
+            fn_800A0168((Mtx34*)&inverse, (Mtx34*)&place);
+            inverse.pos.x = place.pos.x;
+            inverse.pos.y = place.pos.y;
+            inverse.pos.z = place.pos.z;
+            fn_801D52E0(a->effect, &inverse);
+            anim = ModelAnimate(a->model, (char*)a->bones, 1);
+            ModelSetMatrix(a->model, (Mtx34*)&place, (char*)a->bones);
+        } else {
+            anim = ModelAnimate(a->model, (char*)a->bones, 1);
+            AnimApply(a->anim, (char*)a->bones, (int)anim, a->boneCount);
+            ModelSetMatrix(a->model, &a->matrix, (char*)a->bones);
+        }
+        mtx = (PlaceF*)fn_8003A1F0(a->model, a->bones, anim);
+        if (a != 0 && anim != 0 && mtx != 0 && a->linkCount > 0) {
+            for (i = 0; i != a->linkCount; i++) {
+                if (a->links[i].effect != 0 && fn_801D54DC(a->links[i].effect) != 0) {
+                    PlaceF bone = mtx[(unsigned char)anim[a->links[i].bone]];
+
+                    fn_800A0168((Mtx34*)&bone, (Mtx34*)&bone);
+                    fn_801D52E0(a->links[i].effect, &bone);
+                }
+            }
+        }
+        ActorFn800C7B5C(a, a->unkA0);
+        if (ActorIsActive(a) != 0) {
+            ActorRelinkOwners(a);
+        }
+    }
+    return 1;
+}
+// The per-placement and per-type records an actor's assets are listed in.
+struct ActorAssetDef {
+    char pad0[0x1C];
+    int model;              // 0x1c
+    char pad20[8];
+    int anim;               // 0x28
+};
+struct ActorAssetInfo {
+    char pad0[8];
+    int model;              // 0x08
+    int unkC;
+    int model2;             // 0x10
+    char pad14[0x80];
+    int anims[4];           // 0x94
+    char padA4[0x20];
+    int anims2[3];          // 0xc4
+};
+struct ActorPreload {
+    Actor* actor;           // 0x00
+    int load;               // 0x04
+};
+
+// 0x800E708C: loads or releases the models and animations of an actor.
+extern "C" int fn_800E708C(ActorPreload* p) {
+    Actor* a = p->actor;
+    short ids[4];
+    int count = 0;
+
+    if (a->def != 0 && ((ActorAssetDef*)a->def)->model >= 0) {
+        ids[0] = ((ActorAssetDef*)a->def)->model;
+        count = 1;
+    }
+    if (a->info != 0) {
+        short* next = &ids[count];
+
+        if (((ActorAssetInfo*)a->info)->model >= 0) {
+            *next++ = ((ActorAssetInfo*)a->info)->model;
+            count++;
+        }
+        if (((ActorAssetInfo*)a->info)->model2 >= 0) {
+            *next++ = ((ActorAssetInfo*)a->info)->model2;
+            count++;
+        }
+    }
+    if (p->load != 0) {
+        ModelLoadIds(ids, count);
+        AnimRef(((ActorAssetDef*)a->def)->anim);
+        if (a->info != 0) {
+            AnimRef(((ActorAssetInfo*)a->info)->anims[0]);
+            AnimRef(((ActorAssetInfo*)a->info)->anims[1]);
+            AnimRef(((ActorAssetInfo*)a->info)->anims[2]);
+            AnimRef(((ActorAssetInfo*)a->info)->anims[3]);
+            AnimRef(((ActorAssetInfo*)a->info)->anims2[0]);
+            AnimRef(((ActorAssetInfo*)a->info)->anims2[1]);
+            AnimRef(((ActorAssetInfo*)a->info)->anims2[2]);
+        }
+    } else {
+        ModelFreeIds(ids, count);
+        AnimUnref(((ActorAssetDef*)a->def)->anim);
+        if (a->info != 0) {
+            AnimUnref(((ActorAssetInfo*)a->info)->anims[0]);
+            AnimUnref(((ActorAssetInfo*)a->info)->anims[1]);
+            AnimUnref(((ActorAssetInfo*)a->info)->anims[2]);
+            AnimUnref(((ActorAssetInfo*)a->info)->anims[3]);
+            AnimUnref(((ActorAssetInfo*)a->info)->anims2[0]);
+            AnimUnref(((ActorAssetInfo*)a->info)->anims2[1]);
+            AnimUnref(((ActorAssetInfo*)a->info)->anims2[2]);
+        }
+    }
+    return 1;
+}
+// Arguments of the hit message.
+struct ActorShot {
+    Actor* actor;           // 0x00
+    int unk4[4];
+    unsigned long weapon;   // 0x14: name hash
+    IVec3 pos;              // 0x18
+    int unk24[3];
+    IVec3 vel;              // 0x30: 20.12
+    int unk3C[2];
+    int bone;               // 0x44
+};
+
+// Spawns the hit effect on one bone's model node.
+// Evidence for the helper: fn_800E7214 has the block twice, each copy with its own stack locals.
+static inline void ShotBoneHit(Actor* a, ActorShot* s, int node, int bone) {
+    Vec3 pos;
+    Mtx34 mtx;
+    Vec3 hit;
+    Vec3 vel;
+
+    Vec3Copy(&pos, &ModelBonePositions(a->model)[bone]);
+    BoneWorldMatrix(&mtx, &((Bone*)a->bones)[bone], ((Bone*)a->bones)[bone].pos);
+    hit.x = (float)s->pos.x;
+    hit.y = (float)s->pos.y;
+    hit.z = (float)s->pos.z;
+    vel.x = (1.0f / 4096.0f) * (float)s->vel.x;
+    vel.y = (1.0f / 4096.0f) * (float)s->vel.y;
+    vel.z = (1.0f / 4096.0f) * (float)s->vel.z;
+    ModelNodeSetup(a->model, node, 0, 1);
+    ShotFire(a, a->model, node, 8.0f, 128.0f, &pos, &mtx, &hit, &vel);
+}
+
+// 0x800E7214: shows a hit on the actor's model: on every breakable bone for one weapon, else on the hit bone.
+extern "C" int fn_800E7214(ActorShot* s) {
+    Actor* a = s->actor;
+
+    if (s->weapon == 0x11A6B || s->weapon == 0x253F063) {
+        return 1;
+    }
+    if (s->weapon == 0xB9FC42F5) {
+        int i;
+
+        for (i = 0; i < ModelBoneCount(a->model); i++) {
+            int name = ModelBoneName(a->model, i);
+
+            if (fn_80037230(a->model, name) & 0x200) {
+                int node = ModelNodeFind(a->model, name);
+
+                if (fn_800388A4(a->model, node) != 0) {
+                    ShotBoneHit(a, s, node, i);
+                }
+            }
+        }
+    } else {
+        int bone = s->bone;
+
+        if ((fn_80037230(a->model, ModelBoneName(a->model, bone)) & 0x200) && bone >= 0 &&
+            bone < ModelBoneCount(a->model)) {
+            int node = ModelNodeFind(a->model, ModelBoneName(a->model, bone));
+
+            if (fn_800388A4(a->model, node) != 0) {
+                ShotBoneHit(a, s, node, bone);
+            }
+        }
+    }
+    return 1;
+}
+// Arguments of the animation messages.
+struct ActorAnimArgs {
+    Actor* actor;           // 0x00
+    int anim;               // 0x04
+    int unk8;
+    int unkC;               // 0x0c
+    int speed;              // 0x10: 0 for the normal speed
+    int unk14;              // 0x14
+    int unk18;              // 0x18
+};
+
+// 0x800E75C0: starts an animation on the actor's model; 0x40000000 (the model follows the animation) and
+// 0x80000000 (it does not) record which way.
+extern "C" int fn_800E75C0(int msg, ActorAnimArgs* args) {
+    Actor* a = args->actor;
+    float speed;
+    unsigned long old;
+
+    if (a->anim == -1) {
+        a->anim = fn_80090EA4(a->id, a->model);
+        if (a->anim == -1) {
+            return 0;
+        }
+    }
+    *(int*)a->pad114 = args->anim;
+    fn_8008F378(a->anim);
+    speed = args->speed != 0 ? (float)args->speed / 4096.0f : 1.0f;
+    old = a->flags;
+    a->flags = old & 0x3FFFFFFF;
+    switch (msg) {
+    case 0xC10:
+    case 0xC12:
+        a->flags |= 0x40000000;
+        fn_80090974(a->anim, 0, args->anim, args->unkC, args->unk14, args->unk18, speed);
+        break;
+    case 0xC04:
+    case 0xC0D:
+        a->flags |= 0x40000000;
+        fn_80090778(a->anim, 0, args->anim, args->unkC, args->unk14, args->unk18, speed);
+        break;
+    case 0xC11:
+        a->flags |= 0x80000000;
+        fn_80090974(a->anim, 0, args->anim, args->unkC, args->unk14, args->unk18, speed);
+        break;
+    case 0xC09:
+        a->flags |= 0x80000000;
+        fn_80090778(a->anim, 0, args->anim, args->unkC, args->unk14, args->unk18, speed);
+        break;
+    }
+    if ((a->flags & 0x40000000) && (old & 0x80000000)) {
+        ActorSetPlacement(a, (PlaceF*)fn_8003A1F0(a->model, a->bones, ModelAnimate(a->model, 0, 0)));
+    } else if ((a->flags & 0x80000000) && (old & 0x40000000)) {
+        LinkInfoInit(&a->matrix);
+    }
+    return 1;
+}
 // 0x800E77BC draws the actor's model with a red/blue highlight (same sequence as u_80132EFC's powerup draw).
 extern "C" void fn_800E77BC(Actor* a) {
     ModelBlock blk;
