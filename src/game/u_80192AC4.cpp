@@ -42,7 +42,8 @@ struct Player {
     int model;            // 0x58
     u8 pad5C[0x1C];
     int unk78;            // 0x78
-    u8 pad7C[0x10];
+    int unk7C;            // 0x7C
+    u8 pad80[0xC];
     void* animDone;       // 0x8C
     u8 pad90[0x8];
     int anim;             // 0x98
@@ -60,17 +61,24 @@ struct Player {
     int anim11C;          // 0x11C
     u8 pad120[0x128];
     int unk248;           // 0x248
-    u8 pad24C[0xC8];
+    u8 pad24C[0xA8];
+    u8 unk2F4[0x20];      // 0x2F4: timer
     int unk314;           // 0x314
     int unk318;           // 0x318
-    u8 pad31C[0xC];
+    u8 pad31C[0x4];
+    int unk320;           // 0x320
+    u8 pad324[0x4];
     int unk328;           // 0x328
     u8 pad32C[0x60];
     float unk38C;         // 0x38C
     float unk390;         // 0x390
     float unk394;         // 0x394
     float unk398;         // 0x398
-    u8 pad39C[0x29C];
+    u8 pad39C[0x1EC];
+    int unk588;           // 0x588
+    u8 pad58C[0x5C];
+    float unk5E8;         // 0x5E8
+    u8 pad5EC[0x4C];
     int unk638;           // 0x638
     u8 pad63C[0x3C];
     int unk678;           // 0x678
@@ -148,6 +156,7 @@ void WeatherSetByTypeId(int id, int a, int type);
 void PlayerApplyFrameOffset(Player* p);
 void PlayerStartGunCharge(void* p);
 void Fn800F7F5C(int a, int b, int msg, int who, void* data, float f);
+int Fn800F8A98(unsigned long hash);
 
 extern "C" {
 void fn_80155A84(void* a, int b, int c);
@@ -156,6 +165,10 @@ void fn_800769A0(Player* p, float dt);
 void fn_80074D68(Player* p, float dt);
 int fn_800A1BC8(int model, int set, u32 anim, int a, int b);
 int fn_80175EFC(int slot);
+int fn_80195CE0(Player* p);
+void fn_8008E824(int model, int a, float speed);
+float fn_800699B8(Player* p);
+void fn_800699A8(void* timer);
 int fn_80195F5C(int msg, void* data);  // the imp action-message handler (defined below)
 int fn_800C5210(int handle, int msg, void* data);
 HostModel* fn_800A384C(LinkObj* obj);
@@ -255,6 +268,91 @@ inline int PlayerKeepFiring(Player* p) {
     }
     PlayerResetGunTimer(p);
     return 1;
+}
+
+// Holds the slot for the reload (2) or the alternate (9) state, depending on unk7D0.
+inline void PlayerImpHoldNext(Player* p) {
+    if (p->unk7D0 == 0) {
+        PlayerSetHeldSlotMode(p, 2);
+    } else {
+        PlayerSetHeldSlotMode(p, 9);
+    }
+}
+
+// What the gun event says to do with the held slot; 1 when it changed state (retail materialises the result,
+// and the block repeats in fn_80194780 and fn_80195188).
+inline int PlayerImpFire(Player* p) {
+    int first;
+    int second;
+    QueryNameOut(&first, p->handle, 0x2DA8293C);
+    QueryNameOut(&second, p->handle, 0xDFF3097A);
+    if (p->unk314 >= 1) {
+        if (p->state == 1) {
+            PlayerSetHeldSlotMode(p, 2);
+            return 1;
+        }
+        PlayerResetGunTimer(p);
+        switch (Fn800F7DEC(first, second, 0x0020EE36, fn_800498D0(p), 0)) {
+        case 0x04A3E183:
+            PlayerSetHeldSlotMode(p, 4);
+            return 1;
+        case 0xC0BECF7E:
+            if (Fn800F7DEC(first, second, 0xE6B71BCC, fn_800498D0(p), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(p, 0xA);
+                return 1;
+            }
+            break;
+        case 0x11D2C025:
+            if (p->state == 5) {
+                PlayerSetHeldSlotMode(p, 3);
+            }
+            break;
+        case 0x3DA260F7:
+            if (p->state == 5) {
+                PlayerSetHeldSlotMode(p, 3);
+            }
+            break;
+        }
+    } else if (p->state == 5) {
+        PlayerSetHeldSlotMode(p, 3);
+    }
+    return 0;
+}
+
+// The charge flag (0x200000) follows the trigger; 1 when it has just been set.
+inline int PlayerImpCharge(Player* p) {
+    if (p->unk328 != 0 && (p->flags7B4 & 0x100000) == 0) {
+        p->flags7B4 |= 0x200000;
+        return 1;
+    } else if (p->unk328 == 0) {
+        p->flags7B4 &= ~0x200000;
+    }
+    return 0;
+}
+
+// Release handling of the fire button for the two weapon classes of unk588; 1 when the slot changed.
+inline int PlayerImpRelease(Player* p, float dt) {
+    QuerySend(p->handle, 0x2DA8293C);
+    QuerySend(p->handle, 0xDFF3097A);
+    if (p->unk588 == 5 || p->unk588 == 4) {
+        if (p->unk320 & 1) {
+            PlayerResetGunTimer(p);
+            PlayerImpHoldNext(p);
+            return 1;
+        }
+    } else if (p->unk320 != 0) {
+        PlayerResetGunTimer(p);
+        p->unk5E8 += dt;
+        if (fn_800699B8(p) == 1.0f) {
+            PlayerImpHoldNext(p);
+            fn_800699A8(p->unk2F4);
+            return 1;
+        }
+    } else {
+        fn_800699B8(p);
+        fn_800699A8(p->unk2F4);
+    }
+    return 0;
 }
 
 // Address of one entry of a state's animation-hash row.
@@ -725,7 +823,50 @@ void fn_80194630(Player* p, float dt) {
 
 // TODO (not drafted yet, 0xB4 bytes at 0x801946CC)
 
-// TODO (not drafted yet, 0x604 bytes at 0x80194780)
+// Update of state 3: walking with the gun held.
+void fn_80194780(Player* p, float dt) {
+    int a;
+    int b;
+
+    QueryNameOut(&a, p->handle, 0x2DA8293C);
+    QueryNameOut(&b, p->handle, 0xDFF3097A);
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(p, dt);
+    PlayerSelectCollisionUpdate(p, dt);
+    p->unk7D0 = 1;
+
+    float m;
+    {
+        float z = p->unk394;
+        float x = p->unk38C;
+
+        m = __fabsf(x) > __fabsf(z) ? __fabsf(x) : __fabsf(z);
+    }
+    if (m != 0.0f) {
+        fn_8008E824(p->unk7C, 0, m);
+    }
+    if (0.0f == p->unk7D8) {
+        PlayerSetHeldSlotMode(p, 0);
+        return;
+    }
+    if (p->unk678 & 0x80) {
+        p->unk678 &= ~0x80;
+        PlayerSetActionMode(p, 3);
+        return;
+    }
+    PlayerSetValue4(&p->state, 3);
+    PlayerImpCharge(p);
+    if (!PlayerImpFire(p) && !fn_80195CE0(p)) {
+        if (!PlayerImpRelease(p, dt)) {
+            if (Fn800F7DEC(a, b, 0xF829DB93, fn_800498D0(p), 0) == 0xC0BECF7E) {
+                if (b == Fn800F8A98(0x7990FA64)) {
+                    PlayerSetHeldSlotMode(p, 0xB);
+                }
+            }
+        }
+    }
+}
 
 // ported from u_801CDFBC PlayerRatSlotHandleSetup__FP6Player; renamed: lbl_803ACC68->lbl_803A8FD8, PlayerRatModeCallback->fn_80195F5C
 void fn_80194D84(Player* p) {
@@ -793,7 +934,24 @@ void fn_80195048(Player* p) {
     FxStart(lbl_804D3070, 0, 0);
 }
 
-// TODO (not drafted yet, 0x34C bytes at 0x80195188)
+// Update of state 1: standing with the gun held.
+void fn_80195188(Player* p, float dt) {
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(p, dt);
+    PlayerSelectCollisionUpdate(p, dt);
+    if (p->unk678 & 0x80) {
+        p->unk678 &= ~0x80;
+        PlayerSetActionMode(p, 1);
+    }
+    PlayerSetValue4(&p->state, 1);
+    p->unk7D0 = 0;
+    if (!PlayerImpFire(p) && !fn_80195CE0(p) && !PlayerImpCharge(p)) {
+        if (p->unk320 & 1) {
+            PlayerImpHoldNext(p);
+        }
+    }
+}
 
 // ported from u_80136884 PlayerGunStartSlotState__FPv; renamed: lbl_803A07D8->lbl_803A8FD8, PlayerGunActionMsg->fn_80195F5C
 void fn_801954D4(Player* p) {
