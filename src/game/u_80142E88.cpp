@@ -773,24 +773,17 @@ static inline void MenuSetPanel(int x, int y, int w, int h)
     lbl_804D4DF8 = h;
 }
 
-// Sets the text colour from bytes: every colour word is cut to a byte before the call, and byte variables are passed
-// without a second cut (fn_80142E9C).
-static inline void MenuTextColor(u8 r, u8 g, u8 b, u8 a)
-{
-    TextSetColor(r, g, b, a);
-}
-
 // Text colours and sizes of a menu line (the same two blocks are repeated by every screen).
 static inline void MenuTextSelected(int size)
 {
-    MenuTextColor(lbl_804D2EF0 + lbl_804D4DD8, lbl_804D2EF4 + lbl_804D4DD8, lbl_804D2EF8 + lbl_804D4DD8,
-                  lbl_804D2EE0);
+    TextSetColor((lbl_804D2EF0 + lbl_804D4DD8) & 0xFF, (lbl_804D2EF4 + lbl_804D4DD8) & 0xFF,
+                 (lbl_804D2EF8 + lbl_804D4DD8) & 0xFF, lbl_804D2EE0 & 0xFF);
     TextSetSize(size);
 }
 
 static inline void MenuTextNormal(int size)
 {
-    MenuTextColor(lbl_804D2EE4, lbl_804D2EE8, lbl_804D2EEC, lbl_804D2EE0);
+    TextSetColor(lbl_804D2EE4 & 0xFF, lbl_804D2EE8 & 0xFF, lbl_804D2EEC & 0xFF, lbl_804D2EE0 & 0xFF);
     TextSetSize(size);
 }
 
@@ -882,7 +875,7 @@ extern "C" void fn_80142E9C()
     TextBegin();
     TextSetMode(2);
     TextSetAlign(4);
-    MenuTextColor(255, 255, 255, lbl_804D2EE0);
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
     TextSetSize(16);
     TextSetBox(0, 640, 0, 450);
     TextSetFlags(2, 0);
@@ -965,14 +958,16 @@ extern "C" void fn_80142E9C()
             break;
         }
         if (lbl_8046DA64[i] == ROSTER_PLAYER) {
-            GhostShotDrawSprite(playerIcon, gColumnX[0], gRowY[i], 51, 51, color.r, color.g, color.b, color.a, 1.0f, 1.0f, 1.0f, 1.0f);
-            MenuTextColor(255, 255, 255, lbl_804D2EE0);
+            GhostShotDrawSprite(playerIcon, gColumnX[0], gRowY[i], 51, 51, color.r, color.g, color.b, color.a,
+                                1.0f, 1.0f, 1.0f, 1.0f);
+            TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
             TextSetSize(16);
             left = gColumnX[0] - 70;
             TextSetBox(left, left + 140, 0, gRowY[i] + 16);
             DebugText("%d", i + 1);
         } else {
-            GhostShotDrawSprite(botIcon, gColumnX[0], gRowY[i], 38, 38, color.r, color.g, color.b, color.a, 1.0f, 1.0f, 1.0f, 1.0f);
+            GhostShotDrawSprite(botIcon, gColumnX[0], gRowY[i], 38, 38, color.r, color.g, color.b, color.a, 1.0f,
+                                1.0f, 1.0f, 1.0f);
         }
         if (lbl_8046DA44[i] == 0 && lbl_8046DA04[i] != 0) {
             if ((lbl_804D2ED8 != 2 && lbl_8046DA04[i] > 1) || (lbl_804D2ED8 == 2 && lbl_8046DA04[i] > 9)) {
@@ -1015,7 +1010,8 @@ extern "C" void fn_80142E9C()
             TextSetFlags(2, 0);
             TextDraw(StrFindKey(0xC091F5D5, &length), length);
             if (lbl_8046DA64[i] == ROSTER_PLAYER) {
-                GhostShotDrawSprite(playerIcon, gColumnX[5], gRowY[lbl_8046DA94[i]], 32, 32, color.r, color.g, color.b, color.a,
+                GhostShotDrawSprite(playerIcon, gColumnX[5], gRowY[lbl_8046DA94[i]], 32, 32, color.r, color.g,
+                                    color.b, color.a,
                                     1.0f, 1.0f, 1.0f, 1.0f);
             }
         }
@@ -1025,7 +1021,7 @@ extern "C" void fn_80142E9C()
         int size;
         u8 c = (int)(30.0f * fn_800A1394(fn_802A1DA4() / 2.5f)) + 225;
 
-        MenuTextColor(c, c, c, lbl_804D2EE0);
+        TextSetColor(c, c, c, lbl_804D2EE0 & 0xFF);
         TextSetBox(0, 640, 0, 64);
         text = StrFindKey(lbl_804D4D9C, &length);
         size = 15;
@@ -1385,12 +1381,14 @@ extern "C" void fn_80145378()
     label->flags |= 2;
     MenuPageAdd(&lbl_8046DCDC, label, -1);
 
-    list = new MenuKeyList(0, 340, 640, 380, 21, StrFindKeySkip(0xFF502868), WideScreenStep, (MenuGetFn)WideScreenOn, 0);
+    list = new MenuKeyList(0, 340, 640, 380, 21, StrFindKeySkip(0xFF502868), WideScreenStep,
+                           (MenuGetFn)WideScreenOn, 0);
     MenuKeyListAdd(list, 0xBAABCFBA);
     MenuKeyListAdd(list, 0x9ACC360D);
     MenuPageAdd(&lbl_8046DCDC, list, -1);
 
-    slider = new MenuSlider(0, 300, 640, 340, 21, StrFindKeySkip(0x7937E73F), BrightnessAdjust, (MenuGetFn)BrightnessGet, 0);
+    slider = new MenuSlider(0, 300, 640, 340, 21, StrFindKeySkip(0x7937E73F), BrightnessAdjust,
+                            (MenuGetFn)BrightnessGet, 0);
     MenuPageAdd(&lbl_8046DCDC, slider, -1);
 
     list = new MenuKeyList(0, 260, 640, 300, 21, StrFindKeySkip(0x5293A87F), OptionToggle, (MenuGetFn)OptionGet, 0);
@@ -1403,10 +1401,12 @@ extern "C" void fn_80145378()
     MenuKeyListAdd(list, 0x9268A6CD);
     MenuPageAdd(&lbl_8046DCDC, list, -1);
 
-    slider = new MenuSlider(0, 180, 640, 220, 21, StrFindKeySkip(0x1E41CE02), VolumeAdjustB, (MenuGetFn)VolumeGetB, 0);
+    slider = new MenuSlider(0, 180, 640, 220, 21, StrFindKeySkip(0x1E41CE02), VolumeAdjustB, (MenuGetFn)VolumeGetB,
+                            0);
     MenuPageAdd(&lbl_8046DCDC, slider, -1);
 
-    slider = new MenuSlider(0, 140, 640, 180, 21, StrFindKeySkip(0x9D5D9905), VolumeAdjustA, (MenuGetFn)VolumeGetA, 0);
+    slider = new MenuSlider(0, 140, 640, 180, 21, StrFindKeySkip(0x9D5D9905), VolumeAdjustA, (MenuGetFn)VolumeGetA,
+                            0);
     MenuPageAdd(&lbl_8046DCDC, slider, -1);
 
     list = new MenuKeyList(0, 100, 640, 140, 21, StrFindKeySkip(0xB0AEF77A), OptionStep3, (MenuGetFn)OptionGet3, 0);
@@ -1679,23 +1679,27 @@ extern "C" void fn_80146B50()
     MenuPageAdd(&lbl_8046DBF8, list, -1);
     y -= step;
     if (lbl_804D2ED8 != 2) {
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x036357ED), fn_80147B18, fn_80147D5C, 3);
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x036357ED), fn_80147B18,
+                               fn_80147D5C, 3);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x00618481), fn_80147B18, fn_80147D5C, 6);
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x00618481), fn_80147B18,
+                               fn_80147D5C, 6);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x56EB0347), fn_80147B18, fn_80147D5C, 5);
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x56EB0347), fn_80147B18,
+                               fn_80147D5C, 5);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
         if (BonusZoneOpen()) {
-            list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x6D0076BE), fn_80147B18, fn_80147D5C, 8);
+            list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x6D0076BE), fn_80147B18,
+                                   fn_80147D5C, 8);
             MenuKeyListAdd(list, 0xBAAC3221);
             MenuKeyListAdd(list, 0x9268A6CD);
             MenuPageAdd(&lbl_8046DBF8, list, -1);
@@ -1706,17 +1710,20 @@ extern "C" void fn_80146B50()
     case 0:
         break;
     case 1:
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xECD30A11), fn_80147B18, fn_80147D5C, 9);
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xECD30A11), fn_80147B18,
+                               fn_80147D5C, 9);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xBBD3C1F7), fn_80147B18, fn_80147D5C, 10);
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xBBD3C1F7), fn_80147B18,
+                               fn_80147D5C, 10);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x1017BD94), fn_80147B18, fn_80147D5C, 23);
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x1017BD94), fn_80147B18,
+                               fn_80147D5C, 23);
         MenuKeyListAdd(list, 0x04B90D83);
         MenuKeyListAdd(list, 0x04B90D84);
         MenuKeyListAdd(list, 0x04B90D85);
@@ -1727,7 +1734,8 @@ extern "C" void fn_80146B50()
         MenuKeyListAdd(list, 0x04B90D8A);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xE5D1E49C), fn_80147B18, fn_80147D5C, 12);
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xE5D1E49C), fn_80147B18,
+                               fn_80147D5C, 12);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
@@ -2191,7 +2199,181 @@ extern "C" void fn_8014CEDC(int choice) {
     lbl_804D4DA8 = 0;
 }
 
-// TODO (not drafted yet, 0xD70 bytes at 0x8014CF5C): level progress / game state routine
+// Draws a level picker: the level's picture, the title, the level's name and "options" as the two lines to pick from
+// (retail has the same block for the pickers of the three modes).
+static inline void DrawLevelPicker(int texture, u32 titleKey, u32 nameKey, int cursor)
+{
+    u32 length = -1;
+
+    GhostShotDrawSprite(texture, 320, 268, 320, 182, 255, 255, 255, lbl_804D2EE0, 1.0f, 1.0f, 1.0f, 1.0f);
+    TextBegin();
+    TextSetMode(2);
+    TextSetAlign(4);
+    TextSetSize(27);
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetBox(0, 640, 0, 432);
+    TextSetFlags(2, 0);
+    TextDraw(StrFindKey(titleKey, &length), length);
+    if (cursor == 0) {
+        MenuTextSelected(21);
+    } else {
+        MenuTextNormal(19);
+    }
+    TextSetBox(0, 640, 0, 170);
+    TextSetFlags(2, 0);
+    TextDraw(StrFindKey(nameKey, &length), length);
+    if (cursor == 1) {
+        MenuTextSelected(21);
+    } else {
+        MenuTextNormal(19);
+    }
+    TextSetBox(0, 640, 0, 135);
+    TextDraw(StrFindKey(0x166CB4F2, &length), length);
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetSize(16);
+    TextSetBox(0, 640, 0, 72);
+    TextSetFlags(2, 0);
+    TextDraw(StrFindKey(0x6CBE80DD, &length), length);
+}
+
+// 0x8014CF5C: draw callback: the panel and the current screen (the one being left while fading).
+extern "C" void fn_8014CF5C(void* self, int pass)
+{
+    int state;
+
+    if (pass != -1 || Fn800816B0() != -1 || lbl_804D4DE4 > 0.0f) {
+        return;
+    }
+    if (lbl_804D4DE0 == 1) {
+        return;
+    }
+    state = lbl_804D2EC4;
+    if (lbl_804D2EBC != STATE_FADE) {
+        state = lbl_804D2EBC;
+    }
+    if (lbl_804D4DF4 != 0) {
+        fn_8014DCCC(lbl_804D4DEC, lbl_804D4DF0, lbl_804D4DF4, lbl_804D4DF8, lbl_804D2EFC, lbl_804D2F00, lbl_804D2F04,
+                    lbl_804D2F08);
+    }
+    switch (state) {
+    case 4:
+        break;
+    case 5:
+        fn_8014BD5C();
+        break;
+    case 6:
+        break;
+    case 7: {
+        u32 length = -1;
+
+        TextBegin();
+        TextSetMode(2);
+        TextSetBox(0, 640, 0, 312);
+        TextSetSize(19);
+        TextSetAlign(4);
+        if (lbl_804D4D7C == 0) {
+            MenuTextSelected(21);
+        } else {
+            MenuTextNormal(19);
+        }
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0x2109F1BF, &length), length);
+        DebugText("\n");
+        if (lbl_804D4D7C == 1) {
+            MenuTextSelected(21);
+        } else {
+            MenuTextNormal(19);
+        }
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0x2DEFFAFD, &length), length);
+        TextSetBox(0, 640, 0, 72);
+        TextSetSize(16);
+        TextSetFlags(2, 0);
+        TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+        TextSetAlign(4);
+        TextDraw(StrFindKey(0x6CBE80DD, &length), length);
+        break;
+    }
+    case 8: {
+        u32 length = -1;
+
+        GhostShotDrawSprite(gModePictures[lbl_8046D668.selected].texture, 320, 288, 320, 320, 255, 255, 255,
+                            lbl_804D2EE0, 1.0f, 1.0f, 1.0f, 1.0f);
+        TextBegin();
+        TextSetMode(2);
+        TextSetAlign(4);
+        TextSetFlags(2, 0);
+        TextSetSize(27);
+        TextSetBox(0, 640, 0, 432);
+        TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+        TextDraw(StrFindKey(0xFD356751, &length), length);
+        TextSetFlags(2, 0);
+        TextSetBox(0, 640, 0, 170);
+        if (lbl_804D4D80 == 0) {
+            MenuTextSelected(21);
+        } else {
+            MenuTextNormal(19);
+        }
+        TextDraw(lbl_8046D668.title.text, lbl_8046D668.title.length);
+        DebugText(": ");
+        TextDraw(lbl_8046D668.items[lbl_8046D668.selected].text, lbl_8046D668.items[lbl_8046D668.selected].length);
+        DebugText("\n");
+        TextSetFlags(2, 0);
+        if (lbl_804D4D80 == 1) {
+            MenuTextSelected(21);
+        } else {
+            MenuTextNormal(19);
+        }
+        TextDraw(StrFindKey(0x6D3F3432, &length), length);
+        DebugText("\n");
+        TextSetFlags(2, 0);
+        TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+        TextSetSize(16);
+        TextSetBox(0, 640, 0, 72);
+        TextDraw(StrFindKey(0x6CBE80DD, &length), length);
+        break;
+    }
+    case 9:
+        fn_8014C4BC(&lbl_8046D684, &lbl_8046D6A0, &lbl_8046D6BC);
+        break;
+    case 10:
+        fn_8014A27C();
+        break;
+    case 11:
+        fn_8014AA94();
+        break;
+    case 12:
+        fn_801484B4();
+        break;
+    case 13:
+        fn_80147EE0();
+        break;
+    case 14:
+        DrawLevelPicker(lbl_803A48A4[lbl_8046D940.selected].picture, 0xBAAC06C9,
+                        lbl_8046D940.items[lbl_8046D940.selected].key, lbl_804D4D90);
+        break;
+    case 15:
+        DrawLevelPicker(lbl_803A4A54[lbl_8046D95C.selected].picture, 0xBAAC35AB,
+                        lbl_8046D95C.items[lbl_8046D95C.selected].key, lbl_804D4D94);
+        break;
+    case 16:
+        DrawLevelPicker(lbl_803A4C04[lbl_8046D978.selected].picture, 0x9AD71D01,
+                        lbl_8046D978.items[lbl_8046D978.selected].key, lbl_804D4D98);
+        break;
+    case 17:
+        fn_8021E9FC(&lbl_8046DBF8, 0, 0);
+        break;
+    case 18:
+        fn_8021E9FC(&lbl_8046DCDC, 0, 0);
+        break;
+    case 19:
+        fn_80142E9C();
+        break;
+    case 20:
+    case 21:
+        break;
+    }
+}
 
 // TODO (not drafted yet, 0x7A0 bytes at 0x8014DCCC): level progress / game state routine
 
