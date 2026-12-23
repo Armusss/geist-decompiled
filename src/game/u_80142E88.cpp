@@ -298,6 +298,7 @@ void fn_80054094(int player, int value);
 void fn_80054104(int player, int value);
 void fn_801587B8(int mode);
 float fn_800A1394(float angle);  // sine
+int Rand();
 void fn_80059E94();
 float fn_800A1418(float angle);  // cosine
 float fn_802A1DA4();             // time
@@ -706,6 +707,7 @@ extern int lbl_804D2EC8;    // screen the menu starts on
 extern int lbl_804D2ECC;    // save slot in use, or -1
 extern int lbl_804D2EDC;
 extern int lbl_804D2ED0;
+extern int lbl_804D2ED4;
 extern int lbl_804D2ED8;    // menu mode (0, 1, 2; 3: none)
 extern int lbl_804D2EE0;    // alpha of everything drawn
 extern int lbl_804D2EE4;    // colour of a line that is not selected
@@ -1362,9 +1364,138 @@ extern "C" void fn_801437D4(float dt)
     }
 }
 
-// TODO (not drafted yet, 0x458 bytes at 0x80144634): level progress / game state routine
+// Writes a variable of the actor `target` (message 0x41D); same helper as u_800F73C8.cpp.
+static inline void SetVarInt(int target, u32 hash, int value)
+{
+    QueryMsg m;
 
-// TODO (not drafted yet, 0x300 bytes at 0x80144A8C): level progress / game state routine
+    m.hash = hash;
+    *(int*)&m.result = value;
+    m.unk8 = 0;
+    SendMsg(target, 0x41D, &m);
+}
+
+// The level the game is asked to load (message 0x5600).
+struct LoadLevelMsg {
+    int unk0;           // 0x00
+    const char* level;  // 0x04
+    int unk8[2];        // 0x08: not set here
+};
+
+// 0x80144634: hands the roster to the match's script, remembers it and asks for the level to load.
+extern "C" void fn_80144634()
+{
+    int i;
+    int players = 0;
+    int bots;
+    int value;
+    int row;
+
+    lbl_804D2ED4 = 1;
+    bots = lbl_804D4DA0;
+    for (i = 0; i < ROSTER_COUNT; i++) {
+        if (gRosterCharacter[i] != 0) {
+            if (gRosterKind[i] == ROSTER_PLAYER) {
+                row = players++;
+            } else {
+                row = bots++;
+            }
+            if (lbl_804D2ED8 != 2) {
+                value = (row << 16) | (gRosterCharacter[i] - 1);
+            } else {
+                int character = gRosterCharacter[i] - 9;
+
+                value = (row << 16) | ((character % 2) << 4) | (character / 2);
+            }
+            SetVarInt(0x4B000000, 0x4531C86F, value);
+            SetVarInt(0x4B000000, 0x6B6D9FD6, (row << 16) | gRosterSkill[i]);
+        }
+    }
+    SetVarInt(0x4B000000, 0xDE1D5536, lbl_804D4DC8);
+    SetVarInt(0x4B000000, 0x0C343772, lbl_804D2ED4);
+    RosterSave();
+
+    LoadLevelMsg load;
+
+    load.unk0 = 0;
+    if (lbl_804D2ED8 == 1) {
+        load.level = lbl_803A48A4[gMode1Picker.selected].name;
+    } else if (lbl_804D2ED8 == 0) {
+        load.level = lbl_803A4A54[gMode0Picker.selected].name;
+    } else if (lbl_804D2ED8 == 2) {
+        load.level = lbl_803A4C04[gHuntPicker.selected].name;
+    }
+    SendMsg(0x38000000, 0x5600, &load);
+}
+
+// 0x80144A8C: fills the roster: as it was left, or (when starting from the menu) with the players that joined.
+extern "C" void fn_80144A8C()
+{
+    int i;
+    int empty = -1;
+
+    lbl_804D4DA0 = 0;
+    lbl_804D4DC8 = 0;
+    if (lbl_804D2EC8 != 5) {
+        lbl_804D4DA0 = lbl_8046DAFC.playerCount;
+        lbl_804D4DC8 = lbl_8046DAFC.botCount;
+        for (i = 0; i < ROSTER_COUNT; i++) {
+            gRosterColumn[i] = lbl_8046DAFC.column[i];
+            gRosterCharacter[i] = lbl_8046DAFC.character[i];
+            gRosterSkill[i] = lbl_8046DAFC.skill[i];
+            gRosterKind[i] = lbl_8046DAFC.kind[i];
+            if (i < PLAYER_COUNT && gRosterKind[i] == ROSTER_PLAYER) {
+                gRosterCursorColumn[i] = gRosterColumn[i] + 2;
+                gRosterCursorRow[i] = i;
+            }
+        }
+    } else {
+        for (i = 0; i < ROSTER_COUNT; i++) {
+            gRosterColumn[i] = 0;
+            if (i < PLAYER_COUNT) {
+                gRosterSkill[i] = 2;
+                gRosterCursorColumn[i] = 2;
+                gRosterCursorRow[i] = i;
+                if (lbl_804D4DBC & (1 << i)) {
+                    lbl_804D4DA0++;
+                    if (lbl_804D2ED8 != 2) {
+                        gRosterCharacter[i] = i + 1;
+                    } else {
+                        gRosterCharacter[i] = (i & 1) + (i * 2 + 9);
+                    }
+                    gRosterKind[i] = ROSTER_PLAYER;
+                } else {
+                    if (empty < 0) {
+                        empty = i;
+                    }
+                    gRosterCharacter[i] = 0;
+                    gRosterSkill[i] = 1;
+                    gRosterKind[i] = 0;
+                }
+            } else {
+                gRosterCharacter[i] = 0;
+                gRosterSkill[i] = 1;
+                gRosterKind[i] = 0;
+            }
+        }
+        // A player alone gets one bot to play against.
+        if (lbl_804D4DA0 == 1) {
+            if (lbl_804D2ED8 != 2) {
+                gRosterCharacter[empty] = Rand() % 3 + 2;
+            } else {
+                gRosterCharacter[empty] = Rand() % 3 * 2 + 12;
+            }
+            lbl_804D4DC8 = 1;
+            gRosterColumn[empty] = 2;
+            gRosterKind[empty] = 2;
+        }
+    }
+    lbl_804D4DB8 = 1;
+    lbl_804D4DEC = 320;
+    lbl_804D4DF0 = 240;
+    lbl_804D4DF4 = 0;
+    lbl_804D4DF8 = 0;
+}
 
 // TODO (not drafted yet, 0x5EC bytes at 0x80144D8C): level progress / game state routine
 
