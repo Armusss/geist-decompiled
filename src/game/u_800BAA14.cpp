@@ -2,6 +2,7 @@
 // An actor follows a route through a node graph (graph handles at 0x804D2B98/0x804D2B9C, route tables at
 // 0x804499D0). Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include "game/msg.h"
 #include "game/types.h"
 
 typedef unsigned long u32;
@@ -2571,6 +2572,112 @@ extern "C" void fn_800C2514(Vec3* from, Vec3* to) {
 
 #define NAV_MIN(a, b) ((a) < (b) ? (a) : (b))
 #define NAV_MAX(a, b) ((a) > (b) ? (a) : (b))
+#define NAV_ABS(x) ((x) < 0.0f ? -(x) : (x))
+
+// Asks the actor behind `target` (message 0x41E) for the handle stored under a name hash.
+static inline int NavQueryName(int* out, int target, unsigned long hash) {
+    QueryMsg q;
+    *(int*)&q.result = 0;
+    q.hash = hash;
+    q.unk8 = 0;
+    int ok = SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.result;
+    return ok;
+}
+
+// NavNextEdge: step round the leg's outline from `edge` until the point that goes round an edge is on a route and
+// can be walked to; -1 when the walk comes back to the start.
+extern "C" int fn_800C27D4(RouteInfo* route, Actor* actor, int leg, int edge, int dir, Vec3* from, Vec3* out) {
+    float t;
+    int hitLeg;
+    int hitEdge;
+    int e;
+    RouteLeg* legs = route->legs;
+    for (e = (edge + dir + legs[leg].count) % legs[leg].count; e != edge;
+         e = (e + dir + legs[leg].count) % legs[leg].count) {
+        RouteLink* other = 0;
+        fn_800C2E90(route, leg, e, dir, actor, out);
+        if (RouteScan(out) != -1) {
+            RouteLink* own = actor->navPathIndex != -1 ? (RouteLink*)actor->query.pathArgs[actor->navPathIndex] : 0;
+            int owner;
+            if (NavQueryName(&owner, actor->handle, 0x1C1A4CC9) != 0 && owner != -1 &&
+                (int)((u32)owner >> 24) == 0x13) {
+                MsgResult info;
+                if (SendMsg(owner, 0x400, &info) != 0 && info.p != 0 && ((Actor*)info.p)->navPathIndex != -1) {
+                    other = (RouteLink*)((Actor*)info.p)->query.pathArgs[((Actor*)info.p)->navPathIndex];
+                }
+            }
+            if (fn_800C30FC(route, own, other, from, out, &t, &hitLeg, &hitEdge, actor->radius) == 0 &&
+                fn_800C30FC(route, own, other, out, from, &t, &hitLeg, &hitEdge, actor->radius) == 0) {
+                return e;
+            }
+            if (hitLeg != leg) {
+                return e;
+            }
+        }
+    }
+    return -1;
+}
+
+// Plucker coordinates of the line from a to b.
+static inline void NavPlucker(float* l, const Vec3* a, const Vec3* b) {
+    l[0] = a->x * b->y - b->x * a->y;
+    l[1] = a->x * b->z - b->x * a->z;
+    l[2] = a->x - b->x;
+    l[3] = a->y * b->z - b->y * a->z;
+    l[4] = a->z - b->z;
+    l[5] = b->y - a->y;
+}
+
+// Which way one line passes the other (their permuted inner product).
+static inline float NavPluckerSide(const float* a, const float* b) {
+    return a[0] * b[4] + a[1] * b[5] + a[2] * b[3] + a[3] * b[2] + a[4] * b[0] + a[5] * b[1];
+}
+
+// NavFloorUnder: whether the route has a triangle below the position, and that triangle's mean height.
+extern "C" int fn_800C2B0C(Vec3* pos, RouteInfo* route, float* outDist) {
+    Vec3 to;
+    float ray[6];
+    int i;
+    to.x = pos->x;
+    to.y = pos->y;
+    to.z = pos->z - 32767.0f;
+    NavPlucker(ray, pos, &to);
+    for (i = 0; i < route->triCount; i++) {
+        Vec3* v0 = &route->verts[route->tris[i].v[0]];
+        Vec3* v1 = &route->verts[route->tris[i].v[1]];
+        Vec3* v2 = &route->verts[route->tris[i].v[2]];
+        float e0[6];
+        float e1[6];
+        float e2[6];
+        float s0;
+        float s1;
+        float s2;
+        NavPlucker(e0, v0, v1);
+        NavPlucker(e1, v1, v2);
+        NavPlucker(e2, v2, v0);
+        s0 = NavPluckerSide(ray, e0);
+        if (NAV_ABS(s0) < 0.01f) {
+            s0 = 0.0f;
+        }
+        s1 = NavPluckerSide(ray, e1);
+        if (NAV_ABS(s1) < 0.01f) {
+            s1 = 0.0f;
+        }
+        s2 = NavPluckerSide(ray, e2);
+        if (NAV_ABS(s2) < 0.01f) {
+            s2 = 0.0f;
+        }
+        if (NAV_ABS(s0) < 0.01f || NAV_ABS(s1) < 0.01f || NAV_ABS(s2) < 0.01f ||
+            (s0 < 0.0f && s1 < 0.0f && s2 < 0.0f) || (s0 > 0.0f && s1 > 0.0f && s2 > 0.0f)) {
+            if (NAV_MIN(v0->z, NAV_MIN(v1->z, v2->z)) < pos->z) {
+                *outDist = (v0->z + v1->z + v2->z) / 3.0f;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
 
 // C stand-in for the approved FastSqrt asm block (ps_rsqrte/ps_res, u_800E0CB8.cpp), which may only be used once
 // the whole unit matches.
