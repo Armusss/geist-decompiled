@@ -1388,6 +1388,149 @@ int RoomsFindAtInt(IVec3* p, int* out, int max) {
     return count;
 }
 
+// An actor found by the sphere queries, with its squared distance from the centre.
+typedef struct NearActor {
+    float dist;    // 0x00
+    Actor* actor;  // 0x04
+} NearActor;
+
+extern NearActor* lbl_804D41F0;    // actors found by the running query
+extern int lbl_804D41F4;           // number of them
+int ModelBoneHitCapsule(int box, int mtx, float radius, int pos);
+typedef void (*NearActorFn)(Actor* actor, void* arg, float dist);
+
+// Is the actor already in the query's list? Inline: the same block in both sphere queries, leaving 1 or 0.
+static inline int NearActorListed(const Actor* actor) {
+    int i;
+
+    for (i = 0; i < lbl_804D41F4; i++) {
+        if (lbl_804D41F0[i].actor == actor) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// RoomsActorsNear: lists (and passes to the callback) the actors (flag 0x10, type not in excluded) of the rooms the
+// sphere touches whose position is within radius. Returns whether there was any.
+extern "C" int fn_8001EAF8(IVec3* pos, int radius, NearActorFn fn, void* arg, u32* excluded) {
+    int radiusSq = radius * radius;
+    int i;
+
+    lbl_804D41F4 = 0;
+    for (i = 0; i < lbl_804D41D0; i++) {
+        Room* room = &lbl_804D41D4[i];
+        Box box;
+        Vec3 center;
+
+        center.x = (float)pos->x;
+        center.y = (float)pos->y;
+        center.z = (float)pos->z;
+        fn_8016D864(&box, &room->box);
+        if (ModelBoneHitCapsule((int)&box, 0, (float)radius, (int)&center)) {
+            for (int n = room->head[0]; n != -1; n = lbl_804D41EC[n].next) {
+                Actor* actor = lbl_804D41EC[n].actor;
+
+                if (!(actor->flags & 0x10)) {
+                    continue;
+                }
+                if (excluded != 0) {
+                    int type = actor->id >> 24;
+                    if (excluded[type / 32] & (1 << (type & 31))) {
+                        continue;
+                    }
+                }
+                if (NearActorListed(actor)) {
+                    continue;
+                }
+                int dy = pos->y - actor->pos.y;
+                int dz = pos->z - actor->pos.z;
+                int dx = pos->x - actor->pos.x;
+                int distSq = dx * dx + (dy * dy + dz * dz);
+                if (distSq <= radiusSq && lbl_804D41F4 < 0x100) {
+                    lbl_804D41F0[lbl_804D41F4].actor = actor;
+                    lbl_804D41F0[lbl_804D41F4].dist = (float)distSq;
+                    lbl_804D41F4++;
+                }
+            }
+        }
+    }
+    if (lbl_804D41F4 > 0) {
+        if (fn != 0) {
+            for (i = 0; i < lbl_804D41F4; i++) {
+                fn(lbl_804D41F0[i].actor, arg, lbl_804D41F0[i].dist);
+            }
+        }
+        return 1;
+    }
+    return 0;
+}
+
+// RoomsActorsInSphere: like fn_8001EAF8, but tests each actor's box (at +0x40) against the sphere.
+extern "C" int fn_8001ED98(IVec3* pos, int radius, NearActorFn fn, void* arg, u32* excluded) {
+    int i;
+
+    lbl_804D41F4 = 0;
+    for (i = 0; i < lbl_804D41D0; i++) {
+        Room* room = &lbl_804D41D4[i];
+        Box box;
+        Vec3 center;
+
+        center.x = (float)pos->x;
+        center.y = (float)pos->y;
+        center.z = (float)pos->z;
+        fn_8016D864(&box, &room->box);
+        if (ModelBoneHitCapsule((int)&box, 0, (float)radius, (int)&center)) {
+            for (int n = room->head[0]; n != -1; n = lbl_804D41EC[n].next) {
+                Actor* actor = lbl_804D41EC[n].actor;
+
+                if (!(actor->flags & 0x10)) {
+                    continue;
+                }
+                if (excluded != 0) {
+                    int type = actor->id >> 24;
+                    if (excluded[type / 32] & (1 << (type & 31))) {
+                        continue;
+                    }
+                }
+                if (NearActorListed(actor)) {
+                    continue;
+                }
+                Mtx34 m;
+                Box actorBox;
+                Vec3 p;
+
+                ActorGetMatrix(&m, actor);
+                p.x = (float)pos->x;
+                p.y = (float)pos->y;
+                p.z = (float)pos->z;
+                fn_8016D864(&actorBox, actor->ptr40);
+                if (ModelBoneHitCapsule((int)&actorBox, (int)&m, (float)radius, (int)&p)) {
+                    int dy = pos->y - actor->pos.y;
+                    int dz = pos->z - actor->pos.z;
+                    int dx = pos->x - actor->pos.x;
+                    int distSq = dx * dx + (dy * dy + dz * dz);
+
+                    if (lbl_804D41F4 < 0x100) {
+                        lbl_804D41F0[lbl_804D41F4].actor = actor;
+                        lbl_804D41F0[lbl_804D41F4].dist = (float)distSq;
+                        lbl_804D41F4++;
+                    }
+                }
+            }
+        }
+    }
+    if (lbl_804D41F4 > 0) {
+        if (fn != 0) {
+            for (i = 0; i < lbl_804D41F4; i++) {
+                fn(lbl_804D41F0[i].actor, arg, lbl_804D41F0[i].dist);
+            }
+        }
+        return 1;
+    }
+    return 0;
+}
+
 // RoomsSelectCurrent: picks the room under the camera from the visible set and caches its settings.
 void RoomsSelectCurrent(void) {
     u32 bits[0x400 / 32];
@@ -2291,7 +2434,6 @@ extern "C" int fn_800201E4(Actor* self, Box* b, u32 query, int (*filter)(void*, 
 }
 
 extern "C" void MemFree(void* p, const char* file, int line);
-extern void* lbl_804D41F0;
 extern void* lbl_804D4264;
 extern void* lbl_804D420C;
 extern void* lbl_804D4210;
@@ -2395,8 +2537,6 @@ done:
 
 extern "C" void* MemAlloc(int size, const char* file, int line);
 extern "C" void memset(void*, int, u32);
-extern void* lbl_804D41F0;
-extern int lbl_804D41F4;
 extern int lbl_804D41FC;
 int FileAddHandler(int tag, int (*handler)(void*, int, void*), void* arg);
 extern "C" void fn_80026660(int tag, int (*handler)(void*, int, void*), void* arg);
@@ -2409,7 +2549,7 @@ extern "C" int fn_80020694(void) {
     void* p;
 
     p = MemAlloc(0x800, "DbRoom.c", 3033);
-    lbl_804D41F0 = p;
+    lbl_804D41F0 = (NearActor*)p;
     if (p != 0) {
         memset(p, 0, 0x800);
     }
@@ -2839,8 +2979,6 @@ extern "C" void fn_80021D64(Room* room, void* probe) {
 // TODO (not drafted yet, 0x1DC bytes at 0x8001C8D0): fn_8001C8D0
 // TODO (not drafted yet, 0x218 bytes at 0x8001CE28): fn_8001CE28
 // TODO (not drafted yet, 0x218 bytes at 0x8001D040): fn_8001D040
-// TODO (not drafted yet, 0x2A0 bytes at 0x8001EAF8): fn_8001EAF8
-// TODO (not drafted yet, 0x344 bytes at 0x8001ED98): fn_8001ED98
 // TODO (not drafted yet, 0x28C bytes at 0x8001F0DC): fn_8001F0DC
 // TODO (not drafted yet, 0x2BC bytes at 0x8001F45C): fn_8001F45C
 // TODO (not drafted yet, 0x210 bytes at 0x8001F718): fn_8001F718
