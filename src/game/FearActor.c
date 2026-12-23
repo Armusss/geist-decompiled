@@ -85,11 +85,19 @@ struct PlayerTuning {
     float mUnk28;             // 0x28
     float mUnk2C;             // 0x2C
     float mUnk30;             // 0x30
-    u8 mUnk34[0x40 - 0x34];   // 0x34
+    float mUnk34;             // 0x34
+    float mUnk38;             // 0x38
+    float mUnk3C;             // 0x3C
     float mUnk40;             // 0x40
     float mUnk44;             // 0x44
     float mUnk48;             // 0x48
-    u8 mUnk4C[0x68 - 0x4C];   // 0x4C
+    float mUnk4C;             // 0x4C
+    float mUnk50;             // 0x50
+    float mUnk54;             // 0x54
+    float mUnk58;             // 0x58
+    float mUnk5C;             // 0x5C
+    float mUnk60;             // 0x60
+    float mUnk64;             // 0x64
     float mUnk68;             // 0x68
     float mUnk6C;             // 0x6C
     float mUnk70;             // 0x70
@@ -2621,6 +2629,187 @@ extern "C" void fn_8004B2A8(void)
     }
     fn_8001BA6C((u8*)p + 0x24);
     lbl_804D4478 = 0;
+}
+
+extern "C" void* MemAlloc(int size, const char* file, int line);
+extern "C" void* memset(void* dst, int val, unsigned long n);
+extern "C" void* fn_802A1EBC(u32 index);
+int VarGroupObjCount(u32 key);
+float VarGetFloat(u32 table, int index, u32 key);
+void ActorTableSet(int base, int count);
+int MinigameGetScratch(void);
+void* FxFind(const char* name);
+void ZoneLoadAsset(void);
+void PlayerNoOp(void);
+void AimNoop(void);
+void PlayerInitGhostFx(void);
+extern int lbl_804D43BC;
+extern int lbl_804D43C0;
+extern int lbl_804D43C4;
+extern int lbl_804D43C8;
+extern int lbl_804D43CC;
+extern int lbl_804D43D0;
+extern int lbl_804D43D4;
+extern int lbl_804D43D8;
+extern int lbl_804D43EC;
+extern int lbl_804D43F4;
+extern u32 lbl_804D4490;
+extern void* lbl_804D4494;
+extern void* lbl_804D4498;
+extern void* lbl_804D449C;
+extern int lbl_804D4454;
+extern int lbl_804D2738;
+extern float lbl_804D273C;
+extern float lbl_804D2774;
+extern "C" void fn_80051ADC(int index, int pad);
+
+// 0x8004B378: level start, reads the tuning table, allocates the players and joins the pads that take part
+extern "C" void fn_8004B378(void)
+{
+    int i;
+    int joined = 0;
+    lbl_804D4478 = 1;
+    lbl_804D43BC = 0;
+    lbl_804D43C0 = 0;
+    lbl_804D43C4 = 0;
+    lbl_804D43C8 = 0;
+    lbl_804D43CC = 0;
+    lbl_804D43D0 = 0;
+    lbl_804D43D4 = 0;
+    lbl_804D43D8 = 0;
+    int kinds = VarGroupObjCount(0x92D268F0);
+    lbl_804D4488 = (PlayerTuning*)MemAlloc(kinds * sizeof(PlayerTuning), "FearActor.c", 0x3C85);
+    for (i = 0; i < kinds; i++) {
+        lbl_804D4488[i].mUnk08 = VarGetFloat(0x92D268F0, i, 0xCC64F484);
+        lbl_804D4488[i].mUnk0C = VarGetFloat(0x92D268F0, i, 0xD148C82D);
+        lbl_804D4488[i].mUnk10 = VarGetFloat(0x92D268F0, i, 0x49F747D0);
+        lbl_804D4488[i].mUnk14 = VarGetFloat(0x92D268F0, i, 0xBB56B407);
+        lbl_804D4488[i].mUnk18 = VarGetFloat(0x92D268F0, i, 0x8480B13D);
+        lbl_804D4488[i].mUnk1C = VarGetFloat(0x92D268F0, i, 0x7D53CF17);
+        lbl_804D4488[i].mUnk20 = VarGetFloat(0x92D268F0, i, 0x77996AA4);
+        lbl_804D4488[i].mUnk24 = VarGetFloat(0x92D268F0, i, 0xF6E19E6B);
+        lbl_804D4488[i].mUnk28 = VarGetFloat(0x92D268F0, i, 0x81480F36);
+        lbl_804D4488[i].mUnk2C = VarGetFloat(0x92D268F0, i, 0xF8D420DE);
+        lbl_804D4488[i].mUnk30 = VarGetFloat(0x92D268F0, i, 0x6410FDEC);
+        lbl_804D4488[i].mUnk34 = VarGetFloat(0x92D268F0, i, 0x1B8A5508);
+        lbl_804D4488[i].mUnk38 = VarGetFloat(0x92D268F0, i, 0x62417FCF);
+        lbl_804D4488[i].mUnk3C = VarGetFloat(0x92D268F0, i, 0x63FC36E2);
+        lbl_804D4488[i].mUnk40 = VarGetFloat(0x92D268F0, i, 0x4308B958);
+        lbl_804D4488[i].mUnk44 = VarGetFloat(0x92D268F0, i, 0xFDD37FA0);
+        lbl_804D4488[i].mUnk48 = VarGetFloat(0x92D268F0, i, 0x9B01F30E);
+        lbl_804D4488[i].mUnk4C = VarGetFloat(0x92D268F0, i, 0xC9ED405F);
+        lbl_804D4488[i].mUnk50 = VarGetFloat(0x92D268F0, i, 0x5F8E5F79);
+        lbl_804D4488[i].mUnk54 = VarGetFloat(0x92D268F0, i, 0x923D6235);
+        lbl_804D4488[i].mUnk58 = VarGetFloat(0x92D268F0, i, 0xEBF3B8A3);
+        lbl_804D4488[i].mUnk5C = VarGetFloat(0x92D268F0, i, 0x9FB4E608);
+        lbl_804D4488[i].mUnk60 = VarGetFloat(0x92D268F0, i, 0xBDDDC70B);
+        lbl_804D4488[i].mUnk64 = VarGetFloat(0x92D268F0, i, 0x86092F30);
+        lbl_804D4488[i].mUnk68 = VarGetFloat(0x92D268F0, i, 0x9924F0AC);
+        lbl_804D4488[i].mUnk6C = VarGetFloat(0x92D268F0, i, 0x7262B973);
+        lbl_804D4488[i].mUnk70 = VarGetFloat(0x92D268F0, i, 0x618CDE08);
+        lbl_804D4488[i].mUnk74 = VarGetFloat(0x92D268F0, i, 0x8E8DC852);
+        lbl_804D4488[i].mUnk78 = VarGetFloat(0x92D268F0, i, 0x8E8DC853);
+        lbl_804D4488[i].mUnk7C = VarGetFloat(0x92D268F0, i, 0x70F5A240);
+        lbl_804D4488[i].mUnk80 = VarGetFloat(0x92D268F0, i, 0xE9657D0A);
+        lbl_804D4488[i].mUnk84 = VarGetFloat(0x92D268F0, i, 0xBB5A669C);
+    }
+    for (i = 0; i < lbl_804D43E4; i++) {
+        if (lbl_8041FFD8[i].mUnkC != 0) {
+            joined++;
+        }
+    }
+    lbl_804D43E0 = (Actor*)VAlloc(lbl_804D43E4 * sizeof(Actor));
+    memset(lbl_804D43E0, 0, lbl_804D43E4 * sizeof(Actor));
+    ActorTableSet((int)lbl_804D43E0, lbl_804D43E4);
+    for (i = 0; i < lbl_804D43E4; i++) {
+        lbl_804D43E0[i].mHud = i;
+        lbl_804D43E0[i].mUnk7C = -1;
+        lbl_804D43E0[i].mUnk80 = -1;
+        lbl_804D43E0[i].mUnk84 = -1;
+        lbl_804D43E0[i].mUnk88 = -1;
+        lbl_804D43E0[i].mUnk1284 = -1;
+    }
+    if (lbl_804D43E4 > 1) {
+        if (ActorPlayAnim(0x4E000000, 0xF4CEBF7B, 0x4E000000) != 0) {
+            lbl_804D43F0 = 0;
+            for (i = 0; i < lbl_804D43E4; i++) {
+                lbl_8041FFD8[i].mUnkC = 1;
+            }
+        } else {
+            lbl_804D43F0 = 1;
+            if (joined == 0) {
+                joined = lbl_804D43E4;
+                for (i = 0; i < lbl_804D43E4; i++) {
+                    lbl_8041FFD8[i].mUnkC = 1;
+                }
+            } else if (lbl_804D43E4 < joined) {
+                joined = lbl_804D43E4;
+            }
+            lbl_804D43E4 = joined;
+        }
+    } else {
+        lbl_804D43F0 = 0;
+        lbl_8041FFD8[0].mUnkC = 1;
+    }
+    lbl_804D43EC = lbl_804D43E4;
+    int pad = 0;
+    for (i = 0; i < lbl_804D43E4; i++) {
+        while (lbl_8041FFD8[pad].mUnkC == 0 && pad < 4) {
+            pad++;
+        }
+        if (pad < 4) {
+            fn_80051ADC(i, pad);
+        }
+        pad++;
+    }
+    if (lbl_804D43F0 != 0) {
+        if (lbl_804D43E4 == 3 && MinigameGetScratch() != 0 && fn_800FC3B8(4) != 0) {
+            fn_802A1EBC(4);
+        } else {
+            fn_802A1EBC(lbl_804D43E4 - 1);
+        }
+    }
+    lbl_803940D0[0] = (void*)AssetFind(0x92234D44, 0x2FE6DCF6);
+    lbl_804D448C = AssetFind(0x92234D44, 0xE81E61A8);
+    lbl_804D4490 = AssetFind(0x92234D44, 0x9FCE89EE);
+    lbl_804D4494 = FxFind("CAVERN_SOLDIERGRUNT");
+    lbl_804D4498 = FxFind("Cord_Melee_Impact");
+    lbl_804D449C = FxFind("Fire_BurningSkin");
+    lbl_804D43F4 = AssetFind(0xD9044CBB, 0xB87B120F);
+    ZoneLoadAsset();
+    PlayerNoOp();
+    AimNoop();
+    PlayerInitGhostFx();
+    int mode = fn_802A1D04();
+    if (mode != 0) {
+        lbl_804D4454 = 0;
+        if (mode == 2 || mode == 1) {
+            lbl_804D2738 = 1;
+            lbl_804D273C = 60000.0f;
+            lbl_804D27C8 = 30000.0f;
+        } else {
+            lbl_804D2738 = 0;
+        }
+    } else {
+        lbl_804D4454 = 0;
+        lbl_804D2738 = 1;
+        lbl_804D273C = 240000.0f;
+        lbl_804D27C8 = 4000.0f;
+    }
+    if (lbl_804D2774 > 0.0f) {
+        lbl_804D2738 = 0;
+        for (int player = 0; player < lbl_804D43E4; player++) {
+            SendInt((player & 0xFFFFFF) | 0x02000000, 0x530BE0C7, (int)lbl_804D2774);
+        }
+    }
+    if (lbl_804D43F0 == 0) {
+        for (i = 0; i < lbl_804D43E4; i++) {
+            if (lbl_804D43E0[i].mUnk26CC != -1) {
+                GfxMarkPlayerLit(lbl_804D43E0[i].mUnk26CC, -1, 1, 1.0f, 1.0f);
+                fn_80155A84(&lbl_804D43E0[i].mUnk26E0, fn_800A3990(lbl_804D43E0[i].mUnk26CC), 0);
+            }
+        }
+    }
 }
 
 int PlayerTeam(int handle);
