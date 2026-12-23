@@ -5,6 +5,7 @@
 #include "game/effect.h"
 #include "game/types.h"
 #include "game/msg.h"
+#include "game/string.h"
 #include <stdio.h>
 
 extern "C" {
@@ -728,6 +729,14 @@ extern "C" int fn_8013EB40(u32 key, HudLayout* out) {
 
 extern "C" void fn_8013ECCC(void) {}
 
+static inline int HuntClamp(int v, int lo, int hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+static inline float HuntClampF(float v, float lo, float hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
 extern "C" void fn_8013EFB8(void) {}
 
 // The hunt-mode state and settings (shared with u_80140A30, which names the fields).
@@ -754,6 +763,87 @@ extern HuntConf lbl_803A403C;  // saved copy of lbl_803A4028
 extern u32 lbl_804D2E90;
 void StatSet(int stat, int index, int who, float value);
 extern "C" void fn_8013F130(void);
+extern "C" void fn_8013EFBC(int key);
+extern u32 lbl_804D2E94[2];
+extern int lbl_804D4D30;
+extern "C" int fn_800FD3EC(void);
+
+// Sends one hunt setting to the script variables (message 0x41D).
+static inline void HuntSendSetting(int target, u32 hash, int value) {
+    QueryMsg q;
+    q.hash = hash;
+    *(int*)&q.result = value;
+    q.unk8 = 0;
+    SendMsg(target, 0x41D, &q);
+}
+
+// Reads (get != 0) or writes one hunt setting, named by its hash; writes are clamped and reported.
+extern "C" int fn_8013ECD0(int get, QueryMsg* q) {
+    int handled = 0;
+
+    switch (q->hash) {
+    case 0xA887EF89:
+        if (get) {
+            *(int*)&q->result = lbl_803A4028.enabled;
+        } else {
+            lbl_803A4028.enabled = HuntClamp(*(int*)&q->result, 0, 1);
+        }
+        handled = 1;
+        break;
+    case 0xA8F9C0EE:
+        if (get) {
+            *(int*)&q->result = lbl_803A4028.startTime;
+        } else {
+            lbl_803A4028.startTime = HuntClamp(*(int*)&q->result, 5, 1200);
+        }
+        handled = 1;
+        break;
+    case 0xD1DA12E7:
+        if (get) {
+            *(float*)&q->result = lbl_8046D5B8.unk4;
+        } else {
+            lbl_8046D5B8.unk4 = HuntClampF(*(float*)&q->result, 5000.0f, 1200000.0f);
+        }
+        handled = 1;
+        break;
+    case 0x7C09D03F:
+        if (get) {
+            *(int*)&q->result = lbl_803A4028.unk0;
+        } else {
+            lbl_803A4028.unk0 = HuntClamp(*(int*)&q->result, 1, 50);
+        }
+        handled = 1;
+        break;
+    case 0x3C682FD8:
+        if (get) {
+            *(int*)&q->result = lbl_803A4028.unk4;
+        } else {
+            lbl_803A4028.unk4 = HuntClamp(*(int*)&q->result, 1, 50);
+        }
+        handled = 1;
+        break;
+    case 0xBECAF63A:
+        if (get) {
+            *(int*)&q->result = lbl_803A4028.limit;
+        } else {
+            lbl_803A4028.limit = HuntClamp(*(int*)&q->result, 1, 60);
+        }
+        handled = 1;
+        break;
+    case 0x31809F6F:
+        if (get) {
+            *(int*)&q->result = lbl_804D2E90;
+        } else {
+            lbl_804D2E90 = *(int*)&q->result;
+        }
+        handled = 1;
+        break;
+    }
+    if (handled != 0 && get == 0) {
+        fn_8013EFBC(q->hash);
+    }
+    return handled;
+}
 
 // A hunt setting changed (key = the setting's name hash).
 extern "C" void fn_8013EFBC(int key) {
@@ -773,6 +863,32 @@ extern "C" void fn_8013EFBC(int key) {
     }
     if (lbl_804D2E90 == 0x77297F71) {
         lbl_803A403C = lbl_803A4028;
+    }
+}
+
+// Applies the hunt preset (default or custom) by sending each setting.
+extern "C" void fn_8013F130(void) {
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        if (lbl_804D2E90 == lbl_804D2E94[i]) {
+            lbl_804D4D30 = i;
+            break;
+        }
+    }
+    switch (lbl_804D2E90) {
+    case 0x77297F71:
+        HuntSendSetting(0x4B000000, 0xA887EF89, lbl_803A403C.enabled);
+        HuntSendSetting(0x4B000000, 0xA267AD6C, fn_800FD3EC());
+        HuntSendSetting(0x4B000000, 0x7C09D03F, lbl_803A403C.unk0);
+        HuntSendSetting(0x4B000000, 0x3C682FD8, lbl_803A403C.unk4);
+        break;
+    case 0xC00D5BD1:
+        HuntSendSetting(0x4B000000, 0xA887EF89, 1);
+        HuntSendSetting(0x4B000000, 0xA267AD6C, fn_800FD3EC());
+        HuntSendSetting(0x4B000000, 0x7C09D03F, 7);
+        HuntSendSetting(0x4B000000, 0x3C682FD8, 7);
+        break;
     }
 }
 
