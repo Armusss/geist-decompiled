@@ -78,10 +78,23 @@ struct TevFxViewer {
 struct TevFxMark {
     float x;            // 0x00: offset from the screen centre
     float y;            // 0x04
-    int unk8;
+    int state;          // 0x08: 1 = shown this frame
     int active;         // 0x0C
     u32 tex;            // 0x10
     float alpha;        // 0x14
+};
+
+// The viewer's markers, one group per effect kind.
+struct TevFxSlots {
+    char pad0[0x1614];
+    int reset;              // 0x1614
+    TevFxMark kind0;        // 0x1618
+    TevFxMark kind2[4];     // 0x1630
+    TevFxMark kind3[7];     // 0x1690
+    TevFxMark kind1[8];     // 0x1738
+    TevFxMark kind4[16];    // 0x17F8
+    TevFxMark kind5[22];    // 0x1978
+    TevFxMark extra;        // 0x1B88
 };
 
 extern "C" int SendMsg(int to, int msg, void* data);   // 0x800265D4
@@ -94,15 +107,19 @@ extern float lbl_804D2DD4;       // squared range in split screen mode 3
 extern float lbl_804D2DD8;       // squared range otherwise
 extern int lbl_804D4C54;         // long marker range
 
+extern "C" void* fn_800A3990(int id);
+extern "C" int fn_80116E08(void* a);
+struct Actor* PlayerGetPossessor(int id);
+int PlayerInHost(Actor* a);
 static float gTevTime;   // 0x804D4C48
 static float gTevFxScale;            // 0x804D4C50
 
-// Asks object `id` for the texture of its marker.
-static inline void TevFxQueryTex(u32* out, int id) {
+// Asks object `id` for an integer property.
+static inline void TevFxQuery(u32* out, int id, u32 hash, int arg) {
     QueryMsg q;
-    q.hash = 0x5ED5BF20;
+    q.hash = hash;
     *(int*)&q.result = 0;
-    q.unk8 = 2;
+    q.unk8 = arg;
     SendMsg(id, 0x41E, &q);
     *out = *(u32*)&q.result;
 }
@@ -113,7 +130,7 @@ extern "C" void fn_8010F850(TevFxViewer* o, TevFxMark* mark, int id, int target)
     Msg400 info;
     Mtx34 mtx;
 
-    TevFxQueryTex(&mark->tex, id);
+    TevFxQuery(&mark->tex, id, 0x5ED5BF20, 2);
     if (mark->tex == 0xDAB503CE || mark->tex == 0xFFFFFFFF) {
         mark->active = 0;
         return;
@@ -169,7 +186,7 @@ extern "C" void fn_8010FB24(TevFxViewer* o, TevFxMark* mark, int id) {
     Msg400 info;
     Mtx34 mtx;
 
-    TevFxQueryTex(&mark->tex, id);
+    TevFxQuery(&mark->tex, id, 0x5ED5BF20, 2);
     if (mark->tex == 0xDAB503CE || mark->tex == 0xFFFFFFFF) {
         mark->active = 0;
         return;
@@ -258,24 +275,6 @@ extern "C" void fn_801113DC(void* p) {
     }
 }
 
-// The marker slots of the viewer, one group per effect kind (state 1 = shown this frame).
-struct TevFxSlot {
-    int state;          // 0x00
-    char pad4[0x14];
-};
-struct TevFxSlots {
-    char pad0[0x1614];
-    int reset;              // 0x1614
-    char pad1618[8];
-    TevFxSlot kind0;        // 0x1620
-    TevFxSlot kind2[4];     // 0x1638
-    TevFxSlot kind3[7];     // 0x1698
-    TevFxSlot kind1[8];     // 0x1740
-    TevFxSlot kind4[16];    // 0x1800
-    TevFxSlot kind5[22];    // 0x1980
-    TevFxSlot extra;        // 0x1B90
-};
-
 // 0x80111404 clears the shown state of every marker slot.
 extern "C" void fn_80111404(TevFxSlots* o) {
     int i;
@@ -362,8 +361,140 @@ extern "C" void fn_801116E4(void) {   // called from other units, keeps its plac
     }
 }
 
-// TODO (not drafted yet, 0x548 bytes at 0x8011184C): effect helper
-void GfxUndrafted_8011184C();
+// The viewer as this function reads it, and the pieces of the other actors it looks at.
+struct TevFxSelf {
+    char pad0[0x38];
+    u32 id;             // 0x38
+};
+struct TevFxGhost {
+    char pad0[0xC];
+    int unkC;
+};
+struct TevFxHost {
+    char pad0[0x130];
+    TevFxGhost* ghost;  // 0x130
+};
+struct TevFxLink {
+    char pad0[0x38];
+    int unk38;
+};
+struct TevFxPlayer {
+    char pad0[0x26E4];
+    TevFxLink* link;    // 0x26E4
+    char pad26E8[0xB0];
+    int unk2798;        // 0x2798
+};
+
+// 0x8011184C places every listed marker around the viewer.
+extern "C" void fn_8011184C(void* p) {
+    TevFxSlots* o = (TevFxSlots*)p;
+    Msg400 info;
+    u32 target;
+    int flags;
+    int flag;
+    int i;
+
+    SendMsg(((TevFxSelf*)p)->id, 0x400, &info);
+    flags = info.flags;
+    int single = gTevFxKind0;
+    TevFxQuery(&target, single, 0x12868306, 2);
+    if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
+        for (i = 0; i < 22; i++) {
+            if (gTevFxKind5[i] != -1) {
+                SendMsg(gTevFxKind5[i], 0x400, &info);
+                fn_8010FB24((TevFxViewer*)p, &o->kind5[i], gTevFxKind5[i]);
+            }
+        }
+    }
+    flag = flags & 1;
+    for (i = 0; i < 4; i++) {
+        int id = gTevFxKind2[i];
+        if (id != -1 && (int)((TevFxSelf*)p)->id != id) {
+            if (target == id) {
+                o->kind2[i].active = 0;
+            } else {
+                SendMsg(id, 0x400, &info);
+                if (info.f10 != 0.0f && (flag || (info.flags & 2))) {
+                    if (fn_802A1D04() == 3) {
+                        TevFxPlayer* pl = (TevFxPlayer*)PlayerGetPossessor(gTevFxKind2[i]);
+                        if (pl->unk2798 == -1 && pl->link != 0 && pl->link->unk38 != 0) {
+                            o->kind2[i].active = 0;
+                        } else {
+                            fn_8010FB24((TevFxViewer*)p, &o->kind2[i], gTevFxKind2[i]);
+                        }
+                    } else {
+                        TevFxPlayer* pl = (TevFxPlayer*)PlayerGetPossessor(gTevFxKind2[i]);
+                        u32 value;
+                        TevFxQuery(&value, 0x4B000000, 0x896F8C7F, 0);
+                        if ((int)value == 1 && pl->unk2798 == -1 && !PlayerInHost((Actor*)pl)) {
+                            o->kind2[i].active = 0;
+                        } else {
+                            fn_8010FB24((TevFxViewer*)p, &o->kind2[i], gTevFxKind2[i]);
+                        }
+                    }
+                } else {
+                    o->kind2[i].active = 0;
+                }
+            }
+        }
+    }
+    for (i = 0; i < 7; i++) {
+        int id = gTevFxKind3[i];
+        if (id != -1) {
+            if (target == id) {
+                o->kind3[i].active = 0;
+            } else {
+                SendMsg(id, 0x400, &info);
+                if (info.f10 != 0.0f && (flag || (info.flags & 2))) {
+                    if (fn_802A1D04() == 3) {
+                        TevFxHost* a = (TevFxHost*)fn_800A3990(gTevFxKind3[i]);
+                        TevFxGhost* g = a->ghost;
+                        if (g != 0 && g->unkC == -1 && fn_80116E08(a)) {
+                            o->kind3[i].active = 0;
+                        } else {
+                            fn_8010FB24((TevFxViewer*)p, &o->kind3[i], gTevFxKind3[i]);
+                        }
+                    } else {
+                        TevFxHost* a = (TevFxHost*)fn_800A3990(gTevFxKind3[i]);
+                        TevFxGhost* g = a->ghost;
+                        u32 value;
+                        TevFxQuery(&value, 0x4B000000, 0x896F8C7F, 0);
+                        // Retail bug: a null `g` is read.
+                        if ((int)value == 1 && (g != 0 || g->unkC == -1) && !fn_80116E08(a)) {
+                            o->kind3[i].active = 0;
+                        } else {
+                            fn_8010FB24((TevFxViewer*)p, &o->kind3[i], gTevFxKind3[i]);
+                        }
+                    }
+                } else {
+                    o->kind3[i].active = 0;
+                }
+            }
+        }
+    }
+    for (i = 0; i < 8; i++) {
+        if (gTevFxKind1[i] != -1) {
+            fn_8010FB24((TevFxViewer*)p, &o->kind1[i], gTevFxKind1[i]);
+        }
+    }
+    for (i = 0; i < 16; i++) {
+        if (gTevFxKind4[i] != -1) {
+            fn_8010FB24((TevFxViewer*)p, &o->kind4[i], gTevFxKind4[i]);
+        }
+    }
+    single = gTevFxKind0;
+    if (single != -1) {
+        u32 value;
+        TevFxQuery(&value, single, 0x029AE71B, 2);
+        if (value == 0) {
+            fn_8010FB24((TevFxViewer*)p, &o->extra, gTevFxKind0);
+        } else if (((TevFxSelf*)p)->id != target) {
+            fn_8010F850((TevFxViewer*)p, &o->extra, gTevFxKind0, target);
+        } else {
+            o->extra.active = 0;
+        }
+    }
+}
 
 extern "C" int fn_80111F58(int a, int b);
 extern "C" int fn_80111DF4(int a, int b);
@@ -822,7 +953,6 @@ extern int lbl_804D4C8C;                 // gFbD
 extern u8* lbl_804D4C90;              // gFbBase
 extern u8* lbl_804D4CA4;             // gFbBase2
 extern "C" u8* fn_802869DC(int size);
-extern "C" void* fn_800A3990(void);
 extern "C" void fn_800C7B14(void);
 extern "C" float fn_8020D47C(void);
 extern int MemFlagIsSet(void* flags, int bit);
@@ -1087,7 +1217,7 @@ struct LookActor {
 float GfxOwnerBrightness(u32 id) {
     switch ((int)(id >> 24)) {
     case 0x13: {
-        LookActor* a = (LookActor*)fn_800A3990();
+        LookActor* a = (LookActor*)fn_800A3990(id);
         if (a != 0) {
             if (MemFlagIsSet(a->conds, 0x18) != 0) {
                 return 0.0f;
@@ -1109,7 +1239,7 @@ float GfxOwnerBrightness(u32 id) {
 // 0x8011600C: mark the player as lit / dark. Only the first float is read; the
 // FearActor caller (fn_80048A34) passes (handle, -1, 1, v, v).
 void GfxMarkPlayerLit(u32 handle, int arg1, int arg2, float v, float v2) {
-    void* a = fn_800A3990();
+    void* a = fn_800A3990(handle);
     if (a != 0) {
         if (v < 1.0f) {
             ConditionUpdateBit((char*)a + 0x270, 0x19, 1);
