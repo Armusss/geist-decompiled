@@ -458,35 +458,45 @@ static inline int IBoxHas(const IBox* b, const IVec3* p) {
     return (out >> 31) == 0;
 }
 
+// RoomsListAt: like RoomsFindAtInt below, but walks the table by pointer. Inline: the same loop is in fn_8001A1B4,
+// fn_8001D89C and fn_8001F928, stepping a room pointer (0x20..0x34 displacements) where the out-of-line
+// RoomsFindAtInt adds an offset to the table on every pass.
+static inline int RoomsListAt(const IVec3* p, int* out, int max) {
+    int count = 0;
+    int* wp = out;
+    Room* r = &lbl_804D41D4[1];
+    int i;
+
+    for (i = 1; i < lbl_804D41D0; i++, r++) {
+        IBox b = r->box;
+        IBoxGrow(&b, &lbl_80341F8C);
+        if (IBoxHas(&b, p)) {
+            count++;
+            *wp++ = i;
+            if (count >= max) {
+                break;
+            }
+        }
+    }
+    if (count == 0) {
+        count = 1;
+        *out = 0;
+    }
+    return count;
+}
+
 // RoomFindAt: index of the first room (from 1) whose box, grown by a margin, contains the point (0 if none).
 extern "C" int fn_8001A1B4(Vec3* pos) {
     int hits[8];
-    int* hp = hits;
-    int count = 0;
-    int i;
+    IVec3 p;
 
     if (pos == 0) {
-        hits[0] = 0;
-    } else {
-        IVec3 p;
-        p.x = (int)pos->x;
-        p.y = (int)pos->y;
-        p.z = (int)pos->z;
-        for (i = 1; i < lbl_804D41D0; i++) {
-            IBox b = lbl_804D41D4[i].box;
-            IBoxGrow(&b, &lbl_80341F8C);
-            if (IBoxHas(&b, &p)) {
-                count++;
-                *hp++ = i;
-                if (count >= 8) {
-                    break;
-                }
-            }
-        }
-        if (count == 0) {
-            hits[0] = 0;
-        }
+        return 0;
     }
+    p.x = (int)pos->x;
+    p.y = (int)pos->y;
+    p.z = (int)pos->z;
+    RoomsListAt(&p, hits, 8);
     return hits[0];
 }
 
@@ -1082,7 +1092,7 @@ extern "C" void fn_8001D89C(void) {
     ViewFrustumUpdate((float*)&sViewFrustum, &cam.pos, &fwd, &up, fov, aspect, 1.0f, farDist);
     ViewFrustumUpdate((float*)&sViewFrustumWide, &cam.pos, &fwd, &up, 25.0f + fov, aspect, 1.0f, farDist);
 
-    startCount = RoomsFindAtInt(&eye, rooms, 0x20);
+    startCount = RoomsListAt(&eye, rooms, 0x20);
     lbl_804D4200 = 0;
     count = startCount;
     if (rooms[0] == 0) {
