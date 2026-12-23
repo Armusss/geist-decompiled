@@ -2140,7 +2140,7 @@ struct Actor {
     char pad30[8];            // 0x030
     int id;                   // 0x038
     int box3C;                // 0x03C
-    int box40;                // 0x040
+    int* box40;               // 0x040: box min xyz then max xyz
     char pad44[8];            // 0x044
     int flags4C;              // 0x04C
     char pad50[0x34];         // 0x050
@@ -2174,7 +2174,8 @@ struct Actor {
     char pad8F4[4];           // 0x8F4
     int unk8F8;               // 0x8F8
     float unk8FC;             // 0x8FC
-    char pad900[8];           // 0x900
+    float unk900;             // 0x900
+    char pad904[4];           // 0x904
     int team;                 // 0x908
 };
 
@@ -2454,7 +2455,7 @@ extern "C" int fn_800AEEDC(Actor* actor) {
         Vec3 box[2];
         Mtx34 mtx;
 
-        fn_8016D864(box, actor->box40);
+        fn_8016D864(box, (int)actor->box40);
         ActorGetMatrix(&mtx, actor);
         DebugDrawBoneBox(box, &mtx, 0xff, 0, 0);
     }
@@ -2921,5 +2922,75 @@ extern "C" int fn_800B0E68(OwnerQuery* q) {
     return 0;
 }
 
-// TODO fn_800B14F8 (0x33C bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800B14F8(void);
+// The "something was hit" message sent back to the other character.
+struct ActorHitPointMsg {
+    int unk00;
+    int unk04;      // 0x04: set to 1
+    char pad8[8];
+    IVec3 pos;      // 0x10
+    char pad1C[0xC];
+};
+
+// Message 0x41e of a character: which axis of its box answers (-1 for none).  The answer overlaps the
+// String in retail; here they are separate as in the other queries of this unit.
+extern "C" int fn_800B14F8(Actor* actor, Actor* other) {
+    if (actor != 0 && (unsigned int)actor->id >> 24 == 1) {
+        int axis;
+        int sent;
+        {
+            String name;
+            OwnerQuery query;
+            (void)name;
+
+            query.hash = 0x914B98A8;
+            query.unk08 = 0;
+            query.result = 0;
+            sent = SendMsg(actor->id, 0x41e, &query);
+            axis = query.result;
+        }
+        if (sent != 0 && axis >= 0) {
+            IVec3 aim;
+            Vec3 dir;
+            Vec3 nearest;
+            float along;
+            float radius;
+
+            ActorAim(&aim.x, actor, axis);
+            dir.x = 0.000244140625f * aim.x;
+            dir.y = 0.000244140625f * aim.y;
+            dir.z = 0.000244140625f * aim.z;
+            aim.x = other->pos.x - actor->pos.x;
+            aim.y = other->pos.y - actor->pos.y;
+            aim.z = other->pos.z - actor->pos.z;
+            along = (dir.x * aim.x + dir.y * aim.y + dir.z * aim.z) /
+                    (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+            nearest.x = dir.x * along;
+            nearest.y = dir.y * along;
+            nearest.z = dir.z * along;
+            if (along < 0.0f) {
+                radius = 0.0140625f * (other->unk900 - actor->box40[axis]);
+            } else {
+                radius = 0.0140625f * (other->unk900 + actor->box40[axis + 3]);
+            }
+            if (nearest.x * nearest.x + nearest.y * nearest.y + nearest.z * nearest.z < radius * radius) {
+                Vec3 rest;
+                ActorHitPointMsg msg;
+
+                rest.x = -nearest.x + other->fpos.x;
+                rest.y = -nearest.y + other->fpos.y;
+                rest.z = -nearest.z + other->fpos.z;
+                fn_800E1098(&nearest, &nearest, radius);
+                nearest.x += rest.x;
+                nearest.y += rest.y;
+                nearest.z += rest.z;
+                msg.unk04 = 1;
+                msg.pos.x = nearest.x;
+                msg.pos.y = nearest.y;
+                msg.pos.z = nearest.z;
+                SendMsg(other->id, 0xc07, &msg);
+            }
+        }
+        return 1;
+    }
+    return 0;
+}
