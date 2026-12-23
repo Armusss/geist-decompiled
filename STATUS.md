@@ -183,6 +183,9 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-23 opus-1 p50 (Phase 1; units stay NonMatching; main.dol unchanged):
+  - u_80294548 (9 drafted): fn_80295B1C, fn_80296168, fn_80296448, fn_80297068, fn_80299994 match. fn_80295CB4: string-pool offsets (strings are not in the unit's pool yet) + 3 lines in the position copy. fn_80299588: 1 line (retail loads hit->value before the 0.25f constant; value*0.25, 0.25*value, *=, /4, temp tried). fn_80298550 68: `o` and the carried-data pointer swap r30/r31 (declaration orders, parameter form, cast placement tried). fn_80298718 ~78: parameter registers and the float-difference order for the trail velocity. owner.h: unk110/unk118/unk5F4 split out of pads. CarrierList is now a derived class (second vtable, lbl_803C0080).
+  - ModInfo (13 drafted): every lookup repeats one inlined block that builds a cached id->index map (helpers ModelMapTextures/ModelMapNodes, filled 8 bytes at a time from a union). All diffs left are registers around that fill (idx/map/size in r6/r3/r5) and what follows from it; loop forms, parameter order and in-body variants tried (`while (n--)` written in-body gains ~5 diffs in some functions, loses ~15 in others). ModelNodeSetup also has one callee-saved register less than retail.
 - 2026-12-23 opus-1 p48 (Phase 1, first source for unwritten functions; units stay NonMatching; main.dol unchanged):
   - u_8003CC90: fn_80042294, fn_8004256C match. fn_80041D90 143 diffs (retail copies the material as 8x10
     lfd/stfd; array, union, struct and loop forms tried; also r20/r22 swap), fn_80042BB4 59, fn_80042F18 16,
