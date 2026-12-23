@@ -11,6 +11,8 @@
 // unmatched against retail so far.  Only the small helpers at the start of the file are drafted.
 
 #include <dolphin/gx.h>
+#include "game/types.h"
+#include "game/msg.h"
 
 typedef unsigned long u32;
 typedef unsigned char u8;
@@ -64,18 +66,157 @@ struct GfxMaterial {
     GXColor matColor;       // 0x2C
 };
 
-// TODO (not drafted yet, 0x2CC bytes at 0x8010F850): texture upload helper
-void GfxUndrafted_8010F850();
+// The viewer of a screen effect (only the fields read here).
+struct TevFxViewer {
+    char pad0[0x24];
+    IVec3 pos;          // 0x24
+    char pad30[0x15D4];
+    int size;           // 0x1604: on-screen width the offsets are scaled to
+};
+
+// One on-screen effect marker.
+struct TevFxMark {
+    float x;            // 0x00: offset from the screen centre
+    float y;            // 0x04
+    int unk8;
+    int active;         // 0x0C
+    u32 tex;            // 0x10
+    float alpha;        // 0x14
+};
+
+extern "C" int SendMsg(int to, int msg, void* data);   // 0x800265D4
+extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
+struct Actor;
+void ActorGetMatrix(Mtx34* m, Actor* a);
+int fn_802A1D04();
+extern float lbl_804D2DD0;       // marker fade rate
+extern float lbl_804D2DD4;       // squared range in split screen mode 3
+extern float lbl_804D2DD8;       // squared range otherwise
+extern int lbl_804D4C54;         // long marker range
 
 static float gTevTime;   // 0x804D4C48
+static float gTevFxScale;            // 0x804D4C50
+
+// Asks object `id` for the texture of its marker.
+static inline void TevFxQueryTex(u32* out, int id) {
+    QueryMsg q;
+    q.hash = 0x5ED5BF20;
+    *(int*)&q.result = 0;
+    q.unk8 = 2;
+    SendMsg(id, 0x41E, &q);
+    *out = *(u32*)&q.result;
+}
+
+// 0x8010F850 places the marker of actor `target` around the viewer, within the current effect range.
+extern "C" void fn_8010F850(TevFxViewer* o, TevFxMark* mark, int id, int target) {
+    Vec3 d;
+    Msg400 info;
+    Mtx34 mtx;
+
+    TevFxQueryTex(&mark->tex, id);
+    if (mark->tex == 0xDAB503CE || mark->tex == 0xFFFFFFFF) {
+        mark->active = 0;
+        return;
+    }
+    SendMsg(target, 0x400, &info);
+    float range = gTevFxScale;
+    float range2 = range * range;
+    TevFxViewer* a = (TevFxViewer*)info.actor;
+    int dx = a->pos.x - o->pos.x;
+    int dy = a->pos.y - o->pos.y;
+    int dz = a->pos.z - o->pos.z;
+    d.x = dx;
+    d.y = dy;
+    d.z = dz;
+    float dist2 = d.x * d.x + d.y * d.y + d.z * d.z;
+    if (dist2 > range2) {
+        mark->active = 0;
+        return;
+    }
+    d.z = 0.0f;
+    ActorGetMatrix(&mtx, (Actor*)o);
+    fn_800A0030(&d, &mtx, &d);
+    d.z = 0.0f;
+    if (fn_802A1D04() != 3 && d.y < 0.0f) {
+        mark->active = 0;
+        return;
+    }
+    mark->active = 1;
+    float inv = 1.0f / range;
+    d.x *= inv;
+    d.y *= inv;
+    d.z *= inv;
+    float half = o->size * 0.5f;
+    d.x *= half;
+    d.y *= half;
+    d.z *= half;
+    mark->x = d.x;
+    mark->y = d.y;
+    if (fn_802A1D04() == 3) {
+        mark->alpha += gTevTime * (lbl_804D2DD0 * (0.1f + (1.0f - dist2 / range2)));
+        mark->alpha = (mark->alpha > 255.0f) ? -255.0f : mark->alpha;
+    }
+}
 
 // 0x8010FB1C stores the effect clock.
 extern "C" void fn_8010FB1C(float t) {   // called from other units, keeps its placeholder name
     gTevTime = t;
 }
 
-// TODO (not drafted yet, 0x314 bytes at 0x8010FB24): effect setup helper
-void GfxUndrafted_8010FB24();
+// 0x8010FB24 the same for an object that is its own target, with fixed split screen ranges.
+extern "C" void fn_8010FB24(TevFxViewer* o, TevFxMark* mark, int id) {
+    Vec3 d;
+    Msg400 info;
+    Mtx34 mtx;
+
+    TevFxQueryTex(&mark->tex, id);
+    if (mark->tex == 0xDAB503CE || mark->tex == 0xFFFFFFFF) {
+        mark->active = 0;
+        return;
+    }
+    SendMsg(id, 0x400, &info);
+    TevFxViewer* a = (TevFxViewer*)info.actor;
+    int dx = a->pos.x - o->pos.x;
+    int dy = a->pos.y - o->pos.y;
+    int dz = a->pos.z - o->pos.z;
+    d.x = dx;
+    d.y = dy;
+    d.z = dz;
+    float dist2 = d.x * d.x + d.y * d.y + d.z * d.z;
+    float range = lbl_804D4C54 ? 8400.0f : gTevFxScale;
+    if (dist2 > (fn_802A1D04() != 3 ? lbl_804D2DD8 : lbl_804D2DD4)) {
+        mark->active = 0;
+        return;
+    }
+    d.z = 0.0f;
+    ActorGetMatrix(&mtx, (Actor*)o);
+    fn_800A0030(&d, &mtx, &d);
+    d.z = 0.0f;
+    if (fn_802A1D04() != 3 && d.y < 0.0f) {
+        mark->active = 0;
+        return;
+    }
+    mark->active = 1;
+    float inv = 1.0f / range;
+    d.x *= inv;
+    d.y *= inv;
+    d.z *= inv;
+    float half = o->size * 0.5f;
+    d.x *= half;
+    d.y *= half;
+    d.z *= half;
+    mark->x = d.x;
+    mark->y = d.y;
+    if (fn_802A1D04() == 3) {
+        float t = dist2 / lbl_804D2DD4;
+        if (t > 0.58f) {
+            mark->alpha = 255.0f;
+        } else {
+            mark->alpha += gTevTime * ((0.001f + (1.0f - t)) * lbl_804D2DD0);
+        }
+        mark->alpha = (mark->alpha > 255.0f) ? -255.0f : mark->alpha;
+    }
+}
 
 // The effect fields of the object handed to fn_8010FE38/fn_8010FE64.
 struct TevFxOwner {
@@ -91,7 +232,6 @@ struct TevFxLevel {
     float scale;   // 0x8
 };
 extern TevFxLevel lbl_8039EC80[3];   // gTevFxLevels
-static float gTevFxScale;            // 0x804D4C50
 
 // 0x8010FE38 selects one of the three effect levels (larger values are ignored).
 extern "C" void fn_8010FE38(TevFxOwner* o, u32 level) {   // called from other units, keeps its placeholder name
@@ -929,11 +1069,6 @@ void GfxMarkPlayerLit(u32 handle, int arg1, int arg2, float v, float v2) {
 
 // ---- Look/follow behaviour (0x80116078-0x80116B28): two states (0 idle, 1 following a target handle or a
 // position) driven through the state table at 0x8039ED50; fn_80116814 gets/sets its properties.
-struct Vec3 {
-    float x;
-    float y;
-    float z;
-};
 struct LookData {
     int state;             // 0x00 current state
     int mode;              // 0x04 0 none, 1 position, 2 target handle
@@ -963,7 +1098,6 @@ struct LookQuery {
     char pad4[0x1C];
 };
 
-extern "C" int SendMsg(int to, int msg, void* data);   // 0x800265D4
 void* VAlloc(int size);
 void VFree(void* p);
 void RangeResetPending(void* range);
