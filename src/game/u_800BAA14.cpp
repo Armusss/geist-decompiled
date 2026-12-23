@@ -307,14 +307,14 @@ extern "C" float fn_800C3A10(int from, int to, int arg, void* ctx, SearchState* 
 extern "C" float fn_800C3AD0(int from, int to, int arg, void* ctx, SearchState* state);
 // TODO (not drafted yet, 0x1E0 bytes at 0x800C3F3C): the middle of the edge a link leads through, on both sides
 extern "C" int fn_800C3F3C(Actor* actor, RouteLink* link, Vec3* nearSide, Vec3* farSide);
-// TODO (not drafted yet, 0x528 bytes at 0x800C1AD8): insert a node into a path next to `at` and update its length
 extern "C" int fn_800C1AD8(Actor* actor, Path* path, PathNode* node, PathNode* at, int dir);
-// TODO (not drafted yet, 0x254 bytes at 0x800C2000): place a node past the edge it stands for, 0 if there is no room
 extern "C" int fn_800C2000(Actor* actor, RouteInfo* route, PathNode* node, Vec3* from);
-// TODO (not drafted yet, 0x2C0 bytes at 0x800C2254): copy a path into a new one, 0 when a pool is full
 extern "C" int fn_800C2254(Path** out, Path* path);
-// TODO (not drafted yet, 0x2C0 bytes at 0x800C2514): reset the pools and start with the straight path
 extern "C" void fn_800C2514(Vec3* from, Vec3* to);
+// 0x800C27D4: the next edge round the outline whose point is free, -1 for none
+extern "C" int fn_800C27D4(RouteInfo* route, Actor* actor, int leg, int edge, int dir, Vec3* from, Vec3* out);
+// TODO (not drafted yet, 0x26C bytes at 0x800C2E90): the point that goes round an edge
+extern "C" void fn_800C2E90(RouteInfo* route, int leg, int edge, int dir, Actor* actor, Vec3* out);
 extern "C" int fn_800C30FC(RouteInfo* route, RouteLink* skipA, RouteLink* skipB, Vec3* from, Vec3* to, float* outT,
                            int* outLeg, int* outEdge, float radius);
 extern "C" void fn_800BF66C(Actor* actor); // 0x800BF66C
@@ -1623,10 +1623,6 @@ void NavNop() {
 
 // TODO (not drafted yet, 0x188 bytes at 0x800BB218): sweep a segment against the route geometry
 extern "C" void fn_800BB218();
-// TODO (not drafted yet, 0x338 bytes at 0x800C27D4): nav helper
-extern "C" void fn_800C27D4();
-// TODO (not drafted yet, 0x26C bytes at 0x800C2E90): nav helper
-extern "C" void fn_800C2E90();
 // TODO (not drafted yet, 0x5F8 bytes at 0x800C4A30): nav helper
 extern "C" void fn_800C4A30();
 
@@ -2395,6 +2391,176 @@ extern "C" void fn_800C045C(Actor* actor, Vec3* from, Vec3* to) {
         actor->navRoute = -1;
         actor->unk598 = -1;
     }
+}
+
+// NavPathInsert: link a node into a path next to `at` (after it when dir > 0, before it otherwise) and update the
+// path's length.
+extern "C" int fn_800C1AD8(Actor* actor, Path* path, PathNode* node, PathNode* at, int dir) {
+    Vec3 d;
+    Vec3 atPos;
+    Vec3 otherPos;
+    Vec3 nodePos;
+    PathNode* other = dir > 0 ? at->next : at->prev;
+    WaypointPos(&atPos, actor, &at->wp);
+    WaypointPos(&otherPos, actor, &other->wp);
+    WaypointPos(&nodePos, actor, &node->wp);
+    d.x = atPos.x - otherPos.x;
+    d.y = atPos.y - otherPos.y;
+    d.z = atPos.z - otherPos.z;
+    path->length -= fn_800E1020(&d);
+    d.x = atPos.x - nodePos.x;
+    d.y = atPos.y - nodePos.y;
+    d.z = atPos.z - nodePos.z;
+    path->length += fn_800E1020(&d);
+    d.x = nodePos.x - otherPos.x;
+    d.y = nodePos.y - otherPos.y;
+    d.z = nodePos.z - otherPos.z;
+    path->length += fn_800E1020(&d);
+    if (dir > 0) {
+        node->prev = at;
+        node->next = at->next;
+        at->next->prev = node;
+        at->next = node;
+    } else {
+        node->next = at;
+        node->prev = at->prev;
+        at->prev->next = node;
+        at->prev = node;
+    }
+    return 1;
+}
+
+// NavPlacePoint: the point that goes round the node's edge. When it is off the routes or walled in, the edge is moved
+// on; 0 when there is no edge left.
+extern "C" int fn_800C2000(Actor* actor, RouteInfo* route, PathNode* node, Vec3* from) {
+    Vec3 p;
+    Vec3 q;
+    float t;
+    int leg;
+    int edge;
+    fn_800C2E90(route, node->wp.leg, node->wp.edge, node->wp.dir, actor, &p);
+    q = p;
+    q.x += 1.0f;
+    if (RouteScan(&p) == -1 || fn_800C30FC(route, 0, 0, &q, &p, &t, &leg, &edge, actor->radius) != 0 ||
+        fn_800C30FC(route, 0, 0, &p, &q, &t, &leg, &edge, actor->radius) != 0) {
+        node->wp.edge = fn_800C27D4(route, actor, node->wp.leg, node->wp.edge, node->wp.dir, from, &p);
+        if (node->wp.edge == -1) {
+            return 0;
+        }
+    }
+    node->wp.kind = 1;
+    node->wp.at.v.x = p.x;
+    node->wp.at.v.y = p.y;
+    node->wp.at.v.z = p.z;
+    return 1;
+}
+
+// NavPathCopy: a copy of a path with its own nodes, 0 when a pool is full.
+extern "C" int fn_800C2254(Path** out, Path* path) {
+    PathNode* src;
+    PathNode* dst;
+    PathNode* node;
+    int bit;
+    *out = 0;
+    bit = BitsetFirstClear(gPathBits, kMaxPaths / 32 + 1, kMaxPaths);
+    if (bit == -1) {
+        return 0;
+    }
+    gPathBits[bit / 32] |= 1 << (bit & 31);
+    *out = &gPaths[bit];
+    bit = BitsetFirstClear(gPathNodeBits, kMaxPathNodes / 32 + 1, kMaxPathNodes);
+    if (bit == -1) {
+        return 0;
+    }
+    gPathNodeBits[bit / 32] |= 1 << (bit & 31);
+    dst = &lbl_804D4854[bit];
+    (*out)->done = path->done;
+    (*out)->length = path->length;
+    (*out)->next = 0;
+    (*out)->count = path->count;
+    (*out)->frontTries = path->frontTries;
+    (*out)->backTries = path->backTries;
+    (*out)->dir = path->dir;
+    (*out)->head = dst;
+    (*out)->head->wp = path->head->wp;
+    (*out)->head->blocked = path->head->blocked;
+    (*out)->head->prev = 0;
+    src = path->head->next;
+    if (path->head == path->front) {
+        (*out)->front = (*out)->head;
+    }
+    for (; src != 0; src = src->next) {
+        bit = BitsetFirstClear(gPathNodeBits, kMaxPathNodes / 32 + 1, kMaxPathNodes);
+        if (bit == -1) {
+            return 0;
+        }
+        gPathNodeBits[bit / 32] |= 1 << (bit & 31);
+        node = &lbl_804D4854[bit];
+        node->wp = src->wp;
+        node->blocked = src->blocked;
+        node->prev = dst;
+        node->next = 0;
+        dst->next = node;
+        if (src == path->front) {
+            (*out)->front = node;
+        }
+        if (src == path->back) {
+            (*out)->back = node;
+        }
+        dst = dst->next;
+    }
+    return 1;
+}
+
+// NavPathInit: empty the path and node pools and start with the straight path between the two positions.
+extern "C" void fn_800C2514(Vec3* from, Vec3* to) {
+    Vec3 d;
+    int i;
+    for (i = 0; i < kMaxPaths / 32 + 1; i++) {
+        gPathBits[i] = 0;
+    }
+    for (i = 0; i < kMaxPathNodes / 32 + 1; i++) {
+        gPathNodeBits[i] = 0;
+    }
+    lbl_804D4854[0].prev = 0;
+    lbl_804D4854[0].next = &lbl_804D4854[1];
+    lbl_804D4854[0].blocked = 0;
+    lbl_804D4854[0].wp.leg = -1;
+    lbl_804D4854[0].wp.edge = -1;
+    lbl_804D4854[0].wp.edge0 = -1;
+    lbl_804D4854[0].wp.dir = -1;
+    lbl_804D4854[0].wp.kind = 1;
+    lbl_804D4854[0].wp.at.v.x = from->x;
+    lbl_804D4854[0].wp.at.v.y = from->y;
+    lbl_804D4854[0].wp.at.v.z = from->z;
+    lbl_804D4854[1].prev = &lbl_804D4854[0];
+    lbl_804D4854[1].next = 0;
+    lbl_804D4854[1].blocked = 1;
+    lbl_804D4854[1].wp.leg = -1;
+    lbl_804D4854[1].wp.edge = -1;
+    lbl_804D4854[1].wp.edge0 = -1;
+    lbl_804D4854[1].wp.dir = -1;
+    lbl_804D4854[1].wp.kind = 1;
+    lbl_804D4854[1].wp.at.v.x = to->x;
+    lbl_804D4854[1].wp.at.v.y = to->y;
+    lbl_804D4854[1].wp.at.v.z = to->z;
+    d.x = to->x - from->x;
+    d.y = to->y - from->y;
+    d.z = to->z - from->z;
+    gPaths[0].head = lbl_804D4854;
+    gPaths[0].next = 0;
+    gPaths[0].done = 0;
+    gPaths[0].length = fn_800E1020(&d);
+    lbl_804D4858 = &gPaths[0];
+    lbl_804D4858->count = 2;
+    lbl_804D4858->front = &lbl_804D4854[0];
+    lbl_804D4858->back = &lbl_804D4854[1];
+    lbl_804D4858->frontTries = 0;
+    lbl_804D4858->backTries = 0;
+    lbl_804D4858->dir = 1;
+    gPathNodeBits[0] |= 1;
+    gPathNodeBits[0] |= 2;
+    gPathBits[0] |= 1;
 }
 
 #define NAV_MIN(a, b) ((a) < (b) ? (a) : (b))
