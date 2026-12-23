@@ -127,7 +127,7 @@ struct ShellBeh {
     int i90;            // 0x90
     float f94;          // 0x94
     float f98;          // 0x98
-    char pad9C[4];
+    float ground;       // 0x9C: last ground height
     ShellName* name;   // 0xA0
     float fA4;          // 0xA4
     float posX;         // 0xA8
@@ -193,8 +193,9 @@ struct Actor {
     float f244;         // 0x244
     float f248;         // 0x248
     Vec3 euler;         // 0x24C
-    float f258;         // 0x258
-    char pad25C[0x14];
+    float f258;         // 0x258: aim angle
+    float f25C;         // 0x25C: aim speed
+    char pad260[0x10];
     char conditions[0xC];   // 0x270
     float f27C;         // 0x27C
     char pad280[4];
@@ -261,6 +262,13 @@ int ActorPlayAnim(int actor, u32 anim, int arg);
 void ActorGetMatrix(Mtx34* m, Actor* a);                         // 0x8009ED70                // 0x800C5654
 void FontRelease(int id);                                       // 0x8007EEA4
 void Vec3Set(Vec3* v, float x, float y, float z);               // 0x8016D67C
+void EulerNormalize(Vec3* out, Vec3* in);                       // 0x8016D55C
+void MtxSetEuler(Mtx34* m, Vec3* rot);                          // 0x8009FAC0
+void ModelSetMatrix(int model, Mtx34* m, char* bones);          // 0x8003A66C
+void AnimApply(int anim, char* bones, int a, int count);        // 0x8008F630
+void Fn8008E33C(int anim, int slot, float f);                   // 0x8008E33C
+void Fn800910FC(int anim, int slot, float f);                   // 0x800910FC
+void SplineHermiteEval(float t, Vec3* p0, Vec3* t0, Vec3* p1, Vec3* t1, Vec3* out);  // 0x80100EB0
 
 extern "C" {
 int SendMsg(int to, int msg, void* data);
@@ -284,7 +292,14 @@ void fn_8016D864(void* out, void* in);
 int fn_80018674(void* a, void* b, void* c, void* d);
 void fn_800E0CB8(int* in, int* out);
 void* memset(void* p, int c, unsigned long n);
-void fn_8008E5CC(int a);
+float fn_8008E5CC(int anim, int slot);
+int fn_8008E964(int anim);
+void fn_8008F230(int anim, int slot, int b, float f);
+int fn_8008DCDC(int anim, int slot, int b, int c);
+void fn_800913EC(int anim, Vec3* move, float dt);
+void fn_800A0168(Mtx34* out, Mtx34* in);
+void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
+float fn_800A1394(float deg);
 void fn_8028B2D4(void);
 }
 
@@ -337,6 +352,29 @@ struct ShellTarget {
     Vec3 dir;           // 0x650
     float speed;        // 0x65c
 };
+
+// Small float helpers. Retail repeats each of these blocks in fn_80261480, fn_80261D58 and fn_80264D5C, with the
+// chosen bound loaded into the result register first.
+inline float FMin(float a, float b) { return a < b ? a : b; }
+inline float FMax(float a, float b) { return a > b ? a : b; }
+inline float FSign(float v) { return v < 0.0f ? -1.0f : 1.0f; }
+inline float FClamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
+inline int IClamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+// Speeds *speed up towards a target `diff` away, or brakes once the stopping distance is reached (the same block
+// stands in fn_80261480, fn_80261D58 and fn_80264D5C).
+inline void SpeedApproach(float* speed, float diff, float accel, float limit, float dt) {
+    if (fabsf(diff) > 0.5f * fabsf(*speed * *speed) / accel) {
+        *speed += 0.001f * (dt * (accel * FSign(diff)));
+    } else if (*speed > 1.1920929e-07f) {
+        *speed = FMax(0.0f, *speed - 0.001f * (accel * dt));
+    } else if (*speed < 1.1920929e-07f) {
+        *speed = FMin(0.0f, *speed + 0.001f * (accel * dt));
+    } else {
+        *speed = 0.0f;
+    }
+    *speed = FClamp(*speed, -limit, limit);
+}
 
 struct Owner;
 struct Beh;
@@ -2421,6 +2459,227 @@ int ShellEnter00(Actor* a) {
     b->state = 0;
     fn_80265ACC(a, 0);
     return 1;
+}
+
+// One of the three spit animations (slots 2-4) is playing.
+inline int ShellSpitPlaying(Actor* a) {
+    return fn_8008EA9C(a->anim, 2) == 1 || fn_8008EA9C(a->anim, 3) == 1 || fn_8008EA9C(a->anim, 4) == 1;
+}
+
+// Turns the root motion of this frame into the actor's horizontal velocity.  Inlined twice in fn_80264D5C, each time
+// with its own matrix.
+inline void ShellSetVelocity(Actor* a, Vec3* move) {
+    Mtx34 m;
+
+    ActorGetMatrix(&m, a);
+    fn_800A0168(&m, &m);
+    fn_800A0030(move, &m, move);
+    if (a->dt > 0.0f) {
+        a->f240 = move->x;
+        a->f244 = move->y;
+        a->f248 = move->z;
+        a->f248 = 0.0f;
+        float k = 1000.0f / a->dt;
+        a->f240 *= k;
+        a->f244 *= k;
+        a->f248 *= k;
+    } else {
+        a->f240 = 0.0f;
+        a->f244 = 0.0f;
+        a->f248 = 0.0f;
+    }
+}
+
+// Per-frame step shared by all states: eases the aim blend, restarts a finished state animation, turns the aim angle
+// and picks its two aim poses, then animates the model and places the actor.
+extern "C" void fn_80264D5C(Actor* a) {
+    ShellBeh* b = a->beh;
+    PlaceF place;
+    Vec3 move;
+
+    if (MemFlagIsSet(a->conditions, 0x25) != 0 || (b->flags & 0x40) != 0) {
+        b->fA4 = 1.0f;
+    } else {
+        b->fA4 = 0.0f;
+    }
+    if (!ShellSpitPlaying(a)) {
+        if (b->f98 < b->fA4) {
+            b->f98 += 0.002f * a->dt;
+            if (b->f98 > b->fA4) {
+                b->f98 = b->fA4;
+            }
+        } else if (b->f98 > b->fA4) {
+            b->f98 -= 0.002f * a->dt;
+            if (b->f98 < b->fA4) {
+                b->f98 = b->fA4;
+            }
+        }
+    }
+    if (1.0f == b->f98 && (b->flags & 0x40) != 0) {
+        b->flags &= ~0x40;
+        if (MemFlagIsSet(a->conditions, 0x25) == 0) {
+            b->fA4 = 0.0f;
+        }
+    }
+    {
+        Vec3 out;
+        Vec3 p0 = { 0.0f, 0.0f, 0.0f };
+        Vec3 p1 = { 1.0f, 1.0f, 0.0f };
+
+        SplineHermiteEval(b->f98, &p0, &gEaseTangentIn, &p1, &gEaseTangentOut, &out);
+        b->f94 = FClamp(out.y, 0.0f, 1.0f);
+    }
+    b->f94 = fn_800A1394(180.0f * b->f98 - 90.0f);
+    b->f94 = 0.5f * (1.0f + b->f94);
+    b->f94 = FClamp(b->f94, 0.0f, 1.0f);
+    fn_8008F4F0(a->anim, 1, b->f94);
+
+    if (HasCondition(a->conditions, 0x1C) != 0 || fn_8008EA9C(a->anim, 0) == 0 || fn_8008EA9C(a->anim, 0) == 2) {
+        if (HasCondition(a->conditions, 0xD) == 0 && HasCondition(a->conditions, 9) == 0 &&
+            HasCondition(a->conditions, 10) == 0 && HasCondition(a->conditions, 0xB) == 0 && b->state != 0x28 &&
+            b->state != 0x2B && b->state != 0x2D && b->state != 0x2E && b->state != 0x19 && b->state != 0x1C) {
+            lbl_803BFB70[b->state].enter(a);
+        }
+        if (HasCondition(a->conditions, 0x1C) != 0 && fn_8008E964(a->anim) != 0) {
+            ActorPlayAnim(a->handle, 0xB2CB0AA4, a->handle);
+        }
+        if (HasCondition(a->conditions, 0x1C) != 0 && HasCondition(a->conditions, 0xD) != 0 &&
+            fn_8008E964(a->anim) != 0) {
+            ActorPlayAnim(a->handle, 0xB2CB0AA4, a->handle);
+            ConditionSetBit(a->conditions, 0x1C, 0);
+            ConditionSetBit(a->conditions, 0x1D, 1);
+        }
+    }
+
+    if (0.0f != a->f2B0 || 0.0f != a->f258) {
+        int sign = 1;
+        float diff = a->f2B0 - a->f258;
+
+        if ((int)diff < 0) {
+            sign = -1;
+        }
+        SpeedApproach(&a->f25C, diff, 500.0f, 360.0f, a->dt);
+        a->f258 += 0.001f * (a->f25C * a->dt);
+        if ((float)sign != FSign(a->f2B0 - a->f258) || fabsf(a->f258 - a->f2B0) < 2.0f) {
+            a->f258 = a->f2B0;
+            a->f25C = 0.0f;
+        }
+    }
+
+    if ((b->flags & 0x10) != 0) {
+        int pose;
+        float blend;
+
+        if (b->state == 4 || b->state == 3 || b->state == 5 || b->state == 0x15 || b->state == 9 ||
+            b->state == 10 || b->state == 0xB || b->state == 0xC || b->state == 0xD || b->state == 0xE ||
+            b->state == 0xF || b->state == 0x10 || b->state == 0x12 || b->state == 0x13 || b->state == 0x14) {
+            float pos = (108.0f + a->f258) / 108.0f;
+            pose = IClamp((int)pos, 0, 1);
+            blend = pos - (float)pose;
+        } else if (b->state == 7 || b->state == 8) {
+            if (a->f258 > 0.0f) {
+                pose = 0;
+            } else {
+                pose = 2;
+            }
+            blend = fabsf(a->f258) / 90.0f;
+        } else {
+            float pos = (90.0f + a->f258) / 45.0f;
+            pose = IClamp((int)pos, 0, 3);
+            blend = pos - (float)pose;
+        }
+        blend = FClamp(blend, 0.0f, 1.0f);
+        fn_8008F4F0(a->anim, 0, 1.0f);
+        fn_8008F4F0(a->anim, 1, blend);
+        if (pose != b->i3C) {
+            float time = fn_8008E5CC(a->anim, 0);
+            int flags;
+
+            b->animA = fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, pose, 0);
+            b->animB = fn_800A1BC8(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type, pose + 1, 0);
+            b->i3C = pose;
+            fn_8008F230(a->anim, 0, 0, 0.0f);
+            fn_8008F230(a->anim, 0, 0, 0.0f);
+            flags = fn_8008DCDC(a->anim, 0, 0, 0);
+            fn_80090974(a->anim, 0, b->animA, flags, (void*)lbl_803BFB70[b->state].event, a, 1.0f);
+            fn_80090974(a->anim, 1, b->animB, flags, 0, 0, 1.0f);
+            Fn800910FC(a->anim, 0, 1.0f);
+            Fn8008E33C(a->anim, 0, time);
+            Fn8008E33C(a->anim, 1, time);
+        }
+    }
+
+    fn_800913EC(a->anim, &move, a->dt);
+    AnimApply(a->anim, (char*)a->bones, ModelAnimate(a->model, (char*)a->bones, 1), a->boneCount);
+    if (HasCondition(a->conditions, 0xC) != 0) {
+        if (fn_8008EA9C(a->anim, 0) != 0 && HasCondition(a->conditions, 0xC) != 0) {
+            BoneGetMatrix((Mtx34*)&place, a->bones);
+            MtxGetEuler(&a->euler, (Mtx34*)&place);
+            PlacementToMatrix((Mtx34*)a, &place);
+            Bone* bone = a->bones;
+            a->f84 = bone->pos.x;
+            a->f88 = bone->pos.y;
+            a->f8C = bone->pos.z;
+            bone = a->bones;
+            a->i24 = (int)bone->pos.x;
+            a->i28 = (int)bone->pos.y;
+            a->i2C = (int)bone->pos.z;
+        }
+        ModelSetMatrix(a->model, 0, (char*)a->bones);
+    } else if (HasCondition(a->conditions, 0xD) != 0) {
+        float ground = fn_800CC2D0(a, 0, 0, 0);
+
+        if (-999999.0f != ground) {
+            a->f8C = ground + a->bones->pos.z;
+            a->bones->pos.z = 0.0f;
+        }
+        ShellSetVelocity(a, &move);
+        MtxSetEuler((Mtx34*)&place, &a->euler);
+        place.pos.x = (float)a->i24;
+        place.pos.y = (float)a->i28;
+        place.pos.z = (float)a->i2C;
+        PlacementToMatrix((Mtx34*)a, &place);
+        Bone* bone = a->bones;
+        bone->pos.x = 0.0f;
+        bone->pos.y = 0.0f;
+        bone->pos.z = 0.0f;
+        ModelSetMatrix(a->model, (Mtx34*)&place, (char*)a->bones);
+    } else {
+        Vec3 pitch;
+
+        if (b->state != 0x28 && b->state != 0x2E) {
+            float ground = fn_800CC2D0(a, 0, 0, 0);
+
+            if (-999999.0f != ground) {
+                a->f8C = ground + a->bones->pos.z;
+                b->ground = ground;
+            }
+        } else {
+            a->f8C = b->ground + a->bones->pos.z;
+        }
+        a->i2C = (int)a->f8C;
+        Bone* bone = a->bones;
+        bone->pos.x = 0.0f;
+        bone->pos.y = 0.0f;
+        bone->pos.z = 0.0f;
+        if (a->f284 > 1.1920929e-07f) {
+            a->euler.z += FMin(0.001f * (a->data->turnRate * a->dt), a->f284);
+        } else if (a->f284 < -1.1920929e-07f) {
+            a->euler.z += FMax(-(0.001f * (a->data->turnRate * a->dt)), a->f284);
+        }
+        if (HasCondition(a->conditions, 0) != 0) {
+            ShellSetVelocity(a, &move);
+        }
+        EulerNormalize(&a->euler, &a->euler);
+        Vec3Set(&pitch, a->euler.z, 0.0f, 0.0f);
+        EulerNormalize(&pitch, &pitch);
+        MtxSetEuler((Mtx34*)&place, &pitch);
+        place.pos.x = (float)a->i24;
+        place.pos.y = (float)a->i28;
+        place.pos.z = (float)a->i2C;
+        PlacementToMatrix((Mtx34*)a, &place);
+        ModelSetMatrix(a->model, (Mtx34*)&place, (char*)a->bones);
+    }
 }
 
 // Touch damage: when the bounding boxes overlap, hit the other actor away from the crab.
