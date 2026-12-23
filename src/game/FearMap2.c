@@ -46,6 +46,12 @@ void TextBegin(void);
 void TextSetColor(int r, int g, int b, int a);
 void TextSetSize(int size);
 void TextSetMode(int mode);
+void TextSetPosition(unsigned short x, unsigned short y);
+void TextSetRect(int x0, int x1, int y0, int y1, int a, int b, int c, int d);
+void TextSetOrigin(unsigned char mode, unsigned short x, unsigned short y);
+void TextDrawChar(int c);
+void TextDraw(const char* text, unsigned long len);
+const char* StrGetIndex(int index, unsigned long* len);
 void TextSetAlign(int align);
 int Fn80080FA8(void);
 struct Actor* GetPlayer(void);
@@ -140,6 +146,7 @@ void fn_80202534(void);
 void fn_802016DC(int id, int type);
 void fn_80202728(float dt);
 int fn_80200670(int arg);
+void fn_80201430(int pos, int cursor, int count);
 void fn_80201DC0(int index);
 int SendMsg(int to, int msg, void* data);
 void FxStart(int fx, int a, int b);
@@ -727,7 +734,188 @@ extern ObjList* lbl_804D5380;   // the entries (indices) whose colour is still f
 extern float lbl_804D3388;      // fade length
 extern float lbl_804D338C;      // fade delay
 
-// TODO (not drafted yet, 0x6B8 bytes at 0x80200670): draws the Objectives list
+// Whether entry `index` is in the list of fading entries.  Repeated block: twice in fn_80200670.
+static inline int ObjIsFading(int index) {
+    int* p = (int*)lbl_804D5380->Begin();
+    int* end = (int*)lbl_804D5380->End();
+    for (; p != end; p++) {
+        if (*p == index) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// 0x80200670 scrolls and draws the Objectives list; a new entry is revealed by a fading edge that runs through
+// its text.  Text control codes: 1 starts a run of characters, 2 a colour.
+int fn_80200670(int title) {
+    int i;
+
+    if (lbl_804D5374 > 0) {
+        if (lbl_804D5388 != 0 && PadPressed(1, 0, 0) == 1) {
+            gObjCursor--;
+        }
+        if (lbl_804D538C != 0 && PadPressed(1, 0, 1) == 1) {
+            gObjCursor++;
+        }
+        TextSetStyle(0xFF, 0xFF, 0xFF, 0xFF, 0x18, 0, 0, 0, 0, 0, 0, 0);
+        TextSetBox(0x10, 0x270, 0x2E, 0x1B2);
+        if (title != 0) {
+            DebugText("Objectives");
+        }
+        TextSetSize(0x10);
+        TextSetMode(0);
+        TextSetPosition(0, -2);
+        TextSetRect(0x32, 0x24E, 0x50, 0x190, gObjCursor, 0x7FFF, (int)fn_80201430, 0);
+
+        for (i = 0; i < lbl_804D5374; i++) {
+            ObjEntry* e = &lbl_8049D6C0[i];
+            if (e->state != 0 && e->asset != -1 && e->done == 0) {
+                int indent;
+                int bulletX;
+
+                TextSetColor(0xFF, 0xFF, 0xFF, 0xFF);
+                TextSetAlign(0);
+                switch (e->group) {
+                    case 0x44FA364:
+                        TextSetSize(0xE);
+                        TextSetOrigin(1, e->current != 0 ? -1 : 5, 0);
+                        bulletX = 5;
+                        indent = 0xE;
+                        if (e->current != 0) {
+                            TextDrawChar(lbl_804D5330);
+                            DebugText(" ");
+                        }
+                        break;
+                    case 0:
+                        indent = 0x13;
+                        if (e->current != 0) {
+                            indent = 0xC;
+                        }
+                        TextSetSize(0xD);
+                        if (i + 1 < lbl_804D5374 && e[1].group != 0 && e[1].group != 0x44FA364) {
+                            TextSetOrigin(1, -1, indent);
+                            bulletX = 1;
+                            indent = 0x1A;
+                        } else {
+                            TextSetOrigin(1, -1, indent);
+                            bulletX = 5;
+                            indent = 0x1A;
+                        }
+                        if (e->current != 0) {
+                            TextDrawChar(lbl_804D5330);
+                            DebugText(" ");
+                        } else {
+                            DebugText("\xb7");
+                        }
+                        break;
+                    default:
+                        if (ObjIsFading(i) || e->current != 0) {
+                            indent = 0x1D;
+                        } else {
+                            indent = 0x20;
+                        }
+                        TextSetSize(0xC);
+                        if (i + 1 < lbl_804D5374 && (e[1].group == 0 || e[1].group == 0x44FA364)) {
+                            TextSetOrigin(1, -1, indent);
+                            bulletX = 5;
+                            indent = 0x2B;
+                        } else {
+                            TextSetOrigin(1, -1, indent);
+                            bulletX = 1;
+                            indent = 0x2B;
+                        }
+                        if (ObjIsFading(i) || e->current != 0) {
+                            TextDrawChar(lbl_804D5330);
+                            DebugText(" ");
+                        } else {
+                            DebugText("-");
+                        }
+                        break;
+                }
+
+                unsigned long length;
+                const char* text = StrGetIndex(e->asset, &length);
+                int width = 6.0f * (e->timer / lbl_804D3380) + 0.99f;
+                char buf[0x100];
+                buf[0xFF] = 0;
+                buf[0xFE] = 0;
+                memset(buf, 1, 0x100);
+                int alpha = 0xFF - width * 150 / 6;
+                int copies = width * 2 + 1;
+                int step = alpha / copies;
+                int start = 0;
+                int pos = 0;
+
+                while (pos < (int)length) {
+                    int more = 1;
+                    int newline = 0;
+                    int k;
+
+                    while (more != 0 && pos < (int)length) {
+                        if (buf[pos] != 0) {
+                            buf[pos] = *text;
+                        } else {
+                            buf[pos] = 1;
+                        }
+                        switch (buf[pos]) {
+                            case 1: {
+                                text++;
+                                pos++;
+                                int n = strlen(text);
+                                memcpy(&buf[pos], text, n + 1);
+                                for (k = 0; k < n; k++) {
+                                    if (buf[pos + k] == '\n') {
+                                        break;
+                                    }
+                                }
+                                if (k < n) {
+                                    pos += k;
+                                    text += k;
+                                    buf[pos] = 0;
+                                    newline = 1;
+                                    more = 0;
+                                } else {
+                                    pos += strlen(text) + 1;
+                                    text += strlen(text) + 1;
+                                }
+                                break;
+                            }
+                            case 2: {
+                                buf[pos + 1] = text[1];
+                                buf[pos + 2] = text[2];
+                                buf[pos + 3] = text[3];
+                                char* c = &buf[pos + 4];
+                                *c = text[4];
+                                if (c[-1] == -1 && c[-2] == -1 && c[-3] == -1) {
+                                    c[-1] = e->color.b;
+                                    c[-2] = e->color.g;
+                                    c[-3] = e->color.r;
+                                }
+                                *c = alpha / copies;
+                                pos += 5;
+                                text += 5;
+                                break;
+                            }
+                        }
+                    }
+                    TextSetColor(e->color.r, e->color.g, e->color.b, step & 0xFF);
+                    int count = newline + (pos - start);
+                    for (k = 0; k < copies; k++) {
+                        if (k != width * 2) {
+                            TextSetOrigin(1, -1, indent + width - k);
+                        } else {
+                            TextSetOrigin(1, bulletX, indent + width - k);
+                        }
+                        TextDraw(&buf[start], count);
+                    }
+                    start = pos;
+                }
+            }
+        }
+    }
+    return lbl_804D5378;
+}
 // 0x80200D28 state update: fades the first pending entry from its "new" colour to the "done" colour.
 int fn_80200D28(float dt) {
     int i;
