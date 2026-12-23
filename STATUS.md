@@ -1315,3 +1315,22 @@ u_80093BF0, 37/63 -> 44/63 matching:
 - fn_8009775C 15: max / loop counter registers swapped, one float load order.
 - fn_80095AD8 147: same pooled .rodata initialiser symptom as fn_80167E9C (retail: own lis/addi for each). An
   inline helper for one pass did not change it. No pragma or flag was tried.
+
+### 2026-12-23 opus-1 p67 (Phase 1 first source: DbRoom, Cube; no unit flipped)
+
+game/DbRoom, 38/76 -> 41/76 matching (diffs of the final drafts):
+- 0 diffs: fn_8001BE34, fn_8001C4B4, and fn_8001B3BC (was 141: CastHit +8 is a pair of ints; fn_8001AAB8 136 -> 4).
+- fn_8001B5E8 272 (stand-in for VecNormalize: the real one is only allowed in a fully matched unit).
+- fn_8001CAAC 36 (node-walk registers), fn_8001CE28 28 (register numbers), fn_8001D040 130 (retail recomputes
+  &sSavedFog inside the loop, ours hoists it), fn_8001E370 127 (size exact), fn_8001EAF8 162, fn_8001ED98 213,
+  fn_8001F0DC 156 (frame 0xd0 vs 0xe0), fn_8001F45C 147, fn_8001F718 24 (stack slots, registers),
+  fn_80022698 148, fn_800228F4 59, fn_80020F58 91, fn_80021A58 167, fn_80020890 398.
+- fn_80020890 / fn_80020F58: retail's name-hash loops keep a dead counter that ours drops (block, while and
+  2-counter forms of RoomNameHash tried: no gain).
+- ModelBoneHitCapsule__Fiifi is called with the addresses of a box, a matrix and a point: as pointers the two
+  callers improve (375 -> 324 summed, scratch test). Not renamed.
+
+game/Cube, 66/112 -> 67/112:
+- 0 diffs: fn_80005D64. fn_800059D0 10 -> 3 (fn_80005D64 takes the player too).
+- fn_80005A64 96 (index form of the replay copy), fn_800062EC 153 (retail addresses the current poll, the last
+  poll and the repeat counters from one pooled base, so they are probably statics of this file).

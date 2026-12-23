@@ -37,6 +37,11 @@ typedef struct Mtx34 {
 typedef struct Box {
     Vec3 min, max;
 } Box;
+// A float placement: rotation matrix and position (PlacementToMatrix turns it into a fixed-point Mtx34).
+typedef struct PlaceF {
+    float rot[9];
+    Vec3 pos;
+} PlaceF;
 // The actor header the room code reads (u_80022B10's layout).
 typedef struct Actor {
     u8 pad00[0x24];
@@ -63,7 +68,7 @@ typedef struct Msg {
 // A portal between rooms (0x70 bytes).
 
 typedef struct Portal {
-    u8 pad0[0x1c];
+    char name[0x1c];  // 0x00
     s16 id;     // 0x1c
     s16 other;  // 0x1e (also read as unsigned flag bits)
     int volCount;  // 0x20
@@ -96,7 +101,7 @@ typedef struct Room {
     RoomLink* links;  // 0x58
     int portalCount;  // 0x5c
     Portal* portals;  // 0x60
-    u8 pad64[0x68 - 0x64];
+    int unk64;        // 0x64: what a floor hit in this room reports
 } Room;
 
 // A 0x48-byte table entry that is tested against with a box (e.g. a collision volume).
@@ -119,6 +124,15 @@ typedef struct ObjNode {
     s32 next : 24;
 } ObjNode;
 
+// A data block of the room file: its size, and its address once the file is loaded. Used by G number: the block is
+// then a list of room indices (one byte each).
+typedef struct RoomBlock {
+    int size;
+    u8* data;
+} RoomBlock;
+
+extern int lbl_804D41C8;       // number of data blocks
+extern RoomBlock* lbl_804D41CC;
 extern short lbl_804D41F8;
 extern int lbl_804D41D0;       // number of rooms
 extern Room* lbl_804D41D4;     // room table
@@ -136,7 +150,13 @@ void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);    // transform a vector
 void fn_8009FC6C(Mtx34* out, Mtx34* a, Mtx34* b);   // matrix multiply
 void fn_8016D864(Box* out, void* bounds);
 void fn_8016D920(Vec3* out, Box* box, int corner);  // corner of a box
+void fn_800A02C0(PlaceF* place, Vec3* v, int col);  // sets a column of the rotation
+void fn_8016DE2C(IBox* out, const IBox* in, const Mtx34* m);  // box transformed by a fixed matrix
 }
+void PlacementToMatrix(Mtx34* m, PlaceF* place);
+extern "C" double __frsqrte(double);
+extern "C" float __fres(float);
+extern "C" float __fabsf(float);
 void ActorGetMatrix(Mtx34* out, Actor* actor);
 void LinkInfoInit(void* p);
 int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
@@ -540,12 +560,15 @@ typedef struct CastInfo {
     u8 pad34[0x48 - 0x34];
 } CastInfo;
 
+typedef struct IVec2 {
+    int x, y;
+} IVec2;
+
 // One collected hit (0x58 bytes), kept sorted by distance.
 typedef struct CastHit {
     int unk00;
     float dist;      // 0x04: squared distance of the contact's centre from the start
-    int unk08;
-    int unk0C;
+    IVec2 unk08;
     CastInfo info;   // 0x10
 } CastHit;
 
@@ -964,11 +987,77 @@ extern "C" int fn_8001B3BC(int portal, BoxCastQuery* q, int* count, int flags) {
     return *count + n;
 }
 
-// TODO (not drafted yet, 0x448 bytes at 0x8001B5E8): builds the bounds of a box cast
+// C stand-in for the shared VecNormalize asm block (include/game/vecnorm.h, as in u_800BAA14), which may only be
+// used once the whole unit matches.
+static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// BoxCastBounds: the integer box swept by the ellipsoid with half axes axisX/Y/Z, moved from start along delta.
+extern "C" void fn_8001B5E8(IBox* out, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3* axisZ, Vec3* delta) {
+    Vec3 dir;
+    IBox end;
+    Mtx34 fixed;
+    PlaceF place;
+
+    out->max.x = (int)VecNormalizeC(&dir, axisX);
+    fn_800A02C0(&place, &dir, 0);
+    out->min.x = -out->max.x;
+    out->max.y = (int)VecNormalizeC(&dir, axisY);
+    fn_800A02C0(&place, &dir, 1);
+    out->min.y = -out->max.y;
+    out->max.z = (int)VecNormalizeC(&dir, axisZ);
+    fn_800A02C0(&place, &dir, 2);
+    out->min.z = -out->max.z;
+    place.pos.x = start->x;
+    place.pos.y = start->y;
+    place.pos.z = start->z;
+    PlacementToMatrix(&fixed, &place);
+    fn_8016DE2C(out, out, &fixed);
+
+    int x = (int)start->x;
+    int y = (int)start->y;
+    int z = (int)start->z;
+    int dx = (int)delta->x;
+    int dy = (int)delta->y;
+    int dz = (int)delta->z;
+    out->min.x += x;
+    out->min.y += y;
+    out->min.z += z;
+    out->max.x += x;
+    out->max.y += y;
+    out->max.z += z;
+    end.min.x = out->min.x + dx;
+    end.min.y = out->min.y + dy;
+    end.min.z = out->min.z + dz;
+    end.max.x = out->max.x + dx;
+    end.max.y = out->max.y + dy;
+    end.max.z = out->max.z + dz;
+    fn_8016DFBC(out, &end);
+}
 
 extern int lbl_804D4258;       // nesting counter of room updates
 extern int lbl_804D425C;
-extern int lbl_804D4260;
+extern IVec3* lbl_804D4260;    // overrides the camera position for the room refresh
 
 extern "C" void fn_8001C4B4(void);
 
@@ -988,8 +1077,8 @@ extern "C" int fn_8001BA30(int id, int value) {
 }
 
 // RoomSetLoadMode
-extern "C" void fn_8001BA6C(int mode) {
-    lbl_804D4260 = mode;
+extern "C" void fn_8001BA6C(IVec3* pos) {
+    lbl_804D4260 = pos;
     if (lbl_804D4258 != 0) {
         lbl_804D425C = 0;
     } else {
@@ -1013,6 +1102,162 @@ extern "C" void fn_8001BAE0(void) { fn_8001C4B4(); }
 // RoomRequestRefresh
 extern "C" void fn_8001BC78(void) { lbl_804D425C = 1; }
 
+extern "C" float fn_800E1020(Vec3* v);                          // length
+void BitsetCopy(void* dst, void* src, int n);
+int BitsetToIndices(int* out, int outMax, u32* bits, int n);
+
+static inline void BitSetAt(u32* bits, int i) { bits[i / 32] |= 1 << (i & 31); }
+
+// RoomsFindLoaded: the rooms around pos (copied into outAround), plus the rooms of its G block and of the G block
+// behind the nearest opening of those rooms.
+extern "C" void fn_8001BE34(u32* outAround, u32* bits, int n, Vec3* pos) {
+    int idx[0x400];
+
+    fn_8001C23C(bits, n, pos);
+    if (outAround != 0) {
+        BitsetCopy(outAround, bits, n);
+    }
+    if (BitsetToIndices(idx, 0x400, bits, n) > 0) {
+        int i;
+        float best;
+        RoomBlock* block;
+        int gNumber;
+        int bestG;
+        best = 3.4028235e38f;
+        gNumber = sRoomGNumbers[idx[0]];
+        bestG = -1;
+        block = &lbl_804D41CC[gNumber];
+
+        for (i = 0; i < block->size; i++) {
+            Room* room;
+            int j;
+
+            BitSetAt(bits, block->data[i]);
+            room = &lbl_804D41D4[block->data[i]];
+            for (j = 0; j < room->linkCount; j++) {
+                RoomLink* link = &room->links[j];
+                int g = sRoomGNumbers[link->room];
+
+                if (gNumber != g) {
+                    Volume* v = &lbl_804D41DC[link->volume];
+                    Vec3 d;
+                    float dist;
+                    float cx;
+                    float cy;
+                    float cz;
+
+                    cx = (float)v->box.max.x + (float)v->box.min.x;
+                    cy = (float)v->box.max.y + (float)v->box.min.y;
+                    cz = (float)v->box.max.z + (float)v->box.min.z;
+                    cx *= 0.5f;
+                    cy *= 0.5f;
+                    cz *= 0.5f;
+                    d.x = pos->x - cx;
+                    d.y = pos->y - cy;
+                    d.z = pos->z - cz;
+                    dist = fn_800E1020(&d);
+                    if (dist < best) {
+                        best = dist;
+                        bestG = g;
+                    }
+                }
+            }
+        }
+        if (bestG != -1) {
+            int count = lbl_804D41CC[bestG].size;
+            u8* rooms = lbl_804D41CC[bestG].data;
+
+            for (i = 0; i < count; i++) {
+                BitSetAt(bits, rooms[i]);
+            }
+        }
+    }
+}
+
+int BitsetAndAcc(u32* dst, u32* a, u32* b, int n);
+void BitsetNot(u32* dst, u32* src, int n);
+void BitsetOr(u32* dst, u32* a, u32* b, int n);
+void BitsetNandClear(u32* a, u32* b, int n);
+void BitsetClear(void* bits, int n);
+void TextureFlushReleases(void);
+void TextureFlushRequests(void);
+void TurfReleaseFinished(void);
+void TurfStartPending(void);
+void StreamSlotsRelease(void);
+void StreamSlotsStartPending(void);
+void StreamCancelAll(void);
+void StreamFlushQueues(void);
+void ModelFlushRequests(void);
+extern "C" {
+void fn_8001C6F4(void* dst, void* src, int n);
+void fn_8001C8D0(u32* bits, u32* loaded, int n);
+int fn_80007138(void);
+void fn_80007158(void);
+void fn_8003CF98(void);
+void fn_80093180(void);
+void fn_800930D0(void);
+}
+
+// RoomsRefresh: works out which rooms should be loaded (those around the camera or the override position, plus
+// the forced ones, minus the unloaded ones), releases the ones no longer wanted and loads the new ones.
+extern "C" void fn_8001C4B4(void) {
+    Vec3 pos;
+    u32 extra[0x400 / 32];
+    u32 missing[0x400 / 32];
+    u32 wanted[0x400 / 32];
+
+    if (lbl_804D4260 != 0) {
+        pos.x = (float)lbl_804D4260->x;
+        pos.y = (float)lbl_804D4260->y;
+        pos.z = (float)lbl_804D4260->z;
+    } else {
+        PlaceF* cam = (PlaceF*)fn_800C6448();
+        pos.x = cam->pos.x;
+        pos.y = cam->pos.y;
+        pos.z = cam->pos.z;
+    }
+    fn_8001BE34(0, wanted, 0x400, &pos);
+    BitsetOr(wanted, wanted, sRoomsForceLoad, 0x400);
+    BitsetNot(extra, sRoomsForceUnload, 0x400);
+    BitsetAndAcc(wanted, wanted, extra, 0x400);
+    BitsetNot(extra, wanted, 0x400);
+    if (BitsetAndAcc(extra, extra, sRoomsLoaded, 0x400) != 0) {
+        fn_8001C6F4(extra, wanted, 0x400);
+        TurfReleaseFinished();
+        fn_8003CF98();
+        TextureFlushReleases();
+        StreamSlotsRelease();
+        fn_80093180();
+        BitsetNandClear(sRoomsLoaded, extra, 0x400);
+    }
+    BitsetNot(missing, sRoomsLoaded, 0x400);
+    if (BitsetAndAcc(missing, missing, wanted, 0x400) != 0) {
+        if (fn_80007138() != 0) {
+            StreamCancelAll();
+            BitsetClear(missing, 0x400);
+            fn_8001C6F4(sRoomsLoaded, missing, 0x400);
+            BitsetClear(sRoomsLoaded, 0x400);
+            BitsetCopy(missing, wanted, 0x400);
+        }
+        BitsetOr(sRoomsResident, sRoomsResident, missing, 0x400);
+        fn_8001C8D0(missing, sRoomsLoaded, 0x400);
+        TurfReleaseFinished();
+        fn_8003CF98();
+        TextureFlushReleases();
+        StreamSlotsRelease();
+        fn_80093180();
+        TurfStartPending();
+        ModelFlushRequests();
+        TextureFlushRequests();
+        StreamSlotsStartPending();
+        fn_800930D0();
+        StreamFlushQueues();
+        BitsetOr(sRoomsLoaded, sRoomsLoaded, missing, 0x400);
+    } else {
+        fn_80007158();
+    }
+}
+
 // Per-frame room visibility state: the room the camera is in and its fog/ambient settings.
 extern Room* lbl_804D4230;     // current room
 extern int lbl_804D4234;
@@ -1031,8 +1276,96 @@ void fn_80093180(void);
 }
 void BitClear(u32* bits, int n);
 void BitsetClear(void* bits, int n);
-int BitsetToIndices(int* out, int outMax, u32* bits, int n);
 void TextureFlushReleases(void);
+
+void ActorPlayAnim(int actor, u32 anim, int flags);
+
+// Message 6 (on/off) and the room-visibility messages 0x7207/0x7208 send these to the actor.
+typedef struct ActorRoomMsg {
+    Actor* actor;  // 0x00
+    int on;        // 0x04
+    int pad08[2];
+} ActorRoomMsg;
+
+// RoomActorUpdate: tells an actor when the rooms it is in (its own list) stop or start being loaded. loaded is the
+// bitset of rooms being added, released the one of rooms being dropped, n bits each.
+extern "C" void fn_8001CAAC(u32* loaded, u32* released, int n, Actor* actor) {
+    ActorRoomMsg onMsg;
+    ActorRoomMsg offMsg;
+    ActorRoomMsg loadedMsg;
+    ActorRoomMsg hiddenMsg;
+    int count = 0x400;
+
+    if (n < count) {
+        count = n;
+    }
+    if (actor->flags & 0x20) {
+        if (BitsetAndAcc(0, sRoomsLoaded, released, count)) {
+            if (!BitsetAndAcc(0, loaded, sRoomsLoaded, count)) {
+                if (actor->msgFn != 0) {
+                    onMsg.actor = actor;
+                    onMsg.on = 1;
+                    if (!(actor->flags & 0x40)) {
+                        actor->msgFn(6, &onMsg);
+                        ActorPlayAnim(actor->id, 0xD29DED53, 0x24000000);
+                    }
+                    actor->flags |= 0x40;
+                }
+            }
+        } else if (BitsetAndAcc(0, loaded, sRoomsLoaded, count)) {
+            if (actor->msgFn != 0) {
+                offMsg.actor = actor;
+                offMsg.on = 0;
+                if (actor->flags & 0x40) {
+                    actor->msgFn(6, &offMsg);
+                    ActorPlayAnim(actor->id, 0xB22A9C2C, 0x24000000);
+                }
+                actor->flags &= ~0x40;
+            }
+        }
+    }
+    if (actor->msgFn != 0) {
+        int node = actor->objIndex;
+
+        if (actor->flags & 0x80) {
+            int visible = 0;
+
+            while (node != -1) {
+                ObjNode* e = &lbl_804D41EC[node];
+                if (sRoomsLoaded[e->owner / 32] & (1 << (e->owner & 31))) {
+                    visible = 1;
+                    break;
+                }
+                node = e->next;
+            }
+            if (!visible) {
+                hiddenMsg.actor = actor;
+                actor->flags &= ~0x80;
+                actor->msgFn(0x7208, &hiddenMsg);
+            }
+        } else {
+            int all = 1;
+
+            while (node != -1) {
+                ObjNode* e = &lbl_804D41EC[node];
+                if (sRoomsResident[e->owner / 32] & (1 << (e->owner & 31))) {
+                    all = 0;
+                    break;
+                }
+                if (!(sRoomsLoaded[e->owner / 32] & (1 << (e->owner & 31)))) {
+                    all = 0;
+                    break;
+                }
+                node = e->next;
+            }
+            if (all) {
+                loadedMsg.actor = actor;
+                actor->flags |= 0x80;
+                actor->msgFn(0x7207, &loadedMsg);
+            }
+        }
+    }
+}
 
 // RoomsFindAtInt: indices of the rooms (from 1) whose grown box contains an integer point, at most max.
 int RoomsFindAtInt(IVec3* p, int* out, int max) {
@@ -1056,6 +1389,149 @@ int RoomsFindAtInt(IVec3* p, int* out, int max) {
         *out = 0;
     }
     return count;
+}
+
+// An actor found by the sphere queries, with its squared distance from the centre.
+typedef struct NearActor {
+    float dist;    // 0x00
+    Actor* actor;  // 0x04
+} NearActor;
+
+extern NearActor* lbl_804D41F0;    // actors found by the running query
+extern int lbl_804D41F4;           // number of them
+int ModelBoneHitCapsule(int box, int mtx, float radius, int pos);
+typedef void (*NearActorFn)(Actor* actor, void* arg, float dist);
+
+// Is the actor already in the query's list? Inline: the same block in both sphere queries, leaving 1 or 0.
+static inline int NearActorListed(const Actor* actor) {
+    int i;
+
+    for (i = 0; i < lbl_804D41F4; i++) {
+        if (lbl_804D41F0[i].actor == actor) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// RoomsActorsNear: lists (and passes to the callback) the actors (flag 0x10, type not in excluded) of the rooms the
+// sphere touches whose position is within radius. Returns whether there was any.
+extern "C" int fn_8001EAF8(IVec3* pos, int radius, NearActorFn fn, void* arg, u32* excluded) {
+    int radiusSq = radius * radius;
+    int i;
+
+    lbl_804D41F4 = 0;
+    for (i = 0; i < lbl_804D41D0; i++) {
+        Room* room = &lbl_804D41D4[i];
+        Box box;
+        Vec3 center;
+
+        center.x = (float)pos->x;
+        center.y = (float)pos->y;
+        center.z = (float)pos->z;
+        fn_8016D864(&box, &room->box);
+        if (ModelBoneHitCapsule((int)&box, 0, (float)radius, (int)&center)) {
+            for (int n = room->head[0]; n != -1; n = lbl_804D41EC[n].next) {
+                Actor* actor = lbl_804D41EC[n].actor;
+
+                if (!(actor->flags & 0x10)) {
+                    continue;
+                }
+                if (excluded != 0) {
+                    int type = actor->id >> 24;
+                    if (excluded[type / 32] & (1 << (type & 31))) {
+                        continue;
+                    }
+                }
+                if (NearActorListed(actor)) {
+                    continue;
+                }
+                int dy = pos->y - actor->pos.y;
+                int dz = pos->z - actor->pos.z;
+                int dx = pos->x - actor->pos.x;
+                int distSq = dx * dx + (dy * dy + dz * dz);
+                if (distSq <= radiusSq && lbl_804D41F4 < 0x100) {
+                    lbl_804D41F0[lbl_804D41F4].actor = actor;
+                    lbl_804D41F0[lbl_804D41F4].dist = (float)distSq;
+                    lbl_804D41F4++;
+                }
+            }
+        }
+    }
+    if (lbl_804D41F4 > 0) {
+        if (fn != 0) {
+            for (i = 0; i < lbl_804D41F4; i++) {
+                fn(lbl_804D41F0[i].actor, arg, lbl_804D41F0[i].dist);
+            }
+        }
+        return 1;
+    }
+    return 0;
+}
+
+// RoomsActorsInSphere: like fn_8001EAF8, but tests each actor's box (at +0x40) against the sphere.
+extern "C" int fn_8001ED98(IVec3* pos, int radius, NearActorFn fn, void* arg, u32* excluded) {
+    int i;
+
+    lbl_804D41F4 = 0;
+    for (i = 0; i < lbl_804D41D0; i++) {
+        Room* room = &lbl_804D41D4[i];
+        Box box;
+        Vec3 center;
+
+        center.x = (float)pos->x;
+        center.y = (float)pos->y;
+        center.z = (float)pos->z;
+        fn_8016D864(&box, &room->box);
+        if (ModelBoneHitCapsule((int)&box, 0, (float)radius, (int)&center)) {
+            for (int n = room->head[0]; n != -1; n = lbl_804D41EC[n].next) {
+                Actor* actor = lbl_804D41EC[n].actor;
+
+                if (!(actor->flags & 0x10)) {
+                    continue;
+                }
+                if (excluded != 0) {
+                    int type = actor->id >> 24;
+                    if (excluded[type / 32] & (1 << (type & 31))) {
+                        continue;
+                    }
+                }
+                if (NearActorListed(actor)) {
+                    continue;
+                }
+                Mtx34 m;
+                Box actorBox;
+                Vec3 p;
+
+                ActorGetMatrix(&m, actor);
+                p.x = (float)pos->x;
+                p.y = (float)pos->y;
+                p.z = (float)pos->z;
+                fn_8016D864(&actorBox, actor->ptr40);
+                if (ModelBoneHitCapsule((int)&actorBox, (int)&m, (float)radius, (int)&p)) {
+                    int dy = pos->y - actor->pos.y;
+                    int dz = pos->z - actor->pos.z;
+                    int dx = pos->x - actor->pos.x;
+                    int distSq = dx * dx + (dy * dy + dz * dz);
+
+                    if (lbl_804D41F4 < 0x100) {
+                        lbl_804D41F0[lbl_804D41F4].actor = actor;
+                        lbl_804D41F0[lbl_804D41F4].dist = (float)distSq;
+                        lbl_804D41F4++;
+                    }
+                }
+            }
+        }
+    }
+    if (lbl_804D41F4 > 0) {
+        if (fn != 0) {
+            for (i = 0; i < lbl_804D41F4; i++) {
+                fn(lbl_804D41F0[i].actor, arg, lbl_804D41F0[i].dist);
+            }
+        }
+        return 1;
+    }
+    return 0;
 }
 
 // RoomsSelectCurrent: picks the room under the camera from the visible set and caches its settings.
@@ -1097,8 +1573,6 @@ void RoomsLoadedReset(void) {
     fn_80093180();
     BitsetClear(sRoomsLoaded, 0x400);
 }
-
-static inline void BitSetAt(u32* bits, int i) { bits[i / 32] |= 1 << (i & 31); }
 
 // RoomsMarkAt: sets the bit of the room(s) that contain a world position. A portal box wins over a room
 // box; if no portal contains the point, the first room box that does is used.
@@ -1262,6 +1736,103 @@ static inline void RoomApplyFog(int room) {
             saved.start = r->state / 4096.0f;
             fn_8000895C(&saved);
         }
+    }
+}
+
+// The lights chosen for an object (fn_80026B50 fills it for at most 8 of them).
+typedef struct ActorLights {
+    u8 header[0x20];
+    u8 lights[8][0x3C];
+} ActorLights;
+
+// What an actor's handler is given to draw it (messages 0 and 9).
+typedef struct ActorDrawMsg {
+    Actor* actor;         // 0x00
+    int clip;             // 0x04: result of the frustum test (0: partly inside)
+    u8 pad08[0x10 - 0x08];
+    ActorLights lights;   // 0x10
+} ActorDrawMsg;
+
+// ActorMarkLights: offers every light (list 1) of the rooms the actor is in to the light chooser.
+// Inline: its position vector lies below the locals of the function around it.
+static inline void ActorMarkLights(Actor* actor, int mask) {
+    Vec3 pos;
+    int link = actor->objIndex;
+
+    pos.x = actor->pos.x;
+    pos.y = actor->pos.y;
+    pos.z = actor->pos.z;
+    LightsClearPending();
+    while (link != -1) {
+        for (int k = lbl_804D41D4[lbl_804D41EC[link].owner].head[1]; k != -1; k = lbl_804D41EC[k].next) {
+            fn_80027CD8(lbl_804D41EC[k].actor, &pos, mask);
+        }
+        link = lbl_804D41EC[link].next;
+    }
+}
+
+void ClockCheckProximityTrigger(struct ClockProximitySource* source, struct ClockProximityTarget* target, void* arg);
+int* ViewOctahedronBounds(int* model, const void* actor);
+extern "C" void fn_80021D64(Room* room, void* probe);
+
+// RoomsTickViews: for every view, checks the proximity triggers (actor flag 0x1000) of the actors in the view's
+// room that the view can see, giving them their lights.
+extern "C" void fn_8001CE28(void) {
+    int i;
+
+    lbl_804D41F8++;
+    if (lbl_804D41D4 != 0) {
+        for (i = 0; i < lbl_804D4200; i++) {
+            Room* room = &lbl_804D41D4[lbl_804D4204[i].room];
+            Frustum* probe = &lbl_804D4204[i].probe;
+
+            if (lbl_804D4228 == 0) {
+                for (int n = room->head[0]; n != -1; n = lbl_804D41EC[n].next) {
+                    Actor* actor = lbl_804D41EC[n].actor;
+
+                    if ((actor->flags & 0x1000) && actor->objIndex2 != lbl_804D41F8) {
+                        Box b;
+
+                        fn_8016D864(&b, ViewOctahedronBounds((int*)actor->model, actor));
+                        if (HuntBotHit(probe, &b.min.x) != -1) {
+                            ActorLights lights;
+
+                            ActorMarkLights(actor, 0x20);
+                            fn_80026B50(&lights, 0x20, 0);
+                            ClockCheckProximityTrigger((struct ClockProximitySource*)actor,
+                                                       (struct ClockProximityTarget*)&lights,
+                                                       (void*)(room - lbl_804D41D4));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// RoomsDrawActors: draws the actors of every view's room, with the room's fog, and sends message 0 to the actors of
+// the room's third list.
+extern "C" void fn_8001D040(void) {
+    int i;
+
+    lbl_804D41F8++;
+    if (lbl_804D41D4 != 0) {
+        fn_80008AD8(&sSavedFog);
+        for (i = 0; i < lbl_804D4200; i++) {
+            RoomApplyFog(lbl_804D4204[i].room);
+            fn_80021D64(&lbl_804D41D4[lbl_804D4204[i].room], &lbl_804D4204[i].probe);
+            for (int n = lbl_804D41D4[lbl_804D4204[i].room].head[2]; n != -1; n = lbl_804D41EC[n].next) {
+                Actor* actor = lbl_804D41EC[n].actor;
+                ActorDrawMsg draw;
+
+                draw.actor = actor;
+                if (actor->msgFn != 0) {
+                    actor->msgFn(0, &draw);
+                }
+                actor->objIndex2 = lbl_804D41F8;
+            }
+        }
+        fn_8000895C(&sSavedFog);
     }
 }
 
@@ -1530,9 +2101,224 @@ extern "C" void fn_8001D89C(void) {
     }
 }
 
+extern Mtx34 lbl_80449068;             // matrix fn_800A0094 transforms by
+extern const IVec3 lbl_80341F98;       // margin around a volume when testing the eye
+extern "C" void fn_8016E0E4(IBox* b, const IVec3* m);   // grows the box by m
+
+// VolumeScreenRect: the screen rectangle the volume covers. When the eye is inside it (grown by a margin) this is
+// the whole screen; else the triangles of its opening are moved into view space, clipped against the near plane
+// and projected, and out bounds them.
+extern "C" void fn_8001E370(Volume* v, Rect* out) {
+    Mtx34 cam;
+    Vec3 rel[3];
+    Vec3 view[3];
+    Vec3 proj[5];
+    Vec3 clipped[5];
+    IBox box;
+    IVec3 margin;
+    IVec3 eye;
+    float dist;
+    int i;
+
+    dist = fn_800097B4();
+    lbl_80449068 = cam = *fn_800C64AC();
+    eye.x = (int)cam.pos.x;
+    eye.y = (int)cam.pos.y;
+    eye.z = (int)cam.pos.z;
+    box = v->box;
+    margin = lbl_80341F98;
+    fn_8016E0E4(&box, &margin);
+    if (IBoxHas(&box, &eye)) {
+        float h = dist * Tan(3.1415927f * (fn_800094D8(2, -2) / 2.0f) / 180.0f);
+        float w = h * gAspectScale;
+
+        out->x0 = -w;
+        out->y0 = -h;
+        out->x1 = w;
+        out->y1 = h;
+        return;
+    }
+    out->x1 = -3.4028235e38f;
+    out->y1 = -3.4028235e38f;
+    out->x0 = 3.4028235e38f;
+    out->y0 = 3.4028235e38f;
+    for (i = 0; i < v->pointCount; i += 3) {
+        Vec3* points = v->points;
+        int inside;
+        Vec3* w;
+        int k;
+        int count;
+        float y;
+
+        if (i == 0) {
+            for (k = 0; k < 3; k++) {
+                rel[k].x = points[k].x - (float)eye.x;
+                rel[k].y = points[k].y - (float)eye.y;
+                rel[k].z = points[k].z - (float)eye.z;
+                fn_800A0094(&view[k], &rel[k]);
+            }
+        } else if (i == 3) {
+            rel[0].x = points[0].x - (float)eye.x;
+            rel[0].y = points[0].y - (float)eye.y;
+            rel[0].z = points[0].z - (float)eye.z;
+            fn_800A0094(&view[0], &rel[0]);
+            rel[1].x = points[2].x - (float)eye.x;
+            rel[1].y = points[2].y - (float)eye.y;
+            rel[1].z = points[2].z - (float)eye.z;
+            fn_800A0094(&view[1], &rel[1]);
+            rel[2].x = points[4].x - (float)eye.x;
+            rel[2].y = points[4].y - (float)eye.y;
+            rel[2].z = points[4].z - (float)eye.z;
+            fn_800A0094(&view[2], &rel[2]);
+        }
+
+        y = view[0].y;
+        inside = y >= 0.0f;
+        w = clipped;
+        for (k = 0; k < 3; k++) {
+            int next = (k + 1) % 3;
+            float nextY;
+            int nextInside;
+
+            if (inside) {
+                *w++ = view[k];
+            }
+            nextY = view[next].y;
+            nextInside = nextY >= 0.0f;
+            if (inside != nextInside) {
+                float t = (0.0f - y) / (nextY - y);
+
+                w->x = view[k].x + t * (view[next].x - view[k].x);
+                w->y = 0.0f;
+                w->z = view[k].z + t * (view[next].z - view[k].z);
+                w++;
+            }
+            y = nextY;
+            inside = nextInside;
+        }
+
+        count = w - clipped;
+        for (k = 0; k < count && k < 3; k++) {
+            float s = dist / (clipped[k].y > 1.0f ? clipped[k].y : 1.0f);
+
+            proj[k].x = s * clipped[k].x;
+            proj[k].y = s * clipped[k].y;
+            proj[k].z = s * clipped[k].z;
+            if (proj[k].x > out->x1) {
+                out->x1 = proj[k].x;
+            }
+            if (proj[k].x < out->x0) {
+                out->x0 = proj[k].x;
+            }
+            if (proj[k].z > out->y1) {
+                out->y1 = proj[k].z;
+            }
+            if (proj[k].z < out->y0) {
+                out->y0 = proj[k].z;
+            }
+        }
+    }
+}
+
 extern "C" void fn_8016D724(IBox* out, const Box* b);   // float box -> integer box
 extern "C" int fn_80031E48(IBox* a, IBox* b);           // integer boxes overlap
 int ModelBoneHitReset(int model, const Box* box, int* out);
+
+// What a line hit gives the filter (the info part of a collected hit).
+typedef struct HitInfo {
+    Actor* actor;     // 0x00
+    IBox* line;       // 0x04
+    int query;        // 0x08
+    int kind;         // 0x0c: the hit's flags
+    int unk10;        // 0x10
+    int unk14;        // 0x14
+    int unk18;        // 0x18
+    int unk1c;        // 0x1c
+    Actor* self;      // 0x20: who is casting
+    int part;         // 0x24: room index
+    u8 pad28[0x30 - 0x28];
+    int data[6];      // 0x30: position, then normal (fixed point)
+} HitInfo;
+
+// Fills a line hit's info. Inline: the same stores in the same order in fn_800228F4 and fn_8001F718.
+static inline void HitInfoFill(HitInfo* h, Actor* actor, IBox* line, int query, const IVec3* pos,
+                               const IVec3* normal, int flags) {
+    h->actor = actor;
+    *(IVec3*)&h->data[0] = *pos;
+    *(IVec3*)&h->data[3] = *normal;
+    h->query = query;
+    h->line = line;
+    h->kind = flags;
+    h->unk14 = 0;
+    h->unk18 = 0;
+    h->unk1c = -1;
+    h->unk10 = -1;
+}
+
+typedef struct HitReport {
+    Actor* target;    // 0x00
+    Actor* actor;     // 0x04
+    int kind;         // 0x08
+    int part;         // 0x0c
+    u8 pad10[0x14 - 0x10];
+    int data[6];      // 0x14
+} HitReport;
+
+extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep);
+extern "C" int fn_8001F928(Actor* self, IBox* line, u32 query, int (*filter)(void*, int), int arg);
+
+// RoomsFindFloor: casts downwards from pos (nudging it sideways up to four times when nothing is hit) and reports
+// the hit: its height (returned), normal, kind, actor and the hit room's value at +0x64.
+extern "C" int fn_8001F0DC(Actor* self, IVec3* pos, u32 query, IVec3* normal, int* kind, Actor** actor, int* hit,
+                           int* roomValue) {
+    IVec3 offsets[4] = {{1, 0, 0}, {-2, 0, 0}, {1, 1, 0}, {0, -2, 0}};
+    HitReport rep = {0};
+    IBox line;
+    int i;
+
+    if (lbl_804D2638 == 0) {
+        query |= 0x80000000;
+    }
+    line.min = *pos;
+    line.min.z += 0x20;
+    line.max = *pos;
+    line.max.z -= 0x8000;
+    rep.target = self;
+    for (i = 0; i < 4; i++) {
+        if (fn_8001F928(self, &line, query | 0x14000000, (int (*)(void*, int))fn_8002198C, (int)&rep)) {
+            if (normal != 0) {
+                *normal = *(IVec3*)&rep.data[3];
+            }
+            if (kind != 0) {
+                *kind = rep.kind;
+            }
+            if (actor != 0) {
+                *actor = rep.actor;
+            }
+            if (hit != 0) {
+                *hit = 1;
+            }
+            if (roomValue != 0) {
+                int room = rep.part;
+
+                if (room >= 0 && room < lbl_804D41D0) {
+                    *roomValue = lbl_804D41D4[room].unk64;
+                } else {
+                    *roomValue = 0;
+                }
+            }
+            return rep.data[2];
+        }
+        line.min.x += offsets[i].x;
+        line.min.y += offsets[i].y;
+        line.max.x += offsets[i].x;
+        line.max.y += offsets[i].y;
+    }
+    if (hit != 0) {
+        *hit = 0;
+    }
+    return pos->z;
+}
 
 // Runs the bone hit test of every volume model of the portals touched by `box` (rooms from 1).
 extern "C" int fn_8001F368(const Box* box, int* out) {
@@ -1558,6 +2344,160 @@ extern "C" int fn_8001F368(const Box* box, int* out) {
         }
     }
     return *out != 0;
+}
+
+struct TriCache;
+extern "C" int fn_800353F8(TriCache* cache, Vec3* start, Vec3* end, Vec3* outPoint, Vec3* outNormal, int* outSurface,
+                           u8* outShade);
+
+// What the box hit test of the rooms is given.
+typedef struct BoxHitQuery {
+    Actor* self;                       // 0x00
+    IBox* box;                         // 0x04: the tested box, in at's frame
+    Actor* at;                         // 0x08: places the box
+    int (*filter)(void*, int);         // 0x0C
+    int arg;                           // 0x10
+    u8 pad14[0x20 - 0x14];             // not set here
+    IBox bounds;                       // 0x20: of the box, placed by at
+} BoxHitQuery;
+
+extern "C" void fn_80021A58(Room* room, BoxHitQuery* q, int* result);
+extern "C" void fn_8009F5B0(Actor* actor);
+extern "C" void fn_8009F50C(s32* out, const s32* in);
+extern s32 lbl_80393C50[];      // box corner table (8 * 3 component indices)
+int ModelBoneHitCylinder(int model, int box, int mtx);
+
+// Bounds of a box (its six words) rotated by an actor.
+static inline void BoxRotatedBounds(const int* box, Actor* at, IBox* out) {
+    int maxz, maxy, maxx;
+    int minz, miny, minx;
+    s32 v[3];
+    s32 t[3];
+    int i;
+
+    minx = 0x2000;
+    miny = minx;
+    minz = minx;
+    maxx = -0x2000;
+    maxy = maxx;
+    maxz = maxx;
+    fn_8009F5B0(at);
+    for (i = 0; i < 8; i++) {
+        v[0] = box[lbl_80393C50[i * 3 + 0]];
+        v[1] = box[lbl_80393C50[i * 3 + 1]];
+        v[2] = box[lbl_80393C50[i * 3 + 2]];
+        fn_8009F50C(t, v);
+        if (t[0] < minx) minx = t[0];
+        if (t[1] < miny) miny = t[1];
+        if (t[2] < minz) minz = t[2];
+        if (t[0] > maxx) maxx = t[0];
+        if (t[1] > maxy) maxy = t[1];
+        if (t[2] > maxz) maxz = t[2];
+    }
+    out->min.x = minx;
+    out->min.y = miny;
+    out->min.z = minz;
+    out->max.x = maxx;
+    out->max.y = maxy;
+    out->max.z = maxz;
+}
+
+// Does any volume model of the portal touch the query's box? Inline: leaves 1 or 0 for the caller to test.
+static inline int PortalBoxHit(Portal* portal, BoxHitQuery* q) {
+    int k;
+
+    for (k = 0; k < portal->volCount; k++) {
+        u16 id = portal->vols[k];
+        Mtx34 m;
+        Box b;
+
+        ActorGetMatrix(&m, q->at);
+        fn_8016D864(&b, q->box);
+        if (ModelBoneHitCylinder(id, (int)&b, (int)&m)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// RoomsBoxHit: does the box (placed by at) hit anything in the rooms: their actors, then their portals' volumes.
+extern "C" int fn_8001F45C(Actor* self, IBox* box, Actor* at, u32 flags, int (*filter)(void*, int), int arg) {
+    int result = 0;
+    BoxHitQuery q;
+    int i;
+    int j;
+
+    if (lbl_804D2638 == 0) {
+        flags |= 0x80000000;
+    }
+    BoxRotatedBounds((const int*)box, at, &q.bounds);
+    q.bounds.min.x += at->pos.x;
+    q.bounds.min.y += at->pos.y;
+    q.bounds.min.z += at->pos.z;
+    q.bounds.max.x += at->pos.x;
+    q.bounds.max.y += at->pos.y;
+    q.bounds.max.z += at->pos.z;
+    q.box = box;
+    q.filter = filter;
+    q.arg = arg;
+    q.self = self;
+    q.at = at;
+    for (i = 1; i < lbl_804D41D0; i++) {
+        if (fn_80031E48(&q.bounds, &lbl_804D41D4[i].box)) {
+            if ((flags & 0x80000000) == 0) {
+                fn_80021A58(&lbl_804D41D4[i], &q, &result);
+            }
+            if (result == 0 && (flags & 0x40000000) == 0) {
+                for (j = 0; j != lbl_804D41D4[i].portalCount; j++) {
+                    result = PortalBoxHit(&lbl_804D41D4[i].portals[j], &q);
+                    if (result) {
+                        return result;
+                    }
+                }
+            }
+            if (result) {
+                return result;
+            }
+        }
+    }
+    return result;
+}
+
+// RoomsLineHit: a cast along line against one triangle cache; without a cache, or when it misses, against the rooms.
+extern "C" int fn_8001F718(Actor* self, IBox* line, u32 query, TriCache* cache, int (*filter)(void*, int), int arg) {
+    if (cache != 0) {
+        Vec3 start;
+        Vec3 end;
+        Vec3 pos;
+        Vec3 normal;
+        int surface;
+
+        start.x = (float)line->min.x;
+        start.y = (float)line->min.y;
+        start.z = (float)line->min.z;
+        end.x = (float)line->max.x;
+        end.y = (float)line->max.y;
+        end.z = (float)line->max.z;
+        surface = query;
+        if (fn_800353F8(cache, &start, &end, &pos, &normal, &surface, 0)) {
+            if (filter != 0) {
+                HitInfo info;
+                IVec3 ipos;
+                IVec3 inormal;
+
+                ipos.x = (int)pos.x;
+                ipos.y = (int)pos.y;
+                ipos.z = (int)pos.z;
+                inormal.x = (int)(4096.0f * normal.x);
+                inormal.y = (int)(4096.0f * normal.y);
+                inormal.z = (int)(4096.0f * normal.z);
+                HitInfoFill(&info, 0, line, query, &ipos, &inormal, surface);
+                return filter(&info, arg);
+            }
+            return 1;
+        }
+    }
+    return fn_8001F928(self, line, query | 0x84000000, filter, arg);
 }
 
 int ModelBoneHitSphere(Vec3* from, Vec3* to, Box* box, Mtx34* mtx, Vec3* pos, Vec3* normal);
@@ -1747,7 +2687,6 @@ extern "C" int fn_800201E4(Actor* self, Box* b, u32 query, int (*filter)(void*, 
 }
 
 extern "C" void MemFree(void* p, const char* file, int line);
-extern void* lbl_804D41F0;
 extern void* lbl_804D4264;
 extern void* lbl_804D420C;
 extern void* lbl_804D4210;
@@ -1851,10 +2790,7 @@ done:
 
 extern "C" void* MemAlloc(int size, const char* file, int line);
 extern "C" void memset(void*, int, u32);
-extern void* lbl_804D41F0;
-extern int lbl_804D41F4;
 extern int lbl_804D41FC;
-extern int lbl_804D4260;
 int FileAddHandler(int tag, int (*handler)(void*, int, void*), void* arg);
 extern "C" void fn_80026660(int tag, int (*handler)(void*, int, void*), void* arg);
 extern "C" int fn_80021284(void* data, int size, void* arg);
@@ -1866,7 +2802,7 @@ extern "C" int fn_80020694(void) {
     void* p;
 
     p = MemAlloc(0x800, "DbRoom.c", 3033);
-    lbl_804D41F0 = p;
+    lbl_804D41F0 = (NearActor*)p;
     if (p != 0) {
         memset(p, 0, 0x800);
     }
@@ -1934,17 +2870,190 @@ typedef struct RoomFile {
     u8 pad1c[0x20 - 0x1c];
 } RoomFile;
 
-// A data block of the room file: its size, and its address once the file is loaded.
-typedef struct RoomBlock {
-    int size;
-    void* data;
-} RoomBlock;
-
 extern RoomFile* lbl_804D41C4;
-extern int lbl_804D41C8;       // number of data blocks
-extern RoomBlock* lbl_804D41CC;
 extern int lbl_804D41E0;       // number of entries at lbl_804D41E4
 extern void* lbl_804D41E4;
+
+// The argument of the room script messages (the file handler's payload).
+typedef struct RoomCommand {
+    int pad0;       // 0x00
+    u32 name;       // 0x04: name hash of the room (7202: the volume's result id)
+    union {
+        int value;  // 0x08
+        float fog;
+        struct {
+            u8 r, g, b;
+        } color;
+    } arg1;
+    union {
+        int value;  // 0x0C
+        float fog;
+        struct {
+            u8 r, g, b;
+        } color;
+    } arg2;
+} RoomCommand;
+
+void TurfFlagOff(int index);
+void TurfFlagOn(int index);
+void TurfFlagColor(int index, u8 r, u8 g, u8 b);
+int RoomMsgState(Msg* m);
+
+// RoomsScriptMessage: the handler of the room messages of the scripts: volume openings, portal flags, the turf flag
+// of a room, its load mode, its fog colour and distances, and its state.
+extern "C" int fn_80020890(void* data, int msg, void* arg) {
+    RoomCommand* cmd = (RoomCommand*)arg;
+    int i;
+
+    switch (msg) {
+    case 0x7202:
+        return fn_8001BA30(cmd->name, cmd->arg1.value);
+    case 7:
+        for (i = 0; i < lbl_804D41D0; i++) {
+            Room* room = &lbl_804D41D4[i];
+            if (RoomNameHash(room->name) == cmd->arg1.value) {
+                int j;
+
+                for (j = 0; j < lbl_804D41D4[i].portalCount; j++) {
+                    Portal* portal = &lbl_804D41D4[i].portals[j];
+                    if (RoomNameHash(portal->name) == cmd->name) {
+                        if (cmd->arg2.value == 0) {
+                            portal->other |= 6;
+                        } else {
+                            portal->other &= ~6;
+                        }
+                    }
+                }
+                break;
+            }
+        }
+        return 1;
+    case 8:
+        for (i = 0; i < lbl_804D41D0; i++) {
+            Room* room = &lbl_804D41D4[i];
+            if (RoomNameHash(room->name) == cmd->name) {
+                switch (cmd->arg1.value) {
+                case 0:
+                    TurfFlagOff(i);
+                    break;
+                case 1:
+                    TurfFlagOn(i);
+                    break;
+                case 2:
+                    TurfFlagColor(i, cmd->arg2.color.r, cmd->arg2.color.g, cmd->arg2.color.b);
+                    break;
+                }
+                return 1;
+            }
+        }
+        return 0;
+    case 0x7200:
+        for (i = 0; i < lbl_804D41D0; i++) {
+            Room* room = &lbl_804D41D4[i];
+            if (RoomNameHash(room->name) == cmd->name) {
+                switch (cmd->arg1.value) {
+                case -1:
+                    BitClear(sRoomsForceLoad, i);
+                    BitClear(sRoomsForceUnload, i);
+                    break;
+                case 1:
+                    BitClear(sRoomsForceUnload, i);
+                    BitSetAt(sRoomsForceLoad, i);
+                    break;
+                case 0:
+                    BitClear(sRoomsForceLoad, i);
+                    BitSetAt(sRoomsForceUnload, i);
+                    break;
+                }
+                return 1;
+            }
+        }
+        return 0;
+    case 0x180F:
+        for (i = 0; i < lbl_804D41D0; i++) {
+            Room* room = &lbl_804D41D4[i];
+            if (RoomNameHash(room->name) == cmd->name) {
+                lbl_804D41D4[i].r = cmd->arg1.color.r;
+                lbl_804D41D4[i].g = cmd->arg1.color.g;
+                lbl_804D41D4[i].b = cmd->arg1.color.b;
+                lbl_804D41D4[i].link |= 2;
+                return 1;
+            }
+        }
+        return 0;
+    case 0x1810:
+        for (i = 0; i < lbl_804D41D0; i++) {
+            Room* room = &lbl_804D41D4[i];
+            if (RoomNameHash(room->name) == cmd->name) {
+                lbl_804D41D4[i].fogNear = 8.0f * cmd->arg1.fog;
+                lbl_804D41D4[i].fogFar = 8.0f * cmd->arg2.fog;
+                lbl_804D41D4[i].link |= 2;
+                return 1;
+            }
+        }
+        return 0;
+    case 0x41D:
+        return RoomMsgState((Msg*)arg);
+    case 0x7201:
+        break;
+    }
+    return 0;
+}
+
+extern int lbl_804D41B0;
+extern int lbl_804D41B4;
+extern int lbl_804D41B8;
+extern int lbl_804D41BC;
+extern int lbl_804D41C0;
+extern Room** lbl_804D4220;
+extern "C" void fn_801D4C58(IBox* box);
+extern "C" void fn_801D4C5C(IBox* box, short room);
+
+// RoomsSetup: after the room file is loaded: the room pointer table, each room's links, actor lists and name hash,
+// the level geometry of the portals (flag 0x10) and the volumes, and each room's G number.
+extern "C" void fn_80020F58(void) {
+    int i;
+    int j;
+    int links;
+
+    lbl_804D41B8 = 0;
+    lbl_804D41BC = 0;
+    lbl_804D41C0 = 0;
+    lbl_804D41B0 = 0;
+    lbl_804D41B4 = 0;
+    for (i = 0; i < lbl_804D41D0; i++) {
+        sRoomPtrs[i] = &lbl_804D41D4[i];
+    }
+    lbl_804D4230 = lbl_804D41D4;
+    lbl_804D4220 = &sRoomPtrs[1];
+    links = 0;
+    for (i = 0; i < lbl_804D41D0; i++) {
+        lbl_804D41D4[i].links = &((RoomLink*)lbl_804D41E4)[links];
+        lbl_804D41D4[i].head[0] = -1;
+        lbl_804D41D4[i].head[1] = -1;
+        lbl_804D41D4[i].head[2] = -1;
+        lbl_804D41D4[i].unk64 = RoomNameHash(lbl_804D41D4[i].name);
+        links += lbl_804D41D4[i].linkCount;
+    }
+    for (i = 0; i < lbl_804D41D0; i++) {
+        for (j = 0; j != lbl_804D41D4[i].portalCount; j++) {
+            Portal* portal = &lbl_804D41D4[i].portals[j];
+
+            if (!(portal->other & 2) && (portal->other & 0x10)) {
+                fn_801D4C5C(&portal->box, portal->id);
+            }
+        }
+    }
+    for (i = 1; i < lbl_804D41D8; i++) {
+        fn_801D4C58(&lbl_804D41DC[i].box);
+    }
+    memset(sRoomGNumbers, 0, sizeof(sRoomGNumbers));
+    for (i = 0; i < lbl_804D41C8; i++) {
+        for (j = 0; j < lbl_804D41CC[i].size; j++) {
+            sRoomGNumbers[lbl_804D41CC[i].data[j]] = i;
+        }
+    }
+}
 
 // Whether a table of `need` bytes is there. Same helper as in ModInfo.cpp. Inline: the test repeats before every table
 // and retail truncates its result to a byte (clrlwi) before choosing the address or 0.
@@ -2013,7 +3122,7 @@ extern "C" int fn_80021284(void* data, int size, void* arg) {
         RoomBlock* block = &lbl_804D41CC[i];
         int blockSize = block->size;
 
-        block->data = Fits(left, blockSize) ? p : 0;
+        block->data = (u8*)(Fits(left, blockSize) ? p : 0);
         p += blockSize;
         left -= blockSize;
         total += blockSize;
@@ -2098,25 +3207,6 @@ typedef struct ActorHead {
 
 #define ACTOR_KIND(a) ((int)(((ActorHead*)(a))->handle >> 24))
 
-typedef struct HitInfo {
-    Actor* actor;     // 0x00
-    u8 pad04[0x0c - 0x04];
-    int kind;         // 0x0c
-    u8 pad10[0x24 - 0x10];
-    int part;         // 0x24
-    u8 pad28[0x30 - 0x28];
-    int data[6];      // 0x30
-} HitInfo;
-
-typedef struct HitReport {
-    Actor* target;    // 0x00
-    Actor* actor;     // 0x04
-    int kind;         // 0x08
-    int part;         // 0x0c
-    u8 pad10[0x14 - 0x10];
-    int data[6];      // 0x14
-} HitReport;
-
 int PlayerInHost(Actor* a);
 
 // Fills a hit report from a hit; a kind-0x13 actor does not hit a kind-2 target unless the player is in it.
@@ -2137,20 +3227,6 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
     return 1;
 }
 
-// The lights chosen for an object (fn_80026B50 fills it for at most 8 of them).
-typedef struct ActorLights {
-    u8 header[0x20];
-    u8 lights[8][0x3C];
-} ActorLights;
-
-// What an actor's handler is given to draw it (messages 0 and 9).
-typedef struct ActorDrawMsg {
-    Actor* actor;         // 0x00
-    int clip;             // 0x04: result of the frustum test (0: partly inside)
-    u8 pad08[0x10 - 0x08];
-    ActorLights lights;   // 0x10
-} ActorDrawMsg;
-
 extern int lbl_804D4248;       // debug: draw the model boxes
 extern int lbl_804D424C;       // debug: draw the boxes at Actor +0x40
 extern int lbl_804D4250;       // debug: actor labels: 1 name, 2 id, 4 type, 8 state text
@@ -2170,7 +3246,6 @@ void DebugTextPos(int x, int y, int mode);
 void DebugText(const char* fmt, ...);
 void ScreenEffectSlotReserveAndCopy(ScreenEffectSlot* slot, int text, int size);
 extern "C" {
-float fn_800E1020(Vec3* v);                                    // length
 int SendMsg(int to, int msg, void* data);
 int fn_8028BF80(Buffer* self, const char* format, ...);        // prints into the string
 int fn_8028C188(Buffer* self, char* text, int length);         // appends
@@ -2197,21 +3272,64 @@ static inline int ActorGetStateText(u32 id, String* out) {
     return 0;
 }
 
-// ActorMarkLights: offers every light (list 1) of the rooms the actor is in to the light chooser.
-// Inline: its position vector lies below the locals of the function around it.
-static inline void ActorMarkLights(Actor* actor) {
-    Vec3 pos;
-    int link = actor->objIndex;
+// What an actor is asked (message 2) when a box touches it.
+typedef struct BoxHitMsg {
+    Actor* actor;  // 0x00
+    IBox* box;     // 0x04
+    Actor* at;     // 0x08
+    Actor* self;   // 0x0C
+} BoxHitMsg;
 
-    pos.x = actor->pos.x;
-    pos.y = actor->pos.y;
-    pos.z = actor->pos.z;
-    LightsClearPending();
-    while (link != -1) {
-        for (int k = lbl_804D41D4[lbl_804D41EC[link].owner].head[1]; k != -1; k = lbl_804D41EC[k].next) {
-            fn_80027CD8(lbl_804D41EC[k].actor, &pos, 8);
+// RoomBoxHitActors: does the query's box hit an actor of the room that takes the hit (flag 8).
+extern "C" void fn_80021A58(Room* room, BoxHitQuery* q, int* result) {
+    IVec3 center;
+    IVec3 half;
+    int i;
+
+    IBoxCenterHalf(&q->bounds, &center, &half);
+    for (i = room->head[0]; i != -1; i = lbl_804D41EC[i].next) {
+        Actor* actor = lbl_804D41EC[i].actor;
+
+        if (actor == q->self || !(actor->flags & 8)) {
+            continue;
         }
-        link = lbl_804D41EC[link].next;
+        if (!ActorNearBox(actor, &center, &half)) {
+            continue;
+        }
+
+        Mtx34 m;
+        Mtx34 atM;
+        Box b;
+        Box atB;
+
+        ActorGetMatrix(&m, actor);
+        ActorGetMatrix(&atM, q->at);
+        fn_8016D864(&b, actor->ptr40);
+        fn_8016D864(&atB, q->box);
+        if (ModelBoneHitBox(&b, &m, &atB, &atM)) {
+            if (actor->msgFn != 0) {
+                BoxHitMsg msg;
+
+                msg.actor = actor;
+                msg.box = q->box;
+                msg.at = q->at;
+                msg.self = q->self;
+                if (actor->msgFn(2, &msg)) {
+                    if (q->filter != 0) {
+                        if (q->filter(actor, q->arg)) {
+                            *result = 1;
+                            return;
+                        }
+                    } else {
+                        *result = 1;
+                        return;
+                    }
+                }
+            } else {
+                *result = 1;
+                return;
+            }
+        }
     }
 }
 
@@ -2249,7 +3367,7 @@ extern "C" void fn_80021D64(Room* room, void* probe) {
                 draw.clip = HuntBotHit(&sViewFrustumWide, &bounds.min.x);
             }
 
-            ActorMarkLights(actor);
+            ActorMarkLights(actor, 8);
             fn_80026B50(&draw.lights, 8, 0);
             if (actor->msgFn != 0) {
                 actor->msgFn(0, &draw);
@@ -2333,22 +3451,10 @@ extern "C" void fn_80021D64(Room* room, void* probe) {
 // Functions not drafted yet (symbol names are still the placeholders):
 // TODO (not drafted yet, 0x178 bytes at 0x8001BB00): fn_8001BB00
 // TODO (not drafted yet, 0x1B0 bytes at 0x8001BC84): fn_8001BC84
-// TODO (not drafted yet, 0x408 bytes at 0x8001BE34): fn_8001BE34
-// TODO (not drafted yet, 0x240 bytes at 0x8001C4B4): fn_8001C4B4
 // TODO (not drafted yet, 0x1DC bytes at 0x8001C6F4): fn_8001C6F4
 // TODO (not drafted yet, 0x1DC bytes at 0x8001C8D0): fn_8001C8D0
-// TODO (not drafted yet, 0x2C0 bytes at 0x8001CAAC): fn_8001CAAC
 // TODO (not drafted yet, 0x218 bytes at 0x8001CE28): fn_8001CE28
 // TODO (not drafted yet, 0x218 bytes at 0x8001D040): fn_8001D040
-// TODO (not drafted yet, 0x664 bytes at 0x8001E370): fn_8001E370
-// TODO (not drafted yet, 0x2A0 bytes at 0x8001EAF8): fn_8001EAF8
-// TODO (not drafted yet, 0x344 bytes at 0x8001ED98): fn_8001ED98
-// TODO (not drafted yet, 0x28C bytes at 0x8001F0DC): fn_8001F0DC
-// TODO (not drafted yet, 0x2BC bytes at 0x8001F45C): fn_8001F45C
-// TODO (not drafted yet, 0x210 bytes at 0x8001F718): fn_8001F718
-// TODO (not drafted yet, 0x6C8 bytes at 0x80020890): fn_80020890
-// TODO (not drafted yet, 0x32C bytes at 0x80020F58): fn_80020F58
-// TODO (not drafted yet, 0x30C bytes at 0x80021A58): fn_80021A58
 // 0x80022554: QueryMsg's implicit destructor (game/msg.h; String reply at +0x0C, the double null test of the
 // wrapped String), an out-of-line copy FearActor calls. It is not emitted here until its DbRoom user is drafted.
 // 0x800225C8: String concatenation: a copy of a, then b's text (declared in game/string.h).
@@ -2359,8 +3465,100 @@ String operator+(const String& a, const String& b)
     return sum;
 }
 // 0x80022638: String's destructor (inline ~String, emitted with __vt__6String; see String::GetSpan below).
-// TODO (not drafted yet, 0x25C bytes at 0x80022698): fn_80022698
-// TODO (not drafted yet, 0x21C bytes at 0x800228F4): fn_800228F4
+
+// RoomsHitAdd: adds a line hit to the cast's hits, nearest first.
+extern "C" void fn_800228F4(Actor* actor, int query, IBox* line, IVec3* pos, IVec3* normal, int flags, int room) {
+    if (lbl_804D4268 < 0x80) {
+        int count = lbl_804D4268;
+        float dx = lbl_80393D70.x - (float)pos->x;
+        float dy = lbl_80393D70.y - (float)pos->y;
+        float dz = lbl_80393D70.z - (float)pos->z;
+        float dist = dx * dx + dy * dy + dz * dz;
+        int i;
+        int j;
+        HitInfo* info;
+
+        for (i = 0; i < count; i++) {
+            if (((CastHit*)lbl_804D4264)[i].dist > dist) {
+                break;
+            }
+        }
+        for (j = count; j > i; j--) {
+            ((CastHit*)lbl_804D4264)[j] = ((CastHit*)lbl_804D4264)[j - 1];
+        }
+        ((CastHit*)lbl_804D4264)[i].unk00 = 0;
+        ((CastHit*)lbl_804D4264)[i].dist = dist;
+        info = (HitInfo*)&((CastHit*)lbl_804D4264)[i].info;
+        HitInfoFill(info, actor, line, query, pos, normal, flags);
+        info->part = room;
+        lbl_804D4268++;
+    }
+}
+
+// RoomsHitFilter: passes the collected hits to the filter, nearest first (actors are asked first, message 1; up to
+// three hits are sorted at a time). Without a filter, returns whether an actor or portal took the hit.
+extern "C" int fn_80022698(Actor* self, int (*filter)(void*, int), int arg) {
+    int result = 0;
+    int i = 0;
+    int n = 0;
+
+    if (filter != 0) {
+        CastHit* list[3];
+
+        for (;;) {
+            while (i < lbl_804D4268 && n < 3) {
+                CastHit* h = &((CastHit*)lbl_804D4264)[i++];
+                Actor* actor = (Actor*)h->info.actor;
+
+                if (actor != 0 && actor->msgFn != 0) {
+                    HitInfo* info = (HitInfo*)&h->info;
+
+                    info->self = self;
+                    if (actor->msgFn(1, info)) {
+                        float dx = lbl_80393D70.x - (float)info->data[0];
+                        float dy = lbl_80393D70.y - (float)info->data[1];
+                        float dz = lbl_80393D70.z - (float)info->data[2];
+
+                        list[n++] = h;
+                        h->dist = dx * dx + dy * dy + dz * dz;
+                    }
+                } else {
+                    list[n++] = h;
+                }
+            }
+            if (n <= 0) {
+                break;
+            }
+            int k;
+            for (k = 1; k < n; k++) {
+                if (list[k]->dist > list[k - 1]->dist) {
+                    CastHit* t = list[k];
+                    list[k] = list[k - 1];
+                    list[k - 1] = t;
+                }
+            }
+            result |= filter(&list[n - 1]->info, arg);
+            if (result & 1) {
+                return 1;
+            }
+            n--;
+        }
+        return (result >> 1) & 1;
+    }
+    for (i = 0; i < lbl_804D4268; i++) {
+        HitInfo* info = (HitInfo*)&((CastHit*)lbl_804D4264)[i].info;
+        Actor* actor = info->actor;
+
+        if (actor == 0 || actor->msgFn == 0) {
+            break;
+        }
+        info->self = self;
+        if (actor->msgFn(1, info)) {
+            break;
+        }
+    }
+    return i != lbl_804D4268;
+}
 
 // ---------------------------------------------------------------------------
 // Actors in rooms (0x80022B10-0x8002388C).
@@ -2377,14 +3575,8 @@ struct ActorVisMsg {
     s32 arg3;
 };
 
-extern s32 lbl_80393C50[];      // box corner table (8 * 3 component indices)
-
 extern "C" {
-void fn_8009F5B0(Actor*);
-void fn_8009F50C(s32* out, const s32* in);
 void fn_8009F6E4(s32* out, Actor*);
-void fn_8001CAAC(void* a, void* b, s32 nbits, Actor* actor);
-int ActorPlayAnim(u32 id, u32 anim, u32 arg);
 }
 
 u32 ActorVisibleFlag(Actor* a) {
