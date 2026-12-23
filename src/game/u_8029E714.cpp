@@ -148,11 +148,13 @@ struct HostObj {
     char pad31C[0x4];
     int i320; // 0x320
     int i324; // 0x324
-    char pad328[0x64];
+    int i328; // 0x328
+    char pad32C[0x60];
     float f38C; // 0x38C
-    char pad390[0x4];
+    float f390; // 0x390
     float f394; // 0x394
-    char pad398[0x1F0];
+    float f398; // 0x398
+    char pad39C[0x1EC];
     int i588; // 0x588
     char pad58C[0x28];
     float f5B4; // 0x5B4
@@ -3511,7 +3513,20 @@ void GunTimerResetForward(void* p) {
     PlayerResetGunTimer(p);
 }
 
-// TODO (not drafted yet, 0x510 bytes at 0x802A6C48): not analysed
+// Per-frame update of the player state that leaves for walking as soon as any input arrives.
+extern "C" void fn_802A6C48(HostObj* o, float dt) {
+    o->i638 = 1;
+    o->flags7B4 &= 0xFFFFFFFE;
+    o->i7D0 = 1;
+    PlayerSetValue4(o->sub7A4, 3);
+    DashUpdate((Actor*)o);
+    if (!HostReactMain(o) && !HostReactAlt(o)) {
+        fn_802A73D4(o, dt);
+    }
+    if (0.0f != o->f394 || 0.0f != o->f38C || 0.0f != o->f390 || 0.0f != o->f398 || o->i328 != 0) {
+        PlayerSetActionMode(o, 3);
+    }
+}
 // twin of u_80235388 fn_80236A94
 extern "C" void fn_802A7158(HostObj* p) {
     int first;
