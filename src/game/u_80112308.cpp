@@ -11,6 +11,7 @@
 // unmatched against retail so far.  Only the small helpers at the start of the file are drafted.
 
 #include <dolphin/gx.h>
+#include <dolphin/os.h>
 #include "game/types.h"
 #include "game/msg.h"
 
@@ -47,7 +48,7 @@ extern GXColor lbl_804D2DEC;      // gGfxAmbient
 extern GXColor gGfxMatDefault;   // 0x804D2DF0
 extern int lbl_804D2DE8;      // gGfxAmbientOnly
 
-extern void GfxApplyChannels(void);   // 0x80114EC8
+extern "C" void fn_80114EC8(void);    // applies the colour channel setup
 extern void GfxFlushState(void);      // 0x8010F7C0
 
 // Caller-visible material description (0xE8 bytes or so); only the used fields are named.
@@ -732,7 +733,7 @@ void GfxSetChannelEnables(int chan0, int chan1, int* out) {
     }
     if (lbl_804D4C58 != lbl_804D4C5C) {
         lbl_804D4C58 = lbl_804D4C5C;
-        GfxApplyChannels();
+        fn_80114EC8();
         GfxFlushState();
     }
 }
@@ -750,7 +751,7 @@ void GfxSetLightingEnable(int on, int* out) {
     lbl_804D4C5C = bits;
     if (lbl_804D4C58 != bits) {
         lbl_804D4C58 = bits;
-        GfxApplyChannels();
+        fn_80114EC8();
         GfxFlushState();
     }
 }
@@ -968,7 +969,7 @@ int GfxSetMaterial(void* p) {
         lbl_804D2DEC.a = gGfxBlack.a;
     }
     lbl_804D4C58 = lbl_804D4C5C;
-    GfxApplyChannels();
+    fn_80114EC8();
     GfxFlushState();
     return GfxBlendNeeded();
 }
@@ -1222,6 +1223,60 @@ extern "C" void fn_80114C4C(GXLightObj* obj, TevLightParams* p, int useColor) {
     GXInitLightAttn(obj, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f);
 }
 
+extern GXColor lbl_804D2DF8;          // full ambient / material colour used by the channel setup
+
+// 0x80114EC8 applies every colour channel setting from the cached state.
+extern "C" void fn_80114EC8(void) {
+    if ((lbl_804D4C58 & 8) != 0) {
+        GXSetChanAmbColor(GX_COLOR0A0, lbl_804D2DF8);
+        GXSetChanMatColor(GX_COLOR0A0, gGfxBlack);
+        if ((lbl_804D4C58 & 1) != 0 && (lbl_804D4C58 & 2) != 0) {
+            GXSetChanCtrl(GX_COLOR0, GX_ENABLE, GX_SRC_REG, GX_SRC_REG, lbl_804D4C60, GX_DF_CLAMP, GX_AF_SPOT);
+        } else {
+            GXSetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+        }
+        GXSetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+        GXSetChanMatColor(GX_COLOR1, lbl_804D2DEC);
+        GXSetChanMatColor(GX_ALPHA1, lbl_8039ECCC.color);
+        GXSetChanCtrl(GX_COLOR1, GX_DISABLE, GX_SRC_VTX, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+        GXSetChanCtrl(GX_ALPHA1, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)lbl_8039ECCC.src1, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+    } else {
+        if ((lbl_804D4C58 & 1) != 0 && (lbl_804D4C58 & 2) != 0) {
+            if (lbl_804D2DE8 == 0) {
+                GXSetChanAmbColor(GX_COLOR0A0, lbl_8039ECC0.color);
+            } else {
+                GXColor c = {0, 0, 0, lbl_8039ECC0.color.a};
+                GXSetChanAmbColor(GX_COLOR0A0, c);
+            }
+            GXSetChanMatColor(GX_COLOR0A0, lbl_8039ECCC.color);
+            GXSetChanCtrl(GX_COLOR0, GX_ENABLE, (GXColorSrc)lbl_8039ECC0.src0, (GXColorSrc)lbl_8039ECCC.src0,
+                          lbl_804D4C60, GX_DF_CLAMP, GX_AF_SPOT);
+            if (lbl_804D4C68 != 0) {
+                GXSetChanCtrl(GX_ALPHA0, GX_ENABLE, (GXColorSrc)lbl_8039ECC0.src1, (GXColorSrc)lbl_8039ECCC.src1,
+                              lbl_804D4C68, GX_DF_CLAMP, GX_AF_SPOT);
+            } else {
+                GXSetChanCtrl(GX_ALPHA0, GX_DISABLE, (GXColorSrc)lbl_8039ECC0.src1, (GXColorSrc)lbl_8039ECCC.src1,
+                              GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+            }
+        } else {
+            GXSetChanMatColor(GX_COLOR0A0, lbl_8039ECCC.color);
+            GXSetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)lbl_8039ECCC.src0, GX_LIGHT_NULL, GX_DF_NONE,
+                          GX_AF_NONE);
+            GXSetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_VTX, (GXColorSrc)lbl_8039ECCC.src1, GX_LIGHT_NULL, GX_DF_NONE,
+                          GX_AF_NONE);
+        }
+        if ((lbl_804D4C58 & 1) != 0 && (lbl_804D4C58 & 4) != 0 && GfxColorNe(gGfxMatDefault, lbl_804D2DF8)) {
+            GXSetChanAmbColor(GX_COLOR1A1, lbl_804D2DF8);
+            GXSetChanMatColor(GX_COLOR1A1, gGfxMatDefault);
+            GXSetChanCtrl(GX_COLOR1, GX_ENABLE, GX_SRC_REG, GX_SRC_REG, gGfxUnk64, GX_DF_NONE, GX_AF_SPEC);
+            GXSetChanCtrl(GX_ALPHA1, GX_DISABLE, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+        } else {
+            GXSetChanMatColor(GX_COLOR1A1, lbl_804D2DF8);
+            GXSetChanCtrl(GX_COLOR1A1, GX_DISABLE, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+        }
+    }
+}
+
 extern int lbl_804D4C94;                 // gFbA
 extern int lbl_804D4C98;                 // gFbB
 extern int lbl_804D4C88;                 // gFbC
@@ -1292,35 +1347,35 @@ extern GXTexObj lbl_8046B5D0[32];  // gFbTexObjs
 extern u8* lbl_804D4C9C;           // gFbLastPtr
 extern int lbl_804D4CA0;          // gFbLastSize
 
-// Takes `size` bytes from the frame buffer pool, wrapping to the saved start once when the pool is full.
-static inline void* GfxFbAlloc(int size) {
-    if (lbl_804D4C94 + size > 0x14A000) {
-        lbl_804D4C94 = lbl_804D4C98;
-        lbl_804D4C88 = lbl_804D4C8C;
-        if (lbl_804D4C94 + size > 0x14A000) {
-            return 0;
-        }
-    }
-    lbl_804D4CA0 = size;
-    lbl_804D4C9C = lbl_804D4C90 + lbl_804D4C94;
-    lbl_804D4C94 += size;
-    return lbl_804D4C9C;
-}
-
-// Next pool texture object, with a w x h image of format fmt in the pool; null when the pool is not set up or full.
+// Next pool texture object, with a w x h image of format fmt in the pool (wrapping to the saved start once when
+// the pool is full); null when the pool is not set up or full.
 static inline GXTexObj* GfxFbNewTex(int w, int h, GXTexFmt fmt) {
     GXTexObj* obj;
-    void* image;
+    int size;
+    u8* image;
     if (lbl_804D4C90 == 0) {
         return 0;
     }
-    obj = &lbl_8046B5D0[lbl_804D4C88++];
+    obj = &lbl_8046B5D0[lbl_804D4C88];
+    lbl_804D4C88++;
     if (lbl_804D4C88 >= 32) {
         lbl_804D4C88 = lbl_804D4C8C;
     }
-    image = GfxFbAlloc(GXGetTexBufferSize(w, h, fmt, GX_FALSE, 0));
-    if (image == 0) {
-        return 0;
+    size = GXGetTexBufferSize(w, h, fmt, GX_FALSE, 0);
+    if (lbl_804D4C94 + size <= 0x14A000) {
+        lbl_804D4CA0 = size;
+        lbl_804D4C9C = image = lbl_804D4C90 + lbl_804D4C94;
+        lbl_804D4C94 += size;
+    } else {
+        lbl_804D4C94 = lbl_804D4C98;
+        lbl_804D4C88 = lbl_804D4C8C;
+        if (lbl_804D4C94 + size <= 0x14A000) {
+            lbl_804D4CA0 = size;
+            lbl_804D4C9C = image = lbl_804D4C90 + lbl_804D4C94;
+            lbl_804D4C94 += size;
+        } else {
+            return 0;
+        }
     }
     GXInitTexObj(obj, image, w, h, fmt, GX_CLAMP, GX_CLAMP, GX_FALSE);
     GXInitTexObjLOD(obj, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
@@ -1428,6 +1483,24 @@ extern "C" GXTexObj* fn_80115A34(GXBool clear, u8 sync, short* rect) {
         GXPixModeSync();
     }
     GXInvalidateTexAll();
+    return obj;
+}
+
+// 0x80115C18 copies a texture into the pool; returns the copy, or null when the pool cannot take it.
+extern "C" GXTexObj* fn_80115C18(GXTexObj* src) {
+    int w = GXGetTexObjWidth(src);
+    int h = GXGetTexObjHeight(src);
+    GXTexFmt fmt = GXGetTexObjFmt(src);
+    GXTexObj* obj = GfxFbNewTex(w, h, fmt);
+    if (obj == 0) {
+        return 0;
+    }
+    void* from = OSPhysicalToCached(GXGetTexObjData(src));
+    void* to = OSPhysicalToCached(GXGetTexObjData(obj));
+    u32 size = GXGetTexBufferSize(w, h, fmt, GX_FALSE, 1);
+    memcpy(to, from, size);
+    *obj = *src;
+    GXInitTexObjData(obj, to);
     return obj;
 }
 
