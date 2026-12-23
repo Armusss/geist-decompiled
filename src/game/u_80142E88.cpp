@@ -2962,6 +2962,8 @@ extern "C" void fn_8014AA94()
 // 0x8014AE88: the save screen: pick a slot, copy it, delete it or start from it.
 extern "C" void fn_8014AE88(float dt)
 {
+    int* sounds = lbl_8046DAA4;
+
     lbl_804D4E18 += dt;
 
     int back = PadPressed(0, 0, 4);
@@ -2980,12 +2982,12 @@ extern "C" void fn_8014AE88(float dt)
         case 0:
             if (lbl_804D4E00 < SAVE_SLOT_COUNT - 1) {
                 lbl_804D4E00++;
-                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
             }
             break;
         case 1:
             lbl_804D4E04 = 2;
-            FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+            FxStart(sounds[SOUND_TOGGLE], 0, 0);
             break;
         }
     } else if (left == 1) {
@@ -2993,18 +2995,18 @@ extern "C" void fn_8014AE88(float dt)
         case 0:
             if (lbl_804D4E00 > 0) {
                 lbl_804D4E00--;
-                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
             }
             break;
         case 2:
-            FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+            FxStart(sounds[SOUND_TOGGLE], 0, 0);
             lbl_804D4E04 = 1;
             break;
         case 1:
             break;
         }
     } else if (copy == 1) {
-        FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+        FxStart(sounds[SOUND_SELECT], 0, 0);
         if (!lbl_803A520C[lbl_803A520C[lbl_804D4E00].copyTo1].used) {
             if (SaveCommand(12, lbl_804D4E00 | (lbl_803A520C[lbl_804D4E00].copyTo1 << 16)) &&
                 SaveCommand(6, 0) == 1) {
@@ -3018,12 +3020,12 @@ extern "C" void fn_8014AE88(float dt)
             lbl_804D4E04 = 3;
         }
     } else if (remove == 1) {
-        FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+        FxStart(sounds[SOUND_SELECT], 0, 0);
         if (lbl_803A520C[lbl_804D4E00].used == 1) {
             lbl_804D4E04 = 1;
         }
     } else if (select == 1) {
-        FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+        FxStart(sounds[SOUND_SELECT], 0, 0);
         switch (lbl_804D4E04) {
         case 0:
             lbl_804D2EDC = 0;
@@ -3051,7 +3053,7 @@ extern "C" void fn_8014AE88(float dt)
             break;
         }
     } else if (back == 1) {
-        FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+        FxStart(sounds[SOUND_BACK], 0, 0);
         if (lbl_804D4E04 > 0) {
             lbl_804D4E04 = 0;
         } else {
@@ -3093,6 +3095,10 @@ extern "C" void fn_8014AE88(float dt)
 // 0x8014B46C: the solo player's settings page with three of the settings.
 extern "C" void fn_8014B46C(float dt)
 {
+    SettingList* second = &gSoloSetting2;
+    int* sounds = lbl_8046DAA4;
+    SettingList* third = &gSoloSetting3;
+    SettingList* fourth = &gSoloSetting4;
     int back = PadPressed(0, 0, 4);
     int start = PadPressed(0, 0, 2);
     int select = PadPressed(0, 0, 3);
@@ -3109,51 +3115,51 @@ extern "C" void fn_8014B46C(float dt)
     } else if (right == 1) {
             switch (lbl_804D4D84) {
             case 0:
-                SettingNext(&gSoloSetting2);
-                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                gSettingValue2[0] = gSoloSetting2.selected;
+                SettingNext(second);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+                gSettingValue2[0] = second->selected;
                 fn_80054094(0, gSettingValue2[0]);
                 break;
             case 1:
-                SettingNext(&gSoloSetting3);
-                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                gSettingValue3[0] = gSoloSetting3.selected;
+                SettingNext(third);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+                gSettingValue3[0] = third->selected;
                 fn_80054104(0, gSettingValue3[0]);
                 break;
             case 2:
-                SettingNext(&gSoloSetting4);
-                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                gSettingValue4[0] = gSoloSetting4.selected;
+                SettingNext(fourth);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+                gSettingValue4[0] = fourth->selected;
                 fn_80053FEC(0, gSettingValue4[0]);
                 break;
             }
     } else if (left == 1) {
             switch (lbl_804D4D84) {
             case 0:
-                SettingPrev(&gSoloSetting2);
-                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                gSettingValue2[0] = gSoloSetting2.selected;
+                SettingPrev(second);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+                gSettingValue2[0] = second->selected;
                 fn_80054094(0, gSettingValue2[0]);
                 break;
             case 1:
-                SettingPrev(&gSoloSetting3);
-                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                gSettingValue3[0] = gSoloSetting3.selected;
+                SettingPrev(third);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+                gSettingValue3[0] = third->selected;
                 fn_80054104(0, gSettingValue3[0]);
                 break;
             case 2:
-                SettingPrev(&gSoloSetting4);
-                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                gSettingValue4[0] = gSoloSetting4.selected;
+                SettingPrev(fourth);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+                gSettingValue4[0] = fourth->selected;
                 fn_80053FEC(0, gSettingValue4[0]);
                 break;
             }
     } else if (select == 1) {
-        FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+        FxStart(sounds[SOUND_SELECT], 0, 0);
         MenuGoto(8);
         lbl_804D4D80 = 0;
     } else if (back == 1) {
-        FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+        FxStart(sounds[SOUND_BACK], 0, 0);
         MenuGoto(8);
         lbl_804D4D80 = 0;
     }
