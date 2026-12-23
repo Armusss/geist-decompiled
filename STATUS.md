@@ -183,6 +183,20 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-22 opus-1 p36 (Phase 1 first drafts, 22 functions, six units stay NonMatching; report fuzzy %):
+  - Script: fn_80084EF4 99.99 (string pool offset only), fn_80085150 93.9 (same size, register allocation),
+    fn_800857A8 77.7 (4 bytes short; retail addresses a pooled .bss base that extern data cannot give).
+  - u_800B5028: fn_800B8ED0 / fn_800B912C 98.9 (FPR numbering), fn_800B9528 97.1 (cmplwi/cmpwi: fn_800BA7FC
+    returning int fixes it but drops fn_800B5028 and fn_800B5E10), fn_800B98F8 92.5 (register allocation; its
+    slot-init body repeats fn_800B969C).
+  - u_800F396C: fn_800F4ACC 89.3 (scheduling), fn_800F6264 90.4 (retail unrolls the zone reset two per pass),
+    fn_800F68AC 80.6 (register assignment). Definitions need extern "C" (callers and symbols.txt are unmangled).
+  - u_800EEFAC: fn_800EEFAC matches, fn_800EF19C 99.3, fn_800EFD80 91.5, fn_800EFF88 92.9, fn_800F016C 86.8.
+  - u_8012E648: fn_8012E648 matches (it compares a `==` result with hash 0x9B934DE4, so that branch is dead as
+    compiled), fn_8012EC3C 96.9, fn_8012FB54 98.3, fn_8012FFCC 97.6. Not tried beyond the first draft.
+  - u_800C6E8C: fn_800C725C 92.9 (retail keeps a separate loop pointer, so the slot clear may be an inline),
+    fn_800C748C 90.5 (a and &a->memFlags swap r30/r31), fn_800C7E80 89.8 (ours also keeps record+0x130 in a
+    register across memcpy).
 - 2026-12-09 sonnet-4 (p3): u_80150300 HostTypeMsgB matched (switch case labels were attached to the wrong bodies: retail 0x20EE36 is the 4/5 branch, 0x239807 joins the fn_800CB8BC group; bodies in order 0x1B83833F, 0x20EE36, group). HostTypeUpdateK 79 -> 22 (the String lives in an inner block with its dtor before the `if (text != 0)` use; fn_80120AC0 is StatSet(float, ...) so 0.0f not 0.0; fn_80116DC4 returns Actor*; `if ((s->f24 = s->f24 - a->dt) <= 0.0f)`). Left: retail's object at r1+20 is both the 0x41E message's 4th word (stored 0 at offset 0, read back) and the ctor/dtor object (8028C500 / 8028B9C0), i.e. its first word is a plain field, not String::mData (+4); plus the doubled dtor null check (known). HostTypeEnter0B (15) is only r30/r31 numbering (a vs id swapped; two declaration orders tried). Not touched: u_801CC6D0 (frame 176 vs 112, retail saves f30/f31: inlined VecNormalize, blocked on the asm helper), u_8020A650 TriggerModeSounds (retail loads Vec3 as f2=x,f1=y,f0=z then stores; `local = *vec`, brace init, pointer helper all worse than the current Vec3Init(x,y,z), which loads z first), BuildModel (frame 7808 vs 7728, retail keeps delta/axis Vec3 in stack temporaries at 204..224(r1); same VecNormalize dependency), u_8018D2D4 DrawSprite (retail computes all four x0/y0/x1/y1 before Draw2DBegin; ours defers three of them past the call, declaration/assignment forms tried), DrawAll (FPR numbering; `0.0f < f478` fixes the load order but flips the compare), DrawBeam (retail has one more live FPR, f15). u_801B8FC0 not retried (recorded failures above).
 - u_801B8FC0 (33/35): besides the two shapes in section 4, `.sdata2` pool order (retail 0.0, 1.0, 255.0, 0x4330 double, 150.0; ours puts 150.0 before 1.0). Data splits are in place.
 - u_8013A3D4 (28/28 NonMatching): `.sdata2` pool order needs a dead-stripped function (1.0f, 0.0f, int->float before DrawWorldQuad); body unknown, so invented code. Rejected 2026-11-21.

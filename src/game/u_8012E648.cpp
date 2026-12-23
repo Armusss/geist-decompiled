@@ -16,6 +16,7 @@ typedef unsigned long u32;
 extern "C" int SendMsg(int to, int msg, void* data);                 // 0x800265D4
 
 extern "C" int rand();
+extern "C" void* memset(void* dst, int value, unsigned long size);
 
 // Weapon-object behaviour support (descriptive guesses; fields used by this file).
 struct FoeBeh;
@@ -50,13 +51,24 @@ struct FoeTargetSlot {
     int handle;
     int pad4[2];
 };
+// Type data of an actor; only the word the target test reads is named.
+struct FoeKind {
+    u8 pad00[0x174];
+    u32 f174;        // 0x174
+};
 struct FoeObj {
     u8 pad00[0x24];
     IVec3 pos;       // 0x24: fixed-point position
     int (*handler)(int msg, void* data); // 0x30
-    u8 pad34[0x130 - 0x34];
+    u8 pad34[4];
+    int handle38;    // 0x38
+    u8 pad3C[0xC4 - 0x3C];
+    FoeKind* kindC4; // 0xC4
+    u8 padC8[0x130 - 0xC8];
     void* p130;      // 0x130
-    u8 pad134[0x1E4 - 0x134];
+    u8 pad134[4];
+    float dt138;     // 0x138
+    u8 pad13C[0x1E4 - 0x13C];
     FoeTargetSlot slots[4]; // 0x1E4
     u8 pad214[0x240 - 0x214];
     u8 follow[0x28]; // 0x240
@@ -64,12 +76,19 @@ struct FoeObj {
     u8 pad26C[4];
     u8 cond[0x18];   // 0x270
     int f288;        // 0x288
-    u8 pad28C[0x5B4 - 0x28C];
+    u8 pad28C[0x2AC - 0x28C];
+    float f2AC;      // 0x2AC: steering scale
+    u8 pad2B0[0x5B4 - 0x2B0];
     float f5B4;      // 0x5B4
-    u8 pad5B8[0x5EC - 0x5B8];
+    float f5B8;      // 0x5B8
+    u8 pad5BC[0x5EC - 0x5BC];
     FoeBeh* beh;     // 0x5EC
     u8 pad5F0[0x894 - 0x5F0];
     u8 pad894[4];    // 0x894
+    u8 pad898[0x8F0 - 0x898];
+    u32 f8F0;        // 0x8F0
+    u8 pad8F4[0x900 - 0x8F4];
+    float f900;      // 0x900: aim radius
 };
 extern "C" int fn_80162940(void* a, int b);
 extern "C" void fn_800B6CAC(void* o, void* cb);
@@ -116,10 +135,68 @@ inline void QueryNameOut(int* out, int target, u32 hash) {
     *out = *(int*)&q.result;
 }
 
-// TODO (not drafted yet, 0x378 bytes at 0x8012E648): game logic
-extern "C" void fn_8012E648();
+int HandleToPlayer(int handle);
+int PlayerTeam(int player);
 
 int FollowLineCheck(void* a, void* b);
+
+// 0x8012E648: whether the object may go after `handle`: a live target (state 1) that is not the object itself,
+// not a friend (except the listed cases in mode 3) and not already excluded by the 0x41E name queries.
+extern "C" int fn_8012E648(FoeObj* o, int handle) {
+    if (handle == OwnerId((Owner*)o)) {
+        return 0;
+    }
+    Msg400 q;
+    if (SendMsg(handle, 0x400, &q) != 0 && q.actor != 0 && q.state == 1) {
+        if (PlayerTeam(HandleToPlayer(OwnerId((Owner*)o))) == PlayerTeam(HandleToPlayer(handle))) {
+            if (PlayerTeam(HandleToPlayer(handle)) != -1 && fn_802A1D04() == 3) {
+                int host;
+                QueryNameOut(&host, handle, 0x00E321FA);
+                if (host != -1) {
+                    Msg400 q2;
+                    memset(&q2, 0, sizeof(q2));
+                    SendMsg(handle, 0x400, &q2);
+                    if (q2.actor != 0) {
+                        if ((int)((u32)handle >> 24) == 0x13) {
+                            return *(int*)((u8*)((FoeObj*)q2.actor)->p130 + 0x10) != -1;
+                        } else if ((int)((u32)handle >> 24) == 2) {
+                            return *(int*)((u8*)q2.actor + 0x2794) != 0;
+                        }
+                    }
+                } else {
+                    return 0;
+                }
+            }
+            return 0;
+        }
+        if (PlayerTeam(HandleToPlayer(handle)) == -1) {
+            int value;
+            QueryNameOut(&value, handle, 0xDC13F8AB);
+            if (value != 0) {
+                return 0;
+            }
+            int other;
+            QueryNameOut(&other, handle, 0x6C47D293);
+            if (other == -1) {
+                QueryNameOut(&other, handle, 0x01E4326A);
+            }
+            if (other == -1) {
+                return 0;
+            }
+            if (PlayerTeam(HandleToPlayer(OwnerId((Owner*)o))) == PlayerTeam(HandleToPlayer(other))) {
+                return 0;
+            }
+        }
+        // As compiled: a comparison result compared with a hash, so this never returns here.
+        if ((o->f8F0 == o->kindC4->f174) == 0x9B934DE4) {
+            return 1;
+        }
+        if (q.flags & 2) {
+            return 1;
+        }
+    }
+    return 0;
+}
 
 // Reply of message 0x400: the object and its handle.
 struct FoeQuery {
@@ -162,7 +239,7 @@ inline void FoeAddId(FoeData* d, int handle) {
     }
 }
 
-inline void FoeRemoveId(FoeData* d, int handle) {
+inline int FoeRemoveId(FoeData* d, int handle) {
     int found = 0;
     int i;
     for (i = 0; i < d->count; i++) {
@@ -175,7 +252,9 @@ inline void FoeRemoveId(FoeData* d, int handle) {
     if (found) {
         d->count--;
         d->ids[d->count] = -1;
+        return 1;
     }
+    return 0;
 }
 
 // Zone walk callback (placeholder name kept): keeps the list of objects of type 0xBE8E7AFD within 5500 units.
@@ -213,11 +292,164 @@ extern "C" int fn_8012E9C0(u32 kind, u32 node, float distSq, int arg) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x5D4 bytes at 0x8012EC3C): game logic
-extern "C" void fn_8012EC3C();
+float SegmentClosestSquaredDist(float* p1, float* p2, float* p3, float* p4, float* p5);
+extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
+extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
+class Actor;
+void ActorGetMatrix(Mtx34* out, Actor* actor);
+extern "C" void fn_800E1098(Vec3* out, Vec3* in, float length);
+
+// The swept segment ahead of the object and the closest target capsule found along it (the same layout as
+// HazardAimSweep in u_80120D98.cpp).
+struct FoeAimSweep {
+    Vec3 start;    // 0x00
+    Vec3 end;      // 0x0C
+    Vec3 bottom;   // 0x18, capsule of the closest target
+    Vec3 top;      // 0x24
+    float radius;  // 0x30
+    float t;       // 0x34, position of the closest point along the segment
+    float dist;    // 0x38, its squared distance
+};
+
+// Steering callback: sums a direction away from the listed objects ahead into `out` and returns the
+// accumulated weight. Twin of HazardTargetAimDir (u_80120D98.cpp).
+extern "C" float fn_8012EC3C(FoeObj* o, Vec3* out) {
+    FoeBeh* b = o->beh;
+
+    if (o == 0 || out == 0) {
+        return 0.0f;
+    }
+    FoeData* d = b->data;
+    if (d == 0) {
+        return 0.0f;
+    }
+    if (d->count <= 0) {
+        return 0.0f;
+    }
+
+    float weight = 0.0f;
+    out->x = 0.0f;
+    out->y = 0.0f;
+    out->z = 0.0f;
+
+    for (int i = 0; i < d->count; i++) {
+        FoeAimSweep sweep;
+        Mtx34 matrix;
+        Msg400 probe;
+        Vec3 push;
+        Vec3 bottom;
+        Vec3 top;
+        Vec3 near;
+        Vec3 side;
+        float t;
+
+        sweep.dist = 999999.0f;
+        sweep.t = 1.1f;
+        sweep.radius = o->f900;
+        sweep.start.x = (float)o->pos.x;
+        sweep.start.y = (float)o->pos.y;
+        sweep.start.z = (float)o->pos.z;
+        sweep.end.x = ((Vec3*)o->follow)->x;
+        sweep.end.y = ((Vec3*)o->follow)->y;
+        sweep.end.z = ((Vec3*)o->follow)->z;
+        sweep.end.x *= 5.0f;
+        sweep.end.y *= 5.0f;
+        sweep.end.z *= 5.0f;
+        sweep.end.x = sweep.start.x + sweep.end.x;
+        sweep.end.y = sweep.start.y + sweep.end.y;
+        sweep.end.z = sweep.start.z + sweep.end.z;
+
+        if (SendMsg(d->ids[i], 0x400, &probe) == 0) {
+            if (FoeRemoveId(b->data, d->ids[i])) {
+                i--;
+                d->f24 = 5000.0f;
+            }
+            continue;
+        }
+
+        FoeObj* target = (FoeObj*)probe.actor;
+        bottom.x = (float)target->pos.x;
+        bottom.y = (float)target->pos.y;
+        bottom.z = (float)target->pos.z;
+        top.x = 0.0f;
+        top.y = 0.0f;
+        top.z = 0.0f;
+        top.x += bottom.x;
+        top.y += bottom.y;
+        top.z += bottom.z;
+
+        float dist = SegmentClosestSquaredDist(&sweep.start.x, &sweep.end.x, &bottom.x, &top.x, &t);
+        float reach = 4500.0f + sweep.radius;
+        if (dist < reach * reach * 1.5f && t < sweep.t && t > 0.0f) {
+            sweep.t = t;
+            sweep.dist = dist;
+            sweep.bottom = bottom;
+            sweep.top = top;
+        }
+
+        near.x = sweep.end.x - sweep.start.x;
+        near.y = sweep.end.y - sweep.start.y;
+        near.z = sweep.end.z - sweep.start.z;
+        near.x *= sweep.t;
+        near.y *= sweep.t;
+        near.z *= sweep.t;
+        near.x += sweep.start.x;
+        near.y += sweep.start.y;
+        near.z += sweep.start.z;
+        side.x = sweep.top.x - sweep.bottom.x;
+        side.y = sweep.top.y - sweep.bottom.y;
+        side.z = sweep.top.z - sweep.bottom.z;
+        side.x *= sweep.t;
+        side.y *= sweep.t;
+        side.z *= sweep.t;
+        side.x += sweep.bottom.x;
+        side.y += sweep.bottom.y;
+        side.z += sweep.bottom.z;
+
+        ActorGetMatrix(&matrix, (Actor*)o);
+        fn_800A0030(&near, &matrix, &near);
+        fn_800A0030(&side, &matrix, &side);
+
+        float dy = side.y - near.y;
+        push.x = 0.0f;
+        push.y = 0.0f;
+        push.z = 0.0f;
+        if (dy > 5.0f) {
+            push.y = -512.0f;
+        } else if (dy < -5.0f) {
+            push.y = 512.0f;
+        }
+        float dx = side.x - near.x;
+        if (dx > 5.0f) {
+            push.x = -512.0f;
+        } else if (dx < -5.0f) {
+            push.x = 512.0f;
+        } else if (side.x < 0.0f) {
+            push.x = 512.0f;
+        } else {
+            push.x = -512.0f;
+        }
+        fn_800A0168(&matrix, &matrix);
+        fn_800A0030(&push, &matrix, &push);
+        out->x += push.x;
+        out->y += push.y;
+        out->z += push.z;
+        fn_800E1098(out, out, o->f2AC * o->dt138 / 1000.0f);
+
+        if (sweep.t <= 0.2f) {
+            weight += 1.0f;
+        } else {
+            weight += 0.2f + (0.8f - 0.8f * (sweep.t - 0.2f) / 0.8f);
+        }
+    }
+
+    if (d->count > 0) {
+        return weight;
+    }
+    return 0.0f;
+}
 
 void* FollowGetTargetObj(void* c);
-void fn_800E1098(Vec3* out, Vec3* in, float length);
 
 // Steering callback (placeholder name kept): points `dir` from the followed target to the object, scaled by
 // 200 * (1 - f5B4), and returns its weight.
@@ -253,11 +485,134 @@ extern "C" float fn_8012F210(FoeObj* o, Vec3* dir) {
 // TODO (not drafted yet, 0x804 bytes at 0x8012F350): game logic
 extern "C" void fn_8012F350();
 
-// TODO (not drafted yet, 0x478 bytes at 0x8012FB54): game logic
-extern "C" void fn_8012FB54();
+extern "C" void fn_800B261C(void* o, int slot, FoeObj** target);
+extern "C" int fn_800B1EF4(void* o, int slot);
+extern "C" void fn_800B1F20(void* o, int slot);
+extern "C" int fn_800B1ED4(void* o, int slot);
+extern "C" int fn_800A1F94(u32 handle);
+extern "C" void fn_80162610(void* o, void* state, int value);
 
-// TODO (not drafted yet, 0x39C bytes at 0x8012FFCC): game logic
-extern "C" void fn_8012FFCC();
+// Use the ability of the current slot on its target.
+// Evidence for the helper: the same 0x1F8-byte block is in fn_8012FB54 and fn_8012FFCC.
+static inline void FoeUseSlot(FoeObj* o, FoeBeh* b, FoeData* d, Msg400& q) {
+    int slot = fn_800B26B8(o);
+    FoeObj* target;
+
+    fn_800B261C(o, slot, &target);
+    if (slot < 4 && fn_800B1EF4(o, slot) == 0 && target != 0 && fn_8012E648(o, target->handle38) != 0) {
+        q.actor = (Actor*)target;
+        target->handler(0x400, &q);
+        if (q.state != 0 && b->fBC != -1 && (q.flags & 2)) {
+            int host;
+            QueryNameOut(&host, target->handle38, 0x6C47D293);
+            fn_800B1F20(o, slot);
+            if (!(fn_800B1ED4(o, slot) & 0x80) && (host == -1 || ((u32)host >> 24) != 1)) {
+                fn_800B1AB8(-1.0f, o, slot, 1);
+            }
+            if (fn_800B1ED4(o, slot) & 0x80) {
+                b->notify(0x7A16C04F, o);
+            } else {
+                int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+                if (PlayerTeam(HandleToPlayer(q.ownerId)) != team) {
+                    d->f10 = q.ownerId;
+                    if (slot == 1) {
+                        b->notify(0x64F367A2, o);
+                    } else if (slot == 2) {
+                        b->notify(0x5A19E256, o);
+                    }
+                } else {
+                    if (slot == 1) {
+                        b->notify(0xBEDCE15E, o);
+                    } else if (slot == 2) {
+                        b->notify(0xCD30830A, o);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 0x8012FB54: update of the chase state (3).
+extern "C" int fn_8012FB54(FoeObj* o, FoeBeh* b) {
+    if (o == 0 || b == 0) {
+        return 0;
+    }
+    FoeData* d = b->data;
+    Msg400 q;
+
+    while (d->count > 0) {
+        if (SendMsg(d->ids[0], 0x400, &q) == 1) {
+            FollowSetTargetObj(o->cond, q.actor);
+            break;
+        }
+        if (!FoeRemoveId(b->data, d->ids[0])) {
+            RangeResetPending(o->cond);
+            return 1;
+        }
+    }
+    if (fn_80162940(o->pad894, 0x1000) != 0) {
+        b->notify(0xE929ADB6, o);
+        return 1;
+    }
+    FoeUseSlot(o, b, d, q);
+    if (d->h4 == -1) {
+        return 1;
+    }
+    if (d->count <= 0) {
+        return 1;
+    }
+    if (fn_80162940(o->pad894, 2) != 0 && fn_80162940(o->pad894, 8) != 0 &&
+        o->f5B8 > (float)rand() / 32767.0f) {
+        fn_80162610(o, o->pad894, 2);
+    } else if (fn_80162940(o->pad894, 1) != 0 && fn_80162940(o->pad894, 4) != 0) {
+        fn_80162610(o, o->pad894, 1);
+    }
+    d->f24 -= o->dt138;
+    if (d->f24 < 0.0f) {
+        d->f24 = 5000.0f;
+        return 1;
+    }
+    return 0;
+}
+
+// 0x8012FFCC: update of the track state (2).
+extern "C" int fn_8012FFCC(FoeObj* o, FoeBeh* b) {
+    if (o == 0 || b == 0) {
+        return 0;
+    }
+    FoeData* d = b->data;
+    if (((u32)d->h4 >> 24) == 0x13 && fn_800A1F94(d->h4) == 0) {
+        d->h4 = -1;
+        RangeResetPending(o->cond);
+        return 1;
+    }
+    if (fn_80162940(o->pad894, 0x1000) != 0) {
+        b->notify(0xE929ADB6, o);
+        return 1;
+    }
+    if (FollowGetTargetObj(o->cond) == 0) {
+        return 1;
+    }
+    Msg400 q;
+    SendMsg(d->h4, 0x400, &q);
+    FollowSetTargetObj(o->cond, q.actor);
+    FoeUseSlot(o, b, d, q);
+    if (d->h4 == -1) {
+        return 1;
+    }
+    if (d->count <= 0) {
+        fn_800B6CAC(o, (void*)fn_8012EC3C);
+        return 1;
+    }
+    d->f24 -= o->dt138;
+    if (d->f24 < 0.0f) {
+        return 1;
+    }
+    if (fn_800BAF40(o) == -1) {
+        b->notify(0xACBEC0A8, o);
+    }
+    return 0;
+}
 
 // TODO (not drafted yet, 0x76C bytes at 0x80130368): game logic
 extern "C" void fn_80130368();

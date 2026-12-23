@@ -66,7 +66,7 @@ extern float lbl_804D6D94;
 
 extern "C" int   rand(void);
 extern "C" void fn_800A3AF4(float value);
-extern "C" void fn_800B9528(float value);
+extern "C" int fn_800B9528(float value);
 extern "C" void fn_800B4D94(float value);
 extern "C" void fn_800B4414(float value);
 extern "C" void fn_800B29FC(float value);
@@ -83,8 +83,13 @@ extern int  lbl_804D4834;
 extern int  lbl_804D4838;      // number of groups
 extern int  lbl_804D4840;      // selected group index
 
-extern "C" void fn_800B8ED0(void* a, void* b, void* c, void* d, void* e, void* f);
-extern "C" void fn_800B912C(void* a, void* b, void* c, void* d, void* e, void* f);
+extern float lbl_804D6E04;
+extern float lbl_804D6E28;
+typedef int (*GroupFilter)(u32 handle, void* context);
+extern "C" int fn_800B8ED0(u32 kind, u32 dataId, int from, int skipUsed, GroupFilter filter,
+                           void* context);
+extern "C" int fn_800B912C(u32 kind, u32 dataId, int from, int skipUsed, GroupFilter filter,
+                           void* context);
 
 // Per-group record, stride 0x78.
 struct GroupData {
@@ -100,9 +105,14 @@ struct GroupData {
 };
 
 struct GroupEntry {
-    u8         pad038[0x38];
-    u32        field38;  // 0x38
-    u8         pad03C[0x14];
+    u8         pad000[0x24];
+    s32        cellX;    // 0x24
+    s32        cellY;    // 0x28
+    s32        cellZ;    // 0x2c
+    u8         pad030[0x8];
+    u32        field38;  // 0x38: the actor handle
+    u8         pad03C[0x10];
+    u32        actorFlags;  // 0x4c
     s32        field50;  // 0x50
     s32        field54;  // 0x54
     s32        field58;  // 0x58
@@ -138,6 +148,8 @@ void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
 void ActorRefreshHostState(Actor* actor, int state);
 void ObjSendC00(void* object, int value);
 int  SelectionSetTest(u32 id);
+int  ActorIsActive(Actor* actor);
+void* VAlloc(int size);
 extern "C" u32 fn_800BF2D0(void* p);
 
 u32 AssetFind(u32 tag, u32 id);
@@ -1949,16 +1961,112 @@ extern "C" int fn_800B8D68(u32 kind, u32 dataId, int needUnused)
     return -1;
 }
 
-// Group-table query forwarding to the internal matcher with default tail args.
-extern "C" void fn_800B9104(void* a, void* b, void* c, void* d)
+// Farthest group (from actor `from`) that passes the optional kind, data id, unused and filter tests, or -1.
+extern "C" int fn_800B8ED0(u32 kind, u32 dataId, int from, int skipUsed, GroupFilter filter,
+                           void* context)
 {
-    fn_800B8ED0(a, b, c, d, 0, 0);
+    float bestDist = lbl_804D6E04;
+    int best = -1;
+    OwnerQuery q;
+
+    if (SendMsg(from, 0x400, &q) == 0 || q.actor == 0) {
+        return -1;
+    }
+
+    GroupEntry* origin = (GroupEntry*)q.actor;
+    float x = (float)origin->cellX;
+    float y = (float)origin->cellY;
+    float z = (float)origin->cellZ;
+
+    for (int i = 0; i < lbl_804D4838; i++) {
+        if (kind != 0 && kind != ((GroupEntry*)lbl_804D4830)[i].data->field0C) {
+            continue;
+        }
+        if (dataId != 0 && dataId != ((GroupEntry*)lbl_804D4830)[i].data->id) {
+            continue;
+        }
+        u32 flags = ((GroupEntry*)lbl_804D4830)[i].flags;
+        if ((flags & 4) == 0 || (flags & 3) != 0) {
+            continue;
+        }
+        if (skipUsed != 0 && (s32)((GroupEntry*)lbl_804D4830)[i].asset != -1) {
+            continue;
+        }
+        if (filter != 0 && filter(((GroupEntry*)lbl_804D4830)[i].field38, context) == 0) {
+            continue;
+        }
+
+        GroupEntry* entry = &((GroupEntry*)lbl_804D4830)[i];
+        float dx = (float)entry->cellX - x;
+        float dy = (float)entry->cellY - y;
+        float dz = (float)entry->cellZ - z;
+        float dist = dx * dx + dy * dy + dz * dz;
+        if (dist > bestDist) {
+            bestDist = dist;
+            best = entry->field38;
+        }
+    }
+    return best;
+}
+
+// Nearest group (from actor `from`) that passes the optional kind, data id, unused and filter tests, or -1.
+extern "C" int fn_800B912C(u32 kind, u32 dataId, int from, int skipUsed, GroupFilter filter,
+                           void* context)
+{
+    float bestDist = lbl_804D6E28;
+    int best = -1;
+    OwnerQuery q;
+
+    if (SendMsg(from, 0x400, &q) == 0 || q.actor == 0) {
+        return -1;
+    }
+
+    GroupEntry* origin = (GroupEntry*)q.actor;
+    float x = (float)origin->cellX;
+    float y = (float)origin->cellY;
+    float z = (float)origin->cellZ;
+
+    for (int i = 0; i < lbl_804D4838; i++) {
+        if (kind != 0 && kind != ((GroupEntry*)lbl_804D4830)[i].data->field0C) {
+            continue;
+        }
+        if (dataId != 0 && dataId != ((GroupEntry*)lbl_804D4830)[i].data->id) {
+            continue;
+        }
+        u32 flags = ((GroupEntry*)lbl_804D4830)[i].flags;
+        if ((flags & 4) == 0 || (flags & 3) != 0) {
+            continue;
+        }
+        if (skipUsed != 0 && (s32)((GroupEntry*)lbl_804D4830)[i].asset != -1) {
+            continue;
+        }
+        if (filter != 0 && filter(((GroupEntry*)lbl_804D4830)[i].field38, context) == 0) {
+            continue;
+        }
+
+        GroupEntry* entry = &((GroupEntry*)lbl_804D4830)[i];
+        float dx = (float)entry->cellX - x;
+        float dy = (float)entry->cellY - y;
+        float dz = (float)entry->cellZ - z;
+        float dist = dx * dx + dy * dy + dz * dz;
+        if (dist < bestDist) {
+            bestDist = dist;
+            best = entry->field38;
+        }
+    }
+    return best;
+}
+
+// Group-table query forwarding to the internal matcher with default tail args.
+extern "C" int fn_800B9104(u32 kind, u32 dataId, int from, int skipUsed)
+{
+    return fn_800B8ED0(kind, dataId, from, skipUsed, 0, 0);
 }
 
 // Group nearest-match query with default tail args.
-extern "C" void fn_800B9360(void* a, void* b, void* c, void* d)
+extern "C" int fn_800B9360(u32 kind, u32 dataId, int from, int skipUsed)
 {
-    fn_800B912C(a, b, c, d, 0, 0);
+    return fn_800B912C(kind, dataId, from, skipUsed, 0, 0);
 }
 
 // Count groups whose data carries `id`, optionally skipping unused ones.
@@ -2028,6 +2136,41 @@ extern "C" int fn_800B9520(void)
     return 1;
 }
 
+// Per-frame update: free the groups whose user left them, and flag the groups while a debug view is on.
+extern "C" int fn_800B9528(float value)
+{
+    for (int i = 0; i < lbl_804D4838; i++) {
+        GroupEntry* entry = &((GroupEntry*)lbl_804D4830)[i];
+
+        if ((entry->flags & 1) && (s32)entry->asset != -1) {
+            OwnerQuery q;
+            q.actor = 0;
+            SendMsg(entry->asset, 0x400, &q);
+            if (q.actor != 0) {
+                int dx = ((GroupEntry*)q.actor)->cellX - entry->cellX;
+                int dy = ((GroupEntry*)q.actor)->cellY - entry->cellY;
+                if (!ActorIsActive((Actor*)q.actor) ||
+                    dx * dx + dy * dy >= entry->data->field00 * entry->data->field00 ||
+                    q.unk0C == 0) {
+                    u32 handle = entry->field38;
+                    if ((handle >> 24) == 3 && (int)(handle & 0xffffff) < lbl_804D4838) {
+                        GroupEntry* slot = &((GroupEntry*)lbl_804D4830)[handle & 0xffffff];
+                        slot->flags &= ~1;
+                        if (slot->data->flag != 0)
+                            slot->asset = AssetFind(0xffffffff, slot->data->flag);
+                        else
+                            slot->asset = 0xffffffff;
+                    }
+                }
+            }
+        }
+
+        if (fn_800BA7FC(0x15) != 0 || fn_800BA7FC(0x16) != 0 || fn_800BA7FC(0x17) != 0) {
+            entry->actorFlags |= 4;
+        }
+    }
+    return 1;
+}
 
 // Rebuild every group slot from its group data: bone matrix, placement and the
 // actor used to display it.  Address-based name (0x800B969C).
@@ -2086,6 +2229,50 @@ extern "C" void fn_80026680(int kind, void* cb, int arg);
 extern "C" void fn_800B9AE0(void* unused, void* buf, int size);
 struct GroupEntry;
 extern "C" void fn_800B9B8C(int index, int msg, GroupEntry** out);
+
+// Allocate the group table and create an actor for every group of the loaded data.
+extern "C" void fn_800B98F8(void)
+{
+    if (lbl_804D4838 > 0) {
+        lbl_804D4830 = (u32*)VAlloc(lbl_804D4838 * 0x78);
+        memset(lbl_804D4830, 0, lbl_804D4838 * 0x78);
+
+        for (int i = 0; i < lbl_804D4838; i++) {
+            GroupData* data = &((GroupData*)lbl_804D4834)[i];
+            GroupEntry* slot = &((GroupEntry*)lbl_804D4830)[i];
+
+            slot->data = data;
+
+            Mtx34 matrix;
+            Mtx34 place;
+            BoneGetMatrix(&matrix, (u8*)data + 0x1c);
+            PlacementToMatrix(&place, &matrix);
+            place.cellX = (s32)data->x;
+            place.cellY = (s32)data->y;
+            place.cellZ = (s32)data->z;
+
+            slot->field50 = slot->field54 = slot->field58 = -data->field00;
+            slot->field5C = slot->field60 = slot->field64 = data->field00;
+
+            ActorFn8002378C((Actor*)slot, (i & 0xffffff) | 0x3000000, (int)&place,
+                            (int)GroupMessageHandler, (int)&slot->field50, (int)&slot->field50, 0);
+            ActorFn800231A8((Actor*)slot);
+
+            if (data->flag != 0)
+                slot->asset = AssetFind(0xffffffff, data->flag);
+            else
+                slot->asset = 0xffffffff;
+
+            slot->flags = 4;
+            slot->field74 = fn_800BF2D0(&data->x);
+
+            if (SelectionSetTest(data->field2C) == 0) {
+                ActorRefreshHostState((Actor*)slot, 0);
+                ObjSendC00(slot, 0);
+            }
+        }
+    }
+}
 
 //@@800B9A8C
 // Clears the group table and registers its load (kind 3) and message handlers.

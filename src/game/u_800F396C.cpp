@@ -1,11 +1,14 @@
 // u_800F396C.cpp: weather / sky effect controller (0x800F396C-0x800F6CFC; the stream player after it is u_800F73C8).
 // Keeps the current weather type per zone slot (clear, cloud, rain, ...), ramps the effect
 // parameters.  Names are descriptive guesses; unmatched
-// against retail so far.  Only the small helpers are drafted; the large update and draw
-// functions (fn_800F39E0, fn_800F4ACC, fn_800F4F0C, fn_800F6264, fn_800F68AC, ...) are not.
+// against retail so far.  Of the large update and draw functions,
+// fn_800F39E0 and fn_800F4F0C are not drafted.
+
+#include <dolphin/gx.h>
 
 typedef unsigned long u32;
 typedef unsigned char u8;
+typedef unsigned short u16;
 
 extern "C" {
 void fn_80088C10(int id, const char* name, int a, int b, int c, int d, int e, int f);
@@ -60,6 +63,47 @@ extern int lbl_80457C4C[128];   // weather Table
 extern int lbl_804D4B4C;        // weather Init
 extern char lbl_804D4B50;       // weather InitDone
 extern int lbl_804D2C74;        // weather Enabled
+extern int gWideScreen;
+extern int lbl_804D2C78;        // weather drawing switch passed to fn_800F9468
+extern float lbl_804D2CA8;      // second frame counter's rate
+extern int lbl_804D4AA0;        // weather frame counter (fn_800F4ACC scrolls with it)
+extern int lbl_804D4AA8;        // scaled frame counter
+extern int lbl_804D4B34;        // ripple table position
+extern int lbl_804D4B08;        // tint of the full-screen quad (green, blue)
+extern int lbl_804D4B0C;
+extern int lbl_804D4B10;        // flash effect: start values of the count/colour ramps
+extern int lbl_804D4B14;
+extern int lbl_804D4B18;
+extern int lbl_804D4B1C;
+extern int lbl_804D2D24;        // overlay colour
+extern int lbl_804D2D28;
+extern int lbl_804D2D2C;
+extern int lbl_804D2D30;        // tint red
+extern int lbl_804D2D34;        // ramp endpoints
+extern int lbl_804D2D38;
+extern int lbl_804D2D3C;
+extern float lbl_804D2D40;
+extern float lbl_804D2D44;
+extern int lbl_804D2D48;
+extern int lbl_804D2D4C;
+extern int lbl_804D2D50;
+extern float lbl_804D2D54;
+extern float lbl_804D2D58;
+extern float lbl_804D2D5C;      // flash effect: times
+extern float lbl_804D2D60;
+
+extern "C" {
+void fn_800947C4(int mode, float t);
+void fn_80097DD0(int a, float f);
+void fn_800983FC(u8 r, u8 g, u8 b);
+void fn_80096B30(u8 r, u8 g, u8 b);
+void fn_8009877C(int mode, int texArg, float a, float b);
+void fn_80098FB4(int a, int b);
+int fn_80010448(int id, int alpha);
+int fn_80010330(int id, int alpha);
+}
+void Draw2DBegin(void);
+void Draw2DEnd(void);
 
 
 // 0x800F396C: switch to the clear-sky fade.
@@ -138,7 +182,6 @@ void WeatherSetB0(int v) { lbl_804D4AB0 = v; }
 
 // Screen effects of the weather (u_80093BF0.cpp); the colour arguments are bytes (callers mask them).
 extern "C" {
-void fn_80097DD0(int a, float f);
 void fn_80097EF8(int a);
 void fn_80096DD0(u8 r, u8 g, u8 b, u8 a);
 void fn_800950C8(u8 r, u8 g, u8 b, u8 a, float scale);
@@ -246,6 +289,74 @@ void WeatherLatchInit(void) {
     }
 }
 
+#define WEATHER_LERP(a, b, t) ((t) * (float)((b) - (a)) + (float)(a))
+#define WEATHER_CLAMP(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
+
+struct WeatherOffset {
+    float x, y, z;
+};
+
+// 0x800F4ACC: draw the screen effects of the current camera zone's weather.
+extern "C" void fn_800F4ACC(void) {
+    int cam;
+    int i;
+
+    if (lbl_804D2C70 == 0) {
+        return;
+    }
+    cam = fn_800C5E6C();
+    switch (sZoneCur[cam][sZoneMode[cam]]) {
+    case 0x16:
+        if (lbl_804D2CB8 > 100.0f) {
+            fn_800947C4(0, 0.01f * lbl_804D2CB8);
+        }
+        break;
+    }
+    if (sZoneMode[cam] == 2) {
+        return;
+    }
+    if (lbl_804D4AF4 != 0.0f) {
+        WeatherOffset offset;
+        u8 r;
+        u8 g;
+        u8 b;
+        offset.x = 0.0f;
+        offset.y = 0.0f;
+        offset.z = 0.5f * lbl_804D4AF4;
+        fn_8009877C((int)&offset, 0, (float)lbl_804D4AA0 / 384.0f, 2.0f * lbl_804D4AF4);
+        fn_800983FC(lbl_804D2D30, lbl_804D4B08, lbl_804D4B0C);
+        b = lbl_804D2D2C;
+        r = lbl_804D2D24;
+        g = lbl_804D2D28;
+        fn_80096B30((float)r * lbl_804D4AF4 + 255.0f * (1.0f - lbl_804D4AF4),
+                    (float)g * lbl_804D4AF4 + 255.0f * (1.0f - lbl_804D4AF4),
+                    (float)b * lbl_804D4AF4 + 255.0f * (1.0f - lbl_804D4AF4));
+    }
+    if (lbl_804D4AFC != 0.0f) {
+        int x = (int)WEATHER_LERP(lbl_804D2D34, lbl_804D2D38, lbl_804D4AFC);
+        float strength = lbl_804D4AFC * (lbl_804D2D44 - lbl_804D2D40) + lbl_804D2D40;
+        int count = (int)WEATHER_LERP(lbl_804D4B10, lbl_804D2D3C, lbl_804D4AFC);
+        fn_80098FB4(x, 0);
+        for (i = 0; i < count; i++) {
+            fn_80097DD0(0, strength);
+        }
+    }
+    if (lbl_804D4B00 != 0.0f) {
+        float t = (lbl_804D4B00 * lbl_804D2D60 - (lbl_804D2D60 - lbl_804D2D5C)) / lbl_804D2D5C;
+        int x = (int)WEATHER_LERP(lbl_804D4B14, lbl_804D2D48, lbl_804D4B00);
+        float strength = lbl_804D4B00 * (lbl_804D2D54 - lbl_804D2D58) + lbl_804D2D58;
+        int count = (int)WEATHER_LERP(lbl_804D4B18, lbl_804D2D4C, lbl_804D4B00);
+        int shade;
+        t = WEATHER_CLAMP(t, 0.0f, 1.0f);
+        shade = (int)WEATHER_LERP(lbl_804D4B1C, lbl_804D2D50, t);
+        fn_80098FB4(x, 0);
+        for (i = 0; i < count; i++) {
+            fn_80097DD0(0, strength);
+        }
+        fn_800983FC(shade, shade, shade);
+    }
+}
+
 // 0x800F4EE0
 void fn_800F4EE0(void) {
     if (lbl_804D2C70 != 0) {
@@ -291,6 +402,77 @@ void WeatherSetZoneMode(int zone, int mode) {
     }
 }
 
+// 0x800F6264: advance the weather timers and ramps by dt frames.
+extern "C" void fn_800F6264(float dt) {
+    int frames = (int)dt;
+    int i;
+    int j;
+
+    lbl_804D4AA0 += frames;
+    lbl_804D4AA4 += frames;
+    lbl_804D4AA8 += (int)(dt * lbl_804D2CA8);
+    if (lbl_804D4AAC != sZoneCur[0][0]) {
+        WeatherSetByTypeId(0, 0, lbl_8039CDC8[lbl_804D4AAC]);
+    }
+    if (lbl_804D4ADC > 0.0f) {
+        lbl_804D4ADC -= (float)frames;
+        if (lbl_804D4ADC <= 0.0f) {
+            for (i = 0; i < 4; i++) {
+                for (j = 0; j < 3; j++) {
+                    if (sZoneCur[i][j] == 0x11) {
+                        sZoneCur[i][j] = sZonePrev[i][j];
+                    }
+                }
+            }
+            lbl_804D4ADC = 0.0f;
+        }
+    }
+    if (lbl_804D2C78 == 0) {
+        fn_800F9468(0);
+    }
+    if (sZoneCur[0][sZoneMode[0]] == 0x1E) {
+        float rain;
+        lbl_804D4B34 = (lbl_804D4B34 + 1) % 128;
+        rain = lbl_804D4B2C;
+        if (rain < 0.0f) {
+            lbl_80457C4C[lbl_804D4B34] = 0;
+        } else {
+            float wave = fn_80017084(0.025f * (float)lbl_804D4AA0);
+            int height = (int)(96.0f * rain);
+            lbl_804D4B2C *= 0.25f;
+            lbl_80457C4C[lbl_804D4B34] = (int)(12.0f * wave + (float)height);
+        }
+    }
+    if (lbl_804D4AF4 < lbl_804D4AF0) {
+        lbl_804D4AF4 += 0.01f * dt;
+        if (lbl_804D4AF4 > lbl_804D4AF0) {
+            lbl_804D4AF4 = lbl_804D4AF0;
+        }
+    } else if (lbl_804D4AF4 > lbl_804D4AF0) {
+        lbl_804D4AF4 -= 0.01f * dt;
+        if (lbl_804D4AF4 < lbl_804D4AF0) {
+            lbl_804D4AF4 = lbl_804D4AF0;
+        }
+    }
+    if (lbl_804D4AFC < lbl_804D4AF8) {
+        lbl_804D4AFC += 0.001f * dt;
+        if (lbl_804D4AFC > lbl_804D4AF8) {
+            lbl_804D4AFC = lbl_804D4AF8;
+        }
+    } else if (lbl_804D4AFC > lbl_804D4AF8) {
+        lbl_804D4AFC -= 0.001f * dt;
+        if (lbl_804D4AFC < lbl_804D4AF8) {
+            lbl_804D4AFC = lbl_804D4AF8;
+        }
+    }
+    if (lbl_804D4B00 > 0.0f) {
+        lbl_804D4B00 -= dt / lbl_804D2D60;
+        if (lbl_804D4B00 < 0.0f) {
+            lbl_804D4B00 = 0.0f;
+        }
+    }
+}
+
 // 0x800F671C: build the 128-entry ripple table.
 // Inline (rule b): retail starts the i * 16 induction as a copy of the counter's zero (`li r30,0; mr r29,r30`),
 // the inline-local zero copy, and colours the counter above the strength-reduced temps (an inline local).
@@ -323,4 +505,57 @@ void WeatherReset(void) {
     lbl_804D4AF0 = 0.0f;
     lbl_804D4AAC = 0;
     lbl_804D2CB8 = 100.0f;
+}
+
+// One point of the ripple trace: position, white, and the fade along the trace in the texture coordinate.
+#define RIPPLE_VERTEX(x, y, fade)                  \
+    do {                                           \
+        GXPosition3f32(x, y, 0.0f);                \
+        GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);        \
+        GXTexCoord2f32(0.0f, fade);                \
+        GXTexCoord2f32(0.0f, 0.0f);                \
+    } while (0)
+
+// 0x800F68AC: draw the ripple table as a line trace across the screen, with a dot at its head.
+extern "C" void fn_800F68AC(void) {
+    int i;
+    float head;
+    float pos;
+
+    Draw2DBegin();
+    GXEnableTexOffsets(GX_TEXCOORD0, 1, 1);
+    if (fn_80010448(lbl_804D4B38, 0) == 2) {
+        fn_80010330(lbl_804D4B38, 0);
+    }
+    GXSetLineWidth(0x20, GX_TO_ONE);
+    head = (float)lbl_804D4B34 * (1.0f / 128.0f);
+    GXBegin(GX_LINESTRIP, GX_VTXFMT2, lbl_804D4B34 + 1);
+    for (i = 0; i <= lbl_804D4B34; i++) {
+        float x;
+        float y;
+        float s;
+        pos = 1.0f - (float)i * (1.0f / 128.0f);
+        x = gWideScreen ? 440.0f * pos + 110.0f : 570.0f * pos + 50.0f;
+        y = (float)(lbl_80457C4C[i] + 210);
+        s = fn_800A1394(90.0f * (1.0f - (head - (1.0f - pos))));
+        RIPPLE_VERTEX(x, y, 0.6f * (s * (s * (s * s))));
+    }
+    GXBegin(GX_LINESTRIP, GX_VTXFMT2, 0x80 - (lbl_804D4B34 + 1));
+    for (i = lbl_804D4B34 + 1; i < 0x80; i++) {
+        float x;
+        float y;
+        float s;
+        pos = 1.0f - (float)i * (1.0f / 128.0f);
+        x = gWideScreen ? 440.0f * pos + 110.0f : 570.0f * pos + 50.0f;
+        y = (float)(lbl_80457C4C[i] + 210);
+        s = fn_800A1394(90.0f * (1.0f - pos - head));
+        RIPPLE_VERTEX(x, y, 0.6f * (s * (s * (s * s))));
+    }
+    GXSetPointSize(0x40, GX_TO_ONE);
+    GXBegin(GX_POINTS, GX_VTXFMT2, 1);
+    pos = 1.0f - (float)lbl_804D4B34 * (1.0f / 128.0f);
+    RIPPLE_VERTEX(gWideScreen ? 440.0f * pos + 110.0f : 570.0f * pos + 50.0f,
+                  (float)(lbl_80457C4C[lbl_804D4B34] + 210), 0.0f);
+    GXEnableTexOffsets(GX_TEXCOORD0, 0, 0);
+    Draw2DEnd();
 }

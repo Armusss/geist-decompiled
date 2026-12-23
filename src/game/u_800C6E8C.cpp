@@ -44,11 +44,15 @@ struct ActorType {
     void (*destroy)(Actor* actor);             // 0x18
     void* unk1C[5];                            // 0x1C
 };
+// The 0x38-byte spawn record; a spawned actor keeps a copy at +0x130.
 struct ActorDef {
-    char pad0[0x28];
+    char pad0[0x20];
+    u32 objId;          // 0x20: level object the actor is made from
+    char pad24[4];
     int unk28;          // 0x28
     u32 asset;          // 0x2c
     u32 asset2;         // 0x30
+    char pad34[4];
 };
 // Two views share the name (include/game/actor.h): the world-object actor (def/info/type at +0x80..+0x88)
 // and the character (float position at +0x84, conditions at +0x270).
@@ -79,16 +83,25 @@ struct Actor {
     int model;          // 0x90
     char pad94[0x9C - 0x94];
     void* bones;        // 0x9c
-    char padA0[0xAC - 0xA0];
+    char padA0[0xA4 - 0xA0];
+    int unkA4;          // 0xa4
+    char padA8[0xAC - 0xA8];
     u32 flags;          // 0xac
-    char sound[0x110 - 0xB0];  // 0xb0
+    char sound[0xC4 - 0xB0];  // 0xb0
+    struct AimData* aim;  // 0xc4 (character): aim numbers of the type
+    char padC8[0x110 - 0xC8];
     int anim;           // 0x110
     char pad114[0x11C - 0x114];
     void* effect;       // 0x11c
     char pad120[0x124 - 0x120];
     int effectCount;    // 0x124
     ActorEffect* effects;  // 0x128
-    char pad12C[0x218 - 0x12C];
+    char pad12C[0x144 - 0x12C];
+    struct {
+        u32 flags;      // bit 0x10: the slot is in use
+        char pad4[0x24];
+    } slots[4];         // 0x144
+    char pad1E4[0x218 - 0x1E4];
     int unk218;         // 0x218
     int unk21C;         // 0x21c
     int targetMode;     // 0x220
@@ -100,7 +113,10 @@ struct Actor {
     };
     int unk238;         // 0x238
     int unk23C;         // 0x23c
-    char pad240[0x270 - 0x240];
+    char pad240[0x24C - 0x240];
+    float rot[3];       // 0x24c
+    float f258;         // 0x258
+    char pad25C[0x270 - 0x25C];
     int memFlags;       // 0x270 (MemFlagIsSet bits)
     char pad274[0x5F8 - 0x274];
     u32* unk5F8;        // 0x5f8
@@ -147,7 +163,8 @@ struct Vec3;
 // Level object table (set by fn_800C9480 when a file of type 0xb is loaded).
 struct LevelObj {
     u32 id;             // 0x0
-    char pad4[0xEC - 0x4];
+    u32 type;           // 0x4: name hash of the actor type
+    char pad8[0xEC - 0x8];
 };
 struct LevelFile {
     int type;           // 0x0
@@ -199,6 +216,24 @@ void MineSlotsClear();
 void ActorGetMatrix(Mtx34* m, Actor* a);
 extern int lbl_804D48F0;
 struct Owner;
+extern unsigned char __upper_map[256];
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+inline u32 StrHash(const char* s) {
+    int i;
+    u32 h;
+
+    if (s == 0) {
+        return 0;
+    }
+    h = 0;
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
 extern u32 lbl_8039B770[4];
 int ConditionUpdateBit(void* cond, int bit, int set);
 void ConditionSetBit(void* cond, int bit, int value);
@@ -212,6 +247,25 @@ int ActorFn80022FD8(Actor* a);
 void ActorUnlinkOwnerObjects(Actor* a);
 int ActorInitBase(Actor* a);
 int AssetFind(u32 table, u32 key);
+struct Vec3 {
+    float x, y, z;
+};
+extern "C" {
+void fn_800B6EDC(u32 handle, int enable);
+void fn_800BBCA8(void* o);
+void fn_800BB8B8(Actor* a, Vec3* out);
+void fn_8016D440(Vec3* out, Vec3* in);
+int fn_800BAF40(void* o);
+void* memcpy(void* dst, const void* src, unsigned long n);
+}
+void BitClear(u32* bits, int index);
+void FollowGetTargetPos(void* conditions, Vec3* out);
+float ActorAngleToPos(void* actor, Vec3* pos);
+void Vec3Set(Vec3* v, float x, float y, float z);
+void EulerNormalize(Vec3* in, Vec3* out);
+int OwnerGroupBindTarget(u32 handle, void* object);
+int FollowOffsetUpdate(void* object);
+void* PoolAlloc(void* pool, int stride, void* used, int count);
 extern "C" {
 void fn_80090D6C(int anim);
 void fn_800390F4(int model);
@@ -267,6 +321,19 @@ struct AnimMsg {
     int anim;           // 0xc
     u32 animHash;       // 0x10
 };
+
+// Index of an aim-kind hash, 2 when it is not one of the four.
+// Evidence for the helper: the unrolled search with a shared default is inlined in fn_800C725C.
+static inline int AimKindFind(u32 hash)
+{
+    int i;
+    for (i = 0; i < 4; i++) {
+        if (hash == lbl_8039B770[i]) {
+            return i;
+        }
+    }
+    return 2;
+}
 
 //@@800C6F84
 // Aim mode 3: aims at a point from the message.
@@ -353,10 +420,167 @@ extern "C" int fn_800C7178(Actor* a, AnimMsg* m)
     return 1;
 }
 //@@end
-// TODO (not drafted yet, 0x230 bytes at 0x800C725C)
-// fn_800C725C
-// TODO (not drafted yet, 0x464 bytes at 0x800C748C)
-// fn_800C748C
+// Starts aiming at the message target's object, else stops aiming and plays the animation.
+extern "C" int fn_800C725C(Actor* a, AnimMsg* m)
+{
+    void* obj;
+    int i;
+    if (a == 0) {
+        return 0;
+    }
+    obj = 0;
+    SendMsg(m->target, 0x416, &obj);
+    if (obj != 0) {
+        a->unk21C = AimKindFind(m->unk8);
+        a->unk224 = m->anim;
+        a->unk228 = m->animHash;
+        a->targetMode = 2;
+        a->target = (TargetPoint*)obj;
+        ConditionSetBit(&a->memFlags, 0xD, 0);
+        if (MemFlagIsSet(&a->memFlags, 0x21) == 0 && MemFlagIsSet(&a->memFlags, 0x15) == 0) {
+            ConditionUpdateBit(&a->memFlags, 4, 0);
+        }
+        if (a->unk238 != -1 && (int)((u32)a->unk238 >> 24) == 3) {
+            fn_800B6EDC(a->unk238, 0);
+            a->unk238 = -1;
+        }
+        if ((int)((u32)m->target >> 24) == 3) {
+            a->unk238 = m->target;
+            fn_800B6EDC(a->unk238, 1);
+        }
+        if (MemFlagIsSet(&a->memFlags, 0x21) == 0 || MemFlagIsSet(&a->memFlags, 5) != 0) {
+            for (i = 0; i < 4; i++) {
+                if (a->slots[i].flags & 0x10) {
+                    BitClear(&a->slots[i].flags, 4);
+                    BitClear(&a->slots[i].flags, 0);
+                    BitClear(&a->slots[i].flags, 2);
+                    BitClear(&a->slots[i].flags, 1);
+                }
+            }
+        }
+    } else {
+        a->unk21C = 0;
+        a->targetMode = 0;
+        fn_800BBCA8(a);
+        ActorPlayAnim(m->anim, m->animHash, OwnerId((Owner*)a));
+    }
+    return 1;
+}
+
+// The aim/follow block at Actor+0x270.
+struct FollowState {
+    Vec3 dir;           // 0x00
+    Vec3 angles;        // 0x0c
+    int kind;           // 0x18
+    float f1C;          // 0x1c
+    int f20;            // 0x20
+    char pad24[0x38 - 0x24];
+    float f38;          // 0x38
+    float f3C;          // 0x3c
+    float f40;          // 0x40: angle to the followed target
+};
+// Per-type aim numbers (Actor+0xc4).
+struct AimData {
+    u32 id;             // 0x00
+    char pad4[0xE4 - 4];
+    float fE4[3];       // 0xe4
+    float fF0;          // 0xf0
+    float fF4[4];       // 0xf4
+};
+
+#define AIM_CLAMP(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
+
+// Per-frame aim update: turns the actor's aim toward its target and ends it when it arrives.
+extern "C" int fn_800C748C(Actor* a)
+{
+    FollowState* f;
+    if (a == 0) {
+        return 0;
+    }
+    f = (FollowState*)&a->memFlags;
+    if (f->f20 != 0 && MemFlagIsSet(f, 0x16) != 0 && a->aim->id != 0x8FA05C1A) {
+        Vec3 pos;
+        FollowGetTargetPos(f, &pos);
+        f->f40 = ActorAngleToPos(a, &pos);
+        f->f40 = AIM_CLAMP(f->f40, -60.0f, 60.0f);
+    } else {
+        f->f40 = 0.0f;
+    }
+    if (a->targetMode == 2 || a->targetMode == 1) {
+        Vec3 target;
+        float x;
+        float y;
+        float z;
+        int kind = a->unk21C;
+
+        x = a->pos[0];
+        y = a->pos[1];
+        z = a->pos[2];
+        if (kind != 0) {
+            f->kind = kind;
+            fn_800BB8B8(a, &target);
+            f->dir.x = target.x - x;
+            f->dir.y = target.y - y;
+            f->dir.z = target.z - z;
+            f->f3C = a->aim->fF4[f->kind];
+            f->f38 = a->aim->fF0;
+            f->f1C = a->aim->fE4[f->kind];
+        } else {
+            f->kind = a->unk218;
+            f->dir.x = 0.0f;
+            f->dir.y = 0.0f;
+            f->dir.z = 0.0f;
+            f->f3C = a->aim->fF4[0];
+            f->f38 = a->aim->fE4[0];
+            f->f1C = a->aim->fE4[0];
+            ConditionUpdateBit(f, 4, 1);
+        }
+        if (MemFlagIsSet(f, 4) != 0) {
+            FollowGetTargetPos(f, &target);
+        }
+        target.x -= x;
+        target.y -= y;
+        target.z -= z;
+        if ((__fabsf(target.x) > 1.1920929e-7f) + (__fabsf(target.y) > 1.1920929e-7f) +
+                (__fabsf(target.z) > 1.1920929e-7f) !=
+            0) {
+            Vec3 rot;
+            fn_8016D440(&rot, &target);
+            Vec3Set(&f->angles, rot.z - a->rot[2], rot.x - a->rot[0], 0.0f);
+            EulerNormalize(&f->angles, &f->angles);
+        } else {
+            Vec3Set(&f->angles, 0.0f, 0.0f, 0.0f);
+        }
+        if ((a->unk21C == 0 && __fabsf(f->angles.z) < 1.0f) || (a->unk21C != 0 && fn_800BAF40(a) == -1)) {
+            if (a->targetMode == 2 && a->target != 0 && (((Actor*)a->target)->handle >> 24) == 3) {
+                a->targetMode = 0;
+                OwnerGroupBindTarget(((Actor*)a->target)->handle, a);
+                ActorPlayAnim(a->unk224, a->unk228, OwnerId((Owner*)a));
+            } else {
+                a->targetMode = 0;
+                ActorPlayAnim(a->unk224, a->unk228, OwnerId((Owner*)a));
+            }
+        }
+    } else if (a->targetMode == 3) {
+        Vec3 d;
+        d.z = a->point[2] - a->rot[2];
+        d.x = a->point[0] - a->rot[0];
+        if (__fabsf(d.z) < 1.0f && __fabsf(d.x) < 1.0f) {
+            a->targetMode = 0;
+            ActorPlayAnim(a->unk224, a->unk228, OwnerId((Owner*)a));
+        } else if (MemFlagIsSet(f, 0x16) == 0 || __fabsf(f->f40 - a->f258) < 10.0f) {
+            f->kind = a->unk218;
+            Vec3Set(&f->angles, d.z, d.x, 0.0f);
+            EulerNormalize(&f->angles, &f->angles);
+            f->f3C = a->aim->fF4[0];
+            f->f38 = a->aim->fE4[0];
+            f->f1C = a->aim->fE4[0];
+        }
+    } else {
+        return FollowOffsetUpdate(a);
+    }
+    return 1;
+}
 //@@800C78F0
 extern "C" void fn_800C78F0(void) {
     MineSlotsFree();
@@ -562,8 +786,104 @@ void ActorRender(Actor* a)
     }
 }
 //@@end
-// TODO (not drafted yet, 0x318 bytes at 0x800C7E80)
-// fn_800C7E80
+// Looks up a registered actor type by the hash of its name, hashing each name the first time.
+static inline ActorType* ActorTypeFind(u32 hash)
+{
+    int i;
+    if (hash == 0) {
+        return 0;
+    }
+    for (i = 0; i < 64; i++) {
+        if (lbl_80451000[i] == 0) {
+            return 0;
+        }
+        if (lbl_80451000[i]->unk0 == 0) {
+            lbl_80451000[i]->unk0 = StrHash(lbl_80451000[i]->name);
+        }
+        if (hash == lbl_80451000[i]->unk0) {
+            return lbl_80451000[i];
+        }
+    }
+    return 0;
+}
+
+// Copy of fn_800C9414 (defined later in the file), which retail expands in fn_800C7E80.
+static inline LevelObj* LevelObjFind(u32 id)
+{
+    int i;
+    if (lbl_804D48D0 == 0) {
+        return 0;
+    }
+    if (id == 0) {
+        return 0;
+    }
+    for (i = 0; i < lbl_804D48D0->objCount; i++) {
+        if (id == lbl_804D48D0->objs[i].id) {
+            return &lbl_804D48D0->objs[i];
+        }
+    }
+    return 0;
+}
+
+// Fills a freshly allocated actor record and runs its type's init.
+// Evidence for the helper: retail tests the record for null again right after the caller did.
+static inline int ActorSetup(Actor* a, LevelObj* obj, ActorType* type, int handle)
+{
+    int ok;
+    if (a == 0) {
+        return 0;
+    }
+    a->def = (ActorDef*)((u8*)a + 0x130);
+    a->w.info = obj;
+    a->w.type = type;
+    a->w.id = handle;
+    a->model = -1;
+    a->unkA4 = 0;
+    if (type != 0 && type->init != 0) {
+        ok = type->init(a);
+    } else {
+        ok = ActorInitBase(a);
+    }
+    if (ok == 0) {
+        if ((handle & 0xFFFFFF) < lbl_804D48E4) {
+            ActorRender(a);
+            return 0;
+        }
+        a->flags |= 0x27000000;
+    }
+    if (a->def != 0) {
+        int asset = AssetFind(-1, a->def->asset);
+        int effect = AssetFind(0xF1754BF2, a->def->asset2);
+        fn_80212814(a->handle, asset, effect, 1, 1, 0);
+    }
+    return 1;
+}
+
+//@@800C7E80
+// Spawns an actor in the next free 0x168-byte record from a spawn record.
+extern "C" Actor* fn_800C7E80(ActorDef* def)
+{
+    ActorType* type = 0;
+    LevelObj* obj = LevelObjFind(def->objId);
+    Actor* a;
+    int handle;
+
+    if (obj != 0) {
+        type = ActorTypeFind(obj->type);
+    }
+    a = (Actor*)PoolAlloc(lbl_804D48DC, 0x168, lbl_804D48E0, 0x20);
+    if (a != 0) {
+        handle = (((((u8*)a - lbl_804D48DC) / 0x168) + lbl_804D48E4) & 0xFFFFFF) | 0x1000000;
+        memcpy((u8*)a + 0x130, def, sizeof(ActorDef));
+        if (ActorSetup(a, obj, type, handle) != 0) {
+            a->flags |= 0x10000000;
+        }
+    } else {
+        return 0;
+    }
+    return a;
+}
+//@@end
 //@@800C8198
 // True while fewer than 32 bits of the set are on.
 extern "C" int fn_800C8198(void)

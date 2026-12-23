@@ -3,25 +3,54 @@
 // Names are descriptive guesses; partly drafted, NonMatching.
 
 typedef unsigned long u32;
+typedef unsigned char u8;
+
+#include "game/string.h"
 
 struct SlipSlot {
     int id;                // 0x00 actor handle (type in the top byte)
-    char pad4[0x10];
+    char pad4[0xC];
+    float timer10;         // 0x10
     int font14;            // 0x14
     int font18;            // 0x18
     int anim1C;            // 0x1C
     void* state;           // 0x20 state function, null when idle
 };
+struct SlipDef {
+    char pad0[0x24];
+    u32 asset24;           // 0x24
+};
 struct SlipOwner {
     char pad0[0x38];
     int handle;            // 0x38
-    char pad3C[0xA4 - 0x3C];
+    char pad3C[0x4C - 0x3C];
+    u32 flags4C;           // 0x4C
+    char pad50[0x80 - 0x50];
+    SlipDef* def;          // 0x80
+    char pad84[0x8C - 0x84];
+    int unk8C;             // 0x8C
+    int model;             // 0x90
+    char pad94[0x9C - 0x94];
+    int unk9C;             // 0x9C
+    char padA0[0xA4 - 0xA0];
     SlipSlot* slots;       // 0xA4
+    char padA8[0xAC - 0xA8];
+    u32 flagsAC;           // 0xAC
+};
+// The 0x98 bytes allocated at SlipOwner::slots.
+struct SlipData {
+    SlipSlot slot[4];
+    u32 flags90;           // 0x90: bit 0 set while the joint effect is off
+    int effect94;          // 0x94
 };
 struct SlipActor {
     char pad0[0x50];
     u32 flags50;           // 0x50
-    char pad54[0x7B4 - 0x54];
+    char pad54[0x1F0 - 0x54];
+    float unk1F0;          // 0x1F0
+    char pad1F4[0x248 - 0x1F4];
+    int unk248;            // 0x248
+    char pad24C[0x7B4 - 0x24C];
     u32 flags7B4;          // 0x7B4
 };
 // Message 0xC14 payload {pad, arg, id, hash}.
@@ -30,6 +59,43 @@ struct SlipMsgC14 {
     int arg4;
     int id;
     u32 hash;
+};
+// Reply of message 0x41E: the handler writes a name or a number.
+struct QueryResult {
+    String name;
+};
+struct QueryMsg {
+    int unk0;
+    u32 hash;
+    int unk8;
+    QueryResult result;
+};
+struct SlipMsgC00 {
+    int pad0;
+    int on;
+    int pad8[2];
+};
+// Message 0x410 (handler fills it, unused here) and 0x1C00 payloads.
+struct SlipMsgQuad {
+    int words[4];
+};
+// Message 0x411: the joint named `joint`; the handler returns its placement.
+struct SlipMsg411 {
+    int pad0;
+    int joint;             // 0x04
+    int pad8[2];
+    u32 place[9];          // 0x10
+    int pos[3];            // 0x34
+};
+struct IVec3 {
+    int x, y, z;
+};
+// Message 0xC07: move to `pos`.
+struct SlipMsgC07 {
+    int pad0;
+    int mode;              // 0x04
+    int pad8[2];
+    IVec3 pos;             // 0x10
 };
 // Message 0x40D payload.
 struct SlipMsg40D {
@@ -41,13 +107,62 @@ struct SlipMsg40D {
 void VFree(void* p);
 void FontRelease(int font);
 SlipActor* ActorGet(int id);
-void ActorPlayAnim(int handle, unsigned long anim, int handle2);   // 0x800C5654
+int ActorPlayAnim(int handle, unsigned long anim, int handle2);   // 0x800C5654
 extern "C" int SendMsg(int to, int msg, void* data);                // 0x800265D4
 extern "C" int fn_802A1D04(void);
 extern "C" void fn_8000706C(int a, int b);
+class Actor;
+int ActorInitBase(Actor* a);
+void ActorUpdate(Actor* a, float dt);
+int AssetFind(u32 type, u32 id);
+u8* ModelAnimate(int model, char* anim, int flag);
+void* VAlloc(int size);
+void WrapAngle(IVec3* out, IVec3* in);
+void VecSwapXY2(IVec3* out, IVec3* in);
+int fn_8007EF48(int owner, int kind, const char* name, int a, int b, int c, int d, int e, int callback,
+                int arg);
+extern "C" {
+void* memset(void* dst, int value, u32 size);
+void* fn_8003A3F0(int model, int node, u8* anim);
+int fn_801E3738(int a, int model, void* joint);
+int fn_80212730(int handle);
+void fn_8009F190(IVec3* out, void* place);
+int fn_80007138(void);
+}
+extern u32 lbl_804D2C48;            // 0x26E140
+extern int lbl_804D2C4C;            // the four assets looked up at init
+extern int lbl_804D2C50;
+extern int lbl_804D2C54;
+extern int lbl_804D2C58;
+typedef void (*SlipStateFn)(SlipOwner* o, SlipSlot* slots, int i, float dt);
 
-// TODO (not drafted yet, 0x168 bytes at 0x800EEFAC)
-extern "C" void fn_800EEFAC(void);
+// 0x800EEFAC: init: look up the assets, find the joint and allocate the slots.
+extern "C" int fn_800EEFAC(SlipOwner* o) {
+    int result;
+    u8* joints;
+    void* joint;
+    SlipData* data;
+
+    result = ActorInitBase((Actor*)o);
+    o->flags4C |= 0x20000;
+    lbl_804D2C4C = AssetFind(0xD9044CBB, 0x26E140);
+    lbl_804D2C50 = AssetFind(0xF1754BF2, 0x26E140);
+    lbl_804D2C54 = AssetFind(0xD9044CBB, 0x91F39A65);
+    lbl_804D2C58 = AssetFind(0xF1754BF2, 0x91F39A65);
+    joints = ModelAnimate(o->model, 0, 0);
+    if (joints[lbl_804D2C58] != 0xFF) {
+        joint = (char*)fn_8003A3F0(o->model, o->unk9C, joints) + joints[lbl_804D2C58] * 0x30;
+    } else if (joints[lbl_804D2C50] != 0xFF) {
+        joint = (char*)fn_8003A3F0(o->model, o->unk9C, joints) + joints[lbl_804D2C50] * 0x30;
+    } else {
+        joint = o;
+    }
+    data = (SlipData*)VAlloc(sizeof(SlipData));
+    memset(data, 0, sizeof(SlipData));
+    o->slots = data->slot;
+    data->effect94 = fn_801E3738(o->unk8C, o->model, joint);
+    return result;
+}
 
 // 0x800EF114 releases the slots' fonts and frees the slots.
 extern "C" void fn_800EF114(SlipOwner* o) {
@@ -67,7 +182,49 @@ extern "C" void fn_800EF114(SlipOwner* o) {
     }
 }
 
-// TODO (not drafted yet, 0x198 bytes at 0x800EF19C)
+// 0x800EF19C: update: run the slot states and switch the joint effect with the host's state.
+extern "C" void fn_800EF19C(SlipOwner* o, float dt) {
+    SlipData* data = (SlipData*)o->slots;
+    int i;
+    int host;
+
+    for (i = 0; i < 4; i++) {
+        if (data->slot[i].state != 0) {
+            ((SlipStateFn)data->slot[i].state)(o, data->slot, i, dt);
+        }
+    }
+    host = fn_80212730(o->handle);
+    if (host != -1 && ((u32)host >> 24) == 1) {
+        int info[11];
+        if (SendMsg(host, 0x400, info) != 0) {
+            int found;
+            int state;
+            SlipMsgC00 m;
+            {
+                QueryMsg q;
+                q.hash = 0x251E4A;
+                *(int*)&q.result = 0;
+                q.unk8 = 0;
+                found = SendMsg(host, 0x41E, &q);
+                state = *(int*)&q.result;
+            }
+            if (found != 0 && state == 1) {
+                if ((data->flags90 & 1) == 0) {
+                    data->flags90 |= 1;
+                    o->flagsAC |= 0x2000000;
+                    m.on = 0;
+                    SendMsg(data->effect94, 0xC00, &m);
+                }
+            } else if (data->flags90 & 1) {
+                data->flags90 &= ~1;
+                o->flagsAC &= ~0x2000000;
+                m.on = 1;
+                SendMsg(data->effect94, 0xC00, &m);
+            }
+        }
+    }
+    ActorUpdate((Actor*)o, dt);
+}
 // TODO (not drafted yet, 0x940 bytes at 0x800EF334): message handler
 
 extern "C" void fn_800EFD64(SlipOwner* o, SlipSlot* slots, int i);
@@ -102,7 +259,29 @@ extern "C" void fn_800EFD68(SlipOwner* o, SlipSlot* slots, int i) {
     slots[i].state = (void*)fn_800EFC74;
 }
 
-// TODO (not drafted yet, 0x134 bytes at 0x800EFD80)
+extern "C" int fn_800EFEB4(SlipOwner* o, int unused, SlipSlot* s);
+
+// 0x800EFD80 slot state: once the loading wait is over, white in and end the slot.
+extern "C" void fn_800EFD80(SlipOwner* o, SlipSlot* slots, int i) {
+    SlipSlot* s = &slots[i];
+    SlipActor* a = ActorGet(s->id & 0xFFFFFF);
+
+    if (fn_80007138() == 0) {
+        if (s->timer10 <= 100.0f && s->font18 != -1) {
+            FontRelease(s->font18);
+            s->font18 = -1;
+        }
+        s->timer10 = 120.0f;
+        slots[i].state = (void*)fn_800EFD68;
+        slots[i].anim1C = o->handle;
+        if (fn_802A1D04() == 0) {
+            fn_8000706C(0xC, 0);
+            fn_8007EF48(-1, 0, "White In", 0, 0, 8, 8, 8, (int)fn_800EFEB4, (int)&slots[i]);
+        } else {
+            fn_8007EF48(a->unk248, 1, "White In", 0, 0, 8, 8, 8, (int)fn_800EFEB4, (int)&slots[i]);
+        }
+    }
+}
 
 // 0x800EFEB4 slot finished: free the actor, tell it, restore the animation.
 extern "C" int fn_800EFEB4(SlipOwner* o, int unused, SlipSlot* s) {
@@ -128,15 +307,90 @@ extern "C" int fn_800EFEB4(SlipOwner* o, int unused, SlipSlot* s) {
     return 1;
 }
 
-extern "C" void fn_800EFF88(SlipOwner* o, SlipSlot* slots, int i);
-// TODO (not drafted yet, 0x1CC bytes at 0x800EFF88)
+// 0x800EFF88 slot state: move the host to the target joint, or give up when the target asset is gone.
+extern "C" void fn_800EFF88(SlipOwner* o, SlipSlot* slots, int i) {
+    int id = slots[i].id;
+    SlipActor* a = ActorGet(id & 0xFFFFFF);
+    SlipMsgQuad info;
+    int target;
+    int ok;
+
+    SendMsg(slots[i].id, 0x1C00, &info);
+    target = AssetFind(0xFFFFFFFF, o->def->asset24);
+    if (target == -1) {
+        fn_8000706C(0xC, 0);
+        if (ActorPlayAnim(o->handle, 0xA1895D65, o->handle) == 0 &&
+            ActorPlayAnim(o->handle, 0x72F817A1, o->handle) != 0) {
+            SlipSlot* s = &slots[i];
+            FontRelease(s->font18);
+            FontRelease(s->font14);
+            s->font18 = -1;
+            s->font14 = -1;
+        }
+        ok = 0;
+    } else {
+        IVec3 angle;
+        SlipMsgQuad query;
+        SlipMsg411 joint;
+        SlipMsgC07 move;
+        IVec3 swapped;
+
+        SendMsg(target, 0x410, &query);
+        joint.joint = lbl_804D2C50;
+        SendMsg(target, 0x411, &joint);
+        fn_8009F190(&angle, joint.place);
+        angle.z += 0x800;
+        WrapAngle(&angle, &angle);
+        VecSwapXY2(&swapped, &angle);
+        move.pos = *(IVec3*)joint.pos;
+        move.mode = 3;
+        SendMsg(id, 0xC07, &move);
+        a->unk1F0 = 0.0f;
+        ActorPlayAnim(o->handle, 0xA1895D65, o->handle);
+        a->flags50 &= ~0x4000000;
+        ok = 1;
+    }
+    ActorGet(slots[i].id & 0xFFFFFF);
+    if (ok != 0) {
+        slots[i].state = (void*)fn_800EFD80;
+    } else {
+        slots[i].state = (void*)fn_800EFD64;
+    }
+}
 
 // 0x800F0154 enters the 0x800EFF88 state.
 extern "C" void fn_800F0154(SlipOwner* o, SlipSlot* slots, int i) {
     slots[i].state = (void*)fn_800EFF88;
 }
 
-// TODO (not drafted yet, 0x1B4 bytes at 0x800F016C)
+extern "C" void fn_800F0320(void);
+extern "C" int fn_800F0324(SlipOwner* o, int unused, SlipSlot* s);
+
+// 0x800F016C slot state: start the focus loop and white out.
+extern "C" void fn_800F016C(SlipOwner* o, SlipSlot* slots, int i) {
+    SlipSlot* s = &slots[i];
+    SlipActor* a = ActorGet(s->id & 0xFFFFFF);
+
+    a->flags7B4 |= 0x400000;
+    s->state = (void*)fn_800F0154;
+    if (fn_802A1D04() == 0) {
+        s->font14 = fn_8007EF48(-1, 0, "Focus Loop", 0x18, 0, 0, 0, 0, 0, 0);
+        s->font18 = fn_8007EF48(-1, 0, "White Out", 0, 0, 0xC, 0xC, 0xC, (int)fn_800F0324, (int)s);
+        if (s->font18 == -1) {
+            s->state = (void*)fn_800F0154;
+        } else {
+            s->state = (void*)fn_800F0320;
+        }
+    } else {
+        s->font14 = fn_8007EF48(a->unk248, 1, "Focus Loop", 0x18, 0, 0, 0, 0, 0, 0);
+        s->font18 = fn_8007EF48(a->unk248, 1, "White Out", 0, 0, 0xC, 0xC, 0xC, (int)fn_800F0324, (int)s);
+        if (s->font18 == -1) {
+            s->state = (void*)fn_800F0154;
+        } else {
+            s->state = (void*)fn_800F0320;
+        }
+    }
+}
 
 // 0x800F0320
 extern "C" void fn_800F0320(void) {
