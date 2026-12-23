@@ -58,7 +58,8 @@ extern int lbl_804D42A8;
 extern int lbl_804D42AC;
 extern void* lbl_804D42B0;
 extern int lbl_804D42B4;
-extern int lbl_804D42C4;
+extern void* lbl_804D42C4;
+extern int lbl_804D42C8;
 extern int lbl_804D42DC;
 extern int* lbl_804D42E0;
 extern char* lbl_804D42EC;
@@ -2642,8 +2643,6 @@ extern "C" int fn_80032200() {
 
 // ---- Functions not drafted yet ----
 // TODO (not drafted yet, 0x178 bytes at 0x8002CBE4)
-// TODO (not drafted yet, 0x210 bytes at 0x8003226C)
-extern "C" void fn_8003226C();
 // TODO (not drafted yet, 0x120 bytes at 0x80032D34)
 // TODO (not drafted yet, 0x180 bytes at 0x80032E54)
 extern "C" void fn_80032E54();
@@ -2753,6 +2752,75 @@ inline int RayTriangle(const Vec3* o, const Vec3* d, float ax, float ay, float a
         return 0;
     *t = inv * (e2x * qx + e2y * qy + e2z * qz);
     return 1;
+}
+
+// The second kind of model records (lbl_804D42C4): a primitive list per model.
+struct ShapePrim {
+    u8 pad00[6];
+    s16 bone;           // 0x06
+    u8 pad08[4];
+    u32 flags;          // 0x0C
+    u8 pad10[0x20 - 0x10];
+};
+
+struct ShapeEntry {
+    ShapePrim* prims;   // 0x00
+    int count;          // 0x04
+};
+
+extern "C" int fn_8003247C(u32 id, int mesh, Vec3* start, Vec3* end, PlaceF* places, Vec3* outPoint, Vec3* outNormal,
+                           u32* flags, int* outTex, float* outDistSq);
+
+// 0x8003226C: segment start-end against one mesh (or primitive) of a model, after a quick test of its bone's box.
+extern "C" int fn_8003226C(u32 id, int mesh, Vec3* start, Vec3* end, PlaceF* places, CollBox* boxes, Vec3* outPoint,
+                           Vec3* outNormal, u32* flags, int* outTex, float* outDistSq) {
+    int model = id & 0xFFFF;
+
+    *outDistSq = 3.4028235e38f;
+    if (lbl_804D42CC != 0) {
+        ModelEntry* e;
+        ModelMesh* m;
+        ModelMesh* meshes;
+        if (model < 0 || model >= lbl_804D42D0)
+            return 0;
+        e = (ModelEntry*)lbl_804D42CC + model;
+        if (mesh < 0 || mesh >= e->meshCount)
+            return 0;
+        meshes = fn_8003DEFC(e);
+        if (meshes == 0)
+            return 0;
+        m = &meshes[mesh];
+        if (m->flags & 0x140F)
+            return 0;
+        if (m->bone >= 0 && m->bone < 0xFFFF) {
+            Vec3 hit;
+            Vec3 nrm;
+            float t;
+            if (!fn_800331F8(start, end, &boxes[m->bone], &places[m->bone], &hit, &nrm, &t))
+                return 0;
+        }
+        return fn_8003247C(id, mesh, start, end, places, outPoint, outNormal, flags, outTex, outDistSq);
+    }
+    {
+        ShapeEntry* e;
+        ShapePrim* prim;
+        if (lbl_804D42C4 == 0 || model < 0 || model >= lbl_804D42C8)
+            return 0;
+        e = (ShapeEntry*)lbl_804D42C4 + model;
+        if (mesh < 0 || mesh >= e->count)
+            return 0;
+        prim = &e->prims[mesh];
+        if (prim->flags & 0x140F)
+            return 0;
+        if (prim->bone >= 0) {
+            Vec3 hit;
+            Vec3 nrm;
+            float t;
+            if (!fn_800331F8(start, end, &boxes[prim->bone], &places[prim->bone], &hit, &nrm, &t))
+                return 0;
+        }
+    }
+    return 0;
 }
 
 // 0x8003247C: segment start-end against the triangles of one mesh of a model; places holds the placement of each
