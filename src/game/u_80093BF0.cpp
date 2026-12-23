@@ -91,10 +91,12 @@ struct Vec3 {
 extern "C" void fn_8009ADC8(const Vec3* offset, float time, float strength);
 extern float lbl_804D4728;
 extern float lbl_804D472C;
-extern float lbl_804D2A50;
-extern float lbl_804D2A54;
-extern float lbl_804D2A58;
-extern float lbl_804D2A5C;
+// Texture coordinates of the right and bottom edge, and the size of the area between the edges (AnimSetRect).
+float lbl_804D2A50 = 1.0f;
+float lbl_804D2A54 = 1.0f;
+float lbl_804D2A58 = 1.0f;
+float lbl_804D2A5C = 1.0f;
+float lbl_804D2A60 = 0.00390625f;    // 1/256
 
 // The simple mesh drawn by MeshDraw (u_800448D0.cpp has the same types).
 struct MeshVertex {
@@ -798,7 +800,7 @@ void fn_800959C8(GXTexObj* tex, const ScreenRect* rect, float a, float b) {
 }
 //@@end
 // TODO (not drafted yet, 0x288 bytes at 0x80095AD8)
-extern "C" void fn_80095AD8();
+extern "C" void fn_80095AD8(int level, GXTexObj* tex, const ScreenRect* rect);
 //@@80095D60
 // Draws texture tex full-screen with parameter t. rect is unused (u_8003CC90.cpp passes one).
 extern "C" void fn_80095D60(GXTexObj* tex, const ScreenRect* rect, float t);
@@ -822,7 +824,7 @@ void fn_80095D60(GXTexObj* tex, const ScreenRect* rect, float t) {
 }
 //@@end
 // TODO (not drafted yet, 0x378 bytes at 0x80095E28)
-extern "C" void fn_80095E28();
+extern "C" void fn_80095E28(int r, int g, int b, GXTexObj* tex, const ScreenRect* rect);
 //@@800961A0
 // Draws texture tex (drawn into screen area rect) masked by alpha > ref with colour (r, g, b) (blend mode 3).
 extern "C" void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* rect);
@@ -1230,11 +1232,15 @@ static inline float NoiseHash(int x) {
 }
 
 static inline float NoiseSmooth(int x) {
-    return NoiseHash(x) * 0.5f + NoiseHash(x - 1) * 0.25f + NoiseHash(x + 1) * 0.25f;
+    float center = NoiseHash(x);
+    float left = NoiseHash(x - 1);
+    float right = NoiseHash(x + 1);
+    return center * 0.5f + left * 0.25f + right * 0.25f;
 }
 
 static inline float NoiseInterpolate(float a, float b, float t) {
-    float f = (1.0f - (float)cos(t * 3.1415927f)) * 0.5f;
+    float c = (float)cos(t * 3.1415927f);
+    float f = (1.0f - c) * 0.5f;
     return a * (1.0f - f) + b * f;
 }
 
