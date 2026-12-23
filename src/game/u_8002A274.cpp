@@ -9,6 +9,8 @@
 // (defined earlier here), so unlike u_800265C8.cpp this file is built with automatic inlining.
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include <dolphin/types.h>
+#include <dolphin/gx.h>
 #include "game/types.h"
 
 typedef unsigned char u8;
@@ -56,7 +58,9 @@ extern int lbl_804D42A8;
 extern int lbl_804D42AC;
 extern void* lbl_804D42B0;
 extern int lbl_804D42B4;
-extern int lbl_804D42C4;
+extern int lbl_804D42B8;
+extern void* lbl_804D42C4;
+extern int lbl_804D42C8;
 extern int lbl_804D42DC;
 extern int* lbl_804D42E0;
 extern char* lbl_804D42EC;
@@ -69,6 +73,15 @@ float fn_800E1020(const Vec3* v);
 void fn_800E1098(Vec3* out, const Vec3* in, float length);
 }
 void LinkInfoInit(void* m);
+void GfxSetVtxDesc(int desc);
+void GfxSetMaterial(void* material);
+void GfxSetCullMode(int mode);
+void GfxSetBlendMode(int a, int b, int c, int d);
+extern "C" {
+void fn_800097F0();
+void fn_8000FF7C();
+int fn_80010448(int id, int alpha);
+}
 
 // Hit result shared by the ray tests (0x803DE5D8, 0x5C bytes).
 struct RayHit {
@@ -117,7 +130,8 @@ extern int lbl_804D42FC;
 extern Vec3* lbl_804D42F0;
 extern CollTri* lbl_804D42F4;
 extern StreamSlot* lbl_804D42F8;
-int fn_800331F8(Vec3* org, void* b, void* p18, void* p30, Vec3* pos, Vec3* nrm, float* t);
+struct CollBox;
+int fn_800331F8(Vec3* org, Vec3* end, CollBox* box, PlaceF* place, Vec3* pos, Vec3* nrm, float* t);
 void fn_80034F74(void* node);
 int fn_80036A04(Vec3* org, Vec3* dir, Vec3* a, Vec3* b, Vec3* c, float* t, float* u, float* v);
 }
@@ -130,6 +144,29 @@ inline void RayHitKeep(int tri, float t, float u, float v) {
         lbl_803DE5D8.t = t;
         lbl_803DE5D8.tri = tri;
     }
+}
+
+// Copy of the body of fn_80035330 (calling it from the wrapper changes fn_80035330's registers): retail expands the
+// same range check and corner copies in the triangle loops of fn_8002AD50 and its siblings.
+inline int CollTriGet(int index, Vec3* out, int* surface) {
+    CollTri* t;
+    Vec3* verts;
+    Vec3* a;
+    Vec3* b;
+    Vec3* c;
+    if (index < 0 || index >= lbl_804D42FC)
+        return 0;
+    t = &lbl_803DEA34.tris[lbl_803DE634[index]];
+    verts = lbl_803DEA34.verts;
+    a = &verts[t->v[0]];
+    b = &verts[t->v[1]];
+    c = &verts[t->v[2]];
+    VecSet(&out[0], a->x, a->y, a->z);
+    VecSet(&out[1], b->x, b->y, b->z);
+    VecSet(&out[2], c->x, c->y, c->z);
+    if (surface != 0)
+        *surface = t->surface;
+    return 1;
 }
 
 typedef int (*FileHandlerFn)(void*, int, void*);
@@ -383,9 +420,52 @@ extern "C" int fn_8002A274(Vec3* start, Vec3* end, Vec3* center, Vec3* axis, Vec
     return 0;
 }
 
-extern "C" {
-void fn_800A0094(Vec3* out, Vec3* in);
-void fn_800A0100(PlaceF* m);
+// 0x8002AAC4 (called from DbRoom under this placeholder name): debug draw of the collision mesh of a stream slot,
+// one textured triangle per face. surface 0 draws the unflagged faces, -1 the flagged (bit 7) ones; otherwise the
+// faces with that surface value.
+extern "C" int fn_8002AAC4(int index, u32 surface) {
+    int i;
+
+    lbl_804D42F8 = &lbl_804D42E4[index];
+    if (lbl_804D42F8->count0 == 0 || lbl_804D42F8->linkCount == 0)
+        return 0;
+    if (lbl_804D42F8->buffer == 0)
+        return 0;
+    lbl_804D42F0 = (Vec3*)lbl_804D42F8->data28;
+    lbl_804D42F4 = (CollTri*)lbl_804D42F8->data2C;
+    GfxSetVtxDesc(2);
+    GfxSetMaterial(0);
+    GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+    GXSetAlphaUpdate(GX_TRUE);
+    GXSetColorUpdate(GX_TRUE);
+    GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+    GfxSetCullMode(1);
+    GfxSetBlendMode(1, 1, 1, 3);
+    fn_80010448(-3, 1);
+    for (i = 0; i < lbl_804D42F8->count4; i++) {
+        u32 id = lbl_804D42F4[i].surface & 0xFF;
+        int flag = lbl_804D42F4[i].surface & 0x80;
+        if ((!flag && surface == 0) || (flag && surface == -1) || id == surface) {
+            GXBegin(GX_TRIANGLES, GX_VTXFMT2, 3);
+            CollTri* tri = &lbl_804D42F4[i];
+            GXPosition3f32(lbl_804D42F0[tri->v[0]].x, lbl_804D42F0[tri->v[0]].y, lbl_804D42F0[tri->v[0]].z);
+            GXColor4u8(255, 0, 0, 255);
+            GXTexCoord2f32(0.0f, 1.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(lbl_804D42F0[tri->v[1]].x, lbl_804D42F0[tri->v[1]].y, lbl_804D42F0[tri->v[1]].z);
+            GXColor4u8(0, 255, 0, 255);
+            GXTexCoord2f32(1.0f, 0.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(lbl_804D42F0[tri->v[2]].x, lbl_804D42F0[tri->v[2]].y, lbl_804D42F0[tri->v[2]].z);
+            GXColor4u8(0, 0, 255, 255);
+            GXTexCoord2f32(1.0f, 1.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXEnd();
+        }
+    }
+    fn_8000FF7C();
+    fn_800097F0();
+    return 1;
 }
 
 inline void VecCopy(Vec3* out, const Vec3* in) {
@@ -400,6 +480,224 @@ inline void VecAdd(Vec3* v, const Vec3* d) {
     v->z += d->z;
 }
 
+inline int VecIsZero(const Vec3* v) {
+    float az = __fabsf(v->z);
+    float ay = __fabsf(v->y);
+    float ax = __fabsf(v->x);
+    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
+}
+
+inline void VecDiff(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->x - b->x;
+    out->y = a->y - b->y;
+    out->z = a->z - b->z;
+}
+
+extern "C" int fn_8002C014(Vec3* start, Vec3* delta, Vec3* poly, int count, Vec3* outPoint, Vec3* outCenter,
+                           Vec3* outNormal, float* outT, float radius);
+
+// An axis box, and one contact found by the sweep tests (0x34 bytes).
+struct CollBox {
+    Vec3 min;
+    Vec3 max;
+};
+
+struct CollHit {
+    /*0x00*/ Vec3 point;
+    /*0x0C*/ Vec3 center;
+    /*0x18*/ Vec3 normal;
+    /*0x24*/ int unk24;
+    /*0x28*/ u8 unk28[0x34 - 0x28];
+};
+
+extern "C" {
+void fn_8016DBD4(CollBox* out, const CollBox* in);
+int fn_80034E30(int index, float* box, int mask);
+}
+
+// Move a box to start and merge in the same box moved by delta: the tail of every sweep box.
+inline void SweepBox(CollBox* box, const Vec3* start, const Vec3* delta) {
+    CollBox end;
+    VecAdd(&box->min, start);
+    VecAdd(&box->max, start);
+    end.min.x = box->min.x + delta->x;
+    end.min.y = box->min.y + delta->y;
+    end.min.z = box->min.z + delta->z;
+    end.max.x = box->max.x + delta->x;
+    end.max.y = box->max.y + delta->y;
+    end.max.z = box->max.z + delta->z;
+    fn_8016DBD4(box, &end);
+}
+
+// The box swept by a sphere from start by delta. The same block opens fn_8002AD50 and fn_8002B11C.
+inline void SweptSphereBox(CollBox* box, const Vec3* start, const Vec3* delta, float radius) {
+    VecSet(&box->min, -radius, -radius, -radius);
+    VecSet(&box->max, radius, radius, radius);
+    SweepBox(box, start, delta);
+}
+
+// 0x8002AD50: sphere moving from start by delta against the collision mesh of a stream slot: gathers the triangles of
+// the swept box and stores every contact (up to max); returns their number.
+extern "C" int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, CollHit* out, int max, float radius) {
+    Vec3 tri[3];
+    CollBox box;
+    Vec3 point;
+    Vec3 center;
+    Vec3 normal;
+    Vec3 e0;
+    Vec3 e1;
+    Vec3 e2;
+    float t;
+    int n;
+    int i;
+    int count;
+    CollHit* hit;
+
+    if (start == 0 || delta == 0 || out == 0)
+        return 0;
+    bool loaded = lbl_804D42E4[index].buffer != 0;
+    if (!loaded)
+        return 0;
+    // Retail branches on the same test twice (0x8002ADC4 and 0x8002ADD0); the second one can never be taken. How the
+    // original wrote it is unknown.
+    if (!loaded)
+        return 0;
+    SweptSphereBox(&box, start, delta, radius);
+    n = fn_80034E30(index, &box.min.x, mask);
+    hit = out;
+    count = 0;
+    for (i = 0; i < n; i++) {
+        CollTriGet(i, tri, 0);
+        VecDiff(&e0, &tri[0], &tri[1]);
+        if (VecIsZero(&e0))
+            continue;
+        VecDiff(&e1, &tri[0], &tri[2]);
+        if (VecIsZero(&e1))
+            continue;
+        VecDiff(&e2, &tri[2], &tri[1]);
+        if (VecIsZero(&e2))
+            continue;
+        if (fn_8002C014(start, delta, tri, 3, &point, &center, &normal, &t, radius)) {
+            if (count >= max)
+                return count;
+            VecCopy(&hit->point, &point);
+            VecCopy(&hit->center, &center);
+            VecCopy(&hit->normal, &normal);
+            hit->unk24 = -1;
+            hit++;
+            count++;
+        }
+    }
+    return count;
+}
+
+extern "C" {
+void fn_8016DA30(CollBox* out, CollBox* in, PlaceF* place);
+int fn_80037230(int model, int bone);
+u16* fn_80037B6C(int model);
+int fn_80038230(int model, int bone);
+}
+int ModelBoneCount(int model);
+Vec3* ModelBonePositions(int model);
+void Vec3Copy(Vec3* out, const Vec3* in);
+
+// Do two axis boxes overlap (centre distance against the sum of the half sizes on each axis)?
+inline int BoxOverlap(const CollBox* a, const CollBox* b) {
+    float dx = 0.5f * (b->max.x + b->min.x) - 0.5f * (a->max.x + a->min.x);
+    float dy = 0.5f * (b->max.y + b->min.y) - 0.5f * (a->max.y + a->min.y);
+    float dz = 0.5f * (b->max.z + b->min.z) - 0.5f * (a->max.z + a->min.z);
+    float ax = 0.5f * (a->max.x - a->min.x);
+    float ay = 0.5f * (a->max.y - a->min.y);
+    float az = 0.5f * (a->max.z - a->min.z);
+    float bx = 0.5f * (b->max.x - b->min.x);
+    float by = 0.5f * (b->max.y - b->min.y);
+    float bz = 0.5f * (b->max.z - b->min.z);
+    if (__fabsf(dx) <= ax + bx && __fabsf(dy) <= ay + by && __fabsf(dz) <= az + bz)
+        return 1;
+    return 0;
+}
+
+// Bounds of a box placed in the world.
+inline void BoxPlace(CollBox* out, CollBox* in, PlaceF* place) {
+    fn_8016DA30(out, in, place);
+    VecAdd(&out->min, &place->pos);
+    VecAdd(&out->max, &place->pos);
+}
+
+extern "C" int fn_8002B760(Vec3* start, Vec3* delta, Vec3* box, PlaceF* place, Vec3* outPoint, Vec3* outNormal,
+                           Vec3* outCenter, float radius);
+
+// 0x8002B11C: sphere moving from start by delta against the bone boxes of a model (flag 0x20000000: against the one
+// box given), places[] holding the placement of each bone. Returns the number of contacts stored (up to max).
+extern "C" int fn_8002B11C(int model, CollBox* box, PlaceF* places, Vec3* start, Vec3* delta, int flags, CollHit* out,
+                           int max, float radius) {
+    CollBox bones[254];
+    CollBox swept;
+    CollBox whole;
+    CollBox placed;
+    Vec3 point;
+    Vec3 normal;
+    Vec3 center;
+    int count;
+    int i;
+    int num;
+    Vec3* src;
+    u16* list;
+    CollHit* hit;
+
+    if (model == 0 || box == 0 || places == 0 || start == 0 || delta == 0 || out == 0)
+        return 0;
+    SweptSphereBox(&swept, start, delta, radius);
+    count = 0;
+    if (box == 0)
+        return 0;
+    BoxPlace(&whole, box, places);
+    if (!BoxOverlap(&swept, &whole))
+        return 0;
+    if (flags & 0x20000000) {
+        if (fn_8002B760(start, delta, &box->min, places, &point, &normal, &center, radius) && max > 0) {
+            count = 1;
+            VecCopy(&out->point, &point);
+            VecCopy(&out->center, &center);
+            VecCopy(&out->normal, &normal);
+            out->unk24 = 0;
+        }
+    } else {
+        num = ModelBoneCount(model);
+        src = ModelBonePositions(model);
+        list = fn_80037B6C(model);
+        for (i = 0; i < num; i++)
+            Vec3Copy(&bones[i].min, &src[i]);
+        if (list == 0)
+            return 0;
+        hit = out;
+        for (i = 0; i < num && count < max; i++) {
+            int f = fn_80037230(model, list[i]);
+            if ((!(f & 0x800) || (flags & 0x800) != 0) && (!(f & 0x2000) || (flags & 0x2000) == 0) &&
+                fn_80038230(model, list[i])) {
+                BoxPlace(&placed, &bones[i], &places[i]);
+                if (BoxOverlap(&swept, &placed) &&
+                    fn_8002B760(start, delta, &bones[i].min, &places[i], &point, &normal, &center, radius)) {
+                    if (count >= max)
+                        return count;
+                    count++;
+                    VecCopy(&hit->point, &point);
+                    VecCopy(&hit->center, &center);
+                    VecCopy(&hit->normal, &normal);
+                    hit->unk24 = i;
+                    hit++;
+                }
+            }
+        }
+    }
+    return count;
+}
+
+extern "C" {
+void fn_800A0094(Vec3* out, Vec3* in);
+void fn_800A0100(PlaceF* m);
+}
+
 // Four corners of a box face. The same copy precedes each of the six face tests of fn_8002B760 and fn_8002DB24.
 inline void QuadSet(Vec3* q, const Vec3* a, const Vec3* b, const Vec3* c, const Vec3* d) {
     q[0] = *a;
@@ -407,9 +705,6 @@ inline void QuadSet(Vec3* q, const Vec3* a, const Vec3* b, const Vec3* c, const 
     q[2] = *c;
     q[3] = *d;
 }
-
-extern "C" int fn_8002C014(Vec3* start, Vec3* delta, Vec3* poly, int count, Vec3* outPoint, Vec3* outCenter,
-                           Vec3* outNormal, float* outT, float radius);
 
 // 0x8002B760: moving sphere against the six faces of a placed box; keeps the earliest contact.
 extern "C" int fn_8002B760(Vec3* start, Vec3* delta, Vec3* box, PlaceF* place, Vec3* outPoint, Vec3* outNormal,
@@ -503,13 +798,6 @@ struct Plane {
 
 // The vector and plane helpers below repeat in retail wherever they are used (the plane frame is rebuilt for every
 // point that is converted).
-inline int VecIsZero(const Vec3* v) {
-    float az = __fabsf(v->z);
-    float ay = __fabsf(v->y);
-    float ax = __fabsf(v->x);
-    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
-}
-
 inline float VecDot(const Vec3* a, const Vec3* b) {
     return a->x * b->x + a->y * b->y + a->z * b->z;
 }
@@ -652,8 +940,183 @@ extern "C" int fn_8002C014(Vec3* start, Vec3* delta, Vec3* poly, int count, Vec3
     return 0;
 }
 
+extern "C" {
+void fn_800A0030(Vec3* out, PlaceF* m, Vec3* v);
+void fn_800A02C0(Vec3* arr, const Vec3* v, int index);
+}
+void Mtx34StoreColumn(Mtx34* m, const Vec3* v, int col);
+void MtxInvert(Mtx34* dst, Mtx34* src);
+
+extern "C" void fn_8002D11C(CollBox* out, Vec3* start, Vec3* delta, Vec3* axisX, Vec3* axisY, Vec3* axisZ);
 extern "C" int fn_8002E438(Vec3* start, Vec3* delta, Vec3* worldDelta, PlaceF* world, PlaceF* toUnit, Vec3* poly,
                            int count, Vec3* outPoint, Vec3* outCenter, Vec3* outNormal, float* outT);
+
+// 0x8002CD5C: ellipsoid (half axes axisX/Y/Z) moving from start by delta against the collision mesh of a stream slot;
+// faces with surface bit 8 are skipped. Stores every contact (up to max); returns their number.
+extern "C" int fn_8002CD5C(int index, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3* axisZ, Vec3* delta, int mask,
+                           CollHit* out, int max) {
+    PlaceF world;
+    PlaceF toUnit;
+    Vec3 tri[3];
+    CollBox box;
+    Vec3 unitStart;
+    Vec3 unitDelta;
+    Vec3 point;
+    Vec3 center;
+    Vec3 normal;
+    Vec3 e0;
+    Vec3 e1;
+    Vec3 e2;
+    float t;
+    int surface;
+    int n;
+    int i;
+    int count;
+    CollHit* hit;
+
+    if (start == 0 || axisX == 0 || axisY == 0 || axisZ == 0 || delta == 0 || out == 0)
+        return 0;
+    if (lbl_804D42E4[index].buffer == 0)
+        return 0;
+    fn_8002D11C(&box, start, delta, axisX, axisY, axisZ);
+    n = fn_80034E30(index, &box.min.x, mask);
+    count = 0;
+    if (n > 0) {
+        Mtx34StoreColumn((Mtx34*)&world, axisX, 0);
+        Mtx34StoreColumn((Mtx34*)&world, axisY, 1);
+        Mtx34StoreColumn((Mtx34*)&world, axisZ, 2);
+        VecSet(&world.pos, 0.0f, 0.0f, 0.0f);
+        MtxInvert((Mtx34*)&toUnit, (Mtx34*)&world);
+        fn_800A0030(&unitStart, &toUnit, start);
+        fn_800A0030(&unitDelta, &toUnit, delta);
+    }
+    hit = out;
+    for (i = 0; i < n; i++) {
+        CollTriGet(i, tri, &surface);
+        if (surface & 0x100)
+            continue;
+        VecDiff(&e0, &tri[0], &tri[1]);
+        if (VecIsZero(&e0))
+            continue;
+        VecDiff(&e1, &tri[0], &tri[2]);
+        if (VecIsZero(&e1))
+            continue;
+        VecDiff(&e2, &tri[2], &tri[1]);
+        if (VecIsZero(&e2))
+            continue;
+        if (fn_8002E438(&unitStart, &unitDelta, delta, &world, &toUnit, tri, 3, &point, &center, &normal, &t)) {
+            if (count >= max)
+                return count;
+            VecCopy(&hit->point, &point);
+            VecCopy(&hit->center, &center);
+            VecCopy(&hit->normal, &normal);
+            hit->unk24 = -1;
+            hit++;
+            count++;
+        }
+    }
+    return count;
+}
+
+// 0x8002D11C: the box around an ellipsoid (half axes axisX/Y/Z) swept from start by delta.
+extern "C" void fn_8002D11C(CollBox* out, Vec3* start, Vec3* delta, Vec3* axisX, Vec3* axisY, Vec3* axisZ) {
+    Vec3 axes[3];
+    Vec3 dir;
+
+    out->max.x = VecNormalizeLen0(&dir, axisX);
+    fn_800A02C0(axes, &dir, 0);
+    out->min.x = -out->max.x;
+    out->max.y = VecNormalizeLen0(&dir, axisY);
+    fn_800A02C0(axes, &dir, 1);
+    out->min.y = -out->max.y;
+    out->max.z = VecNormalizeLen0(&dir, axisZ);
+    fn_800A02C0(axes, &dir, 2);
+    out->min.z = -out->max.z;
+    fn_8016DA30(out, out, (PlaceF*)axes);
+    SweepBox(out, start, delta);
+}
+
+extern "C" int fn_8002DB24(Vec3* start, PlaceF* world, PlaceF* toUnit, Vec3* delta, Vec3* worldDelta, Vec3* box,
+                           PlaceF* place, Vec3* outPoint, Vec3* outNormal, Vec3* outCenter);
+
+// 0x8002D4E0: the ellipsoid version of fn_8002B11C (half axes axisX/Y/Z, bone boxes of a model).
+extern "C" int fn_8002D4E0(int model, CollBox* box, PlaceF* place, PlaceF* places, Vec3* start, Vec3* axisX,
+                           Vec3* axisY, Vec3* axisZ, Vec3* delta, int flags, CollHit* out, int max) {
+    CollBox bones[254];
+    PlaceF world;
+    PlaceF toUnit;
+    CollBox swept;
+    CollBox whole;
+    CollBox placed;
+    Vec3 point;
+    Vec3 normal;
+    Vec3 center;
+    Vec3 unitStart;
+    Vec3 unitDelta;
+    int count;
+    int i;
+    int num;
+    Vec3* src;
+    u16* list;
+    CollHit* hit;
+
+    if (model == 0 || box == 0 || places == 0 || start == 0 || axisX == 0 || axisY == 0 || axisZ == 0 || delta == 0 ||
+        out == 0)
+        return 0;
+    count = 0;
+    fn_8002D11C(&swept, start, delta, axisX, axisY, axisZ);
+    Mtx34StoreColumn((Mtx34*)&world, axisX, 0);
+    Mtx34StoreColumn((Mtx34*)&world, axisY, 1);
+    Mtx34StoreColumn((Mtx34*)&world, axisZ, 2);
+    VecSet(&world.pos, 0.0f, 0.0f, 0.0f);
+    MtxInvert((Mtx34*)&toUnit, (Mtx34*)&world);
+    fn_800A0030(&unitStart, &toUnit, start);
+    fn_800A0030(&unitDelta, &toUnit, delta);
+    if (box == 0)
+        return 0;
+    BoxPlace(&whole, box, place);
+    if (!BoxOverlap(&swept, &whole))
+        return 0;
+    if (flags & 0x20000000) {
+        if (fn_8002DB24(&unitStart, &world, &toUnit, &unitDelta, delta, &box->min, place, &point, &normal, &center) &&
+            max > 0) {
+            count = 1;
+            VecCopy(&out->point, &point);
+            VecCopy(&out->center, &center);
+            VecCopy(&out->normal, &normal);
+            out->unk24 = 0;
+        }
+    } else {
+        num = ModelBoneCount(model);
+        src = ModelBonePositions(model);
+        for (i = 0; i < num; i++)
+            Vec3Copy(&bones[i].min, &src[i]);
+        list = fn_80037B6C(model);
+        if (list == 0)
+            return 0;
+        hit = out;
+        for (i = 0; i < num; i++) {
+            int f = fn_80037230(model, list[i]);
+            if ((!(f & 0x800) || (flags & 0x800) != 0) && (!(f & 0x2000) || (flags & 0x2000) == 0) &&
+                fn_80038230(model, list[i])) {
+                BoxPlace(&placed, &bones[i], &places[i]);
+                if (BoxOverlap(&swept, &placed) &&
+                    fn_8002DB24(&unitStart, &world, &toUnit, &unitDelta, delta, &bones[i].min, &places[i], &point,
+                                &normal, &center)) {
+                    if (count >= max)
+                        return count;
+                    count++;
+                    VecCopy(&hit->point, &point);
+                    VecCopy(&hit->center, &center);
+                    VecCopy(&hit->normal, &normal);
+                    hit->unk24 = i;
+                    hit++;
+                }
+            }
+        }
+    }
+    return count;
+}
 
 // 0x8002DB24: moving ellipsoid against the six faces of a placed box. start and delta are in the space where the
 // ellipsoid is the unit sphere (toUnit leads there, world back); keeps the earliest contact.
@@ -889,6 +1352,182 @@ extern "C" int fn_8002E438(Vec3* start, Vec3* delta, Vec3* worldDelta, PlaceF* w
     return 0;
 }
 
+// 0x8002F108: the frame of a plane: columns 0..2 are a tangent, the normal and another tangent; the position is the
+// point of the plane closest to the origin. Returns 0 for a zero normal.
+extern "C" int fn_8002F108(PlaceF* out, Plane* plane) {
+    Vec3 v;
+
+    if (VecIsZero(&plane->n))
+        return 0;
+    fn_800A02C0((Vec3*)out, &plane->n, 1);
+    if (__fabsf(plane->n.x) < 1.1920929e-7f && __fabsf(plane->n.y) < 1.1920929e-7f) {
+        VecSet(&v, 0.0f, plane->n.z, 0.0f);
+    } else if (__fabsf(plane->n.x) > __fabsf(plane->n.y)) {
+        float len = FastSqrt(plane->n.x * plane->n.x + plane->n.z * plane->n.z);
+        v.y = 0.0f;
+        v.x = plane->n.z / len;
+        v.z = -plane->n.x / len;
+    } else {
+        float len = FastSqrt(plane->n.y * plane->n.y + plane->n.z * plane->n.z);
+        v.x = 0.0f;
+        v.y = plane->n.z / len;
+        v.z = -plane->n.y / len;
+    }
+    VecNormalize(&v, &v);
+    fn_800A02C0((Vec3*)out, &v, 2);
+    VecSet(&v, plane->n.y * v.z - plane->n.z * v.y, plane->n.z * v.x - plane->n.x * v.z,
+           plane->n.x * v.y - plane->n.y * v.x);
+    fn_800A02C0((Vec3*)out, &v, 0);
+    VecSet(&out->pos, plane->n.x * -plane->d, plane->n.y * -plane->d, plane->n.z * -plane->d);
+    return 1;
+}
+
+// Smallest root of a t^2 + b t + c in (0, *t): the same block is expanded twice in fn_8002F3F8 (vertex and edge).
+inline bool QuadraticSmaller(float a, float b, float c, float* t) {
+    float disc = b * b - 4.0f * a * c;
+    float sign;
+    float q;
+    float r1;
+    float r2;
+    float best;
+    if (disc < 0.0f)
+        return false;
+    sign = b < 0.0f ? -1.0f : 1.0f;
+    q = -0.5f * (sign * FastSqrt(disc) + b);
+    r1 = -1.0f;
+    r2 = -1.0f;
+    if (__fabsf(a) > 1.1920929e-7f)
+        r1 = q / a;
+    if (__fabsf(q) > 1.1920929e-7f)
+        r2 = c / q;
+    best = *t;
+    if (r1 > 0.0f && r1 < *t)
+        best = r1;
+    if (r2 > 0.0f && r2 < best)
+        best = r2;
+    bool found = best != *t;
+    *t = best;
+    return found;
+}
+
+// 0x8002F3F8: first time in 0..1 at which the circle of squared radius a t^2 + b t + c, centred at start + t * delta,
+// reaches a vertex or an edge of the polygon.
+extern "C" int fn_8002F3F8(Vec3* poly, int count, Vec3* start, Vec3* delta, Vec3* outPoint, float* outT, float a,
+                           float b, float c) {
+    float best = 1.0f;
+    int found = 0;
+    Vec3* prev = &poly[count - 1];
+    Vec3* p;
+
+    for (p = poly; p < &poly[count]; p++) {
+        float wx = p->x - start->x;
+        float wy = p->y - start->y;
+        float wz = p->z - start->z;
+        float ca = a - (delta->x * delta->x + delta->y * delta->y + delta->z * delta->z);
+        float cb = 2.0f * (delta->x * wx + delta->y * wy + delta->z * wz) + b;
+        float cc = c - (wx * wx + wy * wy + wz * wz);
+        float t = best;
+        float ex, ey, ez;
+        float ed, ew, ee;
+
+        if (QuadraticSmaller(ca, cb, cc, &t)) {
+            found = 1;
+            best = t;
+            VecCopy(outPoint, p);
+        }
+
+        ex = prev->x - p->x;
+        ey = prev->y - p->y;
+        ez = prev->z - p->z;
+        ed = ex * delta->x + ey * delta->y + ez * delta->z;
+        ew = ex * wx + ey * wy + ez * wz;
+        ee = ex * ex + ey * ey + ez * ez;
+        t = best;
+        if (QuadraticSmaller(ee * ca + ed * ed, ee * cb - 2.0f * ew * ed, ee * cc + ew * ew, &t)) {
+            float s = t * ed - ew;
+            if (s >= 0.0f && s <= ee) {
+                s /= ee;
+                found = 1;
+                outPoint->x = ex * s;
+                outPoint->y = ey * s;
+                outPoint->z = ez * s;
+                best = t;
+                VecAdd(outPoint, p);
+            }
+        }
+        prev = p;
+    }
+    if (!found)
+        return 0;
+    *outT = best;
+    return 1;
+}
+
+// Is the point inside the convex polygon, looking down the z axis (the plane frame of fn_8002C014)?
+inline int PolygonContains(Vec3* poly, int count, Vec3* point) {
+    Vec3* end = poly + count;
+    Vec3* prev = end - 1;
+    Vec3* p;
+    for (p = poly; p < poly + count; p++) {
+        if ((p->x - prev->x) * (point->y - p->y) - (point->x - p->x) * (p->y - prev->y) > 0.0f)
+            return 0;
+        prev = p;
+    }
+    return 1;
+}
+
+// 0x8002F830: the point of the polygon nearest to center, if its squared distance is at most radiusSq.
+extern "C" int fn_8002F830(Vec3* poly, int count, Vec3* center, Vec3* outPoint, float radiusSq) {
+    if (PolygonContains(poly, count, center)) {
+        VecCopy(outPoint, center);
+        return 1;
+    }
+
+    Vec3* end = poly + count;
+    Vec3* prev = end - 1;
+    Vec3* p;
+    int found = 0;
+
+    for (p = poly; p < poly + count; p++) {
+        float wx = center->x - p->x;
+        float wy = center->y - p->y;
+        float wz = center->z - p->z;
+        float ex = prev->x - p->x;
+        float ey = prev->y - p->y;
+        float ez = prev->z - p->z;
+        float d = wx * ex + wy * ey + wz * ez;
+        if (d < 0.0f) {
+            float len = wx * wx + wy * wy + wz * wz;
+            if (len <= radiusSq) {
+                VecCopy(outPoint, p);
+                radiusSq = len;
+                found = 1;
+            }
+        } else {
+            float len = ex * ex + ey * ey + ez * ez;
+            if (d <= len) {
+                float t = d / len;
+                Vec3 q;
+                float dx, dy, dz;
+                q.x = ex * t + p->x;
+                q.y = ey * t + p->y;
+                q.z = ez * t + p->z;
+                dx = q.x - center->x;
+                dy = q.y - center->y;
+                dz = q.z - center->z;
+                float dist = dx * dx + dy * dy + dz * dz;
+                if (dist <= radiusSq) {
+                    VecCopy(outPoint, &q);
+                    radiusSq = dist;
+                    found = 1;
+                }
+            }
+        }
+        prev = p;
+    }
+    return found;
+}
+
 // 0x8002FA34
 bool StreamSlotIdle(int index) {
     if (index >= 0 && index < lbl_804D42E8) {
@@ -1052,10 +1691,409 @@ inline void VecSum(Vec3* out, const Vec3* a, const Vec3* b) {
     out->z = a->z + b->z;
 }
 
-inline void VecDiff(Vec3* out, const Vec3* a, const Vec3* b) {
-    out->x = a->x - b->x;
-    out->y = a->y - b->y;
-    out->z = a->z - b->z;
+// 0x800312B4: squared distance between a point and the triangle v0 + s * e0 + t * e1; the parameters of the nearest
+// point go to *s and *t (either may be null). Same algorithm as Magic Software's point-triangle test.
+float fn_800312B4(const Vec3* point, const Vec3* v0, const Vec3* e0, const Vec3* e1, float* sOut, float* tOut) {
+    float dx = v0->x - point->x;
+    float dy = v0->y - point->y;
+    float dz = v0->z - point->z;
+    float a00 = e0->x * e0->x + e0->y * e0->y + e0->z * e0->z;
+    float a01 = e0->x * e1->x + e0->y * e1->y + e0->z * e1->z;
+    float a11 = e1->x * e1->x + e1->y * e1->y + e1->z * e1->z;
+    float b0 = dx * e0->x + dy * e0->y + dz * e0->z;
+    float b1 = dx * e1->x + dy * e1->y + dz * e1->z;
+    float c = dx * dx + dy * dy + dz * dz;
+    float det = __fabsf(a00 * a11 - a01 * a01);
+    float s = a01 * b1 - a11 * b0;
+    float t = a01 * b0 - a00 * b1;
+    float dist;
+
+    if (s + t <= det) {
+        if (s < 0.0f) {
+            if (t < 0.0f) {
+                // region 4
+                if (b0 < 0.0f) {
+                    t = 0.0f;
+                    if (-b0 >= a00) {
+                        s = 1.0f;
+                        dist = a00 + 2.0f * b0 + c;
+                    } else {
+                        s = -b0 / a00;
+                        dist = b0 * s + c;
+                    }
+                } else {
+                    s = 0.0f;
+                    if (b1 >= 0.0f) {
+                        t = 0.0f;
+                        dist = c;
+                    } else if (-b1 >= a11) {
+                        t = 1.0f;
+                        dist = a11 + 2.0f * b1 + c;
+                    } else {
+                        t = -b1 / a11;
+                        dist = b1 * t + c;
+                    }
+                }
+            } else {
+                // region 3
+                s = 0.0f;
+                if (b1 >= 0.0f) {
+                    t = 0.0f;
+                    dist = c;
+                } else if (-b1 >= a11) {
+                    t = 1.0f;
+                    dist = a11 + 2.0f * b1 + c;
+                } else {
+                    t = -b1 / a11;
+                    dist = b1 * t + c;
+                }
+            }
+        } else if (t < 0.0f) {
+            // region 5
+            t = 0.0f;
+            if (b0 >= 0.0f) {
+                s = 0.0f;
+                dist = c;
+            } else if (-b0 >= a00) {
+                s = 1.0f;
+                dist = a00 + 2.0f * b0 + c;
+            } else {
+                s = -b0 / a00;
+                dist = b0 * s + c;
+            }
+        } else {
+            // region 0: inside
+            float inv = 1.0f / det;
+            s *= inv;
+            t *= inv;
+            dist = s * (a00 * s + a01 * t + 2.0f * b0) + t * (a01 * s + a11 * t + 2.0f * b1) + c;
+        }
+    } else if (s < 0.0f) {
+        // region 2
+        float tmp0 = a01 + b0;
+        float tmp1 = a11 + b1;
+        if (tmp1 > tmp0) {
+            float numer = tmp1 - tmp0;
+            float denom = a11 + (a00 - 2.0f * a01);
+            if (numer >= denom) {
+                s = 1.0f;
+                t = 0.0f;
+                dist = a00 + 2.0f * b0 + c;
+            } else {
+                s = numer / denom;
+                t = 1.0f - s;
+                dist = s * (a00 * s + a01 * t + 2.0f * b0) + t * (a01 * s + a11 * t + 2.0f * b1) + c;
+            }
+        } else {
+            s = 0.0f;
+            if (tmp1 <= 0.0f) {
+                t = 1.0f;
+                dist = a11 + 2.0f * b1 + c;
+            } else if (b1 >= 0.0f) {
+                t = 0.0f;
+                dist = c;
+            } else {
+                t = -b1 / a11;
+                dist = b1 * t + c;
+            }
+        }
+    } else if (t < 0.0f) {
+        // region 6
+        float tmp0 = a01 + b1;
+        float tmp1 = a00 + b0;
+        if (tmp1 > tmp0) {
+            float numer = tmp1 - tmp0;
+            float denom = a11 + (a00 - 2.0f * a01);
+            if (numer >= denom) {
+                t = 1.0f;
+                s = 0.0f;
+                dist = a11 + 2.0f * b1 + c;
+            } else {
+                t = numer / denom;
+                s = 1.0f - t;
+                dist = s * (a00 * s + a01 * t + 2.0f * b0) + t * (a01 * s + a11 * t + 2.0f * b1) + c;
+            }
+        } else {
+            t = 0.0f;
+            if (tmp1 <= 0.0f) {
+                s = 1.0f;
+                dist = a00 + 2.0f * b0 + c;
+            } else if (b0 >= 0.0f) {
+                s = 0.0f;
+                dist = c;
+            } else {
+                s = -b0 / a00;
+                dist = b0 * s + c;
+            }
+        }
+    } else {
+        // region 1
+        float numer = a11 + b1 - a01 - b0;
+        if (numer <= 0.0f) {
+            s = 0.0f;
+            t = 1.0f;
+            dist = a11 + 2.0f * b1 + c;
+        } else {
+            float denom = a11 + (a00 - 2.0f * a01);
+            if (numer >= denom) {
+                s = 1.0f;
+                t = 0.0f;
+                dist = a00 + 2.0f * b0 + c;
+            } else {
+                s = numer / denom;
+                t = 1.0f - s;
+                dist = s * (a00 * s + a01 * t + 2.0f * b0) + t * (a01 * s + a11 * t + 2.0f * b1) + c;
+            }
+        }
+    }
+    if (sOut != 0)
+        *sOut = s;
+    if (tOut != 0)
+        *tOut = t;
+    return __fabsf(dist);
+}
+
+// 0x8003174C: squared distance between the segments start + s * dir and org + t * edge; the parameters of the nearest
+// points go to *sOut and *tOut (either may be null). Same algorithm as Magic Software's segment-segment test.
+float fn_8003174C(const Vec3* start, const Vec3* dir, const Vec3* org, const Vec3* edge, float* sOut, float* tOut) {
+    float dx = start->x - org->x;
+    float dy = start->y - org->y;
+    float dz = start->z - org->z;
+    float a00 = dir->x * dir->x + dir->y * dir->y + dir->z * dir->z;
+    float a01 = -(dir->x * edge->x + dir->y * edge->y + dir->z * edge->z);
+    float a11 = edge->x * edge->x + edge->y * edge->y + edge->z * edge->z;
+    float b0 = dx * dir->x + dy * dir->y + dz * dir->z;
+    float c = dx * dx + dy * dy + dz * dz;
+    float det = __fabsf(a00 * a11 - a01 * a01);
+    float s;
+    float t;
+    float tmp;
+    float dist;
+
+    if (det >= 1.1920929e-7f) {
+        float b1 = -(dx * edge->x + dy * edge->y + dz * edge->z);
+        s = a01 * b1 - a11 * b0;
+        t = a01 * b0 - a00 * b1;
+        if (s >= 0.0f) {
+            if (s <= det) {
+                if (t >= 0.0f) {
+                    if (t <= det) {
+                        // region 0: both interior
+                        float inv = 1.0f / det;
+                        t *= inv;
+                        s *= inv;
+                        dist = s * (a00 * s + a01 * t + 2.0f * b0) + t * (a01 * s + a11 * t + 2.0f * b1) + c;
+                    } else {
+                        // region 3
+                        t = 1.0f;
+                        tmp = a01 + b0;
+                        if (tmp >= 0.0f) {
+                            s = 0.0f;
+                            dist = a11 + 2.0f * b1 + c;
+                        } else if (-tmp >= a00) {
+                            s = 1.0f;
+                            dist = c + (a00 + a11) + 2.0f * (b1 + tmp);
+                        } else {
+                            s = -tmp / a00;
+                            dist = c + (a11 + (2.0f * b1 + tmp * s));
+                        }
+                    }
+                } else {
+                    // region 7
+                    t = 0.0f;
+                    if (b0 >= 0.0f) {
+                        s = 0.0f;
+                        dist = c;
+                    } else if (-b0 >= a00) {
+                        s = 1.0f;
+                        dist = a00 + 2.0f * b0 + c;
+                    } else {
+                        s = -b0 / a00;
+                        dist = b0 * s + c;
+                    }
+                }
+            } else if (t >= 0.0) {
+                if (t <= det) {
+                    // region 1
+                    s = 1.0f;
+                    tmp = a01 + b1;
+                    if (tmp >= 0.0f) {
+                        t = 0.0f;
+                        dist = a00 + 2.0f * b0 + c;
+                    } else if (-tmp >= a11) {
+                        t = 1.0f;
+                        dist = c + (a00 + a11) + 2.0f * (b0 + tmp);
+                    } else {
+                        t = -tmp / a11;
+                        dist = c + (a00 + (2.0f * b0 + tmp * t));
+                    }
+                } else {
+                    // region 2
+                    tmp = a01 + b0;
+                    if (-tmp <= a00) {
+                        t = 1.0f;
+                        if (tmp >= 0.0f) {
+                            s = 0.0f;
+                            dist = a11 + 2.0f * b1 + c;
+                        } else {
+                            s = -tmp / a00;
+                            dist = c + (a11 + (2.0f * b1 + tmp * s));
+                        }
+                    } else {
+                        s = 1.0f;
+                        tmp = a01 + b1;
+                        if (tmp >= 0.0f) {
+                            t = 0.0f;
+                            dist = a00 + 2.0f * b0 + c;
+                        } else if (-tmp >= a11) {
+                            t = 1.0f;
+                            dist = c + (a00 + a11) + 2.0f * (b0 + tmp);
+                        } else {
+                            t = -tmp / a11;
+                            dist = c + (a00 + (2.0f * b0 + tmp * t));
+                        }
+                    }
+                }
+            } else {
+                // region 8
+                if (-b0 < a00) {
+                    t = 0.0f;
+                    if (b0 >= 0.0f) {
+                        s = 0.0f;
+                        dist = c;
+                    } else {
+                        s = -b0 / a00;
+                        dist = b0 * s + c;
+                    }
+                } else {
+                    s = 1.0f;
+                    tmp = a01 + b1;
+                    if (tmp >= 0.0f) {
+                        t = 0.0f;
+                        dist = a00 + 2.0f * b0 + c;
+                    } else if (-tmp >= a11) {
+                        t = 1.0f;
+                        dist = c + (a00 + a11) + 2.0f * (b0 + tmp);
+                    } else {
+                        t = -tmp / a11;
+                        dist = c + (a00 + (2.0f * b0 + tmp * t));
+                    }
+                }
+            }
+        } else if (t >= 0.0f) {
+            if (t <= det) {
+                // region 5
+                s = 0.0f;
+                if (b1 >= 0.0f) {
+                    t = 0.0f;
+                    dist = c;
+                } else if (-b1 >= a11) {
+                    t = 1.0f;
+                    dist = a11 + 2.0f * b1 + c;
+                } else {
+                    t = -b1 / a11;
+                    dist = b1 * t + c;
+                }
+            } else {
+                // region 4
+                tmp = a01 + b0;
+                if (tmp < 0.0f) {
+                    t = 1.0f;
+                    if (-tmp >= a00) {
+                        s = 1.0f;
+                        dist = c + (a00 + a11) + 2.0f * (b1 + tmp);
+                    } else {
+                        s = -tmp / a00;
+                        dist = c + (a11 + (2.0f * b1 + tmp * s));
+                    }
+                } else {
+                    s = 0.0f;
+                    if (b1 >= 0.0f) {
+                        t = 0.0f;
+                        dist = c;
+                    } else if (-b1 >= a11) {
+                        t = 1.0f;
+                        dist = a11 + 2.0f * b1 + c;
+                    } else {
+                        t = -b1 / a11;
+                        dist = b1 * t + c;
+                    }
+                }
+            }
+        } else {
+            // region 6
+            if (b0 < 0.0f) {
+                t = 0.0f;
+                if (-b0 >= a00) {
+                    s = 1.0f;
+                    dist = a00 + 2.0f * b0 + c;
+                } else {
+                    s = -b0 / a00;
+                    dist = b0 * s + c;
+                }
+            } else {
+                s = 0.0f;
+                if (b1 >= 0.0f) {
+                    t = 0.0f;
+                    dist = c;
+                } else if (-b1 >= a11) {
+                    t = 1.0f;
+                    dist = a11 + 2.0f * b1 + c;
+                } else {
+                    t = -b1 / a11;
+                    dist = b1 * t + c;
+                }
+            }
+        }
+    } else {
+        // parallel
+        float b1;
+        if (a01 > 0.0f) {
+            if (b0 >= 0.0f) {
+                s = 0.0f;
+                t = 0.0f;
+                dist = c;
+            } else if (-b0 <= a00) {
+                s = -b0 / a00;
+                t = 0.0f;
+                dist = b0 * s + c;
+            } else {
+                b1 = -(dx * edge->x + dy * edge->y + dz * edge->z);
+                s = 1.0f;
+                tmp = a00 + b0;
+                if (-tmp >= a01) {
+                    t = 1.0f;
+                    dist = c + (a11 + (a00 + 2.0f * (b1 + (a01 + b0))));
+                } else {
+                    t = -tmp / a01;
+                    dist = t * (a11 * t + 2.0f * (a01 + b1)) + (c + (2.0f * b0 + a00));
+                }
+            }
+        } else if (-b0 >= a00) {
+            s = 1.0f;
+            t = 0.0f;
+            dist = a00 + 2.0f * b0 + c;
+        } else if (b0 <= 0.0f) {
+            s = -b0 / a00;
+            t = 0.0f;
+            dist = b0 * s + c;
+        } else {
+            b1 = -(dx * edge->x + dy * edge->y + dz * edge->z);
+            s = 0.0f;
+            if (b0 >= -a01) {
+                t = 1.0f;
+                dist = a11 + 2.0f * b1 + c;
+            } else {
+                t = -b0 / a01;
+                dist = t * (a11 * t + 2.0f * b1) + c;
+            }
+        }
+    }
+    if (sOut != 0)
+        *sOut = s;
+    if (tOut != 0)
+        *tOut = t;
+    return __fabsf(dist);
 }
 
 // 0x8002FE64: squared distance between the segment start + r * dir and the triangle v0 + s * e0 + t * e1; the
@@ -1608,48 +2646,16 @@ extern "C" int fn_80032200() {
 // ---- Functions not drafted yet (declarations only; retail assembly is used for them) ----
 
 // ---- Functions not drafted yet ----
-// TODO (not drafted yet, 0x28C bytes at 0x8002AAC4)
-extern "C" void fn_8002AAC4();
-// TODO (not drafted yet, 0x3CC bytes at 0x8002AD50)
-extern "C" void fn_8002AD50();
-// TODO (not drafted yet, 0x644 bytes at 0x8002B11C)
-extern "C" void fn_8002B11C();
 // TODO (not drafted yet, 0x178 bytes at 0x8002CBE4)
-// TODO (not drafted yet, 0x3C0 bytes at 0x8002CD5C)
-extern "C" void fn_8002CD5C();
-// TODO (not drafted yet, 0x3C4 bytes at 0x8002D11C)
-extern "C" void fn_8002D11C();
-// TODO (not drafted yet, 0x644 bytes at 0x8002D4E0)
-extern "C" void fn_8002D4E0();
-// TODO (not drafted yet, 0x2F0 bytes at 0x8002F108)
-// TODO (not drafted yet, 0x438 bytes at 0x8002F3F8)
-// TODO (not drafted yet, 0x204 bytes at 0x8002F830)
-// TODO (not drafted yet, 0x498 bytes at 0x800312B4)
-// TODO (not drafted yet, 0x6FC bytes at 0x8003174C)
-// TODO (not drafted yet, 0x210 bytes at 0x8003226C)
-extern "C" void fn_8003226C();
 // TODO (not drafted yet, 0x120 bytes at 0x80032D34)
 // TODO (not drafted yet, 0x180 bytes at 0x80032E54)
 extern "C" void fn_80032E54();
-// TODO (not drafted yet, 0x224 bytes at 0x80032FD4)
-extern "C" void fn_80032FD4();
-// TODO (not drafted yet, 0x1E8 bytes at 0x800331F8)
 // TODO (not drafted yet, 0x70 bytes at 0x800333E0)
 // TODO (not drafted yet, 0x54 bytes at 0x80033450)
-// TODO (not drafted yet, 0x314 bytes at 0x800334A4)
-// TODO (not drafted yet, 0x328 bytes at 0x800337B8)
-// TODO (not drafted yet, 0x654 bytes at 0x80033AE0)
-extern "C" void fn_80033AE0();
-// TODO (not drafted yet, 0x488 bytes at 0x80034134)
-extern "C" void fn_80034134();
 // TODO (not drafted yet, 0x1BC bytes at 0x800345BC)
 extern "C" void fn_800345BC();
-// TODO (not drafted yet, 0x6B8 bytes at 0x80034778)
-extern "C" void fn_80034778();
 // TODO (not drafted yet, 0x144 bytes at 0x80034E30)
 // TODO (not drafted yet, 0x1A8 bytes at 0x80034F74)
-// TODO (not drafted yet, 0x214 bytes at 0x8003511C)
-extern "C" void fn_8003511C();
 // TODO (not drafted yet, 0xC8 bytes at 0x80035330)
 // TODO (not drafted yet, 0x3E8 bytes at 0x800353F8)
 extern "C" void fn_800353F8();
@@ -1737,6 +2743,75 @@ inline int RayTriangle(const Vec3* o, const Vec3* d, float ax, float ay, float a
         return 0;
     *t = inv * (e2x * qx + e2y * qy + e2z * qz);
     return 1;
+}
+
+// The second kind of model records (lbl_804D42C4): a primitive list per model.
+struct ShapePrim {
+    u8 pad00[6];
+    s16 bone;           // 0x06
+    u8 pad08[4];
+    u32 flags;          // 0x0C
+    u8 pad10[0x20 - 0x10];
+};
+
+struct ShapeEntry {
+    ShapePrim* prims;   // 0x00
+    int count;          // 0x04
+};
+
+extern "C" int fn_8003247C(u32 id, int mesh, Vec3* start, Vec3* end, PlaceF* places, Vec3* outPoint, Vec3* outNormal,
+                           u32* flags, int* outTex, float* outDistSq);
+
+// 0x8003226C: segment start-end against one mesh (or primitive) of a model, after a quick test of its bone's box.
+extern "C" int fn_8003226C(u32 id, int mesh, Vec3* start, Vec3* end, PlaceF* places, CollBox* boxes, Vec3* outPoint,
+                           Vec3* outNormal, u32* flags, int* outTex, float* outDistSq) {
+    int model = id & 0xFFFF;
+
+    *outDistSq = 3.4028235e38f;
+    if (lbl_804D42CC != 0) {
+        ModelEntry* e;
+        ModelMesh* m;
+        ModelMesh* meshes;
+        if (model < 0 || model >= lbl_804D42D0)
+            return 0;
+        e = (ModelEntry*)lbl_804D42CC + model;
+        if (mesh < 0 || mesh >= e->meshCount)
+            return 0;
+        meshes = fn_8003DEFC(e);
+        if (meshes == 0)
+            return 0;
+        m = &meshes[mesh];
+        if (m->flags & 0x140F)
+            return 0;
+        if (m->bone >= 0 && m->bone < 0xFFFF) {
+            Vec3 hit;
+            Vec3 nrm;
+            float t;
+            if (!fn_800331F8(start, end, &boxes[m->bone], &places[m->bone], &hit, &nrm, &t))
+                return 0;
+        }
+        return fn_8003247C(id, mesh, start, end, places, outPoint, outNormal, flags, outTex, outDistSq);
+    }
+    {
+        ShapeEntry* e;
+        ShapePrim* prim;
+        if (lbl_804D42C4 == 0 || model < 0 || model >= lbl_804D42C8)
+            return 0;
+        e = (ShapeEntry*)lbl_804D42C4 + model;
+        if (mesh < 0 || mesh >= e->count)
+            return 0;
+        prim = &e->prims[mesh];
+        if (prim->flags & 0x140F)
+            return 0;
+        if (prim->bone >= 0) {
+            Vec3 hit;
+            Vec3 nrm;
+            float t;
+            if (!fn_800331F8(start, end, &boxes[prim->bone], &places[prim->bone], &hit, &nrm, &t))
+                return 0;
+        }
+    }
+    return 0;
 }
 
 // 0x8003247C: segment start-end against the triangles of one mesh of a model; places holds the placement of each
@@ -1908,7 +2983,7 @@ extern "C" int fn_80032D34(Vec3* org, void* b, Rec18* p18, Mtx34* p30, int count
     int i;
     int found = 0;
     for (i = 0; i < count; i++) {
-        if (fn_800331F8(org, b, &p18[i], &p30[i], &pos, &nrm, &t)) {
+        if (fn_800331F8(org, (Vec3*)b, (CollBox*)&p18[i], (PlaceF*)&p30[i], &pos, &nrm, &t)) {
             float d = SqDist(&pos, org);
             if (d < best) {
                 *outIndex = i;
@@ -1920,6 +2995,91 @@ extern "C" int fn_80032D34(Vec3* org, void* b, Rec18* p18, Mtx34* p30, int count
         }
     }
     return found;
+}
+
+// Half size and centre of a box {min, max}; used for both boxes of fn_80032FD4.
+inline void BoxHalfCenter(Vec3* half, Vec3* center, const CollBox* box) {
+    half->x = 0.5f * (box->max.x - box->min.x);
+    center->x = box->max.x - half->x;
+    half->y = 0.5f * (box->max.y - box->min.y);
+    center->y = box->max.y - half->y;
+    half->z = 0.5f * (box->max.z - box->min.z);
+    center->z = box->max.z - half->z;
+}
+
+extern "C" {
+int fn_80033AE0(Vec3* halfA, Vec3* centerA, Vec3* axesA, Vec3* halfB, Vec3* centerB, Vec3* axesB);
+int fn_80034134(Vec3* seg, Vec3* box, Vec3* pos, Vec3* nrm, float* t);
+}
+
+// 0x80032FD4: do two placed boxes overlap? Builds centre, half size and axes of both.
+extern "C" int fn_80032FD4(CollBox* boxA, PlaceF* placeA, CollBox* boxB, PlaceF* placeB) {
+    Vec3 axesA[3];
+    Vec3 axesB[3];
+    Vec3 halfA;
+    Vec3 halfB;
+    Vec3 worldA;
+    Vec3 worldB;
+    Vec3 centerA;
+    Vec3 centerB;
+
+    VecCopy(&axesA[0], (Vec3*)&placeA->rot.m[0]);
+    VecCopy(&axesB[0], (Vec3*)&placeB->rot.m[0]);
+    VecCopy(&axesA[1], (Vec3*)&placeA->rot.m[1]);
+    VecCopy(&axesB[1], (Vec3*)&placeB->rot.m[1]);
+    VecCopy(&axesA[2], (Vec3*)&placeA->rot.m[2]);
+    VecCopy(&axesB[2], (Vec3*)&placeB->rot.m[2]);
+    BoxHalfCenter(&halfA, &centerA, boxA);
+    fn_800A0100(placeA);
+    fn_800A0094(&centerA, &centerA);
+    worldA.x = placeA->pos.x + centerA.x;
+    worldA.y = placeA->pos.y + centerA.y;
+    worldA.z = placeA->pos.z + centerA.z;
+    BoxHalfCenter(&halfB, &centerB, boxB);
+    fn_800A0100(placeB);
+    fn_800A0094(&centerB, &centerB);
+    worldB.x = placeB->pos.x + centerB.x;
+    worldB.y = placeB->pos.y + centerB.y;
+    worldB.z = placeB->pos.z + centerB.z;
+    return fn_80033AE0(&halfA, &worldA, axesA, &halfB, &worldB, axesB);
+}
+
+// 0x800331F8: segment start-end against one placed box (in its own frame). Returns 1 with the hit point and normal,
+// -1 when start is inside the box, 0 for a miss or an empty segment.
+extern "C" int fn_800331F8(Vec3* start, Vec3* end, CollBox* box, PlaceF* place, Vec3* pos, Vec3* nrm, float* t) {
+    Vec3 seg[2];
+    Vec3 localStart;
+    Vec3 localEnd;
+    int r;
+
+    localStart.x = start->x - place->pos.x;
+    localStart.y = start->y - place->pos.y;
+    localStart.z = start->z - place->pos.z;
+    localEnd.x = end->x - place->pos.x;
+    localEnd.y = end->y - place->pos.y;
+    localEnd.z = end->z - place->pos.z;
+    if (start->x == end->x && start->y == end->y && start->z == end->z)
+        return 0;
+    lbl_80449068 = *place;
+    fn_800A0094(&seg[0], &localStart);
+    fn_800A0094(&seg[1], &localEnd);
+    r = fn_80034134(seg, &box->min, pos, nrm, t);
+    if (r == 1) {
+        fn_800A0100(place);
+        fn_800A0094(&localStart, pos);
+        fn_800A0094(nrm, nrm);
+        pos->x = localStart.x + place->pos.x;
+        pos->y = localStart.y + place->pos.y;
+        pos->z = localStart.z + place->pos.z;
+        return 1;
+    }
+    if (r == -1) {
+        VecCopy(pos, start);
+        nrm->x = nrm->y = nrm->z = 0.0f;
+        *t = 0.0f;
+        return -1;
+    }
+    return 0;
 }
 
 // 0x800333E0: test a box against the node table with an identity matrix
@@ -1938,6 +3098,505 @@ extern "C" int fn_80033450(int a, float* box, void* c) {
     else if (lbl_804D42B0 != 0)
         r = fn_800334A4(a, box, c);
     return r;
+}
+
+// Primitive of the model lists at lbl_804D42B0 (vertex positions in a plain float array).
+struct CollPrim {
+    int tex;            // 0x00
+    u8 pad04[4];
+    int count;          // 0x08: vertex count
+    u32 flags;          // 0x0C: bit 0: triangle list, else strip
+    u8 pad10[4];
+    Vec3* verts;        // 0x14
+};
+
+struct CollPrimList {
+    CollPrim** prims;   // 0x00
+    int count;          // 0x04
+};
+
+// The turf zone items and regions of Turf.cpp, as read here (same layout).
+struct TurfItem {
+    int tex;            // 0x00
+    u8 pad04[4];
+    int vtxCount;       // 0x08
+    u32 flags;          // 0x0C
+    u8 pad10[0x2C - 0x10];
+    u8* offA;           // 0x2C: display list
+    u8 pad30[4];
+    Vec3* offB;         // 0x34: vertex positions
+    u8 pad38[0x44 - 0x38];
+};
+
+struct TurfRegion {
+    float bounds[6];    // 0x00
+    s16* indices;       // 0x18
+    s16 count;          // 0x1C
+    s16 zone;           // 0x1E
+};
+
+// A 10-byte vertex of the display list; the first word is the position index.
+struct TurfDlVertex {
+    u16 pos;
+    u8 rest[8];
+};
+
+// Hit list filled by fn_800337B8 when the caller wants more than a yes/no answer.
+struct ItemHit {
+    TurfItem* item;
+    int first;
+};
+
+struct ItemHitList {
+    int count;          // 0x00
+    int max;            // 0x04
+    ItemHit* hits;      // 0x08
+};
+
+extern "C" u32 fn_800102F8(int tex);
+TurfItem* TurfRegionItems(TurfRegion* region);
+extern "C" int fn_80034778(Vec3* center, Vec3* half, Vec3* tri);
+
+inline int VecEqual(const Vec3* a, const Vec3* b) {
+    return a->x == b->x && a->y == b->y && a->z == b->z;
+}
+
+// 0x800334A4: does a box touch any solid triangle of the model list of region `index`?
+extern "C" int fn_800334A4(int index, float* bounds, void* m) {
+    CollBox* box = (CollBox*)bounds;
+    PlaceF* place = (PlaceF*)m;
+    if (index >= 0 && index < lbl_804D42B8) {
+        Vec3 local[3];
+        Vec3 tri[3];
+        Vec3 center;
+        Vec3 half;
+        Vec3 tmp;
+        Vec3 origin;
+        CollPrimList* list;
+        CollPrim** prim;
+        int i;
+        int n;
+
+        list = &((CollPrimList*)lbl_804D42B0)[index];
+        half.x = (box->max.x - box->min.x) * 0.5f;
+        center.x = box->min.x + half.x;
+        half.y = (box->max.y - box->min.y) * 0.5f;
+        center.y = box->min.y + half.y;
+        half.z = (box->max.z - box->min.z) * 0.5f;
+        center.z = box->min.z + half.z;
+        lbl_80449068 = *place;
+        origin = place->pos;
+        n = list->count;
+        prim = list->prims;
+        for (i = 0; i < n; i++) {
+            CollPrim* p = *prim++;
+            int step;
+            int v;
+            if (fn_800102F8(p->tex) & 0x1000)
+                continue;
+            step = 1;
+            if (p->flags & 1)
+                step = 3;
+            for (v = 0; v < p->count - 2; v += step) {
+                int k;
+                VecSet(&tri[0], p->verts[v].x, p->verts[v].y, p->verts[v].z);
+                VecSet(&tri[1], p->verts[v + 1].x, p->verts[v + 1].y, p->verts[v + 1].z);
+                VecSet(&tri[2], p->verts[v + 2].x, p->verts[v + 2].y, p->verts[v + 2].z);
+                if (VecEqual(&tri[0], &tri[1]) || VecEqual(&tri[1], &tri[2]) || VecEqual(&tri[2], &tri[0]))
+                    continue;
+                for (k = 0; k < 3; k++) {
+                    tri[k].x -= origin.x;
+                    tri[k].y -= origin.y;
+                    tri[k].z -= origin.z;
+                    fn_800A0094(&tmp, &tri[k]);
+                    local[k].x = tmp.x;
+                    local[k].y = tmp.y;
+                    local[k].z = tmp.z;
+                }
+                if (fn_80034778(&center, &half, local))
+                    return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+// 0x800337B8: does a box touch a solid turf triangle of region `index`? With hits, collects every touching triangle.
+extern "C" int fn_800337B8(int index, float* bounds, Mtx34* m, void* d) {
+    CollBox* box = (CollBox*)bounds;
+    PlaceF* place = (PlaceF*)m;
+    ItemHitList* hits = (ItemHitList*)d;
+    int found = 0;
+    if (index >= 0 && index < lbl_804D42C0) {
+        Vec3 local[3];
+        Vec3 tri[3];
+        Vec3 center;
+        Vec3 half;
+        Vec3 tmp;
+        Vec3 origin;
+        int idx[3];
+        TurfRegion* region;
+        TurfItem* items;
+        s16* list;
+        int count;
+        int i;
+
+        region = &((TurfRegion*)lbl_804D42BC)[index];
+        half.x = 0.5f * (box->max.x - box->min.x);
+        center.x = box->min.x + half.x;
+        half.y = 0.5f * (box->max.y - box->min.y);
+        center.y = box->min.y + half.y;
+        half.z = 0.5f * (box->max.z - box->min.z);
+        center.z = box->min.z + half.z;
+        lbl_80449068 = *place;
+        origin = place->pos;
+        items = TurfRegionItems(region);
+        list = region->indices;
+        count = region->count;
+        if (items == 0)
+            return 0;
+        for (i = 0; i < count; i++) {
+            TurfItem* item = &items[list[i]];
+            int step;
+            int v;
+            if (fn_800102F8(item->tex) & 0x1000)
+                continue;
+            step = 1;
+            if (item->flags & 1)
+                step = 3;
+            for (v = 0; v < item->vtxCount - 2; v += step) {
+                int k;
+                TurfDlVertex* dl = (TurfDlVertex*)(item->offA + 0xC);
+                idx[0] = dl[v].pos;
+                idx[1] = dl[v + 1].pos;
+                idx[2] = dl[v + 2].pos;
+                if (idx[0] == idx[1] || idx[1] == idx[2] || idx[2] == idx[0])
+                    continue;
+                for (k = 0; k < 3; k++) {
+                    tri[k].x = item->offB[idx[k]].x - origin.x;
+                    tri[k].y = item->offB[idx[k]].y - origin.y;
+                    tri[k].z = item->offB[idx[k]].z - origin.z;
+                    fn_800A0094(&tmp, &tri[k]);
+                    local[k].x = tmp.x;
+                    local[k].y = tmp.y;
+                    local[k].z = tmp.z;
+                }
+                if (fn_80034778(&center, &half, local)) {
+                    found = 1;
+                    if (hits == 0)
+                        return 1;
+                    if (hits->hits != 0 && hits->count < hits->max) {
+                        hits->hits[hits->count].item = item;
+                        hits->hits[hits->count].first = v;
+                        hits->count++;
+                    }
+                }
+            }
+        }
+    }
+    return found;
+}
+
+// Absolute value by branch (the form retail expands in fn_80033AE0, not fabs).
+inline float BranchAbs(float x) {
+    if (x < 0.0f)
+        x = -x;
+    return x;
+}
+
+// 0x80033AE0: separating-axis test of two oriented boxes (half sizes, centres, rows of axes).
+extern "C" int fn_80033AE0(Vec3* halfA, Vec3* centerA, Vec3* axesA, Vec3* halfB, Vec3* centerB, Vec3* axesB) {
+    float rot[3][3];
+    float ab[3][3];
+    float dist[3];
+    float dx = centerB->x - centerA->x;
+    float dy = centerB->y - centerA->y;
+    float dz = centerB->z - centerA->z;
+    int i;
+
+    dist[0] = dx * axesA[0].x + dy * axesA[0].y + dz * axesA[0].z;
+    dist[1] = dx * axesA[1].x + dy * axesA[1].y + dz * axesA[1].z;
+    dist[2] = dx * axesA[2].x + dy * axesA[2].y + dz * axesA[2].z;
+    for (i = 0; i < 3; i++) {
+        rot[i][0] = axesA[i].x * axesB[0].x + axesA[i].y * axesB[0].y + axesA[i].z * axesB[0].z;
+        rot[i][1] = axesA[i].x * axesB[1].x + axesA[i].y * axesB[1].y + axesA[i].z * axesB[1].z;
+        rot[i][2] = axesA[i].x * axesB[2].x + axesA[i].y * axesB[2].y + axesA[i].z * axesB[2].z;
+    }
+    for (i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++)
+            ab[i][j] = BranchAbs(rot[i][j]);
+    }
+    if (BranchAbs(dist[0]) > halfA->x + (halfB->x * ab[0][0] + halfB->y * ab[0][1] + halfB->z * ab[0][2]))
+        return 0;
+    if (BranchAbs(dist[1]) > halfA->y + (halfB->x * ab[1][0] + halfB->y * ab[1][1] + halfB->z * ab[1][2]))
+        return 0;
+    if (BranchAbs(dist[2]) > halfA->z + (halfB->x * ab[2][0] + halfB->y * ab[2][1] + halfB->z * ab[2][2]))
+        return 0;
+    for (i = 0; i < 3; i++) {
+        if (BranchAbs(dist[0] * rot[0][i] + dist[1] * rot[1][i] + dist[2] * rot[2][i]) >
+            halfA->x * ab[0][i] + halfA->y * ab[1][i] + halfA->z * ab[2][i] + ((float*)halfB)[i])
+            return 0;
+    }
+    if (BranchAbs(dist[2] * rot[1][0] - dist[1] * rot[2][0]) > halfA->y * ab[2][0] + halfA->z * ab[1][0] + (halfB->y * ab[0][2] + halfB->z * ab[0][1]))
+        return 0;
+    if (BranchAbs(dist[2] * rot[1][1] - dist[1] * rot[2][1]) > halfA->y * ab[2][1] + halfA->z * ab[1][1] + (halfB->x * ab[0][2] + halfB->z * ab[0][0]))
+        return 0;
+    if (BranchAbs(dist[2] * rot[1][2] - dist[1] * rot[2][2]) > halfA->y * ab[2][2] + halfA->z * ab[1][2] + (halfB->x * ab[0][1] + halfB->y * ab[0][0]))
+        return 0;
+    if (BranchAbs(dist[0] * rot[2][0] - dist[2] * rot[0][0]) > halfA->x * ab[2][0] + halfA->z * ab[0][0] + (halfB->y * ab[1][2] + halfB->z * ab[1][1]))
+        return 0;
+    if (BranchAbs(dist[0] * rot[2][1] - dist[2] * rot[0][1]) > halfA->x * ab[2][1] + halfA->z * ab[0][1] + (halfB->x * ab[1][2] + halfB->z * ab[1][0]))
+        return 0;
+    if (BranchAbs(dist[0] * rot[2][2] - dist[2] * rot[0][2]) > halfA->x * ab[2][2] + halfA->z * ab[0][2] + (halfB->x * ab[1][1] + halfB->y * ab[1][0]))
+        return 0;
+    if (BranchAbs(dist[1] * rot[0][0] - dist[0] * rot[1][0]) > halfA->x * ab[1][0] + halfA->y * ab[0][0] + (halfB->y * ab[2][2] + halfB->z * ab[2][1]))
+        return 0;
+    if (BranchAbs(dist[1] * rot[0][1] - dist[0] * rot[1][1]) > halfA->x * ab[1][1] + halfA->y * ab[0][1] + (halfB->x * ab[2][2] + halfB->z * ab[2][0]))
+        return 0;
+    if (BranchAbs(dist[1] * rot[0][2] - dist[0] * rot[1][2]) > halfA->x * ab[1][2] + halfA->y * ab[0][2] + (halfB->x * ab[2][1] + halfB->y * ab[2][0]))
+        return 0;
+    return 1;
+}
+
+// The six face normals of a box, in the order of the bits of the face mask below (.data of this unit).
+extern "C" Vec3 lbl_80393DC0[6];
+void ViewPlaneFromNormal(float* plane, const Vec3* normal, const Vec3* point);
+
+inline bool PointInBox(const Vec3* p, const Vec3* box) {
+    bool inside = false;
+    if (p->x >= box[0].x && p->y >= box[0].y && p->z >= box[0].z && p->x <= box[1].x && p->y <= box[1].y &&
+        p->z <= box[1].z)
+        inside = true;
+    return inside;
+}
+
+// Which side of the plane {n, d} a point is on: 0 near, 1 in front, 2 behind.
+inline int PlaneSide(float d) {
+    if (d > 0.0001f)
+        return 1;
+    if (d < -0.0001f)
+        return 2;
+    return 0;
+}
+
+// Where the segment from a to b crosses the plane; 0 when both ends are on one side.
+inline int SegmentPlane(const float* plane, const Vec3* a, const Vec3* b, Vec3* point, float* t) {
+    float da = plane[0] * a->x + plane[1] * a->y + plane[2] * a->z;
+    int sa = PlaneSide(da + plane[3]);
+    float db = plane[0] * b->x + plane[1] * b->y + plane[2] * b->z;
+    int sb = PlaneSide(db + plane[3]);
+    if (sa == sb)
+        return 0;
+    if (da != db)
+        *t = (-plane[3] - da) / (db - da);
+    else
+        *t = 0.0f;
+    float x = (b->x - a->x) * *t;
+    float y = (b->y - a->y) * *t;
+    float z = (b->z - a->z) * *t;
+    point->x = a->x + x;
+    point->y = a->y + y;
+    point->z = a->z + z;
+    return 1;
+}
+
+// Is the point on the box face set, ignoring the faces in the mask?
+inline bool PointOnBox(const Vec3* p, const Vec3* box, int mask) {
+    bool on = false;
+    if ((!(mask & 0x4) || p->x >= box[0].x) && (!(mask & 0x10) || p->y >= box[0].y) &&
+        (!(mask & 0x1) || p->z >= box[0].z) && (!(mask & 0x8) || p->x <= box[1].x) &&
+        (!(mask & 0x20) || p->y <= box[1].y) && (!(mask & 0x2) || p->z <= box[1].z))
+        on = true;
+    return on;
+}
+
+// 0x80034134: segment seg[0]-seg[1] against the box {min, max}. -1: both ends inside; 1: it enters or leaves through
+// a face (point, face normal and fraction); 0: no face is crossed.
+extern "C" int fn_80034134(Vec3* seg, Vec3* box, Vec3* pos, Vec3* nrm, float* t) {
+    float best = 1.0f;
+    int face = -1;
+    bool in0 = PointInBox(&seg[0], box);
+    bool in1 = PointInBox(&seg[1], box);
+    float dx, dy, dz;
+    int mask;
+    int i;
+
+    if (in0 && in1)
+        return -1;
+    dz = seg[1].z - seg[0].z;
+    dx = seg[1].x - seg[0].x;
+    dy = seg[1].y - seg[0].y;
+    mask = 0;
+    if (dz < 0.0f)
+        mask |= 0x1;
+    else if (dz > 0.0f)
+        mask |= 0x2;
+    if (dx < 0.0f)
+        mask |= 0x4;
+    else if (dx > 0.0f)
+        mask |= 0x8;
+    if (dy < 0.0f)
+        mask |= 0x10;
+    else if (dy > 0.0f)
+        mask |= 0x20;
+    if (!in0)
+        mask = ~mask & 0x3F;
+    for (i = 0; i < 6; i++) {
+        int bit = 1 << i;
+        if (mask & bit) {
+            float plane[4];
+            Vec3 point;
+            float u;
+            ViewPlaneFromNormal(plane, &lbl_80393DC0[i], (bit & 0x15) ? &box[0] : &box[1]);
+            if (SegmentPlane(plane, &seg[0], &seg[1], &point, &u) && u <= best && PointOnBox(&point, box, ~(1 << i))) {
+                VecCopy(pos, &point);
+                best = u;
+                face = i;
+            }
+        }
+    }
+    if (face != -1) {
+        *t = best;
+        VecCopy(nrm, &lbl_80393DC0[face]);
+        return 1;
+    }
+    return 0;
+}
+
+// Smallest and largest of three values.
+inline void MinMax3(float a, float b, float c, float* min, float* max) {
+    *min = *max = a;
+    if (b < *min)
+        *min = b;
+    if (b > *max)
+        *max = b;
+    if (c < *min)
+        *min = c;
+    if (c > *max)
+        *max = c;
+}
+
+// Does the box (half size on the two other axes: rad = fa * ha + fb * hb) miss the interval [p, q]?
+inline int AxisSeparated(float p, float q, float fa, float ha, float fb, float hb) {
+    float min, max, rad;
+    if (p < q) {
+        min = p;
+        max = q;
+    } else {
+        min = q;
+        max = p;
+    }
+    rad = fa * ha + fb * hb;
+    if (min > rad || max < -rad)
+        return 1;
+    return 0;
+}
+
+// Does the plane {normal, d} cross the box of half size half around the origin?
+inline int PlaneBoxOverlap(const Vec3* normal, float d, const Vec3* half) {
+    float vmin[3];
+    float vmax[3];
+    if (normal->x > 0.0f) {
+        vmin[0] = -half->x;
+        vmax[0] = half->x;
+    } else {
+        vmin[0] = half->x;
+        vmax[0] = -half->x;
+    }
+    if (normal->y > 0.0f) {
+        vmin[1] = -half->y;
+        vmax[1] = half->y;
+    } else {
+        vmin[1] = half->y;
+        vmax[1] = -half->y;
+    }
+    if (normal->z > 0.0f) {
+        vmin[2] = -half->z;
+        vmax[2] = half->z;
+    } else {
+        vmin[2] = half->z;
+        vmax[2] = -half->z;
+    }
+    if (normal->x * vmin[0] + normal->y * vmin[1] + normal->z * vmin[2] + d > 0.0f)
+        return 0;
+    if (normal->x * vmax[0] + normal->y * vmax[1] + normal->z * vmax[2] + d > 0.0f)
+        return 1;
+    return 0;
+}
+
+// 0x80034778: does the triangle tri[3] overlap the box {center, half}? Separating-axis test after Akenine-Moller.
+extern "C" int fn_80034778(Vec3* center, Vec3* half, Vec3* tri) {
+    Vec3 normal;
+    float v0x = tri[0].x - center->x;
+    float v1x = tri[1].x - center->x;
+    float v2x = tri[2].x - center->x;
+    float v0y = tri[0].y - center->y;
+    float v0z = tri[0].z - center->z;
+    float v1y = tri[1].y - center->y;
+    float v1z = tri[1].z - center->z;
+    float v2y = tri[2].y - center->y;
+    float v2z = tri[2].z - center->z;
+    float min, max;
+    float e0x, e0y, e0z;
+    float e1x, e1y, e1z;
+    float e2x, e2y, e2z;
+    float fex, fey, fez;
+
+    MinMax3(v0x, v1x, v2x, &min, &max);
+    if (min > half->x || max < -half->x)
+        return 0;
+    MinMax3(v0y, v1y, v2y, &min, &max);
+    if (min > half->y || max < -half->y)
+        return 0;
+    MinMax3(v0z, v1z, v2z, &min, &max);
+    if (min > half->z || max < -half->z)
+        return 0;
+
+    e0x = v1x - v0x;
+    e1z = v2z - v1z;
+    e0z = v1z - v0z;
+    e1y = v2y - v1y;
+    e1x = v2x - v1x;
+    e0y = v1y - v0y;
+    normal.x = e0y * e1z - e0z * e1y;
+    normal.y = e0z * e1x - e0x * e1z;
+    normal.z = e0x * e1y - e0y * e1x;
+    if (!PlaneBoxOverlap(&normal, -(normal.x * v0x + normal.y * v0y + normal.z * v0z), half))
+        return 0;
+
+    fex = __fabsf(e0x);
+    fey = __fabsf(e0y);
+    fez = __fabsf(e0z);
+    e2x = v0x - v2x;
+    e2y = v0y - v2y;
+    e2z = v0z - v2z;
+    if (AxisSeparated(e0z * v0y - e0y * v0z, e0z * v2y - e0y * v2z, fez, half->y, fey, half->z))
+        return 0;
+    if (AxisSeparated(-e0z * v0x + e0x * v0z, -e0z * v2x + e0x * v2z, fez, half->x, fex, half->z))
+        return 0;
+    if (AxisSeparated(e0y * v2x - e0x * v2y, e0y * v1x - e0x * v1y, fey, half->x, fex, half->y))
+        return 0;
+
+    fex = __fabsf(e1x);
+    fey = __fabsf(e1y);
+    fez = __fabsf(e1z);
+    if (AxisSeparated(e1z * v0y - e1y * v0z, e1z * v2y - e1y * v2z, fez, half->y, fey, half->z))
+        return 0;
+    if (AxisSeparated(-e1z * v0x + e1x * v0z, -e1z * v2x + e1x * v2z, fez, half->x, fex, half->z))
+        return 0;
+    if (AxisSeparated(e1y * v0x - e1x * v0y, e1y * v1x - e1x * v1y, fey, half->x, fex, half->y))
+        return 0;
+
+    fex = __fabsf(e2x);
+    fey = __fabsf(e2y);
+    fez = __fabsf(e2z);
+    if (AxisSeparated(e2z * v0y - e2y * v0z, e2z * v1y - e2y * v1z, fez, half->y, fey, half->z))
+        return 0;
+    if (AxisSeparated(-e2z * v0x + e2x * v0z, -e2z * v1x + e2x * v1z, fez, half->x, fex, half->z))
+        return 0;
+    if (AxisSeparated(e2y * v2x - e2x * v2y, e2y * v1x - e2x * v1y, fey, half->x, fex, half->y))
+        return 0;
+    return 1;
 }
 
 // 0x80034E30: collect the triangles of a slot's mesh inside a box; returns their number (0 if over 256)
@@ -1971,6 +3630,67 @@ extern "C" int fn_80034E30(int index, float* box, int mask) {
     m->verts = verts;
     fn_80034F74(root);
     return lbl_804D42FC < 0x100 ? lbl_804D42FC : 0;
+}
+
+inline float MinF(float a, float b) {
+    return a < b ? a : b;
+}
+
+inline float MaxF(float a, float b) {
+    return a > b ? a : b;
+}
+
+// Does the box {center, half} overlap the query box of the collision mesh?
+inline int QueryOverlaps(float cx, float cy, float cz, float hx, float hy, float hz) {
+    if (__fabsf(cx - lbl_803DEA34.center.x) > hx + lbl_803DEA34.half.x)
+        return 0;
+    if (__fabsf(cy - lbl_803DEA34.center.y) > hy + lbl_803DEA34.half.y)
+        return 0;
+    if (__fabsf(cz - lbl_803DEA34.center.z) > hz + lbl_803DEA34.half.z)
+        return 0;
+    return 1;
+}
+
+// 0x8003511C: add a triangle to the query list when its bounds overlap the query box (surface bit 12: never).
+extern "C" void fn_8003511C(int tri) {
+    int n = lbl_804D42FC;
+    CollTri* c;
+    Vec3* a;
+    Vec3* b;
+    Vec3* d;
+    float minX, minY, minZ;
+    float maxX, maxY, maxZ;
+
+    if (n >= 0x100)
+        return;
+    c = &lbl_803DEA34.tris[tri];
+    if (c->surface & 0x1000)
+        return;
+    a = &lbl_803DEA34.verts[c->v[0]];
+    b = &lbl_803DEA34.verts[c->v[1]];
+    d = &lbl_803DEA34.verts[c->v[2]];
+    minX = MinF(a->x, b->x);
+    minY = MinF(a->y, b->y);
+    minZ = MinF(a->z, b->z);
+    maxX = MaxF(a->x, b->x);
+    maxY = MaxF(a->y, b->y);
+    maxZ = MaxF(a->z, b->z);
+    minX = MinF(minX, d->x);
+    minY = MinF(minY, d->y);
+    minZ = MinF(minZ, d->z);
+    maxX = MaxF(maxX, d->x);
+    maxY = MaxF(maxY, d->y);
+    maxZ = MaxF(maxZ, d->z);
+    float cx = 0.5f * (minX + maxX);
+    float cy = 0.5f * (minY + maxY);
+    float cz = 0.5f * (minZ + maxZ);
+    float hx = 0.5f * (maxX - minX);
+    float hy = 0.5f * (maxY - minY);
+    float hz = 0.5f * (maxZ - minZ);
+    if (QueryOverlaps(cx, cy, cz, hx, hy, hz)) {
+        lbl_803DE634[n] = tri;
+        lbl_804D42FC++;
+    }
 }
 
 // 0x80035330: the three corners (and optionally the surface value) of a collision triangle
