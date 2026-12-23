@@ -72,7 +72,7 @@ void fn_8000F7E4(int id, char prio);
 void fn_8000F874(int id);
 int fn_80049940(void);
 // TODO (not drafted yet, 0x398 bytes at 0x8004256C): release a model instance
-void fn_8004256C(u32 id, int flag);
+void fn_8004256C(struct ModelInstance* inst, int flag);
 }
 
 typedef unsigned char u8;
@@ -225,7 +225,26 @@ extern int lbl_804D26C4;
 extern int lbl_804D4330;
 extern ModelParams lbl_8040E018;
 extern ModelBlockB lbl_80410154;
-extern u32 lbl_8040E054[64];
+// A model instance queued for drawing (0x34 bytes, built by fn_8003E620).
+struct ModelInstance {
+    int model;          // 0x00
+    int slot;           // 0x04: -1
+    int anim;           // 0x08
+    Mtx34* mtx;         // 0x0C
+    Mtx33* nrm;         // 0x10
+    Vec3 pos;           // 0x14
+    Vec3 scale;         // 0x20
+    short h2C;          // 0x2C
+    short h2E;          // 0x2E
+    short h30;          // 0x30
+    short h32;          // 0x32
+};
+
+extern ModelInstance* lbl_8040E054[64];
+extern int lbl_804D2568;
+extern int lbl_804D256C;
+extern "C" void fn_8016D864(float* out, int* in);
+extern "C" int* fn_8003A1C0(u32 model);
 
 extern "C" u16* fn_80037BAC(int model);
 void ScreenPrintf(const char* fmt, ...);
@@ -763,7 +782,69 @@ void fn_8003E5B0() {
     }
 }
 
-// TODO (not drafted yet, 0x2BC bytes at 0x8003E620): unknown
+// The body of fn_8004320C (defined at the end of the file), transposing the rotation; retail inlines it here.
+static inline void PlaceToMtxTranspose(const PlaceF* src, Mtx34* dst) {
+    float a = src->rot.m[1][0], b = src->rot.m[2][0], c = src->rot.m[0][1], d = src->rot.m[1][1];
+    float e = src->rot.m[2][1], f = src->rot.m[0][2], g = src->rot.m[1][2], h = src->rot.m[2][2];
+    float tx = src->pos.x, ty = src->pos.y, tz = src->pos.z;
+    dst->m[0][0] = src->rot.m[0][0];
+    dst->m[0][1] = a;
+    dst->m[0][2] = b;
+    dst->m[0][3] = tx;
+    dst->m[1][0] = c;
+    dst->m[1][1] = d;
+    dst->m[1][2] = e;
+    dst->m[1][3] = ty;
+    dst->m[2][0] = f;
+    dst->m[2][1] = g;
+    dst->m[2][2] = h;
+    dst->m[2][3] = tz;
+}
+
+// Queues an instance of a model for drawing with the bone placements `places`: converts them to matrices in
+// scratch B and records the instance.
+extern "C" void fn_8003E620(u32 model, PlaceF* places, int count, int anim, Vec3* pos, Vec3* scale) {
+    u32 size;
+    u32 nsize;
+    Mtx34* mtx;
+    Mtx33* nrm;
+    Mtx34* work;
+    int i;
+
+    if (lbl_804D26C4 != 0) {
+        size = count * sizeof(Mtx34);
+        mtx = (Mtx34*)ScratchBAlloc(size);
+        nsize = count * sizeof(Mtx33);
+        nrm = (Mtx33*)ScratchBAlloc(nsize);
+        work = (Mtx34*)ScratchAAlloc(0x20000);
+        for (i = 0; i < count; i++) {
+            PlaceToMtxTranspose(&places[i], &work[i]);
+        }
+        fn_800091D4(work, mtx, nrm, count);
+        lbl_804D4338 += count;
+        DCStoreRange(mtx, size);
+        DCStoreRange(nrm, nsize);
+        GXInvalidateVtxCache();
+        if (lbl_804D4330 < 0x40) {
+            ModelInstance* inst = (ModelInstance*)ScratchBAlloc(sizeof(ModelInstance));
+            float box[6];
+
+            lbl_8040E054[lbl_804D4330++] = inst;
+            inst->model = model;
+            inst->slot = -1;
+            inst->mtx = mtx;
+            inst->nrm = nrm;
+            inst->anim = anim;
+            inst->pos = *pos;
+            inst->scale = *scale;
+            fn_8016D864(box, fn_8003A1C0(model));
+            inst->h2C = 0;
+            inst->h2E = lbl_804D2568;
+            inst->h30 = 0;
+            inst->h32 = lbl_804D256C;
+        }
+    }
+}
 // TODO (not drafted yet, 0x7F8 bytes at 0x8003E8DC): unknown
 
 void fn_8003F0D4(u32 id) {
