@@ -2014,7 +2014,6 @@ allpass::allpass() {
 }
 
 // TODO (not drafted yet, 0x72C bytes at 0x80175030): fn_80175030
-// TODO (not drafted yet, 0x2A8 bytes at 0x80175A90): fn_80175A90
 // SoundSlotsUpdate: every few frames re-checks each playing sound: drops the finished ones, updates the emitters
 // and parks (kind 3) or restarts the looping ones as the listener moves.
 extern "C" void fn_8017575C(int frames) {
@@ -2090,6 +2089,87 @@ extern "C" void fn_8017575C(int frames) {
             }
         }
     }
+}
+
+extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
+extern "C" float __fres(float);
+float __fabsf(float x);
+
+// Normalizes src into dst and returns the old length (0 for a near-zero vector). Retail uses the shared asm
+// VecNormalizeLen0 (include/game/vecnorm.h); kept in C while the unit does not fully match.
+inline float VecNormalizeLen0(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// SoundToListenerSpace: the position relative to the nearest listener, in that listener's frame. Returns the
+// listener index and the distance to it.
+extern "C" int fn_80175A90(Vec3* out, int* pos, int* distOut) {
+    Vec3 d = {0.0f, 0.0f, 0.0f};
+    int best;
+    int i;
+    float x;
+    float y;
+    float z;
+    float nearest;
+    float dist;
+
+    x = pos[0];
+    y = pos[1];
+    z = pos[2];
+    best = 0;
+    d.x = x - ((PlaceF*)&gListenerMatrices[0])->pos.x;
+    d.y = y - ((PlaceF*)&gListenerMatrices[0])->pos.y;
+    d.z = z - ((PlaceF*)&gListenerMatrices[0])->pos.z;
+    nearest = d.x * d.x + d.y * d.y + d.z * d.z;
+    for (i = 1; i < lbl_804D4FB8; i++) {
+        const Vec3* lp = &((PlaceF*)&gListenerMatrices[i])->pos;
+        float dx = x - lp->x;
+        float dy = y - lp->y;
+        float dz = z - lp->z;
+
+        float lenSq = dx * dx + dy * dy + dz * dz;
+
+        dist = lenSq;
+        if (lenSq < nearest) {
+            nearest = lenSq;
+            d.x = dx;
+            best = i;
+            d.y = dy;
+            d.z = dz;
+        }
+    }
+    if (nearest != 0.0f) {
+        dist = VecNormalizeLen0(&d, &d);
+        fn_800A0030(&d, &gListenerMatrices[best], &d);
+        out->x = d.x * dist;
+        out->y = d.y * dist;
+        out->z = d.z * dist;
+    } else {
+        out->x = 0.0f;
+        out->y = 1.0f;
+        out->z = 0.0f;
+    }
+    *distOut = dist;
+    return best;
 }
 
 revmodel lbl_8046F8FC;   // its constructor runs from __sinit_Msx_cpp
