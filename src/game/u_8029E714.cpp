@@ -35,6 +35,14 @@ static const char* sActionNames[] = {
     "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
 };
 
+// The float position of a host (HostObj keeps callbacks over the same bytes for the player states).
+struct HostMotion {
+    u8 pad00[0x84];
+    Vec3 pos;           // 0x84
+    u8 pad90[0x900 - 0x90];
+    float f900;         // 0x900
+};
+
 // Condition-carrying object (the condition block sits at +0x270).
 struct CondObj {
     char pad00[0x270];
@@ -68,8 +76,14 @@ struct StateData {
 
 // Type description of a host (only the field used here).
 struct HostDesc {
-    char pad00[0xC8];
+    char pad00[0x14];
+    int i14;            // 0x14: animation set
+    char pad18[0x4];
+    int i1C;            // 0x1C
+    char pad20[0xC8 - 0x20];
     int unkC8;          // 0xC8: distance limit
+    u8 padCC[0xF0 - 0xCC];
+    float speed;        // 0xF0
 };
 
 struct HostObj {
@@ -132,10 +146,16 @@ struct HostObj {
     int i324; // 0x324
     char pad328[0x260];
     int i588; // 0x588
-    char pad58C[0x2C];
+    char pad58C[0x28];
+    float f5B4; // 0x5B4
     float f5B8; // 0x5B8
-    char pad5BC[0x2C];
-    float f5E8; // 0x5E8
+    char pad5BC[0x18];
+    float f5D4; // 0x5D4
+    char pad5D8[0x10];
+    union {
+        float f5E8; // 0x5E8
+        int i5E8;   // 0x5E8: the same word in the host states, -1 when unused
+    };
     char pad5EC[0x10];
     void* cb5FC; // 0x5FC
     void* cb600; // 0x600
@@ -207,7 +227,6 @@ struct HostType {
 extern HostType gHostTypes[25];
 extern int gHostSounds[16];
 extern "C" void fn_802A770C(void);
-extern "C" int fn_800B84E4(int a, int b, int c);
 extern "C" int fn_800B7CBC(int a, int b);
 extern "C" int fn_800B7CE0(int a);
 extern "C" void* memset(void* p, int c, u32 n);
@@ -539,7 +558,11 @@ void fn_800CF064(void);
 int fn_8029EDCC(void* oArg);
 int fn_800BEF9C(int obj);
 void fn_801BD7D4(void* owner);
-int fn_802A163C(HostObj* self);
+int fn_802A163C(void* oArg);
+int fn_800B1ED4(void* o, int slot);
+int fn_800B84E4(int a, int b, float* outDist);
+float fn_8008F090(int anim);
+int fn_8029B218(void* o, u32 key);
 int fn_8029B140(void* self, u32 id);
 void fn_800C9ED0(void* o);
 void fn_800BC5A8(void* o, Vec3* pos);
@@ -556,6 +579,8 @@ int fn_800B7098(int a, int b, int c, int d);
 void fn_800C748C(void* self);
 }
 int FollowLineCheckActorDist(void* self, void* target, float dist);
+void ActorAimOffset3D(void* self, float* pos, float* yaw, float* pitch);
+float ActorAimAngleToPos(void* self, Vec3* pos);
 void RangeResetPending(void* mem);
 int MemFlagIsSet(void* bits, int index);
 struct Owner;
@@ -1622,14 +1647,6 @@ extern "C" u32 fn_802A0BF4(HostObj* owner)
     }
     return 1;
 }
-// The float position of a host (HostObj keeps callbacks over the same bytes for the player states).
-struct HostMotion {
-    u8 pad00[0x84];
-    Vec3 pos;           // 0x84
-    u8 pad90[0x900 - 0x90];
-    float f900;         // 0x900
-};
-
 // The part of the action state at +0x894 read here.
 struct HostActionState {
     u8 pad00[0x1E];
@@ -1786,7 +1803,158 @@ bool HostClearBits(HostObj* o) {
 }
 
 // TODO (not drafted yet, 0xD4 bytes at 0x802A1568): not analysed
-// TODO (not drafted yet, 0x6C8 bytes at 0x802A163C): not analysed
+// Square root through the paired-single estimates (stand-in for the FastSqrt asm block, which may only be
+// used once the whole unit matches).
+static inline float HostSqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = __fres((float)__frsqrte(x));
+    }
+    return r;
+}
+
+// How the target stands: 3 none or refused, 1 too near, 2 not reachable from here, 0 in reach.  Takes over the
+// target of the slot first.  Inline evidence: its own copy of the object pointer (r26) and one shared exit.
+static inline int HostClassifyTarget(void* self) {
+    HostObj* o = (HostObj*)self;
+    int slot;
+    HostObj* target = (HostObj*)FollowGetTargetObj(o->conditions);
+    slot = fn_800B26B8(o);
+    if (slot != 4 && fn_800B1EF4(o, slot) == 0) {
+        fn_800B1F20(o, slot);
+        HostObj* held;
+        fn_800B261C(o, slot, (int*)&held);
+        int state = fn_800B22F8(o, slot);
+        fn_800B1ED4(o, slot);
+        if (held != 0 && state <= 1) {
+            FollowSetTargetObj(o->conditions, held);
+            target = held;
+        }
+    }
+    if (target == 0 ||
+        (o->cb604 != 0 && ((int (*)(HostObj*, int))o->cb604)(o, target->handle38) == 0)) {
+        RangeResetPending(o->conditions);
+        return 3;
+    }
+    float dist = OwnerValue((Owner*)o, target);
+    if (dist < o->f5D4) {
+        return 1;
+    }
+    if (dist > (float)((HostDesc*)o->iC4)->unkC8 || fn_800B2454(o, slot) != 0 ||
+        fn_80162940(o->anim894, 0x80) != 0 || FollowLineCheckActorDist(o, target, 1.0f) == 0) {
+        return 2;
+    }
+    return 0;
+}
+
+// Chooses the next host state from how the target stands, the current state and its timers.
+extern "C" int fn_802A163C(void* oArg) {
+    HostObj* o = (HostObj*)oArg;
+    StateData* st = o->ptr130;
+    int kind = HostClassifyTarget(oArg);
+    fn_800B26B8(o);
+    HostObj* target = (HostObj*)FollowGetTargetObj(o->conditions);
+    Vec3 pos;
+    float pitch;
+    float yaw;
+    if (target != 0) {
+        pos.x = target->pos24;
+        pos.y = target->pos28;
+        pos.z = target->pos2C;
+        ActorAimOffset3D(o, &pos.x, &yaw, &pitch);
+    } else {
+        pitch = 3.4028235e38f;
+        yaw = -1.0f;
+    }
+
+    switch (kind) {
+    case 0:
+        if (Fn800F7DEC(o->i8EC, o->i8F0, 0x20EE36, OwnerId((Owner*)o), 0) == 0xC0BECF7E) {
+            if (st->unk00 == 4) {
+                return 5;
+            }
+            if (fn_8029B3B0(o, 0x13E6B) != 0 && o->f140 < 500.0f && target != 0) {
+                float dist;
+                int id = fn_800B84E4(o->handle38, target->handle38, &dist);
+                HostDesc* desc = (HostDesc*)o->iC4;
+                float speed = fn_8008F090(fn_800A1BC8(desc->i14, desc->i1C, 0x51979943, 0, 0));
+                dist = HostSqrt(dist);
+                if (id != -1 && speed > 1000.0f * (dist / ((HostDesc*)o->iC4)->speed)) {
+                    return 4;
+                }
+            }
+            return 5;
+        }
+        if (MemFlagIsSet(o->conditions, 0x24) != 0) {
+            ConditionUpdateBit(o->conditions, 0x24, 0);
+            if ((float)rand() / 32767.0f < o->f5B4 || st->unk14 < 1000.0f || fn_8029B3B0(o, 0x13E6B) == 0 ||
+                o->f140 >= 500.0f) {
+                if ((float)rand() / 32767.0f < 0.142857f && st->unk10 > 3000.0f &&
+                    fn_8029B3B0(o, 0x73B1E248) != 0) {
+                    return 8;
+                }
+                if (st->unk18 > 6000.0f && __fabsf(yaw) < 40.0f) {
+                    return 9;
+                }
+            } else {
+                return 3;
+            }
+        }
+        if (fn_8029B3B0(o, 0x73B1E248) != 0) {
+            return 1;
+        }
+        if (st->unk14 > 1000.0f && fn_8029B3B0(o, 0x13E6B) != 0 && o->f140 < 500.0f) {
+            if (__fabsf(ActorAimAngleToPos(target, &((HostMotion*)o)->pos)) > 40.0f) {
+                return 6;
+            }
+            if (fn_800B84E4(o->handle38, target->handle38, 0) != -1) {
+                return 3;
+            }
+        }
+        return 0;
+    case 1:
+        if (Fn800F7DEC(o->i8EC, o->i8F0, 0x20EE36, OwnerId((Owner*)o), 0) == 0xC0BECF7E) {
+            if (st->unk18 > 6000.0f && __fabsf(yaw) < 40.0f) {
+                return 9;
+            }
+            return 5;
+        }
+        if (MemFlagIsSet(o->conditions, 0x24) != 0) {
+            ConditionUpdateBit(o->conditions, 0x24, 0);
+            if (st->unk18 > 6000.0f && __fabsf(yaw) < 40.0f) {
+                return 9;
+            }
+        }
+        fn_8029B218(o, 0x73B1E248);
+        return 1;
+    case 2:
+        if (fn_8029B3B0(o, 0x13E6B) != 0 && o->f140 < 500.0f) {
+            if ((MemFlagIsSet(o->conditions, 0x2A) != 0 && o->i2C4 != fn_800BF2D0(&pos)) || st->unk00 == 2) {
+                if (st->unk00 != 6) {
+                    return 6;
+                }
+            } else {
+                return 2;
+            }
+        } else {
+            return 0;
+        }
+    case 3: {
+        if (st->unk1c > st->unk20 || MemFlagIsSet(o->conditions, 5) != 0) {
+            return 10;
+        }
+        int next = 0;
+        if (o->i5E8 != -1) {
+            return 7;
+        }
+        return next;
+    }
+    default:
+        return 1;
+    }
+}
 extern "C" void MusicPause();
 extern "C" void fn_8016F6A0(int v);
 extern "C" void fn_80170E60(int v);
