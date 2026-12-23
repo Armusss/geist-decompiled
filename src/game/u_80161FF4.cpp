@@ -20,7 +20,18 @@ typedef int (*BehFunc)(Owner* owner, Beh* beh, int arg);
 struct Beh {
     float unk00[4];        // 0x00
     int state;             // 0x10
-    u8 pad14[0x2C - 0x14]; // 0x14
+    unsigned short range14;  // 0x14 (0x14-0x2A: per-type tuning read by fn_80162EDC)
+    unsigned short range16;  // 0x16
+    unsigned short range18;  // 0x18
+    unsigned short range1A;  // 0x1A
+    unsigned short unk1C;    // 0x1C
+    unsigned short unk1E;    // 0x1E
+    unsigned short unk20;    // 0x20
+    unsigned short unk22;    // 0x22
+    unsigned short unk24;    // 0x24
+    unsigned short unk26;    // 0x26
+    unsigned short unk28;    // 0x28
+    unsigned short unk2A;    // 0x2A
     u32 flags;             // 0x2C
     int targetKind;        // 0x30 (1 = position, 2 = actor id)
     union {
@@ -97,6 +108,26 @@ extern "C" void fn_8000F874(int id);
 extern SplineNameEntry lbl_803A7B58[];
 extern int lbl_804D2F90;
 extern "C" void fn_8016A3D0(int a, int b, int c, int d, int e);
+int Fn800F8A98(unsigned long hash);                              // 0x800F8A98
+extern "C" float fn_800F7920(int row, unsigned long key);
+void GhostShotDrawSprite(int tex, int x, int y, int w, int h, u8 r, u8 g, u8 b, u8 a, float u0, float v0, float u1,
+                         float v1);
+int VarFindInt(unsigned long group, unsigned long def, unsigned long name);
+unsigned long AssetFind(unsigned long type, unsigned long name);
+void SplineClearNameHashes(SplineNameEntry* names, int count);
+void ModelFreeIds(short* ids, int count);
+void AnimUnref(int anim);
+void VFree(void* p);
+extern "C" void fn_800390F4(int inst);
+extern "C" void fn_80090D6C(int id);
+
+// The repeated clamp of fn_80162EDC (twelve identical blocks in retail).
+static inline int ClampU16(int value) {
+    if (value < 0) {
+        return 0;
+    }
+    return value > 0xFFFF ? 0xFFFF : value;
+}
 
 // Sets the argument slot of a behaviour.
 extern "C" int fn_801625AC(Owner* owner, Beh* beh, int value);
@@ -177,6 +208,29 @@ u32 fn_80162940(Beh* beh, u32 mask) {
         return 0;
     }
     return beh->flags & mask;
+}
+
+// Reads the tuning words of the behaviour's type row, clamped to 0..0xFFFF.
+extern "C" int fn_80162EDC(Beh* beh);
+int fn_80162EDC(Beh* beh) {
+    if (beh == 0) {
+        return 0;
+    }
+    beh->flags = 0;
+    int row = Fn800F8A98(beh->type);
+    beh->range14 = ClampU16((int)fn_800F7920(row, 0x045D6FF1));
+    beh->range16 = ClampU16((int)fn_800F7920(row, 0xF409F01F));
+    beh->range18 = ClampU16((int)fn_800F7920(row, 0xB2843AAA));
+    beh->range1A = ClampU16((int)fn_800F7920(row, 0xF2E401D8));
+    beh->unk1C = ClampU16((int)fn_800F7920(row, 0x428CB9EA));
+    beh->unk1E = ClampU16((int)fn_800F7920(row, 0x96C88AE4));
+    beh->unk20 = ClampU16((int)fn_800F7920(row, 0x6FA0CC92));
+    beh->unk22 = ClampU16((int)fn_800F7920(row, 0x84BCADFC));
+    beh->unk24 = ClampU16((int)fn_800F7920(row, 0x295F9EFF));
+    beh->unk26 = ClampU16((int)fn_800F7920(row, 0x9F62D691));
+    beh->unk28 = ClampU16((int)fn_800F7920(row, 0x5ED0DE6B));
+    beh->unk2A = ClampU16((int)fn_800F7920(row, 0x64A89062));
+    return 1;
 }
 
 // Clears the flags word; named in symbols.txt.
@@ -281,19 +335,34 @@ void HudSetUnk1510(Hud* hud, int value) {
     hud->unk1510 = value;
 }
 
-// HUD sound/anim state block (.bss 0x8046DFA8, 0x364 bytes; only the field used here).
-struct HudAnimBlock {
-    u8 pad00[0x20];
-    int anim;                 // 0x20
+// HUD sprite slots (.bss 0x8046DFA8, 0x15 of them).
+struct HudSlot {
+    short id;                 // 0x00
+    short pad02;              // 0x02
+    int instance;             // 0x04
+    void* data;               // 0x08
+    int anim;                 // 0x0C
+    int unk10;                // 0x10
 };
-extern HudAnimBlock lbl_8046DFA8;
+extern HudSlot lbl_8046DFA8[0x15];
+
+// HUD texture table (.data 0x803A7B78): the third word of each row is the texture.
+struct HudTexture {
+    unsigned long type;       // 0x00
+    unsigned long name;       // 0x04
+    int tex;                  // 0x08
+};
+extern HudTexture lbl_803A7B78[6];
+extern int lbl_804D4EC8;      // HUD animation
+extern int lbl_804D4ECC;
+extern int lbl_804D4ED4;
 void Fn8008E33C(int anim, int a, float f);   // 0x8008E33C
 
 //@@80163554
 // Sets the HUD animation's time when it has one (the FearActor caller passes the float).
 extern "C" void fn_80163554(Hud* hud, float t) {
-    if (lbl_8046DFA8.anim != -1) {
-        Fn8008E33C(lbl_8046DFA8.anim, 0, t);
+    if (lbl_8046DFA8[1].anim != -1) {
+        Fn8008E33C(lbl_8046DFA8[1].anim, 0, t);
     }
 }
 //@@end
@@ -306,6 +375,26 @@ void fn_8016359C(int on) {
     } else {
         fn_8016A3D0(0x11, 0xFF, -1, 0, 0);
     }
+}
+
+// The clamp is inlined twice below (the bounds are loaded into the result register first).
+static inline float ClampF(float v, float lo, float hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
+// Draws a HUD bar with two fills: a shadow, then each colour up to its value's share of max.
+extern "C" void fn_801635F4(float value, float value2, float max, int x, int y, int w, int h, u8 r1, u8 g1, u8 b1,
+                            u8 r2, u8 g2, u8 b2, u8 r3, u8 g3, u8 b3, u8 a);
+void fn_801635F4(float value, float value2, float max, int x, int y, int w, int h, u8 r1, u8 g1, u8 b1, u8 r2,
+                 u8 g2, u8 b2, u8 r3, u8 g3, u8 b3, u8 a) {
+    float t2 = ClampF(value2 / max, 0.0f, 1.0f);
+    float t = ClampF(value / max, 0.0f, 1.0f);
+    GhostShotDrawSprite(-3, x, y, w + 4, h + 4, 0, 0, 0, a, 1.0f, 1.0f, 1.0f, 1.0f);
+    GhostShotDrawSprite(-3, x, y, w, h, r3, g3, b3, a, 1.0f, 1.0f, 1.0f - t2, 1.0f);
+    GhostShotDrawSprite(-3, x + 2, y, w, h, 0, 0, 0, a, 1.0f, 1.0f, 1.0f, t2);
+    GhostShotDrawSprite(-3, x, y, w, h, r2, g2, b2, a, 1.0f, 1.0f, 1.0f - t, t2);
+    GhostShotDrawSprite(-3, x + 2, y, w, h, 0, 0, 0, a, 1.0f, 1.0f, 1.0f, t);
+    GhostShotDrawSprite(-3, x, y, w, h, r1, g1, b1, a, 1.0f, 1.0f, 1.0f, t);
 }
 
 // Sets four HUD words at +0x15A0.
@@ -444,6 +533,70 @@ void HudBlockSet(void* unused, int* block, int value) {
 
 extern "C" void fn_80111404(void);
 
+// Loads the HUD textures and sprite slots and reads the HUD variables.
+extern "C" void fn_80163A80();
+void fn_80163A80() {
+    lbl_804D4ED4 = 0;
+    lbl_804D4ECC = 0;
+    int i;
+    for (i = 0; i < sizeof(lbl_803A7B78) / sizeof(lbl_803A7B78[0]); i++) {
+        fn_8000F60C(lbl_803A7B78[i].tex);
+    }
+    fn_8000F60C(SplineAssetResolve(lbl_803A7B58, 2, 0));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x261DF8CE));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xB950C8E4));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x0375BA01));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x977D5355));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x390B6CC0));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xC495499E));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x9C6D8387));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x4D3B6664));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x190EFB6D));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x7F7D0D72));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xECDD2B1D));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xFA83F015));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x002D1A3E));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x003B31BF));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x00494940));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x5F755FD2));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x26107976));
+    for (i = 0; i < 0x15; i++) {
+        HudSlot* slot = &lbl_8046DFA8[i];
+        if (slot->data != 0) {
+            VFree(slot->data);
+            slot->data = 0;
+            fn_800390F4(slot->instance);
+            slot->instance = -1;
+        }
+        fn_80090D6C(slot->anim);
+        slot->anim = -1;
+        ModelFreeIds(&slot->id, 1);
+    }
+    fn_8000F60C(VarFindInt(0x64D83F52, 0x1379C466, 0xAE54347A));
+    fn_8000F60C(VarFindInt(0x64D83F52, 0x1379C466, 0x8B75A854));
+    fn_8000F60C(VarFindInt(0x64D83F52, 0x26E140, 0xAE54347A));
+    fn_8000F60C(VarFindInt(0x64D83F52, 0x26E140, 0x8B75A854));
+    fn_8000F60C(VarFindInt(0x64D83F52, 0x272CAC, 0xAE54347A));
+    fn_8000F60C(VarFindInt(0x64D83F52, 0x272CAC, 0x8B75A854));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x03C599D8, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x9428E3CF, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x04B356E6, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x25A645, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x25A71A, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x23A70B, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x809EDB8A, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0xE5428A40, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0xB862413C, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x03E481D8, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x7EC7F65C, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x7C172E97, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x251E4A, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x8629270A, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x8CA7FE7C, 0x22CCEBFF));
+    SplineClearNameHashes(lbl_803A7B58, 2);
+    AnimUnref(lbl_804D4EC8);
+}
+
 //@@80163FB0
 // Clears six HUD words, calls fn_80111404 and resets two fields.
 extern "C" void fn_80163FB0(Hud* hud) {
@@ -503,14 +656,8 @@ extern "C" void fn_80168B70(int a, int b, int c, int d, int e, int f) {
 void Fn80161FF4(Owner* owner, void* data, float t);
 // TODO (not drafted yet, 0x560 bytes at 0x8016295C): behaviour state update
 void Fn8016295C(Owner* owner, Beh* beh);
-// TODO (not drafted yet, 0x380 bytes at 0x80162EDC): resets a behaviour slot
-extern "C" int fn_80162EDC(Beh* beh);
 // TODO (not drafted yet, 0x158 bytes at 0x801633FC): HUD marker sprite by player kind
 extern "C" void fn_801633FC(u32 id, float* color, int arg);
-// TODO (not drafted yet, 0x21C bytes at 0x801635F4): draws a HUD frame from six quads
-extern "C" void fn_801635F4();
-// TODO (not drafted yet, 0x530 bytes at 0x80163A80): HUD init
-extern "C" void fn_80163A80();
 // TODO (not drafted yet, 0x12C bytes at 0x8016400C)
 extern "C" void fn_8016400C();
 // TODO (not drafted yet, 0xB80 bytes at 0x80164138): HUD update
