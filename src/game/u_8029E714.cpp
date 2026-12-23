@@ -2109,6 +2109,7 @@ extern "C" int fn_802127A0(int id, int anim, int arg, int* out, int a, int b, in
 extern "C" int fn_80212814(int id, int anim, int arg, int a, int b, int c);
 extern "C" void fn_8000F874();
 void DeferAdd(int kind, Vec3* pos, void (*fn)(void*), void* obj);
+extern "C" void fn_800A025C(Vec3* out, PlaceF* mtx, int column);
 extern "C" void* memcpy(void* dst, const void* src, u32 n);
 void ActorFn800231A8(Actor* a);
 extern float lbl_804D5748;      // last update's time step
@@ -2361,7 +2362,47 @@ void ActorMsgForward(int a, int* b) {
     fn_802A2210(*(int*)(*b + 0x38), a, b, 0);
 }
 
-// TODO (not drafted yet, 0x218 bytes at 0x802A2A7C): not analysed
+// msg 0x413: copy the caller's transform into the node and rebuild its two world-space box points.
+extern "C" int fn_802A2A7C(int id, int* data) {
+    id &= 0xFFFFFF;
+    ListNode* a = ListFind(id);
+    if (a != 0) {
+        if (a->state == 1) {
+            a->hdr = *(NodeHdr*)data[1];
+
+            PlaceF mtx;
+            ActorGetMatrix(&mtx, (Actor*)a);
+
+            a->v80 = mtx.pos;
+            fn_800A025C(&a->vB0, &mtx, 1);
+            float scale = a->fFA8 / 2.0f;
+            a->vB0.x *= scale;
+            a->vB0.y *= scale;
+            a->vB0.z *= scale;
+            a->vB0.x += a->v80.x;
+            a->vB0.y += a->v80.y;
+            a->vB0.z += a->v80.z;
+
+            fn_800A025C(&a->vBC, &mtx, 1);
+            float base = a->fFA8;
+            a->vBC.x *= base;
+            a->vBC.y *= base;
+            a->vBC.z *= base;
+            a->vBC.x += a->v80.x;
+            a->vBC.y += a->v80.y;
+            a->vBC.z += a->v80.z;
+
+            if (a->i6C != 0) {
+                a->v8C = a->vB0;
+                a->v98 = a->vBC;
+                a->i6C = 0;
+            }
+        }
+        return 1;
+    }
+    return 0;
+}
+
 // TODO (not drafted yet, 0x95C bytes at 0x802A2C94): not analysed
 // A 0x48-byte state block, copied out whole.
 struct Block48 {
