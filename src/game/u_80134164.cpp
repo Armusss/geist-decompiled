@@ -84,15 +84,19 @@ struct Actor {
     int unk314;      // 0x314
     int unk318;      // 0x318
     u8 pad31C[4];
-    u32 flags320;    // 0x320
-    u8 pad324[4];
+    int flags320;    // 0x320
+    u32 flags324;    // 0x324
     int unk328;      // 0x328
     u8 pad32C[0x38C - 0x32C];
     float f38C;      // 0x38C
     float f390;      // 0x390
     float f394;      // 0x394
     float f398;      // 0x398
-    u8 pad39C[0x638 - 0x39C];
+    u8 pad39C[0x588 - 0x39C];
+    int unk588;      // 0x588
+    u8 pad58C[0x5E8 - 0x58C];
+    float unk5E8;    // 0x5E8
+    u8 pad5EC[0x638 - 0x5EC];
     int unk638;      // 0x638
     u8 pad63C[0x678 - 0x63C];
     u32 flags678;    // 0x678
@@ -152,8 +156,11 @@ extern "C" void fn_80048BA8(Actor* a, void* b, int c);
 extern "C" int fn_800F7994(int a, u32 b);
 extern "C" int FxStart(void* fx, int a, int b);
 
-extern "C" void fn_80136594(Actor* a);
-extern "C" void fn_801362A4(Actor* a);
+extern "C" int fn_80136594(Actor* a);
+extern "C" int fn_801362A4(Actor* a);
+extern "C" void fn_800699A8(void* p);
+extern "C" float fn_800699B8(Actor* a);
+extern "C" int fn_802A1D04();
 extern int lbl_804D2E6C;
 extern int lbl_804D2E68;
 
@@ -589,13 +596,182 @@ void AiState80135E00(Actor* a) {
     a->animFlagFC = 1;
 }
 
-// TODO (not drafted yet, 0x338 bytes at 0x80135F6C): game logic
-extern "C" void fn_80135F6C();
+// Same message, no answer expected: the receiver overwrites the preset value (a copy of u_800E9418's inline).
+inline void SendNodeMsg(int target, int msg, u32 hash, int value) {
+    QueryMsg m;
 
-// TODO (not drafted yet, 0x2F0 bytes at 0x801362A4): game logic
+    m.hash = hash;
+    *(int*)&m.result = value;
+    m.unk8 = 0;
+    SendMsg(target, msg, &m);
+}
 
-// TODO (not drafted yet, 0x2F0 bytes at 0x80136594): game logic
+// The per-frame check of the primary and secondary buttons (compare u_800E9418's GunCheckCommon).
+extern "C" int fn_80135F6C(Actor* a, float dt) {
+    int q1;
+    int q2;
 
+    QueryGet(&q1, a->handle, 0x2DA8293C);
+    QueryGet(&q2, a->handle, 0xDFF3097A);
+
+    if (a->unk588 == 5 || a->unk588 == 4) {
+        if (a->flags320 & 1) {
+            PlayerResetGunTimer(a);
+            if (a->unk7D0 == 0) {
+                PlayerSetHeldSlotMode(a, 2);
+            } else {
+                PlayerSetHeldSlotMode(a, 9);
+            }
+            return 1;
+        }
+        if (a->flags324 & 1) {
+            PlayerResetGunTimer(a);
+            if (Fn800F7DEC(q1, q2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 0xE);
+                return 1;
+            }
+            if (Fn800F7DEC(q1, q2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 0xE);
+                return 1;
+            }
+        }
+    } else if (a->flags320 != 0) {
+        PlayerResetGunTimer(a);
+        a->unk5E8 += dt;
+        if (fn_800699B8(a) == 1.0f) {
+            if (a->unk7D0 == 0) {
+                PlayerSetHeldSlotMode(a, 2);
+            } else {
+                PlayerSetHeldSlotMode(a, 9);
+            }
+            fn_800699A8(a->sub2F4);
+            return 1;
+        }
+    } else {
+        float d = fn_800699B8(a);
+
+        if (d > -1.0f && d < 0.0f) {
+            if (Fn800F7DEC(q1, q2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 0xE);
+                fn_800699A8(a->sub2F4);
+                return 1;
+            }
+            if (Fn800F7DEC(q1, q2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(a, 0xE);
+                fn_800699A8(a->sub2F4);
+                return 1;
+            }
+        }
+        fn_800699A8(a->sub2F4);
+    }
+    return 0;
+}
+
+// State-8 check (compare u_800E9418's GunCheckState8).
+extern "C" int fn_801362A4(Actor* a) {
+    int q1;
+    int q2;
+
+    QueryGet(&q1, a->handle, 0x2DA8293C);
+    QueryGet(&q2, a->handle, 0xDFF3097A);
+
+    if (a->unk318 >= 1) {
+        if (a->state.cur == 1) {
+            PlayerSetHeldSlotMode(a, 2);
+            return 1;
+        }
+        PlayerResetGunTimer(a);
+        int r = Fn800F7DEC(q1, q2, 0xF829DB93, fn_800498D0(a), 0);
+
+        switch (r) {
+        case 0x04A3E183:
+            if (a->state.cur != 8) {
+                PlayerSetHeldSlotMode(a, 8);
+                return 1;
+            }
+            break;
+        case 0xC0BECF7E:
+            if (Fn800F7DEC(q1, q2, 0x968CBE3D, fn_800498D0(a), 0) == 0x04A3E183) {
+                if (a->state.cur != 0xE && a->state.cur != 0xA) {
+                    PlayerSetHeldSlotMode(a, 0xE);
+                }
+                return 1;
+            }
+            break;
+        case 0x11D2C025:
+            if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
+                SendNodeMsg(a->handle, 0x41D, 0x7FFCFD4F, 0x91A0CEF7);
+            }
+            if (a->state.cur == 8) {
+                PlayerSetHeldSlotMode(a, 3);
+            }
+            break;
+        case 0x3DA260F7:
+            if (a->state.cur == 8) {
+                PlayerSetHeldSlotMode(a, 3);
+            }
+            break;
+        }
+    } else {
+        if (a->state.cur == 8) {
+            PlayerSetHeldSlotMode(a, 3);
+        }
+    }
+    return 0;
+}
+
+// State-5 check (compare u_800E9418's GunCheckState5).
+extern "C" int fn_80136594(Actor* a) {
+    int q1;
+    int q2;
+
+    QueryGet(&q1, a->handle, 0x2DA8293C);
+    QueryGet(&q2, a->handle, 0xDFF3097A);
+
+    if (a->unk314 >= 1) {
+        if (a->state.cur == 1) {
+            PlayerSetHeldSlotMode(a, 2);
+            return 1;
+        }
+        PlayerResetGunTimer(a);
+        int r = Fn800F7DEC(q1, q2, 0x20EE36, fn_800498D0(a), 0);
+
+        switch (r) {
+        case 0x04A3E183:
+            if (a->state.cur != 5) {
+                PlayerSetHeldSlotMode(a, 5);
+                return 1;
+            }
+            break;
+        case 0xC0BECF7E:
+            if (Fn800F7DEC(q1, q2, 0xE6B71BCC, fn_800498D0(a), 0) == 0x04A3E183) {
+                if (a->state.cur != 0xE && a->state.cur != 0xA) {
+                    PlayerSetHeldSlotMode(a, 0xE);
+                }
+                return 1;
+            }
+            break;
+        case 0x11D2C025:
+            if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
+                SendNodeMsg(a->handle, 0x41D, 0x7FFCFD4F, 0x91A0CEF7);
+            }
+            if (a->state.cur == 5) {
+                PlayerSetHeldSlotMode(a, 3);
+            }
+            break;
+        case 0x3DA260F7:
+            if (a->state.cur == 5) {
+                PlayerSetHeldSlotMode(a, 3);
+            }
+            break;
+        }
+    } else {
+        if (a->state.cur == 5) {
+            PlayerSetHeldSlotMode(a, 3);
+        }
+    }
+    return 0;
+}
 
 
 extern u32 lbl_8046D230[16];                                   // 0x8046D230
