@@ -9,6 +9,8 @@
 
 #include "game/string.h"
 #include "game/msg.h"
+#include "game/types.h"
+#include <math.h>
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -190,19 +192,61 @@ struct EnemyData {
     int f14;         // 0x14
     u8 pad18[0x24 - 0x18];
     float f24;       // 0x24
-    u8 pad28[0x3C - 0x28];
+    u8 pad28[0x34 - 0x28];
+    float f34;       // 0x34
+    u8 pad38[0x3C - 0x38];
     float f3C;       // 0x3C
     u8 pad40[0x50 - 0x40];
     float f50;       // 0x50
 };
 
+// Character description shared by the objects of one type (only the fields used here).
+struct EnemyDesc {
+    u32 type;          // 0x00
+    u8 pad04[0xC - 0x04];
+    int fC;            // 0x0C
+    u8 pad10[0xE4 - 0x10];
+    float scale[3];    // 0xE4
+    float fF0;         // 0xF0
+    float fF4[3];      // 0xF4
+};
+
+// Steering block at 0x270; its first word group doubles as the condition bits (same layout as FollowState in
+// u_800A6F18.cpp).
+struct EnemyFollow {
+    Vec3 offset;       // 0x00
+    Vec3 rot;          // 0x0C
+    int index;         // 0x18
+    float scale;       // 0x1C
+    int mode;          // 0x20
+    u32 flags;         // 0x24
+    u8 pad28[0x38 - 0x28];
+    float f38;         // 0x38
+    float f3C;         // 0x3C
+    float angle;       // 0x40
+};
+
 // Behaviour object with a data block at 0x130 (descriptive guess).
 struct EnemyObj {
-    u8 pad00[0x130];
+    u8 pad00[0x38];
+    int handle;      // 0x38
+    u8 pad3C[0x84 - 0x3C];
+    float x;         // 0x84
+    float y;         // 0x88
+    float z;         // 0x8C
+    u8 pad90[0xC4 - 0x90];
+    EnemyDesc* desc; // 0xC4
+    u8 padC8[0x130 - 0xC8];
     EnemyData* data; // 0x130
-    u8 pad134[0x270 - 0x134];
-    u8 cond[0x18];   // 0x270
-    u8 pad288[0x5B8 - 0x288];
+    u8 pad134[0x240 - 0x134];
+    Vec3 vel;        // 0x240
+    float pitch;     // 0x24C
+    float f250;      // 0x250
+    float yaw;       // 0x254
+    float f258;      // 0x258
+    u8 pad25C[0x270 - 0x25C];
+    EnemyFollow follow; // 0x270
+    u8 pad2B4[0x5B8 - 0x2B4];
     float f5B8;      // 0x5B8
     u8 pad5BC[0x5D0 - 0x5BC];
     int i5D0;        // 0x5D0
@@ -271,8 +315,148 @@ extern "C" void fn_8016D68C(void* dst, void* src);
 extern "C" int fn_80116E08(Actor* a);
 extern "C" int fn_800E0DBC(void* v);
 
-// TODO (not drafted yet, 0x500 bytes at 0x801AE50C): game logic
-extern "C" void fn_801AE50C();
+struct Actor;
+void ActorGetMatrix(Mtx34* mtx, Actor* actor);
+void MtxGetEuler(Vec3* out, Mtx34* mtx);
+void EulerNormalize(Vec3* out, Vec3* in);
+void Vec3Set(Vec3* v, float x, float y, float z);
+float ActorAngleToPos(void* self, Vec3* pos);
+void FollowGetTargetPos(void* follow, Vec3* out);
+void* FollowGetTargetObj(void* follow);
+int MemFlagIsSet(void* bits, int index);
+extern "C" void fn_800BB8B8(void* obj, Vec3* out);
+extern "C" void fn_8016D440(Vec3* out, Vec3* in);
+extern "C" float fn_800E1020(Vec3* v);
+
+// Reply of message 0x411: the placement of a named bone.
+struct EnemyBoneMsg {
+    int unk0;        // 0x00
+    u32 bone;        // 0x04
+    int unk8;        // 0x08
+    int unkC;        // 0x0C
+    Placement place; // 0x10
+};
+
+static inline float EnemyClamp(float x, float lo, float hi) {
+    float r;
+    if (x < lo) {
+        r = lo;
+    } else if (x > hi) {
+        r = hi;
+    } else {
+        r = x;
+    }
+    return r;
+}
+
+// Steers the enemy towards its follow target: movement offset, turn angles and the speed scales of its type
+// (the enemy version of FollowOffsetUpdate).
+extern "C" int fn_801AE50C(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyFollow* st = &o->follow;
+    EnemyData* d = o->data;
+    float baseX = o->x;
+    float baseY = o->y;
+    float baseZ = o->z;
+    Mtx34 mtx;
+    EnemyBoneMsg msg;
+    Vec3 dir;
+    Vec3 pos;
+    Vec3 euler;
+    Vec3 ang;
+    Vec3 delta;
+    fn_800BB8B8(o, &pos);
+    st->offset.x = pos.x - baseX;
+    st->offset.y = pos.y - baseY;
+    st->offset.z = pos.z - baseZ;
+
+    u32 type;
+    if (st->mode != 0 && MemFlagIsSet(st, 0x16) && (type = o->desc->type) != 0x8FA05C1A && type != 0x00013C05 &&
+        type != 0xE0AB9B4F && type != 0x0000FFF5 && type != 0x04624485 && type != 0x04A86D09) {
+        FollowGetTargetPos(st, &ang);
+        st->angle = ActorAngleToPos(o, &ang);
+
+        msg.bone = AssetFind(0xF1754BF2, 0x8C73DFA9);
+        SendMsg(o->handle, 0x411, &msg);
+
+        ActorGetMatrix(&mtx, (Actor*)&msg.place);
+        MtxGetEuler(&euler, &mtx);
+        euler.z -= o->yaw;
+        EulerNormalize(&euler, &euler);
+
+        while (st->angle < -180.0f) {
+            st->angle += 360.0f;
+        }
+        while (st->angle >= 180.0f) {
+            st->angle -= 360.0f;
+        }
+
+        st->angle = EnemyClamp(st->angle, euler.z - 60.0f, euler.z + 60.0f);
+
+        EnemyObj* target = (EnemyObj*)FollowGetTargetObj(st);
+        if (target != 0) {
+            msg.bone = AssetFind(0xF1754BF2, 0x21C5E0);
+            SendMsg(o->handle, 0x411, &msg);
+
+            int ax = msg.place.pos.x;
+            int ay = msg.place.pos.y;
+            int az = msg.place.pos.z;
+            SendMsg(target->handle, 0x411, &msg);
+
+            delta.x = (float)(msg.place.pos.x - ax);
+            delta.y = (float)(msg.place.pos.y - ay);
+            delta.z = (float)(msg.place.pos.z - az);
+            fn_8016D440(&euler, &delta);
+            st->rot.x = euler.x;
+        }
+    } else {
+        st->angle = 0.0f;
+    }
+
+    if (MemFlagIsSet(st, 4)) {
+        if (!MemFlagIsSet(st, 0x16) || __fabsf(st->angle - o->f258) < 20.0f) {
+            FollowGetTargetPos(st, &pos);
+        }
+    } else if (fn_800E1020(&o->vel) < 1.1920929e-07f) {
+        pos.x = baseX;
+        pos.y = baseY;
+        pos.z = baseZ;
+    }
+
+    pos.z -= baseZ;
+    pos.x -= baseX;
+    pos.y -= baseY;
+
+    float absZ = __fabsf(pos.z);
+    float absX = __fabsf(pos.x);
+    float absY = __fabsf(pos.y);
+    if ((absZ > 1.1920929e-07f) + (absX > 1.1920929e-07f) + (absY > 1.1920929e-07f)) {
+        fn_8016D440(&dir, &pos);
+        Vec3Set(&st->rot, dir.z - o->yaw, dir.x - o->pitch, 0.0f);
+        if (HasCondition(st, 0x38)) {
+            st->rot.z += 180.0f;
+        }
+        EulerNormalize(&st->rot, &st->rot);
+    } else {
+        Vec3Set(&st->rot, 0.0f, -o->pitch, 0.0f);
+    }
+
+    if (!MemFlagIsSet(st, 4) && !MemFlagIsSet(st, 0x16)) {
+        st->rot.x = -o->pitch;
+    }
+
+    st->f3C = d->f34 * o->desc->fF4[o->follow.index];
+    st->f38 = d->f34 * o->desc->fF0;
+    st->scale = d->f34 * o->desc->scale[o->follow.index];
+
+    if (o->desc->fC == 0x00012EC1 && MemFlagIsSet(&o->follow, 4)) {
+        st->scale *= 0.6666f;
+    }
+    return 1;
+}
 
 // TODO (not drafted yet, 0x1A4 bytes at 0x801AEA0C): game logic
 extern "C" void fn_801AEA0C();
@@ -479,7 +663,7 @@ int EnemyEnterMode7(void* oArg) {
     fn_80118084(o->link, 0x315C41D, &d->f8);
     fn_80118084(o->link, 0x33FA508, &speed);
     fn_80118084(o->link, 0x7B88DA40, &one);
-    ConditionUpdateBit(o->cond, 4, 1);
+    ConditionUpdateBit(&o->follow, 4, 1);
     return 1;
 }
 
