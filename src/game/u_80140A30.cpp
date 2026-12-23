@@ -22,7 +22,9 @@ int HandleToPlayer(int handle);                               // 0x800FD720
 void* OwnerGetInfo(u32 owner);                                // 0x8002394C
 void* ActorGet(int id);                                       // 0x802A2024
 int GameEvent(int a, int b);                                  // 0x8007EA84
-void GhostNotify(int a, int b, int c);                        // 0x80154594
+void GhostNotify(void* link, int a, int b);                   // 0x80154594
+void StatAdd(int hash, int type, int who, float amount);      // 0x80120C80
+float StatGet(int hash, int type, int who);                   // 0x80120C14
 const char* StrFindKeySkip(u32 key);                          // 0x80086364
 void DebugText(const char* format, ...);                      // 0x801EB188
 void DebugTextPos(int x, int y, int flag);                    // 0x8007E570
@@ -41,8 +43,8 @@ extern "C" void fn_800A31A0(int a);                                      // 0x80
 extern "C" int fn_800B949C(u32 hash, void* out, int count, int flag);    // 0x800B949C
 extern "C" void fn_800B969C(void);                                       // 0x800B969C
 extern "C" void fn_800F8ED0(void);                                       // 0x800F8ED0
-void fn_800FC764(int a, int b);                               // 0x800FC764
-int fn_800FD3EC(void);                                        // 0x800FD3EC
+extern "C" void fn_800FC764(int a, int b);                    // 0x800FC764
+extern "C" int fn_800FD3EC(void);                             // 0x800FD3EC
 extern "C" void* fn_800FD424(void);                                      // 0x800FD424
 extern "C" u32 fn_800FD6EC(int i);                                       // 0x800FD6EC
 void fn_800FD424_alt(void);                                   // unused placeholder
@@ -50,7 +52,7 @@ void HudSlotFlagSet(int a);                                      // 0x800FF4E4
 void fn_80101F00(int a);                                      // 0x80101F00
 void fn_8010FE38(int a);                                      // 0x8010FE38
 void fn_8010FE64(int a);                                      // 0x8010FE64
-void fn_80116E30(int a);                                      // 0x80116E30
+extern "C" void fn_80116E30(void* actor);                     // 0x80116E30
 float fn_80120C14(u32 hash, int a, int b);                    // 0x80120C14
 int fn_80120C80(u32 hash, int a, int b);                      // 0x80120C80
 void fn_80120D28(int a);                                      // 0x80120D28
@@ -59,7 +61,7 @@ extern "C" void fn_8013E998(u32 hash, void* out);                        // 0x80
 extern "C" void fn_8013EB40(u32 hash, void* out);                        // 0x8013EB40
 extern "C" int fn_8013ECD0(int a, void* data);                           // 0x8013ECD0
 extern "C" void fn_8013EFB8(void);                                       // 0x8013EFB8
-int fn_8013FCF0(int a, int b, int c);                         // 0x8013FCF0
+extern "C" int fn_8013FCF0(void* screen, int a, int b);       // 0x8013FCF0
 extern "C" void fn_801403D0(int a, int b, float c);                      // 0x801403D0
 extern "C" void fn_801408C8(void);                                       // 0x801408C8
 extern "C" void fn_80140918(void);                                       // 0x80140918
@@ -162,7 +164,7 @@ void HuntBotReset(HuntScreen* screen);
 int HuntBotPick(void* obj, int* out, float radius);
 void HuntBotSetFlag(int i);
 u32 HuntBotPickable(u32 handle);
-int HuntBotScore(void* screen, u32 handle, u32 index);  // TODO (not drafted yet, 0x4BC bytes at 0x80142950)
+int HuntBotScore(void* screen, u32 handle, u32 index);
 int HuntBotHit(void* obj, float* p);  // TODO (not drafted yet, 0x7C bytes at 0x80142E0C)
 
 static HuntScreenType sHuntBotScreen = {
@@ -782,5 +784,129 @@ u32 HuntBotPickable(u32 handle) {
         return 1;
     }
     return (lbl_804D4D54 & (1 << player)) != 0;
+}
+
+// The possession / grab link of a player or a creature, and the actor on its other end.
+struct HuntTarget {
+    u8 pad00[0x38];
+    int handle;         // 0x38
+};
+
+struct HuntLink {
+    int unk0;
+    HuntTarget* target; // 0x04
+    u8 pad08[0x48];
+    float time;         // 0x50
+};
+
+// Scores a point for the attacker's team: counts the stats once per attacker, then, when the team does not
+// win on stats, releases every grab the bot has on a player of that team.
+int HuntBotScore(void* arg, u32 handle, u32 index) {
+    HuntScreen* screen = (HuntScreen*)arg;
+    int scorer = HandleToPlayer(index);
+    int team = PlayerTeam(scorer);
+    int victim = HandleToPlayer(handle);
+    int victimTeam = PlayerTeam(victim);
+    int i;
+    int j;
+    if (scorer == -1) {
+        return 0;
+    }
+    if (!(lbl_804D4D50 & (1 << scorer))) {
+        lbl_804D4D50 |= 1 << scorer;
+        StatAdd(0xE2D6A9C0, 1, team, -1.0f);
+        StatAdd(0x77F4B07F, 0, scorer, 1.0f);
+        StatAdd(0x77F4B07F, 1, team, 1.0f);
+        if (victim != -1) {
+            StatAdd(0x044338B5, 0, victim, 1.0f);
+            StatAdd(0x044338B5, 1, victimTeam, 1.0f);
+        }
+        if (StatGet(0xE2D6A9C0, 1, team) > 0.0f) {
+            fn_8013FCF0(screen, victim, scorer);
+        } else {
+            for (j = 0; j < fn_800FD3EC(); j++) {
+                if (team == PlayerTeam(j)) {
+                    lbl_804D4D54 |= 1 << j;
+                    lbl_804D4D58 |= 1 << (j * 4);
+                    HuntLink* link = 0;
+                    int found = 0;
+                    int byCreature = 0;
+                    switch ((int)(screen->handles[j] >> 24)) {
+                    case 2:
+                        link = (HuntLink*)(PlayerGetPossessor(screen->handles[j]) + 0x26E0);
+                        if (link != 0 && link->target != 0 &&
+                            link->target->handle < (int)screen->handles[screen->count - 1]) {
+                            GhostNotify(link, 0, 0);
+                        } else if (link != 0 && link->target != 0 &&
+                                   link->target->handle > (int)screen->handles[screen->count - 1]) {
+                            found = 1;
+                        }
+                        break;
+                    case 0x13: {
+                        u8* actor = (u8*)fn_800A3990(screen->handles[j]);
+                        u8* state = *(u8**)(actor + 0x5EC);
+                        if (state != 0) {
+                            link = (HuntLink*)(state + 0x10);
+                        }
+                        if (link != 0 && link->target != 0 &&
+                            link->target->handle < (int)screen->handles[screen->count - 1]) {
+                            fn_80116E30(actor);
+                        } else if (link != 0 && link->target != 0 &&
+                                   link->target->handle > (int)screen->handles[screen->count - 1]) {
+                            found = 1;
+                            byCreature = 1;
+                        }
+                        break;
+                    }
+                    }
+                    if (found) {
+                        for (i = 0; i < screen->count; i++) {
+                            u8* player = 0;
+                            u8* actor = 0;
+                            u32 id = -1;
+                            HuntLink* held = 0;
+                            switch ((int)(screen->handles[i] >> 24)) {
+                            case 2:
+                                player = (u8*)PlayerGetPossessor(screen->handles[i]);
+                                id = *(u32*)(player + 0x38);
+                                held = (HuntLink*)(player + 0x26E0);
+                                break;
+                            case 0x13: {
+                                actor = (u8*)fn_800A3990(screen->handles[i]);
+                                u8* state = *(u8**)(actor + 0x5EC);
+                                if (state != 0) {
+                                    held = (HuntLink*)(state + 0x10);
+                                    id = *(u32*)(actor + 0x38);
+                                }
+                                break;
+                            }
+                            }
+                            if (held != 0 && held->target != 0 &&
+                                held->target->handle == (int)screen->handles[j]) {
+                                int time = (int)held->time;
+                                if (player == 0) {
+                                    fn_80116E30(actor);
+                                } else {
+                                    *(float*)(player + 0x26C0) = 0.001f;
+                                    GhostNotify(held, 0, 0);
+                                }
+                                if (byCreature && time < 1 && !HuntBotPickable(id)) {
+                                    fn_800FC764(id, 0);
+                                }
+                            }
+                        }
+                    }
+                    if (screen->handles[j] != -1) {
+                        C14Msg msg;
+                        msg.handle = 0x4B000000;
+                        msg.key = 0xE00D8842;
+                        msg.index = 0;
+                        SendMsg(screen->handles[j], 0xC14, &msg);
+                    }
+                }
+            }
+        }
+    }
+    return 1;
 }
 
