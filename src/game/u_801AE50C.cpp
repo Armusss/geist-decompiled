@@ -239,6 +239,11 @@ struct EnemyFollow {
     float angle;       // 0x40
 };
 
+// Rotation part of an object's placement.
+struct EnemyRot {
+    float m[3][3];
+};
+
 // Behaviour object with a data block at 0x130 (descriptive guess).
 // The body held by the object at +0x5EC: its own health copy sits at a type-dependent offset.
 struct EnemyHeld {
@@ -265,7 +270,7 @@ struct EnemyLink {
 struct ExtraHolder;
 
 struct EnemyObj {
-    u8 pad00[0x24];
+    EnemyRot rot;    // 0x00
     IVec3 pos;       // 0x24: fixed-point position
     u8 pad30[0x38 - 0x30];
     int handle;      // 0x38
@@ -332,6 +337,18 @@ struct EnemyObj {
     float f918;      // 0x918
     float f91C;      // 0x91C
 };
+
+// One row of the unit's mode table (.data 0x803AAE18).
+struct EnemyModeRow {
+    void (*enter)(EnemyObj*);
+    int (*leave)(EnemyObj*);
+    int (*update)(EnemyObj*);
+    const char* name; // 0x0C
+};
+extern EnemyModeRow lbl_803AAE18[];
+void* ActorGet(int index);
+int ActorCount();
+extern float lbl_804D5170;
 
 inline float Lerp(float lo, float hi, float t) {
     float d = hi - lo;
@@ -1597,6 +1614,8 @@ extern "C" int fn_801B1F18(EnemyObj* o) {
     return found;
 }
 
+// Kept out of line: fn_801B3DE8 calls it twice in retail.
+#pragma auto_inline off
 // Chooses the next mode (the EnemyEnterMode number is this value) from what the enemy holds or follows.
 extern "C" int fn_801B2168(EnemyObj* o) {
     if (o == 0) {
@@ -1621,6 +1640,7 @@ extern "C" int fn_801B2168(EnemyObj* o) {
     }
     return 0;
 }
+#pragma auto_inline on
 
 // Message 0x407 (damage); same layout as u_80181644's DamageMsg.
 struct EnemyDamageMsg {
@@ -1652,7 +1672,6 @@ extern "C" void fn_800B20B8(EnemyObj* owner, int handle);
 struct ExtraMsg;
 void ExtraTrailApply(ExtraHolder* holder, ExtraMsg* msg);
 void ExtraTrailAttach(ExtraHolder* holder);
-extern float lbl_804D5170;
 
 // Tells the world (0x4B000000) who killed whom; inlined twice in fn_801B2268 (two message slots).
 static inline void EnemySendKilled(int killer, int victim) {
@@ -1811,14 +1830,6 @@ struct EnemyQueryMsg {
     };
 };
 
-// One row of the unit's mode table (.data 0x803AAE18).
-struct EnemyModeRow {
-    void* cb00;
-    void* cb04;
-    void* cb08;
-    const char* name; // 0x0C
-};
-extern EnemyModeRow lbl_803AAE18[];
 extern "C" void fn_8028C188(void* out, char* data, int len);
 
 // Answers value queries (message 0x41E). The possessed-body cases forward the query with the address of the
@@ -1938,7 +1949,6 @@ void ModelNodeSetupByName(int model, int node, int a, int b);
 void Mtx34SetTranslation(Mtx34* m, const Vec3* v);
 extern "C" void fn_8009FC6C(Mtx34* out, Mtx34* a, Mtx34* b);
 extern "C" int fn_800C5E6C(void);
-void* ActorGet(int index);
 extern "C" int fn_800BA84C(int id);
 
 // The team marker above the body; inlined twice in fn_801B2CE8 (two position slots).
@@ -2165,8 +2175,173 @@ extern "C" int fn_801B35F0(int v, EnemyObj* o) {
 // TODO (not drafted yet, 0x7D8 bytes at 0x801B3610): game logic
 extern "C" void fn_801B3610();
 
-// TODO (not drafted yet, 0x6FC bytes at 0x801B3DE8): game logic
-extern "C" void fn_801B3DE8();
+extern "C" void fn_800CE75C();
+extern "C" void fn_800CEE08();
+extern "C" int fn_800BF2D0(void* p);
+extern "C" void fn_800FC764(int handle, int arg);
+extern "C" int fn_800B42E0(float* pos, int actor, int priority, u32 flags, float value);
+extern "C" void fn_80162658(void* owner, void* mem);
+int NeoAgentIsCurrentSlot(int agent);
+extern float lbl_804D26F0;
+extern float lbl_804D26F4;
+extern float lbl_804D3198;
+extern float lbl_804D31A0;
+
+// What is read of the followed body when it is a player (handle type 2).
+struct EnemyHostBody {
+    EnemyRot rot;    // 0x00
+    IVec3 pos;       // 0x24
+    u8 pad30[0x1C0 - 0x30];
+    Mtx34 mtx;       // 0x1C0
+    u8 pad1F0[0x67C - 0x1F0];
+    float x;         // 0x67C
+    float y;         // 0x680
+    float z;         // 0x684
+};
+
+// Square root through the paired-single estimates (stand-in for the FastSqrt asm block, which may only be
+// used once the whole unit matches).
+static inline float EnemySqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = __fres((float)__frsqrte(x));
+    }
+    return r;
+}
+
+// An inline, like EnemySendRelease: the sender and the amount are read before the target is tested.
+static inline void EnemySendDrain(int to, int from, float amount) {
+    if (to != -1) {
+        EnemyReleaseMsg msg;
+        msg.from = from;
+        msg.hash = 0x23D64AF0;
+        msg.unk4 = (int)amount;
+        SendMsg(to, 0xC14, &msg);
+    }
+}
+
+// Per-frame update: moves with the followed body, runs the mode table and reaches players close by.
+extern "C" int fn_801B3DE8(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    if (d->f4C >= 0.0f) {
+        d->f4C -= o->f138;
+    }
+    d->f2C = 255.0f * fn_800E1020(&o->vel) / o->desc->fF0;
+    float prev = d->f28;
+    d->f28 += d->f30 * (0.001f * o->f138 * (2.0f * d->f2C / lbl_804D31A0));
+
+    if (NeoAgentIsCurrentSlot((int)o) &&
+        ((d->fC != -1 && d->f10 == -1) || (d->fC == -1 && o->link->fBC == -1)) && fn_800BF2D0(&o->x) == -1) {
+        fn_800FC764(o->handle, 0);
+        return 1;
+    }
+
+    if (d->f30 == 1 && d->f28 > d->f2C) {
+        if (prev < d->f2C) {
+            d->f28 = d->f2C;
+        }
+        d->f30 = -1;
+    } else if (d->f30 == -1 && d->f28 < 0.0f) {
+        if (prev > 0.0f) {
+            d->f28 = 0.0f;
+        }
+        d->f30 = 1;
+    }
+
+    if (d->f10 != -1) {
+        EnemyObj* msg[8];
+        SendMsg(d->f10, 0x400, msg);
+        int type = (u32)d->f10 >> 24;
+        if (type == 2) {
+            EnemyHostBody* body = (EnemyHostBody*)msg[0];
+            o->x = body->x;
+            o->y = body->y;
+            o->z = body->z;
+            o->pos.x = o->x;
+            o->pos.y = o->y;
+            o->pos.z = o->z;
+            MtxGetEuler((Vec3*)&o->pitch, &body->mtx);
+            o->rot = body->rot;
+            o->pos = body->pos;
+        }
+    } else if (d->fC == -1 && o->link->fBC != -1) {
+        EnemyObj* msg[8];
+        SendMsg(o->link->fBC, 0x400, msg);
+        int type = (u32)o->link->fBC >> 24;
+        if (type == 2) {
+            EnemyHostBody* body = (EnemyHostBody*)msg[0];
+            o->x = body->x;
+            o->y = body->y;
+            o->z = body->z;
+            o->pos.x = o->x;
+            o->pos.y = o->y;
+            o->pos.z = o->z;
+            MtxGetEuler((Vec3*)&o->pitch, &body->mtx);
+            o->rot = body->rot;
+            o->pos = body->pos;
+        } else if (type == 0x13) {
+            EnemyObj* other = msg[0];
+            o->x = other->x;
+            o->y = other->y;
+            o->z = other->z;
+            o->rot = other->rot;
+            o->pos = other->pos;
+            fn_8016D68C(&o->pitch, &other->pitch);
+        }
+    }
+
+    if (o->health > 0.0f) {
+        if (d->state == -1) {
+            d->state = fn_801B2168(o);
+            lbl_803AAE18[d->state].enter(o);
+        }
+        if (d->f34 < 1.0f) {
+            d->f34 += o->f138 * ((1.0 - lbl_804D5170) / lbl_804D3198);
+            if (d->f34 > 1.0f) {
+                d->f34 = 1.0f;
+            }
+        }
+        if (o->link->fBC == -1) {
+            fn_800B42E0(&o->x, o->handle, 1, 1, 101.0f);
+        } else {
+            fn_800B42E0(&o->x, o->handle, 1, 2, 101.0f);
+        }
+        int done = lbl_803AAE18[d->state].update(o);
+        fn_80162658(o, o->sm894);
+        o->cbFC = (void*)fn_800CE75C;
+        o->cb604 = (void*)fn_800CEE08;
+        if (done != 0) {
+            int next = fn_801B2168(o);
+            if (next != d->state || (next == d->state && next != 1)) {
+                if (lbl_803AAE18[d->state].leave(o) != 0) {
+                    lbl_803AAE18[next].enter(o);
+                }
+            }
+        }
+        if (fn_80116E08((Actor*)o) == 0) {
+            for (int i = 0; i < ActorCount(); i++) {
+                Actor* other = (Actor*)ActorGet(i);
+                if (PlayerInHost(other) != 0) {
+                    float dx = o->x - other->px;
+                    float dy = o->y - other->py;
+                    float dz = o->z - other->pz;
+                    float dist = dx * dx + dy * dy + dz * dz;
+                    if (dist < lbl_804D26F4) {
+                        float range = lbl_804D26F0;
+                        EnemySendDrain(other->handle, o->handle, (range - EnemySqrt(dist)) / range * 20.0f);
+                    }
+                }
+            }
+        }
+    }
+    return 1;
+}
 
 // Release: tells 0x53000000 the object is gone, stops the state machine and frees the data block.
 extern "C" void fn_801B44E4(void* oArg) {
@@ -2187,8 +2362,6 @@ extern "C" void fn_801B44E4(void* oArg) {
 
 void* FxFind(const char* name);
 bool AiIsZero_801B47BC(int* p);
-extern "C" void fn_800CE75C();
-extern "C" void fn_800CEE08();
 extern "C" int fn_80117D80(EnemyObj* o);
 
 // Set-up: allocates the data block, installs the callbacks and the link to the body, then announces itself.
