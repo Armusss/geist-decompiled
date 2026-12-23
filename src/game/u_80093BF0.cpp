@@ -64,6 +64,11 @@ extern "C" int fn_80010330(int id, int alpha);
 int CreditsTipVisible();
 
 extern int lbl_804D4154;
+// The exposure history of fn_8009775C.
+extern float lbl_80448340[];
+extern u8 lbl_80448760[];
+extern int lbl_804D4744;
+extern float lbl_804D4748;
 extern int lbl_804D2568;    // screen width
 extern int lbl_804D256C;    // screen height
 
@@ -1258,8 +1263,68 @@ void fn_80096DD0(int r, int g, int b, int a) {
         fn_800097F0();
     }
 }
-// TODO (not drafted yet, 0x580 bytes at 0x8009775C)
-extern "C" void fn_8009775C();
+// Exposure glare: measures the brightness of a 16 x 16 shrunk copy of the alpha channel, keeps a running average of
+// the last 256 samples (rise or fall samples are added per call) and brightens the screen while the average is above
+// threshold, or darkens it while below.
+extern "C" void fn_8009775C(float threshold, float gain, float colour, int rise, int fall);
+void fn_8009775C(float threshold, float gain, float colour, int rise, int fall) {
+    if (lbl_804D4154 == 0) {
+        GfxFbCommit();
+        GXTexObj* tex = (GXTexObj*)fn_80115850(0, 1, 0);
+        GXInitTexObjLOD(tex, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GfxSetVtxDesc(2);
+        GfxSetMaterial(0);
+        CubeTevOneStageSwapC();
+        fn_80008D10();
+        GXSetColorUpdate(GX_FALSE);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+        GfxSetCullMode(1);
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GfxSetBlendMode(1, 1, 0, 3);
+        GfxLoadTexObj(tex, 0);
+        ScreenRect rect = {0, 16, 0, 16};
+        fn_8009C4A4(&rect, 0xFF, 0xFF, 0xFF, 0xFF);
+        GXSetTexCopySrc(0, 0, 16, 16);
+        GXSetTexCopyDst(16, 16, GX_CTF_A8, GX_FALSE);
+        GXCopyTex(lbl_80448760, GX_FALSE);
+        GXPixModeSync();
+
+        float average = lbl_804D4748 * (1.0f / 256.0f);
+        int max = 0;
+        float sum = 0.0f;
+        for (int i = 0; i < 256; i++) {
+            sum += lbl_804D2A60 * (lbl_80448760[i] * lbl_804D2A60);
+            if (max < lbl_80448760[i]) {
+                max = lbl_80448760[i];
+            }
+        }
+        float value = 0.25f * sum + 0.75f * (max * lbl_804D2A60);
+        int count = value > average ? rise : fall;
+        for (int j = 0; j < count; j++) {
+            lbl_804D4748 += value - lbl_80448340[lbl_804D4744];
+            lbl_80448340[lbl_804D4744] = value;
+            lbl_804D4744 = (lbl_804D4744 + 1) % 256;
+        }
+
+        GfxResetTev();
+        GXSetColorUpdate(GX_TRUE);
+        int grey;
+        int alpha;
+        if (average > threshold) {
+            grey = (u8)(gain * (average - threshold));
+            alpha = 0xFF;
+            GfxSetBlendMode(3, 1, 1, 3);
+        } else {
+            grey = (u8)colour;
+            alpha = (u8)(255.0f * (1.0f - average / threshold));
+            GfxSetBlendMode(1, 4, 1, 3);
+        }
+        fn_8009C4A4(0, grey, grey, grey, alpha);
+        fn_8000FF7C();
+        fn_800097F0();
+    }
+}
 // TODO (not drafted yet, 0xF4 bytes at 0x80097CDC)
 extern "C" void fn_80097CDC();
 // TODO (not drafted yet, 0x128 bytes at 0x80097DD0)
