@@ -6,6 +6,8 @@
 #include <string.h>
 #include "game/types.h"
 #include "game/string.h"
+#include "game/msg.h"
+#include "game/bufarray.h"
 
 // Range synchronisation helpers, defined later in this file.
 void RangeSyncWords(void* start, void* end);    // fn_800A6FC8
@@ -450,6 +452,8 @@ int ConditionGetOwner(void* cond)
     return *(int*)((char*)cond + 0x20);
 }
 
+// Retail calls ConditionSetBit at every site in this unit (31 `bl`s, none inlined).
+#pragma auto_inline off
 // Set or clear bit `bit` in the condition's flag block at +0x2c.
 // Returns 0 for a null condition, 1 otherwise.
 int ConditionSetBit(void* cond, int bit, int set)
@@ -464,6 +468,7 @@ int ConditionSetBit(void* cond, int bit, int set)
     ((unsigned long*)((char*)cond + 0x2c))[bit / 32] |= 1 << (bit & 0x1f);
     return 1;
 }
+#pragma auto_inline on
 
 // Retail calls HasCondition at every site in this unit (more than 30 `bl`s, none inlined).
 #pragma auto_inline off
@@ -481,6 +486,8 @@ int HasCondition(void* cond, int bit)
 }
 #pragma auto_inline on
 
+// Retail calls ConditionUpdateBit at every site in this unit (36 `bl`s, none inlined).
+#pragma auto_inline off
 // Clear or set bit `bit` in the condition's flag block at +0x24.
 // Returns 0 for a null condition, 1 otherwise.
 int ConditionUpdateBit(void* cond, int bit, int set)
@@ -495,6 +502,7 @@ int ConditionUpdateBit(void* cond, int bit, int set)
     ((unsigned long*)((char*)cond + 0x24))[bit / 32] |= 1 << (bit & 0x1f);
     return 1;
 }
+#pragma auto_inline on
 
 // Retail always calls MemFlagIsSet (more than 30 `bl`s, none inlined).
 #pragma auto_inline off
@@ -1964,6 +1972,20 @@ struct OwnerQuery {
     int result;  // 0x0c
 };
 
+// Asks a character for the value stored under a name hash; returns whether it answered.  Same helper as QueryGet in
+// u_801AE50C: retail constructs and destroys the reply String around every one of these sends.
+static inline int QueryGet(int* out, int target, unsigned long hash)
+{
+    QueryMsg m;
+
+    m.hash = hash;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
+    int ret = SendMsg(target, 0x41e, &m);
+    *out = *(int*)&m.result;
+    return ret;
+}
+
 // False when the slot's object is the given owner, or when the owner query
 // says both objects belong to the same owner.  True otherwise.
 int SlotOwnerMatches(void** slot, void* owner)
@@ -1972,16 +1994,10 @@ int SlotOwnerMatches(void** slot, void* owner)
 
     if (cur == 0 || cur != owner) {
         if (owner != 0 && cur != 0) {
-            String name;
-            OwnerQuery query;
-            int ok;
+            int holder;
+            int ok = QueryGet(&holder, *(int*)((char*)cur + 0x38), 0x717E6E02);
 
-            query.hash = 0x717e6e02;
-            query.unk08 = 0;
-            query.result = 0;
-            ok = SendMsg(*(int*)((char*)cur + 0x38), 0x41e, &query);
-            (void)name;
-            if (ok != 0 && query.result == *(int*)((char*)owner + 0x38)) {
+            if (ok != 0 && holder == *(int*)((char*)owner + 0x38)) {
                 return 0;
             }
         }
@@ -2115,8 +2131,14 @@ extern "C" int fn_800AD314(int object, int* data) { return 0; }
 // The character object these handlers work on (game/owner.h describes the same object as Owner; this unit
 // already has another `Owner` type, so it is the unit's `Actor` here). Only the fields used below are named.
 struct ActorSlot {
-    int flags;                // bit 0: draw the slot's position
-    char pad4[0x24];
+    unsigned long flags;      // 0x00: bit 0: in use (its position is drawn by the debug view)
+    int unk04;                // 0x04
+    float timer;              // 0x08
+    int unk0C;                // 0x0C
+    int state;                // 0x10
+    int unk14;                // 0x14
+    int target;               // 0x18: handle of the character the slot follows
+    Vec3 pos;                 // 0x1C
 };
 
 // One level of detail of a character: the model and the distance from which it is used.
@@ -2151,17 +2173,26 @@ struct Actor {
     int model;                // 0x0CC
     int boneCount;            // 0x0D0
     int unkD4;                // 0x0D4
-    char padD8[0x10];         // 0x0D8
+    char padD8[8];            // 0x0D8
+    int boneE0;               // 0x0E0: name of the bone that shakes
+    int nodeE4;               // 0x0E4: name of the node switched on with it
     struct ActorLod* lods;    // 0x0E8
     int lod;                  // 0x0EC: lowest level used so far
     int nodeF0;               // 0x0F0
     char padF4[0x34];         // 0x0F4
     unsigned long type;       // 0x128
-    char pad12C[0x18];        // 0x12C
+    char pad12C[0x10];        // 0x12C
+    float unk13C;             // 0x13C: grows while the character is not drawn
+    char pad140[4];           // 0x140
     ActorSlot slots[4];       // 0x144
-    char pad1E4[0x8C];        // 0x1E4
+    char pad1E4[0x30];        // 0x1E4
+    int hitBone;              // 0x214: bone of the last damage message
+    char pad218[0x24];        // 0x218
+    int unk23C;               // 0x23C: handle
+    char pad240[0x30];        // 0x240
     char conditions[0x18];    // 0x270
-    char pad288[0x364];       // 0x288
+    char pad288[0x360];       // 0x288
+    int unk5E8;               // 0x5E8
     struct ActorHold* hold;   // 0x5EC
     void* trail;              // 0x5F0: ExtraHolder
     void* unk5F4;             // 0x5F4
@@ -2175,8 +2206,11 @@ struct Actor {
     int unk8F8;               // 0x8F8
     float unk8FC;             // 0x8FC
     float unk900;             // 0x900
-    char pad904[4];           // 0x904
-    int team;                 // 0x908
+    float health;             // 0x904
+    unsigned long team;       // 0x908
+    BufferArray<unsigned long>* known;  // 0x90C: list of team hashes
+    int variant;              // 0x910
+    unsigned long tint;       // 0x914: red, green, blue and strength (percent), one byte each; 0 for none
 };
 
 // The type data a character points to (Actor::info), as far as these handlers read it. Names are guesses.
@@ -2194,12 +2228,22 @@ struct OwnerInfo {
     unsigned long bank;          // 0x14
     unsigned long animAlt;       // 0x18
     unsigned long anim;          // 0x1C
-    char pad20[0x18];            // 0x20
+    char pad20[0x10];            // 0x20
+    int maxHealth;               // 0x30
+    char pad34[4];               // 0x34
     float fov;                   // 0x38: half angle of the view cone, degrees
     OwnerPartModel parts[11];    // 0x3C
     char padC0[0x20];            // 0xC0
     float radius;                // 0xE0
-    char padE4[0x40];            // 0xE4
+    float unkE4;                 // 0xE4
+    float unkE8;                 // 0xE8
+    float unkEC;                 // 0xEC
+    float unkF0;                 // 0xF0
+    float unkF4;                 // 0xF4
+    float unkF8;                 // 0xF8
+    float unkFC;                 // 0xFC
+    float unk100;                // 0x100
+    char pad104[0x20];           // 0x104
     int extraModel;              // 0x124
     char pad128[0x28];           // 0x128
     int anim150;                 // 0x150
@@ -2223,6 +2267,7 @@ extern "C" int fn_800ADEA4(Actor* owner, int* data) {
 
     if (owner->info != 0) {
         short ids[11];
+        short* id = ids;
         int count = 0;
         int i;
 
@@ -2231,7 +2276,8 @@ extern "C" int fn_800ADEA4(Actor* owner, int* data) {
                 int model = ((OwnerInfo*)owner->info)->parts[i].model;
 
                 if (model >= 0) {
-                    ids[count++] = model;
+                    *id++ = model;
+                    count++;
                 }
             }
         }
@@ -2271,8 +2317,237 @@ extern "C" int fn_800ADEA4(Actor* owner, int* data) {
     return 1;
 }
 
-// TODO fn_800AE0A8 (0x8EC bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800AE0A8(void);
+// Message 0x407 (damage); same layout as u_80181644's DamageMsg.
+struct ActorDamageMsg {
+    int unk00;       // 0x00
+    int unk04;       // 0x04
+    int owner;       // 0x08: handle of the attacker
+    float amount;    // 0x0C
+    float share;     // 0x10: replaces the amount, as a part of the health, for one damage type
+    int hash;        // 0x14: name hash of the damage type
+    IVec3 pos;       // 0x18
+    IVec3 normal;    // 0x24
+    IVec3 dir;       // 0x30
+    int material;    // 0x3C
+    int unk40;       // 0x40
+    int bone;        // 0x44
+    int surface;     // 0x48
+    float force;     // 0x4C
+    float unk50;     // 0x50
+    int unk54;       // 0x54
+    int result;      // 0x58
+};
+
+// Payload of the global message 0x1502 (drops a pickup).
+struct PickupDropMsg {
+    int unk00;       // 0x00
+    int model;       // 0x04
+    IVec3 unk08;     // 0x08
+    IVec3 unk14;     // 0x14
+    Vec3 pos;        // 0x20
+};
+
+// Payload of message 0xC14: who did it, to whom, and the name hash of the event.
+struct ActorEventMsg {
+    int unk00;       // 0x00
+    int from;        // 0x04
+    int to;          // 0x08
+    int hash;        // 0x0C
+};
+
+struct ExtraMsg;
+
+Actor* GetPlayer(void);
+int ActorAnimState(int id, unsigned long anim);
+int ActorPlayAnim(int id, unsigned long anim, int flags);
+int ExtraGetId(ExtraHolder* holder);
+void ExtraTrailAttach(ExtraHolder* holder);
+void ExtraTrailApply(ExtraHolder* holder, ExtraMsg* msg);
+void TalkPlay(void* owner, int kind);
+extern "C" int fn_8020B97C(Actor* actor);
+extern "C" void fn_800B1AB8(float time, Actor* owner, int slotIndex, int anim);
+extern "C" void fn_800B20B8(Actor* owner, int handle);
+extern "C" void fn_800B35D0(Actor* owner);
+extern "C" void fn_80090390(int anim, int value);
+extern "C" void fn_80116E30(Actor* owner);
+extern "C" int fn_80212730(int id);
+extern "C" void fn_801D55CC(void* effect);
+extern "C" int fn_800F81EC(int items);
+extern "C" int fn_800F8130(int items, int index);
+extern "C" int fn_800F7A90(int item);
+extern "C" int fn_800F8AF4(int item);
+extern "C" int fn_800F7D28(int items, int item);
+extern "C" void fn_800F825C(int items, int item, int count);
+
+// The engine's inline Min/Max, as in GunWithGrenade.
+inline float Min(float a, float b) { return a < b ? a : b; }
+inline float Max(float a, float b) { return a > b ? a : b; }
+inline int Min(int a, int b) { return a < b ? a : b; }
+
+// Damage (message 0x407): works out the amount, takes it from the character's health and starts the death or
+// the reaction to the attacker.
+extern "C" int fn_800AE0A8(Actor* owner, ActorDamageMsg* msg) {
+    int item;
+    int items;
+    int i;
+
+    if (msg->hash == (int)0xA349664A || msg->hash == 0x11A6B) {
+        return 1;
+    }
+    if (msg->hash == 0x672F35C2) {
+        fn_800B35D0(owner);
+        ConditionUpdateBit(owner->conditions, 5, 0);
+        ConditionUpdateBit(owner->conditions, 0xb, 0);
+        return 1;
+    }
+    if (owner->team != 0 && MemFlagIsSet(owner->conditions, 0x2b) == 0 && msg->owner != owner->id) {
+        int team;
+        int ok = QueryGet(&team, msg->owner, 0x00273A5D);
+
+        if (ok != 0 && team == owner->team) {
+            return 1;
+        }
+    }
+    if (msg->hash == 0x0253F063) {
+        int target;
+
+        QueryGet(&target, msg->owner, 0x7C18FE9E);
+        if (target == owner->id) {
+            return 1;
+        }
+        if (owner->team != 0) {
+            int team;
+            int ok = QueryGet(&team, target, 0x00273A5D);
+
+            if (ok != 0 && team == owner->team) {
+                return 1;
+            }
+        }
+        if ((owner->slots[1].flags & 1) && !(owner->slots[1].flags & 4) &&
+            (int)((unsigned long)owner->slots[1].target >> 24) == 2 && (int)((unsigned long)target >> 24) != 2) {
+            return 1;
+        }
+        owner->slots[1].state = 2;
+        owner->slots[1].target = target;
+        owner->slots[1].timer = 1001.0f;
+        owner->slots[1].flags = 0;
+        owner->slots[1].flags |= 2;
+        owner->slots[1].flags |= 1;
+        owner->slots[1].unk0C = 1;
+        fn_800B1AB8(-1.0f, owner, 1, 1);
+        return 1;
+    }
+    if (fn_802A1D04() == 0 && fn_8020B97C(GetPlayer()) != 0) {
+        return 1;
+    }
+    if (msg->hash == (int)0xB9FC42F5 && MemFlagIsSet(owner->conditions, 0x2c) != 0) {
+        if ((MemFlagIsSet(owner->conditions, 0x2d) != 0 && (int)((unsigned long)msg->owner >> 24) == 2) ||
+            (MemFlagIsSet(owner->conditions, 0x2e) != 0 && (int)((unsigned long)msg->owner >> 24) != 2)) {
+            msg->amount = Max(msg->share * owner->health, 0.1f * ((OwnerInfo*)owner->info)->maxHealth);
+        } else {
+            msg->amount = Max(msg->share * owner->health, 0.4f * ((OwnerInfo*)owner->info)->maxHealth);
+        }
+    }
+    msg->amount *= 0.01f * fn_800BA84C(6);
+    if (ActorAnimState(owner->id, 0x51979712) == 1) {
+        int percent = ActorPlayAnim(owner->id, 0x51979712, msg->owner);
+
+        msg->amount *= 0.01f * percent;
+    }
+    if (MemFlagIsSet(owner->conditions, 0xa) != 0) {
+        msg->amount = Min(msg->amount, owner->health - 1.0f);
+    }
+
+    float before = owner->health;
+
+    owner->health = before - msg->amount;
+    owner->hitBone = msg->bone;
+
+    owner->health = Min((int)owner->health, ((OwnerInfo*)owner->info)->maxHealth);
+
+    if (owner->health <= 0.0f) {
+        if (fn_802A1D04() == 0 && owner->hold != 0 && owner->hold->unkBC != -1) {
+            Msg400 info;
+
+            if (SendMsg(owner->hold->unkBC, 0x401, &info) != 0 && info.actor != 0) {
+                ActorDamageMsg copy;
+                int target = owner->hold->unkBC;
+
+                fn_80116E30(owner);
+                memcpy(&copy, msg, sizeof(copy));
+                copy.amount = 1.0f + info.f10;
+                SendMsg(target, 0x407, &copy);
+            }
+        } else {
+            if (owner->trail != 0 && fn_80212730(owner->id) == -1 && ExtraGetId((ExtraHolder*)owner->trail) == 0) {
+                ExtraTrailAttach((ExtraHolder*)owner->trail);
+                if (owner->unk5F4 != 0) {
+                    fn_801D55CC(owner->unk5F4);
+                    owner->unk5F4 = 0;
+                }
+            }
+            if (owner->unk8F8 != 4 && owner->unk8F8 != 6 && HasCondition(owner->conditions, 9) == 0 &&
+                HasCondition(owner->conditions, 0xa) == 0) {
+                PickupDropMsg drop;
+
+                if (HasCondition(owner->conditions, 0xc) != 0) {
+                    ConditionSetBit(owner->conditions, 0xc, 0);
+                    fn_80090390(owner->unkD4, 0);
+                }
+                ConditionSetBit(owner->conditions, 9, 1);
+                if (msg->hash == 0x6CA5F172) {
+                    ConditionSetBit(owner->conditions, 0xf, 1);
+                }
+                QueryGet(&items, owner->id, 0x2DA8293C);
+                i = fn_800F81EC(items) - 1;
+                drop.pos.x = owner->pos.x;
+                drop.pos.y = owner->pos.y;
+                drop.pos.z = owner->pos.z;
+                for (; i >= 0; i--) {
+                    item = fn_800F8130(items, i);
+                    int type = fn_800F7A90(item);
+
+                    if (type == (int)0x8CA7FE7C || type == 0x1EB6CE) {
+                        drop.unk00 = 0;
+                        drop.model = fn_800F8AF4(item);
+                        drop.unk08.x = 0;
+                        drop.unk14.x = 0;
+                        drop.unk08.y = 0;
+                        drop.unk14.y = 0;
+                        drop.unk08.z = 0;
+                        drop.unk14.z = 0;
+                        SendMsg(0x55000000, 0x1502, &drop);
+                        fn_800F825C(items, item, fn_800F7D28(items, item));
+                    }
+                }
+            }
+        }
+    }
+    if (msg->hash != 0x6CA5F172) {
+        if (owner->health > 0.0f && HasCondition(owner->conditions, 0x20) == 0) {
+            ConditionSetBit(owner->conditions, 4, 1);
+            ConditionUpdateBit(owner->conditions, 0x24, 1);
+        } else if (before > 0.0f) {
+            int id = owner->id;
+            int from = msg->owner;
+
+            if (id != -1) {
+                ActorEventMsg event;
+
+                event.to = id;
+                event.hash = 0x001FF464;
+                event.from = from;
+                SendMsg(id, 0xc14, &event);
+            }
+        }
+        fn_800B20B8(owner, msg->owner);
+        TalkPlay((void*)owner->id, 7);
+        if (owner->trail != 0 && msg->hash != (int)0xC8759B80) {
+            ExtraTrailApply((ExtraHolder*)owner->trail, (ExtraMsg*)msg);
+        }
+    }
+    return 1;
+}
 
 Actor* ActorGet(int index);
 int ActorCount();
@@ -2288,16 +2563,10 @@ extern "C" int fn_800AE994(Actor* owner, int* data) {
     if (data[1] != 0 && fn_802A1D04() != 3) {
         for (int i = 0; i < ActorCount(); i++) {
             int handle = ActorGet(i)->id;
-            String name;
-            OwnerQuery query;
-            int ok;
+            int host;
+            int ok = QueryGet(&host, handle, 0x6C47D293);
 
-            query.hash = 0x6c47d293;
-            query.unk08 = 0;
-            query.result = 0;
-            ok = SendMsg(handle, 0x41e, &query);
-            (void)name;
-            if (ok != 0 && query.result == owner->id) {
+            if (ok != 0 && host == owner->id) {
                 return 1;
             }
         }
@@ -2500,13 +2769,17 @@ extern "C" int fn_800AEEDC(Actor* actor) {
     return 1;
 }
 
-// An owner query whose answer is a float.
-struct OwnerFloatQuery {
-    int unk00;     // 0x00
-    int hash;      // 0x04
-    int unk08;     // 0x08
-    float result;  // 0x0C
-};
+// QueryGet for a value stored as a float (unk8 = 1), as QueryGetFloat in u_801B8FC0.
+static inline int QueryGetFloat(float* out, int target, unsigned long hash) {
+    QueryMsg m;
+
+    m.hash = hash;
+    *(float*)&m.result = 0.0f;
+    m.unk8 = 1;
+    int ret = SendMsg(target, 0x41e, &m);
+    *out = *(float*)&m.result;
+    return ret;
+}
 
 void ActorAim(int* out, Actor* actor, int mode);
 int ModelFindBone(int model, int bone);
@@ -2522,23 +2795,13 @@ extern "C" void fn_800AF198(Actor* actor) {
     char* place = (char*)fn_8003A3F0(actor->model, (char*)actor->nodeF0, ModelAnimate(actor->model, 0, 0));
     int eyeBone;
     int ok;
-    IVec3 aim;
+    float height;
     IVec3 center;
+    IVec3 aim;
     IVec3 angles;
     IVec3 ring[8];
-    int i;
 
-    {
-        String name;
-        OwnerQuery query;
-
-        query.hash = 0x832df50a;
-        query.unk08 = 0;
-        query.result = 0;
-        ok = SendMsg(actor->id, 0x41e, &query);
-        (void)name;
-        eyeBone = query.result;
-    }
+    ok = QueryGet(&eyeBone, actor->id, 0x832DF50A);
     if (ok != 0 && eyeBone != -1) {
         char* bone = place + ModelFindBone(actor->model, eyeBone) * 0x30;
 
@@ -2549,18 +2812,9 @@ extern "C" void fn_800AF198(Actor* actor) {
         ActorAim(&aim.x, actor, 1);
     }
 
-    {
-        String name;
-        OwnerFloatQuery query;
-
-        query.hash = 0x52ab9e79;
-        query.unk08 = 1;
-        query.result = 0.0f;
-        ok = SendMsg(actor->id, 0x41e, &query);
-        (void)name;
-        if (ok != 0) {
-            center.z = query.result;
-        }
+    ok = QueryGetFloat(&height, actor->id, 0x52AB9E79);
+    if (ok != 0) {
+        center.z = height;
     }
 
     aim.z = -200;
@@ -2569,7 +2823,7 @@ extern "C" void fn_800AF198(Actor* actor) {
 
     int length = MemFlagIsSet(actor->conditions, 0x1b) != 0 ? 0xdac : 0x55730;
 
-    for (i = 0; i < 8; i++) {
+    for (int i = 0; i < 8; i++) {
         RotateVec(&ring[i], &angles);
         fn_800E0E9C(&ring[i], &ring[i], length);
         ring[i].x += center.x;
@@ -2579,10 +2833,10 @@ extern "C" void fn_800AF198(Actor* actor) {
     }
     fn_80009170(&center, &ring[0], 0xff, 0xff, 0);
     fn_80009170(&center, &ring[7], 0xff, 0xff, 0);
-    for (i = 0; i < 7; i++) {
+    for (int i = 0; i < 7; i++) {
         fn_80009170(&ring[i], &ring[i + 1], 0xff, 0xff, 0);
     }
-    for (i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++) {
         if (actor->slots[i].flags & 1) {
             float p[3];
             IVec3 at;
@@ -2607,8 +2861,167 @@ extern "C" void fn_800AF198(Actor* actor) {
     }
 }
 
-// TODO fn_800AF5D0 (0x750 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800AF5D0(void);
+// The light block a model is drawn with; only the first word is used here.
+struct Skin {
+    int applyAmbient;   // 0x00
+};
+
+// Payload of the draw message.
+struct ActorDrawMsg {
+    char pad0[0x10];
+    Skin skin;          // 0x10
+};
+
+// Render parameters of a model draw (same block as in FearActor and u_8003CC90).
+struct ModelParams {
+    int w0;             // 0x00
+    float f4, f8, fC;   // 0x04
+    int r, g, b, a;     // 0x10
+    int w20, w24, w28, w2C;             // 0x20
+    unsigned long color0, color1;       // 0x30
+    int w38;            // 0x38
+};
+
+extern "C" ModelParams lbl_8039B6A0;    // the glow drawn below
+extern "C" float lbl_804D4810;          // phase of the glow, -30 to 30
+
+Actor* ActorGet(int index);
+int PlayerInHost(Actor* actor);
+int HandleToPlayer(int handle);
+int PlayerTeam(int player);
+Skin* SkinBlendTint(Skin* skin, int r, int g, int b, float t);
+void ItemColorApply(int model, int color, int variant);
+int ModelNodeIndex(int model, int name);
+void ModelNodeSetupByName(int model, int node, int a, int b);
+void Mtx34SetTranslation(Mtx34* m, const Vec3* v);
+extern "C" void fn_8003F15C(int model, Mtx34* mtx, int count, Skin* skin, ModelParams* params, float alpha);
+extern "C" void fn_8009FC6C(Mtx34* out, Mtx34* a, Mtx34* b);
+extern "C" int fn_800C5E6C(void);
+extern "C" int fn_800F7C64(int items, unsigned long hash);
+extern "C" int fn_80162940(void* beh, int flags);
+
+// The engine's inline clamp, as in u_801AE50C.
+inline float Clamp(float x, float lo, float hi) {
+    float r;
+
+    if (x < lo) {
+        r = lo;
+    } else if (x > hi) {
+        r = hi;
+    } else {
+        r = x;
+    }
+    return r;
+}
+
+// Colours the glow for one of the four effects, its strength following the phase; retail repeats this block for
+// each effect, as FearActor does (SetGlow).
+static inline void SetGlow(int r, int g, int b) {
+    float t = Clamp(fabsf(lbl_804D4810) / 30.0f, 0.0f, 1.0f);
+
+    lbl_8039B6A0.f8 = -90.0f;
+    lbl_8039B6A0.r = r;
+    lbl_8039B6A0.g = g;
+    lbl_8039B6A0.b = b;
+    lbl_8039B6A0.a = (int)(90.0f * t + 10.0f * (1.0f - t));
+}
+
+// Draws a character: the shaking bone, the team colour and tint, then the model itself, with the glow of the
+// effect it carries in the item mode.
+extern "C" int fn_800AF5D0(Actor* actor, ActorDrawMsg* msg) {
+    if (actor->unk13C > 20000.0f) {
+        ActorPlayAnim(actor->id, 0xDBE2CAE6, actor->id);
+    }
+    actor->unk13C = 0.0f;
+
+    int model = fn_800AFD48(actor, 0, 0);
+    Mtx34* place = (Mtx34*)fn_8003A1F0(model, (char*)actor->nodeF0, ModelAnimate(actor->model, 0, 0));
+
+    if (!(actor->flags4C & 1)) {
+        if (fn_80162940(actor->beh, 0x100000) != 0) {
+            int node = ModelNodeIndex(actor->model, actor->nodeE4);
+            int bone = ModelFindBone(actor->model, actor->boneE0);
+
+            if (node != -1) {
+                ModelNodeSetupByName(actor->model, node, 1, 1);
+            }
+            if (bone != -1) {
+                Vec3 jitter;
+                Mtx34 shake;
+
+                jitter.x = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+                jitter.y = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+                jitter.z = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+                Mtx34SetTranslation(&shake, &jitter);
+                fn_8009FC6C(&place[bone], &place[bone], &shake);
+            }
+        } else {
+            int node = ModelNodeIndex(actor->model, actor->nodeE4);
+
+            if (node != -1) {
+                ModelNodeSetupByName(actor->model, node, 0, 1);
+            }
+        }
+    }
+
+    Skin* skin = &msg->skin;
+
+    if (fn_802A1D04() != 0) {
+        int hidden;
+
+        QueryGet(&hidden, 0x4B000000, 0x896F8C7F);
+        if (hidden != 0 && PlayerInHost(ActorGet(fn_800C5E6C())) == 0) {
+            hidden = 0;
+        }
+        if (hidden != 0) {
+            ItemColorApply(actor->model, -1, -1);
+        } else {
+            ItemColorApply(actor->model, -1, PlayerTeam(HandleToPlayer(actor->id)));
+        }
+
+        unsigned long tint = actor->tint;
+
+        if (tint != 0) {
+            skin = SkinBlendTint(skin, tint >> 24, (tint >> 16) & 0xff, (tint >> 8) & 0xff,
+                                 (float)(tint & 0xff) / 100.0f);
+            skin->applyAmbient = 1;
+        }
+    }
+
+    if (actor->unk8F8 == 6) {
+        float length = (float)fn_800BA84C(9);
+        float alpha = Clamp((length - actor->unk8FC) / length, 0.0f, 1.0f);
+
+        if (alpha > 0.0f) {
+            fn_8003F15C(model, place, actor->boneCount, skin, 0, alpha);
+        }
+    } else {
+        lbl_804D4810 = lbl_804D4810 < 30.0f ? 1.0f + lbl_804D4810 : -30.0f;
+        if (fn_802A1D04() == 2) {
+            int items;
+
+            QueryGet(&items, actor->id, 0x2DA8293C);
+            if (fn_800F7C64(items, 0x32819B90) != 0) {
+                SetGlow(0xff, 0x6a, 0x22);
+                fn_8003F15C(model, place, actor->boneCount, skin, &lbl_8039B6A0, 1.0f);
+            } else if (fn_800F7C64(items, 0x20A5AA68) != 0) {
+                SetGlow(0x80, 0, 0x80);
+                fn_8003F15C(model, place, actor->boneCount, skin, &lbl_8039B6A0, 1.0f);
+            } else if (fn_800F7C64(items, 0x8B267329) != 0) {
+                SetGlow(0, 0xff, 0x40);
+                fn_8003F15C(model, place, actor->boneCount, skin, &lbl_8039B6A0, 1.0f);
+            } else if (fn_800F7C64(items, 0x3BFF94C2) != 0) {
+                SetGlow(0xff, 0xff, 0);
+                fn_8003F15C(model, place, actor->boneCount, skin, &lbl_8039B6A0, 1.0f);
+            } else {
+                fn_8003F15C(model, place, actor->boneCount, skin, 0, 1.0f);
+            }
+        } else {
+            fn_8003F15C(model, place, actor->boneCount, skin, 0, 1.0f);
+        }
+    }
+    return 1;
+}
 
 extern unsigned char __upper_map[];
 extern int __float_nan[];
@@ -2758,14 +3171,277 @@ extern "C" int fn_800AFD48(Actor* actor, int* out, int coarser) {
     return model;
 }
 
-//@@800AFD20
+// The character's model at its current level of detail.
 extern "C" int fn_800AFD20(Actor* actor) {
     return fn_800AFD48(actor, 0, 0);
 }
-//@@end
 
-// TODO fn_800B0190 (0xCD8 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800B0190(void);
+struct ScannableBeam;
+struct RailMsg41E;
+
+int ScannableBeamSetParam(ScannableBeam* beam, RailMsg41E* msg);
+int ScannableBeamInit(ScannableBeam* beam);
+const char* OLTFindValue(unsigned long table, int id);
+extern "C" void fn_800C9B68(Actor* actor);
+extern "C" void fn_800C9C68(Actor* actor);
+extern "C" int fn_801174B0(Actor* actor, Actor* target);
+extern "C" void fn_801BDE6C(unsigned long hash, Actor* actor);
+extern "C" int U80116B28SetTypeId(Actor* actor, int id);
+
+// Sets a property of a character, the counterpart of fn_800B0E68: q->hash names the property, q->result holds
+// the new value.
+extern "C" int fn_800B0190(OwnerQuery* q) {
+    Actor* actor = (Actor*)q->unk00;
+
+    if (ScannableBeamSetParam((ScannableBeam*)actor, (RailMsg41E*)q) != 0) {
+        return 1;
+    }
+    switch (q->hash) {
+    case 0x7C18FE9E:
+        actor->unk608 = q->result;
+        return 1;
+    case 0x169B5712:
+        ConditionSetBit(actor->conditions, 1, q->result);
+        break;
+    case 0xBBF856E1:
+        ConditionSetBit(actor->conditions, 0x2, (unsigned char)!q->result);
+        return 1;
+    case 0x03D3B158:
+        fn_801BDE6C(q->result, actor);
+        return 1;
+    case 0xCD52CF56:
+        if ((unsigned int)q->result != 0) {
+            actor->flags4C |= 0x20000;
+        } else {
+            actor->flags4C &= ~0x20000;
+        }
+        break;
+    case 0x319A925A:
+        switch (q->result) {
+        case 0x73A03716:
+            actor->unk8F8 = 0;
+            break;
+        case 0x03BC8165:
+            actor->unk8F8 = 1;
+            break;
+        case 0x00201CF6:
+            actor->unk8F8 = 2;
+            break;
+        case 0x6F36EC3A:
+            actor->unk8F8 = 3;
+            break;
+        case 0x03E7CF0D:
+            actor->unk8F8 = 4;
+            break;
+        case 0x8F9A3AED:
+            actor->unk8F8 = 5;
+            break;
+        case 0x001FF464:
+            actor->unk8F8 = 6;
+            break;
+        }
+        break;
+    case 0x393882DB:
+        switch (q->result) {
+        case 0x00248028:
+            ConditionUpdateBit(actor->conditions, 0x1b, 1);
+            return 1;
+        case 0x8999B0E7:
+            ConditionUpdateBit(actor->conditions, 0x1b, 0);
+            return 1;
+        }
+        break;
+    case 0x53CF1359:
+        ConditionUpdateBit(actor->conditions, 0x3, q->result);
+        return 1;
+    case 0x63F94A69:
+        if (q->result != -1) {
+            Msg400 info;
+
+            if (SendMsg(q->result, 0x400, &info) == 0 || info.actor == 0 ||
+                (ActorIsActive(info.actor) == 0 && (int)((unsigned long)info.actor->id >> 24) != 3) ||
+                (!(info.actor->flags4C & 0x40) && (int)((unsigned long)info.actor->id >> 24) != 3)) {
+                OLTFindValue(0xFFFFFFFF, actor->id);
+                OLTFindValue(0xFFFFFFFF, q->result);
+                return 0;
+            }
+            actor->slots[1].state = 2;
+            actor->slots[1].target = q->result;
+            actor->slots[1].timer = 3.4028235e38f;
+            actor->slots[1].flags |= 2;
+            actor->slots[1].flags |= 1;
+            actor->slots[1].flags |= 0x10;
+            actor->slots[1].unk0C = 1;
+        } else {
+            fn_800B35D0(actor);
+        }
+        return 1;
+    case 0x1B104807:
+        ConditionSetBit(actor->conditions, 0x1f, q->result);
+        if (HasCondition(actor->conditions, 0x1c) != 0 || HasCondition(actor->conditions, 0x1d) != 0) {
+            short model = ((OwnerInfo*)actor->info)->parts[0].model;
+
+            if (model != -1) {
+                if (q->result != 0) {
+                    ModelLoadIds(&model, 1);
+                } else {
+                    ModelFreeIds(&model, 1);
+                }
+            }
+        }
+        return 1;
+    case 0x04B8CC7F:
+        actor->variant = q->result;
+        ScannableBeamInit((ScannableBeam*)actor);
+        return 1;
+    case 0x8AEE3B5B:
+        ConditionSetBit(actor->conditions, 0x20, q->result);
+        return 1;
+    case 0x00273A5D:
+        actor->team = q->result;
+        return 1;
+    case 0x8E6BBF53: {
+        unsigned long team = q->result;
+        unsigned long* it;
+
+        for (it = actor->known->Begin(); it != actor->known->End(); it++) {
+            if (*it == team) {
+                break;
+            }
+        }
+        if (it == actor->known->End()) {
+            *(unsigned long*)actor->known->Insert((char*)actor->known->End(), 4) = team;
+        }
+        return 1;
+    }
+    case 0xEE76EE16: {
+        unsigned long team = q->result;
+        unsigned long* it;
+
+        for (it = actor->known->Begin(); it != actor->known->End(); it++) {
+            if (*it == team) {
+                actor->known->Erase((char*)it, 4);
+                break;
+            }
+        }
+        return 1;
+    }
+    case 0x9B94D332:
+        ConditionUpdateBit(actor->conditions, 0x1e, q->result == 0 ? 1 : 0);
+        return 1;
+    case 0x5768FC7D:
+        ConditionUpdateBit(actor->conditions, 0x1f, q->result);
+        return 1;
+    case 0xDD2A6F81:
+        ConditionUpdateBit(actor->conditions, 0x20, q->result);
+        return 1;
+    case 0x0A9B5977:
+        ConditionUpdateBit(actor->conditions, 0x21, q->result);
+        return 1;
+    case 0xCA4F2282:
+        ConditionUpdateBit(actor->conditions, 0x22, q->result == 0 ? 1 : 0);
+        return 1;
+    case 0x6E01EDEE:
+        ConditionSetBit(actor->conditions, 0x21, q->result);
+        return 1;
+    case 0xF30A7B62:
+        ConditionSetBit(actor->conditions, 0x23, q->result);
+        return 1;
+    case 0xF86BC5C4:
+        ConditionSetBit(actor->conditions, 0x3, q->result);
+        return 1;
+    case 0xF9D0235B:
+        ConditionUpdateBit(actor->conditions, 0x19, q->result);
+        return 1;
+    case 0x91712AE0:
+        ConditionUpdateBit(actor->conditions, 0x18, q->result);
+        return 1;
+    case 0x08783452:
+        ConditionUpdateBit(actor->conditions, 0x23, q->result == 0 ? 1 : 0);
+        return 1;
+    case 0x77EE7124:
+        ConditionSetBit(actor->conditions, 0x44, q->result == 0 ? 1 : 0);
+        return 1;
+    case 0x34AF08DF:
+        ConditionUpdateBit(actor->conditions, 0x27, q->result == 0 ? 1 : 0);
+        return 1;
+    case 0xCB3587B5:
+        ConditionUpdateBit(actor->conditions, 0x28, q->result == 0 ? 1 : 0);
+        return 1;
+    case 0xC5EA33FB:
+        ((OwnerInfo*)actor->info)->unkE8 = q->result;
+        return 1;
+    case 0x3BF46B10:
+        ((OwnerInfo*)actor->info)->unkEC = q->result;
+        return 1;
+    case 0x55279E32:
+        ((OwnerInfo*)actor->info)->unkF0 = q->result;
+        return 1;
+    case 0x629FDA2C:
+        ((OwnerInfo*)actor->info)->unkF8 = q->result;
+        return 1;
+    case 0xD3727177:
+        ((OwnerInfo*)actor->info)->unkFC = q->result;
+        return 1;
+    case 0x32B7D415:
+        ((OwnerInfo*)actor->info)->unk100 = q->result;
+        return 1;
+    case 0xD12A0E23:
+        actor->unk5E8 = q->result;
+        return 1;
+    case 0x5923B6EF:
+        ConditionUpdateBit(actor->conditions, 0x2c, q->result != 0);
+        return 1;
+    case 0x901310E9:
+        ConditionUpdateBit(actor->conditions, 0x2e, q->result != 0);
+        return 1;
+    case 0xF6F6102A:
+        ConditionUpdateBit(actor->conditions, 0x2d, q->result != 0);
+        return 1;
+    case 0xB97719BA:
+        actor->unk23C = q->result;
+        return 1;
+    case 0x84DBCFE1:
+        ConditionUpdateBit(actor->conditions, 0x2a, q->result != 0);
+        return 1;
+    case 0x4D9E13BB:
+        ConditionSetBit(actor->conditions, 0x22, q->result != 0);
+        return 1;
+    case 0x6DD7C599:
+        ConditionUpdateBit(actor->conditions, 0x2f, q->result != 0);
+        return 1;
+    case 0xF5D15BD4:
+        ConditionUpdateBit(actor->conditions, 0x2b, q->result != 0);
+        return 1;
+    case 0xD0F4AD23:
+        ConditionSetBit(actor->conditions, 0x3e, q->result != 0);
+        return 1;
+    case 0x601B1E0B:
+        ConditionSetBit(actor->conditions, 0x3f, q->result != 0);
+        return 1;
+    case 0xBC526A8B:
+        U80116B28SetTypeId(actor, q->result);
+        return 1;
+    case 0x5CE116F5: {
+        Msg400 info;
+
+        if (SendMsg(q->result, 0x400, &info) != 0 && info.actor != 0) {
+            fn_801174B0(actor, info.actor);
+        }
+        return 1;
+    }
+    case 0x730F4D0B:
+        if (q->result != 0) {
+            fn_800C9C68(actor);
+            ConditionUpdateBit(actor->conditions, 0x29, 1);
+        } else {
+            fn_800C9B68(actor);
+            ConditionUpdateBit(actor->conditions, 0x29, 0);
+        }
+        break;
+    }
+    return 0;
+}
 
 extern "C" int fn_80019F88(int* data, Actor* actor);
 extern "C" int fn_800B22F8(Actor* actor, int slot);
@@ -2935,66 +3611,61 @@ struct ActorHitPointMsg {
     char pad1C[0xC];
 };
 
-// Message 0x41e of a character: which axis of its box answers (-1 for none).  The answer overlaps the
-// String in retail; here they are separate as in the other queries of this unit.
-extern "C" int fn_800B14F8(Actor* actor, Actor* other) {
-    if (actor != 0 && (unsigned int)actor->id >> 24 == 1) {
-        int axis;
-        int sent;
-        {
-            String name;
-            OwnerQuery query;
-            (void)name;
+// Message 0x41e of a character: which axis of its box answers (-1 for none).
+extern "C" int fn_800B14F8(void* object, Actor* other) {
+    if (object != 0) {
+        Actor* actor = (Actor*)object;
 
-            query.hash = 0x914B98A8;
-            query.unk08 = 0;
-            query.result = 0;
-            sent = SendMsg(actor->id, 0x41e, &query);
-            axis = query.result;
-        }
-        if (sent != 0 && axis >= 0) {
-            IVec3 aim;
-            Vec3 dir;
-            Vec3 nearest;
-            float along;
-            float radius;
+        if ((int)((unsigned long)actor->id >> 24) == 1) {
+            int axis;
+            int sent = QueryGet(&axis, actor->id, 0x914B98A8);
+            if (sent != 0 && axis >= 0) {
+                Vec3 nearest;
+                IVec3 aim;
+                Vec3 dir;
+                float along;
+                float radius;
 
-            ActorAim(&aim.x, actor, axis);
-            dir.x = 0.000244140625f * aim.x;
-            dir.y = 0.000244140625f * aim.y;
-            dir.z = 0.000244140625f * aim.z;
-            aim.x = other->pos.x - actor->pos.x;
-            aim.y = other->pos.y - actor->pos.y;
-            aim.z = other->pos.z - actor->pos.z;
-            along = (dir.x * aim.x + dir.y * aim.y + dir.z * aim.z) /
-                    (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-            nearest.x = dir.x * along;
-            nearest.y = dir.y * along;
-            nearest.z = dir.z * along;
-            if (along < 0.0f) {
-                radius = 0.0140625f * (other->unk900 - actor->box40[axis]);
-            } else {
-                radius = 0.0140625f * (other->unk900 + actor->box40[axis + 3]);
+                ActorAim(&aim.x, actor, axis);
+                dir.x = 0.000244140625f * aim.x;
+                dir.y = 0.000244140625f * aim.y;
+                dir.z = 0.000244140625f * aim.z;
+                aim.x = other->pos.x - actor->pos.x;
+                aim.y = other->pos.y - actor->pos.y;
+                aim.z = other->pos.z - actor->pos.z;
+                along = (dir.x * aim.x + dir.y * aim.y + dir.z * aim.z) /
+                        (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+                nearest.x = dir.x * along;
+                nearest.y = dir.y * along;
+                nearest.z = dir.z * along;
+                if (along < 0.0f) {
+                    radius = 1.1f * (other->unk900 - actor->box40[axis]);
+                } else {
+                    radius = 1.1f * (other->unk900 + actor->box40[axis + 3]);
+                }
+                if (nearest.x * nearest.x + nearest.y * nearest.y + nearest.z * nearest.z < radius * radius) {
+                    Vec3 rest;
+                    ActorHitPointMsg msg;
+
+                    rest.x = -nearest.x;
+                    rest.y = -nearest.y;
+                    rest.z = -nearest.z;
+                    rest.x += other->fpos.x;
+                    rest.y += other->fpos.y;
+                    rest.z += other->fpos.z;
+                    fn_800E1098(&nearest, &nearest, radius);
+                    nearest.x += rest.x;
+                    nearest.y += rest.y;
+                    nearest.z += rest.z;
+                    msg.unk04 = 1;
+                    msg.pos.x = nearest.x;
+                    msg.pos.y = nearest.y;
+                    msg.pos.z = nearest.z;
+                    SendMsg(other->id, 0xc07, &msg);
+                }
             }
-            if (nearest.x * nearest.x + nearest.y * nearest.y + nearest.z * nearest.z < radius * radius) {
-                Vec3 rest;
-                ActorHitPointMsg msg;
-
-                rest.x = -nearest.x + other->fpos.x;
-                rest.y = -nearest.y + other->fpos.y;
-                rest.z = -nearest.z + other->fpos.z;
-                fn_800E1098(&nearest, &nearest, radius);
-                nearest.x += rest.x;
-                nearest.y += rest.y;
-                nearest.z += rest.z;
-                msg.unk04 = 1;
-                msg.pos.x = nearest.x;
-                msg.pos.y = nearest.y;
-                msg.pos.z = nearest.z;
-                SendMsg(other->id, 0xc07, &msg);
-            }
+            return 1;
         }
-        return 1;
     }
     return 0;
 }
