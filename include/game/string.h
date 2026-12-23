@@ -78,7 +78,7 @@ public:
     String();                                  // 0x8028C500
     String(const char* s);                     // 0x8028C400
     String(const String& src);                 // 0x8028C46C
-    int Equals(const char* name);              // 0x8028C110
+    bool Equals(const char* name);             // 0x8028C110
     ~String() {}
     virtual int GetSpan();
 };
