@@ -1412,7 +1412,62 @@ extern "C" void fn_8004189C(ModelLights* lights, Vec3* pos, u8 r, u8 g, u8 b, u8
     out->color.a = a;
 }
 
-// TODO (not drafted yet, 0x22C bytes at 0x80041B64)
+extern ModelLights lbl_80410184;
+
+// Sets up the light set for a model at `pos`: three parallel lights of the given colour, one from the camera
+// (horizontally), one from above and one from below.
+extern "C" void fn_80041B64(int unused, Vec3* pos, u8 r, u8 g, u8 b, u8 a) {
+    float red = r / 255.0f;
+    float green = g / 255.0f;
+    float blue = b / 255.0f;
+    float alpha = a / 255.0f;
+    Vec3 dir;
+
+    lbl_80410184.count = 0;
+    lbl_80410184.applyAmbient = 1;
+    lbl_80410184.ambient.r = 0;
+    lbl_80410184.ambient.g = 0;
+    lbl_80410184.ambient.b = 0;
+    lbl_80410184.ambient.a = 0;
+    lbl_80410184.applySpecular = 0;
+    lbl_80410184.count = 3;
+
+    lbl_80410184.light[0].type = 0;
+    lbl_80410184.light[0].applyAlpha = 1;
+    lbl_80410184.light[0].color[0] = red;
+    lbl_80410184.light[0].color[1] = green;
+    lbl_80410184.light[0].color[2] = blue;
+    lbl_80410184.light[0].color[3] = alpha;
+    dir.x = pos->x - lbl_80410154.pos.x;
+    dir.y = pos->y - lbl_80410154.pos.y;
+    dir.z = pos->z - lbl_80410154.pos.z;
+    dir.z = 0.0f;
+    VecNormalize(&lbl_80410184.light[0].dir, &dir);
+    lbl_80410184.light[0].unk38 = -0x20;
+
+    lbl_80410184.light[1].type = 0;
+    lbl_80410184.light[1].applyAlpha = 1;
+    lbl_80410184.light[1].color[0] = red;
+    lbl_80410184.light[1].color[1] = green;
+    lbl_80410184.light[1].color[2] = blue;
+    lbl_80410184.light[1].color[3] = alpha;
+    lbl_80410184.light[1].dir.x = 0.0f;
+    lbl_80410184.light[1].dir.y = 0.0f;
+    lbl_80410184.light[1].dir.z = 1.0f;
+    lbl_80410184.light[1].unk38 = -0x20;
+
+    lbl_80410184.light[2].type = 0;
+    lbl_80410184.light[2].applyAlpha = 1;
+    lbl_80410184.light[2].color[0] = red;
+    lbl_80410184.light[2].color[1] = green;
+    lbl_80410184.light[2].color[2] = blue;
+    lbl_80410184.light[2].color[3] = alpha;
+    lbl_80410184.light[2].dir.x = 0.0f;
+    lbl_80410184.light[2].dir.y = 0.0f;
+    lbl_80410184.light[2].dir.z = -1.0f;
+    lbl_80410184.light[2].unk38 = -0x20;
+}
+
 // TODO (not drafted yet, 0x504 bytes at 0x80041D90)
 // TODO (not drafted yet, 0x2D8 bytes at 0x80042294)
 // TODO (not drafted yet, 0x398 bytes at 0x8004256C)
