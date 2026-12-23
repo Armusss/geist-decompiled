@@ -222,9 +222,9 @@ struct MenuKeyList : MenuLabel {
     const char* keys[12];       // 0x3c
     int keyCount;               // 0x6c
     void (*onChange)(int, int); // 0x70
-    int (*value)();             // 0x74
+    int (*value)(int);          // 0x74
 
-    MenuKeyList(int x, int y, int w, int h, u8 k, const char* t, void (*f)(int, int), int (*g)())
+    MenuKeyList(int x, int y, int w, int h, u8 k, const char* t, void (*f)(int, int), int (*g)(int))
         : MenuLabel(x, y, w, h, k, (const char*)0, 0, 0, 0) {
         title = t;
         onChange = f;
@@ -232,7 +232,7 @@ struct MenuKeyList : MenuLabel {
         arg1 = 0;
         keyCount = 0;
     }
-    MenuKeyList(int x, int y, int w, int h, u8 k, u32 key, void (*f)(int, int), int (*g)())
+    MenuKeyList(int x, int y, int w, int h, u8 k, u32 key, void (*f)(int, int), int (*g)(int))
         : MenuLabel(x, y, w, h, k, (const char*)0, 0, 0, 0) {
         title = (const char*)StrFindKeySkip(key);
         onChange = f;
@@ -763,9 +763,8 @@ extern "C" void fn_802200A8(MenuLabel* label, int alpha) {
     int dy = 0;
     int c = 0xDF;
     float hold = label->hold;
-    int a;
     if (hold < 500.0f) {
-        a = (500.0f - hold) / 500.0f * (alpha * label->scale);
+        alpha = (500.0f - hold) / 500.0f * (alpha * label->scale);
         if (label->flags & 2) {
             flags |= 1;
             dy = -0x28;
@@ -777,7 +776,7 @@ extern "C" void fn_802200A8(MenuLabel* label, int alpha) {
         } else {
             c -= 0x80;
         }
-        TextSetStyle((u8)(c - 0x18), (u8)(c - 0x10), (u8)c, (u8)a, label->kind + font, flags, -1, -1,
+        TextSetStyle((c - 0x18) & 0xFF, (c - 0x10) & 0xFF, c & 0xFF, alpha & 0xFF, label->kind + font, flags, -1, -1,
                      label->style, 0, 0, 0);
         TextSetBox(label->MenuItemBase::arg0, label->MenuItemBase::arg2, label->MenuItemBase::arg1 + dy,
                    label->arg3);
@@ -787,6 +786,33 @@ extern "C" void fn_802200A8(MenuLabel* label, int alpha) {
         } else {
             DebugText(label->text);
         }
+    }
+}
+
+int sprintf(char* s, const char* fmt, ...);
+
+// Draws a choice line: the title and the current value's text, then as a label.
+extern "C" void fn_8021FDC4(MenuKeyList* list, int alpha) {
+    char buffer[0x100];
+    int i;
+
+    if (list->hold < 500.0f) {
+        i = -1;
+        if (list->value != 0) {
+            i = list->value(list->arg1);
+            if (i < 0) {
+                i = -1;
+            } else if (i > list->keyCount - 1) {
+                i = -1;
+            }
+        }
+        if (i > -1) {
+            sprintf(buffer, "%s: %s", list->title, list->keys[i]);
+        } else {
+            sprintf(buffer, "%s: <unknown>", list->title);
+        }
+        list->text = buffer;
+        fn_802200A8(list, alpha);
     }
 }
 
@@ -1117,17 +1143,17 @@ extern "C" void fn_8021C13C() {
     label->flags |= 2;
     MenuPageAdd(&lbl_8049E4F8, label, -1);
     list = new MenuKeyList(0, 0x149, 0x280, 0x16B, 0xF, 0x58BA54E5, (void (*)(int, int))MenuToggleA,
-                           (int (*)())MenuScreenFlag254);
+                           (int (*)(int))MenuScreenFlag254);
     MenuKeyListAdd(list, 0xBAAC3221);
     MenuKeyListAdd(list, 0x9268A6CD);
     MenuPageAdd(&lbl_8049E4F8, list, -1);
     list = new MenuKeyList(0, 0x127, 0x280, 0x149, 0xF, 0x1A7BCCE1, (void (*)(int, int))MenuToggleC,
-                           (int (*)())MenuScreenFlag584);
+                           (int (*)(int))MenuScreenFlag584);
     MenuKeyListAdd(list, 0xBAAC3221);
     MenuKeyListAdd(list, 0x9268A6CD);
     MenuPageAdd(&lbl_8049E4F8, list, -1);
     list = new MenuKeyList(0, 0x105, 0x280, 0x127, 0xF, 0x5293A87F, (void (*)(int, int))MenuToggleB,
-                           (int (*)())MenuBitState);
+                           (int (*)(int))MenuBitState);
     MenuKeyListAdd(list, 0xBAAC3221);
     MenuKeyListAdd(list, 0x9268A6CD);
     MenuPageAdd(&lbl_8049E4F8, list, -1);
@@ -1155,7 +1181,7 @@ extern "C" void fn_8021C818() {
     MenuPageAdd(&lbl_8049E430, sprite, -1);
     lbl_8049E430.minFree += 0x30000;
     list = new MenuKeyList(0, 0x98, 0x280, 0xBA, 0xF, "Control Map", (void (*)(int, int))MenuStepCount,
-                           MenuScreenCount);
+                           (int (*)(int))MenuScreenCount);
     MenuKeyListAdd(list, 0x9AD6D1AA);
     MenuKeyListAdd(list, 0x49C50D66);
     MenuPageAdd(&lbl_8049E430, list, -1);
@@ -1182,7 +1208,7 @@ extern "C" void fn_8021D0B8() {
     label = new MenuLabel(0, 0xF0, 0x280, 0x118, 0x15, "Warp to Camera", (int)MenuSendValue, 2, 0);
     MenuPageAdd(&lbl_8049E368, label, -1);
     list = new MenuKeyList(0, 0xC8, 0x280, 0xF0, 0x15, "Fly Camera", (void (*)(int, int))MenuHookToggle,
-                           MenuHookState);
+                           (int (*)(int))MenuHookState);
     list->AddText("Off");
     list->AddText("On");
     MenuPageAdd(&lbl_8049E368, list, -1);
