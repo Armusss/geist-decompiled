@@ -3007,13 +3007,14 @@ extern "C" void fn_8014AE88(float dt)
         }
     } else if (copy == 1) {
         FxStart(sounds[SOUND_SELECT], 0, 0);
-        if (!lbl_803A520C[lbl_803A520C[lbl_804D4E00].copyTo1].used) {
-            if (SaveCommand(12, lbl_804D4E00 | (lbl_803A520C[lbl_804D4E00].copyTo1 << 16)) &&
+        SaveSlotPanel* panel = &lbl_803A520C[lbl_804D4E00];
+        if (!lbl_803A520C[panel->copyTo1].used) {
+            if (SaveCommand(12, lbl_804D4E00 | (panel->copyTo1 << 16)) &&
                 SaveCommand(6, 0) == 1) {
                 lbl_803A520C[lbl_803A520C[lbl_804D4E00].copyTo1].used = 1;
             }
-        } else if (!lbl_803A520C[lbl_803A520C[lbl_804D4E00].copyTo2].used) {
-            if (SaveCommand(12, lbl_804D4E00 | (lbl_803A520C[lbl_804D4E00].copyTo2 << 16)) && SaveCommand(6, 0)) {
+        } else if (!lbl_803A520C[panel->copyTo2].used) {
+            if (SaveCommand(12, lbl_804D4E00 | (panel->copyTo2 << 16)) && SaveCommand(6, 0)) {
                 lbl_803A520C[lbl_803A520C[lbl_804D4E00].copyTo2].used = 1;
             }
         } else {
