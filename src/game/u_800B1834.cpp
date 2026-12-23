@@ -1173,9 +1173,7 @@ extern ResetSlot2 lbl_804497D0[16];
 
 // One 0x1c-byte record of the AI_NEO_SIGHT_DATA sight table at lbl_80449610.
 struct ResetSlot1 {
-    float x;          // 0x00
-    float y;          // 0x04
-    float z;          // 0x08
+    Vec3  pos;        // 0x00
     s32   actor;      // 0x0c
     float value;      // 0x10 time left
     int   color;      // 0x14
@@ -1697,9 +1695,6 @@ extern "C" int fn_800B466C(u32* p, u32 value)
     return 0;
 }
 
-// Sound-data block written back into the global tables: the leading word is
-// compared against the hash of the AI_NEO_SOUND_DATA type name, then the
-// stream supplies the count word and the 0x200-byte sound slot table.
 // One bit of a flag array.
 static inline u32 FlagTest(u32* flags, int bit)
 {
@@ -1723,9 +1718,9 @@ extern "C" void fn_800B4414(float dt)
                 OwnerQuery query;
                 if (SendMsg(sphere->actor, 0x400, &query) != 0 && query.actor != 0) {
                     Owner* actor = (Owner*)query.actor;
-                    sphere->x = (int)actor->cellX;
-                    sphere->y = (int)actor->cellY;
-                    sphere->z = (int)actor->cellZ;
+                    sphere->pos.x = (int)actor->cellX;
+                    sphere->pos.y = (int)actor->cellY;
+                    sphere->pos.z = (int)actor->cellZ;
                 } else {
                     BitClear((u32*)&lbl_804D4820, i);
                 }
@@ -1739,12 +1734,15 @@ extern "C" void fn_800B4414(float dt)
             if (FlagTest((u32*)&lbl_804D4820, i)) {
                 ResetSlot1* sphere = &lbl_80449610[i];
                 u8* c = colors[sphere->color];
-                DebugDrawSphere(c[0], c[1], c[2], c[3], sphere->x, sphere->y, sphere->z, 1000.0f);
+                DebugDrawSphere(c[0], c[1], c[2], c[3], sphere->pos.x, sphere->pos.y, sphere->pos.z, 1000.0f);
             }
         }
     }
 }
 
+// Sound-data block written back into the global tables: the leading word is
+// compared against the hash of the AI_NEO_SOUND_DATA type name, then the
+// stream supplies the count word and the 0x200-byte sound slot table.
 // fn_800B4690
 extern const char* lbl_804D2B88;
 extern s32        lbl_804D4828;
