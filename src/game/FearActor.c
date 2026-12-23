@@ -254,7 +254,6 @@ struct Actor {
     float mUnk26BC;             // 0x26BC
     u8 mUnk26C0[0x26C4 - 0x26C0];// 0x26C0
     PlayerAnimSet* mSet[2];     // 0x26C4
-    u8 mUnk26C8[0x26CC - 0x26C8];// 0x26C8
     int mUnk26CC;               // 0x26CC
     u8 mUnk26D0[0x26E0 - 0x26D0];// 0x26D0
     int mUnk26E0;               // 0x26E0
