@@ -1026,8 +1026,8 @@ static inline int RoomPortalViewSet(RoomPortalView* dst, RoomPortalView* src, Ro
         return 0;
     } else {
         Box b;
-        Rect clip;
         Rect r;
+        Rect clip;
 
         fn_8016D864(&b, &v->box);
         if (HuntBotHit(&sViewFrustum, &b.min.x) == -1) {
@@ -1046,6 +1046,51 @@ static inline int RoomPortalViewSet(RoomPortalView* dst, RoomPortalView* src, Ro
     }
 }
 
+// RoomPortalViewFrustum: the frustum through the four corners of a view's rectangle (corners swapped in the mirrored
+// view). Inline: its corner vectors lie below the locals of the inlines expanded before it.
+static inline void RoomPortalViewFrustum(RoomPortalView* view, Mtx34* cam, Vec3* up, float dist, int farDist) {
+    Frustum* f = &view->frustum;
+    Vec3 c0;
+    Vec3 c1;
+    Vec3 c2;
+    Vec3 c3;
+
+    c0.x = view->rect.x0;
+    c0.y = dist;
+    c0.z = view->rect.y1;
+    c1.x = view->rect.x1;
+    c1.y = dist;
+    c1.z = view->rect.y1;
+    c2.x = view->rect.x0;
+    c2.y = dist;
+    c2.z = view->rect.y0;
+    c3.x = view->rect.x1;
+    c3.y = dist;
+    c3.z = view->rect.y0;
+    fn_800A0100(cam);
+    fn_800A0094(&c0, &c0);
+    fn_800A0094(&c1, &c1);
+    fn_800A0094(&c2, &c2);
+    fn_800A0094(&c3, &c3);
+    c0.x += cam->pos.x;
+    c0.y += cam->pos.y;
+    c0.z += cam->pos.z;
+    c1.x += cam->pos.x;
+    c1.y += cam->pos.y;
+    c1.z += cam->pos.z;
+    c2.x += cam->pos.x;
+    c2.y += cam->pos.y;
+    c2.z += cam->pos.z;
+    c3.x += cam->pos.x;
+    c3.y += cam->pos.y;
+    c3.z += cam->pos.z;
+    if (lbl_804D4084 != 0) {
+        ViewFrustumBuild((float*)f, &cam->pos, up, &c1, &c0, &c3, &c2, 1.0f, farDist);
+    } else {
+        ViewFrustumBuild((float*)f, &cam->pos, up, &c0, &c1, &c2, &c3, 1.0f, farDist);
+    }
+}
+
 // Builds the list of rooms to draw: from the room(s) the eye is in, goes through every open volume the view can see,
 // narrowing the screen rectangle, then gives each room reached a frustum of its own. Outside the rooms every
 // loaded room in the view is listed.
@@ -1059,11 +1104,9 @@ extern "C" void fn_8001D89C(void) {
     float dist;
     float fov;
     int farDist;
+    int* start;
     int startCount;
     int count;
-    int i;
-    int j;
-    int k;
 
     dist = fn_800097B4();
     farDist = fn_800094D8(9, -2);
@@ -1092,29 +1135,30 @@ extern "C" void fn_8001D89C(void) {
     ViewFrustumUpdate((float*)&sViewFrustum, &cam.pos, &fwd, &up, fov, aspect, 1.0f, farDist);
     ViewFrustumUpdate((float*)&sViewFrustumWide, &cam.pos, &fwd, &up, 25.0f + fov, aspect, 1.0f, farDist);
 
-    startCount = RoomsListAt(&eye, rooms, 0x20);
+    start = rooms;
+    startCount = RoomsListAt(&eye, start, 0x20);
     lbl_804D4200 = 0;
     count = startCount;
     if (rooms[0] == 0) {
-        Tan(3.1415927f * (fov * 0.5f) / 180.0f);   // the result is not used here
-        for (i = 1; i < lbl_804D41D0; i++) {
+        Tan(3.1415927f * (fov / 2.0f) / 180.0f);   // the result is not used here
+        for (int i = 1; i < lbl_804D41D0; i++) {
             RoomViewAdd(i, &sViewFrustum);
         }
     } else {
-        float h = dist * Tan(3.1415927f * (fov * 0.5f) / 180.0f);
+        float h = dist * Tan(3.1415927f * (fov / 2.0f) / 180.0f);
         float w = h * aspect;
 
-        for (i = 0; i < startCount && i < 0x20; i++) {
-            lbl_804D4208[i].room = rooms[i];
+        for (int i = 0; i < startCount && i < 0x20; i++) {
+            lbl_804D4208[i].room = *start++;
             lbl_804D4208[i].rect.x0 = -w;
             lbl_804D4208[i].rect.y0 = -h;
             lbl_804D4208[i].rect.x1 = w;
             lbl_804D4208[i].rect.y1 = h;
         }
-        for (i = 0; i < count && i < 0x20; i++) {
+        for (int i = 0; i < count && i < 0x20; i++) {
             Room* room = &lbl_804D41D4[lbl_804D4208[i].room];
 
-            for (j = 0; j < room->linkCount; j++) {
+            for (int j = 0; j < room->linkCount; j++) {
                 RoomLink* link = &room->links[j];
                 Volume* v = &lbl_804D41DC[link->volume];
                 Box b;
@@ -1130,7 +1174,7 @@ extern "C" void fn_8001D89C(void) {
                     }
                 }
                 int found = 0;
-                for (k = 0; k < count; k++) {
+                for (int k = 0; k < count; k++) {
                     if (link->room == lbl_804D4208[k].room) {
                         if (v->always != 0) {
                             lbl_804D4208[k].rect.x0 = -w;
@@ -1152,51 +1196,11 @@ extern "C" void fn_8001D89C(void) {
                 }
             }
         }
-        for (i = 0; i < count && i < 0x20; i++) {
+        for (int i = 0; i < count && i < 0x20; i++) {
             if (i < startCount) {
                 lbl_804D4208[i].frustum = sViewFrustum;
             } else {
-                RoomPortalView* view = &lbl_804D4208[i];
-                Frustum* f = &view->frustum;
-                Vec3 c3;
-                Vec3 c2;
-                Vec3 c1;
-                Vec3 c0;
-
-                c0.x = view->rect.x0;
-                c0.y = dist;
-                c0.z = view->rect.y1;
-                c1.x = view->rect.x1;
-                c1.y = dist;
-                c1.z = view->rect.y1;
-                c2.x = view->rect.x0;
-                c2.y = dist;
-                c2.z = view->rect.y0;
-                c3.x = view->rect.x1;
-                c3.y = dist;
-                c3.z = view->rect.y0;
-                fn_800A0100(&cam);
-                fn_800A0094(&c0, &c0);
-                fn_800A0094(&c1, &c1);
-                fn_800A0094(&c2, &c2);
-                fn_800A0094(&c3, &c3);
-                c0.x += cam.pos.x;
-                c0.y += cam.pos.y;
-                c0.z += cam.pos.z;
-                c1.x += cam.pos.x;
-                c1.y += cam.pos.y;
-                c1.z += cam.pos.z;
-                c2.x += cam.pos.x;
-                c2.y += cam.pos.y;
-                c2.z += cam.pos.z;
-                c3.x += cam.pos.x;
-                c3.y += cam.pos.y;
-                c3.z += cam.pos.z;
-                if (lbl_804D4084 != 0) {
-                    ViewFrustumBuild((float*)f, &cam.pos, &up, &c1, &c0, &c3, &c2, 1.0f, farDist);
-                } else {
-                    ViewFrustumBuild((float*)f, &cam.pos, &up, &c0, &c1, &c2, &c3, 1.0f, farDist);
-                }
+                RoomPortalViewFrustum(&lbl_804D4208[i], &cam, &up, dist, farDist);
             }
             RoomViewAdd(lbl_804D4208[i].room, &lbl_804D4208[i].frustum);
         }
