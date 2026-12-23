@@ -183,6 +183,19 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-22 opus-1 p41 (Phase 1, first source; units stay NonMatching; diff words from unit.py):
+  - u_80227DD8: fn_80228F64 298, fn_802293F4 54, fn_80229838 14, __ct__5Decal (was fn_80229B44) 384. The three
+    trivial ctors are now compiler-generated (renamed __ct__10DecalPointFv / __ct__10DecalColorFv /
+    __ct__13DecalTexCoordFv; names are guesses).
+  - u_800A6F18: fn_800AEEDC matches. fn_800ADEA4 ~123, fn_800AE994 111, fn_800AEB68 48 (retail frame 16 bytes
+    larger), fn_800AF198 ~86%, fn_800AFD48 ~165 (99.2%, offsets), fn_800B0E68 288 (one duplicated null test of
+    Actor::hold->actor shifts the code by 4; 99.3%), fn_800B14F8 86.5%. auto_inline off for HasCondition,
+    MemFlagIsSet, Vec3DistSq, FollowGetTargetPos (retail calls them): raised ZoneFindNearestVisit and the four
+    FollowLineCheck functions. AF198/B14F8: retail overlaps the String with the query result.
+  - u_800EBBB8: fn_800EBCC4, fn_800EBED8, fn_800EC0C4, fn_800EC214, fn_800EC614 match (static inline DrawBox,
+    CloseBox, OpenBox; extern GXColor lbl_804D7258 must not be const). fn_800EC80C 29 (registers only),
+    fn_800ECB60 106 (22 with the FastSqrt asm, which waits for the whole unit), fn_800ECE14 166 (retail does
+    not hoist the constants inside the corner branches).
 - 2026-12-22 opus-1 p39 (Phase 1 first drafts; units stay NonMatching; diff words from unit.py):
   - u_801DE7A0: fn_801DE990, fn_801DEF0C, fn_801DF840 match; fn_801DF198 51 (min/max stack order swapped, two
     register pairs; a box struct and other declaration orders are worse), fn_801E00C0 3 (`tex` r23 vs r29),

@@ -395,6 +395,8 @@ void FollowSetTargetVec(void* range, Vec3* vec)
     st->target.vec = *vec;
 }
 
+// Retail calls FollowGetTargetPos from fn_800AEEDC (not inlined).
+#pragma auto_inline off
 // Fetch the follow target position into `out`: the fixed offset vector for
 // mode 1, or the integer position of the follow object for mode 2.  Returns 0
 // when the block is null, its mode is unknown, or it has no target.
@@ -422,6 +424,7 @@ int FollowGetTargetPos(void* range, Vec3* out)
     }
     return 0;
 }
+#pragma auto_inline on
 
 // The object a mode-2 follow target points at; null for any other case.
 void* FollowGetTargetObj(void* range)
@@ -462,6 +465,8 @@ int ConditionSetBit(void* cond, int bit, int set)
     return 1;
 }
 
+// Retail calls HasCondition at every site in this unit (more than 30 `bl`s, none inlined).
+#pragma auto_inline off
 // Test bit `bit` of the condition's flag block at +0x2c.  Returns 0 for a
 // null condition, otherwise 1 when the bit is set.
 int HasCondition(void* cond, int bit)
@@ -474,6 +479,7 @@ int HasCondition(void* cond, int bit)
     mask = 1 << (bit & 0x1f) & ((unsigned long*)((char*)cond + 0x2c))[bit / 32];
     return (-mask | mask) >> 31;
 }
+#pragma auto_inline on
 
 // Clear or set bit `bit` in the condition's flag block at +0x24.
 // Returns 0 for a null condition, 1 otherwise.
@@ -490,6 +496,8 @@ int ConditionUpdateBit(void* cond, int bit, int set)
     return 1;
 }
 
+// Retail always calls MemFlagIsSet (more than 30 `bl`s, none inlined).
+#pragma auto_inline off
 // Test one bit of a 32-bit flag array: returns 1 when bit `index` is set,
 // 0 when it is clear or the array is missing.
 int MemFlagIsSet(void* bits, int index)
@@ -502,6 +510,7 @@ int MemFlagIsSet(void* bits, int index)
     set = (unsigned int)(1 << (index & 31)) & ((unsigned int*)((char*)bits + 0x24))[index / 32];
     return (-set | set) >> 31;
 }
+#pragma auto_inline on
 
 // Copy a three-float vector; returns the destination, or null when either
 // pointer is missing.
@@ -1801,6 +1810,8 @@ float Vec2DistSq(float* a, float* b)
     return lbl_804D6C34 + (dx * dx + dy * dy);
 }
 
+// Retail calls Vec3DistSq from fn_800AFD48 (not inlined).
+#pragma auto_inline off
 // Squared 3D distance between two points.  Name is a descriptive guess.
 float Vec3DistSq(float* a, float* b)
 {
@@ -1810,6 +1821,7 @@ float Vec3DistSq(float* a, float* b)
 
     return dx * dx + dy * dy + dz * dz;
 }
+#pragma auto_inline on
 
 // 2D bearing and "corner" distance from an actor's integer position to `pos`.
 // The bearing is taken relative to the heading kept at +0x254 and wrapped into
@@ -2100,30 +2112,647 @@ extern "C" int fn_800AB604(int msg, int* data) { return 0; }
 // TODO fn_800AD314 (0xB90 bytes): not drafted yet; the empty body keeps the file building (unit is NonMatching).
 extern "C" int fn_800AD314(int object, int* data) { return 0; }
 
-// TODO fn_800ADEA4 (0x204 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800ADEA4(void);
+// The character object these handlers work on (game/owner.h describes the same object as Owner; this unit
+// already has another `Owner` type, so it is the unit's `Actor` here). Only the fields used below are named.
+struct ActorSlot {
+    int flags;                // bit 0: draw the slot's position
+    char pad4[0x24];
+};
+
+// One level of detail of a character: the model and the distance from which it is used.
+struct ActorLod {
+    int model;
+    float distance;
+    int unk8;
+};
+
+// The object a character holds (Actor::hold).
+struct ActorHold {
+    char pad0[0x14];
+    Actor* actor;             // 0x14
+    char pad18[0xA4];
+    int unkBC;                // 0xBC: -1 for none
+};
+
+struct Actor {
+    char pad0[0x24];          // 0x000
+    IVec3 pos;                // 0x024
+    char pad30[8];            // 0x030
+    int id;                   // 0x038
+    int box3C;                // 0x03C
+    int* box40;               // 0x040: box min xyz then max xyz
+    char pad44[8];            // 0x044
+    int flags4C;              // 0x04C
+    char pad50[0x34];         // 0x050
+    Vec3 fpos;                // 0x084
+    char pad90[0x34];         // 0x090
+    void* info;               // 0x0C4: OwnerInfo
+    int* unkC8;               // 0x0C8
+    int model;                // 0x0CC
+    int boneCount;            // 0x0D0
+    int unkD4;                // 0x0D4
+    char padD8[0x10];         // 0x0D8
+    struct ActorLod* lods;    // 0x0E8
+    int lod;                  // 0x0EC: lowest level used so far
+    int nodeF0;               // 0x0F0
+    char padF4[0x34];         // 0x0F4
+    unsigned long type;       // 0x128
+    char pad12C[0x18];        // 0x12C
+    ActorSlot slots[4];       // 0x144
+    char pad1E4[0x8C];        // 0x1E4
+    char conditions[0x18];    // 0x270
+    char pad288[0x364];       // 0x288
+    struct ActorHold* hold;   // 0x5EC
+    void* trail;              // 0x5F0: ExtraHolder
+    void* unk5F4;             // 0x5F4
+    char pad5F8[0x10];        // 0x5F8
+    int unk608;               // 0x608
+    char pad60C[0x288];       // 0x60C
+    char beh[0x58];           // 0x894
+    int unk8EC;               // 0x8EC
+    int unk8F0;               // 0x8F0
+    char pad8F4[4];           // 0x8F4
+    int unk8F8;               // 0x8F8
+    float unk8FC;             // 0x8FC
+    float unk900;             // 0x900
+    char pad904[4];           // 0x904
+    int team;                 // 0x908
+};
+
+// The type data a character points to (Actor::info), as far as these handlers read it. Names are guesses.
+struct OwnerPartModel {
+    int model;     // -1 when the part has no model
+    int unk4;
+    int unk8;
+};
+
+struct OwnerInfo {
+    int type;                    // 0x00: name hash
+    char pad4[8];                // 0x04
+    int unkC;                    // 0x0C
+    char pad10[4];               // 0x10
+    unsigned long bank;          // 0x14
+    unsigned long animAlt;       // 0x18
+    unsigned long anim;          // 0x1C
+    char pad20[0x18];            // 0x20
+    float fov;                   // 0x38: half angle of the view cone, degrees
+    OwnerPartModel parts[11];    // 0x3C
+    char padC0[0x20];            // 0xC0
+    float radius;                // 0xE0
+    char padE4[0x40];            // 0xE4
+    int extraModel;              // 0x124
+    char pad128[0x28];           // 0x128
+    int anim150;                 // 0x150
+};
+
+struct ExtraHolder;
+struct AgentSlot;
+
+extern "C" int fn_802A1D04(void);
+extern "C" void fn_800A1860(unsigned long bank, unsigned long anim);
+extern "C" int fn_8008E964(int anim);
+extern "C" void fn_80162610(void* owner, void* beh, int state);
+void ModelLoadIds(short* ids, int count);
+void ModelFreeIds(short* ids, int count);
+void AnimBankUnref(unsigned long bank, unsigned long anim);
+void ExtraTrailHide(ExtraHolder* holder, int hide);
+
+// Loads (or releases) the models and animations of a character's type.
+extern "C" int fn_800ADEA4(Actor* owner, int* data) {
+    int alt = fn_802A1D04() != 0;
+
+    if (owner->info != 0) {
+        short ids[11];
+        int count = 0;
+        int i;
+
+        for (i = 0; i < 11; i++) {
+            if ((i != 3 || alt) && (i != 0 || HasCondition(owner->conditions, 0x1f) != 0)) {
+                int model = ((OwnerInfo*)owner->info)->parts[i].model;
+
+                if (model >= 0) {
+                    ids[count++] = model;
+                }
+            }
+        }
+
+        if (data[1] != 0) {
+            ModelLoadIds(ids, count);
+            fn_800A1860(((OwnerInfo*)owner->info)->bank, ((OwnerInfo*)owner->info)->anim);
+            if (alt) {
+                fn_800A1860(((OwnerInfo*)owner->info)->bank, ((OwnerInfo*)owner->info)->animAlt);
+            }
+            if (((OwnerInfo*)owner->info)->extraModel != 0) {
+                short extra = (int)AssetFind(0x87de5e6a, ((OwnerInfo*)owner->info)->extraModel);
+                ModelLoadIds(&extra, 1);
+            }
+            if (fn_8008E964(owner->unkD4) == 0) {
+                ConditionSetBit(owner->conditions, 0x1c, 1);
+            }
+            fn_80162610(owner, &owner->beh, 0xF26951B8);
+        } else {
+            ModelFreeIds(ids, count);
+            AnimBankUnref(((OwnerInfo*)owner->info)->bank, ((OwnerInfo*)owner->info)->anim);
+            if (alt) {
+                AnimBankUnref(((OwnerInfo*)owner->info)->bank, ((OwnerInfo*)owner->info)->animAlt);
+            }
+            if (((OwnerInfo*)owner->info)->extraModel != 0) {
+                short extra = (int)AssetFind(0x87de5e6a, ((OwnerInfo*)owner->info)->extraModel);
+                ModelFreeIds(&extra, 1);
+            }
+            ConditionSetBit(owner->conditions, 0x1c, 0);
+            ConditionSetBit(owner->conditions, 0x1d, 0);
+            fn_80162610(owner, &owner->beh, 0x0CAE7B51);
+        }
+    }
+    if (owner->trail != 0) {
+        ExtraTrailHide((ExtraHolder*)owner->trail, data[1]);
+    }
+    return 1;
+}
 
 // TODO fn_800AE0A8 (0x8EC bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
 extern "C" void fn_800AE0A8(void);
 
-// TODO fn_800AE994 (0x1D4 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800AE994(void);
+Actor* ActorGet(int index);
+int ActorCount();
+void ActorFn80022D98(Actor* actor, int a);
+int ExtraGetId(ExtraHolder* holder);
+void ExtraTrailRelease(ExtraHolder* holder);
+int NeoAgentUpdate(AgentSlot* agent, float dt);
+extern "C" void fn_801D550C(void* effect);
+extern "C" void fn_801D556C(void* effect);
 
-// TODO fn_800AEB68 (0x374 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800AEB68(void);
+// Switches the character's state (data[1]); switching to state 1 is refused while another actor owns it.
+extern "C" int fn_800AE994(Actor* owner, int* data) {
+    if (data[1] != 0 && fn_802A1D04() != 3) {
+        for (int i = 0; i < ActorCount(); i++) {
+            int handle = ActorGet(i)->id;
+            String name;
+            OwnerQuery query;
+            int ok;
 
-// TODO fn_800AEEDC (0x2BC bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800AEEDC(void);
+            query.hash = 0x6c47d293;
+            query.unk08 = 0;
+            query.result = 0;
+            ok = SendMsg(handle, 0x41e, &query);
+            (void)name;
+            if (ok != 0 && query.result == owner->id) {
+                return 1;
+            }
+        }
+    }
+    if (owner->unk8F8 == 4 || owner->unk8F8 == 6) {
+        if (data[1] == 0) {
+            owner->unk8F8 = 6;
+            owner->unk8FC = 999999.0f;
+            ActorFn80022D98(owner, 0);
+            if (owner->trail != 0 && ExtraGetId((ExtraHolder*)owner->trail) != 0) {
+                ExtraTrailRelease((ExtraHolder*)owner->trail);
+            }
+        }
+        return 1;
+    }
+    if (owner->unk5F4 != 0) {
+        if (data[1] != 0) {
+            fn_801D556C(owner->unk5F4);
+        } else {
+            fn_801D550C(owner->unk5F4);
+        }
+    }
+    ActorFn80022D98(owner, data[1]);
+    owner->unk8F8 = data[1];
+    if (data[1] == 1) {
+        int type = ((OwnerInfo*)owner->info)->type;
 
-// TODO fn_800AF198 (0x438 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800AF198(void);
+        if (type == 0x17C92EB2 || type == 0xD06B7DCC || type == 0x23D7F0F0 || type == 0x956698C2) {
+            NeoAgentUpdate((AgentSlot*)owner, 1.0f);
+        }
+    }
+    return 1;
+}
+
+// The "something was hit" message: the segment that hit and, filled in here, where it hit.
+struct OwnerHitMsg {
+    int unk00;              // 0x00
+    int* segment;           // 0x04: start and end point as integers
+    unsigned long flags;    // 0x08
+    unsigned int unk0C;     // 0x0C
+    int unk10;              // 0x10
+    int bone;               // 0x14
+    int unk18;              // 0x18
+    int model;              // 0x1C
+    Actor* source;          // 0x20
+    char pad24[0xC];        // 0x24
+    IVec3 pos;              // 0x30
+    IVec3 normal;           // 0x3C: 4.12 fixed point
+};
+
+void Vec3Copy(Vec3* dst, const Vec3* src);
+Vec3* ModelBonePositions(int model);
+int fn_8003A1F0(int model, char* name, int anim);
+extern "C" int fn_800331F8(Vec3* start, Vec3* end, Vec3* bonePos, void* mtx, Vec3* pos, Vec3* nrm, float* t);
+int ModelBoneHitNearest(int start, int end, int model, int place, int* bone, Vec3* pos, Vec3* nrm,
+                        unsigned int* unk);
+
+extern "C" int fn_800AEB68(Actor* owner, OwnerHitMsg* msg) {
+    if ((msg->flags & 0x08000000) && owner->type != 0x276198) {
+        return 0;
+    }
+    if (HasCondition(owner->conditions, 2) != 0) {
+        return 0;
+    }
+    if (HasCondition(owner->conditions, 3) != 0) {
+        Actor* source = msg->source;
+
+        if (source != 0 && (int)((unsigned long)source->id >> 24) == 0x13) {
+            return 0;
+        }
+    }
+    msg->model = owner->model;
+    if (msg->flags & 0x20000000) {
+        return 1;
+    }
+
+    int place;
+    unsigned char* bones = (unsigned char*)ModelAnimate(owner->model, 0, 0);
+
+    place = fn_8003A1F0(owner->model, (char*)owner->nodeF0, (int)bones);
+    Vec3 bonePos;
+    Vec3 start;
+    Vec3 end;
+    Vec3 hitPos;
+    Vec3 hitNrm;
+    Vec3 pos;
+    Vec3 nrm;
+    unsigned int unk;
+    float t;
+
+    start.x = msg->segment[0];
+    start.y = msg->segment[1];
+    start.z = msg->segment[2];
+    end.x = msg->segment[3];
+    end.y = msg->segment[4];
+    end.z = msg->segment[5];
+    unk = msg->unk0C;
+
+    int root = (int)AssetFind(0xf1754bf2, 0x21c5e0);
+    if (bones[root] != 0xFF) {
+        Vec3Copy(&bonePos, ModelBonePositions(owner->model) + bones[root]);
+        if (fn_800331F8(&start, &end, &bonePos, (void*)(place + bones[root] * 0x30), &pos, &nrm, &t) != 0) {
+            msg->pos.x = pos.x;
+            msg->pos.y = pos.y;
+            msg->pos.z = pos.z;
+            msg->normal.x = 4096.0f * nrm.x;
+            msg->normal.y = 4096.0f * nrm.y;
+            msg->normal.z = 4096.0f * nrm.z;
+            msg->bone = bones[root];
+            return 1;
+        }
+    }
+
+    if (ModelBoneHitNearest((int)&start, (int)&end, owner->model, place, &msg->bone, &hitPos, &hitNrm, &unk) != 0) {
+        msg->pos.x = hitPos.x;
+        msg->pos.y = hitPos.y;
+        msg->pos.z = hitPos.z;
+        msg->normal.x = 4096.0f * hitNrm.x;
+        msg->normal.y = 4096.0f * hitNrm.y;
+        msg->normal.z = 4096.0f * hitNrm.z;
+        return 1;
+    }
+    return 0;
+}
+
+extern "C" void fn_800AF198(Actor* owner);
+void fn_8016D864(void* out, int src);
+extern "C" int fn_800AFD48(Actor* actor, int* out, int arg);
+extern "C" int fn_800BA84C(int type);
+extern "C" void fn_800BB8B8(void* obj, Vec3* out);
+int FollowGetTargetPos(void* range, Vec3* out);
+int ActorAimPoint(Actor* actor, float* out);
+void DebugDrawModelBones(int model, int count, unsigned char* place, int bone);
+void DebugDrawAxes(Vec3* pos, void* mtx, float size);
+void DebugDrawBoneBox(Vec3* box, void* mtx, int r, int g, int b);
+void DebugDrawSphere(int r, int g, int b, int a, float x, float y, float z, float radius);
+
+// Debug drawing for one character, each part switched on by its own debug flag.
+extern "C" int fn_800AEEDC(Actor* actor) {
+    int model = fn_800AFD48(actor, 0, 0);
+    unsigned char* place = (unsigned char*)fn_8003A1F0(model, (char*)actor->nodeF0, ModelAnimate(model, 0, 0));
+    int bone = fn_800BA84C(0);
+
+    if (fn_800BA7FC(0x1a) != 0) {
+        DebugDrawModelBones(actor->model, actor->boneCount, place, fn_800BA84C(0));
+    }
+    if (fn_800BA7FC(0x1b) != 0) {
+        for (int i = 0; i < actor->boneCount; place += 0x30, i++) {
+            if (bone == -1 || bone == i) {
+                DebugDrawAxes((Vec3*)(place + 0x24), place, 256.0f);
+            }
+        }
+    }
+    if (fn_800BA7FC(0x18) != 0) {
+        Vec3 box[2];
+        Mtx34 mtx;
+
+        fn_8016D864(box, (int)actor->box40);
+        ActorGetMatrix(&mtx, actor);
+        DebugDrawBoneBox(box, &mtx, 0xff, 0, 0);
+    }
+    if (fn_800BA7FC(0x19) != 0) {
+        Vec3 box[2];
+        Mtx34 mtx;
+
+        fn_8016D864(box, actor->box3C);
+        ActorGetMatrix(&mtx, actor);
+        DebugDrawBoneBox(box, &mtx, 0, 0xff, 0);
+    }
+    if (fn_800BA7FC(0x1c) != 0) {
+        DebugDrawSphere(0xff, 0, 0, 40, actor->pos.x, actor->pos.y, actor->pos.z, ((OwnerInfo*)actor->info)->radius);
+    }
+    if (fn_800BA7FC(0x32) != 0) {
+        fn_800AF198(actor);
+    }
+    if (fn_800BA7FC(0x1d) != 0) {
+        Vec3 target;
+
+        if (FollowGetTargetPos(actor->conditions, &target) != 0) {
+            fn_800090BC(&actor->fpos, &target, 0, 0, 0xff);
+        }
+    }
+    if (fn_800BA7FC(0x1e) != 0) {
+        Vec3 aim;
+
+        if (ActorAimPoint(actor, &aim.x) != 0) {
+            fn_800090BC(&actor->fpos, &aim, 0xff, 0, 0);
+        }
+    }
+    if (fn_800BA7FC(0x1f) != 0) {
+        Vec3 eye;
+
+        fn_800BB8B8(actor, &eye);
+        fn_800090BC(&actor->fpos, &eye, 0xff, 0xff, 0);
+    }
+    return 1;
+}
+
+// An owner query whose answer is a float.
+struct OwnerFloatQuery {
+    int unk00;     // 0x00
+    int hash;      // 0x04
+    int unk08;     // 0x08
+    float result;  // 0x0C
+};
+
+void ActorAim(int* out, Actor* actor, int mode);
+int ModelFindBone(int model, int bone);
+int fn_8003A3F0(int model, char* name, int anim);
+void VecToAngles(IVec3* out, const IVec3* in);
+void RotateVec(IVec3* out, IVec3* angles);
+void OwnerSlotGetPosition(int owner, int slot, float* out);
+extern "C" void fn_800E0E9C(IVec3* out, IVec3* in, int length);
+extern "C" int fn_800B26B8(Actor* actor);
+
+// Debug drawing of a character's view cone and slot positions.
+extern "C" void fn_800AF198(Actor* actor) {
+    char* place = (char*)fn_8003A3F0(actor->model, (char*)actor->nodeF0, ModelAnimate(actor->model, 0, 0));
+    int eyeBone;
+    int ok;
+    IVec3 aim;
+    IVec3 center;
+    IVec3 angles;
+    IVec3 ring[8];
+    int i;
+
+    {
+        String name;
+        OwnerQuery query;
+
+        query.hash = 0x832df50a;
+        query.unk08 = 0;
+        query.result = 0;
+        ok = SendMsg(actor->id, 0x41e, &query);
+        (void)name;
+        eyeBone = query.result;
+    }
+    if (ok != 0 && eyeBone != -1) {
+        char* bone = place + ModelFindBone(actor->model, eyeBone) * 0x30;
+
+        center = *(IVec3*)(bone + 0x24);
+        ActorAim(&aim.x, (Actor*)bone, 1);
+    } else {
+        center = actor->pos;
+        ActorAim(&aim.x, actor, 1);
+    }
+
+    {
+        String name;
+        OwnerFloatQuery query;
+
+        query.hash = 0x52ab9e79;
+        query.unk08 = 1;
+        query.result = 0.0f;
+        ok = SendMsg(actor->id, 0x41e, &query);
+        (void)name;
+        if (ok != 0) {
+            center.z = query.result;
+        }
+    }
+
+    aim.z = -200;
+    VecToAngles(&angles, &aim);
+    angles.z -= (int)(11.377778f * ((OwnerInfo*)actor->info)->fov);
+
+    int length = MemFlagIsSet(actor->conditions, 0x1b) != 0 ? 0xdac : 0x55730;
+
+    for (i = 0; i < 8; i++) {
+        RotateVec(&ring[i], &angles);
+        fn_800E0E9C(&ring[i], &ring[i], length);
+        ring[i].x += center.x;
+        ring[i].y += center.y;
+        ring[i].z += center.z;
+        angles.z += (int)(11.377778f * (2.0f * ((OwnerInfo*)actor->info)->fov * 0.125f));
+    }
+    fn_80009170(&center, &ring[0], 0xff, 0xff, 0);
+    fn_80009170(&center, &ring[7], 0xff, 0xff, 0);
+    for (i = 0; i < 7; i++) {
+        fn_80009170(&ring[i], &ring[i + 1], 0xff, 0xff, 0);
+    }
+    for (i = 0; i < 4; i++) {
+        if (actor->slots[i].flags & 1) {
+            float p[3];
+            IVec3 at;
+
+            OwnerSlotGetPosition((int)actor, i, p);
+            at.x = p[0];
+            at.y = p[1];
+            at.z = p[2];
+            fn_80009170(&center, &at, 0, 0, 0xff);
+        }
+    }
+    int slot = fn_800B26B8(actor);
+    if (slot != 4) {
+        float p[3];
+        IVec3 at;
+
+        OwnerSlotGetPosition((int)actor, slot, p);
+        at.x = p[0];
+        at.y = p[1];
+        at.z = p[2];
+        fn_80009170(&center, &at, 0xff, 0, 0);
+    }
+}
 
 // TODO fn_800AF5D0 (0x750 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
 extern "C" void fn_800AF5D0(void);
 
-// TODO fn_800AFD48 (0x448 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-// Signature from its caller in u_801AADA8.cpp.
-extern "C" int fn_800AFD48(Actor* actor, int* out, int arg);
+extern unsigned char __upper_map[];
+extern int __float_nan[];
+
+// Name hash of the engine (the same inline helpers as in u_8018B31C).
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+inline unsigned int StrHash(const char* s) {
+    unsigned int h;
+    if (s == 0) {
+        h = 0;
+    } else {
+        int i;
+        h = 0;
+        for (i = 0; s[i] != 0; i++) {
+            h *= 31;
+            h += (unsigned char)toupper(s[i]);
+        }
+        h %= 0xFFFFFFFF;
+    }
+    return h;
+}
+
+// fpclassify and sqrtf as in u_80272060.
+static inline int FpClassifyF(float x)
+{
+    switch (*(unsigned long*)&x & 0x7F800000U) {
+    case 0x7F800000U:
+        if (*(unsigned long*)&x & 0x007FFFFFU) {
+            return 1;
+        }
+        return 2;
+    case 0:
+        if (*(unsigned long*)&x & 0x007FFFFFU) {
+            return 5;
+        }
+        return 3;
+    default:
+        return 4;
+    }
+}
+
+static inline float SqrtF(float x)
+{
+    static const double _half = 0.5;
+    static const double _three = 3.0;
+
+    if (x > 0.0f) {
+        double dmag = (double)x;
+        double guess = __frsqrte(dmag);
+        guess = _half * guess * (_three - guess * guess * dmag);
+        guess = _half * guess * (_three - guess * guess * dmag);
+        guess = _half * guess * (_three - guess * guess * dmag);
+        return (float)(dmag * guess);
+    } else if (x < 0.0) {
+        return *(float*)__float_nan;
+    } else if (FpClassifyF(x) == 1) {
+        return *(float*)__float_nan;
+    }
+    return x;
+}
+
+PlaceF* fn_800C6448(void);
+float fn_800C63D8(void);
+struct ViewSet {
+    int count;   // players on screen
+};
+ViewSet* LevelSlotCurrent(void);
+extern "C" int fn_800390D8(int model, int id);
+int fn_80049940(void);
+void ScreenPrintf(const char* format, ...);
+float Vec3DistSq(float* a, float* b);
+
+// Picks the level of detail of a character from its distance to the camera, switches the model to it and
+// returns the model.
+extern "C" int fn_800AFD48(Actor* actor, int* out, int coarser) {
+    PlaceF* camera = fn_800C6448();
+    Vec3 to;
+    Vec3 from;
+    float distSq;
+    int lod;
+
+    from.x = camera->pos.x;
+    from.y = camera->pos.y;
+    from.z = camera->pos.z;
+    to.x = actor->pos.x;
+    to.y = actor->pos.y;
+    to.z = actor->pos.z;
+    distSq = Vec3DistSq(&from.x, &to.x);
+
+    if ((actor->flags4C & 1) || HasCondition(actor->conditions, 0x12) == 1) {
+        if (HasCondition(actor->conditions, 0x1f) == 1 && actor->lods->model != -1) {
+            lod = 0;
+        } else {
+            lod = 4;
+        }
+    } else {
+        distSq *= 0.02f * fn_800C63D8();
+        for (lod = 10; lod >= 4; lod--) {
+            int views = LevelSlotCurrent()->count;
+            float distance = actor->lods[lod].distance;
+
+            if (views == 2) {
+                distance *= 0.25f;
+            } else if (views > 2) {
+                distance *= 0.125f;
+            }
+            if (distSq >= distance * distance) {
+                break;
+            }
+        }
+    }
+    if (coarser != 0) {
+        lod = lod + 1 < 9 ? lod + 1 : 9;
+    }
+    if (fn_80049940() != 0) {
+        static unsigned int sToolHash = StrHash("TOOL");
+
+        if (actor->type == sToolHash) {
+            lod = lod < 6 ? lod : 6;
+            if (HasCondition(actor->conditions, 0x46) != 0 && lod > 5) {
+                lod = 10;
+            }
+        }
+    }
+    if (actor->trail != 0 && ExtraGetId((ExtraHolder*)actor->trail) == 1) {
+        lod = lod < 6 ? lod : 6;
+    }
+    if (fn_800BA7FC(0x3b) != 0) {
+        lod = fn_800BA84C(0xc);
+        ScreenPrintf("Agent LOD %d\n", lod);
+        ScreenPrintf("Agent LOD Distance %f\n", SqrtF(distSq));
+    }
+    if (lod < actor->lod) {
+        actor->lod = lod;
+    }
+    if (out != 0) {
+        *out = lod;
+    }
+
+    int model = actor->model;
+    int id = actor->lods[lod].model;
+
+    if ((unsigned short)model != id && id != -1) {
+        model = fn_800390D8(model, id);
+    }
+    return model;
+}
 
 //@@800AFD20
 extern "C" int fn_800AFD20(Actor* actor) {
@@ -2134,8 +2763,234 @@ extern "C" int fn_800AFD20(Actor* actor) {
 // TODO fn_800B0190 (0xCD8 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
 extern "C" void fn_800B0190(void);
 
-// TODO fn_800B0E68 (0x690 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800B0E68(void);
+extern "C" int fn_80019F88(int* data, Actor* actor);
+extern "C" int fn_800B22F8(Actor* actor, int slot);
+int HandleToPlayer(int handle);
+int PlayerTeam(int player);
+int ActorPlayAnim(int id, unsigned long anim, int flags);
 
-// TODO fn_800B14F8 (0x33C bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800B14F8(void);
+// Answers a property query about a character: q->hash names the property, the value goes to q->result.
+extern "C" int fn_800B0E68(OwnerQuery* q) {
+    Actor* actor = (Actor*)q->unk00;
+
+    if (fn_80019F88(&q->unk00, actor) != 0) {
+        return 1;
+    }
+    switch (q->hash) {
+    case 0x7C18FE9E:
+        q->result = actor->unk608;
+        return 1;
+    case 0x03D3B158:
+        q->result = *actor->unkC8;
+        return 1;
+    case 0xCD52CF56:
+        q->result = actor->flags4C & 0x20000;
+        break;
+    case 0xBBF856E1:
+        q->result = (unsigned char)!HasCondition(actor->conditions, 2);
+        return 1;
+    case 0x717E6E02:
+        if (actor->hold != 0 && actor->hold->actor != 0) {
+            q->result = actor->hold->actor->id;
+        } else {
+            q->result = -1;
+        }
+        return 1;
+    case 0x319A925A:
+        switch (actor->unk8F8) {
+        case 0:
+            q->result = 0x73A03716;
+            break;
+        case 1:
+            q->result = 0x03BC8165;
+            break;
+        case 2:
+            q->result = 0x00201CF6;
+            break;
+        case 3:
+            q->result = 0x6F36EC3A;
+            break;
+        case 4:
+            q->result = 0x03E7CF0D;
+            break;
+        case 5:
+            q->result = 0x8F9A3AED;
+            break;
+        case 6:
+            q->result = 0x001FF464;
+            break;
+        }
+        return 1;
+    case 0x8AEE3B5B:
+        q->result = HasCondition(actor->conditions, 0x20) != 0;
+        return 1;
+    case 0x2750948D: {
+        int slot = fn_800B26B8(actor);
+
+        if (slot != 4) {
+            q->result = fn_800B22F8(actor, slot);
+        } else {
+            q->result = 6;
+        }
+        return 1;
+    }
+    case 0x00273A5D:
+        if (fn_802A1D04() != 0) {
+            q->result = PlayerTeam(HandleToPlayer(actor->id));
+        } else {
+            q->result = actor->team;
+        }
+        return 1;
+    case 0xBDC9494E:
+        q->result = 1;
+        return 1;
+    case 0x9B94D332:
+        q->result = !MemFlagIsSet(actor->conditions, 0x1e);
+        return 1;
+    case 0x5768FC7D:
+        q->result = MemFlagIsSet(actor->conditions, 0x1f) != 0;
+        return 1;
+    case 0xDD2A6F81:
+        q->result = MemFlagIsSet(actor->conditions, 0x20) != 0;
+        return 1;
+    case 0x0A9B5977:
+        q->result = MemFlagIsSet(actor->conditions, 0x21) != 0;
+        return 1;
+    case 0xCA4F2282:
+        q->result = !MemFlagIsSet(actor->conditions, 0x22);
+        return 1;
+    case 0x08783452:
+        q->result = !MemFlagIsSet(actor->conditions, 0x23);
+        return 1;
+    case 0x17F428F8:
+        q->result = ActorPlayAnim(actor->id, 0x17F428F8, 0x2000000);
+        if (q->result == 0) {
+            q->result = ((OwnerInfo*)actor->info)->anim150;
+            q->result = (int)AssetFind(0x92234D44, q->result);
+        }
+        return 1;
+    case 0xDFE0BC7A:
+        if (actor->info != 0) {
+            q->result = ((OwnerInfo*)actor->info)->type;
+        } else {
+            q->result = 0;
+        }
+        return 1;
+    case 0x88B4A252:
+        if (actor->info != 0) {
+            q->result = ((OwnerInfo*)actor->info)->unkC;
+        } else {
+            q->result = 0;
+        }
+        return 1;
+    case 0x6C47D293:
+        if (actor->hold != 0 && actor->hold->unkBC != -1) {
+            q->result = actor->hold->unkBC;
+            return 1;
+        }
+        return 0;
+    case 0x84DBCFE1:
+        if (MemFlagIsSet(actor->conditions, 0x2a) != 0) {
+            q->result = 1;
+        } else {
+            q->result = 0;
+        }
+        return 1;
+    case 0x6DD7C599:
+        if (MemFlagIsSet(actor->conditions, 0x2f) != 0) {
+            q->result = 1;
+        } else {
+            q->result = 0;
+        }
+        return 1;
+    case 0xF9D0235B:
+        q->result = MemFlagIsSet(actor->conditions, 0x19) != 0;
+        return 1;
+    case 0x91712AE0:
+        q->result = MemFlagIsSet(actor->conditions, 0x18) != 0;
+        return 1;
+    case 0x2DA8293C:
+        q->result = actor->unk8EC;
+        return 1;
+    case 0xDFF3097A:
+        q->result = actor->unk8F0;
+        return 1;
+    case 0x5A32795A:
+        q->result = 1;
+        return 1;
+    }
+    return 0;
+}
+
+// The "something was hit" message sent back to the other character.
+struct ActorHitPointMsg {
+    int unk00;
+    int unk04;      // 0x04: set to 1
+    char pad8[8];
+    IVec3 pos;      // 0x10
+    char pad1C[0xC];
+};
+
+// Message 0x41e of a character: which axis of its box answers (-1 for none).  The answer overlaps the
+// String in retail; here they are separate as in the other queries of this unit.
+extern "C" int fn_800B14F8(Actor* actor, Actor* other) {
+    if (actor != 0 && (unsigned int)actor->id >> 24 == 1) {
+        int axis;
+        int sent;
+        {
+            String name;
+            OwnerQuery query;
+            (void)name;
+
+            query.hash = 0x914B98A8;
+            query.unk08 = 0;
+            query.result = 0;
+            sent = SendMsg(actor->id, 0x41e, &query);
+            axis = query.result;
+        }
+        if (sent != 0 && axis >= 0) {
+            IVec3 aim;
+            Vec3 dir;
+            Vec3 nearest;
+            float along;
+            float radius;
+
+            ActorAim(&aim.x, actor, axis);
+            dir.x = 0.000244140625f * aim.x;
+            dir.y = 0.000244140625f * aim.y;
+            dir.z = 0.000244140625f * aim.z;
+            aim.x = other->pos.x - actor->pos.x;
+            aim.y = other->pos.y - actor->pos.y;
+            aim.z = other->pos.z - actor->pos.z;
+            along = (dir.x * aim.x + dir.y * aim.y + dir.z * aim.z) /
+                    (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+            nearest.x = dir.x * along;
+            nearest.y = dir.y * along;
+            nearest.z = dir.z * along;
+            if (along < 0.0f) {
+                radius = 0.0140625f * (other->unk900 - actor->box40[axis]);
+            } else {
+                radius = 0.0140625f * (other->unk900 + actor->box40[axis + 3]);
+            }
+            if (nearest.x * nearest.x + nearest.y * nearest.y + nearest.z * nearest.z < radius * radius) {
+                Vec3 rest;
+                ActorHitPointMsg msg;
+
+                rest.x = -nearest.x + other->fpos.x;
+                rest.y = -nearest.y + other->fpos.y;
+                rest.z = -nearest.z + other->fpos.z;
+                fn_800E1098(&nearest, &nearest, radius);
+                nearest.x += rest.x;
+                nearest.y += rest.y;
+                nearest.z += rest.z;
+                msg.unk04 = 1;
+                msg.pos.x = nearest.x;
+                msg.pos.y = nearest.y;
+                msg.pos.z = nearest.z;
+                SendMsg(other->id, 0xc07, &msg);
+            }
+        }
+        return 1;
+    }
+    return 0;
+}
