@@ -6,6 +6,7 @@
 
 #include "game/string.h"
 #include "game/msg.h"
+#include "game/types.h"
 
 typedef unsigned long u32;
 typedef unsigned short u16;
@@ -539,6 +540,15 @@ int fn_8029EDCC(void* oArg);
 int fn_800BEF9C(int obj);
 void fn_801BD7D4(void* owner);
 int fn_802A163C(HostObj* self);
+int fn_8029B140(void* self, u32 id);
+void fn_800C9ED0(void* o);
+void fn_800BC5A8(void* o, Vec3* pos);
+int fn_800BB218(void* o, int a, Vec3* from, Vec3* to, void* self, float* frac, int* hit, int* part, float radius);
+void fn_800BAFF8(void* o, Vec3* dir, int hit, int part, Vec3* to, float frac, float rest);
+float fn_800E1020(Vec3* v);
+void fn_800E1098(Vec3* out, Vec3* in, float length);
+int fn_800BF2D0(Vec3* pos);
+int Fn800F7DEC(int a, int b, int msg, int who, void* data);
 void fn_800C9FC0(void* self, void* arg, float value);
 int fn_80049940(void);
 void* memcpy(void* dst, const void* src, u32 n);
@@ -1496,7 +1506,6 @@ extern "C" int fn_802A0700(HostObj* owner)
     return 1;
 }
 // twin of u_802D8C7C FollowSearchStateUpdate__FP5Owner
-extern "C" int  fn_8029B140(void* self, u32 id);
 extern "C" u32 fn_802A0870(HostObj* owner)
 {
     HostObj* self = (HostObj*)owner;
@@ -1613,7 +1622,117 @@ extern "C" u32 fn_802A0BF4(HostObj* owner)
     }
     return 1;
 }
-// TODO (not drafted yet, 0x528 bytes at 0x802A0D2C): not analysed
+// The float position of a host (HostObj keeps callbacks over the same bytes for the player states).
+struct HostMotion {
+    u8 pad00[0x84];
+    Vec3 pos;           // 0x84
+    u8 pad90[0x900 - 0x90];
+    float f900;         // 0x900
+};
+
+// The part of the action state at +0x894 read here.
+struct HostActionState {
+    u8 pad00[0x1E];
+    u16 minRange;       // 0x1E
+    u16 maxRange;       // 0x20
+};
+
+// Update of state 1: acts on the target once it is in line, with the chosen action deciding how it is approached.
+extern "C" int fn_802A0D2C(void* oArg) {
+    HostObj* o = (HostObj*)oArg;
+    if (o == 0) {
+        return 0;
+    }
+    if (fn_8029B140(o, 0x73B1E248) == 0) {
+        return 1;
+    }
+    HostObj* target = (HostObj*)FollowGetTargetObj(o->conditions);
+    if (target == 0 ||
+        (o->cb604 != 0 && ((int (*)(HostObj*, int))o->cb604)(o, target->handle38) == 0)) {
+        RangeResetPending(o->conditions);
+        return 1;
+    }
+
+    int slot = fn_800B26B8(o);
+    if (slot != 4) {
+        if (fn_800B1EF4(o, slot) == 0) {
+            fn_800B261C(o, slot, (int*)&target);
+            fn_800B22F8(o, slot);
+            if (target != 0 && fn_800B22F8(o, slot) <= 1) {
+                fn_800B2418(5000.0f, o, slot);
+                fn_800B1F20(o, slot);
+                fn_800B1AB8(o, slot, -1.0f, 1);
+                FollowSetTargetObj(o->conditions, target);
+                return 1;
+            }
+        } else {
+            if (fn_800B2454(o, slot) != 0) {
+                return 1;
+            }
+            fn_800B2418(5000.0f, o, slot);
+        }
+    }
+
+    fn_800C9ED0(o);
+    if (FollowLineCheckActorDist(o, target, 0.8f) == 0) {
+        return 1;
+    }
+
+    if (fn_80162940(o->anim894, 2) != 0 && fn_80162940(o->anim894, 8) != 0 &&
+        o->f5B8 > (float)rand() / 32767.0f) {
+        fn_80162610(o, o->anim894, 2);
+    } else if (fn_80162940(o->anim894, 1) != 0 && fn_80162940(o->anim894, 4) != 0) {
+        fn_80162610(o, o->anim894, 1);
+    } else if (Fn800F7DEC(o->i8EC, o->i8F0, 0x20EE36, OwnerId((Owner*)o), 0) == 0xC0BECF7E) {
+        return 1;
+    }
+
+    if (fn_80162940(o->anim894, 0x800) != 0) {
+        ConditionUpdateBit(o->conditions, 0x1D, 1);
+        fn_800BC56C(o, (int)target);
+        ConditionUpdateBit(o->conditions, 0x17, 1);
+        o->i288 = 3;
+    } else if (fn_80162940(o->anim894, 0x400) != 0) {
+        HostMotion* m = (HostMotion*)o;
+        Vec3 aim;
+        Vec3 dir;
+        int hit;
+        int part;
+        float frac;
+        dir.x = target->pos24;
+        dir.y = target->pos28;
+        dir.z = target->pos2C;
+        dir.x = m->pos.x - dir.x;
+        dir.y = m->pos.y - dir.y;
+        dir.z = m->pos.z - dir.z;
+        fn_800E1098(&dir, &dir, 2000.0f);
+        aim.x = dir.x + m->pos.x;
+        aim.y = dir.y + m->pos.y;
+        aim.z = dir.z + m->pos.z;
+        if (fn_800BB218(o, o->i2C4, &m->pos, &aim, o, &frac, &hit, &part, m->f900) != 0) {
+            fn_800BAFF8(o, &dir, hit, part, &aim, frac, fn_800E1020(&dir) * (1.0f - frac));
+        }
+        if (fn_800BF2D0(&aim) == fn_800BF2D0(&m->pos)) {
+            ConditionUpdateBit(o->conditions, 0x1D, 1);
+            fn_800BC5A8(o, &aim);
+            ConditionUpdateBit(o->conditions, 0x17, 1);
+            o->i288 = 3;
+        }
+    } else if (fn_800BAF40(o) != -1) {
+        float value = OwnerValue((Owner*)o, target);
+        if (o->f140 >= 500.0f) {
+            ConditionUpdateBit(o->conditions, 0x1D, 0);
+            fn_800BBCA8(o);
+        }
+        HostActionState* action = (HostActionState*)o->anim894;
+        if (MemFlagIsSet(o->conditions, 0x1D) != 0 && value > action->minRange && value < action->maxRange) {
+            ConditionUpdateBit(o->conditions, 0x1D, 0);
+            fn_800BBCA8(o);
+        }
+    }
+    return 0;
+}
+
 bool HostReset(HostObj* o) {
     if (o == 0) {
         return false;
