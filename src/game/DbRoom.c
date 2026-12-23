@@ -124,6 +124,15 @@ typedef struct ObjNode {
     s32 next : 24;
 } ObjNode;
 
+// A data block of the room file: its size, and its address once the file is loaded. Used by G number: the block is
+// then a list of room indices (one byte each).
+typedef struct RoomBlock {
+    int size;
+    u8* data;
+} RoomBlock;
+
+extern int lbl_804D41C8;       // number of data blocks
+extern RoomBlock* lbl_804D41CC;
 extern short lbl_804D41F8;
 extern int lbl_804D41D0;       // number of rooms
 extern Room* lbl_804D41D4;     // room table
@@ -1090,6 +1099,78 @@ extern "C" void fn_8001BAE0(void) { fn_8001C4B4(); }
 // RoomRequestRefresh
 extern "C" void fn_8001BC78(void) { lbl_804D425C = 1; }
 
+extern "C" float fn_800E1020(Vec3* v);                          // length
+void BitsetCopy(void* dst, void* src, int n);
+int BitsetToIndices(int* out, int outMax, u32* bits, int n);
+
+static inline void BitSetAt(u32* bits, int i) { bits[i / 32] |= 1 << (i & 31); }
+
+// RoomsFindLoaded: the rooms around pos (copied into outAround), plus the rooms of its G block and of the G block
+// behind the nearest opening of those rooms.
+extern "C" void fn_8001BE34(u32* outAround, u32* bits, int n, Vec3* pos) {
+    int idx[0x400];
+
+    fn_8001C23C(bits, n, pos);
+    if (outAround != 0) {
+        BitsetCopy(outAround, bits, n);
+    }
+    if (BitsetToIndices(idx, 0x400, bits, n) > 0) {
+        int i;
+        float best;
+        RoomBlock* block;
+        int gNumber;
+        int bestG;
+        best = 3.4028235e38f;
+        gNumber = sRoomGNumbers[idx[0]];
+        bestG = -1;
+        block = &lbl_804D41CC[gNumber];
+
+        for (i = 0; i < block->size; i++) {
+            Room* room;
+            int j;
+
+            BitSetAt(bits, block->data[i]);
+            room = &lbl_804D41D4[block->data[i]];
+            for (j = 0; j < room->linkCount; j++) {
+                RoomLink* link = &room->links[j];
+                int g = sRoomGNumbers[link->room];
+
+                if (gNumber != g) {
+                    Volume* v = &lbl_804D41DC[link->volume];
+                    Vec3 d;
+                    float dist;
+                    float cx;
+                    float cy;
+                    float cz;
+
+                    cx = (float)v->box.max.x + (float)v->box.min.x;
+                    cy = (float)v->box.max.y + (float)v->box.min.y;
+                    cz = (float)v->box.max.z + (float)v->box.min.z;
+                    cx *= 0.5f;
+                    cy *= 0.5f;
+                    cz *= 0.5f;
+                    d.x = pos->x - cx;
+                    d.y = pos->y - cy;
+                    d.z = pos->z - cz;
+                    dist = fn_800E1020(&d);
+                    if (dist < best) {
+                        best = dist;
+                        bestG = g;
+                    }
+                }
+            }
+        }
+        if (bestG != -1) {
+            int count = lbl_804D41CC[bestG].size;
+            u8* rooms = lbl_804D41CC[bestG].data;
+
+            for (i = 0; i < count; i++) {
+                BitSetAt(bits, rooms[i]);
+            }
+        }
+    }
+}
+
 // Per-frame room visibility state: the room the camera is in and its fog/ambient settings.
 extern Room* lbl_804D4230;     // current room
 extern int lbl_804D4234;
@@ -1108,7 +1189,6 @@ void fn_80093180(void);
 }
 void BitClear(u32* bits, int n);
 void BitsetClear(void* bits, int n);
-int BitsetToIndices(int* out, int outMax, u32* bits, int n);
 void TextureFlushReleases(void);
 
 // RoomsFindAtInt: indices of the rooms (from 1) whose grown box contains an integer point, at most max.
@@ -1174,8 +1254,6 @@ void RoomsLoadedReset(void) {
     fn_80093180();
     BitsetClear(sRoomsLoaded, 0x400);
 }
-
-static inline void BitSetAt(u32* bits, int i) { bits[i / 32] |= 1 << (i & 31); }
 
 // RoomsMarkAt: sets the bit of the room(s) that contain a world position. A portal box wins over a room
 // box; if no portal contains the point, the first room box that does is used.
@@ -2011,15 +2089,7 @@ typedef struct RoomFile {
     u8 pad1c[0x20 - 0x1c];
 } RoomFile;
 
-// A data block of the room file: its size, and its address once the file is loaded.
-typedef struct RoomBlock {
-    int size;
-    void* data;
-} RoomBlock;
-
 extern RoomFile* lbl_804D41C4;
-extern int lbl_804D41C8;       // number of data blocks
-extern RoomBlock* lbl_804D41CC;
 extern int lbl_804D41E0;       // number of entries at lbl_804D41E4
 extern void* lbl_804D41E4;
 
@@ -2090,7 +2160,7 @@ extern "C" int fn_80021284(void* data, int size, void* arg) {
         RoomBlock* block = &lbl_804D41CC[i];
         int blockSize = block->size;
 
-        block->data = Fits(left, blockSize) ? p : 0;
+        block->data = (u8*)(Fits(left, blockSize) ? p : 0);
         p += blockSize;
         left -= blockSize;
         total += blockSize;
@@ -2247,7 +2317,6 @@ void DebugTextPos(int x, int y, int mode);
 void DebugText(const char* fmt, ...);
 void ScreenEffectSlotReserveAndCopy(ScreenEffectSlot* slot, int text, int size);
 extern "C" {
-float fn_800E1020(Vec3* v);                                    // length
 int SendMsg(int to, int msg, void* data);
 int fn_8028BF80(Buffer* self, const char* format, ...);        // prints into the string
 int fn_8028C188(Buffer* self, char* text, int length);         // appends
@@ -2410,7 +2479,6 @@ extern "C" void fn_80021D64(Room* room, void* probe) {
 // Functions not drafted yet (symbol names are still the placeholders):
 // TODO (not drafted yet, 0x178 bytes at 0x8001BB00): fn_8001BB00
 // TODO (not drafted yet, 0x1B0 bytes at 0x8001BC84): fn_8001BC84
-// TODO (not drafted yet, 0x408 bytes at 0x8001BE34): fn_8001BE34
 // TODO (not drafted yet, 0x240 bytes at 0x8001C4B4): fn_8001C4B4
 // TODO (not drafted yet, 0x1DC bytes at 0x8001C6F4): fn_8001C6F4
 // TODO (not drafted yet, 0x1DC bytes at 0x8001C8D0): fn_8001C8D0
