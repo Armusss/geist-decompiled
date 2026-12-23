@@ -9,6 +9,7 @@
 // Those functions read only this file's data (lbl_80393C50, sRoomsLoaded, lbl_804D41D0-lbl_804D41EC).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include "game/msg.h"
 #include "game/string.h"
 
 
@@ -1812,6 +1813,191 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
     return 1;
 }
 
+// The lights chosen for an object (fn_80026B50 fills it for at most 8 of them).
+typedef struct ActorLights {
+    u8 header[0x20];
+    u8 lights[8][0x3C];
+} ActorLights;
+
+// What an actor's handler is given to draw it (messages 0 and 9).
+typedef struct ActorDrawMsg {
+    Actor* actor;         // 0x00
+    int clip;             // 0x04: result of the frustum test (0: partly inside)
+    u8 pad08[0x10 - 0x08];
+    ActorLights lights;   // 0x10
+} ActorDrawMsg;
+
+extern int lbl_804D4248;       // debug: draw the model boxes
+extern int lbl_804D424C;       // debug: draw the boxes at Actor +0x40
+extern int lbl_804D4250;       // debug: actor labels: 1 name, 2 id, 4 type, 8 state text
+extern int lbl_804D4254;       // debug: labels for this actor type only (0: all)
+extern int lbl_804D2650;       // debug: labels for this actor index only (negative: all)
+extern int lbl_804D2644;       // debug: labels up to this distance
+extern int lbl_804D2648;       // debug: label height above the actor
+extern int lbl_804D264C;       // debug: label text size
+void DebugDrawBoneBox(Vec3*, void*, int, int, int);
+void* ViewOctahedronBounds(int* model, const void* actor);
+const char* OLTFindValue(unsigned long table, int id);
+void WorldToScreen(Vec3* out, Vec3* in);
+void TextBegin(void);
+void TextSetSize(int size);
+void TextSetColor(int r, int g, int b, int a);
+void DebugTextPos(int x, int y, int mode);
+void DebugText(const char* fmt, ...);
+void ScreenEffectSlotReserveAndCopy(ScreenEffectSlot* slot, int text, int size);
+extern "C" {
+float fn_800E1020(Vec3* v);                                    // length
+int SendMsg(int to, int msg, void* data);
+int fn_8028BF80(Buffer* self, const char* format, ...);        // prints into the string
+int fn_8028C188(Buffer* self, char* text, int length);         // appends
+void fn_8028C258(Buffer* self, const char* text);              // appends a text
+void fn_8028C338(Buffer* self, const char* text);              // sets the text
+}
+
+// Appends a string. Inline: takes the temporaries of the label's sums by reference (they die after the append).
+static inline void StringAppend(String* s, const String& t) { fn_8028C188(s, t.mData, t.mLength); }
+
+// ActorGetStateText: asks an actor for its state text; 0 if it has none.
+// Inline: the query's reply is destroyed on both paths, each leaving 0 or 1 in a register the caller tests.
+static inline int ActorGetStateText(u32 id, String* out) {
+    QueryMsg m;
+
+    m.hash = 0xAD8576FA;
+    m.unk8 = 3;
+    fn_8028C338(&m.result.name, "");
+    SendMsg(id, 0x41E, &m);
+    if (!m.result.name.Equals("")) {
+        ScreenEffectSlotReserveAndCopy(out, (int)m.result.name.mData, m.result.name.mLength);
+        return 1;
+    }
+    return 0;
+}
+
+// Draws the actors of a room's first list that are inside the view, each at most once a frame, and their debug boxes
+// and labels.
+extern "C" void fn_80021D64(Room* room, void* probe) {
+    int mirrored = lbl_804D4084;
+
+    for (int n = room->head[0]; n != -1; n = lbl_804D41EC[n].next) {
+        Actor* actor = lbl_804D41EC[n].actor;
+
+        if (actor->objIndex2 == lbl_804D41F8) {
+            continue;
+        }
+        if (!(actor->flags & 4)) {
+            continue;
+        }
+        if ((actor->flags & 0x100) && mirrored == 0) {
+            continue;
+        }
+        if ((actor->flags & 0x200) && mirrored != 0) {
+            continue;
+        }
+
+        ActorDrawMsg draw;
+        Box bounds;
+
+        draw.actor = actor;
+        fn_8016D864(&bounds, ViewOctahedronBounds((int*)actor->model, actor));
+        draw.clip = HuntBotHit(probe, &bounds.min.x);
+        if (draw.clip != -1) {
+            if (draw.clip == 0) {
+                draw.clip = HuntBotHit(&sViewFrustumWide, &bounds.min.x);
+            }
+
+            Vec3 pos;
+            int link = actor->objIndex;
+
+            pos.x = actor->pos.x;
+            pos.y = actor->pos.y;
+            pos.z = actor->pos.z;
+            LightsClearPending();
+            while (link != -1) {
+                for (int k = lbl_804D41D4[lbl_804D41EC[link].owner].head[1]; k != -1; k = lbl_804D41EC[k].next) {
+                    fn_80027CD8(lbl_804D41EC[k].actor, &pos, 8);
+                }
+                link = lbl_804D41EC[link].next;
+            }
+            fn_80026B50(&draw.lights, 8, 0);
+            if (actor->msgFn != 0) {
+                actor->msgFn(0, &draw);
+                actor->msgFn(9, &draw);
+            }
+            if (lbl_804D4248 != 0 && actor->model != 0) {
+                Mtx34 m;
+                Box b;
+
+                fn_8016D864(&b, actor->model);
+                ActorGetMatrix(&m, actor);
+                DebugDrawBoneBox(&b.min, &m, 0x80, 0xFF, 0x80);
+            }
+            if (lbl_804D424C != 0 && actor->ptr40 != 0) {
+                Mtx34 m;
+                Box b;
+
+                fn_8016D864(&b, actor->ptr40);
+                ActorGetMatrix(&m, actor);
+                DebugDrawBoneBox(&b.min, &m, 0xFF, 0x80, 0x80);
+            }
+            if (lbl_804D4250 != 0 && (lbl_804D4254 == 0 || lbl_804D4254 == (int)(actor->id >> 24)) &&
+                (lbl_804D2650 < 0 || lbl_804D2650 == (int)(actor->id & 0xFFFFFF))) {
+                float x = actor->pos.x;
+                float y = actor->pos.y;
+                float z = actor->pos.z;
+                Mtx34* cam = fn_800C64AC();
+                Vec3 d;
+
+                d.x = x - cam->pos.x;
+                d.y = y - cam->pos.y;
+                d.z = z - cam->pos.z;
+                if (fn_800E1020(&d) < lbl_804D2644) {
+                    String label("");
+                    String text;
+
+                    if (lbl_804D4250 & 1) {
+                        const char* name = OLTFindValue(0xFFFFFFFF, actor->id);
+                        if (name != 0) {
+                            StringAppend(&label, String(name) + String("\n"));
+                        } else {
+                            fn_8028C258(&label, "???\n");
+                        }
+                    }
+                    if (lbl_804D4250 & 2) {
+                        fn_8028BF80(&text, "%08x (%d)\n", actor->id, actor->id & 0xFFFFFF);
+                        StringAppend(&label, text);
+                    }
+                    if (lbl_804D4250 & 4) {
+                        int type = actor->id >> 24;
+                        if (type >= 0 && type < 27) {
+                            StringAppend(&label, String(gDbObjectTypeNames[type]) + String("\n"));
+                        }
+                    }
+                    if (lbl_804D4250 & 8) {
+                        if (ActorGetStateText(actor->id, &text)) {
+                            StringAppend(&label, text + String("\n"));
+                        }
+                    }
+                    if (!label.Equals("")) {
+                        Vec3 at;
+
+                        TextBegin();
+                        TextSetSize(lbl_804D264C);
+                        TextSetColor(0xFF, 0xFF, 0xFF, 0xFF);
+                        at.x = actor->pos.x;
+                        at.y = actor->pos.y;
+                        at.z = actor->pos.z;
+                        at.z += lbl_804D2648;
+                        WorldToScreen(&at, &at);
+                        DebugTextPos((int)at.x, (int)at.y, 2);
+                        DebugText(label.mData);
+                    }
+                }
+            }
+        }
+        actor->objIndex2 = lbl_804D41F8;
+    }
+}
+
 // Functions not drafted yet (symbol names are still the placeholders):
 // TODO (not drafted yet, 0x178 bytes at 0x8001BB00): fn_8001BB00
 // TODO (not drafted yet, 0x1B0 bytes at 0x8001BC84): fn_8001BC84
@@ -1831,11 +2017,8 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
 // TODO (not drafted yet, 0x6C8 bytes at 0x80020890): fn_80020890
 // TODO (not drafted yet, 0x32C bytes at 0x80020F58): fn_80020F58
 // TODO (not drafted yet, 0x30C bytes at 0x80021A58): fn_80021A58
-// TODO (not drafted yet, 0x7F0 bytes at 0x80021D64): fn_80021D64
 // 0x80022554: QueryMsg's implicit destructor (game/msg.h; String reply at +0x0C, the double null test of the
 // wrapped String), an out-of-line copy FearActor calls. It is not emitted here until its DbRoom user is drafted.
-extern "C" int fn_8028C188(Buffer* self, char* text, int length);
-
 // 0x800225C8: String concatenation: a copy of a, then b's text (declared in game/string.h).
 String operator+(const String& a, const String& b)
 {
