@@ -38,9 +38,14 @@ struct PlayerAnimSet {
     int mBank;                // 0x28 animation bank
 };
 
+struct IBox {
+    IVec3 min;
+    IVec3 max;
+};
+
 struct Actor {
     u8 mUnk00[0x30];            // 0x00
-    int (*mHandler)(int msg, void* data);  // 0x30
+    int (*mHandler)(int msg, void* data);// 0x30
     u8 mUnk34[0x38 - 0x34];     // 0x34
     u32 mId;                    // 0x38
     u8 mUnk3C[0x4C - 0x3C];     // 0x3C
@@ -49,7 +54,8 @@ struct Actor {
     int mModel54;               // 0x54 body model
     int mModel58;               // 0x58 weapon model
     int mUnk5C;                 // 0x5C
-    u8 mUnk60[0x78 - 0x60];     // 0x60
+    int mUnk60;                 // 0x60
+    u8 mUnk64[0x78 - 0x64];     // 0x64
     int mUnk78;                 // 0x78
     int mUnk7C;                 // 0x7C
     int mUnk80;                 // 0x80
@@ -67,7 +73,10 @@ struct Actor {
     int mBoneCount120;          // 0x120
     u8 mUnk124[0x184 - 0x124];  // 0x124
     int mCamera;                // 0x184
-    u8 mUnk188[0x248 - 0x188];  // 0x188
+    u8 mUnk188[0x1C0 - 0x188];  // 0x188
+    PlaceF mUnk1C0;             // 0x1C0
+    Vec3 mUnk1F0;               // 0x1F0
+    u8 mUnk1FC[0x248 - 0x1FC];  // 0x1FC
     int mBody;                  // 0x248
     u8 mUnk24C[0x254 - 0x24C];  // 0x24C
     u32 mFlags254;              // 0x254
@@ -90,61 +99,82 @@ struct Actor {
     u32 mUnk908;                // 0x908 (in hosts of kind 0x13)
     u8 mUnk90C[0x9F0 - 0x90C];  // 0x90C
     Vec3* mBoneOffsets;         // 0x9F0
-    u8 mUnk9F4[0xA0C - 0x9F4];  // 0x9F4
-    u8 mUnkA0C[0x1400 - 0xA0C]; // 0xA0C
+    IBox mUnk9F4;               // 0x9F4
+    IBox mUnkA0C;               // 0xA0C
+    IBox mUnkA24;               // 0xA24
+    u8 mUnkA3C[0x127C - 0xA3C]; // 0xA3C
+    int mUnk127C;               // 0x127C
+    int mUnk1280;               // 0x1280
+    u8 mUnk1284[0x1400 - 0x1284];// 0x1284
     int mUnk1400;               // 0x1400
     char* mBone1404;            // 0x1404
     char* mBone1408;            // 0x1408
     u8 mUnk140C[4];             // 0x140C
     char* mBone1410;            // 0x1410
     char* mBone1414;            // 0x1414
-    u8 mUnk1418[0x14A8 - 0x1418];  // 0x1418
+    u8 mUnk1418[0x14A8 - 0x1418];// 0x1418
     int mHud;                   // 0x14A8
-    u8 mUnk14AC[0x14B8 - 0x14AC];  // 0x14AC
+    u8 mUnk14AC[0x14B0 - 0x14AC];// 0x14AC
+    int mUnk14B0;               // 0x14B0
+    int mUnk14B4;               // 0x14B4
     int mUnk14B8;               // 0x14B8
     int mFontA;                 // 0x14BC
     int mFontB;                 // 0x14C0
-    u8 mUnk14C4[0x14CC - 0x14C4];  // 0x14C4
+    u8 mUnk14C4[0x14CC - 0x14C4];// 0x14C4
     int mFontC;                 // 0x14CC
     int mFontD;                 // 0x14D0
-    u8 mUnk14D4[0x1500 - 0x14D4];  // 0x14D4
+    int mUnk14D4;               // 0x14D4
+    int mUnk14D8;               // 0x14D8
+    u8 mUnk14DC[0x1500 - 0x14DC];// 0x14DC
     float mUnk1500;             // 0x1500
     float mUnk1504;             // 0x1504
-    u8 mUnk1508[0x1BA0 - 0x1508];  // 0x1508 HUD element
+    int mUnk1508;               // 0x1508 HUD element
+    u8 mUnk150C[0x155C - 0x150C];// 0x150C
+    float mUnk155C;             // 0x155C
+    u8 mUnk1560[0x15EC - 0x1560];// 0x1560
+    int mUnk15EC;               // 0x15EC
+    u8 mUnk15F0[0x1BA0 - 0x15F0];// 0x15F0
     Actor* mUnk1BA0;            // 0x1BA0
     int mUnk1BA4;               // 0x1BA4
-    u8 mUnk1BA8[0x1D6C - 0x1BA8];  // 0x1BA8
+    u8 mUnk1BA8[0x1C98 - 0x1BA8];// 0x1BA8
+    int mUnk1C98;               // 0x1C98
+    u8 mUnk1C9C[0x1D6C - 0x1C9C];// 0x1C9C
     Actor* mUnk1D6C;            // 0x1D6C
-    u8 mUnk1D70[0x1DA8 - 0x1D70];  // 0x1D70
+    u8 mUnk1D70[0x1DA8 - 0x1D70];// 0x1D70
     int mAnimSet;               // 0x1DA8 currently active animation set
-    u8 mUnk1DAC[0x264C - 0x1DAC];  // 0x1DAC
+    u8 mUnk1DAC[0x264C - 0x1DAC];// 0x1DAC
     float mUnk264C;             // 0x264C
     float mUnk2650;             // 0x2650
-    u8 mUnk2654[0x26C4 - 0x2654];  // 0x2654
+    u8 mUnk2654[0x2674 - 0x2654];// 0x2654
+    float mUnk2674;             // 0x2674
+    float mUnk2678;             // 0x2678
+    float mUnk267C;             // 0x267C
+    u8 mUnk2680[0x26C4 - 0x2680];// 0x2680
     PlayerAnimSet* mSet[2];     // 0x26C4
     int mUnk26CC;               // 0x26CC
-    u8 mUnk26D0[0x26E0 - 0x26D0];  // 0x26D0
+    u8 mUnk26D0[0x26E0 - 0x26D0];// 0x26D0
     int mUnk26E0;               // 0x26E0
     Actor* mHost;               // 0x26E4
-    u8 mUnk26E8[0x2730 - 0x26E8];  // 0x26E8
+    u8 mUnk26E8[0x2730 - 0x26E8];// 0x26E8
     float mUnk2730;             // 0x2730
     float mUnk2734;             // 0x2734
-    u8 mUnk2738[0x2740 - 0x2738];  // 0x2738
+    u8 mUnk2738[0x273C - 0x2738];// 0x2738
+    int mUnk273C;               // 0x273C
     int mUnk2740;               // 0x2740
-    u8 mUnk2744[0x278C - 0x2744];  // 0x2744
+    u8 mUnk2744[0x278C - 0x2744];// 0x2744
     float mFov;                 // 0x278C
     float mFovTarget;           // 0x2790
-    u8 mUnk2794[0x2798 - 0x2794];  // 0x2794
+    int mUnk2794;               // 0x2794
     int mUnk2798;               // 0x2798
-    u8 mUnk279C[0x27D8 - 0x279C];  // 0x279C
+    u8 mUnk279C[0x27D8 - 0x279C];// 0x279C
     float mBlurA;               // 0x27D8
     float mBlurB;               // 0x27DC
     float mBlurD;               // 0x27E0
     float mBlurC;               // 0x27E4
-    u8 mUnk27E8[0x27F4 - 0x27E8];  // 0x27E8
+    u8 mUnk27E8[0x27F4 - 0x27E8];// 0x27E8
     int mUnk27F4;               // 0x27F4
     int mUnk27F8;               // 0x27F8
-    u8 mUnk27FC[0x2800 - 0x27FC];  // 0x27FC
+    u8 mUnk27FC[0x2800 - 0x27FC];// 0x27FC
 };
 
 extern Actor* lbl_804D43E0;  // array of players (0x2800 bytes each)
@@ -507,6 +537,63 @@ static inline void SendInt(int target, u32 hash, int value)
 
 extern "C" void fn_800F7AF0(int a, int b);
 
+int ModelAnimate(int model, char* bone, int a);
+int ModelBoneCount(int model);
+void AnimApply(int anim, char* bone, int a, int b);
+void ActorGetMatrix(Mtx34* m, Actor* a);
+void ModelSetMatrix(int model, Mtx34* m, char* bone);
+extern "C" int fn_8003A1F0(int model, char* bone, int anim);
+// Bounding box (min, max).
+struct Box {
+    Vec3 min;
+    Vec3 max;
+};
+extern "C" void fn_8016D864(Box* out, void* in);
+
+// Message 0xC14 (0x10 bytes).
+struct MsgC14 {
+    int mUnk0;        // 0x00
+    u32 mArg;         // 0x04
+    u32 mFrom;        // 0x08
+    u32 mKey;         // 0x0C
+};
+static inline void SendC14(int target, u32 from, u32 arg, u32 key)
+{
+    if (target != -1) {
+        MsgC14 m;
+        m.mFrom = from;
+        m.mKey = key;
+        m.mArg = arg;
+        SendMsg(target, 0xC14, &m);
+    }
+}
+
+// Animation of the weapon model at its bone; inside a kind-1 host the bone follows the host's matrix.
+static inline int WeaponBoneAnim(Actor* p)
+{
+    int model;
+    int anim;
+    char* bone;
+    int inHost = PlayerInHostInline(p);
+    model = p->mModel58;
+    if (inHost) {
+        bone = p->mBone1414;
+    } else {
+        bone = p->mBone1410;
+    }
+    if (p->mHost != 0 && (int)(p->mHost->mId >> 24) == 1 && ((HostObj*)p->mHost)->mKind1->mUnk4C == 0.0f) {
+        Mtx34 hm;
+        anim = ModelAnimate(model, bone, 1);
+        AnimApply(p->mUnkD4, bone, anim, ModelBoneCount(p->mModel58));
+        ActorGetMatrix(&hm, p->mHost);
+        ModelSetMatrix(model, &hm, bone);
+        anim = fn_8003A1F0(model, bone, anim);
+    } else {
+        anim = fn_8003A1F0(model, bone, ModelAnimate(model, 0, 0));
+    }
+    return anim;
+}
+
 // 0x80048428: applies the player's two keyed settings
 extern "C" void fn_80048428(Actor** pp)
 {
@@ -547,6 +634,114 @@ extern "C" void fn_8004853C(Actor** pp)
     } else {
         a->mFovTarget = lbl_804D629C;
     }
+}
+
+int AINeoAgentFindByEvent(u32 event);
+extern "C" Actor* fn_800A3990(int agent);
+extern "C" int fn_800F81EC(int emitter);
+extern "C" int fn_800F8130(int emitter, int i);
+extern "C" u32 fn_800F7A90(int id);
+extern "C" int fn_800F7D28(int emitter, int id);
+extern "C" void fn_800F825C(int emitter, int id, int count);
+void Fn800F840C(int emitter, int id, int count);
+void PlacementToMatrix(Mtx34* m, PlaceF* p);
+extern "C" void fn_8016D68C(Vec3* out, Vec3* in);
+void GhostNotify(void* p, int a, int b);
+extern "C" void fn_80155A84(void* ghost, Actor* target, int a);
+struct Hud;
+struct HudElem;
+void HudElemInit(Hud* hud, HudElem* elem);
+void GfxMarkPlayerLit(u32 handle, int a, int b, float v, float v2);
+
+// 0x8004862C: moves the player's place (and its keyed items) over to the body the event names
+extern "C" void fn_8004862C(Actor* p, u32 event)
+{
+    p->mUnk1C98 = 1;
+    if (p->mHost != 0) {
+        Placement own;
+        Placement saved;
+        Placement place;
+        Msg400 r;
+        QueryMsg q;
+        Actor* host = p->mHost;
+        int agent = AINeoAgentFindByEvent(event);
+        Actor* body = fn_800A3990(agent);
+        int emitter;
+        int bodyEmitter;
+        int i;
+        int n;
+        struct {
+            Actor* mFrom;
+            int mUnk04[3];
+        } m;
+        Vec3 euler;
+        float v;
+        float max;
+        own = *(Placement*)p;
+        saved = *(Placement*)body;
+        *(Placement*)body = own;
+        QueryInt(host->mId, 0x2DA8293C, &emitter);
+        QueryInt(body->mId, 0x2DA8293C, &bodyEmitter);
+        n = fn_800F81EC(emitter);
+        for (i = 0; i < n; i++) {
+            int id = fn_800F8130(emitter, i);
+            u32 type = fn_800F7A90(id);
+            if (type != 0x9860B61C && type != 0x276198 && type != 0x1EB6CE) {
+                int count = fn_800F7D28(emitter, id);
+                fn_800F825C(emitter, id, count);
+                Fn800F840C(bodyEmitter, id, count);
+            }
+        }
+        PlacementToMatrix((Mtx34*)&place, &p->mUnk1C0);
+        fn_8016D68C(&euler, &p->mUnk1F0);
+        q.hash = 0x91712AE0;
+        *(int*)&q.result = 1;
+        SendMsg(agent, 0x41D, &q);
+        GhostNotify(&p->mUnk26E0, 0, 0);
+        fn_80155A84(&p->mUnk26E0, body, 0);
+        *(Placement*)host = saved;
+        ActorGetMatrix((Mtx34*)&p->mUnk1C0, (Actor*)&place);
+        fn_8016D68C(&p->mUnk1F0, &euler);
+        SendMsg(host->mId, 0x401, &r);
+        p->mUnk2730 = r.f10;
+        v = p->mUnk2730;
+        max = p->mUnk2734;
+        p->mUnk2730 = v < 0.0f ? 0.0f : (v > max ? max : v);
+        HudElemInit((Hud*)p, (HudElem*)&p->mUnk1508);
+        m.mFrom = host;
+        m.mUnk04[0] = 0;
+        SendMsg(host->mId, 0xC00, &m);
+    }
+    p->mUnk1C98 = 0;
+}
+
+// 0x80048A34: hands the camera over to the host of the given id (-1 just releases the ghost)
+extern "C" void fn_80048A34(Actor* p, int id)
+{
+    p->mUnk1C98 = 1;
+    if (id != -1) {
+        if (p->mHost != 0) {
+            GhostNotify(&p->mUnk26E0, 0, 0);
+        }
+        if (!PlayerInHostInline(p)) {
+            if ((int)((u32)id >> 24) == 0x13) {
+                GfxMarkPlayerLit(id, -1, 1, 1.0f, 1.0f);
+            }
+            struct {
+                Actor* mHost;
+                int mUnk04[3];
+            } reply;
+            reply.mHost = 0;
+            SendMsg(id, 0x416, &reply);
+            SendC14(id, p->mId, 0, 0x672F35C2);
+            fn_80155A84(&p->mUnk26E0, reply.mHost, 0);
+            p->mFov = p->mFovTarget;
+            CameraSetFov(p->mCamera, (float)(int)p->mFov);
+        }
+    } else {
+        GhostNotify(&p->mUnk26E0, 0, 0);
+    }
+    p->mUnk1C98 = 0;
 }
 
 // 0x8004A254: per-frame update of every player, then the shared HUD and the "MainMenu" check
@@ -642,6 +837,31 @@ extern "C" int fn_8004BD64(void)
     return 1;
 }
 
+extern "C" void fn_80039958(int model, Mtx34* m, int anim, IBox* a, IBox* b);
+extern "C" void fn_8016DFBC(IBox* out, const IBox* in);
+
+// 0x8004F5C0: poses the body and weapon models and merges their bounds
+extern "C" void fn_8004F5C0(Actor* p)
+{
+    Mtx34 m;
+    IBox box;
+    char* bone;
+    int model;
+    int inHost;
+    ActorGetMatrix(&m, p);
+    inHost = PlayerInHostInline(p);
+    model = p->mModel54;
+    if (inHost) {
+        bone = p->mBone1408;
+    } else {
+        bone = p->mBone1404;
+    }
+    fn_80039958(p->mModel54, &m, fn_8003A1F0(model, bone, ModelAnimate(model, 0, 0)), &p->mUnkA24, &p->mUnk9F4);
+    p->mUnkA24.max.y += 0x80;
+    fn_80039958(p->mModel58, &m, WeaponBoneAnim(p), &box, &p->mUnkA0C);
+    fn_8016DFBC(&p->mUnkA24, &box);
+}
+
 // 0x8004FD70: releases the two fonts and the effect of the blur
 extern "C" void fn_8004FD70(Actor* a)
 {
@@ -662,6 +882,56 @@ extern "C" void fn_8004FD70(Actor* a)
 extern int lbl_804D43F0;
 extern float lbl_804D2718;
 extern float lbl_804D271C;
+
+void WeatherSetByTypeId(int id, int a, int type);
+int WeatherGetTypeId(int id, int a);
+void WeatherSetRainB(float rain);
+extern "C" float fn_800A1394(float a);
+extern "C" void fn_80163554(void* hud, float t);
+extern "C" int fn_800E1C04(int chan, int mode, int time, int a, int b, int c, int d);
+void* FxFind(const char* name);
+extern "C" void FxStart(void* fx, int a, int b);
+
+// 0x80050178: heartbeat effect (only while the player is a ghost)
+extern "C" void fn_80050178(Actor* p, float dt)
+{
+    float old = p->mUnk2674;
+    if (!PlayerInHostInline(p) && p->mUnk273C == 0 && p->mUnk2740 == 0) {
+        float step = dt * (5.5f * p->mUnk267C);
+        p->mUnk2674 += step;
+        p->mUnk155C += step;
+        if (p->mUnk267C <= 0.0f) {
+            p->mUnk155C = 0.0f;
+        }
+        p->mUnk2678 = 0.25f * step + p->mUnk2678;
+        if (p->mUnk2674 >= 5000.0f || (p->mUnk2674 >= 2500.0f && old < 2500.0f)) {
+            FxStart(FxFind("Heartbeat_Single"), 0, 0);
+            fn_800E1C04(p->mUnk58C, 4, 0x12C, 0x50, 0x50, 0x64, 0x64);
+            p->mUnk2674 = 0.0f;
+        }
+        if (p->mUnk2678 >= 5000.0f) {
+            p->mUnk2678 = 0.0f;
+        }
+        if (p->mUnk267C > 0.0f) {
+            float t = 0.35f + p->mUnk2674 / 5000.0f;
+            if (t > 1.0f) {
+                t -= 1.0f;
+            }
+            fn_80163554(p, t);
+            if (lbl_804D43F0 == 0) {
+                WeatherSetByTypeId(p->mBody, 0, 0x5EAC46DA);
+            }
+            WeatherSetRainB(10.0f * fn_800A1394(360.0f * (p->mUnk2678 / 5000.0f)) + 10.0f);
+        } else {
+            if (WeatherGetTypeId(p->mBody, 0) == 0x5EAC46DA && p->mMode != 0xD && p->mMode != 0x18) {
+                WeatherSetByTypeId(p->mBody, 0, 0x86DF6221);
+            }
+            p->mUnk2678 = 3750.0f;
+        }
+    } else {
+        p->mUnk2674 = 0.0f;
+    }
+}
 
 // 0x800507B4: state enter, shows the "White Out" font
 extern "C" void fn_800507B4(Actor* p)
@@ -760,6 +1030,104 @@ extern "C" int fn_80051744(int a, int b, Actor* p)
         p->mFontD = -1;
     }
     return 0;
+}
+
+struct GhostSlot;
+struct Player;
+void StatSet(int stat, int index, int who, float value);
+extern "C" void fn_80111404(Actor* p);
+void GhostRecordReset(GhostSlot* slot);
+void fn_800390F4(int model);
+void fn_80090D6C(int anim);
+extern "C" void fn_800F86A0(int emitter);
+void PlayerResetOffset(Player* p);
+int ActorFn80022FD8(Actor* actor);
+void ActorUnlinkOwnerObjects(Actor* a);
+extern "C" void fn_80064ED0(struct SoundSlots* s);
+
+// 0x80051788: releases everything the player holds (models, fonts, effects and sounds)
+extern "C" void fn_80051788(Actor* p)
+{
+    if (lbl_804D43F0 != 0) {
+        StatSet(0x7BFB940D, 0, p->mHud, 0.0f);
+        fn_80111404(p);
+    }
+    if (p->mHost != 0) {
+        GhostNotify(&p->mUnk26E0, 0, 0);
+        GhostRecordReset((GhostSlot*)&p->mUnk26E0);
+        p->mUnk2794 = 0;
+        p->mUnk2798 = -1;
+    }
+    if (p->mFontA != -1) {
+        FontRelease(p->mFontA);
+        p->mFontA = -1;
+    }
+    if (p->mFontB != -1) {
+        FontRelease(p->mFontB);
+        p->mFontB = -1;
+    }
+    if (p->mUnk14B8 != -1) {
+        fn_8016EEF4(p->mUnk14B8);
+        p->mUnk14B8 = -1;
+    }
+    if (p->mFontC != -1) {
+        FontRelease(p->mFontC);
+        p->mFontC = -1;
+    }
+    if (p->mUnk14B0 != -1) {
+        FontRelease(p->mUnk14B0);
+        p->mUnk14B0 = -1;
+    }
+    if (p->mUnk14B4 != -1) {
+        FontRelease(p->mUnk14B4);
+        p->mUnk14B4 = -1;
+    }
+    if (p->mUnk14D4 != -1) {
+        FontRelease(p->mUnk14D4);
+        p->mUnk14D4 = -1;
+    }
+    if (p->mUnk14D8 != -1) {
+        FontRelease(p->mUnk14D8);
+        p->mUnk14D8 = -1;
+    }
+    if (p->mUnk5C != -1) {
+        fn_800390F4(p->mUnk5C);
+        if (p->mUnk5C == p->mModel54) {
+            p->mModel54 = -1;
+        }
+        p->mUnk5C = -1;
+    }
+    if (p->mUnk60 != -1) {
+        fn_800390F4(p->mUnk60);
+        if (p->mUnk60 == p->mModel58) {
+            p->mModel58 = -1;
+        }
+        p->mUnk60 = -1;
+    }
+    if (p->mModel54 != -1) {
+        fn_800390F4(p->mModel54);
+        p->mModel54 = -1;
+    }
+    if (p->mModel58 != -1) {
+        fn_800390F4(p->mModel58);
+        p->mModel58 = -1;
+    }
+    fn_80090D6C(p->mUnk7C);
+    p->mUnk7C = -1;
+    fn_80090D6C(p->mUnkD4);
+    p->mUnkD4 = -1;
+    fn_80064ED0((SoundSlots*)&p->mUnk7C);
+    fn_80064ED0((SoundSlots*)&p->mUnkD4);
+    fn_800F86A0(p->mUnk127C);
+    p->mUnk127C = -1;
+    p->mUnk1280 = -1;
+    PlayerResetOffset((Player*)p);
+    if (ActorFn80022FD8(p) != 0) {
+        ActorUnlinkOwnerObjects(p);
+    }
+    if (p->mUnk15EC == 1) {
+        p->mUnk15EC = 0;
+    }
 }
 
 // Per-pad options (0x18 bytes each, one per player).
@@ -917,13 +1285,6 @@ extern "C" float fn_8005624C(Actor* p)
     return 0.0f;
 }
 
-// Message 0xC14 (0x10 bytes).
-struct MsgC14 {
-    int mUnk0;        // 0x00
-    u32 mArg;         // 0x04
-    u32 mFrom;        // 0x08
-    u32 mKey;         // 0x0C
-};
 // Arguments of a host action event (message 0xC06).
 struct PlayerActionArgs {
     Actor* mPlayer;   // 0x00
@@ -933,17 +1294,6 @@ struct PlayerActionArgs {
     int mModel;       // 0x10
 };
 extern "C" void fn_800C5210(int target, int msg, void* data);
-
-static inline void SendC14(int target, u32 from, u32 arg, u32 key)
-{
-    if (target != -1) {
-        MsgC14 m;
-        m.mFrom = from;
-        m.mKey = key;
-        m.mArg = arg;
-        SendMsg(target, 0xC14, &m);
-    }
-}
 
 // 0x8005955C
 extern "C" int fn_8005955C(PlayerActionArgs* args)
@@ -1181,18 +1531,6 @@ struct PlayerMsg409 {
     int mUnk18[2];    // 0x18
 };
 
-int ModelAnimate(int model, char* bone, int a);
-int ModelBoneCount(int model);
-void AnimApply(int anim, char* bone, int a, int b);
-void ActorGetMatrix(Mtx34* m, Actor* a);
-void ModelSetMatrix(int model, Mtx34* m, char* bone);
-extern "C" int fn_8003A1F0(int model, char* bone, int anim);
-// Bounding box (min, max).
-struct Box {
-    Vec3 min;
-    Vec3 max;
-};
-extern "C" void fn_8016D864(Box* out, void* in);
 extern "C" int fn_8002B11C(int model, Box* box, int anim, PlayerQueryArgs* args, float f, int a, int b, int c, int d);
 
 // Camera parameters of the player for the view.
@@ -1275,32 +1613,6 @@ extern "C" int fn_80060760(PlayerViewArgs* v)
     return 1;
 }
 
-// Animation of the weapon model at its bone; inside a kind-1 host the bone follows the host's matrix.
-static inline int WeaponBoneAnim(Actor* p)
-{
-    int model;
-    int anim;
-    char* bone;
-    int inHost = PlayerInHostInline(p);
-    model = p->mModel58;
-    if (inHost) {
-        bone = p->mBone1414;
-    } else {
-        bone = p->mBone1410;
-    }
-    if (p->mHost != 0 && (int)(p->mHost->mId >> 24) == 1 && ((HostObj*)p->mHost)->mKind1->mUnk4C == 0.0f) {
-        Mtx34 hm;
-        anim = ModelAnimate(model, bone, 1);
-        AnimApply(p->mUnkD4, bone, anim, ModelBoneCount(p->mModel58));
-        ActorGetMatrix(&hm, p->mHost);
-        ModelSetMatrix(model, &hm, bone);
-        anim = fn_8003A1F0(model, bone, anim);
-    } else {
-        anim = fn_8003A1F0(model, bone, ModelAnimate(model, 0, 0));
-    }
-    return anim;
-}
-
 // 0x80060B7C: draws the player's weapon model at its bone
 extern "C" int fn_80060B7C(PlayerQuery* q)
 {
@@ -1311,7 +1623,7 @@ extern "C" int fn_80060B7C(PlayerQuery* q)
         return 0;
     }
     anim = WeaponBoneAnim(p);
-    fn_8016D864(&box, p->mUnkA0C);
+    fn_8016D864(&box, &p->mUnkA0C);
     return fn_8002B11C(p->mModel58, &box, anim, q->mUnk04, q->mUnk04->mUnk0C, q->mUnk08, q->mUnkC, q->mUnk14, q->mUnk18);
 }
 
@@ -1342,7 +1654,7 @@ extern "C" int fn_80060CF0(PlayerDrawArgs* args)
         return 0;
     }
     anim = WeaponBoneAnim(p);
-    fn_8016D864(&box, p->mUnkA0C);
+    fn_8016D864(&box, &p->mUnkA0C);
     ActorGetMatrix(&m, p);
     return fn_8002D4E0(p->mModel58, &box, &m, anim, args->mUnk04, args->mUnk08, args->mUnk0C, args->mUnk10,
                        args->mUnk14, (args->mFlags | 0x20000000) & ~0x10000000, args->mUnk2C, args->mUnk30);
