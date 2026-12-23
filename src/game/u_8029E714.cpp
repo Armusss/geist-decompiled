@@ -91,7 +91,9 @@ struct HostObj {
     void (*cb10C)(void*); // 0x10C
     char pad110[0x20];
     StateData* ptr130; // 0x130
-    char pad134[0xC];
+    char pad134[0x4];
+    float f138; // 0x138: frame time
+    char pad13C[0x4];
     float f140; // 0x140
     char pad144[0xD8];
     int i21C; // 0x21C
@@ -102,11 +104,15 @@ struct HostObj {
     float f240; // 0x240
     float f244; // 0x244
     float f248; // 0x248
-    char pad24C[0x24];
+    char pad24C[0x1C];
+    int i268; // 0x268
+    int i26C; // 0x26C
     char conditions[0x10]; // 0x270
     char pad280[0x8];
     int i288; // 0x288
-    char pad28C[0x68];
+    char pad28C[0x38];
+    int i2C4; // 0x2C4
+    char pad2C8[0x2C];
     char sub2F4[4]; // 0x2F4
     char pad2F8[0x28];
     int i320; // 0x320
@@ -171,6 +177,7 @@ extern "C" int fn_80049940(void);
 extern "C" int fn_8016325C(void* anim);
 extern "C" void fn_8029B3B0(void* o, int v);
 extern "C" int fn_800B26B8(void* o);
+extern "C" void fn_80162658(void* owner, void* mem);
 extern "C" void fn_800BC56C(void* o, int t);
 
 extern "C" int fn_800A1BC8(int a, int b, u32 type, int c, int d);
@@ -514,7 +521,9 @@ int fn_80162940(void* mem, int value);
 void fn_800CC984(void);
 void fn_800CE96C(void);
 void fn_800CF064(void);
-void fn_8029EDCC(void);
+int fn_8029EDCC(void* oArg);
+int fn_800BEF9C(int obj);
+void fn_801BD7D4(void* owner);
 int fn_802A163C(HostObj* self);
 }
 int FollowLineCheckActorDist(void* self, void* target, float dist);
@@ -525,16 +534,65 @@ float OwnerValue(Owner* owner, void* target);
 
 // One row per host state (the table at 0x803C3208, rows 0-9 and an empty one).
 struct HostStateEntry {
-    void (*enter)(HostObj*);  // 0x00
-    void* exit;               // 0x04
-    void* update;             // 0x08
+    int (*enter)(HostObj*);   // 0x00
+    int (*leave)(HostObj*);   // 0x04
+    int (*update)(HostObj*);  // 0x08
     const char* name;         // 0x0C: the empty string in every row
 };
 extern HostStateEntry lbl_803C3208[11];
 extern u32 lbl_804D3850;
 
 // TODO (not drafted yet, 0x6B8 bytes at 0x8029E714): not analysed
-// TODO (not drafted yet, 0x260 bytes at 0x8029EDCC): not analysed
+// Per-frame update of the host behaviour: advances the state timers, runs the current state and, when it is done,
+// asks fn_802A163C for the next one.
+extern "C" int fn_8029EDCC(void* oArg) {
+    HostObj* o = (HostObj*)oArg;
+    if (o == 0) {
+        return 0;
+    }
+    StateData* st = o->ptr130;
+    st->unk10 += o->f138;
+    st->unk14 += o->f138;
+    st->unk18 += o->f138;
+    if (FollowGetTargetObj(o->conditions) != 0) {
+        st->unk1c = 0.0f;
+    } else {
+        st->unk1c += o->f138;
+    }
+    if (HasCondition(o->conditions, 9) || HasCondition(o->conditions, 0xA) || HasCondition(o->conditions, 0xB)) {
+        fn_80162658(o, o->anim894);
+        return 1;
+    }
+    if (o->i268 > fn_800BEF9C(o->i2C4)) {
+        o->i268 = fn_800BEF9C(o->i2C4);
+    }
+    int done = lbl_803C3208[st->unk00].update(o);
+    if (fn_800BAF40(o) == -1) {
+        o->i288 = 0;
+        o->i26C = 0;
+    }
+    fn_80162658(o, o->anim894);
+    if (done != 0) {
+        int next = fn_802A163C(o);
+        if (next == 10) {
+            fn_801BD7D4(o);
+            return 1;
+        }
+        if (next != st->unk00 || next == 6 || next == 7 || next == 3) {
+            if (lbl_803C3208[st->unk00].leave(o) != 0) {
+                if (lbl_803C3208[next].enter(o) == 0) {
+                    lbl_803C3208[st->unk00].enter(o);
+                }
+                ConditionSetBit(o->conditions, 0x40, 0);
+                ConditionSetBit(o->conditions, 0x41, 0);
+                ConditionSetBit(o->conditions, 0x43, 0);
+                ConditionSetBit(o->conditions, 0x42, 0);
+            }
+        }
+    }
+    return 1;
+}
+
 void HostLeaveRide(HostObj* o) {
     o->i104 = 0;
     ConditionUpdateBit(o->conditions, 4, 0);
