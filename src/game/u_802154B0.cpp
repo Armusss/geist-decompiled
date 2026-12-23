@@ -1812,6 +1812,51 @@ void MenuConfirmPageInit(MenuPage* page) {
     cancel->arg = (int)page;
 }
 
+const char* LevelFileName();
+void MenuConfirmPageInit(MenuPage* page);
+
+// Builds and opens a confirmation page (restart the level for lbl_8049EC00, quit to the main menu otherwise).
+extern "C" void fn_8021AE24(MenuPage* page) {
+    MenuLabel* label;
+    const char* text;
+    const char* name;
+
+    if (page == &lbl_8049EC00) {
+        text = (const char*)StrFindKeySkip(0x99166366);
+    } else {
+        text = (const char*)StrFindKeySkip(0x450C9734);
+    }
+    label = new MenuLabel(0, 0x17C, 0x280, 0x1A4, 0x15, text, 0, 0, 0);
+    label->flags &= ~1;
+    label->flags |= 2;
+    MenuPageAdd(page, label, -1);
+    if (SaveIsNewBest() != 0) {
+        text = (const char*)StrFindKeySkip(0xA6A8832C);
+    } else {
+        text = (const char*)StrFindKeySkip(0x1F94E304);
+    }
+    label = new MenuLabel(0x3C, 0x12C, 0x244, 0x154, 0xE, text, 0, 0, 0);
+    label->flags &= ~1;
+    label->flags |= 2;
+    MenuPageAdd(page, label, -1);
+    page->title = label;
+    label = new MenuLabel(0, 0xDC, 0x280, 0x104, 0x12, 0x9268A6AF, (int)MenuConfirmPageInit, (int)page, 0);
+    MenuPageAdd(page, label, -1);
+    page->okButton = (MenuButtonC*)label;
+    if (page == &lbl_8049EC00) {
+        name = LevelFileName();
+    } else {
+        name = lbl_804D3458;
+    }
+    label = new MenuLabel(0, 0xBE, 0x280, 0xE6, 0x12, 0xBAAC5799, (int)MenuGotoScreen, (int)name, 0);
+    MenuPageAdd(page, label, -1);
+    page->cancelButton = (MenuButtonC*)label;
+    MenuPageAddHeading(page, 0xE, 0xBD3B9829);
+    page->minFree += 0x2800;
+    page->unkb4 = 1;
+    fn_8021E09C(page);
+}
+
 // MenuClose: leave the menu (state 4: resume the game, otherwise start the fade-in).
 void MenuClose() {
     switch (lbl_804D53E0) {
