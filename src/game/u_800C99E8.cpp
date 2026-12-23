@@ -84,6 +84,17 @@ struct MoveName {
     u32 model;         // 0x10: asset name
 };
 
+// One behaviour slot of an owner (0x28 bytes; u_800B1834's OwnerSlot).
+struct MoveSlot {
+    u32 flags;      // 0x00
+    float unk04;
+    float timer;    // 0x08
+    int unk0C;
+    int state;
+    int unk14;
+    int actorId;    // 0x18
+    float pos[3];
+};
 struct MoveOwner {
     u8 pad000[0x24];
     int pos[3];        // 0x024
@@ -114,7 +125,9 @@ struct MoveOwner {
     u8 pad0F4[0x44];
     float time138;     // 0x138: step time in ms
     float timer13C;    // 0x13C
-    u8 pad140[0x100];
+    u8 pad140[0x2C];
+    struct MoveSlot slot1;  // 0x16C: behaviour slot 1
+    u8 pad194[0xAC];
     float vel[3];      // 0x240
     float dir[3];      // 0x24C
     u8 pad258[0x14];
@@ -126,7 +139,9 @@ struct MoveOwner {
     u32 unk2C4;        // 0x2C4: handed to fn_800BB218
     u8 pad2C8[0x330];
     struct PoseSnapList* snaps; // 0x5F8: saved poses
-    u8 pad5FC[0x5C];
+    u8 pad5FC[0x8];
+    int (*callback)(MoveOwner* o, int actor);  // 0x604
+    u8 pad608[0x50];
     u8 zones[0x10];    // 0x658: zone list
     u8 pad668[0x22C];
     u8 block894[0x64];  // 0x894: flag block read by fn_80162940
@@ -217,6 +232,15 @@ void fn_800BAFF8(MoveOwner* o, Vec3* step, int cell, int side, Vec3* target, flo
 void fn_800BAF78(Vec3* out, u32 mask, int cell, int side);
 }
 float __fabsf(float x);
+void BitClear(u32* bits, int bit);
+struct Owner;
+void OwnerUpdateSlots(Owner* owner);
+int OwnerExpireAnimActors(Owner* owner);
+extern "C" {
+void fn_800B2E34(void* owner, int a, int b);
+void fn_800B3164(void* owner, int a, int b);
+int fn_800B42E0(float* pos, int actor, int priority, u32 flags, float value);
+}
 int ZoneFindNearestHit(void* owner, Vec3* from, Vec3* to, float* t, int* hit, float* radius, int skip);
 void ConditionUpdateBit(void* set, int bit, int value);
 void OwnerValue(Owner* owner, Vec3* out);
@@ -224,7 +248,7 @@ extern "C" Mtx34* fn_8003A1F0(int model, Bone* pose, u8* map);
 extern "C" void fn_8003F15C(int handle, Mtx34* mtx, int count, float* root, int* desc, float alpha);
 int VarFindInt(u32 group, u32 obj, u32 name);
 extern "C" int fn_80049940();
-extern "C" int fn_800B4C50(float value, float radius, float* pos, int actor, int priority, u32 flags);
+extern "C" int fn_800B4C50(float* pos, int actor, int priority, u32 flags, float value, float radius);
 extern "C" int fn_8016F120(int sound, int* pos);
 
 //@@800C99E8
@@ -478,7 +502,7 @@ extern "C" int fn_800CB8BC(MoveOwner* o, MoveSoundVars* vars, u8 kind, int mode)
         pos[0] = o->pos[0];
         pos[1] = o->pos[1];
         pos[2] = o->pos[2];
-        fn_800B4C50(101.0f, radius, pos, o->id, 3, 0);
+        fn_800B4C50(pos, o->id, 3, 0, 101.0f, radius);
     }
     return fn_8016F120(sound, o->pos);
 }
@@ -1227,14 +1251,122 @@ extern "C" float fn_800CDD10(MoveOwner* o) {
     o->pos[2] = o->z8C;
     return result;
 }
-// TODO (not drafted yet, 0x210 bytes at 0x800CE328)
-// fn_800CE328
-// TODO (not drafted yet, 0x224 bytes at 0x800CE538)
-// fn_800CE538
-// TODO (not drafted yet, 0x210 bytes at 0x800CE75C)
-// fn_800CE75C
-// TODO (not drafted yet, 0x218 bytes at 0x800CE96C)
-// fn_800CE96C
+// The owner query of message 0x400 as the slot update reads it.
+struct SlotQuery {
+    void* actor;  // 0x00
+    u32 unk04;
+    u32 unk08;
+    int state;    // 0x0C
+    u8 pad10[0x10];
+};
+
+// u_800B1834's OwnerUpdateSlot1 without its actor-class test; `clearEvent` also drops flag 1 afterwards
+// (only fn_800CE538 does). Inlined into the four functions below, each repeating its own null check.
+static inline void MoveUpdateSlot1(MoveOwner* o, int clearEvent) {
+    if (o == 0) {
+        return;
+    }
+
+    MoveSlot* slot = &o->slot1;
+    SlotQuery msg;
+    if (slot->flags & 1) {
+        if (slot->actorId == -1 || o->callback == 0 || o->callback(o, slot->actorId) != 0) {
+            SendMsg(slot->actorId, 0x400, &msg);
+            if (msg.state == 0) {
+                BitClear(&slot->flags, 2);
+                BitClear(&slot->flags, 0);
+                BitClear(&slot->flags, 1);
+            } else if (slot->flags & 4) {
+                slot->timer -= o->time138;
+                if (slot->timer <= 0.0f) {
+                    BitClear(&slot->flags, 0);
+                    BitClear(&slot->flags, 2);
+                }
+            } else if (!(slot->flags & 2) && !(slot->flags & 0x10)) {
+                slot->flags |= 4;
+            }
+        } else {
+            BitClear(&slot->flags, 2);
+            BitClear(&slot->flags, 0);
+            BitClear(&slot->flags, 1);
+        }
+    }
+    if (clearEvent) {
+        BitClear(&slot->flags, 1);
+    }
+}
+
+// Makes the owner's noise heard: registers it as a sight and sound target unless condition 9, 0xA or 0xB is set.
+static inline void MoveReportTarget(MoveOwner* o, u32 flags) {
+    if (o->kind908 != 0 && !HasCondition(o->cond270, 0xB) && !HasCondition(o->cond270, 9)
+        && !HasCondition(o->cond270, 0xA)) {
+        fn_800B42E0(&o->x84, o->id, 3, flags, 101.0f);
+        fn_800B4C50(&o->x84, o->id, 3, flags, 101.0f, 1001.0f);
+    }
+}
+
+// Per-frame sense update of a moving owner (variant A).
+extern "C" int fn_800CE328(MoveOwner* o) {
+    if (o == 0) {
+        return 0;
+    }
+    if (!MemFlagIsSet(o->cond270, 5)) {
+        fn_800B2E34(o, 0, 0);
+        fn_800B3164(o, 0, 0);
+        MoveUpdateSlot1(o, 0);
+    } else {
+        OwnerUpdateSlots((Owner*)o);
+    }
+    MoveReportTarget(o, 0x13);
+    return 1;
+}
+// Per-frame sense update (variant B).
+extern "C" int fn_800CE538(MoveOwner* o) {
+    if (o == 0) {
+        return 0;
+    }
+    if (!MemFlagIsSet(o->cond270, 5)) {
+        fn_800B2E34(o, 0, 1);
+        fn_800B3164(o, 0, 1);
+        MoveUpdateSlot1(o, 1);
+        OwnerExpireAnimActors((Owner*)o);
+    } else {
+        OwnerUpdateSlots((Owner*)o);
+    }
+    MoveReportTarget(o, 0x12);
+    return 1;
+}
+// Per-frame sense update (variant C).
+extern "C" int fn_800CE75C(MoveOwner* o) {
+    if (o == 0) {
+        return 0;
+    }
+    if (!MemFlagIsSet(o->cond270, 5)) {
+        fn_800B2E34(o, 1, 0);
+        fn_800B3164(o, 1, 0);
+        MoveUpdateSlot1(o, 0);
+    } else {
+        OwnerUpdateSlots((Owner*)o);
+    }
+    MoveReportTarget(o, 0x11);
+    return 1;
+}
+// Per-frame sense update (variant D).
+extern "C" int fn_800CE96C(MoveOwner* o) {
+    if (o == 0) {
+        return 0;
+    }
+    if (!MemFlagIsSet(o->cond270, 5)) {
+        fn_800B2E34(o, 0, 1);
+        fn_800B3164(o, 0, 1);
+        MoveUpdateSlot1(o, 0);
+        OwnerExpireAnimActors((Owner*)o);
+    } else {
+        OwnerUpdateSlots((Owner*)o);
+    }
+    MoveReportTarget(o, 0x12);
+    return 1;
+}
 // TODO (not drafted yet, 0x148 bytes at 0x800CEB84)
 // fn_800CEB84
 // TODO (not drafted yet, 0x13C bytes at 0x800CECCC)
