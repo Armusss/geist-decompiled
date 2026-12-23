@@ -114,7 +114,8 @@ struct Hud {
     int unk15A0[4];           // 0x15A0
     u8 pad15B0[0x15B4 - 0x15B0];  // 0x15B0
     int unk15B4;              // 0x15B4
-    u8 pad15B8[0x15E4 - 0x15B8];  // 0x15B8
+    float unk15B8;            // 0x15B8 (1 while the frame is drawn)
+    u8 pad15BC[0x15E4 - 0x15BC];  // 0x15BC
     float unk15E4;            // 0x15E4 (HUD alpha, 0..1)
     u8 pad15E8[0x1D68 - 0x15E8];  // 0x15E8
     HudTarget* unk1D68;       // 0x1D68 (actor of the host action)
@@ -125,11 +126,17 @@ struct Hud {
     u8 pad1DA0[0x1DB4 - 0x1DA0];  // 0x1DA0
     int unk1DB4;              // 0x1DB4
     int unk1DB8;              // 0x1DB8
-    u8 pad1DBC[0x26E4 - 0x1DBC];  // 0x1DBC
-    Actor* unk26E4;           // 0x26E4
+    u8 pad1DBC[0x26E0 - 0x1DBC];  // 0x1DBC
+    Hud* unk26E0;             // 0x26E0
+    Hud* unk26E4;             // 0x26E4
     u8 pad26E8[0x2730 - 0x26E8];  // 0x26E8
     float unk2730;            // 0x2730
     float unk2734;            // 0x2734
+    u8 pad2738[0x2794 - 0x2738];  // 0x2738
+    Hud* unk2794;             // 0x2794
+    int unk2798;              // 0x2798
+    u8 pad279C[0x27A0 - 0x279C];  // 0x279C
+    float unk27A0;            // 0x27A0
 };
 
 // A value the HUD eases towards its target.
@@ -1719,6 +1726,89 @@ extern "C" void fn_80167D04(Hud* hud, HudElem* e, float dt) {
     }
 }
 
+void DrawTexQuadUV(int tex, u8 r, u8 g, u8 b, u8 a, float x0, float y0, float x1, float y1, float s0, float t0,
+                   float s1, float t1);
+void Draw2DBegin();
+void Draw2DEnd();
+extern float gAspectScale;
+
+// The query helper that also reports delivery, as in NoBot.
+inline int QuerySend(int* out, int target, unsigned long hash) {
+    QueryMsg m;
+    int sent;
+    m.hash = hash;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
+    sent = SendMsg(target, 0x41E, &m);
+    *out = *(int*)&m.result;
+    return sent;
+}
+
+// Draws the sliding frame around the screen while a possessed or aimed-at host is shown.
+extern "C" void fn_80167E9C(Hud* hud) {
+    float inner[4] = { 100.0f, 100.0f, 380.0f, 380.0f };
+    float outerX[4] = { 0.0f, 640.0f, 640.0f, 0.0f };
+    float outerY[4] = { 0.0f, 0.0f, 480.0f, 480.0f };
+    int show = 0;
+    float t = 1.0f;
+
+    hud->unk15B8 = 0.0f;
+    if (hud->unk26E0 != 0 || hud->unk26E4 != 0) {
+        if (hud->unk2794 != 0) {
+            int locked;
+            if (QuerySend(&locked, hud->unk2794->id, 0x015FE7E1) && locked != 0) {
+                return;
+            }
+        }
+        if (hud->unk2794 != 0 && (int)((u32)hud->unk2794->id >> 24) == 0x13) {
+            show = 1;
+            t = 1.0f - hud->unk27A0;
+        } else if (hud->unk2794 != 0 && (int)((u32)hud->unk2794->id >> 24) == 2) {
+            show = 1;
+            t = 1.0f - hud->unk27A0;
+        } else if (hud->unk26E0 != 0 && hud->unk26E4 != 0 && hud->unk2798 == -1) {
+            int kind = (u32)hud->unk26E4->id >> 24;
+            if (kind == 2) {
+                show = 1;
+                t = 1.0f - hud->unk26E4->unk27A0;
+            } else if (kind == 0x13 && fn_802A1D04() == 3) {
+                QueryMsg m;
+                m.hash = 0xFCA3F0E8;
+                SendMsg(hud->unk26E4->id, 0x41E, &m);
+                show = 1;
+                t = 1.0f - *(float*)&m.result;
+            }
+        }
+        if (show) {
+            float side = 133.0f / gAspectScale;
+            float innerX[4] = { side, 640.0f - side, 640.0f - side, side };
+            int alpha = 255.0f * t;
+            float x[4];
+            float y[4];
+            for (int i = 0; i < 4; i++) {
+                x[i] = t * (innerX[i] - outerX[i]) + outerX[i];
+                y[i] = t * (inner[i] - outerY[i]) + outerY[i];
+            }
+            int tex0 = AssetFind(0xF2E2BEB8, 0x002D1A3E);
+            int tex1 = AssetFind(0xF2E2BEB8, 0x003B31BF);
+            int tex2 = AssetFind(0xF2E2BEB8, 0x00494940);
+            int tex3 = AssetFind(0xF2E2BEB8, 0xECDD2B1D);
+            int tex4 = AssetFind(0xF2E2BEB8, 0xFA83F015);
+            Draw2DBegin();
+            DrawTexQuadUV(tex1, 0xFF, 0xFF, 0xFF, alpha, 0.0f, y[0], x[0], 0.0f, 0.01f, 0.99f, 0.99f, 0.01f);
+            DrawTexQuadUV(tex2, 0xFF, 0xFF, 0xFF, alpha, x[1], y[1], 640.0f, 0.0f, 0.01f, 0.99f, 0.99f, 0.01f);
+            DrawTexQuadUV(tex0, 0xFF, 0xFF, 0xFF, alpha, x[2], 480.0f, 640.0f, y[2], 0.99f, 0.99f, 0.01f, 0.01f);
+            DrawTexQuadUV(tex0, 0xFF, 0xFF, 0xFF, alpha, 0.0f, 480.0f, x[3], y[3], 0.01f, 0.99f, 0.99f, 0.01f);
+            DrawTexQuadUV(tex4, 0xFF, 0xFF, 0xFF, alpha, x[0], y[0], x[1], 0.0f, 0.01f, 0.01f, 5.99f, 0.99f);
+            DrawTexQuadUV(tex3, 0xFF, 0xFF, 0xFF, alpha, x[2], y[2], 640.0f, y[1], 0.99f, 3.99f, 0.01f, 0.01f);
+            DrawTexQuadUV(tex4, 0xFF, 0xFF, 0xFF, alpha, x[3], 480.0f, x[2], y[2], 0.01f, 0.99f, 5.99f, 0.01f);
+            DrawTexQuadUV(tex3, 0xFF, 0xFF, 0xFF, alpha, 0.0f, y[3], x[0], y[0], 0.01f, 3.99f, 0.99f, 0.01f);
+            Draw2DEnd();
+            hud->unk15B8 = 1.0f;
+        }
+    }
+}
+
 extern int lbl_804D4EF8;
 extern int lbl_804D4EFC;
 extern float lbl_804D4EE0;
@@ -1744,8 +1834,6 @@ extern "C" void fn_8016400C();
 extern "C" void fn_80164138();
 // TODO (not drafted yet, 0xCBC bytes at 0x80165DB4)
 extern "C" void fn_80165DB4();
-// TODO (not drafted yet, 0x5EC bytes at 0x80167E9C)
-extern "C" void fn_80167E9C();
 // TODO (not drafted yet, 0x1E8 bytes at 0x80168988)
 extern "C" void fn_80168988();
 // TODO (not drafted yet, 0x1438 bytes at 0x80168BB8)
