@@ -129,6 +129,7 @@ void PlayerResetGunTimer(void* a);
 void PlayerSelectCollisionUpdate(void* a, float dt);
 extern "C" void fn_800769A0(void* a, float dt);
 int PlayerInHost(Actor* a);
+int PlayerGetHeldSlotIndex(void* p);
 void PlayerSetHeldSlotIndex(void* a, int slot);
 void PlayerSetHeldSlotMode(void* a, int mode);
 extern "C" int fn_800C5210(int to, int msg, void* data);
@@ -241,8 +242,20 @@ void AiState801342AC(Actor* a) {
     PlayerSetValue4(&a->state, 0x15);
 }
 
-// TODO (not drafted yet, 0xA0 bytes at 0x801343A8): game logic
-extern "C" void fn_801343A8();
+extern "C" void fn_801343A8(Actor* a, float dt) {
+    PlayerResetGunTimer(a);
+    a->unk638 = 1;
+    a->flags7B4 &= ~1;
+    fn_800769A0(a, dt);
+    PlayerSelectCollisionUpdate(a, dt);
+    if (PlayerGetHeldSlotIndex(a) != 0) {
+        PlayerSetValue4(&a->state, 2);
+    } else {
+        PlayerSetValue4(&a->state, 1);
+    }
+    PlayerInHost(a);
+    DashUpdate(a);
+}
 
 void AiState80134448(Actor* a) {
     int idx = PlayerInHost(a);
@@ -493,8 +506,19 @@ void AiState801353D4(Actor* a) {
     FxStart((void*)lbl_804D2E6C, 0, 0);
 }
 
-// TODO (not drafted yet, 0x90 bytes at 0x80135514): game logic
-extern "C" void fn_80135514();
+extern "C" void fn_80135514(Actor* a, float dt) {
+    a->unk638 = 1;
+    a->flags7B4 &= ~1;
+    fn_800769A0(a, dt);
+    PlayerSelectCollisionUpdate(a, dt);
+    PlayerSetValue4(&a->state, 8);
+    DashUpdate(a);
+    if (a->unk318 == 0) {
+        PlayerSetValue4(&a->state, 3);
+    } else {
+        PlayerResetGunTimer(a);
+    }
+}
 
 void AiState801355A4(Actor* a) {
     int idx = PlayerInHost(a);
@@ -506,8 +530,19 @@ void AiState801355A4(Actor* a) {
     a->animFlagFC = 1;
 }
 
-// TODO (not drafted yet, 0x90 bytes at 0x80135658): game logic
-extern "C" void fn_80135658();
+extern "C" void fn_80135658(Actor* a, float dt) {
+    a->unk638 = 1;
+    a->flags7B4 &= ~1;
+    fn_800769A0(a, dt);
+    PlayerSelectCollisionUpdate(a, dt);
+    PlayerSetValue4(&a->state, 5);
+    DashUpdate(a);
+    if (a->unk314 == 0) {
+        PlayerSetValue4(&a->state, 3);
+    } else {
+        PlayerResetGunTimer(a);
+    }
+}
 
 void AiState801356E8(Actor* a) {
     int idx = PlayerInHost(a);
