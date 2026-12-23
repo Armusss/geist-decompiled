@@ -1025,6 +1025,41 @@ static inline void TrailInitOnce() {
     }
 }
 
+// The reset-button handling. Retail has this same block in SystemPoll, fn_800067F8 and fn_8000786C, ahead of
+// SystemPoll's own definition, so it is an inline helper (-inline auto cannot inline a later function).
+static inline void SystemResetPoll() {
+    if (lbl_804D4068 == 0) {
+        if (OSGetResetButtonState() != 0) {
+            lbl_804D4050 = 1;
+        }
+        if (lbl_804D4050 != 0 && OSGetResetButtonState() == 0) {
+            lbl_804D4054 = 1;
+            PadStopRumble();
+        }
+        if (lbl_804D4050 != 0 && lbl_804D4054 != 0 && lbl_804D4058 == 0) {
+            lbl_804D4050 = 0;
+            lbl_804D4054 = 0;
+            PADRecalibrate(0xF0000000);
+            MusicStop();
+            if (lbl_804D405C != 0) {
+                lbl_804D405C(lbl_804D4060);
+            }
+            VISetBlack(TRUE);
+            VIFlush();
+            VIWaitForRetrace();
+            if (DVDCheckDisk()) {
+                OSReport("Resetting: code=%d\n", lbl_804D2550);
+                PadStopRumble();
+                OSResetSystem(0, lbl_804D2550, 0);
+            } else {
+                PadStopRumble();
+                OSReport("Resetting: Hot Reset\n", lbl_804D2550);
+                OSResetSystem(1, 0, 0);
+            }
+        }
+    }
+}
+
 // SystemThread: watches the reset button and redraws the last picture each time the thread is resumed.
 extern "C" void fn_800067F8(void) {
     lbl_804D40E8 = OSGetCurrentThread();
@@ -1032,36 +1067,7 @@ extern "C" void fn_800067F8(void) {
     for (;;) {
         OSSuspendThread(lbl_804D40E8);
         OSCheckActiveThreads();
-        if (lbl_804D4068 == 0) {
-            if (OSGetResetButtonState() != 0) {
-                lbl_804D4050 = 1;
-            }
-            if (lbl_804D4050 != 0 && OSGetResetButtonState() == 0) {
-                lbl_804D4054 = 1;
-                PadStopRumble();
-            }
-            if (lbl_804D4050 != 0 && lbl_804D4054 != 0 && lbl_804D4058 == 0) {
-                lbl_804D4050 = 0;
-                lbl_804D4054 = 0;
-                PADRecalibrate(0xF0000000);
-                MusicStop();
-                if (lbl_804D405C != 0) {
-                    lbl_804D405C(lbl_804D4060);
-                }
-                VISetBlack(TRUE);
-                VIFlush();
-                VIWaitForRetrace();
-                if (DVDCheckDisk()) {
-                    OSReport("Resetting: code=%d\n", lbl_804D2550);
-                    PadStopRumble();
-                    OSResetSystem(0, lbl_804D2550, 0);
-                } else {
-                    PadStopRumble();
-                    OSReport("Resetting: Hot Reset\n", lbl_804D2550);
-                    OSResetSystem(1, 0, 0);
-                }
-            }
-        }
+        SystemResetPoll();
         GXSetCurrentGXThread();
         fn_800065D8();
         if (lbl_804D4118 != 0) {
@@ -1215,7 +1221,8 @@ extern "C" void fn_800091D4(Mtx* src, Mtx* dst, f32 (*nrm)[3][3], int count) {
 // TODO (not drafted yet, 0x558 bytes at 0x800098B8): fn_800098B8
 // TODO (not drafted yet, 0x148 bytes at 0x80009EE0): GfxFrameBegin__Fv
 // TODO (not drafted yet, 0x9B8 bytes at 0x8000A028): GfxFrameSwap__Fv
-// TODO (not drafted yet, 0x240 bytes at 0x8000AA20): SystemPoll__Fv
+// SystemPoll: the reset-button check other modules call while busy.
+void SystemPoll(void) { SystemResetPoll(); }
 // TODO (not drafted yet, 0x170 bytes at 0x8000AC60): fn_8000AC60
 //@@8000ADDC
 int AsyncDrawWait(void);
