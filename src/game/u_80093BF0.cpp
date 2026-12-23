@@ -116,10 +116,17 @@ struct MeshVertex {
     u8 r, g, b, a;
 };
 
+// Lines (type 3) use range.start and range.count as their two vertex indices (MeshDrawPrim).
 struct MeshPrim {
     int material;
     int type;
-    short idx[4];
+    union {
+        short idx[4];
+        struct {
+            int start;
+            int count;
+        } range;
+    };
 };
 
 struct Mesh {
@@ -131,6 +138,8 @@ struct Mesh {
 };
 
 void MeshDraw(Mesh* mesh);
+void GfxSetBlendColor(u8 r, u8 g, u8 b, char a, int mode);
+void GfxSetFlag1(int on);
 
 extern "C" double pow(double x, double y);
 extern "C" double sin(double x);
@@ -1763,8 +1772,72 @@ void fn_8009925C(int alpha, float time, float strength) {
     }
     MeshDraw(&mesh);
 }
-// TODO (not drafted yet, 0x1A4 bytes at 0x80099D74)
-// (declared above)
+// Draws the outline of the screen as four lines in colour (r, g, b, alpha).
+void fn_80099D74(int r, int g, int b, int alpha) {
+    MeshVertex verts[4];
+    MeshPrim prims[4];
+    Mesh mesh = {0, verts, prims, 4, 4};
+    GfxSetBlendColor(r, g, b, alpha, -3);
+    GfxSetFlag1(1);
+
+    verts[0].u = 0.0f;
+    verts[0].v = 0.0f;
+    verts[0].x = 0.0f;
+    verts[0].y = 1.0f;
+    verts[0].z = 0.0f;
+    verts[0].r = r;
+    verts[0].g = g;
+    verts[0].b = b;
+    verts[0].a = alpha;
+    verts[1].u = 1.0f;
+    verts[1].v = 0.0f;
+    verts[1].x = 1.0f;
+    verts[1].y = 1.0f;
+    verts[1].z = 0.0f;
+    verts[1].r = r;
+    verts[1].g = g;
+    verts[1].b = b;
+    verts[1].a = alpha;
+    verts[2].u = 1.0f;
+    verts[2].v = 1.0f;
+    verts[2].x = 1.0f;
+    verts[2].y = 0.0f;
+    verts[2].z = 0.0f;
+    verts[2].r = r;
+    verts[2].g = g;
+    verts[2].b = b;
+    verts[2].a = alpha;
+    verts[3].u = 0.0f;
+    verts[3].v = 1.0f;
+    verts[3].x = 0.0f;
+    verts[3].y = 0.0f;
+    verts[3].z = 0.0f;
+    verts[3].r = r;
+    verts[3].g = g;
+    verts[3].b = b;
+    verts[3].a = alpha;
+
+    prims[0].material = -3;
+    prims[0].type = 3;
+    prims[0].range.start = 0;
+    prims[0].range.count = 1;
+    prims[1].material = -3;
+    prims[1].type = 3;
+    prims[1].range.start = 1;
+    prims[1].range.count = 2;
+    prims[2].material = -3;
+    prims[2].type = 3;
+    prims[2].range.start = 2;
+    prims[2].range.count = 3;
+    prims[3].material = -3;
+    prims[3].type = 3;
+    prims[3].range.start = 3;
+    prims[3].range.count = 0;
+
+    MeshDraw(&mesh);
+    fn_80009E10();
+    GfxSetFlag1(0);
+}
 // TODO (not drafted yet, 0x668 bytes at 0x80099F18)
 // (declared above)
 // The game's MSL sqrtf (inline in its math.h), as in ode/matrix.cpp.
@@ -2059,8 +2132,35 @@ void fn_8009B940(float t) {
         MeshDraw(&border);
     }
 }
-// TODO (not drafted yet, 0x228 bytes at 0x8009C4A4)
-// (declared above)
+void fn_8009C4A4(const ScreenRect* rect, int r, int g, int b, int a) {
+    float x0 = 0.0f;
+    float x1 = 1.0f;
+    float y0 = 0.0f;
+    float y1 = 1.0f;
+    if (rect != 0) {
+        x0 = rect->x0 * lbl_804D4730;
+        x1 = rect->x1 * lbl_804D4730;
+        y0 = rect->y0 * lbl_804D4734;
+        y1 = rect->y1 * lbl_804D4734;
+    }
+    GXBegin(GX_QUADS, GX_VTXFMT2, 4);
+    GXPosition3f32(x0, y0, 0.0f);
+    GXColor4u8(r, g, b, a);
+    GXTexCoord2f32(lbl_804D4728, lbl_804D472C);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(x0, y1, 0.0f);
+    GXColor4u8(r, g, b, a);
+    GXTexCoord2f32(lbl_804D4728, lbl_804D2A54);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(x1, y1, 0.0f);
+    GXColor4u8(r, g, b, a);
+    GXTexCoord2f32(lbl_804D2A50, lbl_804D2A54);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(x1, y0, 0.0f);
+    GXColor4u8(r, g, b, a);
+    GXTexCoord2f32(lbl_804D2A50, lbl_804D472C);
+    GXTexCoord2f32(0.0f, 0.0f);
+}
 // Static initialisers (__sinit_u_80093BF0_cpp, the .ctors entry): reciprocal screen size and aspect ratio.
 float lbl_804D4730 = 1.0f / lbl_804D2568;
 float lbl_804D4734 = 1.0f / lbl_804D256C;
