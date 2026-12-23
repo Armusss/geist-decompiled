@@ -71,7 +71,6 @@ void fn_8000F60C(int id);
 void fn_8000F7E4(int id, char prio);
 void fn_8000F874(int id);
 int fn_80049940(void);
-// TODO (not drafted yet, 0x398 bytes at 0x8004256C): release a model instance
 void fn_8004256C(struct ModelInstance* inst, int flag);
 }
 
@@ -94,11 +93,12 @@ struct ModelPrim {
     int tex;            // 0x00: texture id
     int flags;          // 0x04: bit 0: triangle list (fn_8003CC90 steps by 3)
     int count;          // 0x08: vertex count
-    char pad0C[4];
+    int listSize;       // 0x0C: size of the display list
     int nIds;           // 0x10
-    u8* recs;           // 0x14: 13-byte vertex records, big-endian vertex index at +12
+    u8* recs;           // 0x14: display list of 13-byte vertex records, big-endian vertex index at +12
     float* verts;       // 0x18
-    char pad1C[0x08];
+    Vec3* normals;      // 0x1C
+    GXColor* colors;    // 0x20
     short* uvs;         // 0x24: 4.12 fixed-point u,v pairs
     short* ids;         // 0x28: texture ids (read as u16)
     char pad2C[4];
@@ -128,7 +128,9 @@ struct ModelMesh {
     int nWeights;       // 0x18: number of virtual bones
     int bone;           // 0x1C: bone index / texture override (-1: none)
     u32 word20;         // 0x20
-    char pad24[0x0C];
+    char pad24[0x04];
+    GXColor color0;     // 0x28
+    GXColor color1;     // 0x2C
 };
 
 // Render parameter block (0x3C bytes): the active copy at .bss 0x8040E018, one per set in the table at
@@ -232,12 +234,9 @@ struct ModelInstance {
     int anim;           // 0x08
     Mtx34* mtx;         // 0x0C
     Mtx33* nrm;         // 0x10
-    Vec3 pos;           // 0x14
-    Vec3 scale;         // 0x20
-    short h2C;          // 0x2C
-    short h2E;          // 0x2E
-    short h30;          // 0x30
-    short h32;          // 0x32
+    IVec3 color0;       // 0x14: r, g, b of the mesh's first colour
+    IVec3 color1;       // 0x20: r, g, b of its second colour
+    short rect[4];      // 0x2C: screen rectangle {left, right, top, bottom}
 };
 
 extern ModelInstance* lbl_8040E054[64];
@@ -803,7 +802,7 @@ static inline void PlaceToMtxTranspose(const PlaceF* src, Mtx34* dst) {
 
 // Queues an instance of a model for drawing with the bone placements `places`: converts them to matrices in
 // scratch B and records the instance.
-extern "C" void fn_8003E620(u32 model, PlaceF* places, int count, int anim, Vec3* pos, Vec3* scale) {
+extern "C" void fn_8003E620(u32 model, PlaceF* places, int count, int anim, IVec3* color0, IVec3* color1) {
     u32 size;
     u32 nsize;
     Mtx34* mtx;
@@ -835,13 +834,13 @@ extern "C" void fn_8003E620(u32 model, PlaceF* places, int count, int anim, Vec3
             inst->mtx = mtx;
             inst->nrm = nrm;
             inst->anim = anim;
-            inst->pos = *pos;
-            inst->scale = *scale;
+            inst->color0 = *color0;
+            inst->color1 = *color1;
             fn_8016D864(box, fn_8003A1C0(model));
-            inst->h2C = 0;
-            inst->h2E = lbl_804D2568;
-            inst->h30 = 0;
-            inst->h32 = lbl_804D256C;
+            inst->rect[0] = 0;
+            inst->rect[1] = lbl_804D2568;
+            inst->rect[2] = 0;
+            inst->rect[3] = lbl_804D256C;
         }
     }
 }
@@ -1468,9 +1467,335 @@ extern "C" void fn_80041B64(int unused, Vec3* pos, u8 r, u8 g, u8 b, u8 a) {
     lbl_80410184.light[2].unk38 = -0x20;
 }
 
-// TODO (not drafted yet, 0x504 bytes at 0x80041D90)
-// TODO (not drafted yet, 0x2D8 bytes at 0x80042294)
-// TODO (not drafted yet, 0x398 bytes at 0x8004256C)
+// The material a model is drawn with (eight GX lights at 0x40); copied as one 8-byte aligned block here.
+struct GfxMaterial {
+    double data[0x50];      // 0x280 bytes; the colour at +0x30 is read back by fn_80042F18
+};
+
+// A translucent mesh primitive kept until the deferred pass (0x2C4 bytes).
+struct ModelDeferred {
+    int model;          // 0x000
+    ModelMesh* mesh;    // 0x004
+    ModelPrim* prim;    // 0x008
+    ModelLights* lights;    // 0x00C: copy, or 0
+    GfxMaterial material;   // 0x010
+    float fade;         // 0x290: unused by the draw callback
+    float fog;          // 0x294
+    u8 state[0x14];     // 0x298: render state saved with fn_80008AD8
+    Mtx34* mtx;         // 0x2AC
+    Mtx33* nrm;         // 0x2B0
+    Vec3 pos;           // 0x2B4
+    int cull;           // 0x2C0
+};
+
+extern int lbl_804D3FFC;    // triangle counter
+extern int lbl_804D4374;    // draw through fn_8004393C instead of the display list
+extern int lbl_804D4368;    // skip the queued instances
+extern float lbl_804D26CC;
+extern "C" {
+void fn_8004393C(ModelPrim* prim);
+void fn_80042F18(void* p);
+u32 fn_80010000(int id);
+u32 fn_800102F8(int id);
+int fn_80010448(int id, int mode);
+int fn_80010330(int id, int mode);
+void fn_80105D84(int clock);
+void fn_80008AD8(void* state);
+void fn_8000895C(void* state);
+int fn_800388A4(int model, int node);
+GXTexObj* fn_8011566C(GXBool clear, u8 sync, short* rect);
+GXTexObj* fn_80115A34(GXBool clear, u8 sync, short* rect);
+void fn_800961A0(u8 ref, u8 r, u8 g, u8 b, GXTexObj* tex, short* rect);
+void fn_80096298(u8 ref, u8 r, u8 g, u8 b, GXTexObj* tex, short* rect);
+void fn_80095E28(u8 r, u8 g, u8 b, GXTexObj* tex, short* rect);
+void fn_80095D60(GXTexObj* tex, short* rect, float level);
+void fn_80095AD8(int level, GXTexObj* tex, short* rect);
+void fn_800959C8(GXTexObj* tex, short* rect, float phase, float step);
+}
+void GfxSetMaterial(void* material);
+void GfxSetCopyFilter(int mode);
+void GfxSetLightingEnable(int on, int* out);
+int GfxSetSrcsAndColor(int* srcs, GfxMaterial* out);
+void TevSetBaseMtx(float mtx[][4]);
+void TevSetKColor2(GXColor* color);
+void TevSetKColor1Grey(float level);
+void GfxSetFogB(int on);
+void FxUpdateProximityFade(float* pos);
+void FxSetScrollType(unsigned int type);
+unsigned int* FxResolveScrollEntry(unsigned int* key);
+unsigned int FxApplyEntryFlags(unsigned int key, int value);
+int IsEntryFlagSet(unsigned int param);
+extern int fn_8000FECC(int tex);
+
+// Loads the position and normal matrices a skinned primitive refers to (retail repeats this block in
+// fn_80041D90, fn_80042BB4 (twice) and fn_80042F18).
+static inline void ModelLoadPrimMtx(ModelPrim* prim) {
+    int i;
+    int slot = 0;
+
+    for (i = 0; i < prim->nIds; i++) {
+        GXLoadPosMtxIndx((u16)prim->ids[i], slot);
+        GXLoadNrmMtxIndx3x3((u16)prim->ids[i], slot);
+        slot += 3;
+    }
+}
+
+// Counts the triangles of a primitive and submits it (the same block in the same four places).
+static inline void ModelPrimDraw(ModelPrim* prim) {
+    if (prim->flags & 1) {
+        lbl_804D3FFC += prim->count / 3;
+    } else {
+        lbl_804D3FFC += prim->count - 2;
+    }
+    if (lbl_804D4374 == 0) {
+        GXSetArray(GX_VA_POS, prim->verts, 12);
+        GXSetArray(GX_VA_NBT, prim->normals, 12);
+        GXSetArray(GX_VA_CLR0, prim->colors, 4);
+        GXSetArray(GX_VA_TEX0, prim->uvs, 4);
+        GXCallDisplayList(prim->recs, prim->listSize);
+    } else {
+        fn_8004393C(prim);
+    }
+}
+
+// Saves a primitive for the deferred pass (the block is repeated twice in fn_80041D90).
+static inline void ModelPrimDefer(int model, ModelMesh* mesh, ModelPrim* prim, ModelLights* lights,
+                                  GfxMaterial* material, Vec3* pos, float fade, float fog, Mtx34* mtx, Mtx33* nrm,
+                                  int cull) {
+    int layer = fn_8000FECC(prim->tex);
+    ModelDeferred* d = (ModelDeferred*)ScratchBAlloc(0x2C4);  // the aligned struct would be 0x2C8
+
+    d->model = model;
+    d->mesh = mesh;
+    d->prim = prim;
+    d->mtx = mtx;
+    d->nrm = nrm;
+    d->pos.x = pos->x;
+    d->pos.y = pos->y;
+    d->pos.z = pos->z;
+    d->cull = cull;
+    if (lights != 0) {
+        ModelLights* copy = (ModelLights*)ScratchBAlloc(sizeof(ModelLights));
+
+        memcpy(copy, lights, sizeof(ModelLights));
+        d->lights = copy;
+    } else {
+        d->lights = 0;
+    }
+    fn_80008AD8(d->state);
+    d->material = *material;
+    d->fade = fade;
+    d->fog = fog;
+    DeferAdd(layer, pos, fn_80042F18, d);
+}
+
+// Draws one primitive of a model's mesh: at once when opaque, otherwise (translucent texture or material,
+// texture kind 2) through the deferred pass.
+extern "C" void fn_80041D90(int model, ModelMesh* mesh, ModelPrim* prim, int srcResult, ModelLights* lights,
+                            GfxMaterial* material, int* srcs, Vec3* pos, float fade, float fog, Mtx34* mtx,
+                            Mtx33* nrm, int mode, int flags, int cull) {
+    int tex = prim->tex;
+    int kind;
+
+    if (mode != 0 && (fn_80010000(tex) & 0x8000)) {
+        if (mode & 2) {
+            return;
+        }
+        mode &= ~1;
+    }
+    if (fn_800102F8(prim->tex) & 0x4000) {
+        return;
+    }
+    if (!(mode & 2)) {
+        u8 unlit = 0;
+
+        if ((mesh->word20 & 0x10) || (prim->flags & 0x20) || (fn_80010000(prim->tex) & 0x10000)) {
+            unlit = 1;
+        }
+        int off = unlit;
+        if (flags & 0x8000) {
+            off = 0;
+        }
+        GfxSetLightingEnable(!off, (int*)material);
+        srcResult = GfxSetSrcsAndColor(srcs, material);
+    }
+    if (mode != 0 || (!(prim->flags & 0x10000) && srcResult != 1)) {
+        if (!(flags & 0x8000)) {
+            kind = fn_80010448(tex, mode);
+            if (mode != 0 && kind == 2) {
+                kind = fn_80010330(tex, mode);
+            }
+        }
+        if (kind != 2) {
+            if (kind != 0) {
+                if (flags & 0x1000) {
+                    fn_80105D84(lbl_804D4378);
+                }
+                if (mesh->bone < 0) {
+                    ModelLoadPrimMtx(prim);
+                    TevSetBaseMtx(mtx[prim->ids[0]].m);
+                }
+                FxApplyEntryFlags(model, prim->tex);
+                if (kind == 8 || IsEntryFlagSet(model)) {
+                    prim = (ModelPrim*)FxResolveScrollEntry((unsigned int*)prim);
+                }
+                if (prim != 0) {
+                    ModelPrimDraw(prim);
+                }
+            }
+        } else {
+            ModelPrimDefer(model, mesh, prim, lights, material, pos, fade, fog, mtx, nrm, cull);
+        }
+    } else {
+        ModelPrimDefer(model, mesh, prim, lights, material, pos, fade, fog, mtx, nrm, cull);
+    }
+}
+
+// Queues a model instance to be redrawn with a screen effect (retail expands this four times in fn_80042294,
+// each copy with its own box on the stack).
+static inline void ModelQueueInstance(int anim, int model, int slot, Mtx34* mtx, Mtx33* nrm, int r0, int g0,
+                                      int b0, int r1, int g1, int b1) {
+    if (lbl_804D4330 < 0x40) {
+        ModelInstance* inst = (ModelInstance*)ScratchBAlloc(sizeof(ModelInstance));
+        float box[6];
+
+        lbl_8040E054[lbl_804D4330++] = inst;
+        inst->model = model;
+        inst->slot = slot;
+        inst->mtx = mtx;
+        inst->nrm = nrm;
+        inst->anim = anim;
+        inst->color0.x = r0;
+        inst->color0.y = g0;
+        inst->color0.z = b0;
+        inst->color1.x = r1;
+        inst->color1.y = g1;
+        inst->color1.z = b1;
+        fn_8016D864(box, fn_8003A1C0(model));
+        inst->rect[0] = 0;
+        inst->rect[1] = lbl_804D2568;
+        inst->rect[2] = 0;
+        inst->rect[3] = lbl_804D256C;
+    }
+}
+
+// Queues the effect named by the low bits of a mesh's word 8.
+extern "C" void fn_80042294(int effect, ModelMesh* mesh, int model, int slot, Mtx34* mtx, Mtx33* nrm) {
+    int r0 = mesh->color0.r;
+    int g0 = mesh->color0.g;
+    int b0 = mesh->color0.b;
+    int r1 = mesh->color1.r;
+    int g1 = mesh->color1.g;
+    int b1 = mesh->color1.b;
+
+    switch (effect) {
+    case 1:
+        ModelQueueInstance(0, model, slot, mtx, nrm, r0, g0, b0, r1, g1, b1);
+        break;
+    case 2:
+        ModelQueueInstance(1, model, slot, mtx, nrm, r0, g0, b0, r1, g1, b1);
+        break;
+    case 4:
+        ModelQueueInstance(2, model, slot, mtx, nrm, r0, g0, b0, r1, g1, b1);
+        break;
+    case 8:
+        ModelQueueInstance(3, model, slot, mtx, nrm, r0, g0, b0, r1, g1, b1);
+        break;
+    }
+}
+
+void ModelDrawOpaque(void* m);
+void ModelDrawBackFront(void* m);
+void ModelDrawFrontBack(void* m);
+void ModelDrawKonst(void* m);
+
+// Draws one queued instance with its screen effect.
+extern "C" void fn_8004256C(ModelInstance* inst, int flag) {
+    GXTexObj* tex;
+    int anim;
+
+    if (lbl_804D4368 != 0) {
+        return;
+    }
+    GfxSetMaterial(0);
+    anim = inst->anim;
+    GXSetArray(GX_POS_MTX_ARRAY, inst->mtx, 0x30);
+    GXSetArray(GX_NRM_MTX_ARRAY, inst->nrm, 0x24);
+    switch (anim & ~0x80) {
+    case 0:
+        ModelDrawKonst(inst);
+        GfxSetCopyFilter(0);
+        tex = fn_8011566C(GX_FALSE, 1, inst->rect);
+        if (tex != 0) {
+            fn_80096298(0x7F, inst->color0.x, inst->color0.y, inst->color0.z, tex, inst->rect);
+        }
+        break;
+    case 1:
+        ModelDrawKonst(inst);
+        GfxSetCopyFilter(0);
+        tex = fn_8011566C(GX_FALSE, 1, inst->rect);
+        if (tex != 0) {
+            fn_800961A0(0x7F, inst->color0.x, inst->color0.y, inst->color0.z, tex, inst->rect);
+        }
+        break;
+    case 2:
+        GfxSetCopyFilter(0);
+        ModelDrawFrontBack(inst);
+        tex = fn_8011566C(GX_FALSE, 1, inst->rect);
+        if (tex != 0) {
+            fn_80096298(0, inst->color0.x, inst->color0.y, inst->color0.z, tex, inst->rect);
+        }
+        break;
+    case 3:
+        GfxSetCopyFilter(0);
+        ModelDrawFrontBack(inst);
+        tex = fn_8011566C(GX_FALSE, 1, inst->rect);
+        if (tex != 0) {
+            fn_800961A0(0, inst->color0.x, inst->color0.y, inst->color0.z, tex, inst->rect);
+        }
+        break;
+    case 4:
+        GfxSetCopyFilter(0);
+        tex = fn_80115A34(GX_FALSE, 1, inst->rect);
+        if (tex != 0) {
+            ModelDrawBackFront(inst);
+            fn_80095E28(inst->color0.x, inst->color0.y, inst->color0.z, tex, inst->rect);
+        }
+        break;
+    case 0x45:
+        GfxSetCopyFilter(0);
+        tex = fn_80115A34(GX_FALSE, 1, inst->rect);
+        if (tex != 0) {
+            ModelDrawFrontBack(inst);
+            fn_80095D60(tex, inst->rect, inst->color0.x / 127.0f);
+        }
+        break;
+    case 0x46:
+        GfxSetCopyFilter(0);
+        tex = fn_80115A34(GX_FALSE, 1, 0);
+        if (tex != 0) {
+            ModelDrawOpaque(inst);
+            fn_80095AD8(inst->color0.x, tex, 0);
+        }
+        break;
+    case 0x47:
+        GfxSetCopyFilter(0);
+        tex = fn_80115A34(GX_FALSE, 1, inst->rect);
+        if (tex != 0) {
+            ModelDrawBackFront(inst);
+            fn_80095AD8(inst->color0.x, tex, inst->rect);
+        }
+        break;
+    case 0x48:
+        GfxSetCopyFilter(0);
+        tex = fn_80115A34(GX_FALSE, 1, 0);
+        if (tex != 0) {
+            ModelDrawOpaque(inst);
+            fn_800959C8(tex, 0, lbl_804D4378 * 3, 0.005f);
+        }
+        break;
+    }
+}
 // Draws the model in the plain opaque pass.
 void ModelDrawOpaque(void* m) {
     fn_80096390(0xFF, 0);
