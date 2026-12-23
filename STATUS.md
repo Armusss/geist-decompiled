@@ -189,8 +189,10 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     keeps `to`/`result` in f26-f31, retail in memory; a Vec3 array and copy helpers did not help).
   - u_80142E88 matching: fn_80144634, fn_80144A8C, fn_80145F00, fn_80146318, fn_80146738, fn_80148218, fn_8014A27C,
     fn_8014B46C (list and sound pointers have to be taken before the pad reads).
-  - close: fn_8014AA94 2, fn_801485F0 3, fn_80147EE0 2, fn_80148B88 8 (all string-pool offsets), fn_80144D8C 22
-    (r29/r30 swapped), fn_80147B18 27 (register swap of table and base).
+  - also matching once "CheatEnabled" (fn_80144D8C) entered the string pool: fn_80147EE0, fn_801485F0, fn_80148B88,
+    and the older fn_80145378 and fn_8014CF5C.
+  - close: fn_8014AA94 2 (string-pool offsets), fn_80144D8C 22 (r29/r30 and r26/r29 swapped), fn_80147B18 27
+    (register swap of table and base).
   - open: fn_8014A648 152 and fn_8014AE88 367 (retail keeps a zero in a callee-saved register, stored to
     lbl_804D2EDC, and has a larger frame).
 
