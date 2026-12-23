@@ -312,9 +312,9 @@ untouched source pointer should declare it `const Vec3*`.
 0x8006f34c	NORM3	asm-lfs	game/u_8006C604.cpp	PlayerCollisionMove__FPvPf
 0x8006f518	NORM3	asm-lfs	game/u_8006C604.cpp	PlayerCollisionMove__FPvPf
 0x8006f920	NORM3	asm-lfs	game/u_8006C604.cpp	PlayerCollisionMove__FPvPf
-0x8006ffc4	FASTSQRT	ifelse/frsp	game/u_8006C604.cpp	PlayerCollisionSlideVector__FiPf
-0x80070020	FASTSQRT	ifelse/frsp	game/u_8006C604.cpp	PlayerCollisionSlideVector__FiPf
-0x800700e0	NORM3	asm-lfs	game/u_8006C604.cpp	PlayerCollisionSlideVector__FiPf
+0x8006ffc4	FASTSQRT	ifelse/frsp	game/u_8006C604.cpp	PlaneToPlace__FP6PlaceFP5Plane
+0x80070020	FASTSQRT	ifelse/frsp	game/u_8006C604.cpp	PlaneToPlace__FP6PlaceFP5Plane
+0x800700e0	NORM3	asm-lfs	game/u_8006C604.cpp	PlaneToPlace__FP6PlaceFP5Plane
 0x800702e0	NORM3	asm-lfs	game/u_8006C604.cpp	PlayerCollisionCallback__FPiPf
 0x80070440	NORM3	frsp-fwd	game/u_8006C604.cpp	PlayerCollisionCallback__FPiPf
 0x80070768	NORM3	frsp-fwd	game/u_8006C604.cpp	PlayerCollisionCallback__FPiPf

@@ -1563,7 +1563,24 @@ extern "C" void fn_8009ED70(void*, void*);
 extern "C" void fn_800A0168(void*, void*);
 extern "C" void fn_800A0030(void*, void*, void*);
 u32 PlayerCollisionCallback(int*, float*);
-int PlayerCollisionSlideVector(int, float*);
+struct Plane
+{
+    Vec3 n;
+    float d;
+};
+
+int PlaneToPlace(PlaceF* out, Plane* plane);
+
+// Tells whether a vector is (nearly) zero. Inline: same test and name as in u_8002A274; retail repeats the block.
+static inline int VecIsZero(const Vec3* v)
+{
+    float az = __fabsf(v->z);
+    float ay = __fabsf(v->y);
+    float ax = __fabsf(v->x);
+
+    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
+}
+
 
 extern "C" const float lbl_80343068[3];   // default slide base
 
@@ -1609,8 +1626,8 @@ void PlayerCollisionMove(void* owner, float* motion)
     float normMotion[3];
     float tmpVec[3];
     float corr[3];
-    float hit[4];
-    float slideBuf[12];
+    Plane hit;
+    PlaceF slideBuf;
     float rotBuf[12];
     float crossBuf[4];
     float matBuf[12];
@@ -1798,26 +1815,24 @@ void PlayerCollisionMove(void* owner, float* motion)
 
                     if (!(flags & 0x40000) && !(flags & 0x8000000))
                     {
-                        hit[0] = rec[0];
-                        hit[1] = rec[1];
-                        hit[2] = 0.0f;
+                        hit.n.x = rec[0];
+                        hit.n.y = rec[1];
+                        hit.n.z = 0.0f;
                     }
                     else
                     {
-                        hit[0] = rec[0];
-                        hit[1] = rec[1];
-                        hit[2] = rec[2];
+                        hit.n.x = rec[0];
+                        hit.n.y = rec[1];
+                        hit.n.z = rec[2];
                     }
-                    hit[3] = 0.0f;
+                    hit.d = 0.0f;
 
-                    if (!(fabsf(hit[0]) > 0.0f ||
-                          fabsf(hit[1]) > 0.0f ||
-                          fabsf(hit[2]) > 0.0f))
+                    if (VecIsZero(&hit.n))
                         continue;
 
-                    PlayerCollisionSlideVector((int)slideBuf, hit);
-                    fn_800A0168(rotBuf, slideBuf);
-                    fn_800A0030(crossBuf, slideBuf, nrm);
+                    PlaneToPlace(&slideBuf, &hit);
+                    fn_800A0168(rotBuf, &slideBuf);
+                    fn_800A0030(crossBuf, &slideBuf, nrm);
                     fn_800A0030(nrm, rotBuf, crossBuf);
 
                     if (fn_800E1020(nrm) < 0.05f)
@@ -1848,8 +1863,8 @@ void PlayerCollisionMove(void* owner, float* motion)
                     }
 
                     {
-                        float dot = hit[2] * base[2] +
-                                    (hit[0] * base[0] + hit[1] * base[1]);
+                        float dot = hit.n.z * base[2] +
+                                    (hit.n.x * base[0] + hit.n.y * base[1]);
 
                         if (((!(flags & 0x40000) && !(flags & 0x8000000)) ||
                              nrm[2] <= 0.0f))
@@ -2032,16 +2047,6 @@ extern "C" float __fabsf(float);
 extern "C" double __frsqrte(double);
 extern "C" float __fres(float);
 
-// Tells whether a vector is (nearly) zero. Inline: same test and name as in u_8002A274; retail repeats the block.
-static inline int VecIsZero(const Vec3* v)
-{
-    float az = __fabsf(v->z);
-    float ay = __fabsf(v->y);
-    float ax = __fabsf(v->x);
-
-    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
-}
-
 // C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
 // whole unit matches: retail does the length math with ps_rsqrte/ps_res here. Returns the old length.
 static inline float VecNormalizeC(Vec3* dst, const Vec3* src)
@@ -2109,25 +2114,16 @@ static inline float FastSqrtC(float x)
     return r;
 }
 
-struct Plane
-{
-    Vec3 n;
-    float d;
-};
-
-// The frame of a plane, written to the placement `obj`: columns 0..2 are a tangent, the normal and another tangent;
+// The frame of a plane, written to a placement: columns 0..2 are a tangent, the normal and another tangent;
 // the position is the point of the plane closest to the origin. Returns 0 for a zero normal. Same code as
-// fn_8002F108 (u_8002A274), whose callers show the types: `obj` is a PlaceF* and `motion` a Plane*. The name of
-// this copy is a guess.
-int PlayerCollisionSlideVector(int obj, float* motion)
+// fn_8002F108 (u_8002A274), whose callers show the types. The name is ours.
+int PlaneToPlace(PlaceF* out, Plane* plane)
 {
-    PlaceF* out = (PlaceF*)obj;
-    Plane* plane = (Plane*)motion;
     Vec3 v;
 
     if (VecIsZero(&plane->n))
         return 0;
-    fn_800A02C0(obj, &plane->n.x, 1);
+    fn_800A02C0((int)out, &plane->n.x, 1);
     if (__fabsf(plane->n.x) < 1.1920929e-7f && __fabsf(plane->n.y) < 1.1920929e-7f)
     {
         VecSet(&v, 0.0f, plane->n.z, 0.0f);
@@ -2149,10 +2145,10 @@ int PlayerCollisionSlideVector(int obj, float* motion)
         v.z = -plane->n.y / len;
     }
     VecNormalizeC(&v, &v);
-    fn_800A02C0(obj, &v.x, 2);
+    fn_800A02C0((int)out, &v.x, 2);
     VecSet(&v, plane->n.y * v.z - plane->n.z * v.y, plane->n.z * v.x - plane->n.x * v.z,
            plane->n.x * v.y - plane->n.y * v.x);
-    fn_800A02C0(obj, &v.x, 0);
+    fn_800A02C0((int)out, &v.x, 0);
     VecSet(&out->pos, plane->n.x * -plane->d, plane->n.y * -plane->d, plane->n.z * -plane->d);
     return 1;
 }
@@ -2170,20 +2166,7 @@ extern "C" float sqrtf(float);
 // Normalises a 3-vector in place; a near-zero vector becomes zero.
 static inline void PlayerNormalizeVec3(float* v)
 {
-    if (!(fabsf(v[0]) > 0.0f || fabsf(v[1]) > 0.0f ||
-          fabsf(v[2]) > 0.0f))
-    {
-        v[0] = 0.0f;
-        v[1] = 0.0f;
-        v[2] = 0.0f;
-        return;
-    }
-
-    float inv = 1.0f / sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-
-    v[0] *= inv;
-    v[1] *= inv;
-    v[2] *= inv;
+    VecNormalizeC((Vec3*)v, (Vec3*)v);
 }
 
 // Keeps the closest contact point seen so far when the hit object is not a
