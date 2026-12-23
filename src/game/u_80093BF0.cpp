@@ -1416,8 +1416,9 @@ void fn_8009ADC8(const Vec3* offset, float time, float strength) {
     Mesh mesh = {0, verts, prims, GRID_VERTS, GRID_PRIMS};
     int n;
     int x, y;
-    float phase = 6.2831855f * time;
+    float phase;
     strength *= 0.025f;
+    phase = 6.2831855f * time;
     for (y = 1; y < GRID_CELLS; y++) {
         for (x = 1; x < GRID_CELLS; x++) {
             float fx = (float)x / GRID_CELLS;
@@ -1520,8 +1521,91 @@ void fn_8009ADC8(const Vec3* offset, float time, float strength) {
     MeshDraw(&mesh);
 }
 //@@end
-// TODO (not drafted yet, 0xB64 bytes at 0x8009B940)
-// (declared above)
+//@@8009B940
+// Draws the current texture over the whole screen as a grid bulged by t; when t is negative the grid shrinks away
+// from the screen edges and the gaps are filled with black.
+void fn_8009B940(float t) {
+    MeshVertex verts[GRID_VERTS];
+    MeshPrim prims[GRID_PRIMS];
+    Mesh mesh = {0, verts, prims, GRID_VERTS, GRID_PRIMS};
+    Mesh border = {0, verts, prims, GRID_VERTS, 0};
+    int x, y;
+    int n = 0;
+    for (y = 0; y < GRID_POINTS; y++) {
+        for (x = 0; x < GRID_POINTS; x++) {
+            float fx = (float)x / GRID_CELLS;
+            float fy = (float)y / GRID_CELLS;
+            verts[n].u = fx * lbl_804D2A58 + lbl_804D4728;
+            verts[n].v = fy * lbl_804D2A5C + lbl_804D472C;
+            float waveX = (float)sin(3.1415f * fy);
+            verts[n].x = fx - (8.5f - x) * (t * waveX) / GRID_POINTS / 2.0f;
+            float waveY = (float)sin(3.1415f * fx);
+            verts[n].y = fy - (8.5f - y) * (t * waveY) / GRID_POINTS / 2.0f;
+            verts[n].z = 0.0f;
+            verts[n].r = 255;
+            verts[n].g = 255;
+            verts[n].b = 255;
+            verts[n].a = 255;
+            n++;
+        }
+    }
+    n = 0;
+    for (y = 0; y < GRID_CELLS; y++) {
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = y * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + GRID_POINTS;
+            prims[n].idx[2] = prims[n].idx[0] + 1;
+            n++;
+        }
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = (y + 1) * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + 1;
+            prims[n].idx[2] = prims[n].idx[1] - GRID_POINTS;
+            n++;
+        }
+    }
+    MeshDraw(&mesh);
+    if (t < 0.0f) {
+        for (n = 0; n < GRID_VERTS; n++) {
+            verts[n].b = 0;
+            verts[n].g = 0;
+            verts[n].r = 0;
+            verts[n].a = 255;
+        }
+        n = 0;
+        for (x = 1; x < GRID_CELLS; x++) {
+            prims[n].idx[0] = 0;
+            prims[n].idx[1] = x;
+            prims[n].idx[2] = x + 1;
+            n++;
+        }
+        for (x = 1; x < GRID_CELLS; x++) {
+            prims[n].idx[0] = GRID_CELLS * GRID_POINTS;
+            prims[n].idx[1] = x + prims[n].idx[0] + 1;
+            prims[n].idx[2] = x + prims[n].idx[0];
+            n++;
+        }
+        for (y = 1; y < GRID_CELLS; y++) {
+            prims[n].idx[0] = 0;
+            prims[n].idx[1] = y * GRID_POINTS + GRID_POINTS;
+            prims[n].idx[2] = y * GRID_POINTS;
+            n++;
+        }
+        for (y = 1; y < GRID_CELLS; y++) {
+            prims[n].idx[0] = GRID_CELLS;
+            prims[n].idx[1] = y * GRID_POINTS + GRID_CELLS;
+            prims[n].idx[2] = prims[n].idx[1] + GRID_POINTS;
+            n++;
+        }
+        border.numPrims = n;
+        MeshDraw(&border);
+    }
+}
+//@@end
 // TODO (not drafted yet, 0x228 bytes at 0x8009C4A4)
 // (declared above)
 //@@8009C6CC
