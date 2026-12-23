@@ -246,7 +246,9 @@ struct Actor {
     float mUnk2674;             // 0x2674
     float mUnk2678;             // 0x2678
     float mUnk267C;             // 0x267C
-    u8 mUnk2680[0x26A8 - 0x2680];// 0x2680
+    u8 mUnk2680[0x268C - 0x2680];// 0x2680
+    float mUnk268C;             // 0x268C
+    u8 mUnk2690[0x26A8 - 0x2690];// 0x2690
     int mUnk26A8;               // 0x26A8
     int mUnk26AC;               // 0x26AC
     u8 mUnk26B0[0x26B4 - 0x26B0];// 0x26B0
@@ -256,7 +258,9 @@ struct Actor {
     u8 mUnk26C0[0x26C4 - 0x26C0];// 0x26C0
     PlayerAnimSet* mSet[2];     // 0x26C4
     int mUnk26CC;               // 0x26CC
-    u8 mUnk26D0[0x26E0 - 0x26D0];// 0x26D0
+    int mUnk26D0;               // 0x26D0
+    float mUnk26D4;             // 0x26D4
+    u8 mUnk26D8[0x26E0 - 0x26D8];// 0x26D8
     int mUnk26E0;               // 0x26E0
     Actor* mHost;               // 0x26E4
     u8 mUnk26E8[0x2730 - 0x26E8];// 0x26E8
@@ -876,6 +880,136 @@ extern "C" void fn_80163A80(Actor* p);
 extern int lbl_804D26F8;
 extern void* lbl_804D4488;
 
+static int sEffectIds[8] = {
+    0x114F1979, 0x6B4B4A10, 0x21425B82, 0xFAD5AC93, 0x6BA1BC35, 0xDBEC014D, 0xE54B6BDB, 0x154F7C95,
+};
+
+extern "C" int fn_802A1D04(void);
+extern "C" int fn_800F7C64(int emitter, int hash);
+void Fn800F7F5C(int emitter, int id, int msg, int arg, void* info, float dt);
+int Fn800F8A98(u32 hash);
+int HudBlockReady(void* unused, int* block);
+int HuntBotPick(void* obj, int* out, float radius);
+extern "C" void fn_800E1BD8(int pad, int a, int b, int c, int d);
+int HandleToPlayer(int id);
+float StatGet(int stat, int index, int who);
+void TextBegin(void);
+void TextSetColor(int r, int g, int b, int a);
+void TextSizeScaled(int size);
+void DebugTextPos(int x, int y, int mode);
+void TextSetFlags(int flags, int value);
+void TextSetAlign(int align);
+const char* StrFindKey(u32 key, u32* len);
+const char* StrFindKeySkip(u32 key);
+void TextDraw(const char* text, u32 len);
+void DebugText(const char* fmt, ...);
+extern "C" int sprintf(char* str, const char* format, ...);
+extern "C" void fn_80164138(Actor* a, int b);
+extern "C" void fn_8016400C(void);
+struct FxActor;
+void FxEmitterDrawText(FxActor* actor);
+Actor* ZoneGetLinked(Actor* actor);
+extern int lbl_804D43F0;
+
+// 0x800499E8: draws one player's screen text and drives its rumble (-1 draws the shared part)
+extern "C" void fn_800499E8(int index, float dt)
+{
+    if (index >= 0 && index < lbl_804D43E4) {
+        Actor* p = &lbl_804D43E0[index];
+        if (HudBlockReady(p, &p->mUnk1508) != 0) {
+            u32 hintLen;
+            u32 warnLen;
+            int emitter;
+            int unused;
+            int i;
+            QueryInt(p->mId, 0x2DA8293C, &emitter);
+            QueryInt(p->mId, 0xDFF3097A, &unused);
+            for (i = 0; i < 8; i++) {
+                if (fn_800F7C64(emitter, sEffectIds[i]) > 0) {
+                    Fn800F7F5C(emitter, Fn800F8A98(sEffectIds[i]), 0x0B59E861, fn_800498D0(p), &p->mUnk1508, dt);
+                    break;
+                }
+            }
+            if (p->mUnk2654 > 0.0f) {
+                warnLen = 0;
+                if (p->mUnk15EC == 0) {
+                    p->mUnk15EC = 1;
+                }
+                float alpha = p->mUnk2654 / 400.0f;
+                if (alpha > 1.0f) {
+                    alpha = 1.0f;
+                }
+                TextBegin();
+                TextSetColor(0xFF, 0xFF, 0xFF, (u8)(255.0f * alpha));
+                TextSizeScaled(0x18);
+                DebugTextPos(0x140, 0x9C, 2);
+                TextSetFlags(1, 0);
+                const char* text = StrFindKey(0x2FCE4775, &warnLen);
+                TextDraw(text, warnLen);
+            }
+            if (p->mUnk268C > 0.0f) {
+                char buf[64];
+                const char* format = StrFindKeySkip(0x8D0851C2);
+                sprintf(buf, format, (int)(p->mUnk268C / 1000.0f) + 1);
+                TextBegin();
+                TextSetColor(0xFF, 0xFF, 0xFF, 0xFF);
+                TextSizeScaled(0x12);
+                DebugTextPos(0x140, 0x68, 2);
+                DebugText(buf);
+                p->mUnk268C -= dt;
+            }
+            if (fn_802A1D04() == 3) {
+                int target[3];
+                int dist = HuntBotPick(p, target, 4000.0f);
+                if (dist <= 0xF9B && p->mUnk2798 != -1) {
+                    int power = 0x80 - dist / 32;
+                    int time = dist / 40 + 0x32;
+                    switch (p->mUnk26D0) {
+                    case 0:
+                        fn_800E1BD8(p->mUnk58C, 4, time, power, power);
+                        p->mUnk26D4 = time * 2;
+                        p->mUnk26D0 = 1;
+                        break;
+                    case 1:
+                        p->mUnk26D4 -= p->mUnk14FC;
+                        if (p->mUnk26D4 <= 0.0f) {
+                            fn_800E1BD8(p->mUnk58C, 4, time, power, power);
+                            p->mUnk26D4 = time * 4;
+                            p->mUnk26D0 = 2;
+                        }
+                        break;
+                    case 2:
+                        p->mUnk26D4 -= p->mUnk14FC;
+                        if (p->mUnk26D4 <= 0.0f) {
+                            p->mUnk26D0 = 0;
+                        }
+                        break;
+                    }
+                }
+            } else if (fn_802A1D04() == 1) {
+                if (15.0f < StatGet(0x7BFB940D, 0, HandleToPlayer(p->mId))) {
+                    hintLen = 0;
+                    TextBegin();
+                    TextSetColor(0xFF, 0xFF, 0xFF, 0xFF);
+                    TextSizeScaled(0x12);
+                    DebugTextPos(0x140, 0x39, 2);
+                    TextSetAlign(4);
+                    const char* text = StrFindKey(0x6E2D03B9, &hintLen);
+                    TextDraw(text, hintLen);
+                }
+            }
+        }
+        fn_80164138(p, lbl_804D43F0);
+        FxEmitterDrawText((FxActor*)p);
+        Actor* linked = ZoneGetLinked(p);
+        if (linked != 0) {
+            SendC14(linked->mId, p->mId, 0, 0x640D1F4D);
+        }
+    } else if (index == -1) {
+        fn_8016400C();
+    }
+}
+
 // 0x80049F70: saves each pad's options and releases every player
 extern "C" void fn_80049F70(void)
 {
@@ -1082,10 +1216,6 @@ extern "C" void fn_8004B2A8(void)
 int PlayerTeam(int handle);
 extern "C" int fn_800F7C64(int emitter, int hash);
 // Ids of the eight particle effects the player can switch on (.data 0x803940B0).
-static int sEffectIds[8] = {
-    0x114F1979, 0x6B4B4A10, 0x21425B82, 0xFAD5AC93, 0x6BA1BC35, 0xDBEC014D, 0xE54B6BDB, 0x154F7C95,
-};
-
 // 0x8004BD64: starts the player system with no players and registers its two level callbacks
 extern "C" int fn_80054174(int i, int a, Actor** out);
 extern "C" void fn_800519D8(int kind, void* data);
