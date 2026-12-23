@@ -105,12 +105,7 @@ enum { ZONE_FLAG_COUNT = 22, UNLOCK_COUNT = 17, LEVEL_NAME_COUNT = 14, PLAYER_CO
 // The first zone after the ones named after places ("RaimiAndRabbit" and on).
 enum { ZONE_FLAG_PAIRS = 17 };
 
-// Match rules (MinigameSaveRules / MinigameLoadRules: 4 words).
-struct MatchRules {
-    int words[4];      // 0x00
-};
-
-// What the menu keeps while a match runs (0x8046DAFC, 0xEC bytes).
+// What the menu keeps while a match runs (0x8046DAFC, 0xDC bytes).
 struct SlotBanks {
     u32 mask;                    // 0x00: mask of valid slots
     int banks[4][PLAYER_COUNT];  // 0x04: the four settings of each player
@@ -122,7 +117,6 @@ struct SlotBanks {
     int skill[ROSTER_COUNT];     // 0x7c
     int column[ROSTER_COUNT];    // 0x9c
     int kind[ROSTER_COUNT];      // 0xbc
-    int rules[4];                // 0xdc
 };
 
 // The options being edited, as they were when the options screen opened.
@@ -684,6 +678,7 @@ int lbl_8046DACC[PLAYER_COUNT];              // 0x8046DACC: second setting
 int lbl_8046DADC[PLAYER_COUNT];              // 0x8046DADC: third setting
 int lbl_8046DAEC[PLAYER_COUNT];              // 0x8046DAEC: fourth setting
 SlotBanks lbl_8046DAFC;                      // 0x8046DAFC
+int lbl_8046DBD8[4];                         // 0x8046DBD8: match rules as they were when the screen opened
 int lbl_8046DBE8[4];                         // 0x8046DBE8: match rules being edited
 MenuPage lbl_8046DBF8;                       // 0x8046DBF8: match rules page
 OptionValues lbl_8046DCC0;                   // 0x8046DCC0
@@ -1562,7 +1557,194 @@ int WideScreenOn()
 
 // TODO (not drafted yet, 0x418 bytes at 0x80146738): level progress / game state routine
 
-// TODO (not drafted yet, 0xFC8 bytes at 0x80146B50): level progress / game state routine
+// Is one of the bonus zones (the entries after the named places) open?
+static inline int BonusZoneOpen()
+{
+    int i;
+
+    if (lbl_804D4DA4 != 0) {
+        return 1;
+    }
+    for (i = 0; i < ZONE_FLAG_COUNT - ZONE_FLAG_PAIRS; i++) {
+        if (lbl_803A5008[ZONE_FLAG_PAIRS + i].mask != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// 0x80146B50: opens the match rules screen: reads the rules and builds the page for the current mode.
+extern "C" void fn_80146B50()
+{
+    MenuLabel* label;
+    MenuKeyList* list;
+    const char* text;
+    u8 kind;
+    int step;
+    int y;
+    int left;
+    int right;
+    int i;
+    u32 length;
+
+    MinigameSaveRules(lbl_8046DBE8);
+    if (lbl_804D2ED8 == 2) {
+        QueryMsg q;
+
+        q.hash = 0x7C09D03F;
+        fn_8013ECD0(1, &q);
+        lbl_8046DBE8[1] = *(int*)&q.result;
+    }
+    for (i = 0; i < 4; i++) {
+        lbl_8046DBD8[i] = lbl_8046DBE8[i];
+    }
+    y = 430;
+    left = 0;
+    right = 640;
+
+    label = new MenuLabel(left, y, right, y + 20, 20, StrFindKeySkip(0x166CB4F2), 0, 0, 0);
+    label->flags &= ~1;
+    label->flags |= 2;
+    MenuPageAdd(&lbl_8046DBF8, label, -1);
+
+    switch (lbl_804D2ED8) {
+    case 0:
+        kind = 17;
+        step = 30;
+        y = 355;
+        break;
+    case 1:
+        kind = 14;
+        step = 24;
+        y = 380;
+        left = 0;
+        right = 640;
+        break;
+    case 2:
+        kind = 19;
+        step = 29;
+        y = 300;
+        break;
+    }
+
+    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xD7A321B1), fn_80147B18, fn_80147D5C, 0);
+    MenuKeyListAdd(list, 0xBAAC3221);
+    MenuKeyListAdd(list, 0x9268A6CD);
+    MenuPageAdd(&lbl_8046DBF8, list, -1);
+    y -= step;
+    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xC0902F38), fn_80147B18, fn_80147D5C, 1);
+    MenuKeyListAdd(list, 0xBAAC3221);
+    MenuKeyListAdd(list, 0x9268A6CD);
+    MenuPageAdd(&lbl_8046DBF8, list, -1);
+    y -= step;
+    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xD681239C), fn_80147B18, fn_80147D5C, 2);
+    MenuKeyListAdd(list, 0xBAAC3221);
+    MenuKeyListAdd(list, 0x9268A6CD);
+    MenuPageAdd(&lbl_8046DBF8, list, -1);
+    y -= step;
+    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x6263610E), fn_80147B18, fn_80147D5C, 4);
+    MenuKeyListAdd(list, 0x9AD5C288);
+    MenuKeyListAdd(list, 0x9ADDC041);
+    MenuPageAdd(&lbl_8046DBF8, list, -1);
+    y -= step;
+    if (lbl_804D2ED8 == 2) {
+        text = StrFindKeySkip(0xC03F8939);
+    } else {
+        text = StrFindKeySkip(0x9DA31E30);
+    }
+    list = new MenuKeyList(left, y, right, y + step, kind, text, fn_80147B18, fn_80147D5C, 21);
+    MenuKeyListAdd(list, 0x04B90D83);
+    MenuKeyListAdd(list, 0x04B90D85);
+    MenuKeyListAdd(list, 0x04B90D87);
+    MenuKeyListAdd(list, 0x04B90D89);
+    MenuKeyListAdd(list, 0x9268A30D);
+    MenuKeyListAdd(list, 0x9268A312);
+    MenuKeyListAdd(list, 0x9268A32C);
+    MenuKeyListAdd(list, 0x9268A331);
+    MenuKeyListAdd(list, 0x9268A389);
+    MenuPageAdd(&lbl_8046DBF8, list, -1);
+    y -= step;
+    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xCC7EC297), fn_80147B18, fn_80147D5C, 22);
+    MenuKeyListAdd(list, 0x04B90D83);
+    MenuKeyListAdd(list, 0x04B90D85);
+    MenuKeyListAdd(list, 0x04B90D87);
+    MenuKeyListAdd(list, 0x04B90D89);
+    MenuKeyListAdd(list, 0x9268A30D);
+    MenuKeyListAdd(list, 0x9268A312);
+    MenuKeyListAdd(list, 0x9268A32C);
+    MenuKeyListAdd(list, 0x9268A331);
+    MenuKeyListAdd(list, 0x9268A34B);
+    MenuKeyListAdd(list, 0x9268A389);
+    MenuKeyListAdd(list, 0x49E70413);
+    MenuPageAdd(&lbl_8046DBF8, list, -1);
+    y -= step;
+    if (lbl_804D2ED8 != 2) {
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x036357ED), fn_80147B18, fn_80147D5C, 3);
+        MenuKeyListAdd(list, 0xBAAC3221);
+        MenuKeyListAdd(list, 0x9268A6CD);
+        MenuPageAdd(&lbl_8046DBF8, list, -1);
+        y -= step;
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x00618481), fn_80147B18, fn_80147D5C, 6);
+        MenuKeyListAdd(list, 0xBAAC3221);
+        MenuKeyListAdd(list, 0x9268A6CD);
+        MenuPageAdd(&lbl_8046DBF8, list, -1);
+        y -= step;
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x56EB0347), fn_80147B18, fn_80147D5C, 5);
+        MenuKeyListAdd(list, 0xBAAC3221);
+        MenuKeyListAdd(list, 0x9268A6CD);
+        MenuPageAdd(&lbl_8046DBF8, list, -1);
+        y -= step;
+        if (BonusZoneOpen()) {
+            list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x6D0076BE), fn_80147B18, fn_80147D5C, 8);
+            MenuKeyListAdd(list, 0xBAAC3221);
+            MenuKeyListAdd(list, 0x9268A6CD);
+            MenuPageAdd(&lbl_8046DBF8, list, -1);
+            y -= step;
+        }
+    }
+    switch (lbl_804D2ED8) {
+    case 0:
+        break;
+    case 1:
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xECD30A11), fn_80147B18, fn_80147D5C, 9);
+        MenuKeyListAdd(list, 0xBAAC3221);
+        MenuKeyListAdd(list, 0x9268A6CD);
+        MenuPageAdd(&lbl_8046DBF8, list, -1);
+        y -= step;
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xBBD3C1F7), fn_80147B18, fn_80147D5C, 10);
+        MenuKeyListAdd(list, 0xBAAC3221);
+        MenuKeyListAdd(list, 0x9268A6CD);
+        MenuPageAdd(&lbl_8046DBF8, list, -1);
+        y -= step;
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x1017BD94), fn_80147B18, fn_80147D5C, 23);
+        MenuKeyListAdd(list, 0x04B90D83);
+        MenuKeyListAdd(list, 0x04B90D84);
+        MenuKeyListAdd(list, 0x04B90D85);
+        MenuKeyListAdd(list, 0x04B90D86);
+        MenuKeyListAdd(list, 0x04B90D87);
+        MenuKeyListAdd(list, 0x04B90D88);
+        MenuKeyListAdd(list, 0x04B90D89);
+        MenuKeyListAdd(list, 0x04B90D8A);
+        MenuPageAdd(&lbl_8046DBF8, list, -1);
+        y -= step;
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xE5D1E49C), fn_80147B18, fn_80147D5C, 12);
+        MenuKeyListAdd(list, 0xBAAC3221);
+        MenuKeyListAdd(list, 0x9268A6CD);
+        MenuPageAdd(&lbl_8046DBF8, list, -1);
+        break;
+    case 2:
+        break;
+    }
+
+    text = StrFindKey(0xCB4B2965, &length);
+    label = new MenuLabel(0, 40, 640, 58, 11, text, length);
+    label->flags &= ~1;
+    label->flags |= 2;
+    MenuPageAdd(&lbl_8046DBF8, label, -1);
+
+    MenuPageShow(&lbl_8046DBF8, 1);
+    MenuSetPanel(320, 240, 450, 260);
+}
 
 // TODO (not drafted yet, 0x244 bytes at 0x80147B18): level progress / game state routine
 
