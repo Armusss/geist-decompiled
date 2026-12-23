@@ -77,6 +77,12 @@ struct NavArriveMsg {
     int unkC;  // 0x0c not set here
 };
 
+// An integer box (route extents, actor collision box).
+struct RouteBounds {
+    int min[3]; // 0x00
+    int max[3]; // 0x0c
+};
+
 // Actor placement lives at 0x24; the navigation state sits in the tail of the actor record.
 struct Actor {
     u8 unk0[0x24];          // 0x00
@@ -88,13 +94,15 @@ struct Actor {
     ActorClass* cls;        // 0x68
     u8 unk6c[0x84 - 0x6c];  // 0x6c
     Vec3 worldPos;          // 0x84
-    u8 unk90[0xb0 - 0x90];  // 0x90
-    int unkB0;              // 0xb0 negative height (at least 10 is used by fn_800C2E90)
-    u8 unkb4[0xc4 - 0xb4];  // 0xb4
+    u8 unk90[0xa8 - 0x90];  // 0x90
+    RouteBounds box;        // 0xa8 collision box, relative to pos
+    u8 unkc0[4];            // 0xc0
     ActorDef* def;          // 0xc4
     u8 unkc8[0x138 - 0xc8]; // 0xc8
     float unk138;           // 0x138 added to the replan timer every update
-    u8 unk13c[0x270 - 0x13c]; // 0x13c
+    u8 unk13c[0x240 - 0x13c]; // 0x13c
+    Vec3 velocity;          // 0x240 units per second
+    u8 unk24c[0x270 - 0x24c]; // 0x24c
     u8 flags[0x50];         // 0x270 condition bits
     int navMode;            // 0x2c0 (0 = route table, 1 = graph)
     int navCurRoute;        // 0x2c4
@@ -153,11 +161,6 @@ struct RouteLink {
     int edge;  // 0x0c
 };
 
-struct RouteBounds {
-    int min[3]; // 0x00
-    int max[3]; // 0x0c
-};
-
 struct RouteTri {
     int v[3]; // 0x00 indices into RouteInfo::verts
     int unkC; // 0x0c
@@ -198,6 +201,11 @@ struct RouteTable {
 extern "C" void* memset(void* dst, int val, u32 n);
 extern "C" void FileFlushBuffer(void* dst, int size); // byte-swaps a block of words
 extern "C" void fn_8009F76C(Mtx34* m);
+void ActorGetMatrix(Mtx34* m, Actor* actor);
+int ConditionUpdateBit(void* cond, int bit, int set);
+int HasCondition(void* cond, int bit);
+extern "C" int fn_8001F45C(Actor* actor, RouteBounds* box, Actor* self, u32 mask, int a, int b);
+extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
 void ActorFn8002378C(Actor* actor, int id, int placement, int msgFn, int boundsMin, int boundsMax, int flags);
 
 extern NavTuning lbl_8039B728; // nav tuning block, also read by u_800B1834 as a u32 table // 0x8039B728
@@ -460,7 +468,7 @@ extern "C" int fn_800BAF78(Vec3* out, int route, int leg, int index) {
 
 // NavLinkSteer: turn a movement along a route edge: the move is replaced by one along the edge, as long as the move
 // times the cosine between them (at least a quarter).
-extern "C" int fn_800BAFF8(Actor* actor, Vec3* dir, int leg, int edge, Vec3* out) {
+extern "C" int fn_800BAFF8(Actor* actor, Vec3* dir, int leg, int edge, Vec3* out, float t, float left) {
     RouteInfo* route = gRouteList[actor->navCurRoute];
     Vec3* v0 = &route->verts[route->legs[leg].verts[edge]];
     Vec3* v1 = &route->verts[route->legs[leg].verts[(edge + 1) % route->legs[leg].count]];
@@ -1649,9 +1657,8 @@ void NavNop() {
 }
 
 // TODO (not drafted yet, 0x188 bytes at 0x800BB218): sweep a segment against the route geometry
-extern "C" void fn_800BB218();
-// TODO (not drafted yet, 0x5F8 bytes at 0x800C4A30): nav helper
-extern "C" void fn_800C4A30();
+extern "C" int fn_800BB218(Actor* actor, int route, Vec3* from, Vec3* to, Actor* self, float* t, int* leg, int* edge,
+                           float radius);
 
 // NavReplan: search a route for the actor with a caller-supplied goal test and build its waypoint list.
 extern "C" void fn_800BDA0C(void* owner, int (*test)(int, int, void*), void* arg) {
@@ -2742,13 +2749,13 @@ extern "C" void fn_800C2E90(RouteInfo* route, int leg, int edge, int dir, Actor*
         out->x = v0->x;
         out->y = v0->y;
         out->z = v0->z;
-        out->z = v0->z - NavSmaller(actor->unkB0, -10);
+        out->z = v0->z - NavSmaller(actor->box.min[2], -10);
     } else {
         fn_800E1098(&d, &d, 1.5f * NavLarger(actor->unk59c, actor->radius));
         out->x = v1->x;
         out->y = v1->y;
         out->z = v1->z;
-        out->z = v1->z - NavSmaller(actor->unkB0, -10);
+        out->z = v1->z - NavSmaller(actor->box.min[2], -10);
     }
     p = &route->legs[leg].normals[edge];
     n.x = p->x;
@@ -3144,4 +3151,124 @@ extern "C" void fn_800C411C(int kind, u8* data, int size) {
         GraphAddLink(gNavGraphB, lbl_804D4850[i].route, lbl_804D4850[i].unk4, (int)&lbl_804D4850[i]);
     }
     lbl_804D4860 = 0;
+}
+
+static inline void NavPlaceActor(Actor* actor, const Vec3* at) {
+    actor->worldPos.x = at->x;
+    actor->worldPos.y = at->y;
+    actor->worldPos.z = at->z;
+    actor->pos.x = (int)actor->worldPos.x;
+    actor->pos.y = (int)actor->worldPos.y;
+    actor->pos.z = (int)actor->worldPos.z;
+}
+
+// NavMoveActor: move the actor by its velocity, sliding along the edge of its route that is in the way. Returns 0 when
+// the box is blocked at the new position, 0.5 when only the slid position was blocked, 1 otherwise.
+extern "C" float fn_800C4A30(Actor* actor) {
+    Mtx34 m;
+    RouteBounds box;
+    Vec3 from;
+    Vec3 to;
+    Vec3 result;
+    Vec3 hit;
+    Vec3 move;
+    float t;
+    int leg;
+    int edge;
+    float t2;
+    int leg2;
+    int edge2;
+    float dt;
+
+    ActorGetMatrix(&m, actor);
+    dt = actor->unk138 / 1000.0f;
+    move.x = actor->velocity.x * dt;
+    move.y = actor->velocity.y * dt;
+    move.z = actor->velocity.z * dt;
+    from.x = actor->worldPos.x;
+    from.y = actor->worldPos.y;
+    from.z = actor->worldPos.z;
+    to.x = from.x + move.x;
+    to.y = from.y + move.y;
+    to.z = from.z + move.z;
+    hit.x = from.x;
+    hit.y = from.y;
+    hit.z = from.z;
+    hit.x = to.x;
+    hit.y = to.y;
+    hit.z = to.z;
+    result.x = to.x;
+    result.y = to.y;
+    result.z = to.z;
+    ConditionUpdateBit(actor->flags, 7, 0);
+    if (fn_800BB218(actor, actor->navCurRoute, &from, &hit, actor, &t, &leg, &edge, actor->radius)) {
+        ConditionUpdateBit(actor->flags, 7, 1);
+        fn_800BAFF8(actor, &move, leg, edge, &hit, t, fn_800E1020(&move) * (1.0f - t));
+        move.x *= t;
+        move.y *= t;
+        move.z *= t;
+        from.x += move.x;
+        from.y += move.y;
+        from.z += move.z;
+        to.x = from.x;
+        to.y = from.y;
+        to.z = from.z;
+        if (fn_800BB218(actor, actor->navCurRoute, &from, &hit, actor, &t2, &leg2, &edge2, actor->radius)) {
+            if (leg != leg2 || (leg == leg2 && edge != edge2)) {
+                result.x = from.x;
+                result.y = from.y;
+                result.z = from.z;
+            } else {
+                result.x = hit.x;
+                result.y = hit.y;
+                result.z = hit.z;
+            }
+        } else {
+            result.x = hit.x;
+            result.y = hit.y;
+            result.z = hit.z;
+        }
+    }
+    // The collision check below is written out twice: retail tests its condition directly, so it was not an inline
+    // function returning the result.
+    {
+        Mtx34 boxMtx;
+        Vec3 d;
+        box = actor->box;
+        box.min[2] += 100;
+        ActorGetMatrix(&boxMtx, actor);
+        d.x = to.x - (float)actor->pos.x;
+        d.y = to.y - (float)actor->pos.y;
+        d.z = to.z - (float)actor->pos.z;
+        fn_800A0030(&d, &boxMtx, &d);
+        box.max[0] += (int)d.x;
+        box.max[1] += (int)d.y;
+        box.max[2] += (int)d.z;
+        if (!HasCondition(actor->flags, 1) && fn_8001F45C(actor, &box, actor, 0x40000000, 0, 0)) {
+            return 0.0f;
+        }
+    }
+    NavPlaceActor(actor, &to);
+    float dx = fabsf(to.x - result.x);
+    float dy = fabsf(to.y - result.y);
+    float dz = fabsf(to.z - result.z);
+    if ((dx > 1.1920929e-7f) + (dy > 1.1920929e-7f) + (dz > 1.1920929e-7f) != 0) {
+        Mtx34 boxMtx;
+        Vec3 d;
+        box = actor->box;
+        box.min[2] += 100;
+        ActorGetMatrix(&boxMtx, actor);
+        d.x = result.x - (float)actor->pos.x;
+        d.y = result.y - (float)actor->pos.y;
+        d.z = result.z - (float)actor->pos.z;
+        fn_800A0030(&d, &boxMtx, &d);
+        box.max[0] += (int)d.x;
+        box.max[1] += (int)d.y;
+        box.max[2] += (int)d.z;
+        if (!HasCondition(actor->flags, 1) && fn_8001F45C(actor, &box, actor, 0x40000000, 0, 0)) {
+            return 0.5f;
+        }
+    }
+    NavPlaceActor(actor, &result);
+    return 1.0f;
 }
