@@ -3550,6 +3550,15 @@ extern "C" int fn_8005A7A4(PlayerItemArgs* args)
 }
 
 // Arguments of a meter refill step.
+// 0x8005AAF8: id of the player's host (-1 if the player is not inside one)
+extern "C" u32 fn_8005AAF8(Actor* a)
+{
+    if (a != 0 && PlayerInHostInline(a) && a->mUnk2740 == 0) {
+        return a->mHost->mId;
+    }
+    return 0xFFFFFFFF;
+}
+
 struct PlayerRefillArgs {
     Actor* mPlayer;   // 0x00
     float mRate;      // 0x04 fraction of the full meter
@@ -3582,15 +3591,6 @@ extern "C" int fn_8005AB58(PlayerRefillArgs* args)
         *value = max;
     }
     return 1;
-}
-
-// 0x8005AAF8: id of the player's host (-1 if the player is not inside one)
-extern "C" u32 fn_8005AAF8(Actor* a)
-{
-    if (a != 0 && PlayerInHostInline(a) && a->mUnk2740 == 0) {
-        return a->mHost->mId;
-    }
-    return 0xFFFFFFFF;
 }
 
 extern int lbl_804D270C;
@@ -4649,73 +4649,6 @@ extern "C" int fn_80063DA0(PlayerUseArgs* args, PlayerUseArgs* out)
     return 1;
 }
 
-// One level of detail of a sound or effect object.
-struct LodEntry {
-    int mId;        // 0x00
-    float mRange;   // 0x04
-    int mUnk08;     // 0x08
-};
-
-// The object that picks a level of detail by the camera's distance.
-struct LodObject {
-    u8 mUnk00[0x24];
-    IVec3 mPos;         // 0x24
-    u8 mUnk30[0x4C - 0x30];
-    u32 mFlags;         // 0x4C
-    u8 mUnk50[0x58 - 0x50];
-    int mModel;         // 0x58
-    u8 mUnk5C[0x6C - 0x5C];
-    LodEntry* mLevels;  // 0x6C
-};
-
-void fn_800390D8(int model, int id);
-int* LevelSlotCurrent();
-extern float lbl_804D2704;
-extern float lbl_804D2708;
-
-// 0x80064608: selects the model's level of detail (`level` when positive, else by distance to the camera)
-extern "C" void fn_80064608(LodObject* obj, int level)
-{
-    if (level > 0) {
-        fn_800390D8(obj->mModel, obj->mLevels[level].mId);
-        return;
-    }
-    int lod;
-    if ((obj->mFlags & 1) && obj->mLevels[0].mId != -1) {
-        if (obj->mModel >= 0) {
-            fn_800390D8(obj->mModel, obj->mLevels[0].mId);
-            return;
-        }
-    } else {
-        PlaceF* cam = (PlaceF*)fn_800C6448();
-        IVec3 at;
-        at.x = cam->pos.x;
-        at.y = cam->pos.y;
-        at.z = cam->pos.z;
-        float dx = at.x - obj->mPos.x;
-        float dy = at.y - obj->mPos.y;
-        float dz = at.z - obj->mPos.z;
-        float dist = dx * dx + dy * dy + dz * dz;
-        for (lod = 10; lod >= 4; lod--) {
-            int slot = *LevelSlotCurrent();
-            float range = obj->mLevels[lod].mRange;
-            if (slot == 2) {
-                range *= lbl_804D2704;
-            } else if (slot > 2) {
-                range *= lbl_804D2708;
-            }
-            if (dist >= range * range) {
-                break;
-            }
-        }
-    }
-    fn_800390D8(obj->mModel, obj->mLevels[lod].mId);
-}
-
-
-
-
-
 // Message 0x411 with only the joint filled in.
 struct PlayerAttachMsg {
     int mUnk00;  // 0x00
@@ -4852,6 +4785,69 @@ extern "C" void fn_800644B4(Actor* p, int which, int model, int alt)
             fn_8003A1F0(model, bone, ModelAnimate(p->mModel58, 0, 0));
         }
     }
+}
+
+// One level of detail of a sound or effect object.
+struct LodEntry {
+    int mId;        // 0x00
+    float mRange;   // 0x04
+    int mUnk08;     // 0x08
+};
+
+// The object that picks a level of detail by the camera's distance.
+struct LodObject {
+    u8 mUnk00[0x24];
+    IVec3 mPos;         // 0x24
+    u8 mUnk30[0x4C - 0x30];
+    u32 mFlags;         // 0x4C
+    u8 mUnk50[0x58 - 0x50];
+    int mModel;         // 0x58
+    u8 mUnk5C[0x6C - 0x5C];
+    LodEntry* mLevels;  // 0x6C
+};
+
+void fn_800390D8(int model, int id);
+int* LevelSlotCurrent();
+extern float lbl_804D2704;
+extern float lbl_804D2708;
+
+// 0x80064608: selects the model's level of detail (`level` when positive, else by distance to the camera)
+extern "C" void fn_80064608(LodObject* obj, int level)
+{
+    if (level > 0) {
+        fn_800390D8(obj->mModel, obj->mLevels[level].mId);
+        return;
+    }
+    int lod;
+    if ((obj->mFlags & 1) && obj->mLevels[0].mId != -1) {
+        if (obj->mModel >= 0) {
+            fn_800390D8(obj->mModel, obj->mLevels[0].mId);
+            return;
+        }
+    } else {
+        PlaceF* cam = (PlaceF*)fn_800C6448();
+        IVec3 at;
+        at.x = cam->pos.x;
+        at.y = cam->pos.y;
+        at.z = cam->pos.z;
+        float dx = at.x - obj->mPos.x;
+        float dy = at.y - obj->mPos.y;
+        float dz = at.z - obj->mPos.z;
+        float dist = dx * dx + dy * dy + dz * dz;
+        for (lod = 10; lod >= 4; lod--) {
+            int slot = *LevelSlotCurrent();
+            float range = obj->mLevels[lod].mRange;
+            if (slot == 2) {
+                range *= lbl_804D2704;
+            } else if (slot > 2) {
+                range *= lbl_804D2708;
+            }
+            if (dist >= range * range) {
+                break;
+            }
+        }
+    }
+    fn_800390D8(obj->mModel, obj->mLevels[lod].mId);
 }
 
 // 0x80064EC4
