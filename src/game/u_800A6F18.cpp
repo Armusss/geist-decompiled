@@ -2261,6 +2261,7 @@ extern "C" int fn_800ADEA4(Actor* owner, int* data) {
 
     if (owner->info != 0) {
         short ids[11];
+        short* id = ids;
         int count = 0;
         int i;
 
@@ -2269,7 +2270,8 @@ extern "C" int fn_800ADEA4(Actor* owner, int* data) {
                 int model = ((OwnerInfo*)owner->info)->parts[i].model;
 
                 if (model >= 0) {
-                    ids[count++] = model;
+                    *id++ = model;
+                    count++;
                 }
             }
         }
@@ -3319,7 +3321,7 @@ extern "C" int fn_800B0190(OwnerQuery* q) {
         return 1;
     }
     case 0x9B94D332:
-        ConditionUpdateBit(actor->conditions, 0x1e, !q->result);
+        ConditionUpdateBit(actor->conditions, 0x1e, q->result == 0 ? 1 : 0);
         return 1;
     case 0x5768FC7D:
         ConditionUpdateBit(actor->conditions, 0x1f, q->result);
@@ -3331,7 +3333,7 @@ extern "C" int fn_800B0190(OwnerQuery* q) {
         ConditionUpdateBit(actor->conditions, 0x21, q->result);
         return 1;
     case 0xCA4F2282:
-        ConditionUpdateBit(actor->conditions, 0x22, !q->result);
+        ConditionUpdateBit(actor->conditions, 0x22, q->result == 0 ? 1 : 0);
         return 1;
     case 0x6E01EDEE:
         ConditionSetBit(actor->conditions, 0x21, q->result);
@@ -3349,16 +3351,16 @@ extern "C" int fn_800B0190(OwnerQuery* q) {
         ConditionUpdateBit(actor->conditions, 0x18, q->result);
         return 1;
     case 0x08783452:
-        ConditionUpdateBit(actor->conditions, 0x23, !q->result);
+        ConditionUpdateBit(actor->conditions, 0x23, q->result == 0 ? 1 : 0);
         return 1;
     case 0x77EE7124:
-        ConditionSetBit(actor->conditions, 0x44, !q->result);
+        ConditionSetBit(actor->conditions, 0x44, q->result == 0 ? 1 : 0);
         return 1;
     case 0x34AF08DF:
-        ConditionUpdateBit(actor->conditions, 0x27, !q->result);
+        ConditionUpdateBit(actor->conditions, 0x27, q->result == 0 ? 1 : 0);
         return 1;
     case 0xCB3587B5:
-        ConditionUpdateBit(actor->conditions, 0x28, !q->result);
+        ConditionUpdateBit(actor->conditions, 0x28, q->result == 0 ? 1 : 0);
         return 1;
     case 0xC5EA33FB:
         ((OwnerInfo*)actor->info)->unkE8 = q->result;
