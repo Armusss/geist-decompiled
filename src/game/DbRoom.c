@@ -126,7 +126,7 @@ extern Volume* lbl_804D41DC;   // volume table
 extern ObjNode* lbl_804D41EC;   // node array
 extern s32 lbl_804D41E8;        // free node head
 extern unsigned char __upper_map[256];
-extern IVec3 lbl_80341F8C;     // margin added around each room box when testing a point
+extern const IVec3 lbl_80341F8C;     // margin added around each room box when testing a point
 
 extern "C" {
 Mtx34* fn_800C64AC(void);                           // camera matrix
@@ -427,7 +427,7 @@ extern "C" Room* fn_8001A194(int i) {
     return &lbl_804D41D4[i];
 }
 
-static inline void IBoxGrow(IBox* b, IVec3* m) {
+static inline void IBoxGrow(IBox* b, const IVec3* m) {
     b->min.x -= m->x;
     b->min.y -= m->y;
     b->min.z -= m->z;
@@ -437,10 +437,26 @@ static inline void IBoxGrow(IBox* b, IVec3* m) {
 }
 
 static inline int IBoxHasXYZ(IBox* b, int x, int y, int z) {
-    return ((x - b->min.x | y - b->min.y | z - b->min.z | b->max.x - x | b->max.y - y | b->max.z - z) >> 31) == 0;
+    int out = x - b->min.x;
+
+    out |= y - b->min.y;
+    out |= z - b->min.z;
+    out |= b->max.x - x;
+    out |= b->max.y - y;
+    out |= b->max.z - z;
+    return (out >> 31) == 0;
 }
 
-static inline int IBoxHas(IBox* b, IVec3* p) { return IBoxHasXYZ(b, p->x, p->y, p->z); }
+static inline int IBoxHas(const IBox* b, const IVec3* p) {
+    int out = p->x - b->min.x;
+
+    out |= p->y - b->min.y;
+    out |= p->z - b->min.z;
+    out |= b->max.x - p->x;
+    out |= b->max.y - p->y;
+    out |= b->max.z - p->z;
+    return (out >> 31) == 0;
+}
 
 // RoomFindAt: index of the first room (from 1) whose box, grown by a margin, contains the point (0 if none).
 extern "C" int fn_8001A1B4(Vec3* pos) {
@@ -687,18 +703,17 @@ void TextureFlushReleases(void);
 
 // RoomsFindAtInt: indices of the rooms (from 1) whose grown box contains an integer point, at most max.
 int RoomsFindAtInt(IVec3* p, int* out, int max) {
-    int count = 0;
     int i;
     int* wp = out;
-    IVec3 m = lbl_80341F8C;
+    int count = 0;
 
     for (i = 1; i < lbl_804D41D0; i++) {
         IBox b = lbl_804D41D4[i].box;
-        IBoxGrow(&b, &m);
+        IBoxGrow(&b, &lbl_80341F8C);
         if (IBoxHas(&b, p)) {
             count++;
             *wp++ = i;
-            if (max <= count) {
+            if (count >= max) {
                 break;
             }
         }
@@ -766,8 +781,7 @@ extern "C" void fn_8001C23C(u32* bits, int n, Vec3* pos) {
     for (r = 1; r < lbl_804D41D0; r++) {
         Room* room = &lbl_804D41D4[r];
         for (j = 0; j < room->portalCount; j++) {
-            IBox* b = &room->portals[j].box;
-            if (IBoxHasXYZ(b, px, py, pz)) {
+            if (IBoxHasXYZ(&room->portals[j].box, px, py, pz)) {
                 found = 1;
                 BitSetAt(bits, r);
                 break;
