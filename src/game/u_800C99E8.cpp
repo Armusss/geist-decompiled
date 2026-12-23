@@ -130,7 +130,11 @@ struct Mtx34;
 u8* ModelAnimate(int model, char* name, int frame);
 extern "C" int fn_800390D8(int handle, int index);
 extern "C" Mtx34* fn_8003A1F0(int model, Bone* pose, u8* map);
-void fn_8003F15C(int handle, Mtx34* mtx, int count, int arg, int* desc, float alpha);
+extern "C" void fn_8003F15C(int handle, Mtx34* mtx, int count, int arg, int* desc, float alpha);
+int VarFindInt(u32 group, u32 obj, u32 name);
+extern "C" int fn_80049940();
+extern "C" int fn_800B4C50(float value, float radius, float* pos, int actor, int priority, u32 flags);
+extern "C" int fn_8016F120(int sound, int* pos);
 
 //@@800C99E8
 // Keeps up to three saved poses: the wanted count follows the frame time scaled into [lo, hi]; the oldest
@@ -321,8 +325,72 @@ extern "C" void fn_800CAD0C(MoveOwner* o, u8 stop) {
 }
 // TODO (not drafted yet, 0xADC bytes at 0x800CADE0)
 // fn_800CADE0
-// TODO (not drafted yet, 0x1E4 bytes at 0x800CB8BC)
-// fn_800CB8BC
+// Ambient sound of a move kind: the message id of the kind, its variable and the radius it is heard in.
+struct MoveSoundDef {
+    int kind;      // 0x00
+    u32 name;      // 0x04
+    float radius;  // 0x08
+};
+
+static MoveSoundDef sMoveSounds[11] = {
+    {0x81, 0x760F24CB, 1000.0f}, {0x82, 0x00200587, 2000.0f}, {0x83, 0x7DCA7307, 3000.0f},
+    {0x84, 0x00267765, 3000.0f}, {0x85, 0x871F673D, 3000.0f}, {0x86, 0x00014479, 5000.0f},
+    {0x87, 0x6CDB0AA0, 5000.0f}, {0x88, 0xA97D71EE, 5000.0f}, {0x89, 0x0028BEAD, 4000.0f},
+    {0x8A, 0x04E8CCF7, 5000.0f}, {0x8B, 0x040C0F5C, 4000.0f},
+};
+
+// The variables of an owner's sounds.
+struct MoveSoundVars {
+    u8 pad000[0x10C];
+    u32 var[0x20];  // 0x10C
+};
+
+// Plays the sound of a move at the owner's position (mode 1-3 picks the variable set) and, for class 2 owners,
+// reports it as a sound target.
+extern "C" int fn_800CB8BC(MoveOwner* o, MoveSoundVars* vars, u8 kind, int mode) {
+    int sound;
+    int slot;
+
+    switch (mode) {
+    case 1:
+        slot = 0x12;
+        break;
+    case 2:
+        slot = 0x13;
+        break;
+    case 3:
+        slot = 0x14;
+        break;
+    default:
+        return -1;
+    }
+
+    float radius = 0.0f;
+    sound = -1;
+    if (fn_80049940() == 0) {
+        int i;
+        for (i = 0; i < 11; i++) {
+            if (kind == sMoveSounds[i].kind) {
+                sound = VarFindInt(0x7982059C, vars->var[slot], sMoveSounds[i].name);
+                radius = sMoveSounds[i].radius;
+                break;
+            }
+        }
+    }
+    if (sound == -1) {
+        sound = VarFindInt(0x7982059C, vars->var[slot], sMoveSounds[3].name);
+        radius = sMoveSounds[0].radius;
+    }
+    if (fn_80049940() != 0 && (int)((u32)o->id >> 24) == 2) {
+        float pos[3];
+
+        pos[0] = o->pos[0];
+        pos[1] = o->pos[1];
+        pos[2] = o->pos[2];
+        fn_800B4C50(101.0f, radius, pos, o->id, 3, 0);
+    }
+    return fn_8016F120(sound, o->pos);
+}
 // TODO (not drafted yet, 0x650 bytes at 0x800CBAA0)
 // fn_800CBAA0
 // TODO (not drafted yet, 0x12C bytes at 0x800CC0F0)
