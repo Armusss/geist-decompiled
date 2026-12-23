@@ -1,7 +1,11 @@
-// u_80142E88.cpp: level progress bookkeeping: zone and unlock tables (the "Z_BASE",
-// "Z_Office" ... names), the host unlock count, and a few state accessors.
+// u_80142E88.cpp: the main menu behaviour ("Mainmenu Bot"): its screens (player join panels, level pickers, match
+// rules, options, save slots, bot roster), and the level progress bookkeeping (zone and unlock tables, the "Z_BASE",
+// "Z_Office" ... names, the host unlock count).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include "game/msg.h"
+
+typedef unsigned char u8;
 typedef unsigned long u32;
 typedef signed long s32;
 
@@ -9,7 +13,31 @@ extern "C" {
 int stricmp(const char* a, const char* b);
 int strcmp(const char* a, const char* b);
 char* strupr(char* s);
+char* strcpy(char* dst, const char* src);
+char* strcat(char* dst, const char* src);
 }
+
+// A ghost or host action: name, hold time and distances (the table itself is not used here).
+struct ActionDef {
+    const char* name;  // 0x00
+    int unk04;         // 0x04
+    int unk08;         // 0x08
+    float unk0C;       // 0x0c
+    float unk10;       // 0x10
+    int unk14;         // 0x14
+};
+
+// A behaviour table entry: name and callbacks.
+struct BotDef {
+    const char* name;  // 0x00
+    void* create;      // 0x04
+    void* load;        // 0x08
+    void* unload;      // 0x0c
+    void* update;      // 0x10
+    void* draw;        // 0x14
+    void* unk18;       // 0x18
+    void* unk1C;       // 0x1c
+};
 
 // A zone name and the progress flags set for it (lbl_803A5008, 22 entries).
 struct ZoneFlag {
@@ -26,34 +54,236 @@ struct UnlockEntry {
     int unk10;         // 0x10
 };
 
-// A level name entry (lbl_803A466C, 14 entries).
+// A level of one of the level pickers.
 struct LevelName {
     const char* name;  // 0x00
-    int unk04[4];      // 0x04
+    int kind;          // 0x04
+    u32 pictureKey;    // 0x08
+    int picture;       // 0x0c  texture found for pictureKey
+    int unk10;         // 0x10
 };
 
-enum { ZONE_FLAG_COUNT = 22, UNLOCK_COUNT = 17, LEVEL_NAME_COUNT = 14 };
+// A text looked up by key (StrResolveRef fills text and length in).
+struct StrRef {
+    const char* name;  // 0x00
+    const char* text;  // 0x04
+    u32 key;           // 0x08
+    u32 length;        // 0x0c
+};
 
-extern ZoneFlag lbl_803A5008[ZONE_FLAG_COUNT];
-extern UnlockEntry lbl_803A50B8[UNLOCK_COUNT];
-extern LevelName lbl_803A466C[LEVEL_NAME_COUNT];
-extern u32 lbl_804D4DDC;  // host unlock progress count
-extern int lbl_804D4DA4;  // when set every zone counts as unlocked
-extern int lbl_804D2ED8;
-extern int lbl_804D2EBC;
-// Slot value banks (0x8046DAFC, 0xEC bytes; retail reads +0x44 from the same base).
+// A setting with a list of choices.
+struct SettingList {
+    StrRef title;      // 0x00
+    StrRef* items;     // 0x10
+    int count;         // 0x14
+    int selected;      // 0x18
+};
+
+// A texture looked up by key.
+struct MenuTexture {
+    u32 key;           // 0x00
+    int texture;       // 0x04
+};
+
+struct MenuColor {
+    u8 r, g, b, a;
+};
+
+// A save slot's panel on the save screen.
+struct SaveSlotPanel {
+    int x;             // 0x00
+    int y;             // 0x04
+    int unk08;         // 0x08  neighbour panels
+    int unk0C;         // 0x0c
+    float scale;       // 0x10
+    int used;          // 0x14  answer of save command 9 for the slot
+};
+
+enum { ZONE_FLAG_COUNT = 22, UNLOCK_COUNT = 17, LEVEL_NAME_COUNT = 14, PLAYER_COUNT = 4, ROSTER_COUNT = 8,
+       SAVE_SLOT_COUNT = 3 };
+
+// The first zone after the ones named after places ("RaimiAndRabbit" and on).
+enum { ZONE_FLAG_PAIRS = 17 };
+
+// Match rules (MinigameSaveRules / MinigameLoadRules: 4 words).
+struct MatchRules {
+    int words[4];      // 0x00
+};
+
+// What the menu keeps while a match runs (0x8046DAFC, 0xEC bytes).
 struct SlotBanks {
-    u32 mask;               // 0x00: mask of valid slots
-    int banks[4][4];        // 0x04: four value banks
-    int unk44;                                 // 0x44: fn_8014CEDC
-    unsigned char pad48[0xA4];
+    u32 mask;                    // 0x00: mask of valid slots
+    int banks[4][PLAYER_COUNT];  // 0x04: the four settings of each player
+    int unk44;                   // 0x44: menu mode (lbl_804D2ED8)
+    int level[3];                // 0x48: selected level of mode 0, 1 and 2
+    int botCount;                // 0x54
+    int playerCount;             // 0x58
+    int character[ROSTER_COUNT]; // 0x5c
+    int skill[ROSTER_COUNT];     // 0x7c
+    int column[ROSTER_COUNT];    // 0x9c
+    int kind[ROSTER_COUNT];      // 0xbc
+    int rules[4];                // 0xdc
 };
-extern SlotBanks lbl_8046DAFC;
 
-u32 StrFindKey(u32 key, u32* out);
+// The options being edited, as they were when the options screen opened.
+struct OptionValues {
+    int wideScreen;    // 0x00
+    int hints;         // 0x04
+    int volumeB;       // 0x08
+    int volumeA;       // 0x0c
+    float brightness;  // 0x10
+    int option3;       // 0x14
+    int toggle;        // 0x18
+};
+
+struct MenuItem;
+struct MenuLabel;
+struct MenuPage;
+struct MenuKeyList;
+
+void MenuLabelInit(MenuLabel* label, u8 kind, const char* text, int a, int b, int c);
+void MenuKeyListAdd(MenuKeyList* list, u32 key);
+void MenuPageAdd(MenuPage* page, void* item, int id);
+void MenuPageClear(MenuPage* page);
+void MenuPageShow(MenuPage* page, int setup);
+int MenuPageInput(MenuPage* page);
+void MenuCursorNext(MenuPage* page);
+void MenuCursorPrev(MenuPage* page);
+
+// Menu items (same classes as u_802154B0.cpp; their virtual functions and tables live elsewhere).
+struct MenuItem {
+    u32 flags;          // 0x00 (bit 0 enabled)
+    int rect[4];        // 0x04
+    float hold0;        // 0x14
+    float hold;         // 0x18
+    virtual void v0();  // table pointer at 0x1c
+    MenuItem(int x0, int y0, int x1, int y1);
+    static void* operator new(unsigned long size) { return VAlloc(size); }
+};
+
+// A text line.
+struct MenuLabel : MenuItem {
+    const char* text;   // 0x20
+    u8 kind;            // 0x24
+    u8 style;           // 0x25
+    float scale;        // 0x28
+    int arg0;           // 0x2c
+    int arg1;           // 0x30
+    int arg2;           // 0x34  text length
+    virtual void v0();
+    MenuLabel(int x0, int y0, int x1, int y1, u8 k, const char* t, int a, int b, int c) : MenuItem(x0, y0, x1, y1) {
+        MenuLabelInit(this, k, t, a, b, c);
+    }
+    // A text with button pictures in it (StrFindKey gives its length).
+    MenuLabel(int x0, int y0, int x1, int y1, u8 k, const char* t, u32 length) : MenuItem(x0, y0, x1, y1) {
+        MenuLabelInit(this, k, t, 0, 0, length);
+        flags |= 0x8000;
+    }
+};
+
+// A line with a value picked from a list of texts.
+struct MenuKeyList : MenuLabel {
+    const char* caption;    // 0x38
+    const char* keys[12];   // 0x3c
+    int keyCount;           // 0x6c
+    void (*step)(int);      // 0x70
+    int (*get)(int);        // 0x74
+    virtual void v0();
+    MenuKeyList(int x0, int y0, int x1, int y1, u8 k, const char* t, void (*stepFn)(int), int (*getFn)(int), int id)
+        : MenuLabel(x0, y0, x1, y1, k, 0, 0, 0, 0) {
+        caption = t;
+        step = stepFn;
+        get = getFn;
+        arg1 = id;
+        keyCount = 0;
+    }
+};
+
+// A line with a value shown as a number.
+struct MenuSlider : MenuItem {
+    float scale;            // 0x20
+    u8 kind;                // 0x24
+    u8 style;               // 0x25
+    char caption[30];       // 0x26
+    void (*step)(int);      // 0x44
+    int (*get)(int);        // 0x48
+    int arg;                // 0x4c
+    virtual void v0();
+    MenuSlider(int x0, int y0, int x1, int y1, u8 k, const char* t, void (*stepFn)(int), int (*getFn)(int), int a)
+        : MenuItem(x0, y0, x1, y1) {
+        scale = 1.0f;
+        step = stepFn;
+        get = getFn;
+        arg = a;
+        kind = k;
+        strcpy(caption, t);
+        strcat(caption, "          ");
+        style = 2;
+    }
+};
+
+// A menu page (see u_802154B0.cpp).
+struct MenuPage {
+    MenuItem* items[20];  // 0x00
+    int itemCount;        // 0x50
+    int cursor;           // 0x54
+    int pairs[10];        // 0x58
+    int pairCount;        // 0x80
+    int minFree;          // 0x84
+    int unk88[10];        // 0x88
+    int unkb0;            // 0xb0
+    int unkb4;            // 0xb4
+    int unkb8[4];         // 0xb8
+    MenuPage() {
+        minFree = 0;
+        itemCount = 0;
+        unkb4 = 0;
+        MenuPageClear(this);
+        unkb0 = 0;
+    }
+};
+
+const char* StrFindKey(u32 key, u32* length);
+const char* StrFindKeySkip(u32 key);
+void StrResolveRef(StrRef* ref);
+int AssetFind(u32 table, u32 key);
+int PadPressed(int pad, int a, int button);
+int PadFindPressedPlayer(int a, int button);
+int PadFirstPressedChannel();
+u32 PlayerStateValue(int player, int state);
+void TextBegin();
+void TextSetMode(int mode);
+void TextSetAlign(int align);
+void TextSetColor(int r, int g, int b, int a);
+void TextSetSize(int size);
+void TextSetBox(int left, int right, int bottom, int top);
+void TextSetFlags(int a, int b);
+void TextDraw(const char* text, u32 length);
+void DebugText(const char* format, ...);
+void ScreenPrintf(const char* format, ...);
+void GhostShotDrawSprite(int texture, int x, int y, int w, int h, u8 r, u8 g, u8 b, u8 a, float u0, float v0,
+                         float u1, float v1);
+void Draw2DBegin();
+void Draw2DEnd();
+void DrawSetTexture(int texture);
+void DrawVertex(u8 r, u8 g, u8 b, u8 a, float x, float y, float u, float v);
+void DrawFlush();
+int SaveCommand(int command, int arg);
+int SaveGetBestLevel(int slot);
+int SaveResetOptions();
+int StoreCardDone();
+int Fn800816B0();
+int ActorPlayAnim(int id, u32 hash, int from);
+int SltRelease(int handle);
+void EmitterSetChannelWeight(int index, float value);
+void MinigameSaveRules(int* rules);
+void MinigameLoadRules(int* rules);
+void MinigameSetScratch(int value);
 
 // Option getters and setters (neighbouring units).
 extern "C" {
+int SendMsg(int to, int msg, void* data);
+void FxStart(int handle, int a, int b);
 int fn_8016E758();
 void fn_8016E6D8(int value);
 int fn_80170C30();
@@ -62,9 +292,554 @@ int fn_80170CBC();
 void fn_80170D48(int value);
 float fn_800071A4();
 void fn_8000719C(float value);
+void fn_80053F94(int player, int on);
+void fn_80053FD4(int player, int value);
+void fn_80053FEC(int player, int value);
+void fn_80054094(int player, int value);
+void fn_80054104(int player, int value);
+void fn_801587B8(int mode);
+float fn_800A1394(float angle);  // sine
+float fn_800A1418(float angle);  // cosine
+float fn_802A1DA4();             // time
+int fn_8013ECD0(int get, QueryMsg* q);
+void fn_8021E9FC(MenuPage* page, int a, int alpha);
+void fn_8021E668(MenuPage* page, int step);
+void fn_8021F120(MenuPage* page, float dt);
 }
+
+// This file's functions that are used before their definition.
+extern "C" {
+void fn_80144634();
+void fn_80144A8C();
+void fn_80144D8C(float dt);
+void fn_80145378();
+void fn_80145C78(int step);
+int fn_80145D68(int id);
+void fn_80145F00(float dt);
+void fn_80146318(float dt);
+void fn_80146738(float dt);
+void fn_80146B50();
+void fn_80147B18(int step);
+int fn_80147D5C(int id);
+void fn_80147EE0();
+void fn_80148218(float dt);
+void fn_801484B4();
+void fn_80149010(float dt);
+void fn_80149AC0();
+void fn_8014A27C();
+void fn_8014A648(float dt);
+void fn_8014AA94();
+void fn_8014AE88(float dt);
+void fn_8014B46C(float dt);
+void fn_8014B824(float dt);
+void fn_8014BB20(float dt);
+void fn_8014BD5C();
+void fn_8014C0C0(float dt);
+void fn_8014C4BC(SettingList* a, SettingList* b, SettingList* c);
+void fn_8014CC10();
+void fn_8014CF5C(void* self, int pass);
+void fn_8014DCCC(int x, int y, int w, int h, int r, int g, int b, int a);
+void fn_8014E46C();
+void fn_8014E6C8();
+void fn_8014E9DC(void* self, float dt);
+void fn_8014FA70(void* self);
+}
+
+ActionDef gActionDefs[9] = {  // 0x803A4338: ghost and host actions (not referenced by this file)
+    {"POSSESS", 0, 1000, 1600.0f, 3600.0f, 0},
+    {"GHOSTACTION", 0, 1000, 1600.0f, 3600.0f, 0},
+    {"SLIP", 0, 1000, 1600.0f, 3600.0f, 0},
+    {"HIJACK", 0, 1000, 1600.0f, 3600.0f, 0},
+    {"HOSTACTION", 0, 1000, 1600.0f, 4033.0f, 1},
+    {"EXCHANGE", 0, 1000, 1600.0f, 3600.0f, 1},
+    {"H_HIJACK", 0, 1000, 1600.0f, 3600.0f, 1},
+    {"TALK", 0, 1000, 1120.0f, 3600.0f, 1},
+    {"SCAN", 0, 1000, 1120.0f, 3600.0f, 1},
+};
+
+char gBuildTime[256] = "00:42:10";     // 0x803A4410: build time (not referenced by this file)
+
+char gBuildDate[256] = "Jul  6 2005";  // 0x803A4510: build date (not referenced by this file)
+
+int lbl_803A4610[4] = { 0, 0, 0, 0 };  // 0x803A4610: cursor on each player's join panel (0 or 1)
+
+int lbl_803A4620[4] = { 0, 0, 0, 0 };  // 0x803A4620: cursor on each player's settings panel (0-3)
+
+int lbl_803A4630[4] = { 0, 0, 0, 0 };  // 0x803A4630: panel state of each player (PanelState)
+
+float gChannelWeights[3] = { 0.5f, 1.5f, 2.5f };  // 0x803A4640: weights picked by the fifth setting
+
+BotDef lbl_803A464C = {  // 0x803A464C
+    "Mainmenu Bot", (void*)fn_8014FA70, (void*)fn_8014E46C, (void*)fn_8014E6C8,
+    (void*)fn_8014E9DC, (void*)fn_8014CF5C, (void*)fn_8014CC10, 0,
+};
+
+LevelName lbl_803A466C[14] = {  // 0x803A466C: story levels
+    {"01A_X", 3, 0xCBF4F50E, 0, 0},
+    {"01B_X", 3, 0xC03E662D, 0, 0},
+    {"02A_X", 3, 0x0E081256, 0, 0},
+    {"02B_X", 3, 0x552318EE, 0, 0},
+    {"03A_X", 3, 0xF5BE5A90, 0, 0},
+    {"MOTORCYCLE_TEST", 3, 0xFB766C61, 0, 0},
+    {"03A_X_1HELIPAD", 3, 0x39EC5F16, 0, 0},
+    {"03B_X", 3, 0xEA07CBAF, 0, 0},
+    {"04A_X_SUMMIT", 3, 0x201B2A6D, 0, 0},
+    {"04A_X", 3, 0x8AA30D51, 0, 0},
+    {"04B_X", 3, 0x7EEC7E70, 0, 0},
+    {"04C_X", 3, 0x7335EF8F, 0, 0},
+    {"05A_X", 3, 0x1F87C012, 0, 0},
+    {"LEVEL_SELECT", 3, 0x5A22C770, 0, 0},
+};
+
+StrRef lbl_803A4784[14] = {  // 0x803A4784: story level titles
+    {0, 0, 0xB35EA870, 0},
+    {0, 0, 0xB35EAC31, 0},
+    {0, 0, 0xB35F1CCF, 0},
+    {0, 0, 0xB35F2090, 0},
+    {0, 0, 0xB35F912E, 0},
+    {0, 0, 0x0AC25BF7, 0},
+    {0, 0, 0x637AE801, 0},
+    {0, 0, 0xB35F94EF, 0},
+    {0, 0, 0x916A431F, 0},
+    {0, 0, 0xB360058D, 0},
+    {0, 0, 0xB360094E, 0},
+    {0, 0, 0xB3600D0F, 0},
+    {0, 0, 0xB36079EC, 0},
+    {0, 0, 0xF54E75A5, 0},
+};
+
+StrRef gSlotNames[4] = {  // 0x803A4864: save slot names (debug text)
+    {0, "Disabled", 0, 0},
+    {0, "Slot 0", 0, 0},
+    {0, "Slot 1", 0, 0},
+    {0, "Slot 2", 0, 0},
+};
+
+LevelName lbl_803A48A4[12] = {  // 0x803A48A4: levels of mode 1
+    {"Z_BASE", 1, 0x627170F0, 0, 1},
+    {"Z_COMPLEX", 1, 0x509EA4A0, 0, 1},
+    {"Z_SUBWAY", 1, 0xB243CE96, 0, 1},
+    {"Z_Storage_01B", 1, 0xA2EE200D, 0, 1},
+    {"Z_Medical_02B", 1, 0x468F5AC2, 0, 1},
+    {"Z_Helipad", 1, 0xE87ED868, 0, 1},
+    {"Z_Summit", 1, 0xA0DC1E9B, 0, 1},
+    {"Z_Boss", 1, 0x561EC27A, 0, 1},
+    {"Z_Catacombs", 1, 0xAE4B4997, 0, 1},
+    {"Z_Arena", 0, 0xF8D86F77, 0, 1},
+    {"Z_Raid", 0, 0xDC4A3EFA, 0, 1},
+    {"Z_Office", 0, 0xEF03392C, 0, 1},
+};
+
+StrRef gMode1Titles[12] = {  // 0x803A4994: level titles of mode 1
+    {0, 0, 0x9AD4183F, 0},
+    {0, 0, 0xDC2D3862, 0},
+    {0, 0, 0x5443CE9D, 0},
+    {0, 0, 0xD74BDB42, 0},
+    {0, 0, 0x6D4DFE84, 0},
+    {0, 0, 0xD63A3F2A, 0},
+    {0, 0, 0x4D8C0E99, 0},
+    {0, 0, 0x9AD44CDB, 0},
+    {0, 0, 0x00A0475C, 0},
+    {0, 0, 0x776DE7BC, 0},
+    {0, 0, 0xC1D13815, 0},
+    {0, 0, 0xEE867F65, 0},
+};
+
+LevelName lbl_803A4A54[12] = {  // 0x803A4A54: levels of mode 0
+    {"Z_BASE", 0, 0xF71B5ED2, 0, 1},
+    {"Z_COMPLEX", 0, 0x509EA4A0, 0, 1},
+    {"Z_SUBWAY", 0, 0xB243CE96, 0, 1},
+    {"Z_Storage_01B", 0, 0x676806AE, 0, 1},
+    {"Z_Medical_02B", 0, 0x0B094163, 0, 1},
+    {"Z_Helipad", 0, 0xACF8BF09, 0, 1},
+    {"Z_Summit", 0, 0x862A5FDA, 0, 1},
+    {"Z_Boss", 0, 0x543A4779, 0, 1},
+    {"Z_Catacombs", 0, 0x73A06478, 0, 1},
+    {"Z_Arena", 0, 0xFDE822D8, 0, 1},
+    {"Z_Raid", 0, 0xE4B61B79, 0, 1},
+    {"Z_Office", 0, 0x8BE9F1EB, 0, 1},
+};
+
+StrRef gMode0Titles[12] = {  // 0x803A4B44: level titles of mode 0
+    {0, 0, 0x9AD4183F, 0},
+    {0, 0, 0xDC2D3862, 0},
+    {0, 0, 0x5443CE9D, 0},
+    {0, 0, 0xD74BDB42, 0},
+    {0, 0, 0x6D4DFE84, 0},
+    {0, 0, 0xD63A3F2A, 0},
+    {0, 0, 0x4D8C0E99, 0},
+    {0, 0, 0x9AD44CDB, 0},
+    {0, 0, 0x00A0475C, 0},
+    {0, 0, 0x776DE7BC, 0},
+    {0, 0, 0xC1D13815, 0},
+    {0, 0, 0xEE867F65, 0},
+};
+
+LevelName lbl_803A4C04[5] = {  // 0x803A4C04: hunt levels (mode 2)
+    {"HUNT_COMBAT", 2, 0xB6E3B699, 0, 0},
+    {"HUNT_DEADGARDEN", 2, 0xFC08A23E, 0, 0},
+    {"HUNT_ARENA", 2, 0x69725BA2, 0, 0},
+    {"HUNT_RAID", 2, 0x21FCA16F, 0, 0},
+    {"HUNT_HEAVEN", 2, 0xFB93F240, 0, 0},
+};
+
+StrRef gHuntTitles[5] = {  // 0x803A4C68: level titles of the hunt mode
+    {0, 0, 0xD7815FF2, 0},
+    {0, 0, 0x3FDB7942, 0},
+    {0, 0, 0x776DE7BC, 0},
+    {0, 0, 0xC1D13815, 0},
+    {0, 0, 0xF1364CC9, 0},
+};
+
+StrRef lbl_803A4CB8[2] = {  // 0x803A4CB8: choice texts
+    {0, 0, 0x9268A6AF, 0},
+    {0, 0, 0xBAAC5799, 0},
+};
+
+StrRef lbl_803A4CD8[2] = {  // 0x803A4CD8: the two choices of an on/off setting
+    {0, 0, 0xBAAC3221, 0},
+    {0, 0, 0x9268A6CD, 0},
+};
+
+StrRef lbl_803A4CF8[10] = {  // 0x803A4CF8: choice texts
+    {0, 0, 0x04B90D82, 0},
+    {0, 0, 0x04B90D83, 0},
+    {0, 0, 0x04B90D84, 0},
+    {0, 0, 0x04B90D85, 0},
+    {0, 0, 0x04B90D86, 0},
+    {0, 0, 0x04B90D87, 0},
+    {0, 0, 0x04B90D88, 0},
+    {0, 0, 0x04B90D89, 0},
+    {0, 0, 0x04B90D8A, 0},
+    {0, 0, 0x04B90D8B, 0},
+};
+
+StrRef lbl_803A4D98[2] = {  // 0x803A4D98: choice texts
+    {0, 0, 0x9AD94C51, 0},
+    {0, 0, 0x543701E6, 0},
+};
+
+StrRef lbl_803A4DB8[2] = {  // 0x803A4DB8: choice texts
+    {0, 0, 0xBAABCFBA, 0},
+    {0, 0, 0x9ACC360D, 0},
+};
+
+StrRef lbl_803A4DD8[4] = {  // 0x803A4DD8: handicap texts of a bot
+    {0, 0, 0x9AD57570, 0},
+    {0, 0, 0x4B6E26D5, 0},
+    {0, 0, 0x9AD6D259, 0},
+    {0, 0, 0x55B8C05E, 0},
+};
+
+StrRef lbl_803A4E18[2] = {  // 0x803A4E18: choices of the first setting
+    {0, 0, 0x9AD6D1AA, 0},
+    {0, 0, 0x49C50D66, 0},
+};
+
+StrRef lbl_803A4E38[17] = {  // 0x803A4E38: character texts
+    {0, 0, 0xCEACFED9, 0},
+    {0, 0, 0x4F578E74, 0},
+    {0, 0, 0xA02887D9, 0},
+    {0, 0, 0x4030C127, 0},
+    {0, 0, 0xE329D21A, 0},
+    {0, 0, 0x41BD76D4, 0},
+    {0, 0, 0x24DE14A0, 0},
+    {0, 0, 0x476BFBD2, 0},
+    {0, 0, 0xCB638ED8, 0},
+    {0, 0, 0x9AE4A138, 0},
+    {0, 0, 0x4F5241BF, 0},
+    {0, 0, 0x6432D473, 0},
+    {0, 0, 0xA0233B24, 0},
+    {0, 0, 0xC531C4E5, 0},
+    {0, 0, 0x402B7472, 0},
+    {0, 0, 0x815AD252, 0},
+    {0, 0, 0xE3248565, 0},
+};
+
+StrRef lbl_803A4F48[5] = {  // 0x803A4F48: handicap texts of a player
+    {0, 0, 0xB725265D, 0},
+    {0, 0, 0xB725265C, 0},
+    {0, 0, 0xC3D7E857, 0},
+    {0, 0, 0xC3D7E858, 0},
+    {0, 0, 0xC3D7E859, 0},
+};
+
+StrRef lbl_803A4F98[3] = {  // 0x803A4F98: choice texts
+    {0, 0, 0x009A8FB9, 0},
+    {0, 0, 0xC093FF5B, 0},
+    {0, 0, 0x3620C423, 0},
+};
+
+StrRef lbl_803A4FC8[3] = {  // 0x803A4FC8: choices of the fifth setting
+    {0, 0, 0x53CAE45C, 0},
+    {0, 0, 0x4B6E26D5, 0},
+    {0, 0, 0x3D02A7F7, 0},
+};
+
+MenuTexture gModePictures[2] = {  // 0x803A4FF8: pictures of the first setting's choices
+    {0xC18DBFC5, 0},
+    {0x43DA67C1, 0},
+};
+
+ZoneFlag lbl_803A5008[22] = {  // 0x803A5008: zones and their progress flags
+    {"Z_BASE", 63},
+    {"Z_COMPLEX", 0},
+    {"Z_SUBWAY", 63},
+    {"Z_Storage_01B", 0},
+    {"Z_Medical_02B", 0},
+    {"Z_Helipad", 0},
+    {"Z_Summit", 0},
+    {"Z_Boss", 0},
+    {"Z_Catacombs", 0},
+    {"Z_Arena", 63},
+    {"Z_Raid", 63},
+    {"Z_Office", 0},
+    {"HUNT_COMBAT", 63},
+    {"HUNT_DEADGARDEN", 0},
+    {"HUNT_ARENA", 63},
+    {"HUNT_RAID", 0},
+    {"HUNT_HEAVEN", 0},
+    {"RaimiAndRabbit", 0},
+    {"TowelGirlAndBat", 0},
+    {"ChefAndRat", 0},
+    {"VolksAndRoach", 0},
+    {"AnnaSMGAndImp", 0},
+};
+
+UnlockEntry lbl_803A50B8[17] = {  // 0x803A50B8: unlock steps
+    {"Z_Office", 31, 2, 0x66F5E226, 0xD3A6F56A},
+    {"Z_Storage_01B", 31, 4, 0x63C60C31, 0x8D37616D},
+    {"RaimiAndRabbit", 31, 6, 0xD1EDEA6C, 0xC4EB5EA8},
+    {"Z_Medical_02B", 31, 8, 0x0C28E447, 0x359A3983},
+    {"TowelGirlAndBat", 31, 10, 0x7669ECE2, 0x3217BE26},
+    {"Z_Helipad", 31, 12, 0x041AA8CF, 0x2D8BFE0B},
+    {"ChefAndRat", 31, 14, 0x9B640DB0, 0xDD0921F4},
+    {"HUNT_RAID", 31, 16, 0x9B6AC574, 0xDD0FD9B8},
+    {"HUNT_DEADGARDEN", 31, 18, 0x1BB8CD46, 0xD5C52482},
+    {"Z_Summit", 31, 20, 0x6E9FE397, 0xDB50F6DB},
+    {"VolksAndRoach", 31, 22, 0xD22CB0B1, 0xC52A24ED},
+    {"Z_COMPLEX", 31, 24, 0x0CBD2E66, 0x362E83A2},
+    {"HUNT_HEAVEN", 31, 26, 0x5AF3C985, 0xC7A4DCC9},
+    {"Z_Boss", 31, 28, 0x9B63B557, 0xDD08C99B},
+    {"AnnaSMGAndImp", 31, 30, 0x872A57F8, 0x8BE3AA3C},
+    {"Z_Catacombs", 31, 32, 0x7C133D5D, 0x0E843399},
+    {"", 31, 99, 0, 0},
+};
+
+SaveSlotPanel lbl_803A520C[3] = {  // 0x803A520C: save slot panels
+    {60, 200, 1, 2, 0.3526693f, 0},
+    {260, 200, 0, 2, 0.3526693f, 0},
+    {460, 200, 0, 1, 0.3526694f, 0},
+};
+
+int lbl_803A5254[9] = { 1, 3, 5, 7, 10, 15, 20, 25, 50 };  // 0x803A5254: choices of a rule
+
+int lbl_803A5278[11] = { 1, 3, 5, 7, 10, 15, 20, 25, 30, 50, 0 };  // 0x803A5278: choices of a rule (0: no limit)
+
+int gColumnBase[6] = { 110, 110, 210, 355, 500, 65 };  // 0x803A52A4: panel column positions
+
+int gRowBase[8] = { 392, 350, 308, 266, 224, 182, 140, 98 };  // 0x803A52BC: panel row positions
+
+SettingList lbl_8046D668;                    // 0x8046D668: controls page 1
+SettingList lbl_8046D684;                    // 0x8046D684: controls page 2, three settings
+SettingList lbl_8046D6A0;                    // 0x8046D6A0
+SettingList lbl_8046D6BC;                    // 0x8046D6BC
+SettingList lbl_8046D6D8;                    // 0x8046D6D8: story level picker
+SettingList lbl_8046D6F4;                    // 0x8046D6F4: save slot picker (debug)
+SettingList lbl_8046D710[PLAYER_COUNT];      // 0x8046D710: the five settings of each player
+SettingList lbl_8046D780[PLAYER_COUNT];      // 0x8046D780
+SettingList lbl_8046D7F0[PLAYER_COUNT];      // 0x8046D7F0
+SettingList lbl_8046D860[PLAYER_COUNT];      // 0x8046D860
+SettingList lbl_8046D8D0[PLAYER_COUNT];      // 0x8046D8D0
+SettingList lbl_8046D940;                    // 0x8046D940: level picker of mode 1
+SettingList lbl_8046D95C;                    // 0x8046D95C: level picker of mode 0
+SettingList lbl_8046D978;                    // 0x8046D978: level picker of mode 2 (hunt)
+SettingList lbl_8046D994[PLAYER_COUNT];      // 0x8046D994: 0x70 bytes no code of this file refers to
+int lbl_8046DA04[ROSTER_COUNT];              // 0x8046DA04: roster: character (0: none)
+int lbl_8046DA24[ROSTER_COUNT];              // 0x8046DA24: roster: skill or handicap
+int lbl_8046DA44[ROSTER_COUNT];              // 0x8046DA44: roster: column reached (2: ready)
+int lbl_8046DA64[ROSTER_COUNT];              // 0x8046DA64: roster: 0 empty, 1 player, 2 bot
+int lbl_8046DA84[PLAYER_COUNT];              // 0x8046DA84: roster cursor of each player: column (2-4)
+int lbl_8046DA94[PLAYER_COUNT];              // 0x8046DA94: roster cursor of each player: row (0-7)
+int lbl_8046DAA4[6];                         // 0x8046DAA4: menu sounds (MenuSound)
+int lbl_8046DABC[PLAYER_COUNT];              // 0x8046DABC: first setting of each player
+int lbl_8046DACC[PLAYER_COUNT];              // 0x8046DACC: second setting
+int lbl_8046DADC[PLAYER_COUNT];              // 0x8046DADC: third setting
+int lbl_8046DAEC[PLAYER_COUNT];              // 0x8046DAEC: fourth setting
+SlotBanks lbl_8046DAFC;                      // 0x8046DAFC
+int lbl_8046DBE8[4];                         // 0x8046DBE8: match rules being edited
+MenuPage lbl_8046DBF8;                       // 0x8046DBF8: match rules page
+OptionValues lbl_8046DCC0;                   // 0x8046DCC0
+MenuPage lbl_8046DCDC;                       // 0x8046DCDC: options page
+
+// Panel positions: 6 pixels under gRowBase. The column array has two entries more than gColumnBase; retail copies
+// them too, reading the first two row positions.
+int gColumnX[ROSTER_COUNT] = {  // 0x803A52DC
+    gColumnBase[0], gColumnBase[1], gColumnBase[2], gColumnBase[3],
+    gColumnBase[4], gColumnBase[5], gColumnBase[6], gColumnBase[7],
+};
+int gRowY[ROSTER_COUNT] = {  // 0x803A52FC
+    gRowBase[0] - 6, gRowBase[1] - 6, gRowBase[2] - 6, gRowBase[3] - 6,
+    gRowBase[4] - 6, gRowBase[5] - 6, gRowBase[6] - 6, gRowBase[7] - 6,
+};
+
+extern int lbl_804D2EB0;    // level to select on the story picker
+extern int lbl_804D2EB4;    // level to select on the other pickers
+extern int lbl_804D2EBC;    // current screen (MenuState)
+extern int lbl_804D2EC0;    // next screen
+extern int lbl_804D2EC4;    // previous screen
+extern int lbl_804D2EC8;    // screen the menu starts on
+extern int lbl_804D2ECC;    // save slot in use, or -1
 extern int lbl_804D2ED0;
-extern int gWideScreen;  // 0x804D4008
+extern int lbl_804D2ED8;    // menu mode (0, 1, 2; 3: none)
+extern int lbl_804D2EE0;    // alpha of everything drawn
+extern int lbl_804D2EE4;    // colour of a line that is not selected
+extern int lbl_804D2EE8;
+extern int lbl_804D2EEC;
+extern int lbl_804D2EF0;    // colour of the selected line (lbl_804D4DD8 is added)
+extern int lbl_804D2EF4;
+extern int lbl_804D2EF8;
+extern int lbl_804D2EFC;    // colour of the panel behind a screen
+extern int lbl_804D2F00;
+extern int lbl_804D2F04;
+extern int lbl_804D2F08;
+extern int lbl_804D4D7C;    // cursors of the screens
+extern int lbl_804D4D80;
+extern int lbl_804D4D90;
+extern int lbl_804D4D94;
+extern int lbl_804D4D98;
+extern int lbl_804D4D9C;    // key of the roster's message, or 0
+extern int lbl_804D4DA0;    // players in the roster
+extern int lbl_804D4DA4;    // when set every zone counts as unlocked
+extern int lbl_804D4DA8;    // the current screen has been set up
+extern int lbl_804D4DAC;    // the memory card needs to be read again
+extern float lbl_804D4DB0;  // screen fade time
+extern int lbl_804D4DB8;    // the roster can be edited
+extern int lbl_804D4DBC;    // mask of the players that joined
+extern int lbl_804D4DC0;    // mask of the players that are ready
+extern int lbl_804D4DC8;    // bots in the roster
+extern int lbl_804D4DD0;
+extern int lbl_804D4DD8;    // pulse of the selected line's colour
+extern u32 lbl_804D4DDC;    // host unlock progress count
+extern int lbl_804D4DE0;
+extern float lbl_804D4DE4;
+extern int lbl_804D4DE8;    // the attract loop is playing
+extern int lbl_804D4DEC;    // panel behind the screen: centre and size
+extern int lbl_804D4DF0;
+extern int lbl_804D4DF4;
+extern int lbl_804D4DF8;
+extern int lbl_804D4DFC;
+extern float lbl_804D4E18;
+extern float lbl_804D4E1C;
+extern int lbl_804D5860;    // u_800DE0C4.cpp
+extern int gWideScreen;     // 0x804D4008
+
+enum MenuSound { SOUND_NAVIGATE, SOUND_SELECT, SOUND_BACK, SOUND_BUZZER, SOUND_SLIDER, SOUND_TOGGLE };
+
+// State of a player's panel on the join screen.
+enum PanelState { PANEL_OUT, PANEL_JOINED, PANEL_SETTINGS, PANEL_READY };
+
+enum RosterKind { ROSTER_EMPTY, ROSTER_PLAYER, ROSTER_BOT };
+
+enum { STATE_FADE = 20 };
+
+// Fades out to another screen (the same block is repeated all over this file).
+static inline void MenuGoto(int state)
+{
+    lbl_804D2EC4 = lbl_804D2EBC;
+    lbl_804D2EC0 = state;
+    lbl_804D4DB0 = 0.0f;
+    lbl_804D2EBC = STATE_FADE;
+}
+
+// Sets the panel behind the screen (the same four stores are repeated by every screen's setup).
+static inline void MenuSetPanel(int x, int y, int w, int h)
+{
+    lbl_804D4DEC = x;
+    lbl_804D4DF0 = y;
+    lbl_804D4DF4 = w;
+    lbl_804D4DF8 = h;
+}
+
+// Sets the text colour from bytes: every colour word is cut to a byte before the call, and byte variables are passed
+// without a second cut (fn_80142E9C).
+static inline void MenuTextColor(u8 r, u8 g, u8 b, u8 a)
+{
+    TextSetColor(r, g, b, a);
+}
+
+// Text colours and sizes of a menu line (the same two blocks are repeated by every screen).
+static inline void MenuTextSelected(int size)
+{
+    MenuTextColor(lbl_804D2EF0 + lbl_804D4DD8, lbl_804D2EF4 + lbl_804D4DD8, lbl_804D2EF8 + lbl_804D4DD8,
+                  lbl_804D2EE0);
+    TextSetSize(size);
+}
+
+static inline void MenuTextNormal(int size)
+{
+    MenuTextColor(lbl_804D2EE4, lbl_804D2EE8, lbl_804D2EEC, lbl_804D2EE0);
+    TextSetSize(size);
+}
+
+// Is a roster row a player? (retail keeps the answer as a word: fn_80142E9C adds to it, fn_801437D4 tests it twice)
+static inline bool RosterIsPlayer(int row)
+{
+    return lbl_8046DA64[row] == ROSTER_PLAYER;
+}
+
+// Asks an actor for the value named by a hash (message 0x41E); same helper as u_80125DE4.cpp.
+static inline int KeyQuerySend(int* out, int target, u32 hash)
+{
+    QueryMsg m;
+    int sent;
+
+    m.hash = hash;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
+    sent = SendMsg(target, 0x41E, &m);
+    *out = *(int*)&m.result;
+    return sent;
+}
+
+// The first unlock step that the current count has not reached yet (null when all are done).
+static inline UnlockEntry* UnlockFind()
+{
+    int i;
+
+    for (i = 0; i < UNLOCK_COUNT; i++) {
+        if (lbl_804D4DDC < lbl_803A50B8[i].threshold) {
+            return &lbl_803A50B8[i];
+        }
+    }
+    return 0;
+}
+
+// Advances the unlock count and applies the steps passed; returns the text of the first one (0: none). Retail has
+// this same block in HostUnlockName, fn_8014E9DC (twice) and fn_8014FA70.
+static inline const char* UnlockAdvance(int delta)
+{
+    UnlockEntry* before = UnlockFind();
+    UnlockEntry* after;
+    UnlockEntry* e;
+    u32 length;
+
+    lbl_804D4DDC += delta;
+    after = UnlockFind();
+    if (before != 0 && after != 0 && after != before) {
+        for (e = before; e != after; e++) {
+            u32 i;
+
+            for (i = 0; i != ZONE_FLAG_COUNT; i++) {
+                if (stricmp(lbl_803A5008[i].name, e->name) == 0) {
+                    lbl_803A5008[i].mask |= e->flags;
+                }
+            }
+        }
+        return StrFindKey(before->key, &length);
+    }
+    return 0;
+}
 
 // 0x80142E88
 extern "C" void fn_80142E88()
@@ -77,6 +852,190 @@ extern "C" int fn_80142E94()
 {
     return lbl_804D2ED8;
 }
+
+// 0x80142E9C: draws the roster screen: for each of the eight rows the slot (player or bot), the character and the
+// skill or handicap, with the arrows of the column being edited, and the message at the bottom.
+extern "C" void fn_80142E9C()
+{
+    u32 length = -1;
+    int playerIcon;
+    int botIcon;
+    int box;
+    int arrow;
+    int i;
+
+    TextBegin();
+    TextSetMode(2);
+    TextSetAlign(4);
+    MenuTextColor(255, 255, 255, lbl_804D2EE0);
+    TextSetSize(16);
+    TextSetBox(0, 640, 0, 450);
+    TextSetFlags(2, 0);
+    TextDraw(StrFindKey(0xD63BCDF8, &length), length);
+    playerIcon = AssetFind(0xF2E2BEB8, 0xDAB45817);
+    botIcon = AssetFind(0xF2E2BEB8, 0x8302FD71);
+    box = AssetFind(0xF2E2BEB8, 0x58DFFE11);
+    arrow = AssetFind(0xF2E2BEB8, 0x803C9EEE);
+    for (i = 0; i < ROSTER_COUNT; i++) {
+        GhostShotDrawSprite(box, gColumnX[2], gRowY[i], 145, 96, 255, 255, 255, lbl_804D2EE0, 1.0f, 1.0f, 1.0f, 1.0f);
+        GhostShotDrawSprite(box, gColumnX[3], gRowY[i], 145, 96, 255, 255, 255, lbl_804D2EE0, 1.0f, 1.0f, 1.0f, 1.0f);
+        GhostShotDrawSprite(box, gColumnX[4], gRowY[i], 145, 96, 255, 255, 255, lbl_804D2EE0, 1.0f, 1.0f, 1.0f, 1.0f);
+    }
+    for (i = 0; i < ROSTER_COUNT; i++) {
+        MenuColor color;
+        int left;
+
+        switch (lbl_8046DA04[i]) {
+        case 0:
+            color.r = 0x80;
+            color.g = 0x80;
+            color.b = 0x80;
+            color.a = lbl_804D2EE0;
+            break;
+        case 1:
+        case 9:
+        case 10:
+            color.r = 0x87;
+            color.g = 0xC3;
+            color.b = 0xFF;
+            color.a = lbl_804D2EE0;
+            break;
+        case 2:
+        case 11:
+        case 12:
+            color.r = 0xFF;
+            color.g = 0x87;
+            color.b = 0xAC;
+            color.a = lbl_804D2EE0;
+            break;
+        case 3:
+        case 13:
+        case 14:
+            color.r = 0x99;
+            color.g = 0xFF;
+            color.b = 0x87;
+            color.a = lbl_804D2EE0;
+            break;
+        case 4:
+        case 15:
+        case 16:
+            color.r = 0xFF;
+            color.g = 0xEF;
+            color.b = 0x87;
+            color.a = lbl_804D2EE0;
+            break;
+        case 5:
+            color.r = 0xA3;
+            color.g = 0x8F;
+            color.b = 0x36;
+            color.a = lbl_804D2EE0;
+            break;
+        case 6:
+            color.r = 0xFF;
+            color.g = 0x91;
+            color.b = 0;
+            color.a = lbl_804D2EE0;
+            break;
+        case 7:
+            color.r = 0xC6;
+            color.g = 0x47;
+            color.b = 0xFF;
+            color.a = lbl_804D2EE0;
+            break;
+        case 8:
+            color.r = 0xEB;
+            color.g = 0x3E;
+            color.b = 0xF1;
+            color.a = lbl_804D2EE0;
+            break;
+        }
+        if (lbl_8046DA64[i] == ROSTER_PLAYER) {
+            GhostShotDrawSprite(playerIcon, gColumnX[0], gRowY[i], 51, 51, color.r, color.g, color.b, color.a, 1.0f, 1.0f, 1.0f, 1.0f);
+            MenuTextColor(255, 255, 255, lbl_804D2EE0);
+            TextSetSize(16);
+            left = gColumnX[0] - 70;
+            TextSetBox(left, left + 140, 0, gRowY[i] + 16);
+            DebugText("%d", i + 1);
+        } else {
+            GhostShotDrawSprite(botIcon, gColumnX[0], gRowY[i], 38, 38, color.r, color.g, color.b, color.a, 1.0f, 1.0f, 1.0f, 1.0f);
+        }
+        if (lbl_8046DA44[i] == 0 && lbl_8046DA04[i] != 0) {
+            if ((lbl_804D2ED8 != 2 && lbl_8046DA04[i] > 1) || (lbl_804D2ED8 == 2 && lbl_8046DA04[i] > 9)) {
+                GhostShotDrawSprite(arrow, gColumnX[2] + 4, gRowY[i] + 4, 165, 115, 0, 255, 0, lbl_804D2EE0,
+                                    1.0f, 1.0f, 1.0f, 0.875f);
+            }
+            if ((lbl_804D2ED8 != 2 && lbl_8046DA04[i] < 8) || (lbl_804D2ED8 == 2 && lbl_8046DA04[i] < 16)) {
+                GhostShotDrawSprite(arrow, gColumnX[2] - 4, gRowY[i] + 4, 165, 115, 0, 255, 0, lbl_804D2EE0,
+                                    1.0f, 1.0f, 0.875f, 1.0f);
+            }
+        } else if (lbl_8046DA44[i] == 1) {
+            if (lbl_8046DA24[i] > 0) {
+                GhostShotDrawSprite(arrow, gColumnX[3] + 4, gRowY[i] + 4, 165, 115, 0, 255, 0, lbl_804D2EE0,
+                                    1.0f, 1.0f, 1.0f, 0.875f);
+            }
+            if (lbl_8046DA24[i] < RosterIsPlayer(i) + 3) {
+                GhostShotDrawSprite(arrow, gColumnX[3] - 4, gRowY[i] + 4, 165, 115, 0, 255, 0, lbl_804D2EE0,
+                                    1.0f, 1.0f, 0.875f, 1.0f);
+            }
+        }
+        TextSetSize(12);
+        TextSetColor(color.r, color.g, color.b, color.a);
+        left = gColumnX[2] - 70;
+        TextSetBox(left, left + 140, 0, gRowY[i] + 12);
+        TextSetFlags(2, 0);
+        TextDraw(lbl_803A4E38[lbl_8046DA04[i]].text, lbl_803A4E38[lbl_8046DA04[i]].length);
+        if (lbl_8046DA44[i] >= 1) {
+            left = gColumnX[3] - 70;
+            TextSetBox(left, left + 140, 0, gRowY[i] + 12);
+            TextSetFlags(2, 0);
+            if (lbl_8046DA64[i] == ROSTER_PLAYER) {
+                TextDraw(lbl_803A4F48[lbl_8046DA24[i]].text, lbl_803A4F48[lbl_8046DA24[i]].length);
+            } else {
+                TextDraw(lbl_803A4DD8[lbl_8046DA24[i]].text, lbl_803A4DD8[lbl_8046DA24[i]].length);
+            }
+        }
+        if (lbl_8046DA44[i] >= 2) {
+            left = gColumnX[4] - 70;
+            TextSetBox(left, left + 140, 0, gRowY[i] + 12);
+            TextSetFlags(2, 0);
+            TextDraw(StrFindKey(0xC091F5D5, &length), length);
+            if (lbl_8046DA64[i] == ROSTER_PLAYER) {
+                GhostShotDrawSprite(playerIcon, gColumnX[5], gRowY[lbl_8046DA94[i]], 32, 32, color.r, color.g, color.b, color.a,
+                                    1.0f, 1.0f, 1.0f, 1.0f);
+            }
+        }
+    }
+    if (lbl_804D4D9C != 0) {
+        const char* text;
+        int size;
+        u8 c = (int)(30.0f * fn_800A1394(fn_802A1DA4() / 2.5f)) + 225;
+
+        MenuTextColor(c, c, c, lbl_804D2EE0);
+        TextSetBox(0, 640, 0, 64);
+        text = StrFindKey(lbl_804D4D9C, &length);
+        size = 15;
+        if ((int)length > 30) {
+            size = 12;
+        }
+        TextSetSize(size);
+        TextSetFlags(2, 0);
+        TextDraw(text, length);
+    }
+}
+
+// TODO (not drafted yet, 0x16C bytes at 0x80143668): level progress / game state routine
+extern "C" void fn_80143668();
+
+// TODO (not drafted yet, 0xE60 bytes at 0x801437D4): level progress / game state routine
+extern "C" void fn_801437D4();
+
+// TODO (not drafted yet, 0x458 bytes at 0x80144634): level progress / game state routine
+
+// TODO (not drafted yet, 0x300 bytes at 0x80144A8C): level progress / game state routine
+
+// TODO (not drafted yet, 0x5EC bytes at 0x80144D8C): level progress / game state routine
+
+// TODO (not drafted yet, 0x7AC bytes at 0x80145378): level progress / game state routine
 
 // 0x80145B24: steps a three-way option (wraps around)
 void OptionStep3(int delta)
@@ -149,6 +1108,10 @@ int VolumeGetB()
     return fn_80170CBC();
 }
 
+// TODO (not drafted yet, 0xF0 bytes at 0x80145C78): level progress / game state routine
+
+// TODO (not drafted yet, 0x8C bytes at 0x80145D68): level progress / game state routine
+
 // 0x80145DF4: toggles a two-state option
 void OptionToggle(int delta)
 {
@@ -199,8 +1162,99 @@ int WideScreenOn()
     return gWideScreen != 0;
 }
 
-// TODO (not drafted yet, 0x7CC bytes at 0x80142E9C): progress state update (14 calls)
-extern "C" void fn_80142E9C();
+// TODO (not drafted yet, 0x418 bytes at 0x80145F00): level progress / game state routine
+
+// TODO (not drafted yet, 0x420 bytes at 0x80146318): level progress / game state routine
+
+// TODO (not drafted yet, 0x418 bytes at 0x80146738): level progress / game state routine
+
+// TODO (not drafted yet, 0xFC8 bytes at 0x80146B50): level progress / game state routine
+
+// TODO (not drafted yet, 0x244 bytes at 0x80147B18): level progress / game state routine
+
+// TODO (not drafted yet, 0x184 bytes at 0x80147D5C): level progress / game state routine
+
+// TODO (not drafted yet, 0x338 bytes at 0x80147EE0): level progress / game state routine
+
+// TODO (not drafted yet, 0x29C bytes at 0x80148218): level progress / game state routine
+
+// TODO (not drafted yet, 0x13C bytes at 0x801484B4): level progress / game state routine
+
+// TODO (not drafted yet, 0x598 bytes at 0x801485F0): level progress / game state routine
+extern "C" void fn_801485F0();
+
+// TODO (not drafted yet, 0x488 bytes at 0x80148B88): level progress / game state routine
+extern "C" void fn_80148B88();
+
+// TODO (not drafted yet, 0xAB0 bytes at 0x80149010): level progress / game state routine
+
+// TODO (not drafted yet, 0x7BC bytes at 0x80149AC0): level progress / game state routine
+
+// TODO (not drafted yet, 0x3CC bytes at 0x8014A27C): level progress / game state routine
+
+// TODO (not drafted yet, 0x44C bytes at 0x8014A648): level progress / game state routine
+
+// TODO (not drafted yet, 0x3F4 bytes at 0x8014AA94): level progress / game state routine
+
+// TODO (not drafted yet, 0x5E4 bytes at 0x8014AE88): level progress / game state routine
+
+// TODO (not drafted yet, 0x3B8 bytes at 0x8014B46C): level progress / game state routine
+
+// TODO (not drafted yet, 0x2FC bytes at 0x8014B824): level progress / game state routine
+
+// TODO (not drafted yet, 0x23C bytes at 0x8014BB20): level progress / game state routine
+
+// TODO (not drafted yet, 0x364 bytes at 0x8014BD5C): level progress / game state routine
+
+// TODO (not drafted yet, 0x3FC bytes at 0x8014C0C0): level progress / game state routine
+
+// TODO (not drafted yet, 0x39C bytes at 0x8014C4BC): level progress / game state routine
+
+// TODO (not drafted yet, 0x3B8 bytes at 0x8014C858): level progress / game state routine
+extern "C" void fn_8014C858();
+
+// TODO (not drafted yet, 0xA4 bytes at 0x8014CC10): level progress / game state routine
+
+// TODO (not drafted yet, 0xF4 bytes at 0x8014CCB4): level progress / game state routine
+extern "C" void fn_8014CCB4();
+
+// TODO (not drafted yet, 0x134 bytes at 0x8014CDA8): level progress / game state routine
+extern "C" void fn_8014CDA8();
+
+// 0x8014CEDC: sets the next state from a menu choice (0 or 1).
+extern "C" void fn_8014CEDC(int choice) {
+    switch (choice) {
+    case 0:
+        lbl_804D2EC8 = 5;
+        break;
+    case 1:
+        switch (lbl_8046DAFC.unk44) {
+        case 1:
+            lbl_804D2EC8 = 14;
+            break;
+        case 0:
+            lbl_804D2EC8 = 15;
+            break;
+        case 2:
+            lbl_804D2EC8 = 16;
+            break;
+        }
+        break;
+    }
+    lbl_804D4DA8 = 0;
+}
+
+// TODO (not drafted yet, 0xD70 bytes at 0x8014CF5C): level progress / game state routine
+
+// TODO (not drafted yet, 0x7A0 bytes at 0x8014DCCC): level progress / game state routine
+
+// TODO (not drafted yet, 0x25C bytes at 0x8014E46C): level progress / game state routine
+
+// TODO (not drafted yet, 0x314 bytes at 0x8014E6C8): level progress / game state routine
+
+// TODO (not drafted yet, 0x1094 bytes at 0x8014E9DC): level progress / game state routine
+
+// TODO (not drafted yet, 0x244 bytes at 0x8014FA70): level progress / game state routine
 
 // 0x8014FCB4: does a zone have all the given progress flags?
 int ZoneHasFlags(const char* name, u32 mask)
@@ -213,20 +1267,6 @@ int ZoneHasFlags(const char* name, u32 mask)
     for (i = 0; i != ZONE_FLAG_COUNT; i++) {
         if (stricmp(name, lbl_803A5008[i].name) == 0 && (mask & lbl_803A5008[i].mask) != 0) {
             return 1;
-        }
-    }
-    return 0;
-}
-
-// The first unlock step that the current count has not reached yet (null when all are done).
-static inline UnlockEntry* UnlockFind()
-{
-    UnlockEntry* e = lbl_803A50B8;
-    int i;
-
-    for (i = 0; i < UNLOCK_COUNT; e++, i++) {
-        if (lbl_804D4DDC < e->threshold) {
-            return &lbl_803A50B8[i];
         }
     }
     return 0;
@@ -246,30 +1286,29 @@ int HostUnlockCount()
     return 0;
 }
 
-// 0x8014FDA8: advances the count and applies the unlocks passed (HostUnlockName)
-u32 HostUnlockName(int delta)
+// 0x8014FDA8: advances the count and applies the unlocks passed. Same block as UnlockAdvance, written out: retail's
+// registers here are those of a function's own locals, and the callers that inline the block come before it.
+const char* HostUnlockName(int delta)
 {
     UnlockEntry* before = UnlockFind();
     UnlockEntry* after;
     UnlockEntry* e;
-    u32 buf[4];
+    u32 i;
+    u32 length;
 
     lbl_804D4DDC += delta;
     after = UnlockFind();
-    if (before == 0 || after == 0 || after == before) {
-        return 0;
-    }
-    for (e = before; e != after; e++) {
-        ZoneFlag* z = lbl_803A5008;
-        u32 i;
-
-        for (i = 0; i < ZONE_FLAG_COUNT; i++, z++) {
-            if (stricmp(z->name, e->name) == 0) {
-                z->mask |= e->flags;
+    if (before != 0 && after != 0 && after != before) {
+        for (e = before; e != after; e++) {
+            for (i = 0; i != ZONE_FLAG_COUNT; i++) {
+                if (stricmp(lbl_803A5008[i].name, e->name) == 0) {
+                    lbl_803A5008[i].mask |= e->flags;
+                }
             }
         }
+        return StrFindKey(before->key, &length);
     }
-    return StrFindKey(before->key, buf);
+    return 0;
 }
 
 // 0x8014FEE4: unlock entry by index
@@ -322,167 +1361,3 @@ extern "C" void fn_8014FF94(int bank, int slot, int value)
         break;
     }
 }
-
-// TODO (not drafted yet, 0x16C bytes at 0x80143668): level progress / game state routine
-extern "C" void fn_80143668();
-
-// TODO (not drafted yet, 0xE60 bytes at 0x801437D4): level progress / game state routine
-extern "C" void fn_801437D4();
-
-// TODO (not drafted yet, 0x458 bytes at 0x80144634): level progress / game state routine
-extern "C" void fn_80144634();
-
-// TODO (not drafted yet, 0x300 bytes at 0x80144A8C): level progress / game state routine
-extern "C" void fn_80144A8C();
-
-// TODO (not drafted yet, 0x5EC bytes at 0x80144D8C): level progress / game state routine
-extern "C" void fn_80144D8C();
-
-// TODO (not drafted yet, 0x7AC bytes at 0x80145378): level progress / game state routine
-extern "C" void fn_80145378();
-
-
-
-
-
-
-
-// TODO (not drafted yet, 0xF0 bytes at 0x80145C78): level progress / game state routine
-extern "C" void fn_80145C78();
-
-// TODO (not drafted yet, 0x8C bytes at 0x80145D68): level progress / game state routine
-extern "C" void fn_80145D68();
-
-
-
-
-
-
-
-// TODO (not drafted yet, 0x418 bytes at 0x80145F00): level progress / game state routine
-extern "C" void fn_80145F00();
-
-// TODO (not drafted yet, 0x420 bytes at 0x80146318): level progress / game state routine
-extern "C" void fn_80146318();
-
-// TODO (not drafted yet, 0x418 bytes at 0x80146738): level progress / game state routine
-extern "C" void fn_80146738();
-
-// TODO (not drafted yet, 0xFC8 bytes at 0x80146B50): level progress / game state routine
-extern "C" void fn_80146B50();
-
-// TODO (not drafted yet, 0x244 bytes at 0x80147B18): level progress / game state routine
-extern "C" void fn_80147B18();
-
-// TODO (not drafted yet, 0x184 bytes at 0x80147D5C): level progress / game state routine
-extern "C" void fn_80147D5C();
-
-// TODO (not drafted yet, 0x338 bytes at 0x80147EE0): level progress / game state routine
-extern "C" void fn_80147EE0();
-
-// TODO (not drafted yet, 0x29C bytes at 0x80148218): level progress / game state routine
-extern "C" void fn_80148218();
-
-// TODO (not drafted yet, 0x13C bytes at 0x801484B4): level progress / game state routine
-extern "C" void fn_801484B4();
-
-// TODO (not drafted yet, 0x598 bytes at 0x801485F0): level progress / game state routine
-extern "C" void fn_801485F0();
-
-// TODO (not drafted yet, 0x488 bytes at 0x80148B88): level progress / game state routine
-extern "C" void fn_80148B88();
-
-// TODO (not drafted yet, 0xAB0 bytes at 0x80149010): level progress / game state routine
-extern "C" void fn_80149010();
-
-// TODO (not drafted yet, 0x7BC bytes at 0x80149AC0): level progress / game state routine
-extern "C" void fn_80149AC0();
-
-// TODO (not drafted yet, 0x3CC bytes at 0x8014A27C): level progress / game state routine
-extern "C" void fn_8014A27C();
-
-// TODO (not drafted yet, 0x44C bytes at 0x8014A648): level progress / game state routine
-extern "C" void fn_8014A648();
-
-// TODO (not drafted yet, 0x3F4 bytes at 0x8014AA94): level progress / game state routine
-extern "C" void fn_8014AA94();
-
-// TODO (not drafted yet, 0x5E4 bytes at 0x8014AE88): level progress / game state routine
-extern "C" void fn_8014AE88();
-
-// TODO (not drafted yet, 0x3B8 bytes at 0x8014B46C): level progress / game state routine
-extern "C" void fn_8014B46C();
-
-// TODO (not drafted yet, 0x2FC bytes at 0x8014B824): level progress / game state routine
-extern "C" void fn_8014B824();
-
-// TODO (not drafted yet, 0x23C bytes at 0x8014BB20): level progress / game state routine
-extern "C" void fn_8014BB20();
-
-// TODO (not drafted yet, 0x364 bytes at 0x8014BD5C): level progress / game state routine
-extern "C" void fn_8014BD5C();
-
-// TODO (not drafted yet, 0x3FC bytes at 0x8014C0C0): level progress / game state routine
-extern "C" void fn_8014C0C0();
-
-// TODO (not drafted yet, 0x39C bytes at 0x8014C4BC): level progress / game state routine
-extern "C" void fn_8014C4BC();
-
-// TODO (not drafted yet, 0x3B8 bytes at 0x8014C858): level progress / game state routine
-extern "C" void fn_8014C858();
-
-// TODO (not drafted yet, 0xA4 bytes at 0x8014CC10): level progress / game state routine
-extern "C" void fn_8014CC10();
-
-// TODO (not drafted yet, 0xF4 bytes at 0x8014CCB4): level progress / game state routine
-extern "C" void fn_8014CCB4();
-
-// TODO (not drafted yet, 0x134 bytes at 0x8014CDA8): level progress / game state routine
-extern "C" void fn_8014CDA8();
-
-extern int lbl_804D2EC8;
-extern int lbl_804D4DA8;
-
-// Sets the next state from a menu choice (0 or 1).
-extern "C" void fn_8014CEDC(int choice) {
-    switch (choice) {
-    case 0:
-        lbl_804D2EC8 = 5;
-        break;
-    case 1:
-        switch (lbl_8046DAFC.unk44) {
-        case 1:
-            lbl_804D2EC8 = 14;
-            break;
-        case 0:
-            lbl_804D2EC8 = 15;
-            break;
-        case 2:
-            lbl_804D2EC8 = 16;
-            break;
-        }
-        break;
-    }
-    lbl_804D4DA8 = 0;
-}
-
-// TODO (not drafted yet, 0xD70 bytes at 0x8014CF5C): level progress / game state routine
-extern "C" void fn_8014CF5C();
-
-// TODO (not drafted yet, 0x7A0 bytes at 0x8014DCCC): level progress / game state routine
-extern "C" void fn_8014DCCC();
-
-// TODO (not drafted yet, 0x25C bytes at 0x8014E46C): level progress / game state routine
-extern "C" void fn_8014E46C();
-
-// TODO (not drafted yet, 0x314 bytes at 0x8014E6C8): level progress / game state routine
-extern "C" void fn_8014E6C8();
-
-// TODO (not drafted yet, 0x1094 bytes at 0x8014E9DC): level progress / game state routine
-extern "C" void fn_8014E9DC();
-
-// TODO (not drafted yet, 0x244 bytes at 0x8014FA70): level progress / game state routine
-extern "C" void fn_8014FA70();
-
-// TODO (not drafted yet, 0x130 bytes at 0x80150018): level progress / game state routine
-extern "C" void fn_80150018();
