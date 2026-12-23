@@ -204,7 +204,8 @@ struct Actor {
     float f2B0;         // 0x2B0
     char pad2B4[0x5F4 - 0x2B4];
     int h5F4;           // 0x5F4
-    char pad5F8[0x894 - 0x5F8];
+    char pad5F8[0x658 - 0x5F8];
+    char zones[0x894 - 0x658];  // 0x658: ZoneList
     char animState[0x70];   // 0x894
     float f904;         // 0x904
 };
@@ -261,6 +262,12 @@ int FxFind(const char* name);                                   // 0x80170834
 int ActorPlayAnim(int actor, u32 anim, int arg);
 void ActorGetMatrix(Mtx34* m, Actor* a);                         // 0x8009ED70                // 0x800C5654
 void FontRelease(int id);                                       // 0x8007EEA4
+int ActorCount(void);                                           // 0x80049930
+struct ShellPlayer;
+ShellPlayer* ActorGet(int index);                               // 0x802A2024
+struct ZoneList;
+typedef int (*ZoneWalkFn)(u32, u32, float, int);
+void ZoneWalkNodes(ZoneList* list, ZoneWalkFn fn, int arg);     // 0x800D1534
 int AnimBankGetSetCount(int bank, int set, int type);           // 0x800A1AC4
 void Vec3Set(Vec3* v, float x, float y, float z);               // 0x8016D67C
 void EulerNormalize(Vec3* out, Vec3* in);                       // 0x8016D55C
@@ -278,7 +285,7 @@ float __fabsf(float f);
 inline float fabsf(float x) { return __fabsf(x); }
 float fn_800CC2D0(Actor* a, int b, int c, int d);
 float fn_800E1020(Vec3* v);
-void fn_8016D440(float* out, Vec3* v);
+void fn_8016D440(Vec3* angles, Vec3* v);
 int fn_8016325C(void* anim);
 int fn_8016F120(int fx, int* pos);
 void fn_8016EEF4(int fx);
@@ -302,6 +309,14 @@ void fn_800A0168(Mtx34* out, Mtx34* in);
 void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
 float fn_800A1394(float deg);
 int fn_8008E7D0(int anim);
+void fn_8009F7A8(Mtx34* out, Vec3* v);
+void fn_800A025C(Vec3* out, Mtx34* m, int col);
+float fn_800A109C(float x);
+void fn_800C5E00(int view, int a, int b, int c, int d);
+void fn_800E1098(float limit, Vec3* out, Vec3* in);
+int fn_800E1C04(int chan, int mode, int time, int a, int b, int c, int d);
+void fn_8016D4EC(Vec3* out, Vec3* angles);
+void fn_8016EDD8(int fx, int* pos);
 void fn_8008F378(int anim);
 void fn_8008F4E8(int anim, int slot);
 void fn_8008F4EC(int anim, int slot);
@@ -365,6 +380,91 @@ inline float FMax(float a, float b) { return a > b ? a : b; }
 inline float FSign(float v) { return v < 0.0f ? -1.0f : 1.0f; }
 inline float FClamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 
+// A player, as the ground shake reads it.
+struct ShellPlayer {
+    char pad0[0x248];
+    int view;           // 0x248
+    char pad24C[0x58C - 0x24C];
+    int rumble;         // 0x58C
+    char pad590[0x67C - 0x590];
+    Vec3 eye;           // 0x67C
+};
+
+extern float lbl_804D36D0;  // smallest and largest rolling distance
+extern float lbl_804D36D4;
+extern float lbl_804D3708;  // fn_800C5E00 arguments, far and near
+extern float lbl_804D370C;
+extern float lbl_804D5500;
+extern float lbl_804D3710;
+extern float lbl_804D3714;  // rumble arguments, far and near
+extern float lbl_804D3718;
+extern float lbl_804D371C;
+extern float lbl_804D3720;
+extern float lbl_804D3724;
+extern float lbl_804D3728;
+extern float lbl_804D5504;  // full strength distance
+extern float lbl_804D372C;  // zero strength distance
+
+inline float FLerp(float a, float b, float t) { return t * (b - a) + a; }
+
+// Shakes and rumbles every player near the rolling crab.  The same loop stands in fn_80261480 and fn_80261D58.
+inline void ShellShakePlayers(Actor* a) {
+    for (int i = 0; i < ActorCount(); i++) {
+        ShellPlayer* p = ActorGet(i);
+        Vec3 d;
+
+        d.x = p->eye.x - a->f84;
+        d.y = p->eye.y - a->f88;
+        d.z = p->eye.z - a->f8C;
+        float t = 1.0f - (fn_800E1020(&d) - lbl_804D5504) / (lbl_804D372C - lbl_804D5504);
+        if (t < 0.0f) {
+            t = 0.0f;
+        } else if (t > 1.0f) {
+            t = 1.0f;
+        }
+        if (t > 0.0f) {
+            fn_800C5E00(p->view, 1, (int)FLerp(lbl_804D3708, lbl_804D370C, t),
+                        (int)FLerp(lbl_804D5500, lbl_804D3710, t), 0);
+            int low = (int)FLerp(lbl_804D371C, lbl_804D3720, t);
+            int high = (int)FLerp(lbl_804D3724, lbl_804D3728, t);
+            fn_800E1C04(p->rumble, 3, (int)FLerp(lbl_804D3714, lbl_804D3718, t), low, low, high, high);
+        }
+    }
+}
+
+inline void VecCross(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->y * b->z - a->z * b->y;
+    out->y = a->z * b->x - a->x * b->z;
+    out->z = a->x * b->y - a->y * b->x;
+}
+
+inline float VecDot(const Vec3* a, const Vec3* b) { return a->x * b->x + a->y * b->y + a->z * b->z; }
+
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
+// whole unit matches: retail does the length math with ps_rsqrte/ps_res here.
+inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
 // Speeds *speed up towards a target `diff` away, or brakes once the stopping distance is reached (the same block
 // stands in fn_80261480, fn_80261D58 and fn_80264D5C).
 inline void SpeedApproach(Actor* a, float* speed, float diff, float accel, float limit) {
@@ -396,6 +496,10 @@ extern int lbl_804D3738;
 extern int lbl_804D375C;
 extern float lbl_804D36D8;
 extern float lbl_804D36DC;
+extern float lbl_804D36F4;
+extern float lbl_804D36F8;
+extern float lbl_804D36FC;
+extern float lbl_804D3700;
 extern float lbl_804D3704;
 extern float lbl_804D3730;
 extern float lbl_804D373C;
@@ -912,8 +1016,6 @@ extern ShellParticle lbl_804A2A40;
 u32 EmitterCreate(ShellEmitter* e);                             // 0x800D3D88
 void EmitterSetEnabled(u32 e, int on);                          // 0x800D3430
 extern "C" void BoneSetMatrix(float* out, Mtx34* m);            // 0x800A0AC4
-extern "C" void fn_8009F7A8(Mtx34* out, Vec3* v);
-extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int col);
 extern "C" void fn_800A02C0(Mtx34* m, Vec3* v, int col);
 extern float lbl_804D9FD0;
 extern float lbl_804D9FD4;
@@ -1435,7 +1537,7 @@ int ShellEnterBoneSnapMsg(Actor* a, int next) {
     Vec3 p;
     Vec3 d;
     float len;
-    float tmp[3];
+    Vec3 angles;
 
     a->f240 = 0.0f;
     a->f244 = 0.0f;
@@ -1452,8 +1554,8 @@ int ShellEnterBoneSnapMsg(Actor* a, int next) {
     d.z = a->f8C - b->posZ;
     len = fn_800E1020(&d);
     b->dist = len;
-    fn_8016D440(tmp, &d);
-    b->fB8 = tmp[2];
+    fn_8016D440(&angles, &d);
+    b->fB8 = angles.z;
     if (a->handle != -1) {
         FxMsg msg;
         msg.id = a->handle;
@@ -1564,6 +1666,122 @@ int ShellStepAndAim(Actor* a) {
     return b->state;
 }
 
+// State 0x2D: finishes the last lap around the circle centred on beh->pos and stops at the start point (beh->dist and
+// beh->fB8 from there).
+extern "C" int fn_80261480(Actor* a) {
+    ShellBeh* b = a->beh;
+    int done = 0;
+    PlaceF place;
+    Vec3 after;
+    Vec3 before;
+    Vec3 d;
+    Vec3 left;
+    Vec3 unitBefore;
+    Vec3 unitAfter;
+    Vec3 axis;
+    Vec3 angles;
+
+    d.x = a->f84 - b->posX;
+    d.y = a->f88 - b->posY;
+    d.z = a->f8C - b->posZ;
+    float len = fn_800E1020(&d);
+    fn_8016D440(&left, &d);
+    left.z -= b->fB8;
+    EulerNormalize(&left, &left);
+
+    // The angle that the crab's own rotation turned in this step.
+    BoneGetMatrix((Mtx34*)&place, a->bones);
+    fn_800A025C(&before, (Mtx34*)&place, 1);
+    fn_80264D5C(a);
+    BoneGetMatrix((Mtx34*)&place, a->bones);
+    fn_800A025C(&after, (Mtx34*)&place, 1);
+    VecCross(&axis, &after, &before);
+    if (VecDot(&axis, &d) > 0.0f) {
+        if (left.z > 0.0f) {
+            left.z -= 360.0f;
+        }
+    } else if (left.z < 0.0f) {
+        left.z += 360.0f;
+    }
+
+    // Length of the arc that is left, and how much the roll has to stretch to cover it in whole turns.
+    float arc = fabsf(3.1415927f * (2.0f * (left.z / 360.0f)) * b->dist);
+    if (b->f70 < 0.0f) {
+        float turns = 0.0f;
+
+        while (turns < arc) {
+            turns += 7539.8228f;
+        }
+        b->f70 = arc / turns;
+        float stretch = arc / (turns - 7539.8228f);
+        if (1.0f - b->f70 > stretch - 1.0f) {
+            b->f70 = stretch;
+        }
+    }
+
+    fn_800E1098(1.0f, &unitBefore, &before);
+    fn_800E1098(1.0f, &unitAfter, &after);
+    float step = 7539.8228f * (fn_800A109C(VecDot(&unitBefore, &unitAfter)) / 360.0f) * b->f70;
+    if (step > fabsf(arc)) {
+        done = 1;
+        step = fabsf(arc);
+    }
+    if (step > 0.0f) {
+        FollowGetTargetObj(a->conditions);
+        float radius = b->dist;
+        if (radius < lbl_804D36D0) {
+            radius = lbl_804D36D0;
+        } else if (radius > lbl_804D36D4) {
+            radius = lbl_804D36D4;
+        }
+        float diff = radius - len;
+        float time = arc / (step / (0.001f * a->dt));
+        SpeedApproach(a, &b->f6C, diff, 1000.0f, 5000.0f);
+        b->f6C = diff / time;
+        len += 0.001f * (b->f6C * a->dt);
+        if (done) {
+            len = b->dist;
+        }
+
+        float angle = 360.0f * (step / (6.2831855f * b->dist));
+        VecCross(&axis, &after, &before);
+        VecNormalizeC(&axis, &axis);
+        VecNormalizeC(&d, &d);
+        if (VecDot(&axis, &d) < 0.0f) {
+            angle = -angle;
+        }
+        fn_8016D440(&angles, &d);
+        angles.z += angle;
+        if (done) {
+            angles.z = b->fB8;
+        }
+        fn_8016D4EC(&d, &angles);
+        fn_800E1098(len, &d, &d);
+        a->f84 = d.x + b->posX;
+        a->f88 = d.y + b->posY;
+        a->f8C = d.z + b->posZ;
+        VecCross(&after, &lbl_803C0054, &d);
+        fn_8009F7A8((Mtx34*)&place, &after);
+        place.pos.x = a->f84;
+        place.pos.y = a->f88;
+        place.pos.z = a->f8C;
+        PlacementToMatrix((Mtx34*)a, &place);
+        MtxGetEuler(&a->euler, (Mtx34*)&place);
+        Bone* bone = a->bones;
+        bone->pos.x = a->f84;
+        bone->pos.y = a->f88;
+        bone->pos.z = a->f8C;
+    }
+    ShellShakePlayers(a);
+    fn_8016EDD8(b->fx, &a->i24);
+    ZoneWalkNodes((ZoneList*)a->zones, (ZoneWalkFn)ShellCrabHitCb, (int)a);
+    if (done) {
+        b->next = 0x2E;
+        return 0x2E;
+    }
+    return b->state;
+}
+
 int ShellUpdateState(Actor* a) {
     if (a == 0) {
         return 0;
@@ -1635,6 +1853,137 @@ void ShellCrabInit(int owner, Actor* a) {
     lbl_804D3754 = FxFind("shell_roar2");
     lbl_804D3758 = FxFind("shell_laser");
     lbl_804D374C = FxFind("crab_pain");
+}
+
+// States 0x2A-0x2C: rolls around the circle centred on beh->pos, leaning into the turn and raising dust.
+extern "C" int fn_80261D58(Actor* a) {
+    ShellBeh* b = a->beh;
+    PlaceF place;
+    Vec3 after;
+    Vec3 before;
+    Vec3 delta;
+    Vec3 unitBefore;
+    Vec3 unitAfter;
+    Vec3 d;
+    Vec3 axis;
+    Vec3 toTarget;
+    Vec3 angles;
+    Vec3 dust;
+
+    if (b->f8C < lbl_804D36F8) {
+        b->f8C += a->dt;
+        if (b->f8C > lbl_804D36F8) {
+            b->f8C = lbl_804D36F8;
+        }
+        if (b->f8C < lbl_804D36FC) {
+            b->f84 = lbl_804D36F4 * (b->f8C / lbl_804D36FC);
+        } else if (b->f8C > lbl_804D3700) {
+            b->f84 = lbl_804D36F4 * (lbl_804D36F8 - b->f8C) / (lbl_804D36F8 - lbl_804D3700);
+        } else {
+            b->f84 = lbl_804D36F4;
+        }
+        b->f88 = 0.8f * (b->f8C / lbl_804D36F8) + 0.2f;
+    }
+
+    // Two steps: the second one advances the animation by the extra spin.
+    BoneGetMatrix((Mtx34*)&place, a->bones);
+    fn_800A025C(&before, (Mtx34*)&place, 1);
+    fn_80264D5C(a);
+    BoneGetMatrix((Mtx34*)&place, a->bones);
+    fn_800A025C(&after, (Mtx34*)&place, 1);
+    float dt = a->dt;
+    a->dt = b->f84 * dt;
+    fn_80264D5C(a);
+    a->dt = dt;
+
+    fn_800E1098(1200.0f, &unitBefore, &before);
+    fn_800E1098(1200.0f, &unitAfter, &after);
+    delta.x = unitAfter.x - unitBefore.x;
+    delta.y = unitAfter.y - unitBefore.y;
+    delta.z = unitAfter.z - unitBefore.z;
+    float step = fn_800E1020(&delta) * b->f88;
+    if (step > 0.0f) {
+        d.x = a->f84 - b->posX;
+        d.y = a->f88 - b->posY;
+        d.z = a->f8C - b->posZ;
+        float len = fn_800E1020(&d);
+        float radius;
+        Actor* target = (Actor*)FollowGetTargetObj(a->conditions);
+        if (target != 0) {
+            toTarget.x = (float)target->i24;
+            toTarget.y = (float)target->i28;
+            toTarget.z = (float)target->i2C;
+            toTarget.x -= b->posX;
+            toTarget.y -= b->posY;
+            toTarget.z -= b->posZ;
+            radius = fn_800E1020(&toTarget);
+        } else {
+            radius = len;
+        }
+        if (radius < lbl_804D36D0) {
+            radius = lbl_804D36D0;
+        } else if (radius > lbl_804D36D4) {
+            radius = lbl_804D36D4;
+        }
+        SpeedApproach(a, &b->f6C, radius - len, 100.0f, 500.0f);
+        len += 0.001f * (b->f6C * a->dt);
+
+        float angle = 360.0f * (step / (6.2831855f * len));
+        VecCross(&axis, &after, &before);
+        VecNormalizeC(&axis, &axis);
+        VecNormalizeC(&d, &d);
+        if (VecDot(&axis, &d) < 0.0f) {
+            angle = -angle;
+        }
+        float lean = 15.0f * (b->f6C / 500.0f) * -FSign(angle);
+        fn_8016D440(&angles, &d);
+        angles.z += angle;
+        dust.x = a->f84;
+        dust.y = a->f88;
+        dust.z = a->f8C;
+        fn_8016D4EC(&d, &angles);
+        fn_800E1098(len, &d, &d);
+        a->f84 = d.x + b->posX;
+        a->f88 = d.y + b->posY;
+        a->f8C = d.z + b->posZ;
+        VecCross(&after, &lbl_803C0048, &d);
+        fn_8016D440(&angles, &after);
+        angles.z += lean;
+        EulerNormalize(&angles, &angles);
+        fn_8016D4EC(&after, &angles);
+        fn_8009F7A8((Mtx34*)&place, &after);
+        place.pos.x = a->f84;
+        place.pos.y = a->f88;
+        place.pos.z = a->f8C;
+        PlacementToMatrix((Mtx34*)a, &place);
+        MtxGetEuler(&a->euler, (Mtx34*)&place);
+        Bone* bone = a->bones;
+        bone->pos.x = a->f84;
+        bone->pos.y = a->f88;
+        bone->pos.z = a->f8C;
+
+        // The dust flies back along the path, and up.
+        dust.x -= a->f84;
+        dust.y -= a->f88;
+        dust.z -= a->f8C;
+        VecNormalizeC(&dust, &dust);
+        dust.z += 0.4f;
+        VecNormalizeC(&dust, &dust);
+        if (b->f84 > 1.1920929e-07f) {
+            ShellRollDustStart(a, &dust);
+        }
+    }
+    ShellShakePlayers(a);
+    fn_8016EDD8(b->fx, &a->i24);
+    ZoneWalkNodes((ZoneList*)a->zones, (ZoneWalkFn)ShellCrabHitCb, (int)a);
+    if (b->state == 0x2B && HasCondition(a->conditions, 0x24) == 0 && HasCondition(a->conditions, 0x25) == 0) {
+        b->next = 0x2C;
+    }
+    if (b->state == 0x2B && HasCondition(a->conditions, 0x33) != 0) {
+        b->f70 = -1.0f;
+        b->next = 0x2D;
+    }
+    return b->state;
 }
 
 // Turn towards the heading, then step.
@@ -2799,6 +3148,7 @@ extern "C" void fn_80264D5C(Actor* a) {
 extern "C" void fn_80265ACC(Actor* a, int flags) {
     ShellBeh* b = a->beh;
     int play = 1;
+    float speed;
     float blend;
 
     if ((flags & 0x400) != 0) {
@@ -2812,7 +3162,7 @@ extern "C" void fn_80265ACC(Actor* a, int flags) {
         fn_8008F378(a->anim);
         fn_8008F4EC(a->anim, 0);
     }
-    float speed = 1.0f;
+    speed = 1.0f;
     b->flags &= ~0x10;
     int animA = ShellFindAnim(a, 0x6A55B03C, b->i90);
     int animB = ShellFindAnim(a, 0x2B849BEF, b->i90);
