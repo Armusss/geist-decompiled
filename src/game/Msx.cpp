@@ -265,7 +265,7 @@ extern Mtx34 gListenerMatrices[4];
 extern int lbl_804D4FB8;
 extern int lbl_804D4F8C;
 
-extern "C" void fn_80171F40(void* p);
+extern "C" void fn_80171F40(int* pos);
 extern "C" void fn_80175A90(Vec3* out, int* pos, int* dist);
 
 static inline int SoundSlotIndex(int h) {
@@ -656,7 +656,7 @@ extern "C" int fn_8016ECB8(Actor* camera) {
 
 // ListenerSet: sets up the sound listener from the camera.
 extern "C" int fn_8016ED08(Actor* camera) {
-    fn_80171F40((char*)camera + 0x24);
+    fn_80171F40((int*)((char*)camera + 0x24));
     ActorGetMatrix(&gListenerMatrices[0], camera);
     lbl_804D4FB8 = 1;
     if (lbl_804D4F8C != 0) {
@@ -758,7 +758,8 @@ struct SoundId {
 // A reverb entry of the sound data (0x1C bytes).
 struct SoundReverb {
     int preset;   // 0x00: preset index (a name offset until loaded)
-    u8 pad4[0x1C - 4];
+    int min[3];   // 0x04: the box the preset applies in
+    int max[3];   // 0x10
 };
 
 extern SoundId* lbl_804D4FD8;   // built sound ids (0 when the sound data was not built)
@@ -990,6 +991,27 @@ extern "C" void fn_8016F8EC(void) {
     }
     if (lbl_804D4F84 != 0) {
         ScreenPrintf("Reverb %s (%d)\n", lbl_803A7CA8[lbl_804D4FC8], lbl_804D4FCC);
+    }
+}
+
+extern int lbl_804D2FF4;   // reverb zones enabled
+
+// ReverbUpdateZone: applies the preset of the first reverb box holding pos (preset 0 outside them all).
+extern "C" void fn_80171F40(int* pos) {
+    int i;
+
+    if (lbl_804D2FF4 != 0) {
+        for (i = 0; i < lbl_804D4FE4; i++) {
+            SoundReverb* zone = &lbl_804D4FDC[i];
+
+            if ((((pos[0] - zone->min[0]) | (pos[1] - zone->min[1]) | (pos[2] - zone->min[2]) |
+                  (zone->max[0] - pos[0]) | (zone->max[1] - pos[1]) | (zone->max[2] - pos[2])) >>
+                 31) == 0) {
+                ReverbSetPreset(lbl_804D4FDC[i].preset);
+                return;
+            }
+        }
+        ReverbSetPreset(0);
     }
 }
 
@@ -1638,7 +1660,6 @@ extern "C" void* fn_80175000(size_t size) { return MemAlloc(size, "Msx.cpp", 0x4
 // TODO (not drafted yet, 0x114 bytes at 0x80170B14): fn_80170B14
 // TODO (not drafted yet, 0x180 bytes at 0x80170F64): fn_80170F64
 // TODO (not drafted yet, 0x16C bytes at 0x801710E4): fn_801710E4
-// TODO (not drafted yet, 0x478 bytes at 0x80171F40): fn_80171F40
 // TODO (not drafted yet, 0x2A8 bytes at 0x801723B8): fn_801723B8
 // TODO (not drafted yet, 0x1278 bytes at 0x80172660): fn_80172660
 // TODO (not drafted yet, 0x484 bytes at 0x801738D8): fn_801738D8
