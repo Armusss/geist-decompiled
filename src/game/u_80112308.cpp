@@ -15,6 +15,8 @@
 #include "game/types.h"
 #include "game/msg.h"
 
+struct Owner;
+
 typedef unsigned long u32;
 typedef unsigned char u8;
 
@@ -1555,7 +1557,9 @@ void GfxSetCopyFilter(int i) {
 
 // Actor fields used by GfxOwnerBrightness and the look behaviour below.
 struct LookActor {
-    char pad0[0x268];
+    char pad0[0x30];
+    int (*msgFn)(int msg, void* data);   // 0x30
+    char pad34[0x234];
     int unk268;            // 0x268
     char pad26C[4];
     char conds[0x18];      // 0x270 condition bits / follow range
@@ -1610,7 +1614,8 @@ struct LookData {
     } t;
 };
 struct LookBeh {
-    char pad0[0xBC];
+    void (*event)(u32 hash, LookActor* a);   // 0x00
+    char pad4[0xB8];
     int unkBC;             // 0xBC
     char padC0[0x18];
     void* update;          // 0xD8
@@ -1642,9 +1647,154 @@ extern "C" void fn_800B1F20(void* actor, int slot);
 extern "C" void fn_800B2418(float f, void* actor, int slot);
 extern "C" int fn_800B22F8(void* actor, int slot);
 extern "C" void fn_800B2454(void* actor, int slot);
+extern "C" int fn_800BAF40(void* actor);
+extern "C" void fn_800BC56C(void* actor, void* target);
+extern "C" void fn_800BC5A8(void* actor, Vec3* pos);
+float OwnerValue(Owner* o, void* target);
+float OwnerValue(Owner* o, Vec3* pos);
+int FollowLineCheck(void* actor, void* target);
+int FollowLineCheckPos(void* actor, float* pos);
 
-// TODO (not drafted yet, 0x510 bytes at 0x80116078): state 1 update
-extern "C" int fn_80116078(LookActor* a, LookBeh* b);
+// Value of the followed target as the actor sees it, or -1.
+static inline float LookTargetValue(LookActor* a, LookData* d) {
+    switch (d->mode) {
+    case 0:
+        break;
+    case 2:
+        if (d->t.target != -1) {
+            Msg400 q;
+            if (SendMsg(d->t.target, 0x400, &q) != 0 && q.actor != 0) {
+                return OwnerValue((Owner*)a, (void*)q.actor);
+            }
+        }
+        return -1.0f;
+    case 1:
+        return OwnerValue((Owner*)a, &d->t.pos);
+    }
+    return -1.0f;
+}
+
+// Is the way to the followed target clear?
+static inline int LookLineCheck(LookActor* a, LookData* d) {
+    switch (d->mode) {
+    case 0:
+        break;
+    case 2: {
+        Msg400 q;
+        SendMsg(d->t.target, 0x400, &q);
+        return FollowLineCheck(a, q.actor);
+    }
+    case 1:
+        return FollowLineCheckPos(a, (float*)&d->t.pos);
+    }
+    return 0;
+}
+
+// Starts moving to the followed target.
+static inline void LookStartMove(LookActor* a, LookData* d) {
+    switch (d->mode) {
+    case 0:
+        break;
+    case 2: {
+        Msg400 q;
+        SendMsg(d->t.target, 0x400, &q);
+        fn_800BC56C(a, q.actor);
+        break;
+    }
+    case 1:
+        fn_800BC5A8(a, &d->t.pos);
+        break;
+    }
+}
+
+// 0x80116078 state 1 update.
+extern "C" int fn_80116078(LookActor* a, LookBeh* b) {
+    if (a == 0) {
+        return 0;
+    }
+
+    LookData* d = b->data;
+    int slot = fn_800B26B8();
+    void* target;
+
+    fn_800B261C(a, slot, &target);
+    if (slot < 4) {
+        if (fn_800B1EF4(a, slot) == 0) {
+            if (target != 0 && target != a) {
+                Msg400 q;
+                q.actor = (Actor*)target;
+                ((LookActor*)target)->msgFn(0x400, &q);
+            }
+        } else {
+            fn_800B2454(a, slot);
+        }
+    }
+
+    if (d->t.target == -1) {
+        return 1;
+    }
+    if (d->mode == 0) {
+        return 1;
+    }
+    if (d->mode == 2) {
+        Msg400 q;
+        if (SendMsg(d->t.target, 0x400, &q) == 0 || q.actor == 0) {
+            d->t.target = -1;
+            d->mode = 0;
+            return 1;
+        }
+    }
+
+    if (LookTargetValue(a, d) < d->range) {
+        if (d->mode == 2) {
+            u32 kind;
+            TevFxQuery(&kind, d->t.target, 0x7C18FE9E, 0);
+            if ((int)kind != -1 && (int)(kind >> 24) == 0x13) {
+                Msg400 q;
+                if (SendMsg(kind, 0x400, &q) != 0 && q.actor != 0 && MemFlagIsSet(((LookActor*)q.actor)->conds, 0xB)) {
+                    b->event(0x30A0D567, a);
+                    return 0;
+                }
+            }
+        }
+        b->event(0x3147A953, a);
+        d->mode = 0;
+        RangeResetPending(a->conds);
+        return 1;
+    }
+
+    if (LookLineCheck(a, d) != 0) {
+        if (d->mode == 2 && (int)((u32)d->t.target >> 24) == 3) {
+            u32 open;
+            u32 kind;
+            TevFxQuery(&open, d->t.target, 0x33032FA9, 0);
+            TevFxQuery(&kind, d->t.target, 0x7C18FE9E, 0);
+            if ((int)open != 0) {
+                if ((int)kind != -1 && (int)(kind >> 24) == 0x13) {
+                    Msg400 q;
+                    if (SendMsg(kind, 0x400, &q) != 0 && q.actor != 0 &&
+                        MemFlagIsSet(((LookActor*)q.actor)->conds, 0xB)) {
+                        b->event(0x30A0D567, a);
+                    }
+                } else {
+                    b->event(0x6D5846FD, a);
+                }
+            } else {
+                b->event(0x30A0D567, a);
+            }
+        } else {
+            b->event(0x6D5846FD, a);
+        }
+    }
+
+    if (fn_800BAF40(a) == -1) {
+        LookStartMove(a, d);
+        if (fn_800BAF40(a) == -1) {
+            b->event(0xACBEC0A8, a);
+        }
+    }
+    return 0;
+}
 
 // 0x80116588 state 0 update (same code as u_80120D98's HazardTrackSlotStart).
 extern "C" int fn_80116588(LookActor* a, LookBeh* b) {
