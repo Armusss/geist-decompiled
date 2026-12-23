@@ -183,6 +183,12 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-22 opus-1 p39 (Phase 1 first drafts; units stay NonMatching; diff words from unit.py):
+  - u_801DE7A0: fn_801DE990, fn_801DEF0C, fn_801DF840 match; fn_801DF198 51 (min/max stack order swapped, two
+    register pairs; a box struct and other declaration orders are worse), fn_801E00C0 3 (`tex` r23 vs r29),
+    fn_801E047C 107 (table base gets an extra copy; extern struct, static struct and a strip inline do not help).
+    TrailFind now takes the low 24 bits (the message handler passes them unmasked). Inlines TrailAlloc (repeated
+    null test), TrailNewHandle (counter step repeated), TrailRingSet (block repeated with own stack vectors).
 - 2026-12-22 opus-1 p38 (Phase 1 first drafts, five units stay NonMatching; report fuzzy %):
   - u_800C6E8C: fn_800C8564, fn_800C94E4 match; fn_800C8944 99.48 (registers: bitset size, third loop),
     fn_800C8F6C 99.45 (one extra `mr r0,r3; mr r27,r0` after fn_800C7E80). Fixed the inverted handle test in the
