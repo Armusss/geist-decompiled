@@ -108,7 +108,11 @@ struct Hud {
     int unk15B4;              // 0x15B4
     u8 pad15B8[0x15E4 - 0x15B8];  // 0x15B8
     float unk15E4;            // 0x15E4 (HUD alpha, 0..1)
-    u8 pad15E8[0x26E4 - 0x15E8];  // 0x15E8
+    u8 pad15E8[0x1D94 - 0x15E8];  // 0x15E8
+    int unk1D94;              // 0x1D94
+    u8 pad1D98[0x1D9C - 0x1D98];  // 0x1D98
+    unsigned long unk1D9C;    // 0x1D9C (current host action id)
+    u8 pad1DA0[0x26E4 - 0x1DA0];  // 0x1DA0
     Actor* unk26E4;           // 0x26E4
     u8 pad26E8[0x2730 - 0x26E8];  // 0x26E8
     float unk2730;            // 0x2730
@@ -141,11 +145,11 @@ struct HudElem {
     float unk30;              // 0x30
     float unk34;              // 0x34
     float unk38;              // 0x38
-    int unk3C;                // 0x3C
-    float unk40;              // 0x40
-    u8 pad44[0x48 - 0x44];    // 0x44
-    float unk48;              // 0x48
-    u8 pad4C[0x50 - 0x4C];    // 0x4C
+    unsigned long unk3C;      // 0x3C (host action id shown, 0 = none)
+    float unk40;              // 0x40 (its grow timer)
+    unsigned long unk44;      // 0x44 (the previous action id)
+    float unk48;              // 0x48 (its shrink timer)
+    float unk4C;              // 0x4C (pulse phase)
     float unk50;              // 0x50
     float unk54;              // 0x54
     float unk58;              // 0x58
@@ -1573,6 +1577,55 @@ extern "C" void fn_80167278(Hud* hud, HudPrompt* prompt, int arg) {
         }
     }
     prompt->key = 0;
+}
+
+void* FxFind(const char* name);
+extern "C" int FxStart(void* fx, int a, int b);
+
+// Tracks the host action icon: restarts its timers and plays a sound when the action changes.
+extern "C" void fn_80167D04(Hud* hud, HudElem* e, float dt) {
+    unsigned long action = 0;
+    if (hud->unk1D94 != 0) {
+        action = hud->unk1D9C;
+    }
+    if (e->unk3C == action) {
+        if (e->unk40 > 0.0f) {
+            e->unk40 -= dt;
+            if (e->unk40 <= 0.0f) {
+                e->unk40 = 0.0f;
+                e->unk44 = 0;
+            }
+            e->unk4C = 0.0f;
+        } else {
+            e->unk4C -= dt;
+            if (e->unk4C <= 0.0f) {
+                e->unk4C += 500.0f;
+            }
+        }
+        if (e->unk48 > 0.0f) {
+            e->unk48 -= dt;
+            if (e->unk48 <= 0.0f) {
+                e->unk48 = 0.0f;
+                e->unk44 = 0;
+            }
+        }
+    } else {
+        if (action != 0 && action != 0x1379C466 && action != 0xA53F7E23 && action != 0x7F044060) {
+            if (PlayerInHost((Actor*)hud)) {
+                FxStart(FxFind("host_action"), 0, 0);
+            } else {
+                FxStart(FxFind("host_action"), 0, 0);
+            }
+        }
+        if (e->unk40 > 0.0f) {
+            e->unk48 = e->unk40;
+        } else {
+            e->unk48 = 300.0f;
+        }
+        e->unk40 = 300.0f;
+        e->unk44 = e->unk3C;
+        e->unk3C = action;
+    }
 }
 
 extern int lbl_804D4EF8;
