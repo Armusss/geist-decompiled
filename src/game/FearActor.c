@@ -772,7 +772,7 @@ extern "C" int fn_800F8130(int emitter, int i);
 extern "C" u32 fn_800F7A90(int id);
 extern "C" int fn_800F7D28(int emitter, int id);
 extern "C" void fn_800F825C(int emitter, int id, int count);
-void Fn800F840C(int emitter, int id, int count);
+int Fn800F840C(int emitter, int id, int count);
 void PlacementToMatrix(Mtx34* m, PlaceF* p);
 extern "C" void fn_8016D68C(Vec3* out, Vec3* in);
 void GhostNotify(void* p, int a, int b);
@@ -2167,6 +2167,22 @@ static inline void OptionFov(Actor* p, float* out)
     *out = sFovTable[*(int*)&q.result];
 }
 
+// The most the player's own meter can hold (retail runs the same choice in fn_8005AB58 and fn_80060760).
+static inline void GhostMaxValue(Actor* p, float* out)
+{
+    if (fn_802A1D04() == 3) {
+        if (p->mUnk2798 != -1) {
+            OptionFov(p, out);
+        } else {
+            *out = 6800.0f * (1.0003f * MusicProgress());
+        }
+    } else if (fn_802A1D04() != 0) {
+        OptionFov(p, out);
+    } else {
+        *out = 6800.0f * (1.0003f * MusicProgress());
+    }
+}
+
 extern "C" void fn_800770F8(Actor* p, float* a, float* b, int c);
 extern "C" float fn_800A1418(float value);
 extern "C" void fn_800B42E0(Vec3* pos, int actor, int priority, u32 flags, float value);
@@ -3372,6 +3388,185 @@ extern "C" int fn_8005A4CC(Actor** pp)
     return (int)(h->mId >> 24) != 0x13;
 }
 
+// Arguments of an item pickup: up to three items with their counts, at a place.
+struct PlayerItemArgs {
+    Actor* mPlayer;   // 0x00
+    int mUnk04;       // 0x04
+    u32 mItem[3];     // 0x08
+    int mCount[3];    // 0x14
+    Vec3 mPos;        // 0x20
+};
+int EffectRowClass(int id);
+extern "C" int fn_800F7994(int id, u32 hash);
+
+// 0x8005A4FC: picks up the items that are weapons, if the player is close enough
+extern "C" int fn_8005A4FC(PlayerItemArgs* args)
+{
+    Actor* p = args->mPlayer;
+    if (p->mUnk1500 <= 0.0f) {
+        return 0;
+    }
+    float dx = ((Placement*)p)->pos.x;
+    float dy = ((Placement*)p)->pos.y;
+    float dz = ((Placement*)p)->pos.z;
+    dx -= args->mPos.x;
+    dy -= args->mPos.y;
+    dz -= args->mPos.z;
+    if (fn_802A1D04() == 0 || __fabsf(dx * dx + dy * dy + dz * dz) <= 262144.0f) {
+        int i;
+        int count = 0;
+        int emitter;
+        QueryInt(p->mId, 0x2DA8293C, &emitter);
+        for (i = 0; i < 3; i++) {
+            if (args->mItem[i] != 0) {
+                int id = Fn800F8A98(args->mItem[i]);
+                if (id != 0) {
+                    int row = EffectRowClass(id);
+                    if (PlayerInHostInline(p) && !(row & 2)) {
+                        continue;
+                    }
+                    if (!PlayerInHostInline(p) && !(row & 1)) {
+                        continue;
+                    }
+                    switch ((int)fn_800F7A90(id)) {
+                    case 0x001EB6CE:
+                    case (int)0x8CA7FE7C:
+                        if (Fn800F840C(emitter, id, args->mCount[i])) {
+                            FxStart(FxFind("multi_genericpickup"), 0, 0);
+                            count++;
+                        }
+                        break;
+                    }
+                }
+                if (count) {
+                    return 1;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+// Message 0xC0A: give the player `mAmount` of a full meter; the handler sets mResult to 1 if it refuses.
+struct PlayerGiveMsg {
+    Actor* mFrom;     // 0x00
+    float mAmount;    // 0x04
+    int mResult;      // 0x08
+    int mUnk0C;       // 0x0C
+};
+// Gives one item to the player (inlined: retail passes its result on in r3).
+static inline int PlayerTakeItem(Actor* p, int id, int count)
+{
+    PlayerGiveMsg m;
+    if (p->mUnk1500 < 1.0f) {
+        return 0;
+    }
+    switch (fn_800F8AF4(id)) {
+    case (int)0xECA3D57B:
+        m.mAmount = 0.1f;
+        break;
+    case (int)0xECA3D5B9:
+        m.mAmount = 0.3f;
+        break;
+    case (int)0xECA3D5F7:
+        m.mAmount = 0.5f;
+        break;
+    case (int)0xA7D6DA15:
+        m.mAmount = 1.0f;
+        break;
+    default: {
+        int emitter;
+        QueryInt(p->mId, 0x2DA8293C, &emitter);
+        return Fn800F840C(emitter, id, count);
+    }
+    }
+    m.mFrom = p;
+    p->mHandler(0xC0A, &m);
+    if (m.mResult == 1) {
+        return 0;
+    }
+    return 1;
+}
+
+// 0x8005A7A4: picks up the items (ammunition and refills), if the player is close enough
+extern "C" int fn_8005A7A4(PlayerItemArgs* args)
+{
+    Actor* p = args->mPlayer;
+    if (p->mUnk1500 <= 0.0f) {
+        return 0;
+    }
+    float dx = ((Placement*)p)->pos.x;
+    float dy = ((Placement*)p)->pos.y;
+    float dz = ((Placement*)p)->pos.z;
+    dx -= args->mPos.x;
+    dy -= args->mPos.y;
+    dz -= args->mPos.z;
+    if (fn_802A1D04() == 0 || __fabsf(dx * dx + dy * dy + dz * dz) <= 262144.0f) {
+        int i;
+        int count = 0;
+        for (i = 0; i < 3; i++) {
+            if (args->mItem[i] != 0) {
+                int id = Fn800F8A98(args->mItem[i]);
+                if (id != -1) {
+                    int row = EffectRowClass(id);
+                    if (PlayerInHostInline(p) && !(row & 2)) {
+                        continue;
+                    }
+                    if (!PlayerInHostInline(p) && !(row & 1)) {
+                        continue;
+                    }
+                    if (PlayerTakeItem(p, id, args->mCount[i])) {
+                        int fx = fn_800F7994(id, 0x7D08164B);
+                        if (fx != -1) {
+                            FxStart((void*)fx, 0, 0);
+                        }
+                        count++;
+                    }
+                }
+            }
+        }
+        if (count) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Arguments of a meter refill step.
+struct PlayerRefillArgs {
+    Actor* mPlayer;   // 0x00
+    float mRate;      // 0x04 fraction of the full meter
+    int mWasFull;     // 0x08
+};
+
+// 0x8005AB58: refills the meter (the host's inside a host, else the player's own) by a fraction of its size
+extern "C" int fn_8005AB58(PlayerRefillArgs* args)
+{
+    Actor* p = args->mPlayer;
+    float max;
+    float* value;
+    if (PlayerInHostInline(p)) {
+        value = &p->mUnk2730;
+        max = p->mUnk2734;
+    } else {
+        value = &p->mUnk1500;
+        GhostMaxValue(p, &max);
+    }
+    if (*value < 1.0f) {
+        return 0;
+    }
+    if (*value == max) {
+        args->mWasFull = 1;
+    } else {
+        args->mWasFull = 0;
+    }
+    *value += (float)(int)(max * args->mRate);
+    if (*value > max) {
+        *value = max;
+    }
+    return 1;
+}
+
 // 0x8005AAF8: id of the player's host (-1 if the player is not inside one)
 extern "C" u32 fn_8005AAF8(Actor* a)
 {
@@ -3559,17 +3754,7 @@ extern "C" int fn_80060760(PlayerViewArgs* v)
     v->mUnk10 = p->mUnk2730;
     v->mUnk14 = p->mUnk2734;
     v->mUnk18 = p->mUnk1500;
-    if (fn_802A1D04() == 3) {
-        if (p->mUnk2798 != -1) {
-            OptionFov(p, &v->mFov);
-        } else {
-            v->mFov = 6800.0f * (1.0003f * MusicProgress());
-        }
-    } else if (fn_802A1D04() != 0) {
-        OptionFov(p, &v->mFov);
-    } else {
-        v->mFov = 6800.0f * (1.0003f * MusicProgress());
-    }
+    GhostMaxValue(p, &v->mFov);
     return 1;
 }
 
