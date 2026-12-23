@@ -369,8 +369,38 @@ extern "C" void fn_801AF4D0();
 // TODO (not drafted yet, 0xC8 bytes at 0x801AF5AC): game logic
 extern "C" void fn_801AF5AC();
 
-// TODO (not drafted yet, 0xA8 bytes at 0x801AF674): game logic
-extern "C" void fn_801AF674();
+extern "C" int fn_80117FB4(void);
+
+// Only the fields fn_801AF674 reads (names are guesses).
+struct TagRef {
+    u32 hash;
+};
+struct TagHolder {
+    unsigned char pad000[0x130];
+    TagRef* tag;                               // 0x130
+};
+
+// Whether the object's tag is one of three (or fn_80117FB4 says no).
+extern "C" int fn_801AF674(TagHolder* obj) {
+    TagRef* tag;
+
+    if (obj == 0) {
+        return 0;
+    }
+    tag = obj->tag;
+    if (fn_80117FB4() == 0) {
+        return 1;
+    }
+    switch (tag->hash) {
+    case 0x3147A953:
+        return 1;
+    case 0xACBEC0A8:
+        return 1;
+    case 0x3529A482:
+        return 1;
+    }
+    return 0;
+}
 
 // TODO (not drafted yet, 0xD0 bytes at 0x801AF71C): game logic
 extern "C" void fn_801AF71C();

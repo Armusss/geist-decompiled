@@ -281,8 +281,21 @@ void fn_802285D8(int a, int b, int c, int d, int e, float f) {
     fn_80227DD8(a, b, c, d, e, f, 0.0f, 0.0f, 0.0f, -1);
 }
 //@@end
-// TODO (not drafted yet, 0x80 bytes at 0x80228608)
-// fn_80228608
+// Frees every mesh and the slot table.
+extern "C" void fn_80228608(void) {
+    int i;
+
+    if (lbl_804D5418 != 0) {
+        for (i = 0; i != 64; i++) {
+            if (lbl_804D5418[i] != 0) {
+                ActorUnlinkOwnerObjects(lbl_804D5418[i]);
+                VFree(lbl_804D5418[i]);
+            }
+        }
+        VFree(lbl_804D5418);
+        lbl_804D5418 = 0;
+    }
+}
 //@@80228688
 // Draws every mesh marked for this frame and clears the mark. Vertex colours fade towards white while a mesh
 // appears and disappears.
