@@ -1627,16 +1627,10 @@ static inline bool Fits(int avail, int need) {
     return avail > 0 && need > 0;
 }
 
-// Room file chunk handler: rebuilds the free list of actor nodes, then byte-swaps the file and points its tables
-// into it.
-extern "C" int fn_80021284(void* data, int size, void* arg) {
-    char* p = (char*)data;
-    int left;
-    RoomFile* file;
-    int bytes;
-    int total;
+// ObjNodesReset: puts every node on the free list. Inline: retail copies the zeroed loop counter into the offset
+// register (`li r3,0; mr r4,r3`), as for the locals of an inlined helper.
+static inline void ObjNodesReset(void) {
     int i;
-    int j;
 
     memset(lbl_804D41EC, 0, 0xB000);
     lbl_804D41E8 = 0;
@@ -1646,6 +1640,20 @@ extern "C" int fn_80021284(void* data, int size, void* arg) {
         lbl_804D41EC[i].next = i + 1;
     }
     lbl_804D41EC[0x15FF].next = -1;
+}
+
+// Room file chunk handler: rebuilds the free list of actor nodes, then byte-swaps the file and points its tables
+// into it.
+extern "C" int fn_80021284(void* data, int size, void* arg) {
+    char* p = (char*)data;
+    RoomFile* file;
+    int left;
+    int bytes;
+    int total;
+    int i;
+    int j;
+
+    ObjNodesReset();
 
     file = (RoomFile*)(size > 0 ? p : 0);
     lbl_804D41C4 = file;
@@ -1678,11 +1686,12 @@ extern "C" int fn_80021284(void* data, int size, void* arg) {
     total = 0;
     for (i = 0; i < file->blockCount; i++) {
         RoomBlock* block = &lbl_804D41CC[i];
-        bytes = block->size;
-        block->data = Fits(left, bytes) ? p : 0;
-        p += bytes;
-        left -= bytes;
-        total += bytes;
+        int blockSize = block->size;
+
+        block->data = Fits(left, blockSize) ? p : 0;
+        p += blockSize;
+        left -= blockSize;
+        total += blockSize;
     }
     bytes = ((total + 15) & ~15) - total;
     p += bytes;
