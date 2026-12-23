@@ -2052,19 +2052,58 @@ float TimeScaleValue() {
     return lbl_804DA820;
 }
 
+// The 0x30-byte block at the start of a node; message 0x411 copies it out.
+struct NodeHdr {
+    int a[8];
+    int b;
+    int c[2];
+    int d;
+};
+
+// A node of the type-0x61 list (the twin of the type-0x62 actors of u_802A815C).
 struct ListNode {
-    char pad00[0x38];
-    int id;             // 0x38
-    char pad3C[0xFB0 - 0x3C];
+    NodeHdr hdr;                  // 0x00
+    void (*handler)(int, int*);   // 0x30
+    char pad34[4];
+    int id;                       // 0x38
+    IVec3* posPtr;                // 0x3C: points at pos
+    char pad40[4];
+    int i44;                      // 0x44
+    char pad48[4];
+    int i4C;                      // 0x4C
+    IVec3 pos;                    // 0x50
+    IVec3 size;                   // 0x5C
+    int state;                    // 0x68
+    int i6C;                      // 0x6C
+    void* ptr70;                  // 0x70: points at v80
+    int i74;                      // 0x74
+    char pad78[0x80 - 0x78];
+    Vec3 v80;                     // 0x80
+    char pad8C[0xF9C - 0x8C];
+    float fF9C;                   // 0xF9C
+    float fFA0;                   // 0xFA0
+    float fFA4;                   // 0xFA4
+    float fFA8;                   // 0xFA8: height of the box
+    int iFAC;                     // 0xFAC
     ListNode* next;     // 0xFB0
     ListNode* prev;     // 0xFB4
 };
 extern ListNode* lbl_804D5740;
 extern int lbl_804D5744;
 extern "C" void fn_8000F60C(int id);
-extern "C" void fn_8021284C(int id);
-extern "C" void fn_802A2210(int a, int b, int* c, int d);
-extern "C" void fn_80026660(int a, void (*fn)(int, int, int*, int), int b);
+extern "C" int fn_8021284C(int id);
+extern "C" int fn_802A2210(int id, int msg, int* data, int param);
+extern "C" void fn_80026660(int a, int (*fn)(int, int, int*, int), int b);
+extern "C" int fn_802A2638(int id, int* data);
+extern "C" int fn_802A2A7C(int id, int* data);
+extern "C" int fn_802A2C94(int id, int* data, int owner);
+extern "C" void fn_802A3688(void* node);
+extern "C" int fn_80212730(int id);
+extern "C" int fn_802127A0(int id, int anim, int arg, int* out, int a, int b, int c);
+extern "C" int fn_80212814(int id, int anim, int arg, int a, int b, int c);
+extern "C" void fn_8000F874();
+void DeferAdd(int kind, Vec3* pos, void (*fn)(void*), void* obj);
+void ActorMsgForward(int a, int* b);
 void ActorUnlinkOwnerObjects(Actor* a);                 // 0x80022FF0
 
 // Frees every node of the global list.
@@ -2101,7 +2140,143 @@ void fn_802A214C(void) {
     fn_80026660(0x61, fn_802A2210, 0);
 }
 
-// TODO (not drafted yet, 0x428 bytes at 0x802A2210): not analysed
+// Look up a node by its low 24-bit id.
+static inline ListNode* ListFind(int id) {
+    for (ListNode* n = lbl_804D5740; n != 0; n = n->next) {
+        if ((n->id & 0xFFFFFF) == id) {
+            return n;
+        }
+    }
+    return 0;
+}
+
+static inline void IVec3Set(IVec3* v, int x, int y, int z) {
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
+// Allocate and link a fresh node.  Returns its id, or 0 on failure.
+static inline int ListCreate() {
+    ListNode* n = (ListNode*)VAlloc(0xFB8);
+    if (n != 0) {
+        lbl_804D5744++;
+        memset(n, 0, 0xFB8);
+        n->id = (lbl_804D5744 & 0xFFFFFF) | 0x61000000;
+        n->handler = ActorMsgForward;
+        n->i44 = -1;
+        n->posPtr = &n->pos;
+        n->i4C = 0x44;
+        n->state = 0;
+        n->i6C = 1;
+        n->fF9C = 40.0f;
+        n->fFA0 = 600.0f;
+        n->fFA4 = 1000.0f;
+        n->fFA8 = 2000.0f;
+        n->iFAC = 0;
+        IVec3Set(&n->pos, -100, 0, -100);
+        IVec3Set(&n->size, 100, (int)n->fFA8, 100);
+        n->ptr70 = &n->v80;
+        n->i74 = 3;
+        AssetFind(0xF2E2BEB8, 0xFAC4DCB6);
+        fn_8000F874();
+        n->next = lbl_804D5740;
+        if (lbl_804D5740 != 0) {
+            lbl_804D5740->prev = n;
+        }
+        lbl_804D5740 = n;
+        return n->id;
+    }
+    return 0;
+}
+
+// msg 0x400: hand back the node itself.
+static inline int ListGetMsg(int id, int* data) {
+    id &= 0xFFFFFF;
+    ListNode* n = ListFind(id);
+    if (n != 0) {
+        data[0] = (int)n;
+        return 1;
+    }
+    return 0;
+}
+
+// msg 0: queue the node's renderer.
+static inline int ListDrawMsg(int id, int* data) {
+    id &= 0xFFFFFF;
+    ListNode* n = ListFind(id);
+    if (n != 0) {
+        DeferAdd(1, &n->v80, fn_802A3688, n);
+    }
+    return 0;
+}
+
+// msg 0x411: copy the node's header block out.
+static inline int ListGetHdrMsg(int id, int* data) {
+    id &= 0xFFFFFF;
+    ListNode* n = ListFind(id);
+    if (n != 0) {
+        *(NodeHdr*)(data + 4) = n->hdr;
+        return 1;
+    }
+    return 0;
+}
+
+// msg 0x415: attach, detach or stop the node's owner link.
+static inline int ListOwnerMsg(int id, int* data) {
+    id &= 0xFFFFFF;
+    ListNode* n = ListFind(id);
+    if (n != 0) {
+        int arg = data[1];
+        if (arg != -1) {
+            if (data[3] != 0) {
+                return fn_802127A0(n->id, arg, data[2], data + 4, 1, 0, 0);
+            }
+            return fn_80212814(n->id, arg, data[2], 1, 0, 0);
+        }
+        return fn_8021284C(n->id);
+    }
+    return 0;
+}
+
+// msg 0x41E: create a new node.
+static inline int ListCreateMsg(int id, int* data) {
+    switch (data[1]) {
+    case 0x12D80:
+        data[3] = ListCreate();
+        break;
+    default:
+        return 0;
+    }
+    return 1;
+}
+
+// Message handler for the type-0x61 nodes: find, query, create and dispatch.
+extern "C" int fn_802A2210(int id, int msg, int* data, int param) {
+    id &= 0xFFFFFF;
+    data[0] = (int)ListFind(id);
+    int agent = id | 0x61000000;
+
+    switch (msg) {
+    case 0x400:
+        return ListGetMsg(agent, data);
+    case 0:
+        return ListDrawMsg(agent, data);
+    case 0x414:
+        return fn_802A2C94(agent, data, fn_80212730(agent));
+    case 0x415:
+        return ListOwnerMsg(agent, data);
+    case 0x411:
+        return ListGetHdrMsg(agent, data);
+    case 0x413:
+        return fn_802A2A7C(agent, data);
+    case 0x41D:
+        return fn_802A2638(agent, data);
+    case 0x41E:
+        return ListCreateMsg(agent, data);
+    }
+    return 0;
+}
 // TODO (not drafted yet, 0x410 bytes at 0x802A2638): not analysed
 void ActorMsgForward(int a, int* b) {
     fn_802A2210(*(int*)(*b + 0x38), a, b, 0);
