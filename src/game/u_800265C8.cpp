@@ -10,8 +10,8 @@
 // touched only from this range; .sdata 0x804D2660-0x804D2678, .rodata 0x80342480.
 // The handler part (to 0x80026B50) reads no pool, and LightsBroadcast/fn_80029080 call SendMsg, LightsInit
 // calls fn_80026660/fn_80026680: nothing separates the two parts, so they stay one file.
-// auto_inline off: retail calls fn_80026660/fn_80026680 from LightsInit and IntSwap (0x1C bytes) from
-// fn_80027158 instead of inlining them, although they are defined earlier in this file.
+// auto_inline off: retail calls fn_80026660/fn_80026680 from LightsInit instead of inlining them, although they
+// are defined earlier in this file.
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include "game/types.h"
