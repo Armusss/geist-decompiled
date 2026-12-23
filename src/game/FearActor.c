@@ -35,7 +35,9 @@ static const char* sLevelNames[] = {"LOW", "MEDIUM", "HIGH"};
 struct PlayerAnimSet {
     u32 mHash;                // 0x00 kind of the set
     int mUnk04;               // 0x04 tuning record of the set
-    u8 mUnk08[0x14 - 0x08];   // 0x08
+    u8 mUnk08[0x0C - 0x08];   // 0x08
+    u32 mUnk0C;               // 0x0C name hash
+    u8 mUnk10[0x14 - 0x10];   // 0x10
     u32 mUnk14;               // 0x14 id of the anim files below
     u32 mUnk18;               // 0x18
     u32 mUnk1C;               // 0x1C
@@ -221,7 +223,8 @@ struct Actor {
     float mUnk718;              // 0x718
     u8 mUnk71C[0x72C - 0x71C];  // 0x71C
     float mUnk72C;              // 0x72C
-    u8 mUnk730[0x738 - 0x730];  // 0x730
+    u8 mUnk730[0x734 - 0x730];  // 0x730
+    float mUnk734;              // 0x734
     PlayerTuning* mUnk738;      // 0x738
     int mUnk73C;                // 0x73C
     u8 mUnk740[0x74C - 0x740];  // 0x740
@@ -457,7 +460,7 @@ struct Actor {
     u8 mUnk26EC[0x2730 - 0x26EC];// 0x26EC
     float mUnk2730;             // 0x2730
     float mUnk2734;             // 0x2734
-    u8 mUnk2738[0x273C - 0x2738];// 0x2738
+    int mUnk2738;               // 0x2738
     int mUnk273C;               // 0x273C
     int mUnk2740;               // 0x2740
     u8 mUnk2744[0x2768 - 0x2744];// 0x2744
@@ -479,8 +482,8 @@ struct Actor {
     float mBlurB;               // 0x27DC
     float mBlurD;               // 0x27E0
     float mBlurC;               // 0x27E4
-    u8 mUnk27E8[0x27F4 - 0x27E8];// 0x27E8
-    int mUnk27F4;               // 0x27F4
+    Vec3 mUnk27E8;              // 0x27E8 where the last blur hit came from
+    int mUnk27F4;               // 0x27F4 who caused it
     int mUnk27F8;               // 0x27F8
     int mUnk27FC;               // 0x27FC
 };
@@ -1146,7 +1149,7 @@ extern "C" void fn_80283A44(u32 event);
 extern "C" int fn_8020D4BC(Actor* host);
 extern "C" void fn_800A1860(u32 id, u32 anims);
 extern "C" void fn_8000F874(int handle);
-extern "C" void FxStart(void* fx, int a, int b);
+extern "C" int FxStart(void* fx, int a, int b);
 extern "C" PlaceF* fn_800C6414(int view);
 extern "C" void fn_800A025C(Vec3* out, void* m, int row);
 extern "C" int fn_80027A8C(float spread, int owner, Vec3* pos, Vec3* dir, Vec4* color, int delay, u32 flags);
@@ -3282,7 +3285,7 @@ extern "C" void fn_800E7B5C(Actor* p, u32 hash, int time);
 extern "C" int fn_800E7A64(Actor* p, u32 hash);
 extern "C" int fn_80064038(Actor* p);
 extern "C" void fn_8004D2D8(Actor* p, int emitter);
-extern "C" void FxStart(void* fx, int a, int b);
+extern "C" int FxStart(void* fx, int a, int b);
 void* FxFind(const char* name);
 extern float lbl_804D279C;
 extern float lbl_804D27A0;
@@ -4320,7 +4323,7 @@ extern "C" float fn_800A1394(float a);
 extern "C" void fn_80163554(void* hud, float t);
 extern "C" int fn_800E1C04(int chan, int mode, int time, int a, int b, int c, int d);
 void* FxFind(const char* name);
-extern "C" void FxStart(void* fx, int a, int b);
+extern "C" int FxStart(void* fx, int a, int b);
 
 // 0x80050178: heartbeat effect (only while the player is a ghost)
 extern "C" void fn_80050178(Actor* p, float dt)
@@ -5807,7 +5810,8 @@ extern "C" int fn_8005AB58(PlayerRefillArgs* args);
 extern "C" int fn_8005ADAC(Actor** pp);
 extern "C" int fn_8005B010(Actor** pp);
 extern "C" int fn_8005CC5C(PlayerFlagArgs* args);
-extern "C" int fn_8005CDE8(void* args);
+struct PlayerDamageMsg;
+extern "C" int fn_8005CDE8(PlayerDamageMsg* m);
 extern "C" int fn_8005FAD4(PlayerPlaceArgs* args);
 extern "C" int fn_8005FCA4(PlayerPlaceArgs* args);
 extern "C" int fn_8005FF50(PlayerMtxArgs* args);
@@ -6057,7 +6061,7 @@ extern "C" int fn_800541C0(int msg, PlayerMsgArgs* args)
         return 1;
     }
     case 0x407:
-        return fn_8005CDE8(args);
+        return fn_8005CDE8((PlayerDamageMsg*)args);
     case 0x40D:
         return fn_8005CC5C((PlayerFlagArgs*)args);
     case 0x410:
@@ -6282,7 +6286,7 @@ extern "C" int strcmp(const char* a, const char* b);
 
 int ActorPlayAnim(int actor, u32 anim, int arg);
 void* FxFind(const char* name);
-extern "C" void FxStart(void* fx, int a, int b);
+extern "C" int FxStart(void* fx, int a, int b);
 extern "C" void fn_80283864(int a);
 
 // Arguments of loading (on) or unloading the models and animations of a player's sets.
@@ -7964,33 +7968,6 @@ extern "C" int fn_8005AB58(PlayerRefillArgs* args)
 
 extern int lbl_804D270C;
 
-// A camera setting (0x5C bytes).
-struct CamSetting {
-    int mUnk00;
-    int mUnk04;
-    int mUnk08;
-    float mUnk0C;
-    float mUnk10;
-    int mUnk14;
-    int mUnk18;
-    int mUnk1C;
-    int mUnk20;
-    int mUnk24;
-    int mUnk28;
-    int mUnk2C;
-    int mUnk30;
-    int mUnk34;
-    int mUnk38;
-    int mUnk3C;
-    int mUnk40;
-    int mUnk44;
-    int mUnk48;
-    float mUnk4C;
-    float mUnk50;
-    int mUnk54;
-    int mUnk58;
-};
-
 void PlayerApplyHeldSlotState(void* p);
 void PlayerSelectHeldState(void* p);
 
@@ -8369,10 +8346,694 @@ extern "C" int fn_8005CC5C(PlayerFlagArgs* args)
     return 1;
 }
 
-// 0x8005F590
-extern "C" void fn_8005F590(CamSetting* d, CamSetting s)
+// Message 0x407: damage (0x5C bytes). A receiver may change the amount before it passes the message on.
+struct PlayerDamageMsg {
+    Actor* mPlayer;   // 0x00 receiver
+    Actor* mUnk04;    // 0x04
+    int mSender;      // 0x08 id of the attacker
+    float mAmount;    // 0x0C
+    float mFraction;  // 0x10 part of the host's meter
+    int mKind;        // 0x14 name hash of the kind of damage
+    IVec3 mPos;       // 0x18 where it hit
+    IVec3 mDir;       // 0x24
+    IVec3 mFrom;      // 0x30 where it came from
+    int mUnk3C;       // 0x3C
+    int mUnk40;       // 0x40
+    int mNode;        // 0x44 node that was hit
+    int mUnk48;       // 0x48
+    float mUnk4C;     // 0x4C
+    float mUnk50;     // 0x50
+    int mAlive;       // 0x54 reply: 0 = the player died
+    int mUnk58;       // 0x58
+};
+
+struct ExtraMsg;
+void HudElemSetPos(float x, float y, float z, Hud* hud, HudElem* e);
+bool SpawnEffectParticleTinted(int* start, int* dir);
+extern "C" void fn_8001EAF8(void* pos, int radius, int (*fn)(void*, int*), void* data, int a);
+int fn_8007EFA4(int a, int b, const char* name, int c, int d, int e, int f);
+int ActorAnimState(int owner, u32 anim);
+int ModelBoneName(int model, int bone);
+void ExtraTrailApply(ExtraHolder* h, ExtraMsg* msg);
+extern "C" void fn_80075560(float dt, void* owner);
+extern "C" void fn_8013F4B8(Actor* a, u32 handle);
+extern "C" int fn_8005F64C(int target, u32 hash, int value);
+extern "C" int fn_8005F6EC(int target, u32 hash, int* out);
+extern "C" int fn_8005F794(void* a, int* data);
+extern "C" void fn_8005F820(Actor* p, IVec3* from);
+extern "C" void fn_8005F590(PlayerDamageMsg* d, const PlayerDamageMsg* s);
+extern "C" void fn_80064EC4(void);
+extern float lbl_804D2710;
+extern float lbl_804D2714;
+extern float lbl_804D27D0;  // blur of the hit 0xE0490B9B
+extern float lbl_804D27D4;
+extern float lbl_804D27D8;
+extern float lbl_804D27DC;
+extern float lbl_804D27E0;
+extern float lbl_804D27E4;  // blur of the hit 0x1BA3EE4A
+extern float lbl_804D27E8;
+extern float lbl_804D27EC;
+extern float lbl_804D27F0;
+extern float lbl_804D27F4;
+
+// Retail loads the second value first, as for the arguments of an inlined function.
+static inline float MaxFloat(float a, float b)
 {
-    *d = s;
+    return a > b ? a : b;
+}
+
+static inline float ClampFloat(float x, float low, float high)
+{
+    return x < low ? low : (x > high ? high : x);
+}
+
+// 0x8005CDE8: damage to the player (message 0x407): feedback for its kind, then takes it off the host's meter
+// (inside a host) or the ghost's own, and reports the death
+extern "C" int fn_8005CDE8(PlayerDamageMsg* m)
+{
+    Actor* p = m->mPlayer;
+    float damage = 0.0f;
+    float drain = damage;
+    int reported = 0;
+    int friendly = 0;
+    int emitter;
+    Actor* host;
+    if (p->mUnk273C != 0 && fn_802A1D04() == 0) {
+        return 1;
+    }
+    if (fn_802A1D04() == 3 && (p->mUnk273C != 0 || p->mUnk2738 != 0)) {
+        return 1;
+    }
+    if (fn_8020B97C(p) != 0 || p->mMode == 0xC) {
+        return 1;
+    }
+    fn_8005F6EC(0x4B000000, 0x0E83B88B, &friendly);
+    if (friendly == 0) {
+        int team = PlayerTeam(p->mUnk14A4);
+        if (team == PlayerTeam(HandleToPlayer(m->mSender)) && m->mSender != (int)PlayerActorId(p)) {
+            return 1;
+        }
+    }
+    if (HostIsActive(p) != 0) {
+        return 1;
+    }
+    if (p->mMode != 0xD) {
+        p->mUnk26B0 = m->mNode;
+    }
+    switch (m->mKind) {
+    case 0x75715902:
+        p->mUnk2660 = MaxFloat(40.0f, p->mUnk2660);
+        if (lbl_804D43F0 != 0) {
+            m->mAmount *= 2.0f;
+        }
+        if (p->mUnk12B4 == ModelBoneName(p->mModel58, m->mNode)) {
+            m->mAmount = 3.0f * m->mAmount;
+        }
+        if (!(p->mState & 0x10000)) {
+            fn_800E1BD8(p->mUnk58C, 1, 100, 4000, 4000);
+            damage = m->mAmount;
+            HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+            fn_8005F820(p, &m->mFrom);
+            fn_8001EAF8((u8*)p + 0x24, 30000, fn_8005F794, m, 0);
+            if (PlayerInHostInline(p) && p->mHost != 0 && (int)(p->mHost->mId >> 24) != 1 &&
+                p->mSet[1]->mHash != 0x1EFDFF && p->mSet[1]->mUnk0C != 0x737CF478 && p->mSet[1]->mUnk0C != 0xB4870625 &&
+                p->mSet[1]->mUnk0C != 0x66B15822) {
+                SpawnEffectParticleTinted(&m->mPos.x, &m->mDir.x);
+            }
+        }
+        break;
+    case 0x001F336D:
+        p->mUnk2660 = MaxFloat(40.0f, p->mUnk2660);
+        if (!(p->mState & 0x10000)) {
+            fn_800E1BD8(p->mUnk58C, 3, 1000, 16, 33);
+            damage = m->mAmount;
+            HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+            fn_8005F820(p, &m->mFrom);
+            fn_800C5E00(p->mBody, 1, 1000, 60, 0);
+            fn_8007EF48(p->mBody, 1, "Blur Hit", 0, 0, 0, 0, 0, 0, (int)p);
+            if (m->mSender != -1) {
+                SendC14(m->mSender, p->mId, 0, 0x7BDA2B92);
+            }
+            if (PlayerInHostInline(p) && p->mHost != 0 && (int)(p->mHost->mId >> 24) != 1 &&
+                p->mSet[1]->mHash != 0x1EFDFF && p->mSet[1]->mUnk0C != 0x737CF478 && p->mSet[1]->mUnk0C != 0x66B15822 &&
+                p->mSet[1]->mUnk0C != 0xB4870625) {
+                SpawnEffectParticleTinted(&m->mPos.x, &m->mDir.x);
+            }
+        }
+        break;
+    case 0xB062628C:
+        return 1;
+    case 0x53D456BE:
+        p->mUnk2660 = MaxFloat(40.0f, p->mUnk2660);
+        if (!(p->mState & 0x10000)) {
+            fn_800E1BD8(p->mUnk58C, 3, 1000, 16, 33);
+            damage = m->mAmount;
+            HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+            fn_8005F820(p, &m->mFrom);
+            fn_800C5E00(p->mBody, 1, 1000, 60, 0);
+            if (m->mSender != -1) {
+                SendC14(m->mSender, p->mId, 0, 0x7BDA2B92);
+            }
+            if (PlayerInHostInline(p) && p->mHost != 0 && (int)(p->mHost->mId >> 24) != 1 &&
+                p->mSet[1]->mHash != 0x1EFDFF && p->mSet[1]->mUnk0C != 0x737CF478 && p->mSet[1]->mUnk0C != 0x66B15822 &&
+                p->mSet[1]->mUnk0C != 0xB4870625) {
+                SpawnEffectParticleTinted(&m->mPos.x, &m->mDir.x);
+            }
+        }
+        break;
+    case 0x1BA3EE4A:
+        p->mUnk2660 = MaxFloat(40.0f, p->mUnk2660);
+        if (!(p->mState & 0x10000)) {
+            fn_800E1BD8(p->mUnk58C, 3, 1000, 16, 33);
+            damage = m->mAmount;
+            fn_80163918(0.9f, 0.05f, 0.05f, 0.33f, 800.0f, (Hud*)p, (HudElem*)&p->mUnk1508);
+            fn_8005F820(p, &m->mFrom);
+            fn_80045EE4(lbl_804D27E4 * m->mAmount, lbl_804D27EC, lbl_804D27E8, lbl_804D27F0 * m->mAmount, lbl_804D27F4, p);
+            p->mUnk27E8.x = m->mFrom.x;
+            p->mUnk27E8.y = m->mFrom.y;
+            p->mUnk27E8.z = m->mFrom.z;
+            p->mUnk27F4 = m->mSender;
+            fn_800C5E00(p->mBody, 1, 1000, 60, 0);
+            if (m->mSender != -1) {
+                SendC14(m->mSender, p->mId, 0, 0x7BDA2B92);
+            }
+            if (PlayerInHostInline(p) && p->mHost != 0 && (int)(p->mHost->mId >> 24) != 1 &&
+                p->mSet[1]->mHash != 0x1EFDFF && p->mSet[1]->mUnk0C != 0x737CF478 && p->mSet[1]->mUnk0C != 0x66B15822 &&
+                p->mSet[1]->mUnk0C != 0xB4870625) {
+                SpawnEffectParticleTinted(&m->mPos.x, &m->mDir.x);
+            }
+        }
+        break;
+    case 0xE0490B9B:
+        p->mUnk2660 = MaxFloat(40.0f, p->mUnk2660);
+        if (!(p->mState & 0x10000)) {
+            fn_800E1BD8(p->mUnk58C, 3, 1000, 16, 33);
+            damage = m->mAmount;
+            HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+            p->mUnk27E8.x = m->mFrom.x;
+            p->mUnk27E8.y = m->mFrom.y;
+            p->mUnk27E8.z = m->mFrom.z;
+            p->mUnk27F4 = m->mSender;
+            fn_8005F820(p, &m->mFrom);
+            fn_80045EE4(lbl_804D27D0, lbl_804D27D8, lbl_804D27D4, lbl_804D27DC, lbl_804D27E0, p);
+            if (m->mSender != -1) {
+                SendC14(m->mSender, p->mId, 0, 0x7BDA2B92);
+            }
+            if (PlayerInHostInline(p) && p->mHost != 0 && (int)(p->mHost->mId >> 24) != 1 &&
+                p->mSet[1]->mHash != 0x1EFDFF && p->mSet[1]->mUnk0C != 0x737CF478 && p->mSet[1]->mUnk0C != 0x66B15822 &&
+                p->mSet[1]->mUnk0C != 0xB4870625) {
+                SpawnEffectParticleTinted(&m->mPos.x, &m->mDir.x);
+            }
+        }
+        break;
+    case 0xB87F5DC2:
+        p->mUnk2660 = MaxFloat(40.0f, p->mUnk2660);
+        FxStart(lbl_804D4498, 0, 0);
+        if (!(p->mState & 0x10000)) {
+            fn_800E1BD8(p->mUnk58C, 3, 1000, 16, 33);
+            damage = m->mAmount;
+            HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+            p->mUnk27E8.x = m->mFrom.x;
+            p->mUnk27E8.y = m->mFrom.y;
+            p->mUnk27E8.z = m->mFrom.z;
+            p->mUnk27F4 = m->mSender;
+            fn_8005F820(p, &m->mFrom);
+            fn_80045EE4(3.4f, 3.4f, 200.0f, 260.0f, 700.0f, p);
+            if (m->mSender != -1) {
+                SendC14(m->mSender, p->mId, 0, 0x7BDA2B92);
+            }
+            if (PlayerInHostInline(p) && p->mHost != 0 && (int)(p->mHost->mId >> 24) != 1 &&
+                p->mSet[1]->mHash != 0x1EFDFF && p->mSet[1]->mUnk0C != 0x737CF478 && p->mSet[1]->mUnk0C != 0x66B15822 &&
+                p->mSet[1]->mUnk0C != 0xB4870625) {
+                SpawnEffectParticleTinted(&m->mPos.x, &m->mDir.x);
+            }
+        }
+        break;
+    case 0x6D57DA0A:
+        if (!(p->mState & 0x10000)) {
+            fn_800E1BD8(p->mUnk58C, 1, 100, 4000, 4000);
+            damage = m->mAmount;
+            HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+            fn_8005F820(p, &m->mFrom);
+        }
+        break;
+    case 0x6D57E804:
+        if (!(p->mState & 0x10000)) {
+            fn_800E1BD8(p->mUnk58C, 2, 300, 5000, 5000);
+            damage = m->mAmount;
+            HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+            fn_8005F820(p, &m->mFrom);
+        }
+        break;
+    case 0xB9FC42F5:
+        if (PlayerInHostInline(p)) {
+            if (lbl_804D43F0 != 0) {
+                if (p->mUnk2740 != 0 &&
+                    (p->mHost == 0 || ((int)(p->mHost->mId >> 24) == 1 &&
+                                       ((int)p->mHost->mId == m->mSender || (int)p->mId == m->mSender)))) {
+                    damage = 0.0f;
+                } else {
+                    p->mUnk265C = MaxFloat(200.0f, p->mUnk265C);
+                    if (!(p->mState & 0x10000)) {
+                        fn_800E1BD8(p->mUnk58C, 1, 700, 4000, 4000);
+                        fn_800C5E00(p->mBody, 1, 1000, 45, 0);
+                        fn_8007EF48(p->mBody, 1, "Blur Hit", 0, 0, 0, 0, 0, 0, (int)p);
+                        damage = m->mAmount;
+                        HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+                        fn_8005F820(p, &m->mFrom);
+                    }
+                }
+            } else {
+                p->mUnk265C = MaxFloat(200.0f, p->mUnk265C);
+                fn_8007EF48(p->mBody, 1, "Blur Hit", 0, 0, 0, 0, 0, 0, (int)p);
+                fn_800C5E00(p->mBody, 1, 1000, 45, 0);
+                fn_8005F820(p, &m->mFrom);
+                fn_80163918(0.9f, 0.05f, 0.05f, 0.5f, 1500.0f, (Hud*)p, (HudElem*)&p->mUnk1508);
+                fn_800E1BD8(p->mUnk58C, 1, 700, 4000, 4000);
+                if (PlayerInHostInline(p)) {
+                    if (m->mSender != (int)p->mId && (p->mFlags & 0x80000000)) {
+                        damage = MaxFloat(m->mFraction * p->mUnk2730, 0.1f * p->mUnk2734);
+                    } else if (m->mSender == (int)p->mId && (p->mFlags & 0x40000000)) {
+                        damage = MaxFloat(m->mFraction * p->mUnk2730, 0.1f * p->mUnk2734);
+                    } else {
+                        damage = MaxFloat(m->mFraction * p->mUnk2730, lbl_804D2778 * p->mUnk2734);
+                    }
+                } else {
+                    damage = 0.0f;
+                }
+            }
+        }
+        break;
+    case 0x2EFC66CA:
+        if (PlayerInHostInline(p)) {
+            if (p->mUnk1C68 == 0 && p->mUnk2798 == -1 && !(p->mState & 0x10000) && HostIsActive(p) == 0 &&
+                (lbl_804D43F0 != 0 || m->mSender != (int)p->mId)) {
+                PlayerDamageMsg hit;
+                p->mUnk2648 = lbl_804D43F0 != 0 ? lbl_804D2714 : lbl_804D2710;
+                if (p->mUnk1CAC != 0) {
+                    fn_8005F64C(p->mId, 0x97F8D1A0, 1);
+                }
+                fn_800E1BD8(p->mUnk58C, 1, 100, 4000, 4000);
+                if (p->mUnk2730 - m->mAmount > 0.0f) {
+                    GhostNotify(&p->mUnk26E0, 1, 0);
+                    SendC14(p->mHost->mId, p->mId, 0, 0x2EFC66CA);
+                }
+                m->mAmount = 0.0f;
+                fn_800B42E0(&p->mUnk67C, p->mId, 1, 0x201, 2001.0f);
+                fn_800507B4(p);
+                memset(&hit, 0, sizeof(hit));
+                hit.mAmount = 0.0f;
+                hit.mKind = 0xE0490B9B;
+                hit.mPlayer = m->mPlayer;
+                hit.mUnk04 = m->mUnk04;
+                hit.mSender = m->mSender;
+                hit.mPos.x = m->mPos.x;
+                hit.mPos.y = m->mPos.y;
+                hit.mPos.z = m->mPos.z;
+                SendMsg(p->mId, 0x407, &hit);
+            }
+        } else {
+            fn_800507B4(p);
+            p->mUnk734 = 0.0f;
+            p->mUnk2648 = lbl_804D43F0 != 0 ? lbl_804D2714 : lbl_804D2710;
+        }
+        break;
+    case 0x013F97BA:
+        if (PlayerInHostInline(p) && p->mUnk2798 == -1 && !(p->mState & 0x10000)) {
+            fn_800E1BD8(p->mUnk58C, 1, 100, 4000, 4000);
+            GhostNotify(&p->mUnk26E0, 0, 0);
+        }
+        break;
+    case 0x6A5089FD:
+        if (PlayerInHostInline(p) && p->mUnk2798 == -1 && !(p->mState & 0x10000)) {
+            PlayerDamageMsg hit;
+            int target = p->mHost->mId;
+            fn_800E1BD8(p->mUnk58C, 1, 100, 4000, 4000);
+            GhostNotify(&p->mUnk26E0, 0, 0);
+            fn_8005F64C(target, 0xD239ADCA, p->mId);
+            memcpy(&hit, m, sizeof(hit));
+            hit.mAmount = 0.0f;
+            SendMsg(target, 0x407, &hit);
+        }
+        break;
+    case 0x4B82E98D:
+        p->mUnk265C = MaxFloat(120.0f, p->mUnk265C);
+        damage = m->mAmount;
+        drain = m->mAmount;
+        HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+        fn_800E1BD8(p->mUnk58C, 4, 120, 5, 100);
+        break;
+    case 0x0021824C:
+        damage = m->mAmount;
+        drain = m->mAmount;
+        fn_800E1BD8(p->mUnk58C, 1, 200, 0, 0);
+        break;
+    case 0xB3082735:
+        damage = m->mAmount;
+        drain = m->mAmount;
+        fn_800E1BD8(p->mUnk58C, 2, 40, 0, 0);
+        break;
+    case 0xEA31D667:
+        fn_800E1BD8(p->mUnk58C, 1, 100, 0, 0);
+        damage = m->mAmount;
+        break;
+    case 0x4C0B677C:
+        fn_800E1BD8(p->mUnk58C, 1, 100, 0, 0);
+        HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+        fn_8007EFA4(p->mBody, 1, "Red Flash", 0, 0, 0, 0);
+        damage = m->mAmount;
+        AskPlayerSlot(p, (u32)lbl_804D4494, 0);
+        break;
+    case 0x403548D0:
+        if (m->mNode == p->mUnk12B4) {
+            m->mAmount = 3.0f * m->mAmount;
+        }
+        fn_800E1BD8(p->mUnk58C, 1, 100, 0, 0);
+        if (PlayerInHostInline(p)) {
+            drain = damage = 0.0f;
+        } else {
+            damage = m->mAmount;
+            drain = m->mAmount;
+            if (fn_802A1D04() == 0 && m->mSender == (int)GetPlayer()->mId) {
+                drain *= 0.5f;
+            }
+            if (p->mFontA == -1) {
+                HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+            }
+            fn_800C5E00(p->mBody, 1, 1000, 45, 0);
+        }
+        fn_8005F820(p, &m->mFrom);
+        break;
+    case 0xF62EAC61:
+        if (m->mNode == p->mUnk12B4) {
+            m->mAmount = 3.0f * m->mAmount;
+        }
+        fn_800E1BD8(p->mUnk58C, 1, 100, 0, 0);
+        if (PlayerInHostInline(p)) {
+            drain = damage = 0.0f;
+        } else {
+            damage = m->mAmount;
+            drain = m->mAmount;
+            fn_80163918(0.9f, 0.05f, 0.05f, 0.5f, 1500.0f, (Hud*)p, (HudElem*)&p->mUnk1508);
+            fn_800C5E00(p->mBody, 1, 1000, 500, 1);
+        }
+        fn_8005F820(p, &m->mFrom);
+        break;
+    case 0x8E6B7D5C:
+        if (m->mSender == (int)p->mId && p->mHost != 0) {
+            PlayerDamageMsg hit;
+            memset(&hit, 0, sizeof(hit));
+            fn_8005F590(&hit, m);
+            SendMsg(p->mHost->mId, 0x407, &hit);
+        }
+        fn_800E1BD8(p->mUnk58C, 4, 200, 1, 150);
+        HudElemSetPos(0.0f, 1.0f, 1.0f, (Hud*)p, (HudElem*)&p->mUnk1508);
+        if (p->mUnk2730 > 0.0f) {
+            drain = 0.0f;
+            damage = m->mAmount;
+        }
+        break;
+    case 0x672F35C2:
+        if (p->mUnk1500 <= 0.0f && lbl_804D43F0 != 0 && fn_802A1D04() != 3) {
+            fn_800FC764(p->mId, 0);
+            return 1;
+        }
+        break;
+    case 0x8FC151EE:
+        if (PlayerInHostInline(p)) {
+            if (p->mUnk2730 > 0.0f) {
+                HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+                fn_800E1BD8(p->mUnk58C, 1, 100, 0, 0);
+                damage = m->mAmount;
+                drain = m->mAmount;
+            }
+        } else {
+            drain = damage = 0.0f;
+        }
+        break;
+    case 0x12DD2E2A:
+    case 0x0020EE36:
+    case 0x00010EF3:
+        if (PlayerInHostInline(p)) {
+            if (p->mUnk2730 > 0.0f) {
+                float power;
+                fn_80163918(0.75f, 0.15f, 0.15f, 0.5f, 750.0f, (Hud*)p, (HudElem*)&p->mUnk1508);
+                if (m->mKind != 0x00010EF3) {
+                    if (p->mUnk26B8 <= 0.0f) {
+                        AskPlayerSlot(p, (u32)lbl_804D4494, 0);
+                        p->mUnk26B8 = 1000.0f;
+                    }
+                    if (lbl_804D270C == -1) {
+                        lbl_804D270C = FxStart(lbl_804D449C, (int)fn_80064EC4, 0);
+                    }
+                } else {
+                    fn_800C5E00(p->mBody, 1, 1000, 45, 0);
+                }
+                power = ClampFloat(0.0001f * m->mAmount, 0.0f, 1.0f);
+                fn_800E1BD8(p->mUnk58C, 3, 100, (int)(90.0f * power + 10.0f), (int)(40.0f * (1.0f - power) + 5.0f));
+                SendC14(p->mId, p->mId, 10, 0x934B9C11);
+                damage = m->mAmount;
+                drain = 0.0f;
+                fn_8005F820(p, &m->mFrom);
+            }
+        } else {
+            drain = damage = 0.0f;
+        }
+        break;
+    case 0xA443F248:
+        if (!(p->mState & 0x10000)) {
+            fn_800E1BD8(p->mUnk58C, 1, 100, 0, 0);
+            damage = m->mAmount;
+            drain = m->mAmount;
+            HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+            fn_8005F820(p, &m->mFrom);
+        }
+        break;
+    case 0x001F0C31:
+        if (!(p->mState & 0x10000)) {
+            fn_800E1BD8(p->mUnk58C, 3, 200, 50, 100);
+            damage = 0.0f;
+            drain = m->mAmount;
+            HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+        }
+        break;
+    case 0x03C5E451:
+        if (PlayerInHostInline(p) && p->mHost != 0 && (int)(p->mHost->mId >> 24) != 1) {
+            if (p->mUnk2730 > 0.0f) {
+                HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+                fn_800E1BD8(p->mUnk58C, 1, 100, 0, 0);
+                damage = m->mAmount;
+                drain = 0.0f;
+                fn_8005F820(p, &m->mFrom);
+            }
+        } else {
+            drain = damage = 0.0f;
+        }
+        break;
+    case 0x6CA5F172:
+        if (!(p->mState & 0x10000)) {
+            if (PlayerInHostInline(p)) {
+                damage = m->mAmount;
+            } else {
+                drain = m->mAmount;
+            }
+        }
+        break;
+    case 0x922BFFF1:
+        drain = m->mAmount;
+        break;
+    case 0xC8759B80:
+        if (PlayerInHostInline(p)) {
+            fn_800E1BD8(p->mUnk58C, 1, 100, 0, 0);
+            HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+            damage = m->mAmount;
+            fn_8005F820(p, &m->mFrom);
+        }
+        break;
+    case 0x048AE2F6:
+        if (PlayerInHostInline(p) && m->mSender != (int)p->mId) {
+            fn_800E1BD8(p->mUnk58C, 1, 100, 0, 0);
+            HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+            fn_8005F820(p, &m->mFrom);
+            damage = m->mAmount;
+        }
+        break;
+    case 0xA349664A:
+    default:
+        if (PlayerInHostInline(p)) {
+            fn_800E1BD8(p->mUnk58C, 1, 100, 0, 0);
+            HudElemSetPos(0.75f, 0.15f, 0.15f, (Hud*)p, (HudElem*)&p->mUnk1508);
+            fn_8005F820(p, &m->mFrom);
+        }
+        damage = m->mAmount;
+        break;
+    case 0x0253F063:
+        return 0;
+    case 0x705D0E3D:
+        fn_80163918(0.9f, 0.05f, 0.05f, 0.33f, 800.0f, (Hud*)p, (HudElem*)&p->mUnk1508);
+        return 1;
+    }
+    if (ExtraGetId((ExtraHolder*)&p->mUnk27B0) == 0) {
+        ExtraTrailApply((ExtraHolder*)&p->mUnk27B0, (ExtraMsg*)m);
+    }
+    fn_8005F6EC(p->mId, 0x2DA8293C, &emitter);
+    if (fn_800F7C64(emitter, 0x32819B90) != 0 || fn_800FC3B8(0x13) != 0) {
+        damage = 0.5f * damage;
+        drain = 0.5f * drain;
+    }
+    if (m->mKind != 0xEA31D667 && m->mKind != 0xB9FC42F5) {
+        if (0.0f != damage) {
+            damage *= 0.5f;
+        }
+        if (0.0f != drain) {
+            drain *= 0.5f;
+        }
+    }
+    if (ActorAnimState(p->mId, 0x51979712) == 1) {
+        int percent = ActorPlayAnim(p->mId, 0x51979712, m->mSender);
+        damage *= 0.01f * (float)percent;
+        drain *= 0.01f * (float)percent;
+    }
+    if (p->mUnk1C68 == 0 && (0.0f == p->mUnk263C || m->mKind == 0xEA31D667)) {
+        int died = 0;
+        p->mUnk26B4 = 0.0f;
+        if (p->mUnk2730 > 0.0f) {
+            if (PlayerInHostInline(p) == 1) {
+                host = p->mHost;
+                if (host != 0 && (int)(host->mId >> 24) == 1) {
+                    ActorPlayAnim(host->mId, 0xF667D4EF, p->mId);
+                    SendC14(p->mHost->mId, p->mId, (int)damage, 0xDE64098E);
+                    if (p->mUnk2730 - damage <= 0.0f && m->mKind != 0xA349664A) {
+                        if (fn_802A1D04() == 0) {
+                            damage = 0.0f;
+                            if (p->mUnk2730 > 0.0001f) {
+                                p->mUnk2730 = 0.0001f;
+                                ActorPlayAnim(p->mHost->mId, 0xDC04E3D5, p->mId);
+                            }
+                        } else if (((HostObj*)host)->mKind1 != 0) {
+                            p->mUnk2730 = 0.0f;
+                            GhostNotify(&p->mUnk26E0, 0, 1);
+                            p->mUnk1500 = 0.0f;
+                            p->mUnk27D0 = 0.0f;
+                            p->mFlags |= 0x400;
+                            if (((HostObj*)host)->mKind1->mHash == 0xDCC384C1) {
+                                PlayerDamageMsg hit;
+                                memset(&hit, 0, sizeof(hit));
+                                hit.mSender = m->mSender;
+                                hit.mAmount = 10000.0f;
+                                hit.mFraction = 0.75f;
+                                hit.mKind = 0xB9FC42F5;
+                                SendMsg(host->mId, 0x407, &hit);
+                            }
+                        }
+                    }
+                }
+            }
+            p->mUnk2730 -= damage;
+            if (p->mHost != 0 && (int)(p->mHost->mId >> 24) == 2 && fn_802A1D04() == 3) {
+                p->mHost->mUnk1500 = p->mUnk1500;
+            }
+            p->mUnk2730 = ClampFloat(p->mUnk2730, 0.0f, p->mUnk2734);
+            if (p->mUnk2730 <= 0.0f) {
+                int leave;
+                p->mUnk2730 = 0.0f;
+                died = 1;
+                p->mFlags &= ~2;
+                p->mFlags &= ~0x20000000;
+                p->mState &= ~0x40000;
+                p->mState &= ~8;
+                p->mState &= ~0x8000000;
+                p->mState |= 0x1000;
+                p->mState &= ~0x10000000;
+                if (fn_802A1D04() == 0) {
+                    float z = p->mUnk610;
+                    fn_80075560(30.0f, p);
+                    while (z != p->mUnk610) {
+                        z = p->mUnk610;
+                        fn_80075560(30.0f, p);
+                    }
+                }
+                leave = 0;
+                fn_8005F6EC(0x4B000000, 0x2D88B734, &leave);
+                if (leave != 0) {
+                    fn_8013F4B8(p, PlayerActorId(p));
+                }
+                if (p->mHost != 0) {
+                    ActorPlayAnim(p->mId, 0xDC8A96AD, p->mHost->mId);
+                }
+            }
+        }
+        if (p->mUnk1500 > 0.0f && p->mUnk2798 == -1) {
+            float max;
+            p->mUnk1500 -= drain;
+            if (fn_802A1D04() == 3) {
+                if (p->mUnk2798 != -1) {
+                    QueryMsg q;
+                    *(int*)&q.result = p->mId;
+                    q.hash = 0x0E4043D9;
+                    HudMsgDispatch(0, 0x41E, &q, 0);
+                    max = sFovTable[*(int*)&q.result];
+                } else {
+                    max = 6800.0f * (1.0003f * MusicProgress());
+                }
+            } else if (fn_802A1D04() != 0) {
+                QueryMsg q;
+                *(int*)&q.result = p->mId;
+                q.hash = 0x0E4043D9;
+                HudMsgDispatch(0, 0x41E, &q, 0);
+                max = sFovTable[*(int*)&q.result];
+            } else {
+                max = 6800.0f * (1.0003f * MusicProgress());
+            }
+            p->mUnk1500 = ClampFloat(p->mUnk1500, 0.0f, max);
+            if (p->mUnk1500 <= 0.0f) {
+                p->mUnk1500 = 0.0f;
+                died = 1;
+                ActorPlayAnim(p->mId, 0xF975D464, p->mId);
+            }
+        }
+        if (fn_802A1D04() == 3 && PlayerInHostInline(p) && (int)(p->mHost->mId >> 24) == 2 && p->mUnk2730 <= 0.0f) {
+            m->mAmount = p->mUnk2734;
+            SendMsg(p->mHost->mId, 0x407, m);
+            SendC14(0x4B000000, p->mId, p->mHost->mId, 0x7C3F4E3E);
+        }
+        if (died) {
+            m->mAlive = 0;
+            if ((m->mKind == 0x0020EE36 || m->mKind == 0x12DD2E2A || m->mKind == 0x8FC151EE) && p->mUnk2798 == -1 &&
+                p->mHost != 0) {
+                Msg400 state;
+                SendMsg(p->mHost->mId, 0x401, &state);
+                m->mAmount = state.f10;
+                SendMsg(p->mHost->mId, 0x407, m);
+                return 1;
+            }
+            if (p->mUnk2794 != 0) {
+                SendC14(0x4B000000, ((Actor*)p->mUnk2794)->mId, p->mId, 0x7C3F4E3E);
+                reported = 1;
+            } else if (p->mHost != 0 && p->mUnk2798 == -1 && fn_802A1D04() == 3) {
+                if ((int)(p->mHost->mId >> 24) == 2) {
+                    SendC14(0x4B000000, p->mId, p->mHost->mId, 0x7C3F4E3E);
+                    reported = 1;
+                }
+            } else if (fn_802A1D04() != 3 || PlayerInHostInline(p) || (int)((u32)m->mSender >> 24) == 2 ||
+                       (int)((u32)m->mSender >> 24) == 0x13) {
+                SendC14(0x4B000000, m->mSender, p->mId, 0x7C3F4E3E);
+                reported = 1;
+            }
+        }
+    } else {
+        m->mAlive = 1;
+    }
+    if (fn_802A1D04() == 3 && !reported) {
+        m->mAlive = 1;
+    }
+    return 1;
+}
+
+// 0x8005F590
+extern "C" void fn_8005F590(PlayerDamageMsg* d, const PlayerDamageMsg* s)
+{
+    *d = *s;
 }
 
 // 0x8005F64C: sends a keyed command with an integer argument
