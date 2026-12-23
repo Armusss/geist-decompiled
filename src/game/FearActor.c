@@ -98,7 +98,9 @@ struct Actor {
     int mUnk62C;                // 0x62C
     u8 mUnk630[0x634 - 0x630];  // 0x630
     int mUnk634;                // 0x634
-    u8 mUnk638[0x64C - 0x638];  // 0x638
+    u8 mUnk638[0x644 - 0x638];  // 0x638
+    int mUnk644;                // 0x644
+    u8 mUnk648[0x64C - 0x648];  // 0x648
     float mUnk64C;              // 0x64C
     Vec3 mUnk650;               // 0x650
     u8 mUnk65C[0x67C - 0x65C];  // 0x65C
@@ -113,7 +115,11 @@ struct Actor {
     u32 mState;                 // 0x7B4
     u8 mUnk7B8[0x7D0 - 0x7B8];  // 0x7B8
     int mUnk7D0;                // 0x7D0
-    u8 mUnk7D4[0x8F8 - 0x7D4];  // 0x7D4
+    u8 mUnk7D4[0x7FC - 0x7D4];  // 0x7D4
+    float mUnk7FC;              // 0x7FC
+    u8 mUnk800[0x818 - 0x800];  // 0x800
+    int (*mUnk818)(Actor*);     // 0x818
+    u8 mUnk81C[0x8F8 - 0x81C];  // 0x81C
     int mUnk8F8;                // 0x8F8
     u8 mUnk8FC[0x908 - 0x8FC];  // 0x8FC
     u32 mUnk908;                // 0x908 (in hosts of kind 0x13)
@@ -132,23 +138,23 @@ struct Actor {
     int mUnk1280;               // 0x1280
     u8 mUnk1284[0x1288 - 0x1284];// 0x1284
     PlayerTargetIds* mUnk1288;  // 0x1288
-    u8 mUnk128C[0x1400 - 0x128C];// 0x128C
+    u8 mUnk128C[0x12B0 - 0x128C];// 0x128C
+    int mUnk12B0;               // 0x12B0
+    int mUnk12B4;               // 0x12B4
+    u8 mUnk12B8[0x1400 - 0x12B8];// 0x12B8
     int mUnk1400;               // 0x1400
     char* mBone1404;            // 0x1404
     char* mBone1408;            // 0x1408
-    u8 mUnk140C[4];             // 0x140C
+    char* mBone140C;            // 0x140C
     char* mBone1410;            // 0x1410
     char* mBone1414;            // 0x1414
     u8 mUnk1418[0x141C - 0x1418];// 0x1418
     char* mBone141C;            // 0x141C
-    u8 mUnk1420[0x1444 - 0x1420];// 0x1420
-    IVec3 mUnk1444;             // 0x1444
-    u8 mUnk1450[0x24];          // 0x1450
-    Vec3 mUnk1474;              // 0x1474
+    Placement mUnk1420;         // 0x1420
+    PlaceF mUnk1450;            // 0x1450
     Vec3 mUnk1480;              // 0x1480
-    u8 mUnk148C[0x1494 - 0x148C];// 0x148C
-    float mUnk1494;             // 0x1494
-    u8 mUnk1498[0x14A4 - 0x1498];// 0x1498
+    Vec3 mUnk148C;              // 0x148C
+    Vec3 mUnk1498;              // 0x1498
     int mUnk14A4;               // 0x14A4
     int mHud;                   // 0x14A8
     u8 mUnk14AC[0x14B0 - 0x14AC];// 0x14AC
@@ -1307,9 +1313,9 @@ extern "C" void fn_8004C0F0(Actor* p, float dt)
     neg.z = -p->mUnk1480.z;
     fn_800A0168(&m, (Mtx34*)&p->mUnk1450);
     fn_800A0030(&out, &m, &neg);
-    p->mUnk1C0.pos.x = p->mUnk1474.x - out.x;
-    p->mUnk1C0.pos.y = p->mUnk1474.y - out.y;
-    p->mUnk1C0.pos.z = p->mUnk1474.z - out.z;
+    p->mUnk1C0.pos.x = p->mUnk1450.pos.x - out.x;
+    p->mUnk1C0.pos.y = p->mUnk1450.pos.y - out.y;
+    p->mUnk1C0.pos.z = p->mUnk1450.pos.z - out.z;
     MtxGetEuler(&p->mUnk1F0, fn_800C6448());
     p->mUnk1F0.z = 0.0f;
     p->mUnk1F0.x = 0.0f;
@@ -1322,12 +1328,12 @@ extern "C" void fn_8004C0F0(Actor* p, float dt)
     p->mUnk1BA8.x = x;
     p->mUnk1BA8.y = y;
     p->mUnk1BA8.z = z;
-    p->mUnk1474.x = x;
-    p->mUnk1474.y = y;
-    p->mUnk1474.z = z;
-    p->mUnk1444.x = p->mUnk1474.x;
-    p->mUnk1444.y = p->mUnk1474.y;
-    p->mUnk1444.z = p->mUnk1474.z;
+    p->mUnk1450.pos.x = x;
+    p->mUnk1450.pos.y = y;
+    p->mUnk1450.pos.z = z;
+    p->mUnk1420.pos.x = p->mUnk1450.pos.x;
+    p->mUnk1420.pos.y = p->mUnk1450.pos.y;
+    p->mUnk1420.pos.z = p->mUnk1450.pos.z;
     if (p->mUnk1BB4 >= 1.0f) {
         struct {
             Actor* mTarget;
@@ -1646,10 +1652,10 @@ extern "C" int fn_8004D604(Actor* p)
     placement.pos.x -= local.x;
     placement.pos.y -= local.y;
     placement.pos.z -= local.z;
-    p->mUnk1474.x = placement.pos.x;
-    p->mUnk1474.y = placement.pos.y;
-    p->mUnk1474.z = placement.pos.z;
-    ((Placement*)p)->pos.z = p->mUnk1474.z;
+    p->mUnk1450.pos.x = placement.pos.x;
+    p->mUnk1450.pos.y = placement.pos.y;
+    p->mUnk1450.pos.z = placement.pos.z;
+    ((Placement*)p)->pos.z = p->mUnk1450.pos.z;
     p->mUnk634 = fn_800758E4(p, p->mUnk604Info, 0);
     ((Placement*)p)->pos.z = p->mUnk610 + p->mUnk64C;
     p->mUnk67C.x = ((Placement*)p)->pos.x;
@@ -1660,13 +1666,13 @@ extern "C" int fn_8004D604(Actor* p)
     int drop = ((Placement*)p)->pos.z - (int)p->mUnk610;
     start.pos.z = ((Placement*)p)->pos.z;
     start.pos.z -= drop;
-    start.pos.z += (int)p->mUnk1494;
+    start.pos.z += (int)p->mUnk148C.z;
     start.pos.z -= local.z;
-    p->mUnk1BB8 = p->mUnk1474;
+    p->mUnk1BB8 = p->mUnk1450.pos;
     p->mUnk1BC4.x = start.pos.x;
     p->mUnk1BC4.y = start.pos.y;
     p->mUnk1BC4.z = start.pos.z;
-    p->mUnk1BA8 = p->mUnk1474;
+    p->mUnk1BA8 = p->mUnk1450.pos;
     p->mFlags |= 0x8000;
     p->mUnk260 = 0.0f;
     p->mUnk1BB4 = 0.0f;
@@ -1693,16 +1699,16 @@ extern "C" int fn_8004D9CC(Actor* p, int value, Actor* target)
     Placement inverse;
     Mtx34 world;
     char pose[0x1BCC];
-    rel.x = p->mUnk1444.x - ((Placement*)target)->pos.x;
-    rel.y = p->mUnk1444.y - ((Placement*)target)->pos.y;
-    rel.z = p->mUnk1444.z - ((Placement*)target)->pos.z;
+    rel.x = p->mUnk1420.pos.x - ((Placement*)target)->pos.x;
+    rel.y = p->mUnk1420.pos.y - ((Placement*)target)->pos.y;
+    rel.z = p->mUnk1420.pos.z - ((Placement*)target)->pos.z;
     fn_8009F44C(&rel, (Mtx34*)target, &rel);
     p->mUnk1BA8.x = rel.x;
     p->mUnk1BA8.y = rel.y;
     p->mUnk1BA8.z = rel.z;
     fn_8009F63C((Mtx34*)&inverse, (Mtx34*)target);
     ActorGetMatrix(&world, (Actor*)&inverse);
-    fn_8009FC6C(&world, (Mtx34*)p->mUnk1450, &world);
+    fn_8009FC6C(&world, (Mtx34*)&p->mUnk1450, &world);
     fn_800A025C(&axisX, &world, 0);
     fn_800A025C(&axisY, &world, 1);
     axisX.x = -axisX.x;
@@ -1739,9 +1745,9 @@ extern "C" int fn_8004D9CC(Actor* p, int value, Actor* target)
     p->mUnk1BC4.x = bone->pos.x;
     p->mUnk1BC4.y = bone->pos.y;
     p->mUnk1BC4.z = bone->pos.z;
-    p->mUnk1BB8.x = p->mUnk1474.x;
-    p->mUnk1BB8.y = p->mUnk1474.y;
-    p->mUnk1BB8.z = p->mUnk1474.z;
+    p->mUnk1BB8.x = p->mUnk1450.pos.x;
+    p->mUnk1BB8.y = p->mUnk1450.pos.y;
+    p->mUnk1BB8.z = p->mUnk1450.pos.z;
     p->mUnk1BB4 = 0.0f;
     PlayerExitHeldSlotState0C(p);
     fn_8008F230(p->mUnk7C, 0, 1, 250.0f);
@@ -1841,6 +1847,12 @@ extern "C" void fn_8004DD28(Actor* p, float dt)
     }
 }
 
+// Record of a body model node (0x1C bytes).
+struct PlayerModelNode {
+    u8 mUnk00[0x10];  // 0x00
+    Vec3 mPos;        // 0x10
+};
+
 // 0x8004F5C0: poses the body and weapon models and merges their bounds
 extern "C" void fn_8004F5C0(Actor* p)
 {
@@ -1861,6 +1873,114 @@ extern "C" void fn_8004F5C0(Actor* p)
     p->mUnkA24.max.y += 0x80;
     fn_80039958(p->mModel58, &m, WeaponBoneAnim(p), &box, &p->mUnkA0C);
     fn_8016DFBC(&p->mUnkA24, &box);
+}
+
+extern "C" void* fn_800F94C8(int camera);
+extern "C" PlaceF* fn_800C6510(void* camera);
+void MtxSetEuler(Mtx34* m, Vec3* euler);
+extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
+extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
+
+// Position of a model node, or the given one when the model lacks it: retail repeats this block
+// four times in fn_8004F7C0.
+static inline Vec3* ModelNodePos(int nodes, u8* table, int index, Vec3* none)
+{
+    if (table[index] != 0xFF) {
+        return &((PlayerModelNode*)nodes)[table[index]].mPos;
+    }
+    return none;
+}
+
+// 0x8004F7C0: places the player's view point from the nodes of its models
+extern "C" void fn_8004F7C0(Actor* p)
+{
+    if (p->mUnk818(p) & 0x2000) {
+        Mtx34 m;
+        Vec3 none;
+        ActorGetMatrix(&m, p);
+        u8* table = (u8*)ModelAnimate(p->mModel58, p->mBone140C, 1);
+        ModelSetMatrix(p->mModel58, &m, p->mBone140C);
+        Vec3* to = ModelNodePos((int)p->mBone140C, table, p->mUnk12B4, &none);
+        Vec3* from = ModelNodePos((int)p->mBone140C, table, p->mUnk12B0, &none);
+        p->mUnk1480.x = to->x - from->x;
+        p->mUnk1480.y = to->y - from->y;
+        p->mUnk1480.z = to->z - from->z;
+        p->mUnk1480.x = 0.0f;
+        p->mUnk1480.y = 0.0f;
+        p->mUnk148C.x = p->mUnk1480.x;
+        p->mUnk148C.y = p->mUnk1480.y;
+        p->mUnk148C.z = p->mUnk1480.z;
+        p->mUnk148C.z += ((Placement*)p)->pos.z - p->mUnk610;
+        u32 hash = p->mSet[PlayerInHostInline(p)]->mHash;
+        if (hash == 0x04624485 || hash == 0x13C05 || hash == 0xE0AB9B4F || hash == 0xFFF5) {
+            p->mUnk148C.z += 50.0;
+        }
+    } else {
+        p->mUnk148C.x = p->mUnk1498.x;
+        p->mUnk148C.y = p->mUnk1498.y;
+        p->mUnk148C.z = p->mUnk1498.z;
+    }
+    if (!(p->mFlags & 0x20000) && !(p->mFlags & 0x8000)) {
+        PlaceF* view;
+        Mtx34 inverse;
+        Mtx34 rotation;
+        IVec3 point;
+        IVec3 offset;
+        Vec3 delta;
+        Vec3 shift;
+        u8* table = (u8*)ModelAnimate(p->mModel54, 0, 0);
+        Vec3* to = ModelNodePos(p->mUnk1400, table, p->mUnk12B4, &p->mUnk1450.pos);
+        Vec3* from = ModelNodePos(p->mUnk1400, table, p->mUnk12B0, &p->mUnk1450.pos);
+        delta.x = to->x - from->x;
+        delta.y = to->y - from->y;
+        delta.z = to->z - from->z;
+        fn_800A0030(&p->mUnk1480, (Mtx34*)&p->mUnk1450, &delta);
+        p->mUnk1480.x = 0.0f;
+        p->mUnk1480.y = 0.0f;
+        p->mUnk148C.z += p->mUnk644;
+        point.x = p->mUnk1480.x;
+        point.y = p->mUnk1480.y;
+        point.z = p->mUnk1480.z;
+        if (p->mHost != 0 && (int)(p->mHost->mId >> 24) == 1) {
+            view = &p->mUnk1C0;
+        } else {
+            view = fn_800C6510(fn_800F94C8(p->mCamera));
+        }
+        p->mUnk1450 = *view;
+        PlacementToMatrix((Mtx34*)&p->mUnk1420, &p->mUnk1450);
+        fn_8009F63C(&inverse, (Mtx34*)&p->mUnk1420);
+        fn_800A0168(&rotation, (Mtx34*)&p->mUnk1450);
+        fn_8009F44C(&offset, &inverse, &point);
+        fn_800A0030(&shift, &rotation, &p->mUnk1480);
+        p->mUnk1450.pos.x -= shift.x;
+        p->mUnk1450.pos.y -= shift.y;
+        p->mUnk1450.pos.z -= shift.z;
+        p->mUnk1420.pos.x -= offset.x;
+        p->mUnk1420.pos.y -= offset.y;
+        p->mUnk1420.pos.z -= offset.z;
+        if (0.0f != p->mUnk7FC) {
+            Vec3 euler;
+            MtxGetEuler(&euler, (Mtx34*)&p->mUnk1450);
+            euler.x += p->mUnk7FC;
+            MtxSetEuler((Mtx34*)&p->mUnk1450, &euler);
+            PlacementToMatrix((Mtx34*)&p->mUnk1420, &p->mUnk1450);
+        }
+        if (p->mHost != 0 && (int)(p->mHost->mId >> 24) == 1 && 0.0f == ((HostObj*)p->mHost)->mKind1->mUnk4C) {
+            IVec3 pos = p->mUnk1420.pos;
+            p->mUnk1420 = *(Placement*)p->mHost;
+            p->mUnk1420.pos = pos;
+            ActorGetMatrix((Mtx34*)&p->mUnk1450, (Actor*)&p->mUnk1420);
+        }
+        int inHost = PlayerInHostInline(p);
+        int model = p->mModel54;
+        char* bone;
+        if (inHost) {
+            bone = p->mBone1408;
+        } else {
+            bone = p->mBone1404;
+        }
+        fn_8003A1F0(model, bone, ModelAnimate(model, 0, 0));
+    }
 }
 
 extern "C" u8* fn_80039638(int model);
@@ -1884,12 +2004,6 @@ extern float lbl_804D2798;
 extern float lbl_804D4460;
 extern float lbl_804D4464;
 extern float lbl_804D4468;
-
-// Record of a body model node (0x1C bytes).
-struct PlayerModelNode {
-    u8 mUnk00[0x10];  // 0x00
-    Vec3 mPos;        // 0x10
-};
 
 // 0x8004FD70: releases the two fonts and the effect of the blur
 extern "C" void fn_8004FD70(Actor* a)
