@@ -234,7 +234,7 @@ extern SoundDef* lbl_804D4F68;    // sound definitions
 struct Song {
     void* data;      // 0x00: the loaded song (0 when not loaded)
     SND_SEQID seq;   // 0x04: -1 when not playing
-    int pad8;
+    int group;       // 0x08: sound group pushed for the song (-1 none)
 };
 
 extern Song* lbl_804D4F6C;   // songs
@@ -1164,14 +1164,19 @@ static inline void SoundPushGroups(const char* prefix) {
     lbl_804D4F94 += lbl_804D4F34;
 }
 
+// StrUpper: upper-cases in place (the block repeats twice in fn_80171250, the second time on a string literal).
+static inline void StrUpper(char* s) {
+    int i;
+
+    for (i = 0; s[i] != 0; i++) {
+        s[i] = toupper(s[i]);
+    }
+}
+
 // SoundPushGroup: name is upper-cased in place.
 extern "C" void fn_80170214(char* name) {
-    char* start = name;
-
-    for (; *name != 0; name++) {
-        *name = toupper(*name);
-    }
-    SoundPushGroups(start);
+    StrUpper(name);
+    SoundPushGroups(name);
 }
 
 typedef int (*FileHandlerFn)(void* data, int size, void* arg);
@@ -1321,6 +1326,72 @@ extern "C" void fn_80170E60(int pause) {
 // SongStop
 extern "C" void fn_80170EFC(int song) { SongStopInline(song); }
 
+void* FileLoad(const char* path, int* size, int flags);
+extern "C" int sprintf(char* dst, const char* fmt, ...);
+extern char** lbl_804D4F44;   // song names
+extern char** lbl_804D4F48;   // pairs of song name and group name
+extern int lbl_804D4F58;      // number of entries in the pair table
+
+static inline int SongFind(const char* name) {
+    int i;
+
+    for (i = 0; i < lbl_804D4F54; i++) {
+        if (stricmp(lbl_804D4F44[i], name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static inline int GroupFind(const char* name) {
+    int i;
+
+    for (i = 0; i < lbl_804D4F50; i++) {
+        if (stricmp(lbl_804D4F40[i], name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// SongGroupFind: the group listed for a song (the name is upper-cased first).
+static inline int SongGroupFind(char* name) {
+    int i;
+
+    StrUpper(name);
+    for (i = 0; i < lbl_804D4F58; i += 2) {
+        if (stricmp(lbl_804D4F48[i], name) == 0) {
+            return GroupFind(lbl_804D4F48[i + 1]);
+        }
+    }
+    return -1;
+}
+
+// SongLoad: loads a song file and pushes its sound group; returns the song index or -1.
+extern "C" int fn_80171250(char* name) {
+    int song;
+    char path[0x400];
+    int size;
+
+    StrUpper(name);
+    song = SongFind(name);
+    if (song > -1) {
+        sprintf(path, "/Songs/%s.song", name);
+        lbl_804D4F6C[song].data = FileLoad(path, &size, 0);
+        if (lbl_804D4F6C[song].data != 0) {
+            lbl_804D4F6C[song].group = SongGroupFind(name);
+            if (lbl_804D4F6C[song].group == -1) {
+                lbl_804D4F6C[song].group = SongGroupFind("DEFAULT");
+            }
+            if (lbl_804D4F6C[song].group != -1) {
+                SoundPushGroups(lbl_804D4F40[lbl_804D4F6C[song].group]);
+            }
+            return song;
+        }
+    }
+    return -1;
+}
+
 int FileReadSync(void* file, void* dst, int size, int offset);
 extern "C" int fn_8000786C(void* file, void* dst, int size, int offset);
 
@@ -1346,7 +1417,6 @@ extern "C" void fn_80175000(int size) { MemAlloc(size, "Msx.cpp", 0x413); }
 // TODO (not drafted yet, 0x114 bytes at 0x80170B14): fn_80170B14
 // TODO (not drafted yet, 0x180 bytes at 0x80170F64): fn_80170F64
 // TODO (not drafted yet, 0x16C bytes at 0x801710E4): fn_801710E4
-// TODO (not drafted yet, 0x3C8 bytes at 0x80171250): fn_80171250
 // TODO (not drafted yet, 0x3A4 bytes at 0x80171618): fn_80171618
 // TODO (not drafted yet, 0x344 bytes at 0x801719BC): fn_801719BC
 // TODO (not drafted yet, 0x240 bytes at 0x80171D00): fn_80171D00
