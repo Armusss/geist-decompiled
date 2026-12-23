@@ -135,6 +135,7 @@ void MeshDraw(Mesh* mesh);
 extern "C" double pow(double x, double y);
 extern "C" double sin(double x);
 extern "C" double cos(double x);
+extern "C" double sqrt(double x);
 extern int __float_nan[];
 
 // The distorted screen is drawn as a grid of GRID_CELLS x GRID_CELLS cells, two triangles each.
@@ -1537,10 +1538,136 @@ void fn_800989AC(int source, float dx, float dy) {
         }
     }
 }
-// TODO (not drafted yet, 0x388 bytes at 0x80098C2C)
-extern "C" void fn_80098C2C();
-// TODO (not drafted yet, 0x284 bytes at 0x80098FB4)
-extern "C" void fn_80098FB4();
+// Draws texture texArg (or a frame-buffer copy) over itself in steps along the screen direction (x, y): one quad per
+// pixel of length, each a little further out in texture coordinates.
+extern "C" void fn_80098C2C(int x, int y, int texArg);
+void fn_80098C2C(int x, int y, int texArg) {
+    GXTexObj* tex;
+    if (lbl_804D4154 == 0) {
+        int len2 = x * x + y * y;
+        int n;
+        if (len2 <= 0) {
+            n = 0;
+        } else {
+            n = (int)(float)sqrt((double)len2);
+        }
+        float length = n;
+        if (texArg != 0) {
+            tex = (GXTexObj*)texArg;
+        } else {
+            GfxFbCommit();
+            tex = (GXTexObj*)fn_80115A34(0, 1, 0);
+        }
+        if (tex != 0) {
+            GfxSetVtxDesc(2);
+            fn_80008D10();
+            GfxSetMaterial(0);
+            CubeTevOneStageTextured();
+            GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+            GXSetAlphaUpdate(GX_TRUE);
+            GXSetColorUpdate(GX_TRUE);
+            GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+            GfxSetCullMode(1);
+            GfxSetBlendMode(1, 4, 5, 3);
+            GfxLoadTexObj(tex, 0);
+
+            float dx = x / length;
+            float dy = y / length;
+            int half = (int)length / 2;
+            for (float i = 0.0f; i < length; i += 1.0f) {
+                float px = dx * i;
+                float py = dy * i;
+                MeshVertex verts[4] = {
+                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0xFF, 0xFF, 0xFF, 0x3F},
+                    {0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0xFF, 0xFF, 0xFF, 0x3F},
+                    {1.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0xFF, 0xFF, 0xFF, 0x3F},
+                    {1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0xFF, 0xFF, 0xFF, 0x3F},
+                };
+                MeshPrim prims[2] = {{-2, 0, {0, 0, 0}}, {-2, 0, {0, 0, 0}}};
+                Mesh mesh = {0, verts, prims, 4, 2};
+                float ox = px * (1.0f / 512.0f);
+                float oy = py * (1.0f / 448.0f);
+                verts[0].v = verts[3].v = lbl_804D472C;
+                verts[1].v = verts[2].v = lbl_804D2A54;
+                verts[0].u = verts[1].u = lbl_804D4728;
+                verts[2].u = verts[3].u = lbl_804D2A50;
+                prims[0].idx[0] = 0;
+                prims[0].idx[1] = 1;
+                prims[0].idx[2] = 3;
+                prims[1].idx[0] = 3;
+                prims[1].idx[1] = 1;
+                prims[1].idx[2] = 2;
+                verts[0].x = verts[1].x = ox;
+                verts[2].x = verts[3].x = 1.0f + ox;
+                verts[0].y = verts[3].y = oy;
+                verts[1].y = verts[2].y = 1.0f + oy;
+                verts[0].a = verts[1].a = verts[2].a = verts[3].a = 0xFF / half;
+                MeshDraw(&mesh);
+            }
+            fn_8000FF7C();
+            fn_800097F0();
+        }
+    }
+}
+// Draws texture texArg (or a frame-buffer copy) count times, each pass shrunk by another 1/128 from every edge and
+// fainter.
+extern "C" void fn_80098FB4(int count, int texArg);
+void fn_80098FB4(int count, int texArg) {
+    if (lbl_804D4154 == 0) {
+        static float sStep = 1.0f / 128.0f;
+        GXTexObj* tex;
+        if (texArg != 0) {
+            tex = (GXTexObj*)texArg;
+        } else {
+            GfxFbCommit();
+            tex = (GXTexObj*)fn_80115A34(0, 1, 0);
+        }
+        if (tex != 0) {
+            GfxSetVtxDesc(2);
+            fn_80008D10();
+            GfxSetMaterial(0);
+            CubeTevOneStageTextured();
+            GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+            GXSetAlphaUpdate(GX_TRUE);
+            GXSetColorUpdate(GX_TRUE);
+            GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+            GfxSetCullMode(1);
+            GfxSetBlendMode(1, 4, 5, 3);
+            GfxLoadTexObj(tex, 0);
+
+            float inset = sStep;
+            for (int i = count; i > 0; i--) {
+                MeshVertex verts[4] = {
+                    {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0xFF, 0xFF, 0xFF, 0x7F},
+                    {0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0xFF, 0xFF, 0xFF, 0x7F},
+                    {1.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0xFF, 0xFF, 0xFF, 0x7F},
+                    {1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0xFF, 0xFF, 0xFF, 0x7F},
+                };
+                MeshPrim prims[2] = {{-2, 0, {0, 0, 0}}, {-2, 0, {0, 0, 0}}};
+                Mesh mesh = {0, verts, prims, 4, 2};
+                prims[0].idx[0] = 0;
+                prims[0].idx[1] = 1;
+                prims[0].idx[2] = 2;
+                prims[1].idx[0] = 2;
+                prims[1].idx[1] = 3;
+                prims[1].idx[2] = 0;
+                float u0 = inset * lbl_804D2A58 + lbl_804D4728;
+                float u1 = (1.0f - inset) * lbl_804D2A58 + lbl_804D4728;
+                float v0 = inset * lbl_804D2A5C + lbl_804D472C;
+                float v1 = (1.0f - inset) * lbl_804D2A5C + lbl_804D472C;
+                verts[0].u = verts[1].u = u0;
+                verts[2].u = verts[3].u = u1;
+                verts[0].v = verts[3].v = v0;
+                verts[1].v = verts[2].v = v1;
+                verts[0].a = verts[1].a = verts[2].a = verts[3].a = 0x7F / (count - i + 1);
+                MeshDraw(&mesh);
+                inset += sStep;
+            }
+            fn_8000FF7C();
+            fn_800097F0();
+        }
+    }
+}
 
 // Stores a rectangle (x0, y0, x1, y1) as origin and size.
 void AnimSetRect(float x0, float y0, float x1, float y1) {
