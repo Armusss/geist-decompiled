@@ -93,9 +93,9 @@ struct MenuColor {
 struct SaveSlotPanel {
     int x;             // 0x00
     int y;             // 0x04
-    int unk08;         // 0x08  neighbour panels
-    int unk0C;         // 0x0c
-    float scale;       // 0x10
+    int copyTo1;       // 0x08  the slots a copy of this one can go to, first choice first
+    int copyTo2;       // 0x0c
+    u32 titleKey;      // 0x10
     int used;          // 0x14  answer of save command 9 for the slot
 };
 
@@ -267,6 +267,7 @@ void DrawSetTexture(int texture);
 void DrawVertex(u8 r, u8 g, u8 b, u8 a, float x, float y, float u, float v);
 void DrawFlush();
 int SaveCommand(int command, int arg);
+void SaveSetSlotName(int slot, const char* name);
 int SaveGetBestLevel(int slot);
 int SaveResetOptions();
 int StoreCardDone();
@@ -297,6 +298,9 @@ void fn_80054094(int player, int value);
 void fn_80054104(int player, int value);
 void fn_801587B8(int mode);
 float fn_800A1394(float angle);  // sine
+int Rand();
+int FxFind(const char* name);
+void fn_80059E94();
 float fn_800A1418(float angle);  // cosine
 float fn_802A1DA4();             // time
 int fn_8013ECD0(int get, QueryMsg* q);
@@ -330,7 +334,7 @@ void fn_80145F00(float dt);
 void fn_80146318(float dt);
 void fn_80146738(float dt);
 void fn_80146B50();
-void fn_80147B18(int step);
+void fn_80147B18(int step, int id);
 int fn_80147D5C(int id);
 void fn_80147EE0();
 void fn_80148218(float dt);
@@ -638,9 +642,9 @@ UnlockEntry lbl_803A50B8[17] = {  // 0x803A50B8: unlock steps
 };
 
 SaveSlotPanel lbl_803A520C[3] = {  // 0x803A520C: save slot panels
-    {60, 200, 1, 2, 0.3526693f, 0},
-    {260, 200, 0, 2, 0.3526693f, 0},
-    {460, 200, 0, 1, 0.3526694f, 0},
+    {60, 200, 1, 2, 0x3EB49112, 0},
+    {260, 200, 0, 2, 0x3EB49113, 0},
+    {460, 200, 0, 1, 0x3EB49114, 0},
 };
 
 int lbl_803A5254[9] = { 1, 3, 5, 7, 10, 15, 20, 25, 50 };  // 0x803A5254: choices of a rule
@@ -702,7 +706,9 @@ extern int lbl_804D2EC0;    // next screen
 extern int lbl_804D2EC4;    // previous screen
 extern int lbl_804D2EC8;    // screen the menu starts on
 extern int lbl_804D2ECC;    // save slot in use, or -1
+extern int lbl_804D2EDC;
 extern int lbl_804D2ED0;
+extern int lbl_804D2ED4;
 extern int lbl_804D2ED8;    // menu mode (0, 1, 2; 3: none)
 extern int lbl_804D2EE0;    // alpha of everything drawn
 extern int lbl_804D2EE4;    // colour of a line that is not selected
@@ -717,6 +723,15 @@ extern int lbl_804D2F04;
 extern int lbl_804D2F08;
 extern int lbl_804D4D7C;    // cursors of the screens
 extern int lbl_804D4D80;
+extern int lbl_804D4D84;    // cursor of the solo settings page
+extern int lbl_804D4D88;    // cursor of the story picker
+extern int lbl_804D4E00;    // selected save slot
+extern int lbl_804D4E04;    // what the save screen is asking
+extern int lbl_804D4E08;    // colour of the selected save slot's picture
+extern int lbl_804D4E0C;
+extern int lbl_804D4E10;
+extern int lbl_804D4E14;
+extern int lbl_804D4D8C;
 extern int lbl_804D4D90;
 extern int lbl_804D4D94;
 extern int lbl_804D4D98;
@@ -730,7 +745,9 @@ extern int lbl_804D4DB8;    // the roster can be edited
 extern int lbl_804D4DBC;    // mask of the players that joined
 extern int lbl_804D4DC0;    // mask of the players that are ready
 extern int lbl_804D4DC8;    // bots in the roster
-extern int lbl_804D4DD0;
+extern int lbl_804D4DCC;    // the cheat was entered
+extern int lbl_804D4DD0;    // buttons of the cheat entered so far
+extern float lbl_804D4DD4;  // time since the first of them
 extern int lbl_804D4DD8;    // pulse of the selected line's colour
 extern u32 lbl_804D4DDC;    // host unlock progress count
 extern int lbl_804D4DE0;
@@ -1350,11 +1367,271 @@ extern "C" void fn_801437D4(float dt)
     }
 }
 
-// TODO (not drafted yet, 0x458 bytes at 0x80144634): level progress / game state routine
+// Writes a variable of the actor `target` (message 0x41D); same helper as u_800F73C8.cpp.
+static inline void SetVarInt(int target, u32 hash, int value)
+{
+    QueryMsg m;
 
-// TODO (not drafted yet, 0x300 bytes at 0x80144A8C): level progress / game state routine
+    m.hash = hash;
+    *(int*)&m.result = value;
+    m.unk8 = 0;
+    SendMsg(target, 0x41D, &m);
+}
 
-// TODO (not drafted yet, 0x5EC bytes at 0x80144D8C): level progress / game state routine
+// The level the game is asked to load (message 0x5600).
+struct LoadLevelMsg {
+    int unk0;           // 0x00
+    const char* level;  // 0x04
+    int unk8[2];        // 0x08: not set here
+};
+
+// 0x80144634: hands the roster to the match's script, remembers it and asks for the level to load.
+extern "C" void fn_80144634()
+{
+    int i;
+    int players = 0;
+    int bots;
+    int value;
+    int row;
+
+    lbl_804D2ED4 = 1;
+    bots = lbl_804D4DA0;
+    for (i = 0; i < ROSTER_COUNT; i++) {
+        if (gRosterCharacter[i] != 0) {
+            if (gRosterKind[i] == ROSTER_PLAYER) {
+                row = players++;
+            } else {
+                row = bots++;
+            }
+            if (lbl_804D2ED8 != 2) {
+                value = (row << 16) | (gRosterCharacter[i] - 1);
+            } else {
+                int character = gRosterCharacter[i] - 9;
+
+                value = (row << 16) | ((character % 2) << 4) | (character / 2);
+            }
+            SetVarInt(0x4B000000, 0x4531C86F, value);
+            SetVarInt(0x4B000000, 0x6B6D9FD6, (row << 16) | gRosterSkill[i]);
+        }
+    }
+    SetVarInt(0x4B000000, 0xDE1D5536, lbl_804D4DC8);
+    SetVarInt(0x4B000000, 0x0C343772, lbl_804D2ED4);
+    RosterSave();
+
+    LoadLevelMsg load;
+
+    load.unk0 = 0;
+    if (lbl_804D2ED8 == 1) {
+        load.level = lbl_803A48A4[gMode1Picker.selected].name;
+    } else if (lbl_804D2ED8 == 0) {
+        load.level = lbl_803A4A54[gMode0Picker.selected].name;
+    } else if (lbl_804D2ED8 == 2) {
+        load.level = lbl_803A4C04[gHuntPicker.selected].name;
+    }
+    SendMsg(0x38000000, 0x5600, &load);
+}
+
+// 0x80144A8C: fills the roster: as it was left, or (when starting from the menu) with the players that joined.
+extern "C" void fn_80144A8C()
+{
+    int i;
+    int empty = -1;
+
+    lbl_804D4DA0 = 0;
+    lbl_804D4DC8 = 0;
+    if (lbl_804D2EC8 != 5) {
+        lbl_804D4DA0 = lbl_8046DAFC.playerCount;
+        lbl_804D4DC8 = lbl_8046DAFC.botCount;
+        for (i = 0; i < ROSTER_COUNT; i++) {
+            gRosterColumn[i] = lbl_8046DAFC.column[i];
+            gRosterCharacter[i] = lbl_8046DAFC.character[i];
+            gRosterSkill[i] = lbl_8046DAFC.skill[i];
+            gRosterKind[i] = lbl_8046DAFC.kind[i];
+            if (i < PLAYER_COUNT && gRosterKind[i] == ROSTER_PLAYER) {
+                gRosterCursorColumn[i] = gRosterColumn[i] + 2;
+                gRosterCursorRow[i] = i;
+            }
+        }
+    } else {
+        for (i = 0; i < ROSTER_COUNT; i++) {
+            gRosterColumn[i] = 0;
+            if (i < PLAYER_COUNT) {
+                gRosterSkill[i] = 2;
+                gRosterCursorColumn[i] = 2;
+                gRosterCursorRow[i] = i;
+                if (lbl_804D4DBC & (1 << i)) {
+                    lbl_804D4DA0++;
+                    if (lbl_804D2ED8 != 2) {
+                        gRosterCharacter[i] = i + 1;
+                    } else {
+                        gRosterCharacter[i] = (i & 1) + (i * 2 + 9);
+                    }
+                    gRosterKind[i] = ROSTER_PLAYER;
+                } else {
+                    if (empty < 0) {
+                        empty = i;
+                    }
+                    gRosterCharacter[i] = 0;
+                    gRosterSkill[i] = 1;
+                    gRosterKind[i] = 0;
+                }
+            } else {
+                gRosterCharacter[i] = 0;
+                gRosterSkill[i] = 1;
+                gRosterKind[i] = 0;
+            }
+        }
+        // A player alone gets one bot to play against.
+        if (lbl_804D4DA0 == 1) {
+            if (lbl_804D2ED8 != 2) {
+                gRosterCharacter[empty] = Rand() % 3 + 2;
+            } else {
+                gRosterCharacter[empty] = Rand() % 3 * 2 + 12;
+            }
+            lbl_804D4DC8 = 1;
+            gRosterColumn[empty] = 2;
+            gRosterKind[empty] = 2;
+        }
+    }
+    lbl_804D4DB8 = 1;
+    lbl_804D4DEC = 320;
+    lbl_804D4DF0 = 240;
+    lbl_804D4DF4 = 0;
+    lbl_804D4DF8 = 0;
+}
+
+// Is one of the pads that may use the menus pressing this button? (retail repeats the block for each button of a page)
+static inline int MenuPressed(int button)
+{
+    int pad = PadFindPressedPlayer(0, button);
+
+    if (pad > -1 && PlayerStateValue(pad, button) != 0) {
+        return 1;
+    }
+    return 0;
+}
+
+// Moves around a page with the pad; returns -1 for back, 1 for select and 0 otherwise.
+static inline int MenuPageRun(MenuPage* page)
+{
+    if (MenuPressed(4)) {
+        return -1;
+    }
+    if (MenuPressed(1)) {
+        MenuCursorNext(page);
+    } else if (MenuPressed(0)) {
+        MenuCursorPrev(page);
+    } else if (MenuPressed(3)) {
+        return 1;
+    } else if (MenuPressed(5)) {
+        fn_8021E668(page, -1);
+    } else if (MenuPressed(6)) {
+        fn_8021E668(page, 1);
+    }
+    return 0;
+}
+
+// Puts the fourth setting of every player on the value of the last option.
+// (retail has the block twice in fn_80144D8C)
+static inline void OptionToggleApply()
+{
+    int i;
+
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        gSettingValue4[i] = lbl_804D2ED0;
+        fn_80053FEC(i, gSettingValue4[i]);
+    }
+}
+
+// Was this button of pad 4 just pressed? (retail narrows the answer to a byte and then tests it as a word)
+static inline u8 CheatButton(int button)
+{
+    return PadPressed(3, 0, button) == 1;
+}
+
+// 0x80144D8C: options screen: watches pad 4 for a button sequence, moves around the page and keeps or puts back the
+// options.
+extern "C" void fn_80144D8C(float dt)
+{
+    int b4 = CheatButton(4);
+    int b10 = CheatButton(10);
+    int b11 = CheatButton(11);
+    int b9 = CheatButton(9);
+    int b8 = CheatButton(8);
+    int b16 = CheatButton(16);
+
+    if (lbl_804D4DD0 != 0) {
+        lbl_804D4DD4 += dt;
+        if (lbl_804D4DD4 > 1000.0f) {
+            lbl_804D4DD0 = 0;
+        }
+    }
+    switch (lbl_804D4DD0) {
+    case 0:
+        if (b9) {
+            lbl_804D4DD0 = 1;
+            lbl_804D4DD4 = 0.0f;
+        }
+        break;
+    case 1:
+        if (b4 || b10 || b11 || b9 || b16) {
+            lbl_804D4DD0 = 0;
+        } else if (b8) {
+            lbl_804D4DD0 = 2;
+        }
+        break;
+    case 2:
+        if (b4 || b10 || b11 || b9 || b8) {
+            lbl_804D4DD0 = 0;
+        } else if (b16) {
+            lbl_804D4DD0 = 3;
+        }
+        break;
+    case 3:
+        if (b4 || b10 || b11 || b9 || b8) {
+            lbl_804D4DD0 = 0;
+        } else if (b16) {
+            lbl_804D4DD0 = 4;
+        }
+        break;
+    case 4:
+        if (b4 || b10 || b11 || b9 || b16) {
+            lbl_804D4DD0 = 0;
+        } else if (b8) {
+            lbl_804D4DD0 = 5;
+        }
+        break;
+    case 5:
+        break;
+    }
+    fn_8021F120(&lbl_8046DCDC, dt);
+    MenuPageInput(&lbl_8046DCDC);
+    switch (MenuPageRun(&lbl_8046DCDC)) {
+    case -1:
+        if (lbl_804D4DD0 == 5) {
+            lbl_804D4DCC = 1;
+            FxStart(FxFind("CheatEnabled"), 0, 0);
+        }
+        fn_80170DD4(lbl_8046DCC0.volumeA);
+        fn_80170D48(lbl_8046DCC0.volumeB);
+        fn_8000719C(lbl_8046DCC0.brightness);
+        SetVarInt(0x4B000000, 0xC6D2473B, lbl_8046DCC0.hints);
+        gWideScreen = lbl_8046DCC0.wideScreen;
+        fn_8016E6D8(lbl_8046DCC0.option3);
+        lbl_804D2ED0 = lbl_8046DCC0.toggle;
+        OptionToggleApply();
+        MenuPageClear(&lbl_8046DCDC);
+        MenuGoto(5);
+        break;
+    case 1:
+        SaveCommand(1, 0);
+        SaveCommand(14, 0);
+        OptionToggleApply();
+        MenuPageClear(&lbl_8046DCDC);
+        MenuGoto(5);
+        break;
+    }
+}
 
 // 0x80145378: opens the options screen: notes the current values and builds the page.
 extern "C" void fn_80145378()
@@ -1557,6 +1834,257 @@ int WideScreenOn()
 
 // TODO (not drafted yet, 0x418 bytes at 0x80146738): level progress / game state routine
 
+// Moves a cursor down or up a list of `count` lines, going round, with the menu sound when it really moved (retail has
+// each block twice).
+static inline void CursorDown(int* cursor, int count)
+{
+    int before = *cursor;
+
+    (*cursor)++;
+    if (*cursor >= count) {
+        *cursor = 0;
+    }
+    if (*cursor != before) {
+        FxStart(lbl_8046DAA4[SOUND_NAVIGATE], 0, 0);
+    }
+}
+
+static inline void CursorUp(int* cursor, int count)
+{
+    int before = *cursor;
+
+    (*cursor)--;
+    if (*cursor < 0) {
+        *cursor = count - 1;
+    }
+    if (*cursor != before) {
+        FxStart(lbl_8046DAA4[SOUND_NAVIGATE], 0, 0);
+    }
+}
+
+// Next and previous choice of a setting, going round (retail repeats both blocks for every setting of the join screen).
+static inline void SettingNext(SettingList* list)
+{
+    list->selected++;
+    if (list->selected >= list->count) {
+        list->selected = 0;
+    }
+}
+
+static inline void SettingPrev(SettingList* list)
+{
+    list->selected--;
+    if (list->selected < 0) {
+        list->selected = list->count - 1;
+    }
+}
+
+// The same test as ZoneHasFlags, which retail has inlined in the level pickers (it is defined after them).
+static inline int ZoneOpen(const char* name, u32 mask)
+{
+    u32 i;
+
+    if (lbl_804D4DA4 != 0) {
+        return 1;
+    }
+    for (i = 0; i != ZONE_FLAG_COUNT; i++) {
+        if (stricmp(name, lbl_803A5008[i].name) == 0 && (mask & lbl_803A5008[i].mask) != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// 0x80145F00: level picker of the hunt mode.
+extern "C" void fn_80145F00(float dt)
+{
+    int i;
+
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        int back = PadPressed(i, 0, 4);
+        int start = PadPressed(i, 0, 2);
+        int select = PadPressed(i, 0, 3);
+        select |= start;
+        int left = PadPressed(i, 0, 5);
+        int right = PadPressed(i, 0, 6);
+        int up = PadPressed(i, 0, 0);
+        int down = PadPressed(i, 0, 1);
+
+        if (down == 1) {
+            CursorDown(&lbl_804D4D98, 2);
+        } else if (up == 1) {
+            CursorUp(&lbl_804D4D98, 2);
+        } else if (right == 1) {
+            switch (lbl_804D4D98) {
+            case 0:
+                SettingNext(&gHuntPicker);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                while (!ZoneOpen(lbl_803A4C04[gHuntPicker.selected].name, 4)) {
+                    SettingNext(&gHuntPicker);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                }
+                break;
+            }
+        } else if (left == 1) {
+            switch (lbl_804D4D98) {
+            case 0:
+                SettingPrev(&gHuntPicker);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                while (!ZoneOpen(lbl_803A4C04[gHuntPicker.selected].name, 4)) {
+                    SettingPrev(&gHuntPicker);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                }
+                break;
+            }
+        } else if (select == 1) {
+            lbl_804D2EB4 = gHuntPicker.selected;
+            FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+            lbl_8046DAFC.level[2] = gHuntPicker.selected;
+            switch (lbl_804D4D98) {
+            case 0:
+                MenuGoto(19);
+                break;
+            case 1:
+                MenuGoto(17);
+                break;
+            }
+        } else if (back == 1) {
+            FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+            lbl_8046DAFC.level[2] = gHuntPicker.selected;
+            MenuGoto(13);
+            lbl_804D2EC8 = 5;
+            lbl_804D2EB4 = -1;
+        }
+    }
+}
+
+// 0x80146318: level picker of mode 0.
+extern "C" void fn_80146318(float dt)
+{
+    int i;
+
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        int back = PadPressed(i, 0, 4);
+        int start = PadPressed(i, 0, 2);
+        int select = PadPressed(i, 0, 3);
+        select |= start;
+        int left = PadPressed(i, 0, 5);
+        int right = PadPressed(i, 0, 6);
+        int up = PadPressed(i, 0, 0);
+        int down = PadPressed(i, 0, 1);
+
+        if (down == 1) {
+            CursorDown(&lbl_804D4D94, 2);
+        } else if (up == 1) {
+            CursorUp(&lbl_804D4D94, 2);
+        } else if (right == 1) {
+            switch (lbl_804D4D94) {
+            case 0:
+                SettingNext(&gMode0Picker);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                while (!ZoneOpen(lbl_803A4A54[gMode0Picker.selected].name, 1)) {
+                    SettingNext(&gMode0Picker);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                }
+                break;
+            }
+        } else if (left == 1) {
+            switch (lbl_804D4D94) {
+            case 0:
+                SettingPrev(&gMode0Picker);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                while (!ZoneOpen(lbl_803A4A54[gMode0Picker.selected].name, 1)) {
+                    SettingPrev(&gMode0Picker);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                }
+                break;
+            }
+        } else if (select == 1) {
+            lbl_804D2EB4 = gMode0Picker.selected;
+            FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+            switch (lbl_804D4D94) {
+            case 0:
+                lbl_8046DAFC.level[0] = gMode0Picker.selected;
+                MenuGoto(19);
+                break;
+            case 1:
+                lbl_8046DAFC.level[0] = gMode0Picker.selected;
+                MenuGoto(17);
+                break;
+            }
+        } else if (back == 1) {
+            FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+            lbl_8046DAFC.level[0] = gMode0Picker.selected;
+            MenuGoto(13);
+            lbl_804D2EC8 = 5;
+            lbl_804D2EB4 = -1;
+        }
+    }
+}
+
+// 0x80146738: level picker of mode 1.
+extern "C" void fn_80146738(float dt)
+{
+    int i;
+
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        int back = PadPressed(i, 0, 4);
+        int start = PadPressed(i, 0, 2);
+        int select = PadPressed(i, 0, 3);
+        select |= start;
+        int left = PadPressed(i, 0, 5);
+        int right = PadPressed(i, 0, 6);
+        int up = PadPressed(i, 0, 0);
+        int down = PadPressed(i, 0, 1);
+
+        if (down == 1) {
+            CursorDown(&lbl_804D4D90, 2);
+        } else if (up == 1) {
+            CursorUp(&lbl_804D4D90, 2);
+        } else if (right == 1) {
+            switch (lbl_804D4D90) {
+            case 0:
+                SettingNext(&gMode1Picker);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                while (!ZoneOpen(lbl_803A48A4[gMode1Picker.selected].name, 2)) {
+                    SettingNext(&gMode1Picker);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                }
+                break;
+            }
+        } else if (left == 1) {
+            switch (lbl_804D4D90) {
+            case 0:
+                SettingPrev(&gMode1Picker);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                while (!ZoneOpen(lbl_803A48A4[gMode1Picker.selected].name, 2)) {
+                    SettingPrev(&gMode1Picker);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                }
+                break;
+            }
+        } else if (select == 1) {
+            lbl_804D2EB4 = gMode1Picker.selected;
+            FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+            lbl_8046DAFC.level[1] = gMode1Picker.selected;
+            switch (lbl_804D4D90) {
+            case 0:
+                MenuGoto(19);
+                break;
+            case 1:
+                MenuGoto(17);
+                break;
+            }
+        } else if (back == 1) {
+            FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+            lbl_8046DAFC.level[1] = gMode1Picker.selected;
+            MenuGoto(13);
+            lbl_804D2EC8 = 5;
+            lbl_804D2EB4 = -1;
+        }
+    }
+}
+
 // Is one of the bonus zones (the entries after the named places) open?
 static inline int BonusZoneOpen()
 {
@@ -1627,22 +2155,22 @@ extern "C" void fn_80146B50()
         break;
     }
 
-    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xD7A321B1), fn_80147B18, fn_80147D5C, 0);
+    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xD7A321B1), (MenuStepFn)fn_80147B18, fn_80147D5C, 0);
     MenuKeyListAdd(list, 0xBAAC3221);
     MenuKeyListAdd(list, 0x9268A6CD);
     MenuPageAdd(&lbl_8046DBF8, list, -1);
     y -= step;
-    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xC0902F38), fn_80147B18, fn_80147D5C, 1);
+    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xC0902F38), (MenuStepFn)fn_80147B18, fn_80147D5C, 1);
     MenuKeyListAdd(list, 0xBAAC3221);
     MenuKeyListAdd(list, 0x9268A6CD);
     MenuPageAdd(&lbl_8046DBF8, list, -1);
     y -= step;
-    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xD681239C), fn_80147B18, fn_80147D5C, 2);
+    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xD681239C), (MenuStepFn)fn_80147B18, fn_80147D5C, 2);
     MenuKeyListAdd(list, 0xBAAC3221);
     MenuKeyListAdd(list, 0x9268A6CD);
     MenuPageAdd(&lbl_8046DBF8, list, -1);
     y -= step;
-    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x6263610E), fn_80147B18, fn_80147D5C, 4);
+    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x6263610E), (MenuStepFn)fn_80147B18, fn_80147D5C, 4);
     MenuKeyListAdd(list, 0x9AD5C288);
     MenuKeyListAdd(list, 0x9ADDC041);
     MenuPageAdd(&lbl_8046DBF8, list, -1);
@@ -1652,7 +2180,7 @@ extern "C" void fn_80146B50()
     } else {
         text = StrFindKeySkip(0x9DA31E30);
     }
-    list = new MenuKeyList(left, y, right, y + step, kind, text, fn_80147B18, fn_80147D5C, 21);
+    list = new MenuKeyList(left, y, right, y + step, kind, text, (MenuStepFn)fn_80147B18, fn_80147D5C, 21);
     MenuKeyListAdd(list, 0x04B90D83);
     MenuKeyListAdd(list, 0x04B90D85);
     MenuKeyListAdd(list, 0x04B90D87);
@@ -1664,7 +2192,7 @@ extern "C" void fn_80146B50()
     MenuKeyListAdd(list, 0x9268A389);
     MenuPageAdd(&lbl_8046DBF8, list, -1);
     y -= step;
-    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xCC7EC297), fn_80147B18, fn_80147D5C, 22);
+    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xCC7EC297), (MenuStepFn)fn_80147B18, fn_80147D5C, 22);
     MenuKeyListAdd(list, 0x04B90D83);
     MenuKeyListAdd(list, 0x04B90D85);
     MenuKeyListAdd(list, 0x04B90D87);
@@ -1679,26 +2207,26 @@ extern "C" void fn_80146B50()
     MenuPageAdd(&lbl_8046DBF8, list, -1);
     y -= step;
     if (lbl_804D2ED8 != 2) {
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x036357ED), fn_80147B18,
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x036357ED), (MenuStepFn)fn_80147B18,
                                fn_80147D5C, 3);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x00618481), fn_80147B18,
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x00618481), (MenuStepFn)fn_80147B18,
                                fn_80147D5C, 6);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x56EB0347), fn_80147B18,
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x56EB0347), (MenuStepFn)fn_80147B18,
                                fn_80147D5C, 5);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
         if (BonusZoneOpen()) {
-            list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x6D0076BE), fn_80147B18,
+            list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x6D0076BE), (MenuStepFn)fn_80147B18,
                                    fn_80147D5C, 8);
             MenuKeyListAdd(list, 0xBAAC3221);
             MenuKeyListAdd(list, 0x9268A6CD);
@@ -1710,19 +2238,19 @@ extern "C" void fn_80146B50()
     case 0:
         break;
     case 1:
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xECD30A11), fn_80147B18,
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xECD30A11), (MenuStepFn)fn_80147B18,
                                fn_80147D5C, 9);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xBBD3C1F7), fn_80147B18,
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xBBD3C1F7), (MenuStepFn)fn_80147B18,
                                fn_80147D5C, 10);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x1017BD94), fn_80147B18,
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x1017BD94), (MenuStepFn)fn_80147B18,
                                fn_80147D5C, 23);
         MenuKeyListAdd(list, 0x04B90D83);
         MenuKeyListAdd(list, 0x04B90D84);
@@ -1734,7 +2262,7 @@ extern "C" void fn_80146B50()
         MenuKeyListAdd(list, 0x04B90D8A);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xE5D1E49C), fn_80147B18,
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xE5D1E49C), (MenuStepFn)fn_80147B18,
                                fn_80147D5C, 12);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
@@ -1754,66 +2282,366 @@ extern "C" void fn_80146B50()
     MenuSetPanel(320, 240, 450, 260);
 }
 
-// TODO (not drafted yet, 0x244 bytes at 0x80147B18): level progress / game state routine
+// Position of a value in a list of choices (0 when it is not one of them).
+static inline int MenuValueIndex(const int* values, int count, int value)
+{
+    int i;
+
+    for (i = 0; i < count; i++) {
+        if (values[i] == value) {
+            return i;
+        }
+    }
+    return 0;
+}
+
+// 0x80147B18: steps a match rule (the id of the menu line): bits 0-14 of rule 0 are on/off switches, rules 21 and 22
+// are picked from a list of values, rule 23 goes from 1 to 7.
+extern "C" void fn_80147B18(int step, int id)
+{
+    switch (id) {
+    case 0:
+    case 1:
+    case 2:
+    case 3:
+    case 4:
+    case 5:
+    case 6:
+    case 7:
+    case 8:
+    case 9:
+    case 10:
+    case 11:
+    case 12:
+    case 13:
+    case 14: {
+        int bit = 1 << id;
+        int on = (lbl_8046DBE8[0] & bit) != 0;
+
+        if (on == 1 && step == -1) {
+            lbl_8046DBE8[0] &= ~bit;
+        } else if (on == 0 && step == 1) {
+            lbl_8046DBE8[0] |= bit;
+        }
+        break;
+    }
+    case 21: {
+        int index = MenuValueIndex(lbl_803A5254, 9, lbl_8046DBE8[1]);
+
+        index += step;
+
+        if (index < 0) {
+            index = 8;
+        } else if (index == 9) {
+            index = 0;
+        }
+        lbl_8046DBE8[1] = lbl_803A5254[index];
+        break;
+    }
+    case 22: {
+        int index = MenuValueIndex(lbl_803A5278, 11, lbl_8046DBE8[2]);
+
+        index += step;
+
+        if (index < 0) {
+            index = 10;
+        } else if (index == sizeof(lbl_803A5278) / sizeof(int)) {
+            index = 0;
+        }
+        lbl_8046DBE8[2] = lbl_803A5278[index];
+        break;
+    }
+    case 23: {
+        int value = lbl_8046DBE8[3] - 1;
+
+        value += step;
+
+        lbl_8046DBE8[3] = (value > 6 ? 0 : (value < 0 ? 6 : value)) + 1;
+        break;
+    }
+    }
+}
 
 // TODO (not drafted yet, 0x184 bytes at 0x80147D5C): level progress / game state routine
 
-// TODO (not drafted yet, 0x338 bytes at 0x80147EE0): level progress / game state routine
+// 0x80147EE0: draws the mode picker: the three modes and the description of the selected one.
+extern "C" void fn_80147EE0()
+{
+    u32 length = -1;
 
-// TODO (not drafted yet, 0x29C bytes at 0x80148218): level progress / game state routine
+    TextBegin();
+    TextSetMode(2);
+    TextSetAlign(4);
+    TextSetSize(27);
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetBox(0, 640, 0, 450);
+    TextSetFlags(2, 0);
+    TextDraw(StrFindKey(0x16CF3EB9, &length), length);
+    TextSetBox(0, 640, 0, 340);
+    TextSetFlags(2, 0);
+    if (lbl_804D4D8C == 0) {
+        MenuTextSelected(25);
+    } else {
+        MenuTextNormal(23);
+    }
+    TextDraw(StrFindKey(0xBAAC35AB, &length), length);
+    DebugText("\n");
+    TextSetFlags(2, 0);
+    if (lbl_804D4D8C == 1) {
+        MenuTextSelected(25);
+    } else {
+        MenuTextNormal(23);
+    }
+    TextDraw(StrFindKey(0xBAAC06C9, &length), length);
+    DebugText("\n");
+    TextSetFlags(2, 0);
+    if (lbl_804D4D8C == 2) {
+        MenuTextSelected(25);
+    } else {
+        MenuTextNormal(23);
+    }
+    TextDraw(StrFindKey(0x9AD71D01, &length), length);
+    TextSetSize(16);
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetBox(0, 640, 72, 200);
+    TextSetFlags(2, 0);
+    TextDraw(lbl_803A4F98[lbl_804D4D8C].text, lbl_803A4F98[lbl_804D4D8C].length);
+    TextSetBox(0, 640, 0, 72);
+    TextSetFlags(2, 0);
+    TextDraw(StrFindKey(0x6CBE80DD, &length), length);
+}
+
+// 0x80148218: mode picker: up and down pick one of the three modes, A or start opens its level picker.
+extern "C" void fn_80148218(float dt)
+{
+    int i;
+
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        int back = PadPressed(i, 0, 4);
+        int start = PadPressed(i, 0, 2);
+        int select = PadPressed(i, 0, 3);
+        select |= start;
+        PadPressed(i, 0, 5);
+        PadPressed(i, 0, 6);
+        int up = PadPressed(i, 0, 0);
+        int down = PadPressed(i, 0, 1);
+
+        if (down == 1) {
+            CursorDown(&lbl_804D4D8C, 3);
+        } else if (up == 1) {
+            CursorUp(&lbl_804D4D8C, 3);
+        } else if (select == 1) {
+            FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+            switch (lbl_804D4D8C) {
+            case 1:
+                MenuGoto(14);
+                lbl_804D2ED8 = 1;
+                break;
+            case 0:
+                MenuGoto(15);
+                lbl_804D2ED8 = 0;
+                break;
+            case 2:
+                MenuGoto(16);
+                lbl_804D2ED8 = 2;
+                break;
+            }
+            if (lbl_8046DAFC.unk44 != lbl_804D2ED8) {
+                MinigameSetScratch(0);
+            }
+            lbl_8046DAFC.unk44 = lbl_804D2ED8;
+        } else if (back == 1) {
+            FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+            if (lbl_8046DAFC.unk44 != lbl_804D2ED8) {
+                MinigameSetScratch(0);
+            }
+            lbl_8046DAFC.unk44 = lbl_804D2ED8;
+            MenuGoto(12);
+            lbl_804D2EC8 = 5;
+        }
+    }
+}
 
 // TODO (not drafted yet, 0x13C bytes at 0x801484B4): level progress / game state routine
 
-// TODO (not drafted yet, 0x598 bytes at 0x801485F0): level progress / game state routine
-extern "C" void fn_801485F0();
+extern "C" void fn_80148B88(int player);
 
-// TODO (not drafted yet, 0x488 bytes at 0x80148B88): level progress / game state routine
-extern "C" void fn_80148B88();
-
-// Moves a cursor down or up a list of `count` lines, going round, with the menu sound when it really moved (retail has
-// each block twice).
-static inline void CursorDown(int* cursor, int count)
+// 0x801485F0: draws a player's panel on the join screen.
+extern "C" void fn_801485F0(int player)
 {
-    int before = *cursor;
+    switch (lbl_803A4630[player]) {
+    case PANEL_OUT: {
+        u32 length = -1;
 
-    (*cursor)++;
-    if (*cursor >= count) {
-        *cursor = 0;
+        TextBegin();
+        TextSetMode(2);
+        TextSetAlign(4);
+        MenuTextSelected(25);
+        switch (player) {
+        case 0:
+            TextSetBox(0, 320, 240, 382);
+            TextSetFlags(2, 0);
+            TextDraw(StrFindKey(0x921B49B5, &length), length);
+            break;
+        case 1:
+            TextSetBox(320, 640, 240, 382);
+            TextSetFlags(2, 0);
+            TextDraw(StrFindKey(0x265FB8B6, &length), length);
+            break;
+        case 2:
+            TextSetBox(0, 320, 0, 164);
+            TextSetFlags(2, 0);
+            TextDraw(StrFindKey(0xBAA427B7, &length), length);
+            break;
+        case 3:
+            TextSetBox(320, 640, 0, 164);
+            TextSetFlags(2, 0);
+            TextDraw(StrFindKey(0x4EE896B8, &length), length);
+            break;
+        }
+        break;
     }
-    if (*cursor != before) {
-        FxStart(lbl_8046DAA4[SOUND_NAVIGATE], 0, 0);
+    case PANEL_JOINED: {
+        u32 length = -1;
+
+        TextBegin();
+        TextSetMode(2);
+        TextSetSize(16);
+        TextSetAlign(4);
+        switch (player) {
+        case 0:
+            TextSetBox(0, 320, 240, 390);
+            break;
+        case 1:
+            TextSetBox(320, 640, 240, 390);
+            break;
+        case 2:
+            TextSetBox(0, 320, 0, 170);
+            break;
+        case 3:
+            TextSetBox(320, 640, 0, 170);
+            break;
+        }
+        TextSetFlags(2, 0);
+        if (lbl_803A4610[player] == 0) {
+            MenuTextSelected(18);
+        } else {
+            MenuTextNormal(16);
+        }
+        TextDraw(gSettingList1[player].title.text, gSettingList1[player].title.length);
+        DebugText(": ");
+        TextDraw(gSettingList1[player].items[gSettingList1[player].selected].text, gSettingList1[player].items[gSettingList1[player].selected].length);
+        DebugText("\n");
+        TextSetFlags(2, 0);
+        if (lbl_803A4610[player] == 1) {
+            MenuTextSelected(18);
+        } else {
+            MenuTextNormal(16);
+        }
+        TextDraw(StrFindKey(0xFD356751, &length), length);
+        DebugText("\n");
+        break;
+    }
+    case PANEL_SETTINGS:
+        fn_80148B88(player);
+        break;
+    case PANEL_READY: {
+        u32 length = -1;
+
+        TextBegin();
+        TextSetMode(2);
+        TextSetAlign(4);
+        MenuTextNormal(23);
+        switch (player) {
+        case 0:
+            TextSetFlags(2, 0);
+            TextSetBox(0, 320, 240, 382);
+            TextDraw(StrFindKey(0xDBBE5413, &length), length);
+            break;
+        case 1:
+            TextSetFlags(2, 0);
+            TextSetBox(320, 640, 240, 382);
+            TextDraw(StrFindKey(0x10A48F54, &length), length);
+            break;
+        case 2:
+            TextSetFlags(2, 0);
+            TextSetBox(0, 320, 0, 164);
+            TextDraw(StrFindKey(0x458ACA95, &length), length);
+            break;
+        case 3:
+            TextSetFlags(2, 0);
+            TextSetBox(320, 640, 0, 164);
+            TextDraw(StrFindKey(0x7A7105D6, &length), length);
+            break;
+        }
+        break;
+    }
     }
 }
 
-static inline void CursorUp(int* cursor, int count)
+// 0x80148B88: the four settings of a player's panel.
+extern "C" void fn_80148B88(int player)
 {
-    int before = *cursor;
-
-    (*cursor)--;
-    if (*cursor < 0) {
-        *cursor = count - 1;
+    TextBegin();
+    TextSetMode(2);
+    TextSetSize(12);
+    TextSetAlign(4);
+    switch (player) {
+    case 0:
+        TextSetBox(0, 320, 240, 390);
+        break;
+    case 1:
+        TextSetBox(320, 640, 240, 390);
+        break;
+    case 2:
+        TextSetBox(0, 320, 0, 170);
+        break;
+    case 3:
+        TextSetBox(320, 640, 0, 170);
+        break;
     }
-    if (*cursor != before) {
-        FxStart(lbl_8046DAA4[SOUND_NAVIGATE], 0, 0);
+    TextSetFlags(2, 0);
+    if (lbl_803A4620[player] == 0) {
+        MenuTextSelected(14);
+    } else {
+        MenuTextNormal(12);
     }
+    TextDraw(gSettingList2[player].title.text, gSettingList2[player].title.length);
+    DebugText(": ");
+    TextDraw(gSettingList2[player].items[gSettingList2[player].selected].text, gSettingList2[player].items[gSettingList2[player].selected].length);
+    DebugText("\n");
+    TextSetFlags(2, 0);
+    if (lbl_803A4620[player] == 1) {
+        MenuTextSelected(14);
+    } else {
+        MenuTextNormal(12);
+    }
+    TextDraw(gSettingList3[player].title.text, gSettingList3[player].title.length);
+    DebugText(": ");
+    TextDraw(gSettingList3[player].items[gSettingList3[player].selected].text, gSettingList3[player].items[gSettingList3[player].selected].length);
+    DebugText("\n");
+    TextSetFlags(2, 0);
+    if (lbl_803A4620[player] == 2) {
+        MenuTextSelected(14);
+    } else {
+        MenuTextNormal(12);
+    }
+    TextDraw(gSettingList4[player].title.text, gSettingList4[player].title.length);
+    DebugText(": ");
+    TextDraw(gSettingList4[player].items[gSettingList4[player].selected].text, gSettingList4[player].items[gSettingList4[player].selected].length);
+    DebugText("\n");
+    TextSetFlags(2, 0);
+    if (lbl_803A4620[player] == 3) {
+        MenuTextSelected(14);
+    } else {
+        MenuTextNormal(12);
+    }
+    TextDraw(gSettingList5[player].title.text, gSettingList5[player].title.length);
+    DebugText(": ");
+    TextDraw(gSettingList5[player].items[gSettingList5[player].selected].text, gSettingList5[player].items[gSettingList5[player].selected].length);
+    DebugText("\n");
 }
 
-// Next and previous choice of a setting, going round (retail repeats both blocks for every setting of the join screen).
-static inline void SettingNext(SettingList* list)
-{
-    list->selected++;
-    if (list->selected >= list->count) {
-        list->selected = 0;
-    }
-}
-
-static inline void SettingPrev(SettingList* list)
-{
-    list->selected--;
-    if (list->selected < 0) {
-        list->selected = list->count - 1;
-    }
-}
 
 // Keeps the players' settings while the menu is away (the same copy is made twice below).
 static inline void PlayerSettingsSave()
@@ -2176,6 +3004,435 @@ extern "C" void fn_8014CCB4();
 // TODO (not drafted yet, 0x134 bytes at 0x8014CDA8): level progress / game state routine
 extern "C" void fn_8014CDA8();
 
+// 0x8014A27C: draws the story level picker.
+extern "C" void fn_8014A27C()
+{
+    u32 length = -1;
+
+    GhostShotDrawSprite(lbl_803A466C[lbl_8046D6D8.selected].picture, 320, 268, 320, 182, 255, 255, 255,
+                        lbl_804D2EE0, 1.0f, 1.0f, 1.0f, 1.0f);
+    TextBegin();
+    TextSetMode(2);
+    TextSetAlign(4);
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetSize(27);
+    TextSetBox(0, 640, 0, 432);
+    TextSetFlags(2, 0);
+    TextDraw(StrFindKey(0xF54E75A5, &length), length);
+    if (lbl_804D4E1C > 0.0f) {
+        TextSetBox(40, 600, 0, 150);
+        TextSetSize(17);
+        TextSetFlags(2, 0);
+        u8 shade = (int)(40.0f * fn_800A1394(fn_802A1DA4() / 2.5f)) + 215;
+        TextSetColor(shade, shade, shade, 255);
+        TextSetAlign(1);
+        DebugText(StrFindKeySkip(0xC81C9A28));
+        TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+        TextSetSize(16);
+        TextSetBox(0, 640, 0, 72);
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0x526A6D7D, &length), length);
+    } else {
+        TextSetBox(0, 640, 0, 168);
+        TextSetSize(19);
+        TextSetFlags(2, 0);
+        if (lbl_804D4D88 == 0) {
+            MenuTextSelected(21);
+        } else {
+            MenuTextNormal(19);
+        }
+        TextDraw(lbl_8046D6D8.items[lbl_8046D6D8.selected].text, lbl_8046D6D8.items[lbl_8046D6D8.selected].length);
+        if (lbl_804D2EC4 == 5) {
+            TextSetBox(0, 640, 0, 120);
+            if (lbl_804D4D88 == 1) {
+                MenuTextSelected(21);
+            } else {
+                MenuTextNormal(19);
+            }
+            DebugText(lbl_8046D6F4.title.text);
+            DebugText(lbl_8046D6F4.items[lbl_8046D6F4.selected].text);
+        }
+        TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+        TextSetSize(16);
+        TextSetBox(0, 640, 0, 72);
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0x6CBE80DD, &length), length);
+    }
+}
+
+// 0x8014A648: story level picker: level and save slot; saving takes a moment (lbl_804D4E1C counts down).
+extern "C" void fn_8014A648(float dt)
+{
+    int count = 2;
+
+    if (lbl_804D2EC4 == 11) {
+        count = 1;
+    }
+    if (lbl_804D4E1C > 0.0f) {
+        lbl_804D4E1C -= dt;
+        if (lbl_804D4E1C < 1.0f) {
+            lbl_804D4E1C = 1.0f;
+        }
+        if (lbl_804D4E1C < 9900.0f) {
+            int select = PadPressed(0, 0, 3);
+            int back = PadPressed(0, 0, 4);
+
+            if (select == 1 || select == 3) {
+                FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+                SaveCommand(2, 0);
+            } else if (back == 1 || back == 3) {
+                lbl_804D4E1C = 0.0f;
+                lbl_804D2EB0 = -1;
+                FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+                MenuGoto(5);
+            }
+        }
+    } else {
+        SettingList* story = &lbl_8046D6D8;
+        int* sounds = lbl_8046DAA4;
+        SettingList* slot = &lbl_8046D6F4;
+        int back = PadPressed(0, 0, 4);
+        int start = PadPressed(0, 0, 2);
+        int select = PadPressed(0, 0, 3);
+        select |= start;
+        int left = PadPressed(0, 0, 5);
+        int right = PadPressed(0, 0, 6);
+        int up = PadPressed(0, 0, 0);
+        int down = PadPressed(0, 0, 1);
+
+        if (down == 1) {
+            CursorDown(&lbl_804D4D88, count);
+        } else if (up == 1) {
+            CursorUp(&lbl_804D4D88, count);
+        } else if (right == 1) {
+            switch (lbl_804D4D88) {
+            case 0:
+                SettingNext(story);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+                break;
+            case 1:
+                SettingNext(slot);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+                break;
+            }
+        } else if (left == 1) {
+            switch (lbl_804D4D88) {
+            case 0:
+                SettingPrev(story);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+                break;
+            case 1:
+                SettingPrev(slot);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+                break;
+            }
+        } else if (select == 1) {
+            FxStart(sounds[SOUND_SELECT], 0, 0);
+            lbl_804D2EDC = 0;
+            lbl_804D2EB0 = story->selected;
+            if (lbl_804D2ECC >= 0) {
+                SaveSetSlotName(lbl_804D2ECC, lbl_803A466C[lbl_804D2EB0].name);
+                if (story->selected < story->count - 1) {
+                    lbl_804D4E1C = 10000.0f;
+                } else {
+                    SaveCommand(2, 0);
+                }
+            } else {
+                SaveCommand(11, slot->selected - 1);
+                SaveCommand(4, slot->selected - 1);
+                MenuGoto(8);
+            }
+        } else if (back == 1) {
+            lbl_804D2EB0 = -1;
+            FxStart(sounds[SOUND_BACK], 0, 0);
+            MenuGoto(5);
+        }
+    }
+}
+
+// 0x8014AA94: draws the save screen: the three slots (with the level each got to) and the question asked.
+extern "C" void fn_8014AA94()
+{
+    u32 length = -1;
+    int i;
+    int picture;
+
+    TextBegin();
+    TextSetMode(2);
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetSize(27);
+    TextSetBox(0, 640, 0, 440);
+    TextSetFlags(2, 0);
+    TextDraw(StrFindKey(0x9DAB57EC, &length), length);
+    picture = AssetFind(0xF2E2BEB8, 0x77626143);
+    for (i = 0; i < SAVE_SLOT_COUNT; i++) {
+        if (i == lbl_804D4E00) {
+            GhostShotDrawSprite(picture, lbl_803A520C[i].x + 60, lbl_803A520C[i].y + 66, 180, 200, lbl_804D4E08,
+                                lbl_804D4E0C, lbl_804D4E10, lbl_804D4E14, 1.0f, 1.0f, 1.0f, 1.0f);
+            TextSetSize(22);
+        } else {
+            GhostShotDrawSprite(picture, lbl_803A520C[i].x + 60, lbl_803A520C[i].y + 66, 180, 200, 16, 16, 16, 192,
+                                1.0f, 1.0f, 1.0f, 1.0f);
+            TextSetSize(16);
+        }
+        TextSetFlags(2, 0);
+        TextSetBox(lbl_803A520C[i].x - 30, lbl_803A520C[i].x + 150, lbl_803A520C[i].y - 60, lbl_803A520C[i].y + 140);
+        TextDraw(StrFindKey(lbl_803A520C[i].titleKey, &length), length);
+        TextSetSize(16);
+        DebugText("\n\n");
+        if (lbl_803A520C[i].used == 1) {
+            int level = SaveGetBestLevel(i);
+
+            DebugText(level == 99 ? "Finished" : lbl_803A4784[level].text + 4);
+        } else {
+            TextSetFlags(2, 0);
+            TextDraw(StrFindKey(0xBFDEA17F, &length), length);
+        }
+    }
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetSize(20);
+    TextSetBox(0, 640, 100, 160);
+    switch (lbl_804D4E04) {
+    case 1:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0x7B45F066, &length), length);
+        break;
+    case 2:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0xED7844C2, &length), length);
+        break;
+    case 3:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0x667A878C, &length), length);
+        break;
+    }
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetSize(16);
+    TextSetBox(0, 640, 0, 72);
+    switch (lbl_804D4E04) {
+    case 1:
+    case 2:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0xDF61DB75, &length), length);
+        break;
+    case 3:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0xA9CB11E9, &length), length);
+        break;
+    default:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0x64E37CA0, &length), length);
+        break;
+    }
+}
+
+// 0x8014AE88: the save screen: pick a slot, copy it, delete it or start from it.
+extern "C" void fn_8014AE88(float dt)
+{
+    int* sounds = lbl_8046DAA4;
+
+    lbl_804D4E18 += dt;
+
+    int back = PadPressed(0, 0, 4);
+    int start = PadPressed(0, 0, 2);
+    int select = PadPressed(0, 0, 3);
+    select |= start;
+    int left = PadPressed(0, 0, 5);
+    int right = PadPressed(0, 0, 6);
+    PadPressed(0, 0, 0);
+    PadPressed(0, 0, 1);
+    int remove = PadPressed(0, 0, 19);
+    int copy = PadPressed(0, 0, 18);
+
+    if (right == 1) {
+        switch (lbl_804D4E04) {
+        case 0:
+            if (lbl_804D4E00 < SAVE_SLOT_COUNT - 1) {
+                lbl_804D4E00++;
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+            }
+            break;
+        case 1:
+            lbl_804D4E04 = 2;
+            FxStart(sounds[SOUND_TOGGLE], 0, 0);
+            break;
+        }
+    } else if (left == 1) {
+        switch (lbl_804D4E04) {
+        case 0:
+            if (lbl_804D4E00 > 0) {
+                lbl_804D4E00--;
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+            }
+            break;
+        case 2:
+            FxStart(sounds[SOUND_TOGGLE], 0, 0);
+            lbl_804D4E04 = 1;
+            break;
+        case 1:
+            break;
+        }
+    } else if (copy == 1) {
+        FxStart(sounds[SOUND_SELECT], 0, 0);
+        SaveSlotPanel* panel = &lbl_803A520C[lbl_804D4E00];
+        if (!lbl_803A520C[panel->copyTo1].used) {
+            if (SaveCommand(12, lbl_804D4E00 | (panel->copyTo1 << 16)) &&
+                SaveCommand(6, 0) == 1) {
+                lbl_803A520C[lbl_803A520C[lbl_804D4E00].copyTo1].used = 1;
+            }
+        } else if (!lbl_803A520C[panel->copyTo2].used) {
+            if (SaveCommand(12, lbl_804D4E00 | (panel->copyTo2 << 16)) && SaveCommand(6, 0)) {
+                lbl_803A520C[lbl_803A520C[lbl_804D4E00].copyTo2].used = 1;
+            }
+        } else {
+            lbl_804D4E04 = 3;
+        }
+    } else if (remove == 1) {
+        FxStart(sounds[SOUND_SELECT], 0, 0);
+        if (lbl_803A520C[lbl_804D4E00].used == 1) {
+            lbl_804D4E04 = 1;
+        }
+    } else if (select == 1) {
+        FxStart(sounds[SOUND_SELECT], 0, 0);
+        switch (lbl_804D4E04) {
+        case 0:
+            lbl_804D2EDC = 0;
+            SaveCommand(4, lbl_804D4E00);
+            if (lbl_803A520C[lbl_804D4E00].used == 1) {
+                lbl_804D2ECC = lbl_804D4E00;
+                MenuGoto(10);
+            } else {
+                fn_80059E94();
+                SaveSetSlotName(lbl_804D4E00, lbl_803A466C[0].name);
+                MenuGoto(8);
+            }
+            break;
+        case 1:
+            lbl_804D4E04 = 0;
+            break;
+        case 2:
+            SaveCommand(11, lbl_804D4E00);
+            SaveCommand(6, 0);
+            lbl_804D4E04 = 0;
+            lbl_803A520C[lbl_804D4E00].used = 0;
+            break;
+        case 3:
+            lbl_804D4E04 = 0;
+            break;
+        }
+    } else if (back == 1) {
+        FxStart(sounds[SOUND_BACK], 0, 0);
+        if (lbl_804D4E04 > 0) {
+            lbl_804D4E04 = 0;
+        } else {
+            lbl_804D2ECC = -1;
+            MenuGoto(5);
+        }
+    }
+
+    switch (lbl_804D4E04) {
+    case 0:
+        lbl_804D4E08 = 96;
+        lbl_804D4E0C = 224;
+        lbl_804D4E10 = 96;
+        lbl_804D4E14 = 224;
+        break;
+    case 1:
+    case 2:
+        lbl_804D4E08 = 224;
+        lbl_804D4E0C = 96;
+        lbl_804D4E10 = 96;
+        lbl_804D4E14 = 224;
+        break;
+    case 3:
+        lbl_804D4E08 = 96;
+        lbl_804D4E0C = 96;
+        lbl_804D4E10 = 224;
+        lbl_804D4E14 = 224;
+        break;
+    }
+
+    float pulse = 0.5f + 0.5f * __fabsf(fn_800A1394(lbl_804D4E18 * 0.125f));
+
+    lbl_804D4E08 *= pulse;
+    lbl_804D4E0C *= pulse;
+    lbl_804D4E10 *= pulse;
+    lbl_804D4E14 *= pulse;
+}
+
+// 0x8014B46C: the solo player's settings page with three of the settings.
+extern "C" void fn_8014B46C(float dt)
+{
+    SettingList* second = &gSoloSetting2;
+    int* sounds = lbl_8046DAA4;
+    SettingList* third = &gSoloSetting3;
+    SettingList* fourth = &gSoloSetting4;
+    int back = PadPressed(0, 0, 4);
+    int start = PadPressed(0, 0, 2);
+    int select = PadPressed(0, 0, 3);
+    select |= start;
+    int left = PadPressed(0, 0, 5);
+    int right = PadPressed(0, 0, 6);
+    int up = PadPressed(0, 0, 0);
+    int down = PadPressed(0, 0, 1);
+
+    if (down == 1) {
+        CursorDown(&lbl_804D4D84, 3);
+    } else if (up == 1) {
+        CursorUp(&lbl_804D4D84, 3);
+    } else if (right == 1) {
+            switch (lbl_804D4D84) {
+            case 0:
+                SettingNext(second);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+                gSettingValue2[0] = second->selected;
+                fn_80054094(0, gSettingValue2[0]);
+                break;
+            case 1:
+                SettingNext(third);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+                gSettingValue3[0] = third->selected;
+                fn_80054104(0, gSettingValue3[0]);
+                break;
+            case 2:
+                SettingNext(fourth);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+                gSettingValue4[0] = fourth->selected;
+                fn_80053FEC(0, gSettingValue4[0]);
+                break;
+            }
+    } else if (left == 1) {
+            switch (lbl_804D4D84) {
+            case 0:
+                SettingPrev(second);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+                gSettingValue2[0] = second->selected;
+                fn_80054094(0, gSettingValue2[0]);
+                break;
+            case 1:
+                SettingPrev(third);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+                gSettingValue3[0] = third->selected;
+                fn_80054104(0, gSettingValue3[0]);
+                break;
+            case 2:
+                SettingPrev(fourth);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
+                gSettingValue4[0] = fourth->selected;
+                fn_80053FEC(0, gSettingValue4[0]);
+                break;
+            }
+    } else if (select == 1) {
+        FxStart(sounds[SOUND_SELECT], 0, 0);
+        MenuGoto(8);
+        lbl_804D4D80 = 0;
+    } else if (back == 1) {
+        FxStart(sounds[SOUND_BACK], 0, 0);
+        MenuGoto(8);
+        lbl_804D4D80 = 0;
+    }
+}
+
 // 0x8014CEDC: sets the next state from a menu choice (0 or 1).
 extern "C" void fn_8014CEDC(int choice) {
     switch (choice) {
@@ -2465,17 +3722,6 @@ extern "C" void fn_8014DCCC(int x, int y, int w, int h, int r, int g, int b, int
 
 // TODO (not drafted yet, 0x314 bytes at 0x8014E6C8): level progress / game state routine
 
-// Is one of the pads that may use the menus pressing this button? (retail repeats the block for each button of a page)
-static inline int MenuPressed(int button)
-{
-    int pad = PadFindPressedPlayer(0, button);
-
-    if (pad > -1 && PlayerStateValue(pad, button) != 0) {
-        return 1;
-    }
-    return 0;
-}
-
 // Clears the save slots' panels and starts reading them again (retail has the block twice).
 static inline void SaveSlotsClear()
 {
@@ -2485,26 +3731,6 @@ static inline void SaveSlotsClear()
         lbl_803A520C[i].used = 0;
         SaveCommand(11, i);
     }
-}
-
-// Moves around a page with the pad; returns -1 for back, 1 for select and 0 otherwise.
-static inline int MenuPageRun(MenuPage* page)
-{
-    if (MenuPressed(4)) {
-        return -1;
-    }
-    if (MenuPressed(1)) {
-        MenuCursorNext(page);
-    } else if (MenuPressed(0)) {
-        MenuCursorPrev(page);
-    } else if (MenuPressed(3)) {
-        return 1;
-    } else if (MenuPressed(5)) {
-        fn_8021E668(page, -1);
-    } else if (MenuPressed(6)) {
-        fn_8021E668(page, 1);
-    }
-    return 0;
 }
 
 // Takes back the unlocks of every zone except the ones marked as kept (0x20), and the unlock count (retail has the
