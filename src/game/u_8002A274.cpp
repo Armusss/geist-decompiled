@@ -2654,8 +2654,6 @@ extern "C" void fn_80032E54();
 extern "C" void fn_800345BC();
 // TODO (not drafted yet, 0x144 bytes at 0x80034E30)
 // TODO (not drafted yet, 0x1A8 bytes at 0x80034F74)
-// TODO (not drafted yet, 0x214 bytes at 0x8003511C)
-extern "C" void fn_8003511C();
 // TODO (not drafted yet, 0xC8 bytes at 0x80035330)
 // TODO (not drafted yet, 0x3E8 bytes at 0x800353F8)
 extern "C" void fn_800353F8();
@@ -3630,6 +3628,67 @@ extern "C" int fn_80034E30(int index, float* box, int mask) {
     m->verts = verts;
     fn_80034F74(root);
     return lbl_804D42FC < 0x100 ? lbl_804D42FC : 0;
+}
+
+inline float MinF(float a, float b) {
+    return a < b ? a : b;
+}
+
+inline float MaxF(float a, float b) {
+    return a > b ? a : b;
+}
+
+// Does the box {center, half} overlap the query box of the collision mesh?
+inline int QueryOverlaps(float cx, float cy, float cz, float hx, float hy, float hz) {
+    if (__fabsf(cx - lbl_803DEA34.center.x) > hx + lbl_803DEA34.half.x)
+        return 0;
+    if (__fabsf(cy - lbl_803DEA34.center.y) > hy + lbl_803DEA34.half.y)
+        return 0;
+    if (__fabsf(cz - lbl_803DEA34.center.z) > hz + lbl_803DEA34.half.z)
+        return 0;
+    return 1;
+}
+
+// 0x8003511C: add a triangle to the query list when its bounds overlap the query box (surface bit 12: never).
+extern "C" void fn_8003511C(int tri) {
+    int n = lbl_804D42FC;
+    CollTri* c;
+    Vec3* a;
+    Vec3* b;
+    Vec3* d;
+    float minX, minY, minZ;
+    float maxX, maxY, maxZ;
+
+    if (n >= 0x100)
+        return;
+    c = &lbl_803DEA34.tris[tri];
+    if (c->surface & 0x1000)
+        return;
+    a = &lbl_803DEA34.verts[c->v[0]];
+    b = &lbl_803DEA34.verts[c->v[1]];
+    d = &lbl_803DEA34.verts[c->v[2]];
+    minX = MinF(a->x, b->x);
+    minY = MinF(a->y, b->y);
+    minZ = MinF(a->z, b->z);
+    maxX = MaxF(a->x, b->x);
+    maxY = MaxF(a->y, b->y);
+    maxZ = MaxF(a->z, b->z);
+    minX = MinF(minX, d->x);
+    minY = MinF(minY, d->y);
+    minZ = MinF(minZ, d->z);
+    maxX = MaxF(maxX, d->x);
+    maxY = MaxF(maxY, d->y);
+    maxZ = MaxF(maxZ, d->z);
+    float cx = 0.5f * (minX + maxX);
+    float cy = 0.5f * (minY + maxY);
+    float cz = 0.5f * (minZ + maxZ);
+    float hx = 0.5f * (maxX - minX);
+    float hy = 0.5f * (maxY - minY);
+    float hz = 0.5f * (maxZ - minZ);
+    if (QueryOverlaps(cx, cy, cz, hx, hy, hz)) {
+        lbl_803DE634[n] = tri;
+        lbl_804D42FC++;
+    }
 }
 
 // 0x80035330: the three corners (and optionally the surface value) of a collision triangle
