@@ -457,8 +457,8 @@ static inline void RouteMemberRemove(int route, Actor* actor) {
 
 extern "C" void fn_800C045C(Actor* actor, Vec3* from, Vec3* to);
 
-// StartRouteTo: copy of NavSetTarget, which retail emits later. Retail repeats it, with its null checks of a local's address, in fn_800BC5E4
-// and (twice) in fn_800BCE68.
+// StartRouteTo: copy of NavSetTarget, which retail emits later. Retail repeats it, with its null checks of a local's
+// address, in fn_800BC5E4 and (twice) in fn_800BCE68.
 static inline void StartRouteTo(Actor* actor, Vec3* target) {
     if (actor == 0 || target == 0) {
         return;
@@ -749,8 +749,8 @@ extern "C" int fn_800BADAC(int idA, int idB) {
     return GraphAddLink(gNavGraph, nodeA, nodeB, 0);
 }
 
-// NavSetTarget: restart the actor's route at a position. Written out: retail compiles the early return as in a
-// plain body here, and an inlined StartRouteTo gives another branch.
+// NavSetTarget: restart the actor's route at a position. Same body as StartRouteTo; written out because calling the
+// inline here compiles the early return differently from retail.
 void NavSetTarget(Actor* actor, Vec3* target) {
     if (actor == 0 || target == 0) {
         return;
@@ -1564,21 +1564,14 @@ extern "C" void fn_800C045C(Actor* actor, Vec3* from, Vec3* to) {
 #define NAV_MIN(a, b) ((a) < (b) ? (a) : (b))
 #define NAV_MAX(a, b) ((a) > (b) ? (a) : (b))
 
-// Approximate square root (paired-single estimates, as in u_800E0CB8.cpp; CW cannot emit them from C).
-inline float FastSqrt(float x) {
+// C stand-in for the approved FastSqrt asm block (ps_rsqrte/ps_res, u_800E0CB8.cpp), which may only be used once
+// the whole unit matches.
+inline float NavSqrt(float x) {
     float r;
     if (x <= 0.0f) {
         r = 0.0f;
     } else {
-        float y;
-        register float t;
-        asm {
-            lfs t, x
-            ps_rsqrte t, t
-            ps_res t, t
-            stfs t, y
-        }
-        r = y;
+        r = (float)__fres((float)__frsqrte(x));
     }
     return r;
 }
@@ -1649,11 +1642,12 @@ extern "C" int fn_800C30FC(RouteInfo* route, RouteLink* skipA, RouteLink* skipB,
             Vec3* v0;
             Vec3* v1;
             Vec3* n;
-            float x0, y0, x1, y1;
+            RouteLeg* l;
+            float ax, bx, ay, by;
             float ex, ey, ez;
             float wx, wy, wz;
-            float cx, cy;
-            float s, u, det;
+            float cx, cy, cz;
+            float s, t, u, det;
             float distSq;
             if (skipA != 0 && skipA->leg == i && skipA->edge == e) {
                 continue;
@@ -1661,31 +1655,32 @@ extern "C" int fn_800C30FC(RouteInfo* route, RouteLink* skipA, RouteLink* skipB,
             if (skipB != 0 && skipB->leg == i && skipB->edge == e) {
                 continue;
             }
-            v0 = &route->verts[route->legs[i].verts[e]];
-            v1 = &route->verts[route->legs[i].verts[(e + 1) % route->legs[i].count]];
-            if (minX > v0->x && minX > v1->x) {
+            l = &route->legs[i];
+            ax = route->verts[l->verts[e]].x;
+            ay = route->verts[l->verts[e]].y;
+            bx = route->verts[l->verts[(e + 1) % l->count]].x;
+            by = route->verts[l->verts[(e + 1) % l->count]].y;
+            if (minX > ax && minX > bx) {
                 continue;
             }
-            if (minY > v0->y && minY > v1->y) {
+            if (minY > ay && minY > by) {
                 continue;
             }
-            if (maxX < v0->x && maxX < v1->x) {
+            if (maxX < ax && maxX < bx) {
                 continue;
             }
-            if (maxY < v0->y && maxY < v1->y) {
+            if (maxY < ay && maxY < by) {
                 continue;
             }
+            v0 = &route->verts[l->verts[e]];
+            v1 = &route->verts[l->verts[(e + 1) % l->count]];
             n = &route->legs[i].normals[e];
-            x0 = v0->x;
-            y0 = v0->y;
-            x1 = v1->x;
-            y1 = v1->y;
-            wx = a.x - x0;
-            wy = a.y - y0;
-            wz = 0.0f;
-            ex = x1 - x0;
-            ey = y1 - y0;
+            ex = v1->x - v0->x;
+            ey = v1->y - v0->y;
             ez = v1->z - v0->z;
+            wx = a.x - v0->x;
+            wy = a.y - v0->y;
+            wz = 0.0f;
             // Only edges in front of the start that the move heads into.
             if (wx * n->x + wy * n->y + wz * n->z < 0.0f) {
                 continue;
@@ -1697,9 +1692,14 @@ extern "C" int fn_800C30FC(RouteInfo* route, RouteLink* skipA, RouteLink* skipB,
             s = (ex * wx + ey * wy + ez * wz) / (ex * ex + ey * ey + ez * ez);
             s = NAV_MAX(0.0f, s);
             s = NAV_MIN(1.0f, s);
-            cx = ex * s + x0 - a.x;
-            cy = ey * s + y0 - a.y;
-            distSq = cx * cx + cy * cy + 0.0f;
+            cx = ex * s;
+            cy = ey * s;
+            cx += v0->x;
+            cy += v0->y;
+            cx -= a.x;
+            cy -= a.y;
+            cz = 0.0f;
+            distSq = cx * cx + cy * cy + cz * cz;
             if (distSq < radiusSq) {
                 *outT = 0.0f;
                 *outLeg = i;
@@ -1707,8 +1707,12 @@ extern "C" int fn_800C30FC(RouteInfo* route, RouteLink* skipA, RouteLink* skipB,
                 return 1;
             }
             // Cross the move with the edge pushed out by the radius.
-            wx = x0 + n->x * radius - a.x;
-            wy = y0 + n->y * radius - a.y;
+            wx = n->x * radius;
+            wy = n->y * radius;
+            wx = v0->x + wx;
+            wy = v0->y + wy;
+            wx -= a.x;
+            wy -= a.y;
             det = ex * dir.y - ey * dir.x;
             u = (dir.x * wy - dir.y * wx) / det;
             s = (ex * wy - ey * wx) / det;
@@ -1720,32 +1724,48 @@ extern "C" int fn_800C30FC(RouteInfo* route, RouteLink* skipA, RouteLink* skipB,
                 }
             } else if (u < 0.0f) {
                 // Past the start of the edge: the corner itself.
-                s = ((x0 - a.x) * dir.x + (y0 - a.y) * dir.y + 0.0f * dir.z) /
-                    (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-                cx = dir.x * s + a.x - x0;
-                cy = dir.y * s + a.y - y0;
-                distSq = cx * cx + cy * cy + 0.0f;
-                if (distSq <= radiusSq) {
-                    s -= FastSqrt(radiusSq - distSq) / fn_800E1020(&dir);
-                    if (s >= 0.0f && s <= 1.0f && s < *outT) {
-                        *outT = s;
-                        *outLeg = i;
-                        *outEdge = e;
-                    }
+                wx = v0->x - a.x;
+                wy = v0->y - a.y;
+                wz = 0.0f;
+                s = (wx * dir.x + wy * dir.y + wz * dir.z) / (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+                cx = dir.x * s;
+                cy = dir.y * s;
+                cx += a.x;
+                cy += a.y;
+                cx -= v0->x;
+                cy -= v0->y;
+                cz = 0.0f;
+                distSq = cx * cx + cy * cy + cz * cz;
+                if (distSq > radiusSq) {
+                    continue;
+                }
+                t = s - NavSqrt(radiusSq - distSq) / fn_800E1020(&dir);
+                if (t >= 0.0f && t <= 1.0f && t < *outT) {
+                    *outT = t;
+                    *outLeg = i;
+                    *outEdge = e;
                 }
             } else if (u > 1.0f) {
-                s = ((x1 - a.x) * dir.x + (y1 - a.y) * dir.y + 0.0f * dir.z) /
-                    (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-                cx = dir.x * s + a.x - x1;
-                cy = dir.y * s + a.y - y1;
-                distSq = cx * cx + cy * cy + 0.0f;
-                if (distSq <= radiusSq) {
-                    s -= FastSqrt(radiusSq - distSq) / fn_800E1020(&dir);
-                    if (s >= 0.0f && s <= 1.0f && s < *outT) {
-                        *outT = s;
-                        *outLeg = i;
-                        *outEdge = e;
-                    }
+                wx = v1->x - a.x;
+                wy = v1->y - a.y;
+                wz = 0.0f;
+                s = (wx * dir.x + wy * dir.y + wz * dir.z) / (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+                cx = dir.x * s;
+                cy = dir.y * s;
+                cx += a.x;
+                cy += a.y;
+                cx -= v1->x;
+                cy -= v1->y;
+                cz = 0.0f;
+                distSq = cx * cx + cy * cy + cz * cz;
+                if (distSq > radiusSq) {
+                    continue;
+                }
+                t = s - NavSqrt(radiusSq - distSq) / fn_800E1020(&dir);
+                if (t >= 0.0f && t <= 1.0f && t < *outT) {
+                    *outT = t;
+                    *outLeg = i;
+                    *outEdge = e;
                 }
             }
         }
