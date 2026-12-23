@@ -37,6 +37,11 @@ typedef struct Mtx34 {
 typedef struct Box {
     Vec3 min, max;
 } Box;
+// A float placement: rotation matrix and position (PlacementToMatrix turns it into a fixed-point Mtx34).
+typedef struct PlaceF {
+    float rot[9];
+    Vec3 pos;
+} PlaceF;
 // The actor header the room code reads (u_80022B10's layout).
 typedef struct Actor {
     u8 pad00[0x24];
@@ -136,7 +141,13 @@ void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);    // transform a vector
 void fn_8009FC6C(Mtx34* out, Mtx34* a, Mtx34* b);   // matrix multiply
 void fn_8016D864(Box* out, void* bounds);
 void fn_8016D920(Vec3* out, Box* box, int corner);  // corner of a box
+void fn_800A02C0(PlaceF* place, Vec3* v, int col);  // sets a column of the rotation
+void fn_8016DE2C(IBox* out, const IBox* in, const Mtx34* m);  // box transformed by a fixed matrix
 }
+void PlacementToMatrix(Mtx34* m, PlaceF* place);
+extern "C" double __frsqrte(double);
+extern "C" float __fres(float);
+extern "C" float __fabsf(float);
 void ActorGetMatrix(Mtx34* out, Actor* actor);
 void LinkInfoInit(void* p);
 int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
@@ -964,7 +975,73 @@ extern "C" int fn_8001B3BC(int portal, BoxCastQuery* q, int* count, int flags) {
     return *count + n;
 }
 
-// TODO (not drafted yet, 0x448 bytes at 0x8001B5E8): builds the bounds of a box cast
+// C stand-in for the shared VecNormalize asm block (include/game/vecnorm.h, as in u_800BAA14), which may only be
+// used once the whole unit matches.
+static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// BoxCastBounds: the integer box swept by the ellipsoid with half axes axisX/Y/Z, moved from start along delta.
+extern "C" void fn_8001B5E8(IBox* out, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3* axisZ, Vec3* delta) {
+    Vec3 dir;
+    IBox end;
+    Mtx34 fixed;
+    PlaceF place;
+
+    out->max.x = (int)VecNormalizeC(&dir, axisX);
+    fn_800A02C0(&place, &dir, 0);
+    out->min.x = -out->max.x;
+    out->max.y = (int)VecNormalizeC(&dir, axisY);
+    fn_800A02C0(&place, &dir, 1);
+    out->min.y = -out->max.y;
+    out->max.z = (int)VecNormalizeC(&dir, axisZ);
+    fn_800A02C0(&place, &dir, 2);
+    out->min.z = -out->max.z;
+    place.pos.x = start->x;
+    place.pos.y = start->y;
+    place.pos.z = start->z;
+    PlacementToMatrix(&fixed, &place);
+    fn_8016DE2C(out, out, &fixed);
+
+    int x = (int)start->x;
+    int y = (int)start->y;
+    int z = (int)start->z;
+    int dx = (int)delta->x;
+    int dy = (int)delta->y;
+    int dz = (int)delta->z;
+    out->min.x += x;
+    out->min.y += y;
+    out->min.z += z;
+    out->max.x += x;
+    out->max.y += y;
+    out->max.z += z;
+    end.min.x = out->min.x + dx;
+    end.min.y = out->min.y + dy;
+    end.min.z = out->min.z + dz;
+    end.max.x = out->max.x + dx;
+    end.max.y = out->max.y + dy;
+    end.max.z = out->max.z + dz;
+    fn_8016DFBC(out, &end);
+}
 
 extern int lbl_804D4258;       // nesting counter of room updates
 extern int lbl_804D425C;
