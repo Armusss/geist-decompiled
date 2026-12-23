@@ -65,6 +65,8 @@ void fn_8002FC30(int, void*, void*);
 void fn_800368CC(StreamSlot* s, char* p);
 int fn_800334A4(int a, float* box, void* c);
 int fn_800337B8(int a, float* box, Mtx34* m, void* d);
+float fn_800E1020(const Vec3* v);
+void fn_800E1098(Vec3* out, const Vec3* in, float length);
 }
 void LinkInfoInit(void* m);
 
@@ -143,6 +145,220 @@ void FileAddHandler(int type, FileHandlerFn fn, void* ctx);
 
 static inline bool Fits(int avail, int need) {
     return avail > 0 && need > 0;
+}
+
+extern "C" double __frsqrte(double);
+extern "C" float __fres(float);
+
+float __fabsf(float x);
+
+// C stand-in for the shared VecNormalize of include/game/vecnorm.h and the FastSqrt of u_800E0CB8.cpp (retail's
+// ps_rsqrte/ps_res asm blocks). The asm helpers may only be used once the whole unit flips to Matching: replace
+// both by the header and the asm FastSqrt then.
+inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+    } else {
+        double sq = (double)src->x * src->x + (double)src->y * src->y + (double)src->z * src->z;
+        double r = __frsqrte(sq);
+        dst->x = src->x * r;
+        dst->y = src->y * r;
+        dst->z = src->z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+inline float FastSqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = __fres(__frsqrte(x));
+    }
+    return r;
+}
+// End of the stand-ins
+
+// 0x8002A274: segment against a capped cylinder (centre, axis, radius, height). Same algorithm as Magic Software's
+// line-cylinder test: a frame (u, v, w) around the axis, the caps first, then the quadratic of the side.
+// Returns 1 and the hit nearest to the start of the parameter range in *hit (may be null).
+extern "C" int fn_8002A274(Vec3* start, Vec3* end, Vec3* center, Vec3* axis, Vec3* hit, float radius, float height) {
+    float t[2];
+    float discr;
+    Vec3 w;
+    Vec3 dir;
+    float len;
+    float midX, midY, midZ;
+    float ux, uy, uz;
+    float vx, vy, vz;
+    float dx, dy, dz;
+    float px, py, pz;
+    float ox, oy, oz;
+    float radiusSq;
+    float half;
+    float best;
+    int count = 0;
+    int i;
+
+    dir.x = end->x - start->x;
+    dir.y = end->y - start->y;
+    dir.z = end->z - start->z;
+    len = fn_800E1020(&dir);
+    midX = dir.x * 0.5f;
+    midY = dir.y * 0.5f;
+    midZ = dir.z * 0.5f;
+    midX += start->x;
+    midY += start->y;
+    midZ += start->z;
+    VecNormalize(&dir, &dir);
+    VecNormalize(&w, axis);
+    if (__fabsf(w.x) >= __fabsf(w.y)) {
+        float inv = 1.0f / FastSqrt(w.x * w.x + w.z * w.z);
+        ux = -w.z * inv;
+        uy = 0.0f;
+        uz = w.x * inv;
+    } else {
+        float inv = 1.0f / FastSqrt(w.y * w.y + w.z * w.z);
+        ux = 0.0f;
+        uy = w.z * inv;
+        uz = -w.y * inv;
+    }
+    vx = w.y * uz - w.z * uy;
+    vy = w.z * ux - w.x * uz;
+    vz = w.x * uy - w.y * ux;
+    radiusSq = radius * radius;
+    dz = w.x * dir.x + w.y * dir.y + w.z * dir.z;
+    ox = midX - center->x;
+    oy = midY - center->y;
+    oz = midZ - center->z;
+    half = 0.5f * height;
+    pz = w.x * ox + w.y * oy + w.z * oz;
+    py = vx * ox + vy * oy + vz * oz;
+    px = ux * ox + uy * oy + uz * oz;
+    if (__fabsf(dz) >= 0.9999999f) {
+        // parallel to the axis: only the caps
+        if (radiusSq - px * px - py * py < 0.0f)
+            return 0;
+        if (dz > 0.0f) {
+            count = 2;
+            t[0] = -pz - half;
+            t[1] = -pz + half;
+        } else {
+            count = 2;
+            t[0] = pz - half;
+            t[1] = pz + half;
+        }
+    }
+    if (count == 0) {
+        dy = vx * dir.x + vy * dir.y + vz * dir.z;
+        dx = ux * dir.x + uy * dir.y + uz * dir.z;
+        if (__fabsf(dz) <= 1.1920929e-7f) {
+            // perpendicular to the axis: only the side
+            float a, b, c;
+            if (__fabsf(pz) > half)
+                return 0;
+            a = dx * dx + dy * dy;
+            b = px * dx + py * dy;
+            c = px * px + py * py - radiusSq;
+            discr = b * b - c * a;
+            if (discr < 0.0f)
+                return 0;
+            if (discr > 1.1920929e-7f) {
+                float root = FastSqrt(discr);
+                float inv = 1.0f / a;
+                count = 2;
+                t[0] = inv * (-b - root);
+                t[1] = inv * (-b + root);
+            } else {
+                count = 1;
+                t[0] = -b / a;
+            }
+        }
+        if (count == 0) {
+            float inv = 1.0f / dz;
+            float t0 = inv * (-half - pz);
+            float t1;
+            float x = t0 * dx + px;
+            float y = t0 * dy + py;
+            if (x * x + y * y <= radiusSq)
+                t[count++] = t0;
+            t1 = inv * (half - pz);
+            x = t1 * dx + px;
+            y = t1 * dy + py;
+            if (x * x + y * y <= radiusSq)
+                t[count++] = t1;
+            if (count == 2) {
+                if (t[0] > t[1]) {
+                    float tmp = t[0];
+                    t[0] = t[1];
+                    t[1] = tmp;
+                }
+            } else {
+                float a = dx * dx + dy * dy;
+                float b = px * dx + py * dy;
+                float c = px * px + py * py - radiusSq;
+                float s;
+                discr = b * b - c * a;
+                if (discr < 0.0f)
+                    return 0;
+                if (discr > 1.1920929e-7f) {
+                    float root = FastSqrt(discr);
+                    float invA = 1.0f / a;
+                    s = invA * (-b - root);
+                    if (t0 <= t1) {
+                        if (t0 <= s && s <= t1)
+                            t[count++] = s;
+                    } else {
+                        if (t1 <= s && s <= t0)
+                            t[count++] = s;
+                    }
+                    if (count != 0) {
+                        s = invA * (-b + root);
+                        if (t0 <= t1) {
+                            if (t0 <= s && s <= t1)
+                                t[count++] = s;
+                        } else {
+                            if (t1 <= s && s <= t0)
+                                t[count++] = s;
+                        }
+                    }
+                } else {
+                    s = -b / a;
+                    if (t0 <= t1) {
+                        if (t0 <= s && s <= t1)
+                            t[count++] = s;
+                    } else {
+                        if (t1 <= s && s <= t0)
+                            t[count++] = s;
+                    }
+                }
+            }
+        }
+    }
+    if (count > 0) {
+        best = 3.4028235e38f;
+        for (i = 0; i < count; i++) {
+            if (__fabsf(t[i]) < 0.5f * len && t[i] < best)
+                best = t[i];
+        }
+        if (best < 3.4028235e38f) {
+            if (hit != 0) {
+                fn_800E1098(hit, &dir, best);
+                hit->x += midX;
+                hit->y += midY;
+                hit->z += midZ;
+            }
+            return 1;
+        }
+    }
+    return 0;
 }
 
 // 0x8002FA34
@@ -425,8 +641,6 @@ extern "C" int fn_80032200() {
 // ---- Functions not drafted yet (declarations only; retail assembly is used for them) ----
 
 // ---- Functions not drafted yet ----
-// TODO (not drafted yet, 0x850 bytes at 0x8002A274)
-extern "C" void fn_8002A274();
 // TODO (not drafted yet, 0x28C bytes at 0x8002AAC4)
 extern "C" void fn_8002AAC4();
 // TODO (not drafted yet, 0x3CC bytes at 0x8002AD50)
