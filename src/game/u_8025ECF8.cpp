@@ -378,6 +378,15 @@ struct ShellTarget {
 inline float FMin(float a, float b) { return a < b ? a : b; }
 inline float FMax(float a, float b) { return a > b ? a : b; }
 inline float FSign(float v) { return v < 0.0f ? -1.0f : 1.0f; }
+// The same in statement form: retail tests v in place, and loads both bounds before the first test.
+inline float FLimit(float v, float lo, float hi) {
+    if (v < lo) {
+        v = lo;
+    } else if (v > hi) {
+        v = hi;
+    }
+    return v;
+}
 inline float FClamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 // A player, as the ground shake reads it.
@@ -417,17 +426,14 @@ inline void ShellShakePlayers(Actor* a) {
         d.y = p->eye.y - a->f88;
         d.z = p->eye.z - a->f8C;
         float t = 1.0f - (fn_800E1020(&d) - lbl_804D5504) / (lbl_804D372C - lbl_804D5504);
-        if (t < 0.0f) {
-            t = 0.0f;
-        } else if (t > 1.0f) {
-            t = 1.0f;
-        }
+        t = FLimit(t, 0.0f, 1.0f);
         if (t > 0.0f) {
             fn_800C5E00(p->view, 1, (int)FLerp(lbl_804D3708, lbl_804D370C, t),
                         (int)FLerp(lbl_804D5500, lbl_804D3710, t), 0);
+            int time = (int)FLerp(lbl_804D3714, lbl_804D3718, t);
             int low = (int)FLerp(lbl_804D371C, lbl_804D3720, t);
             int high = (int)FLerp(lbl_804D3724, lbl_804D3728, t);
-            fn_800E1C04(p->rumble, 3, (int)FLerp(lbl_804D3714, lbl_804D3718, t), low, low, high, high);
+            fn_800E1C04(p->rumble, 3, time, low, low, high, high);
         }
     }
 }
@@ -1695,8 +1701,8 @@ extern "C" int fn_80261480(Actor* a) {
     fn_80264D5C(a);
     BoneGetMatrix((Mtx34*)&place, a->bones);
     fn_800A025C(&after, (Mtx34*)&place, 1);
-    VecCross(&axis, &after, &before);
-    if (VecDot(&axis, &d) > 0.0f) {
+    if ((after.y * before.z - after.z * before.y) * d.x + (after.z * before.x - after.x * before.z) * d.y +
+            (after.x * before.y - after.y * before.x) * d.z > 0.0f) {
         if (left.z > 0.0f) {
             left.z -= 360.0f;
         }
@@ -1721,20 +1727,15 @@ extern "C" int fn_80261480(Actor* a) {
 
     fn_800E1098(1.0f, &unitBefore, &before);
     fn_800E1098(1.0f, &unitAfter, &after);
-    float step = 7539.8228f * (fn_800A109C(VecDot(&unitBefore, &unitAfter)) / 360.0f) * b->f70;
+    float step = 7539.8228f * (fn_800A109C(VecDot(&unitBefore, &unitAfter)) / 360.0f);
+    step *= b->f70;
     if (step > fabsf(arc)) {
         done = 1;
         step = fabsf(arc);
     }
     if (step > 0.0f) {
         FollowGetTargetObj(a->conditions);
-        float radius = b->dist;
-        if (radius < lbl_804D36D0) {
-            radius = lbl_804D36D0;
-        } else if (radius > lbl_804D36D4) {
-            radius = lbl_804D36D4;
-        }
-        float diff = radius - len;
+        float diff = FLimit(b->dist, lbl_804D36D0, lbl_804D36D4) - len;
         float time = arc / (step / (0.001f * a->dt));
         SpeedApproach(a, &b->f6C, diff, 1000.0f, 5000.0f);
         b->f6C = diff / time;
@@ -1901,7 +1902,8 @@ extern "C" int fn_80261D58(Actor* a) {
     delta.x = unitAfter.x - unitBefore.x;
     delta.y = unitAfter.y - unitBefore.y;
     delta.z = unitAfter.z - unitBefore.z;
-    float step = fn_800E1020(&delta) * b->f88;
+    float step = fn_800E1020(&delta);
+    step *= b->f88;
     if (step > 0.0f) {
         d.x = a->f84 - b->posX;
         d.y = a->f88 - b->posY;
@@ -1920,11 +1922,7 @@ extern "C" int fn_80261D58(Actor* a) {
         } else {
             radius = len;
         }
-        if (radius < lbl_804D36D0) {
-            radius = lbl_804D36D0;
-        } else if (radius > lbl_804D36D4) {
-            radius = lbl_804D36D4;
-        }
+        radius = FLimit(radius, lbl_804D36D0, lbl_804D36D4);
         SpeedApproach(a, &b->f6C, radius - len, 100.0f, 500.0f);
         len += 0.001f * (b->f6C * a->dt);
 
@@ -1935,7 +1933,8 @@ extern "C" int fn_80261D58(Actor* a) {
         if (VecDot(&axis, &d) < 0.0f) {
             angle = -angle;
         }
-        float lean = 15.0f * (b->f6C / 500.0f) * -FSign(angle);
+        float lean = 15.0f * (b->f6C / 500.0f);
+        lean *= -FSign(angle);
         fn_8016D440(&angles, &d);
         angles.z += angle;
         dust.x = a->f84;
@@ -3197,11 +3196,7 @@ extern "C" void fn_80265ACC(Actor* a, int flags) {
                 }
             }
             blend = pos - (float)pose;
-            if (blend < 0.0f) {
-                blend = 0.0f;
-            } else if (blend > 1.0f) {
-                blend = 1.0f;
-            }
+            blend = FLimit(blend, 0.0f, 1.0f);
             animA = ShellFindAnim(a, lbl_803BFB70[b->state].type, pose);
             animB = ShellFindAnim(a, lbl_803BFB70[b->state].type, pose + 1);
         } else if (b->state == 0x1E) {
