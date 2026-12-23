@@ -62,11 +62,20 @@ struct ActorDef {
     u32 id;       // 0x0c
 };
 
+// Sent (message 0x40A) to the actor a route ends at once its waypoint is reached.
+struct NavArriveMsg {
+    Actor* to; // 0x00
+    u32 from;  // 0x04
+    u32 id;    // 0x08
+    int unkC;  // 0x0c not set here
+};
+
 // Actor placement lives at 0x24; the navigation state sits in the tail of the actor record.
 struct Actor {
     u8 unk0[0x24];          // 0x00
     IVec3 pos;              // 0x24
-    u8 unk30[0x38 - 0x30];  // 0x30
+    int (*handler)(int msg, void* data); // 0x30
+    u8 unk34[4];            // 0x34
     u32 handle;             // 0x38
     u8 unk3c[0x68 - 0x3c];  // 0x3c
     ActorClass* cls;        // 0x68
@@ -74,15 +83,17 @@ struct Actor {
     Vec3 worldPos;          // 0x84
     u8 unk90[0xc4 - 0x90];  // 0x90
     ActorDef* def;          // 0xc4
-    u8 unkc8[0x270 - 0xc8]; // 0xc8
+    u8 unkc8[0x138 - 0xc8]; // 0xc8
+    float unk138;           // 0x138 added to the replan timer every update
+    u8 unk13c[0x270 - 0x13c]; // 0x13c
     u8 flags[0x50];         // 0x270 condition bits
     int navMode;            // 0x2c0 (0 = route table, 1 = graph)
     int navCurRoute;        // 0x2c4
     int navLinkA;           // 0x2c8
     int navLinkB;           // 0x2cc
     int navRoute;           // 0x2d0
-    int unk2d4;             // 0x2d4
-    float unk2d8;           // 0x2d8
+    float unk2d4;           // 0x2d4 time since the last plan
+    float unk2d8;           // 0x2d8 time after which to plan again
     Waypoint wp[15];        // 0x2dc
     Waypoint goal;          // 0x4bc final target
     Waypoint exit;          // 0x4dc point on the edge shared with the next route (kind 0 = none yet)
@@ -186,6 +197,7 @@ struct RouteBlock {
 };
 extern RouteTable* gItems;      // 0x804D484C
 extern RouteLink* lbl_804D4850; // the links between routes (gRoutes->linkCount)
+extern int lbl_804D485C;        // non-zero: every route follower plans again
 extern int lbl_804D4860;        // debug: the per-route values were fetched
 extern int lbl_804D4864;        // debug: draw only one route
 extern int lbl_804D4868;        // debug: that route
@@ -249,6 +261,7 @@ void ScratchAReset();
 int BitsetFirstClear(u32* bits, int words, int count);
 void BitClear(u32* bits, int bit);
 void DebugPrintf(const char* format, ...);
+float Vec2DistSq(float* a, float* b);
 void DebugDrawSphereWire(int r, int g, int b, float x, float y, float z, float radius);
 extern "C" int fn_800BA7FC(int id);                             // 0x800BA7FC: debug channel enabled
 extern "C" void fn_800090BC(Vec3* a, Vec3* b, int r, int g, int bl); // 0x800090BC: debug line
@@ -304,10 +317,8 @@ extern "C" int fn_800C2254(Path** out, Path* path);
 extern "C" void fn_800C2514(Vec3* from, Vec3* to);
 extern "C" int fn_800C30FC(RouteInfo* route, RouteLink* skipA, RouteLink* skipB, Vec3* from, Vec3* to, float* outT,
                            int* outLeg, int* outEdge, float radius);
-// TODO (not drafted yet, 0x700 bytes at 0x800BF66C): follow the graph route
-extern "C" void fn_800BF66C(Actor* actor);
-// TODO (not drafted yet, 0x6F0 bytes at 0x800BFD6C): follow the route table
-extern "C" void fn_800BFD6C(Actor* actor);
+extern "C" void fn_800BF66C(Actor* actor); // 0x800BF66C
+extern "C" void fn_800BFD6C(Actor* actor); // 0x800BFD6C
 float NavRouteCost(int from, int to, int arg, void* ctx, SearchState* state);
 
 #define NAV_CLAMP(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
@@ -1867,6 +1878,166 @@ extern "C" void fn_800BE218(int a, int b, IVec3* pos) {
             closest.y += start.y;
             closest.z += start.z;
             fn_800090BC(&point, &closest, 0, 255, 0);
+        }
+    }
+}
+
+// NavReplanGoal: plan the way to the final target again (fn_800BFD6C has this block twice).
+static inline void NavReplanGoal(Actor* actor) {
+    if (actor->goal.kind == 1) {
+        GoToPos(actor, &actor->goal.at.v);
+    } else {
+        GoToActor(actor, actor->goal.at.target);
+    }
+}
+
+// NavGraphFollow: per-frame update of an actor following a graph route: drop the waypoint once reached and plan
+// again when it takes too long.
+extern "C" void fn_800BF66C(Actor* actor) {
+    Vec3 to;
+    Vec3 pos;
+    float radiusSq;
+    if (actor->navRoute == -1) {
+        return;
+    }
+    WaypointPos(&to, actor, &actor->wp[actor->navRoute]);
+    pos.x = actor->pos.x;
+    pos.y = actor->pos.y;
+    pos.z = actor->pos.z;
+    radiusSq = actor->radius * actor->radius;
+    if (fn_800BA7FC(0x25)) {
+        int i;
+        for (i = actor->navRoute; i >= 0; i--) {
+            Vec3 next;
+            Vec3 point;
+            WaypointPos(&point, actor, &actor->wp[i]);
+            if (i == actor->navRoute) {
+                fn_800090BC(&actor->worldPos, &point, 255, 0, 0);
+                DebugDrawSphereWire(255, 0, 0, point.x, point.y, point.z, 100.0f);
+            } else {
+                WaypointPos(&next, actor, &actor->wp[i + 1]);
+                fn_800090BC(&next, &point, 255, 255, 0);
+                DebugDrawSphereWire(255, 255, 0, point.x, point.y, point.z, 100.0f);
+            }
+        }
+    }
+    if ((Vec2DistSq(&pos.x, &to.x) < radiusSq && actor->navRoute != 0) ||
+        Vec2DistSq(&pos.x, &to.x) < actor->unk59c * actor->unk59c) {
+        if (fn_800BBAC0(actor)) {
+            if (actor->wp[actor->navRoute].kind == 2) {
+                int node = GraphFindNode(gNavGraph, actor->wp[actor->navRoute].at.target->handle);
+                if (node != -1) {
+                    actor->navLinkA = actor->navLinkB;
+                    actor->navLinkB = node;
+                }
+            }
+            if (actor->wp[0].kind == 2) {
+                NavArriveMsg msg;
+                msg.to = actor->wp[0].at.target;
+                msg.id = 0x3B54AE5;
+                msg.from = actor->handle;
+                msg.to->handler(0x40A, &msg);
+            }
+        }
+    }
+    actor->unk2d4 += actor->unk138;
+    if (actor->unk2d4 > actor->unk2d8 || lbl_804D485C != 0) {
+        if (actor->navRoute != 0 || actor->wp[0].kind == 2) {
+            actor->unk2d4 = 0.0f;
+            if (actor->goal.kind == 2) {
+                GoToActor(actor, actor->goal.at.target);
+            } else if (actor->goal.kind == 1) {
+                GoToPos(actor, &actor->goal.at.v);
+            }
+        }
+    }
+}
+
+// NavRouteFollow: per-frame update of an actor following the route table: drop the planned path when a route on it
+// is closed, follow a moving target into its new route, drop the waypoint once reached and plan again when it takes
+// too long.
+extern "C" void fn_800BFD6C(Actor* actor) {
+    int i;
+    float radiusSq;
+    if (actor->unk598 == -2 && NeoAgentIsCurrent((int)actor)) {
+        if (actor->unk598 == -2) {
+            if (actor->goal.kind == 1) {
+                Vec3* target = &actor->goal.at.v;
+                if (actor->navMode == 0) {
+                    fn_800BCE68(actor, target);
+                } else if (actor->navMode == 1) {
+                    fn_800BDF24(actor, target);
+                }
+            } else {
+                GoToActor(actor, actor->goal.at.target);
+            }
+        }
+    }
+    if (actor->unk598 == -1) {
+        return;
+    }
+    int cur = actor->navCurRoute;
+    int index = actor->navPathIndex;
+    if (cur != -1) {
+        if (!(gRouteList[cur]->flags & 1)) {
+            actor->navRoute = -1;
+        } else if (index != -1) {
+            i = index + 1;
+            while (actor->navPathIndex == 16 && actor->query.path[actor->navPathIndex] != -1) {
+                if (!(gRouteList[actor->query.path[i]]->flags & 1)) {
+                    NavReplanGoal(actor);
+                }
+            }
+        }
+    }
+    if (actor->navRoute == -2) {
+        return;
+    }
+    if (actor->unk598 == -3) {
+        Vec3 to;
+        Vec3 pos;
+        WaypointPos(&to, actor, &actor->wp[actor->navRoute]);
+        pos.x = actor->pos.x;
+        pos.y = actor->pos.y;
+        pos.z = actor->pos.z;
+        radiusSq = actor->radius * actor->radius;
+        if (actor->wp[0].kind == 2) {
+            Vec3 target;
+            target.x = actor->wp[0].at.target->pos.x;
+            target.y = actor->wp[0].at.target->pos.y;
+            target.z = actor->wp[0].at.target->pos.z;
+            if (NeoAgentIsCurrent((int)actor)) {
+                if (actor->navGoalRoute != RouteScan(&target) && NeoAgentIsCurrent((int)actor)) {
+                    GoToActor(actor, actor->wp[0].at.target);
+                }
+            }
+        }
+        if ((Vec2DistSq(&pos.x, &to.x) < radiusSq && actor->navRoute != 0) ||
+            Vec2DistSq(&pos.x, &to.x) < actor->unk59c * actor->unk59c) {
+            if (fn_800BBAC0(actor)) {
+                if (actor->wp[0].kind == 2) {
+                    NavArriveMsg msg;
+                    msg.to = actor->wp[0].at.target;
+                    msg.from = actor->handle;
+                    msg.id = 0x3B54AE5;
+                    msg.to->handler(0x40A, &msg);
+                }
+            }
+        }
+    }
+    actor->unk2d4 += actor->unk138;
+    if (actor->unk2d4 > actor->unk2d8 || lbl_804D485C != 0) {
+        if (NeoAgentIsCurrent((int)actor)) {
+            if (actor->navRoute != 0 || actor->wp[0].kind == 2) {
+                actor->unk2d4 = 0.0f;
+                if (actor->goal.kind == 2) {
+                    actor->unk598 = -2;
+                    GoToActor(actor, actor->goal.at.target);
+                } else if (actor->goal.kind == 1) {
+                    actor->unk598 = -2;
+                    GoToPos(actor, &actor->goal.at.v);
+                }
+            }
         }
     }
 }
