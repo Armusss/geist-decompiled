@@ -38,7 +38,8 @@ typedef struct Box {
 } Box;
 // The actor header the room code reads (u_80022B10's layout).
 typedef struct Actor {
-    u8 pad00[0x30];
+    u8 pad00[0x24];
+    IVec3 pos;                   // 0x24
     void (*msgFn)(int, void*);   // 0x30
     s8 layer;                    // 0x34: which per-room object list (0..2)
     u8 pad35[3];
@@ -46,7 +47,7 @@ typedef struct Actor {
     void* model;                 // 0x3C
     void* ptr40;                 // 0x40
     s32 objIndex;                // 0x44: first node of the actor's own room list
-    s32 objIndex2;               // 0x48
+    s32 objIndex2;               // 0x48: room-page actors: the frame (lbl_804D41F8) it was last drawn in
     u32 flags;                   // 0x4C
 } Actor;
 
@@ -71,6 +72,13 @@ typedef struct Portal {
     u8 pad70[0x70 - 0x70];
 } Portal;
 
+// A way out of a room (0x10 bytes): the volume of the opening and the room behind it.
+typedef struct RoomLink {
+    int volume;  // 0x00: index into the volume table
+    int room;    // 0x04
+    u8 pad08[0x10 - 0x08];
+} RoomLink;
+
 // A room (0x68 bytes). The name hash is taken from the string at offset 0.
 typedef struct Room {
     char name[0x1c];  // 0x00
@@ -83,7 +91,8 @@ typedef struct Room {
     u8 pad43[0x44 - 0x43];
     int link;         // 0x44
     s32 head[3];      // 0x48: first node of the room's actor list, per actor layer
-    u8 pad54[0x5c - 0x54];
+    int linkCount;    // 0x54
+    RoomLink* links;  // 0x58
     int portalCount;  // 0x5c
     Portal* portals;  // 0x60
     u8 pad64[0x68 - 0x64];
@@ -91,11 +100,14 @@ typedef struct Room {
 
 // A 0x48-byte table entry that is tested against with a box (e.g. a collision volume).
 typedef struct Volume {
-    u8 pad0[0x20];
-    int box[2];       // 0x20 (a Box source)
-    u8 pad28[0x40 - 0x28];
-    int value40;      // 0x40
-    int result;       // 0x44
+    char name[0x1c];  // 0x00
+    u16 always;       // 0x1c: nonzero: the opening is not tested against the view
+    u16 frame;        // 0x1e: last frame (lbl_804D41F8) the visible-room search went through it
+    IBox box;         // 0x20
+    int pointCount;   // 0x38
+    Vec3* points;     // 0x3c
+    int value40;      // 0x40: set by fn_8001BA30; 0 closes the opening for the visible-room search
+    int result;       // 0x44: hash of the name
 } Volume;
 
 // Node of both the per-room actor lists and the per-actor room list (8 bytes): the actor, then the room
@@ -188,10 +200,17 @@ typedef struct FogState {
     float fogFar;    // 0x10
 } FogState;
 
+// A view frustum as ViewFrustumBuild/ViewFrustumUpdate (u_80015B64) write it: the plane count, then the planes.
+typedef struct Frustum {
+    int planeCount;       // 0x00
+    float pad04[3];
+    float planes[6][4];   // 0x10
+} Frustum;
+
 // This file's .bss (0x803DAE88-0x803DD17C), in retail order: functions that use several of these address
 // them from one section base.
-static float sViewFrustum[0x70 / 4];       // room culling frustum of the current view
-static float sViewFrustumWide[0x70 / 4];   // the same, 25 degrees wider
+static Frustum sViewFrustum;               // room culling frustum of the current view
+static Frustum sViewFrustumWide;           // the same, 25 degrees wider
 static FogState sSavedFog;                 // fog state saved around the per-view room fog
 static Room* sRoomPtrs[0x400];             // room pointers (filled when the room file is loaded)
 static int sRoomGNumbers[0x400];           // per-room G number (shown on the "Loaded Rooms" page)
@@ -655,7 +674,7 @@ extern int lbl_804D4244;
 
 extern "C" {
 void fn_8001C6F4(void* dst, void* src, int n);
-int fn_8001D89C(void);
+void fn_8001D89C(void);
 void fn_80012F78(void);
 void fn_8003CF98(void);
 void fn_8002FB90(void);
@@ -803,7 +822,7 @@ void fn_8002AAC4(int id, int material);
 typedef struct RoomView {
     int room;        // 0x00
     u8 pad04[0x10 - 0x04];
-    u8 probe[0x70];  // 0x10
+    Frustum probe;   // 0x10
 } RoomView;
 
 extern int lbl_804D2640;     // room fog on
@@ -908,7 +927,7 @@ extern "C" void fn_8001D258(void) {
         fn_80008AD8(&sSavedFog);
         for (i = 0; i < lbl_804D4200; i++) {
             RoomApplyFog(lbl_804D4204[i].room);
-            RoomProbeVolumes(lbl_804D4204[i].room, lbl_804D4204[i].probe, 0, 0);
+            RoomProbeVolumes(lbl_804D4204[i].room, &lbl_804D4204[i].probe, 0, 0);
         }
         fn_8000895C(&sSavedFog);
     }
@@ -917,6 +936,247 @@ extern "C" void fn_8001D258(void) {
 // RoomProbe: the volume probe of one room for a hunter, with the caller's list if it gives one.
 extern "C" void fn_8001D5DC(int room, void* probe, VolList* list) {
     RoomProbeVolumes(room, probe, list ? 2 : 1, list);
+}
+
+typedef struct Rect {
+    float x0, y0, x1, y1;
+} Rect;
+
+// A room reached by the visible-room search (0x90 bytes): the part of the screen its openings leave.
+typedef struct RoomPortalView {
+    int room;         // 0x00
+    u8 pad04[0x10 - 0x04];
+    Rect rect;        // 0x10
+    Frustum frustum;  // 0x20
+} RoomPortalView;
+
+extern RoomPortalView* lbl_804D4208;
+extern int lbl_804D4084;       // nonzero: drawing the mirrored view
+extern float gAspectScale;
+extern "C" {
+float fn_800097B4(void);                      // projection distance
+int fn_800094D8(int item, int value);
+void fn_800A0100(void* m);                    // selects the matrix used by fn_800A0094
+void fn_800A0094(Vec3* out, Vec3* in);        // transforms a vector by the selected matrix
+void fn_8001E370(Volume* v, Rect* out);       // screen rectangle of a volume
+}
+float Tan(float x);
+Vec3* ReflectGetTarget(void);
+int RectUnion(const Rect* a, const Rect* b, Rect* out);
+int RectIntersect(const Rect* a, const Rect* b, Rect* out);
+void ViewFrustumUpdate(float* out, const Vec3* eye, const Vec3* side, const Vec3* fwd, float angle, float fov,
+                       float nearD, float farD);
+void ViewFrustumBuild(float* out, const Vec3* eye, const Vec3* fwd, const Vec3* c0, const Vec3* c1, const Vec3* c2,
+                      const Vec3* c3, float nearD, float farD);
+
+// RoomViewAdd: lists a loaded room for drawing when its box is inside the frustum. Inline: the same block with its
+// own box is in fn_8001D89C twice.
+static inline void RoomViewAdd(int room, Frustum* f) {
+    if (sRoomsLoaded[room / 32] & (1 << (room & 31))) {
+        Box b;
+
+        fn_8016D864(&b, &lbl_804D41D4[room].box);
+        if (HuntBotHit(f, &b.min.x) != -1 && lbl_804D4200 < 0x20) {
+            lbl_804D4204[lbl_804D4200].room = room;
+            lbl_804D4204[lbl_804D4200].probe = *f;
+            lbl_804D4200++;
+        }
+    }
+}
+
+// RoomPortalViewSet: fills dst for the room behind an opening of src's room; 0 if the opening is out of sight.
+// Inline: each path leaves its 0 or 1 in a register that the caller tests.
+static inline int RoomPortalViewSet(RoomPortalView* dst, RoomPortalView* src, RoomLink* link, Volume* v) {
+    if (v->always != 0) {
+        Box b;
+
+        fn_8016D864(&b, &lbl_804D41D4[link->room].box);
+        if (HuntBotHit(&sViewFrustum, &b.min.x) != -1) {
+            dst->room = link->room;
+            dst->rect.x0 = src->rect.x0;
+            dst->rect.y0 = src->rect.y0;
+            dst->rect.x1 = src->rect.x1;
+            dst->rect.y1 = src->rect.y1;
+            return 1;
+        }
+        return 0;
+    } else {
+        Box b;
+        Rect clip;
+        Rect r;
+
+        fn_8016D864(&b, &v->box);
+        if (HuntBotHit(&sViewFrustum, &b.min.x) == -1) {
+            return 0;
+        }
+        fn_8001E370(v, &r);
+        if (RectIntersect(&src->rect, &r, &clip)) {
+            dst->room = link->room;
+            dst->rect.x0 = clip.x0;
+            dst->rect.y0 = clip.y0;
+            dst->rect.x1 = clip.x1;
+            dst->rect.y1 = clip.y1;
+            return 1;
+        }
+        return 0;
+    }
+}
+
+// Builds the list of rooms to draw: from the room(s) the eye is in, goes through every open volume the view can see,
+// narrowing the screen rectangle, then gives each room reached a frustum of its own. Outside the rooms every
+// loaded room in the view is listed.
+extern "C" void fn_8001D89C(void) {
+    static float aspect = 1.3333333f;
+    int rooms[0x20];
+    Mtx34 cam;
+    Vec3 up;
+    Vec3 fwd;
+    IVec3 eye;
+    float dist;
+    float fov;
+    int farDist;
+    int startCount;
+    int count;
+    int i;
+    int j;
+    int k;
+
+    dist = fn_800097B4();
+    farDist = fn_800094D8(9, -2);
+    fov = fn_800094D8(2, -2);
+    aspect = gAspectScale;
+    up.x = 0.0f;
+    up.y = 1.0f;
+    up.z = 0.0f;
+    fwd.x = 0.0f;
+    fwd.y = 0.0f;
+    fwd.z = 1.0f;
+    cam = *fn_800C64AC();
+    if (lbl_804D4084 != 0) {
+        Vec3* target = ReflectGetTarget();
+        eye.x = (int)target->x;
+        eye.y = (int)target->y;
+        eye.z = (int)target->z;
+    } else {
+        eye.x = (int)cam.pos.x;
+        eye.y = (int)cam.pos.y;
+        eye.z = (int)cam.pos.z;
+    }
+    fn_800A0100(&cam);
+    fn_800A0094(&up, &up);
+    fn_800A0094(&fwd, &fwd);
+    ViewFrustumUpdate((float*)&sViewFrustum, &cam.pos, &fwd, &up, fov, aspect, 1.0f, farDist);
+    ViewFrustumUpdate((float*)&sViewFrustumWide, &cam.pos, &fwd, &up, 25.0f + fov, aspect, 1.0f, farDist);
+
+    startCount = RoomsFindAtInt(&eye, rooms, 0x20);
+    lbl_804D4200 = 0;
+    count = startCount;
+    if (rooms[0] == 0) {
+        Tan(3.1415927f * (fov * 0.5f) / 180.0f);   // the result is not used here
+        for (i = 1; i < lbl_804D41D0; i++) {
+            RoomViewAdd(i, &sViewFrustum);
+        }
+    } else {
+        float h = dist * Tan(3.1415927f * (fov * 0.5f) / 180.0f);
+        float w = h * aspect;
+
+        for (i = 0; i < startCount && i < 0x20; i++) {
+            lbl_804D4208[i].room = rooms[i];
+            lbl_804D4208[i].rect.x0 = -w;
+            lbl_804D4208[i].rect.y0 = -h;
+            lbl_804D4208[i].rect.x1 = w;
+            lbl_804D4208[i].rect.y1 = h;
+        }
+        for (i = 0; i < count && i < 0x20; i++) {
+            Room* room = &lbl_804D41D4[lbl_804D4208[i].room];
+
+            for (j = 0; j < room->linkCount; j++) {
+                RoomLink* link = &room->links[j];
+                Volume* v = &lbl_804D41DC[link->volume];
+                Box b;
+
+                if (v->value40 == 0 || v->frame == lbl_804D41F8) {
+                    continue;
+                }
+                v->frame = lbl_804D41F8;
+                if (v->always == 0) {
+                    fn_8016D864(&b, &v->box);
+                    if (HuntBotHit(&sViewFrustum, &b.min.x) == -1) {
+                        continue;
+                    }
+                }
+                int found = 0;
+                for (k = 0; k < count; k++) {
+                    if (link->room == lbl_804D4208[k].room) {
+                        if (v->always != 0) {
+                            lbl_804D4208[k].rect.x0 = -w;
+                            lbl_804D4208[k].rect.y0 = -h;
+                            lbl_804D4208[k].rect.x1 = w;
+                            lbl_804D4208[k].rect.y1 = h;
+                        } else {
+                            Rect r;
+
+                            fn_8001E370(v, &r);
+                            RectUnion(&lbl_804D4208[k].rect, &r, &lbl_804D4208[k].rect);
+                        }
+                        found = 1;
+                        break;
+                    }
+                }
+                if (!found && RoomPortalViewSet(&lbl_804D4208[count], &lbl_804D4208[i], link, v)) {
+                    count++;
+                }
+            }
+        }
+        for (i = 0; i < count && i < 0x20; i++) {
+            if (i < startCount) {
+                lbl_804D4208[i].frustum = sViewFrustum;
+            } else {
+                RoomPortalView* view = &lbl_804D4208[i];
+                Frustum* f = &view->frustum;
+                Vec3 c3;
+                Vec3 c2;
+                Vec3 c1;
+                Vec3 c0;
+
+                c0.x = view->rect.x0;
+                c0.y = dist;
+                c0.z = view->rect.y1;
+                c1.x = view->rect.x1;
+                c1.y = dist;
+                c1.z = view->rect.y1;
+                c2.x = view->rect.x0;
+                c2.y = dist;
+                c2.z = view->rect.y0;
+                c3.x = view->rect.x1;
+                c3.y = dist;
+                c3.z = view->rect.y0;
+                fn_800A0100(&cam);
+                fn_800A0094(&c0, &c0);
+                fn_800A0094(&c1, &c1);
+                fn_800A0094(&c2, &c2);
+                fn_800A0094(&c3, &c3);
+                c0.x += cam.pos.x;
+                c0.y += cam.pos.y;
+                c0.z += cam.pos.z;
+                c1.x += cam.pos.x;
+                c1.y += cam.pos.y;
+                c1.z += cam.pos.z;
+                c2.x += cam.pos.x;
+                c2.y += cam.pos.y;
+                c2.z += cam.pos.z;
+                c3.x += cam.pos.x;
+                c3.y += cam.pos.y;
+                c3.z += cam.pos.z;
+                if (lbl_804D4084 != 0) {
+                    ViewFrustumBuild((float*)f, &cam.pos, &up, &c1, &c0, &c3, &c2, 1.0f, farDist);
+                } else {
+                    ViewFrustumBuild((float*)f, &cam.pos, &up, &c0, &c1, &c2, &c3, 1.0f, farDist);
+                }
+            }
+            RoomViewAdd(lbl_804D4208[i].room, &lbl_804D4208[i].frustum);
+        }
+    }
 }
 
 extern "C" void fn_8016D724(IBox* out, const Box* b);   // float box -> integer box
@@ -966,7 +1226,6 @@ extern "C" void fn_800201E4(int a, Box* b) {
 
 extern "C" void MemFree(void* p, const char* file, int line);
 extern void* lbl_804D41F0;
-extern void* lbl_804D4208;
 extern void* lbl_804D4264;
 extern void* lbl_804D420C;
 extern void* lbl_804D4210;
@@ -1007,7 +1266,6 @@ extern int lbl_804D4218;   // debug toggle flipped by the pad
 extern int lbl_804D421C;   // "Loaded Rooms" page on
 extern int lbl_804D4224;
 extern "C" int fn_800059D0(int button);
-extern "C" void fn_800094D8(int a, int b);
 extern "C" void fn_8001BC84(void);
 void ModelPhysicsReset(int a, int b);
 void TurfReleaseFinished(void);
@@ -1096,7 +1354,7 @@ extern "C" int fn_80020694(void) {
         memset(p, 0, 0x1000);
     }
     p = MemAlloc(0x1200, "DbRoom.c", 3043);
-    lbl_804D4208 = p;
+    lbl_804D4208 = (RoomPortalView*)p;
     if (p != 0) {
         memset(p, 0, 0x1200);
     }
@@ -1192,7 +1450,6 @@ extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep) {
 // TODO (not drafted yet, 0x2C0 bytes at 0x8001CAAC): fn_8001CAAC
 // TODO (not drafted yet, 0x218 bytes at 0x8001CE28): fn_8001CE28
 // TODO (not drafted yet, 0x218 bytes at 0x8001D040): fn_8001D040
-// TODO (not drafted yet, 0xAD4 bytes at 0x8001D89C): fn_8001D89C
 // TODO (not drafted yet, 0x664 bytes at 0x8001E370): fn_8001E370
 // TODO (not drafted yet, 0x2A0 bytes at 0x8001EAF8): fn_8001EAF8
 // TODO (not drafted yet, 0x344 bytes at 0x8001ED98): fn_8001ED98
