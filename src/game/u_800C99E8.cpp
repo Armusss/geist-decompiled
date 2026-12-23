@@ -1024,8 +1024,64 @@ extern "C" int fn_800CD5B8(PosRecord* t, int* out) {
     out[2] = t->z;
     return 1;
 }
-// TODO (not drafted yet, 0x608 bytes at 0x800CD5D8)
-// fn_800CD5D8
+// Random tuning values of one of the move styles (0-3).
+struct MoveStyle {
+    int unk00;
+    float unk04;  // 0x04
+    float unk08;
+    float unk0C;
+    float unk10;
+    float unk14;
+    float unk18;
+    float unk1C;
+    int style;    // 0x20
+};
+
+extern "C" void fn_800CD5D8(MoveStyle* s, int style) {
+    s->style = style;
+    if (style < 0 || style >= 5) {
+        s->style = 1;
+    }
+    switch (s->style) {
+    case 0:
+        s->unk04 = (Rand() % 65 + 1) / 100.0f;
+        s->unk0C = (Rand() % 45 + 1) / 100.0f;
+        s->unk08 = (Rand() % 65 + 1) / 100.0f;
+        s->unk10 = (Rand() % 50 + 1) / 100.0f;
+        s->unk14 = 7.0f;
+        s->unk18 = 0.25f;
+        s->unk1C = 0.0f;
+        break;
+    case 1:
+    default:
+        s->unk04 = (Rand() % 90 + 1) / 100.0f;
+        s->unk0C = (Rand() % 90 + 1) / 100.0f;
+        s->unk08 = (Rand() % 90 + 1) / 100.0f;
+        s->unk10 = (Rand() % 80 + 1) / 100.0f;
+        s->unk14 = 5.0f;
+        s->unk18 = 0.5f;
+        s->unk1C = 0.05f;
+        break;
+    case 2:
+        s->unk04 = (Rand() % 60 + 41) / 100.0f;
+        s->unk0C = (Rand() % 70 + 31) / 100.0f;
+        s->unk08 = (Rand() % 70 + 31) / 100.0f;
+        s->unk10 = (Rand() % 70 + 31) / 100.0f;
+        s->unk14 = 2.0f;
+        s->unk18 = 1.0f;
+        s->unk1C = 0.5f;
+        break;
+    case 3:
+        s->unk04 = (Rand() % 30 + 71) / 100.0f;
+        s->unk0C = (Rand() % 30 + 71) / 100.0f;
+        s->unk08 = (Rand() % 30 + 71) / 100.0f;
+        s->unk10 = (Rand() % 30 + 71) / 100.0f;
+        s->unk14 = 0.5f;
+        s->unk18 = 1.5f;
+        s->unk1C = 0.9f;
+        break;
+    }
+}
 // TODO (not drafted yet, 0x130 bytes at 0x800CDBE0)
 // fn_800CDBE0
 // TODO (not drafted yet, 0x618 bytes at 0x800CDD10)
