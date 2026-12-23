@@ -4483,8 +4483,60 @@ int PlayerGunVecNonZero(void* owner)
     return 0;
 }
 
-// TODO fn_800770F8 (0x1E8 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800770F8(void);
+extern "C" int fn_800F7C64(void*, unsigned long);
+extern "C" int fn_800FC3B8(int);
+int PlayerInHost(Actor* actor);
+void ActorGetMatrix(Mtx34* out, Actor* actor);
+extern "C" void fn_800A0030(void*, void*, void*);
+
+// Asks `target` for the name stored under `hash` (message 0x41E). The same query is an inline helper in
+// u_800D14A8 and u_80136884; retail shows its inlined String destructor here.
+static inline void PlayerQueryName(int* out, int target, unsigned long hash)
+{
+    QueryMsg q;
+
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.result;
+}
+
+// The player's local motion (the motion vector run through its matrix) as a fraction of the motion set's
+// maximum speeds (the set at 0x738 has a second pair used while flag 0x40000 is set). `rate` is the value at
+// 0x6E4 against the run speed. Any output may be null. Names are guesses.
+extern "C" void fn_800770F8(u8* p, float* outY, float* outX, float* outRate)
+{
+    Mtx34 mtx;
+    Vec3 local;
+    int name;
+    float speed;
+
+    ActorGetMatrix(&mtx, (Actor*)p);
+    fn_800A0030(&local, &mtx, p + 0x650);
+    if (*(u32*)(p + 0x7B4) & 0x40000) {
+        if (outY != 0)
+            *outY = __fabsf(local.y / *(float*)(*(u8**)(p + 0x738) + 0x10));
+        if (outX != 0)
+            *outX = __fabsf(local.x / *(float*)(*(u8**)(p + 0x738) + 0x14));
+    } else {
+        if (outY != 0)
+            *outY = __fabsf(local.y / *(float*)(*(u8**)(p + 0x738) + 0x8));
+        if (outX != 0)
+            *outX = __fabsf(local.x / *(float*)(*(u8**)(p + 0x738) + 0xC));
+    }
+
+    speed = 0.32768f * *(float*)(*(u8**)(p + 0x738) + 0x1C);
+    PlayerQueryName(&name, *(int*)(p + 0x38), 0x2DA8293C);
+    if (fn_800F7C64((void*)name, 0x8B267329) != 0 || fn_800FC3B8(0x10) != 0) {
+        if (PlayerInHost((Actor*)p) != 0)
+            speed *= 1.5f;
+    } else if (*(u32*)(p + 0x678) & 0x100) {
+        speed *= 1.5f;
+    }
+    if (outRate != 0)
+        *outRate = __fabsf(*(float*)(p + 0x6E4) / speed);
+}
 
 // Returns the address of the gun-motion vector of a player (name is a guess).
 float* PlayerGetGunVec(void* owner)
@@ -4507,5 +4559,106 @@ void PlayerInitGhostFx(void)
     lbl_804D2990.speed[1] = FxFind("Ghost_Speed_02_L");
 }
 
-// TODO fn_80077330 (0x3CC bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_80077330(void);
+void FixedToRad(Vec3* out, const IVec3* in);
+extern "C" int fn_8001F0DC(void* owner, IVec3* pos, int flags, PlayerGroundState* state, int* out,
+                           void** hit, int* found, int a);
+extern "C" int fn_802A1D04(void);
+extern "C" float lbl_804D28F4;
+extern "C" float lbl_804D28F8;
+extern "C" float lbl_804D28FC;
+extern "C" float lbl_804D2900;
+extern "C" float lbl_804D2944;
+extern "C" float lbl_804D2964;
+
+// Resets the player's motion state at a spawn point: `spawn` holds the fixed-point angles at 0x38 and the
+// position at 0x44. Also clears the collision contacts and reloads the tuning values. Names are guesses.
+extern "C" void fn_80077330(void* owner, void* spawn)
+{
+    u8* p = (u8*)owner;
+    u8* s = (u8*)spawn;
+    PlayerCollisionState* state = &lbl_80420048;
+    IVec3 pos;
+    int i;
+    int j;
+
+    FixedToRad((Vec3*)(p + 0x688), (IVec3*)(s + 0x38));
+    fn_8009F028(p, (IVec3*)(s + 0x38));
+    *(IVec3*)(p + 0x24) = *(IVec3*)(s + 0x44);
+    *(float*)(p + 0x67C) = *(int*)(s + 0x44);
+    *(float*)(p + 0x680) = *(int*)(s + 0x48);
+    *(float*)(p + 0x684) = *(int*)(s + 0x4C);
+    pos = *(IVec3*)(p + 0x24);
+    *(float*)(p + 0x620) = 0.0f;
+    *(float*)(p + 0x610) = *(float*)(p + 0x614) = fn_8001F0DC(p, &pos, 0, 0, 0, 0, 0, 0);
+    *(int*)(p + 0x638) = 1;
+    *(IVec3*)(p + 0x694) = *(IVec3*)(p + 0x24);
+    *(float*)(p + 0x650) = 0.0f;
+    *(float*)(p + 0x654) = 0.0f;
+    *(float*)(p + 0x658) = 0.0f;
+    *(int*)(p + 0x6A0) = 0;
+    *(int*)(p + 0x6A4) = 0;
+    *(int*)(p + 0x6A8) = 0;
+    *(int*)(p + 0x6AC) = 0;
+    *(int*)(p + 0x6B0) = 0;
+    *(int*)(p + 0x6B4) = 0;
+    *(int*)(p + 0x6B8) = 0;
+    *(Vec3*)(p + 0x6D8) = *(Vec3*)(p + 0x67C);
+    *(float*)(p + 0x6CC) = 0.0f;
+    *(float*)(p + 0x6D0) = 0.0f;
+    *(float*)(p + 0x6D4) = 0.0f;
+
+    for (i = 0; i < 0x100; i++) {
+        for (j = 0; j < 4; j++) {
+            state->contacts[i * 4 + j] = 0.0f;
+            state->prevContacts[i * 4 + j] = 0.0f;
+        }
+        // retail clears the two hit arrays with integer stores
+        ((int*)state->contactHit)[i] = 0;
+        ((int*)state->prevContactHit)[i] = 0;
+    }
+
+    lbl_804D452C = FxFind("ghostwind");
+    lbl_804D4530 = FxFind("Fido_Pant");
+    *(int*)(p + 0x708) = -1;
+    lbl_804D4524 = 0;
+    lbl_804D4528 = 0;
+    *(float*)(p + 0x6E4) = 0.0f;
+    *(float*)(p + 0x6E8) = 0.0f;
+    *(float*)(p + 0x6EC) = 0.0f;
+    *(float*)(p + 0x6F0) = 1.0f;
+    *(float*)(p + 0x6F4) = 0.0f;
+    PlayerResetTurnRamp(p);
+    *(float*)(p + 0x718) = 0.0f;
+    *(float*)(p + 0x71C) = 0.0f;
+    *(float*)(p + 0x734) = 1.0f;
+    *(float*)(p + 0x744) = 1.39f;
+    *(int*)(p + 0x748) = 0;
+    lbl_804D4538 = 0.44f;
+    lbl_804D453C = 0.25f;
+    if (fn_802A1D04() == 0) {
+        lbl_804D4540 = 0.065f;
+        lbl_804D4544 = 0.012f;
+    } else {
+        lbl_804D4540 = 0.075f;
+        lbl_804D4544 = 0.025f;
+    }
+    lbl_804D2944 = 45000.0f;
+    lbl_804D2964 = 30.0f;
+    lbl_804D2948 = 45000.0f;
+    lbl_804D2960 = 1;
+    *(int*)(p + 0x720) = 0;
+    *(float*)(p + 0x724) = 0.0f;
+    *(float*)(p + 0x728) = 0.0f;
+    *(int*)(p + 0x74C) = 0;
+    if (fn_802A1D04() == 0) {
+        lbl_804D28F4 = 1.0f;
+        lbl_804D28F8 = 0.74f;
+        lbl_804D28FC = 0.4f;
+        lbl_804D2900 = 10.0f;
+    } else {
+        lbl_804D28F4 = 0.4f;
+        lbl_804D28F8 = 0.74f;
+        lbl_804D28FC = 1.0f;
+        lbl_804D2900 = 2.5f;
+    }
+}
