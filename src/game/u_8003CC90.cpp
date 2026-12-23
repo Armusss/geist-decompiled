@@ -1063,7 +1063,69 @@ extern "C" void fn_8003F15C(u32 model, PlaceF* bones, int count, ModelLights* li
         fn_80040AE0(model, flags, params, mtx, nrm, count, &local[0].pos, lights, a, 2);
     }
 }
-// TODO (not drafted yet, 0x414 bytes at 0x8003FB58): unknown
+extern "C" void fn_800A025C(Vec3* out, void* mtx, int column);
+extern "C" void fn_800A02C0(void* mtx, Vec3* v, int column);
+extern "C" void fn_80234BE0(float* pos, int texture);
+extern "C" int fn_800388A4(int model, int node);
+
+// Inline (the same cross-product block appears four times in fn_8003FB58).
+static inline void Vec3Cross(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->y * b->z - a->z * b->y;
+    out->y = a->z * b->x - a->x * b->z;
+    out->z = a->x * b->y - a->y * b->x;
+}
+
+// Special meshes of a placed model: corona emitters (flag 0x40000), billboards facing the camera (0x20) and
+// billboards that only turn about the vertical axis (0x800).
+extern "C" void fn_8003FB58(u32 model, ModelEntry* e, ModelMesh* meshes, PlaceF* bones) {
+    u16* node = fn_80037BAC(model);
+    ModelMesh* mesh = meshes;
+    int i;
+
+    for (i = 0; i < ((ModelEntryMesh*)e)->meshCount; i++, mesh++, node++) {
+        if (mesh->bone >= 0) {
+            if (mesh->word20 & 0x40000) {
+                if (mesh->nPrims > 0 && fn_800388A4(model, *node) != 0) {
+                    fn_80234BE0(&bones[mesh->bone].pos.x, mesh->prims->tex);
+                }
+            } else if (mesh->word20 & 0x20) {
+                PlaceF* bone = &bones[mesh->bone];
+                Vec3 up;
+                Vec3 side;
+                Vec3 dir;
+
+                fn_800A025C(&up, &lbl_80410154, 2);
+                dir.x = bone->pos.x - lbl_80410154.pos.x;
+                dir.y = bone->pos.y - lbl_80410154.pos.y;
+                dir.z = bone->pos.z - lbl_80410154.pos.z;
+                VecNormalize(&dir, &dir);
+                Vec3Cross(&side, &dir, &up);
+                Vec3Cross(&up, &side, &dir);
+                fn_800A02C0(bone, &side, 0);
+                fn_800A02C0(bone, &dir, 1);
+                fn_800A02C0(bone, &up, 2);
+            } else if (mesh->word20 & 0x800) {
+                PlaceF* bone = &bones[mesh->bone];
+                Vec3 up;
+                Vec3 side;
+                Vec3 dir;
+
+                fn_800A025C(&up, bone, 2);
+                dir.x = bone->pos.x - lbl_80410154.pos.x;
+                dir.y = bone->pos.y - lbl_80410154.pos.y;
+                dir.z = bone->pos.z - lbl_80410154.pos.z;
+                dir.z = 0.0f;
+                VecNormalize(&dir, &dir);
+                Vec3Cross(&side, &dir, &up);
+                Vec3Cross(&dir, &up, &side);
+                fn_800A02C0(bone, &side, 0);
+                fn_800A02C0(bone, &dir, 1);
+                fn_800A02C0(bone, &up, 2);
+            }
+        }
+    }
+}
+
 // The body of MtxExpandPacked (defined at the end of the file): retail inlines this copy in fn_8003FF6C's two
 // loops, which only an inline defined before them gives.
 static inline void PlaceToMtx(const PlaceF* src, Mtx34* dst) {
