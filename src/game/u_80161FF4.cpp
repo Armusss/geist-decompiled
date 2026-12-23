@@ -1,6 +1,6 @@
 // u_80161FF4.cpp: the character behaviour framework and HUD helpers (0x80161FF4-0x8016A774): attaching
 // and detaching behaviours from the behaviour type table at 0x803A78C0, behaviour accessors, HUD quads and
-// text. Only the small accessors are drafted so far; every larger function is declared with a TODO.
+// text. Several large functions are still only declared, each with a TODO.
 // Names are descriptive guesses; unmatched against retail so far.
 
 #include <dolphin/gx/GXGeometry.h>

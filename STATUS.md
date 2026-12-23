@@ -1210,3 +1210,23 @@ zlib work). Search it by unit name, e.g. `grep -n u_8028A8D4 STATUS-archive.md`.
 - odenotstub flipped Matching (Hu_IsStub; linked.py only checks game units, object is on the link line).
 - DebuggerDriver.c DBWrite (17) / DBQueryData (80) still open: DBWrite frame 112 vs retail 120 (two extra 4-byte holes under the 2nd/3rd DBGReadStatus inline); DBQueryData: retail calls DBGReadStatus/DBGReadMailbox out of line, ours inlines them (tried explicit inline, flat body, scoped auto_inline off, inline_depth). Both in blocked.txt.
 - dolphin/amcExi2: AmcExi2Comm.c renamed to AmcExi2Comm.cpp (git mv, splits/configure updated): the "Can't select EXI2 port!" call targets the game's C++ `DebugPrintf(const char*, ...)` (DebugPrintf__FPCce, 0x8000781C), so the unit is C++ and declares it as an ordinary C++ function (relocation now names DebugPrintf__FPCce). <dolphin.h> is not C++-safe (CARD.h parameter named `new`): the file includes os.h/exi.h/amc header/string.h instead. Still open: fn_8031E22C 4 (epilogue order `lwz r0` before `mr r3,r31`, not found), EXI2_Init 35 / Poll 13 / WriteN 34 / ReadN 139. Frame evidence: each command word sits 12 bytes below the next slot in Init (cmd 16, mode 28, zero 32) and Poll (cmd 8, status 20, n 24): two 4-byte holes after the first command; WriteN cmd2 16, cmd1 24, status 36, length 40; ReadN cmd 20, status 28, data 32. Declaration-order reversals and a WriteCmd(u32 value,int len) inline helper (value copies get slots) did not reproduce it. Init also initialises mode/zero before the select loop (retail stores them first).
+
+### 2026-12-23 opus-1 p56 (Phase 1 first source: u_80161FF4, u_80093BF0; no unit flipped)
+
+u_80161FF4, 36/59 -> 39/59 matching:
+- 0 diffs: fn_80164CB8, fn_8016523C, fn_80168488.
+- fn_80167278 1, fn_80167D04 2, fn_80166EE0 17: only .rodata string pool offsets.
+- fn_801656E4 45, fn_80166A70 51: register numbers only (struct members, pointer locals, shared index tried).
+- fn_8016A3D0 30: stack slots of the two local GXColors against their argument copies, float register order.
+- fn_80168988 44: one extra mr after ModelAnimate, float registers of the direction copy.
+- fn_801677B4 163: the two 0..1 clamps load the low bound into the result register (bge/b); ClampF, open ternary
+  and a predeclared scale all give the fmr form.
+- fn_8016A158 153: retail addresses the .data settings from the pooled base (data not defined in the unit yet).
+- fn_80167E9C 367: ours addresses the three local float[4] initialisers from the pooled .rodata base.
+- symbols.txt: lbl_8046DFA8 0x364 -> 0x1A4; added lbl_8046E14C (0x180), lbl_8046E2CC (0x10), lbl_8046E2DC (0x30).
+
+u_80093BF0, 37/63 -> 44/63 matching:
+- 0 diffs: fn_800947C4, fn_80095E28, fn_80096390, fn_80096584, fn_800967B8, fn_80098244, fn_800989AC.
+- fn_8009775C 15: max / loop counter registers swapped, one float load order.
+- fn_80095AD8 147: same pooled .rodata initialiser symptom as fn_80167E9C (retail: own lis/addi for each). An
+  inline helper for one pass did not change it. No pragma or flag was tried.
