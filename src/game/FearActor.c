@@ -4528,6 +4528,67 @@ extern "C" void fn_80062E54(Actor* p)
     fn_800C60C4(500000, 1);
 }
 
+int fn_800C5E6C(void);
+extern "C" float* fn_800FD424(int team);  // colour of a team
+extern "C" int fn_801409EC(int index);
+void ItemColorDrawQuadRange(int tex, int pos, int width, int height, float* color);
+void StatRank(int stat, int index, int* leader, int count, int arg);
+extern int gCamLetterbox;
+extern int lbl_803940B0[8];  // one stat key per item colour
+extern const float lbl_804D6418;
+
+// 0x80063190: draws the marker over the player for every other view that may see it
+extern "C" void fn_80063190(Actor* p)
+{
+    Vec3 pos;
+    int leader;
+    if (lbl_804D43F0) {
+        int view = fn_800C5E6C();
+        int effects;
+        int hidden;
+        QueryInt(p->mId, 0x2DA8293C, &effects);
+        QueryInt(0x4B000000, 0x896F8C7F, &hidden);
+        int inHost = PlayerInHostInline(p);
+        for (int i = 0; i < lbl_804D43E4; i++) {
+            int found = 0;
+            if (gCamLetterbox == 0 && view != lbl_804D43E0[i].mBody) {
+                continue;
+            }
+            if (PlayerInHostInline(&lbl_804D43E0[i]) && !inHost && fn_802A1D04() != 3) {
+                continue;
+            }
+            int who = p->mUnk14A4;
+            float* color = fn_800FD424(PlayerTeam(who));
+            float* extra;
+            pos.x = ((Placement*)p)->pos.x;
+            pos.y = ((Placement*)p)->pos.y;
+            pos.z = ((Placement*)p)->pos.z;
+            pos.z += lbl_804D6418;
+            if (!hidden || !inHost) {
+                ItemColorDrawQuadRange(fn_801409EC(1), (int)&pos, 0x60, 0x60, color);
+            }
+            int ranked;
+            QueryInt(0x4B000000, 0xBDEDC248, &ranked);
+            if (ranked) {
+                StatRank(0xE2D6A9C0, 0, &leader, 1, 1);
+                if (StatGet(0xE2D6A9C0, 0, who) == StatGet(0xE2D6A9C0, 0, leader)) {
+                    ItemColorDrawQuadRange(fn_801409EC(2), (int)&pos, 0xC0, 0xC0, color);
+                }
+            }
+            for (int j = 0; j < 8; j++) {
+                if (fn_800F7C64(effects, lbl_803940B0[j])) {
+                    found = 1;
+                    extra = fn_800FD424(j);
+                }
+            }
+            if (found) {
+                ItemColorDrawQuadRange(fn_801409EC(3), (int)&pos, 0xC0, 0xC0, extra);
+            }
+        }
+    }
+}
+
+
 
 
 // 0x80064418
