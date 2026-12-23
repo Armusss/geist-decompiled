@@ -770,8 +770,8 @@ void PlacementToMatrix(Mtx34* m, PlaceF* p);
 extern "C" void fn_8009F190(IVec3* out, void* src);
 void VecSwapXY2(IVec3* dst, IVec3* src);
 int ActorPlayAnim(int actor, u32 anim, int arg);
-u32 AssetFind(u32 table, u32 key);
-extern "C" void fn_8005B3EC(Actor* p, u32 asset, int a);
+int AssetFind(u32 table, u32 key);
+extern "C" void fn_8005B3EC(Actor* p, int asset, int a);
 extern "C" int fn_800F7C64(int emitter, int hash);
 void MineSetStateByOwner(int owner, int value);
 extern "C" void fn_80050EB0(Actor* p);
@@ -3230,7 +3230,7 @@ int ArtImage(int event);
 int GameEvent(int event, int arg);
 const char* StrFindKeySkip(u32 key);
 void HudMessage(int hud, const char* text, float r, float g, float b);
-u32 AssetFind(u32 table, u32 key);
+int AssetFind(u32 table, u32 key);
 extern "C" int fn_8004D9CC(Actor* p, int value, Actor* target);
 extern "C" void fn_8004FD70(Actor* a);
 
@@ -4739,7 +4739,7 @@ extern "C" int fn_80051744(int a, int b, Actor* p);
 extern "C" void fn_80051788(Actor* p);
 void ActorFn800231A8(Actor* actor);
 void fn_80027690(int handle);
-extern "C" void fn_8005B3EC(Actor* p, u32 asset, int a);
+extern "C" void fn_8005B3EC(Actor* p, int asset, int a);
 extern "C" void fn_801E4608(Actor* p);
 extern "C" void fn_80163FB0(Actor* p);
 struct ExtraHolder;
@@ -4750,7 +4750,7 @@ extern "C" void fn_8009F190(IVec3* out, void* src);
 void VecSwapXY2(IVec3* dst, IVec3* src);
 extern "C" void fn_8005B148(Actor* a, IVec3* pos, IVec3* rot);
 extern "C" void fn_800F96E0(int camera);
-u32 AssetFind(u32 table, u32 key);
+int AssetFind(u32 table, u32 key);
 
 
 // Moves a player to where a PlayerReturnInfo says. Retail repeats the block in fn_800512AC and fn_800541C0, with the
@@ -8136,6 +8136,201 @@ extern "C" void fn_8005B148(Actor* p, IVec3* pos, IVec3* rot)
         ActorRelinkOwners(p);
     }
     p->mUnk14E8 = 0.0f;
+}
+
+// Trail description passed to TrailCreate (layout of u_801E5B3C's TrailDesc).
+struct TrailDesc {
+    int unk0;               // 0x00
+    int owner;              // 0x04
+    int unk8;               // 0x08 model node
+    int segments;           // 0x0C
+    float width;            // 0x10
+    float unk14;            // 0x14
+    u8 pad18[8];            // 0x18
+    float unk20;            // 0x20
+    float unk24;            // 0x24
+    float unk28;            // 0x28
+    float unk2C;            // 0x2C
+    int texture;            // 0x30
+    u8 color[3];            // 0x34
+    u8 pad37[0x3C - 0x37];  // 0x37 (39 of these fill the stack frame of fn_8005B3EC)
+};
+int TrailCreate(TrailDesc* desc);
+void TrailDestroy(int trail);
+
+// Hangs one trail on a node of the player's model. Retail repeats this block 39 times, each with its own stack slot.
+static inline int AddTrail(Actor* p, const int* node, int segments, u8 r, u8 g, u8 b)
+{
+    TrailDesc d;
+    d.owner = p->mId;
+    d.width = 48.0f;
+    d.unk14 = -4.0f;
+    d.unk20 = 0.01f;
+    d.unk24 = -5.0f;
+    d.unk28 = 31.0f;
+    d.unk2C = 0.3f;
+    d.texture = AssetFind(0xF2E2BEB8, 0xC6AD619D);
+    d.unk8 = *node;
+    d.segments = segments;
+    d.color[0] = r;
+    d.color[1] = g;
+    d.color[2] = b;
+    return TrailCreate(&d);
+}
+
+// Removes the trails of the second set (nodes 0x130C-0x1354). Retail repeats this block and the next one twice.
+static inline void DestroyTrailsB(Actor* p)
+{
+    if (p->mUnk1358[23] != -1) {
+        TrailDestroy(p->mUnk1358[23]);
+        TrailDestroy(p->mUnk1358[24]);
+        TrailDestroy(p->mUnk1358[25]);
+        TrailDestroy(p->mUnk1358[26]);
+        TrailDestroy(p->mUnk1358[27]);
+        TrailDestroy(p->mUnk1358[28]);
+        TrailDestroy(p->mUnk1358[29]);
+        TrailDestroy(p->mUnk1358[30]);
+        TrailDestroy(p->mUnk1358[31]);
+        TrailDestroy(p->mUnk1358[32]);
+        TrailDestroy(p->mUnk1358[33]);
+        TrailDestroy(p->mUnk1358[34]);
+        TrailDestroy(p->mUnk1358[35]);
+        TrailDestroy(p->mUnk1358[36]);
+        TrailDestroy(p->mUnk1358[37]);
+        TrailDestroy(p->mUnk1358[38]);
+        TrailDestroy(p->mUnk1358[39]);
+        TrailDestroy(p->mUnk1358[40]);
+        TrailDestroy(p->mUnk1358[41]);
+        p->mUnk1358[23] = -1;
+        p->mUnk1358[24] = -1;
+        p->mUnk1358[25] = -1;
+        p->mUnk1358[26] = -1;
+        p->mUnk1358[27] = -1;
+        p->mUnk1358[28] = -1;
+        p->mUnk1358[29] = -1;
+        p->mUnk1358[30] = -1;
+        p->mUnk1358[31] = -1;
+        p->mUnk1358[32] = -1;
+        p->mUnk1358[33] = -1;
+        p->mUnk1358[34] = -1;
+        p->mUnk1358[35] = -1;
+        p->mUnk1358[36] = -1;
+        p->mUnk1358[37] = -1;
+        p->mUnk1358[38] = -1;
+        p->mUnk1358[39] = -1;
+        p->mUnk1358[40] = -1;
+        p->mUnk1358[41] = -1;
+    }
+}
+
+// Removes the trails of the first set (nodes 0x12B0-0x1308). Retail handles entry 16 twice, in both lists.
+static inline void DestroyTrailsA(Actor* p)
+{
+    if (p->mUnk1358[0] != -1) {
+        TrailDestroy(p->mUnk1358[0]);
+        TrailDestroy(p->mUnk1358[1]);
+        TrailDestroy(p->mUnk1358[5]);
+        TrailDestroy(p->mUnk1358[7]);
+        TrailDestroy(p->mUnk1358[8]);
+        TrailDestroy(p->mUnk1358[9]);
+        TrailDestroy(p->mUnk1358[10]);
+        TrailDestroy(p->mUnk1358[11]);
+        TrailDestroy(p->mUnk1358[12]);
+        TrailDestroy(p->mUnk1358[13]);
+        TrailDestroy(p->mUnk1358[14]);
+        TrailDestroy(p->mUnk1358[15]);
+        TrailDestroy(p->mUnk1358[16]);
+        TrailDestroy(p->mUnk1358[16]);
+        TrailDestroy(p->mUnk1358[17]);
+        TrailDestroy(p->mUnk1358[18]);
+        TrailDestroy(p->mUnk1358[19]);
+        TrailDestroy(p->mUnk1358[20]);
+        TrailDestroy(p->mUnk1358[21]);
+        TrailDestroy(p->mUnk1358[22]);
+        p->mUnk1358[0] = -1;
+        p->mUnk1358[1] = -1;
+        p->mUnk1358[5] = -1;
+        p->mUnk1358[7] = -1;
+        p->mUnk1358[8] = -1;
+        p->mUnk1358[9] = -1;
+        p->mUnk1358[10] = -1;
+        p->mUnk1358[11] = -1;
+        p->mUnk1358[12] = -1;
+        p->mUnk1358[13] = -1;
+        p->mUnk1358[14] = -1;
+        p->mUnk1358[15] = -1;
+        p->mUnk1358[16] = -1;
+        p->mUnk1358[16] = -1;
+        p->mUnk1358[17] = -1;
+        p->mUnk1358[18] = -1;
+        p->mUnk1358[19] = -1;
+        p->mUnk1358[20] = -1;
+        p->mUnk1358[21] = -1;
+        p->mUnk1358[22] = -1;
+    }
+}
+
+// 0x8005B3EC: adds (`on` 1) or removes one of the two sets of trails of the ghost's nodes; inside a host both go
+extern "C" void fn_8005B3EC(Actor* p, int asset, int on)
+{
+    if (PlayerInHostInline(p)) {
+        DestroyTrailsB(p);
+        DestroyTrailsA(p);
+    } else if (asset == AssetFind(0xD9044CBB, 0x098E3BF0)) {
+        if (on == 1) {
+            if (p->mUnk1358[23] == -1 && lbl_804D43F0 == 0) {
+                p->mUnk1358[23] = AddTrail(p, &p->mUnk12B8[21], 500, 101, 137, 255);
+                p->mUnk1358[24] = AddTrail(p, &p->mUnk12B8[22], 300, 255, 174, 16);
+                p->mUnk1358[25] = AddTrail(p, &p->mUnk12B8[23], 500, 101, 137, 255);
+                p->mUnk1358[26] = AddTrail(p, &p->mUnk12B8[24], 400, 255, 174, 16);
+                p->mUnk1358[27] = AddTrail(p, &p->mUnk12B8[25], 700, 101, 137, 255);
+                p->mUnk1358[28] = AddTrail(p, &p->mUnk12B8[26], 300, 255, 174, 16);
+                p->mUnk1358[29] = AddTrail(p, &p->mUnk12B8[27], 600, 101, 137, 255);
+                p->mUnk1358[30] = AddTrail(p, &p->mUnk12B8[28], 600, 255, 174, 16);
+                p->mUnk1358[31] = AddTrail(p, &p->mUnk12B8[29], 400, 101, 137, 255);
+                p->mUnk1358[32] = AddTrail(p, &p->mUnk12B8[30], 500, 101, 137, 255);
+                p->mUnk1358[33] = AddTrail(p, &p->mUnk12B8[31], 400, 255, 174, 16);
+                p->mUnk1358[34] = AddTrail(p, &p->mUnk12B8[32], 300, 101, 137, 255);
+                p->mUnk1358[35] = AddTrail(p, &p->mUnk12B8[33], 500, 101, 137, 255);
+                p->mUnk1358[36] = AddTrail(p, &p->mUnk12B8[34], 400, 255, 174, 16);
+                p->mUnk1358[37] = AddTrail(p, &p->mUnk12B8[35], 300, 101, 137, 255);
+                p->mUnk1358[38] = AddTrail(p, &p->mUnk12B8[36], 500, 101, 137, 255);
+                p->mUnk1358[39] = AddTrail(p, &p->mUnk12B8[37], 300, 255, 174, 16);
+                p->mUnk1358[40] = AddTrail(p, &p->mUnk12B8[38], 500, 101, 137, 255);
+                p->mUnk1358[41] = AddTrail(p, &p->mUnk12B8[39], 400, 101, 137, 255);
+            }
+        } else {
+            DestroyTrailsB(p);
+        }
+    } else if (asset == AssetFind(0xD9044CBB, 0x50EC64DA)) {
+        if (on == 1) {
+            if (p->mUnk1358[0] == -1) {
+                p->mUnk1358[0] = AddTrail(p, &p->mUnk12B0, 500, 101, 137, 255);
+                if (lbl_804D43F0 == 0) {
+                    p->mUnk1358[7] = AddTrail(p, &p->mUnk12B8[5], 500, 255, 174, 16);
+                    p->mUnk1358[8] = AddTrail(p, &p->mUnk12B8[6], 500, 101, 137, 255);
+                    p->mUnk1358[1] = AddTrail(p, &p->mUnk12B4, 500, 101, 137, 255);
+                    p->mUnk1358[22] = AddTrail(p, &p->mUnk12B8[20], 500, 101, 137, 255);
+                    p->mUnk1358[21] = AddTrail(p, &p->mUnk12B8[19], 500, 255, 174, 16);
+                    p->mUnk1358[12] = AddTrail(p, &p->mUnk12B8[10], 500, 255, 174, 16);
+                    p->mUnk1358[5] = AddTrail(p, &p->mUnk12B8[3], 500, 101, 137, 255);
+                    p->mUnk1358[11] = AddTrail(p, &p->mUnk12B8[9], 500, 101, 137, 255);
+                    p->mUnk1358[20] = AddTrail(p, &p->mUnk12B8[18], 500, 255, 174, 16);
+                    p->mUnk1358[16] = AddTrail(p, &p->mUnk12B8[14], 300, 101, 137, 255);
+                    p->mUnk1358[9] = AddTrail(p, &p->mUnk12B8[7], 500, 101, 137, 255);
+                    p->mUnk1358[14] = AddTrail(p, &p->mUnk12B8[12], 600, 255, 174, 16);
+                    p->mUnk1358[13] = AddTrail(p, &p->mUnk12B8[11], 600, 101, 137, 255);
+                    p->mUnk1358[18] = AddTrail(p, &p->mUnk12B8[16], 500, 101, 137, 255);
+                    p->mUnk1358[15] = AddTrail(p, &p->mUnk12B8[13], 300, 255, 174, 16);
+                    p->mUnk1358[10] = AddTrail(p, &p->mUnk12B8[8], 500, 101, 137, 255);
+                    p->mUnk1358[19] = AddTrail(p, &p->mUnk12B8[17], 500, 101, 137, 255);
+                    p->mUnk1358[17] = AddTrail(p, &p->mUnk12B8[15], 500, 255, 174, 16);
+                }
+            }
+        } else {
+            DestroyTrailsA(p);
+        }
+    }
 }
 
 // Arguments of a player flag change.
