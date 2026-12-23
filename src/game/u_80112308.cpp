@@ -258,8 +258,60 @@ extern "C" void fn_801113DC(void* p) {
     }
 }
 
-// TODO (not drafted yet, 0x250 bytes at 0x80111404): effect helper (called from other units)
-void GfxUndrafted_80111404();
+// The marker slots of the viewer, one group per effect kind (state 1 = shown this frame).
+struct TevFxSlot {
+    int state;          // 0x00
+    char pad4[0x14];
+};
+struct TevFxSlots {
+    char pad0[0x1614];
+    int reset;              // 0x1614
+    char pad1618[8];
+    TevFxSlot kind0;        // 0x1620
+    TevFxSlot kind2[4];     // 0x1638
+    TevFxSlot kind3[7];     // 0x1698
+    TevFxSlot kind1[8];     // 0x1740
+    TevFxSlot kind4[16];    // 0x1800
+    TevFxSlot kind5[22];    // 0x1980
+    TevFxSlot extra;        // 0x1B90
+};
+
+// 0x80111404 clears the shown state of every marker slot.
+extern "C" void fn_80111404(TevFxSlots* o) {
+    int i;
+    if (o->kind0.state == 1) {
+        o->kind0.state = 0;
+    }
+    if (o->extra.state == 1) {
+        o->extra.state = 0;
+    }
+    for (i = 0; i < 7; i++) {
+        if (o->kind3[i].state == 1) {
+            o->kind3[i].state = 0;
+        }
+    }
+    for (i = 0; i < 4; i++) {
+        if (o->kind2[i].state == 1) {
+            o->kind2[i].state = 0;
+        }
+    }
+    for (i = 0; i < 8; i++) {
+        if (o->kind1[i].state == 1) {
+            o->kind1[i].state = 0;
+        }
+    }
+    for (i = 0; i < 16; i++) {
+        if (o->kind4[i].state == 1) {
+            o->kind4[i].state = 0;
+        }
+    }
+    for (i = 0; i < 22; i++) {
+        if (o->kind5[i].state == 1) {
+            o->kind5[i].state = 0;
+        }
+    }
+    o->reset = 1;
+}
 
 int VarGroupVarCount(u32 key);
 int VarObjValue2(u32 key, int index);
