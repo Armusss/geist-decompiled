@@ -465,7 +465,7 @@ static inline int IBoxHas(const IBox* b, const IVec3* p) {
 static inline int RoomsListAt(const IVec3* p, int* out, int max) {
     int count = 0;
     int* wp = out;
-    Room* r = &lbl_804D41D4[1];
+    Room* r = lbl_804D41D4 + 1;   // index 0 means no room
     int i;
 
     for (i = 1; i < lbl_804D41D0; i++, r++) {
@@ -1624,6 +1624,8 @@ extern RoomBlock* lbl_804D41CC;
 extern int lbl_804D41E0;       // number of entries at lbl_804D41E4
 extern void* lbl_804D41E4;
 
+// Whether a table of `need` bytes is there. Same helper as in ModInfo.cpp. Inline: the test repeats before every table
+// and retail truncates its result to a byte (clrlwi) before choosing the address or 0.
 static inline bool Fits(int avail, int need) {
     return avail > 0 && need > 0;
 }
