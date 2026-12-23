@@ -1881,27 +1881,28 @@ void MtxSetEuler(Mtx34* m, Vec3* euler);
 extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
 
-// Position of a model node, or the given one when the model lacks it: retail repeats this block
-// four times in fn_8004F7C0.
-static inline Vec3* ModelNodePos(int nodes, u8* table, int index, Vec3* none)
-{
-    if (table[index] != 0xFF) {
-        return &((PlayerModelNode*)nodes)[table[index]].mPos;
-    }
-    return none;
-}
-
 // 0x8004F7C0: places the player's view point from the nodes of its models
 extern "C" void fn_8004F7C0(Actor* p)
 {
+    Mtx34 inverse;
+    Mtx34 rotation;
+    PlaceF m;
+    IVec3 point;
+    IVec3 offset;
+    Vec3 delta;
+    Vec3 shift;
     if (p->mUnk818(p) & 0x2000) {
-        Mtx34 m;
-        Vec3 none;
-        ActorGetMatrix(&m, p);
+        ActorGetMatrix((Mtx34*)&m, p);
         u8* table = (u8*)ModelAnimate(p->mModel58, p->mBone140C, 1);
-        ModelSetMatrix(p->mModel58, &m, p->mBone140C);
-        Vec3* to = ModelNodePos((int)p->mBone140C, table, p->mUnk12B4, &none);
-        Vec3* from = ModelNodePos((int)p->mBone140C, table, p->mUnk12B0, &none);
+        ModelSetMatrix(p->mModel58, (Mtx34*)&m, p->mBone140C);
+        Vec3* from = &m.pos;
+        Vec3* to = &m.pos;
+        if (table[p->mUnk12B4] != 0xFF) {
+            to = &((PlayerModelNode*)p->mBone140C)[table[p->mUnk12B4]].mPos;
+        }
+        if (table[p->mUnk12B0] != 0xFF) {
+            from = &((PlayerModelNode*)p->mBone140C)[table[p->mUnk12B0]].mPos;
+        }
         p->mUnk1480.x = to->x - from->x;
         p->mUnk1480.y = to->y - from->y;
         p->mUnk1480.z = to->z - from->z;
@@ -1922,15 +1923,15 @@ extern "C" void fn_8004F7C0(Actor* p)
     }
     if (!(p->mFlags & 0x20000) && !(p->mFlags & 0x8000)) {
         PlaceF* view;
-        Mtx34 inverse;
-        Mtx34 rotation;
-        IVec3 point;
-        IVec3 offset;
-        Vec3 delta;
-        Vec3 shift;
         u8* table = (u8*)ModelAnimate(p->mModel54, 0, 0);
-        Vec3* to = ModelNodePos(p->mUnk1400, table, p->mUnk12B4, &p->mUnk1450.pos);
-        Vec3* from = ModelNodePos(p->mUnk1400, table, p->mUnk12B0, &p->mUnk1450.pos);
+        Vec3* to = &p->mUnk1450.pos;
+        Vec3* from = &p->mUnk1450.pos;
+        if (table[p->mUnk12B4] != 0xFF) {
+            to = &((PlayerModelNode*)p->mUnk1400)[table[p->mUnk12B4]].mPos;
+        }
+        if (table[p->mUnk12B0] != 0xFF) {
+            from = &((PlayerModelNode*)p->mUnk1400)[table[p->mUnk12B0]].mPos;
+        }
         delta.x = to->x - from->x;
         delta.y = to->y - from->y;
         delta.z = to->z - from->z;
