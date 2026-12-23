@@ -93,8 +93,8 @@ struct MenuColor {
 struct SaveSlotPanel {
     int x;             // 0x00
     int y;             // 0x04
-    int unk08;         // 0x08  neighbour panels
-    int unk0C;         // 0x0c
+    int copyTo1;       // 0x08  the slots a copy of this one can go to, first choice first
+    int copyTo2;       // 0x0c
     u32 titleKey;      // 0x10
     int used;          // 0x14  answer of save command 9 for the slot
 };
@@ -298,6 +298,7 @@ void fn_80054094(int player, int value);
 void fn_80054104(int player, int value);
 void fn_801587B8(int mode);
 float fn_800A1394(float angle);  // sine
+void fn_80059E94();
 float fn_800A1418(float angle);  // cosine
 float fn_802A1DA4();             // time
 int fn_8013ECD0(int get, QueryMsg* q);
@@ -719,6 +720,7 @@ extern int lbl_804D2F04;
 extern int lbl_804D2F08;
 extern int lbl_804D4D7C;    // cursors of the screens
 extern int lbl_804D4D80;
+extern int lbl_804D4D84;    // cursor of the solo settings page
 extern int lbl_804D4D88;    // cursor of the story picker
 extern int lbl_804D4E00;    // selected save slot
 extern int lbl_804D4E04;    // what the save screen is asking
@@ -2954,6 +2956,206 @@ extern "C" void fn_8014AA94()
         TextSetFlags(2, 0);
         TextDraw(StrFindKey(0x64E37CA0, &length), length);
         break;
+    }
+}
+
+// 0x8014AE88: the save screen: pick a slot, copy it, delete it or start from it.
+extern "C" void fn_8014AE88(float dt)
+{
+    lbl_804D4E18 += dt;
+
+    int back = PadPressed(0, 0, 4);
+    int start = PadPressed(0, 0, 2);
+    int select = PadPressed(0, 0, 3);
+    select |= start;
+    int left = PadPressed(0, 0, 5);
+    int right = PadPressed(0, 0, 6);
+    PadPressed(0, 0, 0);
+    PadPressed(0, 0, 1);
+    int remove = PadPressed(0, 0, 19);
+    int copy = PadPressed(0, 0, 18);
+
+    if (right == 1) {
+        switch (lbl_804D4E04) {
+        case 0:
+            if (lbl_804D4E00 < SAVE_SLOT_COUNT - 1) {
+                lbl_804D4E00++;
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+            }
+            break;
+        case 1:
+            lbl_804D4E04 = 2;
+            FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+            break;
+        }
+    } else if (left == 1) {
+        switch (lbl_804D4E04) {
+        case 0:
+            if (lbl_804D4E00 > 0) {
+                lbl_804D4E00--;
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+            }
+            break;
+        case 2:
+            FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+            lbl_804D4E04 = 1;
+            break;
+        case 1:
+            break;
+        }
+    } else if (copy == 1) {
+        FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+        if (!lbl_803A520C[lbl_803A520C[lbl_804D4E00].copyTo1].used) {
+            if (SaveCommand(12, lbl_804D4E00 | (lbl_803A520C[lbl_804D4E00].copyTo1 << 16)) &&
+                SaveCommand(6, 0) == 1) {
+                lbl_803A520C[lbl_803A520C[lbl_804D4E00].copyTo1].used = 1;
+            }
+        } else if (!lbl_803A520C[lbl_803A520C[lbl_804D4E00].copyTo2].used) {
+            if (SaveCommand(12, lbl_804D4E00 | (lbl_803A520C[lbl_804D4E00].copyTo2 << 16)) && SaveCommand(6, 0)) {
+                lbl_803A520C[lbl_803A520C[lbl_804D4E00].copyTo2].used = 1;
+            }
+        } else {
+            lbl_804D4E04 = 3;
+        }
+    } else if (remove == 1) {
+        FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+        if (lbl_803A520C[lbl_804D4E00].used == 1) {
+            lbl_804D4E04 = 1;
+        }
+    } else if (select == 1) {
+        FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+        switch (lbl_804D4E04) {
+        case 0:
+            lbl_804D2EDC = 0;
+            SaveCommand(4, lbl_804D4E00);
+            if (lbl_803A520C[lbl_804D4E00].used == 1) {
+                lbl_804D2ECC = lbl_804D4E00;
+                MenuGoto(10);
+            } else {
+                fn_80059E94();
+                SaveSetSlotName(lbl_804D4E00, lbl_803A466C[0].name);
+                MenuGoto(8);
+            }
+            break;
+        case 1:
+            lbl_804D4E04 = 0;
+            break;
+        case 2:
+            SaveCommand(11, lbl_804D4E00);
+            SaveCommand(6, 0);
+            lbl_804D4E04 = 0;
+            lbl_803A520C[lbl_804D4E00].used = 0;
+            break;
+        case 3:
+            lbl_804D4E04 = 0;
+            break;
+        }
+    } else if (back == 1) {
+        FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+        if (lbl_804D4E04 > 0) {
+            lbl_804D4E04 = 0;
+        } else {
+            lbl_804D2ECC = -1;
+            MenuGoto(5);
+        }
+    }
+
+    switch (lbl_804D4E04) {
+    case 0:
+        lbl_804D4E08 = 96;
+        lbl_804D4E0C = 224;
+        lbl_804D4E10 = 96;
+        lbl_804D4E14 = 224;
+        break;
+    case 1:
+    case 2:
+        lbl_804D4E08 = 224;
+        lbl_804D4E0C = 96;
+        lbl_804D4E10 = 96;
+        lbl_804D4E14 = 224;
+        break;
+    case 3:
+        lbl_804D4E08 = 96;
+        lbl_804D4E0C = 96;
+        lbl_804D4E10 = 224;
+        lbl_804D4E14 = 224;
+        break;
+    }
+
+    float pulse = 0.5f + 0.5f * __fabsf(fn_800A1394(lbl_804D4E18 * 0.125f));
+
+    lbl_804D4E08 *= pulse;
+    lbl_804D4E0C *= pulse;
+    lbl_804D4E10 *= pulse;
+    lbl_804D4E14 *= pulse;
+}
+
+// 0x8014B46C: the solo player's settings page with three of the settings.
+extern "C" void fn_8014B46C(float dt)
+{
+    int back = PadPressed(0, 0, 4);
+    int start = PadPressed(0, 0, 2);
+    int select = PadPressed(0, 0, 3);
+    select |= start;
+    int left = PadPressed(0, 0, 5);
+    int right = PadPressed(0, 0, 6);
+    int up = PadPressed(0, 0, 0);
+    int down = PadPressed(0, 0, 1);
+
+    if (down == 1) {
+        CursorDown(&lbl_804D4D84, 3);
+    } else if (up == 1) {
+        CursorUp(&lbl_804D4D84, 3);
+    } else if (right == 1) {
+            switch (lbl_804D4D84) {
+            case 0:
+                SettingNext(&gSoloSetting2);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                gSettingValue2[0] = gSoloSetting2.selected;
+                fn_80054094(0, gSettingValue2[0]);
+                break;
+            case 1:
+                SettingNext(&gSoloSetting3);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                gSettingValue3[0] = gSoloSetting3.selected;
+                fn_80054104(0, gSettingValue3[0]);
+                break;
+            case 2:
+                SettingNext(&gSoloSetting4);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                gSettingValue4[0] = gSoloSetting4.selected;
+                fn_80053FEC(0, gSettingValue4[0]);
+                break;
+            }
+    } else if (left == 1) {
+            switch (lbl_804D4D84) {
+            case 0:
+                SettingPrev(&gSoloSetting2);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                gSettingValue2[0] = gSoloSetting2.selected;
+                fn_80054094(0, gSettingValue2[0]);
+                break;
+            case 1:
+                SettingPrev(&gSoloSetting3);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                gSettingValue3[0] = gSoloSetting3.selected;
+                fn_80054104(0, gSettingValue3[0]);
+                break;
+            case 2:
+                SettingPrev(&gSoloSetting4);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                gSettingValue4[0] = gSoloSetting4.selected;
+                fn_80053FEC(0, gSettingValue4[0]);
+                break;
+            }
+    } else if (select == 1) {
+        FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+        MenuGoto(8);
+        lbl_804D4D80 = 0;
+    } else if (back == 1) {
+        FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+        MenuGoto(8);
+        lbl_804D4D80 = 0;
     }
 }
 
