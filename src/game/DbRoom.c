@@ -2357,6 +2357,8 @@ typedef struct BoxHitQuery {
     Actor* at;                         // 0x08: places the box
     int (*filter)(void*, int);         // 0x0C
     int arg;                           // 0x10
+    u8 pad14[0x20 - 0x14];             // not set here
+    IBox bounds;                       // 0x20: of the box, placed by at
 } BoxHitQuery;
 
 extern "C" void fn_80021A58(Room* room, BoxHitQuery* q, int* result);
@@ -2421,7 +2423,6 @@ static inline int PortalBoxHit(Portal* portal, BoxHitQuery* q) {
 // RoomsBoxHit: does the box (placed by at) hit anything in the rooms: their actors, then their portals' volumes.
 extern "C" int fn_8001F45C(Actor* self, IBox* box, Actor* at, u32 flags, int (*filter)(void*, int), int arg) {
     int result = 0;
-    IBox bounds;
     BoxHitQuery q;
     int i;
     int j;
@@ -2429,20 +2430,20 @@ extern "C" int fn_8001F45C(Actor* self, IBox* box, Actor* at, u32 flags, int (*f
     if (lbl_804D2638 == 0) {
         flags |= 0x80000000;
     }
-    BoxRotatedBounds((const int*)box, at, &bounds);
-    bounds.min.x += at->pos.x;
-    bounds.min.y += at->pos.y;
-    bounds.min.z += at->pos.z;
-    bounds.max.x += at->pos.x;
-    bounds.max.y += at->pos.y;
-    bounds.max.z += at->pos.z;
+    BoxRotatedBounds((const int*)box, at, &q.bounds);
+    q.bounds.min.x += at->pos.x;
+    q.bounds.min.y += at->pos.y;
+    q.bounds.min.z += at->pos.z;
+    q.bounds.max.x += at->pos.x;
+    q.bounds.max.y += at->pos.y;
+    q.bounds.max.z += at->pos.z;
     q.box = box;
     q.filter = filter;
     q.arg = arg;
     q.self = self;
     q.at = at;
     for (i = 1; i < lbl_804D41D0; i++) {
-        if (fn_80031E48(&bounds, &lbl_804D41D4[i].box)) {
+        if (fn_80031E48(&q.bounds, &lbl_804D41D4[i].box)) {
             if ((flags & 0x80000000) == 0) {
                 fn_80021A58(&lbl_804D41D4[i], &q, &result);
             }
@@ -2873,6 +2874,61 @@ extern RoomFile* lbl_804D41C4;
 extern int lbl_804D41E0;       // number of entries at lbl_804D41E4
 extern void* lbl_804D41E4;
 
+extern int lbl_804D41B0;
+extern int lbl_804D41B4;
+extern int lbl_804D41B8;
+extern int lbl_804D41BC;
+extern int lbl_804D41C0;
+extern Room** lbl_804D4220;
+extern "C" void fn_801D4C58(IBox* box);
+extern "C" void fn_801D4C5C(IBox* box, short room);
+
+// RoomsSetup: after the room file is loaded: the room pointer table, each room's links, actor lists and name hash,
+// the level geometry of the portals (flag 0x10) and the volumes, and each room's G number.
+extern "C" void fn_80020F58(void) {
+    int i;
+    int j;
+    int links;
+
+    lbl_804D41B8 = 0;
+    lbl_804D41BC = 0;
+    lbl_804D41C0 = 0;
+    lbl_804D41B0 = 0;
+    lbl_804D41B4 = 0;
+    for (i = 0; i < lbl_804D41D0; i++) {
+        sRoomPtrs[i] = &lbl_804D41D4[i];
+    }
+    lbl_804D4230 = lbl_804D41D4;
+    lbl_804D4220 = &sRoomPtrs[1];
+    links = 0;
+    for (i = 0; i < lbl_804D41D0; i++) {
+        lbl_804D41D4[i].links = &((RoomLink*)lbl_804D41E4)[links];
+        lbl_804D41D4[i].head[0] = -1;
+        lbl_804D41D4[i].head[1] = -1;
+        lbl_804D41D4[i].head[2] = -1;
+        lbl_804D41D4[i].unk64 = RoomNameHash(lbl_804D41D4[i].name);
+        links += lbl_804D41D4[i].linkCount;
+    }
+    for (i = 0; i < lbl_804D41D0; i++) {
+        for (j = 0; j != lbl_804D41D4[i].portalCount; j++) {
+            Portal* portal = &lbl_804D41D4[i].portals[j];
+
+            if (!(portal->other & 2) && (portal->other & 0x10)) {
+                fn_801D4C5C(&portal->box, portal->id);
+            }
+        }
+    }
+    for (i = 1; i < lbl_804D41D8; i++) {
+        fn_801D4C58(&lbl_804D41DC[i].box);
+    }
+    memset(sRoomGNumbers, 0, sizeof(sRoomGNumbers));
+    for (i = 0; i < lbl_804D41C8; i++) {
+        for (j = 0; j < lbl_804D41CC[i].size; j++) {
+            sRoomGNumbers[lbl_804D41CC[i].data[j]] = i;
+        }
+    }
+}
+
 // Whether a table of `need` bytes is there. Same helper as in ModInfo.cpp. Inline: the test repeats before every table
 // and retail truncates its result to a byte (clrlwi) before choosing the address or 0.
 static inline bool Fits(int avail, int need) {
@@ -3090,6 +3146,67 @@ static inline int ActorGetStateText(u32 id, String* out) {
     return 0;
 }
 
+// What an actor is asked (message 2) when a box touches it.
+typedef struct BoxHitMsg {
+    Actor* actor;  // 0x00
+    IBox* box;     // 0x04
+    Actor* at;     // 0x08
+    Actor* self;   // 0x0C
+} BoxHitMsg;
+
+// RoomBoxHitActors: does the query's box hit an actor of the room that takes the hit (flag 8).
+extern "C" void fn_80021A58(Room* room, BoxHitQuery* q, int* result) {
+    IVec3 center;
+    IVec3 half;
+    int i;
+
+    IBoxCenterHalf(&q->bounds, &center, &half);
+    for (i = room->head[0]; i != -1; i = lbl_804D41EC[i].next) {
+        Actor* actor = lbl_804D41EC[i].actor;
+
+        if (actor == q->self || !(actor->flags & 8)) {
+            continue;
+        }
+        if (!ActorNearBox(actor, &center, &half)) {
+            continue;
+        }
+
+        Mtx34 m;
+        Mtx34 atM;
+        Box b;
+        Box atB;
+
+        ActorGetMatrix(&m, actor);
+        ActorGetMatrix(&atM, q->at);
+        fn_8016D864(&b, actor->ptr40);
+        fn_8016D864(&atB, q->box);
+        if (ModelBoneHitBox(&b, &m, &atB, &atM)) {
+            if (actor->msgFn != 0) {
+                BoxHitMsg msg;
+
+                msg.actor = actor;
+                msg.box = q->box;
+                msg.at = q->at;
+                msg.self = q->self;
+                if (actor->msgFn(2, &msg)) {
+                    if (q->filter != 0) {
+                        if (q->filter(actor, q->arg)) {
+                            *result = 1;
+                            return;
+                        }
+                    } else {
+                        *result = 1;
+                        return;
+                    }
+                }
+            } else {
+                *result = 1;
+                return;
+            }
+        }
+    }
+}
+
 // Draws the actors of a room's first list that are inside the view, each at most once a frame, and their debug boxes
 // and labels.
 extern "C" void fn_80021D64(Room* room, void* probe) {
@@ -3213,8 +3330,6 @@ extern "C" void fn_80021D64(Room* room, void* probe) {
 // TODO (not drafted yet, 0x218 bytes at 0x8001CE28): fn_8001CE28
 // TODO (not drafted yet, 0x218 bytes at 0x8001D040): fn_8001D040
 // TODO (not drafted yet, 0x6C8 bytes at 0x80020890): fn_80020890
-// TODO (not drafted yet, 0x32C bytes at 0x80020F58): fn_80020F58
-// TODO (not drafted yet, 0x30C bytes at 0x80021A58): fn_80021A58
 // 0x80022554: QueryMsg's implicit destructor (game/msg.h; String reply at +0x0C, the double null test of the
 // wrapped String), an out-of-line copy FearActor calls. It is not emitted here until its DbRoom user is drafted.
 // 0x800225C8: String concatenation: a copy of a, then b's text (declared in game/string.h).
