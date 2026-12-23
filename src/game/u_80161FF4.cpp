@@ -52,8 +52,20 @@ struct Owner {
     Placement place;       // 0x000
     u8 pad30[0x38 - 0x30]; // 0x030
     int id;                // 0x038
-    u8 pad3C[0x270 - 0x3C]; // 0x03C
-    u8 cond[0x894 - 0x270];  // 0x270 condition bits
+    u8 pad3C[0xCC - 0x3C]; // 0x03C
+    int model;             // 0x0CC
+    u8 padD0[0xD8 - 0xD0]; // 0x0D0
+    int boneId1;           // 0x0D8
+    int boneId2;           // 0x0DC
+    u8 padE0[0xF0 - 0xE0]; // 0x0E0
+    int nodeF0;            // 0x0F0
+    u8 padF4[0x26C - 0xF4]; // 0x0F4
+    int unk26C;            // 0x26C (picks the spread, 0..3)
+    u8 cond[0x5C8 - 0x270];  // 0x270 condition bits
+    float unk5C8;          // 0x5C8
+    float unk5CC;          // 0x5CC (chance of the first aim bone)
+    int unk5D0;            // 0x5D0 (picks the scale, 0..3)
+    u8 pad5D4[0x894 - 0x5D4]; // 0x5D4
     Beh beh;               // 0x894 (ends at 0x8EC)
     int unk8EC;            // 0x8EC
     int unk8F0;            // 0x8F0
@@ -168,12 +180,170 @@ static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
     return len;
 }
 
+// Message 0x412 (0x40 bytes): asks the target for a bone's position.
+struct BonePosQuery {
+    Owner* target;         // 0x00
+    int bone;              // 0x04
+    u8 pad08[0x34 - 0x08];
+    IVec3 pos;             // 0x34
+};
+
+// Filled by Fn80161FF4 (0x60 bytes): where and how a behaviour aims.
+struct AimData {
+    PlaceF place;          // 0x00
+    Vec3 origin;           // 0x30
+    Vec3 dir;              // 0x3C
+    Owner* target;         // 0x48
+    float unk4C;           // 0x4C
+    float spread;          // 0x50
+    float unk54;           // 0x54
+    int unk58;             // 0x58
+    int bone;              // 0x5C
+};
+
+int ModelFindBone(int model, int name);
+char* ModelAnimate(int model, char* bones, int a);
+extern "C" int fn_8003A3F0(int model, int node, char* anim);
+extern "C" int fn_80049940();
+extern "C" int fn_800F7C64(int channel, unsigned long id);
+extern "C" int fn_800FC3B8(int id);
+extern "C" int rand();
+extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int column);
+void Mtx34StoreColumn(Mtx34* m, const Vec3* v, int column);
+extern int lbl_804D4EC0;   // the two aim bone ids
+extern int lbl_804D4EC4;
+
+// C stand-in for the approved FastSqrt asm block (retail: ps_rsqrte/ps_res), same condition as VecNormalize.
+static inline float FastSqrtC(float x) {
+    return x <= 0.0f ? 0.0f : __fres(__frsqrte(x));
+}
+
+static inline void VecCross(Vec3* dst, const Vec3* a, const Vec3* b) {
+    dst->x = a->y * b->z - a->z * b->y;
+    dst->y = a->z * b->x - a->x * b->z;
+    dst->z = a->x * b->y - a->y * b->x;
+}
+
+// The clamp is inlined in fn_801635F4 (twice) and Fn80161FF4 (the bounds are loaded into the result register first).
+static inline float ClampF(float v, float lo, float hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
 // The repeated clamp of fn_80162EDC (twelve identical blocks in retail).
 static inline int ClampU16(int value) {
     if (value < 0) {
         return 0;
     }
     return value > 0xFFFF ? 0xFFFF : value;
+}
+
+// Aims the owner's bone at the behaviour target: fills the matrix, the direction and the spread. zOffset raises
+// the aim point. Returns 0 without a target or bone.
+int Fn80161FF4(Owner* owner, void* data, float zOffset) {
+    AimData* aim = (AimData*)data;
+    TargetReply res;
+
+    if (SendMsg(BehTarget(&owner->beh), 0x400, &res) == 0) {
+        return 0;
+    }
+    Owner* target = res.target;
+    aim->bone = ModelFindBone(owner->model, owner->boneId1);
+    if (aim->bone == -1) {
+        aim->bone = ModelFindBone(owner->model, owner->boneId2);
+    }
+    if (target != 0 && aim->bone != -1) {
+        BonePosQuery query;
+        Mtx34 mtx;
+        Vec3 side;
+        Vec3 dir;
+        Vec3 up;
+        int x, y, z;
+
+        aim->target = target;
+        aim->unk4C = owner->unk5C8;
+        if (fn_800F7C64(owner->unk8EC, 0x20A5AA68) > 0 || fn_800FC3B8(0x12) != 0) {
+            aim->unk4C *= 1.5f;
+        }
+        query.target = target;
+        if (owner->unk5CC > rand() / 32767.0f) {
+            query.bone = lbl_804D4EC0;
+        } else {
+            query.bone = lbl_804D4EC4;
+        }
+        if (query.bone != -1) {
+            if (SendMsg(target->id, 0x412, &query)) {
+                x = query.pos.x;
+                y = query.pos.y;
+                z = query.pos.z;
+            }
+        } else {
+            x = target->place.pos.x;
+            y = target->place.pos.y;
+            z = target->place.pos.z;
+        }
+        z += (int)zOffset;
+        Placement* bones = (Placement*)fn_8003A3F0(owner->model, owner->nodeF0, ModelAnimate(owner->model, 0, 0));
+        ActorGetMatrix(&mtx, (Actor*)&bones[aim->bone]);
+        aim->origin = ((PlaceF*)&mtx)->pos;
+        aim->place.pos = ((PlaceF*)&mtx)->pos;
+        dir.x = (float)(x - bones[aim->bone].pos.x);
+        dir.y = (float)(y - bones[aim->bone].pos.y);
+        dir.z = (float)(z - bones[aim->bone].pos.z);
+        float dist = FastSqrtC(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+        VecNormalizeC(&dir, &dir);
+        ActorGetMatrix(&mtx, (Actor*)bones);
+        fn_800A025C(&side, &mtx, 0);
+        fn_800A025C(&up, &mtx, 2);
+        VecCross(&up, &side, &dir);
+        VecCross(&side, &dir, &up);
+        Mtx34StoreColumn(&mtx, &side, 0);
+        Mtx34StoreColumn(&mtx, &dir, 1);
+        Mtx34StoreColumn(&mtx, &up, 2);
+        aim->unk54 = 1.0f;
+        switch (owner->unk26C) {
+        case 0:
+            aim->spread = 0.0f;
+            break;
+        case 1:
+            aim->spread = 0.33f;
+            break;
+        case 2:
+            aim->spread = 0.67f;
+            break;
+        case 3:
+            aim->spread = 1.0f;
+            break;
+        }
+        float t;
+        if (owner->beh.unk26 != 0) {
+            t = ClampF((dist - owner->beh.unk24) / (owner->beh.unk26 - owner->beh.unk24), 0.0f, 1.0f);
+        } else {
+            t = 0.0f;
+        }
+        aim->spread = (1.0f - aim->spread) * t + aim->spread;
+        if (fn_80049940()) {
+            float scale = 10.0f;
+            switch (owner->unk5D0) {
+            case 0:
+                break;
+            case 1:
+                scale = 8.0f;
+                break;
+            case 2:
+                scale = 5.0f;
+                break;
+            case 3:
+                scale = 2.0f;
+                break;
+            }
+            aim->spread *= scale;
+            aim->unk54 = aim->spread / 10.0f;
+        }
+        aim->dir = dir;
+        fn_800A0168((Mtx34*)aim, &mtx);
+        return 1;
+    }
+    return 0;
 }
 
 // Sets the argument slot of a behaviour.
@@ -489,11 +659,6 @@ void fn_8016359C(int on) {
     }
 }
 
-// The clamp is inlined twice below (the bounds are loaded into the result register first).
-static inline float ClampF(float v, float lo, float hi) {
-    return v < lo ? lo : v > hi ? hi : v;
-}
-
 // Draws a HUD bar with two fills: a shadow, then each colour up to its value's share of max.
 extern "C" void fn_801635F4(float value, float value2, float max, int x, int y, int w, int h, u8 r1, u8 g1, u8 b1,
                             u8 r2, u8 g2, u8 b2, u8 r3, u8 g3, u8 b3, u8 a);
@@ -764,8 +929,6 @@ extern "C" void fn_80168B70(int a, int b, int c, int d, int e, int f) {
 }
 //@@end
 
-// TODO (not drafted yet, 0x5B8 bytes at 0x80161FF4): behaviour spawn helper
-void Fn80161FF4(Owner* owner, void* data, float t);
 // TODO (not drafted yet, 0x158 bytes at 0x801633FC): HUD marker sprite by player kind
 extern "C" void fn_801633FC(u32 id, float* color, int arg);
 // TODO (not drafted yet, 0x12C bytes at 0x8016400C)
