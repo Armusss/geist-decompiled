@@ -35,7 +35,7 @@ struct MenuItemBase {
 struct MenuItem : MenuItemBase {
     virtual void draw(int alpha);
     virtual void v1();
-    virtual void v2();
+    virtual void tick(float dt);
     virtual int canFocus();          // vtable offset 0x14
     virtual void defocus();          // 0x18
     virtual void layout();           // 0x1c
@@ -144,7 +144,7 @@ struct MenuPage {
     } pairs[5];       // 0x58
     int pairCount;    // 0x80
     int minFree;      // 0x84
-    void (*tick)(float);  // 0x88
+    void (*tick)(int, float); // 0x88 (pad, frame time)
     void (*draw)(int, int); // 0x8c (the page's own picture)
     void (*onOpen)(int);  // 0x90
     void (*onClose)(int); // 0x94
@@ -542,6 +542,84 @@ void MenuItemActivate(MenuItem* item) {
     }
 }
 
+// MenuPageShut: run the close hooks of a page that is open. The same block is in MenuPageClose,
+// MenuPageClose2 and MenuPageCloseResetPad (written out there: through this inline they stop matching); here
+// only the inline form gives retail's registers in the loop that follows.
+static inline void MenuPageShut(MenuPage* page) {
+    MenuItem** p;
+    int i;
+    if (page->unka8 == 1) {
+        if (page->onOpen != 0) {
+            page->onClose(0);
+        }
+        p = page->items;
+        for (i = 0; i < page->itemCount; i++) {
+            (*p)->close();
+            p++;
+        }
+        page->unka8 = 0;
+    }
+}
+
+extern "C" int fn_80007138();
+extern int lbl_804D53D8;
+
+// MenuPageUpdate: run the page's open / active / closing state; returns 0 when the page is not shown.
+extern "C" int fn_8021F120(MenuPage* page, float dt) {
+    MenuItem** p;
+    int i;
+
+    switch (page->state) {
+    case 0:
+        lbl_804D53EC = 0;
+        return 0;
+    case 1:
+        lbl_804D53EC = 1;
+        if (lbl_804D53CC != 0 || lbl_804D3430 == 0) {
+            if (fn_80007138() == 0) {
+                if (page->tick != 0) {
+                    page->tick(0, dt);
+                }
+                page->timer += dt;
+                if (page->timer > 500.0f) {
+                    page->state = 2;
+                }
+            } else {
+                lbl_804D53D8 = 1;
+            }
+        }
+        return 1;
+    case 3:
+        lbl_804D53EC = 1;
+        lbl_804D53D4 = 1;
+        page->timer -= dt;
+        if (page->timer < 0) {
+            MenuPageShut(page);
+            page->state = 0;
+            lbl_804D53EC = 0;
+            lbl_804D53D4 = 0;
+            if (page->callback != 0) {
+                ((void (*)(MenuPage*))page->callback)((MenuPage*)page->unka0);
+                page->callback = 0;
+            }
+        }
+        return 1;
+    case 2:
+        p = page->items;
+        for (i = 0; i < page->itemCount; i++) {
+            (*p)->tick(dt);
+            p++;
+        }
+        lbl_804D53D4 = 0;
+        lbl_804D53EC = 0;
+        if (page->tick != 0) {
+            page->tick(0, dt);
+        }
+        return 1;
+    }
+    return 0;
+}
+
 // Show / hide the sprites of an E button.
 extern "C" void fn_8021F804(MenuButtonE* b) {
     int i;
@@ -796,7 +874,7 @@ extern "C" void fn_802177F4() {
         label->flags &= ~1;
         label->flags |= 2;
         MenuPageAdd(&lbl_8049E9A8, label, -1);
-        lbl_8049E9A8.tick = GhostHintUpdate;
+        lbl_8049E9A8.tick = (void (*)(int, float))GhostHintUpdate;
         lbl_8049E9A8.draw = (void (*)(int, int))GhostShotExit;
         lbl_8049E9A8.onOpen = (void (*)(int))GhostHintReset;
         lbl_8049E9A8.onClose = (void (*)(int))GhostHintShutdown;
@@ -949,7 +1027,7 @@ extern "C" void fn_802181EC() {
     MenuPageAdd(&lbl_8049EA70, new MenuButtonA(0, 0, 0, 0, (void (*)(int))MenuSelectPage, (int)&lbl_8049E8E0), 0xF);
     MenuPageAdd(&lbl_8049EA70, new MenuButtonA(0, 0, 0, 0, (void (*)(int))MenuSelectPage, (int)&lbl_8049E818), 0xC);
     MenuPageAdd(&lbl_8049EA70, new MenuButtonA(0, 0, 0, 0, 0, 0), 4);
-    lbl_8049EA70.tick = ExtrasMenuUpdate;
+    lbl_8049EA70.tick = (void (*)(int, float))ExtrasMenuUpdate;
     lbl_8049EA70.draw = ExtrasMenuDraw;
     lbl_8049EA70.onOpen = (void (*)(int))WhiteOutInit;
     lbl_8049EA70.onClose = (void (*)(int))WhiteOutShutdown;
@@ -969,7 +1047,7 @@ extern "C" void fn_80218650() {
     MenuPageAdd(&lbl_8049E8E0, new MenuButtonA(0, 0, 0, 0, (void (*)(int))MenuSelectPage, (int)&lbl_8049E750), 0xE);
     MenuPageAdd(&lbl_8049E8E0, new MenuButtonA(0, 0, 0, 0, (void (*)(int))MenuSelectPage, (int)&lbl_8049E818), 0xC);
     MenuPageAdd(&lbl_8049E8E0, new MenuButtonA(0, 0, 0, 0, (void (*)(int))MenuSelectPage, (int)&lbl_8049EA70), 0xD);
-    lbl_8049E8E0.tick = (void (*)(float))GhostHintInput;
+    lbl_8049E8E0.tick = GhostHintInput;
     lbl_8049E8E0.draw = (void (*)(int, int))GhostHintDrawText;
     lbl_8049E8E0.onOpen = GhostHintInit;
     lbl_8049E8E0.onClose = (void (*)(int))GhostHintFreeModelIds;
@@ -1015,7 +1093,7 @@ extern "C" void fn_80219260() {
     MenuPageAdd(&lbl_8049E750, new MenuButtonA(0, 0, 0, 0, (void (*)(int))MenuSelectPage, (int)&lbl_8049E8E0), 0xF);
     MenuPageAdd(&lbl_8049E750, new MenuButtonA(0, 0, 0, 0, (void (*)(int))MenuSelectPage, (int)&lbl_8049E818), 0xC);
     MenuPageAdd(&lbl_8049E750, new MenuButtonA(0, 0, 0, 0, (void (*)(int))MenuSelectPage, (int)&lbl_8049EA70), 0xD);
-    lbl_8049E750.tick = (void (*)(float))fn_801FDF38;
+    lbl_8049E750.tick = fn_801FDF38;
     lbl_8049E750.draw = (void (*)(int, int))fn_801FDE34;
     lbl_8049E750.onOpen = fn_801FD994;
     lbl_8049E750.onClose = FearObjRelease;
