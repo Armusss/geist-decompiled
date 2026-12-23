@@ -1987,16 +1987,10 @@ int SlotOwnerMatches(void** slot, void* owner)
 
     if (cur == 0 || cur != owner) {
         if (owner != 0 && cur != 0) {
-            String name;
-            OwnerQuery query;
-            int ok;
+            int holder;
+            int ok = QueryGet(&holder, *(int*)((char*)cur + 0x38), 0x717E6E02);
 
-            query.hash = 0x717e6e02;
-            query.unk08 = 0;
-            query.result = 0;
-            ok = SendMsg(*(int*)((char*)cur + 0x38), 0x41e, &query);
-            (void)name;
-            if (ok != 0 && query.result == *(int*)((char*)owner + 0x38)) {
+            if (ok != 0 && holder == *(int*)((char*)owner + 0x38)) {
                 return 0;
             }
         }
@@ -2358,9 +2352,18 @@ extern "C" int fn_800F8AF4(int item);
 extern "C" int fn_800F7D28(int items, int item);
 extern "C" void fn_800F825C(int items, int item, int count);
 
+// The engine's inline Min/Max, as in GunWithGrenade.
+inline float Min(float a, float b) { return a < b ? a : b; }
+inline float Max(float a, float b) { return a > b ? a : b; }
+inline int Min(int a, int b) { return a < b ? a : b; }
+
 // Damage (message 0x407): works out the amount, takes it from the character's health and starts the death or
 // the reaction to the attacker.
 extern "C" int fn_800AE0A8(Actor* owner, ActorDamageMsg* msg) {
+    int item;
+    int items;
+    int i;
+
     if (msg->hash == (int)0xA349664A || msg->hash == 0x11A6B) {
         return 1;
     }
@@ -2413,25 +2416,19 @@ extern "C" int fn_800AE0A8(Actor* owner, ActorDamageMsg* msg) {
     if (msg->hash == (int)0xB9FC42F5 && MemFlagIsSet(owner->conditions, 0x2c) != 0) {
         if ((MemFlagIsSet(owner->conditions, 0x2d) != 0 && (int)((unsigned long)msg->owner >> 24) == 2) ||
             (MemFlagIsSet(owner->conditions, 0x2e) != 0 && (int)((unsigned long)msg->owner >> 24) != 2)) {
-            float amount = msg->share * owner->health;
-            float least = 0.1f * ((OwnerInfo*)owner->info)->maxHealth;
-
-            msg->amount = amount > least ? amount : least;
+            msg->amount = Max(msg->share * owner->health, 0.1f * ((OwnerInfo*)owner->info)->maxHealth);
         } else {
-            float amount = msg->share * owner->health;
-            float least = 0.4f * ((OwnerInfo*)owner->info)->maxHealth;
-
-            msg->amount = amount > least ? amount : least;
+            msg->amount = Max(msg->share * owner->health, 0.4f * ((OwnerInfo*)owner->info)->maxHealth);
         }
     }
     msg->amount *= 0.01f * fn_800BA84C(6);
     if (ActorAnimState(owner->id, 0x51979712) == 1) {
-        msg->amount *= 0.01f * ActorPlayAnim(owner->id, 0x51979712, msg->owner);
+        int percent = ActorPlayAnim(owner->id, 0x51979712, msg->owner);
+
+        msg->amount *= 0.01f * percent;
     }
     if (MemFlagIsSet(owner->conditions, 0xa) != 0) {
-        float most = owner->health - 1.0f;
-
-        msg->amount = msg->amount < most ? msg->amount : most;
+        msg->amount = Min(msg->amount, owner->health - 1.0f);
     }
 
     float before = owner->health;
@@ -2439,10 +2436,7 @@ extern "C" int fn_800AE0A8(Actor* owner, ActorDamageMsg* msg) {
     owner->health = before - msg->amount;
     owner->hitBone = msg->bone;
 
-    int health = owner->health;
-    int maxHealth = ((OwnerInfo*)owner->info)->maxHealth;
-
-    owner->health = health < maxHealth ? health : maxHealth;
+    owner->health = Min((int)owner->health, ((OwnerInfo*)owner->info)->maxHealth);
 
     if (owner->health <= 0.0f) {
         if (fn_802A1D04() == 0 && owner->hold != 0 && owner->hold->unkBC != -1) {
@@ -2468,8 +2462,6 @@ extern "C" int fn_800AE0A8(Actor* owner, ActorDamageMsg* msg) {
             if (owner->unk8F8 != 4 && owner->unk8F8 != 6 && HasCondition(owner->conditions, 9) == 0 &&
                 HasCondition(owner->conditions, 0xa) == 0) {
                 PickupDropMsg drop;
-                int items;
-                int i;
 
                 if (HasCondition(owner->conditions, 0xc) != 0) {
                     ConditionSetBit(owner->conditions, 0xc, 0);
@@ -2485,7 +2477,7 @@ extern "C" int fn_800AE0A8(Actor* owner, ActorDamageMsg* msg) {
                 drop.pos.y = owner->pos.y;
                 drop.pos.z = owner->pos.z;
                 for (; i >= 0; i--) {
-                    int item = fn_800F8130(items, i);
+                    item = fn_800F8130(items, i);
                     int type = fn_800F7A90(item);
 
                     if (type == (int)0x8CA7FE7C || type == 0x1EB6CE) {
@@ -2544,16 +2536,10 @@ extern "C" int fn_800AE994(Actor* owner, int* data) {
     if (data[1] != 0 && fn_802A1D04() != 3) {
         for (int i = 0; i < ActorCount(); i++) {
             int handle = ActorGet(i)->id;
-            String name;
-            OwnerQuery query;
-            int ok;
+            int host;
+            int ok = QueryGet(&host, handle, 0x6C47D293);
 
-            query.hash = 0x6c47d293;
-            query.unk08 = 0;
-            query.result = 0;
-            ok = SendMsg(handle, 0x41e, &query);
-            (void)name;
-            if (ok != 0 && query.result == owner->id) {
+            if (ok != 0 && host == owner->id) {
                 return 1;
             }
         }
@@ -2756,13 +2742,17 @@ extern "C" int fn_800AEEDC(Actor* actor) {
     return 1;
 }
 
-// An owner query whose answer is a float.
-struct OwnerFloatQuery {
-    int unk00;     // 0x00
-    int hash;      // 0x04
-    int unk08;     // 0x08
-    float result;  // 0x0C
-};
+// QueryGet for a value stored as a float (unk8 = 1), as QueryGetFloat in u_801B8FC0.
+static inline int QueryGetFloat(float* out, int target, unsigned long hash) {
+    QueryMsg m;
+
+    m.hash = hash;
+    *(float*)&m.result = 0.0f;
+    m.unk8 = 1;
+    int ret = SendMsg(target, 0x41e, &m);
+    *out = *(float*)&m.result;
+    return ret;
+}
 
 void ActorAim(int* out, Actor* actor, int mode);
 int ModelFindBone(int model, int bone);
@@ -2778,23 +2768,13 @@ extern "C" void fn_800AF198(Actor* actor) {
     char* place = (char*)fn_8003A3F0(actor->model, (char*)actor->nodeF0, ModelAnimate(actor->model, 0, 0));
     int eyeBone;
     int ok;
-    IVec3 aim;
+    float height;
     IVec3 center;
+    IVec3 aim;
     IVec3 angles;
     IVec3 ring[8];
-    int i;
 
-    {
-        String name;
-        OwnerQuery query;
-
-        query.hash = 0x832df50a;
-        query.unk08 = 0;
-        query.result = 0;
-        ok = SendMsg(actor->id, 0x41e, &query);
-        (void)name;
-        eyeBone = query.result;
-    }
+    ok = QueryGet(&eyeBone, actor->id, 0x832DF50A);
     if (ok != 0 && eyeBone != -1) {
         char* bone = place + ModelFindBone(actor->model, eyeBone) * 0x30;
 
@@ -2805,18 +2785,9 @@ extern "C" void fn_800AF198(Actor* actor) {
         ActorAim(&aim.x, actor, 1);
     }
 
-    {
-        String name;
-        OwnerFloatQuery query;
-
-        query.hash = 0x52ab9e79;
-        query.unk08 = 1;
-        query.result = 0.0f;
-        ok = SendMsg(actor->id, 0x41e, &query);
-        (void)name;
-        if (ok != 0) {
-            center.z = query.result;
-        }
+    ok = QueryGetFloat(&height, actor->id, 0x52AB9E79);
+    if (ok != 0) {
+        center.z = height;
     }
 
     aim.z = -200;
@@ -2825,7 +2796,7 @@ extern "C" void fn_800AF198(Actor* actor) {
 
     int length = MemFlagIsSet(actor->conditions, 0x1b) != 0 ? 0xdac : 0x55730;
 
-    for (i = 0; i < 8; i++) {
+    for (int i = 0; i < 8; i++) {
         RotateVec(&ring[i], &angles);
         fn_800E0E9C(&ring[i], &ring[i], length);
         ring[i].x += center.x;
@@ -2835,10 +2806,10 @@ extern "C" void fn_800AF198(Actor* actor) {
     }
     fn_80009170(&center, &ring[0], 0xff, 0xff, 0);
     fn_80009170(&center, &ring[7], 0xff, 0xff, 0);
-    for (i = 0; i < 7; i++) {
+    for (int i = 0; i < 7; i++) {
         fn_80009170(&ring[i], &ring[i + 1], 0xff, 0xff, 0);
     }
-    for (i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++) {
         if (actor->slots[i].flags & 1) {
             float p[3];
             IVec3 at;
@@ -3190,66 +3161,61 @@ struct ActorHitPointMsg {
     char pad1C[0xC];
 };
 
-// Message 0x41e of a character: which axis of its box answers (-1 for none).  The answer overlaps the
-// String in retail; here they are separate as in the other queries of this unit.
-extern "C" int fn_800B14F8(Actor* actor, Actor* other) {
-    if (actor != 0 && (unsigned int)actor->id >> 24 == 1) {
-        int axis;
-        int sent;
-        {
-            String name;
-            OwnerQuery query;
-            (void)name;
+// Message 0x41e of a character: which axis of its box answers (-1 for none).
+extern "C" int fn_800B14F8(void* object, Actor* other) {
+    if (object != 0) {
+        Actor* actor = (Actor*)object;
 
-            query.hash = 0x914B98A8;
-            query.unk08 = 0;
-            query.result = 0;
-            sent = SendMsg(actor->id, 0x41e, &query);
-            axis = query.result;
-        }
-        if (sent != 0 && axis >= 0) {
-            IVec3 aim;
-            Vec3 dir;
-            Vec3 nearest;
-            float along;
-            float radius;
+        if ((int)((unsigned long)actor->id >> 24) == 1) {
+            int axis;
+            int sent = QueryGet(&axis, actor->id, 0x914B98A8);
+            if (sent != 0 && axis >= 0) {
+                Vec3 nearest;
+                IVec3 aim;
+                Vec3 dir;
+                float along;
+                float radius;
 
-            ActorAim(&aim.x, actor, axis);
-            dir.x = 0.000244140625f * aim.x;
-            dir.y = 0.000244140625f * aim.y;
-            dir.z = 0.000244140625f * aim.z;
-            aim.x = other->pos.x - actor->pos.x;
-            aim.y = other->pos.y - actor->pos.y;
-            aim.z = other->pos.z - actor->pos.z;
-            along = (dir.x * aim.x + dir.y * aim.y + dir.z * aim.z) /
-                    (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-            nearest.x = dir.x * along;
-            nearest.y = dir.y * along;
-            nearest.z = dir.z * along;
-            if (along < 0.0f) {
-                radius = 0.0140625f * (other->unk900 - actor->box40[axis]);
-            } else {
-                radius = 0.0140625f * (other->unk900 + actor->box40[axis + 3]);
+                ActorAim(&aim.x, actor, axis);
+                dir.x = 0.000244140625f * aim.x;
+                dir.y = 0.000244140625f * aim.y;
+                dir.z = 0.000244140625f * aim.z;
+                aim.x = other->pos.x - actor->pos.x;
+                aim.y = other->pos.y - actor->pos.y;
+                aim.z = other->pos.z - actor->pos.z;
+                along = (dir.x * aim.x + dir.y * aim.y + dir.z * aim.z) /
+                        (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+                nearest.x = dir.x * along;
+                nearest.y = dir.y * along;
+                nearest.z = dir.z * along;
+                if (along < 0.0f) {
+                    radius = 1.1f * (other->unk900 - actor->box40[axis]);
+                } else {
+                    radius = 1.1f * (other->unk900 + actor->box40[axis + 3]);
+                }
+                if (nearest.x * nearest.x + nearest.y * nearest.y + nearest.z * nearest.z < radius * radius) {
+                    Vec3 rest;
+                    ActorHitPointMsg msg;
+
+                    rest.x = -nearest.x;
+                    rest.y = -nearest.y;
+                    rest.z = -nearest.z;
+                    rest.x += other->fpos.x;
+                    rest.y += other->fpos.y;
+                    rest.z += other->fpos.z;
+                    fn_800E1098(&nearest, &nearest, radius);
+                    nearest.x += rest.x;
+                    nearest.y += rest.y;
+                    nearest.z += rest.z;
+                    msg.unk04 = 1;
+                    msg.pos.x = nearest.x;
+                    msg.pos.y = nearest.y;
+                    msg.pos.z = nearest.z;
+                    SendMsg(other->id, 0xc07, &msg);
+                }
             }
-            if (nearest.x * nearest.x + nearest.y * nearest.y + nearest.z * nearest.z < radius * radius) {
-                Vec3 rest;
-                ActorHitPointMsg msg;
-
-                rest.x = -nearest.x + other->fpos.x;
-                rest.y = -nearest.y + other->fpos.y;
-                rest.z = -nearest.z + other->fpos.z;
-                fn_800E1098(&nearest, &nearest, radius);
-                nearest.x += rest.x;
-                nearest.y += rest.y;
-                nearest.z += rest.z;
-                msg.unk04 = 1;
-                msg.pos.x = nearest.x;
-                msg.pos.y = nearest.y;
-                msg.pos.z = nearest.z;
-                SendMsg(other->id, 0xc07, &msg);
-            }
+            return 1;
         }
-        return 1;
     }
     return 0;
 }
