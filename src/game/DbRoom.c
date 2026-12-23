@@ -1955,6 +1955,125 @@ extern "C" void fn_8001D89C(void) {
     }
 }
 
+extern Mtx34 lbl_80449068;             // matrix fn_800A0094 transforms by
+extern const IVec3 lbl_80341F98;       // margin around a volume when testing the eye
+extern "C" void fn_8016E0E4(IBox* b, const IVec3* m);   // grows the box by m
+
+// VolumeScreenRect: the screen rectangle the volume covers. When the eye is inside it (grown by a margin) this is
+// the whole screen; else the triangles of its opening are moved into view space, clipped against the near plane
+// and projected, and out bounds them.
+extern "C" void fn_8001E370(Volume* v, Rect* out) {
+    Mtx34 cam;
+    Vec3 rel[3];
+    Vec3 view[3];
+    Vec3 proj[5];
+    Vec3 clipped[5];
+    IBox box;
+    IVec3 margin;
+    IVec3 eye;
+    float dist;
+    int i;
+
+    dist = fn_800097B4();
+    lbl_80449068 = cam = *fn_800C64AC();
+    eye.x = (int)cam.pos.x;
+    eye.y = (int)cam.pos.y;
+    eye.z = (int)cam.pos.z;
+    box = v->box;
+    margin = lbl_80341F98;
+    fn_8016E0E4(&box, &margin);
+    if (IBoxHas(&box, &eye)) {
+        float h = dist * Tan(3.1415927f * (fn_800094D8(2, -2) / 2.0f) / 180.0f);
+        float w = h * gAspectScale;
+
+        out->x0 = -w;
+        out->y0 = -h;
+        out->x1 = w;
+        out->y1 = h;
+        return;
+    }
+    out->x1 = -3.4028235e38f;
+    out->y1 = -3.4028235e38f;
+    out->x0 = 3.4028235e38f;
+    out->y0 = 3.4028235e38f;
+    for (i = 0; i < v->pointCount; i += 3) {
+        Vec3* points = v->points;
+        int inside;
+        Vec3* w;
+        int k;
+        int count;
+        float y;
+
+        if (i == 0) {
+            for (k = 0; k < 3; k++) {
+                rel[k].x = points[k].x - (float)eye.x;
+                rel[k].y = points[k].y - (float)eye.y;
+                rel[k].z = points[k].z - (float)eye.z;
+                fn_800A0094(&view[k], &rel[k]);
+            }
+        } else if (i == 3) {
+            rel[0].x = points[0].x - (float)eye.x;
+            rel[0].y = points[0].y - (float)eye.y;
+            rel[0].z = points[0].z - (float)eye.z;
+            fn_800A0094(&view[0], &rel[0]);
+            rel[1].x = points[2].x - (float)eye.x;
+            rel[1].y = points[2].y - (float)eye.y;
+            rel[1].z = points[2].z - (float)eye.z;
+            fn_800A0094(&view[1], &rel[1]);
+            rel[2].x = points[4].x - (float)eye.x;
+            rel[2].y = points[4].y - (float)eye.y;
+            rel[2].z = points[4].z - (float)eye.z;
+            fn_800A0094(&view[2], &rel[2]);
+        }
+
+        y = view[0].y;
+        inside = y >= 0.0f;
+        w = clipped;
+        for (k = 0; k < 3; k++) {
+            int next = (k + 1) % 3;
+            float nextY;
+            int nextInside;
+
+            if (inside) {
+                *w++ = view[k];
+            }
+            nextY = view[next].y;
+            nextInside = nextY >= 0.0f;
+            if (inside != nextInside) {
+                float t = (0.0f - y) / (nextY - y);
+
+                w->x = view[k].x + t * (view[next].x - view[k].x);
+                w->y = 0.0f;
+                w->z = view[k].z + t * (view[next].z - view[k].z);
+                w++;
+            }
+            y = nextY;
+            inside = nextInside;
+        }
+
+        count = w - clipped;
+        for (k = 0; k < count && k < 3; k++) {
+            float s = dist / (clipped[k].y > 1.0f ? clipped[k].y : 1.0f);
+
+            proj[k].x = s * clipped[k].x;
+            proj[k].y = s * clipped[k].y;
+            proj[k].z = s * clipped[k].z;
+            if (proj[k].x > out->x1) {
+                out->x1 = proj[k].x;
+            }
+            if (proj[k].x < out->x0) {
+                out->x0 = proj[k].x;
+            }
+            if (proj[k].z > out->y1) {
+                out->y1 = proj[k].z;
+            }
+            if (proj[k].z < out->y0) {
+                out->y0 = proj[k].z;
+            }
+        }
+    }
+}
+
 extern "C" void fn_8016D724(IBox* out, const Box* b);   // float box -> integer box
 extern "C" int fn_80031E48(IBox* a, IBox* b);           // integer boxes overlap
 int ModelBoneHitReset(int model, const Box* box, int* out);
@@ -2720,7 +2839,6 @@ extern "C" void fn_80021D64(Room* room, void* probe) {
 // TODO (not drafted yet, 0x1DC bytes at 0x8001C8D0): fn_8001C8D0
 // TODO (not drafted yet, 0x218 bytes at 0x8001CE28): fn_8001CE28
 // TODO (not drafted yet, 0x218 bytes at 0x8001D040): fn_8001D040
-// TODO (not drafted yet, 0x664 bytes at 0x8001E370): fn_8001E370
 // TODO (not drafted yet, 0x2A0 bytes at 0x8001EAF8): fn_8001EAF8
 // TODO (not drafted yet, 0x344 bytes at 0x8001ED98): fn_8001ED98
 // TODO (not drafted yet, 0x28C bytes at 0x8001F0DC): fn_8001F0DC
