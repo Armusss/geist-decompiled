@@ -615,6 +615,24 @@ extern "C" void fn_8016E910(int on, int param) {
     }
 }
 
+// ReverbSetPreset: applies preset `preset` of the current output mode unless it is already current. Inlined into
+// fn_8016EA98 (which clears the current index first, leaving the `preset != -1` test) and into fn_80170348
+// (preset 0, leaving `lbl_804D4FC8 != 0`).
+static inline void ReverbSetPreset(int preset) {
+    if (lbl_804D4FC8 != preset && preset >= 0 && (u32)preset < 17) {
+        ReverbPreset* p = &lbl_803A7CEC[lbl_804D4FCC][preset];
+
+        lbl_804D4FC8 = preset;
+        lbl_8046F8E8 = *p;
+        lbl_8046F8FC.setroomsize(p->room);
+        lbl_8046F8FC.setdamp(p->damp);
+        lbl_8046F8FC.setwet(p->wet);
+        lbl_8046F8FC.setdry(p->dry);
+        lbl_8046F8FC.setwidth(p->width);
+        lbl_8046F8FC.update();
+    }
+}
+
 // ReverbSetMode: re-applies the current preset for output mode `mode` (0 mono, 1 stereo, 2 surround).
 extern "C" void fn_8016EA98(int mode) {
     if (mode > -1 && mode < 3) {
@@ -622,18 +640,7 @@ extern "C" void fn_8016EA98(int mode) {
 
         lbl_804D4FCC = mode;
         lbl_804D4FC8 = -1;
-        if (preset != -1 && preset >= 0 && (u32)preset < 17) {
-            ReverbPreset* p = &lbl_803A7CEC[mode][preset];
-
-            lbl_804D4FC8 = preset;
-            lbl_8046F8E8 = *p;
-            lbl_8046F8FC.setroomsize(p->room);
-            lbl_8046F8FC.setdamp(p->damp);
-            lbl_8046F8FC.setwet(p->wet);
-            lbl_8046F8FC.setdry(p->dry);
-            lbl_8046F8FC.setwidth(p->width);
-            lbl_8046F8FC.update();
-        }
+        ReverbSetPreset(preset);
     }
 }
 
@@ -1167,6 +1174,30 @@ extern "C" void fn_80170214(char* name) {
     SoundPushGroups(start);
 }
 
+typedef int (*FileHandlerFn)(void* data, int size, void* arg);
+void FileAddHandler(int type, FileHandlerFn handler, void* arg);
+extern "C" int fn_80171D00(void* data, int size, void* arg);
+
+extern int lbl_804D4FDC;
+extern int lbl_804D4FE4;
+
+// SoundInit: registers the sound data chunk handler and resets the reverb, fade and filter state.
+extern "C" int fn_80170348(void) {
+    FileAddHandler(0x2F, fn_80171D00, 0);
+    ReverbSetPreset(0);
+    sndMasterVolume(0, 0, 1, 1);
+    lbl_804D4FD8 = 0;
+    lbl_804D2FD0 = 1;
+    lbl_804D4FDC = 0;
+    lbl_804D4FE0 = 0;
+    lbl_804D4FE4 = 0;
+    lbl_804D4F88 = 0.0f;
+    sndMasterVolume(0, 0, 1, 1);
+    fn_8016E768(0.0f, 0);
+    fn_8016E910(0, 0x3E80);
+    return 1;
+}
+
 // FxFind: sound definition index by name, tagged with the top bit; -1 if not found.
 int FxFind(const char* name) {
     int i;
@@ -1312,7 +1343,6 @@ extern "C" void fn_80175000(int size) { MemAlloc(size, "Msx.cpp", 0x413); }
 // Functions not drafted yet (symbol names are still the placeholders):
 // TODO (not drafted yet, 0x2C bytes at 0x8016E578): fn_8016E578
 // TODO (not drafted yet, 0x134 bytes at 0x8016E5A4): fn_8016E5A4
-// TODO (not drafted yet, 0x4EC bytes at 0x80170348): fn_80170348
 // TODO (not drafted yet, 0x114 bytes at 0x80170B14): fn_80170B14
 // TODO (not drafted yet, 0x180 bytes at 0x80170F64): fn_80170F64
 // TODO (not drafted yet, 0x16C bytes at 0x801710E4): fn_801710E4
