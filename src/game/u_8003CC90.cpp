@@ -609,7 +609,34 @@ void ModelLoadBlockA(int* dst) {
     *(ModelParams*)dst = lbl_8040E018;
 }
 
-// TODO (not drafted yet, 0x240 bytes at 0x8003DCBC): unknown
+// Inline (evidence: ModelFrameBegin stores lbl_804D435C back with the value it was just read from, between
+// the loads and the stores of the block copy: a setter taking the set number; also used by ModelTableInit,
+// which stores 0x804D4360 then 0x804D435C in the same order).
+static inline void ModelSelectParams(int set) {
+    lbl_804D4360 = set;
+    lbl_804D435C = set;
+    ModelParams* p = &lbl_80393E08[set];
+    lbl_8040E018 = *p;
+}
+
+// While `on`, renders with parameter set 5; turning it off restores the set that was selected before.
+void fn_8003DCBC(int on) {
+    static int saved = -1;
+
+    if (on != 0) {
+        if (saved == -1) {
+            saved = lbl_804D4360;
+        }
+        ModelSelectParams(5);
+    } else {
+        if (saved != -1) {
+            ModelSelectParams(saved);
+        } else {
+            ModelSelectParams(0);
+        }
+        saved = -1;
+    }
+}
 
 void* fn_8003DEFC(ModelEntry* e) {
     if (e->hasData != 0) {
@@ -689,15 +716,6 @@ void fn_8003E0FC(ModelMesh* mesh, ModelPrim* prim, void* mats, float* out, int s
 // TODO (not drafted yet, 0x2CC bytes at 0x8003E1C8): unknown
 // Per-frame bookkeeping: clears the frame counters, advances the clock and reloads the render
 // parameter block when the selected set changed.
-// Inline (evidence: ModelFrameBegin stores lbl_804D435C back with the value it was just read from, between
-// the loads and the stores of the block copy: a setter taking the set number; also used by ModelTableInit,
-// which stores 0x804D4360 then 0x804D435C in the same order).
-static inline void ModelSelectParams(int set) {
-    lbl_804D4360 = set;
-    lbl_804D435C = set;
-    ModelParams* p = &lbl_80393E08[set];
-    lbl_8040E018 = *p;
-}
 
 void ModelFrameBegin(float dt) {
     lbl_804D4378 += (int)dt;
