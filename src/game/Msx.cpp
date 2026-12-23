@@ -1395,6 +1395,105 @@ extern "C" int fn_80171250(char* name) {
 int FileReadSync(void* file, void* dst, int size, int offset);
 extern "C" int fn_8000786C(void* file, void* dst, int size, int offset);
 
+// A queued song change (0x10 bytes).
+struct SongRequest {
+    int song;      // 0x00
+    int fadeOut;   // 0x04: crossfade time of the playing song
+    int fadeIn;    // 0x08: fade time of this song
+    int volume;    // 0x0C
+};
+
+extern SongRequest lbl_80490FA0[8];   // song request ring
+extern int lbl_804D4FE8;   // ring write index
+extern int lbl_804D4FEC;   // ring read index
+extern int lbl_804D4FF0;   // a crossfade is running
+extern int lbl_804D4FF4;   // a new song is starting
+extern int lbl_804D4FF8;   // song being faded out
+extern int lbl_804D2FFC;   // free ring entries
+extern int lbl_804D4F7C;   // show the song overlay
+
+// SongUpdate: tracks the running song and crossfade, starts the next queued song, and draws the song overlay.
+extern "C" void fn_80171618(float dt) {
+    if (lbl_804D4FF0 != 0) {
+        if (sndSeqCrossFadeDone(&lbl_804D4F6C[lbl_804D3000].seq)) {
+            lbl_804D4FF0 = 0;
+        }
+    } else if (lbl_804D4FF4 != 0) {
+        if (sndSeqGetValid(lbl_804D4F6C[lbl_804D3000].seq)) {
+            lbl_804D4FF4 = 0;
+        }
+    } else if (lbl_804D3000 != -1 && !sndSeqGetValid(lbl_804D4F6C[lbl_804D3000].seq)) {
+        lbl_804D3000 = -1;
+    }
+    if (lbl_804D4FF0 == 0 && lbl_804D4FF4 == 0 && lbl_804D4FFC == 0 && lbl_804D4FE8 != lbl_804D4FEC) {
+        SongRequest* req = &lbl_80490FA0[lbl_804D4FEC++];
+
+        lbl_804D2FFC++;
+        lbl_804D4FEC &= 7;
+        if (lbl_804D3000 == -1) {
+            int volume;
+            int song;
+
+            song = req->song;
+            volume = req->volume;
+
+            lbl_804D4F6C[song].seq =
+                sndSeqPlayEx(lbl_804D4F6C[song].group, song, lbl_804D4F6C[song].data, 0, 1);
+            sndSeqVolume(volume, 0, lbl_804D4F6C[song].seq, 0);
+            lbl_804D3000 = song;
+            lbl_804D4FF0 = 0;
+            lbl_804D4FF4 = 1;
+        } else {
+            int song = req->song;
+
+            if (lbl_804D3000 != song) {
+                SND_CROSSFADE fade;
+
+                fade.seqId1 = lbl_804D4F6C[lbl_804D3000].seq;
+                fade.time1 = req->fadeOut;
+                fade.seqId2 = -1;
+                fade.time2 = req->fadeIn;
+                fade.arr2 = lbl_804D4F6C[song].data;
+                fade.gid2 = lbl_804D4F6C[song].group;
+                fade.sid2 = song;
+                fade.vol2 = req->volume;
+                fade.studio2 = 1;
+                fade.trackMute2[1] = 0;
+                fade.trackMute2[0] = 0;
+                fade.speed2 = 0;
+                fade.flags = SND_CROSSFADE_SYNC;
+                lbl_804D4F6C[lbl_804D3000].seq = -1;
+                sndSeqCrossFade(&fade, &lbl_804D4F6C[song].seq);
+                lbl_804D4FF0 = 1;
+                lbl_804D4FF8 = lbl_804D3000;
+                lbl_804D3000 = song;
+            } else {
+                DebugPrintf("Attempted to xfade same song to itself (%s)\n", lbl_804D4F44[song]);
+            }
+        }
+    }
+    if (lbl_804D4F7C != 0) {
+        int i;
+
+        if (lbl_804D3000 != -1) {
+            if (lbl_804D4FF4 == 1) {
+                ScreenPrintf("Starting: %s\n", lbl_804D4F44[lbl_804D3000]);
+            } else if (lbl_804D4FF0 == 0) {
+                ScreenPrintf("Playing: %s\n", lbl_804D4F44[lbl_804D3000]);
+            } else {
+                ScreenPrintf("XFading: %s->%s\n", lbl_804D4F44[lbl_804D4FF8], lbl_804D4F44[lbl_804D3000]);
+            }
+        } else {
+            ScreenPrintf("Playing: <nothing>\n");
+        }
+        ScreenPrintf("Queued:\n");
+        for (i = lbl_804D4FEC; i != lbl_804D4FE8; i = (i + 1) & 7) {
+            ScreenPrintf("    %s [%d, %d]\n", lbl_804D4F44[lbl_80490FA0[i].song], lbl_80490FA0[i].fadeOut,
+                         lbl_80490FA0[i].fadeIn);
+        }
+    }
+}
+
 // SoundDataRead: reads the next chunk of the sound data file (async while the loader thread runs).
 extern "C" void* fn_80173D5C(int offset, int size) {
     if (lbl_804D4FB4 == 0) {
@@ -1417,7 +1516,6 @@ extern "C" void fn_80175000(int size) { MemAlloc(size, "Msx.cpp", 0x413); }
 // TODO (not drafted yet, 0x114 bytes at 0x80170B14): fn_80170B14
 // TODO (not drafted yet, 0x180 bytes at 0x80170F64): fn_80170F64
 // TODO (not drafted yet, 0x16C bytes at 0x801710E4): fn_801710E4
-// TODO (not drafted yet, 0x3A4 bytes at 0x80171618): fn_80171618
 // TODO (not drafted yet, 0x344 bytes at 0x801719BC): fn_801719BC
 // TODO (not drafted yet, 0x240 bytes at 0x80171D00): fn_80171D00
 // TODO (not drafted yet, 0x478 bytes at 0x80171F40): fn_80171F40
