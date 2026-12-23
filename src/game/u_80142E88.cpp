@@ -299,6 +299,7 @@ void fn_80054104(int player, int value);
 void fn_801587B8(int mode);
 float fn_800A1394(float angle);  // sine
 int Rand();
+int FxFind(const char* name);
 void fn_80059E94();
 float fn_800A1418(float angle);  // cosine
 float fn_802A1DA4();             // time
@@ -744,7 +745,9 @@ extern int lbl_804D4DB8;    // the roster can be edited
 extern int lbl_804D4DBC;    // mask of the players that joined
 extern int lbl_804D4DC0;    // mask of the players that are ready
 extern int lbl_804D4DC8;    // bots in the roster
-extern int lbl_804D4DD0;
+extern int lbl_804D4DCC;    // the cheat was entered
+extern int lbl_804D4DD0;    // buttons of the cheat entered so far
+extern float lbl_804D4DD4;  // time since the first of them
 extern int lbl_804D4DD8;    // pulse of the selected line's colour
 extern u32 lbl_804D4DDC;    // host unlock progress count
 extern int lbl_804D4DE0;
@@ -1497,7 +1500,138 @@ extern "C" void fn_80144A8C()
     lbl_804D4DF8 = 0;
 }
 
-// TODO (not drafted yet, 0x5EC bytes at 0x80144D8C): level progress / game state routine
+// Is one of the pads that may use the menus pressing this button? (retail repeats the block for each button of a page)
+static inline int MenuPressed(int button)
+{
+    int pad = PadFindPressedPlayer(0, button);
+
+    if (pad > -1 && PlayerStateValue(pad, button) != 0) {
+        return 1;
+    }
+    return 0;
+}
+
+// Moves around a page with the pad; returns -1 for back, 1 for select and 0 otherwise.
+static inline int MenuPageRun(MenuPage* page)
+{
+    if (MenuPressed(4)) {
+        return -1;
+    }
+    if (MenuPressed(1)) {
+        MenuCursorNext(page);
+    } else if (MenuPressed(0)) {
+        MenuCursorPrev(page);
+    } else if (MenuPressed(3)) {
+        return 1;
+    } else if (MenuPressed(5)) {
+        fn_8021E668(page, -1);
+    } else if (MenuPressed(6)) {
+        fn_8021E668(page, 1);
+    }
+    return 0;
+}
+
+// Puts the fourth setting of every player on the value of the last option.
+// (retail has the block twice in fn_80144D8C)
+static inline void OptionToggleApply()
+{
+    int i;
+
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        gSettingValue4[i] = lbl_804D2ED0;
+        fn_80053FEC(i, gSettingValue4[i]);
+    }
+}
+
+// Was this button of pad 4 just pressed? (retail narrows the answer to a byte and then tests it as a word)
+static inline u8 CheatButton(int button)
+{
+    return PadPressed(3, 0, button) == 1;
+}
+
+// 0x80144D8C: options screen: watches pad 4 for a button sequence, moves around the page and keeps or puts back the
+// options.
+extern "C" void fn_80144D8C(float dt)
+{
+    int b4 = CheatButton(4);
+    int b10 = CheatButton(10);
+    int b11 = CheatButton(11);
+    int b9 = CheatButton(9);
+    int b8 = CheatButton(8);
+    int b16 = CheatButton(16);
+
+    if (lbl_804D4DD0 != 0) {
+        lbl_804D4DD4 += dt;
+        if (lbl_804D4DD4 > 1000.0f) {
+            lbl_804D4DD0 = 0;
+        }
+    }
+    switch (lbl_804D4DD0) {
+    case 0:
+        if (b9) {
+            lbl_804D4DD0 = 1;
+            lbl_804D4DD4 = 0.0f;
+        }
+        break;
+    case 1:
+        if (b4 || b10 || b11 || b9 || b16) {
+            lbl_804D4DD0 = 0;
+        } else if (b8) {
+            lbl_804D4DD0 = 2;
+        }
+        break;
+    case 2:
+        if (b4 || b10 || b11 || b9 || b8) {
+            lbl_804D4DD0 = 0;
+        } else if (b16) {
+            lbl_804D4DD0 = 3;
+        }
+        break;
+    case 3:
+        if (b4 || b10 || b11 || b9 || b8) {
+            lbl_804D4DD0 = 0;
+        } else if (b16) {
+            lbl_804D4DD0 = 4;
+        }
+        break;
+    case 4:
+        if (b4 || b10 || b11 || b9 || b16) {
+            lbl_804D4DD0 = 0;
+        } else if (b8) {
+            lbl_804D4DD0 = 5;
+        }
+        break;
+    case 5:
+        break;
+    }
+    fn_8021F120(&lbl_8046DCDC, dt);
+    MenuPageInput(&lbl_8046DCDC);
+    switch (MenuPageRun(&lbl_8046DCDC)) {
+    case -1:
+        if (lbl_804D4DD0 == 5) {
+            lbl_804D4DCC = 1;
+            FxStart(FxFind("CheatEnabled"), 0, 0);
+        }
+        fn_80170DD4(lbl_8046DCC0.volumeA);
+        fn_80170D48(lbl_8046DCC0.volumeB);
+        fn_8000719C(lbl_8046DCC0.brightness);
+        SetVarInt(0x4B000000, 0xC6D2473B, lbl_8046DCC0.hints);
+        gWideScreen = lbl_8046DCC0.wideScreen;
+        fn_8016E6D8(lbl_8046DCC0.option3);
+        lbl_804D2ED0 = lbl_8046DCC0.toggle;
+        OptionToggleApply();
+        MenuPageClear(&lbl_8046DCDC);
+        MenuGoto(5);
+        break;
+    case 1:
+        SaveCommand(1, 0);
+        SaveCommand(14, 0);
+        OptionToggleApply();
+        MenuPageClear(&lbl_8046DCDC);
+        MenuGoto(5);
+        break;
+    }
+}
 
 // 0x80145378: opens the options screen: notes the current values and builds the page.
 extern "C" void fn_80145378()
@@ -3586,17 +3720,6 @@ extern "C" void fn_8014DCCC(int x, int y, int w, int h, int r, int g, int b, int
 
 // TODO (not drafted yet, 0x314 bytes at 0x8014E6C8): level progress / game state routine
 
-// Is one of the pads that may use the menus pressing this button? (retail repeats the block for each button of a page)
-static inline int MenuPressed(int button)
-{
-    int pad = PadFindPressedPlayer(0, button);
-
-    if (pad > -1 && PlayerStateValue(pad, button) != 0) {
-        return 1;
-    }
-    return 0;
-}
-
 // Clears the save slots' panels and starts reading them again (retail has the block twice).
 static inline void SaveSlotsClear()
 {
@@ -3606,26 +3729,6 @@ static inline void SaveSlotsClear()
         lbl_803A520C[i].used = 0;
         SaveCommand(11, i);
     }
-}
-
-// Moves around a page with the pad; returns -1 for back, 1 for select and 0 otherwise.
-static inline int MenuPageRun(MenuPage* page)
-{
-    if (MenuPressed(4)) {
-        return -1;
-    }
-    if (MenuPressed(1)) {
-        MenuCursorNext(page);
-    } else if (MenuPressed(0)) {
-        MenuCursorPrev(page);
-    } else if (MenuPressed(3)) {
-        return 1;
-    } else if (MenuPressed(5)) {
-        fn_8021E668(page, -1);
-    } else if (MenuPressed(6)) {
-        fn_8021E668(page, 1);
-    }
-    return 0;
 }
 
 // Takes back the unlocks of every zone except the ones marked as kept (0x20), and the unlock count (retail has the
