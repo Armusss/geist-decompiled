@@ -1819,7 +1819,6 @@ extern "C" void* fn_80175000(size_t size) { return MemAlloc(size, "Msx.cpp", 0x4
 // TODO (not drafted yet, 0x180 bytes at 0x80170F64): fn_80170F64
 // TODO (not drafted yet, 0x16C bytes at 0x801710E4): fn_801710E4
 // TODO (not drafted yet, 0x1278 bytes at 0x80172660): fn_80172660
-// TODO (not drafted yet, 0x2CC bytes at 0x80173E20): fn_80173E20
 // TODO (not drafted yet, 0x294 bytes at 0x801740EC): fn_801740EC
 extern float lbl_80488910[2][SND_AUX_BLOCKSIZE];   // reverb work buffers (left, right)
 
@@ -1832,6 +1831,33 @@ extern "C" int fn_8016F4DC(int pause, int group);
 extern "C" void fn_80173DD0(int group) { fn_8016F4DC(0, group); }
 
 extern "C" void fn_80173DF8(int group) { fn_8016F4DC(1, group); }
+
+extern "C" void fn_80174380(u8 reason, SND_AUX_INFO* info, void* user);
+extern int lbl_804D4FC4;   // preset selected outside the reverb zones
+extern int lbl_804D4FD0;   // reverb callback installed
+extern int lbl_804D4FD4;   // reverb wanted
+extern int lbl_804D2FF8;
+
+// ReverbUpdate: applies the selected preset (when zones are off) and installs or removes the aux callback.
+extern "C" void fn_80173E20(void) {
+    if (lbl_804D2FF4 == 0) {
+        if (lbl_804D4FC4 != lbl_804D4FC8) {
+            ReverbSetPreset(lbl_804D4FC4);
+        }
+    } else {
+        lbl_804D4FC4 = lbl_804D4FC8;
+    }
+    if (lbl_804D4FD0 != lbl_804D4FD4) {
+        lbl_804D4FD0 = lbl_804D4FD4;
+        if (lbl_804D4FD4 != 0) {
+            sndSetAuxProcessingCallbacks(2, fn_80174380, &lbl_8046F8FC, 0xFF, 0, 0, 0, 0xFF, 0);
+            lbl_804D2FF8 = 1;
+        } else {
+            sndSetAuxProcessingCallbacks(2, 0, 0, 0xFF, 0, 0, 0, 0xFF, 0);
+            lbl_804D2FF8 = 0;
+        }
+    }
+}
 
 // ReverbAuxCallback: runs one MusyX aux block through the Freeverb model (user is the revmodel).
 extern "C" void fn_80174380(u8 reason, SND_AUX_INFO* info, void* user) {
