@@ -28,10 +28,21 @@ extern "C" void fn_8016EDD4(int v);
 extern "C" char* strcpy(char* dst, const char* src);
 extern "C" char* strncpy(char* dst, const char* src, u32 n);
 
+// From a shared header: names of the ghost actions (the table itself is unused here); they head this file's string
+// pool in retail (0x8034B878).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 // Condition-carrying object (the condition block sits at +0x270).
 struct CondObj {
     char pad00[0x270];
     char conditions[0xC];   // 0x270
+};
+
+struct TargetRef {
+    u8  unk00[0x38];    // 0x00
+    int unk38;          // 0x38
 };
 
 // Host-like game object: the offsets the state helpers below touch.
@@ -65,7 +76,8 @@ struct HostObj {
     int pos24; // 0x24
     int pos28; // 0x28
     int pos2C; // 0x2C
-    char pad30[0x8];
+    void (*cb30)(int, void*); // 0x30
+    char pad34[0x4];
     int handle38; // 0x38
     char pad3C[0x14];
     u32 flags50; // 0x50
@@ -141,7 +153,9 @@ struct HostObj {
     char anim894[0x58]; // 0x894
     u32 i8EC; // 0x8EC
     u32 i8F0; // 0x8F0
-    char pad8F4[0x1DD0];
+    char pad8F4[0x10];
+    float f904; // 0x904: health
+    char pad908[0x1DBC];
     FxData* fxData[7]; // 0x26C4
     char sub26E0[8]; // 0x26E0
     int i26E8; // 0x26E8
@@ -525,6 +539,9 @@ int fn_8029EDCC(void* oArg);
 int fn_800BEF9C(int obj);
 void fn_801BD7D4(void* owner);
 int fn_802A163C(HostObj* self);
+void fn_800C9FC0(void* self, void* arg, float value);
+int fn_80049940(void);
+void* memcpy(void* dst, const void* src, u32 n);
 int fn_800B7098(int a, int b, int c, int d);
 void fn_800C748C(void* self);
 }
@@ -532,6 +549,7 @@ int FollowLineCheckActorDist(void* self, void* target, float dist);
 void RangeResetPending(void* mem);
 int MemFlagIsSet(void* bits, int index);
 struct Owner;
+int OwnerId(Owner* owner);
 float OwnerValue(Owner* owner, void* target);
 
 // One row per host state (the table at 0x803C3208, rows 0-9 and an empty one).
@@ -542,9 +560,255 @@ struct HostStateEntry {
     const char* name;         // 0x0C: the empty string in every row
 };
 extern HostStateEntry lbl_803C3208[11];
-extern u32 lbl_804D3850;
+extern int lbl_804D3850;
 
-// TODO (not drafted yet, 0x6B8 bytes at 0x8029E714): not analysed
+extern unsigned char __upper_map[256];
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+// The name hash continued from h (the same two inlines as in u_802D8C7C).
+inline u32 StrHash(const char* s, u32 h) {
+    int i;
+
+    if (s == 0) {
+        return 0;
+    }
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
+inline u32 StrHash(const char* s) {
+    int i;
+    u32 h;
+
+    if (s == 0) {
+        return 0;
+    }
+    h = 0;
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
+// Message data of the host handler; which fields mean what depends on the message.
+struct HostMsg400 {
+    HostObj* owner;     // 0x00
+    int ownerId;        // 0x04
+    int pad08;          // 0x08
+    int alive;          // 0x0C
+    float f10;          // 0x10
+    float f14;          // 0x14
+    int flags;          // 0x18
+    int unk1C;          // 0x1C
+};
+
+struct HostMsg40A {
+    HostObj* owner;     // 0x00
+    int unk04;          // 0x04
+    u32 anim;           // 0x08: name hash
+    int result;         // 0x0C
+};
+
+struct HostMsg407 {
+    HostObj* owner;     // 0x00
+    int unk04;          // 0x04
+    void* arg;          // 0x08
+    u8 pad0C[8];        // 0x0C
+    u32 key;            // 0x14
+};
+
+// Save-game messages 0x7102 (write) and 0x7103 (read).
+struct HostMsgSave {
+    HostObj* owner;     // 0x00
+    int size;           // 0x04: room left
+    u8* buf;            // 0x08
+    int used;           // 0x0C
+    int ok;             // 0x10
+};
+
+struct HostMsgQuery {
+    HostObj* owner;     // 0x00
+    int what;           // 0x04: name hash of the value
+    int unk08;          // 0x08
+    int result;         // 0x0C
+};
+
+// The 0x400 request passed to the callback at +0x30.
+struct HostInfoMsg {
+    HostObj* owner;     // 0x00
+    int ownerId;        // 0x04
+    u8 pad08[0x18];
+};
+
+// Reads a saved block's tag word and checks it against the hash of the block's name (as in u_802D8C7C).
+inline int SaveCheckTag(HostMsgSave* m, const char* name) {
+    if (m->used < 4) {
+        return 0;
+    } else {
+        u32* p = (u32*)m->buf;
+
+        m->used += 4;
+        m->size -= 4;
+        m->buf += 4;
+        if (*p == StrHash(name)) {
+            return 1;
+        } else {
+            return 0;
+        }
+    }
+}
+
+extern "C" void fn_8028C188(void* out, char* data, int len);
+
+// Writes a state's name followed by a newline (the inline of u_802D8C7C: retail builds three Strings here).
+static inline void HostStateNameOut(void* out, const char* s) {
+    String name(s);
+    String newline("\n");
+    const String& text = name + newline;
+
+    fn_8028C188(out, text.mData, text.mLength);
+}
+
+static inline int HostQuery(HostMsgQuery* m) {
+    HostObj* o = m->owner;
+    StateData* st = o->ptr130;
+
+    switch (m->what) {
+    case 0x63F94A69: {
+        TargetRef* target = (TargetRef*)FollowGetTargetObj(o->conditions);
+        if (target != 0) {
+            m->result = target->unk38;
+        } else {
+            m->result = -1;
+        }
+        return 1;
+    }
+    case 0xBDC9494E:
+        m->result = 0;
+        return 1;
+    case 0x832DF50A:
+        if (lbl_804D3850 == -1) {
+            lbl_804D3850 = AssetFind(0xF1754BF2, 0x21C5E0);
+        }
+        m->result = lbl_804D3850;
+        return 1;
+    case 0xAD8576FA:
+        HostStateNameOut(&m->result, lbl_803C3208[st->unk00].name);
+        return 0;
+    }
+    return 0;
+}
+
+// Message handler of the host behaviour: info, animation requests, damage, save data and value queries.
+extern "C" int fn_8029E714(int msg, HostMsgQuery* data) {
+    HostObj* o = data->owner;
+
+    switch (msg) {
+    case 0x400: {
+        HostMsg400* m = (HostMsg400*)data;
+        m->ownerId = OwnerId((Owner*)data->owner);
+        m->alive = (o->f904 > 0.0f) ? 1 : 0;
+        m->f10 = 1.0f;
+        m->f14 = 1.0f;
+        m->flags = 2;
+        m->unk1C = 0;
+        return 1;
+    }
+    case 0x40A: {
+        HostMsg40A* m = (HostMsg40A*)data;
+        HostInfoMsg info;
+        info.owner = data->owner;
+        info.ownerId = OwnerId((Owner*)data->owner);
+        m->owner->cb30(0x400, &info);
+        u32 hash = StrHash("QUERY", m->anim);
+        if (ActorPlayAnim(OwnerId((Owner*)o), hash, m->unk04) != 0) {
+            m->result = 0;
+            return 1;
+        }
+        if (HasCondition(o->conditions, 0xA) || HasCondition(o->conditions, 9)) {
+            return 0;
+        }
+        if (fn_80049940()) {
+            if (m->anim == 0x7C44EC3D) {
+                m->result = 0xA53F7E23;
+                return 1;
+            }
+            return 0;
+        }
+        if (MemFlagIsSet(o->conditions, 0xB)) {
+            return 1;
+        }
+        if (m->anim == 0x3CA34BD6 && MemFlagIsSet(o->conditions, 0x20) == 0) {
+            m->result = 0x1379C466;
+            return 1;
+        }
+        return 0;
+    }
+    case 0x407: {
+        HostMsg407* m = (HostMsg407*)data;
+        if (m->key != 0x6CA5F172) {
+            fn_800C9FC0(data->owner, m->arg, 5000.0f);
+        }
+        return 0;
+    }
+    case 0x7102: {
+        HostMsgSave* m = (HostMsgSave*)data;
+        StateData* st = data->owner->ptr130;
+        if (st != 0) {
+            if (m->size < 0x28) {
+                m->ok = 0;
+                return 1;
+            }
+            u32 tag = StrHash("[FSGSVE]");
+            memcpy(m->buf, &tag, 4);
+            m->used += 4;
+            m->size -= 4;
+            m->buf += 4;
+            memcpy(m->buf, st, sizeof(StateData));
+            m->used += sizeof(StateData);
+            m->size -= sizeof(StateData);
+            m->buf += sizeof(StateData);
+        }
+        return 1;
+    }
+    case 0x7103: {
+        HostMsgSave* m = (HostMsgSave*)data;
+        StateData* st = data->owner->ptr130;
+        if (st != 0) {
+            if (m->used < 0x28) {
+                m->ok = 0;
+                return 1;
+            }
+            if (!SaveCheckTag(m, "[FSGSVE]")) {
+                return 1;
+            }
+            memcpy(st, m->buf, sizeof(StateData));
+            m->used -= sizeof(StateData);
+            m->buf += sizeof(StateData);
+        }
+        return 1;
+    }
+    case 0x41E:
+        return HostQuery(data);
+    case 0x41D: {
+        StateData* st = data->owner->ptr130;
+        switch (data->what) {
+        case 0xACBD063F:
+            st->unk20 = data->result;
+            return 1;
+        }
+        return 0;
+    }
+    }
+    return 0;
+}
+
 // Per-frame update of the host behaviour: advances the state timers, runs the current state and, when it is done,
 // asks fn_802A163C for the next one.
 extern "C" int fn_8029EDCC(void* oArg) {
@@ -815,10 +1079,6 @@ bool HostResetFollowD(HostObj* owner) {
     return 1;
 }
 
-struct TargetRef {
-    u8  unk00[0x38];    // 0x00
-    int unk38;          // 0x38
-};
 
 // twin of u_802D8C7C ActorFollowTargetDetach__FP5Owner
 extern "C" int fn_8029F8F8(HostObj* self)
@@ -1191,7 +1451,6 @@ bool HostResetFloat(HostObj* o) {
     return true;
 }
 
-extern "C" void fn_800C9FC0(void* self, void* arg, float value);
 // twin of u_802D8C7C FollowWaitStateEnter__FP5Owner
 extern "C" int fn_802A0700(HostObj* owner)
 {
@@ -1237,7 +1496,6 @@ extern "C" int fn_802A0700(HostObj* owner)
     return 1;
 }
 // twin of u_802D8C7C FollowSearchStateUpdate__FP5Owner
-int OwnerId(void*);
 extern "C" int  fn_8029B140(void* self, u32 id);
 extern "C" u32 fn_802A0870(HostObj* owner)
 {
@@ -1297,7 +1555,7 @@ extern "C" u32 fn_802A0870(HostObj* owner)
         fn_80162940(self->anim894, 4) != 0) {
         fn_80162610(self, self->anim894, 1);
     } else {
-        if (Fn800F7DEC(self->i8EC, self->i8F0, 0x20ee36, OwnerId(self), 0) ==
+        if (Fn800F7DEC(self->i8EC, self->i8F0, 0x20ee36, OwnerId((Owner*)self), 0) ==
             0xc0becf7eu)
             return 1;
     }
