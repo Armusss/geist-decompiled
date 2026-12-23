@@ -11,6 +11,7 @@ typedef unsigned long u32;
 typedef signed long s32;
 typedef unsigned char u8;
 
+#include "game/types.h"
 #include "game/string.h"
 #include "game/bufarray.h"
 
@@ -64,28 +65,94 @@ struct MoveTarget {
 };
 
 // The moving owner (only the fields read here).
+struct MoveLink {
+    u8 pad00[0x18];
+    int host;          // 0x18: draw handle used inside a host
+    u8 pad1C[0x2C];
+    int node;          // 0x48
+};
+struct MovePlayer {
+    u8 pad0000[0x26E4];
+    struct MoveOwner* host;  // 0x26E4
+};
+struct MoveData {
+    u8 pad00[0x14];
+    int height;        // 0x14
+};
+struct MoveName {
+    u8 pad00[0x10];
+    u32 model;         // 0x10: asset name
+};
+
+// One behaviour slot of an owner (0x28 bytes; u_800B1834's OwnerSlot).
+struct MoveSlot {
+    u32 flags;      // 0x00
+    float unk04;
+    float timer;    // 0x08
+    int unk0C;
+    int state;
+    int unk14;
+    int actorId;    // 0x18
+    float pos[3];
+};
 struct MoveOwner {
     u8 pad000[0x24];
     int pos[3];        // 0x024
     u8 pad030[0x8];
     int id;            // 0x038
-    u8 pad03C[0x48];
+    u8 pad03C[0x4];
+    struct MoveData* data40;  // 0x040
+    u8 pad044[0x8];
+    u32 flags4C;       // 0x04C
+    int skip50;        // 0x050: handed to fn_8001F718
+    u8 pad054[0x30];
     float x84;         // 0x084
     float y88;         // 0x088
-    u8 pad08C[0x44];
+    float z8C;         // 0x08C: (x84, y88, z8C) is the position as floats
+    u8 pad090[0x2C];
+    int height;        // 0x0BC
+    u8 pad0C0[0x4];
+    u32* kind;         // 0x0C4: the kind hash first
+    struct MoveName* name;  // 0x0C8
+    int model;         // 0x0CC
     int boneCount;     // 0x0D0
-    u8 pad0D4[0x1C];
+    u8 pad0D4[0xC];
+    int boneName;      // 0x0E0
+    int node;          // 0x0E4
+    struct MoveLink* link;  // 0x0E8
+    u8 pad0EC[0x4];
     void* bones;       // 0x0F0: boneCount 0x1C-byte poses
-    u8 pad0F4[0x14C];
+    u8 pad0F4[0x44];
+    float time138;     // 0x138: step time in ms
+    float timer13C;    // 0x13C
+    u8 pad140[0x2C];
+    struct MoveSlot slot1;  // 0x16C: behaviour slot 1
+    u8 pad194[0xAC];
     float vel[3];      // 0x240
     float dir[3];      // 0x24C
-    u8 pad258[0x18];
+    u8 pad258[0x14];
+    int type26C;       // 0x26C
     u8 cond270[0x18];  // 0x270: condition bits
-    u8 pad288[0x370];
+    int state288;      // 0x288
+    u8 pad28C[0x34];
+    int state2C0;      // 0x2C0
+    u32 unk2C4;        // 0x2C4: handed to fn_800BB218
+    u8 pad2C8[0x330];
     struct PoseSnapList* snaps; // 0x5F8: saved poses
-    u8 pad5FC[0x5C];
+    u8 pad5FC[0x8];
+    int (*callback)(MoveOwner* o, int actor);  // 0x604
+    u8 pad608[0x50];
     u8 zones[0x10];    // 0x658: zone list
-    u8 pad668[0x2B4];
+    u8 pad668[0x22C];
+    u8 block894[0x64];  // 0x894: flag block read by fn_80162940
+    int state8F8;      // 0x8F8
+    float time8FC;     // 0x8FC
+    float radius900;   // 0x900
+    u8 pad904[0x4];
+    u32 kind908;       // 0x908: compared against `known` of the other actor
+    BufferArray<u32>* known;  // 0x90C: list of hashes
+    u8 pad910[0x8];
+    float floor918;    // 0x918: cached ground height (-999999: none)
     float snapRate;    // 0x91C
 };
 
@@ -113,6 +180,76 @@ struct PoseSnapList : public BufferArray<PoseSnap> {
 extern "C" float fn_802A2080(void);
 extern "C" void* memcpy(void* dst, const void* src, unsigned long n);
 static PoseSnap sEmptySnap;    // 0x804D48F8: the value new list entries start from
+
+struct Bone;
+struct Mtx34;
+u8* ModelAnimate(int model, char* name, int frame);
+struct Actor;
+struct GroundHit;
+extern "C" int fn_800390D8(int handle, int index);
+void DeferAdd(int priority, Vec3* pos, void (*draw)(void*), void* arg);
+int WeatherGetTypeId(int view, int index);
+void ModelNodeSetup(int handle, int texture, int value, int children);
+int ModelFindBone(int model, int name);
+int Rand();
+void Mtx34SetTranslation(Mtx34* m, const Vec3* v);
+int Fn80080FA8();
+float GfxOwnerBrightness(u32 id);
+int ActorPlayAnim(int actor, u32 anim, int arg);
+Actor* GetPlayer();
+int PlayerInHost(Actor* actor);
+int ActorVisibleFlag(Actor* actor);
+int AssetFind(u32 group, u32 name);
+extern int lbl_804D4084;
+extern "C" {
+int fn_80158AFC(int owner, void* data);
+int fn_800AFD48(MoveOwner* o, int* state, int arg);
+int fn_800C5E6C();
+int fn_80162940(void* flags, int mask);
+int fn_800BA84C(int index);
+int fn_80049660(Actor* actor);
+int fn_800BA7FC(int index);
+void fn_8009FC6C(Mtx34* dst, Mtx34* a, Mtx34* b);
+int fn_80212730(u32 id);
+void fn_80212814(int id, int other, int a, int b, int c, int d);
+void fn_8021284C(int id);
+int fn_80019A04();
+int fn_8001F928(MoveOwner* o, IVec3* seg, u32 mask, int (*filter)(int*, int*), GroundHit* out);
+int fn_8001F718(MoveOwner* o, IVec3* seg, u32 mask, int* skip, int (*filter)(int*, int*), GroundHit* out);
+void fn_80009170(IVec3* a, IVec3* b, int r, int g, int blue);
+int fn_800CC8CC(int* hit, int* out);
+int rand();
+void fn_8009F63C(Mtx34* out, MoveOwner* o);
+void fn_8009F44C(IVec3* out, const Mtx34* m, const IVec3* in);
+int fn_800BB218(float radius, MoveOwner* o, u32 mask, void* pos, float* point, MoveOwner* self, float* dist,
+                void* a, void* b);
+int fn_800BAF40(MoveOwner* o);
+int fn_800BF2D0(Vec3* pos);
+void fn_800BC5A8(MoveOwner* o, Vec3* point);
+void fn_800E0E9C(IVec3* out, IVec3* in, int length);
+void fn_800BB8B8(MoveOwner* o, Vec3* out);
+void fn_800BAFF8(MoveOwner* o, Vec3* step, int cell, int side, Vec3* target, float frac, float length);
+void fn_800BAF78(Vec3* out, u32 mask, int cell, int side);
+}
+float __fabsf(float x);
+void BitClear(u32* bits, int bit);
+struct Owner;
+void OwnerUpdateSlots(Owner* owner);
+int OwnerExpireAnimActors(Owner* owner);
+extern "C" {
+void fn_800B2E34(void* owner, int a, int b);
+void fn_800B3164(void* owner, int a, int b);
+int fn_800B42E0(float* pos, int actor, int priority, u32 flags, float value);
+}
+int ZoneFindNearestHit(void* owner, Vec3* from, Vec3* to, float* t, int* hit, float* radius, int skip);
+void ConditionUpdateBit(void* set, int bit, int value);
+void OwnerValue(Owner* owner, Vec3* out);
+extern "C" Mtx34* fn_8003A1F0(int model, Bone* pose, u8* map);
+extern "C" void fn_8003F15C(int handle, Mtx34* mtx, int count, float* root, int* desc, float alpha);
+int VarFindInt(u32 group, u32 obj, u32 name);
+extern "C" int fn_80049940();
+extern "C" int fn_800B4C50(float* pos, int actor, int priority, u32 flags, float value, float radius);
+extern "C" int fn_8016F120(int sound, int* pos);
 
 //@@800C99E8
 // Keeps up to three saved poses: the wanted count follows the frame time scaled into [lo, hi]; the oldest
@@ -164,8 +301,27 @@ extern "C" void fn_800C9C68(MoveOwner* o) {
 }
 //@@end
 // 0x800C9CD4: ~BufferArray<PoseSnap>.
-// TODO (not drafted yet, 0x194 bytes at 0x800C9D3C)
-// fn_800C9D3C
+// Draws the saved poses as fading copies of the owner's model; the alpha runs from each pose's first frame
+// byte to its second across the list.
+extern "C" void fn_800C9D3C(MoveOwner* o) {
+    if (o->snaps != 0) {
+        int handle = fn_800390D8(o->model, o->link->node);
+        u8* map = ModelAnimate(o->model, 0, 0);
+        int i;
+
+        for (i = 0; i < o->snaps->Count(); i++) {
+            PoseSnap* s = &(*o->snaps)[i];
+            Mtx34* mtx = fn_8003A1F0(handle, (Bone*)s->bones, map);
+            float t = (float)i / (float)o->snaps->Count();
+            float alpha = (t * (s->frameB - s->frameA) + s->frameA) / 255.0f;
+            int desc[15];
+
+            memset(desc, 0, sizeof(desc));
+            desc[0] = 0x4000;
+            fn_8003F15C(handle, mtx, o->boneCount, 0, desc, alpha);
+        }
+    }
+}
 // Plays talk line 6 when a ghost-type actor (id class 0x13) in state 1 is within 8000 units of the owner's
 // zone nodes, else line 5.
 extern "C" u32 fn_800C9F48(u32 unused, u32 node, float distSq, int data);
@@ -284,19 +440,74 @@ extern "C" void fn_800CAD0C(MoveOwner* o, u8 stop) {
 }
 // TODO (not drafted yet, 0xADC bytes at 0x800CADE0)
 // fn_800CADE0
-// TODO (not drafted yet, 0x1E4 bytes at 0x800CB8BC)
-// fn_800CB8BC
-// TODO (not drafted yet, 0x650 bytes at 0x800CBAA0)
-// fn_800CBAA0
-// TODO (not drafted yet, 0x12C bytes at 0x800CC0F0)
-// fn_800CC0F0
-// True for the fourteen kinds (hash at the kind record's start) this check accepts.
-struct MoveKindOwner {
-    u8 pad00[0xC4];
-    u32* kind;  // 0xC4
+// Ambient sound of a move kind: the message id of the kind, its variable and the radius it is heard in.
+struct MoveSoundDef {
+    int kind;      // 0x00
+    u32 name;      // 0x04
+    float radius;  // 0x08
 };
-extern "C" int fn_800CC21C(MoveKindOwner* o) {
-    u32 k = *o->kind;
+
+static MoveSoundDef sMoveSounds[11] = {
+    {0x81, 0x760F24CB, 1000.0f}, {0x82, 0x00200587, 2000.0f}, {0x83, 0x7DCA7307, 3000.0f},
+    {0x84, 0x00267765, 3000.0f}, {0x85, 0x871F673D, 3000.0f}, {0x86, 0x00014479, 5000.0f},
+    {0x87, 0x6CDB0AA0, 5000.0f}, {0x88, 0xA97D71EE, 5000.0f}, {0x89, 0x0028BEAD, 4000.0f},
+    {0x8A, 0x04E8CCF7, 5000.0f}, {0x8B, 0x040C0F5C, 4000.0f},
+};
+
+// The variables of an owner's sounds.
+struct MoveSoundVars {
+    u8 pad000[0x10C];
+    u32 var[0x20];  // 0x10C
+};
+
+// Plays the sound of a move at the owner's position (mode 1-3 picks the variable set) and, for class 2 owners,
+// reports it as a sound target.
+extern "C" int fn_800CB8BC(MoveOwner* o, MoveSoundVars* vars, u8 kind, int mode) {
+    int sound;
+    int slot;
+
+    switch (mode) {
+    case 1:
+        slot = 0x12;
+        break;
+    case 2:
+        slot = 0x13;
+        break;
+    case 3:
+        slot = 0x14;
+        break;
+    default:
+        return -1;
+    }
+
+    float radius = 0.0f;
+    sound = -1;
+    if (fn_80049940() == 0) {
+        int i;
+        for (i = 0; i < 11; i++) {
+            if (kind == sMoveSounds[i].kind) {
+                sound = VarFindInt(0x7982059C, vars->var[slot], sMoveSounds[i].name);
+                radius = sMoveSounds[i].radius;
+                break;
+            }
+        }
+    }
+    if (sound == -1) {
+        sound = VarFindInt(0x7982059C, vars->var[slot], sMoveSounds[3].name);
+        radius = sMoveSounds[0].radius;
+    }
+    if (fn_80049940() != 0 && (int)((u32)o->id >> 24) == 2) {
+        float pos[3];
+
+        pos[0] = o->pos[0];
+        pos[1] = o->pos[1];
+        pos[2] = o->pos[2];
+        fn_800B4C50(pos, o->id, 3, 0, 101.0f, radius);
+    }
+    return fn_8016F120(sound, o->pos);
+}
+// The kind test of fn_800CC21C. fn_800CBAA0 (earlier in the file) has the same block inlined, so it is a helper.
+static inline int IsMoveKind(u32 k) {
     if (k == 0x11BAC ||
         k == 0x1091C ||
         k == 0xA7F71344 ||
@@ -315,12 +526,279 @@ extern "C" int fn_800CC21C(MoveKindOwner* o) {
     }
     return 0;
 }
-extern "C" void fn_800CC308(int a, int b, int c, int d, int e);
-extern "C" void fn_800CC2D0(int a, int c, int d, int e) {
-    fn_800CC308(a, 0, c, d, e);
+
+// What fn_800CBAA0 draws: the owner and the root matrix it is drawn under.
+struct MoveDraw {
+    MoveOwner* owner;  // 0x00
+    u8 pad04[0xC];
+    float mtx[12];     // 0x10
+};
+
+// Draw parameters of the copy shown inside the host, tinted by the owner's brightness.
+static int sHostDraw[15] = {0x1034, 0, (int)0xC1280000, 0, 0xFF, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, -1, -1, 0};
+
+extern "C" void fn_800CC0F0(void* owner);
+
+// Draw callback of a moving owner: hides the held node, animates the model and draws it, its pose trail and
+// the copy seen from inside the host.
+extern "C" int fn_800CBAA0(MoveDraw* draw, int force, int skip) {
+    MoveOwner* o = draw->owner;
+    if (o == 0) {
+        return 1;
+    }
+    if (force == 0 && fn_80158AFC(OwnerId((Owner*)o), draw) != 0) {
+        return 1;
+    }
+    u32 kind = *o->kind;
+    if ((kind == 0x39FB0DAD || kind == 0xFE14BFB5) && skip) {
+        return 1;
+    }
+    if (o->timer13C > 20000.0f) {
+        ActorPlayAnim(o->id, 0xDBE2CAE6, o->id);
+    }
+    o->timer13C = 0.0f;
+
+    int state;
+    int handle = fn_800AFD48(o, &state, skip);
+    u8* map = ModelAnimate(o->model, 0, 0);
+    Mtx34* mtx = fn_8003A1F0(handle, (Bone*)o->bones, map);
+    if (WeatherGetTypeId(fn_800C5E6C(), 1) == 0x9B286E6F) {
+        DeferAdd(4, (Vec3*)&o->x84, fn_800CC0F0, o);
+        return 1;
+    }
+    if (MemFlagIsSet(o->cond270, 0x29) && (MemFlagIsSet(o->cond270, 0x29) || !(o->flags4C & 1)) && o->snaps != 0
+        && o->snaps->Count() != 0) {
+        DeferAdd(3, (Vec3*)&o->x84, (void (*)(void*))fn_800C9D3C, o);
+    }
+    if (o->state8F8 == 6) {
+        float total = fn_800BA84C(9);
+        float alpha = (total - o->time8FC) / total;
+        alpha = alpha < 0.0f ? 0.0f : (alpha > 1.0f ? 1.0f : alpha);
+        if (alpha > 0.0f) {
+            fn_8003F15C(handle, mtx, o->boneCount, draw->mtx, 0, alpha);
+        }
+        return 1;
+    }
+    if (!(o->flags4C & 1)) {
+        if (fn_80162940(o->block894, 0x100000)) {
+            if (o->node != -1) {
+                ModelNodeSetup(o->model, o->node, 1, 1);
+            }
+            int bone = ModelFindBone(o->model, o->boneName);
+            Vec3 v;
+            Mtx34 m;
+            v.x = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+            v.y = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+            v.z = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+            Mtx34SetTranslation(&m, &v);
+            if (bone != -1) {
+                fn_8009FC6C(&mtx[bone], &mtx[bone], &m);
+            }
+        } else if (o->node != -1) {
+            ModelNodeSetup(o->model, o->node, 0, 1);
+        }
+    }
+    fn_8003F15C(handle, mtx, o->boneCount, draw->mtx, 0, 1.0f);
+    if (HasCondition(o->cond270, 0x22)) {
+        return 1;
+    }
+    if (!HasCondition(o->cond270, 0x21)) {
+        if (state >= 6 || *o->kind == 0x39FB0DAD || Fn80080FA8() || HasCondition(o->cond270, 9)
+            || HasCondition(o->cond270, 0xA) || skip) {
+            return 1;
+        }
+        if (fn_80049660(GetPlayer()) && !fn_800BA7FC(0x35)) {
+            return 1;
+        }
+    }
+    if (GfxOwnerBrightness(o->id) <= 0.0f) {
+        sHostDraw[4] = 0xFF;
+        sHostDraw[5] = 0;
+        sHostDraw[6] = 0;
+    } else if (GfxOwnerBrightness(o->id) >= 1.0f) {
+        sHostDraw[4] = 0xBE;
+        sHostDraw[5] = 0xBE;
+        sHostDraw[6] = 0xE1;
+    } else {
+        sHostDraw[4] = 0xFF;
+        sHostDraw[5] = 0xFF;
+        sHostDraw[6] = 0;
+    }
+    int link = o->link->host;
+    if (link >= 0) {
+        Actor* player = GetPlayer();
+        if (PlayerInHost(player) && !HasCondition(o->cond270, 0x23)) {
+            MoveOwner* host = ((MovePlayer*)player)->host;
+            if (host == 0) {
+                return 1;
+            }
+            int type = (int)((u32)host->id >> 24);
+            if (type != 1 && !(type == 0x13 && IsMoveKind(*host->kind))) {
+                return 1;
+            }
+        }
+        if (lbl_804D4084 == 0) {
+            fn_8003F15C(link, fn_8003A1F0(link, (Bone*)o->bones, map), o->boneCount, 0, sHostDraw, 1.0f);
+        }
+    }
+    return 1;
 }
-// TODO (not drafted yet, 0x5C4 bytes at 0x800CC308)
-// fn_800CC308
+// TODO (not drafted yet, 0x12C bytes at 0x800CC0F0)
+// fn_800CC0F0
+// True for the fourteen kinds (hash at the kind record's start) this check accepts.
+struct MoveKindOwner {
+    u8 pad00[0xC4];
+    u32* kind;  // 0xC4
+};
+extern "C" int fn_800CC21C(MoveKindOwner* o) {
+    return IsMoveKind(*o->kind);
+}
+extern "C" float fn_800CC308(MoveOwner* o, int rise, int sweep, int* surface, int* owner);
+extern "C" float fn_800CC2D0(MoveOwner* o, int sweep, int* surface, int* owner) {
+    return fn_800CC308(o, 0, sweep, surface, owner);
+}
+// Result of the ground queries (fn_800CC8CC fills it).
+struct GroundHit {
+    int height;   // 0x00
+    int surface;  // 0x04
+    int owner;    // 0x08: the hit actor's owner id (-1: none)
+};
+
+// Stores a ground hit: the surface and owner where asked for, the height in the cache. Inlined three times.
+static inline void MoveGroundStore(MoveOwner* o, GroundHit* hit, int* surface, int* owner) {
+    if (surface != 0) {
+        *surface = hit->surface;
+    }
+    if (owner != 0) {
+        *owner = hit->owner;
+    }
+    o->floor918 = hit->height;
+}
+
+// Payload of message 0x41E (as NoBot.cpp's QueryMsg, with the answer in `result`).
+struct FloorQuery {
+    void* actor;      // 0x00
+    u32 hash;         // 0x04
+    int unk8;         // 0x08
+    String result;    // 0x0C
+};
+
+// As NoBot.cpp's QuerySend (a file-local helper there).
+static inline int QuerySend(int* out, int target, u32 hash) {
+    FloorQuery m;
+    int sent;
+    m.hash = hash;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
+    sent = SendMsg(target, 0x41E, &m);
+    *out = *(int*)&m.result;
+    return sent;
+}
+
+// How often each actor type refreshes its ground height (frames).
+static int sFloorInterval[4] = {32, 8, 1, 1};
+
+// Finds the ground below the owner (cached while snapRate <= 1) and keeps the owner it stands on informed.
+extern "C" float fn_800CC308(MoveOwner* o, int rise, int sweep, int* surface, int* owner) {
+    if (HasCondition(o->cond270, 0x3E)) {
+        return -999999.0f;
+    }
+    if (!ActorVisibleFlag((Actor*)o)) {
+        return -999999.0f;
+    }
+    u32 name = o->name->model;
+    if (name != 0) {
+        int asset = AssetFind(-1, name);
+        if (asset != -1 && asset == fn_80212730(o->id)) {
+            return -999999.0f;
+        }
+    }
+    if (o->snapRate <= 1.0f && -999999.0f != o->floor918) {
+        int frame = fn_80019A04();
+        if ((int)((o->id & 0xFFFFFF) + frame) % sFloorInterval[o->type26C] != 0 && fn_80212730(o->id) == -1) {
+            return o->floor918;
+        }
+    }
+
+    IVec3 bottom;
+    IVec3 top;
+    GroundHit hit;
+    memset(&hit, 0, sizeof(hit));
+    o->floor918 = -999999.0f;
+    hit.owner = -1;
+
+    top = *(IVec3*)o->pos;
+    bottom = *(IVec3*)o->pos;
+    top.z += rise;
+    bottom.z -= 20000;
+    if (o->snapRate > 1.5f) {
+        top.z += __abs(o->data40->height);
+    }
+    if (sweep != 0) {
+        if (fn_8001F928(o, &top, 0x14000000, fn_800CC8CC, &hit)) {
+            MoveGroundStore(o, &hit, surface, owner);
+        } else {
+            top.z = o->pos[2] + __abs(o->data40->height);
+            if (fn_8001F928(o, &top, 0x14000000, fn_800CC8CC, &hit)) {
+                MoveGroundStore(o, &hit, surface, owner);
+            }
+        }
+    } else {
+        if (fn_8001F718(o, &top, 0x4000000, &o->skip50, fn_800CC8CC, &hit)) {
+            MoveGroundStore(o, &hit, surface, owner);
+        }
+    }
+
+    if (fn_800BA7FC(0x21)) {
+        fn_80009170(&top, &bottom, 0xFF, 0xFF, 0);
+        if (-999999.0f != o->floor918) {
+            IVec3 a;
+            IVec3 b;
+
+            a.x = top.x + 100;
+            a.y = top.y + 100;
+            a.z = 100.0f + o->floor918;
+            b.x = top.x - 100;
+            b.y = top.y - 100;
+            b.z = o->floor918 - 100.0f;
+            fn_80009170(&a, &b, 0xFF, 0, 0);
+            a.x = top.x + 100;
+            a.y = top.y + 100;
+            a.z = o->floor918 - 100.0f;
+            b.x = top.x - 100;
+            b.y = top.y - 100;
+            b.z = 100.0f + o->floor918;
+            fn_80009170(&a, &b, 0xFF, 0, 0);
+            a.x = top.x + 100;
+            a.y = top.y - 100;
+            a.z = 100.0f + o->floor918;
+            b.x = top.x - 100;
+            b.y = top.y + 100;
+            b.z = o->floor918 - 100.0f;
+            fn_80009170(&a, &b, 0xFF, 0, 0);
+            a.x = top.x + 100;
+            a.y = top.y - 100;
+            a.z = o->floor918 - 100.0f;
+            b.x = top.x - 100;
+            b.y = top.y + 100;
+            b.z = 100.0f + o->floor918;
+            fn_80009170(&a, &b, 0xFF, 0, 0);
+        }
+    }
+
+    if (!HasCondition(o->cond270, 0x44)) {
+        int below = hit.owner;
+        int answer;
+        if (below != -1 && QuerySend(&answer, below, 0xAFDE81D6) != 0 && answer == 1) {
+            fn_80212814(o->id, hit.owner, -1, 0, 0, 0);
+        } else {
+            fn_8021284C(o->id);
+        }
+    } else {
+        fn_8021284C(o->id);
+    }
+    return o->floor918;
+}
 // An actor with its message handler at +0x30.
 struct MsgActor {
     u8 pad00[0x30];
@@ -355,10 +833,221 @@ extern "C" int fn_800CC8CC(int* hit, int* out) {
 }
 // TODO (not drafted yet, 0x104 bytes at 0x800CC984)
 // fn_800CC984
-// TODO (not drafted yet, 0x560 bytes at 0x800CCA88)
-// fn_800CCA88
-// TODO (not drafted yet, 0x5D0 bytes at 0x800CCFE8)
-// fn_800CCFE8
+// Turns the owner toward the dodge point `side` picked: moves `dist` times the way to it (short of the owner's
+// radius), updates condition 0x17 and hands the point on. Inlined for both sides.
+static inline void MoveDodgeStep(MoveOwner* o, const float* point, float dist) {
+    Vec3 step;
+
+    step.x = point[0] - o->x84;
+    step.y = point[1] - o->y88;
+    step.z = point[2] - o->z8C;
+    step.x *= dist;
+    step.y *= dist;
+    step.z *= dist;
+    float len = fn_800E1020(&step.x) - 0.5f * o->radius900;
+    if (len < 0.0f) {
+        len = 0.0f;
+    }
+    fn_800E1098(&step.x, &step.x, len);
+    step.x += o->x84;
+    step.y += o->y88;
+    step.z += o->z8C;
+    int cell = fn_800BF2D0(&step);
+    if (fn_800BF2D0((Vec3*)&o->x84) != cell) {
+        ConditionUpdateBit(o->cond270, 0x17, 0);
+        o->state288 = 0;
+    }
+    fn_800BC5A8(o, &step);
+    o->state288 = 3;
+    ConditionUpdateBit(o->cond270, 0x17, 1);
+    OwnerValue((Owner*)o, &step);
+}
+
+// Picks (once) and follows a sideways dodge: side 1/2 looks 800-1200 units along -x/+x of the owner.
+extern "C" void fn_800CCA88(MoveOwner* o, int* side) {
+    Mtx34 mtx;
+
+    fn_8009F63C(&mtx, o);
+    IVec3 pos = *(IVec3*)o->pos;
+    pos.z += o->height / 2;
+    float range = 800.0f + 400.0f * ((float)rand() / 32767.0f);
+
+    IVec3 v;
+    v.x = -(int)range;
+    v.y = 0;
+    v.z = 0;
+    fn_8009F44C(&v, &mtx, &v);
+    IVec3 other;
+    other.x = pos.x - v.x;
+    other.y = pos.y - v.y;
+    other.z = pos.z - v.z;
+    v.x += pos.x;
+    v.y += pos.y;
+    v.z += pos.z;
+
+    Vec3 pointA;
+    Vec3 pointB;
+    pointA.x = v.x;
+    pointA.y = v.y;
+    pointA.z = v.z;
+    pointB.x = other.x;
+    pointB.y = other.y;
+    pointB.z = other.z;
+
+    float distA;
+    float distB;
+    int c;
+    int d;
+    int hitA = 0;
+    int hitB = 0;
+    if (fn_800BB218(o->radius900, o, o->unk2C4, &o->x84, &pointA.x, o, &distA, &c, &d)) {
+        hitA = 1;
+    }
+    if (fn_800BB218(o->radius900, o, o->unk2C4, &o->x84, &pointB.x, o, &distB, &c, &d)) {
+        hitB = 1;
+    }
+    if (fn_800BAF40(o) == -1 && *side == 0) {
+        if (!hitA && !hitB) {
+            if ((float)rand() / 32767.0f < 0.5f) {
+                *side = 1;
+            } else {
+                *side = 2;
+            }
+        } else if (!hitA) {
+            *side = 1;
+        } else if (!hitB) {
+            *side = 2;
+        } else if (distB > distA && distB * range > 350.0f) {
+            *side = 2;
+        } else if (distA > distB && distA * range > 350.0f) {
+            *side = 1;
+        } else {
+            *side = 0;
+        }
+    }
+    if (*side == 1) {
+        MoveDodgeStep(o, &pointA.x, distA);
+    } else if (*side == 2) {
+        MoveDodgeStep(o, &pointB.x, distB);
+    } else {
+        ConditionUpdateBit(o->cond270, 0x17, 0);
+        o->state288 = 0;
+    }
+}
+extern "C" int fn_800CD5B8(PosRecord* t, int* out);
+
+// Squared distance of two fixed-point positions.
+static inline int MoveDistSq(const IVec3* a, const IVec3* b) {
+    int x = a->x - b->x;
+    int y = a->y - b->y;
+    int z = a->z - b->z;
+    return x * x + y * y + z * z;
+}
+
+// The point `length` units from `pos` toward `to`, as floats. Retail repeats the block four times in fn_800CCFE8.
+static inline void MovePointToward(const IVec3* pos, const IVec3* to, int length, Vec3* out) {
+    IVec3 step;
+
+    step.x = to->x - pos->x;
+    step.y = to->y - pos->y;
+    step.z = to->z - pos->z;
+    fn_800E0E9C(&step, &step, length);
+    step.x += pos->x;
+    step.y += pos->y;
+    step.z += pos->z;
+    out->x = step.x;
+    out->y = step.y;
+    out->z = step.z;
+}
+
+// Picks a side (1/2) by casting 8000 units both ways from the owner's middle and heads `length` units that way.
+extern "C" void fn_800CCFE8(MoveOwner* o, int* side, int length) {
+    Mtx34 mtx;
+
+    fn_8009F63C(&mtx, o);
+    IVec3 pos = *(IVec3*)o->pos;
+    pos.z -= o->height / 2;
+
+    IVec3 v;
+    v.x = -8000;
+    v.y = 0;
+    v.z = 0;
+    fn_8009F44C(&v, &mtx, &v);
+    IVec3 other;
+    other.x = pos.x - v.x;
+    other.y = pos.y - v.y;
+    other.z = pos.z - v.z;
+    v.x += pos.x;
+    v.y += pos.y;
+    v.z += pos.z;
+
+    IVec3 segA[2];
+    IVec3 segB[2];
+    segA[0] = pos;
+    segA[1] = v;
+    segB[0] = pos;
+    segB[1] = other;
+
+    float distA;
+    float distB;
+    int stateA = 0;
+    int stateB = 0;
+    IVec3 hitA;
+    IVec3 hitB;
+    Vec3 point;
+
+    if (fn_8001F928(o, segA, 0x20000000, (int (*)(int*, int*))fn_800CD5B8, (GroundHit*)&hitA)) {
+        stateA = 1;
+        distA = MoveDistSq(&hitA, &pos);
+    } else {
+        distA = 3.4028235e38f;
+    }
+    MovePointToward(&pos, &v, length, &point);
+    if (fn_800BF2D0(&point) == -1) {
+        stateA = -1;
+    }
+    if (fn_8001F928(o, segB, 0x20000000, (int (*)(int*, int*))fn_800CD5B8, (GroundHit*)&hitB)) {
+        stateB = 1;
+        distB = MoveDistSq(&hitB, &pos);
+    } else {
+        distB = 3.4028235e38f;
+    }
+    MovePointToward(&pos, &other, length, &point);
+    if (fn_800BF2D0(&point) == -1) {
+        stateB = -1;
+    }
+
+    if (*side == 0) {
+        if (stateA != -1 && stateB != -1) {
+            if ((float)rand() / 32767.0f > 0.5f) {
+                *side = 2;
+            } else {
+                *side = 1;
+            }
+        } else if (stateA != -1) {
+            *side = 1;
+        } else if (stateB != -1) {
+            *side = 2;
+        }
+    }
+    if (*side == 1 && stateA != -1) {
+        MovePointToward(&pos, &v, length, &point);
+        fn_800BC5A8(o, &point);
+        ConditionUpdateBit(o->cond270, 0x17, 1);
+        distB = distA;
+    } else if (*side == 2 && stateB != -1) {
+        MovePointToward(&pos, &other, length, &point);
+        fn_800BC5A8(o, &point);
+        ConditionUpdateBit(o->cond270, 0x17, 1);
+    } else {
+        distB = 0.0f;
+        *side = 0;
+        ConditionUpdateBit(o->cond270, 0x17, 0);
+    }
+    if (distB < 600000.0f) {
+        *side = 0;
+    }
+}
 // Copies the actor's integer position (+0x30) out.
 extern "C" int fn_800CD5B8(PosRecord* t, int* out) {
     out[0] = t->x;
@@ -366,20 +1055,314 @@ extern "C" int fn_800CD5B8(PosRecord* t, int* out) {
     out[2] = t->z;
     return 1;
 }
-// TODO (not drafted yet, 0x608 bytes at 0x800CD5D8)
-// fn_800CD5D8
+// Random tuning values of one of the move styles (0-3).
+struct MoveStyle {
+    int unk00;
+    float unk04;  // 0x04
+    float unk08;
+    float unk0C;
+    float unk10;
+    float unk14;
+    float unk18;
+    float unk1C;
+    int style;    // 0x20
+};
+
+extern "C" void fn_800CD5D8(MoveStyle* s, int style) {
+    s->style = style;
+    if (style < 0 || style >= 5) {
+        s->style = 1;
+    }
+    switch (s->style) {
+    case 0:
+        s->unk04 = (Rand() % 65 + 1) / 100.0f;
+        s->unk0C = (Rand() % 45 + 1) / 100.0f;
+        s->unk08 = (Rand() % 65 + 1) / 100.0f;
+        s->unk10 = (Rand() % 50 + 1) / 100.0f;
+        s->unk14 = 7.0f;
+        s->unk18 = 0.25f;
+        s->unk1C = 0.0f;
+        break;
+    case 1:
+    default:
+        s->unk04 = (Rand() % 90 + 1) / 100.0f;
+        s->unk0C = (Rand() % 90 + 1) / 100.0f;
+        s->unk08 = (Rand() % 90 + 1) / 100.0f;
+        s->unk10 = (Rand() % 80 + 1) / 100.0f;
+        s->unk14 = 5.0f;
+        s->unk18 = 0.5f;
+        s->unk1C = 0.05f;
+        break;
+    case 2:
+        s->unk04 = (Rand() % 60 + 41) / 100.0f;
+        s->unk0C = (Rand() % 70 + 31) / 100.0f;
+        s->unk08 = (Rand() % 70 + 31) / 100.0f;
+        s->unk10 = (Rand() % 70 + 31) / 100.0f;
+        s->unk14 = 2.0f;
+        s->unk18 = 1.0f;
+        s->unk1C = 0.5f;
+        break;
+    case 3:
+        s->unk04 = (Rand() % 30 + 71) / 100.0f;
+        s->unk0C = (Rand() % 30 + 71) / 100.0f;
+        s->unk08 = (Rand() % 30 + 71) / 100.0f;
+        s->unk10 = (Rand() % 30 + 71) / 100.0f;
+        s->unk14 = 0.5f;
+        s->unk18 = 1.5f;
+        s->unk1C = 0.9f;
+        break;
+    }
+}
 // TODO (not drafted yet, 0x130 bytes at 0x800CDBE0)
 // fn_800CDBE0
-// TODO (not drafted yet, 0x618 bytes at 0x800CDD10)
-// fn_800CDD10
-// TODO (not drafted yet, 0x210 bytes at 0x800CE328)
-// fn_800CE328
-// TODO (not drafted yet, 0x224 bytes at 0x800CE538)
-// fn_800CE538
-// TODO (not drafted yet, 0x210 bytes at 0x800CE75C)
-// fn_800CE75C
-// TODO (not drafted yet, 0x218 bytes at 0x800CE96C)
-// fn_800CE96C
+// Moves the owner by one step of its velocity: collides against zones, slides along walls and stops short of
+// actors in the way. Returns the fraction of the step that was covered.
+extern "C" float fn_800CDD10(MoveOwner* o) {
+    float result = 1.0f;
+
+    if (o->state2C0 != 1 && o->unk2C4 == -1) {
+        o->vel[0] = o->vel[1] = o->vel[2] = 0.0f;
+        o->type26C = 0;
+        return 0.0f;
+    }
+
+    Vec3 step;
+    Vec3 start;
+    Vec3 target;
+    Vec3 probe;
+    Vec3 end;
+    float t = o->time138 / 1000.0f;
+    step.x = o->vel[0] * t;
+    step.y = o->vel[1] * t;
+    step.z = o->vel[2] * t;
+    start = *(Vec3*)&o->x84;
+    target = *(Vec3*)&o->x84;
+    target.x += step.x;
+    target.y += step.y;
+    target.z += step.z;
+    probe = target;
+    end = target;
+
+    if (HasCondition(o->cond270, 1) || (HasCondition(o->cond270, 0) && o->unk2C4 == -1)) {
+        *(Vec3*)&o->x84 = target;
+        o->pos[0] = o->x84;
+        o->pos[1] = o->y88;
+        o->pos[2] = o->z8C;
+        return 1.0f;
+    }
+
+    Vec3 limit;
+    Vec3 diff;
+    fn_800BB8B8(o, &limit);
+    diff.x = limit.x - o->x84;
+    diff.y = limit.y - o->y88;
+    diff.z = limit.z - o->z8C;
+    float az = __fabsf(limit.z);
+    float ay = __fabsf(limit.y);
+    float ax = __fabsf(limit.x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) && step.x * step.x + step.y * step.y + step.z * step.z
+                                      > diff.x * diff.x + diff.y * diff.y + diff.z * diff.z) {
+        end = limit;
+        target = limit;
+    }
+
+    if (fn_80049940() == 0 && fn_800BA7FC(0x2B) == 0) {
+        float hitT;
+        MoveOwner* other;
+        float radius;
+
+        if (ZoneFindNearestHit(o, (Vec3*)&o->x84, &end, &hitT, (int*)&other, &radius, -1)) {
+            int type = (int)((u32)other->id >> 24);
+            if (type != 2 && type != 1 && hitT < 1.0f) {
+                Msg400 q;
+                SendMsg(other->id, 0x400, &q);
+                if (q.flags & 2) {
+                    Vec3 centre;
+                    Vec3 away;
+
+                    centre.x = other->pos[0];
+                    centre.y = other->pos[1];
+                    centre.z = other->pos[2];
+                    away.x = end.x - centre.x;
+                    away.y = end.y - centre.y;
+                    away.z = end.z - centre.z;
+                    fn_800E1098(&away.x, &away.x, radius + o->radius900);
+                    end.x = away.x + centre.x;
+                    end.y = away.y + centre.y;
+                    end.z = away.z + centre.z;
+                    result = hitT;
+                    target = end;
+                }
+            }
+        }
+    }
+
+    if (o->state2C0 != 1) {
+        float frac;
+        int cell;
+        int side;
+
+        ConditionUpdateBit(o->cond270, 7, 0);
+        if (fn_800BB218(o->radius900, o, o->unk2C4, &start, &target.x, o, &frac, &cell, &side)) {
+            float length = fn_800E1020(&step.x) * (1.0f - frac);
+            float frac2;
+            int cell2;
+            int side2;
+
+            frac = 0.0f;
+            ConditionUpdateBit(o->cond270, 7, 1);
+            fn_800BAFF8(o, &step, cell, side, &target, frac, length);
+            step.x *= frac;
+            step.y *= frac;
+            step.z *= frac;
+            start.x += step.x;
+            start.y += step.y;
+            start.z += step.z;
+            probe = start;
+            if (fn_800BB218(o->radius900, o, o->unk2C4, &probe, &target.x, o, &frac2, &cell2, &side2)) {
+                frac = 0.0f;
+                if (cell != cell2 || (cell == cell2 && side != side2)) {
+                    end = start;
+                } else {
+                    Vec3 slide;
+                    fn_800BAF78(&slide, o->unk2C4, cell2, side2);
+                    fn_800E1098(&slide.x, &slide.x, 5.0f);
+                    end = *(Vec3*)&o->x84;
+                    end.x += slide.x;
+                    end.y += slide.y;
+                    end.z += slide.z;
+                }
+            } else {
+                end = target;
+            }
+            result = result < frac ? result : frac;
+        } else {
+            end = target;
+        }
+    }
+
+    *(Vec3*)&o->x84 = end;
+    o->pos[0] = o->x84;
+    o->pos[1] = o->y88;
+    o->pos[2] = o->z8C;
+    return result;
+}
+// The owner query of message 0x400 as the slot update reads it.
+struct SlotQuery {
+    void* actor;  // 0x00
+    u32 unk04;
+    u32 unk08;
+    int state;    // 0x0C
+    u8 pad10[0x10];
+};
+
+// u_800B1834's OwnerUpdateSlot1 without its actor-class test; `clearEvent` also drops flag 1 afterwards
+// (only fn_800CE538 does). Inlined into the four functions below, each repeating its own null check.
+static inline void MoveUpdateSlot1(MoveOwner* o, int clearEvent) {
+    if (o == 0) {
+        return;
+    }
+
+    MoveSlot* slot = &o->slot1;
+    SlotQuery msg;
+    if (slot->flags & 1) {
+        if (slot->actorId == -1 || o->callback == 0 || o->callback(o, slot->actorId) != 0) {
+            SendMsg(slot->actorId, 0x400, &msg);
+            if (msg.state == 0) {
+                BitClear(&slot->flags, 2);
+                BitClear(&slot->flags, 0);
+                BitClear(&slot->flags, 1);
+            } else if (slot->flags & 4) {
+                slot->timer -= o->time138;
+                if (slot->timer <= 0.0f) {
+                    BitClear(&slot->flags, 0);
+                    BitClear(&slot->flags, 2);
+                }
+            } else if (!(slot->flags & 2) && !(slot->flags & 0x10)) {
+                slot->flags |= 4;
+            }
+        } else {
+            BitClear(&slot->flags, 2);
+            BitClear(&slot->flags, 0);
+            BitClear(&slot->flags, 1);
+        }
+    }
+    if (clearEvent) {
+        BitClear(&slot->flags, 1);
+    }
+}
+
+// Makes the owner's noise heard: registers it as a sight and sound target unless condition 9, 0xA or 0xB is set.
+static inline void MoveReportTarget(MoveOwner* o, u32 flags) {
+    if (o->kind908 != 0 && !HasCondition(o->cond270, 0xB) && !HasCondition(o->cond270, 9)
+        && !HasCondition(o->cond270, 0xA)) {
+        fn_800B42E0(&o->x84, o->id, 3, flags, 101.0f);
+        fn_800B4C50(&o->x84, o->id, 3, flags, 101.0f, 1001.0f);
+    }
+}
+
+// Per-frame sense update of a moving owner (variant A).
+extern "C" int fn_800CE328(MoveOwner* o) {
+    if (o == 0) {
+        return 0;
+    }
+    if (!MemFlagIsSet(o->cond270, 5)) {
+        fn_800B2E34(o, 0, 0);
+        fn_800B3164(o, 0, 0);
+        MoveUpdateSlot1(o, 0);
+    } else {
+        OwnerUpdateSlots((Owner*)o);
+    }
+    MoveReportTarget(o, 0x13);
+    return 1;
+}
+// Per-frame sense update (variant B).
+extern "C" int fn_800CE538(MoveOwner* o) {
+    if (o == 0) {
+        return 0;
+    }
+    if (!MemFlagIsSet(o->cond270, 5)) {
+        fn_800B2E34(o, 0, 1);
+        fn_800B3164(o, 0, 1);
+        MoveUpdateSlot1(o, 1);
+        OwnerExpireAnimActors((Owner*)o);
+    } else {
+        OwnerUpdateSlots((Owner*)o);
+    }
+    MoveReportTarget(o, 0x12);
+    return 1;
+}
+// Per-frame sense update (variant C).
+extern "C" int fn_800CE75C(MoveOwner* o) {
+    if (o == 0) {
+        return 0;
+    }
+    if (!MemFlagIsSet(o->cond270, 5)) {
+        fn_800B2E34(o, 1, 0);
+        fn_800B3164(o, 1, 0);
+        MoveUpdateSlot1(o, 0);
+    } else {
+        OwnerUpdateSlots((Owner*)o);
+    }
+    MoveReportTarget(o, 0x11);
+    return 1;
+}
+// Per-frame sense update (variant D).
+extern "C" int fn_800CE96C(MoveOwner* o) {
+    if (o == 0) {
+        return 0;
+    }
+    if (!MemFlagIsSet(o->cond270, 5)) {
+        fn_800B2E34(o, 0, 1);
+        fn_800B3164(o, 0, 1);
+        MoveUpdateSlot1(o, 0);
+        OwnerExpireAnimActors((Owner*)o);
+    } else {
+        OwnerUpdateSlots((Owner*)o);
+    }
+    MoveReportTarget(o, 0x12);
+    return 1;
+}
 // TODO (not drafted yet, 0x148 bytes at 0x800CEB84)
 // fn_800CEB84
 // TODO (not drafted yet, 0x13C bytes at 0x800CECCC)
@@ -399,8 +1382,69 @@ extern "C" int fn_800CEE08(void* self, u32 id) {
         return 0;
     return 1;
 }
-// TODO (not drafted yet, 0x19C bytes at 0x800CEEC8)
-// fn_800CEEC8
-// TODO (not drafted yet, 0x18C bytes at 0x800CF064)
-// fn_800CF064
+// Whether a hash is in the list (inlined four times below).
+static inline int MoveListHas(BufferArray<u32>* list, u32 hash) {
+    for (u32* p = list->Begin(); p != list->End(); p++) {
+        if (*p == hash) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// As fn_800CEE08, for actor `id` seen by `self`: ghosts must not be on the owner's list, class 2 is refused
+// while the list holds 0x30029DB3, and class 1 is always refused.
+extern "C" int fn_800CEEC8(MoveOwner* self, u32 id) {
+    Msg400 q;
+    memset(&q, 0, sizeof(q));
+    MoveOwner* other;
+    if (SendMsg(id, 0x400, &q) == 0 || (other = (MoveOwner*)q.actor) == 0) {
+        return 0;
+    }
+    int type = (int)(id >> 24);
+    if ((type == 0x13 || type == 2) && (!(q.flags & 2) || q.f10 < 1.1920929e-7f || q.state == 0)) {
+        return 0;
+    }
+    if (type == 0x13) {
+        if (HasCondition(other->cond270, 0xB) != 0) {
+            return 0;
+        }
+        if (MoveListHas(self->known, other->kind908)) {
+            return 0;
+        }
+    } else if (type == 2) {
+        if (MoveListHas(self->known, 0x30029DB3)) {
+            return 0;
+        }
+    } else if (type == 1) {
+        return 0;
+    }
+    return 1;
+}
+// fn_800CEEC8 without the class 1 refusal.
+extern "C" int fn_800CF064(MoveOwner* self, u32 id) {
+    Msg400 q;
+    memset(&q, 0, sizeof(q));
+    MoveOwner* other;
+    if (SendMsg(id, 0x400, &q) == 0 || (other = (MoveOwner*)q.actor) == 0) {
+        return 0;
+    }
+    int type = (int)(id >> 24);
+    if ((type == 0x13 || type == 2) && (!(q.flags & 2) || q.f10 < 1.1920929e-7f || q.state == 0)) {
+        return 0;
+    }
+    if (type == 0x13) {
+        if (HasCondition(other->cond270, 0xB) != 0) {
+            return 0;
+        }
+        if (MoveListHas(self->known, other->kind908)) {
+            return 0;
+        }
+    } else if (type == 2) {
+        if (MoveListHas(self->known, 0x30029DB3)) {
+            return 0;
+        }
+    }
+    return 1;
+}
 // 0x800CF1F0-0x800CF2E0: the pose array's template copies (Commit, Append, GetAlignment, element loops).

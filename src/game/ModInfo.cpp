@@ -35,7 +35,8 @@ struct ModelNode {
 
 // 0x0C-byte entry of the node tree (array30); layout partial.
 struct ModelBone {
-    /*0x00*/ u8 unk00[4];
+    /*0x00*/ u16 position;  // index into ModelDb::restPositions
+    /*0x02*/ u16 rotation;  // index into ModelDb::restRotations
     /*0x04*/ s16 parent;
     /*0x06*/ u8 unk06[2];
     /*0x08*/ int flags;
@@ -48,20 +49,31 @@ struct ModelTexNode {
 };
 
 struct ModelDb {
-    /*0x00*/ u8 unk00[0x04 - 0x00];
+    /*0x00*/ int version;
     /*0x04*/ int count;
-    /*0x08*/ u8 unk08[0x0C - 0x08];
-    /*0x0C*/ int field0C;
-    /*0x10*/ u8 unk10[0x18 - 0x10];
-    /*0x18*/ int field18;
-    /*0x1C*/ u8 unk1C[0x28 - 0x1C];
+    /*0x08*/ int count2C;
+    /*0x0C*/ int field0C;          // texture ids
+    /*0x10*/ u8 unk10[0x14 - 0x10];
+    /*0x14*/ int boneEntryCount;
+    /*0x18*/ int field18;          // node ids
+    /*0x1C*/ int positionCount;
+    /*0x20*/ int restPositionCount;
+    /*0x24*/ int restRotationCount;
     /*0x28*/ ModelNode* nodes;
     /*0x2C*/ ModelTexNode* array2C;
     /*0x30*/ ModelBone* array30;
     /*0x34*/ Vec3* positions;
-    /*0x38*/ u8 unk38[0x44 - 0x38];
+    /*0x38*/ int unk38;
+    /*0x3C*/ Vec3* restPositions;
+    /*0x40*/ s16* restRotations;   // x, y, z of a unit quaternion, scaled by 32767
     /*0x44*/ u16* array44;
     /*0x48*/ u16* array48;
+};
+
+// One entry of a model's pose: the argument of BoneWorldMatrix.
+struct Bone {
+    Quat rot;
+    Vec3 pos;
 };
 
 // Per-model draw slot (lbl_803E4998, 0x70 bytes each, 0x300 slots).
@@ -97,7 +109,17 @@ inline u32 StrHash(const char* s) {
 extern "C" {
 extern ModelDb* lbl_804D4300;
 extern ModelSlot lbl_803E4998[];
-extern u8 lbl_803E19F8[];
+extern Mtx34 lbl_803E19F8[];    // bone matrices
+extern Mtx34 lbl_803DEA58[];    // the same after PlacementToMatrix
+extern int lbl_804D4304;        // size of the loaded database
+void FileFlushBuffer(void* dst, int size);
+void fn_800070C0(void* p);
+void fn_800070E0(void* dst, int size);
+void fn_80007118(void* p);
+void fn_8009FC6C(Mtx34* dst, Mtx34* a, Mtx34* b);
+void fn_800A0030(Vec3* out, Mtx34* m, Vec3* v);
+void fn_800A0168(Mtx34* dst, const Mtx34* src);
+void PSQUATMultiply(float* qa, float* qb, float* qr);
 extern u32 lbl_803F9998[];
 extern u8* gModInfoBits0;
 extern int gModInfoBits0Size;
@@ -116,8 +138,17 @@ typedef int (*FileHandlerFn)(void*, int, void*);
 void FileAddHandler(int type, FileHandlerFn fn, void* ctx);
 
 extern "C" {
-void fn_8003AE54(int count, ModelBone* v, void* a, void* b, void* c, void* out);
+void fn_8003AE54(int count, ModelBone* bones, Mtx34* root, Vec3* positions, Quat* rotations, Mtx34* out);
 }
+void BoneWorldMatrix(Mtx34* out, Bone* bone, float* pos);
+void BoneGetMatrix(Mtx34* m, void* q);
+void BoneSetMatrix(void* outQuat, Mtx34* m);
+void QuatRotateVec(Vec3* out, float* q, Vec3* v);
+void PlacementToMatrix(Mtx34* m, PlaceF* place);
+void Mtx34GetTranslation(Vec3* out, const Mtx34* m);
+void Mtx34StoreTranslation(Mtx34* m, const Vec3* v);
+extern "C" double __frsqrte(double);
+extern "C" float __fres(float);
 int AssetFind(u32 group, u32 name);
 void* VAlloc(int size);
 void BitClear(u32* bits, int bit);
@@ -597,39 +628,277 @@ extern "C" ModelNode* fn_8003A1C0(u32 model) {
     return 0;
 }
 
-// ---- Functions not drafted yet ----
-// TODO (not drafted yet, 0x5C bytes at 0x8003819C)
 // TODO (not drafted yet, 0xE8 bytes at 0x800390F4)
 extern "C" void fn_800390F4();
-// TODO (not drafted yet, 0xB0 bytes at 0x800397F8)
-// TODO (not drafted yet, 0xB0 bytes at 0x800398A8)
 // TODO (not drafted yet, 0x7F4 bytes at 0x80039958)
 extern "C" void fn_80039958();
-// TODO (not drafted yet, 0x200 bytes at 0x8003A1F0)
-extern "C" void fn_8003A1F0();
-// TODO (not drafted yet, 0x27C bytes at 0x8003A3F0)
-extern "C" void fn_8003A3F0();
-// TODO (not drafted yet, 0x430 bytes at 0x8003A66C): set a model's matrix
-void ModelSetMatrix(int model, Mtx34* m, char* name);
-// TODO (not drafted yet, 0x338 bytes at 0x8003AA9C): animate a model
-void ModelAnimate(int model, char* name, int frame);
-// TODO (not drafted yet, 0x80 bytes at 0x8003ADD4)
-// TODO (not drafted yet, 0x4B8 bytes at 0x8003AE54)
-// TODO (not drafted yet, 0xF4 bytes at 0x8003B30C)
-// TODO (not drafted yet, 0xA4 bytes at 0x8003B400)
-// TODO (not drafted yet, 0x94 bytes at 0x8003B4A4)
-// TODO (not drafted yet, 0x454 bytes at 0x8003B538)
 
+// Square root through the reciprocal square root estimate. Retail has the paired-single asm block
+// (ps_rsqrte/ps_res); kept in C while the unit does not fully match.
+static inline float FastSqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = __fres(__frsqrte(x));
+    }
+    return r;
+}
 
-// 0x8003ADD4: build the bone matrices of a model into the shared buffer
-extern "C" void* fn_8003ADD4(void* a, int model, void* b, void* c) {
+static inline float MaxF(float a, float b) {
+    return (a > b) ? a : b;
+}
+
+// The rest pose of a node. Retail repeats both blocks in fn_8003A1F0, ModelAnimate and twice in fn_8003AE54.
+static inline void ModelRestPosition(const ModelBone* bone, Vec3* out) {
+    const Vec3* p = &lbl_804D4300->restPositions[bone->position];
+    out->x = p->x;
+    out->y = p->y;
+    out->z = p->z;
+}
+
+static inline void ModelRestRotation(const ModelBone* bone, Quat* q) {
+    const s16* r = &lbl_804D4300->restRotations[bone->rotation * 3];
+    q->x = r[0] * (1.0f / 32767.0f);
+    q->y = r[1] * (1.0f / 32767.0f);
+    q->z = r[2] * (1.0f / 32767.0f);
+    q->w = FastSqrt(MaxF(0.0f, 1.0f - (q->x * q->x + q->y * q->y + q->z * q->z)));
+}
+
+// 0x8003A1F0: the matrices of a model's nodes from a pose (map: node id -> pose entry, 0xFF: rest pose)
+extern "C" Mtx34* fn_8003A1F0(int model, Bone* pose, u8* map) {
+    if (pose == 0 || map == 0) {
+        return 0;
+    }
     int idx = (u16)model;
     if (idx >= 0 && idx < lbl_804D4300->count) {
         ModelNode* n = &lbl_804D4300->nodes[idx];
-        fn_8003AE54(n->boneCount, &lbl_804D4300->array30[n->field3E], a, b, c, lbl_803E19F8);
+        Mtx34* out = lbl_803E19F8;
+        u16* ids = lbl_804D4300->array48 + n->field42;
+        ModelBone* bone = &lbl_804D4300->array30[n->field3E];
+        int count = n->boneCount;
+        int i;
+
+        for (i = 0; i < count; i++, ids++, out++, bone++) {
+            int e = map[*ids];
+            if (e != 0xFF) {
+                BoneWorldMatrix(out, &pose[e], &pose[e].pos.x);
+            } else {
+                Quat rot;
+                Vec3 pos;
+
+                ModelRestPosition(bone, &pos);
+                ModelRestRotation(bone, &rot);
+                BoneWorldMatrix(out, (Bone*)&rot, &pos.x);
+            }
+        }
         return lbl_803E19F8;
     }
     return 0;
+}
+
+// 0x8003A3F0: the same matrices in PlacementToMatrix form
+extern "C" Mtx34* fn_8003A3F0(int model, Bone* pose, u8* map) {
+    Mtx34* src = fn_8003A1F0(model, pose, map);
+    if (src != 0) {
+        int count = ModelBoneCount(model);
+        int i;
+
+        for (i = 0; i < count; i++) {
+            PlacementToMatrix(&lbl_803DEA58[i], (PlaceF*)&src[i]);
+        }
+        return lbl_803DEA58;
+    }
+    return 0;
+}
+
+// 0x8003A66C: turn a model's pose from node-relative into model (or matrix) space
+void ModelSetMatrix(int model, Mtx34* m, char* name) {
+    int idx = (u16)model;
+    if (idx >= 0 && idx < lbl_804D4300->count) {
+        ModelMapNodes(idx);
+        ModelNode* n = &lbl_804D4300->nodes[idx];
+        u8* map = gModInfoBits1;
+        ModelBone* bone = &lbl_804D4300->array30[n->field3E];
+        u16* ids = lbl_804D4300->array48 + n->field42;
+        int count = n->boneCount;
+        Bone* pose = (Bone*)name;
+        Bone root;
+
+        if (m != 0) {
+            BoneSetMatrix(&root.rot, m);
+            root.pos.x = ((PlaceF*)m)->pos.x;
+            root.pos.y = ((PlaceF*)m)->pos.y;
+            root.pos.z = ((PlaceF*)m)->pos.z;
+        } else {
+            root.rot.x = 0.0f;
+            root.rot.y = 0.0f;
+            root.rot.z = 0.0f;
+            root.rot.w = 1.0f;
+            root.pos.x = 0.0f;
+            root.pos.y = 0.0f;
+            root.pos.z = 0.0f;
+        }
+        u16* id = ids;
+        int i;
+        for (i = 0; i < count; i++, bone++, id++) {
+            Bone* b = &pose[map[*id]];
+            int parent = bone->parent;
+            if (parent >= 0 && parent < count) {
+                Vec3 pos;
+                Quat neg;
+                Quat rot;
+                Bone* p = &pose[map[ids[parent]]];
+
+                PSQUATMultiply(&b->rot.x, &p->rot.x, &rot.x);
+                neg.x = -p->rot.x;
+                neg.y = -p->rot.y;
+                neg.z = -p->rot.z;
+                neg.w = -p->rot.w;
+                QuatRotateVec(&pos, &neg.x, &b->pos);
+                pos.x += p->pos.x;
+                pos.y += p->pos.y;
+                pos.z += p->pos.z;
+                b->rot.x = rot.x;
+                b->rot.y = rot.y;
+                b->rot.z = rot.z;
+                b->rot.w = rot.w;
+                b->pos.x = pos.x;
+                b->pos.y = pos.y;
+                b->pos.z = pos.z;
+            } else {
+                Vec3 pos;
+                Quat conj;
+                Quat rot;
+
+                PSQUATMultiply(&b->rot.x, &root.rot.x, &rot.x);
+                conj.x = -root.rot.x;
+                conj.y = -root.rot.y;
+                conj.z = -root.rot.z;
+                conj.w = root.rot.w;
+                QuatRotateVec(&pos, &conj.x, &b->pos);
+                pos.x += root.pos.x;
+                pos.y += root.pos.y;
+                pos.z += root.pos.z;
+                b->rot.x = rot.x;
+                b->rot.y = rot.y;
+                b->rot.z = rot.z;
+                b->rot.w = rot.w;
+                b->pos.x = pos.x;
+                b->pos.y = pos.y;
+                b->pos.z = pos.z;
+            }
+        }
+    }
+}
+
+// 0x8003AA9C: build a model's node id map; with a flag, also fill the pose with the rest pose
+u8* ModelAnimate(int model, char* name, int frame) {
+    if (frame != 0 || lbl_804D431C != (u16)model) {
+        int idx = (u16)model;
+        lbl_804D431C = idx;
+        ModelMapFill(gModInfoBits1, gModInfoBits1Size);
+        if (idx >= 0 && idx < lbl_804D4300->count) {
+            ModelNode* n = &lbl_804D4300->nodes[idx];
+            ModelBone* bone = &lbl_804D4300->array30[n->field3E];
+            int count = n->boneCount;
+            u16* ids = lbl_804D4300->array48 + n->field42;
+            Bone* pose = (Bone*)name;
+            int i;
+
+            if (pose != 0 && frame != 0) {
+                for (i = 0; i < count; i++, ids++, bone++, pose++) {
+                    gModInfoBits1[*ids] = i;
+                    ModelRestPosition(bone, &pose->pos);
+                    ModelRestRotation(bone, &pose->rot);
+                }
+            } else {
+                for (i = 0; i < count; i++) {
+                    gModInfoBits1[ids[i]] = i;
+                }
+            }
+        }
+    }
+    return gModInfoBits1;
+}
+
+// 0x8003ADD4: build the bone matrices of a model into the shared buffer
+extern "C" void* fn_8003ADD4(Mtx34* root, int model, Vec3* positions, Quat* rotations) {
+    int idx = (u16)model;
+    if (idx >= 0 && idx < lbl_804D4300->count) {
+        ModelNode* n = &lbl_804D4300->nodes[idx];
+        fn_8003AE54(n->boneCount, &lbl_804D4300->array30[n->field3E], root, positions, rotations, lbl_803E19F8);
+        return lbl_803E19F8;
+    }
+    return 0;
+}
+
+// Places a node relative to its parent's matrix. Retail repeats the block three times in fn_8003AE54.
+static inline void ModelAttach(Mtx34* out, Mtx34* local, Mtx34* parent) {
+    Mtx34 inverse;
+    Vec3 pos;
+    Vec3 origin;
+
+    fn_8009FC6C(out, local, parent);
+    fn_800A0168(&inverse, parent);
+    Mtx34GetTranslation(&pos, local);
+    fn_800A0030(&pos, &inverse, &pos);
+    Mtx34GetTranslation(&origin, parent);
+    pos.x += origin.x;
+    pos.y += origin.y;
+    pos.z += origin.z;
+    Mtx34StoreTranslation(out, &pos);
+}
+
+// 0x8003AE54: the matrices of a model's nodes under a root matrix, with optional per-node positions and
+// rotations in place of the rest pose
+extern "C" void fn_8003AE54(int count, ModelBone* bones, Mtx34* root, Vec3* positions, Quat* rotations,
+                            Mtx34* out) {
+    Vec3 rootPos;
+    Vec3 pos;
+    Quat rot;
+    Mtx34 local;
+    int i;
+
+    rootPos.x = 0.0f;
+    rootPos.y = 0.0f;
+    rootPos.z = 0.0f;
+    if (rotations != 0) {
+        rot.x = rotations[0].x;
+        rot.y = rotations[0].y;
+        rot.z = rotations[0].z;
+        rot.w = rotations[0].w;
+    } else {
+        ModelRestRotation(bones, &rot);
+    }
+    BoneGetMatrix(&local, &rot);
+    Mtx34StoreTranslation(&local, &rootPos);
+    ModelAttach(out, &local, root);
+    for (i = 1; i < count; i++) {
+        if (rotations != 0) {
+            rot.x = rotations[i].x;
+            rot.y = rotations[i].y;
+            rot.z = rotations[i].z;
+            rot.w = rotations[i].w;
+        } else {
+            ModelRestRotation(&bones[i], &rot);
+        }
+        BoneGetMatrix(&local, &rot);
+        if (positions != 0) {
+            pos.x = positions[i].x;
+            pos.y = positions[i].y;
+            pos.z = positions[i].z;
+        } else {
+            ModelRestPosition(&bones[i], &pos);
+        }
+        Mtx34StoreTranslation(&local, &pos);
+        int parent = bones[i].parent;
+        if (parent >= 0 && parent < 0xFE) {
+            ModelAttach(&out[i], &local, &out[parent]);
+        } else if (parent == -1) {
+            ModelAttach(&out[i], &local, root);
+        }
+    }
 }
 
 // 0x8003B30C: free the data of every used draw slot and both bit tables
@@ -682,4 +951,118 @@ extern "C" void fn_8003B4A4() {
     memset(lbl_803F9998, 0, 100);
     lbl_803F9998[0] |= 1;
     FileAddHandler(6, fn_8003B538, 0);
+}
+
+static inline bool Fits(int avail, int need) {
+    return avail > 0 && need > 0;
+}
+
+// 0x8003B538: chunk loader for file type 6: byte-swap the model database and relocate its tables
+extern "C" int fn_8003B538(void* data, int size, void* ctx) {
+    char* p = (char*)data;
+    int left;
+    ModelDb* db;
+    int i;
+    int bytes;
+
+    lbl_804D4304 = size;
+    db = (ModelDb*)(size > 0 ? p : 0);
+    lbl_804D4300 = db;
+    left = size - 0x50;
+    p += 0x50;
+    FileFlushBuffer(db, 0x50);
+    if (db->version < 0x12) {
+        return 0;
+    }
+    if (db->version > 0x12) {
+        return 0;
+    }
+    if (db->count == 0) {
+        db->nodes = 0;
+        db->array2C = 0;
+        db->array30 = 0;
+        db->positions = 0;
+        db->unk38 = 0;
+        db->restPositions = 0;
+        db->restRotations = 0;
+        db->array44 = 0;
+        db->array48 = 0;
+        return 1;
+    }
+
+    bytes = db->count * sizeof(ModelNode);
+    db->nodes = (ModelNode*)(Fits(left, bytes) ? p : 0);
+    p += bytes;
+    left -= bytes;
+    for (i = 0; i < db->count; i++) {
+        ModelNode* n = &db->nodes[i];
+        FileFlushBuffer(n, 0x18);
+        FileFlushBuffer(n->field18, 0x18);
+        fn_80007118((char*)n + 0x30);
+        fn_80007118(&n->field32);
+        fn_80007118(&n->field34);
+        fn_80007118(&n->field36);
+        fn_80007118((char*)n + 0x38);
+        fn_80007118((char*)n + 0x3A);
+        fn_80007118((char*)n + 0x3C);
+        fn_80007118(&n->field3E);
+        fn_80007118(&n->boneCount);
+        fn_80007118(&n->field42);
+        fn_80007118((char*)n + 0x44);
+        fn_80007118(&n->positionIndex);
+    }
+
+    bytes = db->count2C * sizeof(ModelTexNode);
+    db->array2C = (ModelTexNode*)(Fits(left, bytes) ? p : 0);
+    p += bytes;
+    left -= bytes;
+    for (i = 0; i < db->count2C; i++) {
+        fn_800070E0(&db->array2C[i], sizeof(ModelTexNode));
+    }
+
+    bytes = db->boneEntryCount * sizeof(ModelBone);
+    db->array30 = (ModelBone*)(Fits(left, bytes) ? p : 0);
+    p += bytes;
+    left -= bytes;
+    for (i = 0; i < db->boneEntryCount; i++) {
+        ModelBone* b = &db->array30[i];
+        fn_80007118(&b->position);
+        fn_80007118(&b->rotation);
+        fn_80007118(&b->parent);
+        fn_800070C0(&b->flags);
+    }
+
+    bytes = db->positionCount * sizeof(Vec3);
+    db->positions = (Vec3*)(Fits(left, bytes) ? p : 0);
+    p += bytes;
+    left -= bytes;
+    fn_800070E0(db->positions, bytes);
+
+    bytes = db->restPositionCount * sizeof(Vec3);
+    db->restPositions = (Vec3*)(Fits(left, bytes) ? p : 0);
+    p += bytes;
+    left -= bytes;
+    FileFlushBuffer(db->restPositions, bytes);
+
+    bytes = db->restRotationCount * 3 * sizeof(s16);
+    db->restRotations = (s16*)(Fits(left, bytes) ? p : 0);
+    p += bytes;
+    left -= bytes;
+    fn_800070E0(db->restRotations, bytes);
+
+    bytes = db->field0C * sizeof(u16);
+    db->array44 = (u16*)(Fits(left, bytes) ? p : 0);
+    p += bytes;
+    left -= bytes;
+    fn_800070E0(db->array44, bytes);
+
+    bytes = db->field18 * sizeof(u16);
+    db->array48 = (u16*)(Fits(left, bytes) ? p : 0);
+    fn_800070E0(db->array48, bytes);
+
+    if (db->nodes != 0 && db->array2C != 0 && db->array30 != 0 && db->positions != 0 && db->restPositions != 0
+        && db->restRotations != 0 && db->array44 != 0 && db->array48 != 0) {
+        return 1;
+    }
+    return 0;
 }

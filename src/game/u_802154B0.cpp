@@ -61,6 +61,13 @@ struct MenuScreen {
 struct MenuButtonA : MenuItem {
     void (*onPress)(int); // 0x20
     int arg;              // 0x24
+
+    // A shortcut-only button (built inline twice in fn_80217C3C).
+    MenuButtonA(int x, int y, int w, int h, void (*f)(int), int a) : MenuItem(x, y, w, h) {
+        onPress = f;
+        arg = a;
+        flags &= ~1;
+    }
 };
 struct MenuButtonB : MenuItem {
     int sprite;           // 0x20
@@ -162,6 +169,7 @@ struct MenuLabel : MenuItem {
         arg1 = b;
         arg2 = c;
     }
+    MenuLabel(int x, int y, int w, int h, u8 k, u32 key, int a, int b, int c);
 };
 
 // An item with a list of key hashes.
@@ -799,6 +807,116 @@ void MenuLabelInit(MenuLabel* label, u8 kind, const char* text, int a, int b, in
     label->arg2 = c;
 }
 
+// The label constructor the menu builders use: the text comes from a key hash (fn_80217C3C).
+inline MenuLabel::MenuLabel(int x, int y, int w, int h, u8 k, u32 key, int a, int b, int c) : MenuItem(x, y, w, h) {
+    MenuLabelInit(this, k, (const char*)StrFindKeySkip(key), a, b, c);
+}
+
+int GhostHintDebugDraw();
+void MenuMainMenu();
+void MenuGotoScreen(const char* name);
+extern "C" void fn_8021A15C();
+
+// Builds the in-game menu page: level, main menu and "go to screen" labels and two hidden buttons.
+extern "C" void fn_80217C3C() {
+    MenuLabel* label;
+    MenuButtonA* button;
+
+    lbl_8049EB38.tick = 0;
+    lbl_8049EB38.exit = (void (*)())GhostHintDebugDraw;
+    lbl_8049EB38.onOpen = 0;
+    lbl_8049EB38.onClose = 0;
+    lbl_8049EB38.unk98 = 0;
+    label = new MenuLabel(0, 0, 0x280, 0x74, 0x12, 0xFAF8B963, (int)fn_8021A15C, 0, 0);
+    label->hold0 = 3000.0f;
+    MenuPageAdd(&lbl_8049EB38, label, -1);
+    label = new MenuLabel(0, 0, 0x280, 0x56, 0x12, 0x7BCF3935, (int)MenuMainMenu, 0, 0);
+    label->hold0 = 3000.0f;
+    MenuPageAdd(&lbl_8049EB38, label, -1);
+    label = new MenuLabel(0, 0, 0x280, 0x38, 0x12, 0x57004844, (int)MenuGotoScreen, (int)lbl_804D3458, 0);
+    label->hold0 = 3000.0f;
+    MenuPageAdd(&lbl_8049EB38, label, -1);
+    button = new MenuButtonA(0, 0, 0, 0, 0, 0);
+    MenuPageAdd(&lbl_8049EB38, button, 2);
+    button = new MenuButtonA(0, 0, 0, 0, 0, 0);
+    MenuPageAdd(&lbl_8049EB38, button, 4);
+}
+
+float fn_800A1394(float angle);
+
+// Draw the armed page if there is one, else the current screen (the block repeats six times in
+// fn_80215654 and again in fn_80215B40).
+static inline void MenuDrawCurrent(int widget, int alpha) {
+    if (lbl_804D345C > -1 && (lbl_804D3430 == 0 || lbl_804D53CC != 0)) {
+        fn_8021E9FC(lbl_8049EE58[lbl_804D345C], widget, alpha);
+    } else {
+        fn_8022034C(alpha);
+    }
+}
+
+// Menu fade: draws the menu with the alpha of the running fade and steps the capture flags.
+extern "C" void fn_80215654() {
+    switch (lbl_804D53E0) {
+    case 0:
+        break;
+    case 1:
+        MenuDrawCurrent(0, 0xFF);
+        break;
+    case 4:
+        if (lbl_804D53D0 == 1) {
+            if (lbl_804D53C0 < 0.0f) {
+                lbl_804D53C0 = 0.0f;
+                lbl_804D53D0 = 3;
+            } else if (500.0f == lbl_804D53C0) {
+                lbl_804D53C4 = 0;
+                lbl_804D53CC = 1;
+            }
+            float t = fn_800A1394(90.0f * (500.0f - lbl_804D53C0) / 500.0f);
+            int alpha = (int)(255.0f * t * t);
+            MenuDrawCurrent(0, alpha);
+        } else if (lbl_804D53D0 == 2) {
+            if (lbl_804D53C0 < 0.0f) {
+                lbl_804D53D0 = 0;
+                fn_8013E990(1.0f);
+            } else {
+                float t = fn_800A1394(90.0f * lbl_804D53C0 / 500.0f);
+                int alpha = (int)(255.0f * t * t);
+                MenuDrawCurrent(0, alpha);
+            }
+        } else if (lbl_804D53D0 == 3) {
+            MenuDrawCurrent(0, 0xFF);
+        }
+        break;
+    default:
+        if (lbl_804D3430 != 0) {
+            if (lbl_804D53C4 != 0) {
+                if (lbl_804D53C0 < 0.0f) {
+                    lbl_804D53C0 = 0.0f;
+                    lbl_804D53C4 = 0;
+                    lbl_804D53CC = 1;
+                }
+                fn_801EAEAC();
+                float t = fn_800A1394(90.0f * (500.0f - lbl_804D53C0) / 500.0f);
+                int alpha = (int)(255.0f * t * t);
+                MenuDrawCurrent(0, alpha);
+                if (lbl_804D53C4 != 0) {
+                    GfxFbSave(0);
+                }
+            } else if (lbl_804D53D0 == 2) {
+                if (lbl_804D53C0 < 0.0f) {
+                    lbl_804D53D0 = 0;
+                } else {
+                    fn_801EAEAC();
+                    float t = fn_800A1394(90.0f * lbl_804D53C0 / 500.0f);
+                    int alpha = (int)(255.0f * t * t);
+                    MenuDrawCurrent(0, alpha);
+                }
+            }
+        }
+        break;
+    }
+}
+
 // MenuFramePrepare: capture the framebuffer when the menu opens or is resumed.
 extern "C" void fn_80215A24() {
     if ((lbl_804D53E0 >= 2 || lbl_804D53E0 < 0) && lbl_804D3430 != 0) {
@@ -836,11 +954,7 @@ extern "C" int fn_80215B40(int widget) {
     } else if (lbl_804D53CC != 0 || lbl_804D53D0 == 1) {
         TextSysInit();
         if (widget != -1) {
-            if (lbl_804D345C > -1 && (lbl_804D3430 == 0 || lbl_804D53CC != 0)) {
-                fn_8021E9FC(lbl_8049EE58[lbl_804D345C], widget, 0xFF);
-            } else {
-                fn_8022034C(0xFF);
-            }
+            MenuDrawCurrent(widget, 0xFF);
             fn_801EAEAC();
         }
         return 1;
