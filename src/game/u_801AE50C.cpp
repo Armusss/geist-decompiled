@@ -266,7 +266,9 @@ struct EnemyObj {
     IVec3 pos;       // 0x24: fixed-point position
     u8 pad30[0x38 - 0x30];
     int handle;      // 0x38
-    u8 pad3C[0x84 - 0x3C];
+    u8 pad3C[0x4C - 0x3C];
+    int flags4C;     // 0x4C
+    u8 pad50[0x84 - 0x50];
     float x;         // 0x84
     float y;         // 0x88
     float z;         // 0x8C
@@ -274,9 +276,12 @@ struct EnemyObj {
     EnemyDesc* desc; // 0xC4
     u8 padC8[0xCC - 0xC8];
     int model;       // 0xCC
-    u8 padD0[0xD4 - 0xD0];
+    int fD0;         // 0xD0
     int fD4;         // 0xD4
-    u8 padD8[0xF0 - 0xD8];
+    u8 padD8[0xE0 - 0xD8];
+    int fE0;         // 0xE0: bone name shaken by the draw function
+    int fE4;         // 0xE4: model node name
+    u8 padE8[0xF0 - 0xE8];
     char* bones;     // 0xF0
     u8 padF4[0x10C - 0xF4];
     void* cb10C;     // 0x10C: state copy callback
@@ -284,7 +289,8 @@ struct EnemyObj {
     EnemyData* data; // 0x130
     u8 pad134[0x138 - 0x134];
     float f138;      // 0x138
-    u8 pad13C[0x214 - 0x13C];
+    float f13C;      // 0x13C
+    u8 pad140[0x214 - 0x140];
     int f214;        // 0x214: bone last hit
     u8 pad218[0x240 - 0x218];
     Vec3 vel;        // 0x240
@@ -309,7 +315,8 @@ struct EnemyObj {
     int f8F0;        // 0x8F0
     u8 pad8F4[0x8F8 - 0x8F4];
     int f8F8;        // 0x8F8
-    u8 pad8FC[0x904 - 0x8FC];
+    float f8FC;      // 0x8FC
+    u8 pad900[0x904 - 0x900];
     float health;    // 0x904
     u8 pad908[0x918 - 0x908];
     float f918;      // 0x918
@@ -1735,8 +1742,150 @@ extern "C" int fn_801B28F4(EnemyObj* o, EnemyQueryMsg* q) {
     return 0;
 }
 
-// TODO (not drafted yet, 0x634 bytes at 0x801B2CE8): game logic
-extern "C" void fn_801B2CE8();
+struct Skin;
+
+// The draw parameters handed to fn_801B2CE8.
+struct EnemyDrawArgs {
+    u8 pad00[0x10];
+    int mode;        // 0x10: a Skin starts here
+    u8 color[4];     // 0x14
+};
+
+extern "C" float* fn_800FD424(int team);
+extern "C" int fn_801409EC(int index);
+void ItemColorDrawQuad(int drawId, int pos, int width, int height, float* color);
+void ItemColorApply(int model, int color, int variant);
+void CrouchSpawnFx(Actor* a, int b);
+Actor* GetPlayer(void);
+Skin* SkinBlendTint(Skin* skin, int r, int g, int b, float t);
+extern "C" int fn_800AFD20(void* owner);
+unsigned char* ModelAnimate(int model, char* bones, int a);
+extern "C" Mtx34* fn_8003A1F0(int model, char* bones, unsigned char* anim);
+extern "C" void fn_8003F15C(int model, Mtx34* mtx, int a, Skin* skin, int flags, float t);
+int ModelNodeIndex(int model, int name);
+int ModelFindBone(int model, int name);
+void ModelNodeSetupByName(int model, int node, int a, int b);
+void Mtx34SetTranslation(Mtx34* m, const Vec3* v);
+extern "C" void fn_8009FC6C(Mtx34* out, Mtx34* a, Mtx34* b);
+extern "C" int fn_800C5E6C(void);
+void* ActorGet(int index);
+extern "C" int fn_800BA84C(int id);
+
+// The team marker above the body; inlined twice in fn_801B2CE8 (two position slots).
+static inline void EnemyDrawTeamMarker(EnemyObj* o) {
+    float* color = fn_800FD424(PlayerTeam(HandleToPlayer(OwnerId((Owner*)o))));
+    Vec3 pos;
+    pos.x = (float)o->pos.x;
+    pos.y = (float)o->pos.y;
+    pos.z = (float)o->pos.z;
+    pos.z += 450.0f;
+    ItemColorDrawQuad(fn_801409EC(5), (int)&pos, 0x60, 0x60, color);
+}
+
+// Draw function: marker, flash tint, a shaking bone, team colour and the model itself.
+extern "C" int fn_801B2CE8(EnemyObj* o, EnemyDrawArgs* args) {
+    if (o == 0) {
+        return 0;
+    }
+    EnemyData* d = o->data;
+    if (d->fC != -1) {
+        if (fn_80116E08((Actor*)o) == 0) {
+            return 1;
+        }
+        if (d->f10 != -1 && (int)((u32)d->f10 >> 24) == 2) {
+            EnemyDrawTeamMarker(o);
+            return 1;
+        }
+    } else if (o->link->fBC != -1) {
+        if (o->link->f60 > 0.0f) {
+            CrouchSpawnFx((Actor*)o, 3);
+        }
+        return 1;
+    }
+    if (d->fC == -1 && fn_80116E08((Actor*)o) == 0) {
+        if (PlayerInHost(GetPlayer()) != 0) {
+            int fade = (int)d->f28;
+            args->color[0] = fade;
+            args->color[1] = fade;
+            args->color[2] = fade;
+            args->color[3] = 0;
+            args->mode = 1;
+        } else {
+            args->color[0] = 0xFF;
+            args->color[1] = 0xFF;
+            args->color[2] = 0xFF;
+            args->color[3] = 0xFF;
+            args->mode = 1;
+        }
+    }
+    float flash = d->f4C;
+    Skin* skin;
+    if (flash > 0.0f) {
+        float t;
+        if (flash < 67.0f) {
+            t = flash / 67.0f;
+        } else if (flash > 233.0f) {
+            t = (300.0f - flash) / 67.0f;
+        } else {
+            t = 1.0f;
+        }
+        skin = SkinBlendTint((Skin*)&args->mode, 0xFF, 0, 0, t);
+    } else {
+        skin = (Skin*)&args->mode;
+    }
+    EnemyDrawTeamMarker(o);
+    if (o->f13C > 20000.0f) {
+        ActorPlayAnim(o->handle, 0xDBE2CAE6, o->handle);
+    }
+    o->f13C = 0.0f;
+    int model = fn_800AFD20(o);
+    Mtx34* mtx = fn_8003A1F0(model, o->bones, ModelAnimate(o->model, 0, 0));
+    if (!(o->flags4C & 1)) {
+        if (fn_80162940(o->sm894, 0x100000) != 0) {
+            int node = ModelNodeIndex(o->model, o->fE4);
+            int bone = ModelFindBone(o->model, o->fE0);
+            if (node != -1) {
+                ModelNodeSetupByName(o->model, node, 1, 1);
+            }
+            if (bone != -1) {
+                Vec3 jitter;
+                jitter.x = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+                jitter.y = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+                jitter.z = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+                Mtx34 shake;
+                Mtx34SetTranslation(&shake, &jitter);
+                fn_8009FC6C(&mtx[bone], &mtx[bone], &shake);
+            }
+        } else {
+            int node = ModelNodeIndex(o->model, o->fE4);
+            if (node != -1) {
+                ModelNodeSetupByName(o->model, node, 0, 1);
+            }
+        }
+    }
+    if (fn_802A1D04() != 0) {
+        int found;
+        QueryGet(&found, 0x4B000000, 0x896F8C7F);
+        if (found != 0 && PlayerInHost((Actor*)ActorGet(fn_800C5E6C())) == 0) {
+            found = 0;
+        }
+        if (found != 0) {
+            ItemColorApply(o->model, -1, -1);
+        } else {
+            ItemColorApply(o->model, -1, PlayerTeam(HandleToPlayer(o->handle)));
+        }
+    }
+    if (o->f8F8 == 6) {
+        float length = (float)fn_800BA84C(9);
+        float t = EnemyClamp((length - o->f8FC) / length, 0.0f, 1.0f);
+        if (t > 0.0f) {
+            fn_8003F15C(model, mtx, o->fD0, skin, 0, t);
+        }
+    } else {
+        fn_8003F15C(model, mtx, o->fD0, skin, 0, fn_80116E08((Actor*)o) != 0 ? 1.0f : d->f28 / 255.0f);
+    }
+    return 1;
+}
 
 void* VAlloc(int size);
 void VFree(void* p);
