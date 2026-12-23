@@ -218,12 +218,14 @@ struct SoundSlot {
     int pos[3];       // 0x88
     int pad94;        // 0x94
     int dist;         // 0x98: distance to the nearest listener (fn_80175A90)
-    int pad9C;        // 0x9C
+    int delay;        // 0x9C: frames until the next range check
 };
 
 struct SoundDef {
     int volume;       // 0x00
-    u8 pad4[0x14 - 4];
+    u8 pad4[0x8 - 4];
+    int range;        // 0x08: audible distance
+    u8 padC[0x14 - 0xC];
     int baseVolume;   // 0x14
     int reverb;       // 0x18: MIDI controller 0x5B (reverb send) value
     int group;        // 0x1C: pause group
@@ -267,7 +269,7 @@ extern int lbl_804D4FB8;
 extern int lbl_804D4F8C;
 
 extern "C" void fn_80171F40(int* pos);
-extern "C" void fn_80175A90(Vec3* out, int* pos, int* dist);
+extern "C" int fn_80175A90(Vec3* out, int* pos, int* dist);
 
 static inline int SoundSlotIndex(int h) {
     int idx;
@@ -679,8 +681,8 @@ extern "C" int fn_8016EDD8(int handle, int* pos) {
     if (idx > -1 && idx < 0x100) {
         SoundSlot* slot = &lbl_804D4FBC[idx];
         if (slot->kind != 0 && slot->music == 0) {
-            Vec3 dir = {0.0f, 0.0f, 0.0f};
             Vec3 p;
+            Vec3 dir = {0.0f, 0.0f, 0.0f};
             slot->pos[0] = pos[0];
             slot->pos[1] = pos[1];
             slot->pos[2] = pos[2];
@@ -2012,6 +2014,82 @@ allpass::allpass() {
 }
 
 // TODO (not drafted yet, 0x72C bytes at 0x80175030): fn_80175030
-// TODO (not drafted yet, 0x334 bytes at 0x8017575C): fn_8017575C
 // TODO (not drafted yet, 0x2A8 bytes at 0x80175A90): fn_80175A90
+// SoundSlotsUpdate: every few frames re-checks each playing sound: drops the finished ones, updates the emitters
+// and parks (kind 3) or restarts the looping ones as the listener moves.
+extern "C" void fn_8017575C(int frames) {
+    int off;
+    int i;
+
+    for (i = 0, off = 0; i < 0x100; i++, off += sizeof(SoundSlot)) {
+        SoundSlot* slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+        if (slot->kind == 1) {
+            slot->delay -= frames;
+            if (((SoundSlot*)((char*)lbl_804D4FBC + off))->delay < 0) {
+                ((SoundSlot*)((char*)lbl_804D4FBC + off))->delay = 0;
+                slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                if (slot->music == 0) {
+                    if (!(lbl_804D4F68[slot->def].flags & 1) && !sndCheckEmitter(&slot->emitter)) {
+                        if (lbl_804D4F70 != 0) {
+                            slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                            DebugPrintf("SndUpdate %d (%s) %d - ended\n", slot->def, lbl_804D4F3C[slot->def],
+                                        slot->dist);
+                        }
+                        sndRemoveEmitter(&((SoundSlot*)((char*)lbl_804D4FBC + off))->emitter);
+                        ((SoundSlot*)((char*)lbl_804D4FBC + off))->kind = 0;
+                        slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                        if (slot->onStop != 0) {
+                            slot->onStop(slot->stopArg);
+                        }
+                    } else {
+                        Vec3 p;
+                        Vec3 dir = {0.0f, 0.0f, 0.0f};
+                        SoundDef* def;
+
+                        slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                        fn_80175A90(&p, slot->pos, &slot->dist);
+                        slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                        def = &lbl_804D4F68[slot->def];
+                        if ((def->flags & 1) && slot->dist - 5000 > def->range) {
+                            if (lbl_804D4F70 != 0) {
+                                DebugPrintf("SndUpdate %d (%s) %d - fell out of range\n", slot->def,
+                                            lbl_804D4F3C[slot->def], slot->dist);
+                            }
+                            sndRemoveEmitter(&((SoundSlot*)((char*)lbl_804D4FBC + off))->emitter);
+                            ((SoundSlot*)((char*)lbl_804D4FBC + off))->kind = 3;
+                        } else {
+                            sndUpdateEmitter(&slot->emitter, (SND_FVECTOR*)&p, (SND_FVECTOR*)&dir, (u8)slot->volume,
+                                             0);
+                        }
+                    }
+                } else if (sndFXCheck(slot->voice) == -1) {
+                    if (lbl_804D4F70 != 0) {
+                        slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                        DebugPrintf("SndUpdate %d (%s) %d - ended\n", slot->def, lbl_804D4F3C[slot->def],
+                                    slot->dist);
+                    }
+                    ((SoundSlot*)((char*)lbl_804D4FBC + off))->kind = 0;
+                    slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                    if (slot->onStop != 0) {
+                        slot->onStop(slot->stopArg);
+                    }
+                }
+            }
+        } else if (slot->kind == 3) {
+            Vec3 p;
+
+            fn_80175A90(&p, slot->pos, &slot->dist);
+            slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+            if (slot->dist - 4000 < lbl_804D4F68[slot->def].range) {
+                if (lbl_804D4F70 != 0) {
+                    DebugPrintf("SndUpdate %d (%s) %d - back in range\n", slot->def, lbl_804D4F3C[slot->def],
+                                slot->dist);
+                }
+                slot = (SoundSlot*)((char*)lbl_804D4FBC + off);
+                fn_80175030(slot->def, slot->pos, slot->onStop, slot->stopArg, i);
+            }
+        }
+    }
+}
+
 revmodel lbl_8046F8FC;   // its constructor runs from __sinit_Msx_cpp
