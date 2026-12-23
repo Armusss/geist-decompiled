@@ -1155,6 +1155,30 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - u_80161FF4 33 -> 36/59. 0 diffs: fn_80162EDC, fn_801635F4, fn_80163A80. Fn80161FF4 359 and Fn8016295C 339: complete
   logic, C stand-ins for the VecNormalize and FastSqrt asm blocks (not allowed until the unit is Matching).
 
+### 2026-12-23 opus-1 p58 (Part A: tidy and add 16 matching drafts; Part B: first source; no unit flipped)
+
+Part A, all 0 diffs: u_801AE50C fn_801AF410/AF4D0 (a bool return removes the last diff)/AF5AC/AF71C/B2168/B44E4
+(AF674 retyped to the shared types); Cube fn_800091D4, fn_8000AEF4 (takes a file name; AppMain.c still declares it
+with no argument); u_80192AC4 fn_801946CC; u_80134164 fn_80135B5C/fn_80135D20; u_80093BF0 fn_800983FC/fn_8009851C;
+u_800EBBB8 fn_800EC9DC; u_80161FF4 fn_8016400C; u_8029E714 fn_8029F0BC/802A0378/802A1418. Ten plain fn_ functions
+of u_8029E714 were C++-mangled (0% in report.json) and are now extern "C" (100%).
+
+Part B:
+- u_801AE50C fn_801B455C 1 (string-pool offset: names before "\n" missing), fn_801B3DE8 103 (FastSqrt stand-in
+  shrinks the frame; IVec3 copies word by word, retail in pairs). auto_inline off around fn_801B2168.
+- u_8029E714, 0 diffs: fn_8029EDCC, F4B8, FE54, 802A2210 (twin of Actor62Msg), 2638, 2A7C, 3F80, 51EC, 5410, 5920,
+  664C, 6C48.
+- fn_8029E714 7 (pool offsets -1: the empty string of the state table's names). fn_802A0D2C 12 (path fraction
+  loaded before the length call). fn_802A163C 263 lines, nearly all stack offsets from the C square root; last
+  "7 else 0" return is branchless.
+- fn_802A3864: we unroll the texture loop and retail does not (report shows it as unmatched altogether). A count
+  local and an inline helper did not stop it. Same code as u_8028865C ClockBuildPageEntries, also unmatched.
+- fn_802A42C4 265: frame 0x20 short, setup of the normal scheduled differently. fn_802A5C5C 11: retail loads 0.0f
+  after the abs/max.
+- DbRoom fn_8001A30C 68: order of the box setup, registers of the filter loop. The 0xC unwritten bytes of
+  CastSphere come from the frame size; fn_8001AAB8 reads move+0xC..0x24, so that argument is probably a record.
+- Not drafted here (not in the task): fn_802A12BC, 1568, 2C94, 3688, 3EFC, 5814.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

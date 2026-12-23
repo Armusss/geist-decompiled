@@ -455,7 +455,142 @@ extern "C" int fn_8001A1B4(Vec3* pos) {
     return hits[0];
 }
 
-// TODO (not drafted yet, 0x378 bytes at 0x8001A30C): sphere cast against the rooms, collecting sorted hits
+extern "C" int fn_80031E48(IBox* a, IBox* b);           // integer boxes overlap
+
+// The moving sphere of a cast.
+typedef struct CastSphere {
+    Vec3 pos;        // 0x00
+    float radius;    // 0x0C
+    u8 pad10[0xC];   // not written here; the size comes from this function's frame
+} CastSphere;
+
+// What the per-room and per-portal queries are given.
+typedef struct CastQuery {
+    int self;                          // 0x00: actor left out of the cast
+    CastSphere* sphere;                // 0x04
+    Vec3* move;                        // 0x08
+    int (*filter)(void* hit, int arg); // 0x0C
+    IBox box;                          // 0x10: everything the sphere sweeps
+    int arg;                           // 0x28
+} CastQuery;
+
+// One collected hit (0x58 bytes); the filter is given the part from +0x10.
+typedef struct CastHit {
+    u8 pad00[0x10];
+    u8 info[0x48];   // 0x10
+} CastHit;
+
+extern int lbl_804D2638;       // nonzero: the room meshes are tested too
+extern void* lbl_804D4264;     // hits of the running cast (CastHit entries)
+extern int lbl_804D4268;       // number of them
+extern Vec3 lbl_80393D70;      // start of the running cast
+
+extern "C" void fn_8016DFBC(IBox* out, const IBox* in);  // grows out to hold in
+extern "C" void fn_8001A684(Room* room, CastQuery* q, int* count, int flags);
+extern "C" int fn_8001AAB8(int portal, CastQuery* q, int* count, int flags);
+
+// Casts a sphere along move against the rooms and their portals.  With a filter, returns whether it accepted a hit;
+// else whether there was any.
+extern "C" int fn_8001A30C(int self, Vec3* pos, Vec3* move, int flags, int (*filter)(void*, int), int arg,
+                           float radius) {
+    int count = 0;
+    CastQuery q;
+    CastSphere sphere;
+    IBox end;
+    int i;
+    int j;
+
+    if (lbl_804D2638 == 0) {
+        flags |= 0x80000000;
+    }
+    if (pos == 0 || move == 0) {
+        return 0;
+    }
+
+    int r = (int)radius;
+    int x = (int)pos->x;
+    int y = (int)pos->y;
+    int z = (int)pos->z;
+    int dx = (int)move->x;
+    int dy = (int)move->y;
+    int dz = (int)move->z;
+    q.box.min.x = -r;
+    q.box.min.y = -r;
+    q.box.min.z = -r;
+    q.box.max.x = r;
+    q.box.max.y = r;
+    q.box.max.z = r;
+    q.box.min.x += x;
+    q.box.min.y += y;
+    q.box.min.z += z;
+    q.box.max.x += x;
+    q.box.max.y += y;
+    q.box.max.z += z;
+    end.min.x = q.box.min.x + dx;
+    end.min.y = q.box.min.y + dy;
+    end.min.z = q.box.min.z + dz;
+    end.max.x = q.box.max.x + dx;
+    end.max.y = q.box.max.y + dy;
+    end.max.z = q.box.max.z + dz;
+    fn_8016DFBC(&q.box, &end);
+
+    sphere.pos.x = pos->x;
+    sphere.pos.y = pos->y;
+    sphere.pos.z = pos->z;
+    sphere.radius = radius;
+    q.sphere = &sphere;
+    q.self = self;
+    q.move = move;
+    q.filter = filter;
+    q.arg = arg;
+    lbl_804D4268 = 0;
+    lbl_80393D70.x = pos->x;
+    lbl_80393D70.y = pos->y;
+    lbl_80393D70.z = pos->z;
+
+    for (i = 1; i < lbl_804D41D0; i++) {
+        if (fn_80031E48(&q.box, &lbl_804D41D4[i].box)) {
+            Room* room = &lbl_804D41D4[i];
+            if ((flags & 0x80000000) == 0) {
+                fn_8001A684(room, &q, &count, flags);
+            }
+            if ((flags & 0x40000000) == 0) {
+                if ((flags & 0x02000000) == 0) {
+                    for (j = 0; j < room->portalCount; j++) {
+                        Portal* portal = &room->portals[j];
+                        if (!(portal->other & 2) && (portal->other & 0x10)) {
+                            count = fn_8001AAB8(portal->id, &q, &count, flags);
+                        }
+                    }
+                } else {
+                    for (j = 0; j < room->portalCount; j++) {
+                        Portal* portal = &room->portals[j];
+                        if (!(portal->other & 2) && (portal->other & 8)) {
+                            count = fn_8001AAB8(portal->id, &q, &count, flags);
+                        }
+                    }
+                }
+            }
+        }
+        if (count >= 0x80) {
+            break;
+        }
+    }
+
+    if (filter != 0) {
+        int k;
+        int result = 0;
+        for (k = 0; k < lbl_804D4268; k++) {
+            result |= filter(((CastHit*)lbl_804D4264)[k].info, arg);
+            if (result & 1) {
+                return 1;
+            }
+        }
+        return (result >> 1) & 1;
+    }
+    return lbl_804D4268 > 0;
+}
+
 // TODO (not drafted yet, 0x434 bytes at 0x8001A684): per-room query of the link chain for a sphere cast
 // TODO (not drafted yet, 0x21C bytes at 0x8001AAB8): portal query for a sphere cast
 // TODO (not drafted yet, 0x29C bytes at 0x8001ACD4): box cast against the rooms, collecting sorted hits

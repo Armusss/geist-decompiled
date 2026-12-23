@@ -791,7 +791,31 @@ void SystemIdle(void)
 // TODO (not drafted yet, 0x158 bytes at 0x800087E8): fn_800087E8
 // TODO (not drafted yet, 0x17C bytes at 0x8000895C): fn_8000895C
 // TODO (not drafted yet, 0x158 bytes at 0x80008F64): fn_80008F64
-// TODO (not drafted yet, 0xF8 bytes at 0x800091D4): fn_800091D4
+// Puts the current view matrix (lbl_803CFFE4) in front of count matrices and builds their normal matrices.
+extern "C" void fn_800091D4(Mtx* src, Mtx* dst, f32 (*nrm)[3][3], int count) {
+    Mtx inv;
+
+    if (count == 0) {
+        return;
+    }
+    if (count > 1) {
+        PSMTXConcatArray((float(*)[4])lbl_803CFFE4, src, dst, count);
+    } else {
+        PSMTXConcat((float(*)[4])lbl_803CFFE4, src[0], dst[0]);
+    }
+    for (int i = 0; i < count; i++) {
+        PSMTXInvXpose(dst[i], inv);
+        nrm[i][0][0] = inv[0][0];
+        nrm[i][0][1] = inv[0][1];
+        nrm[i][0][2] = inv[0][2];
+        nrm[i][1][0] = inv[1][0];
+        nrm[i][1][1] = inv[1][1];
+        nrm[i][1][2] = inv[1][2];
+        nrm[i][2][0] = inv[2][0];
+        nrm[i][2][1] = inv[2][1];
+        nrm[i][2][2] = inv[2][2];
+    }
+}
 // TODO (not drafted yet, 0x140 bytes at 0x80009398): fn_80009398
 // TODO (not drafted yet, 0x2DC bytes at 0x800094D8): fn_800094D8
 // TODO (not drafted yet, 0x558 bytes at 0x800098B8): fn_800098B8
@@ -833,7 +857,52 @@ extern "C" void fn_8000AE6C(int paused, float dt) {
         ScratchNop();
     }
 }
-// TODO (not drafted yet, 0xBC bytes at 0x8000AEF4): fn_8000AEF4
+void StreamSetFile(const char* file);
+void ModelStatsReset();
+extern "C" void fn_80228ACC(void);
+extern int lbl_804D4098;
+extern int lbl_804D409C;
+extern int lbl_804D40A0;
+extern int lbl_804D40A4;
+extern int lbl_804D40A8;
+extern int lbl_804D40AC;
+extern int lbl_804D40B0;
+extern int lbl_804D40B4;
+extern int lbl_804D40B8;
+extern int lbl_804D40BC;
+extern int lbl_804D40C0;
+extern int lbl_804D40C4;
+
+// Clears twelve counters and opens the file's stream: the same name with the extension replaced by GSF.
+extern "C" int fn_8000AEF4(const char* fileName) {
+    char path[256];
+
+    lbl_804D4098 = 0;
+    lbl_804D40AC = 0;
+    lbl_804D409C = 0;
+    lbl_804D40A0 = 0;
+    lbl_804D40A4 = 0;
+    lbl_804D40A8 = 0;
+    lbl_804D40B0 = 0;
+    lbl_804D40B4 = 0;
+    lbl_804D40B8 = 0;
+    lbl_804D40BC = 0;
+    lbl_804D40C0 = 0;
+    lbl_804D40C4 = 0;
+
+    strcpy(path, fileName);
+    int len = strlen(fileName);
+    if (len >= 4) {
+        path[len - 3] = 'G';
+        path[len - 2] = 'S';
+        path[len - 1] = 'F';
+        path[len] = '\0';
+    }
+    StreamSetFile(path);
+    ModelStatsReset();
+    fn_80228ACC();
+    return 1;
+}
 // TODO (not drafted yet, 0x598 bytes at 0x8000B034): fn_8000B034
 // TODO (not drafted yet, 0x36C bytes at 0x8000B604): fn_8000B604
 // TODO (not drafted yet, 0x11C bytes at 0x8000B970): fn_8000B970

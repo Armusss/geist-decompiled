@@ -196,6 +196,12 @@ void fn_800EC80C(int x, int y, int width, int height) {
     OpenBox(x, y, width, height);
 }
 
+// Draws the box at (x, y). DrawBox's two calls written out: through DrawBox the two colour copies swap stack slots.
+void fn_800EC9DC(int x, int y, int width, int height) {
+    fn_800ECE14(lbl_804D2C3C, x, y, width, height, 6.0f);
+    fn_800ECE14(lbl_804D2C38, x + 3, y - 3, width - 6, height - 6, 6.0f);
+}
+
 void fn_800ECB10(GXTexObj* tex) {
     lbl_804D4A28 = tex;
 }

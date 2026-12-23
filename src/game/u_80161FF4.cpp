@@ -2037,8 +2037,37 @@ extern "C" void fn_80168B70(int a, int b, int c, int d, int e, int f) {
 
 // TODO (not drafted yet, 0x158 bytes at 0x801633FC): HUD marker sprite by player kind
 extern "C" void fn_801633FC(u32 id, float* color, int arg);
-// TODO (not drafted yet, 0x12C bytes at 0x8016400C)
-extern "C" void fn_8016400C();
+int ActorCount();
+extern int gWideScreen;
+
+// Starts the layout (fn_8016A3D0 index) for the number of actors, the wide screen setting and fn_800FC3B8(4).
+extern "C" void fn_8016400C() {
+    int kind = fn_802A1D04();
+    if (kind == 1 || kind == 2 || kind == 3) {
+        switch (ActorCount()) {
+        case 1:
+            fn_8016A3D0(0xB, 0xFF, -1, 0, 1);
+            break;
+        case 2:
+            if (gWideScreen == 0) {
+                fn_8016A3D0(0xC, 0xFF, -1, 0, 1);
+            } else {
+                fn_8016A3D0(0xF, 0xFF, -1, 0, 1);
+            }
+            break;
+        case 3:
+            if (gWideScreen != 0 && fn_800FC3B8(4) != 0) {
+                fn_8016A3D0(0x10, 0xFF, -1, 0, 1);
+            } else {
+                fn_8016A3D0(0xD, 0xFF, -1, 0, 1);
+            }
+            break;
+        case 4:
+            fn_8016A3D0(0xE, 0xFF, -1, 0, 1);
+            break;
+        }
+    }
+}
 // TODO (not drafted yet, 0xB80 bytes at 0x80164138): HUD update
 extern "C" void fn_80164138();
 // TODO (not drafted yet, 0xCBC bytes at 0x80165DB4)

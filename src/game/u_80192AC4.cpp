@@ -822,7 +822,16 @@ void fn_80194630(Player* p, float dt) {
     }
 }
 
-// TODO (not drafted yet, 0xB4 bytes at 0x801946CC)
+// Starts state 4's animation on both models of the current host.
+void fn_801946CC(Player* p) {
+    int idx = PlayerInHost((Actor*)p);
+    int v = p->animVariant;
+    p->anim = fn_800A1BC8(p->hosts[idx]->model, p->hosts[idx]->animSet, lbl_803A8FD8[4].anims[v], 0, 0);
+    p->animDone = (void*)fn_80195F5C;
+    p->animLoop = 1;
+    p->anim2 = fn_800A1BC8(p->hosts[idx]->model, p->hosts[idx]->animSet2, lbl_803A8FD8[4].anims[v], 0, 0);
+    p->animLoop2 = 1;
+}
 
 // Update of state 3: walking with the gun held.
 void fn_80194780(Player* p, float dt) {
