@@ -111,7 +111,8 @@ struct MoveOwner {
     struct MoveLink* link;  // 0x0E8
     u8 pad0EC[0x4];
     void* bones;       // 0x0F0: boneCount 0x1C-byte poses
-    u8 pad0F4[0x48];
+    u8 pad0F4[0x44];
+    float time138;     // 0x138: step time in ms
     float timer13C;    // 0x13C
     u8 pad140[0x100];
     float vel[3];      // 0x240
@@ -120,7 +121,8 @@ struct MoveOwner {
     int type26C;       // 0x26C
     u8 cond270[0x18];  // 0x270: condition bits
     int state288;      // 0x288
-    u8 pad28C[0x38];
+    u8 pad28C[0x34];
+    int state2C0;      // 0x2C0
     u32 unk2C4;        // 0x2C4: handed to fn_800BB218
     u8 pad2C8[0x330];
     struct PoseSnapList* snaps; // 0x5F8: saved poses
@@ -210,7 +212,12 @@ int fn_800BAF40(MoveOwner* o);
 int fn_800BF2D0(Vec3* pos);
 void fn_800BC5A8(MoveOwner* o, Vec3* point);
 void fn_800E0E9C(IVec3* out, IVec3* in, int length);
+void fn_800BB8B8(MoveOwner* o, Vec3* out);
+void fn_800BAFF8(MoveOwner* o, Vec3* step, int cell, int side, Vec3* target, float frac, float length);
+void fn_800BAF78(Vec3* out, u32 mask, int cell, int side);
 }
+float __fabsf(float x);
+int ZoneFindNearestHit(void* owner, Vec3* from, Vec3* to, float* t, int* hit, float* radius, int skip);
 void ConditionUpdateBit(void* set, int bit, int value);
 void OwnerValue(Owner* owner, Vec3* out);
 extern "C" Mtx34* fn_8003A1F0(int model, Bone* pose, u8* map);
@@ -1084,8 +1091,142 @@ extern "C" void fn_800CD5D8(MoveStyle* s, int style) {
 }
 // TODO (not drafted yet, 0x130 bytes at 0x800CDBE0)
 // fn_800CDBE0
-// TODO (not drafted yet, 0x618 bytes at 0x800CDD10)
-// fn_800CDD10
+static inline int MoveVecNonZero(const Vec3* v) {
+    float az = __fabsf(v->z);
+    float ay = __fabsf(v->y);
+    float ax = __fabsf(v->x);
+    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f);
+}
+
+// Moves the owner by one step of its velocity: collides against zones, slides along walls and stops short of
+// actors in the way. Returns the fraction of the step that was covered.
+extern "C" float fn_800CDD10(MoveOwner* o) {
+    float result = 1.0f;
+
+    if (o->state2C0 != 1 && o->unk2C4 == -1) {
+        o->vel[0] = o->vel[1] = o->vel[2] = 0.0f;
+        o->type26C = 0;
+        return 0.0f;
+    }
+
+    Vec3 step;
+    Vec3 start;
+    Vec3 target;
+    Vec3 probe;
+    Vec3 end;
+    float t = o->time138 / 1000.0f;
+    step.x = o->vel[0] * t;
+    step.y = o->vel[1] * t;
+    step.z = o->vel[2] * t;
+    start = *(Vec3*)&o->x84;
+    target = *(Vec3*)&o->x84;
+    target.x += step.x;
+    target.y += step.y;
+    target.z += step.z;
+    probe = target;
+    end = target;
+
+    if (HasCondition(o->cond270, 1) || (HasCondition(o->cond270, 0) && o->unk2C4 == -1)) {
+        *(Vec3*)&o->x84 = target;
+        o->pos[0] = o->x84;
+        o->pos[1] = o->y88;
+        o->pos[2] = o->z8C;
+        return 1.0f;
+    }
+
+    Vec3 limit;
+    Vec3 diff;
+    fn_800BB8B8(o, &limit);
+    diff.x = limit.x - o->x84;
+    diff.y = limit.y - o->y88;
+    diff.z = limit.z - o->z8C;
+    if (MoveVecNonZero(&limit) && step.x * step.x + step.y * step.y + step.z * step.z
+                                      > diff.x * diff.x + diff.y * diff.y + diff.z * diff.z) {
+        end = limit;
+        target = limit;
+    }
+
+    if (fn_80049940() == 0 && fn_800BA7FC(0x2B) == 0) {
+        float hitT;
+        MoveOwner* other;
+        float radius;
+
+        if (ZoneFindNearestHit(o, (Vec3*)&o->x84, &end, &hitT, (int*)&other, &radius, -1)) {
+            int type = (int)((u32)other->id >> 24);
+            if (type != 2 && type != 1 && hitT < 1.0f) {
+                Msg400 q;
+                SendMsg(other->id, 0x400, &q);
+                if (q.flags & 2) {
+                    Vec3 centre;
+                    Vec3 away;
+
+                    centre.x = other->pos[0];
+                    centre.y = other->pos[1];
+                    centre.z = other->pos[2];
+                    away.x = end.x - centre.x;
+                    away.y = end.y - centre.y;
+                    away.z = end.z - centre.z;
+                    fn_800E1098(&away.x, &away.x, radius + o->radius900);
+                    end.x = away.x + centre.x;
+                    end.y = away.y + centre.y;
+                    end.z = away.z + centre.z;
+                    result = hitT;
+                    target = end;
+                }
+            }
+        }
+    }
+
+    if (o->state2C0 != 1) {
+        float frac;
+        int cell;
+        int side;
+
+        ConditionUpdateBit(o->cond270, 7, 0);
+        if (fn_800BB218(o->radius900, o, o->unk2C4, &start, &target.x, o, &frac, &cell, &side)) {
+            float length = fn_800E1020(&step.x) * (1.0f - frac);
+            float frac2;
+            int cell2;
+            int side2;
+
+            frac = 0.0f;
+            ConditionUpdateBit(o->cond270, 7, 1);
+            fn_800BAFF8(o, &step, cell, side, &target, frac, length);
+            step.x *= frac;
+            step.y *= frac;
+            step.z *= frac;
+            start.x += step.x;
+            start.y += step.y;
+            start.z += step.z;
+            probe = start;
+            if (fn_800BB218(o->radius900, o, o->unk2C4, &probe, &target.x, o, &frac2, &cell2, &side2)) {
+                frac = 0.0f;
+                if (cell != cell2 || (cell == cell2 && side != side2)) {
+                    end = start;
+                } else {
+                    Vec3 slide;
+                    fn_800BAF78(&slide, o->unk2C4, cell2, side2);
+                    fn_800E1098(&slide.x, &slide.x, 5.0f);
+                    end = *(Vec3*)&o->x84;
+                    end.x += slide.x;
+                    end.y += slide.y;
+                    end.z += slide.z;
+                }
+            } else {
+                end = target;
+            }
+            result = result < frac ? result : frac;
+        } else {
+            end = target;
+        }
+    }
+
+    *(Vec3*)&o->x84 = end;
+    o->pos[0] = o->x84;
+    o->pos[1] = o->y88;
+    o->pos[2] = o->z8C;
+    return result;
+}
 // TODO (not drafted yet, 0x210 bytes at 0x800CE328)
 // fn_800CE328
 // TODO (not drafted yet, 0x224 bytes at 0x800CE538)
