@@ -452,6 +452,8 @@ int ConditionGetOwner(void* cond)
     return *(int*)((char*)cond + 0x20);
 }
 
+// Retail calls ConditionSetBit at every site in this unit (31 `bl`s, none inlined).
+#pragma auto_inline off
 // Set or clear bit `bit` in the condition's flag block at +0x2c.
 // Returns 0 for a null condition, 1 otherwise.
 int ConditionSetBit(void* cond, int bit, int set)
@@ -466,6 +468,7 @@ int ConditionSetBit(void* cond, int bit, int set)
     ((unsigned long*)((char*)cond + 0x2c))[bit / 32] |= 1 << (bit & 0x1f);
     return 1;
 }
+#pragma auto_inline on
 
 // Retail calls HasCondition at every site in this unit (more than 30 `bl`s, none inlined).
 #pragma auto_inline off
@@ -483,6 +486,8 @@ int HasCondition(void* cond, int bit)
 }
 #pragma auto_inline on
 
+// Retail calls ConditionUpdateBit at every site in this unit (36 `bl`s, none inlined).
+#pragma auto_inline off
 // Clear or set bit `bit` in the condition's flag block at +0x24.
 // Returns 0 for a null condition, 1 otherwise.
 int ConditionUpdateBit(void* cond, int bit, int set)
@@ -497,6 +502,7 @@ int ConditionUpdateBit(void* cond, int bit, int set)
     ((unsigned long*)((char*)cond + 0x24))[bit / 32] |= 1 << (bit & 0x1f);
     return 1;
 }
+#pragma auto_inline on
 
 // Retail always calls MemFlagIsSet (more than 30 `bl`s, none inlined).
 #pragma auto_inline off
