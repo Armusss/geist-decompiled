@@ -139,7 +139,7 @@ void fn_8016D920(Vec3* out, Box* box, int corner);  // corner of a box
 }
 void ActorGetMatrix(Mtx34* out, Actor* actor);
 void LinkInfoInit(void* p);
-int ModelBoneHitBox(int a, int b, int c, int d);
+int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 
 // From a shared header: names of the ghost actions (the table itself is unused here).
 static const char* sActionNames[] = {
@@ -306,7 +306,7 @@ extern "C" float fn_80019A0C(Actor* actor) {
 }
 
 // RoomActorVolume: result of the first volume an actor's box hits (0 if none).
-extern "C" int fn_80019BA8(Actor* actor) {
+extern "C" int fn_80019BA8(void* link, Actor* actor) {
     Mtx34 m;
     Mtx34 id;
     Box box;
@@ -316,10 +316,10 @@ extern "C" int fn_80019BA8(Actor* actor) {
 
     ActorGetMatrix(&m, actor);
     LinkInfoInit(&id);
-    fn_8016D864(&box, actor);
+    fn_8016D864(&box, link);
     for (i = 0, off = 0; i < lbl_804D41D8; i++, off += 0x48) {
         fn_8016D864(&box2, (char*)lbl_804D41DC + off + 0x20);
-        if (ModelBoneHitBox((int)&box, (int)&m, (int)&box2, (int)&id)) {
+        if (ModelBoneHitBox(&box, &m, &box2, &id)) {
             return lbl_804D41DC[i].result;
         }
     }
@@ -1238,7 +1238,7 @@ extern "C" int fn_8001F368(const Box* box, int* out) {
     return *out != 0;
 }
 
-int ModelBoneHitSphere(int from, int to, int box, int mtx, int pos, int normal);
+int ModelBoneHitSphere(Vec3* from, Vec3* to, Box* box, Mtx34* mtx, Vec3* pos, Vec3* normal);
 extern "C" {
 void fn_8009F44C(IVec3* out, void* mtx, IVec3* in);   // into the frame of an integer matrix
 int fn_800357E0(int model, Vec3* from, Vec3* to, Vec3* pos, Vec3* normal, int* flags, int a, int b);
@@ -1368,8 +1368,8 @@ extern "C" int fn_8001F928(Actor* self, IBox* line, u32 query, int (*filter)(voi
                             inormal.y = 0;
                             inormal.z = 0;
                             fn_800228F4(actor, query, line, &ipos, &inormal, query, index);
-                        } else if (ModelBoneHitSphere((int)&from, (int)&to, (int)&b, (int)&m, (int)&pos,
-                                                      (int)&normal)) {
+                        } else if (ModelBoneHitSphere((Vec3*)&from, (Vec3*)&to, (Box*)&b, (Mtx34*)&m, (Vec3*)&pos,
+                                                      (Vec3*)&normal)) {
                             ipos.x = (int)pos.x;
                             ipos.y = (int)pos.y;
                             ipos.z = (int)pos.z;

@@ -3804,7 +3804,8 @@ struct TouchActor {
 
 struct ZoneList;
 void ZoneUnlinkNode(ZoneList* list, unsigned long node);
-int ModelBoneHitBox(int a, int b, int c, int d);
+struct Box;
+int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 extern "C" void fn_8016D864(void* out, void* src);
 
 // The handle of a live agent, or -1. Retail expands this in fn_800A5558 (four times) and fn_800A59B0.
@@ -3862,7 +3863,7 @@ extern "C" int fn_800A5558(int phase, TouchActor* other, AgentSlot* self, float 
         fn_8016D864(otherBox, other->bounds);
         other->handler(0x422, &msg);
         if ((int)(other->id >> 24) == 0xA &&
-            !ModelBoneHitBox((int)selfBox, (int)&selfMtx, (int)otherBox, (int)&otherMtx)) {
+            !ModelBoneHitBox((Box*)selfBox, (Mtx34*)&selfMtx, (Box*)otherBox, (Mtx34*)&otherMtx)) {
             Msg406 leave;
             leave.self = self;
             leave.selfId = AgentHandle(self);

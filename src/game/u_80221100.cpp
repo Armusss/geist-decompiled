@@ -138,7 +138,8 @@ void* VAlloc(int size);
 void ActorPlayAnim(int handle, u32 anim, int arg);
 void ActorGetMatrix(Mtx34* out, Actor* actor);
 void Vec3Set(Vec3* v, float x, float y, float z);
-int ModelBoneHitSphere(int a, int b, int c, int d, int e, int f);
+struct Box;
+int ModelBoneHitSphere(Vec3* from, Vec3* to, Box* box, Mtx34* mtx, Vec3* pos, Vec3* normal);
 struct PlaceF;
 void ActorSetPlacement(Actor* actor, PlaceF* place);
 int TrailCreate(TrailDesc* desc);
@@ -611,7 +612,7 @@ int BeesUpdate(Actor* a)
             sy += b->pos.y;
             sz += b->pos.z;
             if (a->unk1c68 == 0 && PlayerInHost(a) == 0
-                && ModelBoneHitSphere((int)&b->pos, (int)&oldPos, (int)camMtx, (int)&aMtx, (int)&hitA, (int)&hitB)
+                && ModelBoneHitSphere((Vec3*)&b->pos, (Vec3*)&oldPos, (Box*)camMtx, (Mtx34*)&aMtx, (Vec3*)&hitA, (Vec3*)&hitB)
                        != 0) {
                 HitDesc hd;
                 float u;

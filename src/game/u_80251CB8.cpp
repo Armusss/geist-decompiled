@@ -152,7 +152,8 @@ float OwnerValue(Owner* o, void* value);            // 0x800AA050
 int ActorPlayAnim(int owner, u32 anim, int arg);    // 0x800C5654
 void* FxFind(const char* name);
 void ActorGetMatrix(Mtx34* m, Actor* a);
-int ModelBoneHitBox(int a, int b, int c, int d);
+struct Box;
+int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 
 extern "C" {
 int rand(void);

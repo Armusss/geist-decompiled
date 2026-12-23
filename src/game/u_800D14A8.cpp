@@ -497,7 +497,8 @@ struct ZoneHitBox {
 
 void ActorGetMatrix(Mtx34* mtx, Actor* actor);
 extern "C" void fn_8016D864(ZoneHitBox* out, void* src);
-int ModelBoneHitBox(int a, int b, int c, int d);
+struct Box;
+int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 
 inline void ZoneListAdd(ZoneList* list, Actor* actor, float value) {
     ZoneListNode* node;
@@ -541,7 +542,7 @@ int ZoneHitListAdd(Actor* actor, ZoneList* list, float value) {
         ActorGetMatrix(&targetMtx, list->actor);
         fn_8016D864(&actorBox, self->unk40);
         fn_8016D864(&targetBox, list->actor->unk40);
-        if (ModelBoneHitBox((int)&actorBox, (int)&actorMtx, (int)&targetBox, (int)&targetMtx) != 0) {
+        if (ModelBoneHitBox((Box*)&actorBox, (Mtx34*)&actorMtx, (Box*)&targetBox, (Mtx34*)&targetMtx) != 0) {
             ZoneListAdd(list, self, value);
         }
     }
