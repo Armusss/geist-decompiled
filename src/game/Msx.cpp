@@ -11,6 +11,7 @@
 #define MUSY_VERSION_PATCH 3
 #include <musyx/musyx.h>
 #include <dolphin/dvd.h>
+#include <dolphin/ai.h>
 #include <string.h>
 #include "game/types.h"
 
@@ -1494,8 +1495,50 @@ extern "C" void fn_80171618(float dt) {
     }
 }
 
+extern "C" void* fn_80173D5C(u32 offset, u32 size);
+extern "C" void fn_80174FD0(void* p);
+extern "C" void* fn_80175000(size_t size);
+extern "C" void fn_801740EC(void);
+
+// SoundSystemInit: allocates the slot table, starts MusyX with the game's heap, sets up the studios and loads the
+// common sound groups.
+extern "C" int fn_801719BC(void) {
+    SND_HOOKS hooks = {fn_80175000, fn_80174FD0};
+    int i;
+
+    lbl_804D4FBC = (SoundSlot*)MemAlloc(0x100 * sizeof(SoundSlot), "Msx.cpp", 0x136);
+    for (i = 0; i < 0x100; i++) {
+        lbl_804D4FBC[i].kind = 0;
+        lbl_804D4FBC[i].gen = 1;
+    }
+    AIInit(0);
+    sndSetHooks(&hooks);
+    sndInit(0x40, 0x20, 0x20, 3, 1, 0x880000);
+    sndActivateStudioEx(1, 0, SND_STUDIO_TYPE_STD);
+    sndAddStudioInput(0, &lbl_804D2FEC);
+    sndActivateStudioEx(2, 0, SND_STUDIO_TYPE_STD);
+    sndAddStudioInput(0, &lbl_804D2FF0);
+    fn_801740EC();
+    sndVolume(0x7F, 0, 0xFF);
+    sndVolume(0x7F, 0x20, 0xFD);
+    sndVolume(0x7F, 0x20, 0xFE);
+    sndMasterVolume(0, 0, 1, 1);
+    fn_8016E6D8(OSGetSoundMode());
+    sndSetSampleDataUploadCallback(fn_80173D5C, 0x8000);
+    lbl_804D3000 = -1;
+    lbl_804D4FE8 = 0;
+    lbl_804D4FEC = 0;
+    lbl_804D4FF0 = 0;
+    SoundPushGroups("COMMON");
+    lbl_804D4F38 = 0;
+    lbl_804D4F90 = lbl_804D4F94;
+    lbl_804D4F94 = 0;
+    lbl_804D4F98 = 0;
+    return 0;
+}
+
 // SoundDataRead: reads the next chunk of the sound data file (async while the loader thread runs).
-extern "C" void* fn_80173D5C(int offset, int size) {
+extern "C" void* fn_80173D5C(u32 offset, u32 size) {
     if (lbl_804D4FB4 == 0) {
         FileReadSync(&lbl_80488F64, lbl_804D4F30, size, offset);
     } else {
@@ -1508,7 +1551,7 @@ extern "C" void* fn_80173D5C(int offset, int size) {
 // MemFreeCallback / MemAllocCallback: the memory hooks handed out through the hook table in .sdata2.
 extern "C" void fn_80174FD0(void* p) { MemFree(p, "Msx.cpp", 0x41A); }
 
-extern "C" void fn_80175000(int size) { MemAlloc(size, "Msx.cpp", 0x413); }
+extern "C" void* fn_80175000(size_t size) { return MemAlloc(size, "Msx.cpp", 0x413); }
 
 // Functions not drafted yet (symbol names are still the placeholders):
 // TODO (not drafted yet, 0x2C bytes at 0x8016E578): fn_8016E578
@@ -1516,7 +1559,6 @@ extern "C" void fn_80175000(int size) { MemAlloc(size, "Msx.cpp", 0x413); }
 // TODO (not drafted yet, 0x114 bytes at 0x80170B14): fn_80170B14
 // TODO (not drafted yet, 0x180 bytes at 0x80170F64): fn_80170F64
 // TODO (not drafted yet, 0x16C bytes at 0x801710E4): fn_801710E4
-// TODO (not drafted yet, 0x344 bytes at 0x801719BC): fn_801719BC
 // TODO (not drafted yet, 0x240 bytes at 0x80171D00): fn_80171D00
 // TODO (not drafted yet, 0x478 bytes at 0x80171F40): fn_80171F40
 // TODO (not drafted yet, 0x2A8 bytes at 0x801723B8): fn_801723B8
