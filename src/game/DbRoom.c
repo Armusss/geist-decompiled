@@ -41,7 +41,7 @@ typedef struct Box {
 typedef struct Actor {
     u8 pad00[0x24];
     IVec3 pos;                   // 0x24
-    void (*msgFn)(int, void*);   // 0x30
+    int (*msgFn)(int, void*);    // 0x30
     s8 layer;                    // 0x34: which per-room object list (0..2)
     u8 pad35[3];
     u32 id;                      // 0x38
@@ -520,10 +520,33 @@ typedef struct CastQuery {
     int arg;                           // 0x28
 } CastQuery;
 
-// One collected hit (0x58 bytes); the filter is given the part from +0x10.
+// One contact of a mesh or actor query (0x34 bytes, the layout of u_8002A274's CollHit).
+typedef struct CollHit {
+    Vec3 point;      // 0x00
+    Vec3 center;     // 0x0C: centre of the cast shape at the contact
+    Vec3 normal;     // 0x18
+    int surface;     // 0x24
+    u8 pad28[0x34 - 0x28];
+} CollHit;
+
+// The part of a collected hit the filter is given.
+typedef struct CastInfo {
+    Actor* actor;    // 0x00: 0 for a portal
+    int surface;     // 0x04
+    u8 pad08[8];
+    Vec3 point;      // 0x10
+    Vec3 center;     // 0x1C
+    Vec3 normal;     // 0x28
+    u8 pad34[0x48 - 0x34];
+} CastInfo;
+
+// One collected hit (0x58 bytes), kept sorted by distance.
 typedef struct CastHit {
-    u8 pad00[0x10];
-    u8 info[0x48];   // 0x10
+    int unk00;
+    float dist;      // 0x04: squared distance of the contact's centre from the start
+    int unk08;
+    int unk0C;
+    CastInfo info;   // 0x10
 } CastHit;
 
 extern int lbl_804D2638;       // nonzero: the room meshes are tested too
@@ -532,6 +555,28 @@ extern int lbl_804D4268;       // number of them
 extern Vec3 lbl_80393D70;      // start of the running cast
 
 extern "C" void fn_8016DFBC(IBox* out, const IBox* in);  // grows out to hold in
+extern void* lbl_804D420C;     // contacts of a box cast against one mesh
+extern void* lbl_804D4210;     // contacts of a sphere cast against one mesh
+
+// What the box cast's queries are given.
+typedef struct BoxCastQuery {
+    int self;                          // 0x00
+    Vec3* start;                       // 0x04
+    Vec3* delta;                       // 0x08
+    Vec3* axisX;                       // 0x0C
+    Vec3* axisY;                       // 0x10
+    Vec3* axisZ;                       // 0x14
+    int (*filter)(void* hit, int arg); // 0x18
+    int arg;                           // 0x1C
+    IBox box;                          // 0x20
+} BoxCastQuery;
+
+extern "C" {
+int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, CollHit* out, int max, float radius);
+int fn_8002CD5C(int index, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3* axisZ, Vec3* delta, int mask, CollHit* out,
+                int max);
+void fn_8001B5E8(IBox* out, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3* axisZ, Vec3* delta);
+}
 extern "C" void fn_8001A684(Room* room, CastQuery* q, int* count, int flags);
 extern "C" int fn_8001AAB8(int portal, CastQuery* q, int* count, int flags);
 
@@ -627,7 +672,7 @@ extern "C" int fn_8001A30C(int self, Vec3* pos, Vec3* move, int flags, int (*fil
         int k;
         int result = 0;
         for (k = 0; k < lbl_804D4268; k++) {
-            result |= filter(((CastHit*)lbl_804D4264)[k].info, arg);
+            result |= filter(&((CastHit*)lbl_804D4264)[k].info, arg);
             if (result & 1) {
                 return 1;
             }
@@ -637,11 +682,288 @@ extern "C" int fn_8001A30C(int self, Vec3* pos, Vec3* move, int flags, int (*fil
     return lbl_804D4268 > 0;
 }
 
-// TODO (not drafted yet, 0x434 bytes at 0x8001A684): per-room query of the link chain for a sphere cast
-// TODO (not drafted yet, 0x21C bytes at 0x8001AAB8): portal query for a sphere cast
-// TODO (not drafted yet, 0x29C bytes at 0x8001ACD4): box cast against the rooms, collecting sorted hits
-// TODO (not drafted yet, 0x44C bytes at 0x8001AF70): per-room query of the link chain for a box cast
-// TODO (not drafted yet, 0x22C bytes at 0x8001B3BC): portal query for a box cast
+// What an actor's query callback is given: message 3 (sphere cast) and 4 (box cast).
+typedef struct SphereCastMsg {
+    Actor* actor;         // 0x00
+    CastSphere* sphere;   // 0x04
+    Vec3* move;           // 0x08
+    int flags;            // 0x0C
+    int self;             // 0x10
+    CollHit* out;         // 0x14
+    int max;              // 0x18
+} SphereCastMsg;
+
+typedef struct BoxCastMsg {
+    Actor* actor;         // 0x00
+    Vec3* start;          // 0x04
+    Vec3* axisX;          // 0x08
+    Vec3* axisY;          // 0x0C
+    Vec3* axisZ;          // 0x10
+    Vec3* delta;          // 0x14
+    int flags;            // 0x18
+    int self;             // 0x1C
+    u8 pad20[0x2C - 0x20];  // not set here
+    CollHit* out;         // 0x2C
+    int max;              // 0x30
+} BoxCastMsg;
+
+static inline int IMax(int a, int b) { return a > b ? a : b; }
+static inline int IMin(int a, int b) { return a < b ? a : b; }
+
+// Does an actor (its box of half extents at +0x40 around its position) come near the box of half size half around
+// center? Retail has the block in both per-room queries.
+static inline int ActorNearBox(const Actor* actor, const IVec3* center, const IVec3* half) {
+    const IBox* b = (const IBox*)actor->ptr40;
+    int dx = __abs(center->x - actor->pos.x);
+    int dy = __abs(center->y - actor->pos.y);
+    int dz = __abs(center->z - actor->pos.z);
+    int x = IMin(IMax(b->min.x, dx), b->max.x);
+    int y = IMin(IMax(b->min.y, dy), b->max.y);
+    int z = IMin(IMax(b->min.z, dz), b->max.z);
+    int r = IMax(IMax(__abs(b->max.x - b->min.x), __abs(b->max.y - b->min.y)), __abs(b->max.z - b->min.z));
+
+    return !(x > half->x + r || y > half->y + r || z > half->z + r);
+}
+
+// Adds a contact to the cast's hits, nearest first. The same block is in all four queries.
+static inline void CastHitInsert(Actor* actor, const CollHit* h) {
+    int count = lbl_804D4268;
+    int i;
+    int j;
+    float dist;
+
+    if (count < 0x80) {
+        float dx = h->center.x - lbl_80393D70.x;
+        float dy = h->center.y - lbl_80393D70.y;
+        float dz = h->center.z - lbl_80393D70.z;
+        dist = dx * dx + dy * dy + dz * dz;
+        for (i = 0; i < count; i++) {
+            if (((CastHit*)lbl_804D4264)[i].dist > dist) {
+                break;
+            }
+        }
+        for (j = count; j > i; j--) {
+            ((CastHit*)lbl_804D4264)[j] = ((CastHit*)lbl_804D4264)[j - 1];
+        }
+        ((CastHit*)lbl_804D4264)[i].dist = dist;
+        ((CastHit*)lbl_804D4264)[i].info.actor = actor;
+        ((CastHit*)lbl_804D4264)[i].info.point = h->point;
+        ((CastHit*)lbl_804D4264)[i].info.center = h->center;
+        ((CastHit*)lbl_804D4264)[i].info.normal = h->normal;
+        ((CastHit*)lbl_804D4264)[i].info.surface = h->surface;
+        lbl_804D4268++;
+    }
+}
+
+static inline void IBoxCenterHalf(const IBox* b, IVec3* center, IVec3* half) {
+    center->x = (b->min.x + b->max.x) / 2;
+    center->y = (b->min.y + b->max.y) / 2;
+    center->z = (b->min.z + b->max.z) / 2;
+    half->x = (b->max.x - b->min.x) / 2;
+    half->y = (b->max.y - b->min.y) / 2;
+    half->z = (b->max.z - b->min.z) / 2;
+}
+
+// Asks the actors of a room near the swept sphere for their contacts.
+extern "C" void fn_8001A684(Room* room, CastQuery* q, int* count, int flags) {
+    CollHit hits[0x80];
+    SphereCastMsg msg;
+    IVec3 center;
+    IVec3 half;
+    int i;
+    int j;
+    int n;
+    int max;
+
+    if (*count >= 0x80) {
+        return;
+    }
+    IBoxCenterHalf(&q->box, &center, &half);
+    msg.sphere = q->sphere;
+    msg.move = q->move;
+    msg.flags = flags;
+    msg.out = hits;
+    msg.self = q->self;
+    max = 0x80 - *count;
+    for (i = room->head[0]; i != -1; i = lbl_804D41EC[i].next) {
+        Actor* actor = lbl_804D41EC[i].actor;
+
+        if (actor == (Actor*)q->self || !(actor->flags & 8) || actor->msgFn == 0) {
+            continue;
+        }
+        if (max <= 0) {
+            break;
+        }
+        if (!ActorNearBox(actor, &center, &half)) {
+            continue;
+        }
+        msg.actor = actor;
+        msg.max = max;
+        n = actor->msgFn(3, &msg);
+        for (j = 0; j < n; j++) {
+            CastHitInsert(actor, &hits[j]);
+        }
+        *count += n;
+        max -= n;
+    }
+}
+
+// Contacts of the swept sphere with a portal's mesh. Retail takes them from *count again and returns the old value.
+extern "C" int fn_8001AAB8(int portal, CastQuery* q, int* count, int flags) {
+    int i;
+    int n;
+
+    if (*count >= 0x80) {
+        return *count;
+    }
+    n = fn_8002AD50(portal, &q->sphere->pos, q->move, flags, (CollHit*)lbl_804D4210, 0x80 - *count,
+                    q->sphere->radius);
+    for (i = 0; i < n; i++) {
+        CastHitInsert(0, &((CollHit*)lbl_804D4210)[i]);
+    }
+    *count -= n;
+    return *count + n;
+}
+
+extern "C" void fn_8001AF70(Room* room, BoxCastQuery* q, int* count, int flags);
+extern "C" int fn_8001B3BC(int portal, BoxCastQuery* q, int* count, int flags);
+
+// Casts an ellipsoid (half axes axisX/Y/Z) along delta against the rooms and their portals. With a filter, returns
+// whether it accepted a hit; else whether there was any.
+extern "C" int fn_8001ACD4(int self, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3* axisZ, Vec3* delta, int flags,
+                           int (*filter)(void*, int), int arg) {
+    int count = 0;
+    BoxCastQuery q;
+    int i;
+    int j;
+
+    if (lbl_804D2638 == 0) {
+        flags |= 0x80000000;
+    }
+    if (start == 0 || axisX == 0 || axisY == 0 || axisZ == 0 || delta == 0) {
+        return 0;
+    }
+    fn_8001B5E8(&q.box, start, axisX, axisY, axisZ, delta);
+    q.axisX = axisX;
+    q.axisY = axisY;
+    q.start = start;
+    q.axisZ = axisZ;
+    q.self = self;
+    q.delta = delta;
+    q.filter = filter;
+    q.arg = arg;
+    lbl_804D4268 = 0;
+    lbl_80393D70.x = start->x;
+    lbl_80393D70.y = start->y;
+    lbl_80393D70.z = start->z;
+
+    for (i = 1; i < lbl_804D41D0; i++) {
+        if (fn_80031E48(&q.box, &lbl_804D41D4[i].box)) {
+            Room* room = &lbl_804D41D4[i];
+            if ((flags & 0x80000000) == 0) {
+                fn_8001AF70(room, &q, &count, flags);
+            }
+            if ((flags & 0x40000000) == 0) {
+                if ((flags & 0x02000000) == 0) {
+                    for (j = 0; j < room->portalCount; j++) {
+                        Portal* portal = &room->portals[j];
+                        if (!(portal->other & 2) && (portal->other & 0x10)) {
+                            count = fn_8001B3BC(portal->id, &q, &count, flags);
+                        }
+                    }
+                } else {
+                    for (j = 0; j < room->portalCount; j++) {
+                        Portal* portal = &room->portals[j];
+                        if (!(portal->other & 2) && (portal->other & 8)) {
+                            count = fn_8001B3BC(portal->id, &q, &count, flags);
+                        }
+                    }
+                }
+            }
+        }
+        if (count >= 0x80) {
+            break;
+        }
+    }
+
+    if (filter != 0) {
+        int k;
+        int result = 0;
+        for (k = 0; k < lbl_804D4268; k++) {
+            result |= filter(&((CastHit*)lbl_804D4264)[k].info, arg);
+            if (result & 1) {
+                return 1;
+            }
+        }
+        return (result >> 1) & 1;
+    }
+    return lbl_804D4268 > 0;
+}
+
+// Asks the actors of a room near the swept ellipsoid for their contacts.
+extern "C" void fn_8001AF70(Room* room, BoxCastQuery* q, int* count, int flags) {
+    CollHit hits[0x80];
+    BoxCastMsg msg;
+    IVec3 center;
+    IVec3 half;
+    int i;
+    int j;
+    int n;
+    int max;
+
+    if (*count >= 0x80) {
+        return;
+    }
+    IBoxCenterHalf(&q->box, &center, &half);
+    msg.start = q->start;
+    msg.axisX = q->axisX;
+    msg.axisY = q->axisY;
+    msg.axisZ = q->axisZ;
+    msg.delta = q->delta;
+    msg.flags = flags;
+    msg.out = hits;
+    msg.self = q->self;
+    max = 0x80 - *count;
+    for (i = room->head[0]; i != -1; i = lbl_804D41EC[i].next) {
+        Actor* actor = lbl_804D41EC[i].actor;
+
+        if (actor == (Actor*)q->self || !(actor->flags & 8) || actor->msgFn == 0) {
+            continue;
+        }
+        if (max <= 0) {
+            break;
+        }
+        if (!ActorNearBox(actor, &center, &half)) {
+            continue;
+        }
+        msg.actor = actor;
+        msg.max = max;
+        n = actor->msgFn(4, &msg);
+        for (j = 0; j < n; j++) {
+            CastHitInsert(actor, &hits[j]);
+        }
+        *count += n;
+        max -= n;
+    }
+}
+
+// Contacts of the swept ellipsoid with a portal's mesh (same oddity as fn_8001AAB8).
+extern "C" int fn_8001B3BC(int portal, BoxCastQuery* q, int* count, int flags) {
+    int i;
+    int n;
+
+    if (*count >= 0x80) {
+        return *count;
+    }
+    n = fn_8002CD5C(portal, q->start, q->axisX, q->axisY, q->axisZ, q->delta, flags, (CollHit*)lbl_804D420C,
+                    0x80 - *count);
+    for (i = 0; i < n; i++) {
+        CastHitInsert(0, &((CollHit*)lbl_804D420C)[i]);
+    }
+    *count -= n;
+    return *count + n;
+}
+
 // TODO (not drafted yet, 0x448 bytes at 0x8001B5E8): builds the bounds of a box cast
 
 extern int lbl_804D4258;       // nesting counter of room updates
@@ -2404,7 +2726,7 @@ int ActorFn8002378C(Actor* a, int id, int mtx, int msgFn, int model,
         *(Mtx34*)a = *(Mtx34*)mtx;
     else
         fn_8009F76C(a);
-    a->msgFn = (void (*)(int, void*))msgFn;
+    a->msgFn = (int (*)(int, void*))msgFn;
     a->id = (u32)id;
     a->ptr40 = (void*)ptr40;
     a->model = (void*)model;
