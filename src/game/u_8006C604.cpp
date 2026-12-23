@@ -952,7 +952,7 @@ extern "C" float fabsf(float);
 void PlayerCollisionMove(void*, float*);
 void PlayerGunFxUpdate(float, void*);
 extern "C" void fn_80075F94(float dt, u8* p, float* move);
-extern "C" void fn_80075560(float, void*);
+extern "C" void fn_80075560(float dt, u8* p);
 
 // Per-frame motion update of a player holding an item: advances the streamed
 // slot offsets, integrates the drift/random walk of the hand, moves the model
@@ -3839,9 +3839,8 @@ int PlayerSlideByVar(void* owner)
 
 // Jumps from the ground: refused while another actor's 0x62C word names this player or while 0x634 is 1.
 // Name and field meanings are guesses.
-extern "C" int fn_80073E80(void* owner)
+extern "C" int fn_80073E80(u8* p)
 {
-    u8* p = (u8*)owner;
     int i;
     int name;
 
@@ -4667,7 +4666,7 @@ extern "C" void fn_8009F5B0(const void* owner);
 extern "C" void fn_8009F50C(int* out, const int* in);
 extern "C" int fn_8001F0DC(void* owner, IVec3* pos, int flags, PlayerGroundState* state, int* out,
                            void** hit, int* found, int a);
-extern "C" int fn_800758E4(void* owner, PlayerGroundState* state, int flag, float dt);
+extern "C" int fn_800758E4(u8* p, PlayerGroundState* g, int flag, float dt);
 extern "C" float lbl_804D2914;
 extern "C" float lbl_804D2918;
 extern "C" float lbl_804D291C;
@@ -4676,9 +4675,8 @@ extern "C" float lbl_804D2924;
 extern "C" float lbl_804D2928;
 
 // Per-frame ground follow and fall damage of a player-like object. Name is a guess.
-extern "C" void fn_80075560(float dt, void* owner)
+extern "C" void fn_80075560(float dt, u8* p)
 {
-    u8* p = (u8*)owner;
     PlayerGroundState* g = (PlayerGroundState*)(p + 0x604);
     int reply = 0;
 
@@ -4791,9 +4789,8 @@ static inline void PlayerGroundVelocity(Vec3* out, const float* v, const PlayerG
 // Moves a player-like object along the ground: finds the floor under it, attaches it to what it stands on and
 // integrates the fall. Returns 0 standing, 1/2 falling, 3 rising onto the floor, 4 a large step. Name is a
 // guess.
-extern "C" int fn_800758E4(void* owner, PlayerGroundState* g, int flag, float dt)
+extern "C" int fn_800758E4(u8* p, PlayerGroundState* g, int flag, float dt)
 {
-    u8* p = (u8*)owner;
     int found;
     void* hit = 0;
     IVec3 normal;
@@ -4982,19 +4979,21 @@ extern "C" void fn_80075F94(float dt, u8* p, float* move)
     Vec3 nextTargetAngles;
     Vec3 deltaAlpha;
     u8* target;
+    Mtx34* view;
+    float nextY;
+    float nextX;
+    float distance;
+    float nextZ;
     float velX;
     float velY;
     float velZ;
     float targetX;
     float targetY;
     float targetZ;
-    float nextX;
-    float nextY;
-    float nextZ;
-    float distance;
     float inner;
     float outer;
     float coneModifier;
+    float turned;
     float turn;
     float distancePct;
     float velocityPct;
@@ -5043,7 +5042,8 @@ extern "C" void fn_80075F94(float dt, u8* p, float* move)
     toTarget.x = targetX - *(float*)(p + 0x67C);
     toTarget.y = targetY - *(float*)(p + 0x680);
     toTarget.z = targetZ - *(float*)(p + 0x684);
-    fn_800A025C(&forward, fn_800C6414(*(int*)(p + 0x248)), 1);
+    view = fn_800C6414(*(int*)(p + 0x248));
+    fn_800A025C(&forward, view, 1);
     toTarget.z = 0.0f;
     forward.z = 0.0f;
     VecNormalizeC(&forward, &forward);
@@ -5053,11 +5053,15 @@ extern "C" void fn_80075F94(float dt, u8* p, float* move)
     fn_8016D614(&alpha, &forwardAngles, &targetAngles);
 
     // the same after this frame's move and turn
-    nextX = *(float*)(p + 0x67C) + move[0] - velX;
-    nextY = *(float*)(p + 0x680) + move[1] - velY;
-    nextZ = *(float*)(p + 0x684) + move[2] - velZ;
+    nextX = *(float*)(p + 0x67C) + move[0];
+    nextY = *(float*)(p + 0x680) + move[1];
+    nextZ = *(float*)(p + 0x684) + move[2];
+    nextX -= velX;
+    nextY -= velY;
+    nextZ -= velZ;
     fn_8016D440(&forwardAngles, &forward);
-    forwardAngles.z -= dt * *(float*)(p + 0x6E4);
+    turned = dt * *(float*)(p + 0x6E4);
+    forwardAngles.z -= turned;
     fn_8016D4EC(&nextForward, &forwardAngles);
     nextToTarget.x = targetX - nextX;
     nextToTarget.y = targetY - nextY;
@@ -5228,9 +5232,8 @@ static inline void PlayerResetTurnRamp(u8* p)
 
 // Per-frame turning (yaw) of a player-like object: scales the stick input, accelerates the turn speed, applies
 // it and keeps the yaw within the allowed arc. Name is a guess.
-extern "C" void fn_800769A0(void* owner, float dt)
+extern "C" void fn_800769A0(u8* p, float dt)
 {
-    u8* p = (u8*)owner;
     int boost;
     int slow;
     int flag50;
