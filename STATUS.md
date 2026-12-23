@@ -183,6 +183,19 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-23 opus-1 p65 (first drafts in game/u_8002A274; unit stays NonMatching; main.dol unchanged), 20 functions:
+  - matching: fn_8002AAC4, fn_8003226C, fn_800331F8.
+  - close: fn_80032FD4 39 (scheduling in BoxHalfCenter), fn_8003511C 40 (register allocation only, exact size),
+    fn_8002F830 84.
+  - open (diffs): fn_8002AD50 167, fn_8002B11C 341, fn_8002CD5C 148, fn_8002D11C 239, fn_8002D4E0 334, fn_8002F108 186,
+    fn_8002F3F8 265, fn_800312B4 294, fn_8003174C 373, fn_800334A4 153, fn_800337B8 146, fn_80033AE0 403,
+    fn_80034134 243, fn_80034778 442.
+  - part of the open diffs is the file's C stand-ins for the asm VecNormalize/FastSqrt (retail spills the inline
+    parameters); use the asm helpers once the unit flips.
+  - to check: fn_8002AD50 writes the slot-loaded test twice (retail has a double bne); probably an inline in the
+    original. ModelBonePositions returns short boxes and Vec3Copy copies a short box to a float box: both mangled
+    names look wrong (not changed).
+
 - 2026-12-23 opus-1 p63 (first drafts in game/u_800BAA14 and game/u_80142E88; both stay NonMatching; main.dol unchanged):
   - u_800BAA14: fn_800C2E90 matches. fn_800C3AD0 14 (fmuls operand order in the midpoint block). fn_800C411C 205
     (retail keeps one register less: &m is not hoisted, and the data==0 test is bne/b). fn_800C4A30 378 (CodeWarrior
