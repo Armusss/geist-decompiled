@@ -189,19 +189,23 @@ struct EnemyData {
     int f0;          // 0x00
     int state;       // 0x04
     int f8;          // 0x08
-    u8 padC[0x10 - 0xC];
+    int fC;          // 0x0C: -1 unless held
     int f10;         // 0x10: handle of the body this one follows
     int f14;         // 0x14
-    u8 pad18[0x20 - 0x18];
+    float f18;       // 0x18
+    u8 pad1C[0x20 - 0x1C];
     float f20;       // 0x20: scale target
     float f24;       // 0x24: time left
-    u8 pad28[0x34 - 0x28];
+    float f28;       // 0x28
+    u8 pad2C[0x30 - 0x2C];
+    int f30;         // 0x30
     float f34;       // 0x34
     float f38;       // 0x38
     float f3C;       // 0x3C
     float f40;       // 0x40: phase
     float f44;       // 0x44: last value of the phase's sine
-    u8 pad48[0x50 - 0x48];
+    u8 pad48[0x4C - 0x48];
+    float f4C;       // 0x4C
     float f50;       // 0x50
 };
 
@@ -232,6 +236,29 @@ struct EnemyFollow {
 };
 
 // Behaviour object with a data block at 0x130 (descriptive guess).
+// The body held by the object at +0x5EC: its own health copy sits at a type-dependent offset.
+struct EnemyHeld {
+    u8 pad00[0x38];
+    int handle;      // 0x38
+    u8 pad3C[0x904 - 0x3C];
+    float health904; // 0x904: type 4
+    u8 pad908[0x1500 - 0x908];
+    float health1500; // 0x1500: type 2 (player)
+};
+
+struct EnemyLink {
+    u8 pad00[0x8];
+    float f8;        // 0x08
+    u8 padC[0x14 - 0xC];
+    EnemyHeld* held; // 0x14
+    u8 pad18[0x60 - 0x18];
+    float f60;       // 0x60
+    u8 pad64[0xBC - 0x64];
+    int fBC;         // 0xBC: handle, -1 when none
+};
+
+struct ExtraHolder;
+
 struct EnemyObj {
     u8 pad00[0x24];
     IVec3 pos;       // 0x24: fixed-point position
@@ -243,13 +270,19 @@ struct EnemyObj {
     float z;         // 0x8C
     u8 pad90[0xC4 - 0x90];
     EnemyDesc* desc; // 0xC4
-    u8 padC8[0x10C - 0xC8];
+    u8 padC8[0xCC - 0xC8];
+    int model;       // 0xCC
+    u8 padD0[0xD4 - 0xD0];
+    int fD4;         // 0xD4
+    u8 padD8[0x10C - 0xD8];
     void* cb10C;     // 0x10C: state copy callback
     u8 pad110[0x130 - 0x110];
     EnemyData* data; // 0x130
     u8 pad134[0x138 - 0x134];
     float f138;      // 0x138
-    u8 pad13C[0x240 - 0x13C];
+    u8 pad13C[0x214 - 0x13C];
+    int f214;        // 0x214: bone last hit
+    u8 pad218[0x240 - 0x218];
     Vec3 vel;        // 0x240
     float pitch;     // 0x24C
     float f250;      // 0x250
@@ -262,10 +295,15 @@ struct EnemyObj {
     u8 pad5BC[0x5D0 - 0x5BC];
     int i5D0;        // 0x5D0
     u8 pad5D4[0x5EC - 0x5D4];
-    void* link;      // 0x5EC
-    u8 pad5F0[0x894 - 0x5F0];
-    u8 sm894[0x88];  // 0x894
-
+    EnemyLink* link; // 0x5EC
+    ExtraHolder* trail; // 0x5F0
+    void* f5F4;      // 0x5F4
+    u8 pad5F8[0x894 - 0x5F8];
+    u8 sm894[0x8EC - 0x894]; // 0x894
+    int itemState;   // 0x8EC
+    u8 pad8F0[0x904 - 0x8F0];
+    float health;    // 0x904
+    u8 pad908[0x91C - 0x908];
     float f91C;      // 0x91C
 };
 
@@ -1398,8 +1436,183 @@ extern "C" int fn_801B1F18(EnemyObj* o) {
 // TODO (not drafted yet, 0x100 bytes at 0x801B2168): game logic
 extern "C" void fn_801B2168();
 
-// TODO (not drafted yet, 0x68C bytes at 0x801B2268): game logic
-extern "C" void fn_801B2268();
+// Message 0x407 (damage); same layout as u_80181644's DamageMsg.
+struct EnemyDamageMsg {
+    void* target;    // 0x00
+    void* source;    // 0x04
+    int owner;       // 0x08
+    float amount;    // 0x0C
+    float f10;       // 0x10
+    int hash;        // 0x14
+    IVec3 pos;       // 0x18
+    IVec3 normal;    // 0x24
+    IVec3 dir;       // 0x30
+    int material;    // 0x3C
+    int f40;         // 0x40
+    int bone;        // 0x44
+    int surface;     // 0x48
+    float force;     // 0x4C
+    float f50;       // 0x50
+    int f54;         // 0x54: set to 1 on entry, 0 on death
+    int result;      // 0x58
+};
+
+extern "C" int fn_800F7C64(int state, u32 hash);
+extern "C" int fn_800FC3B8(int arg);
+extern "C" void fn_80116E30(void* owner);
+extern "C" void fn_80090390(int p, int value);
+extern "C" void fn_801D55CC(void* p);
+extern "C" void fn_800B20B8(EnemyObj* owner, int handle);
+struct ExtraMsg;
+void ExtraTrailApply(ExtraHolder* holder, ExtraMsg* msg);
+void ExtraTrailAttach(ExtraHolder* holder);
+extern float lbl_804D5170;
+
+// Tells the world (0x4B000000) who killed whom; inlined twice in fn_801B2268 (two message slots).
+static inline void EnemySendKilled(int killer, int victim) {
+    EnemyReleaseMsg msg;
+    msg.from = killer;
+    msg.hash = 0x7C3F4E3E;
+    msg.unk4 = victim;
+    SendMsg(0x4B000000, 0xC14, &msg);
+}
+
+// Damage (message 0x407).
+extern "C" int fn_801B2268(EnemyObj* o, EnemyDamageMsg* msg) {
+    EnemyData* d;
+    int killed = 0;
+    if (o == 0) {
+        return 0;
+    }
+    d = o->data;
+    float damage = 0.0f;
+    msg->f54 = 1;
+    int reply;
+    QueryGet(&reply, 0x4B000000, 0x0E83B88B);
+    if (reply == 0 && msg->hash != 0x2EFC66CA) {
+        if (msg->owner != OwnerId((Owner*)o)) {
+            int team = PlayerTeam(HandleToPlayer(msg->owner));
+            if (team == PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)))) {
+                return 1;
+            }
+        }
+    }
+    int bone = AssetFind(0xF1754BF2, 0x21C5E0);
+    if (bone == ModelBoneName(o->model, msg->bone)) {
+        msg->amount *= 3.0f;
+    }
+    if (fn_800F7C64(o->itemState, 0x32819B90) != 0 || fn_800FC3B8(0x13) != 0) {
+        msg->amount *= 0.5f;
+    }
+    switch (msg->hash) {
+    case 0x2EFC66CA:
+        if (d->fC == -1) {
+            if (fn_80116E08((Actor*)o) != 0) {
+                fn_80116E30(o);
+                d->f18 = 5000.0f;
+            } else {
+                d->f34 = lbl_804D5170;
+            }
+        } else if (d->f10 != -1) {
+            SendMsg(d->f10, 0x407, msg);
+            return 1;
+        }
+        break;
+    case 0x403548D0:
+        if (d->fC == -1 && fn_80116E08((Actor*)o) == 0) {
+            damage = 0.5f * msg->amount;
+            d->f28 = 255.0f;
+            d->f30 = -1;
+            d->f4C = 300.0f;
+        }
+        break;
+    case 0x672F35C2:
+        return 1;
+    case 0x8E6B7D5C:
+        if (fn_80116E08((Actor*)o) != 0) {
+            damage = msg->amount;
+        }
+        if (msg->owner == o->handle && o->link->fBC != -1) {
+            EnemyDamageMsg copy;
+            copy = *msg;
+            copy.target = 0;
+            SendMsg(o->link->fBC, 0x407, &copy);
+        }
+        break;
+    case 0xD6439522:
+    case 0x20C4AB6B:
+    case 0x20EE36:
+    case 0xA1DA5A0F:
+    case 0xABAC17BC:
+    case 0xA1DA7885:
+    case 0x8FC151EE:
+        if (fn_80116E08((Actor*)o) != 0) {
+            damage = msg->amount;
+        }
+        break;
+    default:
+        damage = msg->amount;
+        break;
+    }
+    if (o->health <= 0.0f) {
+        if (o->trail != 0) {
+            ExtraTrailApply(o->trail, (ExtraMsg*)msg);
+        }
+        return 1;
+    }
+    if (damage > 1.1920929e-07f) {
+        o->health -= damage;
+        o->f214 = msg->bone;
+        if (fn_80116E08((Actor*)o) != 0) {
+            o->link->f60 = o->health;
+        } else {
+            o->link->f8 = o->health;
+        }
+        if (msg->hash != 0x6CA5F172) {
+            fn_800B20B8(o, msg->owner);
+        }
+        if (o->health <= 0.0f) {
+            if (o->link->fBC != -1 && d->fC == -1 && o->link->held != 0 && fn_802A1D04() == 3) {
+                EnemyHeld* held = o->link->held;
+                int type = (u32)held->handle >> 24;
+                if (type == 4) {
+                    held->health904 = o->health;
+                } else if (type == 2) {
+                    held->health1500 = o->health;
+                }
+            }
+            if (HasCondition(&o->follow, 0xC) != 0) {
+                ConditionSetBit(&o->follow, 0xC, 0);
+                fn_80090390(o->fD4, 0);
+            }
+            ConditionSetBit(&o->follow, 9, 1);
+            msg->f54 = 0;
+            if (o->trail != 0) {
+                ExtraTrailAttach(o->trail);
+                if (o->f5F4 != 0) {
+                    fn_801D55CC(o->f5F4);
+                    o->f5F4 = 0;
+                }
+            }
+            if (d->f10 != -1) {
+                EnemySendKilled(d->f10, o->handle);
+                killed = 1;
+            } else if (o->link->fBC == -1 || d->fC != -1) {
+                EnemySendKilled(msg->owner, o->handle);
+                killed = 1;
+            }
+        } else {
+            ConditionSetBit(&o->follow, 4, 1);
+        }
+        if (msg->hash != 0x6CA5F172 && o->trail != 0) {
+            ExtraTrailApply(o->trail, (ExtraMsg*)msg);
+        }
+    }
+    if (fn_802A1D04() == 3 && killed == 0) {
+        msg->f54 = 1;
+    }
+    return 1;
+}
 
 // TODO (not drafted yet, 0x3F4 bytes at 0x801B28F4): game logic
 extern "C" void fn_801B28F4();
