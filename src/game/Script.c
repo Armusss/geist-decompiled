@@ -15,6 +15,7 @@ typedef float f32;
 
 #ifdef __cplusplus
 void* memset(void* dst, int val, u32 n);
+void* memcpy(void* dst, const void* src, u32 n);
 int strcmp(const char* a, const char* b);
 void ArenaRelease(int arena);
 int Rand(void);
@@ -29,7 +30,9 @@ struct AnimTableEntry;
 void ActorAnimTableSet(int owner, struct AnimTableEntry* table, unsigned long* count);
 void ActorAnimRef(int id, int on);
 void ActorAnimRef2(int id, int on);
-void Crc32Compute(unsigned char* data, int size);
+u32 Crc32Compute(unsigned char* data, int size);
+void LinkTableBuild(int index, int arg);
+float fn_80017084(float x);
 #else
 extern void* memset(void* dst, int val, u32 n);
 #endif
@@ -51,10 +54,15 @@ typedef struct ScriptVM {
     /*0x60*/ f32 f[8];
     /*0x80*/ int pc;
     /*0x84*/ u8* code;
-    /*0x88*/ u8 unk88[0x94 - 0x88];
+    /*0x88*/ u8* data;
+    /*0x8C*/ int unk8C;
+    /*0x90*/ char* names;
     /*0x94*/ int functionCount;
     /*0x98*/ u8* functions;
-    /*0x9C*/ u8 unk9C[0x20AC - 0x9C];
+    /*0x9C*/ u8 stack[0x2000];
+    /*0x209C*/ u32 stackGuard;
+    /*0x20A0*/ u8 unk20A0[0x20A8 - 0x20A0];
+    /*0x20A8*/ int codeSize;
     /*0x20AC*/ int currentFunction;
     /*0x20B0*/ struct ScriptEntry* defaults[100];
     /*0x2240*/ ScriptBucket buckets[100];
@@ -80,14 +88,29 @@ struct ScriptFunc {
 typedef int (*ScriptOpFn)(int ins, ScriptVM* vm);
 
 // The loaded script: its named function records (the same table u_80080F88 searches by name).
+// Before loading, each pointer field holds the byte size of its block; the blocks follow the header.
 typedef struct ScriptHeader {
-    /*0x00*/ int unk00;
+    /*0x00*/ s16 version;  // 8
+    /*0x02*/ s16 unk02;
     /*0x04*/ s16 count;
     /*0x06*/ s16 pad06;
     /*0x08*/ ScriptFunc* funcs;
-    /*0x0C*/ u8 unk0C[0x18 - 0x0C];
+    /*0x0C*/ struct ScriptReloc* relocs;
+    /*0x10*/ char* names;
+    /*0x14*/ u8* code;
     /*0x18*/ u8* image;    // the loaded script data (saved and restored by message 0x7101)
+    /*0x1C*/ u8* unk1C;
+    /*0x20*/ int unk20;
 } ScriptHeader;
+
+// Address fix-up of the code or data image.
+typedef struct ScriptReloc {
+    /*0x0*/ int offset;
+    /*0x4*/ int value;
+    /*0x8*/ u8 type;       // which part of the address goes where
+    /*0x9*/ u8 section;    // 2: relative to unk1C, else to the data image
+    /*0xA*/ u8 padA[2];
+} ScriptReloc;
 
 // Save/load request (messages 0x7100 save, 0x7101 load).
 typedef struct MsgSave {
@@ -132,20 +155,52 @@ typedef struct LinkTable {
 } LinkTable;
 extern LinkTable lbl_80440AA0[3];
 
+typedef struct SlotVec {
+    f32 x, y, z;
+} SlotVec;
+
+// The 0x3C-byte effect description of a timer (ScriptSlot::unk10), gathered into a list for drawing.
+typedef struct SlotEffect {
+    /*0x00*/ int unk00;
+    /*0x04*/ f32 unk04;
+    /*0x08*/ f32 unk08;
+    /*0x0C*/ int unk0C;
+    /*0x10*/ SlotVec scale;
+    /*0x1C*/ int unk1C;
+    /*0x20*/ SlotVec pos;
+    /*0x2C*/ int unk2C[4];
+} SlotEffect;
+
 // 0x6C-byte blink timers: `on` alternates between random on and off periods.
 typedef struct ScriptSlot {
     /*0x00*/ int used;
     /*0x04*/ int on;
     /*0x08*/ f32 timer;  // counts down through one on+off cycle
     /*0x0C*/ f32 onTime; // `on` while timer < onTime
-    /*0x10*/ u8 unk10[0x4C - 0x10];
+    /*0x10*/ SlotEffect effect;
     /*0x4C*/ f32 offMin;
     /*0x50*/ f32 offMax; // 0: always on
     /*0x54*/ f32 onMin;
     /*0x58*/ f32 onMax;
-    /*0x5C*/ u8 unk5C[0x6C - 0x5C];
+    /*0x5C*/ int chance; // percent per frame to show the effect (fn_800857A8)
+    /*0x60*/ u8 unk60[0x6C - 0x60];
 } ScriptSlot;
-extern ScriptSlot lbl_80440AC4[16];
+
+typedef struct SlotEffectList {
+    /*0x00*/ int unk00;
+    /*0x04*/ int unk04;
+    /*0x08*/ int count;
+    /*0x0C*/ int unk0C;
+    /*0x10*/ u8 unk10[0x20 - 0x10];
+    /*0x20*/ SlotEffect effects[8];
+} SlotEffectList;
+
+typedef struct ScriptSlots {
+    /*0x000*/ ScriptSlot slot[16];
+    /*0x6C0*/ SlotEffectList list;
+} ScriptSlots;
+extern ScriptSlots lbl_80440AC4;
+extern int lbl_804D29E0;            // effect drawing enabled
 
 extern void fn_80026660(int type, void* func, int arg);
 extern void fn_800390F4(int model);
@@ -160,6 +215,10 @@ typedef struct LinkTableMsg {
     /*0xC*/ f32 f;
 } LinkTableMsg;
 extern int fn_800059D0(int button);
+extern void fn_800C5E9C(int arg);
+extern int fn_800094D8(int a, int b);
+extern void* fn_800C6448(void);
+extern void fn_80009E10(void);
 extern ScriptFunc* lbl_804D4680;    // the script's "UpdateFrame" function
 extern ScriptFunc* lbl_804D4684;    // the script's "KeyEvent" function
 extern int lbl_804D4688;            // key events disabled
@@ -274,6 +333,7 @@ int ScriptOpStack(int ins, ScriptVM* vm) {
 
 extern int SendMsg(int to, int msg, void* data);
 extern int fn_80084EF4(void* data);
+extern int compress2(u8* dest, unsigned long* destLen, const u8* src, unsigned long srcLen, int level);
 extern int uncompress(u8* dest, unsigned long* destLen, const u8* src, unsigned long srcLen);
 extern int lbl_804D467C;            // size of the script data
 int ScriptRun(ScriptFunc* func, ScriptVM* vm);
@@ -1039,8 +1099,7 @@ int fn_80084CF4(int id, int msg, void* data) {
     }
     return result;
 }
-// TODO (not drafted yet, 0x340 bytes at 0x80085150): script VM function
-void fn_80085150();
+int fn_80085150(u8* data, int size);
 
 // 0x80084B34: create the script arena, register the script chunk and message handlers and clear the tables
 int fn_80084B34(void) {
@@ -1069,8 +1128,149 @@ int fn_80084B34(void) {
     }
     return 1;
 }
-// TODO (not drafted yet, 0x25C bytes at 0x80084EF4): script VM function
-// (declared above as int fn_80084EF4(void* data))
+// Step over `n` bytes of the save buffer. Evidence for the helper: the same three updates repeat five times in
+// fn_80084EF4, and the pad case loads hdr->pad once before all three.
+static inline void SaveAdvance(MsgSave* m, int n) {
+    m->used += n;
+    m->size -= n;
+    m->buf += n;
+}
+
+// 0x80084EF4: save the script data (message 0x7100): tag, header, one byte, then the compressed image
+int fn_80084EF4(void* data) {
+    MsgSave* m = (MsgSave*)data;
+    ScriptSaveHeader* hdr;
+    u8* dest;
+    unsigned long len;
+    u32 tag;
+    int n;
+
+    if (lbl_804D467C == 0)
+        return 1;
+    if (m->size < lbl_804D467C + 4) {
+        m->ok = 0;
+        return 1;
+    }
+    tag = StrHash("[SCRIPT]");
+    memcpy(m->buf, &tag, 4);
+    SaveAdvance(m, 4);
+    hdr = (ScriptSaveHeader*)m->buf;
+    SaveAdvance(m, 8);
+    dest = m->buf;
+    SaveAdvance(m, 1);
+    hdr->unk00 = Crc32Compute(lbl_804D4674->image, lbl_804D467C);
+    len = (int)(1.001f * (f32)lbl_804D467C) + 0xC;
+    compress2(dest, &len, lbl_804D4674->image, lbl_804D467C, 9);
+    n = len - 1;
+    SaveAdvance(m, n);
+    hdr->size = len;
+    if (len & 3) {
+        hdr->pad = 4 - (len & 3);
+        SaveAdvance(m, hdr->pad);
+    } else {
+        hdr->pad = 0;
+    }
+    return 1;
+}
+
+// Point `field` (holding its block's size) at the block at `*p`, or at nothing when the block is empty.
+// Evidence for the helper: the same test with a materialised flag (li 0 / li 1 / clrlwi.) repeats for each block.
+#define SCRIPT_TAKE_BLOCK(field, type, data, size)                                                              \
+    n = (int)(field);                                                                                        \
+    (field) = (type)ScriptBlock(data, size, n);                                                                 \
+    size -= n;                                                                                               \
+    data += n
+
+static inline u8* ScriptBlock(u8* p, int size, int n) {
+    bool valid = size > 0 && n > 0;
+    return valid ? p : 0;
+}
+
+// 0x80085150: script file handler: fix up the pointers of the loaded script and reset the machine
+int fn_80085150(u8* data, int size) {
+    int n;
+    int i;
+    int relocCount;
+    ScriptVM* vm;
+
+    lbl_804D4670 = 0;
+    lbl_804D4674 = (ScriptHeader*)(size > 0 ? data : 0);
+    size -= sizeof(ScriptHeader);
+    data += sizeof(ScriptHeader);
+    if (lbl_804D4674->version < 8) {
+        lbl_804D4674 = 0;
+        return 0;
+    }
+    if (lbl_804D4674->version > 8) {
+        lbl_804D4674 = 0;
+        return 0;
+    }
+    SCRIPT_TAKE_BLOCK(lbl_804D4674->funcs, ScriptFunc*, data, size);
+    relocCount = (u32)lbl_804D4674->relocs / sizeof(ScriptReloc);
+    SCRIPT_TAKE_BLOCK(lbl_804D4674->relocs, ScriptReloc*, data, size);
+    SCRIPT_TAKE_BLOCK(lbl_804D4674->names, char*, data, size);
+    SCRIPT_TAKE_BLOCK(lbl_804D4674->code, u8*, data, size);
+    lbl_804D467C = n = (int)lbl_804D4674->image;
+    lbl_804D4674->image = ScriptBlock(data, size, n);
+    size -= n;
+    data += n;
+    lbl_804D4674->unk1C = ScriptBlock(data, size, (int)lbl_804D4674->unk1C);
+
+    for (i = 0; i < lbl_804D4674->count; i++) {
+        if (((u32)lbl_804D4674->funcs[i].name & 0x80000000) == 0)
+            lbl_804D4674->funcs[i].name = lbl_804D4674->names + (int)lbl_804D4674->funcs[i].name;
+    }
+
+    vm = &lbl_8043CAF0;
+    vm->r[0] = 0;
+    vm->r[1] = (int)&vm->stack[0x1FE0];
+    vm->r[2] = (int)lbl_804D4674->image;
+    vm->r[9] = (int)lbl_804D4674->unk1C;
+    vm->pc = 0;
+    vm->stackGuard = 0xDEADBEEF;
+    vm->code = lbl_804D4674->code;
+    vm->data = lbl_804D4674->image;
+    vm->functionCount = lbl_804D4674->count;
+    vm->functions = (u8*)lbl_804D4674->funcs;
+    vm->names = lbl_804D4674->names;
+    vm->codeSize = 0;
+    lbl_804D4678 = vm;
+
+    for (i = 0; i < relocCount; i++) {
+        ScriptReloc* rel = &lbl_804D4674->relocs[i];
+        u32* addr = (u32*)(vm->code + rel->offset);
+        int value = rel->value;
+        int base;
+        u32 ins = *addr;
+
+        switch (rel->section) {
+        case 2:
+            base = vm->r[9];
+            break;
+        case 1:
+        default:
+            base = vm->r[2];
+            break;
+        }
+        switch (rel->type) {
+        case 2:
+            addr[0] = ((value + base) & 0xFFFF0000) | (ins & 0xFFFF);
+            addr[1] = ((rel->value + base) << 16) | (addr[1] & 0xFFFF);
+            break;
+        case 3:
+            *(int*)(vm->data + rel->offset) = value + base;
+            break;
+        case 0:
+            *addr = ((value + base) << 16) | (ins & 0xFFFF);
+            break;
+        case 1:
+            *addr = ((value + base) & 0xFFFF0000) | (ins & 0xFFFF);
+            break;
+        }
+    }
+    return 1;
+}
+
 // 0x80085490: after loading: run "InitPostLoad" and look up the per-frame and key handlers
 void fn_80085490(void) {
     ScriptRunNamed("InitPostLoad");
@@ -1083,7 +1283,7 @@ void fn_80085600(f32 dt) {
     ScriptSlot* s;
     f32 on;
     for (i = 0; i < 16; i++) {
-        s = &lbl_80440AC4[i];
+        s = &lbl_80440AC4.slot[i];
         if (s->used == 0)
             continue;
         if (0.0f == s->offMax) {
@@ -1107,8 +1307,59 @@ void fn_80085600(f32 dt) {
         }
     }
 }
-// TODO (not drafted yet, 0x2EC bytes at 0x800857A8): script VM function
-void fn_800857A8();
+#define SLOT_MIN(a, b) ((a) < (b) ? (a) : (b))
+#define SLOT_MAX(a, b) ((a) > (b) ? (a) : (b))
+
+// 0x800857A8: gather the effects of the lit timers around the camera and build the link tables with them
+void fn_800857A8(void) {
+    int old5;
+    int old6;
+    u8* cam;
+    int i;
+    ScriptSlot* s;
+    SlotEffectList* list;
+
+    if (lbl_804D29E0 == 0)
+        return;
+    fn_800C5E9C(0);
+    old5 = fn_800094D8(5, -2);
+    fn_800094D8(5, 0);
+    old6 = fn_800094D8(6, -2);
+    fn_800094D8(6, 0);
+    cam = (u8*)fn_800C6448();
+    list = &lbl_80440AC4.list;
+    list->count = 0;
+    list->unk00 = 0;
+    list->unk0C = 0;
+    s = lbl_80440AC4.slot;
+    for (i = 0; i < 16 && list->count < 8; i++, s++) {
+        if (s->used == 0 || s->on == 0)
+            continue;
+        list->effects[list->count] = s->effect;
+        list->effects[list->count].pos.x += ((SlotVec*)(cam + 0x24))->x;
+        list->effects[list->count].pos.y += ((SlotVec*)(cam + 0x24))->y;
+        list->effects[list->count].pos.z += ((SlotVec*)(cam + 0x24))->z;
+        if (Rand() % 100 < s->chance) {
+            f32 v = 0.5f * fn_80017084(s->timer) + 0.5f;
+            f32 t = SLOT_MAX(0.0f, SLOT_MIN(1.0f, v));
+            list->effects[list->count].scale.x *= t;
+            list->effects[list->count].scale.y *= t;
+            list->effects[list->count].scale.z *= t;
+        }
+        list->count++;
+    }
+    {
+        int arg = list->count != 0 ? (int)list : 0;
+        for (i = 0; i < 3; i++) {
+            if (lbl_80440AA0[i].a != -1) {
+                LinkTableBuild(i, arg);
+                fn_80009E10();
+            }
+        }
+    }
+    fn_800094D8(5, old5);
+    fn_800094D8(6, old6);
+}
 void fn_80085A94(void) {}
 int fn_80085B30(int id, int msg, LinkTableMsg* m);
 
@@ -1118,7 +1369,7 @@ int fn_80085A98(void) {
     for (i = 0; i < 3; i++)
         lbl_80440AA0[i].a = -1;
     for (i = 0; i < 16; i++)
-        lbl_80440AC4[i].used = 0;
+        lbl_80440AC4.slot[i].used = 0;
     fn_80026660(0x25, (void*)fn_80085B30, 0);
     return 1;
 }
