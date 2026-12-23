@@ -14,34 +14,107 @@ typedef unsigned char u8;
 
 struct Actor;
 
+// Digital inputs of an aim block; the first eight are named by the debug print of PlayerAimUpdate.
+enum {
+    IN_FORWARD,
+    IN_BACKWARD,
+    IN_LEFT,
+    IN_RIGHT,
+    IN_STRAFE_LEFT,
+    IN_STRAFE_RIGHT,
+    IN_LOOK_UP,
+    IN_LOOK_DOWN,
+    IN_COUNT = 38
+};
+
+// Analog axes of an aim block; the first four are named by the same debug print.
+enum {
+    AXIS_STRAFE,
+    AXIS_TURN,
+    AXIS_MOVE,
+    AXIS_LOOK,
+    AXIS_COUNT = 6
+};
+
+// Idle sway of one view axis: `pos` swings between random limits.
+struct AimSway {
+    float limit;            // 0x0
+    float speed;            // 0x4
+    float pos;              // 0x8
+};
+
+// The aim input block of a player (Player+0x2F4), also filled on the stack for a computer-driven actor.
+struct AimBlock {
+    int input[IN_COUNT];            // 0x000 state of each digital input
+    float axis[AXIS_COUNT];         // 0x098
+    float time[IN_COUNT];           // 0x0B0 time since the input was last pressed
+    int remap[IN_COUNT];            // 0x148 0 = default button, else an entry of lbl_80394168
+    int enabled[IN_COUNT];          // 0x1E0
+    int axisEnabled[AXIS_COUNT];    // 0x278
+    u32 options;                    // 0x290 1 = swapped sticks, 2 = mirrored
+    int layout;                     // 0x294 button layout
+    int pad;                        // 0x298 controller number
+    AimSway turnSway;               // 0x29C
+    AimSway lookSway;               // 0x2A8
+    Vec3 leanPos;                   // 0x2B4 world point `leanDist` in front of the player
+    float leanDist;                 // 0x2C0
+    float push[AXIS_COUNT];         // 0x2C4 push from RepelPush, by axis
+    u32 pushed;                     // 0x2DC
+    float pushDist;                 // 0x2E0
+    int fxA;                        // 0x2E4
+    int fxB;                        // 0x2E8
+    float rumbleTime;               // 0x2EC
+    int unk2F0;                     // 0x2F0
+    float stamina;                  // 0x2F4
+    float meter;                    // 0x2F8
+    u32 assistTarget;               // 0x2FC actor handle, -1 = none
+    float assistDist;               // 0x300
+    float assistScale;              // 0x304
+    float ratio;                    // 0x308
+    float charge;                   // 0x30C
+};
+
+// Movement tuning record of the player's current set (PlayerTuning in FearActor.c).
+struct AimTuning {
+    u8 pad00[0x8];
+    float unk08;            // 0x08
+    float unk0C;            // 0x0C
+    u8 pad10[0x48];
+    float turnSwaySpeed;    // 0x58
+    float lookSwaySpeed;    // 0x5C
+    float turnSwayLimit;    // 0x60
+    float lookSwayLimit;    // 0x64
+};
+
+struct PadActor;
+
 // The player actor, as far as this unit looks into it.
 struct Player {
-    u8 pad000[0x50];
+    u8 pad000[0x24];
+    IVec3 pos;              // 0x024
+    u8 pad030[0x20];
     u32 flags50;            // 0x050
-    u8 pad054[0x2A0];
-    float negScale;         // 0x2F4
-    u8 pad2F8[0x2C0];
-    float pushX;            // 0x5B8
-    float pushY;            // 0x5BC
-    float pushZ;            // 0x5C0
-    u8 pad5C4[0xC];
-    u32 pushed;             // 0x5D0
-    float pushDist;         // 0x5D4
-    int fxA;                // 0x5D8
-    int fxB;                // 0x5DC
-    u8 pad5E0[8];
-    float stamina;          // 0x5E8
-    float meter;            // 0x5EC
-    u32 unk5F0;             // 0x5F0
-    float unk5F4;           // 0x5F4
-    float unk5F8;           // 0x5F8
-    float ratio;            // 0x5FC
-    float charge;           // 0x600
+    u8 pad054[0x200];
+    u32 flags254;           // 0x254 1 = inverted look
+    u8 pad258[0x9C];
+    AimBlock aim;           // 0x2F4
+    u8 pad604[0x74];
+    u32 flags678;           // 0x678
+    Vec3 eye;               // 0x67C
+    u8 pad688[0xB0];
+    AimTuning* tuning;      // 0x738
+    u8 pad73C[0x26C8 - 0x73C];
+    u32* unk26C8;           // 0x26C8
+    u8 pad26CC[0x18];
+    PadActor* possessed;    // 0x26E4
+    u8 pad26E8[0xAC];
+    PadActor* target;       // 0x2794
+    int unk2798;            // 0x2798
 };
 
 // Functions called from other units under their placeholder names.
-extern "C" void fn_8006811C(Player* p, float dt);
-extern "C" void fn_800699A8(Player* p);
+extern "C" void fn_8006811C(Player* p, int set);
+extern "C" void fn_800699A8(AimBlock* aim);
 extern "C" float fn_800699B8(Player* p);
 extern "C" void fn_8006B360(u32* s);
 
@@ -56,7 +129,7 @@ extern float lbl_804D28A8;
 
 extern "C" {
 float fn_800A1418(float x);
-int fn_80049840(void);
+Player* fn_80049840(int index);
 int fn_80049940(void);
 double fn_800E1020(Vec3* v);
 void fn_800E1098(double scale, Vec3* in, Vec3* out);
@@ -96,37 +169,219 @@ void PlayerSetTuneA(float x) {
 }
 
 void PlayerSetUnk5F8(Player* p, int v) {
-    p->unk5F8 = (float)v;
+    p->aim.assistScale = (float)v;
 }
 
 void PlayerSetUnk5F4(Player* p, int v) {
-    p->unk5F4 = (float)v;
+    p->aim.assistDist = (float)v;
 }
 
 void PlayerSetUnk5F0(Player* p, u32 v) {
-    p->unk5F0 = v;
+    p->aim.assistTarget = v;
 }
 
 // 1 when the meter holds at least 180000.
 u32 PlayerMeterFull(Player* p) {
-    return p->meter >= 180000.0f;
+    return p->aim.meter >= 180000.0f;
 }
 
-// TODO (not drafted yet, 0x1410 bytes at 0x8006811C): per-frame player stamina / sprint update.
-void fn_8006811C(Player* p, float dt);
+// Allows (1) or blocks (0) every digital input. Retail repeats this unrolled loop in all 20 cases below.
+static inline void AimEnableInputs(Player* p, int on) {
+    int i;
+    for (i = 0; i < IN_COUNT; i++)
+        p->aim.enabled[i] = on;
+}
 
-// Per-state look-up of a tuning value kept in the player record.
-u32 PlayerStateValue(int unused, int state) {
-    int p = fn_80049840();
+// The same for the analog axes.
+static inline void AimEnableAxes(Player* p, int on) {
+    int i;
+    for (i = 0; i < AXIS_COUNT; i++)
+        p->aim.axisEnabled[i] = on;
+}
+
+// Selects which inputs the player may use, by the name hash of a control set (message 0x1E4E1CC7).
+void fn_8006811C(Player* p, int set) {
+    switch (set) {
+    case 0x1F309F82:
+        AimEnableInputs(p, 1);
+        AimEnableAxes(p, 1);
+        break;
+    case 0xDD028756:
+        AimEnableInputs(p, 0);
+        p->aim.enabled[10] = 1;
+        AimEnableAxes(p, 0);
+        break;
+    case 0x88F2B2EC:
+        AimEnableInputs(p, 0);
+        p->aim.enabled[10] = 1;
+        p->aim.enabled[IN_LOOK_UP] = 1;
+        p->aim.enabled[IN_LOOK_DOWN] = 1;
+        p->aim.enabled[IN_LEFT] = 1;
+        p->aim.enabled[IN_RIGHT] = 1;
+        AimEnableAxes(p, 0);
+        p->aim.axisEnabled[AXIS_TURN] = 1;
+        p->aim.axisEnabled[AXIS_LOOK] = 1;
+        break;
+    case 0xE7BD948D:
+        AimEnableInputs(p, 0);
+        p->aim.enabled[IN_LOOK_UP] = 1;
+        p->aim.enabled[IN_LOOK_DOWN] = 1;
+        p->aim.enabled[IN_LEFT] = 1;
+        p->aim.enabled[IN_RIGHT] = 1;
+        AimEnableAxes(p, 0);
+        p->aim.axisEnabled[AXIS_TURN] = 1;
+        p->aim.axisEnabled[AXIS_LOOK] = 1;
+        break;
+    case 0xCA8F88FA:
+        AimEnableInputs(p, 1);
+        p->aim.enabled[12] = 0;
+        p->aim.enabled[11] = 0;
+        p->aim.enabled[8] = 0;
+        p->aim.enabled[9] = 0;
+        AimEnableAxes(p, 1);
+        break;
+    case 0x715E302E:
+        AimEnableInputs(p, 1);
+        p->aim.enabled[IN_FORWARD] = 0;
+        p->aim.enabled[IN_BACKWARD] = 0;
+        p->aim.enabled[IN_STRAFE_LEFT] = 0;
+        p->aim.enabled[IN_STRAFE_RIGHT] = 0;
+        p->aim.enabled[13] = 0;
+        AimEnableAxes(p, 1);
+        p->aim.axisEnabled[AXIS_MOVE] = 0;
+        p->aim.axisEnabled[AXIS_STRAFE] = 0;
+        break;
+    case 0x0BD5EB4A:
+        AimEnableInputs(p, 1);
+        p->aim.enabled[IN_FORWARD] = 0;
+        p->aim.enabled[IN_BACKWARD] = 0;
+        p->aim.enabled[IN_STRAFE_LEFT] = 0;
+        p->aim.enabled[IN_STRAFE_RIGHT] = 0;
+        p->aim.enabled[IN_LEFT] = 0;
+        p->aim.enabled[IN_RIGHT] = 0;
+        p->aim.enabled[IN_LOOK_UP] = 0;
+        p->aim.enabled[IN_LOOK_DOWN] = 0;
+        AimEnableAxes(p, 1);
+        p->aim.axisEnabled[AXIS_MOVE] = 0;
+        p->aim.axisEnabled[AXIS_STRAFE] = 0;
+        p->aim.axisEnabled[AXIS_TURN] = 0;
+        p->aim.axisEnabled[AXIS_LOOK] = 0;
+        break;
+    case 0xC881617C:
+        AimEnableInputs(p, 1);
+        p->aim.enabled[IN_FORWARD] = 0;
+        p->aim.enabled[IN_BACKWARD] = 0;
+        p->aim.enabled[IN_STRAFE_LEFT] = 0;
+        p->aim.enabled[IN_STRAFE_RIGHT] = 0;
+        p->aim.enabled[13] = 0;
+        p->aim.enabled[11] = 0;
+        p->aim.enabled[8] = 0;
+        p->aim.enabled[9] = 0;
+        AimEnableAxes(p, 1);
+        p->aim.axisEnabled[AXIS_MOVE] = 0;
+        p->aim.axisEnabled[AXIS_STRAFE] = 0;
+        break;
+    case 0x7CCBFF12:
+        AimEnableInputs(p, 1);
+        p->aim.enabled[IN_FORWARD] = 0;
+        p->aim.enabled[IN_BACKWARD] = 0;
+        p->aim.enabled[IN_STRAFE_LEFT] = 0;
+        p->aim.enabled[IN_STRAFE_RIGHT] = 0;
+        p->aim.enabled[13] = 0;
+        p->aim.enabled[11] = 0;
+        AimEnableAxes(p, 1);
+        p->aim.axisEnabled[AXIS_MOVE] = 0;
+        p->aim.axisEnabled[AXIS_STRAFE] = 0;
+        break;
+    case 0xF0F8E694:
+        AimEnableInputs(p, 0);
+        p->aim.enabled[14] = 1;
+        p->aim.enabled[23] = 1;
+        AimEnableAxes(p, 0);
+        break;
+    case 0xABE5342D:
+        AimEnableInputs(p, 1);
+        p->aim.enabled[26] = 0;
+        p->aim.enabled[24] = 0;
+        p->aim.enabled[25] = 0;
+        p->aim.enabled[27] = 0;
+        p->aim.enabled[11] = 0;
+        p->aim.enabled[8] = 0;
+        p->aim.enabled[9] = 0;
+        AimEnableAxes(p, 1);
+        break;
+    case 0x3DE42F88:
+        AimEnableInputs(p, 1);
+        p->aim.enabled[24] = 0;
+        p->aim.enabled[25] = 0;
+        p->aim.enabled[27] = 0;
+        p->aim.enabled[11] = 0;
+        p->aim.enabled[8] = 0;
+        AimEnableAxes(p, 1);
+        break;
+    case 0x9FCFE3FB:
+        AimEnableInputs(p, 1);
+        p->aim.enabled[24] = 0;
+        p->aim.enabled[27] = 0;
+        p->aim.enabled[11] = 0;
+        p->aim.enabled[8] = 0;
+        AimEnableAxes(p, 1);
+        break;
+    case 0xAE7B8896:
+        AimEnableInputs(p, 0);
+        p->aim.enabled[13] = 1;
+        AimEnableAxes(p, 0);
+        break;
+    case 0xB5D5E938:
+        AimEnableInputs(p, 0);
+        p->aim.enabled[11] = 1;
+        AimEnableAxes(p, 0);
+        break;
+    case 0x9EFADC5E:
+        AimEnableInputs(p, 1);
+        p->aim.enabled[13] = 0;
+        AimEnableAxes(p, 1);
+        break;
+    case 0x53860517:
+        AimEnableInputs(p, 0);
+        p->aim.enabled[10] = 1;
+        p->aim.enabled[26] = 1;
+        AimEnableAxes(p, 0);
+        break;
+    case 0x2E7154D1:
+        AimEnableInputs(p, 0);
+        p->aim.enabled[10] = 1;
+        p->aim.enabled[25] = 1;
+        AimEnableAxes(p, 0);
+        break;
+    case 0xE39DFE17:
+        AimEnableInputs(p, 0);
+        p->aim.enabled[10] = 1;
+        p->aim.enabled[24] = 1;
+        AimEnableAxes(p, 0);
+        break;
+    case 0xE49D5941:
+        AimEnableInputs(p, 0);
+        p->aim.enabled[10] = 1;
+        p->aim.enabled[14] = 1;
+        p->aim.enabled[23] = 1;
+        AimEnableAxes(p, 0);
+        break;
+    }
+}
+
+// Whether player `index` may use the input behind `state` (1 for the inputs that are never blocked).
+u32 PlayerStateValue(int index, int state) {
+    Player* p = fn_80049840(index);
     switch (state) {
     case 15:
-        return *(u32*)(p + 0x534);
+        return p->aim.enabled[24];
     case 12:
-        return *(u32*)(p + 0x538);
+        return p->aim.enabled[25];
     case 14:
-        return *(u32*)(p + 0x53C);
+        return p->aim.enabled[26];
     case 13:
-        return *(u32*)(p + 0x540);
+        return p->aim.enabled[27];
     }
     return 1;
 }
@@ -170,8 +425,8 @@ int RepelPush(float strength, float swirl, float lift, float inner, float outer,
             float scale;
             float amp;
             float fall;
-            self->pushDist = (float)dist;
-            self->pushed = 1;
+            self->aim.pushDist = (float)dist;
+            self->aim.pushed = 1;
             if (dist < inner) {
                 scale = strength;
                 if (strength < 0.0f)
@@ -185,17 +440,17 @@ int RepelPush(float strength, float swirl, float lift, float inner, float outer,
             fn_800A0030(&pushed, &mtx, &pushed);
             amp = (float)(2.0f * swirl) * ((float)rand() / 32767.0f) - swirl + 1.0f;
             fall = (float)rand() / 32767.0f;
-            self->pushZ = (float)(pushed.y * amp + self->pushZ);
-            self->pushX = (float)(pushed.x * amp + self->pushX);
-            self->pushY = (float)(scale * ((2.0f * lift) * fall - lift) + self->pushY) * 0.5f;
+            self->aim.push[AXIS_MOVE] = (float)(pushed.y * amp + self->aim.push[AXIS_MOVE]);
+            self->aim.push[AXIS_STRAFE] = (float)(pushed.x * amp + self->aim.push[AXIS_STRAFE]);
+            self->aim.push[AXIS_TURN] = (float)(scale * ((2.0f * lift) * fall - lift) + self->aim.push[AXIS_TURN]) * 0.5f;
             {
-                int vol = (int)(2048.0f * (1.0f - self->pushDist / outer)) + 0x800;
+                int vol = (int)(2048.0f * (1.0f - self->aim.pushDist / outer)) + 0x800;
                 if (0.0f != strength) {
                     WeatherSetB0(1);
-                    if (self->fxA != -1)
-                        fn_8016F018(self->fxA, vol);
-                    if (self->fxB != -1)
-                        fn_8016F018(self->fxB, vol);
+                    if (self->aim.fxA != -1)
+                        fn_8016F018(self->aim.fxA, vol);
+                    if (self->aim.fxB != -1)
+                        fn_8016F018(self->aim.fxB, vol);
                 }
             }
             return 1;
@@ -204,20 +459,20 @@ int RepelPush(float strength, float swirl, float lift, float inner, float outer,
     return 0;
 }
 
-void fn_800699A8(Player* p) {
-    p->negScale = -lbl_804D44F8;
+void fn_800699A8(AimBlock* aim) {
+    aim->stamina = -lbl_804D44F8;
 }
 
 // Stamina as a fraction: negative stamina scales by one constant, positive by another.
 float fn_800699B8(Player* p) {
     float r;
-    if (p->stamina < 0.0f) {
-        return p->stamina / lbl_804D44F8;
+    if (p->aim.stamina < 0.0f) {
+        return p->aim.stamina / lbl_804D44F8;
     }
     if (fn_80049940() != 0) {
         return -0.5f;
     }
-    r = p->stamina / lbl_804D44FC;
+    r = p->aim.stamina / lbl_804D44FC;
     return r < 1.0f ? r : 1.0f;
 }
 
@@ -239,18 +494,18 @@ void PlayerChargeTick(double dt, Player* p) {
         near = true;
     }
     if (near) {
-        if (p->charge < lbl_804D28A8) {
-            p->charge = (float)(p->charge + dt);
-            if (lbl_804D28A8 <= p->charge) {
-                p->charge = lbl_804D28A8;
+        if (p->aim.charge < lbl_804D28A8) {
+            p->aim.charge = (float)(p->aim.charge + dt);
+            if (lbl_804D28A8 <= p->aim.charge) {
+                p->aim.charge = lbl_804D28A8;
                 if ((p->flags50 & 0x100000) == 0)
                     fn_80163918(1.0, 1.0, 1.0, 0.8f, 800.0f, p, (u8*)p + 0x1508);
             }
         }
-        p->ratio = p->charge / lbl_804D28A8;
+        p->aim.ratio = p->aim.charge / lbl_804D28A8;
     } else {
-        p->charge = 0.0f;
-        p->ratio = 0.0f;
+        p->aim.charge = 0.0f;
+        p->aim.ratio = 0.0f;
     }
 }
 
@@ -328,22 +583,6 @@ struct PadActor {
     float turn;             // 0x27C
 };
 
-struct PadView {
-    u8 pad000[0x254];
-    u32 flags254;           // 0x254
-    u8 pad258[0x584 - 0x258];
-    u32 flags584;           // 0x584
-    u8 pad588[0x67C - 0x588];
-    Vec3 eye;               // 0x67C
-};
-
-// The part of the aim input block written here.
-struct AimBlock {
-    int input[38];          // 0x000
-    float axis[6];          // 0x098
-    float time[38];         // 0x0B0
-};
-
 void ActorAim(int* out, Actor* a, int b);
 void FollowGetTargetPos(void* conditions, Vec3* out);
 extern "C" int SendMsg(int to, int msg, void* data);
@@ -396,7 +635,7 @@ static inline int PadQuery(int to, u32 hash) {
 // target.
 void AimInputFromPad(float* a, Player* p, Actor* target) {
     PadActor* self = (PadActor*)p;
-    PadView* view = (PadView*)target;
+    Player* view = (Player*)target;
     AimBlock* block = (AimBlock*)a;
     int aim[3];
     Vec3 dir;
@@ -446,7 +685,7 @@ void AimInputFromPad(float* a, Player* p, Actor* target) {
     block->input[8] = PadQuery(self->id, 0x77AF3940);
     block->input[9] = PadQuery(self->id, 0xCB366D36);
 
-    if (view->flags584 & 1) {
+    if (view->aim.options & 1) {
         float t = block->axis[0];
         block->axis[0] = block->axis[1];
         block->axis[1] = t;
