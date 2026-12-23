@@ -238,7 +238,8 @@ struct Actor {
     u8 mUnk90C[0x960 - 0x90C];  // 0x90C
     int mUnk960;                // 0x960
     int mUnk964;                // 0x964
-    u8 mUnk968[0x9E4 - 0x968];  // 0x968
+    u8 mUnk968[0x9E0 - 0x968];  // 0x968
+    u32 mUnk9E0;                // 0x9E0
     int mUnk9E4;                // 0x9E4
     u32 mUnk9E8;                // 0x9E8 menu opened after the death (0, 1: default)
     u8 mUnk9EC[0x9F0 - 0x9EC];  // 0x9EC
@@ -5763,10 +5764,11 @@ struct PlayerHitArgs;
 struct PlayerRayArgs;
 struct PlayerLoadArgs;
 struct PlayerSettingArgs;
+struct PlayerSignalArgs;
 extern "C" int fn_800C5210(int target, int msg, void* data);
 extern "C" int fn_80084540(int target, int msg, void* data, int* result);
 extern "C" int fn_80055594(PlayerLoadArgs* args);
-extern "C" int fn_80055B30(void* args);
+extern "C" int fn_80055B30(PlayerSignalArgs* args);
 extern "C" int fn_800562E0(void* args);
 extern "C" int fn_80058688(void* args);
 extern "C" int fn_8005955C(PlayerActionArgs* args);
@@ -6204,7 +6206,7 @@ extern "C" int fn_800541C0(int msg, PlayerMsgArgs* args)
     case 0x41D:
         return fn_800562E0(args);
     case 0xC14:
-        return fn_80055B30(args);
+        return fn_80055B30((PlayerSignalArgs*)args);
     case 5:
         return 1;
     case 6:
@@ -6341,6 +6343,161 @@ extern "C" int fn_80055594(PlayerLoadArgs* args)
         fn_800462C8(p);
     }
     return 1;
+}
+
+int ArtExists(int event);
+void FxEmitterSetAsset(FxActor* actor, unsigned long id);
+void HudElemSetTimer(Hud* hud, HudElem* e);
+void SecretMarkUnlocked(u32 event);
+void TimerAdd(int id, float (*func)(void* user), void* user, float delay);
+extern "C" float fn_8005624C(Actor* p);
+
+// Message 0xC14 as the player's handler reads it (the first word of MsgC14 becomes the receiver).
+struct PlayerSignalArgs {
+    Actor* mPlayer;   // 0x00
+    int mArg;         // 0x04
+    u32 mFrom;        // 0x08
+    u32 mKey;         // 0x0C name hash of the signal
+};
+// Reply of message 0x41A: the actor linked to the receiver.
+struct PlayerLinkMsg {
+    Actor* mActor;    // 0x00
+    u32 mId;          // 0x04
+};
+// Message 0xC18 to a linked actor.
+struct PlayerBodyMsg {
+    Actor* mActor;    // 0x00
+    int mUnk04;       // 0x04
+    int mUnk08;       // 0x08
+    int mBody;        // 0x0C
+};
+
+// Unreferenced in the DOL (its code was dead-stripped); it holds pool slot 0x322 between "DAURA" and "Blur".
+static const char* sMissingText[] = {"MISSING (%d)"};
+
+// 0x80055B30: named signals sent to the player (message 0xC14)
+extern "C" int fn_80055B30(PlayerSignalArgs* args)
+{
+    Actor* p = args->mPlayer;
+    if (p == 0) {
+        return 0;
+    }
+    switch ((int)args->mKey) {
+    case 0x9A9CD162:
+        p->mUnk27FC = 1;
+        break;
+    case 0xE363D9DB:
+        p->mUnk27FC = 0;
+        break;
+    case 0x6C345908:
+        if (p->mUnk2794 != 0 && fn_802A1D04() == 3 && (int)(((Actor*)p->mUnk2794)->mId >> 24) == 4) {
+            fn_800FC764(((Actor*)p->mUnk2794)->mId, 0);
+        }
+        if (fn_802A1D04() == 3) {
+            p->mFlags &= ~8;
+            p->mFlags &= ~0x100;
+            p->mUnk26C0 = 0.0f;
+        }
+        if (p->mUnk27F8 == 1) {
+            u32 mask = fn_800E1BD0();
+            fn_800E1B5C(mask | (1 << p->mUnk58C));
+        }
+        fn_800512AC(p);
+        return 1;
+    case 0x001FF464:
+        SendC14(0x4B000000, PlayerActorId(p), args->mFrom, 0x7C3F4E3E);
+        if (PlayerInHostInline(p) && (int)args->mFrom == (int)p->mHost->mId) {
+            GhostNotify(&p->mUnk26E0, 1, 0);
+        }
+        if (fn_802A1D04() == 3) {
+            p->mUnk26C0 = 0.001f;
+        }
+        return 1;
+    case 0xEB9EE198:
+        if ((p->mUnk2798 == -1 && p->mHost != 0) || p->mUnk2798 != -1) {
+            PlayerLinkMsg link;
+            PlayerBodyMsg m;
+            Actor* host;
+            u32 id;
+            if (SendMsg(args->mFrom, 0x41A, &link) != -1 && (id = link.mId) != 0xFFFFFFFF && id >> 24 == 9) {
+                if (p->mUnk2798 == -1 && p->mUnk2740 == 0) {
+                    m.mUnk04 = 1;
+                    m.mBody = p->mBody;
+                    SendMsg(id, 0xC18, &m);
+                    p->mUnk26D8 = 0;
+                }
+                if (p->mUnk2798 == -1) {
+                    host = p->mHost;
+                    if (host != 0 && (int)(host->mId >> 24) == 2) {
+                        SendMsg(id, 0x41A, &link);
+                        if (link.mId >> 24 == 9) {
+                            m.mUnk04 = 1;
+                            m.mBody = host->mBody;
+                            SendMsg(link.mId, 0xC18, &m);
+                        }
+                    }
+                }
+            }
+        }
+        return 1;
+    case 0x268BA0FF:
+        if (p->mUnk1D6C != 0 && (int)(p->mUnk1D6C->mId >> 24) == 1 && ((HostObj*)p->mUnk1D6C)->mKind1 != 0 &&
+            ArtExists(((HostObj*)p->mUnk1D6C)->mKind1->mUnk00)) {
+            p->mFlags |= 8;
+            TimerAdd(0, (float (*)(void*))fn_8005624C, p, 400.0f);
+        }
+        break;
+    case 0x771E036F:
+        if (p->mUnk26D8 == 1) {
+            GhostNotify(&p->mUnk26E0, 1, 1);
+        }
+        return 1;
+    case 0xF8629C97:
+        HudElemSetTimer((Hud*)p, (HudElem*)&p->mUnk1508);
+        return 1;
+    case 0xE00D8842:
+        HudBlockSet(p, &p->mUnk1508, 0);
+        p->mFontD = fn_8007EF48(p->mBody, 1, "Fade Out", 0, 0, 3, 3, 3, 0, (int)p);
+        if (fn_802A1D04() == 3) {
+            PlayerMsg40D m;
+            m.mUnk04 = 1;
+            m.mUnk08 = 8;
+            SendMsg(p->mId, 0x40D, &m);
+            if (p->mHost != 0 && ((int)(p->mHost->mId >> 24) == 2 || (int)(p->mHost->mId >> 24) == 0x13)) {
+                GhostNotify(&p->mUnk26E0, 1, 1);
+            }
+            ActorUnlinkOwnerObjects(p);
+        }
+        return 1;
+    case 0xAF699ED0:
+        FxEmitterSetAsset((FxActor*)p, args->mArg);
+        SecretMarkUnlocked(args->mArg);
+        return 1;
+    case 0x0021C664:
+        p->mFlags &= ~2;
+        return 1;
+    case 0x23D64AF0:
+    case 0x934B9C11:
+        if (!PlayerInHostInline(p)) {
+            return 1;
+        }
+        if (p->mUnk14F0 < 500.0f || (float)args->mArg > p->mUnk14EC) {
+            p->mUnk14EC = (float)args->mArg;
+        }
+        p->mUnk14F0 = 500.0f;
+        if (p->mUnk14B4 == -1) {
+            float ry = (float)rand() / 32767.0f;
+            float rx = (float)rand() / 32767.0f;
+            float half = 0.5f * p->mUnk14EC;
+            p->mUnk14B4 = fn_8007EF48(p->mBody, 1, "Blur", (int)(1.0f + (p->mUnk14EC * rx + half)),
+                                      (int)(1.0f + (p->mUnk14EC * ry + half)), 0, 0, 0, 0, (int)p);
+        }
+        return 1;
+    case 0xE9FE6189:
+        p->mUnk9E0 = args->mFrom;
+        return 1;
+    }
+    return 0;
 }
 
 // 0x8005624C: state enter, fades in from the host kind 1
