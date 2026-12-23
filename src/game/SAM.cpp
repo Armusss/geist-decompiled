@@ -13,7 +13,7 @@ void* memcpy(void* dst, const void* src, u32 n);
 void* memset(void* dst, int val, u32 n);
 
 // Callees in other files, not named yet.
-void fn_8016E20C(void);
+void fn_8016E20C(int playing);
 void fn_8016E270(void);
 void fn_8016E4C8(void);
 void fn_8016E314(void* left, void* right, int (*fill)(u8*, u8*, int), int rate);
@@ -69,9 +69,9 @@ void SAMStreamEvent(int stream, int event) {
     }
 }
 
-void SAMPause(void) {
+void SAMPause(int playing) {
     if (sTrack != -1) {
-        fn_8016E20C();
+        fn_8016E20C(playing);
     }
 }
 

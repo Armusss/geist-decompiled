@@ -9797,7 +9797,7 @@ extern "C" void fn_80026B50(void* lights, int mask, int flag);
 extern "C" void fn_8009F6E4(IVec3* out, Actor* p);
 extern "C" void fn_8003E8DC(int model, IBox* box, Mtx34* m, void* lights);
 void DeferAdd(int layer, Vec3* pos, void (*fn)(void*), void* arg);
-void HostBehStop(void);
+void HostBehStop(Actor* host);
 Skin* SkinBlendTint(Skin* skin, int r, int g, int b, float blend);
 extern "C" void fn_800C5E9C(int on);
 extern "C" void fn_80062B00(Actor* p);
@@ -10042,7 +10042,7 @@ extern "C" int fn_800614E0(PlayerDrawMsg* m, int lod, int b)
         }
     }
     if (HostIsActive(p) != 0) {
-        HostBehStop();
+        HostBehStop(p);
     }
     return 1;
 }
