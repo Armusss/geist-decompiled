@@ -225,7 +225,6 @@ struct Actor;
 int HazardCreate(Actor* owner, int id, Vec3* pos, int name, int target, float a, float b, float c, float d);
 extern "C" void fn_80212814(int hazard, int id, int a, int b, int c, int d);
 extern "C" void fn_800CDD10(void);
-extern "C" void* FxFind__FPCc(const char* name);
 extern float lbl_804D3830;
 extern void* lbl_804D3814;
 extern void* lbl_804D3818;
