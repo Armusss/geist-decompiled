@@ -330,7 +330,7 @@ void fn_80145F00(float dt);
 void fn_80146318(float dt);
 void fn_80146738(float dt);
 void fn_80146B50();
-void fn_80147B18(int step);
+void fn_80147B18(int step, int id);
 int fn_80147D5C(int id);
 void fn_80147EE0();
 void fn_80148218(float dt);
@@ -717,6 +717,7 @@ extern int lbl_804D2F04;
 extern int lbl_804D2F08;
 extern int lbl_804D4D7C;    // cursors of the screens
 extern int lbl_804D4D80;
+extern int lbl_804D4D8C;
 extern int lbl_804D4D90;
 extern int lbl_804D4D94;
 extern int lbl_804D4D98;
@@ -1627,22 +1628,22 @@ extern "C" void fn_80146B50()
         break;
     }
 
-    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xD7A321B1), fn_80147B18, fn_80147D5C, 0);
+    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xD7A321B1), (MenuStepFn)fn_80147B18, fn_80147D5C, 0);
     MenuKeyListAdd(list, 0xBAAC3221);
     MenuKeyListAdd(list, 0x9268A6CD);
     MenuPageAdd(&lbl_8046DBF8, list, -1);
     y -= step;
-    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xC0902F38), fn_80147B18, fn_80147D5C, 1);
+    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xC0902F38), (MenuStepFn)fn_80147B18, fn_80147D5C, 1);
     MenuKeyListAdd(list, 0xBAAC3221);
     MenuKeyListAdd(list, 0x9268A6CD);
     MenuPageAdd(&lbl_8046DBF8, list, -1);
     y -= step;
-    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xD681239C), fn_80147B18, fn_80147D5C, 2);
+    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xD681239C), (MenuStepFn)fn_80147B18, fn_80147D5C, 2);
     MenuKeyListAdd(list, 0xBAAC3221);
     MenuKeyListAdd(list, 0x9268A6CD);
     MenuPageAdd(&lbl_8046DBF8, list, -1);
     y -= step;
-    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x6263610E), fn_80147B18, fn_80147D5C, 4);
+    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x6263610E), (MenuStepFn)fn_80147B18, fn_80147D5C, 4);
     MenuKeyListAdd(list, 0x9AD5C288);
     MenuKeyListAdd(list, 0x9ADDC041);
     MenuPageAdd(&lbl_8046DBF8, list, -1);
@@ -1652,7 +1653,7 @@ extern "C" void fn_80146B50()
     } else {
         text = StrFindKeySkip(0x9DA31E30);
     }
-    list = new MenuKeyList(left, y, right, y + step, kind, text, fn_80147B18, fn_80147D5C, 21);
+    list = new MenuKeyList(left, y, right, y + step, kind, text, (MenuStepFn)fn_80147B18, fn_80147D5C, 21);
     MenuKeyListAdd(list, 0x04B90D83);
     MenuKeyListAdd(list, 0x04B90D85);
     MenuKeyListAdd(list, 0x04B90D87);
@@ -1664,7 +1665,7 @@ extern "C" void fn_80146B50()
     MenuKeyListAdd(list, 0x9268A389);
     MenuPageAdd(&lbl_8046DBF8, list, -1);
     y -= step;
-    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xCC7EC297), fn_80147B18, fn_80147D5C, 22);
+    list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xCC7EC297), (MenuStepFn)fn_80147B18, fn_80147D5C, 22);
     MenuKeyListAdd(list, 0x04B90D83);
     MenuKeyListAdd(list, 0x04B90D85);
     MenuKeyListAdd(list, 0x04B90D87);
@@ -1679,26 +1680,26 @@ extern "C" void fn_80146B50()
     MenuPageAdd(&lbl_8046DBF8, list, -1);
     y -= step;
     if (lbl_804D2ED8 != 2) {
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x036357ED), fn_80147B18,
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x036357ED), (MenuStepFn)fn_80147B18,
                                fn_80147D5C, 3);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x00618481), fn_80147B18,
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x00618481), (MenuStepFn)fn_80147B18,
                                fn_80147D5C, 6);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x56EB0347), fn_80147B18,
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x56EB0347), (MenuStepFn)fn_80147B18,
                                fn_80147D5C, 5);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
         if (BonusZoneOpen()) {
-            list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x6D0076BE), fn_80147B18,
+            list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x6D0076BE), (MenuStepFn)fn_80147B18,
                                    fn_80147D5C, 8);
             MenuKeyListAdd(list, 0xBAAC3221);
             MenuKeyListAdd(list, 0x9268A6CD);
@@ -1710,19 +1711,19 @@ extern "C" void fn_80146B50()
     case 0:
         break;
     case 1:
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xECD30A11), fn_80147B18,
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xECD30A11), (MenuStepFn)fn_80147B18,
                                fn_80147D5C, 9);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xBBD3C1F7), fn_80147B18,
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xBBD3C1F7), (MenuStepFn)fn_80147B18,
                                fn_80147D5C, 10);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x1017BD94), fn_80147B18,
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0x1017BD94), (MenuStepFn)fn_80147B18,
                                fn_80147D5C, 23);
         MenuKeyListAdd(list, 0x04B90D83);
         MenuKeyListAdd(list, 0x04B90D84);
@@ -1734,7 +1735,7 @@ extern "C" void fn_80146B50()
         MenuKeyListAdd(list, 0x04B90D8A);
         MenuPageAdd(&lbl_8046DBF8, list, -1);
         y -= step;
-        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xE5D1E49C), fn_80147B18,
+        list = new MenuKeyList(left, y, right, y + step, kind, StrFindKeySkip(0xE5D1E49C), (MenuStepFn)fn_80147B18,
                                fn_80147D5C, 12);
         MenuKeyListAdd(list, 0xBAAC3221);
         MenuKeyListAdd(list, 0x9268A6CD);
@@ -1754,11 +1755,128 @@ extern "C" void fn_80146B50()
     MenuSetPanel(320, 240, 450, 260);
 }
 
-// TODO (not drafted yet, 0x244 bytes at 0x80147B18): level progress / game state routine
+// Position of a value in a list of choices (0 when it is not one of them).
+static inline int MenuValueIndex(const int* values, int count, int value)
+{
+    int i;
+
+    for (i = 0; i < count; i++) {
+        if (values[i] == value) {
+            return i;
+        }
+    }
+    return 0;
+}
+
+// 0x80147B18: steps a match rule (the id of the menu line): bits 0-14 of rule 0 are on/off switches, rules 21 and 22
+// are picked from a list of values, rule 23 goes from 1 to 7.
+extern "C" void fn_80147B18(int step, int id)
+{
+    switch (id) {
+    case 0:
+    case 1:
+    case 2:
+    case 3:
+    case 4:
+    case 5:
+    case 6:
+    case 7:
+    case 8:
+    case 9:
+    case 10:
+    case 11:
+    case 12:
+    case 13:
+    case 14: {
+        int bit = 1 << id;
+        int on = (lbl_8046DBE8[0] & bit) != 0;
+
+        if (on == 1 && step == -1) {
+            lbl_8046DBE8[0] &= ~bit;
+        } else if (on == 0 && step == 1) {
+            lbl_8046DBE8[0] |= bit;
+        }
+        break;
+    }
+    case 21: {
+        int index = MenuValueIndex(lbl_803A5254, 9, lbl_8046DBE8[1]) + step;
+
+        if (index < 0) {
+            index = 8;
+        } else if (index == 9) {
+            index = 0;
+        }
+        lbl_8046DBE8[1] = lbl_803A5254[index];
+        break;
+    }
+    case 22: {
+        int index = MenuValueIndex(lbl_803A5278, 11, lbl_8046DBE8[2]) + step;
+
+        if (index < 0) {
+            index = 10;
+        } else if (index == sizeof(lbl_803A5278) / sizeof(int)) {
+            index = 0;
+        }
+        lbl_8046DBE8[2] = lbl_803A5278[index];
+        break;
+    }
+    case 23: {
+        int value = lbl_8046DBE8[3] - 1 + step;
+
+        lbl_8046DBE8[3] = (value > 6 ? 0 : (value < 0 ? 6 : value)) + 1;
+        break;
+    }
+    }
+}
 
 // TODO (not drafted yet, 0x184 bytes at 0x80147D5C): level progress / game state routine
 
-// TODO (not drafted yet, 0x338 bytes at 0x80147EE0): level progress / game state routine
+// 0x80147EE0: draws the mode picker: the three modes and the description of the selected one.
+extern "C" void fn_80147EE0()
+{
+    u32 length = -1;
+
+    TextBegin();
+    TextSetMode(2);
+    TextSetAlign(4);
+    TextSetSize(27);
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetBox(0, 640, 0, 450);
+    TextSetFlags(2, 0);
+    TextDraw(StrFindKey(0x16CF3EB9, &length), length);
+    TextSetBox(0, 640, 0, 340);
+    TextSetFlags(2, 0);
+    if (lbl_804D4D8C == 0) {
+        MenuTextSelected(25);
+    } else {
+        MenuTextNormal(23);
+    }
+    TextDraw(StrFindKey(0xBAAC35AB, &length), length);
+    DebugText("\n");
+    TextSetFlags(2, 0);
+    if (lbl_804D4D8C == 1) {
+        MenuTextSelected(25);
+    } else {
+        MenuTextNormal(23);
+    }
+    TextDraw(StrFindKey(0xBAAC06C9, &length), length);
+    DebugText("\n");
+    TextSetFlags(2, 0);
+    if (lbl_804D4D8C == 2) {
+        MenuTextSelected(25);
+    } else {
+        MenuTextNormal(23);
+    }
+    TextDraw(StrFindKey(0x9AD71D01, &length), length);
+    TextSetSize(16);
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetBox(0, 640, 72, 200);
+    TextSetFlags(2, 0);
+    TextDraw(lbl_803A4F98[lbl_804D4D8C].text, lbl_803A4F98[lbl_804D4D8C].length);
+    TextSetBox(0, 640, 0, 72);
+    TextSetFlags(2, 0);
+    TextDraw(StrFindKey(0x6CBE80DD, &length), length);
+}
 
 // TODO (not drafted yet, 0x29C bytes at 0x80148218): level progress / game state routine
 
