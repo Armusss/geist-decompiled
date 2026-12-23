@@ -1348,7 +1348,70 @@ void ModelDrawQueue(ModelDraw* d) {
 }
 
 // TODO (not drafted yet, 0xDBC bytes at 0x80040AE0)
-// TODO (not drafted yet, 0x2C8 bytes at 0x8004189C)
+extern "C" void fn_80112D84(void* record, int mode, void* out, float scale);
+
+// The record fn_80112D84 fills (only the fields set here are known).
+struct ModelShade {
+    char pad00[0x24];
+    int h24;            // 0x24
+    int h28;            // 0x28
+    GXColor color;      // 0x2C
+};
+
+// Builds the shading record of a model from the alpha-applying lights of `lights`; without any, from one parallel
+// light pointing from the camera towards `pos` (horizontally), reversed by `flip`.
+extern "C" void fn_8004189C(ModelLights* lights, Vec3* pos, u8 r, u8 g, u8 b, u8 a, ModelShade* out, int flip,
+                            int alpha) {
+    ModelLights set;
+    int i;
+
+    set.applyAmbient = 1;
+    set.count = 0;
+    set.ambient.r = 0;
+    set.ambient.g = 0;
+    set.ambient.b = 0;
+    set.ambient.a = alpha != 0 ? 0xFF : 0;
+    set.applySpecular = 0;
+    if (lights != 0) {
+        for (i = 0; i < lights->count; i++) {
+            if (lights->light[i].applyAlpha == 1) {
+                set.light[set.count] = lights->light[i];
+                set.count++;
+            }
+        }
+    }
+    if (set.count == 0) {
+        ModelLight* light = &set.light[0];
+        Vec3 dir;
+
+        set.count = 1;
+        light->type = 0;
+        light->applyAlpha = alpha == 0;
+        light->color[0] = 1.0f;
+        light->color[1] = 1.0f;
+        light->color[2] = 1.0f;
+        light->color[3] = 1.0f;
+        dir.x = pos->x - lbl_80410154.pos.x;
+        dir.y = pos->y - lbl_80410154.pos.y;
+        dir.z = pos->z - lbl_80410154.pos.z;
+        dir.z = 0.0f;
+        VecNormalize(&light->dir, &dir);
+        if (flip != 0) {
+            light->dir.x *= -1.0f;
+            light->dir.y *= -1.0f;
+            light->dir.z *= -1.0f;
+        }
+        light->unk38 = -0x20;
+    }
+    fn_80112D84(&set, 0x105, out, 1.0f);
+    out->h24 = 0;
+    out->h28 = 0;
+    out->color.r = r;
+    out->color.g = g;
+    out->color.b = b;
+    out->color.a = a;
+}
+
 // TODO (not drafted yet, 0x22C bytes at 0x80041B64)
 // TODO (not drafted yet, 0x504 bytes at 0x80041D90)
 // TODO (not drafted yet, 0x2D8 bytes at 0x80042294)
