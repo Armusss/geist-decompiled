@@ -88,7 +88,9 @@ struct Actor {
     int mUnk58C;                // 0x58C pad/controller number
     u8 mUnk590[0x62C - 0x590];  // 0x590
     int mUnk62C;                // 0x62C
-    u8 mUnk630[0x73C - 0x630];  // 0x630
+    u8 mUnk630[0x650 - 0x630];  // 0x630
+    Vec3 mUnk650;               // 0x650
+    u8 mUnk65C[0x73C - 0x65C];  // 0x65C
     int mUnk73C;                // 0x73C
     u8 mUnk740[0x7A4 - 0x740];  // 0x740
     int mMode;                  // 0x7A4
@@ -101,7 +103,12 @@ struct Actor {
     int mUnk8F8;                // 0x8F8
     u8 mUnk8FC[0x908 - 0x8FC];  // 0x8FC
     u32 mUnk908;                // 0x908 (in hosts of kind 0x13)
-    u8 mUnk90C[0x9F0 - 0x90C];  // 0x90C
+    u8 mUnk90C[0x960 - 0x90C];  // 0x90C
+    int mUnk960;                // 0x960
+    int mUnk964;                // 0x964
+    u8 mUnk968[0x9E4 - 0x968];  // 0x968
+    int mUnk9E4;                // 0x9E4
+    u8 mUnk9E8[0x9F0 - 0x9E8];  // 0x9E8
     Vec3* mBoneOffsets;         // 0x9F0
     IBox mUnk9F4;               // 0x9F4
     IBox mUnkA0C;               // 0xA0C
@@ -153,14 +160,21 @@ struct Actor {
     int mUnk261C;               // 0x261C
     u8 mUnk2620[0x263C - 0x2620];// 0x2620
     float mUnk263C;             // 0x263C
-    u8 mUnk2640[0x264C - 0x2640];// 0x2640
+    float mUnk2640;             // 0x2640
+    float mUnk2644;             // 0x2644
+    u8 mUnk2648[0x264C - 0x2648];// 0x2648
     float mUnk264C;             // 0x264C
     float mUnk2650;             // 0x2650
-    u8 mUnk2654[0x2674 - 0x2654];// 0x2654
+    u8 mUnk2654[0x2670 - 0x2654];// 0x2654
+    float mUnk2670;             // 0x2670
     float mUnk2674;             // 0x2674
     float mUnk2678;             // 0x2678
     float mUnk267C;             // 0x267C
-    u8 mUnk2680[0x26C4 - 0x2680];// 0x2680
+    u8 mUnk2680[0x26B4 - 0x2680];// 0x2680
+    float mUnk26B4;             // 0x26B4
+    u8 mUnk26B8[0x26BC - 0x26B8];// 0x26B8
+    float mUnk26BC;             // 0x26BC
+    u8 mUnk26C0[0x26C4 - 0x26C0];// 0x26C0
     PlayerAnimSet* mSet[2];     // 0x26C4
     int mUnk26CC;               // 0x26CC
     u8 mUnk26D0[0x26E0 - 0x26D0];// 0x26D0
@@ -187,7 +201,7 @@ struct Actor {
     u8 mUnk27E8[0x27F4 - 0x27E8];// 0x27E8
     int mUnk27F4;               // 0x27F4
     int mUnk27F8;               // 0x27F8
-    u8 mUnk27FC[0x2800 - 0x27FC];// 0x27FC
+    int mUnk27FC;               // 0x27FC
 };
 
 extern Actor* lbl_804D43E0;  // array of players (0x2800 bytes each)
@@ -946,6 +960,92 @@ extern "C" void fn_80050178(Actor* p, float dt)
     }
 }
 
+float MusicProgress(void);
+static const float sFovTable[5] = { 4080.0f, 5456.0f, 6800.0f, 8160.0f, 9520.0f };
+void HudMsgDispatch(void* a, int msg, void* data, int b);
+
+// Field of view the player chose in the options (message 0x41E to the HUD).
+static inline void OptionFov(Actor* p, float* out)
+{
+    QueryMsg q;
+    *(int*)&q.result = p->mId;
+    q.hash = 0x0E4043D9;
+    HudMsgDispatch(0, 0x41E, &q, 0);
+    *out = sFovTable[*(int*)&q.result];
+}
+
+extern "C" void fn_800770F8(Actor* p, float* a, float* b, int c);
+extern "C" float fn_800A1418(float value);
+extern "C" void fn_800B42E0(Vec3* pos, int actor, int priority, u32 flags, float value);
+extern "C" void fn_800B4C50(Vec3* pos, int actor, int priority, u32 flags, float value, float radius);
+
+// 0x800503A8: raises the noise/visibility events of the player (ghost or host)
+extern "C" void fn_800503A8(Actor* p)
+{
+    Vec3 pos;
+    u32 mask;
+    int id = p->mId;
+    int emitter;
+    pos.x = ((Placement*)p)->pos.x;
+    pos.y = ((Placement*)p)->pos.y;
+    pos.z = ((Placement*)p)->pos.z;
+    mask = 0;
+    QueryInt(p->mId, 0xDFF3097A, &emitter);
+    if (p->mUnk7D0 == 0) {
+        mask |= 0x10;
+    }
+    if (fn_800F7A90(emitter) != 0x9860B61C) {
+        mask |= 0x10;
+    }
+    if (p->mUnk273C != 0 && p->mHost != 0 && (int)(p->mHost->mId >> 24) != 1) {
+        mask |= 4;
+    } else if (PlayerInHostInline(p) && p->mUnk2670 < 8000.0f) {
+        mask |= 0x20;
+    }
+    if (!PlayerInHostInline(p)) {
+        float level;
+        if (p->mState & 0x400000) {
+            return;
+        }
+        if (fn_802A1D04() == 3) {
+            float b;
+            float a;
+            float t;
+            float scale;
+            fn_800770F8(p, &a, &b, 0);
+            t = a > b ? a : b;
+            level = t;
+            if (p->mUnk26B4 < 500.0f || 0.0f != level) {
+                t = (500.0f - p->mUnk26B4) / 500.0f;
+                scale = t > level ? t : level;
+                scale = scale < 0.0f ? 0.0f : (scale > 1.0f ? 1.0f : scale);
+                level = scale * (0.75f - 0.25f * fn_800A1418(360.0f * (p->mUnk26BC / 1500.0f)));
+            } else {
+                p->mUnk26BC = 750.0f;
+            }
+            if (!(level > 1.1920928955078125e-07f)) {
+                return;
+            }
+        }
+        fn_800B42E0(&pos, id, 1, mask | 1, 101.0f);
+        fn_800B4C50(&pos, id, 4, mask | 1, 201.0f, 1001.0f);
+    } else if ((int)(p->mHost->mId >> 24) == 1) {
+        if (fn_800F7A90(emitter) == 0x9860B61C || p->mSet[1]->mHash == 0xEDEDAD42 || lbl_804D43F0 != 0) {
+            fn_800B42E0(&pos, id, 4, mask | 0x40, 101.0f);
+            fn_800B42E0(&pos, id, 1, mask | 1, 101.0f);
+            fn_800B4C50(&pos, id, 4, mask | 1, 201.0f, 1001.0f);
+        }
+    } else {
+        if (p->mFlags & 0x400000) {
+            fn_800B42E0(&pos, id, 1, mask | 2, 101.0f);
+        } else {
+            fn_800B42E0(&pos, id, 4, mask | 2, 101.0f);
+        }
+        fn_800B42E0(&pos, id, 1, mask | 1, 101.0f);
+        fn_800B4C50(&pos, id, 4, mask | 2, 201.0f, 5001.0f);
+    }
+}
+
 // 0x800507B4: state enter, shows the "White Out" font
 extern "C" void fn_800507B4(Actor* p)
 {
@@ -1009,6 +1109,150 @@ extern "C" int fn_80051188(PlayerQuery* q, int* out);
 extern "C" int fn_8001F928(Actor* obj, PlayerHitSegment* seg, u32 mask, void* callback, int* ctx);
 extern "C" int fn_800F8AF4(int id);
 void Fn800F7F5C(int emitter, int id, int msg, int arg, void* info, float dt);
+
+struct ExtraHolder;
+int ActorPlayAnim(int actor, u32 anim, int arg);
+void PlayerSetTurnPreset(Player* p, int mode);
+void ExtraTrailAttach(ExtraHolder* h);
+extern "C" void fn_8006D038(Actor* p);
+int ExtraCopy(ExtraHolder* dst, ExtraHolder* src);
+void HostAction(Actor* a);
+int ExtraGetId(ExtraHolder* h);
+extern int lbl_804D4458;
+
+// 0x80050894: per-frame host/ghost transitions, field of view and the heartbeat strength
+extern "C" void fn_80050894(Actor* p)
+{
+    int inHost = PlayerInHostInline(p);
+    int state = 0;
+    float fov;
+    float range;
+    if (p->mUnk9E4 != 0) {
+        state = 5;
+    } else if (inHost) {
+        if (lbl_804D43F0 != 0 || lbl_804D4458 == 1) {
+            state = 4;
+        } else if (p->mUnk2730 <= 0.0f) {
+            if (ActorPlayAnim(p->mHost->mId, 0xE9FE6189, 0)) {
+                p->mUnk9E4 = 0;
+                state = 3;
+            } else {
+                state = 2;
+            }
+        }
+    } else {
+        state = 1;
+    }
+    switch (state) {
+    case 4:
+        if (inHost && p->mUnk2730 <= 0.0f && p->mUnk273C == 0 && p->mUnk2740 == 0) {
+            p->mUnk1500 -= 6800.0f * (1.0003f * MusicProgress());
+            if (p->mMode != 0xD && p->mMode != 0x18) {
+                p->mUnk650.x = 0.0f;
+                p->mUnk650.y = 0.0f;
+                p->mUnk650.z = 0.0f;
+                PlayerSetTurnPreset((Player*)p, 0);
+                if (p->mSet[1] != 0 && *(int*)((u8*)p->mSet[1] + 0x16C) != 0) {
+                    ExtraTrailAttach((ExtraHolder*)&p->mUnk27B0);
+                }
+                fn_8006D038(p);
+            }
+        }
+        break;
+    case 3:
+        if (inHost && p->mUnk2730 <= 0.0f && p->mUnk964 == 0 && p->mUnk960 == 0) {
+            struct {
+                Actor* mPlayer;
+                int mUnk04;
+                int mUnk08;
+                int mUnk0C;
+            } m;
+            m.mPlayer = p;
+            m.mUnk04 = 1;
+            m.mUnk08 = 6;
+            SendMsg(p->mId, 0x40D, &m);
+            p->mUnk650.x = 0.0f;
+            p->mUnk650.y = 0.0f;
+            p->mUnk650.z = 0.0f;
+            PlayerSetTurnPreset((Player*)p, 0);
+            HostAction(p);
+        }
+        break;
+    case 2:
+        if (inHost && p->mUnk2730 <= 0.0f && p->mUnk273C == 0 && p->mUnk2740 == 0) {
+            if (p->mHost != 0 && (int)(p->mHost->mId >> 24) == 0x13 && *(ExtraHolder**)((u8*)p->mHost + 0x5F0) != 0) {
+                ExtraCopy(*(ExtraHolder**)((u8*)p->mHost + 0x5F0), (ExtraHolder*)&p->mUnk27B0);
+            }
+            GhostNotify(&p->mUnk26E0, 0, 1);
+        }
+        break;
+    case 1:
+        if (p->mUnk1500 <= 0.0f && p->mMode != 0xD && p->mMode != 0x18) {
+            p->mUnk650.x = 0.0f;
+            p->mUnk650.y = 0.0f;
+            p->mUnk650.z = 0.0f;
+            PlayerSetTurnPreset((Player*)p, 0);
+            fn_8006D038(p);
+            if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
+                if (!(p->mFlags & 0x400)) {
+                    SendC14(0x4B000000, p->mId, -1, 0x53D74347);
+                }
+            }
+        }
+        break;
+    case 5:
+        if (p->mUnk9E4 != 0 && p->mUnk27FC == 0 && p->mUnk964 == 0 && p->mUnk960 == 0) {
+            struct {
+                Actor* mPlayer;
+                int mUnk04;
+                int mUnk08;
+                int mUnk0C;
+            } m;
+            p->mUnk1500 = 0.0f;
+            m.mPlayer = p;
+            m.mUnk04 = 1;
+            m.mUnk08 = 6;
+            SendMsg(p->mId, 0x40D, &m);
+            p->mUnk650.x = 0.0f;
+            p->mUnk650.y = 0.0f;
+            p->mUnk650.z = 0.0f;
+            PlayerSetTurnPreset((Player*)p, 0);
+            HostAction(p);
+        }
+        break;
+    }
+    if (fn_802A1D04() == 3) {
+        if (p->mUnk2798 != -1) {
+            OptionFov(p, &fov);
+        } else {
+            fov = 6800.0f * (1.0003f * MusicProgress());
+        }
+    } else if (fn_802A1D04() != 0) {
+        OptionFov(p, &fov);
+    } else {
+        fov = 6800.0f * (1.0003f * MusicProgress());
+    }
+    range = 0.2f * fov;
+    if (PlayerInHostInline(p)) {
+        p->mUnk267C = 0.0f;
+    } else if (p->mUnk1500 > 0.0f && p->mUnk1500 <= range) {
+        p->mUnk267C = 1.0f - 0.5f * p->mUnk1500 / range;
+    } else {
+        p->mUnk267C = 0.0f;
+    }
+    p->mFlags &= ~0x400;
+    if ((p->mState & 0x10000) && !(p->mState & 0x20000)) {
+        int trail = ExtraGetId((ExtraHolder*)&p->mUnk27B0);
+        if (lbl_804D43F0 != 0 && p->mUnk2644 <= 0.0f) {
+            p->mUnk2640 = p->mUnk2644 = 1500.0f;
+            trail = 2;
+        }
+        if (trail == 2) {
+            p->mState |= 0x20000;
+        }
+    }
+    p->mUnk1504 = p->mUnk1500;
+}
 
 // 0x80050EB0: looks for a target below the player and feeds the player's particle effects
 extern "C" void fn_80050EB0(Actor* p)
@@ -1724,19 +1968,6 @@ struct PlayerViewArgs {
     float mUnk18;     // 0x18
     float mFov;       // 0x1C
 };
-static const float sFovTable[5] = { 4080.0f, 5456.0f, 6800.0f, 8160.0f, 9520.0f };
-void HudMsgDispatch(void* a, int msg, void* data, int b);
-
-// Field of view the player chose in the options (message 0x41E to the HUD).
-static inline void OptionFov(Actor* p, float* out)
-{
-    QueryMsg q;
-    *(int*)&q.result = p->mId;
-    q.hash = 0x0E4043D9;
-    HudMsgDispatch(0, 0x41E, &q, 0);
-    *out = sFovTable[*(int*)&q.result];
-}
-
 // 0x800605C4: matrix of one of the body's bones (the player's own matrix when the bone is out of range)
 extern "C" int fn_800605C4(PlayerMtxArgs* args)
 {
