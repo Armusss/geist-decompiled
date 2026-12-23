@@ -1,7 +1,7 @@
 // u_80068004.cpp: player stamina, push-away and terrain/target helpers (0x80068004-0x8006C604).
 // Tuning setters for the player's movement curves, the stamina meters at Player+0x5E8..0x600, the
 // actor repel push, the weapon/aim target search and the player pad-driven camera nudges.
-// Names are descriptive guesses; unmatched against retail so far.
+// Names are descriptive guesses. The aim block sits in the player at +0x2F4.
 
 #include "game/types.h"
 #include "game/msg.h"
@@ -195,7 +195,7 @@ extern float lbl_804D28A4;
 extern float lbl_804D44F0;
 extern float lbl_804D4508;      // turn speed of the aim assist
 extern float lbl_804D450C;      // look speed of the aim assist
-extern int lbl_80394168[10];    // pad button behind each AimBlock::remap value, -1 = none
+extern int lbl_80394168[10];    // pad button behind each AimBlock::remap value (sRemapNames), -1 = none
 
 // Sets the walk-bob amplitude curve.
 void PlayerSetBobAmplitude(float x) {
@@ -227,7 +227,7 @@ void PlayerSetUnk5F0(Player* p, u32 v) {
 }
 
 // 1 when the meter holds at least 180000.
-u32 PlayerMeterFull(Player* p) {
+int PlayerMeterFull(Player* p) {
     return p->aim.meter >= 180000.0f;
 }
 
@@ -416,8 +416,17 @@ void fn_8006811C(Player* p, int set) {
     }
 }
 
+// Names of the remappable actions and of the AimBlock::remap values. Not referenced in the DOL (their users were
+// stripped); the strings are at the start of this unit's pool.
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+static const char* sRemapNames[] = {
+    "DEFAULT", "OFF", "A BUTTON", "B BUTTON", "X BUTTON", "Y BUTTON", "LEFT TRIGGER", "RIGHT TRIGGER", "Z BUTTON",
+};
+
 // Whether player `index` may use the input behind `state` (1 for the inputs that are never blocked).
-u32 PlayerStateValue(int index, int state) {
+int PlayerStateValue(int index, int state) {
     Player* p = fn_80049840(index);
     switch (state) {
     case 15:
@@ -525,10 +534,10 @@ float fn_800699B8(Player* p) {
 // Charge-up meter: grows while a hostile possessed target is near, and fires the ready effect.
 void PlayerChargeTick(double dt, Player* p) {
     bool near = false;
-    Actor* possessed = *(Actor**)((u8*)p + 0x26E4);
-    Actor* target = *(Actor**)((u8*)p + 0x2794);
-    u32 typePossessed = possessed ? (*(u32*)((u8*)possessed + 0x38) >> 24) : 0;
-    u32 typeTarget = target ? (*(u32*)((u8*)target + 0x38) >> 24) : 0;
+    PadActor* possessed = p->possessed;
+    PadActor* target = p->target;
+    u32 typePossessed = possessed ? (possessed->id >> 24) : 0;
+    u32 typeTarget = target ? (target->id >> 24) : 0;
     if (possessed != NULL && typePossessed == 2) {
         near = true;
     } else if (target != NULL && typeTarget == 2) {
@@ -536,7 +545,7 @@ void PlayerChargeTick(double dt, Player* p) {
     } else if (target != NULL && typeTarget == 0x13) {
         near = true;
     } else if (possessed != NULL && typePossessed == 0x13 &&
-               (*(int*)((u8*)possessed + 0x8F8) == 1 || *(int*)((u8*)possessed + 0x8F8) == 2)) {
+               (possessed->mode == 1 || possessed->mode == 2)) {
         near = true;
     }
     if (near) {
@@ -1108,41 +1117,43 @@ void AimNoop(Actor* player) {
 }
 
 // Resets the whole aim input block (0x310 bytes) and caches the "panic" effect ids.
-void AimInputInit(float* a, int mode) {
+void AimInputInit(float* a, int pad) {
     int i;
-    for (i = 0; i < 0x26; i++) {
-        a[i] = 0.0f;
-        a[0x2C + i] = 99999.0f;
-        a[0x52 + i] = 0.0f;
-        ((int*)a)[0x78 + i] = 1;
+    AimBlock* aim = (AimBlock*)a;
+    for (i = 0; i < IN_COUNT; i++) {
+        aim->input[i] = 0;
+        aim->time[i] = 99999.0f;
+        aim->remap[i] = 0;
+        aim->enabled[i] = 1;
     }
-    for (i = 0; i < 6; i++) {
-        a[0x26 + i] = 0.0f;
-        a[0xB1 + i] = 0.0f;
-        ((int*)a)[0x9E + i] = 1;
+    for (i = 0; i < AXIS_COUNT; i++) {
+        aim->axis[i] = 0.0f;
+        aim->push[i] = 0.0f;
+        aim->axisEnabled[i] = 1;
     }
-    ((int*)a)[0xB7] = 0;
-    a[0xB8] = 9999999.0f;
-    ((int*)a)[0xB9] = -1;
-    ((int*)a)[0xBA] = -1;
-    a[0xBB] = 0.0f;
-    ((int*)a)[0xBC] = 1;
-    ((int*)a)[0xA4] = 0;
-    ((int*)a)[0xA6] = mode;
-    a[0xA7] = 0.0f;
-    a[0xA8] = 0.0f;
-    a[0xA9] = 0.0f;
-    a[0xBE] = 0.0f;
-    ((int*)a)[0xBF] = -1;
-    a[0xC0] = 700.0f;
-    a[0xC1] = 800.0f;
-    a[0xC2] = 0.0f;
-    a[0xC3] = 0.0f;
-    a[0xBD] = -lbl_804D44F8;
-    a[0xAD] = 0.0f;
-    a[0xAE] = 0.0f;
-    a[0xAF] = 0.0f;
-    a[0xB0] = 2000.0f;
+    aim->pushed = 0;
+    aim->pushed = 0;            // stored twice in retail
+    aim->pushDist = 9999999.0f;
+    aim->fxA = -1;
+    aim->fxB = -1;
+    aim->rumbleTime = 0.0f;
+    aim->unk2F0 = 1;
+    aim->options = 0;
+    aim->pad = pad;
+    aim->turnSway.limit = 0.0f;
+    aim->turnSway.speed = 0.0f;
+    aim->turnSway.pos = 0.0f;
+    aim->meter = 0.0f;
+    aim->assistTarget = -1;
+    aim->assistDist = 700.0f;
+    aim->assistScale = 800.0f;
+    aim->ratio = 0.0f;
+    aim->charge = 0.0f;
+    aim->stamina = -lbl_804D44F8;
+    aim->leanPos.x = 0.0f;
+    aim->leanPos.y = 0.0f;
+    aim->leanPos.z = 0.0f;
+    aim->leanDist = 2000.0f;
     lbl_804D4500 = FxFind("panic_1");
     lbl_804D4504 = FxFind("panic_2");
     lbl_804D44F8 = 250.0f;
@@ -1268,7 +1279,8 @@ void AimAssistUpdate(float* a, Player* unusedP, Actor* unusedTarget) {
     float away;
     float dx;
     float dy;
-    float dot;
+    float turnDot;
+    float lookDot;
     float amount;
 
     if (p->aim.assistTarget == -1)
@@ -1309,7 +1321,7 @@ void AimAssistUpdate(float* a, Player* unusedP, Actor* unusedTarget) {
     side.z = (float)look[2];
     VecNormalizeC(&side, &side);
     VecNormalizeC(&dir, &to);
-    dot = dir.x * side.x + dir.y * side.y + dir.z * side.z;
+    turnDot = dir.x * side.x + dir.y * side.y + dir.z * side.z;
     ActorAim(look, (Actor*)p, 1);
     look[2] = 0;
     forward.x = (float)look[0];
@@ -1317,9 +1329,9 @@ void AimAssistUpdate(float* a, Player* unusedP, Actor* unusedTarget) {
     forward.z = (float)look[2];
     VecNormalizeC(&forward, &forward);
     amount = 1.0f + (dir.x * forward.x + dir.y * forward.y + dir.z * forward.z);
-    if (dot < 0.0f)
+    if (turnDot < 0.0f)
         p->aim.axis[AXIS_TURN] += amount * lbl_804D4508;
-    else if (dot > 0.0f)
+    else if (turnDot > 0.0f)
         p->aim.axis[AXIS_TURN] -= amount * lbl_804D4508;
 
     // Look: the same in the camera's vertical plane.
@@ -1334,12 +1346,12 @@ void AimAssistUpdate(float* a, Player* unusedP, Actor* unusedTarget) {
     fn_800A025C(&up, (Mtx34*)camera, 2);
     VecNormalizeC(&up, &up);
     VecNormalizeC(&dir, &to);
-    dot = dir.x * up.x + dir.y * up.y + dir.z * up.z;
+    lookDot = dir.x * up.x + dir.y * up.y + dir.z * up.z;
     fn_800A025C(&forward, (Mtx34*)camera, 1);
     VecNormalizeC(&forward, &forward);
     amount = 1.0f + (dir.x * forward.x + dir.y * forward.y + dir.z * forward.z);
-    if (dot < 0.0f)
+    if (lookDot < 0.0f)
         p->aim.axis[AXIS_LOOK] += amount * lbl_804D450C;
-    else if (dot > 0.0f)
+    else if (lookDot > 0.0f)
         p->aim.axis[AXIS_LOOK] -= amount * lbl_804D450C;
 }
