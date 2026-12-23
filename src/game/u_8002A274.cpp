@@ -3009,7 +3009,7 @@ inline void BoxHalfCenter(Vec3* half, Vec3* center, const CollBox* box) {
 
 extern "C" {
 int fn_80033AE0(Vec3* halfA, Vec3* centerA, Vec3* axesA, Vec3* halfB, Vec3* centerB, Vec3* axesB);
-int fn_80034134(Vec3* seg, CollBox* box, Vec3* pos, Vec3* nrm, float* t);
+int fn_80034134(Vec3* seg, Vec3* box, Vec3* pos, Vec3* nrm, float* t);
 }
 
 // 0x80032FD4: do two placed boxes overlap? Builds centre, half size and axes of both.
@@ -3063,7 +3063,7 @@ extern "C" int fn_800331F8(Vec3* start, Vec3* end, CollBox* box, PlaceF* place, 
     lbl_80449068 = *place;
     fn_800A0094(&seg[0], &localStart);
     fn_800A0094(&seg[1], &localEnd);
-    r = fn_80034134(seg, box, pos, nrm, t);
+    r = fn_80034134(seg, &box->min, pos, nrm, t);
     if (r == 1) {
         fn_800A0100(place);
         fn_800A0094(&localStart, pos);
@@ -3356,6 +3356,111 @@ extern "C" int fn_80033AE0(Vec3* halfA, Vec3* centerA, Vec3* axesA, Vec3* halfB,
     if (BranchAbs(dist[1] * rot[0][2] - dist[0] * rot[1][2]) > halfA->x * ab[1][2] + halfA->y * ab[0][2] + (halfB->x * ab[2][1] + halfB->y * ab[2][0]))
         return 0;
     return 1;
+}
+
+// The six face normals of a box, in the order of the bits of the face mask below (.data of this unit).
+extern "C" Vec3 lbl_80393DC0[6];
+void ViewPlaneFromNormal(float* plane, const Vec3* normal, const Vec3* point);
+
+inline bool PointInBox(const Vec3* p, const Vec3* box) {
+    bool inside = false;
+    if (p->x >= box[0].x && p->y >= box[0].y && p->z >= box[0].z && p->x <= box[1].x && p->y <= box[1].y &&
+        p->z <= box[1].z)
+        inside = true;
+    return inside;
+}
+
+// Which side of the plane {n, d} a point is on: 0 near, 1 in front, 2 behind.
+inline int PlaneSide(float d) {
+    if (d > 0.0001f)
+        return 1;
+    if (d < -0.0001f)
+        return 2;
+    return 0;
+}
+
+// Where the segment from a to b crosses the plane; 0 when both ends are on one side.
+inline int SegmentPlane(const float* plane, const Vec3* a, const Vec3* b, Vec3* point, float* t) {
+    float da = plane[0] * a->x + plane[1] * a->y + plane[2] * a->z;
+    int sa = PlaneSide(da + plane[3]);
+    float db = plane[0] * b->x + plane[1] * b->y + plane[2] * b->z;
+    int sb = PlaneSide(db + plane[3]);
+    if (sa == sb)
+        return 0;
+    if (da != db)
+        *t = (-plane[3] - da) / (db - da);
+    else
+        *t = 0.0f;
+    float x = (b->x - a->x) * *t;
+    float y = (b->y - a->y) * *t;
+    float z = (b->z - a->z) * *t;
+    point->x = a->x + x;
+    point->y = a->y + y;
+    point->z = a->z + z;
+    return 1;
+}
+
+// Is the point on the box face set, ignoring the faces in the mask?
+inline bool PointOnBox(const Vec3* p, const Vec3* box, int mask) {
+    bool on = false;
+    if ((!(mask & 0x4) || p->x >= box[0].x) && (!(mask & 0x10) || p->y >= box[0].y) &&
+        (!(mask & 0x1) || p->z >= box[0].z) && (!(mask & 0x8) || p->x <= box[1].x) &&
+        (!(mask & 0x20) || p->y <= box[1].y) && (!(mask & 0x2) || p->z <= box[1].z))
+        on = true;
+    return on;
+}
+
+// 0x80034134: segment seg[0]-seg[1] against the box {min, max}. -1: both ends inside; 1: it enters or leaves through
+// a face (point, face normal and fraction); 0: no face is crossed.
+extern "C" int fn_80034134(Vec3* seg, Vec3* box, Vec3* pos, Vec3* nrm, float* t) {
+    float best = 1.0f;
+    int face = -1;
+    bool in0 = PointInBox(&seg[0], box);
+    bool in1 = PointInBox(&seg[1], box);
+    float dx, dy, dz;
+    int mask;
+    int i;
+
+    if (in0 && in1)
+        return -1;
+    dz = seg[1].z - seg[0].z;
+    dx = seg[1].x - seg[0].x;
+    dy = seg[1].y - seg[0].y;
+    mask = 0;
+    if (dz < 0.0f)
+        mask |= 0x1;
+    else if (dz > 0.0f)
+        mask |= 0x2;
+    if (dx < 0.0f)
+        mask |= 0x4;
+    else if (dx > 0.0f)
+        mask |= 0x8;
+    if (dy < 0.0f)
+        mask |= 0x10;
+    else if (dy > 0.0f)
+        mask |= 0x20;
+    if (!in0)
+        mask = ~mask & 0x3F;
+    for (i = 0; i < 6; i++) {
+        int bit = 1 << i;
+        if (mask & bit) {
+            float plane[4];
+            Vec3 point;
+            float u;
+            ViewPlaneFromNormal(plane, &lbl_80393DC0[i], (bit & 0x15) ? &box[0] : &box[1]);
+            if (SegmentPlane(plane, &seg[0], &seg[1], &point, &u) && u <= best && PointOnBox(&point, box, ~(1 << i))) {
+                VecCopy(pos, &point);
+                best = u;
+                face = i;
+            }
+        }
+    }
+    if (face != -1) {
+        *t = best;
+        VecCopy(nrm, &lbl_80393DC0[face]);
+        return 1;
+    }
+    return 0;
 }
 
 // 0x80034E30: collect the triangles of a slot's mesh inside a box; returns their number (0 if over 256)
