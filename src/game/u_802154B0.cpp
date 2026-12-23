@@ -13,6 +13,8 @@ static const char* sLoadingText = "Loading...";
 const char* lbl_804D3458 = "MainMenu";
 
 void* VAlloc(int size);
+u32 StrFindKeySkip(u32 key);
+unsigned long AssetFind(unsigned long type, unsigned long name);
 
 struct MenuItem;
 struct MenuOps;
@@ -69,11 +71,19 @@ struct MenuButtonA : MenuItem {
         flags &= ~1;
     }
 };
+// Items drawn as one texture (vtable lbl_803BC8B0, drawn by fn_8021FBCC).
 struct MenuButtonB : MenuItem {
-    int sprite;           // 0x20
-    u8 unk24[4];
+    int tex;              // 0x20
+    float scale;          // 0x24
     void (*onPress)(int); // 0x28
     int arg;              // 0x2c
+
+    MenuButtonB(int x, int y, int w, int h, u32 name) : MenuItem(x, y, w, h) {
+        scale = 1.0f;
+        tex = AssetFind(0xF2E2BEB8, name);
+        onPress = 0;
+        arg = 0;
+    }
 };
 struct MenuButtonC : MenuItem {
     u8 unk20[0xc];
@@ -86,21 +96,25 @@ struct MenuButtonD : MenuItem {
     int unk48;
     int arg;                   // 0x4c
 };
-// Items drawn as one texture (E and F buttons): the texture handle follows the common head.
-struct MenuTexItem : MenuItem {
-    int tex;                   // 0x20
+// A sprite button whose picture is picked from a list by the selector (spriteCount is left to VAlloc).
+struct MenuButtonE : MenuButtonB {
+    int sprites[12];            // 0x30
+    int spriteCount;            // 0x60
+    float unk64;                // 0x64
+    void (*onChange)(int, int); // 0x68
+    int (*select)(int arg);     // 0x6c
+
+    MenuButtonE(int x, int y, int w, int h, u32 name, int (*get)(int)) : MenuButtonB(x, y, w, h, name) {
+        unk64 = 1.0f;
+        onChange = 0;
+        select = get;
+        arg = 0;
+    }
+    // Same shape as MenuKeyListAdd (the count is tested before the asset is looked up).
+    void AddSprite(u32 name);
 };
-struct MenuButtonE : MenuTexItem {
-    u8 unk24[0x8];
-    int arg;                   // 0x2c
-    int sprites[12];           // 0x30
-    int spriteCount;           // 0x60
-    u8 unk64[4];
-    void (*onPress)(int, int); // 0x68
-    int (*select)(int arg);    // 0x6c
-};
-struct MenuButtonF : MenuTexItem {
-    u8 unk24[0xc];
+struct MenuButtonF : MenuItem {
+    u8 unk20[0x10];
     int arg;                   // 0x30
     u8 unk34[0x3c];
     void (*onPress)(int, int); // 0x70
@@ -148,6 +162,13 @@ struct MenuPage {
     int unkc4;                 // 0xc4
 };
 
+inline void MenuButtonE::AddSprite(u32 name) {
+    if (spriteCount < 12) {
+        sprites[spriteCount] = AssetFind(0xF2E2BEB8, name);
+        spriteCount++;
+    }
+}
+
 // The menu pages, in .bss order. The page builders address them from one base register, so they are defined
 // here. lbl_8049E688/E750/E8E0/EA70/ED90 are only reached through that base.
 MenuPage lbl_8049E2A0;
@@ -194,12 +215,40 @@ struct MenuLabel : MenuItem {
     MenuLabel(int x, int y, int w, int h, u8 k, const char* t, u32 len);
 };
 
-// An item with a list of key hashes.
-struct MenuKeyList {
-    u8 unk0[0x3c];
-    u32 keys[12];  // 0x3c
-    int keyCount;  // 0x6c
+// A choice line: a label (left as "<missing string>") with a title, up to twelve value texts and the value's
+// getter and setter.
+struct MenuKeyList : MenuLabel {
+    const char* title;          // 0x38
+    const char* keys[12];       // 0x3c
+    int keyCount;               // 0x6c
+    void (*onChange)(int, int); // 0x70
+    int (*value)();             // 0x74
+
+    MenuKeyList(int x, int y, int w, int h, u8 k, const char* t, void (*f)(int, int), int (*g)())
+        : MenuLabel(x, y, w, h, k, (const char*)0, 0, 0, 0) {
+        title = t;
+        onChange = f;
+        value = g;
+        arg1 = 0;
+        keyCount = 0;
+    }
+    MenuKeyList(int x, int y, int w, int h, u8 k, u32 key, void (*f)(int, int), int (*g)())
+        : MenuLabel(x, y, w, h, k, (const char*)0, 0, 0, 0) {
+        title = (const char*)StrFindKeySkip(key);
+        onChange = f;
+        value = g;
+        arg1 = 0;
+        keyCount = 0;
+    }
+    // MenuKeyListAdd without the key lookup (the debug menu's "Off"/"On").
+    void AddText(const char* t) {
+        if (keyCount < 12) {
+            keys[keyCount] = t;
+            keyCount++;
+        }
+    }
 };
+
 
 
 extern "C" void fn_80026660(int kind, void* cb, int arg);
@@ -526,7 +575,7 @@ void DrawTexQuad(int tex, float x, float y, float w, float h, u8 r, u8 g, u8 b, 
 // Evidence for this helper: fn_8021F8C4 repeats the `hold < 500.0f` test right after its own one, and both
 // callers multiply the alpha by a 1.0f loaded from .sdata2 (a literal 1.0f would be folded away; fn_802200A8
 // has the same shape with the label's scale field).
-inline void MenuItemDrawTex(MenuTexItem* item, int alpha, float scale) {
+inline void MenuItemDrawTex(MenuButtonB* item, int alpha, float scale) {
     float hold = item->hold;
     if (hold < 500.0f) {
         GfxSetVtxDesc(2);
@@ -568,7 +617,7 @@ extern "C" void fn_8021F8C4(MenuButtonE* b, int alpha) {
 }
 
 // Draws an F button's texture, fading it out over the first 500 units of its hold timer.
-extern "C" void fn_8021FBCC(MenuButtonF* b, int alpha) {
+extern "C" void fn_8021FBCC(MenuButtonB* b, int alpha) {
     MenuItemDrawTex(b, alpha, 1.0f);
 }
 
@@ -586,8 +635,8 @@ void MenuButtonDFire(MenuButtonD* b, int arg) {
 }
 
 void MenuButtonEFire(MenuButtonE* b, int arg) {
-    if (0.0f == b->hold && b->onPress != 0) {
-        b->onPress(arg, b->arg);
+    if (0.0f == b->hold && b->onChange != 0) {
+        b->onChange(arg, b->arg);
         FxStart(lbl_804D344C, 0, 0);
     }
 }
@@ -601,11 +650,11 @@ void MenuButtonFFire(MenuButtonF* b, int arg) {
 
 // Show / hide the sprite of a B button.
 extern "C" void fn_8021FB30(MenuButtonB* b) {
-    fn_8000F60C(b->sprite);
+    fn_8000F60C(b->tex);
 }
 
 extern "C" void fn_8021FB54(MenuButtonB* b) {
-    fn_8000F874(b->sprite);
+    fn_8000F874(b->tex);
 }
 
 void MenuButtonBFire(MenuButtonB* b) {
@@ -807,9 +856,9 @@ extern "C" void fn_802177F4() {
 
 // MenuKeyListAdd: add the hash of a key name to the list.
 void MenuKeyListAdd(MenuKeyList* list, u32 key) {
-    u32 hash = StrFindKeySkip(key);
+    const char* text = (const char*)StrFindKeySkip(key);
     if (list->keyCount < 12) {
-        list->keys[list->keyCount] = hash;
+        list->keys[list->keyCount] = text;
         list->keyCount++;
     }
 }
@@ -976,6 +1025,93 @@ extern "C" void fn_80219260() {
     MenuPageAddHeading(&lbl_8049E750, 0xA, 0x8F9722CF);
     lbl_8049E750.minFree += 0xA000;
     lbl_8049E750.unkb0 = 1;
+}
+
+void MenuSendValue(int value);
+
+// Page builder for lbl_8049E4F8: the advanced controls menu.
+extern "C" void fn_8021C13C() {
+    MenuLabel* label;
+    MenuKeyList* list;
+
+    label = new MenuLabel(0, 0x17C, 0x280, 0x19E, 0xF, "Controls Advanced Menu", 0, 0, 0);
+    label->flags &= ~1;
+    label->flags |= 2;
+    MenuPageAdd(&lbl_8049E4F8, label, -1);
+    list = new MenuKeyList(0, 0x149, 0x280, 0x16B, 0xF, 0x58BA54E5, (void (*)(int, int))MenuToggleA,
+                           (int (*)())MenuScreenFlag254);
+    MenuKeyListAdd(list, 0xBAAC3221);
+    MenuKeyListAdd(list, 0x9268A6CD);
+    MenuPageAdd(&lbl_8049E4F8, list, -1);
+    list = new MenuKeyList(0, 0x127, 0x280, 0x149, 0xF, 0x1A7BCCE1, (void (*)(int, int))MenuToggleC,
+                           (int (*)())MenuScreenFlag584);
+    MenuKeyListAdd(list, 0xBAAC3221);
+    MenuKeyListAdd(list, 0x9268A6CD);
+    MenuPageAdd(&lbl_8049E4F8, list, -1);
+    list = new MenuKeyList(0, 0x105, 0x280, 0x127, 0xF, 0x5293A87F, (void (*)(int, int))MenuToggleB,
+                           (int (*)())MenuBitState);
+    MenuKeyListAdd(list, 0xBAAC3221);
+    MenuKeyListAdd(list, 0x9268A6CD);
+    MenuPageAdd(&lbl_8049E4F8, list, -1);
+    label = new MenuLabel(0, 0xE3, 0x280, 0x105, 0xF, "Return to Controls Menu", (int)MenuArmWidget, 0, 0);
+    MenuPageAdd(&lbl_8049E4F8, label, -1);
+    MenuPageAddHeading(&lbl_8049E4F8, 0xE, 0x4DC6C9F5);
+    lbl_8049E4F8.minFree += 0x4800;
+}
+
+// Page builder for lbl_8049E430: the controls menu.
+extern "C" void fn_8021C818() {
+    MenuLabel* label;
+    MenuButtonE* sprite;
+    MenuKeyList* list;
+
+    label = new MenuLabel(0, 0x186, 0x280, 0x1A8, 0xF, "Controls Menu", 0, 0, 0);
+    label->flags &= ~1;
+    label->flags |= 2;
+    MenuPageAdd(&lbl_8049E430, label, -1);
+    sprite = new MenuButtonE(0xAA, 0x84, 0x1C2, 0x1B4, 0, (int (*)(int))MenuScreenCount);
+    sprite->flags &= ~1;
+    sprite->flags |= 2;
+    sprite->AddSprite(0xC18DBFC5);
+    sprite->AddSprite(0x43DA67C1);
+    MenuPageAdd(&lbl_8049E430, sprite, -1);
+    lbl_8049E430.minFree += 0x30000;
+    list = new MenuKeyList(0, 0x98, 0x280, 0xBA, 0xF, "Control Map", (void (*)(int, int))MenuStepCount,
+                           MenuScreenCount);
+    MenuKeyListAdd(list, 0x9AD6D1AA);
+    MenuKeyListAdd(list, 0x49C50D66);
+    MenuPageAdd(&lbl_8049E430, list, -1);
+    label = new MenuLabel(0, 0x76, 0x280, 0x98, 0xF, "Advanced Options", (int)MenuScreenRun, (int)&lbl_8049E4F8,
+                          0);
+    MenuPageAdd(&lbl_8049E430, label, -1);
+    label = new MenuLabel(0, 0x54, 0x280, 0x76, 0xF, "Return to Options Menu", (int)MenuArmWidget, 0, 0);
+    MenuPageAdd(&lbl_8049E430, label, -1);
+    MenuPageAddHeading(&lbl_8049E430, 0xE, 0x4DC6C9F5);
+    lbl_8049E430.minFree += 0x4800;
+}
+
+// Page builder for lbl_8049E368: the debug menu.
+extern "C" void fn_8021D0B8() {
+    MenuLabel* label;
+    MenuKeyList* list;
+
+    label = new MenuLabel(0, 0x168, 0x280, 0x190, 0x15, "Debug Menu", 0, 0, 0);
+    label->flags &= ~1;
+    label->flags |= 2;
+    MenuPageAdd(&lbl_8049E368, label, -1);
+    label = new MenuLabel(0, 0x118, 0x280, 0x140, 0x15, "Warp to Start", (int)MenuSendValue, 1, 0);
+    MenuPageAdd(&lbl_8049E368, label, -1);
+    label = new MenuLabel(0, 0xF0, 0x280, 0x118, 0x15, "Warp to Camera", (int)MenuSendValue, 2, 0);
+    MenuPageAdd(&lbl_8049E368, label, -1);
+    list = new MenuKeyList(0, 0xC8, 0x280, 0xF0, 0x15, "Fly Camera", (void (*)(int, int))MenuHookToggle,
+                           MenuHookState);
+    list->AddText("Off");
+    list->AddText("On");
+    MenuPageAdd(&lbl_8049E368, list, -1);
+    label = new MenuLabel(0, 0xA0, 0x280, 0xC8, 0x15, "Return to Pause Menu", (int)MenuArmWidget, 0, 0);
+    MenuPageAdd(&lbl_8049E368, label, -1);
+    MenuPageAddHeading(&lbl_8049E368, 0xE, 0xBD3B9829);
+    lbl_8049E368.minFree += 0x2800;
 }
 
 float fn_800A1394(float angle);
