@@ -150,15 +150,29 @@ struct Actor {
     int mUnk1BA4;               // 0x1BA4
     u8 mUnk1BA8[0x1C98 - 0x1BA8];// 0x1BA8
     int mUnk1C98;               // 0x1C98
-    u8 mUnk1C9C[0x1D6C - 0x1C9C];// 0x1C9C
+    u8 mUnk1C9C[0x1D04 - 0x1C9C];// 0x1C9C
+    u8 mUnk1D04[0x30];          // 0x1D04
+    float mUnk1D34;             // 0x1D34
+    float mUnk1D38;             // 0x1D38
+    float mUnk1D3C;             // 0x1D3C
+    float mUnk1D40;             // 0x1D40
+    float mUnk1D44;             // 0x1D44
+    float mUnk1D48;             // 0x1D48
+    u8 mUnk1D4C[0x1D6C - 0x1D4C];// 0x1D4C
     Actor* mUnk1D6C;            // 0x1D6C
     u8 mUnk1D70[0x1DA8 - 0x1D70];// 0x1D70
     int mAnimSet;               // 0x1DA8 currently active animation set
     u8 mUnk1DAC[0x2614 - 0x1DAC];// 0x1DAC
     int mUnk2614;               // 0x2614
-    u8 mUnk2618[0x261C - 0x2618];// 0x2618
+    int mUnk2618;               // 0x2618
     int mUnk261C;               // 0x261C
-    u8 mUnk2620[0x263C - 0x2620];// 0x2620
+    u8 mUnk2620[0x2624 - 0x2620];// 0x2620
+    float mUnk2624;             // 0x2624
+    float mUnk2628;             // 0x2628
+    float mUnk262C;             // 0x262C
+    float mUnk2630;             // 0x2630
+    float mUnk2634;             // 0x2634
+    float mUnk2638;             // 0x2638
     float mUnk263C;             // 0x263C
     float mUnk2640;             // 0x2640
     float mUnk2644;             // 0x2644
@@ -823,6 +837,54 @@ extern "C" int fn_802A1D04(void);
 extern "C" void fn_8001BA6C(void* p);
 extern int lbl_804D4478;
 
+void PlayerExtraMove(Player* p, float dt);
+extern "C" int fn_800C5E74(int view);
+extern "C" void fn_800C64FC(int view);
+extern "C" void fn_800C6D08(float dt);
+extern "C" void fn_80048BA8(Actor* p, void* out, int a);
+void PlayerModelAnimUpdate(float dt, void* owner);
+void PlayerSubModelAnimUpdate(float dt, void* owner);
+u32 FrameCountGet(void);
+void Fn800F7F5C(int emitter, int id, int msg, int arg, void* info, float dt);
+extern "C" void fn_8004F7C0(Actor* p);
+extern "C" void fn_8004FDE0(Actor* p);
+extern "C" void fn_8004F5C0(Actor* p);
+
+// 0x8004AF9C: per-frame update of one player's models, camera tracking and effects
+extern "C" void fn_8004AF9C(Actor* p, float dt)
+{
+    if (!(p->mFlags & 8)) {
+        int emitter;
+        int bodyEmitter;
+        PlayerExtraMove((Player*)p, dt);
+        fn_800C5E74(p->mBody);
+        if (p->mMode != 0xC && !(p->mFlags & 0x8000)) {
+            fn_800C64FC(p->mBody);
+            fn_800C6D08(dt);
+        }
+        QueryInt(p->mId, 0x2DA8293C, &emitter);
+        QueryInt(p->mId, 0xDFF3097A, &bodyEmitter);
+        fn_8004F7C0(p);
+        PlayerModelAnimUpdate(dt, p);
+        PlayerSubModelAnimUpdate(dt, p);
+        lbl_804D43E0->mFlags &= ~0x10000000;
+        if ((p->mId & 0xFFFFFF) == FrameCountGet() % lbl_804D43E4) {
+            fn_80048BA8(p, p->mUnk1D04, 1);
+        }
+        p->mUnk2624 = p->mUnk1D40;
+        p->mUnk2628 = p->mUnk1D44;
+        p->mUnk262C = p->mUnk1D48;
+        p->mUnk2630 = p->mUnk1D34;
+        p->mUnk2634 = p->mUnk1D38;
+        p->mUnk2638 = p->mUnk1D3C;
+        Fn800F7F5C(emitter, bodyEmitter, 0x315A1A7F, fn_800498D0(p), p->mUnk1D04, dt);
+        Fn800F7F5C(emitter, bodyEmitter, 0x7D38803B, fn_800498D0(p), p->mUnk1D04, dt);
+        Fn800F7F5C(emitter, bodyEmitter, 0x24725EAA, fn_800498D0(p), p->mUnk1D04, dt);
+        fn_8004FDE0(p);
+        fn_8004F5C0(p);
+    }
+}
+
 // 0x8004B2A8: resets every player for a new level
 extern "C" void fn_8004B2A8(void)
 {
@@ -887,6 +949,104 @@ extern "C" void fn_8004F5C0(Actor* p)
     p->mUnkA24.max.y += 0x80;
     fn_80039958(p->mModel58, &m, WeaponBoneAnim(p), &box, &p->mUnkA0C);
     fn_8016DFBC(&p->mUnkA24, &box);
+}
+
+extern "C" u8* fn_80039638(int model);
+extern "C" int fn_800388A4(int model);
+extern "C" int fn_800376F0(int model, int node);
+extern "C" int fn_80027A58(int a, Vec3* anchor, Vec4* color, int delay, int b);
+extern "C" void fn_800277B0(int handle, Vec3* anchor, Vec4* color, int* delay);
+void fn_80027690(int handle);
+void ModelNodeSetup(int a, int b, int c, int d);
+extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
+extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
+extern "C" int rand(void);
+extern int lbl_804D43F4;
+extern int lbl_804D43F8;
+extern int lbl_804D277C;
+extern float lbl_804D2780;
+extern float lbl_804D2784;
+extern float lbl_804D2788;
+extern float lbl_804D278C;
+extern float lbl_804D2790;
+extern float lbl_804D2794;
+extern float lbl_804D2798;
+extern float lbl_804D4460;
+extern float lbl_804D4464;
+extern float lbl_804D4468;
+
+// Record of a body model node (0x1C bytes).
+struct PlayerModelNode {
+    u8 mUnk00[0x10];  // 0x00
+    Vec3 mPos;        // 0x10
+};
+
+// 0x8004FDE0: the breath puffs coming out of the host's mouth
+extern "C" void fn_8004FDE0(Actor* p)
+{
+    if (PlayerInHostInline(p)) {
+        u8* nodes = fn_80039638(p->mModel54);
+        int node = nodes[lbl_804D43F4];
+        u8* weaponNodes = fn_80039638(p->mModel58);
+        int weaponNode = weaponNodes[p->mUnk2618];
+        if (lbl_804D43F4 != -1 && p->mUnk2618 != -1 && node != 0xFF && weaponNode != 0xFF && p->mMode != 0xC &&
+            (fn_800388A4(p->mModel54) || lbl_804D43F8)) {
+            int delay = lbl_804D277C + (int)(lbl_804D2780 * ((float)rand() / 32767.0f));
+            float r;
+            float sx;
+            float sy;
+            float sz;
+            Vec4 color;
+            Vec3 offset;
+            Vec3 pos;
+            Mtx34 m;
+            u8* table;
+            int index;
+            Vec3* mouth;
+            if (lbl_804D43F0) {
+                delay *= 0.5f;
+            }
+            r = (float)rand() / 32767.0f;
+            sx = lbl_804D4460 * r + (1.0f - lbl_804D4460);
+            r = (float)rand() / 32767.0f;
+            sy = lbl_804D4464 * r + (1.0f - lbl_804D4464);
+            r = (float)rand() / 32767.0f;
+            sz = lbl_804D4468 * r + (1.0f - lbl_804D4468);
+            color.w = 1.0f;
+            color.x = lbl_804D2790 * sx;
+            color.y = lbl_804D2794 * sy;
+            color.z = lbl_804D2798 * sz;
+            table = (u8*)ModelAnimate(p->mModel54, 0, 0);
+            index = fn_800376F0(p->mModel54, lbl_804D43F4);
+            offset.x = lbl_804D2784;
+            offset.y = lbl_804D2788;
+            offset.z = lbl_804D278C;
+            fn_800A0168(&m, (Mtx34*)&p->mUnk1C0);
+            fn_800A0030(&offset, &m, &offset);
+            mouth = &((PlayerModelNode*)p->mUnk1400)[table[index]].mPos;
+            pos.x = offset.x + mouth->x;
+            pos.y = offset.y + mouth->y;
+            pos.z = offset.z + mouth->z;
+            if (p->mUnk2614 == -1) {
+                p->mUnk2614 = fn_80027A58(1, &pos, &color, delay, 9);
+            } else {
+                fn_800277B0(p->mUnk2614, &pos, &color, &delay);
+            }
+            ModelNodeSetup(p->mModel58, p->mUnk2618, 1, 1);
+        } else {
+            if (p->mUnk2614 != -1) {
+                fn_80027690(p->mUnk2614);
+                p->mUnk2614 = -1;
+            }
+            ModelNodeSetup(p->mModel58, p->mUnk2618, 0, 1);
+        }
+    } else {
+        if (p->mUnk2614 != -1) {
+            fn_80027690(p->mUnk2614);
+            p->mUnk2614 = -1;
+        }
+        ModelNodeSetup(p->mModel58, p->mUnk2618, 0, 1);
+    }
 }
 
 // 0x8004FD70: releases the two fonts and the effect of the blur
