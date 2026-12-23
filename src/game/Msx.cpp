@@ -12,6 +12,7 @@
 #include <musyx/musyx.h>
 #include <dolphin/dvd.h>
 #include <dolphin/ai.h>
+#include <dolphin/gx.h>
 #include <string.h>
 #include "game/types.h"
 
@@ -852,7 +853,7 @@ extern "C" int fn_8016F47C(int handle) {
 }
 
 extern "C" void fn_801723B8(void);
-extern int lbl_804D4F80;   // show the playing-sounds overlay
+extern int lbl_804D4F80;   // show the reverb zones
 extern int lbl_804D4F84;   // show the reverb overlay
 
 extern u32 lbl_804D4FA0;   // paused groups (bit per group)
@@ -991,27 +992,6 @@ extern "C" void fn_8016F8EC(void) {
     }
     if (lbl_804D4F84 != 0) {
         ScreenPrintf("Reverb %s (%d)\n", lbl_803A7CA8[lbl_804D4FC8], lbl_804D4FCC);
-    }
-}
-
-extern int lbl_804D2FF4;   // reverb zones enabled
-
-// ReverbUpdateZone: applies the preset of the first reverb box holding pos (preset 0 outside them all).
-extern "C" void fn_80171F40(int* pos) {
-    int i;
-
-    if (lbl_804D2FF4 != 0) {
-        for (i = 0; i < lbl_804D4FE4; i++) {
-            SoundReverb* zone = &lbl_804D4FDC[i];
-
-            if ((((pos[0] - zone->min[0]) | (pos[1] - zone->min[1]) | (pos[2] - zone->min[2]) |
-                  (zone->max[0] - pos[0]) | (zone->max[1] - pos[1]) | (zone->max[2] - pos[2])) >>
-                 31) == 0) {
-                ReverbSetPreset(lbl_804D4FDC[i].preset);
-                return;
-            }
-        }
-        ReverbSetPreset(0);
     }
 }
 
@@ -1528,6 +1508,43 @@ extern "C" void fn_80174FD0(void* p);
 extern "C" void* fn_80175000(size_t size);
 extern "C" void fn_801740EC(void);
 
+// SoundSystemInit: allocates the slot table, starts MusyX with the game's heap, sets up the studios and loads the
+// common sound groups.
+extern "C" int fn_801719BC(void) {
+    SND_HOOKS hooks = {fn_80175000, fn_80174FD0};
+    int i;
+
+    lbl_804D4FBC = (SoundSlot*)MemAlloc(0x100 * sizeof(SoundSlot), "Msx.cpp", 0x136);
+    for (i = 0; i < 0x100; i++) {
+        lbl_804D4FBC[i].kind = 0;
+        lbl_804D4FBC[i].gen = 1;
+    }
+    AIInit(0);
+    sndSetHooks(&hooks);
+    sndInit(0x40, 0x20, 0x20, 3, 1, 0x880000);
+    sndActivateStudioEx(1, 0, SND_STUDIO_TYPE_STD);
+    sndAddStudioInput(0, &lbl_804D2FEC);
+    sndActivateStudioEx(2, 0, SND_STUDIO_TYPE_STD);
+    sndAddStudioInput(0, &lbl_804D2FF0);
+    fn_801740EC();
+    sndVolume(0x7F, 0, 0xFF);
+    sndVolume(0x7F, 0x20, 0xFD);
+    sndVolume(0x7F, 0x20, 0xFE);
+    sndMasterVolume(0, 0, 1, 1);
+    fn_8016E6D8(OSGetSoundMode());
+    sndSetSampleDataUploadCallback(fn_80173D5C, 0x8000);
+    lbl_804D3000 = -1;
+    lbl_804D4FE8 = 0;
+    lbl_804D4FEC = 0;
+    lbl_804D4FF0 = 0;
+    SoundPushGroups("COMMON");
+    lbl_804D4F38 = 0;
+    lbl_804D4F90 = lbl_804D4F94;
+    lbl_804D4F94 = 0;
+    lbl_804D4F98 = 0;
+    return 0;
+}
+
 // Header of the sound data chunk (0x14 bytes): the arrays and the string table follow it.
 struct SoundDataHeader {
     int version;      // 0x00
@@ -1601,41 +1618,97 @@ extern "C" int fn_80171D00(void* data, int size, void* arg) {
     return 1;
 }
 
-// SoundSystemInit: allocates the slot table, starts MusyX with the game's heap, sets up the studios and loads the
-// common sound groups.
-extern "C" int fn_801719BC(void) {
-    SND_HOOKS hooks = {fn_80175000, fn_80174FD0};
+extern int lbl_804D2FF4;   // reverb zones enabled
+
+// ReverbUpdateZone: applies the preset of the first reverb box holding pos (preset 0 outside them all).
+extern "C" void fn_80171F40(int* pos) {
     int i;
 
-    lbl_804D4FBC = (SoundSlot*)MemAlloc(0x100 * sizeof(SoundSlot), "Msx.cpp", 0x136);
-    for (i = 0; i < 0x100; i++) {
-        lbl_804D4FBC[i].kind = 0;
-        lbl_804D4FBC[i].gen = 1;
+    if (lbl_804D2FF4 != 0) {
+        for (i = 0; i < lbl_804D4FE4; i++) {
+            SoundReverb* zone = &lbl_804D4FDC[i];
+
+            if ((((pos[0] - zone->min[0]) | (pos[1] - zone->min[1]) | (pos[2] - zone->min[2]) |
+                  (zone->max[0] - pos[0]) | (zone->max[1] - pos[1]) | (zone->max[2] - pos[2])) >>
+                 31) == 0) {
+                ReverbSetPreset(lbl_804D4FDC[i].preset);
+                return;
+            }
+        }
+        ReverbSetPreset(0);
     }
-    AIInit(0);
-    sndSetHooks(&hooks);
-    sndInit(0x40, 0x20, 0x20, 3, 1, 0x880000);
-    sndActivateStudioEx(1, 0, SND_STUDIO_TYPE_STD);
-    sndAddStudioInput(0, &lbl_804D2FEC);
-    sndActivateStudioEx(2, 0, SND_STUDIO_TYPE_STD);
-    sndAddStudioInput(0, &lbl_804D2FF0);
-    fn_801740EC();
-    sndVolume(0x7F, 0, 0xFF);
-    sndVolume(0x7F, 0x20, 0xFD);
-    sndVolume(0x7F, 0x20, 0xFE);
-    sndMasterVolume(0, 0, 1, 1);
-    fn_8016E6D8(OSGetSoundMode());
-    sndSetSampleDataUploadCallback(fn_80173D5C, 0x8000);
-    lbl_804D3000 = -1;
-    lbl_804D4FE8 = 0;
-    lbl_804D4FEC = 0;
-    lbl_804D4FF0 = 0;
-    SoundPushGroups("COMMON");
-    lbl_804D4F38 = 0;
-    lbl_804D4F90 = lbl_804D4F94;
-    lbl_804D4F94 = 0;
-    lbl_804D4F98 = 0;
-    return 0;
+}
+
+// The camera returned by fn_800C6448 (forward vector at 0x0C, position at 0x24).
+struct DebugCamera {
+    u8 pad0[0x0C];
+    Vec3 forward;
+    u8 pad18[0x24 - 0x18];
+    Vec3 pos;
+};
+
+extern "C" DebugCamera* fn_800C6448(void);
+extern "C" float fn_800E1020(Vec3* v);
+extern "C" void fn_800092CC(void);
+extern "C" int fn_80010330(int id, int a);
+extern "C" int fn_80010448(int id, int a);
+extern "C" void fn_80172660(SoundReverb* zone);
+void TextSetSize(int size);
+void TextSetColor(int r, int g, int b, int a);
+void GfxSetVtxDesc(int mode);
+void GfxSetMaterial(void* material);
+void GfxSetCullMode(int mode);
+void WorldToScreen(Vec3* out, Vec3* in);
+void DebugTextPos(int x, int y, int mode);
+void DebugText(const char* format, ...);
+
+// ReverbZonesDraw: labels and boxes the reverb zones in front of the camera.
+extern "C" void fn_801723B8(void) {
+    DebugCamera* camera;
+    int i;
+
+    if (lbl_804D4FE4 != 0) {
+        TextSetSize(12);
+        TextSetColor(0xFF, 0xFF, 0xFF, 0xFF);
+        camera = fn_800C6448();
+        fn_800092CC();
+        GXEnableTexOffsets(GX_TEXCOORD0, GX_TRUE, GX_FALSE);
+        GXSetLineWidth(0x18, GX_TO_ONE);
+        GfxSetVtxDesc(2);
+        GfxSetMaterial(0);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetColorUpdate(GX_TRUE);
+        switch (fn_80010448(-4, 1)) {
+        case 2:
+            fn_80010330(-4, 1);
+            break;
+        case 0:
+        case 8:
+            fn_80010448(-4, 1);
+            break;
+        }
+        GfxSetCullMode(0);
+        for (i = 0; i < lbl_804D4FE4; i++) {
+            SoundReverb* zone = &lbl_804D4FDC[i];
+            Vec3 dir;
+
+            dir.x = zone->min[0] - camera->pos.x;
+            dir.y = zone->min[1] - camera->pos.y;
+            dir.z = zone->min[2] - camera->pos.z;
+            if (fn_800E1020(&dir) < 18000.0f &&
+                dir.x * camera->forward.x + dir.y * camera->forward.y + dir.z * camera->forward.z > 0.0f) {
+                Vec3 screen;
+
+                screen.x = zone->min[0];
+                screen.y = zone->min[1];
+                screen.z = zone->min[2];
+                WorldToScreen(&screen, &screen);
+                DebugTextPos(screen.x, screen.y, 2);
+                DebugText("Reverb %s", lbl_803A7CA8[zone->preset]);
+            }
+            fn_80172660(zone);
+        }
+    }
 }
 
 // SoundDataRead: reads the next chunk of the sound data file (async while the loader thread runs).
@@ -1660,7 +1733,6 @@ extern "C" void* fn_80175000(size_t size) { return MemAlloc(size, "Msx.cpp", 0x4
 // TODO (not drafted yet, 0x114 bytes at 0x80170B14): fn_80170B14
 // TODO (not drafted yet, 0x180 bytes at 0x80170F64): fn_80170F64
 // TODO (not drafted yet, 0x16C bytes at 0x801710E4): fn_801710E4
-// TODO (not drafted yet, 0x2A8 bytes at 0x801723B8): fn_801723B8
 // TODO (not drafted yet, 0x1278 bytes at 0x80172660): fn_80172660
 // TODO (not drafted yet, 0x484 bytes at 0x801738D8): fn_801738D8
 // TODO (not drafted yet, 0x2CC bytes at 0x80173E20): fn_80173E20
