@@ -1558,6 +1558,257 @@ int WideScreenOn()
 
 // TODO (not drafted yet, 0x418 bytes at 0x80146738): level progress / game state routine
 
+// Moves a cursor down or up a list of `count` lines, going round, with the menu sound when it really moved (retail has
+// each block twice).
+static inline void CursorDown(int* cursor, int count)
+{
+    int before = *cursor;
+
+    (*cursor)++;
+    if (*cursor >= count) {
+        *cursor = 0;
+    }
+    if (*cursor != before) {
+        FxStart(lbl_8046DAA4[SOUND_NAVIGATE], 0, 0);
+    }
+}
+
+static inline void CursorUp(int* cursor, int count)
+{
+    int before = *cursor;
+
+    (*cursor)--;
+    if (*cursor < 0) {
+        *cursor = count - 1;
+    }
+    if (*cursor != before) {
+        FxStart(lbl_8046DAA4[SOUND_NAVIGATE], 0, 0);
+    }
+}
+
+// Next and previous choice of a setting, going round (retail repeats both blocks for every setting of the join screen).
+static inline void SettingNext(SettingList* list)
+{
+    list->selected++;
+    if (list->selected >= list->count) {
+        list->selected = 0;
+    }
+}
+
+static inline void SettingPrev(SettingList* list)
+{
+    list->selected--;
+    if (list->selected < 0) {
+        list->selected = list->count - 1;
+    }
+}
+
+// The same test as ZoneHasFlags, which retail has inlined in the level pickers (it is defined after them).
+static inline int ZoneOpen(const char* name, u32 mask)
+{
+    u32 i;
+
+    if (lbl_804D4DA4 != 0) {
+        return 1;
+    }
+    for (i = 0; i != ZONE_FLAG_COUNT; i++) {
+        if (stricmp(name, lbl_803A5008[i].name) == 0 && (mask & lbl_803A5008[i].mask) != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// 0x80145F00: level picker of the hunt mode.
+extern "C" void fn_80145F00(float dt)
+{
+    int i;
+
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        int back = PadPressed(i, 0, 4);
+        int start = PadPressed(i, 0, 2);
+        int select = PadPressed(i, 0, 3);
+        select |= start;
+        int left = PadPressed(i, 0, 5);
+        int right = PadPressed(i, 0, 6);
+        int up = PadPressed(i, 0, 0);
+        int down = PadPressed(i, 0, 1);
+
+        if (down == 1) {
+            CursorDown(&lbl_804D4D98, 2);
+        } else if (up == 1) {
+            CursorUp(&lbl_804D4D98, 2);
+        } else if (right == 1) {
+            switch (lbl_804D4D98) {
+            case 0:
+                SettingNext(&gHuntPicker);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                while (!ZoneOpen(lbl_803A4C04[gHuntPicker.selected].name, 4)) {
+                    SettingNext(&gHuntPicker);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                }
+                break;
+            }
+        } else if (left == 1) {
+            switch (lbl_804D4D98) {
+            case 0:
+                SettingPrev(&gHuntPicker);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                while (!ZoneOpen(lbl_803A4C04[gHuntPicker.selected].name, 4)) {
+                    SettingPrev(&gHuntPicker);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                }
+                break;
+            }
+        } else if (select == 1) {
+            lbl_804D2EB4 = gHuntPicker.selected;
+            FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+            lbl_8046DAFC.level[2] = gHuntPicker.selected;
+            switch (lbl_804D4D98) {
+            case 0:
+                MenuGoto(19);
+                break;
+            case 1:
+                MenuGoto(17);
+                break;
+            }
+        } else if (back == 1) {
+            FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+            lbl_8046DAFC.level[2] = gHuntPicker.selected;
+            MenuGoto(13);
+            lbl_804D2EC8 = 5;
+            lbl_804D2EB4 = -1;
+        }
+    }
+}
+
+// 0x80146318: level picker of mode 0.
+extern "C" void fn_80146318(float dt)
+{
+    int i;
+
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        int back = PadPressed(i, 0, 4);
+        int start = PadPressed(i, 0, 2);
+        int select = PadPressed(i, 0, 3);
+        select |= start;
+        int left = PadPressed(i, 0, 5);
+        int right = PadPressed(i, 0, 6);
+        int up = PadPressed(i, 0, 0);
+        int down = PadPressed(i, 0, 1);
+
+        if (down == 1) {
+            CursorDown(&lbl_804D4D94, 2);
+        } else if (up == 1) {
+            CursorUp(&lbl_804D4D94, 2);
+        } else if (right == 1) {
+            switch (lbl_804D4D94) {
+            case 0:
+                SettingNext(&gMode0Picker);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                while (!ZoneOpen(lbl_803A4A54[gMode0Picker.selected].name, 1)) {
+                    SettingNext(&gMode0Picker);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                }
+                break;
+            }
+        } else if (left == 1) {
+            switch (lbl_804D4D94) {
+            case 0:
+                SettingPrev(&gMode0Picker);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                while (!ZoneOpen(lbl_803A4A54[gMode0Picker.selected].name, 1)) {
+                    SettingPrev(&gMode0Picker);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                }
+                break;
+            }
+        } else if (select == 1) {
+            lbl_804D2EB4 = gMode0Picker.selected;
+            FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+            switch (lbl_804D4D94) {
+            case 0:
+                lbl_8046DAFC.level[0] = gMode0Picker.selected;
+                MenuGoto(19);
+                break;
+            case 1:
+                lbl_8046DAFC.level[0] = gMode0Picker.selected;
+                MenuGoto(17);
+                break;
+            }
+        } else if (back == 1) {
+            FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+            lbl_8046DAFC.level[0] = gMode0Picker.selected;
+            MenuGoto(13);
+            lbl_804D2EC8 = 5;
+            lbl_804D2EB4 = -1;
+        }
+    }
+}
+
+// 0x80146738: level picker of mode 1.
+extern "C" void fn_80146738(float dt)
+{
+    int i;
+
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        int back = PadPressed(i, 0, 4);
+        int start = PadPressed(i, 0, 2);
+        int select = PadPressed(i, 0, 3);
+        select |= start;
+        int left = PadPressed(i, 0, 5);
+        int right = PadPressed(i, 0, 6);
+        int up = PadPressed(i, 0, 0);
+        int down = PadPressed(i, 0, 1);
+
+        if (down == 1) {
+            CursorDown(&lbl_804D4D90, 2);
+        } else if (up == 1) {
+            CursorUp(&lbl_804D4D90, 2);
+        } else if (right == 1) {
+            switch (lbl_804D4D90) {
+            case 0:
+                SettingNext(&gMode1Picker);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                while (!ZoneOpen(lbl_803A48A4[gMode1Picker.selected].name, 2)) {
+                    SettingNext(&gMode1Picker);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                }
+                break;
+            }
+        } else if (left == 1) {
+            switch (lbl_804D4D90) {
+            case 0:
+                SettingPrev(&gMode1Picker);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                while (!ZoneOpen(lbl_803A48A4[gMode1Picker.selected].name, 2)) {
+                    SettingPrev(&gMode1Picker);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                }
+                break;
+            }
+        } else if (select == 1) {
+            lbl_804D2EB4 = gMode1Picker.selected;
+            FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+            lbl_8046DAFC.level[1] = gMode1Picker.selected;
+            switch (lbl_804D4D90) {
+            case 0:
+                MenuGoto(19);
+                break;
+            case 1:
+                MenuGoto(17);
+                break;
+            }
+        } else if (back == 1) {
+            FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+            lbl_8046DAFC.level[1] = gMode1Picker.selected;
+            MenuGoto(13);
+            lbl_804D2EC8 = 5;
+            lbl_804D2EB4 = -1;
+        }
+    }
+}
+
 // Is one of the bonus zones (the entries after the named places) open?
 static inline int BonusZoneOpen()
 {
@@ -1893,51 +2144,6 @@ extern "C" void fn_801485F0();
 
 // TODO (not drafted yet, 0x488 bytes at 0x80148B88): level progress / game state routine
 extern "C" void fn_80148B88();
-
-// Moves a cursor down or up a list of `count` lines, going round, with the menu sound when it really moved (retail has
-// each block twice).
-static inline void CursorDown(int* cursor, int count)
-{
-    int before = *cursor;
-
-    (*cursor)++;
-    if (*cursor >= count) {
-        *cursor = 0;
-    }
-    if (*cursor != before) {
-        FxStart(lbl_8046DAA4[SOUND_NAVIGATE], 0, 0);
-    }
-}
-
-static inline void CursorUp(int* cursor, int count)
-{
-    int before = *cursor;
-
-    (*cursor)--;
-    if (*cursor < 0) {
-        *cursor = count - 1;
-    }
-    if (*cursor != before) {
-        FxStart(lbl_8046DAA4[SOUND_NAVIGATE], 0, 0);
-    }
-}
-
-// Next and previous choice of a setting, going round (retail repeats both blocks for every setting of the join screen).
-static inline void SettingNext(SettingList* list)
-{
-    list->selected++;
-    if (list->selected >= list->count) {
-        list->selected = 0;
-    }
-}
-
-static inline void SettingPrev(SettingList* list)
-{
-    list->selected--;
-    if (list->selected < 0) {
-        list->selected = list->count - 1;
-    }
-}
 
 // Keeps the players' settings while the menu is away (the same copy is made twice below).
 static inline void PlayerSettingsSave()
