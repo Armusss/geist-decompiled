@@ -73,7 +73,10 @@ struct Owner {
     int unk104;                                // 0x104: u_80251CB8, u_8016C244
     char pad108[4];                            // 0x108
     void* unk10C;                              // 0x10C: a callback (u_80251CB8, u_8023E7E0)
-    char pad110[0x18];                         // 0x110
+    void* unk110;                              // 0x110: per-frame callback (u_80294548)
+    char pad114[4];                            // 0x114
+    void* unk118;                              // 0x118: a callback (u_80294548)
+    char pad11C[0xC];                          // 0x11C
     unsigned long type;                        // 0x128: u_8016C244
     char pad12C[4];                            // 0x12C
     void* state;                               // 0x130: behaviour state (u_80251CB8, u_8016C244, u_802DB9D0)
@@ -101,7 +104,8 @@ struct Owner {
     char pad2D4[0x318];                        // 0x2D4
     void* obj;                                 // 0x5EC: u_8016C244
     void* trail;                               // 0x5F0: u_80294548 (ExtraTrailAttach holder)
-    char pad5F4[8];                            // 0x5F4
+    void* unk5F4;                              // 0x5F4: u_80294548 (released after the trail)
+    char pad5F8[4];                            // 0x5F8
     void* unk5FC;                              // 0x5FC: callbacks (u_80251CB8)
     void* unk600;                              // 0x600
     void* unk604;                              // 0x604: u_80251CB8, u_8023E7E0
