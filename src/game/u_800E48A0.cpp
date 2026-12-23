@@ -66,6 +66,50 @@ void Vec3Copy(Vec3* out, const Vec3* in);
 void BoneWorldMatrix(Mtx34* out, Bone* bone, float* pos);
 void ShotFire(Actor* a, int model, int node, float f, float g, Vec3* pos, Mtx34* m, Vec3* hit, Vec3* vel);
 void LinkInfoInit(void* p);
+void PlacementToMatrix(Mtx34* m, PlaceF* place);
+void SoundSetMove(void* sound, Vec3* pos, float dt);
+int AnimTrackAnimate(int actor, int model, int count, void* out);
+extern "C" {
+int fn_8008E964(int anim);
+int fn_8008EA9C(int anim, int layer);
+void fn_800913EC(int anim, int layer, float dt);
+void fn_801D513C(void* effect, PlaceF* m);
+void fn_80039958(int model, PlaceF* a, PlaceF* b, int c, int d);
+void Fn8007CEA4(void* p);
+unsigned short* fn_80037B6C(int model);
+void* fn_801D54E8(void);
+void fn_801D556C(void* effect);
+void* fn_801D5810(u32 handle, int bone, u32 material, void* owner, Vec3* offset, int flag, float x, float y, float z);
+void* fn_801D93F4(Actor* a, u32 kind);
+void fn_8016D6BC(Vec3* out, Vec3* in);
+}
+void MtxSetEuler(Mtx34* m, Vec3* angles);
+void ActorFn8002378C(Actor* a, int id, int placement, int cb, int p1, int p2, int p3);
+int ActorFn80022FD8(Actor* a);
+void ActorFn800231A8(Actor* a);
+int ActorCollide(int msg, void** data);
+void* VAlloc(int size);
+void* AssetFind(unsigned long type, unsigned long id);
+extern unsigned char __upper_map[256];
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+// Forced copy of the string hash used by u_800C6E8C and others (no shared header has it).
+inline u32 StrHash(const char* s) {
+    int i;
+    u32 h;
+
+    if (s == 0) {
+        return 0;
+    }
+    h = 0;
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+static inline u32 StrHashName(const char* s) { return StrHash(s); }
 
 // Model draw parameters (ModelLoadBlockA copies the current set; u_80132EFC uses the same block).
 struct ModelBlock {
@@ -74,12 +118,115 @@ struct ModelBlock {
     int tail;
 };
 
-// TODO (not drafted yet, 0x3C4 bytes at 0x800E48A0)
-// ActorUpdate__FP5Actorf
+// The per-placement and per-type records an actor's assets are listed in.
+struct ActorAssetDef {
+    Vec3 pos;               // 0x00
+    Vec3 rot;               // 0x0c
+    u32 flags;              // 0x18
+    int model;              // 0x1c
+    char pad20[4];
+    unsigned long asset;    // 0x24
+    int anim;               // 0x28
+};
+struct ActorModelRef {
+    int model;
+    int unk4;
+};
+struct ActorAssetInfo {
+    char pad0[8];
+    ActorModelRef models[2];    // 0x08
+    char pad18[0x10];
+    u32 hasEffect;              // 0x28
+    char pad2C[0x68];
+    int anims[4];               // 0x94
+    char padA4[0x20];
+    int anims2[3];              // 0xc4
+};
+
+// Places the effects bound to the model's bones.
+// Evidence for the helper: the same block, with a null test of the actor the caller has already used, is in
+// ActorUpdate and fn_800E6D88.
+static inline void ActorLinksUpdate(Actor* a, char* anim, PlaceF* mtx) {
+    if (a != 0 && anim != 0 && mtx != 0 && a->linkCount > 0) {
+        int i;
+
+        for (i = 0; i != a->linkCount; i++) {
+            if (a->links[i].effect != 0 && fn_801D54DC(a->links[i].effect) != 0) {
+                PlaceF bone = mtx[(unsigned char)anim[a->links[i].bone]];
+
+                fn_800A0168((Mtx34*)&bone, (Mtx34*)&bone);
+                fn_801D52E0(a->links[i].effect, &bone);
+            }
+        }
+    }
+}
+
+// 0x800E48A0: animates the actor's model and moves what is attached to it.
+void ActorUpdate(Actor* a, float dt) {
+    char* anim = 0;
+    PlaceF* mtx = 0;
+
+    if (ActorIsActive(a) != 0 && a->model != -1) {
+        if (a->effect != 0 && fn_801D54DC(a->effect) != 0) {
+            PlaceF place;
+
+            fn_801D513C(a->effect, &place);
+            fn_800A0168((Mtx34*)&place, (Mtx34*)&place);
+            anim = ModelAnimate(a->model, (char*)a->bones, 1);
+            ModelSetMatrix(a->model, (Mtx34*)&place, (char*)a->bones);
+            mtx = (PlaceF*)fn_8003A1F0(a->model, a->bones, anim);
+        } else if (a->flags4C & 1) {
+            if (AnimTrackAnimate(a->id, a->model, a->boneCount, a->bones) == 0) {
+                return;
+            }
+            anim = ModelAnimate(a->model, 0, 0);
+            mtx = (PlaceF*)fn_8003A1F0(a->model, a->bones, anim);
+        } else {
+            if (fn_8008E964(a->anim) != 0) {
+                int was = fn_8008EA9C(a->anim, 0);
+
+                fn_800913EC(a->anim, 0, dt);
+                if (fn_8008EA9C(a->anim, 0) != 0 || was != 0) {
+                    anim = ModelAnimate(a->model, (char*)a->bones, 1);
+                    AnimApply(a->anim, (char*)a->bones, (int)anim, a->boneCount);
+                    ModelSetMatrix(a->model, &a->matrix, (char*)a->bones);
+                }
+            }
+            if (a->flags & 0x800000) {
+                a->flags &= ~0x800000;
+                if (anim == 0) {
+                    anim = ModelAnimate(a->model, (char*)a->bones, 1);
+                    AnimApply(a->anim, (char*)a->bones, (int)anim, a->boneCount);
+                    ModelSetMatrix(a->model, &a->matrix, (char*)a->bones);
+                }
+            }
+            if (anim != 0) {
+                mtx = (PlaceF*)fn_8003A1F0(a->model, a->bones, anim);
+            }
+        }
+        if (mtx != 0) {
+            PlacementToMatrix((Mtx34*)a, mtx);
+            SoundSetMove(a->unkB0, &mtx->pos, dt);
+            ActorFn800C7B5C(a, a->unkA0);
+            fn_80039958(a->model, mtx, mtx, *(int*)a->pad3C, *(int*)(a->pad3C + 4));
+            if (ActorIsActive(a) != 0) {
+                ActorRelinkOwners(a);
+            }
+        }
+        if (a->linkCount > 0) {
+            if (anim == 0) {
+                anim = ModelAnimate(a->model, (char*)a->bones, 1);
+            }
+            if (mtx == 0) {
+                ModelSetMatrix(a->model, &a->matrix, (char*)a->bones);
+                mtx = (PlaceF*)fn_8003A1F0(a->model, a->bones, anim);
+            }
+            ActorLinksUpdate(a, anim, mtx);
+        }
+    }
+}
 // TODO (not drafted yet, 0x17E0 bytes at 0x800E4C64)
 // ActorDefaultMsg__FP5ActoriPvi
-// TODO (not drafted yet, 0x57C bytes at 0x800E6444)
-// ActorInitBase__FP5Actor
 // Two corners of a model's integer bounding box (the first 0x18 bytes of a model node; actor +0x50/+0x68).
 struct BoundsCorner {
     int x, y, z;
@@ -98,14 +245,11 @@ ModelBounds* fn_8003A1C0(int model);   // model node (starts with the bounds)
 ModelBounds* fn_8003A18C(int model);
 }
 
-// 0x800E69C0 swaps the actor's model: releases the old one, loads `model`, and copies the new model's two
-// bounding boxes into the actor (zero when the model has none).
-extern "C" void fn_800E69C0(Actor* a, int model) {
+// Copies the model's two bounding boxes into the actor (zero when the model has none).
+// Evidence for the helper: the same two blocks are in ActorInitBase and fn_800E69C0.
+static inline void ActorCopyBounds(Actor* a) {
     ModelBounds* b;
 
-    fn_800390F4(a->model);
-    a->model = fn_800391DC(model);
-    a->unk98 = fn_80037C20(a->model);
     b = fn_8003A1C0(a->model);
     if (b != 0) {
         *(ModelBounds*)a->unk68 = *b;
@@ -129,6 +273,126 @@ extern "C" void fn_800E69C0(Actor* a, int model) {
         ((ModelBounds*)a->unk50)->hi.z = 0;
     }
 }
+
+// 0x800E6444: sets up the model, collision shape, sound and bone effects of a placed actor.
+int ActorInitBase(Actor* a) {
+    ActorAssetDef* def = (ActorAssetDef*)a->def;
+    PlaceF place;
+    Mtx34 m;
+    char* anim;
+    unsigned short* names;
+    int i;
+
+    if (def->model >= 0) {
+        a->model = def->model;
+        a->boneCount = ModelBoneCount(((ActorAssetDef*)a->def)->model);
+    } else {
+        a->model = -1;
+        a->boneCount = 0;
+    }
+    if (a->info != 0) {
+        if (((ActorAssetInfo*)a->info)->models[0].model >= 0) {
+            a->model = ((ActorAssetInfo*)a->info)->models[0].model;
+            a->boneCount = ModelBoneCount(((ActorAssetInfo*)a->info)->models[0].model);
+        }
+        for (i = 0; i < 2; i++) {
+            if (((ActorAssetInfo*)a->info)->models[i].model >= 0) {
+                int count = ModelBoneCount(((ActorAssetInfo*)a->info)->models[i].model);
+
+                if (count > a->boneCount) {
+                    a->boneCount = count;
+                }
+            }
+        }
+    }
+    if (a->model == -1 || a->boneCount <= 0) {
+        ActorFn8002378C(a, a->id, 0, 0, 0, 0, 0);
+        a->model = -1;
+        a->boneCount = 0;
+        a->unk98 = 0;
+        a->bones = 0;
+        return 0;
+    }
+    a->model = fn_800391DC(a->model);
+    a->unk98 = fn_80037C20(a->model);
+    ActorCopyBounds(a);
+    MtxSetEuler((Mtx34*)&place.rot, &((ActorAssetDef*)a->def)->rot);
+    place.pos.x = ((ActorAssetDef*)a->def)->pos.x;
+    place.pos.y = ((ActorAssetDef*)a->def)->pos.y;
+    place.pos.z = ((ActorAssetDef*)a->def)->pos.z;
+    PlacementToMatrix(&m, &place);
+    ActorFn8002378C(a, a->id, (int)&m, (int)ActorCollide, (int)a->unk68, (int)a->unk50,
+                    ((ActorAssetDef*)a->def)->flags);
+    ActorFn800C7B5C(a, a->unkA0);
+    if (ActorFn80022FD8(a) == 0) {
+        ActorFn800231A8(a);
+    }
+    a->bones = VAlloc(a->boneCount * sizeof(Bone));
+    anim = ModelAnimate(a->model, (char*)a->bones, 1);
+    ActorSetPlacement(a, &place);
+    ModelSetMatrix(a->model, &a->matrix, (char*)a->bones);
+    a->anim = -1;
+    a->flags |= 0x40000000;
+    a->unkA8 = (int)AssetFind(-1, ((ActorAssetDef*)a->def)->asset);
+    Fn8007CEA4(a->unkB0);
+    a->scanRange = 1.0f;
+    a->effect = 0;
+    if (a->info != 0 && ((ActorAssetInfo*)a->info)->hasEffect != 0) {
+        a->effect = fn_801D93F4(a, ((ActorAssetInfo*)a->info)->hasEffect);
+    }
+    names = fn_80037B6C(a->model);
+    a->linkCount = 0;
+    for (i = 0; i != a->boneCount; i++) {
+        if (fn_80037230(a->model, names[i]) & 0x10000) {
+            a->linkCount++;
+        }
+    }
+    if (a->linkCount > 0) {
+        Vec3* bonePos = ModelBonePositions(a->model);
+        void* owner;
+        int count;
+
+        a->links = (ActorEffectLink*)VAlloc(a->linkCount * sizeof(ActorEffectLink));
+        owner = fn_801D54E8();
+        fn_8003A1F0(a->model, a->bones, anim);
+        count = 0;
+        for (i = 0; i != a->boneCount && count < a->linkCount; i++) {
+            if (fn_80037230(a->model, names[i]) & 0x10000) {
+                Vec3 v[2];      // v[1] is never set in retail: it goes to fn_801D5810 as it is
+
+                Vec3Copy(&v[0], &bonePos[i]);
+                fn_8016D6BC(&v[0], &v[0]);
+                a->links[count].effect = fn_801D5810(a->handle, names[i], StrHashName("Steel"), owner, &v[0], 1,
+                                                     2.0f * v[1].x, 2.0f * v[1].y, 2.0f * v[1].z);
+                if (a->links[count].effect != 0) {
+                    a->links[count].bone = names[i];
+                    fn_801D556C(a->links[count].effect);
+                }
+                count++;
+            }
+        }
+    }
+    if (((ActorAssetDef*)a->def)->flags & 0x40000) {
+        a->flags |= 0x200000;
+    }
+    for (i = 0; i < a->boneCount; i++) {
+        if (fn_80037230(a->model, ModelBoneName(a->model, i)) & 0x200) {
+            a->flags |= 0x100000;
+            break;
+        }
+    }
+    return 1;
+}
+
+// 0x800E69C0 swaps the actor's model: releases the old one, loads `model`, and copies the new model's two
+// bounding boxes into the actor (zero when the model has none).
+extern "C" void fn_800E69C0(Actor* a, int model) {
+    fn_800390F4(a->model);
+    a->model = fn_800391DC(model);
+    a->unk98 = fn_80037C20(a->model);
+    ActorCopyBounds(a);
+}
+
 // The script commands ActorDefaultMsg forwards: the target actor, the command's name hash and its argument.
 struct ActorCommand {
     Actor* actor;           // 0x00
@@ -227,7 +491,6 @@ struct PlaceQuery {
 
 // 0x800E6D88: moves an actor and everything attached to its model.
 extern "C" int fn_800E6D88(ActorMove* m) {
-    int i;
     Actor* a = m->actor;
 
     if (m->flags & 4) {
@@ -275,16 +538,7 @@ extern "C" int fn_800E6D88(ActorMove* m) {
             ModelSetMatrix(a->model, &a->matrix, (char*)a->bones);
         }
         mtx = (PlaceF*)fn_8003A1F0(a->model, a->bones, anim);
-        if (a != 0 && anim != 0 && mtx != 0 && a->linkCount > 0) {
-            for (i = 0; i != a->linkCount; i++) {
-                if (a->links[i].effect != 0 && fn_801D54DC(a->links[i].effect) != 0) {
-                    PlaceF bone = mtx[(unsigned char)anim[a->links[i].bone]];
-
-                    fn_800A0168((Mtx34*)&bone, (Mtx34*)&bone);
-                    fn_801D52E0(a->links[i].effect, &bone);
-                }
-            }
-        }
+        ActorLinksUpdate(a, anim, mtx);
         ActorFn800C7B5C(a, a->unkA0);
         if (ActorIsActive(a) != 0) {
             ActorRelinkOwners(a);
@@ -292,23 +546,6 @@ extern "C" int fn_800E6D88(ActorMove* m) {
     }
     return 1;
 }
-// The per-placement and per-type records an actor's assets are listed in.
-struct ActorAssetDef {
-    char pad0[0x1C];
-    int model;              // 0x1c
-    char pad20[8];
-    int anim;               // 0x28
-};
-struct ActorAssetInfo {
-    char pad0[8];
-    int model;              // 0x08
-    int unkC;
-    int model2;             // 0x10
-    char pad14[0x80];
-    int anims[4];           // 0x94
-    char padA4[0x20];
-    int anims2[3];          // 0xc4
-};
 struct ActorPreload {
     Actor* actor;           // 0x00
     int load;               // 0x04
@@ -327,12 +564,12 @@ extern "C" int fn_800E708C(ActorPreload* p) {
     if (a->info != 0) {
         short* next = &ids[count];
 
-        if (((ActorAssetInfo*)a->info)->model >= 0) {
-            *next++ = ((ActorAssetInfo*)a->info)->model;
+        if (((ActorAssetInfo*)a->info)->models[0].model >= 0) {
+            *next++ = ((ActorAssetInfo*)a->info)->models[0].model;
             count++;
         }
-        if (((ActorAssetInfo*)a->info)->model2 >= 0) {
-            *next++ = ((ActorAssetInfo*)a->info)->model2;
+        if (((ActorAssetInfo*)a->info)->models[1].model >= 0) {
+            *next++ = ((ActorAssetInfo*)a->info)->models[1].model;
             count++;
         }
     }
@@ -378,12 +615,12 @@ struct ActorShot {
 // Spawns the hit effect on one bone's model node.
 // Evidence for the helper: fn_800E7214 has the block twice, each copy with its own stack locals.
 static inline void ShotBoneHit(Actor* a, ActorShot* s, int node, int bone) {
-    Vec3 pos;
+    Vec3 pos[2];
     Mtx34 mtx;
-    Vec3 hit;
     Vec3 vel;
+    Vec3 hit;
 
-    Vec3Copy(&pos, &ModelBonePositions(a->model)[bone]);
+    Vec3Copy(&pos[0], &ModelBonePositions(a->model)[bone]);
     BoneWorldMatrix(&mtx, &((Bone*)a->bones)[bone], ((Bone*)a->bones)[bone].pos);
     hit.x = (float)s->pos.x;
     hit.y = (float)s->pos.y;
@@ -392,7 +629,7 @@ static inline void ShotBoneHit(Actor* a, ActorShot* s, int node, int bone) {
     vel.y = (1.0f / 4096.0f) * (float)s->vel.y;
     vel.z = (1.0f / 4096.0f) * (float)s->vel.z;
     ModelNodeSetup(a->model, node, 0, 1);
-    ShotFire(a, a->model, node, 8.0f, 128.0f, &pos, &mtx, &hit, &vel);
+    ShotFire(a, a->model, node, 8.0f, 128.0f, &pos[0], &mtx, &hit, &vel);
 }
 
 // 0x800E7214: shows a hit on the actor's model: on every breakable bone for one weapon, else on the hit bone.
