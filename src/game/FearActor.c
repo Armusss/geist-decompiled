@@ -34,8 +34,20 @@ static const char* sLevelNames[] = {"LOW", "MEDIUM", "HIGH"};
 // One of the two animation sets of the player (see PlayerInHost).
 struct PlayerAnimSet {
     u32 mHash;                // 0x00 kind of the set
-    u8 mUnk04[0x28 - 0x04];   // 0x04
+    u8 mUnk04[0x14 - 0x04];   // 0x04
+    u32 mUnk14;               // 0x14 id of the anim files below
+    u32 mUnk18;               // 0x18
+    u32 mUnk1C;               // 0x1C
+    u32 mUnk20;               // 0x20
+    u32 mUnk24;               // 0x24
     int mBank;                // 0x28 animation bank
+    u8 mUnk2C[0x3C - 0x2C];   // 0x2C
+    struct Part {
+        int mModel;           // 0x00 model id (-1: none)
+        int mUnk04[2];
+    } mParts[11];             // 0x3C
+    u8 mUnkC0[0x130 - 0xC0];  // 0xC0
+    u32 mUnk130;              // 0x130 asset released with the set
 };
 
 struct PlayerTargetIds;
@@ -2780,6 +2792,36 @@ extern "C" void fn_800519D8(int kind, void* data)
     }
 }
 
+// 0x80053D08
+// The pad settings of a player (the reverse of the save in fn_80049F70).
+extern "C" void fn_80053D08(Actor* p, PadOptions* opt)
+{
+    p->mUnk588 = opt->mUnk8;
+    if (p->mUnk588 == 0) {
+        p->mFlags254 |= 1;
+        opt->mUnk4 = 1;
+        p->mUnk588 = 2;
+    }
+    if (opt->mUnk4) {
+        p->mFlags254 |= 1;
+    } else {
+        p->mFlags254 &= ~1;
+    }
+    if (opt->mUnk10) {
+        p->mFlags584 |= 1;
+    } else {
+        p->mFlags584 &= ~1;
+    }
+    if (!PlayerInHostInline(p)) {
+        ActorPlayAnim(0x4E000000, 0xE0BD431C, fn_800498D0(p));
+        ActorPlayAnim(0x38000000, 0xE0BD431C, fn_800498D0(p));
+    } else {
+        ActorPlayAnim(0x4E000000, 0x3C9C44F6, fn_800498D0(p));
+        ActorPlayAnim(0x38000000, 0x3C9C44F6, fn_800498D0(p));
+        ActorPlayAnim(p->mHost->mId, 0x24AFB4E1, fn_800498D0(p));
+    }
+}
+
 // 0x80053F84
 extern "C" void fn_80053F84(int v)
 {
@@ -2861,6 +2903,92 @@ int ActorPlayAnim(int actor, u32 anim, int arg);
 void* FxFind(const char* name);
 extern "C" void FxStart(void* fx, int a, int b);
 extern "C" void fn_80283864(int a);
+
+// Arguments of loading (on) or unloading the models and animations of a player's sets.
+struct PlayerLoadArgs {
+    Actor* mPlayer;   // 0x00
+    int mLoad;        // 0x04
+};
+extern "C" void fn_8000F874(int handle);
+extern "C" void fn_8000F60C(int handle);
+extern "C" void fn_800A1860(u32 id, u32 anims);
+void AnimBankUnref(u32 id, u32 anims);
+void ModelLoadIds(short* ids, int count);
+void ModelFreeIds(short* ids, int count);
+
+// 0x80055594: loads or unloads the models and animations of both of a player's sets
+extern "C" int fn_80055594(PlayerLoadArgs* args)
+{
+    Actor* p = args->mPlayer;
+    short ids[22];
+    int count;
+    int i;
+    int emitter;
+    if (p == 0) {
+        return 0;
+    }
+    count = 0;
+    if (p->mSet[0] != 0) {
+        short* out = ids;
+        for (i = 0; i < 11; i++) {
+            if (p->mSet[0]->mParts[i].mModel >= 0) {
+                *out++ = p->mSet[0]->mParts[i].mModel;
+                count++;
+            }
+        }
+    }
+    if (p->mSet[1] != 0) {
+        short* out = &ids[count];
+        for (i = 0; i < 11; i++) {
+            if (p->mSet[1]->mParts[i].mModel >= 0) {
+                *out++ = p->mSet[1]->mParts[i].mModel;
+                count++;
+            }
+        }
+    }
+    QueryInt(p->mId, 0x2DA8293C, &emitter);
+    if (emitter != -1) {
+        for (i = 0; i < fn_800F81EC(emitter); i++) {
+            Fn800F7F5C(emitter, fn_800F8130(emitter, i), 0xE452286F, p->mId, (void*)args->mLoad, 0.0f);
+        }
+    }
+    if (args->mLoad) {
+        ModelLoadIds(ids, count);
+        if (p->mSet[0] != 0) {
+            fn_8000F874(AssetFind(0xF2E2BEB8, p->mSet[0]->mUnk130));
+        }
+        if (p->mSet[1] != 0) {
+            fn_8000F874(AssetFind(0xF2E2BEB8, p->mSet[1]->mUnk130));
+        }
+        for (i = 0; i != 2; i++) {
+            if (p->mSet[i] != 0) {
+                fn_800A1860(p->mSet[i]->mUnk14, p->mSet[i]->mUnk18);
+                fn_800A1860(p->mSet[i]->mUnk14, p->mSet[i]->mUnk1C);
+                fn_800A1860(p->mSet[i]->mUnk14, p->mSet[i]->mUnk24);
+            }
+        }
+        if (p->mUnk1D94 != 0 && p->mUnk1DA0 != 0) {
+            fn_800460CC(p, p->mUnk1DA0);
+        }
+    } else {
+        ModelFreeIds(ids, count);
+        if (p->mSet[0] != 0) {
+            fn_8000F60C(AssetFind(0xF2E2BEB8, p->mSet[0]->mUnk130));
+        }
+        if (p->mSet[1] != 0) {
+            fn_8000F60C(AssetFind(0xF2E2BEB8, p->mSet[1]->mUnk130));
+        }
+        for (i = 0; i != 2; i++) {
+            if (p->mSet[i] != 0) {
+                AnimBankUnref(p->mSet[i]->mUnk14, p->mSet[i]->mUnk18);
+                AnimBankUnref(p->mSet[i]->mUnk14, p->mSet[i]->mUnk1C);
+                AnimBankUnref(p->mSet[i]->mUnk14, p->mSet[i]->mUnk24);
+            }
+        }
+        fn_800462C8(p);
+    }
+    return 1;
+}
 
 // 0x8005624C: state enter, fades in from the host kind 1
 extern "C" float fn_8005624C(Actor* p)
