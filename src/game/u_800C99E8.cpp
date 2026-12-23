@@ -1386,8 +1386,69 @@ extern "C" int fn_800CEE08(void* self, u32 id) {
         return 0;
     return 1;
 }
-// TODO (not drafted yet, 0x19C bytes at 0x800CEEC8)
-// fn_800CEEC8
-// TODO (not drafted yet, 0x18C bytes at 0x800CF064)
-// fn_800CF064
+// Whether a hash is in the list (inlined four times below).
+static inline int MoveListHas(BufferArray<u32>* list, u32 hash) {
+    for (u32* p = list->Begin(); p != list->End(); p++) {
+        if (*p == hash) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// As fn_800CEE08, for actor `id` seen by `self`: ghosts must not be on the owner's list, class 2 is refused
+// while the list holds 0x30029DB3, and class 1 is always refused.
+extern "C" int fn_800CEEC8(MoveOwner* self, u32 id) {
+    Msg400 q;
+    memset(&q, 0, sizeof(q));
+    MoveOwner* other;
+    if (SendMsg(id, 0x400, &q) == 0 || (other = (MoveOwner*)q.actor) == 0) {
+        return 0;
+    }
+    int type = (int)(id >> 24);
+    if ((type == 0x13 || type == 2) && (!(q.flags & 2) || q.f10 < 1.1920929e-7f || q.state == 0)) {
+        return 0;
+    }
+    if (type == 0x13) {
+        if (HasCondition(other->cond270, 0xB) != 0) {
+            return 0;
+        }
+        if (MoveListHas(self->known, other->kind908)) {
+            return 0;
+        }
+    } else if (type == 2) {
+        if (MoveListHas(self->known, 0x30029DB3)) {
+            return 0;
+        }
+    } else if (type == 1) {
+        return 0;
+    }
+    return 1;
+}
+// fn_800CEEC8 without the class 1 refusal.
+extern "C" int fn_800CF064(MoveOwner* self, u32 id) {
+    Msg400 q;
+    memset(&q, 0, sizeof(q));
+    MoveOwner* other;
+    if (SendMsg(id, 0x400, &q) == 0 || (other = (MoveOwner*)q.actor) == 0) {
+        return 0;
+    }
+    int type = (int)(id >> 24);
+    if ((type == 0x13 || type == 2) && (!(q.flags & 2) || q.f10 < 1.1920929e-7f || q.state == 0)) {
+        return 0;
+    }
+    if (type == 0x13) {
+        if (HasCondition(other->cond270, 0xB) != 0) {
+            return 0;
+        }
+        if (MoveListHas(self->known, other->kind908)) {
+            return 0;
+        }
+    } else if (type == 2) {
+        if (MoveListHas(self->known, 0x30029DB3)) {
+            return 0;
+        }
+    }
+    return 1;
+}
 // 0x800CF1F0-0x800CF2E0: the pose array's template copies (Commit, Append, GetAlignment, element loops).
