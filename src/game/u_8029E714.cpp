@@ -176,7 +176,10 @@ struct HostObj {
     u32 i8F0; // 0x8F0
     char pad8F4[0x10];
     float f904; // 0x904: health
-    char pad908[0x1DBC];
+    char pad908[0xBF4];
+    float f14FC; // 0x14FC
+    char pad1500[0x804];
+    char info1D04[0x9C0]; // 0x1D04
     FxData* fxData[7]; // 0x26C4
     char sub26E0[8]; // 0x26E0
     int i26E8; // 0x26E8
@@ -490,7 +493,7 @@ void PlayerResetGunTimer(void* p);
 void PlayerSelectCollisionUpdate(void* p, float dt);
 void PlayerSetValue4(void* p, int v);
 int PlayerInHost(Actor* a);
-void HostAction(Actor* a);
+void HostAction(int msg, void* data);                   // 0x802A770C
 int ModelBoneName(int model, int bone);
 int ModelBoneNodeChain(int model, int name, int* out, int max);
 int HasCondition(void* conds, int id);
@@ -3173,7 +3176,27 @@ void HostStateEnter180(HostObj* o, float dt) {
     PlayerSetValue4(o->sub7A4, 3);
 }
 
-// TODO (not drafted yet, 0x1B8 bytes at 0x802A51EC): not analysed
+extern "C" void fn_80048BA8(HostObj* o, void* info, int a);
+void Fn800F7F5C(int emitter, int id, int msg, int arg, void* info, float dt);
+
+// Player action start: reads the two named values of the host, reports the action and starts its animations.
+extern "C" void fn_802A51EC(HostObj* o) {
+    int first;
+    int second;
+
+    QueryNameOut(&first, o->handle38, 0x2da8293c);
+    QueryNameOut(&second, o->handle38, 0xdff3097a);
+    fn_80048BA8(o, o->info1D04, 1);
+    Fn800F7F5C(first, second, 0xBC78F550, fn_800498D0(o), o->info1D04, o->f14FC);
+
+    int slot = PlayerInHost((Actor*)o);
+    int v = o->i73C;
+    o->i98 = fn_800A1BC8(o->fxData[slot]->i14, o->fxData[slot]->i18, gHostTypes[11].anims[v], 0, 0);
+    o->cb8C = (void*)HostAction;
+    o->iA4 = 0x11;
+    o->iF0 = fn_800A1BC8(o->fxData[slot]->i14, o->fxData[slot]->i1C, gHostTypes[11].anims[v], 0, 0);
+    o->iFC = 0x11;
+}
 void HostStateEnter3A4(HostObj* o, float dt) {
     o->i638 = 1;
     o->flags7B4 &= 0xFFFFFFFE;
@@ -3183,7 +3206,24 @@ void HostStateEnter3A4(HostObj* o, float dt) {
     PlayerSetValue4(o->sub7A4, 3);
 }
 
-// TODO (not drafted yet, 0x1B8 bytes at 0x802A5410): not analysed
+// Player action start: reads the two named values of the host, reports the action and starts its animations.
+extern "C" void fn_802A5410(HostObj* o) {
+    int first;
+    int second;
+
+    QueryNameOut(&first, o->handle38, 0x2da8293c);
+    QueryNameOut(&second, o->handle38, 0xdff3097a);
+    fn_80048BA8(o, o->info1D04, 1);
+    Fn800F7F5C(first, second, 0x8FDD7599, fn_800498D0(o), o->info1D04, o->f14FC);
+
+    int slot = PlayerInHost((Actor*)o);
+    int v = o->i73C;
+    o->i98 = fn_800A1BC8(o->fxData[slot]->i14, o->fxData[slot]->i18, gHostTypes[10].anims[v], 0, 0);
+    o->cb8C = (void*)HostAction;
+    o->iA4 = 0x11;
+    o->iF0 = fn_800A1BC8(o->fxData[slot]->i14, o->fxData[slot]->i1C, gHostTypes[10].anims[v], 0, 0);
+    o->iFC = 0x11;
+}
 void ActorPlayAnimD39F(HostObj* o) {
     int h = fn_800498D0(o);
     ActorPlayAnim(0x2000000, 0xD39F69B4, h);
