@@ -79,6 +79,14 @@ struct TargetReply {
 };
 
 
+// The actor the host action points at (only the fields used here).
+struct HudTarget {
+    u8 pad00[0x38];           // 0x00
+    u32 id;                   // 0x38 (type in the top byte)
+    u8 pad3C[0x84 - 0x3C];    // 0x3C
+    int* unk84;               // 0x84
+};
+
 // HUD owner block (only the fields used here).
 struct Hud {
     u8 pad0000[0x38];         // 0x0000
@@ -108,11 +116,16 @@ struct Hud {
     int unk15B4;              // 0x15B4
     u8 pad15B8[0x15E4 - 0x15B8];  // 0x15B8
     float unk15E4;            // 0x15E4 (HUD alpha, 0..1)
-    u8 pad15E8[0x1D94 - 0x15E8];  // 0x15E8
+    u8 pad15E8[0x1D68 - 0x15E8];  // 0x15E8
+    HudTarget* unk1D68;       // 0x1D68 (actor of the host action)
+    u8 pad1D6C[0x1D94 - 0x1D6C];  // 0x1D6C
     int unk1D94;              // 0x1D94
     u8 pad1D98[0x1D9C - 0x1D98];  // 0x1D98
     unsigned long unk1D9C;    // 0x1D9C (current host action id)
-    u8 pad1DA0[0x26E4 - 0x1DA0];  // 0x1DA0
+    u8 pad1DA0[0x1DB4 - 0x1DA0];  // 0x1DA0
+    int unk1DB4;              // 0x1DB4
+    int unk1DB8;              // 0x1DB8
+    u8 pad1DBC[0x26E4 - 0x1DBC];  // 0x1DBC
     Actor* unk26E4;           // 0x26E4
     u8 pad26E8[0x2730 - 0x26E8];  // 0x26E8
     float unk2730;            // 0x2730
@@ -1579,6 +1592,84 @@ extern "C" void fn_80167278(Hud* hud, HudPrompt* prompt, int arg) {
     prompt->key = 0;
 }
 
+extern "C" int fn_800E7A64(Hud* hud, unsigned long action);
+extern "C" int fn_800E7C44(Hud* hud, unsigned long action);
+extern "C" int fn_8020B97C(Hud* hud);
+extern "C" int fn_802837C4(int id);
+int GameEvent(int event, int arg);
+
+// Draws the host action icon: the previous one shrinking and the current one growing (and pulsing).
+extern "C" void fn_801677B4(Hud* hud, HudElem* e) {
+    HudLayout l;
+    fn_8013EB40(0x35785AD4, &l);
+    if (e->unk3C == 0x1379C466) {
+        HudTarget* t = hud->unk1D68;
+        if (t != 0 && (int)(t->id >> 24) == 1 && fn_802837C4(*t->unk84) == 0) {
+            e->unk3C = 0x26BE7D;
+        }
+    }
+    if (e->unk44 != 0) {
+        int max = fn_800E7A64(hud, e->unk44);
+        int have = fn_800E7C44(hud, e->unk44);
+        if (max != 0) {
+            float frac = (float)have / (float)max;
+            float time = 300.0f;
+            if (!(__fabsf(time) < 1.1920929e-7f)) {
+                float scale = ClampF(e->unk48 / time, 0.0f, 1.0f);
+                if (e->unk44 != 0x3D831565 && e->unk44 != 0xF21581DE) {
+                    int tex = VarFindInt(0x64D83F52, e->unk44, 0xAE54347A);
+                    int size = l.w * scale;
+                    GhostShotDrawSprite(tex, l.x, l.y, size, size, 0xFF, 0xFF, 0xFF, l.a, 1.0f, 1.0f, 1.0f, 1.0f);
+                }
+                int tex;
+                if (e->unk44 != 0x3D831565 && e->unk44 != 0xF21581DE) {
+                    tex = VarFindInt(0x64D83F52, e->unk44, 0x8B75A854);
+                } else {
+                    tex = VarFindInt(0x47EC8EBD, GameEvent(0xC0A77187, hud->unk1DB8), 0x22CCEBFF);
+                }
+                if (tex != -1 && 0.0f != frac) {
+                    int size = l.w * scale;
+                    GhostShotDrawSprite(tex, l.x, l.y, size, size, 0xFF, 0xFF, 0xFF, l.a, 1.0f, 1.0f, 1.0f, 1.0f);
+                }
+            }
+        }
+    }
+    if (e->unk3C != 0 && !fn_8020B97C(hud)) {
+        int max = fn_800E7A64(hud, e->unk3C);
+        int have = fn_800E7C44(hud, e->unk3C);
+        if (max != 0) {
+            float frac = (float)have / (float)max;
+            float time = 300.0f;
+            if (!(__fabsf(time) < 1.1920929e-7f)) {
+                float scale = ClampF(e->unk40 / time, 0.0f, 1.0f);
+                if (hud->unk1D9C == 0x1379C466 || hud->unk1D9C == 0xA53F7E23 || hud->unk1D9C == 0x7F044060) {
+                    if (e->unk4C < 250.0f) {
+                        scale += 0.5f * (e->unk4C / 500.0f);
+                    } else {
+                        scale += 0.5f * (1.0f - e->unk4C / 500.0f);
+                    }
+                    scale -= 0.15f;
+                }
+                if (e->unk3C != 0x3D831565 && e->unk3C != 0xF21581DE) {
+                    int tex = VarFindInt(0x64D83F52, e->unk3C, 0xAE54347A);
+                    int size = l.w * (1.0f - scale);
+                    GhostShotDrawSprite(tex, l.x, l.y, size, size, 0xFF, 0xFF, 0xFF, l.a, 1.0f, 1.0f, 1.0f, 1.0f);
+                }
+                int tex;
+                if (e->unk3C != 0x3D831565 && e->unk3C != 0xF21581DE) {
+                    tex = VarFindInt(0x64D83F52, e->unk3C, 0x8B75A854);
+                } else {
+                    tex = VarFindInt(0x47EC8EBD, GameEvent(0xC0A77187, hud->unk1DB4), 0x22CCEBFF);
+                }
+                if (tex != -1 && 0.0f != frac) {
+                    int size = l.w * (1.0f - scale);
+                    GhostShotDrawSprite(tex, l.x, l.y, size, size, 0xFF, 0xFF, 0xFF, l.a, 1.0f, 1.0f, 1.0f, 1.0f);
+                }
+            }
+        }
+    }
+}
+
 void* FxFind(const char* name);
 extern "C" int FxStart(void* fx, int a, int b);
 
@@ -1653,8 +1744,6 @@ extern "C" void fn_8016400C();
 extern "C" void fn_80164138();
 // TODO (not drafted yet, 0xCBC bytes at 0x80165DB4)
 extern "C" void fn_80165DB4();
-// TODO (not drafted yet, 0x550 bytes at 0x801677B4)
-extern "C" void fn_801677B4();
 // TODO (not drafted yet, 0x5EC bytes at 0x80167E9C)
 extern "C" void fn_80167E9C();
 // TODO (not drafted yet, 0x1E8 bytes at 0x80168988)
