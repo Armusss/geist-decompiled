@@ -264,7 +264,7 @@ int HookFalse0();
 void HookNop0();
 void HookNop1();
 extern "C" void fn_8001BC78();
-// TODO (not drafted yet, 0x410 bytes at 0x8021E09C): menu screen handler
+// Menu screen handler (defined after MenuEnter).
 extern "C" void fn_8021E09C(MenuPage* page);
 extern "C" void fn_8001BB00();
 extern "C" void fn_8017BDC0();
@@ -1509,6 +1509,95 @@ void MenuEnter(MenuPage* page) {
     MenuPageSetup(page);
     MenuPageOpen(page);
     FxStart(lbl_804D3448, 0, 0);
+}
+
+void LevelFlagPush(int flag);
+extern "C" void fn_80173DF8(int v);
+extern "C" int fn_802A1DAC();
+
+// MenuOpenPage: open a page from the game (pausing it first) or push it from the current page.
+extern "C" void fn_8021E09C(MenuPage* page) {
+    MenuPage* cur;
+
+    if ((lbl_804D345C != -1 || lbl_804D53D4 == 0) && lbl_804D345C < 3) {
+        if (lbl_804D345C == -1 && (lbl_804D53F4 != 1 || page == &lbl_8049EB38)) {
+            lbl_804D53D4 = 1;
+            if (lbl_804D53D0 != 0) {
+                lbl_804D53D0 = 0;
+                lbl_804D53C0 = 500.0f - lbl_804D53C0;
+            } else {
+                lbl_804D53C0 = 500.0f;
+            }
+            switch (lbl_804D53E0) {
+            case 1:
+                lbl_804D53C4 = 0;
+                break;
+            case 4:
+                if (fn_802A1DAC() != 3) {
+                    LevelFlagPush(3);
+                }
+                lbl_804D53C4 = 1;
+                lbl_804D53CC = 0;
+                lbl_804D53D0 = 1;
+                SAMPause(1);
+                fn_80173DF8(0);
+                fn_80173DF8(1);
+                fn_80173DF8(2);
+                fn_80173DF8(4);
+                fn_80173DF8(6);
+                fn_80173DF8(7);
+                fn_80173DF8(8);
+                fn_80173DF8(9);
+                fn_80173DF8(0xB);
+                fn_80173DF8(0xC);
+                fn_80173DF8(0xD);
+                fn_80173DF8(0xE);
+                fn_80173DF8(0xF);
+                fn_80173DF8(0x10);
+                fn_80173DF8(0x11);
+                fn_800E2300(1);
+                break;
+            default:
+                if (fn_802A1DAC() != 3) {
+                    LevelFlagPush(3);
+                }
+                lbl_804D53C4 = 1;
+                lbl_804D53CC = 0;
+                SAMPause(1);
+                fn_80173DF8(0);
+                fn_80173DF8(1);
+                fn_80173DF8(2);
+                fn_80173DF8(4);
+                fn_80173DF8(6);
+                fn_80173DF8(7);
+                fn_80173DF8(8);
+                fn_80173DF8(9);
+                fn_80173DF8(0xB);
+                fn_80173DF8(0xC);
+                fn_80173DF8(0xD);
+                fn_80173DF8(0xE);
+                fn_80173DF8(0xF);
+                fn_80173DF8(0x10);
+                fn_80173DF8(0x11);
+                fn_800E2300(1);
+                break;
+            }
+            lbl_804D345C++;
+            lbl_8049EE58[lbl_804D345C] = page;
+            MenuPageSetup(page);
+            MenuPageOpen(page);
+            FxStart(lbl_804D3448, 0, 0);
+        } else if (lbl_804D53F4 != 1 || page == &lbl_8049EB38) {
+            lbl_804D53D4 = 1;
+            cur = lbl_8049EE58[lbl_804D345C];
+            cur->callback = (void*)MenuEnter;
+            cur->unka0 = (int)page;
+            if (cur->state != 1) {
+                cur->timer = 500;
+            }
+            cur->state = 3;
+        }
+    }
 }
 
 // MenuCursorNext: move the cursor to the next focusable item (wrapping).
