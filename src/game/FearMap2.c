@@ -9,6 +9,7 @@ struct Actor;
 #ifdef __cplusplus
 #include "game/string.h"
 #include "game/bufarray.h"
+#include "game/types.h"
 
 // From a shared header: names of the ghost actions (the table itself is unused here; its strings open the
 // unit's .rodata pool at 0x803492FC).
@@ -39,6 +40,21 @@ int ModelFindBone(int model, int name);                         // 0x80018AD4
 int ModelBoneCount(int model);
 int ModelNodeSetup(int model, int node, int a, int b);
 void DebugPrintf(const char* fmt, ...);                         // 0x8000781C
+struct Actor* GetPlayer(void);
+void ActorGetMatrix(Mtx34* m, struct Actor* a);                 // 0x8009ED70
+void MtxSetEuler(Mtx34* m, Vec3* rot);                          // 0x8009FAC0
+int ModelAnimate(int model, char* bones, int a);                // 0x8003AA9C
+void ModelSetMatrix(int model, Mtx34* m, char* bones);          // 0x8003A66C
+void* VAlloc(int size);                                         // 0x8009DA68
+void GXSetDither(u8 dither);
+void GXSetZMode(u8 compare, int func, u8 update);
+int ActorIsActive(struct Actor* a);
+void Draw3DBeginLine(int texture, void* xf, float width);
+void DrawLine(float* a, float* b, unsigned char r0, unsigned char g0, unsigned char b0, unsigned char a0,
+              unsigned char r1, unsigned char g1, unsigned char b1, unsigned char a1);
+void DrawDisableTexOffsets(void);
+void ModelLoadBlockA(int* dst);
+void ModelSaveBlockA(int* src);
 extern "C" {
 #endif
 
@@ -145,6 +161,7 @@ int fn_800391DC(int model);
 // twice (0x801FE7D8 and 0x801FE8EC: AssetFind, ModelFindBone, highlighted/other room store, else the
 // DebugPrintf), and its message sits in the .rodata pool before fn_801FDC84's "FearMap2.c" (+0x47 < +0x7C),
 // i.e. it is defined above fn_801FDC84.
+void fn_80026660(int msg, void* fn, int arg);
 static void MapSetRoomColor(u32 room, u8 r, u8 g, u8 b) {
     int bone = ModelFindBone(lbl_804D3378[0], AssetFind(0xF1754BF2, room));
     if (bone > -1 && bone < lbl_804D5318) {
@@ -162,7 +179,236 @@ static void MapSetRoomColor(u32 room, u8 r, u8 g, u8 b) {
     }
 }
 
-// TODO (not drafted yet, 0x2F0 bytes at 0x801FD994): first function of the unit
+// The map's camera: a placement and the lens values (only the fields set here are named).
+typedef struct MapCamera {
+    PlaceF place;       // 0x00
+    u8 unk30[4];
+    float f34;          // 0x34
+    u8 unk38[8];
+    float f40;          // 0x40
+    float f44;          // 0x44
+    float f48;          // 0x48
+    int unk4C;          // 0x4C
+    int unk50;          // 0x50
+    int unk54;          // 0x54
+    u8 unk58[8];
+} MapCamera;            // size 0x60
+
+typedef struct MapView {
+    MapCamera cam;      // 0x00
+    Vec3 eye;           // 0x60
+    Vec3 center;        // 0x6C
+} MapView;              // size 0x78
+
+// The actors marked on the map.
+typedef struct MapActor {
+    u8 unk0[0x30];
+    void (*handler)(int msg, void* data);   // 0x30
+    u8 unk34[0x90 - 0x34];
+    int model;          // 0x90
+} MapActor;
+
+typedef struct MapMarker {
+    MapActor* actor;    // 0x00
+    int shown;          // 0x04
+} MapMarker;
+
+typedef struct MapMarkerMsg {
+    MapActor* actor;
+    int unk4[3];
+} MapMarkerMsg;
+
+typedef struct MapBounds {
+    IVec3 min;          // 0x00
+    IVec3 max;          // 0x0C
+} MapBounds;
+
+// A model draw override block (the 15 words ModelLoadBlockA/ModelSaveBlockA copy).
+typedef struct MapDrawBlock {
+    int flags;          // 0x00
+    int unk04[7];
+    int r, g, b, a;     // 0x20
+    int unk30[2];
+    MapColor* colors;   // 0x38
+} MapDrawBlock;         // size 0x3C
+
+typedef struct MapRooms {
+    int mask[8];            // 0x00: rooms that are shown
+    MapDrawBlock colorBlock;    // 0x20
+    MapDrawBlock markerBlock;   // 0x5C
+    MapDrawBlock overrideBlock; // 0x98
+} MapRooms;
+
+// Lights handed to the model draw (fn_8003F15C).  The first 0x5C bytes have the layout of u_8018FAE8's
+// GhostHintDrawParams; the names and the size are guesses from the stack frame.
+typedef struct MapLights {
+    int flags;                  // 0x00
+    u8 colorTop[4];             // 0x04
+    int blend;                  // 0x08
+    int mode;                   // 0x0C
+    u8 colorBot[4];             // 0x10
+    Vec3 dir;                   // 0x14
+    int unk20;                  // 0x20
+    float scale;                // 0x24
+    int unk28;                  // 0x28
+    int unk2C;                  // 0x2C
+    float colorA[4];            // 0x30
+    float colorB[3];            // 0x40
+    Vec3 dirEnd;                // 0x4C
+    int priority;               // 0x58
+    int flags5C;                // 0x5C
+    float range;                // 0x60
+    int unk64;                  // 0x64
+    int unk68;                  // 0x68
+    float color6C[4];           // 0x6C
+    Vec3 pos;                   // 0x7C
+    u8 unk88[0x94 - 0x88];
+    int priority94;             // 0x94
+    u8 unk98[0x204 - 0x98];
+} MapLights;
+
+extern MapView lbl_8049D208;    // camera and its targets
+extern PlaceF gFearMtx;         // the player's placement, then the matrix drawn on the map
+extern IVec3 lbl_803B9F88;      // view angles (4096 units a turn)
+extern Vec3 lbl_803B9F94;       // view target
+extern MapBounds lbl_803B9FA0;  // bounds of the shown rooms
+extern MapRooms lbl_803B9FB8;
+extern float lbl_804D3368;      // camera distance
+extern int lbl_804D3370;        // override colour
+extern int lbl_804D3374;        // override alpha
+extern int lbl_804D52EC;        // blink clock
+extern int lbl_804D52F0;        // follow the room under the cursor
+extern int lbl_804D52F4;        // draw the room crosses
+extern int lbl_804D52F8;        // camera slot used by the map
+extern int lbl_804D52FC;        // room nearest to the view ray
+extern int lbl_804D5300;        // room to use when none is found
+extern MapMarker* lbl_804D530C; // marked actors (VAlloc'd)
+extern int lbl_804D5310;        // number of marked actors
+extern int lbl_804D5314;        // the override colour is on
+
+void MtxTranspose(Mtx34* out, Mtx34* in);
+void fn_800A0168(Mtx34* out, Mtx34* in);
+void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
+void fn_8009F7A8(MapCamera* cam, Vec3* dir);
+float fn_800E1020(Vec3* v);
+void fn_800A0100(void* m);
+void fn_800A0094(Vec3* out, Vec3* in);
+PlaceF* fn_8003A1F0(int model, char* bones, int anim);
+void fn_8003F15C(int model, PlaceF* bones, int count, MapLights* lights, MapDrawBlock* block, float time);
+void fn_8003D8F4(int model);
+int fn_800C6AE8(MapCamera* cam, int a, int b, int c);
+void fn_800092CC(void);
+void fn_80009E10(void);
+void fn_800C5E9C(int arg);
+void fn_801D8A68(int a);
+void fn_801FE2D0(void);
+void fn_801FFD78(PlaceF* place, u8 r, u8 g, u8 b);
+u32 ObjActorFlag10(struct ObjActor* a);
+Vec3* fn_801FF9A4(PlaceF* bones);
+
+static inline void MapVecAdd(Vec3* out, Vec3* a, Vec3* b) {
+    out->x = a->x + b->x;
+    out->y = a->y + b->y;
+    out->z = a->z + b->z;
+}
+
+static inline void MapVecSub(Vec3* out, Vec3* a, Vec3* b) {
+    out->x = a->x - b->x;
+    out->y = a->y - b->y;
+    out->z = a->z - b->z;
+}
+
+// The pose of the current map instance, on the stack of the caller.  Repeated block: fn_801FD994 and twice in
+// fn_801FF2B0.
+static inline PlaceF* MapPose(void) {
+    if (lbl_804D5318 > -1) {
+        char* pose = (char*)__alloca(lbl_804D5318 * 0x1C);
+        int anim = ModelAnimate(lbl_804D3378[0], pose, 1);
+        ModelSetMatrix(lbl_804D3378[0], 0, pose);
+        return fn_8003A1F0(lbl_8049D2B0[0], pose, anim);
+    }
+    return 0;
+}
+
+// Points the camera at the target from the view angles.  Repeated block: fn_801FD994 and fn_801FE068.
+static inline void MapPlaceCamera(void) {
+    Vec3 up = { 0.0f, 1.0f, 0.0f };
+    Vec3 rot;
+    Vec3 dir;
+    Mtx34 m;
+
+    rot.z = 359.0f * (float)(lbl_803B9F88.z + 0x800) / 4096.0f;
+    rot.y = 0.0f;
+    rot.x = -359.0f * (float)(lbl_803B9F88.x + 0x800) / 4096.0f;
+    MtxSetEuler(&m, &rot);
+    fn_800A0168(&m, &m);
+    fn_800A0030(&dir, &m, &up);
+    lbl_8049D208.cam.place.pos.x = dir.x * lbl_804D3368 + lbl_803B9F94.x;
+    lbl_8049D208.cam.place.pos.y = dir.y * lbl_804D3368 + lbl_803B9F94.y;
+    lbl_8049D208.cam.place.pos.z = dir.z * lbl_804D3368 + lbl_803B9F94.z;
+    dir.x = -dir.x;
+    dir.y = -dir.y;
+    dir.z = -dir.z;
+    fn_8009F7A8(&lbl_8049D208.cam, &dir);
+    lbl_8049D208.eye.x = 8.0f * (dir.x * lbl_804D3368) + lbl_803B9F94.x;
+    lbl_8049D208.eye.y = 8.0f * (dir.y * lbl_804D3368) + lbl_803B9F94.y;
+    lbl_8049D208.eye.z = 8.0f * (dir.z * lbl_804D3368) + lbl_803B9F94.z;
+}
+
+// Distance of `to` from the line through `point` and `from`, as the sine of the angle between them.
+// Repeated block in fn_801FF9A4.
+static inline float MapRayDistance(Vec3* point, Vec3* from, Vec3* to) {
+    Vec3 dir;
+    Vec3 cross;
+
+    MapVecSub(&dir, to, from);
+    float length = fn_800E1020(&dir);
+    if (0.0f == length) {
+        return 0.0f;
+    }
+    float x = from->x - point->x;
+    float y = from->y - point->y;
+    float z = from->z - point->z;
+    cross.x = dir.y * z - dir.z * y;
+    cross.y = dir.z * x - dir.x * z;
+    cross.z = dir.x * y - dir.y * x;
+    return fn_800E1020(&cross) / length;
+}
+
+// 0x801FD994 marks map `map` as available and moves the view to the player.
+void fn_801FD994(int map) {
+    int i;
+
+    if ((lbl_804D52E8 & (1 << map)) == 0) {
+        if (lbl_804D3378[0] != -1) {
+            fn_8003D8F4(lbl_804D3378[0]);
+            for (i = 0; i < lbl_804D5310; i++) {
+                if (lbl_804D530C[i].shown != 0) {
+                    fn_8003D8F4(lbl_804D530C[i].actor->model);
+                }
+            }
+        }
+        lbl_804D52E8 |= 1 << map;
+        lbl_803B9F88.z = 0;
+        lbl_803B9F88.x = 0x320;
+        lbl_804D3368 = 35000.0f;
+        struct Actor* player = GetPlayer();
+        if (player != 0) {
+            ActorGetMatrix((Mtx34*)&gFearMtx, player);
+            lbl_803B9F94.x = gFearMtx.pos.x;
+            lbl_803B9F94.y = gFearMtx.pos.y;
+            lbl_803B9F94.z = gFearMtx.pos.z;
+            MapPlaceCamera();
+            PlaceF* bones = MapPose();
+            if (bones != 0) {
+                Vec3* room = fn_801FF9A4(bones);
+                lbl_8049D208.center.x = room->x;
+                lbl_8049D208.center.y = room->y;
+                lbl_8049D208.center.z = room->z;
+            }
+        }
+    }
+}
 
 // 0x801FDC84 binds the map model `model` (-1 for none): releases the old per-map instances and room colours,
 // then makes four instances and fills every room with the default colour.
@@ -204,9 +450,7 @@ void fn_801FDC84(int model) {
         }
     }
 }
-extern int lbl_804D52F8;        // camera slot used by the map
 void fn_800C6760(int slot, int view);
-void fn_800C5E9C(int arg);
 void fn_801FF2B0(int arg);
 void fn_800C6560(int slot, int view);
 
@@ -226,7 +470,6 @@ int fn_801FDE34(int map) {
     }
     return 0;
 }
-extern int lbl_804D52EC;        // blink clock
 void fn_801FEACC(int arg);
 float fn_800A1394(float deg);   // sine of an angle in degrees
 
@@ -245,8 +488,6 @@ void fn_801FDF38(int pad, float dt) {
 void fn_801FE008(void) {
 }
 
-extern void* lbl_804D530C;      // objective records (VAlloc'd)
-
 // 0x801FE00C releases the map buffers.
 void fn_801FE00C(void) {
     if (lbl_804D5304 != 0) {
@@ -258,11 +499,202 @@ void fn_801FE00C(void) {
         lbl_804D530C = 0;
     }
 }
-// TODO (not drafted yet, 0x268 bytes at 0x801FE068)
+// 0x801FE068 sets up the map screen: no map, the camera, the message handler and the marker list.
+void fn_801FE068(void) {
+    int i;
+
+    lbl_804D52E8 = 0;
+    lbl_804D3378[0] = -1;
+    lbl_8049D2B0[0] = -1;
+    lbl_8049D2B0[1] = -1;
+    lbl_8049D2B0[2] = -1;
+    lbl_8049D2B0[3] = -1;
+    MapPlaceCamera();
+    lbl_804D52F8 = fn_800C6AE8(&lbl_8049D208.cam, 0, 0, 0);
+    lbl_8049D208.cam.f34 = 50.0f;
+    lbl_8049D208.cam.f40 = 500000.0f;
+    lbl_8049D208.cam.f44 = 470000.0f;
+    lbl_8049D208.cam.f48 = 500000.0f;
+    lbl_8049D208.cam.unk4C = 0;
+    lbl_8049D208.cam.unk50 = 8;
+    lbl_8049D208.cam.unk54 = 0x10;
+    for (i = 0; i < 8; i++) {
+        lbl_803B9FB8.mask[i] = 0;
+    }
+    lbl_804D336C = -1;
+    fn_80026660(0x54, (void*)fn_801FE2D0, 0);
+    lbl_804D5310 = 0;
+    lbl_804D530C = (MapMarker*)VAlloc(0x400);
+}
 // TODO (not drafted yet, 0x7FC bytes at 0x801FE2D0)
 // TODO (not drafted yet, 0x7E4 bytes at 0x801FEACC)
-// TODO (not drafted yet, 0x6F4 bytes at 0x801FF2B0)
-// TODO (not drafted yet, 0x3D4 bytes at 0x801FF9A4)
+// 0x801FF2B0 draws the map: the model with its room colours, the room crosses, the marked actors and the
+// player's arrow.
+void fn_801FF2B0(int arg) {
+    Vec3 light = { 0.0f, 0.8f, 0.2f };
+    int i;
+
+    GXSetDither(0);
+    PlaceF* bones = MapPose();
+    if (bones != 0) {
+        int saved[15];
+        MapMarkerMsg msg;
+        MapLights lights;
+
+        fn_800A0100(&lbl_8049D208.cam);
+        fn_800A0094(&light, &light);
+        lights.flags = 1;
+        lights.colorTop[0] = 8;
+        lights.colorTop[1] = 8;
+        lights.colorTop[2] = 8;
+        lights.colorTop[3] = 0xFF;
+        lights.blend = 2;
+        lights.mode = 1;
+        lights.dir = light;
+        lights.unk20 = 0;
+        lights.unk2C = 0;
+        lights.colorA[0] = 1.0f;
+        lights.colorA[1] = 1.0f;
+        lights.colorA[2] = 1.0f;
+        lights.colorA[3] = 1.0f;
+        lights.dirEnd = light;
+        lights.priority = -0x20;
+        lights.flags5C = 1;
+        lights.range = 16384.0f;
+        lights.unk68 = 0;
+        lights.color6C[0] = 1.0f;
+        lights.color6C[1] = 1.0f;
+        lights.color6C[2] = 1.0f;
+        lights.color6C[3] = 1.0f;
+        lights.pos = lbl_803B9F94;
+        lights.priority94 = -0x20;
+
+        if (lbl_804D5314 != 0) {
+            lbl_803B9FB8.overrideBlock.r = lbl_804D3370;
+            lbl_803B9FB8.overrideBlock.g = lbl_804D3370;
+            lbl_803B9FB8.overrideBlock.b = lbl_804D3370;
+            lbl_803B9FB8.overrideBlock.a = lbl_804D3374;
+            fn_8003F15C(lbl_8049D2B0[0], bones, lbl_804D5318, &lights, &lbl_803B9FB8.overrideBlock, 1.0f);
+        } else {
+            fn_8003F15C(lbl_8049D2B0[0], bones, lbl_804D5318, &lights, 0, 1.0f);
+        }
+        for (i = 0; i < lbl_804D5310; i++) {
+            if (lbl_804D530C[i].shown != 0 && ActorIsActive((struct Actor*)lbl_804D530C[i].actor)) {
+                msg.actor = lbl_804D530C[i].actor;
+                msg.actor->handler(0, &msg);
+            }
+        }
+        fn_80009E10();
+        fn_800C5E9C(0);
+        if (lbl_804D52FC != lbl_804D336C) {
+            lbl_804D5304[lbl_804D52FC].a = 0x20;
+        }
+        bones = MapPose();
+        lbl_803B9FB8.colorBlock.colors = lbl_804D5304;
+        fn_8003F15C(lbl_8049D2B0[0], bones, lbl_804D5318, 0, &lbl_803B9FB8.colorBlock, 1.0f);
+        if (lbl_804D52F0 != 0) {
+            Vec3* room = fn_801FF9A4(bones);
+            lbl_8049D208.center.x = room->x;
+            lbl_8049D208.center.y = room->y;
+            lbl_8049D208.center.z = room->z;
+        }
+        if (lbl_804D52F4 != 0) {
+            fn_800092CC();
+            for (i = 0; i < lbl_804D5318; i++) {
+                if (lbl_803B9FB8.mask[i / 32] & (1 << (i & 31))) {
+                    u8 c = 0x40;
+                    if (i == lbl_804D52FC) {
+                        c = 0xFF;
+                    }
+                    Vec3 axisX = { 512.0f, 0.0f, 0.0f };
+                    Vec3 axisY = { 0.0f, 512.0f, 0.0f };
+                    Vec3 axisZ = { 0.0f, 0.0f, 512.0f };
+                    Vec3 from;
+                    Vec3 to;
+
+                    fn_801D8A68(2);
+                    Draw3DBeginLine(-3, 0, 4.0f);
+                    GXSetZMode(0, 3, 0);
+                    MapVecAdd(&from, &bones[i].pos, &axisX);
+                    MapVecSub(&to, &bones[i].pos, &axisX);
+                    DrawLine(&from.x, &to.x, c, c, c, 0xFF, c, c, c, 0xFF);
+                    MapVecAdd(&from, &bones[i].pos, &axisY);
+                    MapVecSub(&to, &bones[i].pos, &axisY);
+                    DrawLine(&from.x, &to.x, c, c, c, 0xFF, c, c, c, 0xFF);
+                    MapVecAdd(&from, &bones[i].pos, &axisZ);
+                    MapVecSub(&to, &bones[i].pos, &axisZ);
+                    DrawLine(&from.x, &to.x, c, c, c, 0xFF, c, c, c, 0xFF);
+                    DrawDisableTexOffsets();
+                    GXSetZMode(1, 3, 1);
+                }
+            }
+        }
+        ModelLoadBlockA(saved);
+        for (i = 0; i < lbl_804D5310; i++) {
+            if (lbl_804D530C[i].shown != 0 && ActorIsActive((struct Actor*)lbl_804D530C[i].actor)) {
+                if (ObjActorFlag10((struct ObjActor*)lbl_804D530C[i].actor)) {
+                    lbl_803B9FB8.markerBlock.r = 0;
+                    lbl_803B9FB8.markerBlock.g = 0;
+                    lbl_803B9FB8.markerBlock.b = 0xFF;
+                    lbl_803B9FB8.markerBlock.a = 0x20;
+                } else {
+                    lbl_803B9FB8.markerBlock.r = 0xFF;
+                    lbl_803B9FB8.markerBlock.g = 0;
+                    lbl_803B9FB8.markerBlock.b = 0;
+                    lbl_803B9FB8.markerBlock.a = 0x20;
+                }
+                ModelSaveBlockA((int*)&lbl_803B9FB8.markerBlock);
+                msg.actor = lbl_804D530C[i].actor;
+                msg.actor->handler(0, &msg);
+            }
+        }
+        ModelSaveBlockA(saved);
+        fn_80009E10();
+        lbl_804D5304[lbl_804D52FC].a = 8;
+        GXSetDither(1);
+        u8 pulse = 64.0f * fn_800A1394((float)(lbl_804D52EC / 2)) + 192.0f;
+        fn_801FFD78(&gFearMtx, pulse, pulse, 0x80);
+    }
+}
+
+// 0x801FF9A4 finds the shown room nearest to the view ray (and collects the shown rooms' bounds); returns its
+// position, or the player's when there is none.
+Vec3* fn_801FF9A4(PlaceF* bones) {
+    int best = -1;
+    int i;
+    float bestDistance = MapRayDistance(&lbl_8049D208.cam.place.pos, &lbl_8049D208.eye, &gFearMtx.pos);
+
+    lbl_803B9FA0.min.x = lbl_803B9FA0.max.x = gFearMtx.pos.x;
+    lbl_803B9FA0.min.y = lbl_803B9FA0.max.y = gFearMtx.pos.y;
+    lbl_803B9FA0.min.z = lbl_803B9FA0.max.z = gFearMtx.pos.z;
+    for (i = 0; i < lbl_804D5318; i++) {
+        if (lbl_803B9FB8.mask[i / 32] & (1 << (i & 31))) {
+            lbl_803B9FA0.min.x = lbl_803B9FA0.min.x < (int)bones[i].pos.x ? lbl_803B9FA0.min.x : (int)bones[i].pos.x;
+            lbl_803B9FA0.min.y = lbl_803B9FA0.min.y < (int)bones[i].pos.y ? lbl_803B9FA0.min.y : (int)bones[i].pos.y;
+            lbl_803B9FA0.min.z = lbl_803B9FA0.min.z < (int)bones[i].pos.z ? lbl_803B9FA0.min.z : (int)bones[i].pos.z;
+            lbl_803B9FA0.max.x = lbl_803B9FA0.max.x > (int)bones[i].pos.x ? lbl_803B9FA0.max.x : (int)bones[i].pos.x;
+            lbl_803B9FA0.max.y = lbl_803B9FA0.max.y > (int)bones[i].pos.y ? lbl_803B9FA0.max.y : (int)bones[i].pos.y;
+            lbl_803B9FA0.max.z = lbl_803B9FA0.max.z > (int)bones[i].pos.z ? lbl_803B9FA0.max.z : (int)bones[i].pos.z;
+            float distance = MapRayDistance(&lbl_8049D208.cam.place.pos, &lbl_8049D208.eye, &bones[i].pos);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = i;
+            }
+        }
+    }
+    lbl_803B9FA0.min.x -= 30000;
+    lbl_803B9FA0.min.y -= 30000;
+    lbl_803B9FA0.min.z -= 30000;
+    lbl_803B9FA0.max.x += 30000;
+    lbl_803B9FA0.max.y += 30000;
+    lbl_803B9FA0.max.z += 30000;
+    if (best == -1) {
+        lbl_804D52FC = lbl_804D5300;
+        return &gFearMtx.pos;
+    }
+    lbl_804D52FC = best;
+    return &bones[best].pos;
+}
 // TODO (not drafted yet, 0x8B8 bytes at 0x801FFD78)
 
 // 0x80200630
@@ -487,7 +919,6 @@ extern MapColor lbl_804D5338;
 extern MapColor lbl_804D533C;
 extern MapColor lbl_804D5340;
 int fn_80202194(int handle, int msg, void* data);
-void fn_80026660(int msg, void* fn, int arg);
 
 // 0x80202090 objectives system init: creates the pointer list, sets the text colours, registers the message
 // handler and clears the effect records.
