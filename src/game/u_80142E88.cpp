@@ -2188,11 +2188,182 @@ extern "C" void fn_80148218(float dt)
 
 // TODO (not drafted yet, 0x13C bytes at 0x801484B4): level progress / game state routine
 
-// TODO (not drafted yet, 0x598 bytes at 0x801485F0): level progress / game state routine
-extern "C" void fn_801485F0();
+// 0x80148B88: the four settings of a player's panel.
+extern "C" void fn_80148B88(int player)
+{
+    TextBegin();
+    TextSetMode(2);
+    TextSetSize(12);
+    TextSetAlign(4);
+    switch (player) {
+    case 0:
+        TextSetBox(0, 320, 240, 390);
+        break;
+    case 1:
+        TextSetBox(320, 640, 240, 390);
+        break;
+    case 2:
+        TextSetBox(0, 320, 0, 170);
+        break;
+    case 3:
+        TextSetBox(320, 640, 0, 170);
+        break;
+    }
+    TextSetFlags(2, 0);
+    if (lbl_803A4620[player] == 0) {
+        MenuTextSelected(14);
+    } else {
+        MenuTextNormal(12);
+    }
+    TextDraw(gSettingList2[player].title.text, gSettingList2[player].title.length);
+    DebugText(": ");
+    TextDraw(gSettingList2[player].items[gSettingList2[player].selected].text, gSettingList2[player].items[gSettingList2[player].selected].length);
+    DebugText("\n");
+    TextSetFlags(2, 0);
+    if (lbl_803A4620[player] == 1) {
+        MenuTextSelected(14);
+    } else {
+        MenuTextNormal(12);
+    }
+    TextDraw(gSettingList3[player].title.text, gSettingList3[player].title.length);
+    DebugText(": ");
+    TextDraw(gSettingList3[player].items[gSettingList3[player].selected].text, gSettingList3[player].items[gSettingList3[player].selected].length);
+    DebugText("\n");
+    TextSetFlags(2, 0);
+    if (lbl_803A4620[player] == 2) {
+        MenuTextSelected(14);
+    } else {
+        MenuTextNormal(12);
+    }
+    TextDraw(gSettingList4[player].title.text, gSettingList4[player].title.length);
+    DebugText(": ");
+    TextDraw(gSettingList4[player].items[gSettingList4[player].selected].text, gSettingList4[player].items[gSettingList4[player].selected].length);
+    DebugText("\n");
+    TextSetFlags(2, 0);
+    if (lbl_803A4620[player] == 3) {
+        MenuTextSelected(14);
+    } else {
+        MenuTextNormal(12);
+    }
+    TextDraw(gSettingList5[player].title.text, gSettingList5[player].title.length);
+    DebugText(": ");
+    TextDraw(gSettingList5[player].items[gSettingList5[player].selected].text, gSettingList5[player].items[gSettingList5[player].selected].length);
+    DebugText("\n");
+}
 
-// TODO (not drafted yet, 0x488 bytes at 0x80148B88): level progress / game state routine
-extern "C" void fn_80148B88();
+// 0x801485F0: draws a player's panel on the join screen.
+extern "C" void fn_801485F0(int player)
+{
+    switch (lbl_803A4630[player]) {
+    case PANEL_OUT: {
+        u32 length = -1;
+
+        TextBegin();
+        TextSetMode(2);
+        TextSetAlign(4);
+        MenuTextSelected(25);
+        switch (player) {
+        case 0:
+            TextSetBox(0, 320, 240, 382);
+            TextSetFlags(2, 0);
+            TextDraw(StrFindKey(0x921B49B5, &length), length);
+            break;
+        case 1:
+            TextSetBox(320, 640, 240, 382);
+            TextSetFlags(2, 0);
+            TextDraw(StrFindKey(0x265FB8B6, &length), length);
+            break;
+        case 2:
+            TextSetBox(0, 320, 0, 164);
+            TextSetFlags(2, 0);
+            TextDraw(StrFindKey(0xBAA427B7, &length), length);
+            break;
+        case 3:
+            TextSetBox(320, 640, 0, 164);
+            TextSetFlags(2, 0);
+            TextDraw(StrFindKey(0x4EE896B8, &length), length);
+            break;
+        }
+        break;
+    }
+    case PANEL_JOINED: {
+        u32 length = -1;
+
+        TextBegin();
+        TextSetMode(2);
+        TextSetSize(16);
+        TextSetAlign(4);
+        switch (player) {
+        case 0:
+            TextSetBox(0, 320, 240, 390);
+            break;
+        case 1:
+            TextSetBox(320, 640, 240, 390);
+            break;
+        case 2:
+            TextSetBox(0, 320, 0, 170);
+            break;
+        case 3:
+            TextSetBox(320, 640, 0, 170);
+            break;
+        }
+        TextSetFlags(2, 0);
+        if (lbl_803A4610[player] == 0) {
+            MenuTextSelected(18);
+        } else {
+            MenuTextNormal(16);
+        }
+        TextDraw(gSettingList1[player].title.text, gSettingList1[player].title.length);
+        DebugText(": ");
+        TextDraw(gSettingList1[player].items[gSettingList1[player].selected].text, gSettingList1[player].items[gSettingList1[player].selected].length);
+        DebugText("\n");
+        TextSetFlags(2, 0);
+        if (lbl_803A4610[player] == 1) {
+            MenuTextSelected(18);
+        } else {
+            MenuTextNormal(16);
+        }
+        TextDraw(StrFindKey(0xFD356751, &length), length);
+        DebugText("\n");
+        break;
+    }
+    case PANEL_SETTINGS:
+        fn_80148B88(player);
+        break;
+    case PANEL_READY: {
+        u32 length = -1;
+
+        TextBegin();
+        TextSetMode(2);
+        TextSetAlign(4);
+        MenuTextNormal(23);
+        switch (player) {
+        case 0:
+            TextSetFlags(2, 0);
+            TextSetBox(0, 320, 240, 382);
+            TextDraw(StrFindKey(0xDBBE5413, &length), length);
+            break;
+        case 1:
+            TextSetFlags(2, 0);
+            TextSetBox(320, 640, 240, 382);
+            TextDraw(StrFindKey(0x10A48F54, &length), length);
+            break;
+        case 2:
+            TextSetFlags(2, 0);
+            TextSetBox(0, 320, 0, 164);
+            TextDraw(StrFindKey(0x458ACA95, &length), length);
+            break;
+        case 3:
+            TextSetFlags(2, 0);
+            TextSetBox(320, 640, 0, 164);
+            TextDraw(StrFindKey(0x7A7105D6, &length), length);
+            break;
+        }
+        break;
+    }
+    }
+}
+
 
 // Keeps the players' settings while the menu is away (the same copy is made twice below).
 static inline void PlayerSettingsSave()
