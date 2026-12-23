@@ -1267,6 +1267,114 @@ extern "C" void fn_8013FCF0(HuntScreen* screen, int victim, int scorer) {
 }
 
 
+int GameEvent(int event, int arg);
+int VarObjValue(u32 key, int index);
+int VarFindInt(unsigned long group, unsigned long def, unsigned long name);
+extern "C" {
+void fn_80088C10(int id, const char* name, int a, int b, int c, int d, int e, int f);
+void fn_80088FB0(int id, int on);
+void fn_80088F0C(int id, int on);
+}
+
+// StrHash continued from an earlier hash (hash of a name with a suffix).
+inline u32 StrHash(const char* s, u32 h) {
+    if (s == 0) {
+        return 0;
+    } else {
+        int i;
+        for (i = 0; s[i] != 0; i++) {
+            h *= 31;
+            h += (unsigned char)toupper(s[i]);
+        }
+        h %= 0xFFFFFFFF;
+        return h;
+    }
+}
+
+// Puts out the texture 0x1EFED1 of the three parts of object `id` of a player's host (false if no player).
+extern "C" int fn_80140030(int handle, u32 id, int isLod) {
+    int player = HandleToPlayer(handle);
+    u32 obj;
+    int i;
+
+    if (player != -1 && PlayerTeam(player) != -1) {
+        obj = GameEvent(0x87DE5E6A, id & 0xFFFF);
+        if (obj != 0xFFFFFFFF) {
+            switch (isLod) {
+            case 0:
+                obj = StrHash("LOD0", obj);
+                break;
+            }
+            for (i = 0; i < 3; i++) {
+                int value = VarObjValue(obj, i);
+                u32 part = GameEvent(0xC0A77187, value);
+                if (part != 0) {
+                    int tex = VarFindInt(0xD586BD9C, part, 0x1EFED1);
+                    if (tex != -1) {
+                        fn_80088FB0(tex, 0);
+                        fn_80088F0C(tex, 0);
+                    }
+                }
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// The same, but swaps in the texture of the player's team colour.
+extern "C" int fn_801401B8(int handle, u32 id, int isLod) {
+    int player = HandleToPlayer(handle);
+    int team;
+    u32 obj;
+    int i;
+
+    if (player != -1) {
+        team = PlayerTeam(player);
+        if (team != -1) {
+            obj = GameEvent(0x87DE5E6A, id & 0xFFFF);
+            if (obj != 0xFFFFFFFF) {
+                switch (isLod) {
+                case 0:
+                    obj = StrHash("LOD0", obj);
+                    break;
+                }
+                for (i = 0; i < 3; i++) {
+                    u32 color = 0;
+                    int value = VarObjValue(obj, i);
+                u32 part = GameEvent(0xC0A77187, value);
+                    if (part != 0) {
+                        int tex = VarFindInt(0xD586BD9C, part, 0x1EFED1);
+                        int newTex;
+                        switch (team) {
+                        case 0:
+                            color = 0x04C01173;
+                            break;
+                        case 1:
+                            color = 0x04C01174;
+                            break;
+                        case 2:
+                            color = 0x04C01175;
+                            break;
+                        case 3:
+                            color = 0x04C01176;
+                            break;
+                        }
+                        newTex = VarFindInt(0xD586BD9C, part, color);
+                        if (tex != -1 && newTex != -1) {
+                            fn_80088C10(tex, "TSWAP", 0, 0, 0, newTex, 0, 0);
+                            fn_80088FB0(tex, 1);
+                            fn_80088F0C(tex, 1);
+                        }
+                    }
+                }
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 // Formats a time in milliseconds as "minutes:seconds.hundredths".
 extern "C" void fn_801406B0(char* buf, float time) {
     int ms = (int)time;
