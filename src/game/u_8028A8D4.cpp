@@ -691,17 +691,17 @@ static const char sEmptyString[] = "";
 
 // 0x8028C110: is the string's text exactly `name`?  A null name stands for
 // the shared empty string.
-int String::Equals(const char* name)
+bool String::Equals(const char* name)
 {
     u32 length;
-    int result;
+    bool result;
 
     if (name == 0)
         name = sEmptyString;
     length = strlen(name);
-    result = 0;
+    result = false;
     if (length == (u32)mLength && memcmp(mData, name, (u32)mLength) == 0)
-        result = 1;
+        result = true;
     return result;
 }
 
