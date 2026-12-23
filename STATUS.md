@@ -183,6 +183,19 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-23 opus-1 p57 (Phase 1, first source; units stay NonMatching; main.dol unchanged):
+  - u_80093BF0: fn_8009C4A4, fn_80099F18 match ((float)x / GRID_CELLS stays in the inner loop, 1.0f/N gets hoisted;
+    compound `t *= 0.08f` on the parameter). fn_80098C2C 199 and fn_80098FB4 152: ours addresses the verts/prims/mesh
+    initialisers from one pooled .rodata base, retail uses a lis/addi each (mesh assigned by members: 146/110, not
+    kept). fn_80099D74 1: retail zero-extends the alpha given to GfxSetBlendColor's plain char (clrlwi, ours extsb).
+  - u_801AE50C, matching: fn_801AFF7C, fn_801B0BA4, fn_801B0D5C, fn_801B135C, fn_801B331C.
+    Registers or operand order: fn_801AE50C 16, fn_801AEA0C 84, fn_801AEC68 8, fn_801B0858 20, fn_801B18CC 19,
+    fn_801B1594 174, fn_801B1F18 124 (also dot-product scheduling), fn_801B2268 6 (assignment `copy = *msg` gives
+    retail's member-wise copy; initialisation does not), fn_801B2CE8 10. fn_801AEEF0 197: order of the fabs/loads
+    in the non-zero test. fn_801B0F14 192: two extra copies of the picked handle. fn_801B28F4 67: "\n" is reached
+    as string-pool base + 0x48 in retail (the pool is not in source yet).
+    fn_801AE50C's forms (EnemyClamp with `angle - 60, angle + 60` arguments, __fabsf results in locals, void*
+    parameter) are worth trying on u_800A6F18 FollowOffsetUpdate.
 - 2026-12-23 opus-1 p50 (Phase 1; units stay NonMatching; main.dol unchanged):
   - u_80294548 (9 drafted): fn_80295B1C, fn_80296168, fn_80296448, fn_80297068, fn_80299994 match. fn_80295CB4: string-pool offsets (strings are not in the unit's pool yet) + 3 lines in the position copy. fn_80299588: 1 line (retail loads hit->value before the 0.25f constant; value*0.25, 0.25*value, *=, /4, temp tried). fn_80298550 68: `o` and the carried-data pointer swap r30/r31 (declaration orders, parameter form, cast placement tried). fn_80298718 ~78: parameter registers and the float-difference order for the trail velocity. owner.h: unk110/unk118/unk5F4 split out of pads. CarrierList is now a derived class (second vtable, lbl_803C0080).
   - ModInfo (13 drafted): every lookup repeats one inlined block that builds a cached id->index map (helpers ModelMapTextures/ModelMapNodes, filled 8 bytes at a time from a union). All diffs left are registers around that fill (idx/map/size in r6/r3/r5) and what follows from it; loop forms, parameter order and in-body variants tried (`while (n--)` written in-body gains ~5 diffs in some functions, loses ~15 in others). ModelNodeSetup also has one callee-saved register less than retail.
