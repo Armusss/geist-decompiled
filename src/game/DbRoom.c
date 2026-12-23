@@ -560,12 +560,15 @@ typedef struct CastInfo {
     u8 pad34[0x48 - 0x34];
 } CastInfo;
 
+typedef struct IVec2 {
+    int x, y;
+} IVec2;
+
 // One collected hit (0x58 bytes), kept sorted by distance.
 typedef struct CastHit {
     int unk00;
     float dist;      // 0x04: squared distance of the contact's centre from the start
-    int unk08;
-    int unk0C;
+    IVec2 unk08;
     CastInfo info;   // 0x10
 } CastHit;
 
@@ -3225,9 +3228,8 @@ String operator+(const String& a, const String& b)
 
 // RoomsHitAdd: adds a line hit to the cast's hits, nearest first.
 extern "C" void fn_800228F4(Actor* actor, int query, IBox* line, IVec3* pos, IVec3* normal, int flags, int room) {
-    int count = lbl_804D4268;
-
-    if (count < 0x80) {
+    if (lbl_804D4268 < 0x80) {
+        int count = lbl_804D4268;
         float dx = lbl_80393D70.x - (float)pos->x;
         float dy = lbl_80393D70.y - (float)pos->y;
         float dz = lbl_80393D70.z - (float)pos->z;
