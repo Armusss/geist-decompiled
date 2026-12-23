@@ -69,19 +69,71 @@ extern int lbl_804D4760;
 
 extern "C" void fn_80098244(int r, int g, int b);
 extern "C" void fn_80099D74(int a, int b, int c, int alpha);
-extern "C" void fn_8009C4A4(int mode, int a, int b, int c, int d);
+// Rectangle in frame-buffer pixels (same layout as Cube.cpp's ScreenRect).
+struct ScreenRect {
+    short x0, x1, y0, y1;
+};
+
+// Draws the current texture (texture coordinates set by AnimSetRect) with colour (r, g, b, a) into the screen area
+// rect (0: whole screen).
+extern "C" void fn_8009C4A4(const ScreenRect* rect, int r, int g, int b, int a);
+extern "C" GXTexObj* fn_8011566C(GXBool clear, u8 sync, const ScreenRect* rect);
+void CubeTevOneStageSwapB();
+void CubeTevSetupKonstSteps();
+void CubeTevSetupKonstQuad();
 extern "C" void fn_8009B940(float t);
 extern "C" void fn_80099F18(int mode, float t);
-extern "C" void fn_8009925C(int alpha, float a, float b);
-extern "C" void fn_8009ADC8(int mode, float a, float b);
+extern "C" void fn_8009925C(int alpha, float time, float strength);
+struct Vec3 {
+    float x, y, z;
+};
+
+extern "C" void fn_8009ADC8(const Vec3* offset, float time, float strength);
 extern float lbl_804D4728;
 extern float lbl_804D472C;
-extern float lbl_804D2A50;
-extern float lbl_804D2A54;
-extern float lbl_804D2A58;
-extern float lbl_804D2A5C;
+// Texture coordinates of the right and bottom edge, and the size of the area between the edges (AnimSetRect).
+float lbl_804D2A50 = 1.0f;
+float lbl_804D2A54 = 1.0f;
+float lbl_804D2A58 = 1.0f;
+float lbl_804D2A5C = 1.0f;
+float lbl_804D2A60 = 0.00390625f;    // 1/256
 
-//@@80093BF0
+// The simple mesh drawn by MeshDraw (u_800448D0.cpp has the same types).
+struct MeshVertex {
+    float x, y, z;
+    float u, v;
+    u8 r, g, b, a;
+};
+
+struct MeshPrim {
+    int material;
+    int type;
+    short idx[4];
+};
+
+struct Mesh {
+    int unk0;
+    MeshVertex* verts;
+    MeshPrim* prims;
+    short numVerts;
+    short numPrims;
+};
+
+void MeshDraw(Mesh* mesh);
+
+extern "C" double pow(double x, double y);
+extern "C" double sin(double x);
+extern "C" double cos(double x);
+extern int __float_nan[];
+
+// The distorted screen is drawn as a grid of GRID_CELLS x GRID_CELLS cells, two triangles each.
+enum {
+    GRID_CELLS = 16,
+    GRID_POINTS = GRID_CELLS + 1,
+    GRID_VERTS = GRID_POINTS * GRID_POINTS,
+    GRID_PRIMS = GRID_CELLS * GRID_CELLS * 2,
+};
+
 // Fills the whole screen with colour (r, g, b).
 extern "C" void fn_80093BF0(u8 r, u8 g, u8 b);
 void fn_80093BF0(u8 r, u8 g, u8 b) {
@@ -115,8 +167,6 @@ void fn_80093BF0(u8 r, u8 g, u8 b) {
         fn_800097F0();
     }
 }
-//@@end
-//@@80093D18
 // Sets up the line-drawing state and draws with full alpha.
 extern "C" void fn_80093D18(int a, int b, int c);
 void fn_80093D18(int a, int b, int c) {
@@ -133,8 +183,6 @@ void fn_80093D18(int a, int b, int c) {
     GfxSetBlendMode(1, 4, 5, 3);
     fn_80099D74(a, b, c, 0xFF);
 }
-//@@end
-//@@80093DE4
 // Draws texture tex (or, without one, a copy of the cleared frame buffer) with effect mode at time t.
 extern "C" void fn_80093DE4(int mode, int texArg, float t);
 void fn_80093DE4(int mode, int texArg, float t) {
@@ -168,8 +216,6 @@ void fn_80093DE4(int mode, int texArg, float t) {
         }
     }
 }
-//@@end
-//@@80093F88
 // Releases image id (when in state 2), sets the flat 2D state and draws with the given colour.
 extern "C" void fn_80093F88(int id, int a, int b, int c, int d);
 void fn_80093F88(int id, int a, int b, int c, int d) {
@@ -185,8 +231,6 @@ void fn_80093F88(int id, int a, int b, int c, int d) {
     GfxSetCullMode(0);
     fn_8009C4A4(0, a, b, c, d);
 }
-//@@end
-//@@80094030
 // Draws the previous frame-buffer copy (if any), then takes a new copy.
 extern "C" void fn_80094030();
 void fn_80094030() {
@@ -216,8 +260,6 @@ void fn_80094030() {
         fn_800097F0();
     }
 }
-//@@end
-//@@80094150
 // Draws the frame-buffer copy with the given alpha, then takes a new copy.
 extern "C" void fn_80094150(int alpha);
 void fn_80094150(int alpha) {
@@ -244,7 +286,6 @@ void fn_80094150(int alpha) {
         fn_800097F0();
     }
 }
-//@@end
 
 // Clears the two cached words.
 extern "C" void fn_8009425C();
@@ -255,7 +296,6 @@ void fn_8009425C() {
 
 // TODO (not drafted yet, 0x170 bytes at 0x8009426C)
 extern "C" void fn_8009426C();
-//@@800943DC
 // Copies the frame buffer and draws it back through fn_80106AE0 (cell size 160.0f).
 extern "C" void fn_800943DC();
 void fn_800943DC() {
@@ -282,8 +322,6 @@ void fn_800943DC() {
         }
     }
 }
-//@@end
-//@@800944D8
 // Copies the frame buffer and draws it back through fn_80107BD8 (cell size 120.0f).
 extern "C" void fn_800944D8();
 void fn_800944D8() {
@@ -310,8 +348,6 @@ void fn_800944D8() {
         }
     }
 }
-//@@end
-//@@800945CC
 // Copies the frame buffer and draws it back through fn_80107BD8 (cell size 120.0f).
 extern "C" void fn_800945CC();
 void fn_800945CC() {
@@ -338,8 +374,6 @@ void fn_800945CC() {
         }
     }
 }
-//@@end
-//@@800946C8
 // Copies the frame buffer and draws it back through fn_80107514 (cell size 120.0f).
 extern "C" void fn_800946C8();
 void fn_800946C8() {
@@ -366,10 +400,8 @@ void fn_800946C8() {
         }
     }
 }
-//@@end
 // TODO (not drafted yet, 0x2F8 bytes at 0x800947C4)
 extern "C" void fn_800947C4();
-//@@80094ABC
 // Blends the current frame-buffer copy with a second copy (dark).
 extern "C" void fn_80094ABC();
 void fn_80094ABC() {
@@ -400,8 +432,6 @@ void fn_80094ABC() {
         }
     }
 }
-//@@end
-//@@80094BD4
 // Blends the current frame-buffer copy with a second copy (full).
 extern "C" void fn_80094BD4();
 void fn_80094BD4() {
@@ -432,8 +462,6 @@ void fn_80094BD4() {
         }
     }
 }
-//@@end
-//@@80094CEC
 // Combines two frame-buffer copies and tints them (r, g, b).
 extern "C" void fn_80094CEC(int r, int g, int b);
 void fn_80094CEC(int r, int g, int b) {
@@ -463,8 +491,6 @@ void fn_80094CEC(int r, int g, int b) {
         }
     }
 }
-//@@end
-//@@80094E20
 // Draws a bilinear-filtered frame-buffer copy through CubeTevSetupRingSix (scale sx, sy), faded to black by alpha.
 extern "C" void fn_80094E20(float sx, float sy, float alpha);
 void fn_80094E20(float sx, float sy, float alpha) {
@@ -492,8 +518,6 @@ void fn_80094E20(float sx, float sy, float alpha) {
         }
     }
 }
-//@@end
-//@@80094F80
 // Draws a frame-buffer copy through CubeTevSetupRingPairs (grey TEV colour) with colour (r, g, b, a).
 extern "C" void fn_80094F80(int r, int g, int b, int a, float scale);
 void fn_80094F80(int r, int g, int b, int a, float scale) {
@@ -521,8 +545,6 @@ void fn_80094F80(int r, int g, int b, int a, float scale) {
         }
     }
 }
-//@@end
-//@@800950C8
 // Draws a frame-buffer copy through CubeTevSetupRingPairs (grey TEV colour) with colour (r, g, b, a).
 extern "C" void fn_800950C8(int r, int g, int b, int a, float scale);
 void fn_800950C8(int r, int g, int b, int a, float scale) {
@@ -551,8 +573,6 @@ void fn_800950C8(int r, int g, int b, int a, float scale) {
         }
     }
 }
-//@@end
-//@@80095210
 // Draws a frame-buffer copy through CubeTevSetupRingAndBlend at the given scale with colour (r, g, b, a).
 extern "C" void fn_80095210(int r, int g, int b, int a, float scale);
 void fn_80095210(int r, int g, int b, int a, float scale) {
@@ -578,8 +598,6 @@ void fn_80095210(int r, int g, int b, int a, float scale) {
         }
     }
 }
-//@@end
-//@@80095344
 // Draws two frame-buffer copies through CubeTevSetupRingIndirect at the given scale with colour (r, g, b, a).
 extern "C" void fn_80095344(int r, int g, int b, int a, float scale);
 void fn_80095344(int r, int g, int b, int a, float scale) {
@@ -609,8 +627,6 @@ void fn_80095344(int r, int g, int b, int a, float scale) {
         }
     }
 }
-//@@end
-//@@80095490
 // Copies the frame buffer to a texture and draws it back full-screen.
 extern "C" void fn_80095490();
 void fn_80095490() {
@@ -637,8 +653,6 @@ void fn_80095490() {
         }
     }
 }
-//@@end
-//@@80095570
 // Draws a frame-buffer copy through CubeTevSetupRingBlend15 at the given scale with colour (r, g, b, a).
 extern "C" void fn_80095570(int r, int g, int b, int a, float scale);
 void fn_80095570(int r, int g, int b, int a, float scale) {
@@ -664,8 +678,6 @@ void fn_80095570(int r, int g, int b, int a, float scale) {
         }
     }
 }
-//@@end
-//@@800956A4
 // Draws two frame-buffer copies through the two-stage indirect TEV with colour (r, g, b, a).
 extern "C" void fn_800956A4(int r, int g, int b, int a);
 void fn_800956A4(int r, int g, int b, int a) {
@@ -693,8 +705,6 @@ void fn_800956A4(int r, int g, int b, int a) {
         fn_800097F0();
     }
 }
-//@@end
-//@@800957C4
 // Draws a frame-buffer copy with colour (r, g, b, a).
 extern "C" void fn_800957C4(int r, int g, int b, int a);
 void fn_800957C4(int r, int g, int b, int a) {
@@ -717,13 +727,11 @@ void fn_800957C4(int r, int g, int b, int a) {
         fn_800097F0();
     }
 }
-//@@end
 // TODO (not drafted yet, 0xFC bytes at 0x800958CC)
 extern "C" void fn_800958CC();
-//@@800959C8
-// Draws texture tex through fn_8009925C (a, b), then darkens the screen.
-extern "C" void fn_800959C8(GXTexObj* tex, float a, float b);
-void fn_800959C8(GXTexObj* tex, float a, float b) {
+// Draws texture tex through fn_8009925C (a, b), then darkens the screen. rect is unused (u_8003CC90.cpp passes one).
+extern "C" void fn_800959C8(GXTexObj* tex, const ScreenRect* rect, float a, float b);
+void fn_800959C8(GXTexObj* tex, const ScreenRect* rect, float a, float b) {
     if (lbl_804D4154 == 0) {
         fn_8010F7EC();
         GfxSetVtxDesc(2);
@@ -745,13 +753,11 @@ void fn_800959C8(GXTexObj* tex, float a, float b) {
         fn_800097F0();
     }
 }
-//@@end
 // TODO (not drafted yet, 0x288 bytes at 0x80095AD8)
-extern "C" void fn_80095AD8();
-//@@80095D60
-// Draws texture tex full-screen with parameter t.
-extern "C" void fn_80095D60(GXTexObj* tex, float t);
-void fn_80095D60(GXTexObj* tex, float t) {
+extern "C" void fn_80095AD8(int level, GXTexObj* tex, const ScreenRect* rect);
+// Draws texture tex full-screen with parameter t. rect is unused (u_8003CC90.cpp passes one).
+extern "C" void fn_80095D60(GXTexObj* tex, const ScreenRect* rect, float t);
+void fn_80095D60(GXTexObj* tex, const ScreenRect* rect, float t) {
     if (lbl_804D4154 == 0) {
         GfxSetVtxDesc(2);
         GfxSetMaterial(0);
@@ -769,13 +775,11 @@ void fn_80095D60(GXTexObj* tex, float t) {
         fn_800097F0();
     }
 }
-//@@end
 // TODO (not drafted yet, 0x378 bytes at 0x80095E28)
-extern "C" void fn_80095E28();
-//@@800961A0
-// Draws texture tex masked by alpha > ref with colour (r, g, b) (blend mode 3).
-extern "C" void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, int mode);
-void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, int mode) {
+extern "C" void fn_80095E28(int r, int g, int b, GXTexObj* tex, const ScreenRect* rect);
+// Draws texture tex (drawn into screen area rect) masked by alpha > ref with colour (r, g, b) (blend mode 3).
+extern "C" void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* rect);
+void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* rect) {
     if (lbl_804D4154 == 0) {
         GfxSetVtxDesc(2);
         GfxSetMaterial(0);
@@ -788,17 +792,15 @@ void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, int mode) {
         GXSetAlphaCompare(GX_GREATER, ref, GX_AOP_AND, GX_ALWAYS, 0);
         GfxLoadTexObj(tex, 0);
         GfxSetBlendMode(3, 1, 1, 3);
-        fn_8009C4A4(mode, r, g, b, 0xFF);
+        fn_8009C4A4(rect, r, g, b, 0xFF);
         fn_8000FF7C();
         fn_800097F0();
         GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
     }
 }
-//@@end
-//@@80096298
-// Draws texture tex masked by alpha > ref with colour (r, g, b) (blend mode 1).
-extern "C" void fn_80096298(u8 ref, int r, int g, int b, GXTexObj* tex, int mode);
-void fn_80096298(u8 ref, int r, int g, int b, GXTexObj* tex, int mode) {
+// Draws texture tex (drawn into screen area rect) masked by alpha > ref with colour (r, g, b) (blend mode 1).
+extern "C" void fn_80096298(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* rect);
+void fn_80096298(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* rect) {
     if (lbl_804D4154 == 0) {
         GfxSetVtxDesc(2);
         GfxSetMaterial(0);
@@ -811,13 +813,12 @@ void fn_80096298(u8 ref, int r, int g, int b, GXTexObj* tex, int mode) {
         GXSetAlphaCompare(GX_GREATER, ref, GX_AOP_AND, GX_ALWAYS, 0);
         GfxLoadTexObj(tex, 0);
         GfxSetBlendMode(1, 1, 1, 3);
-        fn_8009C4A4(mode, r, g, b, 0xFF);
+        fn_8009C4A4(rect, r, g, b, 0xFF);
         fn_8000FF7C();
         fn_800097F0();
         GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
     }
 }
-//@@end
 // TODO (not drafted yet, 0x1F4 bytes at 0x80096390)
 extern "C" void fn_80096390();
 // TODO (not drafted yet, 0x234 bytes at 0x80096584)
@@ -828,7 +829,6 @@ extern "C" void fn_800967B8();
 extern "C" void fn_80096B30();
 // TODO (not drafted yet, 0xE8 bytes at 0x80096C74)
 extern "C" void fn_80096C74();
-//@@80096D5C
 // Sets the colour (144, 255, 160) scaled by f, unless drawing is disabled.
 extern "C" void fn_80096D5C(float f);
 void fn_80096D5C(float f) {
@@ -836,16 +836,183 @@ void fn_80096D5C(float f) {
         fn_80098244((u8)(144.0f * f), (u8)(255.0f * f), (u8)(160.0f * f));
     }
 }
-//@@end
-// TODO (not drafted yet, 0x98C bytes at 0x80096DD0)
-extern "C" void fn_80096DD0();
+// Glow (fn_80096DD0): screen areas of the four blurred pictures, each half the size of the one before.
+ScreenRect lbl_804D2A64 = {0, 160, 0, 120};
+ScreenRect lbl_804D2A6C = {400, 480, 0, 60};
+ScreenRect lbl_804D2A74 = {0, 40, 300, 330};
+ScreenRect lbl_804D2A7C = {400, 420, 300, 316};
+// Screen areas where the four taps of the 2nd to 4th picture are drawn (those of the 1st are locals).
+ScreenRect lbl_804D2A84 = {401, 481, 1, 61};
+ScreenRect lbl_804D2A8C = {483, 563, 1, 61};
+ScreenRect lbl_804D2A94 = {401, 481, 63, 123};
+ScreenRect lbl_804D2A9C = {483, 563, 63, 123};
+ScreenRect lbl_804D2AA4 = {1, 41, 301, 331};
+ScreenRect lbl_804D2AAC = {43, 83, 301, 331};
+ScreenRect lbl_804D2AB4 = {1, 41, 333, 363};
+ScreenRect lbl_804D2ABC = {43, 83, 333, 363};
+ScreenRect lbl_804D2AC4 = {401, 421, 301, 317};
+ScreenRect lbl_804D2ACC = {423, 443, 301, 317};
+ScreenRect lbl_804D2AD4 = {401, 421, 319, 335};
+ScreenRect lbl_804D2ADC = {423, 443, 319, 335};
+// Areas copied to textures for the taps: the ones above, one pixel up and left.
+ScreenRect lbl_804D2AE4 = {0, 160, 0, 120};
+ScreenRect lbl_804D2AEC = {164, 324, 0, 120};
+ScreenRect lbl_804D2AF4 = {0, 160, 124, 244};
+ScreenRect lbl_804D2AFC = {164, 324, 124, 244};
+ScreenRect lbl_804D2B04 = {400, 480, 0, 60};
+ScreenRect lbl_804D2B0C = {484, 564, 0, 60};
+ScreenRect lbl_804D2B14 = {400, 480, 64, 124};
+ScreenRect lbl_804D2B1C = {484, 564, 64, 124};
+ScreenRect lbl_804D2B24 = {0, 40, 300, 330};
+ScreenRect lbl_804D2B2C = {44, 84, 300, 330};
+ScreenRect lbl_804D2B34 = {0, 40, 334, 364};
+ScreenRect lbl_804D2B3C = {44, 84, 334, 364};
+ScreenRect lbl_804D2B44 = {400, 420, 300, 316};
+ScreenRect lbl_804D2B4C = {424, 444, 300, 316};
+ScreenRect lbl_804D2B54 = {400, 420, 320, 336};
+ScreenRect lbl_804D2B5C = {424, 444, 320, 336};
+// Weights of the four pictures in the final pass.
+GXColor lbl_804D2B64 = {128, 128, 128, 255};
+GXColor lbl_804D2B68 = {96, 96, 96, 255};
+GXColor lbl_804D2B6C = {64, 64, 64, 255};
+GXColor lbl_804D2B70 = {32, 32, 32, 255};
+
+// Glow: draws the frame buffer into the alpha channel at four sizes, four one-pixel-shifted taps each, blends the taps
+// into four blurred pictures and adds those to the screen with colour (r, g, b, a).
+extern "C" void fn_80096DD0(int r, int g, int b, int a);
+void fn_80096DD0(int r, int g, int b, int a) {
+    if (lbl_804D4154 == 0) {
+        GXTexObj* tex;
+        GXTexObj* tap0;
+        GXTexObj* tap1;
+        GXTexObj* tap2;
+        GXTexObj* tap3;
+        GfxFbCommit();
+        tex = (GXTexObj*)fn_80115850(0, 1, 0);
+        GXInitTexObjLOD(tex, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GfxLoadTexObj(tex, 0);
+        GfxSetVtxDesc(2);
+        fn_80008D10();
+        GfxSetMaterial(0);
+        GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+        GfxSetCullMode(1);
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GfxSetBlendMode(0, 1, 0, 3);
+        GXSetColorUpdate(GX_FALSE);
+        GXSetAlphaUpdate(GX_TRUE);
+        fn_8010D024();
+        fn_8009C4A4(0, 0, 0, 0, 0);
+        CubeTevOneStageSwapB();
+        {
+            ScreenRect area0 = {1, 161, 1, 121};
+            ScreenRect area1 = {163, 323, 1, 121};
+            ScreenRect area2 = {1, 161, 123, 243};
+            ScreenRect area3 = {163, 323, 123, 243};
+            fn_8009C4A4(&area0, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&area1, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&area2, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&area3, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2A84, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2A8C, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2A94, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2A9C, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2AA4, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2AAC, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2AB4, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2ABC, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2AC4, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2ACC, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2AD4, 0xFF, 0xFF, 0xFF, 200);
+            fn_8009C4A4(&lbl_804D2ADC, 0xFF, 0xFF, 0xFF, 200);
+        }
+        CubeTevSetupKonstSteps();
+        {
+            GXColor konst = {255, 255, 255, 200};
+            GXSetTevKColor(GX_KCOLOR0, konst);
+        }
+        tap0 = fn_8011566C(0, 1, &lbl_804D2AE4);
+        tap1 = fn_8011566C(0, 1, &lbl_804D2AEC);
+        tap2 = fn_8011566C(0, 1, &lbl_804D2AF4);
+        tap3 = fn_8011566C(0, 1, &lbl_804D2AFC);
+        GXInitTexObjLOD(tap0, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap1, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap2, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap3, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXLoadTexObj(tap0, GX_TEXMAP1);
+        GXLoadTexObj(tap1, GX_TEXMAP2);
+        GXLoadTexObj(tap2, GX_TEXMAP3);
+        GXLoadTexObj(tap3, GX_TEXMAP4);
+        fn_8009C4A4(&lbl_804D2A64, 0xFF, 0xFF, 0xFF, 32);
+        tap0 = fn_8011566C(0, 1, &lbl_804D2B04);
+        tap1 = fn_8011566C(0, 1, &lbl_804D2B0C);
+        tap2 = fn_8011566C(0, 1, &lbl_804D2B14);
+        tap3 = fn_8011566C(0, 1, &lbl_804D2B1C);
+        GXInitTexObjLOD(tap0, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap1, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap2, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap3, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXLoadTexObj(tap0, GX_TEXMAP1);
+        GXLoadTexObj(tap1, GX_TEXMAP2);
+        GXLoadTexObj(tap2, GX_TEXMAP3);
+        GXLoadTexObj(tap3, GX_TEXMAP4);
+        fn_8009C4A4(&lbl_804D2A6C, 0xFF, 0xFF, 0xFF, 32);
+        tap0 = fn_8011566C(0, 1, &lbl_804D2B24);
+        tap1 = fn_8011566C(0, 1, &lbl_804D2B2C);
+        tap2 = fn_8011566C(0, 1, &lbl_804D2B34);
+        tap3 = fn_8011566C(0, 1, &lbl_804D2B3C);
+        GXInitTexObjLOD(tap0, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap1, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap2, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap3, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXLoadTexObj(tap0, GX_TEXMAP1);
+        GXLoadTexObj(tap1, GX_TEXMAP2);
+        GXLoadTexObj(tap2, GX_TEXMAP3);
+        GXLoadTexObj(tap3, GX_TEXMAP4);
+        fn_8009C4A4(&lbl_804D2A74, 0xFF, 0xFF, 0xFF, 32);
+        tap0 = fn_8011566C(0, 1, &lbl_804D2B44);
+        tap1 = fn_8011566C(0, 1, &lbl_804D2B4C);
+        tap2 = fn_8011566C(0, 1, &lbl_804D2B54);
+        tap3 = fn_8011566C(0, 1, &lbl_804D2B5C);
+        GXInitTexObjLOD(tap0, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap1, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap2, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap3, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXLoadTexObj(tap0, GX_TEXMAP1);
+        GXLoadTexObj(tap1, GX_TEXMAP2);
+        GXLoadTexObj(tap2, GX_TEXMAP3);
+        GXLoadTexObj(tap3, GX_TEXMAP4);
+        fn_8009C4A4(&lbl_804D2A7C, 0xFF, 0xFF, 0xFF, 32);
+        CubeTevSetupKonstQuad();
+        GfxSetBlendMode(1, 4, 1, 3);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetAlphaUpdate(GX_FALSE);
+        tap0 = fn_8011566C(0, 1, &lbl_804D2A64);
+        tap1 = fn_8011566C(0, 1, &lbl_804D2A6C);
+        tap2 = fn_8011566C(0, 1, &lbl_804D2A74);
+        tap3 = fn_8011566C(0, 1, &lbl_804D2A7C);
+        GXInitTexObjLOD(tap0, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap1, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap2, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXInitTexObjLOD(tap3, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXLoadTexObj(tap0, GX_TEXMAP0);
+        GXLoadTexObj(tap1, GX_TEXMAP1);
+        GXLoadTexObj(tap2, GX_TEXMAP2);
+        GXLoadTexObj(tap3, GX_TEXMAP3);
+        GXSetTevKColor(GX_KCOLOR0, lbl_804D2B64);
+        GXSetTevKColor(GX_KCOLOR1, lbl_804D2B68);
+        GXSetTevKColor(GX_KCOLOR2, lbl_804D2B6C);
+        GXSetTevKColor(GX_KCOLOR3, lbl_804D2B70);
+        fn_8009C4A4(0, r, g, b, a);
+        fn_8000FF7C();
+        fn_800097F0();
+    }
+}
 // TODO (not drafted yet, 0x580 bytes at 0x8009775C)
 extern "C" void fn_8009775C();
 // TODO (not drafted yet, 0xF4 bytes at 0x80097CDC)
 extern "C" void fn_80097CDC();
 // TODO (not drafted yet, 0x128 bytes at 0x80097DD0)
 extern "C" void fn_80097DD0();
-//@@80097EF8
 // Draws texture texArg (or a frame-buffer copy) additively.
 extern "C" void fn_80097EF8(int texArg);
 void fn_80097EF8(int texArg) {
@@ -875,8 +1042,6 @@ void fn_80097EF8(int texArg) {
         }
     }
 }
-//@@end
-//@@80097FF0
 // Draws texture texArg (or a frame-buffer copy) with colour (r, g, b, a).
 extern "C" void fn_80097FF0(int r, int g, int b, int a, int texArg);
 void fn_80097FF0(int r, int g, int b, int a, int texArg) {
@@ -906,7 +1071,6 @@ void fn_80097FF0(int r, int g, int b, int a, int texArg) {
         }
     }
 }
-//@@end
 // TODO (not drafted yet, 0x14C bytes at 0x800980F8)
 extern "C" void fn_800980F8();
 // TODO (not drafted yet, 0x1B8 bytes at 0x80098244)
@@ -917,10 +1081,9 @@ extern "C" void fn_800983FC();
 extern "C" void fn_8009851C();
 // TODO (not drafted yet, 0x140 bytes at 0x8009863C)
 extern "C" void fn_8009863C();
-//@@8009877C
 // Draws texture texArg (or a frame-buffer copy) through fn_8009ADC8 with point filtering.
-extern "C" void fn_8009877C(int mode, int texArg, float a, float b);
-void fn_8009877C(int mode, int texArg, float a, float b) {
+extern "C" void fn_8009877C(const Vec3* offset, int texArg, float time, float strength);
+void fn_8009877C(const Vec3* offset, int texArg, float time, float strength) {
     GXTexObj* tex;
     if (lbl_804D4154 == 0) {
         if (texArg != 0) {
@@ -942,15 +1105,13 @@ void fn_8009877C(int mode, int texArg, float a, float b) {
             GfxSetBlendMode(1, 4, 5, 3);
             GXInitTexObjFilter(tex, GX_LINEAR, GX_LINEAR);
             GfxLoadTexObj(tex, 0);
-            fn_8009ADC8(mode, a, b);
+            fn_8009ADC8(offset, time, strength);
             fn_8000FF7C();
             fn_800097F0();
             GfxSetCullMode(1);
         }
     }
 }
-//@@end
-//@@800988A8
 // Draws texture texArg (or a frame-buffer copy) through fn_8009B940 at time t.
 extern "C" void fn_800988A8(int texArg, float t);
 void fn_800988A8(int texArg, float t) {
@@ -982,7 +1143,6 @@ void fn_800988A8(int texArg, float t) {
         }
     }
 }
-//@@end
 // TODO (not drafted yet, 0x280 bytes at 0x800989AC)
 extern "C" void fn_800989AC();
 // TODO (not drafted yet, 0x388 bytes at 0x80098C2C)
@@ -1000,23 +1160,389 @@ void AnimSetRect(float x0, float y0, float x1, float y1) {
     lbl_804D2A5C = y1 - y0;
 }
 
-// TODO (not drafted yet, 0xB18 bytes at 0x8009925C)
-// (declared above)
+// One-dimensional Perlin noise (integer hash, smoothing, cosine interpolation, octaves). Inlined helpers: the hash
+// appears six times and the whole chain twice in fn_8009925C.
+static inline float NoiseHash(int x) {
+    x = (x << 13) ^ x;
+    return 1.0f - ((x * (x * x * 15731 + 789221) + 1376312589) & 0x7FFFFFFF) / 1073741824.0f;
+}
+
+static inline float NoiseSmooth(int x) {
+    float center = NoiseHash(x);
+    float left = NoiseHash(x - 1);
+    float right = NoiseHash(x + 1);
+    return center * 0.5f + left * 0.25f + right * 0.25f;
+}
+
+static inline float NoiseInterpolate(float a, float b, float t) {
+    float c = (float)cos(t * 3.1415927f);
+    float f = (1.0f - c) * 0.5f;
+    return a * (1.0f - f) + b * f;
+}
+
+static inline float NoiseAt(float x) {
+    int i = (int)x;
+    float t = x - i;
+    float a = NoiseSmooth(i);
+    float b = NoiseSmooth(i + 1);
+    return NoiseInterpolate(a, b, t);
+}
+
+static inline float PerlinNoise(float x, float persistence, int octaves) {
+    float amplitude, frequency;
+    float total = 0.0f;
+    for (int i = 0; i < octaves; i++) {
+        frequency = pow(2.0, (float)i);
+        amplitude = pow(persistence, (float)i);
+        total += NoiseAt(x * frequency) * amplitude;
+    }
+    return total;
+}
+
+// Draws the current texture over the whole screen as a grid displaced by noise that changes with time.
+void fn_8009925C(int alpha, float time, float strength) {
+    MeshVertex verts[GRID_VERTS];
+    MeshPrim prims[GRID_PRIMS];
+    Mesh mesh = {0, verts, prims, GRID_VERTS, GRID_PRIMS};
+    float t = 0.007f * time;
+    int x, y;
+    int n = 0;
+    for (y = 0; y < GRID_POINTS; y++) {
+        for (x = 0; x < GRID_POINTS; x++) {
+            float fx = (float)x / GRID_CELLS;
+            float fy = (float)y / GRID_CELLS;
+            verts[n].u = fx * lbl_804D2A58 + lbl_804D4728;
+            verts[n].v = fy * lbl_804D2A5C + lbl_804D472C;
+            verts[n].x = strength * PerlinNoise(1000.0f * fy + t, 0.5f, 1) + fx;
+            verts[n].y = strength * PerlinNoise(1000.0f * fx + t, 0.5f, 1) + fy;
+            verts[n].z = 0.0f;
+            verts[n].r = 255;
+            verts[n].g = 255;
+            verts[n].b = 255;
+            verts[n].a = alpha;
+            n++;
+        }
+    }
+    n = 0;
+    for (y = 0; y < GRID_CELLS; y++) {
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = y * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + GRID_POINTS;
+            prims[n].idx[2] = prims[n].idx[0] + 1;
+            n++;
+        }
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = (y + 1) * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + 1;
+            prims[n].idx[2] = prims[n].idx[1] - GRID_POINTS;
+            n++;
+        }
+    }
+    MeshDraw(&mesh);
+}
 // TODO (not drafted yet, 0x1A4 bytes at 0x80099D74)
 // (declared above)
 // TODO (not drafted yet, 0x668 bytes at 0x80099F18)
 // (declared above)
-// TODO (not drafted yet, 0x848 bytes at 0x8009A580)
-extern "C" void fn_8009A580();
-// TODO (not drafted yet, 0xB78 bytes at 0x8009ADC8)
-// (declared above)
-// TODO (not drafted yet, 0xB64 bytes at 0x8009B940)
-// (declared above)
+// The game's MSL sqrtf (inline in its math.h), as in ode/matrix.cpp.
+static inline int FpClassifyf(float x) {
+    switch (*(unsigned long*)&x & 0x7F800000U) {
+    case 0x7F800000U:
+        if (*(unsigned long*)&x & 0x007FFFFFU) {
+            return 1;
+        }
+        return 2;
+    case 0:
+        if (*(unsigned long*)&x & 0x007FFFFFU) {
+            return 5;
+        }
+        return 3;
+    default:
+        return 4;
+    }
+}
+
+static inline float Sqrtf(float x) {
+    static const double _half = 0.5;
+    static const double _three = 3.0;
+
+    if (x > 0.0f) {
+        double dmag = (double)x;
+        double guess = __frsqrte(dmag);
+        guess = _half * guess * (_three - guess * guess * dmag);
+        guess = _half * guess * (_three - guess * guess * dmag);
+        guess = _half * guess * (_three - guess * guess * dmag);
+        return (float)(dmag * guess);
+    } else if (x < 0.0) {
+        return *(float*)__float_nan;
+    } else if (FpClassifyf(x) == 1) {
+        return *(float*)__float_nan;
+    }
+    return x;
+}
+
+// The smaller value. Inlined: retail loads the 255.0f before the converted alpha and evaluates the product once.
+static inline float Minf(float a, float b) {
+    return a < b ? a : b;
+}
+
+// Draws the current texture over the whole screen as a slowly waving grid, tinted (192, 210, 255) and fading out
+// towards the middle. scale: size of the texture area.
+extern "C" void fn_8009A580(u8 alpha, float time, float scale);
+void fn_8009A580(u8 alpha, float time, float scale) {
+    MeshVertex verts[GRID_VERTS];
+    MeshPrim prims[GRID_PRIMS];
+    Mesh mesh = {0, verts, prims, GRID_VERTS, GRID_PRIMS};
+    int n;
+    int x, y;
+    for (y = 0; y < GRID_POINTS; y++) {
+        for (x = 0; x < GRID_POINTS; x++) {
+            float fx = (float)x / GRID_CELLS;
+            float fy = (float)y / GRID_CELLS;
+            float dx = 0.5f * ((8.5f - x) / GRID_POINTS);
+            float dy = 0.5f * ((8.5f - y) / GRID_POINTS);
+            float dist = Sqrtf(dx * dx + dy * dy);
+            float fade;
+            n = y * GRID_POINTS + x;
+            verts[n].u = scale * fx + 0.25f * (float)sin(fy + time) / GRID_CELLS;
+            verts[n].v = 0.05 * time * scale + (0.25f * (float)cos(fx + time) / GRID_CELLS + fy);
+            verts[n].x = fx;
+            verts[n].y = fy;
+            verts[n].z = 0.0f;
+            fade = (float)sin(1.5707964f * dist);
+            verts[n].r = 192;
+            verts[n].g = 210;
+            verts[n].b = 255;
+            verts[n].a = Minf(255.0f, fade * alpha);
+        }
+    }
+    n = 0;
+    for (y = 0; y < GRID_CELLS; y++) {
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = y * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + GRID_POINTS;
+            prims[n].idx[2] = prims[n].idx[0] + 1;
+            n++;
+        }
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = (y + 1) * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + 1;
+            prims[n].idx[2] = prims[n].idx[1] - GRID_POINTS;
+            n++;
+        }
+    }
+    MeshDraw(&mesh);
+}
+static inline float Absf(float x) {
+    return x < 0.0f ? -x : x;
+}
+
+// Draws the current texture over the whole screen as a grid with a wave running through it (time, strength), pulled
+// by offset (x, y) and zoomed by offset z. The edge of the grid stays in place.
+void fn_8009ADC8(const Vec3* offset, float time, float strength) {
+    MeshVertex verts[GRID_VERTS];
+    MeshPrim prims[GRID_PRIMS];
+    Mesh mesh = {0, verts, prims, GRID_VERTS, GRID_PRIMS};
+    int n;
+    int x, y;
+    float phase;
+    strength *= 0.025f;
+    phase = 6.2831855f * time;
+    for (y = 1; y < GRID_CELLS; y++) {
+        for (x = 1; x < GRID_CELLS; x++) {
+            float fx = (float)x / GRID_CELLS;
+            float fy = (float)y / GRID_CELLS;
+            float dx = 0.5f * ((8.5f - x) / GRID_POINTS);
+            float dy = 0.5f * ((8.5f - y) / GRID_POINTS);
+            float dist = Sqrtf(dx * dx + dy * dy);
+            float wave = (float)sin(phase + (2.0f * fx + 4.0f * fy));
+            float zoom = 4.0f * offset->z * (0.45f - dist) + strength * wave;
+            float sx = (float)sin(fx + phase);
+            float ox = dx * (strength * sx) - zoom * dx + offset->x * (0.25f - Absf(dx));
+            float sy = (float)sin(fy + phase);
+            float oy = zoom * dy + dy * (strength * sy) + offset->y * (0.25f - Absf(dy));
+            n = y * GRID_POINTS + x;
+            verts[n].u = fx * lbl_804D2A58 + lbl_804D4728;
+            verts[n].v = fy * lbl_804D2A5C + lbl_804D472C;
+            verts[n].x = fx + ox;
+            verts[n].y = fy - oy;
+            verts[n].z = 0.0f;
+            verts[n].r = 255;
+            verts[n].g = 255;
+            verts[n].b = 255;
+            verts[n].a = 255;
+        }
+    }
+    for (y = 0; y < GRID_POINTS; y++) {
+        float fx = 0.0f;
+        float fy = (float)y / GRID_CELLS;
+        n = y * GRID_POINTS;
+        verts[n].u = fx * lbl_804D2A58 + lbl_804D4728;
+        verts[n].v = fy * lbl_804D2A5C + lbl_804D472C;
+        verts[n].x = fx;
+        verts[n].y = fy;
+        verts[n].z = 0.0f;
+        verts[n].r = verts[GRID_POINTS + 1].r;
+        verts[n].g = verts[GRID_POINTS + 1].g;
+        verts[n].b = verts[GRID_POINTS + 1].b;
+        verts[n].a = verts[GRID_POINTS + 1].a;
+    }
+    for (y = 0; y < GRID_POINTS; y++) {
+        float fx = 1.0f;
+        float fy = (float)y / GRID_CELLS;
+        n = y * GRID_POINTS + GRID_CELLS;
+        verts[n].u = fx * lbl_804D2A58 + lbl_804D4728;
+        verts[n].v = fy * lbl_804D2A5C + lbl_804D472C;
+        verts[n].x = fx;
+        verts[n].y = fy;
+        verts[n].z = 0.0f;
+        verts[n].r = verts[GRID_POINTS + 1].r;
+        verts[n].g = verts[GRID_POINTS + 1].g;
+        verts[n].b = verts[GRID_POINTS + 1].b;
+        verts[n].a = verts[GRID_POINTS + 1].a;
+    }
+    for (x = 1; x < GRID_CELLS; x++) {
+        float fx = (float)x / GRID_CELLS;
+        float fy = 0.0f;
+        verts[x].u = fx * lbl_804D2A58 + lbl_804D4728;
+        verts[x].v = fy * lbl_804D2A5C + lbl_804D472C;
+        verts[x].x = fx;
+        verts[x].y = fy;
+        verts[x].z = 0.0f;
+        verts[x].r = verts[GRID_POINTS + 1].r;
+        verts[x].g = verts[GRID_POINTS + 1].g;
+        verts[x].b = verts[GRID_POINTS + 1].b;
+        verts[x].a = verts[GRID_POINTS + 1].a;
+    }
+    for (x = 1; x < GRID_CELLS; x++) {
+        float fx = (float)x / GRID_CELLS;
+        float fy = 1.0f;
+        n = GRID_CELLS * GRID_POINTS + x;
+        verts[n].u = fx * lbl_804D2A58 + lbl_804D4728;
+        verts[n].v = fy * lbl_804D2A5C + lbl_804D472C;
+        verts[n].x = fx;
+        verts[n].y = fy;
+        verts[n].z = 0.0f;
+        verts[n].r = verts[GRID_POINTS + 1].r;
+        verts[n].g = verts[GRID_POINTS + 1].g;
+        verts[n].b = verts[GRID_POINTS + 1].b;
+        verts[n].a = verts[GRID_POINTS + 1].a;
+    }
+    n = 0;
+    for (y = 0; y < GRID_CELLS; y++) {
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = y * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + GRID_POINTS;
+            prims[n].idx[2] = prims[n].idx[0] + 1;
+            n++;
+        }
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = (y + 1) * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + 1;
+            prims[n].idx[2] = prims[n].idx[1] - GRID_POINTS;
+            n++;
+        }
+    }
+    MeshDraw(&mesh);
+}
+// Draws the current texture over the whole screen as a grid bulged by t; when t is negative the grid shrinks away
+// from the screen edges and the gaps are filled with black.
+void fn_8009B940(float t) {
+    MeshVertex verts[GRID_VERTS];
+    MeshPrim prims[GRID_PRIMS];
+    Mesh mesh = {0, verts, prims, GRID_VERTS, GRID_PRIMS};
+    Mesh border = {0, verts, prims, GRID_VERTS, 0};
+    int x, y;
+    int n = 0;
+    for (y = 0; y < GRID_POINTS; y++) {
+        for (x = 0; x < GRID_POINTS; x++) {
+            float fx = (float)x / GRID_CELLS;
+            float fy = (float)y / GRID_CELLS;
+            verts[n].u = fx * lbl_804D2A58 + lbl_804D4728;
+            verts[n].v = fy * lbl_804D2A5C + lbl_804D472C;
+            float waveX = (float)sin(3.1415f * fy);
+            verts[n].x = fx - (8.5f - x) * (t * waveX) / GRID_POINTS / 2.0f;
+            float waveY = (float)sin(3.1415f * fx);
+            verts[n].y = fy - (8.5f - y) * (t * waveY) / GRID_POINTS / 2.0f;
+            verts[n].z = 0.0f;
+            verts[n].r = 255;
+            verts[n].g = 255;
+            verts[n].b = 255;
+            verts[n].a = 255;
+            n++;
+        }
+    }
+    n = 0;
+    for (y = 0; y < GRID_CELLS; y++) {
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = y * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + GRID_POINTS;
+            prims[n].idx[2] = prims[n].idx[0] + 1;
+            n++;
+        }
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = (y + 1) * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + 1;
+            prims[n].idx[2] = prims[n].idx[1] - GRID_POINTS;
+            n++;
+        }
+    }
+    MeshDraw(&mesh);
+    if (t < 0.0f) {
+        for (n = 0; n < GRID_VERTS; n++) {
+            verts[n].b = 0;
+            verts[n].g = 0;
+            verts[n].r = 0;
+            verts[n].a = 255;
+        }
+        n = 0;
+        for (x = 1; x < GRID_CELLS; x++) {
+            prims[n].idx[0] = 0;
+            prims[n].idx[1] = x;
+            prims[n].idx[2] = x + 1;
+            n++;
+        }
+        for (x = 1; x < GRID_CELLS; x++) {
+            prims[n].idx[0] = GRID_CELLS * GRID_POINTS;
+            prims[n].idx[1] = x + prims[n].idx[0] + 1;
+            prims[n].idx[2] = x + prims[n].idx[0];
+            n++;
+        }
+        for (y = 1; y < GRID_CELLS; y++) {
+            prims[n].idx[0] = 0;
+            prims[n].idx[1] = y * GRID_POINTS + GRID_POINTS;
+            prims[n].idx[2] = y * GRID_POINTS;
+            n++;
+        }
+        for (y = 1; y < GRID_CELLS; y++) {
+            prims[n].idx[0] = GRID_CELLS;
+            prims[n].idx[1] = y * GRID_POINTS + GRID_CELLS;
+            prims[n].idx[2] = prims[n].idx[1] + GRID_POINTS;
+            n++;
+        }
+        border.numPrims = n;
+        MeshDraw(&border);
+    }
+}
 // TODO (not drafted yet, 0x228 bytes at 0x8009C4A4)
 // (declared above)
-//@@8009C6CC
 // Static initialisers (__sinit_u_80093BF0_cpp, the .ctors entry): reciprocal screen size and aspect ratio.
 float lbl_804D4730 = 1.0f / lbl_804D2568;
 float lbl_804D4734 = 1.0f / lbl_804D256C;
 float lbl_804D4738 = (float)lbl_804D2568 / lbl_804D256C;
-//@@end
