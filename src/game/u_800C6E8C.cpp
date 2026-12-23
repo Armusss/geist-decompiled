@@ -35,7 +35,7 @@ struct Actor;
 // Actor type descriptor (see include/game/actor.h; that header cannot be included here because this file
 // also uses the character view of Actor, float position at +0x84).
 struct ActorType {
-    int unk0;                                  // 0x00
+    u32 unk0;                                  // 0x00: hash of the name, filled on first lookup
     const char* name;                          // 0x04
     void* msg;                                 // 0x08
     void (*update)(Actor* actor, float dt);    // 0x0C
@@ -52,7 +52,7 @@ struct ActorDef {
     int unk28;          // 0x28
     u32 asset;          // 0x2c
     u32 asset2;         // 0x30
-    char pad34[4];
+    u32 unk34;          // 0x34
 };
 // Two views share the name (include/game/actor.h): the world-object actor (def/info/type at +0x80..+0x88)
 // and the character (float position at +0x84, conditions at +0x270).
@@ -85,7 +85,7 @@ struct Actor {
     void* bones;        // 0x9c
     char padA0[0xA4 - 0xA0];
     int unkA4;          // 0xa4
-    char padA8[0xAC - 0xA8];
+    u32 hostId;         // 0xa8: handle of the actor or object this one rides on
     u32 flags;          // 0xac
     char sound[0xC4 - 0xB0];  // 0xb0
     struct AimData* aim;  // 0xc4 (character): aim numbers of the type
@@ -172,7 +172,7 @@ struct LevelFile {
     int objCount;       // 0x10
     int count14;        // 0x14
     LevelObj* objs;     // 0x18
-    void* data1C;       // 0x1c
+    ActorDef* defs;     // 0x1c: spawn records
 };
 // Camera-follow slots: a matrix block with a handle and the followed actor.
 struct CamSlot {
@@ -247,6 +247,33 @@ int ActorFn80022FD8(Actor* a);
 void ActorUnlinkOwnerObjects(Actor* a);
 int ActorInitBase(Actor* a);
 int AssetFind(u32 table, u32 key);
+int MirrorObjRegister(void* src, Actor* actor, Actor* obj, int objId);
+void ActorUpdate(Actor* a, float dt);
+void WeatherSetB0(int value);
+struct PlaceF;
+void PlacementToMatrix(Mtx34* m, PlaceF* place);
+void MtxSetEuler(Mtx34* m, Vec3* angles);
+int ActorDefaultMsg(Actor* a, int msg, void* data, int arg);
+extern "C" {
+Actor* fn_800C7E80(ActorDef* def);
+int fn_800C5210(int id, int msg, void* data);
+}
+int ActorRefreshHostState(Actor* a, int host);
+void ObjSendC00(void* obj, int value);
+int MinigameGetScratch();
+void ZoneRegisterActor();
+void MirrorObjRegisterScan();
+void SkyboxRegister();
+void ScriptMoveRegister();
+void StreamerRegister();
+int SelectionSetTest(u32 id);
+void* VAlloc(int size);
+extern "C" {
+float fn_802A2080(void);
+int fn_800FC3B8(int id);
+int fn_802A1D04(void);
+void fn_801B8488(void);
+}
 struct Vec3 {
     float x, y, z;
 };
@@ -321,6 +348,10 @@ struct AnimMsg {
     int anim;           // 0xc
     u32 animHash;       // 0x10
 };
+
+// Two-level wrapper around StrHash: retail's pointer/hash register order where fn_800C8944 expands it
+// (docs/regalloc.md, "StrHash pointer/index swap").
+static inline u32 StrHashName(const char* s) { return StrHash(s); }
 
 // Index of an aim-kind hash, 2 when it is not one of the four.
 // Evidence for the helper: the unrolled search with a shared default is inlined in fn_800C725C.
@@ -798,7 +829,7 @@ static inline ActorType* ActorTypeFind(u32 hash)
             return 0;
         }
         if (lbl_80451000[i]->unk0 == 0) {
-            lbl_80451000[i]->unk0 = StrHash(lbl_80451000[i]->name);
+            lbl_80451000[i]->unk0 = StrHashName(lbl_80451000[i]->name);
         }
         if (hash == lbl_80451000[i]->unk0) {
             return lbl_80451000[i];
@@ -827,13 +858,13 @@ static inline LevelObj* LevelObjFind(u32 id)
 
 // Fills a freshly allocated actor record and runs its type's init.
 // Evidence for the helper: retail tests the record for null again right after the caller did.
-static inline int ActorSetup(Actor* a, LevelObj* obj, ActorType* type, int handle)
+static inline int ActorSetup(Actor* a, ActorDef* def, LevelObj* obj, ActorType* type, int handle)
 {
     int ok;
     if (a == 0) {
         return 0;
     }
-    a->def = (ActorDef*)((u8*)a + 0x130);
+    a->def = def;
     a->w.info = obj;
     a->w.type = type;
     a->w.id = handle;
@@ -845,7 +876,7 @@ static inline int ActorSetup(Actor* a, LevelObj* obj, ActorType* type, int handl
         ok = ActorInitBase(a);
     }
     if (ok == 0) {
-        if ((handle & 0xFFFFFF) < lbl_804D48E4) {
+        if ((handle & 0xFFFFFF) >= lbl_804D48E4) {
             ActorRender(a);
             return 0;
         }
@@ -875,7 +906,7 @@ extern "C" Actor* fn_800C7E80(ActorDef* def)
     if (a != 0) {
         handle = (((((u8*)a - lbl_804D48DC) / 0x168) + lbl_804D48E4) & 0xFFFFFF) | 0x1000000;
         memcpy((u8*)a + 0x130, def, sizeof(ActorDef));
-        if (ActorSetup(a, obj, type, handle) != 0) {
+        if (ActorSetup(a, (ActorDef*)((u8*)a + 0x130), obj, type, handle) != 0) {
             a->flags |= 0x10000000;
         }
     } else {
@@ -1001,10 +1032,164 @@ extern "C" void fn_800C843C(void)
     }
 }
 //@@end
-// TODO (not drafted yet, 0x3E0 bytes at 0x800C8564)
-// fn_800C8564
-// TODO (not drafted yet, 0x584 bytes at 0x800C8944)
-// fn_800C8944
+//@@800C8564
+// The type byte of a handle.
+static inline int HandleKind(u32 handle)
+{
+    return handle >> 24;
+}
+
+// Actors updated even when their type has no update callback.
+static inline bool ActorAlwaysUpdates(Actor* a)
+{
+    return a != 0 && ((a->unk4C & 0x40) || (a->unk4C & 1) || HandleKind(a->handle) == 0xC);
+}
+
+// The record behind an actor handle (type 1), or null.
+static inline Actor* ActorFromHandle(u32 handle)
+{
+    int index = handle & 0xFFFFFF;
+    if (HandleKind(handle) == 1) {
+        if (index < lbl_804D48E4) {
+            return (Actor*)(lbl_804D48D4 + index * 0x130);
+        }
+        return (Actor*)(lbl_804D48DC + (index - lbl_804D48E4) * 0x168);
+    }
+    return 0;
+}
+
+// Registers an actor as a mirrored object of its host.
+// Evidence for the helpers: the same block is expanded in both loops of fn_800C8564 and in fn_800C8944.
+static inline int ActorMirrorRegister(Actor* a)
+{
+    Actor* host = ActorFromHandle(a->hostId);
+    Actor* obj = host != 0 ? host : 0;
+    int objId = -1;
+    if (host != 0 && HandleKind(host->hostId) == 9) {
+        objId = host->hostId;
+    }
+    return MirrorObjRegister((void*)a->model, a, obj, objId);
+}
+
+// Runs one actor's update and retries its pending mirror registration.
+// Evidence for the helper: the same block is expanded for both record pools.
+static inline void ActorStep(Actor* a, float dt)
+{
+    if (lbl_8039B780.unk14 == -1 || lbl_8039B780.unk14 == (a->handle & 0xFFFFFF)) {
+        if (!(a->unk4C & 0x20000)) {
+            dt *= fn_802A2080();
+        }
+        if (a->w.type != 0 && a->w.type->update != 0) {
+            a->w.type->update(a, dt);
+        } else {
+            ActorUpdate(a, dt);
+        }
+        if (a->flags & 0x400000) {
+            if (ActorMirrorRegister(a) != 0) {
+                a->flags &= ~0x400000;
+            }
+        }
+    }
+}
+
+// Per-frame update of every live actor record.
+extern "C" void fn_800C8564(float dt)
+{
+    Actor* a;
+    int i;
+
+    WeatherSetB0(0);
+    for (i = 0; i < lbl_804D48E4; i++) {
+        if ((1 << (i & 0x1F)) & lbl_804D48D8[i / 32]) {
+            a = (Actor*)(lbl_804D48D4 + i * 0x130);
+            if (a->unk4C & 0x400) {
+                a->unk4C &= ~0x400;
+            } else if (ActorAlwaysUpdates(a) || (a->w.type != 0 && a->w.type->update != 0)) {
+                ActorStep(a, dt);
+            }
+        }
+    }
+    for (i = 0; i < 0x20; i++) {
+        if ((1 << (i & 0x1F)) & lbl_804D48E0[i / 32]) {
+            a = (Actor*)(lbl_804D48DC + i * 0x168);
+            if (a->unk4C & 0x400) {
+                a->unk4C &= ~0x400;
+            } else if (ActorAlwaysUpdates(a)) {
+                ActorStep(a, dt);
+            }
+        }
+    }
+}
+//@@end
+//@@800C8944
+// Builds the record pools and spawns the level's actors.
+extern "C" void fn_800C8944(void)
+{
+    int noKindA = 0;
+    int noKindB = 0;
+    int i;
+
+    if ((fn_802A1D04() == 2 || fn_802A1D04() == 1) && MinigameGetScratch() != 0) {
+        if (fn_800FC3B8(5) == 0) {
+            noKindA = 1;
+        }
+        if (fn_800FC3B8(6) == 0) {
+            noKindB = 1;
+        }
+    }
+    ZoneRegisterActor();
+    MirrorObjRegisterScan();
+    SkyboxRegister();
+    fn_801B8488();
+    ScriptMoveRegister();
+    StreamerRegister();
+    fn_800C7930();
+    lbl_804D48E4 = lbl_804D48D0 != 0 ? lbl_804D48D0->count14 : 0;
+    if (lbl_804D48E4 != 0) {
+        lbl_804D48D4 = (u8*)VAlloc(lbl_804D48E4 * 0x130);
+        memset(lbl_804D48D4, 0, lbl_804D48E4 * 0x130);
+        int size = (lbl_804D48E4 / 32 + (lbl_804D48E4 % 32 != 0)) * 4;
+        lbl_804D48D8 = (u32*)VAlloc(size);
+        memset(lbl_804D48D8, 0, size);
+    }
+    lbl_804D48DC = (u8*)VAlloc(0x20 * 0x168);
+    memset(lbl_804D48DC, 0, 0x20 * 0x168);
+    lbl_804D48E0 = (u32*)VAlloc(4);
+    memset(lbl_804D48E0, 0, 4);
+    if (lbl_804D48D0 == 0) {
+        return;
+    }
+    for (i = 0; i < lbl_804D48E4; i++) {
+        ActorType* type = 0;
+        ActorDef* def = &lbl_804D48D0->defs[i];
+        LevelObj* obj = LevelObjFind(def->objId);
+        if (obj != 0) {
+            type = ActorTypeFind(obj->type);
+        }
+        Actor* a = (Actor*)PoolAlloc(lbl_804D48D4, 0x130, lbl_804D48D8, lbl_804D48E4);
+        ActorSetup(a, def, obj, type, (i & 0xFFFFFF) | 0x1000000);
+    }
+    for (i = 0; i < lbl_804D48E4; i++) {
+        Actor* a = (Actor*)(lbl_804D48D4 + i * 0x130);
+        if (ActorMirrorRegister(a) == 0) {
+            a->flags |= 0x400000;
+        }
+    }
+    for (i = 0; i != lbl_804D48E4; i++) {
+        Actor* a = (Actor*)(lbl_804D48D4 + i * 0x130);
+        LevelObj* obj;
+        if (SelectionSetTest(lbl_804D48D0->defs[i].unk34) == 0 ||
+            (noKindA && (obj = (LevelObj*)a->w.info) != 0 &&
+             (obj->type == 0x7EB3AEC0 || obj->type == 0x2DF51005 || obj->type == 0x90663AD4 ||
+              obj->type == 0xDCC384C1 || obj->type == 0x3BB8992E)) ||
+            (noKindB && (obj = (LevelObj*)a->w.info) != 0 &&
+             (obj->type == 0x13ABF640 || obj->type == 0x873A9A37))) {
+            ActorRefreshHostState(a, 0);
+            ObjSendC00(a, 0);
+        }
+    }
+}
+//@@end
 //@@800C8EC8
 // Resets the actor system state and registers the message 1 handlers.
 extern "C" void fn_800C8EC8(void)
@@ -1025,8 +1210,134 @@ extern "C" void fn_800C8EC8(void)
     fn_800C7910();
 }
 //@@end
-// TODO (not drafted yet, 0x4A8 bytes at 0x800C8F6C)
-// fn_800C8F6C
+//@@800C8F6C
+// Save stream of the actor system (message 0x7101 loads it).
+struct ActorStream {
+    Actor* actor;           // 0x00
+    int size;               // 0x04: room left
+    u8* buf;                // 0x08
+    int used;               // 0x0c
+};
+// Block names of the save stream (.sdata pointers to "[Foo2_SAVE.....]", "[Foo2_SAVE_LPI.]",
+// "[Foo2_SAVE_LPA.]" and "[Foo2_SAVE_RT..]").
+extern const char* lbl_804D2BA8;
+extern const char* lbl_804D2BAC;
+extern const char* lbl_804D2BB0;
+extern const char* lbl_804D2BB4;
+struct PlaceF {
+    float rot[3][3];        // 0x00
+    Vec3 pos;               // 0x24
+};
+struct SaveHeader {
+    int version;            // 0x00
+    int movedCount;         // 0x04
+    int spawnCount;         // 0x08
+    int unkC;               // 0x0c
+};
+// A level actor's record: "LPI" holds the handle only, "LPA" the placement as well.
+struct SavedActor {
+    u32 handle;             // 0x00
+    char pad4[0x10 - 0x4];
+    Vec3 pos;               // 0x10
+    Vec3 angles;            // 0x1c
+};
+// A spawned actor's record.
+struct SavedSpawn {
+    SavedActor base;        // 0x00
+    char pad28[0x40 - 0x28];
+    ActorDef def;           // 0x40
+};
+
+static inline void* StreamRead(ActorStream* s, int size)
+{
+    void* p = s->buf;
+    s->used += size;
+    s->size -= size;
+    s->buf += size;
+    return p;
+}
+
+// Reads a block's tag word and checks it against the hash of the block's name.
+// (Same helper as SaveCheckTag in Script.c and u_801CA16C.)
+static inline int StreamCheckTag(ActorStream* s, const char* name)
+{
+    if (s->used < 4) {
+        return 0;
+    } else {
+        u32* p = (u32*)StreamRead(s, 4);
+        if (*p == StrHash(name)) {
+            return 1;
+        } else {
+            return 0;
+        }
+    }
+}
+
+static inline int TagIs(u32* tag, const char* name)
+{
+    if (*tag == StrHash(name)) {
+        return 1;
+    }
+    return 0;
+}
+
+// Restores the saved level actors and spawns the saved extra ones.
+extern "C" int fn_800C8F6C(ActorStream* s)
+{
+    PlaceF place;
+    SaveHeader* hdr;
+    int i;
+
+    if (s->used < 0x14) {
+        return 1;
+    }
+    if (!StreamCheckTag(s, lbl_804D2BA8)) {
+        return 1;
+    }
+    hdr = (SaveHeader*)StreamRead(s, sizeof(SaveHeader));
+    if (hdr->version != 4) {
+        return 1;
+    }
+    for (i = 0; i < hdr->movedCount; i++) {
+        u32* tag = (u32*)StreamRead(s, 4);
+        SavedActor* moved;
+        SavedActor* rec;
+        if (TagIs(tag, lbl_804D2BAC)) {
+            rec = (SavedActor*)StreamRead(s, 0x10);
+            moved = 0;
+        } else if (*tag == StrHash(lbl_804D2BB0)) {
+            rec = moved = (SavedActor*)StreamRead(s, 0x28);
+            MtxSetEuler((Mtx34*)&place, &moved->angles);
+            place.pos.x = moved->pos.x;
+            place.pos.y = moved->pos.y;
+            place.pos.z = moved->pos.z;
+        } else {
+            return 0;
+        }
+        Actor* a = (Actor*)(lbl_804D48D4 + (rec->handle & 0xFFFFFF) * 0x130);
+        s->actor = a;
+        if (moved != 0) {
+            PlacementToMatrix((Mtx34*)a, &place);
+        }
+    }
+    for (i = 0; i < hdr->spawnCount; i++) {
+        SavedSpawn* rec;
+        if (!StreamCheckTag(s, lbl_804D2BB4)) {
+            return 0;
+        }
+        rec = (SavedSpawn*)StreamRead(s, sizeof(SavedSpawn));
+        Actor* a = fn_800C7E80(&rec->def);
+        s->actor = a;
+        MtxSetEuler((Mtx34*)&place, &rec->base.angles);
+        place.pos.x = rec->base.pos.x;
+        place.pos.y = rec->base.pos.y;
+        place.pos.z = rec->base.pos.z;
+        PlacementToMatrix((Mtx34*)a, &place);
+    }
+    lbl_804D48E8 = 1;
+    return 1;
+}
+//@@end
 //@@800C9414
 // Finds the level object with the given id.
 extern "C" LevelObj* fn_800C9414(u32 id)
@@ -1053,13 +1364,67 @@ extern "C" void fn_800C9480(int msg, LevelFile* f, u32 size)
     FileFlushBuffer(f, size);
     lbl_804D48D0 = f;
     if (f->type == 0xB) {
-        f->data1C = (u8*)f + 0x20;
+        f->defs = (ActorDef*)((u8*)f + 0x20);
         lbl_804D48D0->objs = (LevelObj*)((u8*)f + lbl_804D48D0->count14 * 0x38 + 0x20);
     }
 }
 //@@end
-// TODO (not drafted yet, 0x308 bytes at 0x800C94E4)
-// fn_800C94E4
+//@@800C94E4
+// Message handler of the actor handles (type 1): finds the record and handles or forwards the message.
+extern "C" int fn_800C94E4(int id, int msg, void** data, int arg)
+{
+    CollideQuery* query = (CollideQuery*)data;
+    int result = 0;
+    int index = id & 0xFFFFFF;
+    int handle = index | 0x1000000;
+    int used;
+    Actor* a;
+
+    if (index < 0 || index >= lbl_804D48E4 + 0x20) {
+        return 0;
+    }
+    if (index < lbl_804D48E4) {
+        used = (1 << (id & 0x1F)) & lbl_804D48D8[index / 32];
+        a = (Actor*)(lbl_804D48D4 + index * 0x130);
+    } else {
+        index -= lbl_804D48E4;
+        used = (1 << (index & 0x1F)) & lbl_804D48E0[index / 32];
+        a = (Actor*)(lbl_804D48DC + index * 0x168);
+    }
+    if (used == 0) {
+        return 0;
+    }
+    query->actor = a;
+    if (a->flags & 0x01000000) {
+        return 0;
+    }
+    switch (msg) {
+    case 0x414: {
+        float dt = *(float*)&data[1];
+        ActorStep((Actor*)data[0], dt);
+        ((Actor*)data[0])->unk4C |= 0x400;
+        return 1;
+    }
+    case 0x7100:
+        return 0;
+    case 0x7101:
+        return fn_800C8F6C((ActorStream*)data);
+    default:
+        result = fn_800C5210(handle, msg, query);
+        if (result == 0) {
+            result = fn_80084540(handle, msg, query, &result);
+            if (result == 0) {
+                if (a->w.type != 0 && a->w.type->msg != 0) {
+                    result = ((int (*)(int, int, void*, int))a->w.type->msg)(handle, msg, query, arg);
+                } else {
+                    result = ActorDefaultMsg((Actor*)handle, msg, query, arg);
+                }
+            }
+        }
+        return result;
+    }
+}
+//@@end
 //@@800C97EC
 extern "C" void fn_800C97EC(int h)
 {
