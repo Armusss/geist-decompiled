@@ -1222,7 +1222,8 @@ struct HazardProbePoint {
 };
 
 void ActorGetMatrix(Mtx34*, Actor*);
-s32 ModelBoneHitCapsule(s32, s32, f32, s32);
+struct Box;
+int ModelBoneHitCapsule(Box* box, Mtx34* mtx, f32 radius, Vec3* center);
 extern "C" void fn_8016D864(HazardProbePoint*, s32);
 
 // Spline collision-test callback (the probe filter registered by
@@ -1249,8 +1250,8 @@ s32 HazardSplineProbeFilter(SplineHitData* hit, SplineHitCtx* ctx) {
         ActorGetMatrix(&matrix, (Actor*)actor);
         fn_8016D864(&point, *(s32*)((u8*)actor + 0x40));
         if (actor != ctx->actor && (s32)actor->kind != ctx->zone->unk7C &&
-            ModelBoneHitCapsule((s32)&point, (s32)&matrix, lbl_804D7810,
-                                (s32)&ctx->zone->pos) == 0) {
+            ModelBoneHitCapsule((Box*)&point, &matrix, lbl_804D7810,
+                                (Vec3*)&ctx->zone->pos) == 0) {
             return 1;
         }
     }

@@ -761,11 +761,11 @@ int ModelBoneHitSweep(int a, int b, int model, int shapes, int* outBone, int* ou
     return found;
 }
 
-int ModelBoneHitCapsule(int model, int a, float b, int c) {
+int ModelBoneHitCapsule(Box* box, Mtx34* mtx, float radius, Vec3* center) {
     int result;
 
     fn_80008E34(9);
-    result = fn_80032E54(model, a, b, c);
+    result = fn_80032E54((int)box, (int)mtx, radius, (int)center);
     fn_80008DFC(9);
     return result;
 }
