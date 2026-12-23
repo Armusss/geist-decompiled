@@ -366,6 +366,8 @@ struct EventState {
     float f64;              // 0x64
     unsigned char pad68[0x54];
     int fBC;                // 0xBC
+    unsigned char padC0[0x1C];
+    int (*filter)();        // 0xDC
 };
 
 // Pending item slot on the owner: the handle of the actor the item points at,
@@ -414,7 +416,9 @@ struct EventOwner {
     unsigned char unk894[4]; // 0x894
     unsigned char pad898[0x54];
     int itemState;          // 0x8EC
-    unsigned char pad8F0[0x14];
+    unsigned char pad8F0[0x8];
+    int unk8F8;             // 0x8F8
+    unsigned char pad8FC[0x8];
     float f904;             // 0x904
 };
 
@@ -428,7 +432,7 @@ struct TrackedActor {
 extern "C" {
 int rand();
 int fn_80117FB4();
-void fn_80117FF8(void* state, unsigned long hash, int* out);
+int fn_80117FF8(void* state, unsigned long hash, int* out);
 void fn_80118084(void* state, unsigned long hash, int* out);
 TrackedActor* fn_8002394C();
 int fn_800BC01C(void* owner, float* pos);
@@ -2872,8 +2876,187 @@ int ItemSetInfoType(int value, void* arg)
     return 1;
 }
 
-// TODO fn_8011FCEC (0x674 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_8011FCEC(void);
+// Payload of the item's message handler; the sender's actor is the first word. Messages 0 and 0x7300 use
+// the words from 0x10 on to set how the HUD icons are drawn.
+struct ItemMsg {
+    EventOwner* owner;      // 0x00
+    int unk04;              // 0x04
+    int unk08;              // 0x08
+    int value;              // 0x0C
+    int hudMode;            // 0x10
+    unsigned char color[4]; // 0x14
+    int hudArg;             // 0x18
+};
+
+extern "C" {
+int U80116B28RampValue(void* owner, void* rate);
+int fn_80116D40(void* owner, void* out);
+int fn_80019F88(void* msg, void* owner);
+int fn_80158AFC(int id, void* msg);
+void fn_80026B50(void* p, int a, int b);
+void fn_800A3210(void* owner);
+void fn_800CD5D8(void* p, int value);
+int fn_800F8130(int itemState, int index);
+int fn_800F81EC(int itemState);
+void fn_800F825C(int itemState, int item, int a);
+}
+void Fn800F7F5C(int itemState, int item, int type, int id, void* pos, float f);
+
+// Shared by messages 0 and 0x7300 (retail repeats the whole block).
+static inline int ItemDrawHud(EventOwner* owner, ItemMsg* msg)
+{
+    if (fn_80116E08(owner) == 0) {
+        if (PlayerInHost(GetPlayer()) != 0) {
+            fn_80026B50(&msg->hudMode, 0x80, 1);
+            if (msg->hudArg == 0) {
+                return 1;
+            }
+            msg->color[0] = 0;
+            msg->color[1] = 0;
+            msg->color[2] = 0;
+            msg->color[3] = 0;
+            msg->hudMode = 1;
+        } else {
+            msg->color[0] = 0xFF;
+            msg->color[1] = 0xFF;
+            msg->color[2] = 0xFF;
+            msg->color[3] = 0xFF;
+            msg->hudMode = 1;
+        }
+    }
+    DrawItemStatusIcons(owner);
+    return 0;
+}
+
+// The item's message handler.
+extern "C" int fn_8011FCEC(int message, ItemMsg* msg)
+{
+    EventOwner* owner = msg->owner;
+
+    if (owner->state->filter != 0 && owner->state->filter() != 0) {
+        return 1;
+    }
+    switch (message) {
+    case 0:
+        if (owner == 0) {
+            return 0;
+        }
+        if (fn_80158AFC(OwnerId((Owner*)owner), msg) != 0) {
+            return 1;
+        }
+        return ItemDrawHud(owner, msg);
+    case 0x7300:
+        if (owner == 0) {
+            return 0;
+        }
+        return ItemDrawHud(owner, msg);
+    case 0xA:
+        return fn_80116E08(owner) == 0;
+    case 0xC14:
+        switch (msg->value) {
+        case 0x6C345908: {
+            int held = owner->f5D0;
+            int effect = owner->state->fBC;
+            if (effect != -1) {
+                fn_80116E30(owner);
+                fn_800FC764(effect, 0);
+            }
+            fn_800A3210(owner);
+            owner->f5D0 = held;
+            fn_800CD5D8((char*)owner + 0x5B0, held);
+            owner->unk8F8 = 1;
+            return 1;
+        }
+        case 0x8140BB1F: {
+            UnlockMsg um;
+            um.unk4 = msg->unk04;
+            um.flags = OwnerId((Owner*)owner);
+            um.key = 0x7C3F4E3E;
+            SendMsg(0x4B000000, 0xC14, &um);
+            return 1;
+        }
+        case 0x274B01CB: {
+            float pos[3];
+            int id = OwnerId((Owner*)owner);
+            int i = fn_800F81EC(owner->itemState) - 1;
+            pos[0] = owner->posX;
+            pos[1] = owner->posY;
+            pos[2] = owner->posZ;
+            for (; i >= 0; i--) {
+                int item = fn_800F8130(owner->itemState, i);
+                switch (fn_800F8AF4(item)) {
+                case 0x6B4B4A10:
+                case 0x114F1979:
+                case 0x21425B82:
+                case 0xFAD5AC93:
+                case 0x6BA1BC35:
+                case 0xDBEC014D:
+                case 0xE54B6BDB:
+                case 0x154F7C95:
+                    Fn800F7F5C(owner->itemState, item, 0x2026EF, id, pos, owner->f138);
+                    fn_800F825C(owner->itemState, item, 1);
+                    break;
+                }
+            }
+            return 1;
+        }
+        default:
+            return 0;
+        }
+    case 0x1501:
+        return ItemHitMessage((EffectOwner*)owner, (EffectMsg*)msg);
+    case 0xC0A:
+        return U80116B28RampValue(owner, msg);
+    case 0x400: {
+        Msg400* reply = (Msg400*)msg;
+        if (owner == 0 || reply == 0) {
+            return 0;
+        }
+        reply->ownerId = OwnerId((Owner*)owner);
+        reply->state = owner->f904 > 0.0f ? 1 : 0;
+        reply->f10 = 1.0f;
+        reply->f14 = 1.0f;
+        reply->flags = owner->state->fBC == -1 ? 1 : 2;
+        reply->unk1c = 0;
+        return 1;
+    }
+    case 0x401:
+        return fn_80116D40(owner, msg);
+    case 0x407:
+        return ItemWearMessage((WearOwner*)owner, (ExtraMsg*)msg);
+    case 0x40A:
+        if (owner->f904 <= 0.0f) {
+            return 0;
+        }
+        if (msg->unk08 == 0x3CA34BD6 && fn_80116E08(owner) != 0 &&
+            fn_800F7C64(owner->itemState, 0xDC95C315) <= 0 && fn_800FC3B8(0x14) == 0) {
+            msg->value = 0x7F044060;
+            return 1;
+        }
+        return 0;
+    case 0x41E:
+        if (fn_80117FF8(owner->state, msg->unk04, &msg->value) != 0) {
+            return 1;
+        }
+        return fn_8011F66C(owner, (QueryMsg*)msg);
+    case 0x41D:
+        if (owner == 0) {
+            return 0;
+        }
+        if (fn_80019F88(msg, owner) != 0) {
+            return 1;
+        }
+        switch (msg->unk04) {
+        case 0x0C343772:
+            fn_800CD5D8((char*)owner + 0x5B0, msg->value);
+            return 1;
+        default:
+            return 0;
+        }
+    default:
+        return 0;
+    }
+}
 
 // Per-frame item update: runs the current item state's callbacks, keeps the
 // zone and the attachment position in sync and refreshes the carried state.
