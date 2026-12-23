@@ -188,13 +188,14 @@ struct EnemyData {
     int f0;          // 0x00
     int state;       // 0x04
     int f8;          // 0x08
-    u8 padC[0x14 - 0xC];
+    u8 padC[0x10 - 0xC];
+    int f10;         // 0x10: handle of the body this one follows
     int f14;         // 0x14
     u8 pad18[0x24 - 0x18];
     float f24;       // 0x24
     u8 pad28[0x34 - 0x28];
     float f34;       // 0x34
-    u8 pad38[0x3C - 0x38];
+    float f38;       // 0x38
     float f3C;       // 0x3C
     u8 pad40[0x50 - 0x40];
     float f50;       // 0x50
@@ -238,7 +239,9 @@ struct EnemyObj {
     EnemyDesc* desc; // 0xC4
     u8 padC8[0x130 - 0xC8];
     EnemyData* data; // 0x130
-    u8 pad134[0x240 - 0x134];
+    u8 pad134[0x138 - 0x134];
+    float f138;      // 0x138
+    u8 pad13C[0x240 - 0x13C];
     Vec3 vel;        // 0x240
     float pitch;     // 0x24C
     float f250;      // 0x250
@@ -458,8 +461,50 @@ extern "C" int fn_801AE50C(void* oArg) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x1A4 bytes at 0x801AEA0C): game logic
-extern "C" void fn_801AEA0C();
+int FollowOffsetUpdate(void* self);
+float fn_80017084(float degrees);
+extern "C" void fn_8016D614(Vec3* out, Vec3* a, Vec3* b);
+extern "C" void fn_8016D648(Vec3* out, Vec3* a, Vec3* b);
+extern float lbl_804D31B0;
+extern float lbl_804D31B4;
+extern float lbl_804D31B8;
+
+static inline void Vec3Scale(Vec3* v, float s) {
+    v->x *= s;
+    v->y *= s;
+    v->z *= s;
+}
+
+// Blends this body with the one it follows, with a weight that pulses with time.
+extern "C" int fn_801AEA0C(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyData* d;
+    EnemyObj* o = (EnemyObj*)oArg;
+    d = o->data;
+    EnemyObj* msg[8];
+    if (SendMsg(d->f10, 0x400, msg) == 0 || msg[0] == 0) {
+        return FollowOffsetUpdate(o);
+    }
+    EnemyObj* other = msg[0];
+    float t = lbl_804D31B4 * fn_80017084(0.04f * d->f38);
+    t += lbl_804D31B0;
+    fn_8016D68C(&o->pitch, &other->pitch);
+    FollowOffsetUpdate(o);
+    FollowOffsetUpdate(other);
+    Vec3 turn;
+    fn_8016D614(&turn, &other->follow.rot, &o->follow.rot);
+    Vec3Scale(&turn, t);
+    fn_8016D648(&o->follow.rot, &o->follow.rot, &turn);
+    o->follow.rot.x *= 0.1f;
+    Vec3Scale(&other->follow.offset, t);
+    Vec3Scale(&o->follow.offset, 1.0f - t);
+    o->follow.offset.x += other->follow.offset.x;
+    o->follow.offset.y += other->follow.offset.y;
+    o->follow.offset.z += other->follow.offset.z;
+    return 1;
+}
 
 struct PhysLink {
     u8 pad00[0xBC];
@@ -503,8 +548,48 @@ float EnemyZero() {
     return 0.0f;
 }
 
-// TODO (not drafted yet, 0x1B0 bytes at 0x801AEC68): game logic
-extern "C" void fn_801AEC68();
+extern "C" void fn_800B5BF8(void* obj, Vec3* out);
+
+static inline void Vec3Add(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->x + b->x;
+    out->y = a->y + b->y;
+    out->z = a->z + b->z;
+}
+
+// Advances the pulse and blends the two bodies' vectors (fn_800B5BF8) with it; returns 0.4f unless the result is zero.
+extern "C" float fn_801AEC68(void* oArg, Vec3* out) {
+    if (oArg == 0) {
+        return 0.0f;
+    }
+    EnemyData* d;
+    EnemyObj* other;
+    EnemyObj* o = (EnemyObj*)oArg;
+    d = o->data;
+    EnemyObj* msg[8];
+    if (SendMsg(d->f10, 0x400, msg) != 0) {
+        other = msg[0];
+        d->f38 += o->f138;
+        float t = lbl_804D31B4 * fn_80017084(0.04f * d->f38);
+        t += lbl_804D31B0;
+        t -= d->f3C * lbl_804D31B8;
+        Vec3 a;
+        Vec3 b;
+        fn_800B5BF8(other, &a);
+        fn_800B5BF8(o, &b);
+        float s = 1.0f - t;
+        Vec3Scale(&a, t);
+        Vec3Scale(&b, s);
+        Vec3Add(out, &a, &b);
+        float absZ = __fabsf(out->z);
+        float absX = __fabsf(out->x);
+        float absY = __fabsf(out->y);
+        if ((absZ > 1.1920929e-07f) + (absX > 1.1920929e-07f) + (absY > 1.1920929e-07f) == 0) {
+            return 0.0f;
+        }
+        return 0.4f;
+    }
+    return 0.0f;
+}
 
 struct HitQuery {
     Actor* ignore;   // 0x00
