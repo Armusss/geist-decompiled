@@ -2,6 +2,7 @@
 // Names are placeholders; the code is matched against the retail DOL.
 
 #include <dolphin/gx.h>
+#include <math.h>
 
 void GfxFrameSwap(void);
 void GfxFrameBegin(void);
@@ -17,6 +18,25 @@ extern GXColor lbl_804D2C3C;
 
 void fn_800ED4CC(void);
 void fn_800ECE14(GXColor color, float x, float y, float width, float height, float radius);
+
+// One corner of the box textures' 64 x 64 vertex grid.
+struct BoxVertex {
+    float x, y;
+};
+
+// Square root through the reciprocal square root estimate (as in u_80227DD8).  Retail has the paired-single
+// asm block (lfs/ps_rsqrte/ps_res/stfs); kept in C while the unit does not fully match.
+static inline float FastSqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = __fres(__frsqrte(x));
+    }
+    return r;
+}
+
+void fn_800ED150(BoxVertex* vertices, float* alpha, GXColor color);
 
 // Ends the frame, starts the next one and clears it (a copy of fn_800ECB18's body: calling this from it moves its stack slots).
 static inline void NextClearedFrame(void) {
@@ -151,5 +171,65 @@ void fn_800ECB18(void) {
     GfxFrameBegin();
     GXSetCopyClear(clear, 0xFFFFFF);
     fn_800ED4CC();
+}
+
+// Draws a soft round spot of the given size centered at (x, y).
+void fn_800ECB60(GXColor color, float x, float y, float width, float height) {
+    float alpha[64][64];
+    BoxVertex vertices[64][64];
+    int i;
+    int j;
+
+    for (i = 0; i < 64; i++) {
+        for (j = 0; j < 64; j++) {
+            vertices[i][j].x = x - 0.5f * width + width * i / 63.0f;
+            vertices[i][j].y = y - 0.5f * height + height * j / 63.0f;
+
+            float dx = i - 31.5f;
+            float dy = j - 31.5f;
+            float distance = FastSqrt(dx * dx + dy * dy);
+
+            if (distance >= 31.5f) {
+                alpha[i][j] = 0.0f;
+            } else {
+                alpha[i][j] = color.a * (1.0f - (float)sin(distance / 31.5f)) / 255.0f;
+            }
+        }
+    }
+    fn_800ED150(&vertices[0][0], &alpha[0][0], color);
+}
+
+// Draws a box from (x, y) down to (x + width, y - height) with soft round corners of the given size.
+void fn_800ECE14(GXColor color, float x, float y, float width, float height, float radius) {
+    float alpha[64][64];
+    BoxVertex vertices[64][64];
+    int i;
+    int j;
+
+    for (i = 0; i < 64; i++) {
+        for (j = 0; j < 64; j++) {
+            if (i < 32) {
+                vertices[i][j].x = x - 0.5f * radius + radius * i / 63.0f;
+            } else {
+                vertices[i][j].x = x + width - 0.5f * radius + radius * i / 63.0f;
+            }
+            if (j < 32) {
+                vertices[i][j].y = y + 0.5f * radius - radius * j / 63.0f;
+            } else {
+                vertices[i][j].y = y - height + 0.5f * radius - radius * j / 63.0f;
+            }
+
+            float dx = i - 31.5f;
+            float dy = j - 31.5f;
+            float distance = FastSqrt(dx * dx + dy * dy);
+
+            if (distance >= 31.5f) {
+                alpha[i][j] = 0.0f;
+            } else {
+                alpha[i][j] = color.a * (1.0f - (float)sin(distance / 31.5f)) / 255.0f;
+            }
+        }
+    }
+    fn_800ED150(&vertices[0][0], &alpha[0][0], color);
 }
 }
