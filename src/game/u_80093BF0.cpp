@@ -118,6 +118,7 @@ void MeshDraw(Mesh* mesh);
 extern "C" double pow(double x, double y);
 extern "C" double sin(double x);
 extern "C" double cos(double x);
+extern int __float_nan[];
 
 // The distorted screen is drawn as a grid of GRID_CELLS x GRID_CELLS cells, two triangles each.
 enum {
@@ -1303,8 +1304,101 @@ void fn_8009925C(int alpha, float time, float strength) {
 // (declared above)
 // TODO (not drafted yet, 0x668 bytes at 0x80099F18)
 // (declared above)
-// TODO (not drafted yet, 0x848 bytes at 0x8009A580)
-extern "C" void fn_8009A580();
+// The game's MSL sqrtf (inline in its math.h), as in ode/matrix.cpp.
+static inline int FpClassifyf(float x) {
+    switch (*(unsigned long*)&x & 0x7F800000U) {
+    case 0x7F800000U:
+        if (*(unsigned long*)&x & 0x007FFFFFU) {
+            return 1;
+        }
+        return 2;
+    case 0:
+        if (*(unsigned long*)&x & 0x007FFFFFU) {
+            return 5;
+        }
+        return 3;
+    default:
+        return 4;
+    }
+}
+
+static inline float Sqrtf(float x) {
+    static const double _half = 0.5;
+    static const double _three = 3.0;
+
+    if (x > 0.0f) {
+        double dmag = (double)x;
+        double guess = __frsqrte(dmag);
+        guess = _half * guess * (_three - guess * guess * dmag);
+        guess = _half * guess * (_three - guess * guess * dmag);
+        guess = _half * guess * (_three - guess * guess * dmag);
+        return (float)(dmag * guess);
+    } else if (x < 0.0) {
+        return *(float*)__float_nan;
+    } else if (FpClassifyf(x) == 1) {
+        return *(float*)__float_nan;
+    }
+    return x;
+}
+
+// The smaller value. Inlined: retail loads the 255.0f before the converted alpha and evaluates the product once.
+static inline float Minf(float a, float b) {
+    return a < b ? a : b;
+}
+
+//@@8009A580
+// Draws the current texture over the whole screen as a slowly waving grid, tinted (192, 210, 255) and fading out
+// towards the middle. scale: size of the texture area.
+extern "C" void fn_8009A580(u8 alpha, float time, float scale);
+void fn_8009A580(u8 alpha, float time, float scale) {
+    MeshVertex verts[GRID_VERTS];
+    MeshPrim prims[GRID_PRIMS];
+    Mesh mesh = {0, verts, prims, GRID_VERTS, GRID_PRIMS};
+    int n;
+    int x, y;
+    for (y = 0; y < GRID_POINTS; y++) {
+        for (x = 0; x < GRID_POINTS; x++) {
+            float fx = (float)x / GRID_CELLS;
+            float fy = (float)y / GRID_CELLS;
+            float dx = 0.5f * ((8.5f - x) / GRID_POINTS);
+            float dy = 0.5f * ((8.5f - y) / GRID_POINTS);
+            float dist = Sqrtf(dx * dx + dy * dy);
+            float fade;
+            n = y * GRID_POINTS + x;
+            verts[n].u = scale * fx + 0.25f * (float)sin(fy + time) / GRID_CELLS;
+            verts[n].v = 0.05 * time * scale + (0.25f * (float)cos(fx + time) / GRID_CELLS + fy);
+            verts[n].x = fx;
+            verts[n].y = fy;
+            verts[n].z = 0.0f;
+            fade = (float)sin(1.5707964f * dist);
+            verts[n].r = 192;
+            verts[n].g = 210;
+            verts[n].b = 255;
+            verts[n].a = Minf(255.0f, fade * alpha);
+        }
+    }
+    n = 0;
+    for (y = 0; y < GRID_CELLS; y++) {
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = y * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + GRID_POINTS;
+            prims[n].idx[2] = prims[n].idx[0] + 1;
+            n++;
+        }
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = (y + 1) * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + 1;
+            prims[n].idx[2] = prims[n].idx[1] - GRID_POINTS;
+            n++;
+        }
+    }
+    MeshDraw(&mesh);
+}
+//@@end
 // TODO (not drafted yet, 0xB78 bytes at 0x8009ADC8)
 // (declared above)
 // TODO (not drafted yet, 0xB64 bytes at 0x8009B940)
