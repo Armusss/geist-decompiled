@@ -1099,6 +1099,12 @@ void TextDrawChar(int tex);
 void DebugTextPos(int x, int y, int z);
 void DebugText(const char* fmt, ...);
 
+// Hunt kill-report texts (retail keeps them in 1-entry tables indexed by Rand(), the last one plain).
+static const char* sHuntKilled[] = {" killed "};
+static const char* sHuntSuicide[] = {" kills himself"};
+static const char* sHuntDied[] = {" died"};
+static const char* sHuntTeamKill = " is a team killer -1 point.";
+
 // Draws the other teams' scores of one hunt slot while it is shown (dt = 0 turns it off again).
 extern "C" void fn_8013F8E8(int slot, float dt) {
     static int sCount = fn_800FD3DC();
@@ -1177,6 +1183,89 @@ extern "C" void fn_8013F8E8(int slot, float dt) {
 }
 
 extern "C" void fn_8013FCEC(void) {}
+
+struct HuntScreen {
+    u8 pad00[0x1C];
+    int players;  // 0x1C
+};
+
+extern "C" {
+char* fn_800FD334(int player);
+u32 fn_800FD6EC(int player);
+}
+int Rand();
+void HudMessageN(int slot, const char* text, unsigned long len, float r, float g, float b, float scale);
+
+// Writes a player's name in his team colour; returns the length with the terminator.
+static inline int HuntColorName(char* buf, float* color, int player) {
+    int r;
+    int g;
+    int b;
+    int a;
+    a = (int)(255.0f * color[3]);
+    b = (int)(255.0f * color[2]);
+    g = (int)(255.0f * color[1]);
+    r = (int)(255.0f * color[0]);
+    return sprintf(buf, "\x02%c%c%c%c\x01%s", r, g, b, a, fn_800FD334(player)) + 1;
+}
+
+// Tells every player of the hunt that `victim` was killed by `scorer` (-1: nobody).
+extern "C" void fn_8013FCF0(HuntScreen* screen, int victim, int scorer) {
+    float* victimColor = fn_800FD424(PlayerTeam(victim));
+    float* scorerColor = fn_800FD424(PlayerTeam(scorer));
+    char msg[0x100];
+    char victimName[0x40];
+    char scorerName[0x40];
+    int victimLen = HuntColorName(victimName, victimColor, victim);
+    int scorerLen = HuntColorName(scorerName, scorerColor, scorer);
+    int i;
+
+    for (i = 0; i < screen->players; i++) {
+        u32 handle = fn_800FD6EC(i);
+        int team = PlayerTeam(i);
+        int len;
+
+        if ((int)(handle >> 24) != 2) {
+            continue;
+        }
+        if (victim == scorer) {
+            if (team != PlayerTeam(victim)) {
+                continue;
+            }
+            int pick = Rand() % 1;
+            memcpy(msg, victimName, victimLen);
+            len = sprintf(msg + victimLen, "\x02\xff\xff\xff\xff\x01%s", sHuntSuicide[pick]);
+            len += victimLen;
+            len++;
+        } else if (victim == -1) {
+            int pick = Rand() % 1;
+            memcpy(msg, scorerName, scorerLen);
+            len = sprintf(msg + scorerLen, "\x02\xff\xff\xff\xff\x01%s", sHuntDied[pick]);
+            len += scorerLen;
+            len++;
+        } else if (team == PlayerTeam(scorer)) {
+            if (team != PlayerTeam(victim)) {
+                continue;
+            }
+            memcpy(msg, victimName, victimLen);
+            len = sprintf(msg + victimLen, "\x02\xff\xff\xff\xff\x01%s", sHuntTeamKill);
+            len += victimLen;
+            len++;
+        } else if (team == PlayerTeam(victim) || team == PlayerTeam(scorer)) {
+            int pick = Rand() % 1;
+            memcpy(msg, victimName, victimLen);
+            len = sprintf(msg + victimLen, "\x02\xff\xff\xff\xff\x01%s", sHuntKilled[pick]);
+            len += victimLen;
+            len++;
+            memcpy(msg + len, scorerName, scorerLen);
+            len += scorerLen;
+        } else {
+            continue;
+        }
+        HudMessageN(i, msg, len, 1.0f, 1.0f, 1.0f, 20.0f);
+    }
+}
+
 
 // Formats a time in milliseconds as "minutes:seconds.hundredths".
 extern "C" void fn_801406B0(char* buf, float time) {
