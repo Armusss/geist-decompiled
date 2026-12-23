@@ -3175,7 +3175,7 @@ struct RailMsg41E;
 
 int ScannableBeamSetParam(ScannableBeam* beam, RailMsg41E* msg);
 int ScannableBeamInit(ScannableBeam* beam);
-unsigned long OLTFindValue(unsigned long table, int id);
+const char* OLTFindValue(unsigned long table, int id);
 extern "C" void fn_800C9B68(Actor* actor);
 extern "C" void fn_800C9C68(Actor* actor);
 extern "C" int fn_801174B0(Actor* actor, Actor* target);
