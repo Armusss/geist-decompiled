@@ -1324,6 +1324,23 @@ void fn_80165DA8(Hud* hud) {
     hud->unk15B4 = 1;
 }
 
+// Screen rectangle and colour of a HUD element (as in u_8013CA38).
+struct HudLayout {
+    int x, y, w, h;           // 0x00
+    u8 r, g, b, a;            // 0x10
+};
+extern "C" int fn_8013EB40(unsigned long key, HudLayout* out);
+extern "C" int fn_800F8AF4(int handle);
+void TextBegin();
+void TextSetAlign(int align);
+void TextSetColor(int r, int g, int b, int a);
+void TextSetFlags(int a, int b);
+void TextSizeScaled(int size);
+void TextDraw(const char* text, u32 len);
+void DebugTextPos(int x, int y, int mode);
+void DebugText(const char* format, ...);
+const char* StrFindKey(u32 key, u32* len);
+
 // Lowers two HUD gauges by the given amount.
 void HudGaugesSubtract(Hud* hud, float amount) {
     if (hud == 0) {
@@ -1399,6 +1416,163 @@ extern "C" void fn_80166A70(Hud* hud, HudElem* e) {
             fn_80166EE0(hud, &e->prompt1);
         }
     }
+}
+
+// Draws the second prompt (the possession gauge or a plain text) and consumes it.
+extern "C" void fn_80166EE0(Hud* hud, HudPrompt* prompt) {
+    if (prompt->key != 0) {
+        u32 len = 0;
+        int plain = 0;
+        if (prompt->key == 0xBA915556) {
+            plain = 1;
+        }
+        TextBegin();
+        int split = fn_80049940();
+        if (plain || (prompt->count >= 0 && prompt->total >= 0)) {
+            HudLayout l;
+            if (!plain) {
+                float ratio = (float)prompt->count / (float)prompt->total;
+                int r, g, b;
+                if (ratio >= 0.5f) {
+                    r = 0x4C;
+                    g = 0x5E;
+                    b = 0x47;
+                } else if (ratio >= 0.2f) {
+                    r = 0x47;
+                    g = 0x6A;
+                    b = 0x6A;
+                } else {
+                    r = 0x6A;
+                    g = 0x5D;
+                    b = 0x6F;
+                }
+                if (!split) {
+                    fn_8013EB40(0xE5C0DCB9, &l);
+                    GhostShotDrawSprite(AssetFind(0xF2E2BEB8, 0x390B6CC0), l.x, l.y, l.w, l.h, l.r, l.g, l.b, l.a,
+                                        1.0f, 1.0f, 1.0f, 1.0f);
+                    fn_8013EB40(0xD6DB69A2, &l);
+                    GhostShotDrawSprite(-3, l.x, l.y, l.w, l.h, l.r, l.g, l.b, l.a, 1.0f, 1.0f, 1.0f, ratio);
+                }
+                if (!split) {
+                    fn_8013EB40(0x60B82EB3, &l);
+                } else {
+                    fn_8013EB40(0x9B5C7B46, &l);
+                }
+                if (!split) {
+                    GhostShotDrawSprite(-3, l.x, l.y, l.w, l.h, r, g, b, l.a, 1.0f, 1.0f, 1.0f, ratio);
+                } else {
+                    GhostShotDrawSprite(-3, l.x, l.y, l.w, l.h, r, g, b, l.a, 1.0f, 1.0f, ratio, 1.0f);
+                }
+            }
+            if (!split) {
+                fn_8013EB40(0xE06C37A6, &l);
+                TextSetAlign(8);
+                TextSetColor(l.r, l.g, l.b, (u8)(int)(l.a * hud->unk15E4));
+                TextSizeScaled(l.h);
+                DebugTextPos(l.x, l.y, 2);
+                TextSetFlags(1, 0);
+                const char* text = StrFindKey(prompt->key, &len);
+                TextDraw(text, len);
+            }
+            if (prompt->unk4 >= 0 && !split) {
+                fn_8013EB40(0xE06F0248, &l);
+                TextSetAlign(8);
+                TextSetColor(l.r, l.g, l.b, l.a);
+                TextSizeScaled(l.h);
+                DebugTextPos(l.x, l.y, 1);
+                DebugText("%d", prompt->count);
+            }
+        }
+    }
+    prompt->key = 0;
+}
+
+// Draws the first prompt: a gauge with its text and count, or an icon and text when there is no count.
+extern "C" void fn_80167278(Hud* hud, HudPrompt* prompt, int arg) {
+    if (prompt->key != 0) {
+        u32 len = 0;
+        TextBegin();
+        int split = fn_80049940();
+        HudLayout l;
+        if (prompt->count >= 0 && prompt->total >= 0) {
+            float ratio = (float)prompt->count / (float)prompt->total;
+            int r, g, b;
+            if (ratio >= 0.5f) {
+                r = 0x4C;
+                g = 0x5E;
+                b = 0x47;
+            } else if (ratio >= 0.2f) {
+                r = 0x47;
+                g = 0x6A;
+                b = 0x6A;
+            } else {
+                r = 0x6A;
+                g = 0x5D;
+                b = 0x6F;
+            }
+            if (!split) {
+                fn_8013EB40(0x6B3B5C82, &l);
+                GhostShotDrawSprite(AssetFind(0xF2E2BEB8, 0x390B6CC0), l.x, l.y, l.w, l.h, l.r, l.g, l.b, l.a, 1.0f,
+                                    1.0f, 1.0f, 1.0f);
+                fn_8013EB40(0xB0E2F9, &l);
+                GhostShotDrawSprite(-3, l.x, l.y, l.w, l.h, l.r, l.g, l.b, l.a, 1.0f, 1.0f, 1.0f, ratio);
+            }
+            if (!split) {
+                fn_8013EB40(0x0BF5EB8A, &l);
+            } else {
+                fn_8013EB40(0xFE38804F, &l);
+            }
+            if (!split) {
+                GhostShotDrawSprite(-3, l.x, l.y, l.w, l.h, r, g, b, l.a, 1.0f, 1.0f, 1.0f, ratio);
+            } else {
+                GhostShotDrawSprite(-3, l.x, l.y, l.w, l.h, r, g, b, l.a, 1.0f, 1.0f, ratio, 1.0f);
+            }
+            if (prompt->unk4 >= 0) {
+                int kind;
+                QueryGet(&kind, hud->id, 0xDFF3097A);
+                // Neither asset id is used afterwards in retail.
+                if (fn_800F8AF4(kind) == 0x13DC9) {
+                    AssetFind(0xF2E2BEB8, 0xFFE583FD);
+                } else {
+                    AssetFind(0xF2E2BEB8, 0xA3A10C00);
+                }
+            }
+            if (!split) {
+                fn_8013EB40(0x10D13E3D, &l);
+                TextSetFlags(1, 0);
+                TextSetAlign(8);
+                TextSetColor(l.r, l.g, l.b, (u8)(int)(l.a * hud->unk15E4));
+                TextSizeScaled(l.h);
+                DebugTextPos(l.x, l.y, 2);
+                TextSetFlags(1, 0);
+                const char* text = StrFindKey(prompt->key, &len);
+                TextDraw(text, len);
+            }
+            if (prompt->unk4 >= 0 && !split && prompt->total != 1) {
+                fn_8013EB40(0x10D408DF, &l);
+                TextSetAlign(8);
+                TextSetColor(l.r, l.g, l.b, l.a);
+                TextSizeScaled(l.h);
+                DebugTextPos(l.x, l.y, 1);
+                DebugText("%2d", prompt->count);
+            }
+        } else {
+            fn_8013EB40(0x08AF82A3, &l);
+            GhostShotDrawSprite(lbl_804D4F00, l.x, l.y, l.w, l.h, l.r, l.g, l.b, l.a, 1.0f, 0.69f, 0.27f, 1.0f);
+            fn_8013EB40(0xB920F596, &l);
+            GhostShotDrawSprite(AssetFind(0xF2E2BEB8, 0xEEAE3D6D), l.x, l.y, l.w, l.h, l.r, l.g, l.b, l.a, 1.0f,
+                                0.5f, 1.0f, 0.5f);
+            fn_8013EB40(0x0DDA3F1D, &l);
+            TextSetAlign(8);
+            TextSetColor(l.r, l.g, l.b, l.a);
+            TextSizeScaled(l.h);
+            DebugTextPos(l.x, l.y, 2);
+            TextSetFlags(1, 0);
+            const char* text = StrFindKey(prompt->key, &len);
+            TextDraw(text, len);
+        }
+    }
+    prompt->key = 0;
 }
 
 extern int lbl_804D4EF8;
