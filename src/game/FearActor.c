@@ -180,7 +180,9 @@ struct Actor {
     u8 mUnk320[0x328 - 0x320];  // 0x320
     int mUnk328;                // 0x328 button state
     int mUnk32C;                // 0x32C button state
-    u8 mUnk330[0x350 - 0x330];  // 0x330
+    u8 mUnk330[0x334 - 0x330];  // 0x330
+    int mUnk334;                // 0x334
+    u8 mUnk338[0x350 - 0x338];  // 0x338
     int mUnk350;                // 0x350 button state
     int mUnk354;                // 0x354
     int mUnk358;                // 0x358
@@ -188,11 +190,16 @@ struct Actor {
     int mUnk360;                // 0x360
     u8 mUnk364[0x380 - 0x364];  // 0x364
     int mUnk380;                // 0x380 button state
-    u8 mUnk384[0x584 - 0x384];  // 0x384
+    u8 mUnk384[0x390 - 0x384];  // 0x384
+    float mUnk390;              // 0x390
+    float mUnk394;              // 0x394
+    u8 mUnk398[0x584 - 0x398];  // 0x398
     u32 mFlags584;              // 0x584
     int mUnk588;                // 0x588
     int mUnk58C;                // 0x58C pad/controller number
-    u8 mUnk590[0x5E4 - 0x590];  // 0x590
+    u8 mUnk590[4];              // 0x590
+    float mUnk594;              // 0x594
+    u8 mUnk598[0x5E4 - 0x598];  // 0x598
     int mUnk5E4;                // 0x5E4
     u8 mUnk5E8[0x5F0 - 0x5E8];  // 0x5E8
     u32 mUnk5F0;                // 0x5F0
@@ -276,7 +283,7 @@ struct Actor {
     IBox mUnkA24;               // 0xA24
     u8 mUnkA3C[0x3C];           // 0xA3C zone
     u8 mUnkA78[0x1278 - 0xA78];  // 0xA78
-    int mUnk1278;               // 0x1278
+    Actor* mUnk1278;            // 0x1278 object in reach that can be possessed
     int mUnk127C;               // 0x127C
     int mUnk1280;               // 0x1280
     int mUnk1284;               // 0x1284 model
@@ -394,9 +401,11 @@ struct Actor {
     Actor* mUnk1D64;            // 0x1D64
     Actor* mUnk1D68;            // 0x1D68
     Actor* mUnk1D6C;            // 0x1D6C
-    u8 mUnk1D70[0x1D94 - 0x1D70];// 0x1D70
+    u8 mUnk1D70[0x1D88 - 0x1D70];// 0x1D70
+    int mUnk1D88;               // 0x1D88
+    u8 mUnk1D8C[0x1D94 - 0x1D8C];// 0x1D8C
     int mUnk1D94;               // 0x1D94
-    u8 mUnk1D98[0x1D9C - 0x1D98];// 0x1D98
+    int mUnk1D98;               // 0x1D98
     u32 mUnk1D9C;               // 0x1D9C
     int mUnk1DA0;               // 0x1DA0
     u8 mUnk1DA4[0x1DA8 - 0x1DA4];// 0x1DA4
@@ -404,7 +413,10 @@ struct Actor {
     u8 mUnk1DAC[0x1DB4 - 0x1DAC];// 0x1DAC
     u32 mUnk1DB4;               // 0x1DB4
     u32 mUnk1DB8;               // 0x1DB8
-    u8 mUnk1DBC[0x1DCC - 0x1DBC];// 0x1DBC
+    u8 mUnk1DBC[0x1DC0 - 0x1DBC];// 0x1DBC
+    int mUnk1DC0;               // 0x1DC0
+    int mUnk1DC4;               // 0x1DC4
+    u8 mUnk1DC8[0x1DCC - 0x1DC8];// 0x1DC8
     int mUnk1DCC;               // 0x1DCC
     u8 mUnk1DD0[0x2610 - 0x1DD0];  // 0x1DD0
     int mUnk2610;               // 0x2610
@@ -652,9 +664,11 @@ extern "C" void fn_800463F8(float dt, Actor** pp)
 
 // Data the host kinds expose that the player reads (host kind 1 at 0x84, kind 0x13 at 0xC4).
 struct HostKind1 {
-    int mUnk00;
+    u32 mUnk00;       // 0x00 name hash
     u32 mHash;        // 0x04
-    u8 mUnk08[0x3C];
+    u8 mUnk08[0x1C - 0x08];
+    u32 mUnk1C;       // 0x1C name hash
+    u8 mUnk20[0x44 - 0x20];
     float mFov;       // 0x44
     u8 mUnk48[4];     // 0x48
     float mUnk4C;     // 0x4C
@@ -677,9 +691,14 @@ struct HostKind19 {
 struct HostObj {
     u8 mUnk00[0x38];
     u32 mId;
-    u8 mUnk3C[0x84 - 0x3C];
+    u8 mUnk3C[4];            // 0x3C
+    IBox* mUnk40;            // 0x40
+    u8 mUnk44[0x50 - 0x44];
+    IBox mUnk50;             // 0x50 (kind 1)
+    u8 mUnk68[0x84 - 0x68];
     HostKind1* mKind1;
-    u8 mUnk88[0x90 - 0x88];
+    u32* mKind88;            // 0x88 (kind 1) starts with a name hash
+    u8 mUnk8C[0x90 - 0x8C];
     int mModel90;            // 0x90 (kind 1)
     u8 mUnk94[0xC4 - 0x94];
     HostKind19* mKind19;     // 0xC4
@@ -2418,6 +2437,7 @@ struct CameraQuery {
     u32 mMask;         // 0x04
     int mUnk08[8];     // 0x08
     int mView;         // 0x28
+    int mUnk2C;        // 0x2C
 };
 
 static inline int PlayerIsPaused(Actor* p)
@@ -5038,7 +5058,7 @@ struct ZoneObject;
 struct ZoneList;
 struct PlayerMsgArgs;
 extern "C" int fn_800541C0(int msg, PlayerMsgArgs* args);
-extern "C" int fn_8006353C(int a, Actor* b, Actor* c);
+extern "C" int fn_8006353C(int kind, Actor* obj, Actor* p, float distSq);
 void ActorFn8002378C(Actor* actor, int id, int placement, int handler, int boxA, int boxB, int flags);
 void ZoneActorSetup(Actor* actor);
 extern "C" void fn_801656E4(Actor* p, HudElem* elem);
@@ -5378,7 +5398,7 @@ extern "C" void fn_80051ADC(int index, int pad)
         p->mUnk1278 = 0;
         ZoneInit(p->mUnkA3C, p, &((Placement*)p)->pos, p->mUnkA78, 0x80, 1000.0f);
         ZoneObjectSetSlot14((ZoneObject*)p->mUnkA3C, 1);
-        ZoneSetCallback(p->mUnkA3C, (int)fn_8006353C, fn_8006353C, (int)fn_8006353C, p);
+        ZoneSetCallback(p->mUnkA3C, (int)fn_8006353C, (int (*)(int, Actor*, Actor*))fn_8006353C, (int)fn_8006353C, p);
         ZoneFlagSet((ZoneList*)p->mUnkA3C, -1, 1);
         ZoneFlagSet((ZoneList*)p->mUnkA3C, 2, 0);
         ZoneFlagSet((ZoneList*)p->mUnkA3C, 1, 0);
@@ -10237,6 +10257,180 @@ extern "C" void fn_80063190(Actor* p)
 int OwnerIsFollowing(void* owner);
 extern "C" int fn_80116E08(void* owner);
 
+// Messages 0x405 (enters the zone), 0x422 (stays) and 0x406 (leaves) to an object near a player.
+struct PlayerZoneMsg {
+    Actor* mObj;      // 0x00
+    Actor* mPlayer;   // 0x04
+    int mPlayerId;    // 0x08
+};
+struct PlayerZoneEnterMsg {
+    Actor* mObj;      // 0x00
+    Actor* mPlayer;   // 0x04
+    int mPlayerId;    // 0x08
+    int mDistSq;      // 0x0C
+    int mTaken;       // 0x10 reply: 0 = drop it from the zone
+};
+// Message 0x6705: the effect emitter of an object.
+struct EmitterMsg {
+    Actor* mObj;      // 0x00
+    int mEmitter;     // 0x04 reply
+};
+int ModelBoneHitCapsule(int box, int mtx, float radius, int pos);
+int ZoneUnlinkNode(ZoneList* list, unsigned long node);
+extern int lbl_804D2720;
+extern float lbl_804D2724;
+extern float lbl_804D2728;
+
+// 0x8006353C: zone callback of the player: an object came into reach (`kind` 0), stays there (1) or left (2). While it
+// stays, an object that can be possessed becomes the target and the ghost gets the screen tint. `distSq` is not in the
+// callback's shared type; retail reads it from f1.
+extern "C" int fn_8006353C(int kind, Actor* obj, Actor* p, float distSq)
+{
+    Msg400 state;
+    state.actor = obj;
+    obj->mHandler(0x400, &state);
+    switch (kind) {
+    case 1: {
+        PlayerZoneMsg stay;
+        stay.mPlayer = p;
+        stay.mPlayerId = PlayerActorId(p);
+        stay.mObj = obj;
+        obj->mHandler(0x422, &stay);
+        if ((int)((u32)state.ownerId >> 24) == 0x13 || (int)((u32)state.ownerId >> 24) == 2) {
+            Msg400 owner;
+            owner.actor = 0;
+            SendMsg(state.ownerId, 0x400, &owner);
+            if (owner.actor == state.actor) {
+                Mtx34 mtx;
+                Box box;
+                Vec3 pos;
+                int near = 0;
+                float dx = ((Placement*)obj)->pos.x - ((Placement*)p)->pos.x;
+                float dy = ((Placement*)obj)->pos.y - ((Placement*)p)->pos.y;
+                float dz = ((Placement*)obj)->pos.z - ((Placement*)p)->pos.z;
+                float dist = dx * dx + dy * dy + dz * dz;
+                ActorGetMatrix(&mtx, obj);
+                fn_8016D864(&box, ((HostObj*)obj)->mUnk40);
+                pos.x = ((Placement*)p)->pos.x;
+                pos.y = ((Placement*)p)->pos.y;
+                pos.z = ((Placement*)p)->pos.z;
+                if ((int)((u32)state.ownerId >> 24) == 0x13) {
+                    if (state.actor->mUnk5F0 != 0 && ExtraGetId((ExtraHolder*)state.actor->mUnk5F0) != 0) {
+                        if (dist < 147456.0f) {
+                            near = 1;
+                        } else {
+                            near = 0;
+                        }
+                    } else {
+                        near = 1;
+                    }
+                }
+                if (ModelBoneHitCapsule((int)&box, (int)&mtx, 100.0f, (int)&pos) != 0 && (state.state == 1 || near)) {
+                    if (Fn800816B0() == -1) {
+                        if (p->mUnk1278 == 0 || p->mUnk1278 != obj) {
+                            p->mUnk1278 = obj;
+                        }
+                        p->mUnk14C8 = 1.0f;
+                        if (p->mFontA == -1 && !PlayerInHostInline(p)) {
+                            CameraQuery q;
+                            q.mMask = 0x40;
+                            SendMsg(p->mCamera, 0x1C01, &q);
+                            int view = q.mView;
+                            if (view == fn_800C64FC(p->mBody) && p->mUnk273C == 0) {
+                                p->mFontA = fn_8007EF48(p->mBody, 1, "Tint Loop", 0, 0, 0xFF, 0xFF, 0xFF, 0, 0);
+                                if (lbl_804D43F0 == 0) {
+                                    p->mFontB = fn_8007EF48(p->mBody, 1, "Focus Loop", 0, 0, 0, 0, 0, 0, 0);
+                                } else {
+                                    p->mFontB = -1;
+                                }
+                            }
+                        }
+                    }
+                } else if (p->mUnk1278 == obj) {
+                    p->mUnk14C8 = 0.0f;
+                    p->mUnk1278 = 0;
+                }
+            }
+        }
+        if ((int)((u32)state.ownerId >> 24) == 1) {
+            HostObj* host = (HostObj*)state.actor;
+            if ((host->mKind88 != 0 && *host->mKind88 == 0xC8BF92F2) ||
+                (host->mKind1 != 0 && host->mKind1->mUnk00 == 0xCFEC1D72)) {
+                Mtx34 mtx;
+                Box box;
+                Vec3 pos;
+                ActorGetMatrix(&mtx, (Actor*)host);
+                fn_8016D864(&box, &host->mUnk50);
+                pos.x = ((Placement*)p)->pos.x;
+                pos.y = ((Placement*)p)->pos.y;
+                pos.z = ((Placement*)p)->pos.z;
+                if (ModelBoneHitCapsule((int)&box, (int)&mtx, 1500.0f, (int)&pos) != 0) {
+                    if (p->mUnk1278 == 0 || p->mUnk1278 != obj) {
+                        p->mUnk1278 = obj;
+                    }
+                    p->mUnk14C8 = 1.0f;
+                    if (p->mFontA == -1 && !PlayerInHostInline(p)) {
+                        CameraQuery q;
+                        q.mMask = 0x40;
+                        SendMsg(p->mCamera, 0x1C01, &q);
+                        int view = q.mView;
+                        if (view == fn_800C64FC(p->mBody) && p->mUnk273C == 0) {
+                            p->mFontA = fn_8007EF48(p->mBody, 1, "Tint Loop", 0, 0, 0xFF, 0xFF, 0xFF, 0, 0);
+                            p->mFontB = fn_8007EF48(p->mBody, 1, "Focus Loop", 0, 0, 0, 0, 0, 0, 0);
+                            p->mUnk14B8 = FxStart(FxFind("Whisper"), 0, 0);
+                            ActorPlayAnim(p->mUnk1278->mId, 0xE1480D7D, p->mId);
+                        }
+                    }
+                } else if (p->mUnk1278 == obj) {
+                    p->mUnk14C8 = 0.0f;
+                    p->mUnk1278 = 0;
+                }
+            }
+        }
+        break;
+    }
+    case 0: {
+        PlayerZoneEnterMsg enter;
+        enter.mPlayer = p;
+        enter.mPlayerId = PlayerActorId(p);
+        enter.mObj = obj;
+        enter.mDistSq = (int)distSq;
+        enter.mTaken = 1;
+        obj->mHandler(0x405, &enter);
+        if (enter.mTaken == 0) {
+            ZoneUnlinkNode((ZoneList*)p->mUnkA3C, (unsigned long)obj);
+        }
+        break;
+    }
+    case 2: {
+        PlayerZoneMsg leave;
+        leave.mPlayer = p;
+        leave.mPlayerId = PlayerActorId(p);
+        leave.mObj = obj;
+        if (obj == p->mUnk1278) {
+            p->mUnk1278 = 0;
+            p->mUnk14C8 = 0.0f;
+        }
+        obj->mHandler(0x406, &leave);
+        break;
+    }
+    }
+    if (((int)((u32)state.ownerId >> 24) == 2 || (int)((u32)state.ownerId >> 24) == 0x13) && (state.flags & 1) &&
+        PlayerInHostInline(p)) {
+        EmitterMsg emitter;
+        emitter.mObj = obj;
+        obj->mHandler(0x6705, &emitter);
+        if (fn_800F7C64(emitter.mEmitter, 0x1F5A5ED3) > 0 || fn_800FC3B8(0x11) != 0) {
+            float dist = FastSqrtC(distSq);
+            if (dist <= lbl_804D2724) {
+                int power = (int)(lbl_804D2728 * (1.0f - dist / lbl_804D2724));
+                fn_800E1BD8(p->mUnk58C, 2, lbl_804D2720, power, power);
+            }
+        }
+    }
+    return 1;
+}
+
 // 0x80063DA0: passes an interaction request on unless the player may not take it from this sender
 extern "C" int fn_80063DA0(PlayerUseArgs* args, PlayerUseArgs* out)
 {
@@ -10448,6 +10642,184 @@ extern "C" void fn_80064608(LodObject* obj, int level)
         }
     }
     fn_800390D8(obj->mModel, obj->mLevels[lod].mId);
+}
+
+int fn_80153B9C(int id);
+
+// 0x800647AC: moves the cursor (0x1CE8) towards its goal, slower over a target, and colours it: red over an enemy that
+// can be hit, blue over a friend or something usable, else green
+extern "C" void fn_800647AC(Actor* p, float dt)
+{
+    if (p->mUnk334 != 0) {
+        p->mUnk1CF4 = 0.2f * (p->mUnk390 - p->mUnk594);
+        p->mUnk1CF4 = 0.5f + p->mUnk1CF4;
+        p->mUnk1CF8 = 0.2f * p->mUnk394;
+        if (p->mFlags254 & 1) {
+            p->mUnk1CF8 = -p->mUnk1CF8;
+        }
+        p->mUnk1CF8 = 0.5f - p->mUnk1CF8;
+        p->mUnk1CE4[0] = 0x80;
+        p->mUnk1CE4[1] = 0x80;
+        p->mUnk1CE4[2] = 0x80;
+    } else if (p->mUnk588 != 7 && p->mUnk588 != 9) {
+        p->mUnk1CF4 = 0.5f;
+        p->mUnk1CF8 = 0.5f;
+    } else {
+        p->mUnk1CF4 = 0.5f;
+        p->mUnk1CF8 = 0.5f;
+    }
+    if (p->mUnk1CE8 != p->mUnk1CF4 || p->mUnk1CEC != p->mUnk1CF8) {
+        float dx = p->mUnk1CF4 - p->mUnk1CE8;
+        float dy = p->mUnk1CF8 - p->mUnk1CEC;
+        if (ZoneGetLinked(p) == 0) {
+            if (dx < 0.0f) {
+                float limit = -1.0f * dt / 1000.0f;
+                if (!(dx > limit)) {
+                    dx = limit;
+                }
+            } else {
+                float limit = dt / 1000.0f;
+                if (!(dx < limit)) {
+                    dx = limit;
+                }
+            }
+            if (dy < 0.0f) {
+                float limit = -1.0f * dt / 1000.0f;
+                if (!(dy > limit)) {
+                    dy = limit;
+                }
+            } else {
+                float limit = dt / 1000.0f;
+                if (!(dy < limit)) {
+                    dy = limit;
+                }
+            }
+        } else {
+            if (dx < 0.0f) {
+                float limit = -1.5f * dt / 1000.0f;
+                if (!(dx > limit)) {
+                    dx = limit;
+                }
+            } else {
+                float limit = 1.5f * dt / 1000.0f;
+                if (!(dx < limit)) {
+                    dx = limit;
+                }
+            }
+            if (dy < 0.0f) {
+                float limit = -1.5f * dt / 1000.0f;
+                if (!(dy > limit)) {
+                    dy = limit;
+                }
+            } else {
+                float limit = 1.5f * dt / 1000.0f;
+                if (!(dy < limit)) {
+                    dy = limit;
+                }
+            }
+        }
+        p->mUnk1CE8 += dx;
+        p->mUnk1CEC += dy;
+    }
+    Actor* linked = ZoneGetLinked(p);
+    Actor* target = p->mUnk1D64;
+    Actor* second = p->mUnk1D68;
+    if ((target != 0 || second != 0) && p->mUnk1D88 == 1) {
+        Msg400 other;
+        Msg400 own;
+        QueryMsg q;
+        SendMsg(PlayerActorId(p), 0x400, &own);
+        SendMsg(linked->mId, 0x400, &other);
+        u32 kind = 0;
+        int locked = 0;
+        if (p->mUnk1DC0 != 0 && lbl_804D43F0 == 0) {
+            *(int*)&q.result = 0;
+            q.hash = 0x273A5D;
+            SendMsg(linked->mId, 0x41E, &q);
+            kind = *(u32*)&q.result;
+            *(int*)&q.result = 0;
+            q.hash = 0x4A1B522D;
+            SendMsg(linked->mId, 0x41E, &q);
+            locked = *(int*)&q.result;
+        }
+        if (target != 0 && locked == 0 &&
+            ((p->mUnk1DC4 != 0 && lbl_804D43F0 != 0) ||
+             (p->mUnk1DC0 != 0 && lbl_804D43F0 == 0 && kind != 0x8CD18EE1 && (own.flags & other.flags)))) {
+            if (fn_802A1D04() != 0 &&
+                PlayerTeam(HandleToPlayer(linked->mId)) == PlayerTeam(HandleToPlayer(p->mId))) {
+                p->mUnk1CE4[0] = 0;
+                p->mUnk1CE4[1] = 0xFF;
+                p->mUnk1CE4[2] = 0x72;
+            } else {
+                p->mUnk1CE4[0] = 0xFF;
+                p->mUnk1CE4[1] = 0;
+                p->mUnk1CE4[2] = 0;
+            }
+        } else if (p->mUnk1DC0 != 0 && HandleToPlayer(linked->mId) != -1 &&
+                   PlayerTeam(HandleToPlayer(linked->mId)) != PlayerTeam(p->mUnk14A4) && (own.flags & other.flags)) {
+            p->mUnk1CE4[0] = 0xFF;
+            p->mUnk1CE4[1] = 0;
+            p->mUnk1CE4[2] = 0;
+        } else if (fn_802A1D04() != 0 && p->mUnk1DC0 != 0) {
+            int owner;
+            QueryInt(linked->mId, 0x1E4326A, &owner);
+            if (owner != 0 && owner != -1 &&
+                PlayerTeam(HandleToPlayer(owner)) != PlayerTeam(HandleToPlayer(p->mId))) {
+                p->mUnk1CE4[0] = 0xFF;
+                p->mUnk1CE4[1] = 0;
+                p->mUnk1CE4[2] = 0;
+            } else {
+                p->mUnk1CE4[0] = 0;
+                p->mUnk1CE4[1] = 0x72;
+                p->mUnk1CE4[2] = 0xFF;
+            }
+        } else if (p->mUnk1D94 != 0 || p->mUnk1D98 != 0) {
+            p->mUnk1CE4[0] = 0;
+            p->mUnk1CE4[1] = 0x72;
+            p->mUnk1CE4[2] = 0xFF;
+        } else {
+            HostObj* host = (HostObj*)p->mUnk1D64;
+            if (host != 0 && (int)(host->mId >> 24) == 1) {
+                if (host->mKind1 != 0 && host->mKind1->mUnk1C == 0x942B64F0) {
+                    if (fn_802A1D04() != 0) {
+                        int enemy = 0;
+                        int owner = fn_80153B9C(host->mId);
+                        if (owner != -1) {
+                            int team = PlayerTeam(HandleToPlayer(owner));
+                            if (team != PlayerTeam(HandleToPlayer(p->mId))) {
+                                enemy = 1;
+                            }
+                        }
+                        if (enemy) {
+                            p->mUnk1CE4[0] = 0xFF;
+                            p->mUnk1CE4[1] = 0;
+                            p->mUnk1CE4[2] = 0;
+                        } else {
+                            p->mUnk1CE4[0] = 0;
+                            p->mUnk1CE4[1] = 0x72;
+                            p->mUnk1CE4[2] = 0xFF;
+                        }
+                    } else {
+                        p->mUnk1CE4[0] = 0xFF;
+                        p->mUnk1CE4[1] = 0;
+                        p->mUnk1CE4[2] = 0;
+                    }
+                } else {
+                    p->mUnk1CE4[0] = 0;
+                    p->mUnk1CE4[1] = 0xFF;
+                    p->mUnk1CE4[2] = 0x72;
+                }
+            } else {
+                p->mUnk1CE4[0] = 0;
+                p->mUnk1CE4[1] = 0xFF;
+                p->mUnk1CE4[2] = 0x72;
+            }
+        }
+    } else {
+        p->mUnk1CE4[0] = 0;
+        p->mUnk1CE4[1] = 0xFF;
+        p->mUnk1CE4[2] = 0x72;
+    }
 }
 
 // 0x80064EC4
