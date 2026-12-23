@@ -32,6 +32,11 @@ struct Quat {
     float x, y, z, w;
 };
 
+// Box of 16-bit integers (corners x, y, z, x, y, z), as stored per bone in the model files.
+struct SBox {
+    short v[6];
+};
+
 struct Mtx33 {
     float m[3][3];
 };

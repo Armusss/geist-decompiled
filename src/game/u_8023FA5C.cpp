@@ -749,13 +749,19 @@ struct BoneHitBox {
 
 
 Actor* FollowGetTargetObj(void* owner);
-Vec3* ModelBonePositions(int model);
+struct Box {
+    Vec3 min;
+    Vec3 max;
+};
+struct SBox {
+    short v[6];
+};
+SBox* ModelBoneBoxes(int model);
 void ActorGetMatrix(Mtx34* mtx, Actor* actor);
-void Vec3Copy(Vec3* dst, const Vec3* src);
-struct Box;
+void ShortBoxToBox(Box* dst, const SBox* src);
 int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 extern "C" void fn_8016D864(void* out, int value);
-extern "C" void fn_8016DD14(Vec3* vec, Vec3* offset);
+extern "C" void fn_8016DD14(Box* box, Vec3* offset);
 
 // Tests the follow target's three aim bones against the hydra's model and asks
 // the target to aim at the first bone that is hit. Returns the next behaviour
@@ -764,7 +770,7 @@ int HydraGetNextState(Actor* actor)
 {
     Behaviour* beh = actor->mBehaviour;
     Actor* target;
-    Vec3* bones;
+    SBox* bones;
     int hitBoxes;
     int found;
     int bone;
@@ -782,7 +788,7 @@ int HydraGetNextState(Actor* actor)
     found = 0;
     bone = -1;
 
-    bones = ModelBonePositions(actor->mSkin);
+    bones = ModelBoneBoxes(actor->mSkin);
     hitBoxes = fn_8003A1F0(actor->mSkin, actor->mUnkF0,
                            ModelAnimate(actor->mSkin, 0, 0));
 
@@ -794,33 +800,33 @@ int HydraGetNextState(Actor* actor)
             Vec3 offset = {100.0f, 100.0f, 100.0f};
             Mtx34 mtx;
             TargetBoneXform xform;
-            Vec3 pos;
+            Box pos;
 
             ActorGetMatrix(&mtx, target);
             fn_8016D864(&xform, *(int*)((u8*)target + 0x40));
 
             int b = ModelFindBone(actor->mSkin, lbl_804D54A0);
-            Vec3Copy(&pos, bones + b);
+            ShortBoxToBox(&pos, bones + b);
             fn_8016DD14(&pos, &offset);
-            if (ModelBoneHitBox((Box*)&pos, (Mtx34*)(hitBoxes + b * 0x30),
+            if (ModelBoneHitBox(&pos, (Mtx34*)(hitBoxes + b * 0x30),
                                 (Box*)&xform, (Mtx34*)&mtx) != 0) {
                 found = 1;
                 bone = b;
             }
 
             b = ModelFindBone(actor->mSkin, lbl_804D54A4);
-            Vec3Copy(&pos, bones + b);
+            ShortBoxToBox(&pos, bones + b);
             fn_8016DD14(&pos, &offset);
-            if (ModelBoneHitBox((Box*)&pos, (Mtx34*)(hitBoxes + b * 0x30),
+            if (ModelBoneHitBox(&pos, (Mtx34*)(hitBoxes + b * 0x30),
                                 (Box*)&xform, (Mtx34*)&mtx) != 0) {
                 found = 1;
                 bone = b;
             }
 
             b = ModelFindBone(actor->mSkin, lbl_804D54A8);
-            Vec3Copy(&pos, bones + b);
+            ShortBoxToBox(&pos, bones + b);
             fn_8016DD14(&pos, &offset);
-            if (ModelBoneHitBox((Box*)&pos, (Mtx34*)(hitBoxes + b * 0x30),
+            if (ModelBoneHitBox(&pos, (Mtx34*)(hitBoxes + b * 0x30),
                                 (Box*)&xform, (Mtx34*)&mtx) != 0) {
                 found = 1;
                 bone = b;

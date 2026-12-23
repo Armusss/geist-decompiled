@@ -61,8 +61,9 @@ int ModelBoneCount(int model);
 int ModelBoneName(int model, int bone);
 int ModelNodeFind(int model, int name);
 void ModelNodeSetup(int model, int node, int a, int b);
-Vec3* ModelBonePositions(int model);
-void Vec3Copy(Vec3* out, const Vec3* in);
+struct Box;
+SBox* ModelBoneBoxes(int model);
+void ShortBoxToBox(Box* out, const SBox* in);
 void BoneWorldMatrix(Mtx34* out, Bone* bone, float* pos);
 void ShotFire(Actor* a, int model, int node, float f, float g, Vec3* pos, Mtx34* m, Vec3* hit, Vec3* vel);
 void LinkInfoInit(void* p);
@@ -348,7 +349,7 @@ int ActorInitBase(Actor* a) {
         }
     }
     if (a->linkCount > 0) {
-        Vec3* bonePos = ModelBonePositions(a->model);
+        SBox* bonePos = ModelBoneBoxes(a->model);
         void* owner;
         int count;
 
@@ -360,7 +361,7 @@ int ActorInitBase(Actor* a) {
             if (fn_80037230(a->model, names[i]) & 0x10000) {
                 Vec3 v[2];      // v[1] is never set in retail: it goes to fn_801D5810 as it is
 
-                Vec3Copy(&v[0], &bonePos[i]);
+                ShortBoxToBox((Box*)v, &bonePos[i]);
                 fn_8016D6BC(&v[0], &v[0]);
                 a->links[count].effect = fn_801D5810(a->handle, names[i], StrHashName("Steel"), owner, &v[0], 1,
                                                      2.0f * v[1].x, 2.0f * v[1].y, 2.0f * v[1].z);
@@ -620,7 +621,7 @@ static inline void ShotBoneHit(Actor* a, ActorShot* s, int node, int bone) {
     Vec3 vel;
     Vec3 hit;
 
-    Vec3Copy(&pos[0], &ModelBonePositions(a->model)[bone]);
+    ShortBoxToBox((Box*)pos, &ModelBoneBoxes(a->model)[bone]);
     BoneWorldMatrix(&mtx, &((Bone*)a->bones)[bone], ((Bone*)a->bones)[bone].pos);
     hit.x = (float)s->pos.x;
     hit.y = (float)s->pos.y;

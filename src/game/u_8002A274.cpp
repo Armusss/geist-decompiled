@@ -611,8 +611,9 @@ u16* fn_80037B6C(int model);
 int fn_80038230(int model, int bone);
 }
 int ModelBoneCount(int model);
-Vec3* ModelBonePositions(int model);
-void Vec3Copy(Vec3* out, const Vec3* in);
+SBox* ModelBoneBoxes(int model);
+struct Box;
+void ShortBoxToBox(Box* out, const SBox* in);
 
 // Do two axis boxes overlap (centre distance against the sum of the half sizes on each axis)?
 inline int BoxOverlap(const CollBox* a, const CollBox* b) {
@@ -654,7 +655,7 @@ extern "C" int fn_8002B11C(int model, CollBox* box, PlaceF* places, Vec3* start,
     int count;
     int i;
     int num;
-    Vec3* src;
+    SBox* src;
     u16* list;
     CollHit* hit;
 
@@ -677,10 +678,10 @@ extern "C" int fn_8002B11C(int model, CollBox* box, PlaceF* places, Vec3* start,
         }
     } else {
         num = ModelBoneCount(model);
-        src = ModelBonePositions(model);
+        src = ModelBoneBoxes(model);
         list = fn_80037B6C(model);
         for (i = 0; i < num; i++)
-            Vec3Copy(&bones[i].min, &src[i]);
+            ShortBoxToBox((Box*)&bones[i], &src[i]);
         if (list == 0)
             return 0;
         hit = out;
@@ -1069,7 +1070,7 @@ extern "C" int fn_8002D4E0(int model, CollBox* box, PlaceF* place, PlaceF* place
     int count;
     int i;
     int num;
-    Vec3* src;
+    SBox* src;
     u16* list;
     CollHit* hit;
 
@@ -1101,9 +1102,9 @@ extern "C" int fn_8002D4E0(int model, CollBox* box, PlaceF* place, PlaceF* place
         }
     } else {
         num = ModelBoneCount(model);
-        src = ModelBonePositions(model);
+        src = ModelBoneBoxes(model);
         for (i = 0; i < num; i++)
-            Vec3Copy(&bones[i].min, &src[i]);
+            ShortBoxToBox((Box*)&bones[i], &src[i]);
         list = fn_80037B6C(model);
         if (list == 0)
             return 0;

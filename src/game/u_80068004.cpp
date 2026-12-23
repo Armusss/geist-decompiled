@@ -183,8 +183,8 @@ void fn_8016EEF4(int handle);
 int fn_800E1C04(int pad, int mode, int time, int a, int b, int c, int d);
 }
 
-void AimInputFromPad(float* a, Player* p, Actor* target);
-void AimAssistUpdate(float* a, Player* p, Actor* target);
+void AimInputFromPad(AimBlock* block, Actor* actor, Player* view);
+void AimAssistUpdate(Player* p);
 
 extern float lbl_804D2890;
 extern float lbl_804D2894;
@@ -652,13 +652,13 @@ void PlayerAimUpdate(Player* p, float dt) {
                     lbl_804D44F0 += dt;
                     lbl_804D44F0 = lbl_804D44F0 < 4000.0f ? lbl_804D44F0 : 4000.0f;
                     block = &other;
-                    AimInputFromPad((float*)block, (Player*)p->target, (Actor*)p);
+                    AimInputFromPad(block, (Actor*)p->target, p);
                 } else if ((int)(p->possessed->id >> 24) == 0x13) {
                     host = p->possessed;
                     lbl_804D44F0 = 0.0f;
                     if (host->mode == 1 || host->mode == 2) {
                         block = &other;
-                        AimInputFromPad((float*)block, (Player*)host, (Actor*)p);
+                        AimInputFromPad(block, (Actor*)host, p);
                     }
                 } else {
                     lbl_804D44F0 = 0.0f;
@@ -738,7 +738,7 @@ void PlayerAimUpdate(Player* p, float dt) {
                     strafeMix = 1.0f - keep;
                 } else if (p->target != NULL && (int)(p->target->id >> 24) == 0x13) {
                     block = &other;
-                    AimInputFromPad((float*)block, (Player*)p->target, (Actor*)p);
+                    AimInputFromPad(block, (Actor*)p->target, p);
                     hostFires = 1;
                     bob = wave * lbl_804D28A4;
                     strafeMix = (lbl_804D28A0 + bob) * p->aim.ratio;
@@ -748,7 +748,7 @@ void PlayerAimUpdate(Player* p, float dt) {
                         noInput8 = 1;
                     if (host->mode == 1 || host->mode == 2) {
                         block = &other;
-                        AimInputFromPad((float*)block, (Player*)host, (Actor*)p);
+                        AimInputFromPad(block, (Actor*)host, p);
                         bob = wave * lbl_804D289C;
                         keep = lbl_804D2898 + bob;
                         strafeMix = 1.0f - keep;
@@ -803,7 +803,7 @@ void PlayerAimUpdate(Player* p, float dt) {
             }
         }
 
-        AimAssistUpdate((float*)p, NULL, NULL);
+        AimAssistUpdate(p);
 
         if (aim->options & 2) {
             int t;
@@ -1117,9 +1117,8 @@ void AimNoop(Actor* player) {
 }
 
 // Resets the whole aim input block (0x310 bytes) and caches the "panic" effect ids.
-void AimInputInit(float* a, int pad) {
+void AimInputInit(AimBlock* aim, int pad) {
     int i;
-    AimBlock* aim = (AimBlock*)a;
     for (i = 0; i < IN_COUNT; i++) {
         aim->input[i] = 0;
         aim->time[i] = 99999.0f;
@@ -1185,10 +1184,8 @@ static inline int PadQuery(int to, u32 hash) {
 
 // 0x8006B648: fills the aim input block from the computer-driven actor's aim and its turn towards the
 // target.
-void AimInputFromPad(float* a, Player* p, Actor* target) {
-    PadActor* self = (PadActor*)p;
-    Player* view = (Player*)target;
-    AimBlock* block = (AimBlock*)a;
+void AimInputFromPad(AimBlock* block, Actor* actor, Player* view) {
+    PadActor* self = (PadActor*)actor;
     int aim[3];
     Vec3 dir;
     Vec3 to;
@@ -1197,7 +1194,7 @@ void AimInputFromPad(float* a, Player* p, Actor* target) {
     float dot;
     int i;
 
-    ActorAim(aim, target, 0);
+    ActorAim(aim, (Actor*)view, 0);
     dir.x = (float)aim[0];
     dir.y = (float)aim[1];
     dir.z = (float)aim[2];
@@ -1227,7 +1224,7 @@ void AimInputFromPad(float* a, Player* p, Actor* target) {
     PadAxis(&block->axis[1], dot, 0.087f, 0.62f);
     PadAxis(&block->axis[3], self->turn, 3.0f, 7.0f);
 
-    ActorGetMatrix(&mtx, (Actor*)p);
+    ActorGetMatrix(&mtx, actor);
     fn_800A0030(&local, &mtx, (Vec3*)self->conditions);
     VecNormalizeC(&local, &local);
 
@@ -1260,11 +1257,9 @@ struct PlaceQueryMsg {
 };
 
 // 0x8006BCA0: steers the player towards the assist target (message of PlayerSetUnk5F0..5F8): pushes strafe and
-// move to keep the wanted distance, and turn and look to face it. Only the first argument is used, and it is
-// the player, not the aim block.
-void AimAssistUpdate(float* a, Player* unusedP, Actor* unusedTarget) {
+// move to keep the wanted distance, and turn and look to face it.
+void AimAssistUpdate(Player* p) {
     PlaceF* camera;
-    Player* p = (Player*)a;
     Mtx34 mtx;
     PlaceQueryMsg q;
     Mtx34 inv;

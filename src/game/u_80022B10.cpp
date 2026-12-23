@@ -79,8 +79,12 @@ extern "C" int fn_800090BC(Vec3*, Vec3*, u8, u8, u8);
 void DebugDrawBoneBox(Vec3*, void*, int, int, int);
 extern "C" void* fn_80037B6C(int);
 extern "C" u32 fn_80037230(int, u16);
-Vec3* ModelBonePositions(int);
-void Vec3Copy(Vec3*, const Vec3*);
+SBox* ModelBoneBoxes(int model);
+struct Box {
+    Vec3 min;
+    Vec3 max;
+};
+void ShortBoxToBox(Box* out, const SBox* in);
 
 f32 DistPointLineSq(const f32* a, const f32* b, const f32* dir,
                            f32* tOut, f32* pOut) {
@@ -120,22 +124,22 @@ u32 OwnerGetInfo(u32 owner) {
 }
 
 void DebugDrawModelBones(int model, int count, u8* colors, int filter) {
-    Vec3* pos = ModelBonePositions(model);
+    SBox* pos = ModelBoneBoxes(model);
     u16* idx = (u16*)fn_80037B6C(model);
     for (int i = 0; i < count; i++, pos++, idx++, colors += 0x30) {
         if (filter != -1 && filter != i)
             continue;
-        Vec3 v;
-        Vec3Copy(&v, pos);
+        Box v;
+        ShortBoxToBox(&v, pos);
         u32 f = fn_80037230(model, *idx);
         if (f & 0x1000)
-            DebugDrawBoneBox(&v, colors, 0xff, 0xff, 0);
+            DebugDrawBoneBox(&v.min, colors, 0xff, 0xff, 0);
         else if (f & 0x800)
-            DebugDrawBoneBox(&v, colors, 0, 0xff, 0);
+            DebugDrawBoneBox(&v.min, colors, 0, 0xff, 0);
         else if (f & 0x2000)
-            DebugDrawBoneBox(&v, colors, 0, 0, 0xff);
+            DebugDrawBoneBox(&v.min, colors, 0, 0, 0xff);
         else
-            DebugDrawBoneBox(&v, colors, 0xff, 0xff, 0xff);
+            DebugDrawBoneBox(&v.min, colors, 0xff, 0xff, 0xff);
     }
 }
 
