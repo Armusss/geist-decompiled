@@ -188,6 +188,7 @@ void fn_80048BA8(Player* p, void* buf, int a);
 
 extern PlayerState lbl_803A8FD8[25];  // the imp state table (25 states of 0x48 bytes)
 extern int lbl_804D3070;
+extern int lbl_804D3078;
 extern int lbl_80495CA8[16];
 extern int lbl_804D3074;
 
@@ -973,13 +974,165 @@ void fn_80195590(Player* p) {
     PlayerResetGunTimer(p);
 }
 
-// TODO (not drafted yet, 0x4AC bytes at 0x801955B0)
+// Update of state 3 while the trigger is held; movement or the trigger keeps the action mode.
+void fn_801955B0(Player* p, float dt) {
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    p->unk7D0 = 1;
+    PlayerSetValue4(&p->state, 3);
+    PlayerImpCharge(p);
+    if (!PlayerImpFire(p) && !fn_80195CE0(p)) {
+        PlayerImpRelease(p, dt);
+    }
+    if (0.0f != p->unk394 || 0.0f != p->unk38C || 0.0f != p->unk390 || 0.0f != p->unk398 || p->unk328 != 0) {
+        PlayerSetActionMode(p, 3);
+    }
+}
 
-// TODO (not drafted yet, 0x284 bytes at 0x80195A5C)
+// Starts state 0 (idle), choosing one of the two animation variants.
+void fn_80195A5C(Player* p) {
+    int a;
+    int b;
+    int r;
+    int host;
 
-// TODO (not drafted yet, 0x27C bytes at 0x80195CE0)
+    QueryNameOut(&a, p->handle, 0x2DA8293C);
+    QueryNameOut(&b, p->handle, 0xDFF3097A);
+    r = Fn800F7DEC(a, b, 0x0020EE36, fn_800498D0(p), 0);
+    if (r == 0xC0BECF7E || r == 0x11D2C025) {
+        p->unk7D4 = 2;
+    } else if ((float)rand() / 32767.0f >= 0.5f) {
+        p->unk7D4 = 0;
+    } else {
+        p->unk7D4 = 1;
+    }
+    host = PlayerInHost((Actor*)p);
+    p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, lbl_803A8FD8[0].anims[0], p->unk7D4, 0);
+    if (p->anim == -1) {
+        p->unk7D4 = 0;
+        p->anim = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet, lbl_803A8FD8[0].anims[0], p->unk7D4, 0);
+    }
+    p->animDone = (void*)fn_80195F5C;
+    p->animLoop = 1;
+    p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, lbl_803A8FD8[0].anims[0], p->unk7D4, 0);
+    if (p->anim2 == -1) {
+        p->unk7D4 = 0;
+        p->anim2 = fn_800A1BC8(p->hosts[host]->model, p->hosts[host]->animSet2, lbl_803A8FD8[0].anims[0],
+                               p->unk7D4, 0);
+    }
+    p->animDone2 = (void*)fn_80195F5C;
+    p->animLoop2 = 1;
+    lbl_804D3078 = fn_800F7994(b, 0x0E225D9B);
+    FxStart(lbl_804D3078, 0, 0);
+}
 
-// TODO (not drafted yet, 0x3A0 bytes at 0x80195F5C)
+// Gun event handling of the charged attack (state 8); 1 when it changed state.
+int fn_80195CE0(Player* p) {
+    int a;
+    int b;
+
+    QueryNameOut(&a, p->handle, 0x2DA8293C);
+    QueryNameOut(&b, p->handle, 0xDFF3097A);
+    if (b == Fn800F8A98(0x98C957B7)) {
+        return 0;
+    }
+    if (p->unk318 >= 1) {
+        if (p->state == 1) {
+            PlayerSetHeldSlotMode(p, 2);
+            return 1;
+        }
+        PlayerResetGunTimer(p);
+        switch (Fn800F7DEC(a, b, 0xF829DB93, fn_800498D0(p), 0)) {
+        case 0x04A3E183:
+            if (p->state != 8) {
+                PlayerSetHeldSlotMode(p, 8);
+                return 1;
+            }
+            break;
+        case 0xC0BECF7E:
+            if (Fn800F7DEC(a, b, 0x968CBE3D, fn_800498D0(p), 0) == 0x04A3E183) {
+                PlayerSetHeldSlotMode(p, 0xB);
+                return 1;
+            }
+            break;
+        case 0x11D2C025:
+            if (p->state == 8) {
+                PlayerSetHeldSlotMode(p, 3);
+            }
+            break;
+        case 0x3DA260F7:
+            if (p->state == 8) {
+                PlayerSetHeldSlotMode(p, 3);
+            }
+            break;
+        }
+    } else if (p->state == 8) {
+        PlayerSetHeldSlotMode(p, 3);
+    }
+    return 0;
+}
+
+// Animation event callback of the imp states (the twin of u_80187370's fn_8018ABFC).
+int fn_80195F5C(int msg, void* data) {
+    Player* p = (Player*)data;
+    int info[8];
+    int a;
+    int b;
+
+    info[3] = p->handle;
+    info[1] = msg;
+    if (fn_800C5210(p->handle, 0xC06, info) == 1) {
+        return 0;
+    }
+    QueryNameOut(&a, p->handle, 0x2DA8293C);
+    QueryNameOut(&b, p->handle, 0xDFF3097A);
+    switch (msg) {
+    case 0x1B83833F: {
+        int state = p->state;
+        if (state == 5) {
+            PlayerSetActionMode(p, p->unk7A8);
+        } else if (state == 8) {
+            if (Fn800F7DEC(a, b, 0xF829DB93, fn_800498D0(p), 0) != 0x04A3E183) {
+                PlayerSetHeldSlotMode(p, 3);
+            } else {
+                PlayerSetActionMode(p, p->unk7A8);
+            }
+        } else if (state == 0xD) {
+            p->flags7B4 |= 0x20000;
+        } else {
+            PlayerSetActionMode(p, p->unk7A8);
+        }
+        break;
+    }
+    case 0x0020EE36:
+        fn_80048BA8(p, p->unk1D04, 1);
+        Fn800F7F5C(a, b, msg, fn_800498D0(p), p->unk1D04, p->unk14FC);
+        break;
+    case 0xF829DB93:
+        fn_80048BA8(p, p->unk1D04, 0);
+        Fn800F7F5C(a, b, msg, fn_800498D0(p), p->unk1D04, p->unk14FC);
+        break;
+    case 0x9791AF51:
+    case 0x96224FCC:
+    case 0x0D19E338:
+    case 0x42E50A3D:
+        fn_80048BA8(p, p->unk1D04, 1);
+        Fn800F7F5C(a, b, msg, fn_800498D0(p), p->unk1D04, p->unk14FC);
+        break;
+    case 0xE6B71BCC:
+        fn_80048BA8(p, p->unk1D04, 1);
+        Fn800F7F5C(a, b, msg, fn_800498D0(p), p->unk1D04, p->unk14FC);
+        break;
+    case 0x968CBE3D:
+        fn_80048BA8(p, p->unk1D04, 1);
+        Fn800F7F5C(a, b, msg, fn_800498D0(p), p->unk1D04, p->unk14FC);
+        break;
+    case 0x0021D542:
+        ActorPlayAnim(p->handle, 0x0021D542, p->handle);
+        break;
+    }
+    return 0;
+}
 
 // ported from u_80187370 fn_8018B000; renamed: gPlayerStates->lbl_803A8FD8
 u32 fn_801962FC(Player* p) {
