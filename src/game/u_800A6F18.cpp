@@ -2100,17 +2100,267 @@ extern "C" int fn_800AB604(int msg, int* data) { return 0; }
 // TODO fn_800AD314 (0xB90 bytes): not drafted yet; the empty body keeps the file building (unit is NonMatching).
 extern "C" int fn_800AD314(int object, int* data) { return 0; }
 
-// TODO fn_800ADEA4 (0x204 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800ADEA4(void);
+// The character object these handlers work on (game/owner.h describes the same object as Owner; this unit
+// already has another `Owner` type, so it is the unit's `Actor` here). Only the fields used below are named.
+struct Actor {
+    char pad0[0x38];          // 0x000
+    int id;                   // 0x038
+    char pad3C[0x88];         // 0x03C
+    void* info;               // 0x0C4: OwnerInfo
+    char padC8[4];            // 0x0C8
+    int model;                // 0x0CC
+    char padD0[4];            // 0x0D0
+    int unkD4;                // 0x0D4
+    char padD8[0x18];         // 0x0D8
+    int nodeF0;               // 0x0F0
+    char padF4[0x34];         // 0x0F4
+    unsigned long type;       // 0x128
+    char pad12C[0x144];       // 0x12C
+    char conditions[0x18];    // 0x270
+    char pad288[0x368];       // 0x288
+    void* trail;              // 0x5F0: ExtraHolder
+    void* unk5F4;             // 0x5F4
+    char pad5F8[0x29C];       // 0x5F8
+    char beh[0x64];           // 0x894
+    int unk8F8;               // 0x8F8
+    float unk8FC;             // 0x8FC
+};
+
+// The type data a character points to (Actor::info), as far as these handlers read it. Names are guesses.
+struct OwnerPartModel {
+    int model;     // -1 when the part has no model
+    int unk4;
+    int unk8;
+};
+
+struct OwnerInfo {
+    int type;                    // 0x00: name hash
+    char pad4[0x10];             // 0x04
+    unsigned long bank;          // 0x14
+    unsigned long animAlt;       // 0x18
+    unsigned long anim;          // 0x1C
+    char pad20[0x1C];            // 0x20
+    OwnerPartModel parts[11];    // 0x3C
+    char padC0[0x64];            // 0xC0
+    unsigned long extraModel;    // 0x124
+};
+
+struct ExtraHolder;
+struct AgentSlot;
+
+extern "C" int fn_802A1D04(void);
+extern "C" void fn_800A1860(unsigned long bank, unsigned long anim);
+extern "C" int fn_8008E964(int anim);
+extern "C" void fn_80162610(void* owner, void* beh, int state);
+void ModelLoadIds(short* ids, int count);
+void ModelFreeIds(short* ids, int count);
+void AnimBankUnref(unsigned long bank, unsigned long anim);
+void ExtraTrailHide(ExtraHolder* holder, int hide);
+
+// Loads (or releases) the models and animations of a character's type.
+extern "C" int fn_800ADEA4(Actor* owner, int* data) {
+    int alt = fn_802A1D04() != 0;
+
+    if (owner->info != 0) {
+        short ids[11];
+        int count = 0;
+        int i;
+
+        for (i = 0; i < 11; i++) {
+            if ((i != 3 || alt) && (i != 0 || HasCondition(owner->conditions, 0x1f) != 0)) {
+                int model = ((OwnerInfo*)owner->info)->parts[i].model;
+
+                if (model >= 0) {
+                    ids[count++] = model;
+                }
+            }
+        }
+
+        if (data[1] != 0) {
+            ModelLoadIds(ids, count);
+            fn_800A1860(((OwnerInfo*)owner->info)->bank, ((OwnerInfo*)owner->info)->anim);
+            if (alt) {
+                fn_800A1860(((OwnerInfo*)owner->info)->bank, ((OwnerInfo*)owner->info)->animAlt);
+            }
+            if (((OwnerInfo*)owner->info)->extraModel != 0) {
+                short extra = (int)AssetFind(0x87de5e6a, ((OwnerInfo*)owner->info)->extraModel);
+                ModelLoadIds(&extra, 1);
+            }
+            if (fn_8008E964(owner->unkD4) == 0) {
+                ConditionSetBit(owner->conditions, 0x1c, 1);
+            }
+            fn_80162610(owner, &owner->beh, 0xF26951B8);
+        } else {
+            ModelFreeIds(ids, count);
+            AnimBankUnref(((OwnerInfo*)owner->info)->bank, ((OwnerInfo*)owner->info)->anim);
+            if (alt) {
+                AnimBankUnref(((OwnerInfo*)owner->info)->bank, ((OwnerInfo*)owner->info)->animAlt);
+            }
+            if (((OwnerInfo*)owner->info)->extraModel != 0) {
+                short extra = (int)AssetFind(0x87de5e6a, ((OwnerInfo*)owner->info)->extraModel);
+                ModelFreeIds(&extra, 1);
+            }
+            ConditionSetBit(owner->conditions, 0x1c, 0);
+            ConditionSetBit(owner->conditions, 0x1d, 0);
+            fn_80162610(owner, &owner->beh, 0x0CAE7B51);
+        }
+    }
+    if (owner->trail != 0) {
+        ExtraTrailHide((ExtraHolder*)owner->trail, data[1]);
+    }
+    return 1;
+}
 
 // TODO fn_800AE0A8 (0x8EC bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
 extern "C" void fn_800AE0A8(void);
 
-// TODO fn_800AE994 (0x1D4 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800AE994(void);
+Actor* ActorGet(int index);
+int ActorCount();
+void ActorFn80022D98(Actor* actor, int a);
+int ExtraGetId(ExtraHolder* holder);
+void ExtraTrailRelease(ExtraHolder* holder);
+int NeoAgentUpdate(AgentSlot* agent, float dt);
+extern "C" void fn_801D550C(void* effect);
+extern "C" void fn_801D556C(void* effect);
 
-// TODO fn_800AEB68 (0x374 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800AEB68(void);
+// Switches the character's state (data[1]); switching to state 1 is refused while another actor owns it.
+extern "C" int fn_800AE994(Actor* owner, int* data) {
+    if (data[1] != 0 && fn_802A1D04() != 3) {
+        for (int i = 0; i < ActorCount(); i++) {
+            int handle = ActorGet(i)->id;
+            String name;
+            OwnerQuery query;
+            int ok;
+
+            query.hash = 0x6c47d293;
+            query.unk08 = 0;
+            query.result = 0;
+            ok = SendMsg(handle, 0x41e, &query);
+            (void)name;
+            if (ok != 0 && query.result == owner->id) {
+                return 1;
+            }
+        }
+    }
+    if (owner->unk8F8 == 4 || owner->unk8F8 == 6) {
+        if (data[1] == 0) {
+            owner->unk8F8 = 6;
+            owner->unk8FC = 999999.0f;
+            ActorFn80022D98(owner, 0);
+            if (owner->trail != 0 && ExtraGetId((ExtraHolder*)owner->trail) != 0) {
+                ExtraTrailRelease((ExtraHolder*)owner->trail);
+            }
+        }
+        return 1;
+    }
+    if (owner->unk5F4 != 0) {
+        if (data[1] != 0) {
+            fn_801D556C(owner->unk5F4);
+        } else {
+            fn_801D550C(owner->unk5F4);
+        }
+    }
+    ActorFn80022D98(owner, data[1]);
+    owner->unk8F8 = data[1];
+    if (data[1] == 1) {
+        int type = ((OwnerInfo*)owner->info)->type;
+
+        if (type == 0x17C92EB2 || type == 0xD06B7DCC || type == 0x23D7F0F0 || type == 0x956698C2) {
+            NeoAgentUpdate((AgentSlot*)owner, 1.0f);
+        }
+    }
+    return 1;
+}
+
+// The "something was hit" message: the segment that hit and, filled in here, where it hit.
+struct OwnerHitMsg {
+    int unk00;              // 0x00
+    int* segment;           // 0x04: start and end point as integers
+    unsigned long flags;    // 0x08
+    unsigned int unk0C;     // 0x0C
+    int unk10;              // 0x10
+    int bone;               // 0x14
+    int unk18;              // 0x18
+    int model;              // 0x1C
+    Actor* source;          // 0x20
+    char pad24[0xC];        // 0x24
+    IVec3 pos;              // 0x30
+    IVec3 normal;           // 0x3C: 4.12 fixed point
+};
+
+void Vec3Copy(Vec3* dst, const Vec3* src);
+Vec3* ModelBonePositions(int model);
+int fn_8003A1F0(int model, char* name, int anim);
+extern "C" int fn_800331F8(Vec3* start, Vec3* end, Vec3* bonePos, void* mtx, Vec3* pos, Vec3* nrm, float* t);
+int ModelBoneHitNearest(int start, int end, int model, int place, int* bone, Vec3* pos, Vec3* nrm,
+                        unsigned int* unk);
+
+extern "C" int fn_800AEB68(Actor* owner, OwnerHitMsg* msg) {
+    if ((msg->flags & 0x08000000) && owner->type != 0x276198) {
+        return 0;
+    }
+    if (HasCondition(owner->conditions, 2) != 0) {
+        return 0;
+    }
+    if (HasCondition(owner->conditions, 3) != 0) {
+        Actor* source = msg->source;
+
+        if (source != 0 && (int)((unsigned long)source->id >> 24) == 0x13) {
+            return 0;
+        }
+    }
+    msg->model = owner->model;
+    if (msg->flags & 0x20000000) {
+        return 1;
+    }
+
+    unsigned char* bones = (unsigned char*)ModelAnimate(owner->model, 0, 0);
+    int place = fn_8003A1F0(owner->model, (char*)owner->nodeF0, (int)bones);
+    Vec3 start;
+    Vec3 end;
+    Vec3 bonePos;
+    Vec3 pos;
+    Vec3 nrm;
+    float t;
+    unsigned int unk;
+
+    start.x = msg->segment[0];
+    start.y = msg->segment[1];
+    start.z = msg->segment[2];
+    end.x = msg->segment[3];
+    end.y = msg->segment[4];
+    end.z = msg->segment[5];
+    unk = msg->unk0C;
+
+    int root = (int)AssetFind(0xf1754bf2, 0x21c5e0);
+    if (bones[root] != 0xFF) {
+        Vec3Copy(&bonePos, ModelBonePositions(owner->model) + bones[root]);
+        if (fn_800331F8(&start, &end, &bonePos, (void*)(place + bones[root] * 0x30), &pos, &nrm, &t) != 0) {
+            msg->pos.x = pos.x;
+            msg->pos.y = pos.y;
+            msg->pos.z = pos.z;
+            msg->normal.x = 4096.0f * nrm.x;
+            msg->normal.y = 4096.0f * nrm.y;
+            msg->normal.z = 4096.0f * nrm.z;
+            msg->bone = bones[root];
+            return 1;
+        }
+    }
+
+    Vec3 hitPos;
+    Vec3 hitNrm;
+
+    if (ModelBoneHitNearest((int)&start, (int)&end, owner->model, place, &msg->bone, &hitPos, &hitNrm, &unk) != 0) {
+        msg->pos.x = hitPos.x;
+        msg->pos.y = hitPos.y;
+        msg->pos.z = hitPos.z;
+        msg->normal.x = 4096.0f * hitNrm.x;
+        msg->normal.y = 4096.0f * hitNrm.y;
+        msg->normal.z = 4096.0f * hitNrm.z;
+        return 1;
+    }
+    return 0;
+}
 
 // TODO fn_800AEEDC (0x2BC bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
 extern "C" void fn_800AEEDC(void);
