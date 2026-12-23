@@ -95,7 +95,7 @@ struct SaveSlotPanel {
     int y;             // 0x04
     int unk08;         // 0x08  neighbour panels
     int unk0C;         // 0x0c
-    float scale;       // 0x10
+    u32 titleKey;      // 0x10
     int used;          // 0x14  answer of save command 9 for the slot
 };
 
@@ -267,6 +267,7 @@ void DrawSetTexture(int texture);
 void DrawVertex(u8 r, u8 g, u8 b, u8 a, float x, float y, float u, float v);
 void DrawFlush();
 int SaveCommand(int command, int arg);
+void SaveSetSlotName(int slot, const char* name);
 int SaveGetBestLevel(int slot);
 int SaveResetOptions();
 int StoreCardDone();
@@ -638,9 +639,9 @@ UnlockEntry lbl_803A50B8[17] = {  // 0x803A50B8: unlock steps
 };
 
 SaveSlotPanel lbl_803A520C[3] = {  // 0x803A520C: save slot panels
-    {60, 200, 1, 2, 0.3526693f, 0},
-    {260, 200, 0, 2, 0.3526693f, 0},
-    {460, 200, 0, 1, 0.3526694f, 0},
+    {60, 200, 1, 2, 0x3EB49112, 0},
+    {260, 200, 0, 2, 0x3EB49113, 0},
+    {460, 200, 0, 1, 0x3EB49114, 0},
 };
 
 int lbl_803A5254[9] = { 1, 3, 5, 7, 10, 15, 20, 25, 50 };  // 0x803A5254: choices of a rule
@@ -702,6 +703,7 @@ extern int lbl_804D2EC0;    // next screen
 extern int lbl_804D2EC4;    // previous screen
 extern int lbl_804D2EC8;    // screen the menu starts on
 extern int lbl_804D2ECC;    // save slot in use, or -1
+extern int lbl_804D2EDC;
 extern int lbl_804D2ED0;
 extern int lbl_804D2ED8;    // menu mode (0, 1, 2; 3: none)
 extern int lbl_804D2EE0;    // alpha of everything drawn
@@ -717,6 +719,13 @@ extern int lbl_804D2F04;
 extern int lbl_804D2F08;
 extern int lbl_804D4D7C;    // cursors of the screens
 extern int lbl_804D4D80;
+extern int lbl_804D4D88;    // cursor of the story picker
+extern int lbl_804D4E00;    // selected save slot
+extern int lbl_804D4E04;    // what the save screen is asking
+extern int lbl_804D4E08;    // colour of the selected save slot's picture
+extern int lbl_804D4E0C;
+extern int lbl_804D4E10;
+extern int lbl_804D4E14;
 extern int lbl_804D4D8C;
 extern int lbl_804D4D90;
 extern int lbl_804D4D94;
@@ -2725,6 +2734,229 @@ extern "C" void fn_8014CCB4();
 
 // TODO (not drafted yet, 0x134 bytes at 0x8014CDA8): level progress / game state routine
 extern "C" void fn_8014CDA8();
+
+// 0x8014A27C: draws the story level picker.
+extern "C" void fn_8014A27C()
+{
+    u32 length = -1;
+
+    GhostShotDrawSprite(lbl_803A466C[lbl_8046D6D8.selected].picture, 320, 268, 320, 182, 255, 255, 255,
+                        lbl_804D2EE0, 1.0f, 1.0f, 1.0f, 1.0f);
+    TextBegin();
+    TextSetMode(2);
+    TextSetAlign(4);
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetSize(27);
+    TextSetBox(0, 640, 0, 432);
+    TextSetFlags(2, 0);
+    TextDraw(StrFindKey(0xF54E75A5, &length), length);
+    if (lbl_804D4E1C > 0.0f) {
+        TextSetBox(40, 600, 0, 150);
+        TextSetSize(17);
+        TextSetFlags(2, 0);
+        u8 shade = (int)(40.0f * fn_800A1394(fn_802A1DA4() / 2.5f)) + 215;
+        TextSetColor(shade, shade, shade, 255);
+        TextSetAlign(1);
+        DebugText(StrFindKeySkip(0xC81C9A28));
+        TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+        TextSetSize(16);
+        TextSetBox(0, 640, 0, 72);
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0x526A6D7D, &length), length);
+    } else {
+        TextSetBox(0, 640, 0, 168);
+        TextSetSize(19);
+        TextSetFlags(2, 0);
+        if (lbl_804D4D88 == 0) {
+            MenuTextSelected(21);
+        } else {
+            MenuTextNormal(19);
+        }
+        TextDraw(lbl_8046D6D8.items[lbl_8046D6D8.selected].text, lbl_8046D6D8.items[lbl_8046D6D8.selected].length);
+        if (lbl_804D2EC4 == 5) {
+            TextSetBox(0, 640, 0, 120);
+            if (lbl_804D4D88 == 1) {
+                MenuTextSelected(21);
+            } else {
+                MenuTextNormal(19);
+            }
+            DebugText(lbl_8046D6F4.title.text);
+            DebugText(lbl_8046D6F4.items[lbl_8046D6F4.selected].text);
+        }
+        TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+        TextSetSize(16);
+        TextSetBox(0, 640, 0, 72);
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0x6CBE80DD, &length), length);
+    }
+}
+
+// 0x8014A648: story level picker: level and save slot; saving takes a moment (lbl_804D4E1C counts down).
+extern "C" void fn_8014A648(float dt)
+{
+    int count = 2;
+
+    if (lbl_804D2EC4 == 11) {
+        count = 1;
+    }
+    if (lbl_804D4E1C > 0.0f) {
+        lbl_804D4E1C -= dt;
+        if (lbl_804D4E1C < 1.0f) {
+            lbl_804D4E1C = 1.0f;
+        }
+        if (lbl_804D4E1C < 9900.0f) {
+            int select = PadPressed(0, 0, 3);
+            int back = PadPressed(0, 0, 4);
+
+            if (select == 1 || select == 3) {
+                FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+                SaveCommand(2, 0);
+            } else if (back == 1 || back == 3) {
+                lbl_804D4E1C = 0.0f;
+                lbl_804D2EB0 = -1;
+                FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+                MenuGoto(5);
+            }
+        }
+    } else {
+        int back = PadPressed(0, 0, 4);
+        int start = PadPressed(0, 0, 2);
+        int select = PadPressed(0, 0, 3);
+        select |= start;
+        int left = PadPressed(0, 0, 5);
+        int right = PadPressed(0, 0, 6);
+        int up = PadPressed(0, 0, 0);
+        int down = PadPressed(0, 0, 1);
+
+        if (down == 1) {
+            CursorDown(&lbl_804D4D88, count);
+        } else if (up == 1) {
+            CursorUp(&lbl_804D4D88, count);
+        } else if (right == 1) {
+            switch (lbl_804D4D88) {
+            case 0:
+                SettingNext(&lbl_8046D6D8);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                break;
+            case 1:
+                SettingNext(&lbl_8046D6F4);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                break;
+            }
+        } else if (left == 1) {
+            switch (lbl_804D4D88) {
+            case 0:
+                SettingPrev(&lbl_8046D6D8);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                break;
+            case 1:
+                SettingPrev(&lbl_8046D6F4);
+                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                break;
+            }
+        } else if (select == 1) {
+            FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+            lbl_804D2EDC = 0;
+            lbl_804D2EB0 = lbl_8046D6D8.selected;
+            if (lbl_804D2ECC >= 0) {
+                SaveSetSlotName(lbl_804D2ECC, lbl_803A466C[lbl_804D2EB0].name);
+                if (lbl_8046D6D8.selected < lbl_8046D6D8.count - 1) {
+                    lbl_804D4E1C = 10000.0f;
+                } else {
+                    SaveCommand(2, 0);
+                }
+            } else {
+                SaveCommand(11, lbl_8046D6F4.selected - 1);
+                SaveCommand(4, lbl_8046D6F4.selected - 1);
+                MenuGoto(8);
+            }
+        } else if (back == 1) {
+            lbl_804D2EB0 = -1;
+            FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+            MenuGoto(5);
+        }
+    }
+}
+
+// 0x8014AA94: draws the save screen: the three slots (with the level each got to) and the question asked.
+extern "C" void fn_8014AA94()
+{
+    u32 length = -1;
+    int picture;
+    int i;
+
+    TextBegin();
+    TextSetMode(2);
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetSize(27);
+    TextSetBox(0, 640, 0, 440);
+    TextSetFlags(2, 0);
+    TextDraw(StrFindKey(0x9DAB57EC, &length), length);
+    picture = AssetFind(0xF2E2BEB8, 0x77626143);
+    for (i = 0; i < SAVE_SLOT_COUNT; i++) {
+        if (i == lbl_804D4E00) {
+            GhostShotDrawSprite(picture, lbl_803A520C[i].x + 60, lbl_803A520C[i].y + 66, 180, 200, lbl_804D4E08,
+                                lbl_804D4E0C, lbl_804D4E10, lbl_804D4E14, 1.0f, 1.0f, 1.0f, 1.0f);
+            TextSetSize(22);
+        } else {
+            GhostShotDrawSprite(picture, lbl_803A520C[i].x + 60, lbl_803A520C[i].y + 66, 180, 200, 16, 16, 16, 192,
+                                1.0f, 1.0f, 1.0f, 1.0f);
+            TextSetSize(16);
+        }
+        TextSetFlags(2, 0);
+        TextSetBox(lbl_803A520C[i].x - 30, lbl_803A520C[i].x + 150, lbl_803A520C[i].y - 60, lbl_803A520C[i].y + 140);
+        TextDraw(StrFindKey(lbl_803A520C[i].titleKey, &length), length);
+        TextSetSize(16);
+        DebugText("\n\n");
+        if (lbl_803A520C[i].used == 1) {
+            int level = SaveGetBestLevel(i);
+
+            if (level == 99) {
+                DebugText("Finished");
+            } else {
+                DebugText(lbl_803A4784[level].text + 4);
+            }
+        } else {
+            TextSetFlags(2, 0);
+            TextDraw(StrFindKey(0xBFDEA17F, &length), length);
+        }
+    }
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetSize(20);
+    TextSetBox(0, 640, 100, 160);
+    switch (lbl_804D4E04) {
+    case 1:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0x7B45F066, &length), length);
+        break;
+    case 2:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0xED7844C2, &length), length);
+        break;
+    case 3:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0x667A878C, &length), length);
+        break;
+    }
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetSize(16);
+    TextSetBox(0, 640, 0, 72);
+    switch (lbl_804D4E04) {
+    case 1:
+    case 2:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0xDF61DB75, &length), length);
+        break;
+    case 3:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0xA9CB11E9, &length), length);
+        break;
+    default:
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0x64E37CA0, &length), length);
+        break;
+    }
+}
 
 // 0x8014CEDC: sets the next state from a menu choice (0 or 1).
 extern "C" void fn_8014CEDC(int choice) {
