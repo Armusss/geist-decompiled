@@ -157,9 +157,9 @@ extern "C" int fn_8012E648(FoeObj* o, int handle) {
                     memset(&q2, 0, sizeof(q2));
                     SendMsg(handle, 0x400, &q2);
                     if (q2.actor != 0) {
-                        if (((u32)handle >> 24) == 0x13) {
+                        if ((int)((u32)handle >> 24) == 0x13) {
                             return *(int*)((u8*)((FoeObj*)q2.actor)->p130 + 0x10) != -1;
-                        } else if (((u32)handle >> 24) == 2) {
+                        } else if ((int)((u32)handle >> 24) == 2) {
                             return *(int*)((u8*)q2.actor + 0x2794) != 0;
                         }
                     }
@@ -188,7 +188,7 @@ extern "C" int fn_8012E648(FoeObj* o, int handle) {
             }
         }
         // As compiled: a comparison result compared with a hash, so this never returns here.
-        if ((o->kindC4->f174 == o->f8F0) == 0x9B934DE4) {
+        if ((o->f8F0 == o->kindC4->f174) == 0x9B934DE4) {
             return 1;
         }
         if (q.flags & 2) {
