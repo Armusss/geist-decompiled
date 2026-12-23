@@ -4,6 +4,7 @@
 // Names are descriptive guesses; unmatched against retail so far.
 
 #include "game/types.h"
+#include "game/msg.h"
 
 typedef unsigned long u32;
 typedef unsigned char u8;
@@ -69,7 +70,11 @@ typedef void (*ActorFn)();
 struct RicoInfo {
     u8 pad00[0x30];  // 0x00
     int unk30;       // 0x30
-    u8 pad34[0x124 - 0x34];  // 0x34
+    u8 pad34[0xE4 - 0x34];  // 0x34
+    float unkE4[3];  // 0xE4: per difficulty (indexed by actor + 0x288)
+    float unkF0;     // 0xF0
+    float unkF4[3];  // 0xF4: per difficulty
+    u8 pad100[0x124 - 0x100];  // 0x100
     int unk124;      // 0x124
 };
 
@@ -84,7 +89,7 @@ struct Actor {
 };
 
 // Reply of SendMsg 0x400 (target info).
-struct MsgResult {
+struct TargetReply {
     void* p;         // 0x00
     int unk04;       // 0x04
     int unk08;       // 0x08
@@ -109,7 +114,10 @@ struct Rico {
     RicoInfo* info;            // 0xC4
     u8 padC8[0xCC - 0xC8];     // 0xC8
     int unkCC;                 // 0xCC
-    u8 padD0[0xFC - 0xD0];     // 0xD0
+    int unkD0;                 // 0xD0: model animation handle
+    u8 padD4[0xF0 - 0xD4];     // 0xD4
+    int unkF0;                 // 0xF0
+    u8 padF4[0xFC - 0xF4];     // 0xF4
     ActorFn unkFC;             // 0xFC
     u8 pad100[0x104 - 0x100];  // 0x100
     ActorFn update;            // 0x104
@@ -119,16 +127,20 @@ struct Rico {
     RicoData* data;            // 0x130
     u8 pad134[0x138 - 0x134];  // 0x134
     float dt;                  // 0x138
-    u8 pad13C[0x24C - 0x13C];  // 0x13C
+    float unk13C;              // 0x13C
+    u8 pad140[0x24C - 0x140];  // 0x140
     Vec3 euler;                // 0x24C
     float unk258;              // 0x258
-    u8 pad25C[0x26C - 0x25C];  // 0x25C
+    u8 pad25C[0x268 - 0x25C];  // 0x25C
+    int unk268;                // 0x268
     int unk26C;                // 0x26C
     u8 cond[0x288 - 0x270];    // 0x270 condition bits
     int unk288;                // 0x288
     u8 pad28C[0x2B0 - 0x28C];  // 0x28C
     float aimAngle;            // 0x2B0
-    u8 pad2B4[0x5FC - 0x2B4];  // 0x2B4
+    u8 pad2B4[0x2C4 - 0x2B4];  // 0x2B4
+    int unk2C4;                // 0x2C4
+    u8 pad2C8[0x5FC - 0x2C8];  // 0x2C8
     ActorFn unk5FC;            // 0x5FC
     ActorFn unk600;            // 0x600
     ActorFn unk604;            // 0x604
@@ -185,6 +197,42 @@ extern "C" void fn_80037EC0(int model, int anim, int a, int r, int g, int b, int
 extern "C" void* fn_800C7E80(void* info);
 
 void ActorGetMatrix(Mtx34* m, Actor* a);                        // 0x8009ED70
+
+struct Owner;
+struct Skin;
+extern "C" void* memcpy(void* dst, const void* src, unsigned long n);
+int OwnerId(Owner* o);
+char* ModelAnimate(int model, char* bones, int a);
+void ModelNodeSetup(int model, int node, int a, int b);
+int ModelFindBone(int model, int name);
+Skin* SkinBlendTint(Skin* skin, int r, int g, int b, float t);
+Actor* FollowGetTargetObj(void* follow);
+void FollowGetTargetPos(void* follow, Vec3* out);
+void Vec3Set(Vec3* v, float x, float y, float z);
+int ActorDefaultMsg(Actor* a, int msg, void* data, int arg);
+void TextBegin();
+void TextSetSize(int size);
+void TextSetAlign(int align);
+void TextSetColor(int r, int g, int b, int a);
+void DebugTextPos(int x, int y, int flags);
+void DebugText(const char* format, ...);
+void GhostShotDrawSprite(int tex, int x, int y, int w, int h, unsigned char r, unsigned char g, unsigned char b,
+                         unsigned char a, float u0, float v0, float u1, float v1);
+extern "C" {
+int fn_800AFD20(void* actor);
+Placement* fn_8003A1F0(int model, int node, char* bones);
+void fn_8003F15C(int model, Placement* mtx, int anim, Skin* skin, int flags, float t);
+int fn_80019F88(void* data, void* actor);
+void fn_8028C188(Buffer* b, char* data, int len);
+int fn_8028BF80(Buffer* self, const char* format, ...);
+void fn_80162658(void* actor, void* beh);
+int fn_800BEF9C(int handle);
+void fn_800BB8B8(void* actor, Vec3* out);
+void fn_8016D440(Vec3* angles, Vec3* dir);
+void fn_80158C3C(IVec3* pos, u32 hash, int a, int b, int c, int d, int e);
+}
+extern "C" float __fabsf(float);
+extern int lbl_804D3630;
 void MtxGetEuler(Vec3* rot, Mtx34* m);                          // 0x8009FB94
 
 // Spawn request passed to fn_800C7E80 (0x38 bytes).
@@ -213,7 +261,7 @@ struct StateEntry {
     int (*enter)(Rico* a);
     int (*exit)(Rico* a);
     int (*update)(Rico* a);
-    int (*check)(Rico* a);
+    const char* name;    // shown by the debug highlight query (message 0x41E)
 };
 
 // Retail .data/.rodata of this unit (not split yet): asset key tables and the state table. Retail reaches
@@ -238,26 +286,364 @@ extern int lbl_804D3694;
 extern float lbl_804D3640;   // sdata float globals
 extern int lbl_804D3698;
 
-// TODO (not drafted yet, 0x688 bytes at 0x80259AB0): actor message handler (cases 0, 0x400, 0x407, 0x41D, 0x7102)
-extern "C" int fn_80259AB0(int msg, void* data);
-// TODO (not drafted yet, 0x284 bytes at 0x8025A138): helper of the message handler
-extern "C" void fn_8025A138();
-// TODO (not drafted yet, 0x9D4 bytes at 0x8025A3BC): per-frame state selection
-extern "C" void fn_8025A3BC();
-// TODO (not drafted yet, 0x44C bytes at 0x8025AD90): per-frame update
-extern "C" void fn_8025AD90();
+extern "C" int fn_8025A138(Rico* a, void* data);
+// TODO (not drafted yet, 0x9D4 bytes at 0x8025A3BC): damage handling of the message handler
+extern "C" int fn_8025A3BC(Rico* a, void* data);
+extern "C" int fn_8025AD90(void* p);
 // TODO (not drafted yet, 0xB00 bytes at 0x8025CCAC): state update with several sub-states
 extern "C" int fn_8025CCAC(Rico* a);
 // TODO (not drafted yet, 0x80C bytes at 0x8025D9E8): state update
 extern "C" int fn_8025D9E8(Rico* a);
-// TODO (not drafted yet, 0x2B8 bytes at 0x8025E7F4): per-frame helper
-extern "C" int fn_8025E7F4(Rico* a);
-// TODO (not drafted yet, 0x24C bytes at 0x8025EAAC): actor callback installed at +0x10C
-extern "C" void fn_8025EAAC();
+extern "C" int fn_8025EAAC(Rico* a);
+int RicoSelectState(void* p);
+
+extern const unsigned char __upper_map[];
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+// Type-name hash (the same helpers as u_802D77AC's toupper / StrHash).
+inline u32 StrHash(const char* s) {
+    int i;
+    u32 h;
+
+    if (s == 0) {
+        return 0;
+    }
+    h = 0;
+    for (i = 0; s[i] != 0; i++) {
+        h = h * 31 + (u8)toupper((signed char)s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
+// Block of the save (0x7102) and load (0x7103) messages.
+struct SaveBlock {
+    int unk0;            // 0x00
+    int remaining;       // 0x04: bytes left to write
+    u8* ptr;             // 0x08
+    int used;            // 0x0C
+    int size;            // 0x10: cleared when the block is too small
+};
+
+// Appends a String to a text reply (the same helper as u_8011818C's).
+static inline void AppendText(Buffer* b, const String& s) {
+    fn_8028C188(b, s.mData, s.mLength);
+}
+
+// Debug text of the highlight query. Inline: retail's four String slots ascend in construction order (`s` at
+// 0xC, the sum at 0x48), the layout of an inlined function's locals, not of the caller's.
+static inline void DescribeState(Buffer* out, RicoData* d) {
+    String s;
+
+    AppendText(out, String(lbl_803BF968[d->state].name) + String("\n"));
+    fn_8028BF80(&s, "highlight: %d\n", d->unk2C);
+    AppendText(out, s);
+}
+
+//@@80259AB0
+// The character's message handler (data starts with the actor).
+extern "C" int fn_80259AB0(int msg, void* data) {
+    Rico* a = *(Rico**)data;
+
+    switch (msg) {
+    case 0: {
+        RicoData* d = a->data;
+        a->unk13C = 0.0f;
+        int skin = fn_800AFD20(a);
+        Placement* mtx = fn_8003A1F0(skin, a->unkF0, ModelAnimate(a->unkCC, 0, 0));
+        u8* draw = (u8*)data + 0x10;    // the message's colour block
+        Skin* tint = (Skin*)draw;
+        if (d->unk90 < 700.0f) {
+            if (d->flags & 0x10) {
+                float t = (700.0f - d->unk90) / 700.0f;
+                tint = SkinBlendTint((Skin*)draw, 0xF2, 0x89, 0,
+                                     t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t));
+            }
+        } else {
+            d->flags &= ~0x10;
+        }
+        if (d->flags & 0x40) {
+            float t = d->unk98 * d->unk98;
+            tint = SkinBlendTint((Skin*)draw, 0, 0, 0xFF, t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t));
+        }
+        fn_8003F15C(skin, mtx, a->unkD0, tint, 0, 1.0f);
+        return 1;
+    }
+    case 0x400: {
+        Msg400* q = (Msg400*)data;
+
+        q->ownerId = OwnerId((Owner*)a);
+        q->state = a->unk904 > 0.0f ? 1 : 0;
+        q->f10 = 1.0f;
+        q->f14 = 1.0f;
+        q->flags = 2;
+        q->unk1C = 0;
+        return 1;
+    }
+    case 0x7102: {
+        SaveBlock* s = (SaveBlock*)data;
+        RicoData* d = a->data;
+
+        if (d != 0) {
+            u32 hash;
+
+            if (s->remaining < 0xB0) {
+                s->size = 0;
+                return 1;
+            }
+            hash = StrHash("[HRMSAVE]");
+            memcpy(s->ptr, &hash, 4);
+            s->used += 4;
+            s->remaining -= 4;
+            s->ptr += 4;
+            memcpy(s->ptr, d, 0xAC);
+            s->used += 0xAC;
+            s->remaining -= 0xAC;
+            s->ptr += 0xAC;
+            return 1;
+        }
+        return 1;
+    }
+    case 0x7103: {
+        SaveBlock* s = (SaveBlock*)data;
+        RicoData* d = a->data;
+
+        if (d != 0) {
+            int ok;
+
+            if (s->used < 0xB0) {
+                s->size = 0;
+                return 1;
+            }
+            if (s->used < 4) {
+                ok = 0;
+            } else {
+                u32* p = (u32*)s->ptr;
+
+                s->used += 4;
+                s->remaining -= 4;
+                s->ptr += 4;
+                if (*p == StrHash("[HRMSAVE]")) {
+                    ok = 1;
+                } else {
+                    ok = 0;
+                }
+            }
+            if (!ok) {
+                return 1;
+            }
+            memcpy(d, s->ptr, 0xAC);
+            s->used -= 0xAC;
+            s->ptr += 0xAC;
+            return 1;
+        }
+        return 1;
+    }
+    case 0x41D: {
+        RicoData* d = a->data;
+        Msg41D* q;
+
+        if (fn_80019F88(data, a) != 0) {
+            return 1;
+        }
+        q = (Msg41D*)data;
+        switch (q->cmd) {
+        case 0xB81E9CA6:
+        case 0x6B22F882:
+            d->unk04 = q->arg;
+            d->unk08 = d->unk04;
+            return 1;
+        case 0x92113106:
+            ModelNodeSetup(a->unkCC, d->unk30, 1, 1);
+            return 0;
+        default:
+            return 0;
+        }
+    }
+    case 0x41E: {
+        Msg41E* q = (Msg41E*)data;
+        RicoData* d = a->data;
+
+        switch (q->cmd) {
+        case 0x63F94A69: {
+            Actor* target = FollowGetTargetObj(a->cond);
+            if (target != 0) {
+                *(int*)&q->result = target->id;
+            } else {
+                *(int*)&q->result = -1;
+            }
+            return 1;
+        }
+        case 0xAD8576FA: {
+            DescribeState(&q->result, d);
+            return 0;
+        }
+        default:
+            return 0;
+        }
+    }
+    case 0x407:
+        return fn_8025A3BC(a, data);
+    case 0xC14:
+        return fn_8025A138(a, data);
+    default:
+        return 0;
+    }
+}
+//@@end
+
+//@@8025A138
+// Script events (message 0xC14): the possession meter and the state's one-shot flags.
+extern "C" int fn_8025A138(Rico* a, void* data) {
+    RicoData* d = a->data;
+
+    switch (((StateMsg*)data)->hash) {
+    case 0xB273F193: {
+        float t = d->unk08 / d->unk04;
+        float m = t < 1.0f ? t : 1.0f;
+        float fill = m > 0.0f ? m : 0.0f;
+        u8 r;
+        u8 g;
+        u8 b;
+
+        if (d->state == 6) {
+            if (d->flags & 1) {
+                r = 0xFF;
+                g = 0x80;
+                b = 0;
+            } else {
+                r = 0xFF;
+                g = 0;
+                b = 0;
+            }
+            d->flags ^= 1;
+        } else {
+            r = 0xFF;
+            g = 0x80;
+            b = 0;
+        }
+        GhostShotDrawSprite(-3, 0x140, 0x1A6, 0x140, 7, r, g, b, 0xFF, 1.0f, 1.0f, 1.0f, fill);
+        TextBegin();
+        TextSetSize(10);
+        DebugTextPos(0xA0, 0x1AE, 1);
+        TextSetColor(0xFF, 0xFF, 0, 0xFF);
+        TextSetAlign(1);
+        DebugText("Stun  ");
+        return 1;
+    }
+    case 0xEC1B94EE:
+        d->flags |= 0x20;
+        d->unk28 = 0;
+        return 1;
+    case 0x5A326F65:
+        d->flags &= ~0x20;
+        d->unk28 = 200;
+        return 1;
+    case 0x5A36ACDA:
+        if (d->state == 6) {
+            d->unk34 = 0xFF;
+            d->flags |= 0x4000;
+        }
+        return 1;
+    case 0x843F5271:
+        if (d->state == 7) {
+            d->flags |= 0x8000;
+            d->unk74 = 0.0f;
+        }
+        return 1;
+    case 0x7BDA2B92:
+        d->flags &= ~0x2000;
+        return 0;
+    case 0x0563C6EA:
+        if (d->unk60 >= lbl_804D3688) {
+            d->unk40 = 0xFF;
+            ModelNodeSetup(a->unkCC, d->unk3C, 1, 1);
+        }
+        return 1;
+    default:
+        return 0;
+    }
+}
+//@@end
+
+//@@8025AD90
+// Per-frame update: fades the three tint values, runs the current state and switches states.
+extern "C" int fn_8025AD90(void* p) {
+    Rico* a = (Rico*)p;
+    if (a == 0) {
+        return 0;
+    }
+    RicoData* d = a->data;
+
+    d->unk90 += a->dt;
+    if (a->unk26C != 3 || a->unk288 != 0) {
+        a->unk288 = 3;
+        a->unk26C = 3;
+    }
+    if (d->unk2C < d->unk28) {
+        d->unk2C += 0.5f * a->dt;
+        if (d->unk2C > d->unk28) {
+            d->unk2C = d->unk28;
+        }
+    } else if (d->unk2C > d->unk28) {
+        d->unk2C -= 0.5f * a->dt;
+        if (d->unk2C < d->unk28) {
+            d->unk2C = d->unk28;
+        }
+    }
+    if (d->unk38 < d->unk34) {
+        d->unk38 += 0.2f * a->dt;
+        if (d->unk38 > d->unk34) {
+            d->unk38 = d->unk34;
+        }
+    } else if (d->unk38 > d->unk34) {
+        d->unk38 -= 0.2f * a->dt;
+        if (d->unk38 < d->unk34) {
+            d->unk38 = d->unk34;
+        }
+    }
+    if (d->unk44 < d->unk40) {
+        d->unk44 += 0.1f * a->dt;
+        if (d->unk44 > d->unk40) {
+            d->unk44 = d->unk40;
+        }
+    } else if (d->unk44 > d->unk40) {
+        d->unk44 -= 0.1f * a->dt;
+        if (d->unk44 < d->unk40) {
+            d->unk44 = d->unk40;
+        }
+    }
+    fn_80037EC0(a->unkCC, d->unk24, 1, 0xFF, 0xFF, 0xFF, (u8)d->unk2C);
+    fn_80037EC0(a->unkCC, d->unk30, 1, (u8)d->unk38, (u8)d->unk38, (u8)d->unk38, (u8)d->unk38);
+    fn_80037EC0(a->unkCC, d->unk3C, 1, (u8)d->unk44, (u8)d->unk44, (u8)d->unk44, (u8)d->unk44);
+    if (HasCondition(a->cond, 9) != 0 || HasCondition(a->cond, 10) != 0 || HasCondition(a->cond, 11) != 0) {
+        fn_80162658(a, a->beh);
+        return 1;
+    }
+    if (a->unk268 > fn_800BEF9C(a->unk2C4)) {
+        a->unk268 = fn_800BEF9C(a->unk2C4);
+    }
+    d->unk88 += a->dt;
+    int done = lbl_803BF968[d->state].update(a);
+    fn_80162658(a, a->beh);
+    if (done != 0) {
+        int next = RicoSelectState(a);
+        if (next != d->state || next == 2) {
+            if (lbl_803BF968[d->state].exit(a) != 0) {
+                d->unk88 = 0.0f;
+                if (lbl_803BF968[next].enter(a) == 0) {
+                    lbl_803BF968[d->state].enter(a);
+                }
+            }
+        }
+    }
+    return 1;
+}
+//@@end
 
 // Init: allocates the AI data block, resets every field, caches asset ids and spawns the helper object.
 void RicoInit(Rico* a) {
-    a->update = fn_8025AD90;
+    a->update = (ActorFn)fn_8025AD90;
     RicoData* d = (RicoData*)VAlloc(0xAC);
     if (d == 0) {
         a->data = 0;
@@ -268,7 +654,7 @@ void RicoInit(Rico* a) {
     a->unk604 = fn_800CF064;
     a->unk5FC = fn_800CC984;
     a->unk600 = fn_800CC984;
-    a->msgHandler = fn_8025EAAC;
+    a->msgHandler = (ActorFn)fn_8025EAAC;
     d = a->data;
     d->state = 0;
     d->unk04 = lbl_804D366C;
@@ -828,7 +1214,7 @@ int RicoUpdateWatch(void* p) {
         if (kind != 4) {
             fn_800B261C(a, kind, &target);
         }
-        MsgResult r;
+        TargetReply r;
         if (target != 0 && SendMsg(target->id, 0x400, &r) != 0 && r.unk0C != 0 && (r.flags & 2) != 0) {
             float dy = (float)target->y - d->unkA4;
             float dx = (float)target->x - d->unkA0;
@@ -1033,3 +1419,160 @@ int RicoSelectState(void* p) {
     }
     return result;
 }
+
+// Payload of the messages the spawned object forwards.
+struct RicoEventMsg {
+    int unk0;                  // 0x00
+    int sender;                // 0x04
+    u8 pad08[0x18];            // 0x08
+    int key;                   // 0x20: the animation event
+};
+
+// Payload of the 0x407 (damage) message as far as it is filled in here.
+struct DamageMsg {
+    int unk0;                  // 0x00
+    int unk4;                  // 0x04
+    int sender;                // 0x08
+    float amount;              // 0x0C
+    int unk10;                 // 0x10
+    u32 type;                  // 0x14
+    u8 pad18[0x44 - 0x18];     // 0x18
+    int bone;                  // 0x44: model bone that was hit
+    u8 pad48[0x5C - 0x48];     // 0x48
+};
+
+// Sends the keyed command 0x3ECC2A7C to `to`. Inline: retail has the block twice, each copy with its own
+// message slot on the stack.
+static inline void SendAttachCommand(int to) {
+    QueryMsg q;
+
+    q.hash = 0x3ECC2A7C;
+    *(int*)&q.result = 1;
+    q.unk8 = 0;
+    SendMsg(to, 0x41D, &q);
+}
+
+//@@8025E7F4
+// Message handler of the helper object spawned by RicoInit: forwards hits and animation events to its owner.
+extern "C" int fn_8025E7F4(SpawnedObj* obj, int msg, void* data, int arg) {
+    SpawnedObj* self = *(SpawnedObj**)data;
+
+    if (self == 0) {
+        return 1;
+    }
+    switch (msg) {
+    case 0x407: {
+        void* payload = data;
+        MsgResult r;
+        Rico* host;
+
+        if (SendMsg(self->unkA8, 0x400, &r) == 0 || (host = (Rico*)r.p) == 0) {
+            return 1;
+        }
+        ((DamageMsg*)payload)->bone = ModelFindBone(host->unkCC, lbl_804D3634);
+        return SendMsg(host->id, 0x407, &payload);
+    }
+    case 0x7404: {
+        RicoEventMsg* e = (RicoEventMsg*)data;
+        MsgResult r;
+        Rico* host;
+
+        if (SendMsg(self->unkA8, 0x400, &r) == 0 || (host = (Rico*)r.p) == 0) {
+            return 1;
+        }
+        RicoData* d = host->data;
+
+        if (e->key == lbl_804D54D8 && (d->flags & 4)) {
+            DamageMsg hit;
+
+            if (!(d->flags & 0x20)) {
+                ActorPlayAnim(host->id, 0xA372866F, e->sender);
+            }
+            SendAttachCommand(e->sender);
+            memset(&hit, 0, sizeof(hit));
+            hit.sender = e->sender;
+            hit.amount = 5000.0f;
+            hit.type = 0x6CA5F172;
+            SendMsg(host->id, 0x407, &hit);
+        }
+        if (lbl_804D3630 != 0) {
+            for (int i = 0; i < 18; i++) {
+                if (e->key == lbl_804A29B8[i]) {
+                    SendAttachCommand(e->sender);
+                    int bone = ModelFindBone(host->unkCC, e->key);
+                    Placement* mtx = fn_8003A1F0(host->unkCC, host->unkF0, ModelAnimate(host->unkCC, 0, 0));
+                    fn_80158C3C(&mtx[bone].pos, 0x3BB8992E, -1, -1, -1, -1, -1);
+                }
+            }
+        }
+        return 1;
+    }
+    default:
+        return ActorDefaultMsg((Actor*)obj, msg, data, arg);
+    }
+}
+//@@end
+
+// The follow part of the condition block (actor + 0x270).
+struct Follow {
+    Vec3 dir;                  // 0x00: to the target
+    Vec3 rot;                  // 0x0C: turn needed to face it
+    u8 pad18[4];               // 0x18
+    float unk1C;               // 0x1C
+    u8 pad20[0x38 - 0x20];     // 0x20
+    float unk38;               // 0x38
+    float unk3C;               // 0x3C
+    float yaw;                 // 0x40
+};
+
+//@@8025EAAC
+// Refreshes the follow block: direction and turn angles to the target, and the current turn limits.
+extern "C" int fn_8025EAAC(Rico* a) {
+    if (a == 0) {
+        return 0;
+    }
+    float x = a->pos[0];
+    float y = a->pos[1];
+    float z = a->pos[2];
+    Follow* f = (Follow*)a->cond;
+    Vec3 angles;
+    Vec3 target;
+
+    fn_800BB8B8(a, &target);
+    f->dir.x = target.x - x;
+    f->dir.y = target.y - y;
+    f->dir.z = target.z - z;
+    if (f->yaw > 180.0f) {
+        f->yaw -= 360.0f;
+    }
+    if (f->yaw <= -180.0f) {
+        f->yaw += 360.0f;
+    }
+    f->yaw = f->yaw < -108.0f ? -108.0f : (f->yaw > 108.0f ? 108.0f : f->yaw);
+    if (MemFlagIsSet(f, 4) != 0) {
+        FollowGetTargetPos(f, &target);
+    }
+    target.x -= x;
+    target.y -= y;
+    target.z -= z;
+    float ax = __fabsf(target.x);
+    float ay = __fabsf(target.y);
+    float az = __fabsf(target.z);
+
+    // The zero test of the shared vector helpers (game/vecnorm.h).
+    if ((ax > 1.1920929e-07f) + (ay > 1.1920929e-07f) + (az > 1.1920929e-07f)) {
+        fn_8016D440(&angles, &target);
+        Vec3Set(&f->rot, angles.z - a->euler.z, angles.x - a->euler.x, 0.0f);
+        EulerNormalize(&f->rot, &f->rot);
+    } else {
+        Vec3Set(&f->rot, 0.0f, -a->euler.x, 0.0f);
+    }
+    if (MemFlagIsSet(f, 4) == 0) {
+        f->rot.x = -a->euler.x;
+    }
+    f->unk3C = a->info->unkF4[a->unk288];
+    f->unk38 = a->info->unkF0;
+    f->unk1C = a->info->unkE4[a->unk288];
+    return 1;
+}
+//@@end

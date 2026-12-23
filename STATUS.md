@@ -189,6 +189,11 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
     fn_801E047C 107 (table base gets an extra copy; extern struct, static struct and a strip inline do not help).
     TrailFind now takes the low 24 bits (the message handler passes them unmasked). Inlines TrailAlloc (repeated
     null test), TrailNewHandle (counter step repeated), TrailRingSet (block repeated with own stack vectors).
+  - u_80259AB0: fn_8025AD90, fn_8025EAAC match; fn_8025A138 1 (string pool offset), fn_8025E7F4 15 (where the
+    first String slot address is computed), fn_80259AB0 395 by position (string pool offsets, one extra
+    `mr r0,r3` after fn_800AFD20, a/skin r30/r31). StateEntry's fourth word is the state's name string. Inlines
+    DescribeState (String slots ascend: an inline's locals), AppendText (as u_8011818C), SendAttachCommand (block
+    repeated with own slot), StrHash/toupper (copies of u_802D77AC's).
 - 2026-12-22 opus-1 p38 (Phase 1 first drafts, five units stay NonMatching; report fuzzy %):
   - u_800C6E8C: fn_800C8564, fn_800C94E4 match; fn_800C8944 99.48 (registers: bitset size, third loop),
     fn_800C8F6C 99.45 (one extra `mr r0,r3; mr r27,r0` after fn_800C7E80). Fixed the inverted handle test in the
