@@ -2166,13 +2166,17 @@ struct Actor {
     int model;                // 0x0CC
     int boneCount;            // 0x0D0
     int unkD4;                // 0x0D4
-    char padD8[0x10];         // 0x0D8
+    char padD8[8];            // 0x0D8
+    int boneE0;               // 0x0E0: name of the bone that shakes
+    int nodeE4;               // 0x0E4: name of the node switched on with it
     struct ActorLod* lods;    // 0x0E8
     int lod;                  // 0x0EC: lowest level used so far
     int nodeF0;               // 0x0F0
     char padF4[0x34];         // 0x0F4
     unsigned long type;       // 0x128
-    char pad12C[0x18];        // 0x12C
+    char pad12C[0x10];        // 0x12C
+    float unk13C;             // 0x13C: grows while the character is not drawn
+    char pad140[4];           // 0x140
     ActorSlot slots[4];       // 0x144
     char pad1E4[0x30];        // 0x1E4
     int hitBone;              // 0x214: bone of the last damage message
@@ -2194,6 +2198,8 @@ struct Actor {
     float unk900;             // 0x900
     float health;             // 0x904
     unsigned long team;       // 0x908
+    char pad90C[8];           // 0x90C
+    unsigned long tint;       // 0x914: red, green, blue and strength (percent), one byte each; 0 for none
 };
 
 // The type data a character points to (Actor::info), as far as these handlers read it. Names are guesses.
@@ -2834,8 +2840,167 @@ extern "C" void fn_800AF198(Actor* actor) {
     }
 }
 
-// TODO fn_800AF5D0 (0x750 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800AF5D0(void);
+// The light block a model is drawn with; only the first word is used here.
+struct Skin {
+    int applyAmbient;   // 0x00
+};
+
+// Payload of the draw message.
+struct ActorDrawMsg {
+    char pad0[0x10];
+    Skin skin;          // 0x10
+};
+
+// Render parameters of a model draw (same block as in FearActor and u_8003CC90).
+struct ModelParams {
+    int w0;             // 0x00
+    float f4, f8, fC;   // 0x04
+    int r, g, b, a;     // 0x10
+    int w20, w24, w28, w2C;             // 0x20
+    unsigned long color0, color1;       // 0x30
+    int w38;            // 0x38
+};
+
+extern "C" ModelParams lbl_8039B6A0;    // the glow drawn below
+extern "C" float lbl_804D4810;          // phase of the glow, -30 to 30
+
+Actor* ActorGet(int index);
+int PlayerInHost(Actor* actor);
+int HandleToPlayer(int handle);
+int PlayerTeam(int player);
+Skin* SkinBlendTint(Skin* skin, int r, int g, int b, float t);
+void ItemColorApply(int model, int color, int variant);
+int ModelNodeIndex(int model, int name);
+void ModelNodeSetupByName(int model, int node, int a, int b);
+void Mtx34SetTranslation(Mtx34* m, const Vec3* v);
+extern "C" void fn_8003F15C(int model, Mtx34* mtx, int count, Skin* skin, ModelParams* params, float alpha);
+extern "C" void fn_8009FC6C(Mtx34* out, Mtx34* a, Mtx34* b);
+extern "C" int fn_800C5E6C(void);
+extern "C" int fn_800F7C64(int items, unsigned long hash);
+extern "C" int fn_80162940(void* beh, int flags);
+
+// The engine's inline clamp, as in u_801AE50C.
+inline float Clamp(float x, float lo, float hi) {
+    float r;
+
+    if (x < lo) {
+        r = lo;
+    } else if (x > hi) {
+        r = hi;
+    } else {
+        r = x;
+    }
+    return r;
+}
+
+// Colours the glow for one of the four effects, its strength following the phase; retail repeats this block for
+// each effect, as FearActor does (SetGlow).
+static inline void SetGlow(int r, int g, int b) {
+    float t = Clamp(fabsf(lbl_804D4810) / 30.0f, 0.0f, 1.0f);
+
+    lbl_8039B6A0.f8 = -90.0f;
+    lbl_8039B6A0.r = r;
+    lbl_8039B6A0.g = g;
+    lbl_8039B6A0.b = b;
+    lbl_8039B6A0.a = (int)(90.0f * t + 10.0f * (1.0f - t));
+}
+
+// Draws a character: the shaking bone, the team colour and tint, then the model itself, with the glow of the
+// effect it carries in the item mode.
+extern "C" int fn_800AF5D0(Actor* actor, ActorDrawMsg* msg) {
+    if (actor->unk13C > 20000.0f) {
+        ActorPlayAnim(actor->id, 0xDBE2CAE6, actor->id);
+    }
+    actor->unk13C = 0.0f;
+
+    int model = fn_800AFD48(actor, 0, 0);
+    Mtx34* place = (Mtx34*)fn_8003A1F0(model, (char*)actor->nodeF0, ModelAnimate(actor->model, 0, 0));
+
+    if (!(actor->flags4C & 1)) {
+        if (fn_80162940(actor->beh, 0x100000) != 0) {
+            int node = ModelNodeIndex(actor->model, actor->nodeE4);
+            int bone = ModelFindBone(actor->model, actor->boneE0);
+
+            if (node != -1) {
+                ModelNodeSetupByName(actor->model, node, 1, 1);
+            }
+            if (bone != -1) {
+                Vec3 jitter;
+                Mtx34 shake;
+
+                jitter.x = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+                jitter.y = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+                jitter.z = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+                Mtx34SetTranslation(&shake, &jitter);
+                fn_8009FC6C(&place[bone], &place[bone], &shake);
+            }
+        } else {
+            int node = ModelNodeIndex(actor->model, actor->nodeE4);
+
+            if (node != -1) {
+                ModelNodeSetupByName(actor->model, node, 0, 1);
+            }
+        }
+    }
+
+    Skin* skin = &msg->skin;
+
+    if (fn_802A1D04() != 0) {
+        int hidden;
+
+        QueryGet(&hidden, 0x4B000000, 0x896F8C7F);
+        if (hidden != 0 && PlayerInHost(ActorGet(fn_800C5E6C())) == 0) {
+            hidden = 0;
+        }
+        if (hidden != 0) {
+            ItemColorApply(actor->model, -1, -1);
+        } else {
+            ItemColorApply(actor->model, -1, PlayerTeam(HandleToPlayer(actor->id)));
+        }
+
+        unsigned long tint = actor->tint;
+
+        if (tint != 0) {
+            skin = SkinBlendTint(skin, tint >> 24, (tint >> 16) & 0xff, (tint >> 8) & 0xff,
+                                 (float)(tint & 0xff) / 100.0f);
+            skin->applyAmbient = 1;
+        }
+    }
+
+    if (actor->unk8F8 == 6) {
+        float length = (float)fn_800BA84C(9);
+        float alpha = Clamp((length - actor->unk8FC) / length, 0.0f, 1.0f);
+
+        if (alpha > 0.0f) {
+            fn_8003F15C(model, place, actor->boneCount, skin, 0, alpha);
+        }
+    } else {
+        lbl_804D4810 = lbl_804D4810 < 30.0f ? 1.0f + lbl_804D4810 : -30.0f;
+        if (fn_802A1D04() == 2) {
+            int items;
+
+            QueryGet(&items, actor->id, 0x2DA8293C);
+            if (fn_800F7C64(items, 0x32819B90) != 0) {
+                SetGlow(0xff, 0x6a, 0x22);
+                fn_8003F15C(model, place, actor->boneCount, skin, &lbl_8039B6A0, 1.0f);
+            } else if (fn_800F7C64(items, 0x20A5AA68) != 0) {
+                SetGlow(0x80, 0, 0x80);
+                fn_8003F15C(model, place, actor->boneCount, skin, &lbl_8039B6A0, 1.0f);
+            } else if (fn_800F7C64(items, 0x8B267329) != 0) {
+                SetGlow(0, 0xff, 0x40);
+                fn_8003F15C(model, place, actor->boneCount, skin, &lbl_8039B6A0, 1.0f);
+            } else if (fn_800F7C64(items, 0x3BFF94C2) != 0) {
+                SetGlow(0xff, 0xff, 0);
+                fn_8003F15C(model, place, actor->boneCount, skin, &lbl_8039B6A0, 1.0f);
+            } else {
+                fn_8003F15C(model, place, actor->boneCount, skin, 0, 1.0f);
+            }
+        } else {
+            fn_8003F15C(model, place, actor->boneCount, skin, 0, 1.0f);
+        }
+    }
+    return 1;
+}
 
 extern unsigned char __upper_map[];
 extern int __float_nan[];
