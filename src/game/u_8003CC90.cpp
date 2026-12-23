@@ -195,6 +195,7 @@ void fn_80040AE0(int model, int anim, void* xf, Mtx34* mtx, Mtx33* nrm, int flag
 void fn_800A0100(float* m);
 void fn_800A0094(float* out, float* in);
 void fn_8003E0FC(struct ModelMesh* mesh, struct ModelPrim* prim, void* mats, float* out, int stride);
+void fn_8003E1C8(struct ModelPrim* prim, void* mats, float* out, int stride);
 void fn_8004320C(float* src, float* dst);
 }
 void GfxSetVtxDesc(int v);                  // 0x80008DAC
@@ -698,22 +699,45 @@ int ModelCollectTextures(u32 id, int mesh, u32* out, int max) {
 // Skins the vertices of one primitive with the bone matrix of its mesh and offsets them by the
 // matrix translation; writes `stride` floats apart into `out`.
 void fn_8003E0FC(ModelMesh* mesh, ModelPrim* prim, void* mats, float* out, int stride) {
-    float* m = (float*)((char*)mats + mesh->bone * 0x30);
-    int off = 0;
     int i;
+    float* m = (float*)((char*)mats + mesh->bone * 0x30);
     fn_800A0100(m);
     for (i = 0; i < prim->count; i++) {
-        float* v = out + off;
+        float* v = out + i * stride;
         u8* rec = prim->recs + i * 13;
         fn_800A0094(v, prim->verts + ((rec[12] << 8) | rec[13]) * 3);
-        off += stride;
         v[0] += m[9];
         v[1] += m[10];
         v[2] += m[11];
     }
 }
 
-// TODO (not drafted yet, 0x2CC bytes at 0x8003E1C8): unknown
+extern ModelBlockB lbl_80449068;
+
+// Skins the vertices of one primitive: each vertex uses the bone given by the matrix index in its record;
+// the bone's matrix is loaded as the current matrix of fn_800A0094 and its position is added.
+void fn_8003E1C8(ModelPrim* prim, void* mats, float* out, int stride) {
+    int bone[0x800];
+    int i;
+    int b;
+    for (i = 0; i < prim->count; i++) {
+        bone[i] = prim->recs[i * 13 + 11] / 3;
+    }
+    for (b = 0; b < prim->nIds; b++) {
+        ModelBlockB* m = &((ModelBlockB*)mats)[prim->ids[b]];
+        lbl_80449068 = *m;
+        for (i = 0; i < prim->count; i++) {
+            if (b == bone[i]) {
+                float* v = out + i * stride;
+                u8* rec = prim->recs + i * 13;
+                fn_800A0094(v, prim->verts + ((rec[12] << 8) | rec[13]) * 3);
+                v[0] += m->pos.x;
+                v[1] += m->pos.y;
+                v[2] += m->pos.z;
+            }
+        }
+    }
+}
 // Per-frame bookkeeping: clears the frame counters, advances the clock and reloads the render
 // parameter block when the selected set changed.
 
