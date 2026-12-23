@@ -1366,6 +1366,38 @@ extern "C" void fn_8021A15C() {
     }
 }
 
+int SaveIsNewBest();
+void MenuPageClose2(MenuPage* page);
+void MenuPageCloseResetPad(MenuPage* arg);
+
+// Builds and opens the page shown after a game result (its message depends on SaveIsNewBest).
+extern "C" void fn_8021A298(MenuPage* page) {
+    MenuLabel* label;
+    const char* text;
+
+    label = new MenuLabel(0, 0x17C, 0x280, 0x1A4, 0x15, 0xE61644C6, 0, 0, 0);
+    label->flags &= ~1;
+    label->flags |= 2;
+    MenuPageAdd(page, label, -1);
+    if (SaveIsNewBest() != 0) {
+        text = (const char*)StrFindKeySkip(0xA6A8832C);
+    } else {
+        text = (const char*)StrFindKeySkip(0x1F94E304);
+    }
+    label = new MenuLabel(0x3C, 0x12C, 0x244, 0x154, 0xE, text, 0, 0, 0);
+    label->flags &= ~1;
+    label->flags |= 2;
+    MenuPageAdd(page, label, -1);
+    label = new MenuLabel(0, 0xDC, 0x280, 0x104, 0x12, 0x9268A6AF, (int)MenuPageClose2, (int)page, 0);
+    MenuPageAdd(page, label, -1);
+    label = new MenuLabel(0, 0xBE, 0x280, 0xE6, 0x12, 0xBAAC5799, (int)MenuPageCloseResetPad, (int)page, 0);
+    MenuPageAdd(page, label, -1);
+    MenuPageAddHeading(page, 0xE, 0xBD3B9829);
+    page->minFree += 0x2800;
+    page->unkb4 = 1;
+    fn_8021E09C(page);
+}
+
 struct SysObj {
     u8 unk0[0x30];
     void (*onMsg)(int code, void* data); // 0x30
