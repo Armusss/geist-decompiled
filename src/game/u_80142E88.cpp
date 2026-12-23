@@ -136,6 +136,10 @@ struct OptionValues {
     int toggle;        // 0x18
 };
 
+// Callbacks of a menu line: change the value by a step, read it (the argument is the line's id).
+typedef void (*MenuStepFn)(int);
+typedef int (*MenuGetFn)(int);
+
 struct MenuItem;
 struct MenuLabel;
 struct MenuPage;
@@ -186,10 +190,10 @@ struct MenuKeyList : MenuLabel {
     const char* caption;    // 0x38
     const char* keys[12];   // 0x3c
     int keyCount;           // 0x6c
-    void (*step)(int);      // 0x70
-    int (*get)(int);        // 0x74
+    MenuStepFn step;      // 0x70
+    MenuGetFn get;        // 0x74
     virtual void v0();
-    MenuKeyList(int x0, int y0, int x1, int y1, u8 k, const char* t, void (*stepFn)(int), int (*getFn)(int), int id)
+    MenuKeyList(int x0, int y0, int x1, int y1, u8 k, const char* t, MenuStepFn stepFn, MenuGetFn getFn, int id)
         : MenuLabel(x0, y0, x1, y1, k, 0, 0, 0, 0) {
         caption = t;
         step = stepFn;
@@ -205,11 +209,11 @@ struct MenuSlider : MenuItem {
     u8 kind;                // 0x24
     u8 style;               // 0x25
     char caption[30];       // 0x26
-    void (*step)(int);      // 0x44
-    int (*get)(int);        // 0x48
+    MenuStepFn step;      // 0x44
+    MenuGetFn get;        // 0x48
     int arg;                // 0x4c
     virtual void v0();
-    MenuSlider(int x0, int y0, int x1, int y1, u8 k, const char* t, void (*stepFn)(int), int (*getFn)(int), int a)
+    MenuSlider(int x0, int y0, int x1, int y1, u8 k, const char* t, MenuStepFn stepFn, MenuGetFn getFn, int a)
         : MenuItem(x0, y0, x1, y1) {
         scale = 1.0f;
         step = stepFn;
@@ -306,6 +310,19 @@ void fn_8021E9FC(MenuPage* page, int a, int alpha);
 void fn_8021E668(MenuPage* page, int step);
 void fn_8021F120(MenuPage* page, float dt);
 }
+
+void OptionStep3(int step);
+int OptionGet3();
+void VolumeAdjustA(int step);
+int VolumeGetA();
+void VolumeAdjustB(int step);
+int VolumeGetB();
+void OptionToggle(int step);
+int OptionGet();
+void BrightnessAdjust(int step);
+int BrightnessGet();
+void WideScreenStep(int step);
+int WideScreenOn();
 
 // This file's functions that are used before their definition.
 extern "C" {
@@ -1348,7 +1365,71 @@ extern "C" void fn_801437D4(float dt)
 
 // TODO (not drafted yet, 0x5EC bytes at 0x80144D8C): level progress / game state routine
 
-// TODO (not drafted yet, 0x7AC bytes at 0x80145378): level progress / game state routine
+// 0x80145378: opens the options screen: notes the current values and builds the page.
+extern "C" void fn_80145378()
+{
+    MenuLabel* label;
+    MenuKeyList* list;
+    MenuSlider* slider;
+    const char* text;
+    u32 length;
+
+    fn_801587B8(0x30);
+    StoreCardDone();
+    lbl_804D4DAC = 0;
+    lbl_8046DCC0.wideScreen = gWideScreen;
+    KeyQuerySend(&lbl_8046DCC0.hints, 0x4B000000, 0xC6D2473B);
+    lbl_8046DCC0.volumeB = fn_80170CBC();
+    lbl_8046DCC0.volumeA = fn_80170C30();
+    lbl_8046DCC0.brightness = fn_800071A4();
+    lbl_8046DCC0.option3 = fn_8016E758();
+    lbl_8046DCC0.toggle = lbl_804D2ED0;
+
+    label = new MenuLabel(0, 400, 640, 440, 21, StrFindKeySkip(0x590C5A50), 0, 0, 0);
+    label->flags &= ~1;
+    label->flags |= 2;
+    MenuPageAdd(&lbl_8046DCDC, label, -1);
+
+    list = new MenuKeyList(0, 340, 640, 380, 21, StrFindKeySkip(0xFF502868), WideScreenStep, (MenuGetFn)WideScreenOn, 0);
+    MenuKeyListAdd(list, 0xBAABCFBA);
+    MenuKeyListAdd(list, 0x9ACC360D);
+    MenuPageAdd(&lbl_8046DCDC, list, -1);
+
+    slider = new MenuSlider(0, 300, 640, 340, 21, StrFindKeySkip(0x7937E73F), BrightnessAdjust, (MenuGetFn)BrightnessGet, 0);
+    MenuPageAdd(&lbl_8046DCDC, slider, -1);
+
+    list = new MenuKeyList(0, 260, 640, 300, 21, StrFindKeySkip(0x5293A87F), OptionToggle, (MenuGetFn)OptionGet, 0);
+    MenuKeyListAdd(list, 0xBAAC3221);
+    MenuKeyListAdd(list, 0x9268A6CD);
+    MenuPageAdd(&lbl_8046DCDC, list, -1);
+
+    list = new MenuKeyList(0, 220, 640, 260, 21, StrFindKeySkip(0xFA19E28D), fn_80145C78, fn_80145D68, 0);
+    MenuKeyListAdd(list, 0xBAAC3221);
+    MenuKeyListAdd(list, 0x9268A6CD);
+    MenuPageAdd(&lbl_8046DCDC, list, -1);
+
+    slider = new MenuSlider(0, 180, 640, 220, 21, StrFindKeySkip(0x1E41CE02), VolumeAdjustB, (MenuGetFn)VolumeGetB, 0);
+    MenuPageAdd(&lbl_8046DCDC, slider, -1);
+
+    slider = new MenuSlider(0, 140, 640, 180, 21, StrFindKeySkip(0x9D5D9905), VolumeAdjustA, (MenuGetFn)VolumeGetA, 0);
+    MenuPageAdd(&lbl_8046DCDC, slider, -1);
+
+    list = new MenuKeyList(0, 100, 640, 140, 21, StrFindKeySkip(0xB0AEF77A), OptionStep3, (MenuGetFn)OptionGet3, 0);
+    MenuKeyListAdd(list, 0x9AD94C51);
+    MenuKeyListAdd(list, 0x543701E6);
+    MenuKeyListAdd(list, 0x6D9807AC);
+    MenuPageAdd(&lbl_8046DCDC, list, -1);
+
+    text = StrFindKey(0x5A5B0A91, &length);
+    label = new MenuLabel(0, 60, 640, 60, 13, text, length);
+    label->flags &= ~1;
+    label->flags |= 2;
+    MenuPageAdd(&lbl_8046DCDC, label, -1);
+
+    MenuPageShow(&lbl_8046DCDC, 1);
+    lbl_804D4DD0 = 0;
+    MenuSetPanel(320, 240, 450, 260);
+}
 
 // 0x80145B24: steps a three-way option (wraps around)
 void OptionStep3(int delta)
