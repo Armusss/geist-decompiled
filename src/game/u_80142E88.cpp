@@ -248,7 +248,7 @@ int AssetFind(u32 table, u32 key);
 int PadPressed(int pad, int a, int button);
 int PadFindPressedPlayer(int a, int button);
 int PadFirstPressedChannel();
-u32 PlayerStateValue(int player, int state);
+int PlayerStateValue(int player, int state);
 void TextBegin();
 void TextSetMode(int mode);
 void TextSetAlign(int align);
@@ -2465,7 +2465,408 @@ extern "C" void fn_8014DCCC(int x, int y, int w, int h, int r, int g, int b, int
 
 // TODO (not drafted yet, 0x314 bytes at 0x8014E6C8): level progress / game state routine
 
-// TODO (not drafted yet, 0x1094 bytes at 0x8014E9DC): level progress / game state routine
+// Is one of the pads that may use the menus pressing this button? (retail repeats the block for each button of a page)
+static inline int MenuPressed(int button)
+{
+    int pad = PadFindPressedPlayer(0, button);
+
+    if (pad > -1 && PlayerStateValue(pad, button) != 0) {
+        return 1;
+    }
+    return 0;
+}
+
+// Clears the save slots' panels and starts reading them again (retail has the block twice).
+static inline void SaveSlotsClear()
+{
+    int i;
+
+    for (i = 0; i < SAVE_SLOT_COUNT; i++) {
+        lbl_803A520C[i].used = 0;
+        SaveCommand(11, i);
+    }
+}
+
+// Moves around a page with the pad; returns -1 for back, 1 for select and 0 otherwise.
+static inline int MenuPageRun(MenuPage* page)
+{
+    if (MenuPressed(4)) {
+        return -1;
+    }
+    if (MenuPressed(1)) {
+        MenuCursorNext(page);
+    } else if (MenuPressed(0)) {
+        MenuCursorPrev(page);
+    } else if (MenuPressed(3)) {
+        return 1;
+    } else if (MenuPressed(5)) {
+        fn_8021E668(page, -1);
+    } else if (MenuPressed(6)) {
+        fn_8021E668(page, 1);
+    }
+    return 0;
+}
+
+// Takes back the unlocks of every zone except the ones marked as kept (0x20), and the unlock count (retail has the
+// block three times).
+static inline void ZonesReset()
+{
+    int i;
+
+    for (i = 0; i < ZONE_FLAG_COUNT; i++) {
+        if ((lbl_803A5008[i].mask & 0x20) == 0) {
+            lbl_803A5008[i].mask = 0;
+        }
+    }
+    lbl_804D4DDC = 0;
+}
+
+// Reads the save slots again and works out what is unlocked (retail has the block twice).
+static inline void SaveSlotsReload()
+{
+    int i;
+
+    fn_801587B8(0);
+    lbl_804D5860 = 0;
+    SaveCommand(8, 0);
+    for (i = 0; i < SAVE_SLOT_COUNT; i++) {
+        lbl_803A520C[i].used = SaveCommand(9, i);
+    }
+    ZonesReset();
+    UnlockAdvance(SaveResetOptions());
+}
+
+// 0x8014E9DC: update callback: the attract loop's restart, the fade, the current screen (each one sets itself up the
+// first time) and the memory card.
+extern "C" void fn_8014E9DC(void* self, float dt)
+{
+    int i;
+    int count;
+
+    if (lbl_804D4DE4 > 0.0f) {
+        lbl_804D4DE4 -= dt;
+    }
+    if (Fn800816B0() != -1) {
+        if (PadFirstPressedChannel() != -1) {
+            ActorPlayAnim(0x4E000000, 0x290FE5C1, 0x4E000000);
+            lbl_804D4DE4 = 500.0f;
+            SltRelease(0);
+            SltRelease(0);
+        }
+        return;
+    }
+    if (PadFirstPressedChannel() != -1) {
+        ActorPlayAnim(0x4E000000, 0x290FE5C1, 0x4E000000);
+    }
+    ScreenPrintf("AttractLoopPlaying=%d\n", lbl_804D4DE8);
+    if (lbl_804D4DE8 != 0) {
+        return;
+    }
+
+    lbl_804D4DD8 = (int)(40.0f * fn_800A1394(fn_802A1DA4() / 2.5f)) - 40;
+    if (lbl_804D2EBC == STATE_FADE) {
+        lbl_804D4DB0 += dt;
+        if (lbl_804D4DB0 >= 400.0f) {
+            lbl_804D4DB0 = 400.0f;
+            lbl_804D2EBC = lbl_804D2EC0;
+            lbl_804D4DA8 = 0;
+            lbl_804D4DE0 = 0;
+        }
+    } else {
+        lbl_804D4DB0 = lbl_804D4DB0 - dt > 0.0f ? lbl_804D4DB0 - dt : 0.0f;
+    }
+    if (lbl_804D4DE0 == 1) {
+        return;
+    }
+
+    switch (lbl_804D2EBC) {
+    case 4:
+        if (lbl_804D4DA8 == 0) {
+            lbl_804D4DA8 = 1;
+        }
+        if (PadFindPressedPlayer(0, 2) != -1 || PadFindPressedPlayer(0, 3) != -1) {
+            MenuGoto(5);
+        }
+        break;
+    case 5:
+        if (lbl_804D4DA8 == 0) {
+            lbl_804D4DBC = 0;
+            lbl_804D4DC0 = 0;
+            lbl_804D2ED8 = 3;
+            lbl_803A4630[0] = PANEL_OUT;
+            lbl_803A4630[1] = PANEL_OUT;
+            lbl_803A4630[2] = PANEL_OUT;
+            lbl_803A4630[3] = PANEL_OUT;
+            MenuSetPanel(320, 220, 300, 160);
+            lbl_804D2ECC = -1;
+            lbl_804D4DA8 = 1;
+        }
+        fn_8014C0C0(dt);
+        break;
+    case 7:
+        if (lbl_804D4DA8 == 0) {
+            lbl_804D4DA8 = 1;
+        }
+        fn_8014BB20(dt);
+        break;
+    case 8:
+        if (lbl_804D4DA8 == 0) {
+            lbl_8046D668.title.key = 0xC0A739E3;
+            StrResolveRef(&lbl_8046D668.title);
+            lbl_8046D668.items = lbl_803A4E18;
+            lbl_8046D668.count = 2;
+            lbl_8046D668.selected = lbl_8046DABC[0] - 2;
+            fn_80053FD4(0, lbl_8046DABC[0]);
+            fn_80054094(0, lbl_8046DACC[0]);
+            fn_80054104(0, lbl_8046DADC[0]);
+            fn_80053FEC(0, lbl_8046DAEC[0]);
+            for (i = 0; i < PLAYER_COUNT; i++) {
+                fn_80053F94(i, 0);
+            }
+            fn_80053F94(0, 1);
+            MenuSetPanel(320, 133, 540, 100);
+            if (lbl_804D2EC4 == 10 || lbl_804D2EC4 == 11) {
+                lbl_804D4DFC = lbl_804D2EC4;
+            }
+            lbl_804D4DA8 = 1;
+        }
+        fn_8014B824(dt);
+        break;
+    case 9:
+        if (lbl_804D4DA8 == 0) {
+            lbl_8046D684.title.key = 0x58BA54E5;
+            StrResolveRef(&lbl_8046D684.title);
+            lbl_8046D684.items = lbl_803A4CD8;
+            lbl_8046D684.count = 2;
+            lbl_8046D684.selected = lbl_8046DACC[0];
+            lbl_8046D6A0.title.key = 0x1A7BCCE1;
+            StrResolveRef(&lbl_8046D6A0.title);
+            lbl_8046D6A0.items = lbl_803A4CD8;
+            lbl_8046D6A0.count = 2;
+            lbl_8046D6A0.selected = lbl_8046DADC[0];
+            lbl_8046D6BC.title.key = 0x5293A87F;
+            StrResolveRef(&lbl_8046D6BC.title);
+            lbl_8046D6BC.items = lbl_803A4CD8;
+            lbl_8046D6BC.count = 2;
+            lbl_8046D6BC.selected = lbl_8046DAEC[0];
+            for (i = 0; i < PLAYER_COUNT; i++) {
+                fn_80053F94(i, 0);
+            }
+            fn_80053F94(0, 1);
+            MenuSetPanel(320, 225, 460, 128);
+            lbl_804D4DA8 = 1;
+        }
+        fn_8014B46C(dt);
+        break;
+    case 10:
+        if (lbl_804D4DA8 == 0) {
+            if (lbl_804D2ECC >= 0) {
+                count = SaveGetBestLevel(lbl_804D2ECC) + 1;
+                if ((u32)count >= LEVEL_NAME_COUNT) {
+                    count = LEVEL_NAME_COUNT - 1;
+                }
+            } else {
+                count = LEVEL_NAME_COUNT;
+            }
+            lbl_8046D6D8.title.key = 0xC03DB7B6;
+            StrResolveRef(&lbl_8046D6D8.title);
+            lbl_8046D6D8.count = count;
+            lbl_8046D6D8.items = lbl_803A4784;
+            if (lbl_804D2EB0 > 0) {
+                lbl_8046D6D8.selected = lbl_804D2EB0;
+            } else if (lbl_804D2ECC >= 0) {
+                lbl_8046D6D8.selected = count - 1;
+            } else {
+                lbl_8046D6D8.selected = 0;
+            }
+            lbl_8046D6F4.title.text = "Game Slot:";
+            lbl_8046D6F4.items = gSlotNames;
+            lbl_8046D6F4.count = 4;
+            lbl_8046D6F4.selected = 3;
+            MenuSetPanel(320, 133, 300, 110);
+            lbl_804D4E1C = 0.0f;
+            lbl_804D4DA8 = 1;
+        }
+        fn_8014A648(dt);
+        break;
+    case 11:
+        if (lbl_804D4DA8 == 0) {
+            lbl_804D5860 = 1;
+            for (i = 0; i < SAVE_SLOT_COUNT; i++) {
+                lbl_803A520C[i].used = 0;
+                SaveCommand(11, i);
+            }
+            fn_801587B8(0);
+            StoreCardDone();
+            lbl_804D4DAC = 0;
+            for (i = 0; i < SAVE_SLOT_COUNT; i++) {
+                lbl_803A520C[i].used = SaveCommand(9, i);
+            }
+            lbl_804D4E18 = 0.0f;
+            MenuSetPanel(320, 230, 0, 0);
+            lbl_804D2ECC = -1;
+            lbl_804D5860 = 0;
+            lbl_8046D6D8.selected = 0;
+            lbl_804D4DA8 = 1;
+        }
+        fn_8014AE88(dt);
+        break;
+    case 12:
+        if (lbl_804D4DA8 == 0) {
+            fn_80149AC0();
+            lbl_804D4DA8 = 1;
+        }
+        fn_80149010(dt);
+        break;
+    case 13:
+        if (lbl_804D4DA8 == 0) {
+            MenuSetPanel(320, 240, 560, 260);
+            lbl_804D4DA8 = 1;
+        }
+        fn_80148218(dt);
+        break;
+    case 14:
+        if (lbl_804D4DA8 == 0) {
+            lbl_8046D940.title.key = 0xC03DB7B6;
+            StrResolveRef(&lbl_8046D940.title);
+            lbl_8046D940.items = gMode1Titles;
+            lbl_8046D940.count = 12;
+            if (lbl_804D2EB4 > 0) {
+                lbl_8046D940.selected = lbl_804D2EB4;
+            } else if (lbl_804D2EC8 != 5) {
+                lbl_804D2ED8 = lbl_8046DAFC.unk44;
+                lbl_8046D940.selected = lbl_8046DAFC.level[1];
+            } else {
+                lbl_8046D940.selected = 0;
+            }
+            MenuSetPanel(320, 152, 200, 40);
+            lbl_804D4DA8 = 1;
+        }
+        fn_80146738(dt);
+        break;
+    case 15:
+        if (lbl_804D4DA8 == 0) {
+            lbl_8046D95C.title.key = 0xC03DB7B6;
+            StrResolveRef(&lbl_8046D95C.title);
+            lbl_8046D95C.items = gMode0Titles;
+            lbl_8046D95C.count = 12;
+            if (lbl_804D2EB4 > 0) {
+                lbl_8046D95C.selected = lbl_804D2EB4;
+            } else if (lbl_804D2EC8 != 5) {
+                lbl_804D2ED8 = lbl_8046DAFC.unk44;
+                lbl_8046D95C.selected = lbl_8046DAFC.level[0];
+            } else {
+                lbl_8046D95C.selected = 0;
+            }
+            MenuSetPanel(320, 152, 200, 40);
+            lbl_804D4DA8 = 1;
+        }
+        fn_80146318(dt);
+        break;
+    case 16:
+        if (lbl_804D4DA8 == 0) {
+            lbl_8046D978.title.key = 0xC03DB7B6;
+            StrResolveRef(&lbl_8046D978.title);
+            lbl_8046D978.items = gHuntTitles;
+            lbl_8046D978.count = 5;
+            if (lbl_804D2EB4 > 0) {
+                lbl_8046D978.selected = lbl_804D2EB4;
+            } else if (lbl_804D2EC8 != 5) {
+                lbl_804D2ED8 = lbl_8046DAFC.unk44;
+                lbl_8046D978.selected = lbl_8046DAFC.level[2];
+            } else {
+                lbl_8046D978.selected = 0;
+            }
+            MenuSetPanel(320, 152, 200, 40);
+            lbl_804D4DA8 = 1;
+        }
+        fn_80145F00(dt);
+        break;
+    case 17:
+        if (lbl_804D4DA8 == 0) {
+            fn_80146B50();
+            lbl_804D4DA8 = 1;
+        }
+        fn_8021F120(&lbl_8046DBF8, dt);
+        MenuPageInput(&lbl_8046DBF8);
+        switch (MenuPageRun(&lbl_8046DBF8)) {
+        case -1:
+            MenuPageClear(&lbl_8046DBF8);
+            MenuGoto(lbl_804D2EC4);
+            break;
+        case 1:
+            MinigameLoadRules(lbl_8046DBE8);
+            MinigameSetScratch(1);
+            MenuPageClear(&lbl_8046DBF8);
+            MenuGoto(19);
+            break;
+        }
+        break;
+    case 18:
+        if (lbl_804D4DA8 == 0) {
+            fn_80145378();
+            lbl_804D4DA8 = 1;
+        }
+        fn_80144D8C(dt);
+        break;
+    case 19:
+        if (lbl_804D4DA8 == 0) {
+            fn_80144A8C();
+            lbl_804D4DA8 = 1;
+        }
+        fn_801437D4(dt);
+        break;
+    case 6:
+    case 20:
+    case 21:
+        break;
+    }
+
+    lbl_804D2EE0 = (int)(255.0f - 0.6375f * lbl_804D4DB0);
+
+    switch (StoreCardDone()) {
+    case -1:
+        SaveSlotsClear();
+        ZonesReset();
+        if (lbl_804D2EBC == 10 ||
+            ((lbl_804D2EBC == STATE_FADE || lbl_804D2EBC == STATE_FADE + 1) && lbl_804D2EC0 == 10)) {
+            lbl_804D2EB0 = -1;
+            MenuGoto(11);
+        }
+        break;
+    case 0:
+        if (lbl_804D4DAC == 1 && lbl_804D2EBC != STATE_FADE && lbl_804D2EBC != STATE_FADE + 1 && lbl_804D2EBC != 5) {
+            if (lbl_804D2EBC == 11) {
+                lbl_804D5860 = 1;
+            }
+            SaveSlotsReload();
+            lbl_804D4DAC = 0;
+            if (lbl_804D2EBC == 8 || lbl_804D2EBC == 9 ||
+                ((lbl_804D2EBC == STATE_FADE || lbl_804D2EBC == STATE_FADE + 1) &&
+                 (lbl_804D2EC0 == 8 || lbl_804D2EC0 == 9))) {
+                lbl_804D2EB0 = -1;
+                MenuGoto(11);
+            }
+        }
+        break;
+    case 1:
+        if (lbl_804D2EBC != 5 && lbl_804D2EBC != STATE_FADE && lbl_804D2EBC != STATE_FADE + 1) {
+            if (lbl_804D2EBC == 11) {
+                lbl_804D5860 = 1;
+            }
+            SaveSlotsReload();
+            if (lbl_804D2EBC == 8 || lbl_804D2EBC == 9 ||
+                ((lbl_804D2EBC == STATE_FADE || lbl_804D2EBC == STATE_FADE + 1) &&
+                 (lbl_804D2EC0 == 8 || lbl_804D2EC0 == 9))) {
+                lbl_804D2EB0 = -1;
+                MenuGoto(11);
+            }
+        } else {
+            lbl_804D4DAC = 1;
+        }
+        break;
+    }
+}
 
 // TODO (not drafted yet, 0x244 bytes at 0x8014FA70): level progress / game state routine
 
