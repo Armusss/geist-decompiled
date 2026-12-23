@@ -1310,6 +1310,7 @@ extern "C" void fn_800C045C(Actor* actor, Vec3* from, Vec3* to) {
         float x0, y0, z0;
         float dx, dy, dz;
         float x, y, z;
+        float wx, wy, wz;
         float s;
         push.x = n->x;
         push.y = n->y;
@@ -1325,7 +1326,10 @@ extern "C" void fn_800C045C(Actor* actor, Vec3* from, Vec3* to) {
         dx -= x0;
         dy -= y0;
         dz -= z0;
-        s = (dx * (to->x - x0) + dy * (to->y - y0) + dz * (to->z - z0)) / (dx * dx + dy * dy + dz * dz);
+        wx = to->x - x0;
+        wy = to->y - y0;
+        wz = to->z - z0;
+        s = (wx * dx + wy * dy + wz * dz) / (dx * dx + dy * dy + dz * dz);
         dx *= s;
         dy *= s;
         dz *= s;
@@ -1555,4 +1559,196 @@ extern "C" void fn_800C045C(Actor* actor, Vec3* from, Vec3* to) {
         actor->navRoute = -1;
         actor->unk598 = -1;
     }
+}
+
+#define NAV_MIN(a, b) ((a) < (b) ? (a) : (b))
+#define NAV_MAX(a, b) ((a) > (b) ? (a) : (b))
+
+// Approximate square root (paired-single estimates, as in u_800E0CB8.cpp; CW cannot emit them from C).
+inline float FastSqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        float y;
+        register float t;
+        asm {
+            lfs t, x
+            ps_rsqrte t, t
+            ps_res t, t
+            stfs t, y
+        }
+        r = y;
+    }
+    return r;
+}
+
+// Sweep a circle from one position to another against the outlines of a route (in the xy plane). Reports the first
+// edge hit and how far along the move (0..1) it is; the edges two links lead through can be left out.
+extern "C" int fn_800C30FC(RouteInfo* route, RouteLink* skipA, RouteLink* skipB, Vec3* from, Vec3* to, float* outT,
+                           int* outLeg, int* outEdge, float radius) {
+    Vec3 dir;
+    Vec3 a;
+    Vec3 b;
+    float radiusSq;
+    float minX;
+    float maxX;
+    float minY;
+    float maxY;
+    int i;
+    int e;
+
+    a.x = from->x;
+    a.y = from->y;
+    a.z = from->z;
+    b.x = to->x;
+    b.y = to->y;
+    b.z = to->z;
+    a.z = 0.0f;
+    b.z = 0.0f;
+    dir.x = b.x - a.x;
+    dir.y = b.y - a.y;
+    dir.z = b.z - a.z;
+    dir.z = 0.0f;
+    minX = NAV_MIN(a.x, b.x) - radius;
+    maxX = radius + NAV_MAX(a.x, b.x);
+    minY = NAV_MIN(a.y, b.y) - radius;
+    maxY = radius + NAV_MAX(a.y, b.y);
+    radiusSq = radius * radius;
+    *outT = 1.1f;
+
+    for (i = 0; i < route->legCount; i++) {
+        if (minX > route->legs[i].maxX || minY > route->legs[i].maxY || maxX < route->legs[i].minX ||
+            maxY < route->legs[i].minY) {
+            continue;
+        }
+        if (fn_800BA7FC(0x28)) {
+            // Debug view: a circle at both ends and the line between them.
+            int angle;
+            for (angle = 0; angle < 360; angle += 10) {
+                Vec3 p;
+                Vec3 q;
+                p = a;
+                q = a;
+                p.x += (int)(radius * fn_800A1394((float)angle));
+                p.y += (int)(radius * fn_800A1418((float)angle));
+                q.x += (int)(radius * fn_800A1394(15.0f + (float)angle));
+                q.y += (int)(radius * fn_800A1418(15.0f + (float)angle));
+                fn_800090BC(&p, &q, 255, 0, 255);
+                p = b;
+                q = b;
+                p.x += (int)(radius * fn_800A1394((float)angle));
+                p.y += (int)(radius * fn_800A1418((float)angle));
+                q.x += (int)(radius * fn_800A1394(15.0f + (float)angle));
+                q.y += (int)(radius * fn_800A1418(15.0f + (float)angle));
+                fn_800090BC(&p, &q, 255, 0, 255);
+                fn_800090BC(&a, &b, 255, 0, 255);
+            }
+        }
+        for (e = 0; e < route->legs[i].count; e++) {
+            Vec3* v0;
+            Vec3* v1;
+            Vec3* n;
+            float x0, y0, x1, y1;
+            float ex, ey, ez;
+            float wx, wy, wz;
+            float cx, cy;
+            float s, u, det;
+            float distSq;
+            if (skipA != 0 && skipA->leg == i && skipA->edge == e) {
+                continue;
+            }
+            if (skipB != 0 && skipB->leg == i && skipB->edge == e) {
+                continue;
+            }
+            v0 = &route->verts[route->legs[i].verts[e]];
+            v1 = &route->verts[route->legs[i].verts[(e + 1) % route->legs[i].count]];
+            if (minX > v0->x && minX > v1->x) {
+                continue;
+            }
+            if (minY > v0->y && minY > v1->y) {
+                continue;
+            }
+            if (maxX < v0->x && maxX < v1->x) {
+                continue;
+            }
+            if (maxY < v0->y && maxY < v1->y) {
+                continue;
+            }
+            n = &route->legs[i].normals[e];
+            x0 = v0->x;
+            y0 = v0->y;
+            x1 = v1->x;
+            y1 = v1->y;
+            wx = a.x - x0;
+            wy = a.y - y0;
+            wz = 0.0f;
+            ex = x1 - x0;
+            ey = y1 - y0;
+            ez = v1->z - v0->z;
+            // Only edges in front of the start that the move heads into.
+            if (wx * n->x + wy * n->y + wz * n->z < 0.0f) {
+                continue;
+            }
+            if (dir.x * n->x + dir.y * n->y + dir.z * n->z > 0.0f) {
+                continue;
+            }
+            // Already touching the edge?
+            s = (ex * wx + ey * wy + ez * wz) / (ex * ex + ey * ey + ez * ez);
+            s = NAV_MAX(0.0f, s);
+            s = NAV_MIN(1.0f, s);
+            cx = ex * s + x0 - a.x;
+            cy = ey * s + y0 - a.y;
+            distSq = cx * cx + cy * cy + 0.0f;
+            if (distSq < radiusSq) {
+                *outT = 0.0f;
+                *outLeg = i;
+                *outEdge = e;
+                return 1;
+            }
+            // Cross the move with the edge pushed out by the radius.
+            wx = x0 + n->x * radius - a.x;
+            wy = y0 + n->y * radius - a.y;
+            det = ex * dir.y - ey * dir.x;
+            u = (dir.x * wy - dir.y * wx) / det;
+            s = (ex * wy - ey * wx) / det;
+            if (u >= 0.0f && u <= 1.0f && s >= 0.0f && s <= 1.0f) {
+                if (s < *outT) {
+                    *outT = s;
+                    *outLeg = i;
+                    *outEdge = e;
+                }
+            } else if (u < 0.0f) {
+                // Past the start of the edge: the corner itself.
+                s = ((x0 - a.x) * dir.x + (y0 - a.y) * dir.y + 0.0f * dir.z) /
+                    (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+                cx = dir.x * s + a.x - x0;
+                cy = dir.y * s + a.y - y0;
+                distSq = cx * cx + cy * cy + 0.0f;
+                if (distSq <= radiusSq) {
+                    s -= FastSqrt(radiusSq - distSq) / fn_800E1020(&dir);
+                    if (s >= 0.0f && s <= 1.0f && s < *outT) {
+                        *outT = s;
+                        *outLeg = i;
+                        *outEdge = e;
+                    }
+                }
+            } else if (u > 1.0f) {
+                s = ((x1 - a.x) * dir.x + (y1 - a.y) * dir.y + 0.0f * dir.z) /
+                    (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+                cx = dir.x * s + a.x - x1;
+                cy = dir.y * s + a.y - y1;
+                distSq = cx * cx + cy * cy + 0.0f;
+                if (distSq <= radiusSq) {
+                    s -= FastSqrt(radiusSq - distSq) / fn_800E1020(&dir);
+                    if (s >= 0.0f && s <= 1.0f && s < *outT) {
+                        *outT = s;
+                        *outLeg = i;
+                        *outEdge = e;
+                    }
+                }
+            }
+        }
+    }
+    return *outT <= 1.0f;
 }
