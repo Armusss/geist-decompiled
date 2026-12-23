@@ -328,7 +328,7 @@ void fn_8003CE8C(int* resident, int* total) {
     }
 }
 
-void ModelSlotDone(int result, void* arg, void* entry);
+extern "C" void fn_8003D1A0(int result, void* arg, void* entry);
 
 // Queue every model whose load was requested.
 void ModelFlushRequests() {
@@ -338,13 +338,12 @@ void ModelFlushRequests() {
             ModelEntry* e = &lbl_804D4340[i];
             if (e->state == 2) {
                 e->state = 1;
-                StreamRead(0x2B, (StreamEntry*)&e->state, ModelSlotDone, e);
+                StreamRead(0x2B, (StreamEntry*)&e->state, fn_8003D1A0, e);
             }
         }
     }
 }
 
-// TODO (not drafted yet, 0x4CC bytes at 0x8003D1A0): stream completion callback (ModelSlotDone), chains the texture loads
 // Raw integer views used while a model's pointers are turned back into offsets.
 struct PrimWords {
     int w[12];          // 0x30 bytes
@@ -366,7 +365,7 @@ struct ModelEntryRaw {
     char pad30[4];
     u16 state;          // 0x34
     char pad36[0x0E];
-    int base;           // 0x44
+    u8* base;           // 0x44
     int off48;          // 0x48
     int off4C;          // 0x4C
     int off50;          // 0x50
@@ -377,6 +376,68 @@ struct ModelEntryRaw {
     int off64;          // 0x64
 };
 
+// ModelUnrelocate: turns the pointers inside the model back into offsets, clears the bases and returns the data
+// block (the body repeats three times in fn_8003D1A0 and once in fn_8003CF98, so it was an inline).
+static inline u8* ModelUnrelocate(ModelEntryRaw* e) {
+    u8* data = e->base;
+    if (data != 0) {
+        for (int k = 0; k < e->meshCount; k++) {
+            MeshWords* m = &e->meshes[k];
+            for (int j = 0; j < m->nPrims; j++) {
+                PrimWords* pr = &m->prims[j];
+                pr->w[5] -= e->off48;
+                pr->w[6] = (pr->w[6] - e->off4C) / 12;
+                pr->w[8] = (pr->w[8] - e->off54) / 4;
+                pr->w[9] = (pr->w[9] - e->off58) / 4;
+                pr->w[10] = (pr->w[10] - e->off64) / 2;
+            }
+            m->prims = (PrimWords*)(((int)m->prims - (int)e->base) / 0x30);
+            m->w04 = (m->w04 - e->off5C) / 32;
+            m->w08 = (m->w08 - e->off60) / 0x24;
+        }
+    }
+    e->base = 0;
+    e->off4C = 0;
+    e->off50 = 0;
+    e->off54 = 0;
+    e->off58 = 0;
+    e->off5C = 0;
+    e->off60 = 0;
+    e->off64 = 0;
+    return data;
+}
+
+int GunBlockClear8017BD20(void* p);
+void GunBlockClear8017BCD0(void* p);
+extern "C" void fn_800434FC(ModelEntry* e);
+
+// Stream completion callback of a model: fixes the data up (fn_800434FC) or releases it again.
+extern "C" void fn_8003D1A0(int result, void* arg, void* entry) {
+    ModelEntryRaw* e = (ModelEntryRaw*)entry;
+
+    if (result > 0) {
+        if (arg != 0) {
+            fn_800434FC((ModelEntry*)e);
+            return;
+        }
+        ModelUnrelocate(e);
+    } else if (result < 0) {
+        int r = GunBlockClear8017BD20(&e->state);
+
+        if (r == 2 || r == 1) {
+            if (e->base == 0) {
+                StreamRead(0x2B, (StreamEntry*)&e->state, fn_8003D1A0, e);
+            }
+            e->state = 1;
+            return;
+        }
+        ModelUnrelocate(e);
+    } else {
+        GunBlockClear8017BCD0(&e->state);
+        ModelUnrelocate(e);
+    }
+}
+
 // Releases the data of models whose streaming slot is in the "releasing" state: converts the
 // pointers inside the model back into offsets and clears the relocation bases.
 extern "C" void fn_8003CF98(void) {
@@ -385,35 +446,11 @@ extern "C" void fn_8003CF98(void) {
         for (int i = 0; i < lbl_804D4350; i++) {
             ModelEntryRaw* e = (ModelEntryRaw*)&lbl_804D4340[i];
             if (e->state == 3) {
-                if (e->base == 0) {
-                    lbl_804D4358 = 1;
-                } else {
+                if (e->base != 0) {
                     e->state = 0;
-                    if (e->base != 0) {
-                        MeshWords* m = e->meshes;
-                        for (int k = 0; k < e->meshCount; k++, m++) {
-                            for (int j = 0; j < m->nPrims; j++) {
-                                PrimWords* pr = &m->prims[j];
-                                pr->w[5] -= e->off48;
-                                pr->w[6] = (pr->w[6] - e->off4C) / 12;
-                                pr->w[8] = (pr->w[8] - e->off54) / 4;
-                                pr->w[9] = (pr->w[9] - e->off58) / 4;
-                                pr->w[10] = (pr->w[10] - e->off64) / 2;
-                            }
-                            m->prims = (PrimWords*)(((int)m->prims - e->base) / 0x30);
-                            m->w04 = (m->w04 - e->off5C) / 32;
-                            m->w08 = (m->w08 - e->off60) / 0x24;
-                        }
-                    }
-                    StreamFree((void*)e->base);
-                    e->base = 0;
-                    e->off4C = 0;
-                    e->off50 = 0;
-                    e->off54 = 0;
-                    e->off58 = 0;
-                    e->off5C = 0;
-                    e->off60 = 0;
-                    e->off64 = 0;
+                    StreamFree(ModelUnrelocate(e));
+                } else {
+                    lbl_804D4358 = 1;
                 }
             }
         }
