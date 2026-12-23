@@ -143,6 +143,29 @@ inline void RayHitKeep(int tri, float t, float u, float v) {
     }
 }
 
+// Copy of the body of fn_80035330 (calling it from the wrapper changes fn_80035330's registers): retail expands the
+// same range check and corner copies in the triangle loops of fn_8002AD50 and its siblings.
+inline int CollTriGet(int index, Vec3* out, int* surface) {
+    CollTri* t;
+    Vec3* verts;
+    Vec3* a;
+    Vec3* b;
+    Vec3* c;
+    if (index < 0 || index >= lbl_804D42FC)
+        return 0;
+    t = &lbl_803DEA34.tris[lbl_803DE634[index]];
+    verts = lbl_803DEA34.verts;
+    a = &verts[t->v[0]];
+    b = &verts[t->v[1]];
+    c = &verts[t->v[2]];
+    VecSet(&out[0], a->x, a->y, a->z);
+    VecSet(&out[1], b->x, b->y, b->z);
+    VecSet(&out[2], c->x, c->y, c->z);
+    if (surface != 0)
+        *surface = t->surface;
+    return 1;
+}
+
 typedef int (*FileHandlerFn)(void*, int, void*);
 void StreamRead(int pri, StreamEntry* e, void (*done)(int, void*, void*), void* arg);
 void StreamFree(void* p);
@@ -442,11 +465,6 @@ extern "C" int fn_8002AAC4(int index, u32 surface) {
     return 1;
 }
 
-extern "C" {
-void fn_800A0094(Vec3* out, Vec3* in);
-void fn_800A0100(PlaceF* m);
-}
-
 inline void VecCopy(Vec3* out, const Vec3* in) {
     out->x = in->x;
     out->y = in->y;
@@ -459,6 +477,110 @@ inline void VecAdd(Vec3* v, const Vec3* d) {
     v->z += d->z;
 }
 
+inline int VecIsZero(const Vec3* v) {
+    float az = __fabsf(v->z);
+    float ay = __fabsf(v->y);
+    float ax = __fabsf(v->x);
+    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
+}
+
+inline void VecDiff(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->x - b->x;
+    out->y = a->y - b->y;
+    out->z = a->z - b->z;
+}
+
+extern "C" int fn_8002C014(Vec3* start, Vec3* delta, Vec3* poly, int count, Vec3* outPoint, Vec3* outCenter,
+                           Vec3* outNormal, float* outT, float radius);
+
+// An axis box, and one contact found by the sweep tests (0x34 bytes).
+struct CollBox {
+    Vec3 min;
+    Vec3 max;
+};
+
+struct CollHit {
+    /*0x00*/ Vec3 point;
+    /*0x0C*/ Vec3 center;
+    /*0x18*/ Vec3 normal;
+    /*0x24*/ int unk24;
+    /*0x28*/ u8 unk28[0x34 - 0x28];
+};
+
+extern "C" {
+void fn_8016DBD4(CollBox* out, const CollBox* in);
+int fn_80034E30(int index, float* box, int mask);
+}
+
+// 0x8002AD50: sphere moving from start by delta against the collision mesh of a stream slot: gathers the triangles of
+// the swept box and stores every contact (up to max); returns their number.
+extern "C" int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, CollHit* out, int max, float radius) {
+    Vec3 tri[3];
+    CollBox box;
+    CollBox end;
+    Vec3 point;
+    Vec3 center;
+    Vec3 normal;
+    Vec3 e0;
+    Vec3 e1;
+    Vec3 e2;
+    float t;
+    int n;
+    int i;
+    int count;
+    CollHit* hit;
+
+    if (start == 0 || delta == 0 || out == 0)
+        return 0;
+    bool loaded = lbl_804D42E4[index].buffer != 0;
+    if (!loaded)
+        return 0;
+    if (!loaded)
+        return 0;
+    VecSet(&box.min, -radius, -radius, -radius);
+    VecSet(&box.max, radius, radius, radius);
+    VecAdd(&box.min, start);
+    VecAdd(&box.max, start);
+    end.min.x = box.min.x + delta->x;
+    end.min.y = box.min.y + delta->y;
+    end.min.z = box.min.z + delta->z;
+    end.max.x = box.max.x + delta->x;
+    end.max.y = box.max.y + delta->y;
+    end.max.z = box.max.z + delta->z;
+    fn_8016DBD4(&box, &end);
+    n = fn_80034E30(index, &box.min.x, mask);
+    hit = out;
+    count = 0;
+    for (i = 0; i < n; i++) {
+        CollTriGet(i, tri, 0);
+        VecDiff(&e0, &tri[0], &tri[1]);
+        if (VecIsZero(&e0))
+            continue;
+        VecDiff(&e1, &tri[0], &tri[2]);
+        if (VecIsZero(&e1))
+            continue;
+        VecDiff(&e2, &tri[2], &tri[1]);
+        if (VecIsZero(&e2))
+            continue;
+        if (fn_8002C014(start, delta, tri, 3, &point, &center, &normal, &t, radius)) {
+            if (count >= max)
+                return count;
+            VecCopy(&hit->point, &point);
+            VecCopy(&hit->center, &center);
+            VecCopy(&hit->normal, &normal);
+            hit->unk24 = -1;
+            hit++;
+            count++;
+        }
+    }
+    return count;
+}
+
+extern "C" {
+void fn_800A0094(Vec3* out, Vec3* in);
+void fn_800A0100(PlaceF* m);
+}
+
 // Four corners of a box face. The same copy precedes each of the six face tests of fn_8002B760 and fn_8002DB24.
 inline void QuadSet(Vec3* q, const Vec3* a, const Vec3* b, const Vec3* c, const Vec3* d) {
     q[0] = *a;
@@ -466,9 +588,6 @@ inline void QuadSet(Vec3* q, const Vec3* a, const Vec3* b, const Vec3* c, const 
     q[2] = *c;
     q[3] = *d;
 }
-
-extern "C" int fn_8002C014(Vec3* start, Vec3* delta, Vec3* poly, int count, Vec3* outPoint, Vec3* outCenter,
-                           Vec3* outNormal, float* outT, float radius);
 
 // 0x8002B760: moving sphere against the six faces of a placed box; keeps the earliest contact.
 extern "C" int fn_8002B760(Vec3* start, Vec3* delta, Vec3* box, PlaceF* place, Vec3* outPoint, Vec3* outNormal,
@@ -562,13 +681,6 @@ struct Plane {
 
 // The vector and plane helpers below repeat in retail wherever they are used (the plane frame is rebuilt for every
 // point that is converted).
-inline int VecIsZero(const Vec3* v) {
-    float az = __fabsf(v->z);
-    float ay = __fabsf(v->y);
-    float ax = __fabsf(v->x);
-    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
-}
-
 inline float VecDot(const Vec3* a, const Vec3* b) {
     return a->x * b->x + a->y * b->y + a->z * b->z;
 }
@@ -1109,12 +1221,6 @@ inline void VecSum(Vec3* out, const Vec3* a, const Vec3* b) {
     out->x = a->x + b->x;
     out->y = a->y + b->y;
     out->z = a->z + b->z;
-}
-
-inline void VecDiff(Vec3* out, const Vec3* a, const Vec3* b) {
-    out->x = a->x - b->x;
-    out->y = a->y - b->y;
-    out->z = a->z - b->z;
 }
 
 // 0x8002FE64: squared distance between the segment start + r * dir and the triangle v0 + s * e0 + t * e1; the
@@ -1667,8 +1773,6 @@ extern "C" int fn_80032200() {
 // ---- Functions not drafted yet (declarations only; retail assembly is used for them) ----
 
 // ---- Functions not drafted yet ----
-// TODO (not drafted yet, 0x3CC bytes at 0x8002AD50)
-extern "C" void fn_8002AD50();
 // TODO (not drafted yet, 0x644 bytes at 0x8002B11C)
 extern "C" void fn_8002B11C();
 // TODO (not drafted yet, 0x178 bytes at 0x8002CBE4)
