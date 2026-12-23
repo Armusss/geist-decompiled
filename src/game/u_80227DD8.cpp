@@ -174,7 +174,10 @@ struct DecalHitList {
         }
     }
     DecalHit* At(int i) {
-        return (data != NULL && i >= 0 && i < count) ? data + i : NULL;
+        if (data != NULL && i >= 0 && i < count) {
+            return data + i;
+        }
+        return NULL;
     }
 };
 
@@ -243,27 +246,11 @@ static inline float Length(const Vec3& v) {
     return SqrtF(Dot(v, v));
 }
 
-static inline Vec3 Sub(const Vec3& a, const Vec3& b) {
-    Vec3 r;
-    r.x = a.x - b.x;
-    r.y = a.y - b.y;
-    r.z = a.z - b.z;
-    return r;
-}
-
 static inline Vec3 Scale(const Vec3& a, float s) {
     Vec3 r;
     r.x = a.x * s;
     r.y = a.y * s;
     r.z = a.z * s;
-    return r;
-}
-
-static inline Vec3 Add(const Vec3& a, const Vec3& b) {
-    Vec3 r;
-    r.x = a.x + b.x;
-    r.y = a.y + b.y;
-    r.z = a.z + b.z;
     return r;
 }
 
@@ -278,22 +265,6 @@ static inline void TriNormal(Vec3& r, const Vec3& p0, const Vec3& p1, const Vec3
     r.x = ay * bz - az * by;
     r.y = az * bx - ax * bz;
     r.z = ax * by - ay * bx;
-}
-
-static inline Vec3 Neg(const Vec3& a) {
-    Vec3 r;
-    r.x = -a.x;
-    r.y = -a.y;
-    r.z = -a.z;
-    return r;
-}
-
-static inline Vec3 Cross(const Vec3& a, const Vec3& b) {
-    Vec3 r;
-    r.x = a.y * b.z - a.z * b.y;
-    r.y = a.z * b.x - a.x * b.z;
-    r.z = a.x * b.y - a.y * b.x;
-    return r;
 }
 
 extern int lbl_804D541C;
@@ -634,20 +605,29 @@ Decal::Decal(const Vec3& at, const Vec3& facing, const Vec3& right, float width,
     center = at;
     dir = facing;
 
-    Vec3 up = Cross(facing, right);
+    Vec3 up;
+    up.x = facing.y * right.z - facing.z * right.y;
+    up.y = facing.z * right.x - facing.x * right.z;
+    up.z = facing.x * right.y - facing.y * right.x;
     float rightPos = Dot(center, right);
     float upPos = Dot(center, up);
     float depthPos = Dot(center, facing);
 
     planes[0].n = right;
     planes[0].d = halfWidth - rightPos;
-    planes[1].n = Neg(right);
+    planes[1].n.x = -right.x;
+    planes[1].n.y = -right.y;
+    planes[1].n.z = -right.z;
     planes[1].d = halfWidth + rightPos;
     planes[2].n = up;
     planes[2].d = halfHeight - upPos;
-    planes[3].n = Neg(up);
+    planes[3].n.x = -up.x;
+    planes[3].n.y = -up.y;
+    planes[3].n.z = -up.z;
     planes[3].d = halfHeight + upPos;
-    planes[4].n = Neg(facing);
+    planes[4].n.x = -facing.x;
+    planes[4].n.y = -facing.y;
+    planes[4].n.z = -facing.z;
     planes[4].d = depth + depthPos;
     planes[5].n = facing;
     planes[5].d = depth - depthPos;
@@ -686,8 +666,12 @@ Decal::Decal(const Vec3& at, const Vec3& facing, const Vec3& right, float width,
 
         for (int k = 0; k < 3; k++) {
             int v = mesh->corners->corner[first + k].vertex;
-            triPos[k] = mesh->pos[v];
-            triNrm[k] = mesh->nrm[v];
+            triPos[k].x = mesh->pos[v].x;
+            triPos[k].y = mesh->pos[v].y;
+            triPos[k].z = mesh->pos[v].z;
+            triNrm[k].x = mesh->nrm[v].x;
+            triNrm[k].y = mesh->nrm[v].y;
+            triNrm[k].z = mesh->nrm[v].z;
         }
         fn_802293F4(this, 1, index, triPos, triNrm);
     }
@@ -695,7 +679,10 @@ Decal::Decal(const Vec3& at, const Vec3& facing, const Vec3& right, float width,
     float scaleU = 1.0f / width;
     float scaleV = 1.0f / height;
     for (i = 0; i < numVerts; i++) {
-        Vec3 offset = Sub(pos[i], at);
+        Vec3 offset;
+        offset.x = pos[i].x - at.x;
+        offset.y = pos[i].y - at.y;
+        offset.z = pos[i].z - at.z;
         uv[i].x = scaleU * Dot(offset, right) + 0.5f;
         uv[i].y = scaleV * Dot(offset, up) + 0.5f;
     }
