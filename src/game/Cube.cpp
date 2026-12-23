@@ -34,8 +34,19 @@ extern int lbl_80341280[][27];      // button map per control scheme
 extern int lbl_804D3FE0;            // control scheme
 extern int lbl_804D3FE4;            // pad shadow mode (0 off, 1 record, 2 replay)
 extern PADStatus* lbl_804D3FE8;     // pad shadow buffer
+extern int lbl_8034EE00[];          // per control scheme: the stick also counts as the d-pad
+extern u32 lbl_8034EE14[4];         // PAD_CHANn_BIT of each controller
 
-extern "C" int fn_80005D64(int button);
+// Last frame's poll, and the auto-repeat counters of the d-pad (up, down, left, right) per controller.
+struct PadHistory {
+    PADStatus prev[4];  // 0x00
+    int repeat[4][4];   // 0x30
+};
+extern PadHistory lbl_803CFF10;
+
+extern "C" int fn_80005D64(int button, int player);
+extern "C" void fn_800062EC(float dt);
+extern "C" void fn_800E1EA0(float dt);
 
 // PadShadow: mode 0 off, 1 record into / 2 replay from the given buffer.
 int PadShadow(int mode, PADStatus* buffer) {
@@ -106,7 +117,7 @@ extern "C" int fn_800059D0(u32 key) {
     u32 idx = key & 0xFF00FFFF;
 
     if (lbl_803CFEE0[player].err == 0) {
-        r = fn_80005D64(lbl_80341280[lbl_804D3FE0][idx]);
+        r = fn_80005D64(lbl_80341280[lbl_804D3FE0][idx], player);
     } else {
         r = 0;
     }
@@ -132,6 +143,215 @@ extern "C" void fn_80005A38(void) {
 }
 
 void LoadingTick(void) {}
+
+// PadUpdate: polls the pads (or replays the shadow buffer), resets the unplugged ones and runs the repeat counters.
+extern "C" int fn_80005A64(float dt) {
+    int i;
+    u32 reset;
+
+    for (i = 0; i < 4; i++) {
+        lbl_803CFF10.prev[i] = lbl_803CFEE0[i];
+    }
+    if (lbl_804D3FE4 == 0) {
+        PADRead(lbl_803CFEE0);
+    } else {
+        for (i = 0; i < 4; i++) {
+            lbl_803CFEE0[i] = lbl_804D3FE8[i];
+        }
+    }
+    PADClamp(lbl_803CFEE0);
+    reset = 0;
+    for (i = 0; i < 4; i++) {
+        if (lbl_803CFEE0[i].err == -1) {
+            reset |= lbl_8034EE14[i];
+        }
+    }
+    if (reset != 0) {
+        PADReset(reset);
+    }
+    fn_800062EC(dt);
+    fn_800E1EA0(dt);
+    return 1;
+}
+
+// A button's state: 1 just pressed, 2 held, 0 up. The same block opens eleven cases of fn_80005D64 and the four
+// directions of fn_800062EC.
+static inline int PadButtonState(const PADStatus* pad, const PADStatus* prev, u16 mask) {
+    u16 now = pad->button & mask;
+    u16 before = prev->button & mask;
+    u16 pressed = (before ^ now) & now;
+
+    if (pressed != 0) {
+        return 1;
+    }
+    if (now != 0) {
+        return 2;
+    }
+    return 0;
+}
+
+// The same for a stick axis past +8 or -8, and for an analog button (cases of fn_80005D64).
+static inline int PadAxisHigh(s8 now, s8 before) {
+    if (now > 8) {
+        if (before > 8) {
+            return 2;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+static inline int PadAxisLow(s8 now, s8 before) {
+    if (now < -8) {
+        if (before < -8) {
+            return 2;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+static inline int PadAnalogState(u8 now, u8 before) {
+    if (now > 8) {
+        if (before > 8) {
+            return 2;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+// PadButtonQuery: the state (0 up, 1 pressed, 2 held) of a logical button of a controller.
+extern "C" int fn_80005D64(int button, int player) {
+    PADStatus* prev = &lbl_803CFF10.prev[player];
+    PADStatus* pad = &lbl_803CFEE0[player];
+    int r = 0;
+
+    switch (button) {
+    case 1:
+        return PadButtonState(pad, prev, PAD_BUTTON_START);
+    case 2:
+    case 9:
+        if (lbl_8034EE00[lbl_804D3FE0] != 0) {
+            r = PadAxisHigh(pad->stickX, prev->stickX);
+        }
+        if (r != 0) {
+            return r;
+        }
+        return PadButtonState(pad, prev, PAD_BUTTON_RIGHT);
+    case 3:
+    case 8:
+        if (lbl_8034EE00[lbl_804D3FE0] != 0) {
+            r = PadAxisLow(pad->stickX, prev->stickX);
+        }
+        if (r != 0) {
+            return r;
+        }
+        return PadButtonState(pad, prev, PAD_BUTTON_LEFT);
+    case 4:
+    case 6:
+        if (lbl_8034EE00[lbl_804D3FE0] != 0) {
+            r = PadAxisHigh(pad->stickY, prev->stickY);
+        }
+        if (r != 0) {
+            return r;
+        }
+        return PadButtonState(pad, prev, PAD_BUTTON_UP);
+    case 5:
+    case 7:
+        if (lbl_8034EE00[lbl_804D3FE0] != 0) {
+            r = PadAxisLow(pad->stickY, prev->stickY);
+        }
+        if (r != 0) {
+            return r;
+        }
+        return PadButtonState(pad, prev, PAD_BUTTON_DOWN);
+    case 10:
+        return PadButtonState(pad, prev, PAD_BUTTON_A);
+    case 11:
+        return PadButtonState(pad, prev, PAD_BUTTON_B);
+    case 12:
+        return PadAxisHigh(pad->substickX, prev->substickX);
+    case 13:
+        return PadAxisLow(pad->substickX, prev->substickX);
+    case 14:
+        return PadAxisHigh(pad->substickY, prev->substickY);
+    case 15:
+        return PadAxisLow(pad->substickY, prev->substickY);
+    case 16:
+        return PadButtonState(pad, prev, PAD_BUTTON_X);
+    case 17:
+        return PadButtonState(pad, prev, PAD_BUTTON_Y);
+    case 18:
+        return PadButtonState(pad, prev, PAD_TRIGGER_Z);
+    case 20:
+        return PadAnalogState(pad->triggerLeft, prev->triggerLeft);
+    case 19:
+        return PadAnalogState(pad->triggerRight, prev->triggerRight);
+    }
+    return 0;
+}
+
+// PadRepeatUpdate: the d-pad counters fill while a direction is used (up to 64) and drain otherwise.
+extern "C" void fn_800062EC(float dt) {
+    int ms = (int)dt;
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        PADStatus* pad = &lbl_803CFEE0[i];
+        PADStatus* prev = &lbl_803CFF10.prev[i];
+        int* repeat = lbl_803CFF10.repeat[i];
+        int up = PadButtonState(pad, prev, PAD_BUTTON_UP);
+        int down = PadButtonState(pad, prev, PAD_BUTTON_DOWN);
+        int left = PadButtonState(pad, prev, PAD_BUTTON_LEFT);
+        int right = PadButtonState(pad, prev, PAD_BUTTON_RIGHT);
+
+        if (up != 0) {
+            repeat[0] += ms;
+            if (repeat[0] > 0x40) {
+                repeat[0] = 0x40;
+            }
+            repeat[1] = 0;
+        } else if (down != 0) {
+            repeat[0] = 0;
+            repeat[1] += ms;
+            if (repeat[1] > 0x40) {
+                repeat[1] = 0x40;
+            }
+        } else {
+            repeat[0] -= ms;
+            if (repeat[0] < 0) {
+                repeat[0] = 0;
+            }
+            repeat[1] -= ms;
+            if (repeat[1] < 0) {
+                repeat[1] = 0;
+            }
+        }
+        if (left != 0) {
+            repeat[2] += ms;
+            if (repeat[2] > 0x40) {
+                repeat[2] = 0x40;
+            }
+            repeat[3] = 0;
+        } else if (right != 0) {
+            repeat[2] = 0;
+            repeat[3] += ms;
+            if (repeat[3] > 0x40) {
+                repeat[3] = 0x40;
+            }
+        } else {
+            repeat[2] -= ms;
+            if (repeat[2] < 0) {
+                repeat[2] = 0;
+            }
+            repeat[3] -= ms;
+            if (repeat[3] < 0) {
+                repeat[3] = 0;
+            }
+        }
+    }
+}
 
 // LoadingSetState
 extern "C" void fn_80006D20(int v) { lbl_804D4118 = v; }
@@ -752,9 +972,6 @@ extern "C" void fn_80009E44(int arg, int skip) {
 }
 
 // Functions not drafted yet (symbol names are still the placeholders):
-// TODO (not drafted yet, 0x288 bytes at 0x80005A64): fn_80005A64
-// TODO (not drafted yet, 0x588 bytes at 0x80005D64): fn_80005D64
-// TODO (not drafted yet, 0x26C bytes at 0x800062EC): fn_800062EC
 // TODO (not drafted yet, 0x180 bytes at 0x800065D8): fn_800065D8
 // TODO (not drafted yet, 0x524 bytes at 0x800067F8): fn_800067F8
 // TODO (not drafted yet, 0x334 bytes at 0x80006D2C): fn_80006D2C
