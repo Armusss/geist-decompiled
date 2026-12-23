@@ -10,10 +10,35 @@
 typedef unsigned long u32;
 typedef unsigned char u8;
 
-// From a shared header: names of the ghost actions (the table itself is unused here).
-static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+// One ghost or host action (as in u_80140A30.cpp and u_80142E88.cpp).
+struct ActionDef {
+    const char* name;
+    int unk4;
+    int score;
+    float unkC;
+    float unk10;
+    int flag;
 };
+
+// From a shared header: the ghost and host actions (not referenced by this file).
+ActionDef lbl_803BFA68[9] = {  // 0x803BFA68
+    { "POSSESS", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "GHOSTACTION", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "SLIP", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HIJACK", 0, 1000, 1600.0f, 3600.0f, 0 },
+    { "HOSTACTION", 0, 1000, 1600.0f, 4033.0f, 1 },
+    { "EXCHANGE", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "H_HIJACK", 0, 1000, 1600.0f, 3600.0f, 1 },
+    { "TALK", 0, 1000, 1120.0f, 3600.0f, 1 },
+    { "SCAN", 0, 1000, 1120.0f, 3600.0f, 1 },
+};
+
+// The two sets of blend weights of the three spit animations (slots 2-4), and the same weights divided by their
+// fade-in times (lbl_804D36C8 / lbl_804D36CC, see ShellTablesInit): the blend speed per second.
+Vec3 gSpitWeightsA = { 0.2f, 0.3f, 1.0f };  // 0x803BFB40
+Vec3 gSpitWeightsB = { 0.8f, 0.8f, 1.0f };  // 0x803BFB4C
+Vec3 gSpitRatesA = { 0.0f, 0.0f, 0.0f };    // 0x803BFB58
+Vec3 gSpitRatesB = { 0.0f, 0.0f, 0.0f };    // 0x803BFB64
 
 // Root bone: the translation column of its matrix lives at 0x10.
 struct Bone {
@@ -102,7 +127,7 @@ struct ShellBeh {
     int i90;            // 0x90
     float f94;          // 0x94
     float f98;          // 0x98
-    char pad9C[4];
+    float ground;       // 0x9C: last ground height
     ShellName* name;   // 0xA0
     float fA4;          // 0xA4
     float posX;         // 0xA8
@@ -168,8 +193,9 @@ struct Actor {
     float f244;         // 0x244
     float f248;         // 0x248
     Vec3 euler;         // 0x24C
-    float f258;         // 0x258
-    char pad25C[0x14];
+    float f258;         // 0x258: aim angle
+    float f25C;         // 0x25C: aim speed
+    char pad260[0x10];
     char conditions[0xC];   // 0x270
     float f27C;         // 0x27C
     char pad280[4];
@@ -178,7 +204,8 @@ struct Actor {
     float f2B0;         // 0x2B0
     char pad2B4[0x5F4 - 0x2B4];
     int h5F4;           // 0x5F4
-    char pad5F8[0x894 - 0x5F8];
+    char pad5F8[0x658 - 0x5F8];
+    char zones[0x894 - 0x658];  // 0x658: ZoneList
     char animState[0x70];   // 0x894
     float f904;         // 0x904
 };
@@ -235,7 +262,21 @@ int FxFind(const char* name);                                   // 0x80170834
 int ActorPlayAnim(int actor, u32 anim, int arg);
 void ActorGetMatrix(Mtx34* m, Actor* a);                         // 0x8009ED70                // 0x800C5654
 void FontRelease(int id);                                       // 0x8007EEA4
+int ActorCount(void);                                           // 0x80049930
+struct ShellPlayer;
+ShellPlayer* ActorGet(int index);                               // 0x802A2024
+struct ZoneList;
+typedef int (*ZoneWalkFn)(u32, u32, float, int);
+void ZoneWalkNodes(ZoneList* list, ZoneWalkFn fn, int arg);     // 0x800D1534
+int AnimBankGetSetCount(int bank, int set, int type);           // 0x800A1AC4
 void Vec3Set(Vec3* v, float x, float y, float z);               // 0x8016D67C
+void EulerNormalize(Vec3* out, Vec3* in);                       // 0x8016D55C
+void MtxSetEuler(Mtx34* m, Vec3* rot);                          // 0x8009FAC0
+void ModelSetMatrix(int model, Mtx34* m, char* bones);          // 0x8003A66C
+void AnimApply(int anim, char* bones, int a, int count);        // 0x8008F630
+void Fn8008E33C(int anim, int slot, float f);                   // 0x8008E33C
+void Fn800910FC(int anim, int slot, float f);                   // 0x800910FC
+void SplineHermiteEval(float t, Vec3* p0, Vec3* t0, Vec3* p1, Vec3* t1, Vec3* out);  // 0x80100EB0
 
 extern "C" {
 int SendMsg(int to, int msg, void* data);
@@ -244,7 +285,7 @@ float __fabsf(float f);
 inline float fabsf(float x) { return __fabsf(x); }
 float fn_800CC2D0(Actor* a, int b, int c, int d);
 float fn_800E1020(Vec3* v);
-void fn_8016D440(float* out, Vec3* v);
+void fn_8016D440(Vec3* angles, Vec3* v);
 int fn_8016325C(void* anim);
 int fn_8016F120(int fx, int* pos);
 void fn_8016EEF4(int fx);
@@ -259,7 +300,26 @@ void fn_8016D864(void* out, void* in);
 int fn_80018674(void* a, void* b, void* c, void* d);
 void fn_800E0CB8(int* in, int* out);
 void* memset(void* p, int c, unsigned long n);
-void fn_8008E5CC(int a);
+float fn_8008E5CC(int anim, int slot);
+int fn_8008E964(int anim);
+void fn_8008F230(int anim, int slot, int b, float f);
+int fn_8008DCDC(int anim, int slot, int b, int c);
+void fn_800913EC(int anim, Vec3* move, float dt);
+void fn_800A0168(Mtx34* out, Mtx34* in);
+void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
+float fn_800A1394(float deg);
+int fn_8008E7D0(int anim);
+void fn_8009F7A8(Mtx34* out, Vec3* v);
+void fn_800A025C(Vec3* out, Mtx34* m, int col);
+float fn_800A109C(float x);
+void fn_800C5E00(int view, int a, int b, int c, int d);
+void fn_800E1098(float limit, Vec3* out, Vec3* in);
+int fn_800E1C04(int chan, int mode, int time, int a, int b, int c, int d);
+void fn_8016D4EC(Vec3* out, Vec3* angles);
+void fn_8016EDD8(int fx, int* pos);
+void fn_8008F378(int anim);
+void fn_8008F4E8(int anim, int slot);
+void fn_8008F4EC(int anim, int slot);
 void fn_8028B2D4(void);
 }
 
@@ -313,6 +373,119 @@ struct ShellTarget {
     float speed;        // 0x65c
 };
 
+// Small float helpers. Retail repeats each of these blocks in fn_80261480, fn_80261D58 and fn_80264D5C, with the
+// chosen bound loaded into the result register first.
+inline float FMin(float a, float b) { return a < b ? a : b; }
+inline float FMax(float a, float b) { return a > b ? a : b; }
+inline float FSign(float v) { return v < 0.0f ? -1.0f : 1.0f; }
+// The same in statement form: retail tests v in place, and loads both bounds before the first test.
+inline float FLimit(float v, float lo, float hi) {
+    if (v < lo) {
+        v = lo;
+    } else if (v > hi) {
+        v = hi;
+    }
+    return v;
+}
+inline float FClamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+// A player, as the ground shake reads it.
+struct ShellPlayer {
+    char pad0[0x248];
+    int view;           // 0x248
+    char pad24C[0x58C - 0x24C];
+    int rumble;         // 0x58C
+    char pad590[0x67C - 0x590];
+    Vec3 eye;           // 0x67C
+};
+
+extern float lbl_804D36D0;  // smallest and largest rolling distance
+extern float lbl_804D36D4;
+extern float lbl_804D3708;  // fn_800C5E00 arguments, far and near
+extern float lbl_804D370C;
+extern float lbl_804D5500;
+extern float lbl_804D3710;
+extern float lbl_804D3714;  // rumble arguments, far and near
+extern float lbl_804D3718;
+extern float lbl_804D371C;
+extern float lbl_804D3720;
+extern float lbl_804D3724;
+extern float lbl_804D3728;
+extern float lbl_804D5504;  // full strength distance
+extern float lbl_804D372C;  // zero strength distance
+
+inline float FLerp(float a, float b, float t) { return t * (b - a) + a; }
+
+// Shakes and rumbles every player near the rolling crab.  The same loop stands in fn_80261480 and fn_80261D58.
+inline void ShellShakePlayers(Actor* a) {
+    for (int i = 0; i < ActorCount(); i++) {
+        ShellPlayer* p = ActorGet(i);
+        Vec3 d;
+
+        d.x = p->eye.x - a->f84;
+        d.y = p->eye.y - a->f88;
+        d.z = p->eye.z - a->f8C;
+        float t = 1.0f - (fn_800E1020(&d) - lbl_804D5504) / (lbl_804D372C - lbl_804D5504);
+        t = FLimit(t, 0.0f, 1.0f);
+        if (t > 0.0f) {
+            fn_800C5E00(p->view, 1, (int)FLerp(lbl_804D3708, lbl_804D370C, t),
+                        (int)FLerp(lbl_804D5500, lbl_804D3710, t), 0);
+            int time = (int)FLerp(lbl_804D3714, lbl_804D3718, t);
+            int low = (int)FLerp(lbl_804D371C, lbl_804D3720, t);
+            int high = (int)FLerp(lbl_804D3724, lbl_804D3728, t);
+            fn_800E1C04(p->rumble, 3, time, low, low, high, high);
+        }
+    }
+}
+
+inline void VecCross(Vec3* out, const Vec3* a, const Vec3* b) {
+    out->x = a->y * b->z - a->z * b->y;
+    out->y = a->z * b->x - a->x * b->z;
+    out->z = a->x * b->y - a->y * b->x;
+}
+
+inline float VecDot(const Vec3* a, const Vec3* b) { return a->x * b->x + a->y * b->y + a->z * b->z; }
+
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
+// whole unit matches: retail does the length math with ps_rsqrte/ps_res here.
+inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// Speeds *speed up towards a target `diff` away, or brakes once the stopping distance is reached (the same block
+// stands in fn_80261480, fn_80261D58 and fn_80264D5C).
+inline void SpeedApproach(Actor* a, float* speed, float diff, float accel, float limit) {
+    if (fabsf(diff) > 0.5f * fabsf(*speed * *speed) / accel) {
+        *speed += 0.001f * (a->dt * (accel * FSign(diff)));
+    } else if (*speed > 1.1920929e-07f) {
+        *speed = FMax(0.0f, *speed - 0.001f * (accel * a->dt));
+    } else if (*speed < 1.1920929e-07f) {
+        *speed = FMin(0.0f, *speed + 0.001f * (accel * a->dt));
+    } else {
+        *speed = 0.0f;
+    }
+    *speed = FClamp(*speed, -limit, limit);
+}
+
 struct Owner;
 struct Beh;
 void* FollowGetTargetObj(void* conditions);
@@ -327,8 +500,16 @@ void fn_80122108(int a, int b, Vec3* pos, u32 hash, int c, float d, float e, flo
 }
 extern int lbl_804D3738;
 extern int lbl_804D375C;
+extern float lbl_804D36D8;
 extern float lbl_804D36DC;
+extern float lbl_804D36F4;
+extern float lbl_804D36F8;
+extern float lbl_804D36FC;
+extern float lbl_804D3700;
+extern float lbl_804D3704;
+extern float lbl_804D3730;
 extern float lbl_804D373C;
+extern float lbl_804D54F8;
 
 // 0x802600AC: animation events of the crab's spit attack (with the landing effects).
 extern "C" int fn_802600AC(int msg_, Actor* a) {
@@ -590,9 +771,9 @@ bool ShellLeaveE(Actor* a, int next);
 int ShellLeaveF(Actor* a, int next);
 int ShellGetState(Actor* a);
 int ShellStepAndAim(Actor* a);
-// TODO (not drafted yet, 0x898 bytes at 0x80261480): state update
+extern "C" int fn_80261480(Actor* a);
 int ShellUpdateState(Actor* a);
-// TODO (not drafted yet, 0xB44 bytes at 0x80261D58): state update
+extern "C" int fn_80261D58(Actor* a);
 int ShellUpdateTurn(Actor* a);
 int ShellUpdateB(Actor* a);
 int ShellUpdateC(Actor* a);
@@ -608,7 +789,7 @@ int ShellUpdateL(Actor* a);
 int ShellUpdateM(Actor* a);
 int ShellUpdateN(Actor* a);
 int ShellUpdateStateB(Actor* a);
-// TODO (not drafted yet, 0x8A4 bytes at 0x8026328C): state update
+extern "C" int fn_8026328C(Actor* a);
 int ShellEnter30(Actor* a);
 int ShellEnter2F(Actor* a);
 int ShellEnter2E(Actor* a);
@@ -658,9 +839,79 @@ int ShellEnter04(Actor* a);
 int ShellEnter03(Actor* a);
 int ShellEnter01(Actor* a);
 int ShellEnter00(Actor* a);
-// TODO (not drafted yet, 0xD70 bytes at 0x80264D5C): per-frame step (state update, movement, effects)
-// TODO (not drafted yet, 0x7B8 bytes at 0x80265ACC): animation setup for a state
+extern "C" void fn_80264D5C(Actor* a);
+extern "C" void fn_80265ACC(Actor* a, int flags);
 int ShellCrabHitCb(u32 unused, Actor* other, Actor* self);
+
+typedef int (*ShellLeaveFn)(Actor* a, int state);
+typedef int (*ShellEventFn)(int msg, Actor* a);
+
+// The state table: animation type, enter, leave, update and animation event of every state.  The leave functions
+// return bool or int, and the plain event function takes a void*.
+ShellState lbl_803BFB70[0x31] = {  // 0x803BFB70
+    { 0x3333CFE5, ShellEnter00, ShellLeaveF, ShellUpdateN, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x00
+    { 0x53713D4A, ShellEnter01, (ShellLeaveFn)ShellLeaveE, fn_8026328C, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x01
+    { 0x806E6EB5, ShellEnter02, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x02
+    { 0xBE52F5F5, ShellEnter03, (ShellLeaveFn)ShellLeaveE, ShellUpdateH, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x03
+    { 0x9B614950, ShellEnter04, (ShellLeaveFn)ShellLeaveE, ShellUpdateF, fn_802600AC, "" },  // 0x04
+    { 0x0C0BE05E, ShellEnter05, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x05
+    { 0x4EEC3630, ShellEnter06, (ShellLeaveFn)ShellLeaveE, ShellUpdateF, fn_802600AC, "" },  // 0x06
+    { 0x2F6FDB0E, ShellEnter07, (ShellLeaveFn)ShellLeaveE, ShellUpdateD, fn_802600AC, "" },  // 0x07
+    { 0xED089D27, ShellEnter08, (ShellLeaveFn)ShellLeaveE, ShellUpdateD, fn_802600AC, "" },  // 0x08
+    { 0xF3BEC2F2, ShellEnter09, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x09
+    { 0xF4922E38, ShellEnter0A, ShellLeaveF, ShellUpdateM, fn_802600AC, "" },  // 0x0A
+    { 0xFF1868C3, ShellEnter0B, (ShellLeaveFn)ShellLeaveE, ShellUpdateC, fn_802600AC, "" },  // 0x0B
+    { 0x8419B301, ShellEnter0C, (ShellLeaveFn)ShellLeaveB, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x0C
+    { 0x9A9C6CED, ShellEnter0D, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x0D
+    { 0xF3BEC2F2, ShellEnter0E, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x0E
+    { 0xFF1868C3, ShellEnter0F, (ShellLeaveFn)ShellLeaveE, ShellUpdateJ, fn_802600AC, "" },  // 0x0F
+    { 0xFF1868C3, ShellEnter10, (ShellLeaveFn)ShellLeaveE, ShellUpdateJ, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x10
+    { 0x53713D4A, ShellEnter11, ShellLeaveF, ShellUpdateK, fn_802600AC, "" },  // 0x11
+    { 0x8419B301, ShellEnter12, ShellLeaveF, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x12
+    { 0xF3BEC2F2, ShellEnter13, ShellLeaveF, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x13
+    { 0xF4922E38, ShellEnter14, ShellLeaveF, ShellUpdateL, fn_802600AC, "" },  // 0x14
+    { 0x8419B301, ShellEnter15, ShellLeaveF, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x15
+    { 0x087E4586, ShellEnter16, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x16
+    { 0x0C1758EF, ShellEnter17, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x17
+    { 0x03A87E11, ShellEnter18, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x18
+    { 0xBB82A890, ShellEnter19, (ShellLeaveFn)ShellLeaveE, ShellUpdateI, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x19
+    { 0x78047B98, ShellEnter1A, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1A
+    { 0xE0490B9B, ShellEnter1B, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1B
+    { 0x53713D4A, ShellEnter1C, ShellLeaveF, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1C
+    { 0x045D9554, ShellEnter1D, (ShellLeaveFn)ShellLeaveC, ShellUpdateG, fn_802600AC, "" },  // 0x1D
+    { 0xC63A8A62, ShellEnter1E, (ShellLeaveFn)ShellLeaveC, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1E
+    { 0x0026772E, ShellEnter1F, (ShellLeaveFn)ShellLeaveA, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x1F
+    { 0xD271BEC6, ShellEnter20, ShellLeaveF, ShellUpdateE, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x20
+    { 0x7C1C7B1D, ShellEnter21, ShellLeaveF, ShellUpdateE, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x21
+    { 0xD37310A0, ShellEnter22, (ShellLeaveFn)ShellLeaveHurt, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x22
+    { 0x183CCF25, ShellEnter23, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x23
+    { 0x0021D542, ShellEnter24, ShellLeaveF, ShellUpdateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x24
+    { 0xF5B57DD7, ShellEnter25, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x25
+    { 0xC4E12350, ShellEnter26, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x26
+    { 0x0026772E, ShellEnter27, (ShellLeaveFn)ShellLeaveD, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x27
+    { 0xE443B302, ShellEnter28, ShellEnterBoneSnapMsg, ShellUpdateTurn, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x28
+    { 0x702CB612, ShellEnter29, (ShellLeaveFn)ShellLeaveE, ShellUpdateStateB, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x29
+    { 0x7CDFDBA8, ShellEnter2A, (ShellLeaveFn)ShellLeaveE, fn_80261D58, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2A
+    { 0xC458FC67, ShellEnter2B, (ShellLeaveFn)ShellLeaveE, fn_80261D58, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2B
+    { 0x1F1BB10B, ShellEnter2C, (ShellLeaveFn)ShellLeaveE, fn_80261D58, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2C
+    { 0xC458FC67, ShellEnter2D, ShellLeaveF, fn_80261480, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2D
+    { 0xA9319333, ShellEnter2E, ShellEnterBoneSnap, ShellUpdateState, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2E
+    { 0x03E7CF0D, ShellEnter2F, (ShellLeaveFn)ShellLeaveGuard, ShellStepAndAim, (ShellEventFn)ShellCrabEventSimple, "" },  // 0x2F
+    { 0x001FF464, ShellEnter30, (ShellLeaveFn)ShellLeaveGuard, ShellGetState, 0, "" },  // 0x30
+};
+
+// Asset keys of the ten pooled projectiles (looked up by ShellCrabInit).
+u32 lbl_803C0008[10] = {  // 0x803C0008
+    0xC5CC5AB4, 0xC5CC5AB5, 0xC5CC5AB6, 0xC5CC5AB7, 0xC5CC5AB8,
+    0xC5CC5AB9, 0xC5CC5ABA, 0xC5CC5ABB, 0xC5CC5ABC, 0xC5CC5AD2,
+};
+
+// End tangents of the curve that eases the aim blend (fn_80264D5C).
+Vec3 gEaseTangentIn = { -1.0f, 0.0f, 0.0f };   // 0x803C0030
+Vec3 gEaseTangentOut = { -1.0f, 0.0f, 0.0f };  // 0x803C003C
+Vec3 lbl_803C0048 = { 0.0f, 0.0f, 1.0f };      // 0x803C0048: up, used by fn_80261D58
+Vec3 lbl_803C0054 = { 0.0f, 0.0f, 1.0f };      // 0x803C0054: up, used by fn_80261480
+
 void ShellNameArrayClear(void* begin, void* end);
 void ShellNameArrayNop(void* begin, void* end);
 // Base Commit/Append (0x8028BC2C / 0x8028BC28) of the Buffer classes in u_8028A8D4.cpp, which the
@@ -697,16 +948,6 @@ void ShellNameArrayNop(void* begin, void* end) {
     }
 }
 
-// Static initialiser: derives two direction vectors from the constant table at 0x803BFB40.
-struct ShellTables {
-    char pad0[0xD8];
-    Vec3 a;         // 0xD8
-    Vec3 b;         // 0xE4
-    Vec3 aScaled;   // 0xF0
-    Vec3 bScaled;   // 0xFC
-};
-extern ShellTables lbl_803BFA68;
-
 inline void VecDivide(Vec3* out, const Vec3* v, float f) {
     out->x = v->x / f;
     out->y = v->y / f;
@@ -716,13 +957,12 @@ inline void VecDivide(Vec3* out, const Vec3* v, float f) {
 extern float lbl_804D36C8;  // 0.1f (.sdata)
 extern float lbl_804D36CC;  // 0.3f (.sdata)
 
+// Static initialiser: derives the blend speeds of the spit animations from their weights.
 void ShellTablesInit(void) {
-    VecDivide(&lbl_803BFA68.aScaled, &lbl_803BFA68.a, lbl_804D36C8);
-    VecDivide(&lbl_803BFA68.bScaled, &lbl_803BFA68.b, lbl_804D36CC);
+    VecDivide(&gSpitRatesA, &gSpitWeightsA, lbl_804D36C8);
+    VecDivide(&gSpitRatesB, &gSpitWeightsB, lbl_804D36CC);
 }
 
-void ShellCrabStep(Actor* a);
-void ShellCrabSetAnim(Actor* a, int flags);
 
 // One emitter spawn group and one particle record, as read by EmitterCreate.
 struct ShellEmitGroup {
@@ -782,8 +1022,6 @@ extern ShellParticle lbl_804A2A40;
 u32 EmitterCreate(ShellEmitter* e);                             // 0x800D3D88
 void EmitterSetEnabled(u32 e, int on);                          // 0x800D3430
 extern "C" void BoneSetMatrix(float* out, Mtx34* m);            // 0x800A0AC4
-extern "C" void fn_8009F7A8(Mtx34* out, Vec3* v);
-extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int col);
 extern "C" void fn_800A02C0(Mtx34* m, Vec3* v, int col);
 extern float lbl_804D9FD0;
 extern float lbl_804D9FD4;
@@ -1163,7 +1401,7 @@ int ShellCrabUpdate(Actor* a) {
             if (HasCondition(a->conditions, 4) == 0 || HasCondition(a->conditions, 9) != 0 ||
                 HasCondition(a->conditions, 10) != 0) {
                 if (b->state != 2 && HasCondition(a->conditions, 0xD) != 0) {
-                    ShellCrabStep(a);
+                    fn_80264D5C(a);
                     next = b->state;
                 }
             } else if (b->state == 0) {
@@ -1305,7 +1543,7 @@ int ShellEnterBoneSnapMsg(Actor* a, int next) {
     Vec3 p;
     Vec3 d;
     float len;
-    float tmp[3];
+    Vec3 angles;
 
     a->f240 = 0.0f;
     a->f244 = 0.0f;
@@ -1322,8 +1560,8 @@ int ShellEnterBoneSnapMsg(Actor* a, int next) {
     d.z = a->f8C - b->posZ;
     len = fn_800E1020(&d);
     b->dist = len;
-    fn_8016D440(tmp, &d);
-    b->fB8 = tmp[2];
+    fn_8016D440(&angles, &d);
+    b->fB8 = angles.z;
     if (a->handle != -1) {
         FxMsg msg;
         msg.id = a->handle;
@@ -1419,7 +1657,7 @@ int ShellStepAndAim(Actor* a) {
     Vec3 p;
     int v[3];
 
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     ActorAim(v, a, 1);
     v[0] *= 1000;
     v[1] *= 1000;
@@ -1434,12 +1672,123 @@ int ShellStepAndAim(Actor* a) {
     return b->state;
 }
 
+// State 0x2D: finishes the last lap around the circle centred on beh->pos and stops at the start point (beh->dist and
+// beh->fB8 from there).
+extern "C" int fn_80261480(Actor* a) {
+    ShellBeh* b = a->beh;
+    int done = 0;
+    PlaceF place;
+    Vec3 after;
+    Vec3 before;
+    Vec3 d;
+    Vec3 left;
+    Vec3 unitBefore;
+    Vec3 unitAfter;
+    Vec3 axis;
+    Vec3 angles;
+
+    d.x = a->f84 - b->posX;
+    d.y = a->f88 - b->posY;
+    d.z = a->f8C - b->posZ;
+    float len = fn_800E1020(&d);
+    fn_8016D440(&left, &d);
+    left.z -= b->fB8;
+    EulerNormalize(&left, &left);
+
+    // The angle that the crab's own rotation turned in this step.
+    BoneGetMatrix((Mtx34*)&place, a->bones);
+    fn_800A025C(&before, (Mtx34*)&place, 1);
+    fn_80264D5C(a);
+    BoneGetMatrix((Mtx34*)&place, a->bones);
+    fn_800A025C(&after, (Mtx34*)&place, 1);
+    if ((after.y * before.z - after.z * before.y) * d.x + (after.z * before.x - after.x * before.z) * d.y +
+            (after.x * before.y - after.y * before.x) * d.z > 0.0f) {
+        if (left.z > 0.0f) {
+            left.z -= 360.0f;
+        }
+    } else if (left.z < 0.0f) {
+        left.z += 360.0f;
+    }
+
+    // Length of the arc that is left, and how much the roll has to stretch to cover it in whole turns.
+    float arc = fabsf(3.1415927f * (2.0f * (left.z / 360.0f)) * b->dist);
+    if (b->f70 < 0.0f) {
+        float turns = 0.0f;
+
+        while (turns < arc) {
+            turns += 7539.8228f;
+        }
+        b->f70 = arc / turns;
+        float stretch = arc / (turns - 7539.8228f);
+        if (1.0f - b->f70 > stretch - 1.0f) {
+            b->f70 = stretch;
+        }
+    }
+
+    fn_800E1098(1.0f, &unitBefore, &before);
+    fn_800E1098(1.0f, &unitAfter, &after);
+    float step = 7539.8228f * (fn_800A109C(VecDot(&unitBefore, &unitAfter)) / 360.0f);
+    step *= b->f70;
+    if (step > fabsf(arc)) {
+        done = 1;
+        step = fabsf(arc);
+    }
+    if (step > 0.0f) {
+        FollowGetTargetObj(a->conditions);
+        float diff = FLimit(b->dist, lbl_804D36D0, lbl_804D36D4) - len;
+        float time = arc / (step / (0.001f * a->dt));
+        SpeedApproach(a, &b->f6C, diff, 1000.0f, 5000.0f);
+        b->f6C = diff / time;
+        len += 0.001f * (b->f6C * a->dt);
+        if (done) {
+            len = b->dist;
+        }
+
+        float angle = 360.0f * (step / (6.2831855f * b->dist));
+        VecCross(&axis, &after, &before);
+        VecNormalizeC(&axis, &axis);
+        VecNormalizeC(&d, &d);
+        if (VecDot(&axis, &d) < 0.0f) {
+            angle = -angle;
+        }
+        fn_8016D440(&angles, &d);
+        angles.z += angle;
+        if (done) {
+            angles.z = b->fB8;
+        }
+        fn_8016D4EC(&d, &angles);
+        fn_800E1098(len, &d, &d);
+        a->f84 = d.x + b->posX;
+        a->f88 = d.y + b->posY;
+        a->f8C = d.z + b->posZ;
+        VecCross(&after, &lbl_803C0054, &d);
+        fn_8009F7A8((Mtx34*)&place, &after);
+        place.pos.x = a->f84;
+        place.pos.y = a->f88;
+        place.pos.z = a->f8C;
+        PlacementToMatrix((Mtx34*)a, &place);
+        MtxGetEuler(&a->euler, (Mtx34*)&place);
+        Bone* bone = a->bones;
+        bone->pos.x = a->f84;
+        bone->pos.y = a->f88;
+        bone->pos.z = a->f8C;
+    }
+    ShellShakePlayers(a);
+    fn_8016EDD8(b->fx, &a->i24);
+    ZoneWalkNodes((ZoneList*)a->zones, (ZoneWalkFn)ShellCrabHitCb, (int)a);
+    if (done) {
+        b->next = 0x2E;
+        return 0x2E;
+    }
+    return b->state;
+}
+
 int ShellUpdateState(Actor* a) {
     if (a == 0) {
         return 0;
     }
     ShellBeh* b = a->beh;
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     return b->state;
 }
 
@@ -1507,6 +1856,135 @@ void ShellCrabInit(int owner, Actor* a) {
     lbl_804D374C = FxFind("crab_pain");
 }
 
+// States 0x2A-0x2C: rolls around the circle centred on beh->pos, leaning into the turn and raising dust.
+extern "C" int fn_80261D58(Actor* a) {
+    ShellBeh* b = a->beh;
+    PlaceF place;
+    Vec3 after;
+    Vec3 before;
+    Vec3 delta;
+    Vec3 unitBefore;
+    Vec3 unitAfter;
+    Vec3 d;
+    Vec3 axis;
+    Vec3 toTarget;
+    Vec3 angles;
+    Vec3 dust;
+
+    if (b->f8C < lbl_804D36F8) {
+        b->f8C += a->dt;
+        if (b->f8C > lbl_804D36F8) {
+            b->f8C = lbl_804D36F8;
+        }
+        if (b->f8C < lbl_804D36FC) {
+            b->f84 = lbl_804D36F4 * (b->f8C / lbl_804D36FC);
+        } else if (b->f8C > lbl_804D3700) {
+            b->f84 = lbl_804D36F4 * (lbl_804D36F8 - b->f8C) / (lbl_804D36F8 - lbl_804D3700);
+        } else {
+            b->f84 = lbl_804D36F4;
+        }
+        b->f88 = 0.8f * (b->f8C / lbl_804D36F8) + 0.2f;
+    }
+
+    // Two steps: the second one advances the animation by the extra spin.
+    BoneGetMatrix((Mtx34*)&place, a->bones);
+    fn_800A025C(&before, (Mtx34*)&place, 1);
+    fn_80264D5C(a);
+    BoneGetMatrix((Mtx34*)&place, a->bones);
+    fn_800A025C(&after, (Mtx34*)&place, 1);
+    float dt = a->dt;
+    a->dt = b->f84 * dt;
+    fn_80264D5C(a);
+    a->dt = dt;
+
+    fn_800E1098(1200.0f, &unitBefore, &before);
+    fn_800E1098(1200.0f, &unitAfter, &after);
+    delta.x = unitAfter.x - unitBefore.x;
+    delta.y = unitAfter.y - unitBefore.y;
+    delta.z = unitAfter.z - unitBefore.z;
+    float step = fn_800E1020(&delta);
+    step *= b->f88;
+    if (step > 0.0f) {
+        d.x = a->f84 - b->posX;
+        d.y = a->f88 - b->posY;
+        d.z = a->f8C - b->posZ;
+        float len = fn_800E1020(&d);
+        float radius;
+        Actor* target = (Actor*)FollowGetTargetObj(a->conditions);
+        if (target != 0) {
+            toTarget.x = (float)target->i24;
+            toTarget.y = (float)target->i28;
+            toTarget.z = (float)target->i2C;
+            toTarget.x -= b->posX;
+            toTarget.y -= b->posY;
+            toTarget.z -= b->posZ;
+            radius = fn_800E1020(&toTarget);
+        } else {
+            radius = len;
+        }
+        radius = FLimit(radius, lbl_804D36D0, lbl_804D36D4);
+        SpeedApproach(a, &b->f6C, radius - len, 100.0f, 500.0f);
+        len += 0.001f * (b->f6C * a->dt);
+
+        float angle = 360.0f * (step / (6.2831855f * len));
+        VecCross(&axis, &after, &before);
+        VecNormalizeC(&axis, &axis);
+        VecNormalizeC(&d, &d);
+        if (VecDot(&axis, &d) < 0.0f) {
+            angle = -angle;
+        }
+        float lean = 15.0f * (b->f6C / 500.0f);
+        lean *= -FSign(angle);
+        fn_8016D440(&angles, &d);
+        angles.z += angle;
+        dust.x = a->f84;
+        dust.y = a->f88;
+        dust.z = a->f8C;
+        fn_8016D4EC(&d, &angles);
+        fn_800E1098(len, &d, &d);
+        a->f84 = d.x + b->posX;
+        a->f88 = d.y + b->posY;
+        a->f8C = d.z + b->posZ;
+        VecCross(&after, &lbl_803C0048, &d);
+        fn_8016D440(&angles, &after);
+        angles.z += lean;
+        EulerNormalize(&angles, &angles);
+        fn_8016D4EC(&after, &angles);
+        fn_8009F7A8((Mtx34*)&place, &after);
+        place.pos.x = a->f84;
+        place.pos.y = a->f88;
+        place.pos.z = a->f8C;
+        PlacementToMatrix((Mtx34*)a, &place);
+        MtxGetEuler(&a->euler, (Mtx34*)&place);
+        Bone* bone = a->bones;
+        bone->pos.x = a->f84;
+        bone->pos.y = a->f88;
+        bone->pos.z = a->f8C;
+
+        // The dust flies back along the path, and up.
+        dust.x -= a->f84;
+        dust.y -= a->f88;
+        dust.z -= a->f8C;
+        VecNormalizeC(&dust, &dust);
+        dust.z += 0.4f;
+        VecNormalizeC(&dust, &dust);
+        if (b->f84 > 1.1920929e-07f) {
+            ShellRollDustStart(a, &dust);
+        }
+    }
+    ShellShakePlayers(a);
+    fn_8016EDD8(b->fx, &a->i24);
+    ZoneWalkNodes((ZoneList*)a->zones, (ZoneWalkFn)ShellCrabHitCb, (int)a);
+    if (b->state == 0x2B && HasCondition(a->conditions, 0x24) == 0 && HasCondition(a->conditions, 0x25) == 0) {
+        b->next = 0x2C;
+    }
+    if (b->state == 0x2B && HasCondition(a->conditions, 0x33) != 0) {
+        b->f70 = -1.0f;
+        b->next = 0x2D;
+    }
+    return b->state;
+}
+
 // Turn towards the heading, then step.
 int ShellUpdateTurn(Actor* a) {
     if (a == 0) {
@@ -1537,11 +2015,11 @@ int ShellUpdateTurn(Actor* a) {
             }
         } else {
             b->flags |= 8;
-            ShellCrabSetAnim(a, 0x418);
+            fn_80265ACC(a, 0x418);
         }
-        ShellCrabStep(a);
+        fn_80264D5C(a);
     } else {
-        ShellCrabStep(a);
+        fn_80264D5C(a);
     }
     return b->state;
 }
@@ -1549,7 +2027,7 @@ int ShellUpdateTurn(Actor* a) {
 int ShellUpdateB(Actor* a) {
     ShellBeh* b = a->beh;
 
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 0x24) || HasCondition(a->conditions, 0x25)) {
         if ((b->flags & 2) != 0) {
             return 0x28;
@@ -1568,7 +2046,7 @@ int ShellUpdateB(Actor* a) {
 int ShellUpdateC(Actor* a) {
     ShellBeh* b = a->beh;
 
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 6) != 0) {
         return 10;
     }
@@ -1581,7 +2059,7 @@ int ShellUpdateC(Actor* a) {
 int ShellUpdateD(Actor* a) {
     ShellBeh* b = a->beh;
 
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 6) != 0) {
         return 1;
     }
@@ -1594,7 +2072,7 @@ int ShellUpdateD(Actor* a) {
 int ShellUpdateE(Actor* a) {
     ShellBeh* b = a->beh;
 
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 6) != 0) {
         return 0x22;
     }
@@ -1607,7 +2085,7 @@ int ShellUpdateE(Actor* a) {
 int ShellUpdateF(Actor* a) {
     ShellBeh* b = a->beh;
 
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 6) != 0) {
         return 5;
     }
@@ -1622,7 +2100,7 @@ int ShellUpdateG(Actor* a) {
         return 0;
     }
     ShellBeh* b = a->beh;
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 0x30) == 0 && b->next == 0x1D) {
         b->next = 0x1E;
     }
@@ -1636,7 +2114,7 @@ int ShellUpdateH(Actor* a) {
     ShellBeh* b = a->beh;
     a->f258 = 0.0f;
     a->f2B0 = 0.0f;
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     return b->state;
 }
 
@@ -1645,7 +2123,7 @@ int ShellUpdateStateB(Actor* a) {
         return 0;
     }
     ShellBeh* b = a->beh;
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     return b->state;
 }
 
@@ -1653,7 +2131,7 @@ int ShellUpdateI(Actor* a) {
     ShellBeh* b = a->beh;
 
     b->timer += a->dt;
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (b->timer > b->limit) {
         if (HasCondition(a->conditions, 0x2F)) {
             b->i58 = 1;
@@ -1679,7 +2157,7 @@ int ShellUpdateJ(Actor* a) {
     ShellBeh* b = a->beh;
 
     b->timer += a->dt;
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 6) != 0) {
         return 0x14;
     }
@@ -1693,7 +2171,7 @@ int ShellUpdateK(Actor* a) {
     ShellBeh* b = a->beh;
 
     b->timer += a->dt;
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 0x30) != 0) {
         return 0x14;
     }
@@ -1715,7 +2193,7 @@ int ShellUpdateL(Actor* a) {
     float chance;
 
     b->timer += a->dt;
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 0x30) == 0) {
         if (HasCondition(a->conditions, 0x34) == 0 && HasCondition(a->conditions, 0x35) == 0 &&
             MemFlagIsSet(a->conditions, 0x25) == 0) {
@@ -1742,7 +2220,7 @@ int ShellUpdateL(Actor* a) {
 int ShellUpdateM(Actor* a) {
     ShellBeh* b = a->beh;
 
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 0x30) == 0) {
         if (HasCondition(a->conditions, 0x37) == 0) {
             if (HasCondition(a->conditions, 0x34) == 0 && HasCondition(a->conditions, 0x35) == 0 &&
@@ -1762,10 +2240,93 @@ int ShellUpdateM(Actor* a) {
     return 0xC;
 }
 
+// The n-th animation of a type in the actor's animation bank.
+inline int ShellFindAnim(Actor* a, u32 type, int n) {
+    return fn_800A1BC8(a->data->i14, a->data->i1C, type, n, 0);
+}
+
+// Starts the three spit animations of a set on slots 2-4, blending in with the given weights and speeds, unless one
+// of them is still playing.  The same block stands four times in fn_8026328C, and each copy loads the state block
+// before its own null check of the actor.
+inline void ShellPlaySpit(Actor* a, u32 type, Vec3* weights, Vec3* rates) {
+    ShellBeh* b = a->beh;
+    int anim0;
+    int anim1;
+    int anim2;
+
+    if (a != 0 && fn_8008EA9C(a->anim, 2) != 1 && fn_8008EA9C(a->anim, 3) != 1 && fn_8008EA9C(a->anim, 4) != 1) {
+        b->ceil = &weights->x;
+        b->rate = &rates->x;
+        anim0 = ShellFindAnim(a, type, 0);
+        anim1 = ShellFindAnim(a, type, 1);
+        anim2 = ShellFindAnim(a, type, 2);
+        if (fn_8008E7D0(anim0) != 0 && fn_8008E7D0(anim1) != 0 && fn_8008E7D0(anim2) != 0) {
+            ConditionSetBit(a->conditions, 0x1C, 0);
+            fn_8008F4F0(a->anim, 2, b->blend[0]);
+            fn_8008F4F0(a->anim, 3, b->blend[1]);
+            fn_8008F4F0(a->anim, 4, b->blend[2]);
+            fn_80090974(a->anim, 2, anim0, 0x10, (void*)fn_80260788, a, 1.0f);
+            fn_80090974(a->anim, 3, anim1, 0x10, (void*)fn_80260788, a, 1.0f);
+            fn_80090974(a->anim, 4, anim2, 0x10, (void*)fn_80260788, a, 1.0f);
+        }
+    }
+}
+
+// State 1: waits for the conditions that start another state, and meanwhile fires spit salvos.
+extern "C" int fn_8026328C(Actor* a) {
+    ShellBeh* b = a->beh;
+
+    if (b->next == b->state && b->f94 < 1.1920929e-07f) {
+        b->timer += a->dt;
+    }
+    if (b->timer > 1000.0f && b->f94 < 1.1920929e-07f) {
+        b->timer = 0.0f;
+        b->flags |= 0x40;
+    }
+    fn_80264D5C(a);
+    if (b->state != 1) {
+        return b->state;
+    }
+    if (HasCondition(a->conditions, 6) != 0) {
+        b->next = 0x23;
+    }
+    if (HasCondition(a->conditions, 0x30) != 0) {
+        b->next = 0x1C;
+    }
+    if (HasCondition(a->conditions, 0x37) != 0) {
+        return 0x27;
+    }
+    if (HasCondition(a->conditions, 0x2F) != 0) {
+        b->next = 0x16;
+    }
+    if (fn_8016325C(a->animState) == 4) {
+        return 3;
+    }
+    if (HasCondition(a->conditions, 0x3A) != 0) {
+        return 9;
+    }
+    if (fn_8016325C(a->animState) == 5) {
+        if (MemFlagIsSet(a->conditions, 0x25) == 0 && b->f94 < 1.1920929e-07f) {
+            if ((float)rand() / 32767.0f > lbl_804D3704) {
+                ShellPlaySpit(a, 0x1126BA1D, &gSpitWeightsA, &gSpitRatesA);
+            } else {
+                ShellPlaySpit(a, 0x01EC717E, &gSpitWeightsA, &gSpitRatesA);
+            }
+        } else if (MemFlagIsSet(a->conditions, 0x25) != 0 && b->f94 > 0.9999999f) {
+            if ((float)rand() / 32767.0f < lbl_804D3704) {
+                ShellPlaySpit(a, 0x6696CD04, &gSpitWeightsB, &gSpitRatesB);
+            } else {
+                ShellPlaySpit(a, 0xD3E716F7, &gSpitWeightsB, &gSpitRatesB);
+            }
+        }
+    }
+    return b->state;
+}
+
 int ShellUpdateN(Actor* a) {
     ShellBeh* b = a->beh;
 
-    ShellCrabStep(a);
+    fn_80264D5C(a);
     if (HasCondition(a->conditions, 0x30) != 0) {
         return 0x1D;
     }
@@ -1802,7 +2363,7 @@ int ShellEnter2F(Actor* a) {
     b->state = 0x2F;
     b->next = 0x30;
     ActorPlayAnim(a->handle, 0xDC04E3D5, a->handle);
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -1812,7 +2373,7 @@ int ShellEnter2E(Actor* a) {
     b->state = 0x2E;
     b->next = 0x24;
     ConditionSetBit(a->conditions, 0xE, 1);
-    ShellCrabSetAnim(a, 0x418);
+    fn_80265ACC(a, 0x418);
     return 1;
 }
 
@@ -1822,7 +2383,7 @@ int ShellEnter2D(Actor* a) {
     b->state = 0x2D;
     b->next = 0x2D;
     ConditionSetBit(a->conditions, 0xE, 1);
-    ShellCrabSetAnim(a, 0x408);
+    fn_80265ACC(a, 0x408);
     return 1;
 }
 
@@ -1832,7 +2393,7 @@ int ShellEnter2C(Actor* a) {
     b->state = 0x2C;
     b->next = 0x24;
     ConditionSetBit(a->conditions, 0xE, 1);
-    ShellCrabSetAnim(a, 0x418);
+    fn_80265ACC(a, 0x418);
     return 1;
 }
 
@@ -1845,7 +2406,7 @@ int ShellEnter2B(Actor* a) {
     b->state = 0x2B;
     b->next = 0x2B;
     ConditionSetBit(a->conditions, 0xE, 1);
-    ShellCrabSetAnim(a, 0x408);
+    fn_80265ACC(a, 0x408);
     return 1;
 }
 
@@ -1861,7 +2422,7 @@ int ShellEnter2A(Actor* a) {
         b->i3C = 1;
     }
     ConditionSetBit(a->conditions, 0xE, 1);
-    ShellCrabSetAnim(a, 0x418);
+    fn_80265ACC(a, 0x418);
     b->fx = fn_8016F120(lbl_804D3740, &a->i24);
     return 1;
 }
@@ -1872,7 +2433,7 @@ int ShellEnter29(Actor* a) {
     b->state = 0x29;
     b->next = 0x24;
     ConditionSetBit(a->conditions, 0xE, 1);
-    ShellCrabSetAnim(a, 0x408);
+    fn_80265ACC(a, 0x408);
     return 1;
 }
 
@@ -1901,7 +2462,7 @@ int ShellEnter27(Actor* a) {
     ConditionSetBit(a->conditions, 0x37, 1);
     b->next = 1;
     fn_8016F120(lbl_804D3754, &a->i24);
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -1914,7 +2475,7 @@ int ShellEnter26(Actor* a) {
     } else {
         b->next = 0x1D;
     }
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -1934,7 +2495,7 @@ int ShellEnter25(Actor* a) {
         m.a = 0;
         SendMsg(a->handle, 0xC14, &m);
     }
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     fn_8016F120(lbl_804D3748, &a->i24);
     return 1;
 }
@@ -1952,7 +2513,7 @@ int ShellEnter24(Actor* a) {
         m.a = 0;
         SendMsg(a->handle, 0xC14, &m);
     }
-    ShellCrabSetAnim(a, 0x408);
+    fn_80265ACC(a, 0x408);
     if (b->fx != -1) {
         fn_8016EEF4(b->fx);
         b->fx = -1;
@@ -1970,7 +2531,7 @@ int ShellEnter23(Actor* a) {
     } else {
         b->next = 0x24;
     }
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     fn_8016F120(lbl_804D3744, &a->i24);
     return 1;
 }
@@ -1981,7 +2542,7 @@ int ShellEnter02(Actor* a) {
     b->state = 2;
     b->next = 0;
     ConditionSetBit(a->conditions, 0xE, 1);
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     fn_8016F120(lbl_804D374C, &a->i24);
     return 1;
 }
@@ -1995,7 +2556,7 @@ int ShellEnter1B(Actor* a) {
     } else {
         b->next = 0x27;
     }
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2016,7 +2577,7 @@ int ShellEnter19(Actor* a) {
     b->state = 0x19;
     b->next = 0x19;
     b->limit = (lbl_804D36E8 - lbl_804D36E4) * (a->f904 / (float)a->data->i30) + lbl_804D36E4;
-    ShellCrabSetAnim(a, 0x400);
+    fn_80265ACC(a, 0x400);
     return 1;
 }
 
@@ -2026,7 +2587,7 @@ int ShellEnter1A(Actor* a) {
     b->state = 0x1A;
     b->next = 0x24;
     fn_8016F120(lbl_804D3744, &a->i24);
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2036,7 +2597,7 @@ int ShellEnter18(Actor* a) {
     b->state = 0x18;
     b->next = 0x19;
     b->timer = 0.0f;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2046,7 +2607,7 @@ int ShellEnter17(Actor* a) {
     b->state = 0x17;
     b->next = 0x19;
     b->timer = 0.0f;
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2056,7 +2617,7 @@ int ShellEnter16(Actor* a) {
     b->state = 0x16;
     b->next = 0x17;
     b->timer = 0.0f;
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2065,7 +2626,7 @@ int ShellEnter12(Actor* a) {
 
     b->state = 0x12;
     b->next = 0x11;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2074,7 +2635,7 @@ int ShellEnter13(Actor* a) {
 
     b->state = 0x13;
     b->next = 0x14;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2084,7 +2645,7 @@ int ShellEnter11(Actor* a) {
     b->state = 0x11;
     b->next = 0x11;
     b->timer = 0.0f;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2093,7 +2654,7 @@ int ShellEnter15(Actor* a) {
 
     b->state = 0x15;
     b->next = 1;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2102,7 +2663,7 @@ int ShellEnter10(Actor* a) {
 
     b->state = 0x10;
     b->next = 0x14;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2111,7 +2672,7 @@ int ShellEnter0F(Actor* a) {
 
     b->state = 0xF;
     b->next = 0x14;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2123,7 +2684,7 @@ int ShellEnter14(Actor* a) {
     }
     b->state = 0x14;
     b->next = 0x14;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2132,7 +2693,7 @@ int ShellEnter0E(Actor* a) {
 
     b->state = 0xE;
     b->next = 0x14;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2141,7 +2702,7 @@ int ShellEnter0D(Actor* a) {
 
     b->state = 0xD;
     b->next = 0x27;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2150,7 +2711,7 @@ int ShellEnter0C(Actor* a) {
 
     b->state = 0xC;
     b->next = 1;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2159,7 +2720,7 @@ int ShellEnter0B(Actor* a) {
 
     b->state = 0xB;
     b->next = 10;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2168,7 +2729,7 @@ int ShellEnter0A(Actor* a) {
 
     b->state = 10;
     b->next = 10;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2177,7 +2738,7 @@ int ShellEnter09(Actor* a) {
 
     b->state = 9;
     b->next = 10;
-    ShellCrabSetAnim(a, 0x10);
+    fn_80265ACC(a, 0x10);
     return 1;
 }
 
@@ -2193,7 +2754,7 @@ int ShellEnter05(Actor* a) {
         fn_8016EEF4(b->fx);
         b->fx = -1;
     }
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2203,7 +2764,7 @@ int ShellEnter22(Actor* a) {
     ConditionSetBit(a->conditions, 0x36, 0);
     b->state = 0x22;
     b->next = 1;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2213,7 +2774,7 @@ int ShellEnter21(Actor* a) {
     ConditionSetBit(a->conditions, 0x36, 1);
     b->state = 0x21;
     b->next = 0x21;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2223,7 +2784,7 @@ int ShellEnter20(Actor* a) {
     ConditionSetBit(a->conditions, 0x36, 1);
     b->state = 0x20;
     b->next = 0x20;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2237,7 +2798,7 @@ int ShellEnter1F(Actor* a) {
     } else {
         b->next = 0x20;
     }
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2246,7 +2807,7 @@ int ShellEnter1E(Actor* a) {
 
     b->state = 0x1E;
     b->next = 1;
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2255,7 +2816,7 @@ int ShellEnter1D(Actor* a) {
 
     b->state = 0x1D;
     b->next = 0x1D;
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2267,7 +2828,7 @@ int ShellEnter1C(Actor* a) {
     }
     b->state = 0x1C;
     b->next = 0x1D;
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2276,7 +2837,7 @@ int ShellEnter08(Actor* a) {
 
     b->state = 8;
     b->next = 1;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2285,7 +2846,7 @@ int ShellEnter07(Actor* a) {
 
     b->state = 7;
     b->next = 1;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2294,7 +2855,7 @@ int ShellEnter06(Actor* a) {
 
     b->state = 6;
     b->next = 0;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
 }
 
@@ -2303,7 +2864,7 @@ int ShellEnter04(Actor* a) {
 
     b->state = 4;
     b->next = 4;
-    ShellCrabSetAnim(a, 0x400);
+    fn_80265ACC(a, 0x400);
     return 1;
 }
 
@@ -2314,7 +2875,7 @@ int ShellEnter03(Actor* a) {
     b->next = 4;
     a->f258 = 0.0f;
     a->f2B0 = 0.0f;
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2326,7 +2887,7 @@ int ShellEnter01(Actor* a) {
     }
     b->next = 1;
     b->state = 1;
-    ShellCrabSetAnim(a, 0x410);
+    fn_80265ACC(a, 0x410);
     return 1;
 }
 
@@ -2335,8 +2896,373 @@ int ShellEnter00(Actor* a) {
 
     b->next = 0;
     b->state = 0;
-    ShellCrabSetAnim(a, 0);
+    fn_80265ACC(a, 0);
     return 1;
+}
+
+// One of the three spit animations (slots 2-4) is playing.
+inline int ShellSpitPlaying(Actor* a) {
+    if (fn_8008EA9C(a->anim, 2) == 1 || fn_8008EA9C(a->anim, 3) == 1 || fn_8008EA9C(a->anim, 4) == 1) {
+        return 1;
+    }
+    return 0;
+}
+
+// Turns the root motion of this frame into the actor's horizontal velocity.  Inlined twice in fn_80264D5C, each time
+// with its own matrix.
+inline void ShellSetVelocity(Actor* a, Vec3* move) {
+    Mtx34 m;
+
+    ActorGetMatrix(&m, a);
+    fn_800A0168(&m, &m);
+    fn_800A0030(move, &m, move);
+    if (a->dt > 0.0f) {
+        a->f240 = move->x;
+        a->f244 = move->y;
+        a->f248 = move->z;
+        a->f248 = 0.0f;
+        float k = 1000.0f / a->dt;
+        a->f240 *= k;
+        a->f244 *= k;
+        a->f248 *= k;
+    } else {
+        a->f240 = 0.0f;
+        a->f244 = 0.0f;
+        a->f248 = 0.0f;
+    }
+}
+
+// Per-frame step shared by all states: eases the aim blend, restarts a finished state animation, turns the aim angle
+// and picks its two aim poses, then animates the model and places the actor.
+extern "C" void fn_80264D5C(Actor* a) {
+    ShellBeh* b = a->beh;
+    PlaceF place;
+    Vec3 move;
+
+    if (MemFlagIsSet(a->conditions, 0x25) != 0 || (b->flags & 0x40) != 0) {
+        b->fA4 = 1.0f;
+    } else {
+        b->fA4 = 0.0f;
+    }
+    if (!ShellSpitPlaying(a)) {
+        if (b->f98 < b->fA4) {
+            b->f98 += 0.002f * a->dt;
+            if (b->f98 > b->fA4) {
+                b->f98 = b->fA4;
+            }
+        } else if (b->f98 > b->fA4) {
+            b->f98 -= 0.002f * a->dt;
+            if (b->f98 < b->fA4) {
+                b->f98 = b->fA4;
+            }
+        }
+    }
+    if (1.0f == b->f98 && (b->flags & 0x40) != 0) {
+        b->flags &= ~0x40;
+        if (MemFlagIsSet(a->conditions, 0x25) == 0) {
+            b->fA4 = 0.0f;
+        }
+    }
+    {
+        Vec3 out;
+        Vec3 p0 = { 0.0f, 0.0f, 0.0f };
+        Vec3 p1 = { 1.0f, 1.0f, 0.0f };
+
+        SplineHermiteEval(b->f98, &p0, &gEaseTangentIn, &p1, &gEaseTangentOut, &out);
+        b->f94 = FClamp(out.y, 0.0f, 1.0f);
+    }
+    b->f94 = fn_800A1394(180.0f * b->f98 - 90.0f);
+    b->f94 = 0.5f * (1.0f + b->f94);
+    b->f94 = FClamp(b->f94, 0.0f, 1.0f);
+    fn_8008F4F0(a->anim, 1, b->f94);
+
+    if (HasCondition(a->conditions, 0x1C) != 0 || fn_8008EA9C(a->anim, 0) == 0 || fn_8008EA9C(a->anim, 0) == 2) {
+        if (HasCondition(a->conditions, 0xD) == 0 && HasCondition(a->conditions, 9) == 0 &&
+            HasCondition(a->conditions, 10) == 0 && HasCondition(a->conditions, 0xB) == 0 && b->state != 0x28 &&
+            b->state != 0x2B && b->state != 0x2D && b->state != 0x2E && b->state != 0x19 && b->state != 0x1C) {
+            lbl_803BFB70[b->state].enter(a);
+        }
+        if (HasCondition(a->conditions, 0x1C) != 0 && fn_8008E964(a->anim) != 0) {
+            ActorPlayAnim(a->handle, 0xB2CB0AA4, a->handle);
+        }
+        if (HasCondition(a->conditions, 0x1C) != 0 && HasCondition(a->conditions, 0xD) != 0 &&
+            fn_8008E964(a->anim) != 0) {
+            ActorPlayAnim(a->handle, 0xB2CB0AA4, a->handle);
+            ConditionSetBit(a->conditions, 0x1C, 0);
+            ConditionSetBit(a->conditions, 0x1D, 1);
+        }
+    }
+
+    if (0.0f != a->f2B0 || 0.0f != a->f258) {
+        int sign = 1;
+        float diff = a->f2B0 - a->f258;
+
+        if ((int)diff < 0) {
+            sign = -1;
+        }
+        SpeedApproach(a, &a->f25C, diff, 500.0f, 360.0f);
+        a->f258 += 0.001f * (a->f25C * a->dt);
+        float target = a->f2B0;
+        if ((float)sign != FSign(target - a->f258) || fabsf(a->f258 - target) < 2.0f) {
+            a->f258 = target;
+            a->f25C = 0.0f;
+        }
+    }
+
+    if ((b->flags & 0x10) != 0) {
+        int pose;
+        float blend;
+
+        if (b->state == 4 || b->state == 3 || b->state == 5 || b->state == 0x15 || b->state == 9 ||
+            b->state == 10 || b->state == 0xB || b->state == 0xC || b->state == 0xD || b->state == 0xE ||
+            b->state == 0xF || b->state == 0x10 || b->state == 0x12 || b->state == 0x13 || b->state == 0x14) {
+            float pos = (108.0f + a->f258) / 108.0f;
+            int n = (int)pos;
+            if (n < 0) {
+                pose = 0;
+            } else {
+                pose = 1;
+                if (n <= 1) {
+                    pose = n;
+                }
+            }
+            blend = pos - (float)pose;
+        } else if (b->state == 7 || b->state == 8) {
+            if (a->f258 > 0.0f) {
+                pose = 0;
+            } else {
+                pose = 2;
+            }
+            blend = fabsf(a->f258) / 90.0f;
+        } else {
+            float pos = (90.0f + a->f258) / 45.0f;
+            int n = (int)pos;
+            if (n < 0) {
+                pose = 0;
+            } else {
+                pose = 3;
+                if (n <= 3) {
+                    pose = n;
+                }
+            }
+            blend = pos - (float)pose;
+        }
+        blend = FClamp(blend, 0.0f, 1.0f);
+        fn_8008F4F0(a->anim, 0, 1.0f);
+        fn_8008F4F0(a->anim, 1, blend);
+        if (pose != b->i3C) {
+            float time = fn_8008E5CC(a->anim, 0);
+            int flags;
+
+            b->animA = ShellFindAnim(a, lbl_803BFB70[b->state].type, pose);
+            b->animB = ShellFindAnim(a, lbl_803BFB70[b->state].type, pose + 1);
+            b->i3C = pose;
+            fn_8008F230(a->anim, 0, 0, 0.0f);
+            fn_8008F230(a->anim, 0, 0, 0.0f);
+            flags = fn_8008DCDC(a->anim, 0, 0, 0);
+            fn_80090974(a->anim, 0, b->animA, flags, (void*)lbl_803BFB70[b->state].event, a, 1.0f);
+            fn_80090974(a->anim, 1, b->animB, flags, 0, 0, 1.0f);
+            Fn800910FC(a->anim, 0, 1.0f);
+            Fn8008E33C(a->anim, 0, time);
+            Fn8008E33C(a->anim, 1, time);
+        }
+    }
+
+    fn_800913EC(a->anim, &move, a->dt);
+    int anim = ModelAnimate(a->model, (char*)a->bones, 1);
+    AnimApply(a->anim, (char*)a->bones, anim, a->boneCount);
+    if (HasCondition(a->conditions, 0xC) != 0) {
+        if (fn_8008EA9C(a->anim, 0) != 0 && HasCondition(a->conditions, 0xC) != 0) {
+            BoneGetMatrix((Mtx34*)&place, a->bones);
+            MtxGetEuler(&a->euler, (Mtx34*)&place);
+            PlacementToMatrix((Mtx34*)a, &place);
+            Bone* bone = a->bones;
+            a->f84 = bone->pos.x;
+            a->f88 = bone->pos.y;
+            a->f8C = bone->pos.z;
+            bone = a->bones;
+            a->i24 = (int)bone->pos.x;
+            a->i28 = (int)bone->pos.y;
+            a->i2C = (int)bone->pos.z;
+        }
+        ModelSetMatrix(a->model, 0, (char*)a->bones);
+    } else if (HasCondition(a->conditions, 0xD) != 0) {
+        float ground = fn_800CC2D0(a, 0, 0, 0);
+
+        if (-999999.0f != ground) {
+            a->f8C = ground + a->bones->pos.z;
+            a->bones->pos.z = 0.0f;
+        }
+        ShellSetVelocity(a, &move);
+        MtxSetEuler((Mtx34*)&place, &a->euler);
+        place.pos.x = (float)a->i24;
+        place.pos.y = (float)a->i28;
+        place.pos.z = (float)a->i2C;
+        PlacementToMatrix((Mtx34*)a, &place);
+        Bone* bone = a->bones;
+        bone->pos.x = 0.0f;
+        bone->pos.y = 0.0f;
+        bone->pos.z = 0.0f;
+        ModelSetMatrix(a->model, (Mtx34*)&place, (char*)a->bones);
+    } else {
+        Vec3 pitch;
+
+        if (b->state != 0x28 && b->state != 0x2E) {
+            float ground = fn_800CC2D0(a, 0, 0, 0);
+
+            if (-999999.0f != ground) {
+                a->f8C = ground + a->bones->pos.z;
+                b->ground = ground;
+            }
+        } else {
+            a->f8C = b->ground + a->bones->pos.z;
+        }
+        a->i2C = (int)a->f8C;
+        Bone* bone = a->bones;
+        bone->pos.x = 0.0f;
+        bone->pos.y = 0.0f;
+        bone->pos.z = 0.0f;
+        if (a->f284 > 1.1920929e-07f) {
+            a->euler.z += FMin(0.001f * (a->data->turnRate * a->dt), a->f284);
+        } else if (a->f284 < -1.1920929e-07f) {
+            a->euler.z += FMax(-(0.001f * (a->data->turnRate * a->dt)), a->f284);
+        }
+        if (HasCondition(a->conditions, 0) != 0) {
+            ShellSetVelocity(a, &move);
+        }
+        EulerNormalize(&a->euler, &a->euler);
+        Vec3Set(&pitch, a->euler.z, 0.0f, 0.0f);
+        EulerNormalize(&pitch, &pitch);
+        MtxSetEuler((Mtx34*)&place, &pitch);
+        place.pos.x = (float)a->i24;
+        place.pos.y = (float)a->i28;
+        place.pos.z = (float)a->i2C;
+        PlacementToMatrix((Mtx34*)a, &place);
+        ModelSetMatrix(a->model, (Mtx34*)&place, (char*)a->bones);
+    }
+}
+
+// Starts the animations of the current state on slots 0 and 1: two variants of the state's animation set, blended by
+// the aim (states with fewer than three variants do not blend).
+extern "C" void fn_80265ACC(Actor* a, int flags) {
+    ShellBeh* b = a->beh;
+    int play = 1;
+    float speed;
+    float blend;
+
+    if ((flags & 0x400) != 0) {
+        play = 1;
+        flags &= ~0x400;
+    }
+    if (HasCondition(a->conditions, 0xC) != 0) {
+        ConditionSetBit(a->conditions, 0xC, 0);
+        ConditionSetBit(a->conditions, 0xE, 1);
+        fn_8008F4E8(a->anim, 0);
+        fn_8008F378(a->anim);
+        fn_8008F4EC(a->anim, 0);
+    }
+    speed = 1.0f;
+    b->flags &= ~0x10;
+    int animA = ShellFindAnim(a, 0x6A55B03C, b->i90);
+    int animB = ShellFindAnim(a, 0x2B849BEF, b->i90);
+    if (b->state == 0x25) {
+        speed = lbl_804D3730;
+    }
+    if (play != 0) {
+        if (b->state == 1) {
+            animA = ShellFindAnim(a, 0x6A55B03C, b->i90);
+            animB = ShellFindAnim(a, 0x2B849BEF, b->i90);
+        } else if (b->state == 0x16) {
+            animA = ShellFindAnim(a, 0xD2FE0D21, lbl_804D54FC);
+            animB = ShellFindAnim(a, 0x087E4586, lbl_804D54FC);
+        } else if (b->state == 0x1C) {
+            animA = ShellFindAnim(a, 0xCDC93FA1, lbl_804D54FC);
+            animB = ShellFindAnim(a, 0x485013DC, lbl_804D54FC);
+        } else if (b->state == 3 || b->state == 4 || b->state == 5 || b->state == 0xC || b->state == 0xD ||
+                   b->state == 9 || b->state == 10 || b->state == 0xB) {
+            float pos;
+            int n;
+            int pose;
+
+            b->flags |= 0x10;
+            pos = (108.0f + a->f258) / 108.0f;
+            n = (int)pos;
+            if (n < 0) {
+                pose = 0;
+            } else {
+                pose = 1;
+                if (n <= 1) {
+                    pose = n;
+                }
+            }
+            blend = pos - (float)pose;
+            if (blend < 0.0f) {
+                blend = 0.0f;
+            } else if (blend > 1.0f) {
+                blend = 1.0f;
+            }
+            animA = ShellFindAnim(a, lbl_803BFB70[b->state].type, pose);
+            animB = ShellFindAnim(a, lbl_803BFB70[b->state].type, pose + 1);
+        } else if (b->state == 0x1E) {
+            animA = ShellFindAnim(a, lbl_803BFB70[b->state].type, 0);
+            animB = ShellFindAnim(a, lbl_803BFB70[b->state].type, 1);
+        } else {
+            animA = ShellFindAnim(a, lbl_803BFB70[b->state].type, lbl_804D54FC);
+            animB = ShellFindAnim(a, lbl_803BFB70[b->state].type, lbl_804D54FC);
+        }
+    }
+    // Retail looks up these animations too, but does not use the results.
+    ShellFindAnim(a, 0x239825, b->flags & 1);
+    if (b->state == 0x2A || b->state == 0x2B || b->state == 0x2C || b->state == 0x2D) {
+        blend = 0.0f;
+        b->flags &= ~0x10;
+        ShellFindAnim(a, lbl_803BFB70[b->state].type, b->i3C);
+        speed = lbl_804D36D8;
+    } else if (AnimBankGetSetCount(a->data->i14, a->data->i1C, lbl_803BFB70[b->state].type) < 3) {
+        blend = 0.0f;
+        b->flags &= ~0x10;
+        ShellFindAnim(a, lbl_803BFB70[b->state].type, 0);
+    } else if (b->state == 0x16) {
+        blend = 0.0f;
+        b->flags &= ~0x10;
+        ShellFindAnim(a, lbl_803BFB70[b->state].type, lbl_804D54FC);
+    }
+    if (fn_8008E7D0(animB) != 0) {
+        ConditionSetBit(a->conditions, 0x1C, 0);
+    }
+    ConditionSetBit(a->conditions, 0, play != 0);
+    if (HasCondition(a->conditions, 0xE) != 0) {
+        fn_8008F230(a->anim, 0, 0, 0.0f);
+        fn_8008F230(a->anim, 1, 0, 0.0f);
+        fn_8008F230(a->anim, 2, 0, 0.0f);
+        fn_8008F230(a->anim, 3, 0, 0.0f);
+        fn_8008F230(a->anim, 4, 0, 0.0f);
+        ConditionSetBit(a->conditions, 0xE, 0);
+    } else {
+        fn_8008F230(a->anim, 0, 1, lbl_804D54F8);
+        fn_8008F230(a->anim, 1, 1, lbl_804D54F8);
+        fn_8008F230(a->anim, 2, 0, 0.0f);
+        fn_8008F230(a->anim, 3, 0, 0.0f);
+        fn_8008F230(a->anim, 4, 0, 0.0f);
+    }
+    if ((animA != b->animA || animB != b->animB || b->state == 0x1D || b->i40 != 0) && play != 0) {
+        b->animA = animA;
+        b->animB = animB;
+        b->i40 = 0;
+        if (b->state != 1) {
+            fn_80090974(a->anim, 0, animA, flags | 8, (void*)lbl_803BFB70[b->state].event, a, speed);
+            fn_80090974(a->anim, 1, animB, flags | 8, 0, 0, speed);
+        } else {
+            fn_80090974(a->anim, 0, animA, flags | 8, (void*)ShellCrabEvent, a, speed);
+            fn_80090974(a->anim, 1, animB, flags | 8, 0, 0, speed);
+        }
+    }
+    fn_8008F4F0(a->anim, 0, 1.0f);
+    if (b->state == 1 || b->state == 0x16 || b->state == 0x1C || b->state == 0x1E || b->state == 0x23) {
+        fn_8008F4F0(a->anim, 1, b->f94);
+    } else {
+        fn_8008F4F0(a->anim, 1, blend);
+    }
 }
 
 // Touch damage: when the bounding boxes overlap, hit the other actor away from the crab.
