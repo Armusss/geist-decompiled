@@ -2819,6 +2819,9 @@ extern "C" void fn_8014A648(float dt)
             }
         }
     } else {
+        SettingList* story = &lbl_8046D6D8;
+        int* sounds = lbl_8046DAA4;
+        SettingList* slot = &lbl_8046D6F4;
         int back = PadPressed(0, 0, 4);
         int start = PadPressed(0, 0, 2);
         int select = PadPressed(0, 0, 3);
@@ -2835,44 +2838,44 @@ extern "C" void fn_8014A648(float dt)
         } else if (right == 1) {
             switch (lbl_804D4D88) {
             case 0:
-                SettingNext(&lbl_8046D6D8);
-                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                SettingNext(story);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
                 break;
             case 1:
-                SettingNext(&lbl_8046D6F4);
-                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                SettingNext(slot);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
                 break;
             }
         } else if (left == 1) {
             switch (lbl_804D4D88) {
             case 0:
-                SettingPrev(&lbl_8046D6D8);
-                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                SettingPrev(story);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
                 break;
             case 1:
-                SettingPrev(&lbl_8046D6F4);
-                FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                SettingPrev(slot);
+                FxStart(sounds[SOUND_TOGGLE], 0, 0);
                 break;
             }
         } else if (select == 1) {
-            FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+            FxStart(sounds[SOUND_SELECT], 0, 0);
             lbl_804D2EDC = 0;
-            lbl_804D2EB0 = lbl_8046D6D8.selected;
+            lbl_804D2EB0 = story->selected;
             if (lbl_804D2ECC >= 0) {
                 SaveSetSlotName(lbl_804D2ECC, lbl_803A466C[lbl_804D2EB0].name);
-                if (lbl_8046D6D8.selected < lbl_8046D6D8.count - 1) {
+                if (story->selected < story->count - 1) {
                     lbl_804D4E1C = 10000.0f;
                 } else {
                     SaveCommand(2, 0);
                 }
             } else {
-                SaveCommand(11, lbl_8046D6F4.selected - 1);
-                SaveCommand(4, lbl_8046D6F4.selected - 1);
+                SaveCommand(11, slot->selected - 1);
+                SaveCommand(4, slot->selected - 1);
                 MenuGoto(8);
             }
         } else if (back == 1) {
             lbl_804D2EB0 = -1;
-            FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+            FxStart(sounds[SOUND_BACK], 0, 0);
             MenuGoto(5);
         }
     }
@@ -2882,8 +2885,8 @@ extern "C" void fn_8014A648(float dt)
 extern "C" void fn_8014AA94()
 {
     u32 length = -1;
-    int picture;
     int i;
+    int picture;
 
     TextBegin();
     TextSetMode(2);
@@ -2911,11 +2914,7 @@ extern "C" void fn_8014AA94()
         if (lbl_803A520C[i].used == 1) {
             int level = SaveGetBestLevel(i);
 
-            if (level == 99) {
-                DebugText("Finished");
-            } else {
-                DebugText(lbl_803A4784[level].text + 4);
-            }
+            DebugText(level == 99 ? "Finished" : lbl_803A4784[level].text + 4);
         } else {
             TextSetFlags(2, 0);
             TextDraw(StrFindKey(0xBFDEA17F, &length), length);
