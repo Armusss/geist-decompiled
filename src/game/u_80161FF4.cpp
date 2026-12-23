@@ -661,7 +661,7 @@ extern HudSlot lbl_8046DFA8[0x15];
 // HUD texture table (.data 0x803A7B78): the third word of each row is the texture.
 struct HudTexture {
     unsigned long type;       // 0x00
-    unsigned long name;       // 0x04
+    int row;                  // 0x04 (variable row of type, filled by fn_8016523C)
     int tex;                  // 0x08
 };
 extern HudTexture lbl_803A7B78[6];
@@ -1054,6 +1054,65 @@ extern "C" void fn_80164CB8(Hud* hud, HudElem* e, float dt) {
     }
 }
 
+extern int lbl_804D4F00;
+extern "C" int fn_800F7994(int row, unsigned long key);
+extern "C" void fn_80090B74(int anim, int a, int b, int c, float f);
+int VarGroupObjCount(unsigned long group);
+int Fn800DF3B8(unsigned long group, int index, unsigned long name);
+void AnimRef(int anim);
+
+// Acquires the HUD textures and animation and initialises the element.
+extern "C" void fn_8016523C(Hud* hud, HudElem* e) {
+    if (hud != 0 && e != 0) {
+        int i;
+        for (i = 0; i < sizeof(lbl_803A7B78) / sizeof(lbl_803A7B78[0]); i++) {
+            lbl_803A7B78[i].row = Fn800F8A98(lbl_803A7B78[i].type);
+            lbl_803A7B78[i].tex = fn_800F7994(lbl_803A7B78[i].row, 0x75AD09D0);
+            if (fn_80049940()) {
+                fn_8000F874(lbl_803A7B78[i].tex);
+            }
+        }
+        lbl_804D4F00 = AssetFind(0xF2E2BEB8, 0x9D08A3D7);
+        if (lbl_804D4F00 > -1) {
+            fn_8000F874(lbl_804D4F00);
+        }
+        HudElemInit(hud, e);
+        fn_80163854(hud, e, -1);
+        hud->unk15B4 = 0;
+        fn_8000F874(SplineAssetResolve(lbl_803A7B58, 2, 0));
+        fn_8000F874(AssetFind(0xF2E2BEB8, 0x76C7D6CF));
+        fn_8000F874(AssetFind(0xF2E2BEB8, 0xB950C8E4));
+        fn_8000F874(AssetFind(0xF2E2BEB8, 0x0375BA01));
+        fn_8000F874(AssetFind(0xF2E2BEB8, 0x977D5355));
+        fn_8000F874(AssetFind(0xF2E2BEB8, 0x390B6CC0));
+        fn_8000F874(AssetFind(0xF2E2BEB8, 0xC495499E));
+        fn_8000F874(AssetFind(0xF2E2BEB8, 0x9C6D8387));
+        fn_8000F874(AssetFind(0xF2E2BEB8, 0x4D3B6664));
+        fn_8000F874(AssetFind(0xF2E2BEB8, 0x190EFB6D));
+        fn_8000F874(AssetFind(0xF2E2BEB8, 0x7F7D0D72));
+        fn_8000F874(AssetFind(0xF2E2BEB8, 0xECDD2B1D));
+        fn_8000F874(AssetFind(0xF2E2BEB8, 0xFA83F015));
+        fn_8000F874(AssetFind(0xF2E2BEB8, 0x002D1A3E));
+        fn_8000F874(AssetFind(0xF2E2BEB8, 0x003B31BF));
+        fn_8000F874(AssetFind(0xF2E2BEB8, 0x00494940));
+        fn_8000F874(AssetFind(0xF2E2BEB8, 0x5F755FD2));
+        fn_8000F874(AssetFind(0xF2E2BEB8, 0x26107976));
+        fn_8000F874(VarFindInt(0x64D83F52, 0x1379C466, 0xAE54347A));
+        fn_8000F874(VarFindInt(0x64D83F52, 0x1379C466, 0x8B75A854));
+        fn_8000F874(VarFindInt(0x64D83F52, 0x26E140, 0xAE54347A));
+        fn_8000F874(VarFindInt(0x64D83F52, 0x26E140, 0x8B75A854));
+        fn_8000F874(VarFindInt(0x64D83F52, 0x272CAC, 0xAE54347A));
+        fn_8000F874(VarFindInt(0x64D83F52, 0x272CAC, 0x8B75A854));
+        fn_8000F874(VarFindInt(0x64D83F52, 0x26BE7D, 0xAE54347A));
+        fn_8000F874(VarFindInt(0x64D83F52, 0x26BE7D, 0x8B75A854));
+        for (i = 0; i < VarGroupObjCount(0x47EC8EBD); i++) {
+            fn_8000F874(Fn800DF3B8(0x47EC8EBD, i, 0x22CCEBFF));
+        }
+        AnimRef(lbl_804D4EC8);
+        fn_80090B74(lbl_8046DFA8[1].anim, 0, lbl_804D4EC8, 0, 1.0f);
+    }
+}
+
 // Clears the HUD flag at +0x15B4 (called from another unit).
 extern "C" void fn_80165D9C(Hud* hud);
 void fn_80165D9C(Hud* hud) {
@@ -1098,8 +1157,6 @@ extern "C" void fn_801633FC(u32 id, float* color, int arg);
 extern "C" void fn_8016400C();
 // TODO (not drafted yet, 0xB80 bytes at 0x80164138): HUD update
 extern "C" void fn_80164138();
-// TODO (not drafted yet, 0x4A8 bytes at 0x8016523C)
-extern "C" void fn_8016523C();
 // TODO (not drafted yet, 0x6B8 bytes at 0x801656E4)
 extern "C" void fn_801656E4();
 // TODO (not drafted yet, 0xCBC bytes at 0x80165DB4)
