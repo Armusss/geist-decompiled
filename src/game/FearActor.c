@@ -4334,7 +4334,7 @@ static inline void GhostMaxValue(Actor* p, float* out)
     }
 }
 
-extern "C" void fn_800770F8(Actor* p, float* a, float* b, int c);
+extern "C" void fn_800770F8(Actor* p, float* a, float* b, float* c);
 extern "C" float fn_800A1418(float value);
 extern "C" void fn_800B42E0(Vec3* pos, int actor, int priority, u32 flags, float value);
 extern "C" void fn_800B4C50(Vec3* pos, int actor, int priority, u32 flags, float value, float radius);
