@@ -789,33 +789,6 @@ extern "C" void fn_802200A8(MenuLabel* label, int alpha) {
     }
 }
 
-int sprintf(char* s, const char* fmt, ...);
-
-// Draws a choice line: the title and the current value's text, then as a label.
-extern "C" void fn_8021FDC4(MenuKeyList* list, int alpha) {
-    char buffer[0x100];
-    int i;
-
-    if (list->hold < 500.0f) {
-        i = -1;
-        if (list->value != 0) {
-            i = list->value(list->arg1);
-            if (i < 0) {
-                i = -1;
-            } else if (i > list->keyCount - 1) {
-                i = -1;
-            }
-        }
-        if (i > -1) {
-            sprintf(buffer, "%s: %s", list->title, list->keys[i]);
-        } else {
-            sprintf(buffer, "%s: <unknown>", list->title);
-        }
-        list->text = buffer;
-        fn_802200A8(list, alpha);
-    }
-}
-
 void MenuButtonAFire(MenuButtonA* b) {
     if (0.0f == b->hold && b->onPress != 0) {
         b->onPress(b->arg);
@@ -2230,5 +2203,32 @@ void MenuReturnToMain(MenuPage* page) {
             armed->timer = 500;
         }
         armed->state = 3;
+    }
+}
+
+int sprintf(char* s, const char* fmt, ...);
+
+// Draws a choice line: the title and the current value's text, then as a label.
+extern "C" void fn_8021FDC4(MenuKeyList* list, int alpha) {
+    char buffer[0x100];
+    int i;
+
+    if (list->hold < 500.0f) {
+        i = -1;
+        if (list->value != 0) {
+            i = list->value(list->arg1);
+            if (i < 0) {
+                i = -1;
+            } else if (i > list->keyCount - 1) {
+                i = -1;
+            }
+        }
+        if (i > -1) {
+            sprintf(buffer, "%s: %s", list->title, list->keys[i]);
+        } else {
+            sprintf(buffer, "%s: <unknown>", list->title);
+        }
+        list->text = buffer;
+        fn_802200A8(list, alpha);
     }
 }
