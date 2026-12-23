@@ -136,7 +136,8 @@ struct Actor {
     int mUnk64;                 // 0x64 model
     int mUnk68;                 // 0x68 model
     PlayerAnimSet::Part* mUnk6C;// 0x6C parts of the current set
-    u8 mUnk70[0x78 - 0x70];     // 0x70
+    int mUnk70;                 // 0x70
+    int mUnk74;                 // 0x74
     int mUnk78;                 // 0x78
     int mUnk7C;                 // 0x7C
     int mUnk80;                 // 0x80
@@ -167,7 +168,8 @@ struct Actor {
     u32 mFlags254;              // 0x254
     u8 mUnk258[0x260 - 0x258];  // 0x258
     float mUnk260;              // 0x260
-    u8 mUnk264[0x2F4 - 0x264];  // 0x264
+    u8 mUnk264[0x2F0 - 0x264];  // 0x264
+    int mUnk2F0;                // 0x2F0
     int mPadState[4];           // 0x2F4 per pad
     u8 mUnk304[0x31C - 0x304];  // 0x304
     int mUnk31C;                // 0x31C button state (1: pressed, 3: held)
@@ -242,7 +244,8 @@ struct Actor {
     IBox mUnk9F4;               // 0x9F4
     IBox mUnkA0C;               // 0xA0C
     IBox mUnkA24;               // 0xA24
-    u8 mUnkA3C[0x1278 - 0xA3C]; // 0xA3C
+    u8 mUnkA3C[0x3C];           // 0xA3C zone
+    u8 mUnkA78[0x1278 - 0xA78];  // 0xA78
     int mUnk1278;               // 0x1278
     int mUnk127C;               // 0x127C
     int mUnk1280;               // 0x1280
@@ -251,7 +254,8 @@ struct Actor {
     u8 mUnk128C[0x12B0 - 0x128C];// 0x128C
     int mUnk12B0;               // 0x12B0
     int mUnk12B4;               // 0x12B4
-    u8 mUnk12B8[0x1400 - 0x12B8];// 0x12B8
+    int mUnk12B8[40];           // 0x12B8 more model nodes
+    int mUnk1358[42];           // 0x1358
     int mUnk1400;               // 0x1400
     char* mBone1404;            // 0x1404
     char* mBone1408;            // 0x1408
@@ -267,7 +271,7 @@ struct Actor {
     Vec3 mUnk1498;              // 0x1498
     int mUnk14A4;               // 0x14A4
     int mHud;                   // 0x14A8
-    u8 mUnk14AC[0x14B0 - 0x14AC];// 0x14AC
+    int mUnk14AC;               // 0x14AC
     int mUnk14B0;               // 0x14B0
     int mUnk14B4;               // 0x14B4
     int mUnk14B8;               // 0x14B8
@@ -316,7 +320,9 @@ struct Actor {
     int mUnk1C60;               // 0x1C60
     int mUnk1C64;               // 0x1C64
     int mUnk1C68;               // 0x1C68
-    u8 mUnk1C6C[0x1C78 - 0x1C6C];// 0x1C6C
+    int mUnk1C6C;               // 0x1C6C
+    int mUnk1C70;               // 0x1C70
+    int mUnk1C74;               // 0x1C74
     int mUnk1C78;               // 0x1C78
     int mUnk1C7C;               // 0x1C7C
     int mUnk1C80;               // 0x1C80
@@ -324,20 +330,33 @@ struct Actor {
     int mUnk1C88;               // 0x1C88
     int mUnk1C8C;               // 0x1C8C
     int mUnk1C90;               // 0x1C90
-    u8 mUnk1C94[0x1C98 - 0x1C94];// 0x1C94
+    int mUnk1C94;               // 0x1C94
     int mUnk1C98;               // 0x1C98
-    u8 mUnk1C9C[0x1CA0 - 0x1C9C];// 0x1C9C
+    int mUnk1C9C;               // 0x1C9C
     int mUnk1CA0;               // 0x1CA0
-    u8 mUnk1CA4[0x1CBC - 0x1CA4];// 0x1CA4
+    int mUnk1CA4;               // 0x1CA4
+    int mUnk1CA8;               // 0x1CA8
+    int mUnk1CAC;               // 0x1CAC
+    int mUnk1CB0;               // 0x1CB0
+    int mUnk1CB4;               // 0x1CB4
+    u8 mUnk1CB8[0x1CBC - 0x1CB8];  // 0x1CB8
     int mUnk1CBC;               // 0x1CBC
     u8 mUnk1CC0[0x1CC4 - 0x1CC0];// 0x1CC0
     int mUnk1CC4;               // 0x1CC4
     u8 mUnk1CC8[0x1CCC - 0x1CC8];// 0x1CC8
     int mUnk1CCC;               // 0x1CCC
-    u8 mUnk1CD0[0x1CE8 - 0x1CD0];// 0x1CD0
+    u8 mUnk1CD0[0x1CD8 - 0x1CD0];  // 0x1CD0
+    int mUnk1CD8;               // 0x1CD8
+    float mUnk1CDC;             // 0x1CDC
+    float mUnk1CE0;             // 0x1CE0
+    u8 mUnk1CE4[4];             // 0x1CE4
     float mUnk1CE8;             // 0x1CE8 cursor (0..1 of the screen)
     float mUnk1CEC;             // 0x1CEC
-    u8 mUnk1CF0[0x1D04 - 0x1CF0];// 0x1CF0
+    float mUnk1CF0;             // 0x1CF0
+    float mUnk1CF4;             // 0x1CF4
+    float mUnk1CF8;             // 0x1CF8
+    float mUnk1CFC;             // 0x1CFC
+    int mUnk1D00;               // 0x1D00
     PlayerAim mAim;             // 0x1D04
     u8 mUnk1D60[0x1D64 - 0x1D60];// 0x1D60
     Actor* mUnk1D64;            // 0x1D64
@@ -355,11 +374,12 @@ struct Actor {
     u32 mUnk1DB8;               // 0x1DB8
     u8 mUnk1DBC[0x1DCC - 0x1DBC];// 0x1DBC
     int mUnk1DCC;               // 0x1DCC
-    u8 mUnk1DD0[0x2614 - 0x1DD0];// 0x1DD0
+    u8 mUnk1DD0[0x2610 - 0x1DD0];  // 0x1DD0
+    int mUnk2610;               // 0x2610
     int mUnk2614;               // 0x2614
     int mUnk2618;               // 0x2618
     int mUnk261C;               // 0x261C
-    u8 mUnk2620[0x2624 - 0x2620];// 0x2620
+    int mUnk2620;               // 0x2620
     float mUnk2624;             // 0x2624
     float mUnk2628;             // 0x2628
     float mUnk262C;             // 0x262C
@@ -374,14 +394,16 @@ struct Actor {
     float mUnk2650;             // 0x2650
     float mUnk2654;             // 0x2654
     float mUnk2658;             // 0x2658
-    u8 mUnk265C[0x2668 - 0x265C];// 0x265C
+    float mUnk265C;             // 0x265C
+    float mUnk2660;             // 0x2660
+    u8 mUnk2664[0x2668 - 0x2664];  // 0x2664
     float mUnk2668;             // 0x2668
     float mUnk266C;             // 0x266C
     float mUnk2670;             // 0x2670
     float mUnk2674;             // 0x2674
     float mUnk2678;             // 0x2678
     float mUnk267C;             // 0x267C
-    u8 mUnk2680[0x2684 - 0x2680];// 0x2680
+    float mUnk2680;             // 0x2680
     float mUnk2684;             // 0x2684 time in the phase of the weather pulse
     int mUnk2688;               // 0x2688 its phase (0-3)
     float mUnk268C;             // 0x268C
@@ -393,7 +415,7 @@ struct Actor {
     float mUnk26A4;             // 0x26A4 its fall when full
     int mUnk26A8;               // 0x26A8
     int mUnk26AC;               // 0x26AC
-    u8 mUnk26B0[0x26B4 - 0x26B0];// 0x26B0
+    int mUnk26B0;               // 0x26B0
     float mUnk26B4;             // 0x26B4
     float mUnk26B8;             // 0x26B8
     float mUnk26BC;             // 0x26BC
@@ -422,7 +444,8 @@ struct Actor {
     int mUnk2798;               // 0x2798
     int mUnk279C;               // 0x279C gun effect
     float mUnk27A0;             // 0x27A0
-    u8 mUnk27A4[0x27B0 - 0x27A4];// 0x27A4
+    u8 mUnk27A4[0x27AC - 0x27A4];  // 0x27A4
+    int mUnk27AC;               // 0x27AC
     int mUnk27B0;               // 0x27B0
     u8 mUnk27B4[0x27D0 - 0x27B4];// 0x27B4
     float mUnk27D0;             // 0x27D0 meter still to give back
@@ -810,11 +833,9 @@ static inline void ReadModelBounds(Actor* p)
     p->mUnkC8 = ModelBoneCount(p->mModel54);
 }
 
-// Points the player at its tuning record and copies the first player's to the file's globals.
-static inline void LoadTuning(Actor* p, int record)
+// Copies the first player's tuning record to the file's globals.
+static inline void CopyTuning(void)
 {
-    int index = Fn800DF814(0x92D268F0, record);
-    p->mUnk738 = &lbl_804D4488[index];
     lbl_804D440C = lbl_804D43E0->mUnk738->mUnk28;
     lbl_804D4410 = lbl_804D43E0->mUnk738->mUnk2C;
     lbl_804D4414 = lbl_804D43E0->mUnk738->mUnk18;
@@ -837,6 +858,14 @@ static inline void LoadTuning(Actor* p, int record)
     lbl_804D4448 = lbl_804D43E0->mUnk738->mUnk68;
     lbl_804D444C = lbl_804D43E0->mUnk738->mUnk6C;
     lbl_804D4450 = lbl_804D43E0->mUnk738->mUnk70;
+}
+
+// Points the player at its tuning record.
+static inline void LoadTuning(Actor* p, int record)
+{
+    int index = Fn800DF814(0x92D268F0, record);
+    p->mUnk738 = &lbl_804D4488[index];
+    CopyTuning();
 }
 
 // Height of the view above the player's origin, from two nodes of the weapon model.
@@ -4305,7 +4334,7 @@ extern "C" void fn_80050178(Actor* p, float dt)
 }
 
 float MusicProgress(void);
-static const float sFovTable[5] = { 4080.0f, 5456.0f, 6800.0f, 8160.0f, 9520.0f };
+static const float sFovTable[5] = { 4080.0f, 5440.0f, 6800.0f, 8160.0f, 9520.0f };
 void HudMsgDispatch(void* a, int msg, void* data, int b);
 
 // Field of view the player chose in the options (message 0x41E to the HUD).
@@ -4911,7 +4940,7 @@ struct PlayerStart {
     int mUnk18;       // 0x18
     int mUnk1C;       // 0x1C
     u8 mUnk20[0x18];  // 0x20
-    u8 mUnk38[0xC];   // 0x38
+    int mUnk38[3];    // 0x38
     u8 mUnk44[0xC];   // 0x44
     u8 mUnk50[4];     // 0x50
 };
@@ -4952,9 +4981,49 @@ extern "C" void fn_800519D8(int kind, void* data)
     }
 }
 
-// 0x80053D08
-// The pad settings of a player (the reverse of the save in fn_80049F70).
-extern "C" void fn_80053D08(Actor* p, PadOptions* opt)
+// Setup of a player at level start (fn_80051ADC): its parts in other files.
+struct ModelCtx;
+struct FearSlots;
+struct FxActor;
+struct ZoneObject;
+struct ZoneList;
+extern "C" int fn_800541C0(int msg, Actor** out);
+extern "C" int fn_8006353C(int a, Actor* b, Actor* c);
+void ActorFn8002378C(Actor* actor, int id, int placement, int handler, int boxA, int boxB, int flags);
+void ZoneActorSetup(Actor* actor);
+extern "C" void fn_801656E4(Actor* p, HudElem* elem);
+extern "C" void fn_8016523C(Actor* p, HudElem* elem);
+unsigned char* NeoAgentFindRecord(void* key);
+extern "C" void fn_8009F76C(Actor* p);
+extern "C" void fn_80077330(Actor* p, PlayerStart* start);
+void ActorStateClear(int* state);
+void GhostRecordInit(GhostSlot* self, GhostSlot* owner, int hudSlot, void (*a)(GhostSlot*), void (*b)(GhostSlot*),
+                     void (*enter)(GhostSlot*), void (*leave)(GhostSlot*), void (*update)(float));
+void ModelCtxInit(ModelCtx* ctx, Vec3* src, int unused, Actor* actor, void* arg);
+extern "C" int fn_800F8A30(int id);
+extern "C" int fn_800EB1B8(int id, int index);
+int Fn800F840C(int emitter, int id, int count);
+void AimInputInit(float* state, int mode);
+int ActorFn80022FD8(Actor* p);
+void ActorFn800231A8(Actor* p);
+void ZoneInit(void* zone, Actor* owner, IVec3* pos, void* data, int count, float radius);
+void ZoneObjectSetSlot14(ZoneObject* obj, unsigned long value);
+void ZoneSetCallback(void* zone, int a, int (*callback)(int, Actor*, Actor*), int b, Actor* owner);
+void ZoneFlagSet(ZoneList* list, int flag, int on);
+extern "C" void fn_800E7E20(Actor* p);
+void FxEmitterClearState(FxActor* actor);
+void BeesInit(Actor* a);
+extern "C" void fn_801E4738(FearSlots* f);
+extern "C" void fn_80111654(Actor* p);
+extern "C" void fn_80111404(Actor* p);
+extern "C" void fn_80088C10(int id, const char* name, int a, int b, int c, int d, int e, int f);
+extern "C" void fn_80088FB0(int id, int on);
+extern "C" void fn_80088F0C(int id, int on);
+void HostReset(Actor* p);
+extern float lbl_804D2770;
+
+// The pad settings of a player: fn_80053D08's body, which retail repeats inside fn_80051ADC before it.
+static inline void ApplyPadOptions(Actor* p, PadOptions* opt)
 {
     p->mUnk588 = opt->mUnk8;
     if (p->mUnk588 == 0) {
@@ -4980,6 +5049,488 @@ extern "C" void fn_80053D08(Actor* p, PadOptions* opt)
         ActorPlayAnim(0x38000000, 0x3C9C44F6, fn_800498D0(p));
         ActorPlayAnim(p->mHost->mId, 0x24AFB4E1, fn_800498D0(p));
     }
+}
+
+// 0x80051ADC: sets up player `index` from its start record; `pad` selects its saved pad options
+extern "C" void fn_80051ADC(int index, int pad)
+{
+    PlayerStart* start = &lbl_804D43DC[index];
+    if (index < 4) {
+        Actor* p = &lbl_804D43E0[index];
+        int i;
+        int aura;
+        int lorbit;
+        int spin;
+        int spinBack;
+        int rspin0;
+        int rspin1;
+        int rspin2;
+        int rspin3;
+        int daura0;
+        int daura1;
+        int extra;
+        p->mUnk1D00 = 0;
+        p->mUnk2610 = -1;
+        p->mUnk27AC = -1;
+        p->mUnk27D0 = 0.0f;
+        p->mUnk27D4 = 0.0f;
+        start->mUnk38[1] = 0;
+        start->mUnk38[0] = 0;
+        p->mFlags4C = start->mUnk1C;
+        ActorFn8002378C(p, fn_800498D0(p), (int)p, (int)fn_800541C0, (int)&p->mUnkA24, (int)&p->mUnkA0C, p->mFlags4C);
+        ZoneActorSetup(p);
+        ZoneDashInit((ZoneDash*)&p->mUnk1D64);
+        fn_801656E4(p, (HudElem*)&p->mUnk1508);
+        if (ActorPlayAnim(0x4E000000, 0xF4CEBF7B, 0x4E000000) == 0) {
+            HudBlockSet(p, &p->mUnk1508, 1);
+        } else {
+            HudBlockSet(p, &p->mUnk1508, 0);
+        }
+        int id = (index & 0xFFFFFF) | 0x2000000;
+        p->mUnk14F8 = 0;
+        p->mUnk14B0 = -1;
+        p->mUnk14B4 = -1;
+        p->mUnk14F4 = 0;
+        p->mUnk14F0 = 0.0f;
+        p->mUnk14EC = 0.0f;
+        p->mUnk14B8 = -1;
+        p->mFontA = -1;
+        p->mFontB = -1;
+        p->mUnk2674 = 0.0f;
+        p->mUnk2678 = 3750.0f;
+        p->mUnk267C = 0.0f;
+        p->mUnk2684 = 0.0f;
+        p->mUnk2688 = 0;
+        p->mUnk2694 = 0.0f;
+        p->mUnk2698 = 0.0f;
+        p->mUnk269C = 0.0f;
+        p->mUnk26A0 = 0.0f;
+        p->mUnk26A4 = 0.0f;
+        p->mUnk2680 = 0.0f;
+        p->mUnk27A0 = 0.0f;
+        p->mFontC = -1;
+        p->mFontD = -1;
+        p->mUnk14C4 = 0.0f;
+        p->mUnk14C8 = 0.0f;
+        p->mUnk14D4 = -1;
+        p->mUnk14D8 = -1;
+        p->mUnk14DC = 0.0f;
+        p->mUnk14E0 = 0.0f;
+        p->mUnk14E8 = 0.0f;
+        p->mUnk14E4 = 0.0f;
+        p->mUnk14FC = 0.0f;
+        p->mUnk279C = -1;
+        p->mUnk26BC = 0.0f;
+        if (lbl_804D43F0 != 0) {
+            if (fn_802A1D04() == 3) {
+                p->mSet[0] = (PlayerAnimSet*)NeoAgentFindRecord((void*)0x39FBAEA4);
+            } else {
+                p->mSet[0] = (PlayerAnimSet*)NeoAgentFindRecord((void*)0x3BBB44F4);
+            }
+        }
+        if (p->mSet[0] == 0) {
+            p->mSet[0] = (PlayerAnimSet*)NeoAgentFindRecord((void*)0x040A726F);
+        }
+        p->mSet[1] = 0;
+        p->mUnk6C = p->mSet[0]->mParts;
+        p->mUnk12B0 = AssetFind(0xF1754BF2, 0x8C73DFA9);
+        p->mUnk12B4 = AssetFind(0xF1754BF2, 0x0021C5E0);
+        p->mUnk12B8[0] = AssetFind(0xF1754BF2, 0x0024805F);
+        p->mUnk12B8[1] = AssetFind(0xF1754BF2, 0x7B91FFD5);
+        p->mUnk12B8[2] = AssetFind(0xF1754BF2, 0xB87B120F);
+        p->mUnk12B8[3] = AssetFind(0xF1754BF2, 0x922BF04E);
+        p->mUnk12B8[4] = AssetFind(0xF1754BF2, 0x765B2B84);
+        p->mUnk12B8[5] = AssetFind(0xF1754BF2, 0x04A53FC1);
+        p->mUnk12B8[6] = AssetFind(0xF1754BF2, 0x0450B2BB);
+        p->mUnk12B8[7] = AssetFind(0xF1754BF2, 0x04A48BC0);
+        p->mUnk12B8[8] = AssetFind(0xF1754BF2, 0x044FFEBA);
+        p->mUnk12B8[9] = AssetFind(0xF1754BF2, 0x922BF04F);
+        p->mUnk12B8[10] = AssetFind(0xF1754BF2, 0x04B71843);
+        p->mUnk12B8[11] = AssetFind(0xF1754BF2, 0x5C6263BD);
+        p->mUnk12B8[12] = AssetFind(0xF1754BF2, 0xD5FCFDC3);
+        p->mUnk12B8[13] = AssetFind(0xF1754BF2, 0x967DAAC6);
+        p->mUnk12B8[14] = AssetFind(0xF1754BF2, 0x101844CC);
+        p->mUnk12B8[15] = AssetFind(0xF1754BF2, 0xD9404234);
+        p->mUnk12B8[16] = AssetFind(0xF1754BF2, 0x48874F6E);
+        p->mUnk12B8[17] = AssetFind(0xF1754BF2, 0x8671DB2A);
+        p->mUnk12B8[18] = AssetFind(0xF1754BF2, 0x90AEEEE4);
+        p->mUnk12B8[19] = AssetFind(0xF1754BF2, 0x044E6CA4);
+        p->mUnk12B8[20] = AssetFind(0xF1754BF2, 0x04A2F9AA);
+        p->mUnk12B8[21] = AssetFind(0xF1754BF2, 0xA14F8EC6);
+        p->mUnk12B8[22] = AssetFind(0xF1754BF2, 0xA14F8EC7);
+        p->mUnk12B8[23] = AssetFind(0xF1754BF2, 0xA14F8EC8);
+        p->mUnk12B8[24] = AssetFind(0xF1754BF2, 0xA14F8EC9);
+        p->mUnk12B8[25] = AssetFind(0xF1754BF2, 0xA14F8ECA);
+        p->mUnk12B8[26] = AssetFind(0xF1754BF2, 0xA14F8ECB);
+        p->mUnk12B8[27] = AssetFind(0xF1754BF2, 0xA14F8ECC);
+        p->mUnk12B8[28] = AssetFind(0xF1754BF2, 0xA14F8ECD);
+        p->mUnk12B8[29] = AssetFind(0xF1754BF2, 0xA14F8ECE);
+        p->mUnk12B8[30] = AssetFind(0xF1754BF2, 0xA14F8EE4);
+        p->mUnk12B8[31] = AssetFind(0xF1754BF2, 0xA14F8EE5);
+        p->mUnk12B8[32] = AssetFind(0xF1754BF2, 0xA14F8EE6);
+        p->mUnk12B8[33] = AssetFind(0xF1754BF2, 0xA14F8EE7);
+        p->mUnk12B8[34] = AssetFind(0xF1754BF2, 0xA14F8EE8);
+        p->mUnk12B8[35] = AssetFind(0xF1754BF2, 0xA14F8EE9);
+        p->mUnk12B8[36] = AssetFind(0xF1754BF2, 0xA14F8EEA);
+        p->mUnk12B8[37] = AssetFind(0xF1754BF2, 0xA14F8EEB);
+        p->mUnk12B8[38] = AssetFind(0xF1754BF2, 0xA14F8EEC);
+        p->mUnk12B8[39] = AssetFind(0xF1754BF2, 0xA14F8EED);
+        p->mUnk5C = fn_800391DC(p->mUnk6C[3].mModel);
+        p->mUnk60 = fn_800391DC(p->mUnk6C[4].mModel);
+        p->mModel54 = p->mUnk5C;
+        p->mModel58 = p->mUnk60;
+        p->mUnk64 = -1;
+        p->mUnk68 = -1;
+        p->mUnk9F4 = *fn_8003A18C(p->mUnk5C);
+        p->mUnkA24 = *fn_8003A1C0(p->mModel54);
+        p->mUnkC8 = ModelBoneCount(p->mUnk5C);
+        p->mUnkA0C = *fn_8003A18C(p->mUnk60);
+        p->mBoneOffsets = ModelBonePositions(p->mUnk60);
+        p->mBoneCount120 = ModelBoneCount(p->mUnk60);
+        p->mUnk1CBC = fn_80037C20(p->mUnk60);
+        p->mUnk64C = ModelBoneMotionZ(p->mUnk60);
+        fn_8009F76C(p);
+        if (p->mBone1404 == 0) {
+            Mtx34 m;
+            p->mBone1404 = (char*)VAlloc(ModelBoneCount(p->mUnk5C) * sizeof(PlayerModelNode));
+            p->mUnk1400 = (int)p->mBone1404;
+            ActorGetMatrix(&m, p);
+            ModelAnimate(p->mUnk5C, (char*)p->mUnk1400, 1);
+            PlayerModelNode* root = (PlayerModelNode*)p->mUnk1400;
+            root->mPos.x = 0.0f;
+            root->mPos.y = 0.0f;
+            root->mPos.z = 0.0f;
+            ModelSetMatrix(p->mUnk5C, &m, (char*)p->mUnk1400);
+        }
+        if (p->mBone1410 == 0) {
+            Mtx34 m;
+            int bones = ModelBoneCount(p->mUnk6C[4].mModel);
+            for (i = 5; i <= 9; i++) {
+                if (bones < ModelBoneCount(p->mUnk6C[i].mModel)) {
+                    bones = ModelBoneCount(p->mUnk6C[i].mModel);
+                }
+            }
+            p->mBone1410 = (char*)VAlloc(bones * sizeof(PlayerModelNode));
+            p->mBone140C = p->mBone1410;
+            ActorGetMatrix(&m, p);
+            ModelAnimate(p->mUnk60, p->mBone140C, 1);
+            PlayerModelNode* root = (PlayerModelNode*)p->mBone140C;
+            root->mPos.x = 0.0f;
+            root->mPos.y = 0.0f;
+            root->mPos.z = 0.0f;
+            ModelSetMatrix(p->mUnk60, &m, p->mBone140C);
+        }
+        p->mUnk70 = -1;
+        p->mUnk74 = -1;
+        p->mUnk78 = 0;
+        int record = Fn800DF814(0x92D268F0, p->mSet[0]->mUnk04);
+        p->mUnk738 = &lbl_804D4488[record];
+        lbl_804D4488[19].mUnk1C = 0.75f;
+        lbl_804D4488[19].mUnk80 = 3.0f;
+        lbl_804D4488[19].mUnk84 = 9.0f;
+        CopyTuning();
+        ActorGetMatrix((Mtx34*)&p->mUnk1450, p);
+        p->mUnk1CB4 = 0;
+        fn_80077330(p, start);
+        ActorStateClear(&p->mUnk2F0);
+        GhostRecordInit((GhostSlot*)&p->mUnk26E0, (GhostSlot*)p, p->mBody, (void (*)(GhostSlot*))fn_8004853C,
+                        (void (*)(GhostSlot*))fn_80048428, fn_80047270, fn_800464A0, (void (*)(float))fn_800463F8);
+        p->mUnk2794 = 0;
+        p->mUnk2798 = -1;
+        p->mUnk7C = -1;
+        p->mUnkD4 = -1;
+        p->mUnk12C = -1;
+        fn_80064F24((SoundSlots*)&p->mUnk7C, (int)p, p->mModel54, id);
+        fn_80064F24((SoundSlots*)&p->mUnkD4, (int)p, p->mModel58, id);
+        Mtx34 mtx;
+        ActorGetMatrix(&mtx, p);
+        u8* table = (u8*)ModelAnimate(p->mModel58, p->mBone140C, 1);
+        ModelSetMatrix(p->mModel58, &mtx, p->mBone140C);
+        ReadViewOffset(p, table, (PlaceF*)&mtx);
+        p->mUnk26DC = 750.0f;
+        p->mUnk26D8 = 1;
+        p->mUnk2614 = -1;
+        p->mUnk261C = -1;
+        p->mUnk2618 = AssetFind(0xD9044CBB, p->mSet[0]->mUnk144);
+        if (!(p->mFlags & 0x10)) {
+            ModelCtxInit((ModelCtx*)&p->mCamera, (Vec3*)p->mUnk604Info, (int)start, p, (void*)index);
+        }
+        p->mUnk127C = fn_800F8A30(p->mId);
+        int item = Fn800F8A98((u32)p->mSet[0]->mUnk174);
+        Fn800F840C(p->mUnk127C, item, 1);
+        p->mUnk1280 = item;
+        int ammo = fn_800EB1B8(item, 0);
+        if (ammo != -1) {
+            Fn800F840C(p->mUnk127C, ammo, 9999);
+        }
+        if (p->mUnk1280 != -1) {
+            int file = fn_800F7994(p->mUnk1280, 0x69CABE6D);
+            if (p->mUnk1284 != -1) {
+                fn_800390F4(p->mUnk1284);
+            }
+            if (file != -1) {
+                p->mUnk1284 = fn_800391DC(file);
+            } else {
+                p->mUnk1284 = -1;
+            }
+        }
+        CameraSetFov(p->mCamera, lbl_804D629C);
+        p->mFovTarget = lbl_804D629C;
+        p->mFov = lbl_804D629C;
+        int scheme = p->mUnk588;
+        AimInputInit((float*)p->mPadState, pad);
+        if (p->mFlags & 0x10) {
+            p->mUnk588 = scheme;
+        }
+        p->mFlags = (p->mFlags & 0x10) | start->mUnk14;
+        p->mFlags |= 0x2000000;
+        if (ActorPlayAnim(0x4E000000, 0xF4CEBF7B, 0x4E000000) != 0) {
+            p->mFlags |= 0x1000002;
+        }
+        if (ActorFn80022FD8(p) == 0) {
+            ActorFn800231A8(p);
+        }
+        p->mUnk2624 = 0.0f;
+        p->mUnk2628 = 0.0f;
+        p->mUnk262C = 0.0f;
+        p->mUnk2630 = 0.0f;
+        p->mUnk2634 = 0.0f;
+        p->mUnk2638 = 0.0f;
+        if (lbl_804D43F0 != 0 || ActorPlayAnim(0x4E000000, 0xF4CEBF7B, 0x4E000000) != 0) {
+            WeatherSetByTypeId(p->mBody, 0, 0x24A738);
+        } else {
+            WeatherSetByTypeId(p->mBody, 0, 0x86DF6221);
+        }
+        WeatherSetByTypeId(p->mBody, 1, 0x24A738);
+        WeatherSetByTypeId(p->mBody, 2, 0x24A738);
+        ExtraTrailInit((ExtraHolder*)&p->mUnk27B0, p->mId, p->mModel58, p->mBone140C, 0);
+        if (fn_802A1D04() == 3) {
+            if (p->mUnk2798 != -1) {
+                QueryMsg q;
+                *(int*)&q.result = p->mId;
+                q.hash = 0x0E4043D9;
+                HudMsgDispatch(0, 0x41E, &q, 0);
+                p->mUnk1504 = p->mUnk1500 = sFovTable[*(int*)&q.result];
+            } else {
+                p->mUnk1504 = p->mUnk1500 = 6800.0f * (1.0003f * MusicProgress());
+            }
+        } else if (fn_802A1D04() != 0) {
+            QueryMsg q;
+            *(int*)&q.result = p->mId;
+            q.hash = 0x0E4043D9;
+            HudMsgDispatch(0, 0x41E, &q, 0);
+            p->mUnk1504 = p->mUnk1500 = sFovTable[*(int*)&q.result];
+        } else {
+            p->mUnk1504 = p->mUnk1500 = 6800.0f * (1.0003f * MusicProgress());
+        }
+        p->mUnk1CD8 = 0;
+        p->mUnk14AC = 0;
+        p->mUnk1278 = 0;
+        ZoneInit(p->mUnkA3C, p, &((Placement*)p)->pos, p->mUnkA78, 0x80, 600.0f);
+        ZoneObjectSetSlot14((ZoneObject*)p->mUnkA3C, 1);
+        ZoneSetCallback(p->mUnkA3C, (int)fn_8006353C, fn_8006353C, (int)fn_8006353C, p);
+        ZoneFlagSet((ZoneList*)p->mUnkA3C, -1, 1);
+        ZoneFlagSet((ZoneList*)p->mUnkA3C, 2, 0);
+        ZoneFlagSet((ZoneList*)p->mUnkA3C, 1, 0);
+        ZoneFlagSet((ZoneList*)p->mUnkA3C, 0x13, 0);
+        ZoneFlagSet((ZoneList*)p->mUnkA3C, 0xA, 0);
+        fn_800E7E20(p);
+        FxEmitterClearState((FxActor*)p);
+        BeesInit(p);
+        fn_801E4738((FearSlots*)p);
+        fn_801E45C4(p);
+        p->mUnk1C68 = 0;
+        p->mUnk1C64 = 0;
+        p->mUnk1CB0 = lbl_804D4484;
+        p->mUnk1C98 = 0;
+        p->mUnk1C6C = 0;
+        p->mUnk1C70 = 200;
+        p->mUnk1C74 = 5;
+        p->mUnk1C9C = (u8)(lbl_804D43F0 == 0);
+        p->mUnk1CA0 = 0;
+        p->mUnk1CA4 = 0;
+        p->mUnk1C78 = 0;
+        p->mUnk1C7C = 0;
+        p->mUnk1C80 = 0;
+        p->mUnk1C84 = 0;
+        p->mUnk1C88 = 0;
+        p->mUnk1C8C = 0;
+        p->mUnk1C90 = 0;
+        p->mUnk1CA8 = 0;
+        p->mUnk1CAC = 0;
+        p->mUnk1C94 = 0;
+        p->mUnk1C00 = 0;
+        if (p->mFlags4C & 0x10000) {
+            struct {
+                Actor* mFrom;
+                int mUnk04[3];
+            } m;
+            m.mFrom = p;
+            m.mUnk04[0] = 0;
+            p->mHandler(0xC00, &m);
+        }
+        if (!(p->mFlags & 0x10)) {
+            fn_80111654(p);
+        } else {
+            fn_80111404(p);
+        }
+        p->mUnk1CDC = 0.05f;
+        p->mUnk1CE0 = 0.05f;
+        p->mUnk1CE4[0] = 0x80;
+        p->mUnk1CE4[1] = 0x80;
+        p->mUnk1CE4[2] = 0x80;
+        p->mUnk1CE4[3] = 0xFF;
+        p->mUnk1CE8 = 0.5f;
+        p->mUnk1CEC = 0.5f;
+        p->mUnk1CF0 = 0.0f;
+        p->mUnk1CF4 = 0.5f;
+        p->mUnk1CF8 = 0.5f;
+        p->mUnk1CFC = 0.0f;
+        p->mUnk263C = 0.0f;
+        p->mUnk2640 = 3000.0f;
+        p->mUnk2644 = 1500.0f;
+        p->mUnk2648 = 0.0f;
+        p->mUnk264C = 0.0f;
+        p->mUnk2650 = 200.0f;
+        p->mUnk2658 = 0.0f;
+        p->mUnk2660 = 0.0f;
+        p->mUnk265C = 0.0f;
+        p->mUnk266C = 5000.0f;
+        p->mUnk26A8 = -1;
+        p->mUnk26AC = -1;
+        p->mUnk26B0 = -1;
+        p->mUnk26B4 = 3.4028235e+38f;
+        p->mUnk26B8 = 0.0f;
+        p->mUnk26D4 = 0.0f;
+        p->mUnk26D0 = 0;
+        if (lbl_804D43F0 != 0) {
+            p->mFlags |= 0x100000;
+        }
+        p->mUnk26CC = AssetFind(0xFFFFFFFF, start->mUnk0C);
+        p->mFlags |= 0x10;
+        p->mUnk1CCC = -1;
+        ApplyPadOptions(p, &lbl_8041FFD8[pad]);
+        fn_8016523C(p, (HudElem*)&p->mUnk1508);
+        SendC14(0x53000000, p->mId, 2, 0x2840341C);
+        aura = AssetFind(0xF2E2BEB8, 0x79B7D8D2);
+        lorbit = AssetFind(0xF2E2BEB8, 0xB4D05CCB);
+        spin = AssetFind(0xF2E2BEB8, 0xDFDC6A4F);
+        spinBack = AssetFind(0xF2E2BEB8, 0xF80BE3F2);
+        rspin0 = AssetFind(0xF2E2BEB8, 0x4DCA0F72);
+        rspin1 = AssetFind(0xF2E2BEB8, 0x4DD826F3);
+        rspin2 = AssetFind(0xF2E2BEB8, 0xB99F58D5);
+        rspin3 = AssetFind(0xF2E2BEB8, 0xB9AD7056);
+        daura0 = AssetFind(0xF2E2BEB8, 0xDE6EC3B4);
+        daura1 = AssetFind(0xF2E2BEB8, 0x60DB8A48);
+        extra = AssetFind(0xF2E2BEB8, 0xC6AD619D);
+        fn_8000F874(spin);
+        fn_8000F874(extra);
+        if (aura != -1) {
+            fn_80088C10(aura, "AURA", 0xFF, 0xFF, 0xFF, 0, 0, 0);
+            fn_80088FB0(aura, 1);
+            fn_80088F0C(aura, 1);
+        }
+        if (lorbit != -1) {
+            fn_80088C10(lorbit, "LORBIT", 0x14, 0x14, 0x14, 0x2BC, 0, 0);
+            fn_80088FB0(lorbit, 1);
+            fn_80088F0C(lorbit, 1);
+        }
+        if (spin != -1) {
+            fn_80088C10(spin, "SPIN", 0x12C, 0, 0, 0, 0, 0);
+            fn_80088FB0(spin, 1);
+            fn_80088F0C(spin, 1);
+        }
+        if (spinBack != -1) {
+            fn_80088C10(spinBack, "SPIN", -0x28, 0, 0, 0, 0, 0);
+            fn_80088FB0(spinBack, 1);
+            fn_80088F0C(spinBack, 1);
+        }
+        if (rspin0 != -1) {
+            fn_80088C10(rspin0, "RSPIN", 0, 0, 0, 0, 0, 0);
+            fn_80088FB0(rspin0, 1);
+            fn_80088F0C(rspin0, 1);
+        }
+        if (rspin1 != -1) {
+            fn_80088C10(rspin1, "RSPIN", 0, 0, 0, 0, 0, 0);
+            fn_80088FB0(rspin1, 1);
+            fn_80088F0C(rspin1, 1);
+        }
+        if (rspin2 != -1) {
+            fn_80088C10(rspin2, "RSPIN", 0, 0, 0, 0, 0, 0);
+            fn_80088FB0(rspin2, 1);
+            fn_80088F0C(rspin2, 1);
+        }
+        if (rspin3 != -1) {
+            fn_80088C10(rspin3, "RSPIN", 0, 0, 0, 0, 0, 0);
+            fn_80088FB0(rspin3, 1);
+            fn_80088F0C(rspin3, 1);
+        }
+        if (daura0 != -1) {
+            fn_80088C10(daura0, "DAURA", 0x1E, 0x8C, 0xFF, aura, 0, 0);
+            fn_80088FB0(daura0, 1);
+            fn_80088F0C(daura0, 1);
+        }
+        if (daura1 != -1) {
+            fn_80088C10(daura1, "DAURA", 0x1E, 0x8C, 0xFF, aura, 0, 0);
+            fn_80088FB0(daura1, 1);
+            fn_80088F0C(daura1, 1);
+        }
+        p->mUnk1358[0] = -1;
+        p->mUnk1358[1] = -1;
+        p->mUnk1358[2] = -1;
+        p->mUnk1358[3] = -1;
+        p->mUnk1358[4] = -1;
+        p->mUnk1358[5] = -1;
+        p->mUnk1358[6] = -1;
+        p->mUnk1358[7] = -1;
+        p->mUnk1358[8] = -1;
+        p->mUnk1358[9] = -1;
+        p->mUnk1358[10] = -1;
+        p->mUnk1358[11] = -1;
+        p->mUnk1358[12] = -1;
+        p->mUnk1358[13] = -1;
+        p->mUnk1358[14] = -1;
+        p->mUnk1358[15] = -1;
+        p->mUnk1358[16] = -1;
+        p->mUnk1358[17] = -1;
+        p->mUnk1358[18] = -1;
+        p->mUnk1358[19] = -1;
+        p->mUnk1358[20] = -1;
+        p->mUnk1358[21] = -1;
+        p->mUnk1358[22] = -1;
+        p->mUnk1358[23] = -1;
+        p->mUnk1358[24] = -1;
+        p->mUnk1358[25] = -1;
+        p->mUnk1358[26] = -1;
+        p->mUnk1358[27] = -1;
+        p->mUnk1358[28] = -1;
+        p->mUnk1358[29] = -1;
+        p->mUnk1358[30] = -1;
+        p->mUnk1358[31] = -1;
+        p->mUnk1358[32] = -1;
+        p->mUnk1358[33] = -1;
+        p->mUnk1358[34] = -1;
+        p->mUnk1358[35] = -1;
+        p->mUnk1358[36] = -1;
+        p->mUnk1358[37] = -1;
+        p->mUnk1358[38] = -1;
+        p->mUnk1358[39] = -1;
+        p->mUnk1358[40] = -1;
+        p->mUnk1358[41] = -1;
+        fn_8005B3EC(p, AssetFind(0xD9044CBB, 0x50EC64DA), 1);
+        fn_8005B3EC(p, AssetFind(0xD9044CBB, 0x098E3BF0), 1);
+        lbl_804D2770 = 0.0f;
+        p->mUnk2620 = 0;
+        p->mUnk27FC = 0;
+        HostReset(p);
+    }
+}
+
+// 0x80053D08
+// The pad settings of a player (the reverse of the save in fn_80049F70).
+extern "C" void fn_80053D08(Actor* p, PadOptions* opt)
+{
+    ApplyPadOptions(p, opt);
 }
 
 // 0x80053F84
