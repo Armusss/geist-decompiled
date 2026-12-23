@@ -4963,7 +4963,7 @@ extern "C" float lbl_804D454C;
 extern "C" int lbl_804D4550;     // shows the debug text
 
 // Aim assist of a player with a gun: turns the player with the actor it aims at (0x1DAC). Compares the yaw to the
-// target now with the one after this frame's move (`next` holds the move) and turn, and turns by a part of the
+// target now with the one after this frame's move (`move`) and turn, and turns by a part of the
 // difference that depends on the distance, the speed, the turn speed and how far off the aim is. The factor names
 // come from the debug text; the other names are guesses.
 extern "C" void fn_80075F94(float dt, u8* p, float* move)
@@ -5243,6 +5243,7 @@ extern "C" void fn_800769A0(u8* p, float dt)
     float rate;
     float arc;
     float input;
+    float step;
     float diff;
     float delta;
     IVec3 fixed;
@@ -5396,7 +5397,6 @@ extern "C" void fn_800769A0(u8* p, float dt)
     diff = rate - *(float*)(p + 0x6E4);
     if (*(float*)(p + 0x6E4) < rate)
     {
-        float step;
         if (boost == 0 && slow == 0)
             step = *(float*)(p + 0x6E8) * dt;
         else
@@ -5408,7 +5408,6 @@ extern "C" void fn_800769A0(u8* p, float dt)
     }
     else if (*(float*)(p + 0x6E4) > rate)
     {
-        float step;
         if (boost == 0 && slow == 0)
             step = *(float*)(p + 0x6E8) * dt;
         else
@@ -5428,8 +5427,8 @@ extern "C" void fn_800769A0(u8* p, float dt)
         float center = *(float*)(p + 0x718);
         float yaw = *(float*)(p + 0x690);
         float base = center;
-        float off;
         float half;
+        float off;
 
         if (__fabsf(center - yaw) > 180.0f)
         {
