@@ -1918,6 +1918,96 @@ extern int lbl_804D4EFC;
 extern float lbl_804D4EE0;
 extern int lbl_803A7BFC[3];
 
+// Light and material setup for drawing a HUD model (only the fields set here).
+struct HudLights {
+    int unk00;                // 0x00
+    u8 ambient[4];            // 0x04
+    int unk08;                // 0x08
+    int unk0C;                // 0x0C
+    u8 color[4];              // 0x10
+    Vec3 pos;                 // 0x14
+    int unk20;                // 0x20
+    float unk24;              // 0x24
+    u8 pad28[4];              // 0x28
+    int unk2C;                // 0x2C
+    float unk30[4];           // 0x30
+    Vec3 unk40;               // 0x40
+    Vec3 dir;                 // 0x4C
+    int unk58;                // 0x58
+    u8 pad5C[0x204 - 0x5C];   // 0x5C
+};
+
+void MtxSetEuler(Mtx34* m, Vec3* angles);
+void AnimApply(int anim, char* bones, int pose, int count);
+void DeferFlush3();
+extern "C" Mtx34* fn_8003A1F0(int model, char* bones, char* pose);
+extern "C" void fn_8003F15C(int model, Mtx34* mtx, int count, HudLights* lights, int flag, float alpha);
+extern "C" void fn_800C6834(int camera);
+extern "C" void fn_800C5E9C(int a);
+extern "C" void fn_800C6664(int camera);
+extern "C" void fn_80009E10();
+extern "C" void fn_80008F64();
+extern int lbl_804D4F1C;     // bone count of the model last drawn
+
+// Animates a HUD model and draws it in the HUD's own view.
+extern "C" void fn_80168988(int model, int alpha, char* bones, int anim) {
+    Vec3 dir = { 0.1f, -0.5f, -0.4f };
+    char* pose;
+
+    lbl_804D4F1C = ModelBoneCount(model);
+    if (lbl_804D4F1C > -1) {
+        float m[4][4];
+        MtxSetEuler((Mtx34*)m, &lbl_8046E3DC);
+        ((PlaceF*)m)->pos.x = 0.0f;
+        ((PlaceF*)m)->pos.y = 0.0f;
+        ((PlaceF*)m)->pos.z = 0.0f;
+        pose = ModelAnimate(model, bones, 1);
+        AnimApply(anim, bones, (int)pose, ModelBoneCount(model));
+        ModelSetMatrix(model, (Mtx34*)m, bones);
+        pose = (char*)fn_8003A1F0(model, bones, pose);
+    } else {
+        pose = 0;
+    }
+    if (pose != 0) {
+        HudLights lights;
+        lights.unk00 = 1;
+        lights.ambient[0] = 0x20;
+        lights.ambient[1] = 0x20;
+        lights.ambient[2] = 0x20;
+        lights.ambient[3] = 0xFF;
+        lights.unk0C = 1;
+        lights.color[0] = 0xFF;
+        lights.color[1] = 0xFF;
+        lights.color[2] = 0xFF;
+        lights.color[3] = 0xFF;
+        lights.unk08 = 1;
+        lights.unk20 = 0;
+        lights.unk2C = 0;
+        lights.unk30[0] = 1.0f;
+        lights.unk30[1] = 1.0f;
+        lights.unk30[2] = 1.0f;
+        lights.unk30[3] = 1.0f;
+        lights.unk58 = -0x20;
+        lights.dir.x = dir.x;
+        lights.dir.y = dir.y;
+        lights.dir.z = dir.z;
+        lights.unk40.x = 0.0f;
+        lights.unk40.y = 0.0f;
+        lights.unk40.z = 0.0f;
+        lights.unk24 = 16384.0f;
+        lights.pos.x = dir.x;
+        lights.pos.y = dir.y;
+        lights.pos.z = dir.z;
+        fn_800C6834(lbl_804D4F18);
+        fn_800C5E9C(0);
+        fn_8003F15C(model, (Mtx34*)pose, lbl_804D4F1C, &lights, 0, alpha / 255.0f);
+        DeferFlush3();
+        fn_80009E10();
+        fn_80008F64();
+        fn_800C6664(lbl_804D4F18);
+    }
+}
+
 //@@80168B70
 // Stores the values into the globals and the table at 0x803A7BFC.
 extern "C" void fn_80168B70(int a, int b, int c, int d, int e, int f) {
@@ -1938,8 +2028,6 @@ extern "C" void fn_8016400C();
 extern "C" void fn_80164138();
 // TODO (not drafted yet, 0xCBC bytes at 0x80165DB4)
 extern "C" void fn_80165DB4();
-// TODO (not drafted yet, 0x1E8 bytes at 0x80168988)
-extern "C" void fn_80168988();
 // TODO (not drafted yet, 0x1438 bytes at 0x80168BB8)
 extern "C" void fn_80168BB8();
 // TODO (not drafted yet, 0x168 bytes at 0x80169FF0)
