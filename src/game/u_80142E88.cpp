@@ -322,6 +322,25 @@ int BrightnessGet();
 void WideScreenStep(int step);
 int WideScreenOn();
 
+void MinigameSetRule(int rule, int value);
+void ModInfoResetCount();
+void StrResolveArray(StrRef* refs, int count);
+void FontRelease(int font);
+void ClearSelection();
+
+extern "C" {
+int fn_80053F84(int level);
+void fn_80049938(int on);
+void fn_80007244(float scale);
+void fn_80008790(void (*fn)(), int a, void* list);
+void fn_8000F874(int tex);  // texture acquire
+void fn_8000F60C(int tex);  // texture release
+}
+
+extern int gSaveLoaded;     // defined elsewhere
+extern int lbl_804D2EB8;    // font of the menu, or -1
+extern float lbl_804D2F0C;  // time before the join screen takes input
+
 // This file's functions that are used before their definition.
 extern "C" {
 void fn_80144634();
@@ -721,6 +740,7 @@ extern int lbl_804D2EFC;    // colour of the panel behind a screen
 extern int lbl_804D2F00;
 extern int lbl_804D2F04;
 extern int lbl_804D2F08;
+extern int lbl_804D4D78;    // cursor of the first screen
 extern int lbl_804D4D7C;    // cursors of the screens
 extern int lbl_804D4D80;
 extern int lbl_804D4D84;    // cursor of the solo settings page
@@ -731,6 +751,8 @@ extern int lbl_804D4E08;    // colour of the selected save slot's picture
 extern int lbl_804D4E0C;
 extern int lbl_804D4E10;
 extern int lbl_804D4E14;
+extern void* lbl_804D4DB4;  // the menu actor
+extern int lbl_804D4DC4;    // story level to load
 extern int lbl_804D4D8C;
 extern int lbl_804D4D90;
 extern int lbl_804D4D94;
@@ -2983,18 +3005,348 @@ extern "C" void fn_80149AC0()
 
 // TODO (not drafted yet, 0x3B8 bytes at 0x8014B46C): level progress / game state routine
 
-// TODO (not drafted yet, 0x2FC bytes at 0x8014B824): level progress / game state routine
+// Asks the game to load a story level.
+static inline void StoryLevelLoad()
+{
+    LoadLevelMsg load;
 
-// TODO (not drafted yet, 0x23C bytes at 0x8014BB20): level progress / game state routine
+    load.unk0 = 0;
+    load.level = lbl_803A466C[lbl_804D4DC4].name;
+    SendMsg(0x38000000, 0x5600, &load);
+}
 
-// TODO (not drafted yet, 0x364 bytes at 0x8014BD5C): level progress / game state routine
+// 0x8014B824: input of the solo settings screen of the first player (setting and "start" lines).
+extern "C" void fn_8014B824(float dt)
+{
+    int back = PadPressed(0, 0, 4);
+    int start = PadPressed(0, 0, 2);
+    int select = PadPressed(0, 0, 3);
+    select |= start;
+    int left = PadPressed(0, 0, 5);
+    int right = PadPressed(0, 0, 6);
+    int up = PadPressed(0, 0, 0);
+    int down = PadPressed(0, 0, 1);
 
-// TODO (not drafted yet, 0x3FC bytes at 0x8014C0C0): level progress / game state routine
+    if (down == 1) {
+        CursorDown(&lbl_804D4D80, 2);
+    } else if (up == 1) {
+        CursorUp(&lbl_804D4D80, 2);
+    } else if (right == 1) {
+        if (lbl_804D4D80 == 0) {
+            SettingNext(&lbl_8046D668);
+            FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+            gSettingValue1[0] = lbl_8046D668.selected + 2;
+            fn_80053FD4(0, gSettingValue1[0]);
+        }
+    } else if (left == 1) {
+        if (lbl_804D4D80 == 0) {
+            SettingPrev(&lbl_8046D668);
+            FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+            gSettingValue1[0] = lbl_8046D668.selected + 2;
+            fn_80053FD4(0, gSettingValue1[0]);
+        }
+    } else if (select == 1) {
+        FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+        if (lbl_804D4D80 != 1) {
+            int i;
 
-// TODO (not drafted yet, 0x39C bytes at 0x8014C4BC): level progress / game state routine
+            for (i = 0; i < PLAYER_COUNT; i++) {
+                fn_80053F94(i, 0);
+            }
+            fn_80053F94(0, 1);
+            lbl_804D4DC4 = lbl_8046D6D8.selected;
+            fn_80053F84(lbl_804D2EDC);
+            ModInfoResetCount();
+            StoryLevelLoad();
+        } else {
+            MenuGoto(9);
+        }
+        lbl_804D2EDC = 0;
+    } else if (back == 1) {
+        FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+        MenuGoto(lbl_804D4DFC);
+    }
+}
 
-// TODO (not drafted yet, 0x3B8 bytes at 0x8014C858): level progress / game state routine
-extern "C" void fn_8014C858();
+
+// 0x8014BB20: input of the screen with the two lines "story level" (load the first one) and "other".
+extern "C" void fn_8014BB20(float dt)
+{
+    int i;
+
+    lbl_804D2ED8 = 3;
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        int back = PadPressed(i, 0, 4);
+        int start = PadPressed(i, 0, 2);
+        int select = PadPressed(i, 0, 3);
+        select |= start;
+        int up = PadPressed(i, 0, 0);
+        int down = PadPressed(i, 0, 1);
+
+        if (down == 1) {
+            CursorDown(&lbl_804D4D7C, 2);
+        } else if (up == 1) {
+            CursorUp(&lbl_804D4D7C, 2);
+        } else if (select == 1) {
+            FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+            switch (lbl_804D4D7C) {
+            case 0: {
+                int j;
+
+                lbl_804D2EDC = i;
+                for (j = 0; j < PLAYER_COUNT; j++) {
+                    fn_80053F94(j, 0);
+                }
+                fn_80053F94(0, 1);
+                lbl_804D4DC4 = 0;
+                fn_80053F84(lbl_804D2EDC);
+                StoryLevelLoad();
+                break;
+            }
+            case 1:
+                lbl_804D2EDC = i;
+                MenuGoto(8);
+                break;
+            }
+        } else if (back == 1) {
+            FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+            MenuGoto(5);
+        }
+    }
+}
+
+
+// One line of the join screen: selected in the pulsing colour, size 25, else 23.
+static inline void JoinLineStyle(int line)
+{
+    if (lbl_804D4D78 == line) {
+        MenuTextSelected(25);
+    } else {
+        MenuTextNormal(23);
+    }
+    TextSetFlags(2, 0);
+}
+
+// fn_8014CF5C calls it (auto inlining would expand it there).
+#pragma auto_inline off
+// 0x8014BD5C: draws the first screen: the three lines, the pictures above and below and "press start".
+extern "C" void fn_8014BD5C()
+{
+    u32 length = -1;
+
+    GhostShotDrawSprite(AssetFind(0xF2E2BEB8, 0xB6E97621), 320, 364, 256, 256, 255, 255, 255, lbl_804D2EE0, 1.0f,
+                        1.0f, 1.0f, 1.0f);
+    TextBegin();
+    TextSetMode(2);
+    TextSetBox(0, 640, 0, 288);
+    TextSetSize(23);
+    TextSetAlign(4);
+    JoinLineStyle(0);
+    TextDraw(StrFindKey(0x9AF9550A, &length), length);
+    DebugText("\n");
+    JoinLineStyle(1);
+    TextDraw(StrFindKey(0x21A6840C, &length), length);
+    DebugText("\n");
+    JoinLineStyle(2);
+    TextDraw(StrFindKey(0x590C5A50, &length), length);
+    GhostShotDrawSprite(AssetFind(0xF2E2BEB8, 0x612C24C1), 320, 120, 256, 256, 255, 255, 255, lbl_804D2EE0, 1.0f,
+                        1.0f, 1.0f, 1.0f);
+    if (lbl_804D2F0C <= 0.0f) {
+        TextSetBox(0, 640, 0, 72);
+        TextSetSize(16);
+        TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+        TextSetFlags(2, 0);
+        TextSetAlign(4);
+        TextDraw(StrFindKey(0xCF506289, &length), length);
+    }
+}
+#pragma auto_inline on
+
+
+// 0x8014C0C0: input of the first screen. With the cheat on, holding three buttons while choosing the first line
+// starts it; choosing another line with buttons held sets the match rules of the cheats.
+extern "C" void fn_8014C0C0(float dt)
+{
+    int i;
+
+    if (lbl_804D2F0C > 0.0f) {
+        lbl_804D2F0C -= dt;
+        return;
+    }
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        int start = PadPressed(i, 0, 2);
+        int select = PadPressed(i, 0, 3);
+        select |= start;
+        int up = PadPressed(i, 0, 0);
+        int down = PadPressed(i, 0, 1);
+
+        if (down == 1) {
+            CursorDown(&lbl_804D4D78, 3);
+        } else if (up == 1) {
+            CursorUp(&lbl_804D4D78, 3);
+        } else if (lbl_804D4D78 == 0 && select == 1 && i == 0) {
+            if (lbl_804D4DCC != 0 && PadPressed(i, 0, 11) == 2 && PadPressed(i, 0, 16) == 2 &&
+                PadPressed(i, 0, 9) == 2) {
+                fn_80049938(1);
+                FxStart(FxFind("CheatStart"), 0, 0);
+            } else {
+                fn_80049938(0);
+                FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+            }
+            MenuGoto(11);
+            lbl_804D2EDC = 0;
+        } else if (lbl_804D4D78 != 0 && select == 1) {
+            int cheated = 0;
+
+            MinigameSetRule(18, 0);
+            MinigameSetRule(15, 0);
+            MinigameSetRule(19, 0);
+            MinigameSetRule(16, 0);
+            MinigameSetRule(17, 0);
+            MinigameSetRule(20, 0);
+            if (lbl_804D4DCC != 0) {
+                if (PadPressed(i, 0, 11) == 2) {
+                    MinigameSetRule(16, 1);
+                    cheated = 1;
+                }
+                if (PadPressed(i, 0, 10) == 2) {
+                    MinigameSetRule(15, 1);
+                    cheated = 1;
+                }
+                if (PadPressed(i, 0, 16) == 2) {
+                    MinigameSetRule(18, 1);
+                    cheated = 1;
+                }
+                if (PadPressed(i, 0, 8) == 2) {
+                    MinigameSetRule(19, 1);
+                    cheated = 1;
+                }
+                if (PadPressed(i, 0, 9) == 2) {
+                    MinigameSetRule(17, 1);
+                    cheated = 1;
+                }
+            }
+            if (cheated) {
+                FxStart(FxFind("CheatStart"), 0, 0);
+            } else {
+                FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+            }
+            switch (lbl_804D4D78) {
+            case 1:
+                MinigameSetScratch(0);
+                MenuGoto(12);
+                break;
+            case 2:
+                MenuGoto(18);
+                break;
+            }
+        }
+    }
+}
+
+
+// A line of the solo settings page: "title: choice".
+static inline void SoloLine(SettingList* list, int line)
+{
+    TextSetFlags(2, 0);
+    if (lbl_804D4D84 == line) {
+        MenuTextSelected(21);
+    } else {
+        MenuTextNormal(19);
+    }
+    TextDraw(list->title.text, list->title.length);
+    DebugText(": ");
+    TextDraw(list->items[list->selected].text, list->items[list->selected].length);
+    DebugText("\n");
+}
+
+// fn_8014CF5C calls it (auto inlining would expand it there).
+#pragma auto_inline off
+// 0x8014C4BC: draws the solo settings page (three settings).
+extern "C" void fn_8014C4BC(SettingList* a, SettingList* b, SettingList* c)
+{
+    u32 length = -1;
+
+    TextBegin();
+    TextSetMode(2);
+    TextSetAlign(4);
+    TextSetFlags(2, 0);
+    TextSetSize(27);
+    TextSetBox(0, 640, 0, 432);
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextDraw(StrFindKey(0x6D3F3432, &length), length);
+    TextSetBox(0, 640, 0, 275);
+    SoloLine(a, 0);
+    SoloLine(b, 1);
+    SoloLine(c, 2);
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetSize(16);
+    TextSetFlags(2, 0);
+    TextSetBox(0, 640, 0, 72);
+    TextDraw(StrFindKey(0x6CBE80DD, &length), length);
+}
+#pragma auto_inline on
+
+
+// 0x8014C858: looks the level pictures up and acquires the textures of the menu (fn_8014E6C8 releases them).
+extern "C" void fn_8014C858()
+{
+    u32 i;
+
+    for (i = 0; i < LEVEL_NAME_COUNT; i++) {
+        lbl_803A466C[i].picture = AssetFind(0xF2E2BEB8, lbl_803A466C[i].pictureKey);
+    }
+    for (i = 0; i < 12; i++) {
+        lbl_803A48A4[i].picture = AssetFind(0xF2E2BEB8, lbl_803A48A4[i].pictureKey);
+    }
+    for (i = 0; i < 12; i++) {
+        lbl_803A4A54[i].picture = AssetFind(0xF2E2BEB8, lbl_803A4A54[i].pictureKey);
+    }
+    for (i = 0; i < 5; i++) {
+        lbl_803A4C04[i].picture = AssetFind(0xF2E2BEB8, lbl_803A4C04[i].pictureKey);
+    }
+    for (i = 0; i < 2; i++) {
+        gModePictures[i].texture = AssetFind(0xF2E2BEB8, gModePictures[i].key);
+    }
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0xB6E97621));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0x612C24C1));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0x77626143));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0xF7DAB617));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0xF7E8CD98));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0xF93B01B0));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0xF91ED2AE));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0xF92CEA2F));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0xF875B8A2));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0xF8CA45A8));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0xDF16785B));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0x1AE23BC4));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0xA2D20B99));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0xDE9DCF02));
+    for (i = 0; i < 2; i++) {
+        fn_8000F874(gModePictures[i].texture);
+    }
+    for (i = 0; i < LEVEL_NAME_COUNT; i++) {
+        fn_8000F874(lbl_803A466C[i].picture);
+    }
+    for (i = 0; i < 12; i++) {
+        fn_8000F874(lbl_803A48A4[i].picture);
+    }
+    for (i = 0; i < 12; i++) {
+        fn_8000F874(lbl_803A4A54[i].picture);
+    }
+    for (i = 0; i < 5; i++) {
+        fn_8000F874(lbl_803A4C04[i].picture);
+    }
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0xDAB45817));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0x7BEFDCFA));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0x7BFDF47B));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0x7C0C0BFC));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0x7C1A237D));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0x803C9EEE));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0x58DFFE11));
+    fn_8000F874(AssetFind(0xF2E2BEB8, 0x8302FD71));
+}
+
 
 // TODO (not drafted yet, 0xA4 bytes at 0x8014CC10): level progress / game state routine
 
@@ -3718,9 +4070,106 @@ extern "C" void fn_8014DCCC(int x, int y, int w, int h, int r, int g, int b, int
     Draw2DEnd();
 }
 
-// TODO (not drafted yet, 0x25C bytes at 0x8014E46C): level progress / game state routine
+// 0x8014E46C: load callback: resolves the text tables, finds the menu sounds and restores the settings when the menu
+// does not start on the first screen.
+extern "C" void fn_8014E46C()
+{
+    int i;
 
-// TODO (not drafted yet, 0x314 bytes at 0x8014E6C8): level progress / game state routine
+    StrResolveArray(gChoiceTexts1, 2);
+    StrResolveArray(gOnOffTexts, 2);
+    StrResolveArray(gChoiceTexts2, 10);
+    StrResolveArray(gChoiceTexts3, 2);
+    StrResolveArray(gChoiceTexts4, 2);
+    StrResolveArray(gSetting1Texts, 2);
+    StrResolveArray(lbl_803A4784, 14);
+    StrResolveArray(gMode1Titles, 12);
+    StrResolveArray(gMode0Titles, 12);
+    StrResolveArray(gHuntTitles, 5);
+    StrResolveArray(gBotSkillTexts, 4);
+    StrResolveArray(gCharacterTexts, 17);
+    StrResolveArray(gPlayerSkillTexts, 5);
+    StrResolveArray(lbl_803A4F98, 3);
+    StrResolveArray(gSetting5Texts, 3);
+    if (gSaveLoaded == 2) {
+        SaveCommand(8, 0);
+    }
+    lbl_8046DAA4[SOUND_NAVIGATE] = FxFind("navigate");
+    lbl_8046DAA4[SOUND_SELECT] = FxFind("select");
+    lbl_8046DAA4[SOUND_BACK] = FxFind("back");
+    lbl_8046DAA4[SOUND_BUZZER] = FxFind("Buzzer");
+    lbl_8046DAA4[SOUND_SLIDER] = FxFind("Slider");
+    lbl_8046DAA4[SOUND_TOGGLE] = FxFind("Toggle");
+    lbl_804D2EBC = 5;
+    lbl_804D4DA8 = 0;
+    if (lbl_804D2EC8 != 5) {
+        lbl_804D2EBC = lbl_804D2EC8;
+        lbl_804D4DBC = lbl_8046DAFC.mask;
+        for (i = 0; i < PLAYER_COUNT; i++) {
+            gSettingValue1[i] = lbl_8046DAFC.banks[0][i];
+            gSettingValue3[i] = lbl_8046DAFC.banks[1][i];
+            gSettingValue2[i] = lbl_8046DAFC.banks[2][i];
+            gSettingValue4[i] = lbl_8046DAFC.banks[3][i];
+            fn_80053F94(i, lbl_804D4DBC & (1 << i));
+            fn_80053FD4(i, gSettingValue1[i]);
+            fn_80054104(i, gSettingValue3[i]);
+            fn_80054094(i, gSettingValue2[i]);
+            fn_80053FEC(i, gSettingValue4[i]);
+        }
+    }
+    fn_80007244(1.0f);
+}
+
+
+// 0x8014E6C8: unload callback: releases the font and the textures fn_8014C858 acquired.
+extern "C" void fn_8014E6C8()
+{
+    u32 i;
+
+    if (lbl_804D2EB8 != -1) {
+        FontRelease(lbl_804D2EB8);
+    }
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xB6E97621));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x612C24C1));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x77626143));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xF7DAB617));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xF7E8CD98));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xF93B01B0));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xF91ED2AE));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xF92CEA2F));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xF875B8A2));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xF8CA45A8));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xDF16785B));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x1AE23BC4));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xA2D20B99));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xDE9DCF02));
+    for (i = 0; i < 2; i++) {
+        fn_8000F60C(gModePictures[i].texture);
+    }
+    for (i = 0; i < LEVEL_NAME_COUNT; i++) {
+        fn_8000F60C(lbl_803A466C[i].picture);
+    }
+    for (i = 0; i < 12; i++) {
+        fn_8000F60C(lbl_803A48A4[i].picture);
+    }
+    for (i = 0; i < 12; i++) {
+        fn_8000F60C(lbl_803A4A54[i].picture);
+    }
+    for (i = 0; i < 5; i++) {
+        fn_8000F60C(lbl_803A4C04[i].picture);
+    }
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xDAB45817));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x7BEFDCFA));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x7BFDF47B));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x7C0C0BFC));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x7C1A237D));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x803C9EEE));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x58DFFE11));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x8302FD71));
+    lbl_804D2EC8 = 5;
+    lbl_8046D6D8.selected = 0;
+}
+
 
 // Clears the save slots' panels and starts reading them again (retail has the block twice).
 static inline void SaveSlotsClear()
@@ -4094,7 +4543,36 @@ extern "C" void fn_8014E9DC(void* self, float dt)
     }
 }
 
-// TODO (not drafted yet, 0x244 bytes at 0x8014FA70): level progress / game state routine
+// 0x8014FA70: create callback: resets the menu's state, the default settings and the unlocked zones from the save.
+extern "C" void fn_8014FA70(void* self)
+{
+    int i;
+
+    fn_80008790(ClearSelection, 0, &lbl_8046D668);
+    lbl_804D4DB4 = self;
+    lbl_804D2EBC = -1;
+    lbl_804D4DC4 = 0;
+    lbl_804D4DC8 = 0;
+    lbl_804D2ED4 = 1;
+    lbl_804D2ED8 = 3;
+    lbl_804D2EDC = -1;
+    lbl_804D4DBC = 0;
+    lbl_804D4DC0 = 0;
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        gSettingValue1[i] = 2;
+        gSettingValue2[i] = 1;
+        gSettingValue3[i] = 0;
+        gSettingValue4[i] = 1;
+    }
+    ZonesReset();
+    UnlockAdvance(SaveResetOptions());
+    lbl_804D2EB0 = -1;
+    lbl_804D2EB4 = -1;
+    lbl_804D4DAC = 0;
+    lbl_804D4DD0 = 0;
+    lbl_804D4DCC = 0;
+}
+
 
 // 0x8014FCB4: does a zone have all the given progress flags?
 int ZoneHasFlags(const char* name, u32 mask)
