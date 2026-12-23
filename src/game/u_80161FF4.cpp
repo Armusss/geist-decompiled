@@ -3,6 +3,7 @@
 // text. Only the small accessors are drafted so far; every larger function is declared with a TODO.
 // Names are descriptive guesses; unmatched against retail so far.
 
+#include "game/msg.h"
 #include "game/types.h"
 
 typedef unsigned long u32;
@@ -82,11 +83,14 @@ struct TargetReply {
 struct Hud {
     u8 pad0000[0x38];         // 0x0000
     int id;                   // 0x0038 (actor handle)
-    u8 pad003C[0x33C - 0x3C];  // 0x003C
+    u8 pad003C[0x248 - 0x3C];  // 0x003C
+    int unk248;               // 0x0248 (passed to the message printer)
+    u8 pad024C[0x33C - 0x24C];  // 0x024C
     int unk33C;               // 0x033C
     u8 pad0340[0x7A4 - 0x340];  // 0x0340
     int unk7A4;               // 0x07A4
-    u8 pad07A8[0x1500 - 0x7A8];  // 0x07A8
+    u8 pad07A8[0x14FC - 0x7A8];  // 0x07A8
+    float unk14FC;            // 0x14FC
     float unk1500;            // 0x1500
     u8 pad1504[0x1508 - 0x1504];  // 0x1504
     int unk1508;              // 0x1508
@@ -102,7 +106,9 @@ struct Hud {
     int unk15A0[4];           // 0x15A0
     u8 pad15B0[0x15B4 - 0x15B0];  // 0x15B0
     int unk15B4;              // 0x15B4
-    u8 pad15B8[0x26E4 - 0x15B8];  // 0x15B8
+    u8 pad15B8[0x15E4 - 0x15B8];  // 0x15B8
+    float unk15E4;            // 0x15E4 (HUD alpha, 0..1)
+    u8 pad15E8[0x26E4 - 0x15E8];  // 0x15E8
     Actor* unk26E4;           // 0x26E4
     u8 pad26E8[0x2730 - 0x26E8];  // 0x26E8
     float unk2730;            // 0x2730
@@ -113,6 +119,14 @@ struct Hud {
 struct HudEase {
     float target;             // 0x00
     float value;              // 0x04
+};
+
+// A button prompt of the element: a text key and an optional count.
+struct HudPrompt {
+    int key;                  // 0x00 (string key hash, 0 = no prompt)
+    int unk4;                 // 0x04
+    int count;                // 0x08
+    int total;                // 0x0C
 };
 
 // HUD element (only the fields used here).
@@ -139,7 +153,8 @@ struct HudElem {
     u8 pad60[0x80 - 0x60];    // 0x60
     int unk80;                // 0x80
     int unk84;                // 0x84
-    u8 pad88[0xA8 - 0x88];    // 0x88
+    HudPrompt prompt0;        // 0x88
+    HudPrompt prompt1;        // 0x98
     int unkA8;                // 0xA8
     u8 padAC[0xB0 - 0xAC];    // 0xAC
     float unkB0;              // 0xB0
@@ -176,7 +191,7 @@ void VFree(void* p);
 extern "C" void fn_800390F4(int inst);
 extern "C" void fn_80090D6C(int id);
 
-int SendMsg(int to, int msg, void* data);
+extern "C" int SendMsg(int to, int msg, void* data);
 int Fn800F7DEC(int a, int b, int c, int d, void* e);               // 0x800F7DEC
 float OwnerValue(Owner* owner, void* target);                     // 0x800AA050
 void ActorGetMatrix(Mtx34* m, Actor* a);
@@ -1318,6 +1333,74 @@ void HudGaugesSubtract(Hud* hud, float amount) {
     hud->unk1518 = hud->unk1518 - amount;
 }
 
+void Fn800F7F5C(int a, int b, int c, int d, void* e, float f);   // 0x800F7F5C
+extern "C" int fn_800498D0(Hud* player);
+extern "C" void fn_80037EC0(unsigned long handle, int texture, int set, u8 r, u8 g, u8 b, u8 a);
+extern "C" void fn_80167278(Hud* hud, HudPrompt* prompt, int arg);
+extern "C" void fn_80166EE0(Hud* hud, HudPrompt* prompt);
+
+// The same query helper as in u_80134164.
+inline void QueryGet(int* out, int target, unsigned long hash) {
+    QueryMsg m;
+    m.hash = hash;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
+    SendMsg(target, 0x41E, &m);
+    *out = *(int*)&m.result;
+}
+
+// Per-frame update of the element's host view: asks the player for two values, updates the four host indicators of
+// the model in slot 5 and draws the two prompts.
+extern "C" void fn_80166A70(Hud* hud, HudElem* e) {
+    if (hud != 0 && e != 0) {
+        int a;
+        int b;
+        QueryGet(&a, hud->id, 0x2DA8293C);
+        QueryGet(&b, hud->id, 0xDFF3097A);
+        if (e->unk80 != b || b == -1) {
+            e->unk80 = b;
+            e->unk84 = -1;
+        }
+        Fn800F7F5C(a, b, 0x0B59E861, fn_800498D0(hud), e, hud->unk14FC);
+        if (e->unk84 == -2) {
+            e->unk84 = SplineAssetResolve(lbl_803A7B58, 2, 1);
+        }
+        if (PlayerInHost((Actor*)hud)) {
+            if (!fn_80049940()) {
+                if (e->prompt0.key != 0) {
+                    e->unkC8.target = 1.0f;
+                } else {
+                    e->unkC8.target = 0.0f;
+                }
+                if (e->prompt1.key != 0) {
+                    e->unkD0.target = 1.0f;
+                } else {
+                    e->unkD0.target = 0.0f;
+                }
+                fn_80037EC0(lbl_8046DFA8[5].instance, AssetFind(0xD9044CBB, 0x3AE389FC), 1, 0xFF, 0xFF, 0xFF,
+                            (u8)(int)(180.0f * e->unkC8.value));
+                fn_80037EC0(lbl_8046DFA8[5].instance, AssetFind(0xD9044CBB, 0x218DB5B6), 1, 0xFF, 0xFF, 0xFF,
+                            (u8)(int)(180.0f * e->unkC8.value));
+                fn_80037EC0(lbl_8046DFA8[5].instance, AssetFind(0xD9044CBB, 0x9EC927D5), 1, 0xFF, 0xFF, 0xFF,
+                            (u8)(int)(180.0f * e->unkC8.value));
+                fn_80037EC0(lbl_8046DFA8[5].instance, AssetFind(0xD9044CBB, 0x45283AF8), 1, 0xFF, 0xFF, 0xFF,
+                            (u8)(int)(180.0f * e->unkC8.value));
+                fn_80037EC0(lbl_8046DFA8[5].instance, AssetFind(0xD9044CBB, 0x45FB01DD), 1, 0xFF, 0xFF, 0xFF,
+                            (u8)(int)(180.0f * e->unkD0.value));
+                fn_80037EC0(lbl_8046DFA8[5].instance, AssetFind(0xD9044CBB, 0x82B565F0), 1, 0xFF, 0xFF, 0xFF,
+                            (u8)(int)(180.0f * e->unkD0.value));
+                fn_80037EC0(lbl_8046DFA8[5].instance, AssetFind(0xD9044CBB, 0xB27489F5), 1, 0xFF, 0xFF, 0xFF,
+                            (u8)(int)(180.0f * e->unkD0.value));
+                fn_80037EC0(lbl_8046DFA8[5].instance, AssetFind(0xD9044CBB, 0xB27489F6), 1, 0xFF, 0xFF, 0xFF,
+                            (u8)(int)(180.0f * e->unkD0.value));
+                fn_8016A3D0(5, 255.0f * hud->unk15E4, -1, hud->unk248, 0);
+            }
+            fn_80167278(hud, &e->prompt0, hud->unk248);
+            fn_80166EE0(hud, &e->prompt1);
+        }
+    }
+}
+
 extern int lbl_804D4EF8;
 extern int lbl_804D4EFC;
 extern float lbl_804D4EE0;
@@ -1343,12 +1426,6 @@ extern "C" void fn_8016400C();
 extern "C" void fn_80164138();
 // TODO (not drafted yet, 0xCBC bytes at 0x80165DB4)
 extern "C" void fn_80165DB4();
-// TODO (not drafted yet, 0x470 bytes at 0x80166A70)
-extern "C" void fn_80166A70();
-// TODO (not drafted yet, 0x398 bytes at 0x80166EE0)
-extern "C" void fn_80166EE0();
-// TODO (not drafted yet, 0x53C bytes at 0x80167278)
-extern "C" void fn_80167278();
 // TODO (not drafted yet, 0x550 bytes at 0x801677B4)
 extern "C" void fn_801677B4();
 // TODO (not drafted yet, 0x5EC bytes at 0x80167E9C)
