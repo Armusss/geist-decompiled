@@ -1807,6 +1807,8 @@ float Vec2DistSq(float* a, float* b)
     return lbl_804D6C34 + (dx * dx + dy * dy);
 }
 
+// Retail calls Vec3DistSq from fn_800AFD48 (not inlined).
+#pragma auto_inline off
 // Squared 3D distance between two points.  Name is a descriptive guess.
 float Vec3DistSq(float* a, float* b)
 {
@@ -1816,6 +1818,7 @@ float Vec3DistSq(float* a, float* b)
 
     return dx * dx + dy * dy + dz * dz;
 }
+#pragma auto_inline on
 
 // 2D bearing and "corner" distance from an actor's integer position to `pos`.
 // The bearing is taken relative to the heading kept at +0x254 and wrapped into
@@ -2655,8 +2658,8 @@ float Vec3DistSq(float* a, float* b);
 // returns the model.
 extern "C" int fn_800AFD48(Actor* actor, int* out, int coarser) {
     PlaceF* camera = fn_800C6448();
-    Vec3 from;
     Vec3 to;
+    Vec3 from;
     float distSq;
     int lod;
 
