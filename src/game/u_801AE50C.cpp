@@ -283,7 +283,9 @@ struct EnemyObj {
     int fE4;         // 0xE4: model node name
     u8 padE8[0xF0 - 0xE8];
     char* bones;     // 0xF0
-    u8 padF4[0x10C - 0xF4];
+    u8 padF4[0x104 - 0xF4];
+    int unk104;      // 0x104: cleared on release
+    u8 pad108[0x10C - 0x108];
     void* cb10C;     // 0x10C: state copy callback
     u8 pad110[0x130 - 0x110];
     EnemyData* data; // 0x130
@@ -843,38 +845,86 @@ extern "C" int fn_801AEEF0(void* oArg) {
     return 0;
 }
 
-// TODO (not drafted yet, 0xC0 bytes at 0x801AF410): game logic
-extern "C" void fn_801AF410();
-
-// TODO (not drafted yet, 0xDC bytes at 0x801AF4D0): game logic
-extern "C" void fn_801AF4D0();
-
-// TODO (not drafted yet, 0xC8 bytes at 0x801AF5AC): game logic
-extern "C" void fn_801AF5AC();
-
-extern "C" int fn_80117FB4(void);
-
-// Only the fields fn_801AF674 reads (names are guesses).
-struct TagRef {
-    u32 hash;
-};
-struct TagHolder {
-    unsigned char pad000[0x130];
-    TagRef* tag;                               // 0x130
-};
-
-// Whether the object's tag is one of three (or fn_80117FB4 says no).
-extern "C" int fn_801AF674(TagHolder* obj) {
-    TagRef* tag;
-
-    if (obj == 0) {
+// Mode query: true when the mode is one of two, or nothing is being followed up (data->f8 is -1).
+extern "C" bool fn_801AF410(EnemyObj* o) {
+    if (o == 0) {
         return 0;
     }
-    tag = obj->tag;
+    EnemyData* d = o->data;
     if (fn_80117FB4() == 0) {
         return 1;
     }
-    switch (tag->hash) {
+    switch (d->f0) {
+    case 0x30A0D567:
+        return 1;
+    case 0xACBEC0A8:
+        return 1;
+    case 0x3529A482:
+    case 0x6D5846FD:
+        break;
+    }
+    return d->f8 == -1;
+}
+
+// The same query with one more mode in the list.
+extern "C" bool fn_801AF4D0(EnemyObj* o) {
+    if (o == 0) {
+        return 0;
+    }
+    EnemyData* d = o->data;
+    if (fn_80117FB4() == 0) {
+        return 1;
+    }
+    switch (d->f0) {
+    case 0x3147A953:
+        return 1;
+    case 0x30A0D567:
+        return 1;
+    case 0xACBEC0A8:
+        return 1;
+    case 0x6D5846FD:
+    case 0x3529A482:
+        break;
+    }
+    return d->f8 == -1;
+}
+
+// The same kind of query for the followed body: always true while f10 is set.
+extern "C" int fn_801AF5AC(EnemyObj* o) {
+    if (o == 0) {
+        return 0;
+    }
+    EnemyData* d = o->data;
+    if (d->f10 != -1) {
+        return 1;
+    }
+    if (fn_80117FB4() == 0) {
+        return 1;
+    }
+    switch (d->f0) {
+    case 0x3147A953:
+        return 1;
+    case 0xACBEC0A8:
+        return 1;
+    case 0x3529A482:
+    default:
+        if (d->f8 == -1) {
+            return 1;
+        }
+        return 0;
+    }
+}
+
+// Whether the object's tag is one of three (or fn_80117FB4 says no).
+extern "C" int fn_801AF674(EnemyObj* o) {
+    if (o == 0) {
+        return 0;
+    }
+    EnemyData* d = o->data;
+    if (fn_80117FB4() == 0) {
+        return 1;
+    }
+    switch (d->f0) {
     case 0x3147A953:
         return 1;
     case 0xACBEC0A8:
@@ -885,8 +935,25 @@ extern "C" int fn_801AF674(TagHolder* obj) {
     return 0;
 }
 
-// TODO (not drafted yet, 0xD0 bytes at 0x801AF71C): game logic
-extern "C" void fn_801AF71C();
+// Counts down data->f18 by the frame time unless the mode is one of three; true once it has run out.
+extern "C" int fn_801AF71C(EnemyObj* o) {
+    if (o == 0) {
+        return 0;
+    }
+    EnemyData* d = o->data;
+    if (fn_80117FB4() == 0) {
+        return 1;
+    }
+    switch (d->f0) {
+    case 0x3147A953:
+        return 1;
+    case 0xACBEC0A8:
+        return 1;
+    case 0x3529A482:
+        return 1;
+    }
+    return (d->f18 -= o->f138) <= 0.0f;
+}
 
 // TODO (not drafted yet, 0x790 bytes at 0x801AF7EC): game logic
 extern "C" void fn_801AF7EC();
@@ -1522,8 +1589,30 @@ extern "C" int fn_801B1F18(EnemyObj* o) {
     return found;
 }
 
-// TODO (not drafted yet, 0x100 bytes at 0x801B2168): game logic
-extern "C" void fn_801B2168();
+// Chooses the next mode (the EnemyEnterMode number is this value) from what the enemy holds or follows.
+extern "C" int fn_801B2168(EnemyObj* o) {
+    if (o == 0) {
+        return 0;
+    }
+    EnemyData* d = o->data;
+    PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+    if (d->fC != -1) {
+        if (d->f10 != -1) {
+            return 7;
+        }
+        if (fn_801B1594(o, d) != -1 && o->f5B8 * ((float)rand() / 32767.0f) > 0.5f) {
+            return 6;
+        }
+        return 4;
+    }
+    if (o->link->fBC != -1) {
+        return 1;
+    }
+    if (d->f18 > 0.0f) {
+        return 2;
+    }
+    return 0;
+}
 
 // Message 0x407 (damage); same layout as u_80181644's DamageMsg.
 struct EnemyDamageMsg {
@@ -2071,8 +2160,22 @@ extern "C" void fn_801B3610();
 // TODO (not drafted yet, 0x6FC bytes at 0x801B3DE8): game logic
 extern "C" void fn_801B3DE8();
 
-// TODO (not drafted yet, 0x78 bytes at 0x801B44E4): game logic
-extern "C" void fn_801B44E4();
+// Release: tells 0x53000000 the object is gone, stops the state machine and frees the data block.
+extern "C" void fn_801B44E4(void* oArg) {
+    if (oArg == 0) {
+        return;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyReleaseMsg msg;
+    msg.from = o->handle;
+    msg.hash = 0xEB4A0875;
+    msg.unk4 = 0;
+    SendMsg(0x53000000, 0xC14, &msg);
+    ClearStateMachine(o);
+    VFree(o->data);
+    o->data = 0;
+    o->unk104 = 0;
+}
 
 // TODO (not drafted yet, 0x260 bytes at 0x801B455C): game logic (string: Ghost_Speed_01_L)
 extern "C" void fn_801B455C();
