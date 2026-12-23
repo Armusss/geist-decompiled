@@ -237,7 +237,7 @@ static u32 gPathNodeBits[kMaxPathNodes / 32 + 1]; // 0x8044A0D0
 static u32 gPathBits[kMaxPaths / 32 + 1];         // 0x8044A3BC
 static Path gPaths[kMaxPaths];                    // 0x8044A400
 
-extern PathNode* lbl_804D4854; // node pool of the detour search (kMaxPathNodes)
+extern PathNode* gPathNodes; // node pool of the detour search (kMaxPathNodes)
 extern Path* lbl_804D4858;     // shortest open path
 
 void VFree(void* p);
@@ -758,7 +758,8 @@ extern "C" int fn_800BBAC0(Actor* actor) {
     return actor->unk598 != -1;
 }
 
-#pragma auto_inline off // retail calls it from fn_800BAEE4, fn_800BC5E4, fn_800BCE68 and fn_800BDA0C
+// retail calls it from fn_800BAEE4, fn_800BC5E4, fn_800BCE68 and fn_800BDA0C
+#pragma auto_inline off
 // NavReset: forget the actor's route and plan, then find the route it stands in again.
 extern "C" void fn_800BBCA8(void* owner) {
     Actor* actor = (Actor*)owner;
@@ -799,7 +800,8 @@ extern "C" void fn_800BC5E4(Actor* actor, Actor* target);
 extern "C" void fn_800BDC34(void* owner, Actor* target); // 0x800BDC34
 extern "C" void fn_800BCE68(Actor* actor, Vec3* target);
 
-#pragma auto_inline off // retail calls it from fn_800BC01C
+// retail calls it from fn_800BC01C
+#pragma auto_inline off
 // NavCanReach: 1 when the position is in the actor's route or the route graph leads to the route it is in (the actor
 // is added to that route's member list).
 extern "C" int fn_800BC2AC(Actor* actor, Vec3* target) {
@@ -1879,7 +1881,8 @@ extern "C" void fn_800BE218(int a, int b, IVec3* pos) {
     }
 }
 
-// NavReplanGoal: plan the way to the final target again (fn_800BFD6C has this block twice).
+// NavReplanGoal: plan the way to the final target again. fn_800BFD6C has this block twice; the first copy is written
+// out there because only that form gives retail's hoisted address.
 static inline void NavReplanGoal(Actor* actor) {
     if (actor->goal.kind == 1) {
         GoToPos(actor, &actor->goal.at.v);
@@ -2042,7 +2045,7 @@ extern "C" void fn_800BFD6C(Actor* actor) {
 // The path list helpers below are repeated blocks of fn_800C045C (free three times, insert and duplicate test twice);
 // the dead branch retail keeps after their early exits is an inlined return.
 static inline void PathNodeFree(PathNode* node) {
-    BitClear(gPathNodeBits, node - lbl_804D4854);
+    BitClear(gPathNodeBits, node - gPathNodes);
 }
 
 static inline void PathUnlink(Path* path) {
@@ -2127,7 +2130,7 @@ extern "C" void fn_800C045C(Actor* actor, Vec3* from, Vec3* to) {
     int i;
 
     ScratchAReset();
-    lbl_804D4854 = (PathNode*)ScratchAAlloc(0x40000);
+    gPathNodes = (PathNode*)ScratchAAlloc(0x40000);
     route = gRouteList[actor->navCurRoute];
     b.x = to->x;
     b.y = to->y;
@@ -2272,7 +2275,7 @@ extern "C" void fn_800C045C(Actor* actor, Vec3* from, Vec3* to) {
                 return;
             }
             gPathNodeBits[bit / 32] |= 1 << (bit & 31);
-            left = &lbl_804D4854[bit];
+            left = &gPathNodes[bit];
             bit = BitsetFirstClear(gPathNodeBits, kMaxPathNodes / 32 + 1, kMaxPathNodes);
             if (bit == -1) {
                 actor->navRoute = -1;
@@ -2280,7 +2283,7 @@ extern "C" void fn_800C045C(Actor* actor, Vec3* from, Vec3* to) {
                 return;
             }
             gPathNodeBits[bit / 32] |= 1 << (bit & 31);
-            right = &lbl_804D4854[bit];
+            right = &gPathNodes[bit];
             left->blocked = 0;
             left->wp.leg = leg;
             left->wp.edge = edge;
@@ -2476,7 +2479,7 @@ extern "C" int fn_800C2254(Path** out, Path* path) {
         return 0;
     }
     gPathNodeBits[bit / 32] |= 1 << (bit & 31);
-    node = &lbl_804D4854[bit];
+    node = &gPathNodes[bit];
     dst = node;
     (*out)->done = path->done;
     (*out)->length = path->length;
@@ -2499,7 +2502,7 @@ extern "C" int fn_800C2254(Path** out, Path* path) {
             return 0;
         }
         gPathNodeBits[bit / 32] |= 1 << (bit & 31);
-        node = &lbl_804D4854[bit];
+        node = &gPathNodes[bit];
         node->wp = src->wp;
         node->blocked = src->blocked;
         node->prev = dst;
@@ -2527,41 +2530,41 @@ extern "C" void fn_800C2514(Vec3* from, Vec3* to) {
     for (i = 0; i < sizeof(gPathNodeBits) / sizeof(u32); i++) {
         gPathNodeBits[i] = 0;
     }
-    lbl_804D4854[0].prev = 0;
-    lbl_804D4854[0].next = &lbl_804D4854[1];
-    lbl_804D4854[0].blocked = 0;
-    lbl_804D4854[0].wp.leg = -1;
-    lbl_804D4854[0].wp.edge = -1;
-    lbl_804D4854[0].wp.edge0 = -1;
-    lbl_804D4854[0].wp.dir = -1;
-    lbl_804D4854[0].wp.kind = 1;
-    v = &lbl_804D4854[0].wp.at.v;
+    gPathNodes[0].prev = 0;
+    gPathNodes[0].next = &gPathNodes[1];
+    gPathNodes[0].blocked = 0;
+    gPathNodes[0].wp.leg = -1;
+    gPathNodes[0].wp.edge = -1;
+    gPathNodes[0].wp.edge0 = -1;
+    gPathNodes[0].wp.dir = -1;
+    gPathNodes[0].wp.kind = 1;
+    v = &gPathNodes[0].wp.at.v;
     v->x = from->x;
     v->y = from->y;
     v->z = from->z;
-    lbl_804D4854[1].prev = &lbl_804D4854[0];
-    lbl_804D4854[1].next = 0;
-    lbl_804D4854[1].blocked = 1;
-    lbl_804D4854[1].wp.leg = -1;
-    lbl_804D4854[1].wp.edge = -1;
-    lbl_804D4854[1].wp.edge0 = -1;
-    lbl_804D4854[1].wp.dir = -1;
-    lbl_804D4854[1].wp.kind = 1;
-    v = &lbl_804D4854[1].wp.at.v;
+    gPathNodes[1].prev = &gPathNodes[0];
+    gPathNodes[1].next = 0;
+    gPathNodes[1].blocked = 1;
+    gPathNodes[1].wp.leg = -1;
+    gPathNodes[1].wp.edge = -1;
+    gPathNodes[1].wp.edge0 = -1;
+    gPathNodes[1].wp.dir = -1;
+    gPathNodes[1].wp.kind = 1;
+    v = &gPathNodes[1].wp.at.v;
     v->x = to->x;
     v->y = to->y;
     v->z = to->z;
     d.x = to->x - from->x;
     d.y = to->y - from->y;
     d.z = to->z - from->z;
-    gPaths[0].head = lbl_804D4854;
+    gPaths[0].head = gPathNodes;
     gPaths[0].next = 0;
     gPaths[0].done = 0;
     gPaths[0].length = fn_800E1020(&d);
     lbl_804D4858 = &gPaths[0];
     lbl_804D4858->count = 2;
-    lbl_804D4858->front = &lbl_804D4854[0];
-    lbl_804D4858->back = &lbl_804D4854[1];
+    lbl_804D4858->front = &gPathNodes[0];
+    lbl_804D4858->back = &gPathNodes[1];
     lbl_804D4858->frontTries = 0;
     lbl_804D4858->backTries = 0;
     lbl_804D4858->dir = 1;
