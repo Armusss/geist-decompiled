@@ -131,7 +131,7 @@ void SystemPumpBusy(void);
 void ARAMLevelLoaded(void);
 
 extern u32 lbl_804D2580;   // system flag bits
-extern int lbl_804D4118;
+extern GXTexObj* lbl_804D4118;   // texture drawn by the system thread
 extern float lbl_804D4094;
 extern float lbl_804D2560;
 
@@ -354,7 +354,7 @@ extern "C" void fn_800062EC(float dt) {
 }
 
 // LoadingSetState
-extern "C" void fn_80006D20(int v) { lbl_804D4118 = v; }
+extern "C" void fn_80006D20(GXTexObj* v) { lbl_804D4118 = v; }
 
 extern "C" void fn_80006D28(void) {}
 
@@ -482,7 +482,7 @@ extern ScreenRect lbl_804D400C;   // screen rectangle
 extern int lbl_804D4084;
 extern int lbl_804D2548;
 extern float lbl_804D2540;
-extern int lbl_804D405C;
+extern void (*lbl_804D405C)(int);   // reset callback
 extern int lbl_804D4060;
 extern int lbl_804D4048;
 extern u8 lbl_804D403C, lbl_804D403D, lbl_804D403E;
@@ -511,7 +511,7 @@ extern "C" void fn_800071CC(int x, int y) {
     GXSetScissorBoxOffset(x * (r->x1 - r->x0) / 640, y * (r->y1 - r->y0) / 448);
 }
 
-extern "C" void fn_80008790(int a, int b) {
+extern "C" void fn_80008790(void (*a)(int), int b) {
     lbl_804D405C = a;
     lbl_804D4060 = b;
 }
@@ -902,11 +902,14 @@ extern "C" void fn_80006558(int on) {
     }
 }
 
+// retail calls this out of line (fn_800067F8)
+#pragma auto_inline off
 extern "C" void fn_800065A4(void) {
     fn_8000BC5C(0);
     fn_8000BC5C(-1);
     lbl_804D4070 = 0;
 }
+#pragma auto_inline on
 
 extern "C" void fn_80005CEC(void) {
     PADStatus* p = lbl_803CFEE0;
@@ -973,7 +976,130 @@ extern "C" void fn_80009E44(int arg, int skip) {
 
 // Functions not drafted yet (symbol names are still the placeholders):
 // TODO (not drafted yet, 0x180 bytes at 0x800065D8): fn_800065D8
-// TODO (not drafted yet, 0x524 bytes at 0x800067F8): fn_800067F8
+struct TrailBuffer {
+    float* verts;   // 0x00: xyz vertex ring
+    int count;      // 0x04
+    int end;        // 0x08
+    int max;        // 0x0C
+    u8 base[4];     // 0x10
+    float dr;       // 0x14
+    float dg;       // 0x18
+    float db;       // 0x1C
+    float da;       // 0x20
+};
+void TrailBufferInit(TrailBuffer* t, float* points, u32 count, u32 a, u32 b, u32 c, u32 d, u8 r, u8 g, u8 bl, u8 al);
+void GfxSetMaterial(void* material);
+void CubeTevOneStageTextured();
+void GfxLoadTexObj(GXTexObj* obj, int map);
+extern "C" {
+void fn_800065D8(void);
+void fn_80006D2C(int a, int b);
+void fn_800E1BD8(int a, int b, int c, int d, int e);
+void fn_801D8A68(int mode);
+void MusicStop(void);
+}
+extern int lbl_804D4114;            // trail buffers are set up
+extern int lbl_804D4068;
+extern u8 lbl_8034F198[4][4];       // trail colours, one per controller
+extern float lbl_803DA0C0[4][32][3];
+extern TrailBuffer lbl_803DA6C0[4];
+
+// The same four rumble-motor calls appear three times in retail (fn_800067F8 and fn_800065D8's callers).
+static inline void PadStopRumble() {
+    fn_800E1BD8(0, 0, 1, 0, 0);
+    fn_800E1BD8(1, 0, 1, 0, 0);
+    fn_800E1BD8(2, 0, 1, 0, 0);
+    fn_800E1BD8(3, 0, 1, 0, 0);
+}
+
+// SystemThread: watches the reset button and redraws the last picture each time the thread is resumed.
+extern "C" void fn_800067F8(void) {
+    lbl_804D40E8 = OSGetCurrentThread();
+    if (lbl_804D4114 == 0) {
+        lbl_804D4114 = 1;
+        for (int i = 0; i < 4; i++) {
+            u8 r = lbl_8034F198[i][0];
+            u8 g = lbl_8034F198[i][1];
+            u8 b = lbl_8034F198[i][2];
+            TrailBufferInit(&lbl_803DA6C0[i], lbl_803DA0C0[i][0], 32, r, g, b, 0xFF, r >> 1, g >> 1, b >> 1, 0);
+        }
+    }
+    for (;;) {
+        OSSuspendThread(lbl_804D40E8);
+        OSCheckActiveThreads();
+        if (lbl_804D4068 == 0) {
+            if (OSGetResetButtonState() != 0) {
+                lbl_804D4050 = 1;
+            }
+            if (lbl_804D4050 != 0 && OSGetResetButtonState() == 0) {
+                lbl_804D4054 = 1;
+                PadStopRumble();
+            }
+            if (lbl_804D4050 != 0 && lbl_804D4054 != 0 && lbl_804D4058 == 0) {
+                lbl_804D4050 = 0;
+                lbl_804D4054 = 0;
+                PADRecalibrate(0xF0000000);
+                MusicStop();
+                if (lbl_804D405C != 0) {
+                    lbl_804D405C(lbl_804D4060);
+                }
+                VISetBlack(TRUE);
+                VIFlush();
+                VIWaitForRetrace();
+                if (DVDCheckDisk()) {
+                    OSReport("Resetting: code=%d\n", lbl_804D2550);
+                    PadStopRumble();
+                    OSResetSystem(0, lbl_804D2550, 0);
+                } else {
+                    PadStopRumble();
+                    OSReport("Resetting: Hot Reset\n", lbl_804D2550);
+                    OSResetSystem(1, 0, 0);
+                }
+            }
+        }
+        GXSetCurrentGXThread();
+        fn_800065D8();
+        if (lbl_804D4118 != 0) {
+            GfxSetVtxDesc(2);
+            GfxSetMaterial(0);
+            CubeTevOneStageTextured();
+            // written out: retail's stack order differs from what inlining Ortho2D gives here
+            Mtx44 id;
+            Mtx44 ortho;
+            C_MTXOrtho(ortho, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, -1.0f);
+            GXSetProjection(ortho, GX_ORTHOGRAPHIC);
+            PSMTX44Identity(id);
+            GXLoadPosMtxImm((float(*)[4])id, 0);
+            GXSetCurrentMtx(0);
+            lbl_804D4038 = 0;
+            GXSetAlphaUpdate(GX_FALSE);
+            GXSetColorUpdate(GX_TRUE);
+            GfxSetCullMode(0);
+            GfxLoadTexObj(lbl_804D4118, 0);
+            fn_801D8A68(2);
+            GXSetZMode(GX_TRUE, GX_ALWAYS, GX_FALSE);
+            GXBegin(GX_QUADS, GX_VTXFMT2, 4);
+            GXPosition3f32(0.0f, 0.0f, 0.0f);
+            GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(0.0f, 1.0f, 0.0f);
+            GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
+            GXTexCoord2f32(0.0f, 1.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(1.0f, 1.0f, 0.0f);
+            GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
+            GXTexCoord2f32(1.0f, 1.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(1.0f, 0.0f, 0.0f);
+            GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
+            GXTexCoord2f32(1.0f, 0.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+        }
+        fn_80006D2C(-4, 0);
+        fn_800065A4();
+    }
+}
 // TODO (not drafted yet, 0x334 bytes at 0x80006D2C): fn_80006D2C
 // TODO (not drafted yet, 0x1AC bytes at 0x80007254): fn_80007254
 // TODO (not drafted yet, 0x21C bytes at 0x80007400): fn_80007400
