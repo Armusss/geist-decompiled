@@ -1095,6 +1095,8 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   fn_801140E8 317, fn_801145FC 209, fn_8011498C 173, fn_80114C4C 157 (all wait for the asm VecNormalize; C stand-in).
   GfxLightsFlush now takes the three arguments it forwards (mangled GfxLightsFlush__Fv ->
   GfxLightsFlush__FP11_GXLightObjP14TevLightParamsi; Lead to confirm). fn_800A3990 takes (int id).
+- u_80192AC4: fn_80193350 first source, 36 diffs (retail holds &lbl_803A8FD8[13].anims[v] in r27; pointer local,
+  reference and helper forms were worse; new static inline QueryGet, a copy of the one in u_8022CE78).
 
 ## 6. Archive
 
