@@ -129,7 +129,8 @@ extern int lbl_804D42FC;
 extern Vec3* lbl_804D42F0;
 extern CollTri* lbl_804D42F4;
 extern StreamSlot* lbl_804D42F8;
-int fn_800331F8(Vec3* org, void* b, void* p18, void* p30, Vec3* pos, Vec3* nrm, float* t);
+struct CollBox;
+int fn_800331F8(Vec3* org, Vec3* end, CollBox* box, PlaceF* place, Vec3* pos, Vec3* nrm, float* t);
 void fn_80034F74(void* node);
 int fn_80036A04(Vec3* org, Vec3* dir, Vec3* a, Vec3* b, Vec3* c, float* t, float* u, float* v);
 }
@@ -2646,17 +2647,10 @@ extern "C" int fn_80032200() {
 // TODO (not drafted yet, 0x120 bytes at 0x80032D34)
 // TODO (not drafted yet, 0x180 bytes at 0x80032E54)
 extern "C" void fn_80032E54();
-// TODO (not drafted yet, 0x224 bytes at 0x80032FD4)
-extern "C" void fn_80032FD4();
-// TODO (not drafted yet, 0x1E8 bytes at 0x800331F8)
 // TODO (not drafted yet, 0x70 bytes at 0x800333E0)
 // TODO (not drafted yet, 0x54 bytes at 0x80033450)
 // TODO (not drafted yet, 0x314 bytes at 0x800334A4)
 // TODO (not drafted yet, 0x328 bytes at 0x800337B8)
-// TODO (not drafted yet, 0x654 bytes at 0x80033AE0)
-extern "C" void fn_80033AE0();
-// TODO (not drafted yet, 0x488 bytes at 0x80034134)
-extern "C" void fn_80034134();
 // TODO (not drafted yet, 0x1BC bytes at 0x800345BC)
 extern "C" void fn_800345BC();
 // TODO (not drafted yet, 0x6B8 bytes at 0x80034778)
@@ -2992,7 +2986,7 @@ extern "C" int fn_80032D34(Vec3* org, void* b, Rec18* p18, Mtx34* p30, int count
     int i;
     int found = 0;
     for (i = 0; i < count; i++) {
-        if (fn_800331F8(org, b, &p18[i], &p30[i], &pos, &nrm, &t)) {
+        if (fn_800331F8(org, (Vec3*)b, (CollBox*)&p18[i], (PlaceF*)&p30[i], &pos, &nrm, &t)) {
             float d = SqDist(&pos, org);
             if (d < best) {
                 *outIndex = i;
@@ -3004,6 +2998,91 @@ extern "C" int fn_80032D34(Vec3* org, void* b, Rec18* p18, Mtx34* p30, int count
         }
     }
     return found;
+}
+
+// Half size and centre of a box {min, max}; used for both boxes of fn_80032FD4.
+inline void BoxHalfCenter(Vec3* half, Vec3* center, const CollBox* box) {
+    half->x = 0.5f * (box->max.x - box->min.x);
+    center->x = box->max.x - half->x;
+    half->y = 0.5f * (box->max.y - box->min.y);
+    center->y = box->max.y - half->y;
+    half->z = 0.5f * (box->max.z - box->min.z);
+    center->z = box->max.z - half->z;
+}
+
+extern "C" {
+int fn_80033AE0(Vec3* halfA, Vec3* centerA, Vec3* axesA, Vec3* halfB, Vec3* centerB, Vec3* axesB);
+int fn_80034134(Vec3* seg, CollBox* box, Vec3* pos, Vec3* nrm, float* t);
+}
+
+// 0x80032FD4: do two placed boxes overlap? Builds centre, half size and axes of both.
+extern "C" int fn_80032FD4(CollBox* boxA, PlaceF* placeA, CollBox* boxB, PlaceF* placeB) {
+    Vec3 axesA[3];
+    Vec3 axesB[3];
+    Vec3 halfA;
+    Vec3 halfB;
+    Vec3 worldA;
+    Vec3 worldB;
+    Vec3 centerA;
+    Vec3 centerB;
+
+    VecCopy(&axesA[0], (Vec3*)&placeA->rot.m[0]);
+    VecCopy(&axesB[0], (Vec3*)&placeB->rot.m[0]);
+    VecCopy(&axesA[1], (Vec3*)&placeA->rot.m[1]);
+    VecCopy(&axesB[1], (Vec3*)&placeB->rot.m[1]);
+    VecCopy(&axesA[2], (Vec3*)&placeA->rot.m[2]);
+    VecCopy(&axesB[2], (Vec3*)&placeB->rot.m[2]);
+    BoxHalfCenter(&halfA, &centerA, boxA);
+    fn_800A0100(placeA);
+    fn_800A0094(&centerA, &centerA);
+    worldA.x = placeA->pos.x + centerA.x;
+    worldA.y = placeA->pos.y + centerA.y;
+    worldA.z = placeA->pos.z + centerA.z;
+    BoxHalfCenter(&halfB, &centerB, boxB);
+    fn_800A0100(placeB);
+    fn_800A0094(&centerB, &centerB);
+    worldB.x = placeB->pos.x + centerB.x;
+    worldB.y = placeB->pos.y + centerB.y;
+    worldB.z = placeB->pos.z + centerB.z;
+    return fn_80033AE0(&halfA, &worldA, axesA, &halfB, &worldB, axesB);
+}
+
+// 0x800331F8: segment start-end against one placed box (in its own frame). Returns 1 with the hit point and normal,
+// -1 when start is inside the box, 0 for a miss or an empty segment.
+extern "C" int fn_800331F8(Vec3* start, Vec3* end, CollBox* box, PlaceF* place, Vec3* pos, Vec3* nrm, float* t) {
+    Vec3 seg[2];
+    Vec3 localStart;
+    Vec3 localEnd;
+    int r;
+
+    localStart.x = start->x - place->pos.x;
+    localStart.y = start->y - place->pos.y;
+    localStart.z = start->z - place->pos.z;
+    localEnd.x = end->x - place->pos.x;
+    localEnd.y = end->y - place->pos.y;
+    localEnd.z = end->z - place->pos.z;
+    if (start->x == end->x && start->y == end->y && start->z == end->z)
+        return 0;
+    lbl_80449068 = *place;
+    fn_800A0094(&seg[0], &localStart);
+    fn_800A0094(&seg[1], &localEnd);
+    r = fn_80034134(seg, box, pos, nrm, t);
+    if (r == 1) {
+        fn_800A0100(place);
+        fn_800A0094(&localStart, pos);
+        fn_800A0094(nrm, nrm);
+        pos->x = localStart.x + place->pos.x;
+        pos->y = localStart.y + place->pos.y;
+        pos->z = localStart.z + place->pos.z;
+        return 1;
+    }
+    if (r == -1) {
+        VecCopy(pos, start);
+        nrm->x = nrm->y = nrm->z = 0.0f;
+        *t = 0.0f;
+        return -1;
+    }
+    return 0;
 }
 
 // 0x800333E0: test a box against the node table with an identity matrix
