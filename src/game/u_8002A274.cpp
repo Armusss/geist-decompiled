@@ -1069,34 +1069,34 @@ extern "C" float fn_8002FE64(const Vec3* start, const Vec3* dir, const Vec3* v0,
     float r, s, t;
     float r0, s0, t0;
     float dist, dist0;
-    float a00 = VecSqLen(dir);
-    float a01 = -VecDot(dir, e0);
     float dx = v0->x - start->x;
     float dy = v0->y - start->y;
+    float dz = v0->z - start->z;
+    float a00 = VecSqLen(dir);
+    float a01 = -VecDot(dir, e0);
     float a02 = -VecDot(dir, e1);
     float a11 = VecDot(e0, e0);
     float a12 = VecDot(e0, e1);
-    float dz = v0->z - start->z;
+    float a22 = VecDot(e1, e1);
+    float b0 = -DotXYZ(dx, dy, dz, dir);
+    float b1 = DotXYZ(dx, dy, dz, e0);
+    float b2 = DotXYZ(dx, dy, dz, e1);
+    float nx = e0->y * e1->z - e0->z * e1->y;
     float ny = e0->z * e1->x - e0->x * e1->z;
     float nz = e0->x * e1->y - e0->y * e1->x;
-    float a22 = VecDot(e1, e1);
-    float b1 = DotXYZ(dx, dy, dz, e0);
-    float b0 = -DotXYZ(dx, dy, dz, dir);
-    float nx = e0->y * e1->z - e0->z * e1->y;
     float dn = dir->x * nx + dir->y * ny + dir->z * nz;
-    float b2 = DotXYZ(dx, dy, dz, e1);
 
     if (dn * dn >= 1.1920929e-7f * a00 * (nx * nx + ny * ny + nz * nz)) {
-        float cof02 = a01 * a12 - a02 * a11;
         float cof00 = a11 * a22 - a12 * a12;
-        float cof12 = a02 * a01 - a00 * a12;
         float cof01 = a02 * a12 - a01 * a22;
-        float inv = 1.0f / (a00 * cof00 + a01 * cof01 + a02 * cof02);
-        float rhs2 = -b2 * inv;
+        float cof02 = a01 * a12 - a02 * a11;
         float cof11 = a00 * a22 - a02 * a02;
-        float rhs0 = -b0 * inv;
+        float cof12 = a02 * a01 - a00 * a12;
         float cof22 = a00 * a11 - a01 * a01;
+        float inv = 1.0f / (a00 * cof00 + a01 * cof01 + a02 * cof02);
+        float rhs0 = -b0 * inv;
         float rhs1 = -b1 * inv;
+        float rhs2 = -b2 * inv;
 
         r = cof00 * rhs0 + cof01 * rhs1 + cof02 * rhs2;
         s = cof01 * rhs0 + cof11 * rhs1 + cof12 * rhs2;
