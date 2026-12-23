@@ -229,6 +229,8 @@ extern "C" void fn_8009EC5C(int* out)
     out[8] = (b[0] * a[1] + 0x800 - b[1] * a[0]) / 0x1000;
 }
 
+// Retail calls this from fn_800A5558 (bl, not expanded), so it is not an auto-inline candidate there.
+#pragma auto_inline off
 // Convert an actor's fixed-point 3x4 matrix to floating point. The rotation
 // part is scaled out of Q12; the translation row is already integral.
 void ActorGetMatrix(Mtx34* mtx, Actor* actor)
@@ -242,6 +244,7 @@ void ActorGetMatrix(Mtx34* mtx, Actor* actor)
     for (; i < 12; i++)
         mtx->m[i] = (float)src->m[i];
 }
+#pragma auto_inline on
 
 // Convert a placement's floating-point 3x4 transform into the Q12 fixed-point
 // form used by actors: the rotation part is scaled by 4096, the translation row
@@ -2926,19 +2929,24 @@ struct AgentSlot {
     int fF0;                       // 0xF0
     unsigned char padF4[0x08];
     void (*cbFC)(AgentSlot*);      // 0xFC
-    unsigned char pad100[0x04];
-    void (*cb104)(AgentSlot*);     // 0x104
-    unsigned char pad108[0x08];
+    void (*cb100)(AgentSlot*);     // 0x100
+    int (*cb104)(AgentSlot*);      // 0x104  0 ends the agent's update
+    void (*cb108)(AgentSlot*);     // 0x108
+    void (*cb10C)(AgentSlot*);     // 0x10C
     void (*cb110)(AgentSlot*);     // 0x110
     void (*cb114)(AgentSlot*);     // 0x114
-    unsigned char pad118[0x10];
+    float (*cb118)(AgentSlot*);    // 0x118
+    unsigned char pad11C[0x0C];
     int f128;                      // 0x128
     unsigned char pad12C[0x0C];
     float f138;                    // 0x138
     float f13C;                    // 0x13C
-    unsigned char pad140[0xE0];
+    float f140;                    // 0x140
+    unsigned char pad144[0xDC];
     int f220;                      // 0x220
-    unsigned char pad224[0x1C];
+    unsigned char pad224[0x14];
+    int f238;                      // 0x238  attached object handle
+    unsigned char pad23C[0x04];
     float velX;                    // 0x240
     float velY;                    // 0x244
     float velZ;                    // 0x248
@@ -2949,12 +2957,21 @@ struct AgentSlot {
     unsigned char sub270[0x50];    // 0x270
     unsigned char pad2C0[0x330];
     void* extra;                   // 0x5F0
-    unsigned char pad5F4[0x304];
+    unsigned char pad5F4[0x18];
+    int f60C;                      // 0x60C  actor this agent rides on (-1 = none)
+    int rideX, rideY, rideZ;       // 0x610  that actor's position last frame
+    unsigned char pad61C[0x0C];
+    unsigned char sound[0x30];     // 0x628
+    unsigned char zone[0x2A0];     // 0x658
     int state;                     // 0x8F8
     float f8FC;                    // 0x8FC
-    unsigned char pad900[0x14];
+    float f900;                    // 0x900  zone radius
+    unsigned char pad904[0x10];
     int f914;                      // 0x914
+    unsigned char pad918[0x04];
     float f91C;                    // 0x91C
+    short stepCount;               // 0x920  updates per frame
+    short step;                    // 0x922
 };
 
 // Default state tallies, copied into a local each frame.
@@ -3739,9 +3756,9 @@ void NeoAgentSystemCreate(void)
     }
 }
 
-extern "C" void fn_80026680(int id, void (*handler)(void), int arg);
+extern "C" void fn_80026680(int id, void* handler, int arg);
 extern "C" void fn_80026660(int id, void (*handler)(void), int arg);
-extern "C" void fn_800A6054(void);
+extern "C" void fn_800A6054(int type, unsigned char* data, int size);
 extern "C" void fn_800AB2B0(void);
 
 // Resets the agent system and registers the two callbacks that live in this
@@ -3761,14 +3778,290 @@ void NeoAgentSystemInit(void)
     lbl_804D479C = 4;
 }
 
-// TODO fn_800A5558 (0x458 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800A5558(void);
+struct Msg405 {
+    Actor* target;                 // 0x00
+    void* self;                    // 0x04
+    int selfId;                    // 0x08
+    int value;                     // 0x0C
+    int reply;                     // 0x10
+    int pad14[3];                  // 0x14  not used; the size gives retail's stack frame
+};
 
-// TODO fn_800A59B0 (0x6A4 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800A59B0(void);
+struct Msg406 {
+    Actor* target;                 // 0x00
+    void* self;                    // 0x04
+    int selfId;                    // 0x08
+    int pad0C;                     // 0x0C
+};
 
-// TODO fn_800A6054 (0x144 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800A6054(void);
+// The part of the touched actor used here.
+struct TouchActor {
+    unsigned char pad00[0x30];
+    void (*handler)(int msg, void* data);  // 0x30
+    unsigned char pad34[4];
+    unsigned int id;               // 0x38
+    unsigned char pad3C[4];
+    void* bounds;                  // 0x40
+};
+
+struct ZoneList;
+void ZoneUnlinkNode(ZoneList* list, unsigned long node);
+int ModelBoneHitBox(int a, int b, int c, int d);
+extern "C" void fn_8016D864(void* out, void* src);
+
+// The handle of a live agent, or -1. Retail expands this in fn_800A5558 (four times) and fn_800A59B0.
+static inline unsigned int AgentHandle(void* agent)
+{
+    unsigned int handle = *(unsigned int*)((char*)agent + 0x38);
+
+    if ((int)(handle >> 24) == 0x13 && fn_800A1F94(handle)) {
+        return handle;
+    }
+    return 0xFFFFFFFF;
+}
+
+// 0x800A5558: an agent's zone event: `phase` 0 enter, 1 stay, 2 leave.
+extern "C" int fn_800A5558(int phase, TouchActor* other, AgentSlot* self, float value)
+{
+    if (other == 0) {
+        return 1;
+    }
+    switch (phase) {
+    case 0: {
+        Msg405 msg;
+        msg.self = self;
+        msg.selfId = AgentHandle(self);
+        msg.target = (Actor*)other;
+        msg.value = (int)value;
+        msg.reply = 1;
+        other->handler(0x405, &msg);
+        if (msg.reply == 0) {
+            ZoneUnlinkNode((ZoneList*)self->zone, (unsigned long)other);
+        }
+        break;
+    }
+    case 2: {
+        Msg406 msg;
+        msg.self = self;
+        msg.selfId = AgentHandle(self);
+        msg.target = (Actor*)other;
+        other->handler(0x406, &msg);
+        break;
+    }
+    case 1: {
+        Msg406 msg;
+        Mtx34 selfMtx;
+        Mtx34 otherMtx;
+        unsigned char selfBox[0x18];
+        unsigned char otherBox[0x18];
+
+        msg.self = self;
+        msg.selfId = AgentHandle(self);
+        msg.target = (Actor*)other;
+        ActorGetMatrix(&selfMtx, (Actor*)self);
+        ActorGetMatrix(&otherMtx, (Actor*)other);
+        fn_8016D864(selfBox, ((TouchActor*)self)->bounds);
+        fn_8016D864(otherBox, other->bounds);
+        other->handler(0x422, &msg);
+        if ((int)(other->id >> 24) == 0xA &&
+            !ModelBoneHitBox((int)selfBox, (int)&selfMtx, (int)otherBox, (int)&otherMtx)) {
+            Msg406 leave;
+            leave.self = self;
+            leave.selfId = AgentHandle(self);
+            leave.target = (Actor*)other;
+            other->handler(0x406, &leave);
+            ZoneUnlinkNode((ZoneList*)self->zone, (unsigned long)other);
+        }
+        break;
+    }
+    }
+    return 1;
+}
+
+// Square root through the paired-single estimates (stand-in for the FastSqrt asm block, which may only be
+// used once the whole unit matches).
+static inline float NeoAgentSqrt(float x)
+{
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = __fres((float)__frsqrte(x));
+    }
+    return r;
+}
+
+struct NeoAgentEventMsg {
+    int sender;                    // 0x00  not set
+    int value;                     // 0x04
+    unsigned int target;           // 0x08
+    unsigned int key;              // 0x0C
+};
+
+extern "C" void SoundSetMove(void* set, float* pos, float dt);
+struct IVec3;
+void ZoneUpdate(void* zone, IVec3* pos);
+struct ZoneObject;
+void ZoneObjectSetSlot18(ZoneObject* obj, float value);
+void TalkPlay(void* who, int line);
+int ExtraTrailUpdate(ExtraHolder* holder, float dt);
+void ActorUpdateBoneBounds(void* actor);
+extern "C" void fn_8029B070(void* owner, unsigned long key);
+
+// 0x800A59B0: the movement and callbacks of one agent for this frame.
+extern "C" void fn_800A59B0(AgentSlot* agent)
+{
+    static unsigned int sToolHash = AINeoNameHash("TOOL");
+    int i;
+
+    if (agent->f128 != sToolHash) {
+        float vx = agent->velX;
+        float vy = agent->velY;
+        float vz = agent->velZ;
+        float radius;
+
+        if (fn_80049940() == 0) {
+            vx *= 5.0f;
+            vy *= 5.0f;
+            vz *= 5.0f;
+        }
+        radius = (1024.0f > agent->f900) ? 1024.0f : agent->f900;
+        ZoneObjectSetSlot18((ZoneObject*)agent->zone, NeoAgentSqrt(vx * vx + vy * vy + vz * vz) + radius);
+        ZoneUpdate(agent->zone, (IVec3*)&agent->ix);
+    }
+    if (agent->cbFC != 0) {
+        agent->cbFC(agent);
+    }
+
+    for (i = 0; i < agent->stepCount; i++) {
+        agent->step = i;
+        if (agent->step != agent->stepCount - 1 && agent->id != 0xFFFFFFFF) {
+            NeoAgentEventMsg msg;
+            msg.target = agent->id;
+            msg.key = 0xD21816DE;
+            msg.value = 0;
+            SendMsg(agent->id, 0xc14, &msg);
+        }
+        if (agent->cb104 != 0 && agent->cb104(agent) == 0) {
+            return;
+        }
+        if (agent->cb108 != 0) {
+            agent->cb108(agent);
+        }
+        if (agent->cb10C != 0) {
+            agent->cb10C(agent);
+        }
+        if (agent->cb100 != 0) {
+            agent->cb100(agent);
+        }
+        if (agent->cb110 != 0) {
+            agent->cb110(agent);
+        }
+        if (agent->extra != 0 && ExtraTrailUpdate((ExtraHolder*)agent->extra, agent->f138) != 0) {
+            agent->posX = (float)agent->ix;
+            agent->posY = (float)agent->iy;
+            agent->posZ = (float)agent->iz;
+        }
+        if (gNeoAgentCursor == ((char*)agent - (char*)lbl_804D47D0) / 0x928 &&
+            HasCondition(agent->sub270, 0x1B) == 0 && agent->step == agent->stepCount - 1) {
+            ActorUpdateBoneBounds(agent);
+        }
+        if (agent->cb118 != 0) {
+            if (agent->cb118(agent) < 0.1f) {
+                agent->f140 = agent->f140 + agent->f138;
+            } else {
+                agent->f140 = 0.0f;
+            }
+        } else {
+            float scale = agent->f138 / 1000.0f;
+            agent->posX = agent->velX * scale + agent->posX;
+            agent->posY = agent->velY * scale + agent->posY;
+            agent->posZ = agent->velZ * scale + agent->posZ;
+            agent->ix = (int)agent->posX;
+            agent->iy = (int)agent->posY;
+            agent->iz = (int)agent->posZ;
+        }
+        if (agent->f60C != -1) {
+            Msg400 reply;
+            if (SendMsg(agent->f60C, 0x400, &reply) != 0 && reply.actor != 0) {
+                agent->rideX = ((AgentSlot*)reply.actor)->ix - agent->rideX;
+                agent->rideY = ((AgentSlot*)reply.actor)->iy - agent->rideY;
+                agent->rideZ = ((AgentSlot*)reply.actor)->iz - agent->rideZ;
+                agent->ix += agent->rideX;
+                agent->iy += agent->rideY;
+                agent->iz += agent->rideZ;
+                agent->posX = (float)agent->ix;
+                agent->posY = (float)agent->iy;
+                agent->posZ = (float)agent->iz;
+                agent->rideX = ((AgentSlot*)reply.actor)->ix;
+                agent->rideY = ((AgentSlot*)reply.actor)->iy;
+                agent->rideZ = ((AgentSlot*)reply.actor)->iz;
+            }
+        }
+    }
+
+    if (HasCondition(agent->sub270, 9) != 0 || HasCondition(agent->sub270, 10) != 0) {
+        agent->f8FC = 0.0f;
+        agent->state = 4;
+        if (agent->f238 != -1 && (int)((unsigned int)agent->f238 >> 24) == 3) {
+            fn_800B6EDC(agent->f238, 0);
+            agent->f238 = -1;
+        }
+        fn_8029B070(agent, 0);
+        if (HasCondition(agent->sub270, 0xF) == 0) {
+            TalkPlay((void*)AgentHandle(agent), 8);
+        }
+        ActorPlayAnim(agent->id, 0xDC0E188E, agent->id);
+    }
+    SoundSetMove(agent->sound, &agent->posX, agent->f138);
+    ActorRelinkOwners((Actor*)agent);
+}
+
+// Header of the agent table chunk.
+struct NeoAgentTableHeader {
+    int version;                   // 0x00  0x18
+    int count;                     // 0x04  definition records
+    int dynamicCount;              // 0x08  dynamic agent slots
+};
+
+void FatalError(const char* message);
+extern "C" void FileFlushBuffer(void* data, int size);
+
+// 0x800A6054: chunk handler of the AI agent table (type 0x13).
+extern "C" void fn_800A6054(int type, unsigned char* data, int size)
+{
+    if (type == 0x13) {
+        NeoAgentTableHeader* hdr = (size > 0) ? (NeoAgentTableHeader*)data : 0;
+
+        data += sizeof(NeoAgentTableHeader);
+        size -= sizeof(NeoAgentTableHeader);
+        FileFlushBuffer(hdr, sizeof(NeoAgentTableHeader));
+        if (hdr->version < 0x18) {
+            FatalError("AI Template format changed:  rebuild the level");
+        } else if (hdr->version > 0x18) {
+            FatalError("AI Template format changed:  rebuild code");
+        } else {
+            gNeoAgentExtraCount = gNeoAgentDynamicCount = hdr->dynamicCount;
+            lbl_804D47CC = hdr->count;
+            if (lbl_804D47CC > 0) {
+                bool valid = false;
+                if (size > 0 && lbl_804D47CC * sizeof(AINeoAgentDef) > 0) {
+                    valid = true;
+                }
+                lbl_804D47D4 = valid ? data : 0;
+                data += lbl_804D47CC * sizeof(AINeoAgentDef);
+                size -= lbl_804D47CC * sizeof(AINeoAgentDef);
+                FileFlushBuffer(lbl_804D47D4, lbl_804D47CC * sizeof(AINeoAgentDef));
+                valid = false;
+                if (size > 0 && gNeoAgentDynamicCount * sizeof(NeoAgentSlot) > 0) {
+                    valid = true;
+                }
+                lbl_804D47D8 = valid ? (int)data : 0;
+                FileFlushBuffer((void*)lbl_804D47D8, gNeoAgentDynamicCount * sizeof(NeoAgentSlot));
+            }
+        }
+    }
+}
 
 // TODO fn_800A6198 (0xD80 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
 extern "C" void fn_800A6198(int slot, void* data);
