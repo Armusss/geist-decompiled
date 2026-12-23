@@ -42,7 +42,9 @@ struct CreatureOps {
 };
 
 struct Creature {
-    u8 pad000[0xD4];
+    u8 pad000[0x84];
+    Vec3 pos;               // 0x084
+    u8 pad090[0x44];
     int unkD4;              // 0x0D4
     u8 pad0D8[0x24];
     void* fnFC;             // 0x0FC
@@ -54,16 +56,21 @@ struct Creature {
     CreatureAi* ai;         // 0x130
     u8 pad134[4];
     float dt;               // 0x138
-    u8 pad13C[0xE4];
+    u8 pad13C[0xE0];
+    int unk21C;             // 0x21C
     int unk220;             // 0x220
-    u8 pad224[0x44];
+    u8 pad224[8];
+    int unk22C;             // 0x22C
+    u8 pad230[0x38];
     int hp;                 // 0x268
     int unk26C;             // 0x26C
     u8 flags270[0x18];      // 0x270
     int unk288;             // 0x288
     u8 pad28C[0x38];
     int maxHp;              // 0x2C4
-    u8 pad2C8[0x334];
+    u8 pad2C8[0x2F0];
+    float unk5B8;           // 0x5B8
+    u8 pad5BC[0x40];
     void* fn5FC;            // 0x5FC
     void* fn600;            // 0x600
     void* fn604;            // 0x604
@@ -84,10 +91,12 @@ struct Msg400 {
     int unk1C;      // 0x1C
 };
 
-// The actor a target slot points at (only its id is read here).
+// The actor a target slot points at (only its position and id are read here).
 struct CreatureTarget {
-    u8 pad00[0x38];
-    int id;  // 0x38
+    u8 pad00[0x24];
+    IVec3 fixedPos;  // 0x24
+    u8 pad30[8];
+    int id;          // 0x38
 };
 
 extern CreatureOps lbl_803ADBF8[];
@@ -157,6 +166,51 @@ void fn_800DDA24(int actor, int v);
 void fn_800BC5A8(Creature* c, Vec3* at);
 }
 void CreatureSeekCallback(Creature* c, void* target);
+
+struct Actor;
+struct Owner;
+float OwnerValue(Owner* o, void* arg);
+int ActorAim(int* out, Actor* actor, int arg);
+float ActorAimAngleToPos(void* actor, Vec3* pos);
+float ActorAngleToPos(void* actor, Vec3* pos);
+Owner* GetPlayer();
+float __fabsf(float x);
+extern "C" {
+void fn_800E1098(float scale, Vec3* io, Vec3* in);
+int fn_8020B97C(void* obj);
+int fn_80162940(void* set, int i);
+void fn_80162610(Creature* c, void* set, int i);
+void fn_800C748C(void* self);
+int rand(void);
+}
+
+// Name hash (the same inline as in the other state machine units).
+extern unsigned char __upper_map[256];
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+inline u32 StrHash(const char* s) {
+    int i;
+    u32 h;
+
+    if (s == 0) {
+        return 0;
+    }
+    h = 0;
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
+// Message 0xC14: reports the outcome of a follow to the player or the followed actor.
+struct SveTargetMsg {
+    int unk00;
+    int anim;
+    int owner;
+    u32 tag;
+};
 
 // TODO (not drafted yet, 0xBD0 bytes at 0x801D9A70)
 extern "C" void fn_801D9A70(void);
@@ -507,8 +561,71 @@ int CreatureStartApproach(void* cArg) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x330 bytes at 0x801DB48C)
-extern "C" void fn_801DB48C(void);
+// Shooting-follow update: ends when the target is lost or unusable; otherwise aims and fires once close and
+// facing it, or moves towards a point ahead of the target.
+extern "C" int fn_801DB48C(void* p) {
+    Creature* c = (Creature*)p;
+    CreatureAi* ai;
+    int slot;
+    void* who[1];
+    Msg400 q;
+
+    if (c == NULL)
+        return 0;
+    ai = c->ai;
+    slot = fn_800B26B8(c);
+    if (slot != 4) {
+        FollowGetTargetObj(&c->flags270);
+        fn_800B261C(c, slot, who);
+        if (who[0] != 0 && who[0] != FollowGetTargetObj(&c->flags270))
+            return 1;
+        if (fn_800B22F8(c, slot) <= 2)
+            return 1;
+        if ((fn_800B1ED4(c, slot) & 8) != 0)
+            return 1;
+    }
+    who[0] = FollowGetTargetObj(&c->flags270);
+    if (who[0] == 0 || SendMsg(((CreatureTarget*)who[0])->id, 0x400, &q) == 0 || (q.flags & 2) == 0)
+        return 1;
+    if ((OwnerValue((Owner*)c, who[0]) < 1500.0f && __fabsf(ActorAimAngleToPos(who[0], &c->pos)) < 10.0f) ||
+        (ai->flags & 4) != 0) {
+        if (c->unk288 != 0) {
+            fn_800BBCA8(c);
+            c->unk288 = 0;
+        } else if ((ai->flags & 4) == 0) {
+            ConditionUpdateBit(&c->flags270, 4, 0);
+            if (ActorPlayAnim(*(int*)((u8*)c + 0x38), 0x1CE948A2, ((CreatureTarget*)who[0])->id) != 0)
+                return 1;
+            ConditionUpdateBit(&c->flags270, 0x12, 1);
+            ai->flags |= 4;
+        } else if (MemFlagIsSet(&c->flags270, 0x12) == 0) {
+            return 1;
+        }
+    } else {
+        int aim[3];
+        Vec3 to;
+        Vec3 d;
+
+        to.x = ((CreatureTarget*)who[0])->fixedPos.x;
+        to.y = ((CreatureTarget*)who[0])->fixedPos.y;
+        to.z = ((CreatureTarget*)who[0])->fixedPos.z;
+        ActorAim(aim, (Actor*)who[0], 1);
+        aim[2] = 0;
+        d.x = aim[0];
+        d.y = aim[1];
+        d.z = aim[2];
+        fn_800E1098(1350.0f, &d, &d);
+        to.x += d.x;
+        to.y += d.y;
+        to.z += d.z;
+        fn_800BC5A8(c, &to);
+        if (fn_800BAF40(c) == -1)
+            c->unk288 = 0;
+        else
+            c->unk288 = 2;
+    }
+    return 0;
+}
 
 int CreatureStopShoot(Creature* c) {
     if (c == NULL)
@@ -543,8 +660,60 @@ int CreatureStartGuard(Creature* c) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x210 bytes at 0x801DB8FC)
-extern "C" void fn_801DB8FC(void);
+// Guard update: once facing the followed character (or after 5 s) it plays the follow-up animation and tells
+// the target; without a character target it tells the player.
+extern "C" int fn_801DB8FC(void* p) {
+    Creature* c;
+    CreatureAi* ai;
+    CreatureTarget* target;
+    Vec3 pos;
+
+    if (p == NULL)
+        return 0;
+    c = (Creature*)p;
+    ai = c->ai;
+    target = (CreatureTarget*)FollowGetTargetObj(&c->flags270);
+    if (target == NULL || (int)((u32)target->id >> 24) != 2) {
+        if ((ai->flags & 0x20) == 0) {
+            SveTargetMsg msg;
+            int ownId = *(int*)((u8*)c + 0x38);
+            Creature* player = (Creature*)GetPlayer();
+
+            if (*(int*)((u8*)player + 0x38) != -1) {
+                msg.owner = ownId;
+                msg.tag = 0xAF699ED0;
+                msg.anim = 0;
+                SendMsg(*(int*)((u8*)player + 0x38), 0xC14, &msg);
+            }
+            ai->flags |= 0x20;
+        }
+        return 1;
+    }
+    if ((ai->flags & 0x20) == 0 && HasCondition(&c->flags270, 0xD) == 0 && HasCondition(&c->flags270, 0xC) == 0) {
+        pos.x = target->fixedPos.x;
+        pos.y = target->fixedPos.y;
+        pos.z = target->fixedPos.z;
+        if (__fabsf(ActorAngleToPos(c, &pos)) < 8.0f || ai->time > 5000.0f) {
+            SveTargetMsg msg;
+            int anim;
+            int id;
+
+            ai->flags |= 0x20;
+            anim = ActorPlayAnim(*(int*)((u8*)c + 0x38), 0xDC35206A, target->id);
+            id = *(int*)((u8*)c + 0x38);
+            if (target->id != -1) {
+                msg.anim = anim;
+                msg.owner = id;
+                msg.tag = 0xAF699ED0;
+                SendMsg(target->id, 0xC14, &msg);
+            }
+            if (HasCondition(&c->flags270, 0xD) == 0)
+                ConditionSetBit(&c->flags270, 0x12, 1);
+            ai->time = 0.0f;
+        }
+    }
+    return fn_8020B97C(target) == 0 ? 1 : 0;
+}
 
 int CreatureEndGuard(Creature* c) {
     if (c == NULL)
@@ -717,8 +886,48 @@ int CreatureStartWatch(void* p) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x190 bytes at 0x801DC1C4)
-extern "C" void fn_801DC1C4(void);
+// Follow update: keeps the weapon slot on the followed actor until it is in line and reach.
+extern "C" int fn_801DC1C4(void* p) {
+    Creature* c = (Creature*)p;
+    int slot;
+    CreatureAi* ai;
+    void* target;
+    void* who[1];
+
+    if (c == NULL)
+        return 0;
+    ai = c->ai;
+    target = FollowGetTargetObj(&c->flags270);
+    slot = fn_800B26B8(c);
+    if (target == 0) {
+        RangeResetPending(&c->flags270);
+        ConditionUpdateBit(&c->flags270, 4, 0);
+        return 1;
+    }
+    if (slot <= 1) {
+        fn_800B22F8(c, slot);
+        if (fn_800B1EF4(c, slot) == 0) {
+            fn_800B261C(c, slot, who);
+            if (who[0] != 0 && who[0] != target) {
+                fn_800B1F20(c, slot);
+                fn_800B2418(5000.0f, c, slot);
+                fn_800B1AB8(-1.0f, c, slot, 1);
+            }
+        }
+    }
+    if (FollowLineCheckActorDist(c, target, 1.0f) != 0)
+        return 1;
+    if (fn_800BAF40(c) == -1) {
+        fn_800BC56C(c, target);
+        c->unk288 = 1;
+        ai->time = 0.0f;
+    } else if (ai->time > 5000.0f) {
+        fn_800BC56C(c, target);
+        c->unk288 = 1;
+        ai->time = 0.0f;
+    }
+    return 0;
+}
 
 extern "C" int fn_801DC354(Creature* c) {
     if (c == NULL)
@@ -758,8 +967,77 @@ extern "C" int fn_801DC388(void* p) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x42C bytes at 0x801DC498)
-extern "C" void fn_801DC498(void);
+// Attack update: keeps the target of the best weapon slot, picks the weapon by range, and reports the lost
+// target with the "onLostTarget" animation.
+extern "C" int fn_801DC498(Creature* c) {
+    int slot;
+    void* who[1];
+    Msg400 q;
+
+    if (c == NULL)
+        return 0;
+    slot = fn_800B26B8(c);
+    if (slot != 4) {
+        if (fn_800B1EF4(c, slot) == 0) {
+            fn_800B261C(c, slot, who);
+            fn_800B22F8(c, slot);
+            if (who[0] == 0 || fn_800B22F8(c, slot) > 1) {
+                ConditionUpdateBit(&c->flags270, 0x15, 0);
+                RangeResetPending(&c->flags270);
+            } else {
+                fn_800B2418(5000.0f, c, slot);
+                fn_800B1F20(c, slot);
+                fn_800B1AB8(-1.0f, c, slot, 1);
+            }
+        } else if (fn_800B2454(c, slot) == 0) {
+            fn_800B2418(5000.0f, c, slot);
+        }
+        fn_800B261C(c, slot, who);
+        if (who[0] != FollowGetTargetObj(&c->flags270)) {
+            ConditionUpdateBit(&c->flags270, 0x15, 0);
+            FollowSetTargetObj(&c->flags270, who[0]);
+            ConditionUpdateBit(&c->flags270, 0x15, 1);
+        }
+    } else {
+        ConditionUpdateBit(&c->flags270, 0x15, 0);
+        RangeResetPending(&c->flags270);
+        if (c->unk220 != 0)
+            return 1;
+    }
+    who[0] = FollowGetTargetObj(&c->flags270);
+    if (who[0] == 0 || SendMsg(((CreatureTarget*)who[0])->id, 0x400, &q) == 0 || q.state == 0 ||
+        (q.flags & 2) == 0) {
+        ConditionUpdateBit(&c->flags270, 0x15, 0);
+        RangeResetPending(&c->flags270);
+        ActorPlayAnim(*(int*)((u8*)c + 0x38), StrHash("onLostTarget"), *(int*)((u8*)c + 0x38));
+    } else if (FollowLineCheckActorDist(c, FollowGetTargetObj(&c->flags270), 0.8f) != 0) {
+        ConditionUpdateBit(&c->flags270, 0, 1);
+        ConditionUpdateBit(&c->flags270, 3, 1);
+        ConditionUpdateBit(&c->flags270, 4, 1);
+        if (fn_80162940(c->sub894, 2) != 0 && fn_80162940(c->sub894, 8) != 0 && c->unk5B8 > rand() / 32767.0f) {
+            fn_80162610(c, c->sub894, 2);
+        } else if (fn_80162940(c->sub894, 1) != 0 && fn_80162940(c->sub894, 4) != 0) {
+            fn_80162610(c, c->sub894, 1);
+        }
+    } else {
+        fn_80162610(c, c->sub894, 0);
+        ConditionUpdateBit(&c->flags270, 0, 0);
+    }
+    if (c->unk220 == 2) {
+        c->fn10C = (void*)fn_800C748C;
+        if (FollowGetTargetObj(&c->flags270) != (void*)c->unk22C || c->unk288 != c->unk21C) {
+            if (c->unk21C != 0) {
+                c->unk288 = c->unk21C;
+                fn_800BC56C(c, (void*)c->unk22C);
+            }
+        }
+        if (fn_800BAF40(c) == -1 && c->unk21C != 0)
+            c->unk288 = 0;
+    } else if (c->unk220 == 0) {
+        return 1;
+    }
+    return 0;
+}
 
 extern "C" int fn_801DC8C4(Creature* c) {
     if (c == NULL)
