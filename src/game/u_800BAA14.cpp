@@ -2439,7 +2439,9 @@ extern "C" int fn_800C2000(Actor* actor, RouteInfo* route, PathNode* node, Vec3*
     int leg;
     int edge;
     fn_800C2E90(route, node->wp.leg, node->wp.edge, node->wp.dir, actor, &p);
-    q = p;
+    q.x = p.x;
+    q.y = p.y;
+    q.z = p.z;
     q.x += 1.0f;
     if (RouteScan(&p) == -1 || fn_800C30FC(route, 0, 0, &q, &p, &t, &leg, &edge, actor->radius) != 0 ||
         fn_800C30FC(route, 0, 0, &p, &q, &t, &leg, &edge, actor->radius) != 0) {
@@ -2457,8 +2459,8 @@ extern "C" int fn_800C2000(Actor* actor, RouteInfo* route, PathNode* node, Vec3*
 
 // NavPathCopy: a copy of a path with its own nodes, 0 when a pool is full.
 extern "C" int fn_800C2254(Path** out, Path* path) {
-    PathNode* src;
     PathNode* dst;
+    PathNode* src;
     PathNode* node;
     int bit;
     *out = 0;
@@ -2473,7 +2475,8 @@ extern "C" int fn_800C2254(Path** out, Path* path) {
         return 0;
     }
     gPathNodeBits[bit / 32] |= 1 << (bit & 31);
-    dst = &lbl_804D4854[bit];
+    node = &lbl_804D4854[bit];
+    dst = node;
     (*out)->done = path->done;
     (*out)->length = path->length;
     (*out)->next = 0;
@@ -2481,7 +2484,7 @@ extern "C" int fn_800C2254(Path** out, Path* path) {
     (*out)->frontTries = path->frontTries;
     (*out)->backTries = path->backTries;
     (*out)->dir = path->dir;
-    (*out)->head = dst;
+    (*out)->head = node;
     (*out)->head->wp = path->head->wp;
     (*out)->head->blocked = path->head->blocked;
     (*out)->head->prev = 0;
@@ -2515,11 +2518,12 @@ extern "C" int fn_800C2254(Path** out, Path* path) {
 // NavPathInit: empty the path and node pools and start with the straight path between the two positions.
 extern "C" void fn_800C2514(Vec3* from, Vec3* to) {
     Vec3 d;
+    Vec3* v;
     int i;
     for (i = 0; i < kMaxPaths / 32 + 1; i++) {
         gPathBits[i] = 0;
     }
-    for (i = 0; i < kMaxPathNodes / 32 + 1; i++) {
+    for (i = 0; i < sizeof(gPathNodeBits) / sizeof(u32); i++) {
         gPathNodeBits[i] = 0;
     }
     lbl_804D4854[0].prev = 0;
@@ -2530,9 +2534,10 @@ extern "C" void fn_800C2514(Vec3* from, Vec3* to) {
     lbl_804D4854[0].wp.edge0 = -1;
     lbl_804D4854[0].wp.dir = -1;
     lbl_804D4854[0].wp.kind = 1;
-    lbl_804D4854[0].wp.at.v.x = from->x;
-    lbl_804D4854[0].wp.at.v.y = from->y;
-    lbl_804D4854[0].wp.at.v.z = from->z;
+    v = &lbl_804D4854[0].wp.at.v;
+    v->x = from->x;
+    v->y = from->y;
+    v->z = from->z;
     lbl_804D4854[1].prev = &lbl_804D4854[0];
     lbl_804D4854[1].next = 0;
     lbl_804D4854[1].blocked = 1;
@@ -2541,9 +2546,10 @@ extern "C" void fn_800C2514(Vec3* from, Vec3* to) {
     lbl_804D4854[1].wp.edge0 = -1;
     lbl_804D4854[1].wp.dir = -1;
     lbl_804D4854[1].wp.kind = 1;
-    lbl_804D4854[1].wp.at.v.x = to->x;
-    lbl_804D4854[1].wp.at.v.y = to->y;
-    lbl_804D4854[1].wp.at.v.z = to->z;
+    v = &lbl_804D4854[1].wp.at.v;
+    v->x = to->x;
+    v->y = to->y;
+    v->z = to->z;
     d.x = to->x - from->x;
     d.y = to->y - from->y;
     d.z = to->z - from->z;
