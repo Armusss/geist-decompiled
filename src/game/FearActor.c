@@ -84,9 +84,11 @@ struct Actor {
     int mPadState[4];           // 0x2F4 per pad
     u8 mUnk304[0x584 - 0x304];  // 0x304
     u32 mFlags584;              // 0x584
-    u8 mUnk588[0x58C - 0x588];  // 0x588
+    int mUnk588;                // 0x588
     int mUnk58C;                // 0x58C pad/controller number
-    u8 mUnk590[0x73C - 0x590];  // 0x590
+    u8 mUnk590[0x62C - 0x590];  // 0x590
+    int mUnk62C;                // 0x62C
+    u8 mUnk630[0x73C - 0x630];  // 0x630
     int mUnk73C;                // 0x73C
     u8 mUnk740[0x7A4 - 0x740];  // 0x740
     int mMode;                  // 0x7A4
@@ -95,7 +97,9 @@ struct Actor {
     u32 mState;                 // 0x7B4
     u8 mUnk7B8[0x7D0 - 0x7B8];  // 0x7B8
     int mUnk7D0;                // 0x7D0
-    u8 mUnk7D4[0x908 - 0x7D4];  // 0x7D4
+    u8 mUnk7D4[0x8F8 - 0x7D4];  // 0x7D4
+    int mUnk8F8;                // 0x8F8
+    u8 mUnk8FC[0x908 - 0x8FC];  // 0x8FC
     u32 mUnk908;                // 0x908 (in hosts of kind 0x13)
     u8 mUnk90C[0x9F0 - 0x90C];  // 0x90C
     Vec3* mBoneOffsets;         // 0x9F0
@@ -125,7 +129,8 @@ struct Actor {
     int mFontD;                 // 0x14D0
     int mUnk14D4;               // 0x14D4
     int mUnk14D8;               // 0x14D8
-    u8 mUnk14DC[0x1500 - 0x14DC];// 0x14DC
+    u8 mUnk14DC[0x14FC - 0x14DC];// 0x14DC
+    float mUnk14FC;             // 0x14FC
     float mUnk1500;             // 0x1500
     float mUnk1504;             // 0x1504
     int mUnk1508;               // 0x1508 HUD element
@@ -142,7 +147,13 @@ struct Actor {
     Actor* mUnk1D6C;            // 0x1D6C
     u8 mUnk1D70[0x1DA8 - 0x1D70];// 0x1D70
     int mAnimSet;               // 0x1DA8 currently active animation set
-    u8 mUnk1DAC[0x264C - 0x1DAC];// 0x1DAC
+    u8 mUnk1DAC[0x2614 - 0x1DAC];// 0x1DAC
+    int mUnk2614;               // 0x2614
+    u8 mUnk2618[0x261C - 0x2618];// 0x2618
+    int mUnk261C;               // 0x261C
+    u8 mUnk2620[0x263C - 0x2620];// 0x2620
+    float mUnk263C;             // 0x263C
+    u8 mUnk2640[0x264C - 0x2640];// 0x2640
     float mUnk264C;             // 0x264C
     float mUnk2650;             // 0x2650
     u8 mUnk2654[0x2674 - 0x2654];// 0x2654
@@ -166,7 +177,9 @@ struct Actor {
     float mFovTarget;           // 0x2790
     int mUnk2794;               // 0x2794
     int mUnk2798;               // 0x2798
-    u8 mUnk279C[0x27D8 - 0x279C];// 0x279C
+    u8 mUnk279C[0x27B0 - 0x279C];// 0x279C
+    int mUnk27B0;               // 0x27B0
+    u8 mUnk27B4[0x27D8 - 0x27B4];// 0x27B4
     float mBlurA;               // 0x27D8
     float mBlurB;               // 0x27DC
     float mBlurD;               // 0x27E0
@@ -948,6 +961,16 @@ extern "C" void fn_800507B4(Actor* p)
     }
 }
 
+// Matrix query on the player (bone index first).
+struct PlayerMtxArgs {
+    Actor* mPlayer;   // 0x00
+    short mBone;      // 0x04
+    Placement* mBones;  // 0x08
+    u8 mUnk0C[4];     // 0x0C
+    Placement mMtx;   // 0x10
+};
+extern "C" Placement* fn_8003A3F0(int model, int a, int anim);
+
 // 0x80050850: state exit, releases the third font
 extern "C" int fn_80050850(int a, int b, Actor* p)
 {
@@ -978,6 +1001,55 @@ struct PlayerQuery {
     int mId;          // 0x38
 };
 
+struct PlayerHitSegment {
+    IVec3 mStart;
+    IVec3 mEnd;
+};
+extern "C" int fn_80051188(PlayerQuery* q, int* out);
+extern "C" int fn_8001F928(Actor* obj, PlayerHitSegment* seg, u32 mask, void* callback, int* ctx);
+extern "C" int fn_800F8AF4(int id);
+void Fn800F7F5C(int emitter, int id, int msg, int arg, void* info, float dt);
+
+// 0x80050EB0: looks for a target below the player and feeds the player's particle effects
+extern "C" void fn_80050EB0(Actor* p)
+{
+    u32 ownerId = fn_800498D0(p);
+    PlayerHitSegment seg;
+    Vec3 pos;
+    int hit[3];
+    int i;
+    int emitter;
+    int other;
+    seg.mStart = *(IVec3*)((u8*)p + 0x24);
+    seg.mEnd = *(IVec3*)((u8*)p + 0x24);
+    seg.mEnd.z -= 0x1000;
+    if (fn_8001F928(p, &seg, 0x10000000, (void*)fn_80051188, hit)) {
+        p->mUnk62C = hit[2];
+    }
+    QueryInt(p->mId, 0x2DA8293C, &emitter);
+    QueryInt(p->mUnk62C, 0x5C8F66F9, &other);
+    i = fn_800F81EC(emitter) - 1;
+    pos.x = ((Placement*)p)->pos.x;
+    pos.y = ((Placement*)p)->pos.y;
+    pos.z = ((Placement*)p)->pos.z;
+    for (; i >= 0; i--) {
+        int id = fn_800F8130(emitter, i);
+        switch (fn_800F8AF4(id)) {
+        case 0x154F7C95:
+        case 0xFAD5AC93:
+        case 0xE54B6BDB:
+        case 0xDBEC014D:
+        case 0x114F1979:
+        case 0x6B4B4A10:
+        case 0x21425B82:
+        case 0x6BA1BC35:
+            Fn800F7F5C(emitter, id, 0x2026EF, ownerId, &pos, p->mUnk14FC);
+            fn_800F825C(emitter, id, 1);
+            break;
+        }
+    }
+}
+
 // 0x80051188
 extern "C" int fn_80051188(PlayerQuery* q, int* out)
 {
@@ -998,6 +1070,129 @@ extern "C" int fn_80051188(PlayerQuery* q, int* out)
     out[1] = q->mUnkC;
     out[2] = -1;
     return 1;
+}
+
+// Per-pad options (0x18 bytes each, one per player).
+struct PadOptions {
+    int mUnk0;   // 0x00
+    int mUnk4;   // 0x04
+    int mUnk8;   // 0x08
+    int mUnkC;   // 0x0C
+    int mUnk10;  // 0x10
+    int mUnk14;  // 0x14
+};
+extern PadOptions lbl_8041FFD8[4];
+
+void fn_80173DD0(int id);
+int ActorFn80022FD8(Actor* actor);
+void ActorUnlinkOwnerObjects(Actor* a);
+void PlayerClearBlend(Player* p);
+extern "C" int fn_80051744(int a, int b, Actor* p);
+extern "C" void fn_80051788(Actor* p);
+void ActorFn800231A8(Actor* actor);
+void fn_80027690(int handle);
+void fn_8005B3EC(Actor* p, u32 asset, int a);
+extern "C" void fn_801E4608(Actor* p);
+extern "C" void fn_80163FB0(Actor* p);
+struct ExtraHolder;
+void ExtraTrailRelease(ExtraHolder* h);
+extern "C" void fn_80051ADC(int index, int pad);
+extern "C" void fn_800464A0(void* ghost);
+extern "C" void fn_800A3210(Actor* a);
+extern "C" void fn_8009F190(IVec3* out, void* src);
+void VecSwapXY2(IVec3* dst, IVec3* src);
+extern "C" void fn_8005B148(Actor* a, IVec3* pos, IVec3* rot);
+extern "C" void fn_800F96E0(int camera);
+u32 AssetFind(u32 table, u32 key);
+
+// Where the player should end up (read back from the previous host).
+struct PlayerReturnInfo {
+    Actor* mActor;    // 0x00
+    int mFlags;       // 0x04: 1 = position, 2 = angles, 4 = from a bone of mTarget
+    int mTarget;      // 0x08
+    int mUnk0C;       // 0x0C
+    IVec3 mPos;       // 0x10
+    IVec3 mRot;       // 0x1C
+};
+
+// 0x800512AC: state enter, the player leaves its host and returns to its ghost form
+extern "C" void fn_800512AC(Actor* p)
+{
+    int host = p->mUnk2798;
+    fn_80173DD0(0);
+    fn_80173DD0(2);
+    if (ActorFn80022FD8(p) == 0) {
+        ActorFn800231A8(p);
+    }
+    if (p->mFontD != -1) {
+        FontRelease(p->mFontD);
+    }
+    if (p->mUnk14B4 != -1) {
+        FontRelease(p->mUnk14B4);
+        p->mUnk14B4 = -1;
+    }
+    if (p->mUnk2614 != -1) {
+        fn_80027690(p->mUnk2614);
+        p->mUnk2614 = -1;
+    }
+    if (p->mUnk261C != -1) {
+        fn_80027690(p->mUnk261C);
+        p->mUnk261C = -1;
+    }
+    fn_80051788(p);
+    fn_8005B3EC(p, AssetFind(0xD9044CBB, 0x50EC64DA), 0);
+    fn_8005B3EC(p, AssetFind(0xD9044CBB, 0x098E3BF0), 0);
+    fn_801E4608(p);
+    fn_80163FB0(p);
+    ExtraTrailRelease((ExtraHolder*)&p->mUnk27B0);
+    lbl_8041FFD8[p->mUnk58C].mUnk8 = p->mUnk588;
+    lbl_8041FFD8[p->mUnk58C].mUnk4 = p->mFlags254 & 1;
+    lbl_8041FFD8[p->mUnk58C].mUnk10 = p->mFlags584 & 1;
+    fn_80051ADC(p - lbl_804D43E0, p->mUnk58C);
+    p->mFontD = fn_8007EF48(p->mBody, 1, "Fade In", 0, 0, 0x18, 0x18, 0x18, (int)fn_80051744, (int)p);
+    p->mUnk263C = 3000.0f;
+    if (host != -1) {
+        PlayerReturnInfo req;
+        PlayerMtxArgs mtx;
+        Msg400 r;
+        IVec3 angles;
+        IVec3 boneAngles;
+        Actor* body;
+        SendMsg(host, 0x400, &r);
+        req.mActor = p;
+        req.mFlags = 3;
+        fn_8009F190(&angles, p);
+        VecSwapXY2(&req.mRot, &angles);
+        req.mPos = *(IVec3*)((u8*)p + 0x24);
+        body = r.actor;
+        if (p->mHost != 0) {
+            fn_800464A0(&p->mUnk26E0);
+        }
+        fn_800A3210(body);
+        fn_80155A84(&p->mUnk26E0, r.actor, 0);
+        p->mUnk2798 = host;
+        IVec3* rot = 0;
+        IVec3* pos = 0;
+        body->mUnk8F8 = 0;
+        if (req.mFlags & 4) {
+            mtx.mBone = -1;
+            if (SendMsg(req.mTarget, 0x402, &mtx)) {
+                fn_8009F190(&boneAngles, &mtx.mMtx);
+                VecSwapXY2(&req.mRot, &boneAngles);
+                req.mPos = mtx.mMtx.pos;
+            }
+        }
+        if (req.mFlags & 2) {
+            rot = &req.mRot;
+        }
+        if (req.mFlags & 1) {
+            pos = &req.mPos;
+        }
+        fn_8005B148(req.mActor, pos, rot);
+    }
+    fn_800F96E0(p->mCamera);
+    SendC14(0x4B000000, p->mId, 0, 0x6C345908);
+    PlayerClearBlend((Player*)p);
 }
 
 // 0x800515DC: state exit, ends the possession effects
@@ -1041,8 +1236,6 @@ void fn_800390F4(int model);
 void fn_80090D6C(int anim);
 extern "C" void fn_800F86A0(int emitter);
 void PlayerResetOffset(Player* p);
-int ActorFn80022FD8(Actor* actor);
-void ActorUnlinkOwnerObjects(Actor* a);
 extern "C" void fn_80064ED0(struct SoundSlots* s);
 
 // 0x80051788: releases everything the player holds (models, fonts, effects and sounds)
@@ -1129,17 +1322,6 @@ extern "C" void fn_80051788(Actor* p)
         p->mUnk15EC = 0;
     }
 }
-
-// Per-pad options (0x18 bytes each, one per player).
-struct PadOptions {
-    int mUnk0;   // 0x00
-    int mUnk4;   // 0x04
-    int mUnk8;   // 0x08
-    int mUnkC;   // 0x0C
-    int mUnk10;  // 0x10
-    int mUnk14;  // 0x14
-};
-extern PadOptions lbl_8041FFD8[4];
 
 // Player start (0x54 bytes) of the level file.
 struct PlayerStart {
@@ -1554,16 +1736,6 @@ static inline void OptionFov(Actor* p, float* out)
     HudMsgDispatch(0, 0x41E, &q, 0);
     *out = sFovTable[*(int*)&q.result];
 }
-
-// Matrix query on the player (bone index first).
-struct PlayerMtxArgs {
-    Actor* mPlayer;   // 0x00
-    short mBone;      // 0x04
-    Placement* mBones;  // 0x08
-    u8 mUnk0C[4];     // 0x0C
-    Placement mMtx;   // 0x10
-};
-extern "C" Placement* fn_8003A3F0(int model, int a, int anim);
 
 // 0x800605C4: matrix of one of the body's bones (the player's own matrix when the bone is out of range)
 extern "C" int fn_800605C4(PlayerMtxArgs* args)
