@@ -550,12 +550,6 @@ float EnemyZero() {
 
 extern "C" void fn_800B5BF8(void* obj, Vec3* out);
 
-static inline void Vec3Add(Vec3* out, const Vec3* a, const Vec3* b) {
-    out->x = a->x + b->x;
-    out->y = a->y + b->y;
-    out->z = a->z + b->z;
-}
-
 // Advances the pulse and blends the two bodies' vectors (fn_800B5BF8) with it; returns 0.4f unless the result is zero.
 extern "C" float fn_801AEC68(void* oArg, Vec3* out) {
     if (oArg == 0) {
@@ -579,7 +573,9 @@ extern "C" float fn_801AEC68(void* oArg, Vec3* out) {
         float s = 1.0f - t;
         Vec3Scale(&a, t);
         Vec3Scale(&b, s);
-        Vec3Add(out, &a, &b);
+        out->x = a.x + b.x;
+        out->y = a.y + b.y;
+        out->z = a.z + b.z;
         float absZ = __fabsf(out->z);
         float absX = __fabsf(out->x);
         float absY = __fabsf(out->y);
