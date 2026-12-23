@@ -33,7 +33,7 @@ struct MenuItemBase {
 };
 
 struct MenuItem : MenuItemBase {
-    virtual void v0();
+    virtual void draw(int alpha);
     virtual void v1();
     virtual void v2();
     virtual int canFocus();          // vtable offset 0x14
@@ -145,7 +145,7 @@ struct MenuPage {
     int pairCount;    // 0x80
     int minFree;      // 0x84
     void (*tick)(float);  // 0x88
-    void (*exit)();       // 0x8c
+    void (*draw)(int, int); // 0x8c (the page's own picture)
     void (*onOpen)(int);  // 0x90
     void (*onClose)(int); // 0x94
     int unk98;
@@ -319,7 +319,7 @@ extern "C" int fn_80115850(int a, int b, int c);
 extern "C" void fn_801EAEAC();
 // TODO (not drafted yet, 0x6EC bytes at 0x8022034C): draw the current menu screen
 extern "C" void fn_8022034C(int alpha);
-// TODO (not drafted yet, 0x4B4 bytes at 0x8021E9FC): draw one menu page
+// Draw one menu page.
 extern "C" void fn_8021E9FC(MenuPage* widget, int a, int alpha);
 
 extern int gWideScreen;         // 0x804D4008
@@ -745,7 +745,7 @@ void MenuPageClear(MenuPage* page) {
     page->itemCount = 0;
     page->pairCount = 0;
     page->tick = 0;
-    page->exit = 0;
+    page->draw = 0;
     page->onOpen = 0;
     page->onClose = 0;
     page->unk98 = 0;
@@ -797,7 +797,7 @@ extern "C" void fn_802177F4() {
         label->flags |= 2;
         MenuPageAdd(&lbl_8049E9A8, label, -1);
         lbl_8049E9A8.tick = GhostHintUpdate;
-        lbl_8049E9A8.exit = GhostShotExit;
+        lbl_8049E9A8.draw = (void (*)(int, int))GhostShotExit;
         lbl_8049E9A8.onOpen = (void (*)(int))GhostHintReset;
         lbl_8049E9A8.onClose = (void (*)(int))GhostHintShutdown;
         lbl_8049E9A8.unk98 = 0;
@@ -895,7 +895,7 @@ extern "C" void fn_80217C3C() {
     MenuButtonA* button;
 
     lbl_8049EB38.tick = 0;
-    lbl_8049EB38.exit = (void (*)())GhostHintDebugDraw;
+    lbl_8049EB38.draw = (void (*)(int, int))GhostHintDebugDraw;
     lbl_8049EB38.onOpen = 0;
     lbl_8049EB38.onClose = 0;
     lbl_8049EB38.unk98 = 0;
@@ -950,7 +950,7 @@ extern "C" void fn_802181EC() {
     MenuPageAdd(&lbl_8049EA70, new MenuButtonA(0, 0, 0, 0, (void (*)(int))MenuSelectPage, (int)&lbl_8049E818), 0xC);
     MenuPageAdd(&lbl_8049EA70, new MenuButtonA(0, 0, 0, 0, 0, 0), 4);
     lbl_8049EA70.tick = ExtrasMenuUpdate;
-    lbl_8049EA70.exit = (void (*)())ExtrasMenuDraw;
+    lbl_8049EA70.draw = ExtrasMenuDraw;
     lbl_8049EA70.onOpen = (void (*)(int))WhiteOutInit;
     lbl_8049EA70.onClose = (void (*)(int))WhiteOutShutdown;
     lbl_8049EA70.unk98 = 1;
@@ -970,7 +970,7 @@ extern "C" void fn_80218650() {
     MenuPageAdd(&lbl_8049E8E0, new MenuButtonA(0, 0, 0, 0, (void (*)(int))MenuSelectPage, (int)&lbl_8049E818), 0xC);
     MenuPageAdd(&lbl_8049E8E0, new MenuButtonA(0, 0, 0, 0, (void (*)(int))MenuSelectPage, (int)&lbl_8049EA70), 0xD);
     lbl_8049E8E0.tick = (void (*)(float))GhostHintInput;
-    lbl_8049E8E0.exit = (void (*)())GhostHintDrawText;
+    lbl_8049E8E0.draw = (void (*)(int, int))GhostHintDrawText;
     lbl_8049E8E0.onOpen = GhostHintInit;
     lbl_8049E8E0.onClose = (void (*)(int))GhostHintFreeModelIds;
     lbl_8049E8E0.unk98 = 1;
@@ -996,7 +996,7 @@ extern "C" void fn_80218BF8() {
     MenuPageAddHeading(&lbl_8049E818, 0xE, 0x634835B4);
     lbl_8049E818.minFree += 0x800;
     lbl_8049E818.tick = 0;
-    lbl_8049E818.exit = (void (*)())MenuPageWatch;
+    lbl_8049E818.draw = (void (*)(int, int))MenuPageWatch;
     lbl_8049E818.onOpen = 0;
     lbl_8049E818.onClose = 0;
     lbl_8049E818.unk98 = 0;
@@ -1016,7 +1016,7 @@ extern "C" void fn_80219260() {
     MenuPageAdd(&lbl_8049E750, new MenuButtonA(0, 0, 0, 0, (void (*)(int))MenuSelectPage, (int)&lbl_8049E818), 0xC);
     MenuPageAdd(&lbl_8049E750, new MenuButtonA(0, 0, 0, 0, (void (*)(int))MenuSelectPage, (int)&lbl_8049EA70), 0xD);
     lbl_8049E750.tick = (void (*)(float))fn_801FDF38;
-    lbl_8049E750.exit = (void (*)())fn_801FDE34;
+    lbl_8049E750.draw = (void (*)(int, int))fn_801FDE34;
     lbl_8049E750.onOpen = fn_801FD994;
     lbl_8049E750.onClose = FearObjRelease;
     lbl_8049E750.unk98 = 0;
@@ -1944,6 +1944,84 @@ extern "C" void fn_8021AE24(MenuPage* page) {
     page->minFree += 0x2800;
     page->unkb4 = 1;
     fn_8021E09C(page);
+}
+
+void GfxLoadTexObj(GXTexObj* obj, int map);
+extern "C" GXTexObj* fn_80115A34(int a, int b, int c);
+extern "C" void fn_80009E10();
+extern "C" void fn_800097F0();
+extern "C" void fn_8000FF7C();
+
+// Draws one menu page: its picture (captured to a texture first when the items have to lie on top), then the
+// items with the fade of the page timer.
+extern "C" void fn_8021E9FC(MenuPage* page, int widget, int alpha) {
+    GXTexObj* capture = 0;
+    int fade;
+    int ownPicture = 0;
+    MenuItem** p;
+    int i;
+
+    if (page->timer > 0) {
+        float t = fn_800A1394((float)(page->timer * 90) / 500.0f);
+        fade = (int)(255.0f * t * t);
+    } else {
+        fade = 0;
+    }
+    if (page->draw != 0 && page->unk98 != 0) {
+        ownPicture = 1;
+    }
+    if (fade != 0 && ownPicture == 0 && page->draw != 0) {
+        if (lbl_804D3430 != 0) {
+            GXColor color = {0, 0, 0, 0};
+            GXSetCopyClear(color, 0xFFFFFF);
+            fn_80115A34(1, 1, 0);
+        }
+        page->draw(widget, 0xFF);
+        if (lbl_804D3430 != 0) {
+            fn_80009E10();
+            fn_801EAEAC();
+            GfxSetCopyFilter(0);
+            capture = fn_80115A34(1, 1, 0);
+        }
+    }
+    switch (lbl_804D53E0) {
+    case 4:
+        fn_8022034C(alpha);
+        if (capture != 0) {
+            GfxLoadTexObj(capture, 0);
+            CubeTevOneStageTextured();
+            fn_801D8A68(2);
+            GXSetZMode(GX_TRUE, GX_ALWAYS, GX_FALSE);
+            MenuQuad(0.0f, 0.0f, 1.0f, 1.0f, fade, fade, fade, 0xFF);
+        }
+        fn_8000FF7C();
+        break;
+    case 1:
+        break;
+    default:
+        if (lbl_804D3430 != 0) {
+            fn_8022034C(alpha);
+            if (ownPicture != 0) {
+                fn_800097F0();
+                page->draw(widget, fade);
+            } else if (capture != 0) {
+                GfxLoadTexObj(capture, 0);
+                CubeTevOneStageTextured();
+                fn_801D8A68(2);
+                GXSetZMode(GX_TRUE, GX_ALWAYS, GX_FALSE);
+                MenuQuad(0.0f, 0.0f, 1.0f, 1.0f, fade, fade, fade, 0xFF);
+            }
+            fn_8000FF7C();
+        }
+        break;
+    }
+    if (fade != 0) {
+        p = page->items;
+        for (i = 0; i < page->itemCount; i++) {
+            (*p)->draw(fade);
+            p++;
+        }
+    }
 }
 
 // MenuClose: leave the menu (state 4: resume the game, otherwise start the fade-in).
