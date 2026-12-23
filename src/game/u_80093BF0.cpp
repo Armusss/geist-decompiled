@@ -140,6 +140,7 @@ struct Mesh {
 void MeshDraw(Mesh* mesh);
 void GfxSetBlendColor(u8 r, u8 g, u8 b, char a, int mode);
 void GfxSetFlag1(int on);
+extern "C" float fn_800A1394(float degrees);   // sine of an angle in degrees
 
 extern "C" double pow(double x, double y);
 extern "C" double sin(double x);
@@ -1838,8 +1839,56 @@ void fn_80099D74(int r, int g, int b, int alpha) {
     fn_80009E10();
     GfxSetFlag1(0);
 }
-// TODO (not drafted yet, 0x668 bytes at 0x80099F18)
-// (declared above)
+// Draws the current texture over the whole screen as a grid with a travelling sine wave; mode advances the wave
+// and pulses the vertical stretch, t scales the sideways displacement.
+void fn_80099F18(int mode, float t) {
+    MeshVertex verts[GRID_VERTS];
+    MeshPrim prims[GRID_PRIMS];
+    Mesh mesh = {0, verts, prims, GRID_VERTS, GRID_PRIMS};
+    int x, y, n;
+    int angle = mode * 360;
+    float stretch = 0.001 * fn_800A1394(angle / 750.0f) + 0.001;
+    t *= 0.08f;
+
+    n = 0;
+    for (y = 0; y < GRID_POINTS; y++) {
+        for (x = 0; x < GRID_POINTS; x++) {
+            float fx = (float)x / GRID_CELLS;
+            float fy = (float)y / GRID_CELLS;
+            float s = fn_800A1394(720.0f * fy + angle / 250.0f);
+            verts[n].u = t * s + (fx * lbl_804D2A58 + lbl_804D4728);
+            verts[n].v = (fy - 0.5f) * stretch + (fy * lbl_804D2A5C + lbl_804D472C);
+            verts[n].x = fx;
+            verts[n].y = fy;
+            verts[n].z = 0.0f;
+            verts[n].r = 255;
+            verts[n].g = 255;
+            verts[n].b = 255;
+            verts[n].a = 255;
+            n++;
+        }
+    }
+    n = 0;
+    for (y = 0; y < GRID_CELLS; y++) {
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = y * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + GRID_POINTS;
+            prims[n].idx[2] = prims[n].idx[0] + 1;
+            n++;
+        }
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = (y + 1) * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + 1;
+            prims[n].idx[2] = prims[n].idx[1] - GRID_POINTS;
+            n++;
+        }
+    }
+    MeshDraw(&mesh);
+}
 // The game's MSL sqrtf (inline in its math.h), as in ode/matrix.cpp.
 static inline int FpClassifyf(float x) {
     switch (*(unsigned long*)&x & 0x7F800000U) {
