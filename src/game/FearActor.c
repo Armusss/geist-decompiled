@@ -211,7 +211,8 @@ struct Actor {
     u8 mUnk65C[0x67C - 0x65C];  // 0x65C
     Vec3 mUnk67C;               // 0x67C
     Vec3 mUnk688;               // 0x688
-    u8 mUnk694[0x718 - 0x694];  // 0x694
+    IVec3 mUnk694;              // 0x694
+    u8 mUnk6A0[0x718 - 0x6A0];  // 0x6A0
     float mUnk718;              // 0x718
     u8 mUnk71C[0x738 - 0x71C];  // 0x71C
     PlayerTuning* mUnk738;      // 0x738
@@ -221,7 +222,8 @@ struct Actor {
     int mUnk7A8;                // 0x7A8 next action mode
     u8 mUnk7AC[0x7B4 - 0x7AC];  // 0x7AC
     u32 mState;                 // 0x7B4
-    u8 mUnk7B8[0x7D0 - 0x7B8];  // 0x7B8
+    u8 mUnk7B8[0x7CC - 0x7B8];  // 0x7B8
+    int mUnk7CC;                // 0x7CC
     int mUnk7D0;                // 0x7D0
     u8 mUnk7D4[0x7E0 - 0x7D4];  // 0x7D4
     int mUnk7E0;                // 0x7E0
@@ -482,7 +484,7 @@ void fn_8016EEF4(int a);
 int fn_800F9614(int camera);
 void fn_8010FB1C(float dt);
 int HookFalse0(void);
-int fn_8004A370(float dt, Actor* p);
+int fn_8004A370(Actor* p, float dt);
 #ifdef __cplusplus
 }
 #endif
@@ -617,7 +619,8 @@ extern "C" void fn_800463F8(float dt, Actor** pp)
 // Data the host kinds expose that the player reads (host kind 1 at 0x84, kind 0x13 at 0xC4).
 struct HostKind1 {
     int mUnk00;
-    u8 mUnk04[0x40];
+    u32 mHash;        // 0x04
+    u8 mUnk08[0x3C];
     float mFov;       // 0x44
     u8 mUnk48[4];     // 0x48
     float mUnk4C;     // 0x4C
@@ -2314,7 +2317,7 @@ extern "C" int fn_8004A254(float dt)
         if (p->mFlags4C & 0x400) {
             p->mFlags4C &= ~0x400;
         } else {
-            fn_8004A370(dt, p);
+            fn_8004A370(p, dt);
         }
         off += sizeof(Actor);
     }
@@ -2407,7 +2410,7 @@ static inline float FastSqrtC(float x)
 }
 
 // 0x8004A370: per-frame update of one player: meters, slow motion, aim, HUD, weather and nearby players
-extern "C" int fn_8004A370(float dt, Actor* p)
+extern "C" int fn_8004A370(Actor* p, float dt)
 {
     int mode = fn_802A1D04();
     if (PlayerIsPaused(p) == 1) {
@@ -4723,6 +4726,35 @@ extern "C" void fn_800F96E0(int camera);
 u32 AssetFind(u32 table, u32 key);
 
 
+// Moves a player to where a PlayerReturnInfo says. Retail repeats the block in fn_800512AC and fn_800541C0, with the
+// copied zero of an inline's locals.
+static inline int ApplyReturnInfo(PlayerReturnInfo* info)
+{
+    IVec3* rot = 0;
+    IVec3* pos = 0;
+    if (info->mFlags & 4) {
+        PlayerMtxArgs m;
+        IVec3 angles;
+        m.mBone = -1;
+        if (SendMsg(info->mTarget, 0x402, &m) == 0) {
+            return 0;
+        }
+        fn_8009F190(&angles, &m.mMtx);
+        VecSwapXY2(&info->mRot, &angles);
+        info->mPos.x = m.mMtx.pos.x;
+        info->mPos.y = m.mMtx.pos.y;
+        info->mPos.z = m.mMtx.pos.z;
+    }
+    if (info->mFlags & 2) {
+        rot = &info->mRot;
+    }
+    if (info->mFlags & 1) {
+        pos = &info->mPos;
+    }
+    fn_8005B148(info->mActor, pos, rot);
+    return 1;
+}
+
 // 0x800512AC: state enter, the player leaves its host and returns to its ghost form
 extern "C" void fn_800512AC(Actor* p)
 {
@@ -4761,10 +4793,8 @@ extern "C" void fn_800512AC(Actor* p)
     p->mUnk263C = 3000.0f;
     if (host != -1) {
         PlayerReturnInfo req;
-        PlayerMtxArgs mtx;
         Msg400 r;
         IVec3 angles;
-        IVec3 boneAngles;
         Actor* body;
         SendMsg(host, 0x400, &r);
         req.mActor = p;
@@ -4779,24 +4809,8 @@ extern "C" void fn_800512AC(Actor* p)
         fn_800A3210(body);
         fn_80155A84(&p->mUnk26E0, r.actor, 0);
         p->mUnk2798 = host;
-        IVec3* rot = 0;
-        IVec3* pos = 0;
         body->mUnk8F8 = 0;
-        if (req.mFlags & 4) {
-            mtx.mBone = -1;
-            if (SendMsg(req.mTarget, 0x402, &mtx)) {
-                fn_8009F190(&boneAngles, &mtx.mMtx);
-                VecSwapXY2(&req.mRot, &boneAngles);
-                req.mPos = mtx.mMtx.pos;
-            }
-        }
-        if (req.mFlags & 2) {
-            rot = &req.mRot;
-        }
-        if (req.mFlags & 1) {
-            pos = &req.mPos;
-        }
-        fn_8005B148(req.mActor, pos, rot);
+        ApplyReturnInfo(&req);
     }
     fn_800F96E0(p->mCamera);
     SendC14(0x4B000000, p->mId, 0, 0x6C345908);
@@ -4987,7 +5001,8 @@ struct FearSlots;
 struct FxActor;
 struct ZoneObject;
 struct ZoneList;
-extern "C" int fn_800541C0(int msg, Actor** out);
+struct PlayerMsgArgs;
+extern "C" int fn_800541C0(int msg, PlayerMsgArgs* args);
 extern "C" int fn_8006353C(int a, Actor* b, Actor* c);
 void ActorFn8002378C(Actor* actor, int id, int placement, int handler, int boxA, int boxB, int flags);
 void ZoneActorSetup(Actor* actor);
@@ -5721,14 +5736,513 @@ extern "C" void fn_80054104(int i, int on)
     }
 }
 
-extern "C" int fn_800541C0(int a, Actor** out);
 
 // 0x80054174: level callback, runs the player query for player i
 extern "C" int fn_80054174(int i, int a, Actor** out)
 {
     if (lbl_804D43E4 > 0) {
         *out = &lbl_804D43E0[i];
-        return fn_800541C0(a, out);
+        return fn_800541C0(a, (PlayerMsgArgs*)out);
+    }
+    return 0;
+}
+
+struct FxActor;
+struct PlayerSaveStream;
+struct PlayerActionArgs;
+struct PlayerReachArgs;
+struct PlayerItemArgs;
+struct PlayerRefillArgs;
+struct PlayerFlagArgs;
+struct PlayerPlaceArgs;
+struct PlayerViewArgs;
+struct PlayerJointArgs;
+struct PlayerCmdArgs;
+struct PlayerDrawArgs;
+struct PlayerHitArgs;
+struct PlayerRayArgs;
+struct PlayerLoadArgs;
+struct PlayerSettingArgs;
+extern "C" int fn_800C5210(int target, int msg, void* data);
+extern "C" int fn_80084540(int target, int msg, void* data, int* result);
+extern "C" int fn_80055594(PlayerLoadArgs* args);
+extern "C" int fn_80055B30(void* args);
+extern "C" int fn_800562E0(void* args);
+extern "C" int fn_80058688(void* args);
+extern "C" int fn_8005955C(PlayerActionArgs* args);
+extern "C" int fn_800596FC(PlayerSaveStream* s);
+extern "C" int fn_80059BDC(PlayerSaveStream* s);
+extern "C" int fn_80059EA4(PlayerReachArgs* args);
+extern "C" int fn_8005A4FC(PlayerItemArgs* args);
+extern "C" int fn_8005A7A4(PlayerItemArgs* args);
+extern "C" int fn_8005AB58(PlayerRefillArgs* args);
+extern "C" int fn_8005ADAC(Actor** pp);
+extern "C" int fn_8005B010(Actor** pp);
+extern "C" int fn_8005CC5C(PlayerFlagArgs* args);
+extern "C" int fn_8005CDE8(void* args);
+extern "C" int fn_8005FAD4(PlayerPlaceArgs* args);
+extern "C" int fn_8005FCA4(PlayerPlaceArgs* args);
+extern "C" int fn_8005FF50(PlayerMtxArgs* args);
+extern "C" int fn_8006018C(PlayerJointArgs* args, int which);
+extern "C" int fn_800603D0(PlayerMtxArgs* args);
+extern "C" int fn_800605C4(PlayerMtxArgs* args);
+extern "C" int fn_80060760(PlayerViewArgs* v);
+extern "C" int fn_800608F8(PlayerCmdArgs* args);
+extern "C" int fn_80060B7C(PlayerQuery* q);
+extern "C" int fn_80060CF0(PlayerDrawArgs* args);
+extern "C" int fn_80060E94(PlayerHitArgs* args);
+extern "C" int fn_8006106C(PlayerRayArgs* args);
+extern "C" int fn_800614E0(void* args, int a, int b);
+extern "C" int fn_80064FB0(SoundSlots* s, int msg, int* data);
+int PlayerHandleSoundMsg(int unused, int msg, int* data);
+void ActorFn80022D98(Actor* actor, int a);
+void Fn8006CE5C(Player* p, int a, int b, int c, int d, int e, int f);
+void fn_8006CF44(void* owner, int a, int b, unsigned int c, int d, int e, int f);
+void FxEmitterStart(FxActor* actor, int owner);
+void* OwnerGetInfo(u32 id);
+extern "C" int fn_801D902C(PlaceF* place, Actor* exclude, void* source, void* blast);
+extern "C" int fn_801D9114(PlaceF* place, Actor* exclude, void* source, u32 id);
+extern "C" void fn_80037EC0(int model, int node, int mode, u8 r, u8 g, u8 b, u8 a);
+extern "C" void fn_800381F8(int model, int mode, u8 r, u8 g, u8 b, u8 a);
+extern int gWideScreen;
+
+// The first words of most messages to a player.
+struct PlayerMsgArgs {
+    Actor* mPlayer;   // 0x00
+    int mUnk04;       // 0x04
+    int mUnk08;       // 0x08
+    int mUnk0C;       // 0x0C
+    int mUnk10;       // 0x10
+    int mUnk14;       // 0x14
+    int mUnk18;       // 0x18
+};
+// Message 0x414: one frame of the player.
+struct PlayerTickArgs {
+    Actor* mPlayer;   // 0x00
+    float mDt;        // 0x04
+};
+// Message 0x4002: shakes the player's pad.
+struct PlayerRumbleArgs {
+    Actor* mPlayer;   // 0x00
+    u32 mKind;        // 0x04 name hash of the pattern
+    int mTime;        // 0x08
+    unsigned short mUnk0C;       // 0x0C
+    unsigned short mUnk0E;       // 0x0E
+    unsigned short mUnk10;       // 0x10
+    unsigned short mUnk12;       // 0x12
+};
+// Message 0xC15: tints one node (-1: all) of the player's models.
+struct PlayerTintArgs {
+    Actor* mPlayer;   // 0x00
+    int mNode;        // 0x04
+    int mMode;        // 0x08
+    u8 mColor[4];     // 0x0C
+};
+
+// Shows or hides a node of all the player's models. Retail repeats the null check of the player that its caller
+// has just used, and evaluates the arguments before it.
+static inline void SetupPlayerNode(Actor* p, int node, int a, int b)
+{
+    if (p != 0) {
+        if (PlayerInHostInline(p)) {
+            ModelNodeSetup(p->mModel54, node, a, b);
+            ModelNodeSetup(p->mModel58, node, a, b);
+        } else {
+            ModelNodeSetup(p->mUnk5C, node, a, b);
+            ModelNodeSetup(p->mUnk60, node, a, b);
+        }
+        ModelNodeSetup(p->mUnk64, node, a, b);
+    }
+}
+
+// Makes player i the active one; retail checks the range again right after the caller did.
+static inline void SetActivePlayer(int i)
+{
+    if (i < lbl_804D43E4 && i >= 0) {
+        lbl_804D26FC = i;
+    }
+}
+
+// The id of the host the player is in (-1: none). Retail joins both answers into one store in the caller and tests
+// the player for null twice.
+static inline int PlayerHostId(Actor* p)
+{
+    if (p != 0 && PlayerInHostInline(p) && p->mUnk2740 == 0) {
+        return p->mHost->mId;
+    }
+    return -1;
+}
+
+// Messages 0x7401 and 0x7402: a blast seen from the current view (its data by id or in the message). Inlined: their
+// matrices lie next to ApplyReturnInfo's, above the handler's own locals.
+static inline int PlayerBlastById(PlayerMsgArgs* args)
+{
+    Actor* p = args->mPlayer;
+    Placement place;
+    place = *(Placement*)fn_800C6448();
+    fn_801D9114((PlaceF*)&place, p, OwnerGetInfo(args->mUnk04), args->mUnk08);
+    return 1;
+}
+
+static inline int PlayerBlastByData(PlayerMsgArgs* args)
+{
+    Actor* p = args->mPlayer;
+    Placement place;
+    place = *(Placement*)fn_800C6448();
+    fn_801D902C((PlaceF*)&place, p, OwnerGetInfo(args->mUnk04), args);
+    return 1;
+}
+
+// 0x800541C0: message handler of the player actor
+extern "C" int fn_800541C0(int msg, PlayerMsgArgs* args)
+{
+    int result = 0;
+    u32 id = PlayerActorId(args->mPlayer);
+    if (msg != 0xC06 && fn_800C5210(id, msg, args) != 0) {
+        return 1;
+    }
+    if (msg != 0xC06 && fn_80084540(id, msg, args, &result) != 0) {
+        return 1;
+    }
+    switch (msg) {
+    case 0x414:
+        fn_8004A370(args->mPlayer, ((PlayerTickArgs*)args)->mDt);
+        args->mPlayer->mFlags4C |= 0x400;
+        return 1;
+    case 0:
+        return fn_800614E0(args, 0, 0);
+    case 0x7300:
+        return fn_800614E0(args, 0, 1);
+    case 0x3300:
+        return fn_800614E0(args, 1, 0);
+    case 1:
+        return fn_8006106C((PlayerRayArgs*)args);
+    case 2:
+        return fn_80060E94((PlayerHitArgs*)args);
+    case 3:
+        return fn_80060B7C((PlayerQuery*)args);
+    case 4:
+        return fn_80060CF0((PlayerDrawArgs*)args);
+    case 0x400: {
+        Msg400* m = (Msg400*)args;
+        Actor* p = m->actor;
+        if (PlayerInHostInline(p)) {
+            m->actor = p->mHost;
+            m->actor->mHandler(0x400, m);
+            m->f10 = 1.0f;
+            m->f14 = 1.0f;
+        } else {
+            m->f10 = 0.1f;
+            m->f14 = 0.0f;
+            m->flags = 1;
+        }
+        if (ActorFn80022FD8(p) == 0) {
+            m->f10 = 0.0f;
+            m->f14 = 0.0f;
+        }
+        m->actor = p;
+        m->ownerId = PlayerActorId(p);
+        m->state = p->mUnk1500 > 0.0f ? 1 : 0;
+        m->unk1C = 0;
+        return 1;
+    }
+    case 0x40A:
+        return fn_800608F8((PlayerCmdArgs*)args);
+    case 0x40B: {
+        Actor* p = args->mPlayer;
+        p->mUnk1DA0 = args->mUnk04;
+        p->mUnk1D9C = args->mUnk08;
+        if (args->mUnk0C != -1) {
+            p->mUnk1DB4 = args->mUnk0C;
+        }
+        return 1;
+    }
+    case 0x401:
+        return fn_80060760((PlayerViewArgs*)args);
+    case 0xC00: {
+        Actor* p = args->mPlayer;
+        if (args->mUnk04 != 0) {
+            p->mFlags &= ~8;
+            p->mFlags &= ~0x800;
+        } else if (args->mUnk04 == 0) {
+            p->mFlags |= 8;
+            p->mFlags |= 0x800;
+        }
+        ActorFn80022D98(p, args->mUnk04);
+        return 1;
+    }
+    case 0x402:
+        return fn_800605C4((PlayerMtxArgs*)args);
+    case 0x403: {
+        PlayerMtxArgs* m = (PlayerMtxArgs*)args;
+        Actor* p = m->mPlayer;
+        if (p != 0) {
+            Placement* bones = fn_8003A3F0(p->mModel58, (int)p->mBone140C, ModelAnimate(p->mModel58, 0, 0));
+            m->mBones = bones;
+            if (m->mBone >= 0 && m->mBone < p->mBoneCount120) {
+                m->mMtx = bones[m->mBone];
+            } else {
+                m->mMtx = *(Placement*)p;
+            }
+            return 1;
+        }
+        return 0;
+    }
+    case 0x41B:
+        return fn_800603D0((PlayerMtxArgs*)args);
+    case 0x411:
+        return fn_8006018C((PlayerJointArgs*)args, 0);
+    case 0x412:
+        return fn_8006018C((PlayerJointArgs*)args, 1);
+    case 0x41C:
+        return fn_8005FF50((PlayerMtxArgs*)args);
+    case 0x404:
+    case 0x413:
+        return fn_8005FCA4((PlayerPlaceArgs*)args);
+    case 0x423:
+        return fn_8005FAD4((PlayerPlaceArgs*)args);
+    case 0x40C: {
+        Actor* p = args->mPlayer;
+        if (AnimBankGetSetCount(0x3506D0CE, p->mSet[PlayerInHostInline(p)]->mBank, p->mUnk7CC) > 2) {
+            if (p->mFlags & 0x20) {
+                PlayerApplyHeldSlotState(p);
+            } else {
+                PlayerSelectHeldState(p);
+            }
+        } else {
+            PlayerSelectHeldState(p);
+        }
+        if (p->mUnk1C00 == 1) {
+            p->mFlags &= ~2;
+            p->mUnk1C00 = 0;
+            ActorPlayAnim(p->mUnk1BA0->mId, 0x1B4D46CF, p->mId);
+        } else {
+            p->mUnk1C00 = 1;
+        }
+        if ((int)((u32)args->mUnk08 >> 24) == 1) {
+            Msg400 m;
+            SendMsg(args->mUnk08, 0x400, &m);
+            if (((HostObj*)m.actor)->mKind1->mHash == 0xE9BFD030) {
+                p->mUnk1C00 = 0;
+            }
+        }
+        return 1;
+    }
+    case 0x407:
+        return fn_8005CDE8(args);
+    case 0x40D:
+        return fn_8005CC5C((PlayerFlagArgs*)args);
+    case 0x410:
+        args->mUnk04 = args->mPlayer->mModel54;
+        return 1;
+    case 0x419:
+        args->mUnk04 = (int)args->mPlayer->mSet[PlayerInHostInline(args->mPlayer)];
+        return 1;
+    case 0x415:
+        return PlayerHandleSoundMsg((int)args->mPlayer, msg, (int*)args);
+    case 0x1000: {
+        int kind = args->mUnk04;
+        Actor* p = args->mPlayer;
+        IVec3 pos;
+        IVec3 rot = {0, 0, 0};
+        IVec3* to = 0;
+        switch (kind) {
+        case 3:
+            gWideScreen = !gWideScreen;
+            break;
+        case 2: {
+            PlaceF* view = (PlaceF*)fn_800C6448();
+            to = &pos;
+            pos.x = view->pos.x;
+            pos.y = view->pos.y;
+            pos.z = view->pos.z;
+            break;
+        }
+        case 1:
+        default:
+            to = &p->mUnk694;
+            break;
+        }
+        if (kind != 3) {
+            fn_8005B148(p, to, &rot);
+        }
+        return 1;
+    }
+    case 0x6705: {
+        Actor* p = args->mPlayer;
+        if (p->mHost != 0) {
+            return SendMsg(p->mHost->mId, 0x6705, args);
+        }
+        args->mUnk04 = p->mUnk127C;
+        return 1;
+    }
+    case 0xC04:
+        Fn8006CE5C((Player*)args->mPlayer, args->mUnk04, args->mUnk08, args->mUnk0C, args->mUnk10, args->mUnk14,
+                   args->mUnk18);
+        return 1;
+    case 0xC08:
+        fn_8006CF44(args->mPlayer, args->mUnk04, args->mUnk08, args->mUnk0C, args->mUnk10, args->mUnk14, args->mUnk18);
+        return 1;
+    case 0xC05:
+        if (args->mPlayer->mUnk7C == -1) {
+            return 0;
+        }
+        fn_80090390(args->mPlayer->mUnk7C, 0);
+        return 1;
+    case 0xC02: {
+        Actor* p = args->mPlayer;
+        if (!PlayerInHostInline(p)) {
+            fn_8005B3EC(p, args->mUnk04, args->mUnk08);
+        }
+        SetupPlayerNode(p, args->mUnk04, args->mUnk08, args->mUnk0C);
+        return 1;
+    }
+    case 0xC07:
+        if (fn_80084540(id, msg, args, &result) != 0) {
+            return result;
+        }
+        return ApplyReturnInfo((PlayerReturnInfo*)args);
+    case 0x3000:
+        return fn_8005B010((Actor**)args);
+    case 0x3001:
+        return fn_8005ADAC((Actor**)args);
+    case 0x300B:
+        args->mPlayer->mFlags4C &= ~1;
+        return 1;
+    case 0x5C00:
+        if (args == 0) {
+            return 0;
+        }
+        if (lbl_804D26FC == -1) {
+            return 0;
+        }
+        args->mPlayer = &lbl_804D43E0[lbl_804D26FC];
+        args->mUnk04 = (lbl_804D26FC & 0xFFFFFF) | 0x2000000;
+        return 1;
+    case 0x5C01: {
+        if (args == 0) {
+            return 0;
+        }
+        if (lbl_804D26FC == -1) {
+            return 0;
+        }
+        int i = args->mUnk04 & 0xFFFFFF;
+        if (i >= lbl_804D43E4 || i < 0) {
+            return 0;
+        }
+        SetActivePlayer(i);
+        return 0;
+    }
+    case 0xC0A:
+        return fn_8005AB58((PlayerRefillArgs*)args);
+    case 0x180C: {
+        args->mUnk04 = PlayerHostId(args->mPlayer);
+        return 1;
+    }
+    case 0x6706: {
+        int emitter;
+        QueryInt(args->mPlayer->mId, 0x2DA8293C, &emitter);
+        Fn800F840C(emitter, Fn800F8A98(args->mUnk04), args->mUnk08);
+        return 1;
+    }
+    case 0x6707: {
+        int emitter;
+        QueryInt(args->mPlayer->mId, 0x2DA8293C, &emitter);
+        fn_800F825C(emitter, Fn800F8A98(args->mUnk04), args->mUnk08);
+        return 1;
+    }
+    case 0x6708: {
+        int emitter;
+        QueryInt(args->mPlayer->mId, 0x2DA8293C, &emitter);
+        args->mUnk0C = fn_800F7D28(emitter, Fn800F8A98(args->mUnk04));
+        return 1;
+    }
+    case 0x6709: {
+        int item;
+        QueryInt(args->mPlayer->mId, 0xDFF3097A, &item);
+        args->mUnk04 = fn_800F8AF4(item);
+        return 1;
+    }
+    case 0x4002: {
+        PlayerRumbleArgs* m = (PlayerRumbleArgs*)args;
+        Actor* p = m->mPlayer;
+        switch ((int)m->mKind) {
+        case 0xE42AC27C:
+            fn_800E1BD8(p->mUnk58C, 2, m->mTime, m->mUnk0C, m->mUnk10);
+            return 1;
+        case 0x80F43146:
+            fn_800E1BD8(p->mUnk58C, 1, m->mTime, m->mUnk0C, m->mUnk10);
+            return 1;
+        case 0x90BF3291:
+            fn_800E1C04(p->mUnk58C, 3, m->mTime, m->mUnk0C, m->mUnk10, m->mUnk0E, m->mUnk12);
+            return 1;
+        case 0x048F2379:
+            fn_800E1C04(p->mUnk58C, 4, m->mTime, m->mUnk0C, m->mUnk10, m->mUnk0E, m->mUnk12);
+            return 1;
+        case 0x03D3BE2D:
+            fn_800E1BD8(p->mUnk58C, 0, 0, 0, 0);
+            return 1;
+        default:
+            return 0;
+        }
+    }
+    case 0x4006:
+        fn_800C5E00(args->mPlayer->mBody, 1, args->mUnk04, args->mUnk08, 0);
+        return 1;
+    case 0x1C00:
+        return fn_80064FB0((SoundSlots*)&args->mPlayer->mCamera, msg, (int*)args);
+    case 0x1501:
+        return fn_8005A7A4((PlayerItemArgs*)args);
+    case 0x1503:
+        return fn_8005A4FC((PlayerItemArgs*)args);
+    case 0x7100:
+        return fn_80059BDC((PlayerSaveStream*)args);
+    case 0x7101:
+        return fn_800596FC((PlayerSaveStream*)args);
+    case 0x41E:
+        return fn_80058688(args);
+    case 0x41D:
+        return fn_800562E0(args);
+    case 0xC14:
+        return fn_80055B30(args);
+    case 5:
+        return 1;
+    case 6:
+        return fn_80055594((PlayerLoadArgs*)args);
+    case 0x7401:
+        return PlayerBlastById(args);
+    case 0x7402:
+        return PlayerBlastByData(args);
+    case 0xC15: {
+        PlayerTintArgs* m = (PlayerTintArgs*)args;
+        Actor* p = m->mPlayer;
+        if (m->mNode != -1) {
+            fn_80037EC0(p->mModel54, m->mNode, m->mMode, m->mColor[0], m->mColor[1], m->mColor[2], m->mColor[3]);
+            fn_80037EC0(p->mModel58, m->mNode, m->mMode, m->mColor[0], m->mColor[1], m->mColor[2], m->mColor[3]);
+            if (p->mUnk68 != -1) {
+                fn_80037EC0(p->mUnk68, m->mNode, m->mMode, m->mColor[0], m->mColor[1], m->mColor[2], m->mColor[3]);
+            }
+        } else {
+            fn_800381F8(p->mModel54, m->mMode, m->mColor[0], m->mColor[1], m->mColor[2], m->mColor[3]);
+            fn_800381F8(p->mModel58, m->mMode, m->mColor[0], m->mColor[1], m->mColor[2], m->mColor[3]);
+            if (p->mUnk68 != -1) {
+                fn_800381F8(p->mUnk68, m->mMode, m->mColor[0], m->mColor[1], m->mColor[2], m->mColor[3]);
+            }
+        }
+        return 1;
+    }
+    case 0xC06:
+        return fn_8005955C((PlayerActionArgs*)args);
+    case 0x1801:
+        FxEmitterStart((FxActor*)args->mPlayer, args->mUnk04);
+        return 1;
+    case 0x180E:
+        return fn_80059EA4((PlayerReachArgs*)args);
+    case 0xA:
+        if (!PlayerInHostInline(args->mPlayer) && lbl_804D43F0 != 0) {
+            return 1;
+        }
+        return 0;
     }
     return 0;
 }
@@ -5849,7 +6363,6 @@ struct PlayerActionArgs {
     int mTarget;      // 0x0C
     int mModel;       // 0x10
 };
-extern "C" void fn_800C5210(int target, int msg, void* data);
 
 // 0x8005955C
 extern "C" int fn_8005955C(PlayerActionArgs* args)
