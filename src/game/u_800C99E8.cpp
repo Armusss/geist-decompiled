@@ -97,7 +97,10 @@ struct MoveOwner {
     u8 pad054[0x30];
     float x84;         // 0x084
     float y88;         // 0x088
-    u8 pad08C[0x38];
+    float z8C;         // 0x08C: (x84, y88, z8C) is the position as floats
+    u8 pad090[0x2C];
+    int height;        // 0x0BC
+    u8 pad0C0[0x4];
     u32* kind;         // 0x0C4: the kind hash first
     struct MoveName* name;  // 0x0C8
     int model;         // 0x0CC
@@ -116,7 +119,10 @@ struct MoveOwner {
     u8 pad258[0x14];
     int type26C;       // 0x26C
     u8 cond270[0x18];  // 0x270: condition bits
-    u8 pad288[0x370];
+    int state288;      // 0x288
+    u8 pad28C[0x38];
+    u32 unk2C4;        // 0x2C4: handed to fn_800BB218
+    u8 pad2C8[0x330];
     struct PoseSnapList* snaps; // 0x5F8: saved poses
     u8 pad5FC[0x5C];
     u8 zones[0x10];    // 0x658: zone list
@@ -124,7 +130,8 @@ struct MoveOwner {
     u8 block894[0x64];  // 0x894: flag block read by fn_80162940
     int state8F8;      // 0x8F8
     float time8FC;     // 0x8FC
-    u8 pad900[0x8];
+    float radius900;   // 0x900
+    u8 pad904[0x4];
     u32 kind908;       // 0x908: compared against `known` of the other actor
     BufferArray<u32>* known;  // 0x90C: list of hashes
     u8 pad910[0x8];
@@ -194,7 +201,18 @@ int fn_8001F928(MoveOwner* o, IVec3* seg, u32 mask, int (*filter)(int*, int*), G
 int fn_8001F718(MoveOwner* o, IVec3* seg, u32 mask, int* skip, int (*filter)(int*, int*), GroundHit* out);
 void fn_80009170(IVec3* a, IVec3* b, int r, int g, int blue);
 int fn_800CC8CC(int* hit, int* out);
+int rand();
+void fn_8009F63C(Mtx34* out, MoveOwner* o);
+void fn_8009F44C(IVec3* out, const Mtx34* m, const IVec3* in);
+int fn_800BB218(float radius, MoveOwner* o, u32 mask, void* pos, float* point, MoveOwner* self, float* dist,
+                void* a, void* b);
+int fn_800BAF40(MoveOwner* o);
+int fn_800BF2D0(Vec3* pos);
+void fn_800BC5A8(MoveOwner* o, Vec3* point);
+void fn_800E0E9C(IVec3* out, IVec3* in, int length);
 }
+void ConditionUpdateBit(void* set, int bit, int value);
+void OwnerValue(Owner* owner, Vec3* out);
 extern "C" Mtx34* fn_8003A1F0(int model, Bone* pose, u8* map);
 extern "C" void fn_8003F15C(int handle, Mtx34* mtx, int count, float* root, int* desc, float alpha);
 int VarFindInt(u32 group, u32 obj, u32 name);
@@ -784,10 +802,221 @@ extern "C" int fn_800CC8CC(int* hit, int* out) {
 }
 // TODO (not drafted yet, 0x104 bytes at 0x800CC984)
 // fn_800CC984
-// TODO (not drafted yet, 0x560 bytes at 0x800CCA88)
-// fn_800CCA88
-// TODO (not drafted yet, 0x5D0 bytes at 0x800CCFE8)
-// fn_800CCFE8
+// Turns the owner toward the dodge point `side` picked: moves `dist` times the way to it (short of the owner's
+// radius), updates condition 0x17 and hands the point on. Inlined for both sides.
+static inline void MoveDodgeStep(MoveOwner* o, const float* point, float dist) {
+    Vec3 step;
+
+    step.x = point[0] - o->x84;
+    step.y = point[1] - o->y88;
+    step.z = point[2] - o->z8C;
+    step.x *= dist;
+    step.y *= dist;
+    step.z *= dist;
+    float len = fn_800E1020(&step.x) - 0.5f * o->radius900;
+    if (len < 0.0f) {
+        len = 0.0f;
+    }
+    fn_800E1098(&step.x, &step.x, len);
+    step.x += o->x84;
+    step.y += o->y88;
+    step.z += o->z8C;
+    int cell = fn_800BF2D0(&step);
+    if (fn_800BF2D0((Vec3*)&o->x84) != cell) {
+        ConditionUpdateBit(o->cond270, 0x17, 0);
+        o->state288 = 0;
+    }
+    fn_800BC5A8(o, &step);
+    o->state288 = 3;
+    ConditionUpdateBit(o->cond270, 0x17, 1);
+    OwnerValue((Owner*)o, &step);
+}
+
+// Picks (once) and follows a sideways dodge: side 1/2 looks 800-1200 units along -x/+x of the owner.
+extern "C" void fn_800CCA88(MoveOwner* o, int* side) {
+    Mtx34 mtx;
+
+    fn_8009F63C(&mtx, o);
+    IVec3 pos = *(IVec3*)o->pos;
+    pos.z += o->height / 2;
+    float range = 800.0f + 400.0f * ((float)rand() / 32767.0f);
+
+    IVec3 v;
+    v.x = -(int)range;
+    v.y = 0;
+    v.z = 0;
+    fn_8009F44C(&v, &mtx, &v);
+    IVec3 other;
+    other.x = pos.x - v.x;
+    other.y = pos.y - v.y;
+    other.z = pos.z - v.z;
+    v.x += pos.x;
+    v.y += pos.y;
+    v.z += pos.z;
+
+    Vec3 pointA;
+    Vec3 pointB;
+    pointA.x = v.x;
+    pointA.y = v.y;
+    pointA.z = v.z;
+    pointB.x = other.x;
+    pointB.y = other.y;
+    pointB.z = other.z;
+
+    float distA;
+    float distB;
+    int c;
+    int d;
+    int hitA = 0;
+    int hitB = 0;
+    if (fn_800BB218(o->radius900, o, o->unk2C4, &o->x84, &pointA.x, o, &distA, &c, &d)) {
+        hitA = 1;
+    }
+    if (fn_800BB218(o->radius900, o, o->unk2C4, &o->x84, &pointB.x, o, &distB, &c, &d)) {
+        hitB = 1;
+    }
+    if (fn_800BAF40(o) == -1 && *side == 0) {
+        if (!hitA && !hitB) {
+            if ((float)rand() / 32767.0f < 0.5f) {
+                *side = 1;
+            } else {
+                *side = 2;
+            }
+        } else if (!hitA) {
+            *side = 1;
+        } else if (!hitB) {
+            *side = 2;
+        } else if (distB > distA && distB * range > 350.0f) {
+            *side = 2;
+        } else if (distA > distB && distA * range > 350.0f) {
+            *side = 1;
+        } else {
+            *side = 0;
+        }
+    }
+    if (*side == 1) {
+        MoveDodgeStep(o, &pointA.x, distA);
+    } else if (*side == 2) {
+        MoveDodgeStep(o, &pointB.x, distB);
+    } else {
+        ConditionUpdateBit(o->cond270, 0x17, 0);
+        o->state288 = 0;
+    }
+}
+extern "C" int fn_800CD5B8(PosRecord* t, int* out);
+
+// Squared distance of two fixed-point positions.
+static inline int MoveDistSq(const IVec3* a, const IVec3* b) {
+    int x = a->x - b->x;
+    int y = a->y - b->y;
+    int z = a->z - b->z;
+    return x * x + y * y + z * z;
+}
+
+// The point `length` units from `pos` toward `to`, as floats. Retail repeats the block four times in fn_800CCFE8.
+static inline void MovePointToward(const IVec3* pos, const IVec3* to, int length, Vec3* out) {
+    IVec3 step;
+
+    step.x = to->x - pos->x;
+    step.y = to->y - pos->y;
+    step.z = to->z - pos->z;
+    fn_800E0E9C(&step, &step, length);
+    step.x += pos->x;
+    step.y += pos->y;
+    step.z += pos->z;
+    out->x = step.x;
+    out->y = step.y;
+    out->z = step.z;
+}
+
+// Picks a side (1/2) by casting 8000 units both ways from the owner's middle and heads `length` units that way.
+extern "C" void fn_800CCFE8(MoveOwner* o, int* side, int length) {
+    Mtx34 mtx;
+
+    fn_8009F63C(&mtx, o);
+    IVec3 pos = *(IVec3*)o->pos;
+    pos.z -= o->height / 2;
+
+    IVec3 v;
+    v.x = -8000;
+    v.y = 0;
+    v.z = 0;
+    fn_8009F44C(&v, &mtx, &v);
+    IVec3 other;
+    other.x = pos.x - v.x;
+    other.y = pos.y - v.y;
+    other.z = pos.z - v.z;
+    v.x += pos.x;
+    v.y += pos.y;
+    v.z += pos.z;
+
+    IVec3 segA[2];
+    IVec3 segB[2];
+    segA[0] = pos;
+    segA[1] = v;
+    segB[0] = pos;
+    segB[1] = other;
+
+    float distA;
+    float distB;
+    int stateA = 0;
+    int stateB = 0;
+    IVec3 hitA;
+    IVec3 hitB;
+    Vec3 point;
+
+    if (fn_8001F928(o, segA, 0x20000000, (int (*)(int*, int*))fn_800CD5B8, (GroundHit*)&hitA)) {
+        stateA = 1;
+        distA = MoveDistSq(&hitA, &pos);
+    } else {
+        distA = 3.4028235e38f;
+    }
+    MovePointToward(&pos, &v, length, &point);
+    if (fn_800BF2D0(&point) == -1) {
+        stateA = -1;
+    }
+    if (fn_8001F928(o, segB, 0x20000000, (int (*)(int*, int*))fn_800CD5B8, (GroundHit*)&hitB)) {
+        stateB = 1;
+        distB = MoveDistSq(&hitB, &pos);
+    } else {
+        distB = 3.4028235e38f;
+    }
+    MovePointToward(&pos, &other, length, &point);
+    if (fn_800BF2D0(&point) == -1) {
+        stateB = -1;
+    }
+
+    if (*side == 0) {
+        if (stateA != -1 && stateB != -1) {
+            if ((float)rand() / 32767.0f > 0.5f) {
+                *side = 2;
+            } else {
+                *side = 1;
+            }
+        } else if (stateA != -1) {
+            *side = 1;
+        } else if (stateB != -1) {
+            *side = 2;
+        }
+    }
+    if (*side == 1 && stateA != -1) {
+        MovePointToward(&pos, &v, length, &point);
+        fn_800BC5A8(o, &point);
+        ConditionUpdateBit(o->cond270, 0x17, 1);
+        distB = distA;
+    } else if (*side == 2 && stateB != -1) {
+        MovePointToward(&pos, &other, length, &point);
+        fn_800BC5A8(o, &point);
+        ConditionUpdateBit(o->cond270, 0x17, 1);
+    } else {
+        distB = 0.0f;
+        *side = 0;
+        ConditionUpdateBit(o->cond270, 0x17, 0);
+    }
+    if (distB < 600000.0f) {
+        *side = 0;
+    }
+}
 // Copies the actor's integer position (+0x30) out.
 extern "C" int fn_800CD5B8(PosRecord* t, int* out) {
     out[0] = t->x;
