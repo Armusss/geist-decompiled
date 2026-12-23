@@ -561,10 +561,14 @@ struct ItemStateEntry {
     void (*enter)(void* owner); // 0x00
     int (*update)(void* owner); // 0x04
     int (*check)(void* owner);  // 0x08
-    int pad;                    // 0x0C
+    const char* name;           // 0x0C
 };
 
 extern ItemStateEntry lbl_8039EDD8[];
+
+struct U80116B28Owner;
+const char* U80116B28GetTypeName(U80116B28Owner* owner);
+extern "C" void fn_8028C188(Buffer* b, char* data, int len);
 
 int Rand();
 void* AssetFind(unsigned long type, unsigned long id);
@@ -2713,8 +2717,147 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
     return 1;
 }
 
-// TODO fn_8011F66C (0x660 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_8011F66C(void);
+// Appends a temporary String's text to a reply. Retail reads the text straight out of the unnamed
+// temporary and destroys all temporaries after the append.
+static inline void AppendText(Buffer* b, const String& s)
+{
+    fn_8028C188(b, s.mData, s.mLength);
+}
+
+// Name query handler of the item: writes the value asked for by `msg->hash` into the reply.
+extern "C" int fn_8011F66C(EventOwner* owner, QueryMsg* msg)
+{
+    EventInfo* info;
+
+    if (owner == 0) {
+        return 0;
+    }
+    info = owner->info;
+    switch ((int)msg->hash) {
+    case 0x5ED5BF20:
+        if (owner->f904 <= 0.0f) {
+            *(int*)&msg->result = -1;
+            return 1;
+        }
+        switch (PlayerTeam(HandleToPlayer(OwnerId((Owner*)owner)))) {
+        case 1:
+            if (fn_80116E08(owner) != 0) {
+                *(int*)&msg->result = 0x8EB9A32A;
+            } else {
+                *(int*)&msg->result = 0xFF13CD01;
+            }
+            break;
+        case 0:
+            if (fn_80116E08(owner) != 0) {
+                *(int*)&msg->result = 0xA78FF993;
+            } else {
+                *(int*)&msg->result = 0x010843B8;
+            }
+            break;
+        case 2:
+            if (fn_80116E08(owner) != 0) {
+                *(int*)&msg->result = 0xEF89229C;
+            } else {
+                *(int*)&msg->result = 0xB8343BCF;
+            }
+            break;
+        case 3:
+            if (fn_80116E08(owner) != 0) {
+                *(int*)&msg->result = 0x05C6D2AD;
+            } else {
+                *(int*)&msg->result = 0x69AC8DDE;
+            }
+            break;
+        case 4:
+            if (fn_80116E08(owner) != 0) {
+                *(int*)&msg->result = 0xC062204F;
+            } else {
+                *(int*)&msg->result = 0x027AF47C;
+            }
+            break;
+        case 5:
+            if (fn_80116E08(owner) != 0) {
+                *(int*)&msg->result = 0x9F01CD67;
+            } else {
+                *(int*)&msg->result = 0xF7D0EA64;
+            }
+            break;
+        case 6:
+            if (fn_80116E08(owner) != 0) {
+                *(int*)&msg->result = 0x6D4CC9F5;
+            } else {
+                *(int*)&msg->result = 0xF2E57F96;
+            }
+            break;
+        case 7:
+            if (fn_80116E08(owner) != 0) {
+                *(int*)&msg->result = 0x59F980AF;
+            } else {
+                *(int*)&msg->result = 0x9BCFA01C;
+            }
+            break;
+        default:
+            *(int*)&msg->result = 0x9BCFA01C;
+            break;
+        }
+        return 1;
+    case 0x9BD4EF06:
+        *(int*)&msg->result = PlayerTeam(HandleToPlayer(OwnerId((Owner*)owner)));
+        return 1;
+    case 0x0C343772:
+        *(int*)&msg->result = owner->f5D0;
+        return 1;
+    case 0x3C667387: {
+        int usable;
+        if (QueryName(0x4B000000, 0x9C3599CE) == 0) {
+            usable = 1;
+        } else if (owner->itemState != 0) {
+            unsigned char found = 0;
+            if (fn_800F7C64(owner->itemState, 0x6B4B4A10) > 0 ||
+                fn_800F7C64(owner->itemState, 0x114F1979) > 0 ||
+                fn_800F7C64(owner->itemState, 0x21425B82) > 0 ||
+                fn_800F7C64(owner->itemState, 0xFAD5AC93) > 0 ||
+                fn_800F7C64(owner->itemState, 0x6BA1BC35) > 0 ||
+                fn_800F7C64(owner->itemState, 0xDBEC014D) > 0 ||
+                fn_800F7C64(owner->itemState, 0xE54B6BDB) > 0 ||
+                fn_800F7C64(owner->itemState, 0x154F7C95) > 0) {
+                found = 1;
+            }
+            usable = found;
+        } else {
+            usable = 0;
+        }
+        *(int*)&msg->result = usable;
+        return 1;
+    }
+    case 0x365F2878:
+        *(int*)&msg->result = 1;
+        return 1;
+    case 0xAD8576FA: {
+        AppendText((Buffer*)&msg->result, String(lbl_8039EDD8[info->unk0].name) + "\n");
+        AppendText((Buffer*)&msg->result,
+                   String("Goal State: ") + U80116B28GetTypeName((U80116B28Owner*)owner) + "\n");
+        return 0;
+    }
+    case 0xDFFA4206:
+        if (fn_80116E08(owner) == 0) {
+            if (PlayerInHost(GetPlayer()) != 0) {
+                *(int*)&msg->result = 0;
+            } else {
+                *(int*)&msg->result = 1;
+            }
+        }
+        return 1;
+    case 0x8132F1B1:
+        *(int*)&msg->result = 1;
+        return 1;
+    case 0x5A32795A:
+        *(int*)&msg->result = 0;
+        return 1;
+    default:
+        return 0;
+    }
+}
 
 // State-machine callback: writes a type code into the item's info block.
 int ItemSetInfoType(int value, void* arg)
