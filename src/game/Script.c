@@ -22,6 +22,14 @@ int ArenaCreate(void);
 int FileAddHandler(int tag, int (*handler)(void*, int, void*), void* arg);
 void ModelLoadIds(short* ids, int count);
 void ModelFreeIds(short* ids, int count);
+void AnimTrackBindResource(void* vm);
+void AnimTrackBindResourceId(void* vm);
+void AnimTrackBindResourceSub(void* vm);
+struct AnimTableEntry;
+void ActorAnimTableSet(int owner, struct AnimTableEntry* table, unsigned long* count);
+void ActorAnimRef(int id, int on);
+void ActorAnimRef2(int id, int on);
+void Crc32Compute(unsigned char* data, int size);
 #else
 extern void* memset(void* dst, int val, u32 n);
 #endif
@@ -77,7 +85,25 @@ typedef struct ScriptHeader {
     /*0x04*/ s16 count;
     /*0x06*/ s16 pad06;
     /*0x08*/ ScriptFunc* funcs;
+    /*0x0C*/ u8 unk0C[0x18 - 0x0C];
+    /*0x18*/ u8* image;    // the loaded script data (saved and restored by message 0x7101)
 } ScriptHeader;
+
+// Save/load request (messages 0x7100 save, 0x7101 load).
+typedef struct MsgSave {
+    /*0x00*/ void* actor;
+    /*0x04*/ int size;     // room left
+    /*0x08*/ u8* buf;
+    /*0x0C*/ int used;
+    /*0x10*/ int ok;
+} MsgSave;
+
+// Header of the saved, compressed script data.
+typedef struct ScriptSaveHeader {
+    /*0x00*/ int unk00;
+    /*0x04*/ u16 size;     // compressed bytes
+    /*0x06*/ u16 pad;      // bytes after them
+} ScriptSaveHeader;
 
 
 extern ScriptVM lbl_8043CAF0;       // the running machine
@@ -138,6 +164,44 @@ extern ScriptFunc* lbl_804D4680;    // the script's "UpdateFrame" function
 extern ScriptFunc* lbl_804D4684;    // the script's "KeyEvent" function
 extern int lbl_804D4688;            // key events disabled
 extern int lbl_80440630[27];        // last state of each button
+
+extern unsigned char __upper_map[256];
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+inline u32 StrHash(const char* s) {
+    int i;
+    u32 h;
+
+    if (s == 0) {
+        return 0;
+    }
+    h = 0;
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
+// Reads a saved block's tag word and checks it against the hash of the block's name.
+// (Same helper as in u_801CA16C.)
+static inline int SaveCheckTag(MsgSave* m, const char* name) {
+    if (m->used < 4) {
+        return 0;
+    } else {
+        u32* p = (u32*)m->buf;
+
+        m->used += 4;
+        m->size -= 4;
+        m->buf += 4;
+        if (*p == StrHash(name)) {
+            return 1;
+        } else {
+            return 0;
+        }
+    }
+}
 
 // Instruction fields.
 #define INS_SUB(i) (((i) >> 5) & 7)
@@ -203,6 +267,166 @@ int ScriptOpStack(int ins, ScriptVM* vm) {
         }
     } else {
         vm->r[1] += n;
+    }
+    vm->pc += 4;
+    return 0;
+}
+
+extern int SendMsg(int to, int msg, void* data);
+extern int fn_80084EF4(void* data);
+extern int uncompress(u8* dest, unsigned long* destLen, const u8* src, unsigned long srcLen);
+extern int lbl_804D467C;            // size of the script data
+int ScriptRun(ScriptFunc* func, ScriptVM* vm);
+
+// Read argument `off` / 4 of a native call from the script stack (left unchanged when misaligned).
+static inline void ScriptGetArg(ScriptVM* vm, int off, int* out) {
+    u8* p = (u8*)vm->r[1] + off;
+    if (!((u32)p & 3))
+        *out = *(int*)p;
+}
+
+// Find a function of the loaded script by its entry address.
+static inline ScriptFunc* ScriptFindEntry(int entry) {
+    int i;
+    ScriptFunc* f;
+    if (lbl_804D4674 == 0)
+        return 0;
+    f = lbl_804D4674->funcs;
+    for (i = 0; i < lbl_804D4674->count; i++) {
+        if (f->entry == entry)
+            return f;
+        f++;
+    }
+    return 0;
+}
+
+// 0x80083534: call (sub 0 = function by number or native, 1 = leave, 2 = function by entry address).
+// The empty natives are calls whose bodies are compiled out of this build.
+int fn_80083534(int ins, ScriptVM* vm) {
+    switch (INS_SUB(ins)) {
+    case 1:
+        return 1;
+    case 0: {
+        int n = (u32)ins >> 16;
+        if (n >= 0x8F00 && n <= 0x8F12) {
+            switch (n) {
+            case 0x8F00: {
+                int to;
+                int msg;
+                int data;
+                ScriptGetArg(vm, 0, &to);
+                ScriptGetArg(vm, 4, &msg);
+                ScriptGetArg(vm, 8, &data);
+                vm->r[3] = SendMsg(to, msg, (void*)data);
+                break;
+            }
+            case 0x8F01:
+                AnimTrackBindResourceSub(vm);
+                break;
+            case 0x8F02:
+                AnimTrackBindResourceId(vm);
+                break;
+            case 0x8F0F:
+                AnimTrackBindResource(vm);
+                break;
+            case 0x8F10: {
+                int owner;
+                int table;
+                int count;
+                ScriptGetArg(vm, 0, &owner);
+                ScriptGetArg(vm, 4, &table);
+                ScriptGetArg(vm, 8, &count);
+                ActorAnimTableSet(owner, (struct AnimTableEntry*)table, (unsigned long*)count);
+                vm->r[3] = 0;
+                break;
+            }
+            case 0x8F03:
+                vm->r[3] = Rand();
+                break;
+            case 0x8F04: {
+                int args[4];
+                ScriptGetArg(vm, 0, &args[0]);
+                ScriptGetArg(vm, 4, &args[1]);
+                ScriptGetArg(vm, 8, &args[2]);
+                ScriptGetArg(vm, 12, &args[3]);
+                break;
+            }
+            case 0x8F05: {
+                int args[10];
+                int i;
+                for (i = 0; i < 10; i++)
+                    ScriptGetArg(vm, i * 4, &args[i]);
+                vm->r[3] = 0;
+                break;
+            }
+            case 0x8F07: {
+                int args[3];
+                ScriptGetArg(vm, 0, &args[0]);
+                ScriptGetArg(vm, 4, &args[1]);
+                ScriptGetArg(vm, 8, &args[2]);
+                break;
+            }
+            case 0x8F08: {
+                int args[3];
+                ScriptGetArg(vm, 0, &args[0]);
+                ScriptGetArg(vm, 4, &args[1]);
+                ScriptGetArg(vm, 8, &args[2]);
+                break;
+            }
+            case 0x8F09: {
+                int a;
+                int b;
+                int c;
+                int d;
+                ScriptGetArg(vm, 0, &a);
+                ScriptGetArg(vm, 4, &b);
+                ScriptGetArg(vm, 8, &c);
+                ScriptGetArg(vm, 12, &d);
+                break;
+            }
+            case 0x8F0B: {
+                int args[2];
+                ScriptGetArg(vm, 0, &args[0]);
+                ScriptGetArg(vm, 4, &args[1]);
+                break;
+            }
+            case 0x8F0D: {
+                int id;
+                ScriptGetArg(vm, 0, &id);
+                ActorAnimRef2(id, 1);
+                break;
+            }
+            case 0x8F0E: {
+                int id;
+                ScriptGetArg(vm, 0, &id);
+                ActorAnimRef2(id, 0);
+                break;
+            }
+            case 0x8F11: {
+                int id;
+                ScriptGetArg(vm, 0, &id);
+                ActorAnimRef(id, 1);
+                break;
+            }
+            case 0x8F12: {
+                int id;
+                ScriptGetArg(vm, 0, &id);
+                ActorAnimRef(id, 0);
+                break;
+            }
+            }
+        } else {
+            if (n > vm->functionCount)
+                return 0x40000002;
+            ScriptRun((ScriptFunc*)(vm->functions + n * 12), vm);
+        }
+        break;
+    }
+    case 2: {
+        ScriptFunc* f = ScriptFindEntry(*(int*)((u8*)vm + (((u32)ins >> 14) & 0x3FFFC)));
+        vm->r[3] = (f != 0) ? ScriptRun(f, vm) : -1;
+        break;
+    }
     }
     vm->pc += 4;
     return 0;
@@ -701,8 +925,6 @@ int fn_80084540(int id, int msg, int* args, int arg4) {
 }
 
 // ---- Functions not drafted yet (declarations only; retail assembly is used for them) ----
-// TODO (not drafted yet, 0x474 bytes at 0x80083534): script VM function
-void fn_80083534();
 // 0x800847D8: per-frame script update: KeyEvent(button, state) for every button that is down or was just
 // released, then UpdateFrame(frames)
 int fn_800847D8(f32 frames) {
@@ -778,8 +1000,45 @@ void fn_800849B8(void) {
             lbl_8043ED30[i].entries[j] = 0;
     }
 }
-// TODO (not drafted yet, 0x200 bytes at 0x80084CF4): script VM function
-void fn_80084CF4();
+// 0x80084CF4: actor message handler of the script objects (type 0x41): the script's own handler first,
+// then save (0x7100) and load (0x7101) of the script data.
+int fn_80084CF4(int id, int msg, void* data) {
+    int result;
+    if (fn_80084540((id & 0xFFFFFF) | 0x41000000, msg, (int*)data, (int)&result) == 0) {
+        switch (msg) {
+        case 0x7100:
+            return fn_80084EF4(data);
+        case 0x7101: {
+            MsgSave* m;
+            if (lbl_804D467C == 0)
+                return 1;
+            m = (MsgSave*)data;
+            if (!SaveCheckTag(m, "[SCRIPT]"))
+                return 1;
+            {
+                unsigned long size;
+                ScriptSaveHeader* hdr = (ScriptSaveHeader*)m->buf;
+                u8* src;
+                int n;
+                m->used += 8;
+                m->size -= 8;
+                m->buf += 8;
+                size = lbl_804D467C;
+                n = hdr->size + hdr->pad;
+                src = m->buf;
+                m->used += n;
+                m->size -= n;
+                m->buf += n;
+                uncompress(lbl_804D4674->image, &size, src, hdr->size);
+                Crc32Compute(lbl_804D4674->image, lbl_804D467C);
+            }
+            return 1;
+        }
+        }
+        return 0;
+    }
+    return result;
+}
 // TODO (not drafted yet, 0x340 bytes at 0x80085150): script VM function
 void fn_80085150();
 
@@ -811,7 +1070,7 @@ int fn_80084B34(void) {
     return 1;
 }
 // TODO (not drafted yet, 0x25C bytes at 0x80084EF4): script VM function
-void fn_80084EF4();
+// (declared above as int fn_80084EF4(void* data))
 // 0x80085490: after loading: run "InitPostLoad" and look up the per-frame and key handlers
 void fn_80085490(void) {
     ScriptRunNamed("InitPostLoad");
