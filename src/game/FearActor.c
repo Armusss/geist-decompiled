@@ -190,7 +190,10 @@ struct Actor {
     int mUnk58C;                // 0x58C pad/controller number
     u8 mUnk590[0x5E4 - 0x590];  // 0x590
     int mUnk5E4;                // 0x5E4
-    u8 mUnk5E8[0x5FC - 0x5E8];  // 0x5E8
+    u8 mUnk5E8[0x5F0 - 0x5E8];  // 0x5E8
+    u32 mUnk5F0;                // 0x5F0
+    float mUnk5F4;              // 0x5F4
+    float mUnk5F8;              // 0x5F8
     float mUnk5FC;              // 0x5FC
     u8 mUnk600[0x604 - 0x600];  // 0x600
     u8 mUnk604Info[0xC];        // 0x604
@@ -212,7 +215,9 @@ struct Actor {
     Vec3 mUnk67C;               // 0x67C
     Vec3 mUnk688;               // 0x688
     IVec3 mUnk694;              // 0x694
-    u8 mUnk6A0[0x718 - 0x6A0];  // 0x6A0
+    u8 mUnk6A0[0x6E4 - 0x6A0];  // 0x6A0
+    float mUnk6E4;              // 0x6E4
+    u8 mUnk6E8[0x718 - 0x6E8];  // 0x6E8
     float mUnk718;              // 0x718
     u8 mUnk71C[0x72C - 0x71C];  // 0x71C
     float mUnk72C;              // 0x72C
@@ -538,20 +543,24 @@ extern "C" int fn_80045EBC(Actor* a)
     return 1;
 }
 
+// Whether the player's host can show the blur of a hit (retail repeats this test, joined to 1 or 0, in
+// fn_80045EE4 and fn_80058688).
+static inline int HostAllowsBlur(Actor* p)
+{
+    if (PlayerInHostInline(p) == 1 && (int)(p->mHost->mId >> 24) != 1 && p->mSet[1]->mHash != 0x1091C &&
+        p->mSet[1]->mHash != 0xA7F71344 && p->mSet[1]->mHash != 0x4624485 && p->mSet[1]->mHash != 0x13C05 &&
+        p->mSet[1]->mHash != 0xE0AB9B4F && p->mSet[1]->mHash != 0xFFF5 && p->mSet[1]->mHash != 0x745A81AE &&
+        p->mSet[1]->mHash != 0x8FA80B9E && p->mSet[1]->mHash != 0xBE90C1A && p->mSet[1]->mHash != 0x80F3B697 &&
+        p->mSet[1]->mHash != 0xF63E7769 && p->mSet[1]->mHash != 0x8C3E2D96) {
+        return 1;
+    }
+    return 0;
+}
+
 // 0x80045EE4: starts a blur-hit reaction unless the host kind or state forbids it
 extern "C" int fn_80045EE4(float a, float b, float c, float d, float e, Actor* p)
 {
-    int ok = PlayerInHostInline(p) == 1;
-    if (ok && (int)(p->mHost->mId >> 24) != 1 && (p->mSet[1]->mHash != 0x1091C) && p->mSet[1]->mHash != 0xA7F71344 &&
-        p->mSet[1]->mHash != 0x4624485 && p->mSet[1]->mHash != 0x13C05 && p->mSet[1]->mHash != 0xE0AB9B4F &&
-        p->mSet[1]->mHash != 0xFFF5 && p->mSet[1]->mHash != 0x745A81AE && p->mSet[1]->mHash != 0x8FA80B9E &&
-        p->mSet[1]->mHash != 0xBE90C1A && p->mSet[1]->mHash != 0x80F3B697 && p->mSet[1]->mHash != 0xF63E7769 &&
-        p->mSet[1]->mHash != 0x8C3E2D96) {
-        ok = 1;
-    } else {
-        ok = 0;
-    }
-    if (!ok) {
+    if (!HostAllowsBlur(p)) {
         return 0;
     }
     fn_800C5E00(p->mBody, 1, (int)d, (int)e, 0);
@@ -7153,6 +7162,301 @@ extern "C" int fn_800562E0(PlayerSettingArgs* args)
     return 0;
 }
 
+extern "C" int fn_800C64E4(void);
+int BeesGetTimeMsg(Msg* m);
+int HudGetUnk1510(Hud* hud);
+int ActorIsActive(Actor* p);
+extern int lbl_803940B0[8];  // one stat key per item colour
+
+// 0x80058688: reads one of the player's keyed settings (message 0x41E)
+extern "C" int fn_80058688(PlayerSettingArgs* args)
+{
+    Actor* p = args->mPlayer;
+    if (p == 0) {
+        return 0;
+    }
+    switch ((int)args->mKey) {
+    case 0x5ED5BF20: {
+        int team = PlayerTeam(p->mUnk14A4);
+        if (p->mUnk2794 != 0 && fn_802A1D04() != 3) {
+            return 0;
+        }
+        if (fn_802A1D04() == 3 && !PlayerInHostInline(p) && p->mUnk73C == 0) {
+            args->mValue = 0xDAB503CE;
+            return 1;
+        }
+        switch (team) {
+        default:
+            args->mValue = 0;
+            break;
+        case 1:
+            if (PlayerInHostInline(p)) {
+                args->mValue = 0x8EB9A32A;
+            } else {
+                args->mValue = 0xFF13CD01;
+            }
+            break;
+        case 0:
+            if (PlayerInHostInline(p)) {
+                args->mValue = 0xA78FF993;
+            } else {
+                args->mValue = 0x010843B8;
+            }
+            break;
+        case 2:
+            if (PlayerInHostInline(p)) {
+                args->mValue = 0xEF89229C;
+            } else {
+                args->mValue = 0xB8343BCF;
+            }
+            break;
+        case 3:
+            if (PlayerInHostInline(p)) {
+                args->mValue = 0x05C6D2AD;
+            } else {
+                args->mValue = 0x69AC8DDE;
+            }
+            break;
+        case 4:
+            if (PlayerInHostInline(p)) {
+                args->mValue = 0xC062204F;
+            } else {
+                args->mValue = 0x027AF47C;
+            }
+            break;
+        case 5:
+            if (PlayerInHostInline(p)) {
+                args->mValue = 0x9F01CD67;
+            } else {
+                args->mValue = 0xF7D0EA64;
+            }
+            break;
+        case 6:
+            if (PlayerInHostInline(p)) {
+                args->mValue = 0x6D4CC9F5;
+            } else {
+                args->mValue = 0xF2E57F96;
+            }
+            break;
+        case 7:
+            if (PlayerInHostInline(p)) {
+                args->mValue = 0x59F980AF;
+            } else {
+                args->mValue = 0x9BCFA01C;
+            }
+            break;
+        }
+        return 1;
+    }
+    case 0x9BD4EF06:
+        args->mValue = PlayerTeam(p->mUnk14A4);
+        return 1;
+    case 0x7C18FE9E:
+        args->mValue = p->mUnk26CC;
+        return 1;
+    case 0xFA969430:
+        args->mValue = p->mUnk1C64;
+        return 1;
+    case 0xCEF0E981:
+        args->mValue = p->mUnk1C98;
+        return 1;
+    case 0x00E321FA:
+        args->mValue = p->mUnk2798;
+        return 1;
+    case 0x640D1F4D:
+        args->mValue = HudBlockReady(p, &p->mUnk1508);
+        return 1;
+    case 0x2B9216E5:
+        args->mValue = HudGetUnk1510((Hud*)p);
+        return 1;
+    case 0xABBA342A:
+        args->mValue = p->mUnk588;
+        return 1;
+    case 0xFB169D6D:
+        args->mValue = p->mFlags584 & 1;
+        return 1;
+    case 0x3C667387: {
+        int emitter;
+        int i;
+        QueryInt(p->mId, 0x2DA8293C, &emitter);
+        for (i = 0; i < 8; i++) {
+            if (fn_800F7C64(emitter, lbl_803940B0[i]) > 0) {
+                args->mValue = 1;
+                return 1;
+            }
+        }
+        args->mValue = 0;
+        return 1;
+    }
+    case 0x2DA8293C:
+        if (p->mHost != 0) {
+            return SendMsg(p->mHost->mId, 0x41E, args);
+        }
+        args->mValue = p->mUnk127C;
+        return 1;
+    case 0xDFF3097A:
+        if (p->mHost != 0) {
+            return SendMsg(p->mHost->mId, 0x41E, args);
+        }
+        args->mValue = p->mUnk1280;
+        return 1;
+    case 0x5A32795A:
+        args->mValue = p->mUnk1C9C;
+        return 1;
+    case 0x1C1A4CC9:
+        if (p->mUnk2794 != 0) {
+            args->mValue = ((Actor*)p->mUnk2794)->mId;
+        } else {
+            args->mValue = -1;
+        }
+        return 1;
+    case 0x6C47D293:
+        if (PlayerInHostInline(p)) {
+            args->mValue = p->mHost->mId;
+        } else {
+            args->mValue = -1;
+        }
+        return 1;
+    case 0xDFFA4206: {
+        CameraQuery q;
+        int view;
+        int current;
+        int body;
+        int hostBody = -1;
+        if (p->mHost != 0 && (int)(p->mHost->mId >> 24) == 2) {
+            hostBody = p->mHost->mBody;
+        }
+        q.mMask = 0x40;
+        SendMsg(p->mCamera, 0x1C01, &q);
+        view = q.mView;
+        current = fn_800C64E4();
+        body = fn_800C5E6C();
+        if (ActorIsActive(p) != 0 &&
+            ((p->mBody != body && hostBody != body) || (p->mFlags254 & 2) != 0 || view != current)) {
+            if (lbl_804D43F0 != 0 && PlayerInHostInline((Actor*)ActorGet(body))) {
+                if (fn_802A1D04() == 3) {
+                    args->mValue = 1;
+                } else {
+                    args->mValue = 0;
+                }
+            } else {
+                args->mValue = 1;
+            }
+        } else {
+            args->mValue = 0;
+        }
+        return 1;
+    }
+    case 0x024C5A38:
+        args->mValue = p->mUnk1CA4;
+        return 1;
+    case 0x00947E97:
+        if (HostAllowsBlur(p)) {
+            args->mValue = 1;
+        } else {
+            args->mValue = 0;
+        }
+        return 1;
+    case 0x48194A0B:
+        return p->mUnk5E4;
+    case 0x02F756EE:
+        return p->mUnk7F0;
+    case 0x4E400AF7:
+        args->mValue = (int)(255.0f * lbl_804D274C);
+        break;
+    case 0x4E400AEC:
+        args->mValue = (int)(255.0f * lbl_804D2750);
+        break;
+    case 0x4E400AE7:
+        args->mValue = (int)(255.0f * lbl_804D2754);
+        break;
+    case 0xC8D38E5E:
+        args->mValue = (int)(255.0f * lbl_804D2758);
+        break;
+    case 0xC8388BD3:
+        args->mValue = (int)(255.0f * lbl_804D275C);
+        break;
+    case 0xC7F2164E:
+        args->mValue = (int)(255.0f * lbl_804D2760);
+        break;
+    case 0x5367350D:
+        args->mValue = lbl_804D276C;
+        break;
+    case 0xEC9D2AE1:
+        args->mValue = (int)(255.0f * lbl_804D2764);
+        break;
+    case 0x3C9B4208:
+        args->mValue = (int)(255.0f * lbl_804D2768);
+        break;
+    case 0x530BE0C7:
+        return BeesGetTimeMsg((Msg*)args);
+    case 0xFEF24188:
+        args->mValue = lbl_804D4470;
+        break;
+    case 0x712496F7:
+        args->mValue = lbl_804D4474;
+        break;
+    case 0x00273A5D:
+        if (fn_802A1D04() != 0) {
+            args->mValue = PlayerTeam(HandleToPlayer(p->mId));
+        } else {
+            args->mValue = 0x8CD18EE1;
+        }
+        return 1;
+    case 0x6C486CDA:
+        if (p->mFlags & 0x400000) {
+            args->mValue = 1;
+        } else {
+            args->mValue = 0;
+        }
+        return 1;
+    case 0xF5946FEB:
+        args->mValue = (int)(10000.0f * p->mUnk6E4);
+        return 1;
+    case 0x497F770D:
+        args->mValue = p->mUnk5F0;
+        return 1;
+    case 0x448D0EB4:
+        args->mValue = (u32)p->mUnk5F4;
+        return 1;
+    case 0x4CDE648F:
+        args->mValue = (u32)p->mUnk5F8;
+        return 1;
+    case 0x2EAA5F62:
+        args->mValue = (p->mState >> 28) & 1;
+        return 1;
+    case 0xB49DCF7B:
+        args->mValue = (p->mFlags >> 27) & 1;
+        return 1;
+    case 0x44C3A02B:
+        if (p->mFlags & 0x8000000) {
+            args->mReal = p->mUnk2694;
+            return 1;
+        }
+        args->mReal = 0.0f;
+        return 0;
+    case 0x57265F4B:
+        args->mReal = p->mUnk2698;
+        return 1;
+    case 0x3166EB04:
+        args->mReal = p->mUnk269C;
+        return 1;
+    case 0xCAE5A06F:
+        args->mReal = p->mUnk26A0;
+        return 1;
+    case 0xA5262C28:
+        args->mReal = p->mUnk26A4;
+        return 1;
+    case 0x2B4784C0:
+        args->mReal = p->mUnk268C;
+        return 1;
+    case 0xA8E3212D:
+        args->mValue = (int)p->mUnk1500;
+        return 1;
+    }
+    return 0;
+}
+
 // 0x8005955C
 extern "C" int fn_8005955C(PlayerActionArgs* args)
 {
@@ -8595,7 +8899,6 @@ extern "C" int fn_801409EC(int index);
 void ItemColorDrawQuadRange(int tex, int pos, int width, int height, float* color);
 void StatRank(int stat, int index, int* leader, int count, int arg);
 extern int gCamLetterbox;
-extern int lbl_803940B0[8];  // one stat key per item colour
 extern const float lbl_804D6418;
 
 // 0x80063190: draws the marker over the player for every other view that may see it
