@@ -902,6 +902,155 @@ extern "C" int fn_8013F8D8(Unk8013F8D8* p, int* out) {
     return 1;
 }
 
+// The spawn description handed to fn_800A2DE8 (laid out like u_801289D0's BotSpawn).
+struct HuntSpawn {
+    u32 hash;        // 0x00
+    int a;           // 0x04
+    int b;           // 0x08
+    int unk0C[3];    // 0x0C
+    Vec3 pos;        // 0x18
+    u8 rot[0x10];    // 0x24
+};
+
+// A per-model record returned by fn_8003A18C (only the height is read here).
+struct HuntModelInfo {
+    int unk0;
+    int unk4;
+    int height;      // 0x08
+};
+
+struct HuntBotBody {
+    u8 pad00[0x30];
+    int model;       // 0x30
+};
+
+// The character spawned by fn_800A2DE8, or the actor the deer are spawned on (only the fields used here).
+struct HuntActor {
+    u8 pad00[0x24];
+    IVec3 pos;              // 0x24
+    u8 pad30[0x8];
+    int id;                 // 0x38
+    u8 pad3C[0x14];
+    char conditions[0x34];  // 0x50
+    Vec3 fpos;              // 0x84
+    u8 pad90[0x58];
+    HuntBotBody* body;      // 0xE8
+    u8 padEC[0x80C];
+    int unk8F8;             // 0x8F8
+};
+
+extern "C" {
+int fn_8001F718(void* actor, IVec3* ray, int mask, void* skip, void* filter, int* out);
+int fn_800A2DE8(void* desc, int a, int b, int c);
+HuntActor* fn_800A3990(int handle);
+HuntModelInfo* fn_8003A18C(int model);
+void fn_8016D6A8(void* out);
+int fn_800498D0(void* actor);
+}
+int HandleToPlayer(int handle);
+float StatGet(int stat, int index, int who);
+int OwnerIsFollowing(void* owner);
+void ActorRelinkOwners(struct Actor* actor);
+
+extern "C" void fn_8013F6C8(HuntActor* actor);
+
+// Drops the player's deer under the actor (handle type 2); type 0x13 goes to fn_8013F6C8.
+extern "C" void fn_8013F4B8(HuntActor* actor, u32 handle) {
+    if (actor != 0) {
+        if ((int)(handle >> 24) == 2) {
+            int ground;
+            IVec3 ray[2];
+            HuntSpawn spawn;
+            int i;
+            int count;
+
+            ray[0] = actor->pos;
+            ray[1] = actor->pos;
+            ray[1].z -= 0x1000;
+            fn_8001F718(actor, ray, 0, 0, (void*)fn_8013F8D8, &ground);
+            count = (int)StatGet(0x7BFB940D, 0, HandleToPlayer(fn_800498D0(actor)));
+            for (i = 0; i < count; i++) {
+                int bot;
+                HuntActor* deer;
+
+                spawn.b = 0;
+                spawn.a = 0;
+                spawn.hash = 0x8CFF50E3;
+                spawn.pos.x = 0.0f;
+                spawn.pos.y = 0.0f;
+                spawn.pos.z = 0.0f;
+                fn_8016D6A8(spawn.rot);
+                spawn.pos.x = actor->pos.x;
+                spawn.pos.y = actor->pos.y;
+                spawn.pos.z = actor->pos.z;
+                spawn.pos.z = ground;
+                bot = fn_800A2DE8(&spawn, 0, 0, 0);
+                if (bot == -1) {
+                    break;
+                }
+                deer = fn_800A3990(bot);
+                HuntModelInfo* info = fn_8003A18C(deer->body->model);
+                deer->pos.z -= info->height;
+                deer->fpos.z -= info->height;
+                ActorRelinkOwners((Actor*)deer);
+                deer->unk8F8 = 1;
+            }
+        } else if ((int)(handle >> 24) == 0x13) {
+            fn_8013F6C8(actor);
+        }
+    }
+}
+
+// The same for the second handle type: the count is the follower's player's (or that of the actor's own slot).
+extern "C" void fn_8013F6C8(HuntActor* actor) {
+    int ground;
+    IVec3 ray[2];
+    HuntSpawn spawn;
+    int index;
+    int who;
+    int i;
+    int count;
+
+    ray[0] = actor->pos;
+    ray[1] = actor->pos;
+    ray[1].z -= 0x1000;
+    fn_8001F718(actor, ray, 0, actor->conditions, (void*)fn_8013F8D8, &ground);
+    if (OwnerIsFollowing(actor) != 0) {
+        index = 0;
+        who = HandleToPlayer(actor->id);
+    } else {
+        index = 3;
+        who = actor->id & 0xFFFFFF;
+    }
+    count = (int)StatGet(0x7BFB940D, index, who);
+    for (i = 0; i < count; i++) {
+        int bot;
+        HuntActor* deer;
+
+        spawn.b = 0;
+        spawn.a = 0;
+        spawn.hash = 0x8CFF50E3;
+        spawn.pos.x = 0.0f;
+        spawn.pos.y = 0.0f;
+        spawn.pos.z = 0.0f;
+        fn_8016D6A8(spawn.rot);
+        spawn.pos.x = actor->pos.x;
+        spawn.pos.y = actor->pos.y;
+        spawn.pos.z = actor->pos.z;
+        spawn.pos.z = ground;
+        bot = fn_800A2DE8(&spawn, 0, 0, 0);
+        if (bot == -1) {
+            break;
+        }
+        deer = fn_800A3990(bot);
+        HuntModelInfo* info = fn_8003A18C(deer->body->model);
+        deer->pos.z -= info->height;
+        deer->fpos.z -= info->height;
+        ActorRelinkOwners((Actor*)deer);
+        deer->unk8F8 = 1;
+    }
+}
+
 extern "C" void fn_8013FCEC(void) {}
 
 // Formats a time in milliseconds as "minutes:seconds.hundredths".
