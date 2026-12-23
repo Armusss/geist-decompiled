@@ -64,6 +64,15 @@ struct GfxMaterial {
     int matSrc0;            // 0x24
     int matSrc1;            // 0x28
     GXColor matColor;       // 0x2C
+    GXColor matDefault;     // 0x30
+    int unk34;              // 0x34
+    int unk38;              // 0x38
+    GXColor ambient;        // 0x3C
+    struct {
+        GXLightID id;       // 0x00: GX_LIGHT_NULL when unused
+        GXLightObj obj;     // 0x04
+        int index;          // 0x44: indexed load when >= 0
+    } lights[8];            // 0x40
 };
 
 // The viewer of a screen effect (only the fields read here).
@@ -872,6 +881,95 @@ int GfxSetSrcsAndColor(int* args, GfxMaterial* out) {
             GXSetChanMatColor(GX_ALPHA0, lbl_8039ECCC.color);
         }
     }
+    return GfxBlendNeeded();
+}
+
+// 0x80112AB0 applies a material description; null restores the channel defaults.
+int GfxSetMaterial(void* p) {
+    GfxMaterial* m = (GfxMaterial*)p;
+    int i;
+
+    if (m != 0) {
+        int bits = lbl_804D4C5C & ~1;
+        if (m->enable != 0) {
+            bits = lbl_804D4C5C | 1;
+        }
+        lbl_804D4C5C = bits;
+        bits = lbl_804D4C5C & ~2;
+        if (m->useAmb != 0) {
+            bits = lbl_804D4C5C | 2;
+        }
+        lbl_804D4C5C = bits;
+        bits = lbl_804D4C5C & ~4;
+        if (m->useSpec != 0) {
+            bits = lbl_804D4C5C | 4;
+        }
+        lbl_804D4C5C = bits;
+        lbl_8039ECC0 = *(ChanPart*)&m->ambSrc0;
+        lbl_8039ECCC = *(ChanPart*)&m->matSrc0;
+        if (m->enable != 0) {
+            lbl_804D4C60 = m->lightMask;
+            gGfxUnk64 = m->unk10;
+            lbl_804D4C68 = m->specular;
+            gGfxMatDefault.r = m->matDefault.r;
+            gGfxMatDefault.g = m->matDefault.g;
+            gGfxMatDefault.b = m->matDefault.b;
+            gGfxMatDefault.a = m->matDefault.a;
+            bits = lbl_804D4C5C & ~8;
+            if (m->unk38 != 0) {
+                bits = lbl_804D4C5C | 8;
+            }
+            lbl_804D4C5C = bits;
+            lbl_804D2DEC.r = m->ambient.r;
+            lbl_804D2DEC.g = m->ambient.g;
+            lbl_804D2DEC.b = m->ambient.b;
+            lbl_804D2DEC.a = m->ambient.a;
+            for (i = 0; i < 8; i++) {
+                GXLightID id = m->lights[i].id;
+                if (id != GX_LIGHT_NULL) {
+                    if (m->lights[i].index > -1) {
+                        GXLoadLightObjIndx(m->lights[i].index, id);
+                    } else {
+                        GXLoadLightObjImm(&m->lights[i].obj, id);
+                    }
+                }
+            }
+        } else {
+            lbl_804D4C60 = 0;
+            gGfxUnk64 = 0;
+            lbl_804D4C68 = 0;
+            gGfxMatDefault.r = gGfxBlack.r;
+            gGfxMatDefault.g = gGfxBlack.g;
+            gGfxMatDefault.b = gGfxBlack.b;
+            gGfxMatDefault.a = gGfxBlack.a;
+            lbl_804D4C5C &= ~8;
+            lbl_804D2DEC.r = gGfxBlack.r;
+            lbl_804D2DEC.g = gGfxBlack.g;
+            lbl_804D2DEC.b = gGfxBlack.b;
+            lbl_804D2DEC.a = gGfxBlack.a;
+        }
+    } else {
+        lbl_804D4C5C &= ~1;
+        lbl_804D4C5C &= ~2;
+        lbl_804D4C5C &= ~4;
+        lbl_8039ECC0 = *(ChanPart*)&gChanDefaults.ambSrc0;
+        lbl_8039ECCC = *(ChanPart*)&gChanDefaults.matSrc0;
+        lbl_804D4C60 = 0;
+        gGfxUnk64 = 0;
+        lbl_804D4C68 = 0;
+        gGfxMatDefault.r = gGfxBlack.r;
+        gGfxMatDefault.g = gGfxBlack.g;
+        gGfxMatDefault.b = gGfxBlack.b;
+        gGfxMatDefault.a = gGfxBlack.a;
+        lbl_804D4C5C &= ~8;
+        lbl_804D2DEC.r = gGfxBlack.r;
+        lbl_804D2DEC.g = gGfxBlack.g;
+        lbl_804D2DEC.b = gGfxBlack.b;
+        lbl_804D2DEC.a = gGfxBlack.a;
+    }
+    lbl_804D4C58 = lbl_804D4C5C;
+    GfxApplyChannels();
+    GfxFlushState();
     return GfxBlendNeeded();
 }
 
