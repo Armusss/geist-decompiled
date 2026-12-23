@@ -1762,9 +1762,380 @@ extern "C" void fn_801485F0();
 // TODO (not drafted yet, 0x488 bytes at 0x80148B88): level progress / game state routine
 extern "C" void fn_80148B88();
 
-// TODO (not drafted yet, 0xAB0 bytes at 0x80149010): level progress / game state routine
+// Moves a cursor down or up a list of `count` lines, going round, with the menu sound when it really moved (retail has
+// each block twice).
+static inline void CursorDown(int* cursor, int count)
+{
+    int before = *cursor;
 
-// TODO (not drafted yet, 0x7BC bytes at 0x80149AC0): level progress / game state routine
+    (*cursor)++;
+    if (*cursor >= count) {
+        *cursor = 0;
+    }
+    if (*cursor != before) {
+        FxStart(lbl_8046DAA4[SOUND_NAVIGATE], 0, 0);
+    }
+}
+
+static inline void CursorUp(int* cursor, int count)
+{
+    int before = *cursor;
+
+    (*cursor)--;
+    if (*cursor < 0) {
+        *cursor = count - 1;
+    }
+    if (*cursor != before) {
+        FxStart(lbl_8046DAA4[SOUND_NAVIGATE], 0, 0);
+    }
+}
+
+// Next and previous choice of a setting, going round (retail repeats both blocks for every setting of the join screen).
+static inline void SettingNext(SettingList* list)
+{
+    list->selected++;
+    if (list->selected >= list->count) {
+        list->selected = 0;
+    }
+}
+
+static inline void SettingPrev(SettingList* list)
+{
+    list->selected--;
+    if (list->selected < 0) {
+        list->selected = list->count - 1;
+    }
+}
+
+// Keeps the players' settings while the menu is away (the same copy is made twice below).
+static inline void PlayerSettingsSave()
+{
+    int i;
+
+    lbl_8046DAFC.mask = lbl_804D4DBC;
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        lbl_8046DAFC.banks[0][i] = lbl_8046DABC[i];
+        lbl_8046DAFC.banks[1][i] = lbl_8046DADC[i];
+        lbl_8046DAFC.banks[2][i] = lbl_8046DACC[i];
+        lbl_8046DAFC.banks[3][i] = lbl_8046DAEC[i];
+    }
+}
+
+// Changes the state of a player's panel and the joined and ready masks that follow from it (fn_80149AC0 has the whole
+// switch four times; here the state is always a constant).
+static inline void PanelSetState(int player, int state)
+{
+    switch (state) {
+    case PANEL_OUT:
+        lbl_803A4630[player] = PANEL_OUT;
+        lbl_804D4DC0 &= ~(1 << player);
+        lbl_804D4DBC &= ~(1 << player);
+        break;
+    case PANEL_JOINED:
+        lbl_803A4630[player] = PANEL_JOINED;
+        lbl_804D4DC0 &= ~(1 << player);
+        lbl_804D4DBC |= 1 << player;
+        break;
+    case PANEL_SETTINGS:
+        lbl_803A4630[player] = PANEL_SETTINGS;
+        break;
+    case PANEL_READY:
+        lbl_803A4630[player] = PANEL_READY;
+        lbl_804D4DC0 |= 1 << player;
+        break;
+    }
+}
+
+// 0x80149010: join screen: lets each player join, change his settings and get ready.
+extern "C" void fn_80149010(float dt)
+{
+    int i;
+    int j;
+
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        int back = PadPressed(i, 0, 4);
+        int select = PadPressed(i, 0, 3);
+        int left = PadPressed(i, 0, 5);
+        int right = PadPressed(i, 0, 6);
+        int up = PadPressed(i, 0, 0);
+        int down = PadPressed(i, 0, 1);
+
+        switch (lbl_803A4630[i]) {
+        case PANEL_OUT:
+            if (select == 1) {
+                FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+                PanelSetState(i, PANEL_JOINED);
+                lbl_804D4DBC |= 1 << i;
+            } else if (back == 1) {
+                FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+                PlayerSettingsSave();
+                MenuGoto(5);
+            }
+            break;
+        case PANEL_JOINED:
+            if (down == 1) {
+                CursorDown(&lbl_803A4610[i], 2);
+            } else if (up == 1) {
+                CursorUp(&lbl_803A4610[i], 2);
+            } else if (right == 1) {
+                switch (lbl_803A4610[i]) {
+                case 0:
+                    SettingNext(&lbl_8046D710[i]);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                    lbl_8046DABC[i] = lbl_8046D710[i].selected + 2;
+                    fn_80053FD4(i, lbl_8046DABC[i]);
+                    break;
+                }
+            } else if (left == 1) {
+                switch (lbl_803A4610[i]) {
+                case 0:
+                    SettingPrev(&lbl_8046D710[i]);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                    lbl_8046DABC[i] = lbl_8046D710[i].selected + 2;
+                    fn_80053FD4(i, lbl_8046DABC[i]);
+                    break;
+                }
+            } else if (select == 1) {
+                FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+                switch (lbl_803A4610[i]) {
+                case 1:
+                    PanelSetState(i, PANEL_SETTINGS);
+                    break;
+                default:
+                    lbl_804D4DC0 |= 1 << i;
+                    PanelSetState(i, PANEL_READY);
+                    break;
+                }
+            } else if (back == 1) {
+                FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+                lbl_804D4DBC &= ~(1 << i);
+                PanelSetState(i, PANEL_OUT);
+            }
+            break;
+        case PANEL_SETTINGS:
+            if (down == 1) {
+                CursorDown(&lbl_803A4620[i], 4);
+            } else if (up == 1) {
+                CursorUp(&lbl_803A4620[i], 4);
+            } else if (right == 1) {
+                switch (lbl_803A4620[i]) {
+                case 0:
+                    SettingNext(&lbl_8046D780[i]);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                    lbl_8046DACC[i] = lbl_8046D780[i].selected;
+                    fn_80054094(i, lbl_8046DACC[i]);
+                    break;
+                case 1:
+                    SettingNext(&lbl_8046D7F0[i]);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                    lbl_8046DADC[i] = lbl_8046D7F0[i].selected;
+                    fn_80054104(i, lbl_8046DADC[i]);
+                    break;
+                case 2:
+                    SettingNext(&lbl_8046D860[i]);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                    lbl_8046DAEC[i] = lbl_8046D860[i].selected;
+                    fn_80053FEC(i, lbl_8046DAEC[i]);
+                    break;
+                case 3:
+                    SettingNext(&lbl_8046D8D0[i]);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                    EmitterSetChannelWeight(i, gChannelWeights[lbl_8046D8D0[i].selected]);
+                    break;
+                }
+            } else if (left == 1) {
+                switch (lbl_803A4620[i]) {
+                case 0:
+                    SettingPrev(&lbl_8046D780[i]);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                    lbl_8046DACC[i] = lbl_8046D780[i].selected;
+                    fn_80054094(i, lbl_8046DACC[i]);
+                    break;
+                case 1:
+                    SettingPrev(&lbl_8046D7F0[i]);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                    lbl_8046DADC[i] = lbl_8046D7F0[i].selected;
+                    fn_80054104(i, lbl_8046DADC[i]);
+                    break;
+                case 2:
+                    SettingPrev(&lbl_8046D860[i]);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                    lbl_8046DAEC[i] = lbl_8046D860[i].selected;
+                    fn_80053FEC(i, lbl_8046DAEC[i]);
+                    break;
+                case 3:
+                    SettingPrev(&lbl_8046D8D0[i]);
+                    FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
+                    EmitterSetChannelWeight(i, gChannelWeights[lbl_8046D8D0[i].selected]);
+                    break;
+                }
+            } else if (select == 1) {
+                FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+                PanelSetState(i, PANEL_JOINED);
+                lbl_803A4610[i] = 0;
+            } else if (back == 1) {
+                FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+                PanelSetState(i, PANEL_JOINED);
+                lbl_803A4610[i] = 0;
+            }
+            break;
+        case PANEL_READY:
+            if (PadPressed(i, 0, 2) == 1) {
+                if (lbl_804D4DBC == lbl_804D4DC0) {
+                    FxStart(lbl_8046DAA4[SOUND_SELECT], 0, 0);
+                    PlayerSettingsSave();
+                    MenuGoto(13);
+                    for (j = 0; j < PLAYER_COUNT; j++) {
+                        fn_80053F94(j, lbl_804D4DBC & (1 << j));
+                    }
+                } else {
+                    FxStart(lbl_8046DAA4[SOUND_BUZZER], 0, 0);
+                }
+            } else if (back == 1) {
+                FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
+                lbl_804D4DC0 &= ~(1 << i);
+                PanelSetState(i, PANEL_JOINED);
+            }
+            break;
+        }
+    }
+}
+
+// 0x80149AC0: opens the join screen: sets up the settings of the four players and applies them. Written out player by
+// player: the fourth player's fourth setting is picked from the first player's value (original bug).
+extern "C" void fn_80149AC0()
+{
+    fn_801587B8(0);
+    StoreCardDone();
+    lbl_804D4DAC = 0;
+
+    lbl_8046D7F0[0].title.key = 0x1A7BCCE1;
+    StrResolveRef(&lbl_8046D7F0[0].title);
+    lbl_8046D7F0[0].items = lbl_803A4CD8;
+    lbl_8046D7F0[0].count = 2;
+    lbl_8046D7F0[0].selected = lbl_8046DADC[0];
+    lbl_8046D780[0].title.key = 0x58BA54E5;
+    StrResolveRef(&lbl_8046D780[0].title);
+    lbl_8046D780[0].items = lbl_803A4CD8;
+    lbl_8046D780[0].count = 2;
+    lbl_8046D780[0].selected = lbl_8046DACC[0];
+    lbl_8046D710[0].title.key = 0xC0A739E3;
+    StrResolveRef(&lbl_8046D710[0].title);
+    lbl_8046D710[0].items = lbl_803A4E18;
+    lbl_8046D710[0].count = 2;
+    lbl_8046D710[0].selected = lbl_8046DABC[0] - 2;
+    lbl_8046D860[0].title.key = 0x5293A87F;
+    StrResolveRef(&lbl_8046D860[0].title);
+    lbl_8046D860[0].items = lbl_803A4CD8;
+    lbl_8046D860[0].count = 2;
+    lbl_8046D860[0].selected = lbl_8046DAEC[0];
+    lbl_8046D8D0[0].title.key = 0xD3B9E6B4;
+    StrResolveRef(&lbl_8046D8D0[0].title);
+    lbl_8046D8D0[0].items = lbl_803A4FC8;
+    lbl_8046D8D0[0].count = 3;
+    lbl_8046D8D0[0].selected = 1;
+
+    lbl_8046D7F0[1].title.key = 0x1A7BCCE1;
+    StrResolveRef(&lbl_8046D7F0[1].title);
+    lbl_8046D7F0[1].items = lbl_803A4CD8;
+    lbl_8046D7F0[1].count = 2;
+    lbl_8046D7F0[1].selected = lbl_8046DADC[1];
+    lbl_8046D780[1].title.key = 0x58BA54E5;
+    StrResolveRef(&lbl_8046D780[1].title);
+    lbl_8046D780[1].items = lbl_803A4CD8;
+    lbl_8046D780[1].count = 2;
+    lbl_8046D780[1].selected = lbl_8046DACC[1];
+    lbl_8046D710[1].title.key = 0xC0A739E3;
+    StrResolveRef(&lbl_8046D710[1].title);
+    lbl_8046D710[1].items = lbl_803A4E18;
+    lbl_8046D710[1].count = 2;
+    lbl_8046D710[1].selected = lbl_8046DABC[1] - 2;
+    lbl_8046D860[1].title.key = 0x5293A87F;
+    StrResolveRef(&lbl_8046D860[1].title);
+    lbl_8046D860[1].items = lbl_803A4CD8;
+    lbl_8046D860[1].count = 2;
+    lbl_8046D860[1].selected = lbl_8046DAEC[1];
+    lbl_8046D8D0[1].title.key = 0xD3B9E6B4;
+    StrResolveRef(&lbl_8046D8D0[1].title);
+    lbl_8046D8D0[1].items = lbl_803A4FC8;
+    lbl_8046D8D0[1].count = 3;
+    lbl_8046D8D0[1].selected = 1;
+
+    lbl_8046D7F0[2].title.key = 0x1A7BCCE1;
+    StrResolveRef(&lbl_8046D7F0[2].title);
+    lbl_8046D7F0[2].items = lbl_803A4CD8;
+    lbl_8046D7F0[2].count = 2;
+    lbl_8046D7F0[2].selected = lbl_8046DADC[2];
+    lbl_8046D780[2].title.key = 0x58BA54E5;
+    StrResolveRef(&lbl_8046D780[2].title);
+    lbl_8046D780[2].items = lbl_803A4CD8;
+    lbl_8046D780[2].count = 2;
+    lbl_8046D780[2].selected = lbl_8046DACC[2];
+    lbl_8046D710[2].title.key = 0xC0A739E3;
+    StrResolveRef(&lbl_8046D710[2].title);
+    lbl_8046D710[2].items = lbl_803A4E18;
+    lbl_8046D710[2].count = 2;
+    lbl_8046D710[2].selected = lbl_8046DABC[2] - 2;
+    lbl_8046D860[2].title.key = 0x5293A87F;
+    StrResolveRef(&lbl_8046D860[2].title);
+    lbl_8046D860[2].items = lbl_803A4CD8;
+    lbl_8046D860[2].count = 2;
+    lbl_8046D860[2].selected = lbl_8046DAEC[2];
+    lbl_8046D8D0[2].title.key = 0xD3B9E6B4;
+    StrResolveRef(&lbl_8046D8D0[2].title);
+    lbl_8046D8D0[2].items = lbl_803A4FC8;
+    lbl_8046D8D0[2].count = 3;
+    lbl_8046D8D0[2].selected = 1;
+
+    lbl_8046D7F0[3].title.key = 0x1A7BCCE1;
+    StrResolveRef(&lbl_8046D7F0[3].title);
+    lbl_8046D7F0[3].items = lbl_803A4CD8;
+    lbl_8046D7F0[3].count = 2;
+    lbl_8046D7F0[3].selected = lbl_8046DADC[3];
+    lbl_8046D780[3].title.key = 0x58BA54E5;
+    StrResolveRef(&lbl_8046D780[3].title);
+    lbl_8046D780[3].items = lbl_803A4CD8;
+    lbl_8046D780[3].count = 2;
+    lbl_8046D780[3].selected = lbl_8046DACC[3];
+    lbl_8046D710[3].title.key = 0xC0A739E3;
+    StrResolveRef(&lbl_8046D710[3].title);
+    lbl_8046D710[3].items = lbl_803A4E18;
+    lbl_8046D710[3].count = 2;
+    lbl_8046D710[3].selected = lbl_8046DABC[3] - 2;
+    lbl_8046D860[3].title.key = 0x5293A87F;
+    StrResolveRef(&lbl_8046D860[3].title);
+    lbl_8046D860[3].items = lbl_803A4CD8;
+    lbl_8046D860[3].count = 2;
+    lbl_8046D860[3].selected = lbl_8046DAEC[0];
+    lbl_8046D8D0[3].title.key = 0xD3B9E6B4;
+    StrResolveRef(&lbl_8046D8D0[3].title);
+    lbl_8046D8D0[3].items = lbl_803A4FC8;
+    lbl_8046D8D0[3].count = 3;
+    lbl_8046D8D0[3].selected = 1;
+
+    fn_80053FD4(0, lbl_8046DABC[0]);
+    fn_80053FD4(1, lbl_8046DABC[1]);
+    fn_80053FD4(2, lbl_8046DABC[2]);
+    fn_80053FD4(3, lbl_8046DABC[3]);
+    fn_80054104(0, lbl_8046DADC[0]);
+    fn_80054104(1, lbl_8046DADC[1]);
+    fn_80054104(2, lbl_8046DADC[2]);
+    fn_80054104(3, lbl_8046DADC[3]);
+    fn_80054094(0, lbl_8046DACC[0]);
+    fn_80054094(1, lbl_8046DACC[1]);
+    fn_80054094(2, lbl_8046DACC[2]);
+    fn_80054094(3, lbl_8046DACC[3]);
+    fn_80053FEC(0, lbl_8046DAEC[0]);
+    fn_80053FEC(1, lbl_8046DAEC[1]);
+    fn_80053FEC(2, lbl_8046DAEC[2]);
+    fn_80053FEC(3, lbl_8046DAEC[3]);
+
+    PanelSetState(0, lbl_803A4630[0]);
+    PanelSetState(1, lbl_803A4630[1]);
+    PanelSetState(2, lbl_803A4630[2]);
+    PanelSetState(3, lbl_803A4630[3]);
+    MenuSetPanel(320, 250, 580, 310);
+}
 
 // TODO (not drafted yet, 0x3CC bytes at 0x8014A27C): level progress / game state routine
 
