@@ -265,6 +265,8 @@ void NavRouteTrack(Actor* actor);
 // TODO (not drafted yet, 0x5D8 bytes at 0x800BE52C): search cost callback for route following
 float NavRouteCost(int from, int to, int arg, void* ctx, SearchState* state);
 
+#define NAV_CLAMP(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
+
 // NavInit (reset the navigation tuning block)
 extern "C" void fn_800BAA14() {
     memset(&lbl_8039B728, 0, 0x34);
@@ -288,6 +290,56 @@ extern "C" int fn_800BAA90(Actor* actor, u32* nodeA, u32* nodeB) {
     if (GraphFindBestLink(gNavGraph, NavLinkCost, actor, &a, &b)) {
         *nodeA = GraphGetNodeData(gNavGraph, a);
         *nodeB = GraphGetNodeData(gNavGraph, b);
+        return 1;
+    }
+    return 0;
+}
+
+// NavLinkClosest: the point on the link between the actor's two nearest graph nodes that is closest to it.
+extern "C" int fn_800BAB34(Actor* actor, Vec3* out) {
+    Actor* node;
+    int a, b;
+    Vec3 from;
+    Vec3 to;
+    if (!actor || !out) {
+        return 0;
+    }
+    if (GraphFindBestLink(gNavGraph, NavLinkCost, actor, &a, &b)) {
+        if (SendMsg(GraphGetNodeData(gNavGraph, a), 0x400, &node) == 0) {
+            return 0;
+        }
+        from.x = node->pos.x;
+        from.y = node->pos.y;
+        from.z = node->pos.z;
+        if (SendMsg(GraphGetNodeData(gNavGraph, b), 0x400, &node) == 0) {
+            return 0;
+        }
+        to.x = node->pos.x;
+        to.y = node->pos.y;
+        to.z = node->pos.z;
+        float dy = to.y - from.y;
+        float ey = actor->pos.y - from.y;
+        float dx = to.x - from.x;
+        float ex = actor->pos.x - from.x;
+        float dz = to.z - from.z;
+        float ez = actor->pos.z - from.z;
+        float t = (dz * ez + dx * ex + dy * ey) / (dz * dz + dx * dx + dy * dy);
+        if (t < 0.0f) {
+            out->x = from.x;
+            out->y = from.y;
+            out->z = from.z;
+        } else if (t > 1.0f) {
+            out->x = to.x;
+            out->y = to.y;
+            out->z = to.z;
+        } else {
+            dx *= t;
+            dy *= t;
+            dz *= t;
+            out->x = dx + from.x;
+            out->y = dy + from.y;
+            out->z = dz + from.z;
+        }
         return 1;
     }
     return 0;
@@ -333,6 +385,48 @@ extern "C" int fn_800BAF78(Vec3* out, int route, int leg, int index) {
     out->x = 0.0f;
     out->y = 0.0f;
     out->z = 0.0f;
+    return 0;
+}
+
+// NavLinkSteer: turn a movement along a route edge: the move is replaced by one along the edge, as long as the move
+// times the cosine between them (at least a quarter).
+extern "C" int fn_800BAFF8(Actor* actor, Vec3* dir, int leg, int edge, Vec3* out) {
+    RouteInfo* route = gRouteList[actor->navCurRoute];
+    Vec3* v0 = &route->verts[route->legs[leg].verts[edge]];
+    Vec3* v1 = &route->verts[route->legs[leg].verts[(edge + 1) % route->legs[leg].count]];
+    Vec3 along;
+    Vec3 unit;
+    float length = fn_800E1020(dir);
+    along.x = v1->x - v0->x;
+    along.y = v1->y - v0->y;
+    along.z = v1->z - v0->z;
+    fn_800E1098(&unit, dir, length);
+    float dot = along.x * unit.x + along.y * unit.y + along.z * unit.z;
+    float edgeLength = fn_800E1020(&along);
+    if (length < 1.1920929e-7f) {
+        out->x = actor->worldPos.x;
+        out->y = actor->worldPos.y;
+        out->z = actor->worldPos.z;
+        return 0;
+    }
+    if (edgeLength < 1.1920929e-7f) {
+        out->x = actor->worldPos.x;
+        out->y = actor->worldPos.y;
+        out->z = actor->worldPos.z;
+        return 0;
+    }
+    float c = dot / (edgeLength * length);
+    float sign = c < 0.0f ? -1.0f : 1.0f;
+    c = fabsf(c);
+    float scale = NAV_CLAMP(c, 0.25f, 1.0f);
+    fn_800E1098(&along, &along, scale * sign * length);
+    along.x += actor->worldPos.x;
+    along.y += actor->worldPos.y;
+    along.z += actor->worldPos.z;
+    out->x = along.x;
+    out->y = along.y;
+    out->z = along.z;
+    out->z = actor->worldPos.z;
     return 0;
 }
 
@@ -1113,8 +1207,6 @@ int NavUpdateRoute(void* owner) {
 void NavNop() {
 }
 
-// TODO (not drafted yet, 0x220 bytes at 0x800BAFF8): nav query helper
-extern "C" void fn_800BAFF8();
 // TODO (not drafted yet, 0x188 bytes at 0x800BB218): sweep a segment against the route geometry
 extern "C" void fn_800BB218();
 // TODO (not drafted yet, 0x518 bytes at 0x800BB3A0): nav geometry query
@@ -1126,8 +1218,6 @@ extern "C" void fn_800BBAC0();
 // TODO (not drafted yet, 0x278 bytes at 0x800BBCA8): reset an actor's navigation state
 // TODO (not drafted yet, 0x314 bytes at 0x800BE218): nav helper
 extern "C" void fn_800BE218();
-// TODO (not drafted yet, 0x278 bytes at 0x800BAB34): project a position onto a link
-extern "C" void fn_800BAB34();
 // TODO (not drafted yet, 0x338 bytes at 0x800C27D4): nav helper
 extern "C" void fn_800C27D4();
 // TODO (not drafted yet, 0x26C bytes at 0x800C2E90): nav helper
