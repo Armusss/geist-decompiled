@@ -67,7 +67,7 @@ struct AimBlock {
     int unk2F0;                     // 0x2F0
     float stamina;                  // 0x2F4
     float meter;                    // 0x2F8
-    u32 assistTarget;               // 0x2FC actor handle, -1 = none
+    int assistTarget;               // 0x2FC actor handle, -1 = none
     float assistDist;               // 0x300
     float assistScale;              // 0x304
     float ratio;                    // 0x308
@@ -590,6 +590,14 @@ static inline float FastSqrtC(float x) {
     return r;
 }
 
+// Retail converts all three values before the first store, both times this is used (same helper as in
+// u_8002A274.cpp).
+static inline void VecSet(Vec3* v, float x, float y, float z) {
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
 // Random value in 0..1.
 static inline float RandUnit(void) {
     return (float)rand() / 32767.0f;
@@ -601,10 +609,10 @@ void PlayerAimUpdate(Player* p, float dt) {
     AimBlock other;             // input of a computer-driven host
     AimBlock* aim = &p->aim;
     AimBlock* block = NULL;     // input to mix in
-    float strafeMix = 0.0f;
-    float turnMix = 0.0f;
-    float lookMix = 0.0f;
     float keep = 1.0f;          // chance to keep the player's own digital input
+    float lookMix = 0.0f;
+    float turnMix = 0.0f;
+    float strafeMix = 0.0f;
     int hostFires = 0;
     int noInput8 = 0;
     int i;
@@ -651,7 +659,8 @@ void PlayerAimUpdate(Player* p, float dt) {
                     Vec3 to;
 
                     bob = wave * lbl_804D2888;
-                    mix = (lbl_804D2880 + lbl_804D2884) * 0.5f + bob;
+                    mix = (lbl_804D2880 + lbl_804D2884) * 0.5f;
+                    mix += bob;
                     if ((int)(p->possessed->id >> 24) == 0x13) {
                         float grow = 0.5 + lbl_804D44F0 / 4000.0f;
                         mix *= grow < 1.5f ? grow : 1.5f;
@@ -669,9 +678,7 @@ void PlayerAimUpdate(Player* p, float dt) {
                         dir.y = to.y - p->eye.y;
                         dir.z = to.z - p->eye.z;
                         ActorAim(look, (Actor*)p, 1);
-                        facing.x = (float)look[0];
-                        facing.y = (float)look[1];
-                        facing.z = (float)look[2];
+                        VecSet(&facing, (float)look[0], (float)look[1], (float)look[2]);
                         t = (fn_800E1020(&dir) - 2000.0f) / 4000.0f;
                         t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
                         limit = lbl_804D288C - (2.0f - lbl_804D288C) * t;
@@ -929,9 +936,7 @@ void PlayerAimUpdate(Player* p, float dt) {
                 ofs.z = 0;
                 fn_8009F63C(&mtx, (Actor*)p);
                 fn_8009F44C(&ofs, &mtx, &ofs);
-                p->aim.leanPos.x = (float)(p->pos.x + ofs.x);
-                p->aim.leanPos.y = (float)(p->pos.y + ofs.y);
-                p->aim.leanPos.z = (float)(p->pos.z + ofs.z);
+                VecSet(&p->aim.leanPos, (float)(p->pos.x + ofs.x), (float)(p->pos.y + ofs.y), (float)(p->pos.z + ofs.z));
             }
             p->flags678 |= 0x40;
             aim->axis[AXIS_STRAFE] = aim->axis[AXIS_TURN];
@@ -1247,6 +1252,7 @@ struct PlaceQueryMsg {
 // move to keep the wanted distance, and turn and look to face it. Only the first argument is used, and it is
 // the player, not the aim block.
 void AimAssistUpdate(float* a, Player* unusedP, Actor* unusedTarget) {
+    PlaceF* camera;
     Player* p = (Player*)a;
     Mtx34 mtx;
     PlaceQueryMsg q;
@@ -1259,7 +1265,6 @@ void AimAssistUpdate(float* a, Player* unusedP, Actor* unusedTarget) {
     Vec3 side;
     Vec3 up;
     Vec3 dir;
-    PlaceF* camera;
     float away;
     float dx;
     float dy;
