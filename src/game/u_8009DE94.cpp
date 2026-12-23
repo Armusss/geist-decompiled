@@ -3784,14 +3784,12 @@ struct Msg405 {
     int selfId;                    // 0x08
     int value;                     // 0x0C
     int reply;                     // 0x10
-    int pad14[3];                  // 0x14  not used; the size gives retail's stack frame
 };
 
 struct Msg406 {
     Actor* target;                 // 0x00
     void* self;                    // 0x04
     int selfId;                    // 0x08
-    int pad0C;                     // 0x0C
 };
 
 // The part of the touched actor used here.
