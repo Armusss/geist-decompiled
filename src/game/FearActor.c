@@ -885,6 +885,22 @@ struct PadOptions {
 extern PadOptions lbl_8041FFD8[4];
 int ActorPlayAnim(int actor, u32 anim, int arg);
 extern "C" int fn_802A1FA0(void);
+
+// A player's pad settings as saved: retail runs the same block in fn_80049F70 and fn_80059BDC.
+static inline void SavePadOptions(PadOptions* opt, Actor* p)
+{
+    fn_802A1FA0();
+    opt->mUnk4 = p->mFlags254 & 1;
+    opt->mUnk10 = p->mFlags584 & 1;
+    if (ActorPlayAnim(0x4E000000, 0xF4CEBF7B, 0x4E000000) != 0) {
+        opt->mUnk0 = 0;
+    } else {
+        opt->mUnk0 |= 2;
+        opt->mUnk8 = p->mUnk588;
+        opt->mUnk0 &= ~1;
+    }
+}
+
 void VFree(void* p);
 void MemFree(void* p, const char* file, int line);
 void ReleaseHandle8006DB7C(void* a);
@@ -1045,16 +1061,7 @@ extern "C" void fn_80049F70(void)
             Actor* p;
             p = &lbl_804D43E0[i];
             opt = &lbl_8041FFD8[p->mUnk58C];
-            fn_802A1FA0();
-            opt->mUnk4 = p->mFlags254 & 1;
-            opt->mUnk10 = p->mFlags584 & 1;
-            if (ActorPlayAnim(0x4E000000, 0xF4CEBF7B, 0x4E000000) != 0) {
-                opt->mUnk0 = 0;
-            } else {
-                opt->mUnk0 |= 2;
-                opt->mUnk8 = p->mUnk588;
-                opt->mUnk0 &= ~1;
-            }
+            SavePadOptions(opt, p);
         }
         ReleaseHandle8006DB7C(&lbl_804D43E0[i]);
         if (lbl_804D43E0[i].mUnk14B4 != -1) {
@@ -2898,6 +2905,8 @@ extern "C" int fn_80054174(int i, int a, Actor** out)
 
 extern int lbl_804D4470;
 extern int lbl_804D4474;
+extern "C" void* memcpy(void* dst, const void* src, u32 size);
+extern "C" int strcmp(const char* a, const char* b);
 
 int ActorPlayAnim(int actor, u32 anim, int arg);
 void* FxFind(const char* name);
@@ -3045,6 +3054,128 @@ extern "C" int fn_8005955C(PlayerActionArgs* args)
         return 1;
     }
     return 0;
+}
+
+// Upper-case name hash (inlined header code: the same block is in other units, e.g. GunWithGrenade.cpp).
+extern u8 __upper_map[256];
+static inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(u8)c]; }
+static inline u32 StrHash(const char* s)
+{
+    if (s == 0) {
+        return 0;
+    } else {
+        u32 h = 0;
+        int i;
+        for (i = 0; s[i] != 0; i++) {
+            h *= 31;
+            h += (u8)toupper(s[i]);
+        }
+        h %= 0xFFFFFFFF;
+        return h;
+    }
+}
+
+// Block stream of the save data the two callbacks below read and write.
+struct PlayerSaveStream {
+    u8 mUnk00[4];     // 0x00
+    int mUnk04;       // 0x04 goes down as data is taken
+    u8* mCur;         // 0x08
+    int mUnk0C;       // 0x0C goes up as data is taken
+    int mUnk10;       // 0x10
+};
+// The three cursor updates repeat after every item taken: an inlined accessor.
+static inline void* StreamTake(PlayerSaveStream* s, int size)
+{
+    void* at = s->mCur;
+    s->mUnk0C += size;
+    s->mUnk04 -= size;
+    s->mCur += size;
+    return at;
+}
+// Reads a block tag and compares it (inlined: retail returns its result through a register).
+static inline int StreamReadTag(PlayerSaveStream* s, const char* name)
+{
+    if (s->mUnk0C < 4) {
+        return 0;
+    }
+    if (*(u32*)StreamTake(s, 4) == StrHash(name)) {
+        return 1;
+    }
+    return 0;
+}
+static inline void StreamWriteTag(PlayerSaveStream* s, const char* name)
+{
+    u32 hash = StrHash(name);
+    memcpy(s->mCur, &hash, 4);
+    StreamTake(s, 4);
+}
+
+extern int lbl_804D447C;
+extern int lbl_804D4480;
+int SaveIsNewBest(void);
+int SaveCommand(int command, int arg);
+int SaveGetBestLevel(int slot);
+const char* SaveGetSlotName(int slot);
+extern "C" int fn_8014FF10(const char* name);
+char* LevelNameBuffer2();
+
+// 0x800596FC: reads the "[PLAYER]" block of the save data
+extern "C" int fn_800596FC(PlayerSaveStream* s)
+{
+    Actor* p;
+    int i;
+    for (i = 0; i < lbl_804D43E4; i++) {
+        p = &lbl_804D43E0[i];
+        if (s->mUnk0C < 0x20) {
+            return 1;
+        }
+        if (!StreamReadTag(s, "[PLAYER]")) {
+            return 1;
+        }
+        lbl_804D4470 = *(int*)StreamTake(s, 4);
+        lbl_804D4474 = *(int*)StreamTake(s, 4);
+        lbl_804D447C = *(int*)StreamTake(s, 4);
+        lbl_804D4480 = *(int*)StreamTake(s, 4);
+        if (SaveIsNewBest()) {
+            lbl_804D4470 = lbl_804D447C;
+            lbl_804D4474 = lbl_804D4480;
+        } else if (strcmp(LevelNameBuffer2(), "MAINMENU") == 0) {
+            lbl_804D4470 = 0;
+            lbl_804D4474 = 0;
+        }
+        fn_80053D08(p, (PadOptions*)StreamTake(s, sizeof(PadOptions)));
+    }
+    return 1;
+}
+
+// 0x80059BDC: writes the "[PLAYER]" block of the save data
+extern "C" int fn_80059BDC(PlayerSaveStream* s)
+{
+    Actor* p;
+    int i;
+    for (i = 0; i < lbl_804D43E4; i++) {
+        int slot;
+        int level;
+        p = &lbl_804D43E0[i];
+        if (s->mUnk04 < 0x24) {
+            s->mUnk10 = 0;
+            return 1;
+        }
+        StreamWriteTag(s, "[PLAYER]");
+        *(int*)StreamTake(s, 4) = lbl_804D4470;
+        *(int*)StreamTake(s, 4) = lbl_804D4474;
+        slot = SaveCommand(5, 0);
+        level = SaveGetBestLevel(slot);
+        int best = fn_8014FF10(SaveGetSlotName(slot));
+        if (best == level) {
+            lbl_804D447C = lbl_804D4470;
+            lbl_804D4480 = lbl_804D4474;
+        }
+        *(int*)StreamTake(s, 4) = lbl_804D447C;
+        *(int*)StreamTake(s, 4) = lbl_804D4480;
+        SavePadOptions((PadOptions*)StreamTake(s, sizeof(PadOptions)), p);
+    }
+    return 1;
 }
 
 // 0x80059E94
