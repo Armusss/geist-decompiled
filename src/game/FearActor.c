@@ -3298,8 +3298,8 @@ extern "C" void fn_8004C9C8(Actor* p)
             p->mUnk27A0 = p->mUnk27A0 > 0.0f ? p->mUnk27A0 : 0.0f;
         }
     } else if (p->mUnk1D9C == p->mUnk1288->mUnk04 || p->mUnk1D9C == p->mUnk1288->mUnk7C) {
-        Actor* target = p->mUnk1D68;
         int canPossess = 0;
+        Actor* target = p->mUnk1D68;
         if (p->mUnk1D94 != 0) {
             if ((int)(target->mId >> 24) == 0x13) {
                 HostObj* body = (HostObj*)fn_800A3990(target->mId);
