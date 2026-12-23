@@ -64,6 +64,11 @@ struct MoveTarget {
 };
 
 // The moving owner (only the fields read here).
+struct MoveLink {
+    u8 pad00[0x48];
+    int node;          // 0x48
+};
+
 struct MoveOwner {
     u8 pad000[0x24];
     int pos[3];        // 0x024
@@ -72,9 +77,12 @@ struct MoveOwner {
     u8 pad03C[0x48];
     float x84;         // 0x084
     float y88;         // 0x088
-    u8 pad08C[0x44];
+    u8 pad08C[0x40];
+    int model;         // 0x0CC
     int boneCount;     // 0x0D0
-    u8 pad0D4[0x1C];
+    u8 pad0D4[0x14];
+    struct MoveLink* link;  // 0x0E8
+    u8 pad0EC[0x4];
     void* bones;       // 0x0F0: boneCount 0x1C-byte poses
     u8 pad0F4[0x14C];
     float vel[3];      // 0x240
@@ -85,7 +93,10 @@ struct MoveOwner {
     struct PoseSnapList* snaps; // 0x5F8: saved poses
     u8 pad5FC[0x5C];
     u8 zones[0x10];    // 0x658: zone list
-    u8 pad668[0x2B4];
+    u8 pad668[0x2A0];
+    u32 kind908;       // 0x908: compared against `known` of the other actor
+    BufferArray<u32>* known;  // 0x90C: list of hashes
+    u8 pad910[0xC];
     float snapRate;    // 0x91C
 };
 
@@ -113,6 +124,13 @@ struct PoseSnapList : public BufferArray<PoseSnap> {
 extern "C" float fn_802A2080(void);
 extern "C" void* memcpy(void* dst, const void* src, unsigned long n);
 static PoseSnap sEmptySnap;    // 0x804D48F8: the value new list entries start from
+
+struct Bone;
+struct Mtx34;
+u8* ModelAnimate(int model, char* name, int frame);
+extern "C" int fn_800390D8(int handle, int index);
+extern "C" Mtx34* fn_8003A1F0(int model, Bone* pose, u8* map);
+void fn_8003F15C(int handle, Mtx34* mtx, int count, int arg, int* desc, float alpha);
 
 //@@800C99E8
 // Keeps up to three saved poses: the wanted count follows the frame time scaled into [lo, hi]; the oldest
@@ -164,8 +182,27 @@ extern "C" void fn_800C9C68(MoveOwner* o) {
 }
 //@@end
 // 0x800C9CD4: ~BufferArray<PoseSnap>.
-// TODO (not drafted yet, 0x194 bytes at 0x800C9D3C)
-// fn_800C9D3C
+// Draws the saved poses as fading copies of the owner's model; the alpha runs from each pose's first frame
+// byte to its second across the list.
+extern "C" void fn_800C9D3C(MoveOwner* o) {
+    if (o->snaps != 0) {
+        int handle = fn_800390D8(o->model, o->link->node);
+        u8* map = ModelAnimate(o->model, 0, 0);
+        int i;
+
+        for (i = 0; i < o->snaps->Count(); i++) {
+            PoseSnap* s = &(*o->snaps)[i];
+            Mtx34* mtx = fn_8003A1F0(handle, (Bone*)s->bones, map);
+            float t = (float)i / (float)o->snaps->Count();
+            float alpha = (t * (s->frameB - s->frameA) + s->frameA) / 255.0f;
+            int desc[15];
+
+            memset(desc, 0, sizeof(desc));
+            desc[0] = 0x4000;
+            fn_8003F15C(handle, mtx, o->boneCount, 0, desc, alpha);
+        }
+    }
+}
 // Plays talk line 6 when a ghost-type actor (id class 0x13) in state 1 is within 8000 units of the owner's
 // zone nodes, else line 5.
 extern "C" u32 fn_800C9F48(u32 unused, u32 node, float distSq, int data);
