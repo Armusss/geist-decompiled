@@ -218,6 +218,8 @@ struct EnemyDesc {
     float scale[3];    // 0xE4
     float fF0;         // 0xF0
     float fF4[3];      // 0xF4
+    u8 pad100[0x16C - 0x100];
+    int f16C;          // 0x16C: extra-trail asset, 0 for none
 };
 
 // Steering block at 0x270; its first word group doubles as the condition bits (same layout as FollowState in
@@ -274,7 +276,9 @@ struct EnemyObj {
     int model;       // 0xCC
     u8 padD0[0xD4 - 0xD0];
     int fD4;         // 0xD4
-    u8 padD8[0x10C - 0xD8];
+    u8 padD8[0xF0 - 0xD8];
+    char* bones;     // 0xF0
+    u8 padF4[0x10C - 0xF4];
     void* cb10C;     // 0x10C: state copy callback
     u8 pad110[0x130 - 0x110];
     EnemyData* data; // 0x130
@@ -290,7 +294,8 @@ struct EnemyObj {
     float f258;      // 0x258
     u8 pad25C[0x270 - 0x25C];
     EnemyFollow follow; // 0x270
-    u8 pad2B4[0x5B8 - 0x2B4];
+    u8 pad2B4[0x5B0 - 0x2B4];
+    u8 skill[0x5B8 - 0x5B0]; // 0x5B0: set from the difficulty (fn_800CD5D8)
     float f5B8;      // 0x5B8
     u8 pad5BC[0x5D0 - 0x5BC];
     int i5D0;        // 0x5D0
@@ -301,9 +306,13 @@ struct EnemyObj {
     u8 pad5F8[0x894 - 0x5F8];
     u8 sm894[0x8EC - 0x894]; // 0x894
     int itemState;   // 0x8EC
-    u8 pad8F0[0x904 - 0x8F0];
+    int f8F0;        // 0x8F0
+    u8 pad8F4[0x8F8 - 0x8F4];
+    int f8F8;        // 0x8F8
+    u8 pad8FC[0x904 - 0x8FC];
     float health;    // 0x904
-    u8 pad908[0x91C - 0x908];
+    u8 pad908[0x918 - 0x908];
+    float f918;      // 0x918
     float f91C;      // 0x91C
 };
 
@@ -693,7 +702,7 @@ struct EnemyReleaseMsg {
     int unk0;        // 0x00
     int unk4;        // 0x04
     int from;        // 0x08
-    u32 hash;        // 0x0C
+    int hash;        // 0x0C
 };
 
 // An inline: the sender handle is read before the target is tested.
@@ -1614,14 +1623,214 @@ extern "C" int fn_801B2268(EnemyObj* o, EnemyDamageMsg* msg) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x3F4 bytes at 0x801B28F4): game logic
-extern "C" void fn_801B28F4();
+// Payload of message 0x41E (value query).
+struct EnemyQueryMsg {
+    int unk0;        // 0x00
+    int hash;        // 0x04
+    int unk8;        // 0x08
+    union {
+        int result;  // 0x0C
+        float resultF;
+    };
+};
+
+// One row of the unit's mode table (.data 0x803AAE18).
+struct EnemyModeRow {
+    void* cb00;
+    void* cb04;
+    void* cb08;
+    const char* name; // 0x0C
+};
+extern EnemyModeRow lbl_803AAE18[];
+extern "C" void fn_8028C188(void* out, char* data, int len);
+
+// Answers value queries (message 0x41E). The possessed-body cases forward the query with the address of the
+// parameter itself (retail passes r1+8).
+extern "C" int fn_801B28F4(EnemyObj* o, EnemyQueryMsg* q) {
+    if (o == 0) {
+        return 0;
+    }
+    EnemyData* d = o->data;
+    switch (q->hash) {
+    case 0x5ED5BF20:
+        if (o->health <= 0.0f) {
+            q->result = -1;
+            return 1;
+        }
+        switch (PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)))) {
+        case 1:
+            if (fn_80116E08((Actor*)o) != 0) {
+                q->result = 0x8EB9A32A;
+            } else {
+                q->result = 0xFF13CD01;
+            }
+            break;
+        case 0:
+            if (fn_80116E08((Actor*)o) != 0) {
+                q->result = 0xA78FF993;
+            } else {
+                q->result = 0x010843B8;
+            }
+            break;
+        case 2:
+            if (fn_80116E08((Actor*)o) != 0) {
+                q->result = 0xEF89229C;
+            } else {
+                q->result = 0xB8343BCF;
+            }
+            break;
+        case 3:
+            if (fn_80116E08((Actor*)o) != 0) {
+                q->result = 0x05C6D2AD;
+            } else {
+                q->result = 0x69AC8DDE;
+            }
+            break;
+        default:
+            q->result = 0x9BCFA01C;
+            break;
+        }
+        return 1;
+    case 0x9BD4EF06:
+        q->result = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+        return 1;
+    case 0x0C343772:
+        q->result = o->i5D0;
+        return 1;
+    case 0xE321FA:
+        q->result = d->fC;
+        return 1;
+    case 0xCB366D36:
+        q->result = d->f14;
+        return 1;
+    case 0x2DA8293C:
+        if (o->link->fBC != -1) {
+            return SendMsg(o->link->fBC, 0x41E, &q);
+        }
+        q->result = o->itemState;
+        return 1;
+    case 0xDFF3097A:
+        if (o->link->fBC != -1) {
+            return SendMsg(o->link->fBC, 0x41E, &q);
+        }
+        q->result = o->f8F0;
+        return 1;
+    case 0x1C1A4CC9:
+        q->result = d->f10;
+        return 1;
+    case 0xAD8576FA: {
+        String name(lbl_803AAE18[d->state].name);
+        String newline("\n");
+        const String& text = name + newline;
+        fn_8028C188(&q->result, text.mData, text.mLength);
+        return 0;
+    }
+    case 0x8132F1B1:
+        q->result = 1;
+        return 1;
+    case 0xFCA3F0E8:
+        q->resultF = d->f3C;
+        return 1;
+    }
+    return 0;
+}
 
 // TODO (not drafted yet, 0x634 bytes at 0x801B2CE8): game logic
 extern "C" void fn_801B2CE8();
 
-// TODO (not drafted yet, 0x2D4 bytes at 0x801B331C): game logic
-extern "C" void fn_801B331C();
+void* VAlloc(int size);
+void VFree(void* p);
+void ActorUnlinkOwnerObjects(Actor* a);
+void ExtraTrailClear(ExtraHolder* holder);
+void ExtraTrailInit(ExtraHolder* holder, unsigned long handle, unsigned long model, char* bones, unsigned long arg);
+extern "C" void* fn_800A3990(int handle);
+extern "C" void fn_800A3210(void* owner);
+extern "C" void fn_800CD5D8(void* block, int value);
+
+// Payload of message 0x40D as sent here.
+struct EnemyMsg40D {
+    int unk0;        // 0x00
+    int unk4;        // 0x04
+    int unk8;        // 0x08
+};
+
+// Handles the commands of message 0xC14.
+extern "C" int fn_801B331C(EnemyObj* o, EnemyReleaseMsg* cmd) {
+    if (o == 0 || cmd == 0) {
+        return 0;
+    }
+    EnemyData* d = o->data;
+    switch (cmd->hash) {
+    case 0x6C345908: {
+        int held = d->fC;
+        if (o->link->fBC != -1) {
+            fn_80116E30(o);
+        }
+        int difficulty = o->i5D0;
+        fn_800A3210(o);
+        o->i5D0 = difficulty;
+        fn_800CD5D8(o->skill, difficulty);
+        EnemyData* fresh = o->data;
+        o->f8F8 = 1;
+        o->cb10C = (void*)fn_801AE50C;
+        fresh->fC = held;
+        if (fresh->fC != -1) {
+            EnemyObj* other = (EnemyObj*)fn_800A3990(fresh->fC);
+            fn_800A3210(other);
+            other->pos.x = o->pos.x;
+            other->pos.y = o->pos.y;
+            other->pos.z = o->pos.z;
+            other->f8F8 = 0;
+            fn_801174B0(o, other);
+        }
+        return 1;
+    }
+    case 0x672F35C2:
+        if (o->trail != 0) {
+            ExtraTrailClear(o->trail);
+            VFree(o->trail);
+            o->trail = 0;
+        }
+        return 1;
+    case 0x39CB0CB0:
+        o->cb10C = (void*)fn_801AE50C;
+        fn_800B6CAC(o, (void*)fn_801AEC68);
+        fn_800B6D04(o, (void*)fn_800B5BF8);
+        ConditionSetBit(&o->follow, 0x2D, 1);
+        if (o->trail == 0) {
+            if (o->desc->f16C != 0) {
+                o->trail = (ExtraHolder*)VAlloc(0x20);
+                ExtraTrailInit(o->trail, o->handle, o->model, o->bones, o->desc->f16C);
+            } else {
+                o->trail = 0;
+            }
+        }
+        o->f918 = -999999.0f;
+        return 1;
+    case 0xA867339B:
+        o->cb10C = (void*)fn_801AE50C;
+        fn_800B6CAC(o, (void*)EnemyZero);
+        fn_800B6D04(o, (void*)fn_800B5BF8);
+        ConditionSetBit(&o->follow, 0x2D, 1);
+        return 1;
+    case 0x771E036F:
+        fn_80116E30(o);
+        d->f18 = 5000.0f;
+        return 1;
+    case 0x8140BB1F:
+        return 1;
+    case 0xE00D8842: {
+        EnemyMsg40D msg;
+        msg.unk4 = 1;
+        msg.unk8 = 8;
+        SendMsg(o->handle, 0x40D, &msg);
+        o->f8F8 = 0;
+        ActorUnlinkOwnerObjects((Actor*)o);
+        return 1;
+    }
+    }
+    return 0;
+}
 
 //@@801B35F0
 // Link callback (installed in link[0] with the object in link[1] by the 0x801B4618 setup): stores the value.
