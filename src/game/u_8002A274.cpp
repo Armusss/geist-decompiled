@@ -519,9 +519,7 @@ inline void PlaneToLocal(Vec3* out, const Plane* p, const Vec3* in) {
     vx = uy * p->n.z - uz * p->n.y;
     vy = uz * p->n.x - ux * p->n.z;
     vz = ux * p->n.y - uy * p->n.x;
-    out->x = ux * in->x + uy * in->y + uz * in->z;
-    out->y = vx * in->x + vy * in->y + vz * in->z;
-    out->z = 0.0f;
+    VecSet(out, ux * in->x + uy * in->y + uz * in->z, vx * in->x + vy * in->y + vz * in->z, 0.0f);
 }
 
 // Range [t1, t2] of the movement start + t * delta, t in 0..1, in which a sphere touches the plane.
@@ -718,6 +716,155 @@ extern "C" int fn_8002DB24(Vec3* start, PlaceF* world, PlaceF* toUnit, Vec3* del
         VecCopy(outCenter, &center);
     }
     return best <= 1.0f;
+}
+
+extern "C" {
+void fn_800A0030(Vec3* out, PlaceF* m, Vec3* v);
+void fn_800A0168(PlaceF* out, PlaceF* in);
+int fn_8002F108(PlaceF* out, Plane* plane);
+extern PlaceF lbl_80449068;
+}
+void MtxGetColumn(Vec3* out, const Mtx34* m, int col);
+
+inline void VecNegate(Vec3* v) {
+    v->x = -v->x;
+    v->y = -v->y;
+    v->z = -v->z;
+}
+
+inline void VecScaleAdd(Vec3* out, const Vec3* b, float s, const Vec3* a) {
+    float x = b->x * s;
+    float y = b->y * s;
+    float z = b->z * s;
+    out->x = x + a->x;
+    out->y = y + a->y;
+    out->z = z + a->z;
+}
+
+// out = m * v (rotation and position).
+inline void PlaceApply(Vec3* out, PlaceF* m, Vec3* v) {
+    fn_800A0030(out, m, v);
+    out->x += m->pos.x;
+    out->y += m->pos.y;
+    out->z += m->pos.z;
+}
+
+// 0x8002E438: ellipsoid (unit sphere in its own space; world leads back) moving by delta against a convex polygon
+// given in world space. Same test as fn_8002C014, done in the unit-sphere space.
+extern "C" int fn_8002E438(Vec3* start, Vec3* delta, Vec3* worldDelta, PlaceF* world, PlaceF* toUnit, Vec3* poly,
+                           int count, Vec3* outPoint, Vec3* outCenter, Vec3* outNormal, float* outT) {
+    Vec3 local[4];
+    PlaceF frame;
+    PlaceF rot;
+    Plane plane;
+    Plane unit;
+    Vec3 u;
+    Vec3 v;
+    Vec3 start2;
+    Vec3 delta2;
+    Vec3 center;
+    Vec3 p;
+    float t1;
+    float t2;
+    float t;
+    float speed, dist;
+    float a, b, c;
+    int i;
+    float e1x, e1y, e1z;
+    float e2x, e2y, e2z;
+
+    *outT = 1.1f;
+    e1x = poly[1].x - poly[0].x;
+    e1y = poly[1].y - poly[0].y;
+    e1z = poly[1].z - poly[0].z;
+    e2x = poly[2].x - poly[0].x;
+    e2y = poly[2].y - poly[0].y;
+    e2z = poly[2].z - poly[0].z;
+    outNormal->x = e1y * e2z - e1z * e2y;
+    outNormal->y = e1z * e2x - e1x * e2z;
+    outNormal->z = e1x * e2y - e1y * e2x;
+    VecNormalize(outNormal, outNormal);
+    if (VecIsZero(outNormal))
+        return 0;
+    if (VecDot(outNormal, worldDelta) > 0.0f && !VecIsZero(worldDelta))
+        return 0;
+    plane.n.x = outNormal->x;
+    plane.n.y = outNormal->y;
+    plane.n.z = outNormal->z;
+    plane.d = -VecDot(outNormal, &poly[0]);
+
+    // the plane in the unit-sphere space
+    fn_800A0168(&rot, world);
+    rot.pos.x = 0.0f;
+    rot.pos.y = 0.0f;
+    rot.pos.z = 0.0f;
+    unit.d = plane.d;
+    fn_800A0030(&unit.n, &rot, &plane.n);
+    unit.d /= VecNormalize(&unit.n, &unit.n);
+    if (!PlaneSweepRange(&unit, start, delta, 1.0f, &t1, &t2))
+        return 0;
+
+    // everything in the frame of that plane
+    fn_8002F108(&frame, &unit);
+    fn_800A0168(&frame, &frame);
+    MtxGetColumn(&u, (Mtx34*)&frame, 0);
+    MtxGetColumn(&v, (Mtx34*)&frame, 2);
+    VecSet(&start2, VecDot(&u, start), VecDot(&v, start), 0.0f);
+    VecSet(&delta2, VecDot(&u, delta), VecDot(&v, delta), 0.0f);
+    lbl_80449068 = *toUnit;
+    for (i = 0; i < count; i++) {
+        fn_800A0030(&p, toUnit, &poly[i]);
+        VecSet(&local[i], VecDot(&u, &p), VecDot(&v, &p), 0.0f);
+    }
+
+    // squared radius of the circle in which the sphere cuts the plane: a * t * t + b * t + c
+    speed = VecDot(&unit.n, delta);
+    dist = unit.d + VecDot(&unit.n, start);
+    a = -(speed * speed);
+    b = -(2.0f * speed * dist);
+    c = 1.0f - dist * dist;
+    center.x = delta2.x * t1 + start2.x;
+    center.y = delta2.y * t1 + start2.y;
+    center.z = 0.0f;
+    if (fn_8002F830(local, count, &center, outPoint, c + (a * t1 * t1 + b * t1))) {
+        Vec3 pos;
+        Vec3 off;
+        t1 *= 0.95f;
+        fn_800E1098(&pos, &u, outPoint->x);
+        fn_800E1098(&off, &v, outPoint->y);
+        VecAdd(&pos, &off);
+        fn_800E1098(&off, &unit.n, unit.d);
+        VecNegate(&off);
+        VecAdd(&pos, &off);
+        VecCopy(outPoint, &pos);
+        PlaceApply(outPoint, world, outPoint);
+        PlaneToLocal(outPoint, &plane, outPoint);
+        fn_8002CBE4(outPoint, &plane, outPoint);
+        VecScaleAdd(outCenter, delta, t1, start);
+        PlaceApply(outCenter, world, outCenter);
+        *outT = t1;
+        return 1;
+    }
+    if (!VecIsZero(delta) && fn_8002F3F8(local, count, &start2, &delta2, outPoint, &t, a, b, c)) {
+        Vec3 pos;
+        Vec3 off;
+        t *= 0.95f;
+        fn_800E1098(&pos, &u, outPoint->x);
+        fn_800E1098(&off, &v, outPoint->y);
+        VecAdd(&pos, &off);
+        fn_800E1098(&off, &unit.n, unit.d);
+        VecNegate(&off);
+        VecAdd(&pos, &off);
+        VecCopy(outPoint, &pos);
+        PlaceApply(outPoint, world, outPoint);
+        PlaneToLocal(outPoint, &plane, outPoint);
+        fn_8002CBE4(outPoint, &plane, outPoint);
+        VecScaleAdd(outCenter, delta, t, start);
+        PlaceApply(outCenter, world, outCenter);
+        *outT = t;
+        return 1;
+    }
+    return 0;
 }
 
 // 0x8002FA34
@@ -1006,6 +1153,7 @@ extern "C" void fn_8002AAC4();
 extern "C" void fn_8002AD50();
 // TODO (not drafted yet, 0x644 bytes at 0x8002B11C)
 extern "C" void fn_8002B11C();
+// TODO (not drafted yet, 0x178 bytes at 0x8002CBE4)
 // TODO (not drafted yet, 0x3C0 bytes at 0x8002CD5C)
 extern "C" void fn_8002CD5C();
 // TODO (not drafted yet, 0x3C4 bytes at 0x8002D11C)
@@ -1013,7 +1161,8 @@ extern "C" void fn_8002D11C();
 // TODO (not drafted yet, 0x644 bytes at 0x8002D4E0)
 extern "C" void fn_8002D4E0();
 // TODO (not drafted yet, 0x2F0 bytes at 0x8002F108)
-extern "C" void fn_8002F108();
+// TODO (not drafted yet, 0x438 bytes at 0x8002F3F8)
+// TODO (not drafted yet, 0x204 bytes at 0x8002F830)
 // TODO (not drafted yet, 0x1450 bytes at 0x8002FE64)
 extern "C" void fn_8002FE64();
 // TODO (not drafted yet, 0x498 bytes at 0x800312B4)
