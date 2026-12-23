@@ -5,15 +5,19 @@
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include <dolphin/types.h>
+#include <dolphin/gx.h>
+#include <dolphin/mtx.h>
 
 struct TurfItem {
     int id;                 // 0x00
-    u8 unk4[0x0C - 4];
+    u8 unk4[0x08 - 4];
+    int vtxCount;           // 0x08
     u32 flags;              // 0x0C
     int stamp;              // 0x10
-    u8 unk14[0x2C - 0x14];
-    int offA;               // 0x2C
-    u8 unk30[0x34 - 0x30];
+    Vec min;                // 0x14 bounds
+    Vec max;                // 0x20
+    u32 offA;               // 0x2C display list
+    int listSize;           // 0x30
     int offB;               // 0x34
     int table;              // 0x38
     int offC;               // 0x3C
@@ -54,7 +58,8 @@ extern "C" void fn_80008C00(const char* msg);
 extern "C" void fn_800050B4(void* p, int value, int size);
 extern u8 lbl_803ADFA0[];         // was gTurfTable
 struct TurfDef {
-    int w[12];
+    int w[9];
+    Vec pos;                // 0x24
 };
 extern TurfDef lbl_803DAA40;        // was gTurfDef
 
@@ -360,7 +365,92 @@ TurfItem* TurfRegionItems(TurfRegion* region) {
     }
     return 0;
 }
-// TODO (not drafted yet, 0x310 bytes at 0x80013FBC): not read yet
+// The drawn object that owns a turf item.
+struct TurfDrawObj {
+    u8 unk0[0x280];
+    u8 unk280[0x14];        // 0x280
+    TurfItem* item;         // 0x294
+    int unk298;             // 0x298
+    int texture;            // 0x29C
+};
+
+void GfxSetVtxDesc(int format);
+void TevSetBaseMtx(Mtx src);
+void TevSetKColor2(GXColor* color);
+void GfxSetMaterial(void* obj);
+void GfxSetCullMode(int mode);
+void GfxSelectTexture(int texture);
+void GfxSetFogC(int on);
+TurfItem* FxDispatchScrollSource(u32* source);
+extern "C" void fn_800092CC(void);
+extern "C" void fn_8000895C(void* p);
+extern "C" u32 fn_80010000(int id);
+extern "C" int fn_80010330(int id, int a);
+extern "C" void fn_800147C0(TurfItem* item);
+extern int lbl_804D4000;        // primitives drawn
+extern int lbl_804D4190;
+
+// Draws an item from its display list (or through the software path). Retail repeats the whole block for the
+// scroll-source item.
+static inline void TurfDrawItem(TurfItem* item) {
+    if (item->offA != 0 && item->listSize != 0) {
+        if (lbl_804D4190 == 0) {
+            if (item->flags & 1) {
+                lbl_804D4000 += item->vtxCount / 3;
+            } else {
+                lbl_804D4000 += item->vtxCount - 2;
+            }
+            GXSetArray(GX_VA_POS, (void*)item->offB, 12);
+            GXSetArray(GX_VA_NRM, (void*)item->table, 12);
+            GXSetArray(GX_VA_CLR0, (void*)item->offC, 4);
+            GXSetArray(GX_VA_TEX0, (void*)item->offD, 4);
+            GXSetArray(GX_VA_TEX1, (void*)item->offD, 4);
+            GXCallDisplayList((void*)item->offA, item->listSize);
+        } else {
+            fn_800147C0(item);
+        }
+    }
+}
+
+// 0x80013FBC draws one turf item of an object.
+extern "C" void fn_80013FBC(TurfDrawObj* obj) {
+    TurfItem* item = obj->item;
+    if (item != 0) {
+        GfxSetVtxDesc(6);
+        fn_800092CC();
+        TevSetBaseMtx(0);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetAlphaUpdate(GX_TRUE);
+        fn_8000895C(obj->unk280);
+        GfxSetMaterial(obj);
+        fn_80008B94(obj->unk298);
+        GfxSetCullMode(1);
+        GfxSelectTexture(obj->texture);
+        GXColor color = *(GXColor*)&lbl_804D262C;
+        TevSetKColor2(&color);
+        if (!(fn_80010000(obj->item->id) & 0x80000)) {
+            Vec center;
+            center.x = 0.5f * (obj->item->max.x + obj->item->min.x);
+            center.y = 0.5f * (obj->item->max.y + obj->item->min.y);
+            center.z = 0.5f * (obj->item->max.z + obj->item->min.z);
+            PSVECSubtract(&center, &lbl_803DAA40.pos, &center);
+            GfxSetFogC(PSVECDotProduct(&center, &center) < 100000000.0f);
+        } else {
+            GfxSetFogC(1);
+        }
+        if (fn_80010330(obj->item->id, 1) != 8) {
+            TurfDrawItem(obj->item);
+        } else {
+            TurfItem* source = FxDispatchScrollSource((u32*)item);
+            if (source != 0) {
+                TurfDrawItem(source);
+            }
+        }
+        GfxSetFogC(1);
+        GfxSelectTexture(-1);
+    }
+}
+
 
 // 0x800142CC file handler for a turf data file: checks the version and carves the tables out of the block.
 int TurfFileHandler(void* data, int size, void* unused) {
