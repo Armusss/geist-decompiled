@@ -592,22 +592,17 @@ Vec3* ModelBonePositions(int model);
 void Vec3Copy(Vec3* out, const Vec3* in);
 
 // Do two axis boxes overlap (centre distance against the sum of the half sizes on each axis)?
-inline void BoxCenter(Vec3* out, const CollBox* b) {
-    VecSet(out, 0.5f * (b->max.x + b->min.x), 0.5f * (b->max.y + b->min.y), 0.5f * (b->max.z + b->min.z));
-}
-
-inline void BoxHalf(Vec3* out, const CollBox* b) {
-    VecSet(out, 0.5f * (b->max.x - b->min.x), 0.5f * (b->max.y - b->min.y), 0.5f * (b->max.z - b->min.z));
-}
-
 inline int BoxOverlap(const CollBox* a, const CollBox* b) {
-    Vec3 cb, ca, d, ha, hb;
-    BoxCenter(&cb, b);
-    BoxCenter(&ca, a);
-    VecDiff(&d, &cb, &ca);
-    BoxHalf(&ha, a);
-    BoxHalf(&hb, b);
-    if (__fabsf(d.x) <= ha.x + hb.x && __fabsf(d.y) <= ha.y + hb.y && __fabsf(d.z) <= ha.z + hb.z)
+    float dx = 0.5f * (b->max.x + b->min.x) - 0.5f * (a->max.x + a->min.x);
+    float dy = 0.5f * (b->max.y + b->min.y) - 0.5f * (a->max.y + a->min.y);
+    float dz = 0.5f * (b->max.z + b->min.z) - 0.5f * (a->max.z + a->min.z);
+    float ax = 0.5f * (a->max.x - a->min.x);
+    float ay = 0.5f * (a->max.y - a->min.y);
+    float az = 0.5f * (a->max.z - a->min.z);
+    float bx = 0.5f * (b->max.x - b->min.x);
+    float by = 0.5f * (b->max.y - b->min.y);
+    float bz = 0.5f * (b->max.z - b->min.z);
+    if (__fabsf(dx) <= ax + bx && __fabsf(dy) <= ay + by && __fabsf(dz) <= az + bz)
         return 1;
     return 0;
 }
