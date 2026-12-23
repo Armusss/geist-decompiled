@@ -1054,7 +1054,7 @@ extern "C" void fn_8001B5E8(IBox* out, Vec3* start, Vec3* axisX, Vec3* axisY, Ve
 
 extern int lbl_804D4258;       // nesting counter of room updates
 extern int lbl_804D425C;
-extern int lbl_804D4260;
+extern IVec3* lbl_804D4260;    // overrides the camera position for the room refresh
 
 extern "C" void fn_8001C4B4(void);
 
@@ -1074,8 +1074,8 @@ extern "C" int fn_8001BA30(int id, int value) {
 }
 
 // RoomSetLoadMode
-extern "C" void fn_8001BA6C(int mode) {
-    lbl_804D4260 = mode;
+extern "C" void fn_8001BA6C(IVec3* pos) {
+    lbl_804D4260 = pos;
     if (lbl_804D4258 != 0) {
         lbl_804D425C = 0;
     } else {
@@ -1168,6 +1168,90 @@ extern "C" void fn_8001BE34(u32* outAround, u32* bits, int n, Vec3* pos) {
                 BitSetAt(bits, rooms[i]);
             }
         }
+    }
+}
+
+int BitsetAndAcc(u32* dst, u32* a, u32* b, int n);
+void BitsetNot(u32* dst, u32* src, int n);
+void BitsetOr(u32* dst, u32* a, u32* b, int n);
+void BitsetNandClear(u32* a, u32* b, int n);
+void BitsetClear(void* bits, int n);
+void TextureFlushReleases(void);
+void TextureFlushRequests(void);
+void TurfReleaseFinished(void);
+void TurfStartPending(void);
+void StreamSlotsRelease(void);
+void StreamSlotsStartPending(void);
+void StreamCancelAll(void);
+void StreamFlushQueues(void);
+void ModelFlushRequests(void);
+extern "C" {
+void fn_8001C6F4(void* dst, void* src, int n);
+void fn_8001C8D0(u32* bits, u32* loaded, int n);
+int fn_80007138(void);
+void fn_80007158(void);
+void fn_8003CF98(void);
+void fn_80093180(void);
+void fn_800930D0(void);
+}
+
+// RoomsRefresh: works out which rooms should be loaded (those around the camera or the override position, plus
+// the forced ones, minus the unloaded ones), releases the ones no longer wanted and loads the new ones.
+extern "C" void fn_8001C4B4(void) {
+    Vec3 pos;
+    u32 extra[0x400 / 32];
+    u32 missing[0x400 / 32];
+    u32 wanted[0x400 / 32];
+
+    if (lbl_804D4260 != 0) {
+        pos.x = (float)lbl_804D4260->x;
+        pos.y = (float)lbl_804D4260->y;
+        pos.z = (float)lbl_804D4260->z;
+    } else {
+        PlaceF* cam = (PlaceF*)fn_800C6448();
+        pos.x = cam->pos.x;
+        pos.y = cam->pos.y;
+        pos.z = cam->pos.z;
+    }
+    fn_8001BE34(0, wanted, 0x400, &pos);
+    BitsetOr(wanted, wanted, sRoomsForceLoad, 0x400);
+    BitsetNot(extra, sRoomsForceUnload, 0x400);
+    BitsetAndAcc(wanted, wanted, extra, 0x400);
+    BitsetNot(extra, wanted, 0x400);
+    if (BitsetAndAcc(extra, extra, sRoomsLoaded, 0x400) != 0) {
+        fn_8001C6F4(extra, wanted, 0x400);
+        TurfReleaseFinished();
+        fn_8003CF98();
+        TextureFlushReleases();
+        StreamSlotsRelease();
+        fn_80093180();
+        BitsetNandClear(sRoomsLoaded, extra, 0x400);
+    }
+    BitsetNot(missing, sRoomsLoaded, 0x400);
+    if (BitsetAndAcc(missing, missing, wanted, 0x400) != 0) {
+        if (fn_80007138() != 0) {
+            StreamCancelAll();
+            BitsetClear(missing, 0x400);
+            fn_8001C6F4(sRoomsLoaded, missing, 0x400);
+            BitsetClear(sRoomsLoaded, 0x400);
+            BitsetCopy(missing, wanted, 0x400);
+        }
+        BitsetOr(sRoomsResident, sRoomsResident, missing, 0x400);
+        fn_8001C8D0(missing, sRoomsLoaded, 0x400);
+        TurfReleaseFinished();
+        fn_8003CF98();
+        TextureFlushReleases();
+        StreamSlotsRelease();
+        fn_80093180();
+        TurfStartPending();
+        ModelFlushRequests();
+        TextureFlushRequests();
+        StreamSlotsStartPending();
+        fn_800930D0();
+        StreamFlushQueues();
+        BitsetOr(sRoomsLoaded, sRoomsLoaded, missing, 0x400);
+    } else {
+        fn_80007158();
     }
 }
 
@@ -2009,7 +2093,6 @@ extern "C" void memset(void*, int, u32);
 extern void* lbl_804D41F0;
 extern int lbl_804D41F4;
 extern int lbl_804D41FC;
-extern int lbl_804D4260;
 int FileAddHandler(int tag, int (*handler)(void*, int, void*), void* arg);
 extern "C" void fn_80026660(int tag, int (*handler)(void*, int, void*), void* arg);
 extern "C" int fn_80021284(void* data, int size, void* arg);
@@ -2479,7 +2562,6 @@ extern "C" void fn_80021D64(Room* room, void* probe) {
 // Functions not drafted yet (symbol names are still the placeholders):
 // TODO (not drafted yet, 0x178 bytes at 0x8001BB00): fn_8001BB00
 // TODO (not drafted yet, 0x1B0 bytes at 0x8001BC84): fn_8001BC84
-// TODO (not drafted yet, 0x240 bytes at 0x8001C4B4): fn_8001C4B4
 // TODO (not drafted yet, 0x1DC bytes at 0x8001C6F4): fn_8001C6F4
 // TODO (not drafted yet, 0x1DC bytes at 0x8001C8D0): fn_8001C8D0
 // TODO (not drafted yet, 0x2C0 bytes at 0x8001CAAC): fn_8001CAAC
