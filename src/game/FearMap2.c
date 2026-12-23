@@ -72,7 +72,7 @@ typedef struct ObjEntry {
     int asset;          // 0x08
     int type;           // 0x0C: 0xE0B6355E or 0x0AEB2139
     float timer;        // 0x10
-    u8 unk14[0x18 - 0x14];
+    int current;        // 0x14: set by type 0x762F1B12
     int state;          // 0x18
     int done;           // 0x1C
     int flag;           // 0x20
@@ -137,6 +137,7 @@ extern ObjEntry lbl_8049D6C0[];  // gObjEntries
 extern ObjState lbl_803BA090[];   // gObjStates
 
 void fn_80202534(void);
+void fn_802016DC(int id, int type);
 void fn_80202728(float dt);
 int fn_80200670(int arg);
 void fn_80201DC0(int index);
@@ -718,7 +719,6 @@ void fn_80200650(float dt) {
     fn_80202728(dt);
 }
 
-// TODO (not drafted yet, 0x6B8 bytes at 0x80200670): draws the Objectives list
 extern MapColor lbl_804D5334;   // objective text colours: done and new, per entry type
 extern MapColor lbl_804D5338;
 extern MapColor lbl_804D533C;
@@ -727,6 +727,7 @@ extern ObjList* lbl_804D5380;   // the entries (indices) whose colour is still f
 extern float lbl_804D3388;      // fade length
 extern float lbl_804D338C;      // fade delay
 
+// TODO (not drafted yet, 0x6B8 bytes at 0x80200670): draws the Objectives list
 // 0x80200D28 state update: fades the first pending entry from its "new" colour to the "done" colour.
 int fn_80200D28(float dt) {
     int i;
@@ -882,31 +883,61 @@ void fn_80201430(int pos, int cursor, int count) {
     lbl_804D538C = cursor < count - 1;
 }
 
+// The entry with the given id.  Repeated block: fn_80202194 (three times).
+static inline ObjEntry* ObjFind(int id) {
+    int i;
+    for (i = 0; i < lbl_804D5374; i++) {
+        if (id == lbl_8049D6C0[i].id) {
+            return &lbl_8049D6C0[i];
+        }
+    }
+    return 0;
+}
+
+// Its index, or -1.  Repeated block: fn_80202194 and twice in fn_802016DC.
+static inline int ObjFindIndex(int id) {
+    int i;
+    for (i = 0; i < lbl_804D5374; i++) {
+        if (id == lbl_8049D6C0[i].id) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// Queues a "new objective" message for the sound `key`; 0 when it is already there.  Repeated block: twice in
+// fn_802016DC.
+static inline int ObjAddMessage(unsigned long key) {
+    if (lbl_804D5348 == 0) {
+        return 0;
+    }
+    if (lbl_804D5344 < 0x40) {
+        int handle = AssetFind(0xBAA22E62, key);
+        int i;
+        for (i = 0; i < lbl_804D5344; i++) {
+            if (handle == lbl_8049D2C0[i].handle) {
+                return 0;
+            }
+        }
+        ObjFxRecord* r = &lbl_8049D2C0[lbl_804D5344];
+        r->b = 1;
+        r->a = 1.0f;
+        r->c = 0.0f;
+        r->handle = handle;
+        lbl_804D5344++;
+    }
+    return 1;
+}
+
 // 0x80201460 marks an objective (and the rest of its group) done or not done, starting the "new objective" effect.
 void ObjSetState(int id, int on) {
     ObjEntry* e;
     ObjEntry* p;
-    int i;
     int n;
-    int found;
-    int fx;
-    ObjFxRecord* r;
-    e = 0;
-    for (i = 0; i < lbl_804D5374; i++) {
-        if (id == lbl_8049D6C0[i].id) {
-            e = &lbl_8049D6C0[i];
-            break;
-        }
-    }
+    e = ObjFind(id);
     if (e != 0 && (e->state != on || e->done == on)) {
         if (e->group == 0x44FA364) {
-            n = -1;
-            for (i = 0; i < lbl_804D5374; i++) {
-                if (id == lbl_8049D6C0[i].id) {
-                    n = i;
-                    break;
-                }
-            }
+            n = ObjFindIndex(id);
             e->state = on;
             if (on != 0) {
                 fn_80201DC0(n);
@@ -920,47 +951,148 @@ void ObjSetState(int id, int on) {
                 n++;
             }
         } else {
-            n = -1;
-            for (i = 0; i < lbl_804D5374; i++) {
-                if (id == lbl_8049D6C0[i].id) {
-                    n = i;
-                    break;
-                }
-            }
-            fn_80201DC0(n);
+            fn_80201DC0(ObjFindIndex(id));
             e->done = (on == 0);
             e->state = on;
         }
         if (on != 0 && lbl_804D3390 != 0) {
-            if (lbl_804D5348 == 0) {
-                found = 0;
-            } else {
-                found = 1;
-                if (lbl_804D5344 < 0x40) {
-                    fx = AssetFind(0xBAA22E62, 0x2317C5B2);
-                    for (i = 0; i < lbl_804D5344; i++) {
-                        if (fx == lbl_8049D2C0[i].handle) {
-                            found = 0;
-                            break;
-                        }
-                    }
-                    if (found) {
-                        r = &lbl_8049D2C0[lbl_804D5344];
-                        r->b = 1;
-                        r->a = 1.0f;
-                        r->c = 0.0f;
-                        r->handle = fx;
-                        lbl_804D5344++;
-                    }
-                }
-            }
-            if (found) {
+            if (ObjAddMessage(0x2317C5B2)) {
                 FxStart(FxFind("obj_new"), 0, 0);
             }
         }
     }
 }
-// TODO (not drafted yet, 0x6E4 bytes at 0x802016DC)
+// 0x802016DC sets the type of objective `id` (and of the entries of its group).
+void fn_802016DC(int id, int type) {
+    int i;
+    int index = ObjFindIndex(id);
+    ObjEntry* e = &lbl_8049D6C0[index];
+
+    if (id == 0x7B1007B1) {
+        if (type == 0x9DF) {
+            lbl_804D3390 = 1;
+        } else if (type == 0x1314F) {
+            lbl_804D3390 = 0;
+        }
+        return;
+    }
+
+    if (e->group == 0 && type == 0x0AEB2139) {
+        for (i = index + 1; i < lbl_804D5374; i++) {
+            ObjEntry next = lbl_8049D6C0[i];
+            if (next.group == 0 || next.type == 0x0AEB2139 || next.group == 0x44FA364) {
+                break;
+            }
+            fn_802016DC(next.id, 0x0AEB2139);
+        }
+    }
+    if (e->group == 0x44FA364 && type == 0x0AEB2139) {
+        for (i = index + 1; i < lbl_804D5374; i++) {
+            ObjEntry next = lbl_8049D6C0[i];
+            if (next.group == 0 && next.type != 0x0AEB2139) {
+                fn_802016DC(next.id, 0x0AEB2139);
+            } else if (next.group == 0x44FA364) {
+                break;
+            }
+        }
+    }
+
+    if (e != 0 && type == 0x762F1B12) {
+        for (i = 0; i < lbl_804D5374; i++) {
+            if (lbl_8049D6C0[i].current != 0) {
+                lbl_8049D6C0[i].current = 0;
+            }
+        }
+        e->current = 1;
+        return;
+    }
+    if (e != 0 && e->type != type) {
+        e->type = type;
+        switch (e->type) {
+            case 0xE0B6355E:
+                e->color.r = lbl_804D5338.r;
+                e->color.g = lbl_804D5338.g;
+                e->color.b = lbl_804D5338.b;
+                e->color.a = lbl_804D5338.a;
+                break;
+            case 0xF77109E9:
+                e->color.r = lbl_804D5340.r;
+                e->color.g = lbl_804D5340.g;
+                e->color.b = lbl_804D5340.b;
+                e->color.a = lbl_804D5340.a;
+                break;
+            case 0x6AD79C84:
+                e->color.r = lbl_804D533C.r;
+                e->color.g = lbl_804D533C.g;
+                e->color.b = lbl_804D533C.b;
+                e->color.a = lbl_804D533C.a;
+                break;
+            case 0x0AEB2139:
+                e->color.r = lbl_804D5334.r;
+                e->color.g = lbl_804D5334.g;
+                e->color.b = lbl_804D5334.b;
+                e->color.a = lbl_804D5334.a;
+                break;
+            case 0x7B29883D:
+                e->color.r = 100;
+                e->color.g = 100;
+                e->color.b = 100;
+                e->color.a = 0xFF;
+                break;
+        }
+        if (type != 0) {
+            e->current = 0;
+        }
+        if (lbl_804D3390 != 0) {
+            switch (type) {
+                case 0x0AEB2139:
+                    if (ObjAddMessage(0xA35CB68D)) {
+                        FxStart(FxFind("obj_complete"), 0, 0);
+                    }
+                    fn_80201DC0(ObjFindIndex(id));
+                    break;
+                case 0x7B29883D:
+                    if (ObjAddMessage(0xCDBA2E72)) {
+                        FxStart(FxFind("obj_complete"), 0, 0);
+                    }
+                    break;
+            }
+        }
+    }
+
+    // when the last open entry of a set is completed, complete the set's header
+    if (e->group != 0x44FA364 && index > 0 && e->type == 0x0AEB2139) {
+        int header;
+        int mask;
+        int j;
+
+        if (e->group == 0) {
+            mask = 0;
+            header = 0x44FA364;
+        } else {
+            header = 0;
+            mask = -1;
+        }
+        for (j = index - 1; j >= 0 && lbl_8049D6C0[j].group != header; j--) {
+        }
+        if (j >= 0) {
+            int done = 1;
+            for (i = j + 1; i < lbl_804D5374; i++) {
+                int group = lbl_8049D6C0[i].group;
+                if (group == header || group == 0x44FA364) {
+                    break;
+                }
+                if (lbl_8049D6C0[i].type != 0x0AEB2139 && (group == mask || (group & mask) != 0)) {
+                    done = 0;
+                    break;
+                }
+            }
+            if (done) {
+                fn_802016DC(lbl_8049D6C0[j].id, 0x0AEB2139);
+            }
+        }
+    }
+}
 // 0x80201DC0 gives entry `index` its "new" colour and queues it; when another entry was waiting, the first one
 // gets its "done" colour at once.
 void fn_80201DC0(int index) {
@@ -1021,7 +1153,8 @@ void ObjLoadTextures(void) {
     TextureLoad(id, 1);
     lbl_804D5330 = AssetFind(0xF2E2BEB8, 0x3CC09F9A);
 }
-int fn_80202194(int handle, int msg, void* data);
+struct ObjCommand;
+int fn_80202194(int handle, int msg, struct ObjCommand* data);
 
 // 0x80202090 objectives system init: creates the pointer list, sets the text colours, registers the message
 // handler and clears the effect records.
@@ -1049,7 +1182,77 @@ void fn_80202090(void) {
     lbl_804D5344 = 0;
     lbl_804D5348 = 0;
 }
-// TODO (not drafted yet, 0x3A0 bytes at 0x80202194)
+// The data of the objective messages (0x6900-0x6905).
+typedef struct ObjCommand {
+    int unk0;
+    int id;             // 0x04
+    int value;          // 0x08: group, type or state
+    int key;            // 0x0C: asset key of a new entry
+} ObjCommand;
+
+// 0x80202194 the objectives' message handler: add, remove, set type, get type, set state, get state.
+int fn_80202194(int handle, int msg, ObjCommand* data) {
+    int i;
+
+    switch (msg) {
+        case 0x6900: {
+            int key = data->key;
+            int group = data->value;
+            int id = data->id;
+            if (lbl_804D5374 < 0x40 || ObjFind(id) != 0) {
+                int index = ObjFindIndex(id);
+                int n = lbl_804D5374;
+                if (index == -1) {
+                    lbl_804D5374++;
+                } else {
+                    n = index;
+                }
+                ObjEntry* e = &lbl_8049D6C0[n];
+                e->id = id;
+                e->group = group;
+                e->asset = AssetFind(0xBAA22E62, key);
+                e->state = 0;
+                if (group == 0x44FA364) {
+                    e->done = 0;
+                } else {
+                    e->done = 1;
+                }
+                e->current = 0;
+                fn_802016DC(id, 0xE0B6355E);
+            }
+            return 1;
+        }
+        case 0x6901: {
+            ObjEntry* e = ObjFind(data->id);
+            if (e != 0) {
+                i = e - lbl_8049D6C0 + 1;
+                // retail bug: i is never advanced
+                while (i < lbl_804D5374) {
+                    lbl_8049D6C0[i - 1] = lbl_8049D6C0[i];
+                }
+                lbl_804D5374--;
+            }
+            return 1;
+        }
+        case 0x6902:
+            fn_802016DC(data->id, data->value);
+            return 1;
+        case 0x6903: {
+            ObjEntry* e = ObjFind(data->id);
+            data->value = e != 0 ? e->type : 0;
+            return 1;
+        }
+        case 0x6904:
+            ObjSetState(data->id, data->value);
+            return 1;
+        case 0x6905: {
+            ObjEntry* e = ObjFind(data->id);
+            data->value = e != 0 ? e->state : 0;
+            return 1;
+        }
+    }
+    return 0;
+}
 // 0x80202534 draws the "new objective" messages, typing each one out.
 void fn_80202534(void) {
     // the float initializers make these guarded (run-time) statics
