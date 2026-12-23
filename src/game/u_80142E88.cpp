@@ -1799,7 +1799,9 @@ extern "C" void fn_80147B18(int step, int id)
         break;
     }
     case 21: {
-        int index = MenuValueIndex(lbl_803A5254, 9, lbl_8046DBE8[1]) + step;
+        int index = MenuValueIndex(lbl_803A5254, 9, lbl_8046DBE8[1]);
+
+        index += step;
 
         if (index < 0) {
             index = 8;
@@ -1810,7 +1812,9 @@ extern "C" void fn_80147B18(int step, int id)
         break;
     }
     case 22: {
-        int index = MenuValueIndex(lbl_803A5278, 11, lbl_8046DBE8[2]) + step;
+        int index = MenuValueIndex(lbl_803A5278, 11, lbl_8046DBE8[2]);
+
+        index += step;
 
         if (index < 0) {
             index = 10;
@@ -1821,7 +1825,9 @@ extern "C" void fn_80147B18(int step, int id)
         break;
     }
     case 23: {
-        int value = lbl_8046DBE8[3] - 1 + step;
+        int value = lbl_8046DBE8[3] - 1;
+
+        value += step;
 
         lbl_8046DBE8[3] = (value > 6 ? 0 : (value < 0 ? 6 : value)) + 1;
         break;
