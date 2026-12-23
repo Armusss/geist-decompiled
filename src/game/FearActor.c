@@ -3185,6 +3185,152 @@ extern "C" void fn_80059E94(void)
     lbl_804D4474 = 0;
 }
 
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
+// whole unit matches (same stand-in as u_80237690).
+float __fabsf(float f);
+static inline int VecNonZero(const Vec3* v)
+{
+    return (__fabsf(v->x) > 1.1920929e-7f) + (__fabsf(v->y) > 1.1920929e-7f) + (__fabsf(v->z) > 1.1920929e-7f);
+}
+static inline float VecNormalize(Vec3* out, const Vec3* in)
+{
+    double x, y, z, len;
+    float inv;
+
+    if (VecNonZero(in) == 0) {
+        out->x = 0.0f;
+        out->y = 0.0f;
+        out->z = 0.0f;
+        return 0.0f;
+    }
+    x = (double)in->x;
+    y = (double)in->y;
+    z = (double)in->z;
+    len = x * x + y * y + z * z;
+    inv = __frsqrte((float)len);
+    out->x = (float)(x * inv);
+    out->y = (float)(y * inv);
+    out->z = (float)(z * inv);
+    return __fres(inv);
+}
+
+// Arguments of the reach check below.
+struct PlayerReachArgs {
+    Actor* mPlayer;   // 0x00
+    int mUnk04;       // 0x04
+    int mTarget;      // 0x08
+    int mBlocked;     // 0x0C set when the target is out of view or something is in the way
+};
+// Message 0x411: the joint named `mJoint`; the handler returns its placement.
+struct PlayerJointMsg {
+    int mUnk00;       // 0x00
+    u32 mJoint;       // 0x04
+    int mUnk08[2];    // 0x08
+    u32 mPlace[9];    // 0x10
+    IVec3 mPos;       // 0x34
+};
+void ActorAim(int* out, Actor* a, int b);
+extern "C" float fn_800A109C(float x);
+extern "C" int fn_800BA7FC(int flag);
+extern "C" void fn_80009170(int* from, int* to, u8 r, u8 g, u8 b);
+extern "C" void fn_800090BC(Vec3* from, Vec3* to, u8 r, u8 g, u8 b);
+extern "C" int fn_8005A420(struct HostPos* h, float* out);
+extern "C" int fn_8005A4CC(Actor** pp);
+
+// 0x80059EA4: whether the target is inside the player's view and nothing is between their heads
+extern "C" int fn_80059EA4(PlayerReachArgs* args)
+{
+    Actor* p = args->mPlayer;
+    PlayerJointMsg joint;
+    Msg400 r;
+    PlayerHitSegment seg;
+    int dir[3];
+    Vec3 aim;
+    Vec3 toTarget;
+    Vec3 point;
+    Vec3 from;
+    Vec3 to;
+    int hit;
+    if (!SendMsg(args->mTarget, 0x400, &r) || r.actor == 0) {
+        return 0;
+    }
+    ActorAim(dir, p, 1);
+    aim.x = dir[0];
+    aim.y = dir[1];
+    aim.z = dir[2];
+    dir[0] = ((Placement*)r.actor)->pos.x - ((Placement*)p)->pos.x;
+    dir[1] = ((Placement*)r.actor)->pos.y - ((Placement*)p)->pos.y;
+    dir[2] = ((Placement*)r.actor)->pos.z - ((Placement*)p)->pos.z;
+    toTarget.x = dir[0];
+    toTarget.y = dir[1];
+    toTarget.z = dir[2];
+    aim.z = 0.0f;
+    toTarget.z = 0.0f;
+    VecNormalize(&aim, &aim);
+    VecNormalize(&toTarget, &toTarget);
+    if (fn_800A109C(aim.x * toTarget.x + aim.y * toTarget.y + aim.z * toTarget.z) > p->mFov) {
+        args->mBlocked = 0;
+        return 1;
+    }
+    joint.mJoint = AssetFind(0xF1754BF2, 0x0021C5E0);
+    if (SendMsg(p->mId, 0x411, &joint)) {
+        seg.mStart = joint.mPos;
+    } else {
+        seg.mStart.x = ((Placement*)p)->pos.x;
+        seg.mStart.y = ((Placement*)p)->pos.y;
+        seg.mStart.z = ((Placement*)p)->pos.z;
+    }
+    joint.mJoint = AssetFind(0xF1754BF2, 0x922BF04E);
+    if (SendMsg(args->mTarget, 0x411, &joint)) {
+        seg.mEnd = joint.mPos;
+    } else {
+        seg.mEnd.x = ((Placement*)r.actor)->pos.x;
+        seg.mEnd.y = ((Placement*)r.actor)->pos.y;
+        seg.mEnd.z = ((Placement*)r.actor)->pos.z;
+    }
+    if (fn_800BA7FC(0x20)) {
+        fn_80009170(&seg.mStart.x, &seg.mEnd.x, 0, 0, 0xFF);
+        hit = fn_8001F928(p, &seg, 0x1000A200, (void*)fn_8005A420, (int*)&point);
+        if (hit) {
+            from.x = point.x;
+            from.y = point.y;
+            from.z = point.z;
+            to.x = point.x;
+            to.y = point.y;
+            to.z = point.z;
+            from.x += 100.0f;
+            to.x -= 100.0f;
+            fn_800090BC(&from, &to, 0xFF, 0, 0);
+            from.x = point.x;
+            from.y = point.y;
+            from.z = point.z;
+            to.x = point.x;
+            to.y = point.y;
+            to.z = point.z;
+            from.y += 100.0f;
+            to.y -= 100.0f;
+            fn_800090BC(&from, &to, 0xFF, 0, 0);
+            from.x = point.x;
+            from.y = point.y;
+            from.z = point.z;
+            to.x = point.x;
+            to.y = point.y;
+            to.z = point.z;
+            from.z += 100.0f;
+            to.z -= 100.0f;
+            fn_800090BC(&from, &to, 0xFF, 0, 0);
+        }
+    } else {
+        hit = fn_8001F928(p, &seg, 0x1000A200, (void*)fn_8005A4CC, 0);
+    }
+    if (hit) {
+        args->mBlocked = 0;
+    } else {
+        args->mBlocked = 1;
+    }
+    return 1;
+}
+
 static inline int HostNotKind19(Actor** pp)
 {
     int r;
