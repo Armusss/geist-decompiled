@@ -2113,6 +2113,13 @@ struct ActorSlot {
     char pad4[0x24];
 };
 
+// One level of detail of a character: the model and the distance from which it is used.
+struct ActorLod {
+    int model;
+    float distance;
+    int unk8;
+};
+
 struct Actor {
     char pad0[0x24];          // 0x000
     IVec3 pos;                // 0x024
@@ -2120,7 +2127,9 @@ struct Actor {
     int id;                   // 0x038
     int box3C;                // 0x03C
     int box40;                // 0x040
-    char pad44[0x40];         // 0x044
+    char pad44[8];            // 0x044
+    int flags4C;              // 0x04C
+    char pad50[0x34];         // 0x050
     Vec3 fpos;                // 0x084
     char pad90[0x34];         // 0x090
     void* info;               // 0x0C4: OwnerInfo
@@ -2128,7 +2137,9 @@ struct Actor {
     int model;                // 0x0CC
     int boneCount;            // 0x0D0
     int unkD4;                // 0x0D4
-    char padD8[0x18];         // 0x0D8
+    char padD8[0x10];         // 0x0D8
+    struct ActorLod* lods;    // 0x0E8
+    int lod;                  // 0x0EC: lowest level used so far
     int nodeF0;               // 0x0F0
     char padF4[0x34];         // 0x0F4
     unsigned long type;       // 0x128
@@ -2568,9 +2579,153 @@ extern "C" void fn_800AF198(Actor* actor) {
 // TODO fn_800AF5D0 (0x750 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
 extern "C" void fn_800AF5D0(void);
 
-// TODO fn_800AFD48 (0x448 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-// Signature from its caller in u_801AADA8.cpp.
-extern "C" int fn_800AFD48(Actor* actor, int* out, int arg);
+extern unsigned char __upper_map[];
+extern int __float_nan[];
+
+// Name hash of the engine (the same inline helpers as in u_8018B31C).
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+inline unsigned int StrHash(const char* s) {
+    unsigned int h;
+    if (s == 0) {
+        h = 0;
+    } else {
+        int i;
+        h = 0;
+        for (i = 0; s[i] != 0; i++) {
+            h *= 31;
+            h += (unsigned char)toupper(s[i]);
+        }
+        h %= 0xFFFFFFFF;
+    }
+    return h;
+}
+
+// fpclassify and sqrtf as in u_80272060.
+static inline int FpClassifyF(float x)
+{
+    switch (*(unsigned long*)&x & 0x7F800000U) {
+    case 0x7F800000U:
+        if (*(unsigned long*)&x & 0x007FFFFFU) {
+            return 1;
+        }
+        return 2;
+    case 0:
+        if (*(unsigned long*)&x & 0x007FFFFFU) {
+            return 5;
+        }
+        return 3;
+    default:
+        return 4;
+    }
+}
+
+static inline float SqrtF(float x)
+{
+    static const double _half = 0.5;
+    static const double _three = 3.0;
+
+    if (x > 0.0f) {
+        double dmag = (double)x;
+        double guess = __frsqrte(dmag);
+        guess = _half * guess * (_three - guess * guess * dmag);
+        guess = _half * guess * (_three - guess * guess * dmag);
+        guess = _half * guess * (_three - guess * guess * dmag);
+        return (float)(dmag * guess);
+    } else if (x < 0.0) {
+        return *(float*)__float_nan;
+    } else if (FpClassifyF(x) == 1) {
+        return *(float*)__float_nan;
+    }
+    return x;
+}
+
+PlaceF* fn_800C6448(void);
+float fn_800C63D8(void);
+struct ViewSet {
+    int count;   // players on screen
+};
+ViewSet* LevelSlotCurrent(void);
+extern "C" int fn_800390D8(int model, int id);
+int fn_80049940(void);
+void ScreenPrintf(const char* format, ...);
+float Vec3DistSq(float* a, float* b);
+
+// Picks the level of detail of a character from its distance to the camera, switches the model to it and
+// returns the model.
+extern "C" int fn_800AFD48(Actor* actor, int* out, int coarser) {
+    PlaceF* camera = fn_800C6448();
+    Vec3 from;
+    Vec3 to;
+    float distSq;
+    int lod;
+
+    from.x = camera->pos.x;
+    from.y = camera->pos.y;
+    from.z = camera->pos.z;
+    to.x = actor->pos.x;
+    to.y = actor->pos.y;
+    to.z = actor->pos.z;
+    distSq = Vec3DistSq(&from.x, &to.x);
+
+    if ((actor->flags4C & 1) || HasCondition(actor->conditions, 0x12) == 1) {
+        if (HasCondition(actor->conditions, 0x1f) == 1 && actor->lods->model != -1) {
+            lod = 0;
+        } else {
+            lod = 4;
+        }
+    } else {
+        distSq *= 0.02f * fn_800C63D8();
+        for (lod = 10; lod >= 4; lod--) {
+            int views = LevelSlotCurrent()->count;
+            float distance = actor->lods[lod].distance;
+
+            if (views == 2) {
+                distance *= 0.25f;
+            } else if (views > 2) {
+                distance *= 0.125f;
+            }
+            if (distSq >= distance * distance) {
+                break;
+            }
+        }
+    }
+    if (coarser != 0) {
+        lod = lod + 1 < 9 ? lod + 1 : 9;
+    }
+    if (fn_80049940() != 0) {
+        static unsigned int sToolHash = StrHash("TOOL");
+
+        if (actor->type == sToolHash) {
+            lod = lod < 6 ? lod : 6;
+            if (HasCondition(actor->conditions, 0x46) != 0 && lod > 5) {
+                lod = 10;
+            }
+        }
+    }
+    if (actor->trail != 0 && ExtraGetId((ExtraHolder*)actor->trail) == 1) {
+        lod = lod < 6 ? lod : 6;
+    }
+    if (fn_800BA7FC(0x3b) != 0) {
+        lod = fn_800BA84C(0xc);
+        ScreenPrintf("Agent LOD %d\n", lod);
+        ScreenPrintf("Agent LOD Distance %f\n", SqrtF(distSq));
+    }
+    if (lod < actor->lod) {
+        actor->lod = lod;
+    }
+    if (out != 0) {
+        *out = lod;
+    }
+
+    int model = actor->model;
+    int id = actor->lods[lod].model;
+
+    if ((unsigned short)model != id && id != -1) {
+        model = fn_800390D8(model, id);
+    }
+    return model;
+}
 
 //@@800AFD20
 extern "C" int fn_800AFD20(Actor* actor) {
