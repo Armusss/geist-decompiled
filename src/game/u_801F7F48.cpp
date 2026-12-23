@@ -4,6 +4,7 @@
 // state-name query, forwards hits to the damage code and stashes one pending 0x1800 message to
 // replay when the state machine ends.  Names are descriptive guesses; unmatched against retail so far.
 
+#include <dolphin/gx.h>
 #include "game/string.h"
 #include "game/types.h"
 
@@ -19,7 +20,6 @@ extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
 extern "C" {
-void* memcpy(void* dst, const void* src, unsigned long n);
 int rand(void);
 int SendMsg(int to, int msg, void* data);
 }
@@ -46,7 +46,9 @@ struct Actor {
     int pos[3];             // 0x24
     char pad30[8];          // 0x30
     int handle;             // 0x38
-    char pad3C[0x84 - 0x3C];
+    char pad3C[4];          // 0x3C
+    int* bounds;            // 0x40  min x, y, z then max x, y, z
+    char pad44[0x84 - 0x44];
     float p84[3];           // 0x84
     char pad90[0xC4 - 0x90];
     ActorInfo* info;        // 0xC4
@@ -979,7 +981,19 @@ extern int lbl_804D3354;     // sCrouchMode
 extern int lbl_804D52B8;     // sCrouchAngA
 extern int lbl_804D52BC;     // sCrouchAngB
 extern int lbl_804D52C0;     // sCrouchAngC
+void GfxSetVtxDesc(int desc);
+void GfxSetMaterial(void* material);
+void GfxSetCullMode(int mode);
 extern "C" {
+float fn_801FC08C(Actor* a, int tex);
+float fn_800A1394(float deg);
+float fn_800A1418(float deg);
+PlaceF* fn_800C6448(void);
+int fn_802A1D04(void);
+void fn_8004320C(PlaceF* src, Mtx34* dst);
+void fn_80009324(Mtx34* view, int mode);
+int fn_80010448(int tex, int mode);
+void fn_80010330(int tex, int mode);
 void fn_800F1138(int a, float* v, void (*cb)(Actor*));
 void fn_8000F874(void);
 }
@@ -1056,6 +1070,63 @@ extern u8 lbl_804D52CC;
 extern u8 lbl_804D52CD;
 void CrouchDrawGeneric(Actor* a, DrawColors* colors);
 
+extern GXColor lbl_803B9E38[8];      // colours of effect kind 1
+extern int lbl_804D335C;             // fade-in length
+extern float lbl_804D52D0;           // effect half width x
+extern float lbl_804D52D4;           // effect half width y
+extern float lbl_804D52D8;           // effect height
+extern float lbl_804D52DC;           // effect centre x
+extern float lbl_804D52E0;           // effect centre y
+extern float lbl_804D52E4;           // effect centre z
+
+// Fades a colour from mid grey (s = 0) to `c` (s = 1); the alpha is not set. The effect draws repeat this block
+// once per strip, each time with the 4-byte copy of the returned colour.
+inline GXColor CrouchTint(GXColor c, float s) {
+    GXColor t;
+    t.r = (u8)(c.r * s + 128.0f * (1.0f - s));
+    t.g = (u8)(c.g * s + 128.0f * (1.0f - s));
+    t.b = (u8)(c.b * s + 128.0f * (1.0f - s));
+    return t;
+}
+
+// 0x801FAEE8: the single-ring effect (kind 1), one colour per actor handle.
+void CrouchDrawA(Actor* a) {
+    float t = fn_801FC08C(a, lbl_804D3350);
+    if (-999999.0f != t) {
+        float s;
+        float phase;
+        int i;
+        if (lbl_804D3364 == 0) {
+            s = 1.0f;
+        } else if (t < (float)lbl_804D335C) {
+            s = fn_800A1418(90.0f * (t / (float)lbl_804D335C));
+        } else {
+            s = 0.0f;
+        }
+        lbl_804D52D0 *= 0.75f;
+        lbl_804D52D4 *= 0.75f;
+        phase = (float)(((lbl_804D52B8 / 2 + (a->handle << 9)) & 0xFFF) * 0x5A0) / 4095.0f;
+        GXColor col = CrouchTint(lbl_803B9E38[a->handle & 7], s);
+        GXBegin(GX_LINESTRIP, GX_VTXFMT2, 60);
+        for (i = 0; i < 60; i++) {
+            float f = (float)(600 - i * 10) / 600.0f;
+            float w = fn_800A1394(90.0f * f);
+            float lift = w * (s * (192.0f * (w * w)));
+            float ang = phase + (float)(i * 10);
+            float q = fn_800A1394(90.0f * (f * s));
+            q = q * q;
+            float x = lbl_804D52D0 * (q * fn_800A1394(ang)) + lbl_804D52DC;
+            float y = lbl_804D52D4 * (q * fn_800A1418(ang)) + lbl_804D52E0;
+            GXPosition3f32(x, y, 16.0f + lbl_804D52E4 + lift);
+            GXColor4u8(col.r, col.g, col.b, (u8)(255.0f * (s * f)));
+            GXTexCoord2f32(0.0f, f);
+            GXTexCoord2f32(0.0f, 0.0f);
+        }
+    }
+    GfxSetCullMode(1);
+    GXEnableTexOffsets(GX_TEXCOORD0, GX_FALSE, GX_FALSE);
+}
+
 // 0x801FB2A8: draw with the third colour set.
 void CrouchDrawC(Actor* a) {
     CrouchDrawGeneric(a, &lbl_803B9DF8);
@@ -1069,6 +1140,98 @@ void CrouchDrawB(Actor* a) {
 // 0x801FB2F8: draw with the second colour set.
 void CrouchDrawD(Actor* a) {
     CrouchDrawGeneric(a, &lbl_803B9E18);
+}
+
+extern int lbl_804D3358;             // view distance
+extern int lbl_804D3360;             // view distance while fn_802A1D04() is set
+
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
+// whole unit matches: retail does the length math with ps_rsqrte/ps_res here.
+inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// 0x801FC08C: shared set-up of the effect draws. Returns -999999 when the actor is too far from the camera,
+// else the value the draws fade with; also derives the effect box from the actor bounds.
+float fn_801FC08C(Actor* a, int tex) {
+    PlaceF* cam = fn_800C6448();
+    Vec3 d;
+    float t;
+    float fade;
+    d.x = (float)a->pos[0] - cam->pos.x;
+    d.y = (float)a->pos[1] - cam->pos.y;
+    d.z = (float)a->pos[2] - cam->pos.z;
+    if (lbl_804D3364 == 0) {
+        t = VecNormalizeC(&d, &d) / 6000.0f;
+    } else {
+        int range = lbl_804D3358;
+        if (fn_802A1D04() != 0) {
+            range = lbl_804D3360;
+        }
+        t = VecNormalizeC(&d, &d) / (float)range;
+    }
+    if (t > 1.0f) {
+        return -999999.0f;
+    }
+    GXSetLineWidth((u8)(96.0f * fn_800A1418(90.0f * t)), GX_TO_ONE);
+    if (lbl_804D3364 == 0) {
+        fade = 10.0f * (d.x * cam->rot.m[1][0] + d.y * cam->rot.m[1][1] + d.z * cam->rot.m[1][2] - 0.9f);
+        if (fade < 0.5f) {
+            fade = 0.5f;
+        }
+    } else {
+        fade = 90.0f * (1.0f - (d.x * cam->rot.m[1][0] + d.y * cam->rot.m[1][1] + d.z * cam->rot.m[1][2]));
+    }
+    lbl_804D52D0 = (float)a->bounds[3] - 0.5f * (float)a->bounds[0];
+    lbl_804D52DC = (float)((a->bounds[3] + a->bounds[0]) / 2);
+    lbl_804D52D4 = (float)a->bounds[4] - 0.5f * (float)a->bounds[1];
+    lbl_804D52E0 = (float)((a->bounds[4] + a->bounds[1]) / 2);
+    lbl_804D52D8 = (float)a->bounds[5] - 0.25f * (float)a->bounds[2];
+    lbl_804D52E4 = (float)((a->bounds[5] + a->bounds[2]) / 2);
+    if (lbl_804D52D8 < 20.0f) {
+        lbl_804D52D8 += 128.0f;
+        lbl_804D52E4 += 96.0f;
+    }
+    {
+        Mtx34 m;
+        Mtx34 view;
+        ActorGetMatrix(&m, (int)a);
+        fn_8004320C((PlaceF*)&m, &view);
+        fn_80009324(&view, 0);
+    }
+    GfxSetVtxDesc(2);
+    GfxSetMaterial(0);
+    switch (fn_80010448(tex, 1)) {
+    case 2:
+        fn_80010330(tex, 1);
+        break;
+    case 0:
+    case 8:
+        fn_80010448(-3, 1);
+        break;
+    }
+    GXEnableTexOffsets(GX_TEXCOORD0, GX_TRUE, GX_FALSE);
+    GfxSetCullMode(0);
+    return fade;
 }
 
 // 0x801FC5F4: copy the base colours.
