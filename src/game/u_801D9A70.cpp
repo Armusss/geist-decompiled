@@ -41,10 +41,18 @@ struct CreatureOps {
     void* unk0C;                            // 0x0C
 };
 
+// Per-type data at Creature::def (only the field read here).
+struct CreatureDef {
+    u8 pad00[0xC8];
+    int attackRange;        // 0xC8
+};
+
 struct Creature {
     u8 pad000[0x84];
     Vec3 pos;               // 0x084
-    u8 pad090[0x44];
+    u8 pad090[0x34];
+    struct CreatureDef* def; // 0x0C4
+    u8 pad0C8[0xC];
     int unkD4;              // 0x0D4
     u8 pad0D8[0x24];
     void* fnFC;             // 0x0FC
@@ -75,7 +83,11 @@ struct Creature {
     void* fn600;            // 0x600
     void* fn604;            // 0x604
     u8 pad608[0x28C];
-    u8 sub894[0x70];        // 0x894
+    u8 sub894[0x1E];        // 0x894
+    u16 minRange;           // 0x8B2
+    u16 maxRange;           // 0x8B4
+    u8 pad8B6[0x4A];
+    float unk900;           // 0x900
     float health;           // 0x904
 };
 
@@ -106,7 +118,7 @@ extern "C" {
 int fn_800BEF9C(int v);
 int fn_800BAF40(Creature* c);
 void fn_80162658(Creature* c, void* p);
-int fn_801DDEF0(Creature* c);
+int fn_801DDEF0(void* p);
 void VFree(void* p);
 void* VAlloc(int size);
 void fn_800CE96C(void);
@@ -173,6 +185,7 @@ float OwnerValue(Owner* o, void* arg);
 int ActorAim(int* out, Actor* actor, int arg);
 float ActorAimAngleToPos(void* actor, Vec3* pos);
 float ActorAngleToPos(void* actor, Vec3* pos);
+void ActorAimOffset3D(void* owner, float* pos, float* yaw, float* dist);
 Owner* GetPlayer();
 float __fabsf(float x);
 extern "C" {
@@ -181,6 +194,13 @@ int fn_8020B97C(void* obj);
 int fn_80162940(void* set, int i);
 void fn_80162610(Creature* c, void* set, int i);
 void fn_800C748C(void* self);
+int fn_8016325C(void* set);
+void fn_800C9ED0(Creature* c);
+void fn_800CCA88(Creature* c, int* out);
+int fn_800BB218(Creature* a, int b, void* from, void* to, Creature* c, float* t, int* hitA, int* hitB, float f);
+void fn_800BAFF8(Creature* c, Vec3* dir, int a, int b, Vec3* to, float f1, float f2);
+int fn_800BF2D0(void* pos);
+float fn_800E1020(Vec3* v);
 int rand(void);
 }
 
@@ -1076,8 +1096,111 @@ extern "C" int fn_801DC930(void* p) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x5C4 bytes at 0x801DCA38)
-extern "C" void fn_801DCA38(void);
+// Combat update: keeps the target of the best weapon slot and picks the weapon by range, then moves, backs off
+// or turns on the target depending on what the weapon state allows.
+extern "C" int fn_801DCA38(Creature* c) {
+    CreatureAi* ai;
+    int slot;
+    void* who[1];
+
+    if (c == NULL)
+        return 0;
+    ai = c->ai;
+    if (MemFlagIsSet(&c->flags270, 0x15) != 0 && c->unk220 != 0)
+        return 1;
+    if ((ai->flags & 2) == 0) {
+        slot = fn_800B26B8(c);
+        if (slot != 4) {
+            if (fn_800B1EF4(c, slot) == 0) {
+                fn_800B261C(c, slot, who);
+                fn_800B22F8(c, slot);
+                if (who[0] == 0 || fn_800B22F8(c, slot) > 1) {
+                    RangeResetPending(&c->flags270);
+                    return 1;
+                }
+                fn_800B2418(5000.0f, c, slot);
+                fn_800B1F20(c, slot);
+                fn_800B1AB8(-1.0f, c, slot, 1);
+            } else {
+                if (fn_800B2454(c, slot) != 0)
+                    return 1;
+                fn_800B2418(5000.0f, c, slot);
+            }
+        } else {
+            RangeResetPending(&c->flags270);
+            return 1;
+        }
+        fn_800B261C(c, slot, who);
+        if (who[0] != FollowGetTargetObj(&c->flags270))
+            FollowSetTargetObj(&c->flags270, who[0]);
+    }
+    who[0] = FollowGetTargetObj(&c->flags270);
+    if (who[0] == 0) {
+        ai->flags &= ~2;
+        RangeResetPending(&c->flags270);
+        return 1;
+    }
+    fn_800C9ED0(c);
+    if (FollowLineCheckActorDist(c, who[0], 0.8f) == 0 && fn_8016325C(c->sub894) != 6 &&
+        fn_8016325C(c->sub894) != 7) {
+        fn_80162610(c, c->sub894, 0);
+        ConditionUpdateBit(&c->flags270, 0, 0);
+        return 1;
+    }
+    if (fn_80162940(c->sub894, 2) != 0 && fn_80162940(c->sub894, 8) != 0 && c->unk5B8 > rand() / 32767.0f) {
+        fn_80162610(c, c->sub894, 2);
+    } else if (fn_80162940(c->sub894, 1) != 0 && fn_80162940(c->sub894, 4) != 0) {
+        fn_80162610(c, c->sub894, 1);
+    }
+    if ((ai->flags & 8) == 0) {
+        if (fn_80162940(c->sub894, 0x800) != 0) {
+            ConditionUpdateBit(&c->flags270, 0x1D, 1);
+            fn_800BC56C(c, who[0]);
+            c->unk288 = 3;
+        } else if (fn_80162940(c->sub894, 0x400) != 0) {
+            Vec3 to;
+            Vec3 dir;
+            int hitA;
+            int hitB;
+            float t;
+
+            dir.x = ((CreatureTarget*)who[0])->fixedPos.x;
+            dir.y = ((CreatureTarget*)who[0])->fixedPos.y;
+            dir.z = ((CreatureTarget*)who[0])->fixedPos.z;
+            dir.x = c->pos.x - dir.x;
+            dir.y = c->pos.y - dir.y;
+            dir.z = c->pos.z - dir.z;
+            fn_800E1098(2000.0f, &dir, &dir);
+            to.x = dir.x + c->pos.x;
+            to.y = dir.y + c->pos.y;
+            to.z = dir.z + c->pos.z;
+            if (fn_800BB218(c, c->maxHp, &c->pos, &to, c, &t, &hitA, &hitB, c->unk900) != 0) {
+                float len = fn_800E1020(&dir);
+                len *= 1.0f - t;
+                fn_800BAFF8(c, &dir, hitA, hitB, &to, t, len);
+            }
+            if (fn_800BF2D0(&to) == fn_800BF2D0(&c->pos)) {
+                ConditionUpdateBit(&c->flags270, 0x1D, 1);
+                fn_800BC5A8(c, &to);
+                c->unk288 = 3;
+            }
+        } else if (fn_800BAF40(c) != -1) {
+            float range = OwnerValue((Owner*)c, who[0]);
+            if (MemFlagIsSet(&c->flags270, 0x1D) != 0 && range > c->minRange && range < c->maxRange) {
+                ConditionUpdateBit(&c->flags270, 0x1D, 0);
+                fn_800BBCA8(c);
+            }
+        } else if (__fabsf(ActorAimAngleToPos(who[0], &c->pos)) < 4.0f) {
+            ai->t14 -= c->dt;
+            if (ai->t14 < 0.0f) {
+                ai->pending = 0;
+                fn_800CCA88(c, &ai->pending);
+                ai->t14 = 500.0f * (rand() / 32767.0f) + 300.0f;
+            }
+        }
+    }
+    return 0;
+}
 
 extern "C" int fn_801DCFFC(Creature* c) {
     if (c == NULL)
@@ -1088,8 +1211,38 @@ extern "C" int fn_801DCFFC(Creature* c) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x158 bytes at 0x801DD05C)
-extern "C" void fn_801DD05C(void);
+// Enters state 5: picks the first turn delay and takes up the current weapon slot's target.
+extern "C" int fn_801DD05C(void* p) {
+    Creature* c = (Creature*)p;
+    CreatureAi* ai;
+    int slot;
+    void* who[1];
+
+    if (c == NULL)
+        return 0;
+    ai = c->ai;
+    c->unk288 = 3;
+    ai->state = 5;
+    ai->t10 = 0.0f;
+    ai->pending = 0;
+    ai->t14 = 500.0f * (rand() / 32767.0f) + 300.0f;
+    ConditionUpdateBit(&c->flags270, 4, 1);
+    ConditionUpdateBit(&c->flags270, 3, 1);
+    slot = fn_800B26B8(c);
+    if (slot == 4)
+        return 0;
+    fn_800B261C(c, slot, who);
+    if (who[0] == 0)
+        return 0;
+    if (c->unk220 == 4)
+        c->unk220 = 0;
+    if (fn_800B1EF4(c, slot) == 0) {
+        fn_800B1F20(c, slot);
+        fn_800B1AB8(-1.0f, c, slot, 1);
+        fn_800C9FC0(c, ((CreatureTarget*)who[0])->id, 10000.0f);
+    }
+    return 1;
+}
 
 extern "C" int fn_801DD1B4(Creature* c) {
     CreatureAi* ai;
@@ -1211,8 +1364,87 @@ extern "C" int fn_801DD528(Creature* c) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x4B0 bytes at 0x801DD61C)
-extern "C" void fn_801DD61C(void);
+// Path update: while no weapon is selected it follows the path target; with one it attacks the target.
+extern "C" int fn_801DD61C(void* p) {
+    Creature* c = (Creature*)p;
+    CreatureAi* ai;
+    int slot;
+    int slotFlags;
+    void* who[1];
+    Msg400 q;
+
+    if (c == NULL)
+        return 0;
+    ai = c->ai;
+    if (MemFlagIsSet(&c->flags270, 0x15) == 0) {
+        slot = fn_800B26B8(c);
+        if (slot != 4) {
+            fn_800B261C(c, slot, who);
+            if (fn_800B1EF4(c, slot) == 0) {
+                slotFlags = fn_800B1ED4(c, slot);
+                if (fn_800B22F8(c, slot) <= 2)
+                    return 1;
+                if ((slotFlags & 0x10) == 0 && (slotFlags & 0x40) == 0 && (slotFlags & 0x20) == 0 &&
+                    (ai->flags & 0x10) == 0 && __fabsf(ActorAimAngleToPos(who[0], &c->pos)) < 20.0f &&
+                    OwnerValue((Owner*)c, who[0]) < 5000.0f) {
+                    fn_800B1AB8(-1.0f, c, slot, 3);
+                    return 1;
+                }
+                fn_800B1F20(c, slot);
+            }
+        }
+        if (c->unk220 == 0 && MemFlagIsSet(&c->flags270, 5) == 0)
+            return 1;
+        if (c->unk220 == 2) {
+            c->fn10C = (void*)fn_800C748C;
+            if (FollowGetTargetObj(&c->flags270) != (void*)c->unk22C || c->unk288 != c->unk21C) {
+                FollowSetTargetObj(&c->flags270, (void*)c->unk22C);
+                if (c->unk21C != 0) {
+                    c->unk288 = c->unk21C;
+                    fn_800BC56C(c, (void*)c->unk22C);
+                }
+            }
+            if (fn_800BAF40(c) == -1 && c->unk21C != 0) {
+                FollowSetTargetObj(&c->flags270, 0);
+                c->unk288 = 0;
+            }
+        }
+    } else {
+        CreatureTarget* target = (CreatureTarget*)FollowGetTargetObj(&c->flags270);
+        if (target == 0 || SendMsg(target->id, 0x400, &q) == 0 || q.state == 0 ||
+            (q.flags & 2) == 0) {
+            ConditionUpdateBit(&c->flags270, 0x15, 0);
+            RangeResetPending(&c->flags270);
+            ActorPlayAnim(*(int*)((u8*)c + 0x38), StrHash("onLostTarget"), *(int*)((u8*)c + 0x38));
+        } else if (FollowLineCheckActorDist(c, FollowGetTargetObj(&c->flags270), 0.8f) != 0) {
+            ConditionUpdateBit(&c->flags270, 0, 1);
+            ConditionUpdateBit(&c->flags270, 3, 1);
+            ConditionUpdateBit(&c->flags270, 4, 1);
+            if (fn_80162940(c->sub894, 2) != 0 && fn_80162940(c->sub894, 8) != 0 && c->unk5B8 > rand() / 32767.0f) {
+                fn_80162610(c, c->sub894, 2);
+            } else if (fn_80162940(c->sub894, 1) != 0 && fn_80162940(c->sub894, 4) != 0) {
+                fn_80162610(c, c->sub894, 1);
+            }
+        } else {
+            fn_80162610(c, c->sub894, 0);
+            ConditionUpdateBit(&c->flags270, 0, 0);
+        }
+        if (c->unk220 == 2) {
+            c->fn10C = (void*)fn_800C748C;
+            if (FollowGetTargetObj(&c->flags270) != (void*)c->unk22C || c->unk288 != c->unk21C) {
+                if (c->unk21C != 0) {
+                    c->unk288 = c->unk21C;
+                    fn_800BC56C(c, (void*)c->unk22C);
+                }
+            }
+            if (fn_800BAF40(c) == -1 && c->unk21C != 0)
+                c->unk288 = 0;
+        } else if (c->unk220 == 0 && MemFlagIsSet(&c->flags270, 5) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
 
 extern "C" int fn_801DDACC(Creature* c) {
     if (c == NULL)
@@ -1234,8 +1466,52 @@ extern "C" int fn_801DDB74(Creature* c) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x1F0 bytes at 0x801DDBC0)
-extern "C" void fn_801DDBC0(void);
+// Idle watch update: turns the follow on and off from the angle and distance to the weapon slot's target.
+extern "C" int fn_801DDBC0(void* p) {
+    Creature* c = (Creature*)p;
+    int slot;
+    Vec3 pos;
+    void* who[1];
+    float yaw;
+    float dist;
+
+    if (c == NULL)
+        return 0;
+    if (c->unk220 != 0)
+        return 1;
+    slot = fn_800B26B8(c);
+    if (slot != 4) {
+        if (fn_800B1EF4(c, slot) == 0)
+            return 1;
+        yaw = 3.4028235e38f;
+        dist = 3.4028235e38f;
+        fn_800B261C(c, slot, who);
+        if (who[0] != 0 && (fn_800B1ED4(c, slot) & 0x40) == 0) {
+            pos.x = ((CreatureTarget*)who[0])->fixedPos.x;
+            pos.y = ((CreatureTarget*)who[0])->fixedPos.y;
+            pos.z = ((CreatureTarget*)who[0])->fixedPos.z;
+            ActorAimOffset3D(c, &pos.x, &yaw, &dist);
+            yaw = __fabsf(yaw);
+        }
+        if (dist < 3000.0f) {
+            FollowSetTargetObj(&c->flags270, who[0]);
+            if (MemFlagIsSet(&c->flags270, 4) != 0) {
+                if (yaw < 10.0f)
+                    ConditionUpdateBit(&c->flags270, 4, 0);
+            } else if (yaw > 50.0f) {
+                ConditionUpdateBit(&c->flags270, 4, 1);
+            }
+        } else {
+            ConditionUpdateBit(&c->flags270, 4, 0);
+            RangeResetPending(&c->flags270);
+        }
+    } else {
+        ConditionUpdateBit(&c->flags270, 4, 0);
+        RangeResetPending(&c->flags270);
+    }
+    fn_800BBCA8(c);
+    return 0;
+}
 
 extern "C" int fn_801DDDB0(Creature* c) {
     if (c == NULL)
@@ -1274,8 +1550,81 @@ extern "C" int fn_801DDE08(void* p) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x3C4 bytes at 0x801DDEF0)
-extern "C" int fn_801DDEF0(Creature* c);
+// Picks the next state from the weapon slot, its target and the creature's conditions.
+extern "C" int fn_801DDEF0(void* p) {
+    Creature* c = (Creature*)p;
+    int slot;
+    int slotFlags;
+    CreatureAi* ai;
+    int lowest;
+    int state;
+    void* who[1];
+
+    who[0] = 0;
+    if (c == NULL)
+        return 0;
+    ai = c->ai;
+    state = ai->state;
+    slot = fn_800B26B8(c);
+    if (slot != 4) {
+        lowest = fn_800B22F8(c, slot);
+        fn_800B1ED4(c, slot);
+    }
+    if (MemFlagIsSet(&c->flags270, 5) != 0 && (slot == 4 || c->unk220 != 0))
+        return 1;
+    if (lowest <= 1 && (MemFlagIsSet(&c->flags270, 0x21) != 0 || (ai->flags & 0x40) != 0))
+        return 6;
+    if (MemFlagIsSet(&c->flags270, 0x15) != 0 && c->unk220 != 0)
+        return 1;
+    if (slot != 4) {
+        fn_800B261C(c, slot, who);
+        slotFlags = fn_800B1ED4(c, slot);
+        if (who[0] == 0)
+            return 0;
+        if ((slotFlags & 8) != 0 && fn_800B1EF4(c, slot) == 0) {
+            if (ai->state == 0xE)
+                return 0xE;
+            return 0xB;
+        }
+        if (lowest <= 1) {
+            if ((ai->flags & 8) != 0)
+                return 5;
+            if (slot == 3 && FollowLineCheckActorDist(c, who[0], 1.0f) == 0) {
+                c->hp = 2;
+                return 4;
+            }
+            if (FollowLineCheckActorDist(c, who[0], 1.0f) == 0 || fn_800B2454(c, slot) != 0 ||
+                OwnerValue((Owner*)c, who[0]) > c->def->attackRange || fn_80162940(c->sub894, 0x80) != 0) {
+                if (OwnerValue((Owner*)c, who[0]) > 1.0f)
+                    return 8;
+                return 7;
+            }
+            return 5;
+        }
+        if ((slotFlags & 4) != 0 && MemFlagIsSet(&c->flags270, 0x27) == 0)
+            return 0xA;
+        if (slot == 2 && (slotFlags & 0x10) == 0 && (slotFlags & 0x40) == 0 && (slotFlags & 0x20) == 0 &&
+            (ai->flags & 0x10) == 0 && __fabsf(ActorAimAngleToPos(who[0], &c->pos)) < 20.0f &&
+            OwnerValue((Owner*)c, who[0]) < 5000.0f)
+            return 0xD;
+        if (lowest == 2 && fn_800B1EF4(c, slot) == 0) {
+            if (ActorPlayAnim(*(int*)((u8*)c + 0x38), 0x0CA69548,
+                              who[0] != 0 ? ((CreatureTarget*)who[0])->id : -1) != 0) {
+                fn_800B1F20(c, slot);
+                return 0;
+            }
+            return 0xF;
+        }
+        if (lowest == 3 && fn_800B1EF4(c, slot) == 0) {
+            fn_800B1F20(c, slot);
+            return ai->state != state ? ai->state : 0;
+        }
+        fn_800B1F20(c, slot);
+    }
+    if (state != ai->state)
+        return ai->state;
+    return c->unk220 != 0;
+}
 
 // Slot callbacks (fn_800B1DCC): called with the creature and the slot's target (r4 is passed on to
 // FollowSetTargetObj).
