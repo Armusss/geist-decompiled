@@ -456,7 +456,7 @@ int HostBehState0Enter(Actor* actor) {
 }
 
 // Stop the two host sound loops started elsewhere (called when the host stops being active).
-void HostBehStop(void) {
+void HostBehStop(Actor* host) {
     if (lbl_804D3D88 > -1) {
         EmitterDeferStart(lbl_804D3D88);
     }

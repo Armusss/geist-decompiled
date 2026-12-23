@@ -275,7 +275,7 @@ extern "C" void fn_8021E09C(MenuPage* page);
 extern "C" void fn_8001BB00();
 extern "C" void fn_8017BDC0();
 void LevelFlagPop();
-void SAMPause(int v);
+void SAMPause(int playing);
 extern "C" void fn_80173DD0(int v);
 extern "C" void fn_800E2300(int v);
 extern "C" void fn_8013E990(float v);
