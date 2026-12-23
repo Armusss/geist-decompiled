@@ -2028,89 +2028,132 @@ void PlayerCollisionMove(void* owner, float* motion)
 extern "C" void fn_800A02C0(int, float*, int);
 extern "C" float sqrtf(float);
 
-// Builds the slide direction of a collision: turns the (x, y, z) part of
-// `motion` into a perpendicular direction, crosses `motion` with it and writes
-// -motion.w * motion into the +0x24 vector of the owning object. Returns 0 when
-// `motion` is numerically zero. The three fn_800A02C0 calls are debug drawing
-// passes (1 = motion, 2 = perpendicular, 0 = cross product). Offsets, constants
-// and draw ids are transcribed from retail; the name and the field meanings are
-// guesses.
+extern "C" float __fabsf(float);
+extern "C" double __frsqrte(double);
+extern "C" float __fres(float);
+
+// Tells whether a vector is (nearly) zero. Inline: same test and name as in u_8002A274; retail repeats the block.
+static inline int VecIsZero(const Vec3* v)
+{
+    float az = __fabsf(v->z);
+    float ay = __fabsf(v->y);
+    float ax = __fabsf(v->x);
+
+    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
+}
+
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
+// whole unit matches: retail does the length math with ps_rsqrte/ps_res here. Returns the old length.
+static inline float VecNormalizeC(Vec3* dst, const Vec3* src)
+{
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0)
+    {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    }
+    else
+    {
+        double x = src->x;
+        double y = src->y;
+        double z = src->z;
+        double r = __frsqrte(x * x + y * y + z * z);
+
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// Smaller and larger of two values. Inline: retail loads both values before the compare, the second one first.
+static inline float Min(float a, float b)
+{
+    return (a < b) ? a : b;
+}
+
+static inline float Max(float a, float b)
+{
+    return (a > b) ? a : b;
+}
+
+static inline float Clamp(float x, float lo, float hi)
+{
+    return (x < lo) ? lo : (x > hi) ? hi : x;
+}
+
+// Retail loads all three values before the first store (same helper as in u_8002A274 and u_80068004).
+static inline void VecSet(Vec3* v, float x, float y, float z)
+{
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
+// C stand-in for the shared FastSqrt block (u_800E0CB8), under the same rule as VecNormalizeC.
+static inline float FastSqrtC(float x)
+{
+    float r;
+
+    if (x <= 0.0f)
+        r = 0.0f;
+    else
+        r = __fres((float)__frsqrte(x));
+    return r;
+}
+
+struct Plane
+{
+    Vec3 n;
+    float d;
+};
+
+// The frame of a plane, written to the placement `obj`: columns 0..2 are a tangent, the normal and another tangent;
+// the position is the point of the plane closest to the origin. Returns 0 for a zero normal. Same code as
+// fn_8002F108 (u_8002A274), whose callers show the types: `obj` is a PlaceF* and `motion` a Plane*. The name of
+// this copy is a guess.
 int PlayerCollisionSlideVector(int obj, float* motion)
 {
-    float px;
-    float py;
-    float pz;
-    float x = motion[0];
-    float y = motion[1];
-    float z = motion[2];
+    PlaceF* out = (PlaceF*)obj;
+    Plane* plane = (Plane*)motion;
+    Vec3 v;
 
-    if (!(fabsf(x) > 0.0f || fabsf(y) > 0.0f ||
-          fabsf(z) > 0.0f))
+    if (VecIsZero(&plane->n))
         return 0;
-
-    fn_800A02C0(obj, motion, 1);
-
-    if (fabsf(x) < 0.0f && fabsf(y) < 0.0f)
+    fn_800A02C0(obj, &plane->n.x, 1);
+    if (__fabsf(plane->n.x) < 1.1920929e-7f && __fabsf(plane->n.y) < 1.1920929e-7f)
     {
-        px = 0.0f;
-        py = z;
-        pz = 0.0f;
+        VecSet(&v, 0.0f, plane->n.z, 0.0f);
     }
-    else if (fabsf(x) <= fabsf(y))
+    else if (__fabsf(plane->n.x) > __fabsf(plane->n.y))
     {
-        float len = sqrtf(y * y + z * z);
+        float len = FastSqrtC(plane->n.x * plane->n.x + plane->n.z * plane->n.z);
 
-        px = 0.0f;
-        py = z / len;
-        pz = -y / len;
+        v.y = 0.0f;
+        v.x = plane->n.z / len;
+        v.z = -plane->n.x / len;
     }
     else
     {
-        float len = sqrtf(x * x + z * z);
+        float len = FastSqrtC(plane->n.y * plane->n.y + plane->n.z * plane->n.z);
 
-        px = z / len;
-        py = 0.0f;
-        pz = -x / len;
+        v.x = 0.0f;
+        v.y = plane->n.z / len;
+        v.z = -plane->n.y / len;
     }
-
-    if (!(fabsf(px) > 0.0f || fabsf(py) > 0.0f ||
-          fabsf(pz) > 0.0f))
-    {
-        px = 0.0f;
-        py = 0.0f;
-        pz = 0.0f;
-    }
-    else
-    {
-        float inv = 1.0f / sqrtf(px * px + py * py + pz * pz);
-
-        px *= inv;
-        py *= inv;
-        pz *= inv;
-    }
-
-    fn_800A02C0(obj, &px, 2);
-
-    {
-        float nx = y * pz - z * py;
-        float ny = z * px - x * pz;
-        float nz = x * py - y * px;
-
-        px = nx;
-        py = ny;
-        pz = nz;
-    }
-
-    fn_800A02C0(obj, &px, 0);
-
-    {
-        float depth = -motion[3];
-
-        *(float*)(obj + 0x24) = x * depth;
-        *(float*)(obj + 0x28) = y * depth;
-        *(float*)(obj + 0x2C) = z * depth;
-    }
-
+    VecNormalizeC(&v, &v);
+    fn_800A02C0(obj, &v.x, 2);
+    VecSet(&v, plane->n.y * v.z - plane->n.z * v.y, plane->n.z * v.x - plane->n.x * v.z,
+           plane->n.x * v.y - plane->n.y * v.x);
+    fn_800A02C0(obj, &v.x, 0);
+    VecSet(&out->pos, plane->n.x * -plane->d, plane->n.y * -plane->d, plane->n.z * -plane->d);
     return 1;
 }
 
@@ -3878,76 +3921,8 @@ extern "C" int fn_80073E80(u8* p)
     return 0;
 }
 
-extern "C" float __fabsf(float);
-extern "C" double __frsqrte(double);
-extern "C" float __fres(float);
 extern "C" float fn_800A1418(float degrees);
 void MtxSetEuler(Mtx34* mtx, Vec3* euler);
-
-// Tells whether a vector is (nearly) zero. Inline: same test and name as in u_8002A274; retail repeats the block.
-static inline int VecIsZero(const Vec3* v)
-{
-    float az = __fabsf(v->z);
-    float ay = __fabsf(v->y);
-    float ax = __fabsf(v->x);
-
-    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
-}
-
-// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
-// whole unit matches: retail does the length math with ps_rsqrte/ps_res here. Returns the old length.
-static inline float VecNormalizeC(Vec3* dst, const Vec3* src)
-{
-    float len;
-    float az = __fabsf(src->z);
-    float ay = __fabsf(src->y);
-    float ax = __fabsf(src->x);
-
-    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0)
-    {
-        dst->x = 0.0f;
-        dst->y = 0.0f;
-        dst->z = 0.0f;
-        len = 0.0f;
-    }
-    else
-    {
-        double x = src->x;
-        double y = src->y;
-        double z = src->z;
-        double r = __frsqrte(x * x + y * y + z * z);
-
-        dst->x = x * r;
-        dst->y = y * r;
-        dst->z = z * r;
-        len = __fres(r);
-    }
-    return len;
-}
-
-// Smaller and larger of two values. Inline: retail loads both values before the compare, the second one first.
-static inline float Min(float a, float b)
-{
-    return (a < b) ? a : b;
-}
-
-static inline float Max(float a, float b)
-{
-    return (a > b) ? a : b;
-}
-
-static inline float Clamp(float x, float lo, float hi)
-{
-    return (x < lo) ? lo : (x > hi) ? hi : x;
-}
-
-// Retail loads all three values before the first store (same helper as in u_8002A274 and u_80068004).
-static inline void VecSet(Vec3* v, float x, float y, float z)
-{
-    v->x = x;
-    v->y = y;
-    v->z = z;
-}
 
 // The owner's 0x407 message: damage.
 struct PlayerDamageMsg
