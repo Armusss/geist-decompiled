@@ -68,7 +68,7 @@ typedef struct Msg {
 // A portal between rooms (0x70 bytes).
 
 typedef struct Portal {
-    u8 pad0[0x1c];
+    char name[0x1c];  // 0x00
     s16 id;     // 0x1c
     s16 other;  // 0x1e (also read as unsigned flag bits)
     int volCount;  // 0x20
@@ -2874,6 +2874,132 @@ extern RoomFile* lbl_804D41C4;
 extern int lbl_804D41E0;       // number of entries at lbl_804D41E4
 extern void* lbl_804D41E4;
 
+// The argument of the room script messages (the file handler's payload).
+typedef struct RoomCommand {
+    int pad0;       // 0x00
+    u32 name;       // 0x04: name hash of the room (7202: the volume's result id)
+    union {
+        int value;  // 0x08
+        float fog;
+        struct {
+            u8 r, g, b;
+        } color;
+    } arg1;
+    union {
+        int value;  // 0x0C
+        float fog;
+        struct {
+            u8 r, g, b;
+        } color;
+    } arg2;
+} RoomCommand;
+
+void TurfFlagOff(int index);
+void TurfFlagOn(int index);
+void TurfFlagColor(int index, u8 r, u8 g, u8 b);
+int RoomMsgState(Msg* m);
+
+// RoomsScriptMessage: the handler of the room messages of the scripts: volume openings, portal flags, the turf flag
+// of a room, its load mode, its fog colour and distances, and its state.
+extern "C" int fn_80020890(void* data, int msg, void* arg) {
+    RoomCommand* cmd = (RoomCommand*)arg;
+    int i;
+
+    switch (msg) {
+    case 0x7202:
+        return fn_8001BA30(cmd->name, cmd->arg1.value);
+    case 7:
+        for (i = 0; i < lbl_804D41D0; i++) {
+            Room* room = &lbl_804D41D4[i];
+            if (RoomNameHash(room->name) == cmd->arg1.value) {
+                int j;
+
+                for (j = 0; j < lbl_804D41D4[i].portalCount; j++) {
+                    Portal* portal = &lbl_804D41D4[i].portals[j];
+                    if (RoomNameHash(portal->name) == cmd->name) {
+                        if (cmd->arg2.value == 0) {
+                            portal->other |= 6;
+                        } else {
+                            portal->other &= ~6;
+                        }
+                    }
+                }
+                break;
+            }
+        }
+        return 1;
+    case 8:
+        for (i = 0; i < lbl_804D41D0; i++) {
+            Room* room = &lbl_804D41D4[i];
+            if (RoomNameHash(room->name) == cmd->name) {
+                switch (cmd->arg1.value) {
+                case 0:
+                    TurfFlagOff(i);
+                    break;
+                case 1:
+                    TurfFlagOn(i);
+                    break;
+                case 2:
+                    TurfFlagColor(i, cmd->arg2.color.r, cmd->arg2.color.g, cmd->arg2.color.b);
+                    break;
+                }
+                return 1;
+            }
+        }
+        return 0;
+    case 0x7200:
+        for (i = 0; i < lbl_804D41D0; i++) {
+            Room* room = &lbl_804D41D4[i];
+            if (RoomNameHash(room->name) == cmd->name) {
+                switch (cmd->arg1.value) {
+                case -1:
+                    BitClear(sRoomsForceLoad, i);
+                    BitClear(sRoomsForceUnload, i);
+                    break;
+                case 1:
+                    BitClear(sRoomsForceUnload, i);
+                    BitSetAt(sRoomsForceLoad, i);
+                    break;
+                case 0:
+                    BitClear(sRoomsForceLoad, i);
+                    BitSetAt(sRoomsForceUnload, i);
+                    break;
+                }
+                return 1;
+            }
+        }
+        return 0;
+    case 0x180F:
+        for (i = 0; i < lbl_804D41D0; i++) {
+            Room* room = &lbl_804D41D4[i];
+            if (RoomNameHash(room->name) == cmd->name) {
+                lbl_804D41D4[i].r = cmd->arg1.color.r;
+                lbl_804D41D4[i].g = cmd->arg1.color.g;
+                lbl_804D41D4[i].b = cmd->arg1.color.b;
+                lbl_804D41D4[i].link |= 2;
+                return 1;
+            }
+        }
+        return 0;
+    case 0x1810:
+        for (i = 0; i < lbl_804D41D0; i++) {
+            Room* room = &lbl_804D41D4[i];
+            if (RoomNameHash(room->name) == cmd->name) {
+                lbl_804D41D4[i].fogNear = 8.0f * cmd->arg1.fog;
+                lbl_804D41D4[i].fogFar = 8.0f * cmd->arg2.fog;
+                lbl_804D41D4[i].link |= 2;
+                return 1;
+            }
+        }
+        return 0;
+    case 0x41D:
+        return RoomMsgState((Msg*)arg);
+    case 0x7201:
+        break;
+    }
+    return 0;
+}
+
 extern int lbl_804D41B0;
 extern int lbl_804D41B4;
 extern int lbl_804D41B8;
@@ -3329,7 +3455,6 @@ extern "C" void fn_80021D64(Room* room, void* probe) {
 // TODO (not drafted yet, 0x1DC bytes at 0x8001C8D0): fn_8001C8D0
 // TODO (not drafted yet, 0x218 bytes at 0x8001CE28): fn_8001CE28
 // TODO (not drafted yet, 0x218 bytes at 0x8001D040): fn_8001D040
-// TODO (not drafted yet, 0x6C8 bytes at 0x80020890): fn_80020890
 // 0x80022554: QueryMsg's implicit destructor (game/msg.h; String reply at +0x0C, the double null test of the
 // wrapped String), an out-of-line copy FearActor calls. It is not emitted here until its DbRoom user is drafted.
 // 0x800225C8: String concatenation: a copy of a, then b's text (declared in game/string.h).
