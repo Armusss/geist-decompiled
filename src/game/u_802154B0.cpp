@@ -579,9 +579,8 @@ void MenuItemActivate(MenuItem* item) {
     }
 }
 
-// MenuPageShut: run the close hooks of a page that is open. The same block is in MenuPageClose,
-// MenuPageClose2 and MenuPageCloseResetPad (written out there: through this inline they stop matching); here
-// only the inline form gives retail's registers in the loop that follows.
+// MenuPageShut: run the close hooks of a page that is open. Evidence: the same block is in fn_8021F120 (where only
+// the inline form gives retail's registers in the loop that follows) and in every user of MenuPageFree.
 static inline void MenuPageShut(MenuPage* page) {
     int i;
     if (page->unka8 == 1) {
@@ -788,7 +787,7 @@ void TextSetBox(int x, int y, int w, int h);
 void TextSetFlags(int a, int b);
 void TextDraw(const char* text, u32 len);
 void DebugText(const char* fmt, ...);
-float fn_800A1394(float angle);
+extern "C" float fn_800A1394(float angle);
 
 // Draws a label, fading it out over the first 500 units of its hold timer; flag 0x10000 makes it pulse.
 extern "C" void fn_802200A8(MenuLabel* label, int alpha) {
@@ -872,7 +871,8 @@ inline MenuPage::MenuPage() {
     unkb0 = 0;
 }
 
-// MenuPageFree: close a page and free its items. Evidence: fn_8021696C repeats this block sixteen times.
+// MenuPageFree: close a page and free its items. Evidence: fn_8021696C repeats this block for eighteen pages, and it
+// is also in MenuPageClose, MenuPageClose2 and MenuPageCloseResetPad.
 static inline void MenuPageFree(MenuPage* page) {
     MenuPageShut(page);
     MenuPageClear(page);
@@ -1289,7 +1289,7 @@ void TextSetStyle(int r, int g, int b, int a, int font, int flags, int c, int d,
 void TextSetBox(int x, int y, int w, int h);
 void TextSetFlags(int a, int b);
 void DebugText(const char* fmt, ...);
-float fn_800A1394(float angle);
+extern "C" float fn_800A1394(float angle);
 
 // Draws a slider: the caption, then a bar filled to the value's percentage.
 extern "C" void fn_8021F454(MenuButtonD* b, int alpha) {
@@ -1433,7 +1433,7 @@ extern "C" void fn_8021D0B8() {
     lbl_8049E368.minFree += 0x2800;
 }
 
-float fn_800A1394(float angle);
+extern "C" float fn_800A1394(float angle);
 
 // Draw the armed page if there is one, else the current screen (the block repeats six times in
 // fn_80215654 and again in fn_80215B40).
@@ -1594,22 +1594,31 @@ extern "C" void fn_8021DC40() {
     MenuClose();
 }
 
+// MenuCloseAll: start closing the page on top; fn_8021DC40 then drops the whole stack. Evidence: in fn_80215C60
+// retail ranks the page pointer as a local of an inline. The same block is in MenuGotoScreen, fn_8021A15C,
+// MenuSendValue, MenuMainMenu and MenuReturnToMain (written out there: through this inline they stop matching).
+static inline void MenuCloseAll() {
+    MenuPage* page;
+    MenuPage* armed;
+    if (lbl_804D345C != -1) {
+        lbl_804D53D4 = 1;
+        page = lbl_8049EE58[lbl_804D345C];
+        if (page->unkb4 != 0) {
+            MenuPageClear(page);
+        }
+        armed = lbl_8049EE58[lbl_804D345C];
+        armed->callback = (void*)fn_8021DC40;
+        armed->unka0 = 0;
+        if (armed->state != 1) {
+            armed->timer = 500;
+        }
+        armed->state = 3;
+    }
+}
+
 // MenuPageClose: close a page (running the item close hooks) and re-arm its widget.
 void MenuPageClose(MenuPage* page) {
-    MenuItem** p;
-    int i;
-    if (page->unka8 == 1) {
-        if (page->onOpen != 0) {
-            page->onClose(0);
-        }
-        p = page->items;
-        for (i = 0; i < page->itemCount; i++) {
-            (*p)->close();
-            p++;
-        }
-        page->unka8 = 0;
-    }
-    MenuPageClear(page);
+    MenuPageFree(page);
     MenuArmWidget();
 }
 
@@ -1804,17 +1813,26 @@ static inline void MenuPageSetup(MenuPage* page) {
     }
 }
 
+// MenuPageShow: (re)open a page, optionally laying its items out first.
+void MenuPageShow(MenuPage* page, int setup) {
+    if (setup != 0) {
+        MenuPageSetup(page);
+    }
+    MenuPageOpen(page);
+}
+
 // MenuReturn: pop back to the previous page.
 extern "C" void fn_8021DCF4() {
-    MenuPage* prev;
-    MenuPage* page = lbl_8049EE58[lbl_804D345C];
+    MenuPage* page;
+
+    page = lbl_8049EE58[lbl_804D345C];
     if (page->unkb4 != 0) {
         MenuPageClear(page);
     }
     lbl_804D345C--;
     if (lbl_804D345C > -1) {
-        prev = lbl_8049EE58[lbl_804D345C];
-        MenuPageOpen(prev);
+        page = lbl_8049EE58[lbl_804D345C];
+        MenuPageShow(page, 0);
         FxStart(lbl_804D3444, 0, 0);
     } else {
         MenuClose();
@@ -1825,8 +1843,7 @@ extern "C" void fn_8021DCF4() {
 void MenuEnter(MenuPage* page) {
     lbl_804D345C++;
     lbl_8049EE58[lbl_804D345C] = page;
-    MenuPageSetup(page);
-    MenuPageOpen(page);
+    MenuPageShow(page, 1);
     FxStart(lbl_804D3448, 0, 0);
 }
 
@@ -1901,11 +1918,7 @@ extern "C" void fn_8021E09C(MenuPage* page) {
                 fn_800E2300(1);
                 break;
             }
-            lbl_804D345C++;
-            lbl_8049EE58[lbl_804D345C] = page;
-            MenuPageSetup(page);
-            MenuPageOpen(page);
-            FxStart(lbl_804D3448, 0, 0);
+            MenuEnter(page);
         } else if (lbl_804D53F4 != 1 || page == &lbl_8049EB38) {
             lbl_804D53D4 = 1;
             cur = lbl_8049EE58[lbl_804D345C];
@@ -1968,22 +1981,11 @@ void MenuCursorPrev(MenuPage* page) {
     }
 }
 
-// MenuPageShow: (re)open a page, optionally laying its items out first.
-void MenuPageShow(MenuPage* page, int setup) {
-    if (setup != 0) {
-        MenuPageSetup(page);
-    }
-    MenuPageOpen(page);
-}
-
 // MenuReplace: replace the current page.
 void MenuReplace(MenuPage* page) {
     int top = lbl_804D345C;
-    MenuPage* cur;
     lbl_8049EE58[top] = page;
-    cur = lbl_8049EE58[top];
-    MenuPageSetup(cur);
-    MenuPageOpen(cur);
+    MenuPageShow(lbl_8049EE58[top], 1);
     FxStart(lbl_804D3440, 0, 0);
 }
 
@@ -2064,44 +2066,15 @@ void MenuMainMenu() {
 
 // MenuPageClose2: same as MenuPageClose (a second page type shares the code shape).
 void MenuPageClose2(MenuPage* page) {
-    MenuItem** p;
-    int i;
-    if (page->unka8 == 1) {
-        if (page->onOpen != 0) {
-            page->onClose(0);
-        }
-        p = page->items;
-        for (i = 0; i < page->itemCount; i++) {
-            (*p)->close();
-            p++;
-        }
-        page->unka8 = 0;
-    }
-    MenuPageClear(page);
+    MenuPageFree(page);
     MenuArmWidget();
 }
 
 // MenuPageCloseResetPad: close hook that also resets the pad modes.
-void MenuPageCloseResetPad(MenuPage* arg) {
-    MenuPage* page;
-    MenuItem** p;
-    int i;
+void MenuPageCloseResetPad(MenuPage* page) {
     SaveCommand(1, fn_802A1FA0());
     SaveCommand(6, 0);
-    page = arg;
-    if (page->unka8 == 1) {
-        if (page->onOpen != 0) {
-            page->onClose(0);
-        }
-        p = page->items;
-        for (i = 0; i < page->itemCount; i++) {
-            (*p)->close();
-            p++;
-        }
-        page->unka8 = 0;
-    }
-    MenuPageClear(page);
-    MenuArmWidget();
+    MenuPageClose2(page);
 }
 
 // MenuPageWatch: per-frame update of a page that closes on a button press.
@@ -2157,12 +2130,9 @@ static inline int PairHit(int id) {
 
 // MenuPageInput: trigger the first shortcut pair whose button is pressed; returns 1 if one fired.
 int MenuPageInput(MenuPage* page) {
-    int id;
-    MenuPage* w;
     int i;
-    for (i = 0, w = page; i < page->pairCount; w = (MenuPage*)((u8*)w + 8), i++) {
-        id = w->pairs[0].id;
-        if (PairHit(id)) {
+    for (i = 0; i < page->pairCount; i++) {
+        if (PairHit(page->pairs[i].id)) {
             ((MenuItem*)page->pairs[i].label)->select();
             return 1;
         }
@@ -2172,7 +2142,7 @@ int MenuPageInput(MenuPage* page) {
 
 extern "C" void fn_8000706C(int a, int b);
 int Fn800816B0();
-int fn_80158BE0();
+extern "C" int fn_80158BE0();
 extern "C" MenuScreen* fn_80049840(int id);
 extern "C" MenuScreen* fn_80049778(int button, int pad);
 void HudTimerReset(int slot);
@@ -2180,8 +2150,6 @@ void HudTimerReset(int slot);
 // MenuUpdate: runs the menu fade, opens the menu when a player asks for it, and passes the input to the page on
 // top. Shortcut ids: 0 / 1 move the cursor, 5 / 6 step the focused item, 3 selects, 4 goes back, 2 closes the menu.
 extern "C" void fn_80215C60(float dt) {
-    MenuPage* page;
-    MenuPage* armed;
 
     fn_8000706C(2, lbl_804D53E8);
     lbl_804D53BC = dt;
@@ -2218,10 +2186,7 @@ extern "C" void fn_80215C60(float dt) {
     }
 
     if (lbl_804D345C == -1) {
-        if (Fn800816B0() != -1) {
-            return;
-        }
-        if (fn_80158BE0() != 0) {
+        if (Fn800816B0() != -1 || fn_80158BE0() != 0) {
             return;
         }
         switch (lbl_804D53E0) {
@@ -2272,7 +2237,8 @@ extern "C" void fn_80215C60(float dt) {
                 HudTimerReset(0);
             }
             break;
-        default:
+        case 0:
+        case 1:
             break;
         }
         return;
@@ -2300,25 +2266,12 @@ extern "C" void fn_80215C60(float dt) {
         if (PairHit(4)) {
             MenuArmWidget();
         } else if (PairHit(3)) {
-            page = lbl_8049EE58[lbl_804D345C];
+            MenuPage* page = lbl_8049EE58[lbl_804D345C];
             if (page->cursor != -1) {
                 page->items[page->cursor]->select();
             }
         } else if (PairHit(2)) {
-            if (lbl_804D345C != -1) {
-                lbl_804D53D4 = 1;
-                page = lbl_8049EE58[lbl_804D345C];
-                if (page->unkb4 != 0) {
-                    MenuPageClear(page);
-                }
-                armed = lbl_8049EE58[lbl_804D345C];
-                armed->callback = (void*)fn_8021DC40;
-                armed->unka0 = 0;
-                if (armed->state != 1) {
-                    armed->timer = 500;
-                }
-                armed->state = 3;
-            }
+            MenuCloseAll();
         }
     }
 }
