@@ -164,6 +164,8 @@ struct MenuPage {
     MenuButtonC* okButton;     // 0xbc
     MenuButtonC* cancelButton; // 0xc0
     int unkc4;                 // 0xc4
+
+    MenuPage();
 };
 
 inline void MenuButtonE::AddSprite(u32 name) {
@@ -817,11 +819,9 @@ void MenuPageAdd(MenuPage* page, void* itemp, int id) {
 
 // MenuPageClear: free a page's strings and reset it.
 void MenuPageClear(MenuPage* page) {
-    MenuItem** p = page->items;
     int i;
     for (i = 0; i < page->itemCount; i++) {
-        VFree(*p);
-        p++;
+        VFree(page->items[i]);
     }
     page->itemCount = 0;
     page->pairCount = 0;
@@ -833,6 +833,15 @@ void MenuPageClear(MenuPage* page) {
     page->state = 0;
     page->unka8 = 0;
     page->minFree = 0;
+}
+
+// The static initialiser (__sinit) clears the fifteen pages through this constructor.
+inline MenuPage::MenuPage() {
+    minFree = 0;
+    itemCount = 0;
+    unkb4 = 0;
+    MenuPageClear(this);
+    unkb0 = 0;
 }
 
 void GhostHintUpdate(float dt);
