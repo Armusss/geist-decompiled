@@ -3,6 +3,8 @@
 // text. Only the small accessors are drafted so far; every larger function is declared with a TODO.
 // Names are descriptive guesses; unmatched against retail so far.
 
+#include "game/types.h"
+
 typedef unsigned long u32;
 typedef unsigned char u8;
 
@@ -20,7 +22,18 @@ typedef int (*BehFunc)(Owner* owner, Beh* beh, int arg);
 struct Beh {
     float unk00[4];        // 0x00
     int state;             // 0x10
-    u8 pad14[0x2C - 0x14]; // 0x14
+    unsigned short range14;  // 0x14 (0x14-0x2A: per-type tuning read by fn_80162EDC)
+    unsigned short range16;  // 0x16
+    unsigned short range18;  // 0x18
+    unsigned short range1A;  // 0x1A
+    unsigned short unk1C;    // 0x1C
+    unsigned short unk1E;    // 0x1E
+    unsigned short unk20;    // 0x20
+    unsigned short unk22;    // 0x22
+    unsigned short unk24;    // 0x24
+    unsigned short unk26;    // 0x26
+    unsigned short unk28;    // 0x28
+    unsigned short unk2A;    // 0x2A
     u32 flags;             // 0x2C
     int targetKind;        // 0x30 (1 = position, 2 = actor id)
     union {
@@ -36,9 +49,32 @@ struct Beh {
 };
 
 struct Owner {
-    u8 pad00[0x270];       // 0x00
-    u8 cond[0x894 - 0x270];  // 0x270 condition bits
-    Beh beh;               // 0x894
+    Placement place;       // 0x000
+    u8 pad30[0x38 - 0x30]; // 0x030
+    int id;                // 0x038
+    u8 pad3C[0xCC - 0x3C]; // 0x03C
+    int model;             // 0x0CC
+    u8 padD0[0xD8 - 0xD0]; // 0x0D0
+    int boneId1;           // 0x0D8
+    int boneId2;           // 0x0DC
+    u8 padE0[0xF0 - 0xE0]; // 0x0E0
+    int nodeF0;            // 0x0F0
+    u8 padF4[0x26C - 0xF4]; // 0x0F4
+    int unk26C;            // 0x26C (picks the spread, 0..3)
+    u8 cond[0x5C8 - 0x270];  // 0x270 condition bits
+    float unk5C8;          // 0x5C8
+    float unk5CC;          // 0x5CC (chance of the first aim bone)
+    int unk5D0;            // 0x5D0 (picks the scale, 0..3)
+    u8 pad5D4[0x894 - 0x5D4]; // 0x5D4
+    Beh beh;               // 0x894 (ends at 0x8EC)
+    int unk8EC;            // 0x8EC
+    int unk8F0;            // 0x8F0
+};
+
+// Reply of message 0x400 (0x20 bytes): the target object.
+struct TargetReply {
+    Owner* target;         // 0x00
+    u8 pad04[0x20 - 0x04];
 };
 
 
@@ -97,6 +133,218 @@ extern "C" void fn_8000F874(int id);
 extern SplineNameEntry lbl_803A7B58[];
 extern int lbl_804D2F90;
 extern "C" void fn_8016A3D0(int a, int b, int c, int d, int e);
+int Fn800F8A98(unsigned long hash);                              // 0x800F8A98
+extern "C" float fn_800F7920(int row, unsigned long key);
+void GhostShotDrawSprite(int tex, int x, int y, int w, int h, u8 r, u8 g, u8 b, u8 a, float u0, float v0, float u1,
+                         float v1);
+int VarFindInt(unsigned long group, unsigned long def, unsigned long name);
+unsigned long AssetFind(unsigned long type, unsigned long name);
+void SplineClearNameHashes(SplineNameEntry* names, int count);
+void ModelFreeIds(short* ids, int count);
+void AnimUnref(int anim);
+void VFree(void* p);
+extern "C" void fn_800390F4(int inst);
+extern "C" void fn_80090D6C(int id);
+
+int SendMsg(int to, int msg, void* data);
+int Fn800F7DEC(int a, int b, int c, int d, void* e);               // 0x800F7DEC
+float OwnerValue(Owner* owner, void* target);                     // 0x800AA050
+void ActorGetMatrix(Mtx34* m, Actor* a);
+extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
+extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
+float __fabsf(float x);
+int BehTarget(Beh* beh);
+
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
+// whole unit matches: retail does the length math with ps_rsqrte/ps_res here.
+static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// Message 0x412 (0x40 bytes): asks the target for a bone's position.
+struct BonePosQuery {
+    Owner* target;         // 0x00
+    int bone;              // 0x04
+    u8 pad08[0x34 - 0x08];
+    IVec3 pos;             // 0x34
+};
+
+// Filled by Fn80161FF4 (0x60 bytes): where and how a behaviour aims.
+struct AimData {
+    PlaceF place;          // 0x00
+    Vec3 origin;           // 0x30
+    Vec3 dir;              // 0x3C
+    Owner* target;         // 0x48
+    float unk4C;           // 0x4C
+    float spread;          // 0x50
+    float unk54;           // 0x54
+    int unk58;             // 0x58
+    int bone;              // 0x5C
+};
+
+int ModelFindBone(int model, int name);
+char* ModelAnimate(int model, char* bones, int a);
+extern "C" int fn_8003A3F0(int model, int node, char* anim);
+extern "C" int fn_80049940();
+extern "C" int fn_800F7C64(int channel, unsigned long id);
+extern "C" int fn_800FC3B8(int id);
+extern "C" int rand();
+extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int column);
+void Mtx34StoreColumn(Mtx34* m, const Vec3* v, int column);
+extern int lbl_804D4EC0;   // the two aim bone ids
+extern int lbl_804D4EC4;
+
+// C stand-in for the approved FastSqrt asm block (retail: ps_rsqrte/ps_res), same condition as VecNormalize.
+static inline float FastSqrtC(float x) {
+    return x <= 0.0f ? 0.0f : __fres(__frsqrte(x));
+}
+
+static inline void VecCross(Vec3* dst, const Vec3* a, const Vec3* b) {
+    dst->x = a->y * b->z - a->z * b->y;
+    dst->y = a->z * b->x - a->x * b->z;
+    dst->z = a->x * b->y - a->y * b->x;
+}
+
+// The clamp is inlined in fn_801635F4 (twice) and Fn80161FF4 (the bounds are loaded into the result register first).
+static inline float ClampF(float v, float lo, float hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
+// The repeated clamp of fn_80162EDC (twelve identical blocks in retail).
+static inline int ClampU16(int value) {
+    if (value < 0) {
+        return 0;
+    }
+    return value > 0xFFFF ? 0xFFFF : value;
+}
+
+// Aims the owner's bone at the behaviour target: fills the matrix, the direction and the spread. zOffset raises
+// the aim point. Returns 0 without a target or bone.
+int Fn80161FF4(Owner* owner, void* data, float zOffset) {
+    AimData* aim = (AimData*)data;
+    TargetReply res;
+
+    if (SendMsg(BehTarget(&owner->beh), 0x400, &res) == 0) {
+        return 0;
+    }
+    Owner* target = res.target;
+    aim->bone = ModelFindBone(owner->model, owner->boneId1);
+    if (aim->bone == -1) {
+        aim->bone = ModelFindBone(owner->model, owner->boneId2);
+    }
+    if (target != 0 && aim->bone != -1) {
+        BonePosQuery query;
+        Mtx34 mtx;
+        Vec3 side;
+        Vec3 dir;
+        Vec3 up;
+        int x, y, z;
+
+        aim->target = target;
+        aim->unk4C = owner->unk5C8;
+        if (fn_800F7C64(owner->unk8EC, 0x20A5AA68) > 0 || fn_800FC3B8(0x12) != 0) {
+            aim->unk4C *= 1.5f;
+        }
+        query.target = target;
+        if (owner->unk5CC > rand() / 32767.0f) {
+            query.bone = lbl_804D4EC0;
+        } else {
+            query.bone = lbl_804D4EC4;
+        }
+        if (query.bone != -1) {
+            if (SendMsg(target->id, 0x412, &query)) {
+                x = query.pos.x;
+                y = query.pos.y;
+                z = query.pos.z;
+            }
+        } else {
+            x = target->place.pos.x;
+            y = target->place.pos.y;
+            z = target->place.pos.z;
+        }
+        z += (int)zOffset;
+        Placement* bones = (Placement*)fn_8003A3F0(owner->model, owner->nodeF0, ModelAnimate(owner->model, 0, 0));
+        ActorGetMatrix(&mtx, (Actor*)&bones[aim->bone]);
+        aim->origin = ((PlaceF*)&mtx)->pos;
+        aim->place.pos = ((PlaceF*)&mtx)->pos;
+        dir.x = (float)(x - bones[aim->bone].pos.x);
+        dir.y = (float)(y - bones[aim->bone].pos.y);
+        dir.z = (float)(z - bones[aim->bone].pos.z);
+        float dist = FastSqrtC(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+        VecNormalizeC(&dir, &dir);
+        ActorGetMatrix(&mtx, (Actor*)bones);
+        fn_800A025C(&side, &mtx, 0);
+        fn_800A025C(&up, &mtx, 2);
+        VecCross(&up, &side, &dir);
+        VecCross(&side, &dir, &up);
+        Mtx34StoreColumn(&mtx, &side, 0);
+        Mtx34StoreColumn(&mtx, &dir, 1);
+        Mtx34StoreColumn(&mtx, &up, 2);
+        aim->unk54 = 1.0f;
+        switch (owner->unk26C) {
+        case 0:
+            aim->spread = 0.0f;
+            break;
+        case 1:
+            aim->spread = 0.33f;
+            break;
+        case 2:
+            aim->spread = 0.67f;
+            break;
+        case 3:
+            aim->spread = 1.0f;
+            break;
+        }
+        float t;
+        if (owner->beh.unk26 != 0) {
+            t = ClampF((dist - owner->beh.unk24) / (owner->beh.unk26 - owner->beh.unk24), 0.0f, 1.0f);
+        } else {
+            t = 0.0f;
+        }
+        aim->spread = (1.0f - aim->spread) * t + aim->spread;
+        if (fn_80049940()) {
+            float scale = 10.0f;
+            switch (owner->unk5D0) {
+            case 0:
+                break;
+            case 1:
+                scale = 8.0f;
+                break;
+            case 2:
+                scale = 5.0f;
+                break;
+            case 3:
+                scale = 2.0f;
+                break;
+            }
+            aim->spread *= scale;
+            aim->unk54 = aim->spread / 10.0f;
+        }
+        aim->dir = dir;
+        fn_800A0168((Mtx34*)aim, &mtx);
+        return 1;
+    }
+    return 0;
+}
 
 // Sets the argument slot of a behaviour.
 extern "C" int fn_801625AC(Owner* owner, Beh* beh, int value);
@@ -177,6 +425,94 @@ u32 fn_80162940(Beh* beh, u32 mask) {
         return 0;
     }
     return beh->flags & mask;
+}
+
+// Sets the behaviour's sense flags: what the target is doing, and whether it is in front and in range.
+void Fn8016295C(Owner* owner, Beh* beh) {
+    TargetReply res;
+
+    beh->flags = 0;
+    if (HasCondition(owner->cond, 9) && HasCondition(owner->cond, 10) && HasCondition(owner->cond, 11)) {
+        return;
+    }
+    if (Fn800F7DEC(owner->unk8EC, owner->unk8F0, 0x0020EE36, owner->id, 0) == 0x11D2C025) {
+        beh->flags |= 0x1000;
+    }
+    if (Fn800F7DEC(owner->unk8EC, owner->unk8F0, 0xF829DB93, owner->id, 0) == 0x11D2C025) {
+        beh->flags |= 0x2000;
+    }
+    if (beh->state == 0) {
+        if ((beh->flags & 0x1000) == 0) {
+            beh->flags |= 1;
+        }
+        if ((beh->flags & 0x2000) == 0) {
+            beh->flags |= 2;
+        }
+    }
+    if (BehTarget(beh) != -1 && SendMsg(BehTarget(beh), 0x400, &res) && res.target != 0) {
+        Owner* target = res.target;
+        Vec3 facing;
+        Vec3 dir;
+        Mtx34 mtx;
+
+        facing.x = 0.0f;
+        facing.y = 1.0f;
+        facing.z = 0.0f;
+        dir.x = (float)target->place.pos.x - (float)owner->place.pos.x;
+        dir.y = (float)target->place.pos.y - (float)owner->place.pos.y;
+        dir.z = (float)owner->place.pos.z - (float)owner->place.pos.z;  // height ignored (as retail)
+        ActorGetMatrix(&mtx, (Actor*)owner);
+        fn_800A0168(&mtx, &mtx);
+        fn_800A0030(&facing, &mtx, &facing);
+        VecNormalizeC(&facing, &facing);
+        VecNormalizeC(&dir, &dir);
+        if (facing.x * dir.x + facing.y * dir.y + facing.z * dir.z > 0.5f) {
+            float value = OwnerValue(owner, res.target);
+            if (value >= beh->range14 && value <= beh->range16) {
+                beh->flags |= 4;
+            }
+            if (value >= beh->range18 && value <= beh->range1A) {
+                beh->flags |= 8;
+            }
+            if (beh->flags == 0) {
+                if (value < beh->range14) {
+                    beh->flags |= 0x40;
+                } else {
+                    beh->flags |= 0x80;
+                }
+            }
+            if (value < beh->unk1C) {
+                beh->flags |= 0x400;
+            } else if (value > beh->unk22) {
+                beh->flags |= 0x800;
+            }
+        } else {
+            beh->flags |= 0x100;
+        }
+    }
+}
+
+// Reads the tuning words of the behaviour's type row, clamped to 0..0xFFFF.
+extern "C" int fn_80162EDC(Beh* beh);
+int fn_80162EDC(Beh* beh) {
+    if (beh == 0) {
+        return 0;
+    }
+    beh->flags = 0;
+    int row = Fn800F8A98(beh->type);
+    beh->range14 = ClampU16((int)fn_800F7920(row, 0x045D6FF1));
+    beh->range16 = ClampU16((int)fn_800F7920(row, 0xF409F01F));
+    beh->range18 = ClampU16((int)fn_800F7920(row, 0xB2843AAA));
+    beh->range1A = ClampU16((int)fn_800F7920(row, 0xF2E401D8));
+    beh->unk1C = ClampU16((int)fn_800F7920(row, 0x428CB9EA));
+    beh->unk1E = ClampU16((int)fn_800F7920(row, 0x96C88AE4));
+    beh->unk20 = ClampU16((int)fn_800F7920(row, 0x6FA0CC92));
+    beh->unk22 = ClampU16((int)fn_800F7920(row, 0x84BCADFC));
+    beh->unk24 = ClampU16((int)fn_800F7920(row, 0x295F9EFF));
+    beh->unk26 = ClampU16((int)fn_800F7920(row, 0x9F62D691));
+    beh->unk28 = ClampU16((int)fn_800F7920(row, 0x5ED0DE6B));
+    beh->unk2A = ClampU16((int)fn_800F7920(row, 0x64A89062));
+    return 1;
 }
 
 // Clears the flags word; named in symbols.txt.
@@ -281,19 +617,34 @@ void HudSetUnk1510(Hud* hud, int value) {
     hud->unk1510 = value;
 }
 
-// HUD sound/anim state block (.bss 0x8046DFA8, 0x364 bytes; only the field used here).
-struct HudAnimBlock {
-    u8 pad00[0x20];
-    int anim;                 // 0x20
+// HUD sprite slots (.bss 0x8046DFA8, 0x15 of them).
+struct HudSlot {
+    short id;                 // 0x00
+    short pad02;              // 0x02
+    int instance;             // 0x04
+    void* data;               // 0x08
+    int anim;                 // 0x0C
+    int unk10;                // 0x10
 };
-extern HudAnimBlock lbl_8046DFA8;
+extern HudSlot lbl_8046DFA8[0x15];
+
+// HUD texture table (.data 0x803A7B78): the third word of each row is the texture.
+struct HudTexture {
+    unsigned long type;       // 0x00
+    unsigned long name;       // 0x04
+    int tex;                  // 0x08
+};
+extern HudTexture lbl_803A7B78[6];
+extern int lbl_804D4EC8;      // HUD animation
+extern int lbl_804D4ECC;
+extern int lbl_804D4ED4;
 void Fn8008E33C(int anim, int a, float f);   // 0x8008E33C
 
 //@@80163554
 // Sets the HUD animation's time when it has one (the FearActor caller passes the float).
 extern "C" void fn_80163554(Hud* hud, float t) {
-    if (lbl_8046DFA8.anim != -1) {
-        Fn8008E33C(lbl_8046DFA8.anim, 0, t);
+    if (lbl_8046DFA8[1].anim != -1) {
+        Fn8008E33C(lbl_8046DFA8[1].anim, 0, t);
     }
 }
 //@@end
@@ -306,6 +657,21 @@ void fn_8016359C(int on) {
     } else {
         fn_8016A3D0(0x11, 0xFF, -1, 0, 0);
     }
+}
+
+// Draws a HUD bar with two fills: a shadow, then each colour up to its value's share of max.
+extern "C" void fn_801635F4(float value, float value2, float max, int x, int y, int w, int h, u8 r1, u8 g1, u8 b1,
+                            u8 r2, u8 g2, u8 b2, u8 r3, u8 g3, u8 b3, u8 a);
+void fn_801635F4(float value, float value2, float max, int x, int y, int w, int h, u8 r1, u8 g1, u8 b1, u8 r2,
+                 u8 g2, u8 b2, u8 r3, u8 g3, u8 b3, u8 a) {
+    float t2 = ClampF(value2 / max, 0.0f, 1.0f);
+    float t = ClampF(value / max, 0.0f, 1.0f);
+    GhostShotDrawSprite(-3, x, y, w + 4, h + 4, 0, 0, 0, a, 1.0f, 1.0f, 1.0f, 1.0f);
+    GhostShotDrawSprite(-3, x, y, w, h, r3, g3, b3, a, 1.0f, 1.0f, 1.0f - t2, 1.0f);
+    GhostShotDrawSprite(-3, x + 2, y, w, h, 0, 0, 0, a, 1.0f, 1.0f, 1.0f, t2);
+    GhostShotDrawSprite(-3, x, y, w, h, r2, g2, b2, a, 1.0f, 1.0f, 1.0f - t, t2);
+    GhostShotDrawSprite(-3, x + 2, y, w, h, 0, 0, 0, a, 1.0f, 1.0f, 1.0f, t);
+    GhostShotDrawSprite(-3, x, y, w, h, r1, g1, b1, a, 1.0f, 1.0f, 1.0f, t);
 }
 
 // Sets four HUD words at +0x15A0.
@@ -444,6 +810,70 @@ void HudBlockSet(void* unused, int* block, int value) {
 
 extern "C" void fn_80111404(void);
 
+// Loads the HUD textures and sprite slots and reads the HUD variables.
+extern "C" void fn_80163A80();
+void fn_80163A80() {
+    lbl_804D4ED4 = 0;
+    lbl_804D4ECC = 0;
+    int i;
+    for (i = 0; i < sizeof(lbl_803A7B78) / sizeof(lbl_803A7B78[0]); i++) {
+        fn_8000F60C(lbl_803A7B78[i].tex);
+    }
+    fn_8000F60C(SplineAssetResolve(lbl_803A7B58, 2, 0));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x261DF8CE));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xB950C8E4));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x0375BA01));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x977D5355));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x390B6CC0));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xC495499E));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x9C6D8387));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x4D3B6664));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x190EFB6D));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x7F7D0D72));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xECDD2B1D));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0xFA83F015));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x002D1A3E));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x003B31BF));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x00494940));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x5F755FD2));
+    fn_8000F60C(AssetFind(0xF2E2BEB8, 0x26107976));
+    for (i = 0; i < 0x15; i++) {
+        HudSlot* slot = &lbl_8046DFA8[i];
+        if (slot->data != 0) {
+            VFree(slot->data);
+            slot->data = 0;
+            fn_800390F4(slot->instance);
+            slot->instance = -1;
+        }
+        fn_80090D6C(slot->anim);
+        slot->anim = -1;
+        ModelFreeIds(&slot->id, 1);
+    }
+    fn_8000F60C(VarFindInt(0x64D83F52, 0x1379C466, 0xAE54347A));
+    fn_8000F60C(VarFindInt(0x64D83F52, 0x1379C466, 0x8B75A854));
+    fn_8000F60C(VarFindInt(0x64D83F52, 0x26E140, 0xAE54347A));
+    fn_8000F60C(VarFindInt(0x64D83F52, 0x26E140, 0x8B75A854));
+    fn_8000F60C(VarFindInt(0x64D83F52, 0x272CAC, 0xAE54347A));
+    fn_8000F60C(VarFindInt(0x64D83F52, 0x272CAC, 0x8B75A854));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x03C599D8, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x9428E3CF, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x04B356E6, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x25A645, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x25A71A, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x23A70B, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x809EDB8A, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0xE5428A40, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0xB862413C, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x03E481D8, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x7EC7F65C, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x7C172E97, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x251E4A, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x8629270A, 0x22CCEBFF));
+    fn_8000F60C(VarFindInt(0x47EC8EBD, 0x8CA7FE7C, 0x22CCEBFF));
+    SplineClearNameHashes(lbl_803A7B58, 2);
+    AnimUnref(lbl_804D4EC8);
+}
+
 //@@80163FB0
 // Clears six HUD words, calls fn_80111404 and resets two fields.
 extern "C" void fn_80163FB0(Hud* hud) {
@@ -499,18 +929,8 @@ extern "C" void fn_80168B70(int a, int b, int c, int d, int e, int f) {
 }
 //@@end
 
-// TODO (not drafted yet, 0x5B8 bytes at 0x80161FF4): behaviour spawn helper
-void Fn80161FF4(Owner* owner, void* data, float t);
-// TODO (not drafted yet, 0x560 bytes at 0x8016295C): behaviour state update
-void Fn8016295C(Owner* owner, Beh* beh);
-// TODO (not drafted yet, 0x380 bytes at 0x80162EDC): resets a behaviour slot
-extern "C" int fn_80162EDC(Beh* beh);
 // TODO (not drafted yet, 0x158 bytes at 0x801633FC): HUD marker sprite by player kind
 extern "C" void fn_801633FC(u32 id, float* color, int arg);
-// TODO (not drafted yet, 0x21C bytes at 0x801635F4): draws a HUD frame from six quads
-extern "C" void fn_801635F4();
-// TODO (not drafted yet, 0x530 bytes at 0x80163A80): HUD init
-extern "C" void fn_80163A80();
 // TODO (not drafted yet, 0x12C bytes at 0x8016400C)
 extern "C" void fn_8016400C();
 // TODO (not drafted yet, 0xB80 bytes at 0x80164138): HUD update
