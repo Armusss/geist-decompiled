@@ -2563,7 +2563,7 @@ u32 PlayerCollisionCallback(int* contact, float* out)
 int PlayerUpdateGunSway(void*, int, float dt);
 int PlayerUpdateMotionBrake(void*, int, float dt);
 int PlayerUpdateMotionPath(void*, float);
-extern "C" void fn_80074018(void*, int);
+extern "C" void fn_80074018(void*, int, float dt);
 
 // Picks the post-collision update path from the movement flags at +0x7B4. A
 // blocked / host move resets the state word at +0x634, sets flag 8 and runs the
@@ -2593,7 +2593,7 @@ void PlayerSelectCollisionUpdate(void* owner, float dt)
     }
     else
     {
-        fn_80074018(p, 1);
+        fn_80074018(p, 1, dt);
     }
 }
 
@@ -2626,7 +2626,7 @@ void PlayerDispatchMotionUpdate(void* owner, int mode, float dt)
     }
     else
     {
-        fn_80074018(p, mode);
+        fn_80074018(p, mode, dt);
     }
 }
 
@@ -3886,8 +3886,503 @@ extern "C" int fn_80073E80(void* owner)
     return 0;
 }
 
-// TODO fn_80074018 (0xD50 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_80074018(void*, int);
+extern "C" float __fabsf(float);
+extern "C" double __frsqrte(double);
+extern "C" float __fres(float);
+extern "C" float fn_800A1418(float degrees);
+void MtxSetEuler(Mtx34* mtx, Vec3* euler);
+
+// Tells whether a vector is (nearly) zero. Inline: same test and name as in u_8002A274; retail repeats the block.
+static inline int VecIsZero(const Vec3* v)
+{
+    float az = __fabsf(v->z);
+    float ay = __fabsf(v->y);
+    float ax = __fabsf(v->x);
+
+    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
+}
+
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
+// whole unit matches: retail does the length math with ps_rsqrte/ps_res here. Returns the old length.
+static inline float VecNormalizeC(Vec3* dst, const Vec3* src)
+{
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0)
+    {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    }
+    else
+    {
+        double x = src->x;
+        double y = src->y;
+        double z = src->z;
+        double r = __frsqrte(x * x + y * y + z * z);
+
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// The owner's 0x407 message: damage.
+struct PlayerDamageMsg
+{
+    int unk0;
+    void* sender;
+    int unk8;
+    float damage;
+    int unk10;
+    u32 hash;
+    int unk18[11];
+    int bone;
+    int unk48;
+    float unk4C;
+    int unk50[3];
+};
+
+struct GhostFxPair
+{
+    int speed[2];
+};
+
+extern "C" GhostFxPair lbl_804D2990;
+
+// Per-frame ground movement of a player-like object: scales the walk speeds and the acceleration by the active
+// effects, moves the local velocity towards the stick input, and picks the walk animation state (0x73C) from the
+// stick's strength and the direction of the move. `mode` 0 ignores the stick. Name and field meanings are guesses.
+extern "C" void fn_80074018(void* owner, int mode, float dt)
+{
+    u8* p = (u8*)owner;
+    Vec3 forward = {0.0f, 1.0f, 0.0f};
+    Vec3 right = {1.0f, 0.0f, 0.0f};
+    int name = PlayerQueryName(*(int*)(p + 0x38), 0x41E, 0x2DA8293C);
+    int boost = 0;
+    int moved;
+    int direction;
+    int oldState;
+    float speedY;
+    float speedX;
+    float accel;
+    float targetX;
+    float targetY;
+    float stick;
+    Vec3 local;
+    Mtx34 mtx;
+    Mtx34 inv;
+
+    *(int*)(p + 0x720) = 0;
+    local.x = 0.0f;
+    local.y = 0.0f;
+    local.z = 0.0f;
+    speedY = *(float*)(*(u8**)(p + 0x738) + 0x8) * *(float*)(p + 0x734);
+    speedX = *(float*)(*(u8**)(p + 0x738) + 0xC) * *(float*)(p + 0x734);
+    accel = *(float*)(*(u8**)(p + 0x738) + 0x28) * *(float*)(p + 0x734);
+
+    if (*(float*)(p + 0x2664) > 0.0f)
+    {
+        speedY *= 0.0f;
+        speedX *= 0.0f;
+        *(float*)(p + 0x2664) -= dt;
+        if (*(float*)(p + 0x2664) < 0.0f)
+            *(float*)(p + 0x2664) = 0.0f;
+    }
+    else if (*(float*)(p + 0x265C) > 0.0f)
+    {
+        speedY *= 0.76f;
+        speedX *= 0.76f;
+        *(float*)(p + 0x265C) -= dt;
+        if (*(float*)(p + 0x265C) < 0.0f)
+            *(float*)(p + 0x265C) = 0.0f;
+    }
+    else if (*(float*)(p + 0x2660) > 0.0f)
+    {
+        speedY *= 0.85f;
+        speedX *= 0.85f;
+        *(float*)(p + 0x2660) -= dt;
+        if (*(float*)(p + 0x2660) < 0.0f)
+            *(float*)(p + 0x2660) = 0.0f;
+    }
+
+    if (*(float*)(p + 0x648) > 0.0f)
+    {
+        float blend = *(float*)(p + 0x648);
+        float scale;
+        int type = 0;
+
+        if (*(int**)(p + 0x26C8) != 0)
+            type = **(int**)(p + 0x26C8);
+        switch (type)
+        {
+            case 0x1091C:
+            case 0xA7F71344:
+                scale = 0.35f * blend + (1.0f - blend);
+                break;
+            default:
+                scale = 0.4f * blend + (1.0f - blend);
+                break;
+        }
+        speedY *= scale;
+        speedX *= scale;
+    }
+
+    if (*(void**)(p + 0x9EC) != 0)
+    {
+        float scale = fn_80221100(p);
+
+        speedY *= scale;
+        speedX *= scale;
+    }
+
+    if ((fn_800F7C64((void*)name, 0x8B267329) != 0 || fn_800FC3B8(0x10) != 0) && PlayerInHost((Actor*)p) != 0)
+        boost = 1;
+    if (boost != 0)
+    {
+        speedY *= 1.5f;
+        speedX *= 1.5f;
+        accel *= 1.5f;
+    }
+
+    if (*(u32*)(p + 0x7B4) & 0x200000)
+    {
+        switch (*(int*)(p + 0x748))
+        {
+            case 0:
+                speedY *= 1.5f;
+                speedX *= 1.5f;
+                accel *= 1.5f;
+                break;
+            case 1:
+                speedY *= 1.75f;
+                speedX *= 1.75f;
+                accel *= 1.75f;
+                break;
+            case 2:
+                speedY *= 2.0f;
+                speedX *= 2.0f;
+                accel *= 2.0f;
+                break;
+        }
+    }
+
+    if (*(u32*)(p + 0x7B4) & 0x100000)
+    {
+        speedY *= *(float*)(p + 0x744);
+        accel *= *(float*)(p + 0x744);
+        *(float*)(p + 0x394) = 1.0f;
+        if (*(int*)(p + 0x26A8) == -1)
+            *(int*)(p + 0x26A8) = FxStart(lbl_804D2990.speed[0], 0, 0);
+        if (*(int*)(p + 0x26AC) == -1)
+            *(int*)(p + 0x26AC) = FxStart(lbl_804D2990.speed[1], 0, 0);
+    }
+    else
+    {
+        if (*(int*)(p + 0x26A8) != -1)
+        {
+            fn_8016EEF4(*(int*)(p + 0x26A8));
+            *(int*)(p + 0x26A8) = -1;
+        }
+        if (*(int*)(p + 0x26AC) != -1)
+        {
+            fn_8016EEF4(*(int*)(p + 0x26AC));
+            *(int*)(p + 0x26AC) = -1;
+        }
+    }
+
+    switch (*(int*)(p + 0x7E0))
+    {
+        case 1:
+            speedY *= 0.5f;
+            speedX *= 0.5f;
+            accel *= 0.5f;
+            break;
+        case 2:
+            speedY *= 0.25f;
+            speedX *= 0.25f;
+            accel *= 0.25f;
+            break;
+        case 3:
+            speedY *= 0.5f;
+            speedX *= 0.5f;
+            accel *= 0.5f;
+            break;
+        case 4:
+            speedY *= 0.5f;
+            speedX *= 0.5f;
+            accel *= 0.5f;
+            break;
+        case 5:
+            speedY *= 0.25f;
+            speedX *= 0.25f;
+            accel *= 0.25f;
+            break;
+    }
+
+    ActorGetMatrix(&mtx, (Actor*)p);
+    fn_800A0030(&local, &mtx, p + 0x650);
+
+    moved = 0;
+    targetY = 0.0f;
+    if (*(float*)(p + 0x394) > 0.0f)
+    {
+        targetY = __fabsf(*(float*)(p + 0x394)) * speedY;
+        PlayerResetGunTimer(p);
+        moved = 1;
+    }
+    else if (*(float*)(p + 0x394) < 0.0f)
+    {
+        targetY = -__fabsf(*(float*)(p + 0x394)) * speedY;
+        PlayerResetGunTimer(p);
+        moved = 1;
+    }
+    targetX = 0.0f;
+    if (*(float*)(p + 0x38C) < 0.0f)
+    {
+        targetX = -__fabsf(*(float*)(p + 0x38C)) * speedX;
+        PlayerResetGunTimer(p);
+        moved = 1;
+    }
+    else if (*(float*)(p + 0x38C) > 0.0f)
+    {
+        targetX = __fabsf(*(float*)(p + 0x38C)) * speedX;
+        PlayerResetGunTimer(p);
+        moved = 1;
+    }
+    if (mode == 0)
+        targetY = targetX = 0.0f;
+
+    // Hurts a player that keeps moving for longer than the set's limit (-1: no limit).
+    if (-1.0f != *(float*)(*(u8**)(p + 0x738) + 0x50))
+    {
+        if (moved == 1 && *(int*)(p + 0x334) == 0 && *(int*)(p + 0x330) == 0)
+            *(float*)(p + 0x71C) += dt;
+        else
+            *(float*)(p + 0x71C) = 0.0f;
+        if (*(float*)(p + 0x71C) > *(float*)(*(u8**)(p + 0x738) + 0x50))
+        {
+            PlayerDamageMsg damage;
+            QueryMsg command;
+
+            damage.sender = p;
+            if (*(void**)(p + 0x26E4) != 0)
+                damage.damage = *(float*)(*(u8**)(p + 0x738) + 0x54) * *(float*)(p + 0x2734);
+            else
+                damage.damage = 6800.0f * *(float*)(*(u8**)(p + 0x738) + 0x54);
+            damage.hash = 0x4C0B677C;
+            damage.bone = -1;
+            damage.unk4C = 0.0f;
+            SendMsg(fn_800498D0(p), 0x407, &damage);
+            command.hash = 0x7FFCFD4F;
+            *(int*)&command.result = 0xB32DAF42;
+            SendMsg(fn_800498D0(p), 0x41D, &command);
+            *(float*)(p + 0x71C) = 0.0f;
+        }
+    }
+
+    if ((*(u32*)(p + 0x7B4) & 0x80000) != 0 && *(float*)(p + 0x648) < 1.0f)
+    {
+        *(float*)(p + 0x648) += 0.001f * (2.5f * *(float*)(p + 0x14FC));
+        *(float*)(p + 0x648) = (*(float*)(p + 0x648) < 0.0f) ? 0.0f
+                               : (*(float*)(p + 0x648) > 1.0f) ? 1.0f : *(float*)(p + 0x648);
+        *(float*)(p + 0x64C) = (float)-*(int*)(p + 0xA14);
+    }
+    else if ((*(u32*)(p + 0x7B4) & 0x80000) == 0 && (*(u32*)(p + 0x7B4) & 0x2000000) == 0 &&
+             *(float*)(p + 0x648) > 0.0f)
+    {
+        *(float*)(p + 0x648) -= 0.001f * (2.5f * *(float*)(p + 0x14FC));
+        *(float*)(p + 0x648) = (*(float*)(p + 0x648) < 0.0f) ? 0.0f
+                               : (*(float*)(p + 0x648) > 1.0f) ? 1.0f : *(float*)(p + 0x648);
+        *(float*)(p + 0x64C) = (float)-*(int*)(p + 0xA14);
+    }
+
+    {
+        int type = 0;
+
+        if (*(int**)(p + 0x26C8) != 0)
+            type = **(int**)(p + 0x26C8);
+        switch (type)
+        {
+            case 0x1091C:
+            case 0xA7F71344:
+                *(int*)(p + 0x644) = (int)(150.0f * (fn_800A1418(180.0f * *(float*)(p + 0x648)) - 1.0f) * 0.5f);
+                break;
+            default:
+                *(int*)(p + 0x644) = (int)(300.0f * (fn_800A1418(180.0f * *(float*)(p + 0x648)) - 1.0f) * 0.5f);
+                break;
+        }
+    }
+
+    if (*(int*)(p + 0x334) != 0 || *(int*)(p + 0x330) != 0)
+        targetY = targetX = 0.0f;
+
+    if (local.x != targetX)
+    {
+        if (local.x < targetX)
+        {
+            local.x += dt * accel;
+            local.x = (local.x < targetX) ? local.x : targetX;
+        }
+        else if (local.x > targetX)
+        {
+            local.x -= dt * accel;
+            local.x = (local.x > targetX) ? local.x : targetX;
+        }
+    }
+    if (local.y != targetY)
+    {
+        if (local.y < targetY)
+        {
+            local.y += dt * accel;
+            local.y = (local.y < targetY) ? local.y : targetY;
+        }
+        else if (local.y > targetY)
+        {
+            local.y -= dt * accel;
+            local.y = (local.y > targetY) ? local.y : targetY;
+        }
+    }
+
+    if (*(u32*)(p + 0x7B4) & 0x800000)
+    {
+        local.x = 0.0f;
+        local.y = 0.0f;
+    }
+
+    if (*(u32*)(p + 0x678) & 0x40)
+    {
+        // circles around: the sideways step over the circumference of the circle of radius 0x5B4
+        *(float*)(p + 0x690) += 360.0f * (local.x * dt / (3.1415927f * (2.0f * *(float*)(p + 0x5B4))));
+        MtxSetEuler(&mtx, (Vec3*)(p + 0x688));
+        PlacementToMatrix((Mtx34*)p, (PlaceF*)&mtx);
+        fn_800A0168(&inv, &mtx);
+        fn_800A0030(p + 0x650, &inv, &local);
+    }
+    else
+    {
+        fn_800A0168(&inv, &mtx);
+        fn_800A0030(p + 0x650, &inv, &local);
+    }
+
+    if (*(u32*)(p + 0x50) & 0x20000000)
+    {
+        *(float*)(p + 0x27E0) -= dt;
+        *(u32*)(p + 0x7B4) |= 0x40000;
+        *(u32*)(p + 0x7B4) &= ~0x1000u;
+        if (*(float*)(p + 0x27E0) <= 0.0f || *(int*)(p + 0x964) != 0 || *(int*)(p + 0x960) != 0 ||
+            *(int*)(p + 0x9E4) != 0)
+        {
+            fn_80045EBC(p);
+        }
+        else
+        {
+            float push = 0.75f * *(float*)(p + 0x27D8);
+
+            fn_800E1098(push * (*(float*)(p + 0x27E0) / *(float*)(p + 0x27DC)) + push, (float*)(p + 0x650),
+                        (float*)(p + 0x27E8));
+            *(float*)(p + 0x658) = *(float*)(p + 0x27D8) * (*(float*)(p + 0x27E0) / *(float*)(p + 0x27DC)) /
+                                   *(float*)(p + 0x27E4);
+        }
+    }
+
+    stick = *(float*)(p + 0x394) * *(float*)(p + 0x394) + *(float*)(p + 0x38C) * *(float*)(p + 0x38C);
+    if (VecIsZero(&local))
+    {
+        direction = -1;
+    }
+    else
+    {
+        Vec3 dir;
+        float dot;
+
+        VecNormalizeC(&dir, &local);
+        dot = forward.x * dir.x + forward.y * dir.y + forward.z * dir.z;
+        if (dot > -0.707f && dot < 0.707f)
+        {
+            if (right.x * dir.x + right.y * dir.y + right.z * dir.z > 0.0f)
+                direction = 3;
+            else
+                direction = 2;
+        }
+        else if (dot <= -0.707f)
+        {
+            direction = 1;
+        }
+        else
+        {
+            direction = 0;
+        }
+    }
+
+    oldState = *(int*)(p + 0x73C);
+    if (stick > 0.5f)
+    {
+        switch (direction)
+        {
+            case 0:
+                *(int*)(p + 0x73C) = 3;
+                break;
+            case 1:
+                *(int*)(p + 0x73C) = 0xD;
+                break;
+            case 3:
+                *(int*)(p + 0x73C) = 0xA;
+                break;
+            case 2:
+                *(int*)(p + 0x73C) = 9;
+                break;
+        }
+    }
+    else if (stick > 0.125f)
+    {
+        switch (direction)
+        {
+            case 0:
+                *(int*)(p + 0x73C) = 2;
+                break;
+            case 1:
+                *(int*)(p + 0x73C) = 0xC;
+                break;
+            case 3:
+                *(int*)(p + 0x73C) = 8;
+                break;
+            case 2:
+                *(int*)(p + 0x73C) = 7;
+                break;
+        }
+    }
+    else if (stick > 0.0f)
+    {
+        switch (direction)
+        {
+            case 0:
+                *(int*)(p + 0x73C) = 1;
+                break;
+            case 1:
+                *(int*)(p + 0x73C) = 0xB;
+                break;
+            case 3:
+                *(int*)(p + 0x73C) = 6;
+                break;
+            case 2:
+                *(int*)(p + 0x73C) = 5;
+                break;
+        }
+    }
+    else
+    {
+        *(int*)(p + 0x73C) = 0;
+    }
+    if (oldState != *(int*)(p + 0x73C))
+        *(u32*)(p + 0x678) |= 0x80;
+}
 
 // TODO fn_80074D68 (0x7F8 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
 extern "C" void fn_80074D68(void);
@@ -4545,13 +5040,6 @@ float* PlayerGetGunVec(void* owner)
 }
 
 int FxFind(const char* name);
-struct GhostFxPair
-{
-    int speed[2];
-};
-
-extern "C" GhostFxPair lbl_804D2990;
-
 // Looks up the two ghost speed effects (names from the retail string pool).
 void PlayerInitGhostFx(void)
 {
