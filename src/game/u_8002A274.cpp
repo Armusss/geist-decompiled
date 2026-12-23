@@ -9,6 +9,8 @@
 // (defined earlier here), so unlike u_800265C8.cpp this file is built with automatic inlining.
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include <dolphin/types.h>
+#include <dolphin/gx.h>
 #include "game/types.h"
 
 typedef unsigned char u8;
@@ -69,6 +71,15 @@ float fn_800E1020(const Vec3* v);
 void fn_800E1098(Vec3* out, const Vec3* in, float length);
 }
 void LinkInfoInit(void* m);
+void GfxSetVtxDesc(int desc);
+void GfxSetMaterial(void* material);
+void GfxSetCullMode(int mode);
+void GfxSetBlendMode(int a, int b, int c, int d);
+extern "C" {
+void fn_800097F0();
+void fn_8000FF7C();
+int fn_80010448(int id, int alpha);
+}
 
 // Hit result shared by the ray tests (0x803DE5D8, 0x5C bytes).
 struct RayHit {
@@ -381,6 +392,54 @@ extern "C" int fn_8002A274(Vec3* start, Vec3* end, Vec3* center, Vec3* axis, Vec
         }
     }
     return 0;
+}
+
+// 0x8002AAC4 (called from DbRoom under this placeholder name): debug draw of the collision mesh of a stream slot,
+// one textured triangle per face. surface 0 draws the unflagged faces, -1 the flagged (bit 7) ones; otherwise the
+// faces with that surface value.
+extern "C" int fn_8002AAC4(int index, u32 surface) {
+    int i;
+
+    lbl_804D42F8 = &lbl_804D42E4[index];
+    if (lbl_804D42F8->count0 == 0 || lbl_804D42F8->linkCount == 0)
+        return 0;
+    if (lbl_804D42F8->buffer == 0)
+        return 0;
+    lbl_804D42F0 = (Vec3*)lbl_804D42F8->data28;
+    lbl_804D42F4 = (CollTri*)lbl_804D42F8->data2C;
+    GfxSetVtxDesc(2);
+    GfxSetMaterial(0);
+    GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+    GXSetAlphaUpdate(GX_TRUE);
+    GXSetColorUpdate(GX_TRUE);
+    GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+    GfxSetCullMode(1);
+    GfxSetBlendMode(1, 1, 1, 3);
+    fn_80010448(-3, 1);
+    for (i = 0; i < lbl_804D42F8->count4; i++) {
+        u32 id = lbl_804D42F4[i].surface & 0xFF;
+        int flag = lbl_804D42F4[i].surface & 0x80;
+        if ((!flag && surface == 0) || (flag && surface == -1) || id == surface) {
+            GXBegin(GX_TRIANGLES, GX_VTXFMT2, 3);
+            CollTri* tri = &lbl_804D42F4[i];
+            GXPosition3f32(lbl_804D42F0[tri->v[0]].x, lbl_804D42F0[tri->v[0]].y, lbl_804D42F0[tri->v[0]].z);
+            GXColor4u8(255, 0, 0, 255);
+            GXTexCoord2f32(0.0f, 1.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(lbl_804D42F0[tri->v[1]].x, lbl_804D42F0[tri->v[1]].y, lbl_804D42F0[tri->v[1]].z);
+            GXColor4u8(0, 255, 0, 255);
+            GXTexCoord2f32(1.0f, 0.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(lbl_804D42F0[tri->v[2]].x, lbl_804D42F0[tri->v[2]].y, lbl_804D42F0[tri->v[2]].z);
+            GXColor4u8(0, 0, 255, 255);
+            GXTexCoord2f32(1.0f, 1.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXEnd();
+        }
+    }
+    fn_8000FF7C();
+    fn_800097F0();
+    return 1;
 }
 
 extern "C" {
@@ -1608,8 +1667,6 @@ extern "C" int fn_80032200() {
 // ---- Functions not drafted yet (declarations only; retail assembly is used for them) ----
 
 // ---- Functions not drafted yet ----
-// TODO (not drafted yet, 0x28C bytes at 0x8002AAC4)
-extern "C" void fn_8002AAC4();
 // TODO (not drafted yet, 0x3CC bytes at 0x8002AD50)
 extern "C" void fn_8002AD50();
 // TODO (not drafted yet, 0x644 bytes at 0x8002B11C)
