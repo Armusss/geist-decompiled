@@ -1580,9 +1580,6 @@ s32 HazardTrackTarget(f32 dist, s32 type, HazardMsgPort* port, HazardTrackActor*
     return 1;
 }
 
-// Averages an aim direction toward the nearest of the tracked targets and
-// returns the accumulated weight. Writes the direction into out (0 when none).
-// TODO (not drafted yet, 0x5E8 bytes at 0x8012366C): HazardTargetAimDir
 f32 HazardTargetAimDir(HazardTrackActor* self, Vec3* out);
 
 // Reply of the 0x400 message: word 0 is the object the target belongs to.
@@ -1603,6 +1600,177 @@ extern "C" s32 fn_800BAF40(void*);
 extern "C" void fn_800BC5A8(void*, void*);
 extern "C" void fn_800BC56C(void*, void*);
 extern "C" void* memset(void*, int, unsigned long);
+
+// Removes a handle from the target list; false when it is not in it. Retail expands this block where a
+// target stops answering.
+static inline s32 HazardTargetRemove(HazardTargetList* list, s32 handle) {
+    s32 index = -1;
+
+    for (s32 i = 0; i < list->count; i++) {
+        if (list->items[i] == handle) {
+            index = i;
+            break;
+        }
+    }
+    if (index != -1) {
+        for (; index < list->count - 1; index++) {
+            list->items[index] = list->items[index + 1];
+        }
+        list->count--;
+        list->items[list->count] = -1;
+        return 1;
+    }
+    return 0;
+}
+
+// The swept segment ahead of the hazard and the closest target capsule found along it.
+struct HazardAimSweep {
+    Vec3 start;    // 0x00
+    Vec3 end;      // 0x0C
+    Vec3 bottom;   // 0x18, capsule of the closest target
+    Vec3 top;      // 0x24
+    f32 radius;    // 0x30
+    f32 t;         // 0x34, position of the closest point along the segment
+    f32 dist;      // 0x38, its squared distance
+};
+
+// Sums a steering direction away from the tracked targets ahead of the hazard and returns the accumulated
+// weight. Writes the direction into out (0 when none).
+f32 HazardTargetAimDir(HazardTrackActor* self, Vec3* out) {
+    HazardTrackOwner* owner = self->owner;
+
+    if (self == 0) {
+        return 0.0f;
+    }
+    HazardTargetList* list = owner->list;
+    if (list == 0) {
+        return 0.0f;
+    }
+    if (list->count <= 0) {
+        return 0.0f;
+    }
+
+    f32 weight = 0.0f;
+    out->x = 0.0f;
+    out->y = 0.0f;
+    out->z = 0.0f;
+
+    for (s32 i = 0; i < list->count; i++) {
+        HazardAimSweep sweep;
+        Mtx34 matrix;
+        HazardTargetProbe probe;
+        Vec3 push;
+        Vec3 bottom;
+        Vec3 top;
+        Vec3 near;
+        Vec3 side;
+        f32 t;
+
+        sweep.dist = 999999.0f;
+        sweep.t = 1.1f;
+        sweep.radius = self->field900;
+        sweep.start.x = (f32)self->posFixed[0];
+        sweep.start.y = (f32)self->posFixed[1];
+        sweep.start.z = (f32)self->posFixed[2];
+        sweep.end.x = self->moveDir[0];
+        sweep.end.y = self->moveDir[1];
+        sweep.end.z = self->moveDir[2];
+        sweep.end.x *= 5.0f;
+        sweep.end.y *= 5.0f;
+        sweep.end.z *= 5.0f;
+        sweep.end.x = sweep.start.x + sweep.end.x;
+        sweep.end.y = sweep.start.y + sweep.end.y;
+        sweep.end.z = sweep.start.z + sweep.end.z;
+
+        if (SendMsg(list->items[i], 0x400, &probe) == 0) {
+            if (HazardTargetRemove(owner->list, list->items[i])) {
+                i--;
+                list->timer = 5000.0f;
+            }
+            continue;
+        }
+
+        HazardTargetActor* target = (HazardTargetActor*)probe.object;
+        bottom.x = (f32)target->posFixed[0];
+        bottom.y = (f32)target->posFixed[1];
+        bottom.z = (f32)target->posFixed[2];
+        top.x = 0.0f;
+        top.y = 0.0f;
+        top.z = 0.0f;
+        top.x += bottom.x;
+        top.y += bottom.y;
+        top.z += bottom.z;
+
+        f32 dist = SegmentClosestSquaredDist(&sweep.start.x, &sweep.end.x, &bottom.x, &top.x, &t);
+        f32 reach = 4500.0f + sweep.radius;
+        if (dist < reach * reach * 1.5f && t < sweep.t && t > 0.0f) {
+            sweep.t = t;
+            sweep.dist = dist;
+            sweep.bottom = bottom;
+            sweep.top = top;
+        }
+
+        near.x = sweep.end.x - sweep.start.x;
+        near.y = sweep.end.y - sweep.start.y;
+        near.z = sweep.end.z - sweep.start.z;
+        near.x *= sweep.t;
+        near.y *= sweep.t;
+        near.z *= sweep.t;
+        near.x += sweep.start.x;
+        near.y += sweep.start.y;
+        near.z += sweep.start.z;
+        side.x = sweep.top.x - sweep.bottom.x;
+        side.y = sweep.top.y - sweep.bottom.y;
+        side.z = sweep.top.z - sweep.bottom.z;
+        side.x *= sweep.t;
+        side.y *= sweep.t;
+        side.z *= sweep.t;
+        side.x += sweep.bottom.x;
+        side.y += sweep.bottom.y;
+        side.z += sweep.bottom.z;
+
+        ActorGetMatrix(&matrix, (Actor*)self);
+        fn_800A0030(&near, &matrix, &near);
+        fn_800A0030(&side, &matrix, &side);
+
+        f32 dy = side.y - near.y;
+        push.x = 0.0f;
+        push.y = 0.0f;
+        push.z = 0.0f;
+        if (dy > 5.0f) {
+            push.y = -512.0f;
+        } else if (dy < -5.0f) {
+            push.y = 512.0f;
+        }
+        f32 dx = side.x - near.x;
+        if (dx > 5.0f) {
+            push.x = -512.0f;
+        } else if (dx < -5.0f) {
+            push.x = 512.0f;
+        } else if (side.x < 0.0f) {
+            push.x = 512.0f;
+        } else {
+            push.x = -512.0f;
+        }
+        fn_800A0168(&matrix, &matrix);
+        fn_800A0030(&push, &matrix, &push);
+        out->x += push.x;
+        out->y += push.y;
+        out->z += push.z;
+        fn_800E1098(out, out, self->scale2AC * self->timerCut / 1000.0f);
+
+        if (sweep.t <= 0.2f) {
+            weight += 1.0f;
+        } else {
+            weight += 0.2f + (0.8f - 0.8f * (sweep.t - 0.2f) / 0.8f);
+        }
+    }
+
+    if (list->count > 0) {
+        return weight;
+    }
+    return 0.0f;
+}
 
 // Keeps the hazard's list of tracked targets current: adopts the target the
 // controller points at and drops entries that no longer answer the 0x400 query.
