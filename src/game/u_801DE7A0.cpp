@@ -11,20 +11,21 @@
 //   Bees file. The module hooks after them are another file (u_801E0850): see there.
 // Names are descriptive guesses; unmatched against retail unless noted.
 
+#include <dolphin/types.h>
+#include <dolphin/gx.h>
 #include "game/types.h"
 #include "game/string.h"
 #include "game/bufarray.h"
+#include "game/msg.h"
 
-typedef unsigned long u32;
-typedef unsigned short u16;
-typedef unsigned char u8;
-
-#define NULL 0
-
+#undef NULL
+#define NULL 0   // C++ null for the object pointers below (the SDK headers define (void*)0)
 
 // Trail description passed to TrailCreate (0x3C bytes; see u_802D3090.cpp).
+struct Trail;
+
 struct TrailDesc {
-    int unk0;            // 0x00
+    Trail* trail;        // 0x00: the message handler stores the addressed trail here
     int owner;           // 0x04
     int asset;           // 0x08
     int segments;        // 0x0C
@@ -38,21 +39,36 @@ struct TrailDesc {
     float unk2C;         // 0x2C
     int texture;         // 0x30
     unsigned char color[3]; // 0x34
-    char pad37[5];       // 0x37
+    int id;              // 0x38: reply of the create message
 };
 
-// A live trail (only the fields read here).
+// A live trail (0xA4 bytes): an actor-like object (position at +0x24, handle at +0x38, flag word at +0x4C,
+// bounds at +0x50) whose points are a linked list in the node pool.
 struct Trail {
-    u8 pad00[0x38];
+    u8 pad00[0x24];
+    IVec3 pos;           // 0x24: position of the newest node
+    u8 pad30[0x38 - 0x30];
     u32 handle;          // 0x38
     u8 pad3C[0x4C - 0x3C];
     u32 flags;           // 0x4C: 0x20000 = runs on unscaled time
-    u8 pad50[0x68 - 0x50];
-    int state;           // 0x68: -1 = being destroyed
-    u8 pad6C[0x70 - 0x6C];
+    int boundsMin[3];    // 0x50
+    int boundsMax[3];    // 0x5C
+    int owner;           // 0x68: -1 = being destroyed
+    int asset;           // 0x6C
     u32 drawFlags;       // 0x70: fn_801DE7DC sets the low three bits
-    u8 pad74[0x78 - 0x74];
+    int segments;        // 0x74: a node expires at this age
     int unk78;           // 0x78
+    float width;         // 0x7C
+    float unk80;         // 0x80
+    float unk84;         // 0x84
+    float unk88;         // 0x88
+    float unk8C;         // 0x8C
+    float unk90;         // 0x90
+    float rise;          // 0x94: upward speed of the nodes
+    short head;          // 0x98: newest node, -1 = none
+    short tail;          // 0x9A: last node
+    int texture;         // 0x9C
+    u8 color[3];         // 0xA0
 };
 
 // The live trail list: vtables 0x803ADD90 (BufferArray<Trail*>) and 0x803ADDB0 (BufferPtrArray<Trail>); the
@@ -69,11 +85,20 @@ static inline void ListResize(TrailList* list, u32 bytes) {
 
 // Trail segment pool node (0x34 bytes; free-list link at 0x32).
 struct TrailNode {
-    u8 pad00[0x32];
+    Vec3 pos;            // 0x00
+    Vec3 unk0C;          // 0x0C
+    Vec3 unk18;          // 0x18
+    u8 pad24[0x30 - 0x24];
+    short age;           // 0x30
     short next;          // 0x32
 };
 
 extern TrailList* lbl_804D5200;
+extern int lbl_804D5204;         // trail handle counter
+extern TrailNode* lbl_804D5208;  // node pool
+extern int lbl_804D520C;         // head of the pool's free list
+extern Placement* lbl_804D5214;  // bone placements of the last owner asked
+extern u8* lbl_804D5218;         // its bone remap table
 
 int AssetFind(u32 group, u32 name);
 void CrouchNop();
@@ -95,7 +120,29 @@ void fn_801E3A88(void);
 void fn_801E3E14(void);
 void fn_801E5E44(void);
 void fn_801DECA8(float dt);
+void fn_8000F60C(int tex);
+int fn_8000FECC(int tex);
+void fn_800092CC(void);
+void fn_801D8FC8(void);
+void fn_8010F7EC(void);
+int fn_801D89A4(int mode);
+int fn_80010448(int tex, int mode);
+void fn_80010330(int tex, int mode);
+void fn_80105D84(int clock);
+void PSVECScale(const Vec3* src, Vec3* dst, float scale);
+void PSVECAdd(const Vec3* a, const Vec3* b, Vec3* out);
+int SendMsg(int to, int msg, void* data);
+void PSVECSubtract(const Vec3* a, const Vec3* b, Vec3* out);
+float PSVECSquareMag(const Vec3* v);
 }
+void GfxSetVtxDesc(int desc);
+void GfxSetMaterial(void* material);
+void GfxSetCullMode(int mode);
+void DeferAdd(int priority, Vec3* pos, void (*draw)(void*), void* arg);
+void ActorFn800231A8(Actor* a);
+void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
+void ActorUnlinkOwnerObjects(Actor* a);
+void ActorRelinkOwners(Actor* a);
 
 //@@801DE7A0
 // Preloads the trail texture (the same asset fn_801DE7DC draws with); the trail module's load hook.
@@ -107,15 +154,16 @@ extern "C" void fn_801DE7A0(void) {
 }
 //@@end
 
-// TODO (not drafted yet, 0x1DC bytes at 0x801DE990)
 extern "C" int fn_801DE990(TrailDesc* d);
+extern "C" int fn_801DF840(int msg, void* data);
+extern "C" void fn_801E00C0(Trail* t);
 
-// Finds a live trail by handle (low 24 bits). Inline: retail's found path branches to a second null test of the
+// Finds a live trail by its index (the low 24 bits of its handle). Inline: retail's found path branches to a second null test of the
 // result (`bne; b` to `cmplwi r3,0`), the shape of an inlined return; written out in the caller it gives `beq`.
-inline Trail* TrailFind(int id) {
+inline Trail* TrailFind(u32 index) {
     for (Trail** p = lbl_804D5200->Begin(); p != lbl_804D5200->End(); p++) {
         Trail* t = *p;
-        if ((t->handle & 0xFFFFFF) - (id & 0xFFFFFF) == 0) {
+        if ((t->handle & 0xFFFFFF) - index == 0) {
             return t;
         }
     }
@@ -159,7 +207,7 @@ extern "C" int fn_801DE7DC(int owner, unsigned long asset) {
     int id = fn_801DE990(&d);
 
     if (id != -1) {
-        Trail* t = TrailFind(id);
+        Trail* t = TrailFind(id & 0xFFFFFF);
 
         t->drawFlags |= 7;
         t->unk78 = 4;
@@ -173,9 +221,9 @@ void TrailDestroy(int id) {
     if (id == -1) {
         return;
     }
-    Trail* t = TrailFind(id);
+    Trail* t = TrailFind(id & 0xFFFFFF);
     if (t != NULL) {
-        t->state = -1;
+        t->owner = -1;
     }
 }
 //@@end
@@ -188,9 +236,65 @@ int TrailCreate(TrailDesc* d) {
 }
 //@@end
 
-extern int lbl_804D5204;
-extern TrailNode* lbl_804D5208;
-extern int lbl_804D520C;
+// The next trail handle (kind 0x57). Inline: the same counter step is repeated in the message handler.
+static inline int TrailNewHandle() {
+    return (++lbl_804D5204 & 0xFFFFFF) | 0x57000000;
+}
+
+// Allocates a trail and appends it to the list. Inline: retail zeroes the result on failure and then tests it
+// again (`bne; li r31,0; b` to `cmplwi r31,0`), the null check of an inlined allocator repeated by the caller.
+static inline Trail* TrailAlloc() {
+    Trail* t = (Trail*)VAlloc(sizeof(Trail));
+
+    if (t == NULL) {
+        return NULL;
+    }
+    *(Trail**)lbl_804D5200->Insert((char*)lbl_804D5200->End(), sizeof(Trail*)) = t;
+    t->head = -1;
+    t->tail = -1;
+    return t;
+}
+
+//@@801DE990
+// Creates a trail from the description; returns its handle, -1 if there is no memory.
+extern "C" int fn_801DE990(TrailDesc* d) {
+    Trail* t = TrailAlloc();
+
+    if (t != NULL) {
+        fn_8000F874(d->texture);
+        t->drawFlags = d->unk1C;
+        t->unk78 = 0;
+        t->owner = d->owner;
+        t->asset = d->asset;
+        t->segments = d->segments;
+        t->width = d->width;
+        t->unk80 = d->unk14;
+        t->unk84 = d->unk18;
+        t->unk88 = d->unk20;
+        t->unk90 = d->unk24;
+        t->unk8C = d->unk28;
+        t->rise = d->unk2C;
+        t->texture = d->texture;
+        t->color[0] = d->color[0];
+        t->color[1] = d->color[1];
+        t->color[2] = d->color[2];
+        t->boundsMin[0] = -d->width;
+        t->boundsMin[1] = -d->width;
+        t->boundsMin[2] = -d->width;
+        t->boundsMax[0] = d->width;
+        t->boundsMax[1] = d->width;
+        t->boundsMax[2] = d->width;
+
+        int handle = TrailNewHandle();
+
+        ActorFn8002378C((Actor*)t, handle, 0, (int)fn_801DF840, (int)t->boundsMin, 0, 0x20000);
+        t->flags |= 0x20000;
+        ActorFn800231A8((Actor*)t);
+        return handle;
+    }
+    return -1;
+}
+//@@end
 
 //@@801DEB6C
 // Trail module shutdown: frees every live trail, empties the list, frees the segment pool and the list.
@@ -259,23 +363,359 @@ extern "C" void fn_801DED94(void) {
 }
 //@@end
 
-// TODO (not drafted yet, 0x28C bytes at 0x801DEF0C)
+//@@801DEF0C
+// The trail module's message handler: `to` is 0 for create / destroy requests, else a trail's index.
+extern "C" int fn_801DEF0C(int to, int msg, void* data, void* ctx) {
+    TrailDesc* d = (TrailDesc*)data;
+    Trail* t = TrailFind(to);
+
+    if (t != NULL) {
+        d->trail = t;
+    } else {
+        d->trail = NULL;
+    }
+    if (to == 0) {
+        switch (msg) {
+        case 0x4200:
+            d->id = TrailCreate(d);
+            return d->id != -1;
+        case 0x4201:
+            TrailDestroy(d->owner);
+            return 1;
+        }
+    } else {
+        switch (msg) {
+        case 0x4201:
+            TrailFind(to);  // result unused: retail keeps only the search loop
+            TrailDestroy(TrailNewHandle());
+            break;
+        case 0: {
+            Trail* found = TrailFind(to);
+            if (found != NULL) {
+                fn_801E00C0(found);
+            }
+            break;
+        }
+        case 0x400:
+            d->trail = TrailFind(to);
+            break;
+        }
+    }
+    return 0;
+}
+//@@end
 
 
-// TODO (not drafted yet, 0x6A8 bytes at 0x801DF198)
+// Reply of the 0x411 / 0x412 query to a trail's owner (0x40 bytes).
+struct TrailAttachQuery {
+    int unk0;            // 0x00
+    int asset;           // 0x04: in
+    Placement* bones;    // 0x08
+    u8* remap;           // 0x0C
+    Placement place;     // 0x10
+};
+
+extern "C" TrailNode* fn_801DF948(Trail* t, Vec3* pos);
+
+//@@801DF198
+// Updates one trail: ages and raises its nodes, frees the expired ones, extends it at the owner's position and
+// refreshes its bounds. Returns 0 once a trail without an owner has no node left.
+extern "C" int fn_801DF198(Trail* t, float dt) {
+    int i;
+    int step = (int)dt;
+    float rise = step * t->rise;
+
+    for (i = t->head; i != -1; i = lbl_804D5208[i].next) {
+        lbl_804D5208[i].pos.z += rise;
+        lbl_804D5208[i].age += step;
+    }
+    short last = t->head;
+
+    if (last != -1) {
+        if (lbl_804D5208[t->tail].age >= t->segments) {
+            if (lbl_804D5208[last].age >= t->segments) {
+                lbl_804D5208[t->tail].next = lbl_804D520C;
+                lbl_804D520C = t->head;
+                t->head = -1;
+                t->tail = -1;
+            } else {
+                while (lbl_804D5208[lbl_804D5208[last].next].age < t->segments) {
+                    last = lbl_804D5208[last].next;
+                }
+                lbl_804D5208[t->tail].next = lbl_804D520C;
+                lbl_804D520C = lbl_804D5208[last].next;
+                lbl_804D5208[last].next = -1;
+                t->tail = last;
+            }
+        }
+    }
+    if (t->owner != -1) {
+        TrailAttachQuery q;
+        Placement* attach = NULL;
+        float dist = 0.0f;
+
+        if (lbl_804D3278 != t->owner) {
+            int msg = 0x412;
+
+            if (t->drawFlags & 2) {
+                msg = 0x411;
+            }
+
+            q.asset = t->asset;
+            if (SendMsg(t->owner, msg, &q) != 0) {
+                if (q.bones != NULL && q.remap != NULL) {
+                    lbl_804D3278 = t->owner;
+                    lbl_804D5214 = q.bones;
+                    lbl_804D5218 = q.remap;
+                }
+                attach = &q.place;
+            }
+        } else {
+            if (t->asset > -1) {
+                int bone = lbl_804D5218[t->asset];
+
+                if (bone != 0xFF) {
+                    attach = &lbl_804D5214[bone];
+                } else {
+                    attach = lbl_804D5214;
+                }
+            } else {
+                attach = lbl_804D5214;
+            }
+        }
+        if (attach != NULL) {
+            Vec3 pos;
+            Vec3 diff;
+
+            pos.x = attach->pos.x;
+            pos.y = attach->pos.y;
+            pos.z = attach->pos.z;
+            if (t->head != -1) {
+                PSVECSubtract(&pos, &lbl_804D5208[t->head].pos, &diff);
+                dist = PSVECSquareMag(&diff);
+                if (dist > 1048576.0f) {
+                    TrailNode* n = &lbl_804D5208[t->head];
+
+                    n->unk18.x = 0.0f;
+                    n->unk18.y = 0.0f;
+                    n->unk18.z = 0.0f;
+                    n->unk0C.x = 0.0f;
+                    n->unk0C.y = 0.0f;
+                    n->unk0C.z = 0.0f;
+                }
+            }
+            if (!(dist > 0.0f && dist < 2.0f * (t->unk8C * t->unk8C))) {
+                TrailNode* n = fn_801DF948(t, &pos);
+
+                if (n != NULL && dist > 1048576.0f) {
+                    n->unk18.x = 0.0f;
+                    n->unk18.y = 0.0f;
+                    n->unk18.z = 0.0f;
+                    n->unk0C.x = 0.0f;
+                    n->unk0C.y = 0.0f;
+                    n->unk0C.z = 0.0f;
+                }
+            }
+        }
+    } else if (t->head == -1) {
+        if (t->texture > -1) {
+            fn_8000F60C(t->texture);
+        }
+        ActorUnlinkOwnerObjects((Actor*)t);
+        return 0;
+    }
+    t->pos.x = lbl_804D5208[t->head].pos.x;
+    t->pos.y = lbl_804D5208[t->head].pos.y;
+    t->pos.z = lbl_804D5208[t->head].pos.z;
+    i = t->head;
+    if (i != -1) {
+        Vec3 min = {1000000000.0f, 1000000000.0f, 10000000000.0f};
+        Vec3 max = {-1000000000.0f, -1000000000.0f, -10000000000.0f};
+
+        for (; i != -1; i = lbl_804D5208[i].next) {
+            TrailNode* n = &lbl_804D5208[i];
+
+            min.x = n->pos.x < min.x ? n->pos.x : min.x;
+            min.y = n->pos.y < min.y ? n->pos.y : min.y;
+            min.z = n->pos.z < min.z ? n->pos.z : min.z;
+            max.x = n->pos.x > max.x ? n->pos.x : max.x;
+            max.y = n->pos.y > max.y ? n->pos.y : max.y;
+            max.z = n->pos.z > max.z ? n->pos.z : max.z;
+        }
+        PSVECSubtract(&min, &lbl_804D5208[t->head].pos, &min);
+        PSVECSubtract(&max, &lbl_804D5208[t->head].pos, &max);
+        t->boundsMin[0] = (int)min.x - t->width;
+        t->boundsMin[1] = (int)min.y - t->width;
+        t->boundsMin[2] = (int)min.z - t->width;
+        t->boundsMax[0] = t->width + (int)max.x;
+        t->boundsMax[1] = t->width + (int)max.y;
+        t->boundsMax[2] = t->width + (int)max.z;
+    }
+    ActorRelinkOwners((Actor*)t);
+    return 1;
+}
+//@@end
 
 
-// TODO (not drafted yet, 0x108 bytes at 0x801DF840)
-extern "C" void fn_801DF840(void);
+//@@801DF840
+// A trail's message callback: unless the owner reports it hidden (message 0x41E), queues the trail's draw.
+extern "C" int fn_801DF840(int msg, void* data) {
+    Trail* t = *(Trail**)data;
+
+    switch (msg) {
+    case 0:
+        if (t->head != -1) {
+            if (!(t->drawFlags & 1)) {
+                QueryMsg q;
+
+                q.hash = 0xDFFA4206;
+                *(int*)&q.result = 1;
+                SendMsg(t->owner, 0x41E, &q);
+                if (*(int*)&q.result != 0) {
+                    DeferAdd(fn_8000FECC(t->texture), &lbl_804D5208[t->head].pos, (void (*)(void*))fn_801E00C0, t);
+                }
+            } else {
+                DeferAdd(fn_8000FECC(t->texture), &lbl_804D5208[t->head].pos, (void (*)(void*))fn_801E00C0, t);
+            }
+        }
+        break;
+    }
+    return 0;
+}
+//@@end
 
 // TODO (not drafted yet, 0x778 bytes at 0x801DF948)
-extern "C" void fn_801DF948(void);
 
-// TODO (not drafted yet, 0x3BC bytes at 0x801E00C0)
-extern "C" void fn_801E00C0(void);
+// One cross-section of a trail: the node, two points either side along each of its axes, and its colour.
+struct TrailRing {
+    Vec3 p[5];           // 0x00
+    GXColor color;       // 0x3C
+};
 
-// TODO (not drafted yet, 0x27C bytes at 0x801E047C)
-extern "C" void fn_801E047C(void);
+extern int lbl_804D5210;         // state returned by fn_801D89A4 while the trail is drawn
+
+extern "C" void fn_801E047C(TrailRing* a, TrailRing* b, float t0, float t1);
+
+// Builds a node's cross-section; alpha fades with the node's age. Inline: retail repeats the block for the
+// first node and in the loop, each copy with its own pair of scratch vectors on the stack.
+static inline void TrailRingSet(TrailRing* ring, TrailNode* n, float width, int segments, u8 r, u8 g, u8 b) {
+    Vec3 side;
+    Vec3 up;
+    u8 alpha;
+
+    PSVECScale(&n->unk0C, &side, width);
+    PSVECScale(&n->unk18, &up, width);
+    ring->p[0].x = n->pos.x;
+    ring->p[0].y = n->pos.y;
+    ring->p[0].z = n->pos.z;
+    PSVECAdd(&n->pos, &side, &ring->p[1]);
+    PSVECSubtract(&n->pos, &side, &ring->p[2]);
+    PSVECAdd(&n->pos, &up, &ring->p[3]);
+    PSVECSubtract(&n->pos, &up, &ring->p[4]);
+    alpha = (segments - n->age) * 255 / segments;
+    ring->color.r = r;
+    ring->color.g = g;
+    ring->color.b = b;
+    ring->color.a = alpha;
+}
+
+//@@801E00C0
+// Deferred draw of one trail: a textured strip through its nodes, newest first.
+extern "C" void fn_801E00C0(Trail* t) {
+    if (t->head != -1 && lbl_804D5208[t->head].next != -1) {
+        float width = t->width;
+        float v = 0.0f;
+        u32 handle = t->handle;
+        float scroll = t->unk90;
+        int tex = t->texture;
+        TrailRing ring[2];
+        int cur;
+        int i;
+
+        fn_800092CC();
+        GfxSetVtxDesc(2);
+        GfxSetMaterial(0);
+        fn_801D8FC8();
+        fn_8010F7EC();
+        lbl_804D5210 = fn_801D89A4(0);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetColorUpdate(GX_TRUE);
+        GfxSetCullMode(0);
+        GXSetZMode(GX_TRUE, GX_LEQUAL, GX_FALSE);
+        switch (fn_80010448(tex, 1)) {
+        case 2:
+            fn_80010330(tex, 1);
+            break;
+        case 0:
+            fn_80010448(-3, 1);
+            break;
+        case 1:
+            break;
+        }
+        if (scroll) {
+            fn_80105D84((handle << 5) + (int)(lbl_804D51F8 * scroll));
+        }
+        TrailRingSet(&ring[0], &lbl_804D5208[t->head], width, t->segments, t->color[0], t->color[1], t->color[2]);
+        ring[0].color.a = 0;
+        cur = 1;
+        for (i = lbl_804D5208[t->head].next; i != -1; i = lbl_804D5208[i].next) {
+            TrailRingSet(&ring[cur], &lbl_804D5208[i], width, t->segments, t->color[0], t->color[1], t->color[2]);
+            cur = (cur + 1) & 1;
+            if (t->drawFlags & 0x40) {
+                fn_801E047C(&ring[cur], &ring[(cur + 1) & 1], v, v + t->unk88);
+            } else {
+                fn_801E047C(&ring[0], &ring[1], v, v + t->unk88);
+            }
+            v += t->unk88;
+            width += t->unk80;
+            if (t->drawFlags & 0x20) {
+                if (width < t->unk84) {
+                    width = t->unk84;
+                }
+            }
+        }
+        GfxSetCullMode(1);
+        fn_801D89A4(lbl_804D5210);
+    }
+}
+//@@end
+
+// The two strips of a cross-section (indices into TrailRing::p), their texture s values and the alpha of each
+// of the three points (only the middle one is opaque).
+static int sStripOrder[2][3] = {{1, 0, 2}, {3, 0, 4}};
+static float sStripS0[2][3] = {{0.0f, 0.5f, 1.0f}};
+static float sStripS1[2][3] = {{0.0f, 0.5f, 1.0f}, {1.0f, 1.0f, 1.0f}};
+static u8 sStripAlpha[3] = {0, 0xFF, 0};
+
+//@@801E047C
+// Draws the segment between two cross-sections as two crossed strips.
+extern "C" void fn_801E047C(TrailRing* a, TrailRing* b, float t0, float t1) {
+    int i;
+
+    GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT2, 6);
+    for (i = 0; i < 3; i++) {
+        GXPosition3f32(a->p[sStripOrder[0][i]].x, a->p[sStripOrder[0][i]].y, a->p[sStripOrder[0][i]].z);
+        GXColor4u8(a->color.r, a->color.g, a->color.b, sStripAlpha[i] & a->color.a);
+        GXTexCoord2f32(sStripS0[0][i], t0);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXPosition3f32(b->p[sStripOrder[0][i]].x, b->p[sStripOrder[0][i]].y, b->p[sStripOrder[0][i]].z);
+        GXColor4u8(b->color.r, b->color.g, b->color.b, sStripAlpha[i] & b->color.a);
+        GXTexCoord2f32(sStripS1[0][i], t1);
+        GXTexCoord2f32(0.0f, 0.0f);
+    }
+    GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT2, 6);
+    for (i = 0; i < 3; i++) {
+        GXPosition3f32(a->p[sStripOrder[1][i]].x, a->p[sStripOrder[1][i]].y, a->p[sStripOrder[1][i]].z);
+        GXColor4u8(a->color.r, a->color.g, a->color.b, sStripAlpha[i] & a->color.a);
+        GXTexCoord2f32(sStripS0[0][i], t0);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXPosition3f32(b->p[sStripOrder[1][i]].x, b->p[sStripOrder[1][i]].y, b->p[sStripOrder[1][i]].z);
+        GXColor4u8(b->color.r, b->color.g, b->color.b, sStripAlpha[i] & b->color.a);
+        GXTexCoord2f32(sStripS1[0][i], t1);
+        GXTexCoord2f32(0.0f, 0.0f);
+    }
+}
+//@@end
 
 // 0x801E06F8-0x801E0850: the list's template copies (~BufferArray<Trail*>, Commit, Append, GetAlignment and the
 // element loops), emitted after all of the file's own functions.

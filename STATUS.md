@@ -183,6 +183,25 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-22 opus-1 p39 (Phase 1 first drafts; units stay NonMatching; diff words from unit.py):
+  - u_801DE7A0: fn_801DE990, fn_801DEF0C, fn_801DF840 match; fn_801DF198 51 (min/max stack order swapped, two
+    register pairs; a box struct and other declaration orders are worse), fn_801E00C0 3 (`tex` r23 vs r29),
+    fn_801E047C 107 (table base gets an extra copy; extern struct, static struct and a strip inline do not help).
+    TrailFind now takes the low 24 bits (the message handler passes them unmasked). Inlines TrailAlloc (repeated
+    null test), TrailNewHandle (counter step repeated), TrailRingSet (block repeated with own stack vectors).
+  - u_80259AB0: fn_8025AD90, fn_8025EAAC match; fn_8025A138 1 (string pool offset), fn_8025E7F4 15 (where the
+    first String slot address is computed), fn_80259AB0 395 by position (string pool offsets, one extra
+    `mr r0,r3` after fn_800AFD20, a/skin r30/r31). StateEntry's fourth word is the state's name string. Inlines
+    DescribeState (String slots ascend: an inline's locals), AppendText (as u_8011818C), SendAttachCommand (block
+    repeated with own slot), StrHash/toupper (copies of u_802D77AC's).
+  - u_800265C8: fn_800298B4, fn_80029A88 match; fn_80026B50 339, fn_80027158 240 (retail keeps &arr[lo] in a
+    register, one instruction longer), fn_80027CD8 186, fn_80028A98 154, fn_80029F4C 201. 26B50/27CD8/29F4C
+    normalize with a C stand-in (asm_guard); measured with game/vecnorm.h: 26B50 3, 27CD8 120, 29F4C 185. IntSwap
+    and fn_80027158 are inline (retail inlines one level of the recursion). Inlines LightColorSave/Restore.
+  - u_8006C604: fn_80073E80 69, fn_80075560 81, fn_800758E4 371, fn_800769A0 411 (by position; instruction diffs
+    are few: PlayerQueryName store order, String dtor test, register numbers). Scoped auto_inline off around
+    PlayerResetGunTimer (retail calls it from fn_800769A0); this also improved MotionInput/Brake/Path/Sway.
+    Inlines PlayerGroundVelocity (block twice in fn_800758E4) and PlayerResetTurnRamp (four stores, four uses).
 - 2026-12-22 opus-1 p38 (Phase 1 first drafts, five units stay NonMatching; report fuzzy %):
   - u_800C6E8C: fn_800C8564, fn_800C94E4 match; fn_800C8944 99.48 (registers: bitset size, third loop),
     fn_800C8F6C 99.45 (one extra `mr r0,r3; mr r27,r0` after fn_800C7E80). Fixed the inverted handle test in the
