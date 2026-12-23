@@ -86,7 +86,16 @@ struct AimTuning {
     float lookSwayLimit;    // 0x64
 };
 
-struct PadActor;
+// The actor a player possesses or fights with, as far as this unit looks into it.
+struct PadActor {
+    u8 pad000[0x38];
+    u32 id;                 // 0x038 handle, actor type in the top byte
+    u8 pad03C[0x270 - 0x3C];
+    u8 conditions[0xC];     // 0x270
+    float turn;             // 0x27C
+    u8 pad280[0x8F8 - 0x280];
+    int mode;               // 0x8F8
+};
 
 // The player actor, as far as this unit looks into it.
 struct Player {
@@ -150,6 +159,37 @@ int RepelPush(float strength, float swirl, float lift, float inner, float outer,
 extern int lbl_804D4500;
 extern int lbl_804D4504;
 int FxFind(const char* name);
+
+void ActorAim(int* out, Actor* a, int b);
+int FollowGetTargetPos(void* conditions, Vec3* out);
+extern "C" int SendMsg(int to, int msg, void* data);
+int PlayerInHost(Actor* a);
+int PadPressed(int pad, int layout, int button);
+int PadGetState(void);
+float fn_80017084(float x);
+void ScreenPrintf(const char* format, ...);
+extern "C" {
+int fn_802A1D04(void);
+int fn_800BA7FC(int id);
+float fn_800D8BE4(int pad, int layout, int axis, int swapped);
+void fn_8009F63C(Mtx34* out, Actor* a);
+void fn_8009F44C(IVec3* out, Mtx34* m, IVec3* in);
+int FxStart(int fx, int a, int b);
+void fn_8016EEF4(int handle);
+int fn_800E1C04(int pad, int mode, int time, int a, int b, int c, int d);
+}
+
+void AimInputFromPad(float* a, Player* p, Actor* target);
+void AimAssistUpdate(float* a, Player* p, Actor* target);
+
+extern float lbl_804D2890;
+extern float lbl_804D2894;
+extern float lbl_804D2898;
+extern float lbl_804D289C;
+extern float lbl_804D28A0;
+extern float lbl_804D28A4;
+extern float lbl_804D44F0;
+extern int lbl_80394168[10];    // pad button behind each AimBlock::remap value, -1 = none
 
 // Sets the walk-bob amplitude curve.
 void PlayerSetBobAmplitude(float x) {
@@ -509,8 +549,536 @@ void PlayerChargeTick(double dt, Player* p) {
     }
 }
 
-// TODO (not drafted yet, 0x17E8 bytes at 0x80069B78): player weapon-aim target search and lock-on.
-void PlayerAimUpdate(Player* p, float dt);
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
+// whole unit matches: retail does the length math with ps_rsqrte/ps_res here.
+static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// C stand-in for the shared FastSqrt block (u_800E0CB8), under the same rule.
+static inline float FastSqrtC(float x) {
+    float r;
+    if (x <= 0.0f)
+        r = 0.0f;
+    else
+        r = __fres((float)__frsqrte(x));
+    return r;
+}
+
+// Clears the pressed inputs and axes of an aim block. AimInputFromPad has the same block.
+static inline void AimClear(AimBlock* aim) {
+    int i;
+    for (i = 0; i < IN_COUNT; i++) {
+        aim->input[i] = 0;
+        aim->time[i] = 99999.0f;
+    }
+    aim->axis[0] = 0.0f;
+    aim->axis[1] = 0.0f;
+    aim->axis[2] = 0.0f;
+    aim->axis[3] = 0.0f;
+    aim->axis[4] = 0.0f;
+    aim->axis[5] = 0.0f;
+}
+
+// Random value in 0..1.
+static inline float RandUnit(void) {
+    return (float)rand() / 32767.0f;
+}
+
+// Reads the player's pad into the aim block, mixes in the input of the possessed host or of the actor that
+// fights for control, then applies the control options, the idle sway and the push of RepelPush.
+void PlayerAimUpdate(Player* p, float dt) {
+    AimBlock other;             // input of a computer-driven host
+    AimBlock* aim = &p->aim;
+    AimBlock* block = NULL;     // input to mix in
+    float strafeMix = 0.0f;
+    float turnMix = 0.0f;
+    float lookMix = 0.0f;
+    float keep = 1.0f;          // chance to keep the player's own digital input
+    int hostFires = 0;
+    int noInput8 = 0;
+    int i;
+
+    if (p->flags50 & 2) {
+        AimClear(aim);
+    } else {
+        if (PlayerInHost((Actor*)p)) {
+            static float sWave = 0.0f;      // 0x804D4510
+            PadActor* host = NULL;
+            float wave;
+
+            sWave += dt;
+            wave = fn_80017084(0.04f * sWave);
+            if (fn_802A1D04() == 0) {
+                if (p->target != NULL && (int)(p->target->id >> 24) == 0x13) {
+                    host = p->target;
+                    lbl_804D44F0 += dt;
+                    lbl_804D44F0 = lbl_804D44F0 < 4000.0f ? lbl_804D44F0 : 4000.0f;
+                    block = &other;
+                    AimInputFromPad((float*)block, (Player*)p->target, (Actor*)p);
+                } else if ((int)(p->possessed->id >> 24) == 0x13) {
+                    host = p->possessed;
+                    lbl_804D44F0 = 0.0f;
+                    if (host->mode == 1 || host->mode == 2) {
+                        block = &other;
+                        AimInputFromPad((float*)block, (Player*)host, (Actor*)p);
+                    }
+                } else {
+                    lbl_804D44F0 = 0.0f;
+                }
+                if (block != NULL) {
+                    float mix = (lbl_804D2880 + lbl_804D2884) * 0.5f + wave * lbl_804D2888;
+                    Vec3 to;
+
+                    if ((int)(p->possessed->id >> 24) == 0x13) {
+                        float grow = 0.5 + lbl_804D44F0 / 4000.0f;
+                        mix *= grow < 1.5f ? grow : 1.5f;
+                    }
+                    mix *= p->aim.ratio;
+                    mix = mix < 1.0f ? mix : 1.0f;
+                    if (FollowGetTargetPos(host->conditions, &to)) {
+                        int look[3];
+                        Vec3 dir;
+                        Vec3 facing;
+                        float t;
+                        float limit;
+
+                        dir.x = to.x - p->eye.x;
+                        dir.y = to.y - p->eye.y;
+                        dir.z = to.z - p->eye.z;
+                        ActorAim(look, (Actor*)p, 1);
+                        facing.x = (float)look[0];
+                        facing.y = (float)look[1];
+                        facing.z = (float)look[2];
+                        t = (fn_800E1020(&dir) - 2000.0f) / 4000.0f;
+                        t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+                        limit = lbl_804D288C - (2.0f - lbl_804D288C) * t;
+                        VecNormalizeC(&dir, &dir);
+                        VecNormalizeC(&facing, &facing);
+                        strafeMix = mix;
+                        if (dir.x * facing.x + dir.y * facing.y + dir.z * facing.z < limit) {
+                            lookMix = 1.0f;
+                            turnMix = lookMix;
+                        } else {
+                            lookMix = mix;
+                            turnMix = mix;
+                        }
+                    }
+                    if (fn_800BA7FC(0x2C)) {
+                        lookMix = 0.0f;
+                        turnMix = lookMix;
+                        strafeMix = lookMix;
+                        mix = lookMix;
+                    }
+                    keep = 1.0f - mix;
+                }
+            } else {
+                int type;
+
+                host = p->possessed;
+                type = host->id >> 24;
+                if (type == 2) {
+                    Player* driver = (Player*)host;
+
+                    block = &driver->aim;
+                    if (p->unk2798 == -1 && fn_802A1D04() == 3)
+                        noInput8 = 1;
+                    for (i = 0; i < IN_COUNT; i++) {
+                        block->input[i] = PadPressed(block->pad, block->layout, i);
+                        if (block->input[i] == -99)
+                            block->input[i] = 0;
+                    }
+                    for (i = 0; i < AXIS_COUNT; i++) {
+                        block->axis[i] = fn_800D8BE4(block->pad, block->layout, i, 0);
+                        if (block->axis[i] == -99.0f)
+                            block->axis[i] = 0.0f;
+                    }
+                    if (driver->flags254 & 1)
+                        block->axis[AXIS_LOOK] = -block->axis[AXIS_LOOK];
+                    keep = (lbl_804D2890 + wave * lbl_804D2894) * driver->aim.ratio;
+                    strafeMix = 1.0f - keep;
+                } else if (p->target != NULL && (int)(p->target->id >> 24) == 0x13) {
+                    block = &other;
+                    AimInputFromPad((float*)block, (Player*)p->target, (Actor*)p);
+                    hostFires = 1;
+                    strafeMix = (lbl_804D28A0 + wave * lbl_804D28A4) * p->aim.ratio;
+                    keep = 1.0f - strafeMix;
+                } else if (type == 0x13) {
+                    if (p->unk2798 == -1 && fn_802A1D04() == 3)
+                        noInput8 = 1;
+                    if (host->mode == 1 || host->mode == 2) {
+                        block = &other;
+                        AimInputFromPad((float*)block, (Player*)host, (Actor*)p);
+                        keep = lbl_804D2898 + wave * lbl_804D289C;
+                        strafeMix = 1.0f - keep;
+                    }
+                }
+                lookMix = strafeMix;
+                turnMix = strafeMix;
+            }
+        }
+
+        for (i = 0; i < IN_COUNT; i++) {
+            aim->time[i] += dt;
+            if (aim->remap[i] == 0)
+                aim->input[i] = PadPressed(aim->pad, aim->layout, i);
+            else if (lbl_80394168[aim->remap[i]] != -1)
+                aim->input[i] = PadPressed(aim->pad, 0, lbl_80394168[aim->remap[i]]);
+            else
+                aim->input[i] = 0;
+            if (noInput8 && i == 8)
+                aim->input[i] = 0;
+            if (block != NULL) {
+                if (i != 14 && i != 23 && i != 10 && RandUnit() >= keep) {
+                    aim->input[i] = block->input[i];
+                } else if (i == 14 || i == 23) {
+                    if (hostFires == 1)
+                        aim->input[i] = block->input[i];
+                }
+            }
+            if (aim->input[i] == -99) {
+                aim->input[i] = 0;
+            } else if (aim->input[i] == 1) {
+                if (aim->time[i] <= 300.0f)
+                    aim->input[i] = 3;
+                aim->time[i] = 0.0f;
+            }
+        }
+
+        {
+            int swapped = aim->options & 1;
+
+            for (i = 0; i < AXIS_COUNT; i++) {
+                aim->axis[i] = fn_800D8BE4(aim->pad, aim->layout, i, swapped);
+                if (aim->axis[i] == -99.0f)
+                    aim->axis[i] = 0.0f;
+                if (i == AXIS_LOOK && (p->flags254 & 1)) {
+                    int t;
+                    aim->axis[AXIS_LOOK] = -aim->axis[AXIS_LOOK];
+                    t = aim->input[IN_LOOK_UP];
+                    aim->input[IN_LOOK_UP] = aim->input[IN_LOOK_DOWN];
+                    aim->input[IN_LOOK_DOWN] = t;
+                }
+            }
+        }
+
+        AimAssistUpdate((float*)p, NULL, NULL);
+
+        if (aim->options & 2) {
+            int t;
+            p->aim.axis[AXIS_MOVE] = -p->aim.axis[AXIS_MOVE];
+            p->aim.axis[AXIS_STRAFE] = -p->aim.axis[AXIS_STRAFE];
+            p->aim.axis[AXIS_TURN] = -p->aim.axis[AXIS_TURN];
+            p->aim.axis[AXIS_LOOK] = -p->aim.axis[AXIS_LOOK];
+            t = p->aim.input[IN_FORWARD];
+            p->aim.input[IN_FORWARD] = p->aim.input[IN_BACKWARD];
+            p->aim.input[IN_BACKWARD] = t;
+            t = p->aim.input[IN_LEFT];
+            p->aim.input[IN_LEFT] = p->aim.input[IN_RIGHT];
+            p->aim.input[IN_RIGHT] = t;
+            t = p->aim.input[IN_LOOK_UP];
+            p->aim.input[IN_LOOK_UP] = p->aim.input[IN_LOOK_DOWN];
+            p->aim.input[IN_LOOK_DOWN] = t;
+            t = p->aim.input[IN_STRAFE_LEFT];
+            p->aim.input[IN_STRAFE_LEFT] = p->aim.input[IN_STRAFE_RIGHT];
+            p->aim.input[IN_STRAFE_RIGHT] = t;
+        }
+
+        // A host that cannot walk turns with the move controls too.
+        if (p->possessed != NULL && ((int)(p->possessed->id >> 24) == 1 || (int)(p->possessed->id >> 24) == 0x13)) {
+            AimTuning* tuning = p->tuning;
+            if (0.0f == tuning->unk08 && 0.0f == tuning->unk0C) {
+                aim->input[IN_LEFT] = aim->input[IN_LEFT] > aim->input[IN_STRAFE_LEFT] ? aim->input[IN_LEFT] : aim->input[IN_STRAFE_LEFT];
+                aim->input[IN_RIGHT] = aim->input[IN_RIGHT] > aim->input[IN_STRAFE_RIGHT] ? aim->input[IN_RIGHT] : aim->input[IN_STRAFE_RIGHT];
+                aim->input[IN_LOOK_UP] = aim->input[IN_LOOK_UP] > aim->input[IN_FORWARD] ? aim->input[IN_LOOK_UP] : aim->input[IN_FORWARD];
+                // Retail stores this one in IN_RIGHT, not in IN_LOOK_DOWN.
+                aim->input[IN_RIGHT] = aim->input[IN_LOOK_DOWN] > aim->input[IN_BACKWARD] ? aim->input[IN_LOOK_DOWN] : aim->input[IN_BACKWARD];
+                if (0.0f == aim->axis[AXIS_TURN])
+                    aim->axis[AXIS_TURN] = aim->axis[AXIS_STRAFE];
+                if (0.0f == aim->axis[AXIS_LOOK]) {
+                    aim->axis[AXIS_LOOK] = aim->axis[AXIS_MOVE];
+                    if (p->flags254 & 1)
+                        aim->axis[AXIS_LOOK] = -aim->axis[AXIS_LOOK];
+                }
+            }
+        }
+
+        if (block != NULL) {
+            for (i = 0; i < AXIS_COUNT; i++) {
+                float mix;
+                float own;
+                if (i == AXIS_LOOK) {
+                    mix = lookMix;
+                    own = 1.0f - lookMix;
+                } else if (i == AXIS_TURN || i == 4) {
+                    mix = turnMix;
+                    own = 1.0f - turnMix;
+                } else {
+                    mix = strafeMix;
+                    own = 1.0f - strafeMix;
+                }
+                aim->axis[i] *= own;
+                aim->axis[i] += mix * block->axis[i];
+            }
+        }
+
+        for (i = 0; i < IN_COUNT; i++) {
+            if (aim->enabled[i] == 0)
+                aim->input[i] = 0;
+        }
+        for (i = 0; i < AXIS_COUNT; i++) {
+            if (aim->axisEnabled[i] == 0)
+                aim->axis[i] = 0.0f;
+        }
+        if ((p->flags50 & 0x100000) && !PlayerInHost((Actor*)p)) {
+            aim->input[8] = 0;
+            aim->input[9] = 0;
+        }
+        if (aim->unk2F0 == 0)
+            aim->input[13] = 0;
+        if (aim->input[19] != 0) {
+            aim->axis[AXIS_STRAFE] = aim->axis[AXIS_TURN];
+            aim->axis[AXIS_TURN] = 0.0f;
+        }
+        if (0.0f == aim->axis[AXIS_TURN])
+            aim->axis[AXIS_TURN] = aim->axis[4];
+
+        if (aim->options & 1) {
+            float f;
+            int t;
+            f = p->aim.axis[AXIS_STRAFE];
+            p->aim.axis[AXIS_STRAFE] = p->aim.axis[AXIS_TURN];
+            p->aim.axis[AXIS_TURN] = f;
+            f = p->aim.axis[AXIS_MOVE];
+            p->aim.axis[AXIS_MOVE] = p->aim.axis[AXIS_LOOK];
+            p->aim.axis[AXIS_LOOK] = f;
+            if (p->flags254 & 1) {
+                p->aim.axis[AXIS_LOOK] = -p->aim.axis[AXIS_LOOK];
+                p->aim.axis[AXIS_MOVE] = -p->aim.axis[AXIS_MOVE];
+            }
+            t = p->aim.input[IN_LEFT];
+            p->aim.input[IN_LEFT] = p->aim.input[IN_STRAFE_LEFT];
+            p->aim.input[IN_STRAFE_LEFT] = t;
+            t = p->aim.input[IN_RIGHT];
+            p->aim.input[IN_RIGHT] = p->aim.input[IN_STRAFE_RIGHT];
+            p->aim.input[IN_STRAFE_RIGHT] = t;
+            t = p->aim.input[IN_FORWARD];
+            p->aim.input[IN_FORWARD] = p->aim.input[IN_LOOK_UP];
+            p->aim.input[IN_LOOK_UP] = t;
+            t = p->aim.input[IN_BACKWARD];
+            p->aim.input[IN_BACKWARD] = p->aim.input[IN_LOOK_DOWN];
+            p->aim.input[IN_LOOK_DOWN] = t;
+        }
+
+        {
+            float len = FastSqrtC(aim->axis[AXIS_MOVE] * aim->axis[AXIS_MOVE] + aim->axis[AXIS_STRAFE] * aim->axis[AXIS_STRAFE]);
+            if (len > 1.0f) {
+                float inv = 1.0f / len;
+                aim->axis[AXIS_MOVE] *= inv;
+                aim->axis[AXIS_STRAFE] *= inv;
+            }
+        }
+
+        if (p->unk26C8 != NULL && (*p->unk26C8 == 0xFFF5 || *p->unk26C8 == 0x745A81AE)) {
+            switch (p->aim.layout) {
+            case 2:
+            case 4:
+                aim->axis[AXIS_LOOK] = (p->flags254 & 1) ? -aim->axis[AXIS_MOVE] : aim->axis[AXIS_MOVE];
+                aim->axis[AXIS_TURN] = aim->axis[AXIS_STRAFE];
+                break;
+            case 3:
+            case 5:
+                aim->axis[AXIS_LOOK] = (p->flags254 & 1) ? -aim->axis[AXIS_MOVE] : aim->axis[AXIS_MOVE];
+                break;
+            }
+        }
+
+        // Input 17 leans: turning becomes strafing around the point `leanDist` ahead.
+        if (aim->input[17] != 0) {
+            if (!(p->flags678 & 0x40)) {
+                Mtx34 mtx;
+                IVec3 ofs;
+
+                ofs.x = 0;
+                ofs.y = (int)p->aim.leanDist;
+                ofs.z = 0;
+                fn_8009F63C(&mtx, (Actor*)p);
+                fn_8009F44C(&ofs, &mtx, &ofs);
+                p->aim.leanPos.x = (float)(p->pos.x + ofs.x);
+                p->aim.leanPos.y = (float)(p->pos.y + ofs.y);
+                p->aim.leanPos.z = (float)(p->pos.z + ofs.z);
+            }
+            p->flags678 |= 0x40;
+            aim->axis[AXIS_STRAFE] = aim->axis[AXIS_TURN];
+            aim->axis[AXIS_TURN] = 0.0f;
+        } else {
+            p->flags678 &= ~0x40;
+        }
+    }
+
+    if (-1.0f != p->tuning->turnSwayLimit) {
+        while (0.0f == aim->turnSway.limit) {
+            aim->turnSway.limit = p->tuning->turnSwayLimit * RandUnit();
+            aim->turnSway.speed = p->tuning->turnSwaySpeed * RandUnit() + 0.1f;
+        }
+        if (aim->turnSway.pos < aim->turnSway.limit) {
+            aim->turnSway.pos += aim->turnSway.speed * dt;
+            if (aim->turnSway.pos >= aim->turnSway.limit) {
+                aim->turnSway.limit = -(p->tuning->turnSwayLimit * RandUnit());
+                aim->turnSway.speed = p->tuning->turnSwaySpeed * -RandUnit() - 0.1f;
+            }
+        }
+        if (aim->turnSway.pos > aim->turnSway.limit) {
+            aim->turnSway.pos += aim->turnSway.speed * dt;
+            if (aim->turnSway.pos <= aim->turnSway.limit) {
+                aim->turnSway.limit = p->tuning->turnSwayLimit * RandUnit();
+                aim->turnSway.speed = p->tuning->turnSwaySpeed * RandUnit() + 0.1f;
+            }
+        }
+        aim->axis[AXIS_TURN] += aim->turnSway.speed;
+    } else {
+        aim->turnSway.limit = 0.0f;
+        aim->turnSway.speed = 0.0f;
+        aim->turnSway.pos = 0.0f;
+    }
+
+    // Retail tests the speed here, not the limit.
+    if (-1.0f != p->tuning->lookSwaySpeed) {
+        while (0.0f == aim->lookSway.limit) {
+            aim->lookSway.limit = p->tuning->lookSwayLimit * RandUnit();
+            aim->lookSway.speed = p->tuning->lookSwaySpeed * RandUnit() + 0.1f;
+        }
+        if (aim->lookSway.pos < aim->lookSway.limit) {
+            aim->lookSway.pos += aim->lookSway.speed * dt;
+            if (aim->lookSway.pos >= aim->lookSway.limit) {
+                aim->lookSway.limit = -(p->tuning->lookSwayLimit * RandUnit());
+                aim->lookSway.speed = p->tuning->lookSwaySpeed * -RandUnit() - 0.1f;
+            }
+        }
+        if (aim->lookSway.pos > aim->lookSway.limit) {
+            aim->lookSway.pos += aim->lookSway.speed * dt;
+            if (aim->lookSway.pos <= aim->lookSway.limit) {
+                aim->lookSway.limit = p->tuning->lookSwayLimit * RandUnit();
+                aim->lookSway.speed = p->tuning->lookSwaySpeed * RandUnit() + 0.1f;
+            }
+        }
+        aim->axis[AXIS_LOOK] += aim->lookSway.speed;
+    } else {
+        aim->lookSway.limit = 0.0f;
+        aim->lookSway.speed = 0.0f;
+        aim->lookSway.pos = 0.0f;
+    }
+
+    // The push replaces strafe and move (the player's own values come back below) and adds to the others.
+    {
+        float own[AXIS_COUNT];
+
+        for (i = 0; i < AXIS_COUNT; i++) {
+            if (aim->pushed == 1) {
+                if (0.0f != aim->push[i]) {
+                    if (i == AXIS_STRAFE || i == AXIS_MOVE) {
+                        own[i] = aim->axis[i];
+                        aim->axis[i] = aim->push[i];
+                    } else {
+                        aim->axis[i] += aim->push[i];
+                    }
+                    aim->axis[i] = aim->axis[i] < -1.0f ? -1.0f : (aim->axis[i] > 1.0f ? 1.0f : aim->axis[i]);
+                    lbl_804D44F4 |= 2;
+                }
+            } else {
+                aim->push[i] = 0.0f;
+            }
+        }
+        if (__fabsf(aim->push[AXIS_STRAFE]) > 0.007f || __fabsf(aim->push[AXIS_MOVE]) > 0.007f)
+            lbl_804D44F4 |= 1;
+        if ((!(lbl_804D44F4 & 1) && aim->pushed == 1) || (lbl_804D44F4 & 4)) {
+            if (aim->pushed == 1 || (lbl_804D44F4 & 4)) {
+                if (0.0f != aim->push[AXIS_MOVE])
+                    aim->axis[AXIS_MOVE] += own[AXIS_MOVE];
+                if (0.0f != aim->push[AXIS_STRAFE])
+                    aim->axis[AXIS_STRAFE] += own[AXIS_STRAFE];
+            } else {
+                if (0.0f != aim->push[AXIS_MOVE])
+                    aim->axis[AXIS_MOVE] += 0.1f * own[AXIS_MOVE];
+                if (0.0f != aim->push[AXIS_STRAFE])
+                    aim->axis[AXIS_STRAFE] += 0.1f * own[AXIS_STRAFE];
+            }
+            lbl_804D44F4 &= ~2;
+        } else {
+            if (0.0f != aim->push[AXIS_MOVE])
+                aim->axis[AXIS_MOVE] += 0.1f * own[AXIS_MOVE];
+            if (0.0f != aim->push[AXIS_STRAFE])
+                aim->axis[AXIS_STRAFE] += 0.1f * own[AXIS_STRAFE];
+        }
+    }
+    lbl_804D44F4 &= ~1;
+    p->aim.push[AXIS_STRAFE] = p->aim.push[AXIS_MOVE] = p->aim.push[AXIS_TURN] = p->aim.push[AXIS_LOOK] = 0.0f;
+
+    // "panic" sounds and pad rumble while something pushes the player.
+    if (p->aim.pushed == 0) {
+        if (p->aim.fxA != -1) {
+            fn_8016EEF4(p->aim.fxA);
+            p->aim.fxA = -1;
+        }
+        if (p->aim.fxB != -1) {
+            fn_8016EEF4(p->aim.fxB);
+            p->aim.fxB = -1;
+        }
+        p->aim.rumbleTime = 0.0f;
+    } else {
+        if (p->aim.fxA == -1) {
+            p->aim.fxA = FxStart(lbl_804D4500, 0, 0);
+            fn_8016F018(p->aim.fxA, 0);
+        }
+        if (p->aim.fxB == -1) {
+            p->aim.fxB = FxStart(lbl_804D4504, 0, 0);
+            fn_8016F018(p->aim.fxB, 0);
+        }
+        p->aim.rumbleTime -= dt;
+        if (p->aim.rumbleTime < 0.0f) {
+            fn_800E1C04(p->aim.pad, 4, 300, 80, 80, 100, 100);
+            p->aim.rumbleTime += 770.0f;
+        }
+    }
+    p->aim.pushed = 0;
+    p->aim.pushDist = 9999999.0f;
+
+    if (PadGetState()) {
+        ScreenPrintf("\nAnalog\n");
+        ScreenPrintf("Move = %0.9f\n", aim->axis[AXIS_MOVE]);
+        ScreenPrintf("Turn = %0.9f\n", aim->axis[AXIS_TURN]);
+        ScreenPrintf("Look = %0.9f\n", aim->axis[AXIS_LOOK]);
+        ScreenPrintf("Strafe = %0.9f\n", aim->axis[AXIS_STRAFE]);
+        ScreenPrintf("\nDigital\n");
+        ScreenPrintf("Forward = %d\n", aim->input[IN_FORWARD]);
+        ScreenPrintf("Backward = %d\n", aim->input[IN_BACKWARD]);
+        ScreenPrintf("Left = %d\n", aim->input[IN_LEFT]);
+        ScreenPrintf("Right = %d\n", aim->input[IN_RIGHT]);
+        ScreenPrintf("Strafe Left = %d\n", aim->input[IN_STRAFE_LEFT]);
+        ScreenPrintf("Strafe Right = %d\n", aim->input[IN_STRAFE_RIGHT]);
+        ScreenPrintf("Look Up = %d\n", aim->input[IN_LOOK_UP]);
+        ScreenPrintf("Look Down = %d\n", aim->input[IN_LOOK_DOWN]);
+    }
+}
 
 // Clears one 0x30-word input sample.
 void fn_8006B360(u32* s) {
@@ -572,44 +1140,6 @@ void AimInputInit(float* a, int mode) {
     lbl_804D2884 = 0.25f;
     lbl_804D2888 = 0.2f;
     lbl_804D288C = 0.866f;
-}
-
-// What the pad-driven aim reads from the two actors it is given.
-struct PadActor {
-    u8 pad000[0x38];
-    int id;                 // 0x038
-    u8 pad03C[0x270 - 0x3C];
-    u8 conditions[0xC];     // 0x270
-    float turn;             // 0x27C
-};
-
-void ActorAim(int* out, Actor* a, int b);
-void FollowGetTargetPos(void* conditions, Vec3* out);
-extern "C" int SendMsg(int to, int msg, void* data);
-
-// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
-// whole unit matches: retail does the length math with ps_rsqrte/ps_res here.
-static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
-    float len;
-    float az = __fabsf(src->z);
-    float ay = __fabsf(src->y);
-    float ax = __fabsf(src->x);
-    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
-        dst->x = 0.0f;
-        dst->y = 0.0f;
-        dst->z = 0.0f;
-        len = 0.0f;
-    } else {
-        float x = src->x;
-        float y = src->y;
-        float z = src->z;
-        float r = __frsqrte(x * x + y * y + z * z);
-        dst->x = x * r;
-        dst->y = y * r;
-        dst->z = z * r;
-        len = __fres(r);
-    }
-    return len;
 }
 
 // Stick value from a signed offset with a dead zone, clamped to -1..1. Retail repeats this block for both
