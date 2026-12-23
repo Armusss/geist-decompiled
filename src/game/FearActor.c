@@ -277,7 +277,7 @@ struct Actor {
     int mUnk9E4;                // 0x9E4
     u32 mUnk9E8;                // 0x9E8 menu opened after the death (0, 1: default)
     u8 mUnk9EC[0x9F0 - 0x9EC];  // 0x9EC
-    Vec3* mBoneOffsets;         // 0x9F0
+    SBox* mBoneBoxes;           // 0x9F0
     IBox mUnk9F4;               // 0x9F4
     IBox mUnkA0C;               // 0xA0C
     IBox mUnkA24;               // 0xA24
@@ -819,7 +819,7 @@ void Fn800F7F5C(int emitter, int id, int msg, int arg, void* info, float dt);
 extern "C" void fn_8000F60C(int handle);
 extern "C" IBox* fn_8003A18C(int model);
 extern "C" IBox* fn_8003A1C0(int model);
-Vec3* ModelBonePositions(int model);
+SBox* ModelBoneBoxes(int model);
 int ModelBoneCount(int model);
 extern "C" int fn_80037C20(int model);
 float ModelBoneMotionZ(int model);
@@ -881,7 +881,7 @@ struct PlayerModelNode {
 static inline void ReadModelBounds(Actor* p)
 {
     p->mUnkA0C = *fn_8003A18C(p->mModel58);
-    p->mBoneOffsets = ModelBonePositions(p->mModel58);
+    p->mBoneBoxes = ModelBoneBoxes(p->mModel58);
     p->mBoneCount120 = ModelBoneCount(p->mModel58);
     p->mUnk1CBC = fn_80037C20(p->mModel58);
     p->mUnk64C = ModelBoneMotionZ(p->mModel58);
@@ -3007,7 +3007,7 @@ extern "C" void fn_8008F230(int anim, int a, int b, float f);
 extern "C" int fn_80037C20(int model);
 extern "C" IBox* fn_8003A18C(int model);
 extern "C" IBox* fn_8003A1C0(int model);
-Vec3* ModelBonePositions(int model);
+SBox* ModelBoneBoxes(int model);
 float ModelBoneMotionZ(int model);
 void MtxGetEuler(Vec3* rot, Mtx34* m);
 extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
@@ -3073,7 +3073,7 @@ extern "C" void fn_8004C0F0(Actor* p, float dt)
             p->mUnk1C00 = 1;
         }
         p->mUnkA0C = *fn_8003A18C(p->mModel58);
-        p->mBoneOffsets = ModelBonePositions(p->mModel58);
+        p->mBoneBoxes = ModelBoneBoxes(p->mModel58);
         p->mBoneCount120 = ModelBoneCount(p->mModel58);
         p->mUnk1CBC = fn_80037C20(p->mModel58);
         p->mUnk64C = ModelBoneMotionZ(p->mModel58);
@@ -5073,7 +5073,8 @@ void ModelCtxInit(ModelCtx* ctx, Vec3* src, int unused, Actor* actor, void* arg)
 extern "C" int fn_800F8A30(int id);
 extern "C" int fn_800EB1B8(int id, int index);
 int Fn800F840C(int emitter, int id, int count);
-void AimInputInit(float* state, int mode);
+struct AimBlock;
+void AimInputInit(AimBlock* aim, int pad);
 int ActorFn80022FD8(Actor* p);
 void ActorFn800231A8(Actor* p);
 void ZoneInit(void* zone, Actor* owner, IVec3* pos, void* data, int count, float radius);
@@ -5255,7 +5256,7 @@ extern "C" void fn_80051ADC(int index, int pad)
         p->mUnkA24 = *fn_8003A1C0(p->mModel54);
         p->mUnkC8 = ModelBoneCount(p->mUnk5C);
         p->mUnkA0C = *fn_8003A18C(p->mUnk60);
-        p->mBoneOffsets = ModelBonePositions(p->mUnk60);
+        p->mBoneBoxes = ModelBoneBoxes(p->mUnk60);
         p->mBoneCount120 = ModelBoneCount(p->mUnk60);
         p->mUnk1CBC = fn_80037C20(p->mUnk60);
         p->mUnk64C = ModelBoneMotionZ(p->mUnk60);
@@ -5348,7 +5349,7 @@ extern "C" void fn_80051ADC(int index, int pad)
         p->mFovTarget = lbl_804D629C;
         p->mFov = lbl_804D629C;
         int scheme = p->mUnk588;
-        AimInputInit((float*)p->mPadState, pad);
+        AimInputInit((AimBlock*)p->mPadState, pad);
         if (p->mFlags & 0x10) {
             p->mUnk588 = scheme;
         }
@@ -9515,7 +9516,7 @@ struct PlayerHitArgs {
     void* mBounds;    // 0x04
     Actor* mFrame;    // 0x08
 };
-void Vec3Copy(Vec3* d, const Vec3* s);
+void ShortBoxToBox(Box* d, const SBox* s);
 int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 
 // 0x80060E94: whether the box hits one of the weapon bones
@@ -9524,7 +9525,7 @@ extern "C" int fn_80060E94(PlayerHitArgs* args)
     Actor* p = args->mPlayer;
     Placement* bones;
     int i;
-    Vec3 v;
+    Box v;
     Box box;
     Mtx34 m;
     if (p->mBoneCount120 >= 0xFE) {
@@ -9538,7 +9539,7 @@ extern "C" int fn_80060E94(PlayerHitArgs* args)
         ActorGetMatrix(&m, args->mFrame);
         fn_8016D864(&box, args->mBounds);
         for (i = 0; i < p->mBoneCount120; i++) {
-            Vec3Copy(&v, &p->mBoneOffsets[i]);
+            ShortBoxToBox(&v, &p->mBoneBoxes[i]);
             if (ModelBoneHitBox((Box*)&box, (Mtx34*)&m, (Box*)&v, (Mtx34*)&bones[i])) {
                 return 1;
             }
@@ -9610,7 +9611,7 @@ extern "C" int fn_8006106C(PlayerRayArgs* args)
     int joint = AssetFind(0xF1754BF2, 0x0021C5E0);
     u8* map = (u8*)ModelAnimate(p->mModel58, 0, 0);
     if (map[joint] != 0xFF) {
-        Vec3Copy(&shape.mPos, &((Vec3*)ModelBonePositions(p->mModel58))[map[joint]]);
+        ShortBoxToBox((Box*)&shape, &ModelBoneBoxes(p->mModel58)[map[joint]]);
         if (fn_800331F8(&org, &dir, &shape, (char*)anim + map[joint] * 0x30, &hitPos, &hitNrm, &t)) {
             args->mPos.x = hitPos.x;
             args->mPos.y = hitPos.y;

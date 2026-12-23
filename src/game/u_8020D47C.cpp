@@ -173,8 +173,12 @@ extern "C" float lbl_804D9400;
 int ModelBoneName(int model, int bone);
 int ModelBoneCount(int model);
 int ModelNodeFind(int model, int name);
-Vec3* ModelBonePositions(int model);
-void Vec3Copy(Vec3* dst, const Vec3* src);
+SBox* ModelBoneBoxes(int model);
+struct Box {
+    Vec3 min;
+    Vec3 max;
+};
+void ShortBoxToBox(Box* dst, const SBox* src);
 void BoneWorldMatrix(Mtx34* dst, Bone* bone, float* rot);
 void ModelNodeSetup(int model, int node, int a, int b);
 void ModelLoadIds(short* ids, int count);
@@ -343,14 +347,14 @@ int PossessableMsg(Actor* actor, int msg, void* data, int arg) {
                 int bone = m->bone;
                 if ((fn_80037230(owner->unk90, ModelBoneName(owner->unk90, bone)) & 0x200) != 0 &&
                     bone >= 0 && bone < ModelBoneCount(owner->unk90)) {
-                    Vec3 pos;
+                    Box pos;
                     Mtx34 mtx;
                     Vec3 offset1;
                     Vec3 offset2;
                     Bone* bonePtr = &owner->bones[bone];
                     int node = ModelNodeFind(owner->unk90, ModelBoneName(owner->unk90, bone));
 
-                    Vec3Copy(&pos, ModelBonePositions(owner->unk90) + bone);
+                    ShortBoxToBox(&pos, ModelBoneBoxes(owner->unk90) + bone);
                     BoneWorldMatrix(&mtx, bonePtr, &bonePtr->unk10);
                     offset1.x = (float)m->unk18;
                     offset1.y = (float)m->unk1C;
@@ -360,7 +364,7 @@ int PossessableMsg(Actor* actor, int msg, void* data, int arg) {
                     offset2.z = lbl_804D93F8 * (float)m->unk38;
                     ModelNodeSetup(owner->unk90, node, 0, 1);
                     ShotFire(owner, owner->unk90, node, lbl_804D93FC, lbl_804D9400,
-                             &pos, &mtx, &offset1, &offset2);
+                             &pos.min, &mtx, &offset1, &offset2);
                 }
             }
         }

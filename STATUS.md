@@ -206,7 +206,7 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
   - part of the open diffs is the file's C stand-ins for the asm VecNormalize/FastSqrt (retail spills the inline
     parameters); use the asm helpers once the unit flips.
   - to check: fn_8002AD50 writes the slot-loaded test twice (retail has a double bne); probably an inline in the
-    original. ModelBonePositions returns short boxes and Vec3Copy copies a short box to a float box: both mangled
+    original. (Renamed 2026-12-23: ModelBoneBoxes, ShortBoxToBox.) ModelBonePositions returns short boxes and Vec3Copy copies a short box to a float box: both mangled
     names look wrong (not changed).
 
 - 2026-12-23 opus-1 p63 (first drafts in game/u_800BAA14 and game/u_80142E88; both stay NonMatching; main.dol unchanged):

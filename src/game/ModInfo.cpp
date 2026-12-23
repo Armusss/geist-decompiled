@@ -62,7 +62,7 @@ struct ModelDb {
     /*0x28*/ ModelNode* nodes;
     /*0x2C*/ ModelTexNode* array2C;
     /*0x30*/ ModelBone* array30;
-    /*0x34*/ Vec3* positions;
+    /*0x34*/ SBox* boxes;
     /*0x38*/ int unk38;
     /*0x3C*/ Vec3* restPositions;
     /*0x40*/ s16* restRotations;   // x, y, z of a unit quaternion, scaled by 32767
@@ -604,11 +604,11 @@ extern "C" int fn_800398A8(const char* name) {
     return -1;
 }
 
-// 0x8003A14C
-Vec3* ModelBonePositions(int model) {
+// 0x8003A14C: the bone boxes of a model, one per bone.
+SBox* ModelBoneBoxes(int model) {
     int idx = (u16)model;
     if (idx >= 0 && idx < lbl_804D4300->count)
-        return &lbl_804D4300->positions[*(u16*)((u8*)lbl_804D4300->nodes + idx * 0x48 + 0x46)];
+        return &lbl_804D4300->boxes[*(u16*)((u8*)lbl_804D4300->nodes + idx * 0x48 + 0x46)];
     return 0;
 }
 
@@ -981,7 +981,7 @@ extern "C" int fn_8003B538(void* data, int size, void* ctx) {
         db->nodes = 0;
         db->array2C = 0;
         db->array30 = 0;
-        db->positions = 0;
+        db->boxes = 0;
         db->unk38 = 0;
         db->restPositions = 0;
         db->restRotations = 0;
@@ -1032,11 +1032,11 @@ extern "C" int fn_8003B538(void* data, int size, void* ctx) {
         fn_800070C0(&b->flags);
     }
 
-    bytes = db->positionCount * sizeof(Vec3);
-    db->positions = (Vec3*)(Fits(left, bytes) ? p : 0);
+    bytes = db->positionCount * sizeof(SBox);
+    db->boxes = (SBox*)(Fits(left, bytes) ? p : 0);
     p += bytes;
     left -= bytes;
-    fn_800070E0(db->positions, bytes);
+    fn_800070E0(db->boxes, bytes);
 
     bytes = db->restPositionCount * sizeof(Vec3);
     db->restPositions = (Vec3*)(Fits(left, bytes) ? p : 0);
@@ -1060,7 +1060,7 @@ extern "C" int fn_8003B538(void* data, int size, void* ctx) {
     db->array48 = (u16*)(Fits(left, bytes) ? p : 0);
     fn_800070E0(db->array48, bytes);
 
-    if (db->nodes != 0 && db->array2C != 0 && db->array30 != 0 && db->positions != 0 && db->restPositions != 0
+    if (db->nodes != 0 && db->array2C != 0 && db->array30 != 0 && db->boxes != 0 && db->restPositions != 0
         && db->restRotations != 0 && db->array44 != 0 && db->array48 != 0) {
         return 1;
     }

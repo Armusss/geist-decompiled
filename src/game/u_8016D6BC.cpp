@@ -17,10 +17,6 @@ struct IBox {
     IVec3 min, max;
 };
 
-struct SBox {
-    s16 v[6];
-};
-
 static inline void V3Set(Vec3* v, float x, float y, float z) {
     v->x = x;
     v->y = y;
@@ -56,10 +52,8 @@ extern "C" void fn_8016D724(IBox* out, const Box* b) {
     out->max.z = (int)b->max.z;
 }
 
-// Despite the name in symbols.txt this converts a box of 16-bit integers to a float box.
-void Vec3Copy(Vec3* out, const Vec3* in) {
-    const SBox* s = (const SBox*)in;
-    Box* b = (Box*)out;
+// Converts a box of 16-bit integers to a float box.
+void ShortBoxToBox(Box* b, const SBox* s) {
     b->min.x = s->v[0];
     b->min.y = s->v[1];
     b->min.z = s->v[2];

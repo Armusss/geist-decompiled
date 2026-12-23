@@ -2348,10 +2348,14 @@ struct OwnerHitMsg {
     IVec3 normal;           // 0x3C: 4.12 fixed point
 };
 
-void Vec3Copy(Vec3* dst, const Vec3* src);
-Vec3* ModelBonePositions(int model);
+struct Box {
+    Vec3 min;
+    Vec3 max;
+};
+void ShortBoxToBox(Box* dst, const SBox* src);
+SBox* ModelBoneBoxes(int model);
 int fn_8003A1F0(int model, char* name, int anim);
-extern "C" int fn_800331F8(Vec3* start, Vec3* end, Vec3* bonePos, void* mtx, Vec3* pos, Vec3* nrm, float* t);
+extern "C" int fn_800331F8(Vec3* start, Vec3* end, Box* bonePos, void* mtx, Vec3* pos, Vec3* nrm, float* t);
 int ModelBoneHitNearest(int start, int end, int model, int place, int* bone, Vec3* pos, Vec3* nrm,
                         unsigned int* unk);
 
@@ -2378,7 +2382,7 @@ extern "C" int fn_800AEB68(Actor* owner, OwnerHitMsg* msg) {
     unsigned char* bones = (unsigned char*)ModelAnimate(owner->model, 0, 0);
 
     place = fn_8003A1F0(owner->model, (char*)owner->nodeF0, (int)bones);
-    Vec3 bonePos;
+    Box bonePos;
     Vec3 start;
     Vec3 end;
     Vec3 hitPos;
@@ -2398,7 +2402,7 @@ extern "C" int fn_800AEB68(Actor* owner, OwnerHitMsg* msg) {
 
     int root = (int)AssetFind(0xf1754bf2, 0x21c5e0);
     if (bones[root] != 0xFF) {
-        Vec3Copy(&bonePos, ModelBonePositions(owner->model) + bones[root]);
+        ShortBoxToBox(&bonePos, ModelBoneBoxes(owner->model) + bones[root]);
         if (fn_800331F8(&start, &end, &bonePos, (void*)(place + bones[root] * 0x30), &pos, &nrm, &t) != 0) {
             msg->pos.x = pos.x;
             msg->pos.y = pos.y;

@@ -5,7 +5,6 @@
 
 #include "game/types.h"
 
-struct Box;
 
 #define fabs(x) __fabs(x)
 #define fabsf(x) __fabsf(x)
@@ -509,7 +508,7 @@ struct AnimBone {
 };
 
 int ModelBoneCount(int model);
-void* ModelBonePositions(int model);
+SBox* ModelBoneBoxes(int model);
 void ModelAnimate(int model, char* buf, int flag);
 void ModelNodeSetup(int model, int node, int a, int b);
 int FileAddHandler(int id, int (*fn)(void*, int, void*), void* arg);
@@ -544,7 +543,11 @@ int fn_80031FAC(void* data, int msg, void* arg);
 int fn_80032094(void);
 int fn_800320F4(void);
 int fn_80032200(void);
-void Vec3Copy(Vec3* dst, const Vec3* src);
+struct Box {
+    Vec3 min;
+    Vec3 max;
+};
+void ShortBoxToBox(Box* dst, const SBox* src);
 }
 
 inline unsigned int ModelBoneLookup(int model, int bone) {
@@ -591,7 +594,7 @@ int ModelBoneHitTest(int model, char* shapes, int a, int b) {
     fn_80008E34(9);
     int found = 0;
     int count = ModelBoneCount(model);
-    Vec3* pos = (Vec3*)ModelBonePositions(model);
+    SBox* pos = ModelBoneBoxes(model);
     unsigned short* nodes = (unsigned short*)fn_80037B6C(model);
     int i;
 
@@ -599,10 +602,10 @@ int ModelBoneHitTest(int model, char* shapes, int a, int b) {
         int flags = fn_80037230(model, *nodes);
 
         if ((flags & 0x1000) == 0 && fn_80038230(model, *nodes) != 0) {
-            Vec3 p;
+            Box p;
             int hit;
 
-            Vec3Copy(&p, pos);
+            ShortBoxToBox(&p, pos);
             fn_80008E34(9);
             hit = fn_80032FD4(a, b, &p, (int)shapes);
             fn_80008DFC(9);
@@ -636,11 +639,11 @@ int ModelBoneHitNearest(int a, int b, int model, int shapes, int* outBone, Vec3*
     BoneHitResult best;
     BoneHitResult cand;
     float dist;
-    Vec3 p;
+    Box p;
     unsigned short model16 = (unsigned short)model;
     unsigned short* nodeBase;
     unsigned short* nodes;
-    Vec3* pos;
+    SBox* pos;
     int count;
     float bestDist = 3.4e38f;
     int found = 0;
@@ -648,7 +651,7 @@ int ModelBoneHitNearest(int a, int b, int model, int shapes, int* outBone, Vec3*
 
     fn_80008E34(9);
     count = ModelBoneCount(model);
-    pos = (Vec3*)ModelBonePositions(model);
+    pos = ModelBoneBoxes(model);
     nodeBase = (unsigned short*)fn_80037B6C(model);
     nodes = nodeBase;
     for (i = 0; i < count; i++) {
@@ -673,7 +676,7 @@ int ModelBoneHitNearest(int a, int b, int model, int shapes, int* outBone, Vec3*
         if (fn_80038230(model, *nodes) == 0) {
             goto next;
         }
-        Vec3Copy(&p, pos);
+        ShortBoxToBox(&p, pos);
         cand.flags = flags;
         hit = fn_800331F8(a, b, &p, shapes, (int*)&cand.pos, (int*)&cand.normal, &dist);
         if (hit != 0) {
@@ -702,69 +705,60 @@ int ModelBoneHitNearest(int a, int b, int model, int shapes, int* outBone, Vec3*
 // Tests the model's bones against the shape list and returns the closest hit.
 int ModelBoneHitSweep(int a, int b, int model, int shapes, int* outBone, int* outNode,
                       Vec3* outPos, Vec3* outNormal, unsigned int* shape, int* outModel) {
-    int nodeCount = fn_80037C20(model);
-    Vec3* pos = (Vec3*)ModelBonePositions(model);
-    int count = ModelBoneCount(model);
-    Vec3 pts[256];
-    unsigned short* nodes = (unsigned short*)fn_80037BAC((unsigned short)model);
-    float bestDist = 1.0e30f;
-    int bestFound = 0;
-    int bestBone = 0;
-    int bestNode = 0;
-    unsigned int bestShape = *shape;
-    unsigned int bestAux = 0;
-    Vec3 bestPos;
-    Vec3 bestNormal;
+    Box boxes[256];
+    BoneHitResult best;
+    BoneHitResult cand;
+    float dist;
+    float bestDist;
+    unsigned short model16;
+    unsigned short* nodes;
+    SBox* src;
+    int nodeCount;
+    int count;
+    int found;
     int i;
 
     fn_80008E34(9);
+    model16 = (unsigned short)model;
+    nodeCount = fn_80037C20(model);
+    src = ModelBoneBoxes(model);
+    count = ModelBoneCount(model);
     for (i = 0; i < count; i++) {
-        Vec3Copy(&pts[i], pos);
-        pos++;
+        ShortBoxToBox(&boxes[i], &src[i]);
     }
+    nodes = (unsigned short*)fn_80037BAC(model16);
+    bestDist = 1.0e30f;
+    found = 0;
     for (i = 0; i < nodeCount; i++) {
         if (fn_800388A4(model, *nodes) != 0) {
-            float dist;
-            Vec3 hitPos;
-            Vec3 hitNormal;
-            unsigned int shapeCopy = *shape;
-            unsigned int aux;
-            int hit;
-
-            hit = fn_8003226C(model, i, a, b, shapes, pts, (int*)&hitPos,
-                              (int*)&hitNormal, (int*)&shapeCopy, (int*)&aux, &dist);
-            if (hit != 0) {
-                bestFound = 1;
-                bestNode = i;
+            cand.flags = *shape;
+            if (fn_8003226C(model, i, a, b, shapes, boxes, (int*)&cand.pos, (int*)&cand.normal, &cand.flags,
+                            &cand.unk0, &dist) != 0) {
+                found = 1;
+                cand.unk1 = i;
                 if (dist < bestDist) {
                     bestDist = dist;
-                    bestBone = i;
-                    bestPos = hitPos;
-                    bestNormal = hitNormal;
-                    bestShape = shapeCopy;
-                    bestAux = aux;
+                    best = cand;
                 }
             }
         }
         nodes++;
     }
-    if (bestFound != 0) {
+    if (found != 0) {
         int o1[3];
         int o2[3];
-        int r;
 
-        *outNode = bestBone;
-        r = fn_80032D34(a, b, pts, shapes, count, outBone, o1, o2);
-        if (r == 0) {
+        *outNode = best.unk1;
+        if (fn_80032D34(a, b, boxes, shapes, count, outBone, o1, o2) == 0) {
             *outBone = 0;
         }
-        *outPos = bestPos;
-        *outNormal = bestNormal;
-        *shape = bestShape;
-        *outModel = bestAux;
+        *outPos = best.pos;
+        *outNormal = best.normal;
+        *shape = best.flags;
+        *outModel = best.unk0;
     }
     fn_80008DFC(9);
-    return bestFound;
+    return found;
 }
 
 int ModelBoneHitCapsule(int model, int a, float b, int c) {
