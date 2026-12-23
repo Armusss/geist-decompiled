@@ -6,6 +6,7 @@
 #include <string.h>
 #include "game/types.h"
 #include "game/string.h"
+#include "game/msg.h"
 
 // Range synchronisation helpers, defined later in this file.
 void RangeSyncWords(void* start, void* end);    // fn_800A6FC8
@@ -1964,6 +1965,20 @@ struct OwnerQuery {
     int result;  // 0x0c
 };
 
+// Asks a character for the value stored under a name hash; returns whether it answered.  Same helper as QueryGet in
+// u_801AE50C: retail constructs and destroys the reply String around every one of these sends.
+static inline int QueryGet(int* out, int target, unsigned long hash)
+{
+    QueryMsg m;
+
+    m.hash = hash;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
+    int ret = SendMsg(target, 0x41e, &m);
+    *out = *(int*)&m.result;
+    return ret;
+}
+
 // False when the slot's object is the given owner, or when the owner query
 // says both objects belong to the same owner.  True otherwise.
 int SlotOwnerMatches(void** slot, void* owner)
@@ -2115,8 +2130,14 @@ extern "C" int fn_800AD314(int object, int* data) { return 0; }
 // The character object these handlers work on (game/owner.h describes the same object as Owner; this unit
 // already has another `Owner` type, so it is the unit's `Actor` here). Only the fields used below are named.
 struct ActorSlot {
-    int flags;                // bit 0: draw the slot's position
-    char pad4[0x24];
+    unsigned long flags;      // 0x00: bit 0: in use (its position is drawn by the debug view)
+    int unk04;                // 0x04
+    float timer;              // 0x08
+    int unk0C;                // 0x0C
+    int state;                // 0x10
+    int unk14;                // 0x14
+    int target;               // 0x18: handle of the character the slot follows
+    Vec3 pos;                 // 0x1C
 };
 
 // One level of detail of a character: the model and the distance from which it is used.
@@ -2159,7 +2180,9 @@ struct Actor {
     unsigned long type;       // 0x128
     char pad12C[0x18];        // 0x12C
     ActorSlot slots[4];       // 0x144
-    char pad1E4[0x8C];        // 0x1E4
+    char pad1E4[0x30];        // 0x1E4
+    int hitBone;              // 0x214: bone of the last damage message
+    char pad218[0x58];        // 0x218
     char conditions[0x18];    // 0x270
     char pad288[0x364];       // 0x288
     struct ActorHold* hold;   // 0x5EC
@@ -2175,8 +2198,8 @@ struct Actor {
     int unk8F8;               // 0x8F8
     float unk8FC;             // 0x8FC
     float unk900;             // 0x900
-    char pad904[4];           // 0x904
-    int team;                 // 0x908
+    float health;             // 0x904
+    unsigned long team;       // 0x908
 };
 
 // The type data a character points to (Actor::info), as far as these handlers read it. Names are guesses.
@@ -2194,7 +2217,9 @@ struct OwnerInfo {
     unsigned long bank;          // 0x14
     unsigned long animAlt;       // 0x18
     unsigned long anim;          // 0x1C
-    char pad20[0x18];            // 0x20
+    char pad20[0x10];            // 0x20
+    int maxHealth;               // 0x30
+    char pad34[4];               // 0x34
     float fov;                   // 0x38: half angle of the view cone, degrees
     OwnerPartModel parts[11];    // 0x3C
     char padC0[0x20];            // 0xC0
@@ -2271,8 +2296,239 @@ extern "C" int fn_800ADEA4(Actor* owner, int* data) {
     return 1;
 }
 
-// TODO fn_800AE0A8 (0x8EC bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800AE0A8(void);
+// Message 0x407 (damage); same layout as u_80181644's DamageMsg.
+struct ActorDamageMsg {
+    int unk00;       // 0x00
+    int unk04;       // 0x04
+    int owner;       // 0x08: handle of the attacker
+    float amount;    // 0x0C
+    float share;     // 0x10: replaces the amount, as a part of the health, for one damage type
+    int hash;        // 0x14: name hash of the damage type
+    IVec3 pos;       // 0x18
+    IVec3 normal;    // 0x24
+    IVec3 dir;       // 0x30
+    int material;    // 0x3C
+    int unk40;       // 0x40
+    int bone;        // 0x44
+    int surface;     // 0x48
+    float force;     // 0x4C
+    float unk50;     // 0x50
+    int unk54;       // 0x54
+    int result;      // 0x58
+};
+
+// Payload of the global message 0x1502 (drops a pickup).
+struct PickupDropMsg {
+    int unk00;       // 0x00
+    int model;       // 0x04
+    IVec3 unk08;     // 0x08
+    IVec3 unk14;     // 0x14
+    Vec3 pos;        // 0x20
+};
+
+// Payload of message 0xC14: who did it, to whom, and the name hash of the event.
+struct ActorEventMsg {
+    int unk00;       // 0x00
+    int from;        // 0x04
+    int to;          // 0x08
+    int hash;        // 0x0C
+};
+
+struct ExtraMsg;
+
+Actor* GetPlayer(void);
+int ActorAnimState(int id, unsigned long anim);
+int ActorPlayAnim(int id, unsigned long anim, int flags);
+int ExtraGetId(ExtraHolder* holder);
+void ExtraTrailAttach(ExtraHolder* holder);
+void ExtraTrailApply(ExtraHolder* holder, ExtraMsg* msg);
+void TalkPlay(void* owner, int kind);
+extern "C" int fn_8020B97C(Actor* actor);
+extern "C" void fn_800B1AB8(float time, Actor* owner, int slotIndex, int anim);
+extern "C" void fn_800B20B8(Actor* owner, int handle);
+extern "C" void fn_800B35D0(Actor* owner);
+extern "C" void fn_80090390(int anim, int value);
+extern "C" void fn_80116E30(Actor* owner);
+extern "C" int fn_80212730(int id);
+extern "C" void fn_801D55CC(void* effect);
+extern "C" int fn_800F81EC(int items);
+extern "C" int fn_800F8130(int items, int index);
+extern "C" int fn_800F7A90(int item);
+extern "C" int fn_800F8AF4(int item);
+extern "C" int fn_800F7D28(int items, int item);
+extern "C" void fn_800F825C(int items, int item, int count);
+
+// Damage (message 0x407): works out the amount, takes it from the character's health and starts the death or
+// the reaction to the attacker.
+extern "C" int fn_800AE0A8(Actor* owner, ActorDamageMsg* msg) {
+    if (msg->hash == (int)0xA349664A || msg->hash == 0x11A6B) {
+        return 1;
+    }
+    if (msg->hash == 0x672F35C2) {
+        fn_800B35D0(owner);
+        ConditionUpdateBit(owner->conditions, 5, 0);
+        ConditionUpdateBit(owner->conditions, 0xb, 0);
+        return 1;
+    }
+    if (owner->team != 0 && MemFlagIsSet(owner->conditions, 0x2b) == 0 && msg->owner != owner->id) {
+        int team;
+        int ok = QueryGet(&team, msg->owner, 0x00273A5D);
+
+        if (ok != 0 && team == owner->team) {
+            return 1;
+        }
+    }
+    if (msg->hash == 0x0253F063) {
+        int target;
+
+        QueryGet(&target, msg->owner, 0x7C18FE9E);
+        if (target == owner->id) {
+            return 1;
+        }
+        if (owner->team != 0) {
+            int team;
+            int ok = QueryGet(&team, target, 0x00273A5D);
+
+            if (ok != 0 && team == owner->team) {
+                return 1;
+            }
+        }
+        if ((owner->slots[1].flags & 1) && !(owner->slots[1].flags & 4) &&
+            (int)((unsigned long)owner->slots[1].target >> 24) == 2 && (int)((unsigned long)target >> 24) != 2) {
+            return 1;
+        }
+        owner->slots[1].state = 2;
+        owner->slots[1].target = target;
+        owner->slots[1].timer = 1001.0f;
+        owner->slots[1].flags = 0;
+        owner->slots[1].flags |= 2;
+        owner->slots[1].flags |= 1;
+        owner->slots[1].unk0C = 1;
+        fn_800B1AB8(-1.0f, owner, 1, 1);
+        return 1;
+    }
+    if (fn_802A1D04() == 0 && fn_8020B97C(GetPlayer()) != 0) {
+        return 1;
+    }
+    if (msg->hash == (int)0xB9FC42F5 && MemFlagIsSet(owner->conditions, 0x2c) != 0) {
+        if ((MemFlagIsSet(owner->conditions, 0x2d) != 0 && (int)((unsigned long)msg->owner >> 24) == 2) ||
+            (MemFlagIsSet(owner->conditions, 0x2e) != 0 && (int)((unsigned long)msg->owner >> 24) != 2)) {
+            float amount = msg->share * owner->health;
+            float least = 0.1f * ((OwnerInfo*)owner->info)->maxHealth;
+
+            msg->amount = amount > least ? amount : least;
+        } else {
+            float amount = msg->share * owner->health;
+            float least = 0.4f * ((OwnerInfo*)owner->info)->maxHealth;
+
+            msg->amount = amount > least ? amount : least;
+        }
+    }
+    msg->amount *= 0.01f * fn_800BA84C(6);
+    if (ActorAnimState(owner->id, 0x51979712) == 1) {
+        msg->amount *= 0.01f * ActorPlayAnim(owner->id, 0x51979712, msg->owner);
+    }
+    if (MemFlagIsSet(owner->conditions, 0xa) != 0) {
+        float most = owner->health - 1.0f;
+
+        msg->amount = msg->amount < most ? msg->amount : most;
+    }
+
+    float before = owner->health;
+
+    owner->health = before - msg->amount;
+    owner->hitBone = msg->bone;
+
+    int health = owner->health;
+    int maxHealth = ((OwnerInfo*)owner->info)->maxHealth;
+
+    owner->health = health < maxHealth ? health : maxHealth;
+
+    if (owner->health <= 0.0f) {
+        if (fn_802A1D04() == 0 && owner->hold != 0 && owner->hold->unkBC != -1) {
+            Msg400 info;
+
+            if (SendMsg(owner->hold->unkBC, 0x401, &info) != 0 && info.actor != 0) {
+                ActorDamageMsg copy;
+                int target = owner->hold->unkBC;
+
+                fn_80116E30(owner);
+                memcpy(&copy, msg, sizeof(copy));
+                copy.amount = 1.0f + info.f10;
+                SendMsg(target, 0x407, &copy);
+            }
+        } else {
+            if (owner->trail != 0 && fn_80212730(owner->id) == -1 && ExtraGetId((ExtraHolder*)owner->trail) == 0) {
+                ExtraTrailAttach((ExtraHolder*)owner->trail);
+                if (owner->unk5F4 != 0) {
+                    fn_801D55CC(owner->unk5F4);
+                    owner->unk5F4 = 0;
+                }
+            }
+            if (owner->unk8F8 != 4 && owner->unk8F8 != 6 && HasCondition(owner->conditions, 9) == 0 &&
+                HasCondition(owner->conditions, 0xa) == 0) {
+                PickupDropMsg drop;
+                int items;
+                int i;
+
+                if (HasCondition(owner->conditions, 0xc) != 0) {
+                    ConditionSetBit(owner->conditions, 0xc, 0);
+                    fn_80090390(owner->unkD4, 0);
+                }
+                ConditionSetBit(owner->conditions, 9, 1);
+                if (msg->hash == 0x6CA5F172) {
+                    ConditionSetBit(owner->conditions, 0xf, 1);
+                }
+                QueryGet(&items, owner->id, 0x2DA8293C);
+                i = fn_800F81EC(items) - 1;
+                drop.pos.x = owner->pos.x;
+                drop.pos.y = owner->pos.y;
+                drop.pos.z = owner->pos.z;
+                for (; i >= 0; i--) {
+                    int item = fn_800F8130(items, i);
+                    int type = fn_800F7A90(item);
+
+                    if (type == (int)0x8CA7FE7C || type == 0x1EB6CE) {
+                        drop.unk00 = 0;
+                        drop.model = fn_800F8AF4(item);
+                        drop.unk08.x = 0;
+                        drop.unk14.x = 0;
+                        drop.unk08.y = 0;
+                        drop.unk14.y = 0;
+                        drop.unk08.z = 0;
+                        drop.unk14.z = 0;
+                        SendMsg(0x55000000, 0x1502, &drop);
+                        fn_800F825C(items, item, fn_800F7D28(items, item));
+                    }
+                }
+            }
+        }
+    }
+    if (msg->hash != 0x6CA5F172) {
+        if (owner->health > 0.0f && HasCondition(owner->conditions, 0x20) == 0) {
+            ConditionSetBit(owner->conditions, 4, 1);
+            ConditionUpdateBit(owner->conditions, 0x24, 1);
+        } else if (before > 0.0f) {
+            int id = owner->id;
+            int from = msg->owner;
+
+            if (id != -1) {
+                ActorEventMsg event;
+
+                event.to = id;
+                event.hash = 0x001FF464;
+                event.from = from;
+                SendMsg(id, 0xc14, &event);
+            }
+        }
+        fn_800B20B8(owner, msg->owner);
+        TalkPlay((void*)owner->id, 7);
+        if (owner->trail != 0 && msg->hash != (int)0xC8759B80) {
+            ExtraTrailApply((ExtraHolder*)owner->trail, (ExtraMsg*)msg);
+        }
+    }
+    return 1;
+}
 
 Actor* ActorGet(int index);
 int ActorCount();
@@ -2758,11 +3014,10 @@ extern "C" int fn_800AFD48(Actor* actor, int* out, int coarser) {
     return model;
 }
 
-//@@800AFD20
+// The character's model at its current level of detail.
 extern "C" int fn_800AFD20(Actor* actor) {
     return fn_800AFD48(actor, 0, 0);
 }
-//@@end
 
 // TODO fn_800B0190 (0xCD8 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
 extern "C" void fn_800B0190(void);
