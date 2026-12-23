@@ -984,9 +984,12 @@ extern int lbl_804D4C70;         // gLightsFrame
 extern int lbl_804D4C74;        // gLightsCalced
 extern u8* lbl_804D4C6C;           // gLightsBuf
 extern u8 lbl_8045EA78[];         // gLightsPool
-extern "C" void fn_801145FC(void);
+struct TevLightParams;
+extern "C" void fn_801145FC(int idx);
 extern "C" void fn_801140E8(int idx);
-extern "C" void fn_8011498C(void);
+extern "C" void fn_8011498C(GXLightObj* obj, TevLightParams* p, int useColor);
+extern "C" void fn_80114C4C(GXLightObj* obj, TevLightParams* p, int useColor);
+void GfxLightsFlush(GXLightObj* obj, TevLightParams* p, int useColor);
 
 // 0x80113A10: start a new lighting frame.
 void GfxLightsBeginFrame(void) {
@@ -1021,7 +1024,7 @@ void GfxLightsClearStats(void) {
 
 // Parameters of one light as the file stores them.
 struct TevLightParams {
-    int unk0;
+    int type;           // 0x00: 0 specular (two slots), 1 point, 2 spot
     float dist;         // 0x04
     float spot;         // 0x08
     int unkC;
@@ -1071,47 +1074,61 @@ static inline int TevColorByte(float f) {
 }
 
 // Colours the light from its parameters, or leaves it black.
-static inline void TevLightColor(TevLightObj* l, TevLightParams* p, int useColor) {
+static inline void TevLightColor(GXLightObj* obj, TevLightParams* p, int useColor) {
     if (useColor != 0) {
         GXColor c;
         c.r = TevColorByte(p->color[0]);
         c.g = TevColorByte(p->color[1]);
         c.b = TevColorByte(p->color[2]);
         c.a = TevColorByte(p->color[3]);
-        GXInitLightColor(&l->obj, c);
+        GXInitLightColor(obj, c);
     } else {
-        GXInitLightColor(&l->obj, gGfxBlack);
+        GXInitLightColor(obj, gGfxBlack);
     }
+}
+
+// Places the light at its transformed position.
+static inline void TevLightPosition(GXLightObj* obj, TevLightParams* p) {
+    Vec3 pos = p->pos;
+    fn_80008F24(&pos, &pos);
+    GXInitLightPos(obj, pos.x, pos.y, pos.z);
+}
+
+// Aims a spot light along its transformed direction.
+static inline void TevLightAim(GXLightObj* obj, TevLightParams* p) {
+    Vec3 dir = p->dir;
+    fn_80008EF0(&dir, &dir);
+    VecNormalize(&dir, &dir);
+    GXInitLightDir(obj, dir.x, dir.y, dir.z);
+}
+
+// The same for a specular light.
+static inline void TevLightSpecularAim(GXLightObj* obj, TevLightParams* p) {
+    Vec3 dir = p->dir;
+    fn_80008EF0(&dir, &dir);
+    VecNormalize(&dir, &dir);
+    GXInitSpecularDir(obj, dir.x, dir.y, dir.z);
+}
+
+static inline void TevLightDistance(GXLightObj* obj, TevLightParams* p) {
+    GXInitLightDistAttn(obj, p->dist * lbl_804D2DFC, lbl_804D2E00, lbl_804D2E04);
 }
 
 // 0x80113AF4 builds a spot light.
 extern "C" void fn_80113AF4(TevLightObj* l, TevLightParams* p, int id, int useColor) {
-    Vec3 pos;
-    Vec3 dir;
-
     l->id = id;
-    TevLightColor(l, p, useColor);
-    pos = p->pos;
-    fn_80008F24(&pos, &pos);
-    GXInitLightPos(&l->obj, pos.x, pos.y, pos.z);
-    dir = p->dir;
-    fn_80008EF0(&dir, &dir);
-    VecNormalize(&dir, &dir);
-    GXInitLightDir(&l->obj, dir.x, dir.y, dir.z);
-    GXInitLightDistAttn(&l->obj, p->dist * lbl_804D2DFC, lbl_804D2E00, lbl_804D2E04);
+    TevLightColor(&l->obj, p, useColor);
+    TevLightPosition(&l->obj, p);
+    TevLightAim(&l->obj, p);
+    TevLightDistance(&l->obj, p);
     GXInitLightSpot(&l->obj, p->spot, GX_SP_COS);
 }
 
 // 0x80113DBC builds a specular light.
 extern "C" void fn_80113DBC(TevLightObj* l, TevLightParams* p, int id, int useColor) {
-    Vec3 dir;
-
     l->id = id;
-    TevLightColor(l, p, useColor);
-    dir = p->dir;
-    fn_80008EF0(&dir, &dir);
-    VecNormalize(&dir, &dir);
-    GXInitSpecularDir(&l->obj, dir.x, dir.y, dir.z);
+    TevLightColor(&l->obj, p, useColor);
+    TevLightSpecularAim(&l->obj, p);
     GXInitLightAttn(&l->obj, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f);
 }
 
@@ -1127,7 +1144,7 @@ int GfxLightSlot(int id) {
         if ((mask & lbl_8046B5B4[word]) == 0) {
             lbl_8046B5B4[word] |= mask;
             lbl_804D4C78++;
-            fn_801145FC();
+            fn_801145FC(id - 1);
             fn_801140E8(id - 1);
         }
         return id - 1;
@@ -1135,9 +1152,74 @@ int GfxLightSlot(int id) {
     return -1;
 }
 
+// 0x801140E8 refreshes the hardware object(s) of slot `idx` after the view moved.
+extern "C" void fn_801140E8(int idx) {
+    TevLightParams* p = (TevLightParams*)lbl_8046B278[idx];
+    GXLightObj* obj = (GXLightObj*)(lbl_804D4C6C + idx * sizeof(GXLightObj));
+
+    switch (p->type) {
+    case 0:
+        TevLightColor(obj, p, 1);
+        TevLightSpecularAim(obj, p);
+        TevLightSpecularAim(obj + 1, (TevLightParams*)lbl_8046B278[idx]);
+        break;
+    case 1:
+        TevLightColor(obj, p, 1);
+        TevLightPosition(obj, p);
+        TevLightDistance(obj, p);
+        break;
+    case 2:
+        fn_8011498C(obj, p, 1);
+        break;
+    }
+    DCFlushRangeNoSync(obj, sizeof(GXLightObj));
+}
+
+// 0x801145FC builds the hardware object(s) of slot `idx`.
+extern "C" void fn_801145FC(int idx) {
+    TevLightParams* p = (TevLightParams*)lbl_8046B278[idx];
+    GXLightObj* obj = (GXLightObj*)(lbl_804D4C6C + idx * sizeof(GXLightObj));
+
+    switch (p->type) {
+    case 0:
+        fn_80114C4C(obj, p, 1);
+        TevLightSpecularAim(obj + 1, (TevLightParams*)lbl_8046B278[idx]);
+        GXInitLightColor(obj + 1, gGfxBlack);
+        GXInitLightAttn(obj + 1, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f);
+        GXInitLightAttn(obj + 1, 0.0f, 0.0f, 1.0f, 24.0f, 0.0f, -23.0f);
+        break;
+    case 1:
+        TevLightColor(obj, p, 1);
+        TevLightPosition(obj, p);
+        TevLightDistance(obj, p);
+        GXInitLightSpot(obj, 180.0f, GX_SP_FLAT);
+        break;
+    case 2:
+        GfxLightsFlush(obj, p, 1);
+        break;
+    }
+}
+
 // 0x8011496C: thunk.
-void GfxLightsFlush(void) {
-    fn_8011498C();
+// Retail hands three arguments straight through (fn_801145FC sets them for this call).
+void GfxLightsFlush(GXLightObj* obj, TevLightParams* p, int useColor) {
+    fn_8011498C(obj, p, useColor);
+}
+
+// 0x8011498C a spot light in an existing hardware object.
+extern "C" void fn_8011498C(GXLightObj* obj, TevLightParams* p, int useColor) {
+    TevLightColor(obj, p, useColor);
+    TevLightPosition(obj, p);
+    TevLightAim(obj, p);
+    TevLightDistance(obj, p);
+    GXInitLightSpot(obj, p->spot, GX_SP_COS);
+}
+
+// 0x80114C4C a specular light in an existing hardware object.
+extern "C" void fn_80114C4C(GXLightObj* obj, TevLightParams* p, int useColor) {
+    TevLightColor(obj, p, useColor);
+    TevLightSpecularAim(obj, p);
+    GXInitLightAttn(obj, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f);
 }
 
 extern int lbl_804D4C94;                 // gFbA
