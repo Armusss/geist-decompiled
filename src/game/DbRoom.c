@@ -101,7 +101,7 @@ typedef struct Room {
     RoomLink* links;  // 0x58
     int portalCount;  // 0x5c
     Portal* portals;  // 0x60
-    u8 pad64[0x68 - 0x64];
+    int unk64;        // 0x64: what a floor hit in this room reports
 } Room;
 
 // A 0x48-byte table entry that is tested against with a box (e.g. a collision volume).
@@ -2221,6 +2221,81 @@ extern "C" void fn_8016D724(IBox* out, const Box* b);   // float box -> integer 
 extern "C" int fn_80031E48(IBox* a, IBox* b);           // integer boxes overlap
 int ModelBoneHitReset(int model, const Box* box, int* out);
 
+typedef struct HitInfo {
+    Actor* actor;     // 0x00
+    u8 pad04[0x0c - 0x04];
+    int kind;         // 0x0c
+    u8 pad10[0x24 - 0x10];
+    int part;         // 0x24
+    u8 pad28[0x30 - 0x28];
+    int data[6];      // 0x30
+} HitInfo;
+
+typedef struct HitReport {
+    Actor* target;    // 0x00
+    Actor* actor;     // 0x04
+    int kind;         // 0x08
+    int part;         // 0x0c
+    u8 pad10[0x14 - 0x10];
+    int data[6];      // 0x14
+} HitReport;
+
+extern "C" int fn_8002198C(HitInfo* hit, HitReport* rep);
+extern "C" int fn_8001F928(Actor* self, IBox* line, u32 query, int (*filter)(void*, int), int arg);
+
+// RoomsFindFloor: casts downwards from pos (nudging it sideways up to four times when nothing is hit) and reports
+// the hit: its height (returned), normal, kind, actor and the hit room's value at +0x64.
+extern "C" int fn_8001F0DC(Actor* self, IVec3* pos, u32 query, IVec3* normal, int* kind, Actor** actor, int* hit,
+                           int* roomValue) {
+    IVec3 offsets[4] = {{1, 0, 0}, {-2, 0, 0}, {1, 1, 0}, {0, -2, 0}};
+    HitReport rep = {0};
+    IBox line;
+    int i;
+
+    if (lbl_804D2638 == 0) {
+        query |= 0x80000000;
+    }
+    line.min = *pos;
+    line.min.z += 0x20;
+    line.max = *pos;
+    line.max.z -= 0x8000;
+    rep.target = self;
+    for (i = 0; i < 4; i++) {
+        if (fn_8001F928(self, &line, query | 0x14000000, (int (*)(void*, int))fn_8002198C, (int)&rep)) {
+            if (normal != 0) {
+                *normal = *(IVec3*)&rep.data[3];
+            }
+            if (kind != 0) {
+                *kind = rep.kind;
+            }
+            if (actor != 0) {
+                *actor = rep.actor;
+            }
+            if (hit != 0) {
+                *hit = 1;
+            }
+            if (roomValue != 0) {
+                int room = rep.part;
+
+                if (room >= 0 && room < lbl_804D41D0) {
+                    *roomValue = lbl_804D41D4[room].unk64;
+                } else {
+                    *roomValue = 0;
+                }
+            }
+            return rep.data[2];
+        }
+        line.min.x += offsets[i].x;
+        line.min.y += offsets[i].y;
+        line.max.x += offsets[i].x;
+        line.max.y += offsets[i].y;
+    }
+    if (hit != 0) {
+        *hit = 0;
+    }
+    return pos->z;
+}
+
 // Runs the bone hit test of every volume model of the portals touched by `box` (rooms from 1).
 extern "C" int fn_8001F368(const Box* box, int* out) {
     IBox ib;
@@ -2773,25 +2848,6 @@ typedef struct ActorHead {
 
 #define ACTOR_KIND(a) ((int)(((ActorHead*)(a))->handle >> 24))
 
-typedef struct HitInfo {
-    Actor* actor;     // 0x00
-    u8 pad04[0x0c - 0x04];
-    int kind;         // 0x0c
-    u8 pad10[0x24 - 0x10];
-    int part;         // 0x24
-    u8 pad28[0x30 - 0x28];
-    int data[6];      // 0x30
-} HitInfo;
-
-typedef struct HitReport {
-    Actor* target;    // 0x00
-    Actor* actor;     // 0x04
-    int kind;         // 0x08
-    int part;         // 0x0c
-    u8 pad10[0x14 - 0x10];
-    int data[6];      // 0x14
-} HitReport;
-
 int PlayerInHost(Actor* a);
 
 // Fills a hit report from a hit; a kind-0x13 actor does not hit a kind-2 target unless the player is in it.
@@ -2979,7 +3035,6 @@ extern "C" void fn_80021D64(Room* room, void* probe) {
 // TODO (not drafted yet, 0x1DC bytes at 0x8001C8D0): fn_8001C8D0
 // TODO (not drafted yet, 0x218 bytes at 0x8001CE28): fn_8001CE28
 // TODO (not drafted yet, 0x218 bytes at 0x8001D040): fn_8001D040
-// TODO (not drafted yet, 0x28C bytes at 0x8001F0DC): fn_8001F0DC
 // TODO (not drafted yet, 0x2BC bytes at 0x8001F45C): fn_8001F45C
 // TODO (not drafted yet, 0x210 bytes at 0x8001F718): fn_8001F718
 // TODO (not drafted yet, 0x6C8 bytes at 0x80020890): fn_80020890
