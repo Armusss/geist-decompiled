@@ -583,16 +583,13 @@ void MenuItemActivate(MenuItem* item) {
 // MenuPageClose2 and MenuPageCloseResetPad (written out there: through this inline they stop matching); here
 // only the inline form gives retail's registers in the loop that follows.
 static inline void MenuPageShut(MenuPage* page) {
-    MenuItem** p;
     int i;
     if (page->unka8 == 1) {
         if (page->onOpen != 0) {
             page->onClose(0);
         }
-        p = page->items;
         for (i = 0; i < page->itemCount; i++) {
-            (*p)->close();
-            p++;
+            page->items[i]->close();
         }
         page->unka8 = 0;
     }
@@ -912,6 +909,9 @@ extern "C" void fn_8021696C() {
         }
         MenuPageFree(&lbl_8049EB38);
         break;
+    case 0:
+    case 1:
+        break;
     }
     lbl_804D345C = -1;
 }
@@ -1196,34 +1196,41 @@ extern "C" void fn_8021AE24(MenuPage* page);
 // of fn_802A1D04 only.
 extern "C" void fn_8021981C() {
     MenuLabel* label;
+    int y = 0x17C;
 
-    label = new MenuLabel(0, 0x17C, 0x280, 0x1A4, 0x15, 0x51859D16, 0, 0, 0);
+    label = new MenuLabel(0, y, 0x280, y + 0x28, 0x15, 0x51859D16, 0, 0, 0);
     label->flags &= ~1;
     label->flags |= 2;
     MenuPageAdd(&lbl_8049E688, label, -1);
-    label = new MenuLabel(0, 0x12C, 0x280, 0x154, 0x15, 0xE7838E52, (int)MenuArmWidget, 0, 0);
+    y -= 0x50;
+    label = new MenuLabel(0, y, 0x280, y + 0x28, 0x15, 0xE7838E52, (int)MenuArmWidget, 0, 0);
     MenuPageAdd(&lbl_8049E688, label, -1);
-    label = new MenuLabel(0, 0x104, 0x280, 0x12C, 0x15, 0x0201C30C, (int)MenuScreenRun, (int)&lbl_8049E5C0, 0);
+    y -= 0x28;
+    label = new MenuLabel(0, y, 0x280, y + 0x28, 0x15, 0x0201C30C, (int)MenuScreenRun, (int)&lbl_8049E5C0, 0);
     MenuPageAdd(&lbl_8049E688, label, -1);
+    y -= 0x28;
     if (fn_802A1D04() == 0) {
-        label = new MenuLabel(0, 0xDC, 0x280, 0x104, 0x15, 0x8DE5DA7D, (int)fn_8021AE24, (int)&lbl_8049EC00, 0);
+        label = new MenuLabel(0, y, 0x280, y + 0x28, 0x15, 0x8DE5DA7D, (int)fn_8021AE24, (int)&lbl_8049EC00, 0);
         MenuPageAdd(&lbl_8049E688, label, -1);
     } else {
-        label = new MenuLabel(0, 0xDC, 0x280, 0x104, 0x15, 0x8DE5DA7D, (int)fn_8021A15C, 0, 0);
+        label = new MenuLabel(0, y, 0x280, y + 0x28, 0x15, 0x8DE5DA7D, (int)fn_8021A15C, 0, 0);
         MenuPageAdd(&lbl_8049E688, label, -1);
     }
+    y -= 0x28;
     if (fn_802A1D04() != 0) {
-        label = new MenuLabel(0, 0xB4, 0x280, 0xDC, 0x15, 0x7BCF3935, (int)MenuMainMenu, 0, 0);
+        label = new MenuLabel(0, y, 0x280, y + 0x28, 0x15, 0x7BCF3935, (int)MenuMainMenu, 0, 0);
         MenuPageAdd(&lbl_8049E688, label, -1);
+        y -= 0x28;
     } else {
-        label = new MenuLabel(0, 0xB4, 0x280, 0xDC, 0x15, 0x51B3A95D, (int)fn_8021A298, (int)&lbl_8049ED90, 0);
+        label = new MenuLabel(0, y, 0x280, y + 0x28, 0x15, 0x51B3A95D, (int)fn_8021A298, (int)&lbl_8049ED90, 0);
         MenuPageAdd(&lbl_8049E688, label, -1);
+        y -= 0x28;
     }
     if (fn_802A1D04() == 0) {
-        label = new MenuLabel(0, 0x8C, 0x280, 0xB4, 0x15, 0x4276E7CA, (int)fn_8021AE24, (int)&lbl_8049ECC8, 0);
+        label = new MenuLabel(0, y, 0x280, y + 0x28, 0x15, 0x4276E7CA, (int)fn_8021AE24, (int)&lbl_8049ECC8, 0);
         MenuPageAdd(&lbl_8049E688, label, -1);
     } else {
-        label = new MenuLabel(0, 0x8C, 0x280, 0xB4, 0x15, 0x4276E7CA, (int)MenuScreenRun, (int)&lbl_8049ECC8, 0);
+        label = new MenuLabel(0, y, 0x280, y + 0x28, 0x15, 0x4276E7CA, (int)MenuScreenRun, (int)&lbl_8049ECC8, 0);
         MenuPageAdd(&lbl_8049E688, label, -1);
     }
     MenuPageAddHeading(&lbl_8049E688, 0xE, 0xBD3B9829);
@@ -2264,6 +2271,8 @@ extern "C" void fn_80215C60(float dt) {
                 ActorPlayAnim(fn_800498D0(lbl_804D53DC), 0x044CEF3E, 0);
                 HudTimerReset(0);
             }
+            break;
+        default:
             break;
         }
         return;
