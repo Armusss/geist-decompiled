@@ -60,6 +60,8 @@ extern "C" void* fn_80115A34(int a, int b, short* rect);
 extern "C" int fn_80010448(int id, int alpha);
 extern "C" int fn_80010330(int id, int alpha);
 
+int CreditsTipVisible();
+
 extern int lbl_804D4154;
 extern int lbl_804D2568;    // screen width
 extern int lbl_804D256C;    // screen height
@@ -1003,10 +1005,76 @@ void fn_80096390(u8 alpha, const ScreenRect* rect) {
         fn_800097F0();
     }
 }
-// TODO (not drafted yet, 0x234 bytes at 0x80096584)
-extern "C" void fn_80096584();
-// TODO (not drafted yet, 0x378 bytes at 0x800967B8)
-extern "C" void fn_800967B8();
+// A rectangle from (x0, y0) to (x1, y1) as two triangles. Inline in retail: the same six vertices are written for
+// each bar of fn_80096584 and fn_800967B8.
+static inline void EmitBar(float x0, float y0, float x1, float y1) {
+    GXPosition3f32(x0, y0, 0.0f);
+    GXPosition3f32(x0, y1, 0.0f);
+    GXPosition3f32(x1, y1, 0.0f);
+    GXPosition3f32(x1, y1, 0.0f);
+    GXPosition3f32(x1, y0, 0.0f);
+    GXPosition3f32(x0, y0, 0.0f);
+}
+// Draws black bars width / 2 pixels wide at the left and right edges.
+extern "C" void fn_80096584(int width);
+void fn_80096584(int width) {
+    if (lbl_804D4154 == 0) {
+        GXColor black = {0, 0, 0, 255};
+        GfxSetVtxDesc(5);
+        GfxSetMaterial(0);
+        GXSetTevKColor(GX_KCOLOR0, black);
+        fn_8010CF00();
+        fn_80008D10();
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+        GfxSetCullMode(1);
+        GfxSetBlendMode(2, 4, 6, 3);
+
+        float bar = 0.5f * width;
+        float left = bar / 640.0f;
+        float right = (640.0f - bar) / 640.0f;
+        GXBegin(GX_TRIANGLES, GX_VTXFMT5, 12);
+        EmitBar(0.0f, 0.0f, left, 1.0f);
+        EmitBar(right, 0.0f, 1.0f, 1.0f);
+        fn_8000FF7C();
+        fn_800097F0();
+    }
+}
+// Draws black bars at the top and bottom edges: height / 2 lines each, or fixed ones while the credits tip is up.
+extern "C" void fn_800967B8(int height);
+void fn_800967B8(int height) {
+    if (lbl_804D4154 == 0) {
+        GXColor black = {0, 0, 0, 255};
+        GfxSetVtxDesc(5);
+        GfxSetMaterial(0);
+        GXSetTevKColor(GX_KCOLOR0, black);
+        fn_8010CF00();
+        fn_80008D10();
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+        GfxSetCullMode(1);
+        GfxSetBlendMode(2, 4, 6, 3);
+
+        if (CreditsTipVisible()) {
+            GXBegin(GX_TRIANGLES, GX_VTXFMT5, 12);
+            EmitBar(0.0f, 0.0f, 1.0f, 0.048f);
+            EmitBar(0.0f, 0.754f, 1.0f, 1.0f);
+        } else {
+            float bar = 0.5f * height;
+            float top = bar / 480.0f;
+            float bottom = (480.0f - bar) / 480.0f;
+            GXBegin(GX_TRIANGLES, GX_VTXFMT5, 12);
+            EmitBar(0.0f, 0.0f, 1.0f, top);
+            EmitBar(0.0f, bottom, 1.0f, 1.0f);
+        }
+        fn_8000FF7C();
+        fn_800097F0();
+    }
+}
 // TODO (not drafted yet, 0x144 bytes at 0x80096B30)
 extern "C" void fn_80096B30();
 // TODO (not drafted yet, 0xE8 bytes at 0x80096C74)
