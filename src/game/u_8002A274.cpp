@@ -1848,6 +1848,249 @@ float fn_800312B4(const Vec3* point, const Vec3* v0, const Vec3* e0, const Vec3*
     return __fabsf(dist);
 }
 
+// 0x8003174C: squared distance between the segments start + s * dir and org + t * edge; the parameters of the nearest
+// points go to *sOut and *tOut (either may be null). Same algorithm as Magic Software's segment-segment test.
+float fn_8003174C(const Vec3* start, const Vec3* dir, const Vec3* org, const Vec3* edge, float* sOut, float* tOut) {
+    float dx = start->x - org->x;
+    float dy = start->y - org->y;
+    float dz = start->z - org->z;
+    float a00 = dir->x * dir->x + dir->y * dir->y + dir->z * dir->z;
+    float a01 = -(dir->x * edge->x + dir->y * edge->y + dir->z * edge->z);
+    float a11 = edge->x * edge->x + edge->y * edge->y + edge->z * edge->z;
+    float b0 = dx * dir->x + dy * dir->y + dz * dir->z;
+    float c = dx * dx + dy * dy + dz * dz;
+    float det = __fabsf(a00 * a11 - a01 * a01);
+    float s;
+    float t;
+    float tmp;
+    float dist;
+
+    if (det >= 1.1920929e-7f) {
+        float b1 = -(dx * edge->x + dy * edge->y + dz * edge->z);
+        s = a01 * b1 - a11 * b0;
+        t = a01 * b0 - a00 * b1;
+        if (s >= 0.0f) {
+            if (s <= det) {
+                if (t >= 0.0f) {
+                    if (t <= det) {
+                        // region 0: both interior
+                        float inv = 1.0f / det;
+                        t *= inv;
+                        s *= inv;
+                        dist = s * (a00 * s + a01 * t + 2.0f * b0) + t * (a01 * s + a11 * t + 2.0f * b1) + c;
+                    } else {
+                        // region 3
+                        t = 1.0f;
+                        tmp = a01 + b0;
+                        if (tmp >= 0.0f) {
+                            s = 0.0f;
+                            dist = a11 + 2.0f * b1 + c;
+                        } else if (-tmp >= a00) {
+                            s = 1.0f;
+                            dist = c + (a00 + a11) + 2.0f * (b1 + tmp);
+                        } else {
+                            s = -tmp / a00;
+                            dist = c + (a11 + (2.0f * b1 + tmp * s));
+                        }
+                    }
+                } else {
+                    // region 7
+                    t = 0.0f;
+                    if (b0 >= 0.0f) {
+                        s = 0.0f;
+                        dist = c;
+                    } else if (-b0 >= a00) {
+                        s = 1.0f;
+                        dist = a00 + 2.0f * b0 + c;
+                    } else {
+                        s = -b0 / a00;
+                        dist = b0 * s + c;
+                    }
+                }
+            } else if (t >= 0.0) {
+                if (t <= det) {
+                    // region 1
+                    s = 1.0f;
+                    tmp = a01 + b1;
+                    if (tmp >= 0.0f) {
+                        t = 0.0f;
+                        dist = a00 + 2.0f * b0 + c;
+                    } else if (-tmp >= a11) {
+                        t = 1.0f;
+                        dist = c + (a00 + a11) + 2.0f * (b0 + tmp);
+                    } else {
+                        t = -tmp / a11;
+                        dist = c + (a00 + (2.0f * b0 + tmp * t));
+                    }
+                } else {
+                    // region 2
+                    tmp = a01 + b0;
+                    if (-tmp <= a00) {
+                        t = 1.0f;
+                        if (tmp >= 0.0f) {
+                            s = 0.0f;
+                            dist = a11 + 2.0f * b1 + c;
+                        } else {
+                            s = -tmp / a00;
+                            dist = c + (a11 + (2.0f * b1 + tmp * s));
+                        }
+                    } else {
+                        s = 1.0f;
+                        tmp = a01 + b1;
+                        if (tmp >= 0.0f) {
+                            t = 0.0f;
+                            dist = a00 + 2.0f * b0 + c;
+                        } else if (-tmp >= a11) {
+                            t = 1.0f;
+                            dist = c + (a00 + a11) + 2.0f * (b0 + tmp);
+                        } else {
+                            t = -tmp / a11;
+                            dist = c + (a00 + (2.0f * b0 + tmp * t));
+                        }
+                    }
+                }
+            } else {
+                // region 8
+                if (-b0 < a00) {
+                    t = 0.0f;
+                    if (b0 >= 0.0f) {
+                        s = 0.0f;
+                        dist = c;
+                    } else {
+                        s = -b0 / a00;
+                        dist = b0 * s + c;
+                    }
+                } else {
+                    s = 1.0f;
+                    tmp = a01 + b1;
+                    if (tmp >= 0.0f) {
+                        t = 0.0f;
+                        dist = a00 + 2.0f * b0 + c;
+                    } else if (-tmp >= a11) {
+                        t = 1.0f;
+                        dist = c + (a00 + a11) + 2.0f * (b0 + tmp);
+                    } else {
+                        t = -tmp / a11;
+                        dist = c + (a00 + (2.0f * b0 + tmp * t));
+                    }
+                }
+            }
+        } else if (t >= 0.0f) {
+            if (t <= det) {
+                // region 5
+                s = 0.0f;
+                if (b1 >= 0.0f) {
+                    t = 0.0f;
+                    dist = c;
+                } else if (-b1 >= a11) {
+                    t = 1.0f;
+                    dist = a11 + 2.0f * b1 + c;
+                } else {
+                    t = -b1 / a11;
+                    dist = b1 * t + c;
+                }
+            } else {
+                // region 4
+                tmp = a01 + b0;
+                if (tmp < 0.0f) {
+                    t = 1.0f;
+                    if (-tmp >= a00) {
+                        s = 1.0f;
+                        dist = c + (a00 + a11) + 2.0f * (b1 + tmp);
+                    } else {
+                        s = -tmp / a00;
+                        dist = c + (a11 + (2.0f * b1 + tmp * s));
+                    }
+                } else {
+                    s = 0.0f;
+                    if (b1 >= 0.0f) {
+                        t = 0.0f;
+                        dist = c;
+                    } else if (-b1 >= a11) {
+                        t = 1.0f;
+                        dist = a11 + 2.0f * b1 + c;
+                    } else {
+                        t = -b1 / a11;
+                        dist = b1 * t + c;
+                    }
+                }
+            }
+        } else {
+            // region 6
+            if (b0 < 0.0f) {
+                t = 0.0f;
+                if (-b0 >= a00) {
+                    s = 1.0f;
+                    dist = a00 + 2.0f * b0 + c;
+                } else {
+                    s = -b0 / a00;
+                    dist = b0 * s + c;
+                }
+            } else {
+                s = 0.0f;
+                if (b1 >= 0.0f) {
+                    t = 0.0f;
+                    dist = c;
+                } else if (-b1 >= a11) {
+                    t = 1.0f;
+                    dist = a11 + 2.0f * b1 + c;
+                } else {
+                    t = -b1 / a11;
+                    dist = b1 * t + c;
+                }
+            }
+        }
+    } else {
+        // parallel
+        float b1;
+        if (a01 > 0.0f) {
+            if (b0 >= 0.0f) {
+                s = 0.0f;
+                t = 0.0f;
+                dist = c;
+            } else if (-b0 <= a00) {
+                s = -b0 / a00;
+                t = 0.0f;
+                dist = b0 * s + c;
+            } else {
+                b1 = -(dx * edge->x + dy * edge->y + dz * edge->z);
+                s = 1.0f;
+                tmp = a00 + b0;
+                if (-tmp >= a01) {
+                    t = 1.0f;
+                    dist = c + (a11 + (a00 + 2.0f * (b1 + (a01 + b0))));
+                } else {
+                    t = -tmp / a01;
+                    dist = t * (a11 * t + 2.0f * (a01 + b1)) + (c + (2.0f * b0 + a00));
+                }
+            }
+        } else if (-b0 >= a00) {
+            s = 1.0f;
+            t = 0.0f;
+            dist = a00 + 2.0f * b0 + c;
+        } else if (b0 <= 0.0f) {
+            s = -b0 / a00;
+            t = 0.0f;
+            dist = b0 * s + c;
+        } else {
+            b1 = -(dx * edge->x + dy * edge->y + dz * edge->z);
+            s = 0.0f;
+            if (b0 >= -a01) {
+                t = 1.0f;
+                dist = a11 + 2.0f * b1 + c;
+            } else {
+                t = -b0 / a01;
+                dist = t * (a11 * t + 2.0f * b1) + c;
+            }
+        }
+    }
+    if (sOut != 0)
+        *sOut = s;
+    if (tOut != 0)
+        *tOut = t;
+    return __fabsf(dist);
+}
+
 // 0x8002FE64: squared distance between the segment start + r * dir and the triangle v0 + s * e0 + t * e1; the
 // parameters of the nearest points are optional outputs. Same algorithm as Magic Software's segment-triangle
 // distance: solve for the lines, then pick the edges and ends to try from the signs of r, s, t and s + t - 1.
@@ -2399,7 +2642,6 @@ extern "C" int fn_80032200() {
 
 // ---- Functions not drafted yet ----
 // TODO (not drafted yet, 0x178 bytes at 0x8002CBE4)
-// TODO (not drafted yet, 0x6FC bytes at 0x8003174C)
 // TODO (not drafted yet, 0x210 bytes at 0x8003226C)
 extern "C" void fn_8003226C();
 // TODO (not drafted yet, 0x120 bytes at 0x80032D34)
