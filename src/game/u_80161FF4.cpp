@@ -3,6 +3,8 @@
 // text. Only the small accessors are drafted so far; every larger function is declared with a TODO.
 // Names are descriptive guesses; unmatched against retail so far.
 
+#include "game/types.h"
+
 typedef unsigned long u32;
 typedef unsigned char u8;
 
@@ -47,9 +49,20 @@ struct Beh {
 };
 
 struct Owner {
-    u8 pad00[0x270];       // 0x00
+    Placement place;       // 0x000
+    u8 pad30[0x38 - 0x30]; // 0x030
+    int id;                // 0x038
+    u8 pad3C[0x270 - 0x3C]; // 0x03C
     u8 cond[0x894 - 0x270];  // 0x270 condition bits
-    Beh beh;               // 0x894
+    Beh beh;               // 0x894 (ends at 0x8EC)
+    int unk8EC;            // 0x8EC
+    int unk8F0;            // 0x8F0
+};
+
+// Reply of message 0x400 (0x20 bytes): the target object.
+struct TargetReply {
+    Owner* target;         // 0x00
+    u8 pad04[0x20 - 0x04];
 };
 
 
@@ -120,6 +133,40 @@ void AnimUnref(int anim);
 void VFree(void* p);
 extern "C" void fn_800390F4(int inst);
 extern "C" void fn_80090D6C(int id);
+
+int SendMsg(int to, int msg, void* data);
+int Fn800F7DEC(int a, int b, int c, int d, void* e);               // 0x800F7DEC
+float OwnerValue(Owner* owner, void* target);                     // 0x800AA050
+void ActorGetMatrix(Mtx34* m, Actor* a);
+extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
+extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
+float __fabsf(float x);
+int BehTarget(Beh* beh);
+
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
+// whole unit matches: retail does the length math with ps_rsqrte/ps_res here.
+static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
 
 // The repeated clamp of fn_80162EDC (twelve identical blocks in retail).
 static inline int ClampU16(int value) {
@@ -208,6 +255,71 @@ u32 fn_80162940(Beh* beh, u32 mask) {
         return 0;
     }
     return beh->flags & mask;
+}
+
+// Sets the behaviour's sense flags: what the target is doing, and whether it is in front and in range.
+void Fn8016295C(Owner* owner, Beh* beh) {
+    TargetReply res;
+
+    beh->flags = 0;
+    if (HasCondition(owner->cond, 9) && HasCondition(owner->cond, 10) && HasCondition(owner->cond, 11)) {
+        return;
+    }
+    if (Fn800F7DEC(owner->unk8EC, owner->unk8F0, 0x0020EE36, owner->id, 0) == 0x11D2C025) {
+        beh->flags |= 0x1000;
+    }
+    if (Fn800F7DEC(owner->unk8EC, owner->unk8F0, 0xF829DB93, owner->id, 0) == 0x11D2C025) {
+        beh->flags |= 0x2000;
+    }
+    if (beh->state == 0) {
+        if ((beh->flags & 0x1000) == 0) {
+            beh->flags |= 1;
+        }
+        if ((beh->flags & 0x2000) == 0) {
+            beh->flags |= 2;
+        }
+    }
+    if (BehTarget(beh) != -1 && SendMsg(BehTarget(beh), 0x400, &res) && res.target != 0) {
+        Owner* target = res.target;
+        Vec3 facing;
+        Vec3 dir;
+        Mtx34 mtx;
+
+        facing.x = 0.0f;
+        facing.y = 1.0f;
+        facing.z = 0.0f;
+        dir.x = (float)target->place.pos.x - (float)owner->place.pos.x;
+        dir.y = (float)target->place.pos.y - (float)owner->place.pos.y;
+        dir.z = (float)owner->place.pos.z - (float)owner->place.pos.z;  // height ignored (as retail)
+        ActorGetMatrix(&mtx, (Actor*)owner);
+        fn_800A0168(&mtx, &mtx);
+        fn_800A0030(&facing, &mtx, &facing);
+        VecNormalizeC(&facing, &facing);
+        VecNormalizeC(&dir, &dir);
+        if (facing.x * dir.x + facing.y * dir.y + facing.z * dir.z > 0.5f) {
+            float value = OwnerValue(owner, res.target);
+            if (value >= beh->range14 && value <= beh->range16) {
+                beh->flags |= 4;
+            }
+            if (value >= beh->range18 && value <= beh->range1A) {
+                beh->flags |= 8;
+            }
+            if (beh->flags == 0) {
+                if (value < beh->range14) {
+                    beh->flags |= 0x40;
+                } else {
+                    beh->flags |= 0x80;
+                }
+            }
+            if (value < beh->unk1C) {
+                beh->flags |= 0x400;
+            } else if (value > beh->unk22) {
+                beh->flags |= 0x800;
+            }
+        } else {
+            beh->flags |= 0x100;
+        }
+    }
 }
 
 // Reads the tuning words of the behaviour's type row, clamped to 0..0xFFFF.
@@ -654,8 +766,6 @@ extern "C" void fn_80168B70(int a, int b, int c, int d, int e, int f) {
 
 // TODO (not drafted yet, 0x5B8 bytes at 0x80161FF4): behaviour spawn helper
 void Fn80161FF4(Owner* owner, void* data, float t);
-// TODO (not drafted yet, 0x560 bytes at 0x8016295C): behaviour state update
-void Fn8016295C(Owner* owner, Beh* beh);
 // TODO (not drafted yet, 0x158 bytes at 0x801633FC): HUD marker sprite by player kind
 extern "C" void fn_801633FC(u32 id, float* color, int arg);
 // TODO (not drafted yet, 0x12C bytes at 0x8016400C)
