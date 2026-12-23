@@ -361,6 +361,165 @@ extern "C" int fn_8002A274(Vec3* start, Vec3* end, Vec3* center, Vec3* axis, Vec
     return 0;
 }
 
+// A plane: unit normal and offset (0x10 bytes).
+struct Plane {
+    Vec3 n;
+    float d;
+};
+
+// The vector and plane helpers below repeat in retail wherever they are used (the plane frame is rebuilt for every
+// point that is converted).
+inline int VecIsZero(const Vec3* v) {
+    float az = __fabsf(v->z);
+    float ay = __fabsf(v->y);
+    float ax = __fabsf(v->x);
+    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
+}
+
+inline float VecDot(const Vec3* a, const Vec3* b) {
+    return a->x * b->x + a->y * b->y + a->z * b->z;
+}
+
+inline void VecAddScaled(Vec3* out, const Vec3* a, const Vec3* b, float s) {
+    float x = b->x * s;
+    float y = b->y * s;
+    float z = b->z * s;
+    out->x = a->x + x;
+    out->y = a->y + y;
+    out->z = a->z + z;
+}
+
+// Coordinates of a point in the frame (u, v) of the plane; u is perpendicular to the normal, v = u x n.
+inline void PlaneToLocal(Vec3* out, const Plane* p, const Vec3* in) {
+    float ux, uy, uz;
+    float vx, vy, vz;
+    if (__fabsf(p->n.x) > __fabsf(p->n.y)) {
+        float len = FastSqrt(p->n.x * p->n.x + p->n.z * p->n.z);
+        ux = p->n.z / len;
+        uy = 0.0f;
+        uz = -p->n.x / len;
+    } else {
+        float len = FastSqrt(p->n.y * p->n.y + p->n.z * p->n.z);
+        ux = 0.0f;
+        uy = p->n.z / len;
+        uz = -p->n.y / len;
+    }
+    vx = uy * p->n.z - uz * p->n.y;
+    vy = uz * p->n.x - ux * p->n.z;
+    vz = ux * p->n.y - uy * p->n.x;
+    out->x = ux * in->x + uy * in->y + uz * in->z;
+    out->y = vx * in->x + vy * in->y + vz * in->z;
+    out->z = 0.0f;
+}
+
+// Range [t1, t2] of the movement start + t * delta, t in 0..1, in which a sphere touches the plane.
+inline int PlaneSweepRange(const Plane* p, const Vec3* start, const Vec3* delta, float radius, float* t1, float* t2) {
+    float speed = VecDot(&p->n, delta);
+    float dist = p->d + VecDot(&p->n, start);
+    if (__fabsf(speed) < 1.1920929e-7f) {
+        if (__fabsf(dist) > radius)
+            return 0;
+        *t1 = 0.0f;
+        *t2 = 1.0f;
+    } else {
+        *t1 = (radius - dist) / speed;
+        *t2 = (-radius - dist) / speed;
+        if (*t1 > *t2) {
+            float t = *t2;
+            *t2 = *t1;
+            *t1 = t;
+        }
+        if (*t1 > 1.0f || *t2 < 0.0f)
+            return 0;
+        if (*t1 < 0.0f)
+            *t1 = 0.0f;
+        if (*t2 > 1.0f)
+            *t2 = 1.0f;
+    }
+    return 1;
+}
+
+extern "C" {
+void fn_8002CBE4(Vec3* out, const Plane* plane, const Vec3* in);
+int fn_8002F3F8(Vec3* poly, int count, Vec3* start, Vec3* delta, Vec3* outPoint, float* outT, float a, float b, float c);
+int fn_8002F830(Vec3* poly, int count, Vec3* center, Vec3* outPoint, float radiusSq);
+}
+
+// 0x8002C014: sphere moving from start by delta against a convex polygon of 3 or 4 vertices: the contact point, the
+// sphere centre just before the contact, the polygon normal and the fraction of the movement.
+extern "C" int fn_8002C014(Vec3* start, Vec3* delta, Vec3* poly, int count, Vec3* outPoint, Vec3* outCenter,
+                           Vec3* outNormal, float* outT, float radius) {
+    Vec3 local[4];
+    Plane plane;
+    Vec3 start2;
+    Vec3 delta2;
+    Vec3 center;
+    float t;
+    float t1;
+    float t2;
+    float speed, dist;
+    float a, b, c;
+    float e1x = poly[1].x - poly[0].x;
+    float e1y = poly[1].y - poly[0].y;
+    float e1z = poly[1].z - poly[0].z;
+    float e2x = poly[2].x - poly[0].x;
+    float e2y = poly[2].y - poly[0].y;
+    float e2z = poly[2].z - poly[0].z;
+
+    outNormal->x = e1y * e2z - e1z * e2y;
+    outNormal->y = e1z * e2x - e1x * e2z;
+    outNormal->z = e1x * e2y - e1y * e2x;
+    VecNormalize(outNormal, outNormal);
+    if (VecIsZero(outNormal))
+        return 0;
+    if (VecDot(outNormal, delta) > 0.0f && !VecIsZero(delta))
+        return 0;
+    plane.n.x = outNormal->x;
+    plane.n.y = outNormal->y;
+    plane.n.z = outNormal->z;
+    plane.d = -VecDot(outNormal, &poly[0]);
+    if (!PlaneSweepRange(&plane, start, delta, radius, &t1, &t2))
+        return 0;
+
+    PlaneToLocal(&start2, &plane, start);
+    PlaneToLocal(&delta2, &plane, delta);
+    PlaneToLocal(&local[0], &plane, &poly[0]);
+    PlaneToLocal(&local[1], &plane, &poly[1]);
+    PlaneToLocal(&local[2], &plane, &poly[2]);
+    if (count > 3)
+        PlaneToLocal(&local[3], &plane, &poly[3]);
+
+    // squared radius of the circle in which the sphere cuts the plane: a * t * t + b * t + c
+    speed = VecDot(&plane.n, delta);
+    dist = plane.d + VecDot(&plane.n, start);
+    a = -(speed * speed);
+    b = -(2.0f * speed * dist);
+    c = radius * radius - dist * dist;
+    center.x = delta2.x * t1 + start2.x;
+    center.y = delta2.y * t1 + start2.y;
+    center.z = 0.0f;
+    if (fn_8002F830(local, count, &center, outPoint, c + (a * t1 * t1 + b * t1))) {
+        float s;
+        fn_8002CBE4(outPoint, &plane, outPoint);
+        outCenter->x = start->x;
+        outCenter->y = start->y;
+        outCenter->z = start->z;
+        s = 0.95f * t1;
+        VecAddScaled(outCenter, start, delta, s);
+        *outT = s;
+        return 1;
+    }
+    if (!VecIsZero(delta) && fn_8002F3F8(local, count, &start2, &delta2, outPoint, &t, a, b, c)) {
+        float s;
+        fn_8002CBE4(outPoint, &plane, outPoint);
+        s = 0.95f * t;
+        VecAddScaled(outCenter, start, delta, s);
+        *outT = 0.95f * t;
+        return 1;
+    }
+    return 0;
+}
+
 // 0x8002FA34
 bool StreamSlotIdle(int index) {
     if (index >= 0 && index < lbl_804D42E8) {
@@ -649,10 +808,6 @@ extern "C" void fn_8002AD50();
 extern "C" void fn_8002B11C();
 // TODO (not drafted yet, 0x8B4 bytes at 0x8002B760)
 extern "C" void fn_8002B760();
-// TODO (not drafted yet, 0xBD0 bytes at 0x8002C014)
-extern "C" void fn_8002C014();
-// TODO (not drafted yet, 0x178 bytes at 0x8002CBE4)
-extern "C" void fn_8002CBE4();
 // TODO (not drafted yet, 0x3C0 bytes at 0x8002CD5C)
 extern "C" void fn_8002CD5C();
 // TODO (not drafted yet, 0x3C4 bytes at 0x8002D11C)
@@ -665,10 +820,6 @@ extern "C" void fn_8002DB24();
 extern "C" void fn_8002E438();
 // TODO (not drafted yet, 0x2F0 bytes at 0x8002F108)
 extern "C" void fn_8002F108();
-// TODO (not drafted yet, 0x438 bytes at 0x8002F3F8)
-extern "C" void fn_8002F3F8();
-// TODO (not drafted yet, 0x204 bytes at 0x8002F830)
-extern "C" void fn_8002F830();
 // TODO (not drafted yet, 0x1450 bytes at 0x8002FE64)
 extern "C" void fn_8002FE64();
 // TODO (not drafted yet, 0x498 bytes at 0x800312B4)
