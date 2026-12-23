@@ -1428,10 +1428,54 @@ void fn_80098244(int r, int g, int b) {
         fn_800097F0();
     }
 }
-// TODO (not drafted yet, 0x120 bytes at 0x800983FC)
-extern "C" void fn_800983FC();
-// TODO (not drafted yet, 0x120 bytes at 0x8009851C)
-extern "C" void fn_8009851C();
+// Draws colour (r, g, b) over the whole screen with blend type 1 (source and destination factors 1).
+extern "C" void fn_800983FC(u8 r, u8 g, u8 b);
+void fn_800983FC(u8 r, u8 g, u8 b) {
+    if (lbl_804D4154 == 0) {
+        GXColor c = {255, 0, 0, 0};
+        c.r = r;
+        c.g = g;
+        c.b = b;
+        GfxSetVtxDesc(5);
+        GfxSetMaterial(0);
+        GXSetTevKColor(GX_KCOLOR0, c);
+        fn_8010CF00();
+        fn_80008D10();
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+        GfxSetCullMode(1);
+        GfxSetBlendMode(1, 1, 1, 3);
+        DrawScreenQuad(0);
+        fn_8000FF7C();
+        fn_800097F0();
+    }
+}
+// The same with blend type 3.
+extern "C" void fn_8009851C(u8 r, u8 g, u8 b);
+void fn_8009851C(u8 r, u8 g, u8 b) {
+    if (lbl_804D4154 == 0) {
+        GXColor c = {0, 0, 0, 255};
+        c.r = r;
+        c.g = g;
+        c.b = b;
+        GfxSetVtxDesc(5);
+        GfxSetMaterial(0);
+        GXSetTevKColor(GX_KCOLOR0, c);
+        fn_8010CF00();
+        fn_80008D10();
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+        GfxSetCullMode(1);
+        GfxSetBlendMode(3, 1, 1, 3);
+        DrawScreenQuad(0);
+        fn_8000FF7C();
+        fn_800097F0();
+    }
+}
 // TODO (not drafted yet, 0x140 bytes at 0x8009863C)
 extern "C" void fn_8009863C();
 // Draws texture texArg (or a frame-buffer copy) through fn_8009ADC8 with point filtering.
