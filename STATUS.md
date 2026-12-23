@@ -1086,6 +1086,18 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - u_8013CA38: fn_8013D520, fn_8013D7B8, fn_8013ECD0, fn_8013F130 match. fn_8013CFC4 11 diffs (StrHash loop registers; the other StrHash form gives the same). fn_8013CACC 142: C stand-in for the paired-single sqrt (asm only in matched units).
 - FearMap2: fn_80202534 matches. fn_801FD994 (196: frame 0x80 vs 0x90), fn_801FE068 (143), fn_801FF2B0 (450), fn_801FF9A4 (237), fn_80200670 (373: structure differs, TextSet* u16 constants are li in retail), fn_80200D28 (32), fn_802016DC (106), fn_80201DC0 (44), fn_80202194 (241), fn_80202728 (110: retail keeps pointers to two fields, maybe an inline with pointer parameters). Struct names and MapLights size are guesses. The case 0x6901 copy loop in fn_80202194 reproduces a retail bug (index never advances). Retail addresses gFearMtx and 0x8049D2B0 from lbl_8049D208, so the u_801FCA4C .bss split at 8049D280-8049D2B0 looks wrong (splits.txt not changed).
 
+### 2026-12-22 opus-1 p44 (Phase 1, first source)
+- u_8013CA38: fn_8013F6C8 matches; fn_8013FCF0 (6) and fn_801403D0 (3) are code matches, the rest is string-pool offsets; fn_801406B0 44 -> 1 (same). fn_8013F4B8 4 (count/temp registers r29/r27), fn_8013F8E8 37, fn_80140030 15 and fn_801401B8 23 (r28/r29 swap, StrHash seed copy order). New inlines HudNameTexture (retail has fn_801409EC's body inline twice in fn_8013F8E8), HuntColorName (body twice in fn_8013FCF0), seeded StrHash. `#pragma auto_inline off/on` around fn_8013EB40 (retail calls it from fn_8013F8E8).
+- u_80112308 (first source): MATCH fn_80111404, fn_80114EC8, fn_80115C18, fn_80116078; fn_80115488/1566C/15850/15A34
+  89.3% -> 100 by rewriting the inline GfxFbNewTex (allocation inside it, image local, separate index increment).
+  Drafts: fn_8010F850 15, fn_8010FB24 9 (FPR order), fn_8011184C 33 (register assignment), GfxSetMaterial 154
+  (retail addresses the channel data from gChanDefaults: data of this unit), fn_80113AF4 175, fn_80113DBC 159,
+  fn_801140E8 317, fn_801145FC 209, fn_8011498C 173, fn_80114C4C 157 (all wait for the asm VecNormalize; C stand-in).
+  GfxLightsFlush now takes the three arguments it forwards (mangled GfxLightsFlush__Fv ->
+  GfxLightsFlush__FP11_GXLightObjP14TevLightParamsi; Lead to confirm). fn_800A3990 takes (int id).
+- u_80192AC4: fn_80193350 first source, 36 diffs (retail holds &lbl_803A8FD8[13].anims[v] in r27; pointer local,
+  reference and helper forms were worse; new static inline QueryGet, a copy of the one in u_8022CE78).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

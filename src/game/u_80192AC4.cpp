@@ -178,6 +178,17 @@ extern int lbl_804D3070;
 extern int lbl_80495CA8[16];
 extern int lbl_804D3074;
 
+// Asks the target for a value; the reply is the first word of the answer string (as in u_8022CE78).
+static inline void QueryGet(int* out, int target, unsigned long hash) {
+    QueryMsg q;
+
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.result;
+}
+
 // Sends a 0x41E name query to the target (the reply is not used).
 inline void QuerySend(int target, unsigned long hash) {
     QueryMsg q;
@@ -475,7 +486,36 @@ void fn_801932F8(Player* p, float dt) {
     PlayerSelectCollisionUpdate(p, dt);
 }
 
-// TODO (not drafted yet, 0x1EC bytes at 0x80193350)
+// Starts state 13: two queried values, both animation sets (the second blended from the held bone), then event
+// 0x0D19E338. Its frame is that of u_8022CE78's fn_8022DD5C.
+void fn_80193350(Player* p) {
+    int first;
+    int second;
+    char buf[0x60];
+    int idx;
+    int node;
+
+    QueryGet(&first, p->handle, 0x2DA8293C);
+    QueryGet(&second, p->handle, 0xDFF3097A);
+    PlayerResetGunTimer(p);
+    p->flags50 |= 0x40000;
+    fn_80050EB0(p);
+    idx = PlayerInHost((Actor*)p);
+    p->anim = fn_800A1BC8(p->hosts[idx]->model, p->hosts[idx]->animSet, lbl_803A8FD8[13].anims[p->animVariant], 0, 0);
+    p->animLoop = 0x50;
+    if (p->bone == -1) {
+        node = 8;
+    } else {
+        node = ModelBoneNodeChain(p->model, ModelBoneName(p->model, p->bone), lbl_80495CA8, 0x10);
+        if (node == -1) {
+            node = 8;
+        }
+    }
+    p->anim2 = fn_800A1BC8(p->hosts[idx]->model, p->hosts[idx]->animSet2, lbl_803A8FD8[13].anims[p->animVariant], node * 2, 0);
+    p->animDone2 = (void*)fn_80195F5C;
+    p->animLoop2 = 0x50;
+    Fn800F7F5C(first, second, 0x0D19E338, fn_800498D0(p), buf, p->unk14FC);
+}
 
 void fn_8019353C(Player* p, float dt) {
     p->unk638 = 1;

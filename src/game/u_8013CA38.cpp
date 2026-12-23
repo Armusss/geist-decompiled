@@ -680,6 +680,8 @@ extern "C" int fn_8013E998(u32 key, HudLayout* out) {
     return 0;
 }
 
+// fn_8013F8E8 calls this one, so it was not auto-inlined there.
+#pragma auto_inline off
 // Looks the HUD element `key` up for the current split-screen layout; the alpha is scaled by
 // lbl_804D2E88 (fn_8013E988/fn_8013E990).
 extern "C" int fn_8013EB40(u32 key, HudLayout* out) {
@@ -726,6 +728,8 @@ extern "C" int fn_8013EB40(u32 key, HudLayout* out) {
     }
     return 0;
 }
+
+#pragma auto_inline on
 
 extern "C" void fn_8013ECCC(void) {}
 
@@ -902,12 +906,175 @@ extern "C" int fn_8013F8D8(Unk8013F8D8* p, int* out) {
     return 1;
 }
 
-extern "C" void fn_8013FCEC(void) {}
+// The spawn description handed to fn_800A2DE8 (laid out like u_801289D0's BotSpawn).
+struct HuntSpawn {
+    u32 hash;        // 0x00
+    int a;           // 0x04
+    int b;           // 0x08
+    int unk0C[3];    // 0x0C
+    Vec3 pos;        // 0x18
+    u8 rot[0x10];    // 0x24
+};
 
-// Formats a time in milliseconds as "minutes:seconds.hundredths".
-extern "C" void fn_801406B0(char* buf, float time) {
-    int ms = (int)time;
-    sprintf(buf, "%d:%d.%d\n", ms / 60000, (ms / 1000) % 60, (ms / 10) % 100);
+// A per-model record returned by fn_8003A18C (only the height is read here).
+struct HuntModelInfo {
+    int unk0;
+    int unk4;
+    int height;      // 0x08
+};
+
+struct HuntBotBody {
+    u8 pad00[0x30];
+    int model;       // 0x30
+};
+
+// The character spawned by fn_800A2DE8, or the actor the deer are spawned on (only the fields used here).
+struct HuntActor {
+    u8 pad00[0x24];
+    IVec3 pos;              // 0x24
+    u8 pad30[0x8];
+    int id;                 // 0x38
+    u8 pad3C[0x14];
+    char conditions[0x34];  // 0x50
+    Vec3 fpos;              // 0x84
+    u8 pad90[0x58];
+    HuntBotBody* body;      // 0xE8
+    u8 padEC[0x80C];
+    int unk8F8;             // 0x8F8
+};
+
+extern "C" {
+int fn_8001F718(void* actor, IVec3* ray, int mask, void* skip, void* filter, int* out);
+int fn_800A2DE8(void* desc, int a, int b, int c);
+HuntActor* fn_800A3990(int handle);
+HuntModelInfo* fn_8003A18C(int model);
+void fn_8016D6A8(void* out);
+int fn_800498D0(void* actor);
+}
+int HandleToPlayer(int handle);
+float StatGet(int stat, int index, int who);
+int OwnerIsFollowing(void* owner);
+void ActorRelinkOwners(struct Actor* actor);
+
+extern "C" void fn_8013F6C8(HuntActor* actor);
+
+// Drops the player's deer under the actor (handle type 2); type 0x13 goes to fn_8013F6C8.
+extern "C" void fn_8013F4B8(HuntActor* actor, u32 handle) {
+    if (actor != 0) {
+        if ((int)(handle >> 24) == 2) {
+            int ground;
+            IVec3 ray[2];
+            HuntSpawn spawn;
+            int i;
+            int count;
+
+            ray[0] = actor->pos;
+            ray[1] = actor->pos;
+            ray[1].z -= 0x1000;
+            fn_8001F718(actor, ray, 0, 0, (void*)fn_8013F8D8, &ground);
+            count = (int)StatGet(0x7BFB940D, 0, HandleToPlayer(fn_800498D0(actor)));
+            for (i = 0; i < count; i++) {
+                int bot;
+                HuntActor* deer;
+
+                spawn.b = 0;
+                spawn.a = 0;
+                spawn.hash = 0x8CFF50E3;
+                spawn.pos.x = 0.0f;
+                spawn.pos.y = 0.0f;
+                spawn.pos.z = 0.0f;
+                fn_8016D6A8(spawn.rot);
+                spawn.pos.x = actor->pos.x;
+                spawn.pos.y = actor->pos.y;
+                spawn.pos.z = actor->pos.z;
+                spawn.pos.z = ground;
+                bot = fn_800A2DE8(&spawn, 0, 0, 0);
+                if (bot == -1) {
+                    break;
+                }
+                deer = fn_800A3990(bot);
+                HuntModelInfo* info = fn_8003A18C(deer->body->model);
+                deer->pos.z -= info->height;
+                deer->fpos.z -= info->height;
+                ActorRelinkOwners((Actor*)deer);
+                deer->unk8F8 = 1;
+            }
+        } else if ((int)(handle >> 24) == 0x13) {
+            fn_8013F6C8(actor);
+        }
+    }
+}
+
+// The same for the second handle type: the count is the follower's player's (or that of the actor's own slot).
+extern "C" void fn_8013F6C8(HuntActor* actor) {
+    int ground;
+    IVec3 ray[2];
+    HuntSpawn spawn;
+    int index;
+    int who;
+    int i;
+    int count;
+
+    ray[0] = actor->pos;
+    ray[1] = actor->pos;
+    ray[1].z -= 0x1000;
+    fn_8001F718(actor, ray, 0, actor->conditions, (void*)fn_8013F8D8, &ground);
+    if (OwnerIsFollowing(actor) != 0) {
+        index = 0;
+        who = HandleToPlayer(actor->id);
+    } else {
+        index = 3;
+        who = actor->id & 0xFFFFFF;
+    }
+    count = (int)StatGet(0x7BFB940D, index, who);
+    for (i = 0; i < count; i++) {
+        int bot;
+        HuntActor* deer;
+
+        spawn.b = 0;
+        spawn.a = 0;
+        spawn.hash = 0x8CFF50E3;
+        spawn.pos.x = 0.0f;
+        spawn.pos.y = 0.0f;
+        spawn.pos.z = 0.0f;
+        fn_8016D6A8(spawn.rot);
+        spawn.pos.x = actor->pos.x;
+        spawn.pos.y = actor->pos.y;
+        spawn.pos.z = actor->pos.z;
+        spawn.pos.z = ground;
+        bot = fn_800A2DE8(&spawn, 0, 0, 0);
+        if (bot == -1) {
+            break;
+        }
+        deer = fn_800A3990(bot);
+        HuntModelInfo* info = fn_8003A18C(deer->body->model);
+        deer->pos.z -= info->height;
+        deer->fpos.z -= info->height;
+        ActorRelinkOwners((Actor*)deer);
+        deer->unk8F8 = 1;
+    }
+}
+
+struct SplineNameEntry {
+    char* name;
+    u32 group;
+    u32 hash;
+    int asset;
+};
+int SplineAssetResolve(SplineNameEntry* entries, int count, int index);
+void SplineClearNameHashes(SplineNameEntry* entries, int count);
+int AssetFind(u32 table, u32 key);
+extern "C" void fn_8000F874(int tex);  // texture acquire
+extern "C" void fn_8000F60C(int tex);  // texture release
+
+extern SplineNameEntry lbl_803A4050[12];  // HUD textures by file name ("CLOCK01.tga", ...)
+
+// Resolves and acquires one of the HUD textures.  Retail has this body inline twice in fn_8013F8E8 and
+// once on its own as fn_801409EC.
+static inline int HudNameTexture(int index) {
+    int tex = SplineAssetResolve(lbl_803A4050, 12, index);
+    fn_8000F874(tex);
+    return tex;
 }
 
 // Eight slots of per-slot state (file statics: retail addresses all three from one base).
@@ -915,6 +1082,350 @@ static int sSlotA[8][3];   // 0x8046D438
 static int sSlotOn[8];     // 0x8046D498
 static int sSlotB[8][8];   // 0x8046D4B8
 extern int lbl_804D4D38;  // one bit per active slot
+
+extern "C" {
+int fn_800FD3DC(void);
+float* fn_800FD424(int team);
+}
+void StatRank(int stat, int index, int* out, int count, int order);
+int PlayerTeam(int player);
+int MinigameFlagA(int team);
+int TextSizeScaledOnce(int size);
+int TextSizeScaled(int size);
+void TextBegin();
+void TextSetColor(int r, int g, int b, int a);
+void TextSetAlign(int align);
+void TextDrawChar(int tex);
+void DebugTextPos(int x, int y, int z);
+void DebugText(const char* fmt, ...);
+
+// Hunt kill-report texts (retail keeps them in 1-entry tables indexed by Rand(), the last one plain).
+static const char* sHuntKilled[] = {" killed "};
+static const char* sHuntSuicide[] = {" kills himself"};
+static const char* sHuntDied[] = {" died"};
+static const char* sHuntTeamKill = " is a team killer -1 point.";
+
+// Draws the other teams' scores of one hunt slot while it is shown (dt = 0 turns it off again).
+extern "C" void fn_8013F8E8(int slot, float dt) {
+    static int sCount = fn_800FD3DC();
+    HudLayout layout;
+    int rank[8];
+    int count = fn_800FD3DC();
+
+    StatRank(0xE2D6A9C0, 1, rank, count, 1);
+    if (0.0f != dt) {
+        lbl_804D4D38 |= 1 << slot;
+    }
+    if (lbl_804D4D38 & (1 << slot)) {
+        int score;
+        int width;
+        int shown;
+        int i;
+
+        fn_8013EB40(0x7B79E794, &layout);
+        TextSizeScaledOnce(layout.h);
+        layout.y += (int)((float)(count / 2) * (1.8f * (float)layout.h));
+        score = (int)StatGet(0xE2D6A9C0, 1, rank[0]);
+        for (width = 4; score > 100; width++) {
+            score /= 10;
+        }
+        width *= layout.h;
+        width += layout.h / 2;
+        shown = 0;
+        for (i = 0; i < count; i++) {
+            if (rank[i] != PlayerTeam(slot)) {
+                int value = (int)StatGet(0xE2D6A9C0, 1, rank[i]);
+                int tex;
+                int x;
+                float* color;
+                float r;
+                float g;
+                float b;
+                float a;
+
+                if (value != sSlotB[slot][rank[i]]) {
+                    sSlotB[rank[i]][i] = value;
+                }
+                if (MinigameFlagA(rank[i])) {
+                    tex = HudNameTexture(4);
+                } else {
+                    tex = HudNameTexture(5);
+                }
+                color = fn_800FD424(rank[i]);
+                r = color[0];
+                g = color[1];
+                b = color[2];
+                a = color[3];
+                a *= dt;
+                TextBegin();
+                TextSetColor((u8)(255.0f * r), (u8)(255.0f * g), (u8)(255.0f * b), (u8)(a * (float)layout.a));
+                if (shown & 1) {
+                    x = layout.x + layout.h;
+                } else {
+                    x = layout.x - width;
+                }
+                DebugTextPos(x, layout.y, 0);
+                TextSetAlign(4);
+                TextSizeScaled(layout.h);
+                TextDrawChar(tex);
+                DebugText(" %02d", value);
+                if (shown & 1) {
+                    layout.y -= (int)(1.8f * (float)layout.h);
+                }
+                shown++;
+            }
+        }
+        sCount = count;
+        if (0.0f == dt) {
+            lbl_804D4D38 &= ~(1 << slot);
+        }
+    }
+}
+
+extern "C" void fn_8013FCEC(void) {}
+
+struct HuntScreen {
+    u8 pad00[0x1C];
+    int players;  // 0x1C
+};
+
+extern "C" {
+char* fn_800FD334(int player);
+u32 fn_800FD6EC(int player);
+}
+int Rand();
+void HudMessageN(int slot, const char* text, unsigned long len, float r, float g, float b, float scale);
+
+// Writes a player's name in his team colour; returns the length with the terminator.
+static inline int HuntColorName(char* buf, float* color, int player) {
+    int r;
+    int g;
+    int b;
+    int a;
+    a = (int)(255.0f * color[3]);
+    b = (int)(255.0f * color[2]);
+    g = (int)(255.0f * color[1]);
+    r = (int)(255.0f * color[0]);
+    return sprintf(buf, "\x02%c%c%c%c\x01%s", r, g, b, a, fn_800FD334(player)) + 1;
+}
+
+// Tells every player of the hunt that `victim` was killed by `scorer` (-1: nobody).
+extern "C" void fn_8013FCF0(HuntScreen* screen, int victim, int scorer) {
+    float* victimColor = fn_800FD424(PlayerTeam(victim));
+    float* scorerColor = fn_800FD424(PlayerTeam(scorer));
+    char msg[0x100];
+    char victimName[0x40];
+    char scorerName[0x40];
+    int victimLen = HuntColorName(victimName, victimColor, victim);
+    int scorerLen = HuntColorName(scorerName, scorerColor, scorer);
+    int i;
+
+    for (i = 0; i < screen->players; i++) {
+        u32 handle = fn_800FD6EC(i);
+        int team = PlayerTeam(i);
+        int len;
+
+        if ((int)(handle >> 24) != 2) {
+            continue;
+        }
+        if (victim == scorer) {
+            if (team != PlayerTeam(victim)) {
+                continue;
+            }
+            int pick = Rand() % 1;
+            memcpy(msg, victimName, victimLen);
+            len = sprintf(msg + victimLen, "\x02\xff\xff\xff\xff\x01%s", sHuntSuicide[pick]);
+            len += victimLen;
+            len++;
+        } else if (victim == -1) {
+            int pick = Rand() % 1;
+            memcpy(msg, scorerName, scorerLen);
+            len = sprintf(msg + scorerLen, "\x02\xff\xff\xff\xff\x01%s", sHuntDied[pick]);
+            len += scorerLen;
+            len++;
+        } else if (team == PlayerTeam(scorer)) {
+            if (team != PlayerTeam(victim)) {
+                continue;
+            }
+            memcpy(msg, victimName, victimLen);
+            len = sprintf(msg + victimLen, "\x02\xff\xff\xff\xff\x01%s", sHuntTeamKill);
+            len += victimLen;
+            len++;
+        } else if (team == PlayerTeam(victim) || team == PlayerTeam(scorer)) {
+            int pick = Rand() % 1;
+            memcpy(msg, victimName, victimLen);
+            len = sprintf(msg + victimLen, "\x02\xff\xff\xff\xff\x01%s", sHuntKilled[pick]);
+            len += victimLen;
+            len++;
+            memcpy(msg + len, scorerName, scorerLen);
+            len += scorerLen;
+        } else {
+            continue;
+        }
+        HudMessageN(i, msg, len, 1.0f, 1.0f, 1.0f, 20.0f);
+    }
+}
+
+
+int GameEvent(int event, int arg);
+int VarObjValue(u32 key, int index);
+int VarFindInt(unsigned long group, unsigned long def, unsigned long name);
+extern "C" {
+void fn_80088C10(int id, const char* name, int a, int b, int c, int d, int e, int f);
+void fn_80088FB0(int id, int on);
+void fn_80088F0C(int id, int on);
+}
+
+// StrHash continued from an earlier hash (hash of a name with a suffix).
+inline u32 StrHash(const char* s, u32 h) {
+    if (s == 0) {
+        return 0;
+    } else {
+        int i;
+        for (i = 0; s[i] != 0; i++) {
+            h *= 31;
+            h += (unsigned char)toupper(s[i]);
+        }
+        h %= 0xFFFFFFFF;
+        return h;
+    }
+}
+
+// Puts out the texture 0x1EFED1 of the three parts of object `id` of a player's host (false if no player).
+extern "C" int fn_80140030(int handle, u32 id, int isLod) {
+    int player = HandleToPlayer(handle);
+    u32 obj;
+    int i;
+
+    if (player != -1 && PlayerTeam(player) != -1) {
+        obj = GameEvent(0x87DE5E6A, id & 0xFFFF);
+        if (obj != 0xFFFFFFFF) {
+            switch (isLod) {
+            case 0:
+                obj = StrHash("LOD0", obj);
+                break;
+            }
+            for (i = 0; i < 3; i++) {
+                int value = VarObjValue(obj, i);
+                u32 part = GameEvent(0xC0A77187, value);
+                if (part != 0) {
+                    int tex = VarFindInt(0xD586BD9C, part, 0x1EFED1);
+                    if (tex != -1) {
+                        fn_80088FB0(tex, 0);
+                        fn_80088F0C(tex, 0);
+                    }
+                }
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// The same, but swaps in the texture of the player's team colour.
+extern "C" int fn_801401B8(int handle, u32 id, int isLod) {
+    int player = HandleToPlayer(handle);
+    int team;
+    u32 obj;
+    int i;
+
+    if (player != -1) {
+        team = PlayerTeam(player);
+        if (team != -1) {
+            obj = GameEvent(0x87DE5E6A, id & 0xFFFF);
+            if (obj != 0xFFFFFFFF) {
+                switch (isLod) {
+                case 0:
+                    obj = StrHash("LOD0", obj);
+                    break;
+                }
+                for (i = 0; i < 3; i++) {
+                    u32 color = 0;
+                    int value = VarObjValue(obj, i);
+                u32 part = GameEvent(0xC0A77187, value);
+                    if (part != 0) {
+                        int tex = VarFindInt(0xD586BD9C, part, 0x1EFED1);
+                        int newTex;
+                        switch (team) {
+                        case 0:
+                            color = 0x04C01173;
+                            break;
+                        case 1:
+                            color = 0x04C01174;
+                            break;
+                        case 2:
+                            color = 0x04C01175;
+                            break;
+                        case 3:
+                            color = 0x04C01176;
+                            break;
+                        }
+                        newTex = VarFindInt(0xD586BD9C, part, color);
+                        if (tex != -1 && newTex != -1) {
+                            fn_80088C10(tex, "TSWAP", 0, 0, 0, newTex, 0, 0);
+                            fn_80088FB0(tex, 1);
+                            fn_80088F0C(tex, 1);
+                        }
+                    }
+                }
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+void DebugTextPos(int x, int y, int z);
+void TextSetBox(int left, int right, int top, int bottom);
+void TextSetMode(int mode);
+void TextSetSize(int size);
+
+// Draws one player's hunt timer (`index` = its line); counts down in big digits in the last ten seconds.
+extern "C" void fn_801403D0(int player, int index, float time) {
+    int ms = (int)time;
+    int minutes = ms / 60000;
+    int seconds = (ms / 1000) % 60;
+    int hundredths = (ms / 10) % 100;
+    HudLayout layout;
+    float* color;
+
+    if (sSlotA[player][index] != 0) {
+        sSlotA[player][index] = 0;
+    }
+    fn_8013E998(0x011BFB31, &layout);
+    color = fn_800FD424(PlayerTeam(player));
+    if (player == 0 && index > 0) {
+        color = fn_800FD424(index);
+    }
+    layout.y -= layout.h * index * 2;
+    TextBegin();
+    DebugTextPos(layout.x, layout.y, 2);
+    TextSizeScaled(layout.h);
+    TextSetColor((u8)(255.0f * color[0]), (u8)(255.0f * color[1]), (u8)(255.0f * color[2]), layout.a);
+    TextSetColor(255, 255, 255, layout.a);
+    if (minutes > 0) {
+        DebugText(" %d:%02d", minutes, seconds);
+    } else {
+        DebugText(" %d.%02d", seconds, hundredths);
+    }
+    if (minutes == 0 && seconds < 10) {
+        float fade = hundredths / 100.0f;
+        int size = (int)(30.0f * (1.0f - fade)) + 30;
+
+        TextBegin();
+        TextSetBox(0, 640, 0, size / 2 + 255);
+        TextSetMode(2);
+        TextSetSize(size);
+        TextSetColor(255, 255, 255, (u8)(255.0f * fade));
+        DebugText("%d", seconds + 1);
+    }
+}
+
+// Formats a time in milliseconds as "minutes:seconds.hundredths".
+extern "C" void fn_801406B0(char* buf, float time) {
+    int ms = (int)time;
+    sprintf(buf, "%d:%d.%d\n", ms / 60000, (ms / 1000) % 60, (ms / 10) % 100);
+}
 
 // Clears every slot (the same stores as fn_80140834, written out per slot).
 void Fn80140778() {
@@ -946,25 +1457,12 @@ extern "C" void fn_80140834(int i) {
 
 extern "C" void fn_801408A8(int i, int j) { sSlotA[i][j] = 1; }
 
-struct SplineNameEntry {
-    char* name;
-    u32 group;
-    u32 hash;
-    int asset;
-};
-int SplineAssetResolve(SplineNameEntry* entries, int count, int index);
-void SplineClearNameHashes(SplineNameEntry* entries, int count);
-int AssetFind(u32 table, u32 key);
-extern "C" void fn_8000F874(int tex);  // texture acquire
-extern "C" void fn_8000F60C(int tex);  // texture release
-
 // A texture looked up by key in the asset table.
 struct HudTexture {
     u32 key;     // 0x00
     int handle;  // 0x04
 };
 
-extern SplineNameEntry lbl_803A4050[12];  // HUD textures by file name ("CLOCK01.tga", ...)
 extern HudTexture lbl_803A4110[22];
 
 extern "C" void fn_801408C8(void) {
@@ -990,8 +1488,4 @@ extern "C" void fn_80140984(void) {
     SplineClearNameHashes(lbl_803A4050, 12);
 }
 
-extern "C" int fn_801409EC(int index) {
-    int tex = SplineAssetResolve(lbl_803A4050, 12, index);
-    fn_8000F874(tex);
-    return tex;
-}
+extern "C" int fn_801409EC(int index) { return HudNameTexture(index); }
