@@ -283,8 +283,296 @@ int ShellCrabMsg(int msg, int* data);
 int ShellCrabUpdate(Actor* a);
 
 int ShellRollDustStart(Actor* a, Vec3* euler);
-// TODO (not drafted yet, 0x6DC bytes at 0x802600AC): state machine driver
-// TODO (not drafted yet, 0x4D4 bytes at 0x80260788): state machine event
+// The 0x411/0x412 query: where the node named `asset` is.
+struct BoneQuery {
+    int unk0;
+    u32 asset;
+    char pad8[0x2C];
+    IVec3 pos;          // 0x34
+};
+
+// Message 0xC07: launches one of the pooled projectiles.
+struct SpitMsg {
+    int unk0;
+    int unk4;
+    int unk8[2];
+    IVec3 pos;          // 0x10
+    int unk1C[3];
+};
+
+// Message 0x400 reply.
+struct SpitReply {
+    void* obj;
+    int unk4[7];
+};
+
+// The fields of the target character that the aim leads by.
+struct ShellTarget {
+    char pad0[0x650];
+    Vec3 dir;           // 0x650
+    float speed;        // 0x65c
+};
+
+struct Owner;
+struct Beh;
+void* FollowGetTargetObj(void* conditions);
+void FollowSetTargetObj(void* conditions, void* target);
+void BehUpdate(Owner* o, Beh* b);
+extern "C" {
+void fn_80162610(Actor* a, void* anim, u32 msg);
+void fn_800E0E9C(IVec3* out, IVec3* in, int length);
+void fn_800E1098(float limit, Vec3* out, Vec3* in);
+void fn_80122108(int a, int b, Vec3* pos, u32 hash, int c, float d, float e, float f, float g, float h, float i,
+                 float j);
+}
+extern int lbl_804D3738;
+extern int lbl_804D375C;
+extern float lbl_804D36DC;
+extern float lbl_804D373C;
+
+// 0x802600AC: animation events of the crab's spit attack (with the landing effects).
+extern "C" int fn_802600AC(int msg_, Actor* a) {
+    ShellBeh* b = a->beh;
+
+    switch (msg_) {
+    case 0x1B83833F:
+        lbl_803BFB70[b->state].setState(a, b->next);
+        lbl_803BFB70[b->next].enter(a);
+        if (fn_8016325C(a->animState) != 0) {
+            fn_80162610(a, a->animState, 0x1B83833F);
+        }
+        break;
+    case 0x45D9554: {
+        BoneQuery query;
+        Vec3 pos;
+
+        query.asset = AssetFind(0xF1754BF2, 0x751D9886);
+        SendMsg(a->handle, 0x411, &query);
+        pos.x = (float)query.pos.x;
+        pos.y = (float)query.pos.y;
+        pos.z = (float)query.pos.z;
+        fn_80122108(0, a->handle, &pos, 0xB87F5DC2, a->handle, 2000.0f, 2000.0f, 500.0f, 500.0f, 0.75f, 0.4f, 500.0f);
+        query.asset = AssetFind(0xF1754BF2, 0x751D98C2);
+        SendMsg(a->handle, 0x411, &query);
+        pos.x = (float)query.pos.x;
+        pos.y = (float)query.pos.y;
+        pos.z = (float)query.pos.z;
+        fn_80122108(0, a->handle, &pos, 0xB87F5DC2, a->handle, 2000.0f, 2000.0f, 500.0f, 500.0f, 0.75f, 0.4f, 500.0f);
+        fn_8016F120(lbl_804D3750, &a->i24);
+        break;
+    }
+    case 0x20EE36:
+    case (int)0xF829DB93:
+        if (HasCondition(a->conditions, 0x39) != 0) {
+            return 1;
+        }
+        if (fn_8016325C(a->animState) == 4) {
+            fn_80162610(a, a->animState, 0x20EE36);
+            if (b->fx == -1) {
+                b->fx = fn_8016F120(lbl_804D3758, &a->i24);
+            }
+        } else if (fn_8016325C(a->animState) == 5) {
+            if (lbl_804D375C == 1) {
+                fn_80162610(a, a->animState, 0xF829DB93);
+                break;
+            }
+            {
+                SpitMsg msg;
+                BoneQuery query;
+                SpitReply reply;
+                Vec3 side;
+
+                msg.unk4 = 1;
+
+                Vec3 up = { 0.0f, 0.0f, 1.0f };
+                IVec3 start;
+                Vec3 lead;
+                Actor* target = (Actor*)FollowGetTargetObj(a->conditions);
+
+                if (target == 0) {
+                    return 1;
+                }
+
+                int step = (lbl_804D375C - 1) * lbl_804D3738;
+                IVec3 at;
+                float fx, fy, fz;
+
+                query.asset = AssetFind(0xF1754BF2, 0x21C5E0);
+                if (SendMsg(target->handle, 0x412, &query) != 0) {
+                    at.x = query.pos.x;
+                    at.y = query.pos.y;
+                    at.z = query.pos.z;
+                    fx = (float)at.x;
+                    fy = (float)at.y;
+                    fz = (float)at.z;
+                } else {
+                    at.x = target->i24;
+                    at.y = target->i28;
+                    at.z = target->i2C;
+                    fx = (float)at.x;
+                    fy = (float)at.y;
+                    fz = (float)at.z;
+                }
+                if ((float)rand() / 32767.0f < lbl_804D373C && (int)((u32)target->handle >> 24) == 2) {
+                    fn_800E1098(((ShellTarget*)target)->speed * lbl_804D36DC, &lead, &((ShellTarget*)target)->dir);
+                    fx += lead.x;
+                    fy += lead.y;
+                    fz += lead.z;
+                    at.x = (int)fx;
+                    at.y = (int)fy;
+                    at.z = (int)fz;
+                }
+                fx -= a->f84;
+                fy -= a->f88;
+                fz -= a->f8C;
+
+                side.x = up.y * fz - up.z * fy;
+                side.y = up.z * fx - up.x * fz;
+                side.z = up.x * fy - up.y * fx;
+                fn_800E1098(128.0f, &side, &side);
+
+                start.x = (int)side.x;
+                start.y = (int)side.y;
+                start.z = (int)side.z;
+                fn_800E0E9C(&start, &start, -step / 2);
+                at.x += start.x;
+                at.y += start.y;
+                at.z += start.z;
+                for (int i = 0; i < lbl_804D375C && i < 10; i++) {
+                    IVec3 off;
+
+                    off.x = (int)side.x;
+                    off.y = (int)side.y;
+                    off.z = (int)side.z;
+                    fn_800E0E9C(&off, &off, i * step / (lbl_804D375C - 1));
+                    msg.pos.x = off.x + at.x;
+                    msg.pos.y = off.y + at.y;
+                    msg.pos.z = off.z + at.z;
+                    SendMsg(lbl_804A2A00[i], 0xC07, &msg);
+                    SendMsg(lbl_804A2A00[i], 0x400, &reply);
+                    if (reply.obj != 0) {
+                        FollowSetTargetObj(a->conditions, reply.obj);
+                        BehUpdate((Owner*)a, (Beh*)a->animState);
+                        fn_80162610(a, a->animState, 0x7EB0F3EF);
+                    }
+                }
+                FollowSetTargetObj(a->conditions, target);
+                BehUpdate((Owner*)a, (Beh*)a->animState);
+            }
+        }
+        break;
+    }
+    return 1;
+}
+
+// 0x80260788: animation events of the crab's spit attack.
+extern "C" int fn_80260788(int msg_, Actor* a) {
+    switch (msg_) {
+    case 0x1B83833F:
+        if (fn_8016325C(a->animState) != 0) {
+            fn_80162610(a, a->animState, 0x1B83833F);
+        }
+        break;
+    case 0x20EE36:
+    case (int)0xF829DB93:
+        if (HasCondition(a->conditions, 0x39) != 0) {
+            return 1;
+        }
+        if (fn_8016325C(a->animState) == 4) {
+            fn_80162610(a, a->animState, 0x20EE36);
+        } else if (fn_8016325C(a->animState) == 5) {
+            if (lbl_804D375C == 1) {
+                fn_80162610(a, a->animState, 0xF829DB93);
+                break;
+            }
+            {
+                SpitMsg msg;
+                BoneQuery query;
+                SpitReply reply;
+                Vec3 side;
+
+                msg.unk4 = 1;
+
+                Vec3 up = { 0.0f, 0.0f, 1.0f };
+                IVec3 start;
+                Vec3 lead;
+                Actor* target = (Actor*)FollowGetTargetObj(a->conditions);
+
+                if (target == 0) {
+                    return 1;
+                }
+
+                int step = (lbl_804D375C - 1) * lbl_804D3738;
+                IVec3 at;
+                float fx, fy, fz;
+
+                query.asset = AssetFind(0xF1754BF2, 0x21C5E0);
+                if (SendMsg(target->handle, 0x412, &query) != 0) {
+                    at.x = query.pos.x;
+                    at.y = query.pos.y;
+                    at.z = query.pos.z;
+                    fx = (float)at.x;
+                    fy = (float)at.y;
+                    fz = (float)at.z;
+                } else {
+                    at.x = target->i24;
+                    at.y = target->i28;
+                    at.z = target->i2C;
+                    fx = (float)at.x;
+                    fy = (float)at.y;
+                    fz = (float)at.z;
+                }
+                if ((float)rand() / 32767.0f < lbl_804D373C && (int)((u32)target->handle >> 24) == 2) {
+                    fn_800E1098(((ShellTarget*)target)->speed * lbl_804D36DC, &lead, &((ShellTarget*)target)->dir);
+                    fx += lead.x;
+                    fy += lead.y;
+                    fz += lead.z;
+                    at.x = (int)fx;
+                    at.y = (int)fy;
+                    at.z = (int)fz;
+                }
+                fx -= a->f84;
+                fy -= a->f88;
+                fz -= a->f8C;
+
+                side.x = up.y * fz - up.z * fy;
+                side.y = up.z * fx - up.x * fz;
+                side.z = up.x * fy - up.y * fx;
+                fn_800E1098(128.0f, &side, &side);
+
+                start.x = (int)side.x;
+                start.y = (int)side.y;
+                start.z = (int)side.z;
+                fn_800E0E9C(&start, &start, -step / 2);
+                at.x += start.x;
+                at.y += start.y;
+                at.z += start.z;
+                for (int i = 0; i < lbl_804D375C && i < 10; i++) {
+                    IVec3 off;
+
+                    off.x = (int)side.x;
+                    off.y = (int)side.y;
+                    off.z = (int)side.z;
+                    fn_800E0E9C(&off, &off, i * step / (lbl_804D375C - 1));
+                    msg.pos.x = off.x + at.x;
+                    msg.pos.y = off.y + at.y;
+                    msg.pos.z = off.z + at.z;
+                    SendMsg(lbl_804A2A00[i], 0xC07, &msg);
+                    SendMsg(lbl_804A2A00[i], 0x400, &reply);
+                    if (reply.obj != 0) {
+                        FollowSetTargetObj(a->conditions, reply.obj);
+                        BehUpdate((Owner*)a, (Beh*)a->animState);
+                        fn_80162610(a, a->animState, 0x7EB0F3EF);
+                    }
+                }
+                FollowSetTargetObj(a->conditions, target);
+                BehUpdate((Owner*)a, (Beh*)a->animState);
+            }
+        }
+        break;
+    }
+    return 1;
+}
 void ShellCrabFree(Actor* a);
 void ShellCrabInit(int owner, Actor* a);
 int ShellCrabEvent(int msg, Actor* a);

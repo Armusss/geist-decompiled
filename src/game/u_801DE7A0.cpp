@@ -49,6 +49,10 @@ struct Trail {
     u32 flags;           // 0x4C: 0x20000 = runs on unscaled time
     u8 pad50[0x68 - 0x50];
     int state;           // 0x68: -1 = being destroyed
+    u8 pad6C[0x70 - 0x6C];
+    u32 drawFlags;       // 0x70: fn_801DE7DC sets the low three bits
+    u8 pad74[0x78 - 0x74];
+    int unk78;           // 0x78
 };
 
 // The live trail list: vtables 0x803ADD90 (BufferArray<Trail*>) and 0x803ADDB0 (BufferPtrArray<Trail>); the
@@ -103,9 +107,6 @@ extern "C" void fn_801DE7A0(void) {
 }
 //@@end
 
-// TODO (not drafted yet, 0x128 bytes at 0x801DE7DC)
-extern "C" void fn_801DE7DC(void);
-
 // TODO (not drafted yet, 0x1DC bytes at 0x801DE990)
 extern "C" int fn_801DE990(TrailDesc* d);
 
@@ -119,6 +120,51 @@ inline Trail* TrailFind(int id) {
         }
     }
     return NULL;
+}
+
+u8 Rand(void);
+extern int lbl_804D3250;        // least number of segments
+extern float lbl_804D3254;
+extern float lbl_804D3258;
+extern float lbl_804D325C;
+extern float lbl_804D3260;
+extern float lbl_804D3264;
+extern int lbl_804D3268;
+extern int lbl_804D326C;
+extern int lbl_804D3270;
+extern float lbl_804D51FC;
+
+// 0x801DE7DC: starts the standard trail for `asset` of `owner`, with a random number of extra segments.
+// Returns the trail handle (retail keeps it in r3 through the search), -1 if it could not be created.
+extern "C" int fn_801DE7DC(int owner, unsigned long asset) {
+    TrailDesc d;
+    int texture = AssetFind(0xF2E2BEB8, 0x17C7B021);
+
+    d.owner = owner;
+    d.asset = asset;
+    d.segments = lbl_804D3250 + Rand();
+    d.width = lbl_804D3254;
+    d.unk14 = lbl_804D3258;
+    d.unk20 = lbl_804D325C;
+    d.unk24 = lbl_804D51FC;
+    d.unk28 = lbl_804D3260;
+    d.unk2C = lbl_804D3264;
+    d.texture = texture;
+    d.color[0] = lbl_804D3268;
+    d.color[1] = lbl_804D326C;
+    d.color[2] = lbl_804D3270;
+    d.unk1C = 0;
+    d.unk18 = 0.0f;
+
+    int id = fn_801DE990(&d);
+
+    if (id != -1) {
+        Trail* t = TrailFind(id);
+
+        t->drawFlags |= 7;
+        t->unk78 = 4;
+    }
+    return id;
 }
 
 //@@801DE904

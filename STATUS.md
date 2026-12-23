@@ -183,6 +183,20 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-22 opus-1 p38 (Phase 1 first drafts, five units stay NonMatching; report fuzzy %):
+  - u_800C6E8C: fn_800C8564, fn_800C94E4 match; fn_800C8944 99.48 (registers: bitset size, third loop),
+    fn_800C8F6C 99.45 (one extra `mr r0,r3; mr r27,r0` after fn_800C7E80). Fixed the inverted handle test in the
+    ActorSetup inline (fn_800C7E80 89.76 -> 91.27).
+  - u_800C5028: fn_800C5210, 5E9C, 5FB4, 60C4, 6200 match; fn_800C5920 / 5A44 99.59 (r30/r31 saved view vs table;
+    declaration orders tried, only a register-only helper gets closer), fn_800C5B6C 99.87 (r30/r31).
+  - u_800E48A0: fn_800E6AD4, fn_800E75C0 match; ActorUpdate 97.7 (anim/mtx r28/r29 swapped, one struct copy);
+    ActorInitBase 99.1 (one `mr r0,r3` temp; string offset). It reads a Vec3 that nothing sets (v[1], passed to
+    fn_801D5810): retail does. fn_800E6D88 97.9 (struct copy word order), fn_800E708C 99.8, fn_800E7214 99.6
+    (one `mr r0,r3` temp; a ModelBoneFlags(int model, int bone) inline gets 19 diffs but also not it: not kept).
+  - u_8025ECF8: fn_802600AC 98.3, fn_80260788 99.0 (registers only: retail keeps the actor in r26). Keeping the
+    node position in an IVec3 took both from ~250 diffs to ~60.
+  - u_801DE7A0: fn_801DE7DC matches (returns the trail handle).
+
 - 2026-12-22 opus-1 p36 (Phase 1 first drafts, 22 functions, six units stay NonMatching; report fuzzy %):
   - Script: fn_80084EF4 99.99 (string pool offset only), fn_80085150 93.9 (same size, register allocation),
     fn_800857A8 77.7 (4 bytes short; retail addresses a pooled .bss base that extern data cannot give).

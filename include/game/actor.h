@@ -24,6 +24,10 @@
 // (Hazard, Streamer) or a float (Clock).
 
 struct Actor;
+struct ActorEffectLink {
+    int bone;
+    void* effect;
+};
 
 typedef int (*ActorMsgFunc)(Actor* actor, int msg, void* data, int arg);
 
@@ -69,7 +73,9 @@ struct Actor {
     char pad114[4];                            // 0x114
     float unk118;                              // 0x118: u_801A1D24
     void* effect;                              // 0x11C: u_80247EB0
-    char pad120[0xC];                          // 0x120
+    char pad120[4];                            // 0x120
+    int linkCount;                             // 0x124: u_800E48A0
+    struct ActorEffectLink* links;             // 0x128: u_800E48A0 (effects bound to model bones)
     float scanRange;                           // 0x12C: CollectionHost, CollectionGhost
     char pad130[0x54];                         // 0x130
     int unk184;                                // 0x184: u_80285ACC
