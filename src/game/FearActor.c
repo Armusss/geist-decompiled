@@ -92,8 +92,9 @@ struct Actor {
     int mUnk588;                // 0x588
     int mUnk58C;                // 0x58C pad/controller number
     u8 mUnk590[0x604 - 0x590];  // 0x590
-    Vec3 mUnk604;               // 0x604
-    u8 mUnk610[0x62C - 0x610];  // 0x610
+    u8 mUnk604Info[0xC];        // 0x604
+    float mUnk610;              // 0x610
+    u8 mUnk614[0x62C - 0x614];  // 0x614
     int mUnk62C;                // 0x62C
     u8 mUnk630[0x634 - 0x630];  // 0x630
     int mUnk634;                // 0x634
@@ -1519,14 +1520,14 @@ extern "C" int fn_8004D604(Actor* p)
     p->mUnk1474.y = placement.pos.y;
     p->mUnk1474.z = placement.pos.z;
     ((Placement*)p)->pos.z = p->mUnk1474.z;
-    p->mUnk634 = fn_800758E4(p, &p->mUnk604, 0);
-    ((Placement*)p)->pos.z = p->mUnk604.y + p->mUnk64C;
+    p->mUnk634 = fn_800758E4(p, p->mUnk604Info, 0);
+    ((Placement*)p)->pos.z = p->mUnk610 + p->mUnk64C;
     p->mUnk67C.x = ((Placement*)p)->pos.x;
     p->mUnk67C.y = ((Placement*)p)->pos.y;
     p->mUnk67C.z = ((Placement*)p)->pos.z;
     start.pos.x -= local.x;
     start.pos.y -= local.y;
-    int drop = ((Placement*)p)->pos.z - (int)p->mUnk604.y;
+    int drop = ((Placement*)p)->pos.z - (int)p->mUnk610;
     start.pos.z = ((Placement*)p)->pos.z;
     start.pos.z -= drop;
     start.pos.z += (int)p->mUnk1494;
@@ -1558,9 +1559,9 @@ extern "C" int fn_8004D9CC(Actor* p, int value, Actor* target)
     IVec3 rel;
     Vec3 axisX;
     Vec3 axisY;
-    Mtx34 world;
-    Placement inverse;
     Mtx34 hostMtx;
+    Placement inverse;
+    Mtx34 world;
     char pose[0x1BCC];
     rel.x = p->mUnk1444.x - ((Placement*)target)->pos.x;
     rel.y = p->mUnk1444.y - ((Placement*)target)->pos.y;
@@ -1585,14 +1586,14 @@ extern "C" int fn_8004D9CC(Actor* p, int value, Actor* target)
     p->mUnk1BF0.z = p->mUnk1BD0.z;
     p->mUnk1BF0.w = p->mUnk1BD0.w;
     int anim = fn_800A1BC8(0x3506D0CE, p->mSet[PlayerInHostInline(p)]->mBank, value, p->mUnk7D0, 0);
-    anim = fn_8008ED30(anim, 0, pose, ModelAnimate(p->mModel54, pose, 1));
-    if (anim == 0) {
+    int frames = ModelAnimate(p->mModel54, pose, 1);
+    if (fn_8008ED30(anim, 0, pose, frames) == 0) {
         return 0;
     }
     ActorGetMatrix(&hostMtx, target);
     ModelSetMatrix(p->mModel54, &hostMtx, pose);
-    PlaceF* bone = (PlaceF*)fn_8003A1F0(p->mModel54, pose, anim);
-    p->mUnk1BA0 = p->mUnk1D68 = p->mUnk1D64 = ZoneGetLinked(p);
+    PlaceF* bone = (PlaceF*)fn_8003A1F0(p->mModel54, pose, frames);
+    p->mUnk1D64 = p->mUnk1D68 = p->mUnk1BA0 = ZoneGetLinked(p);
     p->mUnk1BA4 = p->mUnk1D9C;
     PlayerSetValue28(&p->mMode, value);
     fn_8009F63C((Mtx34*)&inverse, (Mtx34*)target);
