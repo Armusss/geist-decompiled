@@ -3,6 +3,10 @@
 // text. Only the small accessors are drafted so far; every larger function is declared with a TODO.
 // Names are descriptive guesses; unmatched against retail so far.
 
+#include <dolphin/gx/GXGeometry.h>
+#include <dolphin/gx/GXPixel.h>
+#include <dolphin/gx/GXTev.h>
+#include <dolphin/gx/GXVert.h>
 #include "game/msg.h"
 #include "game/types.h"
 
@@ -203,7 +207,7 @@ extern "C" void fn_8000F60C(int id);
 extern "C" void fn_8000F874(int id);
 extern SplineNameEntry lbl_803A7B58[];
 extern int lbl_804D2F90;
-extern "C" void fn_8016A3D0(int a, int b, int c, int d, int e);
+extern "C" void fn_8016A3D0(int index, int alpha, int anim, int view, int split);
 int Fn800F8A98(unsigned long hash);                              // 0x800F8A98
 extern "C" float fn_800F7920(int row, unsigned long key);
 void GhostShotDrawSprite(int tex, int x, int y, int w, int h, u8 r, u8 g, u8 b, u8 a, float u0, float v0, float u1,
@@ -1186,7 +1190,6 @@ extern "C" void fn_8009F7A8(Mtx34* m, Vec3* dir);
 extern "C" void fn_8013E990(float v);
 extern "C" int fn_800391DC(int model);
 extern "C" int fn_80090EA4(int a, int b);
-extern "C" void* memset(void* dst, int c, unsigned long n);
 void* VAlloc(int size);
 void ModelLoadIds(short* ids, int count);
 int ModelBoneCount(int model);
@@ -1956,6 +1959,38 @@ extern "C" void fn_80009E10();
 extern "C" void fn_80008F64();
 extern int lbl_804D4F1C;     // bone count of the model last drawn
 
+// The fixed light setup of the HUD model views. Inline in retail: fn_80168988 and fn_8016A3D0 have the same block.
+static inline void HudLightsInit(HudLights* lights, const Vec3* dir) {
+    lights->unk00 = 1;
+    lights->ambient[0] = 0x20;
+    lights->ambient[1] = 0x20;
+    lights->ambient[2] = 0x20;
+    lights->ambient[3] = 0xFF;
+    lights->unk0C = 1;
+    lights->color[0] = 0xFF;
+    lights->color[1] = 0xFF;
+    lights->color[2] = 0xFF;
+    lights->color[3] = 0xFF;
+    lights->unk08 = 1;
+    lights->unk20 = 0;
+    lights->unk2C = 0;
+    lights->unk30[0] = 1.0f;
+    lights->unk30[1] = 1.0f;
+    lights->unk30[2] = 1.0f;
+    lights->unk30[3] = 1.0f;
+    lights->unk58 = -0x20;
+    lights->dir.x = dir->x;
+    lights->dir.y = dir->y;
+    lights->dir.z = dir->z;
+    lights->unk40.x = 0.0f;
+    lights->unk40.y = 0.0f;
+    lights->unk40.z = 0.0f;
+    lights->unk24 = 16384.0f;
+    lights->pos.x = dir->x;
+    lights->pos.y = dir->y;
+    lights->pos.z = dir->z;
+}
+
 // Animates a HUD model and draws it in the HUD's own view.
 extern "C" void fn_80168988(int model, int alpha, char* bones, int anim) {
     Vec3 dir = { 0.1f, -0.5f, -0.4f };
@@ -1977,34 +2012,7 @@ extern "C" void fn_80168988(int model, int alpha, char* bones, int anim) {
     }
     if (pose != 0) {
         HudLights lights;
-        lights.unk00 = 1;
-        lights.ambient[0] = 0x20;
-        lights.ambient[1] = 0x20;
-        lights.ambient[2] = 0x20;
-        lights.ambient[3] = 0xFF;
-        lights.unk0C = 1;
-        lights.color[0] = 0xFF;
-        lights.color[1] = 0xFF;
-        lights.color[2] = 0xFF;
-        lights.color[3] = 0xFF;
-        lights.unk08 = 1;
-        lights.unk20 = 0;
-        lights.unk2C = 0;
-        lights.unk30[0] = 1.0f;
-        lights.unk30[1] = 1.0f;
-        lights.unk30[2] = 1.0f;
-        lights.unk30[3] = 1.0f;
-        lights.unk58 = -0x20;
-        lights.dir.x = dir.x;
-        lights.dir.y = dir.y;
-        lights.dir.z = dir.z;
-        lights.unk40.x = 0.0f;
-        lights.unk40.y = 0.0f;
-        lights.unk40.z = 0.0f;
-        lights.unk24 = 16384.0f;
-        lights.pos.x = dir.x;
-        lights.pos.y = dir.y;
-        lights.pos.z = dir.z;
+        HudLightsInit(&lights, &dir);
         fn_800C6834(lbl_804D4F18);
         fn_800C5E9C(0);
         fn_8003F15C(model, (Mtx34*)pose, lbl_804D4F1C, &lights, 0, alpha / 255.0f);
@@ -2098,4 +2106,93 @@ extern "C" void fn_8016A158(Vec3* rotation, HudViewState* state) {
     out.z = -out.z;
     fn_8009F7A8((Mtx34*)&lbl_8046E30C, &out);
 }
-// TODO (not drafted yet, 0x3A4 bytes at 0x8016A3D0): HUD message printer
+extern "C" void fn_800071CC(int x, int y);
+extern "C" int fn_8013E998(unsigned long key, HudLayout* out);
+extern "C" void fn_8004320C(HudCamera* camera, Mtx34* view);
+extern "C" void fn_80009324(Mtx34* view, int mode);
+void GfxSetVtxDesc(int desc);
+void GfxSetMaterial(void* material);
+void GfxSetCullMode(int mode);
+extern "C" void fn_8010CF00();
+extern "C" void fn_801D8A68(int a);
+extern "C" void fn_8000FF7C();
+extern "C" void fn_801D8FC8();
+extern "C" void fn_8010F7EC();
+extern "C" void fn_800097F0();
+extern int lbl_804D4ED0;     // bone count of the model last drawn
+
+// Draws a HUD model in one of the four views, placed by the screen rectangle of the sprite slot's layout entry.
+extern "C" void fn_8016A3D0(int index, int alpha, int anim, int view, int split) {
+    Vec3 dir = { 0.1f, -0.5f, -0.4f };
+    char* bones = (char*)lbl_8046DFA8[index].data;
+    short model = lbl_8046DFA8[index].id;
+
+    if (model != -1) {
+        HudLayout l;
+        if (split == 0) {
+            fn_8013EB40(lbl_8046DFA8[index].unk10, &l);
+        } else {
+            fn_8013E998(lbl_8046DFA8[index].unk10, &l);
+        }
+        fn_800071CC(l.x, l.y);
+        fn_800C6834(lbl_8046E2CC[view]);
+        fn_800C5E9C(0);
+        GXColor restoreColor = { 0xFF, 0xFF, 0xFF, 0xFF };
+        GXColor maskColor = { 0xFF, 0xFF, 0xFF, 0xFF };
+        float viewMtx[4][4];
+        fn_8004320C(&lbl_8046E14C[view], (Mtx34*)viewMtx);
+        fn_80009324((Mtx34*)viewMtx, 0);
+        GfxSetVtxDesc(5);
+        GfxSetMaterial(0);
+        GXSetTevKColor(GX_KCOLOR0, maskColor);
+        fn_8010CF00();
+        fn_801D8A68(1);
+        GXSetAlphaUpdate(1);
+        GXSetColorUpdate(0);
+        GfxSetCullMode(0);
+        GXSetZMode(1, GX_ALWAYS, 1);
+        GXBegin(GX_QUADS, GX_VTXFMT5, 4);
+        GXPosition3f32(-32767.0f, 65535.0f, -32767.0f);
+        GXPosition3f32(-32767.0f, 65535.0f, 32767.0f);
+        GXPosition3f32(32767.0f, 65535.0f, 32767.0f);
+        GXPosition3f32(32767.0f, 65535.0f, -32767.0f);
+        GXSetTevKColor(GX_KCOLOR0, restoreColor);
+        GXSetAlphaUpdate(1);
+        GXSetColorUpdate(1);
+        fn_8000FF7C();
+        fn_801D8FC8();
+        fn_8010F7EC();
+        fn_800097F0();
+
+        char* pose;
+        lbl_804D4ED0 = ModelBoneCount(model);
+        if (lbl_804D4ED0 > -1) {
+            Mtx34 m;
+            MtxSetEuler(&m, &lbl_8046E2DC[view]);
+            ((PlaceF*)&m)->pos.x = 0.0f;
+            ((PlaceF*)&m)->pos.y = 0.0f;
+            ((PlaceF*)&m)->pos.z = 0.0f;
+            pose = ModelAnimate(model, bones, 1);
+            if (anim != -1) {
+                AnimApply(anim, bones, (int)pose, ModelBoneCount(model));
+            }
+            ModelSetMatrix(model, &m, bones);
+            pose = (char*)fn_8003A1F0(model, bones, pose);
+        } else {
+            pose = 0;
+        }
+        if (pose == 0) {
+            fn_800071CC(0, 0);
+            return;
+        }
+        HudLights lights;
+        HudLightsInit(&lights, &dir);
+        fn_8003F15C(lbl_8046DFA8[index].instance, (Mtx34*)pose, lbl_804D4ED0, &lights, 0, alpha / 255.0f);
+        DeferFlush3();
+        fn_80009E10();
+        fn_80008F64();
+        fn_800C6664(lbl_8046E2CC[view]);
+        fn_800C5E9C(0);
+        fn_800071CC(0, 0);
+    }
+}
