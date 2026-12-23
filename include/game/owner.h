@@ -62,9 +62,10 @@ struct Owner {
     int unkD4;                                 // 0x0D4: u_80251CB8
     int boneId1;                               // 0x0D8: u_80160DB0
     int boneId2;                               // 0x0DC: u_80160DB0
-    char padE0[4];                             // 0x0E0
+    int unkE0;                                 // 0x0E0: u_80294548 (ModelFindBone id)
     int nodeE4;                                // 0x0E4: u_80160DB0
-    char padE8[8];                             // 0x0E8
+    void* unkE8;                               // 0x0E8: u_80294548
+    char padEC[4];                             // 0x0EC
     int nodeF0;                                // 0x0F0: u_80160DB0, u_8016C244
     char padF4[8];                             // 0x0F4
     void* unkFC;                               // 0x0FC: a callback (u_80251CB8, u_8016C244, u_8023E7E0)
