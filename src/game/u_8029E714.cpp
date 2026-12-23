@@ -51,6 +51,13 @@ struct StateData {
     float unk14;          // 0x14
     float unk18;          // 0x18
     float unk1c;          // 0x1c
+    float unk20;          // 0x20: limit for unk1c
+};
+
+// Type description of a host (only the field used here).
+struct HostDesc {
+    char pad00[0xC8];
+    int unkC8;          // 0xC8: distance limit
 };
 
 struct HostObj {
@@ -71,7 +78,7 @@ struct HostObj {
     char pad9C[0x8];
     int iA4; // 0xA4
     char padA8[0x1C];
-    int iC4; // 0xC4
+    int iC4; // 0xC4: an animation id in the player states, the type description (HostDesc*) in the host states
     char padC8[0x1C];
     void* cbE4; // 0xE4
     char padE8[0x8];
@@ -110,7 +117,9 @@ struct HostObj {
     float f5B8; // 0x5B8
     char pad5BC[0x2C];
     float f5E8; // 0x5E8
-    char pad5EC[0x18];
+    char pad5EC[0x10];
+    void* cb5FC; // 0x5FC
+    void* cb600; // 0x600
     void (*cb604)(void*); // 0x604
     char pad608[0x30];
     int i638; // 0x638
@@ -492,6 +501,38 @@ inline void LinkHostSet(StateLinkObj* link, StateHostModel** m, int* blend) {
 
 }
 
+extern "C" {
+void fn_800B1AB8(void* self, int a, float delay, int b);
+int fn_800B1EF4(void* self, int index);
+void fn_800B1F20(void* self, int index);
+int fn_800B22F8(void* self, int index);
+void fn_800B2418(float delay, void* self, int index);
+int fn_800B2454(void* self, int index);
+int fn_800B261C(void* self, int value, int* out);
+int fn_800BAF40(void* self);
+int fn_80162940(void* mem, int value);
+void fn_800CC984(void);
+void fn_800CE96C(void);
+void fn_800CF064(void);
+void fn_8029EDCC(void);
+int fn_802A163C(HostObj* self);
+}
+int FollowLineCheckActorDist(void* self, void* target, float dist);
+void RangeResetPending(void* mem);
+int MemFlagIsSet(void* bits, int index);
+struct Owner;
+float OwnerValue(Owner* owner, void* target);
+
+// One row per host state (the table at 0x803C3208, rows 0-9 and an empty one).
+struct HostStateEntry {
+    void (*enter)(HostObj*);  // 0x00
+    void* exit;               // 0x04
+    void* update;             // 0x08
+    const char* name;         // 0x0C: the empty string in every row
+};
+extern HostStateEntry lbl_803C3208[11];
+extern u32 lbl_804D3850;
+
 // TODO (not drafted yet, 0x6B8 bytes at 0x8029E714): not analysed
 // TODO (not drafted yet, 0x260 bytes at 0x8029EDCC): not analysed
 void HostLeaveRide(HostObj* o) {
@@ -505,9 +546,49 @@ void HostLeaveRide(HostObj* o) {
     o->ptr130 = 0;
 }
 
-// TODO (not drafted yet, 0x164 bytes at 0x8029F0BC): not analysed
-extern "C" int  fn_800B1EF4(void* self, int index);
-extern "C" int  fn_800BAF40(void* self);
+// Sets up the host behaviour: installs its callbacks, allocates the state data, takes the current target and
+// enters the first state (fn_802A163C).
+extern "C" void fn_8029F0BC(HostObj* o) {
+    o->i104 = (int)fn_8029EDCC;
+    StateData* st = (StateData*)VAlloc(sizeof(StateData));
+    if (st == 0) {
+        o->ptr130 = 0;
+        return;
+    }
+    o->ptr130 = st;
+    o->iFC = (int)fn_800CE96C;
+    o->cb604 = (void (*)(void*))fn_800CF064;
+    o->cb5FC = (void*)fn_800CC984;
+    o->cb600 = (void*)fn_800CC984;
+
+    st = o->ptr130;
+    st->unk00 = fn_802A163C(o);
+    st->unk04 = 0;
+    st->unk10 = 0.0f;
+    st->unk14 = 0.0f;
+    st->unk18 = 0.0f;
+    st->unk20 = 60000.0f;
+    if (st->unk00 == 10) {
+        st->unk00 = 0;
+    }
+
+    ConditionUpdateBit(o->conditions, 6, 1);
+    ConditionUpdateBit(o->conditions, 0x17, 1);
+
+    int slot = fn_800B26B8(o);
+    if (slot != 4) {
+        void* target;
+        if (fn_800B261C(o, slot, (int*)&target) != 0 && target != 0) {
+            FollowSetTargetObj(o->conditions, target);
+        } else {
+            RangeResetPending(o->conditions);
+        }
+    }
+
+    lbl_803C3208[st->unk00].enter(o);
+    lbl_804D3850 = AssetFind(0xF1754BF2, 0x21C5E0);
+}
+
 extern "C" void fn_800C748C(void* self);
 // twin of u_802D8C7C ActorStateCanContinue__FP5Owner
 int fn_8029F220(HostObj* self)
@@ -684,9 +765,7 @@ bool HostEnterB(HostObj* o) {
 }
 
 // twin of u_802D8C7C FollowStateUpdate__FP5Owner
-void RangeResetPending(void* mem);
 extern "C" int  fn_800B7098(int a, int b, int c, int d);
-extern "C" int  fn_800BAF40(void* self);
 extern "C" void fn_800C748C(void* self);
 int fn_8029FB70(HostObj* self)
 {
@@ -822,7 +901,45 @@ bool HostEnterGrab(HostObj* o) {
     return true;
 }
 
-// TODO (not drafted yet, 0x1C0 bytes at 0x802A0378): not analysed
+// Update of state 2: switches to the slot holding the target when it changed, then checks the distance to it.
+extern "C" int fn_802A0378(void* oArg) {
+    HostObj* o = (HostObj*)oArg;
+    if (o == 0) {
+        return 0;
+    }
+    int slot;
+    void* target = FollowGetTargetObj(o->conditions);
+    slot = fn_800B26B8(o);
+    if (target == 0) {
+        ConditionUpdateBit(o->conditions, 4, 0);
+        return 1;
+    }
+    if (slot <= 1) {
+        fn_800B22F8(o, slot);
+        if (fn_800B1EF4(o, slot) == 0) {
+            int held;
+            fn_800B261C(o, slot, &held);
+            if (target != 0 && target != (void*)held) {
+                fn_800B1F20(o, slot);
+                fn_800B2418(5000.0f, o, slot);
+                fn_800B1AB8(o, slot, -1.0f, 1);
+            }
+        }
+    } else if (fn_800B1EF4(o, slot) == 0) {
+        return 1;
+    }
+    if (FollowLineCheckActorDist(o, target, 1.0f) != 0 &&
+        OwnerValue((Owner*)o, target) < (float)((HostDesc*)o->iC4)->unkC8 && fn_800B2454(o, slot) == 0 &&
+        fn_80162940(o->anim894, 0x80) == 0) {
+        return 1;
+    }
+    if (fn_800BAF40(o) == -1) {
+        return 1;
+    }
+    o->i288 = 3;
+    return 0;
+}
+
 bool CondObjActivate(CondObj* o) {
     if (o == 0) {
         return false;
@@ -871,9 +988,6 @@ bool HostResetFloat(HostObj* o) {
     return true;
 }
 
-extern "C" void fn_800B1AB8(void* self, int a, float delay, int b);
-extern "C" void fn_800B1F20(void* self, int index);
-extern "C" int  fn_800B261C(void* self, int value, int* out);
 extern "C" void fn_800C9FC0(void* self, void* arg, float value);
 // twin of u_802D8C7C FollowWaitStateEnter__FP5Owner
 int fn_802A0700(HostObj* owner)
@@ -920,16 +1034,7 @@ int fn_802A0700(HostObj* owner)
     return 1;
 }
 // twin of u_802D8C7C FollowSearchStateUpdate__FP5Owner
-int  FollowLineCheckActorDist(void* self, void* target, float dist);
 int OwnerId(void*);
-extern "C" void fn_800B1AB8(void* self, int a, float delay, int b);
-extern "C" int  fn_800B1EF4(void* self, int index);
-extern "C" void fn_800B1F20(void* self, int index);
-extern "C" int  fn_800B22F8(void* self, int index);
-extern "C" void fn_800B2418(float delay, void* self, int index);
-extern "C" int  fn_800B2454(void* self, int index);
-extern "C" int  fn_800B261C(void* self, int value, int* out);
-extern "C" int  fn_80162940(void* mem, int value);
 extern "C" int  fn_8029B140(void* self, u32 id);
 u32 fn_802A0870(HostObj* owner)
 {
@@ -1059,7 +1164,38 @@ bool HostReset(HostObj* o) {
 }
 
 // TODO (not drafted yet, 0x15C bytes at 0x802A12BC): not analysed
-// TODO (not drafted yet, 0xF8 bytes at 0x802A1418): not analysed
+// Update of state 0: with no slot in use, drops a lost or refused target and checks the state's range limit.
+extern "C" int fn_802A1418(void* oArg) {
+    HostObj* o = (HostObj*)oArg;
+    if (o == 0) {
+        return 0;
+    }
+    StateData* st = o->ptr130;
+    if (o->i220 != 0) {
+        return 1;
+    }
+    int slot = fn_800B26B8(o);
+    if (slot != 4) {
+        if (fn_800B1EF4(o, slot) == 0) {
+            return 1;
+        }
+    } else {
+        TargetRef* target = (TargetRef*)FollowGetTargetObj(o->conditions);
+        if (target == 0 ||
+            (o->cb604 != 0 && ((int (*)(HostObj*, int))o->cb604)(o, target->unk38) == 0)) {
+            RangeResetPending(o->conditions);
+            if (st->unk1c > st->unk20) {
+                return 1;
+            }
+            if (MemFlagIsSet(o->conditions, 5) != 0) {
+                return 1;
+            }
+        }
+    }
+    fn_800BBCA8(o);
+    return 1;
+}
+
 bool HostClearBits(HostObj* o) {
     if (o == 0) {
         return false;
