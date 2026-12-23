@@ -395,6 +395,8 @@ void FollowSetTargetVec(void* range, Vec3* vec)
     st->target.vec = *vec;
 }
 
+// Retail calls FollowGetTargetPos from fn_800AEEDC (not inlined).
+#pragma auto_inline off
 // Fetch the follow target position into `out`: the fixed offset vector for
 // mode 1, or the integer position of the follow object for mode 2.  Returns 0
 // when the block is null, its mode is unknown, or it has no target.
@@ -422,6 +424,7 @@ int FollowGetTargetPos(void* range, Vec3* out)
     }
     return 0;
 }
+#pragma auto_inline on
 
 // The object a mode-2 follow target points at; null for any other case.
 void* FollowGetTargetObj(void* range)
@@ -2404,7 +2407,7 @@ extern "C" int fn_800AEEDC(Actor* actor) {
         DebugDrawModelBones(actor->model, actor->boneCount, place, fn_800BA84C(0));
     }
     if (fn_800BA7FC(0x1b) != 0) {
-        for (int i = 0; i < actor->boneCount; i++, place += 0x30) {
+        for (int i = 0; i < actor->boneCount; place += 0x30, i++) {
             if (bone == -1 || bone == i) {
                 DebugDrawAxes((Vec3*)(place + 0x24), place, 256.0f);
             }
