@@ -91,7 +91,8 @@ struct Actor {
     u8 mUnk630[0x64C - 0x630];  // 0x630
     float mUnk64C;              // 0x64C
     Vec3 mUnk650;               // 0x650
-    u8 mUnk65C[0x688 - 0x65C];  // 0x65C
+    u8 mUnk65C[0x67C - 0x65C];  // 0x65C
+    Vec3 mUnk67C;               // 0x67C
     Vec3 mUnk688;               // 0x688
     u8 mUnk694[0x73C - 0x694];  // 0x694
     int mUnk73C;                // 0x73C
@@ -161,9 +162,16 @@ struct Actor {
     float mUnk1BB4;             // 0x1BB4
     Vec3 mUnk1BB8;              // 0x1BB8
     Vec3 mUnk1BC4;              // 0x1BC4
-    u8 mUnk1BD0[0x1C00 - 0x1BD0];// 0x1BD0
+    Quat mUnk1BD0;              // 0x1BD0
+    Quat mUnk1BE0;              // 0x1BE0
+    Quat mUnk1BF0;              // 0x1BF0
     int mUnk1C00;               // 0x1C00
-    u8 mUnk1C04[0x1C98 - 0x1C04];// 0x1C04
+    Vec3 mUnk1C04;              // 0x1C04
+    IVec3 mUnk1C10;             // 0x1C10
+    u8 mUnk1C1C[0x1C5C - 0x1C1C];// 0x1C1C
+    void (*mUnk1C5C)(Actor*, int);// 0x1C5C
+    int mUnk1C60;               // 0x1C60
+    u8 mUnk1C64[0x1C98 - 0x1C64];// 0x1C64
     int mUnk1C98;               // 0x1C98
     u8 mUnk1C9C[0x1CBC - 0x1C9C];// 0x1C9C
     int mUnk1CBC;               // 0x1CBC
@@ -1063,6 +1071,170 @@ extern "C" void fn_8004C0F0(Actor* p, float dt)
         p->mUnk9F4 = *fn_8003A18C(p->mModel54);
         p->mUnkA24 = *fn_8003A1C0(p->mModel54);
         p->mUnkC8 = ModelBoneCount(p->mModel54);
+    }
+}
+
+// Message 0x409 sent to the player's target.
+struct PlayerMsg409 {
+    Actor* mTarget;   // 0x00
+    Actor* mFrom;     // 0x04
+    u32 mFromId;      // 0x08
+    int mArg;         // 0x0C
+    u32 mId;          // 0x10
+    int mUnk14;       // 0x14
+    int mUnk18[2];    // 0x18
+};
+
+extern "C" float fn_8008F0EC(int anim, int a);
+extern "C" void fn_8009F44C(IVec3* out, Mtx34* m, IVec3* in);
+extern "C" void C_QUATSlerp(Quat* a, Quat* b, Quat* out, float t);
+void BoneGetMatrix(Mtx34* out, void* bone);
+extern "C" void fn_8009FC6C(Mtx34* out, Mtx34* a, Mtx34* b);
+void EulerNormalize(Vec3* in, Vec3* out);
+void RadToFixed(IVec3* out, const Vec3* in);
+extern "C" void fn_8009F028(Actor* a, IVec3* angles);
+extern "C" float fn_800E1020(Vec3* v);
+extern "C" void fn_800E1098(Vec3* out, Vec3* in, float length);
+void VecSwapXY(IVec3* dst, IVec3* src);
+void FixedToRad(Vec3* out, const IVec3* in);
+
+// 0x8004C3D4: moves the player along the possession camera path to the target
+extern "C" void fn_8004C3D4(Actor* p)
+{
+    float x;
+    float y;
+    float z;
+    int ix;
+    int iy;
+    int iz;
+    IVec3 angles;
+    IVec3 rel;
+    Actor* target;
+    if (p->mUnk78 == 1) {
+        p->mUnk1BB4 = 1.0f - fn_8008F0EC(p->mUnk7C, 0) / 250.0f;
+    }
+    p->mUnk650.x = 0.0f;
+    p->mUnk650.y = 0.0f;
+    p->mUnk650.z = 0.0f;
+    x = p->mUnk1BB4 * (p->mUnk1BC4.x - p->mUnk1BB8.x) + p->mUnk1BB8.x;
+    y = p->mUnk1BB4 * (p->mUnk1BC4.y - p->mUnk1BB8.y) + p->mUnk1BB8.y;
+    z = p->mUnk1BB4 * (p->mUnk1BC4.z - p->mUnk1BB8.z) + p->mUnk1BB8.z;
+    ix = x;
+    iy = y;
+    iz = z;
+    rel.x = ix;
+    rel.y = iy;
+    rel.z = iz;
+    target = p->mUnk1BA0;
+    rel.x -= ((Placement*)target)->pos.x;
+    rel.y -= ((Placement*)target)->pos.y;
+    rel.z -= ((Placement*)target)->pos.z;
+    fn_8009F44C(&rel, (Mtx34*)target, &rel);
+    p->mUnk1BA8.x = rel.x;
+    p->mUnk1BA8.y = rel.y;
+    p->mUnk1BA8.z = rel.z;
+    p->mUnk67C.x = x;
+    p->mUnk67C.y = y;
+    p->mUnk67C.z = z;
+    ((Placement*)p)->pos.x = ix;
+    ((Placement*)p)->pos.y = iy;
+    ((Placement*)p)->pos.z = iz;
+    C_QUATSlerp(&p->mUnk1BD0, &p->mUnk1BE0, &p->mUnk1BF0, p->mUnk1BB4);
+    if (p->mUnk78 == 1) {
+        Mtx34 world;
+        Mtx34 bone;
+        BoneGetMatrix(&bone, &p->mUnk1BF0);
+        ActorGetMatrix(&world, p->mUnk1BA0);
+        fn_8009FC6C(&world, &bone, &world);
+        MtxGetEuler(&p->mUnk688, &world);
+        p->mUnk688.z -= 90.0f;
+        EulerNormalize(&p->mUnk688, &p->mUnk688);
+        RadToFixed(&angles, &p->mUnk688);
+        fn_8009F028(p, &angles);
+        p->mUnk67C.x = x;
+        p->mUnk67C.y = y;
+        p->mUnk67C.z = z;
+    }
+    if (p->mUnk1BB4 >= 1.0f) {
+        PlayerMsg409 m;
+        p->mFlags &= ~0x4000;
+        p->mUnk688.x = 0.0f;
+        p->mUnk688.y = 0.0f;
+        m.mTarget = p->mUnk1BA0;
+        m.mArg = p->mUnk1BA4;
+        m.mFrom = p;
+        m.mFromId = fn_800498D0(p);
+        m.mId = m.mFromId;
+        m.mUnk14 = 0;
+        m.mTarget->mHandler(0x409, &m);
+        p->mUnkA24.max.x += 0x4E20;
+        p->mUnkA24.min.x -= 0x4E20;
+        p->mUnkA24.max.y += 0x4E20;
+        p->mUnkA24.min.y -= 0x4E20;
+        p->mUnkA24.max.z += 0x4E20;
+        p->mUnkA24.min.z -= 0x4E20;
+    }
+}
+
+// 0x8004C710: steps the camera towards its target position and yaw, then calls the arrival callback
+extern "C" void fn_8004C710(Actor* p, float speed, float turn)
+{
+    int posDone = 1;
+    int angleDone = 1;
+    Vec3 delta;
+    Vec3 rot;
+    IVec3 angles;
+    int diff;
+    float yaw;
+    float d;
+    p->mUnk650.x = 0.0f;
+    p->mUnk650.y = 0.0f;
+    p->mUnk650.z = 0.0f;
+    delta.x = p->mUnk1C04.x - p->mUnk67C.x;
+    delta.y = p->mUnk1C04.y - p->mUnk67C.y;
+    delta.z = p->mUnk1C04.z - p->mUnk67C.z;
+    delta.z = 0.0f;
+    if (__fabs(fn_800E1020(&delta)) > speed) {
+        posDone = 0;
+        fn_800E1098(&delta, &delta, speed);
+        p->mUnk67C.x += delta.x;
+        p->mUnk67C.y += delta.y;
+        p->mUnk67C.z += delta.z;
+    } else {
+        p->mUnk67C.x = p->mUnk1C04.x;
+        p->mUnk67C.y = p->mUnk1C04.y;
+    }
+    diff = p->mUnk1C10.y - 4096.0f * (p->mUnk1F0.x / 360.0f);
+    if (__abs(diff) > (int)(4096.0f * turn / 360.0f)) {
+        angleDone = 0;
+        p->mUnk1F0.x += diff < 0 ? -turn : turn;
+    } else {
+        p->mUnk1F0.y = p->mUnk1C10.y;
+    }
+    VecSwapXY(&angles, &p->mUnk1C10);
+    FixedToRad(&rot, &angles);
+    yaw = rot.z;
+    d = yaw - p->mUnk688.z;
+    if (d > 180.0f) {
+        d = -(360.0f - d);
+    } else if (d < -180.0f) {
+        d = -(-360.0f - d);
+    }
+    if (__fabs(d) > turn) {
+        angleDone = 0;
+        p->mUnk688.z += d < 0.0f ? -turn : turn;
+    } else {
+        p->mUnk688.z = yaw;
+    }
+    EulerNormalize(&p->mUnk688, &p->mUnk688);
+    RadToFixed(&angles, &p->mUnk688);
+    fn_8009F028(p, &angles);
+    if (posDone && angleDone) {
+        p->mFlags &= ~0x1000;
+        p->mFlags |= 0x2000;
+        if (p->mUnk1C5C) {
+            p->mUnk1C5C(p, p->mUnk1C60);
+        }
     }
 }
 
@@ -2256,17 +2428,6 @@ extern "C" int fn_8005F794(void* a, int* data)
     }
     return 0;
 }
-
-// Message 0x409 sent to the player's target.
-struct PlayerMsg409 {
-    Actor* mTarget;   // 0x00
-    Actor* mFrom;     // 0x04
-    u32 mFromId;      // 0x08
-    int mArg;         // 0x0C
-    u32 mId;          // 0x10
-    int mUnk14;       // 0x14
-    int mUnk18[2];    // 0x18
-};
 
 extern "C" int fn_8002B11C(int model, Box* box, int anim, PlayerQueryArgs* args, float f, int a, int b, int c, int d);
 
