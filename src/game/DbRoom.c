@@ -1306,13 +1306,12 @@ static inline Room* LineNextRoom(Room* room, Vec3* from, Vec3* to, float* last) 
 
 // Casts a line (its two ends in `line`) from the room(s) its start is in, through the openings it crosses, against the
 // actors and portals of each room. Returns what fn_80022698 makes of the hits collected.
-extern "C" int fn_8001F928(Actor* self, IBox* line, int query, int (*filter)(void*, int), int arg) {
+extern "C" int fn_8001F928(Actor* self, IBox* line, u32 query, int (*filter)(void*, int), int arg) {
     int rooms[8];
     Vec3 from;
     Vec3 to;
     int* start;
     int count;
-    int boxOk;
 
     if (lbl_804D2638 == 0) {
         query |= 0x80000000;
@@ -1332,15 +1331,12 @@ extern "C" int fn_8001F928(Actor* self, IBox* line, int query, int (*filter)(voi
     lbl_80393D70.x = line->min.x;
     lbl_80393D70.y = line->min.y;
     lbl_80393D70.z = line->min.z;
-    boxOk = query & 0x04000000;
-    for (int i = 0; i < count; i++) {
-        int index = *start++;
+    for (int i = 0; i < count; start++, i++) {
+        int index = *start;
         Room* room = &lbl_804D41D4[index];
         float last = 0.0f;
 
         do {
-            int hit = 0;
-
             if ((query & 0x80000000) == 0) {
                 for (int n = room->head[0]; n != -1;) {
                     ObjNode* node = &lbl_804D41EC[n];
@@ -1387,19 +1383,20 @@ extern "C" int fn_8001F928(Actor* self, IBox* line, int query, int (*filter)(voi
             }
             if ((query & 0x40000000) == 0) {
                 int portalCount = room->portalCount;
+                int hit = 0;
 
                 if ((query & 0x02000000) == 0) {
                     for (int j = 0; j < portalCount; j++) {
                         Portal* portal = &room->portals[j];
                         if (!(portal->other & 2) && (portal->other & 0x10)) {
-                            hit |= LineHitPortal(portal, &from, &to, line, query, boxOk, index);
+                            hit |= LineHitPortal(portal, &from, &to, line, query, query & 0x04000000, index);
                         }
                     }
                 } else {
                     for (int j = 0; j < portalCount; j++) {
                         Portal* portal = &room->portals[j];
                         if (!(portal->other & 2) && (portal->other & 8)) {
-                            hit |= LineHitPortal(portal, &from, &to, line, query, boxOk, index);
+                            hit |= LineHitPortal(portal, &from, &to, line, query, query & 0x04000000, index);
                         }
                     }
                 }
@@ -1414,7 +1411,7 @@ extern "C" int fn_8001F928(Actor* self, IBox* line, int query, int (*filter)(voi
 }
 
 // fn_8001F928 with a float box, truncated to integers.
-extern "C" int fn_800201E4(Actor* self, Box* b, int query, int (*filter)(void*, int), int arg) {
+extern "C" int fn_800201E4(Actor* self, Box* b, u32 query, int (*filter)(void*, int), int arg) {
     IBox ib;
 
     ib.min.x = (int)b->min.x;
