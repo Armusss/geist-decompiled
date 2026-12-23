@@ -40,6 +40,14 @@ int ModelFindBone(int model, int name);                         // 0x80018AD4
 int ModelBoneCount(int model);
 int ModelNodeSetup(int model, int node, int a, int b);
 void DebugPrintf(const char* fmt, ...);                         // 0x8000781C
+int LevelFlagCurrent(void);
+const char* StrGetIndexSkip(int index);
+void TextBegin(void);
+void TextSetColor(int r, int g, int b, int a);
+void TextSetSize(int size);
+void TextSetMode(int mode);
+void TextSetAlign(int align);
+int Fn80080FA8(void);
 struct Actor* GetPlayer(void);
 void ActorGetMatrix(Mtx34* m, struct Actor* a);                 // 0x8009ED70
 void MtxSetEuler(Mtx34* m, Vec3* rot);                          // 0x8009FAC0
@@ -61,13 +69,16 @@ extern "C" {
 typedef struct ObjEntry {
     int id;             // 0x00
     int group;          // 0x04
-    u8 unk8[0x10 - 8];
+    int asset;          // 0x08
+    int type;           // 0x0C: 0xE0B6355E or 0x0AEB2139
     float timer;        // 0x10
     u8 unk14[0x18 - 0x14];
     int state;          // 0x18
     int done;           // 0x1C
     int flag;           // 0x20
-    u8 unk24[4];
+    struct {
+        u8 r, g, b, a;
+    } color;            // 0x24
 } ObjEntry;             // size 0x28
 
 typedef struct ObjFxRecord {
@@ -126,7 +137,7 @@ extern ObjEntry lbl_8049D6C0[];  // gObjEntries
 extern ObjState lbl_803BA090[];   // gObjStates
 
 void fn_80202534(void);
-void fn_80202728(void);
+void fn_80202728(float dt);
 int fn_80200670(int arg);
 void fn_80201DC0(int index);
 int SendMsg(int to, int msg, void* data);
@@ -703,12 +714,73 @@ void fn_80200630(void) {
 }
 
 // 0x80200650
-void fn_80200650(void) {
-    fn_80202728();
+void fn_80200650(float dt) {
+    fn_80202728(dt);
 }
 
 // TODO (not drafted yet, 0x6B8 bytes at 0x80200670): draws the Objectives list
-// TODO (not drafted yet, 0x2EC bytes at 0x80200D28)
+extern MapColor lbl_804D5334;   // objective text colours: done and new, per entry type
+extern MapColor lbl_804D5338;
+extern MapColor lbl_804D533C;
+extern MapColor lbl_804D5340;
+extern ObjList* lbl_804D5380;   // the entries (indices) whose colour is still fading
+extern float lbl_804D3388;      // fade length
+extern float lbl_804D338C;      // fade delay
+
+// 0x80200D28 state update: fades the first pending entry from its "new" colour to the "done" colour.
+int fn_80200D28(float dt) {
+    int i;
+    u8 fr, fg, fb, tr, tg, tb;
+
+    for (i = 0; i < lbl_804D5380->Count() && i < 1; i++) {
+        ObjEntry* e = &lbl_8049D6C0[*(int*)lbl_804D5380->mUnk0C];
+        e->flag = (float)e->flag + dt;
+        float t = ((float)e->flag - lbl_804D338C) / lbl_804D3388;
+        float p = 0.0f > t ? 0.0f : t;
+        float q = 1.0f - p;
+
+        switch (e->type) {
+            case 0xE0B6355E:
+                fr = lbl_804D5340.r;
+                fg = lbl_804D5340.g;
+                fb = lbl_804D5340.b;
+                tr = lbl_804D5338.r;
+                tg = lbl_804D5338.g;
+                tb = lbl_804D5338.b;
+                break;
+            case 0x0AEB2139:
+                fr = lbl_804D533C.r;
+                fg = lbl_804D533C.g;
+                fb = lbl_804D533C.b;
+                tr = lbl_804D5334.r;
+                tg = lbl_804D5334.g;
+                tb = lbl_804D5334.b;
+                break;
+        }
+        if (p >= 1.0f) {
+            switch (e->type) {
+                case 0xE0B6355E:
+                    e->color.r = lbl_804D5338.r;
+                    e->color.g = lbl_804D5338.g;
+                    e->color.b = lbl_804D5338.b;
+                    e->color.a = lbl_804D5338.a;
+                    break;
+                case 0x0AEB2139:
+                    e->color.r = lbl_804D5334.r;
+                    e->color.g = lbl_804D5334.g;
+                    e->color.b = lbl_804D5334.b;
+                    e->color.a = lbl_804D5334.a;
+                    break;
+            }
+            lbl_804D5380->Erase(lbl_804D5380->mUnk0C, sizeof(void*));
+        } else {
+            e->color.r = p * tr + q * fr;
+            e->color.g = p * tg + q * fg;
+            e->color.b = p * tb + q * fb;
+        }
+    }
+    return lbl_804D5378;
+}
 
 // 0x80201014 advances the per-entry timers; returns 3 when every entry is ready, else the current state.
 int ObjMenuAdvance(float dt) {
@@ -889,8 +961,43 @@ void ObjSetState(int id, int on) {
     }
 }
 // TODO (not drafted yet, 0x6E4 bytes at 0x802016DC)
-// TODO (not drafted yet, 0x19C bytes at 0x80201DC0)
-extern ObjList* lbl_804D5380;   // objectives pointer list
+// 0x80201DC0 gives entry `index` its "new" colour and queues it; when another entry was waiting, the first one
+// gets its "done" colour at once.
+void fn_80201DC0(int index) {
+    switch (lbl_8049D6C0[index].type) {
+        case 0xE0B6355E:
+            lbl_8049D6C0[index].color.r = lbl_804D5340.r;
+            lbl_8049D6C0[index].color.g = lbl_804D5340.g;
+            lbl_8049D6C0[index].color.b = lbl_804D5340.b;
+            lbl_8049D6C0[index].color.a = lbl_804D5340.a;
+            break;
+        case 0x0AEB2139:
+            lbl_8049D6C0[index].color.r = lbl_804D533C.r;
+            lbl_8049D6C0[index].color.g = lbl_804D533C.g;
+            lbl_8049D6C0[index].color.b = lbl_804D533C.b;
+            lbl_8049D6C0[index].color.a = lbl_804D533C.a;
+            break;
+    }
+    *(int*)lbl_804D5380->Insert(lbl_804D5380->mUnk0C + lbl_804D5380->mLength, sizeof(void*)) = index;
+    if (lbl_804D5380->Count() > 1) {
+        int head = *(int*)lbl_804D5380->mUnk0C;
+        switch (lbl_8049D6C0[head].type) {
+            case 0xE0B6355E:
+                lbl_8049D6C0[head].color.r = lbl_804D5338.r;
+                lbl_8049D6C0[head].color.g = lbl_804D5338.g;
+                lbl_8049D6C0[head].color.b = lbl_804D5338.b;
+                lbl_8049D6C0[head].color.a = lbl_804D5338.a;
+                break;
+            case 0x0AEB2139:
+                lbl_8049D6C0[head].color.r = lbl_804D5334.r;
+                lbl_8049D6C0[head].color.g = lbl_804D5334.g;
+                lbl_8049D6C0[head].color.b = lbl_804D5334.b;
+                lbl_8049D6C0[head].color.a = lbl_804D5334.a;
+                break;
+        }
+        lbl_804D5380->Erase(lbl_804D5380->mUnk0C, sizeof(void*));
+    }
+}
 
 // 0x80201F5C empties and deletes the objectives pointer list (called from AppMain).
 void fn_80201F5C(void) {
@@ -914,10 +1021,6 @@ void ObjLoadTextures(void) {
     TextureLoad(id, 1);
     lbl_804D5330 = AssetFind(0xF2E2BEB8, 0x3CC09F9A);
 }
-extern MapColor lbl_804D5334;   // objective text colours
-extern MapColor lbl_804D5338;
-extern MapColor lbl_804D533C;
-extern MapColor lbl_804D5340;
 int fn_80202194(int handle, int msg, void* data);
 
 // 0x80202090 objectives system init: creates the pointer list, sets the text colours, registers the message
@@ -947,8 +1050,93 @@ void fn_80202090(void) {
     lbl_804D5348 = 0;
 }
 // TODO (not drafted yet, 0x3A0 bytes at 0x80202194)
-// TODO (not drafted yet, 0x1F4 bytes at 0x80202534)
-// TODO (not drafted yet, 0x1E8 bytes at 0x80202728)
+// 0x80202534 draws the "new objective" messages, typing each one out.
+void fn_80202534(void) {
+    // the float initializers make these guarded (run-time) statics
+    static int sX = (int)110.0f;
+    static int sY = (int)530.0f;
+    static int sWidth = (int)0.0f;
+    static int sHeight = (int)150.0f;
+    static int sSize = (int)16.0f;
+    int i;
+
+    if (lbl_804D5348 != 0) {
+        switch (LevelFlagCurrent()) {
+        case 1:
+            for (i = 0; i < lbl_804D5344; i++) {
+                ObjFxRecord* r = &lbl_8049D2C0[i];
+                switch (r->b) {
+                    case 1:
+                        break;
+                    case 2: {
+                        TextBegin();
+                        TextSetColor(0xFF, 0xFF, 0xFF, 0xFF);
+                        TextSetBox(sX, sY, sWidth, sHeight + sSize * i * 3 / 2);
+                        TextSetSize(sSize);
+                        TextSetMode(2);
+                        TextSetAlign(8);
+                        const char* text = StrGetIndexSkip(r->handle);
+                        int length = strlen(text);
+                        if (length < 0x80) {
+                            char buf[0x80];
+                            strncpy(buf, text, 0x80);
+                            int shown = (int)r->c / 50;
+                            if (shown < length) {
+                                buf[shown] = 0;
+                            }
+                            DebugText(buf);
+                        }
+                        break;
+                    }
+                    case 3:
+                        break;
+                }
+            }
+            break;
+        }
+    }
+}
+
+// 0x80202728 ages the "new objective" messages: wait, show, fade, then remove.
+void fn_80202728(float dt) {
+    int i;
+    int j;
+
+    lbl_804D5348 = Fn80080FA8() == 0;
+    if (lbl_804D5348 != 0) {
+        for (i = 0; i < lbl_804D5344; i++) {
+            ObjFxRecord* r = &lbl_8049D2C0[i];
+            float time = r->a - dt;
+            int state = r->b;
+            float elapsed = r->c + dt;
+            if (state == 1 && time <= 0.0f) {
+                state = 2;
+                time += 4000.0f;
+            }
+            if (state == 2 && time <= 0.0f) {
+                state = 3;
+                time += 1.0f;
+            }
+            if (state == 3 && time <= 0.0f) {
+                state = 0;
+                time = 0.0f;
+            }
+            r->a = time;
+            r->b = state;
+            r->c = elapsed;
+            if (state == 0) {
+                lbl_804D5344--;
+                for (j = i; j < lbl_804D5344; j++) {
+                    lbl_8049D2C0[j].a = lbl_8049D2C0[j + 1].a;
+                    lbl_8049D2C0[j].b = lbl_8049D2C0[j + 1].b;
+                    lbl_8049D2C0[j].c = lbl_8049D2C0[j + 1].c;
+                    lbl_8049D2C0[j].handle = lbl_8049D2C0[j + 1].handle;
+                }
+                i--;
+            }
+        }
+    }
+}
 
 // 0x80202910 objective actor messages: some are swallowed while the referenced object is in a given state.
 int ObjActorMsg(struct Actor* actor, int msg, ObjMsgData* d, int arg) {
