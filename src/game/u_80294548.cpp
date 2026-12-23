@@ -14,6 +14,15 @@
 
 #include <dolphin/types.h>
 #include "game/owner.h"
+#include "game/msg.h"
+#include "game/bufarray.h"
+
+// An emitter and its remaining time, kept in two growable arrays.
+struct CarrierEmitter {
+    int handle;
+    int time;
+};
+typedef BufferArray<CarrierEmitter> CarrierList;
 
 // The carrier's own state block at owner +0x134.
 struct CarrierData {
@@ -29,16 +38,21 @@ struct CarrierData {
     float unk2C;        // 0x2C
     u8 pad30[0x38 - 0x30];
     float unk38;        // 0x38
-    u8 pad3C[0x48 - 0x3C];
+    u8 pad3C[0x40 - 0x3C];
+    int blur;           // 0x40: handle from fn_8007EF48("Blur"), -1 when none
+    float unk44;        // 0x44
     int unk48;          // 0x48
     int hazard;         // 0x4C
-    u8 pad50[0x58 - 0x50];
-    struct CarrierList* list;  // 0x58
+    u8 pad50[0x54 - 0x50];
+    CarrierList* emitters;     // 0x54
+    CarrierList* list;         // 0x58
 };
 
 // The behaviour-state block at owner +0x130 as this file uses it.
 struct CarrierBehState {
-    u8 pad00[0x28];
+    u8 pad00[0x18];
+    int unk18;          // 0x18
+    u8 pad1C[0x28 - 0x1C];
     float unk28;        // 0x28
     u8 pad2C[0x30 - 0x2C];
     int unk30;          // 0x30
@@ -46,10 +60,34 @@ struct CarrierBehState {
     u32 flags;          // 0x38
 };
 
-struct CarrierList {
-    u8 pad00[8];
-    u32 bytes;          // 0x08
+
+// Type data at owner +0xC4 (animation bank and set).
+struct CarrierInfo {
+    u8 pad00[0x14];
+    int bank;           // 0x14
+    int sounds;         // 0x18
+    int set;            // 0x1C
 };
+
+// Payload of this file's message handlers.
+struct CarrierMsg {
+    Owner* owner;       // 0x00
+    int arg;            // 0x04
+    int unk08;          // 0x08
+    int result;         // 0x0C
+    char mtx[0x30];     // 0x10
+};
+
+// One 0x18-byte entry of the state table (0x803C2CE0): animation name, four hooks and the state's name.
+struct CarrierStateDef {
+    int anim;
+    void (*enter)(Owner* o);            // 0x04
+    int (*leave)(Owner* o, int next);   // 0x08
+    int (*update)(Owner* o);            // 0x0C
+    void* unk10;                        // 0x10
+    const char* name;       // 0x14
+};
+extern CarrierStateDef lbl_803C2CE0[];
 
 extern "C" {
 int fn_80297CDC(void* p);
@@ -68,6 +106,66 @@ extern "C" void* fn_8016F120(void* fx, IVec3* pos);
 extern "C" int fn_8016325C(Beh* b);
 extern void* lbl_804D382C;
 int Rand(void);
+extern "C" int rand(void);
+extern "C" int SendMsg(int to, int msg, void* data);
+extern "C" int fn_80295398(CarrierMsg* m);
+extern "C" int fn_80298A60(Owner* o);
+extern "C" int fn_80299588(Owner* o);
+extern "C" void fn_800A1860(unsigned long bank, unsigned long anim);
+void AnimBankUnref(unsigned long bank, unsigned long anim);
+extern "C" void fn_8028C188(void* out, char* data, int len);
+Actor* GetPlayer();
+int PlayerInHost(Actor* a);
+void EmitterSetEnabled(unsigned long emitter, int on);
+void FontRelease(int font);
+int fn_8007EF48(int id, int layer, const char* name, int a, int b, int c, int d, int e, int callback, int arg);
+extern "C" int fn_800AFD20(void* actor);
+int ModelAnimate(int model, char* bones, int a);
+extern "C" Mtx34* fn_8003A1F0(int model, int node, int anim);
+extern "C" void fn_8003F15C(int model, void* mtx, int anim, void* a, int* params, float f);
+extern "C" int fn_80162940(void* beh, int flags);
+void ModelNodeSetup(int model, int node, int a, int b);
+int ModelFindBone(int model, int id);
+void Mtx34SetTranslation(Mtx34* m, const Vec3* v);
+extern "C" void fn_8009FC6C(Mtx34* out, Mtx34* a, Mtx34* b);
+extern float lbl_804D3840;
+extern float lbl_804D3844;
+extern "C" int fn_8008EA9C(int sound, int a);
+extern "C" int fn_8008E964(int sound);
+int ActorPlayAnim(int actor, unsigned long anim, int arg);
+void HazardMove(int hazard, Vec3* pos);
+void EmitterDestroy(int emitter);
+void fn_8007EE6C(int index, int a, int b, int c, int d, int e);
+extern int lbl_804D3810;
+extern int lbl_804D570C;
+
+// Draw parameter blocks of fn_80295398 (0x803C2EFC-0x803C2FEC).
+static int sCarrierDrawA[15] = {0x114, 0x42480000, (int)0xBF800000, 0, 0, 0xC8, 0xFF, 0xC8, 0x2D, 0xFF, 0xFF, 0xFF, 0xFF,
+                                -1, 0};
+static int sCarrierDrawB[15] = {0x40, 0, 0, 0x40A00000, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, -1, 0};
+static int sCarrierDrawC[15] = {0x100, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, -1, 0};
+static int sCarrierDrawD[15] = {0x1034, 0, (int)0xC1280000, 0, 0, 0xFF, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, -1, 0};
+
+// Sends the state's name followed by a newline into a 0x41E reply (the same helper as u_802D77AC's).
+static inline void CarrierStateName(Buffer* out, const char* s) {
+    String name(s);
+    String newline("\n");
+    const String& text = name + newline;
+
+    fn_8028C188(out, text.mData, text.mLength);
+}
+
+// Asks the actor's own 0x41E handler whether it is the carrier's attack state (inlined into fn_8029509C).
+static inline int CarrierInState11(Owner* o) {
+    QueryMsg q;
+
+    q.hash = 0x3D3B158;
+    SendMsg(o->id, 0x41E, &q);
+    if (*(int*)&q.result == 0xB) {
+        return 1;
+    }
+    return 0;
+}
 void* VAlloc(int size);
 void VFree(void* p);
 
@@ -83,20 +181,265 @@ int fn_80294548(Owner* o, int* best) {
 //@@end
 // TODO (not drafted yet, 0x758 bytes at 0x80294564)
 // fn_80294564
-// TODO (not drafted yet, 0x3D8 bytes at 0x80294CBC)
-// fn_80294CBC
+// Message handler of the carrier in its normal form.
+extern "C" int fn_80294CBC(int msg, void* data) {
+    CarrierMsg* m = (CarrierMsg*)data;
+    Owner* o = m->owner;
+    CarrierBehState* bs = (CarrierBehState*)o->state;
+
+    switch (msg) {
+    case 0:
+        return fn_80295398(m);
+    case 0x3300:
+        return !(bs->flags & 1);
+    case 6: {
+        CarrierInfo* info = (CarrierInfo*)o->info;
+        if (info) {
+            if (m->arg) {
+                fn_800A1860(info->bank, info->sounds);
+            } else {
+                AnimBankUnref(info->bank, info->sounds);
+            }
+        }
+        return 0;
+    }
+    case 0x407:
+        return fn_80298A60(o);
+    case 0x41E: {
+        CarrierData* d = (CarrierData*)o->unk134;
+        switch (m->arg) {
+        case 0x3D3B158:
+            m->result = 0xA;
+            return 1;
+        case (int)0xAD8576FA:
+            CarrierStateName((Buffer*)&m->result, lbl_803C2CE0[d->state].name);
+            return 0;
+        }
+        return 0;
+    }
+    case 0xC14: {
+        Actor* player = GetPlayer();
+        switch (m->result) {
+        case (int)0xFCFCA566: {
+            CarrierData* d = (CarrierData*)o->unk134;
+            CarrierEmitter* e;
+            for (e = d->list->Begin(); e != d->list->End(); e++) {
+                EmitterSetEnabled(e->handle, 0);
+            }
+            for (e = d->emitters->Begin(); e != d->emitters->End(); e++) {
+                EmitterSetEnabled(e->handle, 0);
+            }
+            return 1;
+        }
+        case 0x7BDA2B92: {
+            CarrierData* d = (CarrierData*)o->unk134;
+            if (d) {
+                if (d->blur == -1) {
+                    float x = (float)rand() / 32767.0f;
+                    float y = (float)rand() / 32767.0f;
+                    d->blur = fn_8007EF48(-1, 0, "Blur", (int)(lbl_804D3840 * y + 0.5f * lbl_804D3840),
+                                          (int)(lbl_804D3840 * x + 0.5f * lbl_804D3840), 0, 0, 0, 0, 0);
+                }
+                d->unk44 = lbl_804D3840;
+            }
+            return 1;
+        }
+        }
+        return 0;
+    }
+    case 0x3000: {
+        CarrierData* d = (CarrierData*)o->unk134;
+        if (d->blur != -1) {
+            FontRelease(d->blur);
+            d->blur = -1;
+        }
+        return 0;
+    }
+    case 0xC00: {
+        CarrierData* d = (CarrierData*)o->unk134;
+        if (m->arg == 0 && d->blur != -1) {
+            FontRelease(d->blur);
+            d->blur = -1;
+        }
+        return 0;
+    }
+    }
+    return 0;
+}
 //@@80295094
 extern "C" float fn_80295094(void);
 float fn_80295094(void) {
     return 0.0f;
 }
 //@@end
-// TODO (not drafted yet, 0x2FC bytes at 0x8029509C)
-// fn_8029509C
-// TODO (not drafted yet, 0x29C bytes at 0x80295398)
-// fn_80295398
-// TODO (not drafted yet, 0x4E8 bytes at 0x80295634)
-// fn_80295634
+// Message handler of the carrier's state 11 effect actor.
+extern "C" int fn_8029509C(int msg, void* data) {
+    CarrierMsg* m = (CarrierMsg*)data;
+    Owner* o = m->owner;
+
+    switch (msg) {
+    case 0x41E:
+        switch (m->arg) {
+        case 0x3D3B158:
+            m->result = 0xB;
+            return 1;
+        }
+        return 0;
+    case 0: {
+        int link;
+        Mtx34* bones;
+
+        if (!CarrierInState11(o)) {
+            return 0;
+        }
+        link = fn_800AFD20(o);
+        bones = fn_8003A1F0(link, o->nodeF0, ModelAnimate(o->model, 0, 0));
+        fn_8003F15C(link, bones, o->anim, m->mtx, 0, 1.0f);
+        o->unk13C = 0.0f;
+        if (fn_80162940(&o->beh, 0x100000)) {
+            int bone;
+            Vec3 v;
+            Mtx34 mtx;
+
+            if (o->nodeE4 != -1) {
+                ModelNodeSetup(o->model, o->nodeE4, 1, 1);
+            }
+            bone = ModelFindBone(o->model, o->unkE0);
+            v.x = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+            v.y = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+            v.z = 1.5f - (float)(Rand() % 2048) / 4096.0f;
+            Mtx34SetTranslation(&mtx, &v);
+            if (bone != -1) {
+                fn_8009FC6C(&bones[bone], &bones[bone], &mtx);
+            }
+        } else if (o->nodeE4 != -1) {
+            ModelNodeSetup(o->model, o->nodeE4, 0, 1);
+        }
+        return 1;
+    }
+    case 0x407:
+        return fn_80299588(o);
+    }
+    return 0;
+}
+// Update: draws the carrier, fading the two effect layers by the behaviour timer while the player hosts someone.
+extern "C" int fn_80295398(CarrierMsg* m) {
+    Owner* o = m->owner;
+    int link;
+    CarrierBehState* bs = (CarrierBehState*)o->state;
+    int anim;
+    Mtx34* bones;
+
+    o->unk13C = 0.0f;
+    link = fn_800AFD20(o);
+    anim = ModelAnimate(o->model, 0, 0);
+    bones = fn_8003A1F0(link, o->nodeF0, anim);
+    if (PlayerInHost(GetPlayer())) {
+        float t = (bs->flags & 1) ? bs->unk28 / 500.0f : 1.0f - bs->unk28 / 500.0f;
+        float f = (t < 0.0f) ? 0.0f : ((t > 1.0f) ? 1.0f : t);
+
+        if (0.0f == f && lbl_804D3810 == 0) {
+            return 1;
+        }
+        if (f < 0.5f) {
+            sCarrierDrawC[11] = sCarrierDrawC[7] = (int)(255.0f * (2.0f * f - 1.0f));
+            fn_8003F15C(link, bones, o->anim, m->mtx, sCarrierDrawC, 1.0f);
+            if (lbl_804D570C == 1) {
+                fn_8003F15C(link, bones, o->anim, m->mtx, sCarrierDrawA, 1.0f);
+                fn_8003F15C(link, bones, o->anim, m->mtx, sCarrierDrawB, 1.0f);
+            } else if (lbl_804D570C == 2) {
+                int other = ((int*)o->unkE8)[6];
+                if (other != -1) {
+                    fn_8003F15C(other, fn_8003A1F0(other, o->nodeF0, anim), o->anim, 0, sCarrierDrawD, 1.0f);
+                }
+            }
+        } else {
+            sCarrierDrawC[7] = (int)(255.0f * (1.0f - 2.0f * f));
+            fn_8003F15C(link, bones, o->anim, m->mtx, sCarrierDrawC, 1.0f);
+            fn_8003F15C(link, bones, o->anim, m->mtx, 0, 1.0f);
+        }
+    } else if (bs->flags & 1) {
+        fn_8003F15C(link, bones, o->anim, m->mtx, 0, 1.0f);
+    } else {
+        fn_8003F15C(link, bones, o->anim, m->mtx, sCarrierDrawA, 1.0f);
+        fn_8003F15C(link, bones, o->anim, m->mtx, sCarrierDrawB, 1.0f);
+    }
+    return 1;
+}
+// Per-frame tick: ages the emitters and the blur, then runs the state table.
+extern "C" int fn_80295634(void* p) {
+    Owner* o = (Owner*)p;
+    CarrierData* d;
+    CarrierEmitter* e;
+    int next;
+
+    if (o == 0) {
+        return 0;
+    }
+    d = (CarrierData*)o->unk134;
+    if (HasCondition(o->conditions, 0x1C) || fn_8008EA9C(o->unkD4, 0) == 0 || fn_8008EA9C(o->unkD4, 0) == 2) {
+        if (!HasCondition(o->conditions, 0xD) && !HasCondition(o->conditions, 9) && !HasCondition(o->conditions, 0xA) &&
+            !HasCondition(o->conditions, 0xB)) {
+            lbl_803C2CE0[d->state].enter(o);
+        }
+        if (HasCondition(o->conditions, 0x1C) && fn_8008E964(o->unkD4)) {
+            ActorPlayAnim(o->id, 0xB2CB0AA4, o->id);
+        }
+        if (HasCondition(o->conditions, 0x1C) && HasCondition(o->conditions, 0xD) && fn_8008E964(o->unkD4)) {
+            ActorPlayAnim(o->id, 0xB2CB0AA4, o->id);
+            ConditionSetBit(o->conditions, 0x1C, 0);
+            ConditionSetBit(o->conditions, 0x1D, 1);
+        }
+    }
+    for (e = d->emitters->Begin(); e != d->emitters->End(); e++) {
+        e->time = e->time - o->dt;
+    }
+    while (d->emitters->Count() != 0 && (*d->emitters)[0].time < 0) {
+        EmitterDestroy((*d->emitters)[0].handle);
+        d->emitters->Erase((char*)d->emitters->Begin(), sizeof(CarrierEmitter));
+    }
+    for (e = d->list->Begin(); e != d->list->End(); e++) {
+        e->time = e->time - o->dt;
+    }
+    while (d->list->Count() != 0 && (*d->list)[0].time < 0) {
+        EmitterDestroy((*d->list)[0].handle);
+        d->list->Erase((char*)d->list->Begin(), sizeof(CarrierEmitter));
+    }
+    HazardMove(d->hazard, &o->pos);
+    if (d->blur != -1) {
+        d->unk44 -= 0.001f * o->dt * lbl_804D3844;
+        if (d->unk44 < 0.0f) {
+            FontRelease(d->blur);
+            d->blur = -1;
+        } else {
+            float r = (float)rand() / 32767.0f;
+            float x = d->unk44 * r + 0.5f * d->unk44;
+            x = (x > 1.0f) ? x : 1.0f;
+            r = (float)rand() / 32767.0f;
+            float y = d->unk44 * r + 0.5f * d->unk44;
+            y = (y > 1.0f) ? y : 1.0f;
+            fn_8007EE6C(d->blur, (int)x, (int)y, 0, 0, 0);
+        }
+    }
+    if (d->unk38 > 0.0f) {
+        d->unk38 -= o->dt / o->unk91C;
+    }
+    if (o->unk220 == 4) {
+        fn_80297CDC(o);
+        next = d->state;
+    } else {
+        CarrierBehState* bs = (CarrierBehState*)o->state;
+        next = lbl_803C2CE0[d->state].update(o);
+        if (bs->unk18 == 1) {
+            bs->unk18 = 3;
+            next = 4;
+        }
+    }
+    if (next != d->state && lbl_803C2CE0[d->state].leave(o, next)) {
+        lbl_803C2CE0[next].enter(o);
+    }
+    return 1;
+}
 // TODO (not drafted yet, 0x198 bytes at 0x80295B1C)
 // fn_80295B1C
 // TODO (not drafted yet, 0x4B4 bytes at 0x80295CB4)
@@ -189,7 +532,7 @@ int fn_80296954(void* p) {
         return 0;
     }
     d = (CarrierData*)((Owner*)p)->unk134;
-    if (d->list->bytes / 8 == 0) {
+    if (d->list->Count() == 0) {
         fn_80294564(d, p);
     }
     return d->state;
@@ -393,7 +736,7 @@ extern "C" int fn_80297208(void* p) {
     }
     d = (CarrierData*)o->unk134;
     bs = (CarrierBehState*)o->state;
-    if (d->list->bytes / 8 == 0) {
+    if (d->list->Count() == 0) {
         fn_80294564(d, o);
     }
     fn_80294564(d, o);
@@ -427,7 +770,7 @@ extern "C" int fn_8029730C(void* p) {
     }
     d = (CarrierData*)o->unk134;
     bs = (CarrierBehState*)o->state;
-    if (d->list->bytes / 8 == 0) {
+    if (d->list->Count() == 0) {
         fn_80294564(d, o);
     }
     d->state = 2;
@@ -756,19 +1099,6 @@ extern "C" int fn_80297B54(void* p) {
 }
 //@@end
 //@@80297BF4
-// Type data at owner +0xC4 (animation bank and set).
-struct CarrierInfo {
-    u8 pad00[0x14];
-    int bank;           // 0x14
-    u8 pad18[0x1C - 0x18];
-    int set;            // 0x1C
-};
-// One 0x18-byte entry of the state table: the first word is the state's animation name.
-struct CarrierStateDef {
-    int anim;
-    u8 pad04[0x14];
-};
-extern CarrierStateDef lbl_803C2CE0[];
 extern void* lbl_804D381C;
 extern "C" int rand(void);
 int AnimBankGetSetCount(int bank, int set, int anim);

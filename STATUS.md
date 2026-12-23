@@ -183,6 +183,18 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-23 opus-1 p48 (Phase 1, first source for unwritten functions; units stay NonMatching; main.dol unchanged):
+  - u_8003CC90: fn_80042294, fn_8004256C match. fn_80041D90 143 diffs (retail copies the material as 8x10
+    lfd/stfd; array, union, struct and loop forms tried; also r20/r22 swap), fn_80042BB4 59, fn_80042F18 16,
+    fn_80043270 19, fn_800434FC 32 (the last four: registers only). fn_8003E620 91.5 -> 95.9 (its two vector
+    arguments are integer colours, ModelInstance +0x14/+0x20; +0x2C is a short[4] rectangle).
+  - u_80192AC4: fn_801935D8, fn_8019382C, fn_80193E60, fn_801940A4, fn_80194248, fn_80194780, fn_80195188,
+    fn_801955B0, fn_80195A5C, fn_80195CE0, fn_80195F5C all match (PlayerImp* inlines; fn_80195188/fn_80194780
+    need the queries inside the inline for retail's stack slots).
+  - u_80294548 (unit.py diffs): fn_80294CBC 181 (stack order of the three Strings in the inlined name reply; the
+    0x3300 `!flag` gets an extra truncation), fn_8029509C 137 (registers), fn_80295398 28 (registers; its draw
+    parameter blocks are local statics, retail addresses them from the 0x803C2C08 pool), fn_80295634 108 (the
+    blur's clamp to 1.0f: retail loads the constant twice; if/else and helper forms were far worse).
 - 2026-12-22 opus-1 p41 (Phase 1, first source; units stay NonMatching; diff words from unit.py):
   - u_80227DD8: fn_80228F64 298, fn_802293F4 54, fn_80229838 14, __ct__5Decal (was fn_80229B44) 384. The three
     trivial ctors are now compiler-generated (renamed __ct__10DecalPointFv / __ct__10DecalColorFv /
