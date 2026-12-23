@@ -59,7 +59,7 @@ struct AimBlock {
     Vec3 leanPos;                   // 0x2B4 world point `leanDist` in front of the player
     float leanDist;                 // 0x2C0
     float push[AXIS_COUNT];         // 0x2C4 push from RepelPush, by axis
-    u32 pushed;                     // 0x2DC
+    int pushed;                     // 0x2DC
     float pushDist;                 // 0x2E0
     int fxA;                        // 0x2E4
     int fxB;                        // 0x2E8
@@ -140,8 +140,8 @@ extern "C" {
 float fn_800A1418(float x);
 Player* fn_80049840(int index);
 int fn_80049940(void);
-double fn_800E1020(Vec3* v);
-void fn_800E1098(double scale, Vec3* in, Vec3* out);
+float fn_800E1020(Vec3* v);
+void fn_800E1098(Vec3* out, Vec3* in, float length);
 int fn_8001F928(Actor* a, int* box, int mask, void* cb, int arg);
 int rand(void);
 void fn_8016F018(int fx, int level);
@@ -149,7 +149,7 @@ void fn_80163918(double a, double b, double c, double d, double e, Player* p, vo
 }
 void WeatherSetB0(int v);
 void ActorGetMatrix(Mtx34* m, Actor* a);
-extern "C" void fn_800A0030(void* out, void* m, void* v);
+extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
 int TargetSlotUsable(int** slot, int* arg);
 
 int RepelPush(float strength, float swirl, float lift, float inner, float outer, Player* self, Vec3* pos, int arg);
@@ -164,6 +164,7 @@ void ActorAim(int* out, Actor* a, int b);
 int FollowGetTargetPos(void* conditions, Vec3* out);
 extern "C" int SendMsg(int to, int msg, void* data);
 int PlayerInHost(Actor* a);
+int AssetFind(u32 table, u32 key);
 int PadPressed(int pad, int layout, int button);
 int PadGetState(void);
 float fn_80017084(float x);
@@ -174,6 +175,9 @@ int fn_800BA7FC(int id);
 float fn_800D8BE4(int pad, int layout, int axis, int swapped);
 void fn_8009F63C(Mtx34* out, Actor* a);
 void fn_8009F44C(IVec3* out, Mtx34* m, IVec3* in);
+void fn_800A0168(Mtx34* out, Mtx34* in);
+void fn_800A025C(Vec3* out, Mtx34* m, int row);
+PlaceF* fn_800C6448(void);
 int FxStart(int fx, int a, int b);
 void fn_8016EEF4(int handle);
 int fn_800E1C04(int pad, int mode, int time, int a, int b, int c, int d);
@@ -189,6 +193,8 @@ extern float lbl_804D289C;
 extern float lbl_804D28A0;
 extern float lbl_804D28A4;
 extern float lbl_804D44F0;
+extern float lbl_804D4508;      // turn speed of the aim assist
+extern float lbl_804D450C;      // look speed of the aim assist
 extern int lbl_80394168[10];    // pad button behind each AimBlock::remap value, -1 = none
 
 // Sets the walk-bob amplitude curve.
@@ -475,7 +481,7 @@ int RepelPush(float strength, float swirl, float lift, float inner, float outer,
                 scale = (1.0f - (float)(dist - inner) / (outer - inner)) * strength;
             }
             pushed = delta;
-            fn_800E1098(scale, &pushed, &pushed);
+            fn_800E1098(&pushed, &pushed, scale);
             ActorGetMatrix(&mtx, (Actor*)self);
             fn_800A0030(&pushed, &mtx, &pushed);
             amp = (float)(2.0f * swirl) * ((float)rand() / 32767.0f) - swirl + 1.0f;
@@ -584,21 +590,6 @@ static inline float FastSqrtC(float x) {
     return r;
 }
 
-// Clears the pressed inputs and axes of an aim block. AimInputFromPad has the same block.
-static inline void AimClear(AimBlock* aim) {
-    int i;
-    for (i = 0; i < IN_COUNT; i++) {
-        aim->input[i] = 0;
-        aim->time[i] = 99999.0f;
-    }
-    aim->axis[0] = 0.0f;
-    aim->axis[1] = 0.0f;
-    aim->axis[2] = 0.0f;
-    aim->axis[3] = 0.0f;
-    aim->axis[4] = 0.0f;
-    aim->axis[5] = 0.0f;
-}
-
 // Random value in 0..1.
 static inline float RandUnit(void) {
     return (float)rand() / 32767.0f;
@@ -619,12 +610,22 @@ void PlayerAimUpdate(Player* p, float dt) {
     int i;
 
     if (p->flags50 & 2) {
-        AimClear(aim);
+        for (i = 0; i < IN_COUNT; i++) {
+            aim->input[i] = 0;
+            aim->time[i] = 99999.0f;
+        }
+        aim->axis[0] = 0.0f;
+        aim->axis[1] = 0.0f;
+        aim->axis[2] = 0.0f;
+        aim->axis[3] = 0.0f;
+        aim->axis[4] = 0.0f;
+        aim->axis[5] = 0.0f;
     } else {
         if (PlayerInHost((Actor*)p)) {
-            static float sWave = 0.0f;      // 0x804D4510
             PadActor* host = NULL;
+            static float sWave = 0.0f;      // 0x804D4510
             float wave;
+            float bob;
 
             sWave += dt;
             wave = fn_80017084(0.04f * sWave);
@@ -646,9 +647,11 @@ void PlayerAimUpdate(Player* p, float dt) {
                     lbl_804D44F0 = 0.0f;
                 }
                 if (block != NULL) {
-                    float mix = (lbl_804D2880 + lbl_804D2884) * 0.5f + wave * lbl_804D2888;
+                    float mix;
                     Vec3 to;
 
+                    bob = wave * lbl_804D2888;
+                    mix = (lbl_804D2880 + lbl_804D2884) * 0.5f + bob;
                     if ((int)(p->possessed->id >> 24) == 0x13) {
                         float grow = 0.5 + lbl_804D44F0 / 4000.0f;
                         mix *= grow < 1.5f ? grow : 1.5f;
@@ -714,13 +717,15 @@ void PlayerAimUpdate(Player* p, float dt) {
                     }
                     if (driver->flags254 & 1)
                         block->axis[AXIS_LOOK] = -block->axis[AXIS_LOOK];
-                    keep = (lbl_804D2890 + wave * lbl_804D2894) * driver->aim.ratio;
+                    bob = wave * lbl_804D2894;
+                    keep = (lbl_804D2890 + bob) * driver->aim.ratio;
                     strafeMix = 1.0f - keep;
                 } else if (p->target != NULL && (int)(p->target->id >> 24) == 0x13) {
                     block = &other;
                     AimInputFromPad((float*)block, (Player*)p->target, (Actor*)p);
                     hostFires = 1;
-                    strafeMix = (lbl_804D28A0 + wave * lbl_804D28A4) * p->aim.ratio;
+                    bob = wave * lbl_804D28A4;
+                    strafeMix = (lbl_804D28A0 + bob) * p->aim.ratio;
                     keep = 1.0f - strafeMix;
                 } else if (type == 0x13) {
                     if (p->unk2798 == -1 && fn_802A1D04() == 3)
@@ -728,7 +733,8 @@ void PlayerAimUpdate(Player* p, float dt) {
                     if (host->mode == 1 || host->mode == 2) {
                         block = &other;
                         AimInputFromPad((float*)block, (Player*)host, (Actor*)p);
-                        keep = lbl_804D2898 + wave * lbl_804D289C;
+                        bob = wave * lbl_804D289C;
+                        keep = lbl_804D2898 + bob;
                         strafeMix = 1.0f - keep;
                     }
                 }
@@ -1206,7 +1212,7 @@ void AimInputFromPad(float* a, Player* p, Actor* target) {
     PadAxis(&block->axis[3], self->turn, 3.0f, 7.0f);
 
     ActorGetMatrix(&mtx, (Actor*)p);
-    fn_800A0030(&local, &mtx, self->conditions);
+    fn_800A0030(&local, &mtx, (Vec3*)self->conditions);
     VecNormalizeC(&local, &local);
 
     block->axis[0] = (local.x < 0.0f) ? -1.0f : ((local.x > 0.0f) ? 1.0f : 0.0f);
@@ -1229,5 +1235,106 @@ void AimInputFromPad(float* a, Player* p, Actor* target) {
     }
 }
 
-// TODO (not drafted yet, 0x964 bytes at 0x8006BCA0): per-frame aim assist update.
-void AimAssistUpdate(float* a, Player* p, Actor* target);
+// Message 0x411: placement query; the reply position is at +0x34.
+struct PlaceQueryMsg {
+    int unk00;              // 0x00
+    int node;               // 0x04
+    u8 pad08[0x2C];         // 0x08
+    IVec3 pos;              // 0x34
+};
+
+// 0x8006BCA0: steers the player towards the assist target (message of PlayerSetUnk5F0..5F8): pushes strafe and
+// move to keep the wanted distance, and turn and look to face it. Only the first argument is used, and it is
+// the player, not the aim block.
+void AimAssistUpdate(float* a, Player* unusedP, Actor* unusedTarget) {
+    Player* p = (Player*)a;
+    Mtx34 mtx;
+    PlaceQueryMsg q;
+    Mtx34 inv;
+    Vec3 to;
+    Vec3 local;
+    Vec3 step;
+    int look[3];
+    Vec3 forward;
+    Vec3 side;
+    Vec3 up;
+    Vec3 dir;
+    PlaceF* camera;
+    float away;
+    float dx;
+    float dy;
+    float dot;
+    float amount;
+
+    if (p->aim.assistTarget == -1)
+        return;
+
+    q.node = AssetFind(0xF1754BF2, 0x046B8BB2);
+    SendMsg(p->aim.assistTarget, 0x411, &q);
+    to.x = p->eye.x - (float)q.pos.x;
+    to.y = p->eye.y - (float)q.pos.y;
+    to.z = p->eye.z - (float)q.pos.z;
+    to.z = 0.0f;
+    away = p->aim.assistDist - fn_800E1020(&to);
+    ActorGetMatrix(&mtx, (Actor*)p);
+    fn_800A0030(&local, &mtx, &to);
+    fn_800E1098(&step, &local, away);
+    dx = __fabsf(step.x) / p->aim.assistScale;
+    dy = __fabsf(step.y) / p->aim.assistScale;
+    if (away < 0.0f) {
+        if (dx > 0.05f) {
+            if (local.x < -20.0f)
+                p->aim.axis[AXIS_STRAFE] += dx;
+            else if (local.x > 20.0f)
+                p->aim.axis[AXIS_STRAFE] -= dx;
+        }
+        if (dy > 0.05f) {
+            if (local.y > 20.0f)
+                p->aim.axis[AXIS_MOVE] -= dy;
+            else if (local.y < -20.0f)
+                p->aim.axis[AXIS_MOVE] += dy;
+        }
+    }
+
+    // Turn: the sign comes from the player's side vector, the amount from how far the target is behind.
+    ActorAim(look, (Actor*)p, 0);
+    look[2] = 0;
+    side.x = (float)look[0];
+    side.y = (float)look[1];
+    side.z = (float)look[2];
+    VecNormalizeC(&side, &side);
+    VecNormalizeC(&dir, &to);
+    dot = dir.x * side.x + dir.y * side.y + dir.z * side.z;
+    ActorAim(look, (Actor*)p, 1);
+    look[2] = 0;
+    forward.x = (float)look[0];
+    forward.y = (float)look[1];
+    forward.z = (float)look[2];
+    VecNormalizeC(&forward, &forward);
+    amount = 1.0f + (dir.x * forward.x + dir.y * forward.y + dir.z * forward.z);
+    if (dot < 0.0f)
+        p->aim.axis[AXIS_TURN] += amount * lbl_804D4508;
+    else if (dot > 0.0f)
+        p->aim.axis[AXIS_TURN] -= amount * lbl_804D4508;
+
+    // Look: the same in the camera's vertical plane.
+    camera = fn_800C6448();
+    to.x = camera->pos.x - (float)q.pos.x;
+    to.y = camera->pos.y - (float)q.pos.y;
+    to.z = camera->pos.z - (float)q.pos.z;
+    fn_800A0030(&local, (Mtx34*)camera, &to);
+    local.x = 0.0f;
+    fn_800A0168(&inv, (Mtx34*)camera);
+    fn_800A0030(&to, &inv, &local);
+    fn_800A025C(&up, (Mtx34*)camera, 2);
+    VecNormalizeC(&up, &up);
+    VecNormalizeC(&dir, &to);
+    dot = dir.x * up.x + dir.y * up.y + dir.z * up.z;
+    fn_800A025C(&forward, (Mtx34*)camera, 1);
+    VecNormalizeC(&forward, &forward);
+    amount = 1.0f + (dir.x * forward.x + dir.y * forward.y + dir.z * forward.z);
+    if (dot < 0.0f)
+        p->aim.axis[AXIS_LOOK] += amount * lbl_804D450C;
+    else if (dot > 0.0f)
+        p->aim.axis[AXIS_LOOK] -= amount * lbl_804D450C;
+}
