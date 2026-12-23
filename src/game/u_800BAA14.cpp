@@ -268,6 +268,7 @@ extern "C" float fn_800A1418(float deg);
 extern "C" float fn_800E1020(Vec3* v);                          // 0x800E1020: length
 extern "C" void fn_800E1098(Vec3* out, Vec3* in, float length); // 0x800E1098: set length
 #define fabsf(x) __fabsf(x)
+float ActorAimAngleToPos(void* self, Vec3* pos);
 int MemFlagIsSet(void* flags, int bit);
 void ConditionSetBit(void* flags, int bit, int value);
 int NeoAgentIsCurrent(int value); // callers pass the actor pointer
@@ -307,7 +308,6 @@ extern "C" int fn_800C30FC(RouteInfo* route, RouteLink* skipA, RouteLink* skipB,
 extern "C" void fn_800BF66C(Actor* actor);
 // TODO (not drafted yet, 0x6F0 bytes at 0x800BFD6C): follow the route table
 extern "C" void fn_800BFD6C(Actor* actor);
-// TODO (not drafted yet, 0x5D8 bytes at 0x800BE52C): search cost callback for route following
 float NavRouteCost(int from, int to, int arg, void* ctx, SearchState* state);
 
 #define NAV_CLAMP(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
@@ -1378,6 +1378,88 @@ int NavRouteEvent(int msg, RouteMsg* data) {
     return 0;
 }
 
+// C stand-in for the shared VecNormalize asm block (include/game/vecnorm.h, as in u_80068004), which may only be
+// used once the whole unit matches.
+static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// NavRouteCost: search cost of a graph link (its squared length). A link that turns back from the way the search came
+// (from the actor's position for the first link) is refused.
+float NavRouteCost(int from, int to, int arg, void* ctx, SearchState* state) {
+    Actor* found;
+    Vec3 dir;
+    Vec3 in;
+    Vec3 back;
+    Actor* a;
+    Actor* b;
+    Actor* actor = (Actor*)ctx;
+    if (SendMsg(GraphGetNodeData(gNavGraph, from), 0x400, &found)) {
+        a = found;
+    }
+    if (SendMsg(GraphGetNodeData(gNavGraph, to), 0x400, &found)) {
+        b = found;
+    }
+    if (a == 0 || b == 0) {
+        return 1e9f;
+    }
+    float ax = a->pos.x;
+    float ay = a->pos.y;
+    float az = a->pos.z;
+    dir.x = b->pos.x - ax;
+    dir.y = b->pos.y - ay;
+    dir.z = b->pos.z - az;
+    float yy = dir.y * dir.y;
+    float xx = dir.x * dir.x;
+    float xy = xx + yy;
+    float zz = dir.z * dir.z;
+    float cost = zz + xy;
+    if (state != 0) {
+        if (state->parent == 0) {
+            in.x = ax - actor->worldPos.x;
+            in.y = ay - actor->worldPos.y;
+            in.z = az - actor->worldPos.z;
+            VecNormalizeC(&in, &in);
+            VecNormalizeC(&dir, &dir);
+            if (in.x * dir.x + in.y * dir.y + in.z * dir.z < -0.5f) {
+                return 1e9f;
+            }
+        } else if (SendMsg(GraphGetNodeData(gNavGraph, state->node), 0x400, &found) && found != 0) {
+            back.x = found->pos.x;
+            back.y = found->pos.y;
+            back.z = found->pos.z;
+            back.x = ax - back.x;
+            back.y = ay - back.y;
+            back.z = az - back.z;
+            VecNormalizeC(&dir, &dir);
+            VecNormalizeC(&back, &back);
+            if (back.x * dir.x + back.y * dir.y + back.z * dir.z < -0.5f) {
+                return 1e9f;
+            }
+        }
+    }
+    return cost;
+}
+
 // NavTargetLinkCost: squared distance from a position to the segment between two graph nodes (-1 if the
 // position projects outside the segment).
 float NavTargetLinkCost(int from, int to, int arg, void* ctx, SearchState* state) {
@@ -1413,6 +1495,51 @@ float NavTargetLinkCost(int from, int to, int arg, void* ctx, SearchState* state
         ez -= dz * t;
         return ey * ey + ex * ex + ez * ez;
     }
+}
+
+// NavLinkCost: search cost of the link between two graph nodes for an actor: the squared distance to it plus the
+// angle the actor would have to turn (-1 when its end is more than 90 degrees off or the actor is past it).
+float NavLinkCost(int from, int to, int arg, void* ctx, SearchState* state) {
+    Actor* node;
+    Actor* a;
+    Actor* actor = (Actor*)ctx;
+    Vec3 end;
+    float dist;
+    if (SendMsg(GraphGetNodeData(gNavGraph, from), 0x400, &node) == 0) {
+        return -1.0f;
+    }
+    a = node;
+    if (SendMsg(GraphGetNodeData(gNavGraph, to), 0x400, &node) == 0) {
+        return -1.0f;
+    }
+    end.x = node->pos.x;
+    end.y = node->pos.y;
+    end.z = node->pos.z;
+    float ax = a->pos.x;
+    float ay = a->pos.y;
+    float az = a->pos.z;
+    float dx = end.x - ax;
+    float dy = end.y - ay;
+    float dz = end.z - az;
+    float ex = actor->pos.x - ax;
+    float ey = actor->pos.y - ay;
+    float ez = actor->pos.z - az;
+    float angle = fabsf(ActorAimAngleToPos(actor, &end));
+    if (angle > 90.0f) {
+        return -1.0f;
+    }
+    float t = (dz * ez + dx * ex + dy * ey) / (dz * dz + dx * dx + dy * dy);
+    if (t < 0.0f) {
+        dist = ey * ey + ex * ex + ez * ez;
+    } else if (t > 1.0f) {
+        return -1.0f;
+    } else {
+        ey -= dy * t;
+        ex -= dx * t;
+        ez -= dz * t;
+        dist = ey * ey + ex * ex + ez * ez;
+    }
+    return dist + angle;
 }
 
 // NavFindRoute: index of the route whose box contains the position (best-scoring), or -1.
