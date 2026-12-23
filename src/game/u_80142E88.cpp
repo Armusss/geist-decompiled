@@ -502,17 +502,17 @@ StrRef gHuntTitles[5] = {  // 0x803A4C68: level titles of the hunt mode
     {0, 0, 0xF1364CC9, 0},
 };
 
-StrRef lbl_803A4CB8[2] = {  // 0x803A4CB8: choice texts
+StrRef gChoiceTexts1[2] = {  // 0x803A4CB8: choice texts
     {0, 0, 0x9268A6AF, 0},
     {0, 0, 0xBAAC5799, 0},
 };
 
-StrRef lbl_803A4CD8[2] = {  // 0x803A4CD8: the two choices of an on/off setting
+StrRef gOnOffTexts[2] = {  // 0x803A4CD8: the two choices of an on/off setting
     {0, 0, 0xBAAC3221, 0},
     {0, 0, 0x9268A6CD, 0},
 };
 
-StrRef lbl_803A4CF8[10] = {  // 0x803A4CF8: choice texts
+StrRef gChoiceTexts2[10] = {  // 0x803A4CF8: choice texts
     {0, 0, 0x04B90D82, 0},
     {0, 0, 0x04B90D83, 0},
     {0, 0, 0x04B90D84, 0},
@@ -525,29 +525,29 @@ StrRef lbl_803A4CF8[10] = {  // 0x803A4CF8: choice texts
     {0, 0, 0x04B90D8B, 0},
 };
 
-StrRef lbl_803A4D98[2] = {  // 0x803A4D98: choice texts
+StrRef gChoiceTexts3[2] = {  // 0x803A4D98: choice texts
     {0, 0, 0x9AD94C51, 0},
     {0, 0, 0x543701E6, 0},
 };
 
-StrRef lbl_803A4DB8[2] = {  // 0x803A4DB8: choice texts
+StrRef gChoiceTexts4[2] = {  // 0x803A4DB8: choice texts
     {0, 0, 0xBAABCFBA, 0},
     {0, 0, 0x9ACC360D, 0},
 };
 
-StrRef lbl_803A4DD8[4] = {  // 0x803A4DD8: handicap texts of a bot
+StrRef gBotSkillTexts[4] = {  // 0x803A4DD8: handicap texts of a bot
     {0, 0, 0x9AD57570, 0},
     {0, 0, 0x4B6E26D5, 0},
     {0, 0, 0x9AD6D259, 0},
     {0, 0, 0x55B8C05E, 0},
 };
 
-StrRef lbl_803A4E18[2] = {  // 0x803A4E18: choices of the first setting
+StrRef gSetting1Texts[2] = {  // 0x803A4E18: choices of the first setting
     {0, 0, 0x9AD6D1AA, 0},
     {0, 0, 0x49C50D66, 0},
 };
 
-StrRef lbl_803A4E38[17] = {  // 0x803A4E38: character texts
+StrRef gCharacterTexts[17] = {  // 0x803A4E38: character texts
     {0, 0, 0xCEACFED9, 0},
     {0, 0, 0x4F578E74, 0},
     {0, 0, 0xA02887D9, 0},
@@ -567,7 +567,7 @@ StrRef lbl_803A4E38[17] = {  // 0x803A4E38: character texts
     {0, 0, 0xE3248565, 0},
 };
 
-StrRef lbl_803A4F48[5] = {  // 0x803A4F48: handicap texts of a player
+StrRef gPlayerSkillTexts[5] = {  // 0x803A4F48: handicap texts of a player
     {0, 0, 0xB725265D, 0},
     {0, 0, 0xB725265C, 0},
     {0, 0, 0xC3D7E857, 0},
@@ -581,7 +581,7 @@ StrRef lbl_803A4F98[3] = {  // 0x803A4F98: choice texts
     {0, 0, 0x3620C423, 0},
 };
 
-StrRef lbl_803A4FC8[3] = {  // 0x803A4FC8: choices of the fifth setting
+StrRef gSetting5Texts[3] = {  // 0x803A4FC8: choices of the fifth setting
     {0, 0, 0x53CAE45C, 0},
     {0, 0, 0x4B6E26D5, 0},
     {0, 0, 0x3D02A7F7, 0},
@@ -652,33 +652,33 @@ int gColumnBase[6] = { 110, 110, 210, 355, 500, 65 };  // 0x803A52A4: panel colu
 int gRowBase[8] = { 392, 350, 308, 266, 224, 182, 140, 98 };  // 0x803A52BC: panel row positions
 
 SettingList lbl_8046D668;                    // 0x8046D668: controls page 1
-SettingList lbl_8046D684;                    // 0x8046D684: controls page 2, three settings
-SettingList lbl_8046D6A0;                    // 0x8046D6A0
-SettingList lbl_8046D6BC;                    // 0x8046D6BC
+SettingList gSoloSetting2;                    // 0x8046D684: controls page 2, three settings
+SettingList gSoloSetting3;                    // 0x8046D6A0
+SettingList gSoloSetting4;                    // 0x8046D6BC
 SettingList lbl_8046D6D8;                    // 0x8046D6D8: story level picker
 SettingList lbl_8046D6F4;                    // 0x8046D6F4: save slot picker (debug)
-SettingList lbl_8046D710[PLAYER_COUNT];      // 0x8046D710: the five settings of each player
-SettingList lbl_8046D780[PLAYER_COUNT];      // 0x8046D780
-SettingList lbl_8046D7F0[PLAYER_COUNT];      // 0x8046D7F0
-SettingList lbl_8046D860[PLAYER_COUNT];      // 0x8046D860
-SettingList lbl_8046D8D0[PLAYER_COUNT];      // 0x8046D8D0
-SettingList lbl_8046D940;                    // 0x8046D940: level picker of mode 1
-SettingList lbl_8046D95C;                    // 0x8046D95C: level picker of mode 0
-SettingList lbl_8046D978;                    // 0x8046D978: level picker of mode 2 (hunt)
-SettingList lbl_8046D994[PLAYER_COUNT];      // 0x8046D994: 0x70 bytes no code of this file refers to
-int lbl_8046DA04[ROSTER_COUNT];              // 0x8046DA04: roster: character (0: none)
-int lbl_8046DA24[ROSTER_COUNT];              // 0x8046DA24: roster: skill or handicap
-int lbl_8046DA44[ROSTER_COUNT];              // 0x8046DA44: roster: column reached (2: ready)
-int lbl_8046DA64[ROSTER_COUNT];              // 0x8046DA64: roster: 0 empty, 1 player, 2 bot
-int lbl_8046DA84[PLAYER_COUNT];              // 0x8046DA84: roster cursor of each player: column (2-4)
-int lbl_8046DA94[PLAYER_COUNT];              // 0x8046DA94: roster cursor of each player: row (0-7)
+SettingList gSettingList1[PLAYER_COUNT];      // 0x8046D710: the five settings of each player
+SettingList gSettingList2[PLAYER_COUNT];      // 0x8046D780
+SettingList gSettingList3[PLAYER_COUNT];      // 0x8046D7F0
+SettingList gSettingList4[PLAYER_COUNT];      // 0x8046D860
+SettingList gSettingList5[PLAYER_COUNT];      // 0x8046D8D0
+SettingList gMode1Picker;                    // 0x8046D940: level picker of mode 1
+SettingList gMode0Picker;                    // 0x8046D95C: level picker of mode 0
+SettingList gHuntPicker;                    // 0x8046D978: level picker of mode 2 (hunt)
+SettingList gUnusedLists[PLAYER_COUNT];      // 0x8046D994: 0x70 bytes no code of this file refers to
+int gRosterCharacter[ROSTER_COUNT];              // 0x8046DA04: roster: character (0: none)
+int gRosterSkill[ROSTER_COUNT];              // 0x8046DA24: roster: skill or handicap
+int gRosterColumn[ROSTER_COUNT];              // 0x8046DA44: roster: column reached (2: ready)
+int gRosterKind[ROSTER_COUNT];              // 0x8046DA64: roster: 0 empty, 1 player, 2 bot
+int gRosterCursorColumn[PLAYER_COUNT];              // 0x8046DA84: roster cursor of each player: column (2-4)
+int gRosterCursorRow[PLAYER_COUNT];              // 0x8046DA94: roster cursor of each player: row (0-7)
 int lbl_8046DAA4[6];                         // 0x8046DAA4: menu sounds (MenuSound)
-int lbl_8046DABC[PLAYER_COUNT];              // 0x8046DABC: first setting of each player
-int lbl_8046DACC[PLAYER_COUNT];              // 0x8046DACC: second setting
-int lbl_8046DADC[PLAYER_COUNT];              // 0x8046DADC: third setting
-int lbl_8046DAEC[PLAYER_COUNT];              // 0x8046DAEC: fourth setting
+int gSettingValue1[PLAYER_COUNT];              // 0x8046DABC: first setting of each player
+int gSettingValue2[PLAYER_COUNT];              // 0x8046DACC: second setting
+int gSettingValue3[PLAYER_COUNT];              // 0x8046DADC: third setting
+int gSettingValue4[PLAYER_COUNT];              // 0x8046DAEC: fourth setting
 SlotBanks lbl_8046DAFC;                      // 0x8046DAFC
-int lbl_8046DBD8[4];                         // 0x8046DBD8: match rules as they were when the screen opened
+int gRulesBefore[4];                         // 0x8046DBD8: match rules as they were when the screen opened
 int lbl_8046DBE8[4];                         // 0x8046DBE8: match rules being edited
 MenuPage lbl_8046DBF8;                       // 0x8046DBF8: match rules page
 OptionValues lbl_8046DCC0;                   // 0x8046DCC0
@@ -790,7 +790,7 @@ static inline void MenuTextNormal(int size)
 // Is a roster row a player? (retail keeps the answer as a word: fn_80142E9C adds to it, fn_801437D4 tests it twice)
 static inline int RosterIsPlayer(int row)
 {
-    if (lbl_8046DA64[row] == ROSTER_PLAYER) {
+    if (gRosterKind[row] == ROSTER_PLAYER) {
         return 1;
     }
     return 0;
@@ -893,7 +893,7 @@ extern "C" void fn_80142E9C()
         MenuColor color;
         int left;
 
-        switch (lbl_8046DA04[i]) {
+        switch (gRosterCharacter[i]) {
         case 0:
             color.r = 0x80;
             color.g = 0x80;
@@ -957,7 +957,7 @@ extern "C" void fn_80142E9C()
             color.a = lbl_804D2EE0;
             break;
         }
-        if (lbl_8046DA64[i] == ROSTER_PLAYER) {
+        if (gRosterKind[i] == ROSTER_PLAYER) {
             GhostShotDrawSprite(playerIcon, gColumnX[0], gRowY[i], 51, 51, color.r, color.g, color.b, color.a,
                                 1.0f, 1.0f, 1.0f, 1.0f);
             TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
@@ -969,21 +969,21 @@ extern "C" void fn_80142E9C()
             GhostShotDrawSprite(botIcon, gColumnX[0], gRowY[i], 38, 38, color.r, color.g, color.b, color.a, 1.0f,
                                 1.0f, 1.0f, 1.0f);
         }
-        if (lbl_8046DA44[i] == 0 && lbl_8046DA04[i] != 0) {
-            if ((lbl_804D2ED8 != 2 && lbl_8046DA04[i] > 1) || (lbl_804D2ED8 == 2 && lbl_8046DA04[i] > 9)) {
+        if (gRosterColumn[i] == 0 && gRosterCharacter[i] != 0) {
+            if ((lbl_804D2ED8 != 2 && gRosterCharacter[i] > 1) || (lbl_804D2ED8 == 2 && gRosterCharacter[i] > 9)) {
                 GhostShotDrawSprite(arrow, gColumnX[2] + 4, gRowY[i] + 4, 165, 115, 0, 255, 0, lbl_804D2EE0,
                                     1.0f, 1.0f, 1.0f, 0.875f);
             }
-            if ((lbl_804D2ED8 != 2 && lbl_8046DA04[i] < 8) || (lbl_804D2ED8 == 2 && lbl_8046DA04[i] < 16)) {
+            if ((lbl_804D2ED8 != 2 && gRosterCharacter[i] < 8) || (lbl_804D2ED8 == 2 && gRosterCharacter[i] < 16)) {
                 GhostShotDrawSprite(arrow, gColumnX[2] - 4, gRowY[i] + 4, 165, 115, 0, 255, 0, lbl_804D2EE0,
                                     1.0f, 1.0f, 0.875f, 1.0f);
             }
-        } else if (lbl_8046DA44[i] == 1) {
-            if (lbl_8046DA24[i] > 0) {
+        } else if (gRosterColumn[i] == 1) {
+            if (gRosterSkill[i] > 0) {
                 GhostShotDrawSprite(arrow, gColumnX[3] + 4, gRowY[i] + 4, 165, 115, 0, 255, 0, lbl_804D2EE0,
                                     1.0f, 1.0f, 1.0f, 0.875f);
             }
-            if (lbl_8046DA24[i] < RosterIsPlayer(i) + 3) {
+            if (gRosterSkill[i] < RosterIsPlayer(i) + 3) {
                 GhostShotDrawSprite(arrow, gColumnX[3] - 4, gRowY[i] + 4, 165, 115, 0, 255, 0, lbl_804D2EE0,
                                     1.0f, 1.0f, 0.875f, 1.0f);
             }
@@ -993,24 +993,24 @@ extern "C" void fn_80142E9C()
         left = gColumnX[2] - 70;
         TextSetBox(left, left + 140, 0, gRowY[i] + 12);
         TextSetFlags(2, 0);
-        TextDraw(lbl_803A4E38[lbl_8046DA04[i]].text, lbl_803A4E38[lbl_8046DA04[i]].length);
-        if (lbl_8046DA44[i] >= 1) {
+        TextDraw(gCharacterTexts[gRosterCharacter[i]].text, gCharacterTexts[gRosterCharacter[i]].length);
+        if (gRosterColumn[i] >= 1) {
             left = gColumnX[3] - 70;
             TextSetBox(left, left + 140, 0, gRowY[i] + 12);
             TextSetFlags(2, 0);
-            if (lbl_8046DA64[i] == ROSTER_PLAYER) {
-                TextDraw(lbl_803A4F48[lbl_8046DA24[i]].text, lbl_803A4F48[lbl_8046DA24[i]].length);
+            if (gRosterKind[i] == ROSTER_PLAYER) {
+                TextDraw(gPlayerSkillTexts[gRosterSkill[i]].text, gPlayerSkillTexts[gRosterSkill[i]].length);
             } else {
-                TextDraw(lbl_803A4DD8[lbl_8046DA24[i]].text, lbl_803A4DD8[lbl_8046DA24[i]].length);
+                TextDraw(gBotSkillTexts[gRosterSkill[i]].text, gBotSkillTexts[gRosterSkill[i]].length);
             }
         }
-        if (lbl_8046DA44[i] >= 2) {
+        if (gRosterColumn[i] >= 2) {
             left = gColumnX[4] - 70;
             TextSetBox(left, left + 140, 0, gRowY[i] + 12);
             TextSetFlags(2, 0);
             TextDraw(StrFindKey(0xC091F5D5, &length), length);
-            if (lbl_8046DA64[i] == ROSTER_PLAYER) {
-                GhostShotDrawSprite(playerIcon, gColumnX[5], gRowY[lbl_8046DA94[i]], 32, 32, color.r, color.g,
+            if (gRosterKind[i] == ROSTER_PLAYER) {
+                GhostShotDrawSprite(playerIcon, gColumnX[5], gRowY[gRosterCursorRow[i]], 32, 32, color.r, color.g,
                                     color.b, color.a,
                                     1.0f, 1.0f, 1.0f, 1.0f);
             }
@@ -1043,7 +1043,7 @@ static inline int RosterRowTaken(int row)
     u32 i;
 
     for (i = 0; i < PLAYER_COUNT; i++) {
-        if (lbl_8046DA64[i] == ROSTER_PLAYER && row == lbl_8046DA94[i]) {
+        if (gRosterKind[i] == ROSTER_PLAYER && row == gRosterCursorRow[i]) {
             return 1;
         }
     }
@@ -1058,10 +1058,10 @@ static inline void RosterSave()
     lbl_8046DAFC.playerCount = lbl_804D4DA0;
     lbl_8046DAFC.botCount = lbl_804D4DC8;
     for (i = 0; i < ROSTER_COUNT; i++) {
-        lbl_8046DAFC.character[i] = lbl_8046DA04[i];
-        lbl_8046DAFC.skill[i] = lbl_8046DA24[i];
-        lbl_8046DAFC.column[i] = lbl_8046DA44[i];
-        lbl_8046DAFC.kind[i] = lbl_8046DA64[i];
+        lbl_8046DAFC.character[i] = gRosterCharacter[i];
+        lbl_8046DAFC.skill[i] = gRosterSkill[i];
+        lbl_8046DAFC.column[i] = gRosterColumn[i];
+        lbl_8046DAFC.kind[i] = gRosterKind[i];
     }
 }
 
@@ -1088,9 +1088,9 @@ extern "C" void fn_801437D4(float dt)
                 fn_80144A8C();
             } else if (back == 1 || back == 3) {
                 lbl_804D4D9C = 0;
-                switch (lbl_8046DA84[pad]) {
+                switch (gRosterCursorColumn[pad]) {
                 case 2:
-                    if (lbl_8046DA64[lbl_8046DA94[pad]] == ROSTER_PLAYER) {
+                    if (gRosterKind[gRosterCursorRow[pad]] == ROSTER_PLAYER) {
                         FxStart(lbl_8046DAA4[SOUND_BACK], 0, 0);
                         lbl_804D4DB8 = 0;
                         RosterSave();
@@ -1105,63 +1105,63 @@ extern "C" void fn_801437D4(float dt)
                             MenuGoto(16);
                             break;
                         }
-                    } else if (lbl_8046DA64[lbl_8046DA94[pad]] == ROSTER_BOT) {
-                        lbl_8046DA04[lbl_8046DA94[pad]] = 0;
-                        lbl_8046DA64[lbl_8046DA94[pad]] = ROSTER_EMPTY;
-                        lbl_8046DA84[pad] = 4;
+                    } else if (gRosterKind[gRosterCursorRow[pad]] == ROSTER_BOT) {
+                        gRosterCharacter[gRosterCursorRow[pad]] = 0;
+                        gRosterKind[gRosterCursorRow[pad]] = ROSTER_EMPTY;
+                        gRosterCursorColumn[pad] = 4;
                         lbl_804D4DC8--;
                     }
                     break;
                 case 3:
                     FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                    lbl_8046DA84[pad]--;
-                    lbl_8046DA44[lbl_8046DA94[pad]] = 0;
+                    gRosterCursorColumn[pad]--;
+                    gRosterColumn[gRosterCursorRow[pad]] = 0;
                     break;
                 case 4:
                     FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                    if (lbl_8046DA04[lbl_8046DA94[pad]] != 0) {
-                        lbl_8046DA84[pad]--;
-                        lbl_8046DA44[lbl_8046DA94[pad]] = 1;
+                    if (gRosterCharacter[gRosterCursorRow[pad]] != 0) {
+                        gRosterCursorColumn[pad]--;
+                        gRosterColumn[gRosterCursorRow[pad]] = 1;
                     }
                     break;
                 }
             } else if (select == 1 || select == 3) {
-                lbl_8046DA84[pad]++;
-                switch (lbl_8046DA84[pad]) {
+                gRosterCursorColumn[pad]++;
+                switch (gRosterCursorColumn[pad]) {
                 case 2:
                     FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                    lbl_8046DA44[lbl_8046DA94[pad]] = 0;
+                    gRosterColumn[gRosterCursorRow[pad]] = 0;
                     break;
                 case 3:
                     FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                    lbl_8046DA44[lbl_8046DA94[pad]] = 1;
+                    gRosterColumn[gRosterCursorRow[pad]] = 1;
                     break;
                 case 4:
                     FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                    lbl_8046DA44[lbl_8046DA94[pad]] = 2;
+                    gRosterColumn[gRosterCursorRow[pad]] = 2;
                     break;
                 case 5:
-                    if (lbl_8046DA04[lbl_8046DA94[pad]] == 0) {
+                    if (gRosterCharacter[gRosterCursorRow[pad]] == 0) {
                         FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                        lbl_8046DA84[pad] = 2;
+                        gRosterCursorColumn[pad] = 2;
                         if (lbl_804D2ED8 != 2) {
-                            lbl_8046DA04[lbl_8046DA94[pad]] = 1;
+                            gRosterCharacter[gRosterCursorRow[pad]] = 1;
                         } else {
-                            lbl_8046DA04[lbl_8046DA94[pad]] = 9;
+                            gRosterCharacter[gRosterCursorRow[pad]] = 9;
                         }
-                        if (lbl_8046DA64[lbl_8046DA94[pad]] == ROSTER_EMPTY) {
-                            lbl_8046DA64[lbl_8046DA94[pad]] = ROSTER_BOT;
+                        if (gRosterKind[gRosterCursorRow[pad]] == ROSTER_EMPTY) {
+                            gRosterKind[gRosterCursorRow[pad]] = ROSTER_BOT;
                             lbl_804D4DC8++;
                         }
                     } else {
-                        lbl_8046DA84[pad]--;
+                        gRosterCursorColumn[pad]--;
                     }
                     break;
                 }
             } else if (up == 1 || up == 3) {
                 FxStart(lbl_8046DAA4[SOUND_NAVIGATE], 0, 0);
-                if (lbl_8046DA84[pad] == 4) {
-                    int row = lbl_8046DA94[pad];
+                if (gRosterCursorColumn[pad] == 4) {
+                    int row = gRosterCursorRow[pad];
 
                     // Only rows without a player, or the player's own row.
                     for (;;) {
@@ -1178,85 +1178,85 @@ extern "C" void fn_801437D4(float dt)
                             }
                         }
                     }
-                    lbl_8046DA94[pad] = row;
-                    lbl_8046DA84[pad] = 4;
+                    gRosterCursorRow[pad] = row;
+                    gRosterCursorColumn[pad] = 4;
                 }
             } else if (down == 1 || down == 3) {
                 FxStart(lbl_8046DAA4[SOUND_NAVIGATE], 0, 0);
-                if (lbl_8046DA84[pad] == 4) {
+                if (gRosterCursorColumn[pad] == 4) {
                     int row;
                     int found = 0;
 
-                    for (row = lbl_8046DA94[pad]; row < ROSTER_COUNT; row++) {
+                    for (row = gRosterCursorRow[pad]; row < ROSTER_COUNT; row++) {
                         if (!RosterRowTaken(row)) {
                             int player = RosterIsPlayer(row);
 
                             if ((player == 1 && row == pad) || player == 0) {
-                                lbl_8046DA94[pad] = row;
-                                lbl_8046DA84[pad] = 4;
+                                gRosterCursorRow[pad] = row;
+                                gRosterCursorColumn[pad] = 4;
                                 found = 1;
                                 break;
                             }
                         }
                     }
                     if (!found) {
-                        lbl_8046DA94[pad] = pad;
+                        gRosterCursorRow[pad] = pad;
                     }
                 }
             } else if (left == 1 || left == 3) {
                 FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                switch (lbl_8046DA84[pad]) {
+                switch (gRosterCursorColumn[pad]) {
                 case 4:
                     break;
                 case 2:
                     if (lbl_804D2ED8 != 2) {
-                        if (lbl_8046DA04[lbl_8046DA94[pad]] > 1) {
-                            lbl_8046DA04[lbl_8046DA94[pad]]--;
+                        if (gRosterCharacter[gRosterCursorRow[pad]] > 1) {
+                            gRosterCharacter[gRosterCursorRow[pad]]--;
                         }
                     } else {
-                        if (lbl_8046DA04[lbl_8046DA94[pad]] > 9) {
-                            lbl_8046DA04[lbl_8046DA94[pad]]--;
+                        if (gRosterCharacter[gRosterCursorRow[pad]] > 9) {
+                            gRosterCharacter[gRosterCursorRow[pad]]--;
                         }
                     }
                     break;
                 case 3:
-                    if (lbl_8046DA64[lbl_8046DA94[pad]] == ROSTER_PLAYER) {
-                        if (lbl_8046DA24[lbl_8046DA94[pad]] > 0) {
-                            lbl_8046DA24[lbl_8046DA94[pad]]--;
+                    if (gRosterKind[gRosterCursorRow[pad]] == ROSTER_PLAYER) {
+                        if (gRosterSkill[gRosterCursorRow[pad]] > 0) {
+                            gRosterSkill[gRosterCursorRow[pad]]--;
                         }
                     } else {
-                        if (lbl_8046DA24[lbl_8046DA94[pad]] > 0) {
-                            lbl_8046DA24[lbl_8046DA94[pad]]--;
+                        if (gRosterSkill[gRosterCursorRow[pad]] > 0) {
+                            gRosterSkill[gRosterCursorRow[pad]]--;
                         }
                     }
                     break;
                 }
             } else if (right == 1 || right == 3) {
                 FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                switch (lbl_8046DA84[pad]) {
+                switch (gRosterCursorColumn[pad]) {
                 case 4:
                     break;
                 case 2:
                     if (lbl_804D2ED8 != 2) {
-                        if (lbl_8046DA04[lbl_8046DA94[pad]] < 8) {
-                            lbl_8046DA04[lbl_8046DA94[pad]]++;
+                        if (gRosterCharacter[gRosterCursorRow[pad]] < 8) {
+                            gRosterCharacter[gRosterCursorRow[pad]]++;
                         }
                     } else {
-                        if (lbl_8046DA04[lbl_8046DA94[pad]] == 0) {
-                            lbl_8046DA04[lbl_8046DA94[pad]] = 9;
-                        } else if (lbl_8046DA04[lbl_8046DA94[pad]] < 16) {
-                            lbl_8046DA04[lbl_8046DA94[pad]]++;
+                        if (gRosterCharacter[gRosterCursorRow[pad]] == 0) {
+                            gRosterCharacter[gRosterCursorRow[pad]] = 9;
+                        } else if (gRosterCharacter[gRosterCursorRow[pad]] < 16) {
+                            gRosterCharacter[gRosterCursorRow[pad]]++;
                         }
                     }
                     break;
                 case 3:
-                    if (lbl_8046DA64[lbl_8046DA94[pad]] == ROSTER_PLAYER) {
-                        if ((u32)lbl_8046DA24[lbl_8046DA94[pad]] < 4) {
-                            lbl_8046DA24[lbl_8046DA94[pad]]++;
+                    if (gRosterKind[gRosterCursorRow[pad]] == ROSTER_PLAYER) {
+                        if ((u32)gRosterSkill[gRosterCursorRow[pad]] < 4) {
+                            gRosterSkill[gRosterCursorRow[pad]]++;
                         }
                     } else {
-                        if ((u32)lbl_8046DA24[lbl_8046DA94[pad]] < 3) {
-                            lbl_8046DA24[lbl_8046DA94[pad]]++;
+                        if ((u32)gRosterSkill[gRosterCursorRow[pad]] < 3) {
+                            gRosterSkill[gRosterCursorRow[pad]]++;
                         }
                     }
                     break;
@@ -1268,7 +1268,7 @@ extern "C" void fn_801437D4(float dt)
     ready = 1;
     mixed = 1;
     for (i = 0; i < ROSTER_COUNT; i++) {
-        if (lbl_8046DA44[i] != 2 && lbl_8046DA04[i] != 0) {
+        if (gRosterColumn[i] != 2 && gRosterCharacter[i] != 0) {
             lbl_804D4D9C = 0;
             ready = 0;
         }
@@ -1285,9 +1285,9 @@ extern "C" void fn_801437D4(float dt)
         }
         mixed = 0;
         for (i = 0; i < ROSTER_COUNT; i++) {
-            if (lbl_8046DA04[i] != 0) {
-                int side = (lbl_8046DA04[i] - 9) % 2;
-                int color = (lbl_8046DA04[i] - 9) / 2;
+            if (gRosterCharacter[i] != 0) {
+                int side = (gRosterCharacter[i] - 9) % 2;
+                int color = (gRosterCharacter[i] - 9) / 2;
 
                 if (side) {
                     second[color]++;
@@ -1325,8 +1325,8 @@ extern "C" void fn_801437D4(float dt)
         int seen = 0;
 
         for (i = 0; i < ROSTER_COUNT; i++) {
-            if (lbl_8046DA04[i] != 0 && (seen & (1 << lbl_8046DA04[i])) == 0) {
-                seen |= 1 << lbl_8046DA04[i];
+            if (gRosterCharacter[i] != 0 && (seen & (1 << gRosterCharacter[i])) == 0) {
+                seen |= 1 << gRosterCharacter[i];
                 count++;
             }
         }
@@ -1596,7 +1596,7 @@ extern "C" void fn_80146B50()
         lbl_8046DBE8[1] = *(int*)&q.result;
     }
     for (i = 0; i < 4; i++) {
-        lbl_8046DBD8[i] = lbl_8046DBE8[i];
+        gRulesBefore[i] = lbl_8046DBE8[i];
     }
     y = 430;
     left = 0;
@@ -1822,10 +1822,10 @@ static inline void PlayerSettingsSave()
 
     lbl_8046DAFC.mask = lbl_804D4DBC;
     for (i = 0; i < PLAYER_COUNT; i++) {
-        lbl_8046DAFC.banks[0][i] = lbl_8046DABC[i];
-        lbl_8046DAFC.banks[1][i] = lbl_8046DADC[i];
-        lbl_8046DAFC.banks[2][i] = lbl_8046DACC[i];
-        lbl_8046DAFC.banks[3][i] = lbl_8046DAEC[i];
+        lbl_8046DAFC.banks[0][i] = gSettingValue1[i];
+        lbl_8046DAFC.banks[1][i] = gSettingValue3[i];
+        lbl_8046DAFC.banks[2][i] = gSettingValue2[i];
+        lbl_8046DAFC.banks[3][i] = gSettingValue4[i];
     }
 }
 
@@ -1888,19 +1888,19 @@ extern "C" void fn_80149010(float dt)
             } else if (right == 1) {
                 switch (lbl_803A4610[i]) {
                 case 0:
-                    SettingNext(&lbl_8046D710[i]);
+                    SettingNext(&gSettingList1[i]);
                     FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                    lbl_8046DABC[i] = lbl_8046D710[i].selected + 2;
-                    fn_80053FD4(i, lbl_8046DABC[i]);
+                    gSettingValue1[i] = gSettingList1[i].selected + 2;
+                    fn_80053FD4(i, gSettingValue1[i]);
                     break;
                 }
             } else if (left == 1) {
                 switch (lbl_803A4610[i]) {
                 case 0:
-                    SettingPrev(&lbl_8046D710[i]);
+                    SettingPrev(&gSettingList1[i]);
                     FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                    lbl_8046DABC[i] = lbl_8046D710[i].selected + 2;
-                    fn_80053FD4(i, lbl_8046DABC[i]);
+                    gSettingValue1[i] = gSettingList1[i].selected + 2;
+                    fn_80053FD4(i, gSettingValue1[i]);
                     break;
                 }
             } else if (select == 1) {
@@ -1928,53 +1928,53 @@ extern "C" void fn_80149010(float dt)
             } else if (right == 1) {
                 switch (lbl_803A4620[i]) {
                 case 0:
-                    SettingNext(&lbl_8046D780[i]);
+                    SettingNext(&gSettingList2[i]);
                     FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                    lbl_8046DACC[i] = lbl_8046D780[i].selected;
-                    fn_80054094(i, lbl_8046DACC[i]);
+                    gSettingValue2[i] = gSettingList2[i].selected;
+                    fn_80054094(i, gSettingValue2[i]);
                     break;
                 case 1:
-                    SettingNext(&lbl_8046D7F0[i]);
+                    SettingNext(&gSettingList3[i]);
                     FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                    lbl_8046DADC[i] = lbl_8046D7F0[i].selected;
-                    fn_80054104(i, lbl_8046DADC[i]);
+                    gSettingValue3[i] = gSettingList3[i].selected;
+                    fn_80054104(i, gSettingValue3[i]);
                     break;
                 case 2:
-                    SettingNext(&lbl_8046D860[i]);
+                    SettingNext(&gSettingList4[i]);
                     FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                    lbl_8046DAEC[i] = lbl_8046D860[i].selected;
-                    fn_80053FEC(i, lbl_8046DAEC[i]);
+                    gSettingValue4[i] = gSettingList4[i].selected;
+                    fn_80053FEC(i, gSettingValue4[i]);
                     break;
                 case 3:
-                    SettingNext(&lbl_8046D8D0[i]);
+                    SettingNext(&gSettingList5[i]);
                     FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                    EmitterSetChannelWeight(i, gChannelWeights[lbl_8046D8D0[i].selected]);
+                    EmitterSetChannelWeight(i, gChannelWeights[gSettingList5[i].selected]);
                     break;
                 }
             } else if (left == 1) {
                 switch (lbl_803A4620[i]) {
                 case 0:
-                    SettingPrev(&lbl_8046D780[i]);
+                    SettingPrev(&gSettingList2[i]);
                     FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                    lbl_8046DACC[i] = lbl_8046D780[i].selected;
-                    fn_80054094(i, lbl_8046DACC[i]);
+                    gSettingValue2[i] = gSettingList2[i].selected;
+                    fn_80054094(i, gSettingValue2[i]);
                     break;
                 case 1:
-                    SettingPrev(&lbl_8046D7F0[i]);
+                    SettingPrev(&gSettingList3[i]);
                     FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                    lbl_8046DADC[i] = lbl_8046D7F0[i].selected;
-                    fn_80054104(i, lbl_8046DADC[i]);
+                    gSettingValue3[i] = gSettingList3[i].selected;
+                    fn_80054104(i, gSettingValue3[i]);
                     break;
                 case 2:
-                    SettingPrev(&lbl_8046D860[i]);
+                    SettingPrev(&gSettingList4[i]);
                     FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                    lbl_8046DAEC[i] = lbl_8046D860[i].selected;
-                    fn_80053FEC(i, lbl_8046DAEC[i]);
+                    gSettingValue4[i] = gSettingList4[i].selected;
+                    fn_80053FEC(i, gSettingValue4[i]);
                     break;
                 case 3:
-                    SettingPrev(&lbl_8046D8D0[i]);
+                    SettingPrev(&gSettingList5[i]);
                     FxStart(lbl_8046DAA4[SOUND_TOGGLE], 0, 0);
-                    EmitterSetChannelWeight(i, gChannelWeights[lbl_8046D8D0[i].selected]);
+                    EmitterSetChannelWeight(i, gChannelWeights[gSettingList5[i].selected]);
                     break;
                 }
             } else if (select == 1) {
@@ -2017,126 +2017,126 @@ extern "C" void fn_80149AC0()
     StoreCardDone();
     lbl_804D4DAC = 0;
 
-    lbl_8046D7F0[0].title.key = 0x1A7BCCE1;
-    StrResolveRef(&lbl_8046D7F0[0].title);
-    lbl_8046D7F0[0].items = lbl_803A4CD8;
-    lbl_8046D7F0[0].count = 2;
-    lbl_8046D7F0[0].selected = lbl_8046DADC[0];
-    lbl_8046D780[0].title.key = 0x58BA54E5;
-    StrResolveRef(&lbl_8046D780[0].title);
-    lbl_8046D780[0].items = lbl_803A4CD8;
-    lbl_8046D780[0].count = 2;
-    lbl_8046D780[0].selected = lbl_8046DACC[0];
-    lbl_8046D710[0].title.key = 0xC0A739E3;
-    StrResolveRef(&lbl_8046D710[0].title);
-    lbl_8046D710[0].items = lbl_803A4E18;
-    lbl_8046D710[0].count = 2;
-    lbl_8046D710[0].selected = lbl_8046DABC[0] - 2;
-    lbl_8046D860[0].title.key = 0x5293A87F;
-    StrResolveRef(&lbl_8046D860[0].title);
-    lbl_8046D860[0].items = lbl_803A4CD8;
-    lbl_8046D860[0].count = 2;
-    lbl_8046D860[0].selected = lbl_8046DAEC[0];
-    lbl_8046D8D0[0].title.key = 0xD3B9E6B4;
-    StrResolveRef(&lbl_8046D8D0[0].title);
-    lbl_8046D8D0[0].items = lbl_803A4FC8;
-    lbl_8046D8D0[0].count = 3;
-    lbl_8046D8D0[0].selected = 1;
+    gSettingList3[0].title.key = 0x1A7BCCE1;
+    StrResolveRef(&gSettingList3[0].title);
+    gSettingList3[0].items = gOnOffTexts;
+    gSettingList3[0].count = 2;
+    gSettingList3[0].selected = gSettingValue3[0];
+    gSettingList2[0].title.key = 0x58BA54E5;
+    StrResolveRef(&gSettingList2[0].title);
+    gSettingList2[0].items = gOnOffTexts;
+    gSettingList2[0].count = 2;
+    gSettingList2[0].selected = gSettingValue2[0];
+    gSettingList1[0].title.key = 0xC0A739E3;
+    StrResolveRef(&gSettingList1[0].title);
+    gSettingList1[0].items = gSetting1Texts;
+    gSettingList1[0].count = 2;
+    gSettingList1[0].selected = gSettingValue1[0] - 2;
+    gSettingList4[0].title.key = 0x5293A87F;
+    StrResolveRef(&gSettingList4[0].title);
+    gSettingList4[0].items = gOnOffTexts;
+    gSettingList4[0].count = 2;
+    gSettingList4[0].selected = gSettingValue4[0];
+    gSettingList5[0].title.key = 0xD3B9E6B4;
+    StrResolveRef(&gSettingList5[0].title);
+    gSettingList5[0].items = gSetting5Texts;
+    gSettingList5[0].count = 3;
+    gSettingList5[0].selected = 1;
 
-    lbl_8046D7F0[1].title.key = 0x1A7BCCE1;
-    StrResolveRef(&lbl_8046D7F0[1].title);
-    lbl_8046D7F0[1].items = lbl_803A4CD8;
-    lbl_8046D7F0[1].count = 2;
-    lbl_8046D7F0[1].selected = lbl_8046DADC[1];
-    lbl_8046D780[1].title.key = 0x58BA54E5;
-    StrResolveRef(&lbl_8046D780[1].title);
-    lbl_8046D780[1].items = lbl_803A4CD8;
-    lbl_8046D780[1].count = 2;
-    lbl_8046D780[1].selected = lbl_8046DACC[1];
-    lbl_8046D710[1].title.key = 0xC0A739E3;
-    StrResolveRef(&lbl_8046D710[1].title);
-    lbl_8046D710[1].items = lbl_803A4E18;
-    lbl_8046D710[1].count = 2;
-    lbl_8046D710[1].selected = lbl_8046DABC[1] - 2;
-    lbl_8046D860[1].title.key = 0x5293A87F;
-    StrResolveRef(&lbl_8046D860[1].title);
-    lbl_8046D860[1].items = lbl_803A4CD8;
-    lbl_8046D860[1].count = 2;
-    lbl_8046D860[1].selected = lbl_8046DAEC[1];
-    lbl_8046D8D0[1].title.key = 0xD3B9E6B4;
-    StrResolveRef(&lbl_8046D8D0[1].title);
-    lbl_8046D8D0[1].items = lbl_803A4FC8;
-    lbl_8046D8D0[1].count = 3;
-    lbl_8046D8D0[1].selected = 1;
+    gSettingList3[1].title.key = 0x1A7BCCE1;
+    StrResolveRef(&gSettingList3[1].title);
+    gSettingList3[1].items = gOnOffTexts;
+    gSettingList3[1].count = 2;
+    gSettingList3[1].selected = gSettingValue3[1];
+    gSettingList2[1].title.key = 0x58BA54E5;
+    StrResolveRef(&gSettingList2[1].title);
+    gSettingList2[1].items = gOnOffTexts;
+    gSettingList2[1].count = 2;
+    gSettingList2[1].selected = gSettingValue2[1];
+    gSettingList1[1].title.key = 0xC0A739E3;
+    StrResolveRef(&gSettingList1[1].title);
+    gSettingList1[1].items = gSetting1Texts;
+    gSettingList1[1].count = 2;
+    gSettingList1[1].selected = gSettingValue1[1] - 2;
+    gSettingList4[1].title.key = 0x5293A87F;
+    StrResolveRef(&gSettingList4[1].title);
+    gSettingList4[1].items = gOnOffTexts;
+    gSettingList4[1].count = 2;
+    gSettingList4[1].selected = gSettingValue4[1];
+    gSettingList5[1].title.key = 0xD3B9E6B4;
+    StrResolveRef(&gSettingList5[1].title);
+    gSettingList5[1].items = gSetting5Texts;
+    gSettingList5[1].count = 3;
+    gSettingList5[1].selected = 1;
 
-    lbl_8046D7F0[2].title.key = 0x1A7BCCE1;
-    StrResolveRef(&lbl_8046D7F0[2].title);
-    lbl_8046D7F0[2].items = lbl_803A4CD8;
-    lbl_8046D7F0[2].count = 2;
-    lbl_8046D7F0[2].selected = lbl_8046DADC[2];
-    lbl_8046D780[2].title.key = 0x58BA54E5;
-    StrResolveRef(&lbl_8046D780[2].title);
-    lbl_8046D780[2].items = lbl_803A4CD8;
-    lbl_8046D780[2].count = 2;
-    lbl_8046D780[2].selected = lbl_8046DACC[2];
-    lbl_8046D710[2].title.key = 0xC0A739E3;
-    StrResolveRef(&lbl_8046D710[2].title);
-    lbl_8046D710[2].items = lbl_803A4E18;
-    lbl_8046D710[2].count = 2;
-    lbl_8046D710[2].selected = lbl_8046DABC[2] - 2;
-    lbl_8046D860[2].title.key = 0x5293A87F;
-    StrResolveRef(&lbl_8046D860[2].title);
-    lbl_8046D860[2].items = lbl_803A4CD8;
-    lbl_8046D860[2].count = 2;
-    lbl_8046D860[2].selected = lbl_8046DAEC[2];
-    lbl_8046D8D0[2].title.key = 0xD3B9E6B4;
-    StrResolveRef(&lbl_8046D8D0[2].title);
-    lbl_8046D8D0[2].items = lbl_803A4FC8;
-    lbl_8046D8D0[2].count = 3;
-    lbl_8046D8D0[2].selected = 1;
+    gSettingList3[2].title.key = 0x1A7BCCE1;
+    StrResolveRef(&gSettingList3[2].title);
+    gSettingList3[2].items = gOnOffTexts;
+    gSettingList3[2].count = 2;
+    gSettingList3[2].selected = gSettingValue3[2];
+    gSettingList2[2].title.key = 0x58BA54E5;
+    StrResolveRef(&gSettingList2[2].title);
+    gSettingList2[2].items = gOnOffTexts;
+    gSettingList2[2].count = 2;
+    gSettingList2[2].selected = gSettingValue2[2];
+    gSettingList1[2].title.key = 0xC0A739E3;
+    StrResolveRef(&gSettingList1[2].title);
+    gSettingList1[2].items = gSetting1Texts;
+    gSettingList1[2].count = 2;
+    gSettingList1[2].selected = gSettingValue1[2] - 2;
+    gSettingList4[2].title.key = 0x5293A87F;
+    StrResolveRef(&gSettingList4[2].title);
+    gSettingList4[2].items = gOnOffTexts;
+    gSettingList4[2].count = 2;
+    gSettingList4[2].selected = gSettingValue4[2];
+    gSettingList5[2].title.key = 0xD3B9E6B4;
+    StrResolveRef(&gSettingList5[2].title);
+    gSettingList5[2].items = gSetting5Texts;
+    gSettingList5[2].count = 3;
+    gSettingList5[2].selected = 1;
 
-    lbl_8046D7F0[3].title.key = 0x1A7BCCE1;
-    StrResolveRef(&lbl_8046D7F0[3].title);
-    lbl_8046D7F0[3].items = lbl_803A4CD8;
-    lbl_8046D7F0[3].count = 2;
-    lbl_8046D7F0[3].selected = lbl_8046DADC[3];
-    lbl_8046D780[3].title.key = 0x58BA54E5;
-    StrResolveRef(&lbl_8046D780[3].title);
-    lbl_8046D780[3].items = lbl_803A4CD8;
-    lbl_8046D780[3].count = 2;
-    lbl_8046D780[3].selected = lbl_8046DACC[3];
-    lbl_8046D710[3].title.key = 0xC0A739E3;
-    StrResolveRef(&lbl_8046D710[3].title);
-    lbl_8046D710[3].items = lbl_803A4E18;
-    lbl_8046D710[3].count = 2;
-    lbl_8046D710[3].selected = lbl_8046DABC[3] - 2;
-    lbl_8046D860[3].title.key = 0x5293A87F;
-    StrResolveRef(&lbl_8046D860[3].title);
-    lbl_8046D860[3].items = lbl_803A4CD8;
-    lbl_8046D860[3].count = 2;
-    lbl_8046D860[3].selected = lbl_8046DAEC[0];
-    lbl_8046D8D0[3].title.key = 0xD3B9E6B4;
-    StrResolveRef(&lbl_8046D8D0[3].title);
-    lbl_8046D8D0[3].items = lbl_803A4FC8;
-    lbl_8046D8D0[3].count = 3;
-    lbl_8046D8D0[3].selected = 1;
+    gSettingList3[3].title.key = 0x1A7BCCE1;
+    StrResolveRef(&gSettingList3[3].title);
+    gSettingList3[3].items = gOnOffTexts;
+    gSettingList3[3].count = 2;
+    gSettingList3[3].selected = gSettingValue3[3];
+    gSettingList2[3].title.key = 0x58BA54E5;
+    StrResolveRef(&gSettingList2[3].title);
+    gSettingList2[3].items = gOnOffTexts;
+    gSettingList2[3].count = 2;
+    gSettingList2[3].selected = gSettingValue2[3];
+    gSettingList1[3].title.key = 0xC0A739E3;
+    StrResolveRef(&gSettingList1[3].title);
+    gSettingList1[3].items = gSetting1Texts;
+    gSettingList1[3].count = 2;
+    gSettingList1[3].selected = gSettingValue1[3] - 2;
+    gSettingList4[3].title.key = 0x5293A87F;
+    StrResolveRef(&gSettingList4[3].title);
+    gSettingList4[3].items = gOnOffTexts;
+    gSettingList4[3].count = 2;
+    gSettingList4[3].selected = gSettingValue4[0];
+    gSettingList5[3].title.key = 0xD3B9E6B4;
+    StrResolveRef(&gSettingList5[3].title);
+    gSettingList5[3].items = gSetting5Texts;
+    gSettingList5[3].count = 3;
+    gSettingList5[3].selected = 1;
 
-    fn_80053FD4(0, lbl_8046DABC[0]);
-    fn_80053FD4(1, lbl_8046DABC[1]);
-    fn_80053FD4(2, lbl_8046DABC[2]);
-    fn_80053FD4(3, lbl_8046DABC[3]);
-    fn_80054104(0, lbl_8046DADC[0]);
-    fn_80054104(1, lbl_8046DADC[1]);
-    fn_80054104(2, lbl_8046DADC[2]);
-    fn_80054104(3, lbl_8046DADC[3]);
-    fn_80054094(0, lbl_8046DACC[0]);
-    fn_80054094(1, lbl_8046DACC[1]);
-    fn_80054094(2, lbl_8046DACC[2]);
-    fn_80054094(3, lbl_8046DACC[3]);
-    fn_80053FEC(0, lbl_8046DAEC[0]);
-    fn_80053FEC(1, lbl_8046DAEC[1]);
-    fn_80053FEC(2, lbl_8046DAEC[2]);
-    fn_80053FEC(3, lbl_8046DAEC[3]);
+    fn_80053FD4(0, gSettingValue1[0]);
+    fn_80053FD4(1, gSettingValue1[1]);
+    fn_80053FD4(2, gSettingValue1[2]);
+    fn_80053FD4(3, gSettingValue1[3]);
+    fn_80054104(0, gSettingValue3[0]);
+    fn_80054104(1, gSettingValue3[1]);
+    fn_80054104(2, gSettingValue3[2]);
+    fn_80054104(3, gSettingValue3[3]);
+    fn_80054094(0, gSettingValue2[0]);
+    fn_80054094(1, gSettingValue2[1]);
+    fn_80054094(2, gSettingValue2[2]);
+    fn_80054094(3, gSettingValue2[3]);
+    fn_80053FEC(0, gSettingValue4[0]);
+    fn_80053FEC(1, gSettingValue4[1]);
+    fn_80053FEC(2, gSettingValue4[2]);
+    fn_80053FEC(3, gSettingValue4[3]);
 
     PanelSetState(0, lbl_803A4630[0]);
     PanelSetState(1, lbl_803A4630[1]);
@@ -2334,7 +2334,7 @@ extern "C" void fn_8014CF5C(void* self, int pass)
         break;
     }
     case 9:
-        fn_8014C4BC(&lbl_8046D684, &lbl_8046D6A0, &lbl_8046D6BC);
+        fn_8014C4BC(&gSoloSetting2, &gSoloSetting3, &gSoloSetting4);
         break;
     case 10:
         fn_8014A27C();
@@ -2349,16 +2349,16 @@ extern "C" void fn_8014CF5C(void* self, int pass)
         fn_80147EE0();
         break;
     case 14:
-        DrawLevelPicker(lbl_803A48A4[lbl_8046D940.selected].picture, 0xBAAC06C9,
-                        lbl_8046D940.items[lbl_8046D940.selected].key, lbl_804D4D90);
+        DrawLevelPicker(lbl_803A48A4[gMode1Picker.selected].picture, 0xBAAC06C9,
+                        gMode1Picker.items[gMode1Picker.selected].key, lbl_804D4D90);
         break;
     case 15:
-        DrawLevelPicker(lbl_803A4A54[lbl_8046D95C.selected].picture, 0xBAAC35AB,
-                        lbl_8046D95C.items[lbl_8046D95C.selected].key, lbl_804D4D94);
+        DrawLevelPicker(lbl_803A4A54[gMode0Picker.selected].picture, 0xBAAC35AB,
+                        gMode0Picker.items[gMode0Picker.selected].key, lbl_804D4D94);
         break;
     case 16:
-        DrawLevelPicker(lbl_803A4C04[lbl_8046D978.selected].picture, 0x9AD71D01,
-                        lbl_8046D978.items[lbl_8046D978.selected].key, lbl_804D4D98);
+        DrawLevelPicker(lbl_803A4C04[gHuntPicker.selected].picture, 0x9AD71D01,
+                        gHuntPicker.items[gHuntPicker.selected].key, lbl_804D4D98);
         break;
     case 17:
         fn_8021E9FC(&lbl_8046DBF8, 0, 0);
@@ -2613,13 +2613,13 @@ extern "C" void fn_8014E9DC(void* self, float dt)
         if (lbl_804D4DA8 == 0) {
             lbl_8046D668.title.key = 0xC0A739E3;
             StrResolveRef(&lbl_8046D668.title);
-            lbl_8046D668.items = lbl_803A4E18;
+            lbl_8046D668.items = gSetting1Texts;
             lbl_8046D668.count = 2;
-            lbl_8046D668.selected = lbl_8046DABC[0] - 2;
-            fn_80053FD4(0, lbl_8046DABC[0]);
-            fn_80054094(0, lbl_8046DACC[0]);
-            fn_80054104(0, lbl_8046DADC[0]);
-            fn_80053FEC(0, lbl_8046DAEC[0]);
+            lbl_8046D668.selected = gSettingValue1[0] - 2;
+            fn_80053FD4(0, gSettingValue1[0]);
+            fn_80054094(0, gSettingValue2[0]);
+            fn_80054104(0, gSettingValue3[0]);
+            fn_80053FEC(0, gSettingValue4[0]);
             for (i = 0; i < PLAYER_COUNT; i++) {
                 fn_80053F94(i, 0);
             }
@@ -2634,21 +2634,21 @@ extern "C" void fn_8014E9DC(void* self, float dt)
         break;
     case 9:
         if (lbl_804D4DA8 == 0) {
-            lbl_8046D684.title.key = 0x58BA54E5;
-            StrResolveRef(&lbl_8046D684.title);
-            lbl_8046D684.items = lbl_803A4CD8;
-            lbl_8046D684.count = 2;
-            lbl_8046D684.selected = lbl_8046DACC[0];
-            lbl_8046D6A0.title.key = 0x1A7BCCE1;
-            StrResolveRef(&lbl_8046D6A0.title);
-            lbl_8046D6A0.items = lbl_803A4CD8;
-            lbl_8046D6A0.count = 2;
-            lbl_8046D6A0.selected = lbl_8046DADC[0];
-            lbl_8046D6BC.title.key = 0x5293A87F;
-            StrResolveRef(&lbl_8046D6BC.title);
-            lbl_8046D6BC.items = lbl_803A4CD8;
-            lbl_8046D6BC.count = 2;
-            lbl_8046D6BC.selected = lbl_8046DAEC[0];
+            gSoloSetting2.title.key = 0x58BA54E5;
+            StrResolveRef(&gSoloSetting2.title);
+            gSoloSetting2.items = gOnOffTexts;
+            gSoloSetting2.count = 2;
+            gSoloSetting2.selected = gSettingValue2[0];
+            gSoloSetting3.title.key = 0x1A7BCCE1;
+            StrResolveRef(&gSoloSetting3.title);
+            gSoloSetting3.items = gOnOffTexts;
+            gSoloSetting3.count = 2;
+            gSoloSetting3.selected = gSettingValue3[0];
+            gSoloSetting4.title.key = 0x5293A87F;
+            StrResolveRef(&gSoloSetting4.title);
+            gSoloSetting4.items = gOnOffTexts;
+            gSoloSetting4.count = 2;
+            gSoloSetting4.selected = gSettingValue4[0];
             for (i = 0; i < PLAYER_COUNT; i++) {
                 fn_80053F94(i, 0);
             }
@@ -2727,17 +2727,17 @@ extern "C" void fn_8014E9DC(void* self, float dt)
         break;
     case 14:
         if (lbl_804D4DA8 == 0) {
-            lbl_8046D940.title.key = 0xC03DB7B6;
-            StrResolveRef(&lbl_8046D940.title);
-            lbl_8046D940.items = gMode1Titles;
-            lbl_8046D940.count = 12;
+            gMode1Picker.title.key = 0xC03DB7B6;
+            StrResolveRef(&gMode1Picker.title);
+            gMode1Picker.items = gMode1Titles;
+            gMode1Picker.count = 12;
             if (lbl_804D2EB4 > 0) {
-                lbl_8046D940.selected = lbl_804D2EB4;
+                gMode1Picker.selected = lbl_804D2EB4;
             } else if (lbl_804D2EC8 != 5) {
                 lbl_804D2ED8 = lbl_8046DAFC.unk44;
-                lbl_8046D940.selected = lbl_8046DAFC.level[1];
+                gMode1Picker.selected = lbl_8046DAFC.level[1];
             } else {
-                lbl_8046D940.selected = 0;
+                gMode1Picker.selected = 0;
             }
             MenuSetPanel(320, 152, 200, 40);
             lbl_804D4DA8 = 1;
@@ -2746,17 +2746,17 @@ extern "C" void fn_8014E9DC(void* self, float dt)
         break;
     case 15:
         if (lbl_804D4DA8 == 0) {
-            lbl_8046D95C.title.key = 0xC03DB7B6;
-            StrResolveRef(&lbl_8046D95C.title);
-            lbl_8046D95C.items = gMode0Titles;
-            lbl_8046D95C.count = 12;
+            gMode0Picker.title.key = 0xC03DB7B6;
+            StrResolveRef(&gMode0Picker.title);
+            gMode0Picker.items = gMode0Titles;
+            gMode0Picker.count = 12;
             if (lbl_804D2EB4 > 0) {
-                lbl_8046D95C.selected = lbl_804D2EB4;
+                gMode0Picker.selected = lbl_804D2EB4;
             } else if (lbl_804D2EC8 != 5) {
                 lbl_804D2ED8 = lbl_8046DAFC.unk44;
-                lbl_8046D95C.selected = lbl_8046DAFC.level[0];
+                gMode0Picker.selected = lbl_8046DAFC.level[0];
             } else {
-                lbl_8046D95C.selected = 0;
+                gMode0Picker.selected = 0;
             }
             MenuSetPanel(320, 152, 200, 40);
             lbl_804D4DA8 = 1;
@@ -2765,17 +2765,17 @@ extern "C" void fn_8014E9DC(void* self, float dt)
         break;
     case 16:
         if (lbl_804D4DA8 == 0) {
-            lbl_8046D978.title.key = 0xC03DB7B6;
-            StrResolveRef(&lbl_8046D978.title);
-            lbl_8046D978.items = gHuntTitles;
-            lbl_8046D978.count = 5;
+            gHuntPicker.title.key = 0xC03DB7B6;
+            StrResolveRef(&gHuntPicker.title);
+            gHuntPicker.items = gHuntTitles;
+            gHuntPicker.count = 5;
             if (lbl_804D2EB4 > 0) {
-                lbl_8046D978.selected = lbl_804D2EB4;
+                gHuntPicker.selected = lbl_804D2EB4;
             } else if (lbl_804D2EC8 != 5) {
                 lbl_804D2ED8 = lbl_8046DAFC.unk44;
-                lbl_8046D978.selected = lbl_8046DAFC.level[2];
+                gHuntPicker.selected = lbl_8046DAFC.level[2];
             } else {
-                lbl_8046D978.selected = 0;
+                gHuntPicker.selected = 0;
             }
             MenuSetPanel(320, 152, 200, 40);
             lbl_804D4DA8 = 1;
