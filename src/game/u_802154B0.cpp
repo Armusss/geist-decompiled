@@ -90,10 +90,14 @@ struct MenuButtonC : MenuItem {
     void (*onPress)(int); // 0x2c
     int arg;              // 0x30
 };
+// A slider: a caption with a bar below it (drawn by fn_8021F454).
 struct MenuButtonD : MenuItem {
-    u8 unk20[0x24];
+    u8 unk20[4];
+    u8 kind;                   // 0x24
+    u8 style;                  // 0x25
+    char text[0x1e];           // 0x26
     void (*onPress)(int, int); // 0x44
-    int unk48;
+    int (*value)(int);         // 0x48 (percent of the bar)
     int arg;                   // 0x4c
 };
 // A sprite button whose picture is picked from a list by the selector (spriteCount is left to VAlloc).
@@ -1102,6 +1106,68 @@ extern "C" void fn_80219260() {
     MenuPageAddHeading(&lbl_8049E750, 0xA, 0x8F9722CF);
     lbl_8049E750.minFree += 0xA000;
     lbl_8049E750.unkb0 = 1;
+}
+
+int TextLayoutMeasure(const char* text, int font);
+void TextSetStyle(int r, int g, int b, int a, int font, int flags, int c, int d, int e, int f, int g2, int h);
+void TextSetBox(int x, int y, int w, int h);
+void TextSetFlags(int a, int b);
+void DebugText(const char* fmt, ...);
+float fn_800A1394(float angle);
+
+// Draws a slider: the caption, then a bar filled to the value's percentage.
+extern "C" void fn_8021F454(MenuButtonD* b, int alpha) {
+    // A variable, not a literal: retail multiplies the alpha by a 1.0f loaded from .sdata2.
+    float scale = 1.0f;
+    float hold = b->hold;
+    if (hold < 500.0f) {
+        int a;
+        int c = 0xDF;
+        float left;
+        float right;
+        float fill;
+        float top;
+        float bottom;
+        int textWidth;
+        int barWidth;
+
+        a = (500.0f - hold) / 500.0f * (alpha * scale);
+        if (b->flags & 0x10000) {
+            c += (int)(32.0f * fn_800A1394(360.0f * (lbl_804D53B8 & 0x3FF) / 1023.0f));
+        } else {
+            c -= 0x80;
+        }
+        TextSetStyle((c - 0x18) & 0xFF, (c - 0x10) & 0xFF, c & 0xFF, a & 0xFF, b->kind, 4, -1, -1, b->style,
+                     0, 0, 0);
+        TextSetBox(b->arg0, b->arg2, b->arg1, b->arg3);
+        TextSetFlags(2, 0);
+        DebugText(b->text);
+        textWidth = TextLayoutMeasure(b->text, b->kind);
+        barWidth = TextLayoutMeasure("          ", b->kind);
+        right = textWidth + ((b->arg2 - b->arg0) / 2 - textWidth / 2);
+        left = right - barWidth;
+        if (b->value != 0) {
+            float percent = b->value(b->arg) / 100.0f;
+            fill = barWidth * percent + left;
+        } else {
+            fill = right;
+        }
+        top = b->arg1 + (b->arg3 - b->arg1) / 2 - ((b->kind >> 1) & 0x7F);
+        bottom = top + b->kind;
+        GfxSetVtxDesc(2);
+        GfxSetMaterial(0);
+        CubeTevOneStageTextured();
+        fn_80008D10();
+        GXSetAlphaUpdate(1);
+        GXSetColorUpdate(1);
+        GXSetZMode(0, GX_LEQUAL, 0);
+        GfxSetCullMode(0);
+        fn_801D8A68(8);
+        Draw2DBegin();
+        DrawTexQuad(-3, left, top, right, bottom, c - 0x18, c - 0x10, c, (int)(0.25f * a));
+        DrawTexQuad(-3, left, top, fill, bottom, c - 0x18, c - 0x10, c, a);
+        Draw2DEnd();
+    }
 }
 
 void MenuSendValue(int value);
