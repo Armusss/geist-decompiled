@@ -2464,68 +2464,7 @@ extern "C" void fn_80148218(float dt)
 
 // TODO (not drafted yet, 0x13C bytes at 0x801484B4): level progress / game state routine
 
-// 0x80148B88: the four settings of a player's panel.
-extern "C" void fn_80148B88(int player)
-{
-    TextBegin();
-    TextSetMode(2);
-    TextSetSize(12);
-    TextSetAlign(4);
-    switch (player) {
-    case 0:
-        TextSetBox(0, 320, 240, 390);
-        break;
-    case 1:
-        TextSetBox(320, 640, 240, 390);
-        break;
-    case 2:
-        TextSetBox(0, 320, 0, 170);
-        break;
-    case 3:
-        TextSetBox(320, 640, 0, 170);
-        break;
-    }
-    TextSetFlags(2, 0);
-    if (lbl_803A4620[player] == 0) {
-        MenuTextSelected(14);
-    } else {
-        MenuTextNormal(12);
-    }
-    TextDraw(gSettingList2[player].title.text, gSettingList2[player].title.length);
-    DebugText(": ");
-    TextDraw(gSettingList2[player].items[gSettingList2[player].selected].text, gSettingList2[player].items[gSettingList2[player].selected].length);
-    DebugText("\n");
-    TextSetFlags(2, 0);
-    if (lbl_803A4620[player] == 1) {
-        MenuTextSelected(14);
-    } else {
-        MenuTextNormal(12);
-    }
-    TextDraw(gSettingList3[player].title.text, gSettingList3[player].title.length);
-    DebugText(": ");
-    TextDraw(gSettingList3[player].items[gSettingList3[player].selected].text, gSettingList3[player].items[gSettingList3[player].selected].length);
-    DebugText("\n");
-    TextSetFlags(2, 0);
-    if (lbl_803A4620[player] == 2) {
-        MenuTextSelected(14);
-    } else {
-        MenuTextNormal(12);
-    }
-    TextDraw(gSettingList4[player].title.text, gSettingList4[player].title.length);
-    DebugText(": ");
-    TextDraw(gSettingList4[player].items[gSettingList4[player].selected].text, gSettingList4[player].items[gSettingList4[player].selected].length);
-    DebugText("\n");
-    TextSetFlags(2, 0);
-    if (lbl_803A4620[player] == 3) {
-        MenuTextSelected(14);
-    } else {
-        MenuTextNormal(12);
-    }
-    TextDraw(gSettingList5[player].title.text, gSettingList5[player].title.length);
-    DebugText(": ");
-    TextDraw(gSettingList5[player].items[gSettingList5[player].selected].text, gSettingList5[player].items[gSettingList5[player].selected].length);
-    DebugText("\n");
-}
+extern "C" void fn_80148B88(int player);
 
 // 0x801485F0: draws a player's panel on the join screen.
 extern "C" void fn_801485F0(int player)
@@ -2638,6 +2577,69 @@ extern "C" void fn_801485F0(int player)
         break;
     }
     }
+}
+
+// 0x80148B88: the four settings of a player's panel.
+extern "C" void fn_80148B88(int player)
+{
+    TextBegin();
+    TextSetMode(2);
+    TextSetSize(12);
+    TextSetAlign(4);
+    switch (player) {
+    case 0:
+        TextSetBox(0, 320, 240, 390);
+        break;
+    case 1:
+        TextSetBox(320, 640, 240, 390);
+        break;
+    case 2:
+        TextSetBox(0, 320, 0, 170);
+        break;
+    case 3:
+        TextSetBox(320, 640, 0, 170);
+        break;
+    }
+    TextSetFlags(2, 0);
+    if (lbl_803A4620[player] == 0) {
+        MenuTextSelected(14);
+    } else {
+        MenuTextNormal(12);
+    }
+    TextDraw(gSettingList2[player].title.text, gSettingList2[player].title.length);
+    DebugText(": ");
+    TextDraw(gSettingList2[player].items[gSettingList2[player].selected].text, gSettingList2[player].items[gSettingList2[player].selected].length);
+    DebugText("\n");
+    TextSetFlags(2, 0);
+    if (lbl_803A4620[player] == 1) {
+        MenuTextSelected(14);
+    } else {
+        MenuTextNormal(12);
+    }
+    TextDraw(gSettingList3[player].title.text, gSettingList3[player].title.length);
+    DebugText(": ");
+    TextDraw(gSettingList3[player].items[gSettingList3[player].selected].text, gSettingList3[player].items[gSettingList3[player].selected].length);
+    DebugText("\n");
+    TextSetFlags(2, 0);
+    if (lbl_803A4620[player] == 2) {
+        MenuTextSelected(14);
+    } else {
+        MenuTextNormal(12);
+    }
+    TextDraw(gSettingList4[player].title.text, gSettingList4[player].title.length);
+    DebugText(": ");
+    TextDraw(gSettingList4[player].items[gSettingList4[player].selected].text, gSettingList4[player].items[gSettingList4[player].selected].length);
+    DebugText("\n");
+    TextSetFlags(2, 0);
+    if (lbl_803A4620[player] == 3) {
+        MenuTextSelected(14);
+    } else {
+        MenuTextNormal(12);
+    }
+    TextDraw(gSettingList5[player].title.text, gSettingList5[player].title.length);
+    DebugText(": ");
+    TextDraw(gSettingList5[player].items[gSettingList5[player].selected].text, gSettingList5[player].items[gSettingList5[player].selected].length);
+    DebugText("\n");
 }
 
 

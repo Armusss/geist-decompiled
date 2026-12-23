@@ -183,6 +183,17 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-23 opus-1 p63 (first drafts in game/u_800BAA14 and game/u_80142E88; both stay NonMatching; main.dol unchanged):
+  - u_800BAA14: fn_800C2E90 matches. fn_800C3AD0 14 (fmuls operand order in the midpoint block). fn_800C411C 205
+    (retail keeps one register less: &m is not hoisted, and the data==0 test is bne/b). fn_800C4A30 378 (CodeWarrior
+    keeps `to`/`result` in f26-f31, retail in memory; a Vec3 array and copy helpers did not help).
+  - u_80142E88 matching: fn_80144634, fn_80144A8C, fn_80145F00, fn_80146318, fn_80146738, fn_80148218, fn_8014A27C,
+    fn_8014B46C (list and sound pointers have to be taken before the pad reads).
+  - close: fn_8014AA94 2, fn_801485F0 3, fn_80147EE0 2, fn_80148B88 8 (all string-pool offsets), fn_80144D8C 22
+    (r29/r30 swapped), fn_80147B18 27 (register swap of table and base).
+  - open: fn_8014A648 152 and fn_8014AE88 367 (retail keeps a zero in a callee-saved register, stored to
+    lbl_804D2EDC, and has a larger frame).
+
 - 2026-12-23 opus-1 p61 (u_800BAA14 first drafts; unit stays NonMatching; main.dol unchanged), 20/60 -> 27/60:
   - matching: fn_800BB3A0, fn_800BB8B8, fn_800BBAC0, fn_800BBCA8, fn_800BF66C, fn_800C1AD8, fn_800C2254.
   - close: fn_800BAFF8 1 (fmuls operand order), fn_800BC2AC 1 (bool result), fn_800BFD6C 4 (load order; the path
