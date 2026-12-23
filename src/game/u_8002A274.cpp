@@ -3463,6 +3463,142 @@ extern "C" int fn_80034134(Vec3* seg, Vec3* box, Vec3* pos, Vec3* nrm, float* t)
     return 0;
 }
 
+// Smallest and largest of three values.
+inline void MinMax3(float a, float b, float c, float* min, float* max) {
+    *min = *max = a;
+    if (b < *min)
+        *min = b;
+    if (b > *max)
+        *max = b;
+    if (c < *min)
+        *min = c;
+    if (c > *max)
+        *max = c;
+}
+
+// Does the box (half size on the two other axes: rad = fa * ha + fb * hb) miss the interval [p, q]?
+inline int AxisSeparated(float p, float q, float fa, float ha, float fb, float hb) {
+    float min, max, rad;
+    if (p < q) {
+        min = p;
+        max = q;
+    } else {
+        min = q;
+        max = p;
+    }
+    rad = fa * ha + fb * hb;
+    if (min > rad || max < -rad)
+        return 1;
+    return 0;
+}
+
+// Does the plane {normal, d} cross the box of half size half around the origin?
+inline int PlaneBoxOverlap(const Vec3* normal, float d, const Vec3* half) {
+    float vmin[3];
+    float vmax[3];
+    if (normal->x > 0.0f) {
+        vmin[0] = -half->x;
+        vmax[0] = half->x;
+    } else {
+        vmin[0] = half->x;
+        vmax[0] = -half->x;
+    }
+    if (normal->y > 0.0f) {
+        vmin[1] = -half->y;
+        vmax[1] = half->y;
+    } else {
+        vmin[1] = half->y;
+        vmax[1] = -half->y;
+    }
+    if (normal->z > 0.0f) {
+        vmin[2] = -half->z;
+        vmax[2] = half->z;
+    } else {
+        vmin[2] = half->z;
+        vmax[2] = -half->z;
+    }
+    if (normal->x * vmin[0] + normal->y * vmin[1] + normal->z * vmin[2] + d > 0.0f)
+        return 0;
+    if (normal->x * vmax[0] + normal->y * vmax[1] + normal->z * vmax[2] + d > 0.0f)
+        return 1;
+    return 0;
+}
+
+// 0x80034778: does the triangle tri[3] overlap the box {center, half}? Separating-axis test after Akenine-Moller.
+extern "C" int fn_80034778(Vec3* center, Vec3* half, Vec3* tri) {
+    Vec3 normal;
+    float v0x = tri[0].x - center->x;
+    float v1x = tri[1].x - center->x;
+    float v2x = tri[2].x - center->x;
+    float v0y = tri[0].y - center->y;
+    float v0z = tri[0].z - center->z;
+    float v1y = tri[1].y - center->y;
+    float v1z = tri[1].z - center->z;
+    float v2y = tri[2].y - center->y;
+    float v2z = tri[2].z - center->z;
+    float min, max;
+    float e0x, e0y, e0z;
+    float e1x, e1y, e1z;
+    float e2x, e2y, e2z;
+    float fex, fey, fez;
+
+    MinMax3(v0x, v1x, v2x, &min, &max);
+    if (min > half->x || max < -half->x)
+        return 0;
+    MinMax3(v0y, v1y, v2y, &min, &max);
+    if (min > half->y || max < -half->y)
+        return 0;
+    MinMax3(v0z, v1z, v2z, &min, &max);
+    if (min > half->z || max < -half->z)
+        return 0;
+
+    e0x = v1x - v0x;
+    e1z = v2z - v1z;
+    e0z = v1z - v0z;
+    e1y = v2y - v1y;
+    e1x = v2x - v1x;
+    e0y = v1y - v0y;
+    normal.x = e0y * e1z - e0z * e1y;
+    normal.y = e0z * e1x - e0x * e1z;
+    normal.z = e0x * e1y - e0y * e1x;
+    if (!PlaneBoxOverlap(&normal, -(normal.x * v0x + normal.y * v0y + normal.z * v0z), half))
+        return 0;
+
+    fex = __fabsf(e0x);
+    fey = __fabsf(e0y);
+    fez = __fabsf(e0z);
+    e2x = v0x - v2x;
+    e2y = v0y - v2y;
+    e2z = v0z - v2z;
+    if (AxisSeparated(e0z * v0y - e0y * v0z, e0z * v2y - e0y * v2z, fez, half->y, fey, half->z))
+        return 0;
+    if (AxisSeparated(-e0z * v0x + e0x * v0z, -e0z * v2x + e0x * v2z, fez, half->x, fex, half->z))
+        return 0;
+    if (AxisSeparated(e0y * v2x - e0x * v2y, e0y * v1x - e0x * v1y, fey, half->x, fex, half->y))
+        return 0;
+
+    fex = __fabsf(e1x);
+    fey = __fabsf(e1y);
+    fez = __fabsf(e1z);
+    if (AxisSeparated(e1z * v0y - e1y * v0z, e1z * v2y - e1y * v2z, fez, half->y, fey, half->z))
+        return 0;
+    if (AxisSeparated(-e1z * v0x + e1x * v0z, -e1z * v2x + e1x * v2z, fez, half->x, fex, half->z))
+        return 0;
+    if (AxisSeparated(e1y * v0x - e1x * v0y, e1y * v1x - e1x * v1y, fey, half->x, fex, half->y))
+        return 0;
+
+    fex = __fabsf(e2x);
+    fey = __fabsf(e2y);
+    fez = __fabsf(e2z);
+    if (AxisSeparated(e2z * v0y - e2y * v0z, e2z * v1y - e2y * v1z, fez, half->y, fey, half->z))
+        return 0;
+    if (AxisSeparated(-e2z * v0x + e2x * v0z, -e2z * v1x + e2x * v1z, fez, half->x, fex, half->z))
+        return 0;
+    if (AxisSeparated(e2y * v2x - e2x * v2y, e2y * v1x - e2x * v1y, fey, half->x, fex, half->y))
+        return 0;
+    return 1;
+}
+
 // 0x80034E30: collect the triangles of a slot's mesh inside a box; returns their number (0 if over 256)
 extern "C" int fn_80034E30(int index, float* box, int mask) {
     StreamSlot* s;
