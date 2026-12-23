@@ -27,16 +27,15 @@ static inline void NextClearedFrame(void) {
     fn_800ED4CC();
 }
 
-// The box itself: the frame, then the inside 3 units in (the same block in all three functions below).
+// The box itself: the frame, then the inside 3 units in.  Inline evidence: the same block in every
+// function below, and fn_800EC0C4 only matches with it.
 static inline void DrawBox(int x, int y, int width, int height) {
     fn_800ECE14(lbl_804D2C3C, x, y, width, height, 6.0f);
     fn_800ECE14(lbl_804D2C38, x + 3, y - 3, width - 6, height - 6, 6.0f);
 }
 
-// Closes a centered text box of the given size: it shrinks towards its middle over 200 ms.
-void fn_800EBCC4(int width, int height) {
-    int x = (640 - width) / 2;
-    int bottom = 480 - (480 - height) / 2;
+// Shrinks a box towards its middle over 200 ms (inlined whole into fn_800EBCC4 and fn_800EC614).
+static inline void CloseBox(int x, int y, int width, int height) {
     float time = 0.0f;
 
     LoadingTime();
@@ -47,8 +46,8 @@ void fn_800EBCC4(int width, int height) {
         }
         NextClearedFrame();
         int current = height * (1.0f - time / 200.0f);
-        int y = bottom + (current - height) / 2;
-        DrawBox(x, y, width, current);
+        int bottom = y + (current - height) / 2;
+        DrawBox(x, bottom, width, current);
     }
     GfxFrameSwap();
     GfxFrameBegin();
@@ -56,10 +55,8 @@ void fn_800EBCC4(int width, int height) {
     GfxFrameBegin();
 }
 
-// Opens the box: it grows from its middle over 200 ms.
-void fn_800EBED8(int width, int height) {
-    int x = (640 - width) / 2;
-    int bottom = 480 - (480 - height) / 2;
+// Grows a box from its middle over 200 ms (inlined whole into fn_800EBED8 and fn_800EC80C).
+static inline void OpenBox(int x, int y, int width, int height) {
     float time = 0.0f;
 
     LoadingTime();
@@ -70,9 +67,25 @@ void fn_800EBED8(int width, int height) {
         }
         NextClearedFrame();
         int current = height * time / 200.0f;
-        int y = bottom + (current - height) / 2;
-        DrawBox(x, y, width, current);
+        int bottom = y + (current - height) / 2;
+        DrawBox(x, bottom, width, current);
     }
+}
+
+// Closes a centered box.
+void fn_800EBCC4(int width, int height) {
+    int x = (640 - width) / 2;
+    int y = 480 - (480 - height) / 2;
+
+    CloseBox(x, y, width, height);
+}
+
+// Opens a centered box.
+void fn_800EBED8(int width, int height) {
+    int x = (640 - width) / 2;
+    int y = 480 - (480 - height) / 2;
+
+    OpenBox(x, y, width, height);
 }
 
 // Draws the box at full size.
@@ -81,6 +94,50 @@ void fn_800EC0C4(int width, int height) {
     int y = 480 - (480 - height) / 2;
 
     DrawBox(x, y, width, height);
+}
+
+// Changes the height of a centered box over 200 ms (the time starts in proportion to the old height).
+void fn_800EC214(int width, int oldHeight, int newHeight) {
+    int x = (640 - width) / 2;
+    int oldBottom = 480 - (480 - oldHeight) / 2;
+    int newBottom = 480 - (480 - newHeight) / 2;
+    float time;
+    int current;
+    int y;
+
+    if (newBottom < oldBottom) {
+        time = 200.0f * ((float)newBottom / oldBottom);
+    } else {
+        time = 200.0f * ((float)oldBottom / newBottom);
+    }
+    LoadingTime();
+    for (;;) {
+        time += LoadingTime();
+        time = time < 200.0f ? time : 200.0f;
+        if (newBottom < oldBottom) {
+            current = newHeight * (2.0f - time / 200.0f);
+        } else {
+            current = newHeight * time / 200.0f;
+        }
+        y = newBottom + (current - newHeight) / 2;
+        if (time >= 200.0f) {
+            break;
+        }
+        NextClearedFrame();
+        DrawBox(x, y, width, current);
+    }
+    NextClearedFrame();
+    DrawBox(x, y, width, current);
+}
+
+// Closes the box at (x, y).
+void fn_800EC614(int x, int y, int width, int height) {
+    CloseBox(x, y, width, height);
+}
+
+// Opens the box at (x, y).
+void fn_800EC80C(int x, int y, int width, int height) {
+    OpenBox(x, y, width, height);
 }
 
 void fn_800ECB10(int arg) {
