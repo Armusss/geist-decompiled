@@ -1375,6 +1375,52 @@ extern "C" int fn_801401B8(int handle, u32 id, int isLod) {
     return 0;
 }
 
+void DebugTextPos(int x, int y, int z);
+void TextSetBox(int left, int right, int top, int bottom);
+void TextSetMode(int mode);
+void TextSetSize(int size);
+
+// Draws one player's hunt timer (`index` = its line); counts down in big digits in the last ten seconds.
+extern "C" void fn_801403D0(int player, int index, float time) {
+    int ms = (int)time;
+    int minutes = ms / 60000;
+    int seconds = (ms / 1000) % 60;
+    int hundredths = (ms / 10) % 100;
+    HudLayout layout;
+    float* color;
+
+    if (sSlotA[player][index] != 0) {
+        sSlotA[player][index] = 0;
+    }
+    fn_8013E998(0x011BFB31, &layout);
+    color = fn_800FD424(PlayerTeam(player));
+    if (player == 0 && index > 0) {
+        color = fn_800FD424(index);
+    }
+    layout.y -= layout.h * index * 2;
+    TextBegin();
+    DebugTextPos(layout.x, layout.y, 2);
+    TextSizeScaled(layout.h);
+    TextSetColor((u8)(255.0f * color[0]), (u8)(255.0f * color[1]), (u8)(255.0f * color[2]), layout.a);
+    TextSetColor(255, 255, 255, layout.a);
+    if (minutes > 0) {
+        DebugText(" %d:%02d", minutes, seconds);
+    } else {
+        DebugText(" %d.%02d", seconds, hundredths);
+    }
+    if (minutes == 0 && seconds < 10) {
+        float fade = hundredths / 100.0f;
+        int size = (int)(30.0f * (1.0f - fade)) + 30;
+
+        TextBegin();
+        TextSetBox(0, 640, 0, size / 2 + 255);
+        TextSetMode(2);
+        TextSetSize(size);
+        TextSetColor(255, 255, 255, (u8)(255.0f * fade));
+        DebugText("%d", seconds + 1);
+    }
+}
+
 // Formats a time in milliseconds as "minutes:seconds.hundredths".
 extern "C" void fn_801406B0(char* buf, float time) {
     int ms = (int)time;
