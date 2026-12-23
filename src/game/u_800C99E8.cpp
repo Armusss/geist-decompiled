@@ -671,13 +671,15 @@ extern "C" float fn_800CC308(MoveOwner* o, int rise, int sweep, int* surface, in
         }
     }
 
+    IVec3 bottom;
+    IVec3 top;
     GroundHit hit;
     memset(&hit, 0, sizeof(hit));
     o->floor918 = -999999.0f;
     hit.owner = -1;
 
-    IVec3 top = *(IVec3*)o->pos;
-    IVec3 bottom = *(IVec3*)o->pos;
+    top = *(IVec3*)o->pos;
+    bottom = *(IVec3*)o->pos;
     top.z += rise;
     bottom.z -= 20000;
     if (o->snapRate > 1.5f) {
