@@ -51,7 +51,8 @@ struct PlayerAnimSet {
     int mUnk130;              // 0x130 asset released with the set
     u8 mUnk134[0x138 - 0x134];// 0x134
     int mUnk138;              // 0x138 node shown while in the host
-    u8 mUnk13C[0x144 - 0x13C];// 0x13C
+    u32 mUnk13C;              // 0x13C name of the hand joint
+    u8 mUnk140[0x144 - 0x140];// 0x140
     u32 mUnk144;              // 0x144 asset name
     u8 mUnk148[0x16C - 0x148];// 0x148
     u32 mUnk16C;              // 0x16C trail
@@ -97,6 +98,18 @@ struct PlayerTuning {
     float mUnk7C;             // 0x7C
     float mUnk80;             // 0x80
     float mUnk84;             // 0x84
+};
+
+// Where the weapon points (written by fn_80048BA8, handed to the effects).
+struct PlayerAim {
+    Mtx34 mMtx;               // 0x00
+    Vec3 mPos;                // 0x30
+    Vec3 mDir;                // 0x3C
+    Actor* mTarget;           // 0x48
+    float mSpeed;             // 0x4C
+    float mUnk50;             // 0x50
+    float mUnk54;             // 0x54
+    int mHostId;              // 0x58
 };
 
 struct Actor {
@@ -182,7 +195,9 @@ struct Actor {
     u32 mState;                 // 0x7B4
     u8 mUnk7B8[0x7D0 - 0x7B8];  // 0x7B8
     int mUnk7D0;                // 0x7D0
-    u8 mUnk7D4[0x7FC - 0x7D4];  // 0x7D4
+    u8 mUnk7D4[0x7E0 - 0x7D4];  // 0x7D4
+    int mUnk7E0;                // 0x7E0
+    u8 mUnk7E4[0x7FC - 0x7E4];  // 0x7E4
     float mUnk7FC;              // 0x7FC
     u8 mUnk800[0x818 - 0x800];  // 0x800
     int (*mUnk818)(Actor*);     // 0x818
@@ -283,15 +298,12 @@ struct Actor {
     int mUnk1CC4;               // 0x1CC4
     u8 mUnk1CC8[0x1CCC - 0x1CC8];// 0x1CC8
     int mUnk1CCC;               // 0x1CCC
-    u8 mUnk1CD0[0x1D04 - 0x1CD0];// 0x1CD0
-    u8 mUnk1D04[0x30];          // 0x1D04
-    float mUnk1D34;             // 0x1D34
-    float mUnk1D38;             // 0x1D38
-    float mUnk1D3C;             // 0x1D3C
-    float mUnk1D40;             // 0x1D40
-    float mUnk1D44;             // 0x1D44
-    float mUnk1D48;             // 0x1D48
-    u8 mUnk1D4C[0x1D64 - 0x1D4C];// 0x1D4C
+    u8 mUnk1CD0[0x1CE8 - 0x1CD0];// 0x1CD0
+    float mUnk1CE8;             // 0x1CE8 cursor (0..1 of the screen)
+    float mUnk1CEC;             // 0x1CEC
+    u8 mUnk1CF0[0x1D04 - 0x1CF0];// 0x1CF0
+    PlayerAim mAim;             // 0x1D04
+    u8 mUnk1D60[0x1D64 - 0x1D60];// 0x1D60
     Actor* mUnk1D64;            // 0x1D64
     Actor* mUnk1D68;            // 0x1D68
     Actor* mUnk1D6C;            // 0x1D6C
@@ -305,7 +317,9 @@ struct Actor {
     u8 mUnk1DAC[0x1DB4 - 0x1DAC];// 0x1DAC
     u32 mUnk1DB4;               // 0x1DB4
     u32 mUnk1DB8;               // 0x1DB8
-    u8 mUnk1DBC[0x2614 - 0x1DBC];// 0x1DBC
+    u8 mUnk1DBC[0x1DCC - 0x1DBC];// 0x1DBC
+    int mUnk1DCC;               // 0x1DCC
+    u8 mUnk1DD0[0x2614 - 0x1DD0];// 0x1DD0
     int mUnk2614;               // 0x2614
     int mUnk2618;               // 0x2618
     int mUnk261C;               // 0x261C
@@ -1717,6 +1731,253 @@ extern "C" void fn_80048A34(Actor* p, int id)
     p->mUnk1C98 = 0;
 }
 
+float __fabsf(float f);
+static inline int VecNonZero(const Vec3* v)
+{
+    return (__fabsf(v->x) > 1.1920929e-7f) + (__fabsf(v->y) > 1.1920929e-7f) + (__fabsf(v->z) > 1.1920929e-7f);
+}
+static inline float VecNormalize(Vec3* out, const Vec3* in)
+{
+    double x, y, z, len;
+    float inv;
+
+    if (VecNonZero(in) == 0) {
+        out->x = 0.0f;
+        out->y = 0.0f;
+        out->z = 0.0f;
+        return 0.0f;
+    }
+    x = (double)in->x;
+    y = (double)in->y;
+    z = (double)in->z;
+    len = x * x + y * y + z * z;
+    inv = __frsqrte((float)len);
+    out->x = (float)(x * inv);
+    out->y = (float)(y * inv);
+    out->z = (float)(z * inv);
+    return __fres(inv);
+}
+static inline void VecCross(Vec3* out, const Vec3* a, const Vec3* b)
+{
+    out->x = a->y * b->z - a->z * b->y;
+    out->y = a->z * b->x - a->x * b->z;
+    out->z = a->x * b->y - a->y * b->x;
+}
+
+// Message 0x411: the joint named `mJoint`; the handler returns its placement.
+struct PlayerJointMsg {
+    int mUnk00;       // 0x00
+    u32 mJoint;       // 0x04
+    int mUnk08[2];    // 0x08
+    u32 mPlace[9];    // 0x10
+    IVec3 mPos;       // 0x34
+};
+
+// Interaction request passed between the player and what it hits.
+struct PlayerUseArgs {
+    Actor* mPlayer;   // 0x00
+    int mUnk04;       // 0x04
+    int mUnk08;       // 0x08
+    int mUnk0C;       // 0x0C
+    int mUnk10;       // 0x10
+    int mUnk14;       // 0x14
+    int mUnk18;       // 0x18
+    int mUnk1C;       // 0x1C
+    Actor* mSender;   // 0x20
+    int mUnk24;       // 0x24
+    struct {
+        int a, b;
+    } mUnk28;         // 0x28
+    IVec3 mUnk30;     // 0x30
+    IVec3 mUnk3C;     // 0x3C
+};
+
+struct PlayerHitSegment {
+    IVec3 mStart;
+    IVec3 mEnd;
+};
+
+extern "C" void fn_8009F63C(Mtx34* out, Mtx34* in);
+extern "C" void fn_8009F44C(IVec3* out, Mtx34* m, IVec3* in);
+extern "C" float fn_800097B4(void);
+extern "C" void fn_800E0E9C(IVec3* out, IVec3* in, int length);
+extern "C" int fn_8001F928(Actor* obj, PlayerHitSegment* seg, u32 mask, void* callback, int* ctx);
+extern "C" int fn_80063DA0(PlayerUseArgs* args, PlayerUseArgs* out);
+extern "C" int fn_800FC3B8(int id);
+int ModelFindBone(int model, int bone);
+void HudMsgDispatch(void* a, int msg, void* data, int b);
+void fn_800A02C0(Mtx34* m, Vec3* v, int col);
+void Mtx34StoreTranslation(Mtx34* m, const Vec3* pos);
+void ActorAim(int* out, Actor* a, int b);
+
+// 0x80048BA8: works out where the player's weapon points: from the hand (or the view) through the cursor to the
+// first thing hit, as a matrix, a start and a direction
+extern "C" void fn_80048BA8(Actor* p, PlayerAim* aim, int follow)
+{
+    PlayerUseArgs hit;
+    PlayerJointMsg joint;
+    Placement view;
+    Placement inverse;
+    PlayerHitSegment seg;
+    IVec3 ray;
+    IVec3 to;
+    int emitter;
+    int blocked = 0;
+    IVec3 at;
+    if (p->mFlags & 0x10000000) {
+        return;
+    }
+    lbl_804D43E0->mFlags |= 0x10000000;
+    PlaceF* camera = fn_800C6510(fn_800F94C8(p->mCamera));
+    PlacementToMatrix((Mtx34*)&view, camera);
+    fn_8009F63C((Mtx34*)&inverse, (Mtx34*)&view);
+    ray.x = 640.0f * (p->mUnk1CE8 - 0.5f);
+    ray.y = fn_800097B4();
+    ray.z = -(int)(480.0f * (p->mUnk1CEC - 0.5f));
+    fn_8009F44C(&ray, (Mtx34*)&inverse, &ray);
+    if (p->mUnk7E0 != 0) {
+        *(Placement*)joint.mPlace = view;
+    } else {
+        joint.mJoint = AssetFind(0xF1754BF2, p->mSet[PlayerInHostInline(p)]->mUnk13C);
+        if (ModelFindBone(p->mModel54, joint.mJoint) == -1) {
+            joint.mJoint = AssetFind(0xF1754BF2, 0x7B91FFD5);
+        }
+        joint.mUnk00 = (int)p;
+        p->mHandler(0x411, &joint);
+    }
+    seg.mStart = seg.mEnd = view.pos;
+    if (p->mUnk1DCC == 0 || follow == 0) {
+        fn_800E0E9C(&ray, &ray, 60000);
+        seg.mEnd.x += ray.x;
+        seg.mEnd.y += ray.y;
+        seg.mEnd.z += ray.z;
+    } else {
+        seg.mEnd.x = ((Placement*)p->mUnk1D64)->pos.x;
+        seg.mEnd.y = ((Placement*)p->mUnk1D64)->pos.y;
+        seg.mEnd.z = ((Placement*)p->mUnk1D64)->pos.z;
+        seg.mEnd.z += 200;
+    }
+    if (fn_8001F928(p, &seg, 0x1600A000, (void*)fn_80063DA0, (int*)&hit)) {
+        PlayerHitSegment back;
+        back.mStart = view.pos;
+        back.mEnd = joint.mPos;
+        if (fn_8001F928(p, &back, 0x1600A000, (void*)fn_80063DA0, (int*)&hit)) {
+            blocked = 1;
+        }
+        at.x = hit.mUnk30.x;
+        at.y = hit.mUnk30.y;
+        at.z = hit.mUnk30.z;
+    } else {
+        at.x = seg.mEnd.x;
+        at.y = seg.mEnd.y;
+        at.z = seg.mEnd.z;
+    }
+    if (blocked) {
+        float hx = at.x;
+        float hy = at.y;
+        float hz = at.z;
+        float ex = seg.mEnd.x;
+        float ey = seg.mEnd.y;
+        float ez = seg.mEnd.z;
+        aim->mDir.x = ex - hx;
+        aim->mDir.y = ey - hy;
+        aim->mDir.z = ez - hz;
+        float jx = joint.mPos.x;
+        float jy = joint.mPos.y;
+        float jz = joint.mPos.z;
+        float dx = (float)at.x - jx;
+        float dy = (float)at.y - jy;
+        float dz = (float)at.z - jz;
+        dx *= 1.05f;
+        dy *= 1.05f;
+        dz *= 1.05f;
+        aim->mPos.x = dx + jx;
+        aim->mPos.y = dy + jy;
+        aim->mPos.z = dz + jz;
+    } else {
+        at.x -= joint.mPos.x;
+        at.y -= joint.mPos.y;
+        at.z -= joint.mPos.z;
+        if (p->mUnk1DCC != 0 && follow != 0) {
+            at.x = ((Placement*)p->mUnk1D64)->pos.x - joint.mPos.x;
+            at.y = ((Placement*)p->mUnk1D64)->pos.y - joint.mPos.y;
+            at.z = ((Placement*)p->mUnk1D64)->pos.z - joint.mPos.z;
+        }
+        aim->mDir.x = at.x;
+        aim->mDir.y = at.y;
+        aim->mDir.z = at.z;
+        aim->mPos.x = joint.mPos.x;
+        aim->mPos.y = joint.mPos.y;
+        aim->mPos.z = joint.mPos.z;
+    }
+    QueryInt(p->mId, 0x2DA8293C, &emitter);
+    if (fn_800F7C64(emitter, 0x20A5AA68) > 0 || fn_800FC3B8(0x12) != 0) {
+        aim->mSpeed = 1.5f;
+    } else {
+        aim->mSpeed = 1.0f;
+    }
+    if (fn_802A1D04() == 3 && p->mUnk2798 != -1) {
+        QueryMsg q;
+        *(int*)&q.result = p->mId;
+        q.hash = 0x0E4043D9;
+        HudMsgDispatch(0, 0x41E, &q, 0);
+        switch (*(int*)&q.result) {
+        case 0:
+            aim->mSpeed *= 0.6f;
+            break;
+        case 1:
+            aim->mSpeed *= 0.8f;
+            break;
+        case 2:
+            break;
+        case 3:
+            aim->mSpeed *= 1.2f;
+            break;
+        case 4:
+            aim->mSpeed *= 1.4f;
+            break;
+        }
+    }
+    aim->mUnk50 = 0.0f;
+    aim->mUnk54 = 1.0f;
+    {
+        Vec3 side;
+        Vec3 dir;
+        Vec3 up;
+        dir.x = ray.x;
+        dir.y = ray.y;
+        dir.z = ray.z;
+        VecNormalize(&dir, &dir);
+        up.x = 0.0f;
+        up.y = 0.0f;
+        up.z = 1.0f;
+        VecCross(&side, &dir, &up);
+        fn_800A02C0(&aim->mMtx, &side, 0);
+        fn_800A02C0(&aim->mMtx, &dir, 1);
+        fn_800A02C0(&aim->mMtx, &up, 2);
+        dir.x = joint.mPos.x;
+        dir.y = joint.mPos.y;
+        dir.z = joint.mPos.z;
+        Mtx34StoreTranslation(&aim->mMtx, &dir);
+    }
+    aim->mTarget = p->mUnk1D64;
+    if (p->mHost != 0) {
+        aim->mHostId = p->mHost->mId;
+    } else {
+        aim->mHostId = -1;
+    }
+    if (p->mFlags254 & 2) {
+        aim->mPos.x = ((Placement*)p)->pos.x;
+        aim->mPos.y = ((Placement*)p)->pos.y;
+        aim->mPos.z = ((Placement*)p)->pos.z;
+        ActorGetMatrix(&aim->mMtx, p);
+        ActorAim(&to.x, (Actor*)&view, 1);
+        aim->mDir.x = to.x;
+        aim->mDir.y = to.y;
+        aim->mDir.z = to.z;
+    }
+}
+
 // Per-pad options (0x18 bytes each, one per player).
 struct PadOptions {
     int mUnk0;   // 0x00
@@ -2011,7 +2272,6 @@ void PlayerExtraMove(Player* p, float dt);
 extern "C" int fn_800C5E74(int view);
 extern "C" void fn_800C64FC(int view);
 extern "C" void fn_800C6D08(float dt);
-extern "C" void fn_80048BA8(Actor* p, void* out, int a);
 void PlayerModelAnimUpdate(float dt, void* owner);
 void PlayerSubModelAnimUpdate(float dt, void* owner);
 u32 FrameCountGet(void);
@@ -2039,17 +2299,17 @@ extern "C" void fn_8004AF9C(Actor* p, float dt)
         PlayerSubModelAnimUpdate(dt, p);
         lbl_804D43E0->mFlags &= ~0x10000000;
         if ((p->mId & 0xFFFFFF) == FrameCountGet() % lbl_804D43E4) {
-            fn_80048BA8(p, p->mUnk1D04, 1);
+            fn_80048BA8(p, &p->mAim, 1);
         }
-        p->mUnk2624 = p->mUnk1D40;
-        p->mUnk2628 = p->mUnk1D44;
-        p->mUnk262C = p->mUnk1D48;
-        p->mUnk2630 = p->mUnk1D34;
-        p->mUnk2634 = p->mUnk1D38;
-        p->mUnk2638 = p->mUnk1D3C;
-        Fn800F7F5C(emitter, bodyEmitter, 0x315A1A7F, fn_800498D0(p), p->mUnk1D04, dt);
-        Fn800F7F5C(emitter, bodyEmitter, 0x7D38803B, fn_800498D0(p), p->mUnk1D04, dt);
-        Fn800F7F5C(emitter, bodyEmitter, 0x24725EAA, fn_800498D0(p), p->mUnk1D04, dt);
+        p->mUnk2624 = p->mAim.mDir.x;
+        p->mUnk2628 = p->mAim.mDir.y;
+        p->mUnk262C = p->mAim.mDir.z;
+        p->mUnk2630 = p->mAim.mPos.x;
+        p->mUnk2634 = p->mAim.mPos.y;
+        p->mUnk2638 = p->mAim.mPos.z;
+        Fn800F7F5C(emitter, bodyEmitter, 0x315A1A7F, fn_800498D0(p), &p->mAim, dt);
+        Fn800F7F5C(emitter, bodyEmitter, 0x7D38803B, fn_800498D0(p), &p->mAim, dt);
+        Fn800F7F5C(emitter, bodyEmitter, 0x24725EAA, fn_800498D0(p), &p->mAim, dt);
         fn_8004FDE0(p);
         fn_8004F5C0(p);
     }
@@ -3149,10 +3409,6 @@ struct PlayerQuery {
     int mId;          // 0x38
 };
 
-struct PlayerHitSegment {
-    IVec3 mStart;
-    IVec3 mEnd;
-};
 extern "C" int fn_80051188(PlayerQuery* q, int* out);
 extern "C" int fn_8001F928(Actor* obj, PlayerHitSegment* seg, u32 mask, void* callback, int* ctx);
 extern "C" int fn_800F8AF4(int id);
@@ -4032,32 +4288,6 @@ extern "C" void fn_80059E94(void)
 
 // C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
 // whole unit matches (same stand-in as u_80237690).
-float __fabsf(float f);
-static inline int VecNonZero(const Vec3* v)
-{
-    return (__fabsf(v->x) > 1.1920929e-7f) + (__fabsf(v->y) > 1.1920929e-7f) + (__fabsf(v->z) > 1.1920929e-7f);
-}
-static inline float VecNormalize(Vec3* out, const Vec3* in)
-{
-    double x, y, z, len;
-    float inv;
-
-    if (VecNonZero(in) == 0) {
-        out->x = 0.0f;
-        out->y = 0.0f;
-        out->z = 0.0f;
-        return 0.0f;
-    }
-    x = (double)in->x;
-    y = (double)in->y;
-    z = (double)in->z;
-    len = x * x + y * y + z * z;
-    inv = __frsqrte((float)len);
-    out->x = (float)(x * inv);
-    out->y = (float)(y * inv);
-    out->z = (float)(z * inv);
-    return __fres(inv);
-}
 
 // Arguments of the reach check below.
 struct PlayerReachArgs {
@@ -4065,14 +4295,6 @@ struct PlayerReachArgs {
     int mUnk04;       // 0x04
     int mTarget;      // 0x08
     int mBlocked;     // 0x0C set when the target is out of view or something is in the way
-};
-// Message 0x411: the joint named `mJoint`; the handler returns its placement.
-struct PlayerJointMsg {
-    int mUnk00;       // 0x00
-    u32 mJoint;       // 0x04
-    int mUnk08[2];    // 0x08
-    u32 mPlace[9];    // 0x10
-    IVec3 mPos;       // 0x34
 };
 void ActorAim(int* out, Actor* a, int b);
 extern "C" float fn_800A109C(float x);
@@ -5404,23 +5626,6 @@ extern "C" void fn_80063190(Actor* p)
 }
 
 // Arguments of the filter on the player's interaction requests (copied out when allowed).
-struct PlayerUseArgs {
-    Actor* mPlayer;   // 0x00
-    int mUnk04;       // 0x04
-    int mUnk08;       // 0x08
-    int mUnk0C;       // 0x0C
-    int mUnk10;       // 0x10
-    int mUnk14;       // 0x14
-    int mUnk18;       // 0x18
-    int mUnk1C;       // 0x1C
-    Actor* mSender;   // 0x20
-    int mUnk24;       // 0x24
-    struct {
-        int a, b;
-    } mUnk28;         // 0x28
-    IVec3 mUnk30;     // 0x30
-    IVec3 mUnk3C;     // 0x3C
-};
 
 int OwnerIsFollowing(void* owner);
 extern "C" int fn_80116E08(void* owner);
