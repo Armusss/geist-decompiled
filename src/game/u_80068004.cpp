@@ -4,6 +4,7 @@
 // Names are descriptive guesses; unmatched against retail so far.
 
 #include "game/types.h"
+#include "game/msg.h"
 
 typedef unsigned long u32;
 typedef unsigned short u16;
@@ -318,8 +319,146 @@ void AimInputInit(float* a, int mode) {
     lbl_804D288C = 0.866f;
 }
 
-// TODO (not drafted yet, 0x658 bytes at 0x8006B648): fills the aim input block from the pad.
-void AimInputFromPad(float* a, Player* p, Actor* target);
+// What the pad-driven aim reads from the two actors it is given.
+struct PadActor {
+    u8 pad000[0x38];
+    int id;                 // 0x038
+    u8 pad03C[0x270 - 0x3C];
+    u8 conditions[0xC];     // 0x270
+    float turn;             // 0x27C
+};
+
+struct PadView {
+    u8 pad000[0x254];
+    u32 flags254;           // 0x254
+    u8 pad258[0x584 - 0x258];
+    u32 flags584;           // 0x584
+    u8 pad588[0x67C - 0x588];
+    Vec3 eye;               // 0x67C
+};
+
+// The part of the aim input block written here.
+struct AimBlock {
+    int input[38];          // 0x000
+    float axis[6];          // 0x098
+    float time[38];         // 0x0B0
+};
+
+void ActorAim(int* out, Actor* a, int b);
+void FollowGetTargetPos(void* conditions, Vec3* out);
+extern "C" int SendMsg(int to, int msg, void* data);
+
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
+// whole unit matches: retail does the length math with ps_rsqrte/ps_res here.
+static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// Stick value from a signed offset with a dead zone, clamped to -1..1. Retail repeats this block for both
+// axes.
+static inline void PadAxis(float* out, float value, float dead, float range) {
+    float sign = (value < 0.0f) ? -1.0f : 1.0f;
+
+    *out = (__fabsf(value) - dead) / range * sign;
+    *out = (*out < -1.0f) ? -1.0f : ((*out > 1.0f) ? 1.0f : *out);
+}
+
+// Asks `to` for a value by hash (message 0x41E). Retail repeats the query with both destructor null checks.
+static inline int PadQuery(int to, u32 hash) {
+    QueryMsg q;
+    *(int*)&q.result = 0;
+    q.hash = hash;
+    q.unk8 = 0;
+    SendMsg(to, 0x41E, &q);
+    return *(int*)&q.result;
+}
+
+// 0x8006B648: fills the aim input block from the computer-driven actor's aim and its turn towards the
+// target.
+void AimInputFromPad(float* a, Player* p, Actor* target) {
+    PadActor* self = (PadActor*)p;
+    PadView* view = (PadView*)target;
+    AimBlock* block = (AimBlock*)a;
+    int aim[3];
+    Vec3 dir;
+    Vec3 to;
+    Vec3 local;
+    Mtx34 mtx;
+    float dot;
+    int i;
+
+    ActorAim(aim, target, 0);
+    dir.x = (float)aim[0];
+    dir.y = (float)aim[1];
+    dir.z = (float)aim[2];
+    dir.z = 0.0f;
+    VecNormalizeC(&dir, &dir);
+
+    FollowGetTargetPos(self->conditions, &to);
+    to.x -= view->eye.x;
+    to.y -= view->eye.y;
+    to.z -= view->eye.z;
+    to.z = 0.0f;
+    VecNormalizeC(&to, &to);
+
+    dot = dir.x * to.x + dir.y * to.y + dir.z * to.z;
+
+    for (i = 0; i < 38; i++) {
+        block->input[i] = 0;
+        block->time[i] = 99999.0f;
+    }
+    block->axis[0] = 0.0f;
+    block->axis[1] = 0.0f;
+    block->axis[2] = 0.0f;
+    block->axis[3] = 0.0f;
+    block->axis[4] = 0.0f;
+    block->axis[5] = 0.0f;
+
+    PadAxis(&block->axis[1], dot, 0.087f, 0.62f);
+    PadAxis(&block->axis[3], self->turn, 3.0f, 7.0f);
+
+    ActorGetMatrix(&mtx, (Actor*)p);
+    fn_800A0030(&local, &mtx, self->conditions);
+    VecNormalizeC(&local, &local);
+
+    block->axis[0] = (local.x < 0.0f) ? -1.0f : ((local.x > 0.0f) ? 1.0f : 0.0f);
+    block->axis[2] = (local.y > 0.0f) ? 1.0f : ((local.y < 0.0f) ? -1.0f : 0.0f);
+
+    block->input[8] = PadQuery(self->id, 0x77AF3940);
+    block->input[9] = PadQuery(self->id, 0xCB366D36);
+
+    if (view->flags584 & 1) {
+        float t = block->axis[0];
+        block->axis[0] = block->axis[1];
+        block->axis[1] = t;
+        t = block->axis[2];
+        block->axis[2] = block->axis[3];
+        block->axis[3] = t;
+        if (view->flags254 & 1) {
+            block->axis[3] = -block->axis[3];
+            block->axis[2] = -block->axis[2];
+        }
+    }
+}
 
 // TODO (not drafted yet, 0x964 bytes at 0x8006BCA0): per-frame aim assist update.
 void AimAssistUpdate(float* a, Player* p, Actor* target);

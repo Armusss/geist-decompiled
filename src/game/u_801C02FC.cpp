@@ -14,9 +14,31 @@
 #include "game/string.h"
 #include "game/msg.h"
 
+extern "C" void* memcpy(void* dst, const void* src, unsigned long size);
+extern "C" int SendMsg(int to, int msg, void* data);
+
 typedef unsigned long u32;
 
 float __fabsf(float x);
+
+extern unsigned char __upper_map[256];
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+inline u32 StrHash(const char* s) {
+    int i;
+    u32 h;
+
+    if (s == 0) {
+        return 0;
+    }
+    h = 0;
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
 
 // From a shared header: names of the ghost actions (the table itself is unused here).
 static const char* sActionNames[] = {
@@ -60,6 +82,53 @@ struct HostData {
 struct ExtraHolder;
 struct Owner;
 
+struct ModelRef {
+    char pad0[0xC];
+    int model;          // 0x0C
+};
+
+// Save/load request (0x7102 save, 0x7103 load).
+struct MsgSave {
+    Actor* actor;       // 0x00
+    int size;           // 0x04: room left
+    unsigned char* buf; // 0x08
+    int used;           // 0x0C
+    int ok;             // 0x10
+};
+
+// The data of message 0x407 (the host was hit).
+struct HostHitMsg {
+    Actor* actor;       // 0x00
+    char pad4[4];
+    int source;         // 0x08
+    float damage;       // 0x0C
+    char pad10[4];
+    u32 type;           // 0x14
+    Vec3 v18;           // 0x18
+    Vec3 v24;           // 0x24
+    char pad30[0x14];
+    int bone;           // 0x44
+};
+
+// Reads a saved block's tag word and checks it against the hash of the block's name.
+// (Same helper as in u_801CA16C.)
+static inline int SaveCheckTag(MsgSave* m, const char* name) {
+    if (m->used < 4) {
+        return 0;
+    } else {
+        u32* p = (u32*)m->buf;
+
+        m->used += 4;
+        m->size -= 4;
+        m->buf += 4;
+        if (*p == StrHash(name)) {
+            return 1;
+        } else {
+            return 0;
+        }
+    }
+}
+
 struct Actor {
     char pad00[0x24];
     int x;              // 0x24
@@ -68,7 +137,9 @@ struct Actor {
     int (*msgFn)(int msg, void* data);  // 0x30
     char pad34[4];
     int id;             // 0x38
-    char pad3C[0x48];
+    char pad3C[4];
+    int* bounds;        // 0x40
+    char pad44[0x40];
     Vec3 pos;           // 0x84
     char pad90[0x34];
     HostData* data;     // 0xC4
@@ -76,7 +147,9 @@ struct Actor {
     int model;          // 0xCC
     char padD0[4];
     int anim;           // 0xD4
-    char padD8[0x34];
+    char padD8[0x10];
+    struct ModelRef* modelRef;  // 0xE8
+    char padEC[0x20];
     void* cb10C;        // 0x10C
     void* cb110;        // 0x110
     char pad114[4];
@@ -101,9 +174,12 @@ struct Actor {
     ExtraHolder* extra; // 0x5F0
     void* obj5F4;       // 0x5F4
     char pad5F8[0x29C];
-    char beh894[0x70];  // 0x894
+    char beh894[0x64];  // 0x894
+    int state8F8;       // 0x8F8
+    char pad8FC[8];
     float f904;         // 0x904
-    char pad908[0x14];
+    u32 held;           // 0x908: the object the host holds (0 = none)
+    char pad90C[0x10];
     float f91C;         // 0x91C
 };
 
@@ -159,6 +235,10 @@ int fn_8016325C(void* beh);
 void fn_800B42E0(Vec3* pos, int id, int a, int b, float r);
 void fn_801BE5D4(Actor* a);
 int fn_801BE008(Actor* a);
+int fn_800C5210(int to, int msg, void* data);
+void fn_802C24E4(Vec3* a, Vec3* b);
+void fn_800B20B8(Actor* a, int handle);
+int fn_8029B3B0(Actor* a, u32 anim);
 float fn_802A2080(void);
 void fn_800B5004(Vec3* v, Vec3* to);
 void fn_800BBCA8(Actor* a);
@@ -209,6 +289,156 @@ static inline void HostHalt(Actor* a, Vec3* zero) {
 }
 int rand(void);
 
+extern "C" {
+void fn_8028C188(Buffer* b, char* data, int len);
+void fn_8003E8DC(int model, int* bounds, Mtx34* m, void* out);
+int fn_80019F88(void* msg, void* owner);
+int fn_800CBAA0(void* msg, int a, int b);
+int fn_80049940(void);
+int fn_801C0950(Msg41D* m);
+int fn_801C0C14(HostHitMsg* m);
+}
+void ActorGetMatrix(Mtx34* m, Actor* a);                       // 0x8009ED70
+
+// The state-name reply of message 0x41E. An inline so the String locals get ascending stack slots, as in
+// retail (docs/matching-tricks.md, state-name String blocks).
+static inline void HostStateName(Buffer* out, const char* s) {
+    String name(s);
+    String newline("\n");
+    const String& text = name + newline;
+    fn_8028C188(out, text.mData, text.mLength);
+}
+
+// 0x801C02FC: actor message handler.
+extern "C" int fn_801C02FC(int msg, void* data) {
+    switch (msg) {
+    case 0:
+        if (fn_80049940() != 0) {
+            return 0;
+        }
+        return fn_800CBAA0(data, 0, 0);
+    case 10:
+        return fn_800CBAA0(data, 0, 1);
+    case 0x7300:
+        return fn_800CBAA0(data, 1, 0);
+    case 0x3300: {
+        Mtx34 mtx;
+        Actor* a = ((Msg41D*)data)->actor;
+        ActorGetMatrix(&mtx, a);
+        mtx.m[2][3] += 0.909091f * a->bounds[2];
+        fn_8003E8DC(a->modelRef->model, a->bounds, &mtx, (char*)data + 0x10);
+        return 1;
+    }
+    case 0x407:
+        return fn_801C0C14((HostHitMsg*)data);
+    case 0xC06: {
+        Msg41D* m = (Msg41D*)data;
+        u32 cmd = m->cmd;
+        Actor* a = m->actor;
+        HostBeh* b = a->beh;
+        if (cmd == 0x46341C3A || cmd == 0x239807 || cmd == 0x4A5C9FC) {
+            fn_800CB8BC(a, a->data, b->f1C, a->unk26C);
+        }
+        return 0;
+    }
+    case 0x7102: {
+        MsgSave* m = (MsgSave*)data;
+        HostBeh* b = m->actor->beh;
+        if (b != 0) {
+            u32 tag;
+            if (m->size < 0x58) {
+                m->ok = 0;
+                return 1;
+            }
+            tag = StrHash("[FASSVE]");
+            memcpy(m->buf, &tag, 4);
+            m->used += 4;
+            m->size -= 4;
+            m->buf += 4;
+            memcpy(m->buf, b, 0x54);
+            m->used += 0x54;
+            m->size -= 0x54;
+            m->buf += 0x54;
+            return 1;
+        }
+        return 1;
+    }
+    case 0x7103: {
+        MsgSave* m = (MsgSave*)data;
+        HostBeh* b = m->actor->beh;
+        if (b != 0) {
+            if (m->used < 0x58) {
+                m->ok = 0;
+                return 1;
+            }
+            if (!SaveCheckTag(m, "[FASSVE]")) {
+                return 1;
+            }
+            memcpy(b, m->buf, 0x54);
+            m->used -= 0x54;
+            m->buf += 0x54;
+            return 1;
+        }
+        return 1;
+    }
+    case 0x803: {
+        Actor* a = ((Msg41D*)data)->actor;
+        HostBeh* b = a->beh;
+        if (b != 0) {
+            b->prev = b->cur;
+            gHostActions[b->cur].enter(a);
+        }
+        return 0;
+    }
+    case 0x41D: {
+        Msg41D* m = (Msg41D*)data;
+        int cmd = m->cmd;
+        Actor* a = m->actor;
+        switch (cmd) {
+        case (int)0xE1976148:
+            ConditionSetBit(a->cond, 0x1A, m->arg);
+            return 1;
+        case 0x32C6A586: {
+            HostBeh* b = a->beh;
+            if (m->arg != -1) {
+                b->owner = m->arg;
+            } else {
+                b->owner = a->data->i1C;
+            }
+            return 1;
+        }
+        case (int)0xD239ADCA: {
+            HostBeh* b = a->beh;
+            if (!HasCondition(a->cond, 0xB)) {
+                b->prev = b->cur;
+                gHostActions[b->cur].leave(a, 7);
+                gHostActions[7].enter(a);
+            }
+            return 1;
+        }
+        }
+        return 0;
+    }
+    case 0x41E: {
+        Msg41E* m = (Msg41E*)data;
+        HostBeh* b = m->actor->beh;
+        if (fn_80019F88(data, m->actor) != 0) {
+            return 1;
+        }
+        switch ((int)m->cmd) {
+        case (int)0xAD8576FA: {
+            HostStateName(&m->result, gHostActions[b->cur].name);
+            return 0;
+        }
+        }
+        return 0;
+    }
+    case 0xC14:
+        return fn_801C0950((Msg41D*)data);
+    }
+    return 0;
+}
+
 // 0x801C0950: message 0x41D (keyed commands) of the host.
 int fn_801C0950(Msg41D* m) {
     u32 cmd = m->arg;
@@ -256,6 +486,85 @@ int fn_801C0950(Msg41D* m) {
         }
         return 0;
     }
+    }
+    return 0;
+}
+
+// Asks `source` what it is holding (message 0x41E, hash 0x273A5D). An inline: retail gives the query the
+// lowest stack slot and repeats the destructor's null check.
+static inline int HostHeldQuery(int source, u32* held) {
+    QueryMsg q;
+    int ok;
+    *(int*)&q.result = 0;
+    q.hash = 0x273A5D;
+    q.unk8 = 0;
+    ok = SendMsg(source, 0x41E, &q);
+    *held = *(u32*)&q.result;
+    return ok;
+}
+
+// 0x801C0C14: message 0x407, the host was hit.
+extern "C" int fn_801C0C14(HostHitMsg* m) {
+    Actor* a = m->actor;
+    HostBeh* b = a->beh;
+    u32 type;
+    int depth;
+
+    if (fn_800C5210(OwnerId((Owner*)a), 0x407, m) != 0) {
+        return 1;
+    }
+    if (a->held != 0) {
+        int source = m->source;
+        if (source != a->id) {
+            u32 held;
+            int ok = HostHeldQuery(source, &held);
+            if (ok != 0 && held == a->held) {
+                return 1;
+            }
+        }
+    }
+    if (b->cur == 0x12 && a->state8F8 != 3) {
+        return 1;
+    }
+    type = m->type;
+    if (type == 0x672F35C2) {
+        ConditionSetBit(a->cond, 0xB, 0);
+        return 0;
+    } else if (type == 0x75715902) {
+        fn_802C24E4(&m->v18, &m->v24);
+    } else if (type == 0x403548D0) {
+        Msg400 reply;
+        SendMsg(a->id, 0x400, &reply);
+        if (reply.flags & ~1) {
+            return 1;
+        }
+    }
+
+    if (m->bone == -1) {
+        depth = 8;
+    } else {
+        int name = ModelBoneName(a->model, m->bone);
+        depth = ModelBoneNodeChain(a->model, name, gHostAssets, 0x10);
+        if (depth == -1) {
+            depth = 8;
+        }
+    }
+    if (depth == 0 && !MemFlagIsSet(a->cond, 0x22)) {
+        m->damage *= 3.0f;
+    }
+    if (m->type != 0xB9FC42F5) {
+        switch (b->cur) {
+        case 9:
+            a->f904 -= m->damage;
+            a->hitBone = m->bone;
+            if (a->f904 <= 0.0f) {
+                a->f904 = 1.0f;
+            }
+            if (m->type != 0x6CA5F172) {
+                fn_800B20B8(a, m->source);
+            }
+            return 1;
+        }
     }
     return 0;
 }
@@ -1209,6 +1518,82 @@ int fn_801C39C4(Actor* a) {
         return 0;
     }
     return a->beh->cur;
+}
+
+// 0x801C39E0: choose the next action of the standing actions.
+int fn_801C39E0(Actor* a) {
+    if (a == 0) {
+        return 0x21;
+    }
+    HostBeh* b = a->beh;
+    fn_801C7D78(a);
+    if (a->unk220 == 4) {
+        return 0x20;
+    }
+    if (HasCondition(a->cond, 9) && !HasCondition(a->cond, 10) && !HasCondition(a->cond, 0xB)) {
+        return 0x3F;
+    }
+    HostTimeout(a, b);
+    if (HasCondition(a->cond, 0x2A)) {
+        return 0x14;
+    }
+    if (HasCondition(a->cond, 0x2B) && MemFlagIsSet(a->cond, 6)) {
+        int leap = fn_801BE008(a);
+        ConditionSetBit(a->cond, 0x2B, 0);
+        if (leap >= 0) {
+            return leap + 0x1A;
+        }
+        ConditionSetBit(a->cond, 0x2C, 0);
+    }
+    if (a->unk26C != 0) {
+        return (a->unk26C << 5) + 0x21;
+    }
+    {
+        float turn = a->v27C.z;
+        if (turn < 0.0f) {
+            turn = -turn;
+        }
+        if (turn > 35.0f) {
+            return 0x3D;
+        }
+    }
+    if (b->cur != 0xD && MemFlagIsSet(a->cond, 0x12)) {
+        return 0xD;
+    }
+    if (b->cur != 0xE && MemFlagIsSet(a->cond, 0x13)) {
+        return 0xE;
+    }
+    if (b->cur != 0xF && MemFlagIsSet(a->cond, 0x14)) {
+        return 0xF;
+    }
+    if (fn_8016325C(a->beh894) == 6 || fn_8016325C(a->beh894) == 7) {
+        int dir = ZoneClassifyDirection(a, &a->v240);
+        return 0x39 + (a->unk288 << 5) + dir;
+    }
+    if (MemFlagIsSet(a->cond, 3)) {
+        return (a->unk26C << 5) + 0x25;
+    }
+    if (b->cur != 4 && b->cur != 5 && b->cur != 6 && HasCondition(a->cond, 0x1E)) {
+        return 4;
+    }
+    if (b->cur == 4 || b->cur == 5 || b->cur == 6) {
+        if (!HasCondition(a->cond, 0x1E)) {
+            return 6;
+        }
+    } else if (b->cur != 2 && b->cur != 3 && MemFlagIsSet(a->cond, 9)) {
+        return 2;
+    }
+    if (b->cur != 1 && HasCondition(a->cond, 0x12)) {
+        return 1;
+    }
+    if (b->cur != 0 && !HasCondition(a->cond, 0x1A) && !HasCondition(a->cond, 0x12) &&
+        !HasCondition(a->cond, 0x1E) && !MemFlagIsSet(a->cond, 9) && !MemFlagIsSet(a->cond, 0x12) &&
+        !MemFlagIsSet(a->cond, 0x13) && !MemFlagIsSet(a->cond, 0x14) && a->unk220 != 4) {
+        if ((b->f30 -= a->dt) <= 0.0f && fn_8029B3B0(a, 0x2237D4)) {
+            return 0;
+        }
+    }
+    return b->cur;
 }
 
 // 0x801C3E34

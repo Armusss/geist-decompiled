@@ -60,7 +60,7 @@ struct Actor {
     u8 unk30[0x38 - 0x30];
     u32 unk38;                      // 0x38
     u8 unk3c[0x40 - 0x3c];
-    void* unk40;                    // 0x40
+    int* unk40;                     // 0x40  bounds: min x, y, z then max x, y, z
     u8 unk44[0x50 - 0x44];
     u8 unk50[0x5c - 0x50];          // 0x50
     u8 unk5c[0x84 - 0x5c];
@@ -106,6 +106,7 @@ struct HostMsg400 {
     s32 unk04;                      // 0x04
     s32 unk08;                      // 0x08
     s32 flag;                       // 0x0c
+    u8 unk10[0x20 - 0x10];          // 0x10  not read here; the size gives retail's stack frames
 };
 
 // request/reply buffer of the 0x41e "current type-name actor" message
@@ -155,6 +156,8 @@ extern "C" u32 fn_800e4c64(int from, int msg, int* data, int arg);
 extern "C" u8* fn_80049948();
 extern "C" u32 fn_8003A1F0(u32 handle, u32 unk, u32 asset);
 extern "C" void fn_8016D864(void* out, void* src);
+extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
+extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* v);
 extern "C" void fn_8009ed70(void* out, void* actor);
 extern "C" u32 fn_8002D4E0(u32 handle, void* mat, void* info, u32 asset, int a, int b, int c,
                            int d, int e, u32 flags, int f, int g);
@@ -170,7 +173,7 @@ extern void ActorUpdate(Actor* actor, float dt);
 extern int ActorPlayAnim(int id, u32 anim, int flag);
 extern void ActorAim(int* out, Actor* actor, int angle);
 extern Actor* GetPlayer();
-extern Actor* PlayerInHost(Actor* actor);
+extern int PlayerInHost(Actor* actor);
 extern void Fn8008E33C(int a, int b, float c);
 
 // other functions of this unit
@@ -877,9 +880,276 @@ int HostActorInit(Actor* actor)
     return 1;
 }
 
-extern "C" void fn_8016f120(u32 handle, int pos);
-extern "C" void fn_800265d4(u32 handle, int msg, void* data);
+extern "C" void fn_8016F120(u32 sound, Vec3i* pos);
 extern "C" void fn_801D550C(void* link);
+extern "C" void fn_800E0CB8(int* v, int* out);
+void HostActorHoldTimerDone(int from, void* p);
+void HostActorBeginTimerDone(int from, void* p);
+int RoomsFindAtInt(IVec3* pos, int* rooms, int max);
+void* OwnerGetInfo(unsigned long handle);
+
+// The 0xc12 message: play `anim` and call `done` when it ends.
+struct HostTimerMsg {
+    s32 unk00;                      // 0x00  not set
+    s32 anim;                       // 0x04
+    s32 unk08;                      // 0x08
+    s32 unk0c;                      // 0x0c
+    s32 unk10;                      // 0x10
+    void (*done)(int, void*);       // 0x14
+    void* arg;                      // 0x18
+};
+
+// Re-attaches every attached actor. Retail repeats this block in HostActorReset and HostActorBegin.
+static inline void AttachHostLinks(Actor* actor)
+{
+    int i;
+    HostBehaviour* beh = actor->behaviour;
+
+    if (actor != 0 && actor->unk128 != 0) {
+        for (i = 0; i < actor->unk124; i++) {
+            fn_801D550C(actor->unk128[i].unk4);
+            beh->flags |= 2;
+        }
+    }
+}
+
+// What the end of a hold animation does. HostActorReset repeats the body of HostActorHoldTimerDone when
+// there is no animation to wait for.
+static inline void HostHoldExpired(Actor* actor)
+{
+    HostBehaviour* beh = actor->behaviour;
+
+    switch (beh->state) {
+    case 5:
+        beh->state = 0;
+        ActorPlayAnim((int)actor->unk38, 0xA34BBC0B, beh->unk0c);
+        break;
+    case 4:
+        beh->state = 5;
+        HostActorReset(actor);
+        break;
+    case 0xc:
+        fn_8001BA6C(0);
+        lbl_804D5394 = 0;
+        lbl_804D3398 = (s32)actor->unk38;
+        beh->state = 5;
+        HostActorReset(actor);
+        break;
+    }
+}
+
+// Likewise for HostActorBegin and the body of HostActorBeginTimerDone.
+static inline void HostBeginExpired(Actor* actor)
+{
+    HostBehaviour* beh = actor->behaviour;
+
+    switch (beh->state) {
+    case 6:
+        beh->state = 8;
+        break;
+    case 7:
+        beh->state = 9;
+        break;
+    case 10:
+        beh->state = 0xb;
+        ActorPlayAnim((int)actor->unk38, 0xB7F9A308, beh->unk0c);
+        break;
+    case 1:
+        beh->state = 2;
+        HostActorBegin(actor);
+        break;
+    case 2:
+        beh->state = 3;
+        ActorPlayAnim((int)actor->unk38, 0xB7F9A308, beh->unk0c);
+        break;
+    }
+}
+
+// 0x80204804: releases the held target (or finishes the release when already releasing).
+void HostActorReset(Actor* actor)
+{
+    HostBehaviour* beh = actor->behaviour;
+    HostTimerMsg msg;
+    u32 sound;
+
+    if (beh->state == 0 || (beh->flags & 8) != 0)
+        return;
+
+    if (beh->state == 0xb || beh->state == 2 || beh->state == 3 || beh->state == 0xa) {
+        bool early = (beh->state == 2 || beh->state == 3);
+
+        beh->state = early ? 4 : 0xc;
+        if ((beh->flags & 1) && actor->model->unkA0 != -1)
+            msg.anim = actor->model->unkA0;
+        else
+            msg.anim = actor->model->unk98;
+        ActorPlayAnim((int)actor->unk38, 0xC62BD5D6, beh->unk0c);
+        sound = actor->model->unkB8;
+    } else {
+        beh->state = 5;
+        msg.anim = actor->model->unkC8;
+        sound = actor->model->unkD8;
+        fn_8001BA30(beh->unk14, 0);
+    }
+
+    if (msg.anim >= 0) {
+        msg.unk08 = 0;
+        msg.unk0c = 0x10;
+        msg.unk10 = 0x1000;
+        msg.done = HostActorHoldTimerDone;
+        msg.arg = actor;
+        AttachHostLinks(actor);
+        SendMsg((int)actor->unk8c, 0xc12, &msg);
+        if (beh->state == 4 || beh->state == 0xc) {
+            if ((beh->flags & 0x40) == 0)
+                fn_8016F120(sound, &actor->unk24);
+            beh->flags &= ~0x40;
+        }
+    } else {
+        HostHoldExpired(actor);
+    }
+}
+
+// 0x80204a6c: starts holding `id`, if this actor is free and the target stands in the same room.
+void fn_80204A6C(Actor* actor, u32 id)
+{
+    Actor* target = (Actor*)OwnerGetInfo(id);
+    HostBehaviour* beh = actor->behaviour;
+
+    if (((beh->flags & 8) || PlayerInHost(GetPlayer()) != 0) && beh->state == 0) {
+        if ((int)((u32)beh->unk0c >> 24) == 2)
+            lbl_804D5398 = 1;
+        if ((int)((u32)beh->unk0c >> 24) == 2 && lbl_804D5394 == 1 && fn_802A1D04() == 0)
+            return;
+
+        if (target != 0 && (int)(target->unk38 >> 24) == 2) {
+            Vec3 local;
+            IVec3 pos;
+            int rooms[8];
+            Mtx34 m;
+            int room;
+            int other;
+
+            {
+                f32 x, y, z;
+
+                ActorGetMatrix(&m, target);
+                fn_800A0168(&m, &m);
+                x = (f32)target->unk24.x;
+                y = (f32)target->unk24.y;
+                z = (f32)target->unk24.z;
+                fn_800A0030(&local, &m, &local);
+                local.x = (f32)target->unk40[3];
+                x += local.x;
+                pos.x = (int)x;
+                local.y = (f32)target->unk40[4];
+                y += local.y;
+                pos.y = (int)y;
+                local.z = (f32)target->unk40[5];
+                z += local.z;
+                pos.z = (int)z;
+            }
+            if (RoomsFindAtInt(&pos, rooms, 8) > 0)
+                room = rooms[0];
+            else
+                return;
+            {
+                f32 x, y, z;
+
+                ActorGetMatrix(&m, target);
+                fn_800A0168(&m, &m);
+                x = (f32)target->unk24.x;
+                y = (f32)target->unk24.y;
+                z = (f32)target->unk24.z;
+                fn_800A0030(&local, &m, &local);
+                local.x = (f32)target->unk40[0];
+                x += local.x;
+                pos.x = (int)x;
+                local.y = (f32)target->unk40[1];
+                y += local.y;
+                pos.y = (int)y;
+                local.z = (f32)target->unk40[2];
+                z += local.z;
+                pos.z = (int)(z + 130.0f);
+            }
+            if (RoomsFindAtInt(&pos, rooms, 8) > 0)
+                other = rooms[0];
+            else
+                return;
+            if (room != other)
+                return;
+        }
+
+        beh->unk0c = id;
+        if ((int)((u32)beh->unk0c >> 24) == 2)
+            beh->state = 6;
+        else
+            beh->state = 1;
+        HostActorBegin(actor);
+        ActorPlayAnim((int)actor->unk38, 0x473ACE79, beh->unk0c);
+    }
+}
+
+// 0x80204e1c: starts the grab animation for the target in beh->unk0c.
+void HostActorBegin(Actor* actor)
+{
+    HostBehaviour* beh = actor->behaviour;
+    HostTimerMsg msg;
+    u32 sound;
+
+    if (beh->state == 6 || beh->state == 1) {
+        msg.anim = actor->model->unkC4;
+        sound = actor->model->unkD4;
+        if ((int)((u32)beh->unk0c >> 24) == 2) {
+            lbl_804D5390 = (s32)actor->unk38;
+            lbl_804D5398 = 0;
+        }
+    } else {
+        beh->flags &= ~1;
+        if (beh->unk0c != -1) {
+            HostMsg400 pos;
+
+            if (SendMsg(beh->unk0c, 0x400, &pos) != 0 && pos.obj != 0) {
+                int aim[3];
+                int delta[3];
+
+                ActorAim(aim, actor, (int)actor->model->unk40);
+                aim[2] = 0;
+                fn_800E0CB8(aim, aim);
+                delta[0] = pos.obj->unk24.x - actor->unk24.x;
+                delta[1] = pos.obj->unk24.y - actor->unk24.y;
+                delta[2] = pos.obj->unk24.z - actor->unk24.z;
+                fn_800E0CB8(delta, delta);
+                if (aim[0] * delta[0] + aim[1] * delta[1] + aim[2] * delta[2] < 0)
+                    beh->flags |= 1;
+            }
+        }
+        if ((beh->flags & 1) && actor->model->unk9c != -1)
+            msg.anim = actor->model->unk9c;
+        else
+            msg.anim = actor->model->unk94;
+        sound = actor->model->unkAC;
+        AttachHostLinks(actor);
+        fn_8001BA30(beh->unk14, 1);
+    }
+
+    if (msg.anim >= 0) {
+        msg.unk08 = 0;
+        msg.unk0c = 0x10;
+        msg.unk10 = 0x1000;
+        msg.done = HostActorBeginTimerDone;
+        msg.arg = actor;
+        SendMsg((int)actor->unk8c, 0xc12, &msg);
+        if ((beh->flags & 0x40) == 0)
+            fn_8016F120(sound, &actor->unk24);
+        else if (beh->state == 2 || beh->state == 0xa)
+            beh->flags &= ~0x40;
+    } else {
+        HostBeginExpired(actor);
+    }
+}
+
+extern "C" void fn_800265d4(u32 handle, int msg, void* data);
 extern "C" void fn_800E0CB8(int* v, int* out);
 void HostActorHoldTimerDone(int from, void* p)
 {

@@ -6,6 +6,10 @@
 
 #pragma auto_inline off
 
+#include "game/types.h"
+#include "game/msg.h"
+extern "C" int SendMsg(int to, int msg, void* data);
+
 typedef unsigned char u8;
 typedef unsigned long u32;
 
@@ -391,13 +395,16 @@ void fn_8007F3A4(void);
 
 void LinkObjSysInit(void);
 void LinkObjSysShutdown(void);
-int fn_80087428(void);
+extern "C" void fn_80087428(void);
 
 // TODO (not drafted yet, 0x720 bytes at 0x80086B9C): fn_80086B9C, the "AppMain" loop (pre-load, fade in, FPS counter, fade out)
-// TODO (not drafted yet, 0x3C8 bytes at 0x80087428): fn_80087428, loading/splash screen state machine
-// TODO (not drafted yet, 0x314 bytes at 0x80087BB0): fn_80087BB0
-// TODO (not drafted yet, 0x47C bytes at 0x800880F8): fn_800880F8, chunk 0x38 handler
-void fn_800880F8(int a, int size, int* out, int b);
+#ifdef __cplusplus
+extern "C" {
+#endif
+int fn_800880F8(int from, int msg, int* data, int arg);
+#ifdef __cplusplus
+}
+#endif
 void fn_80085490(void);
 void PadRecordStart(int pad);
 void ActorPlayAnim(int a, u32 b, int c);
@@ -521,6 +528,203 @@ int AppSystemsInit(void)
         ActorPlayAnim(0x2000000, 0xFEF24188, 0x2000000);
     }
     return 1;
+}
+
+void GfxFrameEnd(void);
+void GfxFrameSwap(void);
+void GfxFrameBegin(void);
+void TextSetBox(int x, int y, int w, int h);
+void TextSetStyle(int r, int g, int b, int a, int font, int c, int d, int e, int f, int g2, int h, int i);
+void TextDraw(const char* s, u32 len);
+void Draw2DBegin(void);
+void Draw2DEnd(void);
+void DrawTexQuad(int tex, float x0, float y0, float x1, float y1, u8 r, u8 g, u8 b, u8 a);
+void GfxGetViewportRect(short* rect);
+void GfxSetCopyFilter(int on);
+#ifdef __cplusplus
+extern "C" {
+#endif
+unsigned long strlen(const char* s);
+void fn_80009E10(void);
+void fn_801EAEAC(void);
+void fn_80115A34(int a, int b, short* rect);
+void fn_80006D20(void);
+void fn_80006558(int a);
+#ifdef __cplusplus
+}
+#endif
+extern const char* lbl_804D2A04[2];  // text drawn on the start-up frames
+extern int lbl_804D2A00;          // texture of the start-up frames (-1 = none)
+extern int gWideScreen;
+extern const float lbl_804D686C;
+extern const float lbl_804D687C;
+extern const float lbl_804D6880;
+extern const float lbl_804D6884;
+extern const float lbl_804D6888;
+
+extern const char* lbl_804D2A10[2];  // splash texts ("Loading..." / "Press START")
+extern int lbl_804D46F4;             // cleared when the splash starts
+
+int fn_80142E94(void);               // picture variant (0-2, else default)
+float LoadingTime(void);
+void fn_80007158(void);
+int fn_80007138(void);
+void StreamUpdate(void);
+void StreamHeapFlush(void);
+void LoadingTick(void);
+void SystemIdle(void);
+void SystemPoll(void);
+int PadFindPressedPlayer(int pad, int button);
+void PadUpdateAll(float dt);
+#ifdef __cplusplus
+extern "C" {
+#endif
+void fn_8000F874(int tex);
+void fn_8000F60C(int tex);
+void fn_8001BAE0(void);
+void fn_80005A64(float dt);
+void fn_800087D8(int a, int b, int c);
+void fn_80006D28(void);
+int fn_802A1D04(void);
+#ifdef __cplusplus
+}
+#endif
+int AssetFind(unsigned long a, unsigned long b);
+
+// 0x80087428: the start-up splash screen: fades the picture in, waits for the loading to finish and for a
+// button, then fades out.
+extern "C" void fn_80087428(void)
+{
+    int dt;
+    int tex;
+    int text;
+    int alpha;
+    int state;
+    int pressed;
+    int variant;
+
+    lbl_804D46F4 = 0;
+    text = 0;
+    alpha = 0xFF;
+    state = 0;
+    pressed = 0;
+    sPadRecord = 0;
+
+    variant = fn_80142E94();
+    if (variant == 0) {
+        tex = AssetFind(0xF2E2BEB8, 0x9B3FBEA1);
+    } else if (variant == 1) {
+        tex = AssetFind(0xF2E2BEB8, 0x8068D2BF);
+    } else if (variant == 2) {
+        tex = AssetFind(0xF2E2BEB8, 0x7E8005CB);
+    } else {
+        tex = AssetFind(0xF2E2BEB8, 0x69D26248);
+    }
+    if (tex == -1) {
+        tex = AssetFind(0xF2E2BEB8, 0x69D26248);
+    }
+    fn_8000F874(tex);
+    fn_80007158();
+    while (fn_80007138() != 0) {
+        StreamUpdate();
+        StreamHeapFlush();
+        LoadingTick();
+        SystemIdle();
+        SystemPoll();
+    }
+    fn_8001BAE0();
+    LoadingTime();
+    fn_80006558(0);
+
+    while (state < 6) {
+        dt = (int)LoadingTime();
+        int start;
+        int aButton;
+
+        fn_80005A64((float)dt);
+        PadUpdateAll((float)dt);
+        start = PadFindPressedPlayer(0, 3) != -1;
+        aButton = PadFindPressedPlayer(0, 2) != -1;
+        pressed |= aButton | start;
+
+        switch (state) {
+        case 0:
+            alpha += dt;
+            if (alpha > 0xFF) {
+                alpha = 0xFF;
+                state++;
+            }
+            break;
+        case 1:
+            if (fn_80007138() == 0) {
+                if (fn_802A1D04() == 4 || fn_802A1D04() == 5 || fn_802A1D04() == 0) {
+                    state = 6;
+                } else {
+                    state++;
+                }
+            }
+            break;
+        case 2:
+            alpha -= dt;
+            if (alpha < 0) {
+                alpha = 0;
+                text = 1;
+                state++;
+            }
+            break;
+        case 3:
+            pressed = 0;
+            state++;
+            // fall through
+        case 4:
+            alpha += dt;
+            if (alpha > 0xFF) {
+                alpha = 0xFF;
+                state++;
+            }
+            break;
+        case 5:
+            if (pressed) {
+                state++;
+            }
+            break;
+        case 6:
+            alpha -= dt;
+            if (alpha < 0) {
+                alpha = 0;
+                state++;
+            }
+            break;
+        }
+
+        if (fn_802A1D04() != 4) {
+            GfxFrameSwap();
+            TextSetBox(0x1B8, 0x26C, 0x14, 0x3C);
+            TextSetStyle(0xFF, 0xFF, 0xFF, (u8)alpha, 0xE, 0, 0, 0, 2, 0, 0, 0);
+            TextDraw(lbl_804D2A10[text], strlen(lbl_804D2A10[text]) + 1);
+            Draw2DBegin();
+            if (tex != -1) {
+                if (gWideScreen != 0) {
+                    DrawTexQuad(tex, 64.0f, 0.0f, 576.0f, 480.0f, 0xFF, 0xFF, 0xFF, 0xFF);
+                } else {
+                    DrawTexQuad(tex, 0.0f, 0.0f, 640.0f, 480.0f, 0xFF, 0xFF, 0xFF, 0xFF);
+                }
+            }
+            Draw2DEnd();
+            fn_80006D28();
+            GfxFrameBegin();
+        }
+        SystemPoll();
+    }
+
+    fn_8000F60C(tex);
+    fn_800087D8(0, 0, 0);
+    GfxFrameSwap();
+    GfxFrameEnd();
+    GfxFrameBegin();
+    GfxFrameSwap();
+    GfxFrameEnd();
+    GfxFrameBegin();
 }
 
 // Shutdown: tears every game system down.
@@ -652,37 +856,128 @@ extern "C" void fn_800880D0(void)
     fn_80158744();
 }
 
-void GfxFrameEnd(void);
-void GfxFrameSwap(void);
-void GfxFrameBegin(void);
-void TextSetBox(int x, int y, int w, int h);
-void TextSetStyle(int r, int g, int b, int a, int font, int c, int d, int e, int f, int g2, int h, int i);
-void TextDraw(const char* s, u32 len);
-void Draw2DBegin(void);
-void Draw2DEnd(void);
-void DrawTexQuad(int tex, float x0, float y0, float x1, float y1, u8 r, u8 g, u8 b, u8 a);
-void GfxGetViewportRect(short* rect);
-void GfxSetCopyFilter(int on);
+void LevelName2Set(const char* name);
+char* LevelFileName(void);
+int SaveIsNewBest(void);
+int SaveCommand(int command, int arg);
 #ifdef __cplusplus
 extern "C" {
 #endif
-unsigned long strlen(const char* s);
-void fn_80009E10(void);
-void fn_801EAEAC(void);
-void fn_80115A34(int a, int b, short* rect);
-void fn_80006D20(void);
-void fn_80006558(int a);
+char* strncpy(char* dst, const char* src, unsigned long n);
+char* strcpy(char* dst, const char* src);
+int strcmp(const char* a, const char* b);
+int stricmp(const char* a, const char* b);
+void fn_80173DD0(int group);
+void fn_800E2300(int a);
+int fn_8014FF10(const char* level);
+char* fn_802A1FA0(void);
+int fn_800C5210(int to, int msg, void* data);
+int fn_80084540(int to, int msg, void* data, void* out);
 #ifdef __cplusplus
 }
 #endif
-extern const char* lbl_804D2A04[2];  // text drawn on the start-up frames
-extern int lbl_804D2A00;          // texture of the start-up frames (-1 = none)
-extern int gWideScreen;
-extern const float lbl_804D686C;
-extern const float lbl_804D687C;
-extern const float lbl_804D6880;
-extern const float lbl_804D6884;
-extern const float lbl_804D6888;
+
+extern int lbl_804D46C4;
+extern int lbl_804D46C8;
+extern char lbl_80441488[0x100];     // name of the level to load
+
+static inline void SendQuery(int target, u32 hash, int value)
+{
+    QueryMsg q;
+    q.hash = hash;
+    *(int*)&q.result = value;
+    q.unk8 = 0;
+    SendMsg(target, 0x41D, &q);
+}
+
+// Run when a level is left or entered; retail repeats the block in both message cases.
+static inline void AppResetLevelState(void)
+{
+    fn_80173DD0(0);
+    fn_80173DD0(1);
+    fn_80173DD0(2);
+    fn_80173DD0(4);
+    fn_80173DD0(6);
+    fn_80173DD0(7);
+    fn_80173DD0(8);
+    fn_80173DD0(9);
+    fn_80173DD0(0xB);
+    fn_80173DD0(0xC);
+    fn_80173DD0(0xD);
+    fn_80173DD0(0xE);
+    fn_80173DD0(0xF);
+    fn_80173DD0(0x10);
+    fn_80173DD0(0x11);
+    fn_800E2300(0);
+    lbl_804D46C4 = 0;
+}
+
+// 0x800880F8: the handler of the objects 0x38xxxxxx: level changes and saving.
+int fn_800880F8(int from, int msg, int* data, int arg)
+{
+    char level[0x100];
+    int reply;
+    int result;
+
+    switch (msg) {
+    case 0x5601:
+        if ((char*)data[1] != 0 && strcmp((char*)data[1], "") != 0) {
+            strncpy(lbl_80441488, (char*)data[1], 0x100);
+            lbl_80441488[0xFF] = 0;
+        } else {
+            lbl_80441488[0] = 0;
+        }
+        AppResetLevelState();
+        return 1;
+    case 0x5600:
+        if ((char*)data[1] != 0 && strcmp((char*)data[1], "") != 0) {
+            LevelName2Set(LevelFileName());
+            strncpy(lbl_80441488, (char*)data[1], 0x100);
+            if (fn_802A1D04() == 0 && SaveIsNewBest() == 0 && stricmp(lbl_80441488, "MAINMENU") != 0) {
+                int current = fn_8014FF10(LevelFileName());
+                if (current + 1 == fn_8014FF10(lbl_80441488)) {
+                    strcpy(lbl_80441488, "MAINMENU");
+                }
+            }
+            lbl_80441488[0xFF] = 0;
+            strcpy(level, lbl_80441488);
+            if (stricmp(lbl_80441488, LevelFileName()) != 0 && stricmp(lbl_80441488, "mainmenu") != 0) {
+                SendQuery(0x2000000, 0xFEF24188, 0);
+            }
+            if (stricmp(lbl_80441488, "mainmenu") == 0) {
+                strcpy(level, LevelFileName());
+                if (SaveIsNewBest() == 0) {
+                    SendQuery(0x2000000, 0xFEF24188, 0);
+                }
+            }
+            if (fn_802A1D04() == 0) {
+                SaveCommand(1, (int)level);
+                SaveCommand(6, 0);
+            }
+        } else {
+            lbl_80441488[0] = 0;
+        }
+        AppResetLevelState();
+        return 1;
+    case 0x6002:
+        data[4] = 1;
+        lbl_804D46C8 = 1;
+        return 1;
+    case 0x7000:
+        if ((u32)data[1] == 0xB324F6EF) {
+            SaveCommand(1, (int)fn_802A1FA0());
+            SaveCommand(6, (int)fn_802A1FA0());
+            return 1;
+        }
+        // fall through
+    default:
+        result = fn_800C5210(0x38000000, msg, data);
+        if (result == 0) {
+            result = fn_80084540(0x38000000, msg, data, &reply);
+        }
+        return result;
+    }
+}
 
 // Draws the two start-up frames (text and picture) and restores the viewport.
 extern "C" void fn_80088574(void)
@@ -830,4 +1125,172 @@ void AppRenderFrame(float dt)
     }
     GfxFrameBegin();
     fn_8000ADD8();
+}
+
+extern int lbl_804D2A0C;             // debug camera toggle state
+
+void ModelNop(float dt);
+int EmitterFeatureEnabled(int feature);
+void HookNop0(void);
+void HookNop1(void);
+void LevelFlagPush(int flag);
+void LevelFlagPop(void);
+void ModelPhysicsOk(float dt);
+void StoreCardMount(float dt);
+void SltUpdate(float dt);
+void SAMUpdate(float dt);
+void AnimTrackFrameUpdate(float dt);
+int LevelFlagCurrent(void);
+void LevelFlagsInit(void);
+void LinkObjSysUpdate(float dt);
+void HookFalse1(float dt);
+void EmittersUpdate(float dt);
+void EmitterUpdate(float dt);
+void ActorPendingMsgsFlush(float dt);
+void FlickerUpdateAll(double dt);
+void TimerUpdate(float dt);
+void FxListUpdate(double dt);
+void HazardSplineUpdateAll(float dt);
+void ActorsUpdate(float dt);
+void CamTuneUpdate(float dt);
+void AudioPauseAll(void);
+void AnimTrackUpdate(void);
+void PlacementToMatrix(Mtx34* m, PlaceF* place);
+void fn_8007F0D4(float dt);
+void ChunkNop(float dt);
+void LevelFlagRestore(void);
+#ifdef __cplusplus
+extern "C" {
+#endif
+PlaceF* fn_800C6448(void);
+void fn_80085600(float dt);
+void fn_8003BAD0(float dt);
+void fn_8008910C(float dt);
+void fn_8000AE6C(int group, float dt);
+float fn_802A2080(void);
+void fn_801D6928(float dt);
+void fn_800C8564(float dt);
+void fn_8004A254(float dt);
+void fn_800BA8D8(float dt);
+void fn_800847D8(float dt);
+void fn_800CF2E4(float dt);
+void fn_801E4A14(float dt);
+void fn_802376BC(float dt);
+void fn_801D8160(float dt);
+void fn_801E0880(float dt);
+void fn_800C6C28(float dt);
+void fn_80215C60(float dt);
+void fn_801581DC(float dt);
+int fn_802A1DAC(void);
+void fn_80020414(float dt);
+PlaceF* fn_800C6414(int view);
+void fn_8016ED08(Mtx34* m);
+void fn_8016ECB8(Mtx34* m);
+void AudioUpdate(float dt);
+void fn_8016F950(float dt);
+#ifdef __cplusplus
+}
+#endif
+
+// 0x80087BB0: one frame of the game update.
+extern "C" int fn_80087BB0(float dt)
+{
+    static int sStarted = 1;
+    float realDt = dt;
+    ViewSet* set;
+    int i;
+    Mtx34 m;
+
+    if (sStarted == 0) {
+        dt = 1.0f;
+    }
+    ModelNop(dt);
+    if (EmitterFeatureEnabled(0x55) == 1) {
+        if (lbl_804D2A0C != 0) {
+            fn_800C6448();
+            HookNop0();
+            LevelFlagPop();
+            LevelFlagPush(2);
+        } else {
+            HookNop1();
+            LevelFlagPop();
+            LevelFlagPop();
+        }
+        lbl_804D2A0C = !lbl_804D2A0C;
+    }
+    fn_80085600(dt);
+    ModelPhysicsOk(dt);
+    fn_80005A64(realDt);
+    PadUpdateAll(realDt);
+    StoreCardMount(dt);
+    SltUpdate(dt);
+    fn_8003BAD0(dt);
+    SAMUpdate(dt);
+    AnimTrackFrameUpdate(dt);
+    switch (LevelFlagCurrent()) {
+    default:
+        LevelFlagsInit();
+        // fall through
+    case 1:
+        fn_8008910C(dt);
+        fn_8000AE6C(0, dt);
+        fn_801D6928(dt * fn_802A2080());
+        LinkObjSysUpdate(realDt);
+        fn_800C8564(dt);
+        HookFalse1(realDt);
+        fn_8004A254(realDt);
+        fn_800BA8D8(dt);
+        EmittersUpdate(dt);
+        EmitterUpdate(dt);
+        fn_800847D8(dt);
+        ActorPendingMsgsFlush(dt);
+        fn_800CF2E4(dt);
+        fn_801E4A14(dt);
+        FlickerUpdateAll(dt);
+        TimerUpdate(dt);
+        fn_802376BC(dt);
+        FxListUpdate(dt);
+        HazardSplineUpdateAll(dt);
+        fn_801D8160(dt);
+        fn_801E0880(dt);
+        ActorsUpdate(dt);
+        CamTuneUpdate(dt);
+        fn_800C6C28(realDt);
+        fn_80215C60(realDt);
+        fn_801581DC(dt);
+        break;
+    case 2:
+        HookFalse1(realDt);
+        fn_800C6C28(realDt);
+        break;
+    case 3:
+        fn_80215C60(realDt);
+        fn_8000AE6C(0, realDt);
+        fn_8000AE6C(1, dt);
+        if (fn_802A1DAC() != 3) {
+            AudioPauseAll();
+        }
+        break;
+    case 4:
+        fn_8008910C(dt);
+        fn_8000AE6C(2, dt);
+        break;
+    case 8:
+        break;
+    }
+    fn_80020414(dt);
+    AnimTrackUpdate();
+    set = LevelSlotCurrent();
+    PlacementToMatrix(&m, fn_800C6414(0));
+    fn_8016ED08(&m);
+    for (i = 1; i < set->mCount; i++) {
+        PlacementToMatrix(&m, fn_800C6414(i));
+        fn_8016ECB8(&m);
+    }
+    AudioUpdate(dt);
+    fn_8016F950(dt);
+    fn_8007F0D4(dt);
+    ChunkNop(dt);
+    LevelFlagRestore();
+    return 1;
 }
