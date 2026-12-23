@@ -1086,6 +1086,9 @@ Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/gei
 - u_8013CA38: fn_8013D520, fn_8013D7B8, fn_8013ECD0, fn_8013F130 match. fn_8013CFC4 11 diffs (StrHash loop registers; the other StrHash form gives the same). fn_8013CACC 142: C stand-in for the paired-single sqrt (asm only in matched units).
 - FearMap2: fn_80202534 matches. fn_801FD994 (196: frame 0x80 vs 0x90), fn_801FE068 (143), fn_801FF2B0 (450), fn_801FF9A4 (237), fn_80200670 (373: structure differs, TextSet* u16 constants are li in retail), fn_80200D28 (32), fn_802016DC (106), fn_80201DC0 (44), fn_80202194 (241), fn_80202728 (110: retail keeps pointers to two fields, maybe an inline with pointer parameters). Struct names and MapLights size are guesses. The case 0x6901 copy loop in fn_80202194 reproduces a retail bug (index never advances). Retail addresses gFearMtx and 0x8049D2B0 from lbl_8049D208, so the u_801FCA4C .bss split at 8049D280-8049D2B0 looks wrong (splits.txt not changed).
 
+### 2026-12-22 opus-1 p44 (Phase 1, first source)
+- u_8013CA38: fn_8013F6C8 matches; fn_8013FCF0 (6) and fn_801403D0 (3) are code matches, the rest is string-pool offsets; fn_801406B0 44 -> 1 (same). fn_8013F4B8 4 (count/temp registers r29/r27), fn_8013F8E8 37, fn_80140030 15 and fn_801401B8 23 (r28/r29 swap, StrHash seed copy order). New inlines HudNameTexture (retail has fn_801409EC's body inline twice in fn_8013F8E8), HuntColorName (body twice in fn_8013FCF0), seeded StrHash. `#pragma auto_inline off/on` around fn_8013EB40 (retail calls it from fn_8013F8E8).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
