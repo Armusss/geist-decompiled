@@ -4588,6 +4588,128 @@ extern "C" void fn_80063190(Actor* p)
     }
 }
 
+// Arguments of the filter on the player's interaction requests (copied out when allowed).
+struct PlayerUseArgs {
+    Actor* mPlayer;   // 0x00
+    int mUnk04;       // 0x04
+    int mUnk08;       // 0x08
+    int mUnk0C;       // 0x0C
+    int mUnk10;       // 0x10
+    int mUnk14;       // 0x14
+    int mUnk18;       // 0x18
+    int mUnk1C;       // 0x1C
+    Actor* mSender;   // 0x20
+    int mUnk24;       // 0x24
+    struct {
+        int a, b;
+    } mUnk28;         // 0x28
+    IVec3 mUnk30;     // 0x30
+    IVec3 mUnk3C;     // 0x3C
+};
+
+int OwnerIsFollowing(void* owner);
+extern "C" int fn_80116E08(void* owner);
+
+// 0x80063DA0: passes an interaction request on unless the player may not take it from this sender
+extern "C" int fn_80063DA0(PlayerUseArgs* args, PlayerUseArgs* out)
+{
+    Actor* p = args->mPlayer;
+    if (p != 0) {
+        Msg400 m;
+        m.actor = p;
+        p->mHandler(0x400, &m);
+        if ((int)((u32)m.ownerId >> 24) == 0x13) {
+            Actor* obj = m.actor;
+            int held;
+            QueryInt(args->mSender->mId, 0x1C1A4CC9, &held);
+            if (held == m.ownerId) {
+                return 0;
+            }
+            int held2;
+            QueryInt(m.ownerId, 0x1C1A4CC9, &held2);
+            if (held2 == (int)args->mSender->mId) {
+                return 0;
+            }
+            if (lbl_804D43F0 && fn_802A1D04() != 3 && obj && OwnerIsFollowing(obj) && !fn_80116E08(obj)) {
+                return 0;
+            }
+        } else if ((int)((u32)m.ownerId >> 24) == 2) {
+            Actor* obj = m.actor;
+            if (lbl_804D43F0 && fn_802A1D04() != 3 && obj) {
+                if (!PlayerInHostInline(obj)) {
+                    return 0;
+                }
+            }
+        }
+    }
+    *out = *args;
+    return 1;
+}
+
+// One level of detail of a sound or effect object.
+struct LodEntry {
+    int mId;        // 0x00
+    float mRange;   // 0x04
+    int mUnk08;     // 0x08
+};
+
+// The object that picks a level of detail by the camera's distance.
+struct LodObject {
+    u8 mUnk00[0x24];
+    IVec3 mPos;         // 0x24
+    u8 mUnk30[0x4C - 0x30];
+    u32 mFlags;         // 0x4C
+    u8 mUnk50[0x58 - 0x50];
+    int mModel;         // 0x58
+    u8 mUnk5C[0x6C - 0x5C];
+    LodEntry* mLevels;  // 0x6C
+};
+
+void fn_800390D8(int model, int id);
+int* LevelSlotCurrent();
+extern float lbl_804D2704;
+extern float lbl_804D2708;
+
+// 0x80064608: selects the model's level of detail (`level` when positive, else by distance to the camera)
+extern "C" void fn_80064608(LodObject* obj, int level)
+{
+    if (level > 0) {
+        fn_800390D8(obj->mModel, obj->mLevels[level].mId);
+        return;
+    }
+    int lod;
+    if ((obj->mFlags & 1) && obj->mLevels[0].mId != -1) {
+        if (obj->mModel >= 0) {
+            fn_800390D8(obj->mModel, obj->mLevels[0].mId);
+            return;
+        }
+    } else {
+        PlaceF* cam = (PlaceF*)fn_800C6448();
+        IVec3 at;
+        at.x = cam->pos.x;
+        at.y = cam->pos.y;
+        at.z = cam->pos.z;
+        float dx = at.x - obj->mPos.x;
+        float dy = at.y - obj->mPos.y;
+        float dz = at.z - obj->mPos.z;
+        float dist = dx * dx + dy * dy + dz * dz;
+        for (lod = 10; lod >= 4; lod--) {
+            int slot = *LevelSlotCurrent();
+            float range = obj->mLevels[lod].mRange;
+            if (slot == 2) {
+                range *= lbl_804D2704;
+            } else if (slot > 2) {
+                range *= lbl_804D2708;
+            }
+            if (dist >= range * range) {
+                break;
+            }
+        }
+    }
+    fn_800390D8(obj->mModel, obj->mLevels[lod].mId);
+}
+
+
 
 
 
