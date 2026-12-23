@@ -190,7 +190,7 @@ void fn_80228ACC(void) {
 //@@end
 //@@80228AE4
 // Module init: the slot table, and the spot texture (a sine falloff over the distance from the centre).
-void fn_80228AE4(void) {
+extern "C" void fn_80228AE4(void) {
     u32 y;
     u32 x;
 
