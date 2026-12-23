@@ -141,7 +141,9 @@ struct HostObj {
     int i2C4; // 0x2C4
     char pad2C8[0x2C];
     char sub2F4[4]; // 0x2F4
-    char pad2F8[0x28];
+    char pad2F8[0x20];
+    int i318; // 0x318
+    char pad31C[0x4];
     int i320; // 0x320
     int i324; // 0x324
     char pad328[0x260];
@@ -3262,7 +3264,50 @@ void HostStateEnter7A8(HostObj* o, float dt) {
 }
 
 // TODO (not drafted yet, 0x10C bytes at 0x802A5814): not analysed
-// TODO (not drafted yet, 0x288 bytes at 0x802A5920): not analysed
+// Player state entry that also reacts to the action named by the two host values.
+extern "C" void fn_802A5920(HostObj* o, float dt) {
+    int first;
+    int second;
+
+    o->i638 = 1;
+    o->flags7B4 &= 0xFFFFFFFE;
+    fn_800769A0(o, dt);
+    PlayerSelectCollisionUpdate(o, dt);
+    PlayerSetValue4(o->sub7A4, 3);
+    DashUpdate((Actor*)o);
+    QueryNameOut(&first, o->handle38, 0x2da8293c);
+    QueryNameOut(&second, o->handle38, 0xdff3097a);
+
+    if (o->i318 >= 1) {
+        if (*(int*)o->sub7A4 == 1) {
+            PlayerSetHeldSlotMode(o, 2);
+        } else {
+            PlayerResetGunTimer(o);
+            switch (Fn800F7DEC(first, second, 0xF829DB93, fn_800498D0(o), 0)) {
+            case 0x04A3E183:
+                PlayerSetHeldSlotMode(o, 8);
+                break;
+            case 0xC0BECF7E:
+                if (Fn800F7DEC(first, second, 0x968CBE3D, fn_800498D0(o), 0) == 0x04A3E183) {
+                    PlayerSetHeldSlotMode(o, 0xB);
+                }
+                break;
+            case 0x11D2C025:
+                if (*(int*)o->sub7A4 == 8) {
+                    PlayerSetHeldSlotMode(o, 3);
+                }
+                break;
+            case 0x3DA260F7:
+                if (*(int*)o->sub7A4 == 8) {
+                    PlayerSetHeldSlotMode(o, 3);
+                }
+                break;
+            }
+        }
+    } else if (*(int*)o->sub7A4 == 8) {
+        PlayerSetHeldSlotMode(o, 3);
+    }
+}
 void HostSetAnimsB(HostObj* o) {
     int slot = PlayerInHost((Actor*)o);
     int v = o->i73C;
