@@ -83,7 +83,7 @@ void CubeTevSetupKonstSteps();
 void CubeTevSetupKonstQuad();
 extern "C" void fn_8009B940(float t);
 extern "C" void fn_80099F18(int mode, float t);
-extern "C" void fn_8009925C(int alpha, float a, float b);
+extern "C" void fn_8009925C(int alpha, float time, float strength);
 extern "C" void fn_8009ADC8(int mode, float a, float b);
 extern float lbl_804D4728;
 extern float lbl_804D472C;
@@ -91,6 +91,41 @@ extern float lbl_804D2A50;
 extern float lbl_804D2A54;
 extern float lbl_804D2A58;
 extern float lbl_804D2A5C;
+
+// The simple mesh drawn by MeshDraw (u_800448D0.cpp has the same types).
+struct MeshVertex {
+    float x, y, z;
+    float u, v;
+    u8 r, g, b, a;
+};
+
+struct MeshPrim {
+    int material;
+    int type;
+    short idx[4];
+};
+
+struct Mesh {
+    int unk0;
+    MeshVertex* verts;
+    MeshPrim* prims;
+    short numVerts;
+    short numPrims;
+};
+
+void MeshDraw(Mesh* mesh);
+
+extern "C" double pow(double x, double y);
+extern "C" double sin(double x);
+extern "C" double cos(double x);
+
+// The distorted screen is drawn as a grid of GRID_CELLS x GRID_CELLS cells, two triangles each.
+enum {
+    GRID_CELLS = 16,
+    GRID_POINTS = GRID_CELLS + 1,
+    GRID_VERTS = GRID_POINTS * GRID_POINTS,
+    GRID_PRIMS = GRID_CELLS * GRID_CELLS * 2,
+};
 
 //@@80093BF0
 // Fills the whole screen with colour (r, g, b).
@@ -732,9 +767,9 @@ void fn_800957C4(int r, int g, int b, int a) {
 // TODO (not drafted yet, 0xFC bytes at 0x800958CC)
 extern "C" void fn_800958CC();
 //@@800959C8
-// Draws texture tex through fn_8009925C (a, b), then darkens the screen.
-extern "C" void fn_800959C8(GXTexObj* tex, float a, float b);
-void fn_800959C8(GXTexObj* tex, float a, float b) {
+// Draws texture tex through fn_8009925C (a, b), then darkens the screen. rect is unused (u_8003CC90.cpp passes one).
+extern "C" void fn_800959C8(GXTexObj* tex, const ScreenRect* rect, float a, float b);
+void fn_800959C8(GXTexObj* tex, const ScreenRect* rect, float a, float b) {
     if (lbl_804D4154 == 0) {
         fn_8010F7EC();
         GfxSetVtxDesc(2);
@@ -760,9 +795,9 @@ void fn_800959C8(GXTexObj* tex, float a, float b) {
 // TODO (not drafted yet, 0x288 bytes at 0x80095AD8)
 extern "C" void fn_80095AD8();
 //@@80095D60
-// Draws texture tex full-screen with parameter t.
-extern "C" void fn_80095D60(GXTexObj* tex, float t);
-void fn_80095D60(GXTexObj* tex, float t) {
+// Draws texture tex full-screen with parameter t. rect is unused (u_8003CC90.cpp passes one).
+extern "C" void fn_80095D60(GXTexObj* tex, const ScreenRect* rect, float t);
+void fn_80095D60(GXTexObj* tex, const ScreenRect* rect, float t) {
     if (lbl_804D4154 == 0) {
         GfxSetVtxDesc(2);
         GfxSetMaterial(0);
@@ -1182,8 +1217,88 @@ void AnimSetRect(float x0, float y0, float x1, float y1) {
     lbl_804D2A5C = y1 - y0;
 }
 
-// TODO (not drafted yet, 0xB18 bytes at 0x8009925C)
-// (declared above)
+// One-dimensional Perlin noise (integer hash, smoothing, cosine interpolation, octaves). Inlined helpers: the hash
+// appears six times and the whole chain twice in fn_8009925C.
+static inline float NoiseHash(int x) {
+    x = (x << 13) ^ x;
+    return 1.0f - ((x * (x * x * 15731 + 789221) + 1376312589) & 0x7FFFFFFF) / 1073741824.0f;
+}
+
+static inline float NoiseSmooth(int x) {
+    return NoiseHash(x) * 0.5f + NoiseHash(x - 1) * 0.25f + NoiseHash(x + 1) * 0.25f;
+}
+
+static inline float NoiseInterpolate(float a, float b, float t) {
+    float f = (1.0f - (float)cos(t * 3.1415927f)) * 0.5f;
+    return a * (1.0f - f) + b * f;
+}
+
+static inline float NoiseAt(float x) {
+    int i = (int)x;
+    float t = x - i;
+    float a = NoiseSmooth(i);
+    float b = NoiseSmooth(i + 1);
+    return NoiseInterpolate(a, b, t);
+}
+
+static inline float PerlinNoise(float x, float persistence, int octaves) {
+    float amplitude, frequency;
+    float total = 0.0f;
+    for (int i = 0; i < octaves; i++) {
+        frequency = pow(2.0, (float)i);
+        amplitude = pow(persistence, (float)i);
+        total += NoiseAt(x * frequency) * amplitude;
+    }
+    return total;
+}
+
+//@@8009925C
+// Draws the current texture over the whole screen as a grid displaced by noise that changes with time.
+void fn_8009925C(int alpha, float time, float strength) {
+    MeshVertex verts[GRID_VERTS];
+    MeshPrim prims[GRID_PRIMS];
+    Mesh mesh = {0, verts, prims, GRID_VERTS, GRID_PRIMS};
+    float t = 0.007f * time;
+    int x, y;
+    int n = 0;
+    for (y = 0; y < GRID_POINTS; y++) {
+        for (x = 0; x < GRID_POINTS; x++) {
+            float fx = (float)x / GRID_CELLS;
+            float fy = (float)y / GRID_CELLS;
+            verts[n].u = fx * lbl_804D2A58 + lbl_804D4728;
+            verts[n].v = fy * lbl_804D2A5C + lbl_804D472C;
+            verts[n].x = strength * PerlinNoise(1000.0f * fy + t, 0.5f, 1) + fx;
+            verts[n].y = strength * PerlinNoise(1000.0f * fx + t, 0.5f, 1) + fy;
+            verts[n].z = 0.0f;
+            verts[n].r = 255;
+            verts[n].g = 255;
+            verts[n].b = 255;
+            verts[n].a = alpha;
+            n++;
+        }
+    }
+    n = 0;
+    for (y = 0; y < GRID_CELLS; y++) {
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = y * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + GRID_POINTS;
+            prims[n].idx[2] = prims[n].idx[0] + 1;
+            n++;
+        }
+        for (x = 0; x < GRID_CELLS; x++) {
+            prims[n].material = 0;
+            prims[n].type = 0;
+            prims[n].idx[0] = (y + 1) * GRID_POINTS + x;
+            prims[n].idx[1] = prims[n].idx[0] + 1;
+            prims[n].idx[2] = prims[n].idx[1] - GRID_POINTS;
+            n++;
+        }
+    }
+    MeshDraw(&mesh);
+}
+//@@end
 // TODO (not drafted yet, 0x1A4 bytes at 0x80099D74)
 // (declared above)
 // TODO (not drafted yet, 0x668 bytes at 0x80099F18)
