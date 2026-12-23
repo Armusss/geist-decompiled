@@ -1019,6 +1019,102 @@ void GfxLightsClearStats(void) {
     lbl_8046B598[6] = 0;
 }
 
+// Parameters of one light as the file stores them.
+struct TevLightParams {
+    int unk0;
+    float dist;         // 0x04
+    float spot;         // 0x08
+    int unkC;
+    float color[4];     // 0x10
+    Vec3 pos;           // 0x20
+    Vec3 dir;           // 0x2C
+};
+// A hardware light with the id it was built for.
+struct TevLightObj {
+    int id;             // 0x00
+    GXLightObj obj;     // 0x04
+};
+
+extern "C" void fn_80008F24(Vec3* in, Vec3* out);   // position transform
+extern "C" void fn_80008EF0(Vec3* in, Vec3* out);   // direction transform
+extern float lbl_804D2DFC;       // distance attenuation reference brightness
+extern float lbl_804D2E00;
+extern GXDistAttnFn lbl_804D2E04;
+extern "C" double sqrt(double);
+extern "C" float __fabsf(float);
+
+// Stand-in for the shared VecNormalize asm helper (game/vecnorm.h, as in u_800265C8): that helper may only be
+// used once the unit fully matches. Returns the length.
+inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    float len = 0.0f;
+
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+    } else {
+        len = (float)sqrt(src->x * src->x + src->y * src->y + src->z * src->z);
+        float inv = 1.0f / len;
+        dst->x = src->x * inv;
+        dst->y = src->y * inv;
+        dst->z = src->z * inv;
+    }
+    return len;
+}
+
+static inline int TevColorByte(float f) {
+    int v = (int)(255.0f * f);
+    return ((v < 0 ? 0 : v) > 255) ? 255 : (v < 0 ? 0 : v);
+}
+
+// Colours the light from its parameters, or leaves it black.
+static inline void TevLightColor(TevLightObj* l, TevLightParams* p, int useColor) {
+    if (useColor != 0) {
+        GXColor c;
+        c.r = TevColorByte(p->color[0]);
+        c.g = TevColorByte(p->color[1]);
+        c.b = TevColorByte(p->color[2]);
+        c.a = TevColorByte(p->color[3]);
+        GXInitLightColor(&l->obj, c);
+    } else {
+        GXInitLightColor(&l->obj, gGfxBlack);
+    }
+}
+
+// 0x80113AF4 builds a spot light.
+extern "C" void fn_80113AF4(TevLightObj* l, TevLightParams* p, int id, int useColor) {
+    Vec3 pos;
+    Vec3 dir;
+
+    l->id = id;
+    TevLightColor(l, p, useColor);
+    pos = p->pos;
+    fn_80008F24(&pos, &pos);
+    GXInitLightPos(&l->obj, pos.x, pos.y, pos.z);
+    dir = p->dir;
+    fn_80008EF0(&dir, &dir);
+    VecNormalize(&dir, &dir);
+    GXInitLightDir(&l->obj, dir.x, dir.y, dir.z);
+    GXInitLightDistAttn(&l->obj, p->dist * lbl_804D2DFC, lbl_804D2E00, lbl_804D2E04);
+    GXInitLightSpot(&l->obj, p->spot, GX_SP_COS);
+}
+
+// 0x80113DBC builds a specular light.
+extern "C" void fn_80113DBC(TevLightObj* l, TevLightParams* p, int id, int useColor) {
+    Vec3 dir;
+
+    l->id = id;
+    TevLightColor(l, p, useColor);
+    dir = p->dir;
+    fn_80008EF0(&dir, &dir);
+    VecNormalize(&dir, &dir);
+    GXInitSpecularDir(&l->obj, dir.x, dir.y, dir.z);
+    GXInitLightAttn(&l->obj, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f);
+}
+
 // 0x80114040: allocate/look up a light by id (1..200); returns slot or -1.
 int GfxLightSlot(int id) {
     if (gLightsDisabled != 0) {
