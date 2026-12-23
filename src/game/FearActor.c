@@ -214,10 +214,20 @@ struct Actor {
     IVec3 mUnk694;              // 0x694
     u8 mUnk6A0[0x718 - 0x6A0];  // 0x6A0
     float mUnk718;              // 0x718
-    u8 mUnk71C[0x738 - 0x71C];  // 0x71C
+    u8 mUnk71C[0x72C - 0x71C];  // 0x71C
+    float mUnk72C;              // 0x72C
+    u8 mUnk730[0x738 - 0x730];  // 0x730
     PlayerTuning* mUnk738;      // 0x738
     int mUnk73C;                // 0x73C
-    u8 mUnk740[0x7A4 - 0x740];  // 0x740
+    u8 mUnk740[0x74C - 0x740];  // 0x740
+    int mUnk74C;                // 0x74C
+    int mUnk750;                // 0x750
+    Actor*mUnk754;              // 0x754
+    PlaceF mUnk758;             // 0x758
+    float mUnk788;              // 0x788
+    float mUnk78C;              // 0x78C
+    float mUnk790;              // 0x790
+    u8 mUnk794[0x7A4 - 0x794];  // 0x794
     int mMode;                  // 0x7A4
     int mUnk7A8;                // 0x7A8 next action mode
     u8 mUnk7AC[0x7B4 - 0x7AC];  // 0x7AC
@@ -227,7 +237,9 @@ struct Actor {
     int mUnk7D0;                // 0x7D0
     u8 mUnk7D4[0x7E0 - 0x7D4];  // 0x7D4
     int mUnk7E0;                // 0x7E0
-    u8 mUnk7E4[0x7FC - 0x7E4];  // 0x7E4
+    u8 mUnk7E4[0x7F0 - 0x7E4];  // 0x7E4
+    int mUnk7F0;                // 0x7F0
+    u8 mUnk7F4[0x7FC - 0x7F4];  // 0x7F4
     float mUnk7FC;              // 0x7FC
     u8 mUnk800[0x818 - 0x800];  // 0x800
     int (*mUnk818)(Actor*);     // 0x818
@@ -238,7 +250,10 @@ struct Actor {
     u8 mUnk90C[0x960 - 0x90C];  // 0x90C
     int mUnk960;                // 0x960
     int mUnk964;                // 0x964
-    u8 mUnk968[0x9E0 - 0x968];  // 0x968
+    u8 mUnk968[0x978 - 0x968];  // 0x968
+    int mUnk978;                // 0x978
+    u8 mUnk97C[0x9DC - 0x97C];  // 0x97C
+    int mUnk9DC;                // 0x9DC
     u32 mUnk9E0;                // 0x9E0
     int mUnk9E4;                // 0x9E4
     u32 mUnk9E8;                // 0x9E8 menu opened after the death (0, 1: default)
@@ -298,7 +313,9 @@ struct Actor {
     float mUnk1500;             // 0x1500
     float mUnk1504;             // 0x1504
     int mUnk1508;               // 0x1508 HUD element
-    u8 mUnk150C[0x155C - 0x150C];// 0x150C
+    u8 mUnk150C[0x1514 - 0x150C];  // 0x150C
+    u32 mUnk1514;               // 0x1514
+    u8 mUnk1518[0x155C - 0x1518];  // 0x1518
     float mUnk155C;             // 0x155C
     u8 mUnk1560[0x15EC - 0x1560];// 0x1560
     int mUnk15EC;               // 0x15EC
@@ -745,7 +762,7 @@ extern "C" void fn_8009F190(IVec3* out, void* src);
 void VecSwapXY2(IVec3* dst, IVec3* src);
 int ActorPlayAnim(int actor, u32 anim, int arg);
 u32 AssetFind(u32 table, u32 key);
-void fn_8005B3EC(Actor* p, u32 asset, int a);
+extern "C" void fn_8005B3EC(Actor* p, u32 asset, int a);
 extern "C" int fn_800F7C64(int emitter, int hash);
 void MineSetStateByOwner(int owner, int value);
 extern "C" void fn_80050EB0(Actor* p);
@@ -4713,7 +4730,7 @@ extern "C" int fn_80051744(int a, int b, Actor* p);
 extern "C" void fn_80051788(Actor* p);
 void ActorFn800231A8(Actor* actor);
 void fn_80027690(int handle);
-void fn_8005B3EC(Actor* p, u32 asset, int a);
+extern "C" void fn_8005B3EC(Actor* p, u32 asset, int a);
 extern "C" void fn_801E4608(Actor* p);
 extern "C" void fn_80163FB0(Actor* p);
 struct ExtraHolder;
@@ -5342,7 +5359,7 @@ extern "C" void fn_80051ADC(int index, int pad)
         p->mUnk1CD8 = 0;
         p->mUnk14AC = 0;
         p->mUnk1278 = 0;
-        ZoneInit(p->mUnkA3C, p, &((Placement*)p)->pos, p->mUnkA78, 0x80, 600.0f);
+        ZoneInit(p->mUnkA3C, p, &((Placement*)p)->pos, p->mUnkA78, 0x80, 1000.0f);
         ZoneObjectSetSlot14((ZoneObject*)p->mUnkA3C, 1);
         ZoneSetCallback(p->mUnkA3C, (int)fn_8006353C, fn_8006353C, (int)fn_8006353C, p);
         ZoneFlagSet((ZoneList*)p->mUnkA3C, -1, 1);
@@ -5769,8 +5786,8 @@ extern "C" int fn_800C5210(int target, int msg, void* data);
 extern "C" int fn_80084540(int target, int msg, void* data, int* result);
 extern "C" int fn_80055594(PlayerLoadArgs* args);
 extern "C" int fn_80055B30(PlayerSignalArgs* args);
-extern "C" int fn_800562E0(void* args);
-extern "C" int fn_80058688(void* args);
+extern "C" int fn_800562E0(PlayerSettingArgs* args);
+extern "C" int fn_80058688(PlayerSettingArgs* args);
 extern "C" int fn_8005955C(PlayerActionArgs* args);
 extern "C" int fn_800596FC(PlayerSaveStream* s);
 extern "C" int fn_80059BDC(PlayerSaveStream* s);
@@ -6202,9 +6219,9 @@ extern "C" int fn_800541C0(int msg, PlayerMsgArgs* args)
     case 0x7101:
         return fn_800596FC((PlayerSaveStream*)args);
     case 0x41E:
-        return fn_80058688(args);
+        return fn_80058688((PlayerSettingArgs*)args);
     case 0x41D:
-        return fn_800562E0(args);
+        return fn_800562E0((PlayerSettingArgs*)args);
     case 0xC14:
         return fn_80055B30((PlayerSignalArgs*)args);
     case 5:
@@ -6520,6 +6537,621 @@ struct PlayerActionArgs {
     int mTarget;      // 0x0C
     int mModel;       // 0x10
 };
+
+struct Msg;
+struct CamMsg;
+extern "C" int fn_80019F88(void* data, Actor* actor);
+extern "C" void fn_800699A8(void* pad);
+void PlayerSetHeldSlotMode(void* owner, int mode);
+extern "C" void fn_801FDC84(int model);
+void WeatherSetRainA(float v);
+void WeatherResetF00(void);
+void HudSetUnk1510(Hud* hud, int value);
+void MinigameSetTeam(int i, int team);
+void PlayerSetUnk5F0(Player* p, u32 v);
+void PlayerSetUnk5F4(Player* p, int v);
+void PlayerSetUnk5F8(Player* p, int v);
+const char* StrGetIndex(int index, u32* length);
+void HudMessageN(int hud, const char* text, u32 length, float r, float g, float b, float scale);
+void HudTimerSet(int hud, float value);
+int SaveCommand(int command, int arg);
+extern "C" void fn_8006811C(Actor* p, u32 hash);
+void FxEmitterStartTextOut(FxActor* actor);
+int BeesSetTimeMsg(Msg* m);
+int CamTuneSet(CamMsg* m);
+extern "C" void fn_8009EC5C(void* out, void* in);
+int MarkLookupEntryFlag(int id);
+int SetFxFlag80(FxActor* actor, int enable);
+int SetFxFlag100(FxActor* actor, int enable);
+extern "C" void fn_8027D3E4(float v);
+extern "C" void fn_802D1D7C(int on);
+int PlayerHandleGunEvent(void* owner, void* data);
+int VarObjKey(u32 table, int index);
+int MovieIsUnlocked(int key);
+void MovieMarkUnlocked(int key);
+int Bonus2IsUnlocked(int event);
+void Bonus2MarkUnlocked(u32 event);
+void PlayerEnterIdle(void* owner);
+void PlayerSetTuneA(float x);
+void PlayerSetTuneB(float x);
+void PlayerSetTuneC(float x);
+void PlayerSetBobAmplitude(float x);
+extern float lbl_804D274C;
+extern float lbl_804D2750;
+extern float lbl_804D2754;
+extern float lbl_804D2758;
+extern float lbl_804D275C;
+extern float lbl_804D2760;
+extern float lbl_804D2764;
+extern float lbl_804D2768;
+extern int lbl_804D276C;
+extern float lbl_804D2778;
+
+// Messages 0x41D and 0x41E: sets or reads one of the player's keyed settings.
+struct PlayerSettingArgs {
+    Actor* mPlayer;   // 0x00
+    u32 mKey;         // 0x04 name hash of the setting
+    int mUnk08;       // 0x08
+    union {           // 0x0C
+        int mValue;
+        float mReal;
+    };
+};
+// Message 0x404: moves an actor to a placement.
+struct PlayerPlaceArgs {
+    Actor* mPlayer;   // 0x00
+    PlaceF* mPlace;   // 0x04
+    int mUnk08[2];    // 0x08
+};
+
+// Turns a player on or off; retail tests the player for null after the callers have used it.
+static inline void SetPlayerActive(Actor* p, int on)
+{
+    if (p != 0) {
+        if (on) {
+            p->mFlags &= ~0x800000;
+        } else {
+            p->mFlags |= 0x800000;
+        }
+    }
+}
+
+// Turns the player towards an actor where it stands. Inlined: its locals lie among those of the inlined QueryInt.
+static inline void MovePlayerToFace(Actor* p, int id)
+{
+    Msg400 m;
+    SendMsg(id, 0x400, &m);
+    if (m.actor != 0) {
+        Placement place;
+        IVec3 to;
+        PlayerPlaceArgs move;
+        to.x = ((Placement*)m.actor)->pos.x - ((Placement*)p)->pos.x;
+        to.y = ((Placement*)m.actor)->pos.y - ((Placement*)p)->pos.y;
+        to.z = ((Placement*)m.actor)->pos.z - ((Placement*)p)->pos.z;
+        to.z = 0;
+        fn_8009EC5C(&place, &to);
+        place.pos.x = ((Placement*)p)->pos.x;
+        place.pos.y = ((Placement*)p)->pos.y;
+        place.pos.z = ((Placement*)p)->pos.z;
+        move.mPlace = (PlaceF*)&place;
+        SendMsg(p->mId, 0x404, &move);
+        ActorGetMatrix((Mtx34*)&p->mUnk1C0, p);
+        MarkLookupEntryFlag(p->mId);
+    }
+}
+
+// 0x800562E0: sets one of the player's keyed settings (message 0x41D)
+extern "C" int fn_800562E0(PlayerSettingArgs* args)
+{
+    Actor* p = args->mPlayer;
+    if (p == 0) {
+        return 0;
+    }
+    if (fn_80019F88(args, p) != 0) {
+        return 1;
+    }
+    switch ((int)args->mKey) {
+    case 0xECE3C8B7: {
+        int emitter;
+        int i;
+        int changed = 0;
+        int endless = 0;
+        QueryInt(p->mId, 0x2DA8293C, &emitter);
+        if (emitter != -1) {
+            for (i = 0; i < fn_800F81EC(emitter); i++) {
+                int id = fn_800F8130(emitter, i);
+                if (p->mSet[1] != 0 && (u32)p->mSet[1]->mUnk174 == 0x020C054A) {
+                    endless = 1;
+                }
+                u32 ammoA = Fn800F7DEC(emitter, id, 0xE6B71BCC, 0, 0);
+                u32 ammoB = Fn800F7DEC(emitter, id, 0x968CBE3D, 0, 0);
+                if ((ammoA == 0x04A3E183 || ammoA == 0x11D2C025) && !endless) {
+                    changed = 1;
+                    Fn800F7F5C(emitter, id, 0xE6B71BCC, p->mId, 0, p->mUnk14FC);
+                }
+                if ((ammoB == 0x04A3E183 || ammoB == 0x11D2C025) && !endless) {
+                    changed = 1;
+                    Fn800F7F5C(emitter, id, 0x968CBE3D, p->mId, 0, p->mUnk14FC);
+                }
+                int ammo = fn_800EB1B8(id, 0);
+                if (ammo != -1) {
+                    changed = 1;
+                    Fn800F840C(emitter, ammo, 9999);
+                }
+                ammo = fn_800EB1B8(id, 1);
+                if (ammo != -1) {
+                    changed = 1;
+                    Fn800F840C(emitter, ammo, 9999);
+                }
+            }
+        }
+        if (endless) {
+            if (changed) {
+                if (p->mUnk7D0 != 0) {
+                    fn_800699A8(p->mPadState);
+                    PlayerSetHeldSlotMode(p, 0xE);
+                } else {
+                    PlayerSetHeldSlotMode(p, 2);
+                }
+            }
+        } else if (changed) {
+            if (p->mUnk7D0 != 0) {
+                fn_800699A8(p->mPadState);
+                PlayerSetHeldSlotMode(p, 0xA);
+            } else {
+                PlayerSetHeldSlotMode(p, 2);
+            }
+        }
+        break;
+    }
+    case 0xFA969430:
+        p->mUnk1C64 = args->mValue;
+        return 1;
+    case 0xDF878051:
+        if (args->mValue != 0) {
+            p->mUnk1514 |= 0x40000000;
+        } else {
+            p->mUnk1514 &= ~0x40000000;
+        }
+        break;
+    case 0x7B7A6C25:
+        if (args->mValue != 0) {
+            p->mUnk1514 |= 0x20000000;
+        } else {
+            p->mUnk1514 &= ~0x20000000;
+        }
+        break;
+    case 0x78C53622:
+        p->mUnk2620 = args->mValue;
+        break;
+    case 0xCEF0E981:
+        p->mUnk1C98 = args->mValue;
+        return 1;
+    case 0x2732B246:
+        fn_801FDC84(args->mValue);
+        return 1;
+    case 0x00E321FA: {
+        Msg400 m;
+        if (args->mValue == p->mUnk2798 || args->mValue == -1) {
+            return 1;
+        }
+        if (SendMsg(args->mValue, 0x400, &m) != 0) {
+            if (p->mUnk2798 != -1) {
+                GhostPossessBegin((GhostSlot*)&p->mUnk26E0, (GhostSlot*)m.actor, 0);
+            } else {
+                fn_80155A84(&p->mUnk26E0, m.actor, 0);
+            }
+            p->mUnk2798 = args->mValue;
+            if (fn_802A1D04() != 0) {
+                fn_8005B3EC(p, AssetFind(0xD9044CBB, 0x50EC64DA), 0);
+            }
+        }
+        return 1;
+    }
+    case 0x7C18FE9E:
+        p->mUnk26CC = args->mValue;
+        lbl_804D43DC[p - lbl_804D43E0].mUnk0C = GameEvent(-1, args->mValue);
+        return 1;
+    case 0x3B5BD387:
+        WeatherSetByTypeId(p->mBody, 0, args->mValue);
+        return 1;
+    case 0xA7140990:
+        WeatherSetByTypeId(p->mBody, 1, args->mValue);
+        return 1;
+    case 0x15E80557:
+        WeatherSetByTypeId(p->mBody, 2, args->mValue);
+        return 1;
+    case 0x15E7C54E:
+        WeatherSetRainA((float)args->mValue / 4096.0f);
+        return 1;
+    case 0x392F63E9:
+        p->mUnk26D8 = args->mValue;
+        return 1;
+    case 0x640D1F4D:
+        HudBlockSet(p, &p->mUnk1508, args->mValue);
+        return 1;
+    case 0x2B9216E5:
+        HudSetUnk1510((Hud*)p, args->mValue);
+        return 1;
+    case 0xDE3EAAD7:
+        SetPlayerActive(p, args->mValue);
+        return 1;
+    case 0x9BD4EF06:
+        MinigameSetTeam(p->mUnk14A4, args->mValue);
+        return 1;
+    case 0xEACE7FD4:
+        if (args->mValue == 1) {
+            PlayerSetHeldSlotMode(p, 2);
+            p->mUnk7D0 = 1;
+        } else {
+            PlayerSetHeldSlotMode(p, 1);
+        }
+        return 1;
+    case 0x5CE116F5:
+        fn_80048A34(p, AssetFind(0xFFFFFFFF, args->mValue));
+        return 1;
+    case 0x13F56499:
+        fn_80048A34(p, args->mValue);
+        return 1;
+    case 0x497F770D:
+        PlayerSetUnk5F0((Player*)p, args->mValue);
+        return 1;
+    case 0x448D0EB4:
+        PlayerSetUnk5F4((Player*)p, args->mValue);
+        return 1;
+    case 0x4CDE648F:
+        PlayerSetUnk5F8((Player*)p, args->mValue);
+        return 1;
+    case 0x869209FA:
+        lbl_804D2778 = 0.01f * (float)args->mValue;
+        return 1;
+    case 0x901310E9:
+        if (args->mValue != 0) {
+            p->mFlags |= 0x80000000;
+        } else {
+            p->mFlags &= ~0x80000000;
+        }
+        break;
+    case 0x8CC5F795:
+        if (args->mValue != 0) {
+            p->mFlags |= 0x40000000;
+        } else {
+            p->mFlags &= ~0x40000000;
+        }
+        break;
+    case 0x7FFCFD4F: {
+        u32 length;
+        int text = AssetFind(0xBAA22E62, args->mValue);
+        if (text != -1) {
+            HudMessageN(p->mHud, StrGetIndex(text, &length), length, 1.0f, 1.0f, 1.0f, 16.0f);
+        }
+        return 1;
+    }
+    case 0x605236FE:
+        HudTimerSet(p->mHud, (float)args->mValue);
+        return 1;
+    case 0x5A32795A:
+        p->mUnk1C9C = args->mValue;
+        return 1;
+    case 0xFEF24188:
+        if (fn_802A1D04() == 0) {
+            if (args->mValue > lbl_804D4470) {
+                lbl_804D4470 = args->mValue;
+                HudMessage(p->mUnk14A4, StrFindKeySkip(0x4CD9C269), 1.0f, 1.0f, 1.0f);
+                SaveCommand(6, 1);
+            } else {
+                lbl_804D4470 = args->mValue;
+            }
+        }
+        break;
+    case 0x712496F7:
+        lbl_804D4474 = args->mValue;
+        break;
+    case 0x1E4E1CC7:
+        fn_8006811C(p, args->mValue);
+        return 1;
+    case 0x6C486CDA:
+        if (args->mValue != 0) {
+            p->mFlags |= 0x400000;
+        } else {
+            p->mFlags &= ~0x400000;
+        }
+        return 1;
+    case 0x5893D815:
+        fn_8004862C(p, args->mValue);
+        return 1;
+    case 0x2E0B94AF:
+        if (args->mValue != 0) {
+            p->mState |= 0x2000000;
+            p->mState |= 0x80000;
+        } else {
+            p->mState &= ~0x2000000;
+            p->mState &= ~0x80000;
+        }
+        return 1;
+    case 0x48194A0B:
+        p->mUnk5E4 = args->mValue;
+        return 1;
+    case 0x02F756EE: {
+        int item;
+        int emitter;
+        p->mUnk7F0 = args->mValue;
+        QueryInt(p->mId, 0xDFF3097A, &item);
+        QueryInt(p->mId, 0x2DA8293C, &emitter);
+        Fn800F7F5C(emitter, item, 0xE452286F, p->mId, (void*)1, 0.0f);
+        return 1;
+    }
+    case 0x00272CAC: {
+        Msg400 m;
+        if (SendMsg(args->mValue, 0x400, &m) != 0 && m.actor != 0) {
+            p->mUnk1D9C = 0x272CAC;
+            p->mUnk1D94 = 1;
+            p->mUnk1D68 = m.actor;
+            p->mUnk1D6C = 0;
+            FxEmitterSetup((FxActor*)p, args->mValue);
+        } else if (fn_8020B97C(p) != 0) {
+            FxEmitterStartTextOut((FxActor*)p);
+        }
+        return 1;
+    }
+    case 0x0023BE9F: {
+        Msg400 m;
+        SendMsg(args->mValue, 0x400, &m);
+        if (m.actor != 0) {
+            p->mUnk1D94 = 1;
+            p->mUnk1D68 = m.actor;
+            p->mUnk1D6C = 0;
+            FxEmitterStart((FxActor*)p, args->mValue);
+        }
+        return 1;
+    }
+    case 0x4E400AF7:
+        lbl_804D274C = (float)args->mValue / 255.0f;
+        break;
+    case 0x4E400AEC:
+        lbl_804D2750 = (float)args->mValue / 255.0f;
+        break;
+    case 0x4E400AE7:
+        lbl_804D2754 = (float)args->mValue / 255.0f;
+        break;
+    case 0xC8D38E5E:
+        lbl_804D2758 = (float)args->mValue / 255.0f;
+        break;
+    case 0xC8388BD3:
+        lbl_804D275C = (float)args->mValue / 255.0f;
+        break;
+    case 0xC7F2164E:
+        lbl_804D2760 = (float)args->mValue / 255.0f;
+        break;
+    case 0x5367350D:
+        lbl_804D276C = args->mValue;
+        break;
+    case 0xEC9D2AE1:
+        lbl_804D2764 = (float)args->mValue / 255.0f;
+        break;
+    case 0x3C9B4208:
+        lbl_804D2768 = (float)args->mValue / 255.0f;
+        break;
+    case 0x530BE0C7:
+        lbl_804D2774 = (float)args->mValue;
+        if (lbl_804D2774 > 0.0f) {
+            lbl_804D2738 = 0;
+        }
+        return BeesSetTimeMsg((Msg*)args);
+    case 0x6C012C36:
+    case 0x63D27225:
+    case 0x601ED99C:
+    case 0x5BE24230:
+    case 0x4C005FC3:
+    case 0x19AA90DD:
+    case 0xF421B0DE:
+    case 0x1142F4FD:
+    case 0xF1DA37DF:
+    case 0xDBBDA304:
+    case 0xD43A72CB:
+    case 0xD9762A05:
+    case 0xD02BD0D8:
+    case 0xC64A147E:
+    case 0xB61AA497:
+    case 0xBBB5584D:
+    case 0x8E381116:
+    case 0x8C6E8B2C:
+        return CamTuneSet((CamMsg*)args);
+    case 0x31D2E665:
+        p->mUnk1F0.x = 360.0f * ((float)args->mValue / 4096.0f);
+        break;
+    case 0x8622BE5A:
+        MovePlayerToFace(p, args->mValue);
+        break;
+    case 0x97F8D1A0:
+        if (args->mValue != 0) {
+            p->mFlags584 |= 2;
+        } else {
+            p->mFlags584 &= ~2;
+        }
+        break;
+    case 0x1635AE59:
+        if (args->mValue != 0) {
+            p->mFlags |= 0x2000000;
+        } else {
+            p->mFlags &= ~0x2000000;
+        }
+        break;
+    case 0x85A6AF60:
+        return SetFxFlag80((FxActor*)p, args->mValue);
+    case 0x9E7D39D4:
+        return SetFxFlag100((FxActor*)p, args->mValue);
+    case 0x32C26CE2:
+        p->mUnk1DB4 = AssetFind(0xC0A77187, args->mValue);
+        break;
+    case 0x60B3A4AB:
+        fn_8027D3E4((float)args->mValue / 100.0f);
+        return 1;
+    case 0xF69066BD:
+        fn_802D1D7C(args->mValue);
+        return 1;
+    case 0xF564548A:
+        if (p->mUnk7D0 == 1 && args->mValue == 0) {
+            PlayerSetHeldSlotIndex(p, 0);
+            PlayerSetHeldSlotMode(p, 9);
+        } else if (p->mUnk7D0 == 0 && args->mValue == 1) {
+            PlayerSetHeldSlotIndex(p, 1);
+            PlayerSetHeldSlotMode(p, 2);
+        }
+        return 1;
+    case 0x55ED8542:
+        if (args->mValue == 0) {
+            int index = Fn800DF814(0x92D268F0, p->mSet[0]->mUnk04);
+            p->mUnk738 = &lbl_804D4488[index];
+        } else {
+            int index = Fn800DF814(0x92D268F0, 0x46851B9F);
+            p->mUnk738 = &lbl_804D4488[index];
+        }
+        CopyTuning();
+        p->mUnk74C = args->mValue;
+        return 1;
+    case 0xEFD0F164:
+        p->mUnk9DC = args->mValue;
+        return 1;
+    case 0x82ED35D5:
+        p->mUnk978 = AssetFind(0x2FA2416F, args->mValue);
+        return 1;
+    case 0x0583FF6F:
+        if (args->mValue == 0) {
+            int index = Fn800DF814(0x92D268F0, p->mSet[0]->mUnk04);
+            p->mUnk738 = &lbl_804D4488[index];
+        } else {
+            int index = Fn800DF814(0x92D268F0, 0x3A334DCE);
+            p->mUnk738 = &lbl_804D4488[index];
+        }
+        CopyTuning();
+        p->mUnk750 = args->mValue;
+        p->mUnk788 = 0.0f;
+        p->mUnk78C = 0.0f;
+        p->mUnk790 = 0.0f;
+        p->mState |= 0x40000;
+        return 1;
+    case 0x1037D272: {
+        Msg400 m;
+        SendMsg(args->mValue, 0x400, &m);
+        p->mUnk754 = m.actor;
+        ActorGetMatrix((Mtx34*)&p->mUnk758, p->mUnk754);
+        return 1;
+    }
+    case 0x79FA3FBA:
+        p->mUnk758.pos.z += (float)args->mValue;
+        return 1;
+    case 0x7386CCFC:
+    case 0x7386CDEA:
+    case 0x61ACC3D8:
+    case 0x3B99A50D:
+    case 0x3A90169B:
+    case 0xE65BB939:
+    case 0xAD6DA4DD:
+    case 0xAA24D309:
+        return PlayerHandleGunEvent(p, args);
+    case 0x4B3F7504: {
+        int i;
+        int count = VarGroupObjCount(0xD8E68AB7);
+        for (i = 0; i < count; i++) {
+            u32 movie = VarObjKey(0xD8E68AB7, i);
+            if (MovieIsUnlocked(movie) == 0) {
+                MovieMarkUnlocked(movie);
+            }
+        }
+        return 1;
+    }
+    case 0x98720206:
+        p->mUnk738->mUnk80 = (float)args->mValue / 1000.0f;
+        CopyTuning();
+        return 1;
+    case 0x051A4AB4:
+        p->mUnk738->mUnk84 = (float)args->mValue / 1000.0f;
+        CopyTuning();
+        return 1;
+    case 0xC178D8FF:
+        p->mUnk72C = (float)args->mValue / 1000.0f;
+        return 1;
+    case 0xC7343442:
+        p->mUnk738->mUnk1C = (float)args->mValue / 1000.0f;
+        CopyTuning();
+        return 1;
+    case 0x1C1A4CC9: {
+        Msg400 m;
+        if (args->mValue != -1 && SendMsg(args->mValue, 0x400, &m) != 0 && m.actor != 0) {
+            p->mUnk2794 = (u32)m.actor;
+            p->mUnk27A0 = 0.0f;
+            if (fn_802A1D04() == 3 && p->mUnk14F4 < 2) {
+                SendInt(p->mId, 0x7FFCFD4F, 0xDAF75ADE);
+                p->mUnk14F4++;
+            }
+        } else {
+            p->mUnk2794 = 0;
+        }
+        return 1;
+    }
+    case 0xB49DCF7B:
+        if (args->mValue != 0) {
+            p->mFlags |= 0x8000000;
+        } else {
+            p->mFlags &= ~0x8000000;
+        }
+        return 1;
+    case 0x44C3A02B:
+        p->mUnk2694 = args->mReal;
+        return 1;
+    case 0x57265F4B:
+        p->mUnk2698 = args->mReal;
+        return 1;
+    case 0x3166EB04:
+        p->mUnk269C = args->mReal;
+        return 1;
+    case 0xCAE5A06F:
+        p->mUnk26A0 = args->mReal;
+        return 1;
+    case 0xA5262C28:
+        p->mUnk26A4 = args->mReal;
+        return 1;
+    case 0x2A7A4AE1:
+        if (p->mSet[1] != 0 && Bonus2IsUnlocked(p->mSet[1]->mHash) == 0) {
+            PlayerEnterIdle(p);
+            Bonus2MarkUnlocked(p->mSet[1]->mHash);
+        }
+        return 1;
+    case 0xE00D8842:
+    case 0xC53F2FC6: {
+        int menu = args->mValue;
+        p->mUnk9E4 = 1;
+        p->mUnk9E8 = menu;
+        break;
+    }
+    case 0x5552EE02:
+        PlayerSetTuneB((float)args->mValue / 100.0f);
+        return 1;
+    case 0x5552ED14:
+        PlayerSetTuneA((float)args->mValue / 100.0f);
+        return 1;
+    case 0x4C603ECA:
+        PlayerSetTuneC((float)args->mValue / 100.0f);
+        return 1;
+    case 0x4BA89083:
+        PlayerSetBobAmplitude((float)args->mValue);
+        return 1;
+    case 0x99E99508:
+        p->mUnk14A4 = args->mValue;
+        return 1;
+    case 0x234057DA:
+        lbl_804D2738 = args->mValue;
+        return 1;
+    case 0x2B4784C0:
+        p->mUnk268C = args->mReal;
+        return 1;
+    case 0xF2B87EB1:
+        WeatherResetF00();
+        return 1;
+    }
+    return 0;
+}
 
 // 0x8005955C
 extern "C" int fn_8005955C(PlayerActionArgs* args)
@@ -7339,10 +7971,6 @@ extern "C" void fn_8005F820(Actor* p, IVec3* from)
 }
 
 // Arguments of a placement change.
-struct PlayerPlaceArgs {
-    Actor* mPlayer;   // 0x00
-    PlaceF* mPlace;   // 0x04
-};
 
 // 0x8005FAD4: takes over a float placement (position, angles and the anchor)
 extern "C" int fn_8005FAD4(PlayerPlaceArgs* args)
