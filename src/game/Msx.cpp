@@ -1819,7 +1819,6 @@ extern "C" void* fn_80175000(size_t size) { return MemAlloc(size, "Msx.cpp", 0x4
 // TODO (not drafted yet, 0x180 bytes at 0x80170F64): fn_80170F64
 // TODO (not drafted yet, 0x16C bytes at 0x801710E4): fn_801710E4
 // TODO (not drafted yet, 0x1278 bytes at 0x80172660): fn_80172660
-// TODO (not drafted yet, 0x294 bytes at 0x801740EC): fn_801740EC
 extern float lbl_80488910[2][SND_AUX_BLOCKSIZE];   // reverb work buffers (left, right)
 
 
@@ -1857,6 +1856,48 @@ extern "C" void fn_80173E20(void) {
             lbl_804D2FF8 = 0;
         }
     }
+}
+
+// Settings of the standard (MusyX) reverb on studio 1 (0x803A80E8; the output mode names follow it).
+struct StdReverbSettings {
+    int unk0;
+    float time;
+    float preDelay;
+    float damping;
+    float coloration;
+    float mix;
+};
+
+extern StdReverbSettings lbl_803A80E8;
+extern SND_AUX_REVERBSTD lbl_80488E10;
+
+// ReverbInit: MusyX reverb on studio 1, Freeverb (preset 0, mono) on studio 2.
+extern "C" void fn_801740EC(void) {
+    lbl_80488E10.tempDisableFX = 0;
+    lbl_80488E10.time = lbl_803A80E8.time;
+    lbl_80488E10.preDelay = lbl_803A80E8.preDelay;
+    lbl_80488E10.damping = lbl_803A80E8.damping;
+    lbl_80488E10.coloration = lbl_803A80E8.coloration;
+    lbl_80488E10.mix = lbl_803A80E8.mix;
+    sndAuxCallbackPrepareReverbSTD(&lbl_80488E10);
+    sndSetAuxProcessingCallbacks(1, sndAuxCallbackReverbSTD, &lbl_80488E10, 0xFF, 0, 0, 0, 0xFF, 0);
+    lbl_804D4FC8 = 0;
+    lbl_804D4FCC = 0;
+    {
+        ReverbPreset* p = &lbl_803A7CEC[0][0];
+
+        lbl_8046F8E8 = *p;
+        lbl_8046F8FC.setroomsize(p->room);
+        lbl_8046F8FC.setdamp(p->damp);
+        lbl_8046F8FC.setwet(p->wet);
+        lbl_8046F8FC.setdry(p->dry);
+        lbl_8046F8FC.setwidth(p->width);
+        lbl_8046F8FC.update();
+    }
+    lbl_804D4FD4 = 1;
+    lbl_804D4FD0 = 1;
+    sndSetAuxProcessingCallbacks(2, fn_80174380, &lbl_8046F8FC, 0xFF, 0, 0, 0, 0xFF, 0);
+    lbl_804D2FF8 = 1;
 }
 
 // ReverbAuxCallback: runs one MusyX aux block through the Freeverb model (user is the revmodel).
