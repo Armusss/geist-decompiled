@@ -99,14 +99,16 @@ struct Hud {
     int unk7A4;               // 0x07A4
     u8 pad07A8[0x14FC - 0x7A8];  // 0x07A8
     float unk14FC;            // 0x14FC
-    float unk1500;            // 0x1500
+    float unk1500;            // 0x1500 (health)
     u8 pad1504[0x1508 - 0x1504];  // 0x1504
     int unk1508;              // 0x1508
     int unk150C;              // 0x150C
     int unk1510;              // 0x1510
     u8 pad1514[0x1518 - 0x1514];  // 0x1514
     float unk1518;            // 0x1518
-    u8 pad151C[0x1564 - 0x151C];  // 0x151C
+    u8 pad151C[0x155C - 0x151C];  // 0x151C
+    float unk155C;            // 0x155C (time spent at low health)
+    u8 pad1560[0x1564 - 0x1560];  // 0x1560
     float unk1564;            // 0x1564
     int unk1568[6];           // 0x1568
     u8 pad1580[0x1590 - 0x1580];  // 0x1580
@@ -1805,6 +1807,108 @@ extern "C" void fn_80167E9C(Hud* hud) {
             DrawTexQuadUV(tex3, 0xFF, 0xFF, 0xFF, alpha, 0.0f, y[3], x[0], y[0], 0.01f, 3.99f, 0.99f, 0.01f);
             Draw2DEnd();
             hud->unk15B8 = 1.0f;
+        }
+    }
+}
+
+extern const float lbl_80342860[];   // health limit per type: 4080, 5440, 6800, 8160, 9520
+extern int lbl_804D2FA0;             // non-zero: the bar moves over a fixed time
+extern int lbl_804D2FA4;             // that time (1000 ms)
+int HudMsgDispatch(void* owner, int msg, void* data, int arg);
+float MusicProgress();
+
+// Asks the game for the health limit of the player's host. Inline in retail: fn_80168488 has this block and the
+// music fallback several times.
+static inline float HudQueryLimit(Hud* hud) {
+    QueryMsg m;
+    *(int*)&m.result = hud->id;
+    m.hash = 0x0E4043D9;
+    HudMsgDispatch(0, 0x41E, &m, 0);
+    return lbl_80342860[*(int*)&m.result];
+}
+
+static inline float HudMusicLimit() {
+    return 6800.0f * (1.0003f * MusicProgress());
+}
+
+static inline float HudHostLimit(Hud* hud) {
+    if (fn_802A1D04() == 3) {
+        if (hud->unk2798 != -1) {
+            return HudQueryLimit(hud);
+        }
+        return HudMusicLimit();
+    }
+    if (fn_802A1D04() != 0) {
+        return HudQueryLimit(hud);
+    }
+    return HudMusicLimit();
+}
+
+// Moves the element's health bar towards the player's (or host's) health and times low health.
+extern "C" void fn_80168488(Hud* hud, HudElem* e, float dt) {
+    float max;
+    float health;
+    if (lbl_804D2F90 != 0) {
+        if (PlayerInHost((Actor*)hud)) {
+            if (hud->unk2734 > 0.0f) {
+                max = hud->unk2734;
+                health = hud->unk2730;
+            } else {
+                max = 100.0f;
+                health = max;
+            }
+        } else {
+            max = HudHostLimit(hud);
+            health = hud->unk1500;
+            if (health > max) {
+                health = max;
+                hud->unk1500 = max;
+            }
+        }
+    } else if (PlayerInHost((Actor*)hud) && (int)((u32)hud->unk26E4->id >> 24) != 1) {
+        max = hud->unk2734;
+        health = hud->unk2730;
+    } else {
+        max = HudHostLimit(hud);
+        health = hud->unk1500;
+    }
+    if (lbl_804D2FA4 != 0) {
+        if (lbl_804D2FA0 != 0) {
+            if (e->unk5C != health) {
+                e->unk58 += dt;
+                float t = e->unk58 / (float)lbl_804D2FA4;
+                t = t < 1.0f ? t : 1.0f;
+                if (1.0f == t) {
+                    e->unk5C = health;
+                    e->unk58 = 0.0f;
+                    e->unk10 = health;
+                } else {
+                    e->unk10 = e->unk5C - t * (e->unk5C - health);
+                }
+            }
+        } else {
+            float dist;
+            float d = health - e->unk10;
+            if (0.0f != d) {
+                dist = __fabsf(d);
+                float rate = max / (float)lbl_804D2FA4;
+                int step = (int)(rate * dt);
+                if ((float)step > dist) {
+                    step = (int)dist;
+                }
+                if (0.0f == dist) {
+                    return;
+                }
+                step *= (int)(d / dist);
+                e->unk10 += (float)step;
+            }
+        }
+        if (PlayerInHost((Actor*)hud)) {
+            if (e->unk10 / max <= 0.3f) {
+                hud->unk155C += dt;
+            } else {
+                hud->unk155C = 0.0f;
+            }
         }
     }
 }
