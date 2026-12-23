@@ -1057,22 +1057,117 @@ int EnemyEnterWander(void* oArg) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x1B8 bytes at 0x801B0BA4): game logic
-extern "C" void fn_801B0BA4();
+// A random entry of the goal list (-1 when empty); inlined three times in each of fn_801B0BA4 and fn_801B0D5C
+// (separate stack lists).
+static inline int EnemyRandomGoal() {
+    int list[16];
+    int n = fn_800B949C(0x6D8FDBFF, list, 0x10, 1);
+    if (n == 0) {
+        return -1;
+    }
+    return list[Rand() % n];
+}
 
-// TODO (not drafted yet, 0x1B8 bytes at 0x801B0D5C): game logic
-extern "C" void fn_801B0D5C();
+// Enters mode 3: picks a goal (the same way whatever the difficulty) and heads there.
+extern "C" int fn_801B0BA4(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    d->state = 3;
+    d->f0 = 0;
+    float speed;
+    int goal;
+    switch (o->i5D0) {
+    case 0:
+        speed = 300.0f;
+        goal = EnemyRandomGoal();
+        break;
+    case 1:
+    default:
+        speed = 300.0f;
+        goal = EnemyRandomGoal();
+        break;
+    case 2:
+    case 3:
+        speed = 300.0f;
+        goal = EnemyRandomGoal();
+        break;
+    }
+    d->f8 = goal;
+    ClearStateMachine(o);
+    SetStateMachineState(o, 0x469ABA3B);
+    fn_80118084(o->link, 0x315C41D, &d->f8);
+    fn_80118084(o->link, 0x33FA508, &speed);
+    return 1;
+}
+
+// Enters mode 2 (same as mode 3 otherwise).
+extern "C" int fn_801B0D5C(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    d->state = 2;
+    d->f0 = 0;
+    float speed;
+    int goal;
+    switch (o->i5D0) {
+    case 0:
+        speed = 300.0f;
+        goal = EnemyRandomGoal();
+        break;
+    case 1:
+    default:
+        speed = 300.0f;
+        goal = EnemyRandomGoal();
+        break;
+    case 2:
+    case 3:
+        speed = 300.0f;
+        goal = EnemyRandomGoal();
+        break;
+    }
+    d->f8 = goal;
+    ClearStateMachine(o);
+    SetStateMachineState(o, 0x469ABA3B);
+    fn_80118084(o->link, 0x315C41D, &d->f8);
+    fn_80118084(o->link, 0x33FA508, &speed);
+    return 1;
+}
 
 // TODO (not drafted yet, 0x448 bytes at 0x801B0F14): game logic
 extern "C" void fn_801B0F14();
 
-// TODO (not drafted yet, 0x238 bytes at 0x801B135C): game logic
-extern "C" void fn_801B135C();
+extern "C" int fn_801B18CC(EnemyObj* o, EnemyData* d);
+
+// Enters mode 0 with the planner's goal; falls back to mode 3 without one.
+extern "C" int fn_801B135C(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    d->state = 0;
+    d->f0 = 0;
+    d->f8 = fn_801B18CC(o, d);
+    if (d->f8 == -1) {
+        fn_801B0BA4(oArg);
+        return 1;
+    }
+    float speed = 300.0f;
+    ClearStateMachine(o);
+    SetStateMachineState(o, 0x469ABA3B);
+    fn_80118084(o->link, 0x315C41D, &d->f8);
+    fn_80118084(o->link, 0x33FA508, &speed);
+    return 1;
+}
 
 // TODO (not drafted yet, 0x338 bytes at 0x801B1594): game logic
 
 // TODO (not drafted yet, 0x64C bytes at 0x801B18CC): game logic
-extern "C" void fn_801B18CC();
 
 // TODO (not drafted yet, 0x250 bytes at 0x801B1F18): game logic
 
