@@ -556,12 +556,52 @@ float fn_8008F090(int i) {
     return t->entries[i].unk1C;
 }
 //@@end
-// TODO (not drafted yet, 0x144 bytes at 0x8008F0EC)
-extern "C" void fn_8008F0EC();
-// TODO (not drafted yet, 0x148 bytes at 0x8008F230)
-extern "C" void fn_8008F230();
-// TODO (not drafted yet, 0x170 bytes at 0x8008F378)
-extern "C" void fn_8008F378();
+// Returns the blend time left on record index of set `set`.
+extern "C" float fn_8008F0EC(int set, int index);
+float fn_8008F0EC(int set, int index) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item == 0) {
+                return 0.0f;
+            }
+            return item->unk04.z;
+        }
+    }
+    return 0.0f;
+}
+// Sets the blend-out length of record index of set `set` (0 when blend is 0).
+extern "C" void fn_8008F230(int set, int index, int blend, float time);
+void fn_8008F230(int set, int index, int blend, float time) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item != 0) {
+                if (blend != 0) {
+                    item->unk04.x = time;
+                } else {
+                    item->unk04.x = 0.0f;
+                }
+            }
+        }
+    }
+}
+// Takes the accumulated value at +0x10 of set `set` (as an int) and stops its first record.
+extern "C" int fn_8008F378(int set);
+int fn_8008F378(int set) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            float value = r->unk10;
+            r->unk10 = 0.0f;
+            AnimItemReset(set, 0);
+            return value;
+        }
+    }
+    return 0;
+}
 
 // Empty hooks called from many units.
 extern "C" void fn_8008F4E8();
@@ -569,8 +609,19 @@ void fn_8008F4E8() {}
 extern "C" void fn_8008F4EC();
 void fn_8008F4EC() {}
 
-// TODO (not drafted yet, 0x140 bytes at 0x8008F4F0)
-extern "C" void fn_8008F4F0();
+// Sets the blend weight of record index of set `set`.
+extern "C" void fn_8008F4F0(int set, int index, float weight);
+void fn_8008F4F0(int set, int index, float weight) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item != 0) {
+                item->unk58 = weight;
+            }
+        }
+    }
+}
 extern "C" int fn_8008F8C4(AnimItem* item, const u8* map, AnimBonePose* pose, AnimMask* mask);
 extern "C" void C_QUATSlerp(const Quat* p, const Quat* q, Quat* r, float t);
 
