@@ -1276,8 +1276,36 @@ static inline int SetupItemDrop(int arg)
     return 1;
 }
 
+
 extern "C" {
 extern const ItemIdTable lbl_80345838;
+}
+
+// Copies the candidate table and returns the picked id closest to the owner,
+// or -1 when the table is empty.
+static inline int PickNearestItem(Owner* owner, const ItemIdTable& src)
+{
+    int i;
+    int ids[8];
+    Msg400 reply;
+    ItemIdTable table = src;
+    float best = 3.4028235e+38f;
+    int result = -1;
+    int count = fn_800B93DC(&table, 4, ids, 8, 1);
+
+    if (count == 0) {
+        return -1;
+    }
+    for (i = 0; i < count; i++) {
+        float dist;
+        SendMsg(ids[i], 0x400, &reply);
+        dist = OwnerValue(owner, reply.actor);
+        if (dist < best) {
+            best = dist;
+            result = ids[i];
+        }
+    }
+    return result;
 }
 
 // Picks the candidate item whose owner value is lowest and starts the matching
@@ -1287,13 +1315,7 @@ int ItemSetupNearest(void* arg)
 {
     EventOwner* owner;
     EventInfo* info;
-    Msg400 reply;
-    float best;
     float value;
-    int ids[8];
-    int count;
-    int result;
-    int i;
 
     if (arg == 0) {
         return 0;
@@ -1302,26 +1324,7 @@ int ItemSetupNearest(void* arg)
     info = owner->info;
     info->unk0 = 0xC;
     info->type = 0;
-    best = 3.4028235e+38f;
-    result = -1;
-    {
-        ItemIdTable table = lbl_80345838;
-        count = fn_800B93DC(&table, 4, ids, 8, 1);
-    }
-    if (count == 0) {
-        result = -1;
-    } else {
-        for (i = 0; i < count; i++) {
-            float dist;
-            SendMsg(ids[i], 0x400, &reply);
-            dist = OwnerValue((Owner*)owner, reply.actor);
-            if (dist < best) {
-                best = dist;
-                result = ids[i];
-            }
-        }
-    }
-    info->target = result;
+    info->target = PickNearestItem((Owner*)owner, lbl_80345838);
     if (info->target == -1) {
         SetupItemDrop((int)owner);
         return 1;
