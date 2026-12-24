@@ -863,6 +863,14 @@ struct Vec3f {
     float z;                      // 0x08
 };
 
+// Retail computes all three differences before converting any of them.
+static inline void Vec3fSet(float* out, float x, float y, float z)
+{
+    out[0] = x;
+    out[1] = y;
+    out[2] = z;
+}
+
 // Vertical segment handed to the ground trace helper.
 struct HostTraceBox {
     s32 topX;                     // 0x00
@@ -2079,9 +2087,8 @@ int HostAddLinkOffset(void* object, void* data)
     }
 
     Vec3f delta;
-    delta.x = (float)(other->i24 - host->i24);
-    delta.y = (float)(other->i28 - host->i28);
-    delta.z = (float)(other->i2c - host->i2c);
+    Vec3fSet((float*)&delta, other->i24 - host->i24, other->i28 - host->i28,
+             other->i2c - host->i2c);
     fn_800E1098(lbl_804DA5F0, (float*)&delta, (float*)&delta);
 
     offset->x += delta.x;
@@ -2108,9 +2115,7 @@ float HostFollowTargetDirection(void* owner, float* out)
         return 0.0f;
     }
 
-    out[0] = (float)(host->i24 - target->i24);
-    out[1] = (float)(host->i28 - target->i28);
-    out[2] = (float)(host->i2c - target->i2c);
+    Vec3fSet(out, host->i24 - target->i24, host->i28 - target->i28, host->i2c - target->i2c);
     fn_800E1098(180.0f, out, out);
     return lbl_804DA5F0;
 }
