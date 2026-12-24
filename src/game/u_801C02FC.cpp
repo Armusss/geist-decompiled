@@ -3667,15 +3667,24 @@ void PlacementToMatrix(Mtx34* m, PlaceF* p);                    // 0x8009EF04
 void BoneGetMatrix(Mtx34* m, void* bone);                       // 0x800A0EF0
 void ModelSetMatrix(int model, Mtx34* m, char* pose);           // 0x8003A66C
 
+inline float fabsf(float x) { return __fabsf(x); }
+
+// The same helper as in u_801BF578 and u_801B8FC0: retail keeps -limit in the register of the result.
+static inline float ClampMotion(float value, float limit) {
+    float lo = -limit;
+    return value < lo ? lo : (value > limit ? limit : value);
+}
+
 // 0x801C7D78: per-frame animation and movement of the host: advances the animation, turns the model towards its
 // goal heading and moves the actor by the animation's root motion.
 void fn_801C7D78(Actor* a) {
     HostBeh* b = a->beh;
-    Vec3 step;
-    Vec3 euler;
-    Mtx34 inv;
-    Mtx34 mtx;
     PlaceF place;
+    Mtx34 mtx;
+    Mtx34 inv;
+    Vec3 euler;
+    Vec3 step;
+    int count;
 
     if (a->pose == 0) {
         return;
@@ -3685,7 +3694,8 @@ void fn_801C7D78(Actor* a) {
     }
     fn_801BE4B8(a);
     fn_800913EC(a->anim, &step, a->dt);
-    AnimApply(a->anim, (char*)a->pose, ModelAnimate(a->model, (char*)a->pose, 1), a->unkD0);
+    count = ModelAnimate(a->model, (char*)a->pose, 1);
+    AnimApply(a->anim, (char*)a->pose, count, a->unkD0);
     if (!HasCondition(a->cond, 10) && !HasCondition(a->cond, 9) && !HasCondition(a->cond, 0xB) &&
         !HasCondition(a->cond, 0xC)) {
         int bone1 = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x922BF04E));
@@ -3694,6 +3704,7 @@ void fn_801C7D78(Actor* a) {
         SplineQuatRotateRamp(a->rot.x, (float*)a->pose, bone1, bone2, a->data->type);
     }
     if (!HasCondition(a->cond, 0xD) && !HasCondition(a->cond, 0xC)) {
+        Vec3* root;
         int stop;
         float yaw;
         float pitch;
@@ -3705,18 +3716,20 @@ void fn_801C7D78(Actor* a) {
             a->pos.z = ground + a->pose->pos.z;
         }
         a->z = (int)a->pos.z;
-        a->pose->pos.x = 0.0f;
-        a->pose->pos.y = 0.0f;
-        a->pose->pos.z = 0.0f;
+        root = &a->pose->pos;
+        root->x = 0.0f;
+        root->y = 0.0f;
+        root->z = 0.0f;
 
         // Turn the model towards the goal heading, speeding up and slowing down by 200 degrees/s^2.
         if (MemFlagIsSet(a->cond, 0x16) || 0.0f != a->heading) {
+            float goal;
             float diff = a->headingGoal - a->heading;
             int sign = 1;
             if ((int)diff < 0) {
                 sign = -1;
             }
-            if (__fabsf(diff) > 0.5f * __fabsf(a->headingRate * a->headingRate) / 200.0f) {
+            if (fabsf(diff) > 0.5f * fabsf(a->headingRate * a->headingRate) / 200.0f) {
                 a->headingRate += 0.001f * (a->dt * (200.0f * (diff < 0.0f ? -1.0f : 1.0f)));
             } else if (a->headingRate > 1.1920929e-07f) {
                 float rate = a->headingRate - 0.001f * (200.0f * a->dt);
@@ -3731,9 +3744,9 @@ void fn_801C7D78(Actor* a) {
                              : (a->headingRate > 300.0f) ? 300.0f
                                                          : a->headingRate;
             a->heading += 0.001f * (a->headingRate * a->dt);
-            if ((float)sign != (a->headingGoal - a->heading < 0.0f ? -1.0f : 1.0f) ||
-                __fabsf(a->heading - a->headingGoal) < 2.0f) {
-                a->heading = a->headingGoal;
+            goal = a->headingGoal;
+            if ((float)sign != (goal - a->heading < 0.0f ? -1.0f : 1.0f) || fabsf(a->heading - goal) < 2.0f) {
+                a->heading = goal;
                 a->headingRate = 0.0f;
             }
         }
@@ -3751,7 +3764,7 @@ void fn_801C7D78(Actor* a) {
         if (b->cur == 0x3D) {
             speed = a->data->turnSpeed3D;
         } else if (a->unk26C == 1) {
-            speed = a->data->turnSpeed * 0.5f;
+            speed = a->data->turnSpeed / 2.0f;
         } else if (a->unk26C == 0) {
             speed = 4.5f * a->data->turnSpeed;
         } else if (HasCondition(a->cond, 0x28)) {
@@ -3763,23 +3776,17 @@ void fn_801C7D78(Actor* a) {
         }
         pitchSpeed = 0.4f * speed;
         if (yaw > 1.1920929e-07f) {
-            float turn = speed * a->dt / 1000.0f;
-            a->rot.z += (turn < yaw) ? turn : yaw;
+            a->rot.z += (speed * a->dt / 1000.0f < yaw) ? speed * a->dt / 1000.0f : yaw;
         } else if (yaw < -1.1920929e-07f) {
-            float turn = -(speed * a->dt / 1000.0f);
-            a->rot.z += (turn > yaw) ? turn : yaw;
+            a->rot.z += (-(speed * a->dt / 1000.0f) > yaw) ? -(speed * a->dt / 1000.0f) : yaw;
         }
         if (pitch > 1.1920929e-07f) {
-            float turn = pitchSpeed * a->dt / 1000.0f;
-            a->rot.x += (turn < pitch) ? turn : pitch;
+            a->rot.x += (pitchSpeed * a->dt / 1000.0f < pitch) ? pitchSpeed * a->dt / 1000.0f : pitch;
         } else if (pitch < -1.1920929e-07f) {
-            float turn = -(pitchSpeed * a->dt / 1000.0f);
-            a->rot.x += (turn > pitch) ? turn : pitch;
+            a->rot.x += (-(pitchSpeed * a->dt / 1000.0f) > pitch) ? -(pitchSpeed * a->dt / 1000.0f) : pitch;
         }
-        a->rot.x = (a->rot.x < -a->data->maxPitch)  ? -a->data->maxPitch
-                   : (a->rot.x > a->data->maxPitch) ? a->data->maxPitch
-                                                    : a->rot.x;
-        if (__fabsf(yaw) > 1.1920929e-07f) {
+        a->rot.x = ClampMotion(a->rot.x, a->data->maxPitch);
+        if (fabsf(yaw) > 1.1920929e-07f) {
             a->heading = a->headingGoal;
         }
 
@@ -3821,26 +3828,29 @@ void fn_801C7D78(Actor* a) {
         step.y = 0.0f;
         step.z = 0.0f;
         fn_800A0030(&step, &mtx, &step);
-        place.pos.x += step.x;
-        place.pos.y += step.y;
-        place.pos.z += step.z;
+        place.pos.x = step.x + place.pos.x;
+        place.pos.y = step.y + place.pos.y;
+        place.pos.z = step.z + place.pos.z;
         ModelSetMatrix(a->model, (Mtx34*)&place, (char*)a->pose);
     } else if (HasCondition(a->cond, 0xC)) {
         fn_800CC308(a, b->f52, 1, &b->f1C, &b->f20);
         if (fn_8008EA9C(a->anim, 0)) {
             if (HasCondition(a->cond, 0xC)) {
+                Vec3* root;
                 BoneGetMatrix((Mtx34*)&place, a->pose);
                 MtxGetEuler(&a->rot, (Mtx34*)&place);
                 a->rot.z -= 90.0f;
                 EulerNormalize(&a->rot, &a->rot);
                 a->heading = 0.0f;
                 PlacementToMatrix((Mtx34*)a, &place);
-                a->pos.x = a->pose->pos.x;
-                a->pos.y = a->pose->pos.y;
-                a->pos.z = a->pose->pos.z;
-                a->x = (int)a->pose->pos.x;
-                a->y = (int)a->pose->pos.y;
-                a->z = (int)a->pose->pos.z;
+                root = &a->pose->pos;
+                a->pos.x = root->x;
+                a->pos.y = root->y;
+                a->pos.z = root->z;
+                root = &a->pose->pos;
+                a->x = (int)root->x;
+                a->y = (int)root->y;
+                a->z = (int)root->z;
             } else {
                 Vec3Set(&euler, a->rot.z, 0.0f, 0.0f);
                 EulerNormalize(&euler, &euler);
