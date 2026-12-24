@@ -545,17 +545,19 @@ extern "C" void fn_80008940(u8 r, u8 g, u8 b) {
 
 int SysHeapFreeBytes(void) { return OSCheckHeap(lbl_804D4024); }
 
-// GfxSetCullMode: swaps front/back culling when mirrored.
+// GfxSetCullMode: swaps front/back culling when mirrored. The parameter is probably a GXCullMode in retail: with that
+// type this function and the copies inlined in fn_80009E44 and others match; the name in symbols.txt says int.
 void GfxSetCullMode(int mode) {
     if (lbl_804D4084 == 0) {
         GXSetCullMode((GXCullMode)mode);
     } else {
-        if (mode == 1) {
-            mode = 2;
-        } else if (mode == 2) {
-            mode = 1;
+        GXCullMode cull = (GXCullMode)mode;
+        if (cull == GX_CULL_FRONT) {
+            cull = GX_CULL_BACK;
+        } else if (cull == GX_CULL_BACK) {
+            cull = GX_CULL_FRONT;
         }
-        GXSetCullMode((GXCullMode)mode);
+        GXSetCullMode(cull);
     }
 }
 
@@ -602,8 +604,8 @@ extern int lbl_804D2530;
 extern VtxDescSet lbl_8034F018[];
 extern int lbl_803D712C[];
 extern int lbl_803D7328[];
-extern int lbl_804D4074;
-extern int lbl_804D407C;
+extern u32 lbl_804D4074;   // page faults this frame
+extern u32 lbl_804D407C;   // page faults that wrote a page back
 extern int lbl_804D4034;
 extern DebugLine lbl_803D0114[0x400];
 extern float lbl_804D2544;
@@ -612,11 +614,12 @@ extern int lbl_804D4054;
 extern int lbl_804D4058;
 extern int lbl_804D2550;
 
-static inline void Ortho2D(float t, float b, float l, float r) {
-    Mtx44 id;
+// Draw2DBegin640x480
+extern "C" void fn_80008CA4(void) {
     Mtx44 m;
+    Mtx44 id;
 
-    C_MTXOrtho(m, t, b, l, r, 0.0f, -1.0f);
+    C_MTXOrtho(m, 480.0f, 0.0f, 0.0f, 640.0f, 0.0f, -1.0f);
     GXSetProjection(m, GX_ORTHOGRAPHIC);
     PSMTX44Identity(id);
     GXLoadPosMtxImm((float(*)[4])id, 0);
@@ -624,9 +627,8 @@ static inline void Ortho2D(float t, float b, float l, float r) {
     lbl_804D4038 = 0;
 }
 
-// Ortho2D over the unit square. A copy of Ortho2D with the two matrices declared the other way round: the callers
-// (fn_800067F8, fn_80007400, fn_8000761C) have retail's stack order only so, fn_80008CA4/D10 only the other way.
-static inline void Begin2DUnit() {
+// Draw2DBeginUnit
+extern "C" void fn_80008D10(void) {
     Mtx44 m;
     Mtx44 id;
 
@@ -637,12 +639,6 @@ static inline void Begin2DUnit() {
     GXSetCurrentMtx(0);
     lbl_804D4038 = 0;
 }
-
-// Draw2DBegin640x480
-extern "C" void fn_80008CA4(void) { Ortho2D(480.0f, 0.0f, 0.0f, 640.0f); }
-
-// Draw2DBeginUnit
-extern "C" void fn_80008D10(void) { Ortho2D(0.0f, 1.0f, 0.0f, 1.0f); }
 
 extern "C" void fn_80008D7C(void) {
     lbl_804D2530 = -1;
@@ -1098,7 +1094,7 @@ extern "C" void fn_800067F8(void) {
             GfxSetVtxDesc(2);
             GfxSetMaterial(0);
             CubeTevOneStageTextured();
-            Begin2DUnit();
+            fn_80008D10();
             GXSetAlphaUpdate(GX_FALSE);
             GXSetColorUpdate(GX_TRUE);
             GfxSetCullMode(0);
@@ -1188,7 +1184,7 @@ extern "C" void fn_80007400(int count, UnitRect* rects) {
 
     GfxSetVtxDesc(2);
     GfxSetMaterial(0);
-    Begin2DUnit();
+    fn_80008D10();
     fn_80010448(-3, 0);
     GXBegin(GX_QUADS, GX_VTXFMT2, verts);
     for (int i = count; i != 0; i--) {
@@ -1215,7 +1211,7 @@ extern "C" void fn_80007400(int count, UnitRect* rects) {
 extern "C" void fn_8000761C(int count, float (*points)[2]) {
     GfxSetVtxDesc(2);
     GfxSetMaterial(0);
-    Begin2DUnit();
+    fn_80008D10();
     fn_80010448(-3, 0);
     int verts = count * 2;
     GXSetLineWidth(6, GX_TO_ZERO);
@@ -1228,12 +1224,10 @@ extern "C" void fn_8000761C(int count, float (*points)[2]) {
         points++;
     }
 }
-//@@8000781C
 // Debug text output, compiled out in retail (the body is empty; only the varargs spill remains).
 void DebugPrintf(const char* fmt, ...)
 {
 }
-//@@end
 extern int lbl_804D4068;
 extern "C" void fn_80008304(int status);
 extern "C" void fn_80007F14(void);
@@ -1718,13 +1712,98 @@ extern "C" void fn_800098B8(CameraView* view) {
     DeferSetEye(&eye);
 }
 // TODO (not drafted yet, 0x148 bytes at 0x80009EE0): GfxFrameBegin__Fv
-// TODO (not drafted yet, 0x9B8 bytes at 0x8000A028): GfxFrameSwap__Fv
+void PadUpdateAll(float dt);
+int PadPressed(int pad, int a, int button);
+int PadFindPressedPlayer(int a, int button);
+void ScreenPrintf(const char* fmt, ...);
+u32 StreamHeapFreeSize();
+int AsyncDrawWait(void);
+extern "C" void fn_8000C030(void);
+extern "C" void fn_8000B970(void);
+extern int lbl_804D40DC;    // ticks spent waiting for the asynchronous draw
+extern int lbl_804D4090;    // show the virtual memory statistics
+extern int lbl_804D2570;    // dither setting in use
+extern int lbl_804D2574;    // dither setting wanted
+extern int lbl_804D257C;    // nonzero: display lists do not save the GX context
+
+// A counter as a percentage of a total.
+#define PERCENT(count, total) (100.0f * ((float)(count) / (float)(total)))
+
+// End of a frame: shows it (waiting for a button while frames are being stepped), runs the disc and reset checks,
+// prints and clears the virtual memory statistics and applies the dither and display list settings.
+void GfxFrameSwap(void) {
+    lbl_804D4070 = 1;
+    lbl_804D40DC += AsyncDrawWait();
+    fn_8000C030();
+    if (lbl_804D2580 & 2) {
+        int player = PadFindPressedPlayer(0, 2);
+        int held = 1;
+        while (player > -1) {
+            fn_80005A64(10.0f);
+            PadUpdateAll(10.0f);
+            if (held == 1) {
+                if (PadPressed(player, 0, 2) == 0) {
+                    held = 0;
+                }
+            } else if (PadPressed(player, 0, 2) == 1) {
+                LoadingTime();
+                break;
+            }
+        }
+    }
+    SystemDiscCheck();
+    SystemResetPoll();
+    if (lbl_804D4090 != 0) {
+        ScreenPrintf("Page Faults %d (%d writes)\n", lbl_804D4074, lbl_804D407C);
+        if (lbl_804D4074 == 0) {
+            lbl_804D4074 = 1;
+        }
+        if (lbl_804D407C == 0) {
+            lbl_804D407C = 1;
+        }
+        ScreenPrintf("  Update   %2.0f%% (%2.0f%%)\n", PERCENT(lbl_803D712C[0], lbl_804D4074),
+                     PERCENT(lbl_803D7328[0], lbl_804D407C));
+        ScreenPrintf("    AI     %2.0f%% (%2.0f%%)\n", PERCENT(lbl_803D712C[12], lbl_804D4074),
+                     PERCENT(lbl_803D7328[12], lbl_804D407C));
+        ScreenPrintf("    Foo    %2.0f%% (%2.0f%%)\n", PERCENT(lbl_803D712C[10], lbl_804D4074),
+                     PERCENT(lbl_803D7328[10], lbl_804D407C));
+        ScreenPrintf("    Player %2.0f%% (%2.0f%%)\n", PERCENT(lbl_803D712C[11], lbl_804D4074),
+                     PERCENT(lbl_803D7328[11], lbl_804D407C));
+        ScreenPrintf("    Emit   %2.0f%% (%2.0f%%)\n", PERCENT(lbl_803D712C[113], lbl_804D4074),
+                     PERCENT(lbl_803D7328[113], lbl_804D407C));
+        ScreenPrintf("    FX     %2.0f%% (%2.0f%%)\n", PERCENT(lbl_803D712C[5], lbl_804D4074),
+                     PERCENT(lbl_803D7328[5], lbl_804D407C));
+        ScreenPrintf("    Link   %2.0f%% (%2.0f%%)\n", PERCENT(lbl_803D712C[14], lbl_804D4074),
+                     PERCENT(lbl_803D7328[14], lbl_804D407C));
+        ScreenPrintf("    Phys   %2.0f%% (%2.0f%%)\n", PERCENT(lbl_803D712C[13], lbl_804D4074),
+                     PERCENT(lbl_803D7328[13], lbl_804D407C));
+        ScreenPrintf("VM Latency  %d\n", lbl_804D4078);
+        ScreenPrintf("VM Idle Writes %d\n", lbl_804D40EC);
+        lbl_804D40EC = 0;
+        for (int i = 0; i < 127; i++) {
+            lbl_803D712C[i] = 0;
+            lbl_803D7328[i] = 0;
+        }
+        ScreenPrintf("VM Working Mem %d\n", StreamHeapFreeSize());
+    }
+    lbl_804D4074 = 0;
+    lbl_804D407C = 0;
+    lbl_804D4078 = 0;
+    GXSetDrawSync(0xABC);
+    if (lbl_804D2574 != lbl_804D2570) {
+        GXSetDither(lbl_804D2574 != 0);
+        lbl_804D2570 = lbl_804D2574;
+    }
+    if (lbl_804D257C != 0) {
+        GXSetMisc(GX_MT_DL_SAVE_CONTEXT, 0);
+    } else {
+        GXSetMisc(GX_MT_DL_SAVE_CONTEXT, 1);
+    }
+    fn_8000B970();
+}
 // SystemPoll: the reset-button check other modules call while busy.
 void SystemPoll(void) { SystemResetPoll(); }
 // TODO (not drafted yet, 0x170 bytes at 0x8000AC60): fn_8000AC60
-//@@8000ADDC
-int AsyncDrawWait(void);
-extern int lbl_804D40DC;
 // Waits for the asynchronous draw (adding the wait to the frame counter) and sets the copy clear colour.
 void GfxFrameEnd(void)
 {
@@ -1732,7 +1811,6 @@ void GfxFrameEnd(void)
     lbl_804D40DC += AsyncDrawWait();
     GXSetCopyClear(c, 0xFFFFFF);
 }
-//@@end
 void ReflectAddTime(float dt);
 void ModelFrameBegin(float dt);
 void GfxAdvanceTimer(float dt);
@@ -1820,7 +1898,9 @@ struct IdleStackArea {
 extern IdleStackArea lbl_803D88C0;
 extern void* gPresetVMemBlock;
 extern GXDrawSyncCallback sTickHook;
-extern int lbl_804D40E0;
+extern int lbl_804D40E0;    // show the CPU/GPU load meter (fn_8000D084)
+static u32 sCpuTicks[16];   // last frames' CPU and GPU times; retail 0x803D7524 and 0x803D7564 (inside lbl_803D7328's symbol size)
+static u32 sGpuTicks[16];
 static OSThread sSystemThread;   // retail 0x803D75A8 (inside lbl_803D7328's symbol size)
 
 void TextFontInit();
@@ -2084,7 +2164,7 @@ extern u32 lbl_804D402C;    // retrace count of the last swap
 extern u32 lbl_804D4030;    // retraces to wait before aborting a frame
 extern int lbl_804D2524;    // VI is still blanked
 extern int lbl_804D40D4;    // tick of the last swap
-extern int lbl_804D40D8;    // frame time in ticks
+extern u32 lbl_804D40D8;    // CPU time of the frame in ticks
 void MemNop();
 void StreamUpdate();
 void StreamHeapFlush();
@@ -2358,4 +2438,122 @@ extern "C" void fn_8000CE28(void) {
         OSReport("GP is in unknown state.\n");
     }
 }
-// TODO (not drafted yet, 0xBA0 bytes at 0x8000D084): fn_8000D084
+extern int lbl_804D40E4;    // next slot of the frame time history
+extern u32 sTickTime;       // GPU time of the frame in ticks (written by TickTimer)
+void GfxSetBlendMode(int type, int src, int dst, int op);
+void TextSetBox(int left, int right, int top, int bottom);
+void TextSetStyle(int red, int green, int blue, int alpha, int size, int align, int x, int y, int textMode,
+                  int originMode, int originX, int originY);
+void DebugText(const char* fmt, ...);
+
+// Retail builds the constant colour from its four parts in a zero-initialised local and passes a copy, twelve times
+// in fn_8000D084, so it is an inline helper.
+static inline void SetKColor(u8 r, u8 g, u8 b, u8 a) {
+    GXColor color = {r, g, b, a};
+    GXSetTevKColor(GX_KCOLOR0, color);
+}
+
+// One bar of the meter: a dark track and the load on it (1.0 = one 60 Hz frame, 2.0 the whole track), green, yellow
+// or red by load. Retail has this same block twice in
+// fn_8000D084; it is a macro because CW does not expand an inline function of this size.
+// Uses the locals bottom, top, right and shown.
+#define DRAW_LOAD_BAR(y, load) {                                                                              \
+    SetKColor(0x23, 0x23, 0x23, 0xFF);                                                                        \
+    top = (y) - 4.0f;                                                                                         \
+    bottom = (y) - 12.0f;                                                                                     \
+    right = 620.0f;                                                                                           \
+    GXBegin(GX_QUADS, GX_VTXFMT5, 4);                                                                         \
+    GXPosition3f32(470.0f, bottom, 0.0f);                                                                     \
+    GXPosition3f32(470.0f, top, 0.0f);                                                                        \
+    GXPosition3f32(right, top, 0.0f);                                                                         \
+    GXPosition3f32(right, bottom, 0.0f);                                                                      \
+    shown = (load);                                                                                           \
+    if ((load) < 0.8f) {                                                                                      \
+        SetKColor(0, 0x46, 0, 0xFF);                                                                          \
+    } else if ((load) < 1.0f) {                                                                               \
+        SetKColor(0x46, 0x46, 0, 0xFF);                                                                       \
+    } else if ((load) < 2.0f) {                                                                               \
+        SetKColor(0x46, 0, 0, 0xFF);                                                                          \
+    } else {                                                                                                  \
+        SetKColor(0xFF, 0, 0, 0xFF);                                                                          \
+        shown = 2.0f;                                                                                         \
+    }                                                                                                         \
+    right = 75.0f * shown + 470.0f;                                                                           \
+    GXBegin(GX_QUADS, GX_VTXFMT5, 4);                                                                         \
+    GXPosition3f32(470.0f, bottom, 0.0f);                                                                     \
+    GXPosition3f32(470.0f, top, 0.0f);                                                                        \
+    GXPosition3f32(right, top, 0.0f);                                                                         \
+    GXPosition3f32(right, bottom, 0.0f);                                                                      \
+}
+
+// Draws the CPU and GPU load meter (averages of the last 16 frames) with its bottom edge at y, when it is on.
+// Returns the y above it.
+extern "C" int fn_8000D084(int y) {
+    CameraState* c = &lbl_803CFF80;
+    float bottom, top, right, shown;
+
+    if (lbl_804D40E0 != 0) {
+        sCpuTicks[lbl_804D40E4] = lbl_804D40D8;
+        sGpuTicks[lbl_804D40E4] = sTickTime;
+        lbl_804D40E4++;
+        lbl_804D40D8 = 0;
+        sTickTime = 0;
+        lbl_804D40E4 &= 15;
+        for (int i = 0; i < 16; i++) {
+            lbl_804D40D8 += sCpuTicks[i];
+            sTickTime += sGpuTicks[i];
+        }
+        float cpu = lbl_804D40D8 * 0.0625f / 670000.0f;
+        float gpu = sTickTime * 0.0625f / 670000.0f;
+
+        GfxSetVtxDesc(5);
+        GfxSetMaterial(0);
+        fn_8010CF00();
+        fn_80008CA4();
+        GXSetLineWidth(6, GX_TO_ONE);
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+        GfxSetCullMode(0);
+        GfxSetBlendMode(1, 4, 5, 3);
+        SetKColor(0, 0, 0, 0x7F);
+        GXBegin(GX_QUADS, GX_VTXFMT5, 4);
+        GXPosition3f32(380.0f, y, 0.0f);
+        GXPosition3f32(380.0f, y - 80, 0.0f);
+        GXPosition3f32(625.0f, y - 80, 0.0f);
+        GXPosition3f32(625.0f, y, 0.0f);
+        DRAW_LOAD_BAR(y - 30, cpu);
+        DRAW_LOAD_BAR(y - 45, gpu);
+
+        // the marks for one frame at 60 and at 30 Hz
+        SetKColor(0xFF, 0xC0, 0xC0, 0x80);
+        GXBegin(GX_LINES, GX_VTXFMT5, 2);
+        GXPosition3f32(545.0f, y - 30, 0.0f);
+        GXPosition3f32(545.0f, y - 62, 0.0f);
+        GXBegin(GX_LINES, GX_VTXFMT5, 2);
+        GXPosition3f32(620.0f, y - 30, 0.0f);
+        GXPosition3f32(620.0f, y - 62, 0.0f);
+
+        TextSetStyle(0xFF, 0xFF, 0xFF, 0xFF, 10, 0, 0, 0, 0, 0, 0, 0);
+        TextSetBox(385, 640, 0, y - 5);
+        DebugText("Processor Utilization");
+        TextSetStyle(0xFF, 0xFF, 0xFF, 0xFF, 9, 2, -2, 0, 1, 0, 0, 0);
+        TextSetBox(0, 465, 0, y - 30);
+        DebugText("CPU:%3d", (int)(100.0f * cpu));
+        TextSetBox(0, 465, 0, y - 45);
+        DebugText("GPU:%3d", (int)(100.0f * gpu));
+        TextSetStyle(0xFF, 0xFF, 0xFF, 0xFF, 8, 0, 0, 0, 1, 0, 0, 0);
+        TextSetBox(0, 545, 0, y - 60);
+        DebugText("60hz");
+        TextSetBox(0, 620, 0, y - 60);
+        DebugText("30hz");
+        fn_8000FF7C();
+        GXSetProjection(c->proj, GX_PERSPECTIVE);
+        GXLoadPosMtxImm(c->pos, 0);
+        GXLoadNrmMtxImm(c->nrm, 0);
+        GXSetCurrentMtx(0);
+        return y - 85;
+    }
+    return y;
+}
