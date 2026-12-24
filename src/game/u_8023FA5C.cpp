@@ -886,8 +886,8 @@ int HydraGetHitNextState(Actor* actor)
         if (beh->mTime14 <= 0.0f) {
             beh->mTime10 = 0.0f;
             beh->mPad22 = beh->mPad22 - 1;
-            tmp = (u32)rand();
-            beh->mTime14 = 400.0f * ((float)tmp / 32767.0f) + 900.0f;
+            float random = (float)rand() / 32767.0f;
+            beh->mTime14 = 400.0f * random + 900.0f;
             tmp = fn_800A1BC8(*(int*)((u8*)actor->mDataC4 + 0x14),
                               *(int*)((u8*)actor->mDataC4 + 0x1c),
                               0x20ee36, 0, 0);
@@ -897,15 +897,14 @@ int HydraGetHitNextState(Actor* actor)
         }
     }
 
-    if (fn_8008EA9C(actor->mUnkD4, 1) == 1 || beh->mPad22 > 0 ||
-        beh->mState != 3 || beh->mTime10 <= 1000.0f) {
-        return beh->mState;
+    if (fn_8008EA9C(actor->mUnkD4, 1) != 1 && beh->mPad22 <= 0 &&
+        beh->mState == 3 && beh->mTime10 > 1000.0f) {
+        ConditionUpdateBit(actor->mCondition, 0, 0);
+        ConditionUpdateBit(actor->mCondition, 3, 0);
+        ActorPlayAnim(actor->mModel, 0x658818e9UL, actor->mModel);
+        return (beh->mFlags & 8) ? 5 : 0;
     }
-
-    ConditionUpdateBit(actor->mCondition, 0, 0);
-    ConditionUpdateBit(actor->mCondition, 3, 0);
-    ActorPlayAnim(actor->mModel, 0x658818e9UL, actor->mModel);
-    return -((beh->mFlags >> 3) & 1) & 5;
+    return beh->mState;
 }
 
 // Get-next-state hook of the hydra's paralyze reaction state: a pending
