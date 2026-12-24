@@ -1564,9 +1564,12 @@ void fn_80092E88(AnimEntry* e, int track, Vec3* out, float time) {
         const Vec3* to = &e->positions[keys[i].index];
         float ratio = ClampF((t - (float)keys[i - 1].time) / (float)(keys[i].time - keys[i - 1].time), 0.0f, 1.0f);
         float inv = 1.0f - ratio;
-        out->x = from->x * inv + to->x * ratio;
-        out->y = from->y * inv + to->y * ratio;
-        out->z = from->z * inv + to->z * ratio;
+        float x = from->x * inv + to->x * ratio;
+        float y = from->y * inv + to->y * ratio;
+        float z = from->z * inv + to->z * ratio;
+        out->x = x;
+        out->y = y;
+        out->z = z;
     }
 }
 //@@8009305C
