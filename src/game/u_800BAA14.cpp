@@ -58,6 +58,12 @@ struct Waypoint {
     int edge0;    // 0x1c edge the detour started from
 };
 
+// Placement of an actor: a rotation in 20.12 fixed point (fn_8009F76C sets it to the identity) and a position.
+struct NavPlacement {
+    int rot[9]; // 0x00
+    IVec3 pos;  // 0x24
+};
+
 // The record an actor was made from; only its id is used here.
 struct ActorClass {
     u8 unk0[4]; // 0x00
@@ -191,6 +197,17 @@ struct RouteMsg {
     int value;        // 0x0c
 };
 
+// One item record of the level data; its arrays follow it there.
+struct RouteItem {
+    u8 unk0[0x50]; // 0x00
+    int count;     // 0x50
+    void* unk54;   // 0x54 `count` entries of 12 bytes
+    void* unk58;   // 0x58 `count` entries of 12 bytes
+    int unk5c;     // 0x5c
+    void* unk60;   // 0x60 `count` - 1 words
+    u8 unk64[0xc]; // 0x64
+};
+
 struct RouteTable {
     int version;   // 0x00 6
     int count;     // 0x04
@@ -200,7 +217,7 @@ struct RouteTable {
 
 extern "C" void* memset(void* dst, int val, u32 n);
 extern "C" void FileFlushBuffer(void* dst, int size); // byte-swaps a block of words
-extern "C" void fn_8009F76C(Mtx34* m);
+extern "C" void fn_8009F76C(int* rot);
 void ActorGetMatrix(Mtx34* m, Actor* actor);
 int ConditionUpdateBit(void* cond, int bit, int set);
 int HasCondition(void* cond, int bit);
@@ -223,6 +240,12 @@ extern int lbl_804D485C;        // non-zero: every route follower plans again
 extern int lbl_804D4860;        // debug: the per-route values were fetched
 extern int lbl_804D4864;        // debug: draw only one route
 extern int lbl_804D4868;        // debug: that route
+extern int lbl_804D486C;        // cleared by the item loader, like the next five
+extern int lbl_804D4870;
+extern int lbl_804D4874;
+extern int lbl_804D4878;
+extern int lbl_804D487C;
+extern int lbl_804D4880;
 extern int lbl_8044F400[128];
 
 // A point of a path under construction (scratch pool, 0x2c bytes).
@@ -253,7 +276,7 @@ enum { kMaxPathNodes = 5957, kMaxPaths = 512 };
 // item table and the pools of the detour search (up to 0x8044F400).
 static RouteInfo* gRouteList[128];
 static RouteBlock gRouteBlocks[128];
-static u32 gRouteItems[64];
+static RouteItem* gRouteItems[64];
 static u32 gPathNodeBits[kMaxPathNodes / 32 + 1]; // 0x8044A0D0
 static u32 gPathBits[kMaxPaths / 32 + 1];         // 0x8044A3BC
 static Path gPaths[kMaxPaths];                    // 0x8044A400
@@ -314,7 +337,7 @@ extern "C" int fn_800C2B0C(Vec3* pos, RouteInfo* route, float* outDist);
 extern "C" void fn_80026660(int kind, void* cb, int arg);
 extern "C" void fn_80026680(int kind, void* cb, int arg);
 // Load the item records (registered for data kind 0x11).
-extern "C" void fn_800C451C(int kind, u8* data, int size);
+extern "C" void fn_800C451C(int kind, void* buf, int size);
 int NavItemMsg(int index, int msg, RouteMsg* out);
 int NavRouteMsg(int index, int msg, RouteMsg* out);
 // Load the route records (registered for data kind 0x12).
@@ -3193,7 +3216,7 @@ static inline void NavSkipWords(u8*& data, int& left, int count) {
 extern "C" void fn_800C411C(int kind, u8* data, int size) {
     int i;
     int j;
-    Mtx34 m;
+    NavPlacement place;
     if (kind != 0x12) {
         return;
     }
@@ -3257,8 +3280,8 @@ extern "C" void fn_800C411C(int kind, u8* data, int size) {
         for (j = 0; j < gRouteBlocks[i].count; j++) {
             gRouteBlocks[i].list[j] = -1;
         }
-        fn_8009F76C(&m);
-        ActorFn8002378C((Actor*)gRouteList[i], 0x12000000 | (i & 0xFFFFFF), (int)&m, (int)NavRouteEvent,
+        fn_8009F76C(place.rot);
+        ActorFn8002378C((Actor*)gRouteList[i], 0x12000000 | (i & 0xFFFFFF), (int)&place, (int)NavRouteEvent,
                         (int)&gRouteList[i]->bounds, (int)&gRouteList[i]->bounds, 0);
     }
     bool hasLinks = size > 0 && gRoutes->linkCount * sizeof(RouteLink) != 0;
@@ -3269,6 +3292,53 @@ extern "C" void fn_800C411C(int kind, u8* data, int size) {
         GraphAddLink(gNavGraphB, lbl_804D4850[i].route, lbl_804D4850[i].unk4, (int)&lbl_804D4850[i]);
     }
     lbl_804D4860 = 0;
+}
+
+// NavItemsLoad: take the item records out of the level data.
+extern "C" void fn_800C451C(int kind, void* buf, int size) {
+    u8* data = (u8*)buf;
+    int i;
+    lbl_804D486C = 0;
+    lbl_804D4870 = 0;
+    lbl_804D4874 = 0;
+    lbl_804D4878 = 0;
+    lbl_804D487C = 0;
+    lbl_804D4880 = 0;
+    if (kind != 0x11) {
+        return;
+    }
+    if (buf == 0) {
+        return;
+    }
+    gItems = (RouteTable*)(size > 0 ? data : 0);
+    size -= sizeof(RouteTable);
+    data += sizeof(RouteTable);
+    FileFlushBuffer(gItems, sizeof(RouteTable));
+    if (gItems->version != 2) {
+        return;
+    }
+    for (i = 0; i < gItems->count; i++) {
+        gRouteItems[i] = (RouteItem*)(size > 0 ? data : 0);
+        data += sizeof(RouteItem);
+        size -= sizeof(RouteItem);
+        FileFlushBuffer(gRouteItems[i], sizeof(RouteItem));
+        if (gRouteItems[i]->count != 0) {
+            gRouteItems[i]->unk54 = data;
+            data += gRouteItems[i]->count * 12;
+            gRouteItems[i]->unk58 = data;
+            data += gRouteItems[i]->count * 12;
+            size -= gRouteItems[i]->count * 24;
+            gRouteItems[i]->unk60 = data;
+            data += (gRouteItems[i]->count - 1) * sizeof(int);
+            size -= (gRouteItems[i]->count - 1) * sizeof(int);
+        } else {
+            gRouteItems[i]->unk54 = 0;
+            gRouteItems[i]->unk58 = 0;
+        }
+        NavPlacement place;
+        fn_8009F76C(place.rot);
+        ActorFn8002378C((Actor*)gRouteItems[i], 0x11000000 | (i & 0xFFFFFF), (int)&place, (int)NavItemEvent, 0, 0, 0);
+    }
 }
 
 static inline void NavPlaceActor(Actor* actor, const Vec3* at) {
