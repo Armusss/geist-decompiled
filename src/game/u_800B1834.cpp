@@ -151,6 +151,9 @@ struct AnimEntry {
     float time;       // 0x08
 };
 
+// Decides which actors a line of sight test ignores.
+typedef int (*TraceFilter)(u32* p, u32 value);
+
 // The aim settings of the actor type.
 struct AimInfo {
     u8    pad00[0x0C];
@@ -191,7 +194,7 @@ public:
     u8        pad278[0x35C];
     float     radius;            // 0x5d4
     u8        pad5D8[0x24];
-    void*     visCallback;       // 0x5fc
+    TraceFilter visCallback;      // 0x5fc
     u8        pad600[0x04];
     int     (*callback)(Owner*, int); // 0x604
     u8        pad608[0x300];
@@ -1261,7 +1264,7 @@ extern "C" float fn_800A1418(float value);
 extern "C" void* fn_8003A3F0(int model, int field, int anim);
 extern "C" int   fn_80049940(void);
 extern "C" int   fn_80019A04(void);
-extern "C" int   fn_8001F928(void* owner, void* info, u32 flags, void* callback, int actor);
+extern "C" int   fn_8001F928(void* owner, void* info, u32 flags, TraceFilter filter, int actor);
 extern "C" int   fn_800B466C(u32* p, u32 value);
 class Actor;
 int  MemFlagIsSet(void* flags, int bit);
@@ -1319,16 +1322,22 @@ static inline u32 FlagTest(u32* flags, int bit)
     return flags[bit / 32] & (1 << (bit & 31));
 }
 
+struct IntVec {
+    int x;
+    int y;
+    int z;
+};
+
 // A bone matrix: 3x3 rotation, then the position in world units.
 struct SightMtx {
-    int rot[3][3];  // 0x00
-    int pos[3];     // 0x24
+    int   rot[3][3];  // 0x00
+    IntVec pos;       // 0x24
 };
 
 // The two end points of a line of sight test.
 struct SightLine {
-    int from[3];  // 0x00
-    int to[3];    // 0x0c
+    IntVec from;  // 0x00
+    IntVec to;    // 0x0c
 };
 
 // Pick the best visible actor out of the 16 AI_NEO_SIGHT_DATA entries: the
@@ -1339,12 +1348,12 @@ struct SightLine {
 int OwnerFindSightTarget(Owner* owner, int* actorId, float* outPos,
                          int* outPriority, u32* outFlags, int requiredFlags, int excludedFlags)
 {
-    int i;
     Vec3 offset;
     Vec3 dir;
-    int aim[3];
-    float maxDistSq;
+    IntVec aim;
+    Vec3 from;
     float minCos;
+    float maxDistSq;
 
     if (MemFlagIsSet(owner->flags270, 0x1c) != 0) {
         maxDistSq = 350000.0f * 350000.0f;
@@ -1364,38 +1373,36 @@ int OwnerFindSightTarget(Owner* owner, int* actorId, float* outPos,
     SightMtx* bones = (SightMtx*)fn_8003A3F0(owner->model, owner->modelField, ModelAnimate(owner->model, 0, 0));
 
     // Look from the eye bone when the actor names one, else from the actor's own position.
-    int eyeX;
-    int eyeY;
-    int eyeZ;
+    IntVec pos;
     int bone;
     if (QueryNameSent(owner->id, 0x832DF50A, &bone) != 0 && bone != -1) {
         SightMtx* eye = &bones[ModelFindBone(owner->model, bone)];
-        eyeX = eye->pos[0];
-        eyeY = eye->pos[1];
-        eyeZ = eye->pos[2];
-        ActorAim(aim, (Actor*)eye, 1);
+        pos.x = eye->pos.x;
+        pos.y = eye->pos.y;
+        pos.z = eye->pos.z;
+        ActorAim(&aim.x, (Actor*)eye, 1);
     } else {
-        eyeX = owner->cellX;
-        eyeY = owner->cellY;
-        eyeZ = owner->cellZ;
-        ActorAim(aim, (Actor*)owner, 1);
+        pos.x = owner->cellX;
+        pos.y = owner->cellY;
+        pos.z = owner->cellZ;
+        ActorAim(&aim.x, (Actor*)owner, 1);
     }
 
     // The actor can also give the height to look from.
     float height;
     if (QueryFloat(owner->id, 0x52AB9E79, &height) != 0) {
-        eyeZ = (int)height;
+        pos.z = (int)height;
     }
 
-    float fromX = (float)eyeX;
-    float fromY = (float)eyeY;
-    float fromZ = (float)eyeZ;
-    aim[2] = 0;
-    dir.x = (float)aim[0] * (1.0f / 4096.0f);
-    dir.y = (float)aim[1] * (1.0f / 4096.0f);
-    dir.z = (float)aim[2] * (1.0f / 4096.0f);
+    from.x = (float)pos.x;
+    from.y = (float)pos.y;
+    from.z = (float)pos.z;
+    aim.z = 0;
+    dir.x = (float)aim.x * (1.0f / 4096.0f);
+    dir.y = (float)aim.y * (1.0f / 4096.0f);
+    dir.z = (float)aim.z * (1.0f / 4096.0f);
 
-    for (i = 0; i < 16; i++) {
+    for (int i = 0; i < 16; i++) {
         ResetSlot1* record = &lbl_80449610[i];
         if (!FlagTest((u32*)&lbl_804D4820, i)) {
             continue;
@@ -1440,9 +1447,9 @@ int OwnerFindSightTarget(Owner* owner, int* actorId, float* outPos,
         }
 
         // Horizontal distance only.
-        offset.x = record->pos.x - fromX;
-        offset.y = record->pos.y - fromY;
-        offset.z = record->pos.z - fromZ;
+        offset.x = record->pos.x - from.x;
+        offset.y = record->pos.y - from.y;
+        offset.z = record->pos.z - from.z;
         offset.z = 0.0f;
         float distSq = LengthSq(&offset);
         if (owner->aim->typeId == 0x12EC1 && owner->field128 != 0x12EC1) {
@@ -1470,12 +1477,12 @@ int OwnerFindSightTarget(Owner* owner, int* actorId, float* outPos,
         }
 
         SightLine line;
-        line.from[0] = (int)fromX;
-        line.from[1] = (int)fromY;
-        line.from[2] = (int)fromZ;
-        line.to[0] = (int)record->pos.x;
-        line.to[1] = (int)record->pos.y;
-        line.to[2] = (int)record->pos.z;
+        line.from.x = (int)from.x;
+        line.from.y = (int)from.y;
+        line.from.z = (int)from.z;
+        line.to.x = (int)record->pos.x;
+        line.to.y = (int)record->pos.y;
+        line.to.z = (int)record->pos.z;
 
         if (NeoAgentIsCurrent((int)owner) == 0) {
             continue;
@@ -1497,11 +1504,8 @@ int OwnerFindSightTarget(Owner* owner, int* actorId, float* outPos,
             traceFlags |= 0x80000000;
         }
         if (skip == 0) {
-            void* callback = owner->visCallback;
-            if (callback == 0) {
-                callback = (void*)fn_800B466C;
-            }
-            if (fn_8001F928(owner, &line, traceFlags, callback, (int)msg.actor) != 0) {
+            if (fn_8001F928(owner, &line, traceFlags, owner->visCallback != 0 ? owner->visCallback : fn_800B466C,
+                            (int)msg.actor) != 0) {
                 continue;
             }
         }
