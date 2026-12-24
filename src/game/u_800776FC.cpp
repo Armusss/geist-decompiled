@@ -1962,51 +1962,58 @@ static inline void FlickerRelease(int i) {
 
 int FlickerLightMsg(int msg, Msg* m);
 
-int FlickerMsgThunk(int index, int msg, Msg* m) {
-    int* w = (int*)m;
-    if (msg == 0x6001) {
-        FlickerRelease(w[1]);
-    } else if (msg > 0x6000 || msg < 0x6000) {
-        m->actor = (Actor*)(lbl_804D4580 + index * 0x90);
-        return FlickerLightMsg(msg, m);
-    } else if (w[1] == -1) {
-        w[12] = FlickerStart(m, lbl_804D4580 + index * 0x90, NULL, NULL);
-    } else {
-        w[12] = FlickerStart(m, lbl_804D4580 + index * 0x90, FlickerNotify, NULL);
-        lbl_80423870[w[12]].cbArg = &lbl_80423870[w[12]];
-        lbl_80423870[w[12]].cbData = w[2];
-    }
-    return 1;
-}
-
-// Message handler shared by the flicker light actors.
-int FlickerLightMsg(int msg, Msg* m) {
+// Message handler of one flicker light actor. An inline: retail repeats the whole switch in
+// FlickerMsgThunk, which sits before FlickerLightMsg.
+static inline int FlickerLightHandle(int msg, Msg* m) {
     u8* a = (u8*)m->actor;
     u32* flags = &m->actor->flags4C;
-    if (msg == 0xC00) {
-        *(int*)(a + 0x60) = m->arg1;
-        ActorFn80022D98(m->actor, *(int*)(a + 0x60));
-        return 1;
-    }
-    if (msg == 6) {
-        fn_8003D8F4(*(int*)(a + 0x5C));
-        return 1;
-    }
-    if (msg == 0) {
+    switch (msg) {
+    case 0: {
         int idx = ((int)(a - lbl_804D4580)) / 0x90;
         lbl_804D4588[idx / 32] |= 1 << (idx % 32);
         lbl_804D4590++;
         return 1;
     }
-    if (msg == 0x3001) {
+    case 0xC00:
+        *(int*)(a + 0x60) = m->arg1;
+        ActorFn80022D98(m->actor, *(int*)(a + 0x60));
+        return 1;
+    case 0x3000:
+        *flags |= 1;
+        return 1;
+    case 0x3001:
         *flags &= ~1;
         return 1;
-    }
-    if (msg == 0x3000) {
-        *flags |= 1;
+    case 6:
+        fn_8003D8F4(*(int*)(a + 0x5C));
         return 1;
     }
     return 0;
+}
+
+int FlickerMsgThunk(int index, int msg, Msg* m) {
+    int* w = (int*)m;
+    switch (msg) {
+    case 0x6000:
+        if (w[1] == -1) {
+            w[12] = FlickerStart(m, lbl_804D4580 + index * 0x90, NULL, NULL);
+        } else {
+            w[12] = FlickerStart(m, lbl_804D4580 + index * 0x90, FlickerNotify, NULL);
+            lbl_80423870[w[12]].cbArg = &lbl_80423870[w[12]];
+            lbl_80423870[w[12]].cbData = w[2];
+        }
+        break;
+    case 0x6001:
+        FlickerRelease(w[1]);
+        break;
+    default:
+        m->actor = (Actor*)(lbl_804D4580 + index * 0x90);
+        return FlickerLightHandle(msg, m);
+    }
+    return 1;
+}
+int FlickerLightMsg(int msg, Msg* m) {
+    return FlickerLightHandle(msg, m);
 }
 
 // Notifies the owning actor that a pattern finished or advanced.
