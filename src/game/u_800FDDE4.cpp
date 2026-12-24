@@ -1239,72 +1239,66 @@ extern "C" void fn_80100834(void) {
 // Applies a notification setting command: the three countdown values, the "value disabled"
 // bits, the notification owner handle and the menu start requests.
 int HudNotifySet(void* state, void* data) {
-    HudNotify* n = &lbl_8045E740;
     HudMsg* m = (HudMsg*)data;
 
     switch (m->cmd) {
+    case 0x7D8C4C13:
+        lbl_8045E740.f00 = (float)m->value;
+        lbl_8045E740.flags &= ~1;
+        break;
+    case 0xA3335EB9:
+        lbl_8045E740.flags |= 1;
+        break;
+    case 0x4BA99765:
+        lbl_8045E740.f04 = (float)m->value;
+        lbl_8045E740.flags &= ~2;
+        break;
+    case 0xA3D6988B:
+        lbl_8045E740.flags |= 2;
+        break;
+    case 0x4BA99766:
+        lbl_8045E740.f08 = (float)m->value;
+        lbl_8045E740.flags &= ~4;
+        break;
+    case 0xA3D6988C:
+        lbl_8045E740.flags |= 4;
+        break;
     case 0xC6D2473B:
         ((HudState*)state)->field04 = m->value;
-        return 1;
-    case 0xA3D6988C:
-        n->flags |= 4;
-        return 1;
-    case 0xA3335EB9:
-        n->flags |= 1;
-        return 1;
-    case 0xB273F193: {
-        u32 v = (u32)m->value;
-
-        n->handle = v;
-        n->f20 = 0x9AD44CDB;
-        if (v == 0) {
-            return 1;
-        }
-        {
-            QueryMsg q;
-
-            if (SendMsg((int)v, 0x401, &q) != 0) {
-                n->f14 = *(float*)&q;
-            }
-        }
-        {
-            QueryMsg q;
-
-            q.hash = 0x6B22F882;
-            *(int*)&q.result = 0;
-            q.unk8 = 0;
-            if (SendMsg((int)v, 0x41E, &q) != 0) {
-                n->f18 = (float)(u32)q.result.name.mData;
-            }
-        }
-        return 1;
-    }
+        break;
     case 0xC53F2FC6:
+    case 0xE00D8842:
         if (m->value == 0 || m->value == 1) {
             fn_80088700(HudMenuUpdate, StrFindKeySkip(0xD6A085A8));
         } else {
-            fn_80088700(HudMenuUpdate, StrFindKeySkip(0));
+            fn_80088700(HudMenuUpdate, StrFindKeySkip(m->value));
         }
-        return 1;
-    case 0x4BA99766:
-        n->f08 = (float)(u32)m->value;
-        n->flags &= ~4;
-        return 1;
-    case 0x7D8C4C13:
-        n->f00 = (float)(u32)m->value;
-        n->flags &= ~1;
-        return 1;
-    case 0x5BC38C5A:
-        if (m->value != 0) {
-            n->f20 = m->value;
-            return 1;
-        }
+        break;
+    case 0xB273F193: {
+        HudNotify* n = &lbl_8045E740;
+
+        n->handle = m->value == -1 ? 0 : m->value;
         n->f20 = 0x9AD44CDB;
-        return 1;
-    case 0xE00D8842:
-        n->f04 = (float)(u32)m->value;
-        n->flags &= ~2;
-        return 1;
+        if (n->handle != 0) {
+            QueryMsg q;
+            Msg400 reply;
+
+            if (SendMsg(n->handle, 0x401, &reply) != 0) {
+                lbl_8045E740.f14 = reply.f10;
+            }
+            q.hash = 0x6B22F882;
+            if (SendMsg(n->handle, 0x41E, &q) != 0) {
+                lbl_8045E740.f18 = (float)*(int*)&q.result;
+            }
+        }
+        break;
+    }
+    case 0x5BC38C5A:
+        lbl_8045E740.f20 = m->value;
+        if (m->value == 0) {
+            lbl_8045E740.f20 = 0x9AD44CDB;
+        }
+        break;
     }
     return 1;
 }
