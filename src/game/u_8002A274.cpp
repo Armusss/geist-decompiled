@@ -965,6 +965,30 @@ extern "C" void fn_8002D11C(CollBox* out, Vec3* start, Vec3* delta, Vec3* axisX,
 extern "C" int fn_8002E438(Vec3* start, Vec3* delta, Vec3* worldDelta, PlaceF* world, PlaceF* toUnit, Vec3* poly,
                            int count, Vec3* outPoint, Vec3* outCenter, Vec3* outNormal, float* outT);
 
+// 0x8002CBE4: the inverse of PlaneToLocal: a point given in the plane's frame (u, v) back in space.
+extern "C" void fn_8002CBE4(Vec3* out, const Plane* plane, const Vec3* in) {
+    float ux, uy, uz;
+    Vec3 v;
+
+    if (__fabsf(plane->n.x) > __fabsf(plane->n.y)) {
+        float len = FastSqrt(plane->n.x * plane->n.x + plane->n.z * plane->n.z);
+        ux = plane->n.z / len;
+        uy = 0.0f;
+        uz = -plane->n.x / len;
+    } else {
+        float len = FastSqrt(plane->n.y * plane->n.y + plane->n.z * plane->n.z);
+        ux = 0.0f;
+        uy = plane->n.z / len;
+        uz = -plane->n.y / len;
+    }
+    v.x = uy * plane->n.z - uz * plane->n.y;
+    v.y = uz * plane->n.x - ux * plane->n.z;
+    v.z = ux * plane->n.y - uy * plane->n.x;
+    VecSet(out, ux * in->x, uy * in->x, uz * in->x);
+    VecAddScaled(out, out, &v, in->y);
+    VecAddScaled(out, out, &plane->n, -plane->d);
+}
+
 // 0x8002CD5C: ellipsoid (half axes axisX/Y/Z) moving from start by delta against the collision mesh of a stream slot;
 // faces with surface bit 8 are skipped. Stores every contact (up to max); returns their number.
 extern "C" int fn_8002CD5C(int index, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3* axisZ, Vec3* delta, int mask,
@@ -2660,7 +2684,6 @@ extern "C" int fn_80032200() {
 // ---- Functions not drafted yet (declarations only; retail assembly is used for them) ----
 
 // ---- Functions not drafted yet ----
-// TODO (not drafted yet, 0x178 bytes at 0x8002CBE4)
 // TODO (not drafted yet, 0x120 bytes at 0x80032D34)
 // TODO (not drafted yet, 0x180 bytes at 0x80032E54)
 extern "C" void fn_80032E54();
