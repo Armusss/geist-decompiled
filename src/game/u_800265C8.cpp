@@ -821,6 +821,7 @@ extern "C" int fn_8002828C(float dt, Actor* a, int unused, PlaceF* place) {
             a->flags |= 0x20000000;
         }
         if (a->unk7C != -1 && (fn_800913EC(dt, a->unk7C, 0), fn_8008EA9C(a->unk7C, 0)) != 0) {
+            Mtx34 m;
             PlaceF bone;
             AnimApply(a->unk7C, (char*)a->bone, 0, 1);
             BoneGetMatrix((Mtx34*)&bone, a->bone);
@@ -828,7 +829,6 @@ extern "C" int fn_8002828C(float dt, Actor* a, int unused, PlaceF* place) {
             bone.pos.y = a->bonePos.y;
             bone.pos.z = a->bonePos.z;
             if (a->flags & 0x100) {
-                Mtx34 m;
                 if (place != 0) {
                     a->offset = *place;
                 }
@@ -859,21 +859,21 @@ extern "C" int fn_8002828C(float dt, Actor* a, int unused, PlaceF* place) {
             }
             {
                 Actor* b = &lbl_804D4280[index];
-                LightParams* p = &lbl_804D4284[index].params;
-                p->type = b->owner;
-                p->radius = b->field74;
-                p->cone = b->field78;
-                p->flag = (b->flags >> 7) & 1;
-                p->color[0] = b->color[0];
-                p->color[1] = b->color[1];
-                p->color[2] = b->color[2];
-                p->color[3] = b->color[3];
-                p->pos[0] = b->sphere[0];
-                p->pos[1] = b->sphere[1];
-                p->pos[2] = b->sphere[2];
-                p->dir[0] = b->dir[0];
-                p->dir[1] = b->dir[1];
-                p->dir[2] = b->dir[2];
+                LightRender* r = &lbl_804D4284[index];
+                r->params.type = b->owner;
+                r->params.radius = b->field74;
+                r->params.cone = b->field78;
+                r->params.flag = (b->flags >> 7) & 1;
+                r->params.color[0] = b->color[0];
+                r->params.color[1] = b->color[1];
+                r->params.color[2] = b->color[2];
+                r->params.color[3] = b->color[3];
+                r->params.pos[0] = b->sphere[0];
+                r->params.pos[1] = b->sphere[1];
+                r->params.pos[2] = b->sphere[2];
+                r->params.dir[0] = b->dir[0];
+                r->params.dir[1] = b->dir[1];
+                r->params.dir[2] = b->dir[2];
             }
             if (a->flags & 0x40000000) {
                 int aim[3];
