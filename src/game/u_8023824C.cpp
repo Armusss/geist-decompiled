@@ -253,13 +253,19 @@ bool FollowStateRandUpdate(void* p) {
     return state->msgTarget == -1;
 }
 
+// The receiver of a 0x41E name query writes its answer over the first word of
+// the string it is handed (same shape as u_8011818C).
+struct QueryResult {
+    String name;
+};
+
 // Payload for the 0x41E lookup message: a three-word header followed by the
 // String the handler fills in (it writes its answer over the first word).
 struct NameQuery {
     u32 unk00;    // 0x00
     u32 hash;     // 0x04 - lookup hash
     u32 unk08;    // 0x08
-    String name;  // 0x0c
+    QueryResult result;  // 0x0c
 };
 
 // The 0x41E lookup.  Retail shows it inlined at every user: the reply String is
@@ -268,20 +274,20 @@ struct NameQuery {
 static inline void* LookupQuery(int target, u32 hash, u32 kind) {
     NameQuery query;
     query.hash = hash;
-    *(void**)&query.name = 0;
+    *(void**)&query.result = 0;
     query.unk08 = kind;
     SendMsg(target, 0x41E, &query);
-    return *(void**)&query.name;
+    return *(void**)&query.result;
 }
 
 // The same lookup when the caller also needs to know whether it was handled.
 static inline int LookupQuerySent(int target, u32 hash, u32 kind, int* out) {
     NameQuery query;
     query.hash = hash;
-    *(void**)&query.name = 0;
+    *(void**)&query.result = 0;
     query.unk08 = kind;
     int sent = SendMsg(target, 0x41E, &query);
-    *out = (int)*(void**)&query.name;
+    *out = (int)*(void**)&query.result;
     return sent;
 }
 
@@ -1328,11 +1334,11 @@ int FollowMarkerUpdate(Owner* owner, FollowMarkerState* state, int flag) {
     void* target;
     {
         NameQuery query;
-        *(void**)&query.name = 0;
+        *(void**)&query.result = 0;
         query.hash = 0xBDEDC248;
         query.unk08 = 0;
         SendMsg(0x4B000000, 0x41E, &query);
-        target = *(void**)&query.name;
+        target = *(void**)&query.result;
     }
     if (target != 0) {
         int rank;
