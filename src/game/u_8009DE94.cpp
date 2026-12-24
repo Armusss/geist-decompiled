@@ -2057,6 +2057,11 @@ static inline unsigned int AgentLiveHandle(unsigned int handle)
     return 0xFFFFFFFF;
 }
 
+static inline unsigned int AgentLiveId(AgentSlot* agent)
+{
+    return AgentLiveHandle(agent->id);
+}
+
 // ---------------------------------------------------------------------------
 // AINeoAgent save loader.
 //
@@ -2818,7 +2823,7 @@ extern "C" int fn_800A3210(NeoAgent* agent)
 }
 
 extern "C" int fn_800BA7FC(int id);
-extern unsigned int gNeoAgentCursor;    // id of the currently controlled agent slot
+extern int gNeoAgentCursor;    // id of the currently controlled agent slot
 
 // Whether the given agent is the one the game currently controls: the slot
 // must match gNeoAgentCursor, and the game must report a valid controlled state.
@@ -2881,7 +2886,7 @@ extern unsigned int GameEvent(int from, int event);
 unsigned int AINeoAgentFindByEvent(unsigned int event)
 {
     for (int i = 0; i < gNeoAgentExtraCount; i++) {
-        int id = AgentLiveHandle(lbl_804D47D0[i].id);
+        unsigned int id = AgentLiveId(&lbl_804D47D0[i]);
         if (event == GameEvent(-1, id)) {
             return id;
         }
@@ -2904,7 +2909,7 @@ extern "C" void* fn_800A3990(int handle)
 // or -1 when the word does not name a live agent.
 unsigned int OwnerId(Owner* owner)
 {
-    return AgentLiveHandle(((AgentSlot*)owner)->id);
+    return AgentLiveId((AgentSlot*)owner);
 }
 
 // Default state tallies, copied into a local each frame.
@@ -2917,7 +2922,7 @@ extern AgentStateCounts lbl_803443A0;
 extern int lbl_804D4798;            // global AI detail level
 extern int lbl_804D479C;            // detail level at the last switch
 extern int gNeoAgentDynamicCount;            // number of dynamic agents
-extern unsigned int gNeoAgentCursor;   // round-robin agent cursor
+extern int gNeoAgentCursor;   // round-robin agent cursor
 extern int lbl_80449098[];          // per-agent allocated bitmap
 extern const float lbl_804D6BD4;          // flatline threshold
 
@@ -3535,18 +3540,13 @@ int SaveIsBusy(void);
 // save is over (0x800), handing it the address of its own slot.
 void NeoAgentSaveNotify(void)
 {
-    AgentSaveMsg msg;
-    int offset;
-    int type;
-    int i;
+    int type = SaveIsBusy() ? 0x803 : 0x800;
 
-    type = SaveIsBusy() ? 0x803 : 0x800;
-    offset = 0;
-    for (i = 0; i < gNeoAgentExtraCount; i++) {
+    for (int i = 0; i < gNeoAgentExtraCount; i++) {
+        AgentSaveMsg msg;
+        msg.slot = &lbl_804D47D0[i];
         msg.value = 0;
-        msg.slot = (char*)lbl_804D47D0 + offset;
         SendMsg((i & 0xFFFFFF) | 0x13000000, type, &msg);
-        offset += 0x928;
     }
 }
 
