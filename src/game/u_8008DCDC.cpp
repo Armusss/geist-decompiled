@@ -33,6 +33,12 @@ struct AnimKey {
     signed char* vis;         // 0x04 (per node: visibility state)
 };
 
+// One bone track of a clip (0xC bytes).
+struct AnimTrackInfo {
+    s16 bone;                 // 0x00 (model bone, -1 none)
+    u8 pad02[0x0C - 0x02];    // 0x02
+};
+
 // One animation table entry (0x50 bytes; only the fields used here). Starts with a stream entry header.
 struct AnimEntry {
     u16 type;                 // 0x00 (1 = loaded clip, 2 = load requested, 3 = loaded and freeable, 4)
@@ -43,9 +49,10 @@ struct AnimEntry {
     u8 pad0C[0x1C - 0x0C];    // 0x0C
     u32 unk1C;                // 0x1C
     AnimKey* data;            // 0x20 (the key frames)
-    int unk24[7];             // 0x24
+    AnimTrackInfo* tracks;    // 0x24
+    int unk28[6];             // 0x28
     u16 unk40;                // 0x40 (key count)
-    u16 unk42;                // 0x42
+    u16 unk42;                // 0x42 (track count)
     u16 unk44;                // 0x44
     u16 unk46;                // 0x46
     u16 unk48;                // 0x48
@@ -145,6 +152,8 @@ struct AnimRecSet {
 extern AnimRecSet* lbl_804D4724;
 
 extern "C" void fn_80092E88(void* clip, int track, Vec3* out, float t);
+struct AnimBonePose;
+struct AnimMask;
 
 void GunStateTimerTick8017BAD0(void* p);   // 0x8017BAD0
 void GunStateStep8017BBBC(void* p);        // 0x8017BBBC
@@ -437,9 +446,151 @@ void fn_8008F4EC() {}
 extern "C" void fn_8008F4F0();
 // TODO (not drafted yet, 0x294 bytes at 0x8008F630): already named AnimApply__FiPcii in symbols.txt; real C++ signature still to be written
 // AnimApply__FiPcii
-// TODO (not drafted yet, 0x314 bytes at 0x8008F8C4)
-extern "C" void fn_8008F8C4();
-// TODO (not drafted yet, 0x424 bytes at 0x8008FBD8): fn_8008FBD8, declared above
+// Samples the record's clips into pose: the previous clip first while blending out of it.
+extern "C" int fn_8008F8C4(AnimItem* item, const u8* map, AnimBonePose* pose, AnimMask* mask);
+int fn_8008F8C4(AnimItem* item, const u8* map, AnimBonePose* pose, AnimMask* mask) {
+    AnimTable* t = lbl_804D4718;
+    if (t != 0) {
+        if (item->cur.anim >= 0 && item->cur.anim < t->count) {
+            if (t != 0 && item->cur.anim >= 0 && item->cur.anim < t->count) {
+                if ((t->entries[item->cur.anim].unk40 != 0 && t->entries[item->cur.anim].unk42 != 0) ||
+                    t->entries[item->cur.anim].unk44 != 0 || t->entries[item->cur.anim].unk46 != 0 ||
+                    t->entries[item->cur.anim].unk48 != 0) {
+                    if (item->cur.time >= 0.0f && item->cur.time <= (float)t->entries[item->cur.anim].unk1C) {
+                        if (t != 0 && item->cur.anim >= 0 && item->cur.anim < t->count && t->entries[item->cur.anim].type == 1 &&
+                            t->entries[item->cur.anim].data != 0) {
+                            if (item->unk04.z > 0.0f) {
+                                if ((!(t != 0 && item->prev.anim >= 0 && item->prev.anim < t->count) &&
+                                     (t != 0 && item->prev.anim >= 0 && item->prev.anim < t->count &&
+                                      ((t->entries[item->prev.anim].unk40 != 0 &&
+                                        t->entries[item->prev.anim].unk42 != 0) ||
+                                       t->entries[item->prev.anim].unk44 != 0 ||
+                                       t->entries[item->prev.anim].unk46 != 0 ||
+                                       t->entries[item->prev.anim].unk48 != 0) &&
+                                      item->prev.time >= 0.0f &&
+                                      item->prev.time <= (float)t->entries[item->prev.anim].unk1C)) ||
+                                    !(t != 0 && item->prev.anim >= 0 && item->prev.anim < t->count &&
+                                      t->entries[item->prev.anim].type == 1 &&
+                                      t->entries[item->prev.anim].data != 0)) {
+                                    item->prev.anim = -1;
+                                    item->unk04.z = 0.0f;
+                                    fn_8008FBD8(&item->cur, map, pose, mask, 1.0f);
+                                } else {
+                                    float weight = ClampF(1.0f - item->unk04.z / item->unk04.y, 0.0f, 1.0f);
+                                    fn_8008FBD8(&item->prev, map, pose, mask, 1.0f);
+                                    fn_8008FBD8(&item->cur, map, pose, mask, weight);
+                                }
+                            } else {
+                                fn_8008FBD8(&item->cur, map, pose, mask, 1.0f);
+                            }
+                            return 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+extern "C" void C_QUATSlerp(const Quat* p, const Quat* q, Quat* r, float t);
+extern "C" void fn_800929C0(AnimEntry* e, int track, Quat* out, float t);
+
+// Returns whether the bone's bit was already set, and sets it.
+static inline bool AnimMaskTestSet(u32& word, u32 bit) {
+    if (word & bit) {
+        return true;
+    }
+    word |= bit;
+    return false;
+}
+
+// Writes the clip's tracks at track->time into pose (bones mapped by map), blending by weight.
+void fn_8008FBD8(AnimTrack* track, const u8* map, AnimBonePose* pose, AnimMask* mask, float weight) {
+    int anim = track->anim;
+    AnimTable* t = lbl_804D4718;
+    AnimEntry* e = &t->entries[anim];
+    if (t != 0 && anim >= 0 && anim < t->count && e->type == 1) {
+        if (e->data == 0) {
+            return;
+        }
+        float time = track->time;
+        if (weight > 0.0f) {
+            if (weight >= 1.0f) {
+                if (map == 0) {
+                    fn_800929C0(e, 0, &pose->rot, time);
+                    fn_80092E88(e, 0, &pose->pos, time);
+                    mask->rot[0] |= 1;
+                    mask->pos[0] |= 1;
+                } else {
+                    int count = e->unk42;
+                    AnimTrackInfo* info = e->tracks;
+                    for (int i = 0; i < count; i++, info++) {
+                        if (info->bone >= 0) {
+                            int bone = map[info->bone];
+                            if (bone != 0xFF) {
+                                AnimBonePose* p = &pose[bone];
+                                fn_800929C0(e, i, &p->rot, time);
+                                fn_80092E88(e, i, &p->pos, time);
+                                u32 bit = 1 << (bone & 0x1F);
+                                mask->rot[bone / 32] |= bit;
+                                mask->pos[bone / 32] |= bit;
+                            }
+                        }
+                    }
+                }
+            } else {
+                if (map == 0) {
+                    if (AnimMaskTestSet(mask->rot[0], 1)) {
+                        Quat rot;
+                        fn_800929C0(e, 0, &rot, time);
+                        C_QUATSlerp(&pose->rot, &rot, &pose->rot, weight);
+                    } else {
+                        fn_800929C0(e, 0, &pose->rot, time);
+                    }
+                    if (AnimMaskTestSet(mask->pos[0], 1)) {
+                        Vec3 pos;
+                        fn_80092E88(e, 0, &pos, time);
+                        float inv = 1.0f - weight;
+                        pose->pos.x = pose->pos.x * inv + pos.x * weight;
+                        pose->pos.y = pose->pos.y * inv + pos.y * weight;
+                        pose->pos.z = pose->pos.z * inv + pos.z * weight;
+                    } else {
+                        fn_80092E88(e, 0, &pose->pos, time);
+                    }
+                } else {
+                    float inv = 1.0f - weight;
+                    int count = e->unk42;
+                    AnimTrackInfo* info = e->tracks;
+                    for (int i = 0; i < count; i++, info++) {
+                        if (info->bone >= 0) {
+                            int bone = map[info->bone];
+                            if (bone != 0xFF) {
+                                AnimBonePose* p = &pose[bone];
+                                if (AnimMaskTestSet(mask->rot[bone / 32], 1 << (bone & 0x1F))) {
+                                    Quat rot;
+                                    fn_800929C0(e, i, &rot, time);
+                                    C_QUATSlerp(&p->rot, &rot, &p->rot, weight);
+                                } else {
+                                    fn_800929C0(e, i, &p->rot, time);
+                                }
+                                if (AnimMaskTestSet(mask->pos[bone / 32], 1 << (bone & 0x1F))) {
+                                    Vec3 pos;
+                                    fn_80092E88(e, i, &pos, time);
+                                    p->pos.x = p->pos.x * inv + pos.x * weight;
+                                    p->pos.y = p->pos.y * inv + pos.y * weight;
+                                    p->pos.z = p->pos.z * inv + pos.z * weight;
+                                } else {
+                                    fn_80092E88(e, i, &p->pos, time);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 // TODO (not drafted yet, 0x13C bytes at 0x8008FFFC)
 extern "C" void fn_8008FFFC();
 //@@80090138
@@ -546,8 +697,7 @@ extern "C" void fn_8009180C();
 extern "C" void fn_80092428();
 // TODO (not drafted yet, 0x3F8 bytes at 0x800925C8)
 extern "C" void fn_800925C8();
-// TODO (not drafted yet, 0x4C8 bytes at 0x800929C0)
-extern "C" void fn_800929C0();
+// TODO (not drafted yet, 0x4C8 bytes at 0x800929C0): fn_800929C0, declared above
 // TODO (not drafted yet, 0x1D4 bytes at 0x80092E88)
 // (declared above)
 //@@8009305C
