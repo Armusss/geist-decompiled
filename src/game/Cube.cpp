@@ -1582,35 +1582,6 @@ extern "C" void fn_80008304(int status) {
     fn_800ECB18();
     lbl_804D4068 = 0;
 }
-// TODO (not drafted yet, 0x158 bytes at 0x800087E8): fn_800087E8
-// TODO (not drafted yet, 0x17C bytes at 0x8000895C): fn_8000895C
-// TODO (not drafted yet, 0x158 bytes at 0x80008F64): fn_80008F64
-// Puts the current view matrix (lbl_803CFFE4) in front of count matrices and builds their normal matrices.
-extern "C" void fn_800091D4(Mtx* src, Mtx* dst, f32 (*nrm)[3][3], int count) {
-    Mtx inv;
-
-    if (count == 0) {
-        return;
-    }
-    if (count > 1) {
-        PSMTXConcatArray((float(*)[4])lbl_803CFFE4, src, dst, count);
-    } else {
-        PSMTXConcat((float(*)[4])lbl_803CFFE4, src[0], dst[0]);
-    }
-    for (int i = 0; i < count; i++) {
-        PSMTXInvXpose(dst[i], inv);
-        nrm[i][0][0] = inv[0][0];
-        nrm[i][0][1] = inv[0][1];
-        nrm[i][0][2] = inv[0][2];
-        nrm[i][1][0] = inv[1][0];
-        nrm[i][1][1] = inv[1][1];
-        nrm[i][1][2] = inv[1][2];
-        nrm[i][2][0] = inv[2][0];
-        nrm[i][2][1] = inv[2][1];
-        nrm[i][2][2] = inv[2][2];
-    }
-}
-// TODO (not drafted yet, 0x140 bytes at 0x80009398): fn_80009398
 extern GXColor lbl_804D2528;   // fog off colour (black)
 extern int lbl_804D252C;
 extern float lbl_804D2534;
@@ -1650,6 +1621,72 @@ static inline void FogLoad() {
     }
 }
 
+extern GXColor lbl_804D255C;   // fog colour saved by fn_800087E8
+
+// Sets the fog colour for the current draw mode (mode 0: reload the stored fog settings).
+extern "C" void fn_800087E8(int mode, u8 r, u8 g, u8 b) {
+    GXColor color = {0, 0, 0, 255};
+
+    color.r = r;
+    color.g = g;
+    color.b = b;
+    if (lbl_804D252C != 0) {
+        lbl_804D406C = mode;
+        lbl_804D255C.r = color.r;
+        lbl_804D255C.g = color.g;
+        lbl_804D255C.b = color.b;
+        lbl_804D255C.a = color.a;
+        if (mode != 0) {
+            GXSetFog(GX_FOG_LIN, lbl_804D2538, lbl_804D253C, 8.0f, 48000.0f + lbl_804D2534, color);
+        } else {
+            FogLoad();
+        }
+    }
+}
+
+// FogSetParams: stores the settings and loads them if any of them changed.
+extern "C" void fn_8000895C(FogParams* in) {
+    if (lbl_804D252C != in->b || *(int*)lbl_804D4040 != *(int*)in->color || lbl_804D2538 != in->c ||
+        lbl_804D253C != in->d || lbl_804D254C != in->a) {
+        lbl_804D252C = lbl_804D2578 != 0 ? in->b : 0;
+        lbl_804D4040[0] = in->color[0];
+        lbl_804D4040[1] = in->color[1];
+        lbl_804D4040[2] = in->color[2];
+        lbl_804D4040[3] = in->color[3];
+        lbl_804D2538 = in->c;
+        lbl_804D253C = in->d;
+        lbl_804D254C = in->a;
+        FogLoad();
+    }
+}
+
+// TODO (not drafted yet, 0x158 bytes at 0x80008F64): fn_80008F64
+// Puts the current view matrix (lbl_803CFFE4) in front of count matrices and builds their normal matrices.
+extern "C" void fn_800091D4(Mtx* src, Mtx* dst, f32 (*nrm)[3][3], int count) {
+    Mtx inv;
+
+    if (count == 0) {
+        return;
+    }
+    if (count > 1) {
+        PSMTXConcatArray((float(*)[4])lbl_803CFFE4, src, dst, count);
+    } else {
+        PSMTXConcat((float(*)[4])lbl_803CFFE4, src[0], dst[0]);
+    }
+    for (int i = 0; i < count; i++) {
+        PSMTXInvXpose(dst[i], inv);
+        nrm[i][0][0] = inv[0][0];
+        nrm[i][0][1] = inv[0][1];
+        nrm[i][0][2] = inv[0][2];
+        nrm[i][1][0] = inv[1][0];
+        nrm[i][1][1] = inv[1][1];
+        nrm[i][1][2] = inv[1][2];
+        nrm[i][2][0] = inv[2][0];
+        nrm[i][2][1] = inv[2][1];
+        nrm[i][2][2] = inv[2][2];
+    }
+}
+// TODO (not drafted yet, 0x140 bytes at 0x80009398): fn_80009398
 // GfxSetting: gets (value -2) or sets one of the renderer's settings.
 extern "C" int fn_800094D8(int id, int value) {
     switch (id) {
