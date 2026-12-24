@@ -339,6 +339,9 @@ static inline int TextureBuild(TexEntry* e) {
     GXTexObj* obj = e->res->data;
 
     if (obj != 0) {
+        char* img;
+        GXTexWrapMode wrapS;
+        GXTexWrapMode wrapT;
         GXTexFmt fmt;
 
         e->res->tex = obj;
@@ -358,14 +361,14 @@ static inline int TextureBuild(TexEntry* e) {
         } else {
             fmt = GX_TF_CMPR;
         }
-        GXTexWrapMode wrapS = (GXTexWrapMode)(((e->flags >> 13) & 1) ^ 1);
-        GXTexWrapMode wrapT = (GXTexWrapMode)(((e->flags >> 18) & 1) ^ 1);
+        wrapS = (GXTexWrapMode)(((e->flags >> 13) & 1) ^ 1);
+        wrapT = (GXTexWrapMode)(((e->flags >> 18) & 1) ^ 1);
         if (e->flags & 8) {
             u16 w = e->width;
             u16 h = e->height;
             int n = e->count;
             u32 stride = GXGetTexBufferSize(w, h, fmt, 0, 0);
-            char* img = (char*)obj + n * 0x20;
+            img = (char*)(obj + n);
             for (int i = 0; i < n; i++) {
                 GXInitTexObj(obj, img, w, h, fmt, wrapS, wrapT, 0);
                 img += stride;
@@ -993,7 +996,7 @@ void fn_80010AEC(int id, int alpha) {
     lbl_804D25C8 = id;
 
     int index = TextureIndex(id);
-    u32 flags = 0;
+    int flags = 0;
     int layers = 0;
     int mode;
 
@@ -1018,14 +1021,14 @@ void fn_80010AEC(int id, int alpha) {
         case 0:
             if ((layers & 1) == 0 && lbl_804D25E0 != 0) {
                 layers |= 1;
-                flags |= e->flags;
+                flags |= lbl_804D4130[index].flags;
                 TextureBind(index, frame, GX_TEXMAP0);
             }
             break;
         case 1:
             if (lbl_804D25E4 != 0) {
                 layers |= 2;
-                flags |= e->flags | 0x100;
+                flags |= lbl_804D4130[index].flags | 0x100;
                 TextureBind(index, frame, GX_TEXMAP1);
             }
             break;
