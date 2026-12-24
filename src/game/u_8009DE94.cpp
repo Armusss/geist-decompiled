@@ -36,6 +36,19 @@ extern int lbl_80449038[12];  // shared global Q12 3x4 transform
 extern "C" float fabsf(float);
 extern "C" float sqrtf(float);
 
+// Square root through the paired-single estimates (stand-in for the FastSqrt asm block, which may only be
+// used once the whole unit matches).
+static inline float FastSqrt(float x)
+{
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = (float)__fres((float)__frsqrte(x));
+    }
+    return r;
+}
+
 // 3x4 affine matrix inverse; the source row-vector basis is copied to a local
 // first when dst and src alias.
 void MtxInvert(Mtx34* dst, Mtx34* src)
@@ -1089,7 +1102,7 @@ void BoneSetMatrix(void* outQuat, Mtx34* m)
     float m0 = m->m[0];
     float m4 = m->m[4];
     float m8 = m->m[8];
-    float trace = m8 + m0 + m4;
+    float trace = m0 + m4 + m8;
     float n;
     float len;
     float s;
@@ -1097,27 +1110,24 @@ void BoneSetMatrix(void* outQuat, Mtx34* m)
 
     if (trace > 0.0f) {
         n = 1.0f + trace;
-        len = 0.0f;
-        if (0.0f < n) {
-            len = sqrtf(n);
-        }
+        len = FastSqrt(n);
         s = 0.5f / len;
         q[3] = 0.5f * len;
         q[0] = s * (m->m[7] - m->m[5]);
         q[1] = s * (m->m[2] - m->m[6]);
         q[2] = s * (m->m[3] - m->m[1]);
     } else {
-        axis = (m0 < m4);
-        if (m->m[axis * 4] < m8) {
+        axis = 0;
+        if (m4 > m0) {
+            axis = 1;
+        }
+        if (m8 > ((float(*)[3])m)[axis][axis]) {
             axis = 2;
         }
         switch (axis) {
         case 0:
             n = 1.0f + m0 - m4 - m8;
-            len = 0.0f;
-            if (0.0f < n) {
-                len = sqrtf(n);
-            }
+        len = FastSqrt(n);
             s = 0.5f / len;
             q[0] = 0.5f * len;
             q[1] = s * (m->m[3] + m->m[1]);
@@ -1126,10 +1136,7 @@ void BoneSetMatrix(void* outQuat, Mtx34* m)
             break;
         case 1:
             n = 1.0f + m4 - m8 - m0;
-            len = 0.0f;
-            if (0.0f < n) {
-                len = sqrtf(n);
-            }
+        len = FastSqrt(n);
             s = 0.5f / len;
             q[1] = 0.5f * len;
             q[2] = s * (m->m[7] + m->m[5]);
@@ -1138,10 +1145,7 @@ void BoneSetMatrix(void* outQuat, Mtx34* m)
             break;
         case 2:
             n = 1.0f + m8 - m0 - m4;
-            len = 0.0f;
-            if (0.0f < n) {
-                len = sqrtf(n);
-            }
+        len = FastSqrt(n);
             s = 0.5f / len;
             q[2] = 0.5f * len;
             q[0] = s * (m->m[2] + m->m[6]);
@@ -1262,7 +1266,7 @@ static inline float CosSeries(float deg)
     float u7;
     float u9;
 
-    p = fabsf(deg) * (1.0f / 360.0f);
+    p = fabsf(deg) * 0.0027777776f;
     wrapped = p - ((p + 12582912.0f) - 12582912.0f);
     u = fabsf(wrapped - 2.0f * 0.25f) - 0.25f;
     u2 = u * u;
@@ -1314,42 +1318,16 @@ extern "C" float fn_800A109C(float x)
 }
 
 
-// atan2(y, x) in degrees. The ratio is folded into one of three ranges
-// (|v| <= tan(pi/8), <= tan(3*pi/8), > tan(3*pi/8)), evaluated with the
-// usual minimax arctangent polynomial, and then rotated into its quadrant.
-extern "C" float fn_800A1128(float y, float x)
+// Arctangent in radians (Cephes atanf: three ranges, minimax polynomial).
+static inline float ArcTan(float v)
 {
-    int quadrant = 0;
-    if (x < 0.0f)
-        quadrant = 2;
-    if (y < 0.0f)
-        quadrant |= 1;
-    if (x == 0.0f) {
-        if (quadrant & 1)
-            return -90.0f;
-        if (y != 0.0f)
-            return 90.0f;
-        return 0.0f;
-    }
-    if (y == 0.0f) {
-        if ((quadrant & 2) == 0)
-            return 0.0f;
-        return 180.0f;
-    }
-    float offset;
-    if (quadrant == 2)
-        offset = 3.1415927f;
-    else if (quadrant == 3)
-        offset = -3.1415927f;
-    else
-        offset = 0.0f;
-    float v = y / x;
     int neg = 0;
+    float angle;
+
     if (v < 0.0) {
         neg = -1;
         v = -v;
     }
-    float angle;
     if (v > 2.4142136f) {
         angle = 1.5707964f;
         v = -(1.0f / v);
@@ -1366,8 +1344,46 @@ extern "C" float fn_800A1128(float y, float x)
     angle = angle + (v * (s * p) + v);
     if (neg < 0)
         angle = -angle;
-    angle = angle + offset;
-    return 57.29578f * angle;
+    return angle;
+}
+
+// atan2(y, x) in degrees. The ratio is folded into one of three ranges
+// (|v| <= tan(pi/8), <= tan(3*pi/8), > tan(3*pi/8)), evaluated with the
+// usual minimax arctangent polynomial, and then rotated into its quadrant.
+extern "C" float fn_800A1128(float y, float x)
+{
+    int quadrant = 0;
+    if (x < 0.0f)
+        quadrant = 2;
+    if (y < 0.0f)
+        quadrant |= 1;
+    if (x == 0.0f) {
+        if (quadrant & 1)
+            return -90.0f;
+        if (y == 0.0f)
+            return 0.0f;
+        return 90.0f;
+    }
+    if (y == 0.0f) {
+        if (quadrant & 2)
+            return 180.0f;
+        return 0.0f;
+    }
+    float offset;
+    switch (quadrant) {
+    case 0:
+    case 1:
+    default:
+        offset = 0.0f;
+        break;
+    case 2:
+        offset = 3.1415927f;
+        break;
+    case 3:
+        offset = -3.1415927f;
+        break;
+    }
+    return 57.29578f * (ArcTan(y / x) + offset);
 }
 
 // Tangent of an angle in degrees. The angle is reduced to |r| <= pi/4 with a
@@ -1386,17 +1402,28 @@ extern "C" float fn_800A127C(float degrees)
     float nf = (float)n;
     if (n & 1) {
         n++;
-        nf = nf + 1.0;
+        nf += 1.0;
     }
-    float r = a - 0.78515625f * nf - 0.00024187565f * nf - 3.774895e-08f * nf;
+    float r = a - 0.78515625f * nf;
+    r -= 0.00024187565f * nf;
+    r -= 3.774895e-08f * nf;
     float s = r * r;
     float t;
-    if (a > 1e-4) {
-        t = r + r * s
-          * (((((0.009385402f * s + 0.0031199222f) * s + 0.024430135f) * s
-               + 0.05341128f) * s + 0.133388f) * s + 0.33333156f);
-    } else {
+    if (a <= 1e-4) {
         t = r;
+    } else {
+        t = 0.009385402f * s;
+        t += 0.0031199222f;
+        t *= s;
+        t += 0.024430135f;
+        t *= s;
+        t += 0.05341128f;
+        t *= s;
+        t += 0.133388f;
+        t *= s;
+        t += 0.33333156f;
+        t *= s * r;
+        t += r;
     }
     if (n & 2)
         t = -1.0 / t;
@@ -1535,35 +1562,35 @@ extern short lbl_80398650[];  // Q12 arctangent table, 0x400 entries
 // fn_800A1558
 extern "C" int fn_800A1558(int y, int x)
 {
-    int yNeg = 0;
     int xNeg = 0;
+    int yNeg = 0;
     int angle;
 
-    if (y == 0 && x == 0)
+    if ((x | y) == 0)
         return 0;
-    if (y < 0) {
-        y = -y;
-        yNeg = 1;
-    }
     if (x < 0) {
         x = -x;
         xNeg = 1;
     }
-    if (y < x) {
-        if (y > 0x1FFFFF)
-            y = 0x1FFFFF;
-        angle = 0x400 - lbl_80398650[(y << 10) / x];
-    } else if (x < y) {
+    if (y < 0) {
+        y = -y;
+        yNeg = 1;
+    }
+    if (x < y) {
         if (x > 0x1FFFFF)
             x = 0x1FFFFF;
-        angle = lbl_80398650[(x << 10) / y];
+        angle = 0x400 - lbl_80398650[(x << 10) / y];
+    } else if (y < x) {
+        if (y > 0x1FFFFF)
+            y = 0x1FFFFF;
+        angle = lbl_80398650[(y << 10) / x];
     } else {
         angle = 0x200;
     }
-    if (yNeg)
-        angle = 0x800 - angle;
     if (xNeg)
-        return -angle;
+        angle = 0x800 - angle;
+    if (yNeg)
+        angle = -angle;
     return angle;
 }
 
@@ -3700,19 +3727,6 @@ extern "C" int fn_800A5558(int phase, TouchActor* other, AgentSlot* self, float 
     return 1;
 }
 
-// Square root through the paired-single estimates (stand-in for the FastSqrt asm block, which may only be
-// used once the whole unit matches).
-static inline float NeoAgentSqrt(float x)
-{
-    float r;
-    if (x <= 0.0f) {
-        r = 0.0f;
-    } else {
-        r = (float)__fres((float)__frsqrte(x));
-    }
-    return r;
-}
-
 static inline void Vec3Scale(Vec3* v, float scale)
 {
     v->x *= scale;
@@ -3780,7 +3794,7 @@ extern "C" void fn_800A59B0(AgentSlot* agent)
         }
         float speedSq = vx * vx + vy * vy + vz * vz;
         float radius = FMax(1024.0f, agent->f900);
-        float speed = NeoAgentSqrt(speedSq);
+        float speed = FastSqrt(speedSq);
         ZoneObjectSetSlot18((ZoneObject*)agent->zone, speed + radius);
         ZoneUpdate(agent->zone, &agent->pos);
     }
