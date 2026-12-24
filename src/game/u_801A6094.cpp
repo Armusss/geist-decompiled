@@ -828,7 +828,6 @@ int DogActorChooseFlagSubState(Actor* actor) {
 // also honours the actor's zone slot and the interaction sub-object.
 int DogActorChooseZoneFlagSubState(Actor* actor) {
     AiStateMachine* ai = actor->ai;
-    int zone;
 
     DogActorUpdateMove(actor);
     if (HasCondition(&actor->conditions, 0x0d) != 0)
@@ -851,20 +850,23 @@ int DogActorChooseZoneFlagSubState(Actor* actor) {
     if (MemFlagIsSet(&actor->conditions, 8) != 0)
         return 7;
 
-    zone = actor->unk288;
-    if (ai->unk0C == zone) {
-        if (MemFlagIsSet(&actor->conditions, 8) == 0) {
-            if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
-                return 2;
-            if (MemFlagIsSet(&actor->conditions, 0x10) != 0)
-                return 4;
+    if (ai->unk0C != actor->unk288) {
+        switch (actor->unk288) {
+        case 1:
+        case 2:
+            return 0x0f;
+        case 3:
+            return 0x10;
+        case 0:
+        default:
+            return ai->state;
         }
-        return ai->state;
+    } else if (MemFlagIsSet(&actor->conditions, 8) == 0) {
+        if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
+            return 2;
+        if (MemFlagIsSet(&actor->conditions, 0x10) != 0)
+            return 4;
     }
-    if (zone == 3)
-        return 0x10;
-    if (zone < 3 && zone != 0 && zone > -1)
-        return 0x0f;
     return ai->state;
 }
 
