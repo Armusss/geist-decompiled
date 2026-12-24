@@ -3355,7 +3355,7 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
 // lbl_804D47D0 is the base of the dynamic agent slot array (0x928 bytes per
 // slot); the first gNeoAgentExtraCount slots are static and the following sixteen are
 // claimed through the allocated bitmap lbl_804D47E0.
-extern int lbl_804D47D8;  // static agent slot count (0 when there are none)
+extern AgentSpawn* lbl_804D47D8;  // spawn records of the static agents
 
 extern "C" int fn_8021284C(void* handle);
 extern "C" void fn_801BDDA4(void* agent);
@@ -3604,13 +3604,13 @@ void NeoAgentSystemCreate(void)
     }
 
     for (int i = 0; i < gNeoAgentExtraCount; i++) {
-        fn_800A6198(i, &((AgentSpawn*)lbl_804D47D8)[i]);
+        fn_800A6198(i, &lbl_804D47D8[i]);
     }
 }
 
 extern "C" void fn_80026680(int id, void* handler, int arg);
 extern "C" void fn_80026660(int id, void (*handler)(void), int arg);
-extern "C" void fn_800A6054(int type, unsigned char* data, int size);
+extern "C" void fn_800A6054(int type, void* data, int size);
 extern "C" void fn_800AB2B0(void);
 
 // Resets the agent system and registers the two callbacks that live in this
@@ -3636,12 +3636,14 @@ struct Msg405 {
     int selfId;                    // 0x08
     int value;                     // 0x0C
     int reply;                     // 0x10
+    int pad14[3];                  // 0x14  not set
 };
 
 struct Msg406 {
     Actor* target;                 // 0x00
     void* self;                    // 0x04
     int selfId;                    // 0x08
+    int pad0C;                     // 0x0C  not set
 };
 
 // The part of the touched actor used here.
@@ -3660,17 +3662,6 @@ struct Box;
 int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 extern "C" void fn_8016D864(void* out, void* src);
 
-// The handle of a live agent, or -1. Retail expands this in fn_800A5558 (four times) and fn_800A59B0.
-static inline unsigned int AgentHandle(void* agent)
-{
-    unsigned int handle = *(unsigned int*)((char*)agent + 0x38);
-
-    if ((int)(handle >> 24) == 0x13 && fn_800A1F94(handle)) {
-        return handle;
-    }
-    return 0xFFFFFFFF;
-}
-
 // 0x800A5558: an agent's zone event: `phase` 0 enter, 1 stay, 2 leave.
 extern "C" int fn_800A5558(int phase, TouchActor* other, AgentSlot* self, float value)
 {
@@ -3688,10 +3679,10 @@ extern "C" int fn_800A5558(int phase, TouchActor* other, AgentSlot* self, float 
     switch (phase) {
     case 0:
         enter.self = self;
-        enter.selfId = AgentHandle(self);
+        enter.selfId = AgentLiveId(self);
         enter.target = (Actor*)other;
-        enter.value = (int)value;
         enter.reply = 1;
+        enter.value = (int)value;
         other->handler(0x405, &enter);
         if (enter.reply == 0) {
             ZoneUnlinkNode((ZoneList*)self->zone, (unsigned long)other);
@@ -3699,13 +3690,13 @@ extern "C" int fn_800A5558(int phase, TouchActor* other, AgentSlot* self, float 
         break;
     case 2:
         leave.self = self;
-        leave.selfId = AgentHandle(self);
+        leave.selfId = AgentLiveId(self);
         leave.target = (Actor*)other;
         other->handler(0x406, &leave);
         break;
     case 1:
         stay.self = self;
-        stay.selfId = AgentHandle(self);
+        stay.selfId = AgentLiveId(self);
         stay.target = (Actor*)other;
         ActorGetMatrix(&selfMtx, (Actor*)self);
         ActorGetMatrix(&otherMtx, (Actor*)other);
@@ -3715,7 +3706,7 @@ extern "C" int fn_800A5558(int phase, TouchActor* other, AgentSlot* self, float 
         if ((int)(other->id >> 24) == 0xA &&
             !ModelBoneHitBox((Box*)selfBox, (Mtx34*)&selfMtx, (Box*)otherBox, (Mtx34*)&otherMtx)) {
             leave.self = self;
-            leave.selfId = AgentHandle(self);
+            leave.selfId = AgentLiveId(self);
             leave.target = (Actor*)other;
             other->handler(0x406, &leave);
             ZoneUnlinkNode((ZoneList*)self->zone, (unsigned long)other);
@@ -3856,7 +3847,7 @@ extern "C" void fn_800A59B0(AgentSlot* agent)
         }
         fn_8029B070(agent, 0);
         if (HasCondition(agent->sub270, 0xF) == 0) {
-            TalkPlay((void*)AgentHandle(agent), 8);
+            TalkPlay((void*)AgentLiveId(agent), 8);
         }
         ActorPlayAnim(agent->id, 0xDC0E188E, agent->id);
     }
@@ -3872,16 +3863,33 @@ struct NeoAgentTableHeader {
 };
 
 void FatalError(const char* message);
+
+static inline bool TableHas(int size, const int& count, unsigned int entrySize)
+{
+    return size > 0 && count * entrySize > 0;
+}
+
+// Cuts the next `count` records off the file image.
+template <class T>
+static inline T* TableTake(char*& data, int& size, const int& count)
+{
+    T* records = (T*)(TableHas(size, count, sizeof(T)) ? data : 0);
+    data += count * sizeof(T);
+    size -= count * sizeof(T);
+    return records;
+}
 extern "C" void FileFlushBuffer(void* data, int size);
 
 // 0x800A6054: chunk handler of the AI agent table (type 0x13).
-extern "C" void fn_800A6054(int type, unsigned char* data, int size)
+extern "C" void fn_800A6054(int type, void* data, int size)
 {
     if (type == 0x13) {
-        NeoAgentTableHeader* hdr = (size > 0) ? (NeoAgentTableHeader*)data : 0;
+        int left = size;
+        char* cursor = (char*)data;
+        NeoAgentTableHeader* hdr = (NeoAgentTableHeader*)(left > 0 ? cursor : 0);
+        cursor += sizeof(NeoAgentTableHeader);
+        left -= sizeof(NeoAgentTableHeader);
 
-        data += sizeof(NeoAgentTableHeader);
-        size -= sizeof(NeoAgentTableHeader);
         FileFlushBuffer(hdr, sizeof(NeoAgentTableHeader));
         if (hdr->version < 0x18) {
             FatalError("AI Template format changed:  rebuild the level");
@@ -3891,20 +3899,11 @@ extern "C" void fn_800A6054(int type, unsigned char* data, int size)
             gNeoAgentExtraCount = gNeoAgentDynamicCount = hdr->dynamicCount;
             lbl_804D47CC = hdr->count;
             if (lbl_804D47CC > 0) {
-                bool valid = false;
-                if (size > 0 && lbl_804D47CC * sizeof(AINeoAgentDef) > 0) {
-                    valid = true;
-                }
-                lbl_804D47D4 = valid ? (AgentTemplate*)data : 0;
-                data += lbl_804D47CC * sizeof(AINeoAgentDef);
-                size -= lbl_804D47CC * sizeof(AINeoAgentDef);
-                FileFlushBuffer(lbl_804D47D4, lbl_804D47CC * sizeof(AINeoAgentDef));
-                valid = false;
-                if (size > 0 && gNeoAgentDynamicCount * sizeof(AgentSpawn) > 0) {
-                    valid = true;
-                }
-                lbl_804D47D8 = valid ? (int)data : 0;
-                FileFlushBuffer((void*)lbl_804D47D8, gNeoAgentDynamicCount * sizeof(AgentSpawn));
+                lbl_804D47D4 = TableTake<AgentTemplate>(cursor, left, lbl_804D47CC);
+                FileFlushBuffer(lbl_804D47D4, lbl_804D47CC * sizeof(AgentTemplate));
+
+                lbl_804D47D8 = TableTake<AgentSpawn>(cursor, left, gNeoAgentDynamicCount);
+                FileFlushBuffer(lbl_804D47D8, gNeoAgentDynamicCount * sizeof(AgentSpawn));
             }
         }
     }
