@@ -11,12 +11,9 @@ int TargetSlotUsable(int** slot, int* other)
 {
     int* p = *slot;
 
-    if (p == other || p == 0 || (int)((unsigned)p[14] >> 24) == 0x13)
-    {
-        if (p != 0)
-            return 0;
-    }
-    return 1;
+    if ((p != other && p != 0 && (int)((unsigned)p[14] >> 24) != 0x13) || p == 0)
+        return 1;
+    return 0;
 }
 
 typedef unsigned long u32;
@@ -1458,7 +1455,7 @@ void PlayerGunFxUpdate(float dt, void* owner)
     int target;
     int cur;
 
-    if (PlayerInHost((Actor*)owner) != 0)
+    if (PlayerInHost((Actor*)p) != 0)
     {
         if (*(int*)(p + 0x708) != -1)
         {
@@ -3077,8 +3074,8 @@ int PlayerApplyFrameOffset(Player* player)
     Mtx34 mtx;
     int host;
 
-    offset[1] = *(float*)(*(u8**)(p + 0x738) + 0x74);
     offset[0] = 0.0f;
+    offset[1] = *(float*)(*(u8**)(p + 0x738) + 0x74);
     offset[2] = 0.0f;
 
     fn_800A0168(&mtx, (Mtx34*)(p + 0x1C0));
