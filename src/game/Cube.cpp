@@ -602,8 +602,8 @@ extern int lbl_804D2530;
 extern VtxDescSet lbl_8034F018[];
 extern int lbl_803D712C[];
 extern int lbl_803D7328[];
-extern int lbl_804D4074;
-extern int lbl_804D407C;
+extern u32 lbl_804D4074;   // page faults this frame
+extern u32 lbl_804D407C;   // page faults that wrote a page back
 extern int lbl_804D4034;
 extern DebugLine lbl_803D0114[0x400];
 extern float lbl_804D2544;
@@ -1718,13 +1718,99 @@ extern "C" void fn_800098B8(CameraView* view) {
     DeferSetEye(&eye);
 }
 // TODO (not drafted yet, 0x148 bytes at 0x80009EE0): GfxFrameBegin__Fv
-// TODO (not drafted yet, 0x9B8 bytes at 0x8000A028): GfxFrameSwap__Fv
+void PadUpdateAll(float dt);
+int PadPressed(int pad, int a, int button);
+int PadFindPressedPlayer(int a, int button);
+void ScreenPrintf(const char* fmt, ...);
+u32 StreamHeapFreeSize();
+int AsyncDrawWait(void);
+extern "C" void fn_8000C030(void);
+extern "C" void fn_8000B970(void);
+extern int lbl_804D40DC;    // ticks spent waiting for the asynchronous draw
+extern int lbl_804D4090;    // show the virtual memory statistics
+extern int lbl_804D2570;    // dither setting in use
+extern int lbl_804D2574;    // dither setting wanted
+extern int lbl_804D257C;    // nonzero: display lists do not save the GX context
+
+// A counter as a percentage of a total.
+#define PERCENT(count, total) (100.0f * ((float)(count) / (float)(total)))
+
+// End of a frame: shows it (waiting for a button while frames are being stepped), runs the disc and reset checks,
+// prints and clears the virtual memory statistics and applies the dither and display list settings.
+void GfxFrameSwap(void) {
+    lbl_804D4070 = 1;
+    lbl_804D40DC += AsyncDrawWait();
+    fn_8000C030();
+    if (lbl_804D2580 & 2) {
+        int player = PadFindPressedPlayer(0, 2);
+        int held = 1;
+        while (player > -1) {
+            fn_80005A64(10.0f);
+            PadUpdateAll(10.0f);
+            if (held == 1) {
+                if (PadPressed(player, 0, 2) == 0) {
+                    held = 0;
+                }
+            } else if (PadPressed(player, 0, 2) == 1) {
+                LoadingTime();
+                break;
+            }
+        }
+    }
+    SystemDiscCheck();
+    SystemResetPoll();
+    if (lbl_804D4090 != 0) {
+        ScreenPrintf("Page Faults %d (%d writes)\n", lbl_804D4074, lbl_804D407C);
+        if (lbl_804D4074 == 0) {
+            lbl_804D4074 = 1;
+        }
+        if (lbl_804D407C == 0) {
+            lbl_804D407C = 1;
+        }
+        ScreenPrintf("  Update   %2.0f%% (%2.0f%%)\n", PERCENT(lbl_803D712C[0], lbl_804D4074),
+                     PERCENT(lbl_803D7328[0], lbl_804D407C));
+        ScreenPrintf("    AI     %2.0f%% (%2.0f%%)\n", PERCENT(lbl_803D712C[12], lbl_804D4074),
+                     PERCENT(lbl_803D7328[12], lbl_804D407C));
+        ScreenPrintf("    Foo    %2.0f%% (%2.0f%%)\n", PERCENT(lbl_803D712C[10], lbl_804D4074),
+                     PERCENT(lbl_803D7328[10], lbl_804D407C));
+        ScreenPrintf("    Player %2.0f%% (%2.0f%%)\n", PERCENT(lbl_803D712C[11], lbl_804D4074),
+                     PERCENT(lbl_803D7328[11], lbl_804D407C));
+        ScreenPrintf("    Emit   %2.0f%% (%2.0f%%)\n", PERCENT(lbl_803D712C[113], lbl_804D4074),
+                     PERCENT(lbl_803D7328[113], lbl_804D407C));
+        ScreenPrintf("    FX     %2.0f%% (%2.0f%%)\n", PERCENT(lbl_803D712C[5], lbl_804D4074),
+                     PERCENT(lbl_803D7328[5], lbl_804D407C));
+        ScreenPrintf("    Link   %2.0f%% (%2.0f%%)\n", PERCENT(lbl_803D712C[14], lbl_804D4074),
+                     PERCENT(lbl_803D7328[14], lbl_804D407C));
+        ScreenPrintf("    Phys   %2.0f%% (%2.0f%%)\n", PERCENT(lbl_803D712C[13], lbl_804D4074),
+                     PERCENT(lbl_803D7328[13], lbl_804D407C));
+        ScreenPrintf("VM Latency  %d\n", lbl_804D4078);
+        ScreenPrintf("VM Idle Writes %d\n", lbl_804D40EC);
+        lbl_804D40EC = 0;
+        for (int i = 0; i < 127; i++) {
+            lbl_803D712C[i] = 0;
+            lbl_803D7328[i] = 0;
+        }
+        ScreenPrintf("VM Working Mem %d\n", StreamHeapFreeSize());
+    }
+    lbl_804D4074 = 0;
+    lbl_804D407C = 0;
+    lbl_804D4078 = 0;
+    GXSetDrawSync(0xABC);
+    if (lbl_804D2574 != lbl_804D2570) {
+        GXSetDither(lbl_804D2574 != 0);
+        lbl_804D2570 = lbl_804D2574;
+    }
+    if (lbl_804D257C != 0) {
+        GXSetMisc(GX_MT_DL_SAVE_CONTEXT, 0);
+    } else {
+        GXSetMisc(GX_MT_DL_SAVE_CONTEXT, 1);
+    }
+    fn_8000B970();
+}
 // SystemPoll: the reset-button check other modules call while busy.
 void SystemPoll(void) { SystemResetPoll(); }
 // TODO (not drafted yet, 0x170 bytes at 0x8000AC60): fn_8000AC60
 //@@8000ADDC
-int AsyncDrawWait(void);
-extern int lbl_804D40DC;
 // Waits for the asynchronous draw (adding the wait to the frame counter) and sets the copy clear colour.
 void GfxFrameEnd(void)
 {
