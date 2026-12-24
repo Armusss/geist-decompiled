@@ -265,6 +265,8 @@ struct EnemyLink {
     float f60;       // 0x60
     u8 pad64[0xBC - 0x64];
     int fBC;         // 0xBC: handle, -1 when none
+    u8 padC0[0xDC - 0xC0];
+    int (*cbDC)(int msg, void* data); // 0xDC: first chance at a message
 };
 
 struct ExtraHolder;
@@ -2314,8 +2316,204 @@ extern "C" int fn_801B35F0(int v, EnemyObj* o) {
 }
 //@@end
 
-// TODO (not drafted yet, 0x7D8 bytes at 0x801B3610): game logic
-extern "C" void fn_801B3610();
+extern "C" int fn_80019F88(void* data, Actor* actor);
+extern "C" int fn_80117FF8(EnemyLink* link, int id, void* out);
+extern "C" int U80116B28RampValue(void* owner, void* rate);
+extern "C" int fn_80116D40(void* owner, void* out);
+void Fn800F840C(int emitter, int id, int count);
+int Fn800F8A98(unsigned long id);
+int ActorFn80022FD8(Actor* a);
+
+// Arguments of the object's messages; each message reads a few of these words.
+struct EnemyHandlerArgs {
+    EnemyObj* self;  // 0x00
+    int id;          // 0x04
+    unsigned int key; // 0x08
+    EnemyObj* other0C; // 0x0C
+    EnemyObj* other10; // 0x10
+    int count;       // 0x14
+    int f18;         // 0x18
+    EnemyObj* other1C; // 0x1C
+    Vec3 pos;        // 0x20
+};
+
+// Messages 2, 3 and 4 pass another actor; retail repeats this block for each.
+static inline int EnemyMayTouch(EnemyObj* o, EnemyObj* other) {
+    if (o == 0) {
+        return 0;
+    }
+    int handle = o->data->f10;
+    if (handle != -1 && other->handle == handle) {
+        return 0xFFF0BDC1;
+    }
+    handle = o->link->fBC;
+    if (handle != -1 && other->handle == handle) {
+        return 0xFFF0BDC1;
+    }
+    if ((int)((u32)other->handle >> 24) == 2 && fn_80116E08((Actor*)o) == 0 && PlayerInHost((Actor*)other) == 0) {
+        return 0xFFF0BDC1;
+    }
+    return 0;
+}
+
+// The per-message helpers below are guesses at inlined functions: retail re-reads o->data in each and re-tests o
+// (or the payload) for null although the handler already dereferenced both.
+// Message 1.
+static inline int EnemyMayBeHeld(EnemyObj* o) {
+    if (o == 0) {
+        return 0;
+    }
+    EnemyData* d = o->data;
+    if ((fn_80116E08((Actor*)o) != 0 && d->fC == -1) || (d->fC != -1 && d->f10 != -1)) {
+        return 0xFFF0BDC1;
+    }
+    return 0;
+}
+
+// Message 0x400: state reply.
+static inline int EnemyQueryState(EnemyObj* o, Msg400* reply) {
+    if (o == 0 || reply == 0) {
+        return 0;
+    }
+    EnemyData* d = o->data;
+    reply->ownerId = OwnerId((Owner*)o);
+    reply->state = o->health > 0.0f ? 1 : 0;
+    reply->f10 = 1.0f;
+    reply->f14 = 1.0f;
+    reply->unk1C = (int)(100.0f * d->f3C);
+    if (ActorFn80022FD8((Actor*)o) == 0) {
+        reply->f10 = 0.0f;
+        reply->f14 = 0.0f;
+    }
+    if (d->fC != -1) {
+        reply->flags = 2;
+    } else {
+        reply->flags = o->link->fBC == -1 ? 1 : 2;
+    }
+    return 1;
+}
+
+// Message 0x40A: animation query.
+static inline int EnemyAnimQuery(EnemyObj* o, Msg40A* q) {
+    EnemyData* d = o->data;
+    if (o->health <= 0.0f) {
+        return 0;
+    }
+    int other;
+    if (QueryGet(&other, o->handle, 0x1C1A4CC9) != 0 && other != -1) {
+        return 0;
+    }
+    if (q->anim == 0x3CA34BD6 && d->fC != -1 && fn_800F7C64(o->itemState, 0xDC95C315) <= 0) {
+        int team = PlayerTeam(HandleToPlayer(((EnemyObj*)q->actor)->handle));
+        int enemy = PlayerTeam(HandleToPlayer(q->unk04));
+        if (enemy != team) {
+            q->result = 0x1379C466;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Message 0x41D: keyed commands.
+static inline int EnemyCommand(EnemyObj* o, Msg41D* cmd) {
+    if (o == 0) {
+        return 0;
+    }
+    if (fn_80019F88(cmd, (Actor*)o) != 0) {
+        return 1;
+    }
+    EnemyData* d = o->data;
+    switch (cmd->cmd) {
+    case 0x0C343772:
+        fn_800CD5D8(o->skill, cmd->arg);
+        return 1;
+    case 0x00E321FA:
+        d->fC = cmd->arg;
+        if (d->fC != -1) {
+            Msg400 reply;
+            SendMsg(d->fC, 0x400, &reply);
+            fn_801174B0(o, (EnemyObj*)reply.actor);
+        }
+        return 1;
+    case 0x1C1A4CC9:
+        d->f10 = cmd->arg;
+        return 1;
+    }
+    return 0;
+}
+
+// 0x801B3610: the object's message handler.
+extern "C" int fn_801B3610(int msg, EnemyHandlerArgs* args) {
+    EnemyObj* o = args->self;
+    EnemyData* d = o->data;
+    if (o->link->cbDC != 0 && o->link->cbDC(msg, args) != 0) {
+        return 1;
+    }
+    switch (msg) {
+    case 0:
+        return fn_801B2CE8(o, (EnemyDrawArgs*)args);
+    case 0x3300:
+        if (d->fC == -1 && o->link->fBC != -1) {
+            return 1;
+        }
+        if (d->fC != -1 && d->f10 != -1) {
+            return 1;
+        }
+        return 0;
+    case 0xA:
+        return fn_80116E08((Actor*)o) ? 0 : 1;
+    case 2:
+        return EnemyMayTouch(o, args->other0C);
+    case 1:
+        return EnemyMayBeHeld(o);
+    case 3:
+        return EnemyMayTouch(o, args->other10);
+    case 4:
+        return EnemyMayTouch(o, args->other1C);
+    case 0xC14:
+        return fn_801B331C(o, (EnemyReleaseMsg*)args);
+    case 0x1501: {
+        Vec3 delta;
+        delta.x = (float)o->pos.x - args->pos.x;
+        delta.y = (float)o->pos.y - args->pos.y;
+        delta.z = (float)o->pos.z - args->pos.z;
+        if (__fabsf(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z) > 90000.0f) {
+            return 0;
+        }
+        if (args->key == 0) {
+            return 0;
+        }
+        int item = Fn800F8A98(args->key);
+        if (item == 0) {
+            return 0;
+        }
+        switch (args->key) {
+        case 0x1F5A5ED3:
+            Fn800F840C(o->itemState, item, args->count);
+            return 1;
+        }
+        return 0;
+    }
+    case 0xC0A:
+        return U80116B28RampValue(o, args);
+    case 0x400:
+        return EnemyQueryState(o, (Msg400*)args);
+    case 0x401:
+        return fn_80116D40(o, args);
+    case 0x407:
+        return fn_801B2268(o, (EnemyDamageMsg*)args);
+    case 0x40A:
+        return EnemyAnimQuery(o, (Msg40A*)args);
+    case 0x41E:
+        if (fn_80117FF8(o->link, args->id, &args->other0C) != 0) {
+            return 1;
+        }
+        return fn_801B28F4(o, (EnemyQueryMsg*)args);
+    case 0x41D:
+        return EnemyCommand(o, (Msg41D*)args);
+    }
+    return 0;
+}
 
 extern "C" void fn_800CE75C();
 extern "C" void fn_800CEE08();

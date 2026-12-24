@@ -70,7 +70,9 @@ struct FoeObj {
     void* p130;      // 0x130
     u8 pad134[4];
     float dt138;     // 0x138
-    u8 pad13C[0x1E4 - 0x13C];
+    u8 pad13C[0x140 - 0x13C];
+    float f140;      // 0x140
+    u8 pad144[0x1E4 - 0x144];
     FoeTargetSlot slots[4]; // 0x1E4
     u8 pad214[0x240 - 0x214];
     u8 follow[0x28]; // 0x240
@@ -91,7 +93,10 @@ struct FoeObj {
     FoeBeh* beh;     // 0x5EC
     u8 pad5F0[0x894 - 0x5F0];
     u8 pad894[4];    // 0x894
-    u8 pad898[0x8F0 - 0x898];
+    u8 pad898[0x8B2 - 0x898];
+    u16 h8B2;        // 0x8B2: with h8B4, the range OwnerValue is compared against
+    u16 h8B4;        // 0x8B4
+    u8 pad8B6[0x8F0 - 0x8B6];
     u32 f8F0;        // 0x8F0
     u8 pad8F4[0x900 - 0x8F4];
     float f900;      // 0x900: aim radius
@@ -488,15 +493,171 @@ extern "C" float fn_8012F210(FoeObj* o, Vec3* dir) {
     return 0.7f;
 }
 
-// TODO (not drafted yet, 0x804 bytes at 0x8012F350): game logic
-extern "C" void fn_8012F350();
-
 extern "C" void fn_800B261C(void* o, int slot, FoeObj** target);
 extern "C" int fn_800B1EF4(void* o, int slot);
 extern "C" void fn_800B1F20(void* o, int slot);
 extern "C" int fn_800B1ED4(void* o, int slot);
 extern "C" int fn_800A1F94(u32 handle);
 extern "C" void fn_80162610(void* o, void* state, int value);
+
+int fn_800BB218(FoeObj* o, int cell, Vec3* from, Vec3* to, FoeObj* self, float* frac, int* hit, int* part, float radius);
+extern "C" int fn_800BF2D0(Vec3* pos);
+extern "C" void fn_800BAFF8(void* o, Vec3* dir, int hit, int part, Vec3* to, float frac, float rest);
+extern "C" void fn_800BC5A8(void* o, Vec3* pos);
+extern "C" void fn_800CCA88(void* o, int* side);
+extern "C" float fn_800E1020(Vec3* v);
+extern "C" void fn_800B2418(float time, void* o, int slot);
+int MemFlagIsSet(void* flags, int bit);
+float OwnerValue(Owner* owner, void* target);
+
+// The one-time initialiser behind the guard byte at 0x804D4CF4; retail only stores 500 to 0x804D4CF0 and never
+// reads it, so the name and the form of the initialiser are guesses.
+inline int FoeDefaultWait() { return 500; }
+
+// 0x8012F350: update of the wait state (4).
+extern "C" int fn_8012F350(FoeObj* o, FoeBeh* b) {
+    FoeObj* target;
+    int slot;
+    FoeData* d;
+    int sameTeam = 0;
+    Vec3 pos;
+    Vec3 to;
+    Vec3 dir;
+    static int sWait = FoeDefaultWait();
+
+    if (o == 0 || b == 0) {
+        return 0;
+    }
+    d = b->data;
+    if ((int)((u32)d->h4 >> 24) == 0x13 && fn_800A1F94(d->h4) == 0) {
+        d->h4 = -1;
+        RangeResetPending(o->cond);
+        return 1;
+    }
+    target = (FoeObj*)FollowGetTargetObj(o->cond);
+    if (fn_80162940(o->pad894, 0x1000) != 0) {
+        b->notify(0xE929ADB6, o);
+        return 1;
+    }
+    OwnerValue((Owner*)o, target);
+    slot = fn_800B26B8(o);
+    FoeObj* hit;
+    fn_800B261C(o, slot, &hit);
+    if (slot < 4 && fn_800B1EF4(o, slot) == 0 && hit != 0 && fn_8012E648(o, hit->handle38) != 0) {
+        Msg400 q;
+        int other;
+
+        q.actor = (Actor*)hit;
+        hit->handler(0x400, &q);
+        QueryNameOut(&other, hit->handle38, 0x6C47D293);
+        fn_800B1F20(o, slot);
+        if (!(fn_800B1ED4(o, slot) & 0x80) && (other == -1 || (int)((u32)other >> 24) != 1)) {
+            fn_800B1AB8(-1.0f, o, slot, 1);
+        }
+        if (fn_800B1ED4(o, slot) & 0x80) {
+            b->notify(0x7A16C04F, o);
+        } else {
+            int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+            int enemy = PlayerTeam(HandleToPlayer(q.ownerId));
+            if (enemy != team) {
+                d->f10 = q.ownerId;
+                if (slot == 1) {
+                    b->notify(0x64F367A2, o);
+                } else if (slot == 2) {
+                    b->notify(0x5A19E256, o);
+                }
+            } else {
+                if (slot == 1) {
+                    b->notify(0xBEDCE15E, o);
+                } else if (slot == 2) {
+                    b->notify(0xCD30830A, o);
+                }
+                return 1;
+            }
+        }
+    }
+    if (fn_8012E648(o, d->h4) == 0) {
+        d->h4 = -1;
+        b->notify(0x30A0D567, o);
+        return 1;
+    }
+    if (FollowLineCheckActorDist(o, target, 0.8f) == 0) {
+        return 1;
+    }
+    if (fn_80162940(o->pad894, 0x80) != 0 || fn_80162940(o->pad894, 0x800) != 0) {
+        return 1;
+    }
+    if (fn_802A1D04() == 3) {
+        int team = PlayerTeam(HandleToPlayer(d->h4));
+        int mine = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+        if (mine == team) {
+            sameTeam = 1;
+        }
+    }
+    if (fn_80162940(o->pad894, 2) != 0 && fn_80162940(o->pad894, 8) != 0 &&
+        (o->f5B8 > (float)rand() / 32767.0f || sameTeam)) {
+        fn_80162610(o, o->pad894, 2);
+    } else if (!sameTeam && fn_80162940(o->pad894, 1) != 0 && fn_80162940(o->pad894, 4) != 0) {
+        fn_80162610(o, o->pad894, 1);
+    }
+    if (fn_80162940(o->pad894, 0x40) != 0 || fn_80162940(o->pad894, 0x400) != 0) {
+        dir.x = (float)target->pos.x;
+        dir.y = (float)target->pos.y;
+        dir.z = (float)target->pos.z;
+        dir.x = o->fpos.x - dir.x;
+        dir.y = o->fpos.y - dir.y;
+        dir.z = o->fpos.z - dir.z;
+        fn_800E1098(&dir, &dir, 2000.0f);
+        to.x = dir.x + o->fpos.x;
+        to.y = dir.y + o->fpos.y;
+        to.z = dir.z + o->fpos.z;
+        int hitA;
+        int hitB;
+        float frac;
+        if (fn_800BB218(o, o->cell2C4, &o->fpos, &to, o, &frac, &hitA, &hitB, o->f900) != 0) {
+            float rest = fn_800E1020(&dir);
+            rest *= 1.0f - frac;
+            fn_800BAFF8(o, &dir, hitA, hitB, &to, frac, rest);
+        }
+        int cell = fn_800BF2D0(&o->fpos);
+        int other = fn_800BF2D0(&to);
+        if (other == cell) {
+            fn_800BC5A8(o, &to);
+            o->f288 = 3;
+            ConditionUpdateBit(o->cond, 0x1D, 1);
+        }
+    } else if (fn_800BAF40(o) != -1) {
+        float value = OwnerValue((Owner*)o, target);
+        if (o->f140 >= 500.0f) {
+            ConditionUpdateBit(o->cond, 0x1D, 0);
+            fn_800BBCA8(o);
+        }
+        if (MemFlagIsSet(o->cond, 0x1D) != 0 && value > (float)o->h8B2 && value < (float)o->h8B4) {
+            ConditionUpdateBit(o->cond, 0x1D, 0);
+            fn_800BBCA8(o);
+        }
+    } else {
+        pos.x = (float)target->pos.x;
+        pos.y = (float)target->pos.y;
+        pos.z = (float)target->pos.z;
+        int cell = fn_800BF2D0(&pos);
+        int other = fn_800BF2D0(&o->fpos);
+        if (other == cell) {
+            d->fC -= o->dt138;
+            if (d->fC < 0.0f) {
+                d->f8 = 0;
+                fn_800CCA88(o, &d->f8);
+                d->fC = 1000.0f * ((float)rand() / 32767.0f) + 500.0f;
+            }
+        }
+    }
+    if (fn_800BAF40(o) == -1) {
+        ConditionUpdateBit(o->cond, 0x17, 0);
+        ConditionUpdateBit(o->cond, 0x1D, 0);
+    }
+    fn_800B2418(5000.0f, o, slot);
+    return 0;
+}
 
 // Use the ability of the current slot on its target.
 // Evidence for the helper: the same 0x1F8-byte block is in fn_8012FB54 and fn_8012FFCC.
@@ -622,10 +783,6 @@ extern "C" int fn_8012FFCC(FoeObj* o, FoeBeh* b) {
 }
 
 extern "C" void fn_800B4C50(Vec3* pos, int actor, int priority, u32 flags, float value, float radius);
-int fn_800BB218(FoeObj* o, int cell, Vec3* from, Vec3* to, FoeObj* self, float* frac, int* hit, int* part, float radius);
-extern "C" int fn_800BF2D0(Vec3* pos);
-float OwnerValue(Owner* owner, void* target);
-
 // 0x80130368: update of the attack state: uses the object's weapon slot on the target it finds, then keeps
 // following the current target
 extern "C" int fn_80130368(FoeObj* o, FoeBeh* b) {

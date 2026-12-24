@@ -1256,6 +1256,19 @@ Part B:
   unit may not use until it fully matches); register names, allocator indexing forms.
 - u_80294548 fn_80294564: only 8 string-pool offset diffs.
 
+### 2026-12-24 opus-1 p76 (Phase 1 first source: eight large functions; no unit flipped; Sonnet)
+- ModInfo fn_80039958: first draft, 451 diffs (registers, two extra mr from the inlined helpers). No callers, so
+  its parameters are a guess. u_8012E648 fn_8012F350: matches (the initialiser of its static wait time is a guess).
+- u_801AE50C fn_801B3610: 13 diffs (FPR numbering in the 0x1501 distance check).
+- FearMap2 fn_801FE2D0: 66 diffs, registers only. StrHash/toupper there are a copy of ModInfo's (same body).
+- FearMap2 fn_801FEACC: first draft, 448 diffs. Retail addresses lbl_8049D208 and gFearMtx from one base, so
+  they look like one file's .bss. It takes the frame time now (fn_801FDF38 passes it on and still matches).
+- u_80227DD8 fn_80227DD8: first draft, 470 diffs, mostly stack offsets (the asm FastSqrt/VecNormalize spills are
+  missing from the C stand-ins). The large-mark "right" vector reads basis rot m[0][0], m[0][1], m[1][2].
+- u_80259AB0 fn_8025D9E8: first draft, 502 diffs (stack and FPR saves, C stand-in VecNormalize).
+- u_802C9818 fn_802C9D1C: first draft, 429 diffs raw but close in shape (register choice for two clamped
+  values, stack offsets).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

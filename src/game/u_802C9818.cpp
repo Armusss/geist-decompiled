@@ -78,10 +78,14 @@ struct Actor {
     /*0x138*/ f32 dt;
     /*0x13C*/ u8 unk13C[0x214 - 0x13C];
     /*0x214*/ int hitBone;
-    /*0x218*/ u8 unk218[0x270 - 0x218];
+    /*0x218*/ u8 unk218[0x268 - 0x218];
+    /*0x268*/ int field268;
+    /*0x26C*/ int field26C;
     /*0x270*/ u8 conditions[0x18];
     /*0x288*/ int field288;
-    /*0x28C*/ u8 unk28C[0x5F0 - 0x28C];
+    /*0x28C*/ u8 unk28C[0x2C4 - 0x28C];
+    /*0x2C4*/ int field2C4;
+    /*0x2C8*/ u8 unk2C8[0x5F0 - 0x2C8];
     /*0x5F0*/ ExtraHolder* extra;
     /*0x5F4*/ void* obj5F4;
     /*0x5F8*/ u8 unk5F8[0x604 - 0x5F8];
@@ -276,7 +280,9 @@ struct FollowNodeQuery {
 };
 
 struct FollowStateDef {
-    void* funcs[3];
+    int (*enter)(Actor* a);
+    int (*exit)(Actor* a);
+    int (*update)(Actor* a);
     const char* name;
 };
 extern "C" FollowStateDef lbl_803C5128[3];
@@ -408,6 +414,139 @@ extern "C" int fn_802C9818(int msg, void* data) {
     }
     }
     return fn_801625C8(a, a->beh, msg, data) != 0;
+}
+
+extern "C" {
+void fn_80162658(Actor* a, void* beh);
+int fn_800BEF9C(int handle);
+float fn_800A127C(float deg);
+float fn_800A1418(float deg);
+extern f32 lbl_804D3AE4;
+extern f32 lbl_804D3AE8;
+extern f32 lbl_804D3AEC;
+extern f32 lbl_804D3AF0;
+extern f32 lbl_804D3AFC;
+// Glow colours of the nodes (r, g, b, a: from and to).
+extern int lbl_804D3B04, lbl_804D3B08, lbl_804D3B0C, lbl_804D3B10;
+extern int lbl_804D3B14, lbl_804D3B18, lbl_804D3B1C, lbl_804D3B20;
+extern int lbl_804D57D0, lbl_804D57D4, lbl_804D3B24, lbl_804D3B28;
+extern int lbl_804D3B2C, lbl_804D3B30, lbl_804D3B34, lbl_804D3B38;
+}
+void EmitterDestroy(int id);
+
+// Fades out the node broken off last and stops its emitters. Inline: retail loads the state block again here
+// although the caller still holds it.
+static inline void FollowBreakUpdate(Actor* a) {
+    StateBlock* b = a->block;
+    if (b->field74 != -1) {
+        f32 old = b->field78;
+        b->field78 += a->dt;
+        if (b->field78 < 300.0f) {
+            u8 alpha = 0xFF - (int)(255.0f * b->field78 / 300.0f);
+            fn_80037EC0(a->model, sIdA[b->field74], 1, 0xFF, 0xFF, 0xFF, alpha);
+            fn_80037EC0(a->model, sIdC[b->field74], 1, 0xFF, 0xFF, 0xFF, alpha);
+        } else if (old < 300.0f) {
+            ModelNodeSetup(a->model, sIdA[b->field74], 0, 1);
+        }
+        if (b->field78 >= 350.0f && old < 350.0f) {
+            EmitterSetEnabled(b->field7C, 0);
+        }
+        if (b->field78 >= 350.0f && old < 350.0f) {
+            EmitterSetEnabled(b->field80, 0);
+        }
+        if (b->field78 >= 350.0f && old < 350.0f) {
+            EmitterSetEnabled(b->field84, 0);
+        }
+        if (b->field78 >= 3000.0f) {
+            EmitterDestroy(b->field7C);
+            EmitterDestroy(b->field80);
+            EmitterDestroy(b->field84);
+            b->field74 = -1;
+        }
+    }
+}
+
+// 0x802C9D1C: the actor's per-frame update. Animates the node colours and the stun fade, then runs the current
+// state and switches states.
+int fn_802C9D1C(void* owner) {
+    Actor* a = (Actor*)owner;
+    int i;
+
+    if (a == 0) {
+        return 0;
+    }
+    StateBlock* b = a->block;
+    if (HasCondition(a->conditions, 9) || HasCondition(a->conditions, 10) || HasCondition(a->conditions, 11)) {
+        return 1;
+    }
+
+    for (i = 0; i < 8; i++) {
+        b->b[i] += a->dt;
+        if (b->a[i] < lbl_803C5158[i]) {
+            f32 t = (b->b[i] - (lbl_804D3AEC - lbl_804D3AF0)) / lbl_804D3AEC;
+            t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+            fn_80037EC0(a->model, sIdC[i], 1, (int)(t * (lbl_804D3B14 - lbl_804D3B04) + lbl_804D3B04),
+                        (int)(t * (lbl_804D3B18 - lbl_804D3B08) + lbl_804D3B08),
+                        (int)(t * (lbl_804D3B1C - lbl_804D3B0C) + lbl_804D3B0C),
+                        (int)(t * (lbl_804D3B20 - lbl_804D3B10) + lbl_804D3B10));
+            f32 u = (b->b[i] - (lbl_804D3AE4 - lbl_804D3AE8)) / lbl_804D3AE4;
+            u = u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u);
+            fn_80037EC0(a->model, sIdA[i], 1, (int)(u * (lbl_804D3B2C - lbl_804D57D0) + lbl_804D57D0),
+                        (int)(u * (lbl_804D3B30 - lbl_804D57D4) + lbl_804D57D4),
+                        (int)(u * (lbl_804D3B34 - lbl_804D3B24) + lbl_804D3B24),
+                        (int)(u * (lbl_804D3B38 - lbl_804D3B28) + lbl_804D3B28));
+        }
+    }
+
+    if (HasCondition(a->conditions, 0x3B) != 0) {
+        f32 speed;
+        if (b->hitTimer < lbl_804D3AFC) {
+            speed = 14.0f * fn_800A127C(45.0f * ((lbl_804D3AFC - b->hitTimer) / lbl_804D3AFC)) + 1.0f;
+        } else {
+            speed = 1.0f;
+        }
+        b->field70 += 360.0f * (0.001f * a->dt) * speed;
+
+        int glow = (int)(127.0f * (1.0f + fn_800A1418(b->field70)));
+        glow = glow < 0 ? 0 : (glow > 0xFF ? 0xFF : glow);
+        for (i = 0; i < 8; i++) {
+            fn_80037EC0(a->model, sIdD[i], 1, 0xFF, (u8)glow, (u8)glow, 0xFF);
+        }
+        b->hitTimer -= a->dt;
+        if (b->hitTimer <= 0.0f) {
+            ConditionUpdateBit(a->conditions, 0x24, 0);
+            for (i = 0; i < 8; i++) {
+                b->a[i] = 0.0f;
+                b->b[i] = 0.0f;
+                ModelNodeSetup(a->model, sIdD[i], 0, 1);
+                ModelNodeSetup(a->model, sIdA[i], 1, 1);
+                fn_80037EC0(a->model, sIdA[i], 0, 0xFF, 0xFF, 0xFF, 0xFF);
+                fn_80037EC0(a->model, sIdD[i], 1, 0x32, 0x32, 0xFF, 0xFF);
+            }
+        }
+    }
+
+    FollowBreakUpdate(a);
+    if (a->field268 > fn_800BEF9C(a->field2C4)) {
+        a->field268 = fn_800BEF9C(a->field2C4);
+    }
+    if (fn_800BAF40(a) == -1) {
+        a->field288 = 0;
+        a->field26C = 0;
+    }
+
+    int next = lbl_803C5128[b->state].update(a);
+    fn_80162658(a, a->beh);
+    if (next != b->state) {
+        if (lbl_803C5128[b->state].exit(a) != 0) {
+            lbl_803C5128[next].enter(a);
+            ConditionSetBit(a->conditions, 0x40, 0);
+            ConditionSetBit(a->conditions, 0x41, 0);
+            ConditionSetBit(a->conditions, 0x43, 0);
+            ConditionSetBit(a->conditions, 0x42, 0);
+        }
+    }
+    return 1;
 }
 
 // 0x802CA508: release the state block

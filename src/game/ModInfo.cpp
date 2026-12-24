@@ -87,6 +87,17 @@ struct ModelSlot {
     /*0x6C*/ u8* data;
 };
 
+// Axis-aligned boxes; layouts as in u_8016D6BC.cpp.
+struct Box {
+    Vec3 min;
+    Vec3 max;
+};
+struct IBox {
+    IVec3 min;
+    IVec3 max;
+};
+void ShortBoxToBox(Box* dst, const SBox* src);
+
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
@@ -119,6 +130,8 @@ void fn_80007118(void* p);
 void fn_8009FC6C(Mtx34* dst, Mtx34* a, Mtx34* b);
 void fn_800A0030(Vec3* out, Mtx34* m, Vec3* v);
 void fn_800A0168(Mtx34* dst, const Mtx34* src);
+void fn_800A0094(Vec3* out, Vec3* in);     // transforms a vector by the matrix in lbl_80449068
+extern PlaceF lbl_80449068;
 void PSQUATMultiply(float* qa, float* qb, float* qr);
 extern u32 lbl_803F9998[];
 extern u8* gModInfoBits0;
@@ -630,8 +643,148 @@ extern "C" ModelNode* fn_8003A1C0(u32 model) {
 
 // TODO (not drafted yet, 0xE8 bytes at 0x800390F4)
 extern "C" void fn_800390F4();
-// TODO (not drafted yet, 0x7F4 bytes at 0x80039958)
-extern "C" void fn_80039958();
+// 0x80039958: the world bounds of a draw slot's node boxes under the matrices of a posed model. The first box
+// covers every node, the second only the nodes whose slot bit is clear or that have no bit.
+extern "C" void fn_80039958(u32 handle, Mtx34* root, Mtx34* matrices, IBox* bounds, IBox* shownBounds) {
+    if (root != 0 && matrices != 0 && bounds != 0 && shownBounds != 0) {
+        float minX = 3.4028235e38f;
+        float minY = 3.4028235e38f;
+        float minZ = 3.4028235e38f;
+        float maxX = -3.4028235e38f;
+        float maxY = -3.4028235e38f;
+        float maxZ = -3.4028235e38f;
+        float shownMinX = 3.4028235e38f;
+        float shownMinY = 3.4028235e38f;
+        float shownMinZ = 3.4028235e38f;
+        float shownMaxX = -3.4028235e38f;
+        float shownMaxY = -3.4028235e38f;
+        float shownMaxZ = -3.4028235e38f;
+        SBox* boxes = ModelBoneBoxes(handle);
+        int count = ModelBoneCount(handle);
+        u16* ids = (u16*)fn_80037B6C(handle);
+        PlaceF place;
+        Vec3 corners[8];
+        int i;
+        Mtx34* mat = matrices;
+
+        for (i = 0; i < count; i++, boxes++, mat++, ids++) {
+            Box box;
+
+            ShortBoxToBox(&box, boxes);
+            corners[0].x = box.min.x;
+            corners[0].y = box.min.y;
+            corners[0].z = box.min.z;
+            corners[1].x = box.max.x;
+            corners[1].y = box.min.y;
+            corners[1].z = box.min.z;
+            corners[2].x = box.max.x;
+            corners[2].y = box.max.y;
+            corners[2].z = box.min.z;
+            corners[3].x = box.min.x;
+            corners[3].y = box.max.y;
+            corners[3].z = box.min.z;
+            corners[4].x = box.min.x;
+            corners[4].y = box.min.y;
+            corners[4].z = box.max.z;
+            corners[5].x = box.max.x;
+            corners[5].y = box.min.y;
+            corners[5].z = box.max.z;
+            corners[6].x = box.max.x;
+            corners[6].y = box.max.y;
+            corners[6].z = box.max.z;
+            corners[7].x = box.min.x;
+            corners[7].y = box.max.y;
+            corners[7].z = box.max.z;
+            fn_800A0168((Mtx34*)&place, mat);
+            fn_8009FC6C((Mtx34*)&place, root, (Mtx34*)&place);
+            place.pos.x = ((PlaceF*)mat)->pos.x - ((PlaceF*)root)->pos.x;
+            place.pos.y = ((PlaceF*)mat)->pos.y - ((PlaceF*)root)->pos.y;
+            place.pos.z = ((PlaceF*)mat)->pos.z - ((PlaceF*)root)->pos.z;
+            fn_800A0030(&place.pos, root, &place.pos);
+            lbl_80449068 = place;
+            if (fn_80038230(handle, *ids)) {
+                int j;
+
+                for (j = 0; j < 8; j++) {
+                    Vec3 p;
+
+                    fn_800A0094(&p, &corners[j]);
+                    p.x += place.pos.x;
+                    p.y += place.pos.y;
+                    p.z += place.pos.z;
+                    if (p.x < minX) {
+                        minX = p.x;
+                    } else if (p.x > maxX) {
+                        maxX = p.x;
+                    }
+                    if (p.y < minY) {
+                        minY = p.y;
+                    } else if (p.y > maxY) {
+                        maxY = p.y;
+                    }
+                    if (p.z < minZ) {
+                        minZ = p.z;
+                    } else if (p.z > maxZ) {
+                        maxZ = p.z;
+                    }
+                    if (p.x < shownMinX) {
+                        shownMinX = p.x;
+                    } else if (p.x > shownMaxX) {
+                        shownMaxX = p.x;
+                    }
+                    if (p.y < shownMinY) {
+                        shownMinY = p.y;
+                    } else if (p.y > shownMaxY) {
+                        shownMaxY = p.y;
+                    }
+                    if (p.z < shownMinZ) {
+                        shownMinZ = p.z;
+                    } else if (p.z > shownMaxZ) {
+                        shownMaxZ = p.z;
+                    }
+                }
+            } else {
+                int j;
+
+                for (j = 0; j < 8; j++) {
+                    Vec3 p;
+
+                    fn_800A0094(&p, &corners[j]);
+                    p.x += place.pos.x;
+                    p.y += place.pos.y;
+                    p.z += place.pos.z;
+                    if (p.x < minX) {
+                        minX = p.x;
+                    } else if (p.x > maxX) {
+                        maxX = p.x;
+                    }
+                    if (p.y < minY) {
+                        minY = p.y;
+                    } else if (p.y > maxY) {
+                        maxY = p.y;
+                    }
+                    if (p.z < minZ) {
+                        minZ = p.z;
+                    } else if (p.z > maxZ) {
+                        maxZ = p.z;
+                    }
+                }
+            }
+        }
+        bounds->min.x = minX;
+        bounds->min.y = minY;
+        bounds->min.z = minZ;
+        bounds->max.x = maxX;
+        bounds->max.y = maxY;
+        bounds->max.z = maxZ;
+        shownBounds->min.x = shownMinX;
+        shownBounds->min.y = shownMinY;
+        shownBounds->min.z = shownMinZ;
+        shownBounds->max.x = shownMaxX;
+        shownBounds->max.y = shownMaxY;
+        shownBounds->max.z = shownMaxZ;
+    }
+}
 
 // Square root through the reciprocal square root estimate. Retail has the paired-single asm block
 // (ps_rsqrte/ps_res); kept in C while the unit does not fully match.
