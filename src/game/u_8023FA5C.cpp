@@ -1,6 +1,13 @@
 // u_8023FA5C.cpp: "large actor" states, aiming and follow helpers (0x8023FA5C-0x80243B0C).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include "game/msg.h"
+
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN", "",
+};
+
 // Retail calls small helpers (MemBlockInit, BlockPoolFree, ...) out of line.
 #pragma auto_inline off
 
@@ -24,19 +31,6 @@ struct Vec4 {
 
 struct Mtx34;
 struct Place;
-
-// Reference counted string base; only its destructor is used in this unit.
-class Buffer {
-public:
-    ~Buffer();
-    u8 mUnk00[0x14];  // 0x00 (first word is the vtable pointer)
-};
-
-class String : public Buffer {
-public:
-    String();
-    String(const char* text);
-};
 
 class Skin;
 
@@ -147,7 +141,7 @@ extern "C" void fn_8003F15C(float, int, int, int, Skin*, int);
 extern "C" int fn_8008EA9C(int, int);
 extern "C" int fn_800AFD20(Actor* actor);
 extern "C" void fn_8016EEF4(int handle);
-extern "C" void fn_8028C188(int* out, int, int);
+extern "C" void fn_8028C188(int* out, char* data, int length);
 int SkinnedActorOnHitEvent(int* event);
 extern "C" void fn_800913EC(int handle, Vec3* out, float time);
 extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
@@ -204,7 +198,7 @@ extern int lbl_804D54A8;
 extern int lbl_804D54AC;
 extern float lbl_804D54B0;
 extern float lbl_804D54B4;
-extern float lbl_804D9A98;
+extern const float lbl_804D9A98;
 extern int lbl_804D34F8;
 extern int lbl_804D34FC;
 extern int lbl_804D3500;
@@ -223,11 +217,87 @@ extern int lbl_804D3530;
 extern int lbl_804D3534;
 
 // Message handler of the skinned actor.
+static inline float ClampTint(float value, float low, float high)
+{
+    return value < low ? low : (value > high ? high : value);
+}
+
 int SkinnedActorOnMessage(int msg, void* p)
 {
     MsgData* data = (MsgData*)p;
 
     switch (msg) {
+    case 0:
+    {
+        Actor* actor = data->mActor;
+        Behaviour* beh = actor->mBehaviour;
+        Skin* skin;
+        int a;
+        int b;
+
+        if (actor->mTimer > 20000.0f) {
+            ActorPlayAnim(actor->mModel, 0xdbe2cae6UL, actor->mModel);
+        }
+        actor->mTimer = 0.0f;
+
+        a = fn_800AFD20(actor);
+        b = fn_8003A1F0(a, actor->mUnkF0, ModelAnimate(actor->mSkin, 0, 0));
+        skin = (Skin*)((u8*)p + 0x10);
+        if (beh->mTime18 < 700.0f) {
+            if (beh->mFlags & 4) {
+                skin = SkinBlendTint(skin, 0xff, 0, 0,
+                                     ClampTint((700.0f - beh->mTime18) / 700.0f, 0.0f, 1.0f));
+            }
+        } else {
+            beh->mFlags &= ~4;
+        }
+        if (actor->mMode == 6) {
+            return 1;
+        }
+        fn_8003F15C(1.0f, a, b, actor->mUnkD0, skin, 0);
+        return 1;
+    }
+    case 0x41E:
+    {
+        Actor* actor = data->mActor;
+        Behaviour* beh = actor->mBehaviour;
+
+        switch (data->mHash) {
+        case (int)0xad8576fa: {
+            String stateName(lbl_803BE590[beh->mState].mName);
+            String newline("\n");
+            const String& full = stateName + newline;
+            fn_8028C188(&data->mOut1, full.mData, full.mLength);
+            return 0;
+        }
+        case 0x7d45bf64:
+            data->mOut1 = 1;
+            return 1;
+        case 0x4a1b522d:
+            data->mOut1 = ((beh->mFlags >> 1) & 1) ^ 1;
+            return 1;
+        }
+        return 0;
+    }
+    case 0x41D:
+    {
+        Actor* actor = data->mActor;
+        Behaviour* beh = actor->mBehaviour;
+
+        switch (data->mHash) {
+        case 0x7a1c0ef3:
+            if (data->mOut1 != 0) {
+                beh->mNextState = 9;
+                lbl_803BE590[beh->mState].mCanChange(actor, beh->mNextState);
+                lbl_803BE590[beh->mNextState].mEnter(actor);
+                return 1;
+            }
+            return 1;
+        }
+        return 0;
+    }
+    case 0x407:
+        return SkinnedActorOnHitEvent((int*)p);
     case 0x408:
     {
         Actor* actor = data->mActor;
@@ -262,95 +332,26 @@ int SkinnedActorOnMessage(int msg, void* p)
         data->mHash = 1;
         return 1;
     }
-    case 0:
+    case 0xC14:
     {
-        Actor* actor = data->mActor;
-        Behaviour* beh = actor->mBehaviour;
-        Skin* skin;
-        int a;
-        int b;
+        Behaviour* beh = data->mActor->mBehaviour;
 
-        if (actor->mTimer > 20000.0f) {
-            ActorPlayAnim(actor->mModel, 0xdbe2cae6UL, actor->mModel);
-        }
-        actor->mTimer = 0.0f;
-
-        a = fn_800AFD20(actor);
-        b = ModelAnimate(actor->mSkin, 0, 0);
-        b = fn_8003A1F0(a, actor->mUnkF0, b);
-
-        skin = (Skin*)((u8*)p + 0x10);
-        if (beh->mTime18 >= 700.0f) {
-            beh->mFlags &= ~4;
-        } else if (beh->mFlags & 4) {
-            float t = (700.0f - beh->mTime18) / 700.0f;
-            if (t < 0.0f) {
-                t = 0.0f;
-            } else if (t > 1.0f) {
-                t = 1.0f;
-            }
-            skin = SkinBlendTint(skin, 0xff, 0, 0, t);
-        }
-        if (actor->mMode == 6) {
+        switch (data->mOut1) {
+        case 0x7bda2b92:
+            beh->mFlags &= ~8;
             return 1;
         }
-        fn_8003F15C(1.0f, a, b, actor->mUnkD0, skin, 0);
-        return 1;
+        return 0;
     }
     case 10:
     {
         int state = data->mActor->mBehaviour->mState;
 
-        if (state != 9 && state != 7) {
-            return 0;
-        }
-        return 1;
-    }
-    case 0x407:
-        return SkinnedActorOnHitEvent((int*)p);
-    case 0x41D:
-    {
-        Actor* actor = data->mActor;
-        Behaviour* beh = actor->mBehaviour;
-
-        if (data->mHash != 0x7a1c0ef3) {
-            return 0;
-        }
-        if (data->mOut1 != 0) {
-            beh->mNextState = 9;
-            lbl_803BE590[beh->mState].mCanChange(actor, beh->mNextState);
-            lbl_803BE590[beh->mNextState].mEnter(actor);
-        }
-        return 1;
-    }
-    case 0x41E:
-    {
-        Actor* actor = data->mActor;
-        Behaviour* beh = actor->mBehaviour;
-
-        if (data->mHash == 0x4a1b522d) {
-            data->mOut1 = ((beh->mFlags >> 1) & 1) ^ 1;
-            return 1;
-        }
-        if (data->mHash == 0xad8576fa) {
-            String stateName(lbl_803BE590[beh->mState].mName);
-            String prefix("");
-            const String& full = stateName + prefix;
-            fn_8028C188(&data->mOut1, ((int*)&full)[1], ((int*)&full)[2]);
-            return 0;
-        }
-        if (data->mHash == 0x7d45bf64) {
-            data->mOut1 = 1;
+        if (state == 9 || state == 7) {
             return 1;
         }
         return 0;
     }
-    case 0xC14:
-        if (data->mOut1 != 0x7bda2b92) {
-            return 0;
-        }
-        data->mActor->mBehaviour->mFlags &= ~8;
-        return 1;
     default:
         return 0;
     }
@@ -422,10 +423,10 @@ int SkinnedActorUpdateBehaviour(void* owner)
     }
 
     if (beh->mFxHandle != -1) {
-        float t = beh->mFxTimer;
-        Vec4 color = lbl_8034A1F0;
-        BoneQuery buf;
         Vec3 pos;
+        BoneQuery buf;
+        Vec4 color = lbl_8034A1F0;
+        float t = beh->mFxTimer;
 
         color.x = lbl_804D353C * t;
         color.y = lbl_804D54B0 * t;
@@ -708,6 +709,7 @@ struct Mtx34 {
 struct TargetBoneReply {
     u8 mUnk00[0x18];  // 0x00
     u32 mFlags;       // 0x18
+    u32 mUnk1C;       // 0x1C
 };
 
 // 0x18 byte transform of the target handed to the bone hit test.
@@ -796,11 +798,14 @@ int HydraGetNextState(Actor* actor)
         int sent = SendMsg(target->mModel, 0x400, &reply);
 
         if (sent != 0 && (reply.mFlags & 2) != 0) {
-            Vec3 offset = {100.0f, 100.0f, 100.0f};
+            Vec3 offset;
             Mtx34 mtx;
             TargetBoneXform xform;
             Box pos;
 
+            offset.x = 100.0f;
+            offset.y = 100.0f;
+            offset.z = 100.0f;
             ActorGetMatrix(&mtx, target);
             fn_8016D864(&xform, *(int*)((u8*)target + 0x40));
 
@@ -833,32 +838,26 @@ int HydraGetNextState(Actor* actor)
 
             if (found) {
                 AimAtBoneMsg msg;
-                BoneHitBox* hitBox = (BoneHitBox*)(hitBoxes + bone * 0x30);
-                int* targetOffset = (int*)target->mMsgBlock24;
-                int hx;
-                int hy;
-                int hz;
+                BoneHitBox* hitBox;
+                int* targetOffset;
 
                 memset(&msg, 0, 0x5c);
                 msg.mUnk14 = 0x1f336d;
                 msg.mUnk4C = 1.0f;
-                msg.mUnk3C = -1;
-                msg.mUnk40 = -1;
-                msg.mUnk44 = -1;
+                msg.mUnk3C = msg.mUnk40 = msg.mUnk44 = -1;
                 msg.mUnk0C = 0.001f * (10000.0f * actor->mDeltaTime);
                 msg.mTarget = target;
                 msg.mOwner = actor;
                 msg.mModel = actor->mModel;
 
-                hx = (int)hitBox->mPosX;
-                hy = (int)hitBox->mPosY;
-                hz = (int)hitBox->mPosZ;
-                msg.mBonePosX = hx;
-                msg.mBonePosY = hy;
-                msg.mBonePosZ = hz;
-                msg.mDeltaX = targetOffset[0] - hx;
-                msg.mDeltaY = targetOffset[1] - hy;
-                msg.mDeltaZ = targetOffset[2] - hz;
+                hitBox = (BoneHitBox*)(hitBoxes + bone * 0x30);
+                msg.mBonePosX = (int)hitBox->mPosX;
+                msg.mBonePosY = (int)hitBox->mPosY;
+                msg.mBonePosZ = (int)hitBox->mPosZ;
+                targetOffset = (int*)target->mMsgBlock24;
+                msg.mDeltaX = targetOffset[0] - msg.mBonePosX;
+                msg.mDeltaY = targetOffset[1] - msg.mBonePosY;
+                msg.mDeltaZ = targetOffset[2] - msg.mBonePosZ;
 
                 SendMsg(target->mModel, 0x407, &msg);
             }
@@ -892,8 +891,8 @@ int HydraGetHitNextState(Actor* actor)
         if (beh->mTime14 <= 0.0f) {
             beh->mTime10 = 0.0f;
             beh->mPad22 = beh->mPad22 - 1;
-            tmp = (u32)rand();
-            beh->mTime14 = 400.0f * ((float)tmp / 32767.0f) + 900.0f;
+            float random = (float)rand() / 32767.0f;
+            beh->mTime14 = 400.0f * random + 900.0f;
             tmp = fn_800A1BC8(*(int*)((u8*)actor->mDataC4 + 0x14),
                               *(int*)((u8*)actor->mDataC4 + 0x1c),
                               0x20ee36, 0, 0);
@@ -903,15 +902,14 @@ int HydraGetHitNextState(Actor* actor)
         }
     }
 
-    if (fn_8008EA9C(actor->mUnkD4, 1) == 1 || beh->mPad22 > 0 ||
-        beh->mState != 3 || beh->mTime10 <= 1000.0f) {
-        return beh->mState;
+    if (fn_8008EA9C(actor->mUnkD4, 1) != 1 && beh->mPad22 <= 0 &&
+        beh->mState == 3 && beh->mTime10 > 1000.0f) {
+        ConditionUpdateBit(actor->mCondition, 0, 0);
+        ConditionUpdateBit(actor->mCondition, 3, 0);
+        ActorPlayAnim(actor->mModel, 0x658818e9UL, actor->mModel);
+        return (beh->mFlags & 8) ? 5 : 0;
     }
-
-    ConditionUpdateBit(actor->mCondition, 0, 0);
-    ConditionUpdateBit(actor->mCondition, 3, 0);
-    ActorPlayAnim(actor->mModel, 0x658818e9UL, actor->mModel);
-    return -((beh->mFlags >> 3) & 1) & 5;
+    return beh->mState;
 }
 
 // Get-next-state hook of the hydra's paralyze reaction state: a pending
@@ -1225,8 +1223,9 @@ int HydraEnterBehaviourState3(Actor* actor)
             }
         }
         if (beh->mPad22 <= 0) {
-            actor->mBehaviour->mState = 5;
-            actor->mBehaviour->mNextState = 0;
+            Behaviour* current = actor->mBehaviour;
+            current->mState = 5;
+            current->mNextState = 0;
             SkinnedActorPlayAnimSet(actor, 0x19, 0);
             fn_8016F120(lbl_804D3520, actor->mMsgBlock24);
             ConditionSetBit(actor->mCondition, 7, 1);
@@ -1244,6 +1243,10 @@ int HydraEnterBehaviourState3(Actor* actor)
     return 1;
 }
 
+// Retail's turn clamp compares, branches around the branch and copies, as these inline helpers do.
+inline float Min(float a, float b) { return a < b ? a : b; }
+inline float Max(float a, float b) { return a > b ? a : b; }
+
 // Advances the skinned actor's model animation and rebuilds its placement
 // matrix. While condition 0xC is set the matrix comes from a skeleton bone (or
 // from the euler angles when the model is not bound); with condition 0xD the
@@ -1251,14 +1254,14 @@ int HydraEnterBehaviourState3(Actor* actor)
 // towards zero and integrated. Descriptive name; retail: 0x80241C0C.
 void SkinnedActorUpdateModel(Actor* actor)
 {
-    Vec3 angles;
     Vec3 offset;
-    Mtx34 actorMtx;
+    Vec3 angles;
     Mtx34 mtx;
+    Mtx34 actorMtx;
     int* ipos;
     float* placePos;
-    float angle;
     float speed;
+    float angle;
     float step;
     float scale;
     int anim;
@@ -1272,12 +1275,13 @@ void SkinnedActorUpdateModel(Actor* actor)
         if (fn_8008EA9C(actor->mUnkD4, 0) != 0) {
             if (HasCondition(actor->mCondition, 0xC) != 0) {
                 BoneGetMatrix(&mtx, (void*)actor->mUnkF0);
-                MtxGetEuler(&angles, &mtx);
+                MtxGetEuler(&actor->mAngles, &mtx);
                 PlacementToMatrix((Place*)actor, &mtx);
                 placePos = (float*)((u8*)actor->mUnkF0 + 0x10);
                 actor->mPos.x = placePos[0];
                 actor->mPos.y = placePos[1];
                 actor->mPos.z = placePos[2];
+                placePos = (float*)((u8*)actor->mUnkF0 + 0x10);
                 ipos[0] = (int)placePos[0];
                 ipos[1] = (int)placePos[1];
                 ipos[2] = (int)placePos[2];
@@ -1334,16 +1338,10 @@ void SkinnedActorUpdateModel(Actor* actor)
         speed = *(float*)((u8*)actor->mDataC4 + 0xC0);
     }
     if (angle > 1.1920929e-07f) {
-        step = speed * actor->mDeltaTime / 1000.0f;
-        if (step > angle) {
-            step = angle;
-        }
+        step = Min(speed * actor->mDeltaTime / 1000.0f, angle);
         actor->mAngles.z = actor->mAngles.z + step;
     } else if (angle < -1.1920929e-07f) {
-        step = -(speed * actor->mDeltaTime / 1000.0f);
-        if (step < angle) {
-            step = angle;
-        }
+        step = Max(-(speed * actor->mDeltaTime / 1000.0f), angle);
         actor->mAngles.z = actor->mAngles.z + step;
     }
 
@@ -1373,9 +1371,9 @@ void SkinnedActorUpdateModel(Actor* actor)
     offset.y = 0.0f;
     offset.z = 0.0f;
     fn_800A0030(&offset, &actorMtx, &offset);
-    mtx.mTranslation.x = mtx.mTranslation.x + offset.x;
-    mtx.mTranslation.y = mtx.mTranslation.y + offset.y;
-    mtx.mTranslation.z = mtx.mTranslation.z + offset.z;
+    mtx.mTranslation.x = offset.x + mtx.mTranslation.x;
+    mtx.mTranslation.y = offset.y + mtx.mTranslation.y;
+    mtx.mTranslation.z = offset.z + mtx.mTranslation.z;
     ModelSetMatrix(actor->mSkin, &mtx, (char*)actor->mUnkF0);
 }
 
@@ -2233,13 +2231,6 @@ struct PlayerAnimSet {
 };
 
 // Message 0x41E payload sent to the host's model (name is a guess).
-struct DashAnimQuery {
-    Actor* mActor;  // 0x00
-    u32 mHash;      // 0x04
-    int mResult;    // 0x08
-    String mName;   // 0x0C
-};
-
 // Large actor object; only the words touched by the functions below are known.
 struct LargeActor {
     u8 mUnk00[0x38];              // 0x00
@@ -2278,8 +2269,7 @@ struct LargeActor {
     u8 mUnk1D6C[0x1DA0 - 0x1D6C]; // 0x1D6C
     int mUnk1DA0;                 // 0x1DA0
     u8 mUnk1DA4[0x26C4 - 0x1DA4]; // 0x1DA4
-    PlayerAnimSet** mAnimSets;    // 0x26C4
-    u8 mUnk26C8[0x26D8 - 0x26C8]; // 0x26C8
+    PlayerAnimSet* mAnimSets[5];  // 0x26C4, one per possession slot
     int mUnk26D8;                 // 0x26D8
 };
 
@@ -2347,32 +2337,42 @@ void PlayerDashCheck(Actor* actorBase)
 void PlayerDashStart(Actor* actorBase)
 {
     LargeActor* actor = (LargeActor*)actorBase;
-    DashAnimQuery query;
-    PlayerAnimSet* set;
+    int slot;
     int index;
 
     PlayerResetGunTimer(actorBase);
     actor->mUnk1DA0 = 0;
     if (actor->mHost != 0) {
-        query.mActor = actorBase;
-        query.mHash = 0x801EFD79;
-        query.mResult = 0;
-        if (SendMsg(actor->mHost->mModel, 0x41E, &query) != 0)
-            index = actor->mUnk7D0 + query.mResult * 2;
+        DashHost* host = actor->mHost;
+        int choice;
+        int found;
+
+        {
+            int model = host->mModel;
+            QueryMsg query;
+
+            *(int*)&query.result = 0;
+            query.hash = 0x801EFD79;
+            query.unk8 = 0;
+            found = SendMsg(model, 0x41E, &query);
+            choice = *(int*)&query.result;
+        }
+        if (found != 0)
+            index = actor->mUnk7D0 + choice * 2;
         else
             index = actor->mUnk7D0 +
-                    ActorPlayAnim(actor->mHost->mModel, 0x4AFBF22FUL, actor->mModel) * 2;
+                    ActorPlayAnim(host->mModel, 0x4AFBF22FUL, actor->mModel) * 2;
     } else {
         index = actor->mUnk7D0;
     }
-    set = actor->mAnimSets[PlayerInHost(actorBase)];
-    actor->mUnk98 = fn_800A1BC8(0x3506D0CE, set->mUnk28, actor->mUnk7CC, index, 0);
+    slot = PlayerInHost(actorBase);
+    actor->mUnk98 = fn_800A1BC8(0x3506D0CE, actor->mAnimSets[slot]->mUnk28, actor->mUnk7CC, index, 0);
     actor->mFlags |= 0x20020;
     actor->mUnk78 = 1;
     actor->mEventCallback = DashOnEvent;
     actor->mUnkA4 = 0x18;
     actor->mUnk26D8 = 0;
-    actor->mUnkF0 = fn_800A1BC8(set->mUnk14, set->mUnk1C, 0x2A1A099, 0, 0);
+    actor->mUnkF0 = fn_800A1BC8(actor->mAnimSets[slot]->mUnk14, actor->mAnimSets[slot]->mUnk1C, 0x2A1A099, 0, 0);
     actor->mUnkFC = 0x10;
     actor->mUnkE4 = 0;
     actor->mUnk1C00 = 0;

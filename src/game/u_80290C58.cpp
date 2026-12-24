@@ -1,6 +1,8 @@
 // u_80290C58.cpp: host follow, offset and carrier states (0x80290C58-0x80294548).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include "game/string.h"
+
 // u_80290C58.cpp: host actor behaviour-state dispatch and message handling.
 // Type and function names are descriptive guesses based on the code.
 
@@ -150,25 +152,10 @@ struct HostFireMsg {
 struct HostNotify {
     void* object;                 // 0x00
     s32 value;                    // 0x04
+    s32 unk08[2];                 // 0x08, size from the sender's stack frame
 };
 
 struct Owner;
-
-// String objects are 0x14 bytes: Buffer's vptr plus four words of storage.
-class Buffer {
-public:
-    virtual ~Buffer();
-    u8* data;                     // 0x04
-    u32 length;                   // 0x08
-    u32 capacity;                 // 0x0c
-    u32 flags;                    // 0x10
-};
-
-class String : public Buffer {
-public:
-    String();
-    String(const char* text);
-};
 
 String operator+(const String& left, const String& right);
 
@@ -186,136 +173,141 @@ void AnimBankUnref(unsigned long bank, unsigned long anim);
 extern s32 lbl_804D3804;
 extern s32 lbl_804D3808;
 
-extern float lbl_804DA5F0;
-extern float lbl_804DA600;
-extern float lbl_804DA604;
-extern float lbl_804DA608;
-extern float lbl_804DA638;
+extern const float lbl_804DA5F0;
+extern const float lbl_804DA600;
+extern const float lbl_804DA604;
+extern const float lbl_804DA608;
+extern const float lbl_804DA638;
 
 int HasCondition(void* state, int condition);
 // From a shared header: names of the ghost actions (the table itself is unused here). It opens this
 // file's string pool at 0x8034B5D8; the firing messages and demon FX names follow.
 static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN", "",
 };
 
 // 0x80290CCC: message handler of the host actor.
+// Retail re-reads host->behaviour for this, and repeats it in several message cases: an inline helper.
+static inline void HostSetFiring(Host* host, int firing)
+{
+    HostBehaviour* behaviour = host->behaviour;
+
+    if (firing) {
+        if ((behaviour->flags & 0x40) != 0 && (behaviour->flags & 1) != 0) {
+            behaviour->flags &= ~1;
+            behaviour->timer = 0.0f;
+            fn_802997B0(host, lbl_804D3808);
+        }
+    } else {
+        if ((behaviour->flags & 1) == 0 && (behaviour->flags & 0x80) == 0) {
+            behaviour->flags |= 1;
+            behaviour->timer = 0.0f;
+            fn_802997B0(host, lbl_804D3804);
+        }
+    }
+}
+
+// The query reply's 0/1 byte is normalised again at the call site.
+static inline unsigned char HostFireBlocked(HostBehaviour* behaviour)
+{
+    unsigned char blocked = 0;
+
+    if ((behaviour->flags & 1) != 0 || (behaviour->flags & 4) != 0) {
+        blocked = 1;
+    }
+    return blocked;
+}
+
 int HostHandleMessage(int msg, void* payload)
 {
     HostMsg* data = (HostMsg*)payload;
     Host* host = data->host;
     HostBehaviour* behaviour = host->behaviour;
 
-    if (msg == 0x41d) {
+    switch (msg) {
+    case 0xc00:
+        if ((behaviour->flags & 4) != 0) {
+            HostNotify notify;
+            notify.object = behaviour->weapon;
+            notify.value = data->hash;
+            SendMsg(behaviour->target, 0xc00, &notify);
+        }
+        return 0;
+    case 0x401:
+        data->f10 = data->host->field904;
+        data->f14 = (float)data->host->anim->unk30;
+        return 1;
+    case 0x400:
+        data->hash = OwnerId((Owner*)data->host);
+        data->value = host->field904 > 0.0f ? 1 : 0;
+        data->f10 = (float)(HostFireBlocked(behaviour) != 0);
+        data->f14 = lbl_804DA5F0;
+        data->i18 = 2;
+        data->i1c = 0;
+        return 1;
+    case 0x41d:
         if (fn_80019F88(payload) != 0) {
             return 1;
         }
-        if (data->hash == -0xa5b8d44) {
-            if (data->value == 0) {
-                behaviour->flags &= ~0x80;
-            } else {
+        switch (data->hash) {
+        case 0x34bccf8d:
+            HostSetFiring(host, data->value);
+            return 1;
+        case (int)0xf5a472bc:
+            if (data->value != 0) {
                 behaviour->flags |= 0x40;
                 behaviour->flags |= 0x80;
-                if ((behaviour->flags & 0x40) != 0 && (behaviour->flags & 1) != 0) {
-                    behaviour->flags &= ~1;
-                    behaviour->timer = 0.0f;
-                    fn_802997B0(host, lbl_804D3808);
-                }
-            }
-            return 1;
-        }
-        if (data->hash == -0x274ecbf0) {
-            if (data->value == 0) {
-                behaviour->flags &= ~0x40;
-                if ((behaviour->flags & 1) == 0 && (behaviour->flags & 0x80) == 0) {
-                    behaviour->flags |= 1;
-                    behaviour->timer = 0.0f;
-                    fn_802997B0(host, lbl_804D3804);
-                }
+                HostSetFiring(host, 1);
             } else {
-                behaviour->flags |= 0x40;
+                behaviour->flags &= ~0x80;
             }
             return 1;
-        }
-        if (data->hash == 0x34bccf8d) {
-            if (data->value == 0) {
-                if ((behaviour->flags & 1) == 0 && (behaviour->flags & 0x80) == 0) {
-                    behaviour->flags |= 1;
-                    behaviour->timer = 0.0f;
-                    fn_802997B0(host, lbl_804D3804);
-                }
-            } else if ((behaviour->flags & 0x40) != 0 && (behaviour->flags & 1) != 0) {
-                behaviour->flags &= ~1;
-                behaviour->timer = 0.0f;
-                fn_802997B0(host, lbl_804D3808);
+        case (int)0xd8b13410:
+            if (data->value != 0) {
+                behaviour->flags |= 0x40;
+            } else {
+                behaviour->flags &= ~0x40;
+                HostSetFiring(host, 0);
             }
             return 1;
         }
         return 0;
-    }
-
-    if (msg < 0x41d) {
-        if (msg == 0x400) {
-            data->hash = OwnerId((Owner*)host);
-            data->value = 0.0f < host->field904;
-            bool firing = ((behaviour->flags & 1) != 0) || ((behaviour->flags & 4) != 0);
-            data->f10 = (float)firing;
-            data->f14 = lbl_804DA5F0;
-            data->i18 = 2;
-            data->i1c = 0;
-            return 1;
-        }
-        if (msg < 0x400) {
-            if (msg == 6) {
-                HostFireMsg fire;
-                fire.host = host;
-                fire.unk04 = data->hash;
-                fire.unk08 = data->unk08;
-                fire.unk0c = data->value;
-                if (behaviour->weapon != 0) {
-                    SendMsg(*(int*)((u8*)behaviour->weapon + 0x38), 6, &fire);
-                }
-                if (fire.unk04 == 0) {
-                    AnimBankUnref(host->anim->bank, host->anim->anim);
-                } else {
-                    fn_800A1860(host->anim->bank, host->anim->anim);
-                }
-                return 0;
-            }
-        } else if (msg < 0x402) {
-            data->f10 = host->field904;
-            data->f14 = (float)host->anim->unk30;
-            return 1;
-        }
-    } else {
-        if (msg == 0xc00) {
-            if ((behaviour->flags & 4) != 0) {
-                HostNotify notify;
-                notify.object = behaviour->weapon;
-                notify.value = data->hash;
-                SendMsg(behaviour->target, 0xc00, &notify);
-            }
-            return 0;
-        }
-        if (msg < 0x41f) {
-            if (data->hash != -0x527a8906) {
-                return 0;
-            }
+    case 0x41e:
+        switch (data->hash) {
+        case (int)0xad8576fa: {
             // The retail code keeps this String alive across the append below.
             String name;
             {
                 String stateName((const char*)lbl_803C2B38[behaviour->state].typeName);
                 String prefix("\n");
-                String text = stateName + prefix;
-                fn_8028C188((u8*)data + 0xc, (const char*)text.data, text.length);
+                const String& text = stateName + prefix;
+                fn_8028C188(&data->value, text.mData, text.mLength);
             }
-            if (behaviour->mode == 2) {
-                fn_8028C258((u8*)data + 0xc, "Host is firing\n");
-            } else if (behaviour->mode > 0 && behaviour->mode < 2) {
-                fn_8028C258((u8*)data + 0xc, "Carrier is firing\n");
+            switch (behaviour->mode) {
+            case 2:
+                fn_8028C258(&data->value, "Host is firing\n");
+                break;
+            case 1:
+                fn_8028C258(&data->value, "Carrier is firing\n");
+                break;
             }
             return 0;
         }
+        }
+        return 0;
+    case 6: {
+        HostFireMsg fire = *(HostFireMsg*)payload;
+
+        if (behaviour->weapon != 0) {
+            SendMsg(*(int*)((u8*)behaviour->weapon + 0x38), 6, &fire);
+        }
+        if (fire.unk04 != 0) {
+            fn_800A1860(host->anim->bank, host->anim->anim);
+        } else {
+            AnimBankUnref(host->anim->bank, host->anim->anim);
+        }
+        return 0;
+    }
     }
     return 0;
 }
@@ -417,11 +409,11 @@ int FxFind(const char* name);
 void ConditionUpdateBit(void* state, int bit, int value);
 
 extern s32    lbl_804D3800;
-extern float  lbl_804DA60C;
+extern const float  lbl_804DA60C;
 extern double lbl_804DA5F8;
 extern const float lbl_804DA610;
 extern const float lbl_804DA614;
-extern float  lbl_804DA618;
+extern const float  lbl_804DA618;
 
 // Scratch transform handed to the effect helper.
 struct FxTransform {
@@ -430,6 +422,31 @@ struct FxTransform {
     float z;                      // 0x08
     float w;                      // 0x0c
     float scale;                  // 0x10
+};
+
+struct Vec3f {
+    float x;                      // 0x00
+    float y;                      // 0x04
+    float z;                      // 0x08
+};
+
+// Retail computes all three differences before converting any of them.
+static inline void Vec3fSet(float* out, float x, float y, float z)
+{
+    out[0] = x;
+    out[1] = y;
+    out[2] = z;
+}
+
+// Request block for the carried-weapon spawn.
+struct HostSpawnParams {
+    s32 type;                     // 0x00
+    s32 unk04;                    // 0x04
+    s32 unk08;                    // 0x08
+    s32 unk0c;                    // 0x0c
+    s32 unk10[2];                 // 0x10
+    Vec3f pos;                    // 0x18
+    FxTransform transform;        // 0x24
 };
 
 // 0x80291414: create the host's behaviour state and, for the two carrier
@@ -481,52 +498,51 @@ void HostInitBehaviour(void* owner)
         lbl_804D3808 = FxFind("DemonCarrier_Disappear");
     }
 
-    s32 params[6];
-    params[2] = 0;
-    params[1] = 0;
-    params[3] = 0;
-    params[0] = host->anim->field120;
+    HostSpawnParams params;
+    params.unk08 = 0;
+    params.unk04 = 0;
+    params.unk0c = 0;
+    params.type = host->anim->field120;
 
-    if (params[0] == -0x5ae969f2 || params[0] == 0x11e66fec) {
+    if (params.type != -0x5ae969f2 && params.type != 0x11e66fec) {
+        behaviour->weapon = 0;
+        behaviour->flags |= 1;
+    } else {
         behaviour->flags |= 4;
 
         // The converted host coordinates are cleared again before the
         // scratch transform is initialised (as in retail).
-        float px = (float)host->i24;
-        float py = (float)host->i28;
-        float pz = (float)host->i2c;
-        FxTransform transform;
-        px = 0.0f;
-        py = 0.0f;
-        pz = 0.0f;
-        fn_8016D6A8(&transform);
+        params.pos.x = (float)host->i24;
+        params.pos.y = (float)host->i28;
+        params.pos.z = (float)host->i2c;
+        params.pos.x = 0.0f;
+        params.pos.y = 0.0f;
+        params.pos.z = 0.0f;
+        fn_8016D6A8(&params.transform);
 
-        behaviour->target = fn_800A2DE8(params, 0, 0, 0);
-        if (behaviour->target == -1) {
+        behaviour->target = fn_800A2DE8(&params, 0, 0, 0);
+        if (behaviour->target != -1) {
+            behaviour->weapon = (Host*)fn_800A3990();
+            if (behaviour->weapon != 0) {
+                ((Host*)behaviour->weapon)->field110 = fn_80298550;
+                ((Host*)behaviour->weapon)->field124 = fn_8029509C;
+                ((Host*)behaviour->weapon)->field104 = 0;
+                ((Host*)behaviour->weapon)->field120 = fn_8029509C;
+                ((Host*)behaviour->weapon)->fieldFC = 0;
+                ((Host*)behaviour->weapon)->field108 = 0;
+                ((Host*)behaviour->weapon)->field10c = 0;
+                ((Host*)behaviour->weapon)->field100 = 0;
+                ((Host*)behaviour->weapon)->field118 = fn_80295094;
+            }
+            fn_801627A4((Host*)behaviour->weapon, (u8*)behaviour->weapon + 0x894,
+                        ((Host*)behaviour->weapon)->anim->field174);
+            ConditionSetBit((u8*)behaviour->weapon + 0x270, 3, 1);
+            ConditionSetBit((u8*)behaviour->weapon + 0x270, 1, 1);
+        } else {
             behaviour->flags |= 4;
             behaviour->weapon = 0;
             behaviour->flags |= 1;
-        } else {
-            Host* weapon = (Host*)fn_800A3990();
-            behaviour->weapon = weapon;
-            if (weapon != 0) {
-                weapon->field110 = fn_80298550;
-                weapon->field124 = fn_8029509C;
-                weapon->field104 = 0;
-                weapon->field120 = fn_8029509C;
-                weapon->fieldFC = 0;
-                weapon->field108 = 0;
-                weapon->field10c = 0;
-                weapon->field100 = 0;
-                weapon->field118 = fn_80295094;
-            }
-            fn_801627A4(weapon, (u8*)weapon + 0x894, weapon->anim->field174);
-            ConditionSetBit((u8*)weapon + 0x270, 3, 1);
-            ConditionSetBit((u8*)weapon + 0x270, 1, 1);
         }
-    } else {
-        behaviour->weapon = 0;
-        behaviour->flags |= 1;
     }
 }
 
@@ -554,17 +570,16 @@ int HostAppearUpdate(void* owner)
 
 // Helpers used by the carrier's lunge state (still fn_/lbl_ placeholders).
 extern "C" int  fn_800BAF40(void* owner);
-extern "C" int  fn_800BB218(float speed, void* owner, int filter, float* origin,
-                            float* direction, void* context, float* outScale,
-                            int* outA, int* outB);
+extern "C" int  fn_800BB218(void* owner, int filter, float* origin, float* direction, void* context,
+                            float* outScale, int* outA, int* outB, float speed);
 extern "C" void fn_800BC5A8(void* owner, float* position);
 extern "C" void fn_800E1098(float length, float* direction, float* out);
 extern "C" void FollowGetTargetPos(void* state, float* out);
 void FollowSetTargetObj(void* state, void* target);
 extern "C" int  fn_8016325C(void* object);
 
-extern float lbl_804DA61C;
-extern float lbl_804DA620;
+extern const float lbl_804DA61C;
+extern const float lbl_804DA620;
 
 // 0x802917E8: lunge update of the carrier's behaviour. Returns whether the
 // state may keep running.
@@ -606,8 +621,8 @@ int HostLungeUpdate(void* owner)
                 target[1] = target[1] + direction[1];
                 target[2] = target[2] + direction[2];
                 ConditionUpdateBit(host->field270, 4, 0);
-                if (fn_800BB218(host->f900, host, host->i2c4, &host->x84,
-                                target, host, &scale, &outA, &outB) != 0) {
+                if (fn_800BB218(host, host->i2c4, &host->x84,
+                                target, host, &scale, &outA, &outB, host->f900) != 0) {
                     scale = lbl_804DA620 * scale;
                     target[0] = (target[0] - host->x84) * scale + host->x84;
                     target[1] = (target[1] - host->y88) * scale + host->y88;
@@ -854,6 +869,7 @@ int HostTimerCountdownUpdate(void* owner)
                 lbl_803C2B38[7].action(host);
             }
         }
+        return 0;
     }
     return 0;
 }
@@ -863,12 +879,6 @@ struct Vec3i {
     s32 x;                        // 0x00
     s32 y;                        // 0x04
     s32 z;                        // 0x08
-};
-
-struct Vec3f {
-    float x;                      // 0x00
-    float y;                      // 0x04
-    float z;                      // 0x08
 };
 
 // Vertical segment handed to the ground trace helper.
@@ -1019,7 +1029,7 @@ int HostFleeEnterState(void* owner)
     host->i288 = 1;
 
     float random = (float)rand();
-    behaviour->field14 = lbl_804DA614 * (random / lbl_804DA610) + lbl_804DA614;
+    behaviour->field14 = (random / lbl_804DA610) * lbl_804DA614 + lbl_804DA614;
     behaviour->timer = 0.0f;
 
     fn_800BBCA8(host);
@@ -1048,8 +1058,8 @@ void FollowLineCheck(void* state, void* target);
 int  FollowLineCheckActorDist(void* state, void* target, float distance);
 float OwnerValue(Owner* owner, void* target);
 
-extern float lbl_804DA624;
-extern float lbl_804DA628;
+extern const float lbl_804DA624;
+extern const float lbl_804DA628;
 
 // 0x8029252C: follow-line check update of the carrier's behaviour. Keeps the
 // actor's follow target in sync and runs the line-of-sight check while the
@@ -1131,7 +1141,7 @@ extern "C" int  fn_80162940(void* object, int index);
 extern "C" int  fn_8000DDD0(void);
 
 extern const float lbl_804DA62C;
-extern float lbl_804DA630;
+extern const float lbl_804DA630;
 
 // 0x80292784: enter action of the follow-line behaviour state (state 5).
 bool HostFollowLineAction(void* owner)
@@ -1173,25 +1183,25 @@ int HostFollowLineCheckUpdate(void* owner)
     void* target;
 
     int type = fn_800B26B8();
-    if (type == 4) {
+    if (type != 4) {
+        if (fn_800B1EF4(host, type) == 0) {
+            fn_800B22F8(host, type);
+            fn_800B261C(host, type, &target);
+            if (target == 0 || fn_800B22F8(host, type) > 1) {
+                RangeResetPending(host->field270);
+                return 1;
+            }
+            fn_800B2418(lbl_804DA624, host, type);
+            fn_800B1F20(host, type);
+            fn_800B1AB8(lbl_804DA628, host, type, 1);
+        }
+
+        if (fn_800B2454(host, type) == 0) {
+            fn_800B2418(lbl_804DA624, host, type);
+        }
+    } else {
         RangeResetPending(host->field270);
         return 1;
-    }
-
-    if (fn_800B1EF4(host, type) == 0) {
-        fn_800B22F8(host, type);
-        fn_800B261C(host, type, &target);
-        if (target == 0 || fn_800B22F8(host, type) > 1) {
-            RangeResetPending(host->field270);
-            return 1;
-        }
-        fn_800B2418(lbl_804DA624, host, type);
-        fn_800B1F20(host, type);
-        fn_800B1AB8(lbl_804DA628, host, type, 1);
-    }
-
-    if (fn_800B2454(host, type) == 0) {
-        fn_800B2418(lbl_804DA624, host, type);
     }
 
     target = FollowGetTargetObj(host->field270);
@@ -1199,26 +1209,24 @@ int HostFollowLineCheckUpdate(void* owner)
         return 1;
     }
 
-    if ((behaviour->flags & 4) == 0) {
+    if (behaviour->flags & 4) {
+        if (FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
+            if ((float)rand() / lbl_804DA610 < lbl_804DA630 &&
+                fn_80162940((u8*)weapon + 0x894, 2) != 0 &&
+                fn_80162940((u8*)weapon + 0x894, 8) != 0) {
+                fn_80162610(weapon, (u8*)weapon + 0x894, 2);
+                behaviour->mode = 2;
+            } else if (fn_80162940((u8*)weapon + 0x894, 1) != 0 &&
+                       fn_80162940((u8*)weapon + 0x894, 4) != 0) {
+                fn_80162610(weapon, (u8*)weapon + 0x894, 1);
+                behaviour->mode = 2;
+            }
+        }
+    } else {
         behaviour->field34 = behaviour->field34 - host->field138 / host->field91c;
         if (behaviour->field34 < 0.0f &&
             FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
             return 1;
-        }
-    } else {
-        if (FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
-            if (lbl_804DA630 <= (float)rand() / lbl_804DA610 ||
-                fn_80162940((u8*)weapon + 0x894, 2) == 0 ||
-                fn_80162940((u8*)weapon + 0x894, 8) == 0) {
-                if (fn_80162940((u8*)weapon + 0x894, 1) != 0 &&
-                    fn_80162940((u8*)weapon + 0x894, 4) != 0) {
-                    fn_80162610(weapon, (u8*)weapon + 0x894, 1);
-                    behaviour->mode = 2;
-                }
-            } else {
-                fn_80162610(weapon, (u8*)weapon + 0x894, 2);
-                behaviour->mode = 2;
-            }
         }
     }
 
@@ -1226,7 +1234,21 @@ int HostFollowLineCheckUpdate(void* owner)
         return 1;
     }
 
-    if ((behaviour->flags & 0x10) == 0) {
+    if (behaviour->flags & 0x10) {
+        fn_800CCFE8(host, &behaviour->field08, 500);
+        behaviour->field14 = behaviour->field14 - host->field138 / host->field91c;
+        if (behaviour->field14 <= 0.0f ||
+            FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
+            fn_800BC56C(host, target);
+            host->i288 = 1;
+            if ((behaviour->flags & 4) == 0) {
+                host->i288 = 2;
+            }
+            behaviour->field08 = 0;
+            behaviour->flags &= ~0x10;
+            behaviour->field14 = 500.0f;
+        }
+    } else {
         if (fn_800BAF40(host) == -1) {
             fn_800BC56C(host, target);
             if (fn_800BAF40(host) == -1) {
@@ -1242,20 +1264,6 @@ int HostFollowLineCheckUpdate(void* owner)
             behaviour->field14 = 500.0f;
             behaviour->flags |= 0x10;
         }
-    } else {
-        fn_800CCFE8(host, &behaviour->field08, 500);
-        behaviour->field14 = behaviour->field14 - host->field138 / host->field91c;
-        if (behaviour->field14 <= 0.0f ||
-            FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
-            fn_800BC56C(host, target);
-            host->i288 = 1;
-            if ((behaviour->flags & 4) == 0) {
-                host->i288 = 2;
-            }
-            behaviour->field08 = 0;
-            behaviour->flags &= ~0x10;
-            behaviour->field14 = 500.0f;
-        }
     }
 
     if ((behaviour->flags & 4) == 0) {
@@ -1268,16 +1276,16 @@ int HostFollowLineCheckUpdate(void* owner)
         }
     }
 
-    if (0.0f < behaviour->field20 && (behaviour->flags & 4) == 0 &&
+    if (behaviour->field20 > 0.0f && (behaviour->flags & 4) == 0 &&
         fn_8000DDD0() % 1000 < 300) {
-        if (lbl_803C2B38[behaviour->state].check(host) != 0) {
+        if (lbl_803C2B38[host->behaviour->state].check(host) != 0) {
             lbl_803C2B38[5].action(host);
         }
     }
     return 0;
 }
 
-extern float lbl_804DA638;
+extern const float lbl_804DA638;
 
 // 0x80292CC0: exit action of the carrier's chase state. The behaviour's
 // approach timer is scaled down, the movement condition is cleared and, when
@@ -1358,7 +1366,7 @@ bool HostBehaviourCancelMove(void* owner)
     return true;
 }
 
-extern float lbl_804DA63C;
+extern const float lbl_804DA63C;
 
 // 0x80292E7C: activate the behaviour in follow state 3. Resets two condition
 // bits, selects animation bank 1 and reports the state-change event once.
@@ -1825,8 +1833,8 @@ int HostFollowLineCarryUpdate(void* owner)
         float scale;
         int outA;
         int outB;
-        if (fn_800BB218(host->f900, host, host->i2c4, &host->x84,
-                        (float*)&position, host, &scale, &outA, &outB) != 0) {
+        if (fn_800BB218(host, host->i2c4, &host->x84,
+                        (float*)&position, host, &scale, &outA, &outB, host->f900) != 0) {
             float norm = fn_800E1020(&offset);
             fn_800BAFF8(host, (float*)&offset, outA, outB, (float*)&position,
                         scale, norm * (lbl_804DA5F0 - scale));
@@ -1941,8 +1949,8 @@ int HostRecoilAction(void* owner)
         float scale;
         int outA;
         int outB;
-        if (fn_800BB218(host->f900, host, host->i2c4, &host->x84,
-                        (float*)&position, host, &scale, &outA, &outB) != 0) {
+        if (fn_800BB218(host, host->i2c4, &host->x84,
+                        (float*)&position, host, &scale, &outA, &outB, host->f900) != 0) {
             float norm = fn_800E1020(&offset);
             fn_800BAFF8(host, (float*)&offset, outA, outB, (float*)&position,
                         scale, norm * (lbl_804DA5F0 - scale));
@@ -1971,8 +1979,8 @@ int HostRecoilAction(void* owner)
     return 1;
 }
 
-extern float lbl_804DA640;
-extern float lbl_804DA644;
+extern const float lbl_804DA640;
+extern const float lbl_804DA644;
 
 // 0x802940CC: pick the behaviour state that follows the target value check.
 int HostPickBehaviourState(void* owner)
@@ -2089,9 +2097,8 @@ int HostAddLinkOffset(void* object, void* data)
     }
 
     Vec3f delta;
-    delta.x = (float)(other->i24 - host->i24);
-    delta.y = (float)(other->i28 - host->i28);
-    delta.z = (float)(other->i2c - host->i2c);
+    Vec3fSet((float*)&delta, other->i24 - host->i24, other->i28 - host->i28,
+             other->i2c - host->i2c);
     fn_800E1098(lbl_804DA5F0, (float*)&delta, (float*)&delta);
 
     offset->x += delta.x;
@@ -2118,9 +2125,7 @@ float HostFollowTargetDirection(void* owner, float* out)
         return 0.0f;
     }
 
-    out[0] = (float)(host->i24 - target->i24);
-    out[1] = (float)(host->i28 - target->i28);
-    out[2] = (float)(host->i2c - target->i2c);
+    Vec3fSet(out, host->i24 - target->i24, host->i28 - target->i28, host->i2c - target->i2c);
     fn_800E1098(180.0f, out, out);
     return lbl_804DA5F0;
 }

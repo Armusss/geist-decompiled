@@ -2,6 +2,12 @@
 // the actor that owns the +0x130 state block has not been identified yet.
 
 #include "game/types.h"
+#include "game/string.h"
+
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN", "",
+};
 
 struct Owner;
 struct Actor;
@@ -113,6 +119,7 @@ struct DamageReply {
     float factor;               // 0x0c
     int unk10;
     int hash;                   // 0x14
+    int unk18[18];              // 0x18, size from the sender's stack frame
 };
 
 extern SendTarget lbl_803C44F0[];
@@ -167,36 +174,64 @@ extern int lbl_804D3958;
 int ActorDamageHandler802B7710(Actor* a, int* data);
 
 // Lazy type-name hash: uppercase-folded characters, 31-base accumulate.
+static inline int TypeToUpper(int c)
+{
+    if (c == -1) {
+        return -1;
+    }
+    return __upper_map[(unsigned char)c];
+}
+
 static inline unsigned long TypeNameHash(const char* name)
 {
-    unsigned long hash = 0;
+    unsigned long hash;
+    int i;
 
-    if (name) {
-        const char* p = name;
-        while (*p) {
-            int c;
-            if (*p == -1)
-                c = -1;
-            else
-                c = __upper_map[(unsigned char)*p];
-            hash *= 31;
-            hash += c & 0xFF;
-            p++;
-        }
-        hash %= 0xFFFFFFFF;
+    if (name == 0) {
+        return 0;
     }
+    hash = 0;
+    for (i = 0; name[i] != 0; i++) {
+        hash *= 31;
+        hash += (unsigned char)TypeToUpper(name[i]);
+    }
+    hash %= 0xFFFFFFFF;
     return hash;
 }
 
-// Declared here for the member calls below.
-class Buffer {
-public:
-    Buffer();
-    virtual ~Buffer();
-    char* Erase(char* pos, int size);  // 0x8028B35C
-    char* Insert(char* pos, int size); // 0x8028B3BC
-    void Free();                       // 0x8028B960
-};
+// Consumes the save tag from the message's byte buffer and checks it. Retail sets a 1/0 result and tests it
+// again after the branch: an inline.
+static inline int ReadSaveTag(int* data)
+{
+    if (data[3] < 4) {
+        return 0;
+    }
+    unsigned int* p = (unsigned int*)data[2];
+    data[3] += 4;
+    data[1] -= 4;
+    data[2] += 4;
+    if (*p == TypeNameHash("[HRMSAVE]")) {
+        return 1;
+    }
+    return 0;
+}
+
+// Drops every copy of the value from the list. The value is read through a reference each pass, as a container's
+// Remove(const T&) does.
+static inline void RemoveListEntry(ExtraState* extra, const int& value)
+{
+    int* list = extra->list;
+    int* end = (int*)((char*)list + extra->size);
+    int* dst = list;
+
+    for (int* p = list; p != end; p++) {
+        if (*p != value) {
+            *dst = *p;
+            dst++;
+        }
+    }
+    ((Buffer*)extra->unk24)->Erase((char*)dst, (end - dst) * 4);
+}
 
 int ActorMessageHandler802B7120(int msg, int* data)
 {
@@ -222,50 +257,78 @@ int ActorMessageHandler802B7120(int msg, int* data)
         *(float*)(data + 5) = 1.0f;
         data[6] = 2;
         data[7] = 0;
-        if (!HasCondition(a->mem270, 9) && !HasCondition(a->mem270, 10))
-            data[3] = 1;
-        else
+        if (HasCondition(a->mem270, 9) || HasCondition(a->mem270, 10))
             data[3] = 0;
+        else
+            data[3] = 1;
         return 1;
-    case 0x407:
-        return ActorDamageHandler802B7710(a, data);
+    case 0x7102: {
+        extra = a->extra;
+        if (extra != 0) {
+            if (data[1] < 0x48) {
+                data[4] = 0;
+                return 1;
+            }
+            unsigned long hash = TypeNameHash("[HRMSAVE]");
+            memcpy((void*)data[2], &hash, 4);
+            data[3] += 4;
+            data[1] -= 4;
+            data[2] += 4;
+            memcpy((void*)data[2], extra, 0x44);
+            data[3] += 0x44;
+            data[1] -= 0x44;
+            data[2] += 0x44;
+            return 1;
+        }
+        return 1;
+    }
+    case 0x7103: {
+        extra = a->extra;
+        if (extra != 0) {
+            if (data[3] < 0x48) {
+                data[4] = 0;
+                return 1;
+            }
+            if (!ReadSaveTag(data)) {
+                return 1;
+            }
+            memcpy(extra, (void*)data[2], 0x44);
+            data[3] -= 0x44;
+            data[2] += 0x44;
+            return 1;
+        }
+        return 1;
+    }
     case 0x41d:
         extra = a->extra;
         if (fn_80019F88(data, (void*)a) != 0)
             return 1;
-        if (data[1] != 0x79e72438)
-            return 0;
-        extra->slot = -1;
-        fn_800BDA0C((void*)a, ActorFindSendSlot802B7EFC, (void*)a);
-        if (extra->slot != -1) {
-            if (SendMsg(lbl_803C44F0[extra->slot].id, 0x400, reply) != 0 &&
-                reply[0] != 0)
-                FollowSetTargetObj(a->mem270, (void*)reply[0]);
+        switch (data[1]) {
+        case 0x79e72438:
+            extra->slot = -1;
+            fn_800BDA0C((void*)a, ActorFindSendSlot802B7EFC, (void*)a);
+            if (extra->slot != -1) {
+                if (SendMsg(lbl_803C44F0[extra->slot].id, 0x400, reply) != 0 && (void*)reply[0] != 0)
+                    FollowSetTargetObj(a->mem270, (void*)reply[0]);
+            }
+            return 1;
         }
-        return 1;
+        return 0;
     case 0x41e:
         return ActorQueryHandler802B79DC(a, data);
+    case 0x407:
+        return ActorDamageHandler802B7710(a, data);
     case 0xc14: {
         unsigned int n;
         int i;
         extra = a->extra;
-        if (data[3] != (int)0x90F54CD9)
-            return 0;
+        switch (data[3]) {
+        case (int)0x90F4B327:
         extra->remaining--;
         n = (unsigned int)extra->size >> 2;
         for (i = 0; i < n; i++) {
             if (data[2] == extra->list[i]) {
-                int* list = extra->list;
-                int* end = (int*)((char*)list + extra->size);
-                int* dst = list;
-                int* p;
-                for (p = list; p != end; p++) {
-                    if (*p != extra->list[i]) {
-                        *dst = *p;
-                        dst++;
-                    }
-                }
-                ((Buffer*)extra->unk24)->Erase((char*)dst, (end - dst) * 4);
+                RemoveListEntry(extra, extra->list[i]);
                 break;
             }
         }
@@ -280,123 +343,76 @@ int ActorMessageHandler802B7120(int msg, int* data)
             ConditionSetBit(a->mem270, 9, 1);
         }
         return 0;
-    }
-    case 0x7102: {
-        const char* name;
-        unsigned long hash;
-        extra = a->extra;
-        if (extra == 0)
-            return 1;
-        if (data[1] < 0x48) {
-            data[4] = 0;
-            return 1;
         }
-        name = "[HRMSAVE]";
-        hash = TypeNameHash(name);
-        memcpy((void*)data[2], &hash, 4);
-        data[3] += 4;
-        data[1] -= 4;
-        data[2] += 4;
-        memcpy((void*)data[2], extra, 0x44);
-        data[3] += 0x44;
-        data[1] -= 0x44;
-        data[2] += 0x44;
-        return 1;
-    }
-    case 0x7103: {
-        const char* name;
-        int size;
-        int ok;
-        extra = a->extra;
-        if (extra == 0)
-            return 1;
-        size = data[3];
-        if (size < 0x48) {
-            data[4] = 0;
-            return 1;
-        }
-        if (size < 4) {
-            ok = 0;
-        } else {
-            unsigned int* p = (unsigned int*)data[2];
-            data[3] += 4;
-            data[1] -= 4;
-            data[2] += 4;
-            name = "[HRMSAVE]";
-            ok = (*p == TypeNameHash(name));
-        }
-        if (!ok)
-            return 1;
-        memcpy(extra, (void*)data[2], 0x44);
-        data[3] -= 0x44;
-        data[2] += 0x44;
-        return 1;
+        return 0;
     }
     default:
         return 0;
     }
 }
 
+static inline float Clamp(float value, float low, float high)
+{
+    return value < low ? low : (value > high ? high : value);
+}
+
 int ActorDamageHandler802B7710(Actor* a, int* data)
 {
     ExtraState* extra = a->extra;
 
-    if (extra->remaining > 0) {
-        if (MemFlagIsSet(a->mem270, 10)) {
-            data[0x16] = 1;
-        } else if (data[2] != a->id) {
-            int hash = data[5];
-            unsigned int rnd;
-            unsigned int limit;
-            float max;
+    if (extra->remaining <= 0) {
+        return 1;
+    }
+    if (MemFlagIsSet(a->mem270, 10)) {
+        data[0x16] = 1;
+        return 1;
+    }
+    if (data[2] == a->id) {
+        return 1;
+    }
 
-            if (hash == (int)0xCF0262AA)
-                *(float*)(data + 3) *= lbl_804D3954;
-            else if (hash < (int)0xCF0262AA) {
-                if (hash == -0x378A6480)
-                    *(float*)(data + 3) *= lbl_804D394C;
-            } else if (hash == 0x6D57DA0A) {
-                *(float*)(data + 3) *= lbl_804D3950;
-            }
-            if (data[5] == -0x4603BD0B)
-                *(float*)(data + 3) = (*(float*)(data + 3) < 3000.0f)
-                                          ? *(float*)(data + 3)
-                                          : 3000.0f;
-            rnd = fn_800BA84C(6);
-            *(float*)(data + 3) =
-                *(float*)(data + 3) * (0.01f * (float)rnd);
-            a->i214 = data[0x11];
-            a->health -= *(float*)(data + 3);
-            max = (float)a->vitals->max;
-            {
-                float h = a->health;
-                float out = 0.0f;
-                if (h >= 0.0f) {
-                    out = (h <= max) ? h : max;
-                }
-                a->health = out;
-            }
-            ConditionSetBit(a->mem270, 4, 1);
-            if (ActorPlayAnim(a->id, data[5], data[2]) == 0)
-                ActorPlayAnim(a->id, 0xA464660E, data[2]);
-            if ((unsigned int)data[2] >> 24 == 1)
-                extra->selected = data[2];
-            limit = (unsigned int)(extra->remaining *
-                                   (a->vitals->max / extra->total));
-            if (a->health < (float)limit) {
-                DamageReply reply;
-                reply.owner = a;
-                reply.id = a->id;
-                reply.factor = 10000.0f;
-                reply.hash = 0x6CA5F172;
-                if (extra->selected == -1) {
-                    unsigned int r = Rand();
-                    unsigned int count = (unsigned int)extra->size >> 2;
-                    SendMsg(extra->list[r % count], 0x407, &reply);
-                } else {
-                    SendMsg(extra->selected, 0x407, &reply);
-                }
-            }
+    int rnd;
+    int limit;
+    float max;
+
+    switch (data[5]) {
+    case (int)0xC8759B80:
+        *(float*)(data + 3) *= lbl_804D394C;
+        break;
+    case 0x6D57DA0A:
+        *(float*)(data + 3) *= lbl_804D3950;
+        break;
+    case (int)0xCF0262AA:
+        *(float*)(data + 3) *= lbl_804D3954;
+        break;
+    }
+    if ((unsigned int)data[5] == 0xB9FC42F5)
+        *(float*)(data + 3) = (*(float*)(data + 3) < 3000.0f)
+                                  ? *(float*)(data + 3)
+                                  : 3000.0f;
+    rnd = fn_800BA84C(6);
+    *(float*)(data + 3) *= 0.01f * (float)rnd;
+    a->i214 = data[0x11];
+    a->health -= *(float*)(data + 3);
+    max = (float)a->vitals->max;
+    a->health = Clamp(a->health, 0.0f, max);
+    ConditionSetBit(a->mem270, 4, 1);
+    if (ActorPlayAnim(a->id, data[5], data[2]) == 0)
+        ActorPlayAnim(a->id, 0xA464660E, data[2]);
+    if ((int)((unsigned int)data[2] >> 24) == 1)
+        extra->selected = data[2];
+    limit = extra->remaining * (a->vitals->max / extra->total);
+    if (a->health < (float)limit) {
+        DamageReply reply;
+        reply.owner = a;
+        reply.id = a->id;
+        reply.factor = 10000.0f;
+        reply.hash = 0x6CA5F172;
+        if (extra->selected != -1) {
+            SendMsg(extra->selected, 0x407, &reply);
+        } else {
+            unsigned int r = Rand();
+            SendMsg(extra->list[r % ((unsigned int)extra->size >> 2)], 0x407, &reply);
         }
     }
     return 1;
@@ -411,18 +427,6 @@ struct NameEntry {
     int (*unk04)(Actor*);       // 0x04
     int (*unk08)(Actor*);       // 0x08
     const char* name;           // 0x0c
-};
-
-// The engine's text class (0x14 bytes: vtable, text start, length, store, capacity).
-class String : public Buffer {
-public:
-    String(const char* text);
-    String(const String& src);  // 0x8028C46C
-    virtual ~String() {}
-    char* mData;                // 0x04
-    int mLength;                // 0x08
-    char* mStore;               // 0x0c
-    unsigned long mOwned;       // 0x10
 };
 
 extern NameEntry lbl_803C49D0[];
@@ -644,10 +648,6 @@ void ActorFreeExtra802B82C8(Actor* a)
 class PickupListBase : public Buffer {
 public:
     virtual ~PickupListBase();
-    int unk04;                  // 0x04
-    int unk08;                  // 0x08
-    int unk0c;                  // 0x0c
-    int unk10;                  // 0x10
     int unk14;                  // 0x14
     int unk18;                  // 0x18
 };
@@ -758,7 +758,7 @@ int ActorShouldCollect802B84C8(void* playerArg, void* ownerArg)
         player->iA8 = owner->id;
         state->count++;
         state->added++;
-        entry = (int*)((Buffer*)&state->list)->Insert((char*)(state->list.unk0c + state->list.unk08), 4);
+        entry = (int*)((Buffer*)&state->list)->Insert(state->list.mUnk0C + state->list.mLength, 4);
         *entry = player->id;
     }
     return 1;

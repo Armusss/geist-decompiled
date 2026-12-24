@@ -1,6 +1,8 @@
 // u_801A6094.cpp: AI state machine states and messages for one actor type (0x801A6094-0x801AADA8).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include "game/string.h"
+
 // u_801A6094.cpp: actor behaviour state-machine message handler and per-frame tick.
 // Names are descriptive guesses.
 
@@ -32,22 +34,6 @@ struct Placement {
     float x;            // 0x10
     float y;            // 0x14
     float z;            // 0x18
-};
-
-class Buffer {
-public:
-    Buffer();
-    virtual ~Buffer();
-    void* mData;        // 0x04
-    u32 mSize;          // 0x08
-    u32 mCapacity;      // 0x0c
-    u32 mUnk10;         // 0x10
-};
-
-class String : public Buffer {
-public:
-    String();
-    String(const char* text);
 };
 
 String operator+(const String& a, const String& b); // 0x800225C8
@@ -167,9 +153,9 @@ struct ActorMsgData {
     u32 unk24;          // 0x24
     u32 unk28;          // 0x28
     u32 unk2C;          // 0x2c
-    u32 posX;           // 0x30
-    u32 posY;           // 0x34
-    u32 posZ;           // 0x38
+    int posX;           // 0x30
+    int posY;           // 0x34
+    int posZ;           // 0x38
 };
 
 extern StateEntry lbl_803AAAD8[];
@@ -182,6 +168,13 @@ extern u32 lbl_804D30A8;
 extern u32 lbl_804D30AC;
 extern u32 lbl_804D30B0;
 extern u32 lbl_804D30B4;
+
+// String tables unreferenced in the DOL, but their strings open this file's pool at 0x803483F0 (the "\n"
+// used by the state query is at +0x64).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+static const char* sDogAnimNames[] = {"Dog_Stand_ToCower", "Dog_Cower", ""};
 
 void VFree(void* ptr);
 void* VAlloc(int size);
@@ -214,7 +207,7 @@ int fn_800A1BC8(int a, int b, u32 c, int d, int e);
 int fn_800CDD10(Actor* actor);
 int fn_800CBAA0(void* data, int a, int b);
 void fn_80090390(void* obj, int idx);
-void fn_8028C188(void* dest, void* data, unsigned long size);
+void fn_8028C188(void* dest, char* data, int length);
 int fn_8008E964(void* zone);
 int fn_8008EA9C(void* zone, int idx);
 void fn_800913EC(void* zone, float value, Vec3* out);
@@ -248,26 +241,6 @@ int GeistA28A4StateMessage(int msg, int* data) {
     ActorMsgData* m = (ActorMsgData*)data;
 
     switch (msg) {
-    case 0x41e: {
-        Actor* actor = m->actor;
-        AiStateMachine* ai = actor->ai;
-        if (m->unk04 == -0x527a8906) {
-            {
-                String stateName(lbl_803AAAD8[ai->state].name);
-                String suffix("\n");
-                const String& text = stateName + suffix;
-                fn_8028C188(&m->unk0C, text.mData, text.mSize);
-            }
-            {
-                const char* value = OLTFindValue(0x2fa2416fUL, ai->unk04);
-                String valueString(value);
-                String suffix("\n");
-                const String& text = valueString + suffix;
-                fn_8028C188(&m->unk0C, text.mData, text.mSize);
-            }
-        }
-        break;
-    }
     case 0x0000:
         return fn_800CBAA0(data, 0, 0);
     case 0x000a:
@@ -277,35 +250,62 @@ int GeistA28A4StateMessage(int msg, int* data) {
     case 0x407: {
         Actor* actor = m->actor;
         AiStateMachine* ai = actor->ai;
-        if (m->unk14 != 0x672f35c2) {
-            Vec3 pos;
-            pos.x = -(float)m->posX;
-            pos.y = -(float)m->posY;
-            pos.z = -(float)m->posZ;
-            ai->unk30 = ZoneClassifyDirection(actor, &pos);
+        if (m->unk14 == 0x672f35c2) {
+            fn_80090390(actor->zone, 0);
+            fn_80090390(actor->zone, 1);
+            ConditionSetBit(&actor->conditions, 0x0d, 0);
+            ConditionSetBit(&actor->conditions, 0x0c, 0);
+            ConditionSetBit(&actor->conditions, 0x0e, 1);
+            if (ai->state != 7) {
+                lbl_803AAAD8[ai->state].change(actor, 7);
+                lbl_803AAAD8[7].update(actor);
+            }
+            ConditionUpdateBit(&actor->conditions, 0x0b, 0);
+            return 1;
+        }
+        Vec3 pos;
+        pos.x = (float)m->posX;
+        pos.y = (float)m->posY;
+        pos.z = (float)m->posZ;
+        pos.x = -pos.x;
+        pos.y = -pos.y;
+        pos.z = -pos.z;
+        ai->unk30 = ZoneClassifyDirection(actor, &pos);
+        return 0;
+    }
+    case 0x41e: {
+        AiStateMachine* ai = m->actor->ai;
+        switch (m->unk04) {
+        case (int)0xad8576fa: {
+            {
+                String stateName(lbl_803AAAD8[ai->state].name);
+                String suffix("\n");
+                const String& text = stateName + suffix;
+                fn_8028C188(&m->unk0C, text.mData, text.mLength);
+            }
+            {
+                String valueString((const char*)OLTFindValue(0x2fa2416fUL, ai->unk04));
+                String suffix("\n");
+                const String& text = valueString + suffix;
+                fn_8028C188(&m->unk0C, text.mData, text.mLength);
+            }
             return 0;
         }
-        fn_80090390(actor->zone, 0);
-        fn_80090390(actor->zone, 1);
-        ConditionSetBit(&actor->conditions, 0x0d, 0);
-        ConditionSetBit(&actor->conditions, 0x0c, 0);
-        ConditionSetBit(&actor->conditions, 0x0e, 1);
-        if (ai->state != 7) {
-            lbl_803AAAD8[ai->state].change(actor, 7);
-            lbl_803AAAD8[7].update(actor);
         }
-        ConditionUpdateBit(&actor->conditions, 0x0b, 0);
-        return 1;
+        return 0;
     }
     case 0xc14: {
-        int type = m->unk0C;
         Actor* actor = m->actor;
-        if (type == 0x672f35c2) {
-            lbl_803AAAD8[actor->ai->state].change(actor, 0x15);
-            lbl_803AAAD8[0x15].update(actor);
-        } else if (type == 0x39cb0cb0) {
-            lbl_803AAAD8[actor->ai->state].change(actor, 7);
+        AiStateMachine* ai = actor->ai;
+        switch (m->unk0C) {
+        case 0x39cb0cb0:
+            lbl_803AAAD8[ai->state].change(actor, 7);
             lbl_803AAAD8[7].update(actor);
+            break;
+        case 0x672f35c2:
+            lbl_803AAAD8[ai->state].change(actor, 0x15);
+            lbl_803AAAD8[0x15].update(actor);
+            break;
         }
         break;
     }
@@ -559,10 +559,44 @@ int DogActorTickAiAndGetState(Actor* actor) {
     return ai->state;
 }
 
+// Plays entry `sub` (negative: random) of the current state's animation set. Retail has this block inlined in
+// several state entries, each reloading actor->ai and bounds-checking the constant or computed index.
+static inline void DogActorPlayStateAnim(Actor* actor, int sub) {
+    AiStateMachine* anim = actor->ai;
+
+    if (HasCondition(&actor->conditions, 0x0c) != 0) {
+        ConditionSetBit(&actor->conditions, 0x0c, 0);
+        ConditionSetBit(&actor->conditions, 0x0e, 1);
+        fn_8008F4E8(actor->zone, 0);
+        fn_8008F378(actor->zone);
+        fn_8008F4EC(actor->zone, 0);
+    }
+
+    int count = AnimBankGetSetCount(actor->context->value14,
+                                    actor->context->value1C,
+                                    lbl_803AAAD8[anim->state].unk00);
+    if (count == 0)
+        return;
+    if (sub < 0)
+        sub = rand() % count;
+    else if (sub > count)
+        return;
+
+    anim->unk04 = fn_800A1BC8(actor->context->value14,
+                              actor->context->value1C,
+                              lbl_803AAAD8[anim->state].unk00, sub, 0);
+    fn_8008F230(actor->zone, 0, 1, 100.0f);
+    ConditionSetBit(&actor->conditions, 0, 0);
+    fn_80090974(actor->zone, 0, anim->unk04, 1.0f, 1, lbl_803AAAD8[anim->state].unk10, actor);
+    if (anim->unk28 != -1 && anim->state != 0 && anim->state != 1) {
+        fn_8016EEF4(anim->unk28);
+        anim->unk28 = -1;
+    }
+}
+
 // Picks the AI sub-state for this frame: handles the queued hit/death reactions
 // first, then follows the zone direction and the behaviour condition flags.
 int DogActorChooseAiSubState(Actor* actor) {
-    AiStateMachine* anim;
     AiStateMachine* ai = actor->ai;
     DogActorUpdateMove(actor);
 
@@ -578,7 +612,7 @@ int DogActorChooseAiSubState(Actor* actor) {
             return 0x16;
     }
 
-    u8 direction = ZoneClassifyDirection(actor, &actor->unk240);
+    int direction = ZoneClassifyDirection(actor, &actor->unk240);
     if (ZoneClassifyDirection(actor, &actor->unk240) == 3 && actor->unk288 != 0)
         return 0x11;
 
@@ -592,53 +626,30 @@ int DogActorChooseAiSubState(Actor* actor) {
         if (state->unk30 == 3)
             state->unk30 = 0;
 
-        u8 subState = state->unk30;
-        anim = actor->ai;
-        if (HasCondition(&actor->conditions, 0x0c) != 0) {
-            ConditionSetBit(&actor->conditions, 0x0c, 0);
-            ConditionSetBit(&actor->conditions, 0x0e, 1);
-            fn_8008F4E8(actor->zone, 0);
-            fn_8008F378(actor->zone);
-            fn_8008F4EC(actor->zone, 0);
-        }
-
-        int count = AnimBankGetSetCount(actor->context->value14,
-                                        actor->context->value1C,
-                                        lbl_803AAAD8[anim->state].unk00);
-        if (count != 0 && subState <= count) {
-            if (subState < 0)
-                subState = rand() % count;
-            anim->unk04 = fn_800A1BC8(actor->context->value14,
-                                      actor->context->value1C,
-                                      lbl_803AAAD8[anim->state].unk00,
-                                      subState, 0);
-            fn_8008F230(actor->zone, 0, 1, 100.0f);
-            ConditionSetBit(&actor->conditions, 0, 0);
-            fn_80090974(actor->zone, 0, anim->unk04, 1.0f, 1, lbl_803AAAD8[anim->state].unk10, actor);
-            if (anim->unk28 != -1 && anim->state != 0 && anim->state != 1) {
-                fn_8016EEF4(anim->unk28);
-                anim->unk28 = -1;
-            }
-        }
+        DogActorPlayStateAnim(actor, state->unk30);
     }
 
-    int zone = actor->unk288;
-    if (ai->unk0C == zone)
-        return ai->state;
-    else if (zone == 3)
-        return 0x10;
-    else if (zone < 3 && zone != 0 && zone > -1)
-        return 0x0f;
-
-    if (MemFlagIsSet(&actor->conditions, 8) != 0)
-        return 7;
-    if (MemFlagIsSet(&actor->conditions, 9) != 0)
-        return 8;
-    if (MemFlagIsSet(&actor->conditions, 0x0f) != 0)
-        return 3;
-    if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
-        return 2;
-    return MemFlagIsSet(&actor->conditions, 0x10) != 0 ? 4 : 0;
+    if (ai->unk0C != actor->unk288) {
+        switch (actor->unk288) {
+        case 1:
+        case 2:
+            return 0x0f;
+        case 3:
+            return 0x10;
+        case 0:
+        default:
+            if (MemFlagIsSet(&actor->conditions, 8) != 0)
+                return 7;
+            if (MemFlagIsSet(&actor->conditions, 9) != 0)
+                return 8;
+            if (MemFlagIsSet(&actor->conditions, 0x0f) != 0)
+                return 3;
+            if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
+                return 2;
+            return MemFlagIsSet(&actor->conditions, 0x10) != 0 ? 4 : 0;
+        }
+    }
+    return ai->state;
 }
 
 // Returns the condition-selected state id: 0x14 while condition 0x0d is set,
@@ -658,21 +669,22 @@ int GeistA71A4QueryState(Actor* actor) {
     AiStateMachine* ai = actor->ai;
 
     DogActorUpdateMove(actor);
-    if (HasCondition(&actor->conditions, 0x0d) != 0 &&
-        fn_8008EA9C(actor->zone, 0) == 1)
-        return ai->state;
-    actor->unk288 = 0;
-    if (HasCondition(&actor->conditions, 0x3c) != 0)
-        return 10;
-    if (MemFlagIsSet(&actor->conditions, 0x08) != 0)
-        return 7;
-    if (MemFlagIsSet(&actor->conditions, 0x09) != 0)
-        return 8;
-    if (MemFlagIsSet(&actor->conditions, 0x0f) != 0)
-        return 3;
-    if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
-        return 2;
-    return MemFlagIsSet(&actor->conditions, 0x10) != 0 ? 4 : 0;
+    if (HasCondition(&actor->conditions, 0x0d) == 0 ||
+        fn_8008EA9C(actor->zone, 0) != 1) {
+        actor->unk288 = 0;
+        if (HasCondition(&actor->conditions, 0x3c) != 0)
+            return 10;
+        if (MemFlagIsSet(&actor->conditions, 0x08) != 0)
+            return 7;
+        if (MemFlagIsSet(&actor->conditions, 0x09) != 0)
+            return 8;
+        if (MemFlagIsSet(&actor->conditions, 0x0f) != 0)
+            return 3;
+        if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
+            return 2;
+        return MemFlagIsSet(&actor->conditions, 0x10) != 0 ? 4 : 0;
+    }
+    return ai->state;
 }
 
 // Returns the follow-delay state id: 0x14 while condition 0x0d is set, 0x16
@@ -766,7 +778,6 @@ int DogActorChooseIndexedSubState(Actor* actor) {
 // the memory-flag state.
 int DogActorChooseZoneSubState(Actor* actor) {
     AiStateMachine* ai = actor->ai;
-    int zone;
 
     DogActorUpdateMove(actor);
     if (HasCondition(&actor->conditions, 0x0d) != 0)
@@ -781,10 +792,21 @@ int DogActorChooseZoneSubState(Actor* actor) {
             return 0x16;
     }
 
-    zone = actor->unk288;
-    if (ai->unk0C == zone) {
-        if (MemFlagIsSet(&actor->conditions, 8) != 0)
-            return ai->state;
+    if (ai->unk0C != actor->unk288) {
+        switch (actor->unk288) {
+        case 1:
+        case 2:
+            return 0x0f;
+        case 3:
+            return 0x10;
+        case 0:
+        default:
+            if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
+                return 2;
+            return 0;
+        }
+    }
+    if (MemFlagIsSet(&actor->conditions, 8) == 0) {
         if (MemFlagIsSet(&actor->conditions, 9) != 0)
             return 8;
         if (MemFlagIsSet(&actor->conditions, 0x0f) != 0)
@@ -793,13 +815,7 @@ int DogActorChooseZoneSubState(Actor* actor) {
             return 2;
         return MemFlagIsSet(&actor->conditions, 0x10) != 0 ? 4 : 0;
     }
-    if (zone == 3)
-        return 0x10;
-    if (zone < 3 && zone != 0 && zone > 0)
-        return 0x0f;
-    if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
-        return 2;
-    return 0;
+    return ai->state;
 }
 
 // Picks the AI sub-state from the queued hit/death conditions, the zone
@@ -842,7 +858,6 @@ int DogActorChooseFlagSubState(Actor* actor) {
 // also honours the actor's zone slot and the interaction sub-object.
 int DogActorChooseZoneFlagSubState(Actor* actor) {
     AiStateMachine* ai = actor->ai;
-    int zone;
 
     DogActorUpdateMove(actor);
     if (HasCondition(&actor->conditions, 0x0d) != 0)
@@ -865,20 +880,23 @@ int DogActorChooseZoneFlagSubState(Actor* actor) {
     if (MemFlagIsSet(&actor->conditions, 8) != 0)
         return 7;
 
-    zone = actor->unk288;
-    if (ai->unk0C == zone) {
-        if (MemFlagIsSet(&actor->conditions, 8) == 0) {
-            if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
-                return 2;
-            if (MemFlagIsSet(&actor->conditions, 0x10) != 0)
-                return 4;
+    if (ai->unk0C != actor->unk288) {
+        switch (actor->unk288) {
+        case 1:
+        case 2:
+            return 0x0f;
+        case 3:
+            return 0x10;
+        case 0:
+        default:
+            return ai->state;
         }
-        return ai->state;
+    } else if (MemFlagIsSet(&actor->conditions, 8) == 0) {
+        if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
+            return 2;
+        if (MemFlagIsSet(&actor->conditions, 0x10) != 0)
+            return 4;
     }
-    if (zone == 3)
-        return 0x10;
-    if (zone < 3 && zone != 0 && zone > -1)
-        return 0x0f;
     return ai->state;
 }
 
@@ -908,15 +926,18 @@ int GeistA28A4StateQuery(Actor* actor) {
         return 7;
 
     if (ai->unk0C != actor->unk288) {
-        if (actor->unk288 == 3)
-            return 0x10;
-        if (actor->unk288 > 0 && actor->unk288 < 3)
+        switch (actor->unk288) {
+        case 1:
+        case 2:
             return 0x0f;
-        if (MemFlagIsSet(&actor->conditions, 0x0f) != 0)
-            return 3;
-        if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
-            return 2;
-        return 0;
+        case 3:
+            return 0x10;
+        case 0:
+        default:
+            if (MemFlagIsSet(&actor->conditions, 0x0f) != 0)
+                return 3;
+            return MemFlagIsSet(&actor->conditions, 0x0e) != 0 ? 2 : 0;
+        }
     }
 
     if (ai->state < 2) {
@@ -1082,7 +1103,6 @@ int GeistA81D0EnterState19(void* p) {
     if (actor == 0)
         return 0;
 
-    AiStateMachine* anim;
     AiStateMachine* ai = actor->ai;
     ai->state = 0x13;
     ai->unk14 = 0x13;
@@ -1090,30 +1110,7 @@ int GeistA81D0EnterState19(void* p) {
     ai->unk10 = ai->unk0C;
     ai->unk0C = 0;
 
-    anim = actor->ai;
-    if (HasCondition(&actor->conditions, 0x0c) != 0) {
-        ConditionSetBit(&actor->conditions, 0x0c, 0);
-        ConditionSetBit(&actor->conditions, 0x0e, 1);
-        fn_8008F4E8(actor->zone, 0);
-        fn_8008F378(actor->zone);
-        fn_8008F4EC(actor->zone, 0);
-    }
-
-    int count = AnimBankGetSetCount(actor->context->value14,
-                                    actor->context->value1C,
-                                    lbl_803AAAD8[anim->state].unk00);
-    if (count != 0 && count >= 0) {
-        anim->unk04 = fn_800A1BC8(actor->context->value14,
-                                  actor->context->value1C,
-                                  lbl_803AAAD8[anim->state].unk00, 0, 0);
-        fn_8008F230(actor->zone, 0, 1, 100.0f);
-        ConditionSetBit(&actor->conditions, 0, 0);
-        fn_80090974(actor->zone, 0, anim->unk04, 1.0f, 1, lbl_803AAAD8[anim->state].unk10, actor);
-        if (anim->unk28 != -1 && anim->state != 0 && anim->state != 1) {
-            fn_8016EEF4(anim->unk28);
-            anim->unk28 = -1;
-        }
-    }
+    DogActorPlayStateAnim(actor, 0);
     return 1;
 }
 

@@ -2,6 +2,7 @@
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include "game/types.h"
+#include "game/string.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -120,20 +121,6 @@ public:
     float unk91C;                // 0x91C
 };
 
-class Buffer {
-public:
-    virtual ~Buffer();
-};
-
-class String : public Buffer {
-public:
-    String(const char* str);
-    String(const String& a, const String& b);
-    u32 unk04;                   // 0x04
-    u32 unk08;                   // 0x08
-    u8 unk0C[8];                 // 0x0C
-};
-
 // Per-state descriptor table at lbl_803AAD30, 16 bytes per entry.
 struct StateEntry {
     int (*unk00)(Actor*);        // 0x00
@@ -147,7 +134,7 @@ struct TypeNameData {
     u8 unk00[0x48];              // 0x00
     char name[9];                // 0x48 "[FSHSVE]"
     char newline[2];             // 0x51 "\n"
-    char standAttack[13];        // 0x53 "Stand Attack\n"
+    char standAttack[14];        // 0x53 "Stand Attack\n"
     char dashin[7];              // 0x61 "dashin"
     char dashout[8];             // 0x68 "dashout"
     char shMove[8];              // 0x70 "SH_Move"
@@ -199,7 +186,7 @@ extern "C" int fn_800BEF9C(int id);
 extern "C" int fn_800BAF40(Actor* actor);
 extern "C" void fn_800C99E8(Actor* actor, float radius, int a, int b, int c, int d);
 extern "C" float fn_802A2080(void);
-extern "C" void fn_8028C188(void* dst, u32 a, u32 b);
+extern "C" void fn_8028C188(void* dst, char* data, int length);
 extern "C" void fn_8028C258(void* dst, const char* str);
 int FSHSVEVisualUpdate(int* args);
 int FSHSVETargetFollowCheck(int* args);
@@ -218,83 +205,105 @@ void ConditionUpdateBit(void* cond, int bit, int value);
 u32 AssetFind(u32 asset, u32 kind);
 int FxFind(const char* name);
 
-// Lazy type-name hash: uppercase each character through __upper_map, 31 per step.
+// Case folding and hashing of a type name; retail keeps the two-level shape of the other message handlers.
+static inline int NameToUpper(int c)
+{
+    if (c == -1) {
+        return -1;
+    }
+    return __upper_map[(u8)c];
+}
+
 static inline u32 NameHash(const char* name)
 {
-    u32 hash = 0;
-    if (name) {
-        const char* p = name;
-        const char* end = p;
-        while (*end != 0) {
-            int c = *p;
-            u32 v;
-            if (c == -1) {
-                v = 0xffffffff;
-            } else {
-                v = __upper_map[(u8)c];
-            }
-            hash *= 31;
-            hash += v & 0xff;
-            p++;
-            end++;
-        }
-        hash %= 0xffffffff;
+    u32 hash;
+    int i;
+
+    if (name == 0) {
+        return 0;
     }
+    hash = 0;
+    for (i = 0; name[i] != 0; i++) {
+        hash *= 31;
+        hash += (u8)NameToUpper(name[i]);
+    }
+    hash %= 0xffffffff;
     return hash;
 }
 
 // Name is a descriptive guess: message handler for the "[FSHSVE]" actor state block.
+// Consumes the save tag from the message's byte buffer and checks it. Retail sets a 1/0 result and tests it
+// again after the branch: an inline.
+static inline int ReadSaveTag(int* args)
+{
+    if (args[3] < 4) {
+        return 0;
+    }
+    u32* p = (u32*)args[2];
+    args[3] += 4;
+    args[1] -= 4;
+    args[2] += 4;
+    if (*p == NameHash("[FSHSVE]")) {
+        return 1;
+    }
+    return 0;
+}
+
 int HandleFSHSVEMessages(int msg, int* args)
 {
     Actor* actor = (Actor*)args[0];
 
     switch (msg) {
-    case 0:
-        return FSHSVEVisualUpdate(args);
-
     case 0x400:
         args[1] = OwnerId(actor);
-        args[3] = actor->unk904 > 0.0f;
+        args[3] = actor->unk904 > 0.0f ? 1 : 0;
         ((float*)args)[4] = 1.0f;
         ((float*)args)[5] = 1.0f;
         args[6] = 3 - !fn_80049940();
         args[7] = 0;
         return 1;
 
-    case 0x407: {
-        FSHSVE* st = actor->unk130;
-        switch (args[5]) {
-        case 0x2efc66ca:
-            st->unk2C = 0.0f;
-            actor->unk91C = 1.0f;
-            return 0;
-        case -0x4603bd0b:
-            ((float*)args)[3] *= lbl_804D30F4;
-            return 0;
-        }
-        return 0;
-    }
+    case 0:
+        return FSHSVEVisualUpdate(args);
 
-    case 0x409: {
-        if (ActorPlayAnim(OwnerId(actor), (u32)args[3], args[2]) != 0) {
+    case 0x7102: {
+        FSHSVE* st = actor->unk130;
+        if (st != 0) {
+            if (args[1] < 0x44) {
+                args[4] = 0;
+                return 1;
+            }
+            u32 hash = NameHash("[FSHSVE]");
+            memcpy((void*)args[2], &hash, 4);
+            args[3] += 4;
+            args[1] -= 4;
+            args[2] += 4;
+            memcpy((void*)args[2], st, 0x40);
+            args[3] += 0x40;
+            args[1] -= 0x40;
+            args[2] += 0x40;
             return 1;
-        }
-        if (args[3] != 0x272cac) {
-            return 0;
-        }
-        int anim = ActorPlayAnim(actor->unk38, 0xdc35206a, args[2]);
-        if (args[2] != -1) {
-            int info[4];
-            info[1] = anim;
-            info[2] = actor->unk38;
-            info[3] = 0xaf699ed0;
-            SendMsg(args[2], 0xc14, info);
         }
         return 1;
     }
 
-    case 0x40a:
-        return FSHSVETargetFollowCheck(args);
+    case 0x7103: {
+        FSHSVE* st = actor->unk130;
+        if (st != 0) {
+            if (args[3] < 0x44) {
+                args[4] = 0;
+                return 1;
+            }
+            if (!ReadSaveTag(args)) {
+                return 1;
+            }
+            memcpy(st, (void*)args[2], 0x40);
+            args[3] -= 0x40;
+            args[2] += 0x40;
+            return 1;
+        }
+        return 1;
+    }
 
     case 0x41d: {
         FSHSVE* st = actor->unk130;
@@ -309,7 +318,7 @@ int HandleFSHSVEMessages(int msg, int* args)
                 st->unk24 &= ~4;
             }
             return 1;
-        case -0x70627f32:
+        case (int)0x8f9d80ce:
             if (args[3] != 0) {
                 st->unk24 |= 8;
                 st->unk38 = lbl_804D30F8;
@@ -317,7 +326,7 @@ int HandleFSHSVEMessages(int msg, int* args)
                 st->unk24 &= ~8;
                 st->unk38 = lbl_804D3154;
             }
-            return 0;
+            break;
         }
         return 0;
     }
@@ -325,23 +334,23 @@ int HandleFSHSVEMessages(int msg, int* args)
     case 0x41e: {
         FSHSVE* st = actor->unk130;
         switch (args[1]) {
-        case -0x7cd20af6:
+        case (int)0x832df50a:
             args[3] = lbl_804D30B8;
             return 1;
-        case -0x527a8906: {
+        case (int)0xad8576fa: {
             {
                 String strName(lbl_803AAD30[st->unk00].unk0C);
-                String strNewline(lbl_80348490.newline);
-                String text(strName, strNewline);
-                fn_8028C188(&args[3], text.unk04, text.unk08);
+                String strNewline("\n");
+                String text = strName + strNewline;
+                fn_8028C188(&args[3], text.mData, text.mLength);
             }
             if (st->unk24 & 4) {
-                fn_8028C258(&args[3], lbl_80348490.standAttack);
+                fn_8028C258(&args[3], "Stand Attack\n");
             }
             return 0;
         }
         case 0x2eaa5f62:
-            args[3] = actor->unk91C > 1.0f;
+            args[3] = actor->unk91C > 1.0f ? 1 : 0;
             return 1;
         case 0x356c05f2:
             args[3] = (st->unk24 & 4) != 0;
@@ -350,63 +359,53 @@ int HandleFSHSVEMessages(int msg, int* args)
         return 0;
     }
 
-    case 0x7102: {
-        FSHSVE* st = actor->unk130;
-        if (st != 0) {
-            if (args[1] < 0x44) {
-                args[4] = 0;
-                return 1;
-            }
-            const char* name = lbl_80348490.name;
-            u32 hash = NameHash(name);
-            memcpy((void*)args[2], &hash, 4);
-            args[3] += 4;
-            args[1] -= 4;
-            args[2] += 4;
-            memcpy((void*)args[2], st, 0x40);
-            args[3] += 0x40;
-            args[1] -= 0x40;
-            args[2] += 0x40;
-        }
-        return 1;
-    }
+    case 0x40a:
+        return FSHSVETargetFollowCheck(args);
 
-    case 0x7103: {
-        FSHSVE* st = actor->unk130;
-        if (st != 0) {
-            if (args[3] < 0x44) {
-                args[4] = 0;
-                return 1;
-            }
-            bool match;
-            if (args[3] < 4) {
-                match = false;
-            } else {
-                u32* p = (u32*)args[2];
-                args[3] += 4;
-                args[1] -= 4;
-                args[2] += 4;
-                const char* name = lbl_80348490.name;
-                u32 hash = NameHash(name);
-                match = *p == hash;
-            }
-            if (!match) {
-                return 1;
-            }
-            memcpy(st, (void*)args[2], 0x40);
-            args[3] -= 0x40;
-            args[2] += 0x40;
+    case 0x408:
+        break;
+
+    case 0x409:
+        if (ActorPlayAnim(OwnerId(actor), (u32)args[3], args[2]) != 0) {
+            return 1;
         }
-        return 1;
-    }
+        switch (args[3]) {
+        case 0x272cac: {
+            int anim = ActorPlayAnim(actor->unk38, 0xdc35206a, args[2]);
+            if (args[2] != -1) {
+                int info[4];
+                info[1] = anim;
+                info[2] = actor->unk38;
+                info[3] = 0xaf699ed0;
+                SendMsg(args[2], 0xc14, info);
+            }
+            return 1;
+        }
+        }
+        return 0;
 
     case 0xc14: {
         FSHSVE* st = actor->unk130;
-        if (args[3] != 0x2efc66ca) {
+        switch (args[3]) {
+        case 0x2efc66ca:
+            st->unk14 = 0.0f;
+            actor->unk91C = 1.0f;
             return 0;
         }
-        st->unk14 = 0.0f;
-        actor->unk91C = 1.0f;
+        return 0;
+    }
+
+    case 0x407: {
+        FSHSVE* st = actor->unk130;
+        switch (args[5]) {
+        case 0x2efc66ca:
+            st->unk2C = 0.0f;
+            actor->unk91C = 1.0f;
+            return 0;
+        case (int)0xb9fc42f5:
+            ((float*)args)[3] *= lbl_804D30F4;
+            return 0;
+        }
         return 0;
     }
     }
@@ -1743,6 +1742,11 @@ extern int SkinBlendTint(Skin* skin, int a, int b, int c, float blend);
 // actor state block.  It picks the model/skin to draw, blends the state tint
 // block, chooses the follow-target fade skin and finally schedules the
 // secondary "seen target" skin blend.
+static inline float FshClamp(float value, float low, float high)
+{
+    return value < low ? low : (value > high ? high : value);
+}
+
 int FSHSVEVisualUpdate(int* args)
 {
     Actor* actor = (Actor*)args[0];
@@ -1755,9 +1759,9 @@ int FSHSVEVisualUpdate(int* args)
     float f;
     float t;
     float u;
-    u32 flags;
+    int flags;
 
-    if (20000.0f < actor->unk13C) {
+    if (actor->unk13C > 20000.0f) {
         ActorPlayAnim(actor->unk38, 0xdbe2cae6, actor->unk38);
     }
     actor->unk13C = 0.0f;
@@ -1767,28 +1771,22 @@ int FSHSVEVisualUpdate(int* args)
     skin = fn_8003A1F0(model, actor->unkF0, anim);
 
     f = st->unk38;
-    if (0.0f < f || (st->unk24 & 0xA) != 0) {
+    if (f > 0.0f || (st->unk24 & 0xA) != 0) {
         flags = st->unk24 & 0xA;
-        if (flags == 0 || f <= 0.0f) {
-            if (flags == 0) {
-                t = f / lbl_804D3154;
-                if (t < 0.0f) {
-                    t = 0.0f;
-                } else if (t > 1.0f) {
-                    t = 1.0f;
-                }
-                u = 1.0f - t;
-                lbl_803AADA0.unk08 =
-                    (float)lbl_804D316C * u + (float)lbl_804D3158 * t;
-                lbl_803AADA0.unk10 =
-                    (float)lbl_804D3170 * u + (float)lbl_804D315C * t;
-                lbl_803AADA0.unk14 =
-                    (float)lbl_804D3174 * u + (float)lbl_804D3160 * t;
-                lbl_803AADA0.unk18 =
-                    (float)lbl_804D3178 * u + (float)lbl_804D3164 * t;
-                lbl_803AADA0.unk1C =
-                    (float)lbl_804D317C * u + (float)lbl_804D3168 * t;
-            } else {
+        if (flags != 0 && f > 0.0f) {
+            t = FshClamp(f / lbl_804D30F8, 0.0f, 1.0f);
+            u = 1.0f - t;
+            lbl_803AADA0.unk08 =
+                (float)lbl_804D3110 * u + (float)lbl_804D30FC * t;
+            lbl_803AADA0.unk10 =
+                (float)lbl_804D3114 * u + (float)lbl_804D3100 * t;
+            lbl_803AADA0.unk14 =
+                (float)lbl_804D3118 * u + (float)lbl_804D3104 * t;
+            lbl_803AADA0.unk18 =
+                (float)lbl_804D311C * u + (float)lbl_804D3108 * t;
+            lbl_803AADA0.unk1C =
+                (float)lbl_804D3120 * u + (float)lbl_804D310C * t;
+        } else if (flags != 0) {
                 float s = fn_80017084(st->unk3C * gPulseRateA);
                 float blend = 0.5f * (1.0f + s);
                 u = 1.0f - blend;
@@ -1806,25 +1804,19 @@ int FSHSVEVisualUpdate(int* args)
                     (float)lbl_804D314C * u + (float)lbl_804D3138 * blend;
                 lbl_803AADA0.unk1C =
                     (float)lbl_804D3150 * u + (float)lbl_804D313C * blend;
-            }
         } else {
-            t = f / lbl_804D30F8;
-            if (t < 0.0f) {
-                t = 0.0f;
-            } else if (t > 1.0f) {
-                t = 1.0f;
-            }
+            t = FshClamp(f / lbl_804D3154, 0.0f, 1.0f);
             u = 1.0f - t;
             lbl_803AADA0.unk08 =
-                (float)lbl_804D3110 * u + (float)lbl_804D30FC * t;
+                (float)lbl_804D316C * u + (float)lbl_804D3158 * t;
             lbl_803AADA0.unk10 =
-                (float)lbl_804D3114 * u + (float)lbl_804D3100 * t;
+                (float)lbl_804D3170 * u + (float)lbl_804D315C * t;
             lbl_803AADA0.unk14 =
-                (float)lbl_804D3118 * u + (float)lbl_804D3104 * t;
+                (float)lbl_804D3174 * u + (float)lbl_804D3160 * t;
             lbl_803AADA0.unk18 =
-                (float)lbl_804D311C * u + (float)lbl_804D3108 * t;
+                (float)lbl_804D3178 * u + (float)lbl_804D3164 * t;
             lbl_803AADA0.unk1C =
-                (float)lbl_804D3120 * u + (float)lbl_804D310C * t;
+                (float)lbl_804D317C * u + (float)lbl_804D3168 * t;
         }
         fn_8003F15C(1.0f, model, skin, actor->unkD0, args + 4,
                     &lbl_803AADA0);
@@ -1833,50 +1825,28 @@ int FSHSVEVisualUpdate(int* args)
     fn_800C9970(actor);
 
     f = st->unk14;
-    if (f >= lbl_804D30D0) {
-        if (actor->unk91C <= 1.0f) {
-            out = args + 4;
-        } else {
-            float d = lbl_804D30CC;
-            if (lbl_804D30CC >= lbl_804D30C8) {
-                d = lbl_804D30C8;
-            }
-            float r = (actor->unk91C - 1.0f) / d;
-            if (r < 0.0f) {
-                r = 0.0f;
-            } else if (r > 1.0f) {
-                r = 1.0f;
-            }
-            if (r < 0.0f) {
-                r = 0.0f;
-            } else if (r > 1.0f) {
-                r = 1.0f;
-            }
-            out = (int*)SkinBlendTint((Skin*)(args + 4), 0xff, 0, 0, r);
-        }
-    } else {
+    if (f < lbl_804D30D0) {
         float a;
-        if (f >= 200.0f) {
-            if (f <= lbl_804D30D0 - 200.0f) {
-                a = 1.0f;
-            } else {
-                a = (lbl_804D30D0 - f) / 200.0f;
-            }
-        } else {
+        if (f < 200.0f) {
             a = f / 200.0f;
+        } else if (f > lbl_804D30D0 - 200.0f) {
+            a = (lbl_804D30D0 - f) / 200.0f;
+        } else {
+            a = 1.0f;
         }
         out = (int*)SkinBlendTint((Skin*)(args + 4), 0, 0xff, 0, a);
+    } else if (actor->unk91C > 1.0f) {
+        float d = lbl_804D30CC < lbl_804D30C8 ? lbl_804D30CC : lbl_804D30C8;
+        float r = FshClamp((actor->unk91C - 1.0f) / d, 0.0f, 1.0f);
+        out = (int*)SkinBlendTint((Skin*)(args + 4), 0xff, 0, 0, FshClamp(r, 0.0f, 1.0f));
+    } else {
+        out = args + 4;
     }
 
     if (actor->unk8F8 == 6) {
         int v = fn_800BA84C(9);
-        t = ((float)v - actor->unk8FC) / (float)v;
-        if (t < 0.0f) {
-            t = 0.0f;
-        } else if (t > 1.0f) {
-            t = 1.0f;
-        }
-        if (0.0f < t) {
+        t = FshClamp(((float)v - actor->unk8FC) / (float)v, 0.0f, 1.0f);
+        if (t > 0.0f) {
             fn_8003F15C(1.0f, model, skin, actor->unkD0, args + 4, 0);
         }
         return 1;
@@ -1888,19 +1858,9 @@ int FSHSVEVisualUpdate(int* args)
         return 1;
     }
     if (HasCondition(actor->unk270, 0x21) == 0) {
-        if (local98[0] > 5) {
-            return 1;
-        }
-        if (*(u32*)actor->unkC4 != 0xC51E1645) {
-            return 1;
-        }
-        if (Fn80080FA8() != 0) {
-            return 1;
-        }
-        if (HasCondition(actor->unk270, 9) != 0) {
-            return 1;
-        }
-        if (HasCondition(actor->unk270, 10) != 0) {
+        if (local98[0] >= 6 || *(u32*)actor->unkC4 != 0xC51E1645 ||
+            Fn80080FA8() != 0 || HasCondition(actor->unk270, 9) != 0 ||
+            HasCondition(actor->unk270, 10) != 0) {
             return 1;
         }
         if (fn_80049660(GetPlayer()) != 0 && fn_800BA7FC(0x35) == 0) {

@@ -3,6 +3,8 @@
 // FSHSVE actor: behaviour state machine, scale/gravity handling and the
 // possession message protocol. Names are descriptive guesses.
 
+#include "game/string.h"
+
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned long u32;
@@ -15,7 +17,7 @@ typedef double f64;
 // From a shared header: names of the ghost actions (the table itself is unused here; its strings open the
 // unit's .rodata pool).
 static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN", "",
 };
 
 class Owner;
@@ -101,27 +103,6 @@ union MsgArg {
     void* p;
 };
 
-// Engine string object (constructor/destructor live in another unit).
-class Buffer {
-public:
-    Buffer();                                        // 0x8028BA9C
-    virtual ~Buffer();                               // 0x8028B9C0
-    virtual void Release(char* p);
-
-    char* data;
-    int length;
-    int unk0C;
-    int owned;
-};
-
-class String : public Buffer {
-public:
-    String();                                        // 0x8028C500
-    String(const char* text);                        // 0x8028C400
-    ~String() {}
-    virtual void Release(char* p);
-};
-
 // The receiver of message 0x41E overwrites the first word of the string with
 // its answer.
 struct FshStrResult {
@@ -139,7 +120,7 @@ struct Msg41E {
 // before the answer word is used.
 extern "C" int SendMsg(int to, int msg, void* data);
 
-static inline u32 FshQueryLink(int target)
+static inline int FshQueryLink(int target)
 {
     Msg41E msg;
 
@@ -147,7 +128,7 @@ static inline u32 FshQueryLink(int target)
     msg.hash = 0x2EAA5F62;
     msg.unk08 = 0;
     SendMsg(target, 0x41E, &msg);
-    return *(u32*)&msg.str;
+    return *(int*)&msg.str;
 }
 
 extern "C" {
@@ -181,7 +162,7 @@ extern u8    __upper_map[];
 extern u32 fn_80049940(void);
 extern s32 fn_801625C8(void* self, void* list, int msg, void* args);
 extern u32 fn_80019F88(MsgArg* args, Actor* self);
-extern void fn_8028C188(void* out, u32 a, u32 b);
+extern void fn_8028C188(void* out, char* data, int length);
 void* memcpy(void* dst, const void* src, unsigned long n);
 String operator+(const String& a, const String& b);
 extern void fn_800C99E8(Actor* self, u32 a, u32 b, s32 c, s32 d);
@@ -339,7 +320,7 @@ u32 fn_802BB1F4(int msg, MsgArg* args)
             String s1(gFshSveStates[bd->state].name);
             String s2("\n");
             const String& s3 = s1 + s2;
-            fn_8028C188(&args[3], (u32)s3.data, s3.length);
+            fn_8028C188(&args[3], s3.mData, s3.mLength);
             return 0;
         }
         case 0x2EAA5F62:
@@ -1701,17 +1682,28 @@ bool FshSveFollowTargetReset(Actor* self)
 // BehData::0x3c and the current follow mode decide whether the actor keeps
 // following, asks the target with message 0x41E, or drops back to an idle
 // state.
+// Range state towards a follow target (2 = in range, 3 = too far or out of
+// sight); retail expands it twice in FshSveNextState.
+static inline int FshRangeLimit(Actor* self)
+{
+    return self->unkC4->unkC8 < 8000 ? self->unkC4->unkC8 : 8000;
+}
+
+static inline int FshTargetRange(Actor* self, void*& target)
+{
+    if (FollowLineCheckActorDist(self, target, 1.0f) == 0
+        || OwnerValue((Owner*)self, target) > (f32)FshRangeLimit(self))
+        return 3;
+    return 2;
+}
+
 u32 FshSveNextState(Actor* self)
 {
     BehData* bd;
     void* target;
-    u32 id;
-    u32 reply;
     u32 state;
     s32 mode;
-    s32 limit;
     s32 count;
-    f32 dist;
 
     if (self == 0)
         return 0;
@@ -1722,62 +1714,49 @@ u32 FshSveNextState(Actor* self)
     target = FollowGetTargetObj(self->unk270);
 
     if ((bd->flags3C & 1) != 0 && target != 0) {
-        if (FollowLineCheckActorDist(self, target, 1.0f) != 0) {
-            limit = 8000;
-            if (self->unkC4->unkC8 < limit)
-                limit = self->unkC4->unkC8;
-            dist = OwnerValue((Owner*)self, target);
-            state = (dist <= (f32)limit) ? 2 : 3;
-        } else {
-            state = 3;
-        }
+        state = FshTargetRange(self, target);
     } else if (MemFlagIsSet(self->unk270, 5) != 0) {
         state = 4;
-    } else if (count > 1 && (bd->flags3C & 1) == 0) {
-        state = (count <= 3) ? 1 : 0;
-    } else if (mode == 4) {
-        state = 0;
-    } else {
-        fn_800B261C(self, mode, &target);
-        if (target == 0) {
-            state = 1;
-        } else if (FollowLineCheckActorDist(self, target, 1.0f) != 0) {
-            limit = 8000;
-            if (self->unkC4->unkC8 < limit)
-                limit = self->unkC4->unkC8;
-            dist = OwnerValue((Owner*)self, target);
-            state = (dist <= (f32)limit) ? 2 : 3;
+    } else if (count <= 1 || (bd->flags3C & 1) != 0) {
+        if (mode == 4) {
+            state = 0;
         } else {
-            state = 3;
+            fn_800B261C(self, mode, &target);
+            if (target == 0)
+                state = 1;
+            else
+                state = FshTargetRange(self, target);
         }
+    } else {
+        if (count <= 3)
+            state = 1;
+        else
+            state = 0;
     }
 
-    if (state == 2) {
-        id = *(u32*)((u8*)target + 0x38);
-        reply = FshQueryLink((int)id);
+    switch (state) {
+    case 4:
+        return 1;
+    case 1:
+        if (count == 1)
+            return 4;
+        return (count == 2) ? 3 : 0;
+    case 2: {
+        int reply = FshQueryLink(*(int*)((u8*)target + 0x38));
         if (bd->unk30 == 0) {
             if (reply != 0)
-                state = 5;
-            else
-                state = (bd->flags3C & 2) ? 7 : 5;
-        } else {
-            state = 8;
+                return 5;
+            return (bd->flags3C & 2) ? 7 : 5;
         }
-    } else if (state < 2) {
-        if (state == 0)
-            state = (self->unk220 != 0);
-        else if (count == 1)
-            state = 4;
-        else
-            state = (count == 2) ? 3 : 0;
-    } else if (state == 4) {
-        state = 1;
-    } else if (state < 4) {
-        state = 6;
-    } else {
-        state = 0;
+        return 8;
     }
-    return state;
+    case 3:
+        return 6;
+    case 0:
+        return self->unk220 != 0;
+    default:
+        return 0;
+    }
 }
 
 // argument block for the 0x401 owner query: the callee fills in the float

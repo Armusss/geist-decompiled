@@ -1,32 +1,13 @@
 // u_802CBB44.cpp: "Stone Men" actor states, actor registry and collision splash effects (0x802CBB44-0x802CED5C).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include "game/string.h"
+
 // The names below are descriptive guesses; the actor this unit drives is not
 // identified yet.  Struct layouts are partial and derived from the retail asm.
 
 typedef unsigned char u8;
 typedef unsigned int u32;
-
-// String/Buffer: layout guessed from the call sites (sizeof(String) == 0x14).
-class Buffer {
-public:
-    Buffer();                       // 0x8028BA9C
-    virtual ~Buffer();              // 0x00 vptr
-    /*0x04*/ void* mData;
-    /*0x08*/ unsigned long mSize;
-    /*0x0C*/ unsigned long mCapacity;
-    /*0x10*/ unsigned long mUnk10;
-    char* Erase(char* pos, int size);  // 0x8028B35C
-    char* Insert(char* pos, int size); // 0x8028B3BC
-    void Free();                       // 0x8028B960
-};
-
-class String : public Buffer {
-public:
-    String(const char* str);
-    String(const String& a, const String& b);
-    ~String() {}
-};
 
 // Per-actor state machine block (actor + 0x134) and its 0x18-byte table entries.
 struct StateControl {
@@ -147,9 +128,9 @@ struct Msg411 {
     /*0x00*/ int unk00;
     /*0x04*/ int id;
     /*0x08*/ u8 unk08[0x34 - 0x08];
-    /*0x34*/ u32 x;
-    /*0x38*/ u32 y;
-    /*0x3C*/ u32 z;
+    /*0x34*/ int x;
+    /*0x38*/ int y;
+    /*0x3C*/ int z;
 };
 
 // Reply to message 0x400 sent to a potential collision target.
@@ -252,7 +233,7 @@ extern "C" int fn_80019F88(void* data);
 typedef int (*CollisionCallback)(void* result, void* arg);
 extern "C" int fn_800201E4(void* actor, void* query, unsigned long flags,
                             CollisionCallback callback, void* arg);
-extern "C" void fn_8028C188(void* dest, void* src, unsigned long len);
+extern "C" void fn_8028C188(void* dest, char* src, int len);
 extern "C" int fn_8008EA9C(int owner, int index);
 extern "C" int fn_8008E964(int owner);
 extern "C" void fn_8008DE4C(int owner, int a, int b, int c);
@@ -327,31 +308,31 @@ struct Player {
 };
 
 // Walk-state tuning values (all loaded with lfs).
-extern float lbl_804D3B58;
-extern float lbl_804D3B5C;
-extern float lbl_804D3B60;
-extern float lbl_804D3B64;
-extern float lbl_804D3B68;
-extern float lbl_804D3B6C;
-extern float lbl_804D3B70;
-extern float lbl_804D3B94;
-extern float lbl_804D3B98;
-extern float lbl_804D3B9C;
-extern float lbl_804D3BA0;
-extern float lbl_804D3BA4;
-extern float lbl_804D3BA8;
-extern float lbl_804D3BAC;
-extern float lbl_804D3BB0;
-extern float lbl_804D3BB4;
-extern float lbl_804D3BB8;
-extern float lbl_804D3BBC;
-extern float lbl_804D3BC0;
-extern float lbl_804D3BC4;
-extern float lbl_804D3BC8;
-extern float lbl_804D3BCC;
-extern float lbl_804D3BD0;
-extern float lbl_804DAFC8;
-extern float lbl_804DAFCC;
+extern const float lbl_804D3B58;
+extern const float lbl_804D3B5C;
+extern const float lbl_804D3B60;
+extern const float lbl_804D3B64;
+extern const float lbl_804D3B68;
+extern const float lbl_804D3B6C;
+extern const float lbl_804D3B70;
+extern const float lbl_804D3B94;
+extern const float lbl_804D3B98;
+extern const float lbl_804D3B9C;
+extern const float lbl_804D3BA0;
+extern const float lbl_804D3BA4;
+extern const float lbl_804D3BA8;
+extern const float lbl_804D3BAC;
+extern const float lbl_804D3BB0;
+extern const float lbl_804D3BB4;
+extern const float lbl_804D3BB8;
+extern const float lbl_804D3BBC;
+extern const float lbl_804D3BC0;
+extern const float lbl_804D3BC4;
+extern const float lbl_804D3BC8;
+extern const float lbl_804D3BCC;
+extern const float lbl_804D3BD0;
+extern const float lbl_804DAFC8;
+extern const float lbl_804DAFCC;
 
 // Asset / effect ids and walk-state scalars.
 extern int lbl_804D3B7C;
@@ -397,72 +378,73 @@ int MessageHandler802CBB44(int msg, void* data)
     int* d = (int*)data;
 
     switch (msg) {
-    case 0:
-        return StoneMenTick(data);
-
     case 0x41e:
         actor = (Actor*)d[0];
         ctrl = actor->control;
         if (fn_80019F88(data) != 0)
             return 1;
-        if (d[1] != (int)0xad8576fa)
-            return 0;
-        {
+        switch (d[1]) {
+        case (int)0xad8576fa: {
             String name1(lbl_803C51F8[ctrl->state].name);
             String name2("\n");
-            String name3(name1, name2);
+            const String& name3 = name1 + name2;
 
-            fn_8028C188((char*)data + 0xc, name3.mData, name3.mSize);
+            fn_8028C188((char*)data + 0xc, name3.mData, name3.mLength);
+            return 0;
+        }
         }
         return 0;
-
-    case 0xc09:
-        actor = (Actor*)d[0];
-        ctrl = actor->control;
-        if (HasCondition(actor->conditions, 9) == 0)
-            return 0;
-        ctrl->pending = 8;
-        lbl_803C51F8[ctrl->state].fn08(actor, ctrl->pending);
-        lbl_803C51F8[ctrl->pending].fn04(actor);
-        ctrl->arg = d[1];
-        ConditionSetBit(actor->conditions, 0xe, 1);
-        fn_8008F230(actor->field0D4, 0, 1, 0.0f);
-        actor->field220 = 4;
-        ConditionSetBit(actor->conditions, 0xd, 1);
-        fn_80090974(actor->field0D4, 0, ctrl->arg, 1.0f, 0x58, lbl_803C51F8[ctrl->state].fn10, actor);
-        RangeResetPending(actor->conditions);
-        ConditionSetBit(actor->conditions, 0xc, 1);
-        ConditionSetBit(actor->conditions, 0xd, 1);
-        actor->field13C = 0.0f;
-        fn_800913EC(actor->field0D4, 0, 0.0f);
-        return 1;
 
     case 0xc14:
         actor = (Actor*)d[0];
         ctrl = actor->control;
-        if (d[3] != (int)0xcad7de50)
-            return 0;
-        {
-            int buf[16];
+        switch (d[3]) {
+        case (int)0xcad6de50: {
+            int buf[8];
 
             if (ctrl->state == 2) {
                 if (SendMsg(actor->field608, 0x400, buf) != 0 && buf[3] != 0) {
                     int lo = lbl_804D3B74;
-                    int hi = lbl_804D3B78;
 
-                    ctrl->field18 = lo + Rand() % (hi - lo);
+                    ctrl->field18 = lo + Rand() % (lbl_804D3B78 - lo);
                 } else {
                     int lo = lbl_804D3B84;
-                    int hi = lbl_804D3B88;
 
-                    ctrl->field18 = lo + Rand() % (hi - lo);
+                    ctrl->field18 = lo + Rand() % (lbl_804D3B88 - lo);
                 }
             } else {
                 ctrl->field18 = 1;
                 ctrl->field14 = 0;
             }
+            return 1;
         }
-        return 1;
+        }
+        return 0;
+
+    case 0:
+        return StoneMenTick(data);
+
+    case 0xc09:
+        actor = (Actor*)d[0];
+        ctrl = actor->control;
+        if (HasCondition(actor->conditions, 9) != 0) {
+            ctrl->pending = 8;
+            lbl_803C51F8[ctrl->state].fn08(actor, ctrl->pending);
+            lbl_803C51F8[ctrl->pending].fn04(actor);
+            ctrl->arg = d[1];
+            ConditionSetBit(actor->conditions, 0xe, 1);
+            fn_8008F230(actor->field0D4, 0, 1, 0.0f);
+            actor->field220 = 4;
+            ConditionSetBit(actor->conditions, 0xd, 1);
+            fn_80090974(actor->field0D4, 0, ctrl->arg, 1.0f, 0x58, lbl_803C51F8[ctrl->state].fn10, actor);
+            RangeResetPending(actor->conditions);
+            ConditionSetBit(actor->conditions, 0xc, 1);
+            ConditionSetBit(actor->conditions, 0xd, 1);
+            actor->field13C = 0.0f;
+            fn_800913EC(actor->field0D4, 0, 0.0f);
+            return 1;
+        }
+        return 0;
     }
     return 0;
 }
@@ -646,6 +628,8 @@ void StoneMenActorInit(void* unused, void* owner)
 
 // State message handler for the stone men: handles the walk/jump messages,
 // the stun and laser messages, and the fall-damage message.
+static inline float Clamp(float x, float lo, float hi) { return (x < lo) ? lo : (x > hi) ? hi : x; }
+
 int StoneMenStateMessage(int msg, void* owner)
 {
     Actor* self;
@@ -674,6 +658,11 @@ int StoneMenStateMessage(int msg, void* owner)
     ctrl = self->control;
 
     switch (msg) {
+    case 0x1B84833F:
+        lbl_803C51F8[ctrl->state].fn08((Actor*)owner, ctrl->pending);
+        lbl_803C51F8[ctrl->pending].fn04((Actor*)owner);
+        break;
+
     case 0x20EE36:
     case 0xF829DB93:
         if (fn_8016325C(self->field894) == 4) {
@@ -684,11 +673,6 @@ int StoneMenStateMessage(int msg, void* owner)
         }
         break;
 
-    case 0x1B84833F:
-        lbl_803C51F8[ctrl->state].fn08(self, ctrl->pending);
-        lbl_803C51F8[ctrl->pending].fn04(self);
-        break;
-
     case 0x395E188C:
     case 0xF2BB5A17:
     case 0xB8834E2B:
@@ -697,21 +681,21 @@ int StoneMenStateMessage(int msg, void* owner)
         f31 = fn_800CC2D0(self, 1, 0, 0);
         if (msg == 0x395E188C) {
             f30 = lbl_804D3B58;
-            m.x = lbl_804D3BD4;
+            m.id = lbl_804D3BD4;
             f29 = lbl_804D3B5C;
         } else if (msg == 0xF2BB5A17) {
             f30 = lbl_804D3B58;
-            m.x = lbl_804D3BD8;
+            m.id = lbl_804D3BD8;
             f29 = lbl_804D3B5C;
         } else if (msg == 0xB8834E2B) {
             flag = 1;
             f30 = lbl_804D3B60;
-            m.x = lbl_804D3BD4;
+            m.id = lbl_804D3BD4;
             f29 = lbl_804D3B64;
         } else if (msg == 0x583CD858) {
             flag = 1;
             f30 = lbl_804D3B60;
-            m.x = lbl_804D3BD8;
+            m.id = lbl_804D3BD8;
             f29 = lbl_804D3B64;
         }
         SendMsg(self->field038, 0x411, &m);
@@ -725,7 +709,7 @@ int StoneMenStateMessage(int msg, void* owner)
                            6000.0f, 0.75f, 0.4f,
                            200.0f);
         fn_8016F120(lbl_804D3BEC, &self->field024);
-        if (ctrl->field14 == 0 || flag) {
+        if (ctrl->field14 == 0 || flag == 1) {
             fn_802D1640(self, &vec, 0xE0490B9B, 0, 0, f30, f29,
                         lbl_804D3B68, lbl_804D3B6C,
                         0.0f, 0.0f, 0.0f,
@@ -738,11 +722,7 @@ int StoneMenStateMessage(int msg, void* owner)
         rel.z = player->z - vec.z;
         t = fn_800E1020(&rel);
         t = 1.0f - (t - lbl_804D3B94) / (lbl_804D3B98 - lbl_804D3B94);
-        if (t < 0.0f) {
-            t = 0.0f;
-        } else if (t > 1.0f) {
-            t = 1.0f;
-        }
+        t = Clamp(t, 0.0f, 1.0f);
         a1 = (int)(t * (lbl_804D3BA0 - lbl_804D3B9C) + lbl_804D3B9C);
         a2 = (int)(t * (lbl_804D3BA8 - lbl_804D3BA4) + lbl_804D3BA4);
         fn_800C5E00(player->field248, 1, a1, a2, 0);
@@ -895,32 +875,33 @@ int StoneMenStunStateUpdate(void* owner)
     StateControl* ctrl = self->control;
 
     StoneMenUpdate(owner);
-    if (!HasCondition(self->conditions, 9) ||
-        HasCondition(self->conditions, 10) ||
-        HasCondition(self->conditions, 11)) {
-        if (__fabsf(self->field284) <= 35.0f) {
-            if (MemFlagIsSet(self->conditions, 0x24))
-                return 5;
-            if (self->field26C != 0)
-                return 1;
-            if (fn_8016325C(self->field894) == 4 ||
-                fn_8016325C(self->field894) == 5) {
-                fn_80162610(self, self->field894, 0xF829DB93);
-                if (fn_800388A4(self->field0CC, lbl_804D3BDC) != 0)
-                    fn_80162610(self, self->field894, 0x20EE36);
-                fn_80162610(self, self->field894, 0x1B83833F);
-                fn_80162610(self, self->field894, 0);
-                fn_8016F120(lbl_804D3BF0, &self->field024);
-            }
-            return ctrl->state;
-        }
-        if (self->field284 <= 1.1920929e-07f)
-            ctrl->field0C = 1;
-        else
+    if (HasCondition(self->conditions, 9) &&
+        !HasCondition(self->conditions, 10) &&
+        !HasCondition(self->conditions, 11))
+        return 8;
+
+    if (__fabsf(self->field284) > 35.0f) {
+        if (self->field284 > 1.1920929e-07f)
             ctrl->field0C = 0;
+        else
+            ctrl->field0C = 1;
         return 4;
     }
-    return 8;
+
+    if (MemFlagIsSet(self->conditions, 0x24))
+        return 5;
+    if (self->field26C != 0)
+        return 1;
+    if (fn_8016325C(self->field894) == 4 ||
+        fn_8016325C(self->field894) == 5) {
+        fn_80162610(self, self->field894, 0xF829DB93);
+        if (fn_800388A4(self->field0CC, lbl_804D3BDC) != 0)
+            fn_80162610(self, self->field894, 0x20EE36);
+        fn_80162610(self, self->field894, 0x1B83833F);
+        fn_80162610(self, self->field894, 0);
+        fn_8016F120(lbl_804D3BF0, &self->field024);
+    }
+    return ctrl->state;
 }
 
 // Jumps the actor straight into state 9 (the stun state) and starts the
@@ -1215,13 +1196,19 @@ int StoneMenBeginWalkState(void* owner)
     sample.x = self->field024;
     sample.y = self->field028;
     sample.z = self->field02C;
-    localPos.x = (float)(u32)self->field024;
-    localPos.y = (float)(u32)self->field028;
-    localPos.z = (float)(u32)self->field02C;
+    localPos.x = (float)self->field024;
+    localPos.y = (float)self->field028;
+    localPos.z = (float)self->field02C;
     fn_8009F44C(&sample, mtx, &rel);
-    worldPos.x = (float)(u32)sample.x * 1.1f + self->field084;
-    worldPos.y = (float)(u32)sample.y * 1.1f + self->field088;
-    worldPos.z = (float)(u32)sample.z * 1.1f + self->field08C;
+    worldPos.x = (float)sample.x;
+    worldPos.y = (float)sample.y;
+    worldPos.z = (float)sample.z;
+    worldPos.x *= 1.1f;
+    worldPos.y *= 1.1f;
+    worldPos.z *= 1.1f;
+    worldPos.x += self->field084;
+    worldPos.y += self->field088;
+    worldPos.z += self->field08C;
 
     if (fn_800BB218(self->field900, self, self->field2C4, &localPos, &worldPos,
                     self, &out1, &out2, &out3) != 0)
@@ -1376,7 +1363,6 @@ extern "C" int rand(void);
 // pattern of these helpers (both values loaded first, then one branch per select).
 static inline float Min(float a, float b) { return (a < b) ? a : b; }
 static inline float Max(float a, float b) { return (a > b) ? a : b; }
-static inline float Clamp(float x, float lo, float hi) { return (x < lo) ? lo : (x > hi) ? hi : x; }
 
 // Shared per-tick state update: aims the actor, drives the animation and the
 // model matrix, integrates the turn/lean rates of the current state and
@@ -1663,7 +1649,7 @@ void StoneMenApplyStateAnim(void* owner, int variant)
 class ActorRegistry : public Buffer {
 public:
     virtual ~ActorRegistry() { Free(); }     // 0x00 vptr
-    Actor** Items() { return (Actor**)mCapacity; }  // 0x0C: pointer array
+    Actor** Items() { return (Actor**)mUnk0C; }  // 0x0C: pointer array
 };
 
 // Concrete 0x14-byte container the global handle points at (the trailing word
@@ -1691,7 +1677,7 @@ extern "C" void fn_802CEAAC(float value)
     Actor** it = lbl_804D57E0->Items();
 
     while (it !=
-           (Actor**)((u8*)lbl_804D57E0->Items() + lbl_804D57E0->mSize)) {
+           (Actor**)((u8*)lbl_804D57E0->Items() + lbl_804D57E0->mLength)) {
         float scaled;
 
         if (((*it)->field04C & 0x20000) != 0)
@@ -1701,7 +1687,7 @@ extern "C" void fn_802CEAAC(float value)
         if (fn_802CED5C(scaled, *it) == 0) {
             Actor** found = lbl_804D57E0->Items();
             Actor** end = (Actor**)((u8*)lbl_804D57E0->Items() +
-                                    lbl_804D57E0->mSize);
+                                    lbl_804D57E0->mLength);
 
             actor = *it;
             for (; found != end; found++) {
@@ -1729,11 +1715,11 @@ extern "C" void fn_802CEAAC(float value)
 extern "C" void fn_802CEBAC(void)
 {
     if (lbl_804D57E0 != 0) {
-        while ((lbl_804D57E0->mSize >> 2) != 0) {
+        while (lbl_804D57E0->mLength / sizeof(Actor*) != 0) {
             Actor* actor = lbl_804D57E0->Items()[0];
             Actor** it = lbl_804D57E0->Items();
             Actor** end = (Actor**)((u8*)lbl_804D57E0->Items() +
-                                    lbl_804D57E0->mSize);
+                                    lbl_804D57E0->mLength);
 
             for (; it != end; it++) {
                 if (*it == actor) {

@@ -3,25 +3,12 @@
 // Function and field names are descriptive guesses based on what the code does.
 
 #include "game/types.h"
+#include "game/msg.h"
 
 struct Bone {
     unsigned char unk0[0x10];          // 0x00
     float unk10;                       // 0x10, start of the rotation
     unsigned char unk14[0x1C - 0x14];  // 0x14
-};
-
-// Engine text helper: String derives from Buffer. The constructor and the base
-// destructor live in another unit; only the layout is mirrored here.
-class Buffer {
-public:
-    virtual ~Buffer();                 // vptr at 0x00
-};
-
-class String : public Buffer {
-public:
-    String();
-    int unk04;                         // 0x04
-    int unk08;                         // 0x08
 };
 
 // Object that owns a possession state block; only the fields the handlers
@@ -42,8 +29,8 @@ struct PossessionInfo {
     float unk10;                      // 0x10
     float unk14;                      // 0x14
     unsigned int flags;               // 0x18
-    int unk1C;                        // 0x1C
-    int unk20;                        // 0x20
+    unsigned int unk1C;               // 0x1C
+    unsigned int unk20;               // 0x20
     float unk24;                      // 0x24
     float unk28;                      // 0x28
     int unk2C;                        // 0x2C
@@ -93,10 +80,10 @@ public:
     unsigned int unkAC;                // 0xAC
 };
 
-extern "C" float lbl_804D93E8;
-extern "C" float lbl_804D93EC;
+extern "C" const float lbl_804D93E8;
+extern "C" const float lbl_804D93EC;
 extern "C" const float lbl_804D93F0;
-extern "C" float lbl_804D93F4;
+extern "C" const float lbl_804D93F4;
 
 extern "C" void* memset(void*, int, unsigned long);
 void VFree(void* ptr);
@@ -166,9 +153,9 @@ struct PossessFireMsg {
     int bone;                          // 0x44
 };
 
-extern "C" float lbl_804D93F8;
-extern "C" float lbl_804D93FC;
-extern "C" float lbl_804D9400;
+extern "C" const float lbl_804D93F8;
+extern "C" const float lbl_804D93FC;
+extern "C" const float lbl_804D9400;
 
 int ModelBoneName(int model, int bone);
 int ModelBoneCount(int model);
@@ -207,7 +194,7 @@ extern "C" void fn_80283864(int state);
 extern "C" void fn_80283A44(int state);
 extern "C" void fn_80283DC4(int state);
 extern "C" void fn_8028BF80(String* text, const char* format, ...);
-extern "C" void fn_8028C188(unsigned int* out, int a, int b);
+extern "C" void fn_8028C188(unsigned int* out, char* data, int length);
 
 // fn_8020D47C: blend rate used while possession is active. Still called from
 // other units under its placeholder name, so the C name is kept for now.
@@ -308,14 +295,140 @@ void PossessableUpdate(Actor* actor, float dt) {
     ActorUpdate(actor, dt);
 }
 
+// The shot handling of message 0x407: retail passes the actor on in its own register, as an inline does.
+static inline void PossessShotHit(Actor* owner, PossessionInfo* info, PossessFireMsg* m)
+{
+    switch (m->type) {
+    case 0x403548D0:
+        info->flags |= 2;
+        m->damage = lbl_804D93E8;
+        break;
+    default: {
+        int bone = m->bone;
+        if ((fn_80037230(owner->unk90, ModelBoneName(owner->unk90, bone)) & 0x200) != 0 &&
+            bone >= 0 && bone < ModelBoneCount(owner->unk90)) {
+            Box pos;
+            Mtx34 mtx;
+            Vec3 offset1;
+            Vec3 offset2;
+            int node = ModelNodeFind(owner->unk90, ModelBoneName(owner->unk90, bone));
+
+            ShortBoxToBox(&pos, ModelBoneBoxes(owner->unk90) + bone);
+            BoneWorldMatrix(&mtx, &owner->bones[bone], &owner->bones[bone].unk10);
+            offset1.x = (float)m->unk18;
+            offset1.y = (float)m->unk1C;
+            offset1.z = (float)m->unk20;
+            offset2.x = lbl_804D93F8 * (float)m->unk30;
+            offset2.y = lbl_804D93F8 * (float)m->unk34;
+            offset2.z = lbl_804D93F8 * (float)m->unk38;
+            ModelNodeSetup(owner->unk90, node, 0, 1);
+            ShotFire(owner, owner->unk90, node, lbl_804D93FC, lbl_804D9400,
+                     &pos.min, &mtx, &offset1, &offset2);
+        }
+        break;
+    }
+    case 0x6CA5F172:
+        break;
+    }
+}
+
+static inline int PossessGetOwner(Actor* owner, PossessionInfo* info, PossessMsg* m)
+{
+    if (owner == 0 || info == 0 || info->owner == 0) {
+        return 0;
+    }
+    m->value = (int)info->owner;
+    return 1;
+}
+
+static inline float PossessClamp(float value, float low, float high)
+{
+    return value < low ? low : (value > high ? high : value);
+}
+
 // PossessableMsg__FP5ActoriPvi: possession message handler.
 int PossessableMsg(Actor* actor, int msg, void* data, int arg) {
     PossessMsg* d = (PossessMsg*)data;
     Actor* owner = d->actor;
     PossessionInfo* info = owner->possess;
-    unsigned int result = 0;
+    int result = 0;
 
     switch (msg) {
+    case 0x40a:
+        result = PossessAnimQuery(data);
+        break;
+    case 0xc14:
+        result = PossessStateEvent(data);
+        break;
+    case 0x407: {
+        PossessFireMsg* m = (PossessFireMsg*)data;
+        PossessShotHit(owner, info, m);
+        if (info->unk10 > 0.0f && (info->flags & 8) == 0) {
+            info->unk10 -= m->damage;
+            if (info->unk10 <= 0.0f) {
+                ActorPlayAnim(owner->unk38, 0xDC04E3D5, m->anim);
+            }
+            info->unk10 = PossessClamp(info->unk10, lbl_804D93E8, owner->data->unk30);
+            info->unk14 = lbl_804D93E8;
+        }
+        result = 1;
+        break;
+    }
+    case 0x0:
+        result = PossessShotFire(data, 0, 0);
+        if (info->unk2C == 0x2CAD3C2E) {
+            CrouchSpawnFx(owner, 2);
+        }
+        break;
+    case 0xa:
+        result = PossessShotFire(data, 0, 1);
+        break;
+    case 0x7300:
+        result = PossessShotFire(data, 1, 1);
+        break;
+    case 0x6: {
+        PossessMsg* m = (PossessMsg*)data;
+        short modelIds[1];
+        short texIds[5];
+
+        modelIds[0] = (short)owner->data->unkA8;
+        texIds[0] = (short)owner->data->unk80;
+        texIds[1] = (short)owner->data->unk84;
+        texIds[2] = (short)owner->data->unk88;
+        texIds[3] = (short)owner->data->unk8C;
+        texIds[4] = (short)owner->data->unk90;
+        if (m->value != 0) {
+            ModelLoadIds(modelIds, 1);
+            TextureLoad(texIds, 5);
+        } else {
+            ModelFreeIds(modelIds, 1);
+            fn_8000F550(texIds, 5);
+        }
+        result = 0;
+        break;
+    }
+    case 0xc16: {
+        PossessMsg* m = (PossessMsg*)data;
+        if (m->value != 0) {
+            info->flags |= 8;
+        } else {
+            info->flags &= ~8;
+        }
+        result = 1;
+        break;
+    }
+    case 0xc17: {
+        PossessMsg* m = (PossessMsg*)data;
+        m->value = (info->flags >> 3) & 1;
+        result = 1;
+        break;
+    }
+    case 0x41e:
+        result = fn_8020DF98((int*)data);
+        break;
+    case 0x41d:
+        result = fn_8020DD08((int*)data);
+        break;
     case 0x400: {
         PossessActiveMsg* m = (PossessActiveMsg*)data;
         m->handle = owner->unk38;
@@ -337,129 +450,12 @@ int PossessableMsg(Actor* actor, int msg, void* data, int arg) {
         result = 1;
         break;
     }
-    case 0x407: {
-        PossessFireMsg* m = (PossessFireMsg*)data;
-        if (m->type != 0x6CA5F172) {
-            if (m->type == 0x403548D0) {
-                info->flags |= 2;
-                m->damage = lbl_804D93E8;
-            } else {
-                int bone = m->bone;
-                if ((fn_80037230(owner->unk90, ModelBoneName(owner->unk90, bone)) & 0x200) != 0 &&
-                    bone >= 0 && bone < ModelBoneCount(owner->unk90)) {
-                    Box pos;
-                    Mtx34 mtx;
-                    Vec3 offset1;
-                    Vec3 offset2;
-                    Bone* bonePtr = &owner->bones[bone];
-                    int node = ModelNodeFind(owner->unk90, ModelBoneName(owner->unk90, bone));
-
-                    ShortBoxToBox(&pos, ModelBoneBoxes(owner->unk90) + bone);
-                    BoneWorldMatrix(&mtx, bonePtr, &bonePtr->unk10);
-                    offset1.x = (float)m->unk18;
-                    offset1.y = (float)m->unk1C;
-                    offset1.z = (float)m->unk20;
-                    offset2.x = lbl_804D93F8 * (float)m->unk30;
-                    offset2.y = lbl_804D93F8 * (float)m->unk34;
-                    offset2.z = lbl_804D93F8 * (float)m->unk38;
-                    ModelNodeSetup(owner->unk90, node, 0, 1);
-                    ShotFire(owner, owner->unk90, node, lbl_804D93FC, lbl_804D9400,
-                             &pos.min, &mtx, &offset1, &offset2);
-                }
-            }
-        }
-        if (info->unk10 > 0.0f && (info->flags & 8) == 0) {
-            info->unk10 -= m->damage;
-            if (info->unk10 <= 0.0f) {
-                ActorPlayAnim(owner->unk38, 0xDC04E3D5, m->anim);
-            }
-            float v = info->unk10;
-            if (v < 0.0f) {
-                v = lbl_804D93E8;
-            } else if (v > owner->data->unk30) {
-                v = owner->data->unk30;
-            }
-            info->unk10 = v;
-            info->unk14 = lbl_804D93E8;
-        }
-        result = 1;
-        break;
-    }
-    case 0x419: {
-        PossessMsg* m = (PossessMsg*)data;
-        if (owner == 0 || info == 0 || info->owner == 0) {
-            result = 0;
-        } else {
-            m->value = (int)info->owner;
-            result = 1;
-        }
-        break;
-    }
-    case 0x40a:
-        result = PossessAnimQuery(data);
-        break;
-    case 0xc14:
-        result = PossessStateEvent(data);
-        break;
-    case 0x41d:
-        result = fn_8020DD08((int*)data);
-        break;
-    case 0x41e:
-        result = fn_8020DF98((int*)data);
-        break;
-    case 0x0:
-        result = PossessShotFire(data, 0, 0);
-        if (info->unk2C == 0x2CAD3C2E) {
-            CrouchSpawnFx(owner, 2);
-        }
-        break;
     case 0x1:
         result = -(((unsigned int)d->flags >> 27) & 1) & 0xFFF0BDC1;
         break;
-    case 0x6: {
-        PossessMsg* m = (PossessMsg*)data;
-        ActorData* ad = owner->data;
-        short modelIds[1];
-        short texIds[5];
-
-        modelIds[0] = (short)ad->unkA8;
-        texIds[0] = (short)ad->unk80;
-        texIds[1] = (short)ad->unk84;
-        texIds[2] = (short)ad->unk88;
-        texIds[3] = (short)ad->unk8C;
-        texIds[4] = (short)ad->unk90;
-        if (m->value != 0) {
-            ModelLoadIds(modelIds, 1);
-            TextureLoad(texIds, 5);
-        } else {
-            ModelFreeIds(modelIds, 1);
-            fn_8000F550(texIds, 5);
-        }
-        result = 0;
+    case 0x419:
+        result = PossessGetOwner(owner, info, (PossessMsg*)data);
         break;
-    }
-    case 0xa:
-        result = PossessShotFire(data, 0, 1);
-        break;
-    case 0x7300:
-        result = PossessShotFire(data, 1, 1);
-        break;
-    case 0xc16: {
-        PossessMsg* m = (PossessMsg*)data;
-        if (m->value != 0) {
-            info->flags |= 8;
-        } else {
-            info->flags &= ~8;
-        }
-        result = 1;
-        break;
-    }
-    case 0xc17: {
-        PossessMsg* m = (PossessMsg*)data;
-        m->value = (info->flags >> 3) & 1;
-        result = 1;
-        break;
-    }
     default:
         break;
     }
@@ -467,7 +463,7 @@ int PossessableMsg(Actor* actor, int msg, void* data, int arg) {
     if (result == 0) {
         return ActorDefaultMsg(actor, msg, data, arg);
     }
-    if (result == 0xFFF0BDC1) {
+    if (result == -999999) {
         result = 0;
     }
     return result;
@@ -481,60 +477,58 @@ extern "C" int fn_8020DD08(int* param) {
     PossessionInfo* info = actor->possess;
 
     switch (q->msg) {
+    case 0x7EB3AEC0:
+        if (q->value != 0) {
+            info->flags |= 6;
+        } else {
+            info->flags &= ~6;
+        }
+        return 1;
     case 0x2CAD3C2E:
         info->unk2C = info->unk2C ? 0 : 0x2CAD3C2E;
         return 1;
-    case 0x9CB281D0:
-        fn_80283864(actor->data->unk00);
+    case 0x4A1B522D:
+        if (q->value != 0) {
+            info->flags |= 8;
+        } else {
+            info->flags &= ~8;
+        }
+        return 1;
+    case 0x1C1A4CC9:
+        info->unkC = q->value;
         return 1;
     case 0x98DE0283:
         info->unk20 = q->value;
         if (info->owner != 0) {
-            PossessOwner* owner = (PossessOwner*)info->owner;
-            if (info->unk20 == 0) {
-                owner->unk12C = GameEvent(0xF2E2BEB8, actor->data->unkB4);
+            if (info->unk20 != 0) {
+                ((PossessOwner*)info->owner)->unk12C = info->unk20;
             } else {
-                owner->unk12C = info->unk20;
+                ((PossessOwner*)info->owner)->unk12C = GameEvent(0xF2E2BEB8, actor->data->unkB4);
             }
         }
         return 1;
     case 0x98D8F9CF:
         info->unk1C = q->value;
         if (info->owner != 0) {
-            PossessOwner* owner = (PossessOwner*)info->owner;
-            if (info->unk1C == 0) {
-                owner->unk130 = GameEvent(0xF2E2BEB8, actor->data->unkB0);
+            if (info->unk1C != 0) {
+                ((PossessOwner*)info->owner)->unk130 = info->unk1C;
             } else {
-                owner->unk130 = info->unk1C;
+                ((PossessOwner*)info->owner)->unk130 = GameEvent(0xF2E2BEB8, actor->data->unkB0);
             }
         }
-        return 1;
-    case 0x1C1A4CC9:
-        info->unkC = q->value;
         return 1;
     case 0xC8AAF374:
         info->unk24 = lbl_804D93E8;
         info->unk28 = (float)q->value;
         return 1;
-    case 0x7EB3AEC0:
-        if (q->value == 0) {
-            info->flags &= ~6;
-        } else {
-            info->flags |= 6;
-        }
-        return 1;
-    case 0x4A1B522D:
-        if (q->value == 0) {
-            info->flags &= ~8;
-        } else {
-            info->flags |= 8;
-        }
-        return 1;
-    case 0x776B88B9:
-        fn_80283DC4(actor->data->unk00);
+    case 0x9CB281D0:
+        fn_80283864(actor->data->unk00);
         return 1;
     case 0x7EC1614D:
         fn_80283A44(actor->data->unk00);
+        return 1;
+    case 0x776B88B9:
+        fn_80283DC4(actor->data->unk00);
         return 1;
     default:
         return 0;
@@ -550,31 +544,34 @@ extern "C" int fn_8020DF98(int* param) {
     PossessionInfo* info = actor->possess;
 
     switch (q->msg) {
+    case 0x2DA8293C:
+        q->value = info->handle;
+        return 1;
+    case 0xDFF3097A:
+        q->value = info->unk8;
+        return 1;
+    case 0x7D45BF64:
+        if ((int)actor->data->unk48 != 0) {
+            q->value = 0;
+        } else {
+            q->value = 1;
+        }
+        return 1;
     case 0x18E1630C:
         q->value = 1;
+        return 1;
+    case 0x7EB3AEC0:
+        q->value = info->flags & 6;
         return 1;
     case 0xAD8576FA: {
         String text;
         fn_8028BF80(&text, "Health: %d / %d", (int)info->unk10,
                     (int)actor->data->unk30);
-        fn_8028C188(&q->value, text.unk04, text.unk08);
+        fn_8028C188(&q->value, text.mData, text.mLength);
         return 0;
     }
-    case 0x7D45BF64:
-        if ((int)actor->data->unk48 == 0) {
-            q->value = 1;
-        } else {
-            q->value = 0;
-        }
-        return 1;
-    case 0x2DA8293C:
-        q->value = info->handle;
-        return 1;
     case 0x1C1A4CC9:
         q->value = info->unkC;
-        return 1;
-    case 0x7EB3AEC0:
-        q->value = info->flags & 6;
         return 1;
     case 0x98DE0283:
         if (info->unk20 != 0) {
@@ -582,13 +579,15 @@ extern "C" int fn_8020DF98(int* param) {
         } else {
             q->value = GameEvent(0xF2E2BEB8, actor->data->unkB4);
         }
-        // falls through into the paired state query
+        // falls through
     case 0x98D8F9CF:
         if (info->unk1C != 0) {
             q->value = info->unk1C;
         } else {
             q->value = GameEvent(0xF2E2BEB8, actor->data->unkB0);
         }
+        // falls through: every item query ends with the owner query
+    case 0xDFE0BC7A:
         if (info->owner != 0) {
             q->value = ((PossessOwner*)info->owner)->unk0;
         } else {
@@ -662,12 +661,12 @@ struct Rot2 {
     float y;                            // 0x04
 };
 
-extern "C" float lbl_804D9418;
-extern "C" float lbl_804D941C;
-extern "C" float lbl_804D9420;
-extern "C" float lbl_804D9424;
-extern "C" float lbl_804D9428;
-extern "C" float lbl_804D942C;
+extern "C" const float lbl_804D9418;
+extern "C" const float lbl_804D941C;
+extern "C" const float lbl_804D9420;
+extern "C" const float lbl_804D9424;
+extern "C" const float lbl_804D9428;
+extern "C" const float lbl_804D942C;
 extern "C" int lbl_804D3408;
 extern "C" float lbl_804D340C;
 extern "C" int lbl_804D26B8;
@@ -981,7 +980,7 @@ struct PossessState {
     unsigned char unk34[0x38 - 0x34];   // 0x34
     float unk38;                        // 0x38
     PossessSlot slots[11];              // 0x3C
-    unsigned char unkB8[0x108 - 0xB8];  // 0xB8
+    unsigned char unkC0[0x108 - 0xC0];  // 0xC0
     float unk108;                       // 0x108
     unsigned char unk10C[0x12C - 0x10C]; // 0x10C
     int unk12C;                         // 0x12C
@@ -1028,15 +1027,25 @@ extern "C" int fn_802A1D04(void);
 
 // Allocates or releases the possession state block on the paired
 // start/finish events. Name is a guess.
+// Retail re-reads info->owner and actor->data for every access in the event below.
+static inline PossessState* PossessStateOf(PossessionInfo* info)
+{
+    return (PossessState*)info->owner;
+}
+
+static inline PossessSrcData* PossessSrcOf(Actor* actor)
+{
+    return (PossessSrcData*)actor->data;
+}
+
 int PossessStateEvent(void* data)
 {
     PossessStateMsg* msg = (PossessStateMsg*)data;
     Actor* actor = msg->actor;
     PossessionInfo* info = actor->possess;
 
-    if (msg->msg == 0x672F35C2) {
-        PossessSrcData* src = (PossessSrcData*)actor->data;
-        PossessState* state;
+    switch (msg->msg) {
+    case 0x672F35C2: {
         PossessSlot cur;
         int i;
 
@@ -1044,64 +1053,64 @@ int PossessStateEvent(void* data)
             VFree((void*)info->owner);
             info->owner = 0;
         }
-        state = (PossessState*)VAlloc(0x178);
-        info->owner = state;
-        memset(state, 0, 0x178);
+        info->owner = VAlloc(0x178);
+        memset(info->owner, 0, 0x178);
 
-        state->unk00 = src->unk00;
-        state->unk0C = src->unk04;
-        state->unk04 = src->bones[2].value;
-        state->unk174 = src->bones[2].id;
-        state->unk30 = (int)src->unk30;
-        state->unk38 = src->unk44;
-        state->unk108 = src->unk50;
+        PossessStateOf(info)->unk00 = PossessSrcOf(actor)->unk00;
+        PossessStateOf(info)->unk0C = PossessSrcOf(actor)->unk04;
+        PossessStateOf(info)->unk04 = PossessSrcOf(actor)->bones[2].value;
+        PossessStateOf(info)->unk174 = PossessSrcOf(actor)->bones[2].id;
+        PossessStateOf(info)->unk30 = (int)PossessSrcOf(actor)->unk30;
+        PossessStateOf(info)->unk38 = PossessSrcOf(actor)->unk44;
+        PossessStateOf(info)->unk108 = PossessSrcOf(actor)->unk50;
 
         if (info->unk1C != 0) {
-            state->unk130 = info->unk1C;
+            PossessStateOf(info)->unk130 = info->unk1C;
         } else {
-            state->unk130 = GameEvent(0xF2E2BEB8, src->unkB0);
+            ((PossessState*)info->owner)->unk130 = GameEvent(0xF2E2BEB8, PossessSrcOf(actor)->unkB0);
         }
         if (info->unk20 != 0) {
-            state->unk12C = info->unk20;
+            PossessStateOf(info)->unk12C = info->unk20;
         } else {
-            state->unk12C = GameEvent(0xBAA22E62, src->unkB4);
+            ((PossessState*)info->owner)->unk12C = GameEvent(0xBAA22E62, PossessSrcOf(actor)->unkB4);
         }
 
-        state->unk10 = 0xFF30E617;
-        state->unk1C = 0;
-        for (i = 0; i < 11; i++) {
-            state->slots[i].bone = -1;
-        }
-
+        PossessStateOf(info)->unk10 = 0xFF30E617;
         cur.bone = -1;
         cur.unk4 = lbl_804D942C;
-        for (i = 0; i < 7; i++) {
-            PossessSlot* slot = &state->slots[i + 4];
+        PossessStateOf(info)->unk1C = 0;
+        for (i = 0; i < 11; i++) {
+            PossessStateOf(info)->slots[i].bone = -1;
+        }
 
-            if (i < 1) {
-                PossessBoneRef* ref = &src->bones[i];
+        for (i = 4; i < 11; i++) {
+            if (i - 4 < 1) {
+                PossessBoneRef* ref = &PossessSrcOf(actor)->bones[i - 4];
 
                 if (ref->id != -1) {
-                    slot->bone = ref->id;
-                    slot->unk4 = (float)ref->value;
-                    cur = *slot;
+                    PossessStateOf(info)->slots[i].bone = ref->id;
+                    PossessStateOf(info)->slots[i].unk4 = (float)ref->value;
+                    cur = PossessStateOf(info)->slots[i];
                     continue;
                 }
             }
-            *slot = cur;
+            PossessStateOf(info)->slots[i] = cur;
         }
 
-        state->slots[3].bone = src->unkA4;
-        state->unk14C = src->unkAC;
+        PossessStateOf(info)->slots[3].bone = PossessSrcOf(actor)->unkA4;
+        PossessStateOf(info)->unk14C = PossessSrcOf(actor)->unkAC;
         info->flags |= 1;
         info->unkC = msg->unk08;
-    } else if (msg->msg < 0x672F35C2 && msg->msg == 0x39CB0CB0) {
+        break;
+    }
+    case 0x39CB0CB0:
         if (info->owner != 0 && fn_802A1D04() == 0) {
             VFree((void*)info->owner);
             info->owner = 0;
         }
         info->flags &= ~1u;
         info->unkC = -1;
+        break;
     }
     return 0;
 }
@@ -1320,10 +1329,17 @@ struct SelectSlotEntry {
     int value;                         // 0x44, per-slot value
 };
 
+struct SelectSlotHandlers {
+    void (*enter)(void*);              // 0x00
+    void (*update)(void*);             // 0x04
+    unsigned char unk08[0x48 - 0x08];  // 0x08
+};
+
 struct SelectGlobalData {
     union {
         unsigned char unk000[0x51C];   // 0x000
         SelectSlotEntry slot[0x12];    // 0x000, per-slot select table
+        SelectSlotHandlers handlers[0x12]; // 0x000, the same entries, leading callbacks
     };
     unsigned int selectValue[0x12];    // 0x51C, per-slot value, select state
     unsigned int hostValue[0x24];      // 0x564, per-slot value, possession host
@@ -1443,8 +1459,6 @@ struct PossessActionQuery {
 
 struct PossessTextReply {
     String s;
-    int pad0C;
-    int pad10;
 };
 
 struct PossessTextQuery {
@@ -1717,7 +1731,7 @@ struct PossessUpdateObj {
     void* unk26E4;                        // 0x26E4, possessed host actor
 };
 
-extern "C" float lbl_804D9430;
+extern "C" const float lbl_804D9430;
 extern "C" void fn_8008E824(int handle, int arg);
 extern "C" int fn_800498D0(void* self);
 int PadPressed(int pad, int arg, int button);
@@ -1852,6 +1866,19 @@ void PossessSelectFrameUpdate(void* self, float dt)
     }
 }
 
+// guesses.
+// Requests a name through message 0x41E; the receiver leaves it in the first word of the reply.
+inline void PossessQueryText(int* out, int target, unsigned int hash)
+{
+    PossessTextQuery q;
+
+    q.hash = hash;
+    *(int*)&q.text = 0;
+    q.unk08 = 0;
+    SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.text;
+}
+
 // Posts the two host property queries out of the possession-select state and
 // clears the live select value; the counterpart of PossessSelectEnterHostValue.
 // Name and field meaning are guesses.
@@ -1859,24 +1886,11 @@ void PossessSelectResetHostValue(void* self)
 {
     PossessUpdateObj* obj = (PossessUpdateObj*)self;
 
-    {
-        int host = obj->unk38;
-        PossessTextQuery q;
+    int first;
+    int second;
 
-        q.hash = 0x2DA8293C;
-        *(int*)&q.text = 0;
-        q.unk08 = 0;
-        SendMsg(host, 0x41E, &q);
-    }
-    {
-        int host = obj->unk38;
-        PossessTextQuery q;
-
-        q.hash = 0xDFF3097A;
-        *(int*)&q.text = 0;
-        q.unk08 = 0;
-        SendMsg(host, 0x41E, &q);
-    }
+    PossessQueryText(&first, obj->unk38, 0x2DA8293C);
+    PossessQueryText(&second, obj->unk38, 0xDFF3097A);
 
     PlayerInHost((Actor*)self);
     obj->unk98 = -1;
@@ -1977,19 +1991,6 @@ struct PossessEventObj {
 // Possession-select event dispatch: asks the possessed host for its handle and
 // for its state-name value, then reports the possession event with those
 // values and drives the value block. Name, signature and field meaning are
-// guesses.
-// Requests a name through message 0x41E; the receiver leaves it in the first word of the reply.
-inline void PossessQueryText(int* out, int target, unsigned int hash)
-{
-    PossessTextQuery q;
-
-    q.hash = hash;
-    *(int*)&q.text = 0;
-    q.unk08 = 0;
-    SendMsg(target, 0x41E, &q);
-    *out = *(int*)&q.text;
-}
-
 int PossessSelectEventDispatch(int event, void* self)
 {
     PossessEventObj* obj = (PossessEventObj*)self;
@@ -2079,11 +2080,6 @@ void SelectSlotUpdate(PlayerSelectObj* obj)
 
 // Leading callback view of the per-slot select table at lbl_803BB9E0: each
 // 0x48-byte entry starts with two handlers that take the player-select object.
-struct SelectSlotHandlers {
-    void (*enter)(void*);              // 0x00
-    void (*update)(void*);             // 0x04
-    unsigned char unk08[0x48 - 0x08];  // 0x08
-};
 
 // Player-select object as seen by the per-slot animation callback: the three
 // aim extents, the host state and the possessed host actor. Field meaning is a
@@ -2101,8 +2097,8 @@ struct PossessSlotAnimObj {
     void* unk26E4;                       // 0x26E4, possessed host actor
 };
 
-extern "C" float lbl_804D9434;
-extern "C" float lbl_804D9438;
+extern "C" const float lbl_804D9434;
+extern "C" const float lbl_804D9438;
 
 // Plays the aim animation matching how far the extent is from zero: the low
 // animation below the first threshold, the high one above the second.
@@ -2126,12 +2122,10 @@ static inline void PossessSlotAnim(PossessSlotAnimObj* obj, float value,
 void PossessSelectSlotAnimUpdate(void* self)
 {
     PossessSlotAnimObj* obj = (PossessSlotAnimObj*)self;
-    SelectSlotHandlers* entry =
-        &((SelectSlotHandlers*)&lbl_803BB9E0)[obj->unk7A4];
     int state;
 
-    if (entry->update != 0) {
-        entry->update(self);
+    if (lbl_803BB9E0.handlers[obj->unk7A4].update != 0) {
+        lbl_803BB9E0.handlers[obj->unk7A4].update(self);
     }
 
     state = obj->unk588;
@@ -2150,7 +2144,7 @@ void PossessSelectSlotEnter(void* self)
 {
     PossessSlotAnimObj* obj = (PossessSlotAnimObj*)self;
     SelectSlotHandlers* entry =
-        &((SelectSlotHandlers*)&lbl_803BB9E0)[obj->unk7A4];
+        &lbl_803BB9E0.handlers[obj->unk7A4];
 
     if (entry->enter != 0) {
         entry->enter(self);

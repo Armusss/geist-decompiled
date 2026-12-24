@@ -2,6 +2,7 @@
 // (0x801A28A4-0x801A6094). Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include "game/types.h"
+#include "game/string.h"
 
 typedef unsigned char u8;
 typedef unsigned long u32;
@@ -9,7 +10,7 @@ typedef signed int s32;
 
 // From a shared header: names of the ghost actions (the table itself is unused here).
 static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN", "",
 };
 
 extern u8 __upper_map[];
@@ -56,148 +57,128 @@ extern "C" void fn_800A78A0(int, int);
 extern "C" void fn_800050B4(void*, int, int);
 extern "C" int fn_800265D4(int, int, void*);
 extern "C" void fn_800BC56C(int, int);
-extern "C" void fn_8028C188(void*, int, int);
+extern "C" void fn_8028C188(void*, char*, int);
 extern "C" void fn_80162658(int, int);
 int GeistA28A4SplineDebugMsg(int* p);
 u32 GeistA28A4DogFetchPickState(int actor);
 
-class Buffer {
-public:
-    virtual ~Buffer();
-};
-
-class String : public Buffer {
-public:
-    String();
-    String(const char* s);
-    virtual ~String() {}
-    int mData;                        // 0x4
-    int mSize;                        // 0x8
-    u8 unkC[0x14 - 0xC];              // 0xc
-};
-
 String operator+(const String& a, const String& b); // 0x800225C8
 
 // Message handler for the actor this unit belongs to.
+// Payload of the 0x400 state query the handler sends to its own actor.
+struct GeistA28A4QueryMsg {
+    int actor;
+    int owner;
+    int unk08[4];
+    int flags; // 0x18
+    int unk1C;
+};
+
 int u801A28A4MsgHandler(int msg, int* p)
 {
-    if (msg == 0x41D) {
-        u8* state = (u8*)*(int*)(p[0] + 0x130);
-        if (fn_80019F88(p) != 0)
-            return 1;
-        if (p[1] != 0x2DD2C39C) {
-            if (p[1] < 0x2DD2C39C && p[1] == 0x1EFEB8) {
-                if (p[3] == 0)
-                    state[0x15] &= ~2;
-                else
-                    state[0x15] |= 2;
-                state[0x15] |= 1;
-                return 0;
-            }
-            return 0;
-        }
-        *(int*)(state + 0x10) = p[3];
-        state[0x15] |= 1;
-        return 1;
-    }
-
-    if (msg >= 0x41D) {
-        if (msg == 0xC14)
-            return GeistA28A4SplineDebugMsg(p);
-        if (msg < 0xC14) {
-            if (msg < 0x41F) {
-                u8* state;
-                if (p[1] != (int)0xAD8576FA)
-                    return 0;
-                state = (u8*)*(int*)(p[0] + 0x130);
-                String first(lbl_803AAA08[state[0x14]].name);
-                String second("\n");
-                const String& joined = first + second;
-                fn_8028C188(&p[3], joined.mData, joined.mSize);
-                return 0;
-            }
-            return 0;
-        }
-        if (msg == 0x1800) {
-            int actor = p[0];
-            if (*(char*)(*(int*)(actor + 0x130) + 0x14) == 0x0A) {
-                int buf[8];
-                fn_800050B4(buf, 0, 0x20);
-                if (fn_800265D4(p[1], 0x400, buf) != 0 && buf[0] != 0) {
-                    fn_800A78A0(actor + 0x270, buf[0]);
-                    fn_800BC56C(actor, buf[0]);
-                    *(int*)(actor + 0x224) = p[3];
-                    *(int*)(actor + 0x228) = p[4];
-                }
-                return 1;
-            }
-            return 0;
-        }
-        return 0;
-    }
-
-    if (msg == 0x408)
-        return 0;
-    if (msg >= 0x408) {
-        if (msg == 0x40A) {
-            int actor = p[0];
-            int arg[2];
-            int flags;
-            u32 hash;
-            arg[0] = actor;
-            arg[1] = fn_800A3A40(actor);
-            (*(void (**)(int, void*))(*(int*)actor + 0x30))(0x400, arg);
-            hash = StrHash("QUERY", p[2]);
-            if (fn_800C5654(fn_800A3A40(actor), hash, p[1]) != 0) {
-                p[3] = 0;
-                return 1;
-            }
-            if (fn_800A7B78(actor + 0x270, 0xB) != 0)
-                return 1;
-            if (0.0f < *(float*)(actor + 0x904)) {
-                flags = 0;
-                if (p[2] == 0x3CA34BD6 && (flags & 1) == 0) {
-                    p[3] = 0x1379C466;
-                    return 1;
-                }
-                if (p[2] == 0x7C44EC3D && (flags & 1) == 0 && fn_80049940() != 0) {
-                    p[3] = (int)0xA53F7E23;
-                    return 1;
-                }
-            }
-            return 0;
-        }
-        if (msg < 0x40A) {
-            int actor = p[0];
-            u8* state = (u8*)*(int*)(actor + 0x130);
-            if (0.0f <= *(float*)(state + 0xC)) {
-                fn_800A7B08(actor + 0x270, 4, 0);
-            } else {
-                fn_800A7A54(actor + 0x270, 0x12, 1);
-                fn_800A78A0(actor + 0x270, p[1]);
-                fn_800A7B08(actor + 0x270, 4, 1);
-                *(float*)(state + 0xC) = 60000.0f;
-            }
-            return 0;
-        }
-        return 0;
-    }
-
-    if (msg == 0x400) {
+    switch (msg) {
+    case 0x400: {
         int actor = p[0];
-        float v;
         p[1] = *(int*)(actor + 0x38);
-        p[3] = (0.0f < *(float*)(actor + 0x904));
-        v = 1.0f;
-        ((float*)p)[4] = v;
-        ((float*)p)[5] = v;
+        p[3] = *(float*)(actor + 0x904) > 0.0f ? 1 : 0;
+        ((float*)p)[4] = 1.0f;
+        ((float*)p)[5] = 1.0f;
         p[6] = 2;
         p[7] = 0;
         return 1;
     }
-    if (msg > 0x406) {
+    case 0x41E: {
+        u8* state = (u8*)*(int*)(p[0] + 0x130);
+        switch (p[1]) {
+        case (int)0xAD8576FA: {
+            String first(lbl_803AAA08[state[0x14]].name);
+            String second("\n");
+            const String& joined = first + second;
+            fn_8028C188(&p[3], joined.mData, joined.mLength);
+            return 0;
+        }
+        }
+        return 0;
+    }
+    case 0x41D: {
+        u8* state = (u8*)*(int*)(p[0] + 0x130);
+        if (fn_80019F88(p) != 0)
+            return 1;
+        switch (p[1]) {
+        case 0x1EFEB8:
+            if (p[3] != 0)
+                state[0x15] |= 2;
+            else
+                state[0x15] &= ~2;
+            state[0x15] |= 1;
+            return 0;
+        case 0x2DD2C39C:
+            *(int*)(state + 0x10) = p[3];
+            state[0x15] |= 1;
+            return 1;
+        }
+        return 0;
+    }
+    case 0x407:
         *(u8*)(*(int*)(p[0] + 0x130) + 0x15) |= 1;
         return 0;
+    case 0x40A: {
+        int actor = p[0];
+        GeistA28A4QueryMsg arg;
+        u32 hash;
+        arg.actor = actor;
+        arg.owner = fn_800A3A40(actor);
+        (*(void (**)(int, void*))(p[0] + 0x30))(0x400, &arg);
+        hash = StrHash("QUERY", p[2]);
+        if (fn_800C5654(fn_800A3A40(actor), hash, p[1]) != 0) {
+            p[3] = 0;
+            return 1;
+        }
+        if (fn_800A7B78(actor + 0x270, 0xB) != 0)
+            return 1;
+        if (*(float*)(actor + 0x904) > 0.0f) {
+            if (p[2] == 0x3CA34BD6 && (arg.flags & 1) == 0) {
+                p[3] = 0x1379C466;
+                return 1;
+            }
+            if (p[2] == 0x7C44EC3D && (arg.flags & 1) == 0 && fn_80049940() != 0) {
+                p[3] = (int)0xA53F7E23;
+                return 1;
+            }
+        }
+        return 0;
+    }
+    case 0x409: {
+        int actor = p[0];
+        u8* state = (u8*)*(int*)(actor + 0x130);
+        int target = p[1];
+        if (*(float*)(state + 0xC) < 0.0f) {
+            fn_800A7A54(actor + 0x270, 0x12, 1);
+            fn_800A78A0(actor + 0x270, target);
+            fn_800A7B08(actor + 0x270, 4, 1);
+            *(float*)(state + 0xC) = 60000.0f;
+        } else {
+            fn_800A7B08(actor + 0x270, 4, 0);
+        }
+        return 0;
+    }
+    case 0xC14:
+        return GeistA28A4SplineDebugMsg(p);
+    case 0x1800: {
+        int actor = p[0];
+        if (*(u8*)(*(int*)(actor + 0x130) + 0x14) == 0x0A) {
+            u32 buf[8];
+            fn_800050B4(buf, 0, 0x20);
+            if (fn_800265D4(p[1], 0x400, buf) != 0 && buf[0] != 0) {
+                fn_800A78A0(actor + 0x270, buf[0]);
+                fn_800BC56C(actor, buf[0]);
+                *(int*)(actor + 0x224) = p[3];
+                *(int*)(actor + 0x228) = p[4];
+            }
+            return 1;
+        }
+        return 0;
+    }
     }
     return 0;
 }
@@ -326,37 +307,38 @@ void GeistA28A4DogFetchInit(int self)
 // its four sub-objects; otherwise it updates the owner's slots normally.
 int GeistA28A4DogFetchCheck(int actor)
 {
-    if (actor == 0)
+    if ((char*)actor == 0)
         return 0;
 
-    char* state = *(char**)(actor + 0x130);
+    char* self = (char*)actor;
+    char* state = *(char**)(self + 0x130);
 
-    if (fn_800A7B78(actor + 0x270, 5) != 0) {
-        OwnerUpdateSlots((Owner*)actor);
-        return 1;
-    }
+    if (fn_800A7B78((int)self + 0x270, 5) == 0) {
+        fn_800B2E34((int)self, 0, 0);
+        fn_800B3164((int)self, 0, 0);
 
-    fn_800B2E34(actor, 0, 0);
-    fn_800B3164(actor, 0, 0);
+        char* slot = self;
+        for (int i = 0; i < 4; i++, slot += 0x28) {
+            if (*(int*)(state + 0x10) != -1) {
+                if (*(u32*)(slot + 0x158) & 0x40)
+                    continue;
+            } else if ((*(u32*)(slot + 0x158) & 0x40) == 0 && (*(u32*)(slot + 0x158) & 1) != 0) {
+                *(int*)(slot + 0x150) = 4;
+                int owner = *(int*)(self + 0x38);
+                String name;
+                int msg[4];
 
-    char* slot = (char*)actor;
-    for (int i = 0; i < 4; i++, slot += 0x28) {
-        if (*(int*)(state + 0x10) == -1 && (*(u32*)(slot + 0x158) & 0x40) == 0 &&
-            (*(u32*)(slot + 0x158) & 1) != 0) {
-            int owner;
-            String name;
-            int msg[4];
-
-            *(int*)(slot + 0x150) = 4;
-            owner = *(int*)(actor + 0x38);
-            msg[1] = (int)0xF9D0235B;
-            msg[2] = 0;
-            msg[3] = 1;
-            SendMsg(owner, 0x41D, msg);
+                msg[1] = (int)0xF9D0235B;
+                msg[2] = 0;
+                msg[3] = 1;
+                SendMsg(owner, 0x41D, msg);
+            }
         }
-    }
 
-    fn_800CECCC(actor);
+        fn_800CECCC((int)self);
+    } else {
+        OwnerUpdateSlots((Owner*)self);
+    }
     return 1;
 }
 
@@ -804,14 +786,11 @@ int GeistA28A4FollowStateEnter(int actor)
     return 1;
 }
 
-// Follow target range check (0x801A4178): refreshes the follow target from the
-// actor's mode slot, then reports whether the target's value is still at least
-// the actor's configured range.
-int GeistA28A4FollowTargetRangeCheck(int actor)
+// Refreshes the follow target from the actor's active mode slot; true when the follow condition was raised.
+// The slot and target checks inline it (li r0,1 / li r0,0 joining before the test).
+static inline int GeistA28A4RefreshFollowSlot(int actor)
 {
-    int target = FollowGetTargetObj((void*)(actor + 0x270));
     int mode = fn_800B26B8(actor);
-    int updated = 0;
 
     if (mode < 4 && (fn_800B1ED4(actor, mode) & 0x40) == 0) {
         int pending = fn_800B1EF4(actor, mode);
@@ -828,10 +807,23 @@ int GeistA28A4FollowTargetRangeCheck(int actor)
         }
         if (pending == 0) {
             ConditionUpdateBit((void*)(actor + 0x270), 3, 1);
-            updated = 1;
+            return 1;
         }
     }
-    if (updated) {
+    return 0;
+}
+
+// Fetch-range slot check (0x801A4B58): while the state timer is past the start
+// threshold it refreshes the follow target from the actor's mode slot, then
+// reports whether the target is still inside the configured range.
+// Follow target range check (0x801A4178): refreshes the follow target from the
+// actor's mode slot, then reports whether the target's value is still at least
+// the actor's configured range.
+int GeistA28A4FollowTargetRangeCheck(int actor)
+{
+    int target = FollowGetTargetObj((void*)(actor + 0x270));
+
+    if (GeistA28A4RefreshFollowSlot(actor) > 0) {
         if (ConditionGetOwner((void*)(actor + 0x270)) == 2) {
             target = FollowGetTargetObj((void*)(actor + 0x270));
             fn_800BC56C(actor, target);
@@ -839,11 +831,11 @@ int GeistA28A4FollowTargetRangeCheck(int actor)
             FollowSetTargetObj((void*)(actor + 0x270), (void*)target);
         }
     }
-    if (target == 0)
+    if ((void*)target == 0)
         return 1;
     {
         float value = OwnerValue((Owner*)actor, (void*)target);
-        float range = (float)*(u32*)(*(int*)(actor + 0xc4) + 0xcc);
+        float range = (float)*(int*)(*(int*)(actor + 0xc4) + 0xcc);
 
         return value >= range;
     }
@@ -931,7 +923,7 @@ int GeistA28A4FetchResetBits(int actor)
     return 1;
 }
 
-extern "C" void fn_800B4C50(float, float, int, int, int, int);
+extern "C" void fn_800B4C50(int pos, int actor, int priority, int flags, float value, float radius);
 
 // Fetch-slot check (0x801A45C0): while the state timer is past the start
 // threshold it refreshes the follow target, then reports whether the target
@@ -943,35 +935,10 @@ int GeistA28A4FetchSlotCheck(int actor)
     if (*state < 400.0f)
         return 0;
 
-    int mode = fn_800B26B8(actor);
-    int updated = 0;
+    if (GeistA28A4RefreshFollowSlot(actor) > 0)
+        fn_800B4C50(actor + 0x84, *(int*)(actor + 0x38), 2, 0x12, 201.0f, 5000.0f);
 
-    if (mode < 4 && (fn_800B1ED4(actor, mode) & 0x40) == 0) {
-        int pending = fn_800B1EF4(actor, mode);
-        int obj;
-
-        fn_800B1F20(actor, mode);
-        if (fn_800B261C(actor, mode, &obj) != 0) {
-            FollowSetTargetObj((void*)(actor + 0x270), (void*)obj);
-        } else {
-            float pos[3];
-
-            OwnerSlotGetPosition(actor, mode, pos);
-            FollowSetTargetVec((void*)(actor + 0x270), pos);
-        }
-        if (pending == 0) {
-            ConditionUpdateBit((void*)(actor + 0x270), 3, 1);
-            updated = 1;
-        }
-    }
-
-    if (updated > 0)
-        fn_800B4C50(201.0f, 5000.0f, actor + 0x84, *(int*)(actor + 0x38), 2, 0x12);
-
-    if (ConditionGetOwner((void*)(actor + 0x270)) == 0)
-        return 1;
-
-    {
+    if (ConditionGetOwner((void*)(actor + 0x270)) != 0) {
         float pos[3];
         float value;
 
@@ -979,6 +946,8 @@ int GeistA28A4FetchSlotCheck(int actor)
         value = OwnerValue((Owner*)actor, pos);
         if (value < 750.0f || value > 1350.0f)
             return 1;
+    } else {
+        return 1;
     }
     return 0;
 }
@@ -1132,39 +1101,14 @@ int GeistA28A4FetchSlotClearBits(int actor)
     return 1;
 }
 
-// Fetch-range slot check (0x801A4B58): while the state timer is past the start
-// threshold it refreshes the follow target from the actor's mode slot, then
-// reports whether the target is still inside the configured range.
 int GeistA28A4FetchSlotRangeCheck(int actor)
 {
     float* state = *(float**)(actor + 0x130);
-    int updated = 0;
-    int mode;
 
     if (*state < 400.0f)
         return 0;
 
-    mode = fn_800B26B8(actor);
-    if (mode < 4 && (fn_800B1ED4(actor, mode) & 0x40) == 0) {
-        int pending = fn_800B1EF4(actor, mode);
-        int obj;
-
-        fn_800B1F20(actor, mode);
-        if (fn_800B261C(actor, mode, &obj) != 0) {
-            FollowSetTargetObj((void*)(actor + 0x270), (void*)obj);
-        } else {
-            float pos[3];
-
-            OwnerSlotGetPosition(actor, mode, pos);
-            FollowSetTargetVec((void*)(actor + 0x270), pos);
-        }
-        if (pending == 0) {
-            ConditionUpdateBit((void*)(actor + 0x270), 3, 1);
-            updated = 1;
-        }
-    }
-
-    if (!updated && *state > 7000.0f)
+    if (!GeistA28A4RefreshFollowSlot(actor) && *state > 7000.0f)
         return 1;
 
     if (ConditionGetOwner((void*)(actor + 0x270)) != 0) {
@@ -1207,35 +1151,11 @@ int GeistA28A4DisableStateBits(int actor)
 int GeistA28A4FollowSlotRangeCheck(int actor)
 {
     float* state = *(float**)(actor + 0x130);
-    int updated = 0;
 
     if (*state < 400.0f)
         return 0;
 
-    {
-        int mode = fn_800B26B8(actor);
-
-        if (mode < 4 && (fn_800B1ED4(actor, mode) & 0x40) == 0) {
-            int pending = fn_800B1EF4(actor, mode);
-            int obj;
-
-            fn_800B1F20(actor, mode);
-            if (fn_800B261C(actor, mode, &obj) != 0) {
-                FollowSetTargetObj((void*)(actor + 0x270), (void*)obj);
-            } else {
-                float pos[3];
-
-                OwnerSlotGetPosition(actor, mode, pos);
-                FollowSetTargetVec((void*)(actor + 0x270), pos);
-            }
-            if (pending == 0) {
-                ConditionUpdateBit((void*)(actor + 0x270), 3, 1);
-                updated = 1;
-            }
-        }
-    }
-
-    if (!updated && *state > 7000.0f)
+    if (!GeistA28A4RefreshFollowSlot(actor) && *state > 7000.0f)
         return 1;
 
     if (ConditionGetOwner((void*)(actor + 0x270)) != 0) {
@@ -1279,35 +1199,10 @@ extern "C" void fn_800C748C(int actor);
 
 int GeistA28A4FollowOffsetStateUpdate(int actor)
 {
-    bool updated;
-    int mode;
-    int pending;
-    int obj;
-
-    if (actor == 0)
+    if ((void*)actor == 0)
         return 0;
 
-    mode = fn_800B26B8(actor);
-    if (mode < 4 && (fn_800B1ED4(actor, mode) & 0x40) == 0) {
-        pending = fn_800B1EF4(actor, mode);
-        fn_800B1F20(actor, mode);
-        if (fn_800B261C(actor, mode, &obj) != 0) {
-            FollowSetTargetObj((void*)(actor + 0x270), (void*)obj);
-        } else {
-            float pos[3];
-
-            OwnerSlotGetPosition(actor, mode, pos);
-            FollowSetTargetVec((void*)(actor + 0x270), pos);
-        }
-        if (pending == 0) {
-            ConditionUpdateBit((void*)(actor + 0x270), 3, 1);
-            updated = true;
-            goto done;
-        }
-    }
-    updated = false;
-done:
-    if (updated)
+    if (GeistA28A4RefreshFollowSlot(actor))
         return 1;
     if (*(int*)(actor + 0x220) == 0 && MemFlagIsSet((void*)(actor + 0x270), 5) == 0)
         return 1;
@@ -1659,10 +1554,7 @@ u32 GeistA28A4DogFetchPickState(int actor)
     int owner;
     float value;
 
-    if (actor == 0)
-        return 0;
-    state = *(u8**)(actor + 0x130);
-    if (state == 0)
+    if (actor == 0 || (state = *(u8**)(actor + 0x130)) == 0)
         return 0;
 
     if (state[0x15] & 2) {
@@ -1686,34 +1578,15 @@ u32 GeistA28A4DogFetchPickState(int actor)
     }
 
     owner = ConditionGetOwner((void*)(actor + 0x270));
-    if (owner == 1) {
-        float pos[3];
-
-        FollowGetTargetPos((void*)(actor + 0x270), pos);
-        value = OwnerValue((Owner*)actor, (Vec3*)pos);
-        if (value < 750.0f)
-            return 6;
-        if (value < 1350.0f)
-            return 5;
-        if (value < 2300.0f)
-            return 4 - (state[0x16] == 0);
-        if (value < 4000.0f)
-            return 2;
-        return 0;
-    }
-    if (owner < 1 || owner > 2)
-        return 0;
-
-    {
-        int target = FollowGetTargetObj((void*)(actor + 0x270));
-
-        value = OwnerValue((Owner*)actor, (void*)target);
+    switch (owner) {
+    case 2: {
+        value = OwnerValue((Owner*)actor, (void*)FollowGetTargetObj((void*)(actor + 0x270)));
         if (state[0x16] == 1) {
             if (state[0x14] == 9)
                 return 0;
-            if (value < (float)*(u32*)(*(int*)(actor + 0xc4) + 0xcc))
+            if (value < (float)*(int*)(*(int*)(actor + 0xc4) + 0xcc))
                 return 7;
-            if (value < (float)*(u32*)(*(int*)(actor + 0xc4) + 0xc8))
+            if (value < (float)*(int*)(*(int*)(actor + 0xc4) + 0xc8))
                 return 9;
             return 8;
         }
@@ -1725,6 +1598,24 @@ u32 GeistA28A4DogFetchPickState(int actor)
             return 3;
         if (value < 4000.0f)
             return 2;
+        return 0;
+    }
+    case 1: {
+        float pos[3];
+
+        FollowGetTargetPos((void*)(actor + 0x270), pos);
+        value = OwnerValue((Owner*)actor, (Vec3*)pos);
+        if (value < 750.0f)
+            return 6;
+        if (value < 1350.0f)
+            return 5;
+        if (value < 2300.0f)
+            return state[0x16] == 0 ? 3 : 4;
+        if (value < 4000.0f)
+            return 2;
+        return 0;
+    }
+    default:
         return 0;
     }
 }

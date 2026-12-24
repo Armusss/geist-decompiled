@@ -1,20 +1,11 @@
 // u_8024E5D0.cpp: host-ride behaviour state machine (0x8024E5D0-0x80251CB8).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include "game/string.h"
+
 typedef unsigned char u8;
 
 class Actor;
-
-class String {
-public:
-    String();
-    String(const char* text);
-    ~String();
-    void* vtbl;      // 0x00
-    int   unk04;     // 0x04
-    int   unk08;     // 0x08
-    u8    unk0c[8];  // 0x0c
-};
 
 struct HostBehaviour;
 
@@ -143,7 +134,7 @@ struct HostMsg41eOut {
 extern "C" int SendMsg(int to, int msg, void* data);
 extern "C" int fn_8008EA9C(int handle, int mode);
 String operator+(const String& a, const String& b);
-extern "C" void fn_8028C188(void* out, int a, int b);
+extern "C" void fn_8028C188(void* out, char* data, int length);
 void HostRideEffectUpdate(void* actor);
 int HostRideSkinUpdate(void* msg, int arg);
 
@@ -211,7 +202,7 @@ extern float lbl_804D35D0;
 extern float lbl_804D35D4;
 extern float lbl_804D35D8;
 extern float lbl_804D35DC;
-extern float lbl_804D9D70;
+extern const float lbl_804D9D70;
 extern const float lbl_804D9D74;
 
 int HostStateMsgHandler(int msg, void* data)
@@ -220,78 +211,76 @@ int HostStateMsgHandler(int msg, void* data)
     HostActor* a = p->actor;
     HostBehaviour* b = a->beh;
 
-    if (msg == 0x41e) {
-        if (p->hash != (int)0xAD856AFA) {
-            return 0;
+    int buf[8];
+
+    switch (msg) {
+    case 0x407:
+        switch (p->hash2) {
+        case (int)0xC8759B80:
+            p->value.f *= lbl_804D35D0;
+            break;
+        case 0x6d57da0a:
+            p->value.f *= lbl_804D35D4;
+            break;
+        case (int)0xCF0262AA:
+            p->value.f *= lbl_804D35D8;
+            break;
+        case 0x75715902:
+            p->value.f *= lbl_804D35DC;
+            break;
         }
-        {
-            String name(lbl_803BEB88[b->state].name);
-            String suffix("\n");
-            const String& text = name + suffix;
-            fn_8028C188(&p->value, text.unk04, text.unk08);
+        if (p->value.f >= a->unk904) {
+            switch (b->state) {
+            case 2:
+            case 5:
+                p->value.f = a->unk904 - lbl_804D9D70;
+                break;
+            }
+            if (a->unk904 > lbl_804D9D74 && p->value.f >= a->unk904) {
+                HostMsg41eOut out;
+                out.hash = 0x7c3f4e3e;
+                out.unk04 = a->unk038;
+                out.unk08 = p->unk08;
+                SendMsg(0x4B000000, 0xc14, &out);
+            }
         }
         return 0;
-    }
-    if (msg < 0x41e) {
-        if (msg == 0x407) {
-            int h = p->hash2;
-
-            if (h == 0x6d57da0a) {
-                p->value.f *= lbl_804D35D4;
-            } else if (h < 0x6d57da0a) {
-                if (h == (int)0xCF0262AA) {
-                    p->value.f *= lbl_804D35D8;
-                } else if (h < (int)0xCF0262AA && h == (int)0xC8769B80) {
-                    p->value.f *= lbl_804D35D0;
-                }
-            } else if (h == 0x75715902) {
-                p->value.f *= lbl_804D35DC;
-            }
-
-            if (a->unk904 <= p->value.f) {
-                int state = b->state;
-                if (state == 5 || state == 2) {
-                    p->value.f = a->unk904 - lbl_804D9D70;
-                }
-                if (a->unk904 > lbl_804D9D74 && a->unk904 <= p->value.f) {
-                    HostMsg41eOut out;
-                    out.unk04 = a->unk038;
-                    out.unk08 = p->unk08;
-                    out.hash = 0x7c3f4e3e;
-                    SendMsg(0x4B000000, 0xc14, &out);
-                }
-            }
-            return 0;
-        }
-        if (msg < 0x407) {
-            if (msg == 0) {
-                return HostRideSkinUpdate(data, 0);
-            }
-        } else if (msg > 0x41c) {
-            if (p->hash != 0x56d8c010) {
-                return 0;
-            }
+    case 0x41d:
+        switch (p->hash) {
+        case 0x56d8c010:
             lbl_803BEB88[b->state].check(a, b->unk14);
             lbl_803BEB88[7].enter(a);
             b->unk31 = 100;
             return 1;
         }
-    } else {
-        if (msg == 0x7300) {
-            return HostRideSkinUpdate(data, 1);
+        return 0;
+    case 0x41e:
+        switch (p->hash) {
+        case (int)0xAD8576FA: {
+            String name(lbl_803BEB88[b->state].name);
+            String suffix("\n");
+            const String& text = name + suffix;
+
+            fn_8028C188(&p->value, text.mData, text.mLength);
+            return 0;
         }
-        if (msg < 0x7300 && msg == 0xc14) {
-            if (p->value.i != (int)0xFCFCA566) {
-                return 0;
-            }
+        }
+        return 0;
+    case 0xc14:
+        switch (p->value.i) {
+        case (int)0xFCFCA566:
             if (b->stream != -1) {
-                int buf[12];
                 SendMsg(b->stream, 0x400, buf);
                 ActorRender((Actor*)buf[0]);
                 b->stream = -1;
             }
             return 1;
         }
+        return 0;
+    case 0:
+        return HostRideSkinUpdate(data, 0);
+    case 0x7300:
+        return HostRideSkinUpdate(data, 1);
     }
     return 0;
 }
@@ -394,12 +383,12 @@ extern "C" void* fn_800C7E80(Vec3* pos);
 extern "C" void fn_800CB8BC(void* actor, HostAssetSet* set, int a, int b);
 extern "C" void* memset(void* dst, int value, unsigned long size);
 extern unsigned char __upper_map[];
-extern float lbl_804D9D78;
-extern float lbl_804D9D7C;
-extern float lbl_804D9D80;
+extern const float lbl_804D9D78;
+extern const float lbl_804D9D7C;
+extern const float lbl_804D9D80;
 extern const float lbl_804D9D84;
-extern float lbl_804D9D9C;
-extern float lbl_804D9DA0;
+extern const float lbl_804D9D9C;
+extern const float lbl_804D9DA0;
 
 extern "C" void fn_8008F4E8(int handle, int arg);
 extern "C" void fn_8008F378(int handle);
@@ -439,6 +428,32 @@ struct SpawnMsg {
     u8  unk10[0x10];  // 0x10
 };
 
+// Upper-casing string hash, inlined: retail tests the literal for null before the loop.
+inline int HostToUpper(int c)
+{
+    if (c == -1) {
+        return -1;
+    }
+    return __upper_map[(unsigned char)c];
+}
+
+inline unsigned int HostStrHash(const char* s)
+{
+    unsigned int h;
+    int i;
+
+    if (s == 0) {
+        return 0;
+    }
+    h = 0;
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)HostToUpper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
 // Effect/asset message handler of the host-ride actor (descriptive name).
 int HostRideEffectMsgHandler(int msg, void* data)
 {
@@ -454,46 +469,25 @@ int HostRideEffectMsgHandler(int msg, void* data)
         lbl_803BEB88[beh->state].check(actor, beh->unk14);
         lbl_803BEB88[beh->unk14].enter(actor);
         break;
-    case (int)0x8E6AAEC8:
-        {
-            unsigned int hash = 0;
-            const char* name = "BODY";
-            const char* p = name;
-
-            while (*p != 0) {
-                unsigned int c;
-                if ((signed char)*name == -1) {
-                    c = 0xFFFFFFFF;
-                } else {
-                    c = __upper_map[(unsigned char)*name];
-                }
-                hash = hash * 31 + (c & 0xFF);
-                p++;
-                name++;
-            }
-            ModelNodeSetup(actor->unk0cc, AssetFind(0xD9044CBB, hash % 0xFFFFFFFFu), 0, 1);
-        }
-        break;
     case (int)0xB9FC42F5:
         {
             SpawnQuery q;
             SpawnNode* node;
 
             if (beh->stream != -1) {
-                return 1;
+                break;
             }
             if (fn_800C8198() == 0) {
-                return 1;
+                break;
             }
             memset(&q, 0, sizeof(q));
-            q.unk1c = lbl_804D35E0;
             q.unk20 = 0;
+            q.unk1c = lbl_804D35E0;
             q.unk28 = lbl_804D35E4;
             {
-                unsigned int r = (unsigned int)rand();
-                float t = (float)r;
-                Vec3Set(&q.unk0c, lbl_804D9D7C * (t / lbl_804D9D78) - lbl_804D9D80, lbl_804D9D74,
-                        lbl_804D9D74);
+                float t = (float)rand() / lbl_804D9D78;
+
+                Vec3Set(&q.unk0c, lbl_804D9D7C * t - lbl_804D9D80, lbl_804D9D74, lbl_804D9D74);
             }
             q.pos = actor->pos;
             q.pos.z = lbl_804D9D84 + actor->unk918;
@@ -502,12 +496,15 @@ int HostRideEffectMsgHandler(int msg, void* data)
                 SpawnMsg m;
 
                 memset(&m, 0, sizeof(m));
-                m.unk0c = 0x18;
                 m.unk04 = q.unk28;
+                m.unk0c = 0x18;
                 SendMsg(node->unk38, 0xc04, &m);
             }
             beh->stream = node->unk38;
         }
+        break;
+    case (int)0x8E69AEC8:
+        ModelNodeSetup(actor->unk0cc, AssetFind(0xD9044CBB, HostStrHash("BODY")), 0, 1);
         break;
     case 0x04A5C9FC:
     case 0x239807:
@@ -520,11 +517,40 @@ int HostRideEffectMsgHandler(int msg, void* data)
 
 extern "C" int fn_802A1D04();
 extern "C" int fn_8020B97C(Actor* player);
-// Called with two and with three arguments in this unit.
-extern "C" int fn_80162610(void* obj, void* target, ...);
+// Calls the behaviour's handler; the message argument is passed through.
+extern "C" int fn_80162610(void* obj, void* target, int msg);
 Actor* GetPlayer();
 void ConditionUpdateBit(void* cond, int bit, int value);
 void ConditionSetBit(void* cond, int bit, int value);
+
+static inline int HostMin(int a, int b)
+{
+    return (a > b) ? b : a;
+}
+
+// Drains up to 20 points of pending damage and clears the hurt conditions once none is left. The flinch enter
+// runs it on a copied actor register (mr r27,r28) and reloads the behaviour, then jumps to the common
+// return: an inline. The hit message
+// handler has the same block with its own early return.
+static inline void HostDrainDamage(HostActor* actor)
+{
+    HostBehaviour* beh = actor->beh;
+
+    if (fn_802A1D04() == 0 && fn_8020B97C(GetPlayer()) != 0) {
+        return;
+    }
+    if (beh->unk31 != 0) {
+        int step = HostMin(beh->unk31, 20);
+
+        beh->unk31 -= step;
+        fn_80162610(actor, actor->unk894, 0xF829DB93);
+    }
+    if (beh->unk31 == 0) {
+        ConditionUpdateBit(actor->cond, 3, 0);
+        ConditionUpdateBit(actor->cond, 0, 0);
+        ConditionSetBit(actor->cond, 5, 1);
+    }
+}
 
 // Hit/damage message handler of the host-ride actor (descriptive name).
 int HostRideHitMsgHandler(int msg, void* data)
@@ -534,27 +560,26 @@ int HostRideHitMsgHandler(int msg, void* data)
 
     switch (msg) {
     case 0x1B83833F:
-        fn_80162610(actor, actor->unk894);
+        fn_80162610(actor, actor->unk894, 0x1B83833F);
         lbl_803BEB88[beh->state].check(actor, beh->unk14);
         lbl_803BEB88[beh->unk14].enter(actor);
         break;
     case 0x20EE36:
-    case (int)0xF82ADB93:
+    case (int)0xF829DB93:
         if (fn_802A1D04() == 0 && fn_8020B97C(GetPlayer()) != 0) {
             return 1;
         }
         if (beh->unk31 != 0) {
-            u8 step = (beh->unk31 > 20) ? 20 : beh->unk31;
+            int step = HostMin(beh->unk31, 20);
 
-            beh->unk31 = beh->unk31 - step;
-            fn_80162610(actor, actor->unk894, 0xF82ADB93);
+            beh->unk31 -= step;
+            fn_80162610(actor, actor->unk894, 0xF829DB93);
         }
-        if (beh->unk31 != 0) {
-            return 1;
+        if (beh->unk31 == 0) {
+            ConditionUpdateBit(actor->cond, 3, 0);
+            ConditionUpdateBit(actor->cond, 0, 0);
+            ConditionSetBit(actor->cond, 5, 1);
         }
-        ConditionUpdateBit(actor->cond, 3, 0);
-        ConditionUpdateBit(actor->cond, 0, 0);
-        ConditionSetBit(actor->cond, 5, 1);
         break;
     case 0x04A5C9FC:
     case 0x239807:
@@ -594,7 +619,7 @@ int HostRideTrySetTargetState(void* actorArg, int target)
 }
 
 extern const float lbl_804D9D90;
-extern float lbl_804D9D94;
+extern const float lbl_804D9D94;
 
 // Stores the requested target state and a randomised delay for it (descriptive name).
 int HostRideStateRandomWait(void* actorArg, int target)
@@ -634,7 +659,7 @@ int HostRideUpdateState(HostActor* actor)
 extern "C" int fn_8016325C(void* area);
 extern "C" int fn_8016F120(int handle, void* pos);
 int MemFlagIsSet(void* cond, int bit);
-extern float lbl_804D9D98;
+extern const float lbl_804D9D98;
 
 // Chooses the next host-ride state from the actor's condition bits and target state,
 // resetting the behaviour timer with a fresh random delay when it expires (descriptive name).
@@ -753,23 +778,20 @@ int HostRideUpdateTimerState(void* actorArg)
 {
     HostActor* actor = (HostActor*)actorArg;
     HostBehaviour* beh = actor->beh;
-    int result;
 
     HostRideEffectUpdate(actor);
     if (HasCondition(actor->cond, 9)) {
         return 0xc;
     }
     if (beh->unk0c != actor->unk288) {
-        if (actor->unk288 == 3) {
+        switch (actor->unk288) {
+        case 0:
+            return 3;
+        case 1:
+        case 2:
+            return 9;
+        case 3:
             return 10;
-        }
-        if (actor->unk288 < 3) {
-            if (actor->unk288 == 0) {
-                return 3;
-            }
-            if (actor->unk288 >= 0) {
-                return 9;
-            }
         }
     }
     if (MemFlagIsSet(actor->cond, 3)) {
@@ -784,32 +806,33 @@ int HostRideUpdateTimerState(void* actorArg)
     if (beh->state < 3 && MemFlagIsSet(actor->cond, 3)) {
         return 3;
     }
-    if (!HasCondition(actor->cond, 4) || HasCondition(actor->cond, 9) ||
-        HasCondition(actor->cond, 10)) {
+    if (HasCondition(actor->cond, 4) && !HasCondition(actor->cond, 9) && !HasCondition(actor->cond, 10)) {
+        ConditionSetBit(actor->cond, 4, 0);
+        return 2;
+    }
+    {
         float f = beh->unk20 - actor->unk138;
 
         beh->unk20 = f;
         if (f <= lbl_804D9D74) {
-            beh->unk20 = lbl_804D9D98 * ((float)(unsigned int)rand() / lbl_804D9D78) + lbl_804D9D90;
+            beh->unk20 = lbl_804D9D98 * ((float)rand() / lbl_804D9D78) + lbl_804D9D90;
             fn_8016F120(lbl_804D35F4, &actor->unk024);
         }
-    } else {
-        ConditionSetBit(actor->cond, 4, 0);
-        return 2;
     }
     {
         float f = beh->unk1c - actor->unk138;
 
         beh->unk1c = f;
-        if (lbl_804D9D74 < f) {
-            return beh->state;
-        }
-        result = 1;
-        if (beh->state > 2) {
-            result = 4;
+        if (f <= lbl_804D9D74) {
+            int result = 1;
+
+            if (beh->state >= 3) {
+                result = 4;
+            }
+            return result;
         }
     }
-    return result;
+    return beh->state;
 }
 
 // Enters the host-ride "riding" state of the behaviour and starts its animation
@@ -840,18 +863,20 @@ int HostRideEnterRideState(void* actorArg)
 // random animation from the state's bank and restarts the effect (descriptive name).
 int HostBehaviourEnterPulseState(void* actorArg)
 {
+    HostBehaviour* beh2;
+    HostBehaviour* beh;
     HostActor* actor = (HostActor*)actorArg;
-    HostBehaviour* beh = actor->beh;
-    HostAssetSet* set;
     int count;
     int oldAnim;
-    int same = 0;
+    HostAssetSet* set;
 
+    beh = actor->beh;
     beh->state = 0xc;
     beh->unk14 = 0xd;
     beh->unk0c = 0;
     ConditionSetBit(actor->cond, 0xe, 1);
-    beh = actor->beh;
+    beh2 = actor->beh;
+    int same = 0;
     ConditionSetBit(actor->cond, 0xd, 0);
     if (HasCondition(actor->cond, 0xc) != 0) {
         ConditionSetBit(actor->cond, 0xc, 0);
@@ -860,18 +885,14 @@ int HostBehaviourEnterPulseState(void* actorArg)
         fn_8008F378(actor->unk0d4);
         fn_8008F4EC(actor->unk0d4, 0);
     }
-    set = actor->unk0c4;
-    count = AnimBankGetSetCount(set->unk014, set->unk01c, lbl_803BEB88[beh->state].unk00);
+    count = AnimBankGetSetCount(actor->unk0c4->unk014, actor->unk0c4->unk01c, lbl_803BEB88[beh2->state].unk00);
     if (count != 0) {
-        oldAnim = beh->unk04;
-        {
-            int r = rand();
-
-            beh->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
-                                     lbl_803BEB88[beh->state].unk00,
-                                     r - (r / count) * count, 0);
-        }
-        if (oldAnim == beh->unk04) {
+        oldAnim = beh2->unk04;
+        set = actor->unk0c4;
+        beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
+                                  lbl_803BEB88[beh2->state].unk00,
+                                  rand() % count, 0);
+        if (oldAnim == beh2->unk04) {
             same = 1;
         }
         if (HasCondition(actor->cond, 0xe) != 0 || same != 0) {
@@ -881,7 +902,7 @@ int HostBehaviourEnterPulseState(void* actorArg)
             fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
         }
         ConditionSetBit(actor->cond, 0, 1);
-        fn_80090974(actor->unk0d4, 0, beh->unk04, lbl_804D9D70, 0x18, lbl_803BEB88[beh->state].unk10, actor);
+        fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 0x18, lbl_803BEB88[beh2->state].unk10, actor);
     }
     HostRideEffectMsgHandler(0xb9fc42f5, actor);
     HostRideEffectMsgHandler(0x8e69aec8, actor);
@@ -897,18 +918,20 @@ int HostBehaviourEnterPulseState(void* actorArg)
 // value and picks a random animation from the state's bank (descriptive name).
 int HostBehaviourEnterWaitState(void* actorArg)
 {
+    int same;
+    HostBehaviour* beh2;
+    HostBehaviour* beh;
     HostActor* actor = (HostActor*)actorArg;
-    HostBehaviour* beh = actor->beh;
-    HostAssetSet* set;
     int count;
     int oldAnim;
-    int same = 0;
+    HostAssetSet* set;
 
+    beh = actor->beh;
     beh->state = 0xb;
     beh->unk14 = 0xd;
-    beh->unk0c = 0;
+    beh->unk0c = same = 0;
     actor->unk904 = lbl_804D9DA0;
-    beh = actor->beh;
+    beh2 = actor->beh;
     ConditionSetBit(actor->cond, 0xd, 0);
     if (HasCondition(actor->cond, 0xc) != 0) {
         ConditionSetBit(actor->cond, 0xc, 0);
@@ -917,18 +940,14 @@ int HostBehaviourEnterWaitState(void* actorArg)
         fn_8008F378(actor->unk0d4);
         fn_8008F4EC(actor->unk0d4, 0);
     }
-    set = actor->unk0c4;
-    count = AnimBankGetSetCount(set->unk014, set->unk01c, lbl_803BEB88[beh->state].unk00);
+    count = AnimBankGetSetCount(actor->unk0c4->unk014, actor->unk0c4->unk01c, lbl_803BEB88[beh2->state].unk00);
     if (count != 0) {
-        oldAnim = beh->unk04;
-        {
-            int r = rand();
-
-            beh->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
-                                     lbl_803BEB88[beh->state].unk00,
-                                     r - (r / count) * count, 0);
-        }
-        if (oldAnim == beh->unk04) {
+        oldAnim = beh2->unk04;
+        set = actor->unk0c4;
+        beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
+                                  lbl_803BEB88[beh2->state].unk00,
+                                  rand() % count, 0);
+        if (oldAnim == beh2->unk04) {
             same = 1;
         }
         if (HasCondition(actor->cond, 0xe) != 0 || same != 0) {
@@ -938,7 +957,7 @@ int HostBehaviourEnterWaitState(void* actorArg)
             fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
         }
         ConditionSetBit(actor->cond, 0, 1);
-        fn_80090974(actor->unk0d4, 0, beh->unk04, lbl_804D9D70, 0x18, lbl_803BEB88[beh->state].unk10, actor);
+        fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 0x18, lbl_803BEB88[beh2->state].unk10, actor);
     }
     if (beh->unk28 != -1) {
         fn_8016EEF4(beh->unk28);
@@ -1070,20 +1089,20 @@ int HostBehaviourEnterSearchState(void* actorArg)
 // (descriptive name).
 int HostBehaviourEnterFlinchState(void* actorArg)
 {
-    HostActor* actor = (HostActor*)actorArg;
-    HostBehaviour* beh = actor->beh;
+    int same;
     HostBehaviour* beh2;
-    HostBehaviour* beh3;
-    HostAssetSet* set;
+    HostBehaviour* beh;
+    HostActor* actor = (HostActor*)actorArg;
     int count;
     int oldAnim;
-    int same = 0;
+    HostAssetSet* set;
 
+    beh = actor->beh;
     if (beh->state != 8) {
         beh->unk14 = beh->state;
     }
     beh->state = 8;
-    beh->unk0c = 0;
+    beh->unk0c = same = 0;
     beh2 = actor->beh;
     ConditionSetBit(actor->cond, 0xd, 0);
     if (HasCondition(actor->cond, 0xc) != 0) {
@@ -1093,17 +1112,13 @@ int HostBehaviourEnterFlinchState(void* actorArg)
         fn_8008F378(actor->unk0d4);
         fn_8008F4EC(actor->unk0d4, 0);
     }
-    set = actor->unk0c4;
-    count = AnimBankGetSetCount(set->unk014, set->unk01c, lbl_803BEB88[beh2->state].unk00);
+    count = AnimBankGetSetCount(actor->unk0c4->unk014, actor->unk0c4->unk01c, lbl_803BEB88[beh2->state].unk00);
     if (count != 0) {
         oldAnim = beh2->unk04;
-        {
-            int r = rand();
-
-            beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
-                                      lbl_803BEB88[beh2->state].unk00,
-                                      r - (r / count) * count, 0);
-        }
+        set = actor->unk0c4;
+        beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
+                                  lbl_803BEB88[beh2->state].unk00,
+                                  rand() % count, 0);
         if (oldAnim == beh2->unk04) {
             same = 1;
         }
@@ -1120,23 +1135,7 @@ int HostBehaviourEnterFlinchState(void* actorArg)
         fn_8016EEF4(beh->unk28);
         beh->unk28 = -1;
     }
-    beh3 = actor->beh;
-    if (fn_802A1D04() == 0) {
-        if (fn_8020B97C(GetPlayer()) != 0) {
-            return 1;
-        }
-    }
-    if (beh3->unk31 != 0) {
-        u8 step = (beh3->unk31 > 20) ? 20 : beh3->unk31;
-
-        beh3->unk31 = beh3->unk31 - step;
-        fn_80162610(actor, actor->unk894, 0xF829DB93);
-    }
-    if (beh3->unk31 == 0) {
-        ConditionUpdateBit(actor->cond, 3, 0);
-        ConditionUpdateBit(actor->cond, 0, 0);
-        ConditionSetBit(actor->cond, 5, 1);
-    }
+    HostDrainDamage(actor);
     return 1;
 }
 
@@ -1144,20 +1143,21 @@ int HostBehaviourEnterFlinchState(void* actorArg)
 // value and picks a random animation from the state's bank (descriptive name).
 int HostBehaviourEnterIdleState(void* actorArg)
 {
-    HostActor* actor = (HostActor*)actorArg;
-    HostBehaviour* beh = actor->beh;
+    int same;
     HostBehaviour* beh2;
-    HostAssetSet* set;
+    HostBehaviour* beh;
+    HostActor* actor = (HostActor*)actorArg;
     int count;
     int oldAnim;
-    int same = 0;
+    HostAssetSet* set;
 
+    beh = actor->beh;
     if (beh->state != 7) {
         beh->unk1c = lbl_804D9D74;
     }
     beh->state = 7;
     beh->unk14 = 7;
-    beh->unk0c = 0;
+    beh->unk0c = same = 0;
     beh2 = actor->beh;
     ConditionSetBit(actor->cond, 0xd, 0);
     if (HasCondition(actor->cond, 0xc) != 0) {
@@ -1167,17 +1167,13 @@ int HostBehaviourEnterIdleState(void* actorArg)
         fn_8008F378(actor->unk0d4);
         fn_8008F4EC(actor->unk0d4, 0);
     }
-    set = actor->unk0c4;
-    count = AnimBankGetSetCount(set->unk014, set->unk01c, lbl_803BEB88[beh2->state].unk00);
+    count = AnimBankGetSetCount(actor->unk0c4->unk014, actor->unk0c4->unk01c, lbl_803BEB88[beh2->state].unk00);
     if (count != 0) {
         oldAnim = beh2->unk04;
-        {
-            int r = rand();
-
-            beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
-                                      lbl_803BEB88[beh2->state].unk00,
-                                      r - (r / count) * count, 0);
-        }
+        set = actor->unk0c4;
+        beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
+                                  lbl_803BEB88[beh2->state].unk00,
+                                  rand() % count, 0);
         if (oldAnim == beh2->unk04) {
             same = 1;
         }
@@ -1202,17 +1198,18 @@ int HostBehaviourEnterIdleState(void* actorArg)
 // from the state's bank, restarts the effect and forwards a message (descriptive name).
 int HostBehaviourEnterState6(void* actorArg)
 {
-    HostActor* actor = (HostActor*)actorArg;
-    HostBehaviour* beh = actor->beh;
+    int same;
     HostBehaviour* beh2;
-    HostAssetSet* set;
+    HostBehaviour* beh;
+    HostActor* actor = (HostActor*)actorArg;
     int count;
     int oldAnim;
-    int same = 0;
+    HostAssetSet* set;
 
+    beh = actor->beh;
     beh->state = 6;
     beh->unk14 = 7;
-    beh->unk0c = 0;
+    beh->unk0c = same = 0;
     beh2 = actor->beh;
     ConditionSetBit(actor->cond, 0xd, 0);
     if (HasCondition(actor->cond, 0xc) != 0) {
@@ -1222,17 +1219,13 @@ int HostBehaviourEnterState6(void* actorArg)
         fn_8008F378(actor->unk0d4);
         fn_8008F4EC(actor->unk0d4, 0);
     }
-    set = actor->unk0c4;
-    count = AnimBankGetSetCount(set->unk014, set->unk01c, lbl_803BEB88[beh2->state].unk00);
+    count = AnimBankGetSetCount(actor->unk0c4->unk014, actor->unk0c4->unk01c, lbl_803BEB88[beh2->state].unk00);
     if (count != 0) {
         oldAnim = beh2->unk04;
-        {
-            int r = rand();
-
-            beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
-                                      lbl_803BEB88[beh2->state].unk00,
-                                      r - (r / count) * count, 0);
-        }
+        set = actor->unk0c4;
+        beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
+                                  lbl_803BEB88[beh2->state].unk00,
+                                  rand() % count, 0);
         if (oldAnim == beh2->unk04) {
             same = 1;
         }
@@ -1246,33 +1239,37 @@ int HostBehaviourEnterState6(void* actorArg)
         fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 0x18, lbl_803BEB88[beh2->state].unk10, actor);
     }
     fn_8016F120(lbl_804D35F0, &actor->unk024);
-    if (beh->unk30 != 0) {
-        beh->unk30 = beh->unk30 - 1;
-    } else if (beh->unk28 == -1) {
-        beh->unk28 = fn_8016F120(lbl_804D35EC, &actor->unk024);
+    {
+        int key = lbl_804D35EC;
+        if (beh->unk30 != 0) {
+            beh->unk30 = beh->unk30 - 1;
+        } else if (beh->unk28 == -1) {
+            beh->unk28 = fn_8016F120(key, &actor->unk024);
+        }
     }
     ActorPlayAnim(actor->unk038, 0xa30cfd53, actor->unk038);
     return 1;
 }
 
-extern float lbl_804D9DA4;
+extern const float lbl_804D9DA4;
 
 // Enters state 5 of the host-ride behaviour: resets the state, picks a random animation
 // from the state's bank and restarts the effect (descriptive name).
 int HostBehaviourEnterState5(void* actorArg)
 {
-    HostActor* actor = (HostActor*)actorArg;
-    HostBehaviour* beh = actor->beh;
+    int same;
     HostBehaviour* beh2;
-    HostAssetSet* set;
+    HostBehaviour* beh;
+    HostActor* actor = (HostActor*)actorArg;
     int count;
     int oldAnim;
-    int same = 0;
+    HostAssetSet* set;
 
+    beh = actor->beh;
     beh->unk18 = lbl_804D9DA4;
     beh->state = 5;
     beh->unk14 = 3;
-    beh->unk0c = 0;
+    beh->unk0c = same = 0;
     beh2 = actor->beh;
     ConditionSetBit(actor->cond, 0xd, 0);
     if (HasCondition(actor->cond, 0xc) != 0) {
@@ -1282,17 +1279,13 @@ int HostBehaviourEnterState5(void* actorArg)
         fn_8008F378(actor->unk0d4);
         fn_8008F4EC(actor->unk0d4, 0);
     }
-    set = actor->unk0c4;
-    count = AnimBankGetSetCount(set->unk014, set->unk01c, lbl_803BEB88[beh2->state].unk00);
+    count = AnimBankGetSetCount(actor->unk0c4->unk014, actor->unk0c4->unk01c, lbl_803BEB88[beh2->state].unk00);
     if (count != 0) {
         oldAnim = beh2->unk04;
-        {
-            int r = rand();
-
-            beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
-                                      lbl_803BEB88[beh2->state].unk00,
-                                      r - (r / count) * count, 0);
-        }
+        set = actor->unk0c4;
+        beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
+                                  lbl_803BEB88[beh2->state].unk00,
+                                  rand() % count, 0);
         if (oldAnim == beh2->unk04) {
             same = 1;
         }
@@ -1305,10 +1298,13 @@ int HostBehaviourEnterState5(void* actorArg)
         ConditionSetBit(actor->cond, 0, 1);
         fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 8, lbl_803BEB88[beh2->state].unk10, actor);
     }
-    if (beh->unk30 != 0) {
-        beh->unk30 = beh->unk30 - 1;
-    } else if (beh->unk28 == -1) {
-        beh->unk28 = fn_8016F120(lbl_804D35EC, &actor->unk024);
+    {
+        int key = lbl_804D35EC;
+        if (beh->unk30 != 0) {
+            beh->unk30 = beh->unk30 - 1;
+        } else if (beh->unk28 == -1) {
+            beh->unk28 = fn_8016F120(key, &actor->unk024);
+        }
     }
     return 1;
 }
@@ -1318,17 +1314,18 @@ int HostBehaviourEnterState5(void* actorArg)
 // (descriptive name).
 int HostBehaviourEnterMountState(void* actorArg)
 {
-    HostActor* actor = (HostActor*)actorArg;
-    HostBehaviour* beh = actor->beh;
+    int same;
     HostBehaviour* beh2;
-    HostAssetSet* set;
+    HostBehaviour* beh;
+    HostActor* actor = (HostActor*)actorArg;
     int count;
     int oldAnim;
-    int same = 0;
+    HostAssetSet* set;
 
+    beh = actor->beh;
     beh->unk14 = beh->state;
     beh->state = 4;
-    beh->unk0c = 0;
+    beh->unk0c = same = 0;
     beh2 = actor->beh;
     ConditionSetBit(actor->cond, 0xd, 0);
     if (HasCondition(actor->cond, 0xc) != 0) {
@@ -1338,17 +1335,13 @@ int HostBehaviourEnterMountState(void* actorArg)
         fn_8008F378(actor->unk0d4);
         fn_8008F4EC(actor->unk0d4, 0);
     }
-    set = actor->unk0c4;
-    count = AnimBankGetSetCount(set->unk014, set->unk01c, lbl_803BEB88[beh2->state].unk00);
+    count = AnimBankGetSetCount(actor->unk0c4->unk014, actor->unk0c4->unk01c, lbl_803BEB88[beh2->state].unk00);
     if (count != 0) {
         oldAnim = beh2->unk04;
-        {
-            int r = rand();
-
-            beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
-                                      lbl_803BEB88[beh2->state].unk00,
-                                      r - (r / count) * count, 0);
-        }
+        set = actor->unk0c4;
+        beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
+                                  lbl_803BEB88[beh2->state].unk00,
+                                  rand() % count, 0);
         if (oldAnim == beh2->unk04) {
             same = 1;
         }
@@ -1361,10 +1354,13 @@ int HostBehaviourEnterMountState(void* actorArg)
         ConditionSetBit(actor->cond, 0, 1);
         fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 9, lbl_803BEB88[beh2->state].unk10, actor);
     }
-    if (beh->unk30 != 0) {
-        beh->unk30 = beh->unk30 - 1;
-    } else if (beh->unk28 == -1) {
-        beh->unk28 = fn_8016F120(lbl_804D35EC, &actor->unk024);
+    {
+        int key = lbl_804D35EC;
+        if (beh->unk30 != 0) {
+            beh->unk30 = beh->unk30 - 1;
+        } else if (beh->unk28 == -1) {
+            beh->unk28 = fn_8016F120(key, &actor->unk024);
+        }
     }
     return 1;
 }
@@ -1373,17 +1369,18 @@ int HostBehaviourEnterMountState(void* actorArg)
 // restarts the effect with a random animation from the state's bank (descriptive name).
 int HostBehaviourEnterChaseState(void* actorArg)
 {
-    HostActor* actor = (HostActor*)actorArg;
-    HostBehaviour* beh = actor->beh;
+    int same;
     HostBehaviour* beh2;
-    HostAssetSet* set;
+    HostBehaviour* beh;
+    HostActor* actor = (HostActor*)actorArg;
     int count;
     int oldAnim;
-    int same = 0;
+    HostAssetSet* set;
 
+    beh = actor->beh;
     beh->state = 3;
     beh->unk14 = 3;
-    beh->unk0c = 0;
+    beh->unk0c = same = 0;
     beh2 = actor->beh;
     ConditionSetBit(actor->cond, 0xd, 0);
     if (HasCondition(actor->cond, 0xc) != 0) {
@@ -1393,17 +1390,13 @@ int HostBehaviourEnterChaseState(void* actorArg)
         fn_8008F378(actor->unk0d4);
         fn_8008F4EC(actor->unk0d4, 0);
     }
-    set = actor->unk0c4;
-    count = AnimBankGetSetCount(set->unk014, set->unk01c, lbl_803BEB88[beh2->state].unk00);
+    count = AnimBankGetSetCount(actor->unk0c4->unk014, actor->unk0c4->unk01c, lbl_803BEB88[beh2->state].unk00);
     if (count != 0) {
         oldAnim = beh2->unk04;
-        {
-            int r = rand();
-
-            beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
-                                      lbl_803BEB88[beh2->state].unk00,
-                                      r - (r / count) * count, 0);
-        }
+        set = actor->unk0c4;
+        beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
+                                  lbl_803BEB88[beh2->state].unk00,
+                                  rand() % count, 0);
         if (oldAnim == beh2->unk04) {
             same = 1;
         }
@@ -1416,10 +1409,13 @@ int HostBehaviourEnterChaseState(void* actorArg)
         ConditionSetBit(actor->cond, 0, 1);
         fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 9, lbl_803BEB88[beh2->state].unk10, actor);
     }
-    if (beh->unk30 != 0) {
-        beh->unk30 = beh->unk30 - 1;
-    } else if (beh->unk28 == -1) {
-        beh->unk28 = fn_8016F120(lbl_804D35EC, &actor->unk024);
+    {
+        int key = lbl_804D35EC;
+        if (beh->unk30 != 0) {
+            beh->unk30 = beh->unk30 - 1;
+        } else if (beh->unk28 == -1) {
+            beh->unk28 = fn_8016F120(key, &actor->unk024);
+        }
     }
     return 1;
 }
@@ -1428,18 +1424,19 @@ int HostBehaviourEnterChaseState(void* actorArg)
 // from the state's bank and restarts the effect (descriptive name).
 int HostBehaviourEnterState2(void* actorArg)
 {
-    HostActor* actor = (HostActor*)actorArg;
-    HostBehaviour* beh = actor->beh;
+    int same;
     HostBehaviour* beh2;
-    HostAssetSet* set;
+    HostBehaviour* beh;
+    HostActor* actor = (HostActor*)actorArg;
     int count;
     int oldAnim;
-    int same = 0;
+    HostAssetSet* set;
 
+    beh = actor->beh;
     beh->unk18 = lbl_804D9DA4;
     beh->state = 2;
     beh->unk14 = 3;
-    beh->unk0c = 0;
+    beh->unk0c = same = 0;
     beh2 = actor->beh;
     ConditionSetBit(actor->cond, 0xd, 0);
     if (HasCondition(actor->cond, 0xc) != 0) {
@@ -1449,17 +1446,13 @@ int HostBehaviourEnterState2(void* actorArg)
         fn_8008F378(actor->unk0d4);
         fn_8008F4EC(actor->unk0d4, 0);
     }
-    set = actor->unk0c4;
-    count = AnimBankGetSetCount(set->unk014, set->unk01c, lbl_803BEB88[beh2->state].unk00);
+    count = AnimBankGetSetCount(actor->unk0c4->unk014, actor->unk0c4->unk01c, lbl_803BEB88[beh2->state].unk00);
     if (count != 0) {
         oldAnim = beh2->unk04;
-        {
-            int r = rand();
-
-            beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
-                                      lbl_803BEB88[beh2->state].unk00,
-                                      r - (r / count) * count, 0);
-        }
+        set = actor->unk0c4;
+        beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
+                                  lbl_803BEB88[beh2->state].unk00,
+                                  rand() % count, 0);
         if (oldAnim == beh2->unk04) {
             same = 1;
         }
@@ -1472,10 +1465,13 @@ int HostBehaviourEnterState2(void* actorArg)
         ConditionSetBit(actor->cond, 0, 1);
         fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 8, lbl_803BEB88[beh2->state].unk10, actor);
     }
-    if (beh->unk30 != 0) {
-        beh->unk30 = beh->unk30 - 1;
-    } else if (beh->unk28 == -1) {
-        beh->unk28 = fn_8016F120(lbl_804D35EC, &actor->unk024);
+    {
+        int key = lbl_804D35EC;
+        if (beh->unk30 != 0) {
+            beh->unk30 = beh->unk30 - 1;
+        } else if (beh->unk28 == -1) {
+            beh->unk28 = fn_8016F120(key, &actor->unk024);
+        }
     }
     return 1;
 }
@@ -1574,30 +1570,26 @@ extern "C" void fn_800A0030(void* out, void* a, void* b);
 extern "C" float fn_800E1020(void* p);
 extern "C" void fn_800E1098(void* out, void* in, float value);
 extern "C" void fn_8016D4EC(void* a, void* b);
-extern float lbl_804D9DA8;
-extern float lbl_804D9DAC;
-extern float lbl_804D9D94;
-extern float lbl_804D9DB0;
-extern float lbl_804D9DB4;
+extern const float lbl_804D9DA8;
+extern const float lbl_804D9DAC;
+extern const float lbl_804D9D94;
+extern const float lbl_804D9DB0;
+extern const float lbl_804D9DB4;
 
 // Per-frame update of host-ride state 0: resets the state, picks a random animation
 // from the state's bank and restarts the effect (descriptive name).
 int HostBehaviourUpdateState0(void* actorArg)
 {
     int same;
-    int oldAnim;
-    int count;
-    HostAssetSet* set;
     HostBehaviour* beh2;
     HostBehaviour* beh;
-    HostActor* actor;
+    HostActor* actor = (HostActor*)actorArg;
+    int count;
+    int oldAnim;
+    HostAssetSet* set;
 
-    same = 0;
-    actor = (HostActor*)actorArg;
     beh = actor->beh;
-
-    beh->state = 0;
-    beh->unk14 = 0;
+    beh->unk14 = beh->state = same = 0;
     beh2 = actor->beh;
     ConditionSetBit(actor->cond, 0xd, 0);
     if (HasCondition(actor->cond, 0xc) != 0) {
@@ -1614,11 +1606,14 @@ int HostBehaviourUpdateState0(void* actorArg)
         beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
                                   lbl_803BEB88[beh2->state].unk00,
                                   rand() % count, 0);
-        if (HasCondition(actor->cond, 0xe) == 0 && oldAnim != beh2->unk04) {
-            fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
-        } else {
+        if (oldAnim == beh2->unk04) {
+            same = 1;
+        }
+        if (HasCondition(actor->cond, 0xe) != 0 || same != 0) {
             fn_8008F230(actor->unk0d4, 0, 0, lbl_804D9D74);
             ConditionSetBit(actor->cond, 0xe, 0);
+        } else {
+            fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
         }
         ConditionSetBit(actor->cond, 0, 1);
         fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 9, lbl_803BEB88[beh2->state].unk10, actor);
@@ -1649,9 +1644,9 @@ struct HostGlowMsg {
     u8  unk0f;  // 0x0f
 };
 
-extern float lbl_804D9DB8;
-extern float lbl_804D9DBC;
-extern float lbl_804D9DC0;
+extern const float lbl_804D9DB8;
+extern const float lbl_804D9DBC;
+extern const float lbl_804D9DC0;
 extern "C" int fn_800AFD20(void* actor);
 extern "C" int fn_8003A1F0(int anim, void* bone, int index);
 extern "C" void fn_8003F15C(float value, int anim, int blend, int handle,
@@ -1831,17 +1826,29 @@ void HostRideEffectUpdate(void* actorArg)
     }
 }
 
+// Retail holds this clamp twice in the skin update (bounds in f1/f3, the value copied last).
+static inline float HostClamp01(float v)
+{
+    if (v < lbl_804D9D74) {
+        return lbl_804D9D74;
+    }
+    if (v > lbl_804D9D70) {
+        return lbl_804D9D70;
+    }
+    return v;
+}
+
 // Per-frame skin tint and ride-glow update of the host-ride behaviour
 // (descriptive name).
 int HostRideSkinUpdate(void* msgArg, int arg)
 {
     HostMsg* msg = (HostMsg*)msgArg;
     HostActor* actor = msg->actor;
-    HostBehaviour* beh = actor->beh;
-    HostGlowMsg glow;
-    Skin* skin;
     int anim;
+    HostBehaviour* beh = actor->beh;
     int blend;
+    Skin* skin;
+    HostGlowMsg glow;
     float alpha = lbl_804D9D70;
 
     if (actor->unk13c > lbl_804D9DB8) {
@@ -1852,24 +1859,12 @@ int HostRideSkinUpdate(void* msgArg, int arg)
     blend = fn_8003A1F0(anim, actor->unk0f0, ModelAnimate(actor->unk0cc, 0, 0));
     skin = (Skin*)&msg->unk10;
     if (beh->unk31 != 0) {
-        float t = (float)beh->unk31 / lbl_804D9D84 * lbl_804D9DBC;
-
-        if (t < lbl_804D9D74) {
-            t = lbl_804D9D74;
-        } else if (t > lbl_804D9D70) {
-            t = lbl_804D9D70;
-        }
-        blend = SkinBlendTint(skin, 0, 0, 0xff, t);
+        blend = SkinBlendTint(skin, 0, 0, 0xff, HostClamp01((float)beh->unk31 / lbl_804D9D84 * lbl_804D9DBC));
     }
     if (actor->unk8f8 == 6) {
-        int total = fn_800BA84C(9);
-        float ratio = ((float)total - actor->unk8fc) / (float)total;
+        float total = (float)fn_800BA84C(9);
+        float ratio = HostClamp01((total - actor->unk8fc) / total);
 
-        if (ratio < lbl_804D9D74) {
-            ratio = lbl_804D9D74;
-        } else if (ratio > lbl_804D9D70) {
-            ratio = lbl_804D9D70;
-        }
         alpha = ratio;
         if (ratio == lbl_804D9D74) {
             return 1;

@@ -3,6 +3,7 @@
 // Names are descriptive guesses; structure layouts come from retail offsets.
 
 #include "game/types.h"
+#include "game/string.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -15,7 +16,7 @@ typedef double f64;
 // From a shared header: names of the ghost actions (the table itself is unused here). It opens this
 // file's string pool at 0x8034C308; the file's own strings follow from +0x48.
 static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN", "",
 };
 
 extern "C" void* memcpy(void* dst, const void* src, u32 n);
@@ -47,7 +48,7 @@ extern "C" void fn_8008DE4C(s32 handle, int a, s32 b, int c);
 extern "C" int fn_8008E7D0(void);
 extern "C" void fn_8008F230(u32 handle, int a, int b, f32 v);
 extern "C" void fn_80090974(u32 handle, int a, int b, f32 v, int c, u32 callback, void* owner);
-extern "C" int fn_800A1BC8(u32 bank, u32 set, u16 anim, int frame, int a);
+extern "C" int fn_800A1BC8(u32 bank, u32 set, int anim, int frame, int a);
 void VFree(void* p);
 int Rand();
 int AnimBankGetSetCount(int bank, int set, int anim);
@@ -83,21 +84,6 @@ extern "C" void fn_800A0030(void* out, void* mtx, void* in);
 extern "C" void fn_8016D4EC(void* a, void* b);
 extern "C" f32 fn_800E1020(void* v);
 extern "C" void fn_800E1098(void* a, void* b, f32 f);
-
-// Small string used by the name-report event.
-class Buffer {
-public:
-    virtual ~Buffer();
-    void* mData;   // 0x04
-    u32 mSize;     // 0x08
-    u32 mUnk0C;    // 0x0C
-    u32 mUnk10;    // 0x10
-};
-
-class String : public Buffer {
-public:
-    String(const char* s);
-};
 
 String operator+(const String& a, const String& b);
 
@@ -170,7 +156,7 @@ struct RideState {
     u8  pad18[0x1C - 0x18];
     u32 unk1C;             // 0x1C  animation set id
     u8  pad20[0x30 - 0x20];
-    u32 unk30;             // 0x30
+    s32 unk30;             // 0x30
     u8  pad34[0xC0 - 0x34];
     f32 turnRate;          // 0xC0: fastest turn, per second
 };
@@ -252,80 +238,63 @@ extern "C" void* lbl_804D3D18;
 int RideApplyDamage(void* arg);
 
 // 31-based hash of an upper-cased name string, as used by the name lookups.
+static inline int RideToUpper(int c)
+{
+    if (c == -1) {
+        return -1;
+    }
+    return __upper_map[(u8)c];
+}
+
 static inline u32 RideNameHash(const char* name)
 {
-    u32 hash = 0;
-    if (name != 0) {
-        const char* p = name;
-        while (*p != 0) {
-            u32 c;
-            if (*p == -1) {
-                c = 0xffffffff;
-            } else {
-                c = __upper_map[(u8)*p];
-            }
-            hash = hash * 31 + (c & 0xff);
-            p++;
-        }
-        hash = hash % 0xffffffff;
+    u32 hash;
+    int i;
+
+    if (name == 0) {
+        return 0;
     }
+    hash = 0;
+    for (i = 0; name[i] != 0; i++) {
+        hash *= 31;
+        hash += (u8)RideToUpper(name[i]);
+    }
+    hash %= 0xFFFFFFFF;
     return hash;
+}
+
+// Consumes the block tag from the event's byte buffer and checks it. Retail sets a 1/0 result and tests it
+// again after the branch: an inline.
+static inline int RideReadTag(RideEvent* e)
+{
+    if (e->word.i < 4) {
+        return 0;
+    }
+    u8* p = e->ref.p;
+    e->word.i += 4;
+    e->name -= 4;
+    e->ref.p += 4;
+    if (*(u32*)p == RideNameHash("[FCOSVE]")) {
+        return 1;
+    }
+    return 0;
 }
 
 // Actor message handler. Message ids are engine event codes; the 0x71xx pair
 // streams the behaviour block in and out of a byte buffer.
 int RideEventHandler(int msg, void* argp)
 {
+    RideActor* a;
     RideEvent* e = (RideEvent*)argp;
 
     switch (msg) {
-    case 0: {
-        RideActor* a = e->owner;
-        a->unk13C = 0.0f;
-        int h = fn_800AFD20(a);
-        int anim = ModelAnimate(a->model, 0, 0);
-        int r = fn_8003A1F0(h, (u32)a->unk0F0, anim);
-        fn_8003F15C(1.0f, h, r, a->unk0D0, &e->unk10, 0);
-        return 1;
-    }
-    case 0x407:
-        return RideApplyDamage(e);
-    case 0x41D: {
-        RideBehaviour* beh = e->owner->behaviour;
-        if (e->name == -0x5CF85AE8) {
-            beh->unk6C = e->word.i;
-        }
-        return 0;
-    }
-    case 0x41E: {
-        if (e->name != -0x527A8906) {
-            return 0;
-        }
-        RideBehaviour* beh = e->owner->behaviour;
-        String a(lbl_803C5664[beh->type].name);
-        String b("\n");
-        String c = a + b;
-        fn_8028C188(&e->word, c.mData, c.mSize);
-        return 0;
-    }
-    case 0x803: {
-        RideBehaviour* beh = e->owner->behaviour;
-        if (beh != 0) {
-            lbl_803C5664[beh->type].unk04(e->owner);
-        }
-        return 0;
-    }
     case 0xC06: {
-        RideActor* a = e->owner;
+        a = e->owner;
         RideBehaviour* beh = a->behaviour;
         if (e->word.i != a->unk038) {
             return 1;
         }
         switch (e->name) {
-        case 0x119A6C2D:
-            ModelNodeSetup(a->model, lbl_803C560C[2], 0, 1);
-            ModelNodeSetup(a->model, lbl_803C560C[3], 0, 1);
-            break;
         case -0x30FB04BF:
             if (beh->value[10] > 0.0f) {
                 ModelNodeSetup(a->model, lbl_803C560C[2], 1, 1);
@@ -334,6 +303,10 @@ int RideEventHandler(int msg, void* argp)
                 ModelNodeSetup(a->model, lbl_803C560C[3], 1, 1);
             }
             fn_8016F120(lbl_804D3D18, &a->cell);
+            break;
+        case 0x119A6C2D:
+            ModelNodeSetup(a->model, lbl_803C560C[2], 0, 1);
+            ModelNodeSetup(a->model, lbl_803C560C[3], 0, 1);
             break;
         case 0x1B83833F:
             if ((fn_8008DCDC(a->unk0D4, 0, 0, 0) & 0x10) != 0) {
@@ -356,50 +329,80 @@ int RideEventHandler(int msg, void* argp)
     }
     case 0x7102: {
         RideBehaviour* beh = e->owner->behaviour;
-        if (beh == 0) {
+        if (beh != 0) {
+            if (e->name < 0x74) {
+                e->unk10 = 0;
+                return 1;
+            }
+            u32 hash = RideNameHash("[FCOSVE]");
+            memcpy(e->ref.p, &hash, 4);
+            e->word.i += 4;
+            e->name -= 4;
+            e->ref.p += 4;
+            memcpy(e->ref.p, beh, 0x70);
+            e->word.i += 0x70;
+            e->name -= 0x70;
+            e->ref.p += 0x70;
             return 1;
         }
-        if (e->name < 0x74) {
-            e->unk10 = 0;
-            return 1;
-        }
-        u32 hash = RideNameHash("[FCOSVE]");
-        memcpy(e->ref.p, &hash, 4);
-        e->word.i += 4;
-        e->name -= 4;
-        e->ref.p += 4;
-        memcpy(e->ref.p, beh, 0x70);
-        e->word.i += 0x70;
-        e->name -= 0x70;
-        e->ref.p += 0x70;
         return 1;
     }
     case 0x7103: {
         RideBehaviour* beh = e->owner->behaviour;
-        if (beh == 0) {
+        if (beh != 0) {
+            if (e->word.i < 0x74) {
+                e->unk10 = 0;
+                return 1;
+            }
+            if (!RideReadTag(e)) {
+                return 1;
+            }
+            memcpy(beh, e->ref.p, 0x70);
+            e->word.i -= 0x70;
+            e->ref.p += 0x70;
             return 1;
         }
-        s32 size = e->word.i;
-        bool ok;
-        if (size < 0x74) {
-            e->unk10 = 0;
-            return 1;
+        return 1;
+    }
+    case 0x803: {
+        RideBehaviour* beh = e->owner->behaviour;
+        if (beh != 0) {
+            lbl_803C5664[beh->type].unk04(e->owner);
         }
-        if (size < 4) {
-            ok = false;
-        } else {
-            u8* p = e->ref.p;
-            e->word.i = size + 4;
-            e->name -= 4;
-            e->ref.p = p + 4;
-            ok = (*(u32*)p == RideNameHash("[FCOSVE]"));
+        return 0;
+    }
+    case 0x41D: {
+        RideBehaviour* beh = e->owner->behaviour;
+        switch (e->name) {
+        case -0x5CF85AE8:
+            beh->unk6C = e->word.i;
+            break;
         }
-        if (!ok) {
-            return 1;
+        return 0;
+    }
+    case 0x41E: {
+        RideBehaviour* beh = e->owner->behaviour;
+        switch (e->name) {
+        case -0x527A8906: {
+            String name(lbl_803C5664[beh->type].name);
+            String suffix("\n");
+            const String& text = name + suffix;
+
+            fn_8028C188(&e->word, text.mData, text.mLength);
+            return 0;
         }
-        memcpy(beh, e->ref.p, 0x70);
-        e->word.i -= 0x70;
-        e->ref.p += 0x70;
+        }
+        return 0;
+    }
+    case 0x407:
+        return RideApplyDamage(e);
+    case 0: {
+        a = e->owner;
+        a->unk13C = 0.0f;
+        int h = fn_800AFD20(a);
+        int anim = ModelAnimate(a->model, 0, 0);
+        int r = fn_8003A1F0(h, (u32)a->unk0F0, anim);
+        fn_8003F15C(1.0f, h, r, a->unk0D0, &e->unk10, 0);
         return 1;
     }
     }
@@ -599,6 +602,7 @@ extern "C" f32 lbl_804D3D08;
 // seeds the part health, cooldown timers and node visibility.
 void RideInitBehaviour(void* arg0, void* argp)
 {
+    RideActorTables* t = &lbl_803C54D8;
     RideActor* a = (RideActor*)argp;
 
     if (a == 0) {
@@ -622,8 +626,6 @@ void RideInitBehaviour(void* arg0, void* argp)
         beh->type = 0;
         beh->unk04 = 0;
     }
-
-    RideActorTables* t = &lbl_803C54D8;
 
     // Primary part node ids (shown while intact, hidden once broken).
     t->nodeShow4[0] = (s32)AssetFind(0xD9044CBB, 0xA05ECF4F);
@@ -731,18 +733,20 @@ int RideHandleBehaviourMsg(int msg, void* argp)
 // collision events to the shared impact routine.
 int RideHostMsgHandler(int msg, void* argp)
 {
-    if (argp == 0) {
+    RideActor* a = (RideActor*)argp;
+
+    if (a == 0) {
         return 0;
     }
-
-    RideActor* a = (RideActor*)argp;
     RideBehaviour* beh = a->behaviour;
 
     switch (msg) {
-    case 0x04A5C9FC:
-    case 0x00239807:
-    case 0x46341C3A:
-        fn_800CB8BC(a, a->state, beh->unk0C, a->unk26C);
+    case 0x1B83833F:
+        lbl_803C5664[beh->type].unk08(a, beh->unk04);
+        lbl_803C5664[beh->unk04].unk04(a);
+        if (fn_8016325C(a->stream) != 0) {
+            fn_80162610(a, a->stream, 0x1B83833F);
+        }
         break;
     case 0x20EE36:
     case 0xF829DB93:
@@ -752,12 +756,10 @@ int RideHostMsgHandler(int msg, void* argp)
             fn_80162610(a, a->stream, 0xF829DB93);
         }
         break;
-    case 0x1B83833F:
-        lbl_803C5664[beh->type].unk08(a, beh->unk04);
-        lbl_803C5664[beh->unk04].unk04(a);
-        if (fn_8016325C(a->stream) != 0) {
-            fn_80162610(a, a->stream, 0x1B83833F);
-        }
+    case 0x04A5C9FC:
+    case 0x00239807:
+    case 0x46341C3A:
+        fn_800CB8BC(a, a->state, beh->unk0C, a->unk26C);
         break;
     }
     return 1;
@@ -872,6 +874,40 @@ int RideStartHandler(void* argp)
     return 1;
 }
 
+// Plays an animation set of the current behaviour type (a random one when idx is out of range). Retail repeats
+// this block, with its own null test, in the four type enters below: an inline.
+static inline void RidePlayTypeAnim(RideActor* a, int idx)
+{
+    if (a != 0) {
+        RideBehaviour* b = a->behaviour;
+        if (HasCondition(a->unk270, 0xC) != 0) {
+            ConditionSetBit(a->unk270, 0xC, 0);
+            ConditionSetBit(a->unk270, 0xE, 1);
+            fn_8008F4E8(a->unk0D4, 0);
+            fn_8008F378(a->unk0D4);
+            fn_8008F4EC(a->unk0D4, 0);
+        }
+        int count = AnimBankGetSetCount(a->state->unk14, a->state->unk1C, lbl_803C5664[b->type].unk00);
+        if (count != 0) {
+            if (idx < 0 || idx >= count) {
+                idx = Rand() % count;
+            }
+            int anim = fn_800A1BC8(a->state->unk14, a->state->unk1C, lbl_803C5664[b->type].unk00, idx, 0);
+            if (fn_8008E7D0() != 0) {
+                ConditionSetBit(a->unk270, 0x1C, 0);
+                if (HasCondition(a->unk270, 0xE) != 0 || anim == b->unk08) {
+                    fn_8008F230(a->unk0D4, 0, 0, 0.0f);
+                    ConditionSetBit(a->unk270, 0xE, 0);
+                } else {
+                    fn_8008F230(a->unk0D4, 0, 1, 1.5e+02f);
+                }
+                fn_80090974(a->unk0D4, 0, anim, 1.0f, 9, lbl_803C5664[b->type].unk10, a);
+                b->unk08 = anim;
+            }
+        }
+    }
+}
+
 // Enters the "broken" behaviour type (3): flags the actor as destroyed, then
 // picks and plays one of the animation sets of that behaviour type.
 int RideEnterBrokenType(void* argp)
@@ -884,33 +920,8 @@ int RideEnterBrokenType(void* argp)
     a->unk220 = 0;
     ConditionSetBit(a->unk270, 0, 1);
     ConditionSetBit(a->unk270, 9, 1);
-    if ((a->unk5F0 == 0 || fn_80212730(a->unk038) != -1) && a != 0) {
-        RideBehaviour* b = a->behaviour;
-        if (HasCondition(a->unk270, 0xC) != 0) {
-            ConditionSetBit(a->unk270, 0xC, 0);
-            ConditionSetBit(a->unk270, 0xE, 1);
-            fn_8008F4E8(a->unk0D4, 0);
-            fn_8008F378(a->unk0D4);
-            fn_8008F4EC(a->unk0D4, 0);
-        }
-        int count = AnimBankGetSetCount(a->state->unk14, a->state->unk1C,
-                                        lbl_803C5664[b->type].unk00);
-        if (count != 0) {
-            int idx = Rand() % count;
-            int anim = fn_800A1BC8(a->state->unk14, a->state->unk1C,
-                                   lbl_803C5664[b->type].unk00, idx, 0);
-            if (fn_8008E7D0() != 0) {
-                ConditionSetBit(a->unk270, 0x1C, 0);
-                if (HasCondition(a->unk270, 0xE) == 0 && anim != b->unk08) {
-                    fn_8008F230(a->unk0D4, 0, 1, 1.5e+02f);
-                } else {
-                    fn_8008F230(a->unk0D4, 0, 0, 0.0f);
-                    ConditionSetBit(a->unk270, 0xE, 0);
-                }
-                fn_80090974(a->unk0D4, 0, anim, 1.0f, 9, lbl_803C5664[b->type].unk10, a);
-                b->unk08 = anim;
-            }
-        }
+    if (a->unk5F0 == 0 || fn_80212730(a->unk038) != -1) {
+        RidePlayTypeAnim(a, -1);
     }
     return 1;
 }
@@ -924,37 +935,7 @@ int RideEnterDamagedType(void* argp)
 
     beh->type = 2;
     beh->unk04 = 1;
-    int idx = beh->lastPart;
-    if (a != 0) {
-        RideBehaviour* b = a->behaviour;
-        if (HasCondition(a->unk270, 0xC) != 0) {
-            ConditionSetBit(a->unk270, 0xC, 0);
-            ConditionSetBit(a->unk270, 0xE, 1);
-            fn_8008F4E8(a->unk0D4, 0);
-            fn_8008F378(a->unk0D4);
-            fn_8008F4EC(a->unk0D4, 0);
-        }
-        int count = AnimBankGetSetCount(a->state->unk14, a->state->unk1C,
-                                        lbl_803C5664[b->type].unk00);
-        if (count != 0) {
-            if (idx < 0 || idx >= count) {
-                idx = Rand() % count;
-            }
-            int anim = fn_800A1BC8(a->state->unk14, a->state->unk1C,
-                                   lbl_803C5664[b->type].unk00, idx, 0);
-            if (fn_8008E7D0() != 0) {
-                ConditionSetBit(a->unk270, 0x1C, 0);
-                if (HasCondition(a->unk270, 0xE) == 0 && anim != b->unk08) {
-                    fn_8008F230(a->unk0D4, 0, 1, 1.5e+02f);
-                } else {
-                    fn_8008F230(a->unk0D4, 0, 0, 0.0f);
-                    ConditionSetBit(a->unk270, 0xE, 0);
-                }
-                fn_80090974(a->unk0D4, 0, anim, 1.0f, 9, lbl_803C5664[b->type].unk10, a);
-                b->unk08 = anim;
-            }
-        }
-    }
+    RidePlayTypeAnim(a, beh->lastPart);
     return 1;
 }
 
@@ -970,52 +951,23 @@ int RideEnterIntactType(void* argp)
     RideBehaviour* beh = a->behaviour;
 
     if (beh->type != 1) {
-        beh->unk14 = (lbl_804D3D00 - lbl_804D3CFC) *
-                         ((f32)rand() / 32767.0f) + lbl_804D3CFC;
+        f32 r = (f32)rand() / 32767.0f;
+
+        beh->unk14 = (lbl_804D3D00 - lbl_804D3CFC) * r + lbl_804D3CFC;
     }
     beh->type = 1;
     beh->unk04 = 1;
 
-    f32 span = (f32)a->state->unk30;
     int idx;
-    if (a->unk904 < 0.34f * span) {
+    if (a->unk904 < 0.34f * a->state->unk30) {
         idx = 2;
-    } else if (a->unk904 < 0.67f * span) {
+    } else if (a->unk904 < 0.67f * a->state->unk30) {
         idx = 1;
     } else {
         idx = 0;
     }
 
-    if (a != 0) {
-        RideBehaviour* b = a->behaviour;
-        if (HasCondition(a->unk270, 0xC) != 0) {
-            ConditionSetBit(a->unk270, 0xC, 0);
-            ConditionSetBit(a->unk270, 0xE, 1);
-            fn_8008F4E8(a->unk0D4, 0);
-            fn_8008F378(a->unk0D4);
-            fn_8008F4EC(a->unk0D4, 0);
-        }
-        int count = AnimBankGetSetCount(a->state->unk14, a->state->unk1C,
-                                        lbl_803C5664[b->type].unk00);
-        if (count != 0) {
-            if (count <= idx) {
-                idx = rand() % count;
-            }
-            int anim = fn_800A1BC8(a->state->unk14, a->state->unk1C,
-                                   lbl_803C5664[b->type].unk00, idx, 0);
-            if (fn_8008E7D0() != 0) {
-                ConditionSetBit(a->unk270, 0x1C, 0);
-                if (HasCondition(a->unk270, 0xE) == 0 && anim != b->unk08) {
-                    fn_8008F230(a->unk0D4, 0, 1, 1.5e+02f);
-                } else {
-                    fn_8008F230(a->unk0D4, 0, 0, 0.0f);
-                    ConditionSetBit(a->unk270, 0xE, 0);
-                }
-                fn_80090974(a->unk0D4, 0, anim, 1.0f, 9, lbl_803C5664[b->type].unk10, a);
-                b->unk08 = anim;
-            }
-        }
-    }
+    RidePlayTypeAnim(a, idx);
     return 1;
 }
 
@@ -1030,34 +982,7 @@ int RideEnterIdleType(void* argp)
     beh->type = 0;
     beh->unk04 = 0;
 
-    if (a != 0) {
-        RideBehaviour* b = a->behaviour;
-        if (HasCondition(a->unk270, 0xC) != 0) {
-            ConditionSetBit(a->unk270, 0xC, 0);
-            ConditionSetBit(a->unk270, 0xE, 1);
-            fn_8008F4E8(a->unk0D4, 0);
-            fn_8008F378(a->unk0D4);
-            fn_8008F4EC(a->unk0D4, 0);
-        }
-        int count = AnimBankGetSetCount(a->state->unk14, a->state->unk1C,
-                                        lbl_803C5664[b->type].unk00);
-        if (count != 0) {
-            int idx = Rand() % count;
-            int anim = fn_800A1BC8(a->state->unk14, a->state->unk1C,
-                                   lbl_803C5664[b->type].unk00, idx, 0);
-            if (fn_8008E7D0() != 0) {
-                ConditionSetBit(a->unk270, 0x1C, 0);
-                if (HasCondition(a->unk270, 0xE) == 0 && anim != b->unk08) {
-                    fn_8008F230(a->unk0D4, 0, 1, 1.5e+02f);
-                } else {
-                    fn_8008F230(a->unk0D4, 0, 0, 0.0f);
-                    ConditionSetBit(a->unk270, 0xE, 0);
-                }
-                fn_80090974(a->unk0D4, 0, anim, 1.0f, 9, lbl_803C5664[b->type].unk10, a);
-                b->unk08 = anim;
-            }
-        }
-    }
+    RidePlayTypeAnim(a, -1);
     return 1;
 }
 
