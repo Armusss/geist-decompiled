@@ -1196,13 +1196,19 @@ int StoneMenBeginWalkState(void* owner)
     sample.x = self->field024;
     sample.y = self->field028;
     sample.z = self->field02C;
-    localPos.x = (float)(u32)self->field024;
-    localPos.y = (float)(u32)self->field028;
-    localPos.z = (float)(u32)self->field02C;
+    localPos.x = (float)self->field024;
+    localPos.y = (float)self->field028;
+    localPos.z = (float)self->field02C;
     fn_8009F44C(&sample, mtx, &rel);
-    worldPos.x = (float)(u32)sample.x * 1.1f + self->field084;
-    worldPos.y = (float)(u32)sample.y * 1.1f + self->field088;
-    worldPos.z = (float)(u32)sample.z * 1.1f + self->field08C;
+    worldPos.x = (float)sample.x;
+    worldPos.y = (float)sample.y;
+    worldPos.z = (float)sample.z;
+    worldPos.x *= 1.1f;
+    worldPos.y *= 1.1f;
+    worldPos.z *= 1.1f;
+    worldPos.x += self->field084;
+    worldPos.y += self->field088;
+    worldPos.z += self->field08C;
 
     if (fn_800BB218(self->field900, self, self->field2C4, &localPos, &worldPos,
                     self, &out1, &out2, &out3) != 0)
