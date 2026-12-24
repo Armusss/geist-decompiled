@@ -1317,35 +1317,31 @@ int FollowMarkerUpdate(Owner* owner, FollowMarkerState* state, int flag) {
             state->mode = 1;
         }
     }
-    if (fn_80116E08(owner) == 0 && PlayerInHost(GetPlayer()) != 0) {
-        return 0;
-    }
-    if (HasCondition(&owner->followTarget, 10) != 0) {
-        return 0;
-    }
+    if ((fn_80116E08(owner) != 0 || PlayerInHost(GetPlayer()) == 0) &&
+        HasCondition(&owner->followTarget, 10) == 0) {
+        int player = HandleToPlayer(OwnerId(owner));
+        float* color = fn_800FD424(PlayerTeam(player));
 
-    int player = HandleToPlayer(OwnerId(owner));
-    float* color = fn_800FD424(PlayerTeam(player));
+        Vector3f pos;
+        pos.x = (float)owner->x;
+        pos.y = (float)owner->y;
+        pos.z = (float)owner->z;
+        pos.z += 450.0f;
 
-    Vector3f pos;
-    pos.x = (float)owner->x;
-    pos.y = (float)owner->y;
-    pos.z = (float)owner->z;
-    pos.z += 450.0f;
+        void* found = LookupQuery(0x4B000000, 0x896F8C7F, 0);
+        if (found == 0) {
+            int drawId = fn_801409EC(5);
+            ItemColorDrawQuad(drawId, (int)&pos, 0x60, 0x60, color);
+        }
 
-    void* found = LookupQuery(0x4B000000, 0x896F8C7F, 0);
-    if (found == 0) {
-        int drawId = fn_801409EC(5);
-        ItemColorDrawQuad(drawId, (int)&pos, 0x60, 0x60, color);
-    }
-
-    void* target = LookupQuery(0x4B000000, 0xBDEDC248, 0);
-    if (target != 0) {
-        int rank;
-        StatRank(0xE2D6A9C0, 0, &rank, 1, 1);
-        if (StatGet(0xE2D6A9C0, 0, player) == StatGet(0xE2D6A9C0, 0, rank)) {
-            int drawId = fn_801409EC(2);
-            ItemColorDrawQuadRange(drawId, (int)&pos, 0xC0, 0xC0, color);
+        void* target = LookupQuery(0x4B000000, 0xBDEDC248, 0);
+        if (target != 0) {
+            int rank;
+            StatRank(0xE2D6A9C0, 0, &rank, 1, 1);
+            if (StatGet(0xE2D6A9C0, 0, player) == StatGet(0xE2D6A9C0, 0, rank)) {
+                int drawId = fn_801409EC(2);
+                ItemColorDrawQuadRange(drawId, (int)&pos, 0xC0, 0xC0, color);
+            }
         }
     }
     return 0;
