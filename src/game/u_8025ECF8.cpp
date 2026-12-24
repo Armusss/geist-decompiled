@@ -1460,11 +1460,11 @@ int ShellCrabEvent(int msg, Actor* a) {
         case 0x1B83833F:
             if (b->state == 1) {
                 int n = b->next;
-                if (n != 1) {
+                if (b->state != n) {
                     if (n == 0x23 && b->f94 > 1.1920929e-07f) {
-                        b->next = 1;
+                        b->next = b->state;
                     } else if (n == 0x16 && b->i90 == 3) {
-                        b->next = 1;
+                        b->next = b->state;
                     }
                 }
                 ShellCrabCount(b);
@@ -1551,8 +1551,7 @@ int ShellEnterBoneSnap(Actor* a, int next) {
 
 int ShellEnterBoneSnapMsg(Actor* a, int next) {
     ShellBeh* b = a->beh;
-    Mtx34 m;
-    Vec3 p;
+    PlaceF place;
     Vec3 d;
     float len;
     Vec3 angles;
@@ -1560,16 +1559,21 @@ int ShellEnterBoneSnapMsg(Actor* a, int next) {
     a->f240 = 0.0f;
     a->f244 = 0.0f;
     a->f248 = 0.0f;
-    BoneGetMatrix(&m, a->bones);
-    MtxGetEuler(&a->euler, &m);
-    p = a->bones->pos;
-    PlacementToMatrix((Mtx34*)a, (PlaceF*)&m);
-    a->f84 = p.x;
-    a->f88 = p.y;
-    a->f8C = p.z;
-    d.x = a->f84 - b->posX;
-    d.y = a->f88 - b->posY;
-    d.z = a->f8C - b->posZ;
+    BoneGetMatrix((Mtx34*)&place, a->bones);
+    MtxGetEuler(&a->euler, (Mtx34*)&place);
+    place.pos.x = a->bones->pos.x;
+    place.pos.y = a->bones->pos.y;
+    place.pos.z = a->bones->pos.z;
+    PlacementToMatrix((Mtx34*)a, &place);
+    a->f84 = place.pos.x;
+    a->f88 = place.pos.y;
+    a->f8C = place.pos.z;
+    d.x = a->f84;
+    d.y = a->f88;
+    d.z = a->f8C;
+    d.x -= b->posX;
+    d.y -= b->posY;
+    d.z -= b->posZ;
     len = fn_800E1020(&d);
     b->dist = len;
     fn_8016D440(&angles, &d);
