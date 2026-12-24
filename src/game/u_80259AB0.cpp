@@ -294,7 +294,6 @@ extern int lbl_804D3698;
 extern "C" int fn_8025A138(Rico* a, void* data);
 extern "C" int fn_8025A3BC(Rico* a, void* data);
 extern "C" int fn_8025AD90(void* p);
-// TODO (not drafted yet, 0xB00 bytes at 0x8025CCAC): state update with several sub-states
 extern "C" int fn_8025CCAC(Rico* a);
 extern "C" int fn_8025D9E8(Rico* a);
 extern "C" int fn_8025EAAC(Rico* a);
@@ -1222,6 +1221,198 @@ int RicoEnterIdle(Rico* a) {
     return 1;
 }
 
+extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int column);    // one column of the rotation
+extern "C" float __fres(float);
+extern "C" double __frsqrte(double);
+void FollowBoneMatrix(void* actor, Mtx34* m, int a);
+extern float lbl_804D3650;   // 3650
+extern float lbl_804D3658;   // 10
+extern float lbl_804D3668;
+extern float lbl_804D54DC;
+
+// C stand-in for the shared VecNormalize asm block (include/game/vecnorm.h; same copy as in u_801DE7A0 and
+// u_800BAA14), which may only be used once the whole unit matches.
+static inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+extern "C" int fn_8016325C(void* beh);
+extern float lbl_804D3660;
+extern float lbl_804D3664;
+extern int lbl_804D36A4;     // most hits in one volley
+extern int lbl_804D36A8;     // fewest hits in one volley
+
+// State update of the shooting state: keeps the aim on the player and fires volleys; leaves the state when the
+// armour is broken or the volley timer has run out. The reading of the individual branches is a guess.
+extern "C" int fn_8025CCAC(Rico* a) {
+    if (a == 0) {
+        return 0;
+    }
+    RicoData* d = a->data;
+    d->unk70 -= a->dt;
+    d->unk6C -= a->dt;
+    float rate = a->unk904 > 0.7f * a->info->unk30 ? 0.2f : 0.1f;
+
+    if (d->unk78 >= a->info->unk30 * rate || (d->unk70 <= 0.0f && d->unk58 != 0)) {
+        d->unk4C = 0;
+        NotifyState(a, 1, 0x665BF55F);
+        d->unk58 = 0;
+        ConditionSetBit(a->cond, 0x3A, 0);
+        lbl_804D54E0 = 0;
+        lbl_804D3694 = lbl_804D3698;
+        int brokenMax = a->info->unk30;
+        float brokenRate = a->unk904 > 0.7f * brokenMax ? 0.2f : 0.1f;
+        if (d->unk78 < brokenMax * brokenRate && (float)rand() / 32767.0f < 0.3333f) {
+            d->flags |= 0x2000;
+        }
+        return 1;
+    }
+    if (d->unk74 >= lbl_804D36C4 * a->info->unk30 && d->unk58 == 0) {
+        d->flags |= 0x1000;
+        return 1;
+    }
+
+    Actor* player = GetPlayer();
+    if (d->unk6C <= 0.0f) {
+        int armed = MemFlagIsSet(a->cond, 0x25);
+        ConditionUpdateBit(a->cond, 0x25, armed == 0);
+        if (armed == 1) {
+            d->unk6C = 7000.0f;
+        } else {
+            d->unk6C = 7000.0f;
+        }
+    }
+
+    TargetReply reply;
+    if (player != 0 && SendMsg(player->id, 0x400, &reply) != 0 && reply.unk0C != 0 && (reply.flags & 2)) {
+        Vec3 pos;
+        pos.x = player->x;
+        pos.y = player->y;
+        pos.z = player->z;
+        float angle = ActorAngleToPos(a, &pos);
+
+        FollowSetTargetObj(a->cond, player);
+        if (d->unk50 == 1 && fn_8016325C(a->beh) != 5) {
+            d->unk50 = 0;
+            d->unk4C++;
+            ConditionUpdateBit(a->cond, 3, 0);
+            d->unk84 = d->unk58 == 1 ? lbl_804D3664 : lbl_804D3660;
+        }
+        if (MemFlagIsSet(a->cond, 3) == 1) {
+            Mtx34 mtx;
+            FollowBoneMatrix(a, &mtx, 0);
+            Vec3 fwd;
+            fn_800A025C(&fwd, &mtx, 0);
+
+            Vec3 to;
+            to.x = player->x;
+            to.y = player->y;
+            to.z = player->z;
+            const Vec3& from = ((PlaceF*)&mtx)->pos;
+            to.x -= from.x;
+            to.y -= from.y;
+            to.z -= from.z;
+            VecNormalize(&to, &to);
+            VecNormalize(&fwd, &fwd);
+            float dot = to.x * fwd.x + to.y * fwd.y + to.z * fwd.z;
+
+            d->unk84 -= a->dt;
+            if (dot < 0.0f) {
+                d->flags &= ~8;
+            } else {
+                d->flags |= 8;
+            }
+            float speed = __fabsf(dot);
+            if (speed < 0.3f) {
+                speed = 0.3f;
+            }
+            float turn = 0.001f * (a->dt * (lbl_804D3650 * speed));
+            if (d->flags & 8) {
+                turn = -turn;
+            }
+            a->aimAngle = a->unk258 + turn;
+            if (d->unk84 <= 0.0f && d->unk50 == 0) {
+                float chance = 0.0f;
+                float health = a->unk904 / a->info->unk30;
+                if (health <= 0.6f) {
+                    chance = 0.15f + 0.35f * ((0.6f - health) / 0.4f);
+                }
+                if (d->unk58 != 0) {
+                    int amount = lbl_804D36A8;
+                    int r = (int)((float)(lbl_804D36A4 - lbl_804D36A8 + 1) * ((float)rand() / 32767.0f) +
+                                  (float)lbl_804D36A8);
+                    if (lbl_804D36A8 <= r) {
+                        amount = r;
+                        if (lbl_804D36A4 < r) {
+                            amount = lbl_804D36A4;
+                        }
+                    }
+                    NotifyState(a, (float)amount + (float)lbl_804D54E0, 0x665BF55F);
+                } else if ((float)rand() / 32767.0f < chance) {
+                    if ((float)rand() / 32767.0f < 0.5f) {
+                        NotifyState(a, 2, 0x665BF55F);
+                    } else {
+                        NotifyState(a, 3, 0x665BF55F);
+                    }
+                } else {
+                    NotifyState(a, 1, 0x665BF55F);
+                }
+                fn_80162610(a, a->beh, 2);
+                d->unk50 = 1;
+            }
+        } else {
+            ConditionUpdateBit(a->cond, 4, 1);
+            a->aimAngle = angle;
+            int dx = a->x - player->x;
+            int dy = a->y - player->y;
+            if ((float)(dx * dx + dy * dy) < 16000000.0f && __fabsf(angle) < 10.0f && d->unk58 == 0) {
+                ConditionSetBit(a->cond, 0x30, 1);
+                return 1;
+            }
+            d->unk84 -= a->dt;
+            if (d->unk84 < 0.0f && __fabsf(angle) < lbl_804D3658) {
+                ConditionUpdateBit(a->cond, 3, 1);
+                d->unk84 = lbl_804D54DC;
+                a->aimAngle = angle;
+                if (__fabsf(angle) < 2.0f) {
+                    if ((float)rand() / 32767.0f < 0.5f) {
+                        d->flags &= ~8;
+                    } else {
+                        d->flags |= 8;
+                    }
+                } else if (angle > 0.0f) {
+                    d->flags &= ~8;
+                } else {
+                    d->flags |= 8;
+                }
+            }
+        }
+    } else {
+        fn_80162610(a, a->beh, 0);
+        ConditionUpdateBit(a->cond, 3, 0);
+    }
+    return 0;
+}
+
 int RicoEnterState2(Rico* a) {
     RicoData* d = a->data;
     ConditionUpdateBit(a->cond, 4, 1);
@@ -1264,40 +1455,6 @@ int RicoExitState1(Rico* a) {
     d->unk54++;
     d->unk80 = 0;
     return 1;
-}
-
-extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int column);    // one column of the rotation
-extern "C" float __fres(float);
-extern "C" double __frsqrte(double);
-void FollowBoneMatrix(void* actor, Mtx34* m, int a);
-extern float lbl_804D3650;   // 3650
-extern float lbl_804D3658;   // 10
-extern float lbl_804D3668;
-extern float lbl_804D54DC;
-
-// C stand-in for the shared VecNormalize asm block (include/game/vecnorm.h; same copy as in u_801DE7A0 and
-// u_800BAA14), which may only be used once the whole unit matches.
-static inline float VecNormalize(Vec3* dst, const Vec3* src) {
-    float len;
-    float az = __fabsf(src->z);
-    float ay = __fabsf(src->y);
-    float ax = __fabsf(src->x);
-    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
-        dst->x = 0.0f;
-        dst->y = 0.0f;
-        dst->z = 0.0f;
-        len = 0.0f;
-    } else {
-        float x = src->x;
-        float y = src->y;
-        float z = src->z;
-        float r = __frsqrte(x * x + y * y + z * z);
-        dst->x = x * r;
-        dst->y = y * r;
-        dst->z = z * r;
-        len = __fres(r);
-    }
-    return len;
 }
 
 // State update while the player is nearby: once the rico notices the player it keeps turning its aim towards
