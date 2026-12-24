@@ -62,13 +62,6 @@ struct SplineQueryMsg {
     String result;
 };
 
-// Generic option message: hash plus a value word.
-struct SplineOptMsg {
-    int unk0;
-    u32 hash;
-    int unk8;
-    int value;
-};
 
 extern int lbl_8039F6B0[25];       // spline configuration table
 extern int lbl_804D4C0C;
