@@ -295,14 +295,140 @@ void PossessableUpdate(Actor* actor, float dt) {
     ActorUpdate(actor, dt);
 }
 
+// The shot handling of message 0x407: retail passes the actor on in its own register, as an inline does.
+static inline void PossessShotHit(Actor* owner, PossessionInfo* info, PossessFireMsg* m)
+{
+    switch (m->type) {
+    case 0x403548D0:
+        info->flags |= 2;
+        m->damage = lbl_804D93E8;
+        break;
+    default: {
+        int bone = m->bone;
+        if ((fn_80037230(owner->unk90, ModelBoneName(owner->unk90, bone)) & 0x200) != 0 &&
+            bone >= 0 && bone < ModelBoneCount(owner->unk90)) {
+            Box pos;
+            Mtx34 mtx;
+            Vec3 offset1;
+            Vec3 offset2;
+            int node = ModelNodeFind(owner->unk90, ModelBoneName(owner->unk90, bone));
+
+            ShortBoxToBox(&pos, ModelBoneBoxes(owner->unk90) + bone);
+            BoneWorldMatrix(&mtx, &owner->bones[bone], &owner->bones[bone].unk10);
+            offset1.x = (float)m->unk18;
+            offset1.y = (float)m->unk1C;
+            offset1.z = (float)m->unk20;
+            offset2.x = lbl_804D93F8 * (float)m->unk30;
+            offset2.y = lbl_804D93F8 * (float)m->unk34;
+            offset2.z = lbl_804D93F8 * (float)m->unk38;
+            ModelNodeSetup(owner->unk90, node, 0, 1);
+            ShotFire(owner, owner->unk90, node, lbl_804D93FC, lbl_804D9400,
+                     &pos.min, &mtx, &offset1, &offset2);
+        }
+        break;
+    }
+    case 0x6CA5F172:
+        break;
+    }
+}
+
+static inline int PossessGetOwner(Actor* owner, PossessionInfo* info, PossessMsg* m)
+{
+    if (owner == 0 || info == 0 || info->owner == 0) {
+        return 0;
+    }
+    m->value = (int)info->owner;
+    return 1;
+}
+
+static inline float PossessClamp(float value, float low, float high)
+{
+    return value < low ? low : (value > high ? high : value);
+}
+
 // PossessableMsg__FP5ActoriPvi: possession message handler.
 int PossessableMsg(Actor* actor, int msg, void* data, int arg) {
     PossessMsg* d = (PossessMsg*)data;
     Actor* owner = d->actor;
     PossessionInfo* info = owner->possess;
-    unsigned int result = 0;
+    int result = 0;
 
     switch (msg) {
+    case 0x40a:
+        result = PossessAnimQuery(data);
+        break;
+    case 0xc14:
+        result = PossessStateEvent(data);
+        break;
+    case 0x407: {
+        PossessFireMsg* m = (PossessFireMsg*)data;
+        PossessShotHit(owner, info, m);
+        if (info->unk10 > 0.0f && (info->flags & 8) == 0) {
+            info->unk10 -= m->damage;
+            if (info->unk10 <= 0.0f) {
+                ActorPlayAnim(owner->unk38, 0xDC04E3D5, m->anim);
+            }
+            info->unk10 = PossessClamp(info->unk10, lbl_804D93E8, owner->data->unk30);
+            info->unk14 = lbl_804D93E8;
+        }
+        result = 1;
+        break;
+    }
+    case 0x0:
+        result = PossessShotFire(data, 0, 0);
+        if (info->unk2C == 0x2CAD3C2E) {
+            CrouchSpawnFx(owner, 2);
+        }
+        break;
+    case 0xa:
+        result = PossessShotFire(data, 0, 1);
+        break;
+    case 0x7300:
+        result = PossessShotFire(data, 1, 1);
+        break;
+    case 0x6: {
+        PossessMsg* m = (PossessMsg*)data;
+        short modelIds[1];
+        short texIds[5];
+
+        modelIds[0] = (short)owner->data->unkA8;
+        texIds[0] = (short)owner->data->unk80;
+        texIds[1] = (short)owner->data->unk84;
+        texIds[2] = (short)owner->data->unk88;
+        texIds[3] = (short)owner->data->unk8C;
+        texIds[4] = (short)owner->data->unk90;
+        if (m->value != 0) {
+            ModelLoadIds(modelIds, 1);
+            TextureLoad(texIds, 5);
+        } else {
+            ModelFreeIds(modelIds, 1);
+            fn_8000F550(texIds, 5);
+        }
+        result = 0;
+        break;
+    }
+    case 0xc16: {
+        PossessMsg* m = (PossessMsg*)data;
+        if (m->value != 0) {
+            info->flags |= 8;
+        } else {
+            info->flags &= ~8;
+        }
+        result = 1;
+        break;
+    }
+    case 0xc17: {
+        PossessMsg* m = (PossessMsg*)data;
+        m->value = (info->flags >> 3) & 1;
+        result = 1;
+        break;
+    }
+    case 0x41e:
+        result = fn_8020DF98((int*)data);
+        break;
+    case 0x41d:
+        result = fn_8020DD08((int*)data);
+        break;
     case 0x400: {
         PossessActiveMsg* m = (PossessActiveMsg*)data;
         m->handle = owner->unk38;
@@ -324,129 +450,12 @@ int PossessableMsg(Actor* actor, int msg, void* data, int arg) {
         result = 1;
         break;
     }
-    case 0x407: {
-        PossessFireMsg* m = (PossessFireMsg*)data;
-        if (m->type != 0x6CA5F172) {
-            if (m->type == 0x403548D0) {
-                info->flags |= 2;
-                m->damage = lbl_804D93E8;
-            } else {
-                int bone = m->bone;
-                if ((fn_80037230(owner->unk90, ModelBoneName(owner->unk90, bone)) & 0x200) != 0 &&
-                    bone >= 0 && bone < ModelBoneCount(owner->unk90)) {
-                    Box pos;
-                    Mtx34 mtx;
-                    Vec3 offset1;
-                    Vec3 offset2;
-                    Bone* bonePtr = &owner->bones[bone];
-                    int node = ModelNodeFind(owner->unk90, ModelBoneName(owner->unk90, bone));
-
-                    ShortBoxToBox(&pos, ModelBoneBoxes(owner->unk90) + bone);
-                    BoneWorldMatrix(&mtx, bonePtr, &bonePtr->unk10);
-                    offset1.x = (float)m->unk18;
-                    offset1.y = (float)m->unk1C;
-                    offset1.z = (float)m->unk20;
-                    offset2.x = lbl_804D93F8 * (float)m->unk30;
-                    offset2.y = lbl_804D93F8 * (float)m->unk34;
-                    offset2.z = lbl_804D93F8 * (float)m->unk38;
-                    ModelNodeSetup(owner->unk90, node, 0, 1);
-                    ShotFire(owner, owner->unk90, node, lbl_804D93FC, lbl_804D9400,
-                             &pos.min, &mtx, &offset1, &offset2);
-                }
-            }
-        }
-        if (info->unk10 > 0.0f && (info->flags & 8) == 0) {
-            info->unk10 -= m->damage;
-            if (info->unk10 <= 0.0f) {
-                ActorPlayAnim(owner->unk38, 0xDC04E3D5, m->anim);
-            }
-            float v = info->unk10;
-            if (v < 0.0f) {
-                v = lbl_804D93E8;
-            } else if (v > owner->data->unk30) {
-                v = owner->data->unk30;
-            }
-            info->unk10 = v;
-            info->unk14 = lbl_804D93E8;
-        }
-        result = 1;
-        break;
-    }
-    case 0x419: {
-        PossessMsg* m = (PossessMsg*)data;
-        if (owner == 0 || info == 0 || info->owner == 0) {
-            result = 0;
-        } else {
-            m->value = (int)info->owner;
-            result = 1;
-        }
-        break;
-    }
-    case 0x40a:
-        result = PossessAnimQuery(data);
-        break;
-    case 0xc14:
-        result = PossessStateEvent(data);
-        break;
-    case 0x41d:
-        result = fn_8020DD08((int*)data);
-        break;
-    case 0x41e:
-        result = fn_8020DF98((int*)data);
-        break;
-    case 0x0:
-        result = PossessShotFire(data, 0, 0);
-        if (info->unk2C == 0x2CAD3C2E) {
-            CrouchSpawnFx(owner, 2);
-        }
-        break;
     case 0x1:
         result = -(((unsigned int)d->flags >> 27) & 1) & 0xFFF0BDC1;
         break;
-    case 0x6: {
-        PossessMsg* m = (PossessMsg*)data;
-        ActorData* ad = owner->data;
-        short modelIds[1];
-        short texIds[5];
-
-        modelIds[0] = (short)ad->unkA8;
-        texIds[0] = (short)ad->unk80;
-        texIds[1] = (short)ad->unk84;
-        texIds[2] = (short)ad->unk88;
-        texIds[3] = (short)ad->unk8C;
-        texIds[4] = (short)ad->unk90;
-        if (m->value != 0) {
-            ModelLoadIds(modelIds, 1);
-            TextureLoad(texIds, 5);
-        } else {
-            ModelFreeIds(modelIds, 1);
-            fn_8000F550(texIds, 5);
-        }
-        result = 0;
+    case 0x419:
+        result = PossessGetOwner(owner, info, (PossessMsg*)data);
         break;
-    }
-    case 0xa:
-        result = PossessShotFire(data, 0, 1);
-        break;
-    case 0x7300:
-        result = PossessShotFire(data, 1, 1);
-        break;
-    case 0xc16: {
-        PossessMsg* m = (PossessMsg*)data;
-        if (m->value != 0) {
-            info->flags |= 8;
-        } else {
-            info->flags &= ~8;
-        }
-        result = 1;
-        break;
-    }
-    case 0xc17: {
-        PossessMsg* m = (PossessMsg*)data;
-        m->value = (info->flags >> 3) & 1;
-        result = 1;
-        break;
-    }
     default:
         break;
     }
@@ -454,7 +463,7 @@ int PossessableMsg(Actor* actor, int msg, void* data, int arg) {
     if (result == 0) {
         return ActorDefaultMsg(actor, msg, data, arg);
     }
-    if (result == 0xFFF0BDC1) {
+    if (result == -999999) {
         result = 0;
     }
     return result;
