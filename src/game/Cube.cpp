@@ -993,8 +993,63 @@ extern "C" void fn_80009E44(int arg, int skip) {
     }
 }
 
-// Functions not drafted yet (symbol names are still the placeholders):
-// TODO (not drafted yet, 0x180 bytes at 0x800065D8): fn_800065D8
+extern GXRenderModeObj* lbl_804D4020;   // video mode in use
+extern float lbl_804D2564;
+extern void* lbl_804D3FF0;   // external frame buffers
+extern void* lbl_804D3FF4;
+extern void* lbl_804D3FF8;   // the one being copied to
+extern int lbl_804D4044;     // display copy gamma
+extern int lbl_804D257C;     // nonzero: display lists do not save the GX context
+extern u32 lbl_804D402C;     // retrace count of the last swap
+extern int lbl_804D2524;     // VI is still blanked
+extern "C" {
+void fn_80007254(u8* vfilter, float gamma, float scale);
+void fn_8000B970(void);
+}
+
+// Sets up the EFB to XFB copy from the current video mode and gamma. Retail has this same block in fn_800065D8 and
+// fn_8000C030.
+static inline void DispCopySetup() {
+    u8 vfilter[7];
+    float gamma;
+
+    GXSetDispCopyGamma((GXGamma)lbl_804D4044);
+    GXSetDispCopySrc(0, 0, lbl_804D4020->fbWidth, lbl_804D4020->efbHeight);
+    GXSetDispCopyDst(lbl_804D4020->fbWidth, lbl_804D4020->xfbHeight);
+    GXSetDispCopyYScale((float)lbl_804D4020->xfbHeight / (float)lbl_804D4020->efbHeight);
+    gamma = lbl_804D2560 + lbl_804D4094;
+    if (gamma < 0.0f) {
+        gamma = 0.0f;
+    } else if (gamma > 2.0f) {
+        gamma = 2.0f;
+    }
+    fn_80007254(vfilter, gamma, lbl_804D2564);
+    GXSetCopyFilter(lbl_804D4020->aa, lbl_804D4020->sample_pattern, GX_TRUE, vfilter);
+}
+
+// Copies the frame buffer out to the screen and switches buffers (the system thread's frame end).
+extern "C" void fn_800065D8(void) {
+    lbl_804D4070 = 1;
+    DispCopySetup();
+    GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
+    GXSetColorUpdate(GX_TRUE);
+    GXCopyDisp(lbl_804D3FF8, lbl_804D2580 & 1);
+    lbl_804D402C = VIGetRetraceCount();
+    VISetNextFrameBuffer(lbl_804D3FF8);
+    if (lbl_804D2524 != 0) {
+        VISetBlack(FALSE);
+        lbl_804D2524 = 0;
+    }
+    VIFlush();
+    lbl_804D3FF8 = lbl_804D3FF8 == lbl_804D3FF0 ? lbl_804D3FF4 : lbl_804D3FF0;
+    if (lbl_804D257C != 0) {
+        GXSetMisc(GX_MT_DL_SAVE_CONTEXT, 0);
+    } else {
+        GXSetMisc(GX_MT_DL_SAVE_CONTEXT, 1);
+    }
+    fn_8000B970();
+}
+
 struct TrailBuffer {
     float* verts;   // 0x00: xyz vertex ring
     int count;      // 0x04
@@ -2193,26 +2248,6 @@ static inline void ShowFrame() {
     VIFlush();
     VIWaitForRetrace();
     lbl_804D3FF8 = lbl_804D3FF8 == lbl_804D3FF0 ? lbl_804D3FF4 : lbl_804D3FF0;
-}
-
-// Sets up the EFB to XFB copy from the current video mode and gamma. Retail has this same block in fn_800065D8 and
-// fn_8000C030.
-static inline void DispCopySetup() {
-    u8 vfilter[7];
-    float gamma;
-
-    GXSetDispCopyGamma((GXGamma)lbl_804D4044);
-    GXSetDispCopySrc(0, 0, lbl_804D4020->fbWidth, lbl_804D4020->efbHeight);
-    GXSetDispCopyDst(lbl_804D4020->fbWidth, lbl_804D4020->xfbHeight);
-    GXSetDispCopyYScale((float)lbl_804D4020->xfbHeight / (float)lbl_804D4020->efbHeight);
-    gamma = lbl_804D2560 + lbl_804D4094;
-    if (gamma < 0.0f) {
-        gamma = 0.0f;
-    } else if (gamma > 2.0f) {
-        gamma = 2.0f;
-    }
-    fn_80007254(vfilter, gamma, lbl_804D2564);
-    GXSetCopyFilter(lbl_804D4020->aa, lbl_804D4020->sample_pattern, GX_TRUE, vfilter);
 }
 
 // Copies the frame out and shows it, loading textures while GX finishes drawing.
