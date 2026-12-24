@@ -731,7 +731,26 @@ void fn_80193BF4(Player* p) {
     Fn800F7F5C(first, second, 0x9791AF51, fn_800498D0(p), buf, p->unk14FC);
 }
 
-// TODO (not drafted yet, 0x144 bytes at 0x80193D1C)
+// Update while charging: moves, starts action 8, tracks the charge bit, and when the imp's second name is no longer
+// 0x98C957B7 settles the state (or re-arms the gun timer while unk318 is set).
+void fn_80193D1C(Player* p, float dt) {
+    int second;
+
+    p->unk638 = 1;
+    p->flags7B4 &= ~1;
+    fn_800769A0(p, dt);
+    PlayerSelectCollisionUpdate(p, dt);
+    PlayerSetValue4(&p->state, 8);
+    PlayerImpCharge(p);
+    QueryNameOut(&second, p->handle, 0xDFF3097A);
+    if (second != Fn800F8A98(0x98C957B7)) {
+        if (p->unk318 == 0) {
+            PlayerSetValue4(&p->state, 3);
+        } else {
+            PlayerResetGunTimer(p);
+        }
+    }
+}
 
 // Starts state 8: like fn_801935D8, but the event data goes to a local buffer.
 void fn_80193E60(Player* p) {

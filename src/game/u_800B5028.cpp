@@ -2223,7 +2223,38 @@ extern "C" void fn_800B969C(void)
 
 extern "C" void fn_800B9824(void);
 
-extern "C" void fn_800B985C(void);
+// Message payload that hands a group its own table entry.
+struct GroupSaveMsg {
+    GroupEntry* entry;     // 0x00
+    int         value;     // 0x04
+    u8          pad08[8];  // 0x08
+};
+
+int SaveIsBusy(void);
+
+// Sends `type` to group `i`. Inlined: retail copies the payload's zero through a register (li r30,0; mr r31,r30).
+
+
+static inline void GroupSend(int i, u32 type)
+{
+    GroupSaveMsg msg;
+    msg.value = 0;
+    msg.entry = &((GroupEntry*)lbl_804D4830)[i];
+    SendMsg((i & 0xffffff) | 0x3000000, type, &msg);
+}
+
+
+
+// Tells every group that a save is starting (0x803) or that it is over (0x800); same shape as
+// NeoAgentSaveNotify.
+extern "C" void fn_800B985C(void)
+{
+    int type = SaveIsBusy() ? 0x803 : 0x800;
+
+    for (int i = 0; i < lbl_804D4838; i++) {
+        GroupSend(i, type);
+    }
+}
 
 extern "C" void fn_80026680(int kind, void* cb, int arg);
 extern "C" void fn_800B9AE0(void* unused, void* buf, int size);

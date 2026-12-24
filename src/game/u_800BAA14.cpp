@@ -58,6 +58,12 @@ struct Waypoint {
     int edge0;    // 0x1c edge the detour started from
 };
 
+// Placement of an actor: a rotation in 20.12 fixed point (fn_8009F76C sets it to the identity) and a position.
+struct NavPlacement {
+    int rot[9]; // 0x00
+    IVec3 pos;  // 0x24
+};
+
 // The record an actor was made from; only its id is used here.
 struct ActorClass {
     u8 unk0[4]; // 0x00
@@ -191,6 +197,17 @@ struct RouteMsg {
     int value;        // 0x0c
 };
 
+// One item record of the level data; its arrays follow it there.
+struct RouteItem {
+    u8 unk0[0x50]; // 0x00
+    int count;     // 0x50
+    void* unk54;   // 0x54 `count` entries of 12 bytes
+    void* unk58;   // 0x58 `count` entries of 12 bytes
+    int unk5c;     // 0x5c
+    void* unk60;   // 0x60 `count` - 1 words
+    u8 unk64[0xc]; // 0x64
+};
+
 struct RouteTable {
     int version;   // 0x00 6
     int count;     // 0x04
@@ -200,7 +217,7 @@ struct RouteTable {
 
 extern "C" void* memset(void* dst, int val, u32 n);
 extern "C" void FileFlushBuffer(void* dst, int size); // byte-swaps a block of words
-extern "C" void fn_8009F76C(Mtx34* m);
+extern "C" void fn_8009F76C(int* rot);
 void ActorGetMatrix(Mtx34* m, Actor* actor);
 int ConditionUpdateBit(void* cond, int bit, int set);
 int HasCondition(void* cond, int bit);
@@ -223,6 +240,12 @@ extern int lbl_804D485C;        // non-zero: every route follower plans again
 extern int lbl_804D4860;        // debug: the per-route values were fetched
 extern int lbl_804D4864;        // debug: draw only one route
 extern int lbl_804D4868;        // debug: that route
+extern int lbl_804D486C;        // cleared by the item loader, like the next five
+extern int lbl_804D4870;
+extern int lbl_804D4874;
+extern int lbl_804D4878;
+extern int lbl_804D487C;
+extern int lbl_804D4880;
 extern int lbl_8044F400[128];
 
 // A point of a path under construction (scratch pool, 0x2c bytes).
@@ -253,7 +276,7 @@ enum { kMaxPathNodes = 5957, kMaxPaths = 512 };
 // item table and the pools of the detour search (up to 0x8044F400).
 static RouteInfo* gRouteList[128];
 static RouteBlock gRouteBlocks[128];
-static u32 gRouteItems[64];
+static RouteItem* gRouteItems[64];
 static u32 gPathNodeBits[kMaxPathNodes / 32 + 1]; // 0x8044A0D0
 static u32 gPathBits[kMaxPaths / 32 + 1];         // 0x8044A3BC
 static Path gPaths[kMaxPaths];                    // 0x8044A400
@@ -313,8 +336,10 @@ int OwnerId(Owner* o);
 extern "C" int fn_800C2B0C(Vec3* pos, RouteInfo* route, float* outDist);
 extern "C" void fn_80026660(int kind, void* cb, int arg);
 extern "C" void fn_80026680(int kind, void* cb, int arg);
-// TODO (not drafted yet, 0x184 bytes at 0x800C451C): load the item records
-void NavItemsLoad(int kind, int* data, int size);
+// Load the item records (registered for data kind 0x11).
+extern "C" void fn_800C451C(int kind, void* buf, int size);
+int NavItemMsg(int index, int msg, RouteMsg* out);
+int NavRouteMsg(int index, int msg, RouteMsg* out);
 // Load the route records (registered for data kind 0x12).
 extern "C" void fn_800C411C(int kind, u8* data, int size);
 extern "C" int fn_800B9388(u32 id, int skipUnused);
@@ -323,11 +348,11 @@ extern "C" int fn_800B949C(u32 id, u32* out, int max, int includeUnused);
 float NavLinkCost(int from, int to, int arg, void* ctx, SearchState* state); // 0x800BECC8
 float NavTargetLinkCost(int from, int to, int arg, void* ctx, SearchState* state);
 extern "C" int fn_800BC2AC(Actor* actor, Vec3* target); // 0x800BC2AC
-// TODO (not drafted yet, 0xC0 bytes at 0x800C3A10): estimate callback of the route graph search
+// Estimate callback of the route graph search
 extern "C" float fn_800C3A10(int from, int to, int arg, void* ctx, SearchState* state);
 // Cost callback of the route graph search
 extern "C" float fn_800C3AD0(int from, int to, int arg, void* ctx, SearchState* state);
-// TODO (not drafted yet, 0x1E0 bytes at 0x800C3F3C): the middle of the edge a link leads through, on both sides
+// The middle of the edge a link leads through, moved off it to both sides
 extern "C" int fn_800C3F3C(Actor* actor, RouteLink* link, Vec3* nearSide, Vec3* farSide);
 extern "C" int fn_800C1AD8(Actor* actor, Path* path, PathNode* node, PathNode* at, int dir);
 extern "C" int fn_800C2000(Actor* actor, RouteInfo* route, PathNode* node, Vec3* from);
@@ -507,6 +532,55 @@ extern "C" int fn_800BAFF8(Actor* actor, Vec3* dir, int leg, int edge, Vec3* out
     out->z = actor->worldPos.z;
     return 0;
 }
+
+// Asks the actor behind `target` (message 0x41E) for the handle stored under a name hash.
+static inline int NavQueryName(int* out, int target, unsigned long hash) {
+    QueryMsg q;
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    int ok = SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.result;
+    return ok;
+}
+
+// NavSweep: whether the segment crosses an outline of the route. The links the actor and its owner are about to go
+// through are left out.
+// Out of line in retail: fn_800C4A30 and others call it.
+#pragma auto_inline off
+extern "C" int fn_800BB218(Actor* actor, int route, Vec3* from, Vec3* to, Actor* self, float* t, int* leg, int* edge,
+                           float radius) {
+    RouteInfo* info;
+    RouteLink* own;
+    RouteLink* other = 0;
+    int owner;
+    if (route != -1) {
+        info = gRouteList[route];
+        if (actor != 0) {
+            if (actor->navPathIndex != -1) {
+                own = (RouteLink*)actor->query.pathArgs[actor->navPathIndex];
+            } else {
+                own = 0;
+            }
+        } else {
+            own = 0;
+        }
+        if (NavQueryName(&owner, actor->handle, 0x1C1A4CC9) != 0 && owner != -1 && (int)((u32)owner >> 24) == 0x13) {
+            MsgResult reply;
+            if (SendMsg(owner, 0x400, &reply) != 0) {
+                Actor* target = (Actor*)reply.p;
+                if (target != 0 && target->navPathIndex != -1) {
+                    other = (RouteLink*)target->query.pathArgs[target->navPathIndex];
+                }
+            }
+        }
+        if (fn_800C30FC(info, own, other, from, to, t, leg, edge, radius) != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+#pragma auto_inline on
 
 // RouteScan: inline copy of the route search used by NavUpdateRoute, fn_800BC5E4 and fn_800BCE68.
 static inline int RouteScan(Vec3* pos) {
@@ -1130,6 +1204,24 @@ extern "C" void fn_800BF428() {
     }
 }
 
+// NavInitRoutes: clear the route, item and member tables, create the route graph and register the loaders and message
+// handlers of the item (0x11) and route (0x12) records.
+extern "C" void fn_800BF4B0() {
+    int i;
+    for (i = 0; i < 64; i++) {
+        gRouteItems[i] = 0;
+    }
+    fn_80026680(0x11, (void*)fn_800C451C, 0);
+    fn_80026660(0x11, (void*)NavItemMsg, 0);
+    for (i = 0; i < 128; i++) {
+        gRouteList[i] = 0;
+        gRouteBlocks[i].list = 0;
+    }
+    gNavGraphB = GraphCreate();
+    fn_80026680(0x12, (void*)fn_800C411C, 0);
+    fn_80026660(0x12, (void*)NavRouteMsg, 0);
+}
+
 // NavBuildLink: link two graph nodes whose data match the given ids (building the graph on first use).
 extern "C" int fn_800BADAC(int idA, int idB) {
     int count;
@@ -1655,10 +1747,6 @@ int NavUpdateRoute(void* owner) {
 // Retail has an empty function here (4 bytes).
 void NavNop() {
 }
-
-// TODO (not drafted yet, 0x188 bytes at 0x800BB218): sweep a segment against the route geometry
-extern "C" int fn_800BB218(Actor* actor, int route, Vec3* from, Vec3* to, Actor* self, float* t, int* leg, int* edge,
-                           float radius);
 
 // NavReplan: search a route for the actor with a caller-supplied goal test and build its waypoint list.
 extern "C" void fn_800BDA0C(void* owner, int (*test)(int, int, void*), void* arg) {
@@ -2608,17 +2696,6 @@ extern "C" void fn_800C2514(Vec3* from, Vec3* to) {
 #define NAV_MAX(a, b) ((a) > (b) ? (a) : (b))
 #define NAV_ABS(x) ((x) < 0.0f ? -(x) : (x))
 
-// Asks the actor behind `target` (message 0x41E) for the handle stored under a name hash.
-static inline int NavQueryName(int* out, int target, unsigned long hash) {
-    QueryMsg q;
-    *(int*)&q.result = 0;
-    q.hash = hash;
-    q.unk8 = 0;
-    int ok = SendMsg(target, 0x41E, &q);
-    *out = *(int*)&q.result;
-    return ok;
-}
-
 // NavNextEdge: step round the leg's outline from `edge` until the point that goes round an edge is on a route and
 // can be walked to; -1 when the walk comes back to the start.
 extern "C" int fn_800C27D4(RouteInfo* route, Actor* actor, int leg, int edge, int dir, Vec3* from, Vec3* out) {
@@ -2967,6 +3044,14 @@ extern "C" int fn_800C30FC(RouteInfo* route, RouteLink* skipA, RouteLink* skipB,
     return *outT <= 1.0f;
 }
 
+// Retail repeats this block three times (twice in fn_800C3AD0, once in fn_800C3F3C), each time with the constant as the
+// second factor, as it comes out of an inline's parameter.
+static inline void NavScale(Vec3* out, const Vec3* v, float scale) {
+    out->x = v->x * scale;
+    out->y = v->y * scale;
+    out->z = v->z * scale;
+}
+
 // The middle of the edge a link leads through, moved back from it by 1.5 times the walker's size.
 static inline void NavLinkSide(Actor* actor, RouteLink* link, Vec3* out) {
     if (actor != 0 && link != 0 && out != 0) {
@@ -2987,9 +3072,7 @@ static inline void NavLinkSide(Actor* actor, RouteLink* link, Vec3* out) {
         sum.x += v1->x;
         sum.y += v1->y;
         sum.z += v1->z;
-        out->x = 0.5f * sum.x;
-        out->y = 0.5f * sum.y;
-        out->z = 0.5f * sum.z;
+        NavScale(out, &sum, 0.5f);
         scale = -(1.5f * NavLarger(actor->unk59c, actor->radius));
         n.x *= scale;
         n.y *= scale;
@@ -3005,8 +3088,9 @@ static inline void NavLinkMiddle(Actor* actor, RouteLink* link, Vec3* out) {
     if (actor != 0 && link != 0 && out != 0) {
         RouteInfo* route = gRouteList[link->route];
         int edge = link->edge;
+        Vec3* v1;
         Vec3* v0 = &route->verts[route->legs[link->leg].verts[edge]];
-        Vec3* v1 = &route->verts[route->legs[link->leg].verts[(edge + 1) % route->legs[link->leg].count]];
+        v1 = &route->verts[route->legs[link->leg].verts[(edge + 1) % route->legs[link->leg].count]];
         Vec3 sum;
         sum.x = v0->x;
         sum.y = v0->y;
@@ -3014,10 +3098,20 @@ static inline void NavLinkMiddle(Actor* actor, RouteLink* link, Vec3* out) {
         sum.x += v1->x;
         sum.y += v1->y;
         sum.z += v1->z;
-        out->x = 0.5f * sum.x;
-        out->y = 0.5f * sum.y;
-        out->z = 0.5f * sum.z;
+        NavScale(out, &sum, 0.5f);
     }
+}
+
+// NavRouteEstimate: estimate callback of the route graph search: a route whose flag 2 is set (its answer to the query
+// 0x5E79B514, see NavRouteMsg) is not to be entered.
+extern "C" float fn_800C3A10(int from, int to, int arg, void* ctx, SearchState* state) {
+    int value = 0x12000000 | (from & 0xFFFFFF); // the route's handle, then its answer
+    if (from != to) {
+        if (NavQueryName(&value, value, 0x5E79B514) != 0 && value == 1) {
+            return 1e9f;
+        }
+    }
+    return 0.0f;
 }
 
 // NavRouteLinkCost: cost callback of the route graph search: the distance from where the route is entered to the
@@ -3048,6 +3142,56 @@ extern "C" float fn_800C3AD0(int from, int to, int arg, void* ctx, SearchState* 
     return length * (5.0f * used + 1.0f);
 }
 
+// NavLinkSides: the middle of the edge a link leads through, moved off it along the normal by 1.5 times the walker's
+// size: `farSide` back from it, `nearSide` the other way.
+extern "C" int fn_800C3F3C(Actor* actor, RouteLink* link, Vec3* nearSide, Vec3* farSide) {
+    if (actor == 0 || link == 0 || farSide == 0) {
+        return 0;
+    }
+    RouteInfo* route = gRouteList[link->route];
+    int edge = link->edge;
+    Vec3* v0 = &route->verts[route->legs[link->leg].verts[edge]];
+    Vec3* v1 = &route->verts[route->legs[link->leg].verts[(edge + 1) % route->legs[link->leg].count]];
+    Vec3 sum;
+    sum.x = v0->x;
+    sum.y = v0->y;
+    sum.z = v0->z;
+    sum.x += v1->x;
+    sum.y += v1->y;
+    sum.z += v1->z;
+    NavScale(farSide, &sum, 0.5f);
+    nearSide->x = farSide->x;
+    nearSide->y = farSide->y;
+    nearSide->z = farSide->z;
+
+    Vec3* normal = &route->legs[link->leg].normals[link->edge];
+    Vec3 back;
+    back.x = normal->x;
+    back.y = normal->y;
+    back.z = normal->z;
+    float scale = -(1.5f * NavLarger(actor->radius, actor->unk59c));
+    back.x *= scale;
+    back.y *= scale;
+    back.z *= scale;
+    farSide->x += back.x;
+    farSide->y += back.y;
+    farSide->z += back.z;
+
+    normal = &route->legs[link->leg].normals[link->edge];
+    Vec3 forth;
+    forth.x = normal->x;
+    forth.y = normal->y;
+    forth.z = normal->z;
+    scale = 1.5f * NavLarger(actor->radius, actor->unk59c);
+    forth.x *= scale;
+    forth.y *= scale;
+    forth.z *= scale;
+    nearSide->x += forth.x;
+    nearSide->y += forth.y;
+    nearSide->z += forth.z;
+    return 1;
+}
+
 static inline bool NavDataHas(int left, int bytes) {
     return left > 0 && bytes != 0;
 }
@@ -3075,7 +3219,7 @@ static inline void NavSkipWords(u8*& data, int& left, int count) {
 extern "C" void fn_800C411C(int kind, u8* data, int size) {
     int i;
     int j;
-    Mtx34 m;
+    NavPlacement place;
     if (kind != 0x12) {
         return;
     }
@@ -3139,8 +3283,8 @@ extern "C" void fn_800C411C(int kind, u8* data, int size) {
         for (j = 0; j < gRouteBlocks[i].count; j++) {
             gRouteBlocks[i].list[j] = -1;
         }
-        fn_8009F76C(&m);
-        ActorFn8002378C((Actor*)gRouteList[i], 0x12000000 | (i & 0xFFFFFF), (int)&m, (int)NavRouteEvent,
+        fn_8009F76C(place.rot);
+        ActorFn8002378C((Actor*)gRouteList[i], 0x12000000 | (i & 0xFFFFFF), (int)&place, (int)NavRouteEvent,
                         (int)&gRouteList[i]->bounds, (int)&gRouteList[i]->bounds, 0);
     }
     bool hasLinks = size > 0 && gRoutes->linkCount * sizeof(RouteLink) != 0;
@@ -3151,6 +3295,53 @@ extern "C" void fn_800C411C(int kind, u8* data, int size) {
         GraphAddLink(gNavGraphB, lbl_804D4850[i].route, lbl_804D4850[i].unk4, (int)&lbl_804D4850[i]);
     }
     lbl_804D4860 = 0;
+}
+
+// NavItemsLoad: take the item records out of the level data.
+extern "C" void fn_800C451C(int kind, void* buf, int size) {
+    u8* data = (u8*)buf;
+    int i;
+    lbl_804D486C = 0;
+    lbl_804D4870 = 0;
+    lbl_804D4874 = 0;
+    lbl_804D4878 = 0;
+    lbl_804D487C = 0;
+    lbl_804D4880 = 0;
+    if (kind != 0x11) {
+        return;
+    }
+    if (buf == 0) {
+        return;
+    }
+    gItems = (RouteTable*)(size > 0 ? data : 0);
+    size -= sizeof(RouteTable);
+    data += sizeof(RouteTable);
+    FileFlushBuffer(gItems, sizeof(RouteTable));
+    if (gItems->version != 2) {
+        return;
+    }
+    for (i = 0; i < gItems->count; i++) {
+        gRouteItems[i] = (RouteItem*)(size > 0 ? data : 0);
+        data += sizeof(RouteItem);
+        size -= sizeof(RouteItem);
+        FileFlushBuffer(gRouteItems[i], sizeof(RouteItem));
+        if (gRouteItems[i]->count != 0) {
+            gRouteItems[i]->unk54 = data;
+            data += gRouteItems[i]->count * 12;
+            gRouteItems[i]->unk58 = data;
+            data += gRouteItems[i]->count * 12;
+            size -= gRouteItems[i]->count * 24;
+            gRouteItems[i]->unk60 = data;
+            data += (gRouteItems[i]->count - 1) * sizeof(int);
+            size -= (gRouteItems[i]->count - 1) * sizeof(int);
+        } else {
+            gRouteItems[i]->unk54 = 0;
+            gRouteItems[i]->unk58 = 0;
+        }
+        NavPlacement place;
+        fn_8009F76C(place.rot);
+        ActorFn8002378C((Actor*)gRouteItems[i], 0x11000000 | (i & 0xFFFFFF), (int)&place, (int)NavItemEvent, 0, 0, 0);
+    }
 }
 
 static inline void NavPlaceActor(Actor* actor, const Vec3* at) {

@@ -157,6 +157,14 @@ extern "C" void fn_80048BA8(Actor* a, void* b, int c);
 extern "C" int fn_800F7994(int a, u32 b);
 extern "C" int FxStart(void* fx, int a, int b);
 
+extern "C" void fn_80050EB0(Actor* a);
+extern "C" void fn_8008E824(int model, int a);
+int ModelBoneName(int model, int bone);
+int ModelBoneNodeChain(int model, int name, int* nodes, int count);
+float __fabsf(float x);
+extern u32 lbl_8046D230[16];                                   // 0x8046D230
+
+extern "C" int fn_80135F6C(Actor* a, float dt);
 extern "C" int fn_80136594(Actor* a);
 extern "C" int fn_801362A4(Actor* a);
 extern "C" void fn_800699A8(void* p);
@@ -377,8 +385,32 @@ void AiState80134968(Actor* a, float dt) {
     PlayerSelectCollisionUpdate(a, dt);
 }
 
-// TODO (not drafted yet, 0x110 bytes at 0x801349C0): game logic
-extern "C" void fn_801349C0();
+// Starts the animations of table row 13; the second one plays on the bone chain of the actor's bone (node 8 without one).
+// Same as WeaponState13Enter.
+extern "C" void fn_801349C0(Actor* a) {
+    int idx;
+    int v;
+    int node;
+
+    PlayerResetGunTimer(a);
+    a->flags |= 0x40000;
+    fn_80050EB0(a);
+    idx = PlayerInHost(a);
+    v = a->variant;
+    a->anim98 = fn_800A1BC8(a->set[idx]->a14, a->set[idx]->a18, lbl_803A00D0[13].byVariant[v], 0, 0);
+    a->animFlagA4 = 0x50;
+    if (a->unk26B0 == -1) {
+        node = 8;
+    } else {
+        node = ModelBoneNodeChain(a->model, ModelBoneName(a->model, a->unk26B0), (int*)lbl_8046D230, 16);
+        if (node == -1) {
+            node = 8;
+        }
+    }
+    a->animF0 = fn_800A1BC8(a->set[idx]->a14, a->set[idx]->a1C, lbl_803A00D0[13].byVariant[v], node * 2, 0);
+    a->cbE4 = (void*)PlayerGunAction;
+    a->animFlagFC = 0x50;
+}
 
 void AiState80134AD0(Actor* a, float dt) {
     a->unk638 = 1;
@@ -446,8 +478,21 @@ void AiState80134F58(Actor* a, float dt) {
     PlayerSetValue4(&a->state, 10);
 }
 
-// TODO (not drafted yet, 0xFC bytes at 0x80134FD4): game logic
-extern "C" void fn_80134FD4();
+// Starts the animations of table row 10; the second one's flag tells whether row 3 has the same one.
+extern "C" void fn_80134FD4(Actor* a) {
+    int idx = PlayerInHost(a);
+    int v = a->variant;
+    a->anim98 = fn_800A1BC8(a->set[idx]->a14, a->set[idx]->a18, lbl_803A00D0[10].byVariant[v], 0, 0);
+    a->cb8C = (void*)PlayerGunAction;
+    a->animFlagA4 = 0;
+    a->animF0 = fn_800A1BC8(a->set[idx]->a14, a->set[idx]->a1C, lbl_803A00D0[10].byVariant[v], 0, 0);
+    int r = fn_800A1BC8(a->set[idx]->a14, a->set[idx]->a1C, lbl_803A00D0[3].byVariant[v], 0, 0);
+    if (a->animF0 == r) {
+        a->animFlagFC = 1;
+    } else {
+        a->animFlagFC = 0x11;
+    }
+}
 
 void AiState801350D0(Actor* a, float dt) {
     a->unk638 = 1;
@@ -554,8 +599,38 @@ void AiState801356E8(Actor* a) {
     a->animFlagFC = 1;
 }
 
-// TODO (not drafted yet, 0x124 bytes at 0x8013579C): game logic
-extern "C" void fn_8013579C();
+// State update of table row 3, same as WeaponAimUpdate: stops the model's animation when there is movement input, then
+// leaves for the held-slot action (weight 0), action mode 3 (flag 0x80 was raised) or runs the gun-button checks.
+extern "C" void fn_8013579C(Actor* a, float dt) {
+    float m;
+
+    a->unk638 = 1;
+    a->flags7B4 &= ~1;
+    fn_800769A0(a, dt);
+    PlayerSelectCollisionUpdate(a, dt);
+    a->unk7D0 = 1;
+    {
+        float z = a->f394;
+        float x = a->f38C;
+
+        m = __fabsf(x) > __fabsf(z) ? __fabsf(x) : __fabsf(z);
+    }
+    if (m != 0.0f) {
+        fn_8008E824(a->unk7C, 0);
+    }
+    if (a->unk7D8 == 0.0f) {
+        PlayerSetHeldSlotMode(a, 0);
+    } else if (a->flags678 & 0x80) {
+        a->flags678 &= ~0x80;
+        PlayerSetActionMode(a, 3);
+    } else {
+        PlayerSetValue4(&a->state, 3);
+        DashUpdate(a);
+        if (!fn_80136594(a) && !fn_801362A4(a)) {
+            fn_80135F6C(a, dt);
+        }
+    }
+}
 
 void AiState801358C0(Actor* a) {
     int idx = PlayerInHost(a);
@@ -635,7 +710,6 @@ void AiState80135D00(Actor* a) {
     PlayerResetGunTimer(a);
 }
 
-extern "C" int fn_80135F6C(Actor* a, float dt);
 
 // State update: runs the gun-button checks and switches to action mode 3 on any movement input.
 extern "C" void fn_80135D20(Actor* a, float dt) {
@@ -853,7 +927,6 @@ extern "C" int fn_80136594(Actor* a) {
 }
 
 
-extern u32 lbl_8046D230[16];                                   // 0x8046D230
 void* FxFind(const char* name);                               // 0x80170834
 
 // 0x80136884: player gun action handler.

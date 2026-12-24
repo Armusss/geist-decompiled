@@ -106,7 +106,9 @@ struct MoveKind {
     u32 hash;          // 0x00
     u8 pad04[0xBC];
     float turnRate;    // 0xC0
-    u8 pad0C4[0x20];
+    u8 pad0C4[0x18];
+    float followDist;  // 0xDC: length of fn_800CDBE0's steering vector
+    u8 pad0E0[0x4];
     float leap[1];     // 0xE4: vertical leap speed per state288 (name is a guess)
 };
 
@@ -374,20 +376,43 @@ extern "C" u32 fn_800C9F48(u32 unused, u32 node, float distSq, int data) {
     }
     return 1;
 }
+// Payload of message 0x41E (as NoBot.cpp's QueryMsg, with the answer in `result`).
+struct FloorResult {
+    String name;
+};
+struct FloorQuery {
+    void* actor;      // 0x00
+    u32 hash;         // 0x04
+    int unk8;         // 0x08
+    FloorResult result;  // 0x0C
+};
+
+// As NoBot.cpp's QuerySend (a file-local helper there).
+static inline int QuerySend(int* out, int target, u32 hash) {
+    FloorQuery m;
+    int sent;
+    m.hash = hash;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
+    sent = SendMsg(target, 0x41E, &m);
+    *out = *(int*)&m.result;
+    return sent;
+}
+
 // Counts nearby actors (fn_800CA080 per actor in range) and plays talk line 0-3 by result and slot mode.
 struct NearCount {
     MoveOwner* self;  // 0x00
     int arg;          // 0x04
     int count;        // 0x08
 };
-extern "C" int fn_800CA080();
+extern "C" int fn_800CA080(void* actor, NearCount* ctx);
 extern "C" int fn_800C9FC0(MoveOwner* self, int arg, float radius) {
     NearCount ctx;
     int mode;
     ctx.self = self;
     ctx.arg = arg;
     ctx.count = 0;
-    fn_8001EAF8(self->pos, (int)radius, fn_800CA080, &ctx, 0);
+    fn_8001EAF8(self->pos, (int)radius, (int (*)())fn_800CA080, &ctx, 0);
     mode = fn_800B26B8(self);
     if (ctx.count > 0) {
         if (mode == 3) {
@@ -402,8 +427,32 @@ extern "C" int fn_800C9FC0(MoveOwner* self, int arg, float radius) {
     }
     return ctx.count;
 }
-// TODO (not drafted yet, 0x130 bytes at 0x800CA080)
-// fn_800CA080
+extern "C" void fn_800B20B8(MoveOwner* o, int actor);
+
+// One actor in range of fn_800C9FC0: unless it is the caller itself, of the caller's kind or shares a flag with it,
+// it is told about the actor `arg` stands for.
+extern "C" int fn_800CA080(void* actor, NearCount* ctx) {
+    MoveOwner* o = (MoveOwner*)actor;
+    if (OwnerId((Owner*)o) != -1) {
+        Msg400 theirs;
+        Msg400 mine;
+        int kind;
+        if (ctx->arg == o->id) {
+            return 1;
+        }
+        SendMsg(ctx->arg, 0x400, &theirs);
+        SendMsg(o->id, 0x400, &mine);
+        if (ctx->self->kind908 != 0 && QuerySend(&kind, mine.ownerId, 0x273A5D) != 0 && ctx->self->kind908 != kind
+            && kind != 0) {
+            return 1;
+        }
+        if ((theirs.flags & mine.flags) == 0) {
+            return 1;
+        }
+        fn_800B20B8(o, theirs.ownerId);
+    }
+    return 1;
+}
 // Conjugate of a unit quaternion. Inline: retail repeats the same block six times in fn_800CA1B0, each copy with
 // its own element pointer.
 static inline void QuatConjugate(Quat* out, const Quat* in) {
@@ -906,6 +955,10 @@ struct MoveDraw {
     float mtx[12];     // 0x10
 };
 
+// Draw parameters of the see-through copy (fn_800CC0F0).
+static int sThermalDraw[15] = {0x4081, 0,    0,    0,    0xFF, 0xFF, 0x40, 0xFF,
+                               0xFF,   0xFF, 0x40, 0xFF, (int)0xFFFF40FF, (int)0xFFFF40FF, 0};
+
 // Draw parameters of the copy shown inside the host, tinted by the owner's brightness.
 static int sHostDraw[15] = {0x1034, 0, (int)0xC1280000, 0, 0xFF, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, -1, -1, 0};
 
@@ -1015,8 +1068,29 @@ extern "C" int fn_800CBAA0(MoveDraw* draw, int force, int skip) {
     }
     return 1;
 }
-// TODO (not drafted yet, 0x12C bytes at 0x800CC0F0)
-// fn_800CC0F0
+// Draws the owner with the sThermalDraw parameters (deferred by fn_800CBAA0 in the weather type 0x9B286E6F); an owner
+// in state 6 only until its time is up.
+extern "C" void fn_800CC0F0(void* owner) {
+    MoveOwner* o = (MoveOwner*)owner;
+    if (o != 0) {
+        int state;
+        Mtx34* mtx;
+        int handle;
+        o->timer13C = 0.0f;
+        handle = fn_800AFD48(o, &state, 0);
+        mtx = fn_8003A1F0(handle, (Bone*)o->bones, ModelAnimate(o->model, 0, 0));
+        if (o->state8F8 == 6) {
+            float total = fn_800BA84C(9);
+            float alpha = (total - o->time8FC) / total;
+            alpha = alpha < 0.0f ? 0.0f : (alpha > 1.0f ? 1.0f : alpha);
+            if (alpha > 0.0f) {
+                fn_8003F15C(handle, mtx, o->boneCount, 0, sThermalDraw, 1.0f);
+            }
+        } else {
+            fn_8003F15C(handle, mtx, o->boneCount, 0, sThermalDraw, 1.0f);
+        }
+    }
+}
 // True for the fourteen kinds (hash at the kind record's start) this check accepts.
 struct MoveKindOwner {
     u8 pad00[0xC4];
@@ -1045,26 +1119,6 @@ static inline void MoveGroundStore(MoveOwner* o, GroundHit* hit, int* surface, i
         *owner = hit->owner;
     }
     o->floor918 = hit->height;
-}
-
-// Payload of message 0x41E (as NoBot.cpp's QueryMsg, with the answer in `result`).
-struct FloorQuery {
-    void* actor;      // 0x00
-    u32 hash;         // 0x04
-    int unk8;         // 0x08
-    String result;    // 0x0C
-};
-
-// As NoBot.cpp's QuerySend (a file-local helper there).
-static inline int QuerySend(int* out, int target, u32 hash) {
-    FloorQuery m;
-    int sent;
-    m.hash = hash;
-    *(int*)&m.result = 0;
-    m.unk8 = 0;
-    sent = SendMsg(target, 0x41E, &m);
-    *out = *(int*)&m.result;
-    return sent;
 }
 
 // How often each actor type refreshes its ground height (frames).
@@ -1203,8 +1257,26 @@ extern "C" int fn_800CC8CC(int* hit, int* out) {
         return 1;
     }
 }
-// TODO (not drafted yet, 0x104 bytes at 0x800CC984)
-// fn_800CC984
+// Hit filter (callback at owner +0x5FC/+0x600): whether the actor hit counts for `self`. It does not when it is `self`,
+// belongs to it (its answer to the query 0x717E6E02) or has flag 2 of its state reply clear.
+extern "C" int fn_800CC984(MsgActor** hit, MsgActor* self) {
+    Msg400 q;
+    int owner;
+    if (hit[0] == 0) {
+        return 1;
+    }
+    if (hit[0] != self) {
+        if (self != 0 && QuerySend(&owner, hit[0]->id, 0x717E6E02) != 0 && owner == (int)self->id) {
+            return 0;
+        }
+        q.actor = hit[0];
+        ((MsgActor*)q.actor)->msg(0x400, &q);
+        if (q.flags & 2) {
+            return 1;
+        }
+    }
+    return 0;
+}
 // Turns the owner toward the dodge point `side` picked: moves `dist` times the way to it (short of the owner's
 // radius), updates condition 0x17 and hands the point on. Inlined for both sides.
 static inline void MoveDodgeStep(MoveOwner* o, const float* point, float dist) {
@@ -1485,8 +1557,37 @@ extern "C" void fn_800CD5D8(MoveStyle* s, int style) {
         break;
     }
 }
-// TODO (not drafted yet, 0x130 bytes at 0x800CDBE0)
-// fn_800CDBE0
+// Steering callback (owner +0x5A0 list): `out` is the way from the followed target to the owner, with the length the
+// owner's kind asks for (100 without a kind). Returns its weight, 0.7, or 0 when there is nothing to steer by.
+extern "C" float fn_800CDBE0(MoveOwner* o, Vec3* out) {
+    float length = 100.0f;
+    MoveOwner* target;
+    if (o == 0 || out == 0) {
+        return 0.0f;
+    }
+    if (o == 0) { // retail tests it again
+        return 0.0f;
+    }
+    target = (MoveOwner*)FollowGetTargetObj(o->cond270);
+    if (target == 0) {
+        return 0.0f;
+    }
+    IVec3 d;
+    d.x = o->pos[0] - target->pos[0];
+    d.y = o->pos[1] - target->pos[1];
+    d.z = o->pos[2] - target->pos[2];
+    if ((d.x | d.y | d.z) == 0) {
+        return 0.0f;
+    }
+    if (o->kind != 0) {
+        length = o->kind->followDist;
+    }
+    out->x = d.x;
+    out->y = d.y;
+    out->z = d.z;
+    fn_800E1098(&out->x, &out->x, length);
+    return 0.7f;
+}
 // Moves the owner by one step of its velocity: collides against zones, slides along walls and stops short of
 // actors in the way. Returns the fraction of the step that was covered.
 extern "C" float fn_800CDD10(MoveOwner* o) {
