@@ -1,9 +1,9 @@
 // u_8003CC90.cpp: model table (0x8003CC90-0x800448D0).
 // The model counterpart of the texture table in u_8000F2F0.cpp: entries of 0x68 bytes with a list
 // of texture ids and a disc streaming slot, load / free / prefetch by id, plus the larger model
-// loading, bone and instance code that follows.  Only the small id and bookkeeping functions are
-// drafted so far; the rest are declared with TODO comments.
-// Names are descriptive guesses; unmatched against retail so far.
+// loading, bone, instance and drawing code that follows.  Every function is written; the larger drawing
+// functions do not match retail yet.
+// Names are descriptive guesses.
 
 #include <dolphin/gx.h>
 #include "game/types.h"
@@ -140,7 +140,7 @@ struct ModelParams {
     float f4, f8, fC;
     int w10, w14, w18, w1C, w20, w24, w28, w2C;
     GXColor col[2];     // 0x30
-    int w38;
+    GXColor* meshColors;    // 0x38: one blend colour per mesh (render flag 0x2000)
 };
 
 // Second saved block (0x30 bytes, .bss 0x80410154): the camera placement (fn_8003F15C reads its position).
@@ -220,8 +220,8 @@ void fn_80096390(int a, void* b);
 void fn_8010D024(void);
 void fn_8010CF00(void);
 void fn_80042BB4(void* m);
-void fn_80040AE0(int model, int anim, void* xf, Mtx34* mtx, Mtx33* nrm, int flag, void* pos, void* skin, int extra,
-                 int flags);
+void fn_80040AE0(u32 model, int flags, ModelParams* params, Mtx34* mtx, Mtx33* nrm, int count, Vec3* pos,
+                 ModelLights* lights, int alpha, int mode);
 void fn_800A0100(float* m);
 void fn_800A0094(float* out, float* in);
 void fn_8003E0FC(struct ModelMesh* mesh, struct ModelPrim* prim, void* mats, float* out, int stride);
@@ -810,10 +810,20 @@ void fn_8003E5B0() {
 }
 
 // The body of fn_8004320C (defined at the end of the file), transposing the rotation; retail inlines it here.
-static inline void PlaceToMtxTranspose(const PlaceF* src, Mtx34* dst) {
-    float a = src->rot.m[1][0], b = src->rot.m[2][0], c = src->rot.m[0][1], d = src->rot.m[1][1];
-    float e = src->rot.m[2][1], f = src->rot.m[0][2], g = src->rot.m[1][2], h = src->rot.m[2][2];
-    float tx = src->pos.x, ty = src->pos.y, tz = src->pos.z;
+static inline void PlaceToMtxTranspose(Mtx34* dst, const PlaceF* src) {
+    float tz, ty, tx, h, g, f, e, d, c, b, a;
+
+    a = src->rot.m[1][0];
+    b = src->rot.m[2][0];
+    c = src->rot.m[0][1];
+    d = src->rot.m[1][1];
+    e = src->rot.m[2][1];
+    f = src->rot.m[0][2];
+    g = src->rot.m[1][2];
+    h = src->rot.m[2][2];
+    tx = src->pos.x;
+    ty = src->pos.y;
+    tz = src->pos.z;
     dst->m[0][0] = src->rot.m[0][0];
     dst->m[0][1] = a;
     dst->m[0][2] = b;
@@ -831,6 +841,7 @@ static inline void PlaceToMtxTranspose(const PlaceF* src, Mtx34* dst) {
 // Queues an instance of a model for drawing with the bone placements `places`: converts them to matrices in
 // scratch B and records the instance.
 extern "C" void fn_8003E620(u32 model, PlaceF* places, int count, int anim, IVec3* color0, IVec3* color1) {
+    PlaceF* src;
     u32 size;
     u32 nsize;
     Mtx34* mtx;
@@ -844,8 +855,10 @@ extern "C" void fn_8003E620(u32 model, PlaceF* places, int count, int anim, IVec
         nsize = count * sizeof(Mtx33);
         nrm = (Mtx33*)ScratchBAlloc(nsize);
         work = (Mtx34*)ScratchAAlloc(0x20000);
+        src = places;
         for (i = 0; i < count; i++) {
-            PlaceToMtxTranspose(&places[i], &work[i]);
+            PlaceToMtxTranspose(&work[i], src);
+            src++;
         }
         fn_800091D4(work, mtx, nrm, count);
         lbl_804D4338 += count;
@@ -872,7 +885,153 @@ extern "C" void fn_8003E620(u32 model, PlaceF* places, int count, int anim, IVec
         }
     }
 }
-// TODO (not drafted yet, 0x7F8 bytes at 0x8003E8DC): unknown
+
+extern int lbl_804D3FFC;    // triangle counter
+extern int lbl_804D4374;    // draw through fn_8004393C instead of the display list
+extern "C" void fn_8004393C(ModelPrim* prim);
+
+// Counts the triangles of a primitive and submits it (retail repeats this block in fn_80041D90,
+// fn_80042BB4 (twice), fn_80042F18 and fn_8003E8DC (four times)).
+static inline void ModelPrimDraw(ModelPrim* prim) {
+    if (prim->flags & 1) {
+        lbl_804D3FFC += prim->count / 3;
+    } else {
+        lbl_804D3FFC += prim->count - 2;
+    }
+    if (lbl_804D4374 == 0) {
+        GXSetArray(GX_VA_POS, prim->verts, 12);
+        GXSetArray(GX_VA_NBT, prim->normals, 12);
+        GXSetArray(GX_VA_CLR0, prim->colors, 4);
+        GXSetArray(GX_VA_TEX0, prim->uvs, 4);
+        GXCallDisplayList(prim->recs, prim->listSize);
+    } else {
+        fn_8004393C(prim);
+    }
+}
+
+// Draws every primitive of a mesh without setting matrices (retail repeats this block, with its null check, four
+// times in fn_8003E8DC, where the caller has already returned for a null mesh).
+static inline void ModelMeshPrimsDraw(ModelMesh* mesh) {
+    if (mesh != 0) {
+        for (int i = 0; i < mesh->nPrims; i++) {
+            ModelPrimDraw(&mesh->prims[i]);
+        }
+    }
+}
+
+struct IBox {
+    IVec3 min;
+    IVec3 max;
+};
+
+extern "C" {
+void PSVECSubtract(const Vec3* a, const Vec3* b, Vec3* out);
+float PSVECMag(const Vec3* v);
+void PSMTXConcat(Mtx34* a, Mtx34* b, Mtx34* out);
+void PSMTXRotRad(Mtx34* m, char axis, float rad);
+void PSMTXScale(Mtx34* m, float x, float y, float z);
+void fn_80009324(Mtx34* view, int mode);
+}
+int GfxSetMaterial(void* material);
+extern float lbl_804D2688;      // distance where the layers start to fade
+extern float lbl_804D268C;      // distance where they are gone
+extern float lbl_804D2690;      // scale from one layer to the next
+extern int lbl_804D2694;        // number of layers
+extern int lbl_804D26C8;        // the layers are drawn
+extern GXColor lbl_804D620C;
+
+// Draws the first mesh of model `model` as a dark volume of nested, shrinking layers around the place `place`,
+// sized and tilted to cover `box`; it fades out with the distance from the camera. Each layer is counted into the
+// destination alpha (front faces, back faces, front faces) and then blended onto the picture through it.
+extern "C" void fn_8003E8DC(int model, IBox* box, PlaceF* place, ModelLights* lights) {
+    ModelMesh* mesh;
+    int alpha;
+    int i;
+    int bottom;
+    int top;
+    int left;
+    int right;
+    Vec3 delta;
+    Mtx34 mtx;
+    Mtx34 scale;
+    Mtx34 rotX;
+    Mtx34 rotY;
+    Mtx34 rot;
+    Mtx34 shrink;
+    float dist;
+    float fade;
+    float width;
+    float height;
+    float size;
+
+    if (lbl_804D26C8 == 0 || box == 0 || place == 0) {
+        return;
+    }
+    if (model < 0 || model >= lbl_804D4350) {
+        return;
+    }
+    mesh = (ModelMesh*)fn_8003DEFC(&lbl_804D4340[model]);
+    if (mesh == 0) {
+        return;
+    }
+    PSVECSubtract(&lbl_80410154.pos, &place->pos, &delta);
+    dist = PSVECMag(&delta);
+    if (dist > lbl_804D268C) {
+        return;
+    }
+    fade = 1.0f - (dist - lbl_804D2688) / (lbl_804D268C - lbl_804D2688);
+    if (fade < 0.0f) {
+        fade = 0.0f;
+    } else if (fade > 1.0f) {
+        fade = 1.0f;
+    }
+    alpha = (int)(64.0f * fade / lbl_804D2694);
+    right = box->max.x;
+    left = box->min.x;
+    top = box->max.y;
+    bottom = box->min.y;
+    width = 0.5f * (__fabsf(right) + __fabsf(left));
+    height = 0.5f * (__fabsf(top) + __fabsf(bottom));
+    size = width > height ? width : height;
+    PlaceToMtxTranspose(&mtx, place);
+    PSMTXRotRad(&rotX, 'X', 0.017453292f * (-90.0f * (0.5f * (top + bottom) / height)));
+    PSMTXRotRad(&rotY, 'Y', 0.017453292f * (90.0f * (0.5f * (right + left) / width)));
+    PSMTXConcat(&rotY, &rotX, &rot);
+    PSMTXScale(&scale, 0.14375f * (0.65f * width + 0.35f * height), 0.14375f * (0.35f * width + 0.65f * height),
+               0.14375f * (0.5f * size));
+    PSMTXConcat(&mtx, &rot, &mtx);
+    PSMTXConcat(&mtx, &scale, &mtx);
+    PSMTXScale(&shrink, lbl_804D2690, lbl_804D2690, lbl_804D2690);
+    GfxSetVtxDesc(7);
+    GfxSetMaterial(0);
+    fn_8010CF00();
+    GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+    GXSetAlphaUpdate(1);
+    GXSetTevKColor(GX_KCOLOR0, lbl_804D620C);
+    for (i = 0; i < lbl_804D2694; i++) {
+        fn_80009324(&mtx, 0);
+        GXSetColorUpdate(0);
+        GXSetZMode(0, GX_LEQUAL, 0);
+        GfxSetCullMode(1);
+        GfxSetBlendMode(2, 1, 1, 3);
+        GXSetDstAlpha(1, 0);
+        ModelMeshPrimsDraw(mesh);
+        GXSetZMode(1, GX_GREATER, 0);
+        GfxSetCullMode(2);
+        GXSetDstAlpha(1, alpha);
+        ModelMeshPrimsDraw(mesh);
+        GfxSetCullMode(1);
+        GXSetDstAlpha(1, 0);
+        ModelMeshPrimsDraw(mesh);
+        GXSetColorUpdate(1);
+        GXSetZMode(0, GX_LEQUAL, 0);
+        GfxSetBlendMode(1, 6, 7, 3);
+        GXSetDstAlpha(1, 0);
+        ModelMeshPrimsDraw(mesh);
+        PSMTXConcat(&mtx, &shrink, &mtx);
+    }
+    GXSetDstAlpha(0, 0);
+}
 
 void fn_8003F0D4(u32 id) {
     int idx;
@@ -1377,20 +1536,403 @@ void ModelDrawQueue(ModelDraw* d) {
                 d->extra, d->flags | 4);
 }
 
-// TODO (not drafted yet, 0xDBC bytes at 0x80040AE0)
-extern "C" void fn_80112D84(void* record, int mode, void* out, float scale);
-
-// The record fn_80112D84 fills (only the fields set here are known).
-struct ModelShade {
-    char pad00[0x24];
-    int h24;            // 0x24
-    int h28;            // 0x28
-    GXColor color;      // 0x2C
+// Sources of a material's colours, as GfxSetSrcsAndColor takes them: colour and alpha source (0: the colour here)
+// and the colour.
+struct ModelSrcs {
+    int colorSrc;           // 0x00
+    int alphaSrc;           // 0x04
+    GXColor color;          // 0x08
 };
+
+// The material a model is drawn with (0x280 bytes; the layout of u_80112308.cpp, which fills it;
+// `amb` and `mat` are three fields each there, but fn_80040AE0 copies `mat` as one block).
+struct GfxMaterial {
+    int enable;             // 0x00
+    int useAmb;             // 0x04
+    int useSpec;            // 0x08
+    u32 lightMask;          // 0x0C
+    int unk10;              // 0x10
+    int specular;           // 0x14
+    ModelSrcs amb;          // 0x18
+    ModelSrcs mat;          // 0x24
+    GXColor matDefault;     // 0x30
+    int unk34;              // 0x34
+    int unk38;              // 0x38
+    GXColor ambient;        // 0x3C
+    struct {
+        GXLightID id;       // 0x00: GX_LIGHT_NULL when unused
+        GXLightObj obj;     // 0x04
+        int index;          // 0x44: indexed load when >= 0
+    } lights[8];            // 0x40
+};
+
+// The light set fn_80041B64 builds and the material made from it (the object is 0x49C bytes in symbols.txt; the
+// end is unknown).
+struct ModelGlow {
+    ModelLights lights;     // 0x000
+    GfxMaterial material;   // 0x200
+};
+
+extern ModelGlow lbl_80410184;
+extern int lbl_804D26A0;    // light fade: start and end distance
+extern int lbl_804D26A4;
+extern int lbl_804D26A8;    // fog fade
+extern int lbl_804D26AC;
+extern int lbl_804D26B0;    // parameter colour fade with render flag 0x1000
+extern int lbl_804D26B4;
+extern int lbl_804D26B8;    // parameter colour fade with render flag 0x8000
+extern int lbl_804D26BC;
+extern int lbl_804D4368;    // skip the queued instances
+extern float lbl_804D26CC;
+extern "C" {
+void fn_80042F18(void* p);
+u32 fn_80010000(int id);
+u32 fn_800102F8(int id);
+int fn_80010448(int id, int mode);
+int fn_80010330(int id, int mode);
+void fn_80105D84(int clock);
+void fn_80008AD8(void* state);
+void fn_8000895C(void* state);
+int fn_800388A4(int model, int node);
+GXTexObj* fn_8011566C(GXBool clear, u8 sync, short* rect);
+GXTexObj* fn_80115A34(GXBool clear, u8 sync, short* rect);
+void fn_800961A0(u8 ref, u8 r, u8 g, u8 b, GXTexObj* tex, short* rect);
+void fn_80096298(u8 ref, u8 r, u8 g, u8 b, GXTexObj* tex, short* rect);
+void fn_80095E28(u8 r, u8 g, u8 b, GXTexObj* tex, short* rect);
+void fn_80095D60(GXTexObj* tex, short* rect, float level);
+void fn_80095AD8(int level, GXTexObj* tex, short* rect);
+void fn_800959C8(GXTexObj* tex, short* rect, float phase, float step);
+}
+void GfxSetCopyFilter(int mode);
+void GfxSetLightingEnable(int on, int* out);
+int GfxSetSrcsAndColor(int* srcs, GfxMaterial* out);
+void TevSetBaseMtx(float mtx[][4]);
+void TevSetKColor2(GXColor* color);
+void TevSetKColor1Grey(float level);
+void GfxSetFogB(int on);
+void FxUpdateProximityFade(float* pos);
+void FxSetScrollType(unsigned int type);
+unsigned int* FxResolveScrollEntry(unsigned int* key);
+unsigned int FxApplyEntryFlags(unsigned int key, int value);
+int IsEntryFlagSet(unsigned int param);
+extern int fn_8000FECC(int tex);
+
+extern "C" {
+void fn_80112D84(void* record, int mode, void* out, float scale);
+void fn_800887A0(void);
+void fn_800887B4(int scroll, int scale, int p08, int p0C, int p10, int p14, int p18);
+int fn_80037C54(u32 id, int node, u8* color);
+int fn_8003819C(u32 id, u8* color);
+void fn_8000FF7C(void);
+void fn_8004189C(ModelLights* lights, Vec3* pos, u8 r, u8 g, u8 b, u8 a, GfxMaterial* out, int flip, int alpha);
+void fn_80041B64(ModelLights* lights, Vec3* pos, u8 r, u8 g, u8 b, u8 a, GfxMaterial* out, int flip, int alpha);
+void fn_80041D90(int model, ModelMesh* mesh, ModelPrim* prim, int srcResult, ModelLights* lights,
+                 GfxMaterial* material, int* srcs, Vec3* pos, float fade, float fog, Mtx34* mtx, Mtx33* nrm,
+                 int mode, int flags, int cull);
+void fn_80042294(int effect, ModelMesh* mesh, int model, int slot, Mtx34* mtx, Mtx33* nrm);
+}
+void GfxSetTint(int slot, u8* color);
+void GfxSetBlendColor(u8 r, u8 g, u8 b, char a, int mode);
+void GfxSetFlag1(int on);
+void GfxSetFlag2(int on);
+void GfxSetFlag10B(int on);
+int GfxFlag1Set();
+void GfxCaptureFrame(double level, int on, u8 r, u8 g, u8 b, u8 a);
+void TevSetKColor3(int key, u8 r, u8 g, u8 b, u8 a);
+void FxSetProximityScale(float value);
+int ClearEntryFlags(unsigned int param);
+
+// Draws model `model` (sub-model in the high half) with the skinning matrices `mtx` / `nrm`: sets up the material
+// for the render flags (4: outline pass, 1: unlit, 0x100, 2 and 0x8000: light sets of their own, 0x40: from a
+// captured frame), then draws each shown mesh, primitive by primitive, or queues its screen effect. `mode` is 0 for
+// the opaque pass.
+extern "C" void fn_80040AE0(u32 model, int flags, ModelParams* params, Mtx34* mtx, Mtx33* nrm, int count, Vec3* pos,
+                            ModelLights* lights, int alpha, int mode) {
+    int idx = model & 0xFFFF;
+    int cull = 1;
+    GfxMaterial material;
+    ModelSrcs srcs;
+    ModelSrcs meshSrcs;
+    Vec3 delta;
+    u8 color[4];
+    ModelEntry* entry;
+    ModelMesh* mesh;
+    u16* nodes;
+    u16* node;
+    float dist;
+    float lightFade;
+    float fogFade;
+    float fade;
+    int srcResult;
+    int base;
+    int meshBase;
+    int glow;
+    int i;
+    int p;
+
+    PSVECSubtract(&lbl_80410154.pos, pos, &delta);
+    dist = PSVECMag(&delta);
+    if (!(lbl_804D434C[idx] & 0x80000)) {
+        if (lbl_804D26A4 <= lbl_804D26A0) {
+            lbl_804D26A4 = lbl_804D26A0 + 100;
+        }
+        lightFade = 1.0f - (dist - lbl_804D26A0) / (lbl_804D26A4 - lbl_804D26A0);
+        if (lightFade < 0.004f) {
+            lightFade = 0.0f;
+        } else if (lightFade > 1.0f) {
+            lightFade = 1.0f;
+        }
+        if (lbl_804D26AC <= lbl_804D26A8) {
+            lbl_804D26AC = lbl_804D26A8 + 100;
+        }
+        fogFade = 1.0f - (dist - lbl_804D26A8) / (lbl_804D26AC - lbl_804D26A8);
+        if (fogFade < 0.004f) {
+            fogFade = 0.0f;
+            GfxSetFogB(0);
+        } else if (fogFade > 1.0f) {
+            fogFade = 1.0f;
+        }
+    } else {
+        lightFade = fogFade = 1.0f;
+    }
+    TevSetKColor1Grey(fogFade * lbl_804D26CC);
+    if (params->w0 & 0x1000) {
+        if (lbl_804D26B4 <= lbl_804D26B0) {
+            lbl_804D26B4 = lbl_804D26B0 + 100;
+        }
+        fade = 1.0f - (dist - lbl_804D26B0) / (lbl_804D26B4 - lbl_804D26B0);
+
+        if (fade < 0.004f) {
+            return;
+        }
+        if (fade > 1.0f) {
+            fade = 1.0f;
+        }
+        params->w10 = (int)(params->w10 * fade);
+        params->w14 = (int)(params->w14 * fade);
+        params->w18 = (int)(params->w18 * fade);
+    }
+    if (params->w0 & 0x8000) {
+        if (lbl_804D26BC <= lbl_804D26B8) {
+            lbl_804D26BC = lbl_804D26B8 + 100;
+        }
+        fade = 1.0f - (dist - lbl_804D26B8) / (lbl_804D26BC - lbl_804D26B8);
+
+        if (fade < 0.004f) {
+            return;
+        }
+        if (fade > 1.0f) {
+            fade = 1.0f;
+        }
+        params->w10 = (int)(params->w10 * fade);
+        params->w14 = (int)(params->w14 * fade);
+        params->w18 = (int)(params->w18 * fade);
+    }
+    GXSetArray(GX_POS_MTX_ARRAY, mtx, 0x30);
+    GXSetArray(GX_TEX_MTX_ARRAY, mtx, 0x30);
+    GXSetArray(GX_NRM_MTX_ARRAY, nrm, 0x24);
+    entry = &lbl_804D4340[idx];
+    mesh = (ModelMesh*)fn_8003DEFC(entry);
+    nodes = fn_80037BAC(idx);
+    GXColor tint0 = params->col[0];
+    GfxSetTint(0, &tint0.r);
+    GXColor tint1 = params->col[1];
+    GfxSetTint(1, &tint1.r);
+    if (!(flags & 4)) {
+        if (flags & 1) {
+            fn_80112D84(0, 0x2F, &material, 1.0f);
+            if (flags & 0x80) {
+                if (flags & 0x200) {
+                    GfxSetBlendColor(params->w20, params->w24, params->w28, params->w2C, -4);
+                } else if (flags & 0x400) {
+                    GfxSetBlendColor(params->w20, params->w24, params->w28, params->w2C, -5);
+                } else {
+                    GfxSetBlendColor(params->w20, params->w24, params->w28, params->w2C, -3);
+                }
+                GfxSetFlag1(1);
+            }
+        } else if (flags & 0x100) {
+            fn_8004189C(lights, pos, params->w10, params->w14, params->w18, params->w1C, &material,
+                        params->w0 & 0x1800, 0);
+            GfxSetFlag2(1);
+            if (0.0f != params->f4) {
+                fn_800887B4(lbl_804D2698, (int)(4096.0f * params->f4), 0x7F, 0xFF, 0, 0, 0);
+            }
+        } else if (flags & 2) {
+            fn_80112D84(lights, 0x3F, &material, lightFade);
+        } else if (flags & 0x40) {
+            fn_80112D84(0, 0, &material, 1.0f);
+            GfxCaptureFrame(params->fC, 1, params->w10, params->w14, params->w18, params->w1C);
+        } else if (flags & 0x8000) {
+            // The opacity swings up and down between 64/255 and 159/255.
+            int pulse = lbl_804D4378 / 8 % 190;
+
+            if (pulse > 95) {
+                pulse = 95 - (pulse - 95);
+            }
+            params->w1C = (int)(params->w1C * ((pulse + 64) / 255.0f));
+            alpha = params->w1C;
+            fn_80041B64(lights, pos, params->w10, params->w14, params->w18, params->w1C, &material, 0, 0);
+            fn_80112D84(lights, 0x2F, &material, lightFade);
+        } else {
+            fn_80112D84(lights, 0x2F, &material, lightFade);
+            if (flags & 0x80) {
+                GfxSetBlendColor(params->w20, params->w24, params->w28, params->w2C, -3);
+                GfxSetFlag1(1);
+            }
+        }
+        GfxSetCullMode(1);
+    } else {
+        if (!(flags & 0x10)) {
+            fn_80112D84(0, 0, &material, 1.0f);
+            GfxSetBlendColor(params->w10, params->w14, params->w18, params->w1C, -3);
+            GfxSetFlag1(1);
+        } else {
+            fn_8004189C(lights, pos, params->w10, params->w14, params->w18, params->w1C, &material,
+                        params->w0 & 0x1800, params->w0 & 0x1000);
+            if (!(flags & 0x1000)) {
+                GfxSetFlag2(1);
+            }
+        }
+        if (0.0f != params->f4) {
+            fn_800887B4(lbl_804D2698, (int)(4096.0f * params->f4), 0x7F, 0xFF, 0, 0, 0);
+        }
+        GfxSetCullMode(2);
+        cull = 2;
+    }
+    srcResult = GfxSetMaterial(&material);
+    GXColor konst = material.matDefault;
+    TevSetKColor2(&konst);
+    TevSetKColor3(alpha != 0xFF, 0xFF, 0xFF, 0xFF, alpha);
+    meshSrcs.colorSrc = 0;
+    meshSrcs.alphaSrc = 0;
+    if (GfxFlag1Set() != 0) {
+        srcs = material.mat;
+    } else if (fn_8003819C(model, color) != 0) {
+        srcs.colorSrc = 0;
+        srcs.alphaSrc = 0;
+        srcs.color.r = color[0];
+        srcs.color.g = color[1];
+        srcs.color.b = color[2];
+        srcs.color.a = color[3];
+    } else {
+        srcs.colorSrc = 1;
+        srcs.alphaSrc = 1;
+    }
+    if (flags & 8) {
+        GXSetColorUpdate(0);
+    } else {
+        GXSetColorUpdate(1);
+    }
+    GfxSetVtxDesc(7);
+    GXSetAlphaUpdate(1);
+    FxUpdateProximityFade(&pos->x);
+    FxSetScrollType((unsigned int)lights);
+    FxSetProximityScale(alpha);
+    base = (count + 15) & ~15;
+    glow = flags & 0x8000;
+    if (glow != 0) {
+        int kind = fn_80010448(mesh->prims->tex, mode);
+
+        if (mode != 0 && kind == 2) {
+            fn_80010330(mesh->prims->tex, mode);
+        }
+        fn_80105D84(lbl_804D4378);
+        fn_80112D84(&lbl_80410184.lights, 0x105, &lbl_80410184.material, 1.0f);
+        GfxSetMaterial(&lbl_80410184.material);
+        GfxSetFlag10B(1);
+    }
+    node = nodes;
+    for (i = 0; i < ((ModelEntryMesh*)entry)->meshCount; node++, mesh++, i++) {
+        if (!(mesh->word20 & 0x40000)) {
+            if (mesh->bone < 0) {
+                meshBase = base;
+                base = mesh->nWeights + base;
+                base = count + base;
+                base = (base + 15) & ~15;
+            }
+            if (fn_800388A4(model, *node) != 0 && !(mesh->word20 & 0x1000)) {
+                int effect = mesh->word20 & 0xF;
+
+                if (effect != 0) {
+                    if (mode == 0) {
+                        fn_80042294(effect, mesh, model, i, mtx, nrm);
+                    }
+                } else {
+                    ModelSrcs* src;
+                    Mtx34* meshMtx;
+                    Mtx33* meshNrm;
+
+                    if (flags & 0x2000) {
+                        if (flags & 0x200) {
+                            GfxSetBlendColor(params->meshColors[i].r, params->meshColors[i].g,
+                                             params->meshColors[i].b, params->meshColors[i].a, -4);
+                        } else if (flags & 0x400) {
+                            GfxSetBlendColor(params->meshColors[i].r, params->meshColors[i].g,
+                                             params->meshColors[i].b, params->meshColors[i].a, -5);
+                        } else {
+                            GfxSetBlendColor(params->meshColors[i].r, params->meshColors[i].g,
+                                             params->meshColors[i].b, params->meshColors[i].a, -3);
+                        }
+                        fn_8000FF7C();
+                        GfxSetFlag1(1);
+                    }
+                    if (GfxFlag1Set() == 0 && fn_80037C54(model, *node, color) != 0) {
+                        meshSrcs.color.r = color[0];
+                        meshSrcs.color.g = color[1];
+                        meshSrcs.color.b = color[2];
+                        meshSrcs.color.a = color[3];
+                        src = &meshSrcs;
+                    } else {
+                        src = &srcs;
+                    }
+                    if (mesh->bone >= 0) {
+                        meshMtx = mtx;
+                        meshNrm = nrm;
+                        GXLoadPosMtxIndx((u16)mesh->bone, 0);
+                        GXLoadNrmMtxIndx3x3((u16)mesh->bone, 0);
+                        TevSetBaseMtx(mtx[mesh->bone].m);
+                    } else {
+                        meshMtx = &mtx[meshBase];
+                        meshNrm = &nrm[meshBase];
+                        GXSetArray(GX_POS_MTX_ARRAY, meshMtx, 0x30);
+                        GXSetArray(GX_TEX_MTX_ARRAY, meshMtx, 0x30);
+                        GXSetArray(GX_NRM_MTX_ARRAY, meshNrm, 0x24);
+                    }
+                    for (p = 0; p < mesh->nPrims; p++) {
+                        GfxMaterial* mat = &material;
+
+                        if (glow != 0) {
+                            mat = &lbl_80410184.material;
+                        }
+                        fn_80041D90(model, mesh, &mesh->prims[p], srcResult, lights, mat, &src->colorSrc, pos,
+                                    lightFade, fogFade, meshMtx, meshNrm, mode, flags, cull);
+                    }
+                    if (mesh->bone < 0) {
+                        GXSetArray(GX_POS_MTX_ARRAY, mtx, 0x30);
+                        GXSetArray(GX_TEX_MTX_ARRAY, mtx, 0x30);
+                        GXSetArray(GX_NRM_MTX_ARRAY, nrm, 0x24);
+                    }
+                }
+            }
+        }
+    }
+    GfxSetFogB(1);
+    GXSetColorUpdate(1);
+    GfxSetCullMode(1);
+    fn_800887A0();
+    GfxSetFlag1(0);
+    GfxSetFlag2(0);
+    GfxCaptureFrame(0.0f, 0, 0, 0, 0, 0);
+    GfxSetFlag10B(0);
+    ClearEntryFlags(model);
+    GfxSetMaterial(0);
+    TevSetKColor3(0, 0xFF, 0xFF, 0xFF, 0xFF);
+}
 
 // Builds the shading record of a model from the alpha-applying lights of `lights`; without any, from one parallel
 // light pointing from the camera towards `pos` (horizontally), reversed by `flip`.
-extern "C" void fn_8004189C(ModelLights* lights, Vec3* pos, u8 r, u8 g, u8 b, u8 a, ModelShade* out, int flip,
+extern "C" void fn_8004189C(ModelLights* lights, Vec3* pos, u8 r, u8 g, u8 b, u8 a, GfxMaterial* out, int flip,
                             int alpha) {
     ModelLights set;
     int i;
@@ -1434,74 +1976,68 @@ extern "C" void fn_8004189C(ModelLights* lights, Vec3* pos, u8 r, u8 g, u8 b, u8
         light->unk38 = -0x20;
     }
     fn_80112D84(&set, 0x105, out, 1.0f);
-    out->h24 = 0;
-    out->h28 = 0;
-    out->color.r = r;
-    out->color.g = g;
-    out->color.b = b;
-    out->color.a = a;
+    out->mat.colorSrc = 0;
+    out->mat.alphaSrc = 0;
+    out->mat.color.r = r;
+    out->mat.color.g = g;
+    out->mat.color.b = b;
+    out->mat.color.a = a;
 }
-
-extern ModelLights lbl_80410184;
 
 // Sets up the light set for a model at `pos`: three parallel lights of the given colour, one from the camera
 // (horizontally), one from above and one from below.
-extern "C" void fn_80041B64(int unused, Vec3* pos, u8 r, u8 g, u8 b, u8 a) {
+extern "C" void fn_80041B64(ModelLights* lights, Vec3* pos, u8 r, u8 g, u8 b, u8 a, GfxMaterial* out, int flip,
+                            int alpha) {
     float red = r / 255.0f;
     float green = g / 255.0f;
     float blue = b / 255.0f;
-    float alpha = a / 255.0f;
+    float opacity = a / 255.0f;
     Vec3 dir;
 
-    lbl_80410184.count = 0;
-    lbl_80410184.applyAmbient = 1;
-    lbl_80410184.ambient.r = 0;
-    lbl_80410184.ambient.g = 0;
-    lbl_80410184.ambient.b = 0;
-    lbl_80410184.ambient.a = 0;
-    lbl_80410184.applySpecular = 0;
-    lbl_80410184.count = 3;
+    lbl_80410184.lights.count = 0;
+    lbl_80410184.lights.applyAmbient = 1;
+    lbl_80410184.lights.ambient.r = 0;
+    lbl_80410184.lights.ambient.g = 0;
+    lbl_80410184.lights.ambient.b = 0;
+    lbl_80410184.lights.ambient.a = 0;
+    lbl_80410184.lights.applySpecular = 0;
+    lbl_80410184.lights.count = 3;
 
-    lbl_80410184.light[0].type = 0;
-    lbl_80410184.light[0].applyAlpha = 1;
-    lbl_80410184.light[0].color[0] = red;
-    lbl_80410184.light[0].color[1] = green;
-    lbl_80410184.light[0].color[2] = blue;
-    lbl_80410184.light[0].color[3] = alpha;
+    lbl_80410184.lights.light[0].type = 0;
+    lbl_80410184.lights.light[0].applyAlpha = 1;
+    lbl_80410184.lights.light[0].color[0] = red;
+    lbl_80410184.lights.light[0].color[1] = green;
+    lbl_80410184.lights.light[0].color[2] = blue;
+    lbl_80410184.lights.light[0].color[3] = opacity;
     dir.x = pos->x - lbl_80410154.pos.x;
     dir.y = pos->y - lbl_80410154.pos.y;
     dir.z = pos->z - lbl_80410154.pos.z;
     dir.z = 0.0f;
-    VecNormalize(&lbl_80410184.light[0].dir, &dir);
-    lbl_80410184.light[0].unk38 = -0x20;
+    VecNormalize(&lbl_80410184.lights.light[0].dir, &dir);
+    lbl_80410184.lights.light[0].unk38 = -0x20;
 
-    lbl_80410184.light[1].type = 0;
-    lbl_80410184.light[1].applyAlpha = 1;
-    lbl_80410184.light[1].color[0] = red;
-    lbl_80410184.light[1].color[1] = green;
-    lbl_80410184.light[1].color[2] = blue;
-    lbl_80410184.light[1].color[3] = alpha;
-    lbl_80410184.light[1].dir.x = 0.0f;
-    lbl_80410184.light[1].dir.y = 0.0f;
-    lbl_80410184.light[1].dir.z = 1.0f;
-    lbl_80410184.light[1].unk38 = -0x20;
+    lbl_80410184.lights.light[1].type = 0;
+    lbl_80410184.lights.light[1].applyAlpha = 1;
+    lbl_80410184.lights.light[1].color[0] = red;
+    lbl_80410184.lights.light[1].color[1] = green;
+    lbl_80410184.lights.light[1].color[2] = blue;
+    lbl_80410184.lights.light[1].color[3] = opacity;
+    lbl_80410184.lights.light[1].dir.x = 0.0f;
+    lbl_80410184.lights.light[1].dir.y = 0.0f;
+    lbl_80410184.lights.light[1].dir.z = 1.0f;
+    lbl_80410184.lights.light[1].unk38 = -0x20;
 
-    lbl_80410184.light[2].type = 0;
-    lbl_80410184.light[2].applyAlpha = 1;
-    lbl_80410184.light[2].color[0] = red;
-    lbl_80410184.light[2].color[1] = green;
-    lbl_80410184.light[2].color[2] = blue;
-    lbl_80410184.light[2].color[3] = alpha;
-    lbl_80410184.light[2].dir.x = 0.0f;
-    lbl_80410184.light[2].dir.y = 0.0f;
-    lbl_80410184.light[2].dir.z = -1.0f;
-    lbl_80410184.light[2].unk38 = -0x20;
+    lbl_80410184.lights.light[2].type = 0;
+    lbl_80410184.lights.light[2].applyAlpha = 1;
+    lbl_80410184.lights.light[2].color[0] = red;
+    lbl_80410184.lights.light[2].color[1] = green;
+    lbl_80410184.lights.light[2].color[2] = blue;
+    lbl_80410184.lights.light[2].color[3] = opacity;
+    lbl_80410184.lights.light[2].dir.x = 0.0f;
+    lbl_80410184.lights.light[2].dir.y = 0.0f;
+    lbl_80410184.lights.light[2].dir.z = -1.0f;
+    lbl_80410184.lights.light[2].unk38 = -0x20;
 }
-
-// The material a model is drawn with (eight GX lights at 0x40); copied as one 8-byte aligned block here.
-struct GfxMaterial {
-    double data[0x50];      // 0x280 bytes; the colour at +0x30 is read back by fn_80042F18
-};
 
 // A translucent mesh primitive kept until the deferred pass (0x2C4 bytes).
 struct ModelDeferred {
@@ -1519,45 +2055,6 @@ struct ModelDeferred {
     int cull;           // 0x2C0
 };
 
-extern int lbl_804D3FFC;    // triangle counter
-extern int lbl_804D4374;    // draw through fn_8004393C instead of the display list
-extern int lbl_804D4368;    // skip the queued instances
-extern float lbl_804D26CC;
-extern "C" {
-void fn_8004393C(ModelPrim* prim);
-void fn_80042F18(void* p);
-u32 fn_80010000(int id);
-u32 fn_800102F8(int id);
-int fn_80010448(int id, int mode);
-int fn_80010330(int id, int mode);
-void fn_80105D84(int clock);
-void fn_80008AD8(void* state);
-void fn_8000895C(void* state);
-int fn_800388A4(int model, int node);
-GXTexObj* fn_8011566C(GXBool clear, u8 sync, short* rect);
-GXTexObj* fn_80115A34(GXBool clear, u8 sync, short* rect);
-void fn_800961A0(u8 ref, u8 r, u8 g, u8 b, GXTexObj* tex, short* rect);
-void fn_80096298(u8 ref, u8 r, u8 g, u8 b, GXTexObj* tex, short* rect);
-void fn_80095E28(u8 r, u8 g, u8 b, GXTexObj* tex, short* rect);
-void fn_80095D60(GXTexObj* tex, short* rect, float level);
-void fn_80095AD8(int level, GXTexObj* tex, short* rect);
-void fn_800959C8(GXTexObj* tex, short* rect, float phase, float step);
-}
-void GfxSetMaterial(void* material);
-void GfxSetCopyFilter(int mode);
-void GfxSetLightingEnable(int on, int* out);
-int GfxSetSrcsAndColor(int* srcs, GfxMaterial* out);
-void TevSetBaseMtx(float mtx[][4]);
-void TevSetKColor2(GXColor* color);
-void TevSetKColor1Grey(float level);
-void GfxSetFogB(int on);
-void FxUpdateProximityFade(float* pos);
-void FxSetScrollType(unsigned int type);
-unsigned int* FxResolveScrollEntry(unsigned int* key);
-unsigned int FxApplyEntryFlags(unsigned int key, int value);
-int IsEntryFlagSet(unsigned int param);
-extern int fn_8000FECC(int tex);
-
 // Loads the position and normal matrices a skinned primitive refers to (retail repeats this block in
 // fn_80041D90, fn_80042BB4 (twice) and fn_80042F18).
 static inline void ModelLoadPrimMtx(ModelPrim* prim) {
@@ -1571,30 +2068,17 @@ static inline void ModelLoadPrimMtx(ModelPrim* prim) {
     }
 }
 
-// Counts the triangles of a primitive and submits it (the same block in the same four places).
-static inline void ModelPrimDraw(ModelPrim* prim) {
-    if (prim->flags & 1) {
-        lbl_804D3FFC += prim->count / 3;
-    } else {
-        lbl_804D3FFC += prim->count - 2;
-    }
-    if (lbl_804D4374 == 0) {
-        GXSetArray(GX_VA_POS, prim->verts, 12);
-        GXSetArray(GX_VA_NBT, prim->normals, 12);
-        GXSetArray(GX_VA_CLR0, prim->colors, 4);
-        GXSetArray(GX_VA_TEX0, prim->uvs, 4);
-        GXCallDisplayList(prim->recs, prim->listSize);
-    } else {
-        fn_8004393C(prim);
-    }
-}
+// A material as fn_80041D90 copies it: whole doubles.
+struct GfxMaterialData {
+    double data[0x50];
+};
 
 // Saves a primitive for the deferred pass (the block is repeated twice in fn_80041D90).
 static inline void ModelPrimDefer(int model, ModelMesh* mesh, ModelPrim* prim, ModelLights* lights,
                                   GfxMaterial* material, Vec3* pos, float fade, float fog, Mtx34* mtx, Mtx33* nrm,
                                   int cull) {
     int layer = fn_8000FECC(prim->tex);
-    ModelDeferred* d = (ModelDeferred*)ScratchBAlloc(0x2C4);  // the aligned struct would be 0x2C8
+    ModelDeferred* d = (ModelDeferred*)ScratchBAlloc(sizeof(ModelDeferred));
 
     d->model = model;
     d->mesh = mesh;
@@ -1614,7 +2098,7 @@ static inline void ModelPrimDefer(int model, ModelMesh* mesh, ModelPrim* prim, M
         d->lights = 0;
     }
     fn_80008AD8(d->state);
-    d->material = *material;
+    *(GfxMaterialData*)&d->material = *(GfxMaterialData*)material;
     d->fade = fade;
     d->fog = fog;
     DeferAdd(layer, pos, fn_80042F18, d);
@@ -1967,7 +2451,7 @@ extern "C" void fn_80042F18(void* p) {
     } else {
         TevSetKColor1Grey(d->fog * lbl_804D26CC);
     }
-    GXColor color = *(GXColor*)&d->material.data[6];
+    GXColor color = d->material.matDefault;
     TevSetKColor2(&color);
     fn_8000895C(d->state);
     GfxSetCullMode(d->cull);
@@ -2142,4 +2626,93 @@ extern "C" void fn_800434FC(ModelEntry* entry, void* data) {
         }
     }
 }
-// TODO (not drafted yet, 0xF94 bytes at 0x8004393C)
+
+// Position index of the display list vertex at byte offset `offset` (the 13-byte vertices start at +11: matrix
+// index, then 16-bit position, normal, binormal, tangent, colour and texture indices). Inline (the same bytes are
+// combined three times in each of fn_8004393C's two strip loops).
+static inline u16 ModelVertexIndex(ModelPrim* prim, int offset) {
+    u8* v = prim->recs + offset + 11;
+
+    return (v[1] << 8) | v[2];
+}
+
+// Sends one display list vertex as direct data, half transparent. Inline (retail repeats this block, with every
+// pointer of the primitive read again, twelve times in fn_8004393C).
+static inline void ModelVertexSend(ModelPrim* prim, int offset) {
+    short* uv;
+    GXColor* color;
+    Vec3* tangent;
+    Vec3* binormal;
+    Vec3* normal;
+    Vec3* pos;
+    u8* v = prim->recs + offset + 11;
+
+    pos = (Vec3*)prim->verts + ((v[1] << 8) | v[2]);
+    normal = &prim->normals[(v[3] << 8) | v[4]];
+    binormal = &prim->normals[(v[5] << 8) | v[6]];
+    tangent = &prim->normals[(v[7] << 8) | v[8]];
+    color = &prim->colors[(v[9] << 8) | v[10]];
+    uv = &prim->uvs[((v[11] << 8) | v[12]) * 2];
+
+    GXMatrixIndex1u8(v[0]);
+    GXPosition3f32(pos->x, pos->y, pos->z);
+    GXNormal3f32(normal->x, normal->y, normal->z);
+    GXNormal3f32(binormal->x, binormal->y, binormal->z);
+    GXNormal3f32(tangent->x, tangent->y, tangent->z);
+    GXColor4u8(color->r, color->g, color->b, 0x7F);
+    GXTexCoord2s16(uv[0], uv[1]);
+}
+
+// Draws the edges of a primitive's triangles as lines (the wireframe mode of ModelPrimDraw): a strip (flag 2)
+// without its degenerate triangles, or a triangle list.
+extern "C" void fn_8004393C(ModelPrim* prim) {
+    int triangles = 0;
+    int size;
+    int i;
+
+    if (prim->flags & 2) {
+        size = (prim->count - 2) * 13;
+        for (i = 0; i < size; i += 13) {
+            u16 a = ModelVertexIndex(prim, i);
+            u16 b = ModelVertexIndex(prim, i + 13);
+            u16 c = ModelVertexIndex(prim, i + 26);
+
+            if (a != b && b != c && c != a) {
+                triangles++;
+            }
+        }
+    } else {
+        triangles = prim->count / 3;
+    }
+    GfxSetVtxDesc(1);
+    GXSetLineWidth(12, GX_TO_ONE);
+    GXBegin(GX_LINES, GX_VTXFMT1, triangles * 6);
+    if (prim->flags & 2) {
+        size = (prim->count - 2) * 13;
+        for (i = 0; i < size; i += 13) {
+            u16 a = ModelVertexIndex(prim, i);
+            u16 b = ModelVertexIndex(prim, i + 13);
+            u16 c = ModelVertexIndex(prim, i + 26);
+
+            if (a != b && b != c && c != a) {
+                ModelVertexSend(prim, i);
+                ModelVertexSend(prim, i + 13);
+                ModelVertexSend(prim, i + 13);
+                ModelVertexSend(prim, i + 26);
+                ModelVertexSend(prim, i + 26);
+                ModelVertexSend(prim, i);
+            }
+        }
+    } else {
+        size = prim->count * 13;
+        for (i = 0; i < size; i += 39) {
+            ModelVertexSend(prim, i);
+            ModelVertexSend(prim, i + 13);
+            ModelVertexSend(prim, i + 13);
+            ModelVertexSend(prim, i + 26);
+            ModelVertexSend(prim, i + 26);
+            ModelVertexSend(prim, i);
+        }
+    }
+    GfxSetVtxDesc(7);
+}
