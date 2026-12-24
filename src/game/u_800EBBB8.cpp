@@ -8,7 +8,7 @@
 
 void GfxSetVtxDesc(int desc);
 void GfxSetMaterial(void* material);
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 void GfxSetBlendMode(int type, int src, int dst, int op);
 void GfxLoadTexObj(GXTexObj* obj, int map);
 void GfxFrameSwap(void);

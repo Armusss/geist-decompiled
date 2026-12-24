@@ -19,7 +19,7 @@ void DeferAdd(int priority, Vec3* pos, void (*draw)(void*), void* arg); // Defer
 void* ScratchBAlloc(int size);
 void GfxSetVtxDesc(int desc);
 void GfxSetMaterial(void* material);
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 
 extern int lbl_804D4004; // gGfxPrimCount
 
@@ -168,7 +168,7 @@ void MeshDrawDeferred(void* p) {
     fn_800092CC();
     GXSetColorUpdate(GX_TRUE);
     GXSetAlphaUpdate(GX_TRUE);
-    GfxSetCullMode(0);
+    GfxSetCullMode(GX_CULL_NONE);
 
     prim = (MeshPrim*)p;
     verts = (MeshVertex*)(prim + 1);

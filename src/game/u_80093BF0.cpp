@@ -22,7 +22,7 @@ typedef unsigned short u16;
 void GfxSetBlendMode(int type, int src, int dst, int op);
 void GfxSetVtxDesc(int desc);
 void GfxSetMaterial(void* material);
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 extern "C" void fn_80008D10(void);
 extern "C" void fn_8000FF7C(void);
 extern "C" void fn_800097F0(void);
@@ -177,14 +177,14 @@ void fn_80093BF0(u8 r, u8 g, u8 b) {
         GXSetAlphaUpdate(GX_TRUE);
         GXSetColorUpdate(GX_TRUE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(0);
+        GfxSetCullMode(GX_CULL_NONE);
         GfxSetBlendMode(0, 1, 0, 3);
         GXBegin(GX_QUADS, GX_VTXFMT5, 4);
         GXPosition3f32(x0, y0, 0.0f);
         GXPosition3f32(x0, y1, 0.0f);
         GXPosition3f32(x1, y1, 0.0f);
         GXPosition3f32(x1, y0, 0.0f);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         fn_8000FF7C();
         fn_800097F0();
     }
@@ -201,7 +201,7 @@ void fn_80093D18(int a, int b, int c) {
     GXSetAlphaUpdate(GX_TRUE);
     GXSetColorUpdate(GX_TRUE);
     GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-    GfxSetCullMode(0);
+    GfxSetCullMode(GX_CULL_NONE);
     GfxSetBlendMode(1, 4, 5, 3);
     fn_80099D74(a, b, c, 0xFF);
 }
@@ -228,13 +228,13 @@ void fn_80093DE4(int mode, int texArg, float t) {
             GXSetAlphaUpdate(GX_TRUE);
             GXSetColorUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(0);
+            GfxSetCullMode(GX_CULL_NONE);
             GfxSetBlendMode(1, 4, 5, 3);
             GfxLoadTexObj(tex, 0);
             fn_80099F18(mode, t);
             fn_8000FF7C();
             fn_800097F0();
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
         }
     }
 }
@@ -250,7 +250,7 @@ void fn_80093F88(int id, int a, int b, int c, int d) {
     GXSetColorUpdate(GX_TRUE);
     GXSetAlphaUpdate(GX_TRUE);
     GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-    GfxSetCullMode(0);
+    GfxSetCullMode(GX_CULL_NONE);
     fn_8009C4A4(0, a, b, c, d);
 }
 // Draws the previous frame-buffer copy (if any), then takes a new copy.
@@ -270,7 +270,7 @@ void fn_80094030() {
             GXSetColorUpdate(GX_TRUE);
             GXSetAlphaUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             GfxLoadTexObj(tex, 0);
             CubeTevOneStageTextured();
             fn_8009C4A4(0, 0xFF, 0xFF, 0xFF, 0xFF);
@@ -296,7 +296,7 @@ void fn_80094150(int alpha) {
             GXSetAlphaUpdate(GX_TRUE);
             GXSetDstAlpha(GX_TRUE, 0xFF);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             GfxLoadTexObj((GXTexObj*)lbl_804D475C, 0);
             CubeTevOneStageTextured();
             fn_8009C4A4(0, 0xFF, 0xFF, 0xFF, alpha);
@@ -337,7 +337,7 @@ void fn_800943DC() {
             GXSetColorUpdate(GX_TRUE);
             GXSetAlphaUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             fn_8009C4A4(0, 0xFF, 0xFF, 0xFF, 0xFF);
             fn_8000FF7C();
             fn_800097F0();
@@ -363,7 +363,7 @@ void fn_800944D8() {
             GXSetColorUpdate(GX_TRUE);
             GXSetAlphaUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             fn_8009C4A4(0, 0xFF, 0xFF, 0xFF, 0xFF);
             fn_8000FF7C();
             fn_800097F0();
@@ -389,7 +389,7 @@ void fn_800945CC() {
             GXSetColorUpdate(GX_TRUE);
             GXSetAlphaUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             fn_8009C4A4(0, 0xFF, 0xFF, 0xFF, 0xFF);
             fn_8000FF7C();
             fn_800097F0();
@@ -415,7 +415,7 @@ void fn_800946C8() {
             GXSetColorUpdate(GX_TRUE);
             GXSetAlphaUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             fn_8009C4A4(0, 0xFF, 0xFF, 0xFF, 0x7F);
             fn_8000FF7C();
             fn_800097F0();
@@ -447,7 +447,7 @@ void fn_800947C4(int source, float scale) {
             GXSetColorUpdate(GX_TRUE);
             GXSetAlphaUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
 
             float inset = 0.5f * (1.0f - 1.0f / scale);
             float u0 = lbl_804D4728 * (1.0f - inset) + lbl_804D2A50 * inset;
@@ -501,7 +501,7 @@ void fn_80094ABC() {
             GXSetColorUpdate(GX_TRUE);
             GXSetAlphaUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             fn_8009C4A4(0, 0x20, 0x20, 0x20, 0xFF);
             fn_8000FF7C();
             fn_800097F0();
@@ -531,7 +531,7 @@ void fn_80094BD4() {
             GXSetColorUpdate(GX_TRUE);
             GXSetAlphaUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             fn_8009C4A4(0, 0xFF, 0xFF, 0xFF, 0xFF);
             fn_8000FF7C();
             fn_800097F0();
@@ -560,7 +560,7 @@ void fn_80094CEC(int r, int g, int b) {
             GXSetColorUpdate(GX_TRUE);
             GXSetAlphaUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             fn_8009C4A4(0, r, g, b, 0xFF);
             fn_8000FF7C();
             fn_800097F0();
@@ -587,7 +587,7 @@ void fn_80094E20(float sx, float sy, float alpha) {
             GXSetColorUpdate(GX_TRUE);
             GXSetAlphaUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             fn_8009C4A4(0, 0, 0, 0, (u8)(255.0f * alpha));
             fn_8000FF7C();
             fn_800097F0();
@@ -614,7 +614,7 @@ void fn_80094F80(int r, int g, int b, int a, float scale) {
             GXSetColorUpdate(GX_TRUE);
             GXSetAlphaUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             fn_8009C4A4(0, r, g, b, a);
             fn_8000FF7C();
             fn_800097F0();
@@ -642,7 +642,7 @@ void fn_800950C8(int r, int g, int b, int a, float scale) {
             GXSetColorUpdate(GX_TRUE);
             GXSetAlphaUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             fn_8009C4A4(0, r, g, b, a);
             fn_8000FF7C();
             fn_800097F0();
@@ -667,7 +667,7 @@ void fn_80095210(int r, int g, int b, int a, float scale) {
             GXSetColorUpdate(GX_TRUE);
             GXSetAlphaUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             fn_8009C4A4(0, r, g, b, a);
             fn_8000FF7C();
             fn_800097F0();
@@ -696,7 +696,7 @@ void fn_80095344(int r, int g, int b, int a, float scale) {
             GXSetColorUpdate(GX_TRUE);
             GXSetAlphaUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             fn_8009C4A4(0, r, g, b, a);
             fn_8000FF7C();
             fn_800097F0();
@@ -722,7 +722,7 @@ void fn_80095490() {
             GXSetColorUpdate(GX_TRUE);
             GXSetAlphaUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             fn_8009C4A4(0, 0xFF, 0xFF, 0xFF, 0xFF);
             fn_8000FF7C();
             fn_800097F0();
@@ -747,7 +747,7 @@ void fn_80095570(int r, int g, int b, int a, float scale) {
             GXSetColorUpdate(GX_TRUE);
             GXSetAlphaUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             fn_8009C4A4(0, r, g, b, a);
             fn_8000FF7C();
             fn_800097F0();
@@ -775,7 +775,7 @@ void fn_800956A4(int r, int g, int b, int a) {
         GXSetColorUpdate(GX_TRUE);
         GXSetAlphaUpdate(GX_TRUE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         fn_8009C4A4(0, r, g, b, a);
         fn_8000FF7C();
         fn_800097F0();
@@ -797,7 +797,7 @@ void fn_800957C4(int r, int g, int b, int a) {
         GXSetColorUpdate(GX_TRUE);
         GXSetAlphaUpdate(GX_TRUE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         fn_8009C4A4(0, r, g, b, a);
         fn_8000FF7C();
         fn_800097F0();
@@ -818,7 +818,7 @@ void fn_800959C8(GXTexObj* tex, const ScreenRect* rect, float a, float b) {
         GXSetAlphaUpdate(GX_FALSE);
         GXSetColorUpdate(GX_TRUE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GfxSetBlendMode(1, 4, 5, 3);
         GfxLoadTexObj(tex, 0);
         fn_8009925C(0x7F, a, b);
@@ -844,7 +844,7 @@ void fn_80095AD8(int level, GXTexObj* tex, const ScreenRect* rect) {
         GXSetAlphaUpdate(GX_FALSE);
         GXSetColorUpdate(GX_TRUE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GfxLoadTexObj(tex, 0);
         GfxSetBlendMode(1, 4, 5, 3);
 
@@ -894,7 +894,7 @@ void fn_80095D60(GXTexObj* tex, const ScreenRect* rect, float t) {
         GXSetAlphaUpdate(GX_FALSE);
         GXSetColorUpdate(GX_TRUE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GfxSetBlendMode(1, 6, 7, 3);
         GfxLoadTexObj(tex, 0);
         fn_8009B940(t);
@@ -932,7 +932,7 @@ void fn_80095E28(u8 r, u8 g, u8 b, GXTexObj* tex, const ScreenRect* rect) {
         GXSetAlphaUpdate(GX_FALSE);
         GXSetColorUpdate(GX_TRUE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
 
         GXColor black = {0, 0, 0, 0};
         GXColor inverse = {0, 0, 0, 255};
@@ -969,7 +969,7 @@ void fn_800961A0(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* r
         GXSetColorUpdate(GX_TRUE);
         GXSetAlphaUpdate(GX_FALSE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GXSetAlphaCompare(GX_GREATER, ref, GX_AOP_AND, GX_ALWAYS, 0);
         GfxLoadTexObj(tex, 0);
         GfxSetBlendMode(3, 1, 1, 3);
@@ -990,7 +990,7 @@ void fn_80096298(u8 ref, int r, int g, int b, GXTexObj* tex, const ScreenRect* r
         GXSetColorUpdate(GX_TRUE);
         GXSetAlphaUpdate(GX_FALSE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GXSetAlphaCompare(GX_GREATER, ref, GX_AOP_AND, GX_ALWAYS, 0);
         GfxLoadTexObj(tex, 0);
         GfxSetBlendMode(1, 1, 1, 3);
@@ -1015,7 +1015,7 @@ void fn_80096390(u8 alpha, const ScreenRect* rect) {
         GXSetAlphaUpdate(GX_TRUE);
         GXSetColorUpdate(GX_FALSE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GfxSetBlendMode(2, 4, 6, 3);
         DrawScreenQuad(rect);
         fn_8000FF7C();
@@ -1046,7 +1046,7 @@ void fn_80096584(int width) {
         GXSetAlphaUpdate(GX_TRUE);
         GXSetColorUpdate(GX_TRUE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GfxSetBlendMode(2, 4, 6, 3);
 
         float bar = 0.5f * width;
@@ -1073,7 +1073,7 @@ void fn_800967B8(int height) {
         GXSetAlphaUpdate(GX_TRUE);
         GXSetColorUpdate(GX_TRUE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GfxSetBlendMode(2, 4, 6, 3);
 
         if (CreditsTipVisible()) {
@@ -1103,7 +1103,7 @@ extern "C" void fn_80096B30(u8 r, u8 g, u8 b) {
         GXSetAlphaUpdate(GX_TRUE);
         GXSetColorUpdate(GX_TRUE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GfxSetBlendMode(1, 0, 2, 3);
 
         GXColor color = {0, 0, 0, 255};
@@ -1185,7 +1185,7 @@ void fn_80096DD0(int r, int g, int b, int a) {
         fn_80008D10();
         GfxSetMaterial(0);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
         GfxSetBlendMode(0, 1, 0, 3);
         GXSetColorUpdate(GX_FALSE);
@@ -1313,7 +1313,7 @@ void fn_8009775C(float threshold, float gain, float colour, int rise, int fall) 
         GXSetColorUpdate(GX_FALSE);
         GXSetAlphaUpdate(GX_TRUE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
         GfxSetBlendMode(1, 1, 0, 3);
         GfxLoadTexObj(tex, 0);
@@ -1383,7 +1383,7 @@ void fn_80097EF8(int texArg) {
             GXSetAlphaUpdate(GX_TRUE);
             GXSetColorUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             GfxSetBlendMode(1, 2, 2, 3);
             GfxLoadTexObj(tex, 0);
             fn_8009C4A4(0, 0xFF, 0xFF, 0xFF, 0xFF);
@@ -1412,7 +1412,7 @@ void fn_80097FF0(int r, int g, int b, int a, int texArg) {
             GXSetAlphaUpdate(GX_TRUE);
             GXSetColorUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             GfxSetBlendMode(1, 4, 5, 3);
             GfxLoadTexObj(tex, 0);
             fn_8009C4A4(0, r, g, b, a);
@@ -1439,7 +1439,7 @@ void fn_80098244(int r, int g, int b) {
         GXSetAlphaUpdate(GX_TRUE);
         GXSetColorUpdate(GX_TRUE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GXSetTevKColor(GX_KCOLOR0, black);
         GfxSetBlendMode(2, 1, 1, 10);
         DrawScreenQuad(0);
@@ -1468,7 +1468,7 @@ void fn_800983FC(u8 r, u8 g, u8 b) {
         GXSetAlphaUpdate(GX_TRUE);
         GXSetColorUpdate(GX_TRUE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GfxSetBlendMode(1, 1, 1, 3);
         DrawScreenQuad(0);
         fn_8000FF7C();
@@ -1492,7 +1492,7 @@ void fn_8009851C(u8 r, u8 g, u8 b) {
         GXSetAlphaUpdate(GX_TRUE);
         GXSetColorUpdate(GX_TRUE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GfxSetBlendMode(3, 1, 1, 3);
         DrawScreenQuad(0);
         fn_8000FF7C();
@@ -1521,14 +1521,14 @@ void fn_8009877C(const Vec3* offset, int texArg, float time, float strength) {
             GXSetAlphaUpdate(GX_TRUE);
             GXSetColorUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(0);
+            GfxSetCullMode(GX_CULL_NONE);
             GfxSetBlendMode(1, 4, 5, 3);
             GXInitTexObjFilter(tex, GX_LINEAR, GX_LINEAR);
             GfxLoadTexObj(tex, 0);
             fn_8009ADC8(offset, time, strength);
             fn_8000FF7C();
             fn_800097F0();
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
         }
     }
 }
@@ -1553,13 +1553,13 @@ void fn_800988A8(int texArg, float t) {
             GXSetAlphaUpdate(GX_TRUE);
             GXSetColorUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(0);
+            GfxSetCullMode(GX_CULL_NONE);
             GfxSetBlendMode(1, 4, 5, 3);
             GfxLoadTexObj(tex, 0);
             fn_8009B940(t);
             fn_8000FF7C();
             fn_800097F0();
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
         }
     }
 }
@@ -1586,7 +1586,7 @@ void fn_800989AC(int source, float dx, float dy) {
             GXSetAlphaUpdate(GX_TRUE);
             GXSetColorUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             GfxSetBlendMode(1, 1, 0, 3);
             GXInitTexObjFilter(tex, GX_LINEAR, GX_LINEAR);
             GfxLoadTexObj(tex, 0);
@@ -1644,7 +1644,7 @@ void fn_80098C2C(int x, int y, int texArg) {
             GXSetAlphaUpdate(GX_TRUE);
             GXSetColorUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             GfxSetBlendMode(1, 4, 5, 3);
             GfxLoadTexObj(tex, 0);
 
@@ -1708,7 +1708,7 @@ void fn_80098FB4(int count, int texArg) {
             GXSetAlphaUpdate(GX_TRUE);
             GXSetColorUpdate(GX_TRUE);
             GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-            GfxSetCullMode(1);
+            GfxSetCullMode(GX_CULL_FRONT);
             GfxSetBlendMode(1, 4, 5, 3);
             GfxLoadTexObj(tex, 0);
 

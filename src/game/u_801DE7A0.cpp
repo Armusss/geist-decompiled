@@ -137,7 +137,7 @@ float PSVECSquareMag(const Vec3* v);
 }
 void GfxSetVtxDesc(int desc);
 void GfxSetMaterial(void* material);
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 void DeferAdd(int priority, Vec3* pos, void (*draw)(void*), void* arg);
 void ActorFn800231A8(Actor* a);
 void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
@@ -824,7 +824,7 @@ extern "C" void fn_801E00C0(Trail* t) {
         lbl_804D5210 = fn_801D89A4(0);
         GXSetAlphaUpdate(GX_TRUE);
         GXSetColorUpdate(GX_TRUE);
-        GfxSetCullMode(0);
+        GfxSetCullMode(GX_CULL_NONE);
         GXSetZMode(GX_TRUE, GX_LEQUAL, GX_FALSE);
         switch (fn_80010448(tex, 1)) {
         case 2:
@@ -858,7 +858,7 @@ extern "C" void fn_801E00C0(Trail* t) {
                 }
             }
         }
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         fn_801D89A4(lbl_804D5210);
     }
 }

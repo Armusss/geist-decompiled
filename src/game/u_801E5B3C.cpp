@@ -66,7 +66,7 @@ int Fn800816B0();
 Actor* GetPlayer();
 void GfxSetVtxDesc(int desc);
 void GfxSetMaterial(void* material);
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 void CubeTevSetupWarp(u32 phase);
 
 extern "C" {
@@ -319,7 +319,7 @@ void fn_801E62BC(Beam* p) {
         fn_80010448(-3, 1);
         break;
     }
-    GfxSetCullMode(0);
+    GfxSetCullMode(GX_CULL_NONE);
     CubeTevSetupWarp(p->phase);
     GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT2, 4);
     GXPosition3f32(-48.0f, 0.0f, -48.0f);

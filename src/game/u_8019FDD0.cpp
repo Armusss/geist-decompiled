@@ -3,6 +3,7 @@
 // pass, render one reflection entry (with and without a second actor) and update the camera state.
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include <dolphin/gx/GXEnum.h>
 #include "game/types.h"
 
 typedef unsigned char u8;
@@ -112,7 +113,7 @@ void PSMTXReflect(Mtx34* out, Vec3* pos, Vec3* normal);
 void PSMTXConcat(Mtx34* a, Mtx34* b, Mtx34* out);
 }
 
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 void GfxSetCopyFilter(int mode);
 void ActorGetMatrix(Mtx34* out, Actor* actor);
 
@@ -175,7 +176,7 @@ void ReflectEnd(void) {
     if (lbl_804D308C == -1) return;
 
     lbl_804D4084 = 0;
-    GfxSetCullMode(1);
+    GfxSetCullMode(GX_CULL_FRONT);
 
     switch (lbl_80495D84[lbl_804D308C].actor->flag35) {
     case 1:
@@ -238,7 +239,7 @@ int ReflectRender(int index) {
         PlaceF m2;
         PlaceF basis;
 
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         fn_8004320C(&lbl_80495D48, &m180);
 
         pos.x = lbl_80495D84[index].actor->matrix[9];

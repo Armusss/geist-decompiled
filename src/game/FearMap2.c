@@ -75,7 +75,7 @@ const char* StrGetIndex(int index, unsigned long* len);
 void TextSetAlign(int align);
 void GfxSetVtxDesc(int desc);
 void GfxSetMaterial(void* material);
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 int Fn80080FA8(void);
 struct Actor* GetPlayer(void);
 void ActorGetMatrix(Mtx34* m, struct Actor* a);                 // 0x8009ED70
@@ -991,7 +991,7 @@ void fn_801FFD78(PlaceF* place, u8 r, u8 g, u8 b) {
         fn_80010330(-4, 0);
     }
     fn_801D8A68(2);
-    GfxSetCullMode(0);
+    GfxSetCullMode(GX_CULL_NONE);
     GXSetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
     GXBegin(GX_TRIANGLES, GX_VTXFMT2, 12);
     GXPosition3f32(0.0f, 1024.0f, 0.0f);

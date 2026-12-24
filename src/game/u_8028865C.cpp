@@ -141,7 +141,9 @@ extern "C" void fn_8010CCB0();
 extern "C" void fn_8010CDD8();
 extern "C" void fn_8010F7EC();
 extern "C" void fn_801D8A68(int mode);
-void GfxSetCullMode(int mode);
+// As in dolphin/gx/GXEnum.h, which clashes with this file's own u32.
+typedef enum _GXCullMode { GX_CULL_NONE, GX_CULL_FRONT, GX_CULL_BACK, GX_CULL_ALL } GXCullMode;
+void GfxSetCullMode(GXCullMode mode);
 void GfxResetTev();
 extern "C" void fn_8000FF28(int enable);
 void ClockComputeViewTransform(void* state, void* source, void* placement);
@@ -176,7 +178,7 @@ extern "C" void fn_802886B4()
     fn_8000895C(&lbl_804A3BD8);
     fn_801D8A68(0x10);
     fn_8000FBFC(1);
-    GfxSetCullMode(1);
+    GfxSetCullMode(GX_CULL_FRONT);
     GXSetZMode(1, 2, 0);
     fn_80012E64(1);
 

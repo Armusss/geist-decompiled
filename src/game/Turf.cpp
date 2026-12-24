@@ -348,7 +348,7 @@ void GfxSetVtxDesc(int format);
 void TevSetBaseMtx(Mtx src);
 void TevSetKColor2(GXColor* color);
 void GfxSetMaterial(void* obj);
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 void GfxSelectTexture(int texture);
 void GfxSetFogC(int on);
 void GfxSetLightingEnable(int on, int* out);
@@ -591,7 +591,7 @@ extern "C" void fn_80013FBC(TurfDrawObj* obj) {
         fn_8000895C(obj->unk280);
         GfxSetMaterial(obj);
         fn_80008B94(obj->unk298);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GfxSelectTexture(obj->texture);
         GXColor color = *(GXColor*)&lbl_804D262C;
         TevSetKColor2(&color);

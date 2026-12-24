@@ -77,7 +77,7 @@ void fn_800E1098(Vec3* out, const Vec3* in, float length);
 void LinkInfoInit(void* m);
 void GfxSetVtxDesc(int desc);
 void GfxSetMaterial(void* material);
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 void GfxSetBlendMode(int a, int b, int c, int d);
 extern "C" {
 void fn_800097F0();
@@ -452,7 +452,7 @@ extern "C" int fn_8002AAC4(int index, u32 surface) {
     GXSetAlphaUpdate(GX_TRUE);
     GXSetColorUpdate(GX_TRUE);
     GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-    GfxSetCullMode(1);
+    GfxSetCullMode(GX_CULL_FRONT);
     GfxSetBlendMode(1, 1, 1, 3);
     fn_80010448(-3, 1);
     for (i = 0; i < lbl_804D42F8->count4; i++) {

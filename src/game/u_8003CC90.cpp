@@ -230,7 +230,7 @@ void fn_8004320C(float* src, float* dst);
 }
 void GfxSetVtxDesc(int v);                  // 0x80008DAC
 void GfxSetBlendMode(int a, int b, int c, int d);   // 0x801D8A10
-void GfxSetCullMode(int mode);              // 0x80008B44
+void GfxSetCullMode(GXCullMode mode);              // 0x80008B44
 
 extern int lbl_804D437C;
 extern int lbl_804D4380;
@@ -1012,15 +1012,15 @@ extern "C" void fn_8003E8DC(int model, IBox* box, PlaceF* place, ModelLights* li
         fn_80009324(&mtx, 0);
         GXSetColorUpdate(0);
         GXSetZMode(0, GX_LEQUAL, 0);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GfxSetBlendMode(2, 1, 1, 3);
         GXSetDstAlpha(1, 0);
         ModelMeshPrimsDraw(mesh);
         GXSetZMode(1, GX_GREATER, 0);
-        GfxSetCullMode(2);
+        GfxSetCullMode(GX_CULL_BACK);
         GXSetDstAlpha(1, alpha);
         ModelMeshPrimsDraw(mesh);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GXSetDstAlpha(1, 0);
         ModelMeshPrimsDraw(mesh);
         GXSetColorUpdate(1);
@@ -1781,7 +1781,7 @@ extern "C" void fn_80040AE0(u32 model, int flags, ModelParams* params, Mtx34* mt
                 GfxSetFlag1(1);
             }
         }
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
     } else {
         if (!(flags & 0x10)) {
             fn_80112D84(0, 0, &material, 1.0f);
@@ -1797,7 +1797,7 @@ extern "C" void fn_80040AE0(u32 model, int flags, ModelParams* params, Mtx34* mt
         if (0.0f != params->f4) {
             fn_800887B4(lbl_804D2698, (int)(4096.0f * params->f4), 0x7F, 0xFF, 0, 0, 0);
         }
-        GfxSetCullMode(2);
+        GfxSetCullMode(GX_CULL_BACK);
         cull = 2;
     }
     srcResult = GfxSetMaterial(&material);
@@ -1919,7 +1919,7 @@ extern "C" void fn_80040AE0(u32 model, int flags, ModelParams* params, Mtx34* mt
     }
     GfxSetFogB(1);
     GXSetColorUpdate(1);
-    GfxSetCullMode(1);
+    GfxSetCullMode(GX_CULL_FRONT);
     fn_800887A0();
     GfxSetFlag1(0);
     GfxSetFlag2(0);
@@ -2318,7 +2318,7 @@ void ModelDrawOpaque(void* m) {
     fn_8010D024();
     GfxSetBlendMode(0, 1, 1, 3);
     GXSetZMode(1, GX_LEQUAL, 0);
-    GfxSetCullMode(0);
+    GfxSetCullMode(GX_CULL_NONE);
     GXSetDstAlpha(1, 0);
     fn_80042BB4(m);
     GXSetDstAlpha(0, 0);
@@ -2331,11 +2331,11 @@ void ModelDrawBackFront(void* m) {
     fn_8010D024();
     GfxSetBlendMode(1, 1, 1, 3);
     GXSetZMode(1, GX_ALWAYS, 0);
-    GfxSetCullMode(2);
+    GfxSetCullMode(GX_CULL_BACK);
     GXSetDstAlpha(1, 0);
     fn_80042BB4(m);
     GXSetZMode(1, GX_GREATER, 0);
-    GfxSetCullMode(1);
+    GfxSetCullMode(GX_CULL_FRONT);
     GXSetDstAlpha(1, 0xFF);
     fn_80042BB4(m);
     GXSetDstAlpha(0, 0);
@@ -2348,11 +2348,11 @@ void ModelDrawFrontBack(void* m) {
     fn_8010D024();
     GfxSetBlendMode(1, 1, 1, 3);
     GXSetZMode(1, GX_ALWAYS, 0);
-    GfxSetCullMode(2);
+    GfxSetCullMode(GX_CULL_BACK);
     GXSetDstAlpha(1, 0xFF);
     fn_80042BB4(m);
     GXSetZMode(1, GX_GREATER, 0);
-    GfxSetCullMode(1);
+    GfxSetCullMode(GX_CULL_FRONT);
     GXSetDstAlpha(1, 0);
     fn_80042BB4(m);
     GXSetDstAlpha(0, 0);
@@ -2368,10 +2368,10 @@ void ModelDrawKonst(void* m) {
     GXSetTevKColor(GX_KCOLOR0, kc);
     fn_8010CF00();
     GfxSetBlendMode(1, 1, 1, 3);
-    GfxSetCullMode(2);
+    GfxSetCullMode(GX_CULL_BACK);
     fn_80042BB4(m);
     GfxSetBlendMode(3, 1, 1, 3);
-    GfxSetCullMode(1);
+    GfxSetCullMode(GX_CULL_FRONT);
     fn_80042BB4(m);
 }
 
@@ -2454,7 +2454,7 @@ extern "C" void fn_80042F18(void* p) {
     GXColor color = d->material.matDefault;
     TevSetKColor2(&color);
     fn_8000895C(d->state);
-    GfxSetCullMode(d->cull);
+    GfxSetCullMode((GXCullMode)(d->cull));
     if (mesh->bone >= 0) {
         GXLoadPosMtxIndx((u16)mesh->bone, 0);
         GXLoadNrmMtxIndx3x3((u16)mesh->bone, 0);

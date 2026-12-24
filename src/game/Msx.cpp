@@ -1660,7 +1660,7 @@ void TextSetSize(int size);
 void TextSetColor(int r, int g, int b, int a);
 void GfxSetVtxDesc(int mode);
 void GfxSetMaterial(void* material);
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 void WorldToScreen(Vec3* out, Vec3* in);
 void DebugTextPos(int x, int y, int mode);
 void DebugText(const char* format, ...);
@@ -1690,7 +1690,7 @@ extern "C" void fn_801723B8(void) {
             fn_80010448(-4, 1);
             break;
         }
-        GfxSetCullMode(0);
+        GfxSetCullMode(GX_CULL_NONE);
         for (i = 0; i < lbl_804D4FE4; i++) {
             SoundReverb* zone = &lbl_804D4FDC[i];
             Vec3 dir;
