@@ -253,7 +253,7 @@ struct ScrollSource {
 
 extern ScrollSource** lbl_804D4700;
 extern int lbl_804D4704;
-extern unsigned int lbl_80441670;
+extern unsigned int lbl_80441670[];
 
 // Resolves the scroll entry named by the low 12 bits of the caller's key.
 // Returns the key unchanged when no entry applies, the filled-in output buffer
@@ -273,28 +273,23 @@ unsigned int* FxResolveScrollEntry(unsigned int* key)
     type = lbl_804415D8.mode;
     if (type == -1) {
         int index = *key & 0xfff;
-        if (index < 0 || index >= lbl_804D4704) {
+        if (index >= 0 && index < lbl_804D4704 && (source = lbl_804D4700[index]) != 0 &&
+            (source->flags & 2) != 0 && lbl_80398468[source->type].handler != 0) {
+            type = source->type;
+            ctx = source;
+        } else {
             return key;
         }
-        source = lbl_804D4700[index];
-        if (source == 0) {
-            return key;
-        }
-        if ((source->flags & 2) == 0) {
-            return key;
-        }
-        type = source->type;
-        ctx = source;
     } else {
+        if (lbl_80398468[type].handler == 0) {
+            return key;
+        }
         ctx = &lbl_804415D8;
     }
 
     handler = lbl_80398468[type].handler;
-    if (handler == 0) {
-        return key;
-    }
-    if (handler(&lbl_80441670, key, ctx) != 0) {
-        return &lbl_80441670;
+    if (handler(lbl_80441670, key, ctx) != 0) {
+        return lbl_80441670;
     }
     return 0;
 }
