@@ -1432,14 +1432,55 @@ int FollowBehaviourMessage(int msg, void* data) {
     switch (msg) {
     case 0:
         return FollowMarkerUpdate(owner, (FollowMarkerState*)m, 0);
+    case 0x7300:
+        return FollowMarkerUpdate(owner, (FollowMarkerState*)m, 1);
     case 10:
         return fn_80116E08(owner) == 0;
+    case 0xC14:
+        switch (m->value) {
+        case 0x6C345908: {
+            int saved = owner->unk5D0;
+            int handle = sink->handle;
+            if (handle != -1) {
+                fn_80116E30(owner);
+                fn_800FC764(handle, 0);
+            }
+            fn_800A3210(owner);
+            owner->unk5D0 = saved;
+            fn_800CD5D8(owner->markerBlock, saved);
+            owner->unk8F8 = 1;
+            return 1;
+        }
+        case 0x8140BB1F: {
+            FollowQuery query;
+            int id = m->id;
+            query.ownerId = OwnerId(owner);
+            query.name = 0x7C3F4E3E;
+            query.id = id;
+            SendMsg(0x4B000000, 0xC14, &query);
+            return 1;
+        }
+        case 0x274B01CB: {
+            OwnerId(owner);
+            int count = fn_800F81EC(owner->unk8EC);
+            for (int i = 0; i < count; i++) {
+                fn_800F8130(owner->unk8EC, i);
+            }
+            return 1;
+        }
+        default:
+            return 0;
+        }
+    case 0x1501:
+        return FollowProximityMessageCheck(owner, (ProximityMsg*)m);
+    case 0xC0A:
+        return U80116B28RampValue(owner, m);
     case 0x400:
         if (owner == 0 || m == 0) {
             return 0;
         }
         m->id = OwnerId(owner);
-        m->value = owner->unk904 > 0.0f;
+        m->value = owner->unk904 > 0.0f ? 1 : 0;
         m->unk10 = 1.0f;
         m->unk14 = 1.0f;
         m->unk18 = (sink->handle == -1) ? 1 : 2;
@@ -1453,20 +1494,18 @@ int FollowBehaviourMessage(int msg, void* data) {
         if (owner->unk904 <= 0.0f) {
             return 0;
         }
-        if (m->obj != 0x3CA34BD6) {
-            return 0;
+        if (m->obj == 0x3CA34BD6 && fn_80116E08(owner) != 0 &&
+            fn_800F7C64(owner->unk8EC, 0xDC95C315) <= 0 &&
+            fn_800FC3B8(0x14) == 0) {
+            m->value = 0x7F044060;
+            return 1;
         }
-        if (fn_80116E08(owner) == 0) {
-            return 0;
+        return 0;
+    case 0x41E:
+        if (fn_80117FF8(owner->unk5EC, m->id, &m->value) != 0) {
+            return 1;
         }
-        if (fn_800F7C64(owner->unk8EC, 0xDC95C315) > 0) {
-            return 0;
-        }
-        if (fn_800FC3B8(0x14) != 0) {
-            return 0;
-        }
-        m->value = 0x7F044060;
-        return 1;
+        return ExtraMsgStateChange(owner, (ExtraMsg*)m);
     case 0x41D:
         if (owner == 0) {
             return 0;
@@ -1474,55 +1513,14 @@ int FollowBehaviourMessage(int msg, void* data) {
         if (fn_80019F88(m, owner) != 0) {
             return 1;
         }
-        if (m->id != 0x0C343772) {
+        switch (m->id) {
+        case 0x0C343772:
+            fn_800CD5D8(owner->markerBlock, m->value);
+            return 1;
+        default:
             return 0;
         }
-        fn_800CD5D8(owner->markerBlock, m->value);
-        return 1;
-    case 0x7300:
-        return FollowMarkerUpdate(owner, (FollowMarkerState*)m, 1);
-    case 0x1501:
-        return FollowProximityMessageCheck(owner, (ProximityMsg*)m);
-    case 0xC0A:
-        return U80116B28RampValue(owner, m);
-    case 0xC14:
-        if (m->value == 0x274B01CB) {
-            OwnerId(owner);
-            int count = fn_800F81EC(owner->unk8EC);
-            for (int i = 0; i < count; i++) {
-                fn_800F8130(owner->unk8EC, i);
-            }
-            return 1;
-        }
-        if (m->value == 0x8140BB1F) {
-            FollowQuery query;
-            query.id = m->id;
-            query.ownerId = OwnerId(owner);
-            query.name = 0x7C3F4E3E;
-            SendMsg(0x4B000000, 0xC14, &query);
-            return 1;
-        }
-        if (m->value == 0x6C345908) {
-            int saved = owner->unk5D0;
-            int handle = sink->handle;
-            if (handle != -1) {
-                fn_80116E30(owner);
-                fn_800FC764(handle, 0);
-            }
-            fn_800A3210(owner);
-            owner->unk5D0 = saved;
-            fn_800CD5D8(owner->markerBlock, saved);
-            owner->unk8F8 = 1;
-            return 1;
-        }
-        return 0;
     default:
-        if (msg >= 0x41F && msg < 0xC0A) {
-            if (fn_80117FF8(owner->unk5EC, m->id, &m->value) != 0) {
-                return 1;
-            }
-            return ExtraMsgStateChange(owner, (ExtraMsg*)m);
-        }
         return 0;
     }
 }
