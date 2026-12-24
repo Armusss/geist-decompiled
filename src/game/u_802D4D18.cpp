@@ -416,6 +416,7 @@ int RideApplyDamage(void* argp)
     RideEvent* e = (RideEvent*)argp;
     RideActor* a = e->owner;
     RideBehaviour* beh = a->behaviour;
+    RideActorTables* t = &lbl_803C54D8;
 
     if (MemFlagIsSet(a->unk270, 10)) {
         return 1;
@@ -431,7 +432,7 @@ int RideApplyDamage(void* argp)
 
     // Primary parts: health drains while the actor is still mobile.
     for (int i = 0; i < 4; i++) {
-        if (bone != lbl_803C54D8.boneName[i]) {
+        if (bone != t->boneName[i]) {
             continue;
         }
         if (beh->value[i] <= 0.0f) {
@@ -445,7 +446,7 @@ int RideApplyDamage(void* argp)
         }
         if (beh->unk6C != 0) {
             f32 v = beh->value[i] - lbl_804D3D04;
-            if (e->word.f < v) {
+            if (e->word.f > v) {
                 f32 nv;
                 if (v > 0.0f) {
                     nv = v;
@@ -456,7 +457,7 @@ int RideApplyDamage(void* argp)
             }
         }
         beh->value[i] -= e->word.f;
-        if ((e->ref.u >> 24) == 2 &&
+        if ((int)(e->ref.u >> 24) == 2 &&
             beh->value[4 + i] < lbl_804D3D0C - lbl_804D5808) {
             beh->value[4 + i] = lbl_804D3D0C;
         }
@@ -480,21 +481,19 @@ int RideApplyDamage(void* argp)
 
     // Secondary parts: timers count down to the part coming back.
     for (int i = 0; i < 11; i++) {
-        if (bone != lbl_803C54D8.nodeName[i]) {
+        if (bone != t->nodeName[i]) {
             continue;
         }
         if (beh->value[8 + i] <= 0.0f) {
             break;
         }
         beh->value[8 + i] -= e->word.f;
-        if (beh->value[8 + i] > 0.0f) {
-            return 1;
+        if (beh->value[8 + i] <= 0.0f) {
+            ModelNodeSetup(a->model, t->nodeShow[i], 0, 1);
+            if (t->nodeHide[i] != -1) {
+                ModelNodeSetup(a->model, t->nodeHide[i], 1, 1);
+            }
         }
-        ModelNodeSetup(a->model, lbl_803C54D8.nodeShow[i], 0, 1);
-        if (lbl_803C54D8.nodeHide[i] == -1) {
-            return 1;
-        }
-        ModelNodeSetup(a->model, lbl_803C54D8.nodeHide[i], 1, 1);
         return 1;
     }
 
