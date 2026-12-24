@@ -818,10 +818,9 @@ struct TurfVertex {
 // 0x800147C0 draws an item as a wireframe: the edges of its triangles (or of the quads its strip is made of).
 extern "C" void fn_800147C0(TurfItem* item) {
     int count = 0;
-    int vtxCount;
     if (item->flags & 2) {
         if (lbl_804D4190 == 1) {
-            vtxCount = item->vtxCount;
+            int vtxCount = item->vtxCount;
             for (int off = 0; off < (vtxCount - 2) * (int)sizeof(TurfVertex); off += sizeof(TurfVertex)) {
                 u16 a = TURF_VERTEX(item, off, 0)->pos;
                 u16 b = TURF_VERTEX(item, off, 1)->pos;
@@ -831,7 +830,7 @@ extern "C" void fn_800147C0(TurfItem* item) {
                 }
             }
         } else {
-            vtxCount = item->vtxCount;
+            int vtxCount = item->vtxCount;
             for (int off = 0; off < (vtxCount - 3) * (int)sizeof(TurfVertex); off += 2 * sizeof(TurfVertex)) {
                 u16 a = TURF_VERTEX(item, off, 0)->pos;
                 u16 b = TURF_VERTEX(item, off, 1)->pos;
@@ -850,7 +849,7 @@ extern "C" void fn_800147C0(TurfItem* item) {
     if (item->flags & 2) {
         if (lbl_804D4190 == 1) {
             GXBegin(GX_LINES, GX_VTXFMT0, count * 6);
-            vtxCount = item->vtxCount;
+            int vtxCount = item->vtxCount;
             for (int off = 0; off < (vtxCount - 2) * (int)sizeof(TurfVertex); off += sizeof(TurfVertex)) {
                 u16 a = TURF_VERTEX(item, off, 0)->pos;
                 u16 b = TURF_VERTEX(item, off, 1)->pos;
@@ -866,7 +865,7 @@ extern "C" void fn_800147C0(TurfItem* item) {
             }
         } else {
             GXBegin(GX_LINES, GX_VTXFMT0, count * 8);
-            vtxCount = item->vtxCount;
+            int vtxCount = item->vtxCount;
             for (int off = 0; off < (vtxCount - 3) * (int)sizeof(TurfVertex); off += 2 * sizeof(TurfVertex)) {
                 u16 a = TURF_VERTEX(item, off, 0)->pos;
                 u16 b = TURF_VERTEX(item, off, 1)->pos;
@@ -886,7 +885,7 @@ extern "C" void fn_800147C0(TurfItem* item) {
         }
     } else {
         GXBegin(GX_LINES, GX_VTXFMT0, count * 6);
-        vtxCount = item->vtxCount;
+        int vtxCount = item->vtxCount;
         for (int off = 0; off < vtxCount * (int)sizeof(TurfVertex); off += 3 * sizeof(TurfVertex)) {
             TurfSendVertex(item, TURF_VERTEX(item, off, 0));
             TurfSendVertex(item, TURF_VERTEX(item, off, 1));
