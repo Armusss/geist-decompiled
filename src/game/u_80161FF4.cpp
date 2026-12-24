@@ -1157,7 +1157,7 @@ extern "C" void fn_8004320C(HudCamera* camera, Mtx34* view);
 extern "C" void fn_80009324(Mtx34* view, int mode);
 void GfxSetVtxDesc(int desc);
 void GfxSetMaterial(void* material);
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 extern "C" void fn_8010CF00();
 extern "C" void fn_801D8A68(int a);
 extern "C" void fn_8000FF7C();
@@ -1181,7 +1181,7 @@ static inline void HudClearView(HudCamera* camera, float size) {
     fn_801D8A68(1);
     GXSetAlphaUpdate(1);
     GXSetColorUpdate(0);
-    GfxSetCullMode(0);
+    GfxSetCullMode(GX_CULL_NONE);
     GXSetZMode(1, GX_ALWAYS, 1);
     GXBegin(GX_QUADS, GX_VTXFMT5, 4);
     GXPosition3f32(-size, 65535.0f, -size);

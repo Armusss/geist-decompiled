@@ -9,6 +9,7 @@
 // state table holds their callbacks; this file's own table (lbl_803A07D8) only points into
 // 0x80136FE4-0x80139504. They now live at the end of u_80127D80.cpp.
 
+#include <dolphin/gx/GXEnum.h>
 #include "game/string.h"
 #include "game/msg.h"
 
@@ -176,7 +177,7 @@ void GXSetAlphaUpdate(int enable);                             // 0x8030B538
 void GXSetColorUpdate(int enable);                             // 0x8030B50C
 }
 void GfxSetVtxDesc(int desc);
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 int PlayerInHost(Actor* a);                                    // 0x80049750
 int HasCondition(void* p, int v);                              // 0x800A7AC4
 int PlayerGetHeldSlotIndex(void* p);                           // 0x8006CAB8
@@ -1358,7 +1359,7 @@ extern "C" void fn_8013A30C(int view, void* cam) {
     lbl_804D4D20 = fn_801D89A4(0);
     GXSetAlphaUpdate(1);
     GXSetColorUpdate(1);
-    GfxSetCullMode(0);
+    GfxSetCullMode(GX_CULL_NONE);
     switch (fn_80010448(view, 1)) {
     case 2:
         fn_80010330(view, 1);

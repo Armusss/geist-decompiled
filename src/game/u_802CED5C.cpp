@@ -827,7 +827,7 @@ int fn_80010330(int id, int alpha);
 }
 void GfxSetVtxDesc(int desc);
 void GfxSetMaterial(void* material);
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 
 // Ring draw (deferred from the 0x9 message): quads over every unhit 15-degree segment of the ring band.
 void fn_802D02EC(void* arg) {
@@ -900,7 +900,7 @@ void fn_802D02EC(void* arg) {
         GfxSetMaterial(0);
         GXSetAlphaUpdate(GX_TRUE);
         GXSetColorUpdate(GX_TRUE);
-        GfxSetCullMode(0);
+        GfxSetCullMode(GX_CULL_NONE);
         GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
         seg = 0;
         do {

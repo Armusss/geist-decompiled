@@ -19,7 +19,7 @@ void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
 void DeferAdd(int priority, Vec3* pos, void (*draw)(void*), void* arg);
 void GfxSetVtxDesc(int desc);
 void GfxSetMaterial(void* material);
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 void CubeTevSetupWarp(u32 phase);
 extern "C" {
 void fn_80009324(Mtx34* view, int mode);
@@ -263,7 +263,7 @@ void fn_801E3F5C(Particle* p) {
         fn_80010448(-3, 1);
         break;
     }
-    GfxSetCullMode(0);
+    GfxSetCullMode(GX_CULL_NONE);
     for (i = 0; i < 64; i++) {
         Spark* s = &p->sparks[i];
 
@@ -317,7 +317,7 @@ void fn_801E3F5C(Particle* p) {
     GXColor4u8(65, 90, 255, 255);
     GXTexCoord2f32(1.0f, 1.0f);
     GXTexCoord2f32(0.0f, 0.0f);
-    GfxSetCullMode(1);
+    GfxSetCullMode(GX_CULL_FRONT);
 }
 // TODO (not drafted yet, 0x68 bytes at 0x801E446C)
 // fn_801E446C

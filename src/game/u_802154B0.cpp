@@ -678,7 +678,7 @@ void GfxSetVtxDesc(int v);
 void GfxSetMaterial(void* m);
 void CubeTevOneStageTextured();
 extern "C" void fn_80008D10();
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 void Draw2DBegin();
 void Draw2DEnd();
 void DrawTexQuad(int tex, float x, float y, float w, float h, u8 r, u8 g, u8 b, u8 a);
@@ -696,7 +696,7 @@ inline void MenuItemDrawTex(MenuButtonB* item, int alpha, float scale) {
         GXSetAlphaUpdate(1);
         GXSetColorUpdate(1);
         GXSetZMode(0, GX_LEQUAL, 0);
-        GfxSetCullMode(0);
+        GfxSetCullMode(GX_CULL_NONE);
         fn_801D8A68(8);
         Draw2DBegin();
         DrawTexQuad(item->tex, item->arg0, item->arg1, item->arg2, item->arg3, 0xF7, 0xEF, 0xDF,
@@ -1337,7 +1337,7 @@ extern "C" void fn_8021F454(MenuButtonD* b, int alpha) {
         GXSetAlphaUpdate(1);
         GXSetColorUpdate(1);
         GXSetZMode(0, GX_LEQUAL, 0);
-        GfxSetCullMode(0);
+        GfxSetCullMode(GX_CULL_NONE);
         fn_801D8A68(8);
         Draw2DBegin();
         DrawTexQuad(-3, left, top, right, bottom, c - 0x18, c - 0x10, c, (int)(0.25f * a));
@@ -2602,7 +2602,7 @@ inline void MenuQuadZoom(f32 s, f32 t, u8 r, u8 g, u8 b, u8 a) {
     GXTexCoord2f32(0.0f, 0.0f);
 }
 
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 
 // MenuDrawBackground: the captured picture (zoomed in as the menu opens) under the dimming quad.
 extern "C" void fn_8022034C(int alpha) {
@@ -2614,7 +2614,7 @@ extern "C" void fn_8022034C(int alpha) {
         fn_80008D10();
         GXSetAlphaUpdate(1);
         GXSetColorUpdate(1);
-        GfxSetCullMode(0);
+        GfxSetCullMode(GX_CULL_NONE);
         fn_801D8A68(8);
         if (lbl_804D53F0 != 0) {
             GfxLoadTexObj(lbl_804D53F0, 0);
@@ -2634,7 +2634,7 @@ extern "C" void fn_8022034C(int alpha) {
             fn_80008D10();
             GXSetAlphaUpdate(1);
             GXSetColorUpdate(1);
-            GfxSetCullMode(0);
+            GfxSetCullMode(GX_CULL_NONE);
             fn_801D8A68(8);
             if (lbl_804D53F0 != 0) {
                 GfxLoadTexObj(lbl_804D53F0, 0);

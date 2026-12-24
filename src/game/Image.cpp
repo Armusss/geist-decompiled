@@ -59,7 +59,7 @@ void GfxSetVtxDesc(int desc);                 // 0x80008DAC
 void GfxSetMaterial(void* material);          // 0x80112AB0
 void GfxResetTev(void);                       // 0x8010D130
 void GfxSetBlendMode(int type, int src, int dst, int op); // 0x801D8A10
-void GfxSetCullMode(int mode);                // 0x80008B44
+void GfxSetCullMode(GXCullMode mode);                // 0x80008B44
 void GfxFrameEnd(void);                       // 0x8000ADDC
 void GfxFrameSwap(void);                      // 0x8000A028
 void GfxFrameBegin(void);                     // 0x80009EE0

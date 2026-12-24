@@ -1099,7 +1099,7 @@ void FxAdvanceScreenScrollItemWave(int* item, int delta)
     item[9] = (int)(4096.0f * fn_80017084((float)(item[0] * item[6]) / 4096.0f));
 }
 
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 extern "C" void fn_80104AAC(int arg, unsigned int red, unsigned int green, unsigned int blue);
 
 // Shared graphics-state setup: copies a 12-word state block into the
@@ -1122,7 +1122,7 @@ int GfxApplyStateConfig12(int* dst, int* src, void* config)
     dst[10] = src[10];
     dst[11] = src[11];
 
-    GfxSetCullMode(0);
+    GfxSetCullMode(GX_CULL_NONE);
     fn_80104AAC(lbl_804D470C, colour[1] & 0xff, colour[2] & 0xff, colour[3] & 0xff);
     return 1;
 }
@@ -1136,7 +1136,7 @@ int GfxApplyStateConfig17(int* dst, int* src, void* config)
 
     *(StateBlock17*)dst = *(StateBlock17*)src;
 
-    GfxSetCullMode(0);
+    GfxSetCullMode(GX_CULL_NONE);
     fn_80104AAC(lbl_804D470C, colour[1] & 0xff, colour[2] & 0xff, colour[3] & 0xff);
     return 1;
 }
@@ -1346,7 +1346,7 @@ int FxBuildScreenScrollItemsTex(int* out, int* in, int* item)
 
     fn_80112D84(&anim, 0x105, buffer, 1.0f);
     GfxSetMaterial(buffer);
-    GfxSetCullMode(2);
+    GfxSetCullMode(GX_CULL_BACK);
     return 1;
 }
 
@@ -1423,7 +1423,7 @@ int FxBuildScrollItemAlongSegment(int* out, int* in, int* item)
 
     fn_80112D84(&anim, 0x105, buffer, 1.0f);
     GfxSetMaterial(buffer);
-    GfxSetCullMode(2);
+    GfxSetCullMode(GX_CULL_BACK);
     return 1;
 }
 
@@ -1560,7 +1560,7 @@ int FxBuildScrollItemWaveAtClock(int* out, int* in, int* item)
 
     fn_80112D84(&anim, 0x101, buffer, 1.0f);
     GfxSetMaterial(buffer);
-    GfxSetCullMode(2);
+    GfxSetCullMode(GX_CULL_BACK);
     fn_801D8A68(8);
     return 1;
 }
@@ -1825,7 +1825,7 @@ struct FxStripScreenTexState {
     int unk20;                        // 0x20
 };
 
-void GfxSetCullMode(int mode);                      // 0x80008B44
+void GfxSetCullMode(GXCullMode mode);                      // 0x80008B44
 extern "C" int fn_800A1624(int value);              // 0x800A1624
 extern "C" int fn_800A1688(int value);              // 0x800A1688
 
@@ -1884,7 +1884,7 @@ int FxDrawStripScreenTex(void* owner, void* data, void* state)
     }
 
     GfxSetVtxDesc(7);
-    GfxSetCullMode(1);
+    GfxSetCullMode(GX_CULL_FRONT);
     return 0;
 }
 

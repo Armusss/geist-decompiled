@@ -265,7 +265,9 @@ void TextSysInit(void)
 
 void GfxSetVtxDesc(int desc);
 void GfxSetMaterial(void* material);
-void GfxSetCullMode(int mode);
+// As in dolphin/gx/GXEnum.h, which clashes with this file's own u32.
+typedef enum _GXCullMode { GX_CULL_NONE, GX_CULL_FRONT, GX_CULL_BACK, GX_CULL_ALL } GXCullMode;
+void GfxSetCullMode(GXCullMode mode);
 extern "C" void GXSetAlphaUpdate(int enable);
 extern "C" void GXSetColorUpdate(int enable);
 extern "C" void fn_80008CA4(void);
@@ -283,7 +285,7 @@ extern "C" void fn_801EAEAC(void)
         GfxSetVtxDesc(3);
         fn_80008CA4();
         GfxSetMaterial(0);
-        GfxSetCullMode(0);
+        GfxSetCullMode(GX_CULL_NONE);
         GXSetAlphaUpdate(1);
         GXSetColorUpdate(1);
         lbl_804D52A0 = 0;

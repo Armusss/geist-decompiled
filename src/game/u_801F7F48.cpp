@@ -983,7 +983,7 @@ extern int lbl_804D52BC;     // sCrouchAngB
 extern int lbl_804D52C0;     // sCrouchAngC
 void GfxSetVtxDesc(int desc);
 void GfxSetMaterial(void* material);
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 extern "C" {
 float fn_801FC08C(Actor* a, int tex);
 float fn_800A1394(float deg);
@@ -1123,7 +1123,7 @@ void CrouchDrawA(Actor* a) {
             GXTexCoord2f32(0.0f, 0.0f);
         }
     }
-    GfxSetCullMode(1);
+    GfxSetCullMode(GX_CULL_FRONT);
     GXEnableTexOffsets(GX_TEXCOORD0, GX_FALSE, GX_FALSE);
 }
 
@@ -1230,7 +1230,7 @@ float fn_801FC08C(Actor* a, int tex) {
         break;
     }
     GXEnableTexOffsets(GX_TEXCOORD0, GX_TRUE, GX_FALSE);
-    GfxSetCullMode(0);
+    GfxSetCullMode(GX_CULL_NONE);
     return fade;
 }
 

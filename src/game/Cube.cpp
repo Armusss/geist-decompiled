@@ -547,17 +547,16 @@ int SysHeapFreeBytes(void) { return OSCheckHeap(lbl_804D4024); }
 
 // GfxSetCullMode: swaps front/back culling when mirrored. The parameter is probably a GXCullMode in retail: with that
 // type this function and the copies inlined in fn_80009E44 and others match; the name in symbols.txt says int.
-void GfxSetCullMode(int mode) {
+void GfxSetCullMode(GXCullMode mode) {
     if (lbl_804D4084 == 0) {
-        GXSetCullMode((GXCullMode)mode);
+        GXSetCullMode(mode);
     } else {
-        GXCullMode cull = (GXCullMode)mode;
-        if (cull == GX_CULL_FRONT) {
-            cull = GX_CULL_BACK;
-        } else if (cull == GX_CULL_BACK) {
-            cull = GX_CULL_FRONT;
+        if (mode == GX_CULL_FRONT) {
+            mode = GX_CULL_BACK;
+        } else if (mode == GX_CULL_BACK) {
+            mode = GX_CULL_FRONT;
         }
-        GXSetCullMode(cull);
+        GXSetCullMode(mode);
     }
 }
 
@@ -987,7 +986,7 @@ extern "C" void fn_80009E44(int arg, int skip) {
         fn_80013F50();
         fn_80040600();
         MeshNop0();
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         lbl_804D4064 = arg;
         fn_8000BC5C(-1);
         GfxLightsBeginFrame();
@@ -1097,7 +1096,7 @@ extern "C" void fn_800067F8(void) {
             fn_80008D10();
             GXSetAlphaUpdate(GX_FALSE);
             GXSetColorUpdate(GX_TRUE);
-            GfxSetCullMode(0);
+            GfxSetCullMode(GX_CULL_NONE);
             GfxLoadTexObj(lbl_804D4118, 0);
             fn_801D8A68(2);
             GXSetZMode(GX_TRUE, GX_ALWAYS, GX_FALSE);
@@ -2141,7 +2140,7 @@ extern "C" void fn_8000BC5C(int index) {
         fn_801D8A68(1);
         GXSetAlphaUpdate(GX_TRUE);
         GXSetColorUpdate(GX_TRUE);
-        GfxSetCullMode(0);
+        GfxSetCullMode(GX_CULL_NONE);
         GXSetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
         GXBegin(GX_QUADS, GX_VTXFMT5, 4);
         GXPosition3f32(-30000.0f, 29950.0f, -30000.0f);
@@ -2277,7 +2276,7 @@ extern "C" void fn_8000C384(int partial) {
         GXSetPixelFmt(GX_PF_RGBA6_Z24, GX_ZC_LINEAR);
         GXCopyDisp(lbl_804D3FF8, GX_TRUE);
         GXSetDispCopyGamma(GX_GM_1_0);
-        GfxSetCullMode(1);
+        GfxSetCullMode(GX_CULL_FRONT);
         GXClearVtxDesc();
         GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
         GXSetVtxDesc(GX_VA_NRM, GX_DIRECT);
@@ -2515,7 +2514,7 @@ extern "C" int fn_8000D084(int y) {
         GXSetAlphaUpdate(GX_TRUE);
         GXSetColorUpdate(GX_TRUE);
         GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
-        GfxSetCullMode(0);
+        GfxSetCullMode(GX_CULL_NONE);
         GfxSetBlendMode(1, 4, 5, 3);
         SetKColor(0, 0, 0, 0x7F);
         GXBegin(GX_QUADS, GX_VTXFMT5, 4);

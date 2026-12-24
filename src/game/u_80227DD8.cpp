@@ -61,7 +61,7 @@ void* VAlloc(int size);
 void VFree(void* p);
 void GfxSetVtxDesc(int desc);
 void GfxSetMaterial(void* material);
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 void GfxSetBlendMode(int a, int b, int c, int d);
 void GfxLoadTexObj(GXTexObj* obj, int map);
 void CubeTevOneStageSwapA();
@@ -506,7 +506,7 @@ extern "C" void fn_80228688(void) {
     prevMode = fn_801D89A4(0);
     GXSetAlphaUpdate(GX_TRUE);
     GXSetColorUpdate(GX_TRUE);
-    GfxSetCullMode(0);
+    GfxSetCullMode(GX_CULL_NONE);
     GXSetZMode(GX_TRUE, GX_LEQUAL, GX_FALSE);
     for (i = 0; i != 64; i++) {
         Actor* actor = lbl_804D5418[i];

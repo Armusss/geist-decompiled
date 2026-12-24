@@ -230,7 +230,7 @@ extern "C" int fn_80010448(int a, int b);
 extern "C" void fn_80010330(int a, int b);
 void GfxSetVtxDesc(int desc);
 void GfxSetMaterial(void* mat);
-void GfxSetCullMode(int mode);
+void GfxSetCullMode(GXCullMode mode);
 
 void Draw3DBegin(int mode, void* setup)
 {
@@ -262,7 +262,7 @@ void Draw3DBegin(int mode, void* setup)
     lbl_804D4D20 = fn_801D89A4(0);
     GXSetAlphaUpdate(1);
     GXSetColorUpdate(1);
-    GfxSetCullMode(0);
+    GfxSetCullMode(GX_CULL_NONE);
     GXSetZMode(1, GX_LEQUAL, 0);
 
     switch (fn_80010448(mode, 1)) {
@@ -432,7 +432,7 @@ void Draw3DBeginLine(int mode, void* setup, f32 value)
     lbl_804D4D20 = fn_801D89A4(0);
     GXSetAlphaUpdate(1);
     GXSetColorUpdate(1);
-    GfxSetCullMode(0);
+    GfxSetCullMode(GX_CULL_NONE);
     GXSetZMode(1, GX_LEQUAL, 0);
 
     switch (fn_80010448(mode, 1)) {
@@ -487,7 +487,7 @@ void Draw3DBeginPoint(int mode, void* setup, f32 value)
     lbl_804D4D20 = fn_801D89A4(0);
     GXSetAlphaUpdate(1);
     GXSetColorUpdate(1);
-    GfxSetCullMode(0);
+    GfxSetCullMode(GX_CULL_NONE);
     GXSetZMode(1, GX_LEQUAL, 0);
 
     switch (fn_80010448(mode, 1)) {
@@ -783,7 +783,7 @@ void Draw2DBegin(void)
     fn_80008CA4();
     GfxSetVtxDesc(2);
     GfxSetMaterial(0);
-    GfxSetCullMode(0);
+    GfxSetCullMode(GX_CULL_NONE);
     GXSetColorUpdate(1);
     GXSetAlphaUpdate(1);
     GXSetAlphaCompare(GX_ALWAYS, 0, 0, GX_ALWAYS, 0);
