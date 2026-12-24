@@ -29,8 +29,8 @@ struct PossessionInfo {
     float unk10;                      // 0x10
     float unk14;                      // 0x14
     unsigned int flags;               // 0x18
-    int unk1C;                        // 0x1C
-    int unk20;                        // 0x20
+    unsigned int unk1C;               // 0x1C
+    unsigned int unk20;               // 0x20
     float unk24;                      // 0x24
     float unk28;                      // 0x28
     int unk2C;                        // 0x2C
@@ -546,8 +546,24 @@ extern "C" int fn_8020DF98(int* param) {
     PossessionInfo* info = actor->possess;
 
     switch (q->msg) {
+    case 0x2DA8293C:
+        q->value = info->handle;
+        return 1;
+    case 0xDFF3097A:
+        q->value = info->unk8;
+        return 1;
+    case 0x7D45BF64:
+        if ((int)actor->data->unk48 != 0) {
+            q->value = 0;
+        } else {
+            q->value = 1;
+        }
+        return 1;
     case 0x18E1630C:
         q->value = 1;
+        return 1;
+    case 0x7EB3AEC0:
+        q->value = info->flags & 6;
         return 1;
     case 0xAD8576FA: {
         String text;
@@ -556,21 +572,8 @@ extern "C" int fn_8020DF98(int* param) {
         fn_8028C188(&q->value, text.mData, text.mLength);
         return 0;
     }
-    case 0x7D45BF64:
-        if ((int)actor->data->unk48 == 0) {
-            q->value = 1;
-        } else {
-            q->value = 0;
-        }
-        return 1;
-    case 0x2DA8293C:
-        q->value = info->handle;
-        return 1;
     case 0x1C1A4CC9:
         q->value = info->unkC;
-        return 1;
-    case 0x7EB3AEC0:
-        q->value = info->flags & 6;
         return 1;
     case 0x98DE0283:
         if (info->unk20 != 0) {
@@ -578,13 +581,15 @@ extern "C" int fn_8020DF98(int* param) {
         } else {
             q->value = GameEvent(0xF2E2BEB8, actor->data->unkB4);
         }
-        // falls through into the paired state query
+        // falls through
     case 0x98D8F9CF:
         if (info->unk1C != 0) {
             q->value = info->unk1C;
         } else {
             q->value = GameEvent(0xF2E2BEB8, actor->data->unkB0);
         }
+        // falls through: every item query ends with the owner query
+    case 0xDFE0BC7A:
         if (info->owner != 0) {
             q->value = ((PossessOwner*)info->owner)->unk0;
         } else {
