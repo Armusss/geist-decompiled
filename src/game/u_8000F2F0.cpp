@@ -58,9 +58,10 @@ struct TexEntry {
     short count;        // 0x0A: mip / frame count, also read as a short by fn_8000F904
     u32 flags;          // 0x0C
     u32 flags2;         // 0x10
-    char pad14[8];
+    float scaleX;       // 0x14: texture scale of the layer
+    float scaleY;       // 0x18
     TexRes* res;        // 0x1C
-    int unk20;          // 0x20
+    int unk20;          // 0x20: animation times (offset in the file until loaded): the total, then one per frame
 };
 
 // Mangled C++ callees.
@@ -81,7 +82,8 @@ extern int lbl_804D4144;
 extern int lbl_804D2608;
 extern u32 lbl_804D414C;
 extern int lbl_804D25C8;
-extern int lbl_804D261C;
+extern int lbl_804D261C;   // use the mipmaps
+extern int lbl_804D4150;   // smallest mipmap level to use
 extern int lbl_804D2604;
 extern int lbl_804D25CC;
 
@@ -91,8 +93,7 @@ void fn_80008C00(const char* msg);
 void fn_800891C8(void);
 void fn_8010D024(void);
 void fn_8010CF00(void);
-// TODO (not drafted yet, 0x2318 bytes at 0x80010AEC): flush the cached render state to GX
-void fn_80010AEC(void);
+void fn_80010AEC(int id, int alpha);
 void fn_80096390(int a, int b);
 void fn_8010EF3C(void);
 void fn_8010EF00(void);
@@ -332,75 +333,68 @@ void GfxLoadTexObj(GXTexObj* obj, int map) {
     GXLoadTexObj(obj, (GXTexMapID)map);
 }
 
-// Bind a texture's GX object, building it from the streamed data on first use.
+// Builds the GX texture objects in front of a texture's streamed data (one per frame when it is animated).
+// 0 while the data has not arrived. Retail has this same block in fn_8000F990 and nine times in fn_80010AEC.
+static inline int TextureBuild(TexEntry* e) {
+    GXTexObj* obj = (GXTexObj*)e->res->data;
+
+    if (obj != 0) {
+        GXTexFmt fmt;
+
+        e->res->tex = (int)obj;
+        if (e->flags & 0x40) {
+            fmt = GX_TF_I4;
+        } else if (e->flags & 0x20000) {
+            fmt = GX_TF_RGB565;
+            e->flags |= 0x52000;
+        } else if (e->flags & 2) {
+            if (e->flags & 0x100) {
+                fmt = GX_TF_IA8;
+            } else {
+                fmt = GX_TF_I8;
+            }
+        } else if ((e->flags & 1) == 0) {
+            fmt = GX_TF_RGBA8;
+        } else {
+            fmt = GX_TF_CMPR;
+        }
+        GXTexWrapMode wrapS = (GXTexWrapMode)(((e->flags >> 13) & 1) ^ 1);
+        GXTexWrapMode wrapT = (GXTexWrapMode)(((e->flags >> 18) & 1) ^ 1);
+        if (e->flags & 8) {
+            u16 w = e->width;
+            u16 h = e->height;
+            int n = e->count;
+            u32 stride = GXGetTexBufferSize(w, h, fmt, 0, 0);
+            char* img = (char*)obj + n * 0x20;
+            for (int i = 0; i < n; i++) {
+                GXInitTexObj(obj, img, w, h, fmt, wrapS, wrapT, 0);
+                img += stride;
+                obj++;
+            }
+        } else if ((e->flags & 4) && lbl_804D261C != 0) {
+            GXInitTexObj(obj, (char*)obj + 0x20, e->width, e->height, fmt, wrapS, wrapT, 1);
+            GXInitTexObjLOD(obj, GX_LIN_MIP_LIN, GX_LINEAR, lbl_804D4150, 2.0f, -0.5f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        } else {
+            GXInitTexObj(obj, (char*)obj + 0x20, e->width, e->height, fmt, wrapS, wrapT, 0);
+        }
+        return 1;
+    }
+    return 0;
+}
+
+// Whether a texture can be bound, building its GX objects on first use.
+static inline int TextureReady(TexEntry* e) {
+    return e->res->tex != 0 || TextureBuild(e) != 0;
+}
+
+// The GX object of a texture (0 while it is not loaded).
 int fn_8000F990(int id) {
     int idx = id & 0xFFF;
     if (idx != 0xFFF) {
         id = idx;
     }
     if (id >= 0 && id < lbl_804D4134) {
-        TexEntry* e = &lbl_804D4130[id];
-        TexRes* r = e->res;
-        bool ok;
-
-        if (r->tex == 0) {
-            int data = r->data;
-            if (data == 0) {
-                ok = false;
-            } else {
-                r->tex = data;
-                u32 fl = e->flags;
-                GXTexFmt fmt;
-                if ((fl & 0x40) == 0) {
-                    if ((fl & 0x20000) == 0) {
-                        if ((fl & 2) == 0) {
-                            if ((fl & 1) == 0) {
-                                fmt = GX_TF_RGBA8;
-                            } else {
-                                fmt = GX_TF_CMPR;
-                            }
-                        } else if ((fl & 0x100) == 0) {
-                            fmt = GX_TF_I8;
-                        } else {
-                            fmt = GX_TF_IA8;
-                        }
-                    } else {
-                        fmt = GX_TF_RGB565;
-                        e->flags = fl | 0x52000;
-                    }
-                } else {
-                    fmt = GX_TF_I4;
-                }
-                fl = e->flags;
-                GXTexWrapMode wrapS = (GXTexWrapMode)(((fl >> 13) & 1) ^ 1);
-                GXTexWrapMode wrapT = (GXTexWrapMode)(((fl >> 18) & 1) ^ 1);
-                GXTexObj* obj = (GXTexObj*)data;
-                if ((fl & 8) == 0) {
-                    if ((fl & 4) == 0 || lbl_804D261C == 0) {
-                        GXInitTexObj(obj, (char*)data + 0x20, e->width, e->height, fmt, wrapS, wrapT, 0);
-                    } else {
-                        GXInitTexObj(obj, (char*)data + 0x20, e->width, e->height, fmt, wrapS, wrapT, 1);
-                        GXInitTexObjLOD(obj, GX_LIN_MIP_LIN, GX_LINEAR, 0.0f, 2.0f, -0.5f, GX_FALSE, GX_FALSE,
-                                        GX_ANISO_1);
-                    }
-                } else {
-                    short w = e->width;
-                    short h = e->height;
-                    short n = e->count;
-                    u32 stride = GXGetTexBufferSize(w, h, fmt, 0, 0);
-                    char* img = (char*)data + n * 0x20;
-                    for (int i = 0; i < n; i++) {
-                        GXInitTexObj(obj, img, w, h, fmt, wrapS, wrapT, 0);
-                        img += stride;
-                        obj++;
-                    }
-                }
-                ok = true;
-            }
-        } else {
-            ok = true;
-        }
-        if (ok) {
+        if (TextureReady(&lbl_804D4130[id])) {
             return lbl_804D4130[id].res->tex;
         }
     }
@@ -692,7 +686,7 @@ int fn_80010330(int id, int alpha) {
         return 1;
     }
     if ((lbl_804D414C & 8) == 0) {
-        fn_80010AEC();
+        fn_80010AEC(id, alpha);
         if ((lbl_804D4130[id].flags2 & 0x40000) == 0) {
             return 1;
         }
@@ -782,7 +776,7 @@ int fn_80010448(int id, int alpha) {
             if (e->unk02 > 2) {
                 return 2;
             }
-            fn_80010AEC();
+            fn_80010AEC(id, alpha);
             if ((lbl_804D4130[idx].flags2 & 0x40000) != 0) {
                 return 8;
             }
@@ -901,4 +895,226 @@ int TextureFileLoad(void* file, int size) {
     }
     fn_800891C8();
     return 1;
+}
+
+extern "C" {
+void fn_8010EC10(float x, float y, int slot);
+void fn_8010D258(int mask);
+}
+void CubeTevOneStageSwapD();
+void TevSetupViewMtx(float x, float y);
+void TevSetupViewScroll(float x, float y);
+void TevSetupSkyMtx(void);
+int GfxLightingAmbientOn(void);
+void ReflectSetupTexMtx(int id);
+// switches for the layer kinds
+extern int lbl_804D25E0;    // base
+extern int lbl_804D25E4;    // kind 1
+extern int lbl_804D25E8;    // kind 3
+extern int lbl_804D25EC;    // kind 2
+extern int lbl_804D25F0;    // kind 4
+extern int lbl_804D25F4;    // kind 7
+extern int lbl_804D25F8;    // kind 8
+extern int lbl_804D25FC;    // kind 10
+extern int lbl_804D2600;    // kind 9
+
+// The table index in a texture id. Retail has this same block three times in fn_80010AEC.
+static inline int TextureIndex(int id) {
+    int idx = id & 0xFFF;
+    if (idx != 0xFFF) {
+        return idx;
+    }
+    return id;
+}
+
+// The frame of an animated texture to show: from its time table and the clock, or else the requested frame wrapped to
+// its frame count. Retail has this same block twice in fn_80010AEC.
+static inline int TextureFrame(TexEntry* e, int frame) {
+    if ((e->flags & 8) == 0) {
+        return 0;
+    }
+    if ((e->flags & 0x10) == 0) {
+        short* times = (short*)e->unk20;
+        int total = times[0];
+        int time = 0;
+
+        if (total != 0) {
+            int now = lbl_804D4148 % total;
+            while (time <= now) {
+                time += times[frame + 1];
+                frame++;
+                if (frame >= e->count || frame >= 16) {
+                    frame = 0;
+                }
+            }
+            frame--;
+            if (frame < 0) {
+                frame = e->count - 1;
+            }
+        }
+    } else if (e->count != 0) {
+        frame %= e->count;
+    } else {
+        frame = 0;
+    }
+    return frame;
+}
+
+// Loads a texture (or the blank one while it is not ready) into a GX map; without lbl_804D25D4 unfiltered.
+// Retail has this same block ten times in fn_80010AEC.
+static inline void TextureBind(int index, int frame, GXTexMapID map) {
+    TexEntry* e = &lbl_804D4130[index];
+
+    if (TextureReady(e)) {
+        if (lbl_804D25D4 != 0) {
+            GXLoadTexObj((GXTexObj*)e->res->tex + frame, map);
+        } else {
+            GXTexObj obj = ((GXTexObj*)e->res->tex)[frame];
+            GXInitTexObjLOD(&obj, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+            GXLoadTexObj(&obj, map);
+        }
+    } else {
+        GXLoadTexObj(&lbl_803DA920, map);
+    }
+}
+
+// Loads all layers of a texture into the GX maps and sets up the TEV stages and the blend mode for them, unless the
+// texture is the current one. alpha: blend by alpha; bit 0x10 forces the setup.
+void fn_80010AEC(int id, int alpha) {
+    if (lbl_804D25C8 == id && (alpha & 0x10) == 0) {
+        return;
+    }
+    lbl_804D25C8 = id;
+
+    int index = TextureIndex(id);
+    u32 flags = 0;
+    int layers = 0;
+    int mode;
+
+    if (lbl_804D4130[index].kind == 5) {
+        TextureBind(index, TextureFrame(&lbl_804D4130[index], (id >> 12) & 0xF), GX_TEXMAP0);
+        CubeTevOneStageSwapD();
+        mode = 8;
+        if (lbl_804D4130[index].flags & 0x1000) {
+            mode |= 0x200;
+        }
+        fn_801D8A68(mode);
+        return;
+    }
+
+    fn_8010EC10(1.0f, 1.0f, 0);
+    int start = (id >> 12) & 0xF;
+    while (index != -1) {
+        TexEntry* e = &lbl_804D4130[index];
+        int frame = TextureFrame(e, start);
+
+        switch (e->kind) {
+        case 0:
+            if ((layers & 1) == 0 && lbl_804D25E0 != 0) {
+                layers |= 1;
+                flags |= e->flags;
+                TextureBind(index, frame, GX_TEXMAP0);
+            }
+            break;
+        case 1:
+            if (lbl_804D25E4 != 0) {
+                layers |= 2;
+                flags |= e->flags | 0x100;
+                TextureBind(index, frame, GX_TEXMAP1);
+            }
+            break;
+        case 3:
+            if (lbl_804D25D0 != 0 && lbl_804D25E8 != 0) {
+                layers |= 4;
+                fn_8010EC10(e->scaleX, e->scaleY, 2);
+                fn_8010EF3C();
+                TextureBind(index, frame, GX_TEXMAP2);
+            }
+            break;
+        case 2:
+            if (lbl_804D25D8 != 0 && lbl_804D25EC != 0) {
+                layers |= 8;
+                fn_8010EC10(e->scaleX, e->scaleY, 4);
+                TextureBind(index, frame, GX_TEXMAP4);
+            }
+            break;
+        case 4:
+            if (lbl_804D25DC != 0 && lbl_804D25F0 != 0) {
+                layers |= 0x10;
+                fn_8010EC10(e->scaleX, e->scaleY, 5);
+                TextureBind(index, frame, GX_TEXMAP5);
+            }
+            break;
+        case 7:
+            if (lbl_804D25F4 != 0) {
+                layers |= 0x40;
+                fn_8010EF00();
+                TextureBind(index, frame, GX_TEXMAP7);
+            }
+            break;
+        case 8:
+            if (lbl_804D25F8 != 0) {
+                layers |= 0x80;
+                TevSetupViewMtx(e->scaleX, e->scaleY);
+                TextureBind(index, frame, GX_TEXMAP7);
+            }
+            break;
+        case 10:
+            if (lbl_804D25FC != 0) {
+                layers |= 0x200;
+                fn_8010EF3C();
+                TevSetupSkyMtx();
+                TextureBind(index, frame, GX_TEXMAP7);
+            }
+            break;
+        case 9:
+            if (lbl_804D2600 != 0) {
+                layers |= 0x100;
+                TevSetupViewScroll(e->scaleX, e->scaleY);
+                TextureBind(index, frame, GX_TEXMAP6);
+            }
+            break;
+        }
+        index = TextureIndex(lbl_804D4130[index].link);
+    }
+
+    index = TextureIndex(id);
+    if (GfxLightingAmbientOn()) {
+        layers |= 0x10000;
+    }
+    if (lbl_804D25CC > 0) {
+        layers |= 0x20;
+        TextureBind(lbl_804D25CC, 0, GX_TEXMAP6);
+    }
+    if (flags & 0x400) {
+        layers |= 0x40000;
+    }
+    if (flags & 0x800) {
+        layers |= 0x80000;
+    }
+    fn_8010D258(layers);
+    if (lbl_804D4130[index].flags & 0x20000) {
+        ReflectSetupTexMtx(index);
+    }
+
+    mode = 0;
+    if (flags & 0x200) {
+        mode |= 2;
+    } else if (flags & 0x400) {
+        mode |= 4;
+    } else if (flags & 0x800) {
+        mode |= 0x10;
+    } else if (flags & 0x80) {
+        mode |= 0x20;
+    } else if (flags & 0x100) {
+        mode |= 8;
+    } else if (alpha != 0) {
+        mode |= 8;
+    } else {
+        mode |= 1;
+    }
+    if (flags & 0x1000) {
+        mode |= 0x200;
+    }
+    fn_801D8A68(mode);
 }
