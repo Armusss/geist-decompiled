@@ -13,7 +13,7 @@ typedef unsigned char u8;
 extern "C" {
 int sprintf(char* buf, const char* fmt, ...);
 int SendMsg(int to, int msg, void* data);                    // 0x800265D4
-u32 fn_80128DE0(void* owner, int msg, void* data, int arg);  // 0x80128DE0
+int fn_80128DE0(void* owner, int msg, void* data, int arg);  // 0x80128DE0 (symbols.txt: BotEngineMsg__FiiPv)
 void fn_80140834(int arg);                                   // 0x80140834
 u32 fn_8014CCB4(void* data);                                 // 0x8014CCB4
 u32 fn_8014CDA8(void* data);                                 // 0x8014CDA8
