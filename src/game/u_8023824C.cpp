@@ -782,19 +782,9 @@ int FollowSelectTarget(void* p, void* s) {
         int id = entry[0];
         int handle;
         if (((u32)id >> 24) == 1) {
-            NameQuery nameQuery;
-            nameQuery.hash = 0x1C1A4CC9;
-            nameQuery.unk08 = 0;
-            *(void**)&nameQuery.name = 0;
-            SendMsg(id, 0x41E, &nameQuery);
-            handle = (int)*(void**)&nameQuery.name;
+            handle = (int)LookupQuery(id, 0x1C1A4CC9, 0);
         } else {
-            NameQuery nameQuery;
-            nameQuery.hash = 0x6C47D293;
-            nameQuery.unk08 = 0;
-            *(void**)&nameQuery.name = 0;
-            SendMsg(id, 0x41E, &nameQuery);
-            handle = (int)*(void**)&nameQuery.name;
+            handle = (int)LookupQuery(id, 0x6C47D293, 0);
         }
         if (handle == -1 || handle == 0) {
             MsgDataEx msg;
