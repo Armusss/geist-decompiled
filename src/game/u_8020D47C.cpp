@@ -2100,12 +2100,10 @@ static inline void PossessSlotAnim(PossessSlotAnimObj* obj, float value,
 void PossessSelectSlotAnimUpdate(void* self)
 {
     PossessSlotAnimObj* obj = (PossessSlotAnimObj*)self;
-    SelectSlotHandlers* entry =
-        &lbl_803BB9E0.handlers[obj->unk7A4];
     int state;
 
-    if (entry->update != 0) {
-        entry->update(self);
+    if (lbl_803BB9E0.handlers[obj->unk7A4].update != 0) {
+        lbl_803BB9E0.handlers[obj->unk7A4].update(self);
     }
 
     state = obj->unk588;
