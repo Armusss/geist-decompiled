@@ -1776,7 +1776,39 @@ bool HostReset(HostObj* o) {
     return true;
 }
 
-// TODO (not drafted yet, 0x15C bytes at 0x802A12BC): not analysed
+// Entry of state 1: starts a random 300-800 ms timer and aims at the target of the slot in use.
+extern "C" int fn_802A12BC(void* oArg) {
+    HostObj* o = (HostObj*)oArg;
+    if (o == 0) {
+        return 0;
+    }
+    StateData* st = o->ptr130;
+    o->i288 = 3;
+    st->unk00 = 1;
+    st->unk08 = 0;
+    st->unk0c = 500.0f * ((float)rand() / 32767.0f) + 300.0f;
+
+    ConditionUpdateBit(o->conditions, 4, 1);
+    ConditionUpdateBit(o->conditions, 3, 1);
+    ConditionUpdateBit(o->conditions, 0x17, 1);
+
+    fn_8029B3B0(o, 0x73B1E248);
+    if (o->i220 == 4) {
+        o->i220 = 0;
+    }
+
+    int slot = fn_800B26B8(o);
+    if (slot < 4 && fn_800B1EF4(o, slot) == 0) {
+        fn_800B1F20(o, slot);
+        fn_800B1AB8(o, slot, -1.0f, 1);
+        TargetRef* target;
+        fn_800B261C(o, slot, (int*)&target);
+        if (target != 0) {
+            fn_800C9FC0(o, (void*)target->unk38, 10000.0f);
+        }
+    }
+    return 1;
+}
 // Update of state 0: with no slot in use, drops a lost or refused target and checks the state's range limit.
 extern "C" int fn_802A1418(void* oArg) {
     HostObj* o = (HostObj*)oArg;
