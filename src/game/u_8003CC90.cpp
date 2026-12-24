@@ -914,9 +914,7 @@ static inline void ModelPrimDraw(ModelPrim* prim) {
 static inline void ModelMeshPrimsDraw(ModelMesh* mesh) {
     if (mesh != 0) {
         for (int i = 0; i < mesh->nPrims; i++) {
-            ModelPrim* prim = &mesh->prims[i];
-
-            ModelPrimDraw(prim);
+            ModelPrimDraw(&mesh->prims[i]);
         }
     }
 }
@@ -946,13 +944,13 @@ extern GXColor lbl_804D620C;
 // sized and tilted to cover `box`; it fades out with the distance from the camera. Each layer is counted into the
 // destination alpha (front faces, back faces, front faces) and then blended onto the picture through it.
 extern "C" void fn_8003E8DC(int model, IBox* box, PlaceF* place, ModelLights* lights) {
-    int right;
-    int left;
-    int top;
-    int bottom;
     ModelMesh* mesh;
     int alpha;
     int i;
+    int bottom;
+    int top;
+    int left;
+    int right;
     Vec3 delta;
     Mtx34 mtx;
     Mtx34 scale;
