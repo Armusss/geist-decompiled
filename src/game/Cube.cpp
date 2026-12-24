@@ -9,6 +9,8 @@
 #include <string.h>
 #include <dolphin/vi.h>
 #include <dolphin/dvd.h>
+#include <dolphin/ar.h>
+extern "C" void CARDInit(void);   // card.h does not compile as C++ (a parameter named new)
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -803,7 +805,8 @@ extern int lbl_804D4070;
 extern int lbl_804D4078;
 
 struct CameraState {
-    u8 pad0[0x64];
+    GXRenderModeObj mode;   // 0x00: the adjusted video mode
+    u32 arBlocks[10];       // 0x3C: ARInit's block list
     Mtx44 pos;       // 0x64: view matrix
     Mtx nrm;         // 0xA4 (stride 0x40)
     u8 pad_[0xE4 - 0xA4 - sizeof(Mtx)];
@@ -929,6 +932,8 @@ extern "C" void fn_800065A4(void) {
 }
 #pragma auto_inline on
 
+// retail calls this out of line (fn_8000B034)
+#pragma auto_inline off
 extern "C" void fn_80005CEC(void) {
     PADStatus* p = lbl_803CFEE0;
 
@@ -941,6 +946,7 @@ extern "C" void fn_80005CEC(void) {
     lbl_804D3FE4 = 0;
     lbl_804D3FE8 = 0;
 }
+#pragma auto_inline on
 
 // Empty in retail (variadic stubs): the game's own OSReport/OSPanic do nothing in this build.
 extern "C" void OSReport(const char* msg, ...) {}
@@ -1796,7 +1802,163 @@ extern "C" int fn_8000AEF4(const char* fileName) {
     fn_80228ACC();
     return 1;
 }
-// TODO (not drafted yet, 0x598 bytes at 0x8000B034): fn_8000B034
+extern GXRenderModeObj* lbl_804D4020;   // video mode in use
+extern int lbl_804D2568, lbl_804D256C;   // frame buffer width, EFB height
+extern float lbl_804D2564;
+extern int sProgressive;
+extern void* lbl_804D3FF0;   // external frame buffers
+extern void* lbl_804D3FF4;
+extern void* lbl_804D3FF8;   // the one being copied to
+extern void* lbl_804D4018;   // GX FIFO
+extern GXFifoObj* lbl_804D401C;
+extern u8* lbl_804D2584;     // system thread stack
+extern u8 lbl_803D88C0[0x1800];
+extern void* gPresetVMemBlock;
+extern GXDrawSyncCallback sTickHook;
+extern int lbl_804D40E0;
+static OSThread sSystemThread;   // retail 0x803D75A8 (inside lbl_803D7328's symbol size)
+
+void TextFontInit();
+int StoreAramInit();
+void DeferInit();
+void DrawTrailBuildDirections();
+void ShadowUpdate();
+void TickTimer(int code);
+void AramSetTransferCallback(void (*callback)(u32 addr, void* page, int pageIndex, u32 elapsed, int copied));
+void AramInit(u32 size, u32 pageCount, u32 pageState);
+void AramMapVirtualRange(u32 addr, u32 size);
+void MemSetCallback(void* cb);
+void MemInit();
+extern "C" {
+void fn_8010F110(void);
+void fn_801D8D40(void);
+void fn_801E3524(float s);
+void fn_80234EE0(void);
+void fn_800F7350(void);
+void fn_8016E764(void);
+void fn_80286E14(void);
+void fn_8000C384(int a);
+}
+
+// System start-up: heaps, video mode, frame buffers, GX, and the system thread.
+extern "C" void fn_8000B034(GXRenderModeObj* mode) {
+    CameraState* c = &lbl_803CFF80;
+
+    OSInit();
+    OSInitMutex(&gDVDMutex);
+    DVDInit();
+    VIInit();
+    CARDInit();
+    fn_80005CEC();
+    ARInit(c->arBlocks, 10);
+    ARQInit();
+    ARAlloc(0x880000);
+    TextFontInit();
+    StoreAramInit();
+    DebugPrintf("Boot progressive SRAM status:  %d\n", OSGetProgressiveMode());
+    if (mode != 0) {
+        lbl_804D4020 = mode;
+    } else {
+        switch (VIGetTvFormat()) {
+        case VI_NTSC:
+            lbl_804D4020 = sProgressive != 0 ? &GXNtsc480Prog : &GXNtsc480IntDf;
+            DebugPrintf("CubeReInit: Progressive=%d\n");
+            GXAdjustForOverscan(lbl_804D4020, &c->mode, 0, 16);
+            lbl_804D4020 = &c->mode;
+            break;
+        case VI_PAL:
+            DebugPrintf("CubeReInit: PAL mode\n");
+            lbl_804D4020 = &GXPal528IntDf;
+            break;
+        case VI_MPAL:
+            DebugPrintf("CubeReInit: MPAL mode\n");
+            lbl_804D4020 = &GXMpal480IntDf;
+            break;
+        default:
+            OSPanic("Cube.cpp", 0x38D, "InitRenderMode:  invalid TV format\n");
+            break;
+        }
+    }
+    lbl_804D4020->viWidth = 660;
+    lbl_804D4020->viXOrigin = 30;
+    lbl_804D2568 = lbl_804D4020->fbWidth;
+    lbl_804D256C = lbl_804D4020->efbHeight;
+    if (sProgressive != 0) {
+        lbl_804D2560 = 1.0f;
+        lbl_804D2564 = 0.75f;
+    } else {
+        float total = 0.0f;
+        float middle = 0.0f;
+        for (int i = 0; i < 7; i++) {
+            total += lbl_804D4020->vfilter[i];
+        }
+        for (int j = 2; j < 5; j++) {
+            middle += lbl_804D4020->vfilter[j];
+        }
+        lbl_804D2560 = total * 0.015625f;
+        lbl_804D2564 = middle / total;
+    }
+    void* aram = (void*)ARAlloc(0x6C0000);
+    AramInit(0xE0A000, (u32)aram, 0x6C0000);
+    AramMapVirtualRange(0x7E000000, 0x6C0000);
+    gPresetVMemBlock = (void*)0x7E000000;
+    DebugPrintf("Virtual memory of %d bytes initialized at ARAM address 0x%08x\n", 0x6C0000, aram);
+    AramSetTransferCallback((void (*)(u32, void*, int, u32, int))fn_8000C354);
+    OSSetIdleFunction((OSIdleFunction)fn_8000C334, 0, lbl_803D88C0 + 0x1000, 0x1000);
+
+    u8* lo = (u8*)OSGetArenaLo();
+    u8* hi = (u8*)OSGetArenaHi();
+    lbl_804D3FF0 = (void*)OSRoundUp32B(lo);
+    u32 size = ((lbl_804D4020->fbWidth + 15) & 0xFFF0) * lbl_804D4020->xfbHeight * 2;
+    lbl_804D3FF4 = (void*)OSRoundUp32B((u8*)lbl_804D3FF0 + size);
+    memset(lbl_804D3FF0, 0, size);
+    memset(lbl_804D3FF4, 0, size);
+    lbl_804D3FF8 = lbl_804D3FF4;
+    OSSetArenaLo((void*)OSRoundUp32B((u8*)lbl_804D3FF4 + size));
+    lo = (u8*)OSGetArenaLo();
+    hi = (u8*)OSGetArenaHi();
+    lo = (u8*)OSInitAlloc(lo, hi, 1);
+    OSSetArenaLo(lo);
+    MemSetCallback((void*)(hi - lo));
+    lbl_804D4024 = OSCreateHeap((void*)OSRoundUp32B(lo), (void*)OSRoundDown32B(hi));
+    OSSetCurrentHeap(lbl_804D4024);
+    OSSetArenaLo((void*)OSRoundDown32B(hi));
+    fn_80286E14();
+    MemInit();
+    lbl_804D4018 = MemAlloc(0xA8000, "Cube.cpp", 0x71B);
+    lbl_804D401C = GXInit(lbl_804D4018, 0xA8000);
+    VIConfigure(lbl_804D4020);
+    fn_8000C384(0);
+    GfxFrameEnd();
+    GXCopyDisp(lbl_804D3FF8, GX_TRUE);
+    GXCopyDisp(lbl_804D3FF8, GX_TRUE);
+    VISetNextFrameBuffer(lbl_804D3FF0);
+    lbl_804D3FF8 = lbl_804D3FF4;
+    VISetBlack(TRUE);
+    VIFlush();
+    VIWaitForRetrace();
+    VIWaitForRetrace();
+    VIWaitForRetrace();
+    VISetBlack(FALSE);
+    fn_800F7350();
+    fn_8016E764();
+    DeferInit();
+    DrawTrailBuildDirections();
+    fn_8010F110();
+    fn_801D8D40();
+    ShadowUpdate();
+    fn_801E3524(0.015625f);
+    fn_80234EE0();
+    sTickHook = GXSetDrawSyncCallback((GXDrawSyncCallback)TickTimer);
+    lbl_804D40E0 = 0;
+    strcpy(lbl_8034EE8C, "");
+    if (OSCreateThread(&sSystemThread, (void* (*)(void*))fn_800067F8, 0, lbl_804D2584 + 0x1000, 0x1000, 14,
+                       OS_THREAD_ATTR_DETACH)) {
+        OSYieldThread();
+        OSResumeThread(&sSystemThread);
+        VISetPreRetraceCallback((VIRetraceCallback)fn_8000B5CC);
+    }
+}
 // TODO (not drafted yet, 0x36C bytes at 0x8000B604): fn_8000B604
 // TODO (not drafted yet, 0x11C bytes at 0x8000B970): fn_8000B970
 // TODO (not drafted yet, 0x1D0 bytes at 0x8000BA8C): fn_8000BA8C
