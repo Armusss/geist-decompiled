@@ -519,7 +519,8 @@ static inline void FoeUseSlot(FoeObj* o, FoeBeh* b, FoeData* d, Msg400& q) {
                 b->notify(0x7A16C04F, o);
             } else {
                 int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
-                if (PlayerTeam(HandleToPlayer(q.ownerId)) != team) {
+                int enemy = PlayerTeam(HandleToPlayer(q.ownerId));
+                if (enemy != team) {
                     d->f10 = q.ownerId;
                     if (slot == 1) {
                         b->notify(0x64F367A2, o);
