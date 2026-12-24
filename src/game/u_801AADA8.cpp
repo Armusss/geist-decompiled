@@ -1342,6 +1342,16 @@ int FSHSVEClearStateAndAbort(Actor* actor)
     return 1;
 }
 
+// The follow range used when picking a state: the type's limit, at most 8000.
+static inline int FshPickBound(Actor* actor) {
+    int bound = 0x1f40;
+    int limit = *(int*)((u8*)actor->unkC4 + 0xC8);
+    if (limit < bound) {
+        bound = limit;
+    }
+    return bound;
+}
+
 // Name is a descriptive guess: picks the next state index of the "[FSHSVE]"
 // actor from the follow target, the follow mode and the state flags.
 int FSHSVEPickNextState(Actor* actor)
@@ -1356,57 +1366,38 @@ int FSHSVEPickNextState(Actor* actor)
     int state;
     Actor* target;
 
-    if ((st->unk24 & 1) != 0 &&
-        (target = (Actor*)FollowGetTargetObj(actor->unk270)) != 0) {
-        if (FollowLineCheckActorDist(actor, target, 1.0f) != 0) {
-            int bound = 0x1f40;
-            int limit = *(int*)((u8*)actor->unkC4 + 0xC8);
-            if (limit < bound) {
-                bound = limit;
-            }
-            if (OwnerValue(actor, target) <= (float)bound) {
-                state = 2;
-            } else {
-                state = 3;
-            }
-        } else {
+    if ((st->unk24 & 1) != 0 && FollowGetTargetObj(actor->unk270) != 0) {
+        target = (Actor*)FollowGetTargetObj(actor->unk270);
+        if (FollowLineCheckActorDist(actor, target, 1.0f) == 0 ||
+            OwnerValue(actor, target) > (float)FshPickBound(actor)) {
             state = 3;
+        } else {
+            state = 2;
         }
     } else if (MemFlagIsSet(actor->unk270, 5) != 0) {
         state = 4;
-    } else if (mode < 2 || (st->unk24 & 1) != 0) {
+    } else if (mode <= 1 || (st->unk24 & 1) != 0) {
         if (kind == 4) {
             state = 0;
         } else {
-            int targetObj;
-            fn_800B261C(actor, kind, &targetObj);
+            Actor* targetObj;
+            fn_800B261C(actor, kind, (int*)&targetObj);
             if ((st->unk24 & 4) != 0) {
                 return 5;
             }
             if (targetObj == 0) {
                 state = 1;
-            } else if (((u32)((Actor*)targetObj)->unk38 >> 24) == 2) {
-                if (FollowLineCheckActorDist(actor, (void*)targetObj,
-                                             1.0f) != 0) {
-                    int bound = 0x1f40;
-                    int limit = *(int*)((u8*)actor->unkC4 + 0xC8);
-                    if (limit < bound) {
-                        bound = limit;
-                    }
-                    if (OwnerValue(actor, (void*)targetObj) <= (float)bound) {
-                        state = 2;
-                    } else {
-                        state = 3;
-                    }
-                } else {
-                    state = 3;
-                }
-            } else {
+            } else if ((int)((u32)targetObj->unk38 >> 24) != 2) {
                 fn_800B1F20(actor, kind);
                 state = 0;
+            } else if (FollowLineCheckActorDist(actor, targetObj, 1.0f) == 0 ||
+                OwnerValue(actor, targetObj) > (float)FshPickBound(actor)) {
+                state = 3;
+            } else {
+                state = 2;
             }
         }
-    } else if (mode < 4) {
+    } else if (mode <= 3) {
         state = 1;
     } else {
         state = 0;
