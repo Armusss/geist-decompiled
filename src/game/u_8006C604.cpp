@@ -79,6 +79,19 @@ struct AssetMsg
     u8 pad10[0xC];
 };
 
+// Callbacks of a held item.
+struct PlayerSlotCallbacks
+{
+    void (*enter)(void* owner);
+    void (*update)(float dt, void* owner, void* arg);
+    void (*leave)(void* owner);
+    void (*unk0C)();
+    int unk10;
+    int unk14;
+    int unk18;
+    int unk1C;
+};
+
 // Speeds and accelerations of a motion set.
 struct PlayerMotionSet
 {
@@ -99,6 +112,8 @@ struct PlayerHostInfo
 {
     /*0x000*/ u8 pad000[0x15C];
     /*0x15C*/ u32 type;
+    /*0x160*/ u8 pad160[0x14];
+    /*0x174*/ const void* slotId;
 };
 
 // The player, as far as the functions of this file name its fields. Names are guesses from use.
@@ -157,10 +172,8 @@ struct Player
     /*0x7D4*/ u8 pad7D4[0xC];
     /*0x7E0*/ int unk7E0;
     /*0x7E4*/ u8 pad7E4[0x28];
-    /*0x80C*/ void (*enter)(void* owner);
-    /*0x810*/ void (*update)(float dt, void* owner, void* arg);
-    /*0x814*/ void (*leave)(void* owner);
-    /*0x818*/ u8 pad818[0x960 - 0x818];
+    /*0x80C*/ PlayerSlotCallbacks callbacks;
+    /*0x82C*/ u8 pad82C[0x960 - 0x82C];
     /*0x960*/ int unk960;
     /*0x964*/ int unk964;
     /*0x968*/ u8 pad968[0x9E4 - 0x968];
@@ -506,14 +519,14 @@ void Fn8006CE5C(Player* player, int item, int index, int flags, int speed,
         player->heldB.unk48 = item;
     }
 
-    if (player->leave != 0)
-        player->leave(player);
+    if (player->callbacks.leave != 0)
+        player->callbacks.leave(player);
 
     player->state = 0x16;
     player->flags |= 1;
 
-    if (player->enter != 0)
-        player->enter(player);
+    if (player->callbacks.enter != 0)
+        player->callbacks.enter(player);
 
     PlayerUpdateHeldSlots(player);
 
@@ -672,17 +685,6 @@ void PlayerSetActionMode(void* owner, int mode)
 
 // Callbacks installed on the player when it holds a given item (offsets are
 // transcribed from retail; field names are guesses).
-struct PlayerSlotCallbacks
-{
-    void (*unk80C)();
-    void (*unk810)();
-    void (*unk814)();
-    void (*unk818)();
-    int unk81C;
-    int unk820;
-    int unk824;
-    int unk828;
-};
 
 // One row of the held-item callback tables in .data (name and id pointers,
 // then the callbacks copied into the player). Field names are guesses.
@@ -700,26 +702,27 @@ extern "C" PlayerSlotDef lbl_80394190[];
 // (1 = no item, otherwise a weapon). Returns 1 when a row matched, 0 if not.
 int PlayerSetSlotCallbacks(void* owner, int kind, const void* id)
 {
-    PlayerSlotCallbacks* callbacks = (PlayerSlotCallbacks*)((u8*)owner + 0x80C);
+    Player* p = (Player*)owner;
+    int i;
 
     if (kind == 1)
     {
-        for (int i = 0; i < 9; i++)
+        for (i = 0; i < 9; i++)
         {
             if (id == lbl_803948C0[i].id)
             {
-                *callbacks = lbl_803948C0[i].callbacks;
+                p->callbacks = lbl_803948C0[i].callbacks;
                 return 1;
             }
         }
     }
     else
     {
-        for (int i = 0; i < 0x2E; i++)
+        for (i = 0; i < 0x2E; i++)
         {
             if (id == lbl_80394190[i].id)
             {
-                *callbacks = lbl_80394190[i].callbacks;
+                p->callbacks = lbl_80394190[i].callbacks;
                 return 1;
             }
         }
@@ -752,31 +755,30 @@ void InitGhostActionAssets();
 void GunHostLoadSounds();
 void HostLoadSounds();
 
-// Lazily computed name hash used to fill the `id` fields of the held-item
-// tables (name is a guess; the shape is transcribed from retail).
-static inline u32 PlayerNameHash(const char* name)
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+// Hash of a name (upper case, base 31). Same helper as in the other units.
+inline u32 StrHash(const char* s)
 {
-    u32 hash = 0;
-    int count = 0;
-    const u8* p = (const u8*)name;
+    u32 h;
 
-    if (p == 0)
-        return 0;
-
-    while (*p != 0)
+    if (s == 0)
     {
-        u32 c;
-        if ((signed char)*p == -1)
-            c = 0xFFFFFFFF;
-        else
-            c = __upper_map[*p];
-        hash *= 31;
-        hash += c & 0xFF;
-        p++;
-        count++;
+        h = 0;
     }
+    else
+    {
+        int i;
 
-    return hash % 0xFFFFFFFF;
+        h = 0;
+        for (i = 0; s[i] != 0; i++)
+        {
+            h *= 31;
+            h += (unsigned char)toupper(s[i]);
+        }
+        h %= 0xFFFFFFFF;
+    }
+    return h;
 }
 
 // State block at player+0x7A4 reset by PlayerInitGunState (offsets and field
@@ -813,9 +815,8 @@ struct PlayerGunState
 // calls are transcribed from retail).
 void PlayerInitGunState(void* owner)
 {
-    u8* p = (u8*)owner;
-    PlayerGunState* state = (PlayerGunState*)(p + 0x7A4);
-    PlayerSlotDef* def;
+    Player* p = (Player*)owner;
+    PlayerGunState* state = (PlayerGunState*)&p->state;
     int i;
 
     memset(state, 0, 0x88);
@@ -840,22 +841,16 @@ void PlayerInitGunState(void* owner)
     state->f5C = 0.0f;
     state->f60 = 5000.0f;
 
-    def = lbl_80394190;
-    for (i = 0; i < 0x17; i++)
-    {
-        def[0].id = (const void*)PlayerNameHash(def[0].name);
-        def[1].id = (const void*)PlayerNameHash(def[1].name);
-        def += 2;
-    }
+    for (i = 0; i < 0x2E; i++)
+        lbl_80394190[i].id = (const void*)StrHash(lbl_80394190[i].name);
 
     for (i = 0; i < 9; i++)
-        lbl_803948C0[i].id = (const void*)PlayerNameHash(lbl_803948C0[i].name);
+        lbl_803948C0[i].id = (const void*)StrHash(lbl_803948C0[i].name);
 
-    if (*(int*)(p + 0x26E4) == 0)
-        PlayerSetSlotCallbacks(p, 2, *(const void**)(*(int*)(p + 0x26C4) + 0x174));
+    if (p->linked != 0)
+        PlayerSetSlotCallbacks(p, (u32)p->linked->id >> 24, p->hostInfo[1]->slotId);
     else
-        PlayerSetSlotCallbacks(p, *(u32*)(*(int*)(p + 0x26E4) + 0x38) >> 24,
-                               *(const void**)(*(int*)(p + 0x26C8) + 0x174));
+        PlayerSetSlotCallbacks(p, 2, p->hostInfo[0]->slotId);
 
     state->flags &= ~0x20u;
     state->flags &= ~0x40u;
