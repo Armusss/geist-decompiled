@@ -309,18 +309,82 @@ int PickupKeyMessage(Actor* a, int msg, void* dataPtr, int arg) {
     return ActorDefaultMsg(a, msg, ((int*)dataPtr), arg);
 }
 
+static inline void KeyNodeColor(int model, int asset, float r, float g, float b, float a) {
+    fn_80037EC0(model, asset, 1, (int)r & 0xFF, (int)g & 0xFF, (int)b & 0xFF, (int)a & 0xFF);
+}
+
+// Shows the key's model in the colour of asset `value`, unless the game says the key is hidden.
+static inline void KeySetAsset(Actor* actor, int value) {
+    KeyData* d = (KeyData*)actor->data;
+
+    if (d != 0) {
+        int answer;
+        int asset;
+        float* c;
+
+        KeyQuerySend(&answer, 0x4B000000, 0x56CF46F2);
+        if (answer != 0) {
+            ModelNodeSetup(actor->model,
+                           AssetFind(0xD9044CBB, 0x3691C91A), 0, 1);
+            ModelNodeSetup(actor->model,
+                           AssetFind(0xD9044CBB, 0xD1EB3B71), 1, 1);
+        } else {
+            asset = AssetFind(0xD9044CBB, 0x3691C91A);
+            ModelNodeSetup(actor->model, asset, 1, 1);
+            c = fn_800FD3FC(value);
+            KeyNodeColor(actor->model, asset, 255.0 * c[0], 255.0 * c[1], 255.0 * c[2], 255.0 * c[3]);
+            ModelNodeSetup(actor->model,
+                           AssetFind(0xD9044CBB, 0xD1EB3B71), 0, 1);
+        }
+        d->asset = value;
+    }
+}
+
+// Whether a downward probe from the key finds a slot owner.
+static inline bool KeyOverSlot(Actor* actor) {
+    KeyProbe probe;
+    int handle;
+
+    probe.start = actor->place.pos;
+    probe.end = actor->place.pos;
+    probe.end.z -= 0x7FFF;
+    bool over = fn_8001F928(actor, &probe.start.x, 0x40000000,
+                            (void (*)())PickupKeySlotProbe, &handle);
+    return over;
+}
+
+static inline void KeyRegister(Actor* actor) {
+    ShowMsg m2;
+    ShowMsg m1;
+
+    m1.unk8 = actor->id;
+    m1.unkC = (int)0x901EEFA2;
+    m1.unk4 = 0x5E5BCE3E;
+    SendMsg(0x4B000000, 0xC14, &m1);
+    m2.unk8 = actor->id;
+    m2.unkC = 0x2840341C;
+    m2.unk4 = 0;
+    SendMsg(0x53000000, 0xC14, &m2);
+}
+
+// Probes below the key and reports the floor height found.
+static inline void KeyDropToFloor(Actor* actor, int* probe, HitMsg* hm) {
+    IVec3 hit;
+
+    if (fn_8001F928(actor, probe, 0x80000000,
+                    (void (*)())PickupKeyProbeHit, &hit.x) != 0) {
+        hm->pos = hit;
+        hm->pos.z += 0x190;
+        hm->one = 1;
+        hm->actor = actor;
+        actor->handler(0xC07, hm);
+    }
+}
+
 // Actor init: publish the shared key timeout, take a spline slot, set up the model nodes
 // and send the spawn/effect messages. Returns 1 when the actor was configured.
 int PickupKeyInit(Actor* actor) {
     KeyData* d;
-    KeyData* d2;
-    int answer;
-    KeyProbe probe;
-    IVec3 hit;
-    int asset;
-    float* c;
-    ShowMsg m1;
-    ShowMsg m2;
     HitMsg hm;
     FxSpawnMsg fm;
 
@@ -360,49 +424,18 @@ int PickupKeyInit(Actor* actor) {
     ModelNodeSetup(actor->model, AssetFind(0xD9044CBB, 0xF748CD6B), 0, 1);
     switch (*(int*)((u8*)actor->info)) {
     case 0xBA60EF56:
-        d2 = (KeyData*)actor->data;
-        if (d2 != 0) {
-            KeyQuerySend(&answer, 0x4B000000, 0x56CF46F2);
-            if (answer == 0) {
-                asset = AssetFind(0xD9044CBB, 0x3691C91A);
-                ModelNodeSetup(actor->model, asset, 1, 1);
-                c = fn_800FD3FC(0);
-                fn_80037EC0(actor->model, asset, 1,
-                            (int)(float)(255.0 * c[0]) & 0xFF,
-                            (int)(float)(255.0 * c[1]) & 0xFF,
-                            (int)(float)(255.0 * c[2]) & 0xFF,
-                            (int)(float)(255.0 * c[3]) & 0xFF);
-                ModelNodeSetup(actor->model, AssetFind(0xD9044CBB, 0xD1EB3B71), 0, 1);
-            } else {
-                ModelNodeSetup(actor->model, AssetFind(0xD9044CBB, 0x3691C91A), 0, 1);
-                ModelNodeSetup(actor->model, AssetFind(0xD9044CBB, 0xD1EB3B71), 1, 1);
-            }
-            d2->asset = 0;
-        }
+        KeySetAsset(actor, 0);
         break;
     default:
         return 0;
     }
     actor->flags |= 0x20000000;
-    m1.unk4 = 0x5E5BCE3E;
-    m1.unk8 = actor->id;
-    m1.unkC = (int)0x901EEFA2;
-    SendMsg(0x4B000000, 0xC14, &m1);
-    m2.unk4 = 0;
-    m2.unk8 = actor->id;
-    m2.unkC = 0x2840341C;
-    SendMsg(0x4B000000, 0xC14, &m2);
+    KeyRegister(actor);
+    KeyProbe probe;
     probe.start = actor->place.pos;
     probe.end = actor->place.pos;
     probe.end.z -= 0x7FFF;
-    if (fn_8001F928(actor, &probe.start.x, 0x80000000,
-                    (void (*)())PickupKeyProbeHit, &hit.x) != 0) {
-        hm.pos = hit;
-        hm.pos.z += 0x190;
-        hm.one = 1;
-        hm.actor = actor;
-        actor->handler(0xC07, &hm);
-    }
+    KeyDropToFloor(actor, &probe.start.x, &hm);
     if (*(int*)(((u8*)actor->info) + 0x94) != -1) {
         fm.id = *(int*)(((u8*)actor->info) + 0x94);
         fm.unk8 = 0;
@@ -472,50 +505,6 @@ struct KeyEventMsg {
     int unk8;                // 0x8
     u32 cmd;                 // 0xc
 };
-
-static inline void KeyNodeColor(int model, int asset, float r, float g, float b, float a) {
-    fn_80037EC0(model, asset, 1, (int)r & 0xFF, (int)g & 0xFF, (int)b & 0xFF, (int)a & 0xFF);
-}
-
-// Shows the key's model in the colour of asset `value`, unless the game says the key is hidden.
-static inline void KeySetAsset(Actor* actor, int value) {
-    KeyData* d = (KeyData*)actor->data;
-
-    if (d != 0) {
-        int answer;
-        int asset;
-        float* c;
-
-        KeyQuerySend(&answer, 0x4B000000, 0x56CF46F2);
-        if (answer != 0) {
-            ModelNodeSetup(actor->model,
-                           AssetFind(0xD9044CBB, 0x3691C91A), 0, 1);
-            ModelNodeSetup(actor->model,
-                           AssetFind(0xD9044CBB, 0xD1EB3B71), 1, 1);
-        } else {
-            asset = AssetFind(0xD9044CBB, 0x3691C91A);
-            ModelNodeSetup(actor->model, asset, 1, 1);
-            c = fn_800FD3FC(value);
-            KeyNodeColor(actor->model, asset, 255.0 * c[0], 255.0 * c[1], 255.0 * c[2], 255.0 * c[3]);
-            ModelNodeSetup(actor->model,
-                           AssetFind(0xD9044CBB, 0xD1EB3B71), 0, 1);
-        }
-        d->asset = value;
-    }
-}
-
-// Whether a downward probe from the key finds a slot owner.
-static inline bool KeyOverSlot(Actor* actor) {
-    KeyProbe probe;
-    int handle;
-
-    probe.start = actor->place.pos;
-    probe.end = actor->place.pos;
-    probe.end.z -= 0x7FFF;
-    bool over = fn_8001F928(actor, &probe.start.x, 0x40000000,
-                            (void (*)())PickupKeySlotProbe, &handle);
-    return over;
-}
 
 // Sub-message handler of the pickup key (message 0xC14). 0x6C345908 re-probes the ground
 // under a caller-supplied position and picks one of the available asset variants;
