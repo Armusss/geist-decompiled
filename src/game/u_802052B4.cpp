@@ -1,6 +1,7 @@
 // u_802052B4.cpp: turret ("gun") actor behaviour (0x802052B4-0x80208238).
 // Names are descriptive guesses based on what the code does.
 
+#include "game/string.h"
 #include <math.h>
 
 typedef unsigned char u8;
@@ -333,22 +334,6 @@ struct Msg401Times {
     u8    unk00[0x10]; // 0x00
     float start;       // 0x10
     float length;      // 0x14
-};
-
-// Minimal runtime string used by the debug print in TurretQueryState; the
-// real implementation lives in another unit.
-class Buffer {
-public:
-    Buffer();
-    virtual ~Buffer();
-};
-
-class String : public Buffer {
-public:
-    String();
-    ~String() {}
-    char* text;   // 0x04
-    s32   length; // 0x08
 };
 
 u32 AssetFind(u32 parent, u32 id);
@@ -1264,9 +1249,9 @@ int TurretQueryState(void* data)
         {
             String s;
             fn_8028BF80(&s, "Yaw: %f Pitch: %f", beh->rot.z, beh->rot.x);
-            fn_8028C188(&msg->value, s.text, s.length);
+            fn_8028C188(&msg->value, s.mData, s.mLength);
             fn_8028BF80(&s, "axis: %d, %d", self->mat[0], self->mat[1]);
-            fn_8028C188(&msg->value, s.text, s.length);
+            fn_8028C188(&msg->value, s.mData, s.mLength);
         }
         return fn_8020DF98(data);
 
