@@ -4,6 +4,7 @@
 // the match phases (countdown, play, results) are driven from RulesUpdate.  Names are
 // descriptive guesses; the code is matched against the retail DOL.
 
+#include "game/msg.h"
 #include "game/string.h"
 
 typedef unsigned long u32;
@@ -69,18 +70,6 @@ struct Game {
     int team[16];           // 0xC8
     int ids[8];             // 0x108
     u32 mask;               // 0x128
-};
-
-// Message payload carrying one rule variable.  The value overlays the String's slot.
-struct VarMsg {
-    int unk00;              // 0x00
-    u32 key;                // 0x04
-    int unk08;              // 0x08
-    union {
-        int i;
-        float f;
-        String s;
-    } v;                    // 0x0C
 };
 
 // 0xC14 message: player-to-player event.
@@ -163,22 +152,23 @@ extern int lbl_804D5494;
 
 // Send one rule variable to a target (set request, message 0x41D).
 static inline void SendVar(int to, u32 key, int value) {
-    VarMsg m;
+    QueryMsg m;
 
-    m.v.i = value;
-    m.key = key;
-    m.unk08 = 0;
+    m.hash = key;
+    *(int*)&m.result = value;
+    m.unk8 = 0;
     SendMsg(to, 0x41D, &m);
 }
 
 // Ask a target for one rule variable (get request, message 0x41E).
 static inline int GetVar(int to, u32 key) {
-    VarMsg m;
+    QueryMsg m;
 
-    m.key = key;
-    m.unk08 = 0;
+    m.hash = key;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
     SendMsg(to, 0x41E, &m);
-    return m.v.i;
+    return *(int*)&m.result;
 }
 
 static inline void VarIO(int isGet, int* slot, int* msg, int lo, int hi) {
@@ -362,33 +352,17 @@ void RulesVarChanged(int key) {
     }
 }
 
-// The default rule set for the two preset modes.
-static inline void SendDefaults() {
-    SendVar(0x4B000000, 0xE905AA02, 15);
-    SendVar(0x4B000000, 0xA887EF89, 1);
-    SendVar(0x4B000000, 0xBDEDC248, 0);
-    SendVar(0x4B000000, 0x6E9F5FB8, 0);
-    SendVar(0x4B000000, 0x1B95702C, 0);
-    SendVar(0x4B000000, 0xE90B5145, 0);
-    SendVar(0x4B000000, 0xC18DF518, -1);
-    SendVar(0x4B000000, 0x001512C7, 1);
-    SendVar(0x4B000000, 0xC355E8EE, 1);
-    SendVar(0x4B000000, 0x896F8C7F, 0);
-    SendVar(0x4B000000, 0xE2A324C4, 0);
-}
-
 // 0x8023C41C: push the rules of the selected preset mode to the menu.
 void RulesSyncMenu() {
-    int mode = lbl_804D34D8;
+    int i;
 
-    if (mode == lbl_803BE398[0]) {
-        lbl_804D5478 = 0;
-    } else if (mode == lbl_803BE398[1]) {
-        lbl_804D5478 = 1;
-    } else if (mode == lbl_803BE398[2]) {
-        lbl_804D5478 = 2;
+    for (i = 0; i < 3; i++) {
+        if (lbl_804D34D8 == lbl_803BE398[i]) {
+            lbl_804D5478 = i;
+            break;
+        }
     }
-    switch (mode) {
+    switch (lbl_804D34D8) {
     case 0x77297F71:
         SendVar(0x4B000000, 0xE905AA02, lbl_803BE354.scoreLimit);
         SendVar(0x4B000000, 0xA887EF89, lbl_803BE354.timed);
@@ -403,10 +377,30 @@ void RulesSyncMenu() {
         SendVar(0x4B000000, 0xE2A324C4, 0);
         break;
     case 0xE2C7F0EF:
-        SendDefaults();
+        SendVar(0x4B000000, 0xE905AA02, 15);
+        SendVar(0x4B000000, 0xA887EF89, 1);
+        SendVar(0x4B000000, 0xBDEDC248, 0);
+        SendVar(0x4B000000, 0x6E9F5FB8, 0);
+        SendVar(0x4B000000, 0x1B95702C, 0);
+        SendVar(0x4B000000, 0xE90B5145, 0);
+        SendVar(0x4B000000, 0xC18DF518, -1);
+        SendVar(0x4B000000, 0x001512C7, 1);
+        SendVar(0x4B000000, 0xC355E8EE, 1);
+        SendVar(0x4B000000, 0x896F8C7F, 0);
+        SendVar(0x4B000000, 0xE2A324C4, 0);
         break;
     case 0x3D23AB6C:
-        SendDefaults();
+        SendVar(0x4B000000, 0xE905AA02, 15);
+        SendVar(0x4B000000, 0xA887EF89, 1);
+        SendVar(0x4B000000, 0xBDEDC248, 0);
+        SendVar(0x4B000000, 0x6E9F5FB8, 0);
+        SendVar(0x4B000000, 0x1B95702C, 0);
+        SendVar(0x4B000000, 0xE90B5145, 0);
+        SendVar(0x4B000000, 0xC18DF518, -1);
+        SendVar(0x4B000000, 0x001512C7, 1);
+        SendVar(0x4B000000, 0xC355E8EE, 1);
+        SendVar(0x4B000000, 0x896F8C7F, 0);
+        SendVar(0x4B000000, 0xE2A324C4, 0);
         break;
     }
 }
@@ -836,17 +830,17 @@ void RulesEnd(Game* g) {
         StatSet(0x7BFB940D, 0, i, 0.0f);
         StatSet(0xE2D6A9C0, 0, i, 0.0f);
         h = g->handle[i];
-        if ((h >> 24) == 0x13) {
-            int m[2];
-
-            m[1] = 1;
-            SendMsg(h, 0xC00, m);
-        } else {
+        if ((int)(h >> 24) != 0x13) {
             int a = ActorGet(h & 0xFFFFFF);
 
             fn_800FC764(g->handle[i], 0);
             fn_8010FE64(a, 0x2D3432C);
             fn_8010FE38(a, 1);
+        } else {
+            int m[2];
+
+            m[1] = 1;
+            SendMsg(h, 0xC00, m);
         }
         SendVar(g->handle[i], 0x0C343772, g->ids[i]);
     }

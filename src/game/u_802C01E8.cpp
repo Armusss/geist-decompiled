@@ -12,6 +12,11 @@ typedef signed short s16;
 typedef unsigned long u32;
 
 struct Owner;
+struct Vec3 {
+    float x;
+    float y;
+    float z;
+};
 struct BehaviorState;
 struct BehaviorDesc;
 
@@ -52,19 +57,12 @@ struct BehaviorState {
     u8 unk09[3];                               // 0x09
     int unk0C;                                 // 0x0C
     int unk10;                                 // 0x10
-    int unk14;                                 // 0x14
-    int unk18;                                 // 0x18
-    int unk1C;                                 // 0x1C
-    int unk20;                                 // 0x20
-    int unk24;                                 // 0x24
-    int unk28;                                 // 0x28
-    int unk2C;                                 // 0x2C
-    int unk30;                                 // 0x30
-    int unk34;                                 // 0x34
-    int unk38;                                 // 0x38
-    int unk3C;                                 // 0x3C
-    int unk40;                                 // 0x40
-    int unk44;                                 // 0x44
+    int unk14[2];                              // 0x14: objects that get the attack commands
+    int unk1C[2];                              // 0x1C: the second object of each
+    int unk24[2];                              // 0x24: their countdowns
+    int unk2C[2];                              // 0x2C: 1 while the second object is in use
+    int unk34[3];                              // 0x34: routes while a player possesses the owner
+    int unk40[2];                              // 0x40: routes otherwise
     int unk48;                                 // 0x48
     int unk4C;                                 // 0x4C
     int unk50;                                 // 0x50
@@ -73,12 +71,19 @@ struct BehaviorState {
 
 // Message target reached through Owner::target (id at +0x38).
 struct MsgTarget {
-    u8 unk00[0x38];                            // 0x00
-    int id;                                    // 0x38
+    u8 unk00[0x24];                            // 0x00
+    int x;                                     // 0x24
+    int y;                                     // 0x28
+    int z;                                     // 0x2C
+    u8 unk30[0x38 - 0x30];                     // 0x30
+    u32 id;                                    // 0x38
 };
 
 struct Owner {
-    u8 unk000[0x30];                                    // 0x000
+    u8 unk000[0x24];                                    // 0x000
+    int x;                                              // 0x024: position in whole units
+    int y;                                              // 0x028
+    int z;                                              // 0x02C
     int (*msg)(int msg, void* data, Owner* owner);      // 0x030
     u8 unk034[0x038 - 0x034];                           // 0x034
     int id;                                             // 0x038
@@ -156,7 +161,8 @@ extern BehaviorDesc lbl_803C4CE0[];            // state table (other unit)
 
 extern "C" int SendMsg(int to, int msg, void* data);
 extern "C" int fn_800B9360(u32 hash, int a, int b, int c);
-extern "C" int fn_800C725C(Owner* owner);
+struct ActionMsg;
+extern "C" int fn_800C725C(Owner* owner, ActionMsg* m);
 String operator+(const String& a, const String& b);
 extern "C" void fn_8028C188(Buffer* b, char* data, int len);
 extern "C" void fn_80162658(Owner* owner, void* follow);
@@ -233,7 +239,7 @@ extern "C" int fn_802C01E8(int msg, void* data)
         return 0;
     }
     case 0x1800:
-        return fn_800C725C(owner);
+        return fn_800C725C(owner, (ActionMsg*)data);
     }
     return 0;
 }
@@ -324,19 +330,19 @@ void PossessedStatusInitState(Owner* owner)
         st->unk09[0] = 0;
         st->unk0C = -1;
         st->unk10 = -1;
-        st->unk14 = -1;
-        st->unk18 = -1;
-        st->unk1C = -1;
-        st->unk20 = -1;
-        st->unk24 = 0;
-        st->unk28 = 0;
-        st->unk2C = 0;
-        st->unk30 = 0;
-        st->unk34 = -1;
-        st->unk38 = -1;
-        st->unk3C = -1;
-        st->unk40 = -1;
-        st->unk44 = -1;
+        st->unk14[0] = -1;
+        st->unk14[1] = -1;
+        st->unk1C[0] = -1;
+        st->unk1C[1] = -1;
+        st->unk24[0] = 0;
+        st->unk24[1] = 0;
+        st->unk2C[0] = 0;
+        st->unk2C[1] = 0;
+        st->unk34[0] = -1;
+        st->unk34[1] = -1;
+        st->unk34[2] = -1;
+        st->unk40[0] = -1;
+        st->unk40[1] = -1;
         st->unk48 = 0;
         st->unk4C = 0;
         st->unk50 = 0;
@@ -364,28 +370,24 @@ struct AnimRequest {
     u8 unk1C[0x28 - 0x1C];                             // 0x1C
 };
 
-// Object returned by the follow query; only the flag word at 0x38 is read.
-struct FollowTarget {
-    u8 unk00[0x38];                                    // 0x00
-    u32 flags;                                         // 0x38
-};
-
 extern "C" void* memset(void* dst, int c, unsigned long n);
-extern "C" int fn_800B26B8();
+extern "C" int fn_800B26B8(Owner* owner);
 extern "C" int fn_800BF2D0(void* p);
 extern "C" int fn_800B1EF4(Owner* owner, int kind);
 extern "C" void fn_800B261C(Owner* owner, int kind, void* out);
 extern "C" void fn_800B22F8(Owner* owner, int kind);
 extern "C" void fn_800B1F20(Owner* owner, int kind);
 extern "C" void fn_800B1AB8(float v, Owner* owner, int kind, int a);
+extern "C" int fn_800B2418(float v, Owner* owner, int kind);
+extern "C" int fn_800B2454(Owner* owner, int kind);
 
 // Per-frame follow/anim tick: pushes the actor position to the anim target,
 // advances the follow range and stores a newly found follow target.
 int PossessedStatusFollowTick(Owner* owner)
 {
     BehaviorState* st = owner->state;
-    int kind = fn_800B26B8();
-    FollowTarget* target = (FollowTarget*)FollowGetTargetObj(owner->conditions);
+    int kind = fn_800B26B8(owner);
+    MsgTarget* target = (MsgTarget*)FollowGetTargetObj(owner->conditions);
 
     if (st->unk10 != -1 && fn_800BF2D0(&owner->f84) != -1) {
         AnimRequest req;
@@ -397,18 +399,21 @@ int PossessedStatusFollowTick(Owner* owner)
         req.z = (int)owner->f8C;
         SendMsg(st->unk10, 0xC07, &req);
     }
-    if (kind == 4) {
-        RangeResetPending(owner->conditions);
-    } else if (fn_800B1EF4(owner, kind) == 0) {
-        fn_800B261C(owner, kind, &target);
-        fn_800B22F8(owner, kind);
-        if (target != 0 && (target->flags >> 24) == 2) {
-            fn_800B1F20(owner, kind);
-            fn_800B1AB8(-1.0f, owner, kind, 1);
-            FollowSetTargetObj(owner->conditions, target);
-            ConditionUpdateBit(owner->conditions, 4, 1);
-            return 1;
+    if (kind != 4) {
+        if (fn_800B1EF4(owner, kind) == 0) {
+            fn_800B261C(owner, kind, &target);
+            fn_800B22F8(owner, kind);
+            if (target != 0 && (int)(target->id >> 24) == 2) {
+                fn_800B1F20(owner, kind);
+                fn_800B1AB8(-1.0f, owner, kind, 1);
+                FollowSetTargetObj(owner->conditions, target);
+                ConditionUpdateBit(owner->conditions, 4, 1);
+                return 1;
+            }
+            target = 0;
         }
+    } else {
+        RangeResetPending(owner->conditions);
     }
     return owner->mode == 0;
 }
@@ -422,65 +427,43 @@ int PossessedStatusEnterStateOne(Owner* owner)
     return 1;
 }
 
-// Payload of the 0x41D name query: each of the four possession object slots
-// fills in the display-name String.
-struct PossessedNameQuery {
-    int unk00;                                 // 0x00
-    u32 hash;                                  // 0x04
-    int unk08;                                 // 0x08
-    String name;                               // 0x0C
-};
+// Sends one 0x41D command. The same helper is inlined in many units (SendQuery in u_80140A30.cpp).
+static inline void SendCommand(int to, u32 hash, int value)
+{
+    QueryMsg q;
 
-// Asks the four possession object slots (state +0x14..+0x20) for their
-// display names.
+    q.hash = hash;
+    *(int*)&q.result = value;
+    q.unk8 = 0;
+    SendMsg(to, 0x41D, &q);
+}
+
+// Sends command 0x93116591 with no target to the four possession objects.
 int PossessedStatusQueryNames(Owner* owner)
 {
     BehaviorState* st = owner->state;
 
-    {
-        PossessedNameQuery q;
-
-        q.hash = 0x93116591;
-        q.unk08 = 0;
-        SendMsg(st->unk14, 0x41D, &q);
-    }
-    {
-        PossessedNameQuery q;
-
-        q.hash = 0x93116591;
-        q.unk08 = 0;
-        SendMsg(st->unk18, 0x41D, &q);
-    }
-    {
-        PossessedNameQuery q;
-
-        q.hash = 0x93116591;
-        q.unk08 = 0;
-        SendMsg(st->unk1C, 0x41D, &q);
-    }
-    {
-        PossessedNameQuery q;
-
-        q.hash = 0x93116591;
-        q.unk08 = 0;
-        SendMsg(st->unk20, 0x41D, &q);
-    }
+    SendCommand(st->unk14[0], 0x93116591, 0);
+    SendCommand(st->unk14[1], 0x93116591, 0);
+    SendCommand(st->unk1C[0], 0x93116591, 0);
+    SendCommand(st->unk1C[1], 0x93116591, 0);
     return 1;
 }
 
 // Player singleton returned by GetPlayer (0x80049948). Only the possessed
 // behaviour pointer at +0x26E4 is read here.
 struct PlayerActor {
-    u8 unk0000[0x26E4];                        // 0x0000
-    void* possessed;                           // 0x26E4
+    u8 unk0000[0x38];                          // 0x0000
+    int id;                                    // 0x0038
+    u8 unk003C[0x26E4 - 0x3C];                 // 0x003C
+    MsgTarget* possessed;                           // 0x26E4
 };
 
 // Answer block written by the target of the 0x400 status query: the owner
-// pointer at +0x00 and the follow range at +0x2C.
+// pointer at +0x00.
 struct StatusAnswer {
     MsgTarget* owner;                          // 0x00
-    u8 unk04[0x2C - 0x04];                     // 0x04
-    u32 range;                                 // 0x2C
+    u8 unk04[0x20 - 0x04];                     // 0x04
 };
 
 extern float lbl_804D39E4;                     // shared float constant (other unit)
@@ -492,31 +475,93 @@ extern float lbl_804D39D4;                     // shared float constant (other u
 extern float lbl_804D39D8;                     // shared float constant (other unit)
 extern float lbl_804D39DC;                     // shared float constant (other unit)
 
-extern "C" double fabs(double x);
 extern "C" int rand();
+// The usual random helper of the game (also in u_80068004.cpp and others).
+static inline float RandUnit() { return (float)rand() / 32767.0f; }
 PlayerActor* GetPlayer();                      // 0x80049948
+struct Actor;
+int PlayerInHost(Actor* player);               // 0x80049750
+int IsEnabled();                               // 0x802C24DC (defined below)
+extern "C" float fn_802A2080(void);
+extern "C" float fn_800E1020(Vec3* v);         // length
+extern "C" int fn_8001F928(void* obj, int* pos, int mask, int (*cb)(), int a);
+extern "C" u32 fn_800B7020(int obj);
+extern "C" int fn_800B912C(int route, int a, int id, int b, int (*cb)(int, void*, int, int), Owner* owner);
 extern "C" int fn_800B8B64(int obj, int a, int b, int (*cb)(int, void*, int, int), Owner* owner);
 extern "C" int fn_800B8D68(int obj, int a, int b);
 int PossessedStatusCompareTarget(int target, void* candidate, int a, int b);
 
-// Per-frame possession update: validates the possessing player, ticks the
-// countdown, forwards the actor position to the anim object, tracks the follow
-// range against the queried target and finally runs the follow/anim tick.
-// TODO(fn_802C0C14): the block between the range update and the follow tick
-// (retail 0x802C108C-0x802C16xx) is not transcribed yet.
-int PossessedStatusUpdate(Owner* owner)
+// Payload of message 0x41A: asks a route point for the next one.
+struct RouteNextMsg {
+    int unk00;                                 // 0x00
+    int next;                                  // 0x04
+};
+
+// Action request given to fn_800C725C (0x20 bytes).
+struct ActionMsg {
+    int unk00;                                 // 0x00
+    int target;                                // 0x04
+    int action;                                // 0x08
+    u8 unk0C[0x20 - 0x0C];                     // 0x0C
+};
+
+// Picks the next route point: usually the one after the current target, sometimes one near the player.
+// Evidence for the helper: the same block is in PossessedStatusUpdate twice, instruction for instruction.
+static inline int PossessedNextPoint(Owner* owner)
 {
     BehaviorState* st = owner->state;
-    PlayerActor* player = GetPlayer();
+    int route;
+    int current;
+    int next;
 
-    if (player == 0 || player->possessed == 0 ||
-        (*(u32*)((u8*)player->possessed + 0x38) >> 24) != 1) {
-        st->unk50 = 0;
+    if (st->unk50 != 0)
+        route = st->unk34[st->unk48];
+    else
+        route = st->unk40[st->unk4C];
+    current = owner->target != 0 ? (int)owner->target->id : -1;
+    if (current != -1) {
+        PlayerActor* player = GetPlayer();
+
+        if ((float)rand() / 32767.0f < 0.2f) {
+            next = fn_800B912C(route, 0, player->id, 0, PossessedStatusCompareTarget, owner);
+        } else {
+            RouteNextMsg m;
+
+            SendMsg(current, 0x41A, &m);
+            next = m.next;
+        }
+        if ((next == -1 || route != fn_800B7020(next) || next == current) && next == -1)
+            next = fn_800B8B64(route, 0, 0, PossessedStatusCompareTarget, owner);
     } else {
+        next = fn_800B8B64(route, 0, 0, PossessedStatusCompareTarget, owner);
+    }
+    if (next == -1)
+        next = fn_800B8D68(route, 0, 0);
+    return next;
+}
+
+// Per-frame possession update: notes whether a player possesses the owner, moves the anim object along, and
+// while the owner stands still speeds it up or down towards the height of its route point. Then it handles
+// the follow target, starts the walk or run to the next route point (which ends the state), and times the
+// commands to its two attack objects.
+int PossessedStatusUpdate(Owner* owner)
+{
+    int ready = 1;
+    BehaviorState* st = owner->state;
+    PlayerActor* player = GetPlayer();
+    MsgTarget* target;
+    Vec3 v;
+    int line[6];
+    int kind;
+    int i;
+
+    if (player != 0 && player->possessed != 0 && (int)(player->possessed->id >> 24) == 1) {
         st->unk50 = 1;
         st->unk04 = 0.0f;
+    } else {
+        st->unk50 = 0;
     }
-    st->unk04 = st->unk04 - owner->unk138;
+    st->unk04 -= owner->unk138;
 
     if (st->unk10 != -1 && fn_800BF2D0(&owner->f84) != -1) {
         AnimRequest req;
@@ -529,110 +574,153 @@ int PossessedStatusUpdate(Owner* owner)
         SendMsg(st->unk10, 0xC07, &req);
     }
 
-    if (fabs(owner->f240) < 0.0f && fabs(owner->f244) < 0.0f) {
+    if (__fabsf(owner->f240) < 1.1920929e-7f && __fabsf(owner->f244) < 1.1920929e-7f) {
         StatusAnswer ans;
 
         owner->f2AC = 0.0f;
-        if (owner->target == 0) {
-            int obj;
-            int found;
-
-            if (st->unk50 == 0)
-                obj = *(int*)((u8*)st + st->unk4C * 4 + 0x40);
-            else
-                obj = *(int*)((u8*)st + st->unk48 * 4 + 0x34);
-            found = fn_800B8B64(obj, 0, 0, PossessedStatusCompareTarget, owner);
-            if (found == -1)
-                found = fn_800B8D68(obj, 0, 0);
-            SendMsg(found, 0x400, &ans);
+        if (owner->target != 0) {
+            SendMsg(owner->target->id, 0x400, &ans);
+        } else {
+            SendMsg(PossessedNextPoint(owner), 0x400, &ans);
             if (ans.owner != 0)
                 owner->target = ans.owner;
-        } else {
-            SendMsg(owner->target->id, 0x400, &ans);
         }
         if (ans.owner != 0) {
-            float range = (float)ans.range;
-            float z = owner->f8C;
-            float* step = &owner->f248;
+            int z = ans.owner->z;
 
-            if (range < z) {
-                if (z - range <= lbl_804D39E8 &&
-                    (0.0f <= *step || *step <= -lbl_804D39E4)) {
-                    float v = *step;
-
-                    if (0.0f <= v && v < lbl_804D39E4) {
-                        *step = 0.001f * owner->unk138 * lbl_804D39EC + v;
-                        if (*step > lbl_804D39E4)
-                            *step = lbl_804D39E4;
-                    }
-                } else {
-                    *step = -(0.001f * owner->unk138 * lbl_804D39EC - *step);
-                    if (*step < -lbl_804D39E4)
-                        *step = -lbl_804D39E4;
+            if (owner->f8C <= (float)z) {
+                if (((float)z - owner->f8C > lbl_804D39E8 || owner->f248 > -1.1920929e-7f) &&
+                    owner->f248 < lbl_804D39E4) {
+                    owner->f248 += 0.001f * owner->unk138 * lbl_804D39EC;
+                    if (owner->f248 > lbl_804D39E4)
+                        owner->f248 = lbl_804D39E4;
+                } else if (owner->f248 <= -1.1920929e-7f && owner->f248 > -lbl_804D39E4) {
+                    owner->f248 -= 0.001f * owner->unk138 * lbl_804D39EC;
+                    if (owner->f248 < -lbl_804D39E4)
+                        owner->f248 = -lbl_804D39E4;
                 }
             } else {
-                if (range - z <= lbl_804D39E8 &&
-                    (*step <= -0.0f || lbl_804D39E4 <= *step)) {
-                    float v = *step;
-
-                    if (v <= -0.0f && -lbl_804D39E4 < v) {
-                        *step = -(0.001f * owner->unk138 * lbl_804D39EC - v);
-                        if (*step < -lbl_804D39E4)
-                            *step = -lbl_804D39E4;
-                    }
-                } else {
-                    *step = 0.001f * owner->unk138 * lbl_804D39EC + *step;
-                    if (*step > lbl_804D39E4)
-                        *step = lbl_804D39E4;
+                if ((owner->f8C - (float)z > lbl_804D39E8 || owner->f248 < 1.1920929e-7f) &&
+                    owner->f248 > -lbl_804D39E4) {
+                    owner->f248 -= 0.001f * owner->unk138 * lbl_804D39EC;
+                    if (owner->f248 < -lbl_804D39E4)
+                        owner->f248 = -lbl_804D39E4;
+                } else if (owner->f248 >= 1.1920929e-7f && owner->f248 < lbl_804D39E4) {
+                    owner->f248 += 0.001f * owner->unk138 * lbl_804D39EC;
+                    if (owner->f248 > lbl_804D39E4)
+                        owner->f248 = lbl_804D39E4;
                 }
             }
         }
     }
 
-    {
-        int kind = fn_800B26B8();
-        FollowTarget* target = (FollowTarget*)FollowGetTargetObj(owner->conditions);
-
-        if (kind == 4) {
-            RangeResetPending(owner->conditions);
-        } else if (fn_800B1EF4(owner, kind) == 0) {
+    kind = fn_800B26B8(owner);
+    target = (MsgTarget*)FollowGetTargetObj(owner->conditions);
+    if (kind != 4) {
+        if (fn_800B1EF4(owner, kind) == 0) {
             fn_800B261C(owner, kind, &target);
             fn_800B22F8(owner, kind);
-            if (target != 0 && (target->flags >> 24) == 2) {
+            if (target != 0 && (int)(target->id >> 24) == 2) {
                 fn_800B1F20(owner, kind);
+                fn_800B2418(5000.0f, owner, kind);
                 fn_800B1AB8(-1.0f, owner, kind, 1);
                 FollowSetTargetObj(owner->conditions, target);
                 ConditionUpdateBit(owner->conditions, 4, 1);
+                return 1;
+            }
+            target = 0;
+        } else if (fn_800B2454(owner, kind) != 0) {
+            ready = 0;
+        }
+    } else {
+        RangeResetPending(owner->conditions);
+    }
+
+    if (target != 0) {
+        line[0] = owner->x;
+        line[1] = owner->y;
+        line[2] = owner->z;
+        line[3] = target->x;
+        line[4] = target->y;
+        line[5] = target->z;
+    }
+
+    v.x = owner->f240;
+    v.y = owner->f244;
+    v.z = owner->f248;
+    v.z = 0.0f;
+    if (fn_800E1020(&v) < 1.1920929e-7f &&
+        ((st->unk48 > 0 && st->unk04 < 0.0f) || st->unk50 != 0 ||
+         (target != 0 && fn_8001F928(owner, line, 0x9000A200, IsEnabled, 0) != 0))) {
+        ActionMsg m;
+
+        memset(&m, 0, sizeof(m));
+        m.target = PossessedNextPoint(owner);
+        if (st->unk50 != 0)
+            m.action = 0x2889C9;               // hash of "WALK"
+        else
+            m.action = 0x13E6B;                // hash of "RUN"
+        fn_800C725C(owner, &m);
+        FollowSetTargetObj(owner->conditions, target);
+        st->unk04 = (lbl_804D39D0 - lbl_804D39D4) * RandUnit() + lbl_804D39D4;
+        return 1;
+    }
+
+    for (i = 0; i < 2; i++) {
+        int fire = 0;
+
+        if (st->unk14[i] != -1 && target != 0) {
+            st->unk24[i] = (int)((float)st->unk24[i] - owner->unk138);
+            if ((float)st->unk24[i] > 0.0f &&
+                ((float)st->unk24[(i + 1) & 1] > 0.0f || st->unk2C[(i + 1) & 1] == 1) &&
+                fn_802A2080() < 1.0f && PlayerInHost((Actor*)player) != 0) {
+                fire = 1;
+                st->unk24[i] = (int)-(0.5f * owner->unk138);
+            }
+            if ((float)st->unk24[i] < -(st->unk2C[i] != 0 ? 3000.0f : 500.0f)) {
+                SendCommand(st->unk14[i + st->unk2C[i] * 2], 0x93116591, 0);
+                st->unk24[i] = (int)((lbl_804D39DC - lbl_804D39D8) * RandUnit() + lbl_804D39D8);
+            } else if ((float)st->unk24[i] < 0.0f && (float)st->unk24[i] + owner->unk138 > 0.0f &&
+                       PlayerInHost((Actor*)GetPlayer()) != 0 && ready != 0) {
+                if (st->unk54 == 0 || fire != 0) {
+                    SendCommand(st->unk14[i], 0x93116591, target->id);
+                    st->unk2C[i] = 0;
+                } else {
+                    SendCommand(st->unk1C[i], 0x93116591, target->id);
+                    st->unk2C[i] = 1;
+                }
             }
         }
     }
-    return 1;
+    return owner->mode != 0;
 }
 
-// Randomises the possession state on (re)entry: clears the state index, picks a
-// new countdown and two random integers, then derives the +0x54 flag from the
-// clamp of a value built from the current follow distance.
+static inline float Clamp01(float x)
+{
+    if (x < 0.0f)
+        return 0.0f;
+    if (x > 1.0f)
+        return 1.0f;
+    return x;
+}
+
+// Randomises the possession state on (re)entry: clears the state index and picks a new countdown and the two
+// command countdowns. The +0x54 flag allows the second attack objects: the lower the health (+0x904, out of
+// the value at +0x30 of the type data), the more likely it is 0.
 int PossessedStatusRandomize(Owner* owner)
 {
     BehaviorState* st = owner->state;
-    float dist;
-    float clamped;
+    int health;
+    float lost;
 
     st->index = 0;
-    st->unk04 = (lbl_804D39D0 - lbl_804D39D4) * ((float)rand() / 32767.0f) + lbl_804D39D4;
-    st->unk24 = (int)((lbl_804D39DC - lbl_804D39D8) * ((float)rand() / 32767.0f) +
-                      lbl_804D39D8);
-    st->unk28 = (int)((lbl_804D39DC - lbl_804D39D8) * ((float)rand() / 32767.0f) +
-                      lbl_804D39D8);
+    st->unk04 = (lbl_804D39D0 - lbl_804D39D4) * RandUnit() + lbl_804D39D4;
+    st->unk24[0] = (int)((lbl_804D39DC - lbl_804D39D8) * RandUnit() + lbl_804D39D8);
+    st->unk24[1] = (int)((lbl_804D39DC - lbl_804D39D8) * RandUnit() + lbl_804D39D8);
 
-    dist = (float)*(u32*)(owner->unkC4 + 0x30);
-    clamped = 1.0f - (owner->f904 - 0.2f * dist) / dist;
-    if (clamped < 0.0f)
-        clamped = 0.0f;
-    else if (clamped > 1.0f)
-        clamped = 1.0f;
-
-    st->unk54 = (float)rand() / 32767.0f <= 0.4f * clamped + 0.1f;
+    health = *(int*)(owner->unkC4 + 0x30);
+    lost = Clamp01(1.0f - (owner->f904 - 0.2f * (float)health) / (float)health);
+    st->unk54 = RandUnit() < 0.4f * lost + 0.1f ? 0 : 1;
     return 1;
 }
 
@@ -672,39 +760,39 @@ int PossessedApplyStateProperty(void* data)
         return 1;
     case 0x94D64981:
         if (q->value != -1)
-            state->unk14 = q->value;
+            state->unk14[0] = q->value;
         return 1;
     case 0x94D65D67:
         if (q->value != -1)
-            state->unk18 = q->value;
+            state->unk14[1] = q->value;
         return 1;
     case 0xA603ED5C:
         if (q->value != -1)
-            state->unk1C = q->value;
+            state->unk1C[0] = q->value;
         return 1;
     case 0x4342FCC2:
         if (q->value != -1)
-            state->unk20 = q->value;
+            state->unk1C[1] = q->value;
         return 1;
     case 0x476F629C:
         if (q->value != -1)
-            state->unk40 = q->value;
+            state->unk40[0] = q->value;
         return 1;
     case 0x476F7682:
         if (q->value != -1)
-            state->unk44 = q->value;
+            state->unk40[1] = q->value;
         return 1;
     case 0x84DE0B52:
         if (q->value != -1)
-            state->unk34 = q->value;
+            state->unk34[0] = q->value;
         return 1;
     case 0x84DE1F38:
         if (q->value != -1)
-            state->unk38 = q->value;
+            state->unk34[1] = q->value;
         return 1;
     case 0xC5CC738A:
         if (q->value != -1)
-            state->unk3C = q->value;
+            state->unk34[2] = q->value;
         return 1;
     case 0x3585F265:
         if (q->value != -1)
@@ -788,8 +876,6 @@ struct StatusObject {
     int z;                                     // 0x2C
 };
 
-extern "C" int fn_8001F928(void* obj, int* pos, int msg, void (*cb)(void), int a);
-extern "C" void fn_802C24DC(void);
 
 // 0x800B8B64 candidate callback: asks the candidate for its 0x400 status
 // answer and compares its position with ours through the 0x9000A200 query.
@@ -811,7 +897,7 @@ int PossessedStatusCompareTarget(int target, void* candidate, int unused0, int u
     pos[3] = other->x;
     pos[4] = other->y;
     pos[5] = other->z;
-    return fn_8001F928(candidate, pos, 0x9000A200, fn_802C24DC, 0) ? 0 : 1;
+    return fn_8001F928(candidate, pos, 0x9000A200, IsEnabled, 0) ? 0 : 1;
 }
 
 // Candidate target position (three ints at +0x24).
@@ -900,8 +986,8 @@ int PossessedFollowUpdate(Owner* owner)
         target[1] = target[1] - y;
         target[2] = target[2] - z;
 
-        if (((0.0f < fabs(target[0])) + (0.0f < fabs(target[1])) +
-             (0.0f < fabs(target[2]))) == 0) {
+        if (((__fabsf(target[0]) > 1.1920929e-7f) + (__fabsf(target[1]) > 1.1920929e-7f) +
+             (__fabsf(target[2]) > 1.1920929e-7f)) == 0) {
             Vec3Set((float*)(owner->conditions + 0x0C), 0.0f, 0.0f, 0.0f);
         } else {
             float res[3];
@@ -930,7 +1016,7 @@ int PossessedFollowUpdate(Owner* owner)
             limit = limit * limit;
         }
 
-        if ((owner->unk21C == 0 && fabs(*(float*)(owner->conditions + 0x14)) < 0.0f) ||
+        if ((owner->unk21C == 0 && __fabsf(*(float*)(owner->conditions + 0x14)) < 1.1920929e-7f) ||
             (bv[0] * bv[0] + bv[1] * bv[1] + bv[2] * bv[2] < limit)) {
             if (owner->mode == 2 && owner->target != 0 &&
                 (*(u32*)((u8*)owner->target + 0x38) >> 24) == 3) {
@@ -951,13 +1037,13 @@ int PossessedFollowUpdate(Owner* owner)
         float dx = owner->f234 - owner->f254;
         float dy = owner->f22C - owner->f24C;
 
-        if (fabs(dx) < 0.0f && fabs(dy) < 0.0f) {
+        if (__fabsf(dx) < 1.1920929e-7f && __fabsf(dy) < 1.1920929e-7f) {
             owner->mode = 0;
             ActorPlayAnim(owner->animId, owner->animHash, OwnerId(owner));
             return 1;
         }
         if (MemFlagIsSet(owner->conditions, 0x16) != 0 &&
-            fabs(owner->f2B0 - owner->f258) < 10.0f)
+            __fabsf(owner->f2B0 - owner->f258) < 10.0f)
             return 1;
         owner->unk288 = owner->unk218;
         Vec3Set((float*)(owner->conditions + 0x0C), dx, dy, 0.0f);
