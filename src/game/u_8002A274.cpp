@@ -2697,8 +2697,6 @@ extern "C" int fn_80032200() {
 extern "C" int fn_80036020(s16* pos, u16* size);
 // TODO (not drafted yet, 0x3C bytes at 0x8003664C)
 // TODO (not drafted yet, 0x138 bytes at 0x800368CC)
-// TODO (not drafted yet, 0x1D4 bytes at 0x80036BF0)
-extern "C" void fn_80036BF0();
 
 
 // Model records (declared the same way in u_8003CC90.cpp).
@@ -4197,6 +4195,52 @@ inline int ClipTest(float denom, float numer, float* t0, float* t1) {
         return 1;
     }
     return numer <= 0.0f;
+}
+
+extern "C" int fn_80036DC4(const Vec3* org, const Vec3* dir, const Vec3* half, float* t0, float* t1);
+
+// 0x80036BF0: segment from-to against the box: the parameter and point where it crosses the box's surface.
+// Returns what the clip returns; t and pos may be null.
+extern "C" int fn_80036BF0(Vec3* from, Vec3* to, CollBox* box, float* t, Vec3* pos) {
+    Vec3 dir;
+    Vec3 org;
+    Vec3 half;
+    Vec3 center;
+    float t0;
+    float t1;
+    int hit;
+
+    half.x = 0.5f * (box->max.x - box->min.x);
+    half.y = 0.5f * (box->max.y - box->min.y);
+    half.z = 0.5f * (box->max.z - box->min.z);
+    center.x = 0.5f * (box->max.x + box->min.x);
+    center.y = 0.5f * (box->max.y + box->min.y);
+    center.z = 0.5f * (box->max.z + box->min.z);
+    VecDiff(&org, from, &center);
+    VecDiff(&dir, to, from);
+    t0 = 0.0f;
+    t1 = 1.0f;
+    hit = fn_80036DC4(&org, &dir, &half, &t0, &t1);
+    if (hit != 0) {
+        if (t0 > 0.0f) {
+            if (t != 0)
+                *t = t0;
+            if (pos != 0) {
+                pos->x = t0 * dir.x + from->x;
+                pos->y = t0 * dir.y + from->y;
+                pos->z = t0 * dir.z + from->z;
+            }
+        } else if (t1 < 1.0f) {
+            if (t != 0)
+                *t = t1;
+            if (pos != 0) {
+                pos->x = t1 * dir.x + from->x;
+                pos->y = t1 * dir.y + from->y;
+                pos->z = t1 * dir.z + from->z;
+            }
+        }
+    }
+    return hit;
 }
 
 // 0x80036DC4: clip the line org + t * dir, t in [t0, t1], against the box of half size `half` around the origin.
