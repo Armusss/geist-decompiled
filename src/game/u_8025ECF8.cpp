@@ -293,7 +293,7 @@ void fn_801D55CC(int h);
 void fn_8008DE4C(int anim, int slot, int a, int b);
 void fn_80090138(int anim);
 void fn_8008F4F0(int anim, int a, float f);
-void fn_80090974(int anim, int a, int h, int b, void* fn, void* arg, float f);
+void fn_80090974(int anim, int a, int h, float f, int b, void* fn, void* arg);
 int fn_800A1BC8(int a, int b, u32 type, int c, int d);
 void fn_800CDD10(void);
 void fn_8016D864(void* out, void* in);
@@ -1236,7 +1236,7 @@ int ShellCrabMsg(int msg, int* data) {
             blk[0] = (int)a;
             blk[1] = data[1] + 3;
             fn_8008F4F0(a->anim, data[1] + 3, 1.0f);
-            fn_80090974(a->anim, data[1] + 3, h, 0x10, (void*)ShellCrabAnimCb, blk, 1.0f);
+            fn_80090974(a->anim, data[1] + 3, h, 1.0f, 0x10, (void*)ShellCrabAnimCb, blk);
             return 1;
         }
         case 0x1F1BB10B:
@@ -1519,7 +1519,7 @@ int ShellCrabAnimCb(int msg, void* p) {
     case 0x1B83833F:
         int h = fn_800A1BC8(a->data->i14, a->data->i1C, 0x06C8BBAB, data[1] - 3, 0);
         fn_8008F4F0(a->anim, data[1], 1.0f);
-        fn_80090974(a->anim, data[1], h, 0, 0, 0, 1.0f);
+        fn_80090974(a->anim, data[1], h, 1.0f, 0, 0, 0);
         break;
     }
     VFree(data);
@@ -2275,9 +2275,9 @@ inline void ShellPlaySpit(Actor* a, u32 type, Vec3* weights, Vec3* rates) {
             fn_8008F4F0(a->anim, 2, b->blend[0]);
             fn_8008F4F0(a->anim, 3, b->blend[1]);
             fn_8008F4F0(a->anim, 4, b->blend[2]);
-            fn_80090974(a->anim, 2, anim0, 0x10, (void*)fn_80260788, a, 1.0f);
-            fn_80090974(a->anim, 3, anim1, 0x10, (void*)fn_80260788, a, 1.0f);
-            fn_80090974(a->anim, 4, anim2, 0x10, (void*)fn_80260788, a, 1.0f);
+            fn_80090974(a->anim, 2, anim0, 1.0f, 0x10, (void*)fn_80260788, a);
+            fn_80090974(a->anim, 3, anim1, 1.0f, 0x10, (void*)fn_80260788, a);
+            fn_80090974(a->anim, 4, anim2, 1.0f, 0x10, (void*)fn_80260788, a);
         }
     }
 }
@@ -3070,8 +3070,8 @@ extern "C" void fn_80264D5C(Actor* a) {
             fn_8008F230(a->anim, 0, 0, 0.0f);
             fn_8008F230(a->anim, 0, 0, 0.0f);
             flags = fn_8008DCDC(a->anim, 0, 0, 0);
-            fn_80090974(a->anim, 0, b->animA, flags, (void*)lbl_803BFB70[b->state].event, a, 1.0f);
-            fn_80090974(a->anim, 1, b->animB, flags, 0, 0, 1.0f);
+            fn_80090974(a->anim, 0, b->animA, 1.0f, flags, (void*)lbl_803BFB70[b->state].event, a);
+            fn_80090974(a->anim, 1, b->animB, 1.0f, flags, 0, 0);
             Fn800910FC(a->anim, 0, 1.0f);
             Fn8008E33C(a->anim, 0, time);
             Fn8008E33C(a->anim, 1, time);
@@ -3260,11 +3260,11 @@ extern "C" void fn_80265ACC(Actor* a, int flags) {
         b->animB = animB;
         b->i40 = 0;
         if (b->state != 1) {
-            fn_80090974(a->anim, 0, animA, flags | 8, (void*)lbl_803BFB70[b->state].event, a, speed);
-            fn_80090974(a->anim, 1, animB, flags | 8, 0, 0, speed);
+            fn_80090974(a->anim, 0, animA, speed, flags | 8, (void*)lbl_803BFB70[b->state].event, a);
+            fn_80090974(a->anim, 1, animB, speed, flags | 8, 0, 0);
         } else {
-            fn_80090974(a->anim, 0, animA, flags | 8, (void*)ShellCrabEvent, a, speed);
-            fn_80090974(a->anim, 1, animB, flags | 8, 0, 0, speed);
+            fn_80090974(a->anim, 0, animA, speed, flags | 8, (void*)ShellCrabEvent, a);
+            fn_80090974(a->anim, 1, animB, speed, flags | 8, 0, 0);
         }
     }
     fn_8008F4F0(a->anim, 0, 1.0f);

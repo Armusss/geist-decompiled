@@ -83,7 +83,7 @@ extern "C" void fn_8008F230(int slots, int index, int flag, float value);
 extern "C" void fn_80090390(int slots, int index);
 extern "C" int fn_800904F0(int slots, int index);
 extern "C" void fn_80090778(int slots, int index, int a, int b, int c, void* owner, float value);
-extern "C" void fn_80090974(int slots, int index, int a, int b, int c, void* owner, float value);
+extern "C" void fn_80090974(int slots, int index, int a, float value, int b, int c, void* owner);
 
 // Refreshes the two groups of three player slots from their pending values
 // (name is a guess; the offsets are transcribed from the retail code).
@@ -117,8 +117,8 @@ void PlayerUpdateHeldSlots(void* owner)
             }
             else
             {
-                fn_80090974(*(int*)(p + 0x7C), i, *(int*)(q + 0x98), *(int*)(q + 0xA4), *(int*)(q + 0x8C), p,
-                            (float)*(u32*)(q + 0xB0) / 4096.0f);
+                fn_80090974(*(int*)(p + 0x7C), i, *(int*)(q + 0x98), (float)*(u32*)(q + 0xB0) / 4096.0f,
+                            *(int*)(q + 0xA4), *(int*)(q + 0x8C), p);
             }
         }
         *(int*)(q + 0x80) = *(int*)(q + 0x98);
@@ -142,8 +142,8 @@ void PlayerUpdateHeldSlots(void* owner)
             }
             else
             {
-                fn_80090974(*(int*)(p + 0xD4), i, *(int*)(q + 0xF0), *(int*)(q + 0xFC), *(int*)(q + 0xE4), p,
-                            (float)*(u32*)(q + 0x108) / 4096.0f);
+                fn_80090974(*(int*)(p + 0xD4), i, *(int*)(q + 0xF0), (float)*(u32*)(q + 0x108) / 4096.0f,
+                            *(int*)(q + 0xFC), *(int*)(q + 0xE4), p);
             }
         }
         *(int*)(q + 0xD8) = *(int*)(q + 0xF0);

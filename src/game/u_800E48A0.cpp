@@ -37,7 +37,7 @@ int fn_801D54DC(void* effect);
 void fn_801D52E0(void* effect, PlaceF* m);
 int fn_80090EA4(int owner, int model);
 void fn_8008F378(int anim);
-void fn_80090974(int anim, int layer, int a, int b, int c, int d, float speed);
+void fn_80090974(int anim, int layer, int a, float speed, int b, int c, int d);
 void fn_80090778(int anim, int layer, int a, int b, int c, int d, float speed);
 int fn_80037230(int model, int name);
 int fn_800388A4(int model, int node);
@@ -1640,7 +1640,7 @@ extern "C" int fn_800E75C0(int msg, ActorAnimArgs* args) {
     case 0xC10:
     case 0xC12:
         a->flags |= 0x40000000;
-        fn_80090974(a->anim, 0, args->anim, args->unkC, args->unk14, args->unk18, speed);
+        fn_80090974(a->anim, 0, args->anim, speed, args->unkC, args->unk14, args->unk18);
         break;
     case 0xC04:
     case 0xC0D:
@@ -1649,7 +1649,7 @@ extern "C" int fn_800E75C0(int msg, ActorAnimArgs* args) {
         break;
     case 0xC11:
         a->flags |= 0x80000000;
-        fn_80090974(a->anim, 0, args->anim, args->unkC, args->unk14, args->unk18, speed);
+        fn_80090974(a->anim, 0, args->anim, speed, args->unkC, args->unk14, args->unk18);
         break;
     case 0xC09:
         a->flags |= 0x80000000;

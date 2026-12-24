@@ -298,7 +298,7 @@ int fn_802A1D04(void);
 void fn_800A0168(Mtx34* out, Mtx34* in);
 void fn_800A0030(void* out, void* m, void* in);
 int fn_80212730(int id);
-void fn_80090974(int anim, int a, int b, int c, int d, Actor* actor, float f);
+void fn_80090974(int anim, int a, int b, float f, int c, int d, Actor* actor);
 void fn_8009F63C(void* out, Actor* actor);
 void fn_8009F44C(void* out, void* in, void* in2);
 void fn_8009F190(void* out, Actor* actor);
@@ -655,7 +655,7 @@ void HostExtra(Actor* a) {
     if (a->unk978 != -1) {
         a->unk638 = 1;
         a->flags &= ~4;
-        fn_80090974(a->anim, 0, a->unk978, 0x58, 0, a, 1.0f);
+        fn_80090974(a->anim, 0, a->unk978, 1.0f, 0x58, 0, a);
     } else if (a->unk26C8 != 0 && a->unk26C8->unk16C != 0) {
         ExtraFree(&a->extra);
         ExtraTrailAttach(&a->extra);

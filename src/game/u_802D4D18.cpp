@@ -46,7 +46,7 @@ extern "C" int fn_80212730(s32 entity);
 extern "C" void fn_8008DE4C(s32 handle, int a, s32 b, int c);
 extern "C" int fn_8008E7D0(void);
 extern "C" void fn_8008F230(u32 handle, int a, int b, f32 v);
-extern "C" void fn_80090974(u32 handle, int a, int b, int c, u32 callback, void* owner, f32 v);
+extern "C" void fn_80090974(u32 handle, int a, int b, f32 v, int c, u32 callback, void* owner);
 extern "C" int fn_800A1BC8(u32 bank, u32 set, u16 anim, int frame, int a);
 void VFree(void* p);
 int Rand();
@@ -907,7 +907,7 @@ int RideEnterBrokenType(void* argp)
                     fn_8008F230(a->unk0D4, 0, 0, 0.0f);
                     ConditionSetBit(a->unk270, 0xE, 0);
                 }
-                fn_80090974(a->unk0D4, 0, anim, 9, lbl_803C5664[b->type].unk10, a, 1.0f);
+                fn_80090974(a->unk0D4, 0, anim, 1.0f, 9, lbl_803C5664[b->type].unk10, a);
                 b->unk08 = anim;
             }
         }
@@ -950,7 +950,7 @@ int RideEnterDamagedType(void* argp)
                     fn_8008F230(a->unk0D4, 0, 0, 0.0f);
                     ConditionSetBit(a->unk270, 0xE, 0);
                 }
-                fn_80090974(a->unk0D4, 0, anim, 9, lbl_803C5664[b->type].unk10, a, 1.0f);
+                fn_80090974(a->unk0D4, 0, anim, 1.0f, 9, lbl_803C5664[b->type].unk10, a);
                 b->unk08 = anim;
             }
         }
@@ -1011,7 +1011,7 @@ int RideEnterIntactType(void* argp)
                     fn_8008F230(a->unk0D4, 0, 0, 0.0f);
                     ConditionSetBit(a->unk270, 0xE, 0);
                 }
-                fn_80090974(a->unk0D4, 0, anim, 9, lbl_803C5664[b->type].unk10, a, 1.0f);
+                fn_80090974(a->unk0D4, 0, anim, 1.0f, 9, lbl_803C5664[b->type].unk10, a);
                 b->unk08 = anim;
             }
         }
@@ -1053,7 +1053,7 @@ int RideEnterIdleType(void* argp)
                     fn_8008F230(a->unk0D4, 0, 0, 0.0f);
                     ConditionSetBit(a->unk270, 0xE, 0);
                 }
-                fn_80090974(a->unk0D4, 0, anim, 9, lbl_803C5664[b->type].unk10, a, 1.0f);
+                fn_80090974(a->unk0D4, 0, anim, 1.0f, 9, lbl_803C5664[b->type].unk10, a);
                 b->unk08 = anim;
             }
         }

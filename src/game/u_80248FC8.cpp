@@ -143,7 +143,7 @@ extern "C" {
 int fn_800A1BC8(int a, int b, u32 hash, int c, int d);
 int fn_8008E7D0(void);
 void fn_8008F4F0(int h, int n, float f);
-void fn_80090974(int h, int n, int v, int m, int (*cb)(int, void*), Actor* a, float f);
+void fn_80090974(int h, int n, int v, float f, int m, int (*cb)(int, void*), Actor* a);
 void fn_8008DE4C(int a, int b, int c, int d);
 }
 extern void RangeResetFields(void* p);
@@ -984,7 +984,7 @@ int CordUpdateIdle(Actor* a) {
                     if (fn_8008E7D0() != 0) {
                         ConditionSetBit(a->flags, 0x1C, 0);
                         fn_8008F4F0(a->unkD4, 2, a->unkF4);
-                        fn_80090974(a->unkD4, 2, anim, 0x10, CordHitCallback, a, 1.0f);
+                        fn_80090974(a->unkD4, 2, anim, 1.0f, 0x10, CordHitCallback, a);
                         a->unkF8 = 0.0f;
                     }
                 }
@@ -1004,7 +1004,7 @@ int CordUpdateIdle(Actor* a) {
                     if (fn_8008E7D0() != 0) {
                         ConditionSetBit(a->flags, 0x1C, 0);
                         fn_8008F4F0(a->unkD4, 1, ((CordBeh*)beh)->unk18);
-                        fn_80090974(a->unkD4, 1, pick, 0x10, CordHitCallback, a, 1.0f);
+                        fn_80090974(a->unkD4, 1, pick, 1.0f, 0x10, CordHitCallback, a);
                     }
                 }
             }
@@ -1725,7 +1725,7 @@ void CordPlayAnim(Actor* a, int variant) {
             fn_8008F230(a->unkD4, 0, 0, 0.0f);
             ConditionSetBit(a->flags, 0xE, 0);
         }
-        fn_80090974(a->unkD4, 0, anim, 9, (int (*)(int, void*))gCordStates[b->state].handler, a, blend);
+        fn_80090974(a->unkD4, 0, anim, blend, 9, (int (*)(int, void*))gCordStates[b->state].handler, a);
         b->anim = anim;
     }
 }

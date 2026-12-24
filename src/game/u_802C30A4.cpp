@@ -227,7 +227,7 @@ static inline float FlashFrac(float t) {
 }
 
 extern "C" {
-void fn_80090974(int anim, int b, int c, int d, int e, int f, float a);
+void fn_80090974(int anim, int b, int c, float a, int d, int e, int f);
 int fn_8016325C(void* p);
 int fn_8008DE4C(int anim, int a, int b, int c);
 void fn_8008F230(int anim, int a, int b, float f);
@@ -280,7 +280,8 @@ static inline void BossPlayStateAnim(Boss* b, int pick, bool randomize) {
                 } else {
                     fn_8008F230(*(int*)((u8*)b + 0xD4), 0, 1, lbl_804DAE6C);
                 }
-                fn_80090974(*(int*)((u8*)b + 0xD4), 0, idx, 9, (int)lbl_803C4E60[s->type].unk10, (int)b, lbl_804DAE2C);
+                fn_80090974(*(int*)((u8*)b + 0xD4), 0, idx, lbl_804DAE2C, 9, (int)lbl_803C4E60[s->type].unk10,
+                            (int)b);
                 s->anim = idx;
             }
         }
@@ -1313,7 +1314,7 @@ int BossEnterDie(Boss* b) {
     *(int*)((u8*)b + 0x220) = 4;
     ConditionSetBit(&b->flags270, 0xD, 1);
     anim = fn_800A1BC8(*(int*)((u8*)b->cfg + 0x14), *(int*)((u8*)b->cfg + 0x1C), lbl_803C4E60[s->type].hash, 0, 0);
-    fn_80090974(*(int*)((u8*)b + 0xD4), 0, anim, 0x58, (int)lbl_803C4E60[s->type].unk10, (int)b, 1.0f);
+    fn_80090974(*(int*)((u8*)b + 0xD4), 0, anim, 1.0f, 0x58, (int)lbl_803C4E60[s->type].unk10, (int)b);
     s->anim = anim;
     RangeResetPending(&b->flags270);
     ConditionSetBit(&b->flags270, 0xC, 1);

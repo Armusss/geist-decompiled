@@ -261,7 +261,7 @@ void AnimApply(int anim, char* bones, int a, int count);
 extern "C" void fn_800913EC(int anim, float time, Vec3* out);
 extern "C" int fn_800A1BC8(int bank, int set, int anim, int a, int b);
 extern "C" int fn_8008E7D0(int anim);
-extern "C" void fn_80090974(int anim, int slot, int id, int flags, void* data, void* owner, float t);
+extern "C" void fn_80090974(int anim, int slot, int id, float t, int flags, void* data, void* owner);
 extern "C" void fn_8008F230(int anim, int slot, int a, float time);
 extern "C" void fn_800902F0(int anim);
 extern "C" void fn_801D55CC(void* p);
@@ -2012,7 +2012,7 @@ void fn_80298718(void* p, int a, int flags, float t) {
             done = 1;
         }
         flags |= 9;
-        fn_80090974(o->unkD4, 0, d->anim, flags, lbl_803C2CE0[d->state].unk10, o, t);
+        fn_80090974(o->unkD4, 0, d->anim, t, flags, lbl_803C2CE0[d->state].unk10, o);
         d->unk30 = o->pos.z;
         int same = d->prevAnim == d->anim;
         if (same) {
@@ -2050,7 +2050,7 @@ void fn_80298718(void* p, int a, int flags, float t) {
                 if (HasCondition(o->conditions, 0x1C) && fn_8008E7D0(anim)) {
                     carriedDone = 1;
                 }
-                fn_80090974(carried->unkD4, 0, anim, flags, lbl_803C2CE0[d->state].unk10, carried, t);
+                fn_80090974(carried->unkD4, 0, anim, t, flags, lbl_803C2CE0[d->state].unk10, carried);
                 if (same) {
                     fn_8008F230(carried->unkD4, 0, 1, 0.0f);
                 } else {

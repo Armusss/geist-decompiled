@@ -228,7 +228,7 @@ void* fn_80027A8C(float scale, int mode, Vec3* a, Vec3* b, void* data, int flags
 void fn_80027690(void* p);
 int fn_800498D0(Actor* player);
 int fn_80090EA4(int id, int model);
-void fn_80090974(int ctl, int layer, int anim, int c, void* cb, void* data, float w);
+void fn_80090974(int ctl, int layer, int anim, float w, int c, void* cb, void* data);
 int fn_8016F120(void* fx, int* pos);
 }
 
@@ -503,7 +503,7 @@ inline int PlantStart(Actor* a, PlantData* d) {
             return 0;
         }
     }
-    fn_80090974(a->anim, 0, d->anim, 0x10, (void*)fn_801E32D4, a, 1.0f);
+    fn_80090974(a->anim, 0, d->anim, 1.0f, 0x10, (void*)fn_801E32D4, a);
     d->state = 1;
     fn_801E26FC(a);
     return 1;

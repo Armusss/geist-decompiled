@@ -562,7 +562,7 @@ void fn_800C6760(int h, int v);
 int fn_80090EA4(u32 id, int v);
 void fn_8008F378(double a, int h);
 void fn_80090778(int h, int b, int c, int d, int e, int f, double a);
-void fn_80090974(int h, int b, int c, int d, int e, int f, double a);
+void fn_80090974(int h, int b, int c, double a, int d, int e, int f);
 }
 void VecSwapXY(IVec3* out, IVec3* in);
 void FixedToRad(Vec3* out, const IVec3* in);
@@ -655,7 +655,7 @@ int LightFxMsg(int msg, Msg* m) {
                 case 0xC10:
                 case 0xC11:
                 case 0xC12:
-                    fn_80090974(li->animA8, 0, m->arg1, m->arg3, m->arg5, m->arg6, rate);
+                    fn_80090974(li->animA8, 0, m->arg1, rate, m->arg3, m->arg5, m->arg6);
                     break;
                 case 0xC04:
                 case 0xC09:

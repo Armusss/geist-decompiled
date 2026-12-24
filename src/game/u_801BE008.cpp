@@ -98,7 +98,7 @@ extern "C" void fn_8008F4F0(int ctl, int layer, float w);
 extern "C" void fn_80090390(int ctl, int layer);
 extern "C" int fn_800A1BC8(int a, int b, u32 hash, int c, int d);
 extern "C" int fn_8008E7D0(int anim);
-extern "C" void fn_80090974(int ctl, int layer, int anim, int c, int d, int e, float w);
+extern "C" void fn_80090974(int ctl, int layer, int anim, float w, int c, int d, int e);
 void ConditionSetBit(void* object, int bit, int value);
 
 static inline float Min(float a, float b) {
@@ -260,7 +260,7 @@ extern "C" void fn_801BE5D4(RegObj* o) {
     if (fn_8008E7D0(anim) != 0) {
         ConditionSetBit(o->conditions, 0x1C, 0);
         fn_8008F4F0(o->animCtl, 1, o->blend);
-        fn_80090974(o->animCtl, 1, anim, 0x10, 0, 0, 1.0f);
+        fn_80090974(o->animCtl, 1, anim, 1.0f, 0x10, 0, 0);
         o->timer = 0.0f;
     }
 }

@@ -958,8 +958,8 @@ int fn_80090778(int set, int index, int anim, int flags, int msg, void* owner, f
 }
 
 // Queues anim on record index of set `set` with a playback speed, a callback and its owner.
-extern "C" int fn_80090974(int set, int index, int anim, int flags, AnimEventFn callback, void* owner, float speed);
-int fn_80090974(int set, int index, int anim, int flags, AnimEventFn callback, void* owner, float speed) {
+extern "C" int fn_80090974(int set, int index, int anim, float speed, int flags, AnimEventFn callback, void* owner);
+int fn_80090974(int set, int index, int anim, float speed, int flags, AnimEventFn callback, void* owner) {
     return AnimItemSetNext(set, index, anim, flags, speed, callback, -1, owner);
 }
 

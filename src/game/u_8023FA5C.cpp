@@ -536,8 +536,7 @@ extern "C" void fn_8008E824(int handle, int a, float speed);
 extern "C" void fn_80090390(int handle, int);
 extern "C" int rand(void);
 extern "C" int fn_800A1BC8(int, int, int, int, int);
-extern "C" void fn_80090974(int, int, int, int,
-                            int (*callback)(int, void*), void*, float);
+extern "C" void fn_80090974(int, int, int, float, int, int (*callback)(int, void*), void*);
 extern "C" void fn_8008F4F0(int, int, float);
 void ConditionUpdateBit(void* owner, int bit, int value);
 
@@ -898,8 +897,7 @@ int HydraGetHitNextState(Actor* actor)
             tmp = fn_800A1BC8(*(int*)((u8*)actor->mDataC4 + 0x14),
                               *(int*)((u8*)actor->mDataC4 + 0x1c),
                               0x20ee36, 0, 0);
-            fn_80090974(actor->mUnkD4, 1, tmp, 0x10,
-                        HydraOnBehaviourHitMessage, actor, 1.0f);
+            fn_80090974(actor->mUnkD4, 1, tmp, 1.0f, 0x10, HydraOnBehaviourHitMessage, actor);
             fn_8008F4F0(actor->mUnkD4, 1, 1.0f);
             beh->mFlags |= 0x10;
         }
@@ -1435,8 +1433,7 @@ void SkinnedActorPlayAnimSet(Actor* actor, int flags, int anim)
         } else {
             ConditionSetBit(actor->mCondition, 0, 0);
         }
-        fn_80090974(actor->mUnkD4, 0, beh->mUnk04, flags,
-                    lbl_803BE590[beh->mState].mUnk10, actor, 1.0f);
+        fn_80090974(actor->mUnkD4, 0, beh->mUnk04, 1.0f, flags, lbl_803BE590[beh->mState].mUnk10, actor);
         fn_8008F4F0(actor->mUnkD4, 0, 1.0f);
     }
 }

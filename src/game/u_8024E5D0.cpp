@@ -405,8 +405,7 @@ extern "C" void fn_8008F4E8(int handle, int arg);
 extern "C" void fn_8008F378(int handle);
 extern "C" void fn_8008F4EC(int handle, int arg);
 extern "C" void fn_8008F230(int handle, int a, int b, float value);
-extern "C" void fn_80090974(int handle, int a, int anim, int mode,
-                             void (*callback)(void*), void* actor, float time);
+extern "C" void fn_80090974(int handle, int a, int anim, float time, int mode, void (*callback)(void*), void* actor);
 extern "C" int fn_800A1BC8(int a, int b, int c, int index, int arg);
 int AnimBankGetSetCount(int a, int b, int c);
 
@@ -882,8 +881,7 @@ int HostBehaviourEnterPulseState(void* actorArg)
             fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
         }
         ConditionSetBit(actor->cond, 0, 1);
-        fn_80090974(actor->unk0d4, 0, beh->unk04, 0x18,
-                    lbl_803BEB88[beh->state].unk10, actor, lbl_804D9D70);
+        fn_80090974(actor->unk0d4, 0, beh->unk04, lbl_804D9D70, 0x18, lbl_803BEB88[beh->state].unk10, actor);
     }
     HostRideEffectMsgHandler(0xb9fc42f5, actor);
     HostRideEffectMsgHandler(0x8e69aec8, actor);
@@ -940,8 +938,7 @@ int HostBehaviourEnterWaitState(void* actorArg)
             fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
         }
         ConditionSetBit(actor->cond, 0, 1);
-        fn_80090974(actor->unk0d4, 0, beh->unk04, 0x18,
-                    lbl_803BEB88[beh->state].unk10, actor, lbl_804D9D70);
+        fn_80090974(actor->unk0d4, 0, beh->unk04, lbl_804D9D70, 0x18, lbl_803BEB88[beh->state].unk10, actor);
     }
     if (beh->unk28 != -1) {
         fn_8016EEF4(beh->unk28);
@@ -996,8 +993,7 @@ int HostBehaviourEnterAttackState(void* actorArg)
             fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
         }
         ConditionSetBit(actor->cond, 0, 0);
-        fn_80090974(actor->unk0d4, 0, beh2->unk04, 0, lbl_803BEB88[beh2->state].unk10,
-                    actor, lbl_804D9D70);
+        fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 0, lbl_803BEB88[beh2->state].unk10, actor);
     }
     {
         int key = lbl_804D35EC;
@@ -1055,8 +1051,7 @@ int HostBehaviourEnterSearchState(void* actorArg)
             fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
         }
         ConditionSetBit(actor->cond, 0, 0);
-        fn_80090974(actor->unk0d4, 0, beh2->unk04, 0, lbl_803BEB88[beh2->state].unk10,
-                    actor, lbl_804D9D70);
+        fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 0, lbl_803BEB88[beh2->state].unk10, actor);
     }
     {
         int key = lbl_804D35EC;
@@ -1119,8 +1114,7 @@ int HostBehaviourEnterFlinchState(void* actorArg)
             fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
         }
         ConditionSetBit(actor->cond, 0, 1);
-        fn_80090974(actor->unk0d4, 0, beh2->unk04, 9,
-                    lbl_803BEB88[beh2->state].unk10, actor, lbl_804D9D70);
+        fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 9, lbl_803BEB88[beh2->state].unk10, actor);
     }
     if (beh->unk28 != -1) {
         fn_8016EEF4(beh->unk28);
@@ -1194,8 +1188,7 @@ int HostBehaviourEnterIdleState(void* actorArg)
             fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
         }
         ConditionSetBit(actor->cond, 0, 1);
-        fn_80090974(actor->unk0d4, 0, beh2->unk04, 9,
-                    lbl_803BEB88[beh2->state].unk10, actor, lbl_804D9D70);
+        fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 9, lbl_803BEB88[beh2->state].unk10, actor);
     }
     if (beh->unk28 != -1) {
         fn_8016EEF4(beh->unk28);
@@ -1250,8 +1243,7 @@ int HostBehaviourEnterState6(void* actorArg)
             fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
         }
         ConditionSetBit(actor->cond, 0, 1);
-        fn_80090974(actor->unk0d4, 0, beh2->unk04, 0x18,
-                    lbl_803BEB88[beh2->state].unk10, actor, lbl_804D9D70);
+        fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 0x18, lbl_803BEB88[beh2->state].unk10, actor);
     }
     fn_8016F120(lbl_804D35F0, &actor->unk024);
     if (beh->unk30 != 0) {
@@ -1311,8 +1303,7 @@ int HostBehaviourEnterState5(void* actorArg)
             fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
         }
         ConditionSetBit(actor->cond, 0, 1);
-        fn_80090974(actor->unk0d4, 0, beh2->unk04, 8,
-                    lbl_803BEB88[beh2->state].unk10, actor, lbl_804D9D70);
+        fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 8, lbl_803BEB88[beh2->state].unk10, actor);
     }
     if (beh->unk30 != 0) {
         beh->unk30 = beh->unk30 - 1;
@@ -1368,8 +1359,7 @@ int HostBehaviourEnterMountState(void* actorArg)
             fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
         }
         ConditionSetBit(actor->cond, 0, 1);
-        fn_80090974(actor->unk0d4, 0, beh2->unk04, 9, lbl_803BEB88[beh2->state].unk10,
-                    actor, lbl_804D9D70);
+        fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 9, lbl_803BEB88[beh2->state].unk10, actor);
     }
     if (beh->unk30 != 0) {
         beh->unk30 = beh->unk30 - 1;
@@ -1424,8 +1414,7 @@ int HostBehaviourEnterChaseState(void* actorArg)
             fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
         }
         ConditionSetBit(actor->cond, 0, 1);
-        fn_80090974(actor->unk0d4, 0, beh2->unk04, 9, lbl_803BEB88[beh2->state].unk10,
-                    actor, lbl_804D9D70);
+        fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 9, lbl_803BEB88[beh2->state].unk10, actor);
     }
     if (beh->unk30 != 0) {
         beh->unk30 = beh->unk30 - 1;
@@ -1481,8 +1470,7 @@ int HostBehaviourEnterState2(void* actorArg)
             fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
         }
         ConditionSetBit(actor->cond, 0, 1);
-        fn_80090974(actor->unk0d4, 0, beh2->unk04, 8,
-                    lbl_803BEB88[beh2->state].unk10, actor, lbl_804D9D70);
+        fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 8, lbl_803BEB88[beh2->state].unk10, actor);
     }
     if (beh->unk30 != 0) {
         beh->unk30 = beh->unk30 - 1;
@@ -1536,8 +1524,7 @@ int HostBehaviourEnterState1(void* actorArg)
             fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
         }
         ConditionSetBit(actor->cond, 0, 1);
-        fn_80090974(actor->unk0d4, 0, beh2->unk04, 9,
-                    lbl_803BEB88[beh2->state].unk10, actor, lbl_804D9D70);
+        fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 9, lbl_803BEB88[beh2->state].unk10, actor);
     }
     beh->unk0c = 0;
     {
@@ -1634,8 +1621,7 @@ int HostBehaviourUpdateState0(void* actorArg)
             ConditionSetBit(actor->cond, 0xe, 0);
         }
         ConditionSetBit(actor->cond, 0, 1);
-        fn_80090974(actor->unk0d4, 0, beh2->unk04, 9,
-                    lbl_803BEB88[beh2->state].unk10, actor, lbl_804D9D70);
+        fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 9, lbl_803BEB88[beh2->state].unk10, actor);
     }
     beh->unk0c = 0;
     beh->unk20 = lbl_804D9D98 * ((float)rand() / lbl_804D9D78) + lbl_804D9D90;

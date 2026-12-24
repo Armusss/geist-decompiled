@@ -285,7 +285,7 @@ extern "C" void fn_8008F230(int anim, int a, int b, float f);
 extern "C" void fn_8008F378(int anim);
 extern "C" void fn_8008F4E8(int anim, int a);
 extern "C" void fn_8008F4EC(int anim, int a);
-extern "C" void fn_80090974(int anim, int a, int h, int b, int (*cb)(int, Actor*), Actor* owner, float f);
+extern "C" void fn_80090974(int anim, int a, int h, float f, int b, int (*cb)(int, Actor*), Actor* owner);
 int HasCondition(void* conditions, int id);
 extern "C" void* fn_800A384C(void* t);
 extern "C" int fn_800498D0(Actor* a);
@@ -454,7 +454,7 @@ inline void HostEnterState(Actor* actor, int bone = 0) {
         } else {
             fn_8008F230(actor->anim, 0, 1, 150.0f);
         }
-        fn_80090974(actor->anim, 0, b->f8, 9, gFassveStates[b->state].event, actor, 1.0f);
+        fn_80090974(actor->anim, 0, b->f8, 1.0f, 9, gFassveStates[b->state].event, actor);
         b->fC = b->f8;
     }
 }
