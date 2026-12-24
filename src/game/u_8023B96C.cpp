@@ -172,18 +172,12 @@ static inline int GetVar(int to, u32 key) {
 }
 
 static inline void VarIO(int isGet, int* slot, int* msg, int lo, int hi) {
-    if (isGet == 0) {
+    if (isGet != 0) {
+        msg[3] = *slot;
+    } else {
         int v = msg[3];
 
-        if (v < lo) {
-            *slot = lo;
-        } else if (v > hi) {
-            *slot = hi;
-        } else {
-            *slot = v;
-        }
-    } else {
-        msg[3] = *slot;
+        *slot = v < lo ? lo : (v > hi ? hi : v);
     }
 }
 
@@ -195,108 +189,93 @@ void RulesEnd(Game* g);
 // 0x8023B96C: get (isGet != 0) or set one rule variable from a message.
 int RulesVarAccess(int isGet, int* msg) {
     int handled = 0;
-    int key = msg[1];
+    int count = lbl_804A28A0.count;
 
-    switch (key) {
-    case 0xE905AA02:
-        VarIO(isGet, &lbl_803BE310.scoreLimit, msg, 0, 100);
-        handled = 1;
-        break;
-    case 0xC18DF518:
-        VarIO(isGet, &lbl_803BE310.handicap, msg, -5, 5);
+    switch (msg[1]) {
+    case 0xA887EF89:
+        VarIO(isGet, &lbl_803BE310.timed, msg, 0, 1);
         handled = 1;
         break;
     case 0xA8F9C0EE:
         VarIO(isGet, &lbl_803BE310.timeLimit, msg, 5, 0x4B0);
         handled = 1;
         break;
-    case 0xA887EF89:
-        VarIO(isGet, &lbl_803BE310.timed, msg, 0, 1);
+    case 0xD1DA12E7:
+        if (isGet != 0) {
+            *(float*)&msg[3] = lbl_804A28A0.timeLeft;
+        } else {
+            float f = *(float*)&msg[3];
+
+            lbl_804A28A0.timeLeft = f < 5000.0f ? 5000.0f : (f > 1200000.0f ? 1200000.0f : f);
+        }
         handled = 1;
         break;
-    case 0x896F8C7F:
-        VarIO(isGet, &lbl_803BE310.opt3C, msg, 0, 1);
+    case 0xE905AA02:
+        VarIO(isGet, &lbl_803BE310.scoreLimit, msg, 0, 100);
         handled = 1;
         break;
     case 0xBDEDC248:
         VarIO(isGet, &lbl_803BE310.opt0C, msg, 0, 1);
         handled = 1;
         break;
-    case 0xD1DA12E7:
-        if (isGet == 0) {
-            float f = *(float*)&msg[3];
-
-            lbl_804A28A0.timeLeft = 5000.0f;
-            if (!(f < 5000.0f)) {
-                lbl_804A28A0.timeLeft = f;
-                if (f > 1200000.0f) {
-                    lbl_804A28A0.timeLeft = 1200000.0f;
-                }
-            }
-        } else {
-            *(float*)&msg[3] = lbl_804A28A0.timeLeft;
-        }
-        handled = 1;
-        break;
-    case 0xD199C84A:
-        VarIO(isGet, &lbl_803BE310.opt30, msg, 0, 1);
-        handled = 1;
-        break;
-    case 0xC355E8EE:
-        VarIO(isGet, &lbl_803BE310.opt38, msg, 0, 1);
-        handled = 1;
-        break;
-    case 0xE2A324C4:
-        VarIO(isGet, &lbl_803BE310.opt40, msg, 0, 1);
-        handled = 1;
-        break;
     case 0x02D7303A:
-        if (isGet == 0) {
-            lbl_803BE310.count = msg[3];
-            if (lbl_803BE310.count < 1) {
-                lbl_803BE310.count = 1;
-            } else if (lbl_804A28A0.count < lbl_803BE310.count) {
-                lbl_803BE310.count = lbl_804A28A0.count;
-            }
-        } else {
-            msg[3] = lbl_803BE310.count;
-        }
+        VarIO(isGet, &lbl_803BE310.count, msg, 1, count);
         handled = 1;
         break;
     case 0xF90653CA:
         VarIO(isGet, &lbl_803BE310.players, msg, 1, 8);
         handled = 1;
         break;
-    case 0xF0FB92DF:
-        VarIO(isGet, &lbl_803BE310.opt28, msg, 5, 0x78);
-        handled = 1;
-        break;
-    case 0xE90B5145:
-        VarIO(isGet, &lbl_803BE310.opt20, msg, 0, 1);
+    case 0xC18DF518:
+        VarIO(isGet, &lbl_803BE310.handicap, msg, -5, 5);
         handled = 1;
         break;
     case 0x001512C7:
         VarIO(isGet, &lbl_803BE310.opt18, msg, 0, 1);
         handled = 1;
         break;
-    case 0x31809F6F:
-        if (isGet == 0) {
-            lbl_804D34D8 = msg[3];
-        } else {
-            msg[3] = lbl_804D34D8;
-        }
+    case 0xE90B5145:
+        VarIO(isGet, &lbl_803BE310.opt20, msg, 0, 1);
         handled = 1;
         break;
-    case 0x2D88B734:
-        VarIO(isGet, &lbl_803BE310.opt34, msg, 0, 1);
+    case 0x78F28F77:
+        VarIO(isGet, &lbl_803BE310.opt24, msg, 0, 1);
+        handled = 1;
+        break;
+    case 0xF0FB92DF:
+        VarIO(isGet, &lbl_803BE310.opt28, msg, 5, 0x78);
         handled = 1;
         break;
     case 0x1783A79C:
         VarIO(isGet, &lbl_803BE310.opt2C, msg, 0, 1);
         handled = 1;
         break;
-    case 0x78F28F77:
-        VarIO(isGet, &lbl_803BE310.opt24, msg, 0, 1);
+    case 0xD199C84A:
+        VarIO(isGet, &lbl_803BE310.opt30, msg, 0, 1);
+        handled = 1;
+        break;
+    case 0x2D88B734:
+        VarIO(isGet, &lbl_803BE310.opt34, msg, 0, 1);
+        handled = 1;
+        break;
+    case 0xC355E8EE:
+        VarIO(isGet, &lbl_803BE310.opt38, msg, 0, 1);
+        handled = 1;
+        break;
+    case 0x896F8C7F:
+        VarIO(isGet, &lbl_803BE310.opt3C, msg, 0, 1);
+        handled = 1;
+        break;
+    case 0xE2A324C4:
+        VarIO(isGet, &lbl_803BE310.opt40, msg, 0, 1);
+        handled = 1;
+        break;
+    case 0x31809F6F:
+        if (isGet != 0) {
+            msg[3] = lbl_804D34D8;
+        } else {
+            lbl_804D34D8 = msg[3];
+        }
         handled = 1;
         break;
     }
