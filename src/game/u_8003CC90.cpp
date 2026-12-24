@@ -1632,12 +1632,12 @@ void fn_80041D90(int model, ModelMesh* mesh, ModelPrim* prim, int srcResult, Mod
 void fn_80042294(int effect, ModelMesh* mesh, int model, int slot, Mtx34* mtx, Mtx33* nrm);
 }
 void GfxSetTint(int slot, u8* color);
-void GfxSetBlendColor(u8 r, u8 g, u8 b, char a, int mode);
+void GfxSetBlendColor(u8 r, u8 g, u8 b, u8 a, int mode);
 void GfxSetFlag1(int on);
 void GfxSetFlag2(int on);
 void GfxSetFlag10B(int on);
 int GfxFlag1Set();
-void GfxCaptureFrame(double level, int on, u8 r, u8 g, u8 b, u8 a);
+void GfxCaptureFrame(float level, int on, u8 r, u8 g, u8 b, u8 a);
 void TevSetKColor3(int key, u8 r, u8 g, u8 b, u8 a);
 void FxSetProximityScale(float value);
 int ClearEntryFlags(unsigned int param);
