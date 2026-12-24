@@ -9,6 +9,8 @@
 #include <string.h>
 #include <dolphin/vi.h>
 #include <dolphin/dvd.h>
+#include <dolphin/ar.h>
+extern "C" void CARDInit(void);   // card.h does not compile as C++ (a parameter named new)
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -131,7 +133,7 @@ void SystemPumpBusy(void);
 void ARAMLevelLoaded(void);
 
 extern u32 lbl_804D2580;   // system flag bits
-extern int lbl_804D4118;
+extern GXTexObj* lbl_804D4118;   // texture drawn by the system thread
 extern float lbl_804D4094;
 extern float lbl_804D2560;
 
@@ -144,6 +146,8 @@ extern "C" void fn_80005A38(void) {
 
 void LoadingTick(void) {}
 
+// retail calls this out of line (fn_80007F14)
+#pragma auto_inline off
 // PadUpdate: polls the pads (or replays the shadow buffer), resets the unplugged ones and runs the repeat counters.
 extern "C" int fn_80005A64(float dt) {
     int i;
@@ -173,6 +177,7 @@ extern "C" int fn_80005A64(float dt) {
     fn_800E1EA0(dt);
     return 1;
 }
+#pragma auto_inline on
 
 // A button's state: 1 just pressed, 2 held, 0 up. The same block opens eleven cases of fn_80005D64 and the four
 // directions of fn_800062EC.
@@ -354,7 +359,7 @@ extern "C" void fn_800062EC(float dt) {
 }
 
 // LoadingSetState
-extern "C" void fn_80006D20(int v) { lbl_804D4118 = v; }
+extern "C" void fn_80006D20(GXTexObj* v) { lbl_804D4118 = v; }
 
 extern "C" void fn_80006D28(void) {}
 
@@ -482,7 +487,7 @@ extern ScreenRect lbl_804D400C;   // screen rectangle
 extern int lbl_804D4084;
 extern int lbl_804D2548;
 extern float lbl_804D2540;
-extern int lbl_804D405C;
+extern void (*lbl_804D405C)(int);   // reset callback
 extern int lbl_804D4060;
 extern int lbl_804D4048;
 extern u8 lbl_804D403C, lbl_804D403D, lbl_804D403E;
@@ -511,7 +516,7 @@ extern "C" void fn_800071CC(int x, int y) {
     GXSetScissorBoxOffset(x * (r->x1 - r->x0) / 640, y * (r->y1 - r->y0) / 448);
 }
 
-extern "C" void fn_80008790(int a, int b) {
+extern "C" void fn_80008790(void (*a)(int), int b) {
     lbl_804D405C = a;
     lbl_804D4060 = b;
 }
@@ -612,6 +617,20 @@ static inline void Ortho2D(float t, float b, float l, float r) {
     Mtx44 m;
 
     C_MTXOrtho(m, t, b, l, r, 0.0f, -1.0f);
+    GXSetProjection(m, GX_ORTHOGRAPHIC);
+    PSMTX44Identity(id);
+    GXLoadPosMtxImm((float(*)[4])id, 0);
+    GXSetCurrentMtx(0);
+    lbl_804D4038 = 0;
+}
+
+// Ortho2D over the unit square. A copy of Ortho2D with the two matrices declared the other way round: the callers
+// (fn_800067F8, fn_80007400, fn_8000761C) have retail's stack order only so, fn_80008CA4/D10 only the other way.
+static inline void Begin2DUnit() {
+    Mtx44 m;
+    Mtx44 id;
+
+    C_MTXOrtho(m, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, -1.0f);
     GXSetProjection(m, GX_ORTHOGRAPHIC);
     PSMTX44Identity(id);
     GXLoadPosMtxImm((float(*)[4])id, 0);
@@ -786,11 +805,13 @@ extern int lbl_804D4070;
 extern int lbl_804D4078;
 
 struct CameraState {
-    u8 pad0[0x64];
-    Mtx pos;      // 0x64
-    Mtx nrm;      // 0xA4 (stride 0x40)
+    GXRenderModeObj mode;   // 0x00: the adjusted video mode
+    u32 arBlocks[10];       // 0x3C: ARInit's block list
+    Mtx44 pos;       // 0x64: view matrix
+    Mtx nrm;         // 0xA4 (stride 0x40)
     u8 pad_[0xE4 - 0xA4 - sizeof(Mtx)];
-    Mtx44 proj;   // 0xE4
+    Mtx44 proj;      // 0xE4
+    float frustum[1];  // 0x124: written by ViewFrustumUpdate
 };
 extern CameraState lbl_803CFF80;
 
@@ -902,12 +923,17 @@ extern "C" void fn_80006558(int on) {
     }
 }
 
+// retail calls this out of line (fn_800067F8)
+#pragma auto_inline off
 extern "C" void fn_800065A4(void) {
     fn_8000BC5C(0);
     fn_8000BC5C(-1);
     lbl_804D4070 = 0;
 }
+#pragma auto_inline on
 
+// retail calls this out of line (fn_8000B034)
+#pragma auto_inline off
 extern "C" void fn_80005CEC(void) {
     PADStatus* p = lbl_803CFEE0;
 
@@ -920,6 +946,7 @@ extern "C" void fn_80005CEC(void) {
     lbl_804D3FE4 = 0;
     lbl_804D3FE8 = 0;
 }
+#pragma auto_inline on
 
 // Empty in retail (variadic stubs): the game's own OSReport/OSPanic do nothing in this build.
 extern "C" void OSReport(const char* msg, ...) {}
@@ -973,38 +1000,501 @@ extern "C" void fn_80009E44(int arg, int skip) {
 
 // Functions not drafted yet (symbol names are still the placeholders):
 // TODO (not drafted yet, 0x180 bytes at 0x800065D8): fn_800065D8
-// TODO (not drafted yet, 0x524 bytes at 0x800067F8): fn_800067F8
-// TODO (not drafted yet, 0x334 bytes at 0x80006D2C): fn_80006D2C
+struct TrailBuffer {
+    float* verts;   // 0x00: xyz vertex ring
+    int count;      // 0x04
+    int end;        // 0x08
+    int max;        // 0x0C
+    u8 base[4];     // 0x10
+    float dr;       // 0x14
+    float dg;       // 0x18
+    float db;       // 0x1C
+    float da;       // 0x20
+};
+void TrailBufferInit(TrailBuffer* t, float* points, u32 count, u32 a, u32 b, u32 c, u32 d, u8 r, u8 g, u8 bl, u8 al);
+void GfxSetMaterial(void* material);
+void CubeTevOneStageTextured();
+void GfxLoadTexObj(GXTexObj* obj, int map);
+extern "C" {
+void fn_800065D8(void);
+void fn_80006D2C(int a, int b);
+void fn_800E1BD8(int a, int b, int c, int d, int e);
+void fn_801D8A68(int mode);
+void MusicStop(void);
+}
+extern int lbl_804D4114;            // trail buffers are set up
+extern int lbl_804D4068;
+extern u8 lbl_8034F198[4][4];       // trail colours, one per controller
+extern float lbl_803DA0C0[4][32][3];
+extern TrailBuffer lbl_803DA6C0[4];
+
+// The same four rumble-motor calls appear three times in retail (fn_800067F8 and fn_800065D8's callers).
+static inline void PadStopRumble() {
+    fn_800E1BD8(0, 0, 1, 0, 0);
+    fn_800E1BD8(1, 0, 1, 0, 0);
+    fn_800E1BD8(2, 0, 1, 0, 0);
+    fn_800E1BD8(3, 0, 1, 0, 0);
+}
+
+// Sets up the four controller trails once. Retail holds this same block in fn_800067F8 and fn_80006D2C.
+static inline void TrailInitOnce() {
+    if (lbl_804D4114 == 0) {
+        lbl_804D4114 = 1;
+        for (int i = 0; i < 4; i++) {
+            u8 r = lbl_8034F198[i][0];
+            u8 g = lbl_8034F198[i][1];
+            u8 b = lbl_8034F198[i][2];
+            TrailBufferInit(&lbl_803DA6C0[i], lbl_803DA0C0[i][0], 32, r, g, b, 0xFF, r >> 1, g >> 1, b >> 1, 0);
+        }
+    }
+}
+
+// The reset-button handling. Retail has this same block in SystemPoll, fn_800067F8 and fn_8000786C, ahead of
+// SystemPoll's own definition, so it is an inline helper (-inline auto cannot inline a later function).
+static inline void SystemResetPoll() {
+    if (lbl_804D4068 == 0) {
+        if (OSGetResetButtonState() != 0) {
+            lbl_804D4050 = 1;
+        }
+        if (lbl_804D4050 != 0 && OSGetResetButtonState() == 0) {
+            lbl_804D4054 = 1;
+            PadStopRumble();
+        }
+        if (lbl_804D4050 != 0 && lbl_804D4054 != 0 && lbl_804D4058 == 0) {
+            lbl_804D4050 = 0;
+            lbl_804D4054 = 0;
+            PADRecalibrate(0xF0000000);
+            MusicStop();
+            if (lbl_804D405C != 0) {
+                lbl_804D405C(lbl_804D4060);
+            }
+            VISetBlack(TRUE);
+            VIFlush();
+            VIWaitForRetrace();
+            if (DVDCheckDisk()) {
+                OSReport("Resetting: code=%d\n", lbl_804D2550);
+                PadStopRumble();
+                OSResetSystem(0, lbl_804D2550, 0);
+            } else {
+                PadStopRumble();
+                OSReport("Resetting: Hot Reset\n", lbl_804D2550);
+                OSResetSystem(1, 0, 0);
+            }
+        }
+    }
+}
+
+// SystemThread: watches the reset button and redraws the last picture each time the thread is resumed.
+extern "C" void fn_800067F8(void) {
+    lbl_804D40E8 = OSGetCurrentThread();
+    TrailInitOnce();
+    for (;;) {
+        OSSuspendThread(lbl_804D40E8);
+        OSCheckActiveThreads();
+        SystemResetPoll();
+        GXSetCurrentGXThread();
+        fn_800065D8();
+        if (lbl_804D4118 != 0) {
+            GfxSetVtxDesc(2);
+            GfxSetMaterial(0);
+            CubeTevOneStageTextured();
+            Begin2DUnit();
+            GXSetAlphaUpdate(GX_FALSE);
+            GXSetColorUpdate(GX_TRUE);
+            GfxSetCullMode(0);
+            GfxLoadTexObj(lbl_804D4118, 0);
+            fn_801D8A68(2);
+            GXSetZMode(GX_TRUE, GX_ALWAYS, GX_FALSE);
+            GXBegin(GX_QUADS, GX_VTXFMT2, 4);
+            GXPosition3f32(0.0f, 0.0f, 0.0f);
+            GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(0.0f, 1.0f, 0.0f);
+            GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
+            GXTexCoord2f32(0.0f, 1.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(1.0f, 1.0f, 0.0f);
+            GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
+            GXTexCoord2f32(1.0f, 1.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+            GXPosition3f32(1.0f, 0.0f, 0.0f);
+            GXColor4u8(0xFF, 0xFF, 0xFF, 0xFF);
+            GXTexCoord2f32(1.0f, 0.0f);
+            GXTexCoord2f32(0.0f, 0.0f);
+        }
+        fn_80006D2C(-4, 0);
+        fn_800065A4();
+    }
+}
+extern int lbl_804D411C;   // trail phase
+float fn_800A1418(float x);   // cosine of a scaled angle
+float fn_800A1394(float x);   // sine of a scaled angle
+void Draw2DBegin();
+void Draw2DEnd();
+void Draw3DBeginLineSimple(float width, int mode);
+struct DrawStrip;
+void DrawLineStrip(DrawStrip* s, u8 r, u8 g, u8 b, u8 a);
+void DrawClearTexOffsets();
+void TrailBufferPush(TrailBuffer* t, float* pos);
+
+// Draws the four controller trails circling the screen (the system thread's "busy" picture).
+extern "C" void fn_80006D2C(int mode, int bright) {
+    Draw2DBegin();
+    TrailInitOnce();
+    for (int i = 0; i < 4; i++) {
+        int t = lbl_804D411C + i * 0xC1C;
+        float a = t / 50.0f;
+        float x = 0.125f * fn_800A1418(a) + 0.875f;
+        float y = 0.125f * fn_800A1394(a) + 0.875f;
+        float px = 80.0f * (x * fn_800A1418(t / 5.0f)) + 530.0f;
+        float py = 25.0f * (y * fn_800A1394(t / 7.0f)) + 45.0f;
+        char c = 0x40;
+        if (bright != 0) {
+            c = 0x80;
+        }
+        float pos[3] = {0.0f, 0.0f, 0.0f};
+        pos[0] = px;
+        pos[1] = py;
+        TrailBufferPush(&lbl_803DA6C0[i], pos);
+        Draw3DBeginLineSimple(6.0f, mode);
+        DrawLineStrip((DrawStrip*)&lbl_803DA6C0[i], c, c, c, 0xFF);
+        DrawClearTexOffsets();
+        Draw3DBeginLineSimple(4.0f, mode);
+        DrawLineStrip((DrawStrip*)&lbl_803DA6C0[i], c, c, c, 0xFF);
+        DrawClearTexOffsets();
+        c = 0x80;
+        if (bright != 0) {
+            c = 0xFF;
+        }
+        Draw3DBeginLineSimple(3.0f, mode);
+        DrawLineStrip((DrawStrip*)&lbl_803DA6C0[i], c, c, c, 0xFF);
+        DrawClearTexOffsets();
+    }
+    Draw2DEnd();
+    lbl_804D411C += 5;
+}
 // TODO (not drafted yet, 0x1AC bytes at 0x80007254): fn_80007254
-// TODO (not drafted yet, 0x21C bytes at 0x80007400): fn_80007400
-// TODO (not drafted yet, 0x200 bytes at 0x8000761C): fn_8000761C
+extern "C" int fn_80010448(int id, int a);
+
+// A screen rectangle in unit coordinates.
+struct UnitRect {
+    float x0, y0, x1, y1;
+};
+
+// Fills count rectangles of the screen with black (z = 0.1).
+extern "C" void fn_80007400(int count, UnitRect* rects) {
+    int verts = count * 4;
+
+    GfxSetVtxDesc(2);
+    GfxSetMaterial(0);
+    Begin2DUnit();
+    fn_80010448(-3, 0);
+    GXBegin(GX_QUADS, GX_VTXFMT2, verts);
+    for (int i = count; i != 0; i--) {
+        GXPosition3f32(rects->x0, rects->y0, 0.1f);
+        GXColor4u8(0, 0, 0, 0xFF);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXPosition3f32(rects->x0, rects->y1, 0.1f);
+        GXColor4u8(0, 0, 0, 0xFF);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXPosition3f32(rects->x1, rects->y1, 0.1f);
+        GXColor4u8(0, 0, 0, 0xFF);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXPosition3f32(rects->x1, rects->y0, 0.1f);
+        GXColor4u8(0, 0, 0, 0xFF);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXTexCoord2f32(0.0f, 0.0f);
+        rects++;
+    }
+}
+// Draws count black line segments (two points each) over the screen.
+extern "C" void fn_8000761C(int count, float (*points)[2]) {
+    GfxSetVtxDesc(2);
+    GfxSetMaterial(0);
+    Begin2DUnit();
+    fn_80010448(-3, 0);
+    int verts = count * 2;
+    GXSetLineWidth(6, GX_TO_ZERO);
+    GXBegin(GX_LINES, GX_VTXFMT2, verts);
+    for (int i = verts; i != 0; i--) {
+        GXPosition3f32((*points)[0], (*points)[1], 0.1f);
+        GXColor4u8(0, 0, 0, 0xFF);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXTexCoord2f32(0.0f, 0.0f);
+        points++;
+    }
+}
 //@@8000781C
 // Debug text output, compiled out in retail (the body is empty; only the varargs spill remains).
 void DebugPrintf(const char* fmt, ...)
 {
 }
 //@@end
-// TODO (not drafted yet, 0x354 bytes at 0x8000786C): fn_8000786C
-// TODO (not drafted yet, 0x300 bytes at 0x80007BC0): FileReadSync__FPvPvii
-//@@80007EC0
 extern int lbl_804D4068;
-extern "C" void fn_80008304(void);
+extern "C" void fn_80008304(int status);
 extern "C" void fn_80007F14(void);
-// Polls the drive while idle: runs the disc-error handler when the cover is open and no disc is in.
-void SystemIdle(void)
-{
+// The disc check while idle. Retail has it inside FileReadSync, ahead of SystemIdle's own definition, so it is an
+// inline helper.
+static inline void SystemDiscCheck() {
     int status;
     if (lbl_804D4068 == 0) {
         status = DVDGetDriveStatus();
-        fn_80008304();
+        fn_80008304(status);
         if (DVDCheckDisk() && status == 2) {
             fn_80007F14();
         }
     }
 }
-//@@end
-// TODO (not drafted yet, 0x3F0 bytes at 0x80007F14): fn_80007F14
-// TODO (not drafted yet, 0x48C bytes at 0x80008304): fn_80008304
+
+extern OSMutex gDVDMutex;
+
+// Reads from the disc and waits for it, handling disc errors and the reset button meanwhile.
+extern "C" int fn_8000786C(DVDFileInfo* fi, void* dst, int size, int offset) {
+    int status;
+
+    OSLockMutex(&gDVDMutex);
+    fn_80008304(DVDGetDriveStatus());
+    DVDReadAsyncPrio(fi, dst, size, offset, 0, 2);
+    do {
+        status = DVDGetCommandBlockStatus(&fi->cb);
+        switch (status) {
+        case DVD_STATE_FATAL_ERROR:
+        case DVD_STATE_NO_DISK:
+        case DVD_STATE_COVER_OPEN:
+        case DVD_STATE_WRONG_DISK:
+        case DVD_STATE_RETRY:
+            OSUnlockMutex(&gDVDMutex);
+            int done = 0;
+            while (done == 0) {
+                OSYieldThread();
+                status = DVDGetCommandBlockStatus(&fi->cb);
+                switch (status) {
+                case DVD_STATE_FATAL_ERROR:
+                case DVD_STATE_NO_DISK:
+                case DVD_STATE_COVER_OPEN:
+                case DVD_STATE_WRONG_DISK:
+                case DVD_STATE_RETRY:
+                    break;
+                default:
+                    done = 1;
+                    break;
+                }
+            }
+            OSLockMutex(&gDVDMutex);
+            break;
+        }
+        SystemResetPoll();
+    } while (status != 0);
+    OSUnlockMutex(&gDVDMutex);
+    return size;
+}
+
+extern int lbl_804D2588;
+
+// Same wait as fn_8000786C, also running the disc check every pass.
+int FileReadSync(void* file, void* dst, int size, int offset) {
+    int wait = 100000;
+    int status;
+
+    OSLockMutex(&gDVDMutex);
+    fn_80008304(DVDGetDriveStatus());
+    DVDReadAsyncPrio((DVDFileInfo*)file, dst, size, offset, 0, 2);
+    do {
+        status = DVDGetCommandBlockStatus(&((DVDFileInfo*)file)->cb);
+        fn_80008304(status);
+        SystemDiscCheck();
+        SystemResetPoll();
+        if (wait <= 0) {
+            wait = lbl_804D2588;
+        } else {
+            wait--;
+        }
+    } while (status != 0);
+    OSUnlockMutex(&gDVDMutex);
+    return size;
+}
+
+// Polls the drive while idle: runs the disc-error handler when the cover is open and no disc is in.
+void SystemIdle(void) { SystemDiscCheck(); }
+extern const char* lbl_8034EE78[];   // disc error messages
+extern int lbl_804D4108;
+extern "C" {
+void fn_800EBED8(int style, int height);
+void fn_800EC0C4(int style, int height);
+void fn_800EBCC4(int style, int height);
+void fn_800ECB18(void);
+void fn_801EA880(const char* fmt, GXColor color, int x, int y, int w, int h, int flags);
+void fn_801EAEAC(void);
+}
+float LoadingTime();
+
+// Shows the "insert the game disc" box while the drive reports status 2, handling the reset button.
+extern "C" void fn_80007F14(void) {
+    OSTick start = OSGetTick();
+    OSTick now = OSGetTick();
+    int status = DVDGetDriveStatus();
+
+    while (status == 2 && (float)OSTicksToMilliseconds(now - start) < 250.0f) {
+        now = OSGetTick();
+        status = DVDGetDriveStatus();
+    }
+    if (status == 2) {
+        const char* msg = lbl_8034EE78[1];
+        int lines = 0;
+        const char* c;
+
+        lbl_804D4108 = 1;
+        GXColor color = {200, 200, 200, 255};
+        for (c = msg; *c != '\0'; c++) {
+            if (*c == '\n') {
+                lines++;
+            }
+        }
+        lbl_804D4068 = 1;
+        int height = (lines + 1) * 25 + 40;
+        PadStopRumble();
+        fn_800EBED8(0x21C, height);
+        LoadingTime();
+        status = DVDGetDriveStatus();
+        int y = 480 - (480 - height) / 2 - 20;
+        while (status == 2) {
+            fn_80005A64(LoadingTime());
+            fn_800ECB18();
+            fn_800EC0C4(0x21C, height);
+            fn_801EA880(msg, color, 0x46, y, 14, 16, 0);
+            fn_801EAEAC();
+            if (OSGetResetButtonState() != 0) {
+                while (OSGetResetButtonState() != 0) {
+                }
+                PadStopRumble();
+                PADRecalibrate(0xF0000000);
+                if (lbl_804D405C != 0) {
+                    lbl_804D405C(lbl_804D4060);
+                }
+                VISetBlack(TRUE);
+                VIFlush();
+                VIWaitForRetrace();
+                if (DVDCheckDisk()) {
+                    MusicStop();
+                    PadStopRumble();
+                    OSReport("Stats: %d %d", DVDCheckDisk(), DVDGetDriveStatus());
+                    OSResetSystem(0, lbl_804D2550, 0);
+                } else {
+                    PadStopRumble();
+                    OSReport("Resetting: Hot Reset\n", lbl_804D2550);
+                    OSResetSystem(1, 0, 0);
+                }
+            }
+            status = DVDGetDriveStatus();
+        }
+        fn_800EBCC4(0x21C, height);
+        fn_800ECB18();
+        lbl_804D4068 = 0;
+    }
+}
+extern int lbl_804D410C;   // fn_80008304 turned the GX thread flag off
+extern int lbl_804D40FC;
+extern int lbl_804D4110;
+
+// Shows the message for a disc error status until it clears, handling the reset button (statuses without a
+// message only undo the previous call's changes).
+extern "C" void fn_80008304(int status) {
+    const char* msg;
+    int show;
+
+    switch (status) {
+    case DVD_STATE_FATAL_ERROR:
+        show = 1;
+        msg = lbl_8034EE78[0];
+        break;
+    case DVD_STATE_NO_DISK:
+        show = 1;
+        msg = lbl_8034EE78[1];
+        break;
+    case DVD_STATE_COVER_OPEN:
+        show = 1;
+        msg = lbl_8034EE78[2];
+        break;
+    case DVD_STATE_WRONG_DISK:
+        show = 1;
+        msg = lbl_8034EE78[3];
+        break;
+    case DVD_STATE_RETRY:
+        show = 1;
+        msg = lbl_8034EE78[4];
+        break;
+    default:
+        if (lbl_804D4108 != 0) {
+            lbl_804D4108 = 0;
+            if (lbl_804D410C != 0) {
+                lbl_804D410C = 0;
+                lbl_804D40FC = 1;
+            }
+        }
+        return;
+    }
+    if (lbl_804D4108 != show && show != 0 && lbl_804D40FC != 0) {
+        lbl_804D40FC = 0;
+        lbl_804D410C = 1;
+        lbl_804D2580 |= 1;
+        lbl_804D4110 = 0;
+        GXSetCurrentGXThread();
+    }
+    GXColor color = {200, 200, 200, 255};
+    int lines = 0;
+    const char* c;
+    lbl_804D4108 = show;
+    for (c = msg; *c != '\0'; c++) {
+        if (*c == '\n') {
+            lines++;
+        }
+    }
+    lbl_804D4068 = 1;
+    int height = (lines + 1) * 25 + 40;
+    PadStopRumble();
+    fn_800EBED8(0x21C, height);
+    LoadingTime();
+    int drive = status;
+    int y = 480 - (480 - height) / 2 - 20;
+    while (drive == status || drive == DVD_STATE_WAITING || (drive == DVD_STATE_BUSY && !DVDCheckDisk())) {
+        fn_80005A64(LoadingTime());
+        fn_800ECB18();
+        fn_800EC0C4(0x21C, height);
+        fn_801EA880(msg, color, 0x46, y, 14, 16, 0);
+        fn_801EAEAC();
+        if (status != DVD_STATE_FATAL_ERROR && OSGetResetButtonState() != 0) {
+            while (OSGetResetButtonState() != 0) {
+            }
+            PadStopRumble();
+            PADRecalibrate(0xF0000000);
+            if (lbl_804D405C != 0) {
+                lbl_804D405C(lbl_804D4060);
+            }
+            VISetBlack(TRUE);
+            VIFlush();
+            VIWaitForRetrace();
+            if (status != DVD_STATE_NO_DISK && status != DVD_STATE_COVER_OPEN && status != DVD_STATE_WRONG_DISK &&
+                status != DVD_STATE_MOTOR_STOPPED && status != DVD_STATE_RETRY && DVDCheckDisk()) {
+                MusicStop();
+                PadStopRumble();
+                OSReport("Stats: %d %d", DVDCheckDisk(), DVDGetDriveStatus());
+                OSResetSystem(0, lbl_804D2550, 0);
+            } else {
+                PadStopRumble();
+                OSReport("Resetting: Hot Reset\n", lbl_804D2550);
+                OSResetSystem(1, 0, 0);
+            }
+        }
+        drive = DVDGetDriveStatus();
+    }
+    fn_800EBCC4(0x21C, height);
+    fn_800ECB18();
+    lbl_804D4068 = 0;
+}
 // TODO (not drafted yet, 0x158 bytes at 0x800087E8): fn_800087E8
 // TODO (not drafted yet, 0x17C bytes at 0x8000895C): fn_8000895C
 // TODO (not drafted yet, 0x158 bytes at 0x80008F64): fn_80008F64
@@ -1034,11 +1524,203 @@ extern "C" void fn_800091D4(Mtx* src, Mtx* dst, f32 (*nrm)[3][3], int count) {
     }
 }
 // TODO (not drafted yet, 0x140 bytes at 0x80009398): fn_80009398
-// TODO (not drafted yet, 0x2DC bytes at 0x800094D8): fn_800094D8
-// TODO (not drafted yet, 0x558 bytes at 0x800098B8): fn_800098B8
+extern GXColor lbl_804D2528;   // fog off colour (black)
+extern int lbl_804D252C;
+extern float lbl_804D2534;
+extern float lbl_804D2538;
+extern float lbl_804D253C;
+extern float lbl_804D2558;
+extern float lbl_804D254C;
+extern int lbl_804D2578;
+extern int lbl_804D406C;
+void TevSetLevel(int level);
+int GetDebugTextState();
+void ResetDebugTextState();
+extern "C" {
+int fn_801D89A4(int mode);
+void fn_8003DCBC(int value);
+}
+
+// Loads the current fog settings into GX. Retail has this same block in fn_800094D8 and fn_800098B8.
+static inline void FogLoad() {
+    if (lbl_804D252C != 0) {
+        GXColor color = *(GXColor*)lbl_804D4040;
+        GXSetFog(GX_FOG_LIN, lbl_804D2538, lbl_804D253C, 8.0f, 48000.0f + lbl_804D2534, color);
+        lbl_804D406C = 0;
+        if (lbl_804D254C < 0.25f) {
+            TevSetLevel(3);
+        } else if (lbl_804D254C < 0.75f) {
+            TevSetLevel(0);
+        } else if (lbl_804D254C < 1.25f) {
+            TevSetLevel(1);
+        } else {
+            TevSetLevel(2);
+        }
+    } else {
+        GXSetFog(GX_FOG_NONE, 0.0f, 0.0f, 0.0f, 0.0f, lbl_804D2528);
+        lbl_804D406C = 0;
+        TevSetLevel(1);
+    }
+}
+
+// GfxSetting: gets (value -2) or sets one of the renderer's settings.
+extern "C" int fn_800094D8(int id, int value) {
+    switch (id) {
+    case 6:
+        return fn_801D89A4(value);
+    case 3:
+        if (value == -2) {
+            return (int)lbl_804D2534;
+        }
+        lbl_804D2534 = (float)value;
+        break;
+    case 5:
+        if (value == -2) {
+            return lbl_804D252C;
+        }
+        {
+            u8 on = value != 0 && lbl_804D2578 != 0;
+            lbl_804D252C = on != 0;
+            FogLoad();
+        }
+        break;
+    case 8:
+        if (value == -2) {
+            return (int)lbl_804D2538;
+        }
+        lbl_804D2538 = (float)value;
+        break;
+    case 9:
+        if (value == -2) {
+            return (int)lbl_804D253C;
+        }
+        lbl_804D253C = (float)value;
+        break;
+    case 2:
+        if (value == -2) {
+            return (int)lbl_804D2540;
+        }
+        {
+            float fov = 1.0f > (float)value ? 1.0f : (float)value;
+            fov *= lbl_804D2558;
+            if (fov * gAspectScale >= 159.0f) {
+                fov = 159.0f / gAspectScale;
+            }
+            lbl_804D2540 = fov;
+            lbl_804D2544 = 3.1415927f * fov / 180.0f;
+        }
+        break;
+    case 11:
+        if (value == -2) {
+            return GetDebugTextState();
+        }
+        ResetDebugTextState();
+        break;
+    case 12:
+        if (value != -2) {
+            fn_8003DCBC(value);
+        }
+        break;
+    }
+    return 0;
+}
+// Camera placement handed to fn_800098B8.
+struct CameraView {
+    Vec right;    // 0x00
+    Vec forward;  // 0x0C
+    Vec up;       // 0x18
+    Vec pos;      // 0x24
+};
+
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the whole
+// unit matches (retail uses ps_rsqrte/ps_res here); copied from u_80068004.
+static inline void VecNormalizeC(Vec* dst, const Vec* src) {
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+    }
+}
+
+void FxSetScrollPoints(float* from, float* to);
+void ViewFrustumUpdate(float* out, const Vec* eye, const Vec* side, const Vec* fwd, float angle, float fov,
+                       float nearDist, float farDist);
+struct ShadowLightInfo;
+void ShadowSetLight(ShadowLightInfo* info);
+void TurfSetDef(int huntArg, int* def);
+void ModelSaveBlockB(int* src);
+void DeferSetEye(Vec* eye);
+extern float lbl_804D2544;
+
+// Builds the view and projection matrices for a camera, reloads fog and matrices, and passes the camera on to the
+// frustum, shadow, turf, model and defer code.
+extern "C" void fn_800098B8(CameraView* view) {
+    CameraState* c = &lbl_803CFF80;
+    CameraView v = *view;
+    Vec right, up, dir, pos, eye;
+
+    dir = v.forward;
+    FxSetScrollPoints(&dir.x, &v.pos.x);
+    right = v.right;
+    up = v.up;
+    dir.x = -v.forward.x;
+    dir.y = -v.forward.y;
+    dir.z = -v.forward.z;
+    pos = v.pos;
+    c->pos[0][0] = right.x;
+    c->pos[0][1] = right.y;
+    c->pos[0][2] = right.z;
+    c->pos[0][3] = -PSVECDotProduct(&right, &pos);
+    c->pos[1][0] = up.x;
+    c->pos[1][1] = up.y;
+    c->pos[1][2] = up.z;
+    c->pos[1][3] = -PSVECDotProduct(&up, &pos);
+    c->pos[2][0] = dir.x;
+    c->pos[2][1] = dir.y;
+    c->pos[2][2] = dir.z;
+    c->pos[2][3] = -PSVECDotProduct(&dir, &pos);
+    c->pos[3][0] = 0.0f;
+    c->pos[3][1] = 0.0f;
+    c->pos[3][2] = 0.0f;
+    c->pos[3][3] = 1.0f;
+    C_MTXPerspective(c->proj, lbl_804D2540, gAspectScale, 8.0f, 48000.0f + lbl_804D2534);
+    if (lbl_804D2534 > 500000.0f) {
+        PSMTXScaleApply(c->proj, c->proj, 1.0f, 1.0f, 3.0f);
+    }
+    GXSetProjection(c->proj, GX_PERSPECTIVE);
+    FogLoad();
+    GXLoadPosMtxImm(c->pos, 0);
+    GXSetCurrentMtx(0);
+    lbl_804D4038 = 0;
+    PSMTXInvXpose(c->pos, c->nrm);
+    GXLoadNrmMtxImm(c->nrm, 0);
+    eye = view->pos;
+    up = v.up;
+    dir = v.forward;
+    VecNormalizeC(&up, &up);
+    VecNormalizeC(&dir, &dir);
+    ViewFrustumUpdate(c->frustum, &eye, &up, &dir, lbl_804D2540 + 20.0f, gAspectScale, 8.0f,
+                      48000.0f + lbl_804D2534 - 1.0f);
+    ShadowSetLight((ShadowLightInfo*)c->frustum);
+    TurfSetDef((int)c->frustum, (int*)&v.right);
+    ModelSaveBlockB((int*)&v.right);
+    DeferSetEye(&eye);
+}
 // TODO (not drafted yet, 0x148 bytes at 0x80009EE0): GfxFrameBegin__Fv
 // TODO (not drafted yet, 0x9B8 bytes at 0x8000A028): GfxFrameSwap__Fv
-// TODO (not drafted yet, 0x240 bytes at 0x8000AA20): SystemPoll__Fv
+// SystemPoll: the reset-button check other modules call while busy.
+void SystemPoll(void) { SystemResetPoll(); }
 // TODO (not drafted yet, 0x170 bytes at 0x8000AC60): fn_8000AC60
 //@@8000ADDC
 int AsyncDrawWait(void);
@@ -1120,13 +1802,560 @@ extern "C" int fn_8000AEF4(const char* fileName) {
     fn_80228ACC();
     return 1;
 }
-// TODO (not drafted yet, 0x598 bytes at 0x8000B034): fn_8000B034
-// TODO (not drafted yet, 0x36C bytes at 0x8000B604): fn_8000B604
+extern GXRenderModeObj* lbl_804D4020;   // video mode in use
+extern int lbl_804D2568, lbl_804D256C;   // frame buffer width, EFB height
+extern float lbl_804D2564;
+extern int sProgressive;
+extern void* lbl_804D3FF0;   // external frame buffers
+extern void* lbl_804D3FF4;
+extern void* lbl_804D3FF8;   // the one being copied to
+extern void* lbl_804D4018;   // GX FIFO
+extern GXFifoObj* lbl_804D401C;
+extern u8* lbl_804D2584;     // system thread stack
+// The idle thread's stack; the use of the other 0x800 bytes of the symbol is not known.
+struct IdleStackArea {
+    u8 stack[0x1000];
+    u8 rest[0x800];
+};
+extern IdleStackArea lbl_803D88C0;
+extern void* gPresetVMemBlock;
+extern GXDrawSyncCallback sTickHook;
+extern int lbl_804D40E0;
+static OSThread sSystemThread;   // retail 0x803D75A8 (inside lbl_803D7328's symbol size)
+
+void TextFontInit();
+int StoreAramInit();
+void DeferInit();
+void DrawTrailBuildDirections();
+void ShadowUpdate();
+void TickTimer(int code);
+void AramSetTransferCallback(void (*callback)(u32 addr, void* page, int pageIndex, u32 elapsed, int copied));
+void AramInit(u32 size, u32 pageCount, u32 pageState);
+void AramMapVirtualRange(u32 addr, u32 size);
+void MemSetCallback(void* cb);
+void MemInit();
+extern "C" {
+void fn_8010F110(void);
+void fn_801D8D40(void);
+void fn_801E3524(float s);
+void fn_80234EE0(void);
+void fn_800F7350(void);
+void fn_8016E764(void);
+void fn_80286E14(void);
+void fn_8000C384(int a);
+}
+
+// Picks the video mode (mode, or one for the TV format) and derives the vertical filter weights. Retail has this
+// same block in fn_8000B034 and fn_8000B604.
+static inline void RenderModeSetup(GXRenderModeObj* mode) {
+    DebugPrintf("Boot progressive SRAM status:  %d\n", OSGetProgressiveMode());
+    if (mode != 0) {
+        lbl_804D4020 = mode;
+    } else {
+        switch (VIGetTvFormat()) {
+        case VI_NTSC:
+            lbl_804D4020 = sProgressive != 0 ? &GXNtsc480Prog : &GXNtsc480IntDf;
+            DebugPrintf("CubeReInit: Progressive=%d\n");
+            GXAdjustForOverscan(lbl_804D4020, &lbl_803CFF80.mode, 0, 16);
+            lbl_804D4020 = &lbl_803CFF80.mode;
+            break;
+        case VI_PAL:
+            DebugPrintf("CubeReInit: PAL mode\n");
+            lbl_804D4020 = &GXPal528IntDf;
+            break;
+        case VI_MPAL:
+            DebugPrintf("CubeReInit: MPAL mode\n");
+            lbl_804D4020 = &GXMpal480IntDf;
+            break;
+        default:
+            OSPanic("Cube.cpp", 0x38D, "InitRenderMode:  invalid TV format\n");
+            break;
+        }
+    }
+    lbl_804D4020->viWidth = 660;
+    lbl_804D4020->viXOrigin = 30;
+    lbl_804D2568 = lbl_804D4020->fbWidth;
+    lbl_804D256C = lbl_804D4020->efbHeight;
+    if (sProgressive != 0) {
+        lbl_804D2560 = 1.0f;
+        lbl_804D2564 = 0.75f;
+    } else {
+        float middle = 0.0f;
+        float total = 0.0f;
+        for (int i = 0; i < 7; i++) {
+            total += lbl_804D4020->vfilter[i];
+        }
+        for (int j = 2; j < 5; j++) {
+            middle += lbl_804D4020->vfilter[j];
+        }
+        lbl_804D2560 = total * 0.015625f;
+        lbl_804D2564 = middle / total;
+    }
+}
+
+// System start-up: heaps, video mode, frame buffers, GX, and the system thread.
+extern "C" void fn_8000B034(GXRenderModeObj* mode) {
+    CameraState* c = &lbl_803CFF80;
+
+    OSInit();
+    OSInitMutex(&gDVDMutex);
+    DVDInit();
+    VIInit();
+    CARDInit();
+    fn_80005CEC();
+    ARInit(c->arBlocks, 10);
+    ARQInit();
+    ARAlloc(0x880000);
+    TextFontInit();
+    StoreAramInit();
+    RenderModeSetup(mode);
+    void* aram = (void*)ARAlloc(0x6C0000);
+    AramInit(0xE0A000, (u32)aram, 0x6C0000);
+    AramMapVirtualRange(0x7E000000, 0x6C0000);
+    gPresetVMemBlock = (void*)0x7E000000;
+    DebugPrintf("Virtual memory of %d bytes initialized at ARAM address 0x%08x\n", 0x6C0000, aram);
+    AramSetTransferCallback((void (*)(u32, void*, int, u32, int))fn_8000C354);
+    OSSetIdleFunction((OSIdleFunction)fn_8000C334, 0, lbl_803D88C0.stack + sizeof(lbl_803D88C0.stack), sizeof(lbl_803D88C0.stack));
+
+    u8* lo = (u8*)OSGetArenaLo();
+    u8* hi = (u8*)OSGetArenaHi();
+    lbl_804D3FF0 = (void*)OSRoundUp32B(lo);
+    u32 size = ((lbl_804D4020->fbWidth + 15) & 0xFFF0) * lbl_804D4020->xfbHeight * 2;
+    lbl_804D3FF4 = (void*)OSRoundUp32B((u8*)lbl_804D3FF0 + size);
+    memset(lbl_804D3FF0, 0, size);
+    memset(lbl_804D3FF4, 0, size);
+    lbl_804D3FF8 = lbl_804D3FF4;
+    OSSetArenaLo((void*)OSRoundUp32B((u8*)lbl_804D3FF4 + size));
+    lo = (u8*)OSGetArenaLo();
+    hi = (u8*)OSGetArenaHi();
+    lo = (u8*)OSInitAlloc(lo, hi, 1);
+    OSSetArenaLo(lo);
+    MemSetCallback((void*)(hi - lo));
+    lbl_804D4024 = OSCreateHeap((void*)OSRoundUp32B(lo), (void*)OSRoundDown32B(hi));
+    OSSetCurrentHeap(lbl_804D4024);
+    OSSetArenaLo((void*)OSRoundDown32B(hi));
+    fn_80286E14();
+    MemInit();
+    lbl_804D4018 = MemAlloc(0xA8000, "Cube.cpp", 0x71B);
+    lbl_804D401C = GXInit(lbl_804D4018, 0xA8000);
+    VIConfigure(lbl_804D4020);
+    fn_8000C384(0);
+    GfxFrameEnd();
+    GXCopyDisp(lbl_804D3FF8, GX_TRUE);
+    GXCopyDisp(lbl_804D3FF8, GX_TRUE);
+    VISetNextFrameBuffer(lbl_804D3FF0);
+    lbl_804D3FF8 = lbl_804D3FF4;
+    VISetBlack(TRUE);
+    VIFlush();
+    VIWaitForRetrace();
+    VIWaitForRetrace();
+    VIWaitForRetrace();
+    VISetBlack(FALSE);
+    fn_800F7350();
+    fn_8016E764();
+    DeferInit();
+    DrawTrailBuildDirections();
+    fn_8010F110();
+    fn_801D8D40();
+    ShadowUpdate();
+    fn_801E3524(0.015625f);
+    fn_80234EE0();
+    sTickHook = GXSetDrawSyncCallback((GXDrawSyncCallback)TickTimer);
+    lbl_804D40E0 = 0;
+    strcpy(lbl_8034EE8C, "");
+    if (OSCreateThread(&sSystemThread, (void* (*)(void*))fn_800067F8, 0, lbl_804D2584 + 0x1000, 0x1000, 14,
+                       OS_THREAD_ATTR_DETACH)) {
+        OSYieldThread();
+        OSResumeThread(&sSystemThread);
+        VISetPreRetraceCallback((VIRetraceCallback)fn_8000B5CC);
+    }
+}
+// Rebuilds GX and the video setup with a new video mode, keeping the FIFO.
+extern "C" void fn_8000B604(GXRenderModeObj* mode) {
+    GXFifoObj tmp;
+    void* tmpFifo = MemAlloc(0x10000, "Cube.cpp", 0x6DF);
+    GXFifoObj* fifo = GXGetCPUFifo();
+    void* base = GXGetFifoBase(fifo);
+    u32 size = GXGetFifoSize(fifo);
+
+    GXAbortFrame();
+    GXInitFifoBase(&tmp, tmpFifo, 0x10000);
+    GXSetCPUFifo(&tmp);
+    GXSetGPFifo(&tmp);
+    RenderModeSetup(mode);
+    lbl_804D401C = GXInit(base, size);
+    fn_8000C384(0);
+    VIConfigure(lbl_804D4020);
+    VISetNextFrameBuffer(lbl_804D3FF0);
+    lbl_804D3FF8 = lbl_804D3FF4;
+    VISetBlack(TRUE);
+    VIFlush();
+    VIWaitForRetrace();
+    VIWaitForRetrace();
+    VIWaitForRetrace();
+    VISetBlack(FALSE);
+    MemFree(tmpFifo, "Cube.cpp", 0x6F2);
+}
 // TODO (not drafted yet, 0x11C bytes at 0x8000B970): fn_8000B970
 // TODO (not drafted yet, 0x1D0 bytes at 0x8000BA8C): fn_8000BA8C
-// TODO (not drafted yet, 0x3D4 bytes at 0x8000BC5C): fn_8000BC5C
-// TODO (not drafted yet, 0x2F8 bytes at 0x8000C030): fn_8000C030
-// TODO (not drafted yet, 0x5B8 bytes at 0x8000C384): fn_8000C384
-// TODO (not drafted yet, 0x4EC bytes at 0x8000C93C): fn_8000C93C
-// TODO (not drafted yet, 0x1FC bytes at 0x8000CE28): fn_8000CE28
+// One of the view rectangles fn_8000BC5C can select (in fractions of the frame buffer).
+struct ViewRect {
+    float x, y, w, h;
+    float aspect;     // 0x10
+    float fovScale;   // 0x14
+    int clear;        // 0x18: draw a full screen quad first
+};
+extern ViewRect lbl_8034EEAC[];
+extern int lbl_804D4064;
+extern float lbl_804D2554;
+extern float lbl_804D2558;
+extern int gWideScreen;
+void AnimSetRect(float x0, float y0, float x1, float y1);
+extern "C" {
+void* fn_800C6448(void);
+void fn_8004320C(void* obj, Mtx out);
+void fn_8010CF00(void);
+void fn_801D8FC8(void);
+void fn_8000FF7C(void);
+void fn_8010F7EC(void);
+}
+
+// Selects a view rectangle (-1: the current one): viewport, scissor, aspect, and optionally a clearing quad.
+extern "C" void fn_8000BC5C(int index) {
+    CameraState* c = &lbl_803CFF80;
+    ViewRect* v = index == -1 ? &lbl_8034EEAC[lbl_804D4064] : &lbl_8034EEAC[index];
+    float x = v->x * lbl_804D2568;
+    float w = v->w * lbl_804D2568;
+    float y = v->y * lbl_804D256C;
+    float h = v->h * lbl_804D256C;
+
+    GXSetViewport(x, y, w, h, 0.0f, 1.0f);
+    int left = (int)x;
+    int top = (int)y;
+    GXSetScissor(left, top, (u32)(int)w, (u32)(int)h);
+    lbl_804D2554 = v->aspect;
+    gAspectScale = gWideScreen != 0 ? 1.7f * lbl_804D2554 : 1.28f * lbl_804D2554;
+    lbl_804D2558 = v->fovScale;
+    lbl_804D400C.x0 = left;
+    lbl_804D400C.x1 = (short)(x + w);
+    lbl_804D400C.y0 = top;
+    lbl_804D400C.y1 = (short)(y + h);
+    AnimSetRect(v->x, v->y, v->x + v->w, v->y + v->h);
+    if (v->clear != 0) {
+        Mtx model;
+        Mtx44 nrm;    // retail's frame gives these two 0x40 bytes each
+        Mtx44 view;
+        GXColor color = {255, 255, 255, 255};
+
+        fn_8004320C(fn_800C6448(), model);
+        PSMTXConcat(c->pos, model, (float(*)[4])view);
+        GXLoadPosMtxImm((float(*)[4])view, 0);
+        PSMTXInvXpose((float(*)[4])view, (float(*)[4])nrm);
+        GXLoadNrmMtxImm((float(*)[4])nrm, 0);
+        GXSetCurrentMtx(0);
+        lbl_804D4038 = 1;
+        GfxSetVtxDesc(5);
+        GfxSetMaterial(0);
+        GXSetTevKColor(GX_KCOLOR0, color);
+        fn_8010CF00();
+        fn_801D8A68(1);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetColorUpdate(GX_TRUE);
+        GfxSetCullMode(0);
+        GXSetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
+        GXBegin(GX_QUADS, GX_VTXFMT5, 4);
+        GXPosition3f32(-30000.0f, 29950.0f, -30000.0f);
+        GXPosition3f32(-30000.0f, 29950.0f, 30000.0f);
+        GXPosition3f32(30000.0f, 29950.0f, 30000.0f);
+        GXPosition3f32(30000.0f, 29950.0f, -30000.0f);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetColorUpdate(GX_TRUE);
+        fn_8000FF7C();
+        fn_801D8FC8();
+        fn_8010F7EC();
+        fn_800092CC();
+    }
+}
+extern int lbl_804D4044;    // display copy gamma
+extern int lbl_804D4028;
+extern int lbl_804D40F4;    // frame swap in progress
+extern char lbl_804D40F8;   // set once lbl_804D40F4 has been initialised
+extern u32 lbl_804D402C;    // retrace count of the last swap
+extern u32 lbl_804D4030;    // retraces to wait before aborting a frame
+extern int lbl_804D2524;    // VI is still blanked
+extern int lbl_804D40D4;    // tick of the last swap
+extern int lbl_804D40D8;    // frame time in ticks
+void MemNop();
+void StreamUpdate();
+void StreamHeapFlush();
+void ClockFreeTexturePages();
+extern "C" {
+void fn_8000C93C(void);
+void fn_8000CE28(void);
+void fn_80007254(u8* vfilter, float gamma, float scale);
+}
+
+// Retail has this same block in fn_8000C384 and fn_8000C93C.
+static inline void DispCopyModeSetup() {
+    GXSetDispCopySrc(0, 0, lbl_804D4020->fbWidth, lbl_804D4020->efbHeight);
+    GXSetDispCopyDst(lbl_804D4020->fbWidth, lbl_804D4020->xfbHeight);
+    GXSetDispCopyYScale((float)lbl_804D4020->xfbHeight / (float)lbl_804D4020->efbHeight);
+    GXSetCopyFilter(lbl_804D4020->aa, lbl_804D4020->sample_pattern, GX_TRUE, lbl_804D4020->vfilter);
+}
+
+// Shows the frame just copied and switches to the other frame buffer. Retail has this same block in fn_8000C030 and
+// fn_8000C93C.
+static inline void ShowFrame() {
+    VISetNextFrameBuffer(lbl_804D3FF8);
+    if (lbl_804D2524 != 0) {
+        VISetBlack(FALSE);
+        lbl_804D2524 = 0;
+    }
+    VIFlush();
+    VIWaitForRetrace();
+    lbl_804D3FF8 = lbl_804D3FF8 == lbl_804D3FF0 ? lbl_804D3FF4 : lbl_804D3FF0;
+}
+
+// Sets up the EFB to XFB copy from the current video mode and gamma. Retail has this same block in fn_800065D8 and
+// fn_8000C030.
+static inline void DispCopySetup() {
+    u8 vfilter[7];
+    float gamma;
+
+    GXSetDispCopyGamma((GXGamma)lbl_804D4044);
+    GXSetDispCopySrc(0, 0, lbl_804D4020->fbWidth, lbl_804D4020->efbHeight);
+    GXSetDispCopyDst(lbl_804D4020->fbWidth, lbl_804D4020->xfbHeight);
+    GXSetDispCopyYScale((float)lbl_804D4020->xfbHeight / (float)lbl_804D4020->efbHeight);
+    gamma = lbl_804D2560 + lbl_804D4094;
+    if (gamma < 0.0f) {
+        gamma = 0.0f;
+    } else if (gamma > 2.0f) {
+        gamma = 2.0f;
+    }
+    fn_80007254(vfilter, gamma, lbl_804D2564);
+    GXSetCopyFilter(lbl_804D4020->aa, lbl_804D4020->sample_pattern, GX_TRUE, vfilter);
+}
+
+// Copies the frame out and shows it, loading textures while GX finishes drawing.
+extern "C" void fn_8000C030(void) {
+    if (lbl_804D40F8 == 0) {
+        lbl_804D40F4 = 1;
+        lbl_804D40F8 = 1;
+    }
+    DispCopySetup();
+    if (lbl_804D40F4 == 0) {
+        if (lbl_804D4028 != 0) {
+            fn_8000C93C();
+            return;
+        }
+        GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
+        GXSetColorUpdate(GX_TRUE);
+        MemNop();
+        GXCopyDisp(lbl_804D3FF8, lbl_804D2580 & 1);
+        lbl_804D40D8 = OSGetTick() - lbl_804D40D4 - lbl_804D40DC;
+        lbl_804D40F0 = 0;
+        lbl_804D40DC = 0;
+        GXFlush();
+        GXSetDrawDoneCallback(fn_8000C328);
+        GXSetDrawDone();
+        GXFlush();
+        OSTick start = OSGetTick();
+        while (lbl_804D40F0 == 0) {
+            OSTick now = OSGetTick();
+            lbl_804D40EC += fn_80286EAC();
+            if ((float)OSTicksToMilliseconds(now - start) > 150.0f) {
+                fn_8000C93C();
+                return;
+            }
+        }
+        lbl_804D40D4 = OSGetTick();
+        StreamUpdate();
+        StreamHeapFlush();
+        lbl_804D40D8 += OSGetTick() - lbl_804D40D4;
+        if (lbl_804D4048 != 0) {
+            int count;
+            while ((count = (int)VIGetRetraceCount()) < lbl_804D404C + (lbl_804D4048 + 1)) {
+                VIWaitForRetrace();
+            }
+            lbl_804D404C = count;
+        } else {
+            lbl_804D402C = VIGetRetraceCount();
+        }
+        ShowFrame();
+        lbl_804D40D4 = OSGetTick();
+    }
+    ClockFreeTexturePages();
+    lbl_804D40F4 = 0;
+}
+// Full-screen viewport and copy setup from the video mode; with partial 0 also the pixel format, gamma, culling and
+// the vertex formats 0..7.
+extern "C" void fn_8000C384(int partial) {
+    GXSetViewport(0.0f, 0.0f, lbl_804D4020->fbWidth, lbl_804D4020->efbHeight, 0.0f, 1.0f);
+    GXSetScissor(0, 0, lbl_804D4020->fbWidth, lbl_804D4020->efbHeight);
+    DispCopyModeSetup();
+    if (partial == 0) {
+        GXSetPixelFmt(GX_PF_RGBA6_Z24, GX_ZC_LINEAR);
+        GXCopyDisp(lbl_804D3FF8, GX_TRUE);
+        GXSetDispCopyGamma(GX_GM_1_0);
+        GfxSetCullMode(1);
+        GXClearVtxDesc();
+        GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
+        GXSetVtxDesc(GX_VA_NRM, GX_DIRECT);
+        GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+        GXSetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+        GXSetVtxDesc(GX_VA_TEX1, GX_DIRECT);
+        GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_NRM, GX_NRM_XYZ, GX_F32, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_S16, 10);
+        GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX1, GX_TEX_ST, GX_S16, 10);
+
+        GXClearVtxDesc();
+        GXSetVtxDesc(GX_VA_POS, GX_INDEX16);
+        GXSetVtxDesc(GX_VA_NRM, GX_INDEX16);
+        GXSetVtxDesc(GX_VA_CLR0, GX_INDEX16);
+        GXSetVtxDesc(GX_VA_TEX0, GX_INDEX16);
+        GXSetVtxDesc(GX_VA_TEX1, GX_INDEX16);
+        GXSetVtxAttrFmt(GX_VTXFMT6, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT6, GX_VA_NRM, GX_NRM_XYZ, GX_F32, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT6, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT6, GX_VA_TEX0, GX_TEX_ST, GX_S16, 10);
+        GXSetVtxAttrFmt(GX_VTXFMT6, GX_VA_TEX1, GX_TEX_ST, GX_S16, 10);
+
+        GXClearVtxDesc();
+        GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
+        GXSetVtxDesc(GX_VA_NBT, GX_DIRECT);
+        GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+        GXSetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+        GXSetVtxDesc(GX_VA_PNMTXIDX, GX_DIRECT);
+        GXSetVtxAttrFmt(GX_VTXFMT1, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT1, GX_VA_NBT, GX_NRM_NBT, GX_F32, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT1, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT1, GX_VA_TEX0, GX_TEX_ST, GX_S16, 12);
+
+        GXClearVtxDesc();
+        GXSetVtxDesc(GX_VA_PNMTXIDX, GX_DIRECT);
+        GXSetVtxDesc(GX_VA_POS, GX_INDEX16);
+        GXSetVtxDesc(GX_VA_NBT, GX_INDEX16);
+        GXSetVtxDesc(GX_VA_CLR0, GX_INDEX16);
+        GXSetVtxDesc(GX_VA_TEX0, GX_INDEX16);
+        GXSetVtxAttrFmt(GX_VTXFMT7, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT7, GX_VA_NBT, GX_NRM_NBT3, GX_F32, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT7, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT7, GX_VA_TEX0, GX_TEX_ST, GX_S16, 12);
+
+        GXClearVtxDesc();
+        GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
+        GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+        GXSetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+        GXSetVtxDesc(GX_VA_TEX1, GX_DIRECT);
+        GXSetVtxAttrFmt(GX_VTXFMT2, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT2, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT2, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT2, GX_VA_TEX1, GX_TEX_ST, GX_F32, 0);
+
+        GXClearVtxDesc();
+        GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
+        GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+        GXSetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+        GXSetVtxDesc(GX_VA_TEX1, GX_DIRECT);
+        GXSetVtxAttrFmt(GX_VTXFMT3, GX_VA_POS, GX_POS_XYZ, GX_S16, 4);
+        GXSetVtxAttrFmt(GX_VTXFMT3, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT3, GX_VA_TEX0, GX_TEX_ST, GX_S16, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT3, GX_VA_TEX1, GX_TEX_ST, GX_S16, 0);
+
+        GXClearVtxDesc();
+        GXSetVtxDesc(GX_VA_PNMTXIDX, GX_DIRECT);
+        GXSetVtxDesc(GX_VA_POS, GX_INDEX8);
+        GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+        GXSetVtxAttrFmt(GX_VTXFMT4, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+        GXSetVtxAttrFmt(GX_VTXFMT4, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+
+        GXClearVtxDesc();
+        GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
+        GXSetVtxAttrFmt(GX_VTXFMT5, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+    }
+}
+// Waits for GX to finish the frame; after lbl_804D4030 retraces it aborts the frame and re-initialises GX and VI.
+extern "C" void fn_8000C93C(void) {
+    int aborted = 0;
+
+    GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
+    GXSetColorUpdate(GX_TRUE);
+    DispCopyModeSetup();
+    GXCopyDisp(lbl_804D3FF8, GX_TRUE);
+    GXSetDrawSync(0xB00B);
+    lbl_804D402C = 0;
+    while (GXReadDrawSync() != 0xB00B && !aborted) {
+        if (lbl_804D402C >= lbl_804D4030) {
+            OSReport("---------WARNING : ABORTING FRAME----------\n");
+            aborted = 1;
+            fn_8000CE28();
+
+            GXRenderModeObj* mode = lbl_804D4020;
+            void* buffer = MemAlloc(0x10000, "Cube.cpp", 0x6DF);
+            GXFifoObj* cpuFifo = GXGetCPUFifo();
+            void* base = GXGetFifoBase(cpuFifo);
+            u32 size = GXGetFifoSize(cpuFifo);
+            GXFifoObj fifo;
+
+            GXAbortFrame();
+            GXInitFifoBase(&fifo, buffer, 0x10000);
+            GXSetCPUFifo(&fifo);
+            GXSetGPFifo(&fifo);
+            RenderModeSetup(mode);
+            lbl_804D401C = GXInit(base, size);
+            fn_8000C384(0);
+            VIConfigure(lbl_804D4020);
+            VISetNextFrameBuffer(lbl_804D3FF0);
+            lbl_804D3FF8 = lbl_804D3FF4;
+            VISetBlack(TRUE);
+            VIFlush();
+            VIWaitForRetrace();
+            VIWaitForRetrace();
+            VIWaitForRetrace();
+            VISetBlack(FALSE);
+            MemFree(buffer, "Cube.cpp", 0x6F2);
+
+            GXSetGPMetric((GXPerf0)0x23, (GXPerf1)0x16);
+            // raw BP and XF register loads
+            GXWGFifo.u8 = 0x61;
+            GXWGFifo.u32 = 0x2402C004;
+            GXWGFifo.u8 = 0x61;
+            GXWGFifo.u32 = 0x23000020;
+            GXWGFifo.u8 = 0x10;
+            GXWGFifo.u16 = 0;
+            GXWGFifo.u16 = 0x1006;
+            GXWGFifo.u32 = 0x84400;
+        }
+    }
+    ShowFrame();
+}
+// Diagnoses a GP hang from the XF/rasterizer metrics and the FIFO status (as the SDK demo library does).
+extern "C" void fn_8000CE28(void) {
+    u32 xfWaitOut0, xfWaitIn0, clocks0, rasBusy0;
+    u32 xfWaitOut1, xfWaitIn1, clocks1, rasBusy1;
+    GXBool readIdle, cmdIdle, junk;
+    GXBool xfOutStopped, xfInStopped, clocksRunning, rasRunning;
+
+    GXReadXfRasMetric(&xfWaitIn0, &xfWaitOut0, &rasBusy0, &clocks0);
+    GXReadXfRasMetric(&xfWaitIn1, &xfWaitOut1, &rasBusy1, &clocks1);
+    xfOutStopped = (xfWaitOut1 - xfWaitOut0) == 0;
+    xfInStopped = (xfWaitIn1 - xfWaitIn0) == 0;
+    clocksRunning = (clocks1 - clocks0) != 0;
+    rasRunning = (rasBusy1 - rasBusy0) != 0;
+    GXGetGPStatus(&junk, &junk, &readIdle, &cmdIdle, &junk);
+    OSReport("GP status %d%d%d%d%d%d --> ", readIdle, cmdIdle, xfOutStopped, xfInStopped, clocksRunning, rasRunning);
+    if (!xfInStopped && clocksRunning) {
+        OSReport("GP hang due to XF stall bug.\n");
+    } else if (!xfOutStopped && xfInStopped && clocksRunning) {
+        OSReport("GP hang due to unterminated primitive.\n");
+    } else if (!cmdIdle && xfOutStopped && xfInStopped && clocksRunning) {
+        OSReport("GP hang due to illegal instruction.\n");
+    } else if (readIdle && cmdIdle && xfOutStopped && xfInStopped && clocksRunning && rasRunning) {
+        OSReport("GP appears to be not hung (waiting for input).\n");
+    } else {
+        OSReport("GP is in unknown state.\n");
+    }
+}
 // TODO (not drafted yet, 0xBA0 bytes at 0x8000D084): fn_8000D084
