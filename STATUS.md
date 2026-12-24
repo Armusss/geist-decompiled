@@ -1420,7 +1420,7 @@ game/Cube, 66/112 -> 67/112:
   resize and re-checks the clip index; new BufferArray<T>::Resize (game/bufarray.h) and record lookup inlines.
 
 ### 2026-12-24 opus-1 p83 (Phase 1 first source: the last 22 functions of game/u_8008DCDC; not flipped)
-- unit.py: 29/67 -> 37 match or better; 0 undrafted. Matched: fn_8008ED30, fn_800913EC, fn_80092428, fn_80093250.
+- unit.py: 28/67 -> 32/67 match; 0 undrafted. Matched: fn_8008ED30, fn_800913EC, fn_80092428, fn_80093250.
 - Drafts (positional diffs): fn_8008DCDC 57, fn_8008E824 72, fn_8008E964 7 (r5/r7 swap), fn_8008EA9C 75,
   fn_8008EBE0 78, fn_8008F0EC 74, fn_8008F230 81, fn_8008F378 86, fn_8008F4F0 72, fn_8008FFFC 73,
   Fn800901AC__Fii 75, fn_800902F0 6 (r9/r10 swap), fn_80090390 81, fn_800904F0 75, fn_80090634 55,
