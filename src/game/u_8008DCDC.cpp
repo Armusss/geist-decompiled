@@ -176,7 +176,7 @@ struct AnimRecSet {
 
 extern AnimRecSet* lbl_804D4724;
 
-extern "C" void fn_80092E88(AnimEntry* e, int track, Vec3* out, float time);
+extern "C" void fn_80092E88(const AnimEntry* e, int track, Vec3* out, float time);
 struct AnimBonePose;
 struct AnimMask;
 
@@ -1533,13 +1533,14 @@ void fn_800929C0(AnimEntry* e, int track, Quat* out, float time) {
     }
 }
 // Position of clip track `track` at `time`, interpolated between its keys.
-void fn_80092E88(AnimEntry* e, int track, Vec3* out, float time) {
+void fn_80092E88(const AnimEntry* e, int track, Vec3* out, float time) {
+    int i;
     AnimTrackInfo* info = &e->tracks[track];
     AnimRotKey* keys = e->rotKeys + info->posFirst;
     int count = info->posCount;
+    i = 0;
     float t = 0.0f > time ? 0.0f : time;
-    int i;
-    for (i = 0; i < count && t > (float)keys[i].time; i++) {
+    for (; i < count && t > (float)keys[i].time; i++) {
     }
     if (i == count) {
         const Vec3* p = &e->positions[keys[i - 1].index];
@@ -1554,14 +1555,16 @@ void fn_80092E88(AnimEntry* e, int track, Vec3* out, float time) {
     } else {
         const Vec3* from = &e->positions[keys[i - 1].index];
         const Vec3* to = &e->positions[keys[i].index];
+        float x0 = from->x;
+        float y0 = from->y;
+        float z0 = from->z;
+        float x1 = to->x;
+        float y1 = to->y;
+        float z1 = to->z;
         float ratio = ClampF((t - (float)keys[i - 1].time) / (float)(keys[i].time - keys[i - 1].time), 0.0f, 1.0f);
-        float inv = 1.0f - ratio;
-        float x = from->x * inv + to->x * ratio;
-        float y = from->y * inv + to->y * ratio;
-        float z = from->z * inv + to->z * ratio;
-        out->x = x;
-        out->y = y;
-        out->z = z;
+        out->x = x0 * (1.0f - ratio) + x1 * ratio;
+        out->y = y0 * (1.0f - ratio) + y1 * ratio;
+        out->z = z0 * (1.0f - ratio) + z1 * ratio;
     }
 }
 // Sums the sizes of all animations (total, and loaded ones of type 1 or 4).

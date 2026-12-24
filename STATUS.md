@@ -56,7 +56,8 @@ Compiler and flags (G4):
   approved on 2026-11-15 with const pointers).
 - Units on GC/2.0 (all with user approval): u_8012071C (qsort comparators); u_800E0CB8, u_800D32E8, u_8009DE94,
   u_8016D170, u_8016D6BC (2026-11-15; u_8016D170/u_8016D6BC are splits of u_8016C244 + Msx); u_801D8FD4 and
-  u_801D4738 (2026-11-22; u_801D4738 not yet fully matched); u_8029B070 (23/23, copy-ctor vptr order) and
+  u_801D4738 (2026-11-22; u_801D4738 not yet fully matched); u_8008DCDC (2026-12-24: fn_80092E88
+  with a const AnimEntry* is 0 diffs on 2.0 and 9, the pre-stwu loads, on 1.3.2; the other 66 functions are the same on both); u_8029B070 (23/23, copy-ctor vptr order) and
   u_8028A8D4 (String copy ctor 6->0) (2026-11-28, "nothing else changes").
 - Units on GC/2.6 (library code, not game code): MSL C, Runtime, TRK, MusyX, zlib, Gecko_ExceptionPPC (2026-10-14:
   per-file `-str nopool`, `-RTTI on`, `extab_padding=[0x02,0x55]`; local std::exception header), and all 17 ODE
@@ -135,7 +136,7 @@ Only items the original shows as unanswered. The original does not record answer
 - u_8028A8D4 `~ScreenEffectSlot` placement at 0x8028B258: needs `#pragma auto_inline on` around the dtor (rule allows
   only `off`) or a file split at 0x8028B2A0. Bring to the user only once the unit is otherwise 41/41.
 - u_800C6E8C: re-test GC/2.0 once more is drafted, then ask (2026-11-22).
-- u_8008DCDC: GC/2.0 candidate (fn_80092E88 loads via r3 before stwu; untested), plus a class name and rename for the
+- u_8008DCDC: a class name and rename for the
   Buffer-derived record array (vtable lbl_80398608, AnimRecordSize__Fv -> member) (2026-11-20).
 - u_8007EE68: the no-game-data rule was kept (2026-11-29); only reopens if a build-time asset extraction is proposed.
 - Unanswered in the original (2026-11-15..20 lists, may have been settled implicitly by the 2026-11-21 approvals):

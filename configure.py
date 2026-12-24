@@ -666,7 +666,7 @@ config.libs = [
             Object(Matching, "game/u_80085E50.cpp"),  # string table
             Object(NonMatching, "game/AppMain.c"),  # guess
             Object(NonMatching, "game/u_800886C8.cpp"),  # guess
-            Object(NonMatching, "game/u_8008DCDC.cpp"),  # guess
+            Object(NonMatching, "game/u_8008DCDC.cpp", mw_version="GC/2.0"),  # animation; GC/2.0: const-pointer pre-stwu loads in fn_80092E88 (STATUS G4)
             Object(NonMatching, "game/u_80093BF0.cpp"),  # split from u_8008DCDC (2D drawing)
             Object(NonMatching, "game/Shadow2.cpp"),  # guess
             Object(Matching, "game/Memory.cpp"),  # guess
