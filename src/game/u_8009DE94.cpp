@@ -2901,6 +2901,57 @@ unsigned int OwnerId(Owner* owner)
     return slot;
 }
 
+// One entry of a definition's model table.
+struct AgentModel {
+    int model;                     // 0x00
+    int f04;                       // 0x04
+    int f08;                       // 0x08
+};
+
+// The definition record as the agent set-up reads it (AINeoAgentDef below is the block-copy view).
+struct AgentTemplate {
+    unsigned long key;             // 0x000  name hash
+    unsigned char pad04[0x08];
+    unsigned long f0C;             // 0x00C  the record is only usable when these three are set
+    unsigned long f10;             // 0x010
+    unsigned long f14;             // 0x014
+    unsigned char pad18[0x04];
+    int f1C;                       // 0x01C
+    unsigned char pad20[0x10];
+    int f30;                       // 0x030
+    unsigned char pad34[0x08];
+    AgentModel models[10];         // 0x03C  entry 4 is the body
+    unsigned char padB4[0x2C];
+    float fE0;                     // 0x0E0  zone radius
+    unsigned char padE4[0x28];
+    int f10C[4];                   // 0x10C
+    unsigned char pad11C[0x18];
+    int f134;                      // 0x134
+    int f138;                      // 0x138
+    unsigned long f13C;            // 0x13C
+    unsigned long f140;            // 0x140
+    unsigned long f144;            // 0x144
+    unsigned char pad148[0x24];
+    int f16C;                      // 0x16C  extra trail
+    unsigned char pad170[0x04];
+    unsigned long f174;            // 0x174
+};
+
+// The record an agent is created from (0x34 bytes, one per static slot).
+struct AgentSpawn {
+    unsigned long key;             // 0x00  definition name hash
+    int f04;                       // 0x04
+    int flags;                     // 0x08
+    unsigned long f0C;             // 0x0C
+    unsigned long f10;             // 0x10
+    unsigned long f14;             // 0x14
+    Vec3 pos;                      // 0x18
+    Vec3 rot;                      // 0x24
+    unsigned long selection;       // 0x30
+};
+
+class HashList;
+
 // ---------------------------------------------------------------------------
 // Per-frame AI agent update.
 //
@@ -2913,21 +2964,34 @@ struct AgentSlot {
     int ix;                        // 0x24
     int iy;                        // 0x28
     int iz;                        // 0x2C
-    unsigned char pad30[0x08];
+    void (*handler)(int msg, void* data);  // 0x30
+    unsigned char pad34[0x04];
     unsigned int id;               // 0x38
     unsigned char pad3C[0x10];
     unsigned int flags;            // 0x4C
-    unsigned char pad50[0x34];
+    unsigned char pad50[0x27];
+    unsigned char f77;             // 0x77
+    unsigned char pad78[0x0C];
     float posX;                    // 0x84
     float posY;                    // 0x88
     float posZ;                    // 0x8C
-    unsigned char pad90[0x3C];
+    int bounds[6];                 // 0x90  box: min x, y, z, max x, y, z
+    int bounds2[6];                // 0xA8  the same, second box
+    void* boneBoxes;               // 0xC0
+    AgentTemplate* def;            // 0xC4  definition record
+    AgentSpawn* spawn;             // 0xC8  record the agent was created from
     int fCC;                       // 0xCC
     int fD0;                       // 0xD0
-    unsigned char padD4[0x18];
+    int fD4;                       // 0xD4
+    int fD8;                       // 0xD8  assets named by the definition
+    int fDC;                       // 0xDC
+    int fE0;                       // 0xE0
+    int fE4;                       // 0xE4
+    AgentModel* models;            // 0xE8  the definition's model table
     int fEC;                       // 0xEC
-    int fF0;                       // 0xF0
-    unsigned char padF4[0x08];
+    char* bones;                   // 0xF0  bone matrices (fD0 records of 0x1C bytes)
+    float fF4;                     // 0xF4
+    float fF8;                     // 0xF8
     void (*cbFC)(AgentSlot*);      // 0xFC
     void (*cb100)(AgentSlot*);     // 0x100
     int (*cb104)(AgentSlot*);      // 0x104  0 ends the agent's update
@@ -2936,9 +3000,12 @@ struct AgentSlot {
     void (*cb110)(AgentSlot*);     // 0x110
     void (*cb114)(AgentSlot*);     // 0x114
     float (*cb118)(AgentSlot*);    // 0x118
-    unsigned char pad11C[0x0C];
+    unsigned char pad11C[0x04];
+    int f120;                      // 0x120
+    int f124;                      // 0x124
     int f128;                      // 0x128
-    unsigned char pad12C[0x0C];
+    int f12C;                      // 0x12C
+    unsigned char pad130[0x08];
     float f138;                    // 0x138
     float f13C;                    // 0x13C
     float f140;                    // 0x140
@@ -2955,23 +3022,40 @@ struct AgentSlot {
     float f254;                    // 0x254
     unsigned char pad258[0x18];
     unsigned char sub270[0x50];    // 0x270
-    unsigned char pad2C0[0x330];
+    unsigned char pad2C0[0x32C];
+    int f5EC;                      // 0x5EC
     void* extra;                   // 0x5F0
-    unsigned char pad5F4[0x18];
+    void* phys;                    // 0x5F4  capsule object of the physics space
+    int f5F8;                      // 0x5F8
+    int f5FC;                      // 0x5FC
+    int f600;                      // 0x600
+    int (*f604)(void*, unsigned int); // 0x604
+    int f608;                      // 0x608
     int f60C;                      // 0x60C  actor this agent rides on (-1 = none)
     int rideX, rideY, rideZ;       // 0x610  that actor's position last frame
-    unsigned char pad61C[0x0C];
+    unsigned char pad61C[0x04];
+    int f620;                      // 0x620  picked at random from the definition's four
+    unsigned char pad624[0x04];
     unsigned char sound[0x30];     // 0x628
-    unsigned char zone[0x2A0];     // 0x658
+    unsigned char zone[0x3C];      // 0x658
+    unsigned char zoneList[0x200]; // 0x694  0x20 entries for the zone
+    unsigned char f894[0x58];      // 0x894
+    int emitter;                   // 0x8EC
+    int f8F0;                      // 0x8F0
+    unsigned char pad8F4[0x04];
     int state;                     // 0x8F8
     float f8FC;                    // 0x8FC
     float f900;                    // 0x900  zone radius
-    unsigned char pad904[0x10];
+    float f904;                    // 0x904
+    int f908;                      // 0x908
+    HashList* hashes;              // 0x90C
+    int f910;                      // 0x910
     int f914;                      // 0x914
-    unsigned char pad918[0x04];
+    float f918;                    // 0x918
     float f91C;                    // 0x91C
     short stepCount;               // 0x920  updates per frame
     short step;                    // 0x922
+    int f924;                      // 0x924
 };
 
 // Default state tallies, copied into a local each frame.
@@ -3396,9 +3480,9 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
         // Reset path: rebuild the placement from the agent's integer position.
         agent->f138 = dt;
         handle = AgentLiveHandle(agent->id);
-        AnimTrackAnimate(handle, agent->fCC, agent->fD0, (void*)agent->fF0);
+        AnimTrackAnimate(handle, agent->fCC, agent->fD0, agent->bones);
         place = fn_8003AA9C(agent->fCC, 0, 0);
-        place = fn_8003A1F0(agent->fCC, agent->fF0, place);
+        place = fn_8003A1F0(agent->fCC, (int)agent->bones, place);
         PlacementToMatrix((Mtx34*)(void*)agent, (PlaceF*)place);
         if (HasCondition(agent->sub270, 0x1B) == 0)
             fn_800A8500(agent);
@@ -4062,5 +4146,340 @@ extern "C" void fn_800A6054(int type, unsigned char* data, int size)
     }
 }
 
-// TODO fn_800A6198 (0xD80 bytes): not drafted yet; declared only (an empty body would be inlined into callers) (unit is NonMatching).
-extern "C" void fn_800A6198(int slot, void* data);
+int MinigameGetScratch(void);
+int ZoneHasFlags(const char* name, unsigned long mask);
+void ActorFn8002378C(Actor* actor, int id, int placement, int msgFn, int boundsMin, int boundsMax, int flags);
+int ActorMessageDispatch(int msg, int* data);
+int Fn800F840C(int emitter, int a, int b);
+int Rand(void);
+int Fn800DF814(unsigned long table, int key);
+int FollowOffsetUpdate(void* self);
+void FollowOffsetReset(void* self);
+int NavTrack(Actor* actor);
+void Fn800F7F5C(int a, int b, int c, int d, void* e, float f);
+struct ScannableBeam;
+int ScannableBeamInit(ScannableBeam* beam);
+void ActorFn800231A8(Actor* actor);
+const char* OLTFindValue(unsigned long table, int id);
+int ModelBoneCount(int model);
+void* ModelBoneBoxes(int model);
+int ModelAnimate(int model, char* bones, int frame);
+void ModelSetMatrix(int model, Mtx34* m, char* bones);
+void ZoneInit(void* zone, Actor* owner, IVec3* pos, void* list, int count, float radius);
+void ZoneObjectSetSlot14(ZoneObject* obj, unsigned long value);
+void ZoneSetCallback(void* zone, int a, int (*callback)(int, Actor*, Actor*), int b, Actor* owner);
+void ZoneFlagSet(ZoneList* list, int flag, int on);
+int AssetFind(unsigned long table, unsigned long key);
+void ExtraTrailInit(ExtraHolder* holder, unsigned long handle, unsigned long model, char* bones, unsigned long hash);
+int SelectionSetTest(unsigned long id);
+void ActorRefreshHostState(Actor* actor, int state);
+void ObjSendC00(void* object, int value);
+extern "C" int fn_800FC3B8(int what);
+extern "C" void fn_8003F0D4(int model);
+extern "C" int fn_800391DC(int model);
+extern "C" int fn_80090EA4(int id, int model);
+extern "C" int fn_800F8A30(int id);
+extern "C" int fn_800EB1B8(int id, int index);
+extern "C" void fn_801627A4(void* owner, void* out, int value);
+extern "C" void fn_800BBCA8(void* agent);
+extern "C" void fn_800BAEE4(void* agent, int mode);
+extern "C" void fn_800B4F98(void* agent);
+extern "C" void fn_800B35D0(void* agent);
+extern "C" void fn_800C6F58(void* agent);
+extern "C" void fn_800B6D58(void* agent);
+extern "C" void fn_800B6D04(void* agent, void* callback);
+extern "C" void fn_800B5BF8();
+extern "C" void fn_800B5028();
+extern "C" void fn_800B5E10(AgentSlot* agent);
+extern "C" void fn_800B2DC8(AgentSlot* agent);
+extern "C" int fn_800B2D00(void* unused, unsigned int handle);
+extern "C" float fn_800C4A30(AgentSlot* agent);
+extern "C" int fn_801D54E8(void);
+extern "C" void* fn_801D5694(float radius, float length, int owner, int mat, int material, int cat, int dir,
+                             Vec3* offset, int noBody);
+extern "C" void fn_801D52E0(void* object, Mtx34* m);
+extern "C" void fn_801D556C(void* object);
+extern "C" void fn_801BDE6C(unsigned long hash, void* agent);
+extern "C" void fn_801BEABC(unsigned long hash, int arg, void* agent);
+extern "C" int fn_80212814(int id, int a, int b, int c, int d, int e);
+
+// Name query (message 0x41E). Retail loads the target before constructing the reply String, so the query is an
+// inline taking the target and the hash (the same helper as in u_80064FD4 and others).
+static inline int AgentQueryName(int target, unsigned long hash)
+{
+    QueryMsg q;
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    SendMsg(target, 0x41E, &q);
+    return *(int*)&q.result;
+}
+
+// The handle of an agent slot: its index in the slot array under type 0x13. Retail expands the division twice.
+static inline int AgentSlotHandle(AgentSlot* agent)
+{
+    return ((((char*)agent - (char*)lbl_804D47D0) / 0x928) & 0xFFFFFF) | 0x13000000;
+}
+
+// Message 0xC02: attach (or detach) an asset.
+struct AgentAssetMsg {
+    int sender;                    // 0x00  not set
+    int asset;                     // 0x04
+    int f08;                       // 0x08
+    int f0C;                       // 0x0C
+};
+
+// 0x800A6198: sets up agent slot `slot` from the spawn record `data`. The slot is marked dead (state 7) when the
+// definition is missing, or when the unlocked mini-game set does not have its character.
+extern "C" void fn_800A6198(int slot, void* data)
+{
+    AgentSpawn* spawn = (AgentSpawn*)data;
+    AgentSlot* agent;
+    int found = -1;
+    int i;
+    int mode;
+    int allowed;
+
+    for (i = 0; i < lbl_804D47CC; i++) {
+        if (spawn->key == ((AgentTemplate*)lbl_804D47D4)[i].key) {
+            found = i;
+            break;
+        }
+    }
+    if (found < 0 || found >= lbl_804D47CC || ((AgentTemplate*)lbl_804D47D4)[found].f0C == 0 ||
+        ((AgentTemplate*)lbl_804D47D4)[found].f10 == 0 || ((AgentTemplate*)lbl_804D47D4)[found].f14 == 0) {
+        ((AgentSlot*)lbl_804D47D0)[slot].state = 7;
+        return;
+    }
+
+    mode = fn_802A1D04();
+    if (mode == 2 || mode == 1) {
+        if (MinigameGetScratch() != 0 && fn_800FC3B8(8) == 0) {
+            unsigned long key = ((AgentTemplate*)lbl_804D47D4)[found].key;
+            if (key == 0xF83F8EF6 || key == 0x70E9C213 || key == 0x570B183D || key == 0xF63E7769 ||
+                key == 0x745A81AE || key == 0x8FA80B9E || key == 0x0BE90C1A || key == 0x3585F2ED ||
+                key == 0xBEA8CA88 || key == 0x80F3B697) {
+                ((AgentSlot*)lbl_804D47D0)[slot].state = 7;
+                return;
+            }
+        }
+        switch ((int)((AgentTemplate*)lbl_804D47D4)[found].key) {
+        case 0x3585F2ED:
+        case (int)0xF63E7769:
+            allowed = ZoneHasFlags("RaimiAndRabbit", mode == 2 ? 1 : 2);
+            break;
+        case 0x70E9C213:
+        case 0x745A81AE:
+            allowed = ZoneHasFlags("TowelGirlAndBat", mode == 2 ? 1 : 2);
+            break;
+        case 0x570B183D:
+        case (int)0x8FA80B9E:
+            allowed = ZoneHasFlags("ChefAndRat", mode == 2 ? 1 : 2);
+            break;
+        case 0x0BE90C1A:
+        case (int)0xBEA8CA88:
+            allowed = ZoneHasFlags("VolksAndRoach", mode == 2 ? 1 : 2);
+            break;
+        case (int)0xF83F8EF6:
+        case (int)0x80F3B697:
+            allowed = ZoneHasFlags("AnnaSMGAndImp", mode == 2 ? 1 : 2);
+            break;
+        default:
+            allowed = 1;
+            break;
+        }
+        if (allowed == 0) {
+            ((AgentSlot*)lbl_804D47D0)[slot].state = 7;
+            return;
+        }
+    }
+
+    agent = &((AgentSlot*)lbl_804D47D0)[slot];
+    agent->spawn = spawn;
+    agent->def = &((AgentTemplate*)lbl_804D47D4)[found];
+    agent->f904 = (float)agent->def->f30;
+    agent->f908 = 0;
+    agent->f91C = 1.0f;
+    agent->stepCount = 1;
+    agent->f910 = 0;
+    agent->fF4 = 0.0f;
+    agent->fF8 = 9999999.0f;
+    agent->hashes = new HashList;
+    agent->f918 = -999999.0f;
+    ActorFn8002378C((Actor*)agent, AgentSlotHandle(agent), 0, (int)ActorMessageDispatch, (int)agent->bounds,
+                    (int)agent->bounds2, agent->spawn->flags);
+    agent->models = agent->def->models;
+    agent->fEC = 0;
+    agent->state = 2;
+    fn_8003F0D4(agent->def->models[1].model);
+    agent->fCC = fn_800391DC(agent->models[4].model);
+    agent->fD4 = fn_80090EA4((slot & 0xFFFFFF) | 0x13000000, agent->fCC);
+    agent->emitter = fn_800F8A30(agent->id);
+    if ((int)agent->def->f174 != 0) {
+        int effect = Fn800F8A98(agent->def->f174);
+        if (effect != -1 && Fn800F840C(agent->emitter, effect, 1) != 0) {
+            int part;
+            agent->f8F0 = effect;
+            part = fn_800EB1B8(effect, 0);
+            if (part != -1) {
+                Fn800F840C(agent->emitter, part, 9999);
+            }
+            part = fn_800EB1B8(effect, 1);
+            if (part != -1) {
+                Fn800F840C(agent->emitter, part, 9999);
+            }
+            fn_801627A4(agent, agent->f894, agent->def->f174);
+        }
+    } else {
+        agent->f8F0 = 0;
+    }
+    agent->f620 = Fn800DF814(0xE6BCD867, agent->def->f10C[Rand() % 4]);
+    agent->cb10C = (void (*)(AgentSlot*))FollowOffsetUpdate;
+    agent->cb108 = (void (*)(AgentSlot*))NavTrack;
+    agent->cb100 = fn_800B5E10;
+    agent->cbFC = fn_800B2DC8;
+    agent->f604 = fn_800B2D00;
+    agent->cb118 = fn_800C4A30;
+    agent->cb114 = 0;
+    agent->f128 = -1;
+    agent->f12C = -1;
+    agent->f120 = 0;
+    agent->f124 = 0;
+    agent->f5FC = 0;
+    agent->f600 = 0;
+    agent->f77 = 0;
+    agent->posX = agent->spawn->pos.x;
+    agent->posY = agent->spawn->pos.y;
+    agent->posZ = agent->spawn->pos.z;
+    agent->ix = (int)agent->posX;
+    agent->iy = (int)agent->posY;
+    agent->iz = (int)agent->posZ;
+    {
+        int second = AgentQueryName(agent->id, 0xDFF3097A);
+        int first = AgentQueryName(agent->id, 0x2DA8293C);
+        Fn800F7F5C(first, second, 0x141109BD, agent->id, (void*)1, 0.0f);
+    }
+    fn_800BBCA8(agent);
+    fn_800BAEE4(agent, 0);
+    fn_800B4F98(agent);
+    fn_800B35D0(agent);
+    FollowOffsetReset(agent);
+    fn_800C6F58(agent);
+    ScannableBeamInit((ScannableBeam*)agent);
+    fn_800B6D58(agent);
+    fn_800B6D04(agent, (void*)fn_800B5BF8);
+    fn_800B6D04(agent, (void*)fn_800B5028);
+    {
+        Mtx34 place;
+        MtxSetEuler(&place, &agent->spawn->rot);
+        place.m[9] = agent->spawn->pos.x;
+        place.m[10] = agent->spawn->pos.y;
+        place.m[11] = agent->spawn->pos.z;
+        PlacementToMatrix((Mtx34*)agent, (PlaceF*)&place);
+    }
+    ActorFn800231A8((Actor*)agent);
+
+    // The bone store is as large as the largest model of the definition needs.
+    if (agent->bones == 0) {
+        int count;
+        OLTFindValue(0xAC67AC45, AgentSlotHandle(agent));
+        OLTFindValue(0x87DE5E6A, agent->models[4].model);
+        count = ModelBoneCount(agent->models[4].model);
+        for (i = 5; i <= 9; i++) {
+            int other = ModelBoneCount(agent->models[i].model);
+            if (ModelBoneCount(agent->models[4].model) < other) {
+                OLTFindValue(0x87DE5E6A, agent->models[i].model);
+                if (count < ModelBoneCount(agent->models[i].model)) {
+                    count = ModelBoneCount(agent->models[i].model);
+                }
+            }
+        }
+        if (count > 0) {
+            Mtx34 m;
+            agent->bones = (char*)VAlloc(count * 0x1C);
+            ActorGetMatrix(&m, (Actor*)agent);
+            ModelAnimate(agent->models[4].model, agent->bones, 1);
+            ((Vec3*)(agent->bones + 0x10))->x = 0.0f;
+            ((Vec3*)(agent->bones + 0x10))->y = 0.0f;
+            ((Vec3*)(agent->bones + 0x10))->z = 0.0f;
+            ModelSetMatrix(agent->models[4].model, &m, agent->bones);
+            agent->fD0 = count;
+        }
+    }
+    agent->boneBoxes = ModelBoneBoxes(agent->fCC);
+    ActorUpdateBoneBounds(agent);
+    agent->f900 = agent->def->fE0;
+    agent->f138 = 0.0f;
+    agent->f13C = 1e20f;
+    agent->f140 = 0.0f;
+    ZoneInit(agent->zone, (Actor*)agent, (IVec3*)&agent->ix, agent->zoneList, 0x20, agent->f900);
+    ZoneObjectSetSlot14((ZoneObject*)agent->zone, 0);
+    ZoneSetCallback(agent->zone, (int)fn_800A5558, (int (*)(int, Actor*, Actor*))fn_800A5558, (int)fn_800A5558,
+                    (Actor*)agent);
+    ZoneFlagSet((ZoneList*)agent->zone, 0, 1);
+    ZoneFlagSet((ZoneList*)agent->zone, 2, 0);
+    ZoneFlagSet((ZoneList*)agent->zone, 0x13, 0);
+    ZoneFlagSet((ZoneList*)agent->zone, 10, 0);
+    if (agent->flags & 0x10000) {
+        AgentSaveMsg msg;
+        msg.slot = agent;
+        msg.value = 0;
+        agent->handler(0xC00, &msg);
+    }
+    agent->f608 = AssetFind(0xFFFFFFFF, spawn->f0C);
+    agent->f60C = -1;
+    agent->f8FC = 0.0f;
+    agent->f914 = 0;
+    agent->phys = 0;
+    if (fn_80049940() == 0) {
+        Mtx34 m;
+        Vec3 center;
+        center.x = 0.0f;
+        center.y = 0.0f;
+        center.z = (float)(agent->bounds2[2] + agent->bounds2[5]) * 0.5f;
+        agent->phys = fn_801D5694(agent->f900, 1.2f * (float)(agent->bounds2[5] - agent->bounds2[2]), agent->id, -1,
+                                  AINeoNameHash("STEEL"), fn_801D54E8(), 2, &center, 1);
+        ActorGetMatrix(&m, (Actor*)agent);
+        fn_801D52E0(agent->phys, &m);
+        fn_801D556C(agent->phys);
+    }
+    if (agent->def->f16C != 0) {
+        agent->extra = VAlloc(0x20);
+        ExtraTrailInit((ExtraHolder*)agent->extra, agent->id, agent->fCC, agent->bones, agent->def->f16C);
+    } else {
+        agent->extra = 0;
+    }
+    agent->f5EC = 0;
+    agent->f5F8 = 0;
+    fn_801BDE6C(((AgentTemplate*)lbl_804D47D4)[found].f0C, agent);
+    fn_801BEABC(((AgentTemplate*)lbl_804D47D4)[found].f10, ((AgentTemplate*)lbl_804D47D4)[found].f1C, agent);
+    if (agent->def->f134 != 0 || agent->def->f138 != 0) {
+        AgentAssetMsg msg;
+        msg.f0C = 1;
+        msg.f08 = 0;
+        msg.asset = AssetFind(0xD9044CBB, 0x4A2FB1A9);
+        SendMsg(agent->id, 0xC02, &msg);
+        msg.asset = AssetFind(0xD9044CBB, 0xEAB66145);
+        SendMsg(agent->id, 0xC02, &msg);
+        msg.f08 = 1;
+        msg.asset = AssetFind(0xD9044CBB, agent->def->f134);
+        SendMsg(agent->id, 0xC02, &msg);
+        msg.f0C = 0;
+        msg.asset = AssetFind(0xD9044CBB, agent->def->f138);
+        SendMsg(agent->id, 0xC02, &msg);
+    }
+    agent->fD8 = AssetFind(0xF1754BF2, agent->def->f13C);
+    agent->fDC = AssetFind(0xF1754BF2, agent->def->f140);
+    agent->fE0 = AssetFind(0xF1754BF2, agent->def->f144);
+    agent->fE4 = AssetFind(0xD9044CBB, agent->def->f144);
+    {
+        int asset = AssetFind(0xFFFFFFFF, spawn->f10);
+        int sound = AssetFind(0xF1754BF2, spawn->f14);
+        fn_80212814(agent->id, asset, sound, 1, 0, 0);
+    }
+    if ((slot & 0xFFFFFF) < gNeoAgentExtraCount && SelectionSetTest(spawn->selection) == 0) {
+        ActorRefreshHostState((Actor*)agent, 0);
+        ObjSendC00(agent, 0);
+    }
+    agent->f924 = 0;
+}
