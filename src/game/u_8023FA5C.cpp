@@ -1,7 +1,7 @@
 // u_8023FA5C.cpp: "large actor" states, aiming and follow helpers (0x8023FA5C-0x80243B0C).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
-#include "game/string.h"
+#include "game/msg.h"
 
 // From a shared header: names of the ghost actions (the table itself is unused here).
 static const char* sActionNames[] = {
@@ -2227,13 +2227,6 @@ struct PlayerAnimSet {
 };
 
 // Message 0x41E payload sent to the host's model (name is a guess).
-struct DashAnimQuery {
-    Actor* mActor;  // 0x00
-    u32 mHash;      // 0x04
-    int mResult;    // 0x08
-    String mName;   // 0x0C
-};
-
 // Large actor object; only the words touched by the functions below are known.
 struct LargeActor {
     u8 mUnk00[0x38];              // 0x00
@@ -2272,8 +2265,7 @@ struct LargeActor {
     u8 mUnk1D6C[0x1DA0 - 0x1D6C]; // 0x1D6C
     int mUnk1DA0;                 // 0x1DA0
     u8 mUnk1DA4[0x26C4 - 0x1DA4]; // 0x1DA4
-    PlayerAnimSet** mAnimSets;    // 0x26C4
-    u8 mUnk26C8[0x26D8 - 0x26C8]; // 0x26C8
+    PlayerAnimSet* mAnimSets[5];  // 0x26C4, one per possession slot
     int mUnk26D8;                 // 0x26D8
 };
 
@@ -2341,32 +2333,42 @@ void PlayerDashCheck(Actor* actorBase)
 void PlayerDashStart(Actor* actorBase)
 {
     LargeActor* actor = (LargeActor*)actorBase;
-    DashAnimQuery query;
-    PlayerAnimSet* set;
+    int slot;
     int index;
 
     PlayerResetGunTimer(actorBase);
     actor->mUnk1DA0 = 0;
     if (actor->mHost != 0) {
-        query.mActor = actorBase;
-        query.mHash = 0x801EFD79;
-        query.mResult = 0;
-        if (SendMsg(actor->mHost->mModel, 0x41E, &query) != 0)
-            index = actor->mUnk7D0 + query.mResult * 2;
+        DashHost* host = actor->mHost;
+        int choice;
+        int found;
+
+        {
+            int model = host->mModel;
+            QueryMsg query;
+
+            *(int*)&query.result = 0;
+            query.hash = 0x801EFD79;
+            query.unk8 = 0;
+            found = SendMsg(model, 0x41E, &query);
+            choice = *(int*)&query.result;
+        }
+        if (found != 0)
+            index = actor->mUnk7D0 + choice * 2;
         else
             index = actor->mUnk7D0 +
-                    ActorPlayAnim(actor->mHost->mModel, 0x4AFBF22FUL, actor->mModel) * 2;
+                    ActorPlayAnim(host->mModel, 0x4AFBF22FUL, actor->mModel) * 2;
     } else {
         index = actor->mUnk7D0;
     }
-    set = actor->mAnimSets[PlayerInHost(actorBase)];
-    actor->mUnk98 = fn_800A1BC8(0x3506D0CE, set->mUnk28, actor->mUnk7CC, index, 0);
+    slot = PlayerInHost(actorBase);
+    actor->mUnk98 = fn_800A1BC8(0x3506D0CE, actor->mAnimSets[slot]->mUnk28, actor->mUnk7CC, index, 0);
     actor->mFlags |= 0x20020;
     actor->mUnk78 = 1;
     actor->mEventCallback = DashOnEvent;
     actor->mUnkA4 = 0x18;
     actor->mUnk26D8 = 0;
-    actor->mUnkF0 = fn_800A1BC8(set->mUnk14, set->mUnk1C, 0x2A1A099, 0, 0);
+    actor->mUnkF0 = fn_800A1BC8(actor->mAnimSets[slot]->mUnk14, actor->mAnimSets[slot]->mUnk1C, 0x2A1A099, 0, 0);
     actor->mUnkFC = 0x10;
     actor->mUnkE4 = 0;
     actor->mUnk1C00 = 0;
