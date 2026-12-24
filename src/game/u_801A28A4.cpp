@@ -790,14 +790,11 @@ int GeistA28A4FollowStateEnter(int actor)
     return 1;
 }
 
-// Follow target range check (0x801A4178): refreshes the follow target from the
-// actor's mode slot, then reports whether the target's value is still at least
-// the actor's configured range.
-int GeistA28A4FollowTargetRangeCheck(int actor)
+// Refreshes the follow target from the actor's active mode slot; true when the follow condition was raised.
+// The slot and target checks inline it (li r0,1 / li r0,0 joining before the test).
+static inline int GeistA28A4RefreshFollowSlot(int actor)
 {
-    int target = FollowGetTargetObj((void*)(actor + 0x270));
     int mode = fn_800B26B8(actor);
-    int updated = 0;
 
     if (mode < 4 && (fn_800B1ED4(actor, mode) & 0x40) == 0) {
         int pending = fn_800B1EF4(actor, mode);
@@ -814,10 +811,23 @@ int GeistA28A4FollowTargetRangeCheck(int actor)
         }
         if (pending == 0) {
             ConditionUpdateBit((void*)(actor + 0x270), 3, 1);
-            updated = 1;
+            return 1;
         }
     }
-    if (updated) {
+    return 0;
+}
+
+// Fetch-range slot check (0x801A4B58): while the state timer is past the start
+// threshold it refreshes the follow target from the actor's mode slot, then
+// reports whether the target is still inside the configured range.
+// Follow target range check (0x801A4178): refreshes the follow target from the
+// actor's mode slot, then reports whether the target's value is still at least
+// the actor's configured range.
+int GeistA28A4FollowTargetRangeCheck(int actor)
+{
+    int target = FollowGetTargetObj((void*)(actor + 0x270));
+
+    if (GeistA28A4RefreshFollowSlot(actor)) {
         if (ConditionGetOwner((void*)(actor + 0x270)) == 2) {
             target = FollowGetTargetObj((void*)(actor + 0x270));
             fn_800BC56C(actor, target);
@@ -929,29 +939,7 @@ int GeistA28A4FetchSlotCheck(int actor)
     if (*state < 400.0f)
         return 0;
 
-    int mode = fn_800B26B8(actor);
-    int updated = 0;
-
-    if (mode < 4 && (fn_800B1ED4(actor, mode) & 0x40) == 0) {
-        int pending = fn_800B1EF4(actor, mode);
-        int obj;
-
-        fn_800B1F20(actor, mode);
-        if (fn_800B261C(actor, mode, &obj) != 0) {
-            FollowSetTargetObj((void*)(actor + 0x270), (void*)obj);
-        } else {
-            float pos[3];
-
-            OwnerSlotGetPosition(actor, mode, pos);
-            FollowSetTargetVec((void*)(actor + 0x270), pos);
-        }
-        if (pending == 0) {
-            ConditionUpdateBit((void*)(actor + 0x270), 3, 1);
-            updated = 1;
-        }
-    }
-
-    if (updated > 0)
+    if (GeistA28A4RefreshFollowSlot(actor) > 0)
         fn_800B4C50(201.0f, 5000.0f, actor + 0x84, *(int*)(actor + 0x38), 2, 0x12);
 
     if (ConditionGetOwner((void*)(actor + 0x270)) == 0)
@@ -1118,36 +1106,6 @@ int GeistA28A4FetchSlotClearBits(int actor)
     return 1;
 }
 
-// Refreshes the follow target from the actor's active mode slot; true when the follow condition was raised.
-// Both slot range checks inline it (li r0,1 / li r0,0 joining before the test).
-static inline int GeistA28A4RefreshFollowSlot(int actor)
-{
-    int mode = fn_800B26B8(actor);
-
-    if (mode < 4 && (fn_800B1ED4(actor, mode) & 0x40) == 0) {
-        int pending = fn_800B1EF4(actor, mode);
-        int obj;
-
-        fn_800B1F20(actor, mode);
-        if (fn_800B261C(actor, mode, &obj) != 0) {
-            FollowSetTargetObj((void*)(actor + 0x270), (void*)obj);
-        } else {
-            float pos[3];
-
-            OwnerSlotGetPosition(actor, mode, pos);
-            FollowSetTargetVec((void*)(actor + 0x270), pos);
-        }
-        if (pending == 0) {
-            ConditionUpdateBit((void*)(actor + 0x270), 3, 1);
-            return 1;
-        }
-    }
-    return 0;
-}
-
-// Fetch-range slot check (0x801A4B58): while the state timer is past the start
-// threshold it refreshes the follow target from the actor's mode slot, then
-// reports whether the target is still inside the configured range.
 int GeistA28A4FetchSlotRangeCheck(int actor)
 {
     float* state = *(float**)(actor + 0x130);
@@ -1246,35 +1204,10 @@ extern "C" void fn_800C748C(int actor);
 
 int GeistA28A4FollowOffsetStateUpdate(int actor)
 {
-    bool updated;
-    int mode;
-    int pending;
-    int obj;
-
-    if (actor == 0)
+    if ((void*)actor == 0)
         return 0;
 
-    mode = fn_800B26B8(actor);
-    if (mode < 4 && (fn_800B1ED4(actor, mode) & 0x40) == 0) {
-        pending = fn_800B1EF4(actor, mode);
-        fn_800B1F20(actor, mode);
-        if (fn_800B261C(actor, mode, &obj) != 0) {
-            FollowSetTargetObj((void*)(actor + 0x270), (void*)obj);
-        } else {
-            float pos[3];
-
-            OwnerSlotGetPosition(actor, mode, pos);
-            FollowSetTargetVec((void*)(actor + 0x270), pos);
-        }
-        if (pending == 0) {
-            ConditionUpdateBit((void*)(actor + 0x270), 3, 1);
-            updated = true;
-            goto done;
-        }
-    }
-    updated = false;
-done:
-    if (updated)
+    if (GeistA28A4RefreshFollowSlot(actor))
         return 1;
     if (*(int*)(actor + 0x220) == 0 && MemFlagIsSet((void*)(actor + 0x270), 5) == 0)
         return 1;
