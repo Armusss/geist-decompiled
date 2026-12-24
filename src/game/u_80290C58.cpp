@@ -424,6 +424,31 @@ struct FxTransform {
     float scale;                  // 0x10
 };
 
+struct Vec3f {
+    float x;                      // 0x00
+    float y;                      // 0x04
+    float z;                      // 0x08
+};
+
+// Retail computes all three differences before converting any of them.
+static inline void Vec3fSet(float* out, float x, float y, float z)
+{
+    out[0] = x;
+    out[1] = y;
+    out[2] = z;
+}
+
+// Request block for the carried-weapon spawn.
+struct HostSpawnParams {
+    s32 type;                     // 0x00
+    s32 unk04;                    // 0x04
+    s32 unk08;                    // 0x08
+    s32 unk0c;                    // 0x0c
+    s32 unk10[2];                 // 0x10
+    Vec3f pos;                    // 0x18
+    FxTransform transform;        // 0x24
+};
+
 // 0x80291414: create the host's behaviour state and, for the two carrier
 // variants, its demon weapon actor and attack effect.
 void HostInitBehaviour(void* owner)
@@ -473,52 +498,51 @@ void HostInitBehaviour(void* owner)
         lbl_804D3808 = FxFind("DemonCarrier_Disappear");
     }
 
-    s32 params[6];
-    params[2] = 0;
-    params[1] = 0;
-    params[3] = 0;
-    params[0] = host->anim->field120;
+    HostSpawnParams params;
+    params.unk08 = 0;
+    params.unk04 = 0;
+    params.unk0c = 0;
+    params.type = host->anim->field120;
 
-    if (params[0] == -0x5ae969f2 || params[0] == 0x11e66fec) {
+    if (params.type != -0x5ae969f2 && params.type != 0x11e66fec) {
+        behaviour->weapon = 0;
+        behaviour->flags |= 1;
+    } else {
         behaviour->flags |= 4;
 
         // The converted host coordinates are cleared again before the
         // scratch transform is initialised (as in retail).
-        float px = (float)host->i24;
-        float py = (float)host->i28;
-        float pz = (float)host->i2c;
-        FxTransform transform;
-        px = 0.0f;
-        py = 0.0f;
-        pz = 0.0f;
-        fn_8016D6A8(&transform);
+        params.pos.x = (float)host->i24;
+        params.pos.y = (float)host->i28;
+        params.pos.z = (float)host->i2c;
+        params.pos.x = 0.0f;
+        params.pos.y = 0.0f;
+        params.pos.z = 0.0f;
+        fn_8016D6A8(&params.transform);
 
-        behaviour->target = fn_800A2DE8(params, 0, 0, 0);
-        if (behaviour->target == -1) {
+        behaviour->target = fn_800A2DE8(&params, 0, 0, 0);
+        if (behaviour->target != -1) {
+            behaviour->weapon = (Host*)fn_800A3990();
+            if (behaviour->weapon != 0) {
+                ((Host*)behaviour->weapon)->field110 = fn_80298550;
+                ((Host*)behaviour->weapon)->field124 = fn_8029509C;
+                ((Host*)behaviour->weapon)->field104 = 0;
+                ((Host*)behaviour->weapon)->field120 = fn_8029509C;
+                ((Host*)behaviour->weapon)->fieldFC = 0;
+                ((Host*)behaviour->weapon)->field108 = 0;
+                ((Host*)behaviour->weapon)->field10c = 0;
+                ((Host*)behaviour->weapon)->field100 = 0;
+                ((Host*)behaviour->weapon)->field118 = fn_80295094;
+            }
+            fn_801627A4((Host*)behaviour->weapon, (u8*)behaviour->weapon + 0x894,
+                        ((Host*)behaviour->weapon)->anim->field174);
+            ConditionSetBit((u8*)behaviour->weapon + 0x270, 3, 1);
+            ConditionSetBit((u8*)behaviour->weapon + 0x270, 1, 1);
+        } else {
             behaviour->flags |= 4;
             behaviour->weapon = 0;
             behaviour->flags |= 1;
-        } else {
-            Host* weapon = (Host*)fn_800A3990();
-            behaviour->weapon = weapon;
-            if (weapon != 0) {
-                weapon->field110 = fn_80298550;
-                weapon->field124 = fn_8029509C;
-                weapon->field104 = 0;
-                weapon->field120 = fn_8029509C;
-                weapon->fieldFC = 0;
-                weapon->field108 = 0;
-                weapon->field10c = 0;
-                weapon->field100 = 0;
-                weapon->field118 = fn_80295094;
-            }
-            fn_801627A4(weapon, (u8*)weapon + 0x894, weapon->anim->field174);
-            ConditionSetBit((u8*)weapon + 0x270, 3, 1);
-            ConditionSetBit((u8*)weapon + 0x270, 1, 1);
         }
-    } else {
-        behaviour->weapon = 0;
-        behaviour->flags |= 1;
     }
 }
 
@@ -856,20 +880,6 @@ struct Vec3i {
     s32 y;                        // 0x04
     s32 z;                        // 0x08
 };
-
-struct Vec3f {
-    float x;                      // 0x00
-    float y;                      // 0x04
-    float z;                      // 0x08
-};
-
-// Retail computes all three differences before converting any of them.
-static inline void Vec3fSet(float* out, float x, float y, float z)
-{
-    out[0] = x;
-    out[1] = y;
-    out[2] = z;
-}
 
 // Vertical segment handed to the ground trace helper.
 struct HostTraceBox {
