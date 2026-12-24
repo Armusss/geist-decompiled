@@ -45,7 +45,7 @@ struct Beh {
         int id;
         float pos[3];
     } target;              // 0x34
-    int type;              // 0x40 (behaviour type id, -1 = none)
+    u32 type;              // 0x40 (behaviour type id, -1 = none; compared unsigned)
     BehFunc fnA;           // 0x44
     BehFunc fnB;           // 0x48
     int argC;              // 0x4C
@@ -580,10 +580,92 @@ int fn_80162658(Owner* owner, Beh* beh, int arg) {
     return r;
 }
 
-// TODO (not drafted yet, 0x104 bytes at 0x801626A0): detaches the behaviour type: looks the type up in the behaviour table and calls its cleanup
-extern "C" int fn_801626A0(Owner* owner, Beh* beh);
-// TODO (not drafted yet, 0x164 bytes at 0x801627A4): attaches a behaviour type: table lookup, hook install and create call
-extern "C" int fn_801627A4(Owner* owner, Beh* beh, int type);
+// A behaviour type of the table at 0x803A78C0 (u_80161F40.cpp).
+struct BehType {
+    u32 hash;                              // 0x00
+    int (*init)(Owner* owner, Beh* beh);   // 0x04
+    int (*free)(Owner* owner, Beh* beh);   // 0x08
+    BehFunc update;                        // 0x0C
+    BehFunc msg;                           // 0x10
+    BehFunc query;                         // 0x14
+    const char* name;                      // 0x18
+};
+extern BehType gBehTypes[];
+extern int gBehTypeCount;
+u32 HashMix(u32 h, u32 key);  // 0x800F78AC
+
+// Index of a behaviour type, -1 when it is not in the table (same helper as in u_80161F40.cpp).
+inline int BehFind(u32 hash) {
+    int i;
+
+    for (i = 0; i < gBehTypeCount; i++) {
+        if (gBehTypes[i].hash == hash) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// Detaches the behaviour: calls the free callback of its type, then clears the type and the hooks. Returns the
+// callback's result.
+extern "C" int fn_801626A0(Owner* owner, Beh* beh) {
+    int i;
+    int result;
+
+    if (beh == 0) {
+        return 0;
+    }
+    if (beh->type == -1) {
+        return 0;
+    }
+    i = BehFind(HashMix(Fn800F8A98(beh->type), 0xCC330C14));
+    if (i == -1) {
+        return 0;
+    }
+    result = 0;
+    if (gBehTypes[i].free != 0) {
+        result = gBehTypes[i].free(owner, beh);
+    }
+    beh->type = -1;
+    beh->fnA = 0;
+    beh->fnC = 0;
+    beh->fnB = 0;
+    beh->argC = 0;
+    beh->unk54 = 0;
+    return result;
+}
+
+int BehClearHead(Beh* beh);
+int BehReset(Beh* beh);
+extern "C" int fn_80162EDC(Beh* beh);
+
+// Attaches a behaviour type: looks the type up, installs its hooks, resets the slot and calls the init callback.
+extern "C" int fn_801627A4(Owner* owner, Beh* beh, int type) {
+    int i;
+
+    if (beh == 0) {
+        return 0;
+    }
+    lbl_804D4EC0 = AssetFind(0xF1754BF2, 0x0021C5E0);
+    lbl_804D4EC4 = AssetFind(0xF1754BF2, 0x922BF04E);
+    i = BehFind(HashMix(Fn800F8A98(type), 0xCC330C14));
+    if (i == -1) {
+        return 0;
+    }
+    beh->type = type;
+    beh->fnA = gBehTypes[i].update;
+    beh->fnC = gBehTypes[i].query;
+    beh->fnB = gBehTypes[i].msg;
+    beh->argC = 0;
+    beh->unk54 = 0;
+    BehClearHead(beh);
+    BehReset(beh);
+    fn_80162EDC(beh);
+    if (gBehTypes[i].init != 0) {
+        return gBehTypes[i].init(owner, beh);
+    }
+    return 0;
+}
 
 extern "C" int fn_80162908(Owner* owner, Beh* beh);
 // Clears the behaviour type and hooks.
@@ -787,6 +869,40 @@ int BehReset(Beh* beh) {
     beh->targetKind = 0;
     beh->target.id = -1;
     return 1;
+}
+
+struct HudLayout {
+    int x, y, w, h;           // 0x00
+    u8 r, g, b, a;            // 0x10
+};
+extern "C" int fn_8013E998(unsigned long key, HudLayout* out);
+int PlayerHud(Actor* a);                                        // 0x80049928
+
+// Draws a square sprite in a colour at the place of the given player's HUD (nothing for other actors).
+extern "C" void fn_801633FC(u32 id, float* color, int tex) {
+    HudLayout layout;
+    MsgResult reply;
+
+    if ((int)(id >> 24) != 2) {
+        return;
+    }
+    SendMsg(id, 0x400, &reply);
+    switch (PlayerHud((Actor*)reply.p)) {
+    case 0:
+        fn_8013E998(0x03CF4DFB, &layout);
+        break;
+    case 1:
+        fn_8013E998(0x0584269A, &layout);
+        break;
+    case 2:
+        fn_8013E998(0x0738FF39, &layout);
+        break;
+    case 3:
+        fn_8013E998(0x08EDD7D8, &layout);
+        break;
+    }
+    GhostShotDrawSprite(tex, layout.x, layout.y, layout.h, layout.h, (int)(255.0f * color[0]), (int)(255.0f * color[1]),
+                        (int)(255.0f * color[2]), (int)(255.0f * color[3]), 1.0f, 1.0f, 1.0f, 1.0f);
 }
 
 // Reads the HUD word at +0x1510.
@@ -1125,10 +1241,6 @@ extern "C" void fn_8016400C() {
 }
 
 // Screen rectangle and colour of a HUD element (as in u_8013CA38).
-struct HudLayout {
-    int x, y, w, h;           // 0x00
-    u8 r, g, b, a;            // 0x10
-};
 extern "C" int fn_8013EB40(unsigned long key, HudLayout* out);
 extern "C" int fn_800F8AF4(int handle);
 void TextBegin();
@@ -1152,7 +1264,6 @@ inline void QueryGet(int* out, int target, unsigned long hash) {
 }
 
 extern "C" void fn_800071CC(int x, int y);
-extern "C" int fn_8013E998(unsigned long key, HudLayout* out);
 extern "C" void fn_8004320C(HudCamera* camera, Mtx34* view);
 extern "C" void fn_80009324(Mtx34* view, int mode);
 void GfxSetVtxDesc(int desc);
@@ -2883,8 +2994,6 @@ extern "C" int fn_80168BB8(Hud* hud, HudElem* e, int arg, int view) {
     return 1;
 }
 
-// TODO (not drafted yet, 0x158 bytes at 0x801633FC): HUD marker sprite by player kind
-extern "C" void fn_801633FC(u32 id, float* color, int arg);
 extern int lbl_804D4ED8;     // view mode: 1 rigid, 2 off (see modeNames)
 extern float lbl_804D4EE4;   // damping factor
 extern float lbl_804D2F9C;   // 500.0f
