@@ -448,7 +448,10 @@ static inline void HudExpireEntry(int slot, int i) {
 }
 
 void HudTimerSet(int slot, float value) {
-    if (slot >= 0 && slot < 4) {
+    if (slot < 0 || slot >= 4) {
+        return;
+    }
+    {
         float zero = 0.0f;
         HudSlot* s = &lbl_8045D9F0[slot];
 
