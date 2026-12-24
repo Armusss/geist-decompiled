@@ -2631,7 +2631,7 @@ extern "C" void fn_800434FC(ModelEntry* entry, void* data) {
 // index, then 16-bit position, normal, binormal, tangent, colour and texture indices). Inline (the same bytes are
 // combined three times in each of fn_8004393C's two strip loops).
 static inline u16 ModelVertexIndex(ModelPrim* prim, int offset) {
-    u8* v = &prim->recs[offset + 11];
+    u8* v = prim->recs + offset + 11;
 
     return (v[1] << 8) | v[2];
 }
@@ -2639,7 +2639,7 @@ static inline u16 ModelVertexIndex(ModelPrim* prim, int offset) {
 // Sends one display list vertex as direct data, half transparent. Inline (retail repeats this block, with every
 // pointer of the primitive read again, twelve times in fn_8004393C).
 static inline void ModelVertexSend(ModelPrim* prim, int offset) {
-    u8* v = &prim->recs[offset + 11];
+    u8* v = prim->recs + offset + 11;
     Vec3* pos = (Vec3*)prim->verts + ((v[1] << 8) | v[2]);
     Vec3* normal = &prim->normals[(v[3] << 8) | v[4]];
     Vec3* binormal = &prim->normals[(v[5] << 8) | v[6]];
@@ -2660,10 +2660,12 @@ static inline void ModelVertexSend(ModelPrim* prim, int offset) {
 // without its degenerate triangles, or a triangle list.
 extern "C" void fn_8004393C(ModelPrim* prim) {
     int triangles = 0;
+    int size;
     int i;
 
     if (prim->flags & 2) {
-        for (i = 0; i < (prim->count - 2) * 13; i += 13) {
+        size = (prim->count - 2) * 13;
+        for (i = 0; i < size; i += 13) {
             u16 a = ModelVertexIndex(prim, i);
             u16 b = ModelVertexIndex(prim, i + 13);
             u16 c = ModelVertexIndex(prim, i + 26);
@@ -2679,7 +2681,8 @@ extern "C" void fn_8004393C(ModelPrim* prim) {
     GXSetLineWidth(12, GX_TO_ONE);
     GXBegin(GX_LINES, GX_VTXFMT1, triangles * 6);
     if (prim->flags & 2) {
-        for (i = 0; i < (prim->count - 2) * 13; i += 13) {
+        size = (prim->count - 2) * 13;
+        for (i = 0; i < size; i += 13) {
             u16 a = ModelVertexIndex(prim, i);
             u16 b = ModelVertexIndex(prim, i + 13);
             u16 c = ModelVertexIndex(prim, i + 26);
@@ -2694,7 +2697,8 @@ extern "C" void fn_8004393C(ModelPrim* prim) {
             }
         }
     } else {
-        for (i = 0; i < prim->count * 13; i += 39) {
+        size = prim->count * 13;
+        for (i = 0; i < size; i += 39) {
             ModelVertexSend(prim, i);
             ModelVertexSend(prim, i + 13);
             ModelVertexSend(prim, i + 13);
