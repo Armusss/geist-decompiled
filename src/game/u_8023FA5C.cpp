@@ -1236,6 +1236,10 @@ int HydraEnterBehaviourState3(Actor* actor)
     return 1;
 }
 
+// Retail's turn clamp compares, branches around the branch and copies, as these inline helpers do.
+inline float Min(float a, float b) { return a < b ? a : b; }
+inline float Max(float a, float b) { return a > b ? a : b; }
+
 // Advances the skinned actor's model animation and rebuilds its placement
 // matrix. While condition 0xC is set the matrix comes from a skeleton bone (or
 // from the euler angles when the model is not bound); with condition 0xD the
@@ -1243,14 +1247,14 @@ int HydraEnterBehaviourState3(Actor* actor)
 // towards zero and integrated. Descriptive name; retail: 0x80241C0C.
 void SkinnedActorUpdateModel(Actor* actor)
 {
-    Vec3 angles;
     Vec3 offset;
-    Mtx34 actorMtx;
+    Vec3 angles;
     Mtx34 mtx;
+    Mtx34 actorMtx;
     int* ipos;
     float* placePos;
-    float angle;
     float speed;
+    float angle;
     float step;
     float scale;
     int anim;
@@ -1264,12 +1268,13 @@ void SkinnedActorUpdateModel(Actor* actor)
         if (fn_8008EA9C(actor->mUnkD4, 0) != 0) {
             if (HasCondition(actor->mCondition, 0xC) != 0) {
                 BoneGetMatrix(&mtx, (void*)actor->mUnkF0);
-                MtxGetEuler(&angles, &mtx);
+                MtxGetEuler(&actor->mAngles, &mtx);
                 PlacementToMatrix((Place*)actor, &mtx);
                 placePos = (float*)((u8*)actor->mUnkF0 + 0x10);
                 actor->mPos.x = placePos[0];
                 actor->mPos.y = placePos[1];
                 actor->mPos.z = placePos[2];
+                placePos = (float*)((u8*)actor->mUnkF0 + 0x10);
                 ipos[0] = (int)placePos[0];
                 ipos[1] = (int)placePos[1];
                 ipos[2] = (int)placePos[2];
@@ -1326,16 +1331,10 @@ void SkinnedActorUpdateModel(Actor* actor)
         speed = *(float*)((u8*)actor->mDataC4 + 0xC0);
     }
     if (angle > 1.1920929e-07f) {
-        step = speed * actor->mDeltaTime / 1000.0f;
-        if (step > angle) {
-            step = angle;
-        }
+        step = Min(speed * actor->mDeltaTime / 1000.0f, angle);
         actor->mAngles.z = actor->mAngles.z + step;
     } else if (angle < -1.1920929e-07f) {
-        step = -(speed * actor->mDeltaTime / 1000.0f);
-        if (step < angle) {
-            step = angle;
-        }
+        step = Max(-(speed * actor->mDeltaTime / 1000.0f), angle);
         actor->mAngles.z = actor->mAngles.z + step;
     }
 
@@ -1365,9 +1364,9 @@ void SkinnedActorUpdateModel(Actor* actor)
     offset.y = 0.0f;
     offset.z = 0.0f;
     fn_800A0030(&offset, &actorMtx, &offset);
-    mtx.mTranslation.x = mtx.mTranslation.x + offset.x;
-    mtx.mTranslation.y = mtx.mTranslation.y + offset.y;
-    mtx.mTranslation.z = mtx.mTranslation.z + offset.z;
+    mtx.mTranslation.x = offset.x + mtx.mTranslation.x;
+    mtx.mTranslation.y = offset.y + mtx.mTranslation.y;
+    mtx.mTranslation.z = offset.z + mtx.mTranslation.z;
     ModelSetMatrix(actor->mSkin, &mtx, (char*)actor->mUnkF0);
 }
 
