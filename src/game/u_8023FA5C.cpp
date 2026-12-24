@@ -217,11 +217,87 @@ extern int lbl_804D3530;
 extern int lbl_804D3534;
 
 // Message handler of the skinned actor.
+static inline float ClampTint(float value, float low, float high)
+{
+    return value < low ? low : (value > high ? high : value);
+}
+
 int SkinnedActorOnMessage(int msg, void* p)
 {
     MsgData* data = (MsgData*)p;
 
     switch (msg) {
+    case 0:
+    {
+        Actor* actor = data->mActor;
+        Behaviour* beh = actor->mBehaviour;
+        Skin* skin;
+        int a;
+        int b;
+
+        if (actor->mTimer > 20000.0f) {
+            ActorPlayAnim(actor->mModel, 0xdbe2cae6UL, actor->mModel);
+        }
+        actor->mTimer = 0.0f;
+
+        a = fn_800AFD20(actor);
+        b = fn_8003A1F0(a, actor->mUnkF0, ModelAnimate(actor->mSkin, 0, 0));
+        skin = (Skin*)((u8*)p + 0x10);
+        if (beh->mTime18 < 700.0f) {
+            if (beh->mFlags & 4) {
+                skin = SkinBlendTint(skin, 0xff, 0, 0,
+                                     ClampTint((700.0f - beh->mTime18) / 700.0f, 0.0f, 1.0f));
+            }
+        } else {
+            beh->mFlags &= ~4;
+        }
+        if (actor->mMode == 6) {
+            return 1;
+        }
+        fn_8003F15C(1.0f, a, b, actor->mUnkD0, skin, 0);
+        return 1;
+    }
+    case 0x41E:
+    {
+        Actor* actor = data->mActor;
+        Behaviour* beh = actor->mBehaviour;
+
+        switch (data->mHash) {
+        case (int)0xad8576fa: {
+            String stateName(lbl_803BE590[beh->mState].mName);
+            String newline("\n");
+            const String& full = stateName + newline;
+            fn_8028C188(&data->mOut1, full.mData, full.mLength);
+            return 0;
+        }
+        case 0x7d45bf64:
+            data->mOut1 = 1;
+            return 1;
+        case 0x4a1b522d:
+            data->mOut1 = ((beh->mFlags >> 1) & 1) ^ 1;
+            return 1;
+        }
+        return 0;
+    }
+    case 0x41D:
+    {
+        Actor* actor = data->mActor;
+        Behaviour* beh = actor->mBehaviour;
+
+        switch (data->mHash) {
+        case 0x7a1c0ef3:
+            if (data->mOut1 != 0) {
+                beh->mNextState = 9;
+                lbl_803BE590[beh->mState].mCanChange(actor, beh->mNextState);
+                lbl_803BE590[beh->mNextState].mEnter(actor);
+                return 1;
+            }
+            return 1;
+        }
+        return 0;
+    }
+    case 0x407:
+        return SkinnedActorOnHitEvent((int*)p);
     case 0x408:
     {
         Actor* actor = data->mActor;
@@ -256,95 +332,26 @@ int SkinnedActorOnMessage(int msg, void* p)
         data->mHash = 1;
         return 1;
     }
-    case 0:
+    case 0xC14:
     {
-        Actor* actor = data->mActor;
-        Behaviour* beh = actor->mBehaviour;
-        Skin* skin;
-        int a;
-        int b;
+        Behaviour* beh = data->mActor->mBehaviour;
 
-        if (actor->mTimer > 20000.0f) {
-            ActorPlayAnim(actor->mModel, 0xdbe2cae6UL, actor->mModel);
-        }
-        actor->mTimer = 0.0f;
-
-        a = fn_800AFD20(actor);
-        b = ModelAnimate(actor->mSkin, 0, 0);
-        b = fn_8003A1F0(a, actor->mUnkF0, b);
-
-        skin = (Skin*)((u8*)p + 0x10);
-        if (beh->mTime18 >= 700.0f) {
-            beh->mFlags &= ~4;
-        } else if (beh->mFlags & 4) {
-            float t = (700.0f - beh->mTime18) / 700.0f;
-            if (t < 0.0f) {
-                t = 0.0f;
-            } else if (t > 1.0f) {
-                t = 1.0f;
-            }
-            skin = SkinBlendTint(skin, 0xff, 0, 0, t);
-        }
-        if (actor->mMode == 6) {
+        switch (data->mOut1) {
+        case 0x7bda2b92:
+            beh->mFlags &= ~8;
             return 1;
         }
-        fn_8003F15C(1.0f, a, b, actor->mUnkD0, skin, 0);
-        return 1;
+        return 0;
     }
     case 10:
     {
         int state = data->mActor->mBehaviour->mState;
 
-        if (state != 9 && state != 7) {
-            return 0;
-        }
-        return 1;
-    }
-    case 0x407:
-        return SkinnedActorOnHitEvent((int*)p);
-    case 0x41D:
-    {
-        Actor* actor = data->mActor;
-        Behaviour* beh = actor->mBehaviour;
-
-        if (data->mHash != 0x7a1c0ef3) {
-            return 0;
-        }
-        if (data->mOut1 != 0) {
-            beh->mNextState = 9;
-            lbl_803BE590[beh->mState].mCanChange(actor, beh->mNextState);
-            lbl_803BE590[beh->mNextState].mEnter(actor);
-        }
-        return 1;
-    }
-    case 0x41E:
-    {
-        Actor* actor = data->mActor;
-        Behaviour* beh = actor->mBehaviour;
-
-        if (data->mHash == 0x4a1b522d) {
-            data->mOut1 = ((beh->mFlags >> 1) & 1) ^ 1;
-            return 1;
-        }
-        if (data->mHash == 0xad8576fa) {
-            String stateName(lbl_803BE590[beh->mState].mName);
-            String newline("\n");
-            const String& full = stateName + newline;
-            fn_8028C188(&data->mOut1, full.mData, full.mLength);
-            return 0;
-        }
-        if (data->mHash == 0x7d45bf64) {
-            data->mOut1 = 1;
+        if (state == 9 || state == 7) {
             return 1;
         }
         return 0;
     }
-    case 0xC14:
-        if (data->mOut1 != 0x7bda2b92) {
-            return 0;
-        }
-        data->mActor->mBehaviour->mFlags &= ~8;
-        return 1;
     default:
         return 0;
     }
