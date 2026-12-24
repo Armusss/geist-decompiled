@@ -465,13 +465,10 @@ static inline u32 StrHashFrom(const char* s, u32 h) {
 // loop offset (`li r27, 0; mr r25, r27`) in each of them.
 // 0xC02 (a: node, b: on)
 static inline int ActorNodeShow(ActorWordsMsg* m) {
-    int model;
-    int i;
     Actor* a = m->actor;
-    int node;
-
-    model = a->model;
-    node = ModelNodeIndex(model, m->a);
+    int model = a->model;
+    int i;
+    int node = ModelNodeIndex(model, m->a);
 
     if (node >= 0 && node < a->unk98) {
         int count = ModelBoneCount(model);
