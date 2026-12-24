@@ -1358,13 +1358,16 @@ void fn_801D77C4(PhysObj* o, const float* vel) {
                     return;
                 }
                 Geom** end = (Geom**)((char*)p + sGeoms->mLength);
-                for (; p != end && *p != o->other; p++) {
+                for (; p != end; p++) {
+                    if (*p == o->other) {
+                        break;
+                    }
                 }
                 if (p == end) {
                     return;
                 }
                 PhysObj* q = GeomGetGFlags(o->other);
-                int mat = q == 0 ? 0 : q->material;
+                int mat = q != 0 ? q->material : 0;
                 Vec3 n;
                 n.x = -o->normal.x;
                 n.y = -o->normal.y;
