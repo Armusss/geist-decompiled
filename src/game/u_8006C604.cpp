@@ -37,22 +37,21 @@ void PlayerUpdateStun(float dt, void* owner, void* arg)
     fn_80064EE4(p + 0xD4);
 
     u32 flags = *(u32*)(p + 0x7B4);
-    if ((flags & 0x80000) == 0 || (flags & 0x2000000) != 0 || PlayerGunVecNonZero(p) == 0)
-    {
-        *(float*)(p + 0x804) = 5000.0f;
-    }
-    else
+    if ((flags & 0x80000) != 0 && (flags & 0x2000000) == 0 && PlayerGunVecNonZero(p) != 0)
     {
         *(float*)(p + 0x804) -= dt;
         if (*(float*)(p + 0x804) <= 0.0f)
         {
-            String s;
-            int data[2];
-            data[1] = 0x7FFCFD4F;
-            *(int*)&s = 0xE6669026;
-            SendMsg(fn_800498D0(p), 0x41D, data);
+            QueryMsg m;
+            m.hash = 0x7FFCFD4F;
+            *(int*)&m.result = 0xE6669026;
+            SendMsg(fn_800498D0(p), 0x41D, &m);
             *(float*)(p + 0x804) = 10000.0f;
         }
+    }
+    else
+    {
+        *(float*)(p + 0x804) = 5000.0f;
     }
 
     if (*(u32*)(p + 0x7B4) & 1)
@@ -944,7 +943,7 @@ extern "C" float fabsf(float);
 void PlayerCollisionMove(void*, float*);
 void PlayerGunFxUpdate(float, void*);
 extern "C" void fn_80075F94(float dt, u8* p, float* move);
-extern "C" void fn_80075560(float dt, u8* p);
+extern "C" void fn_80075560(u8* p, float dt);
 
 // Per-frame motion update of a player holding an item: advances the streamed
 // slot offsets, integrates the drift/random walk of the hand, moves the model
@@ -1109,7 +1108,7 @@ void PlayerUpdateGunMotion(float dt, void* owner)
         else if (move[2] < 0.0f)
             *(float*)(p + 0x684) += move[2];
 
-        fn_80075560(dt, p);
+        fn_80075560(p, dt);
 
         if ((*(u32*)(p + 0x50) & 0x20000) == 0)
         {
@@ -3458,6 +3457,19 @@ int PlayerStartGunCharge(void* owner)
     return 0;
 }
 
+// Asks `target` for the name stored under `hash` (message 0x41E). The same query is an inline helper in
+// u_800D14A8 and u_80136884; retail shows its inlined String destructor here.
+static inline void PlayerQueryName(int* out, int target, unsigned long hash)
+{
+    QueryMsg q;
+
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.result;
+}
+
 // Asks `target` for the name stored under `hash` (message 0x41E) and returns its first word. Inline: retail
 // repeats the block with its inlined String destructor.
 static inline int PlayerQueryName(int target, int msg, u32 hash)
@@ -4620,13 +4632,13 @@ extern "C" float lbl_804D2924;
 extern "C" float lbl_804D2928;
 
 // Per-frame ground follow and fall damage of a player-like object. Name is a guess.
-extern "C" void fn_80075560(float dt, u8* p)
+extern "C" void fn_80075560(u8* p, float dt)
 {
     PlayerGroundState* g = (PlayerGroundState*)(p + 0x604);
     int reply = 0;
 
     if (*(u8**)(p + 0x26E4) != 0)
-        reply = PlayerQueryName(*(int*)(*(u8**)(p + 0x26E4) + 0x38), 0x41E, 0x7D45BF64);
+        PlayerQueryName(&reply, *(int*)(*(u8**)(p + 0x26E4) + 0x38), 0x7D45BF64);
 
     if (g->active != 0 && reply == 0)
     {
@@ -4698,13 +4710,18 @@ extern "C" void fn_80075560(float dt, u8* p)
             }
             else if (fall >= middle)
             {
-                msg.damage = (fall - middle) / (high - middle) * (*(float*)(p + 0x2734) / 2.0f) +
-                             *(float*)(p + 0x2734) / 2.0f;
+                float half = *(float*)(p + 0x2734) / 2.0f;
+                float part = (fall - middle) / (high - middle);
+
+                msg.damage = part * half + half;
                 SendMsg(*(int*)(p + 0x38), 0x407, &msg);
             }
             else if (fall > low)
             {
-                msg.damage = (fall - low) / (middle - low) * (*(float*)(p + 0x2734) / 2.0f);
+                float half = *(float*)(p + 0x2734) / 2.0f;
+                float part = (fall - low) / (middle - low);
+
+                msg.damage = part * half;
                 SendMsg(*(int*)(p + 0x38), 0x407, &msg);
             }
         }
@@ -5435,19 +5452,6 @@ extern "C" int fn_800FC3B8(int);
 int PlayerInHost(Actor* actor);
 void ActorGetMatrix(Mtx34* out, Actor* actor);
 extern "C" void fn_800A0030(void*, void*, void*);
-
-// Asks `target` for the name stored under `hash` (message 0x41E). The same query is an inline helper in
-// u_800D14A8 and u_80136884; retail shows its inlined String destructor here.
-static inline void PlayerQueryName(int* out, int target, unsigned long hash)
-{
-    QueryMsg q;
-
-    q.hash = hash;
-    *(int*)&q.result = 0;
-    q.unk8 = 0;
-    SendMsg(target, 0x41E, &q);
-    *out = *(int*)&q.result;
-}
 
 // The player's local motion (the motion vector run through its matrix) as a fraction of the motion set's
 // maximum speeds (the set at 0x738 has a second pair used while flag 0x40000 is set). `rate` is the value at

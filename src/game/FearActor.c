@@ -8402,7 +8402,7 @@ int fn_8007EFA4(int a, int b, const char* name, int c, int d, int e, int f);
 int ActorAnimState(int owner, u32 anim);
 int ModelBoneName(int model, int bone);
 void ExtraTrailApply(ExtraHolder* h, ExtraMsg* msg);
-extern "C" void fn_80075560(float dt, void* owner);
+extern "C" void fn_80075560(void* owner, float dt);
 extern "C" void fn_8013F4B8(Actor* a, u32 handle);
 extern "C" int fn_8005F64C(int target, u32 hash, int value);
 extern "C" int fn_8005F6EC(int target, u32 hash, int* out);
@@ -8974,10 +8974,10 @@ extern "C" int fn_8005CDE8(PlayerDamageMsg* m)
                 p->mState &= ~0x10000000;
                 if (fn_802A1D04() == 0) {
                     float z = p->mUnk610;
-                    fn_80075560(30.0f, p);
+                    fn_80075560(p, 30.0f);
                     while (z != p->mUnk610) {
                         z = p->mUnk610;
-                        fn_80075560(30.0f, p);
+                        fn_80075560(p, 30.0f);
                     }
                 }
                 leave = 0;
