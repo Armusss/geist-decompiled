@@ -281,7 +281,7 @@ inline int VecNonZero(const Vec3* v) {
 }
 
 // C stand-in for the shared VecNormalize of include/game/vecnorm.h (retail's ps_rsqrte/ps_res asm block), which may
-// only be used once the whole unit flips to Matching: replace this with the include then. With it SwarmUpdate has 7
+// only be used once the whole unit flips to Matching: replace this with the include then. With it SwarmUpdate has 4
 // diffs left. Returns the (approximate) length.
 inline float VecNormalize(Vec3* dst, const Vec3* src) {
     double x, y, z, len, inv;
@@ -322,6 +322,17 @@ inline float ClampF(float lo, float v, float hi) {
         return hi;
     }
     return v;
+}
+
+// Moves an actor from a float position by a step. Inline: retail evaluates the three products last to first and adds
+// them to copies of the position, which is the shape of six inline arguments.
+inline void ActorMoveFrom(Actor* a, float x, float y, float z, float dx, float dy, float dz) {
+    x += dx;
+    y += dy;
+    z += dz;
+    a->x = (int)x;
+    a->y = (int)y;
+    a->z = (int)z;
 }
 
 // Shows or hides all the bees of the swarm. Inline: retail repeats the whole block for the two cases and compares the
@@ -368,7 +379,6 @@ void SwarmUpdate(Actor* a, float dt) {
     float step, accel;
     float blend;
     float goalX, goalY, goalZ;
-    float newX, newY, newZ;
     float inv, avgX, avgY, avgZ;
     float dist2;
     float t;
@@ -503,15 +513,7 @@ void SwarmUpdate(Actor* a, float dt) {
             fn_800E1098(&cd->vel, &cd->vel, cd->speed);
         }
 
-        newX = cd->vel.x * step;
-        newY = cd->vel.y * step;
-        newZ = cd->vel.z * step;
-        newX += cx;
-        newY += cy;
-        newZ += cz;
-        child->x = (int)newX;
-        child->y = (int)newY;
-        child->z = (int)newZ;
+        ActorMoveFrom(child, cx, cy, cz, cd->vel.x * step, cd->vel.y * step, cd->vel.z * step);
 
         if (cd->speed > d->targetSpeed) {
             cd->speed -= accel;
