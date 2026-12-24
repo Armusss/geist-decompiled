@@ -566,15 +566,13 @@ int HydraOnBehaviourStateMessage(int msg, void* p)
     case 0x703C957C:
         b->mFlags |= 1;
         if (b->mState == 2) {
-            u32 value = actor->mDataC4->mValue30;
-            if (actor->mUnk904 >= (float)value * lbl_804D3558) {
-                if (actor->mUnk904 >= (float)value * lbl_804D355C)
-                    fn_8008E824(actor->mUnkD4, 0, 1330.0f / lbl_804D354C);
-                else
-                    fn_8008E824(actor->mUnkD4, 0, 1330.0f / lbl_804D3550);
-            } else {
+            int value = actor->mDataC4->mValue30;
+            if (actor->mUnk904 < (float)value * lbl_804D3558)
                 fn_8008E824(actor->mUnkD4, 0, 1330.0f / lbl_804D3554);
-            }
+            else if (actor->mUnk904 < (float)value * lbl_804D355C)
+                fn_8008E824(actor->mUnkD4, 0, 1330.0f / lbl_804D3550);
+            else
+                fn_8008E824(actor->mUnkD4, 0, 1330.0f / lbl_804D354C);
         }
         break;
     case 0x20EE36:
