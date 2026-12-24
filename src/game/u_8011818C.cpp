@@ -2168,7 +2168,7 @@ struct ExtraHolder;
 struct EffectMsg {
     int handle; // 0x00
     int unk04;  // 0x04
-    int type;   // 0x08
+    unsigned long type; // 0x08
     int unk0C;  // 0x0C
     int unk10;  // 0x10
     int arg;    // 0x14
@@ -2260,59 +2260,75 @@ int ItemHitMessage(EffectOwner* owner, EffectMsg* msg)
 {
     EffectReply reply;
     int id;
-    float dy;
     float dx;
+    float dy;
     float dz;
 
     if (owner->condition <= 0.0f) {
         return 0;
     }
-    dy = (float)owner->posY - msg->y;
     dx = (float)owner->posX - msg->x;
+    dy = (float)owner->posY - msg->y;
     dz = (float)owner->posZ - msg->z;
-    if (fabs(dy * dy + dx * dx + dz * dz) > 90000.0f) {
+    if (__fabsf(dx * dx + dy * dy + dz * dz) > 90000.0f) {
         return 0;
     }
     if (msg->type == 0) {
         return 0;
     }
-    id = Fn800F8A98((unsigned long)msg->type);
+    id = Fn800F8A98(msg->type);
     if (id == 0) {
         return 0;
     }
-    switch (msg->type) {
-    case 0xA7D6DA15:
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        reply.value = 1.0f;
-        reply.handle = msg->handle;
-        owner->dispatch(0xC0A, &reply);
-        return reply.result != 1;
-    case 0xECA3D5B9:
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        reply.value = 0.3f;
-        reply.handle = msg->handle;
-        owner->dispatch(0xC0A, &reply);
-        return reply.result != 1;
-    case 0xECA3D5F7:
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        reply.value = 0.5f;
-        reply.handle = msg->handle;
-        owner->dispatch(0xC0A, &reply);
-        return reply.result != 1;
+    switch ((int)msg->type) {
     case 0xECA3D57B:
-        if (fn_80116E08(owner) == 0) {
-            return 0;
+        if (fn_80116E08(owner) != 0) {
+            reply.value = 0.1f;
+            reply.handle = msg->handle;
+            owner->dispatch(0xC0A, &reply);
+            return reply.result != 1;
         }
-        reply.value = 0.1f;
-        reply.handle = msg->handle;
-        owner->dispatch(0xC0A, &reply);
-        return reply.result != 1;
+        break;
+    case 0xECA3D5B9:
+        if (fn_80116E08(owner) != 0) {
+            reply.value = 0.3f;
+            reply.handle = msg->handle;
+            owner->dispatch(0xC0A, &reply);
+            return reply.result != 1;
+        }
+        break;
+    case 0xECA3D5F7:
+        if (fn_80116E08(owner) != 0) {
+            reply.value = 0.5f;
+            reply.handle = msg->handle;
+            owner->dispatch(0xC0A, &reply);
+            return reply.result != 1;
+        }
+        break;
+    case 0xA7D6DA15:
+        if (fn_80116E08(owner) != 0) {
+            reply.value = 1.0f;
+            reply.handle = msg->handle;
+            owner->dispatch(0xC0A, &reply);
+            return reply.result != 1;
+        }
+        break;
+    case 0x1F5A5ED3:
+        if (fn_80116E08(owner) == 0) {
+            Fn800F840C(owner->itemState, id, msg->arg);
+            return 1;
+        }
+        break;
+    case 0x8B267329:
+    case 0xDC95C315:
+    case 0x32819B90:
+    case 0x20A5AA68:
+    case 0x3BFF94C2:
+        if (fn_80116E08(owner) != 0) {
+            Fn800F840C(owner->itemState, id, msg->arg);
+            return 1;
+        }
+        break;
     case 0x114F1979:
     case 0xE54B6BDB:
     case 0xDBEC014D:
@@ -2321,30 +2337,15 @@ int ItemHitMessage(EffectOwner* owner, EffectMsg* msg)
     case 0x21425B82:
     case 0x6B4B4A10:
     case 0x6BA1BC35:
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        Fn800F840C(owner->itemState, id, msg->arg);
-        return 1;
-    case 0x1F5A5ED3:
         if (fn_80116E08(owner) != 0) {
-            return 0;
+            Fn800F840C(owner->itemState, id, msg->arg);
+            return 1;
         }
-        Fn800F840C(owner->itemState, id, msg->arg);
-        return 1;
-    case 0x8B267329:
-    case 0xDC95C315:
-    case 0x32819B90:
-    case 0x20A5AA68:
-    case 0x3BFF94C2:
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        Fn800F840C(owner->itemState, id, msg->arg);
-        return 1;
+        break;
     default:
         return 0;
     }
+    return 0;
 }
 
 // Message handler for item wear: applies the message's condition loss to the
