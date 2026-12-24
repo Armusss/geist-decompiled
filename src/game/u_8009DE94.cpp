@@ -1607,7 +1607,7 @@ int AlwaysTrue(void)
 extern int FileAddHandler(int id, int (*handler)(void*, void*), void* data);
 extern struct AnimBank* lbl_804D4790;
 
-int AnimBankInit(short* data, int size);
+bool AnimBankInit(short* data, int size);
 
 // Register this unit's file handler (id 0x2c) and clear its state word.
 int ActorFileHandlerInit(void)
@@ -1621,34 +1621,62 @@ int ActorFileHandlerInit(void)
 // holds subgroups, each subgroup holds sets, and each set holds leaf entries
 // with an animation index. All nodes are 8-byte counted arrays.
 struct AnimEntry {
-    short index;
-    short flags;
-    short anim;
-    short pad;
+    short index;           // 0x00
+    short flags;           // 0x02
+    short anim;            // 0x04
+    unsigned short pad;    // 0x06
 };
 
-struct AnimSet {
-    unsigned short id;
-    short count;
-    AnimEntry* items;
+// One node of the tree. The search for a child by its id is inlined at every level in retail.
+template <class T>
+struct AnimNode {
+    unsigned short id;  // 0x00
+    short count;        // 0x02
+    T* items;           // 0x04
+
+    // Evidence for the iterator: the walks test `index != count` and start the byte offset as a copy of the index.
+    struct Iterator {
+        AnimNode* node;
+        int index;
+
+        Iterator(AnimNode* n, int i) : node(n), index(i) {}
+        T* operator*() { return node->Get(index); }
+        void operator++() { index++; }
+        bool operator!=(const Iterator& other) { return index != other.index; }
+    };
+    T* Get(int i) { return &items[i]; }
+    Iterator Begin() { return Iterator(this, 0); }
+    Iterator End() { return Iterator(this, count); }
+
+    T* Find(unsigned short childId)
+    {
+        for (int i = 0; i < count; i++) {
+            if (childId == Get(i)->id) {
+                return Get(i);
+            }
+        }
+        return 0;
+    }
 };
 
-struct AnimSub {
-    unsigned short id;
-    short count;
-    AnimSet* items;
-};
-
-struct AnimGroup {
-    unsigned short id;
-    short count;
-    AnimSub* items;
-};
+typedef AnimNode<AnimEntry> AnimSet;
+typedef AnimNode<AnimSet> AnimSub;
+typedef AnimNode<AnimSub> AnimGroup;
 
 struct AnimBank {
-    short unk0;
-    short count;
-    AnimGroup* items;
+    short version;      // 0x00
+    short count;        // 0x02
+    AnimGroup* items;   // 0x04
+
+    AnimGroup* Find(unsigned short id)
+    {
+        for (int i = 0; i < count; i++) {
+            if (id == items[i].id) {
+                return &items[i];
+            }
+        }
+        return 0;
+    }
 };
 
 extern AnimBank* lbl_804D4790;
@@ -1660,81 +1688,45 @@ extern void AnimRef(int anim);
 // Returns 0 if the bank or group is unknown, 1 if the entries were released.
 int AnimBankUnref(unsigned long bankId, unsigned long groupId)
 {
-    AnimGroup* group;
-    AnimSub* sub;
-    AnimSet* set;
-    int i;
-    int j;
-
-    group = 0;
-    for (i = 0; i < lbl_804D4790->count; i++) {
-        if ((unsigned short)bankId == lbl_804D4790->items[i].id) {
-            group = &lbl_804D4790->items[i];
-            break;
+    AnimGroup* group = lbl_804D4790->Find(bankId);
+    if (group != 0) {
+        AnimSub* sub = group->Find(groupId);
+        if (sub != 0) {
+            for (AnimSub::Iterator it = sub->Begin(); it != sub->End(); ++it) {
+                AnimSet* set = *it;
+                if (set != 0) {
+                    for (AnimSet::Iterator jt = set->Begin(); jt != set->End(); ++jt) {
+                        AnimUnref((*jt)->anim);
+                    }
+                }
+            }
+            return 1;
         }
     }
-    if (group == 0)
-        return 0;
-
-    sub = 0;
-    for (i = 0; i < group->count; i++) {
-        if ((unsigned short)groupId == group->items[i].id) {
-            sub = &group->items[i];
-            break;
-        }
-    }
-    if (sub == 0)
-        return 0;
-
-    for (i = 0; i < sub->count; i++) {
-        set = &sub->items[i];
-        if (set) {
-            for (j = 0; j < set->count; j++)
-                AnimUnref(set->items[j].anim);
-        }
-    }
-    return 1;
+    return 0;
 }
 
 // Reference every animation in bank `bankId`, group `groupId` (same walk as
 // AnimBankUnref). Returns 0 if the bank or group is unknown, 1 otherwise.
 // fn_800A1860
-extern "C" int fn_800A1860(unsigned short bankId, unsigned short groupId)
+extern "C" int fn_800A1860(unsigned long bankId, unsigned long groupId)
 {
-    AnimGroup* group;
-    AnimSub* sub;
-    AnimSet* set;
-    int i;
-    int j;
-
-    group = 0;
-    for (i = 0; i < lbl_804D4790->count; i++) {
-        if (bankId == lbl_804D4790->items[i].id) {
-            group = &lbl_804D4790->items[i];
-            break;
+    AnimGroup* group = lbl_804D4790->Find(bankId);
+    if (group != 0) {
+        AnimSub* sub = group->Find(groupId);
+        if (sub != 0) {
+            for (AnimSub::Iterator it = sub->Begin(); it != sub->End(); ++it) {
+                AnimSet* set = *it;
+                if (set != 0) {
+                    for (AnimSet::Iterator jt = set->Begin(); jt != set->End(); ++jt) {
+                        AnimRef((*jt)->anim);
+                    }
+                }
+            }
+            return 1;
         }
     }
-    if (group == 0)
-        return 0;
-
-    sub = 0;
-    for (i = 0; i < group->count; i++) {
-        if (groupId == group->items[i].id) {
-            sub = &group->items[i];
-            break;
-        }
-    }
-    if (sub == 0)
-        return 0;
-
-    for (i = 0; i < sub->count; i++) {
-        set = &sub->items[i];
-        if (set) {
-            for (j = 0; j < set->count; j++)
-                AnimRef(set->items[j].anim);
-        }
-    }
-    return 1;
+    return 0;
 }
 
 extern "C" void fn_80093478(int anim, int flag);
@@ -1743,214 +1735,128 @@ extern "C" void fn_80093478(int anim, int flag);
 // Returns 0 if the bank or group is unknown, 1 if the entries were flagged.
 int AnimBankActivate(unsigned long bankId, unsigned long groupId)
 {
-    AnimGroup* group;
-    AnimSub* sub;
-    AnimSet* set;
-    int i;
-    int j;
-
-    group = 0;
-    for (i = 0; i < lbl_804D4790->count; i++) {
-        if ((unsigned short)bankId == lbl_804D4790->items[i].id) {
-            group = &lbl_804D4790->items[i];
-            break;
+    AnimGroup* group = lbl_804D4790->Find(bankId);
+    if (group != 0) {
+        AnimSub* sub = group->Find(groupId);
+        if (sub != 0) {
+            for (AnimSub::Iterator it = sub->Begin(); it != sub->End(); ++it) {
+                AnimSet* set = *it;
+                if (set != 0) {
+                    for (AnimSet::Iterator jt = set->Begin(); jt != set->End(); ++jt) {
+                        fn_80093478((*jt)->anim, 1);
+                    }
+                }
+            }
+            return 1;
         }
     }
-    if (group == 0)
-        return 0;
-
-    sub = 0;
-    for (i = 0; i < group->count; i++) {
-        if ((unsigned short)groupId == group->items[i].id) {
-            sub = &group->items[i];
-            break;
-        }
-    }
-    if (sub == 0)
-        return 0;
-
-    for (i = 0; i < sub->count; i++) {
-        set = &sub->items[i];
-        if (set) {
-            for (j = 0; j < set->count; j++)
-                fn_80093478(set->items[j].anim, 1);
-        }
-    }
-    return 1;
+    return 0;
 }
 
 // Look up bank `bankId`, group `groupId`, set `setId` and return the number of
 // animation entries in that set, or 0 if any level is missing.
 int AnimBankGetSetCount(int bankId, int groupId, int setId)
 {
-    AnimGroup* group;
-    AnimSub* sub;
-    AnimSet* set;
-    int i;
-
-    group = 0;
-    for (i = 0; i < lbl_804D4790->count; i++) {
-        if (bankId == lbl_804D4790->items[i].id) {
-            group = &lbl_804D4790->items[i];
-            break;
+    AnimGroup* group = lbl_804D4790->Find(bankId);
+    if (group != 0) {
+        AnimSub* sub = group->Find(groupId);
+        if (sub != 0) {
+            AnimSet* set = sub->Find(setId);
+            if (set != 0) {
+                return set->count;
+            }
         }
     }
-    if (group == 0)
-        return 0;
-
-    sub = 0;
-    for (i = 0; i < group->count; i++) {
-        if (groupId == group->items[i].id) {
-            sub = &group->items[i];
-            break;
-        }
-    }
-    if (sub == 0)
-        return 0;
-
-    set = 0;
-    for (i = 0; i < sub->count; i++) {
-        if (setId == sub->items[i].id) {
-            set = &sub->items[i];
-            break;
-        }
-    }
-    if (set == 0)
-        return 0;
-
-    return set->count;
+    return 0;
 }
 
 // Look up the animation entry at `index` for bank `bankId`, group `groupId`.
 // When `out` is non-null the entry's pad word is stored there; the entry's
 // animation index is returned, or -1 if any level of the tree is missing.
 // fn_800A1BC8
-extern "C" int fn_800A1BC8(unsigned short bankId, unsigned short groupId, unsigned short setId, int index, unsigned int* out)
+extern "C" int fn_800A1BC8(int bankId, int groupId, int setId, int index, unsigned int* out)
 {
-    AnimGroup* group;
-    AnimSub* sub;
-    AnimSet* set;
-    int i;
-
-    if (out != 0)
+    if (out != 0) {
         *out = 0;
-
-    group = 0;
-    for (i = 0; i < lbl_804D4790->count; i++) {
-        if (bankId == lbl_804D4790->items[i].id) {
-            group = &lbl_804D4790->items[i];
-            break;
+    }
+    AnimGroup* group = lbl_804D4790->Find(bankId);
+    if (group != 0) {
+        AnimSub* sub = group->Find(groupId);
+        if (sub != 0) {
+            AnimSet* set = sub->Find(setId);
+            if (set != 0) {
+                if (set->count <= 0) {
+                    return -1;
+                }
+                index = index % set->count;
+                if (out != 0) {
+                    *out = set->items[index].pad;
+                }
+                return set->items[index].anim;
+            }
         }
     }
-    if (group == 0)
-        return -1;
-
-    sub = 0;
-    for (i = 0; i < group->count; i++) {
-        if (groupId == group->items[i].id) {
-            sub = &group->items[i];
-            break;
-        }
-    }
-    if (sub == 0)
-        return -1;
-
-    set = 0;
-    for (i = 0; i < sub->count; i++) {
-        if (setId == sub->items[i].id) {
-            set = &sub->items[i];
-            break;
-        }
-    }
-    if (set == 0)
-        return -1;
-
-    if (set->count <= 0)
-        return -1;
-
-    index = index % set->count;
-    if (out != 0)
-        *out = (unsigned short)set->items[index].pad;
-    return set->items[index].anim;
+    return -1;
 }
 
 extern "C" void fn_800070E0(void);
+
+static inline bool BankHas(int size, int bytes)
+{
+    return size > 0 && bytes > 0;
+}
+
+// Cuts the next `bytes` bytes off the bank image. Retail has it inlined at all four levels and the header.
+static inline void* BankTake(char*& data, int& size, int bytes)
+{
+    void* piece = BankHas(size, bytes) ? data : 0;
+    data += bytes;
+    size -= bytes;
+    return piece;
+}
 
 // Read an animation bank file image: an 8-byte header followed by a four-level
 // tree of 8-byte counted arrays (groups, subgroups, sets, entries). Every node
 // stores the byte size its children will occupy. Returns 1 when the image size
 // accounted for the whole tree exactly, else 0.
-int AnimBankInit(short* data, int size)
+bool AnimBankInit(short* data, int size)
 {
-    AnimBank* bank;
-    AnimGroup* group;
-    AnimSub* sub;
-    AnimSet* set;
-    short* p;
-    int rem;
-    int count;
+    char* cursor = (char*)data;
+    int left;
     int i;
-    int j;
-    int k;
-    bool valid;
 
     fn_800070E0();
 
-    bank = (size > 0) ? (AnimBank*)data : 0;
-    lbl_804D4790 = bank;
-    p = data + 4;
-    rem = size - 8;
-    if (bank->unk0 != 0xf)
+    left = size;
+
+    lbl_804D4790 = (AnimBank*)BankTake(cursor, left, sizeof(AnimBank));
+    if (lbl_804D4790->version != 0xf) {
         return 0;
-
-    count = bank->count;
-    valid = false;
-    if (rem > 0 && count * 8 > 0)
-        valid = true;
-    bank->items = valid ? (AnimGroup*)p : 0;
-    p += count * 4;
-    rem -= count * 8;
-
-    for (i = 0; i < lbl_804D4790->count; i++) {
-        count = lbl_804D4790->items[i].count;
-        valid = false;
-        if (rem > 0 && count * 8 > 0)
-            valid = true;
-        lbl_804D4790->items[i].items = valid ? (AnimSub*)p : 0;
-        p += count * 4;
-        rem -= count * 8;
     }
 
+    lbl_804D4790->items = (AnimGroup*)BankTake(cursor, left, lbl_804D4790->count * sizeof(AnimGroup));
     for (i = 0; i < lbl_804D4790->count; i++) {
-        group = &lbl_804D4790->items[i];
-        for (j = 0; j < group->count; j++) {
-            count = group->items[j].count;
-            valid = false;
-            if (rem > 0 && count * 8 > 0)
-                valid = true;
-            group->items[j].items = valid ? (AnimSet*)p : 0;
-            p += count * 4;
-            rem -= count * 8;
+        AnimGroup* group = &lbl_804D4790->items[i];
+        group->items = (AnimSub*)BankTake(cursor, left, group->count * sizeof(AnimSub));
+    }
+    for (i = 0; i < lbl_804D4790->count; i++) {
+        AnimGroup* group = &lbl_804D4790->items[i];
+        for (int j = 0; j < group->count; j++) {
+            AnimSub* sub = &group->items[j];
+            sub->items = (AnimSet*)BankTake(cursor, left, sub->count * sizeof(AnimSet));
         }
     }
-
     for (i = 0; i < lbl_804D4790->count; i++) {
-        group = &lbl_804D4790->items[i];
-        for (j = 0; j < group->count; j++) {
-            sub = &group->items[j];
-            for (k = 0; k < sub->count; k++) {
-                count = sub->items[k].count;
-                valid = false;
-                if (rem > 0 && count * 8 > 0)
-                    valid = true;
-                sub->items[k].items = valid ? (AnimEntry*)p : 0;
-                p += count * 4;
-                rem -= count * 8;
+        AnimGroup* group = &lbl_804D4790->items[i];
+        for (int j = 0; j < group->count; j++) {
+            AnimSub* sub = &group->items[j];
+            for (int k = 0; k < sub->count; k++) {
+                AnimSet* set = &sub->items[k];
+                set->items = (AnimEntry*)BankTake(cursor, left, set->count * sizeof(AnimEntry));
             }
         }
     }
-
-    return rem == 0;
+    return left == 0;
 }
 
 // Live-agent query for a 24-bit agent handle: 0 when the handle is out of the
