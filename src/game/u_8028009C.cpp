@@ -680,12 +680,6 @@ static inline void ExtrasSetPos(float* v, float x, float y, float z) {
     v[2] = z;
 }
 
-// Is list entry `i` of `table` hidden (no data record)?
-static inline int ExtrasHidden(u32 table, int i) {
-    const char* d = VarObjData(table, i);
-    return d == NULL || *d == 0;
-}
-
 // Finds the first level whose gate matches the entry's game event: returns the gate index or -1.
 static inline int ExtrasGateFor(u32 table, u32 key, int i) {
     int ev = GameEvent(0xBAA22E62, Fn800DF3B8(table, i, key));
@@ -1506,18 +1500,11 @@ extern int gArrowTexR;          // 0x804A327C
 void ExtrasListDraw(u32 sel, int count, int (*iconFn)(u32), int alpha, u32 table, u32 nameKey,
                     u32* bits) {
     u32 first = 0xFFFFFFFF;
-    int k;
+    const char* data;
     if (iconFn == NULL) {
         return;
     }
-    for (k = sel; k >= 0; k--) {
-        if (ExtrasHidden(table, k)) {
-            if (ExtrasGateFor(table, nameKey, k) != -1) {
-                first = k;
-            }
-            break;
-        }
-    }
+    first = ExtrasFindGatedBelow(table, nameKey, sel);
     {
         u32 len = 0;
         int total = 0;
@@ -1537,7 +1524,7 @@ void ExtrasListDraw(u32 sel, int count, int (*iconFn)(u32), int alpha, u32 table
             TextDraw(StrGetIndex(Fn800DF3B8(table, first, nameKey), &len), len);
             start = first + 1;
             i = start;
-            while ((int)i < count && !ExtrasHidden(table, i)) {
+            while ((int)i < count && ((data = VarObjData(table, i)) != NULL && *data != 0)) {
                 total++;
                 if (BitTest(bits, i) != 0) {
                     have++;
@@ -1553,7 +1540,7 @@ void ExtrasListDraw(u32 sel, int count, int (*iconFn)(u32), int alpha, u32 table
             a8 = (u32)(((alpha * 0xFF) / 0xFF)) & 0xFF;
             for (i = start; (int)i < (int)end; i++) {
                 int y = (i - start) * 0x28;
-                if (ExtrasHidden(table, i)) {
+                if (((data = VarObjData(table, i)) == NULL || *data == 0)) {
                     break;
                 }
                 if (i == sel) {
