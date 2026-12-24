@@ -3,6 +3,7 @@
 // Names are descriptive guesses; structure layouts come from retail offsets.
 
 #include "game/types.h"
+#include "game/string.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -83,21 +84,6 @@ extern "C" void fn_800A0030(void* out, void* mtx, void* in);
 extern "C" void fn_8016D4EC(void* a, void* b);
 extern "C" f32 fn_800E1020(void* v);
 extern "C" void fn_800E1098(void* a, void* b, f32 f);
-
-// Small string used by the name-report event.
-class Buffer {
-public:
-    virtual ~Buffer();
-    void* mData;   // 0x04
-    u32 mSize;     // 0x08
-    u32 mUnk0C;    // 0x0C
-    u32 mUnk10;    // 0x10
-};
-
-class String : public Buffer {
-public:
-    String(const char* s);
-};
 
 String operator+(const String& a, const String& b);
 
@@ -305,7 +291,7 @@ int RideEventHandler(int msg, void* argp)
         String a(lbl_803C5664[beh->type].name);
         String b("\n");
         String c = a + b;
-        fn_8028C188(&e->word, c.mData, c.mSize);
+        fn_8028C188(&e->word, c.mData, c.mLength);
         return 0;
     }
     case 0x803: {
