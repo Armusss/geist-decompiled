@@ -325,11 +325,11 @@ extern "C" int fn_800B949C(u32 id, u32* out, int max, int includeUnused);
 float NavLinkCost(int from, int to, int arg, void* ctx, SearchState* state); // 0x800BECC8
 float NavTargetLinkCost(int from, int to, int arg, void* ctx, SearchState* state);
 extern "C" int fn_800BC2AC(Actor* actor, Vec3* target); // 0x800BC2AC
-// TODO (not drafted yet, 0xC0 bytes at 0x800C3A10): estimate callback of the route graph search
+// Estimate callback of the route graph search
 extern "C" float fn_800C3A10(int from, int to, int arg, void* ctx, SearchState* state);
 // Cost callback of the route graph search
 extern "C" float fn_800C3AD0(int from, int to, int arg, void* ctx, SearchState* state);
-// TODO (not drafted yet, 0x1E0 bytes at 0x800C3F3C): the middle of the edge a link leads through, on both sides
+// The middle of the edge a link leads through, moved off it to both sides
 extern "C" int fn_800C3F3C(Actor* actor, RouteLink* link, Vec3* nearSide, Vec3* farSide);
 extern "C" int fn_800C1AD8(Actor* actor, Path* path, PathNode* node, PathNode* at, int dir);
 extern "C" int fn_800C2000(Actor* actor, RouteInfo* route, PathNode* node, Vec3* from);
@@ -3018,6 +3018,14 @@ extern "C" int fn_800C30FC(RouteInfo* route, RouteLink* skipA, RouteLink* skipB,
     return *outT <= 1.0f;
 }
 
+// Retail repeats this block three times (twice in fn_800C3AD0, once in fn_800C3F3C), each time with the constant as the
+// second factor, as it comes out of an inline's parameter.
+static inline void NavScale(Vec3* out, const Vec3* v, float scale) {
+    out->x = v->x * scale;
+    out->y = v->y * scale;
+    out->z = v->z * scale;
+}
+
 // The middle of the edge a link leads through, moved back from it by 1.5 times the walker's size.
 static inline void NavLinkSide(Actor* actor, RouteLink* link, Vec3* out) {
     if (actor != 0 && link != 0 && out != 0) {
@@ -3038,9 +3046,7 @@ static inline void NavLinkSide(Actor* actor, RouteLink* link, Vec3* out) {
         sum.x += v1->x;
         sum.y += v1->y;
         sum.z += v1->z;
-        out->x = 0.5f * sum.x;
-        out->y = 0.5f * sum.y;
-        out->z = 0.5f * sum.z;
+        NavScale(out, &sum, 0.5f);
         scale = -(1.5f * NavLarger(actor->unk59c, actor->radius));
         n.x *= scale;
         n.y *= scale;
@@ -3056,8 +3062,9 @@ static inline void NavLinkMiddle(Actor* actor, RouteLink* link, Vec3* out) {
     if (actor != 0 && link != 0 && out != 0) {
         RouteInfo* route = gRouteList[link->route];
         int edge = link->edge;
+        Vec3* v1;
         Vec3* v0 = &route->verts[route->legs[link->leg].verts[edge]];
-        Vec3* v1 = &route->verts[route->legs[link->leg].verts[(edge + 1) % route->legs[link->leg].count]];
+        v1 = &route->verts[route->legs[link->leg].verts[(edge + 1) % route->legs[link->leg].count]];
         Vec3 sum;
         sum.x = v0->x;
         sum.y = v0->y;
@@ -3065,10 +3072,20 @@ static inline void NavLinkMiddle(Actor* actor, RouteLink* link, Vec3* out) {
         sum.x += v1->x;
         sum.y += v1->y;
         sum.z += v1->z;
-        out->x = 0.5f * sum.x;
-        out->y = 0.5f * sum.y;
-        out->z = 0.5f * sum.z;
+        NavScale(out, &sum, 0.5f);
     }
+}
+
+// NavRouteEstimate: estimate callback of the route graph search: a route whose flag 2 is set (its answer to the query
+// 0x5E79B514, see NavRouteMsg) is not to be entered.
+extern "C" float fn_800C3A10(int from, int to, int arg, void* ctx, SearchState* state) {
+    int value = 0x12000000 | (from & 0xFFFFFF); // the route's handle, then its answer
+    if (from != to) {
+        if (NavQueryName(&value, value, 0x5E79B514) != 0 && value == 1) {
+            return 1e9f;
+        }
+    }
+    return 0.0f;
 }
 
 // NavRouteLinkCost: cost callback of the route graph search: the distance from where the route is entered to the
@@ -3097,6 +3114,56 @@ extern "C" float fn_800C3AD0(int from, int to, int arg, void* ctx, SearchState* 
     d.z = end.z - start.z;
     float length = fn_800E1020(&d);
     return length * (5.0f * used + 1.0f);
+}
+
+// NavLinkSides: the middle of the edge a link leads through, moved off it along the normal by 1.5 times the walker's
+// size: `farSide` back from it, `nearSide` the other way.
+extern "C" int fn_800C3F3C(Actor* actor, RouteLink* link, Vec3* nearSide, Vec3* farSide) {
+    if (actor == 0 || link == 0 || farSide == 0) {
+        return 0;
+    }
+    RouteInfo* route = gRouteList[link->route];
+    int edge = link->edge;
+    Vec3* v0 = &route->verts[route->legs[link->leg].verts[edge]];
+    Vec3* v1 = &route->verts[route->legs[link->leg].verts[(edge + 1) % route->legs[link->leg].count]];
+    Vec3 sum;
+    sum.x = v0->x;
+    sum.y = v0->y;
+    sum.z = v0->z;
+    sum.x += v1->x;
+    sum.y += v1->y;
+    sum.z += v1->z;
+    NavScale(farSide, &sum, 0.5f);
+    nearSide->x = farSide->x;
+    nearSide->y = farSide->y;
+    nearSide->z = farSide->z;
+
+    Vec3* normal = &route->legs[link->leg].normals[link->edge];
+    Vec3 back;
+    back.x = normal->x;
+    back.y = normal->y;
+    back.z = normal->z;
+    float scale = -(1.5f * NavLarger(actor->radius, actor->unk59c));
+    back.x *= scale;
+    back.y *= scale;
+    back.z *= scale;
+    farSide->x += back.x;
+    farSide->y += back.y;
+    farSide->z += back.z;
+
+    normal = &route->legs[link->leg].normals[link->edge];
+    Vec3 forth;
+    forth.x = normal->x;
+    forth.y = normal->y;
+    forth.z = normal->z;
+    scale = 1.5f * NavLarger(actor->radius, actor->unk59c);
+    forth.x *= scale;
+    forth.y *= scale;
+    forth.z *= scale;
+    nearSide->x += forth.x;
+    nearSide->y += forth.y;
+    nearSide->z += forth.z;
+    return 1;
 }
 
 static inline bool NavDataHas(int left, int bytes) {
