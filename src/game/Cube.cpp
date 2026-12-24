@@ -2073,7 +2073,101 @@ extern "C" void fn_8000BC5C(int index) {
         fn_800092CC();
     }
 }
-// TODO (not drafted yet, 0x2F8 bytes at 0x8000C030): fn_8000C030
+extern int lbl_804D4044;    // display copy gamma
+extern int lbl_804D4028;
+extern int lbl_804D40F4;    // frame swap in progress
+extern char lbl_804D40F8;   // set once lbl_804D40F4 has been initialised
+extern int lbl_804D402C;    // retrace count of the last swap
+extern int lbl_804D2524;    // VI is still blanked
+extern int lbl_804D40D4;    // tick of the last swap
+extern int lbl_804D40D8;    // frame time in ticks
+void MemNop();
+void StreamUpdate();
+void StreamHeapFlush();
+void ClockFreeTexturePages();
+extern "C" {
+void fn_8000C93C(void);
+void fn_80007254(u8* vfilter, float gamma, float scale);
+}
+
+// Sets up the EFB to XFB copy from the current video mode and gamma. Retail has this same block in fn_800065D8 and
+// fn_8000C030.
+static inline void DispCopySetup() {
+    u8 vfilter[7];
+    float gamma;
+
+    GXSetDispCopyGamma((GXGamma)lbl_804D4044);
+    GXSetDispCopySrc(0, 0, lbl_804D4020->fbWidth, lbl_804D4020->efbHeight);
+    GXSetDispCopyDst(lbl_804D4020->fbWidth, lbl_804D4020->xfbHeight);
+    GXSetDispCopyYScale((float)lbl_804D4020->xfbHeight / (float)lbl_804D4020->efbHeight);
+    gamma = lbl_804D2560 + lbl_804D4094;
+    if (gamma < 0.0f) {
+        gamma = 0.0f;
+    } else if (gamma > 2.0f) {
+        gamma = 2.0f;
+    }
+    fn_80007254(vfilter, gamma, lbl_804D2564);
+    GXSetCopyFilter(lbl_804D4020->aa, lbl_804D4020->sample_pattern, GX_TRUE, vfilter);
+}
+
+// Copies the frame out and shows it, loading textures while GX finishes drawing.
+extern "C" void fn_8000C030(void) {
+    if (lbl_804D40F8 == 0) {
+        lbl_804D40F4 = 1;
+        lbl_804D40F8 = 1;
+    }
+    DispCopySetup();
+    if (lbl_804D40F4 == 0) {
+        if (lbl_804D4028 != 0) {
+            fn_8000C93C();
+            return;
+        }
+        GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
+        GXSetColorUpdate(GX_TRUE);
+        MemNop();
+        GXCopyDisp(lbl_804D3FF8, lbl_804D2580 & 1);
+        lbl_804D40D8 = OSGetTick() - lbl_804D40D4 - lbl_804D40DC;
+        lbl_804D40F0 = 0;
+        lbl_804D40DC = 0;
+        GXFlush();
+        GXSetDrawDoneCallback(fn_8000C328);
+        GXSetDrawDone();
+        GXFlush();
+        OSTick start = OSGetTick();
+        while (lbl_804D40F0 == 0) {
+            OSTick now = OSGetTick();
+            lbl_804D40EC += fn_80286EAC();
+            if ((float)OSTicksToMilliseconds(now - start) > 150.0f) {
+                fn_8000C93C();
+                return;
+            }
+        }
+        lbl_804D40D4 = OSGetTick();
+        StreamUpdate();
+        StreamHeapFlush();
+        lbl_804D40D8 += OSGetTick() - lbl_804D40D4;
+        if (lbl_804D4048 != 0) {
+            int count;
+            while ((count = (int)VIGetRetraceCount()) < lbl_804D404C + (lbl_804D4048 + 1)) {
+                VIWaitForRetrace();
+            }
+            lbl_804D404C = count;
+        } else {
+            lbl_804D402C = VIGetRetraceCount();
+        }
+        VISetNextFrameBuffer(lbl_804D3FF8);
+        if (lbl_804D2524 != 0) {
+            VISetBlack(FALSE);
+            lbl_804D2524 = 0;
+        }
+        VIFlush();
+        VIWaitForRetrace();
+        lbl_804D3FF8 = lbl_804D3FF8 == lbl_804D3FF0 ? lbl_804D3FF4 : lbl_804D3FF0;
+        lbl_804D40D4 = OSGetTick();
+    }
+    ClockFreeTexturePages();
+    lbl_804D40F4 = 0;
+}
 // TODO (not drafted yet, 0x5B8 bytes at 0x8000C384): fn_8000C384
 // TODO (not drafted yet, 0x4EC bytes at 0x8000C93C): fn_8000C93C
 // TODO (not drafted yet, 0x1FC bytes at 0x8000CE28): fn_8000CE28
