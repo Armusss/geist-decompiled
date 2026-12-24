@@ -211,7 +211,7 @@ struct SoundSlot {
     u32 volume;       // 0x10
     int voice;        // 0x14
     SND_EMITTER emitter;   // 0x18
-    u8 pad[0x78 - 0x18 - sizeof(SND_EMITTER)];
+    SND_PARAMETER paraBuf[4];   // 0x68: controller list that params points to
     SND_PARAMETER_INFO params;   // 0x78: reverb send (0x5B) and filter (0x80) controllers
     void (*onStop)(void* arg);   // 0x80: called when the sound is stopped
     void* stopArg;               // 0x84
@@ -223,9 +223,10 @@ struct SoundSlot {
 
 struct SoundDef {
     int volume;       // 0x00
-    u8 pad4[0x8 - 4];
+    int pan;          // 0x04
     int range;        // 0x08: audible distance
-    u8 padC[0x14 - 0xC];
+    f32 comp;         // 0x0C: distance fall-off curve of the emitter
+    int minVolume;    // 0x10
     int baseVolume;   // 0x14
     int reverb;       // 0x18: MIDI controller 0x5B (reverb send) value
     int group;        // 0x1C: pause group
@@ -2013,7 +2014,165 @@ allpass::allpass() {
     bufsize = 0;
 }
 
-// TODO (not drafted yet, 0x72C bytes at 0x80175030): fn_80175030
+// Takes the first free slot and advances its generation (1..15); -1 when all are used.
+static inline int SoundSlotAlloc() {
+    int i;
+    for (i = 0; i < 0x100; i++) {
+        if (lbl_804D4FBC[i].kind == 0) {
+            lbl_804D4FBC[i].kind = 1;
+            lbl_804D4FBC[i].gen++;
+            if (lbl_804D4FBC[i].gen > 0xF) {
+                lbl_804D4FBC[i].gen = 1;
+            }
+            return i;
+        }
+    }
+    return -1;
+}
+
+extern int lbl_804D4FAC;   // skip positional sounds that start out of range
+
+// 0x80175030: starts sound `fx` (positional when pos is given) in slot `handle`, or in a new slot when it is
+// -1. Returns the slot handle, or -1 when it cannot play (onStop then runs at once).
+extern "C" int fn_80175030(int fx, int* pos, void (*onStop)(void*), void* arg, int handle) {
+    int paused = 0;
+
+    if (lbl_804D4F68 == 0) {
+        return -1;
+    }
+    if (pos != 0 && lbl_804D4FAC != 0) {
+        Vec3 p;
+        int dist;
+        fn_80175A90(&p, pos, &dist);
+        if (dist < lbl_804D4F68[fx].range) {
+            pos = 0;
+        } else {
+            return -1;
+        }
+    }
+    int id = fx & 0x7FFFFFFF;
+    SoundDef* def = &lbl_804D4F68[id];
+    if (lbl_804D4FA0 & (1 << def->group)) {
+        if (!(def->flags & 1)) {
+            if (onStop != 0) {
+                onStop(arg);
+            }
+            return -1;
+        }
+        paused = 1;
+    }
+    if (handle == -1) {
+        handle = SoundSlotAlloc();
+        if (handle == -1) {
+            if (onStop != 0) {
+                onStop(arg);
+            }
+            DebugPrintf("Out of sound play info space\n");
+            return -1;
+        }
+    }
+    lbl_804D4FBC[handle].onStop = onStop;
+    lbl_804D4FBC[handle].stopArg = arg;
+    lbl_804D4FBC[handle].def = id;
+    if (pos != 0) {
+        static u16 sEmitterId = 0;
+        Vec3 p;
+        SND_FVECTOR dir = {0.0f, 0.0f, 0.0f};
+        u32 flags = 0x101;
+
+        if (lbl_804D2FD8 != 0) {
+            flags |= 0x80;
+        }
+        int* dst = lbl_804D4FBC[handle].pos;
+        dst[0] = pos[0];
+        dst[1] = pos[1];
+        dst[2] = pos[2];
+        fn_80175A90(&p, pos, &lbl_804D4FBC[handle].dist);
+        memset(&lbl_804D4FBC[handle].emitter, 0, sizeof(SND_EMITTER));
+        lbl_804D4FBC[handle].music = 0;
+        lbl_804D4FBC[handle].volume = def->baseVolume;
+        if (def->flags & 1) {
+            flags |= 6;
+        } else {
+            flags |= 0x20;
+            if (lbl_804D4FBC[handle].dist > def->range) {
+                if (onStop != 0) {
+                    onStop(arg);
+                }
+                lbl_804D4FBC[handle].kind = 0;
+                if (lbl_804D4F70 != 0) {
+                    DebugPrintf("Play3d %d (%s) %d %d %d (%d) - out of range\n", id, lbl_804D4F3C[id], pos[0],
+                                pos[1], pos[2], lbl_804D4FBC[handle].dist);
+                }
+                return -1;
+            }
+        }
+        lbl_804D4FBC[handle].params.paraArray = lbl_804D4FBC[handle].paraBuf;
+        SND_PARAMETER_INFO* info = &lbl_804D4FBC[handle].params;
+        info->numPara = 2;
+        info->paraArray[0].ctrl = 0x5B;
+        info->paraArray[0].paraData.value7 = def->reverb;
+        info->paraArray[1].ctrl = 0x80;
+        info->paraArray[1].paraData.value14 = lbl_804D2FE4;
+        if (lbl_804D4FA4 != 0 && def->reverb > 0) {
+            sndFXAddFilterSetting2ParameterInfo(info, 1, lbl_804D2FD4);
+        }
+        if ((def->flags & 1) && lbl_804D4FBC[handle].dist > def->range + 5000) {
+            lbl_804D4FBC[handle].kind = 3;
+            if (lbl_804D4F70 != 0) {
+                DebugPrintf("Play3d %d (%s) %d %d %d (%d) - env out of range, marking as OOR\n", id,
+                            lbl_804D4F3C[id], pos[0], pos[1], pos[2], lbl_804D4FBC[handle].dist);
+            }
+        } else if (paused != 0) {
+            lbl_804D4FBC[handle].kind = 2;
+        } else {
+            lbl_804D4FBC[handle].kind = 1;
+            if (def->reverb != 0) {
+                lbl_804D4FBC[handle].voice = sndAddEmitter2StudioParaEx(
+                    &lbl_804D4FBC[handle].emitter, (SND_FVECTOR*)&p, &dir, def->range, def->comp, flags, id,
+                    sEmitterId, def->baseVolume, def->minVolume, 2, &lbl_804D4FBC[handle].params);
+            } else {
+                lbl_804D4FBC[handle].voice = sndAddEmitter2StudioEx(
+                    &lbl_804D4FBC[handle].emitter, (SND_FVECTOR*)&p, &dir, def->range, def->comp, flags, id,
+                    sEmitterId, def->baseVolume, def->minVolume, 2);
+            }
+            sEmitterId++;
+            lbl_804D4FBC[handle].delay = 0;
+        }
+        if (lbl_804D4F70 != 0) {
+            DebugPrintf("Play3d %d (%s) %d %d %d (%d)\n", id, lbl_804D4F3C[id], pos[0], pos[1], pos[2],
+                        lbl_804D4FBC[handle].dist);
+        }
+    } else {
+        if (lbl_804D4F70 != 0) {
+            DebugPrintf("Play2d %d (%s)\n", id, lbl_804D4F3C[id]);
+        }
+        lbl_804D4FBC[handle].music = 1;
+        lbl_804D4FBC[handle].params.paraArray = lbl_804D4FBC[handle].paraBuf;
+        SND_PARAMETER_INFO* info = &lbl_804D4FBC[handle].params;
+        info->numPara = 2;
+        info->paraArray[0].ctrl = 0x5B;
+        info->paraArray[0].paraData.value7 = def->reverb;
+        info->paraArray[1].ctrl = 0x80;
+        info->paraArray[1].paraData.value14 = lbl_804D2FE4;
+        if (lbl_804D4FA4 != 0 && def->reverb > 0) {
+            sndFXAddFilterSetting2ParameterInfo(info, 1, lbl_804D2FD4);
+        }
+        if (paused != 0) {
+            lbl_804D4FBC[handle].kind = 2;
+        } else {
+            if (def->reverb != 0) {
+                lbl_804D4FBC[handle].voice =
+                    sndFXStartParaInfo(id, def->volume, def->pan, 2, &lbl_804D4FBC[handle].params);
+            } else {
+                lbl_804D4FBC[handle].voice = sndFXStartEx(id, def->volume, def->pan, 2);
+            }
+            lbl_804D4FBC[handle].delay = 0;
+        }
+    }
+    return handle | (lbl_804D4FBC[handle].gen << 24);
+}
+
 // SoundSlotsUpdate: every few frames re-checks each playing sound: drops the finished ones, updates the emitters
 // and parks (kind 3) or restarts the looping ones as the listener moves.
 extern "C" void fn_8017575C(int frames) {
