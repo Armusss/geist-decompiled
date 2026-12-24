@@ -598,41 +598,52 @@ extern "C" void fn_80008C00(const char* msg);
 extern float lbl_804D6220;
 extern float lbl_804D6224;
 
+static inline float BoxMin(float a, float b) {
+    return a < b ? a : b;
+}
+
+static inline float BoxMax(float a, float b) {
+    return a > b ? a : b;
+}
+
 // (ModelMirrorBounds) Computes the bounding box (min xyz, max xyz) of the mirror-textured primitives of a model;
 // returns the mirror texture id, -1 when there is no model data, -2 on error.
 int fn_8003D988(float* box, u32 id) {
     int tex = -1;
-    if ((int)(id & 0xFFFF) < lbl_804D4350) {
+    if ((int)(id & 0xFFFF) >= 0 && (int)(id & 0xFFFF) < lbl_804D4350) {
         ModelEntry* e = &lbl_804D4340[id & 0xFFFF];
-        ModelMesh* mesh = e->hasData == 0 ? 0 : (ModelMesh*)e->data;
+        ModelMesh* mesh = e->hasData != 0 ? (ModelMesh*)e->data : 0;
         if (mesh != 0) {
-            bool found = false;
-            box[0] = lbl_804D6220;
-            box[1] = lbl_804D6220;
-            box[2] = lbl_804D6220;
-            box[3] = lbl_804D6224;
-            box[4] = lbl_804D6224;
-            box[5] = lbl_804D6224;
+            int found = 0;
+            float small = lbl_804D6224;
+            float big = lbl_804D6220;
+            box[0] = big;
+            box[1] = big;
+            box[2] = big;
+            box[3] = small;
+            box[4] = small;
+            box[5] = small;
             for (int m = 0; m < ((ModelEntryMesh*)e)->meshCount; m++) {
                 for (int p = 0; p < mesh->nPrims; p++) {
-                    ModelPrim* prim = &mesh->prims[p];
-                    if ((fn_80010000(prim->tex) & 0x20000) != 0) {
+                    if ((fn_80010000(mesh->prims[p].tex) & 0x20000) != 0) {
+                        ModelPrim* prim = &mesh->prims[p];
                         if (tex == -1) {
                             tex = prim->tex;
                         } else if (tex != prim->tex) {
                             fn_80008C00("Model uses more than one mirror texture");
                             return -2;
                         }
-                        found = true;
-                        for (int v = 0; v < prim->count; v++) {
-                            u8* rec = prim->recs + v * 13;
-                            float* pt = prim->verts + ((rec[12] << 8) | rec[13]) * 3;
-                            box[0] = pt[0] < box[0] ? pt[0] : box[0];
-                            box[1] = pt[1] < box[1] ? pt[1] : box[1];
-                            box[2] = pt[2] < box[2] ? pt[2] : box[2];
-                            box[3] = box[3] < pt[0] ? pt[0] : box[3];
-                            box[4] = box[4] < pt[1] ? pt[1] : box[4];
-                            box[5] = box[5] < pt[2] ? pt[2] : box[5];
+                        found = 1;
+                        int length = prim->count * 13;
+                        for (int off = 0; off < length; off += 13) {
+                            u8* rec = prim->recs + off;
+                            float* pt = prim->verts + (rec[13] | (rec[12] << 8)) * 3;
+                            box[0] = BoxMin(pt[0], box[0]);
+                            box[1] = BoxMin(pt[1], box[1]);
+                            box[2] = BoxMin(pt[2], box[2]);
+                            box[3] = BoxMax(pt[0], box[3]);
+                            box[4] = BoxMax(pt[1], box[4]);
+                            box[5] = BoxMax(pt[2], box[5]);
                         }
                     }
                 }
