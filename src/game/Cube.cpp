@@ -144,6 +144,8 @@ extern "C" void fn_80005A38(void) {
 
 void LoadingTick(void) {}
 
+// retail calls this out of line (fn_80007F14)
+#pragma auto_inline off
 // PadUpdate: polls the pads (or replays the shadow buffer), resets the unplugged ones and runs the repeat counters.
 extern "C" int fn_80005A64(float dt) {
     int i;
@@ -173,6 +175,7 @@ extern "C" int fn_80005A64(float dt) {
     fn_800E1EA0(dt);
     return 1;
 }
+#pragma auto_inline on
 
 // A button's state: 1 just pressed, 2 held, 0 up. The same block opens eleven cases of fn_80005D64 and the four
 // directions of fn_800062EC.
@@ -1312,7 +1315,82 @@ int FileReadSync(void* file, void* dst, int size, int offset) {
 
 // Polls the drive while idle: runs the disc-error handler when the cover is open and no disc is in.
 void SystemIdle(void) { SystemDiscCheck(); }
-// TODO (not drafted yet, 0x3F0 bytes at 0x80007F14): fn_80007F14
+extern const char* lbl_8034EE78[];   // disc error messages
+extern int lbl_804D4108;
+extern "C" {
+void fn_800EBED8(int style, int height);
+void fn_800EC0C4(int style, int height);
+void fn_800EBCC4(int style, int height);
+void fn_800ECB18(void);
+void fn_801EA880(const char* fmt, GXColor color, int x, int y, int w, int h, int flags);
+void fn_801EAEAC(void);
+}
+float LoadingTime();
+
+// Shows the "insert the game disc" box while the drive reports status 2, handling the reset button.
+extern "C" void fn_80007F14(void) {
+    OSTick start = OSGetTick();
+    OSTick now = OSGetTick();
+    int status = DVDGetDriveStatus();
+
+    while (status == 2 && (float)OSTicksToMilliseconds(now - start) < 250.0f) {
+        now = OSGetTick();
+        status = DVDGetDriveStatus();
+    }
+    if (status == 2) {
+        const char* msg = lbl_8034EE78[1];
+        int lines = 0;
+        const char* c;
+
+        lbl_804D4108 = 1;
+        GXColor color = {200, 200, 200, 255};
+        for (c = msg; *c != '\0'; c++) {
+            if (*c == '\n') {
+                lines++;
+            }
+        }
+        lbl_804D4068 = 1;
+        int height = (lines + 1) * 25 + 40;
+        PadStopRumble();
+        fn_800EBED8(0x21C, height);
+        LoadingTime();
+        status = DVDGetDriveStatus();
+        int y = 480 - (480 - height) / 2 - 20;
+        while (status == 2) {
+            fn_80005A64(LoadingTime());
+            fn_800ECB18();
+            fn_800EC0C4(0x21C, height);
+            fn_801EA880(msg, color, 0x46, y, 14, 16, 0);
+            fn_801EAEAC();
+            if (OSGetResetButtonState() != 0) {
+                while (OSGetResetButtonState() != 0) {
+                }
+                PadStopRumble();
+                PADRecalibrate(0xF0000000);
+                if (lbl_804D405C != 0) {
+                    lbl_804D405C(lbl_804D4060);
+                }
+                VISetBlack(TRUE);
+                VIFlush();
+                VIWaitForRetrace();
+                if (DVDCheckDisk()) {
+                    MusicStop();
+                    PadStopRumble();
+                    OSReport("Stats: %d %d", DVDCheckDisk(), DVDGetDriveStatus());
+                    OSResetSystem(0, lbl_804D2550, 0);
+                } else {
+                    PadStopRumble();
+                    OSReport("Resetting: Hot Reset\n", lbl_804D2550);
+                    OSResetSystem(1, 0, 0);
+                }
+            }
+            status = DVDGetDriveStatus();
+        }
+        fn_800EBCC4(0x21C, height);
+        fn_800ECB18();
+        lbl_804D4068 = 0;
+    }
+}
 // TODO (not drafted yet, 0x48C bytes at 0x80008304): fn_80008304
 // TODO (not drafted yet, 0x158 bytes at 0x800087E8): fn_800087E8
 // TODO (not drafted yet, 0x17C bytes at 0x8000895C): fn_8000895C
