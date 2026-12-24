@@ -58,17 +58,20 @@ extern int lbl_804D4720;
 extern int lbl_804D471C;
 extern int lbl_804D2A48;
 
+// One playback position of a record: the clip, the frame time and the frame time of the previous step.
+struct AnimTrack {
+    int anim;                 // 0x00 (table index, -1 none)
+    float time;               // 0x04
+    float last;               // 0x08
+};
+
 // One 0x5C-byte record of a record set.
 struct AnimItem {
     s16 state;                // 0x00
     s16 unk02;                // 0x02
     Vec3 unk04;               // 0x04
-    int unk10;                // 0x10
-    float unk14;              // 0x14
-    float unk18;              // 0x18
-    int unk1C;                // 0x1C
-    float unk20;              // 0x20
-    float unk24;              // 0x24
+    AnimTrack prev;           // 0x10 (the clip blended out)
+    AnimTrack cur;            // 0x1C
     int unk28;                // 0x28
     int flags;                // 0x2C
     float unk30;              // 0x30
@@ -84,12 +87,12 @@ struct AnimItem {
     float unk58;              // 0x58
 
     AnimItem() {
-        unk10 = 0;
-        unk14 = 0.0f;
-        unk18 = 0.0f;
-        unk1C = 0;
-        unk20 = 0.0f;
-        unk24 = 0.0f;
+        prev.anim = 0;
+        prev.time = 0.0f;
+        prev.last = 0.0f;
+        cur.anim = 0;
+        cur.time = 0.0f;
+        cur.last = 0.0f;
         unk28 = -1;
         unk30 = 0.0f;
         unk34 = 0;
@@ -178,8 +181,8 @@ static inline void AnimItemReset(int set, int index) {
         item->state = 0;
         item->unk28 = -1;
         item->unk40 = -1;
-        item->unk10 = -1;
-        item->unk1C = -1;
+        item->prev.anim = -1;
+        item->cur.anim = -1;
     }
 }
 
@@ -247,10 +250,73 @@ void fn_8008DE28(int a, int b, int c) {
     fn_8008DE4C(a, b, c, 0);
 }
 
-// TODO (not drafted yet, 0x290 bytes at 0x8008E33C): already named Fn8008E33C__Fiif in symbols.txt; real C++ signature still to be written
-// Fn8008E33C__Fiif
-// TODO (not drafted yet, 0x204 bytes at 0x8008E5CC)
-extern "C" void fn_8008E5CC();
+// Same helper as ClampF in u_80161FF4.cpp (the bounds are loaded into the result register first).
+static inline float ClampF(float v, float lo, float hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
+extern "C" void fn_80091E60(AnimTrack* track, int owner, int id);
+
+// Moves record index of set `set` to the fraction t (0..1) of its current clip.
+void Fn8008E33C(int set, int index, float t) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item != 0) {
+                int anim = item->unk28;
+                if (lbl_804D4718 != 0 && anim >= 0 && anim < lbl_804D4718->count) {
+                    AnimEntry* e = &lbl_804D4718->entries[anim];
+                    if (e->type == 1 && e->data != 0) {
+                        AnimTable* table = lbl_804D4718;
+                        if (table != 0 && anim >= 0 && anim < table->count) {
+                            if ((e->unk40 != 0 && e->unk42 != 0) || table->entries[anim].unk44 != 0 ||
+                                table->entries[anim].unk46 != 0 || table->entries[anim].unk48 != 0) {
+                                float frac = ClampF(t, 0.0f, 1.0f);
+                                float time = ClampF(e->unk1C * frac, 0.0f, e->unk1C);
+                                item->prev.anim = -1;
+                                item->unk04.z = 0.0f;
+                                item->cur.anim = anim;
+                                item->cur.time = time;
+                                item->cur.last = time;
+                                fn_80091E60(&item->cur, r->owner, r->unk08);
+                                r->unk04 = 0;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Returns the current position of record index of set `set` as a fraction of its clip (0 when not playing).
+extern "C" float fn_8008E5CC(int set, int index);
+float fn_8008E5CC(int set, int index) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item == 0) {
+                return 0.0f;
+            }
+            int anim = item->unk28;
+            if (lbl_804D4718 != 0 && anim >= 0 && anim < lbl_804D4718->count) {
+                AnimEntry* e = &lbl_804D4718->entries[anim];
+                if (e->type == 1 && e->data != 0) {
+                    AnimTable* table = lbl_804D4718;
+                    if (table != 0 && anim >= 0 && anim < table->count) {
+                        if ((e->unk40 != 0 && e->unk42 != 0) || table->entries[anim].unk44 != 0 ||
+                            table->entries[anim].unk46 != 0 || table->entries[anim].unk48 != 0) {
+                            return item->cur.last / (float)e->unk1C;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return 0.0f;
+}
 
 // Returns whether animation index i is a loaded clip with data.
 extern "C" int fn_8008E7D0(int i);
@@ -379,7 +445,7 @@ static inline void AnimRecSetResetItems(AnimRecSet* r) {
     for (k = 0, off = 0; k < r->items.Count(); k++, off += sizeof(AnimItem)) {
         it = (AnimItem*)((u8*)r->items.Begin() + off);
         it->state = 0;
-        it->unk28 = it->unk40 = it->unk10 = it->unk1C = -1;
+        it->unk28 = it->unk40 = it->prev.anim = it->cur.anim = -1;
         it->unk04.x = it->unk04.y = it->unk04.z = 0.0f;
         it->unk58 = 1.0f;
     }
@@ -421,8 +487,7 @@ float fn_800917A0(void* clip, float t) {
 // TODO (not drafted yet, 0x3E8 bytes at 0x8009180C)
 extern "C" void fn_8009180C();
 // TODO (not drafted yet, 0x26C bytes at 0x80091BF4): fn_80091BF4(AnimItem*), declared above
-// TODO (not drafted yet, 0x5C8 bytes at 0x80091E60)
-extern "C" void fn_80091E60();
+// TODO (not drafted yet, 0x5C8 bytes at 0x80091E60): fn_80091E60(AnimTrack*, int, int), declared above
 // TODO (not drafted yet, 0x1A0 bytes at 0x80092428)
 extern "C" void fn_80092428();
 // TODO (not drafted yet, 0x3F8 bytes at 0x800925C8)
