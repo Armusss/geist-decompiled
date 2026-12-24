@@ -256,9 +256,8 @@ extern "C" void fn_8028C188(void* dest, void* src, unsigned long len);
 extern "C" int fn_8008EA9C(int owner, int index);
 extern "C" int fn_8008E964(int owner);
 extern "C" void fn_8008DE4C(int owner, int a, int b, int c);
-extern "C" void fn_8008F230(int owner, float value, int a, int b);
-extern "C" void fn_80090974(int owner, float value, int a, int b, int c,
-                            void* callback, void* arg);
+extern "C" void fn_8008F230(int owner, int a, int b, float value);
+extern "C" void fn_80090974(int owner, int a, int b, int c, void* callback, void* arg, float value);
 extern "C" void fn_800913EC(int owner, void* out, float value);
 extern "C" void fn_8009F44C(void* out, void* actor, void* in);
 extern "C" void fn_8016E13C(void* weapon, void* vec, int flag);
@@ -427,11 +426,10 @@ int MessageHandler802CBB44(int msg, void* data)
         lbl_803C51F8[ctrl->pending].fn04(actor);
         ctrl->arg = d[1];
         ConditionSetBit(actor->conditions, 0xe, 1);
-        fn_8008F230(actor->field0D4, 0.0f, 0, 1);
+        fn_8008F230(actor->field0D4, 0, 1, 0.0f);
         actor->field220 = 4;
         ConditionSetBit(actor->conditions, 0xd, 1);
-        fn_80090974(actor->field0D4, 1.0f, 0, ctrl->arg, 0x58,
-                    lbl_803C51F8[ctrl->state].fn10, actor);
+        fn_80090974(actor->field0D4, 0, ctrl->arg, 0x58, lbl_803C51F8[ctrl->state].fn10, actor, 1.0f);
         RangeResetPending(actor->conditions);
         ConditionSetBit(actor->conditions, 0xc, 1);
         ConditionSetBit(actor->conditions, 0xd, 1);
@@ -1644,12 +1642,11 @@ void StoneMenApplyStateAnim(void* owner, int variant)
                 ConditionSetBit(self->conditions, 0x1c, 0);
                 if (HasCondition(self->conditions, 0xe) != 0) {
                     ConditionSetBit(self->conditions, 0xe, 0);
-                    fn_8008F230(self->field0D4, 0.0f, 0, 0);
+                    fn_8008F230(self->field0D4, 0, 0, 0.0f);
                 } else {
-                    fn_8008F230(self->field0D4, 52776558133248.0, 0, 1);
+                    fn_8008F230(self->field0D4, 0, 1, 52776558133248.0);
                 }
-                fn_80090974(self->field0D4, scale, 0, handle, 9,
-                            lbl_803C51F8[ctrl->state].fn10, self);
+                fn_80090974(self->field0D4, 0, handle, 9, lbl_803C51F8[ctrl->state].fn10, self, scale);
                 ctrl->arg = handle;
             }
         }

@@ -280,8 +280,8 @@ void fn_8008F378(int anim);
 void fn_8008F4EC(int anim, int a);
 int fn_800A1BC8(int a, int b, u32 anim, int variant, int c);
 int fn_8008E7D0(int h);
-void fn_8008F230(int anim, float f, int a, int b);
-void fn_80090974(int anim, int a, int h, float f, int b, ActEvent cb, Actor* owner);
+void fn_8008F230(int anim, int a, int b, float f);
+void fn_80090974(int anim, int a, int h, int b, ActEvent cb, Actor* owner, float f);
 
 int gHostAssets[16];                                            // 0x80496D18
 float sDeathTime = 3000.0f;                                     // 0x804D3218
@@ -3942,11 +3942,11 @@ void fn_801C8934(Actor* a, int variant) {
             ConditionSetBit(a->cond, 0x1C, 0);
             if (HasCondition(a->cond, 0xE)) {
                 ConditionSetBit(a->cond, 0xE, 0);
-                fn_8008F230(a->anim, 0.0f, 0, 0);
+                fn_8008F230(a->anim, 0, 0, 0.0f);
             } else {
-                fn_8008F230(a->anim, 150.0f, 0, 1);
+                fn_8008F230(a->anim, 0, 1, 150.0f);
             }
-            fn_80090974(a->anim, 0, h, 1.0f, 9, gHostActions[b->cur].event, a);
+            fn_80090974(a->anim, 0, h, 9, gHostActions[b->cur].event, a, 1.0f);
             b->animVar = b->f28;
             b->anim = h;
         }

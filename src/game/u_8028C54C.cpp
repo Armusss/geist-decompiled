@@ -185,12 +185,12 @@ String operator+(const String& a, const String& b);        // 0x800225C8
 void fn_8028C188(Buffer* b, char* data, int len);            // 0x8028C188
 int fn_80019F88(void* data, Actor* actor);                   // 0x80019F88
 int fn_80049940(void);                                       // 0x80049940
-void fn_8008F230(int anim, float f, int a, int b);           // 0x8008F230
+void fn_8008F230(int anim, int a, int b, float f);           // 0x8008F230
 void fn_8008F378(int anim);                                  // 0x8008F378
 void fn_8008F4E8(int anim, int a);                           // 0x8008F4E8
 void fn_8008F4EC(int anim, int a);                           // 0x8008F4EC
 void fn_8008F4F0(int anim, int a, float f);                  // 0x8008F4F0
-void fn_80090778(int anim, float f, int a, int b, int c, int d, int e); // 0x80090778
+void fn_80090778(int anim, int a, int b, int c, int d, int e, float f); // 0x80090778
 int fn_80090EA4(int owner, int a);                           // 0x80090EA4
 void fn_800B1AB8(Actor* actor, int phase, float f, int a);   // 0x800B1AB8
 void fn_800B1ED4(Actor* actor, int phase);                   // 0x800B1ED4
@@ -449,16 +449,15 @@ int HostRideBMsg(int msg, void* data) {
             fn_8008F4E8(actor->iD4, 0);
             fn_8008F378(actor->iD4);
             fn_8008F4EC(actor->iD4, 0);
-            fn_8008F230(actor->iD4, (float)fn_800BA84C(0xA), 0, 1);
+            fn_8008F230(actor->iD4, 0, 1, (float)fn_800BA84C(0xA));
         } else {
-            fn_8008F230(actor->iD4, (float)fn_800BA84C(0xA), 0, 1);
+            fn_8008F230(actor->iD4, 0, 1, (float)fn_800BA84C(0xA));
         }
         ConditionSetBit(&actor->st, 0xC, 0);
         ConditionSetBit(&actor->st, 0xD, 1);
         {
             int denom = (m->unk10 != 0) ? m->unk10 : 0x1000;
-            fn_80090778(actor->iD4, (float)denom / 4096.0f, 2, m->unk04, m->unk0C,
-                        m->unk14, m->unk18);
+            fn_80090778(actor->iD4, 2, m->unk04, m->unk0C, m->unk14, m->unk18, (float)denom / 4096.0f);
         }
         fn_8008F4F0(actor->iD4, 2, 1.0f);
         return 1;

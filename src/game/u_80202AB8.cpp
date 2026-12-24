@@ -151,7 +151,7 @@ extern "C" void fn_8001BA30(void* handle, int value);
 extern "C" void fn_801D556C(void* link);
 extern "C" int fn_802A1D04();
 extern "C" int fn_80007138();
-extern "C" void fn_80090974(int a, int b, f32 c, int d, int e, int f, int g);
+extern "C" void fn_80090974(int a, int b, int d, int e, int f, int g, f32 c);
 extern "C" void fn_80090390(int handle, int value);
 extern "C" u32 fn_800e4c64(int from, int msg, int* data, int arg);
 extern "C" u8* fn_80049948();
@@ -354,9 +354,9 @@ void HostActorBehaviourUpdate(Actor* actor, float dt)
         beh->state = 0;
         anim = actor->model->unkC8;
         if (anim != -1)
-            fn_80090974(actor->unk110, 0, 1.0f, anim, 0x50, 0, 0);
+            fn_80090974(actor->unk110, 0, anim, 0x50, 0, 0, 1.0f);
         else
-            fn_80090974(actor->unk110, 0, 1.0f, actor->model->unk98, 0x50, 0, 0);
+            fn_80090974(actor->unk110, 0, actor->model->unk98, 0x50, 0, 0, 1.0f);
         Fn8008E33C(actor->unk110, 0, 1.0f);
         ActorUpdate(actor, dt);
         fn_80090390(actor->unk110, 0);
@@ -736,9 +736,9 @@ u32 HostActorStateSetMsg(int* data)
         beh->state = 0;
         anim = actor->model->unkC8;
         if (anim != -1)
-            fn_80090974(actor->unk110, 0, 1.0f, anim, 0x50, 0, 0);
+            fn_80090974(actor->unk110, 0, anim, 0x50, 0, 0, 1.0f);
         else
-            fn_80090974(actor->unk110, 0, 1.0f, actor->model->unk98, 0x50, 0, 0);
+            fn_80090974(actor->unk110, 0, actor->model->unk98, 0x50, 0, 0, 1.0f);
         Fn8008E33C(actor->unk110, 0, 1.0f);
         fn_800E48A0(100.0f, actor);
         fn_80090390(actor->unk110, 0);

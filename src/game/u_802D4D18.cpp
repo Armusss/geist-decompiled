@@ -45,9 +45,8 @@ extern "C" s32 lbl_804D3CF8;
 extern "C" int fn_80212730(s32 entity);
 extern "C" void fn_8008DE4C(s32 handle, int a, s32 b, int c);
 extern "C" int fn_8008E7D0(void);
-extern "C" void fn_8008F230(f32 v, u32 handle, int a, int b);
-extern "C" void fn_80090974(f32 v, u32 handle, int a, int b, int c, u32 callback,
-                            void* owner);
+extern "C" void fn_8008F230(u32 handle, int a, int b, f32 v);
+extern "C" void fn_80090974(u32 handle, int a, int b, int c, u32 callback, void* owner, f32 v);
 extern "C" int fn_800A1BC8(u32 bank, u32 set, u16 anim, int frame, int a);
 void VFree(void* p);
 int Rand();
@@ -903,13 +902,12 @@ int RideEnterBrokenType(void* argp)
             if (fn_8008E7D0() != 0) {
                 ConditionSetBit(a->unk270, 0x1C, 0);
                 if (HasCondition(a->unk270, 0xE) == 0 && anim != b->unk08) {
-                    fn_8008F230(1.5e+02f, a->unk0D4, 0, 1);
+                    fn_8008F230(a->unk0D4, 0, 1, 1.5e+02f);
                 } else {
-                    fn_8008F230(0.0f, a->unk0D4, 0, 0);
+                    fn_8008F230(a->unk0D4, 0, 0, 0.0f);
                     ConditionSetBit(a->unk270, 0xE, 0);
                 }
-                fn_80090974(1.0f, a->unk0D4, 0, anim, 9,
-                            lbl_803C5664[b->type].unk10, a);
+                fn_80090974(a->unk0D4, 0, anim, 9, lbl_803C5664[b->type].unk10, a, 1.0f);
                 b->unk08 = anim;
             }
         }
@@ -947,13 +945,12 @@ int RideEnterDamagedType(void* argp)
             if (fn_8008E7D0() != 0) {
                 ConditionSetBit(a->unk270, 0x1C, 0);
                 if (HasCondition(a->unk270, 0xE) == 0 && anim != b->unk08) {
-                    fn_8008F230(1.5e+02f, a->unk0D4, 0, 1);
+                    fn_8008F230(a->unk0D4, 0, 1, 1.5e+02f);
                 } else {
-                    fn_8008F230(0.0f, a->unk0D4, 0, 0);
+                    fn_8008F230(a->unk0D4, 0, 0, 0.0f);
                     ConditionSetBit(a->unk270, 0xE, 0);
                 }
-                fn_80090974(1.0f, a->unk0D4, 0, anim, 9,
-                            lbl_803C5664[b->type].unk10, a);
+                fn_80090974(a->unk0D4, 0, anim, 9, lbl_803C5664[b->type].unk10, a, 1.0f);
                 b->unk08 = anim;
             }
         }
@@ -1009,13 +1006,12 @@ int RideEnterIntactType(void* argp)
             if (fn_8008E7D0() != 0) {
                 ConditionSetBit(a->unk270, 0x1C, 0);
                 if (HasCondition(a->unk270, 0xE) == 0 && anim != b->unk08) {
-                    fn_8008F230(1.5e+02f, a->unk0D4, 0, 1);
+                    fn_8008F230(a->unk0D4, 0, 1, 1.5e+02f);
                 } else {
-                    fn_8008F230(0.0f, a->unk0D4, 0, 0);
+                    fn_8008F230(a->unk0D4, 0, 0, 0.0f);
                     ConditionSetBit(a->unk270, 0xE, 0);
                 }
-                fn_80090974(1.0f, a->unk0D4, 0, anim, 9,
-                            lbl_803C5664[b->type].unk10, a);
+                fn_80090974(a->unk0D4, 0, anim, 9, lbl_803C5664[b->type].unk10, a, 1.0f);
                 b->unk08 = anim;
             }
         }
@@ -1052,13 +1048,12 @@ int RideEnterIdleType(void* argp)
             if (fn_8008E7D0() != 0) {
                 ConditionSetBit(a->unk270, 0x1C, 0);
                 if (HasCondition(a->unk270, 0xE) == 0 && anim != b->unk08) {
-                    fn_8008F230(1.5e+02f, a->unk0D4, 0, 1);
+                    fn_8008F230(a->unk0D4, 0, 1, 1.5e+02f);
                 } else {
-                    fn_8008F230(0.0f, a->unk0D4, 0, 0);
+                    fn_8008F230(a->unk0D4, 0, 0, 0.0f);
                     ConditionSetBit(a->unk270, 0xE, 0);
                 }
-                fn_80090974(1.0f, a->unk0D4, 0, anim, 9,
-                            lbl_803C5664[b->type].unk10, a);
+                fn_80090974(a->unk0D4, 0, anim, 9, lbl_803C5664[b->type].unk10, a, 1.0f);
                 b->unk08 = anim;
             }
         }

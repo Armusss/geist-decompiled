@@ -142,8 +142,8 @@ struct ActorMsg {
 extern "C" {
 int fn_800A1BC8(int a, int b, u32 hash, int c, int d);
 int fn_8008E7D0(void);
-void fn_8008F4F0(float f, int h, int n);
-void fn_80090974(float f, int h, int n, int v, int m, int (*cb)(int, void*), Actor* a);
+void fn_8008F4F0(int h, int n, float f);
+void fn_80090974(int h, int n, int v, int m, int (*cb)(int, void*), Actor* a, float f);
 void fn_8008DE4C(int a, int b, int c, int d);
 }
 extern void RangeResetFields(void* p);
@@ -169,7 +169,7 @@ void fn_80090390(int h, int n);
 void fn_8008F4E8(int h, int n);
 void fn_8008F378(int h);
 void fn_8008F4EC(int h, int n);
-void fn_8008F230(float f, int h, int a, int b);
+void fn_8008F230(int h, int a, int b, float f);
 }
 extern float lbl_804D3590;     // gCordRise
 extern float lbl_804D3594;  // gCordRiseDiv
@@ -983,8 +983,8 @@ int CordUpdateIdle(Actor* a) {
                     int anim = fn_800A1BC8(a->info->unk14, a->info->unk1C, 0xC5936568, 0, 0);
                     if (fn_8008E7D0() != 0) {
                         ConditionSetBit(a->flags, 0x1C, 0);
-                        fn_8008F4F0(a->unkF4, a->unkD4, 2);
-                        fn_80090974(1.0f, a->unkD4, 2, anim, 0x10, CordHitCallback, a);
+                        fn_8008F4F0(a->unkD4, 2, a->unkF4);
+                        fn_80090974(a->unkD4, 2, anim, 0x10, CordHitCallback, a, 1.0f);
                         a->unkF8 = 0.0f;
                     }
                 }
@@ -1003,8 +1003,8 @@ int CordUpdateIdle(Actor* a) {
                     pick = fn_800A1BC8(a->info->unk14, a->info->unk1C, 0xDEAFAC63, pick, 0);
                     if (fn_8008E7D0() != 0) {
                         ConditionSetBit(a->flags, 0x1C, 0);
-                        fn_8008F4F0(((CordBeh*)beh)->unk18, a->unkD4, 1);
-                        fn_80090974(1.0f, a->unkD4, 1, pick, 0x10, CordHitCallback, a);
+                        fn_8008F4F0(a->unkD4, 1, ((CordBeh*)beh)->unk18);
+                        fn_80090974(a->unkD4, 1, pick, 0x10, CordHitCallback, a, 1.0f);
                     }
                 }
             }
@@ -1409,7 +1409,7 @@ void CordAdvance(Actor* a) {
         if (fn_8008EA9C(a->unkD4, 1) == 2) {
             b->unk18 = 0.001 * a->dt * -lbl_804D54C8 + b->unk18;
             if (b->unk18 > 0.0f) {
-                fn_8008F4F0(b->unk18, a->unkD4, 1);
+                fn_8008F4F0(a->unkD4, 1, b->unk18);
             } else {
                 b->unk18 = 0.0f;
                 fn_80090390(a->unkD4, 1);
@@ -1418,14 +1418,14 @@ void CordAdvance(Actor* a) {
     } else {
         b->unk18 = 0.001 * a->dt * lbl_804D54C8 + b->unk18;
         b->unk18 = (b->unk18 < lbl_804D3590) ? b->unk18 : lbl_804D3590;
-        fn_8008F4F0(b->unk18, a->unkD4, 1);
+        fn_8008F4F0(a->unkD4, 1, b->unk18);
     }
     a->unkF8 = 0.001 * a->dt + a->unkF8;
     if (fn_8008EA9C(a->unkD4, 2) != 1 || (double)lbl_804D3598 <= (double)a->unkF4) {
         if (fn_8008EA9C(a->unkD4, 2) == 2) {
             a->unkF4 = 0.001 * a->dt * -lbl_804D54CC + a->unkF4;
             if (a->unkF4 > 0.0f) {
-                fn_8008F4F0(a->unkF4, a->unkD4, 2);
+                fn_8008F4F0(a->unkD4, 2, a->unkF4);
             } else {
                 a->unkF4 = 0.0f;
                 fn_80090390(a->unkD4, 2);
@@ -1434,7 +1434,7 @@ void CordAdvance(Actor* a) {
     } else {
         a->unkF4 = 0.001 * a->dt * lbl_804D54CC + a->unkF4;
         a->unkF4 = (a->unkF4 < lbl_804D3598) ? a->unkF4 : lbl_804D3598;
-        fn_8008F4F0(a->unkF4, a->unkD4, 2);
+        fn_8008F4F0(a->unkD4, 2, a->unkF4);
     }
     {
         float d[3];
@@ -1720,12 +1720,12 @@ void CordPlayAnim(Actor* a, int variant) {
                  b->anim == fn_800A1BC8(a->info->unk14, a->info->unk1C, gCordStates[22].hash, 1, 0))) {
                 t = 400.0f * blend;
             }
-            fn_8008F230(t, a->unkD4, 0, 1);
+            fn_8008F230(a->unkD4, 0, 1, t);
         } else {
-            fn_8008F230(0.0f, a->unkD4, 0, 0);
+            fn_8008F230(a->unkD4, 0, 0, 0.0f);
             ConditionSetBit(a->flags, 0xE, 0);
         }
-        fn_80090974(blend, a->unkD4, 0, anim, 9, (int (*)(int, void*))gCordStates[b->state].handler, a);
+        fn_80090974(a->unkD4, 0, anim, 9, (int (*)(int, void*))gCordStates[b->state].handler, a, blend);
         b->anim = anim;
     }
 }

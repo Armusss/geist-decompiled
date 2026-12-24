@@ -177,9 +177,9 @@ void fn_801D55CC(u32 handle);
 void fn_80210D80(void* arr, int stride, int n, int tex, int a, void* tabA, void* tabB);
 void fn_800A0EF0(Mtx34* out, Node* n);
 void fn_800A025C(float* out, Mtx34* m, int axis);
-void fn_8008F4F0(float f, int anim, int a);
+void fn_8008F4F0(int anim, int a, float f);
 void fn_80037EC0(int model, int a, int b, int c, int d, int e, int f);
-void fn_8008E824(float f, int anim, int a);
+void fn_8008E824(int anim, int a, float f);
 void fn_800E1098(float f, void* in, void* out);
 float fn_800E1020(void* v);
 void fn_8016D4EC(float* a, float* b);
@@ -202,8 +202,8 @@ void fn_80090390(int anim, int a);
 void fn_8008F4E8(int anim, int a);
 void fn_8008F378(int anim);
 void fn_8008F4EC(int anim, int a);
-void fn_8008F230(float f, int anim, int a, int b);
-void fn_80090974(float f, int anim, int a, int b, int c, void* fn, void* arg);
+void fn_8008F230(int anim, int a, int b, float f);
+void fn_80090974(int anim, int a, int b, int c, void* fn, void* arg, float f);
 int fn_800A1BC8(int a, int b, u32 key, int c, int d);
 int fn_8008E7D0(int a);
 void fn_800D17D0(void* zones, int a, int b);
@@ -557,8 +557,8 @@ static inline void CrabStrafeBlend(Actor* a) {
         {
             float k = ClampF(b->strafe / 40.0f + b->lean / 20.0f, -1.0f, 1.0f);
 
-            fn_8008F4F0(ClampF(k, 0.0f, 1.0f), a->anim, 1);
-            fn_8008F4F0(ClampF(-k, 0.0f, 1.0f), a->anim, 2);
+            fn_8008F4F0(a->anim, 1, ClampF(k, 0.0f, 1.0f));
+            fn_8008F4F0(a->anim, 2, ClampF(-k, 0.0f, 1.0f));
         }
     }
 }
@@ -597,9 +597,9 @@ int CrabUpdateStrafe(Actor* a) {
         if (b->rage < 1.0f) {
             k = k * (-0.7999999523162842f * b->rage + 2.0f);
         }
-        fn_8008E824(k, a->anim, 0);
-        fn_8008E824(k, a->anim, 1);
-        fn_8008E824(k, a->anim, 2);
+        fn_8008E824(a->anim, 0, k);
+        fn_8008E824(a->anim, 1, k);
+        fn_8008E824(a->anim, 2, k);
     }
     fn_800E1098(1200.0f, dirA, axisA);
     fn_800E1098(1200.0f, dirB, axisB);
@@ -1070,21 +1070,21 @@ void CrabSetAnim(Actor* a, int flags) {
     }
     ConditionSetBit(a->st, 0, (flags >> 3) & 1);
     if (HasCondition(a->st, 0xE) == 0) {
-        fn_8008F230(150.0f, a->anim, 0, 1);
+        fn_8008F230(a->anim, 0, 1, 150.0f);
     } else {
-        fn_8008F230(0.0f, a->anim, 0, 0);
+        fn_8008F230(a->anim, 0, 0, 0.0f);
         ConditionSetBit(a->st, 0xE, 0);
     }
     b->anim = anim;
-    fn_80090974(speed, a->anim, 0, anim, flags, (void*)lbl_803C43A8[b->state].onAnim, a);
+    fn_80090974(a->anim, 0, anim, flags, (void*)lbl_803C43A8[b->state].onAnim, a, speed);
     if (b->state == 2) {
         int a1 = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), lbl_803C43A8[2].key, 2, 0);
         int a2;
 
-        fn_80090974(speed, a->anim, 1, a1, flags, 0, 0);
+        fn_80090974(a->anim, 1, a1, flags, 0, 0, speed);
         a2 = fn_800A1BC8(*(int*)((char*)a->type + 0x14), *(int*)((char*)a->type + 0x1C), lbl_803C43A8[b->state].key,
                          3, 0);
-        fn_80090974(speed, a->anim, 2, a2, flags, 0, 0);
+        fn_80090974(a->anim, 2, a2, flags, 0, 0, speed);
         CrabStrafeBlend(a);
     } else {
         fn_80090390(a->anim, 1);

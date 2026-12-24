@@ -139,12 +139,12 @@ extern "C" {
 int fn_80019F88(void* data, Actor* actor);              // 0x80019F88
 String operator+(const String& a, const String& b);   // 0x800225C8
 int fn_80049940();                                      // 0x80049940
-void fn_8008F230(int obj, float f, int a, int b);       // 0x8008F230
+void fn_8008F230(int obj, int a, int b, float f);       // 0x8008F230
 void fn_8008F378(int obj);                              // 0x8008F378
 void fn_8008F4E8(int obj, int a);                       // 0x8008F4E8
 void fn_8008F4EC(int obj, int a);                       // 0x8008F4EC
 void fn_8008F4F0(int obj, int a, float f);              // 0x8008F4F0
-void fn_80090778(int obj, float f, int a, int b, int c, int d, int e);  // 0x80090778
+void fn_80090778(int obj, int a, int b, int c, int d, int e, float f);  // 0x80090778
 int fn_80090EA4(int owner, int a);                      // 0x80090EA4
 int fn_800BA84C(int a);                                 // 0x800BA84C
 int fn_800BAF40(Actor* actor);                          // 0x800BAF40
@@ -426,15 +426,15 @@ int HostRideMsg(int msg, void* data) {
             fn_8008F4E8(actor->iD4, 0);
             fn_8008F378(actor->iD4);
             fn_8008F4EC(actor->iD4, 0);
-            fn_8008F230(actor->iD4, (float)fn_800BA84C(10), 0, 1);
+            fn_8008F230(actor->iD4, 0, 1, (float)fn_800BA84C(10));
         } else {
-            fn_8008F230(actor->iD4, (float)fn_800BA84C(10), 0, 1);
+            fn_8008F230(actor->iD4, 0, 1, (float)fn_800BA84C(10));
         }
         ConditionSetBit(&actor->st, 0xC, 0);
         ConditionSetBit(&actor->st, 0xD, 1);
         {
             int denom = (m->unk10 != 0) ? m->unk10 : 0x1000;
-            fn_80090778(actor->iD4, (float)denom / 4096.0f, 2, m->unk04, m->unk0C, m->unk14, m->unk18);
+            fn_80090778(actor->iD4, 2, m->unk04, m->unk0C, m->unk14, m->unk18, (float)denom / 4096.0f);
         }
         fn_8008F4F0(actor->iD4, 2, 1.0f);
         return 1;

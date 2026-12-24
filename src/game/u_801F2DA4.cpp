@@ -194,12 +194,12 @@ extern "C" {
 int fn_800A1BC8(int a, int b, u32 hash, int c, int d);
 int AnimBankGetSetCount(int a, int b, int hash);
 int fn_8008E7D0(void);
-void fn_8008F4F0(float f, int h, int n);
-void fn_80090974(float f, int h, int n, int v, int m, int (*cb)(int, void*), Actor* a);
+void fn_8008F4F0(int h, int n, float f);
+void fn_80090974(int h, int n, int v, int m, int (*cb)(int, void*), Actor* a, float f);
 void fn_8008F4E8(int h, int n);
 void fn_8008F378(int h);
 void fn_8008F4EC(int h, int n);
-void fn_8008F230(float f, int h, int a, int b);
+void fn_8008F230(int h, int a, int b, float f);
 void fn_800BBCA8(Actor* a);
 }
 extern void ActorGetMatrix(Mtx34* m, Actor* actor);
@@ -297,14 +297,14 @@ inline void FearPlayAnim(Actor* a, int variant, int mode) {
     anim = fn_800A1BC8(b->hash, b->animSet, gFearStates[b->state].hash, variant, 0);
     if (fn_8008E7D0() != 0) {
         ConditionSetBit(a->flags, 0x1C, 0);
-        fn_80090974(1.0f, a->unkD4, 0, anim, mode, gFearStates[b->state].handler, a);
+        fn_80090974(a->unkD4, 0, anim, mode, gFearStates[b->state].handler, a, 1.0f);
         if (HasCondition(a->flags, 0xE) != 0 || b->anim == anim) {
-            fn_8008F230(0.0f, a->unkD4, 0, 0);
+            fn_8008F230(a->unkD4, 0, 0, 0.0f);
             ConditionSetBit(a->flags, 0xE, 0);
         } else if (b->state == 0) {
-            fn_8008F230(350.0f, a->unkD4, 0, 1);
+            fn_8008F230(a->unkD4, 0, 1, 350.0f);
         } else {
-            fn_8008F230(150.0f, a->unkD4, 0, 1);
+            fn_8008F230(a->unkD4, 0, 1, 150.0f);
         }
         b->anim = anim;
     }

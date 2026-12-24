@@ -538,7 +538,7 @@ extern "C" int rand(void);
 extern "C" int fn_800A1BC8(int, int, int, int, int);
 extern "C" void fn_80090974(int, int, int, int,
                             int (*callback)(int, void*), void*, float);
-extern "C" void fn_8008F4F0(int, float, int);
+extern "C" void fn_8008F4F0(int, int, float);
 void ConditionUpdateBit(void* owner, int bit, int value);
 
 extern float lbl_804D354C;
@@ -900,7 +900,7 @@ int HydraGetHitNextState(Actor* actor)
                               0x20ee36, 0, 0);
             fn_80090974(actor->mUnkD4, 1, tmp, 0x10,
                         HydraOnBehaviourHitMessage, actor, 1.0f);
-            fn_8008F4F0(actor->mUnkD4, 1.0f, 1);
+            fn_8008F4F0(actor->mUnkD4, 1, 1.0f);
             beh->mFlags |= 0x10;
         }
     }
@@ -1382,7 +1382,7 @@ void SkinnedActorUpdateModel(Actor* actor)
 }
 
 int AnimBankGetSetCount(int, int, int);
-extern "C" void fn_8008F230(int handle, float value, int, int);
+extern "C" void fn_8008F230(int handle, int, int, float value);
 extern "C" void fn_8008F4E8(int handle, int);
 extern "C" void fn_8008F378(int handle);
 extern "C" void fn_8008F4EC(int handle, int);
@@ -1425,10 +1425,10 @@ void SkinnedActorPlayAnimSet(Actor* actor, int flags, int anim)
             unchanged = 1;
         }
         if (HasCondition(actor->mCondition, 0xe) != 0 || unchanged != 0) {
-            fn_8008F230(actor->mUnkD4, 0.0f, 0, 0);
+            fn_8008F230(actor->mUnkD4, 0, 0, 0.0f);
             ConditionSetBit(actor->mCondition, 0xe, 0);
         } else {
-            fn_8008F230(actor->mUnkD4, 150.0f, 0, 1);
+            fn_8008F230(actor->mUnkD4, 0, 1, 150.0f);
         }
         if (flags & 8) {
             ConditionSetBit(actor->mCondition, 0, 1);
@@ -1437,7 +1437,7 @@ void SkinnedActorPlayAnimSet(Actor* actor, int flags, int anim)
         }
         fn_80090974(actor->mUnkD4, 0, beh->mUnk04, flags,
                     lbl_803BE590[beh->mState].mUnk10, actor, 1.0f);
-        fn_8008F4F0(actor->mUnkD4, 1.0f, 0);
+        fn_8008F4F0(actor->mUnkD4, 0, 1.0f);
     }
 }
 

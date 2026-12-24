@@ -281,7 +281,7 @@ int Fn800F7F5C(int a, int b, int c, int d, void* e, float f);
 extern "C" int fn_80175EFC(int v);
 extern "C" void fn_80155A84(void* a, void* b, int c);
 extern "C" int fn_800A1BC8(int a, int b, int c, int d, int e);
-extern "C" void fn_8008F230(int anim, int a, float f, int b);
+extern "C" void fn_8008F230(int anim, int a, int b, float f);
 extern "C" void fn_8008F378(int anim);
 extern "C" void fn_8008F4E8(int anim, int a);
 extern "C" void fn_8008F4EC(int anim, int a);
@@ -447,12 +447,12 @@ inline void HostEnterState(Actor* actor, int bone = 0) {
         }
         b->f8 = fn_800A1BC8(actor->animSet->a14, actor->animSet->a1C, gFassveStates[b->state].type, bone, 0);
         if (HasCondition(actor->conditions, 14) != 0) {
-            fn_8008F230(actor->anim, 0, 0.0f, 0);
+            fn_8008F230(actor->anim, 0, 0, 0.0f);
             ConditionSetBit(actor->conditions, 14, 0);
         } else if (b->fC == b->f8) {
-            fn_8008F230(actor->anim, 0, 0.0f, 0);
+            fn_8008F230(actor->anim, 0, 0, 0.0f);
         } else {
-            fn_8008F230(actor->anim, 0, 150.0f, 1);
+            fn_8008F230(actor->anim, 0, 1, 150.0f);
         }
         fn_80090974(actor->anim, 0, b->f8, 9, gFassveStates[b->state].event, actor, 1.0f);
         b->fC = b->f8;

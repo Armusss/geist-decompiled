@@ -230,7 +230,7 @@ extern "C" {
 void fn_80090974(int anim, int b, int c, int d, int e, int f, float a);
 int fn_8016325C(void* p);
 int fn_8008DE4C(int anim, int a, int b, int c);
-void fn_8008F230(int anim, int a, float f, int b);
+void fn_8008F230(int anim, int a, int b, float f);
 int fn_800A1BC8(int a, int b, int c, int d, int e);
 void fn_800913EC(int anim, void* b, float a);
 void fn_80211A84(void);
@@ -276,9 +276,9 @@ static inline void BossPlayStateAnim(Boss* b, int pick, bool randomize) {
                 ConditionSetBit(&b->flags270, 0x1C, 0);
                 if (HasCondition(&b->flags270, 0xE) != 0) {
                     ConditionSetBit(&b->flags270, 0xE, 0);
-                    fn_8008F230(*(int*)((u8*)b + 0xD4), 0, 0.0f, 0);
+                    fn_8008F230(*(int*)((u8*)b + 0xD4), 0, 0, 0.0f);
                 } else {
-                    fn_8008F230(*(int*)((u8*)b + 0xD4), 0, lbl_804DAE6C, 1);
+                    fn_8008F230(*(int*)((u8*)b + 0xD4), 0, 1, lbl_804DAE6C);
                 }
                 fn_80090974(*(int*)((u8*)b + 0xD4), 0, idx, 9, (int)lbl_803C4E60[s->type].unk10, (int)b, lbl_804DAE2C);
                 s->anim = idx;
@@ -1309,7 +1309,7 @@ int BossEnterDie(Boss* b) {
     s->type = 10;
     s->next = 11;
     ConditionSetBit(&b->flags270, 0xE, 1);
-    fn_8008F230(*(int*)((u8*)b + 0xD4), 0, 0.0f, 1);
+    fn_8008F230(*(int*)((u8*)b + 0xD4), 0, 1, 0.0f);
     *(int*)((u8*)b + 0x220) = 4;
     ConditionSetBit(&b->flags270, 0xD, 1);
     anim = fn_800A1BC8(*(int*)((u8*)b->cfg + 0x14), *(int*)((u8*)b->cfg + 0x1C), lbl_803C4E60[s->type].hash, 0, 0);

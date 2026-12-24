@@ -228,7 +228,7 @@ int fn_8016325C(void* obj);
 void fn_8008F4E8(void* zone, int arg);
 void fn_8008F378(void* zone);
 void fn_8008F4EC(void* zone, int arg);
-void fn_8008F230(void* zone, float value, int arg, int flag);
+void fn_8008F230(void* zone, int arg, int flag, float value);
 void fn_80090974(void* zone, int arg, int handle, int flag,
                   void* fn, Actor* actor, float value);
 void fn_8016EEF4(int handle);
@@ -613,7 +613,7 @@ int DogActorChooseAiSubState(Actor* actor) {
                                       actor->context->value1C,
                                       lbl_803AAAD8[anim->state].unk00,
                                       subState, 0);
-            fn_8008F230(actor->zone, 100.0f, 0, 1);
+            fn_8008F230(actor->zone, 0, 1, 100.0f);
             ConditionSetBit(&actor->conditions, 0, 0);
             fn_80090974(actor->zone, 0, anim->unk04, 1,
                         lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -986,7 +986,7 @@ int GeistA7DA0EnterDeathState(Actor* actor) {
             ai->unk04 = fn_800A1BC8(actor->context->value14,
                                     actor->context->value1C,
                                     lbl_803AAAD8[ai->state].unk00, result, 0);
-            fn_8008F230(actor->zone, 100.0f, 0, 1);
+            fn_8008F230(actor->zone, 0, 1, 100.0f);
             ConditionSetBit(&actor->conditions, 0, 1);
             fn_80090974(actor->zone, 0, ai->unk04, 0x18,
                         lbl_803AAAD8[ai->state].unk10, actor, 1.0f);
@@ -1036,7 +1036,7 @@ int GeistA7F94EnterFleeState(Actor* actor) {
         ai->unk04 = fn_800A1BC8(actor->context->value14,
                                 actor->context->value1C,
                                 lbl_803AAAD8[ai->state].unk00, sub, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 1);
         fn_80090974(actor->zone, 0, ai->unk04, 8,
                     lbl_803AAAD8[ai->state].unk10, actor, 1.0f);
@@ -1110,7 +1110,7 @@ int GeistA81D0EnterState19(void* p) {
         anim->unk04 = fn_800A1BC8(actor->context->value14,
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00, 0, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 0);
         fn_80090974(actor->zone, 0, anim->unk04, 1,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1172,7 +1172,7 @@ int GeistA8370EnterState18(Actor* actor) {
             anim->unk04 = fn_800A1BC8(actor->context->value14,
                                       actor->context->value1C,
                                       lbl_803AAAD8[anim->state].unk00, 0, 0);
-            fn_8008F230(actor->zone, 100.0f, 0, 1);
+            fn_8008F230(actor->zone, 0, 1, 100.0f);
             ConditionSetBit(&actor->conditions, 0, 0);
             fn_80090974(actor->zone, 0, anim->unk04, 1,
                         lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1219,7 +1219,7 @@ int GeistA85BCEnterState17(Actor* actor) {
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00,
                                   pick, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 0);
         fn_80090974(actor->zone, 0, anim->unk04, 1,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1266,7 +1266,7 @@ int GeistA875CEnterState16(Actor* actor) {
         anim->unk04 = fn_800A1BC8(actor->context->value14,
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00, dir, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 0);
         fn_80090974(actor->zone, 0, anim->unk04, 1,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1308,7 +1308,7 @@ int GeistA8940EnterState15(Actor* actor) {
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00,
                                   pick, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 0);
         fn_80090974(actor->zone, 0, anim->unk04, 1,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1353,7 +1353,7 @@ int GeistA8AE0EnterState14(Actor* actor) {
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00,
                                   pick, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 1);
         fn_80090974(actor->zone, 0, anim->unk04, 9,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1395,7 +1395,7 @@ int GeistA8C98EnterState13(void* p) {
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00,
                                   0, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 1);
         fn_80090974(actor->zone, 0, anim->unk04, 0x18,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1436,7 +1436,7 @@ int GeistA8E2CEnterState12(void* p) {
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00,
                                   2, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 1);
         fn_80090974(actor->zone, 0, anim->unk04, 9,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1478,7 +1478,7 @@ int GeistA8FC4EnterState11(void* p) {
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00,
                                   1, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 1);
         fn_80090974(actor->zone, 0, anim->unk04, 9,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1520,7 +1520,7 @@ int GeistA9158EnterState10(void* p) {
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00,
                                   0, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 1);
         fn_80090974(actor->zone, 0, anim->unk04, 9,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1564,7 +1564,7 @@ int GeistA92ECEnterState9(void* p) {
         anim->unk04 = fn_800A1BC8(actor->context->value14,
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00, 2, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 0);
         fn_80090974(actor->zone, 0, anim->unk04, 1,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1607,7 +1607,7 @@ int GeistA9484EnterState8(void* p) {
             anim->unk04 = fn_800A1BC8(actor->context->value14,
                                       actor->context->value1C,
                                       lbl_803AAAD8[anim->state].unk00, 1, 0);
-            fn_8008F230(actor->zone, 100.0f, 0, 1);
+            fn_8008F230(actor->zone, 0, 1, 100.0f);
             ConditionSetBit(&actor->conditions, 0, 0);
             fn_80090974(actor->zone, 0, anim->unk04, 1,
                         lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1632,7 +1632,7 @@ int GeistA9484EnterState8(void* p) {
             anim->unk04 = fn_800A1BC8(actor->context->value14,
                                       actor->context->value1C,
                                       lbl_803AAAD8[anim->state].unk00, 0, 0);
-            fn_8008F230(actor->zone, 100.0f, 0, 1);
+            fn_8008F230(actor->zone, 0, 1, 100.0f);
             ConditionSetBit(&actor->conditions, 0, 0);
             fn_80090974(actor->zone, 0, anim->unk04, 1,
                         lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1678,7 +1678,7 @@ int GeistA9798EnterState7(Actor* actor) {
         anim->unk04 = fn_800A1BC8(actor->context->value14,
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00, index, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 1);
         fn_80090974(actor->zone, 0, anim->unk04, 9,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1724,7 +1724,7 @@ int GeistA9968EnterState6(Actor* actor) {
         anim->unk04 = fn_800A1BC8(actor->context->value14,
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00, index, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 1);
         fn_80090974(actor->zone, 0, anim->unk04, 9,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1765,7 +1765,7 @@ int GeistA9B0CEnterState5(Actor* actor) {
         anim->unk04 = fn_800A1BC8(actor->context->value14,
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00, index, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 1);
         fn_80090974(actor->zone, 0, anim->unk04, 9,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1806,7 +1806,7 @@ int GeistA9CB0EnterState4(Actor* actor) {
         anim->unk04 = fn_800A1BC8(actor->context->value14,
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00, index, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 1);
         fn_80090974(actor->zone, 0, anim->unk04, 9,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1847,7 +1847,7 @@ int GeistA9E50EnterState3(Actor* actor) {
         anim->unk04 = fn_800A1BC8(actor->context->value14,
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00, index, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 1);
         fn_80090974(actor->zone, 0, anim->unk04, 9,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1888,7 +1888,7 @@ int GeistA9FF0EnterState2(Actor* actor) {
         anim->unk04 = fn_800A1BC8(actor->context->value14,
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00, index, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 1);
         fn_80090974(actor->zone, 0, anim->unk04, 9,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1934,7 +1934,7 @@ int DogActorEnterIdleState(Actor* actor) {
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00,
                                   index, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 1);
         fn_80090974(actor->zone, 0, anim->unk04, 9,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
@@ -1983,7 +1983,7 @@ int DogActorEnterRestState(Actor* actor) {
                                   actor->context->value1C,
                                   lbl_803AAAD8[anim->state].unk00,
                                   index, 0);
-        fn_8008F230(actor->zone, 100.0f, 0, 1);
+        fn_8008F230(actor->zone, 0, 1, 100.0f);
         ConditionSetBit(&actor->conditions, 0, 1);
         fn_80090974(actor->zone, 0, anim->unk04, 9,
                     lbl_803AAAD8[anim->state].unk10, actor, 1.0f);
