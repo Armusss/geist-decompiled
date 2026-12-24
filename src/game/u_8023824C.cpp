@@ -888,15 +888,16 @@ void Fn800F840C(int a, int type, int value);
 // object through the engine's type query and then either reports the distance
 // to the owner through the message handler or records the event on the owner's
 // event sink, depending on the reported type.
+float __fabsf(float x);
+
 int FollowProximityMessageCheck(Owner* owner, ProximityMsg* msg) {
     if (owner->unk904 <= 0.0f) {
         return 0;
     }
-    float dy = (float)owner->y - msg->y;
     float dx = (float)owner->x - msg->x;
+    float dy = (float)owner->y - msg->y;
     float dz = (float)owner->z - msg->z;
-    float distSq = dy * dy + dx * dx + dz * dz;
-    if (distSq > 90000.0f || distSq < -90000.0f) {
+    if (__fabsf(dx * dx + dy * dy + dz * dz) > 90000.0f) {
         return 0;
     }
     if (msg->obj == 0) {
@@ -907,65 +908,62 @@ int FollowProximityMessageCheck(Owner* owner, ProximityMsg* msg) {
         return 0;
     }
     switch (type) {
-    case 0x1F5A5ED3:
+    case 0xECA3D57B:
         if (fn_80116E08(owner) != 0) {
-            return 0;
+            HitMsg hit;
+            hit.value = 0.1f;
+            hit.obj = msg->unk00;
+            owner->unk30(0xC0A, &hit);
+            return hit.result != 1;
         }
-        Fn800F840C(owner->unk8EC, type, msg->targetId);
-        return 1;
+        break;
+    case 0xECA3D5B9:
+        if (fn_80116E08(owner) != 0) {
+            HitMsg hit;
+            hit.value = 0.3f;
+            hit.obj = msg->unk00;
+            owner->unk30(0xC0A, &hit);
+            return hit.result != 1;
+        }
+        break;
+    case 0xECA3D5F7:
+        if (fn_80116E08(owner) != 0) {
+            HitMsg hit;
+            hit.value = 0.5f;
+            hit.obj = msg->unk00;
+            owner->unk30(0xC0A, &hit);
+            return hit.result != 1;
+        }
+        break;
+    case 0xA7D6DA15:
+        if (fn_80116E08(owner) != 0) {
+            HitMsg hit;
+            hit.value = 1.0f;
+            hit.obj = msg->unk00;
+            owner->unk30(0xC0A, &hit);
+            return hit.result != 1;
+        }
+        break;
+    case 0x1F5A5ED3:
+        if (fn_80116E08(owner) == 0) {
+            Fn800F840C(owner->unk8EC, type, msg->targetId);
+            return 1;
+        }
+        break;
     case 0x20A5AA68:
     case 0x32819B90:
     case 0x3BFF94C2:
     case 0x8B267329:
     case 0xDC95C315:
-        if (fn_80116E08(owner) == 0) {
-            return 0;
+        if (fn_80116E08(owner) != 0) {
+            Fn800F840C(owner->unk8EC, type, msg->targetId);
+            return 1;
         }
-        Fn800F840C(owner->unk8EC, type, msg->targetId);
-        return 1;
-    case 0xA7D6DA15: {
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        HitMsg hit;
-        hit.obj = msg->unk00;
-        hit.value = 1.0f;
-        owner->unk30(0xC0A, &hit);
-        return hit.result != 1;
-    }
-    case 0xECA3D57B: {
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        HitMsg hit;
-        hit.obj = msg->unk00;
-        hit.value = 0.1f;
-        owner->unk30(0xC0A, &hit);
-        return hit.result != 1;
-    }
-    case 0xECA3D5B9: {
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        HitMsg hit;
-        hit.obj = msg->unk00;
-        hit.value = 0.3f;
-        owner->unk30(0xC0A, &hit);
-        return hit.result != 1;
-    }
-    case 0xECA3D5F7: {
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        HitMsg hit;
-        hit.obj = msg->unk00;
-        hit.value = 0.5f;
-        owner->unk30(0xC0A, &hit);
-        return hit.result != 1;
-    }
+        break;
     default:
         return 0;
     }
+    return 0;
 }
 
 // Message payload of the extra/trail behaviour tick (class ExtraMsg in retail;
