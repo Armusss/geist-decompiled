@@ -1068,10 +1068,16 @@ extern u8 lbl_804D52CA;
 extern u8 lbl_804D52CB;              // base colour B (r, g, b)
 extern u8 lbl_804D52CC;
 extern u8 lbl_804D52CD;
-void CrouchDrawGeneric(Actor* a, DrawColors* colors);
+int HandleToPlayer(int handle);
+int PlayerTeam(int player);
+extern "C" {
+void fn_801FB320(Actor* a, GXColor* colors);
+float* fn_800FD3FC(int team);        // the team's colour (r, g, b in 0..1)
+}
 
 extern GXColor lbl_803B9E38[8];      // colours of effect kind 1
 extern int lbl_804D335C;             // fade-in length
+extern GXColor lbl_804D52C4;         // the team's colour in bytes
 extern float lbl_804D52D0;           // effect half width x
 extern float lbl_804D52D4;           // effect half width y
 extern float lbl_804D52D8;           // effect height
@@ -1129,17 +1135,80 @@ void CrouchDrawA(Actor* a) {
 
 // 0x801FB2A8: draw with the third colour set.
 void CrouchDrawC(Actor* a) {
-    CrouchDrawGeneric(a, &lbl_803B9DF8);
+    fn_801FB320(a, (GXColor*)lbl_803B9DF8.c);
 }
 
 // 0x801FB2D0: draw with the first colour set.
 void CrouchDrawB(Actor* a) {
-    CrouchDrawGeneric(a, &lbl_803B9DD8);
+    fn_801FB320(a, (GXColor*)lbl_803B9DD8.c);
 }
 
 // 0x801FB2F8: draw with the second colour set.
 void CrouchDrawD(Actor* a) {
-    CrouchDrawGeneric(a, &lbl_803B9E18);
+    fn_801FB320(a, (GXColor*)lbl_803B9E18.c);
+}
+
+// One strip of the three-strand effect: 20 points, 10 degrees apart, turning up or down and fading to 0 along the
+// strip. Retail repeats this block six times in fn_801FB320, each with its own copy of the colour.
+inline void CrouchDrawStrip(const GXColor& col, float phase, bool down, float s, float grow) {
+    GXBegin(GX_LINESTRIP, GX_VTXFMT2, 20);
+    for (int i = 0; i < 20; i++) {
+        float f = (float)(200 - i * 10) / 200.0f;
+        float ang = phase + (float)(down ? -(i * 10) : i * 10);
+        float x = lbl_804D52D0 * fn_800A1394(ang) + lbl_804D52DC;
+        float y = lbl_804D52D4 * fn_800A1418(ang) + lbl_804D52E0;
+        GXPosition3f32(x, y, grow * (lbl_804D52D8 * fn_800A1394(0.75f * ang)) + lbl_804D52E4);
+        GXColor4u8(col.r, col.g, col.b, (u8)(255.0f * (s * f)));
+        GXTexCoord2f32(0.0f, f);
+        GXTexCoord2f32(0.0f, 0.0f);
+    }
+}
+
+// 0x801FB320: the three-strand effect, in three neighbouring colours of the set or in the team's colour.
+void fn_801FB320(Actor* a, GXColor* colors) {
+    float grow = fn_801FC08C(a, lbl_804D3350);
+    if (-999999.0f != grow) {
+        float s;
+        int c0;
+        int c1;
+        int c2;
+        float phase;
+        if (lbl_804D3364 == 0) {
+            s = 1.0f;
+        } else if (grow < (float)lbl_804D335C) {
+            s = fn_800A1418(90.0f * (grow / (float)lbl_804D335C));
+            grow = 0.25f + s;
+            if (grow > 1.0f) {
+                grow = 1.0f;
+            }
+        } else {
+            grow = s = 0.0f;
+        }
+        c0 = a->handle & 7;
+        c1 = (c0 + 1) & 7;
+        c2 = (c1 + 2) & 7;
+        if (fn_802A1D04() == 0) {
+            phase = 1440.0f * (float)((lbl_804D52B8 + (a->handle << 9)) & 0xFFF) / 4095.0f;
+            CrouchDrawStrip(CrouchTint(colors[c0], grow), phase, false, s, grow);
+            phase = -1440.0f * (float)((lbl_804D52BC + (a->handle << 9)) & 0xFFF) / 4095.0f;
+            CrouchDrawStrip(CrouchTint(colors[c1], grow), phase, true, s, grow);
+            phase = 1440.0f * (float)((lbl_804D52C0 + (a->handle << 9)) & 0xFFF) / 4095.0f;
+            CrouchDrawStrip(CrouchTint(colors[c2], grow), phase, false, s, grow);
+        } else {
+            float* rgb = fn_800FD3FC(PlayerTeam(HandleToPlayer(a->handle)));
+            lbl_804D52C4.r = (u8)(255.0f * rgb[0]);
+            lbl_804D52C4.g = (u8)(255.0f * rgb[1]);
+            lbl_804D52C4.b = (u8)(255.0f * rgb[2]);
+            phase = 1440.0f * (float)((lbl_804D52B8 + (a->handle << 9)) & 0xFFF) / 4095.0f;
+            CrouchDrawStrip(CrouchTint(lbl_804D52C4, grow), phase, false, s, grow);
+            phase = -1440.0f * (float)((lbl_804D52BC + (a->handle << 9)) & 0xFFF) / 4095.0f;
+            CrouchDrawStrip(CrouchTint(lbl_804D52C4, grow), phase, true, s, grow);
+            phase = 1440.0f * (float)((lbl_804D52C0 + (a->handle << 9)) & 0xFFF) / 4095.0f;
+            CrouchDrawStrip(CrouchTint(lbl_804D52C4, grow), phase, false, s, grow);
+        }
+    }
+    GfxSetCullMode(GX_CULL_FRONT);
+    GXEnableTexOffsets(GX_TEXCOORD0, GX_FALSE, GX_FALSE);
 }
 
 extern int lbl_804D3358;             // view distance

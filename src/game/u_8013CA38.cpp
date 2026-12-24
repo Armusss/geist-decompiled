@@ -51,15 +51,50 @@ inline u32 EffectTypeHash(EffectType* type) {
 }
 struct AsrRifleDef {
     u8 pad00[0x4];
-    int unk04;       // 0x04
-    int unk08;       // 0x08
-    u8 pad0C[0x10];
+    int unk04;       // 0x04  ammunition item
+    int unk08;       // 0x08  clip size
+    float speed;     // 0x0C
+    u8 pad10[0x4];
+    int unk14;       // 0x14
+    int charge;      // 0x18  added to AsrRifle.unk08 per shot
     int unk1C;       // 0x1C
-    u8 pad20[0x30];
+    int maxCharge;   // 0x20
+    u8 pad24[0x4];
+    int unk28;       // 0x28
+    int sparkFx;     // 0x2C
+    int loopFx;      // 0x30
+    u8 pad34[0x8];
+    int reloadFx;    // 0x3C
+    u8 pad40[0x8];
+    int model;       // 0x48
+    float recoil;    // 0x4C
     float unk50;     // 0x50
     u8 pad54[0x10];
-    int unk64;       // 0x64
+    int unk64;       // 0x64  the same block for the grenades
     int unk68;       // 0x68
+    float speed2;    // 0x6C
+    float gravity2;  // 0x70
+    int unk74;       // 0x74
+    int charge2;     // 0x78
+    u8 pad7C[0x4];
+    int maxCharge2;  // 0x80
+    u8 pad84[0xC];
+    int grenadeFx;   // 0x90
+    int reloadFx2;   // 0x94
+    int model2;      // 0x98
+    float recoil2;   // 0x9C
+    u8 padA0[0x1C];
+    int hud;         // 0xBC  HUD texture
+};
+
+// The gun's placement (only the fields read here).
+struct AsrShot {
+    u8 pad00[0x30];
+    Vec3 pos;      // 0x30
+    Vec3 dir;      // 0x3C
+    int unk48;     // 0x48
+    float unk4C;   // 0x4C
+    u8 pad50[0x10];
 };
 
 struct AsrRifle {
@@ -75,7 +110,8 @@ struct AsrRifle {
     float unk24;
     int unk28;
     u32 unk2C;         // 0x2C  owner handle
-    u8 pad30[0x64];
+    u8 pad30[0x4];
+    AsrShot shot;      // 0x34  the last message's shot block
     int unk94;
 };
 
@@ -121,15 +157,6 @@ inline float FastSqrt(float x) {
     return r;
 }
 
-// The gun's placement (only the fields read here).
-struct AsrShot {
-    u8 pad00[0x30];
-    Vec3 pos;      // 0x30
-    Vec3 dir;      // 0x3C
-    int unk48;     // 0x48
-    float unk4C;   // 0x4C
-};
-
 // Arguments of message 0x14967.
 struct AsrFire {
     AsrShot* shot;  // 0x00
@@ -137,6 +164,10 @@ struct AsrFire {
     float gravity;  // 0x08
     int animA;      // 0x0C
     int animB;      // 0x10
+    int unk14;      // 0x14
+    int unk18;      // 0x18
+    int unk1C;      // 0x1C
+    int unk20;      // 0x20
 };
 
 // Launch block (0x4C bytes) of a grenade.
@@ -559,6 +590,341 @@ extern "C" u32 fn_8013D7B8(EffectObj* obj, int msg) {
     return 0x3DA260F7;
 }
 
+// One HUD element's placement for each screen layout.
+struct HudLayout {
+    int x, y, w, h;  // 0x00
+    u8 r, g, b, a;   // 0x10
+};
+
+extern "C" {
+int fn_8016F120(int fx, int* pos);
+void fn_8016F118(int handle, int a, int b);
+int FxStart(int fx, int a, int b);
+int fn_800F8AF4(int item);
+int fn_8013EB40(u32 key, HudLayout* out);
+void fn_80163824(int player, u32 id, int a, int b, int c);
+void fn_80163854(int player, int elem, int texture);
+void fn_8000F550(short* ids, int count);
+}
+int fn_800F825C(int emitter, int id, int count);
+int Fn800F7F5C(int a, int b, int msg, int arg, void* data, float dt);
+int PlayerGetPossessor(int arg);
+int AssetFind(u32 table, u32 key);
+void ModelLoadIds(short* ids, int count);
+void ModelFreeIds(short* ids, int count);
+void TextureLoad(short* ids, int count);
+void GhostShotDrawBeam(int tex, float t, float v0, float v1, float u0, float u1, int x, int y, int w, int h, u8 r,
+                       u8 g, u8 b, u8 a);
+void GhostShotDrawSprite(int tex, int x, int y, int w, int h, u8 r, u8 g, u8 b, u8 a, float s0, float t0, float s1,
+                         float t1);
+
+struct AsrColor {
+    u8 r, g, b, a;
+};
+extern AsrColor lbl_803A0F7C[3];  // grenade HUD colours: full, half, almost empty
+
+// The HUD element handed to message 0x0B59E861 (only the field written here).
+struct AsrHudElem {
+    u8 pad00[0x84];
+    int texture;  // 0x84
+};
+
+inline float Min(float a, float b) { return a < b ? a : b; }
+
+// Starts a sound at a position (the same helper as in u_800E2414 and the other guns; four expansions here).
+inline int FxStartAt(int fx, Vec3* p) {
+    int pos[3];
+    int h;
+    if (p) {
+        pos[0] = p->x;
+        pos[1] = p->y;
+        pos[2] = p->z;
+        h = fn_8016F120(fx, pos);
+        fn_8016F118(h, 0, 100000);
+    } else {
+        h = FxStart(fx, 0, 0);
+    }
+    return h;
+}
+
+// Script query with an integer reply (the same helper as in the other guns).
+inline void Query(int* out, int target, int msg, u32 hash) {
+    QueryMsg m;
+    m.hash = hash;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
+    SendMsg(target, msg, &m);
+    *out = *(int*)&m.result;
+}
+
+// "ASR RIFLE" message callback: single shots and the held trigger, grenades, both reloads, HUD, model loading.
+extern "C" int fn_8013DA7C(EffectObj* obj, int msg, int arg, void* data, float dt) {
+    AsrRifle* g = (AsrRifle*)obj->data;
+    AsrRifleDef* def = g->def;
+    int busy = Fn80175D60(arg);
+
+    g->unk2C = arg;
+    switch (msg) {
+    case 0x0020EE36:
+        if (g->unk00 == 1) {
+            memcpy(&g->shot, data, sizeof(AsrShot));
+        } else {
+            AsrFire fire;
+            Msg400 q;
+            int kind;
+
+            g->unk1C = 1;
+            g->unk08 += def->charge;
+            g->unk08 = Min(g->unk08, def->maxCharge);
+            kind = (u32)arg >> 24;
+            if (kind == 2) {
+                SendMsg(arg, 0x400, &q);
+                PlayerAnimOffUpdate((Player*)q.actor, def->recoil);
+                g->unk0C += def->recoil;
+                g->unk10 = 300.0f;
+            }
+            fire.shot = (AsrShot*)data;
+            fire.speed = def->speed;
+            fire.animA = def->unk14;
+            fire.animB = (int)g->unk08;
+            fire.unk18 = def->unk28;
+            fire.unk1C = def->sparkFx;
+            ((AsrShot*)data)->unk4C *= 0.4f * (1.0f + g->unk24 * g->unk24);
+            if (fn_80019A04() - lbl_804D4D28 >= 3 && kind == 2) {
+                FxStartAt(def->sparkFx, &fire.shot->pos);
+                lbl_804D4D28 = fn_80019A04();
+            }
+            Fn800F7F5C(g->emitter, def->unk04, 0x14967, arg, &fire, dt);
+            g->unk04 = 0.0f;
+        }
+        return 1;
+    case 0x96224FCC: {
+        int pos[3];
+
+        if (g->unk00 != 1) {
+            g->unk00 = 1;
+            g->unk24 = 0.0f;
+        }
+        memcpy(&g->shot, data, sizeof(AsrShot));
+        pos[0] = (int)g->shot.pos.x;
+        pos[1] = (int)g->shot.pos.y;
+        pos[2] = (int)g->shot.pos.z;
+        g->unk28 = fn_8016F120(def->loopFx, pos);
+        return 1;
+    }
+    case 0x315A1A7F:
+        memcpy(&g->shot, data, sizeof(AsrShot));
+        g->unk1C = 1;
+        if (g->unk28 != -1) {
+            int pos[3];
+
+            pos[0] = (int)g->shot.pos.x;
+            pos[1] = (int)g->shot.pos.y;
+            pos[2] = (int)g->shot.pos.z;
+            fn_8016EDD8(g->unk28, pos);
+        }
+        return 1;
+    case 0x0D19E338:
+        g->unk00 = 0;
+        fn_8016EEF4(g->unk28);
+        return 1;
+    case 0xE6B71BCC: {
+        int ammo;
+        int spare;
+        int n;
+        int r;
+
+        g->unk1C = 1;
+        ammo = fn_800F7D28(g->emitter, g->unk20);
+        if (ammo == def->unk08) {
+            return 0;
+        }
+        spare = fn_800F7D28(obj->emitter, def->unk04);
+        if (spare == 0) {
+            return 0;
+        }
+        n = spare < 1 ? spare : 1;
+        Query(&r, arg, 0x41E, 0x5A32795A);
+        if (r == 0) {
+            fn_800F825C(obj->emitter, def->unk04, n);
+        }
+        Fn800F840C(g->emitter, g->unk20, def->unk08 - ammo);
+        return 1;
+    }
+    case 0xF829DB93:
+        if (g->unk00 == 2) {
+            memcpy(&g->shot, data, sizeof(AsrShot));
+        } else {
+            AsrFire fire;
+            Msg400 q;
+
+            g->unk1C = 1;
+            if (fn_800F7D28(g->emitter, def->unk64) == 0) {
+                return 0;
+            }
+            g->unk08 += def->charge2;
+            g->unk08 = Min(g->unk08, def->maxCharge2);
+            if ((int)((u32)arg >> 24) == 2) {
+                SendMsg(arg, 0x400, &q);
+                PlayerAnimOffUpdate((Player*)q.actor, def->recoil2);
+                g->unk0C += def->recoil2;
+                g->unk10 = 300.0f;
+            }
+            fire.shot = (AsrShot*)data;
+            fire.speed = def->speed2;
+            fire.gravity = def->gravity2;
+            fire.animA = def->unk74;
+            fire.animB = (int)g->unk08;
+            Fn800F7F5C(g->emitter, def->unk64, 0x14967, arg, &fire, dt);
+            g->unk94 = FxStartAt(def->grenadeFx, &fire.shot->pos);
+            fn_800F825C(g->emitter, def->unk64, 1);
+        }
+        return 1;
+    case 0x42E50A3D:
+        if (g->unk00 != 2) {
+            g->unk00 = 2;
+        }
+        memcpy(&g->shot, data, sizeof(AsrShot));
+        return 1;
+    case 0x9791AF51:
+        g->unk00 = 0;
+        return 1;
+    case 0x968CBE3D: {
+        int ammo;
+        int spare;
+        int n;
+        int r;
+
+        g->unk1C = 1;
+        ammo = fn_800F7D28(g->emitter, def->unk64);
+        if (ammo == def->unk68) {
+            return 0;
+        }
+        spare = fn_800F7D28(obj->emitter, def->unk64);
+        if (spare == 0) {
+            return 0;
+        }
+        n = spare < def->unk68 - ammo ? spare : def->unk68 - ammo;
+        Query(&r, arg, 0x41E, 0x5A32795A);
+        if (r == 0) {
+            fn_800F825C(obj->emitter, def->unk64, n);
+        }
+        Fn800F840C(g->emitter, def->unk64, n);
+        return 1;
+    }
+    case 0x8FDD7599: {
+        AsrShot* shot;
+
+        shot = (AsrShot*)data;
+        g->unk1C = 1;
+        g->unk94 = FxStartAt(def->reloadFx, &shot->pos);
+        return 1;
+    }
+    case 0xBC78F550: {
+        AsrShot* shot;
+
+        shot = (AsrShot*)data;
+        g->unk1C = 1;
+        g->unk94 = FxStartAt(def->reloadFx2, &shot->pos);
+        return 1;
+    }
+    case 0x0B59E861: {
+        AsrColor colors[2] = {{0xFF, 0x00, 0xFF, 0x00}, {0x33, 0x33, 0xD0, 0x00}};
+        HudLayout box;
+        int flash = 0;
+        int count;
+        int level;
+        int tex;
+        float ratio;
+
+        if (busy != 0) {
+            return 1;
+        }
+        ((AsrHudElem*)data)->texture = def->hud;
+
+        // Clip bar; it flashes while the held trigger is empty.
+        fn_8013EB40(fn_800F8AF4(def->unk04), &box);
+        if (g->unk04 > 150.0f) {
+            flash = 1;
+            g->unk04 = 1.0f;
+        }
+        if (0.0f == g->unk04) {
+            flash = 0;
+        }
+        count = fn_800F7D28(g->emitter, g->unk20) - 1;
+        if (count < 0) {
+            count = 0;
+        }
+        GhostShotDrawBeam(-3, 0.75f, 1.0f, 0.125f, 1.0f, (float)count / def->unk08, box.x, box.y, box.w,
+                          box.h, colors[flash].r, colors[flash].g, colors[flash].b, box.a);
+
+        int player = PlayerGetPossessor(arg);
+        int spare = fn_800F7D28(obj->emitter, def->unk04);
+        int ammo = fn_800F7D28(g->emitter, def->unk04);
+        fn_80163824(player, 0x878DC2AD, spare, ammo, def->unk08);
+        player = PlayerGetPossessor(arg);
+        fn_80163854(player, player + 0x1508, def->hud);
+
+        // Grenade bar: a dimmed full bar, then one third for each grenade left.
+        fn_8013EB40(fn_800F8AF4(def->unk64), &box);
+        count = fn_800F7D28(g->emitter, def->unk64);
+        ratio = (float)count / def->unk68;
+        level = 0;
+        if (ratio <= 0.5f) {
+            level = 1;
+        }
+        if (ratio <= 0.25f) {
+            level = 2;
+        }
+        tex = AssetFind(0xF2E2BEB8, 0x935CB503);
+        if (tex >= 0) {
+            GhostShotDrawSprite(tex, box.x, box.y + 3, box.w, box.h, lbl_803A0F7C[level].r / 4u,
+                                lbl_803A0F7C[level].g / 4u, lbl_803A0F7C[level].b / 4u, box.a, 1.0f, 0.5f, 1.0f,
+                                0.999f);
+        }
+        tex = AssetFind(0xF2E2BEB8, 0x935CB503);
+        if (tex >= 0 && count > 0) {
+            int shown = count < 3 ? count : 3;
+            GhostShotDrawSprite(tex, box.x, box.y + 3, box.w, box.h, lbl_803A0F7C[level].r, lbl_803A0F7C[level].g,
+                                lbl_803A0F7C[level].b, box.a, 1.0f, 0.5f, 1.0f, 0.333f * (float)shown);
+        }
+        return 1;
+    }
+    case 0xE452286F: {
+        int player = PlayerGetPossessor(arg);
+        short models[2];
+        short textures[2];
+
+        models[0] = def->model;
+        models[1] = def->model2;
+        textures[0] = AssetFind(0xF2E2BEB8, 0x935CB503);
+        textures[1] = AssetFind(0xF2E2BEB8, 0x6A8C4654);
+        if ((int)data == 1) {
+            ModelLoadIds(models, 2);
+            TextureLoad(textures, 2);
+        } else {
+            ModelFreeIds(models, 2);
+            fn_8000F550(textures, 2);
+        }
+        fn_80163854(player, player + 0x1508, def->hud);
+        return 1;
+    }
+    case 0x141109BD: {
+        short models[2];
+
+        models[0] = def->model;
+        models[1] = def->model2;
+        if ((int)data == 1) {
+            ModelLoadIds(models, 2);
+        } else {
+            ModelFreeIds(models, 2);
+        }
+        return 1;
+    }
+    }
+    return 0;
+}
+
 // "ASR RIFLE" destroy callback.
 extern "C" void fn_8013E7B4(EffectObj* obj) {
     AsrRifle* g = (AsrRifle*)obj->data;
@@ -603,12 +969,6 @@ extern float lbl_804D2E88;
 extern "C" float fn_8013E988(void) { return lbl_804D2E88; }
 
 extern "C" void fn_8013E990(float v) { lbl_804D2E88 = v; }
-
-// One HUD element's placement for each screen layout.
-struct HudLayout {
-    int x, y, w, h;  // 0x00
-    u8 r, g, b, a;   // 0x10
-};
 
 struct HudLayoutEntry {
     int unk0;           // 0x00

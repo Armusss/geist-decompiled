@@ -22,6 +22,9 @@ struct MoveCfg {
     float unk34;        // 0x034
     char pad38[4];
     float angle;        // 0x03C
+    float stepRate;     // 0x040: step-cycle units per ms at speed 1
+    float bobDiv;       // 0x044: divides the sine for the vertical bob (0 = no bob)
+    float swayDiv;      // 0x048: the same for the sideways sway
 };
 
 // The object the player possesses, and the player's handle to it (0x26E4).
@@ -79,8 +82,8 @@ struct Player {
     void UpdateMove(float dt);
 
     char pad0[0x24];
-    u32 unk24;          // 0x024
-    char pad28[0x10];
+    IVec3 pos;          // 0x024: 20.12 fixed point
+    char pad30[8];
     int handle;         // 0x38
     char pad3C[4];
     PadState* pad;      // 0x040
@@ -112,7 +115,10 @@ struct Player {
     float unk24C;       // 0x24C
     char pad250[4];
     u32 flags254;       // 0x254
-    char pad258[0x10];
+    float unk258;       // 0x258: target of 0x25C
+    float unk25C;       // 0x25C
+    float stepPhase;    // 0x260: step/bob cycle, sine table units
+    float swayPhase;    // 0x264: the same for the hover sway
     float unk268;       // 0x268
     int unk26C;         // 0x26C
     float unk270;       // 0x270
@@ -125,7 +131,10 @@ struct Player {
     PlaceF anim;        // 0x28C
     void* unk2BC;       // 0x2BC
     Mtx34 unk2C0;       // 0x2C0
-    char pad2F0[0x40];
+    char pad2F0[0xC];
+    int unk2FC;         // 0x2FC
+    int unk300;         // 0x300
+    char pad304[0x2C];
     int unk330;         // 0x330
     int unk334;         // 0x334
     char pad338[0x58];
@@ -138,7 +147,11 @@ struct Player {
     float unk5A0;       // 0x5A0
     char pad5A4[0x6C];
     float unk610;       // 0x610
-    char pad614[0x68];
+    char pad614[0x10];
+    int unk624;         // 0x624
+    char pad628[0x28];
+    Vec3 vel;           // 0x650
+    char pad65C[0x20];
     float unk67C;       // 0x67C
     float unk680;       // 0x680
     float unk684;       // 0x684
@@ -146,7 +159,10 @@ struct Player {
     char pad694[0xA4];
     MoveCfg* unk738;    // 0x738
     int unk73C;         // 0x73C
-    char pad740[0x64];
+    char pad740[0xC];
+    int unk74C;         // 0x74C
+    int unk750;         // 0x750
+    char pad754[0x50];
     int state;          // 0x7A4
     char pad7A8[0xC];
     u32 flags7B4;       // 0x7B4
@@ -282,6 +298,11 @@ int fn_8001ACD4(Player* p, Vec3* cur, Vec3* a, Vec3* b, Vec3* c,
                 Vec3* vel, int flags, int (*cb)(void*, Vec3*),
                 Vec3* out);                                // 0x8001ACD4
 void fn_8009F7A8(Mtx33* out, Vec3* v);                     // 0x8009F7A8
+int fn_800A1624(int angle);                                // 0x800A1624
+int fn_800201E4(void* actor, Vec3* seg, int flags, int (*cb)(Pose48*, Pose48*), Pose48* out); // 0x800201E4
+void fn_800E0E9C(int* out, int* in, int length);           // 0x800E0E9C
+void fn_800CB8BC(Player* p, u32* type, int a, int kind);   // 0x800CB8BC
+int rand(void);
 }
 void PlayerResetGunTimer(void* owner);
 
@@ -293,9 +314,10 @@ void Vec3Set(Vec3* v, float x, float y, float z);
 void DebugPrintf(const char* format, ...);
 int PlayerInHost(Actor* a);                                // 0x80049750
 void ActorAim(int* out, Actor* a, int idx);                // 0x8009F700
+float fn_80017084(float angle);                            // 0x80017084
 
 // Other functions of this file (forward declarations; the base at 0x80064FD4 calls the later ones).
-void PlayerPoseUpdate(Player* p, float dt);  // TODO (not drafted yet, 0xEA4 bytes at 0x800666B4)
+void PlayerPoseUpdate(Player* p, float dt);                // 0x800666B4
 void PlayerGroundMove(Player* p, float dt);                // 0x800656EC
 void PlayerAirMove(Player* p, float dt);                   // 0x80065F58
 void PlayerAnimOffUpdate(Player* p, float dt);             // 0x80065F48
@@ -345,7 +367,7 @@ static Vec3 sHeadOffset = {2.8f, 17.0f, -9.4f};   // 0x80394158 (.data)
 static Vec3 sLastHead;                             // 0x80420038 (.bss)
 
 // Retail .sbss state.
-static u32 sUnk44B0;     // 0x804D44B0 (air control enable flag)
+static int sUnk44B0;     // 0x804D44B0 (air control enable flag)
 static float sUnk44B4;   // 0x804D44B4
 static float sUnk44B8;   // 0x804D44B8
 static float sUnk44BC;   // 0x804D44BC
@@ -354,12 +376,6 @@ static float sCfg07Copy; // 0x804D44C4
 static float sCfg09Copy; // 0x804D44C8
 static u32 sLiftActive;  // 0x804D44CC
 static float sUnk44D0;   // 0x804D44D0
-static float sUnk44D4;   // 0x804D44D4
-static u8 sUnk44D8;      // 0x804D44D8
-static u8 sPad44D9[3];
-static float sUnk44DC;   // 0x804D44DC
-static u8 sUnk44E0;      // 0x804D44E0
-static u8 sPad44E1[3];
 static float sAngleX;    // 0x804D44E4
 static float sAngleZ;    // 0x804D44E8
 
@@ -485,7 +501,7 @@ void PlayerStepMove(Player* p, float dt) {
         if (sLiftActive == 0) {
             fn_800C9830((void*)p->unk2BC);
             sLiftActive = 1;
-            fn_8001BA6C(&p->unk24);
+            fn_8001BA6C(&p->pos);
         }
         if (PadPressed(0, 0, 10)) {
             sCfg17 += dt;
@@ -995,6 +1011,277 @@ int PlayerQueryPlace(void* owner, Vec3* out) {
     out[1].y = self->rot.y;
     out[1].z = self->rot.z;
     return 1;
+}
+
+// The pose update's view of a Pose48: the trace result holds the hit position.
+struct PoseHit {
+    char pad00[0x30];
+    IVec3 pos;          // 0x30
+    char pad3C[0xC];
+};
+
+// Limits a value to a range. Retail loads the upper tuning bound before the first compare, as for an inline's
+// argument, in both noise loops of PlayerPoseUpdate.
+static inline float ClampF(float v, float lo, float hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+// Random value 0..1 (the same helper as in u_800D32E8 and u_802317E4).
+static inline float RandUnit() { return (float)rand() / 32767.0f; }
+
+static inline float fabsf(float x) { return __fabsf(x); }
+
+// Head bob and body sway. On foot without the possession flags: a slow idle bob plus the lean; in a host of type
+// 0xFFF5: a hover that shrinks near walls (three traces); otherwise the walk cycle and its footstep events.
+void PlayerPoseUpdate(Player* p, float dt) {
+    if (PlayerInHost((Actor*)p) == 0 && !(p->state & 0x10000) && p->unk74C == 0) {
+        p->unk1FC.z = 0.0f;
+        float lean = fabsf(p->unk394);
+        if (lean > 0.61f) {
+            p->unk258 = -310.0f * ((lean - 0.61f) / 0.39f);
+        } else {
+            p->unk258 = 0.0f;
+        }
+        if (p->flags7B4 & 0x08000000) {
+            p->unk258 = 0.0f;
+        }
+        if (p->unk334 != 0 || p->unk330 != 0) {
+            p->unk258 = 0.0f;
+        }
+        if (p->unk25C != p->unk258) {
+            if (p->unk25C > p->unk258) {
+                p->unk25C += dt * (0.005f * (p->unk258 - p->unk25C));
+                if (p->unk25C < p->unk258) {
+                    p->unk25C = p->unk258;
+                }
+            } else {
+                p->unk25C += dt * (0.005f * (p->unk258 - p->unk25C));
+                if (p->unk25C > p->unk258) {
+                    p->unk25C = p->unk258;
+                }
+            }
+        }
+        if (sUnk44B0 != 0) {
+            p->unk1FC.z = p->unk25C;
+        }
+        if (p->flags7B4 & 0x08000000) {
+            p->stepPhase += 2.0f * dt;
+        } else {
+            p->stepPhase += dt;
+        }
+        while (p->stepPhase > 4095.0f) {
+            p->stepPhase -= 4095.0f;
+        }
+        int bob;
+        if (p->unk750 != 0) {
+            bob = (int)(sCfg14 * fn_800A1624((int)p->stepPhase));
+            p->unk1FC.z += bob;
+        } else if (p->flags7B4 & 0x08000000) {
+            bob = (int)(sCfg13 * fn_800A1624((int)p->stepPhase));
+            p->unk1FC.z += bob;
+        } else {
+            bob = (int)(sCfg12 * fn_800A1624((int)p->stepPhase));
+            p->unk1FC.z += bob;
+        }
+        if (lean > 0.61f) {
+            if (p->unk2FC != 0) {
+                p->unk23C = -p->unk27C;
+            } else if (p->unk300 != 0) {
+                p->unk23C = p->unk27C;
+            }
+        } else {
+            p->unk23C = 0.0f;
+        }
+    } else if (p->hostType[1] != 0 && *p->hostType[1] == 0xFFF5) {
+        static float noise = 0.0f;
+        static float time = 0.0f;
+        PoseHit hit;
+        PlaceF place;
+        Mtx34 mtx;
+        Vec3 side[2];
+        Vec3 up[2];
+        Vec3 down[2];
+        Vec3 sway;
+        IVec3 sideDir;
+        IVec3 upDir;
+        IVec3 downDir;
+        Vec3 d;
+
+        time += dt;
+        side[0].x = (float)p->pos.x;
+        side[0].y = (float)p->pos.y;
+        side[0].z = (float)p->pos.z;
+        up[0].x = (float)p->pos.x;
+        up[0].y = (float)p->pos.y;
+        up[0].z = (float)p->pos.z;
+        down[0].x = (float)p->pos.x;
+        down[0].y = (float)p->pos.y;
+        down[0].z = (float)p->pos.z;
+        ActorAim((int*)&sideDir, (Actor*)p, 1);
+        ActorAim((int*)&upDir, (Actor*)p, 2);
+        downDir.x = -upDir.x;
+        downDir.y = -upDir.y;
+        downDir.z = -upDir.z;
+        fn_800E0E9C((int*)&sideDir, (int*)&sideDir, 1250);
+        fn_800E0E9C((int*)&upDir, (int*)&upDir, 1250);
+        fn_800E0E9C((int*)&downDir, (int*)&downDir, 1250);
+        sideDir.x += p->pos.x;
+        sideDir.y += p->pos.y;
+        sideDir.z += p->pos.z;
+        upDir.x += p->pos.x;
+        upDir.y += p->pos.y;
+        upDir.z += p->pos.z;
+        downDir.x += p->pos.x;
+        downDir.y += p->pos.y;
+        downDir.z += p->pos.z;
+        side[1].x = (float)sideDir.x;
+        side[1].y = (float)sideDir.y;
+        side[1].z = (float)sideDir.z;
+        up[1].x = (float)upDir.x;
+        up[1].y = (float)upDir.y;
+        up[1].z = (float)upDir.z;
+        down[1].x = (float)downDir.x;
+        down[1].y = (float)downDir.y;
+        down[1].z = (float)downDir.z;
+
+        // Distance to the nearest wall on the three sides.
+        float dist = 1250.0f;
+        if (fn_800201E4(p, side, 0, Pose48Copy, (Pose48*)&hit) != 0) {
+            d.x = (float)hit.pos.x;
+            d.y = (float)hit.pos.y;
+            d.z = (float)hit.pos.z;
+            d.x -= side[0].x;
+            d.y -= side[0].y;
+            d.z -= side[0].z;
+            float len = fn_800E1020(&d);
+            dist = dist < len ? dist : len;
+        }
+        if (fn_800201E4(p, up, 0, Pose48Copy, (Pose48*)&hit) != 0) {
+            d.x = (float)hit.pos.x;
+            d.y = (float)hit.pos.y;
+            d.z = (float)hit.pos.z;
+            d.x -= up[0].x;
+            d.y -= up[0].y;
+            d.z -= up[0].z;
+            float len = fn_800E1020(&d);
+            dist = dist < len ? dist : len;
+        }
+        if (fn_800201E4(p, down, 0, Pose48Copy, (Pose48*)&hit) != 0) {
+            d.x = (float)hit.pos.x;
+            d.y = (float)hit.pos.y;
+            d.z = (float)hit.pos.z;
+            d.x -= down[0].x;
+            d.y -= down[0].y;
+            d.z -= down[0].z;
+            float len = fn_800E1020(&d);
+            dist = dist < len ? dist : len;
+        }
+        dist = ClampF(dist, 256.0f, 1250.0f);
+        float scale = (dist - 256.0f) / 994.0f;
+        scale = ClampF(scale, 0.1f, 1.0f);
+
+        p->swayPhase += dt * sCfg04;
+        while (p->swayPhase > 4095.0f) {
+            p->swayPhase -= 4095.0f;
+            noise = fn_80017084(0.003f * time);
+            noise *= sCfg10;
+            sCfg07Copy += noise;
+            sCfg07Copy = ClampF(sCfg07Copy, sCfg06, sCfg07);
+            sCfg04 = sCfg00 + (sCfg01 - sCfg00) * RandUnit();
+        }
+        sway.x = scale * (float)fn_800A1624((int)p->stepPhase) / sCfg07Copy;
+        sway.y = 0.0f;
+        sway.z = 0.0f;
+        fn_8009F63C(&place, p);
+        ActorGetMatrix(&mtx, (Actor*)&place);
+        fn_800A0030(&sway, &mtx, &sway);
+        p->unk1FC.x -= sway.x;
+        p->unk1FC.y -= sway.y;
+        p->unk1FC.z -= sway.z;
+
+        p->stepPhase += dt * sCfg05;
+        while (p->stepPhase > 4095.0f) {
+            p->stepPhase -= 4095.0f;
+            noise = fn_80017084(0.003f * (500.0f + time));
+            noise *= sCfg11;
+            sCfg09Copy += noise;
+            sCfg09Copy = ClampF(sCfg09Copy, sCfg08, sCfg09);
+            sCfg05 = sCfg02 + (sCfg03 - sCfg02) * RandUnit();
+        }
+        p->unk1FC.z -= scale * ((float)fn_800A1624((int)p->stepPhase) / sCfg09Copy);
+    } else if (!(p->flags & 0x4000) && !(p->flags7B4 & 0x40000)) {
+        Vec3 vel;
+        vel.x = p->vel.x;
+        vel.y = p->vel.y;
+        vel.z = p->vel.z;
+        vel.z = 0.0f;
+        float speed = fn_800E1020(&vel);
+        float before = p->stepPhase;
+        if (speed > 0.0f) {
+            p->stepPhase += p->unk738->stepRate * (dt * speed);
+        }
+        float after = p->stepPhase;
+        while (p->stepPhase > 8192.0f) {
+            p->stepPhase -= 8192.0f;
+        }
+        float phase;
+        int firstHalf;
+        if (p->stepPhase > 4095.0f) {
+            phase = p->stepPhase - 4095.0f;
+            firstHalf = 0;
+        } else {
+            phase = p->stepPhase;
+            firstHalf = 1;
+        }
+        if (0.0f != p->unk738->bobDiv) {
+            p->unk1FC.z = (float)fn_800A1624((int)phase) / p->unk738->bobDiv;
+            if (firstHalf == 0) {
+                p->unk23C = (float)fn_800A1624((int)(phase / 2.0f)) / p->unk738->swayDiv;
+            } else {
+                p->unk23C = (float)-fn_800A1624((int)(phase / 2.0f)) / p->unk738->swayDiv;
+            }
+        } else {
+            p->unk1FC.z = 0.0f;
+            p->unk23C = 0.0f;
+        }
+
+        int step = 0;
+        if ((before <= 2048.0f && after > 2048.0f) || (before <= 6144.0f && after > 6144.0f)) {
+            step = 1;
+        }
+        // These two hosts also step at the ends of each half cycle.
+        if (PlayerInHost((Actor*)p) != 0 && (*p->hostType[1] == 0x1091C || *p->hostType[1] == 0xA7F71344) &&
+            ((before <= 4096.0f && after > 4096.0f) || (before <= 8192.0f && after > 8192.0f))) {
+            step = 1;
+        }
+        if (step == 1) {
+            int kind;
+            if (speed <= 1.7f) {
+                kind = 2;
+            } else {
+                kind = 3;
+            }
+            fn_800CB8BC(p, p->hostType[PlayerInHost((Actor*)p)], p->unk624, kind);
+        }
+    } else {
+        // Settle back to rest.
+        if (p->unk1FC.z < 0.0f) {
+            p->unk1FC.z += 1.0f;
+        } else if (p->unk1FC.z > 0.0f) {
+            p->unk1FC.z -= 1.0f;
+        }
+        if (p->unk23C < 0.0f) {
+            p->unk23C += 1.0f;
+            if (p->unk23C > 0.0f) {
+                p->unk23C = 0.0f;
+            }
+        } else if (p->unk23C > 0.0f) {
+            p->unk23C -= 1.0f;
+            if (p->unk23C < 0.0f) {
+                p->unk23C = 0.0f;
+            }
+        }
+    }
 }
 
 // The record as retail copies it: ten words, two pairs, a word, a pair and a word (the pairs move as
