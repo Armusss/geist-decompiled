@@ -2688,8 +2688,6 @@ extern "C" int fn_80032200() {
 // TODO (not drafted yet, 0x120 bytes at 0x80032D34)
 // TODO (not drafted yet, 0x70 bytes at 0x800333E0)
 // TODO (not drafted yet, 0x54 bytes at 0x80033450)
-// TODO (not drafted yet, 0x1BC bytes at 0x800345BC)
-extern "C" void fn_800345BC();
 // TODO (not drafted yet, 0x144 bytes at 0x80034E30)
 // TODO (not drafted yet, 0x1A8 bytes at 0x80034F74)
 // TODO (not drafted yet, 0xC8 bytes at 0x80035330)
@@ -3577,6 +3575,44 @@ inline int PlaneBoxOverlap(const Vec3* normal, float d, const Vec3* half) {
     if (normal->x * vmax[0] + normal->y * vmax[1] + normal->z * vmax[2] + d > 0.0f)
         return 1;
     return 0;
+}
+
+// 0x800345BC: segment or ray org + t * dir against the triangle tri[0..2] (both faces): t and the barycentric (u, v).
+extern "C" int fn_800345BC(Vec3** tri, Vec3* org, Vec3* dir, float* t, float* u, float* v) {
+    Vec3* v0 = tri[0];
+    Vec3* v1 = tri[1];
+    Vec3* v2 = tri[2];
+    float e2x = v2->x - v0->x;
+    float e2y = v2->y - v0->y;
+    float e2z = v2->z - v0->z;
+    float e1x = v1->x - v0->x;
+    float e1y = v1->y - v0->y;
+    float e1z = v1->z - v0->z;
+    float px = dir->z * e2y - dir->y * e2z;
+    float py = dir->x * e2z - dir->z * e2x;
+    float pz = dir->y * e2x - dir->x * e2y;
+    float det = e1x * px + e1y * py + e1z * pz;
+    float inv;
+    float tx, ty, tz;
+    float qx, qy, qz;
+
+    if (det > -0.0001f && det < 0.0001f)
+        return 0;
+    inv = 1.0f / det;
+    tx = org->x - v0->x;
+    ty = org->y - v0->y;
+    tz = org->z - v0->z;
+    *u = inv * (tx * px + ty * py + tz * pz);
+    if (*u < 0.0f || *u > 1.0f)
+        return 0;
+    qx = e1y * tz - e1z * ty;
+    qy = e1z * tx - e1x * tz;
+    qz = e1x * ty - e1y * tx;
+    *v = inv * (dir->x * qx + dir->y * qy + dir->z * qz);
+    if (*v < 0.0f || *u + *v > 1.0f)
+        return 0;
+    *t = inv * (e2x * qx + e2y * qy + e2z * qz);
+    return 1;
 }
 
 // 0x80034778: does the triangle tri[3] overlap the box {center, half}? Separating-axis test after Akenine-Moller.
