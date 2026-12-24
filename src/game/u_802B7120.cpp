@@ -2,6 +2,7 @@
 // the actor that owns the +0x130 state block has not been identified yet.
 
 #include "game/types.h"
+#include "game/string.h"
 
 struct Owner;
 struct Actor;
@@ -187,16 +188,6 @@ static inline unsigned long TypeNameHash(const char* name)
     }
     return hash;
 }
-
-// Declared here for the member calls below.
-class Buffer {
-public:
-    Buffer();
-    virtual ~Buffer();
-    char* Erase(char* pos, int size);  // 0x8028B35C
-    char* Insert(char* pos, int size); // 0x8028B3BC
-    void Free();                       // 0x8028B960
-};
 
 int ActorMessageHandler802B7120(int msg, int* data)
 {
@@ -411,18 +402,6 @@ struct NameEntry {
     int (*unk04)(Actor*);       // 0x04
     int (*unk08)(Actor*);       // 0x08
     const char* name;           // 0x0c
-};
-
-// The engine's text class (0x14 bytes: vtable, text start, length, store, capacity).
-class String : public Buffer {
-public:
-    String(const char* text);
-    String(const String& src);  // 0x8028C46C
-    virtual ~String() {}
-    char* mData;                // 0x04
-    int mLength;                // 0x08
-    char* mStore;               // 0x0c
-    unsigned long mOwned;       // 0x10
 };
 
 extern NameEntry lbl_803C49D0[];
@@ -644,10 +623,6 @@ void ActorFreeExtra802B82C8(Actor* a)
 class PickupListBase : public Buffer {
 public:
     virtual ~PickupListBase();
-    int unk04;                  // 0x04
-    int unk08;                  // 0x08
-    int unk0c;                  // 0x0c
-    int unk10;                  // 0x10
     int unk14;                  // 0x14
     int unk18;                  // 0x18
 };
@@ -758,7 +733,7 @@ int ActorShouldCollect802B84C8(void* playerArg, void* ownerArg)
         player->iA8 = owner->id;
         state->count++;
         state->added++;
-        entry = (int*)((Buffer*)&state->list)->Insert((char*)(state->list.unk0c + state->list.unk08), 4);
+        entry = (int*)((Buffer*)&state->list)->Insert(state->list.mUnk0C + state->list.mLength, 4);
         *entry = player->id;
     }
     return 1;
