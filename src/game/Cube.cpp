@@ -1660,7 +1660,31 @@ extern "C" void fn_8000895C(FogParams* in) {
     }
 }
 
-// TODO (not drafted yet, 0x158 bytes at 0x80008F64): fn_80008F64
+void Draw3DBeginLine(int texture, void* xf, float width);
+void DrawLine(float* a, float* b, unsigned char r0, unsigned char g0, unsigned char b0, unsigned char a0,
+              unsigned char r1, unsigned char g1, unsigned char b1, unsigned char a1);
+void DrawDisableTexOffsets();
+
+// Draws the queued debug lines.
+extern "C" void fn_80008F64(void) {
+    if (lbl_804D4034 != 0) {
+        Draw3DBeginLine(-4, 0, 2.0f);
+        for (int i = 0; i < lbl_804D4034; i++) {
+            DebugLine* l = &lbl_803D0114[i];
+            float from[3];
+            float to[3];
+            from[0] = l->from[0];
+            from[1] = l->from[1];
+            from[2] = l->from[2];
+            to[0] = l->to[0];
+            to[1] = l->to[1];
+            to[2] = l->to[2];
+            DrawLine(from, to, l->r, l->g, l->b, 0xFF, l->r, l->g, l->b, 0xFF);
+        }
+        DrawDisableTexOffsets();
+    }
+}
+
 // Puts the current view matrix (lbl_803CFFE4) in front of count matrices and builds their normal matrices.
 extern "C" void fn_800091D4(Mtx* src, Mtx* dst, f32 (*nrm)[3][3], int count) {
     Mtx inv;
