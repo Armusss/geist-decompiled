@@ -849,8 +849,46 @@ void Fn800910FC(int set, int out, float t) {
 
 // TODO (not drafted yet, 0xC0 bytes at 0x800913EC)
 extern "C" void fn_800913EC();
-// TODO (not drafted yet, 0x2F4 bytes at 0x800914AC)
-extern "C" void fn_800914AC();
+// Height change of the record's clip so far, blended with the old clip while blending out of it. Retail sets no
+// return value when there is no loaded clip to read.
+extern "C" float fn_800917A0(void* clip, float t);
+extern "C" float fn_800914AC(AnimItem* item);
+float fn_800914AC(AnimItem* item) {
+    AnimTable* t = lbl_804D4718;
+    if (!(!(t != 0 && item->cur.anim >= 0 && item->cur.anim < t->count) &&
+          (t != 0 && item->cur.anim >= 0 && item->cur.anim < t->count &&
+           ((t->entries[item->cur.anim].unk40 != 0 && t->entries[item->cur.anim].unk42 != 0) ||
+            t->entries[item->cur.anim].unk44 != 0 || t->entries[item->cur.anim].unk46 != 0 ||
+            t->entries[item->cur.anim].unk48 != 0) &&
+           item->cur.time >= 0.0f && item->cur.time <= (float)t->entries[item->cur.anim].unk1C))) {
+        if (t != 0 && item->cur.anim >= 0 && item->cur.anim < t->count) {
+            AnimEntry* e = &t->entries[item->cur.anim];
+            if (e->type == 1) {
+                if (e->data == 0) {
+                    return;
+                }
+                if (item->unk04.z > 0.0f && t != 0 && item->prev.anim >= 0 && item->prev.anim < t->count &&
+                    t != 0 && item->prev.anim >= 0 && item->prev.anim < t->count &&
+                    ((t->entries[item->prev.anim].unk40 != 0 && t->entries[item->prev.anim].unk42 != 0) ||
+                     t->entries[item->prev.anim].unk44 != 0 || t->entries[item->prev.anim].unk46 != 0 ||
+                     t->entries[item->prev.anim].unk48 != 0) &&
+                    item->prev.time >= 0.0f && item->prev.time <= (float)t->entries[item->prev.anim].unk1C) {
+                    if (!(t != 0 && item->prev.anim >= 0 && item->prev.anim < t->count &&
+                          t->entries[item->prev.anim].type == 1 && t->entries[item->prev.anim].data != 0)) {
+                        item->prev.anim = -1;
+                        item->unk04.z = 0.0f;
+                        return fn_800917A0(&lbl_804D4718->entries[item->cur.anim], item->cur.time);
+                    }
+                    float prevHeight = fn_800917A0(&t->entries[item->prev.anim], item->prev.time);
+                    float height = fn_800917A0(&lbl_804D4718->entries[item->cur.anim], item->cur.time);
+                    float ratio = ClampF(item->unk04.z / item->unk04.y, 0.0f, 1.0f);
+                    return ratio * prevHeight + (1.0f - ratio) * height;
+                }
+                return fn_800917A0(e, item->cur.time);
+            }
+        }
+    }
+}
 //@@800917A0
 // Height change of clip track 0 between time 0 and time t.
 extern "C" float fn_800917A0(void* clip, float t);
@@ -863,7 +901,93 @@ float fn_800917A0(void* clip, float t) {
 }
 //@@end
 // TODO (not drafted yet, 0x3E8 bytes at 0x8009180C)
-// fn_8009180C is declared above.
+extern "C" void fn_800925C8(int* request, AnimTrack* track, int id, int model);
+extern "C" void fn_80092428(Vec3* out, AnimTrack* track);
+
+// Plays the record forward by t: runs the clip events, ends or chains clips and adds the root movement to delta.
+void fn_8009180C(AnimRecSet* r, AnimItem* item, Vec3* delta, float t) {
+    delta->x = 0.0f;
+    delta->y = 0.0f;
+    delta->z = 0.0f;
+    AnimEntry* e = &lbl_804D4718->entries[item->anim];
+    if (!(lbl_804D4718 != 0 && item->anim >= 0 && item->anim < lbl_804D4718->count &&
+          lbl_804D4718->entries[item->anim].type == 1 && lbl_804D4718->entries[item->anim].data != 0)) {
+        item->state = 3;
+        return;
+    }
+    float step = t * item->speed;
+    if (item->unk04.z > 0.0f) {
+        if (item->unk04.z > step) {
+            item->unk04.z -= step;
+            return;
+        }
+        step -= item->unk04.z;
+        item->unk04.z = 0.0f;
+    }
+    float time = item->cur.time + step;
+    float length = e->unk1C;
+    while (item->state == 1 && time >= length) {
+        item->cur.prevTime = item->cur.time;
+        item->cur.time = length;
+        fn_800925C8(&item->anim, &item->cur, r->unk08, r->owner);
+        fn_80091E60(&item->cur, r->owner, r->unk08);
+        if (item->flags & 8) {
+            Vec3 move;
+            fn_80092428(&move, &item->cur);
+            delta->x += move.x;
+            delta->y += move.y;
+            delta->z += move.z;
+        }
+        if (lbl_804D4718 != 0 && item->anim >= 0 && item->anim < lbl_804D4718->count) {
+            r->items[0].flags |= 0x10000;
+            if (item->callback != 0) {
+                item->callback(0x1B83833F, item->owner);
+            } else if (item->msgTarget != -1) {
+                AnimEndMsg msg;
+                msg.sender = 0;
+                msg.event = 0x1B83833F;
+                msg.owner = item->owner;
+                msg.id = r->unk08;
+                msg.model = r->owner;
+                SendMsg(item->msgTarget, 0xC06, &msg);
+            }
+            r->items[0].flags &= ~0x10000;
+        }
+        if (lbl_804D4718 != 0 && item->nextAnim >= 0 && item->nextAnim < lbl_804D4718->count) {
+            fn_80091BF4(item);
+            time -= length;
+            length = lbl_804D4718->entries[item->anim].unk1C;
+            if (item->unk04.z > 0.0f) {
+                if (item->unk04.z > time) {
+                    item->unk04.z -= time;
+                    return;
+                }
+                time -= item->unk04.z;
+                item->unk04.z = 0.0f;
+            }
+        } else if (lbl_804D4718 != 0 && item->anim >= 0 && item->anim < lbl_804D4718->count && !(item->flags & 0x10) &&
+                   (lbl_804D4718->entries[item->anim].unk40 != 1 || lbl_804D4718->entries[item->anim].unk1C != 0)) {
+            time -= length;
+            item->cur.prevTime = 0.0f;
+            item->cur.time = 0.0f;
+        } else {
+            item->state = 2;
+        }
+    }
+    if (item->state == 1) {
+        item->cur.prevTime = item->cur.time;
+        item->cur.time = time;
+        fn_800925C8(&item->anim, &item->cur, r->unk08, r->owner);
+        fn_80091E60(&item->cur, r->owner, r->unk08);
+        if (item->flags & 8) {
+            Vec3 move;
+            fn_80092428(&move, &item->cur);
+            delta->x += move.x;
+            delta->y += move.y;
+            delta->z += move.z;
+        }
+    }
+}
 extern "C" int sprintf(char* out, const char* format, ...);
 const char* OLTFindValue(unsigned long table, int id);
 
@@ -909,10 +1033,8 @@ void fn_80091BF4(AnimItem* item) {
     }
 }
 // TODO (not drafted yet, 0x5C8 bytes at 0x80091E60): fn_80091E60(AnimTrack*, int, int), declared above
-// TODO (not drafted yet, 0x1A0 bytes at 0x80092428)
-extern "C" void fn_80092428();
-// TODO (not drafted yet, 0x3F8 bytes at 0x800925C8)
-extern "C" void fn_800925C8();
+// TODO (not drafted yet, 0x1A0 bytes at 0x80092428): fn_80092428(Vec3*, AnimTrack*), declared above
+// TODO (not drafted yet, 0x3F8 bytes at 0x800925C8): fn_800925C8, declared above
 // TODO (not drafted yet, 0x4C8 bytes at 0x800929C0): fn_800929C0, declared above
 // TODO (not drafted yet, 0x1D4 bytes at 0x80092E88)
 // (declared above)
