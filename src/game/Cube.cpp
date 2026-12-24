@@ -1686,7 +1686,48 @@ extern "C" void fn_800091D4(Mtx* src, Mtx* dst, f32 (*nrm)[3][3], int count) {
         nrm[i][2][2] = inv[2][2];
     }
 }
-// TODO (not drafted yet, 0x140 bytes at 0x80009398): fn_80009398
+extern "C" int fn_800094D8(int id, int value);
+
+// The float form of GfxSetting (below): gets (value -2) or sets the fog distances and the field of view; other
+// settings are passed on as integers.
+extern "C" float fn_80009398(float value, int id) {
+    switch (id) {
+    case 3:
+        if (value == -2.0f) {
+            return lbl_804D2534;
+        }
+        lbl_804D2534 = value;
+        break;
+    case 8:
+        if (value == -2.0f) {
+            return lbl_804D2538;
+        }
+        lbl_804D2538 = value;
+        break;
+    case 9:
+        if (value == -2.0f) {
+            return lbl_804D253C;
+        }
+        lbl_804D253C = value;
+        break;
+    case 2:
+        if (value == -2.0f) {
+            return lbl_804D2540;
+        }
+        {
+            float fov = 1.0f > value ? 1.0f : value;
+            fov *= lbl_804D2558;
+            fov = fov * gAspectScale < 159.0f ? fov : 159.0f / gAspectScale;
+            lbl_804D2540 = fov;
+            lbl_804D2544 = 3.1415927f * fov / 180.0f;
+        }
+        break;
+    default:
+        return (float)fn_800094D8(id, (int)value);
+    }
+    return 0.0f;
+}
+
 // GfxSetting: gets (value -2) or sets one of the renderer's settings.
 extern "C" int fn_800094D8(int id, int value) {
     switch (id) {
