@@ -372,8 +372,8 @@ static inline PlaceF* MapPose(void) {
 
 // Points the camera at the target from the view angles.  Repeated block: fn_801FD994 and fn_801FE068.
 static inline void MapPlaceCamera(void) {
-    Vec3 up = { 0.0f, 1.0f, 0.0f };
     Vec3 rot;
+    Vec3 up = { 0.0f, 1.0f, 0.0f };
     Vec3 dir;
     Mtx34 m;
 
@@ -510,14 +510,15 @@ int fn_801FDE34(int map) {
     }
     return 0;
 }
-void fn_801FEACC(int arg);
+void fn_801FEACC(int unused, float dt);
+float fn_800D8BE4(int pad, int stick, int axis, int raw);        // controller axis
 float fn_800A1394(float deg);   // sine of an angle in degrees
 
 // 0x801FDF38 map screen update: advances the blink clock, draws, closes the map on the pad button and
 // pulses the highlighted room's alpha.
 void fn_801FDF38(int pad, float dt) {
     lbl_804D52EC += (int)dt;
-    fn_801FEACC(0);
+    fn_801FEACC(0, dt);
     if (PadPressed(pad, 0, 4) == 1) {
         GhostActionSetActive(0);
     } else if (lbl_804D336C != -1) {
@@ -684,7 +685,126 @@ int fn_801FE2D0(void* obj, int msg, MapMsg* m) {
     }
     return 0;
 }
-// TODO (not drafted yet, 0x7E4 bytes at 0x801FEACC)
+// One-time initialisers behind the guard bytes at 0x804D5324 and 0x804D532C; the names and the form of the
+// initialisers are guesses.
+static inline float MapZeroTime(void) {
+    return 0.0f;
+}
+
+static inline int MapFalse(void) {
+    return 0;
+}
+
+// 0x801FEACC moves the map view with the controller: the sticks turn, zoom and pan, button 3 returns to the
+// player.
+void fn_801FEACC(int unused, float dt) {
+    static float sIdle = MapZeroTime();
+    static int sReturning = MapFalse();
+    int reset = 0;
+    Mtx34 m;
+    Vec3 move;
+    Vec3 localCenter;
+    Vec3 local;
+    Vec3 offset;
+    float turnX = fn_800D8BE4(0, 0xC, 0, 0);
+
+    if (-99.0f != turnX) {
+        float turnY = fn_800D8BE4(0, 0xC, 1, 0);
+        float zoomIn = fn_800D8BE4(0, 0xC, 3, 0);
+        float zoomOut = fn_800D8BE4(0, 0xC, 2, 0);
+        float panX = fn_800D8BE4(0, 0xC, 5, 0);
+        float panY = fn_800D8BE4(0, 0xC, 4, 0);
+        float scale = lbl_804D3368 / 10000.0f;
+
+        if (scale < 1.0f) {
+            scale = 1.0f;
+        }
+        if (0.0f != turnX) {
+            lbl_803B9F88.x -= (int)(24.0f * turnX * dt / 16.666666f);
+            if (lbl_803B9F88.x < 0) {
+                lbl_803B9F88.x = 0;
+            } else if (lbl_803B9F88.x > 0x3FF) {
+                lbl_803B9F88.x = 0x3FF;
+            }
+        }
+        if (0.0f != turnY) {
+            lbl_803B9F88.z += (int)(24.0f * turnY * dt / 16.666666f);
+            if (lbl_803B9F88.z < -0x7FF) {
+                lbl_803B9F88.z += 0x1000;
+            } else if (lbl_803B9F88.z > 0x800) {
+                lbl_803B9F88.z -= 0x1000;
+            }
+        }
+        if (0.0f != zoomIn || 0.0f != zoomOut) {
+            lbl_804D3368 += scale * (384.0f * zoomIn * dt / 16.666666f);
+            lbl_804D3368 -= scale * (384.0f * zoomOut * dt / 16.666666f);
+            if (lbl_804D3368 < 1024.0f) {
+                lbl_804D3368 = 1024.0f;
+            } else if (lbl_804D3368 > 130000.0f) {
+                lbl_804D3368 = 130000.0f;
+            }
+        }
+        if (PadPressed(0, 0xC, 3) != 0) {
+            sIdle = 0.0f;
+            reset = 1;
+            lbl_8049D208.center.x = gFearMtx.pos.x;
+            lbl_8049D208.center.y = gFearMtx.pos.y;
+            lbl_8049D208.center.z = gFearMtx.pos.z;
+            sReturning = 1;
+        }
+        if (reset != 0 || (0.0f == panX && 0.0f == panY && 0.0f == turnX && 0.0f == turnY && 0.0f == zoomIn &&
+                           0.0f == zoomOut)) {
+            sIdle = -dt;
+            if (sIdle < 0.0f) {
+                MapVecSub(&offset, &lbl_8049D208.cam.place.pos, &lbl_803B9F94);
+                fn_800A0030(&local, (Mtx34*)&lbl_8049D208, &offset);
+                MapVecSub(&offset, &lbl_8049D208.cam.place.pos, &lbl_8049D208.center);
+                fn_800A0030(&localCenter, (Mtx34*)&lbl_8049D208, &offset);
+                MapVecSub(&offset, &localCenter, &local);
+                lbl_804D3368 -= 0.1f * offset.y;
+                if (lbl_804D3368 < 1024.0f) {
+                    lbl_804D3368 = 1024.0f;
+                } else if (lbl_804D3368 > 130000.0f) {
+                    lbl_804D3368 = 130000.0f;
+                }
+                fn_800A0100(&lbl_8049D208);
+                fn_800A0094(&offset, &offset);
+                lbl_803B9F94.x -= 0.1f * offset.x;
+                lbl_803B9F94.y -= 0.1f * offset.y;
+                lbl_803B9F94.z -= 0.1f * offset.z;
+            }
+            if (sReturning != 0) {
+                lbl_804D3368 += 0.1 * (35000.0f - lbl_804D3368);
+                lbl_803B9F88.z += (int)(float)(0.1 * -lbl_803B9F88.z);
+                lbl_803B9F88.x += (int)(float)(0.1 * (0x320 - lbl_803B9F88.x));
+            }
+            lbl_804D52F0 = 0;
+        } else {
+            sReturning = 0;
+            sIdle = 1000.0f;
+            if (0.0f != panX || 0.0f != panY) {
+                move.x = panX;
+                move.y = 0.0f;
+                move.z = panY;
+                fn_800A0168(&m, (Mtx34*)&lbl_8049D208);
+                fn_800A0030(&move, &m, &move);
+                float step = 72.0f * (scale * (dt / 16.666666f));
+                move.x *= step;
+                move.y *= step;
+                move.z *= step;
+                if (lbl_803B9F88.x > 0x200) {
+                    move.z = 0.0f;
+                }
+                lbl_803B9F94.x += move.x;
+                lbl_803B9F94.y += move.y;
+                lbl_803B9F94.z += move.z;
+                MapVecSub(&move, &lbl_803B9F94, &lbl_8049D208.center);
+                lbl_804D52F0 = 1;
+            }
+        }
+        MapPlaceCamera();
+    }
+}
 // 0x801FF2B0 draws the map: the model with its room colours, the room crosses, the marked actors and the
 // player's arrow.
 void fn_801FF2B0(int arg) {
