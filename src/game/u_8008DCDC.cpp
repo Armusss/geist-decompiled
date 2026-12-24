@@ -1446,7 +1446,9 @@ void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model) {
          t->entries[track->anim].unk48 != 0) &&
         track->time >= 0.0f && track->time <= (float)t->entries[track->anim].unk1C) {
         AnimEntry* e = &t->entries[track->anim];
+        u32 events;
         int k;
+        u32* name;
         int key;
         int prevKey;
         if (0.0f == track->prevTime) {
@@ -1460,9 +1462,9 @@ void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model) {
             }
         }
         if (request->callback != 0) {
-            for (int k = prevKey + 1; k <= key; k++) {
-                u32* name = lbl_804D4718->entries[track->anim].eventNames;
-                u32 events = lbl_804D4718->entries[track->anim].data[k].events;
+            for (k = prevKey + 1; k <= key; k++) {
+                name = lbl_804D4718->entries[track->anim].eventNames;
+                events = lbl_804D4718->entries[track->anim].data[k].events;
                 for (; events != 0; events >>= 1, name++) {
                     if (events & 1) {
                         if (request->callback(*name, request->owner) == 0) {
@@ -1473,8 +1475,8 @@ void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model) {
             }
         } else if (request->msgTarget != -1) {
             for (k = prevKey + 1; k <= key; k++) {
-                u32* name = lbl_804D4718->entries[track->anim].eventNames;
-                u32 events = lbl_804D4718->entries[track->anim].data[k].events;
+                name = lbl_804D4718->entries[track->anim].eventNames;
+                events = lbl_804D4718->entries[track->anim].data[k].events;
                 for (; events != 0; events >>= 1, name++) {
                     if (events & 1) {
                         if (AnimEventSend(request->msgTarget, *name, request->owner, id, model) == 0) {
