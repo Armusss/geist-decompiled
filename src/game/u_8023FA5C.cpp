@@ -1,6 +1,8 @@
 // u_8023FA5C.cpp: "large actor" states, aiming and follow helpers (0x8023FA5C-0x80243B0C).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include "game/string.h"
+
 // Retail calls small helpers (MemBlockInit, BlockPoolFree, ...) out of line.
 #pragma auto_inline off
 
@@ -24,19 +26,6 @@ struct Vec4 {
 
 struct Mtx34;
 struct Place;
-
-// Reference counted string base; only its destructor is used in this unit.
-class Buffer {
-public:
-    ~Buffer();
-    u8 mUnk00[0x14];  // 0x00 (first word is the vtable pointer)
-};
-
-class String : public Buffer {
-public:
-    String();
-    String(const char* text);
-};
 
 class Skin;
 
