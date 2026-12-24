@@ -1889,7 +1889,7 @@ void fn_80202728(float dt) {
     int i;
     int j;
 
-    lbl_804D5348 = Fn80080FA8() == 0;
+    lbl_804D5348 = Fn80080FA8() ? 0 : 1;
     if (lbl_804D5348 != 0) {
         for (i = 0; i < lbl_804D5344; i++) {
             ObjFxRecord* r = &lbl_8049D2C0[i];
