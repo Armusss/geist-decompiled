@@ -864,7 +864,50 @@ float fn_800917A0(void* clip, float t) {
 //@@end
 // TODO (not drafted yet, 0x3E8 bytes at 0x8009180C)
 // fn_8009180C is declared above.
-// TODO (not drafted yet, 0x26C bytes at 0x80091BF4): fn_80091BF4(AnimItem*), declared above
+extern "C" int sprintf(char* out, const char* format, ...);
+const char* OLTFindValue(unsigned long table, int id);
+
+// Makes the queued request the record's current one; the old clip becomes the one blended out.
+void fn_80091BF4(AnimItem* item) {
+    item->prev = item->cur;
+    if (lbl_804D4718 != 0 && item->prev.anim >= 0 && item->prev.anim < lbl_804D4718->count &&
+        lbl_804D4718 != 0 && item->prev.anim >= 0 && item->prev.anim < lbl_804D4718->count &&
+        ((lbl_804D4718->entries[item->prev.anim].unk40 != 0 && lbl_804D4718->entries[item->prev.anim].unk42 != 0) ||
+         lbl_804D4718->entries[item->prev.anim].unk44 != 0 || lbl_804D4718->entries[item->prev.anim].unk46 != 0 ||
+         lbl_804D4718->entries[item->prev.anim].unk48 != 0) &&
+        item->prev.time >= 0.0f && item->prev.time <= (float)lbl_804D4718->entries[item->prev.anim].unk1C &&
+        item->unk04.x != 0.0f && item->anim != item->nextAnim) {
+        item->unk04.y = item->unk04.x;
+        item->unk04.z = item->unk04.x;
+    } else {
+        item->unk04.y = 0.0f;
+        item->unk04.z = 0.0f;
+    }
+
+    item->anim = item->nextAnim;
+    item->flags = item->nextFlags;
+    item->speed = item->nextSpeed;
+    item->callback = item->nextCallback;
+    item->msgTarget = item->nextMsgTarget;
+    item->owner = item->nextOwner;
+    item->nextAnim = -1;
+    item->cur.anim = item->anim;
+    item->cur.prevTime = 0.0f;
+    item->cur.time = 0.0f;
+
+    if (0.0f == lbl_804D4718->entries[item->anim].unk1C) {
+        char text[0x100];
+        const char* name = OLTFindValue(0x2FA2416F, item->anim);
+        if (name != 0) {
+            sprintf(text, "Bad empty animation ( TotalTime = 0 ) - %s\n", name);
+        } else {
+            sprintf(text, "Bad empty animation ( TotalTime = 0 )\n");
+        }
+        item->state = 2;
+    } else {
+        item->state = fn_8008E7D0(item->anim) ? 1 : 3;
+    }
+}
 // TODO (not drafted yet, 0x5C8 bytes at 0x80091E60): fn_80091E60(AnimTrack*, int, int), declared above
 // TODO (not drafted yet, 0x1A0 bytes at 0x80092428)
 extern "C" void fn_80092428();
