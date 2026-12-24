@@ -26,7 +26,8 @@ struct SplineNameEntry {
 
 // Zone record filled in by ZoneInit (u_800D14A8.cpp).
 struct ZoneObject {
-    u8 pad00[0x14];
+    u8 pad00[0x10];
+    s32 unk10;      // 0x10
     u32 slot14;     // 0x14
     f32 radius;     // 0x18
     u8 pad1C[0x20];
@@ -487,6 +488,7 @@ public:
         mLength = bytes;
     }
     HazardSplineZone** Begin() const { return (HazardSplineZone**)mUnk0C; }
+    HazardSplineZone*& operator[](int i) const { return ((HazardSplineZone**)mUnk0C)[i]; }
     HazardSplineZone** End() const { return (HazardSplineZone**)(mUnk0C + mLength); }
 };
 class HazardZoneBuffer : public HazardZoneBase {
@@ -837,9 +839,7 @@ void HazardDebugDrawSpheres() {
 extern float lbl_804D2E28;   // global time scale / last delta
 extern Vec3 lbl_80345980;    // shared constant vector
 extern "C" float fn_802A2080();
-extern "C" void fn_800D1798(f32, u8*);
-extern "C" s32 fn_8001A30C(f32, s32, u8*, void*, u32, void*, void*);
-extern "C" void fn_8009DA3C();
+extern "C" s32 fn_8001A30C(f32, s32, Vec3*, Vec3*, u32, void*, void*);
 struct HazardSplineQuery;
 s32 HazardSplineProximityFx(HazardSplineQuery*, HazardSplineZone*);
 
@@ -847,63 +847,73 @@ s32 HazardSplineProximityFx(HazardSplineQuery*, HazardSplineZone*);
 // follows the zone it sits in, triggers the expiry message and finally drops
 // the splines whose lifetime ran out. Returns 1.
 s32 HazardSplineUpdateAll(f32 dt) {
-    u32 offset = 0;
+    u32 i;
+    HazardSplineZone* obj;
+    HazardSplineZone** p;
 
     lbl_804D2E28 = dt;
-    for (u32 i = 0; i < lbl_804D4CC8->Count(); i++, offset += 4) {
-        HazardSplineZone* obj = lbl_804D4CC8->Begin()[i];
-        s32 iv[3];
+    for (i = 0; i < lbl_804D4CC8->Count(); i++) {
+        obj = (*lbl_804D4CC8)[i];
 
         if (obj->unk78 == 0) {
             continue;
         }
-        if (obj->unk80 == 0) {
+        if (obj->unk80 != 0) {
+            obj->unk28 += dt * fn_802A2080();
+        } else {
             obj->unk28 += dt;
-        } else {
-            obj->unk28 = dt * fn_802A2080() + obj->unk28;
         }
-        if (obj->unk10 == 1) {
-            iv[0] = (s32)obj->pos.x;
-            iv[1] = (s32)obj->pos.y;
-            iv[2] = (s32)obj->pos.z;
-            ZoneUpdate(&obj->zone, (IVec3*)iv);
-        } else if (obj->unk10 == 2) {
-            iv[0] = (s32)obj->pos.x;
-            iv[1] = (s32)obj->pos.y;
-            iv[2] = (s32)obj->pos.z;
-            ZoneUpdate(&obj->zone, (IVec3*)iv);
-        } else {
+        switch (obj->unk10) {
+        case 1: {
+            IVec3 pos;
+
+            pos.x = (s32)obj->pos.x;
+            pos.y = (s32)obj->pos.y;
+            pos.z = (s32)obj->pos.z;
+            ZoneUpdate(&obj->zone, &pos);
+            break;
+        }
+        case 2: {
+            IVec3 pos;
+
+            pos.x = (s32)obj->pos.x;
+            pos.y = (s32)obj->pos.y;
+            pos.z = (s32)obj->pos.z;
+            ZoneUpdate(&obj->zone, &pos);
+            break;
+        }
+        case 0:
+        default: {
             Vec3 zero = lbl_80345980;
+            IVec3 pos;
             f32 value = obj->unk48C * (obj->unk28 / obj->unk24) + obj->unk484;
 
-            iv[0] = (s32)obj->pos.x;
-            iv[1] = (s32)obj->pos.y;
-            iv[2] = (s32)obj->pos.z;
-            fn_800D1798(value, (u8*)&obj->zone);
-            ZoneUpdate(&obj->zone, (IVec3*)iv);
+            pos.x = (s32)obj->pos.x;
+            pos.y = (s32)obj->pos.y;
+            pos.z = (s32)obj->pos.z;
+            ZoneObjectSetSlot18(&obj->zone, value);
+            ZoneUpdate(&obj->zone, &pos);
             if (obj->unk74 != -1) {
-                if (0.0f < obj->unk70) {
-                    obj->unk70 -= dt;
-                } else {
-                    fn_8001A30C(value, 0, (u8*)&obj->pos.x, &zero, 0x82000000,
-                                (void*)HazardSplineProximityFx, obj);
+                if (obj->unk70 <= 0.0f) {
+                    fn_8001A30C(value, 0, &obj->pos, &zero, 0x82000000, (void*)HazardSplineProximityFx, obj);
                     obj->unk70 = 120.0f;
+                } else {
+                    obj->unk70 -= dt;
                 }
             }
+            break;
+        }
         }
     }
 
-    HazardSplineZone** p = lbl_804D4CC8->Begin();
-    HazardSplineZone** end = lbl_804D4CC8->End();
-
-    while (p != end) {
-        f32 life = (*p)->unk24;
-
-        if (3.4028235e38f == life || (*p)->unk28 < life) {
-            p++;
-        } else {
-            fn_8009DA3C();
+    p = lbl_804D4CC8->Begin();
+    while (p != lbl_804D4CC8->End()) {
+        obj = *p;
+        if (3.4028235e38f != obj->unk24 && obj->unk28 >= obj->unk24) {
+            VFree(obj);
             lbl_804D4CC8->Erase((char*)p, 4);
+        } else {
+            p++;
         }
     }
     return 1;
@@ -946,29 +956,49 @@ struct HazardSplineQuery {
 };
 
 extern "C" int rand(void);
-extern "C" void fn_80227DD8(Vec3*, Vec3*, f32, f32, f32, f32, s32, s32, s32, s32);
+extern "C" void fn_80227DD8(f32, Vec3*, Vec3*, u8, u8, u8, s32, f32, f32, f32);
 extern float lbl_804D2E20;
 extern float lbl_804D2E24;
+
+// C stand-in for the approved FastSqrt asm block (ps_rsqrte/ps_res), which may only be used once the whole
+// unit matches.
+static inline f32 HazardSqrt(f32 x) {
+    f32 r;
+
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = (f32)__fres((f32)__frsqrte(x));
+    }
+    return r;
+}
 
 // Spawns the spline's proximity effect when the queried point lies inside the
 // spline's current radius. Returns 1.
 s32 HazardSplineProximityFx(HazardSplineQuery* query, HazardSplineZone* zone) {
-    Vec3 from = query->from;
-    Vec3 to = query->to;
+    Vec3 from;
+    Vec3 to;
+
+    from.x = query->from.x;
+    from.y = query->from.y;
+    from.z = query->from.z;
+    to.x = query->to.x;
+    to.y = query->to.y;
+    to.z = query->to.z;
+
+    u8 r;
+    u8 g;
+    u8 b;
+
+    r = g = b = rand() % 16 + 16;
+
     f32 dx = zone->pos.x - query->near.x;
     f32 dy = zone->pos.y - query->near.y;
     f32 dz = zone->pos.z - query->near.z;
     f32 reach = zone->unk48C * (zone->unk28 / zone->unk24) + zone->unk484;
-    f32 spread = reach * reach - (dz * dz + dy * dy + dx * dx);
-    f32 scale = 0.0f;
 
-    if (0.0f < spread) {
-        scale = (f32)(1.0 / (1.0 / sqrt((double)spread)));
-    }
-    u8 color = rand() % 16 + 16;
-
-    fn_80227DD8(&from, &to, scale, 500.0f, 5000.0f, 3000.0f, color, color, color,
-                zone->unk74);
+    fn_80227DD8(HazardSqrt(reach * reach - (dx * dx + dy * dy + dz * dz)), &from, &to, r, g, b,
+                zone->unk74, 500.0f, 5000.0f, 3000.0f);
     return 1;
 }
 
@@ -988,25 +1018,14 @@ struct HazardSplineActor {
 
 // Probe positions handed to the collision test.
 struct SplineProbe {
-    s32 zoneX, zoneY, zoneZ;     // 0x00
-    s32 actorX, actorY, actorZ;  // 0x0C
+    IVec3 zone;   // 0x00
+    IVec3 actor;  // 0x0C
 };
 
-// Result the collision test writes back into the probe.
-struct SplineProbeResult {
-    s32 unk00;  // 0x00
-    s32 unk04;  // 0x04
-    s32 unk08;  // 0x08
-    s32 unk0C;  // 0x0C
-    s32 unk10;  // 0x10
-    s32 unk14;  // 0x14
-};
-
-// Context handed to the collision test callback.
-struct SplineProbeCtx {
-    HazardSplineZone* zone;     // 0x00
-    HazardSplineActor* actor;   // 0x04
-    SplineProbeResult* result;  // 0x08
+// Payload of message 0x416 (0x10 bytes): asks an object who it acts for.
+struct SplineOwnerQuery {
+    s32 reply;      // 0x00
+    s32 unk04[3];   // 0x04
 };
 
 // Payload of message 0x408 (collision query).
@@ -1015,7 +1034,7 @@ struct SplineQueryMsg {
     s32 unk04;                 // 0x04
     s32 unk08;                 // 0x08
     u8 pad0C[4];               // 0x0C
-    s32 x, y, z;               // 0x10
+    IVec3 pos;                 // 0x10
 };
 
 // Payload of message 0x407 (hit event).
@@ -1026,14 +1045,15 @@ struct SplineHitEvent {
     f32 v1;                      // 0x0C
     f32 v2;                      // 0x10
     s32 type;                    // 0x14
-    s32 zoneX, zoneY, zoneZ;     // 0x18
+    IVec3 zone;                  // 0x18
     u8 pad24[0xC];               // 0x24
-    s32 deltaX, deltaY, deltaZ;  // 0x30
+    IVec3 delta;                 // 0x30
     u8 pad3C[0x8];               // 0x3C
     s32 unk44;                   // 0x44
     s32 unk48;                   // 0x48
     f32 unk4C;                   // 0x4C
     f32 unk50;                   // 0x50
+    u8 pad54[0xC];               // 0x54
 };
 
 float RangeValueDistance2D(void* self);
@@ -1070,16 +1090,20 @@ struct SplineHitCtx {
 // copies the hit record out. Returns 1 when the hit has to be discarded.
 s32 HazardSplineProbeFilter(SplineHitData* hit, SplineHitCtx* ctx);
 
+static inline f32 HazardMax(f32 a, f32 b) { return a > b ? a : b; }
+
+static inline f32 HazardClamp(f32 v, f32 lo, f32 hi) { return v < lo ? lo : v > hi ? hi : v; }
+
 // Zone hit callback: refreshes the spline radius from the probe distance,
 // tests the colliding actor and sends it the resulting hit message. Returns 1.
-s32 HazardSplineZoneCheck(f32 dist, HazardSplineActor* actor, HazardSplineZone* zone) {
+s32 HazardSplineZoneCheck(f32 distSq, HazardSplineActor* actor, HazardSplineZone* zone) {
     if (zone == 0) {
         return 1;
     }
     if (actor == 0) {
         return 1;
     }
-    u32 kind = actor->kind >> 24;
+    s32 kind = actor->kind >> 24;
 
     if (kind != 2 && kind != 0x13 && kind != 1) {
         return 1;
@@ -1090,115 +1114,91 @@ s32 HazardSplineZoneCheck(f32 dist, HazardSplineActor* actor, HazardSplineZone* 
 
     f32 inner = zone->unk484;
     f32 outer = zone->unk488;
-    f32 reach;
-
-    if (dist > 0.0f) {
-        reach = (f32)(1.0 / (1.0 / sqrt((double)dist)));
-    } else {
-        reach = 0.0f;
-    }
-    reach -= RangeValueDistance2D(actor);
-    if (reach < 0.0f) {
-        reach = 0.0f;
-    }
-    if (reach > outer) {
-        return 1;
-    }
-
     f32 v1;
     f32 v2;
+    f32 radius = RangeValueDistance2D(actor);
+    f32 dist = HazardMax(HazardSqrt(distSq) - radius, 0.0f);
 
-    if (reach > inner) {
-        f32 t = (reach - inner) / (outer - inner);
-
-        if (t < 0.0f) {
-            t = 0.0f;
-        } else if (t > 1.0f) {
-            t = 1.0f;
-        }
-        v1 = zone->unk14 * (1.0f - t) + zone->unk18 * t;
-        v2 = zone->unk1C * (1.0f - t) + zone->unk20 * t;
-    } else {
+    if (dist > outer) {
+        return 1;
+    }
+    if (dist <= inner) {
         v1 = zone->unk14;
         v2 = zone->unk1C;
+    } else {
+        f32 t = HazardClamp((dist - inner) / (outer - inner), 0.0f, 1.0f);
+
+        v1 = zone->unk14 * (1.0f - t) + zone->unk18 * t;
+        v2 = zone->unk1C * (1.0f - t) + zone->unk20 * t;
     }
     if (zone->unk10 == 1) {
         v1 *= 0.001f * lbl_804D2E28;
     }
 
-    s32 reply = 0;
-
-    SendMsg(zone->unk6C, 0x416, &reply);
-
+    SplineHitEvent ev;
+    SplineHitData result;
     SplineProbe probe;
-    probe.zoneX = (s32)zone->pos.x;
-    probe.zoneY = (s32)zone->pos.y;
-    probe.zoneZ = (s32)zone->pos.z;
-    probe.actorX = (s32)actor->pos.x;
-    probe.actorY = (s32)actor->pos.y;
-    probe.actorZ = (s32)actor->pos.z;
+    SplineQueryMsg query;
+    SplineOwnerQuery source;
+    SplineHitCtx ctx;
 
-    SplineProbeResult result;
-    SplineProbeCtx ctx;
+    source.reply = 0;
+    SendMsg(zone->unk6C, 0x416, &source);
 
-    ctx.zone = zone;
+    probe.zone.x = (s32)zone->pos.x;
+    probe.zone.y = (s32)zone->pos.y;
+    probe.zone.z = (s32)zone->pos.z;
+    probe.actor.x = actor->pos.x;
+    probe.actor.y = actor->pos.y;
+    probe.actor.z = actor->pos.z;
     ctx.actor = actor;
+    ctx.zone = zone;
     ctx.result = &result;
 
-    if (zone->unk68 == 0x2efc66ca && (actor->kind >> 24) != 2) {
+    if (zone->unk68 == 0x2efc66ca && (s32)(actor->kind >> 24) != 2) {
         v1 = 0.0f;
     }
-
-    SplineQueryMsg query;
 
     query.actor = actor;
     query.unk04 = 0;
     query.unk08 = -1;
-    query.x = (s32)zone->pos.x;
-    query.y = (s32)zone->pos.y;
-    query.z = (s32)zone->pos.z;
-
-    s32 hit = SendMsg(actor->kind, 0x408, &query);
-
-    if (hit != 0 && query.unk04 != 0) {
-        SplineHitEvent ev;
-
-        ev.actor = actor;
-        ev.reply = reply;
+    query.pos.x = (s32)zone->pos.x;
+    query.pos.y = (s32)zone->pos.y;
+    query.pos.z = (s32)zone->pos.z;
+    if (SendMsg(actor->kind, 0x408, &query) != 0 && query.unk04 != 0) {
+        ev.reply = source.reply;
         ev.id = zone->unk6C;
         ev.v1 = v1;
         ev.v2 = v2;
         ev.type = zone->unk68;
-        ev.zoneX = 0;
-        ev.zoneY = 0;
-        ev.zoneZ = 0;
-        ev.deltaX = 0;
-        ev.deltaY = 0;
-        ev.deltaZ = 0;
-        ev.unk44 = -1;
-        ev.unk48 = 0;
         ev.unk4C = lbl_804D2E20;
         ev.unk50 = lbl_804D2E24;
+        ev.unk44 = query.unk08;
+        ev.actor = actor;
+        ev.zone.x = 0;
+        ev.zone.y = 0;
+        ev.zone.z = 0;
+        ev.delta.x = 0;
+        ev.delta.y = 0;
+        ev.delta.z = 0;
         actor->callback(0x407, &ev);
-    } else if (fn_8001F928(actor->unk3C, &probe, 0x12002000, (void*)HazardSplineProbeFilter, &ctx) == 0) {
-        SplineHitEvent ev;
-
-        ev.actor = actor;
-        ev.reply = reply;
+    } else if (fn_8001F928(zone->zone.unk10, &probe, 0x12002000, (void*)HazardSplineProbeFilter, &ctx) == 0) {
+        ev.reply = source.reply;
         ev.id = zone->unk6C;
         ev.v1 = v1;
         ev.v2 = v2;
         ev.type = zone->unk68;
-        ev.zoneX = (s32)zone->pos.x;
-        ev.zoneY = (s32)zone->pos.y;
-        ev.zoneZ = (s32)zone->pos.z;
-        ev.deltaX = (s32)actor->pos.x - ev.zoneX;
-        ev.deltaY = (s32)actor->pos.y - ev.zoneY;
-        ev.deltaZ = (s32)actor->pos.z - ev.zoneZ;
-        ev.unk44 = result.unk0C;
-        ev.unk48 = result.unk14;
+        ev.unk48 = result.flags;
         ev.unk4C = lbl_804D2E20;
         ev.unk50 = lbl_804D2E24;
+        ev.unk44 = result.unk14;
+        ev.actor = actor;
+        ev.zone.x = (s32)zone->pos.x;
+        ev.zone.y = (s32)zone->pos.y;
+        ev.zone.z = (s32)zone->pos.z;
+        ev.delta.x = actor->pos.x - ev.zone.x;
+        ev.delta.y = actor->pos.y - ev.zone.y;
+        ev.delta.z = actor->pos.z - ev.zone.z;
         actor->callback(0x407, &ev);
     }
     return 1;

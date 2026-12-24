@@ -30,7 +30,7 @@ void fn_800E0E9C(IVec3* out, IVec3* in, int length);
 void fn_800E1098(Vec3* out, Vec3* in, float length);
 int fn_800E0CB8(IVec3* out, const IVec3* in);
 void fn_802285D8(float size, Vec3* pos, Vec3* dir, u8 r, u8 g, u8 b);
-void fn_80227DD8(float size, float b, float c, float d, Vec3* pos, Vec3* dir, u8 r, u8 g, u8 bl, s16 tex);
+void fn_80227DD8(float size, Vec3* pos, Vec3* dir, u8 r, u8 g, u8 bl, s16 tex, float b, float c, float d);
 
 // Spark textures, loaded by fn_801849DC.
 s16 lbl_804D3020[4] = {-1};
@@ -159,7 +159,7 @@ void fn_80184704(IVec3* pos, IVec3* dir, u32 flags, BehHost* host) {
         tex = lbl_804D3020[1];
         break;
     }
-    fn_80227DD8(n, 100.0f, 0.0f, 0.0f, &fpos, &fdir, r, g, b, tex);
+    fn_80227DD8(n, &fpos, &fdir, r, g, b, tex, 100.0f, 0.0f, 0.0f);
 }
 
 void fn_801849DC() {
