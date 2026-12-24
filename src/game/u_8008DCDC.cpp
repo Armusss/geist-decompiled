@@ -181,6 +181,9 @@ extern "C" void fn_80092E88(AnimEntry* e, int track, Vec3* out, float time);
 struct AnimBonePose;
 struct AnimMask;
 
+int GunBlockClear8017BD20(void* p);        // 0x8017BD20
+void GunBlockClear8017BCD0(void* p);       // 0x8017BCD0
+void GunStateFinish8017BC5C(void* p);      // 0x8017BC5C
 void GunStateTimerTick8017BAD0(void* p);   // 0x8017BAD0
 void GunStateStep8017BBBC(void* p);        // 0x8017BBBC
 void GunStateAbort8017BB74(void* p);       // 0x8017BB74
@@ -1611,6 +1614,14 @@ void fn_800930D0() {
     }
 }
 //@@end
+// Zeroes the eight pointers into an entry's clip data. Retail repeats this block, null check included, in
+// fn_80093180, fn_80093250 (three times) and, through fn_80093180, fn_80093710.
+static inline void AnimEntryClearData(AnimEntry* e) {
+    if (e != 0) {
+        int k;
+        for (k = 0; k < 8; k++) ((int*)&e->data)[k] = 0;
+    }
+}
 //@@80093180
 // Frees the data of every animation in state 3; flags a retry when one has none.
 extern "C" void fn_80093180();
@@ -1625,10 +1636,7 @@ void fn_80093180() {
                     void* data;
                     e->type = 0;
                     data = e->data;
-                    if (e != 0) {
-                        int k;
-                        for (k = 0; k < 8; k++) ((int*)&e->data)[k] = 0;
-                    }
+                    AnimEntryClearData(e);
                     StreamFree(data);
                 } else {
                     lbl_804D4720 = 1;
@@ -1638,8 +1646,33 @@ void fn_80093180() {
     }
 }
 //@@end
-// TODO (not drafted yet, 0x12C bytes at 0x80093250)
-// (declared above)
+extern "C" int fn_8009352C(AnimEntry* e, u8* data, int size, int unused);
+
+// Stream callback of an animation: status > 0 with the loaded data, < 0 while the block is being cleared,
+// 0 when the load failed.
+void fn_80093250(int status, void* data, void* arg) {
+    AnimEntry* e = (AnimEntry*)arg;
+    if (status > 0) {
+        if (data != 0) {
+            fn_8009352C(e, (u8*)data, e->size, 0);
+        } else {
+            AnimEntryClearData(e);
+        }
+    } else if (status < 0) {
+        int r = GunBlockClear8017BD20(e);
+        if (r == 2 || r == 1) {
+            if (e->data == 0) {
+                StreamRead(7, (StreamEntry*)e, fn_80093250, e);
+            }
+            e->type = 1;
+        } else {
+            AnimEntryClearData(e);
+        }
+    } else {
+        GunBlockClear8017BCD0(e);
+        AnimEntryClearData(e);
+    }
+}
 
 // Aborts animation i (variant A).
 void AnimAbortA(int i) {
@@ -1701,8 +1734,7 @@ static inline u8* AnimChunk(u8* data, int size, int bytes) {
 }
 
 // Points the entry's arrays into the loaded clip data.
-extern "C" int fn_8009352C(AnimEntry* e, u8* data, int size);
-int fn_8009352C(AnimEntry* e, u8* data, int size) {
+int fn_8009352C(AnimEntry* e, u8* data, int size, int unused) {
     int bytes = e->unk40 * sizeof(AnimKey);
     e->data = (AnimKey*)AnimChunk(data, size, bytes);
     size -= bytes;
@@ -1735,8 +1767,27 @@ int fn_8009352C(AnimEntry* e, u8* data, int size) {
     e->visData = AnimChunk(data, size, bytes);
     return 1;
 }
-// TODO (not drafted yet, 0x1B0 bytes at 0x80093710)
+// Shuts the animation system down: finishes every stream entry, frees the clips and the record sets.
 extern "C" void fn_80093710();
+void fn_80093710() {
+    lbl_804D4720 = 1;
+    for (int i = 0; i < lbl_804D4718->count; i++) {
+        GunStateFinish8017BC5C(&lbl_804D4718->entries[i]);
+    }
+    fn_80093180();
+    if (lbl_804D4724 != 0) {
+        for (int j = 0; j < 300; j++) {
+            AnimRecordArray* items = &lbl_804D4724[j].items;
+            AnimItem* first = items->Begin();
+            AnimItem* last = items->End();
+            items->Erase((char*)first, (last - first) * sizeof(AnimItem));
+            lbl_804D4724[j].items.~AnimRecordArray();
+        }
+        VFree(lbl_804D4724);
+        lbl_804D4724 = 0;
+    }
+    lbl_804D4718 = 0;
+}
 
 // Empty hook.
 extern "C" void fn_800938C0();
