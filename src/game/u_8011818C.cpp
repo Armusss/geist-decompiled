@@ -1507,6 +1507,20 @@ int ItemUseBeginDropFromStore(void* arg)
     return 1;
 }
 
+// Returns the first live handle among the tracked item handles, or -1.
+static inline int FindLiveItemHandle(int* handles)
+{
+    int count = fn_800B949C(0x0F1A463A, handles, 8, 1);
+    int i;
+
+    for (i = 0; i < count; i++) {
+        if (fn_800B6FE4(handles[i]) != 0) {
+            return handles[i];
+        }
+    }
+    return -1;
+}
+
 // Scans the tracked actor handles for a live one and starts the item drop state
 // on it; when none is alive, falls back to picking an item id from one of the
 // loot tables and starting the matching drop state. Returns 0 only when handed
@@ -1515,14 +1529,8 @@ int ItemSetupDropScanTargets(void* arg)
 {
     EventOwner* owner = (EventOwner*)arg;
     EventInfo* info;
-    EventState* state;
-    float factor;
     float value;
     int handles[8];
-    int result;
-    int count;
-    int kind;
-    int i;
 
     if (arg == 0) {
         return 0;
@@ -1530,71 +1538,14 @@ int ItemSetupDropScanTargets(void* arg)
     info = owner->info;
     info->unk0 = 5;
     info->type = 0;
-    count = fn_800B949C(0x0F1A463A, handles, 8, 1);
-    result = -1;
-    for (i = 0; i < count; i++) {
-        if (fn_800B6FE4(handles[i]) != 0) {
-            result = handles[i];
-            break;
-        }
-    }
-    info->target = result;
-    if (info->target != -1) {
-        value = 300.0f;
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xF1C37C5C);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
-        fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    info->target = FindLiveItemHandle(handles);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    if (arg == 0) {
-        return 1;
-    }
-    info = owner->info;
-    info->unk0 = 0xD;
-    info->type = 0;
-    if (fn_80116E08(owner) != 0) {
-        factor = owner->state->f64;
-    } else {
-        factor = owner->state->f0C;
-    }
-    kind = owner->f5D0;
-    switch (kind) {
-    case 0: {
-        value = 2000.0f;
-        result = PickItemId<8>(lbl_80345828);
-        break;
-    }
-    case 2:
-    case 3: {
-        value = 2000.0f;
-        result = PickItemId<16>(lbl_80345848);
-        break;
-    }
-    default:
-        if (owner->f5B4 <= 0.75f) {
-            if (owner->f904 <= 0.9f * factor ||
-                owner->f5B8 <= 0.5f) {
-                value = 2000.0f;
-                result = PickItemId<8>(lbl_80345828);
-            } else {
-                value = 2000.0f;
-                result = PickItemId<16>(lbl_80345848);
-            }
-        } else {
-            value = 2000.0f;
-            result = PickItemId<16>(lbl_80345848);
-        }
-        break;
-    }
-    info->target = result;
+    value = 300.0f;
     ClearStateMachine(arg);
-    state = owner->state;
-    if (state->fBC != -1) {
-        SetStateMachineState(arg, 0xF1C37C5C);
-    } else {
-        SetStateMachineState(arg, 0x469ABA3B);
-    }
+    SetStateMachineState(arg, 0xF1C37C5C);
     fn_80118084(owner->state, 0x0315C41D, &info->target);
     fn_80118084(owner->state, 0x033FA508, (int*)&value);
     return 1;
@@ -2189,20 +2140,6 @@ static inline int ItemCanUse(void* arg)
         }
     }
     return 1;
-}
-
-// Returns the first live handle among the tracked item handles, or -1.
-static inline int FindLiveItemHandle(int* handles)
-{
-    int count = fn_800B949C(0x0F1A463A, handles, 8, 1);
-    int i;
-
-    for (i = 0; i < count; i++) {
-        if (fn_800B6FE4(handles[i]) != 0) {
-            return handles[i];
-        }
-    }
-    return -1;
 }
 
 // Picks the item state id the owner's item should be in right now: the item's
