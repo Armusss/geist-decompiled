@@ -516,10 +516,12 @@ void FearDestroy(Actor* a) {
     a->beh = 0;
 }
 
-// 0x801F3470: create (animation set from the actor info, variant A).
-void FearCreateA(int unused, Actor* a) {
+// The part both create functions share. An inlined helper: retail repeats it in each, with its own null check of the
+// actor.
+static inline void FearCreate(void* arg) {
     FearBeh* b;
-    if (a != 0) {
+    if (arg != 0) {
+        Actor* a = (Actor*)arg;
         a->update = FearUpdate;
         a->unk118 = fn_800CDD10;
         b = (FearBeh*)VAlloc(0x68);
@@ -545,51 +547,26 @@ void FearCreateA(int unused, Actor* a) {
             ConditionSetBit(a->flags, 1, 1);
         }
     }
+}
+
+// 0x801F3470: create (animation set A of the actor info).
+void FearCreateA(int unused, Actor* a) {
+    FearBeh* b;
+    FearCreate(a);
     b = a->beh;
-    if (a == 0) {
-        return;
-    }
-    if (b == 0) {
+    if (a == 0 || b == 0) {
         return;
     }
     b->animSet = a->info->animSetA;
     AnimBankActivate(b->hash, b->animSet);
 }
 
-// 0x801F3678: create (variant B).
+// 0x801F3678: create (animation set B).
 void FearCreateB(int unused, Actor* a) {
     FearBeh* b;
-    if (a != 0) {
-        a->update = FearUpdate;
-        a->unk118 = fn_800CDD10;
-        b = (FearBeh*)VAlloc(0x68);
-        if (b == 0) {
-            a->beh = 0;
-        } else {
-            a->beh = b;
-            b->state = 0;
-            b->next = 2;
-            b->anim = -1;
-            b->flags = 0;
-            b->timer = 3000.0f * ((float)rand() / 32767.0f) + 2000.0f;
-            b->timer2 = 0.0f;
-            b->pendingMsg = -1;
-            b->pendingData = 0;
-            b->hash = StrHash("FearAI_AnimWayCorner");
-            a->unk918 = -999999.0f;
-            b->unk58 = fn_800CC2D0(a, 1, &b->unk14, &b->unk18);
-            lbl_804D3338 = AssetFind(0xF2E2BEB8, 0x154CDE5C);
-            lbl_804D333C = AssetFind(0xF1754BF2, 0x21C5E0);
-            fn_80090634(a->unkD4, 0, 0, 0);
-            ConditionSetBit(a->flags, 0x1C, 1);
-            ConditionSetBit(a->flags, 1, 1);
-        }
-    }
+    FearCreate(a);
     b = a->beh;
-    if (a == 0) {
-        return;
-    }
-    if (b == 0) {
+    if (a == 0 || b == 0) {
         return;
     }
     b->animSet = a->info->animSetB;
