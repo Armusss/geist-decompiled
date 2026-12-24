@@ -156,7 +156,7 @@ struct RideState {
     u8  pad18[0x1C - 0x18];
     u32 unk1C;             // 0x1C  animation set id
     u8  pad20[0x30 - 0x20];
-    u32 unk30;             // 0x30
+    s32 unk30;             // 0x30
     u8  pad34[0xC0 - 0x34];
     f32 turnRate;          // 0xC0: fastest turn, per second
 };
@@ -935,17 +935,17 @@ int RideEnterIntactType(void* argp)
     RideBehaviour* beh = a->behaviour;
 
     if (beh->type != 1) {
-        beh->unk14 = (lbl_804D3D00 - lbl_804D3CFC) *
-                         ((f32)rand() / 32767.0f) + lbl_804D3CFC;
+        f32 r = (f32)rand() / 32767.0f;
+
+        beh->unk14 = (lbl_804D3D00 - lbl_804D3CFC) * r + lbl_804D3CFC;
     }
     beh->type = 1;
     beh->unk04 = 1;
 
-    f32 span = (f32)a->state->unk30;
     int idx;
-    if (a->unk904 < 0.34f * span) {
+    if (a->unk904 < 0.34f * a->state->unk30) {
         idx = 2;
-    } else if (a->unk904 < 0.67f * span) {
+    } else if (a->unk904 < 0.67f * a->state->unk30) {
         idx = 1;
     } else {
         idx = 0;
