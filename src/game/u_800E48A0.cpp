@@ -1503,14 +1503,15 @@ extern "C" int fn_800E708C(ActorPreload* p) {
     }
     if (a->info != 0) {
         short* next = &ids[count];
+        int k;
 
-        if (((ActorAssetInfo*)a->info)->models[0].model >= 0) {
-            *next++ = ((ActorAssetInfo*)a->info)->models[0].model;
-            count++;
-        }
-        if (((ActorAssetInfo*)a->info)->models[1].model >= 0) {
-            *next++ = ((ActorAssetInfo*)a->info)->models[1].model;
-            count++;
+        for (k = 0; k < 2; k++) {
+            int id = ((ActorAssetInfo*)a->info)->models[k].model;
+
+            if (id >= 0) {
+                *next++ = id;
+                count++;
+            }
         }
     }
     if (p->load != 0) {

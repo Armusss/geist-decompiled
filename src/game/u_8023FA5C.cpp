@@ -600,7 +600,7 @@ int HydraOnBehaviourHitMessage(int msg, void* p)
 
     switch (msg) {
     case (int)0x1B83833F:
-        fn_80162610(actor, actor->mStateMachine);
+        fn_80162610(actor, actor->mStateMachine, 0x1B83833F);
         fn_80090390(actor->mUnkD4, 1);
         break;
     case 0x20EE36:
