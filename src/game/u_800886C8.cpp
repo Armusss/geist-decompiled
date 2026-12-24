@@ -94,7 +94,7 @@ extern "C" void fn_800887A0(void)
 // Fills in the active-entry configuration block from the caller's arguments.
 // Names are descriptive guesses. Kept under its fn_ placeholder name because
 // another unit calls it.
-extern "C" void fn_800887B4(short mode, void* p04, void* p08, void* p0C,
+extern "C" void fn_800887B4(int mode, void* p04, void* p08, void* p0C,
                             void* p10, void* p14, void* p18)
 {
     lbl_804415D8.mode = mode;

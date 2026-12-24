@@ -415,7 +415,7 @@ void fn_8000FBFC(int on) {
     }
 }
 
-void GfxCaptureFrame(double f, int on, u8 r, u8 g, u8 b, u8 a) {
+void GfxCaptureFrame(float f, int on, u8 r, u8 g, u8 b, u8 a) {
     if (on == 0) {
         lbl_804D414C &= ~4;
     } else {
@@ -493,7 +493,7 @@ void GfxSetTint(int slot, u8* c) {
 
 extern u8 lbl_804D260C[4];
 
-void GfxSetBlendColor(u8 r, u8 g, u8 b, char a, int mode) {
+void GfxSetBlendColor(u8 r, u8 g, u8 b, u8 a, int mode) {
     lbl_804D260C[0] = r;
     lbl_804D260C[1] = g;
     lbl_804D260C[2] = b;

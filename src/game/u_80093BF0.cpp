@@ -138,7 +138,7 @@ struct Mesh {
 };
 
 void MeshDraw(Mesh* mesh);
-void GfxSetBlendColor(u8 r, u8 g, u8 b, char a, int mode);
+void GfxSetBlendColor(u8 r, u8 g, u8 b, u8 a, int mode);
 void GfxSetFlag1(int on);
 extern "C" float fn_800A1394(float degrees);   // sine of an angle in degrees
 
