@@ -701,6 +701,18 @@ static inline int ExtrasGateFor(u32 table, u32 key, int i) {
 // Pages of the extras list menu (movies, music, concept art).  Each moves the highlight with
 // the pad skipping locked rows, starts the preview model of the chosen entry and shows it.
 
+// Last entry at or below i that has no data record but passes a level gate, -1 if none. Retail joins the found and
+// not-found paths the way an inlined function with two returns does.
+static inline int ExtrasFindGatedBelow(u32 table, u32 key, int i) {
+    for (; i > -1; i--) {
+        const char* data;
+        if (((data = VarObjData(table, i)) == NULL || *data == 0) && ExtrasGateFor(table, key, i) != -1) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 // Movie list page: moves the highlight with the pad skipping locked rows, starts the preview model of the chosen entry and shows it.
 void ExtrasMoviePage(float dt) {
     int old = gMovieSel;
@@ -725,15 +737,7 @@ void ExtrasMoviePage(float dt) {
             }
             gMovieSel++;
             if (gMovieSel < gMovieCount && ((data = VarObjData(0xD8E68AB7, gMovieSel)) == NULL || *data == 0)) {
-                int i = gMovieSel;
-                int found = -1;
-                for (; i >= 0; i--) {
-                    if (((data = VarObjData(0xD8E68AB7, i)) == NULL || *data == 0) && ExtrasGateFor(0xD8E68AB7, 0x273D2D, i) != -1) {
-                        found = i;
-                        break;
-                    }
-                }
-                if (found == -1) {
+                if (ExtrasFindGatedBelow(0xD8E68AB7, 0x273D2D, gMovieSel) == -1) {
                     gMovieSel--;
                 } else {
                     gMovieSel++;
@@ -745,18 +749,22 @@ void ExtrasMoviePage(float dt) {
             gRepeatTimer = 0;
             for (i = gMovieSel; i < gMovieCount - 1; i++) {
                 if (((data = VarObjData(0xD8E68AB7, i)) == NULL || *data == 0)) {
+                    if (ExtrasFindGatedBelow(0xD8E68AB7, 0x273D2D, i) == -1) {
+                        gMovieSel = i - 1;
+                    } else {
+                        gMovieSel = i + 1;
+                    }
                     break;
                 }
             }
-            gMovieSel = ExtrasGateFor(0xD8E68AB7, 0x273D2D, i) == -1 ? i - 1 : i + 1;
         }
         if (PadPressed(0, 0, 10) == 1 && gRepeatTimer > 10) {
             int i;
             int seen = 0;
             gRepeatTimer = 0;
-            for (i = gMovieSel; i >= 0; i--) {
+            for (i = gMovieSel; i > -1; i--) {
                 if (((data = VarObjData(0xD8E68AB7, i)) == NULL || *data == 0)) {
-                    if (seen) {
+                    if (seen == 1) {
                         gMovieSel = i + 1;
                         break;
                     }
@@ -855,15 +863,7 @@ void ExtrasMusicPage(float dt) {
             }
             gMusicSel++;
             if (gMusicSel < gMusicCount && ((data = VarObjData(0x258124CE, gMusicSel)) == NULL || *data == 0)) {
-                int i = gMusicSel;
-                int found = -1;
-                for (; i >= 0; i--) {
-                    if (((data = VarObjData(0x258124CE, i)) == NULL || *data == 0) && ExtrasGateFor(0x258124CE, 0x273D2D, i) != -1) {
-                        found = i;
-                        break;
-                    }
-                }
-                if (found == -1) {
+                if (ExtrasFindGatedBelow(0x258124CE, 0x273D2D, gMusicSel) == -1) {
                     gMusicSel--;
                 } else {
                     gMusicSel++;
@@ -875,18 +875,22 @@ void ExtrasMusicPage(float dt) {
             gRepeatTimer = 0;
             for (i = gMusicSel; i < gMusicCount - 1; i++) {
                 if (((data = VarObjData(0x258124CE, i)) == NULL || *data == 0)) {
+                    if (ExtrasFindGatedBelow(0x258124CE, 0x273D2D, i) == -1) {
+                        gMusicSel = i - 1;
+                    } else {
+                        gMusicSel = i + 1;
+                    }
                     break;
                 }
             }
-            gMusicSel = ExtrasGateFor(0x258124CE, 0x273D2D, i) == -1 ? i - 1 : i + 1;
         }
         if (PadPressed(0, 0, 10) == 1 && gRepeatTimer > 10) {
             int i;
             int seen = 0;
             gRepeatTimer = 0;
-            for (i = gMusicSel; i >= 0; i--) {
+            for (i = gMusicSel; i > -1; i--) {
                 if (((data = VarObjData(0x258124CE, i)) == NULL || *data == 0)) {
-                    if (seen) {
+                    if (seen == 1) {
                         gMusicSel = i + 1;
                         break;
                     }
@@ -985,15 +989,7 @@ void ExtrasArtPage(float dt) {
             }
             gArtSel++;
             if (gArtSel < gArtCountB && ((data = VarObjData(0x80EDD05C, gArtSel)) == NULL || *data == 0)) {
-                int i = gArtSel;
-                int found = -1;
-                for (; i >= 0; i--) {
-                    if (((data = VarObjData(0x80EDD05C, i)) == NULL || *data == 0) && ExtrasGateFor(0x80EDD05C, 0x198917DC, i) != -1) {
-                        found = i;
-                        break;
-                    }
-                }
-                if (found == -1) {
+                if (ExtrasFindGatedBelow(0x80EDD05C, 0x198917DC, gArtSel) == -1) {
                     gArtSel--;
                 } else {
                     gArtSel++;
@@ -1005,18 +1001,22 @@ void ExtrasArtPage(float dt) {
             gRepeatTimer = 0;
             for (i = gArtSel; i < gArtCountB - 1; i++) {
                 if (((data = VarObjData(0x80EDD05C, i)) == NULL || *data == 0)) {
+                    if (ExtrasFindGatedBelow(0x80EDD05C, 0x198917DC, i) == -1) {
+                        gArtSel = i - 1;
+                    } else {
+                        gArtSel = i + 1;
+                    }
                     break;
                 }
             }
-            gArtSel = ExtrasGateFor(0x80EDD05C, 0x198917DC, i) == -1 ? i - 1 : i + 1;
         }
         if (PadPressed(0, 0, 10) == 1 && gRepeatTimer > 10) {
             int i;
             int seen = 0;
             gRepeatTimer = 0;
-            for (i = gArtSel; i >= 0; i--) {
+            for (i = gArtSel; i > -1; i--) {
                 if (((data = VarObjData(0x80EDD05C, i)) == NULL || *data == 0)) {
-                    if (seen) {
+                    if (seen == 1) {
                         gArtSel = i + 1;
                         break;
                     }
@@ -1115,15 +1115,7 @@ void ExtrasBonusPage(float dt) {
             }
             gBonusSel++;
             if (gBonusSel < gBonusCount && ((data = VarObjData(0x5E130113, gBonusSel)) == NULL || *data == 0)) {
-                int i = gBonusSel;
-                int found = -1;
-                for (; i >= 0; i--) {
-                    if (((data = VarObjData(0x5E130113, i)) == NULL || *data == 0) && ExtrasGateFor(0x5E130113, 0x198917DC, i) != -1) {
-                        found = i;
-                        break;
-                    }
-                }
-                if (found == -1) {
+                if (ExtrasFindGatedBelow(0x5E130113, 0x198917DC, gBonusSel) == -1) {
                     gBonusSel--;
                 } else {
                     gBonusSel++;
@@ -1135,18 +1127,22 @@ void ExtrasBonusPage(float dt) {
             gRepeatTimer = 0;
             for (i = gBonusSel; i < gBonusCount - 1; i++) {
                 if (((data = VarObjData(0x5E130113, i)) == NULL || *data == 0)) {
+                    if (ExtrasFindGatedBelow(0x5E130113, 0x198917DC, i) == -1) {
+                        gBonusSel = i - 1;
+                    } else {
+                        gBonusSel = i + 1;
+                    }
                     break;
                 }
             }
-            gBonusSel = ExtrasGateFor(0x5E130113, 0x198917DC, i) == -1 ? i - 1 : i + 1;
         }
         if (PadPressed(0, 0, 10) == 1 && gRepeatTimer > 10) {
             int i;
             int seen = 0;
             gRepeatTimer = 0;
-            for (i = gBonusSel; i >= 0; i--) {
+            for (i = gBonusSel; i > -1; i--) {
                 if (((data = VarObjData(0x5E130113, i)) == NULL || *data == 0)) {
-                    if (seen) {
+                    if (seen == 1) {
                         gBonusSel = i + 1;
                         break;
                     }
@@ -1252,15 +1248,7 @@ void ExtrasSecretPage(void) {
             }
             gSecretSel++;
             if (gSecretSel < gSecretCount && ((data = VarObjData(0x5EB7A22E, gSecretSel)) == NULL || *data == 0)) {
-                int i = gSecretSel;
-                int found = -1;
-                for (; i >= 0; i--) {
-                    if (((data = VarObjData(0x5EB7A22E, i)) == NULL || *data == 0) && ExtrasGateFor(0x5EB7A22E, 0x273D2D, i) != -1) {
-                        found = i;
-                        break;
-                    }
-                }
-                if (found == -1) {
+                if (ExtrasFindGatedBelow(0x5EB7A22E, 0x273D2D, gSecretSel) == -1) {
                     gSecretSel--;
                 } else {
                     gSecretSel++;
@@ -1272,18 +1260,22 @@ void ExtrasSecretPage(void) {
             gRepeatTimer = 0;
             for (i = gSecretSel; i < gSecretCount - 1; i++) {
                 if (((data = VarObjData(0x5EB7A22E, i)) == NULL || *data == 0)) {
+                    if (ExtrasFindGatedBelow(0x5EB7A22E, 0x273D2D, i) == -1) {
+                        gSecretSel = i - 1;
+                    } else {
+                        gSecretSel = i + 1;
+                    }
                     break;
                 }
             }
-            gSecretSel = ExtrasGateFor(0x5EB7A22E, 0x273D2D, i) == -1 ? i - 1 : i + 1;
         }
         if (PadPressed(0, 0, 10) == 1 && gRepeatTimer > 10) {
             int i;
             int seen = 0;
             gRepeatTimer = 0;
-            for (i = gSecretSel; i >= 0; i--) {
+            for (i = gSecretSel; i > -1; i--) {
                 if (((data = VarObjData(0x5EB7A22E, i)) == NULL || *data == 0)) {
-                    if (seen) {
+                    if (seen == 1) {
                         gSecretSel = i + 1;
                         break;
                     }
