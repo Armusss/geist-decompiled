@@ -2365,9 +2365,9 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
     msg->active = 1;
     value = 0.0f;
     if (QueryName(0x4B000000, 0x0E83B88B) == 0) {
-        if (msg->handle != OwnerId((Owner*)owner)) {
+        if (OwnerId((Owner*)owner) != msg->handle) {
             team = PlayerTeam(HandleToPlayer(msg->handle));
-            if (PlayerTeam(HandleToPlayer(OwnerId((Owner*)owner))) == team) {
+            if (team == PlayerTeam(HandleToPlayer(OwnerId((Owner*)owner)))) {
                 return 1;
             }
         }
@@ -2381,6 +2381,17 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
         msg->f0C = 0.5f * msg->f0C;
     }
     switch (msg->type) {
+    case 0x75715902:
+        if (fn_80116E08(owner) != 0) {
+            fn_802C24E4(msg->pos0, msg->pos1);
+            value = msg->f0C;
+        }
+        break;
+    case 0xB9FC42F5:
+        if (fn_80116E08(owner) != 0) {
+            value = msg->f0C;
+        }
+        break;
     case 0x2EFC66CA:
         if (fn_80116E08(owner) != 0) {
             fn_80116E30(owner);
@@ -2391,15 +2402,9 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
             value = msg->f0C;
         }
         break;
-    case 0xB9FC42F5:
-        if (fn_80116E08(owner) != 0) {
-            value = msg->f0C;
-        }
-        break;
-    case 0x8FC151EE:
-    case 0x0021EE36:
-        if (fn_80116E08(owner) != 0) {
-            value = msg->f0C;
+    case 0x403548D0:
+        if (fn_80116E08(owner) == 0) {
+            value = msg->f0C * 0.5f;
         }
         break;
     case 0x672F35C2:
@@ -2408,14 +2413,9 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
             return 1;
         }
         break;
-    case 0x403548D0:
-        if (fn_80116E08(owner) == 0) {
-            value = msg->f0C * 0.5f;
-        }
-        break;
-    case 0x75715902:
+    case 0x8FC151EE:
+    case 0x0021EE36:
         if (fn_80116E08(owner) != 0) {
-            fn_802C24E4(msg->pos0, msg->pos1);
             value = msg->f0C;
         }
         break;
