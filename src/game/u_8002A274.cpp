@@ -552,7 +552,7 @@ inline void SweptSphereBox(CollBox* box, const Vec3* start, const Vec3* delta, f
 
 // 0x8002AD50: sphere moving from start by delta against the collision mesh of a stream slot: gathers the triangles of
 // the swept box and stores every contact (up to max); returns their number.
-extern "C" int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, CollHit* out, int max, float radius) {
+extern "C" int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, float radius, CollHit* out, int max) {
     Vec3 tri[3];
     CollBox box;
     Vec3 point;
@@ -3022,10 +3022,10 @@ extern "C" int fn_80032D34(Vec3* org, void* b, Rec18* p18, Mtx34* p30, int count
 // Half size and centre of a box {min, max}; used for both boxes of fn_80032FD4.
 inline void BoxHalfCenter(Vec3* half, Vec3* center, const CollBox* box) {
     half->x = 0.5f * (box->max.x - box->min.x);
-    center->x = box->max.x - half->x;
     half->y = 0.5f * (box->max.y - box->min.y);
-    center->y = box->max.y - half->y;
     half->z = 0.5f * (box->max.z - box->min.z);
+    center->x = box->max.x - half->x;
+    center->y = box->max.y - half->y;
     center->z = box->max.z - half->z;
 }
 
@@ -3711,10 +3711,10 @@ extern "C" int fn_80034E30(int index, float* box, int mask) {
     root = &tris[s->count4];
     lbl_804D42FC = 0;
     m->center.x = 0.5f * (box[0] + box[3]);
-    m->half.x = 0.5f * (box[3] - box[0]);
     m->center.y = 0.5f * (box[1] + box[4]);
-    m->half.y = 0.5f * (box[4] - box[1]);
     m->center.z = 0.5f * (box[2] + box[5]);
+    m->half.x = 0.5f * (box[3] - box[0]);
+    m->half.y = 0.5f * (box[4] - box[1]);
     m->half.z = 0.5f * (box[5] - box[2]);
     m->mask = mask;
     m->tris = tris;

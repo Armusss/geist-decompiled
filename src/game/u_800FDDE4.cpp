@@ -13,7 +13,7 @@ typedef unsigned char u8;
 extern "C" {
 int sprintf(char* buf, const char* fmt, ...);
 int SendMsg(int to, int msg, void* data);                    // 0x800265D4
-u32 fn_80128DE0(void* owner, int msg, void* data, int arg);  // 0x80128DE0
+int fn_80128DE0(void* owner, int msg, void* data, int arg);  // 0x80128DE0 (symbols.txt: BotEngineMsg__FiiPv)
 void fn_80140834(int arg);                                   // 0x80140834
 u32 fn_8014CCB4(void* data);                                 // 0x8014CCB4
 u32 fn_8014CDA8(void* data);                                 // 0x8014CDA8
@@ -92,7 +92,7 @@ struct HudSlotEntry {
     char padC4[4];                // 0xC4
     int state;                    // 0xC8
     int textHandle;               // 0xCC
-    u32 hash;                     // 0xD0
+    int hash;                     // 0xD0
 };
 
 // A HUD slot holds four timing entries (4 * 0xD4 = 0x350 bytes).
@@ -121,20 +121,7 @@ struct HudNotify {
 extern HudNotify lbl_8045E740;   // .bss, 0x8045E740
 extern float lbl_804D4BE0;       // .sbss, 0x804D4BE0 (running text y)
 extern signed char lbl_804D4BE4; // .sbss, 0x804D4BE4 (y initialised)
-extern const float lbl_804D7500;       // .sdata2, 0x804D7500 (0.0f)
-extern float lbl_804D7504;       // .sdata2, 0x804D7504 (message lifetime)
-extern float lbl_804D7508;       // .sdata2, 0x804D7508 (default message text scale)
-extern float lbl_804D750C;       // .sdata2, 0x804D750C (first text y)
-extern float lbl_804D7510;       // .sdata2, 0x804D7510 (lifetime divisor)
-extern float lbl_804D7514;       // .sdata2, 0x804D7514 (colour/lifetime cap)
-extern const float lbl_804D7518;       // .sdata2, 0x804D7518 (0..1 -> 0..255)
-extern float lbl_804D751C;       // .sdata2, 0x804D751C (text y scale)
-extern float lbl_804D7520;       // .sdata2, 0x804D7520 (text y step)
-extern float lbl_804D7528;       // .sdata2, 0x804D7528 (0.0f)
-extern float lbl_804D752C;       // .sdata2, 0x804D752C
-extern float lbl_804D7530;       // .sdata2, 0x804D7530
 extern double lbl_804D7538;      // .sdata2, 0x804D7538 (2^52, int->double helper)
-extern float lbl_804D7540;       // .sdata2, 0x804D7540
 
 extern unsigned char __upper_map[];  // 0x803C6B08 (character case table)
 
@@ -160,33 +147,28 @@ void HudRefreshSlots(HudState* s);
 int HudNotifySet(void* state, void* data);
 int HudMenuUpdate(const char* title, float dt);
 
-// Message hook of the HUD system: lets the active HUD interface pre-empt, then handles
-// the notification messages and forwards the menu queries.
-int HudMsgDispatch(void* owner, int msg, void* data, int arg) {
-    int r;
+// Runs the active HUD interface's check.  Inlined in the message hook: retail
+// keeps a separate zero result for the path without a check.
+static inline int HudRunModeCheck() {
     int idx = lbl_8039E748.mode;
 
-    r = 0;
     if (idx >= 0 && (u32)idx < 6) {
         HudCheck* check = lbl_8039E730[idx];
         if (check != 0 && check->run != 0) {
-            r = check->run(&lbl_8039E748);
+            return check->run(&lbl_8039E748);
         }
     }
-    if (r != 0) {
-        return 1;
-    }
-    if (fn_80128DE0(owner, msg, data, arg) == 1) {
-        return 1;
-    }
-    switch (msg) {
-    case 0xC14: {
-        int i;
-        int count;
+    return 0;
+}
 
-        if (*(int*)((char*)data + 0xC) != 0x515632E0) {
-            break;
-        }
+// Message 0xC14: rebuilds the list of player entries.  Inlined in the message
+// hook (retail tests its always-zero result against 1).
+static inline int HudBuildPlayerList(void* data) {
+    int i;
+    int count;
+
+    switch (*(int*)((char*)data + 0xC)) {
+    case 0x515632E0:
         count = ActorCount();
         lbl_8039E748.count = lbl_8039E748.field20 + count;
         for (i = 0; i < count; i++) {
@@ -206,6 +188,19 @@ int HudMsgDispatch(void* owner, int msg, void* data, int arg) {
         }
         break;
     }
+    return 0;
+}
+
+// Message hook of the HUD system: lets the active HUD interface pre-empt, then handles
+// the notification messages and forwards the menu queries.
+int HudMsgDispatch(void* owner, int msg, void* data, int arg) {
+    if (HudRunModeCheck() != 0) {
+        return 1;
+    }
+    if (fn_80128DE0(owner, msg, data, arg) == 1) {
+        return 1;
+    }
+    switch (msg) {
     case 0x41D:
         if (HudMsgSet(&lbl_8039E748, data) == 1) {
             return 1;
@@ -213,6 +208,11 @@ int HudMsgDispatch(void* owner, int msg, void* data, int arg) {
         break;
     case 0x41E:
         if (HudMsgQuery(&lbl_8039E748, data) == 1) {
+            return 1;
+        }
+        break;
+    case 0xC14:
+        if (HudBuildPlayerList(data) == 1) {
             return 1;
         }
         break;
@@ -413,10 +413,10 @@ void HudRefreshSlots(HudState* s) {
 // Clears the four countdown timers of one HUD slot.
 static inline void HudClearTimers(int slot) {
     if (slot >= 0 && slot < 4) {
-        lbl_8045D9F0[slot].entries[0].timer = lbl_804D7500;
-        lbl_8045D9F0[slot].entries[1].timer = lbl_804D7500;
-        lbl_8045D9F0[slot].entries[2].timer = lbl_804D7500;
-        lbl_8045D9F0[slot].entries[3].timer = lbl_804D7500;
+        lbl_8045D9F0[slot].entries[0].timer = 0.0f;
+        lbl_8045D9F0[slot].entries[1].timer = 0.0f;
+        lbl_8045D9F0[slot].entries[2].timer = 0.0f;
+        lbl_8045D9F0[slot].entries[3].timer = 0.0f;
     }
 }
 
@@ -448,8 +448,11 @@ static inline void HudExpireEntry(int slot, int i) {
 }
 
 void HudTimerSet(int slot, float value) {
-    if (slot >= 0 && slot < 4) {
-        float zero = lbl_804D7500;
+    if (slot < 0 || slot >= 4) {
+        return;
+    }
+    {
+        float zero = 0.0f;
         HudSlot* s = &lbl_8045D9F0[slot];
 
         for (int i = 0; i < 4; i++) {
@@ -465,12 +468,24 @@ void HudTimerSet(int slot, float value) {
     }
 }
 
+// Hash of a message text, used to drop repeats.  Inlined in the three message
+// functions (retail repeats the block, with its own zeroed index).
+static inline u32 HudHashText(const char* text, int len) {
+    u32 hash = 0;
+    int i;
+
+    for (i = 0; i < len; i++) {
+        hash = hash * 31 + (u8)text[i];
+    }
+    return hash % 0xFFFFFFFFu;
+}
+
 // Adds a message with an explicit character count to one HUD slot: hashes the text,
 // reuses an entry whose timer expired, ignores a message whose hash is already shown,
 // and shifts the entries down when none has expired (the new message then takes the
 // last place). The count is kept in the entry so the draw code can pass a length.
 void HudMessageN(int slot, const char* text, u32 len, float r, float g, float b, float scale) {
-    u32 hash;
+    int hash;
     int idx;
     int i;
     int n = (int)len;
@@ -478,11 +493,7 @@ void HudMessageN(int slot, const char* text, u32 len, float r, float g, float b,
     if (text == 0 || slot < 0 || slot >= 4) {
         return;
     }
-    hash = 0;
-    for (i = 0; i < n; i++) {
-        hash = hash * 31 + (u8)text[i];
-    }
-    hash %= 0xFFFFFFFFu;
+    hash = HudHashText(text, n);
 
     idx = -1;
     {
@@ -495,36 +506,30 @@ void HudMessageN(int slot, const char* text, u32 len, float r, float g, float b,
                 idx = -1;
                 break;
             }
-            if (idx < 0 && e->timer <= lbl_804D7500) {
+            if (idx < 0 && e->timer <= 0.0f) {
                 idx = i;
             }
         }
         if (i == 4) {
             if (idx < 0) {
-                if (s->entries[0].state == 1) {
-                    s->entries[0].state = 0;
-                }
-                for (i = 1; i < 4; i++) {
-                    memcpy(&s->entries[i - 1], &s->entries[i], sizeof(HudSlotEntry));
-                }
-                memset(&s->entries[3], 0, sizeof(HudSlotEntry));
+                HudExpireEntry(slot, 0);
                 idx = 3;
-            } else if (s->entries[idx].state == 1) {
-                s->entries[idx].state = 0;
+            } else if (lbl_8045D9F0[slot].entries[idx].state == 1) {
+                lbl_8045D9F0[slot].entries[idx].state = 0;
             }
         }
         if (idx < 0) {
             return;
         }
         memcpy(s->entries[idx].text, text, 0xAE);
-        s->entries[idx].textHandle = (int)len;   // 0xCC: explicit character count
-        s->entries[idx].timer = lbl_804D7504;
-        s->entries[idx].colorR = r;
-        s->entries[idx].colorG = g;
-        s->entries[idx].colorB = b;
-        s->entries[idx].scale = scale;
-        s->entries[idx].hash = hash;
-        s->entries[idx].state = 1;
+        lbl_8045D9F0[slot].entries[idx].textHandle = (int)len;   // 0xCC: explicit character count
+        lbl_8045D9F0[slot].entries[idx].timer = 3000.0f;
+        lbl_8045D9F0[slot].entries[idx].colorR = r;
+        lbl_8045D9F0[slot].entries[idx].colorG = g;
+        lbl_8045D9F0[slot].entries[idx].colorB = b;
+        lbl_8045D9F0[slot].entries[idx].scale = scale;
+        lbl_8045D9F0[slot].entries[idx].hash = hash;
+        lbl_8045D9F0[slot].entries[idx].state = 1;
     }
 }
 
@@ -532,20 +537,14 @@ void HudMessageN(int slot, const char* text, u32 len, float r, float g, float b,
 // hashing the whole string; the entry keeps -1 (draw with the debug text routine) and
 // the default text scale.
 void HudMessage(int slot, const char* text, float r, float g, float b) {
-    u32 hash;
+    int hash;
     int idx;
     int i;
-    int len;
 
     if (text == 0 || slot < 0 || slot >= 4) {
         return;
     }
-    hash = 0;
-    len = strlen(text);
-    for (i = 0; i < len; i++) {
-        hash = hash * 31 + (u8)text[i];
-    }
-    hash %= 0xFFFFFFFFu;
+    hash = HudHashText(text, strlen(text));
 
     idx = -1;
     {
@@ -558,22 +557,16 @@ void HudMessage(int slot, const char* text, float r, float g, float b) {
                 idx = -1;
                 break;
             }
-            if (idx < 0 && e->timer <= lbl_804D7500) {
+            if (idx < 0 && e->timer <= 0.0f) {
                 idx = i;
             }
         }
         if (i == 4) {
             if (idx < 0) {
-                if (s->entries[0].state == 1) {
-                    s->entries[0].state = 0;
-                }
-                for (i = 1; i < 4; i++) {
-                    memcpy(&s->entries[i - 1], &s->entries[i], sizeof(HudSlotEntry));
-                }
-                memset(&s->entries[3], 0, sizeof(HudSlotEntry));
+                HudExpireEntry(slot, 0);
                 idx = 3;
-            } else if (s->entries[idx].state == 1) {
-                s->entries[idx].state = 0;
+            } else if (lbl_8045D9F0[slot].entries[idx].state == 1) {
+                lbl_8045D9F0[slot].entries[idx].state = 0;
             }
         }
         if (idx < 0) {
@@ -584,11 +577,11 @@ void HudMessage(int slot, const char* text, float r, float g, float b) {
 
             strncat(e->text, text, 0xAE);
             e->textHandle = -1;         // 0xCC: -1 draws the whole string
-            e->timer = lbl_804D7504;
+            e->timer = 3000.0f;
             e->colorR = r;
             e->colorG = g;
             e->colorB = b;
-            e->scale = lbl_804D7508;
+            e->scale = 16.0f;
             e->hash = hash;
             e->state = 1;
         }
@@ -599,20 +592,14 @@ void HudMessage(int slot, const char* text, float r, float g, float b) {
 // ignores a message whose hash is already shown, and shifts the entries down when none
 // has expired (the new message then takes the last place).
 void HudMessagePush(int slot, const char* text, float r, float g, float b, float scale) {
-    u32 hash;
+    int hash;
     int idx;
-    int len;
     int i;
 
     if (text == 0 || slot < 0 || slot >= 4) {
         return;
     }
-    hash = 0;
-    len = strlen(text);
-    for (i = 0; i < len; i++) {
-        hash = hash * 31 + (u8)text[i];
-    }
-    hash %= 0xFFFFFFFFu;
+    hash = HudHashText(text, strlen(text));
 
     idx = -1;
     {
@@ -625,22 +612,16 @@ void HudMessagePush(int slot, const char* text, float r, float g, float b, float
                 idx = -1;
                 break;
             }
-            if (idx < 0 && e->timer <= lbl_804D7500) {
+            if (idx < 0 && e->timer <= 0.0f) {
                 idx = i;
             }
         }
         if (i == 4) {
             if (idx < 0) {
-                if (s->entries[0].state == 1) {
-                    s->entries[0].state = 0;
-                }
-                for (i = 1; i < 4; i++) {
-                    memcpy(&s->entries[i - 1], &s->entries[i], sizeof(HudSlotEntry));
-                }
-                memset(&s->entries[3], 0, sizeof(HudSlotEntry));
+                HudExpireEntry(slot, 0);
                 idx = 3;
-            } else if (s->entries[idx].state == 1) {
-                s->entries[idx].state = 0;
+            } else if (lbl_8045D9F0[slot].entries[idx].state == 1) {
+                lbl_8045D9F0[slot].entries[idx].state = 0;
             }
         }
         if (idx < 0) {
@@ -651,7 +632,7 @@ void HudMessagePush(int slot, const char* text, float r, float g, float b, float
 
             strncat(e->text, text, 0xAE);
             e->textHandle = -1;
-            e->timer = lbl_804D7504;
+            e->timer = 3000.0f;
             e->colorR = r;
             e->colorG = g;
             e->colorB = b;
@@ -679,26 +660,26 @@ void HudDrawSlotMessages(int slot) {
     }
     if (!lbl_804D4BE4) {
         lbl_804D4BE4 = 1;
-        lbl_804D4BE0 = lbl_804D750C;
+        lbl_804D4BE0 = 0.26f;
     }
     step = fn_8013E988();
     y = lbl_804D4BE0;
     e = &lbl_8045D9F0[slot].entries[0];
     for (int i = 0; i < 4; i++) {
         float t = e->timer;
-        if (t > lbl_804D7500) {
-            float a = t / lbl_804D7510;
+        if (t > 0.0f) {
+            float a = t / 1200.0f;
 
-            if (a > lbl_804D7514) {
-                a = lbl_804D7514;
+            if (a > 1.0f) {
+                a = 1.0f;
             }
-            TextSetStyle((int)(lbl_804D7518 * e->colorR) & 0xFF,
-                         (int)(lbl_804D7518 * e->colorG) & 0xFF,
-                         (int)(lbl_804D7518 * e->colorB) & 0xFF,
-                         (int)(lbl_804D7518 * a * step) & 0xFF,
+            TextSetStyle((int)(255.0f * e->colorR) & 0xFF,
+                         (int)(255.0f * e->colorG) & 0xFF,
+                         (int)(255.0f * e->colorB) & 0xFF,
+                         (int)(255.0f * a * step) & 0xFF,
                          0, 0, 0, 0, 0, 4, 0, 0);
             TextSizeScaled((int)e->scale);
-            DebugTextPos(0x140, (int)(lbl_804D751C * (lbl_804D7514 - y)), 2);
+            DebugTextPos(0x140, (int)(480.0f * (1.0f - y)), 2);
             TextSetAlign(4);
             TextSetFlags(2, 0);
             if (e->textHandle == -1) {
@@ -706,7 +687,7 @@ void HudDrawSlotMessages(int slot) {
             } else {
                 TextDraw(e->text, e->textHandle);
             }
-            y += lbl_804D7520;
+            y += 0.075f;
         }
         e++;
     }
@@ -753,7 +734,7 @@ void HudSlotFlagSet(int slot) {
 void HudTimerTick(float delta) {
     for (int slot = 0; slot < 4; slot++) {
         if (lbl_8045E730[slot] == 0) {
-            float zero = lbl_804D7500;
+            float zero = 0.0f;
             HudSlot* s = &lbl_8045D9F0[slot];
 
             for (int i = 0; i < 4; i++) {
@@ -1089,7 +1070,7 @@ void HudNotifyCheck(int owner, int arg) {
     found0 = HudQueryResult(arg, 0x640D1F4D);
     found1 = HudQueryResult(arg, 0x2B9216E5);
     if (found0 != 0 || found1 != 0) {
-        float zero = lbl_804D7528;
+        float zero = 0.0f;
         float* pf = &lbl_8045E740.f00;
         int i = 0;
 
@@ -1120,7 +1101,7 @@ void HudNotifyDraw(int mode) {
         int arg = 0;
 
         fn_8016359C(mode);
-        a = lbl_804D7528;
+        a = 0.0f;
         if (handle >> 24 == 0x13) {
             int actor = ActorGet(0);
             int sub;
@@ -1137,16 +1118,16 @@ void HudNotifyDraw(int mode) {
         if (!found) {
             SendMsg(handle, 0x401, &q);
             a = *(float*)&q;
-            b = lbl_804D7528;
+            b = 0.0f;
             c = lbl_8045E740.f14;
         }
-        if (a < lbl_804D7528) {
-            a = lbl_804D7528;
+        if (a < 0.0f) {
+            a = 0.0f;
         }
-        if (c < lbl_804D7528) {
-            c = lbl_804D7528;
+        if (c < 0.0f) {
+            c = 0.0f;
         }
-        if (b != lbl_804D7528) {
+        if (b != 0.0f) {
             if (mode == 0) {
                 fn_8013EB40(0xA054D63E, pos);
             } else {
@@ -1181,7 +1162,7 @@ void HudNotifyDraw(int mode) {
             SendMsg(handle, 0x41E, &s);
             b = (float)(u32)s.result.name.mData;
         }
-        if (a != lbl_804D7528) {
+        if (a != 0.0f) {
             float w = lbl_8045E740.f18;
             float h = b;
 
@@ -1192,10 +1173,10 @@ void HudNotifyDraw(int mode) {
                 float t;
 
                 fn_802A1DA4();
-                t = lbl_804D752C * fn_800A1394();
+                t = 63.0f * fn_800A1394();
                 fn_802A1DA4();
                 fn_801635F4(a, w, h, 0x140, 0x1A6, 0x126, 7, (int)t + 0xC0 & 0xFF,
-                             (int)(lbl_804D7530 * fn_800A1394()) + 0x60 & 0xFF, 0, 0x80, 0x40, 0,
+                             (int)(31.0f * fn_800A1394()) + 0x60 & 0xFF, 0, 0x80, 0x40, 0,
                              0x40, 0x20, 0, 0xFF);
             }
             TextBegin();
@@ -1211,17 +1192,17 @@ void HudNotifyDraw(int mode) {
 // Counts the three notification countdowns down; a countdown that reaches zero is cleared
 // and its "finished" animation is played on the notification owner.
 void HudNotifyTick(float dt) {
-    float zero = lbl_804D7528;
+    float zero = 0.0f;
     float* pf = &lbl_8045E740.f00;
     int i = 0;
 
     do {
         if (*pf > zero) {
             *pf -= dt * fn_802A2080();
-            if (*pf <= lbl_804D7528) {
+            if (*pf <= 0.0f) {
                 u32 h;
 
-                *pf = lbl_804D7528;
+                *pf = 0.0f;
                 fn_801408A8(0, i);
                 h = HudHashKey(0, "onTimer1");
                 h += i;
@@ -1252,160 +1233,135 @@ extern "C" void fn_80100834(void) {
 // Applies a notification setting command: the three countdown values, the "value disabled"
 // bits, the notification owner handle and the menu start requests.
 int HudNotifySet(void* state, void* data) {
-    HudNotify* n = &lbl_8045E740;
     HudMsg* m = (HudMsg*)data;
 
     switch (m->cmd) {
+    case 0x7D8C4C13:
+        lbl_8045E740.f00 = (float)m->value;
+        lbl_8045E740.flags &= ~1;
+        break;
+    case 0xA3335EB9:
+        lbl_8045E740.flags |= 1;
+        break;
+    case 0x4BA99765:
+        lbl_8045E740.f04 = (float)m->value;
+        lbl_8045E740.flags &= ~2;
+        break;
+    case 0xA3D6988B:
+        lbl_8045E740.flags |= 2;
+        break;
+    case 0x4BA99766:
+        lbl_8045E740.f08 = (float)m->value;
+        lbl_8045E740.flags &= ~4;
+        break;
+    case 0xA3D6988C:
+        lbl_8045E740.flags |= 4;
+        break;
     case 0xC6D2473B:
         ((HudState*)state)->field04 = m->value;
-        return 1;
-    case 0xA3D6988C:
-        n->flags |= 4;
-        return 1;
-    case 0xA3335EB9:
-        n->flags |= 1;
-        return 1;
-    case 0xB273F193: {
-        u32 v = (u32)m->value;
-
-        n->handle = v;
-        n->f20 = 0x9AD44CDB;
-        if (v == 0) {
-            return 1;
-        }
-        {
-            QueryMsg q;
-
-            if (SendMsg((int)v, 0x401, &q) != 0) {
-                n->f14 = *(float*)&q;
-            }
-        }
-        {
-            QueryMsg q;
-
-            q.hash = 0x6B22F882;
-            *(int*)&q.result = 0;
-            q.unk8 = 0;
-            if (SendMsg((int)v, 0x41E, &q) != 0) {
-                n->f18 = (float)(u32)q.result.name.mData;
-            }
-        }
-        return 1;
-    }
+        break;
     case 0xC53F2FC6:
+    case 0xE00D8842:
         if (m->value == 0 || m->value == 1) {
             fn_80088700(HudMenuUpdate, StrFindKeySkip(0xD6A085A8));
         } else {
-            fn_80088700(HudMenuUpdate, StrFindKeySkip(0));
+            fn_80088700(HudMenuUpdate, StrFindKeySkip(m->value));
         }
-        return 1;
-    case 0x4BA99766:
-        n->f08 = (float)(u32)m->value;
-        n->flags &= ~4;
-        return 1;
-    case 0x7D8C4C13:
-        n->f00 = (float)(u32)m->value;
-        n->flags &= ~1;
-        return 1;
-    case 0x5BC38C5A:
-        if (m->value != 0) {
-            n->f20 = m->value;
-            return 1;
-        }
+        break;
+    case 0xB273F193: {
+        HudNotify* n = &lbl_8045E740;
+
+        n->handle = m->value == -1 ? 0 : m->value;
         n->f20 = 0x9AD44CDB;
-        return 1;
-    case 0xE00D8842:
-        n->f04 = (float)(u32)m->value;
-        n->flags &= ~2;
-        return 1;
+        if (n->handle != 0) {
+            Msg400 reply;
+            QueryMsg q;
+
+            if (SendMsg(n->handle, 0x401, &reply) != 0) {
+                lbl_8045E740.f14 = reply.f10;
+            }
+            q.hash = 0x6B22F882;
+            if (SendMsg(n->handle, 0x41E, &q) != 0) {
+                lbl_8045E740.f18 = (float)*(int*)&q.result;
+            }
+        }
+        break;
+    }
+    case 0x5BC38C5A:
+        lbl_8045E740.f20 = m->value;
+        if (m->value == 0) {
+            lbl_8045E740.f20 = 0x9AD44CDB;
+        }
+        break;
     }
     return 1;
 }
 
 // Smoothly moves the notification position and length towards the values the HUD manager
 // reports, and latches the "expanding" flag used by the draw code.
+float __fabsf(float x);
+
+// One frame's step of a displayed value toward its target: `rate` covers the
+// full range in 7000 time units.  Retail inlines it three times (the rate is
+// read before the difference is tested).
+static inline float HudBarStep(float diff, float rate, float dt) {
+    float step = 0.0f;
+
+    if (0.0f != diff) {
+        float mag = __fabsf(diff);
+
+        step = rate / 7000.0f * dt;
+        if (step > mag) {
+            step = mag;
+        }
+        if (0.0f != mag) {
+            step = step * (diff / mag);
+        }
+    }
+    return step;
+}
+
 void HudNotifyBar(float dt) {
-    int buf[8];
-    int found = 0;
+    Msg400 targetReply;
     QueryMsg q;
-    float f0 = lbl_804D7528;
+    int found = 0;
 
-    if (lbl_8045E740.handle >> 24 == 0x13) {
+    if ((int)(lbl_8045E740.handle >> 24) == 0x13) {
         int actor = ActorGet(0);
-        int sub;
+        Msg400 reply;
+        u8* sub;
 
-        SendMsg(lbl_8045E740.handle, 0x400, buf);
-        sub = *(int*)(buf[0] + 0x5EC);
+        SendMsg(lbl_8045E740.handle, 0x400, &reply);
+        sub = *(u8**)((char*)reply.actor + 0x5EC);
         if (sub != 0 && *(int*)(sub + 0xBC) == *(int*)(actor + 0x38)) {
-            float target = *(float*)(sub + 8) - lbl_8045E740.f14;
-            float step = f0;
-
-            if (f0 != target) {
-                float mag = target < f0 ? -target : target;
-
-                step = *(float*)(sub + 0x0C) / lbl_804D7540 * dt;
-                if (mag < step) {
-                    step = mag;
-                }
-                if (f0 != mag) {
-                    step = step * (target / mag);
-                }
-            }
+            lbl_8045E740.f14 += HudBarStep(*(float*)(sub + 8) - lbl_8045E740.f14,
+                                           *(float*)(sub + 0x0C), dt);
             found = 1;
-            lbl_8045E740.f14 = lbl_8045E740.f14 + step;
         }
     }
     if (!found) {
-        if (SendMsg(lbl_8045E740.handle, 0x401, &q) != 0) {
-            float target = *(float*)&q - lbl_8045E740.f14;
-            float step = f0;
-
-            if (f0 != target) {
-                float mag = target < f0 ? -target : target;
-
-                step = (*(float*)((char*)&q + 4) / lbl_804D7540) * dt;
-                if (mag < step) {
-                    step = mag;
-                }
-                if (f0 != mag) {
-                    step = step * (target / mag);
-                }
-            }
-            lbl_8045E740.f14 = lbl_8045E740.f14 + step;
+        if (SendMsg(lbl_8045E740.handle, 0x401, &targetReply) != 0) {
+            lbl_8045E740.f14 +=
+                HudBarStep(targetReply.f10 - lbl_8045E740.f14, targetReply.f14, dt);
         }
     }
     {
         float v0;
         float v1;
 
+        *(int*)&q.result = 0;
         q.hash = 0x6B22F882;
-        *(int*)&q.result = 0;
-        q.unk8 = 0;
         SendMsg(lbl_8045E740.handle, 0x41E, &q);
-        v0 = (float)(u32)q.result.name.mData;
+        v0 = (float)*(int*)&q.result;
+        *(int*)&q.result = 0;
         q.hash = 0xB81E9CA6;
-        *(int*)&q.result = 0;
-        q.unk8 = 0;
         SendMsg(lbl_8045E740.handle, 0x41E, &q);
-        v1 = (float)(u32)q.result.name.mData;
-        if (v1 != f0) {
+        v1 = (float)*(int*)&q.result;
+        if (v1 != 0.0f) {
             float old = lbl_8045E740.f18;
-            float target = v0 - old;
-            float step = f0;
 
-            if (f0 != target) {
-                float mag = target < f0 ? -target : target;
-
-                step = v1 / lbl_804D7540 * dt;
-                if (mag < step) {
-                    step = mag;
-                }
-                if (f0 != mag) {
-                    step = step * (target / mag);
-                }
-            }
-            lbl_8045E740.f18 = old + step;
-            if (old < v0 || v0 == f0) {
+            lbl_8045E740.f18 += HudBarStep(v0 - old, v1, dt);
+            if (old < v0 || v0 == 0.0f) {
                 lbl_8045E740.f1C = 1;
             } else {
                 lbl_8045E740.f1C = 0;

@@ -123,6 +123,7 @@ typedef struct ObjRef {
 typedef struct MsgFlags {
     u8 unk0[0x18];
     u32 flags;          // 0x18
+    u32 unk1C;          // 0x1C
 } MsgFlags;
 
 typedef struct ObjMsgData {
@@ -1313,10 +1314,9 @@ int fn_80200670(int title) {
 }
 // 0x80200D28 state update: fades the first pending entry from its "new" colour to the "done" colour.
 int fn_80200D28(float dt) {
-    int i;
     u8 fr, fg, fb, tr, tg, tb;
 
-    for (i = 0; i < lbl_804D5380->Count() && i < 1; i++) {
+    for (int i = 0; i < lbl_804D5380->Count() && i < 1; i++) {
         ObjEntry* e = &lbl_8049D6C0[*(int*)lbl_804D5380->mUnk0C];
         e->flag = (float)e->flag + dt;
         float t = ((float)e->flag - lbl_804D338C) / lbl_804D3388;
@@ -1368,11 +1368,11 @@ int fn_80200D28(float dt) {
 
 // 0x80201014 advances the per-entry timers; returns 3 when every entry is ready, else the current state.
 int ObjMenuAdvance(float dt) {
-    float t = lbl_804D537C;
-    int n = lbl_804D5374;
     ObjEntry* e = lbl_8049D6C0;
     int ok = 1;
+    int n = lbl_804D5374;
     int i;
+    float t = lbl_804D537C;
     float limit;
     for (i = 0; i < n; i++) {
         if (i != 0) {
@@ -1380,14 +1380,16 @@ int ObjMenuAdvance(float dt) {
         } else {
             limit = 0.0f;
         }
-        if (t <= limit) {
-            ok = 0;
-        } else if (e->timer > 0.0f) {
-            ok = 0;
-            e->timer = e->timer - dt;
-            if (e->timer < 0.0f) {
-                e->timer = 0.0f;
+        if (t > limit) {
+            if (e->timer > 0.0f) {
+                ok = 0;
+                e->timer = e->timer - dt;
+                if (e->timer < 0.0f) {
+                    e->timer = 0.0f;
+                }
             }
+        } else {
+            ok = 0;
         }
         e++;
     }
@@ -1526,12 +1528,14 @@ void ObjSetState(int id, int on) {
                 fn_80201DC0(n);
             }
             n = n + 1;
-            for (p = &lbl_8049D6C0[n]; n < lbl_804D5374 && e->group != p->group; p++) {
+            for (p = &lbl_8049D6C0[n]; n < lbl_804D5374; p++, n++) {
+                if (e->group == p->group) {
+                    break;
+                }
                 if (on != 0) {
                     fn_80201DC0(n);
                 }
                 p->state = on;
-                n++;
             }
         } else {
             fn_80201DC0(ObjFindIndex(id));
@@ -1888,7 +1892,7 @@ void fn_80202728(float dt) {
     int i;
     int j;
 
-    lbl_804D5348 = Fn80080FA8() == 0;
+    lbl_804D5348 = Fn80080FA8() ? 0 : 1;
     if (lbl_804D5348 != 0) {
         for (i = 0; i < lbl_804D5344; i++) {
             ObjFxRecord* r = &lbl_8049D2C0[i];
@@ -1929,20 +1933,25 @@ int ObjActorMsg(struct Actor* actor, int msg, ObjMsgData* d, int arg) {
     MsgFlags s1;
     MsgFlags s2;
     MsgFlags s3;
-    if (msg == 3) {
-        if (d->ref10 == 0 || SendMsg(d->ref10->id, 0x400, &s3) == 0 || (s3.flags & 1) == 0 || (s3.flags & 2) != 0) {
+    switch (msg) {
+        case 3:
+            if (d->ref10 != 0 && SendMsg(d->ref10->id, 0x400, &s3) != 0 && (s3.flags & 1) != 0
+                && (s3.flags & 2) == 0) {
+                return 0;
+            }
             return 1;
-        }
-        return 0;
-    }
-    if (msg < 3) {
-        if (msg == 1 && d->ref20 != 0 && SendMsg(d->ref20->id, 0x400, &s1) != 0 && (s1.flags & 1) != 0
-            && (s1.flags & 2) == 0 && (d->flags8 & 0x4000000) != 0) {
-            return 0;
-        }
-    } else if (msg < 5 && d->ref1C != 0 && SendMsg(d->ref1C->id, 0x400, &s2) != 0 && (s2.flags & 1) != 0
-               && (s2.flags & 2) == 0) {
-        return 0;
+        case 4:
+            if (d->ref1C != 0 && SendMsg(d->ref1C->id, 0x400, &s2) != 0 && (s2.flags & 1) != 0
+                && (s2.flags & 2) == 0) {
+                return 0;
+            }
+            break;
+        case 1:
+            if (d->ref20 != 0 && SendMsg(d->ref20->id, 0x400, &s1) != 0 && (s1.flags & 1) != 0
+                && (s1.flags & 2) == 0 && (d->flags8 & 0x4000000) != 0) {
+                return 0;
+            }
+            break;
     }
     return ActorDefaultMsg(actor, msg, d, arg);
 }

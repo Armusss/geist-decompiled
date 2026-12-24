@@ -110,7 +110,7 @@ u32 fn_800FD6EC(int i);
 float* fn_800FD424(void);
 }
 void HudSlotFlagSet(int a);
-void HudMessagePush(float a, float b, float c, float d, int handle, ...);
+void HudMessagePush(int slot, const char* text, float r, float g, float b, float scale);
 
 int HandleToPlayer(int handle);
 int PlayerTeam(int player);
@@ -172,18 +172,12 @@ static inline int GetVar(int to, u32 key) {
 }
 
 static inline void VarIO(int isGet, int* slot, int* msg, int lo, int hi) {
-    if (isGet == 0) {
+    if (isGet != 0) {
+        msg[3] = *slot;
+    } else {
         int v = msg[3];
 
-        if (v < lo) {
-            *slot = lo;
-        } else if (v > hi) {
-            *slot = hi;
-        } else {
-            *slot = v;
-        }
-    } else {
-        msg[3] = *slot;
+        *slot = v < lo ? lo : (v > hi ? hi : v);
     }
 }
 
@@ -195,108 +189,93 @@ void RulesEnd(Game* g);
 // 0x8023B96C: get (isGet != 0) or set one rule variable from a message.
 int RulesVarAccess(int isGet, int* msg) {
     int handled = 0;
-    int key = msg[1];
+    int count = lbl_804A28A0.count;
 
-    switch (key) {
-    case 0xE905AA02:
-        VarIO(isGet, &lbl_803BE310.scoreLimit, msg, 0, 100);
-        handled = 1;
-        break;
-    case 0xC18DF518:
-        VarIO(isGet, &lbl_803BE310.handicap, msg, -5, 5);
+    switch (msg[1]) {
+    case 0xA887EF89:
+        VarIO(isGet, &lbl_803BE310.timed, msg, 0, 1);
         handled = 1;
         break;
     case 0xA8F9C0EE:
         VarIO(isGet, &lbl_803BE310.timeLimit, msg, 5, 0x4B0);
         handled = 1;
         break;
-    case 0xA887EF89:
-        VarIO(isGet, &lbl_803BE310.timed, msg, 0, 1);
+    case 0xD1DA12E7:
+        if (isGet != 0) {
+            *(float*)&msg[3] = lbl_804A28A0.timeLeft;
+        } else {
+            float f = *(float*)&msg[3];
+
+            lbl_804A28A0.timeLeft = f < 5000.0f ? 5000.0f : (f > 1200000.0f ? 1200000.0f : f);
+        }
         handled = 1;
         break;
-    case 0x896F8C7F:
-        VarIO(isGet, &lbl_803BE310.opt3C, msg, 0, 1);
+    case 0xE905AA02:
+        VarIO(isGet, &lbl_803BE310.scoreLimit, msg, 0, 100);
         handled = 1;
         break;
     case 0xBDEDC248:
         VarIO(isGet, &lbl_803BE310.opt0C, msg, 0, 1);
         handled = 1;
         break;
-    case 0xD1DA12E7:
-        if (isGet == 0) {
-            float f = *(float*)&msg[3];
-
-            lbl_804A28A0.timeLeft = 5000.0f;
-            if (!(f < 5000.0f)) {
-                lbl_804A28A0.timeLeft = f;
-                if (f > 1200000.0f) {
-                    lbl_804A28A0.timeLeft = 1200000.0f;
-                }
-            }
-        } else {
-            *(float*)&msg[3] = lbl_804A28A0.timeLeft;
-        }
-        handled = 1;
-        break;
-    case 0xD199C84A:
-        VarIO(isGet, &lbl_803BE310.opt30, msg, 0, 1);
-        handled = 1;
-        break;
-    case 0xC355E8EE:
-        VarIO(isGet, &lbl_803BE310.opt38, msg, 0, 1);
-        handled = 1;
-        break;
-    case 0xE2A324C4:
-        VarIO(isGet, &lbl_803BE310.opt40, msg, 0, 1);
-        handled = 1;
-        break;
     case 0x02D7303A:
-        if (isGet == 0) {
-            lbl_803BE310.count = msg[3];
-            if (lbl_803BE310.count < 1) {
-                lbl_803BE310.count = 1;
-            } else if (lbl_804A28A0.count < lbl_803BE310.count) {
-                lbl_803BE310.count = lbl_804A28A0.count;
-            }
-        } else {
-            msg[3] = lbl_803BE310.count;
-        }
+        VarIO(isGet, &lbl_803BE310.count, msg, 1, count);
         handled = 1;
         break;
     case 0xF90653CA:
         VarIO(isGet, &lbl_803BE310.players, msg, 1, 8);
         handled = 1;
         break;
-    case 0xF0FB92DF:
-        VarIO(isGet, &lbl_803BE310.opt28, msg, 5, 0x78);
-        handled = 1;
-        break;
-    case 0xE90B5145:
-        VarIO(isGet, &lbl_803BE310.opt20, msg, 0, 1);
+    case 0xC18DF518:
+        VarIO(isGet, &lbl_803BE310.handicap, msg, -5, 5);
         handled = 1;
         break;
     case 0x001512C7:
         VarIO(isGet, &lbl_803BE310.opt18, msg, 0, 1);
         handled = 1;
         break;
-    case 0x31809F6F:
-        if (isGet == 0) {
-            lbl_804D34D8 = msg[3];
-        } else {
-            msg[3] = lbl_804D34D8;
-        }
+    case 0xE90B5145:
+        VarIO(isGet, &lbl_803BE310.opt20, msg, 0, 1);
         handled = 1;
         break;
-    case 0x2D88B734:
-        VarIO(isGet, &lbl_803BE310.opt34, msg, 0, 1);
+    case 0x78F28F77:
+        VarIO(isGet, &lbl_803BE310.opt24, msg, 0, 1);
+        handled = 1;
+        break;
+    case 0xF0FB92DF:
+        VarIO(isGet, &lbl_803BE310.opt28, msg, 5, 0x78);
         handled = 1;
         break;
     case 0x1783A79C:
         VarIO(isGet, &lbl_803BE310.opt2C, msg, 0, 1);
         handled = 1;
         break;
-    case 0x78F28F77:
-        VarIO(isGet, &lbl_803BE310.opt24, msg, 0, 1);
+    case 0xD199C84A:
+        VarIO(isGet, &lbl_803BE310.opt30, msg, 0, 1);
+        handled = 1;
+        break;
+    case 0x2D88B734:
+        VarIO(isGet, &lbl_803BE310.opt34, msg, 0, 1);
+        handled = 1;
+        break;
+    case 0xC355E8EE:
+        VarIO(isGet, &lbl_803BE310.opt38, msg, 0, 1);
+        handled = 1;
+        break;
+    case 0x896F8C7F:
+        VarIO(isGet, &lbl_803BE310.opt3C, msg, 0, 1);
+        handled = 1;
+        break;
+    case 0xE2A324C4:
+        VarIO(isGet, &lbl_803BE310.opt40, msg, 0, 1);
+        handled = 1;
+        break;
+    case 0x31809F6F:
+        if (isGet != 0) {
+            msg[3] = lbl_804D34D8;
+        } else {
+            lbl_804D34D8 = msg[3];
+        }
         handled = 1;
         break;
     }
@@ -315,21 +294,21 @@ void RulesVarChanged(int key) {
     switch (key) {
     case 0x02D7303A:
         break;
-    case 0xE90B5145:
-        SendVar(0, 0xE90B5145, lbl_803BE310.opt20);
-        break;
     case 0xA8F9C0EE:
         lbl_804A28A0.timeLeft = 1000.0f * (float)lbl_803BE310.timeLimit;
-        break;
-    case 0xF0FB92DF:
-        SendVar(0, 0xF0FB92DF, lbl_803BE310.opt28);
-        break;
-    case 0x78F28F77:
-        SendVar(0, 0x78F28F77, lbl_803BE310.opt24);
         break;
     case 0x31809F6F:
         RulesSyncMenu();
         return;
+    case 0xE90B5145:
+        SendVar(lbl_804A28A0.list[0], 0xE90B5145, lbl_803BE310.opt20);
+        break;
+    case 0x78F28F77:
+        SendVar(lbl_804A28A0.list[0], 0x78F28F77, lbl_803BE310.opt24);
+        break;
+    case 0xF0FB92DF:
+        SendVar(lbl_804A28A0.list[0], 0xF0FB92DF, lbl_803BE310.opt28);
+        break;
     }
     if (lbl_804D34D8 == 0x77297F71) {
         lbl_803BE354.scoreLimit = lbl_803BE310.scoreLimit;
@@ -448,23 +427,15 @@ int RulesPlayerMsg(int from, u32 key, int arg1, int arg2) {
         if (pa == -1) {
             fn_8013FCF0(from, -1, pb);
         } else {
-            u32 name = StrFindKeySkip(0xCEFFE6B);
+            const char* name = (const char*)StrFindKeySkip(0xCEFFE6B);
 
-            HudMessagePush(1.0f, 1.0f, 1.0f, 22.0f, pb, name);
+            HudMessagePush(pb, name, 1.0f, 1.0f, 1.0f, 22.0f);
         }
         sc = GetVar(arg1, 0x9BD4EF06);
         StatAdd(0xE2D6A9C0, 0, pb, -1.0f);
         StatAdd(0xE2D6A9C0, 1, sc, -1.0f);
         return 1;
     }
-    case 0x901EEFA2:
-        if (arg2 != 0x1AF27550) {
-            return 0;
-        }
-        if (lbl_804A28A0.count < 16) {
-            lbl_804A28A0.list[lbl_804A28A0.count++] = arg1;
-        }
-        return 1;
     case 0x7C3F4E3E: {
         int pa = HandleToPlayer(arg2);
         int ta = PlayerTeam(pa);
@@ -484,9 +455,7 @@ int RulesPlayerMsg(int from, u32 key, int arg1, int arg2) {
                 if (lbl_803BE310.opt2C == 0) {
                     x = h;
                 } else {
-                    int a = h < 0 ? -h : h;
-
-                    x = (h / a) * (1 << a);
+                    x = (h / __abs(h)) * (1 << __abs(h));
                 }
                 StatAdd(0xE2D6A9C0, 1, tb, (float)x);
                 StatAdd(0xE2D6A9C0, 0, pb, (float)x);
@@ -503,6 +472,15 @@ int RulesPlayerMsg(int from, u32 key, int arg1, int arg2) {
         }
         return 1;
     }
+    case 0x901EEFA2:
+        switch (arg2) {
+        case 0x1AF27550:
+            if (lbl_804A28A0.count < 16) {
+                lbl_804A28A0.list[lbl_804A28A0.count++] = arg1;
+            }
+            return 1;
+        }
+        return 0;
     }
     return 0;
 }
@@ -513,20 +491,6 @@ void RulesDraw(Game* g, int sel) {
 
     if (lbl_804D5480 != 0 && sel == -1) {
         switch (lbl_804A28A0.phase) {
-        case 2:
-            if (lbl_804D5494 == 0) {
-                if (lbl_804D548C == 1) {
-                    lbl_804D548C = 0;
-                    for (i = 0; i < g->count; i++) {
-                        SendVar(fn_800FD6EC(i), 0xDE3EAAD7, 1);
-                    }
-                }
-                lbl_804D5494 = 1;
-            }
-            if (lbl_803BE310.timed != 0) {
-                fn_801403D0(lbl_804A28A0.timeLeft, 0, 0);
-            }
-            break;
         case 0:
             if (lbl_804D5488 == 0) {
                 lbl_804D5488 = 1;
@@ -562,6 +526,20 @@ void RulesDraw(Game* g, int sel) {
                 DebugText((const char*)StrFindKeySkip(0xBAAC35AB));
             }
             break;
+        case 2:
+            if (lbl_804D5494 == 0) {
+                if (lbl_804D548C == 1) {
+                    lbl_804D548C = 0;
+                    for (i = 0; i < g->count; i++) {
+                        SendVar(fn_800FD6EC(i), 0xDE3EAAD7, 1);
+                    }
+                }
+                lbl_804D5494 = 1;
+            }
+            if (lbl_803BE310.timed != 0) {
+                fn_801403D0(lbl_804A28A0.timeLeft, 0, 0);
+            }
+            break;
         case 3:
             if (lbl_804D5484 == 1) {
                 lbl_804D5484 = 0;
@@ -574,7 +552,7 @@ void RulesDraw(Game* g, int sel) {
             u32 h = fn_800FD6EC(i);
 
             if ((h >> 24) == 2) {
-                int pos[3];
+                int pos[4];
                 int score;
                 float* col;
 
@@ -589,14 +567,14 @@ void RulesDraw(Game* g, int sel) {
                     score = (int)StatGet(0xE2D6A9C0, 1, team);
                 }
                 switch (i) {
-                case 2:
-                    fn_8013E998(0x1D65CCEC, pos);
-                    break;
                 case 0:
                     fn_8013E998(0x4DA3732E, pos);
                     break;
                 case 1:
                     fn_8013E998(0xB584A00D, pos);
+                    break;
+                case 2:
+                    fn_8013E998(0x1D65CCEC, pos);
                     break;
                 case 3:
                     fn_8013E998(0x8546F9CB, pos);
@@ -615,7 +593,7 @@ void RulesDraw(Game* g, int sel) {
                 TextBegin();
                 TextSetColor((int)(255.0f * col[0]) & 0xFF, (int)(255.0f * col[1]) & 0xFF,
                              (int)(255.0f * col[2]) & 0xFF, 0xFF);
-                TextSizeScaled(pos[2]);
+                TextSizeScaled(pos[3]);
                 DebugTextPos(pos[0], pos[1], 2);
                 DebugText("%02d", score);
             }
@@ -628,76 +606,76 @@ void RulesUpdate(float dt, Game* g) {
     int i;
 
     if (lbl_804D5480 != 0) {
-        if (lbl_804A28A0.phase == 2) {
-            int done = 0;
-
-            for (i = 0; i < g->count; i++) {
-                if ((g->handle[i] >> 24) == 2 && OwnerGetInfo(g->handle[i])->f358 == 1 && g->handle[i] != 0xFFFFFFFF) {
-                    EventMsg m;
-
-                    m.arg = 1;
-                    m.from = 0x4B000000;
-                    m.key = 0xF8629C97;
-                    SendMsg(g->handle[i], 0xC14, &m);
+        switch (lbl_804A28A0.phase) {
+        default:
+            lbl_804A28A0.phase = 2;
+            break;
+        case 0:
+            lbl_804A28A0.fade -= dt;
+            if (lbl_804A28A0.fade <= 0.0f) {
+                lbl_804A28A0.phase = 1;
+                lbl_804A28A0.fade = 1200.0f;
+            }
+            break;
+        case 1:
+            lbl_804A28A0.fade -= dt;
+            if (lbl_804A28A0.fade <= 0.0f) {
+                lbl_804A28A0.fade = 0.0f;
+                lbl_804A28A0.phase = 2;
+                for (int k = 0; k < g->count; k++) {
+                    ItemColorSendMode0(k);
                 }
             }
-            if (lbl_803BE310.timed != 0) {
-                lbl_804A28A0.timeLeft -= dt;
-                if (lbl_804A28A0.timeLeft <= 0.0f) {
-                    lbl_804A28A0.timeLeft = 0.0f;
-                    done = 1;
+            break;
+        case 2: {
+                int done = 0;
+
+                for (i = 0; i < g->count; i++) {
+                    if ((int)(g->handle[i] >> 24) == 2 && OwnerGetInfo(g->handle[i])->f358 == 1 && (int)g->handle[i] != -1) {
+                        EventMsg m;
+
+                        m.from = 0x4B000000;
+                        m.key = 0xF8629C97;
+                        m.arg = 1;
+                        SendMsg(g->handle[i], 0xC14, &m);
+                    }
                 }
-            }
-            if (lbl_803BE310.scoreLimit > 0) {
-                for (i = 0; i < 8; i++) {
-                    if ((g->mask & (4 << i)) != 0) {
-                        if (lbl_803BE310.scoreLimit <= (int)StatGet(0xE2D6A9C0, 1, i)) {
-                            done = 1;
+                if (lbl_803BE310.timed != 0) {
+                    lbl_804A28A0.timeLeft -= dt;
+                    if (lbl_804A28A0.timeLeft <= 0.0f) {
+                        lbl_804A28A0.timeLeft = 0.0f;
+                        done = 1;
+                    }
+                }
+                if (lbl_803BE310.scoreLimit > 0) {
+                    for (i = 0; i < 8; i++) {
+                        if ((g->mask & (4 << i)) != 0) {
+                            if ((int)StatGet(0xE2D6A9C0, 1, i) >= lbl_803BE310.scoreLimit) {
+                                done = 1;
+                            }
                         }
                     }
                 }
-            }
-            if (done) {
-                EventMsg m;
+                if (done == 1) {
+                    EventMsg m;
 
-                for (i = 0; i < g->count; i++) {
-                    ItemColorSendMode1(i);
-                    SendVar(g->handle[i], 0x640D1F4D, 0);
-                }
-                HudSlotFlagSet(-1);
-                lbl_804A28A0.fade = 5000.0f;
-                lbl_804A28A0.phase = 3;
-                m.arg = 0x1E0B3621;
-                m.from = 0x4B000000;
-                m.key = 0xF8629C97;
-                SendMsg(0x20000000, 0xC14, &m);
-            }
-        } else {
-            switch (lbl_804A28A0.phase) {
-            case 0:
-                lbl_804A28A0.fade -= dt;
-                if (lbl_804A28A0.fade <= 0.0f) {
-                    lbl_804A28A0.phase = 1;
-                    lbl_804A28A0.fade = 1200.0f;
-                }
-                break;
-            case 1:
-                lbl_804A28A0.fade -= dt;
-                if (lbl_804A28A0.fade <= 0.0f) {
-                    lbl_804A28A0.fade = 0.0f;
-                    lbl_804A28A0.phase = 2;
                     for (i = 0; i < g->count; i++) {
-                        ItemColorSendMode0(i);
+                        ItemColorSendMode1(i);
+                        SendVar(g->handle[i], 0x640D1F4D, 0);
                     }
+                    HudSlotFlagSet(-1);
+                    lbl_804A28A0.fade = 5000.0f;
+                    lbl_804A28A0.phase = 3;
+                    m.from = 0x4B000000;
+                    m.key = 0xF8629C97;
+                    m.arg = 0x1E0B3621;
+                    SendMsg(0x20000000, 0xC14, &m);
                 }
-                break;
-            case 3:
-                RulesEnd(g);
-                break;
-            default:
-                lbl_804A28A0.phase = 2;
-                break;
-            }
+            break;
+        }
+        case 3:
+            RulesEnd(g);
+            break;
         }
     }
 }
@@ -737,20 +715,26 @@ void RulesStart(Game* g) {
         if (g->f08 != 0) {
             int t = g->f14;
 
-            if (t != 0) {
+            if (t == 0) {
+                lbl_803BE310.timed = 0;
+            } else {
+                lbl_803BE310.timed = 1;
                 lbl_803BE310.timeLimit = t * 60;
             }
-            lbl_803BE310.timed = (t != 0);
             lbl_803BE310.scoreLimit = g->f10;
-            i = 0;
-            do {
-                if (i == 3) {
-                    lbl_803BE310.opt3C = (g->f0C >> 3) & 1;
-                } else if (i < 3 && i > 1) {
+            for (i = 0; i < 0x15; i++) {
+                switch (i) {
+                case 0:
+                case 1:
+                    break;
+                case 2:
                     SendVar(0x4B000000, 0x0E83B88B, (g->f0C >> 2) & 1);
+                    break;
+                case 3:
+                    lbl_803BE310.opt3C = (g->f0C >> 3) & 1;
+                    break;
                 }
-                i++;
-            } while (i < 0x15);
+            }
         }
         fn_80140918();
         RulesNop();
@@ -837,7 +821,7 @@ void RulesEnd(Game* g) {
             fn_8010FE64(a, 0x2D3432C);
             fn_8010FE38(a, 1);
         } else {
-            int m[2];
+            int m[4];
 
             m[1] = 1;
             SendMsg(h, 0xC00, m);
@@ -845,7 +829,7 @@ void RulesEnd(Game* g) {
         SendVar(g->handle[i], 0x0C343772, g->ids[i]);
     }
     for (i = lbl_804A28A0.count - 1; i >= 0; i--) {
-        int m[2];
+        int m[4];
 
         m[1] = 0;
         SendMsg(lbl_804A28A0.list[i], 0xC00, m);

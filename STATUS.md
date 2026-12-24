@@ -1327,6 +1327,25 @@ All were undrafted before. Nothing flipped; no function got worse (report.json).
 - Msx: matched fn_80170B14. fn_80170F64 9 and fn_801710E4 9 (r3/r4 swap), over a shared SongQAdd static inline
   (identical retail bodies; name from the error string).
 
+### 2026-12-24 opus-1 p91 (Phase 2 work round; no unit flipped; main.dol unchanged)
+- u_8011818C 32/49. IsValidAttackTarget 98.1. Left: ItemSetupNearest (table-copy scheduling), the three pickers (retail
+  keeps each query result in its own register), StatusEvent (rand-percent float regs), ActionEvent (stack slot order),
+  TargetEvent (r28/r29), DropEvent (float reg), DrawItemStatusIcons, ItemSelectState.
+- u_800886C8 (FxDrawStrip family raised with scoped auto_inline pairs), CubeTev (stage counters) and u_8028009C (page
+  functions, PadUpdate): partial, see the p91 commits.
+- u_8023824C 9/22: the local String stand-in was wrong (0xC bytes); game/string.h plus lookup inlines raised all
+  scans/state functions to 88-99. The stored state id in ExtraApplyDamageTick is 0xEA31D667.
+- u_8023B96C 5/12: RulesVarAccess, RulesVarChanged match (changed values are sent to list[0], not to object 0).
+  Left: RulesShutdown/Init/Draw bss base pooling (lbl_803BE3A8), PlayerMsg handicap points (int->float->int in each arm).
+- u_800FDDE4 12/26: HudHashText / HudExpireEntry inlines; HudNotifySet 99.9 with corrected message ids.
+- u_8025ECF8 86/101: ShellCrabUpdate, fn_80261480, fn_80261D58 untouched.
+- u_8002A274 25/62: the box sweep fn_8002AD50 takes radius before the hit buffer (fixes DbRoom fn_8001AAB8).
+  StreamSlotIdle (li r4 / clrlwi), fn_80032014 (r5/r6), fn_80034E30 (register only), fn_8003511C (float reg order) left.
+- DbRoom 46/76: CastFilterHits inline. fn_800228F4 reloads lbl_804D4264 per field (reference parameter and direct
+  indexing both worse). fn_80021284 8, fn_8001ACD4 8 (registers).
+- FearMap2 18/35. Evidence: fn_801FD994 addresses gFearMtx as lbl_8049D208+0x78 (one object or same-file statics; not
+  changed, symbols.txt says two).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

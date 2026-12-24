@@ -2,6 +2,7 @@
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include "game/types.h"
+#include "game/string.h"
 
 typedef unsigned char u8;
 typedef unsigned long u32;
@@ -109,12 +110,6 @@ struct Owner {
 };
 
 extern float lbl_804D34D0;
-extern float lbl_804D99A0;
-extern float lbl_804D99A4;
-extern float lbl_804D99A8;
-extern float lbl_804D99AC;
-extern float lbl_804D99B0;
-extern float lbl_804D99B4;
 
 int OwnerId(Owner* owner);
 int HandleToPlayer(int handle);
@@ -152,7 +147,7 @@ int FollowStateTimerUpdate(void* p) {
     if (index < 4 && state->timer > lbl_804D34D0 &&
         fn_80237F68(owner, obj->ownerId) != 0) {
         fn_800B1F20(owner, index);
-        fn_800B1AB8(lbl_804D99A0, owner, index, 1);
+        fn_800B1AB8(-1.0f, owner, index, 1);
         if (PlayerTeam(HandleToPlayer(obj->ownerId)) !=
             PlayerTeam(HandleToPlayer(OwnerId(owner)))) {
             Vector3f pos;
@@ -160,7 +155,7 @@ int FollowStateTimerUpdate(void* p) {
             pos.y = (float)obj->y;
             pos.z = (float)obj->z;
             if (fn_800BC01C(owner, &pos) != 0 ||
-                FollowLineCheckActorDist(owner, obj, lbl_804D99A4) != 0) {
+                FollowLineCheckActorDist(owner, obj, 1.0f) != 0) {
                 state->targetId = obj->ownerId;
                 return 1;
             }
@@ -213,7 +208,7 @@ int FollowStateTimerUpdate(void* p) {
 
 // State tick that uses a random threshold to decide whether to pick a new
 // target, then reports whether the message target handle is still unset.
-int FollowStateRandUpdate(void* p) {
+bool FollowStateRandUpdate(void* p) {
     if (p == 0) {
         return 0;
     }
@@ -233,8 +228,8 @@ int FollowStateRandUpdate(void* p) {
         return 1;
     case 0x64F367A2: {
         int id = -1;
-        float unit = (float)rand() / lbl_804D99A8;
-        if (owner->unk5BC < lbl_804D99AC + (lbl_804D99B0 * unit) / lbl_804D99B4) {
+        float unit = (float)rand() / 32767.0f;
+        if (owner->unk5BC < 0.3f + (20.0f * unit) / 100.0f) {
             fn_80117FF8(owner->unk5EC, 0x4D4915E6, &id);
             if (id == -1) {
                 fn_80117FF8(owner->unk5EC, 0xFBA23962, &id);
@@ -258,26 +253,43 @@ int FollowStateRandUpdate(void* p) {
     return state->msgTarget == -1;
 }
 
-// Minimal stand-in for the engine's String class; the real constructor and
-// destructor live in another unit.  Only the leading handle word is used here.
-class String {
-public:
-    String();
-    String(const char* text);
-    ~String();
-    void* mData;   // 0x00 - handle written back by the message handler
-    u32 mHash;     // 0x04
-    u32 mUnk08;    // 0x08
+// The receiver of a 0x41E name query writes its answer over the first word of
+// the string it is handed (same shape as u_8011818C).
+struct QueryResult {
+    String name;
 };
 
 // Payload for the 0x41E lookup message: a three-word header followed by the
-// String the handler fills in.
+// String the handler fills in (it writes its answer over the first word).
 struct NameQuery {
     u32 unk00;    // 0x00
     u32 hash;     // 0x04 - lookup hash
     u32 unk08;    // 0x08
-    String name;  // 0x0c
+    QueryResult result;  // 0x0c
 };
+
+// The 0x41E lookup.  Retail shows it inlined at every user: the reply String is
+// built and destroyed around the send, and the handle is read before the
+// destructor's null test.
+static inline void* LookupQuery(int target, u32 hash, u32 kind) {
+    NameQuery query;
+    query.hash = hash;
+    *(void**)&query.result = 0;
+    query.unk08 = kind;
+    SendMsg(target, 0x41E, &query);
+    return *(void**)&query.result;
+}
+
+// The same lookup when the caller also needs to know whether it was handled.
+static inline int LookupQuerySent(int target, u32 hash, u32 kind, int* out) {
+    NameQuery query;
+    query.hash = hash;
+    *(void**)&query.result = 0;
+    query.unk08 = kind;
+    int sent = SendMsg(target, 0x41E, &query);
+    *out = (int)*(void**)&query.result;
+    return sent;
+}
 
 extern "C" void fn_801174B0(void* owner, void* obj);
 extern "C" void fn_800CE96C();
@@ -296,32 +308,18 @@ int FollowSearchStateUpdate(void* p) {
         return 1;
     }
     switch (state->stateId) {
-    case 0x30A0D567:
-        return 1;
-    case -0x53413F58:  // 0xACBFC0A8
-        return 1;
-    case 0x3529A482:
-        return 1;
     case 0x3147A953: {
-        NameQuery query;
-        query.hash = 0x33032FA9;
-        query.unk08 = 0;
-        query.name.mData = 0;
-        SendMsg(state->msgTarget, 0x41E, &query);
-        void* handle = query.name.mData;
-        if (handle == (void*)1) {
-            NameQuery second;
-            second.hash = 0x7C18FE9E;
-            second.unk08 = 0;
-            second.name.mData = 0;
-            int found = SendMsg(state->msgTarget, 0x41E, &second);
-            int target = (int)second.name.mData;
+        void* handle = LookupQuery(state->msgTarget, 0x33032FA9, 0);
+        if ((int)handle == 1) {
+            int target;
+            int found = LookupQuerySent(state->msgTarget, 0x7C18FE9E, 0, &target);
             if (found != 0 && target != -1) {
                 MsgData msg;
                 SendMsg(target, 0x400, &msg);
-                if (msg.obj != 0 && (msg.unk04[0] >> 24) == 0x13) {
-                    fn_801174B0(owner, msg.obj);
-                    if (*(s32*)(*(s32*)((char*)msg.obj + 0xC4) + 0x174) ==
+                void* obj = msg.obj;
+                if (obj != 0 && (int)(msg.unk04[0] >> 24) == 0x13) {
+                    fn_801174B0(owner, obj);
+                    if (*(s32*)(*(s32*)((char*)obj + 0xC4) + 0x174) ==
                         -0x646CB21C) {
                         owner->unkFC = fn_800CE96C;
                         owner->unk604 = fn_800CF064;
@@ -332,10 +330,21 @@ int FollowSearchStateUpdate(void* p) {
         }
         return 1;
     }
+    case 0x30A0D567:
+        return 1;
+    case -0x53413F58:  // 0xACBFC0A8
+        return 1;
+    case 0x3529A482:
+        return 1;
+    case 0x6D5846FD:
+        break;
     default:
         break;
     }
-    return state->msgTarget == -1;
+    if (state->msgTarget == -1) {
+        return 1;
+    }
+    return 0;
 }
 
 // Tiny state predicate: always reports the state as still active.
@@ -363,8 +372,6 @@ int FollowClearMsgTargetAlt(void* p) {
     return 1;
 }
 
-extern float lbl_804D99B8;
-extern float lbl_804D99BC;
 extern "C" int fn_80116E08(void* owner);
 int FollowSelectTarget(void* p, void* s);
 extern "C" int fn_800B93DC(void* table, int count, void* out, int size, int flag);
@@ -392,27 +399,20 @@ static inline int FollowPickRandomTarget(void* p) {
     state->stateKind = 2;
     state->stateId = 0;
     fn_80116E08(owner);
-    float dist = lbl_804D99B8;
+    float dist = 2000.0f;
     int team = PlayerTeam(HandleToPlayer(OwnerId(owner)));
-    void* handle;
-    {
-        NameQuery query;
-        query.hash = 0x31809F6F;
-        query.unk08 = 2;
-        SendMsg(0x4B000000, 0x41E, &query);
-        handle = query.name.mData;
-    }
+    void* handle = LookupQuery(0x4B000000, 0x31809F6F, 2);
     u32 table[3];
     switch (team) {
-    case 0:
-    case 5:
-        table[0] = 0xA2C244AB;
-        table[1] = 0x5BE2B379;
-        table[2] = 0x0D5B0588;
-        break;
     case 1:
     case 4:
         table[0] = 0xA4B6BB62;
+        table[1] = 0x5BE2B379;
+        table[2] = 0x0D5B0588;
+        break;
+    case 0:
+    case 5:
+        table[0] = 0xA2C244AB;
         table[1] = 0x5BE2B379;
         table[2] = 0x0D5B0588;
         break;
@@ -438,7 +438,7 @@ static inline int FollowPickRandomTarget(void* p) {
     }
     state->msgTarget = (int)entries[Rand() % count];
     state->targetId = -1;
-    state->timer = lbl_804D99BC;
+    state->timer = 0.0f;
     ClearStateMachine(owner);
     if (((FollowHandleObj*)owner->unk5EC)->unkBC == -1) {
         SetStateMachineState(owner, 0x469ABA3B);
@@ -461,17 +461,17 @@ int FollowPickRandomTargetState(void* p) {
 // one and falls back to a random target search when that fails.  When a target
 // exists it re-enters the chase state and records it in the behaviour table.
 int FollowCheckTargetState(void* p) {
-    if (p == 0) {
+    Owner* owner = (Owner*)p;
+    if (owner == 0) {
         return 0;
     }
-    Owner* owner = (Owner*)p;
     FollowState* state = owner->state;
     state->stateKind = 1;
     state->stateId = 0;
-    if (state->targetId == -1) {
-        state->msgTarget = FollowSelectTarget(owner, state);
-    } else {
+    if (state->targetId != -1) {
         state->msgTarget = state->targetId;
+    } else {
+        state->msgTarget = FollowSelectTarget(owner, state);
     }
     state->targetId = -1;
     if (state->msgTarget == -1) {
@@ -484,15 +484,6 @@ int FollowCheckTargetState(void* p) {
     return 1;
 }
 
-extern float lbl_804D99C0;
-extern float lbl_804D99C4;
-extern float lbl_804D99C8;
-extern float lbl_804D99CC;
-extern float lbl_804D99D0;
-extern float lbl_804D99D4;
-extern float lbl_804D99D8;
-extern float lbl_804D99E0;
-extern u32 lbl_8034A0C8[4];
 
 int FollowScanRandomTarget(void* owner);
 int FollowScanNearestTarget(void* owner);
@@ -507,47 +498,51 @@ int FollowScanBestTarget(void* owner);
 // mode, and when nothing was found it re-enters the behaviour with a randomly
 // chosen target.
 int FollowTargetValidateTick(void* p) {
-    if (p == 0) {
+    Owner* owner = (Owner*)p;
+    if (owner == 0) {
         return 0;
     }
-    Owner* owner = (Owner*)p;
     FollowState* state = owner->state;
     state->stateKind = 0;
     state->stateId = 0;
-    FollowHandleObj* handle = (FollowHandleObj*)owner->unk5EC;
-    int kind = owner->unk5D0;
     int result;
-    if (kind == 2) {
-        if (owner->unk5B8 <= lbl_804D99D0 || owner->unk5B4 <= lbl_804D99C8 ||
-            owner->unk904 <= lbl_804D99D4 * handle->unk0C) {
-            result = FollowScanNearestTarget(owner);
-        } else {
-            result = FollowScanBestTarget(owner);
-        }
-    } else if (kind == 0) {
+    switch (owner->unk5D0) {
+    case 0:
         result = FollowScanRandomTarget(owner);
-    } else if (kind >= 2 && kind < 4) {
-        if (owner->unk904 < lbl_804D99CC * handle->unk0C) {
-            result = FollowScanNearestTarget(owner);
-        } else {
-            result = FollowScanBestTarget(owner);
-        }
-    } else {
-        if (owner->unk5B8 < lbl_804D99C0) {
+        break;
+    default:
+        if (owner->unk5B8 < 0.2f) {
             result = FollowScanRandomTarget(owner);
-        } else if (owner->unk5B8 <= lbl_804D99C4 ||
-                   owner->unk5B4 <= lbl_804D99C8 ||
-                   owner->unk904 <= lbl_804D99CC * handle->unk0C) {
+        } else if (owner->unk5B8 > 0.8f &&
+                   owner->unk5B4 > 0.6f &&
+                   owner->unk904 > 0.75f * ((FollowHandleObj*)owner->unk5EC)->unk0C) {
+            result = FollowScanBestTarget(owner);
+        } else {
+            result = FollowScanNearestTarget(owner);
+        }
+        break;
+    case 2:
+        if (owner->unk5B8 > 0.7f &&
+            owner->unk5B4 > 0.6f &&
+            owner->unk904 > 0.5f * ((FollowHandleObj*)owner->unk5EC)->unk0C) {
+            result = FollowScanBestTarget(owner);
+        } else {
+            result = FollowScanNearestTarget(owner);
+        }
+        break;
+    case 3:
+        if (owner->unk904 < 0.75f * ((FollowHandleObj*)owner->unk5EC)->unk0C) {
             result = FollowScanNearestTarget(owner);
         } else {
             result = FollowScanBestTarget(owner);
         }
+        break;
     }
     state->msgTarget = result;
     if (state->msgTarget == -1) {
         FollowPickRandomTarget(owner);
     } else {
-        float dist = lbl_804D99D8;
+        float dist = 800.0f;
         ClearStateMachine(owner);
         SetStateMachineState(owner, 0x469ABA3B);
         fn_80118084(owner->unk5EC, 0x315C41D, &state->msgTarget);
@@ -560,12 +555,11 @@ int FollowTargetValidateTick(void* p) {
 // reachable one for each candidate class and returns the best target id (-1
 // when none was reachable).
 int FollowScanBestTarget(void* p) {
-    u32 table[4] = {lbl_8034A0C8[0], lbl_8034A0C8[1], lbl_8034A0C8[2],
-                    lbl_8034A0C8[3]};
+    u32 table[4] = {0xB9A5DCC6, 0x799A5968, 0xB9F55F0F, 0xB9CCE720};
     u32 entries[32];
-    float bestAny = lbl_804D99E0;
-    float bestTypeA = lbl_804D99E0;
-    float bestTypeB = lbl_804D99E0;
+    float bestAny = 100000.0f;
+    float bestTypeA = 100000.0f;
+    float bestTypeB = 100000.0f;
     int idAny = -1;
     int idTypeA = -1;
     int idTypeB = -1;
@@ -574,27 +568,15 @@ int FollowScanBestTarget(void* p) {
         return -1;
     }
     for (int i = 0; i < count; i++) {
-        int id = (int)entries[i];
-        NameQuery first;
-        first.hash = 0x33032FA9;
-        first.unk08 = 0;
-        first.name.mData = 0;
-        SendMsg(id, 0x41E, &first);
-        void* handle = first.name.mData;
-        NameQuery second;
-        second.hash = 0x7C18FE9E;
-        second.unk08 = 0;
-        second.name.mData = 0;
-        SendMsg(id, 0x41E, &second);
-        void* target = second.name.mData;
-        if (handle != (void*)1 || target == (void*)-1 ||
-            ((u32)target >> 24) != 0x13) {
+        int handle = (int)LookupQuery(entries[i], 0x33032FA9, 0);
+        int target = (int)LookupQuery(entries[i], 0x7C18FE9E, 0);
+        if (handle != 1 || target == -1 || (int)((u32)target >> 24) != 0x13) {
             continue;
         }
         MsgData msg;
-        SendMsg((int)target, 0x400, &msg);
+        SendMsg(target, 0x400, &msg);
         u8* obj = (u8*)msg.obj;
-        if (obj == 0 || msg.unk04[2] == 0) {
+        if (obj == 0 || (int)msg.unk04[2] == 0) {
             continue;
         }
         if (MemFlagIsSet(obj + 0x270, 0xB) != 0) {
@@ -604,27 +586,22 @@ int FollowScanBestTarget(void* p) {
             continue;
         }
         float dist = OwnerValue((Owner*)p, obj);
-        NameQuery third;
-        third.hash = 0xFF3C0C68;
-        third.unk08 = 0;
-        third.name.mData = 0;
-        SendMsg(*(u32*)(obj + 0x38), 0x41E, &third);
-        if (third.name.mData != 0) {
+        if (LookupQuery(*(u32*)(obj + 0x38), 0xFF3C0C68, 0) != 0) {
             continue;
         }
         int kind = fn_800F8AF4(*(void**)(obj + 0x8F0));
         if (kind == 0x020C054A) {
             if (dist < bestTypeA) {
-                idTypeA = id;
+                idTypeA = entries[i];
                 bestTypeA = dist;
             }
         } else if (kind < 0x020C054A && kind == -0x7477138) {
             if (dist < bestTypeB) {
-                idTypeB = id;
+                idTypeB = entries[i];
                 bestTypeB = dist;
             }
         } else if (dist < bestAny) {
-            idAny = id;
+            idAny = entries[i];
             bestAny = dist;
         }
     }
@@ -637,14 +614,12 @@ int FollowScanBestTarget(void* p) {
     return idTypeB;
 }
 
-extern u32 lbl_8034A0B8[4];
 
 // Candidate scan used by the follow behaviour's target-refresh state: it walks
 // the behaviour's target list starting at a random entry and returns the last
 // candidate that passes the reachability checks (-1 when none does).
 int FollowScanRandomTarget(void* p) {
-    u32 table[4] = {lbl_8034A0B8[0], lbl_8034A0B8[1], lbl_8034A0B8[2],
-                    lbl_8034A0B8[3]};
+    u32 table[4] = {0xB9A5DCC6, 0x799A5968, 0xB9F55F0F, 0xB9CCE720};
     u32 entries[32];
     int best = -1;
     int count = fn_800B93DC(table, 4, entries, 0x20, 1);
@@ -655,26 +630,15 @@ int FollowScanRandomTarget(void* p) {
     int end = start + count;
     for (int i = start; i < end; i++) {
         int id = (int)entries[i % count];
-        NameQuery first;
-        first.hash = 0x33032FA9;
-        first.unk08 = 0;
-        first.name.mData = 0;
-        SendMsg(id, 0x41E, &first);
-        void* handle = first.name.mData;
-        NameQuery second;
-        second.hash = 0x7C18FE9E;
-        second.unk08 = 0;
-        second.name.mData = 0;
-        SendMsg(id, 0x41E, &second);
-        void* target = second.name.mData;
-        if (handle != (void*)1 || target == (void*)-1 ||
-            ((u32)target >> 24) != 0x13) {
+        int handle = (int)LookupQuery(id, 0x33032FA9, 0);
+        int target = (int)LookupQuery(id, 0x7C18FE9E, 0);
+        if (handle != 1 || target == -1 || (int)((u32)target >> 24) != 0x13) {
             continue;
         }
         MsgData msg;
-        SendMsg((int)target, 0x400, &msg);
+        SendMsg(target, 0x400, &msg);
         u8* obj = (u8*)msg.obj;
-        if (obj == 0 || msg.unk04[2] == 0) {
+        if (obj == 0 || (int)msg.unk04[2] == 0) {
             continue;
         }
         if (MemFlagIsSet(obj + 0x270, 0xB) != 0) {
@@ -683,12 +647,7 @@ int FollowScanRandomTarget(void* p) {
         if (*(s32*)(obj + 0x2C4) == -1 || fn_800BBF9C(p, (int)obj) == 0) {
             continue;
         }
-        NameQuery third;
-        third.hash = 0xFF3C0C68;
-        third.unk08 = 0;
-        third.name.mData = 0;
-        SendMsg(*(u32*)(obj + 0x38), 0x41E, &third);
-        if (third.name.mData != 0) {
+        if (LookupQuery(*(u32*)(obj + 0x38), 0xFF3C0C68, 0) != 0) {
             continue;
         }
         best = id;
@@ -696,43 +655,29 @@ int FollowScanRandomTarget(void* p) {
     return best;
 }
 
-extern u32 lbl_8034A0A8[4];
 
 // Candidate scan used when the follow behaviour wants the nearest reachable
 // target: it walks the behaviour's target list and keeps the candidate with the
 // smallest measured distance (-1 when none is reachable).
 int FollowScanNearestTarget(void* p) {
-    u32 table[4] = {lbl_8034A0A8[0], lbl_8034A0A8[1], lbl_8034A0A8[2],
-                    lbl_8034A0A8[3]};
+    u32 table[4] = {0xB9A5DCC6, 0x799A5968, 0xB9F55F0F, 0xB9CCE720};
     u32 entries[32];
-    float bestDist = lbl_804D99E0;
+    float bestDist = 100000.0f;
     int best = -1;
     int count = fn_800B93DC(table, 4, entries, 0x20, 1);
     if (count == 0) {
         return -1;
     }
     for (int i = 0; i < count; i++) {
-        int id = (int)entries[i];
-        NameQuery first;
-        first.hash = 0x33032FA9;
-        first.unk08 = 0;
-        first.name.mData = 0;
-        SendMsg(id, 0x41E, &first);
-        void* handle = first.name.mData;
-        NameQuery second;
-        second.hash = 0x7C18FE9E;
-        second.unk08 = 0;
-        second.name.mData = 0;
-        SendMsg(id, 0x41E, &second);
-        void* target = second.name.mData;
-        if (handle != (void*)1 || target == (void*)-1 ||
-            ((u32)target >> 24) != 0x13) {
+        int handle = (int)LookupQuery(entries[i], 0x33032FA9, 0);
+        int target = (int)LookupQuery(entries[i], 0x7C18FE9E, 0);
+        if (handle != 1 || target == -1 || (int)((u32)target >> 24) != 0x13) {
             continue;
         }
         MsgData msg;
-        SendMsg((int)target, 0x400, &msg);
+        SendMsg(target, 0x400, &msg);
         u8* obj = (u8*)msg.obj;
-        if (obj == 0 || msg.unk04[2] == 0) {
+        if (obj == 0 || (int)msg.unk04[2] == 0) {
             continue;
         }
         if (MemFlagIsSet(obj + 0x270, 0xB) != 0) {
@@ -741,18 +686,13 @@ int FollowScanNearestTarget(void* p) {
         if (*(s32*)(obj + 0x2C4) == -1 || fn_800BBF9C(p, (int)obj) == 0) {
             continue;
         }
-        NameQuery third;
-        third.hash = 0xFF3C0C68;
-        third.unk08 = 0;
-        third.name.mData = 0;
-        SendMsg(*(u32*)(obj + 0x38), 0x41E, &third);
-        if (third.name.mData != 0) {
+        if (LookupQuery(*(u32*)(obj + 0x38), 0xFF3C0C68, 0) != 0) {
             continue;
         }
         float dist = OwnerValue((Owner*)p, msg.obj);
         if (dist < bestDist) {
             bestDist = dist;
-            best = id;
+            best = entries[i];
         }
     }
     return best;
@@ -778,15 +718,20 @@ struct MsgDataEx {
     u32 unk1C;      // 0x1C
 };
 
-extern float lbl_804D99DC;
-extern float lbl_804D99E4;
-extern float lbl_804D99E8;
-extern float lbl_804D99EC;
-extern float lbl_804D99F0;
-extern float lbl_804D99F4;
 extern "C" int fn_800FD3EC(void);
 extern "C" int fn_800FD6EC(int index);
 float StatGet(int stat, int index, int player);
+
+// The float flavour of the lookup: the handler writes a distance over the
+// reply string's first word.
+static inline float LookupRange(int target, u32 hash, u32 kind) {
+    FloatQuery query;
+    query.hash = hash;
+    *(float*)&query.value = 0.0f;
+    query.unk08 = kind;
+    SendMsg(target, 0x41E, &query);
+    return *(float*)&query.value;
+}
 
 // Selects the follow behaviour's next target.  It first reads the distance the
 // world associates with the owner (0x41E message), then measures how far the
@@ -798,12 +743,7 @@ int FollowSelectTarget(void* p, void* s) {
     Owner* owner = (Owner*)p;
     FollowState* state = (FollowState*)s;
 
-    FloatQuery query;
-    query.hash = 0xD1DA12E7;
-    query.unk08 = 1;
-    *(float*)&query.value = lbl_804D99BC;
-    SendMsg(0x4B000000, 0x41E, &query);
-    float range = *(float*)&query.value;
+    float range = LookupRange(0x4B000000, 0xD1DA12E7, 1);
 
     int player = HandleToPlayer(OwnerId(owner));
     int base = (int)StatGet(0xE2D6A9C0, 0, player);
@@ -822,17 +762,17 @@ int FollowSelectTarget(void* p, void* s) {
             return -1;
         }
         mode = 4;
-    } else if (owner->unk5B4 < lbl_804D99E4) {
+    } else if (owner->unk5B4 < 0.1f) {
         mode = 3;
-    } else if (owner->unk5B4 > lbl_804D99E8) {
-        if (range < lbl_804D99EC || spread > 3) {
+    } else if (owner->unk5B4 > 0.9f) {
+        if (range < 60000.0f || spread > 3) {
             mode = 2;
         } else {
             mode = 1;
         }
     } else {
         float scale = *(float*)(owner->unk5EC + 0x64);
-        if (owner->unk904 < lbl_804D99D4 * scale) {
+        if (owner->unk904 < 0.5f * scale) {
             mode = 3;
         } else {
             mode = 1;
@@ -841,49 +781,34 @@ int FollowSelectTarget(void* p, void* s) {
 
     // The owner keeps a four-entry table of candidate handles; the first live
     // entry whose 0x400 event payload reports a usable object is returned.
-    int index = 0;
-    int remaining = 4;
-    do {
-        int* entry = &owner->unk1E4[index * 3];
-        if (entry[0] == -1) {
-            index++;
-            remaining--;
-            continue;
-        }
-        int id = entry[0];
-        int handle;
-        if (((u32)id >> 24) == 1) {
-            NameQuery nameQuery;
-            nameQuery.hash = 0x1C1A4CC9;
-            nameQuery.unk08 = 0;
-            nameQuery.name.mData = 0;
-            SendMsg(id, 0x41E, &nameQuery);
-            handle = (int)nameQuery.name.mData;
-        } else {
-            NameQuery nameQuery;
-            nameQuery.hash = 0x6C47D293;
-            nameQuery.unk08 = 0;
-            nameQuery.name.mData = 0;
-            SendMsg(id, 0x41E, &nameQuery);
-            handle = (int)nameQuery.name.mData;
-        }
-        if (handle == -1 || handle == 0) {
-            MsgDataEx msg;
-            if (SendMsg(id, 0x400, &msg) != 0 && msg.obj != 0 &&
-                msg.unk04[2] == 1) {
-                return id;
+    int* slots = owner->unk1E4;
+    for (int index = 0; index < 4; index++) {
+        if (slots[index * 3] != -1) {
+            int id = slots[index * 3];
+            int handle;
+            if (((u32)id >> 24) == 1) {
+                handle = (int)LookupQuery(id, 0x1C1A4CC9, 0);
+            } else {
+                handle = (int)LookupQuery(id, 0x6C47D293, 0);
             }
+            if (handle == -1 || handle == 0) {
+                MsgDataEx msg;
+                if (SendMsg(slots[index * 3], 0x400, &msg) != 0 && msg.obj != 0 &&
+                    msg.unk04[2] == 1) {
+                    return slots[index * 3];
+                }
+            }
+            break;
         }
-        break;
-    } while (remaining != 0);
+    }
 
     int target = state->targetId;
     if (target != -1) {
         return target;
     }
 
-    float bestTime = lbl_804D99DC;
-    float bestDist = lbl_804D99F0;
+    float bestTime = 100000000.0f;
+    float bestDist = 1000000.0f;
     int bestScore = -100000;
     int found[8];
     int foundCount = 0;
@@ -896,23 +821,23 @@ int FollowSelectTarget(void* p, void* s) {
         switch (mode) {
         case 0:
             return id;
-        case 2:
-            if ((float)bestScore < StatGet(0xE2D6A9C0, 0, i)) {
-                picked = id;
-                bestScore = (int)StatGet(0xE2D6A9C0, 0, i);
-            }
+        case 4:
+            found[foundCount++] = id;
             break;
         case 3: {
             MsgDataEx msg;
             SendMsg(id, 0x401, &msg);
-            if (msg.unk14 > lbl_804D99BC && msg.unk10 < bestTime) {
+            if (msg.unk14 > 0.0f && msg.unk10 < bestTime) {
                 bestTime = msg.unk10;
                 picked = id;
             }
             break;
         }
-        case 4:
-            found[foundCount++] = id;
+        case 2:
+            if ((float)bestScore < StatGet(0xE2D6A9C0, 0, i)) {
+                picked = id;
+                bestScore = (int)StatGet(0xE2D6A9C0, 0, i);
+            }
             break;
         default: {
             MsgDataEx msg;
@@ -964,15 +889,16 @@ void Fn800F840C(int a, int type, int value);
 // object through the engine's type query and then either reports the distance
 // to the owner through the message handler or records the event on the owner's
 // event sink, depending on the reported type.
+float __fabsf(float x);
+
 int FollowProximityMessageCheck(Owner* owner, ProximityMsg* msg) {
-    if (owner->unk904 <= lbl_804D99BC) {
+    if (owner->unk904 <= 0.0f) {
         return 0;
     }
-    float dy = (float)owner->y - msg->y;
     float dx = (float)owner->x - msg->x;
+    float dy = (float)owner->y - msg->y;
     float dz = (float)owner->z - msg->z;
-    float distSq = dy * dy + dx * dx + dz * dz;
-    if (distSq > lbl_804D99F4 || distSq < -lbl_804D99F4) {
+    if (__fabsf(dx * dx + dy * dy + dz * dz) > 90000.0f) {
         return 0;
     }
     if (msg->obj == 0) {
@@ -983,65 +909,62 @@ int FollowProximityMessageCheck(Owner* owner, ProximityMsg* msg) {
         return 0;
     }
     switch (type) {
-    case 0x1F5A5ED3:
+    case 0xECA3D57B:
         if (fn_80116E08(owner) != 0) {
-            return 0;
+            HitMsg hit;
+            hit.value = 0.1f;
+            hit.obj = msg->unk00;
+            owner->unk30(0xC0A, &hit);
+            return hit.result != 1;
         }
-        Fn800F840C(owner->unk8EC, type, msg->targetId);
-        return 1;
+        break;
+    case 0xECA3D5B9:
+        if (fn_80116E08(owner) != 0) {
+            HitMsg hit;
+            hit.value = 0.3f;
+            hit.obj = msg->unk00;
+            owner->unk30(0xC0A, &hit);
+            return hit.result != 1;
+        }
+        break;
+    case 0xECA3D5F7:
+        if (fn_80116E08(owner) != 0) {
+            HitMsg hit;
+            hit.value = 0.5f;
+            hit.obj = msg->unk00;
+            owner->unk30(0xC0A, &hit);
+            return hit.result != 1;
+        }
+        break;
+    case 0xA7D6DA15:
+        if (fn_80116E08(owner) != 0) {
+            HitMsg hit;
+            hit.value = 1.0f;
+            hit.obj = msg->unk00;
+            owner->unk30(0xC0A, &hit);
+            return hit.result != 1;
+        }
+        break;
+    case 0x1F5A5ED3:
+        if (fn_80116E08(owner) == 0) {
+            Fn800F840C(owner->unk8EC, type, msg->targetId);
+            return 1;
+        }
+        break;
     case 0x20A5AA68:
     case 0x32819B90:
     case 0x3BFF94C2:
     case 0x8B267329:
     case 0xDC95C315:
-        if (fn_80116E08(owner) == 0) {
-            return 0;
+        if (fn_80116E08(owner) != 0) {
+            Fn800F840C(owner->unk8EC, type, msg->targetId);
+            return 1;
         }
-        Fn800F840C(owner->unk8EC, type, msg->targetId);
-        return 1;
-    case 0xA7D6DA15: {
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        HitMsg hit;
-        hit.obj = msg->unk00;
-        hit.value = lbl_804D99A4;
-        owner->unk30(0xC0A, &hit);
-        return hit.result != 1;
-    }
-    case 0xECA3D57B: {
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        HitMsg hit;
-        hit.obj = msg->unk00;
-        hit.value = lbl_804D99E4;
-        owner->unk30(0xC0A, &hit);
-        return hit.result != 1;
-    }
-    case 0xECA3D5B9: {
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        HitMsg hit;
-        hit.obj = msg->unk00;
-        hit.value = lbl_804D99AC;
-        owner->unk30(0xC0A, &hit);
-        return hit.result != 1;
-    }
-    case 0xECA3D5F7: {
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        HitMsg hit;
-        hit.obj = msg->unk00;
-        hit.value = lbl_804D99D4;
-        owner->unk30(0xC0A, &hit);
-        return hit.result != 1;
-    }
+        break;
     default:
         return 0;
     }
+    return 0;
 }
 
 // Message payload of the extra/trail behaviour tick (class ExtraMsg in retail;
@@ -1061,7 +984,6 @@ struct ExtraMsg {
 
 struct ExtraHolder;
 
-extern float lbl_804D99F8;
 
 int ModelBoneName(int model, int id);
 unsigned long AssetFind(unsigned long, unsigned long);
@@ -1090,21 +1012,13 @@ struct ExtraEventData {
 // remaining distance by the message value and drives the extra trail effect.
 // Returns whether the behaviour should keep running.  Names are guesses.
 int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
-    if (p == 0) {
+    Owner* owner = (Owner*)p;
+    if (owner == 0) {
         return 0;
     }
-    Owner* owner = (Owner*)p;
     msg->unk54 = 1;
-    float value = lbl_804D99BC;
-    int handle;
-    {
-        NameQuery query;
-        query.hash = 0x0E83B88B;
-        query.unk08 = 0;
-        query.name.mData = 0;
-        SendMsg(0x4B000000, 0x41E, &query);
-        handle = (int)query.name.mData;
-    }
+    float value = 0.0f;
+    int handle = (int)LookupQuery(0x4B000000, 0x0E83B88B, 0);
     if (handle == 0 && msg->handle != OwnerId(owner)) {
         int team = PlayerTeam(HandleToPlayer(msg->handle));
         if (PlayerTeam(HandleToPlayer(OwnerId(owner))) == team) {
@@ -1113,103 +1027,105 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
     }
     int bone = (int)AssetFind(0xF1754BF2UL, 0x21C5E0UL);
     if (ModelBoneName(owner->unkCC, msg->unk44) == bone) {
-        *(float*)&msg->value = lbl_804D99F8 * *(float*)&msg->value;
+        *(float*)&msg->value = 3.0f * *(float*)&msg->value;
     }
     if (fn_800F7C64(owner->unk8EC, 0x32819B90UL) != 0 ||
         fn_800FC3B8(0x13) != 0) {
-        *(float*)&msg->value = lbl_804D99D4 * *(float*)&msg->value;
+        *(float*)&msg->value = 0.5f * *(float*)&msg->value;
     }
     switch (msg->stateId) {
-    case 0x2EFC66CA:
-        if (fn_80116E08(owner) != 0) {
-            fn_80116E30(owner);
-        }
-        break;
-    case 0xEA32D667:
-    case 0xB9FC42F5:
-    case 0x8FC151EE:
-    case 0x0020EE36:
-        if (fn_80116E08(owner) != 0) {
-            value = *(float*)&msg->value;
-        }
-        break;
-    case 0x403548D0:
-        if (fn_80116E08(owner) == 0) {
-            value = *(float*)&msg->value * lbl_804D99D4;
-        }
-        break;
     case 0x75715902:
         if (fn_80116E08(owner) != 0) {
             fn_802C24E4((char*)msg + 0x18, (char*)msg + 0x24);
             value = *(float*)&msg->value;
         }
         break;
+    case 0xB9FC42F5:
+        if (fn_80116E08(owner) != 0) {
+            value = *(float*)&msg->value;
+        }
+        break;
+    case 0x2EFC66CA:
+        if (fn_80116E08(owner) != 0) {
+            fn_80116E30(owner);
+        }
+        break;
+    case 0xEA31D667:
+        if (fn_80116E08(owner) != 0) {
+            value = *(float*)&msg->value;
+        }
+        break;
+    case 0x403548D0:
+        if (fn_80116E08(owner) == 0) {
+            value = *(float*)&msg->value * 0.5f;
+        }
+        break;
     case 0x672F35C2:
-        if (owner->unk904 <= lbl_804D99BC) {
+        if (owner->unk904 <= 0.0f) {
             fn_800FC764(OwnerId(owner), 0);
             return 1;
+        }
+        break;
+    case 0x8FC151EE:
+    case 0x0020EE36:
+        if (fn_80116E08(owner) != 0) {
+            value = *(float*)&msg->value;
         }
         break;
     default:
         value = *(float*)&msg->value;
         break;
     }
-    if (owner->unk904 > lbl_804D99BC) {
-        if (value > lbl_804D99BC) {
-            owner->unk904 = owner->unk904 - value;
-            owner->unk214 = msg->unk44;
-            if (owner->unk904 > lbl_804D99BC) {
-                ConditionSetBit(&owner->followTarget, 4, 1);
-            } else {
-                if (HasCondition(&owner->followTarget, 0xC) != 0) {
-                    ConditionSetBit(&owner->followTarget, 0xC, 0);
-                    fn_80090390(owner->unkD4, 0);
-                }
-                ConditionSetBit(&owner->followTarget, 9, 1);
-                int target;
-                {
-                    NameQuery query;
-                    query.hash = 0x2D88B734;
-                    query.unk08 = 0;
-                    query.name.mData = 0;
-                    SendMsg(0x4B000000, 0x41E, &query);
-                    target = (int)query.name.mData;
-                }
-                if (target != 0) {
-                    fn_8013F4B8(owner, owner->unk38);
-                }
-                ExtraEventData data;
-                data.handle = msg->handle;
-                data.ownerId = OwnerId(owner);
-                data.hash = 0x001FF464;
-                if (msg->handle != -1) {
-                    SendMsg(msg->handle, 0xC14, &data);
-                }
-                msg->unk54 = 0;
-                if (owner->unk5F0 != 0) {
-                    ExtraTrailAttach((ExtraHolder*)owner->unk5F0);
-                    if (owner->unk5F4 != 0) {
-                        fn_801D55CC();
-                        owner->unk5F4 = 0;
-                    }
-                }
-            }
-            if (fn_80116E08(owner) != 0) {
-                *(float*)((char*)owner->unk5EC + 0x60) = owner->unk904;
-            } else {
-                *(float*)((char*)owner->unk5EC + 0x08) = owner->unk904;
-            }
-            if (msg->stateId != 0x6CA5F172) {
-                fn_800B20B8(owner, msg->handle);
-                if (owner->unk5F0 != 0) {
-                    ExtraTrailApply((ExtraHolder*)owner->unk5F0, msg);
-                }
-            }
+    if (owner->unk904 <= 0.0f) {
+        if (owner->unk5F0 != 0) {
+            ExtraTrailApply((ExtraHolder*)owner->unk5F0, msg);
         }
         return 1;
     }
-    if (owner->unk5F0 != 0) {
-        ExtraTrailApply((ExtraHolder*)owner->unk5F0, msg);
+    if (value > 0.0f) {
+        owner->unk904 = owner->unk904 - value;
+        owner->unk214 = msg->unk44;
+        if (owner->unk904 <= 0.0f) {
+            if (HasCondition(&owner->followTarget, 0xC) != 0) {
+                ConditionSetBit(&owner->followTarget, 0xC, 0);
+                fn_80090390(owner->unkD4, 0);
+            }
+            ConditionSetBit(&owner->followTarget, 9, 1);
+            int target = (int)LookupQuery(0x4B000000, 0x2D88B734, 0);
+            if (target != 0) {
+                fn_8013F4B8(owner, owner->unk38);
+            }
+            int attacker = msg->handle;
+            int ownerId = OwnerId(owner);
+            if (msg->handle != -1) {
+                ExtraEventData data;
+                data.ownerId = ownerId;
+                data.hash = 0x001FF464;
+                data.handle = attacker;
+                SendMsg(msg->handle, 0xC14, &data);
+            }
+            msg->unk54 = 0;
+            if (owner->unk5F0 != 0) {
+                ExtraTrailAttach((ExtraHolder*)owner->unk5F0);
+                if (owner->unk5F4 != 0) {
+                    fn_801D55CC();
+                    owner->unk5F4 = 0;
+                }
+            }
+        } else {
+            ConditionSetBit(&owner->followTarget, 4, 1);
+        }
+        if (fn_80116E08(owner) != 0) {
+            *(float*)((char*)owner->unk5EC + 0x60) = owner->unk904;
+        } else {
+            *(float*)((char*)owner->unk5EC + 0x08) = owner->unk904;
+        }
+        if (msg->stateId != 0x6CA5F172) {
+            fn_800B20B8(owner, msg->handle);
+            if (owner->unk5F0 != 0) {
+                ExtraTrailApply((ExtraHolder*)owner->unk5F0, msg);
+            }
+        }
     }
     return 1;
 }
@@ -1227,7 +1143,6 @@ struct Actor;
 Actor* GetPlayer();
 int PlayerInHost(Actor* actor);
 extern "C" void fn_8028C188(void*, u32, u32);
-String operator+(const String& a, const String& b);
 
 // State-transition handler of the extra behaviour: turns the message id into
 // the next state hash and returns whether the state handled the message.  Names
@@ -1239,57 +1154,25 @@ int ExtraMsgStateChange(void* p, ExtraMsg* msg) {
     Owner* owner = (Owner*)p;
     FollowState* state = owner->state;
     switch (msg->id) {
-    case 0x0C343772:
-        msg->value = owner->unk5D0;
-        return 1;
-    case 0xAD8576FA: {
-        const char* stateName = lbl_803BE260[state->stateKind].name;
-        String base(stateName);
-        String suffix("\n");
-        String full = base + suffix;
-        fn_8028C188((char*)msg + 0x0C, full.mHash, full.mUnk08);
-        return 0;
-    }
-    case 0x9BD4EF06:
-        msg->value = PlayerTeam(HandleToPlayer(OwnerId(owner)));
-        return 1;
-    case 0x8132F1B1:
-        msg->value = 1;
-        return 1;
-    case 0xDFFA4206:
-        if (fn_80116E08(owner) == 0) {
-            if (PlayerInHost(GetPlayer()) != 0) {
-                msg->value = 0;
-            } else {
-                msg->value = 1;
-            }
-        }
-        return 1;
-    case 0x5A32795A:
-        msg->value = 0;
-        return 1;
-    case 0x365F2878:
-        msg->value = 1;
-        return 1;
     case 0x5ED5BF20: {
-        if (owner->unk904 <= lbl_804D99BC) {
+        if (owner->unk904 <= 0.0f) {
             msg->value = -1;
             return 1;
         }
         int team = PlayerTeam(HandleToPlayer(OwnerId(owner)));
         switch (team) {
-        case 0:
-            if (fn_80116E08(owner) != 0) {
-                msg->value = 0xA78FF993;
-            } else {
-                msg->value = 0x010843B8;
-            }
-            break;
         case 1:
             if (fn_80116E08(owner) != 0) {
                 msg->value = 0x8EB9A32A;
             } else {
                 msg->value = 0xFF13CD01;
+            }
+            break;
+        case 0:
+            if (fn_80116E08(owner) != 0) {
+                msg->value = 0xA78FF993;
+            } else {
+                msg->value = 0x010843B8;
             }
             break;
         case 2:
@@ -1340,6 +1223,38 @@ int ExtraMsgStateChange(void* p, ExtraMsg* msg) {
         }
         return 1;
     }
+    case 0x9BD4EF06:
+        msg->value = PlayerTeam(HandleToPlayer(OwnerId(owner)));
+        return 1;
+    case 0x0C343772:
+        msg->value = owner->unk5D0;
+        return 1;
+    case 0x365F2878:
+        msg->value = 1;
+        return 1;
+    case 0xAD8576FA: {
+        const char* stateName = lbl_803BE260[state->stateKind].name;
+        String base(stateName);
+        String suffix("\n");
+        String full = base + suffix;
+        fn_8028C188((char*)msg + 0x0C, (u32)full.mData, full.mLength);
+        return 0;
+    }
+    case 0xDFFA4206:
+        if (fn_80116E08(owner) == 0) {
+            if (PlayerInHost(GetPlayer()) != 0) {
+                msg->value = 0;
+            } else {
+                msg->value = 1;
+            }
+        }
+        return 1;
+    case 0x8132F1B1:
+        msg->value = 1;
+        return 1;
+    case 0x5A32795A:
+        msg->value = 0;
+        return 1;
     default:
         return 0;
     }
@@ -1368,7 +1283,6 @@ extern "C" void fn_80026B50(void* block, int a, int b);
 extern "C" int fn_801409EC(int index);
 extern "C" float* fn_800FD424(int player);
 
-extern float lbl_804D9990;
 extern double lbl_804D9998;
 
 // Per-frame update of the follow marker: tints the marker for the local player
@@ -1403,51 +1317,31 @@ int FollowMarkerUpdate(Owner* owner, FollowMarkerState* state, int flag) {
             state->mode = 1;
         }
     }
-    if (fn_80116E08(owner) == 0 && PlayerInHost(GetPlayer()) != 0) {
-        return 0;
-    }
-    if (HasCondition(&owner->followTarget, 10) != 0) {
-        return 0;
-    }
+    if ((fn_80116E08(owner) != 0 || PlayerInHost(GetPlayer()) == 0) &&
+        HasCondition(&owner->followTarget, 10) == 0) {
+        int player = HandleToPlayer(OwnerId(owner));
+        float* color = fn_800FD424(PlayerTeam(player));
 
-    int player = HandleToPlayer(OwnerId(owner));
-    float* color = fn_800FD424(PlayerTeam(player));
+        Vector3f pos;
+        pos.x = (float)owner->x;
+        pos.y = (float)owner->y;
+        pos.z = (float)owner->z;
+        pos.z += 450.0f;
 
-    Vector3f pos;
-    pos.x = (float)owner->x;
-    pos.y = (float)owner->y;
-    pos.z = (float)owner->z;
-    pos.z += lbl_804D9990;
+        void* found = LookupQuery(0x4B000000, 0x896F8C7F, 0);
+        if (found == 0) {
+            int drawId = fn_801409EC(5);
+            ItemColorDrawQuad(drawId, (int)&pos, 0x60, 0x60, color);
+        }
 
-    void* found;
-    {
-        NameQuery query;
-        query.name.mData = 0;
-        query.hash = 0x896F8C7F;
-        query.unk08 = 0;
-        SendMsg(0x4B000000, 0x41E, &query);
-        found = query.name.mData;
-    }
-    if (found == 0) {
-        int drawId = fn_801409EC(5);
-        ItemColorDrawQuad(drawId, (int)&pos, 0x60, 0x60, color);
-    }
-
-    void* target;
-    {
-        NameQuery query;
-        query.name.mData = 0;
-        query.hash = 0xBDEDC248;
-        query.unk08 = 0;
-        SendMsg(0x4B000000, 0x41E, &query);
-        target = query.name.mData;
-    }
-    if (target != 0) {
-        int rank;
-        StatRank(0xE2D6A9C0, 0, &rank, 1, 1);
-        if (StatGet(0xE2D6A9C0, 0, player) == StatGet(0xE2D6A9C0, 0, rank)) {
-            int drawId = fn_801409EC(2);
-            ItemColorDrawQuadRange(drawId, (int)&pos, 0xC0, 0xC0, color);
+        void* target = LookupQuery(0x4B000000, 0xBDEDC248, 0);
+        if (target != 0) {
+            int rank;
+            StatRank(0xE2D6A9C0, 0, &rank, 1, 1);
+            if (StatGet(0xE2D6A9C0, 0, player) == StatGet(0xE2D6A9C0, 0, rank)) {
+                int drawId = fn_801409EC(2);
+                ItemColorDrawQuadRange(drawId, (int)&pos, 0xC0, 0xC0, color);
+            }
         }
     }
     return 0;
@@ -1498,7 +1392,6 @@ struct FollowQuery {
     u32 name;     // 0x0C - lookup hash
 };
 
-extern float lbl_804D99FC;
 
 extern "C" int fn_80019F88(void* msg, void* owner);
 extern "C" void fn_800CD5D8(void* block, int value);
@@ -1520,86 +1413,22 @@ void ZoneUpdate(void* zone, IVec3* pos);
 int FollowBehaviourMessage(int msg, void* data) {
     FollowMsg* m = (FollowMsg*)data;
     Owner* owner = m->owner;
-    FollowSink* sink = (FollowSink*)owner->unk5EC;
-    if (sink->filter != 0 && sink->filter(msg, data, sink) != 0) {
+    if (((FollowSink*)owner->unk5EC)->filter != 0 &&
+        ((FollowSink*)owner->unk5EC)->filter(msg, data, (FollowSink*)owner->unk5EC) != 0) {
         return 1;
     }
     switch (msg) {
     case 0:
         return FollowMarkerUpdate(owner, (FollowMarkerState*)m, 0);
-    case 10:
-        return fn_80116E08(owner) == 0;
-    case 0x400:
-        if (owner == 0 || m == 0) {
-            return 0;
-        }
-        m->id = OwnerId(owner);
-        m->value = owner->unk904 > lbl_804D99BC;
-        m->unk10 = lbl_804D99A4;
-        m->unk14 = lbl_804D99A4;
-        m->unk18 = (sink->handle == -1) ? 1 : 2;
-        m->unk1C = 0;
-        return 1;
-    case 0x401:
-        return fn_80116D40(owner, m);
-    case 0x407:
-        return ExtraApplyDamageTick(owner, (ExtraMsg*)m);
-    case 0x40A:
-        if (owner->unk904 <= lbl_804D99BC) {
-            return 0;
-        }
-        if (m->obj != 0x3CA34BD6) {
-            return 0;
-        }
-        if (fn_80116E08(owner) == 0) {
-            return 0;
-        }
-        if (fn_800F7C64(owner->unk8EC, 0xDC95C315) > 0) {
-            return 0;
-        }
-        if (fn_800FC3B8(0x14) != 0) {
-            return 0;
-        }
-        m->value = 0x7F044060;
-        return 1;
-    case 0x41D:
-        if (owner == 0) {
-            return 0;
-        }
-        if (fn_80019F88(m, owner) != 0) {
-            return 1;
-        }
-        if (m->id != 0x0C343772) {
-            return 0;
-        }
-        fn_800CD5D8(owner->markerBlock, m->value);
-        return 1;
     case 0x7300:
         return FollowMarkerUpdate(owner, (FollowMarkerState*)m, 1);
-    case 0x1501:
-        return FollowProximityMessageCheck(owner, (ProximityMsg*)m);
-    case 0xC0A:
-        return U80116B28RampValue(owner, m);
+    case 10:
+        return fn_80116E08(owner) == 0 ? 1 : 0;
     case 0xC14:
-        if (m->value == 0x274B01CB) {
-            OwnerId(owner);
-            int count = fn_800F81EC(owner->unk8EC);
-            for (int i = 0; i < count; i++) {
-                fn_800F8130(owner->unk8EC, i);
-            }
-            return 1;
-        }
-        if (m->value == 0x8140BB1F) {
-            FollowQuery query;
-            query.id = m->id;
-            query.ownerId = OwnerId(owner);
-            query.name = 0x7C3F4E3E;
-            SendMsg(0x4B000000, 0xC14, &query);
-            return 1;
-        }
-        if (m->value == 0x6C345908) {
+        switch (m->value) {
+        case 0x6C345908: {
             int saved = owner->unk5D0;
-            int handle = sink->handle;
+            int handle = ((FollowSink*)owner->unk5EC)->handle;
             if (handle != -1) {
                 fn_80116E30(owner);
                 fn_800FC764(handle, 0);
@@ -1610,14 +1439,76 @@ int FollowBehaviourMessage(int msg, void* data) {
             owner->unk8F8 = 1;
             return 1;
         }
-        return 0;
-    default:
-        if (msg >= 0x41F && msg < 0xC0A) {
-            if (fn_80117FF8(owner->unk5EC, m->id, &m->value) != 0) {
-                return 1;
-            }
-            return ExtraMsgStateChange(owner, (ExtraMsg*)m);
+        case 0x8140BB1F: {
+            FollowQuery query;
+            int id = m->id;
+            query.ownerId = OwnerId(owner);
+            query.name = 0x7C3F4E3E;
+            query.id = id;
+            SendMsg(0x4B000000, 0xC14, &query);
+            return 1;
         }
+        case 0x274B01CB: {
+            OwnerId(owner);
+            int count = fn_800F81EC(owner->unk8EC);
+            for (int i = 0; i < count; i++) {
+                fn_800F8130(owner->unk8EC, i);
+            }
+            return 1;
+        }
+        default:
+            return 0;
+        }
+    case 0x1501:
+        return FollowProximityMessageCheck(owner, (ProximityMsg*)m);
+    case 0xC0A:
+        return U80116B28RampValue(owner, m);
+    case 0x400:
+        if (owner == 0 || m == 0) {
+            return 0;
+        }
+        m->id = OwnerId(owner);
+        m->value = owner->unk904 > 0.0f ? 1 : 0;
+        m->unk10 = 1.0f;
+        m->unk14 = 1.0f;
+        m->unk18 = (((FollowSink*)owner->unk5EC)->handle == -1) ? 1 : 2;
+        m->unk1C = 0;
+        return 1;
+    case 0x401:
+        return fn_80116D40(owner, m);
+    case 0x407:
+        return ExtraApplyDamageTick(owner, (ExtraMsg*)m);
+    case 0x40A:
+        if (owner->unk904 <= 0.0f) {
+            return 0;
+        }
+        if (m->obj == 0x3CA34BD6 && fn_80116E08(owner) != 0 &&
+            fn_800F7C64(owner->unk8EC, 0xDC95C315) <= 0 &&
+            fn_800FC3B8(0x14) == 0) {
+            m->value = 0x7F044060;
+            return 1;
+        }
+        return 0;
+    case 0x41E:
+        if (fn_80117FF8(owner->unk5EC, m->id, &m->value) != 0) {
+            return 1;
+        }
+        return ExtraMsgStateChange(owner, (ExtraMsg*)m);
+    case 0x41D:
+        if (owner == 0) {
+            return 0;
+        }
+        if (fn_80019F88(m, owner) != 0) {
+            return 1;
+        }
+        switch (m->id) {
+        case 0x0C343772:
+            fn_800CD5D8(owner->markerBlock, m->value);
+            return 1;
+        default:
+            return 0;
+        }
+    default:
         return 0;
     }
 }
@@ -1634,24 +1525,24 @@ static inline int FollowResolveTarget(void* p) {
     }
     Owner* owner = (Owner*)p;
     FollowState* state = owner->state;
-    if (fn_80116E08(owner) == 0) {
-        return 0;
-    }
-    int id = FollowSelectTarget(owner, state);
-    if (id == -1) {
+    if (fn_80116E08(owner) != 0) {
+        int id = FollowSelectTarget(owner, state);
+        if (id != -1) {
+            FollowObject* obj = OwnerGetInfo(id);
+            Vector3f pos;
+            pos.x = (float)obj->x;
+            pos.y = (float)obj->y;
+            pos.z = (float)obj->z;
+            if (fn_800BC01C(owner, &pos) != 0 ||
+                FollowLineCheckActorDist(owner, obj, 1.0f) != 0) {
+                state->targetId = id;
+                return 1;
+            }
+            return 2;
+        }
         return 2;
     }
-    FollowObject* obj = OwnerGetInfo(id);
-    Vector3f pos;
-    pos.x = (float)obj->x;
-    pos.y = (float)obj->y;
-    pos.z = (float)obj->z;
-    if (fn_800BC01C(owner, &pos) != 0 ||
-        FollowLineCheckActorDist(owner, obj, lbl_804D99A4) != 0) {
-        state->targetId = id;
-        return 1;
-    }
-    return 2;
+    return 0;
 }
 
 // Per-frame tick of the follow behaviour: on the first tick it resolves the
@@ -1664,32 +1555,32 @@ int FollowBehaviourTick(void* p) {
     }
     Owner* owner = (Owner*)p;
     FollowState* state = owner->state;
-    if (owner->unk904 <= lbl_804D99BC) {
-        fn_80162658(owner, owner->unk894);
-        return 1;
-    }
-    if (state->stateKind == -1) {
-        state->stateKind = FollowResolveTarget(owner);
-        lbl_803BE260[state->stateKind].enter(owner);
-    }
-    if (((FollowSink*)owner->unk5EC)->handle == -1) {
-        fn_800B42E0(owner->unk84, owner->unk38, 1, 1, lbl_804D99FC);
-    } else {
-        fn_800B42E0(owner->unk84, owner->unk38, 1, 2, lbl_804D99FC);
-    }
-    ZoneUpdate(((FollowSink*)owner->unk5EC)->zoneBlock, (IVec3*)&owner->x);
-    int result = lbl_803BE260[state->stateKind].update(owner);
-    fn_80162658(owner, owner->unk894);
-    if (result != 0) {
-        int kind = FollowResolveTarget(owner);
-        if (lbl_803BE260[state->stateKind].check(owner) != 0) {
-            lbl_803BE260[kind].enter(owner);
+    if (owner->unk904 > 0.0f) {
+        if (state->stateKind == -1) {
+            state->stateKind = FollowResolveTarget(owner);
+            lbl_803BE260[state->stateKind].enter(owner);
         }
-    }
-    if (fn_800BAF40(owner) != -1) {
-        owner->unk288 = 3;
+        if (((FollowSink*)owner->unk5EC)->handle == -1) {
+            fn_800B42E0(owner->unk84, owner->unk38, 1, 1, 101.0f);
+        } else {
+            fn_800B42E0(owner->unk84, owner->unk38, 1, 2, 101.0f);
+        }
+        ZoneUpdate(((FollowSink*)owner->unk5EC)->zoneBlock, (IVec3*)&owner->x);
+        int result = lbl_803BE260[state->stateKind].update(owner);
+        fn_80162658(owner, owner->unk894);
+        if (result != 0) {
+            int kind = FollowResolveTarget(owner);
+            if (lbl_803BE260[state->stateKind].check(owner) != 0) {
+                lbl_803BE260[kind].enter(owner);
+            }
+        }
+        if (fn_800BAF40(owner) != -1) {
+            owner->unk288 = 3;
+        } else {
+            owner->unk288 = 0;
+        }
     } else {
-        owner->unk288 = 0;
+        fn_80162658(owner, owner->unk894);
     }
     return 1;
 }
@@ -1717,7 +1608,6 @@ void FollowBehaviourRelease(void* p) {
 struct ZoneList;
 
 extern unsigned long lbl_804D34D4;
-extern float lbl_804D9A00;
 void* VAlloc(int size);
 void ConditionUpdateBit(void*, int, int);
 void ZoneFlagSet(ZoneList* zone, int index, int flag);
@@ -1759,9 +1649,9 @@ void FollowBehaviourInit(void* p) {
     ConditionUpdateBit(&owner->followTarget, 6, 0);
     ConditionUpdateBit(&owner->followTarget, 0, 0);
     ConditionUpdateBit(&owner->followTarget, 0x23, 1);
-    state->unk14 = lbl_804D9A00;
+    state->unk14 = 750.0f;
     state->targetId = -1;
-    state->timer = lbl_804D99BC;
+    state->timer = 0.0f;
     ExtraEventData data;
     data.ownerId = owner->unk38;
     data.hash = 0x2840341C;

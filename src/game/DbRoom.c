@@ -332,13 +332,12 @@ extern "C" int fn_80019BA8(void* link, Actor* actor) {
     Box box;
     Box box2;
     int i;
-    int off;
 
     ActorGetMatrix(&m, actor);
     LinkInfoInit(&id);
     fn_8016D864(&box, link);
-    for (i = 0, off = 0; i < lbl_804D41D8; i++, off += 0x48) {
-        fn_8016D864(&box2, (char*)lbl_804D41DC + off + 0x20);
+    for (i = 0; i < lbl_804D41D8; i++) {
+        fn_8016D864(&box2, &lbl_804D41DC[i].box);
         if (ModelBoneHitBox(&box, &m, &box2, &id)) {
             return lbl_804D41DC[i].result;
         }
@@ -595,11 +594,29 @@ typedef struct BoxCastQuery {
 } BoxCastQuery;
 
 extern "C" {
-int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, CollHit* out, int max, float radius);
+int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, float radius, CollHit* out, int max);
 int fn_8002CD5C(int index, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3* axisZ, Vec3* delta, int mask, CollHit* out,
                 int max);
 void fn_8001B5E8(IBox* out, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3* axisZ, Vec3* delta);
 }
+
+// The hit filter at the end of each cast query (retail repeats the block in all of them).
+static inline int CastFilterHits(int (*filter)(void*, int), int arg) {
+    if (filter != 0) {
+        int result = 0;
+        int k;
+
+        for (k = 0; k < lbl_804D4268; k++) {
+            result |= filter(&((CastHit*)lbl_804D4264)[k].info, arg);
+            if (result & 1) {
+                return 1;
+            }
+        }
+        return (result >> 1) & 1;
+    }
+    return lbl_804D4268 > 0;
+}
+
 extern "C" void fn_8001A684(Room* room, CastQuery* q, int* count, int flags);
 extern "C" int fn_8001AAB8(int portal, CastQuery* q, int* count, int flags);
 
@@ -691,18 +708,7 @@ extern "C" int fn_8001A30C(int self, Vec3* pos, Vec3* move, int flags, int (*fil
         }
     }
 
-    if (filter != 0) {
-        int k;
-        int result = 0;
-        for (k = 0; k < lbl_804D4268; k++) {
-            result |= filter(&((CastHit*)lbl_804D4264)[k].info, arg);
-            if (result & 1) {
-                return 1;
-            }
-        }
-        return (result >> 1) & 1;
-    }
-    return lbl_804D4268 > 0;
+    return CastFilterHits(filter, arg);
 }
 
 // What an actor's query callback is given: message 3 (sphere cast) and 4 (box cast).
@@ -839,8 +845,8 @@ extern "C" int fn_8001AAB8(int portal, CastQuery* q, int* count, int flags) {
     if (*count >= 0x80) {
         return *count;
     }
-    n = fn_8002AD50(portal, &q->sphere->pos, q->move, flags, (CollHit*)lbl_804D4210, 0x80 - *count,
-                    q->sphere->radius);
+    n = fn_8002AD50(portal, &q->sphere->pos, q->move, flags, q->sphere->radius, (CollHit*)lbl_804D4210,
+                    0x80 - *count);
     for (i = 0; i < n; i++) {
         CastHitInsert(0, &((CollHit*)lbl_804D4210)[i]);
     }
@@ -909,18 +915,7 @@ extern "C" int fn_8001ACD4(int self, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3
         }
     }
 
-    if (filter != 0) {
-        int k;
-        int result = 0;
-        for (k = 0; k < lbl_804D4268; k++) {
-            result |= filter(&((CastHit*)lbl_804D4264)[k].info, arg);
-            if (result & 1) {
-                return 1;
-            }
-        }
-        return (result >> 1) & 1;
-    }
-    return lbl_804D4268 > 0;
+    return CastFilterHits(filter, arg);
 }
 
 // Asks the actors of a room near the swept ellipsoid for their contacts.
