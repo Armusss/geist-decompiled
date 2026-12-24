@@ -1995,7 +1995,84 @@ extern "C" void fn_8000B604(GXRenderModeObj* mode) {
 }
 // TODO (not drafted yet, 0x11C bytes at 0x8000B970): fn_8000B970
 // TODO (not drafted yet, 0x1D0 bytes at 0x8000BA8C): fn_8000BA8C
-// TODO (not drafted yet, 0x3D4 bytes at 0x8000BC5C): fn_8000BC5C
+// One of the view rectangles fn_8000BC5C can select (in fractions of the frame buffer).
+struct ViewRect {
+    float x, y, w, h;
+    float aspect;     // 0x10
+    float fovScale;   // 0x14
+    int clear;        // 0x18: draw a full screen quad first
+};
+extern ViewRect lbl_8034EEAC[];
+extern int lbl_804D4064;
+extern float lbl_804D2554;
+extern float lbl_804D2558;
+extern int gWideScreen;
+void AnimSetRect(float x0, float y0, float x1, float y1);
+extern "C" {
+void* fn_800C6448(void);
+void fn_8004320C(void* obj, Mtx out);
+void fn_8010CF00(void);
+void fn_801D8FC8(void);
+void fn_8000FF7C(void);
+void fn_8010F7EC(void);
+}
+
+// Selects a view rectangle (-1: the current one): viewport, scissor, aspect, and optionally a clearing quad.
+extern "C" void fn_8000BC5C(int index) {
+    CameraState* c = &lbl_803CFF80;
+    ViewRect* v = index == -1 ? &lbl_8034EEAC[lbl_804D4064] : &lbl_8034EEAC[index];
+    float x = v->x * lbl_804D2568;
+    float w = v->w * lbl_804D2568;
+    float y = v->y * lbl_804D256C;
+    float h = v->h * lbl_804D256C;
+
+    GXSetViewport(x, y, w, h, 0.0f, 1.0f);
+    int left = (int)x;
+    int top = (int)y;
+    GXSetScissor(left, top, (u32)(int)w, (u32)(int)h);
+    lbl_804D2554 = v->aspect;
+    gAspectScale = gWideScreen != 0 ? 1.7f * lbl_804D2554 : 1.28f * lbl_804D2554;
+    lbl_804D2558 = v->fovScale;
+    lbl_804D400C.x0 = left;
+    lbl_804D400C.x1 = (short)(x + w);
+    lbl_804D400C.y0 = top;
+    lbl_804D400C.y1 = (short)(y + h);
+    AnimSetRect(v->x, v->y, v->x + v->w, v->y + v->h);
+    if (v->clear != 0) {
+        Mtx model;
+        Mtx44 nrm;    // retail's frame gives these two 0x40 bytes each
+        Mtx44 view;
+        GXColor color = {255, 255, 255, 255};
+
+        fn_8004320C(fn_800C6448(), model);
+        PSMTXConcat(c->pos, model, (float(*)[4])view);
+        GXLoadPosMtxImm((float(*)[4])view, 0);
+        PSMTXInvXpose((float(*)[4])view, (float(*)[4])nrm);
+        GXLoadNrmMtxImm((float(*)[4])nrm, 0);
+        GXSetCurrentMtx(0);
+        lbl_804D4038 = 1;
+        GfxSetVtxDesc(5);
+        GfxSetMaterial(0);
+        GXSetTevKColor(GX_KCOLOR0, color);
+        fn_8010CF00();
+        fn_801D8A68(1);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetColorUpdate(GX_TRUE);
+        GfxSetCullMode(0);
+        GXSetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
+        GXBegin(GX_QUADS, GX_VTXFMT5, 4);
+        GXPosition3f32(-30000.0f, 29950.0f, -30000.0f);
+        GXPosition3f32(-30000.0f, 29950.0f, 30000.0f);
+        GXPosition3f32(30000.0f, 29950.0f, 30000.0f);
+        GXPosition3f32(30000.0f, 29950.0f, -30000.0f);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetColorUpdate(GX_TRUE);
+        fn_8000FF7C();
+        fn_801D8FC8();
+        fn_8010F7EC();
+        fn_800092CC();
+    }
+}
 // TODO (not drafted yet, 0x2F8 bytes at 0x8000C030): fn_8000C030
 // TODO (not drafted yet, 0x5B8 bytes at 0x8000C384): fn_8000C384
 // TODO (not drafted yet, 0x4EC bytes at 0x8000C93C): fn_8000C93C
