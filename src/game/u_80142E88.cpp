@@ -2367,7 +2367,46 @@ extern "C" void fn_80147B18(int step, int id)
     }
 }
 
-// TODO (not drafted yet, 0x184 bytes at 0x80147D5C): level progress / game state routine
+// 0x80147D5C: the choice a match rule is at (counterpart of fn_80147B18).
+extern "C" int fn_80147D5C(int id)
+{
+    int i;
+    switch (id) {
+    case 0:
+    case 1:
+    case 2:
+    case 3:
+    case 4:
+    case 5:
+    case 6:
+    case 7:
+    case 8:
+    case 9:
+    case 10:
+    case 11:
+    case 12:
+    case 13:
+    case 14:
+        return (lbl_8046DBE8[0] & (1 << id)) != 0;
+    case 21:
+        for (i = 0; i < 9; i++) {
+            if (lbl_8046DBE8[1] == lbl_803A5254[i]) {
+                return i;
+            }
+        }
+        return 0;
+    case 22:
+        for (i = 0; i < 11; i++) {
+            if (lbl_8046DBE8[2] == lbl_803A5278[i]) {
+                return i;
+            }
+        }
+        return 0;
+    case 23:
+        return lbl_8046DBE8[3] - 1;
+    }
+    return 0;
+}
 
 // 0x80147EE0: draws the mode picker: the three modes and the description of the selected one.
 extern "C" void fn_80147EE0()
