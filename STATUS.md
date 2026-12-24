@@ -1334,3 +1334,20 @@ game/Cube, 66/112 -> 67/112:
 - 0 diffs: fn_80005D64. fn_800059D0 10 -> 3 (fn_80005D64 takes the player too).
 - fn_80005A64 96 (index form of the replay copy), fn_800062EC 153 (retail addresses the current poll, the last
   poll and the repeat counters from one pooled base, so they are probably statics of this file).
+
+### 2026-12-23 opus-1 p70 (Phase 1 first source: game/Cube, fn_8008DE4C in u_8008DCDC; no unit flipped)
+- Numbers are lines of an address-normalised aligned diff against retail (not unit.py's positional counts).
+- Cube matched: fn_80007400. Drafted: fn_800067F8 ~41 (retail stmw r27, zero kept in r31; the inline GfxSetCullMode(0)
+  keeps its compare chain), fn_80006D2C ~130 (registers, one more FPR), SystemPoll 2 and fn_8000786C / FileReadSync 2
+  (string pool offsets only), fn_8000761C 15 (r30/r31), fn_80007F14 31, fn_80008304 32, fn_800094D8 10, fn_800098B8
+  ~195 (C VecNormalize stand-in, stack slots), fn_8000B034 65, fn_8000B604 12, fn_8000BC5C 62, fn_8000C030 8,
+  fn_8000C384 5 (cull compare chain only), fn_8000C93C 57 (one more saved register), fn_8000CE28 47 (bool set-up order).
+- Inline helpers from repeated retail blocks: PadStopRumble, TrailInitOnce, SystemResetPoll, SystemDiscCheck,
+  Begin2DUnit (a copy of Ortho2D: retail's matrices sit in the other stack order; Ortho2D unchanged), FogLoad,
+  RenderModeSetup, DispCopySetup, DispCopyModeSetup, ShowFrame. auto_inline off/on around fn_800065A4, fn_80005A64,
+  fn_80005CEC (retail calls them out of line).
+- Signature questions (symbols.txt not changed): fn_8000C030 passes (frame buffer, fn_8000D024, fn_8000D054) to
+  MemNop__Fv; fn_800094D8 passes a value to ResetDebugTextState__Fv; lbl_803D7328's size 0x598 covers an OSThread
+  (0x803D75A8); lbl_803D88C0 (0x1800) holds a 0x1000 thread stack, the rest unknown.
+- u_8008DCDC fn_8008DE4C: aligned 88 (ours 301 / retail 316). Retail keeps an &items pointer across the record-array
+  resize and re-checks the clip index; new BufferArray<T>::Resize (game/bufarray.h) and record lookup inlines.
