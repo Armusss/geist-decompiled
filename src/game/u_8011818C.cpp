@@ -890,18 +890,58 @@ int HandleItemUseEvent(void* arg)
 
 // Handles an item-target event: resolves the actor the item is aimed at, picks
 // a new target when the item has none, and starts the follow-up state.
+// True when the owner's item holds one of the known item ids.
+static inline bool ItemHasKnownState(EventOwner* owner)
+{
+    bool known = false;
+
+    if (fn_800F7C64(owner->itemState, 0x6B4B4A10) > 0 ||
+        fn_800F7C64(owner->itemState, 0x114F1979) > 0 ||
+        fn_800F7C64(owner->itemState, 0x21425B82) > 0 ||
+        fn_800F7C64(owner->itemState, 0xFAD5AC93) > 0 ||
+        fn_800F7C64(owner->itemState, 0x6BA1BC35) > 0 ||
+        fn_800F7C64(owner->itemState, 0xDBEC014D) > 0 ||
+        fn_800F7C64(owner->itemState, 0xE54B6BDB) > 0 ||
+        fn_800F7C64(owner->itemState, 0x154F7C95) > 0) {
+        known = true;
+    }
+    return known;
+}
+
+// Returns the first live handle among the tracked item handles, or -1.
+static inline int FindLiveItemHandle()
+{
+    int handles[8];
+    int count = fn_800B949C(0x0F1A463A, handles, 8, 1);
+    int i;
+
+    for (i = 0; i < count; i++) {
+        if (fn_800B6FE4(handles[i]) != 0) {
+            return handles[i];
+        }
+    }
+    return -1;
+}
+
+// True while the item-select screen is closed or the owner holds a known item.
+static inline int ItemSelectAllowed(EventOwner* owner)
+{
+    if (QueryName(0x4B000000, 0x9C3599CE) == 0) {
+        return 1;
+    }
+    if (owner->itemState != 0) {
+        return ItemHasKnownState(owner);
+    }
+    return 0;
+}
+
 // Returns 1 when the event is consumed.
 int HandleItemTargetEvent(void* arg)
 {
     EventOwner* owner = (EventOwner*)arg;
     EventInfo* info;
-    float value;
-    int proceed;
-    int count;
-    int i;
-    int found;
 
-    if (arg == 0) {
+    if (owner == 0) {
         return 0;
     }
     info = owner->info;
@@ -909,80 +949,49 @@ int HandleItemTargetEvent(void* arg)
         return 1;
     }
     switch (info->type) {
-    case 0x30A0D567:
-        ItemSetupDropScanTargets(arg);
-        break;
-    case 0xACBEC0A8:
-        return 1;
     case 0x3147A953: {
         if (QueryName(info->target, 0x33032FA9) == 1) {
-            QueryMsg q;
-            Msg400 reply;
-            int sent;
             int target;
+            Msg400 reply;
 
-            q.hash = 0x7C18FE9E;
-            *(int*)&q.result = 0;
-            q.unk8 = 0;
-            sent = SendMsg(info->target, 0x41E, &q);
-            target = *(int*)&q.result;
-            if (sent != 0 && target != -1) {
+            if (QueryNameSent(info->target, 0x7C18FE9E, &target) != 0 && target != -1) {
                 SendMsg(target, 0x400, &reply);
-                if (reply.actor != 0 &&
-                    QueryName(target, 0x5C8F66F9) == 0x5E5BCE3E) {
+                int kind = QueryName(target, 0x5C8F66F9);
+                if (reply.actor != 0 && kind == 0x5E5BCE3E) {
                     return 1;
                 }
             }
         }
-        ItemSetupDropScanTargets(arg);
+        ItemSetupDropScanTargets(owner);
         break;
     }
+    case 0x30A0D567:
+        ItemSetupDropScanTargets(owner);
+        break;
+    case 0xACBEC0A8:
+        return 1;
+    case 0x64F367A2:
+        return 1;
     case 0x7A16C04F:
         return 1;
     case 0x6D5846FD:
         break;
-    case 0x64F367A2:
-        return 1;
     }
 
-    proceed = 0;
-    if (QueryName(0x4B000000, 0x9C3599CE) == 0) {
-        proceed = 1;
-    } else if (owner->itemState != 0) {
-        if (fn_800F7C64(owner->itemState, 0x6B4B4A10) > 0 ||
-            fn_800F7C64(owner->itemState, 0x114F1979) > 0 ||
-            fn_800F7C64(owner->itemState, 0x21425B82) > 0 ||
-            fn_800F7C64(owner->itemState, 0xFAD5AC93) > 0 ||
-            fn_800F7C64(owner->itemState, 0x6BA1BC35) > 0 ||
-            fn_800F7C64(owner->itemState, 0xDBEC014D) > 0 ||
-            fn_800F7C64(owner->itemState, 0xE54B6BDB) > 0 ||
-            fn_800F7C64(owner->itemState, 0x154F7C95) > 0) {
-            proceed = 1;
-        }
-    }
-    if (proceed) {
+    if (ItemSelectAllowed(owner)) {
         return 1;
     }
     if (info->target == -1) {
-        int handles[8];
-
-        count = fn_800B949C(0x0F1A463A, handles, 8, 1);
-        found = -1;
-        for (i = 0; i < count; i++) {
-            if (fn_800B6FE4(handles[i]) != 0) {
-                found = handles[i];
-                break;
-            }
-        }
-        info->target = found;
-        if (info->target == -1) {
+        info->target = FindLiveItemHandle();
+        if (info->target != -1) {
+            float value = 300.0f;
+            ClearStateMachine(owner);
+            SetStateMachineState(owner, 0xF1C37C5C);
+            fn_80118084(owner->state, 0x0315C41D, &info->target);
+            fn_80118084(owner->state, 0x033FA508, (int*)&value);
+        } else {
             return 1;
         }
-        value = 300.0f;
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xF1C37C5C);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
-        fn_80118084(owner->state, 0x033FA508, (int*)&value);
     }
     return 0;
 }
@@ -1521,20 +1530,6 @@ int ItemUseBeginDropFromStore(void* arg)
     return 1;
 }
 
-// Returns the first live handle among the tracked item handles, or -1.
-static inline int FindLiveItemHandle(int* handles)
-{
-    int count = fn_800B949C(0x0F1A463A, handles, 8, 1);
-    int i;
-
-    for (i = 0; i < count; i++) {
-        if (fn_800B6FE4(handles[i]) != 0) {
-            return handles[i];
-        }
-    }
-    return -1;
-}
-
 // Scans the tracked actor handles for a live one and starts the item drop state
 // on it; when none is alive, falls back to picking an item id from one of the
 // loot tables and starting the matching drop state. Returns 0 only when handed
@@ -1544,7 +1539,6 @@ int ItemSetupDropScanTargets(void* arg)
     EventOwner* owner = (EventOwner*)arg;
     EventInfo* info;
     float value;
-    int handles[8];
 
     if (arg == 0) {
         return 0;
@@ -1552,7 +1546,7 @@ int ItemSetupDropScanTargets(void* arg)
     info = owner->info;
     info->unk0 = 5;
     info->type = 0;
-    info->target = FindLiveItemHandle(handles);
+    info->target = FindLiveItemHandle();
     if (info->target == -1) {
         SetupItemDrop((int)owner);
         return 1;
@@ -2068,22 +2062,6 @@ int fn_800FD720();
 int fn_8011D610(void* owner, int handle);
 }
 
-// True when the owner's item holds one of the known item ids.
-static inline int ItemHasKnownState(EventOwner* owner)
-{
-    if (fn_800F7C64(owner->itemState, 0x6B4B4A10) > 0 ||
-        fn_800F7C64(owner->itemState, 0x114F1979) > 0 ||
-        fn_800F7C64(owner->itemState, 0x21425B82) > 0 ||
-        fn_800F7C64(owner->itemState, 0xFAD5AC93) > 0 ||
-        fn_800F7C64(owner->itemState, 0x6BA1BC35) > 0 ||
-        fn_800F7C64(owner->itemState, 0xDBEC014D) > 0 ||
-        fn_800F7C64(owner->itemState, 0xE54B6BDB) > 0 ||
-        fn_800F7C64(owner->itemState, 0x154F7C95) > 0) {
-        return 1;
-    }
-    return 0;
-}
-
 // Picks the item state implied by the owner's item kind and condition.
 static inline int ItemStateFromKind(EventOwner* owner)
 {
@@ -2161,7 +2139,7 @@ int ItemSelectState(void* arg)
     EventOwner* owner = (EventOwner*)arg;
     int kind;
     int handle;
-    int handles[8];
+
     int found;
 
     if (arg == 0) {
@@ -2201,10 +2179,10 @@ int ItemSelectState(void* arg)
         if (handle != -1) {
             return fn_8011D610(owner, handle);
         }
-        found = FindLiveItemHandle(handles);
+        found = FindLiveItemHandle();
         return (found == -1) ? 6 : 5;
     }
-    found = FindLiveItemHandle(handles);
+    found = FindLiveItemHandle();
     if (found != -1) {
         return 5;
     }
