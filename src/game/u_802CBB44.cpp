@@ -1,32 +1,13 @@
 // u_802CBB44.cpp: "Stone Men" actor states, actor registry and collision splash effects (0x802CBB44-0x802CED5C).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include "game/string.h"
+
 // The names below are descriptive guesses; the actor this unit drives is not
 // identified yet.  Struct layouts are partial and derived from the retail asm.
 
 typedef unsigned char u8;
 typedef unsigned int u32;
-
-// String/Buffer: layout guessed from the call sites (sizeof(String) == 0x14).
-class Buffer {
-public:
-    Buffer();                       // 0x8028BA9C
-    virtual ~Buffer();              // 0x00 vptr
-    /*0x04*/ void* mData;
-    /*0x08*/ unsigned long mSize;
-    /*0x0C*/ unsigned long mCapacity;
-    /*0x10*/ unsigned long mUnk10;
-    char* Erase(char* pos, int size);  // 0x8028B35C
-    char* Insert(char* pos, int size); // 0x8028B3BC
-    void Free();                       // 0x8028B960
-};
-
-class String : public Buffer {
-public:
-    String(const char* str);
-    String(const String& a, const String& b);
-    ~String() {}
-};
 
 // Per-actor state machine block (actor + 0x134) and its 0x18-byte table entries.
 struct StateControl {
@@ -252,7 +233,7 @@ extern "C" int fn_80019F88(void* data);
 typedef int (*CollisionCallback)(void* result, void* arg);
 extern "C" int fn_800201E4(void* actor, void* query, unsigned long flags,
                             CollisionCallback callback, void* arg);
-extern "C" void fn_8028C188(void* dest, void* src, unsigned long len);
+extern "C" void fn_8028C188(void* dest, char* src, int len);
 extern "C" int fn_8008EA9C(int owner, int index);
 extern "C" int fn_8008E964(int owner);
 extern "C" void fn_8008DE4C(int owner, int a, int b, int c);
@@ -410,9 +391,9 @@ int MessageHandler802CBB44(int msg, void* data)
         {
             String name1(lbl_803C51F8[ctrl->state].name);
             String name2("\n");
-            String name3(name1, name2);
+            String name3 = name1 + name2;
 
-            fn_8028C188((char*)data + 0xc, name3.mData, name3.mSize);
+            fn_8028C188((char*)data + 0xc, name3.mData, name3.mLength);
         }
         return 0;
 
@@ -1663,7 +1644,7 @@ void StoneMenApplyStateAnim(void* owner, int variant)
 class ActorRegistry : public Buffer {
 public:
     virtual ~ActorRegistry() { Free(); }     // 0x00 vptr
-    Actor** Items() { return (Actor**)mCapacity; }  // 0x0C: pointer array
+    Actor** Items() { return (Actor**)mUnk0C; }  // 0x0C: pointer array
 };
 
 // Concrete 0x14-byte container the global handle points at (the trailing word
@@ -1691,7 +1672,7 @@ extern "C" void fn_802CEAAC(float value)
     Actor** it = lbl_804D57E0->Items();
 
     while (it !=
-           (Actor**)((u8*)lbl_804D57E0->Items() + lbl_804D57E0->mSize)) {
+           (Actor**)((u8*)lbl_804D57E0->Items() + lbl_804D57E0->mLength)) {
         float scaled;
 
         if (((*it)->field04C & 0x20000) != 0)
@@ -1701,7 +1682,7 @@ extern "C" void fn_802CEAAC(float value)
         if (fn_802CED5C(scaled, *it) == 0) {
             Actor** found = lbl_804D57E0->Items();
             Actor** end = (Actor**)((u8*)lbl_804D57E0->Items() +
-                                    lbl_804D57E0->mSize);
+                                    lbl_804D57E0->mLength);
 
             actor = *it;
             for (; found != end; found++) {
@@ -1729,11 +1710,11 @@ extern "C" void fn_802CEAAC(float value)
 extern "C" void fn_802CEBAC(void)
 {
     if (lbl_804D57E0 != 0) {
-        while ((lbl_804D57E0->mSize >> 2) != 0) {
+        while (lbl_804D57E0->mLength / sizeof(Actor*) != 0) {
             Actor* actor = lbl_804D57E0->Items()[0];
             Actor** it = lbl_804D57E0->Items();
             Actor** end = (Actor**)((u8*)lbl_804D57E0->Items() +
-                                    lbl_804D57E0->mSize);
+                                    lbl_804D57E0->mLength);
 
             for (; it != end; it++) {
                 if (*it == actor) {
