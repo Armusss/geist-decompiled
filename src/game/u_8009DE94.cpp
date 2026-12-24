@@ -1103,14 +1103,12 @@ void BoneSetMatrix(void* outQuat, Mtx34* m)
     float m4 = m->m[4];
     float m8 = m->m[8];
     float trace = m0 + m4 + m8;
-    float n;
     float len;
     float s;
     int axis;
 
     if (trace > 0.0f) {
-        n = 1.0f + trace;
-        len = FastSqrt(n);
+        len = FastSqrt(1.0f + trace);
         s = 0.5f / len;
         q[3] = 0.5f * len;
         q[0] = s * (m->m[7] - m->m[5]);
@@ -1126,8 +1124,7 @@ void BoneSetMatrix(void* outQuat, Mtx34* m)
         }
         switch (axis) {
         case 0:
-            n = 1.0f + m0 - m4 - m8;
-        len = FastSqrt(n);
+            len = FastSqrt(1.0f + m0 - m4 - m8);
             s = 0.5f / len;
             q[0] = 0.5f * len;
             q[1] = s * (m->m[3] + m->m[1]);
@@ -1135,8 +1132,7 @@ void BoneSetMatrix(void* outQuat, Mtx34* m)
             q[3] = s * (m->m[7] - m->m[5]);
             break;
         case 1:
-            n = 1.0f + m4 - m8 - m0;
-        len = FastSqrt(n);
+            len = FastSqrt(1.0f + m4 - m8 - m0);
             s = 0.5f / len;
             q[1] = 0.5f * len;
             q[2] = s * (m->m[7] + m->m[5]);
@@ -1144,8 +1140,7 @@ void BoneSetMatrix(void* outQuat, Mtx34* m)
             q[3] = s * (m->m[2] - m->m[6]);
             break;
         case 2:
-            n = 1.0f + m8 - m0 - m4;
-        len = FastSqrt(n);
+            len = FastSqrt(1.0f + m8 - m0 - m4);
             s = 0.5f / len;
             q[2] = 0.5f * len;
             q[0] = s * (m->m[2] + m->m[6]);
