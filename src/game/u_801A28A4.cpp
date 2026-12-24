@@ -259,9 +259,8 @@ void GeistA28A4StateAttach(int self)
         mem[0x16] = 1;
         *(float*)mem = 0.0f;
 
-        u8 idx = (u8)GeistA28A4DogFetchPickState(self);
-        mem[0x14] = idx;
-        lbl_803AAA08[idx].enter(self);
+        mem[0x14] = GeistA28A4DogFetchPickState(self);
+        lbl_803AAA08[((u8*)mem)[0x14]].enter(self);
 
         lbl_804D3090 = AssetFind(0xF1754BF2, 0x46B8BB2);
         lbl_804D3094 = AssetFind(0xF1754BF2, 0x68539EA1);
