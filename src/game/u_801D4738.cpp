@@ -1189,45 +1189,6 @@ void fn_801D7068(Geom* space, Geom* g) {
     }
 }
 
-// Records a contact on an object for the impact sounds.
-static inline void ContactNote(PhysObj* o, dxBody* body, Geom* other, int surface, float nx, float ny, float nz) {
-    if ((o->flags & 2) == 0) {
-        const float* v = dBodyGetLinearVel(body);
-        if (LenSq(v) > 0.1f) {
-            if (o->hits == 0 || o->other != other || o->surface != surface ||
-                __fabsf(o->normal.z * nz + o->normal.x * nx + o->normal.y * ny) < 0.99f) {
-                o->hits = 1;
-                o->other = other;
-                o->surface = surface;
-                o->normal.x = nx;
-                o->normal.y = ny;
-                o->normal.z = nz;
-                float s = LenSq(v);
-                float c = 1.0f;
-                if (s >= 1.0f) {
-                    c = s;
-                    if (s > 40.0f) {
-                        c = 40.0f;
-                    }
-                }
-                c = 0.1010101f * c - 0.01010101f;
-                float t = 0.0f;
-                if (c >= 0.0f) {
-                    t = c;
-                    if (c > 1.0f) {
-                        t = 1.0f;
-                    }
-                }
-                o->strength = t;
-            } else {
-                o->hits <<= 1;
-                o->hits |= 1;
-            }
-            o->flags |= 2;
-        }
-    }
-}
-
 // One ODE dContact (0x68 bytes): surface parameters, then the contact geometry at +0x2C.
 struct Contact {
     int mode;
@@ -1239,6 +1200,43 @@ struct Contact {
     float depth;                // 0x4C
     char pad50[0x18];
 };
+
+static inline float ContactClamp(float value, float low, float high) {
+    return value < low ? low : (value > high ? high : value);
+}
+
+// Records a contact on an object for the impact sounds; flip stores the reversed normal.
+static inline void ContactNote(PhysObj* o, dxBody* body, Geom* other, const Contact* con, bool flip) {
+    if ((o->flags & 2) == 0) {
+        const float* v = dBodyGetLinearVel(body);
+        if (LenSq(v) <= 0.1f) {
+            return;
+        }
+        unsigned long surface = con->pos[3];
+        if (o->hits == 0 || o->other != other || (unsigned long)o->surface != surface ||
+            __fabsf(o->normal.x * con->normal[0] + o->normal.y * con->normal[1] +
+                    o->normal.z * con->normal[2]) < 0.99f) {
+            o->hits = 1;
+            o->other = other;
+            o->surface = surface;
+            if (flip) {
+                o->normal.x = -con->normal[0];
+                o->normal.y = -con->normal[1];
+                o->normal.z = -con->normal[2];
+            } else {
+                o->normal.x = con->normal[0];
+                o->normal.y = con->normal[1];
+                o->normal.z = con->normal[2];
+            }
+            float speed = ContactClamp(LenSq(v), 1.0f, 40.0f);
+            o->strength = ContactClamp(0.1010101f * speed - 0.01010101f, 0.0f, 1.0f);
+        } else {
+            o->hits <<= 1;
+            o->hits |= 1;
+        }
+        o->flags |= 2;
+    }
+}
 
 // 0x801D72F8: ODE near callback: creates the contact joints.
 void fn_801D72F8(void* data, Geom* a, Geom* b) {
@@ -1255,16 +1253,19 @@ void fn_801D72F8(void* data, Geom* a, Geom* b) {
     if (!any) {
         return;
     }
-    if ((GeomGetCollideBits(a) & GeomGetCollideBits(b)) == 0) {
+    int bitsA = GeomGetCollideBits(a);
+    int bitsB = GeomGetCollideBits(b);
+    if ((bitsA & bitsB) == 0) {
         return;
     }
     int ca = GeomGetCategoryBits(a);
-    if (ca != 0x1FFFFFFF && ca == GeomGetCategoryBits(b)) {
+    int cb = GeomGetCategoryBits(b);
+    if (ca != 0x1FFFFFFF && ca == cb) {
         return;
     }
-    int ea = ba == 0 ? 0 : dBodyIsEnabled(ba);
-    int eb = bb == 0 ? 0 : dBodyIsEnabled(bb);
-    if (ea == 0 && eb == 0) {
+    int ea = ba != 0 ? dBodyIsEnabled(ba) : 0;
+    int eb = bb != 0 ? dBodyIsEnabled(bb) : 0;
+    if (!(ea | eb)) {
         return;
     }
     int n = GeomCollideDispatch(a, b, 0x10, (ContactGeom*)contacts[0].pos, 0x68);
@@ -1274,19 +1275,17 @@ void fn_801D72F8(void* data, Geom* a, Geom* b) {
     if (*(int*)data == 0) {
         if (ba != 0 && a != 0) {
             PhysObj* o = GeomGetGFlags(a);
-            ContactNote(o, ba, b, __cvt_fp2unsigned(contacts[0].pos[0]), contacts[0].normal[0],
-                        contacts[0].normal[1], contacts[0].normal[2]);
+            ContactNote(o, ba, b, &contacts[0], false);
         }
         if (bb != 0 && b != 0) {
             PhysObj* o = GeomGetGFlags(b);
-            ContactNote(o, bb, a, __cvt_fp2unsigned(contacts[0].pos[0]), -contacts[0].normal[0],
-                        -contacts[0].normal[1], -contacts[0].normal[2]);
+            ContactNote(o, bb, a, &contacts[0], true);
         }
     }
     {
         Contact* c = contacts;
         int i;
-        for (i = 0; i < n; i++, c++) {
+        for (i = 0; i < n; c++, i++) {
             c->mode = 0x3000;
             c->mu = 0.7f;
             c->bounce = 0.0f;
