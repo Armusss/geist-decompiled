@@ -1049,6 +1049,18 @@ static inline int AnimEventSend(int target, u32 event, void* owner, int id, int 
 
 extern "C" void fn_8009180C(AnimRecSet* r, AnimItem* item, Vec3* delta, float t);
 
+// Tells the owner of a request that is about to be replaced. An inlined helper: retail loads both ids before the
+// clip test, though only the message needs them.
+static inline void AnimRequestInterrupted(AnimRequest* request, int id, int model) {
+    if (ANIM_VALID(lbl_804D4718, request->anim)) {
+        if (request->callback != 0) {
+            request->callback(0x35C59BC5, request->owner);
+        } else if (request->msgTarget != -1) {
+            AnimEventSend(request->msgTarget, 0x35C59BC5, request->owner, id, model);
+        }
+    }
+}
+
 // Advances every record of set `set` by t, ending and starting clips; out receives the blended root movement.
 void Fn800910FC(int set, int out, float t) {
     float x = 0.0f;
@@ -1056,18 +1068,11 @@ void Fn800910FC(int set, int out, float t) {
     float z = 0.0f;
     if (set >= 0 && set < 300) {
         if (lbl_804D4724[set].active != 0 && !(lbl_804D4724[set].items[0].request.flags & 0x10000)) {
+            u32 i;
             AnimRecSet* r = &lbl_804D4724[set];
-            for (u32 i = 0; i < r->items.Count(); i++) {
+            for (i = 0; i < r->items.Count(); i++) {
                 if (lbl_804D4718 != 0 && r->items[i].next.anim >= 0 && r->items[i].next.anim < lbl_804D4718->count) {
-                    int model = r->owner;
-                    int id = r->unk08;
-                    if (lbl_804D4718 != 0 && r->items[i].request.anim >= 0 && r->items[i].request.anim < lbl_804D4718->count) {
-                        if (r->items[i].request.callback != 0) {
-                            r->items[i].request.callback(0x35C59BC5, r->items[i].request.owner);
-                        } else if (r->items[i].request.msgTarget != -1) {
-                            AnimEventSend(r->items[i].request.msgTarget, 0x35C59BC5, r->items[i].request.owner, id, model);
-                        }
-                    }
+                    AnimRequestInterrupted(&r->items[i].request, r->unk08, r->owner);
                     fn_80091BF4(&r->items[i]);
                 } else {
                     AnimItem* item = &r->items[i];
@@ -1080,24 +1085,27 @@ void Fn800910FC(int set, int out, float t) {
                 }
                 switch (r->items[i].state) {
                 case 1: {
-                    AnimItem* item = &r->items[i];
-                    if (lbl_804D4718 != 0 && item->request.anim >= 0 && item->request.anim < lbl_804D4718->count &&
-                        lbl_804D4718->entries[item->request.anim].type == 1 && lbl_804D4718->entries[item->request.anim].data != 0) {
+                    if (ANIM_VALID(lbl_804D4718, r->items[i].request.anim) &&
+                        lbl_804D4718->entries[r->items[i].request.anim].type == 1 &&
+                        lbl_804D4718->entries[r->items[i].request.anim].data != 0) {
                         r->unk04 = 0;
                         Vec3 delta;
                         fn_8009180C(r, &r->items[i], &delta, t);
                         if (r->items[i].request.flags & 8) {
                             float weight = r->items[i].unk58;
-                            float inv = 1.0f - weight;
-                            x = x * inv + delta.x * weight;
-                            y = y * inv + delta.y * weight;
-                            z = z * inv + delta.z * weight;
+                            x = x * (1.0f - weight) + delta.x * weight;
+                            y = y * (1.0f - weight) + delta.y * weight;
+                            z = z * (1.0f - weight) + delta.z * weight;
                         }
                     } else {
-                        item->state = 3;
+                        r->items[i].state = 3;
                     }
                     break;
                 }
+                case 0:
+                case 2:
+                case 3:
+                    break;
                 }
             }
         }
@@ -1328,7 +1336,8 @@ static inline int AnimKeyAt(AnimEntry* e, float t) {
         return e->unk40 - 1;
     }
     int i;
-    for (i = 0; i < e->unk40 && t > (float)e->data[i].time; i++) {
+    int count = e->unk40;
+    for (i = 0; i < count && t > (float)e->data[i].time; i++) {
     }
     return i - 1;
 }
@@ -1437,6 +1446,7 @@ void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model) {
          t->entries[track->anim].unk48 != 0) &&
         track->time >= 0.0f && track->time <= (float)t->entries[track->anim].unk1C) {
         AnimEntry* e = &t->entries[track->anim];
+        int k;
         int key;
         int prevKey;
         if (0.0f == track->prevTime) {
@@ -1451,8 +1461,8 @@ void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model) {
         }
         if (request->callback != 0) {
             for (int k = prevKey + 1; k <= key; k++) {
-                u32 events = lbl_804D4718->entries[track->anim].data[k].events;
                 u32* name = lbl_804D4718->entries[track->anim].eventNames;
+                u32 events = lbl_804D4718->entries[track->anim].data[k].events;
                 for (; events != 0; events >>= 1, name++) {
                     if (events & 1) {
                         if (request->callback(*name, request->owner) == 0) {
@@ -1462,9 +1472,9 @@ void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model) {
                 }
             }
         } else if (request->msgTarget != -1) {
-            for (int k = prevKey + 1; k <= key; k++) {
-                u32 events = lbl_804D4718->entries[track->anim].data[k].events;
+            for (k = prevKey + 1; k <= key; k++) {
                 u32* name = lbl_804D4718->entries[track->anim].eventNames;
+                u32 events = lbl_804D4718->entries[track->anim].data[k].events;
                 for (; events != 0; events >>= 1, name++) {
                     if (events & 1) {
                         if (AnimEventSend(request->msgTarget, *name, request->owner, id, model) == 0) {
