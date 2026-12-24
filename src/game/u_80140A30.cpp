@@ -37,7 +37,6 @@ void TextSetBox(int x0, int x1, int y0, int y1);              // 0x801ED3FC
 void Fn80140778(void);                                        // 0x80140778
 
 extern "C" void fn_800872BC(int level, const char* format, ...); // 0x800872BC
-void fn_800A2DE8(int a);                                      // 0x800A2DE8
 extern "C" void* fn_800A3990(u32 handle);                                // 0x800A3990
 extern "C" void fn_800A31A0(int a);                                      // 0x800A31A0
 extern "C" int fn_800B949C(u32 hash, void* out, int count, int flag);    // 0x800B949C
@@ -50,13 +49,13 @@ extern "C" u32 fn_800FD6EC(int i);                                       // 0x80
 void fn_800FD424_alt(void);                                   // unused placeholder
 void HudSlotFlagSet(int a);                                      // 0x800FF4E4
 void fn_80101F00(int a);                                      // 0x80101F00
-void fn_8010FE38(int a);                                      // 0x8010FE38
-void fn_8010FE64(int a);                                      // 0x8010FE64
+extern "C" void fn_8010FE38(void* actor, int a);              // 0x8010FE38
+extern "C" void fn_8010FE64(void* actor, int hash);           // 0x8010FE64
 extern "C" void fn_80116E30(void* actor);                     // 0x80116E30
 float fn_80120C14(u32 hash, int a, int b);                    // 0x80120C14
 int fn_80120C80(u32 hash, int a, int b);                      // 0x80120C80
-void fn_80120D28(int a);                                      // 0x80120D28
-void fn_80120D60(int a);                                      // 0x80120D60
+void StatRegister(int hash, int type, int who, float value, void (*fn)(void*), void* arg); // 0x80120D28
+void StatReset();                                             // 0x80120D60
 extern "C" void fn_8013E998(u32 hash, void* out);                        // 0x8013E998
 extern "C" void fn_8013EB40(u32 hash, void* out);                        // 0x8013EB40
 extern "C" int fn_8013ECD0(int a, void* data);                           // 0x8013ECD0
@@ -65,7 +64,19 @@ extern "C" int fn_8013FCF0(void* screen, int a, int b);       // 0x8013FCF0
 extern "C" void fn_801403D0(int a, int b, float c);                      // 0x801403D0
 extern "C" void fn_801408C8(void);                                       // 0x801408C8
 extern "C" void fn_80140918(void);                                       // 0x80140918
-void fn_8016D6A8(int a);                                      // 0x8016D6A8
+extern "C" void fn_8016D6A8(void* rot);                       // 0x8016D6A8
+
+// Description of an actor to create, for fn_800A2DE8.
+struct SpawnDesc {
+    u32 type;               // 0x00
+    int unk04;              // 0x04
+    int unk08;              // 0x08
+    char pad0C[0x0C];
+    float x, y, z;          // 0x18
+    char rot[0x0C];         // 0x24
+    char pad30[8];          // 0x30: the size comes from the frame of HuntBotReset
+};
+extern "C" int fn_800A2DE8(SpawnDesc* desc, int a, int b, int c); // 0x800A2DE8: returns the new handle, -1 on failure
 
 struct HudPos {
     float x, y, z;
@@ -113,12 +124,14 @@ struct HuntScreen {
     int count;          // 0x1C
     char pad20[4];
     u32 handles[8];     // 0x24
-    char pad44[0xA4];
-    int unkE8[0x10];    // 0xE8
+    char pad44[0x80];
+    int unkC4;          // 0xC4
+    char padC8[0x20];
+    int unkE8[8];       // 0xE8
+    int ids[8];         // 0x108
     u32 teamMask;       // 0x128
 };
 
-extern HuntState lbl_8046D5B8;     // 0x8046D5B8
 extern HuntConf lbl_803A4028;      // 0x803A4028
 
 // One entry of the fear-action table (0x803A41C0).
@@ -172,11 +185,12 @@ static HuntScreenType sHuntBotScreen = {
 };
 
 // .data flags, in address order.
-static int sFlagA[8];        // 0x803A42B8
-static int sFlagB[8];        // 0x803A42D8
-static int sFlagC[16];       // 0x803A42F8
+static int sFlagA[8] = {0};       // 0x803A42B8
+static int sFlagB[8] = {0};       // 0x803A42D8
+static int sFlagC[16] = {0};       // 0x803A42F8
 
 // .bss
+HuntState lbl_8046D5B8;      // 0x8046D5B8: HuntBotReset reaches the two arrays below from this one
 static int sShownScore[8];   // 0x8046D608
 static u32 sSlots[16];       // 0x8046D628
 
@@ -209,6 +223,16 @@ static inline void QueryValue(int target, u32 hash, int* out) {
     q.unk8 = 0;
     SendMsg(target, 0x41E, &q);
     *out = *(int*)&q.result;
+}
+
+// The same as a function result: retail reads the answer before it destroys the message in HuntBotReset.
+static inline int GetQuery(int target, u32 hash) {
+    QueryMsg q;
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    SendMsg(target, 0x41E, &q);
+    return *(int*)&q.result;
 }
 
 int HuntBotMsg(void* owner, int msg, int* data) {
@@ -261,12 +285,7 @@ void HuntBotDraw(HuntScreen* screen, int pass) {
                 int i;
                 lbl_804D4D64 = 1;
                 for (i = 0; i < screen->count; i++) {
-                    u32 h = fn_800FD6EC(i);
-                    QueryMsg q;
-                    q.hash = 0xDE3EAAD7;
-                    *(int*)&q.result = 0;
-                    q.unk8 = 0;
-                    SendMsg(h, 0x41D, &q);
+                    SendQuery(fn_800FD6EC(i), 0xDE3EAAD7, 0);
                 }
             }
             TextBegin();
@@ -299,12 +318,7 @@ void HuntBotDraw(HuntScreen* screen, int pass) {
                     int i;
                     lbl_804D4D68 = 0;
                     for (i = 0; i < screen->count; i++) {
-                        u32 h = fn_800FD6EC(i);
-                        QueryMsg q;
-                        q.hash = 0xDE3EAAD7;
-                        *(int*)&q.result = 1;
-                        q.unk8 = 0;
-                        SendMsg(h, 0x41D, &q);
+                        SendQuery(fn_800FD6EC(i), 0xDE3EAAD7, 1);
                     }
                 }
                 lbl_804D4D70 = 1;
@@ -328,7 +342,7 @@ void HuntBotDraw(HuntScreen* screen, int pass) {
                 if ((int)(h >> 24) == 2) {
                     int team = PlayerTeam(i);
                     void* pos = fn_800FD424();
-                    int score = (int)fn_80120C14(0xE2D6A9C0, 1, team);
+                    int score = (int)StatGet(0xE2D6A9C0, 1, team);
                     Vec3 color;
                     switch (i) {
                     case 0:
@@ -344,9 +358,9 @@ void HuntBotDraw(HuntScreen* screen, int pass) {
                         fn_8013E998(0x8546F9CB, &color);
                         break;
                     }
-                    if (sFlagC[0] == 0) {
-                        sShownScore[0] = score;
-                        sFlagC[0] = 1;
+                    if (sFlagC[i] == 0) {
+                        sShownScore[i] = score;
+                        sFlagC[i] = 1;
                     }
                     TextBegin();
                     TextSetColor((u8)(255.0f * ((float*)pos)[0]), (u8)(255.0f * ((float*)pos)[1]),
@@ -354,25 +368,17 @@ void HuntBotDraw(HuntScreen* screen, int pass) {
                     TextSizeScaled(((HudPos*)&color)->size);
                     DebugTextPos((int)((float*)pos)[0], (int)((float*)pos)[1], 2);
                     DebugText(" %02d", score);
-                    if (sShownScore[0] != score) {
-                        sShownScore[0] = score;
+                    if (sShownScore[i] != score) {
+                        sShownScore[i] = score;
                     }
-                    if (sFlagB[0] == 0) {
-                        sFlagB[0] = 1;
+                    if (sFlagB[i] == 0) {
+                        sFlagB[i] = 1;
                     }
                 }
             }
         }
     } else {
-        int r;
-        u32 h = fn_800FD6EC(pass);
-        QueryMsg q;
-        q.hash = 0x640D1F4D;
-        *(int*)&q.result = 0;
-        q.unk8 = 0;
-        SendMsg(h, 0x41E, &q);
-        r = *(int*)&q.result;
-        if (r != 0) {
+        if (GetQuery(fn_800FD6EC(pass), 0x640D1F4D) != 0) {
             int team = PlayerTeam(pass);
             if (lbl_8046D5B8.scores[team] > 0.0f) {
                 int limit = lbl_803A4028.limit;
@@ -686,34 +692,122 @@ void HuntBotInit(void) {
     sFlagA[7] = 0;
 }
 
+// Sets the screen up for a new round: tells every bot, gives each player their id and (where wanted) a bot of
+// their own, and clears the statistics, scores and flags.
 void HuntBotReset(HuntScreen* screen) {
+    C14Msg start;
     int i;
 
     lbl_804D4D54 = 0;
     lbl_804D4D58 = 0;
     lbl_8046D5B8.state = 0;
-    lbl_8046D5B8.timer = 1000.0f * (float)lbl_803A4028.startTime;
-    lbl_8046D5B8.unk4 = 3000.0f;
+    lbl_8046D5B8.timer = 3000.0f;
+    lbl_8046D5B8.unk4 = 1000.0f * (float)lbl_803A4028.startTime;
     fn_800F8ED0();
     fn_800B969C();
     lbl_804D4D74 = fn_800B949C(0x53FA489C, &sSlots[0], 0x10, 1);
     for (i = 0; i < lbl_804D4D74; i++) {
         C14Msg m;
-        m.unk0 = 4;
-        m.index = 0;
-        m.handle = 0x2840341C;
-        SendMsg(sSlots[i], 0xC14, &m);
+        m.key = 0x2840341C;
+        m.handle = sSlots[i];
+        m.index = 4;
+        SendMsg(0x53000000, 0xC14, &m);
     }
-    for (i = 0; i < lbl_804D4D74; i++) {
-        fn_80120D60(sSlots[i]);
-        fn_80120D28(sSlots[i]);
+
+    for (i = 0; i < screen->count; i++) {
+        char* actor;
+        u32 handle = screen->handles[i];
+        int kind = (int)(handle >> 24);
+
+        if (kind == 2) {
+            char* a = (char*)ActorGet(handle & 0xFFFFFF);
+            fn_800FC764(screen->handles[i], 0);
+            fn_8010FE64(a, 0x6596D416);
+            fn_8010FE38(a, 2);
+            actor = a;
+        } else if (kind == 0x13) {
+            char* a = (char*)fn_800A3990(handle);
+            fn_800FC764(screen->handles[i], 0);
+            start.index = 3;
+            SendMsg(screen->handles[i], 0xC00, &start);
+            actor = a;
+        } else {
+            continue;
+        }
+        SendQuery(screen->handles[i], 0x0C343772, screen->ids[i]);
+        if (screen->unkE8[i] != 0) {
+            Msg400 state;
+            int bot = GetQuery(screen->handles[i], 0x00E321FA);
+
+            if (bot == -1 || SendMsg(bot, 0x400, &state) == 0 || state.actor == 0) {
+                SpawnDesc desc;
+
+                desc.unk08 = 0;
+                desc.unk04 = 0;
+                desc.type = 0xDBE151DC;
+                desc.x = 0.0f;
+                desc.y = 0.0f;
+                desc.z = 0.0f;
+                fn_8016D6A8(desc.rot);
+                desc.x = (float)*(int*)(actor + 0x24);
+                desc.y = (float)*(int*)(actor + 0x28);
+                desc.z = (float)*(int*)(actor + 0x2C);
+                bot = fn_800A2DE8(&desc, 0, 0, 0);
+                if (bot != -1) {
+                    SendQuery(screen->handles[i], 0x00E321FA, bot);
+                    SendQuery(screen->handles[i], 0x5A32795A, 1);
+                }
+                {
+                    char* a = (char*)fn_800A3990(bot);
+                    *(int*)(a + 0x8F8) = 0;
+                }
+            }
+        }
     }
-    for (i = 0; i < 16; i++) {
-        sFlagC[i] = 0;
+
+    StatReset();
+    for (i = 0; i < 8; i++) {
+        if (screen->teamMask & (4 << i)) {
+            StatRegister(0xE2D6A9C0, 1, i, (float)lbl_803A4028.unk0, 0, 0);
+            StatRegister(0x77F4B07F, 1, i, 0.0f, 0, 0);
+            StatRegister(0x044338B5, 1, i, 0.0f, 0, 0);
+        }
+    }
+    for (i = 0; i < screen->count; i++) {
+        StatRegister(0x77F4B07F, 0, i, 0.0f, 0, 0);
+        StatRegister(0x044338B5, 0, i, 0.0f, 0, 0);
+    }
+    lbl_8046D5B8.slot = -1;
+    for (i = 0; i < screen->unkC4; i++) {
+        lbl_8046D5B8.reg[i] = 0;
+        lbl_8046D5B8.scores[i] = 0.0f;
     }
     for (i = 0; i < 8; i++) {
-        sFlagB[i] = 0;
+        sFlagA[i] = 0;
     }
+    for (i = 0; i < 8; i++) {
+        if (sFlagC[i] == 1) {
+            sFlagC[i] = 0;
+        }
+        if (sFlagB[i] == 1) {
+            sFlagB[i] = 0;
+        }
+        sShownScore[i] = 0;
+    }
+    if (lbl_804D4D64 == 1) {
+        lbl_804D4D64 = 0;
+    }
+    if (lbl_804D4D68 == 1) {
+        lbl_804D4D68 = 0;
+    }
+    if (lbl_804D4D5C == 1) {
+        lbl_804D4D5C = 0;
+    }
+    if (lbl_804D4D60 == 1) {
+        lbl_804D4D60 = 0;
+    }
+    lbl_804D4D6C = 0;
+    lbl_804D4D70 = 0;
     Fn80140778();
 }
 
