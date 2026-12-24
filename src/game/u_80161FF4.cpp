@@ -83,66 +83,19 @@ struct TargetReply {
 };
 
 
+// Data block of an actor (its +0x84; only the fields used here).
+struct HudTargetInfo {
+    int unk00;                // 0x00
+    u8 pad04[0xE4 - 0x04];    // 0x04
+    int unkE4;                // 0xE4 (-1 = none)
+};
+
 // The actor the host action points at (only the fields used here).
 struct HudTarget {
     u8 pad00[0x38];           // 0x00
     u32 id;                   // 0x38 (type in the top byte)
     u8 pad3C[0x84 - 0x3C];    // 0x3C
-    int* unk84;               // 0x84
-};
-
-// HUD owner block (only the fields used here).
-struct Hud {
-    u8 pad0000[0x38];         // 0x0000
-    int id;                   // 0x0038 (actor handle)
-    u8 pad003C[0x248 - 0x3C];  // 0x003C
-    int unk248;               // 0x0248 (passed to the message printer)
-    u8 pad024C[0x33C - 0x24C];  // 0x024C
-    int unk33C;               // 0x033C
-    u8 pad0340[0x7A4 - 0x340];  // 0x0340
-    int unk7A4;               // 0x07A4
-    u8 pad07A8[0x14FC - 0x7A8];  // 0x07A8
-    float unk14FC;            // 0x14FC
-    float unk1500;            // 0x1500 (health)
-    u8 pad1504[0x1508 - 0x1504];  // 0x1504
-    int unk1508;              // 0x1508
-    int unk150C;              // 0x150C
-    int unk1510;              // 0x1510
-    u8 pad1514[0x1518 - 0x1514];  // 0x1514
-    float unk1518;            // 0x1518
-    u8 pad151C[0x155C - 0x151C];  // 0x151C
-    float unk155C;            // 0x155C (time spent at low health)
-    u8 pad1560[0x1564 - 0x1560];  // 0x1560
-    float unk1564;            // 0x1564
-    int unk1568[6];           // 0x1568
-    u8 pad1580[0x1590 - 0x1580];  // 0x1580
-    int unk1590[4];           // 0x1590
-    int unk15A0[4];           // 0x15A0
-    u8 pad15B0[0x15B4 - 0x15B0];  // 0x15B0
-    int unk15B4;              // 0x15B4
-    float unk15B8;            // 0x15B8 (1 while the frame is drawn)
-    u8 pad15BC[0x15E4 - 0x15BC];  // 0x15BC
-    float unk15E4;            // 0x15E4 (HUD alpha, 0..1)
-    u8 pad15E8[0x1D68 - 0x15E8];  // 0x15E8
-    HudTarget* unk1D68;       // 0x1D68 (actor of the host action)
-    u8 pad1D6C[0x1D94 - 0x1D6C];  // 0x1D6C
-    int unk1D94;              // 0x1D94
-    u8 pad1D98[0x1D9C - 0x1D98];  // 0x1D98
-    unsigned long unk1D9C;    // 0x1D9C (current host action id)
-    u8 pad1DA0[0x1DB4 - 0x1DA0];  // 0x1DA0
-    int unk1DB4;              // 0x1DB4
-    int unk1DB8;              // 0x1DB8
-    u8 pad1DBC[0x26E0 - 0x1DBC];  // 0x1DBC
-    Hud* unk26E0;             // 0x26E0
-    Hud* unk26E4;             // 0x26E4
-    u8 pad26E8[0x2730 - 0x26E8];  // 0x26E8
-    float unk2730;            // 0x2730
-    float unk2734;            // 0x2734
-    u8 pad2738[0x2794 - 0x2738];  // 0x2738
-    Hud* unk2794;             // 0x2794
-    int unk2798;              // 0x2798
-    u8 pad279C[0x27A0 - 0x279C];  // 0x279C
-    float unk27A0;            // 0x27A0
+    HudTargetInfo* unk84;     // 0x84
 };
 
 // A value the HUD eases towards its target.
@@ -162,7 +115,8 @@ struct HudPrompt {
 // HUD element (only the fields used here).
 struct HudElem {
     int ready[2];             // 0x00 (read by HudBlockReady)
-    u8 pad08[0x10 - 0x08];    // 0x08
+    int unk08;                // 0x08
+    u32 flags;                // 0x0C (0x20000000: always drawn, 0x40000000: no screen tint)
     float unk10;              // 0x10
     float unk14[4];           // 0x14
     float unk24;              // 0x24
@@ -180,13 +134,14 @@ struct HudElem {
     float unk54;              // 0x54
     float unk58;              // 0x58
     float unk5C;              // 0x5C
-    u8 pad60[0x80 - 0x60];    // 0x60
+    int unk60[6];             // 0x60 (1 = the ammo row is shown)
+    u8 pad78[0x80 - 0x78];    // 0x78
     int unk80;                // 0x80
     int unk84;                // 0x84
     HudPrompt prompt0;        // 0x88
     HudPrompt prompt1;        // 0x98
     int unkA8;                // 0xA8
-    u8 padAC[0xB0 - 0xAC];    // 0xAC
+    int unkAC;                // 0xAC (draws the full screen texture first)
     float unkB0;              // 0xB0
     float unkB4;              // 0xB4 (angle, degrees)
     HudEase unkB8;            // 0xB8
@@ -197,6 +152,73 @@ struct HudElem {
     float unkDC;              // 0xDC
     int unkE0;                // 0xE0 (fade state 0..3)
 };                            // size 0xE4
+
+// The animation set the player uses (only the field used here).
+struct HudAnimSet {
+    u8 pad00[0x12C];          // 0x00
+    unsigned long unk12C;     // 0x12C (its id)
+};
+
+// HUD owner block (only the fields used here).
+struct Hud {
+    u8 pad0000[0x38];         // 0x0000
+    int id;                   // 0x0038 (actor handle)
+    u8 pad003C[0x50 - 0x3C];  // 0x003C
+    u32 flags;                // 0x0050
+    u8 pad0054[0x64 - 0x54];  // 0x0054
+    int unk64;                // 0x0064 (model)
+    u8 pad0068[0x84 - 0x68];  // 0x0068
+    HudTargetInfo* unk84;     // 0x0084
+    u8 pad0088[0x12C - 0x88];  // 0x0088
+    int unk12C;               // 0x012C (animation)
+    u8 pad0130[0x184 - 0x130];  // 0x0130
+    int camera;               // 0x0184 (actor handle)
+    u8 pad0188[0x248 - 0x188];  // 0x0188
+    int unk248;               // 0x0248 (passed to the message printer)
+    u8 pad024C[0x33C - 0x24C];  // 0x024C
+    int unk33C;               // 0x033C
+    u8 pad0340[0x7A4 - 0x340];  // 0x0340
+    int unk7A4;               // 0x07A4
+    u8 pad07A8[0x7B4 - 0x7A8];  // 0x07A8
+    u32 unk7B4;               // 0x07B4 (state flags)
+    u8 pad07B8[0x7D0 - 0x7B8];  // 0x07B8
+    int unk7D0;               // 0x07D0
+    u8 pad07D4[0x1418 - 0x7D4];  // 0x07D4
+    char* unk1418;            // 0x1418 (bones of the model at 0x64)
+    u8 pad141C[0x14FC - 0x141C];  // 0x141C
+    float unk14FC;            // 0x14FC
+    float unk1500;            // 0x1500 (health)
+    u8 pad1504[0x1508 - 0x1504];  // 0x1504
+    HudElem elem;             // 0x1508 (fn_80164138 passes &elem to the element functions)
+    u8 pad15EC[0x1CE4 - 0x15EC];  // 0x15EC
+    u8 unk1CE4[4];            // 0x1CE4 (colour of the sight)
+    u8 pad1CE8[0x1D68 - 0x1CE8];  // 0x1CE8
+    HudTarget* unk1D68;       // 0x1D68 (actor of the host action)
+    u8 pad1D6C[0x1D94 - 0x1D6C];  // 0x1D6C
+    int unk1D94;              // 0x1D94
+    u8 pad1D98[0x1D9C - 0x1D98];  // 0x1D98
+    unsigned long unk1D9C;    // 0x1D9C (current host action id)
+    u8 pad1DA0[0x1DB4 - 0x1DA0];  // 0x1DA0
+    int unk1DB4;              // 0x1DB4
+    int unk1DB8;              // 0x1DB8
+    u8 pad1DBC[0x2680 - 0x1DBC];  // 0x1DBC
+    float unk2680;            // 0x2680 (gauge, 0..1)
+    u8 pad2684[0x2694 - 0x2684];  // 0x2684
+    float unk2694;            // 0x2694 (struggle meter, 0..1)
+    u8 pad2698[0x26C8 - 0x2698];  // 0x2698
+    HudAnimSet* unk26C8;      // 0x26C8 (second animation set of the player)
+    u8 pad26CC[0x26E0 - 0x26CC];  // 0x26CC
+    Hud* unk26E0;             // 0x26E0
+    Hud* unk26E4;             // 0x26E4
+    u8 pad26E8[0x2730 - 0x26E8];  // 0x26E8
+    float unk2730;            // 0x2730
+    float unk2734;            // 0x2734
+    u8 pad2738[0x2794 - 0x2738];  // 0x2738
+    Hud* unk2794;             // 0x2794
+    int unk2798;              // 0x2798
+    u8 pad279C[0x27A0 - 0x279C];  // 0x279C
+    float unk27A0;            // 0x27A0
+};
 
 int HasCondition(void* cond, int bit);                          // 0x800A7AC4
 Actor* FollowGetTargetObj(void* cond);                          // 0x800A7A18
@@ -684,12 +706,12 @@ int BehReset(Beh* beh) {
 
 // Reads the HUD word at +0x1510.
 int HudGetUnk1510(Hud* hud) {
-    return hud->unk1510;
+    return hud->elem.unk08;
 }
 
 // Writes the HUD word at +0x1510.
 void HudSetUnk1510(Hud* hud, int value) {
-    hud->unk1510 = value;
+    hud->elem.unk08 = value;
 }
 
 // HUD sprite slots (.bss 0x8046DFA8, 0x15 of them).
@@ -777,19 +799,19 @@ void fn_801635F4(float value, float value2, float max, int x, int y, int w, int 
 // Sets four HUD words at +0x15A0.
 extern "C" void fn_80163810(Hud* hud, int a, int b, int c, int d);
 void fn_80163810(Hud* hud, int a, int b, int c, int d) {
-    hud->unk15A0[0] = a;
-    hud->unk15A0[1] = b;
-    hud->unk15A0[2] = c;
-    hud->unk15A0[3] = d;
+    hud->elem.prompt1.key = a;
+    hud->elem.prompt1.unk4 = b;
+    hud->elem.prompt1.count = c;
+    hud->elem.prompt1.total = d;
 }
 
 // Sets four HUD words at +0x1590.
 extern "C" void fn_80163824(Hud* hud, int a, int b, int c, int d);
 void fn_80163824(Hud* hud, int a, int b, int c, int d) {
-    hud->unk1590[0] = a;
-    hud->unk1590[1] = b;
-    hud->unk1590[2] = c;
-    hud->unk1590[3] = d;
+    hud->elem.prompt0.key = a;
+    hud->elem.prompt0.unk4 = b;
+    hud->elem.prompt0.count = c;
+    hud->elem.prompt0.total = d;
 }
 
 // Resets the element's timer value.
@@ -978,23 +1000,302 @@ void fn_80163A80() {
 // Clears six HUD words, calls fn_80111404 and resets two fields.
 extern "C" void fn_80163FB0(Hud* hud) {
     if (hud != 0) {
-        hud->unk1568[0] = 0;
-        hud->unk1568[1] = 0;
-        hud->unk1568[2] = 0;
-        hud->unk1568[3] = 0;
-        hud->unk1568[4] = 0;
-        hud->unk1568[5] = 0;
+        hud->elem.unk60[0] = 0;
+        hud->elem.unk60[1] = 0;
+        hud->elem.unk60[2] = 0;
+        hud->elem.unk60[3] = 0;
+        hud->elem.unk60[4] = 0;
+        hud->elem.unk60[5] = 0;
         fn_80111404();
-        hud->unk1508 = 0;
-        hud->unk150C = 1;
+        hud->elem.ready[0] = 0;
+        hud->elem.ready[1] = 1;
     }
 }
 //@@end
 
+extern "C" int fn_802A1D04();
+int ActorCount();
+extern int gWideScreen;
+
+// Starts the layout (fn_8016A3D0 index) for the number of actors, the wide screen setting and fn_800FC3B8(4).
+extern "C" void fn_8016400C() {
+    int kind = fn_802A1D04();
+    if (kind == 1 || kind == 2 || kind == 3) {
+        switch (ActorCount()) {
+        case 1:
+            fn_8016A3D0(0xB, 0xFF, -1, 0, 1);
+            break;
+        case 2:
+            if (gWideScreen == 0) {
+                fn_8016A3D0(0xC, 0xFF, -1, 0, 1);
+            } else {
+                fn_8016A3D0(0xF, 0xFF, -1, 0, 1);
+            }
+            break;
+        case 3:
+            if (gWideScreen != 0 && fn_800FC3B8(4) != 0) {
+                fn_8016A3D0(0x10, 0xFF, -1, 0, 1);
+            } else {
+                fn_8016A3D0(0xD, 0xFF, -1, 0, 1);
+            }
+            break;
+        case 4:
+            fn_8016A3D0(0xE, 0xFF, -1, 0, 1);
+            break;
+        }
+    }
+}
+
+// Screen rectangle and colour of a HUD element (as in u_8013CA38).
+struct HudLayout {
+    int x, y, w, h;           // 0x00
+    u8 r, g, b, a;            // 0x10
+};
+extern "C" int fn_8013EB40(unsigned long key, HudLayout* out);
+extern "C" int fn_800F8AF4(int handle);
+void TextBegin();
+void TextSetAlign(int align);
+void TextSetColor(int r, int g, int b, int a);
+void TextSetFlags(int a, int b);
+void TextSizeScaled(int size);
+void TextDraw(const char* text, u32 len);
+void DebugTextPos(int x, int y, int mode);
+void DebugText(const char* format, ...);
+const char* StrFindKey(u32 key, u32* len);
+
+// The same query helper as in u_80134164.
+inline void QueryGet(int* out, int target, unsigned long hash) {
+    QueryMsg m;
+    m.hash = hash;
+    *(int*)&m.result = 0;
+    m.unk8 = 0;
+    SendMsg(target, 0x41E, &m);
+    *out = *(int*)&m.result;
+}
+
+extern "C" void fn_800071CC(int x, int y);
+extern "C" int fn_8013E998(unsigned long key, HudLayout* out);
+extern "C" void fn_8004320C(HudCamera* camera, Mtx34* view);
+extern "C" void fn_80009324(Mtx34* view, int mode);
+void GfxSetVtxDesc(int desc);
+void GfxSetMaterial(void* material);
+void GfxSetCullMode(int mode);
+extern "C" void fn_8010CF00();
+extern "C" void fn_801D8A68(int a);
+extern "C" void fn_8000FF7C();
+extern "C" void fn_801D8FC8();
+extern "C" void fn_8010F7EC();
+extern "C" void fn_800097F0();
+
+// Camera message 0x1C01 (0x30 bytes): `mask` selects the fields to fill (0x40: the view). As in FearActor.
+struct CameraQuery {
+    int unk00;                // 0x00
+    u32 mask;                 // 0x04
+    int unk08[8];             // 0x08
+    int view;                 // 0x28
+    int unk2C;                // 0x2C
+};
+
+void GhostShotDrawBeam(int tex, float t, float v0, float v1, float u0, float u1, int x, int y, int w, int h, u8 r,
+                       u8 g, u8 b, u8 a);
+void DrawTexQuad(int tex, float x0, float y0, float x1, float y1, u8 r, u8 g, u8 b, u8 a);
+void DrawWhiteTexQuad(int tex, float x0, float y0, float x1, float y1);
+void Draw2DBegin();
+void Draw2DEnd();
+void TextSetSize(int size);
+int HandleToPlayer(int handle);
+extern "C" int fn_800C64E4();
+extern "C" void fn_8010FE6C(Hud* hud);
+extern "C" int fn_800F7D28(int emitter, int row);
+extern "C" int fn_801E65E8();
+extern "C" float fn_8013E988();
+extern "C" void fn_8013F8E8(int slot, float t);
+extern "C" int fn_8020B97C(Hud* hud);
+extern "C" void fn_80168988(int model, int alpha, char* bones, int anim);
+extern "C" void fn_80165DB4(Hud* hud, HudElem* e, int view);
+extern "C" void fn_80166A70(Hud* hud, HudElem* e);
+extern "C" void fn_801677B4(Hud* hud, HudElem* e);
+extern "C" void fn_80167E9C(Hud* hud);
+extern "C" void fn_80168BB8(Hud* hud, HudElem* e, int arg, int view);
+
+// Draws the HUD of a player, or of the player's host when the host is another player: the host model, the hit
+// direction arrows, the ammo rows, the action icon, the sight, the release gauges and the screen tint.
+extern "C" void fn_80164138(Hud* hud, int arg) {
+    Hud* owner = hud;
+    if (hud == 0) {
+        return;
+    }
+    HudElem* e = &hud->elem;
+    if (e == 0) {
+        return;
+    }
+    CameraQuery query;
+    query.mask = 0x40;
+    SendMsg(hud->camera, 0x1C01, &query);
+    int own = query.view;
+    int view = fn_800C64E4();
+    int inPlayer = 0;
+    if (hud->unk2794 != 0 && (int)((u32)hud->unk2794->id >> 24) == 2) {
+        owner = hud->unk2794;
+        e = &owner->elem;
+        inPlayer = 1;
+    }
+    if (own != view && !(e->flags & 0x20000000) && !inPlayer) {
+        return;
+    }
+    if (e->unkAC != 0) {
+        Draw2DBegin();
+        DrawWhiteTexQuad(AssetFind(0xF2E2BEB8, 0xDEFD6FA5), 0.0f, 0.0f, 640.0f, 480.0f);
+        Draw2DEnd();
+    }
+    if (!HudBlockReady(owner, e->ready) && !(e->flags & 0x20000000)) {
+        return;
+    }
+    if (arg != 0) {
+        fn_8010FE6C(owner);
+    }
+    if (owner->unk26E4 != 0 && (int)((u32)owner->unk26E4->id >> 24) == 1 && owner->unk26E4->unk84->unkE4 != -1) {
+        GXColor maskColor = { 0xFF, 0xFF, 0xFF, 0x00 };
+        GXColor restoreColor = { 0xFF, 0xFF, 0xFF, 0xFF };
+        Mtx34 viewMtx;
+        fn_8004320C(&lbl_8046E37C, &viewMtx);
+        fn_80009324(&viewMtx, 0);
+        GfxSetVtxDesc(5);
+        GfxSetMaterial(0);
+        GXSetTevKColor(GX_KCOLOR0, maskColor);
+        fn_8010CF00();
+        fn_801D8A68(1);
+        GXSetAlphaUpdate(1);
+        GXSetColorUpdate(0);
+        GfxSetCullMode(0);
+        GXSetZMode(1, GX_ALWAYS, 1);
+        GXBegin(GX_QUADS, GX_VTXFMT5, 4);
+        GXPosition3f32(-10000.0f, 65535.0f, -10000.0f);
+        GXPosition3f32(-10000.0f, 65535.0f, 10000.0f);
+        GXPosition3f32(10000.0f, 65535.0f, 10000.0f);
+        GXPosition3f32(10000.0f, 65535.0f, -10000.0f);
+        GXSetTevKColor(GX_KCOLOR0, restoreColor);
+        GXSetAlphaUpdate(1);
+        GXSetColorUpdate(1);
+        fn_8000FF7C();
+        fn_801D8FC8();
+        fn_8010F7EC();
+        fn_800097F0();
+        fn_80168988(owner->unk64, 0xFF, owner->unk1418, owner->unk12C);
+    }
+    int gun;
+    QueryGet(&gun, owner->id, 0xDFF3097A);
+    unsigned long kind = fn_800F8AF4(gun);
+    if (!(owner->unk7B4 & 0x01000000) || (kind != 0x920FC8EF && kind != 0x42732F0B)) {
+        float angles[4] = { 0.0f, 0.5f, 0.75f, 0.25f };
+        int tex = SplineAssetResolve(lbl_803A7B58, 2, 0);
+        HudLayout l;
+        fn_8013EB40(0xE85604FC, &l);
+        int x[4] = { l.x, 640 - l.x, 320, 320 };
+        int y[4] = { 240, 240, l.y, 480 - l.y };
+        for (int i = 0; i < 4; i++) {
+            if (e->unk14[i] > 0.0f) {
+                GhostShotDrawBeam(tex, angles[i], 1.0f, 1.0f, 1.0f, 1.0f, x[i], y[i], l.w, l.h, l.r, l.g, l.b,
+                                  l.a * (e->unk14[i] / 1000.0f));
+            }
+        }
+    }
+    int emitter;
+    QueryGet(&emitter, owner->id, 0x2DA8293C);
+    HudLayout row;
+    fn_8013EB40(0xB6791659, &row);
+    int i;
+    for (i = 0; i < 6; i++) {
+        int count = fn_800F7D28(emitter, lbl_803A7B78[i].row);
+        if (e->unk60[i] == 0 && count != 0) {
+            e->unk60[i] = 1;
+        } else if (e->unk60[i] != 0 && count == 0) {
+            e->unk60[i] = 0;
+        }
+    }
+    float offset = 0.0f;
+    for (i = 0; i < 6; i++) {
+        if (e->unk60[i] != 0) {
+            int count = fn_800F7D28(emitter, lbl_803A7B78[i].row);
+            float ratio = count / fn_800F7920(lbl_803A7B78[i].row, 0xB7EA3D94);
+            GhostShotDrawSprite(lbl_803A7B78[i].tex, row.x, row.y + (int)offset, row.w, row.w, row.r, row.g, row.b,
+                                row.a * ratio, 1.0f, 1.0f, 1.0f, 1.0f);
+            offset += 1.4f * row.w;
+        }
+    }
+    fn_801677B4(owner, e);
+    if (e->unk84 != -1 && !(owner->flags & 0x20) && e->unk3C == 0 &&
+        (owner->unk7D0 == 1 || !PlayerInHost((Actor*)owner)) && HudBlockReady(owner, owner->elem.ready) &&
+        !fn_8020B97C(owner) && (!fn_801E65E8() || fn_802A1D04() != 0)) {
+        GhostShotDrawSprite(e->unk84, 320, 240, 64, 64, owner->unk1CE4[0], owner->unk1CE4[1], owner->unk1CE4[2],
+                            255.0f * fn_8013E988(), 1.0f, 1.0f, 1.0f, 1.0f);
+    }
+    switch (fn_802A1D04()) {
+    case 1:
+    case 2:
+    case 3:
+        if (e->unk50 > 0.0f) {
+            float t = e->unk50 / 1000.0f;
+            if (t > 1.0f) {
+                t = 1.0f;
+            }
+            fn_8013F8E8(HandleToPlayer(owner->id), t);
+        }
+        break;
+    }
+    if (PlayerInHost((Actor*)owner) && owner->unk26C8->unk12C == 0xB1F00260) {
+        HudLayout l;
+        fn_8013EB40(0xE4456B0D, &l);
+        int tex = AssetFind(0xF2E2BEB8, 0x5F755FD2);
+        fn_8016A3D0(0x13, 0xFF, -1, 0, 0);
+        GhostShotDrawSprite(tex, l.x, l.y, l.w, l.h, l.r, l.g, l.b, l.a, 1.0f, 1.0f, 1.0f, owner->unk2680);
+    }
+    int locked = 0;
+    if (owner->unk2794 != 0) {
+        QueryGet(&locked, owner->unk2794->id, 0x015FE7E1);
+    }
+    if (owner->unk2794 != 0 && fn_802A1D04() == 0 && locked == 0) {
+        HudLayout l;
+        fn_8013EB40(0x1CA56C29, &l);
+        int tex = AssetFind(0xF2E2BEB8, 0x26107976);
+        fn_8016A3D0(0x14, 0xFF, -1, 0, 0);
+        GhostShotDrawSprite(tex, l.x, l.y, l.w, l.h, l.r, l.g, l.b, (int)(220.0f * owner->unk27A0) + 0x20, 1.0f, 1.0f,
+                            1.0f, owner->unk27A0);
+        fn_8013EB40(0x6E565A9C, &l);
+        TextBegin();
+        TextSetSize(10);
+        DebugTextPos(l.x - l.w / 2, l.y + l.h / 2 + 5, 2);
+        TextSetColor(0xFF, 0xFF, 0, 0xFF);
+        TextSetAlign(1);
+        DebugText("Release:");
+    }
+    if (owner->flags & 0x08000000) {
+        GhostShotDrawSprite(-3, 320, 412, 320, 7, 0xFF, 0, 0, (int)(220.0f * owner->unk2694) + 0x20, 1.0f, 1.0f, 1.0f,
+                            owner->unk2694);
+        TextBegin();
+        TextSetSize(10);
+        DebugTextPos(160, 420, 2);
+        TextSetColor(0xFF, 0xFF, 0, 0xFF);
+        TextSetAlign(1);
+        DebugText("Release:");
+    }
+    fn_80167E9C(hud);
+    if (!(e->flags & 0x40000000) && !(e->unk30 <= 0.0f)) {
+        Draw2DBegin();
+        DrawTexQuad(-3, 0.0f, 0.0f, 640.0f, 480.0f, 255.0f * e->unk24, 255.0f * e->unk28, 255.0f * e->unk2C,
+                    255.0f * e->unk30);
+        Draw2DEnd();
+    }
+    if (arg == 0) {
+        fn_80165DB4(owner, e, owner->unk248);
+    }
+    fn_80168BB8(owner, e, arg, hud->unk248);
+    fn_80166A70(owner, e);
+}
+
 extern "C" void fn_801113DC(Hud* hud, float dt);
 extern "C" void fn_80167D04(Hud* hud, HudElem* e, float dt);
 extern "C" void fn_80168488(Hud* hud, HudElem* e, float dt);
-extern "C" int fn_802A1D04();
 extern "C" void fn_8013FCEC(void* player);
 extern "C" int fn_801E47D8();
 extern "C" float fn_800A1394(float degrees);
@@ -1148,7 +1449,7 @@ extern "C" void fn_8016523C(Hud* hud, HudElem* e) {
         }
         HudElemInit(hud, e);
         fn_80163854(hud, e, -1);
-        hud->unk15B4 = 0;
+        hud->elem.unkAC = 0;
         fn_8000F874(SplineAssetResolve(lbl_803A7B58, 2, 0));
         fn_8000F874(AssetFind(0xF2E2BEB8, 0x76C7D6CF));
         fn_8000F874(AssetFind(0xF2E2BEB8, 0xB950C8E4));
@@ -1351,39 +1652,22 @@ extern "C" void fn_801656E4(Hud* hud, HudElem* e) {
 // Clears the HUD flag at +0x15B4 (called from another unit).
 extern "C" void fn_80165D9C(Hud* hud);
 void fn_80165D9C(Hud* hud) {
-    hud->unk15B4 = 0;
+    hud->elem.unkAC = 0;
 }
 
 // Sets the HUD flag at +0x15B4 (called from another unit).
 extern "C" void fn_80165DA8(Hud* hud);
 void fn_80165DA8(Hud* hud) {
-    hud->unk15B4 = 1;
+    hud->elem.unkAC = 1;
 }
-
-// Screen rectangle and colour of a HUD element (as in u_8013CA38).
-struct HudLayout {
-    int x, y, w, h;           // 0x00
-    u8 r, g, b, a;            // 0x10
-};
-extern "C" int fn_8013EB40(unsigned long key, HudLayout* out);
-extern "C" int fn_800F8AF4(int handle);
-void TextBegin();
-void TextSetAlign(int align);
-void TextSetColor(int r, int g, int b, int a);
-void TextSetFlags(int a, int b);
-void TextSizeScaled(int size);
-void TextDraw(const char* text, u32 len);
-void DebugTextPos(int x, int y, int mode);
-void DebugText(const char* format, ...);
-const char* StrFindKey(u32 key, u32* len);
 
 // Lowers two HUD gauges by the given amount.
 void HudGaugesSubtract(Hud* hud, float amount) {
     if (hud == 0) {
         return;
     }
-    hud->unk1564 = hud->unk1564 - amount;
-    hud->unk1518 = hud->unk1518 - amount;
+    hud->elem.unk5C = hud->elem.unk5C - amount;
+    hud->elem.unk10 = hud->elem.unk10 - amount;
 }
 
 void Fn800F7F5C(int a, int b, int c, int d, void* e, float f);   // 0x800F7F5C
@@ -1391,16 +1675,6 @@ extern "C" int fn_800498D0(Hud* player);
 extern "C" void fn_80037EC0(unsigned long handle, int texture, int set, u8 r, u8 g, u8 b, u8 a);
 extern "C" void fn_80167278(Hud* hud, HudPrompt* prompt, int arg);
 extern "C" void fn_80166EE0(Hud* hud, HudPrompt* prompt);
-
-// The same query helper as in u_80134164.
-inline void QueryGet(int* out, int target, unsigned long hash) {
-    QueryMsg m;
-    m.hash = hash;
-    *(int*)&m.result = 0;
-    m.unk8 = 0;
-    SendMsg(target, 0x41E, &m);
-    *out = *(int*)&m.result;
-}
 
 // Per-frame update of the element's host view: asks the player for two values, updates the four host indicators of
 // the model in slot 5 and draws the two prompts.
@@ -1446,7 +1720,7 @@ extern "C" void fn_80166A70(Hud* hud, HudElem* e) {
                             (u8)(int)(180.0f * e->unkD0.value));
                 fn_80037EC0(lbl_8046DFA8[5].instance, AssetFind(0xD9044CBB, 0xB27489F6), 1, 0xFF, 0xFF, 0xFF,
                             (u8)(int)(180.0f * e->unkD0.value));
-                fn_8016A3D0(5, 255.0f * hud->unk15E4, -1, hud->unk248, 0);
+                fn_8016A3D0(5, 255.0f * hud->elem.unkDC, -1, hud->unk248, 0);
             }
             fn_80167278(hud, &e->prompt0, hud->unk248);
             fn_80166EE0(hud, &e->prompt1);
@@ -1503,7 +1777,7 @@ extern "C" void fn_80166EE0(Hud* hud, HudPrompt* prompt) {
             if (!split) {
                 fn_8013EB40(0xE06C37A6, &l);
                 TextSetAlign(8);
-                TextSetColor(l.r, l.g, l.b, (u8)(int)(l.a * hud->unk15E4));
+                TextSetColor(l.r, l.g, l.b, (u8)(int)(l.a * hud->elem.unkDC));
                 TextSizeScaled(l.h);
                 DebugTextPos(l.x, l.y, 2);
                 TextSetFlags(1, 0);
@@ -1577,7 +1851,7 @@ extern "C" void fn_80167278(Hud* hud, HudPrompt* prompt, int arg) {
                 fn_8013EB40(0x10D13E3D, &l);
                 TextSetFlags(1, 0);
                 TextSetAlign(8);
-                TextSetColor(l.r, l.g, l.b, (u8)(int)(l.a * hud->unk15E4));
+                TextSetColor(l.r, l.g, l.b, (u8)(int)(l.a * hud->elem.unkDC));
                 TextSizeScaled(l.h);
                 DebugTextPos(l.x, l.y, 2);
                 TextSetFlags(1, 0);
@@ -1623,7 +1897,7 @@ extern "C" void fn_801677B4(Hud* hud, HudElem* e) {
     fn_8013EB40(0x35785AD4, &l);
     if (e->unk3C == 0x1379C466) {
         HudTarget* t = hud->unk1D68;
-        if (t != 0 && (int)(t->id >> 24) == 1 && fn_802837C4(*t->unk84) == 0) {
+        if (t != 0 && (int)(t->id >> 24) == 1 && fn_802837C4(t->unk84->unk00) == 0) {
             e->unk3C = 0x26BE7D;
         }
     }
@@ -1764,7 +2038,7 @@ extern "C" void fn_80167E9C(Hud* hud) {
     int show = 0;
     float t = 1.0f;
 
-    hud->unk15B8 = 0.0f;
+    hud->elem.unkB0 = 0.0f;
     if (hud->unk26E0 != 0 || hud->unk26E4 != 0) {
         if (hud->unk2794 != 0) {
             int locked;
@@ -1816,7 +2090,7 @@ extern "C" void fn_80167E9C(Hud* hud) {
             DrawTexQuadUV(tex4, 0xFF, 0xFF, 0xFF, alpha, x[3], 480.0f, x[2], y[2], 0.01f, 0.99f, 5.99f, 0.01f);
             DrawTexQuadUV(tex3, 0xFF, 0xFF, 0xFF, alpha, 0.0f, y[3], x[0], y[0], 0.01f, 3.99f, 0.99f, 0.01f);
             Draw2DEnd();
-            hud->unk15B8 = 1.0f;
+            hud->elem.unkB0 = 1.0f;
         }
     }
 }
@@ -1915,9 +2189,9 @@ extern "C" void fn_80168488(Hud* hud, HudElem* e, float dt) {
         }
         if (PlayerInHost((Actor*)hud)) {
             if (e->unk10 / max <= 0.3f) {
-                hud->unk155C += dt;
+                hud->elem.unk54 += dt;
             } else {
-                hud->unk155C = 0.0f;
+                hud->elem.unk54 = 0.0f;
             }
         }
     }
@@ -2037,43 +2311,10 @@ extern "C" void fn_80168B70(int a, int b, int c, int d, int e, int f) {
 
 // TODO (not drafted yet, 0x158 bytes at 0x801633FC): HUD marker sprite by player kind
 extern "C" void fn_801633FC(u32 id, float* color, int arg);
-int ActorCount();
-extern int gWideScreen;
-
-// Starts the layout (fn_8016A3D0 index) for the number of actors, the wide screen setting and fn_800FC3B8(4).
-extern "C" void fn_8016400C() {
-    int kind = fn_802A1D04();
-    if (kind == 1 || kind == 2 || kind == 3) {
-        switch (ActorCount()) {
-        case 1:
-            fn_8016A3D0(0xB, 0xFF, -1, 0, 1);
-            break;
-        case 2:
-            if (gWideScreen == 0) {
-                fn_8016A3D0(0xC, 0xFF, -1, 0, 1);
-            } else {
-                fn_8016A3D0(0xF, 0xFF, -1, 0, 1);
-            }
-            break;
-        case 3:
-            if (gWideScreen != 0 && fn_800FC3B8(4) != 0) {
-                fn_8016A3D0(0x10, 0xFF, -1, 0, 1);
-            } else {
-                fn_8016A3D0(0xD, 0xFF, -1, 0, 1);
-            }
-            break;
-        case 4:
-            fn_8016A3D0(0xE, 0xFF, -1, 0, 1);
-            break;
-        }
-    }
-}
-// TODO (not drafted yet, 0xB80 bytes at 0x80164138): HUD update
-extern "C" void fn_80164138();
 // TODO (not drafted yet, 0xCBC bytes at 0x80165DB4)
-extern "C" void fn_80165DB4();
+extern "C" void fn_80165DB4(Hud* hud, HudElem* e, int view);
 // TODO (not drafted yet, 0x1438 bytes at 0x80168BB8)
-extern "C" void fn_80168BB8();
+extern "C" void fn_80168BB8(Hud* hud, HudElem* e, int arg, int view);
 // TODO (not drafted yet, 0x168 bytes at 0x80169FF0)
 extern "C" void fn_80169FF0();
 extern int lbl_804D4ED8;     // view mode: 1 rigid, 2 off (see modeNames)
@@ -2135,19 +2376,6 @@ extern "C" void fn_8016A158(Vec3* rotation, HudViewState* state) {
     out.z = -out.z;
     fn_8009F7A8((Mtx34*)&lbl_8046E30C, &out);
 }
-extern "C" void fn_800071CC(int x, int y);
-extern "C" int fn_8013E998(unsigned long key, HudLayout* out);
-extern "C" void fn_8004320C(HudCamera* camera, Mtx34* view);
-extern "C" void fn_80009324(Mtx34* view, int mode);
-void GfxSetVtxDesc(int desc);
-void GfxSetMaterial(void* material);
-void GfxSetCullMode(int mode);
-extern "C" void fn_8010CF00();
-extern "C" void fn_801D8A68(int a);
-extern "C" void fn_8000FF7C();
-extern "C" void fn_801D8FC8();
-extern "C" void fn_8010F7EC();
-extern "C" void fn_800097F0();
 extern int lbl_804D4ED0;     // bone count of the model last drawn
 
 // Draws a HUD model in one of the four views, placed by the screen rectangle of the sprite slot's layout entry.
