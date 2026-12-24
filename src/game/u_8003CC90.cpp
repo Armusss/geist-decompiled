@@ -872,7 +872,147 @@ extern "C" void fn_8003E620(u32 model, PlaceF* places, int count, int anim, IVec
         }
     }
 }
-// TODO (not drafted yet, 0x7F8 bytes at 0x8003E8DC): unknown
+
+extern int lbl_804D3FFC;    // triangle counter
+extern int lbl_804D4374;    // draw through fn_8004393C instead of the display list
+extern "C" void fn_8004393C(ModelPrim* prim);
+
+// Counts the triangles of a primitive and submits it (retail repeats this block in fn_80041D90,
+// fn_80042BB4 (twice), fn_80042F18 and fn_8003E8DC (four times)).
+static inline void ModelPrimDraw(ModelPrim* prim) {
+    if (prim->flags & 1) {
+        lbl_804D3FFC += prim->count / 3;
+    } else {
+        lbl_804D3FFC += prim->count - 2;
+    }
+    if (lbl_804D4374 == 0) {
+        GXSetArray(GX_VA_POS, prim->verts, 12);
+        GXSetArray(GX_VA_NBT, prim->normals, 12);
+        GXSetArray(GX_VA_CLR0, prim->colors, 4);
+        GXSetArray(GX_VA_TEX0, prim->uvs, 4);
+        GXCallDisplayList(prim->recs, prim->listSize);
+    } else {
+        fn_8004393C(prim);
+    }
+}
+
+// Draws every primitive of a mesh without setting matrices (retail repeats this block, with its null check, four
+// times in fn_8003E8DC, where the caller has already returned for a null mesh).
+static inline void ModelMeshPrimsDraw(ModelMesh* mesh) {
+    if (mesh != 0) {
+        for (int i = 0; i < mesh->nPrims; i++) {
+            ModelPrim* prim = &mesh->prims[i];
+
+            ModelPrimDraw(prim);
+        }
+    }
+}
+
+struct IBox {
+    IVec3 min;
+    IVec3 max;
+};
+
+extern "C" {
+void PSVECSubtract(const Vec3* a, const Vec3* b, Vec3* out);
+float PSVECMag(const Vec3* v);
+void PSMTXConcat(Mtx34* a, Mtx34* b, Mtx34* out);
+void PSMTXRotRad(Mtx34* m, char axis, float rad);
+void PSMTXScale(Mtx34* m, float x, float y, float z);
+void fn_80009324(Mtx34* view, int mode);
+}
+void GfxSetMaterial(void* material);
+extern float lbl_804D2688;      // distance where the layers start to fade
+extern float lbl_804D268C;      // distance where they are gone
+extern float lbl_804D2690;      // scale from one layer to the next
+extern int lbl_804D2694;        // number of layers
+extern int lbl_804D26C8;        // the layers are drawn
+extern GXColor lbl_804D620C;
+
+// Draws the first mesh of model `model` as a dark volume of nested, shrinking layers around the place `place`,
+// sized and tilted to cover `box`; it fades out with the distance from the camera. Each layer is counted into the
+// destination alpha (front faces, back faces, front faces) and then blended onto the picture through it.
+extern "C" void fn_8003E8DC(int model, IBox* box, PlaceF* place, ModelLights* lights) {
+    ModelMesh* mesh;
+    Vec3 delta;
+    Mtx34 mtx;
+    Mtx34 scale;
+    Mtx34 rotX;
+    Mtx34 rotY;
+    Mtx34 rot;
+    Mtx34 shrink;
+    float dist;
+    float fade;
+    float width;
+    float height;
+    float size;
+    int alpha;
+    int i;
+
+    if (lbl_804D26C8 == 0 || box == 0 || place == 0) {
+        return;
+    }
+    if (model < 0 || model >= lbl_804D4350) {
+        return;
+    }
+    mesh = (ModelMesh*)fn_8003DEFC(&lbl_804D4340[model]);
+    if (mesh == 0) {
+        return;
+    }
+    PSVECSubtract(&lbl_80410154.pos, &place->pos, &delta);
+    dist = PSVECMag(&delta);
+    if (dist > lbl_804D268C) {
+        return;
+    }
+    fade = 1.0f - (dist - lbl_804D2688) / (lbl_804D268C - lbl_804D2688);
+    if (fade < 0.0f) {
+        fade = 0.0f;
+    } else if (fade > 1.0f) {
+        fade = 1.0f;
+    }
+    alpha = (int)(64.0f * fade / lbl_804D2694);
+    width = 0.5f * (__fabsf(box->max.x) + __fabsf(box->min.x));
+    height = 0.5f * (__fabsf(box->max.y) + __fabsf(box->min.y));
+    size = width > height ? width : height;
+    PlaceToMtxTranspose(place, &mtx);
+    PSMTXRotRad(&rotX, 'X', 0.017453292f * (-90.0f * (0.5f * (box->max.y + box->min.y) / height)));
+    PSMTXRotRad(&rotY, 'Y', 0.017453292f * (90.0f * (0.5f * (box->max.x + box->min.x) / width)));
+    PSMTXConcat(&rotY, &rotX, &rot);
+    PSMTXScale(&scale, 0.14375f * (0.65f * width + 0.35f * height), 0.14375f * (0.35f * width + 0.65f * height),
+               0.14375f * (0.5f * size));
+    PSMTXConcat(&mtx, &rot, &mtx);
+    PSMTXConcat(&mtx, &scale, &mtx);
+    PSMTXScale(&shrink, lbl_804D2690, lbl_804D2690, lbl_804D2690);
+    GfxSetVtxDesc(7);
+    GfxSetMaterial(0);
+    fn_8010CF00();
+    GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+    GXSetAlphaUpdate(1);
+    GXSetTevKColor(GX_KCOLOR0, lbl_804D620C);
+    for (i = 0; i < lbl_804D2694; i++) {
+        fn_80009324(&mtx, 0);
+        GXSetColorUpdate(0);
+        GXSetZMode(0, GX_LEQUAL, 0);
+        GfxSetCullMode(1);
+        GfxSetBlendMode(2, 1, 1, 3);
+        GXSetDstAlpha(1, 0);
+        ModelMeshPrimsDraw(mesh);
+        GXSetZMode(1, GX_GREATER, 0);
+        GfxSetCullMode(2);
+        GXSetDstAlpha(1, alpha);
+        ModelMeshPrimsDraw(mesh);
+        GfxSetCullMode(1);
+        GXSetDstAlpha(1, 0);
+        ModelMeshPrimsDraw(mesh);
+        GXSetColorUpdate(1);
+        GXSetZMode(0, GX_LEQUAL, 0);
+        GfxSetBlendMode(1, 6, 7, 3);
+        GXSetDstAlpha(1, 0);
+        ModelMeshPrimsDraw(mesh);
+        PSMTXConcat(&mtx, &shrink, &mtx);
+    }
+    GXSetDstAlpha(0, 0);
+}
 
 void fn_8003F0D4(u32 id) {
     int idx;
@@ -1519,12 +1659,9 @@ struct ModelDeferred {
     int cull;           // 0x2C0
 };
 
-extern int lbl_804D3FFC;    // triangle counter
-extern int lbl_804D4374;    // draw through fn_8004393C instead of the display list
 extern int lbl_804D4368;    // skip the queued instances
 extern float lbl_804D26CC;
 extern "C" {
-void fn_8004393C(ModelPrim* prim);
 void fn_80042F18(void* p);
 u32 fn_80010000(int id);
 u32 fn_800102F8(int id);
@@ -1543,7 +1680,6 @@ void fn_80095D60(GXTexObj* tex, short* rect, float level);
 void fn_80095AD8(int level, GXTexObj* tex, short* rect);
 void fn_800959C8(GXTexObj* tex, short* rect, float phase, float step);
 }
-void GfxSetMaterial(void* material);
 void GfxSetCopyFilter(int mode);
 void GfxSetLightingEnable(int on, int* out);
 int GfxSetSrcsAndColor(int* srcs, GfxMaterial* out);
@@ -1568,24 +1704,6 @@ static inline void ModelLoadPrimMtx(ModelPrim* prim) {
         GXLoadPosMtxIndx((u16)prim->ids[i], slot);
         GXLoadNrmMtxIndx3x3((u16)prim->ids[i], slot);
         slot += 3;
-    }
-}
-
-// Counts the triangles of a primitive and submits it (the same block in the same four places).
-static inline void ModelPrimDraw(ModelPrim* prim) {
-    if (prim->flags & 1) {
-        lbl_804D3FFC += prim->count / 3;
-    } else {
-        lbl_804D3FFC += prim->count - 2;
-    }
-    if (lbl_804D4374 == 0) {
-        GXSetArray(GX_VA_POS, prim->verts, 12);
-        GXSetArray(GX_VA_NBT, prim->normals, 12);
-        GXSetArray(GX_VA_CLR0, prim->colors, 4);
-        GXSetArray(GX_VA_TEX0, prim->uvs, 4);
-        GXCallDisplayList(prim->recs, prim->listSize);
-    } else {
-        fn_8004393C(prim);
     }
 }
 
