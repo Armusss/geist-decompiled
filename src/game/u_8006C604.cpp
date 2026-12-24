@@ -1443,6 +1443,29 @@ extern "C" void fn_8016F018(int handle, int value);
 extern "C" int lbl_804D452C;
 extern "C" int lbl_804D4530;
 
+// Moves a loop volume towards `limit` (at most 0x1000) by 1.25 per time unit.
+static inline void PlayerFxVolumeApproach(int* volume, int limit, float dt)
+{
+    int target = 0x1000;
+    int cur;
+
+    if (limit < 0x1000)
+        target = limit;
+    cur = *volume;
+    if (target < cur)
+    {
+        *volume = cur - (int)(1.25f * dt);
+        if (*volume < target)
+            *volume = target;
+    }
+    else
+    {
+        *volume = cur + (int)(1.25f * dt);
+        if (*volume > target)
+            *volume = target;
+    }
+}
+
 // Ticks the two effect handles a player carries while holding an item (the
 // charge sparkle at 0x708 and the pick-up glow at 0x710): starts / stops the
 // effects and ramps their intensity toward a speed-dependent cap. Field
@@ -1452,8 +1475,6 @@ void PlayerGunFxUpdate(float dt, void* owner)
 {
     u8* p = (u8*)owner;
     int limit;
-    int target;
-    int cur;
 
     if (PlayerInHost((Actor*)p) != 0)
     {
@@ -1472,23 +1493,7 @@ void PlayerGunFxUpdate(float dt, void* owner)
             limit = (int)(1500.0f +
                           (2596.0f * *(float*)(p + 0x65C)) /
                               *(float*)(*(int*)(p + 0x738) + 8));
-            target = 0x1000;
-            if (limit < 0x1000)
-                target = limit;
-
-            cur = *(int*)(p + 0x714);
-            if (target < cur)
-            {
-                *(int*)(p + 0x714) = cur - (int)(1.25f * dt);
-                if (*(int*)(p + 0x714) < target)
-                    *(int*)(p + 0x714) = target;
-            }
-            else
-            {
-                *(int*)(p + 0x714) = cur + (int)(1.25f * dt);
-                if (*(int*)(p + 0x714) > target)
-                    *(int*)(p + 0x714) = target;
-            }
+            PlayerFxVolumeApproach((int*)(p + 0x714), limit, dt);
 
             if (*(int*)(p + 0x314) != 0)
                 *(int*)(p + 0x714) = 0;
@@ -1522,23 +1527,7 @@ void PlayerGunFxUpdate(float dt, void* owner)
         limit = (int)(3200.0f +
                       (896.0f * *(float*)(p + 0x65C)) /
                           *(float*)(*(int*)(p + 0x738) + 8));
-        target = 0x1000;
-        if (limit < 0x1000)
-            target = limit;
-
-        cur = *(int*)(p + 0x70C);
-        if (target < cur)
-        {
-            *(int*)(p + 0x70C) = cur - (int)(1.25f * dt);
-            if (*(int*)(p + 0x70C) < target)
-                *(int*)(p + 0x70C) = target;
-        }
-        else
-        {
-            *(int*)(p + 0x70C) = cur + (int)(1.25f * dt);
-            if (*(int*)(p + 0x70C) > target)
-                *(int*)(p + 0x70C) = target;
-        }
+        PlayerFxVolumeApproach((int*)(p + 0x70C), limit, dt);
 
         if (*(int*)(p + 0x708) != -1)
             fn_8016F018(*(int*)(p + 0x708), *(int*)(p + 0x70C));
@@ -3074,9 +3063,7 @@ int PlayerApplyFrameOffset(Player* player)
     Mtx34 mtx;
     int host;
 
-    offset[0] = 0.0f;
-    offset[1] = *(float*)(*(u8**)(p + 0x738) + 0x74);
-    offset[2] = 0.0f;
+    VecSet((Vec3*)offset, 0.0f, *(float*)(*(u8**)(p + 0x738) + 0x74), 0.0f);
 
     fn_800A0168(&mtx, (Mtx34*)(p + 0x1C0));
     fn_800A0030(offset, &mtx, offset);
