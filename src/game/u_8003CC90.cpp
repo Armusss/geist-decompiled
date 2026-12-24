@@ -2639,13 +2639,20 @@ static inline u16 ModelVertexIndex(ModelPrim* prim, int offset) {
 // Sends one display list vertex as direct data, half transparent. Inline (retail repeats this block, with every
 // pointer of the primitive read again, twelve times in fn_8004393C).
 static inline void ModelVertexSend(ModelPrim* prim, int offset) {
+    short* uv;
+    GXColor* color;
+    Vec3* tangent;
+    Vec3* binormal;
+    Vec3* normal;
+    Vec3* pos;
     u8* v = prim->recs + offset + 11;
-    Vec3* pos = (Vec3*)prim->verts + ((v[1] << 8) | v[2]);
-    Vec3* normal = &prim->normals[(v[3] << 8) | v[4]];
-    Vec3* binormal = &prim->normals[(v[5] << 8) | v[6]];
-    Vec3* tangent = &prim->normals[(v[7] << 8) | v[8]];
-    GXColor* color = &prim->colors[(v[9] << 8) | v[10]];
-    short* uv = &prim->uvs[((v[11] << 8) | v[12]) * 2];
+
+    pos = (Vec3*)prim->verts + ((v[1] << 8) | v[2]);
+    normal = &prim->normals[(v[3] << 8) | v[4]];
+    binormal = &prim->normals[(v[5] << 8) | v[6]];
+    tangent = &prim->normals[(v[7] << 8) | v[8]];
+    color = &prim->colors[(v[9] << 8) | v[10]];
+    uv = &prim->uvs[((v[11] << 8) | v[12]) * 2];
 
     GXMatrixIndex1u8(v[0]);
     GXPosition3f32(pos->x, pos->y, pos->z);
