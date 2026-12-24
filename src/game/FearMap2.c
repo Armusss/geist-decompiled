@@ -1380,14 +1380,16 @@ int ObjMenuAdvance(float dt) {
         } else {
             limit = 0.0f;
         }
-        if (t <= limit) {
-            ok = 0;
-        } else if (e->timer > 0.0f) {
-            ok = 0;
-            e->timer = e->timer - dt;
-            if (e->timer < 0.0f) {
-                e->timer = 0.0f;
+        if (t > limit) {
+            if (e->timer > 0.0f) {
+                ok = 0;
+                e->timer = e->timer - dt;
+                if (e->timer < 0.0f) {
+                    e->timer = 0.0f;
+                }
             }
+        } else {
+            ok = 0;
         }
         e++;
     }
