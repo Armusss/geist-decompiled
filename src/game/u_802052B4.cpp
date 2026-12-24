@@ -231,8 +231,18 @@ void EulerNormalize(Vec3* out, Vec3* in);
 void ActorSetPlacement(Actor* a, PlaceF* place);
 
 // 3x4 fixed-point matrix payload used by message 0x411.
+// Orientation and position, copied as the two aggregates retail's load/store grouping shows.
+struct MatRot {
+    s32 m[9];
+};
+
+struct MatPos {
+    s32 v[3];
+};
+
 struct Mat {
-    s32 m[12];
+    MatRot rot;
+    MatPos pos;
 };
 
 // Payload for the 0x405/0x40a/0x411 handlers.
@@ -821,27 +831,73 @@ void TurretUpdate(Actor* self, float dt)
 
 // Message handler for the turret's possessable behaviour: the weapon and
 // animation messages are handled here, everything else is forwarded.
+static inline int TurretRefuseUse(Msg411* m)
+{
+    Actor* a = m->actor;
+
+    if (a->beh->state == 1 || a->beh->mode == 3) {
+        m->base = 0;
+        return 1;
+    }
+    return 0;
+}
+
 int TurretPossessableMsg(Actor* self, int msg, void* data, int arg)
 {
     switch (msg) {
     case 0x407:
         return TurretWeaponUpdate((TurretWeaponMsg*)data);
 
+    case 0x40a:
+        if (TurretRefuseUse((Msg411*)data)) {
+            return 1;
+        }
+        break;
+
     case 0x405:
-        ((Msg411*)data)->mat.m[0] = 0;
+        ((Msg411*)data)->mat.rot.m[0] = 0;
         return 1;
 
     case 3:
     case 4:
         return 0;
 
-    case 0x40a: {
-        Actor* a = ((Msg411*)data)->actor;
-        if (a->beh->state == 1 || a->beh->mode == 3) {
-            ((Msg411*)data)->base = 0;
+    case 0x41d:
+        if (TurretGunCommand(data)) {
             return 1;
         }
         break;
+
+    case 0x41e:
+        if (TurretQueryState(data)) {
+            return 1;
+        }
+        break;
+
+    case 0x413: {
+        Msg413* m = (Msg413*)data;
+        Actor* a = m->dest;
+        if (a != 0) {
+            Mtx34 mtx;
+            ActorGetMatrix(&mtx, m->src);
+            PlacementToMatrix((Mtx34*)a, (PlaceF*)&mtx);
+            ActorSetPlacement(a, (PlaceF*)&mtx);
+            if (a->field11c != 0) {
+                fn_800A0168(&mtx, &mtx);
+                fn_801D52E0(a->field11c, &mtx);
+            }
+            a->fieldac |= 0x800000;
+            return 1;
+        }
+        return 0;
+    }
+
+    case 0xc07: {
+        Actor* a = ((Msg413*)data)->dest;
+        TurretBeh* beh = a->beh;
+        int r = ActorDefaultMsg((Actor*)a->id, 0xc07, data, 0);
+        ActorGetMatrix((Mtx34*)&beh->place, a);
+        return r;
     }
 
     case 0x411: {
@@ -868,44 +924,6 @@ int TurretPossessableMsg(Actor* self, int msg, void* data, int arg)
             }
         }
         return 1;
-    }
-
-    case 0x413: {
-        Msg413* m = (Msg413*)data;
-        Actor* a = m->dest;
-        if (a == 0) {
-            return 0;
-        }
-        Mtx34 mtx;
-        ActorGetMatrix(&mtx, m->src);
-        PlacementToMatrix((Mtx34*)a, (PlaceF*)&mtx);
-        ActorSetPlacement(a, (PlaceF*)&mtx);
-        if (a->field11c != 0) {
-            fn_800A0168(&mtx, &mtx);
-            fn_801D52E0(a->field11c, &mtx);
-        }
-        a->fieldac |= 0x800000;
-        return 1;
-    }
-
-    case 0x41d:
-        if (TurretGunCommand(data)) {
-            return 1;
-        }
-        break;
-
-    case 0x41e:
-        if (TurretQueryState(data)) {
-            return 1;
-        }
-        break;
-
-    case 0xc07: {
-        Actor* a = ((Msg413*)data)->dest;
-        TurretBeh* beh = a->beh;
-        int r = ActorDefaultMsg((Actor*)a->id, 0xc07, data, 0);
-        ActorGetMatrix((Mtx34*)&beh->place, a);
-        return r;
     }
 
     case 0xc14:
