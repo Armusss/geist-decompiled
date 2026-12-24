@@ -4,14 +4,50 @@
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include "game/types.h"
+#include "game/msg.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned long u32;
 
+// Ring of trail vertices (0x24 bytes, see u_8013A3D4.cpp).
+struct TrailBuffer {
+    float* verts;       // 0x00
+    int count;          // 0x04
+    int end;            // 0x08
+    int max;            // 0x0C
+    u8 base[4];         // 0x10
+    float step[4];      // 0x14
+};
+
+struct ShotTrail {
+    TrailBuffer buf;    // 0x00
+    Vec3 verts[40];     // 0x24
+};
+
+// Head of the homing target (the actor of the 0x400 reply).
+struct ShotTarget {
+    Mtx33 rot;          // 0x00
+    IVec3 pos;          // 0x24
+    u8 pad30[0x10];     // 0x30
+    IVec3* bounds;      // 0x40
+};
+
+// Message 0x407: damage to the actor that was hit (0x5C bytes, as in u_801E241C).
+struct GhostShotHitMsg {
+    void* actor;        // 0x00
+    int unk04;          // 0x04
+    int from;           // 0x08
+    float damage;       // 0x0C
+    int unk10;          // 0x10
+    int type;           // 0x14
+    IVec3 pos;          // 0x18
+    u8 pad24[0x38];     // 0x24
+};
+
 struct GhostShot {
-    u8 unk000[0x204];
-    u8 unk204[0x204];
+    ShotTrail trailA;   // 0x000
+    ShotTrail trailB;   // 0x204
     Vec3 v408;          // 0x408
     Vec3 v414;          // 0x414
     Vec3 v420;          // 0x420
@@ -47,23 +83,23 @@ static u32 sShotActive[3];              // 0x804958D0
 static GhostShot* sShots[65];           // 0x804958DC
 
 // helpers shared with the effect/draw code (addresses in comments)
-void* fn_80024834(void* list, int size, void* mask, int count); // 0x80024834
-void fn_80024794(void* obj, void* list, void* mask, int count);  // 0x80024794
+void* ListAlloc(void** list, int size, u32* bits, int count);   // 0x80024834
+void ListRemoveFree(void* p, void** list, u32* bits, int count); // 0x80024794
 int AssetFind(u32 a, u32 b);                                    // 0x8007EB34
 extern "C" int rand(void);                                      // 0x802F2CFC
 extern "C" float fn_800A1394(float x);                                     // 0x800A1394
 extern "C" float fn_800A1418(float x);                                     // 0x800A1418
-extern "C" void* fn_8016F120(void* fx, int* pos);                          // 0x8016F120
+extern "C" void* fn_8016F120(void* fx, IVec3* pos);                        // 0x8016F120
 void* FxFind(const char* name);                                 // 0x80170834
-float fn_80100EB0(float f, void* a, void* b, void* c, void* d, void* out); // 0x80100EB0
-void fn_8013A3D4(void);                                         // 0x8013A3D4
-void fn_8013A834(void* pos, float a, float b, u8 r, u8 g, u8 b2, u8 al); // 0x8013A834
-void fn_8013AC68(int asset, int mode);                          // 0x8013AC68
-void fn_8013B208(void* obj, u8 r, u8 g, u8 b, u8 a);            // 0x8013B208
-void fn_8013B5D4(void);                                         // 0x8013B5D4
-void fn_8013B6F8(float f, int a, int b);                        // 0x8013B6F8
-void fn_8013C76C(void* obj, void* pos);                         // 0x8013C76C
-void fn_8013C7D4(void* obj, void* dst, int n, int, int, int, int, int, int, int, int); // 0x8013C7D4
+void SplineHermiteEval(float t, Vec3* p0, Vec3* m0, Vec3* p1, Vec3* m1, Vec3* out); // 0x80100EB0
+void Draw3DEnd(void);                                           // 0x8013A3D4
+void DrawWorldQuadFlipped(float size, float angle, float* pos, u8 r, u8 g, u8 b, u8 a); // 0x8013A834
+void Draw3DBegin(int tex, void* mtx);                           // 0x8013AC68
+void DrawTrailRing(TrailBuffer* p, u8 r, u8 g, u8 b, u8 a);     // 0x8013B208
+void DrawDisableTexOffsets(void);                               // 0x8013B5D4
+void Draw3DBeginLine(int tex, void* mtx, float width);          // 0x8013B6F8
+void TrailBufferPush(TrailBuffer* trail, float* pos);           // 0x8013C76C
+void TrailBufferInit(TrailBuffer* p, float* verts, u32 max, u32 r, u32 g, u32 b, u32 a, u8 r2, u8 g2, u8 b2, u8 a2); // 0x8013C7D4
 
 void DrawFlush(void);                                           // 0x8013C030
 void DrawVertex(u8, u8, u8, u8, float, float, float, float);    // 0x8013C034
@@ -74,7 +110,7 @@ void Draw2DBegin(void);                                         // 0x8013C6F0
 
 extern "C" float fn_800E1020(Vec3* v);                                     // 0x800E1020
 extern "C" void fn_800E1098(float f, void* a, void* b);                    // 0x800E1098
-int fn_80015B64(int a, void* b, void* c);                       // 0x80015B64
+int ViewFrustumBoxTest(IVec3* bounds, void* mtx, IVec3* point); // 0x80015B64
 extern "C" int SendMsg(int to, int msg, void* data);            // 0x800265D4
 extern "C" void* fn_800C9414(void);                                        // 0x800C9414
 int VarEventInt(int a, u32 ev);                                 // 0x800DEF3C
@@ -88,7 +124,7 @@ extern int lbl_804D512C;
 extern short lbl_804D5122;
 extern float gAspectScale;                                      // 0x804D2520
 
-static const float sGhostTimeScale = 1.5f;
+static float sGhostTimeScale = 1.5f;
 
 int GhostShotSpawnBurst(float a, float b, float c, int d, Vec3* p5, Vec3* p6, Vec3* p7,
                         Vec3* p8, Vec4* p9, Vec4* p10, int k, int l, int m, int n, Vec3* opt);
@@ -103,27 +139,27 @@ void GhostShotDrawAll(void) {
         if (sShotActive[i / 32] & (1 << (i & 31))) {
             int col;
 
-            fn_8013B6F8((float)sShots[i]->i4c0, -4, 0);
+            Draw3DBeginLine(-4, 0, (float)sShots[i]->i4c0);
             if (sShots[i]->c47c.x == 0.0f) {
                 col = 0xaa;
             } else {
                 col = 0xff;
             }
-            fn_8013B208(sShots[i], col, col, col, col);
+            DrawTrailRing(&sShots[i]->trailA.buf, col, col, col, col);
             if (sShots[i]->i4d0 != 0) {
-                fn_8013B208(sShots[i], col, col, col, col);
+                DrawTrailRing(&sShots[i]->trailA.buf, col, col, col, col);
             }
-            fn_8013B5D4();
-            fn_8013B6F8((float)sShots[i]->i4c4, -4, 0);
-            fn_8013B208(sShots[i]->unk204, col, col, col, col);
-            fn_8013B5D4();
+            DrawDisableTexOffsets();
+            Draw3DBeginLine(-4, 0, (float)sShots[i]->i4c4);
+            DrawTrailRing(&sShots[i]->trailB.buf, col, col, col, col);
+            DrawDisableTexOffsets();
 
             {
                 GhostShot* o = sShots[i];
                 Vec3 pos;
                 float alpha;
 
-                fn_80100EB0(o->f4a8, &o->v408, &o->v414, &o->v420, &o->v438, &pos);
+                SplineHermiteEval(o->f4a8, &o->v408, &o->v414, &o->v420, &o->v438, &pos);
                 if (o->count == 0) {
                     if (o->i4d0 != 0) {
                         alpha = 300.0f;
@@ -136,8 +172,8 @@ void GhostShotDrawAll(void) {
                     alpha = 487.5f * ((40.0f - (float)o->count) / 40.0f);
                 }
 
-                fn_8013AC68(o->asset, 0);
-                fn_8013A834(&pos, alpha, 0.0f,
+                Draw3DBegin(o->asset, 0);
+                DrawWorldQuadFlipped(alpha, 0.0f, &pos.x,
                             (u8)(int)(o->c47c.x * (float)col),
                             (u8)(int)(o->c47c.y * (float)col),
                             (u8)(int)(o->c47c.z * (float)col),
@@ -146,7 +182,7 @@ void GhostShotDrawAll(void) {
                     {
                         float t = o->f478 / o->f474;
 
-                        fn_8013A834(&o->v45c, 121.875f, 0.0f,
+                        DrawWorldQuadFlipped(121.875f, 0.0f, &o->v45c.x,
                                     (u8)(int)(255.0f * (o->c47c.x * t)),
                                     (u8)(int)(255.0f * (o->c47c.y * t)),
                                     (u8)(int)(255.0f * (o->c47c.z * t)),
@@ -155,194 +191,268 @@ void GhostShotDrawAll(void) {
                     {
                         float t = o->f478 / o->f474;
 
-                        fn_8013A834(&o->v45c, 48.75f, 0.0f,
+                        DrawWorldQuadFlipped(48.75f, 0.0f, &o->v45c.x,
                                     (u8)(int)(255.0f * (o->c47c.x * t)),
                                     (u8)(int)(255.0f * (o->c47c.y * t)),
                                     (u8)(int)(255.0f * (o->c47c.z * t)),
                                     (u8)(int)((float)col * t));
                     }
                 }
-                fn_8013A3D4();
-                fn_8013AC68(o->asset, 0);
+                Draw3DEnd();
+                Draw3DBegin(o->asset, 0);
                 if (o->count > 0 && i % 3 == 0) {
-                    { float h = alpha; h *= 0.5f; fn_8013A834(&pos, h, 0.0f, col, col, col, col / 2); }
+                    { float h = alpha; h *= 0.5f; DrawWorldQuadFlipped(h, 0.0f, &pos.x, col, col, col, col / 2); }
                 } else if (o->count == 0) {
-                    { float h = alpha; h *= 0.5f; fn_8013A834(&pos, h, 0.0f, col, col, col, col); }
+                    { float h = alpha; h *= 0.5f; DrawWorldQuadFlipped(h, 0.0f, &pos.x, col, col, col, col); }
                 }
-                fn_8013A3D4();
+                Draw3DEnd();
             }
         }
     }
 }
 
+// Square root through the reciprocal square root estimate. Retail has the paired-single asm block
+// (lfs/ps_rsqrte/ps_res/stfs); kept in C while the unit does not fully match.
+inline float FastSqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = __fres(__frsqrte(x));
+    }
+    return r;
+}
+
+static inline float RandUnit(void) {
+    return (float)rand() / 32767.0f;
+}
+
+// The homing point is the target plus a random offset. Both helpers appear twice in GhostShotUpdateAll
+// as identical blocks: once before the flight loop and once at the end of every step.
+static inline void GhostShotAimAtActor(GhostShot* o, const Msg400* info) {
+    const ShotTarget* target;
+    float dx, dy, dz;
+
+    if (o->i4d0 == 0) {
+        dx = 2.0f * o->f4b0 * RandUnit() - o->f4b0;
+        dy = 2.0f * o->f4b0 * RandUnit() - o->f4b0;
+        dz = 2.0f * o->f4b0 * RandUnit() - o->f4b0;
+        target = (ShotTarget*)info->actor;
+        o->v420.x = (float)target->pos.x;
+        o->v420.y = (float)target->pos.y;
+        o->v420.z = (float)target->pos.z;
+        o->v420.x += dx;
+        o->v420.y += dy;
+        o->v420.z += dz;
+    } else {
+        dx = o->f4b0 * 0.5f * RandUnit() - o->f4b0 * 0.25f;
+        dy = o->f4b0 * 0.5f * RandUnit() - o->f4b0 * 0.25f;
+        dz = o->f4b0 * 0.5f * RandUnit() - o->f4b0 * 0.25f;
+        target = (ShotTarget*)info->actor;
+        o->v420.x = (float)target->pos.x;
+        o->v420.y = (float)target->pos.y;
+        o->v420.z = (float)target->pos.z;
+        o->v420.x += dx;
+        o->v420.y += dy;
+        o->v420.z += dz;
+    }
+}
+
+static inline void GhostShotAimAtPoint(GhostShot* o) {
+    float dx, dy, dz;
+
+    if (o->i4d0 == 0) {
+        dx = 2.0f * o->f4b0 * RandUnit() - o->f4b0;
+        dy = 2.0f * o->f4b0 * RandUnit() - o->f4b0;
+        dz = 2.0f * o->f4b0 * RandUnit() - o->f4b0;
+        o->v420.x = o->v42c.x + dx;
+        o->v420.y = o->v42c.y + dy;
+        o->v420.z = o->v42c.z + dz;
+    } else {
+        dx = o->f4b0 * 0.5f * RandUnit() - o->f4b0 * 0.25f;
+        dy = o->f4b0 * 0.5f * RandUnit() - o->f4b0 * 0.25f;
+        dz = o->f4b0 * 0.5f * RandUnit() - o->f4b0 * 0.25f;
+        o->v420.x = o->v42c.x + dx;
+        o->v420.y = o->v42c.y + dy;
+        o->v420.z = o->v42c.z + dz;
+    }
+}
+
 // 0x8018D79C
 int GhostShotUpdateAll(float dt) {
-    float scale = 120.0f * dt;
-    GhostShot** pp = sShots;
+    float steps = 120.0f * dt;
     int i;
 
-    for (i = 0; i < 64; i++, pp++) {
-        u32 bits = 1 << (i % 32);
+    for (i = 0; i < 64; i++) {
+        if ((sShotActive[i / 32] & (1 << (i & 31))) && sShots[i]->f478 > 0.0f) {
+            float t = dt / 1000.0f;
+            GhostShot* o = sShots[i];
+            float dx = o->v468.x * t;
+            float dy = o->v468.y * t;
+            float dz = o->v468.z * t;
 
-        if (sShotActive[i / 32] & bits) {
-            GhostShot* o = *pp;
+            o->v45c.x += dx;
+            o->v45c.y += dy;
+            o->v45c.z += dz;
+            sShots[i]->f478 -= dt;
+        }
+        if (sShotActive[i / 32] & (1 << (i & 31))) {
+            GhostShot* o = sShots[i];
+            float dist = o->f4ac * dt / 1000.0f;
+            Msg400 info;
+            IVec3 cell;
+            Vec3 pos;
+            float lastX, lastY, lastZ;
+            float radiusSq;
+            int blocked;
 
-            if (o->f478 > 0.0f) {
-                float t = dt / 1000.0f;
+            if (o->state == -1) {
+                // The shot has ended: let the trails run out, then free it.
+                int n;
+                int j;
 
-                o->v45c.x += o->v468.x * t;
-                o->v45c.y += o->v468.y * t;
-                o->v45c.z += o->v468.z * t;
-                o->f478 -= dt;
+                SplineHermiteEval(o->f4a8, &o->v408, &o->v414, &o->v420, &o->v438, &pos);
+                n = (int)(steps / 1000.0f);
+                for (j = 0; j < n; j++) {
+                    TrailBufferPush(&o->trailA.buf, &pos.x);
+                    TrailBufferPush(&o->trailB.buf, &pos.x);
+                    o->count++;
+                }
+                if (o->count >= 40) {
+                    ListRemoveFree(o, (void**)sShots, sShotActive, 64);
+                }
+                continue;
             }
-            if (sShotActive[i / 32] & bits) {
-                int state = o->state;
-                float speed = o->f4ac * dt / 1000.0f;
+            if (o->state != -2) {
+                if (SendMsg(o->state, 0x400, &info) == 0) {
+                    ListRemoveFree(o, (void**)sShots, sShotActive, 64);
+                    continue;
+                }
+                GhostShotAimAtActor(o, &info);
+            } else {
+                GhostShotAimAtPoint(o);
+            }
 
-                if (state == -1) {
-                    Vec3 pos;
-                    int n;
+            pos.x = lastX = o->v450.x;
+            pos.y = lastY = o->v450.y;
+            pos.z = lastZ = o->v450.z;
+            blocked = 0;
+            radiusSq = o->f4d4 * o->f4d4;
+            while (dist > 1.1920929e-7f && o->f4a8 < 1.0f && blocked == 0) {
+                Vec3 delta;
 
-                    fn_80100EB0(o->f4a8, &o->v408, &o->v414, &o->v420, &o->v438, &pos);
-                    n = (int)(scale / 1000.0f);
-                    for (state = 0; state < n; state++) {
-                        fn_8013C76C(o, &pos);
-                        fn_8013C76C(o->unk204, &pos);
-                        o->count++;
-                    }
-                    if (o->count > 39) {
-                        fn_80024794(o, sShots, sShotActive, 64);
-                    }
-                } else if (state == -2) {
-                    if (o->i4d0 == 0) {
-                        o->v420.x = o->v42c.x + (2.0f * o->f4b0 * ((float)rand() / 32767.0f) - o->f4b0);
-                        o->v420.y = o->v42c.y + (2.0f * o->f4b0 * ((float)rand() / 32767.0f) - o->f4b0);
-                        o->v420.z = o->v42c.z + (2.0f * o->f4b0 * ((float)rand() / 32767.0f) - o->f4b0);
-                    } else {
-                        o->v420.x = o->v42c.x + (0.5f * o->f4b0 * ((float)rand() / 32767.0f)
-                                                 - o->f4b0 * 0.25f);
-                        o->v420.y = o->v42c.y + (0.5f * o->f4b0 * ((float)rand() / 32767.0f)
-                                                 - o->f4b0 * 0.25f);
-                        o->v420.z = o->v42c.z + (0.5f * o->f4b0 * ((float)rand() / 32767.0f)
-                                                 - o->f4b0 * 0.25f);
-                    }
+                o->f4a8 += 1.0f / 52.0f;
+                if (o->f4a8 > 1.0f) {
+                    o->f4a8 = 1.0f;
+                }
+                SplineHermiteEval(o->f4a8, &o->v408, &o->v414, &o->v420, &o->v438, &pos);
+                TrailBufferPush(&o->trailA.buf, &pos.x);
+                TrailBufferPush(&o->trailB.buf, &pos.x);
+                delta.x = pos.x - lastX;
+                delta.y = pos.y - lastY;
+                delta.z = pos.z - lastZ;
+                lastX = pos.x;
+                lastY = pos.y;
+                lastZ = pos.z;
+                dist -= fn_800E1020(&delta);
+                if (o->state != -2) {
+                    cell.x = (int)pos.x;
+                    cell.y = (int)pos.y;
+                    cell.z = (int)pos.z;
+                    blocked = ViewFrustumBoxTest(((ShotTarget*)info.actor)->bounds, info.actor, &cell);
                 } else {
-                    int msg[8];
-                    int hit = SendMsg(state, 0x400, msg);
+                    blocked = 0;
+                }
+                if (o->i4d0 != 0) {
+                    float dy = o->v420.y - pos.y;
+                    float dx = o->v420.x - pos.x;
+                    float dz = o->v420.z - pos.z;
+                    float distSq = dx * dx + dy * dy + dz * dz;
 
-                    if (hit == 0) {
-                        fn_80024794(o, sShots, sShotActive, 64);
+                    if (distSq < radiusSq) {
+                        // Close to the target: split into smaller shots.
+                        float d = FastSqrt(distSq);
+                        IVec3 fxPos;
+                        int j;
+
+                        for (j = 0; j < o->i4d8; j++) {
+                            Vec3 dir;
+
+                            dir.x = 2.0f * RandUnit() - 1.0f;
+                            dir.y = 2.0f * RandUnit() - 1.0f;
+                            dir.z = 2.0f * RandUnit() - 1.0f;
+                            dir.z /= 2.5f;
+                            fn_800E1098(3.5f * d * (0.25f + RandUnit()), &dir, &dir);
+                            fn_800E1098(1.3f * d * (1.0f + RandUnit()), &o->v444, &o->v444);
+                            if (o->state != -2) {
+                                GhostShotSpawn(2.0f * d, 10.0f + 90.0f * d / 5000.0f, 0.0f, o->i49c, &pos,
+                                               &dir, o->state, &o->v444, &o->c47c, &o->c48c, o->i4c8,
+                                               o->i4cc, 0, 0, 0);
+                            } else {
+                                GhostShotSpawnBurst(2.0f * d, 10.0f + 90.0f * d / 5000.0f, 0.0f, o->i49c,
+                                                    &pos, &dir, &o->v42c, &o->v444, &o->c47c, &o->c48c,
+                                                    o->i4c8, o->i4cc, 0, 0, 0);
+                            }
+                        }
+                        fxPos.x = (int)pos.x;
+                        fxPos.y = (int)pos.y;
+                        fxPos.z = (int)pos.z;
+                        fn_8016F120(FxFind("Ghost_apart"), &fxPos);
+                        ListRemoveFree(o, (void**)sShots, sShotActive, 64);
                         continue;
                     }
-                    if (o->i4d0 == 0) {
-                        o->v420.x = (float)msg[0] + (2.0f * o->f4b0 * ((float)rand() / 32767.0f)
-                                                   - o->f4b0);
-                        o->v420.y = (float)msg[1] + (2.0f * o->f4b0 * ((float)rand() / 32767.0f)
-                                                   - o->f4b0);
-                        o->v420.z = (float)msg[2] + (2.0f * o->f4b0 * ((float)rand() / 32767.0f)
-                                                   - o->f4b0);
-                    } else {
-                        o->v420.x = (float)msg[0] + (0.5f * o->f4b0 * ((float)rand() / 32767.0f)
-                                                    - o->f4b0 * 0.25f);
-                        o->v420.y = (float)msg[1] + (0.5f * o->f4b0 * ((float)rand() / 32767.0f)
-                                                    - o->f4b0 * 0.25f);
-                        o->v420.z = (float)msg[2] + (0.5f * o->f4b0 * ((float)rand() / 32767.0f)
-                                                    - o->f4b0 * 0.25f);
-                    }
                 }
-                {
-                    Vec3 old = o->v450;
-                    int done = 0;
-
-                    while (speed > 1.1920929e-7f && o->f4a8 < 1.0f && done == 0) {
-                        Vec3 pos;
-
-                        o->f4a8 += 3.5f;
-                        if (o->f4a8 > 1.0f) {
-                            o->f4a8 = 1.0f;
-                        }
-                        fn_80100EB0(o->f4a8, &o->v408, &o->v414, &o->v420, &o->v438, &pos);
-                        fn_8013C76C(o, &pos);
-                        fn_8013C76C(o->unk204, &pos);
-                        {
-                            Vec3 delta;
-
-                            delta.x = pos.x - old.x;
-                            delta.y = pos.y - old.y;
-                            delta.z = pos.z - old.z;
-                            speed -= fn_800E1020(&delta);
-                        }
-                        if (o->state != -2) {
-                            int ipos[3];
-
-                            ipos[0] = (int)pos.x;
-                            ipos[1] = (int)pos.y;
-                            ipos[2] = (int)pos.z;
-                            done = fn_80015B64(*(int*)(o->unk000 + 0x40), o->unk000, ipos);
-                        }
-                        old = pos;
-                        if (o->state == -2) {
-                            continue;
-                        }
-                        if (o->i4d0 == 0
-                            || (o->v420.x - pos.x) * (o->v420.x - pos.x)
-                                   + (o->v420.y - pos.y) * (o->v420.y - pos.y)
-                                   + (o->v420.z - pos.z) * (o->v420.z - pos.z) > o->f4d4 * o->f4d4) {
-                            continue;
-                        }
-                        if (o->state == -2) {
-                            break;
-                        }
-                        {
-                            int n2 = o->i4d8;
-                            int j;
-
-                            for (j = 0; j < n2; j++) {
-                                Vec3 d;
-
-                                d.x = 3.5f * ((float)rand() / 32767.0f) - 1.0f;
-                                d.y = 3.5f * ((float)rand() / 32767.0f) - 1.0f;
-                                d.z = (3.5f * ((float)rand() / 32767.0f) - 1.0f) / 2.5f;
-                                fn_800E1098(1.3f * (1.0f + (float)rand() / 32767.0f), &d, &d);
-                                {
-                                    float sp = 1.3f * (1.0f + (float)rand() / 32767.0f);
-                                    fn_800E1098(sp, &o->v444, &o->v444);
-                                }
-                                if (o->state == -2) {
-                                    GhostShotSpawnBurst(o->f4ac,
-                                                        (float)(10.0f + 90.0f / 4992.0f),
-                                                        0.0f, o->i49c, &o->v444, &d, &o->v42c,
-                                                        &o->v444, &o->c47c, &o->c48c, o->i4c8,
-                                                        o->i4cc, 0, 0, 0);
-                                } else {
-                                    GhostShotSpawn(o->f4ac,
-                                                   (float)(10.0f + 90.0f / 4992.0f),
-                                                   0.0f, o->i49c, &o->v444, &d, o->state,
-                                                   &o->v444, &o->c47c, &o->c48c, o->i4c8,
-                                                   o->i4cc, 0, 0, 0);
-                                }
-                            }
-                            {
-                                int ip[3];
-
-                                ip[0] = (int)pos.x;
-                                ip[1] = (int)pos.y;
-                                ip[2] = (int)pos.z;
-                                fn_8016F120(FxFind("Ghost_apart"), ip);
-                            }
-                            {
-                                int hitpos[3];
-
-                                hitpos[0] = (int)o->v420.x;
-                                hitpos[1] = (int)o->v420.y;
-                                hitpos[2] = (int)o->v420.z;
-                                fn_8016F120(FxFind("Ghost_impact"), hitpos);
-                            }
-                            fn_80024794(o, sShots, sShotActive, 64);
-                            break;
-                        }
-                    }
+                if (o->state != -2) {
+                    GhostShotAimAtActor(o, &info);
+                } else {
+                    GhostShotAimAtPoint(o);
                 }
+            }
+
+            o->v450 = pos;
+            o->f4ac += o->f4ac * (sGhostTimeScale * dt / 1000.0f);
+            if (o->f4a8 >= 1.0f) {
+                IVec3 fxPos;
+
+                fxPos.x = (int)pos.x;
+                fxPos.y = (int)pos.y;
+                fxPos.z = (int)pos.z;
+                fn_8016F120(FxFind("Ghost_impact"), &fxPos);
+                o->f478 = 750.0f + 750.0f * RandUnit();
+                o->f474 = o->f478;
+                o->v468.x = 2.0f * RandUnit() - 1.0f;
+                o->v468.y = 2.0f * RandUnit() - 1.0f;
+                o->v468.z = 2.0f * RandUnit() - 1.0f;
+                fn_800E1098(1000.0f + 1000.0f * RandUnit(), &o->v468, &o->v468);
+                o->v45c = pos;
+                o->i4a4 = o->state;
+                o->state = -1;
+            } else if (blocked != 0 && o->f4a8 >= 0.3f) {
+                IVec3 fxPos;
+
+                if (o->state != -2 && o->i4c8 != 0x24A738) {
+                    GhostShotHitMsg hit;
+
+                    hit.unk04 = 0;
+                    hit.from = o->i49c;
+                    hit.pos = cell;
+                    hit.type = o->i4c8;
+                    hit.damage = (float)o->i4cc;
+                    SendMsg(o->state, 0x407, &hit);
+                }
+                fxPos.x = (int)pos.x;
+                fxPos.y = (int)pos.y;
+                fxPos.z = (int)pos.z;
+                fn_8016F120(FxFind("Ghost_impact"), &fxPos);
+                o->i4a4 = o->state;
+                o->state = -1;
+                o->f478 = 750.0f + 750.0f * RandUnit();
+                o->f474 = o->f478;
+                o->v468.x = 2.0f * RandUnit() - 1.0f;
+                o->v468.y = 2.0f * RandUnit() - 1.0f;
+                o->v468.z = 2.0f * RandUnit() - 1.0f;
+                fn_800E1098(1000.0f + 1000.0f * RandUnit(), &o->v468, &o->v468);
+                o->v45c = pos;
             }
         }
     }
@@ -354,19 +464,19 @@ int GhostShotFire(float a, float b, float c, int d, Vec3* p5, Vec3* p6, Vec3* p7
                   Vec4* p9, Vec4* p10, int k, int l, int m, int n, Vec3* opt) {
     if (GhostShotSpawnBurst(a, b, c, d, p5, p6, p7, p8, p9, p10, k, l, m, n, opt)) {
         if (m == 0) {
-            int pos[3];
+            IVec3 pos;
 
-            pos[0] = (int)p5->x;
-            pos[1] = (int)p5->y;
-            pos[2] = (int)p5->z;
-            fn_8016F120(FxFind("Ghost_fire"), pos);
+            pos.x = (int)p5->x;
+            pos.y = (int)p5->y;
+            pos.z = (int)p5->z;
+            fn_8016F120(FxFind("Ghost_fire"), &pos);
         } else {
-            int pos2[3];
+            IVec3 pos2;
 
-            pos2[0] = (int)p5->x;
-            pos2[1] = (int)p5->y;
-            pos2[2] = (int)p5->z;
-            fn_8016F120(FxFind("Ghost_fire2"), pos2);
+            pos2.x = (int)p5->x;
+            pos2.y = (int)p5->y;
+            pos2.z = (int)p5->z;
+            fn_8016F120(FxFind("Ghost_fire2"), &pos2);
         }
         return 1;
     }
@@ -378,19 +488,19 @@ int GhostShotFire2(float a, float b, float c, int d, Vec3* p5, Vec3* p6, int sta
                    Vec4* p9, Vec4* p10, int k, int l, int m, int n, Vec3* opt) {
     if (GhostShotSpawn(a, b, c, d, p5, p6, state, p8, p9, p10, k, l, m, n, opt)) {
         if (m == 0) {
-            int pos[3];
+            IVec3 pos;
 
-            pos[0] = (int)p5->x;
-            pos[1] = (int)p5->y;
-            pos[2] = (int)p5->z;
-            fn_8016F120(FxFind("Ghost_fire"), pos);
+            pos.x = (int)p5->x;
+            pos.y = (int)p5->y;
+            pos.z = (int)p5->z;
+            fn_8016F120(FxFind("Ghost_fire"), &pos);
         } else {
-            int pos2[3];
+            IVec3 pos2;
 
-            pos2[0] = (int)p5->x;
-            pos2[1] = (int)p5->y;
-            pos2[2] = (int)p5->z;
-            fn_8016F120(FxFind("Ghost_fire2"), pos2);
+            pos2.x = (int)p5->x;
+            pos2.y = (int)p5->y;
+            pos2.z = (int)p5->z;
+            fn_8016F120(FxFind("Ghost_fire2"), &pos2);
         }
         return 1;
     }
@@ -400,7 +510,7 @@ int GhostShotFire2(float a, float b, float c, int d, Vec3* p5, Vec3* p6, int sta
 // 0x8018ECD8
 int GhostShotSpawnBurst(float a, float b, float c, int d, Vec3* p5, Vec3* p6, Vec3* p7, Vec3* p8,
                         Vec4* p9, Vec4* p10, int k, int l, int m, int n, Vec3* opt) {
-    GhostShot* o = (GhostShot*)fn_80024834(sShots, 0x4dc, sShotActive, 64);
+    GhostShot* o = (GhostShot*)ListAlloc((void**)sShots, 0x4dc, sShotActive, 64);
 
     if (o == 0) {
         return 0;
@@ -435,15 +545,15 @@ int GhostShotSpawnBurst(float a, float b, float c, int d, Vec3* p5, Vec3* p6, Ve
         o->i4c4 = (int)((float)rand() / 32767.0f * 2.0f) + 3;
     }
     o->f478 = 0.0f;
-    fn_8013C7D4(o, o->unk000 + 0x24, 40,
+    TrailBufferInit(&o->trailA.buf, &o->trailA.verts[0].x, 40,
                 (int)(255.0f * p9->x), (int)(255.0f * p9->y),
                 (int)(255.0f * p9->z), (int)(255.0f * p9->w),
-                (int)(255.0f * p10->x), (int)(255.0f * p10->y),
-                (int)(255.0f * p10->z), (int)(255.0f * p10->w));
+                (u8)(255.0f * p10->x), (u8)(255.0f * p10->y),
+                (u8)(255.0f * p10->z), (u8)(255.0f * p10->w));
     if (p9->x == 0.0f) {
-        fn_8013C7D4(o->unk204, o->unk204 + 0x24, 40, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0);
+        TrailBufferInit(&o->trailB.buf, &o->trailB.verts[0].x, 40, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0);
     } else {
-        fn_8013C7D4(o->unk204, o->unk204 + 0x24, 40, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0);
+        TrailBufferInit(&o->trailB.buf, &o->trailB.verts[0].x, 40, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0);
     }
     return 1;
 }
@@ -451,7 +561,7 @@ int GhostShotSpawnBurst(float a, float b, float c, int d, Vec3* p5, Vec3* p6, Ve
 // 0x8018F130
 int GhostShotSpawn(float a, float b, float c, int d, Vec3* p5, Vec3* p6, int state, Vec3* p8,
                    Vec4* p9, Vec4* p10, int k, int l, int m, int n, Vec3* opt) {
-    GhostShot* o = (GhostShot*)fn_80024834(sShots, 0x4dc, sShotActive, 64);
+    GhostShot* o = (GhostShot*)ListAlloc((void**)sShots, 0x4dc, sShotActive, 64);
 
     if (o == 0) {
         return 0;
@@ -485,15 +595,15 @@ int GhostShotSpawn(float a, float b, float c, int d, Vec3* p5, Vec3* p6, int sta
         o->i4c4 = (int)((float)rand() / 32767.0f * 2.0f) + 3;
     }
     o->f478 = 0.0f;
-    fn_8013C7D4(o, o->unk000 + 0x24, 40,
+    TrailBufferInit(&o->trailA.buf, &o->trailA.verts[0].x, 40,
                 (int)(255.0f * p9->x), (int)(255.0f * p9->y),
                 (int)(255.0f * p9->z), (int)(255.0f * p9->w),
-                (int)(255.0f * p10->x), (int)(255.0f * p10->y),
-                (int)(255.0f * p10->z), (int)(255.0f * p10->w));
+                (u8)(255.0f * p10->x), (u8)(255.0f * p10->y),
+                (u8)(255.0f * p10->z), (u8)(255.0f * p10->w));
     if (p9->x == 0.0f) {
-        fn_8013C7D4(o->unk204, o->unk204 + 0x24, 40, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0);
+        TrailBufferInit(&o->trailB.buf, &o->trailB.verts[0].x, 40, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0);
     } else {
-        fn_8013C7D4(o->unk204, o->unk204 + 0x24, 40, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0);
+        TrailBufferInit(&o->trailB.buf, &o->trailB.verts[0].x, 40, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0);
     }
     return 1;
 }

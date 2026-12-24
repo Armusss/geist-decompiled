@@ -1554,12 +1554,11 @@ void PlayerGunFxUpdate(float dt, void* owner)
 }
 
 void* OwnerGetInfo(u32);
-extern "C" void fn_8009F700(int*, void*, int);
+void ActorAim(int*, Actor*, int);
+void DebugPrintf(const char* fmt, ...);
 extern "C" int fn_8001ACD4(void*, float*, float*, float*, float*, float*, u32,
                            u32 (*)(int*, float*), void*);
-extern "C" int fn_80049750(void*);
 extern "C" void fn_80045EBC(void*);
-extern "C" void fn_8009ED70(void*, void*);
 extern "C" void fn_800A0168(void*, void*);
 extern "C" void fn_800A0030(void*, void*, void*);
 u32 PlayerCollisionCallback(int*, float*);
@@ -1571,6 +1570,11 @@ struct Plane
 
 int PlaneToPlace(PlaceF* out, Plane* plane);
 
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 // Tells whether a vector is (nearly) zero. Inline: same test and name as in u_8002A274; retail repeats the block.
 static inline int VecIsZero(const Vec3* v)
 {
@@ -1581,467 +1585,27 @@ static inline int VecIsZero(const Vec3* v)
     return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
 }
 
-
-extern "C" const float lbl_80343068[3];   // default slide base
-
-extern "C" int lbl_804D451C;
+extern "C" int lbl_804D4518;   // prints the collision steps
+extern "C" int lbl_804D451C;   // number of normals in lbl_80394A28
 extern "C" int lbl_804D4520;
-extern "C" int lbl_804D4524;
-extern "C" int lbl_804D4528;
+extern "C" int lbl_804D4524;   // number of contacts
+extern "C" int lbl_804D4528;   // number of contacts of the previous iteration
+extern "C" int lbl_804D4534;
 
-// Player collision work area (0x80420048, 0x3828 bytes). Retail addresses every part from one base
-// register (e.g. lfs f0,0x380c(r29)), so it is one object; field names are guesses from their use.
-struct PlayerCollisionState {
-    float contacts[0x400];       // 0x0000: 0x100 contact planes (normal + distance)
-    float contactHit[0x100];     // 0x1000
-    float prevContacts[0x400];   // 0x1400
-    float prevContactHit[0x100]; // 0x2400
-    float contactDepth[0x100];   // 0x2800
-    float contactPoint[0x300];   // 0x2C00
-    float motion[3];             // 0x3800
-    float prevMotion[3];         // 0x380C
-    float origin[3];             // 0x3818
-    u8 pad3824[4];
-};
-extern "C" PlayerCollisionState lbl_80420048;
+// Player collision work area, .bss 0x80420048-0x8042386C in this order. Separate variables: retail keeps one
+// base register for the section and a pointer of its own to each part (addi r21,r22,0x380c; stfs f4,0x4(r21)).
+// The names are guesses from their use.
+static Plane sContacts[0x100];         // 0x80420048
+static int sContactHit[0x100];         // 0x80421048: set on contacts that block each other
+static Plane sPrevContacts[0x100];     // 0x80421448
+static int sPrevContactHit[0x100];     // 0x80422448
+static float sContactDepth[0x100];     // 0x80422848: distance from the origin of the move to the contact
+static Vec3 sContactPoint[0x100];      // 0x80422C48
+static Vec3 sMotion;                   // 0x80423848
+static Vec3 sPrevMotion;               // 0x80423854
+static Vec3 sMoveOrigin;               // 0x80423860
 
-extern "C" float lbl_80394A28[3];   // accumulated push
-
-// Player collision: queries the level collision system with the player's
-// motion, slides the motion along the contact planes (iterating a few times
-// until it settles) and writes the corrected motion back into `motion`. The
-// retail debug output calls it "Player Collision". Offsets and constants are
-// transcribed from retail; the helper semantics and the name are guesses.
-void PlayerCollisionMove(void* owner, float* motion)
-{
-    u8* p = (u8*)owner;
-    float base[3];
-    float ref0[3];
-    float ref1[3];
-    float ref2[3];
-    float pos[3];
-    float contact[6];
-    float prev[3];
-    float nrm[3];
-    float normMotion[3];
-    float tmpVec[3];
-    float corr[3];
-    Plane hit;
-    PlaceF slideBuf;
-    float rotBuf[12];
-    float crossBuf[4];
-    float matBuf[12];
-    int raw[3];
-    u32 flags;
-    int i;
-    int j;
-    int found;
-    int iter;
-    int saved;
-    bool touching;
-    bool slide;
-    float accX;
-    float accY;
-    float accZ;
-
-    lbl_804D4520 = *(int*)(p + 0x740);
-    touching = false;
-
-    base[0] = lbl_80343068[0];
-    base[1] = lbl_80343068[1];
-    base[2] = lbl_80343068[2];
-
-    if (((*(u32*)(p + 0x62c)) >> 24) == 2)
-    {
-        u8* info = (u8*)OwnerGetInfo(*(u32*)(p + 0x62c));
-
-        if (*(u32*)(info + 0x7b4) & 0x40000)
-            *(u32*)(p + 0x7b4) |= 0x40000;
-    }
-
-    pos[0] = *(float*)(p + 0x67c);
-    pos[1] = *(float*)(p + 0x680);
-    pos[2] = *(float*)(p + 0x684) + *(float*)(*(int*)(p + 0x738) + 0x68);
-
-    fn_8009F700(raw, p, 0);
-    ref0[0] = (float)(u32)raw[0];
-    ref0[1] = (float)(u32)raw[1];
-    ref0[2] = (float)(u32)raw[2];
-    fn_800E1098(*(float*)(*(int*)(p + 0x738) + 0x6c), ref0, ref0);
-
-    fn_8009F700(raw, p, 1);
-    ref1[0] = (float)(u32)raw[0];
-    ref1[1] = (float)(u32)raw[1];
-    ref1[2] = (float)(u32)raw[2];
-    fn_800E1098(*(float*)(*(int*)(p + 0x738) + 0x6c), ref1, ref1);
-
-    fn_8009F700(raw, p, 2);
-    ref2[0] = (float)(u32)raw[0];
-    ref2[1] = (float)(u32)raw[1];
-    ref2[2] = (float)(u32)raw[2];
-
-    if (!(*(u32*)(p + 0x7b4) & 0x80000))
-        fn_800E1098(0.5f * *(float*)(*(int*)(p + 0x738) + 0x70) +
-                        *(float*)(*(int*)(p + 0x738) + 0x6c),
-                    ref2, ref2);
-    else
-        fn_800E1098(1.0f + *(float*)(*(int*)(p + 0x738) + 0x6c),
-                    ref2, ref2);
-
-    lbl_80420048.motion[0] = motion[0];
-    lbl_80420048.motion[1] = motion[1];
-    lbl_80420048.motion[2] = motion[2];
-
-    accX = 0.0f;
-    accY = 0.0f;
-    accZ = 0.0f;
-    iter = 0;
-    slide = false;
-    saved = lbl_804D451C;
-    prev[0] = 0.0f;
-    prev[1] = 0.0f;
-    prev[2] = 0.0f;
-
-    for (;;)
-    {
-        lbl_804D451C = saved;
-        lbl_804D4524 = 0;
-        *(float*)(p + 0x6bc) = 3.4028235e+38f;
-        *(float*)(p + 0x6c0) = 0.0f;
-        *(float*)(p + 0x6c4) = 0.0f;
-        *(float*)(p + 0x6c8) = 0.0f;
-        contact[0] = 0.0f;
-        contact[1] = 0.0f;
-        contact[2] = 0.0f;
-        contact[3] = 0.0f;
-        contact[4] = 0.0f;
-        contact[5] = 0.0f;
-        *(float*)(p + 0x14e8) = 0.0f;
-
-        lbl_80420048.prevMotion[0] = lbl_80420048.motion[0];
-        lbl_80420048.prevMotion[1] = lbl_80420048.motion[1];
-        lbl_80420048.prevMotion[2] = lbl_80420048.motion[2];
-        lbl_80420048.origin[0] = pos[0];
-        lbl_80420048.origin[1] = pos[1];
-        lbl_80420048.origin[2] = pos[2];
-
-        found = fn_8001ACD4(p, pos, ref0, ref1, ref2, &lbl_80420048.motion[0],
-                            0x10000000, PlayerCollisionCallback, contact);
-
-        if (found == 0)
-        {
-            touching = false;
-            accX += lbl_80420048.motion[0];
-            accY += lbl_80420048.motion[1];
-            accZ += lbl_80420048.motion[2];
-            lbl_80420048.motion[0] = 0.0f;
-            lbl_80420048.motion[1] = 0.0f;
-            lbl_80420048.motion[2] = 0.0f;
-
-            if (fn_800E1020(motion) < 1.0f)
-            {
-                accY = 0.0f;
-                accX = 0.0f;
-            }
-        }
-        else
-        {
-            if (*(void**)(p + 0x828) != 0)
-                (*(void (**)(void*))(p + 0x828))(p);
-
-            if (!touching ||
-                (touching &&
-                 1.22f <=
-                     (prev[0] - contact[5]) * (prev[0] - contact[5]) +
-                         (prev[1] - contact[3]) * (prev[1] - contact[3]) +
-                         (prev[2] - contact[4]) * (prev[2] - contact[4])))
-            {
-                flags = *(u32*)(p + 0x7b4);
-
-                if (fn_800E1020(motion) > 0.99f)
-                {
-                    if (!(flags & 0x40000) && !(flags & 0x8000000))
-                    {
-                        accX = contact[3] - pos[0];
-                        accZ = 0.0f;
-                        accY = contact[4] - pos[1];
-                    }
-                    else
-                    {
-                        accX = contact[3] - pos[0];
-                        accY = contact[4] - pos[1];
-                        accZ = contact[5] - pos[2];
-                    }
-                }
-
-                if (*(u32*)(p + 0x50) & 0x20000000)
-                    fn_80045EBC(p);
-
-                lbl_80420048.motion[0] -= accX;
-                lbl_80420048.motion[1] -= accY;
-                lbl_80420048.motion[2] -= accZ;
-                pos[0] += accX;
-                pos[1] += accY;
-                pos[2] += accZ;
-                prev[1] = contact[3];
-                prev[2] = contact[4];
-                prev[0] = contact[5];
-
-                if (!(fabsf(lbl_80420048.motion[0]) > 0.0f ||
-                      fabsf(lbl_80420048.motion[1]) > 0.0f ||
-                      fabsf(lbl_80420048.motion[2]) > 0.0f))
-                {
-                    nrm[0] = 0.0f;
-                    nrm[1] = 0.0f;
-                    nrm[2] = 0.0f;
-                }
-                else
-                {
-                    float inv =
-                        1.0f / sqrtf(lbl_80420048.motion[0] * lbl_80420048.motion[0] +
-                                     lbl_80420048.motion[1] * lbl_80420048.motion[1] +
-                                     lbl_80420048.motion[2] * lbl_80420048.motion[2]);
-
-                    nrm[0] = lbl_80420048.motion[0] * inv;
-                    nrm[1] = lbl_80420048.motion[1] * inv;
-                    nrm[2] = lbl_80420048.motion[2] * inv;
-                }
-
-                for (i = 0; i < lbl_804D4524; i++)
-                {
-                    float* rec = &lbl_80420048.contacts[i * 4];
-                    float* point = &lbl_80420048.contactPoint[i * 3];
-                    float depth = lbl_80420048.contactDepth[i];
-
-                    if (!(flags & 0x40000) && !(flags & 0x8000000))
-                    {
-                        hit.n.x = rec[0];
-                        hit.n.y = rec[1];
-                        hit.n.z = 0.0f;
-                    }
-                    else
-                    {
-                        hit.n.x = rec[0];
-                        hit.n.y = rec[1];
-                        hit.n.z = rec[2];
-                    }
-                    hit.d = 0.0f;
-
-                    if (VecIsZero(&hit.n))
-                        continue;
-
-                    PlaneToPlace(&slideBuf, &hit);
-                    fn_800A0168(rotBuf, &slideBuf);
-                    fn_800A0030(crossBuf, &slideBuf, nrm);
-                    fn_800A0030(nrm, rotBuf, crossBuf);
-
-                    if (fn_800E1020(nrm) < 0.05f)
-                    {
-                        nrm[0] = 0.0f;
-                        nrm[1] = 0.0f;
-                        nrm[2] = 0.0f;
-                        break;
-                    }
-
-                    if (!(fabsf(nrm[0]) > 0.0f ||
-                          fabsf(nrm[1]) > 0.0f ||
-                          fabsf(nrm[2]) > 0.0f))
-                    {
-                        nrm[0] = 0.0f;
-                        nrm[1] = 0.0f;
-                        nrm[2] = 0.0f;
-                    }
-                    else
-                    {
-                        float inv = 1.0f / sqrtf(nrm[0] * nrm[0] +
-                                                 nrm[1] * nrm[1] +
-                                                 nrm[2] * nrm[2]);
-
-                        nrm[0] *= inv;
-                        nrm[1] *= inv;
-                        nrm[2] *= inv;
-                    }
-
-                    {
-                        float dot = hit.n.z * base[2] +
-                                    (hit.n.x * base[0] + hit.n.y * base[1]);
-
-                        if (((!(flags & 0x40000) && !(flags & 0x8000000)) ||
-                             nrm[2] <= 0.0f))
-                        {
-                            if (dot < 0.25f)
-                                slide = true;
-                        }
-                        else if (dot < 0.5f)
-                        {
-                            slide = true;
-                        }
-                    }
-
-                    if ((fn_80049750(p) == 0 ||
-                         ((*(u32*)(*(int*)(p + 0x26e4) + 0x38) >> 24) != 1)) &&
-                        *(int*)(p + 0x7a4) != 0xc)
-                    {
-                        float speed = *(float*)(*(int*)(p + 0x738) + 0x6c);
-                        float scaled;
-                        float maxSpeed;
-                        float amount;
-                        float limit;
-                        float baseAmt;
-
-                        if (!(flags & 0x40000) && !(flags & 0x8000000))
-                            scaled = 0.98f * speed;
-                        else
-                            scaled = speed;
-
-                        if (depth < scaled)
-                        {
-                            for (j = 0; j < i; j++)
-                                fn_8009F700(raw, p, 1);
-
-                            corr[0] = pos[0] - point[0];
-                            corr[1] = pos[1] - point[1];
-                            corr[2] = pos[2] - point[2];
-
-                            if (!(flags & 0x40000) && !(flags & 0x8000000))
-                                corr[2] = 0.0f;
-
-                            maxSpeed = speed;
-                            if (maxSpeed < scaled)
-                                maxSpeed = scaled;
-                            amount = 0.05f * (maxSpeed - depth);
-
-                            limit = 5.0f;
-                            if (0.05f * speed < limit)
-                                limit = 0.05f * speed;
-
-                            if (!(flags & 0x40000) && !(flags & 0x8000000))
-                            {
-                                baseAmt = limit;
-                                if (baseAmt < amount)
-                                    baseAmt = amount;
-                            }
-                            else
-                            {
-                                baseAmt = 2.0f * limit;
-                                if (baseAmt < amount)
-                                    baseAmt = amount;
-                            }
-
-                            if (limit <= 1.5f)
-                                baseAmt = 0.0f;
-
-                            if (((flags & 0x40000) || (flags & 0x8000000)) &&
-                                point[2] <
-                                    -(0.75f * ref2[2] - pos[2]))
-                                corr[2] = 0.0f;
-
-                            maxSpeed = speed;
-                            if (maxSpeed < scaled)
-                                maxSpeed = scaled;
-                            amount = 1.0f + (maxSpeed - depth);
-                            if (baseAmt < amount)
-                                amount = baseAmt;
-
-                            fn_800E1098(amount, corr, corr);
-
-                            accX += corr[0];
-                            accY += corr[1];
-                            accZ += corr[2];
-                            *(float*)(p + 0x6c0) = 0.0f;
-                            *(float*)(p + 0x6c4) = 0.0f;
-                            *(float*)(p + 0x6c8) = 0.0f;
-                        }
-                    }
-                }
-
-                fn_8009ED70(matBuf, p);
-                fn_800A0030(tmpVec, matBuf, &lbl_80420048.motion[0]);
-
-                if (!(fabsf(lbl_80420048.motion[0]) > 0.0f ||
-                      fabsf(lbl_80420048.motion[1]) > 0.0f ||
-                      fabsf(lbl_80420048.motion[2]) > 0.0f))
-                {
-                    normMotion[0] = 0.0f;
-                    normMotion[1] = 0.0f;
-                    normMotion[2] = 0.0f;
-                }
-                else
-                {
-                    float inv =
-                        1.0f / sqrtf(lbl_80420048.motion[0] * lbl_80420048.motion[0] +
-                                     lbl_80420048.motion[1] * lbl_80420048.motion[1] +
-                                     lbl_80420048.motion[2] * lbl_80420048.motion[2]);
-
-                    normMotion[0] = lbl_80420048.motion[0] * inv;
-                    normMotion[1] = lbl_80420048.motion[1] * inv;
-                    normMotion[2] = lbl_80420048.motion[2] * inv;
-                }
-
-                {
-                    float dot = nrm[2] * normMotion[2] +
-                                nrm[0] * normMotion[0] +
-                                nrm[1] * normMotion[1];
-                    float len;
-
-                    if (dot == 0.0f)
-                        dot = 0.01f;
-
-                    len = fn_800E1020(tmpVec);
-                    lbl_80420048.motion[0] = dot * (len * nrm[0]);
-                    lbl_80420048.motion[1] = dot * (len * nrm[1]);
-                    lbl_80420048.motion[2] = dot * (len * nrm[2]);
-                }
-            }
-            else
-            {
-                lbl_80420048.motion[0] = 0.0f;
-                lbl_80420048.motion[1] = 0.0f;
-                lbl_80420048.motion[2] = 0.0f;
-            }
-
-            touching = true;
-        }
-
-        for (i = 0; i < lbl_804D4524; i++)
-        {
-            lbl_80420048.prevContacts[i * 4 + 0] = lbl_80420048.contacts[i * 4 + 0];
-            lbl_80420048.prevContacts[i * 4 + 1] = lbl_80420048.contacts[i * 4 + 1];
-            lbl_80420048.prevContacts[i * 4 + 2] = lbl_80420048.contacts[i * 4 + 2];
-            lbl_80420048.prevContactHit[i] = lbl_80420048.contactHit[i];
-            lbl_80420048.contactHit[i] = 0.0f;
-        }
-
-        iter++;
-        lbl_804D451C = 0;
-        saved = 0;
-        lbl_804D4528 = lbl_804D4524;
-        lbl_80394A28[0] = 0.0f;
-        lbl_80394A28[1] = 0.0f;
-        lbl_80394A28[2] = 0.0f;
-        lbl_804D451C = 0;
-
-        if ((lbl_80420048.motion[0] == 0.0f && lbl_80420048.motion[1] == 0.0f) || iter > 5)
-        {
-            for (i = 0; i < 0x400; i++)
-                lbl_80420048.prevContacts[i] = 0.0f;
-
-            lbl_804D4528 = 0;
-            motion[0] = accX;
-            motion[1] = accY;
-            motion[2] = accZ;
-            lbl_80394A28[2] = 0.0f;
-            lbl_80394A28[1] = 0.0f;
-            lbl_80394A28[0] = 0.0f;
-            *(int*)(p + 0x740) = lbl_804D451C;
-            lbl_804D451C = 0;
-            return;
-        }
-    }
-}
-
-extern "C" void fn_800A02C0(int, float*, int);
-extern "C" float sqrtf(float);
+extern "C" Vec3 lbl_80394A28;   // sum of the contact normals
 
 extern "C" float __fabsf(float);
 extern "C" double __frsqrte(double);
@@ -2102,6 +1666,404 @@ static inline void VecSet(Vec3* v, float x, float y, float z)
     v->z = z;
 }
 
+// Dot product. Inline: the collision functions below repeat the same y, x, z multiply-add chain.
+static inline float VecDot(const Vec3* a, const Vec3* b)
+{
+    return a->x * b->x + a->y * b->y + a->z * b->z;
+}
+
+// Dot product with a vector given by its parts. Inline: retail loads and multiplies the constants of the up
+// vector (0, 0, 1), which a plain expression would fold away.
+static inline float VecDotXyz(float x, float y, float z, const Vec3* v)
+{
+    return x * v->x + y * v->y + z * v->z;
+}
+
+// Tells whether two points are closer than the square root of `limit`. Inline: retail turns the compare
+// into a 0/1 value (mfcr, srwi.) before testing it.
+static inline int PointsNear(const Vec3* a, const Vec3* b, float limit)
+{
+    float x = a->x - b->x;
+    float y = a->y - b->y;
+    float z = a->z - b->z;
+
+    return x * x + y * y + z * z < limit;
+}
+
+// What the collision query reports back: the slide normal and the point where the move stops.
+struct CollisionResult
+{
+    Vec3 normal;                               // 0x00
+    Vec3 point;                                // 0x0C
+};
+
+// Player collision: queries the level collision system with the player's
+// motion, slides the motion along the contact planes (iterating a few times
+// until it settles) and writes the corrected motion back into `motion`. The
+// retail debug output calls it "Player Collision". Offsets and constants are
+// transcribed from retail; the helper semantics and the name are guesses.
+void PlayerCollisionMove(void* owner, float* motion)
+{
+    u8* p = (u8*)owner;
+    Vec3 up = {0.0f, 0.0f, 1.0f};
+    IVec3 raw;
+    Vec3 ref0;
+    Vec3 ref1;
+    Vec3 ref2;
+    Vec3 pos;
+    CollisionResult contact;
+    Vec3 prev;
+    Vec3 nrm;
+    Vec3 normMotion;
+    Vec3 tmpVec;
+    Mtx34 mtx;
+    int i;
+    int j;
+    int iter;
+    int touching = 0;
+    int slide;
+    float accX;
+    float accY;
+    float accZ;
+
+    lbl_804D4520 = *(int*)(p + 0x740);
+    if (lbl_804D4518 != 0)
+    {
+        DebugPrintf("\n--------------------\n");
+        DebugPrintf("Start Player Collision\n");
+    }
+
+    if ((int)(*(u32*)(p + 0x62c) >> 24) == 2)
+    {
+        u8* info = (u8*)OwnerGetInfo(*(u32*)(p + 0x62c));
+
+        if (*(u32*)(info + 0x7b4) & 0x40000)
+            *(u32*)(p + 0x7b4) |= 0x40000;
+    }
+
+    pos = *(Vec3*)(p + 0x67c);
+    pos.z += *(float*)(*(int*)(p + 0x738) + 0x68);
+
+    ActorAim(&raw.x, (Actor*)p, 0);
+    VecSet(&ref0, raw.x, raw.y, raw.z);
+    fn_800E1098(*(float*)(*(int*)(p + 0x738) + 0x6c), &ref0.x, &ref0.x);
+
+    ActorAim(&raw.x, (Actor*)p, 1);
+    VecSet(&ref1, raw.x, raw.y, raw.z);
+    fn_800E1098(*(float*)(*(int*)(p + 0x738) + 0x6c), &ref1.x, &ref1.x);
+
+    ActorAim(&raw.x, (Actor*)p, 2);
+    VecSet(&ref2, raw.x, raw.y, raw.z);
+    if (*(u32*)(p + 0x7b4) & 0x80000)
+        fn_800E1098(1.0f + *(float*)(*(int*)(p + 0x738) + 0x6c), &ref2.x, &ref2.x);
+    else
+        fn_800E1098(0.5f * *(float*)(*(int*)(p + 0x738) + 0x70) + *(float*)(*(int*)(p + 0x738) + 0x6c),
+                    &ref2.x, &ref2.x);
+
+    accX = accY = accZ = 0.0f;
+    sMotion.x = motion[0];
+    sMotion.y = motion[1];
+    sMotion.z = motion[2];
+    iter = 0;
+    slide = 0;
+
+    do
+    {
+        lbl_804D4524 = 0;
+        *(float*)(p + 0x6bc) = 3.4028235e+38f;
+        *(float*)(p + 0x6c0) = 0.0f;
+        *(float*)(p + 0x6c4) = 0.0f;
+        *(float*)(p + 0x6c8) = 0.0f;
+        contact.normal.x = 0.0f;
+        contact.normal.y = 0.0f;
+        contact.normal.z = 0.0f;
+        contact.point.x = 0.0f;
+        contact.point.y = 0.0f;
+        contact.point.z = 0.0f;
+
+        if (lbl_804D4518 != 0)
+        {
+            DebugPrintf("\tCollision Test from:   %f %f %f\n", pos.x, pos.y, pos.z);
+            DebugPrintf("\tCollision Test motion: %f %f %f\n", sMotion.x, sMotion.y,
+                        sMotion.z);
+        }
+
+        *(float*)(p + 0x14e8) = 0.0f;
+        sPrevMotion = sMotion;
+        sMoveOrigin = pos;
+
+        if (fn_8001ACD4(p, &pos.x, &ref0.x, &ref1.x, &ref2.x, &sMotion.x, 0x10000000,
+                        PlayerCollisionCallback, &contact) != 0)
+        {
+            if (*(void**)(p + 0x828) != 0)
+                (*(void (**)(void*))(p + 0x828))(p);
+
+            if (lbl_804D4518 != 0)
+            {
+                DebugPrintf("\tCollision Test hit 0: %f %f %f\n", contact.normal.x, contact.normal.y,
+                            contact.normal.z);
+                DebugPrintf("\tCollision Test hit 1: %f %f %f\n", contact.point.x, contact.point.y,
+                            contact.point.z);
+            }
+
+            if (touching == 0 || (touching == 1 && !PointsNear(&prev, &contact.point, 1.22f)))
+            {
+                if (lbl_804D4518 != 0)
+                    DebugPrintf("\tSliding\n");
+
+                if (fn_800E1020(motion) > 0.99f)
+                {
+                    if (!(*(u32*)(p + 0x7b4) & 0x40000) && !(*(u32*)(p + 0x7b4) & 0x8000000))
+                    {
+                        accX = contact.point.x - pos.x;
+                        accY = contact.point.y - pos.y;
+                        accZ = 0.0f;
+                    }
+                    else
+                    {
+                        accX = contact.point.x - pos.x;
+                        accY = contact.point.y - pos.y;
+                        accZ = contact.point.z - pos.z;
+                    }
+                }
+
+                if (*(u32*)(p + 0x50) & 0x20000000)
+                    fn_80045EBC(p);
+
+                if (lbl_804D4518 != 0)
+                    DebugPrintf("\tPartial MotionVectorResult: %.2f %.2f %.2f\n", accX, accY, accZ);
+
+                sMotion.x -= accX;
+                sMotion.y -= accY;
+                sMotion.z -= accZ;
+                pos.x += accX;
+                pos.y += accY;
+                pos.z += accZ;
+                prev = contact.point;
+                VecNormalizeC(&nrm, &sMotion);
+
+                for (i = 0; i < lbl_804D4524; i++)
+                {
+                    Plane hit;
+
+                    if (!(*(u32*)(p + 0x7b4) & 0x40000) && !(*(u32*)(p + 0x7b4) & 0x8000000))
+                    {
+                        hit.n.x = sContacts[i].n.x;
+                        hit.n.y = sContacts[i].n.y;
+                        hit.n.z = 0.0f;
+                        hit.d = 0.0f;
+                    }
+                    else
+                    {
+                        hit.n.x = sContacts[i].n.x;
+                        hit.n.y = sContacts[i].n.y;
+                        hit.n.z = sContacts[i].n.z;
+                        hit.d = 0.0f;
+                    }
+
+                    if (!VecIsZero(&hit.n))
+                    {
+                        PlaceF frame;
+                        PlaceF back;
+                        Vec3 local;
+
+                        // drop the part of the motion that goes into the plane
+                        PlaneToPlace(&frame, &hit);
+                        fn_800A0168(&back, &frame);
+                        fn_800A0030(&local, &frame, &nrm);
+                        local.y = 0.0f;
+                        fn_800A0030(&nrm, &back, &local);
+
+                        if (fn_800E1020(&nrm.x) < 0.05f)
+                        {
+                            nrm.x = 0.0f;
+                            nrm.y = 0.0f;
+                            nrm.z = 0.0f;
+                            break;
+                        }
+                        VecNormalizeC(&nrm, &nrm);
+
+                        if (((*(u32*)(p + 0x7b4) & 0x40000) || (*(u32*)(p + 0x7b4) & 0x8000000)) && nrm.z > 0.0f)
+                        {
+                            if (VecDot(&hit.n, &up) < 0.5f)
+                                slide = 1;
+                        }
+                        else if (VecDot(&hit.n, &up) < 0.25f)
+                        {
+                            slide = 1;
+                        }
+
+                        if ((PlayerInHost((Actor*)p) == 0 ||
+                             (int)(*(u32*)(*(int*)(p + 0x26e4) + 0x38) >> 24) != 1) &&
+                            *(int*)(p + 0x7a4) != 0xc)
+                        {
+                            float radius;
+
+                            if ((*(u32*)(p + 0x7b4) & 0x40000) || (*(u32*)(p + 0x7b4) & 0x8000000))
+                                radius = *(float*)(*(int*)(p + 0x738) + 0x6c);
+                            else
+                                radius = 0.98f * *(float*)(*(int*)(p + 0x738) + 0x6c);
+
+                            if (lbl_804D4518 != 0)
+                            {
+                                DebugPrintf("\tClosest dist: %.2f\n", sContactDepth[i]);
+                                DebugPrintf("\t\tCol Point: %f %f %f\n", sContactPoint[i].x,
+                                            sContactPoint[i].y, sContactPoint[i].z);
+                            }
+
+                            if (sContactDepth[i] < radius)
+                            {
+                                Vec3 corr;
+                                float push;
+                                float least;
+                                float amount;
+
+                                for (j = 0; j < i; j++)
+                                {
+                                    IVec3 side;
+
+                                    ActorAim(&side.x, (Actor*)p, 1);   // result unused in retail too
+                                }
+
+                                corr.x = pos.x - sContactPoint[i].x;
+                                corr.y = pos.y - sContactPoint[i].y;
+                                corr.z = pos.z - sContactPoint[i].z;
+                                if (!(*(u32*)(p + 0x7b4) & 0x40000) && !(*(u32*)(p + 0x7b4) & 0x8000000))
+                                    corr.z = 0.0f;
+
+                                push = 0.05f * (Max(radius, *(float*)(*(int*)(p + 0x738) + 0x6c)) -
+                                                sContactDepth[i]);
+                                least = Min(0.05f * *(float*)(*(int*)(p + 0x738) + 0x6c), 5.0f);
+                                if ((*(u32*)(p + 0x7b4) & 0x40000) || (*(u32*)(p + 0x7b4) & 0x8000000))
+                                    amount = Max(push, 2.0f * least);
+                                else
+                                    amount = Max(push, least);
+                                if (least <= 1.5f)
+                                    amount = 0.0f;
+
+                                if (((*(u32*)(p + 0x7b4) & 0x40000) || (*(u32*)(p + 0x7b4) & 0x8000000)) &&
+                                    sContactPoint[i].z < pos.z - 0.75f * ref2.z)
+                                    corr.z = 0.0f;
+
+                                amount = Min(amount,
+                                             1.0f + (Max(radius, *(float*)(*(int*)(p + 0x738) + 0x6c)) -
+                                                     sContactDepth[i]));
+
+                                if (lbl_804D4518 != 0)
+                                {
+                                    DebugPrintf("Correcting %.2f units\n", amount);
+                                    DebugPrintf("Correcting %.2f %.2f dir\n", corr.x, corr.y);
+                                }
+
+                                fn_800E1098(amount, &corr.x, &corr.x);
+                                accX += corr.x;
+                                accY += corr.y;
+                                accZ += corr.z;
+                                *(float*)(p + 0x6c0) = 0.0f;
+                                *(float*)(p + 0x6c4) = 0.0f;
+                                *(float*)(p + 0x6c8) = 0.0f;
+                            }
+                        }
+                    }
+                }
+
+                ActorGetMatrix(&mtx, (Actor*)p);
+                fn_800A0030(&tmpVec, &mtx, &sMotion);
+                VecNormalizeC(&normMotion, &sMotion);
+
+                {
+                    float dot = VecDot(&nrm, &normMotion);
+                    float len;
+
+                    if (0.0f == dot)
+                        dot = 0.01f;
+
+                    len = fn_800E1020(&tmpVec.x);
+                    sMotion.x = dot * (len * nrm.x);
+                    sMotion.y = dot * (len * nrm.y);
+                    sMotion.z = dot * (len * nrm.z);
+                }
+
+                if (lbl_804D4518 != 0)
+                    DebugPrintf("\tSlide Vector: %.2f %.2f %.2f\n", sMotion.x, sMotion.y,
+                                sMotion.z);
+            }
+            else
+            {
+                sMotion.x = 0.0f;
+                sMotion.y = 0.0f;
+                sMotion.z = 0.0f;
+            }
+
+            touching = 1;
+        }
+        else
+        {
+            touching = 0;
+            accX += sMotion.x;
+            accY += sMotion.y;
+            accZ += sMotion.z;
+            sMotion.x = 0.0f;
+            sMotion.y = 0.0f;
+            sMotion.z = 0.0f;
+
+            if (fn_800E1020(motion) < 1.0f)
+                accX = accY = 0.0f;
+        }
+
+        for (i = 0; i < lbl_804D4524; i++)
+        {
+            sPrevContacts[i].n.x = sContacts[i].n.x;
+            sPrevContacts[i].n.y = sContacts[i].n.y;
+            sPrevContacts[i].n.z = sContacts[i].n.z;
+            sPrevContactHit[i] = sContactHit[i];
+            sContactHit[i] = 0;
+        }
+
+        lbl_804D4528 = lbl_804D4524;
+        lbl_804D451C = 0;
+        lbl_80394A28.x = 0.0f;
+        lbl_80394A28.y = 0.0f;
+        lbl_80394A28.z = 0.0f;
+        iter++;
+
+        if (lbl_804D4518 != 0)
+            DebugPrintf("\tEnd iteration\n");
+    } while ((0.0f != sMotion.x || 0.0f != sMotion.y) && iter <= 5);
+
+    for (i = 0; i < 0x100; i++)
+    {
+        sPrevContacts[i].n.x = 0.0f;
+        sPrevContacts[i].n.y = 0.0f;
+        sPrevContacts[i].n.z = 0.0f;
+    }
+    lbl_804D4528 = 0;
+
+    if (lbl_804D4518 != 0)
+        DebugPrintf("MotionVectorResult: %.2f %.2f %.2f\n", accX, accY, accZ);
+
+    if (slide != 0 && accZ > 0.0f)
+        accZ = Min(accZ, motion[2]);
+
+    motion[0] = accX;
+    motion[1] = accY;
+    motion[2] = accZ;
+    *(int*)(p + 0x740) = lbl_804D451C;
+    lbl_804D451C = 0;
+    lbl_80394A28.x = 0.0f;
+    lbl_80394A28.y = 0.0f;
+    lbl_80394A28.z = 0.0f;
+
+    if (lbl_804D4518 != 0)
+    {
+        DebugPrintf("End Player Collision\n");
+        DebugPrintf("--------------\n\n");
+    }
+}
+
+extern "C" void fn_800A02C0(int, float*, int);
+extern "C" float sqrtf(float);
+
 // C stand-in for the shared FastSqrt block (u_800E0CB8), under the same rule as VecNormalizeC.
 static inline float FastSqrtC(float x)
 {
@@ -2155,7 +2117,7 @@ int PlaneToPlace(PlaceF* out, Plane* plane)
 
 // --- collision query callback ---------------------------------------------
 
-extern "C" float lbl_80394A34[3];   // last contact normal
+extern "C" Vec3 lbl_80394A34;   // where the first of the summed contacts stops the player
 
 extern "C" int fn_80049914(void);
 extern "C" int fn_80212730(void);
@@ -2163,58 +2125,97 @@ extern "C" int fn_800A3990(u32 id);
 int HasCondition(void* obj, int msg);
 extern "C" float sqrtf(float);
 
-// Normalises a 3-vector in place; a near-zero vector becomes zero.
-static inline void PlayerNormalizeVec3(float* v)
+// Candidate contact handed to the callback (names are guesses, except the ones the debug text gives).
+struct CollisionContact
 {
-    VecNormalizeC((Vec3*)v, (Vec3*)v);
+    Actor* actor;                              // 0x00: null for the level
+    int unk4[3];                               // 0x04
+    Vec3 point;                                // 0x10: "Col Point"
+    Vec3 stop;                                 // 0x1C: "Stop Point"
+    Vec3 normal;                               // 0x28: "Normal"
+};
+
+// Tells whether two vectors are (nearly) the same: VecIsZero of the difference, kept in registers.
+static inline int VecIsNear(const Vec3* a, const Vec3* b)
+{
+    float az = __fabsf(a->z - b->z);
+    float ay = __fabsf(a->y - b->y);
+    float ax = __fabsf(a->x - b->x);
+
+    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
 }
 
-// Keeps the closest contact point seen so far when the hit object is not a
-// player-like object (kind 2).
-static inline void PlayerTrackClosest(u8* p, int* contact)
+// a - b.
+static inline void VecSub(Vec3* out, const Vec3* a, const Vec3* b)
 {
-    float d[3];
-    float len;
+    out->x = a->x - b->x;
+    out->y = a->y - b->y;
+    out->z = a->z - b->z;
+}
 
-    if (*contact != 0 && (*(u32*)(*contact + 0x38) >> 24) == 2)
-        return;
+// Debug text about one contact. Inline: retail repeats these three calls after each of its eleven verdicts.
+static inline void PlayerPrintContact(const CollisionContact* contact)
+{
+    DebugPrintf("\t\tStop Point: %f %f %f\n", contact->stop.x, contact->stop.y, contact->stop.z);
+    DebugPrintf("\t\tCol Point: %f %f %f\n", contact->point.x, contact->point.y, contact->point.z);
+    DebugPrintf("\t\tNormal:     %f %f %f\n", contact->normal.x, contact->normal.y, contact->normal.z);
+}
 
-    d[0] = (float)contact[4] - lbl_80420048.origin[0];
-    d[1] = (float)contact[5] - lbl_80420048.origin[1];
-    d[2] = 0.0f;
-    len = fn_800E1020(d);
-    if (len < *(float*)(p + 0x6BC))
+// Keeps the closest contact point (seen from above) of anything but a kind 2 actor. Inline: retail repeats
+// the block seven times, each with its own difference vector.
+static inline void PlayerTrackClosest(u8* p, const CollisionContact* contact)
+{
+    if (contact->actor == 0 || (int)(*(u32*)((u8*)contact->actor + 0x38) >> 24) != 2)
     {
-        *(float*)(p + 0x6BC) = len;
-        *(int*)(p + 0x6C0) = contact[4];
-        *(int*)(p + 0x6C4) = contact[5];
-        *(int*)(p + 0x6C8) = contact[6];
+        Vec3 d;
+        float len;
+
+        VecSub(&d, &contact->point, &sMoveOrigin);
+        d.z = 0.0f;
+        len = fn_800E1020(&d.x);
+        if (len < *(float*)(p + 0x6BC))
+        {
+            *(float*)(p + 0x6BC) = len;
+            *(float*)(p + 0x6C0) = contact->point.x;
+            *(float*)(p + 0x6C4) = contact->point.y;
+            *(float*)(p + 0x6C8) = contact->point.z;
+        }
     }
 }
 
-// Copies the accumulated contact normal and contact point to the callback's
-// output block.
-static inline void PlayerWriteContact(float* out, const float* n)
+// Reports the summed contact normal and the stop point. Inline: retail repeats the block five times.
+static inline void PlayerWriteContact(CollisionResult* out, Vec3* normal)
 {
-    out[0] = n[0];
-    out[1] = n[1];
-    out[2] = n[2];
-    out[3] = lbl_80394A34[0];
-    out[4] = lbl_80394A34[1];
-    out[5] = lbl_80394A34[2];
+    VecNormalizeC(normal, &lbl_80394A28);
+    out->normal.x = normal->x;
+    out->normal.y = normal->y;
+    out->normal.z = normal->z;
+    out->point.x = lbl_80394A34.x;
+    out->point.y = lbl_80394A34.y;
+    out->point.z = lbl_80394A34.z;
+}
+
+// Adds a contact normal to the sum. Inline: retail repeats the block three times.
+static inline void PlayerAddNormal(const CollisionContact* contact)
+{
+    lbl_80394A28.x += contact->normal.x;
+    lbl_80394A28.y += contact->normal.y;
+    lbl_80394A28.z += contact->normal.z;
+    lbl_804D451C++;
 }
 
 // Out block of the 0x400 "who am I" query the collision system sends to both
 // objects involved in a contact (field meanings are guesses).
 struct CollisionQuery
 {
-    void* owner;
-    u32 id;
+    Actor* owner;
+    int id;
     int field_08;
     int valid;
     int field_10;
     int field_14;
-    u32 mask;
+    int mask;
+    int field_1C;
 };
 
 typedef void (*CollisionQueryFn)(int, void*);
@@ -2225,364 +2226,369 @@ struct CollisionQueryTarget
     CollisionQueryFn handler;
 };
 
-// Small stack message used for the kind-0x13 special case.
+// Asks an actor for a value by its hash. Inline: retail reads the receiver before the message is constructed.
+static inline int ActorQueryInt(int to, u32 hash, int* reply)
+{
+    QueryMsg msg;
+    int found;
+
+    *(int*)&msg.result = 0;
+    msg.hash = hash;
+    msg.unk8 = 0;
+    found = SendMsg(to, 0x41E, &msg);
+    *reply = *(int*)&msg.result;
+    return found;
+}
+
 // Collision callback installed in the level collision query (fn_8001ACD4).
-// It receives one candidate contact record (`contact`: [0] hit actor, [4..6]
-// contact point, [7..9] stop point, [10..12] normal, [6] depth) and decides
-// whether the contact blocks the move; accepted contacts are accumulated in
-// the collision globals and the resulting slide normal goes to `out`.
-// Returns 0 (no collision), 1 or 2 (collision recorded, 2 = list full).
+// It receives one candidate contact and decides whether the contact blocks the
+// move; accepted contacts are accumulated in the collision globals and the
+// resulting slide normal goes to `out`.
+// Returns 0 (no collision), 1 (stop, or the contact list is full) or 2 (collision recorded).
 // Offsets and constants are transcribed from retail; the name and the field
 // meanings are guesses.
-u32 PlayerCollisionCallback(int* contact, float* out)
+u32 PlayerCollisionCallback(int* contactData, float* outData)
 {
+    CollisionContact* contact = (CollisionContact*)contactData;
+    CollisionResult* out = (CollisionResult*)outData;
     u8* p = (u8*)fn_80049914();
-    float dir[3];
-    float fwd[3];
-    float vec[3];
-    float acc[3];
-    float nrm[3];
-    float v[3];
-    float contactZ;
+    CollisionQuery hit;
+    CollisionQuery player;
+    Vec3 acc;
+    Vec3 nrm;
+    Vec3 flat;
+    Vec3 vec;
+    Vec3 dir;
+    float fwdX;
+    float fwdY;
+    float fwdZ;
+    float height;
     float dot;
-    u32 flags = *(u32*)(p + 0x7B4);
-    int state;
+    int known;
     int i;
-    int count;
-    bool blocked;
 
-    dir[0] = lbl_80420048.prevMotion[0];
-    dir[1] = lbl_80420048.prevMotion[1];
-    dir[2] = lbl_80420048.prevMotion[2];
-    PlayerNormalizeVec3(dir);
+    VecNormalizeC(&dir, &sPrevMotion);
 
-    state = *(int*)(p + 0x634);
-    if (state == 0 || state == 4 || state == 3)
+    if (*(int*)(p + 0x634) == 0 || *(int*)(p + 0x634) == 4 || *(int*)(p + 0x634) == 3)
     {
-        fwd[0] = 0.00024414062f * (float)(*(u32*)(p + 0x604) ^ 0x80000000);
-        fwd[1] = 0.00024414062f * (float)(*(u32*)(p + 0x608) ^ 0x80000000);
-        fwd[2] = 0.00024414062f * (float)(*(u32*)(p + 0x60c) ^ 0x80000000);
+        fwdX = 0.000244140625f * *(int*)(p + 0x604);
+        fwdY = 0.000244140625f * *(int*)(p + 0x608);
+        fwdZ = 0.000244140625f * *(int*)(p + 0x60c);
     }
     else
     {
-        fwd[0] = 0.0f;
-        fwd[1] = 0.0f;
-        fwd[2] = 1.0f;
+        fwdX = fwdY = 0.0f;
+        fwdZ = 1.0f;
     }
 
-    vec[0] = (float)contact[4] - *(float*)(p + 0x67C);
-    vec[1] = (float)contact[5] - *(float*)(p + 0x680);
-    vec[2] = (float)contact[6] - *(float*)(p + 0x684);
-    contactZ = vec[2];
-    PlayerNormalizeVec3(vec);
+    VecSub(&vec, &contact->point, (Vec3*)(p + 0x67C));
+    height = vec.z;
+    VecNormalizeC(&vec, &vec);
 
-    if (((flags & 0x40000) != 0 || (flags & 0x8000000) != 0) &&
-        (1.0f * dir[2] + 0.0f * dir[0] + 0.0f * dir[1] <
-             -0.94f &&
-         vec[2] * dir[2] + vec[0] * dir[0] + vec[1] * dir[1] < 0.0f &&
-         *contact != 0) &&
-        0.85f *
-                (*(float*)(*(int*)(p + 0x738) + 0x70) +
-                 *(float*)(*(int*)(p + 0x738) + 0x6c)) +
-            *(float*)(p + 0x684) <
-            contactZ)
+    if (((*(u32*)(p + 0x7B4) & 0x40000) || (*(u32*)(p + 0x7B4) & 0x8000000)) &&
+        VecDotXyz(0.0f, 0.0f, 1.0f, &dir) < -0.94f && VecDot(&vec, &dir) < 0.0f &&
+        contact->actor != 0 &&
+        height > 0.85f * (*(float*)(*(int*)(p + 0x738) + 0x70) + *(float*)(*(int*)(p + 0x738) + 0x6c)) +
+                     *(float*)(p + 0x684))
     {
-        return 0;
-    }
-
-    if (vec[2] * dir[2] + vec[0] * dir[0] + vec[1] * dir[1] < -0.707f &&
-        1.5f < fn_800E1020(vec))
-    {
-        return 0;
-    }
-
-    vec[0] = (float)contact[7] - *(float*)(p + 0x67C);
-    vec[1] = (float)contact[8] - *(float*)(p + 0x680);
-    vec[2] = (float)contact[9] - *(float*)(p + 0x684);
-    PlayerNormalizeVec3(vec);
-
-    if (vec[2] * dir[2] + vec[0] * dir[0] + vec[1] * dir[1] < 0.0f &&
-        0.5f * *(float*)(*(int*)(p + 0x738) + 0x6c) <
-            vec[2] * vec[2] + vec[0] * vec[0] + vec[1] * vec[1])
-    {
-        return 0;
-    }
-
-    acc[0] = 0.0f;
-    acc[1] = 0.0f;
-    acc[2] = 0.0f;
-
-    if (1.5f < fn_800E1020(&lbl_80420048.prevMotion[0]) &&
-        1.0f * lbl_80420048.prevMotion[2] + 0.0f * lbl_80420048.prevMotion[0] +
-                0.0f * lbl_80420048.prevMotion[1] <
-            0.98f &&
-        contactZ < 1.5f)
-    {
-        contact[6] = contact[9];
-    }
-
-    if ((flags & 0x40000) == 0 && (flags & 0x8000000) == 0)
-    {
-        float f1 = fwd[2] * (float)contact[0xc] +
-                   (fwd[0] * (float)contact[10] + fwd[1] * (float)contact[0xb]);
-        float f2 = 1.0f * (float)contact[0xc] +
-                   (0.0f * (float)contact[10] +
-                    0.0f * (float)contact[0xb]);
-
-        if (f2 < f1)
-            f2 = f1;
-
-        if ((*(u32*)(p + 0x678) & 0x200) == 0)
+        if (lbl_804D4518 != 0)
         {
-            if (0.5f < f2 &&
-                (float)contact[6] <
-                    -(0.9f *
-                          (*(float*)(*(int*)(p + 0x738) + 0x70) -
-                           *(float*)(*(int*)(p + 0x738) + 0x6c)) -
-                      *(float*)(p + 0x684)))
+            DebugPrintf("\t\tNo collide - hitting something above us in the air while falling\n");
+            DebugPrintf("\t\tDot = %3.2f\n", VecDot(&vec, &dir));
+            PlayerPrintContact(contact);
+        }
+        return 0;
+    }
+
+    if (VecDot(&vec, &dir) < -0.707f && fn_800E1020(&vec.x) > 1.5f)
+    {
+        if (lbl_804D4518 != 0)
+        {
+            DebugPrintf("\t\tNo collide - collision behind us\n");
+            DebugPrintf("\t\tDot = %3.2f\n", VecDot(&vec, &dir));
+            PlayerPrintContact(contact);
+        }
+        return 0;
+    }
+
+    VecSub(&vec, &contact->stop, (Vec3*)(p + 0x67C));
+    VecNormalizeC(&vec, &vec);
+
+    if (VecDot(&vec, &dir) < 0.0f &&
+        (lbl_804D4534 != 0 || VecDot(&vec, &vec) > 0.5f * *(float*)(*(int*)(p + 0x738) + 0x6c)))
+    {
+        if (lbl_804D4518 != 0)
+        {
+            DebugPrintf("\t\tNo collide - stop behind us\n");
+            DebugPrintf("\t\tDot = %3.2f\n", VecDot(&vec, &dir));
+            PlayerPrintContact(contact);
+        }
+        return 0;
+    }
+
+    acc.x = 0.0f;
+    acc.y = 0.0f;
+    acc.z = 0.0f;
+
+    if (fn_800E1020(&sPrevMotion.x) > 1.5f &&
+        VecDotXyz(0.0f, 0.0f, 1.0f, &sPrevMotion) < 0.98f && height < 1.5f)
+        contact->point.z = contact->stop.z;
+
+    if (!(*(u32*)(p + 0x7B4) & 0x40000) && !(*(u32*)(p + 0x7B4) & 0x8000000))
+    {
+        float slope = Max(VecDotXyz(fwdX, fwdY, fwdZ, &contact->normal),
+                          VecDotXyz(0.0f, 0.0f, 1.0f, &contact->normal));
+
+        if (!(*(u32*)(p + 0x678) & 0x200))
+        {
+            if (slope > 0.5f &&
+                contact->point.z < *(float*)(p + 0x684) - 0.9f * (*(float*)(*(int*)(p + 0x738) + 0x70) -
+                                                                *(float*)(*(int*)(p + 0x738) + 0x6c)))
             {
+                if (lbl_804D4518 != 0)
+                {
+                    DebugPrintf("\t\tCulled floor\n");
+                    PlayerPrintContact(contact);
+                }
                 return 0;
             }
 
-            if (0.95f < f2)
+            if (slope > 0.95f)
+            {
+                if (lbl_804D4518 != 0)
+                {
+                    DebugPrintf("\t\tCulled floor\n");
+                    PlayerPrintContact(contact);
+                }
                 return 0;
+            }
         }
     }
 
     for (i = 0; i < lbl_804D4528; i++)
     {
-        float* rec = &lbl_80420048.prevContacts[i * 4];
-
-        if ((fabsf(rec[0] - (float)contact[10]) <= 0.0f &&
-             fabsf(rec[1] - (float)contact[0xb]) <= 0.0f &&
-             fabsf(rec[2] - (float)contact[0xc]) <= 0.0f) ||
-            0.9984f < rec[2] * (float)contact[0xc] +
-                               rec[0] * (float)contact[10] +
-                               rec[1] * (float)contact[0xb])
+        if (VecIsNear(&sPrevContacts[i].n, &contact->normal) ||
+            VecDot(&sPrevContacts[i].n, &contact->normal) > 0.9984f)
         {
-            nrm[0] = lbl_80420048.motion[0];
-            nrm[1] = lbl_80420048.motion[1];
-            nrm[2] = lbl_80420048.motion[2];
-            PlayerNormalizeVec3(nrm);
+            VecNormalizeC(&nrm, &sMotion);
 
-            v[0] = (float)contact[10];
-            v[1] = (float)contact[0xb];
-            v[2] = (float)contact[0xc];
-            if ((flags & 0x40000) == 0 && (flags & 0x8000000) == 0)
-                v[2] = 0.0f;
+            flat = contact->normal;
+            if (!(*(u32*)(p + 0x7B4) & 0x40000) && !(*(u32*)(p + 0x7B4) & 0x8000000))
+                flat.z = 0.0f;
 
-            if (0.1f <= fn_800E1020(v))
+            if (fn_800E1020(&flat.x) < 0.1f)
             {
-                PlayerNormalizeVec3(v);
-                dot = nrm[2] * v[2] + nrm[0] * v[0] + nrm[1] * v[1];
+                if (lbl_804D4518 != 0)
+                {
+                    DebugPrintf("\t\tNo collision..'Small' normal after flatten\n");
+                    PlayerPrintContact(contact);
+                }
+                return 0;
+            }
+            VecNormalizeC(&flat, &flat);
 
-                if (-0.707f <= dot &&
-                    (lbl_80420048.prevContactHit[i] == 0.0f || 0.08f <= dot))
-                    return 0;
-
-                PlayerWriteContact(out, nrm);
+            dot = VecDot(&nrm, &flat);
+            if (dot < -0.707f)
+            {
+                lbl_80394A34 = sMoveOrigin;
+                PlayerWriteContact(out, &acc);
                 PlayerTrackClosest(p, contact);
+                if (lbl_804D4518 != 0)
+                {
+                    DebugPrintf("\t\tCollide and stop...going into normal\n");
+                    PlayerPrintContact(contact);
+                }
                 return 1;
             }
 
+            if (sPrevContactHit[i] != 0 && dot < 0.08f)
+            {
+                lbl_80394A34 = sMoveOrigin;
+                PlayerWriteContact(out, &acc);
+                PlayerTrackClosest(p, contact);
+                if (lbl_804D4518 != 0)
+                {
+                    DebugPrintf("\t\tCollide and stop...stuck normal\n");
+                    PlayerPrintContact(contact);
+                }
+                return 1;
+            }
+
+            if (lbl_804D4518 != 0)
+            {
+                DebugPrintf("\t\tNo collision..previous normal\n");
+                PlayerPrintContact(contact);
+            }
             return 0;
         }
     }
 
-    if (*contact != 0)
+    if (contact->actor != 0)
     {
-        int actor = *contact;
-        CollisionQuery hit;
-        CollisionQuery player;
-        u32 kind;
+        hit.owner = contact->actor;
+        ((CollisionQueryTarget*)hit.owner)->handler(0x400, &hit);
 
-        hit.owner = (void*)actor;
-        ((CollisionQueryTarget*)actor)->handler(0x400, &hit);
-
-        player.owner = (void*)fn_80049914();
+        player.owner = (Actor*)fn_80049914();
         ((CollisionQueryTarget*)player.owner)->handler(0x400, &player);
 
-        if (player.valid == 0)
+        if (hit.valid == 0)
             return 0;
 
-        if (hit.id == *(u32*)(p + 0x27F4) || hit.id == (u32)fn_80212730())
+        if ((u32)hit.id == *(u32*)(p + 0x27F4) || hit.id == fn_80212730())
             return 0;
 
-        kind = hit.id >> 24;
+        switch ((int)((u32)hit.id >> 24))
+        {
+        case 0x13:
+        {
+            u8* obj = (u8*)fn_800A3990(hit.id);
 
-        if (kind == 2)
-        {
-            if (fn_80049750(player.owner) == 0)
-                return 0;
-            if (fn_80049750(hit.owner) == 0)
-                return 0;
-        }
-        else if (kind < 2)
-        {
-            if (kind == 0)
+            if (!(player.mask & 2) && !(hit.mask & 2))
             {
-                if ((player.mask & hit.mask) == 0)
-                    return 0;
-            }
-            else
-            {
-                if (fn_80049750(player.owner) == 0 && hit.mask == 2)
-                    return 0;
-            }
-        }
-        else if (kind == 0x13)
-        {
-            int obj = fn_800A3990(hit.id);
-
-            if ((player.mask & 2) == 0 && (hit.mask & 2) == 0)
-            {
-                int result;
                 int reply;
 
-                {
-                    QueryMsg msg;
-                    msg.hash = 0x365F2878;
-                    *(int*)&msg.result = 0;
-                    msg.unk8 = 0;
-                    result = SendMsg(hit.id, 0x41E, &msg);
-                    reply = *(int*)&msg.result;
-                }
-                if (result != 0 && reply == 1)
+                if (ActorQueryInt(hit.id, 0x365F2878, &reply) != 0 && reply == 1)
                     return 0;
             }
             else
             {
-                if (fn_80049750(player.owner) == 0)
+                if (PlayerInHost(player.owner) == 0)
                     return 0;
-                if ((hit.mask & 2) == 0)
+                if (!(hit.mask & 2))
                     return 0;
             }
 
-            if ((player.mask & hit.mask) == 0)
+            if (!(player.mask & hit.mask))
                 return 0;
-            if (HasCondition((u8*)obj + 0x270, 0xB) != 0)
+            if (HasCondition(obj + 0x270, 0xB) != 0 || HasCondition(obj + 0x270, 0xA) != 0)
                 return 0;
-            if (HasCondition((u8*)obj + 0x270, 10) != 0)
-                return 0;
+            break;
         }
-        else
-        {
-            if ((player.mask & hit.mask) == 0)
+
+        case 1:
+            if (PlayerInHost(player.owner) == 0 && hit.mask == 2)
                 return 0;
-        }
-    }
+            break;
 
-    count = lbl_804D4524;
-    blocked = false;
-    for (i = 0; i < count; i++)
-    {
-        float* rec = &lbl_80420048.contacts[i * 4];
+        case 2:
+            if (PlayerInHost(player.owner) == 0)
+                return 0;
+            if (PlayerInHost(hit.owner) == 0)
+                return 0;
+            break;
 
-        if (0.98f < rec[2] * (float)contact[0xc] +
-                               rec[0] * (float)contact[10] +
-                               rec[1] * (float)contact[0xb])
-        {
-            blocked = true;
+        default:
+            if (!(player.mask & hit.mask))
+                return 0;
             break;
         }
     }
 
-    if (!blocked && lbl_804D4524 < 0x100)
+    known = 0;
+    for (i = 0; i < lbl_804D4524; i++)
     {
-        int idx = lbl_804D4524;
-        float* rec = &lbl_80420048.contacts[idx * 4];
-
-        rec[0] = (float)contact[10];
-        rec[1] = (float)contact[0xb];
-        rec[2] = (float)contact[0xc];
-        rec[3] = -((float)contact[0xc] * (float)contact[6] +
-                   (float)contact[10] * (float)contact[4] +
-                   (float)contact[0xb] * (float)contact[5]);
-
-        lbl_80420048.contactPoint[idx * 3 + 0] = (float)contact[4];
-        lbl_80420048.contactPoint[idx * 3 + 1] = (float)contact[5];
-        lbl_80420048.contactPoint[idx * 3 + 2] = (float)contact[6];
-
-        vec[0] = (float)contact[4] - lbl_80420048.origin[0];
-        vec[1] = (float)contact[5] - lbl_80420048.origin[1];
-        vec[2] = (float)contact[6] - lbl_80420048.origin[2];
-        lbl_80420048.contactDepth[idx] = fn_800E1020(vec);
-
-        for (i = 0; i < idx; i++)
+        if (VecDot(&sContacts[i].n, &contact->normal) > 0.98f)
         {
-            rec = &lbl_80420048.contacts[i * 4];
-            if (rec[2] * (float)contact[0xc] + rec[0] * (float)contact[10] +
-                    rec[1] * (float)contact[0xb] <
-                0.08f ||
-                0.0f < rec[3] + rec[2] * (float)contact[6] +
-                                   rec[0] * (float)contact[4] +
-                                   rec[1] * (float)contact[5])
+            known = 1;
+            break;
+        }
+    }
+
+    if (known == 0 && lbl_804D4524 < 0x100)
+    {
+        Plane* plane = &sContacts[lbl_804D4524];
+        Vec3* point = &sContactPoint[lbl_804D4524];
+        Vec3 d;
+
+        plane->n.x = contact->normal.x;
+        plane->n.y = contact->normal.y;
+        plane->n.z = contact->normal.z;
+        plane->d = -VecDot(&contact->normal, &contact->point);
+        point->x = contact->point.x;
+        point->y = contact->point.y;
+        point->z = contact->point.z;
+        VecSub(&d, &contact->point, &sMoveOrigin);
+        sContactDepth[lbl_804D4524] = fn_800E1020(&d.x);
+
+        for (i = 0; i < lbl_804D4524; i++)
+        {
+            // facing planes, or a new contact in front of an earlier plane
+            if (VecDot(&sContacts[i].n, &contact->normal) < 0.08f ||
+                sContacts[i].d + VecDot(&sContacts[i].n, &contact->point) > 1.1920929e-7f)
             {
-                lbl_80420048.contactHit[i] = 1.0f;
-                lbl_80420048.contactHit[idx + i] = 1.0f;
+                sContactHit[i] = 1;
+                sContactHit[lbl_804D4524] = 1;
             }
         }
-
         lbl_804D4524++;
     }
 
     if (lbl_804D451C == 0)
     {
-        lbl_80394A34[0] = (float)contact[7];
-        lbl_80394A34[1] = (float)contact[8];
-        lbl_80394A34[2] = (float)contact[9];
-        lbl_80394A28[0] += (float)contact[10];
-        lbl_80394A28[1] += (float)contact[0xb];
-        lbl_80394A28[2] += (float)contact[0xc];
-        lbl_804D451C = 1;
-
-        acc[0] = lbl_80394A28[0];
-        acc[1] = lbl_80394A28[1];
-        acc[2] = lbl_80394A28[2];
-        PlayerNormalizeVec3(acc);
-        PlayerWriteContact(out, acc);
+        lbl_80394A34.x = contact->stop.x;
+        lbl_80394A34.y = contact->stop.y;
+        lbl_80394A34.z = contact->stop.z;
+        PlayerAddNormal(contact);
+        PlayerWriteContact(out, &acc);
         PlayerTrackClosest(p, contact);
 
         if (lbl_804D4524 < 0x100)
+        {
+            if (lbl_804D4518 != 0)
+            {
+                DebugPrintf("\t\tCollision\n");
+                PlayerPrintContact(contact);
+            }
+            PlayerTrackClosest(p, contact);
             return 2;
-        return 1;
-    }
+        }
 
-    if (5.0f < fabsf(lbl_80394A34[0] - (float)contact[7]) ||
-        5.0f < fabsf(lbl_80394A34[1] - (float)contact[8]))
-    {
-        acc[0] = lbl_80394A28[0] + (float)contact[10];
-        acc[1] = lbl_80394A28[1] + (float)contact[0xb];
-        acc[2] = lbl_80394A28[2] + (float)contact[0xc];
-        PlayerNormalizeVec3(acc);
-        PlayerWriteContact(out, acc);
-
-        lbl_804D451C = 0;
-        lbl_80394A28[0] = 0.0f;
-        lbl_80394A28[1] = 0.0f;
-        lbl_80394A28[2] = 0.0f;
-
+        if (lbl_804D4518 != 0)
+        {
+            DebugPrintf("\t\tCollision (now full)\n");
+            PlayerPrintContact(contact);
+        }
         PlayerTrackClosest(p, contact);
         return 1;
     }
 
-    if (!blocked)
+    if (__fabsf(lbl_80394A34.x - contact->stop.x) > 5.0f || __fabsf(lbl_80394A34.y - contact->stop.y) > 5.0f)
     {
-        lbl_804D451C++;
-        lbl_80394A28[0] += (float)contact[10];
-        lbl_80394A28[1] += (float)contact[0xb];
-        lbl_80394A28[2] += (float)contact[0xc];
+        PlayerAddNormal(contact);
+        PlayerWriteContact(out, &acc);
+        lbl_804D451C = 0;
+        lbl_80394A28.x = 0.0f;
+        lbl_80394A28.y = 0.0f;
+        lbl_80394A28.z = 0.0f;
+        PlayerTrackClosest(p, contact);
+        if (lbl_804D4518 != 0)
+        {
+            DebugPrintf("\t\tCollision...stop case 2\n");
+            PlayerPrintContact(contact);
+        }
+        return 1;
     }
 
-    acc[0] = lbl_80394A28[0];
-    acc[1] = lbl_80394A28[1];
-    acc[2] = lbl_80394A28[2];
-    PlayerNormalizeVec3(acc);
-    PlayerWriteContact(out, acc);
+    if (known == 0)
+        PlayerAddNormal(contact);
+    PlayerWriteContact(out, &acc);
     PlayerTrackClosest(p, contact);
 
     if (lbl_804D4524 < 0x100)
+    {
+        if (lbl_804D4518 != 0)
+        {
+            DebugPrintf("\t\tCollision\n");
+            PlayerPrintContact(contact);
+        }
         return 2;
+    }
+
+    if (lbl_804D4518 != 0)
+    {
+        DebugPrintf("\t\tCollision (now full)\n");
+        PlayerPrintContact(contact);
+    }
     return 1;
 }
 
@@ -5525,7 +5531,6 @@ extern "C" void fn_80077330(void* owner, void* spawn)
 {
     u8* p = (u8*)owner;
     u8* s = (u8*)spawn;
-    PlayerCollisionState* state = &lbl_80420048;
     IVec3 pos;
     int i;
     int j;
@@ -5538,7 +5543,7 @@ extern "C" void fn_80077330(void* owner, void* spawn)
     *(float*)(p + 0x684) = *(int*)(s + 0x4C);
     pos = *(IVec3*)(p + 0x24);
     *(float*)(p + 0x620) = 0.0f;
-    *(float*)(p + 0x610) = *(float*)(p + 0x614) = fn_8001F0DC(p, &pos, 0, 0, 0, 0, 0, 0);
+    *(float*)(p + 0x614) = *(float*)(p + 0x610) = fn_8001F0DC(p, &pos, 0, 0, 0, 0, 0, 0);
     *(int*)(p + 0x638) = 1;
     *(IVec3*)(p + 0x694) = *(IVec3*)(p + 0x24);
     *(float*)(p + 0x650) = 0.0f;
@@ -5558,12 +5563,11 @@ extern "C" void fn_80077330(void* owner, void* spawn)
 
     for (i = 0; i < 0x100; i++) {
         for (j = 0; j < 4; j++) {
-            state->contacts[i * 4 + j] = 0.0f;
-            state->prevContacts[i * 4 + j] = 0.0f;
+            (&sContacts[i].n.x)[j] = 0.0f;
+            (&sPrevContacts[i].n.x)[j] = 0.0f;
         }
-        // retail clears the two hit arrays with integer stores
-        ((int*)state->contactHit)[i] = 0;
-        ((int*)state->prevContactHit)[i] = 0;
+        sContactHit[i] = 0;
+        sPrevContactHit[i] = 0;
     }
 
     lbl_804D452C = FxFind("ghostwind");

@@ -51,7 +51,7 @@ struct StateEntry {
 
 // Animation owner block the actor points at (actor + 0xC4).
 struct AnimOwner {
-    /*0x00*/ int field00;
+    /*0x00*/ unsigned long field00;
     /*0x04*/ u8 unk04[0x08 - 0x04];
     /*0x08*/ float field08;
     /*0x0C*/ u8 unk0C[0x14 - 0x0C];
@@ -87,7 +87,7 @@ struct Actor {
     /*0x0D8*/ int field0D8;
     /*0x0DC*/ int field0DC;
     /*0x0E0*/ u8 unk0E0[0xF0 - 0xE0];
-    /*0x0F0*/ int field0F0;
+    /*0x0F0*/ float* field0F0;
     /*0x0F4*/ u8 unk0F4[0x110 - 0xF4];
     /*0x110*/ int (*field110)(void*);
     /*0x114*/ u8 unk114[0x118 - 0x114];
@@ -1262,7 +1262,7 @@ extern "C" void* fn_800AFD20(void* actor);
 extern "C" void* fn_8003A1F0(void* a, int b, int c);
 extern "C" void fn_8003F15C(float t, void* a, void* b, int c, void* pos, int e);
 extern "C" unsigned int fn_800BA84C(int a);
-int ModelAnimate(int handle, char* name, int a);
+char* ModelAnimate(int handle, char* name, int a);
 void Draw3DBeginLine(int a, void* b, float c);
 void DrawLine(float* a, float* b, unsigned char c1, unsigned char c2,
               unsigned char c3, unsigned char c4, unsigned char c5,
@@ -1284,8 +1284,8 @@ int StoneMenTick(void* data)
     self->field13C = 0.0f;
 
     anim = fn_800AFD20(self);
-    model = fn_8003A1F0(anim, self->field0F0,
-                        ModelAnimate(self->field0CC, 0, 0));
+    model = fn_8003A1F0(anim, (int)self->field0F0,
+                        (int)ModelAnimate(self->field0CC, 0, 0));
 
     if (self->field8F8 == 6) {
         unsigned int r = fn_800BA84C(9);
@@ -1340,10 +1340,14 @@ struct Mtx34 {
     /*0x00*/ float m[12];
 };
 
+struct Mtx33 {
+    /*0x00*/ float m[3][3];
+};
+
+// Orientation and float position.
 struct PlaceF {
-    /*0x00*/ float x;
-    /*0x04*/ float y;
-    /*0x08*/ float z;
+    /*0x00*/ Mtx33 rot;
+    /*0x24*/ Vec3 pos;
 };
 
 void ActorAim(int* out, Actor* actor, int arg);
@@ -1359,6 +1363,8 @@ void MtxSetEuler(Mtx34* mtx, Vec3* euler);
 void EulerNormalize(Vec3* out, Vec3* in);
 void Vec3Set(Vec3* out, float x, float y, float z);
 void PlacementToMatrix(Mtx34* mtx, PlaceF* place);
+void BoneGetMatrix(Mtx34* mtx, void* bone);
+void MtxGetEuler(Vec3* euler, Mtx34* mtx);
 extern "C" void fn_800A0168(Mtx34* a, Mtx34* b);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* mtx, Vec3* in);
 extern "C" void fn_800E1098(float scale, Vec3* out, Vec3* in);
@@ -1368,193 +1374,224 @@ extern "C" void fn_8008F4EC(int handle, int a);
 extern "C" int fn_8008E7D0(void);
 extern "C" int rand(void);
 
+// Smaller and larger of two values, and a value limited to a range. Inline: retail keeps the compare/select
+// pattern of these helpers (both values loaded first, then one branch per select).
+static inline float Min(float a, float b) { return (a < b) ? a : b; }
+static inline float Max(float a, float b) { return (a > b) ? a : b; }
+static inline float Clamp(float x, float lo, float hi) { return (x < lo) ? lo : (x > hi) ? hi : x; }
+
 // Shared per-tick state update: aims the actor, drives the animation and the
 // model matrix, integrates the turn/lean rates of the current state and
 // finally places the model.  Name is a guess from the state-machine callers.
 void StoneMenUpdate(void* owner)
 {
+    StateControl* ctrl;
     Actor* self = (Actor*)owner;
-    StateControl* ctrl = self->control;
-    float* anim;
-    AnimOwner* animOwner;
+    char* animData;
+    PlaceF place;
+    Vec3 lean;
+    Vec3 step;
+    int aim[3];
+    Vec3 dir;
 
+    ctrl = self->control;
     if (self->field0F0 == 0)
         return;
-    if (fn_8008E964(self->field0D4) == 0 &&
-        HasCondition(self->conditions, 0xc) != 0)
+    if (fn_8008E964(self->field0D4) == 0 && HasCondition(self->conditions, 0xc) != 0)
         return;
 
-    anim = (float*)self->field0F0;
-    {
-        int aim[3];
-        Vec3 pos;
-        Vec3 placement;
-
-        ActorAim(aim, self, 1);
-        pos.x = (float)aim[0];
-        pos.y = (float)aim[1];
-        pos.z = (float)aim[2];
-        fn_800E1098(1.0f, &pos, &pos);
-        fn_800913EC(self->field0D4, &placement, self->field138);
-
-        AnimApply(self->field0D4, (char*)self->field0F0,
-                  ModelAnimate(self->field0CC, (char*)self->field0F0, 1),
-                  self->field0D0);
-    }
+    ActorAim(aim, self, 1);
+    dir.x = (float)aim[0];
+    dir.y = (float)aim[1];
+    dir.z = (float)aim[2];
+    fn_800E1098(1.0f, &dir, &dir);
+    fn_800913EC(self->field0D4, &step, self->field138);
+    animData = ModelAnimate(self->field0CC, (char*)self->field0F0, 1);
+    AnimApply(self->field0D4, (char*)self->field0F0, (int)animData, self->field0D0);
 
     if (!HasCondition(self->conditions, 0xa) &&
         !HasCondition(self->conditions, 9) &&
         !HasCondition(self->conditions, 0xb) &&
         !HasCondition(self->conditions, 0xc)) {
-        int boneA = ModelFindBone(self->field0CC,
-                                  AssetFind(0xF1754BF2, 0x4B71843));
-        int boneB = ModelFindBone(self->field0CC,
-                                  AssetFind(0xF1754BF2, 0x21C5E0));
+        int boneA = ModelFindBone(self->field0CC, AssetFind(0xF1754BF2, 0x4B71843));
+        int boneB = ModelFindBone(self->field0CC, AssetFind(0xF1754BF2, 0x21C5E0));
 
-        BoneAddRotX((void*)self->field0F0, boneB, self->field258);
-        SplineQuatRotateRamp(self->field24C, anim, boneA, boneB,
-                             (unsigned long)self->field0C4->field00);
+        BoneAddRotX(self->field0F0, boneB, self->field258);
+        SplineQuatRotateRamp(self->field24C, self->field0F0, boneA, boneB,
+                             self->field0C4->field00);
     }
 
     if (!HasCondition(self->conditions, 0xd) &&
         !HasCondition(self->conditions, 0xc)) {
+        Mtx34 mtx;
         float ground = fn_800CC2D0(self, 0, 0, 0);
+        float* pose;
+        float rate;
+        float turnRate;
+        float pitch;
+        float roll;
 
-        if (ground != -999999.0f)
-            self->field08C = ground + anim[6];
+        if (-999999.0f != ground)
+            self->field08C = ground + self->field0F0[6];
         self->field02C = (int)self->field08C;
-        anim[4] = 0.0f;
-        anim[5] = 0.0f;
-        anim[6] = 0.0f;
+        pose = self->field0F0;
+        pose[4] = 0.0f;
+        pose[5] = 0.0f;
+        pose[6] = 0.0f;
 
-        animOwner = self->field0C4;
-        {
-            float rate = animOwner->fieldC4;
-            float pitch = self->field284;
-            float turnRate = 0.4f * rate;
-            float roll = self->field27C;
+        rate = self->field0C4->fieldC4;
+        pitch = self->field284;
+        turnRate = 0.4f * rate;
+        roll = self->field27C;
+        if (ctrl->state != 4)
+            rate *= 0.3f;
 
-            if (ctrl->state != 4)
-                rate = rate * 0.3f;
+        if (pitch > 1.1920929e-07f)
+            self->field254 += Min((rate * self->field138) / 1000.0f, pitch);
+        else if (pitch < -1.1920929e-07f)
+            self->field254 += Max(-((rate * self->field138) / 1000.0f), pitch);
 
-            if (pitch > 1.1920929e-07f) {
-                float t = (rate * self->field138) / 1000.0f;
+        if (roll > 1.1920929e-07f)
+            self->field24C += Min((turnRate * self->field138) / 1000.0f, roll);
+        else if (roll < -1.1920929e-07f)
+            self->field24C += Max(-((turnRate * self->field138) / 1000.0f), roll);
 
-                if (t >= pitch)
-                    t = pitch;
-                self->field254 += t;
-            } else if (pitch < -1.1920929e-07f) {
-                float t = -((rate * self->field138) / 1000.0f);
+        self->field24C = Clamp(self->field24C, -self->field0C4->field08, self->field0C4->field08);
 
-                if (t <= pitch)
-                    t = pitch;
-                self->field254 += t;
+        if (__fabsf(self->field2B0) > 90.0f) {
+            if (self->field258 > 0.0f) {
+                self->field258 -= 60.0f * (0.001f * self->field138);
+                if (self->field258 < 0.0f)
+                    self->field258 = 0.0f;
+            } else if (self->field258 < 0.0f) {
+                self->field258 += 60.0f * (0.001f * self->field138);
+                if (self->field258 > 0.0f)
+                    self->field258 = 0.0f;
             }
-
-            if (roll > 1.1920929e-07f) {
-                float t = (turnRate * self->field138) / 1000.0f;
-
-                if (t >= roll)
-                    t = roll;
-                self->field24C += t;
-            } else if (roll < -1.1920929e-07f) {
-                float t = -((turnRate * self->field138) / 1000.0f);
-
-                if (t <= roll)
-                    t = roll;
-                self->field24C += t;
-            }
-
-            {
-                float limit = animOwner->field08;
-
-                if (self->field24C < -limit)
-                    self->field24C = -limit;
-                else if (self->field24C > limit)
-                    self->field24C = limit;
-            }
-
-            {
-                float step = 60.0f *
-                             (0.001f * self->field138);
-
-                if (__fabsf(self->field2B0) > 90.0f) {
-                    if (self->field258 > 0.0f) {
-                        self->field258 -= step;
-                        if (self->field258 < 0.0f)
-                            self->field258 = 0.0f;
-                    } else if (self->field258 < 0.0f) {
-                        self->field258 += step;
-                        if (self->field258 > 0.0f)
-                            self->field258 = 0.0f;
-                    }
-                } else {
-                    if (self->field258 > self->field2B0) {
-                        self->field258 -= step;
-                        if (self->field258 < self->field2B0)
-                            self->field258 = self->field2B0;
-                    } else if (self->field258 < self->field2B0) {
-                        self->field258 += step;
-                        if (self->field258 > self->field2B0)
-                            self->field258 = self->field2B0;
-                    }
-                }
+        } else {
+            if (self->field258 > self->field2B0) {
+                self->field258 -= 60.0f * (0.001f * self->field138);
+                if (self->field258 < self->field2B0)
+                    self->field258 = self->field2B0;
+            } else if (self->field258 < self->field2B0) {
+                self->field258 += 60.0f * (0.001f * self->field138);
+                if (self->field258 > self->field2B0)
+                    self->field258 = self->field2B0;
             }
         }
-    }
 
-    if (HasCondition(self->conditions, 0) != 0) {
-        Mtx34 mtx;
-        Vec3 v;
+        if (HasCondition(self->conditions, 0) != 0) {
+            ActorGetMatrix(&mtx, self);
+            fn_800A0168(&mtx, &mtx);
+            fn_800A0030(&step, &mtx, &step);
+            if (self->field138 > 0.0f) {
+                float perSecond;
 
-        v.x = 0.0f;
-        v.y = 0.0f;
-        v.z = 0.0f;
+                self->field240 = step.x;
+                self->field244 = step.y;
+                self->field248 = step.z;
+                self->field248 = 0.0f;
+                perSecond = 1000.0f / self->field138;
+                self->field240 *= perSecond;
+                self->field244 *= perSecond;
+                self->field248 *= perSecond;
+            } else {
+                self->field240 = 0.0f;
+                self->field244 = 0.0f;
+                self->field248 = 0.0f;
+            }
+        }
+
+        EulerNormalize((Vec3*)&self->field24C, (Vec3*)&self->field24C);
+        Vec3Set(&lean, self->field254, 0.0f, 0.0f);
+        EulerNormalize(&lean, &lean);
+        MtxSetEuler((Mtx34*)&place, &lean);
+        place.pos.x = (float)self->field024;
+        place.pos.y = (float)self->field028;
+        place.pos.z = (float)self->field02C;
+        PlacementToMatrix((Mtx34*)self, &place);
+
         ActorGetMatrix(&mtx, self);
         fn_800A0168(&mtx, &mtx);
-        fn_800A0030(&v, &mtx, &v);
-        if (self->field138 > 0.0f) {
-            float inv = 1000.0f / self->field138;
+        step.y = 0.0f;
+        step.z = 0.0f;
+        fn_800A0030(&step, &mtx, &step);
+        place.pos.x += step.x;
+        place.pos.y += step.y;
+        place.pos.z += step.z;
+        ModelSetMatrix(self->field0CC, (Mtx34*)&place, (char*)self->field0F0);
+    } else if (HasCondition(self->conditions, 0xc) != 0) {
+        fn_800CC2D0(self, 0, 0, 0);
+        if (fn_8008EA9C(self->field0D4, 0) != 0) {
+            if (HasCondition(self->conditions, 0xc) != 0) {
+                float* pose;
 
-            self->field240 = v.x;
-            self->field244 = v.y;
-            self->field248 = v.z;
+                // the root bone's pose becomes the actor's placement
+                BoneGetMatrix((Mtx34*)&place, self->field0F0);
+                MtxGetEuler((Vec3*)&self->field24C, (Mtx34*)&place);
+                self->field254 -= 90.0f;
+                EulerNormalize((Vec3*)&self->field24C, (Vec3*)&self->field24C);
+                self->field258 = 0.0f;
+                PlacementToMatrix((Mtx34*)self, &place);
+                pose = self->field0F0;
+                self->field084 = pose[4];
+                self->field088 = pose[5];
+                self->field08C = pose[6];
+                pose = self->field0F0;
+                self->field024 = (int)pose[4];
+                self->field028 = (int)pose[5];
+                self->field02C = (int)pose[6];
+            } else {
+                Vec3Set(&lean, self->field254, 0.0f, 0.0f);
+                EulerNormalize(&lean, &lean);
+                MtxSetEuler((Mtx34*)&place, &lean);
+                place.pos.x = (float)self->field024;
+                place.pos.y = (float)self->field028;
+                place.pos.z = (float)self->field02C;
+                PlacementToMatrix((Mtx34*)self, &place);
+            }
+        }
+        ModelSetMatrix(self->field0CC, 0, (char*)self->field0F0);
+    } else {
+        Mtx34 mtx;
+        float ground;
+
+        self->field24C = 0.0f;
+        ground = fn_800CC2D0(self, 0, 0, 0);
+        if (-999999.0f != ground) {
+            self->field08C = ground + self->field0F0[6];
+            self->field0F0[6] = 0.0f;
+        }
+        self->field02C = (int)self->field08C;
+
+        ActorGetMatrix(&mtx, self);
+        fn_800A0168(&mtx, &mtx);
+        fn_800A0030(&step, &mtx, &step);
+        if (self->field138 > 0.0f) {
+            float perSecond;
+
+            self->field240 = step.x;
+            self->field244 = step.y;
+            self->field248 = step.z;
             self->field248 = 0.0f;
-            self->field240 *= inv;
-            self->field244 *= inv;
-            self->field248 *= inv;
+            perSecond = 1000.0f / self->field138;
+            self->field240 *= perSecond;
+            self->field244 *= perSecond;
+            self->field248 *= perSecond;
         } else {
             self->field240 = 0.0f;
             self->field244 = 0.0f;
             self->field248 = 0.0f;
         }
-    }
-
-    EulerNormalize((Vec3*)&self->field24C, (Vec3*)&self->field24C);
-    {
-        Mtx34 modelMtx;
-        Mtx34 actorMtx;
-        Vec3 lean;
-        Vec3 offset;
-        PlaceF place;
 
         Vec3Set(&lean, self->field254, 0.0f, 0.0f);
         EulerNormalize(&lean, &lean);
-        MtxSetEuler(&modelMtx, &lean);
-        place.x = (float)self->field024;
-        place.y = (float)self->field028;
-        place.z = (float)self->field02C;
-        PlacementToMatrix(&modelMtx, &place);
-        ActorGetMatrix(&actorMtx, self);
-        fn_800A0168(&actorMtx, &actorMtx);
-        offset.x = 0.0f;
-        offset.y = 0.0f;
-        offset.z = 0.0f;
-        fn_800A0030(&offset, &actorMtx, &offset);
-        place.x += offset.x;
-        place.y += offset.y;
-        place.z += offset.z;
-        ModelSetMatrix(self->field0CC, &modelMtx, (char*)self->field0F0);
+        MtxSetEuler((Mtx34*)&place, &lean);
+        place.pos.x = (float)self->field024;
+        place.pos.y = (float)self->field028;
+        place.pos.z = (float)self->field02C;
+        PlacementToMatrix((Mtx34*)self, &place);
+        ModelSetMatrix(self->field0CC, (Mtx34*)&place, (char*)self->field0F0);
     }
 }
 
