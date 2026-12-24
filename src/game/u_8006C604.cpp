@@ -2767,9 +2767,11 @@ static inline void PlayerQueryName(int* out, int target, unsigned long hash)
     *out = *(int*)&q.result;
 }
 
-static inline float Abs(float x)
+// Speed for a stick deflection. Inline: retail multiplies deflection by speed in this order in all eight places,
+// which a plain expression does not give. Name is a guess.
+static inline float StickSpeed(float deflection, float speed)
 {
-    return __fabsf(x);
+    return deflection * speed;
 }
 
 // Moves `value` towards `goal` by `rate` per time unit without passing it.
@@ -2862,23 +2864,23 @@ int PlayerUpdateMotionInput(float dt, void* owner)
 
     if (p->inputY > 0.0f)
     {
-        move.y = Abs(p->inputY) * forward;
+        move.y = StickSpeed(__fabsf(p->inputY), forward);
         PlayerResetGunTimer(p);
     }
     else if (p->inputY < 0.0f)
     {
-        move.y = -Abs(p->inputY) * forward;
+        move.y = StickSpeed(-__fabsf(p->inputY), forward);
         PlayerResetGunTimer(p);
     }
 
     if (p->inputX < 0.0f)
     {
-        move.x = -Abs(p->inputX) * side;
+        move.x = StickSpeed(-__fabsf(p->inputX), side);
         PlayerResetGunTimer(p);
     }
     else if (p->inputX > 0.0f)
     {
-        move.x = Abs(p->inputX) * side;
+        move.x = StickSpeed(__fabsf(p->inputX), side);
         PlayerResetGunTimer(p);
     }
 
@@ -3232,6 +3234,7 @@ int PlayerUpdateMotionPath(void* owner, float dt)
     float side;
     float moveY;
     float moveX;
+    float input;
     int boost;
 
     PlayerQueryName(&name, p->id, 0x2DA8293C);
@@ -3314,27 +3317,29 @@ int PlayerUpdateMotionPath(void* owner, float dt)
     ActorGetMatrix(&mtx, (Actor*)p);
     fn_800A0030(&vel, &mtx, p->ground.velocity);
 
+    input = p->inputY;
     moveY = 0.0f;
-    if (p->inputY > 0.0f)
+    if (input > 0.0f)
     {
-        moveY = Abs(p->inputY) * forward;
+        moveY = StickSpeed(__fabsf(input), forward);
         PlayerResetGunTimer(p);
     }
-    else if (p->inputY < 0.0f)
+    else if (input < 0.0f)
     {
-        moveY = -Abs(p->inputY) * forward;
+        moveY = StickSpeed(-__fabsf(input), forward);
         PlayerResetGunTimer(p);
     }
 
+    input = p->inputX;
     moveX = 0.0f;
-    if (p->inputX < 0.0f)
+    if (input < 0.0f)
     {
-        moveX = -Abs(p->inputX) * side;
+        moveX = StickSpeed(-__fabsf(input), side);
         PlayerResetGunTimer(p);
     }
-    else if (p->inputX > 0.0f)
+    else if (input > 0.0f)
     {
-        moveX = Abs(p->inputX) * side;
+        moveX = StickSpeed(__fabsf(input), side);
         PlayerResetGunTimer(p);
     }
 
