@@ -1347,7 +1347,7 @@ zlib work). Search it by unit name, e.g. `grep -n u_8028A8D4 STATUS-archive.md`.
   after all of the caller's own locals, i.e. they are inline locals); (2) fn_8015A4AC declared `(void* dst, float a, void* src,
   int, int, float b, void* vec)` (extern "C", no mangling): retail evaluates the light pointer before the float argument.
   SplineGun's (float a, void* light, ...) form fixed 1 of 3 sites, dst-first fixed all. Do NOT use for other
-  "call-argument load order" cases unless one order fits every caller and the definition (fn_801BB69C's SplineQuatRotateRamp__FfPfiiUl is mangled: no).
+  "call-argument load order" cases unless one order fits every caller and the definition (SplineQuatRotateRamp: corrected 2026-12-24 to pose first, __FPffiiUl; CrouchAdvance and fn_801BB69C match).
 - u_802D8C7C FollowStateEnterClear/UpdateActorState (2+2): the s6 I/J inline-body form gives `cmplwi r3` + `mr`, not retail's
   `mr.`; nothing new. Not changed.
 - u_8029A5E4 fn_8029A5E4 (6): ctx stores after the ints (33-44), aggregate initialisers (181+), callback in a local (6/12),

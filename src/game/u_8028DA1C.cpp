@@ -261,7 +261,7 @@ void Vec3Set(float* out, float x, float y, float z);
 void MtxSetEuler(Mtx34* m, float* e);
 void PlacementToMatrix(Mtx34* m, Actor* a);
 void BoneAddRotX(void* n, int bone, float f);
-void SplineQuatRotateRamp(float f, Node* n, int a, int b, u32 key);
+void SplineQuatRotateRamp(Node* n, float f, int a, int b, u32 key);
 void TextureLoad(short* id, int n);
 void OwnerExpireAnimActors(Actor* o);
 void OwnerUpdateSlots(Actor* o);
@@ -1220,7 +1220,7 @@ void HostDriveAnimate(Actor* a) {
             int k2 = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x21C5E0));
 
             BoneAddRotX(a->node, k2, a->f258);
-            SplineQuatRotateRamp(a->lean, a->node, k1, k2, a->type->id);
+            SplineQuatRotateRamp(a->node, a->lean, k1, k2, a->type->id);
         }
         if (HasCondition(a->st, 0xD) == 0 && HasCondition(a->st, 0xC) == 0) {
             float h = fn_800CC308(a, 200, 0, &b->unk10, &b->unk14);

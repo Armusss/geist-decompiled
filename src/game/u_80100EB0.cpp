@@ -288,7 +288,7 @@ void SplineQuatRotateRange(float t, float* quats, int start, int end, u32 type) 
 // Same as SplineQuatRotateRange, but the rotation applied to each key grows linearly: key i gets
 // step * (i + 1) instead of a flat step. Uses the other axis preset (lbl_8039EA48) and its own
 // clamp range.
-void SplineQuatRotateRamp(float t, float* quats, int start, int end, u32 type) {
+void SplineQuatRotateRamp(float* quats, float t, int start, int end, u32 type) {
     Quat conj;
     Quat axis;
     Quat cum[32];

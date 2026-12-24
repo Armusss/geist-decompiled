@@ -1027,7 +1027,7 @@ extern "C" int fn_801BB4D8(Actor* actor) {
 }
 
 void PlacementToMatrix(Mtx34* m, PlaceF* p);
-void SplineQuatRotateRamp(float f, float* pose, int a, int b, u32 id);
+void SplineQuatRotateRamp(float* pose, float f, int a, int b, u32 id);
 void ActorGetMatrix(Mtx34* m, Actor* a);
 void BoneGetMatrix(Mtx34* m, void* bone);
 void MtxGetEuler(Vec3* rot, Mtx34* m);
@@ -1072,7 +1072,7 @@ extern "C" void fn_801BB69C(Actor* actor) {
         HasCondition(actor->conditions, 11) == 0) {
         bone1 = ModelFindBone(actor->model2, AssetFind(0xF1754BF2, 0x922BF04E));
         bone2 = ModelFindBone(actor->model2, AssetFind(0xF1754BF2, 0x21C5E0));
-        SplineQuatRotateRamp(actor->rot.x, (float*)actor->pose, bone1, bone2, actor->animSet->id);
+        SplineQuatRotateRamp((float*)actor->pose, actor->rot.x, bone1, bone2, actor->animSet->id);
     }
     if (!HasCondition(actor->conditions, 13) && !HasCondition(actor->conditions, 12)) {
         actor->rot.x = ClampMotion(actor->rot.x, actor->animSet->lim);

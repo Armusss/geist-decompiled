@@ -157,7 +157,7 @@ extern void BoneGetMatrix(Mtx34* m, void* p);
 extern void EulerNormalize(Vec3* dst, Vec3* src);
 extern void Vec3Set(Vec3* v, float x, float y, float z);
 extern void BoneAddRotX(void* p, int bone, float f);
-extern void SplineQuatRotateRamp(float f, float* v, int a, int b, u32 id);
+extern void SplineQuatRotateRamp(float* v, float f, int a, int b, u32 id);
 extern void AnimApply(int h, char* pose, int anim, int d);
 extern "C" {
 void fn_800913EC(int set, Vec3* out, float t);
@@ -1551,7 +1551,7 @@ void CordAdvance(Actor* a) {
         int tip = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x21C5E0));
 
         BoneAddRotX(a->pose, tip, a->heading);
-        SplineQuatRotateRamp(a->rot.x, (float*)a->pose, base, tip, a->info->type);
+        SplineQuatRotateRamp((float*)a->pose, a->rot.x, base, tip, a->info->type);
     }
     if (HasCondition(a->flags, 0xD) == 0 && HasCondition(a->flags, 0xC) == 0) {
         float ground = fn_800CC2D0(a, 1, &b->fxId, &b->unk28);

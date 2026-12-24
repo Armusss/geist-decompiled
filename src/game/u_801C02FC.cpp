@@ -3659,7 +3659,7 @@ int ModelAnimate(int model, char* pose, int a);                 // 0x8003AA9C
 void AnimApply(int anim, char* pose, int count, int a);         // 0x8008F630
 int ModelFindBone(int model, int name);
 void BoneAddRotX(void* pose, int bone, float angle);
-void SplineQuatRotateRamp(float angle, float* pose, int boneA, int boneB, u32 type);
+void SplineQuatRotateRamp(float* pose, float angle, int boneA, int boneB, u32 type);
 void EulerNormalize(Vec3* out, Vec3* in);                       // 0x8016D55C
 void MtxSetEuler(Mtx34* m, Vec3* rot);                          // 0x8009FAC0
 void MtxGetEuler(Vec3* rot, Mtx34* m);                          // 0x8009FB94
@@ -3701,7 +3701,7 @@ void fn_801C7D78(Actor* a) {
         int bone1 = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x922BF04E));
         int bone2 = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x21C5E0));
         BoneAddRotX(a->pose, bone2, a->heading);
-        SplineQuatRotateRamp(a->rot.x, (float*)a->pose, bone1, bone2, a->data->type);
+        SplineQuatRotateRamp((float*)a->pose, a->rot.x, bone1, bone2, a->data->type);
     }
     if (!HasCondition(a->cond, 0xD) && !HasCondition(a->cond, 0xC)) {
         Vec3* root;

@@ -929,7 +929,7 @@ int PlayerInHost(Actor* actor);
 void ActorGetMatrix(Mtx34* out, Actor* actor);
 void ModelSetMatrix(int model, Mtx34* mtx, char* anim);
 void ActorRelinkOwners(Actor* actor);
-void SplineQuatRotateRamp(float value, float* anim, int boneA, int boneB,
+void SplineQuatRotateRamp(float* anim, float value, int boneA, int boneB,
                           unsigned long owner);
 void SplineQuatRotateRange(float value, float* anim, int boneA, int boneB,
                            unsigned long owner);
@@ -1184,7 +1184,7 @@ void PlayerUpdateGunMotion(float dt, void* owner)
                     {
                         host = PlayerInHost((Actor*)p);
                         SplineQuatRotateRamp(
-                            *(float*)(p + 0x1F0), (float*)anim,
+                            (float*)anim, *(float*)(p + 0x1F0),
                             (u8)anim[*(int*)(p + 0x12C4)],
                             (u8)anim[*(int*)(p + 0x12B4)],
                             *(u32*)(*(int*)(p + 0x26C4 + host * 4)));
