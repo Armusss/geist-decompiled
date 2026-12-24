@@ -177,9 +177,11 @@ extern "C" void fn_802376BC(float dt) {
                         float u = fn_800A1418(180.0f * (s->time / s->duration));
 
                         if (u < 0.0f) {
-                            u = (1.0f + u) * (1.0f + u) - 1.0f;
+                            u = 1.0f + u;
+                            u = -(1.0f - u * u);
                         } else {
-                            u = 1.0f - (1.0f - u) * (1.0f - u);
+                            u = 1.0f - u;
+                            u = 1.0f - u * u;
                         }
                         t = 0.5f * u + 0.5f;
                         break;
