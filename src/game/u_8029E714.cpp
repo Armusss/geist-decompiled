@@ -2491,11 +2491,17 @@ struct PathSample {
     float dist;     // 0x0C
 };
 
-// Moves v towards target by the weights; fn_802A2C94 does this twice with identical code.
-static inline void VecBlend(Vec3* v, float keep, const Vec3* target, float take) {
+// The helpers of this update are copies of those of its twin Actor62UpdatePath (u_802A815C.cpp).
+// v = v * keep + target * take, per axis.
+static inline void Vec3Blend(Vec3* v, float keep, const Vec3* target, float take) {
     v->x = v->x * keep + target->x * take;
     v->y = v->y * keep + target->y * take;
     v->z = v->z * keep + target->z * take;
+}
+
+// x if it is positive, else 0.
+static inline float PosOrZero(float x) {
+    return x > 0.0f ? x : 0.0f;
 }
 
 // Unlinks and frees a node. Retail tests the node for null again here, after the caller already has.
@@ -2532,8 +2538,8 @@ extern "C" int fn_802A2C94(int id, int* data, int owner) {
 
         float dt = *(float*)(data + 1);
         lbl_804D5748 = dt;
-        VecBlend(&n->v8C, 0.8f, &n->vB0, 0.2f);
-        VecBlend(&n->v98, 0.9f, &n->vBC, 0.1f);
+        Vec3Blend(&n->v8C, 0.8f, &n->vB0, 0.2f);
+        Vec3Blend(&n->v98, 0.9f, &n->vBC, 0.1f);
 
         int i;
         if (n->state == 1) {
@@ -2596,9 +2602,9 @@ extern "C" int fn_802A2C94(int id, int* data, int owner) {
             toHit.x = (float)hit.point.x - seg[0].x;
             toHit.y = (float)hit.point.y - seg[0].y;
             toHit.z = (float)hit.point.z - seg[0].z;
-            float reach = fn_800E1020(&toHit) - 32.0f;
-            reach = reach > 0.0f ? reach : 0.0f;
-            if (0.0f == reach) {
+            float start = 0.0f;
+            float reach = PosOrZero(fn_800E1020(&toHit) - 32.0f);
+            if (start == reach) {
                 for (i = 1; i < 32; i++) {
                     samples[i].pos.x = samples[0].pos.x;
                     samples[i].pos.y = samples[0].pos.y;
@@ -2606,8 +2612,7 @@ extern "C" int fn_802A2C94(int id, int* data, int owner) {
                 }
             } else {
                 for (i = 1; i < 32; i++) {
-                    // retail adds 0.0f to the reach here
-                    if (samples[i].dist >= 0.0f + reach) {
+                    if (samples[i].dist >= start + reach) {
                         samples[i].dist = 0.0f;
                     }
                 }
