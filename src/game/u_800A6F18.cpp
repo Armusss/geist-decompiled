@@ -2507,8 +2507,8 @@ void ExtraTrailRelease(ExtraHolder* holder);
 extern "C" void SoundSetPlay(SoundSet* set, int slot, int id, Vec3* pos);
 extern "C" void SoundSetStop(SoundSet* set, int slot);
 extern "C" void fn_8001ED98(IVec3* pos, int radius, int (*callback)(void*, Actor*), void* arg, int flag);
-extern "C" int fn_8002B11C(int model, Box* box, void* places, Vec4* start, Vec3* delta, int flags, void* hits, int max,
-                           float radius);
+extern "C" int fn_8002B11C(int model, Box* box, void* places, Vec4* start, float radius, Vec3* delta, int flags,
+                           void* hits, int max);
 extern "C" int fn_8002D4E0(int model, Box* box, Mtx34* place, void* places, Vec3* start, Vec3* axisX, Vec3* axisY,
                            Vec3* axisZ, Vec3* delta, int flags, void* hits, int max);
 extern "C" void fn_80037EC0(int model, int node, int mode, unsigned char r, unsigned char g, unsigned char b,
@@ -2517,7 +2517,7 @@ extern "C" void fn_800381F8(int model, int mode, unsigned char r, unsigned char 
 extern "C" void fn_8003E8DC(int model, int* box, Mtx34* m, void* lights);
 extern "C" int fn_80084540(int to, int msg, void* data, int* result);
 extern "C" int fn_8008DCDC(int anim, int slot, int a, int b);
-extern "C" void fn_8008F230(int anim, float time, int a, int b);
+extern "C" void fn_8008F230(int anim, int a, int b, float time);
 extern "C" void fn_8008F378(int anim);
 extern "C" void fn_8008F4E8(int anim, int a);
 extern "C" void fn_8008F4EC(int anim, int a);
@@ -2550,7 +2550,7 @@ extern "C" int fn_800ADEA4(Actor* owner, int* data);
 extern "C" int fn_800AE0A8(Actor* owner, ActorDamageMsg* msg);
 extern "C" int fn_800AE994(Actor* owner, int* data);
 extern "C" int fn_800AEB68(Actor* owner, OwnerHitMsg* msg);
-extern "C" int fn_800AEEDC(Actor* actor);
+extern "C" int fn_800AEEDC(Actor* actor, int* data);
 extern "C" int fn_800AF5D0(Actor* actor, ActorDrawMsg* msg);
 extern "C" int fn_800B0190(OwnerQuery* q);
 extern "C" int fn_800B0E68(OwnerQuery* q);
@@ -2587,7 +2587,7 @@ static inline int ActorSphereHit(Actor* actor, ActorSphereHitMsg* m) {
         void* places = fn_8003A1F0(actor->model, actor->nodeF0, ModelAnimate(actor->model, 0, 0));
 
         fn_8016D864(&box, actor->box40);
-        hits = fn_8002B11C(actor->model, &box, places, m->start, m->delta, m->flags, m->hits, m->max, m->start->w);
+        hits = fn_8002B11C(actor->model, &box, places, m->start, m->start->w, m->delta, m->flags, m->hits, m->max);
         if (hits != 0 && m->source != 0 && (int)((unsigned long)m->source->id >> 24) == 2) {
             ActorPlayAnim(actor->id, 0x778EF813, m->source->id);
         }
@@ -2658,7 +2658,7 @@ extern "C" int fn_800AB604(int msg, int* data) {
         return 1;
     }
     case 9:
-        return fn_800AEEDC(actor);
+        return fn_800AEEDC(actor, data);
     case 1:
         return fn_800AEB68(actor, (OwnerHitMsg*)data);
     case 2: {
@@ -2762,12 +2762,15 @@ extern "C" int fn_800AB604(int msg, int* data) {
         f[6] = 0.0f;
         return 1;
     }
-    case 0x402: {
+    case 0x402:
+    case 0x403: {
         ActorBoneMsg* m = (ActorBoneMsg*)data;
 
-        m->places = (Placement*)fn_8003A3F0(actor->model, actor->nodeF0, ModelAnimate(actor->model, 0, 0));
+        Placement* places = (Placement*)fn_8003A3F0(actor->model, actor->nodeF0, ModelAnimate(actor->model, 0, 0));
+
+        m->places = places;
         if (m->bone >= 0 && m->bone < actor->boneCount) {
-            m->place = m->places[m->bone];
+            m->place = places[m->bone];
         } else {
             m->place = *(Placement*)actor;
         }
@@ -2885,9 +2888,9 @@ extern "C" int fn_800AB604(int msg, int* data) {
             fn_8008F4E8(actor->unkD4, 0);
             fn_8008F378(actor->unkD4);
             fn_8008F4EC(actor->unkD4, 0);
-            fn_8008F230(actor->unkD4, fn_800BA84C(0xa), 0, 1);
+            fn_8008F230(actor->unkD4, 0, 1, fn_800BA84C(0xa));
         } else {
-            fn_8008F230(actor->unkD4, fn_800BA84C(0xa), 0, 1);
+            fn_8008F230(actor->unkD4, 0, 1, fn_800BA84C(0xa));
         }
         actor->unk220 = 4;
         ConditionSetBit(actor->conditions, 0xc, 0);
@@ -2902,9 +2905,9 @@ extern "C" int fn_800AB604(int msg, int* data) {
 
         if (HasCondition(actor->conditions, 0xc) == 0) {
             ConditionSetBit(actor->conditions, 0xe, 1);
-            fn_8008F230(actor->unkD4, 0.0f, 0, 1);
+            fn_8008F230(actor->unkD4, 0, 1, 0.0f);
         } else {
-            fn_8008F230(actor->unkD4, fn_800BA84C(0xa), 0, 1);
+            fn_8008F230(actor->unkD4, 0, 1, fn_800BA84C(0xa));
         }
         actor->unk220 = 4;
         ConditionSetBit(actor->conditions, 0xd, 1);
@@ -2928,7 +2931,7 @@ extern "C" int fn_800AB604(int msg, int* data) {
     case 0xC0C: {
         ActorBlendMsg* m = (ActorBlendMsg*)data;
 
-        fn_8008F230(actor->unkD4, m->time, m->unk08, m->unk0C);
+        fn_8008F230(actor->unkD4, m->unk08, m->unk0C, m->time);
         fn_800BA878(0xa, (int)m->time);
         return 1;
     }
@@ -3849,7 +3852,7 @@ void DebugDrawBoneBox(Vec3* box, void* mtx, int r, int g, int b);
 void DebugDrawSphere(int r, int g, int b, int a, float x, float y, float z, float radius);
 
 // Debug drawing for one character, each part switched on by its own debug flag.
-extern "C" int fn_800AEEDC(Actor* actor) {
+extern "C" int fn_800AEEDC(Actor* actor, int* data) {
     int model = fn_800AFD48(actor, 0, 0);
     unsigned char* place = (unsigned char*)fn_8003A1F0(model, (char*)actor->nodeF0, ModelAnimate(model, 0, 0));
     int bone = fn_800BA84C(0);
