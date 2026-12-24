@@ -2040,7 +2040,12 @@ void fn_80298718(void* p, int a, int flags, float t) {
 extern float lbl_804D3834;   // damage factors of three hit types
 extern float lbl_804D3838;
 extern float lbl_804D383C;
-extern EmitterForce lbl_804A4514[2];
+// The two emitter forces of the hit effect (one 0x58-byte object).
+struct CarrierHitForces {
+    EmitterForce sparks;    // 0x00
+    EmitterForce cloud;     // 0x2C
+};
+extern CarrierHitForces lbl_804A4514;
 extern "C" int fn_800C5210(int to, int msg, void* data);
 extern "C" int fn_80084540(int to, int msg, void* data, void* out);
 extern "C" void fn_8009F7A8(Mtx34* m, Vec3* dir);
@@ -2178,11 +2183,11 @@ extern "C" int fn_80298A60(Owner* o, ExtraMsg* hit) {
     desc.f98 = 1;
     desc.f9c = 1;
     CarrierSetVec(&desc.pos, hit->pos.x, hit->pos.y, hit->pos.z);
-    BoneSetMatrix(&lbl_804A4514[0].f0c, (Mtx34*)&place);
-    lbl_804A4514[0].f1c = 0;
-    lbl_804A4514[0].f20 = 2.0f;
-    lbl_804A4514[0].f24 = 0.0f;
-    desc.force = &lbl_804A4514[0];
+    BoneSetMatrix(&lbl_804A4514.sparks.f0c, (Mtx34*)&place);
+    lbl_804A4514.sparks.f1c = 0;
+    lbl_804A4514.sparks.f20 = 2.0f;
+    lbl_804A4514.sparks.f24 = 0.0f;
+    desc.force = &lbl_804A4514.sparks;
     desc.fa4 = 0;
     desc.fac = 1.0f;
     desc.fb0 = 0.0f;
@@ -2277,13 +2282,13 @@ extern "C" int fn_80298A60(Owner* o, ExtraMsg* hit) {
     desc.f94 = 837.0f;
     desc.f98 = 1;
     desc.f9c = 1;
-    CarrierSetVec(&lbl_804A4514[1].pos, hit->pos.x, hit->pos.y, hit->pos.z);
+    CarrierSetVec(&lbl_804A4514.cloud.pos, hit->pos.x, hit->pos.y, hit->pos.z);
     // Turns the first emitter's force again, not the second's (retail does the same).
-    BoneSetMatrix(&lbl_804A4514[0].f0c, (Mtx34*)&place);
-    lbl_804A4514[1].f1c = 0;
-    lbl_804A4514[1].f20 = 2.0f;
-    lbl_804A4514[1].f24 = 0.0f;
-    desc.force = &lbl_804A4514[1];
+    BoneSetMatrix(&lbl_804A4514.sparks.f0c, (Mtx34*)&place);
+    lbl_804A4514.cloud.f1c = 0;
+    lbl_804A4514.cloud.f20 = 2.0f;
+    lbl_804A4514.cloud.f24 = 0.0f;
+    desc.force = &lbl_804A4514.cloud;
     desc.fa4 = 0;
     desc.fac = 0.0f;
     desc.fb0 = 0.0f;
