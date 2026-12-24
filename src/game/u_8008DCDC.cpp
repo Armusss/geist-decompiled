@@ -923,7 +923,6 @@ float fn_800917A0(void* clip, float t) {
     return end.z - start.z;
 }
 //@@end
-// TODO (not drafted yet, 0x3E8 bytes at 0x8009180C)
 extern "C" void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model);
 extern "C" void fn_80092428(Vec3* out, AnimTrack* track);
 
