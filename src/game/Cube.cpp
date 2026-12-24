@@ -1228,7 +1228,7 @@ void DebugPrintf(const char* fmt, ...)
 }
 //@@end
 extern int lbl_804D4068;
-extern "C" void fn_80008304(void);
+extern "C" void fn_80008304(int status);
 extern "C" void fn_80007F14(void);
 // The disc check while idle. Retail has it inside FileReadSync, ahead of SystemIdle's own definition, so it is an
 // inline helper.
@@ -1236,7 +1236,7 @@ static inline void SystemDiscCheck() {
     int status;
     if (lbl_804D4068 == 0) {
         status = DVDGetDriveStatus();
-        fn_80008304();
+        fn_80008304(status);
         if (DVDCheckDisk() && status == 2) {
             fn_80007F14();
         }
@@ -1250,8 +1250,7 @@ extern "C" int fn_8000786C(DVDFileInfo* fi, void* dst, int size, int offset) {
     int status;
 
     OSLockMutex(&gDVDMutex);
-    DVDGetDriveStatus();
-    fn_80008304();
+    fn_80008304(DVDGetDriveStatus());
     DVDReadAsyncPrio(fi, dst, size, offset, 0, 2);
     do {
         status = DVDGetCommandBlockStatus(&fi->cb);
@@ -1295,12 +1294,11 @@ int FileReadSync(void* file, void* dst, int size, int offset) {
     int status;
 
     OSLockMutex(&gDVDMutex);
-    DVDGetDriveStatus();
-    fn_80008304();
+    fn_80008304(DVDGetDriveStatus());
     DVDReadAsyncPrio((DVDFileInfo*)file, dst, size, offset, 0, 2);
     do {
         status = DVDGetCommandBlockStatus(&((DVDFileInfo*)file)->cb);
-        fn_80008304();
+        fn_80008304(status);
         SystemDiscCheck();
         SystemResetPoll();
         if (wait <= 0) {
@@ -1391,7 +1389,105 @@ extern "C" void fn_80007F14(void) {
         lbl_804D4068 = 0;
     }
 }
-// TODO (not drafted yet, 0x48C bytes at 0x80008304): fn_80008304
+extern int lbl_804D410C;   // fn_80008304 turned the GX thread flag off
+extern int lbl_804D40FC;
+extern int lbl_804D4110;
+
+// Shows the message for a disc error status until it clears, handling the reset button (statuses without a
+// message only undo the previous call's changes).
+extern "C" void fn_80008304(int status) {
+    const char* msg;
+    int show;
+
+    switch (status) {
+    case DVD_STATE_FATAL_ERROR:
+        show = 1;
+        msg = lbl_8034EE78[0];
+        break;
+    case DVD_STATE_NO_DISK:
+        show = 1;
+        msg = lbl_8034EE78[1];
+        break;
+    case DVD_STATE_COVER_OPEN:
+        show = 1;
+        msg = lbl_8034EE78[2];
+        break;
+    case DVD_STATE_WRONG_DISK:
+        show = 1;
+        msg = lbl_8034EE78[3];
+        break;
+    case DVD_STATE_RETRY:
+        show = 1;
+        msg = lbl_8034EE78[4];
+        break;
+    default:
+        if (lbl_804D4108 != 0) {
+            lbl_804D4108 = 0;
+            if (lbl_804D410C != 0) {
+                lbl_804D410C = 0;
+                lbl_804D40FC = 1;
+            }
+        }
+        return;
+    }
+    if (lbl_804D4108 != show && show != 0 && lbl_804D40FC != 0) {
+        lbl_804D40FC = 0;
+        lbl_804D410C = 1;
+        lbl_804D2580 |= 1;
+        lbl_804D4110 = 0;
+        GXSetCurrentGXThread();
+    }
+    GXColor color = {200, 200, 200, 255};
+    int lines = 0;
+    const char* c;
+    lbl_804D4108 = show;
+    for (c = msg; *c != '\0'; c++) {
+        if (*c == '\n') {
+            lines++;
+        }
+    }
+    lbl_804D4068 = 1;
+    int height = (lines + 1) * 25 + 40;
+    PadStopRumble();
+    fn_800EBED8(0x21C, height);
+    LoadingTime();
+    int drive = status;
+    int y = 480 - (480 - height) / 2 - 20;
+    while (drive == status || drive == DVD_STATE_WAITING || (drive == DVD_STATE_BUSY && !DVDCheckDisk())) {
+        fn_80005A64(LoadingTime());
+        fn_800ECB18();
+        fn_800EC0C4(0x21C, height);
+        fn_801EA880(msg, color, 0x46, y, 14, 16, 0);
+        fn_801EAEAC();
+        if (status != DVD_STATE_FATAL_ERROR && OSGetResetButtonState() != 0) {
+            while (OSGetResetButtonState() != 0) {
+            }
+            PadStopRumble();
+            PADRecalibrate(0xF0000000);
+            if (lbl_804D405C != 0) {
+                lbl_804D405C(lbl_804D4060);
+            }
+            VISetBlack(TRUE);
+            VIFlush();
+            VIWaitForRetrace();
+            if (status != DVD_STATE_NO_DISK && status != DVD_STATE_COVER_OPEN && status != DVD_STATE_WRONG_DISK &&
+                status != DVD_STATE_MOTOR_STOPPED && status != DVD_STATE_RETRY && DVDCheckDisk()) {
+                MusicStop();
+                PadStopRumble();
+                OSReport("Stats: %d %d", DVDCheckDisk(), DVDGetDriveStatus());
+                OSResetSystem(0, lbl_804D2550, 0);
+            } else {
+                PadStopRumble();
+                OSReport("Resetting: Hot Reset\n", lbl_804D2550);
+                OSResetSystem(1, 0, 0);
+            }
+        }
+        drive = DVDGetDriveStatus();
+    }
+    fn_800EBCC4(0x21C, height);
+    fn_800ECB18();
+    lbl_804D4068 = 0;
+}
 // TODO (not drafted yet, 0x158 bytes at 0x800087E8): fn_800087E8
 // TODO (not drafted yet, 0x17C bytes at 0x8000895C): fn_8000895C
 // TODO (not drafted yet, 0x158 bytes at 0x80008F64): fn_80008F64
