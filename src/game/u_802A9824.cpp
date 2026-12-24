@@ -220,6 +220,35 @@ extern float lbl_804D38D4;         // gAllyTime
 extern float lbl_804D38DC;         // gAllyNear
 extern float lbl_804D38CC;         // gAllyPosZ
 
+float __fabsf(float x);
+extern "C" double __frsqrte(double);
+extern "C" float __fres(float);
+void ActorAim(int* out, Actor* a, int idx);
+
+// C stand-in for the shared VecNormalize asm block (include/game/vecnorm.h; same copy as in u_8022A180):
+// the asm one is only allowed in a unit that fully matches.
+static inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
 // Reads the target actor's "owner" variable and returns the actor it names, if it is a
 // player-type actor (handle type 0x13).
 static inline Actor* AllyOwnerOf(int handle) {
@@ -1377,54 +1406,82 @@ void AllyCreate(Actor* a) {
     *(void**)((char*)a + 0x104) = (void*)AllyUpdate;
 }
 
-// Picks which of two candidate targets (ids) the companion prefers: the nearer one, unless
-// the other is ahead of the one the companion is currently moving toward.
+// Object-search callback: picks which of two candidate targets (ids) the companion keeps.  A nearby
+// second one wins outright.  Otherwise the two directions are compared with the direction of the
+// current target (or of its aim point when it is close).
 int AllyTargetFilter(int first, int second, Actor* a) {
     AllyBeh* b = a->beh;
-    int best = second;
     float limit = 0.17f;
     ActorInfoMsg info;
+    Vec3 dirNew;
+    Vec3 dirOld;
+    Vec3 dirCur;
+    int aim[3];
+    float distNew;
+    float distOld;
+    float dotNew;
+    float dotOld;
+
     if (first != -1 && SendMsg(first, 0x400, &info) != 0 && info.actor != NULL) {
-        Vec3 d1;
-        float dist1;
-        d1.x = (float)info.actor->pos[0] - a->fpos[0];
-        d1.y = (float)info.actor->pos[1] - a->fpos[1];
-        d1.z = (float)info.actor->pos[2] - a->fpos[2];
-        dist1 = d1.z * d1.z + d1.x * d1.x + d1.y * d1.y;
-        best = second;
-        if (dist1 >= 250000.0f && second != -1 && SendMsg(second, 0x400, &info) != 0 &&
-            info.actor != NULL) {
-            Vec3 d2;
-            float dist2;
-            d2.x = (float)info.actor->pos[0] - a->fpos[0];
-            d2.y = (float)info.actor->pos[1] - a->fpos[1];
-            d2.z = (float)info.actor->pos[2] - a->fpos[2];
-            dist2 = d2.z * d2.z + d2.x * d2.x + d2.y * d2.y;
-            best = first;
-            if (SendMsg(b->targetId, 0x400, &info) != 0 && info.actor != NULL) {
-                Vec3 d3;
-                Vec3 dirA;
-                Vec3 dirB;
-                float da;
-                float db;
-                d3.x = (float)info.actor->pos[0] - a->fpos[0];
-                d3.y = (float)info.actor->pos[1] - a->fpos[1];
-                d3.z = (float)info.actor->pos[2] - a->fpos[2];
-                dirA = d1;
-                dirB = d2;
-                da = d3.x * dirA.x + d3.y * dirA.y + d3.z * dirA.z;
-                db = d3.x * dirB.x + d3.y * dirB.y + d3.z * dirB.z;
-                if (limit <= db || limit <= da) {
-                    if (da < db) {
-                        best = second;
-                    }
-                } else if (dist1 < dist2) {
-                    best = second;
-                }
-            }
-        }
+        dirNew.x = info.actor->pos[0];
+        dirNew.y = info.actor->pos[1];
+        dirNew.z = info.actor->pos[2];
+        dirNew.x -= a->fpos[0];
+        dirNew.y -= a->fpos[1];
+        dirNew.z -= a->fpos[2];
+        distNew = dirNew.z * dirNew.z + (dirNew.x * dirNew.x + dirNew.y * dirNew.y);
+    } else {
+        return second;
     }
-    return best;
+    if (distNew < 250000.0f) {
+        return second;
+    }
+    if (second != -1 && SendMsg(second, 0x400, &info) != 0 && info.actor != NULL) {
+        dirOld.x = info.actor->pos[0];
+        dirOld.y = info.actor->pos[1];
+        dirOld.z = info.actor->pos[2];
+        dirOld.x -= a->fpos[0];
+        dirOld.y -= a->fpos[1];
+        dirOld.z -= a->fpos[2];
+        distOld = dirOld.z * dirOld.z + (dirOld.x * dirOld.x + dirOld.y * dirOld.y);
+    } else {
+        return first;
+    }
+    VecNormalize(&dirNew, &dirNew);
+    VecNormalize(&dirOld, &dirOld);
+    if (SendMsg(b->targetId, 0x400, &info) != 0 && info.actor != NULL) {
+        dirCur.x = info.actor->pos[0];
+        dirCur.y = info.actor->pos[1];
+        dirCur.z = info.actor->pos[2];
+        dirCur.x -= a->fpos[0];
+        dirCur.y -= a->fpos[1];
+        dirCur.z -= a->fpos[2];
+        if (dirCur.z * dirCur.z + (dirCur.x * dirCur.x + dirCur.y * dirCur.y) < 250000.0f) {
+            ActorAim(aim, info.actor, 1);
+            dirCur.x = aim[0] * (1.0f / 4096.0f);
+            dirCur.y = aim[1] * (1.0f / 4096.0f);
+            dirCur.z = aim[2] * (1.0f / 4096.0f);
+            dirCur.x = -dirCur.x;
+            dirCur.y = -dirCur.y;
+            dirCur.z = -dirCur.z;
+            VecNormalize(&dirCur, &dirCur);
+            limit = 0.866f;
+        }
+    } else {
+        return second;
+    }
+    dotOld = dirCur.x * dirOld.x + dirCur.y * dirOld.y + dirCur.z * dirOld.z;
+    dotNew = dirCur.x * dirNew.x + dirCur.y * dirNew.y + dirCur.z * dirNew.z;
+    if (dotOld < limit && dotNew < limit) {
+        if (distNew < distOld) {
+            return first;
+        }
+        return second;
+    }
+    if (dotNew < dotOld) {
+        return first;
+    }
+    return second;
 }
 
 // Message 0xC14 (hit / command from another actor).
