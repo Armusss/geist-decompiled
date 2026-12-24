@@ -655,11 +655,31 @@ void fn_8008F4F0(int set, int index, float weight) {
 extern "C" int fn_8008F8C4(AnimItem* item, const u8* map, AnimBonePose* pose, AnimMask* mask);
 extern "C" void C_QUATSlerp(const Quat* p, const Quat* q, Quat* r, float t);
 
+static inline void AnimPoseCopy(AnimBonePose* src, AnimBonePose* dst, AnimMask* mask, int count) {
+    for (int b = 0; b < count; src++, dst++, b++) {
+        if (mask->rot.Test(b)) {
+            dst->rot.x = src->rot.x;
+            dst->rot.y = src->rot.y;
+            dst->rot.z = src->rot.z;
+            dst->rot.w = src->rot.w;
+        }
+        if (mask->pos.Test(b)) {
+            dst->pos.x = src->pos.x;
+            dst->pos.y = src->pos.y;
+            dst->pos.z = src->pos.z;
+        }
+    }
+}
+
 // Poses count bones of record set `set`: every record's clips are sampled and blended over bones by its weight.
 void AnimApply(int set, char* bones, int map, int count) {
+    AnimBonePose* dst;
+    AnimBonePose* src;
+    AnimRecSet* r;
+    int b;
     AnimBonePose* pose = (AnimBonePose*)ScratchAAlloc(254 * sizeof(AnimBonePose));
     if (set >= 0 && set < 300) {
-        AnimRecSet* r = &lbl_804D4724[set];
+        r = &lbl_804D4724[set];
         if (r->active != 0) {
             for (u32 i = 0; i < r->items.Count(); i++) {
                 AnimMask mask;
@@ -669,26 +689,12 @@ void AnimApply(int set, char* bones, int map, int count) {
                     float weight = r->items[i].unk58;
                     if (weight > 0.0f) {
                         if (weight >= 1.0f) {
-                            AnimBonePose* src = pose;
-                            AnimBonePose* dst = (AnimBonePose*)bones;
-                            for (int b = 0; b < count; src++, dst++, b++) {
-                                if (mask.rot.Test(b)) {
-                                    dst->rot.x = src->rot.x;
-                                    dst->rot.y = src->rot.y;
-                                    dst->rot.z = src->rot.z;
-                                    dst->rot.w = src->rot.w;
-                                }
-                                if (mask.pos.Test(b)) {
-                                    dst->pos.x = src->pos.x;
-                                    dst->pos.y = src->pos.y;
-                                    dst->pos.z = src->pos.z;
-                                }
-                            }
+                            AnimPoseCopy(pose, (AnimBonePose*)bones, &mask, count);
                         } else {
                             float inv = 1.0f - weight;
-                            AnimBonePose* dst = (AnimBonePose*)bones;
-                            AnimBonePose* src = pose;
-                            for (int b = 0; b < count; dst++, src++, b++) {
+                            dst = (AnimBonePose*)bones;
+                            src = pose;
+                            for (b = 0; b < count; dst++, src++, b++) {
                                 if (mask.rot.Test(b)) {
                                     C_QUATSlerp(&dst->rot, &src->rot, &dst->rot, weight);
                                 }
