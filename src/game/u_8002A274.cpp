@@ -2691,7 +2691,6 @@ extern "C" int fn_80032200() {
 // TODO (not drafted yet, 0x54 bytes at 0x80033450)
 // TODO (not drafted yet, 0x144 bytes at 0x80034E30)
 // TODO (not drafted yet, 0xC8 bytes at 0x80035330)
-// TODO (not drafted yet, 0x1E0 bytes at 0x80036020)
 extern "C" int fn_80036020(s16* pos, u16* size);
 // TODO (not drafted yet, 0x3C bytes at 0x8003664C)
 // TODO (not drafted yet, 0x138 bytes at 0x800368CC)
@@ -3970,6 +3969,37 @@ extern "C" void fn_80035A84(StreamLink* node) {
         CollChildVisit(node->a);
         CollChildVisit(node->b);
     }
+}
+
+// 0x80036020: does the current ray segment touch the box of a tree node? Separating-axis test (box faces, then the
+// segment crossed with each axis).
+extern "C" int fn_80036020(s16* pos, u16* size) {
+    StreamSlot* s = lbl_804D42F8;
+    float cx = pos[0] * s->posScale.x;
+    float hx = size[0] * s->sizeScale.x;
+    float cy = pos[1] * s->posScale.y;
+    float hy = size[1] * s->sizeScale.y;
+    float cz = pos[2] * s->posScale.z;
+    float hz = size[2] * s->sizeScale.z;
+    float dx, dy, dz;
+
+    dx = lbl_803DE5D8.mid.x - cx;
+    if (__fabsf(dx) > hx + lbl_803DE5D8.absHalf.x)
+        return 0;
+    dy = lbl_803DE5D8.mid.y - cy;
+    if (__fabsf(dy) > hy + lbl_803DE5D8.absHalf.y)
+        return 0;
+    dz = lbl_803DE5D8.mid.z - cz;
+    if (__fabsf(dz) > hz + lbl_803DE5D8.absHalf.z)
+        return 0;
+    if (__fabsf(lbl_803DE5D8.half.y * dz - lbl_803DE5D8.half.z * dy) >
+        hy * lbl_803DE5D8.absHalf.z + hz * lbl_803DE5D8.absHalf.y)
+        return 0;
+    if (__fabsf(lbl_803DE5D8.half.z * dx - lbl_803DE5D8.half.x * dz) >
+        hx * lbl_803DE5D8.absHalf.z + hz * lbl_803DE5D8.absHalf.x)
+        return 0;
+    return !(__fabsf(lbl_803DE5D8.half.x * dy - lbl_803DE5D8.half.y * dx) >
+             hx * lbl_803DE5D8.absHalf.y + hy * lbl_803DE5D8.absHalf.x);
 }
 
 // 0x80036200: test the current ray against one triangle of the mesh at lbl_804D42F4
