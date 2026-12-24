@@ -123,6 +123,7 @@ typedef struct ObjRef {
 typedef struct MsgFlags {
     u8 unk0[0x18];
     u32 flags;          // 0x18
+    u32 unk1C;          // 0x1C
 } MsgFlags;
 
 typedef struct ObjMsgData {
@@ -1930,20 +1931,25 @@ int ObjActorMsg(struct Actor* actor, int msg, ObjMsgData* d, int arg) {
     MsgFlags s1;
     MsgFlags s2;
     MsgFlags s3;
-    if (msg == 3) {
-        if (d->ref10 == 0 || SendMsg(d->ref10->id, 0x400, &s3) == 0 || (s3.flags & 1) == 0 || (s3.flags & 2) != 0) {
+    switch (msg) {
+        case 3:
+            if (d->ref10 != 0 && SendMsg(d->ref10->id, 0x400, &s3) != 0 && (s3.flags & 1) != 0
+                && (s3.flags & 2) == 0) {
+                return 0;
+            }
             return 1;
-        }
-        return 0;
-    }
-    if (msg < 3) {
-        if (msg == 1 && d->ref20 != 0 && SendMsg(d->ref20->id, 0x400, &s1) != 0 && (s1.flags & 1) != 0
-            && (s1.flags & 2) == 0 && (d->flags8 & 0x4000000) != 0) {
-            return 0;
-        }
-    } else if (msg < 5 && d->ref1C != 0 && SendMsg(d->ref1C->id, 0x400, &s2) != 0 && (s2.flags & 1) != 0
-               && (s2.flags & 2) == 0) {
-        return 0;
+        case 4:
+            if (d->ref1C != 0 && SendMsg(d->ref1C->id, 0x400, &s2) != 0 && (s2.flags & 1) != 0
+                && (s2.flags & 2) == 0) {
+                return 0;
+            }
+            break;
+        case 1:
+            if (d->ref20 != 0 && SendMsg(d->ref20->id, 0x400, &s1) != 0 && (s1.flags & 1) != 0
+                && (s1.flags & 2) == 0 && (d->flags8 & 0x4000000) != 0) {
+                return 0;
+            }
+            break;
     }
     return ActorDefaultMsg(actor, msg, d, arg);
 }
