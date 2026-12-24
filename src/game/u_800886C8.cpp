@@ -310,7 +310,7 @@ struct ScrollDispatchEntry {
 };
 
 // Scroll entry output buffer filled in by the handlers (0x8044162C).
-extern unsigned int lbl_8044162C;
+extern unsigned int lbl_8044162C[];
 
 // Resolves the scroll entry named by the low 12 bits of the caller's key and
 // hands it to that entry's handler with the output buffer. Returns the key
@@ -331,8 +331,8 @@ unsigned int* FxDispatchScrollSource(unsigned int* key)
         if (source != 0 && (source->flags & 2) != 0) {
             handler = ((ScrollDispatchEntry*)lbl_80398468)[source->type].handler;
             if (handler != 0) {
-                if (handler(&lbl_8044162C, key, source) != 0) {
-                    return &lbl_8044162C;
+                if (handler(lbl_8044162C, key, source) != 0) {
+                    return lbl_8044162C;
                 }
                 return 0;
             }
