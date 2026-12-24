@@ -1260,8 +1260,52 @@ int fn_80296EB4(void* p) {
     return d->state;
 }
 //@@end
-// TODO (not drafted yet, 0x174 bytes at 0x80296EF4)
-// fn_80296EF4
+// State update: picks the next state from the behaviour mode (1: own animation, 2: the carried host's) and
+// times out to state 0.
+extern "C" int fn_80296EF4(void* p) {
+    CarrierData* d;
+    CarrierBehState* bs;
+    Owner* carried;
+    int dir;
+    Owner* o = (Owner*)p;
+    if (o == 0) {
+        return 0xC;
+    }
+    d = (CarrierData*)o->unk134;
+    bs = (CarrierBehState*)o->state;
+    dir = ZoneClassifyDirection(o, &o->moveDir);
+    carried = d->owner;
+    fn_80297CDC(o);
+    if (HasCondition(o->conditions, 9)) {
+        return 2;
+    }
+    if (HasCondition(o->conditions, 4) && d->unk38 <= 0.0f) {
+        return 1;
+    }
+    if (o->unk26C != 0) {
+        return dir + 0xD;
+    }
+    if (bs->unk30 == 2) {
+        if (fn_8016325C(&carried->beh) == 4 || fn_8016325C(&carried->beh) == 5) {
+            return 0x11;
+        }
+    } else if (bs->unk30 == 1) {
+        if (fn_8016325C(&o->beh) == 4) {
+            return 5;
+        }
+        if (fn_8016325C(&o->beh) == 5) {
+            return 8;
+        }
+        if (HasCondition(o->conditions, 0x2E)) {
+            return 9;
+        }
+    }
+    d->unk2C += o->dt / o->unk91C;
+    if (d->unk2C >= 12000.0f) {
+        return 0;
+    }
+    return d->state;
+}
 // State update: picks the next state from the carried host's behaviour.
 extern "C" int fn_80297068(void* p) {
     CarrierData* d;
