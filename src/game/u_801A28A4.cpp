@@ -2,6 +2,7 @@
 // (0x801A28A4-0x801A6094). Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include "game/types.h"
+#include "game/string.h"
 
 typedef unsigned char u8;
 typedef unsigned long u32;
@@ -56,25 +57,10 @@ extern "C" void fn_800A78A0(int, int);
 extern "C" void fn_800050B4(void*, int, int);
 extern "C" int fn_800265D4(int, int, void*);
 extern "C" void fn_800BC56C(int, int);
-extern "C" void fn_8028C188(void*, int, int);
+extern "C" void fn_8028C188(void*, char*, int);
 extern "C" void fn_80162658(int, int);
 int GeistA28A4SplineDebugMsg(int* p);
 u32 GeistA28A4DogFetchPickState(int actor);
-
-class Buffer {
-public:
-    virtual ~Buffer();
-};
-
-class String : public Buffer {
-public:
-    String();
-    String(const char* s);
-    virtual ~String() {}
-    int mData;                        // 0x4
-    int mSize;                        // 0x8
-    u8 unkC[0x14 - 0xC];              // 0xc
-};
 
 String operator+(const String& a, const String& b); // 0x800225C8
 
@@ -113,7 +99,7 @@ int u801A28A4MsgHandler(int msg, int* p)
                 String first(lbl_803AAA08[state[0x14]].name);
                 String second("\n");
                 const String& joined = first + second;
-                fn_8028C188(&p[3], joined.mData, joined.mSize);
+                fn_8028C188(&p[3], joined.mData, joined.mLength);
                 return 0;
             }
             return 0;
