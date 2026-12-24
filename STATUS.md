@@ -1465,3 +1465,12 @@ game/Cube, 66/112 -> 67/112:
 - fn_8009352C takes an unused 4th int (fn_80093250 sets r6 = 0); AnimEntryClearData inline added (the zero block
   with its null check repeats in fn_80093180/fn_80093250/fn_80093710).
 - Types: AnimTrackInfo posFirst/posCount at 8/0xA (keys shared with rotKeys), AnimEntry +0x28 Vec3* positions.
+### 2026-12-24 sonnet-1 p89 (Phase 2; not flipped)
+- u_8008DCDC: 33/67 -> 55/67 match, no function dropped. BufferArray Resize pattern solved (docs/regalloc.md, last
+  section); fn_8008F8C4 / fn_800914AC range tests are the ANIM_VALID / ANIM_HAS_CONTENT macros.
+  Left: fn_8008DE4C, fn_80090778, fn_80090974, fn_80090B74 13 each (one cause: item/stored flags swap in the inlined
+  AnimItemSetNext; declaration order, ternary, parameter reuse tried), Fn8008E33C and fn_8008E5CC 7 (index*80 / entries /
+  count registers), fn_8008E964 7 (record pointer r5/r7), fn_80091BF4 12 (inlined fn_8008E7D0 flag), fn_800925C8 6
+  (name/offset r24/r27), AnimApply 27 (r27-r30 order), fn_8008FBD8 247 (entry pointer held in r4 and r28; the rest is a
+  shift), fn_800929C0 286 (C FastSqrt stand-in: needs the asm block).
+  Message 0xC06 and 0xC02 payloads are 0x20 bytes. AnimMask is two 256-bit sets (struct AnimBoneBits).

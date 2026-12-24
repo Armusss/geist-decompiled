@@ -9,7 +9,7 @@
 // - BufferDestroy<AnimItem> (0x80093BCC, empty destructor loop over 0x5C-byte records, no data) is the partner of fn_80093B3C (the
 //   constructor loop, which reads this pool's 0.0f) and is called from Append (0x80093AC4), so it stays here.
 // G4 note: fn_80092E88 has the GC/2.0 pre-stwu load fingerprint (lwz r6,0x24(r3) / lfs before stwu); the file
-// stays on GC/1.3.2 (per-file compiler changes need the user's approval).
+// is built with GC/2.0 (approved by the user).
 // Names are descriptive guesses; unmatched against retail unless noted.
 
 typedef unsigned char u8;

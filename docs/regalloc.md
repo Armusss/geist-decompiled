@@ -213,3 +213,24 @@ fixes are on the local side branch ds/opus-1-strhash-wrap for a Lead/user decisi
 u8020A650InitNameTables 6 -> 0, fn_801D7C24 (u_801D4738) 6 -> 0, fn_800E7E20 6 -> 0, BotEngineStart 21 -> 15 (left:
 `bot` r30). PlayerInitGunState (u_8006C604) is 0x138 bytes too long for other reasons; the same rule makes its hash
 loops retail-shaped (PlayerNameHash -> StrHash, 259 -> 228) but was not kept.
+
+## BufferArray Resize pattern in u_8008DCDC (p89, 2026-12-24, GC/2.0): solved
+Retail keeps `&r->items` in a saved register across the inlined `BufferArray<T>::Resize`; ours folded it into the load
+offsets. The form that matches is a pointer local, with the member called through it:
+```
+AnimRecordArray* items = &r->items;
+items->Resize(index + 1);
+```
+What does NOT work (always folded): calling the member on `r->items` directly, passing `&r->items` or a reference as the
+parameter of an inline, a `Buffer*` helper. Mixed use is normal in retail: `Begin()` through `r`, `End()`/`Erase()`
+through `items` (fn_80093710). Matched 12 functions at once (33 -> 45); with the forms below the unit is at 55/67.
+Other forms of the same file that decided registers or temps:
+- `table->entries[i].field` everywhere, with no entry pointer local, when retail computes the entry address in the loop
+  condition and reuses it in the body, or keeps a second `entries + 0x20` (fn_800914AC, fn_80091E60).
+- `int on = x != -1 ? 1 : 0;` has no register copy; `int on = x != -1;` adds a `mr` when it is live over a call.
+- Test `tbl[set].active` first and take `r = &tbl[set]` after it: the load is shared with a nested getter.
+- Range tests repeated back to back are macros: an inline returning int leaves a `clrlwi.`/`cmpwi` flag test in GC/2.0.
+- One message struct declared at function scope when two branches send it (the frame shows a single slot).
+- `li rA,0; mr rB,rA` for a loop's two counters, or arguments loaded before a null test: an inlined helper.
+Open: a pointer local that retail holds twice, `add r4,r4,r0; mr r28,r4` (fn_8008FBD8); getter inline, second local and
+direct indexing were tried by hand.
