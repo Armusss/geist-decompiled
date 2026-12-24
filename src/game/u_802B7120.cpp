@@ -566,6 +566,14 @@ int ActorFindSendSlot802B7EFC(int want0, int want1, void* owner)
     return 0;
 }
 
+static inline float ClampGlow(float v) {
+    return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
+
+static inline int ClampByte(int v) {
+    return v < 0 ? 0 : (v > 0xff ? 0xff : v);
+}
+
 // Per-frame tick of the extra state block: runs the per-state callbacks,
 // counts the fade timer down and fades the model colour with it.
 int ActorStateTick802B7FD0(Actor* a)
@@ -616,16 +624,8 @@ int ActorStateTick802B7FD0(Actor* a)
             blend = 8.0f * (ratio - 0.5f) + 1.0f;
         lo = 0.2f * (1.0f - ratio) + ratio;
         hi = ratio + (1.0f - ratio);
-        glow = 1.0f - (float)pow(0.5f * (1.0f + gain), blend);
-        if (glow < 0.0f)
-            glow = 0.0f;
-        else if (glow > 1.0f)
-            glow = 1.0f;
-        value = (int)(255.0f * (glow * (hi - lo) + lo));
-        if (value < 0)
-            value = 0;
-        else if (value > 0xff)
-            value = 0xff;
+        glow = ClampGlow(1.0f - (float)pow(0.5f * (1.0f + gain), blend));
+        value = ClampByte((int)(255.0f * (glow * (hi - lo) + lo)));
         fn_80037EC0(a->model, lbl_804D395C, 1, 0xff, value, value, 0xff);
         extra->f14 = 0.001f * (128.0f * a->f138) + extra->f14;
     }
