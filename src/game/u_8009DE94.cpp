@@ -3528,7 +3528,13 @@ int SaveIsBusy(void);
 // save is over (0x800), handing it the address of its own slot.
 void NeoAgentSaveNotify(void)
 {
-    int type = SaveIsBusy() ? 0x803 : 0x800;
+    int type;
+
+    if (SaveIsBusy()) {
+        type = 0x803;
+    } else {
+        type = 0x800;
+    }
 
     for (int i = 0; i < gNeoAgentExtraCount; i++) {
         AgentSaveMsg msg;
