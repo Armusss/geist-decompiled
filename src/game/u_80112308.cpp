@@ -96,9 +96,23 @@ struct TevFxMark {
     float alpha;        // 0x14
 };
 
-// The viewer's markers, one group per effect kind.
+// Screen position, size and colour of a HUD element (HudLayout of u_8013CA38.cpp, filled by fn_8013EB40).
+struct TevFxLayout {
+    int x, y, w, h;         // 0x00
+    u8 r, g, b, a;          // 0x10
+};
+
+// The viewer's markers, one group per effect kind, and the HUD element they are drawn on.
 struct TevFxSlots {
-    char pad0[0x1614];
+    char pad0[0x38];
+    int id;                 // 0x38
+    char pad3C[0x14CC];
+    int hudBlock[2];        // 0x1508
+    char pad1510[0xE4];
+    int hash;               // 0x15F4: texture group
+    u32 level;              // 0x15F8
+    TevFxLayout layout;     // 0x15FC
+    int unk1610;            // 0x1610: cleared once the HUD block is ready
     int reset;              // 0x1614
     TevFxMark kind0;        // 0x1618
     TevFxMark kind2[4];     // 0x1630
@@ -256,8 +270,8 @@ struct TevFxOwner {
 };
 // Per-level effect settings (0x8039EC80).
 struct TevFxLevel {
-    int unk0;
-    int unk4;
+    int w;         // 0x0: marker size on screen
+    int h;         // 0x4
     float scale;   // 0x8
 };
 extern TevFxLevel lbl_8039EC80[3];   // gTevFxLevels
@@ -275,10 +289,383 @@ extern "C" void fn_8010FE64(TevFxOwner* o, int hash) {   // called from other un
     o->hash = hash;
 }
 
-// TODO (not drafted yet, 0x1570 bytes at 0x8010FE6C): main effect draw
-void GfxUndrafted_8010FE6C();
-
 extern "C" void fn_8011184C(void* p);
+extern "C" int fn_800FC3B8(int id);
+extern "C" int fn_800C5E6C(void);
+extern "C" int fn_802A1E90(void);                             // screen layout
+extern "C" float* fn_800FD424(int team);                      // RGBA colour of a team
+extern "C" float fn_8013E988(void);                           // HUD fade
+extern "C" int fn_8013EB40(u32 key, TevFxLayout* out);        // looks a HUD element up
+int MinigameGetScratch();
+int VarFindInt(unsigned long group, unsigned long def, unsigned long name);
+int PlayerHud(Actor* player);
+int PlayerTeam(int player);
+int HudBlockReady(void* unused, int* block);
+void GhostShotDrawSprite(int tex, int x, int y, int w, int h, u8 r, u8 g, u8 b, u8 a, float u0, float v0, float u1,
+                         float v1);
+extern int gWideScreen;          // 0x804D4008
+extern float gAspectScale;       // 0x804D2520
+extern float lbl_804D2DDC;       // size falloff of the kind 4 markers
+extern float lbl_804D2DE0;       // the same with the long marker range
+
+extern "C" float __fabsf(float);
+extern "C" double __fabs(double);
+
+// Effect id lists, one per kind (fn_80111F58 adds, fn_80111DF4 removes; -1 = free slot).
+static int gTevFxKind3[7];    // 0x8045E990
+static int gTevFxKind2[4];    // 0x8045E9AC
+static int gTevFxKind1[8];    // 0x8045E9BC
+static int gTevFxKind4[16];   // 0x8045E9DC
+static int gTevFxKind5[22];   // 0x8045EA1C
+static int gTevFxKind0;          // 0x804D4C4C (kind 0: a single id)
+
+// Fits a screen position to the display's aspect ratio. Inline in retail: the kind 4 loop of fn_8010FE6C tests the
+// address of a marker's own fields for null, which only a pointer parameter explains.
+static inline void TevFxAspect(float* x, float* y) {
+    if (gAspectScale >= 1.0f) {
+        if (x != 0) {
+            *x = 1.3333334f * (*x / gAspectScale);
+        }
+    } else {
+        if (y != 0) {
+            *y = *y * gAspectScale / 1.3333334f;
+        }
+    }
+}
+
+// 0x8010FE6C draws the marker panel and every marker on it, coloured by team.
+extern "C" void fn_8010FE6C(void* p) {
+    TevFxSlots* o = (TevFxSlots*)p;
+    float white[4];
+    float grey[4];
+    float single[4];
+    float x;
+    float y;
+    float* color;
+    float falloff;
+    int i;
+    int tex;
+    int mode = fn_802A1D04();
+
+    if (fn_802A1D04() != 0 && MinigameGetScratch() != 0 && fn_800FC3B8(1) == 0) {
+        return;
+    }
+    if (fn_800C5E6C() != -1 && (fn_802A1E90() == 5 || fn_802A1E90() == 1) && gWideScreen == 1 && fn_802A1D04() == 3) {
+        lbl_804D4C54 = 1;
+        falloff = lbl_804D2DE0;
+    } else {
+        lbl_804D4C54 = 0;
+        falloff = lbl_804D2DDC;
+    }
+
+    int plain;      // object 0x4B000000's property 0x896F8C7F: no team colours for the host's side
+    {
+        QueryMsg q;
+        q.hash = 0x896F8C7F;
+        *(int*)&q.result = 0;
+        q.unk8 = 0;
+        SendMsg(0x4B000000, 0x41E, &q);
+        plain = *(int*)&q.result;
+    }
+    if (mode == 3) {
+        plain = 0;
+    }
+    int inHost = PlayerInHost((Actor*)o);
+    if (o->reset == 1) {
+        o->reset = 0;
+        fn_8011184C(o);
+    }
+
+    float fade = fn_8013E988();
+    fn_8013EB40(0x04A21AE6, &o->layout);
+    if (o->kind0.state == 0) {
+        o->kind0.state = 1;
+    } else {
+        float px;
+        float py;
+        tex = VarFindInt(0x486A4EA9, o->hash, mode == 3 ? 0xC13BEEED : 0x5EBDED02);
+        px = o->layout.x;
+        py = o->layout.y;
+        TevFxAspect(&px, &py);
+        if (tex >= 0) {
+            GhostShotDrawSprite(tex, (int)px, (int)py, o->layout.w, o->layout.h, o->layout.r, o->layout.g, o->layout.b,
+                                (u8)(o->layout.a * fade), 1.0f, 1.0f, 1.0f, 1.0f);
+        }
+    }
+
+    for (i = 0; i < 4; i++) {
+        if (gTevFxKind2[i] != -1 && o->id != gTevFxKind2[i] && o->kind2[i].active == 1) {
+            if (o->kind2[i].state == 0) {
+                o->kind2[i].state = 1;
+            }
+            tex = VarFindInt(0x486A4EA9, o->hash, o->kind2[i].tex);
+            if (tex >= 0) {
+                if (inHost != 0 && plain != 0) {
+                    white[0] = 0.75f;
+                    white[1] = 0.75f;
+                    white[2] = 0.75f;
+                    white[3] = 1.0f;
+                    color = white;
+                } else {
+                    switch ((int)o->kind2[i].tex) {
+                    case 0x010843B8:
+                    case 0xA78FF993:
+                        color = fn_800FD424(0);
+                        break;
+                    case 0xFF13CD01:
+                    case 0x8EB9A32A:
+                        color = fn_800FD424(1);
+                        break;
+                    case 0xB8343BCF:
+                    case 0xEF89229C:
+                        color = fn_800FD424(2);
+                        break;
+                    case 0x05C6D2AD:
+                    case 0x69AC8DDE:
+                        color = fn_800FD424(3);
+                        break;
+                    case 0x027AF47C:
+                    case 0xC062204F:
+                        color = fn_800FD424(4);
+                        break;
+                    case 0xF7D0EA64:
+                    case 0x9F01CD67:
+                        color = fn_800FD424(5);
+                        break;
+                    case 0x6D4CC9F5:
+                    case 0xF2E57F96:
+                        color = fn_800FD424(6);
+                        break;
+                    case 0x59F980AF:
+                    case 0x9BCFA01C:
+                        color = fn_800FD424(7);
+                        break;
+                    default:
+                        color = fn_800FD424(PlayerTeam(PlayerHud((Actor*)o)));
+                        break;
+                    }
+                }
+                x = o->layout.x + (int)o->kind2[i].x;
+                y = o->layout.y + (int)o->kind2[i].y;
+                TevFxAspect(&x, &y);
+                GhostShotDrawSprite(tex, (int)x, (int)y, lbl_8039EC80[o->level].w, lbl_8039EC80[o->level].h, (u8)(255.0f * color[0]),
+                                    (u8)(255.0f * color[1]), (u8)(255.0f * color[2]), (u8)(190.0f * (color[3] * fade)), 1.0f, 1.0f,
+                                    1.0f, 1.0f);
+            }
+        }
+    }
+    for (i = 0; i < 7; i++) {
+        if (gTevFxKind3[i] != -1 && o->kind3[i].active == 1) {
+            if (o->kind3[i].state == 0) {
+                o->kind3[i].state = 1;
+            }
+            tex = VarFindInt(0x486A4EA9, o->hash, o->kind3[i].tex);
+            if (tex >= 0) {
+                if (inHost != 0 && plain != 0) {
+                    white[0] = 0.75f;
+                    white[1] = 0.75f;
+                    white[2] = 0.75f;
+                    white[3] = 1.0f;
+                    color = white;
+                } else {
+                    switch ((int)o->kind3[i].tex) {
+                    case 0x010843B8:
+                    case 0xA78FF993:
+                        color = fn_800FD424(0);
+                        break;
+                    case 0xFF13CD01:
+                    case 0x8EB9A32A:
+                        color = fn_800FD424(1);
+                        break;
+                    case 0xB8343BCF:
+                    case 0xEF89229C:
+                        color = fn_800FD424(2);
+                        break;
+                    case 0x05C6D2AD:
+                    case 0x69AC8DDE:
+                        color = fn_800FD424(3);
+                        break;
+                    case 0x027AF47C:
+                    case 0xC062204F:
+                        color = fn_800FD424(4);
+                        break;
+                    case 0xF7D0EA64:
+                    case 0x9F01CD67:
+                        color = fn_800FD424(5);
+                        break;
+                    case 0x6D4CC9F5:
+                    case 0xF2E57F96:
+                        color = fn_800FD424(6);
+                        break;
+                    case 0x59F980AF:
+                    case 0x9BCFA01C:
+                        color = fn_800FD424(7);
+                        break;
+                    default:
+                        color = fn_800FD424(PlayerTeam(PlayerHud((Actor*)o)));
+                        break;
+                    }
+                }
+                x = o->layout.x + (int)o->kind3[i].x;
+                y = o->layout.y + (int)o->kind3[i].y;
+                TevFxAspect(&x, &y);
+                GhostShotDrawSprite(tex, (int)x, (int)y, (int)(float)lbl_8039EC80[o->level].w, (int)(float)lbl_8039EC80[o->level].h, (u8)(255.0f * color[0]),
+                                    (u8)(255.0f * color[1]), (u8)(255.0f * color[2]), (u8)(255.0f * (color[3] * fade)), 1.0f, 1.0f,
+                                    1.0f, 1.0f);
+            }
+        }
+    }
+    if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
+        for (i = 0; i < 22; i++) {
+            if (gTevFxKind5[i] != -1 && o->kind5[i].active == 1) {
+                if (o->kind5[i].state == 0) {
+                    o->kind5[i].state = 1;
+                }
+                white[0] = 0.75f;
+                white[1] = 0.75f;
+                white[2] = 0.75f;
+                white[3] = 1.0f;
+                tex = VarFindInt(0x486A4EA9, o->hash, o->kind5[i].tex);
+                x = o->layout.x + (int)o->kind5[i].x;
+                y = o->layout.y + (int)o->kind5[i].y;
+                TevFxAspect(&x, &y);
+                GhostShotDrawSprite(tex, (int)x, (int)y, lbl_8039EC80[o->level].w, lbl_8039EC80[o->level].h, (u8)(255.0f * white[0]),
+                                    (u8)(255.0f * white[1]), (u8)(255.0f * white[2]), (u8)(255.0f * (white[3] * fade)), 1.0f, 1.0f,
+                                    1.0f, 1.0f);
+            }
+        }
+    }
+    for (i = 0; i < 8; i++) {
+        if (gTevFxKind1[i] != -1) {
+            tex = VarFindInt(0x486A4EA9, o->hash, o->kind1[i].tex);
+            if (o->kind1[i].active == 1 && tex >= 0) {
+                if (o->kind1[i].state == 0) {
+                    o->kind1[i].state = 1;
+                }
+                switch ((int)o->kind1[i].tex) {
+                case 0x188FEED7:
+                    color = fn_800FD424(0);
+                    break;
+                case 0xFE19D120:
+                    color = fn_800FD424(1);
+                    break;
+                case 0x0704EDEE:
+                    color = fn_800FD424(2);
+                    break;
+                case 0x5FDBBEFD:
+                    color = fn_800FD424(3);
+                    break;
+                case 0x0891A39B:
+                    color = fn_800FD424(4);
+                    break;
+                case 0xA1900183:
+                    color = fn_800FD424(5);
+                    break;
+                case 0xC41DE8B5:
+                    color = fn_800FD424(6);
+                    break;
+                case 0x949BEF3B:
+                    color = fn_800FD424(7);
+                    break;
+                default:
+                    grey[0] = 0.5f;
+                    grey[1] = 0.5f;
+                    grey[2] = 0.5f;
+                    grey[3] = 1.0f;
+                    color = grey;
+                    break;
+                }
+                x = o->layout.x + (int)o->kind1[i].x;
+                y = o->layout.y + (int)o->kind1[i].y;
+                TevFxAspect(&x, &y);
+                GhostShotDrawSprite(tex, (int)x, (int)y, lbl_8039EC80[o->level].w, lbl_8039EC80[o->level].h, (u8)(255.0f * color[0]),
+                                    (u8)(255.0f * color[1]), (u8)(255.0f * color[2]), (u8)(255.0f * (color[3] * fade)), 1.0f, 1.0f,
+                                    1.0f, 1.0f);
+            }
+        }
+    }
+    for (i = 0; i < 16; i++) {
+        if (gTevFxKind4[i] != -1) {
+            tex = VarFindInt(0x486A4EA9, o->hash, 0x79032027);
+            if (o->kind4[i].active == 1 && tex >= 0) {
+                if (o->kind4[i].state == 0) {
+                    o->kind4[i].state = 1;
+                }
+                x = o->layout.x + (int)o->kind4[i].x;
+                y = o->layout.y + (int)o->kind4[i].y;
+                TevFxAspect(&x, &y);
+                TevFxAspect(&o->kind4[i].x, &o->kind4[i].y);
+                // Markers shrink with the distance from the viewer.
+                float scale = 1.5f - __fabsf(o->kind4[i].x * o->kind4[i].x + o->kind4[i].y * o->kind4[i].y) * falloff;
+                scale = scale > 1.5f ? 1.5f : scale;
+                GhostShotDrawSprite(tex, (int)x, (int)y, (int)(scale * lbl_8039EC80[o->level].w),
+                                    (int)(scale * lbl_8039EC80[o->level].h), 0xE0, 0x10, 0x10,
+                                    (u8)(fade * (float)__fabs(o->kind4[i].alpha)), 1.0f, 1.0f, 1.0f, 1.0f);
+            }
+        }
+    }
+    if (gTevFxKind0 != -1 && o->extra.active == 1) {
+        if (o->extra.state == 0) {
+            o->extra.state = 1;
+        }
+        tex = VarFindInt(0x486A4EA9, o->hash, o->extra.tex);
+        if (tex >= 0) {
+            if (inHost != 0 && plain != 0) {
+                single[0] = 0.75f;
+                single[1] = 0.75f;
+                single[2] = 0.75f;
+                single[3] = 1.0f;
+                color = single;
+            } else {
+                switch ((int)o->extra.tex) {
+                case 0x114F1979:
+                    color = fn_800FD424(0);
+                    break;
+                case 0x6B4B4A10:
+                    color = fn_800FD424(1);
+                    break;
+                case 0x21425B82:
+                    color = fn_800FD424(2);
+                    break;
+                case 0xFAD5AC93:
+                    color = fn_800FD424(3);
+                    break;
+                case 0x6BA1BC35:
+                    color = fn_800FD424(4);
+                    break;
+                case 0xDBEC014D:
+                    color = fn_800FD424(5);
+                    break;
+                case 0xE54B6BDB:
+                    color = fn_800FD424(6);
+                    break;
+                case 0x154F7C95:
+                    color = fn_800FD424(7);
+                    break;
+                case 0xEAFE2C46:
+                    single[0] = 0.75f;
+                    single[1] = 0.75f;
+                    single[2] = 0.75f;
+                    single[3] = 1.0f;
+                    color = single;
+                    break;
+                default:
+                    color = fn_800FD424(PlayerTeam(PlayerHud((Actor*)o)));
+                    break;
+                }
+            }
+            x = o->layout.x + (int)o->extra.x;
+            y = o->layout.y + (int)o->extra.y;
+            TevFxAspect(&x, &y);
+            GhostShotDrawSprite(tex, (int)x, (int)y, lbl_8039EC80[o->level].w, lbl_8039EC80[o->level].h, (u8)(255.0f * color[0]),
+                                (u8)(255.0f * color[1]), (u8)(255.0f * color[2]), (u8)(255.0f * (color[3] * fade)), 1.0f, 1.0f,
+                                1.0f, 1.0f);
+        }
+    }
+    if (o->unk1610 != 0 && HudBlockReady(o, o->hudBlock) != 0) {
+        o->unk1610 = 0;
+    }
+}
 
 // 0x801113DC runs fn_8011184C on a non-null object.
 extern "C" void fn_801113DC(void* p) {
@@ -341,13 +728,6 @@ extern "C" void fn_80111654(TevFxOwner* o) {   // called from other units, keeps
     }
 }
 
-// Effect id lists, one per kind (fn_80111F58 adds, fn_80111DF4 removes; -1 = free slot).
-static int gTevFxKind3[7];    // 0x8045E990
-static int gTevFxKind2[4];    // 0x8045E9AC
-static int gTevFxKind1[8];    // 0x8045E9BC
-static int gTevFxKind4[16];   // 0x8045E9DC
-static int gTevFxKind5[22];   // 0x8045EA1C
-static int gTevFxKind0;          // 0x804D4C4C (kind 0: a single id)
 extern "C" void fn_80026660(int type, void* handler, int arg);
 extern "C" int fn_80111D94(int id, int msg, struct TevMsgC14* m);
 
@@ -1047,7 +1427,6 @@ extern float lbl_804D2DFC;       // distance attenuation reference brightness
 extern float lbl_804D2E00;
 extern GXDistAttnFn lbl_804D2E04;
 extern "C" double sqrt(double);
-extern "C" float __fabsf(float);
 
 // Stand-in for the shared VecNormalize asm helper (game/vecnorm.h, as in u_800265C8): that helper may only be
 // used once the unit fully matches. Returns the length.
