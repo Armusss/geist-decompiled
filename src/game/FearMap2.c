@@ -2,6 +2,7 @@
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include <dolphin/types.h>
+#include <dolphin/gx.h>
 
 struct Actor;
 
@@ -72,6 +73,9 @@ void TextDrawChar(int c);
 void TextDraw(const char* text, unsigned long len);
 const char* StrGetIndex(int index, unsigned long* len);
 void TextSetAlign(int align);
+void GfxSetVtxDesc(int desc);
+void GfxSetMaterial(void* material);
+void GfxSetCullMode(int mode);
 int Fn80080FA8(void);
 struct Actor* GetPlayer(void);
 void ActorGetMatrix(Mtx34* m, struct Actor* a);                 // 0x8009ED70
@@ -79,8 +83,6 @@ void MtxSetEuler(Mtx34* m, Vec3* rot);                          // 0x8009FAC0
 int ModelAnimate(int model, char* bones, int a);                // 0x8003AA9C
 void ModelSetMatrix(int model, Mtx34* m, char* bones);          // 0x8003A66C
 void* VAlloc(int size);                                         // 0x8009DA68
-void GXSetDither(u8 dither);
-void GXSetZMode(u8 compare, int func, u8 update);
 int ActorIsActive(struct Actor* a);
 void Draw3DBeginLine(int texture, void* xf, float width);
 void DrawLine(float* a, float* b, unsigned char r0, unsigned char g0, unsigned char b0, unsigned char a0,
@@ -343,6 +345,10 @@ struct MapMsg;
 int fn_801FE2D0(void* obj, int msg, struct MapMsg* m);
 int fn_8001A14C(void* obj, int id);
 void fn_801FFD78(PlaceF* place, u8 r, u8 g, u8 b);
+void fn_8004320C(PlaceF* src, Mtx34* dst);
+void fn_80009324(Mtx34* view, int mode);
+int fn_80010448(int tex, int mode);
+void fn_80010330(int tex, int mode);
 u32 ObjActorFlag10(struct ObjActor* a);
 Vec3* fn_801FF9A4(PlaceF* bones);
 
@@ -891,7 +897,7 @@ void fn_801FF2B0(int arg) {
 
                     fn_801D8A68(2);
                     Draw3DBeginLine(-3, 0, 4.0f);
-                    GXSetZMode(0, 3, 0);
+                    GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
                     MapVecAdd(&from, &bones[i].pos, &axisX);
                     MapVecSub(&to, &bones[i].pos, &axisX);
                     DrawLine(&from.x, &to.x, c, c, c, 0xFF, c, c, c, 0xFF);
@@ -902,7 +908,7 @@ void fn_801FF2B0(int arg) {
                     MapVecSub(&to, &bones[i].pos, &axisZ);
                     DrawLine(&from.x, &to.x, c, c, c, 0xFF, c, c, c, 0xFF);
                     DrawDisableTexOffsets();
-                    GXSetZMode(1, 3, 1);
+                    GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
                 }
             }
         }
@@ -972,6 +978,137 @@ Vec3* fn_801FF9A4(PlaceF* bones) {
     lbl_804D52FC = best;
     return &bones[best].pos;
 }
+
+// 0x801FFD78 draws the player marker on the map model: a pyramid pointing up and four fins below it, in `place`.
+void fn_801FFD78(PlaceF* place, u8 r, u8 g, u8 b) {
+    Mtx34 view;
+
+    fn_8004320C(place, &view);
+    fn_80009324(&view, 0);
+    GfxSetVtxDesc(2);
+    GfxSetMaterial(0);
+    if (fn_80010448(-4, 0) == 2) {
+        fn_80010330(-4, 0);
+    }
+    fn_801D8A68(2);
+    GfxSetCullMode(0);
+    GXSetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
+    GXBegin(GX_TRIANGLES, GX_VTXFMT2, 12);
+    GXPosition3f32(0.0f, 1024.0f, 0.0f);
+    GXColor4u8(r, g, b, 0xC0);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(-512.0f, 0.0f, 0.0f);
+    GXColor4u8(r, g, b, 0x80);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 0.0f, -512.0f);
+    GXColor4u8(r, g, b, 0x80);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 1024.0f, 0.0f);
+    GXColor4u8(r, g, b, 0xC0);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(512.0f, 0.0f, 0.0f);
+    GXColor4u8(r, g, b, 0x80);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 0.0f, -512.0f);
+    GXColor4u8(r, g, b, 0x80);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 1024.0f, 0.0f);
+    GXColor4u8(r, g, b, 0xC0);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(512.0f, 0.0f, 0.0f);
+    GXColor4u8(r, g, b, 0x80);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 0.0f, 512.0f);
+    GXColor4u8(r, g, b, 0x80);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 1024.0f, 0.0f);
+    GXColor4u8(r, g, b, 0xC0);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(-512.0f, 0.0f, 0.0f);
+    GXColor4u8(r, g, b, 0x80);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 0.0f, 512.0f);
+    GXColor4u8(r, g, b, 0x80);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXBegin(GX_QUADS, GX_VTXFMT2, 16);
+    GXPosition3f32(0.0f, 0.0f, 256.0f);
+    GXColor4u8(r, g, b, 0x80);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, -1024.0f, 256.0f);
+    GXColor4u8(r, g, b, 8);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(256.0f, -1024.0f, 0.0f);
+    GXColor4u8(r, g, b, 8);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(256.0f, 0.0f, 0.0f);
+    GXColor4u8(r, g, b, 0x80);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 0.0f, -256.0f);
+    GXColor4u8(r, g, b, 0x80);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, -1024.0f, -256.0f);
+    GXColor4u8(r, g, b, 8);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(256.0f, -1024.0f, 0.0f);
+    GXColor4u8(r, g, b, 8);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(256.0f, 0.0f, 0.0f);
+    GXColor4u8(r, g, b, 0x80);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 0.0f, 256.0f);
+    GXColor4u8(r, g, b, 0x80);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, -1024.0f, 256.0f);
+    GXColor4u8(r, g, b, 8);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(-256.0f, -1024.0f, 0.0f);
+    GXColor4u8(r, g, b, 8);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(-256.0f, 0.0f, 0.0f);
+    GXColor4u8(r, g, b, 0x80);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, 0.0f, -256.0f);
+    GXColor4u8(r, g, b, 0x80);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(0.0f, -1024.0f, -256.0f);
+    GXColor4u8(r, g, b, 8);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(-256.0f, -1024.0f, 0.0f);
+    GXColor4u8(r, g, b, 8);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXPosition3f32(-256.0f, 0.0f, 0.0f);
+    GXColor4u8(r, g, b, 0x80);
+    GXTexCoord2f32(0.0f, 0.0f);
+    GXTexCoord2f32(0.0f, 0.0f);
+}
+
 // TODO (not drafted yet, 0x8B8 bytes at 0x801FFD78)
 
 // 0x80200630
