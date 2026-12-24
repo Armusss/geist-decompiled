@@ -778,23 +778,20 @@ int HostRideUpdateTimerState(void* actorArg)
 {
     HostActor* actor = (HostActor*)actorArg;
     HostBehaviour* beh = actor->beh;
-    int result;
 
     HostRideEffectUpdate(actor);
     if (HasCondition(actor->cond, 9)) {
         return 0xc;
     }
     if (beh->unk0c != actor->unk288) {
-        if (actor->unk288 == 3) {
+        switch (actor->unk288) {
+        case 0:
+            return 3;
+        case 1:
+        case 2:
+            return 9;
+        case 3:
             return 10;
-        }
-        if (actor->unk288 < 3) {
-            if (actor->unk288 == 0) {
-                return 3;
-            }
-            if (actor->unk288 >= 0) {
-                return 9;
-            }
         }
     }
     if (MemFlagIsSet(actor->cond, 3)) {
@@ -809,32 +806,33 @@ int HostRideUpdateTimerState(void* actorArg)
     if (beh->state < 3 && MemFlagIsSet(actor->cond, 3)) {
         return 3;
     }
-    if (!HasCondition(actor->cond, 4) || HasCondition(actor->cond, 9) ||
-        HasCondition(actor->cond, 10)) {
+    if (HasCondition(actor->cond, 4) && !HasCondition(actor->cond, 9) && !HasCondition(actor->cond, 10)) {
+        ConditionSetBit(actor->cond, 4, 0);
+        return 2;
+    }
+    {
         float f = beh->unk20 - actor->unk138;
 
         beh->unk20 = f;
         if (f <= lbl_804D9D74) {
-            beh->unk20 = lbl_804D9D98 * ((float)(unsigned int)rand() / lbl_804D9D78) + lbl_804D9D90;
+            beh->unk20 = lbl_804D9D98 * ((float)rand() / lbl_804D9D78) + lbl_804D9D90;
             fn_8016F120(lbl_804D35F4, &actor->unk024);
         }
-    } else {
-        ConditionSetBit(actor->cond, 4, 0);
-        return 2;
     }
     {
         float f = beh->unk1c - actor->unk138;
 
         beh->unk1c = f;
-        if (lbl_804D9D74 < f) {
-            return beh->state;
-        }
-        result = 1;
-        if (beh->state > 2) {
-            result = 4;
+        if (f <= lbl_804D9D74) {
+            int result = 1;
+
+            if (beh->state >= 3) {
+                result = 4;
+            }
+            return result;
         }
     }
-    return result;
+    return beh->state;
 }
 
 // Enters the host-ride "riding" state of the behaviour and starts its animation
