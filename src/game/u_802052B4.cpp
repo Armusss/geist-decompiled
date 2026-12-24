@@ -346,6 +346,14 @@ struct TurretSubMsg {
     s32    value;  // 0x0c
 };
 
+// State query (message 0x41e): the second word is the query hash, the fourth carries the answer.
+struct TurretQueryMsg {
+    Actor* self;   // 0x00
+    s32    hash;   // 0x04
+    s32    unk08;  // 0x08
+    s32    value;  // 0x0c
+};
+
 // Result filled in by message 0x401 (a start time and a duration).
 struct Msg401Times {
     u8    unk00[0x10]; // 0x00
@@ -1235,7 +1243,7 @@ int TurretWeaponMessage(void* data)
 // Reports the turret's current state or a state-dependent id (message 0x41e).
 int TurretQueryState(void* data)
 {
-    TurretSubMsg* msg = (TurretSubMsg*)data;
+    TurretQueryMsg* msg = (TurretQueryMsg*)data;
     Actor* self = msg->self;
     TurretBeh* beh = self->beh;
 
@@ -1243,11 +1251,7 @@ int TurretQueryState(void* data)
         return 1;
     }
 
-    switch (msg->value) {
-    case 0x084505BB:
-        msg->value = (beh->state == 1) ? 1 : 0;
-        return 1;
-
+    switch (msg->hash) {
     case 0x6A0D51C0:
         if (beh->state == 0 || beh->state == 5) {
             msg->value = self->cls->data[8];
@@ -1262,23 +1266,9 @@ int TurretQueryState(void* data)
         }
         return 1;
 
-    case 0x73B1E248:
-        msg->value = beh->fieldB8;
+    case 0x084505BB:
+        msg->value = (unsigned char)(beh->state == 1);
         return 1;
-
-    case 0x93116591:
-        msg->value = (s32)beh->ownerId;
-        return 1;
-
-    case 0xAD8576FA:
-        {
-            String s;
-            fn_8028BF80(&s, "Yaw: %f\nPitch: %f\n", beh->rot.z, beh->rot.x);
-            fn_8028C188(&msg->value, s.mData, s.mLength);
-            fn_8028BF80(&s, "axis: %d, %d\n", self->mat[0], self->mat[1]);
-            fn_8028C188(&msg->value, s.mData, s.mLength);
-        }
-        return fn_8020DF98(data);
 
     case 0xF8C4B41D:
         if (beh->state == 5 || beh->state == 4 || beh->state == 0) {
@@ -1287,6 +1277,24 @@ int TurretQueryState(void* data)
             msg->value = 1;
         }
         return 1;
+
+    case 0x93116591:
+        msg->value = (s32)beh->ownerId;
+        return 1;
+
+    case 0x73B1E248:
+        msg->value = beh->fieldB8;
+        return 1;
+
+    case (int)0xAD8576FA:
+        {
+            String s;
+            fn_8028BF80(&s, "Yaw: %f\nPitch: %f\n", beh->rot.z, beh->rot.x);
+            fn_8028C188(&msg->value, s.mData, s.mLength);
+            fn_8028BF80(&s, "axis: %d, %d\n", self->mat[0], self->mat[1]);
+            fn_8028C188(&msg->value, s.mData, s.mLength);
+        }
+        break;
     }
     return fn_8020DF98(data);
 }
