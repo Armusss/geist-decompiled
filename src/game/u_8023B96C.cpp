@@ -737,20 +737,26 @@ void RulesStart(Game* g) {
         if (g->f08 != 0) {
             int t = g->f14;
 
-            if (t != 0) {
+            if (t == 0) {
+                lbl_803BE310.timed = 0;
+            } else {
+                lbl_803BE310.timed = 1;
                 lbl_803BE310.timeLimit = t * 60;
             }
-            lbl_803BE310.timed = (t != 0);
             lbl_803BE310.scoreLimit = g->f10;
-            i = 0;
-            do {
-                if (i == 3) {
-                    lbl_803BE310.opt3C = (g->f0C >> 3) & 1;
-                } else if (i < 3 && i > 1) {
+            for (i = 0; i < 0x15; i++) {
+                switch (i) {
+                case 0:
+                case 1:
+                    break;
+                case 2:
                     SendVar(0x4B000000, 0x0E83B88B, (g->f0C >> 2) & 1);
+                    break;
+                case 3:
+                    lbl_803BE310.opt3C = (g->f0C >> 3) & 1;
+                    break;
                 }
-                i++;
-            } while (i < 0x15);
+            }
         }
         fn_80140918();
         RulesNop();
