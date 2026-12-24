@@ -92,7 +92,7 @@ struct HudSlotEntry {
     char padC4[4];                // 0xC4
     int state;                    // 0xC8
     int textHandle;               // 0xCC
-    u32 hash;                     // 0xD0
+    int hash;                     // 0xD0
 };
 
 // A HUD slot holds four timing entries (4 * 0xD4 = 0x350 bytes).
@@ -465,12 +465,24 @@ void HudTimerSet(int slot, float value) {
     }
 }
 
+// Hash of a message text, used to drop repeats.  Inlined in the three message
+// functions (retail repeats the block, with its own zeroed index).
+static inline u32 HudHashText(const char* text, int len) {
+    u32 hash = 0;
+    int i;
+
+    for (i = 0; i < len; i++) {
+        hash = hash * 31 + (u8)text[i];
+    }
+    return hash % 0xFFFFFFFFu;
+}
+
 // Adds a message with an explicit character count to one HUD slot: hashes the text,
 // reuses an entry whose timer expired, ignores a message whose hash is already shown,
 // and shifts the entries down when none has expired (the new message then takes the
 // last place). The count is kept in the entry so the draw code can pass a length.
 void HudMessageN(int slot, const char* text, u32 len, float r, float g, float b, float scale) {
-    u32 hash;
+    int hash;
     int idx;
     int i;
     int n = (int)len;
@@ -478,11 +490,7 @@ void HudMessageN(int slot, const char* text, u32 len, float r, float g, float b,
     if (text == 0 || slot < 0 || slot >= 4) {
         return;
     }
-    hash = 0;
-    for (i = 0; i < n; i++) {
-        hash = hash * 31 + (u8)text[i];
-    }
-    hash %= 0xFFFFFFFFu;
+    hash = HudHashText(text, n);
 
     idx = -1;
     {
@@ -526,20 +534,14 @@ void HudMessageN(int slot, const char* text, u32 len, float r, float g, float b,
 // hashing the whole string; the entry keeps -1 (draw with the debug text routine) and
 // the default text scale.
 void HudMessage(int slot, const char* text, float r, float g, float b) {
-    u32 hash;
+    int hash;
     int idx;
     int i;
-    int len;
 
     if (text == 0 || slot < 0 || slot >= 4) {
         return;
     }
-    hash = 0;
-    len = strlen(text);
-    for (i = 0; i < len; i++) {
-        hash = hash * 31 + (u8)text[i];
-    }
-    hash %= 0xFFFFFFFFu;
+    hash = HudHashText(text, strlen(text));
 
     idx = -1;
     {
@@ -558,16 +560,10 @@ void HudMessage(int slot, const char* text, float r, float g, float b) {
         }
         if (i == 4) {
             if (idx < 0) {
-                if (s->entries[0].state == 1) {
-                    s->entries[0].state = 0;
-                }
-                for (i = 1; i < 4; i++) {
-                    memcpy(&s->entries[i - 1], &s->entries[i], sizeof(HudSlotEntry));
-                }
-                memset(&s->entries[3], 0, sizeof(HudSlotEntry));
+                HudExpireEntry(slot, 0);
                 idx = 3;
-            } else if (s->entries[idx].state == 1) {
-                s->entries[idx].state = 0;
+            } else if (lbl_8045D9F0[slot].entries[idx].state == 1) {
+                lbl_8045D9F0[slot].entries[idx].state = 0;
             }
         }
         if (idx < 0) {
@@ -593,20 +589,14 @@ void HudMessage(int slot, const char* text, float r, float g, float b) {
 // ignores a message whose hash is already shown, and shifts the entries down when none
 // has expired (the new message then takes the last place).
 void HudMessagePush(int slot, const char* text, float r, float g, float b, float scale) {
-    u32 hash;
+    int hash;
     int idx;
-    int len;
     int i;
 
     if (text == 0 || slot < 0 || slot >= 4) {
         return;
     }
-    hash = 0;
-    len = strlen(text);
-    for (i = 0; i < len; i++) {
-        hash = hash * 31 + (u8)text[i];
-    }
-    hash %= 0xFFFFFFFFu;
+    hash = HudHashText(text, strlen(text));
 
     idx = -1;
     {
@@ -625,16 +615,10 @@ void HudMessagePush(int slot, const char* text, float r, float g, float b, float
         }
         if (i == 4) {
             if (idx < 0) {
-                if (s->entries[0].state == 1) {
-                    s->entries[0].state = 0;
-                }
-                for (i = 1; i < 4; i++) {
-                    memcpy(&s->entries[i - 1], &s->entries[i], sizeof(HudSlotEntry));
-                }
-                memset(&s->entries[3], 0, sizeof(HudSlotEntry));
+                HudExpireEntry(slot, 0);
                 idx = 3;
-            } else if (s->entries[idx].state == 1) {
-                s->entries[idx].state = 0;
+            } else if (lbl_8045D9F0[slot].entries[idx].state == 1) {
+                lbl_8045D9F0[slot].entries[idx].state = 0;
             }
         }
         if (idx < 0) {
