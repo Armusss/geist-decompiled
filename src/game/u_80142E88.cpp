@@ -283,6 +283,7 @@ void MinigameSetScratch(int value);
 // Option getters and setters (neighbouring units).
 extern "C" {
 int SendMsg(int to, int msg, void* data);
+u32 OSGetSoundMode();
 void FxStart(int handle, int a, int b);
 int fn_8016E758();
 void fn_8016E6D8(int value);
@@ -2506,7 +2507,33 @@ extern "C" void fn_80148218(float dt)
     }
 }
 
-// TODO (not drafted yet, 0x13C bytes at 0x801484B4): level progress / game state routine
+extern "C" void fn_801485F0(int player);
+
+// 0x801484B4: draws the join screen: the four player panels, the title, and the start line once every joined player is
+// ready.
+extern "C" void fn_801484B4()
+{
+    u32 length = -1;
+
+    fn_801485F0(0);
+    fn_801485F0(1);
+    fn_801485F0(2);
+    fn_801485F0(3);
+    TextBegin();
+    TextSetMode(2);
+    TextSetSize(16);
+    TextSetColor(255, 255, 255, lbl_804D2EE0 & 0xFF);
+    TextSetAlign(4);
+    TextSetFlags(2, 0);
+    TextSetBox(0, 640, 0, 50);
+    TextDraw(StrFindKey(0x6CBE80DD, &length), length);
+    if (lbl_804D4DC0 > 0 && lbl_804D4DBC == lbl_804D4DC0) {
+        MenuTextSelected(18);
+        TextSetBox(0, 640, 0, 82);
+        TextSetFlags(2, 0);
+        TextDraw(StrFindKey(0xB8BA03F8, &length), length);
+    }
+}
 
 extern "C" void fn_80148B88(int player);
 
@@ -3395,11 +3422,54 @@ extern "C" int fn_8014CC10(void* self, int msg, QueryMsg* m)
     }
 }
 
-// TODO (not drafted yet, 0xF4 bytes at 0x8014CCB4): level progress / game state routine
-extern "C" void fn_8014CCB4();
+// The options as they are handed over by messages 0x7104 (read) and 0x7105 (write).
+struct OptionRecord {
+    int wideScreen;    // 0x00
+    int brightness;    // 0x04  percentage
+    int hints;         // 0x08
+    int volumeB;       // 0x0c
+    int volumeA;       // 0x10
+    int toggle;        // 0x14
+    int soundMode2;    // 0x18  is option3 (the sound mode) 2?
+};
 
-// TODO (not drafted yet, 0x134 bytes at 0x8014CDA8): level progress / game state routine
-extern "C" void fn_8014CDA8();
+struct OptionMsg {
+    int unk00;             // 0x00
+    OptionRecord* options; // 0x04
+};
+
+// 0x8014CCB4: fills the record with the current options.
+extern "C" int fn_8014CCB4(void* data)
+{
+    OptionRecord* options = ((OptionMsg*)data)->options;
+
+    options->wideScreen = gWideScreen;
+    options->brightness = BrightnessGet();
+    options->hints = fn_80145D68(0);
+    options->volumeB = fn_80170CBC();
+    options->volumeA = fn_80170C30();
+    options->toggle = lbl_804D2ED0;
+    options->soundMode2 = fn_8016E758() == 2 ? 1 : 0;
+    return 1;
+}
+
+// 0x8014CDA8: applies the options of the record; the sound mode only while the console is set to stereo.
+extern "C" int fn_8014CDA8(void* data)
+{
+    OptionRecord* options = ((OptionMsg*)data)->options;
+
+    gWideScreen = options->wideScreen;
+    fn_8000719C((float)options->brightness / 100.0f - 0.5f);
+    SetVarInt(0x4B000000, 0xC6D2473B, options->hints);
+    fn_80170D48(options->volumeB);
+    fn_80170DD4(options->volumeA);
+    if (OSGetSoundMode() == 1) {
+        fn_8016E6D8(options->soundMode2 + 1);
+    }
+    lbl_804D2ED0 = options->toggle;
+    OptionToggleApply();
+    return 1;
+}
 
 // 0x8014A27C: draws the story level picker.
 extern "C" void fn_8014A27C()
