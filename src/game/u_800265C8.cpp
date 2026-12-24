@@ -61,7 +61,7 @@ struct Actor {
     /*0xED*/ u8 maxLevel;
     /*0xEE*/ s16 index;
     /*0xF0*/ f32 rate;
-    /*0xF4*/ u8 unkF4[0xF8 - 0xF4];
+    /*0xF4*/ u32 asset;
     /*0xF8*/ f32 fieldF8;
     /*0xFC*/ f32 radius;
     /*0x100*/ f32 field100;
@@ -128,6 +128,41 @@ struct LightRender {
     /*0x28*/ LightParams params;
 };
 
+// Data of the messages handled by the light handler (fn_80029080); the first word is filled by LightMsg.
+struct LightMsgData {
+    /*0x00*/ Actor* light;
+    union {
+        /*0x04*/ int value;
+        /*0x04*/ f32 dt;
+        /*0x04*/ Placement* placement;
+    };
+    /*0x08*/ int from;
+    union {
+        /*0x0C*/ int arg;
+        /*0x0C*/ u8 color[4];
+        /*0x0C*/ PlaceF* place;
+    };
+    union {
+        /*0x10*/ Placement placement10;
+        /*0x10*/ Mtx34 mtx;
+        struct {
+            /*0x10*/ union {
+                f32 f[2];
+                int i[3];
+            } v;
+            /*0x1C*/ IVec3 angles;
+        } m;
+    };
+};
+
+// Reply of the 0x402 placement query (the same layout as the group handlers use).
+struct LightPlaceQuery {
+    /*0x00*/ int unk00;
+    /*0x04*/ s16 bone;
+    /*0x06*/ u8 pad06[0x10 - 0x06];
+    /*0x10*/ Placement place;
+};
+
 typedef int (*MsgHandler)(int to, int msg, void* data, void* ctx);
 typedef void (*ChunkHandler)(int type, void* data, int size, void* ctx);
 
@@ -184,7 +219,7 @@ void fn_80029F4C(Actor* a, void* pos);
 void fn_800277E0(int id, float* pos, void* pos2, float* color, int* delay, float* extra);
 int fn_8002828C(float dt, Actor* a, int b, PlaceF* place);
 void fn_80028A98(int index);
-void fn_80029080(int msg, void* data);
+int fn_80029080(int msg, void* data);
 float fn_800A109C(float value);
 float fn_800A1394(float angle);
 void fn_80212814(int id, int other, int asset, int a, int b, int c);
@@ -197,6 +232,12 @@ void fn_800913EC(double dt, int handle, void* out);
 int fn_8008EA9C(int handle, int flag);
 void fn_8009FC6C(Mtx34* out, Mtx34* a, Mtx34* b);
 float fn_802A2080(void);
+int fn_800C5210(int to, int msg, void* data);
+int fn_80084540(int to, int msg, void* data, void* out);
+void fn_802127A0(int id, int other, int asset, void* mtx, int a, int b, int c);
+void fn_8009F028(void* actor, void* angles);
+int fn_800298B4(LightSetMsg* msg);
+int fn_80029A88(LightPropertyMsg* msg);
 }
 void VFree(void* p);
 void* VAlloc(int size);
@@ -219,6 +260,10 @@ int SelectionSetTest(u32 set);
 int AssetFind(u32 type, u32 id);
 void PlacementToMatrix(Mtx34* m, PlaceF* p);
 float fn_80017084(float angle);
+int ActorIsActive(Actor* a);
+void ActorFn80022D98(Actor* a, int b);
+void MtxSetEuler(Mtx34* m, Vec3* rot);
+void VecSwapXY(IVec3* a, IVec3* b);
 void AnimApply(int anim, char* bones, int a, int count);
 void BoneGetMatrix(Mtx34* m, void* bone);
 
@@ -1082,6 +1127,174 @@ static inline void LightColorRestore(Actor* a) {
         a->color[2] = a->savedColor[2];
         a->color[3] = a->savedColor[3];
         a->flags &= ~0x2040;
+    }
+}
+
+// 0x80029080: light message handler (the record is chosen by LightMsg)
+extern "C" int fn_80029080(int msg, void* data) {
+    LightMsgData* m = (LightMsgData*)data;
+    int result;
+
+    if (lbl_804D4280 == 0) {
+        return 0;
+    }
+    Actor* a = m->light;
+    int handle = ((a - lbl_804D4280) & 0xFFFFFF) | 0x0C000000;
+    switch (msg) {
+        case 0x400: {
+            int index = a - lbl_804D4280;
+            if (index < 0 || index >= lbl_804D4288) {
+                return 0;
+            }
+            m->value = handle;
+            m->arg = 1;
+            m->m.v.f[0] = 1.0f;
+            m->m.v.f[1] = 1.0f;
+            m->m.v.i[2] = 0;
+            m->m.angles.x = 0;
+            return 1;
+        }
+        case 0x411:
+        case 0x412:
+            if (a != 0) {
+                m->placement10 = *(Placement*)a;
+                return 1;
+            }
+            return 0;
+        case 0x413:
+            if (a != 0) {
+                *(Placement*)a = *m->placement;
+                a->flags |= 0x60000000;
+                return 1;
+            }
+            return 0;
+        case 0x414:
+            fn_8002828C(m->dt, a, 0, m->place);
+            m->light->actorFlags |= 0x400;
+            return 1;
+        case 0x3409:
+            return fn_800298B4((LightSetMsg*)data);
+        case 0x3000:
+            a->actorFlags |= 1;
+            return 1;
+        case 0x3001:
+            a->actorFlags &= ~1;
+            return 1;
+        case 0:
+            if (a->flags & 0x10) {
+                DebugDrawSphere((int)(256.0f * a->color[0]), (int)(256.0f * a->color[1]),
+                                (int)(256.0f * a->color[2]), 0x60, a->sphere[0], a->sphere[1], a->sphere[2],
+                                a->field104);
+            }
+            return 1;
+        case 1:
+        case 2:
+            return 0;
+        case 0xC04:
+        case 0xC09:
+        case 0xC0D:
+        case 0xC10:
+        case 0xC11:
+        case 0xC12:
+            return 1;
+        case 0xC00:
+            if (m->value != 0) {
+                if (!(a->flags & 2)) {
+                    a->flags |= 2;
+                    if (a->owner != 0) {
+                        ActorFn80022D98(a, 1);
+                    } else {
+                        ActiveListRebuild();
+                    }
+                }
+            } else {
+                if (a->flags & 2) {
+                    a->flags &= ~2;
+                    if (a->owner != 0) {
+                        ActorFn80022D98(a, 0);
+                    } else {
+                        ActiveListRebuild();
+                    }
+                }
+            }
+            if (ActorIsActive(a)) {
+                ActorRelinkOwners(a);
+            }
+            return 1;
+        case 0xC15:
+            a->targetColor[0] = m->color[0] / 255.0f;
+            a->targetColor[1] = m->color[1] / 255.0f;
+            a->targetColor[2] = m->color[2] / 255.0f;
+            a->targetColor[3] = m->color[3] / 255.0f;
+            if (!(a->flags & 0x400)) {
+                a->flags |= 0x400;
+                a->unk94 = 0.0f;
+            }
+            return 1;
+        case 0x41D:
+            return fn_80029A88((LightPropertyMsg*)data);
+        case 0x41E:
+            switch (m->value) {
+                case 0x7C18FE9E:
+                    m->arg = AssetFind(0xFFFFFFFF, a->asset);
+                    return 1;
+                case 0xCD52CF56:
+                    m->arg = a->actorFlags & 0x20000;
+                    return 1;
+                default:
+                    return 0;
+            }
+        case 0x41A:
+            m->value = AssetFind(0xFFFFFFFF, a->asset);
+            return 1;
+        case 0x415:
+            if (m->value != -1) {
+                if (m->arg != 0) {
+                    Vec3 euler;
+                    Mtx34 rot;
+                    euler.z = 0.0f;
+                    euler.x = 90.0f;
+                    euler.y = 0.0f;
+                    MtxSetEuler(&rot, &euler);
+                    Mtx34* mtx = &m->mtx;
+                    fn_8009FC6C(mtx, mtx, &rot);
+                    fn_802127A0(a->id, m->value, m->from, mtx, 1, 0, 0);
+                } else {
+                    fn_80212814(a->id, m->value, m->from, 1, 0, 0);
+                }
+            } else {
+                fn_8021284C(a->id);
+            }
+            break;
+        case 0xC07: {
+            if (m->value & 4) {
+                LightPlaceQuery query;
+                query.bone = -1;
+                if (SendMsg(m->from, 0x402, &query) == 0) {
+                    return 0;
+                }
+                *(Placement*)a = query.place;
+            }
+            if (m->value & 2) {
+                IVec3 angles;
+                VecSwapXY(&angles, &m->m.angles);
+                fn_8009F028(a, &angles);
+            }
+            if (m->value & 1) {
+                a->ipos[0] = m->m.v.i[0];
+                a->ipos[1] = m->m.v.i[1];
+                a->ipos[2] = m->m.v.i[2];
+            }
+            a->flags |= 0x60000000;
+            return 1;
+        }
+        default:
+            result = fn_800C5210(handle, msg, data);
+            if (result != 0) {
+                return result;
+            }
+            result = fn_80084540(handle, msg, data, &result);
+            return result != 0 ? result : 0;
     }
 }
 

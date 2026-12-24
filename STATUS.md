@@ -1269,6 +1269,22 @@ Part B:
 - u_802C9818 fn_802C9D1C: first draft, 429 diffs raw but close in shape (register choice for two clamped
   values, stack offsets).
 
+### 2026-12-24 opus-1 p78 (Phase 1 first source: eight large functions; no unit flipped; Sonnet)
+
+Report fuzzy % (unit.py diff counts where not matched). No existing function got worse; main.dol OK.
+
+- u_800265C8 fn_80029080: 0 -> 98.8. One instruction short: retail recomputes the handle/index quotient in case 0x400.
+- u_800C99E8 fn_800CA1B0: 0 -> 98.6, mostly stack slots and registers. extern "C" 4th param is PlaceF* here, callers
+  in u_801F2DA4 / u_801F7F48 declare Mtx34*. New inline QuatConjugate (6 identical blocks).
+- u_800EEFAC fn_800EF334: 0 -> 82.6 (frame 0x130 vs 0x190: C stand-in for VecNormalize). fn_800EFF88 keeps its own
+  body (sharing the helper lowered it). "QUERY" string offset is +30. fn_800EFD80 91.5 -> 96.4.
+- u_800FA004 fn_800FB630: matches. New inline TeamEmitterSetup.
+- FearMap2 fn_801FFD78: 0 -> 97.7, registers only. The file now includes dolphin/gx.h.
+- u_80294548 fn_80297CDC: 0 -> 98.2, registers only (pitch clamp, turn-step min/max). Owner +0x24C is now `Vec3 rot`.
+- u_8029E714 fn_802A2C94: 0 -> 93.2 (frame 0x360 vs 0x390: C stand-in for VecNormalize). Twin of u_802A815C
+  Actor62UpdatePath; Vec3Blend and PosOrZero are copies of its static inlines.
+- u_802D4D18 RideHostUpdate: 0 -> 97.8, registers and one load order. Sibling of fn_80297CDC.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
