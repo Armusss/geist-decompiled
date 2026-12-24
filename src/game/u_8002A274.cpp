@@ -151,7 +151,7 @@ int fn_80036A04(Vec3* org, Vec3* dir, Vec3* a, Vec3* b, Vec3* c, float* t, float
 }
 
 // Keep the nearest hit of the current ray.
-inline void RayHitKeep(int tri, float t, float u, float v) {
+extern "C" inline void fn_8003664C(int tri, float t, float u, float v) {
     if (t >= 0.0f && t <= lbl_803DE5D8.t) {
         lbl_803DE5D8.u = u;
         lbl_803DE5D8.v = v;
@@ -3941,34 +3941,36 @@ extern "C" int fn_800357E0(int index, Vec3* start, Vec3* end, Vec3* outPoint, Ve
     return fn_800362E0(outPoint, outNormal, surface, outShade, cache);
 }
 
-// Body of fn_80036200: retail expands it in the first two levels of the inlined walk of fn_80035A84.
-inline int RayTriTest(int tri) {
+// 0x80036200: test the current ray against one triangle of the mesh at lbl_804D42F4. Retail expands it in the
+// first levels of the walk of fn_80035A84 and calls it from the deepest one.
+extern "C" inline int fn_80036200(int tri) {
     CollTri* c = &lbl_804D42F4[tri];
-    float v;
-    float u;
     float t;
+    float u;
+    float v;
     if (c->surface & lbl_803DE5D8.mask)
         return 0;
     if (fn_80036A04(&lbl_803DE5D8.origin, &lbl_803DE5D8.dir, &lbl_804D42F0[c->v[0]], &lbl_804D42F0[c->v[1]],
                     &lbl_804D42F0[c->v[2]], &t, &u, &v)) {
-        RayHitKeep(tri, t, u, v);
+        fn_8003664C(tri, t, u, v);
     }
     return 1;
-}
-
-// One child of a box tree node: a triangle leaf or another node.
-inline void CollChildVisit(int child) {
-    if (child & 1)
-        RayTriTest((u32)child >> 1);
-    else
-        fn_80035A84((StreamLink*)(child & ~1));
 }
 
 // 0x80035A84: walk the box tree with the current ray.
 extern "C" void fn_80035A84(StreamLink* node) {
     if (fn_80036020(node->pos, node->size)) {
-        CollChildVisit(node->a);
-        CollChildVisit(node->b);
+        int a = node->a;
+        int b;
+        if (a & 1)
+            fn_80036200((u32)a >> 1);
+        else
+            fn_80035A84((StreamLink*)(a & ~1));
+        b = node->b;
+        if (b & 1)
+            fn_80036200((u32)b >> 1);
+        else
+            fn_80035A84((StreamLink*)(b & ~1));
     }
 }
 
@@ -4001,11 +4003,6 @@ extern "C" int fn_80036020(s16* pos, u16* size) {
         return 0;
     return !(__fabsf(lbl_803DE5D8.half.x * dy - lbl_803DE5D8.half.y * dx) >
              hx * lbl_803DE5D8.absHalf.y + hy * lbl_803DE5D8.absHalf.x);
-}
-
-// 0x80036200: test the current ray against one triangle of the mesh at lbl_804D42F4
-extern "C" int fn_80036200(int tri) {
-    return RayTriTest(tri);
 }
 
 // 0x800362E0: results of the box tree walk (the fn_800357E0 outputs), and the hit triangle into the cache.
@@ -4054,10 +4051,6 @@ extern "C" int fn_800362E0(Vec3* outPoint, Vec3* outNormal, int* outSurface, u8*
     return 1;
 }
 
-// 0x8003664C: keep the nearest hit
-extern "C" void fn_8003664C(int tri, float t, float u, float v) {
-    RayHitKeep(tri, t, u, v);
-}
 
 // 0x80036688: chunk loader for file type 0x2E: the stream slot table and the blocks resident in the file
 extern "C" int fn_80036688(void* data, int size, void* ctx) {
