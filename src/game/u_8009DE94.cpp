@@ -36,7 +36,6 @@ static Vec3 sAxisY = { 0.0f, 1.0f, 0.0f };
 static Vec3 sAxisZ = { 0.0f, 0.0f, 1.0f };
 extern int lbl_80449038[12];  // shared global Q12 3x4 transform
 
-extern "C" float fabsf(float);
 float __fabsf(float x);
 extern "C" float sqrtf(float);
 
@@ -62,15 +61,18 @@ void MtxInvert(Mtx34* dst, Mtx34* src)
     float det;
     float c;
 
-    p = src;
     if (dst == src) {
         local = *src;
         p = &local;
+    } else {
+        p = src;
     }
     c = p->m[4] * p->m[8] - p->m[5] * p->m[7];
     det = p->m[2] * (p->m[3] * p->m[7] - p->m[4] * p->m[6]) +
           (p->m[0] * c - p->m[1] * (p->m[3] * p->m[8] - p->m[5] * p->m[6]));
-    if (1.1920929e-7f <= fabsf(det)) {
+    if (__fabsf(det) < 1.1920929e-7f) {
+        *dst = *src;
+    } else {
         dst->m[0] = c / det;
         dst->m[1] = -(p->m[1] * p->m[8] - p->m[7] * p->m[2]) / det;
         dst->m[2] = (p->m[1] * p->m[5] - p->m[4] * p->m[2]) / det;
@@ -80,14 +82,9 @@ void MtxInvert(Mtx34* dst, Mtx34* src)
         dst->m[6] = (p->m[3] * p->m[7] - p->m[4] * p->m[6]) / det;
         dst->m[7] = -(p->m[0] * p->m[7] - p->m[1] * p->m[6]) / det;
         dst->m[8] = (p->m[0] * p->m[4] - p->m[1] * p->m[3]) / det;
-        dst->m[9] = -(p->m[11] * dst->m[2] + p->m[9] * dst->m[0] +
-                      p->m[10] * dst->m[1]);
-        dst->m[10] = -(p->m[11] * dst->m[5] + p->m[9] * dst->m[3] +
-                       p->m[10] * dst->m[4]);
-        dst->m[11] = -(p->m[11] * dst->m[8] + p->m[9] * dst->m[6] +
-                       p->m[10] * dst->m[7]);
-    } else {
-        *dst = *src;
+        dst->m[9] = -(p->m[9] * dst->m[0] + p->m[10] * dst->m[1] + p->m[11] * dst->m[2]);
+        dst->m[10] = -(p->m[9] * dst->m[3] + p->m[10] * dst->m[4] + p->m[11] * dst->m[5]);
+        dst->m[11] = -(p->m[9] * dst->m[6] + p->m[10] * dst->m[7] + p->m[11] * dst->m[8]);
     }
 }
 
@@ -1217,9 +1214,9 @@ static inline float CosSeries(float deg)
     float u7;
     float u9;
 
-    p = fabsf(deg) * 0.0027777776f;
+    p = __fabsf(deg) * 0.0027777776f;
     wrapped = p - ((p + 12582912.0f) - 12582912.0f);
-    u = fabsf(wrapped - 2.0f * 0.25f) - 0.25f;
+    u = __fabsf(wrapped - 2.0f * 0.25f) - 0.25f;
     u2 = u * u;
     u3 = u * u2;
     u5 = u3 * u2;
@@ -1246,26 +1243,25 @@ extern "C" void fn_800A0FC4(float* out, const float* in)
 // through 180 degrees for negative inputs and saturated outside the domain.
 extern "C" float fn_800A109C(float x)
 {
-    bool neg;
+    int neg = 0;
     float x2;
-    float ax;
+    float angle;
 
-    neg = false;
     if (x < -1.0f)
         return 180.0f;
     if (x > 1.0f)
         return 0.0f;
     if (x < 0.0f) {
         x = -x;
-        neg = true;
+        neg = 1;
     }
     x2 = x * x;
-    ax = -1.0731099f * x * x2 + 4.254842f * x2 + -12.15326f * x
-       + 89.99613f;
-    ax = ax * sqrtf(1.0f - x);
+    angle = -12.15326f * x + 89.99613f + 4.254842f * x2 + x * -1.0731099f * x2;
+    // stand-in for the ps_rsqrte/ps_res pair on a register value
+    angle *= (float)__fres((float)__frsqrte(1.0f - x));
     if (neg)
-        return 180.0f - ax;
-    return ax;
+        return 180.0f - angle;
+    return angle;
 }
 
 
