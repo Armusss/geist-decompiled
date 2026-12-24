@@ -198,7 +198,7 @@ extern int lbl_804D54A8;
 extern int lbl_804D54AC;
 extern float lbl_804D54B0;
 extern float lbl_804D54B4;
-extern float lbl_804D9A98;
+extern const float lbl_804D9A98;
 extern int lbl_804D34F8;
 extern int lbl_804D34FC;
 extern int lbl_804D3500;

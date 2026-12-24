@@ -172,11 +172,11 @@ void AnimBankUnref(unsigned long bank, unsigned long anim);
 extern s32 lbl_804D3804;
 extern s32 lbl_804D3808;
 
-extern float lbl_804DA5F0;
-extern float lbl_804DA600;
-extern float lbl_804DA604;
-extern float lbl_804DA608;
-extern float lbl_804DA638;
+extern const float lbl_804DA5F0;
+extern const float lbl_804DA600;
+extern const float lbl_804DA604;
+extern const float lbl_804DA608;
+extern const float lbl_804DA638;
 
 int HasCondition(void* state, int condition);
 // From a shared header: names of the ghost actions (the table itself is unused here). It opens this
@@ -548,8 +548,8 @@ extern "C" void FollowGetTargetPos(void* state, float* out);
 void FollowSetTargetObj(void* state, void* target);
 extern "C" int  fn_8016325C(void* object);
 
-extern float lbl_804DA61C;
-extern float lbl_804DA620;
+extern const float lbl_804DA61C;
+extern const float lbl_804DA620;
 
 // 0x802917E8: lunge update of the carrier's behaviour. Returns whether the
 // state may keep running.
@@ -1034,8 +1034,8 @@ void FollowLineCheck(void* state, void* target);
 int  FollowLineCheckActorDist(void* state, void* target, float distance);
 float OwnerValue(Owner* owner, void* target);
 
-extern float lbl_804DA624;
-extern float lbl_804DA628;
+extern const float lbl_804DA624;
+extern const float lbl_804DA628;
 
 // 0x8029252C: follow-line check update of the carrier's behaviour. Keeps the
 // actor's follow target in sync and runs the line-of-sight check while the
@@ -1117,7 +1117,7 @@ extern "C" int  fn_80162940(void* object, int index);
 extern "C" int  fn_8000DDD0(void);
 
 extern const float lbl_804DA62C;
-extern float lbl_804DA630;
+extern const float lbl_804DA630;
 
 // 0x80292784: enter action of the follow-line behaviour state (state 5).
 bool HostFollowLineAction(void* owner)
@@ -1263,7 +1263,7 @@ int HostFollowLineCheckUpdate(void* owner)
     return 0;
 }
 
-extern float lbl_804DA638;
+extern const float lbl_804DA638;
 
 // 0x80292CC0: exit action of the carrier's chase state. The behaviour's
 // approach timer is scaled down, the movement condition is cleared and, when
@@ -1344,7 +1344,7 @@ bool HostBehaviourCancelMove(void* owner)
     return true;
 }
 
-extern float lbl_804DA63C;
+extern const float lbl_804DA63C;
 
 // 0x80292E7C: activate the behaviour in follow state 3. Resets two condition
 // bits, selects animation bank 1 and reports the state-change event once.
@@ -1957,8 +1957,8 @@ int HostRecoilAction(void* owner)
     return 1;
 }
 
-extern float lbl_804DA640;
-extern float lbl_804DA644;
+extern const float lbl_804DA640;
+extern const float lbl_804DA644;
 
 // 0x802940CC: pick the behaviour state that follows the target value check.
 int HostPickBehaviourState(void* owner)

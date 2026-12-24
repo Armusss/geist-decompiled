@@ -331,8 +331,8 @@ extern float lbl_804D3BC4;
 extern float lbl_804D3BC8;
 extern float lbl_804D3BCC;
 extern float lbl_804D3BD0;
-extern float lbl_804DAFC8;
-extern float lbl_804DAFCC;
+extern const float lbl_804DAFC8;
+extern const float lbl_804DAFCC;
 
 // Asset / effect ids and walk-state scalars.
 extern int lbl_804D3B7C;
