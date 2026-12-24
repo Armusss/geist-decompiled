@@ -2007,7 +2007,9 @@ int ShellUpdateTurn(Actor* a) {
         return 0;
     }
     ShellBeh* b = a->beh;
-    if ((b->flags & 8) == 0) {
+    if ((b->flags & 8) != 0) {
+        fn_80264D5C(a);
+    } else {
         float d = a->data2->heading - a->euler.z;
         while (d > 90.0f) {
             d -= 180.0f;
@@ -2015,26 +2017,16 @@ int ShellUpdateTurn(Actor* a) {
         while (d < -90.0f) {
             d += 180.0f;
         }
-        if (fabsf(d) >= 5.0f) {
-            if (d > 1.1920929e-07f) {
-                float lim = 0.001f * a->data->turnRate * a->dt;
-                if (lim < d) {
-                    d = lim;
-                }
-                a->euler.z += d;
-            } else if (d < -1.1920929e-07f) {
-                float lim = -(0.001f * a->data->turnRate * a->dt);
-                if (d < lim) {
-                    d = lim;
-                }
-                a->euler.z += d;
-            }
-        } else {
+        if (fabsf(d) < 5.0f) {
             b->flags |= 8;
             fn_80265ACC(a, 0x418);
+        } else if (d > 1.1920929e-07f) {
+            float lim = 0.001f * a->data->turnRate * a->dt;
+            a->euler.z += lim < d ? lim : d;
+        } else if (d < -1.1920929e-07f) {
+            float lim = -(0.001f * a->data->turnRate * a->dt);
+            a->euler.z += lim > d ? lim : d;
         }
-        fn_80264D5C(a);
-    } else {
         fn_80264D5C(a);
     }
     return b->state;
@@ -2210,50 +2202,50 @@ int ShellUpdateL(Actor* a) {
 
     b->timer += a->dt;
     fn_80264D5C(a);
-    if (HasCondition(a->conditions, 0x30) == 0) {
-        if (HasCondition(a->conditions, 0x34) == 0 && HasCondition(a->conditions, 0x35) == 0 &&
-            MemFlagIsSet(a->conditions, 0x25) == 0) {
-            if (fn_8016325C(a->animState) == 5) {
-                chance = 0.3f * (a->f904 / (float)a->data->i30) + 0.2f;
-                if (chance <= (float)rand() / 32767.0f) {
-                    return 0x10;
-                }
-                return 0xF;
-            }
-            if (b->timer <= 1000.0f) {
-                if (HasCondition(a->conditions, 6) == 0) {
-                    return b->state;
-                }
-                return 0x15;
-            }
-            return 0x12;
-        }
+    if (HasCondition(a->conditions, 0x30) != 0) {
         return 0x15;
     }
-    return 0x15;
+    if (HasCondition(a->conditions, 0x34) != 0 || HasCondition(a->conditions, 0x35) != 0 ||
+        MemFlagIsSet(a->conditions, 0x25) != 0) {
+        return 0x15;
+    }
+    if (fn_8016325C(a->animState) == 5) {
+        chance = 0.3f * (a->f904 / (float)a->data->i30) + 0.2f;
+        if ((float)rand() / 32767.0f < chance) {
+            return 0x10;
+        }
+        return 0xF;
+    }
+    if (b->timer > 1000.0f) {
+        return 0x12;
+    }
+    if (HasCondition(a->conditions, 6) != 0) {
+        return 0x15;
+    }
+    return b->state;
 }
 
 int ShellUpdateM(Actor* a) {
     ShellBeh* b = a->beh;
 
     fn_80264D5C(a);
-    if (HasCondition(a->conditions, 0x30) == 0) {
-        if (HasCondition(a->conditions, 0x37) == 0) {
-            if (HasCondition(a->conditions, 0x34) == 0 && HasCondition(a->conditions, 0x35) == 0 &&
-                HasCondition(a->conditions, 0x3A) != 0) {
-                if (fn_8016325C(a->animState) == 5) {
-                    return 0xB;
-                }
-                if (HasCondition(a->conditions, 6) == 0) {
-                    return b->state;
-                }
-                return 0xC;
-            }
-            return 0xC;
-        }
+    if (HasCondition(a->conditions, 0x30) != 0) {
+        return 0xC;
+    }
+    if (HasCondition(a->conditions, 0x37) != 0) {
         return 0xD;
     }
-    return 0xC;
+    if (HasCondition(a->conditions, 0x34) != 0 || HasCondition(a->conditions, 0x35) != 0 ||
+        HasCondition(a->conditions, 0x3A) == 0) {
+        return 0xC;
+    }
+    if (fn_8016325C(a->animState) == 5) {
+        return 0xB;
+    }
+    if (HasCondition(a->conditions, 6) != 0) {
+        return 0xC;
+    }
+    return b->state;
 }
 
 // The n-th animation of a type in the actor's animation bank.
