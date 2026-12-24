@@ -85,38 +85,41 @@ struct AnimTrack {
     float time;               // 0x08
 };
 
+// Called when a record's clip ends, with the event's name hash and the owner given when the clip was queued.
+typedef void (*AnimEventFn)(u32 event, void* owner);
+
 // One 0x5C-byte record of a record set.
 struct AnimItem {
     s16 state;                // 0x00
     s16 unk02;                // 0x02
-    Vec3 unk04;               // 0x04
+    Vec3 unk04;               // 0x04 (x, y: blend-out length; z: blend time left)
     AnimTrack prev;           // 0x10 (the clip blended out)
     AnimTrack cur;            // 0x1C
-    int unk28;                // 0x28
+    int anim;                 // 0x28 (the current request: clip, flags, speed, end event)
     int flags;                // 0x2C
-    float unk30;              // 0x30
-    int unk34;                // 0x34
-    int unk38;                // 0x38
-    int unk3C;                // 0x3C
-    int unk40;                // 0x40
-    int unk44;                // 0x44
-    float unk48;              // 0x48
-    int unk4C;                // 0x4C
-    int unk50;                // 0x50
-    int unk54;                // 0x54
-    float unk58;              // 0x58
+    float speed;              // 0x30
+    AnimEventFn callback;     // 0x34
+    int msgTarget;            // 0x38 (message 0xC06 goes here when there is no callback; -1 none)
+    void* owner;              // 0x3C
+    int nextAnim;             // 0x40 (the queued request, same fields)
+    int nextFlags;            // 0x44
+    float nextSpeed;          // 0x48
+    AnimEventFn nextCallback; // 0x4C
+    int nextMsgTarget;        // 0x50
+    void* nextOwner;          // 0x54
+    float unk58;              // 0x58 (blend weight)
 
     AnimItem() {
-        unk28 = -1;
-        unk30 = 0.0f;
-        unk34 = 0;
-        unk38 = -1;
-        unk3C = 0;
-        unk40 = -1;
-        unk48 = 0.0f;
-        unk4C = 0;
-        unk50 = -1;
-        unk54 = 0;
+        anim = -1;
+        speed = 0.0f;
+        callback = 0;
+        msgTarget = -1;
+        owner = 0;
+        nextAnim = -1;
+        nextSpeed = 0.0f;
+        nextCallback = 0;
+        nextMsgTarget = -1;
+        nextOwner = 0;
         state = 0;
         unk02 = 0;
         unk04.x = 0.0f;
@@ -195,8 +198,8 @@ static inline void AnimItemReset(int set, int index) {
     AnimItem* item = AnimItemGet(set, index);
     if (item != 0) {
         item->state = 0;
-        item->unk28 = -1;
-        item->unk40 = -1;
+        item->anim = -1;
+        item->nextAnim = -1;
         item->prev.anim = -1;
         item->cur.anim = -1;
     }
@@ -204,7 +207,7 @@ static inline void AnimItemReset(int set, int index) {
 
 // Queues anim on record index of set `set` if the clip has frames. speed, callback, msg and owner are stored with
 // the request.
-static inline int AnimItemSetNext(int set, int index, int anim, int flags, float speed, void* callback, int msg,
+static inline int AnimItemSetNext(int set, int index, int anim, int flags, float speed, AnimEventFn callback, int msg,
                                   void* owner) {
     if (set >= 0 && set < 300) {
         AnimRecSet* r = &lbl_804D4724[set];
@@ -221,12 +224,12 @@ static inline int AnimItemSetNext(int set, int index, int anim, int flags, float
                     if (flags & 0x10000) {
                         stored &= ~0x10000;
                     }
-                    item->unk40 = anim;
-                    item->unk44 = stored;
-                    item->unk48 = speed;
-                    item->unk4C = (int)callback;
-                    item->unk50 = msg;
-                    item->unk54 = (int)owner;
+                    item->nextAnim = anim;
+                    item->nextFlags = stored;
+                    item->nextSpeed = speed;
+                    item->nextCallback = callback;
+                    item->nextMsgTarget = msg;
+                    item->nextOwner = owner;
                     r->unk04 = 0;
                     return 1;
                 }
@@ -281,7 +284,7 @@ void Fn8008E33C(int set, int index, float t) {
         if (r->active != 0) {
             AnimItem* item = AnimItemGet(set, index);
             if (item != 0) {
-                int anim = item->unk28;
+                int anim = item->anim;
                 if (lbl_804D4718 != 0 && anim >= 0 && anim < lbl_804D4718->count) {
                     AnimEntry* e = &lbl_804D4718->entries[anim];
                     if (e->type == 1 && e->data != 0) {
@@ -317,7 +320,7 @@ float fn_8008E5CC(int set, int index) {
             if (item == 0) {
                 return 0.0f;
             }
-            int anim = item->unk28;
+            int anim = item->anim;
             if (lbl_804D4718 != 0 && anim >= 0 && anim < lbl_804D4718->count) {
                 AnimEntry* e = &lbl_804D4718->entries[anim];
                 if (e->type == 1 && e->data != 0) {
@@ -679,8 +682,8 @@ int fn_80090778(int set, int index, int anim, int flags, int msg, void* owner, f
 }
 
 // Queues anim on record index of set `set` with a playback speed, a callback and its owner.
-extern "C" int fn_80090974(int set, int index, int anim, int flags, void* callback, void* owner, float speed);
-int fn_80090974(int set, int index, int anim, int flags, void* callback, void* owner, float speed) {
+extern "C" int fn_80090974(int set, int index, int anim, int flags, AnimEventFn callback, void* owner, float speed);
+int fn_80090974(int set, int index, int anim, int flags, AnimEventFn callback, void* owner, float speed) {
     return AnimItemSetNext(set, index, anim, flags, speed, callback, -1, owner);
 }
 
@@ -715,7 +718,7 @@ static inline void AnimRecSetResetItems(AnimRecSet* r) {
     for (k = 0, off = 0; k < r->items.Count(); k++, off += sizeof(AnimItem)) {
         it = (AnimItem*)((u8*)r->items.Begin() + off);
         it->state = 0;
-        it->unk28 = it->unk40 = it->prev.anim = it->cur.anim = -1;
+        it->anim = it->nextAnim = it->prev.anim = it->cur.anim = -1;
         it->unk04.x = it->unk04.y = it->unk04.z = 0.0f;
         it->unk58 = 1.0f;
     }
