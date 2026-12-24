@@ -178,7 +178,7 @@ int HuntBotPick(void* obj, int* out, float radius);
 void HuntBotSetFlag(int i);
 u32 HuntBotPickable(u32 handle);
 int HuntBotScore(void* screen, u32 handle, u32 index);
-int HuntBotHit(void* obj, float* p);  // TODO (not drafted yet, 0x7C bytes at 0x80142E0C)
+int HuntBotHit(void* obj, float* p);  // 0x80142E0C
 
 static HuntScreenType sHuntBotScreen = {
     "Hunt Bot", HuntBotInit, HuntBotEnter, HuntBotExit, HuntBotUpdate, HuntBotDraw, HuntBotMsg, HuntBotReset,
@@ -1004,3 +1004,44 @@ int HuntBotScore(void* arg, u32 handle, u32 index) {
     return 1;
 }
 
+// Tests a box (p[0..2] = min corner, p[3..5] = max corner) against the six planes (x, y, z, d) at obj+0x10: -1 when it is
+// outside one of them, 0 when it crosses one, 1 when it is inside all. For each plane ps_sel picks the corner farthest
+// along the normal and the one opposite. Written in assembly because retail works on paired singles
+// (psq_l / ps_sel / ps_madds0 / ps_sum1 / ps_cmpo1), which the compiler does not emit from C.
+asm int HuntBotHit(register void* obj, register float* p) {
+    nofralloc
+    psq_l f5, 0(p), 0, 0
+    addi r8, obj, 0x10
+    lfs f6, 8(p)
+    li r7, 6
+    psq_l f7, 12(p), 0, 0
+    li r3, 1
+    lfs f8, 20(p)
+    mtctr r7
+next:
+    psq_l f9, 0(r8), 0, 0
+    psq_l f10, 8(r8), 0, 0
+    ps_sel f11, f9, f5, f7
+    ps_sel f12, f10, f6, f8
+    addi r8, r8, 16
+    ps_sel f13, f9, f7, f5
+    ps_sel f14, f10, f8, f6
+    ps_mul f3, f9, f11
+    ps_mul f4, f9, f13
+    ps_madds0 f1, f12, f10, f3
+    ps_madds0 f2, f14, f10, f4
+    ps_neg f9, f10
+    ps_sum1 f1, f1, f3, f3
+    ps_sum1 f2, f2, f4, f4
+    ps_cmpo1 cr0, f1, f9
+    ps_cmpo1 cr1, f2, f9
+    ble+ cr0, notOutside
+    li r3, -1
+    blr
+notOutside:
+    ble+ cr1, inside
+    li r3, 0
+inside:
+    bdnz next
+    blr
+}
