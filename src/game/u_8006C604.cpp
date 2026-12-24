@@ -27,6 +27,71 @@ extern "C" int fn_800498D0(void*);
 extern "C" int SendMsg(int to, int msg, void* data);
 extern "C" float sqrtf(float);
 
+// The vertical motion state at 0x604 of a player-like object (names are guesses).
+struct PlayerGroundState
+{
+    /*0x00*/ int normal[3];     // 4.12 fixed point
+    /*0x0C*/ float height;
+    /*0x10*/ float floor;
+    /*0x14*/ float fallSpeed;
+    /*0x18*/ short unk18;
+    /*0x1C*/ float drop;
+    /*0x20*/ int unk20;
+    /*0x24*/ int unk24;
+    /*0x28*/ int groundId;
+    /*0x2C*/ float lastHeight;
+    /*0x30*/ int result;
+    /*0x34*/ int active;
+    /*0x38*/ int unk38;
+    /*0x3C*/ int unk3C[3];
+    /*0x48*/ float offset;
+    /*0x4C*/ float velocity[3]; // the owner's 0x650
+    /*0x58*/ int unk58[10];
+    /*0x80*/ float position;
+};
+
+typedef void (*SlotEventFn)();
+
+// One held-item handle with the state of its three slots: what is shown now and what is pending.
+struct PlayerHeldSlots
+{
+    /*0x00*/ int handle;
+    /*0x04*/ int item[3];       // -1: empty
+    /*0x10*/ SlotEventFn onEvent[3];
+    /*0x1C*/ int nextItem[3];
+    /*0x28*/ int nextFlags[3];
+    /*0x34*/ int nextSpeed[3];  // 4.12 fixed point
+    /*0x40*/ int unk40;
+    /*0x44*/ int unk44;
+    /*0x48*/ int unk48;
+    /*0x4C*/ u8 pad4C[0xC];
+};
+
+// The player, as far as the functions of this file name its fields. Names are guesses from use.
+struct Player
+{
+    /*0x000*/ u8 pad000[0x38];
+    /*0x038*/ int id;
+    /*0x03C*/ u8 pad03C[0x40];
+    /*0x07C*/ PlayerHeldSlots held;
+    /*0x0D4*/ PlayerHeldSlots heldB;
+    /*0x12C*/ PlayerHeldSlots heldC;
+    /*0x184*/ u8 pad184[0x604 - 0x184];
+    /*0x604*/ PlayerGroundState ground;
+    /*0x688*/ u8 pad688[0x7A4 - 0x688];
+    /*0x7A4*/ int state;
+    /*0x7A8*/ int nextState;
+    /*0x7AC*/ int unk7AC;
+    /*0x7B0*/ int unk7B0;
+    /*0x7B4*/ u32 flags;
+    /*0x7B8*/ u8 pad7B8[0x18];
+    /*0x7D0*/ int heldSlotIndex;
+    /*0x7D4*/ u8 pad7D4[0x38];
+    /*0x80C*/ void (*enter)(void* owner);
+    /*0x810*/ void (*update)(float dt, void* owner, void* arg);
+    /*0x814*/ void (*leave)(void* owner);
+};
+
 // Per-frame update of the stun/freeze timers of a player-like object
 // (name is a guess; offsets are transcribed from the retail code).
 void PlayerUpdateStun(float dt, void* owner, void* arg)
@@ -77,72 +142,66 @@ void PlayerUpdateStun(float dt, void* owner, void* arg)
 
 extern "C" void fn_8008F230(int slots, int index, int flag, float value);
 extern "C" void fn_80090390(int slots, int index);
-extern "C" int fn_800904F0(int slots, int index);
+extern "C" SlotEventFn fn_800904F0(int slots, int index);
 extern "C" void fn_80090778(int slots, int index, int a, int b, int c, void* owner, float value);
-extern "C" void fn_80090974(int slots, int index, int a, float value, int b, int c, void* owner);
+extern "C" void fn_80090974(int slots, int index, int a, float value, int b, SlotEventFn onEvent, void* owner);
 
 // Refreshes the two groups of three player slots from their pending values
 // (name is a guess; the offsets are transcribed from the retail code).
 void PlayerUpdateHeldSlots(void* owner)
 {
-    u8* p = (u8*)owner;
+    Player* p = (Player*)owner;
     int i;
 
     for (i = 0; i < 3; i++)
     {
-        u8* q = p + i * 4;
-
-        if (*(int*)(q + 0x80) == *(int*)(q + 0x98))
-            fn_8008F230(*(int*)(p + 0x7C), i, 1, 0.0f);
+        if (p->held.item[i] != p->held.nextItem[i])
+            fn_8008F230(p->held.handle, i, 1, 100.0f);
         else
-            fn_8008F230(*(int*)(p + 0x7C), i, 1, 100.0f);
+            fn_8008F230(p->held.handle, i, 1, 0.0f);
 
-        if (*(int*)(q + 0x98) == -1)
+        if (p->held.nextItem[i] != -1)
         {
-            fn_80090390(*(int*)(p + 0x7C), i);
+            if (p->held.nextItem[i] != p->held.item[i] || fn_800904F0(p->held.handle, i) != p->held.onEvent[i])
+            {
+                if (p->held.onEvent[i] != 0)
+                    fn_80090974(p->held.handle, i, p->held.nextItem[i], (float)p->held.nextSpeed[i] / 4096.0f,
+                                p->held.nextFlags[i], p->held.onEvent[i], p);
+                else
+                    fn_80090778(p->held.handle, i, p->held.nextItem[i], p->held.nextFlags[i], p->id, p,
+                                (float)p->held.nextSpeed[i] / 4096.0f);
+            }
+        }
+        else
+        {
+            fn_80090390(p->held.handle, i);
             if (i != 0)
-                *(int*)(p + 0x7AC) = 0;
+                p->unk7AC = 0;
         }
-        else if (*(int*)(q + 0x98) != *(int*)(q + 0x80) ||
-                 fn_800904F0(*(int*)(p + 0x7C), i) != *(int*)(q + 0x8C))
-        {
-            if (*(int*)(q + 0x8C) == 0)
-            {
-                fn_80090778(*(int*)(p + 0x7C), i, *(int*)(q + 0x98), *(int*)(q + 0xA4), *(int*)(p + 0x38), p,
-                            (float)*(u32*)(q + 0xB0) / 4096.0f);
-            }
-            else
-            {
-                fn_80090974(*(int*)(p + 0x7C), i, *(int*)(q + 0x98), (float)*(u32*)(q + 0xB0) / 4096.0f,
-                            *(int*)(q + 0xA4), *(int*)(q + 0x8C), p);
-            }
-        }
-        *(int*)(q + 0x80) = *(int*)(q + 0x98);
+        p->held.item[i] = p->held.nextItem[i];
 
-        if (*(int*)(q + 0xD8) == *(int*)(q + 0xF0))
-            fn_8008F230(*(int*)(p + 0xD4), i, 1, 0.0f);
+        if (p->heldB.item[i] != p->heldB.nextItem[i])
+            fn_8008F230(p->heldB.handle, i, 1, 100.0f);
         else
-            fn_8008F230(*(int*)(p + 0xD4), i, 1, 100.0f);
+            fn_8008F230(p->heldB.handle, i, 1, 0.0f);
 
-        if (*(int*)(q + 0xF0) == -1)
+        if (p->heldB.nextItem[i] != -1)
         {
-            fn_80090390(*(int*)(p + 0xD4), i);
-        }
-        else if (*(int*)(q + 0xF0) != *(int*)(q + 0xD8) ||
-                 fn_800904F0(*(int*)(p + 0xD4), i) != *(int*)(q + 0xE4))
-        {
-            if (*(int*)(q + 0xE4) == 0)
+            if (p->heldB.nextItem[i] != p->heldB.item[i] || fn_800904F0(p->heldB.handle, i) != p->heldB.onEvent[i])
             {
-                fn_80090778(*(int*)(p + 0xD4), i, *(int*)(q + 0xF0), *(int*)(q + 0xFC), *(int*)(p + 0x38), p,
-                            (float)*(u32*)(q + 0x108) / 4096.0f);
-            }
-            else
-            {
-                fn_80090974(*(int*)(p + 0xD4), i, *(int*)(q + 0xF0), (float)*(u32*)(q + 0x108) / 4096.0f,
-                            *(int*)(q + 0xFC), *(int*)(q + 0xE4), p);
+                if (p->heldB.onEvent[i] != 0)
+                    fn_80090974(p->heldB.handle, i, p->heldB.nextItem[i], (float)p->heldB.nextSpeed[i] / 4096.0f,
+                                p->heldB.nextFlags[i], p->heldB.onEvent[i], p);
+                else
+                    fn_80090778(p->heldB.handle, i, p->heldB.nextItem[i], p->heldB.nextFlags[i], p->id, p,
+                                (float)p->heldB.nextSpeed[i] / 4096.0f);
             }
         }
-        *(int*)(q + 0xD8) = *(int*)(q + 0xF0);
+        else
+        {
+            fn_80090390(p->heldB.handle, i);
+        }
+        p->heldB.item[i] = p->heldB.nextItem[i];
     }
 }
 
@@ -279,7 +338,6 @@ void PlayerApplyHeldSlotState(void* owner)
     }
 }
 
-class Player;
 
 // Forwards a float value to both of the player's held-weapon slots when the
 // player is in action state 0x16 (name is a guess).
@@ -320,84 +378,73 @@ void Fn8006CDE8(Player* player, int value, int flag)
 
 // Stores one pending held-slot entry into both slot groups and enters action
 // state 0x16 (name is a guess; offsets are from retail).
-void Fn8006CE5C(Player* player, int value, int index, int flags, int param5,
+void Fn8006CE5C(Player* player, int item, int index, int flags, int speed,
                 int param6, int param7)
 {
-    u8* p = (u8*)player;
-    u8* q = p + index * 4;
-
-    *(int*)(q + 0x98) = value;
-    *(int*)(q + 0xA4) = flags;
-    *(int*)(q + 0xB0) = param5;
-    *(int*)(p + 0xBC) = param6;
-    *(int*)(p + 0xC0) = param7;
-    *(int*)(q + 0xF0) = value;
-    *(int*)(q + 0xFC) = flags;
-    *(int*)(q + 0x108) = param5;
-    *(int*)(p + 0x114) = param6;
-    *(int*)(p + 0x118) = 0;
+    player->held.nextItem[index] = item;
+    player->held.nextFlags[index] = flags;
+    player->held.nextSpeed[index] = speed;
+    player->held.unk40 = param6;
+    player->held.unk44 = param7;
+    player->heldB.nextItem[index] = item;
+    player->heldB.nextFlags[index] = flags;
+    player->heldB.nextSpeed[index] = speed;
+    player->heldB.unk40 = param6;
+    player->heldB.unk44 = 0;
 
     if ((flags & 0x10) != 0)
     {
-        *(int*)(p + 0xC4) = -1;
-        *(int*)(p + 0x11C) = -1;
+        player->held.unk48 = -1;
+        player->heldB.unk48 = -1;
     }
     else
     {
-        *(int*)(p + 0xC4) = value;
-        *(int*)(p + 0x11C) = value;
+        player->held.unk48 = item;
+        player->heldB.unk48 = item;
     }
 
-    if (*(void (**)(void*))(p + 0x814) != 0)
-        (*(void (**)(void*))(p + 0x814))(p);
+    if (player->leave != 0)
+        player->leave(player);
 
-    *(int*)(p + 0x7A4) = 0x16;
-    *(u32*)(p + 0x7B4) |= 1;
+    player->state = 0x16;
+    player->flags |= 1;
 
-    if (*(void (**)(void*))(p + 0x80C) != 0)
-        (*(void (**)(void*))(p + 0x80C))(p);
+    if (player->enter != 0)
+        player->enter(player);
 
-    PlayerUpdateHeldSlots(p);
+    PlayerUpdateHeldSlots(player);
 
-    fn_800913EC(*(int*)(p + 0x7C), 1.0f, 0);
-    fn_800913EC(*(int*)(p + 0xD4), 1.0f, 0);
+    fn_800913EC(player->held.handle, 1.0f, 0);
+    fn_800913EC(player->heldB.handle, 1.0f, 0);
 }
 
 // Stores one pending held-slot entry into both slot groups and refreshes the
 // three stream slots (name is a guess; offsets are from retail).
-void fn_8006CF44(void* owner, int value, int index, unsigned int flags, int param5,
+void fn_8006CF44(void* owner, int item, int index, unsigned int flags, int speed,
                  int param6, int param7)
 {
-    u8* p = (u8*)owner;
-    u8* q = p + index * 4;
-    int i;
+    Player* p = (Player*)owner;
 
-    *(int*)(q + 0x148) = value;
-    *(u32*)(q + 0x154) = flags;
-    *(int*)(q + 0x160) = param5;
-    *(int*)(p + 0x16C) = param6;
-    *(int*)(p + 0x170) = param7;
+    p->heldC.nextItem[index] = item;
+    p->heldC.nextFlags[index] = flags;
+    p->heldC.nextSpeed[index] = speed;
+    p->heldC.unk40 = param6;
+    p->heldC.unk44 = param7;
 
-    if ((flags & 0x10) == 0)
-        *(int*)(p + 0x174) = value;
+    if ((flags & 0x10) != 0)
+        p->heldC.unk48 = -1;
     else
-        *(int*)(p + 0x174) = -1;
+        p->heldC.unk48 = item;
 
-    for (i = 0; i < 3; i++)
+    for (int i = 0; i < 3; i++)
     {
-        u8* e = p + i * 4;
+        fn_8008F230(p->heldC.handle, i, 1, 0.0f);
 
-        fn_8008F230(*(int*)(p + 0x12C), i, 1, 0.0f);
-
-        if (*(int*)(e + 0x148) == -1)
-        {
-            fn_80090390(*(int*)(p + 0x12C), i);
-        }
+        if (p->heldC.nextItem[i] != -1)
+            fn_80090778(p->heldC.handle, i, p->heldC.nextItem[i], p->heldC.nextFlags[i], p->id, p,
+                        (float)p->heldC.nextSpeed[i] / 4096.0f);
         else
-        {
-            fn_80090778(*(int*)(p + 0x12C), i, *(int*)(e + 0x148), *(int*)(e + 0x154), *(int*)(p + 0x38), p,
-                        (float)*(u32*)(e + 0x160) / 4096.0f);
-        }
+            fn_80090390(p->heldC.handle, i);
     }
 }
 
@@ -4596,29 +4643,6 @@ extern "C" void fn_80074D68(u8* p, float dt)
     SendMsg(*(int*)(p + 0x38), 0x423, &msg);
 }
 
-// The vertical motion state at 0x604 of a player-like object (names are guesses).
-struct PlayerGroundState
-{
-    /*0x00*/ int normal[3];     // 4.12 fixed point
-    /*0x0C*/ float height;
-    /*0x10*/ float floor;
-    /*0x14*/ float fallSpeed;
-    /*0x18*/ short unk18;
-    /*0x1C*/ float drop;
-    /*0x20*/ int unk20;
-    /*0x24*/ int unk24;
-    /*0x28*/ int groundId;
-    /*0x2C*/ float lastHeight;
-    /*0x30*/ int result;
-    /*0x34*/ int active;
-    /*0x38*/ int unk38;
-    /*0x3C*/ int unk3C[3];
-    /*0x48*/ float offset;
-    /*0x4C*/ float velocity[3]; // the owner's 0x650
-    /*0x58*/ int unk58[10];
-    /*0x80*/ float position;
-};
-
 extern "C" void fn_8009F5B0(const void* owner);
 extern "C" void fn_8009F50C(int* out, const int* in);
 extern "C" int fn_8001F0DC(void* owner, IVec3* pos, int flags, PlayerGroundState* state, int* out,
@@ -4732,19 +4756,19 @@ extern "C" void fn_80075560(u8* p, float dt)
 
 // Turns a velocity into the ground plane, keeping its length and never pointing down. Inline: retail repeats
 // the whole block in fn_800758E4.
-static inline void PlayerGroundVelocity(Vec3* out, const float* v, const PlayerGroundState* g, float dt)
+static inline void PlayerGroundVelocity(Vec3* out, Player* player, float dt)
 {
-    float nx = 0.000244140625f * g->normal[0];
-    float ny = 0.000244140625f * g->normal[1];
-    float nz = 0.000244140625f * g->normal[2];
-    float cz = v[0] * ny - v[1] * nx;
-    float cx = v[1] * nz - v[2] * ny;
-    float cy = v[2] * nx - v[0] * nz;
+    float nx = 0.000244140625f * player->ground.normal[0];
+    float ny = 0.000244140625f * player->ground.normal[1];
+    float nz = 0.000244140625f * player->ground.normal[2];
+    float cz = player->ground.velocity[0] * ny - player->ground.velocity[1] * nx;
+    float cx = player->ground.velocity[1] * nz - player->ground.velocity[2] * ny;
+    float cy = player->ground.velocity[2] * nx - player->ground.velocity[0] * nz;
 
     out->y = nz * cx - nx * cz;
     out->z = nx * cy - ny * cx;
     out->x = ny * cz - nz * cy;
-    fn_800E1098(dt * fn_800E1020((float*)v), &out->x, &out->x);
+    fn_800E1098(dt * fn_800E1020(player->ground.velocity), &out->x, &out->x);
     out->z = (0.0f > out->z) ? 0.0f : out->z;
 }
 
@@ -4776,7 +4800,7 @@ extern "C" int fn_800758E4(u8* p, PlayerGroundState* g, int flag, float dt)
         float ay = __fabsf(*(float*)(p + 0x654));
 
         if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) != 0)
-            PlayerGroundVelocity(&before, (float*)(p + 0x650), g, dt);
+            PlayerGroundVelocity(&before, (Player*)p, dt);
         else
             before.z = 0.0f;
     }
@@ -4804,7 +4828,7 @@ extern "C" int fn_800758E4(u8* p, PlayerGroundState* g, int flag, float dt)
     }
     if (found != 0)
     {
-        PlayerGroundVelocity(&after, (float*)(p + 0x650), g, dt);
+        PlayerGroundVelocity(&after, (Player*)p, dt);
         if (__fabsf(g->floor - floor) > 3.0f)
             g->floor = floor;
     }
