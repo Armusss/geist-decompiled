@@ -1252,18 +1252,19 @@ extern const float lbl_804D9DA4;
 // from the state's bank and restarts the effect (descriptive name).
 int HostBehaviourEnterState5(void* actorArg)
 {
-    int same = 0;
-    HostActor* actor = (HostActor*)actorArg;
-    HostBehaviour* beh = actor->beh;
+    int same;
     HostBehaviour* beh2;
-    HostAssetSet* set;
+    HostBehaviour* beh;
+    HostActor* actor = (HostActor*)actorArg;
     int count;
     int oldAnim;
+    HostAssetSet* set;
 
+    beh = actor->beh;
     beh->unk18 = lbl_804D9DA4;
     beh->state = 5;
     beh->unk14 = 3;
-    beh->unk0c = 0;
+    beh->unk0c = same = 0;
     beh2 = actor->beh;
     ConditionSetBit(actor->cond, 0xd, 0);
     if (HasCondition(actor->cond, 0xc) != 0) {
