@@ -875,32 +875,33 @@ int StoneMenStunStateUpdate(void* owner)
     StateControl* ctrl = self->control;
 
     StoneMenUpdate(owner);
-    if (!HasCondition(self->conditions, 9) ||
-        HasCondition(self->conditions, 10) ||
-        HasCondition(self->conditions, 11)) {
-        if (__fabsf(self->field284) <= 35.0f) {
-            if (MemFlagIsSet(self->conditions, 0x24))
-                return 5;
-            if (self->field26C != 0)
-                return 1;
-            if (fn_8016325C(self->field894) == 4 ||
-                fn_8016325C(self->field894) == 5) {
-                fn_80162610(self, self->field894, 0xF829DB93);
-                if (fn_800388A4(self->field0CC, lbl_804D3BDC) != 0)
-                    fn_80162610(self, self->field894, 0x20EE36);
-                fn_80162610(self, self->field894, 0x1B83833F);
-                fn_80162610(self, self->field894, 0);
-                fn_8016F120(lbl_804D3BF0, &self->field024);
-            }
-            return ctrl->state;
-        }
-        if (self->field284 <= 1.1920929e-07f)
-            ctrl->field0C = 1;
-        else
+    if (HasCondition(self->conditions, 9) &&
+        !HasCondition(self->conditions, 10) &&
+        !HasCondition(self->conditions, 11))
+        return 8;
+
+    if (__fabsf(self->field284) > 35.0f) {
+        if (self->field284 > 1.1920929e-07f)
             ctrl->field0C = 0;
+        else
+            ctrl->field0C = 1;
         return 4;
     }
-    return 8;
+
+    if (MemFlagIsSet(self->conditions, 0x24))
+        return 5;
+    if (self->field26C != 0)
+        return 1;
+    if (fn_8016325C(self->field894) == 4 ||
+        fn_8016325C(self->field894) == 5) {
+        fn_80162610(self, self->field894, 0xF829DB93);
+        if (fn_800388A4(self->field0CC, lbl_804D3BDC) != 0)
+            fn_80162610(self, self->field894, 0x20EE36);
+        fn_80162610(self, self->field894, 0x1B83833F);
+        fn_80162610(self, self->field894, 0);
+        fn_8016F120(lbl_804D3BF0, &self->field024);
+    }
+    return ctrl->state;
 }
 
 // Jumps the actor straight into state 9 (the stun state) and starts the
