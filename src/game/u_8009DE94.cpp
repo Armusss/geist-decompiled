@@ -276,6 +276,8 @@ void ActorGetMatrix(Mtx34* mtx, Actor* actor)
 // Convert a placement's floating-point 3x4 transform into the Q12 fixed-point
 // form used by actors: the rotation part is scaled by 4096, the translation row
 // is already integral and copied through.
+// Retail calls this out of line from fn_800A6198.
+#pragma auto_inline off
 void PlacementToMatrix(Mtx34* mtx, PlaceF* place)
 {
     int* dst = (int*)mtx;
@@ -294,6 +296,7 @@ void PlacementToMatrix(Mtx34* mtx, PlaceF* place)
     dst[10] = (int)src[10];
     dst[11] = (int)src[11];
 }
+#pragma auto_inline on
 
 // Q12 sine/cosine lookups of the Euler angle unit.
 // fn_800A1688
