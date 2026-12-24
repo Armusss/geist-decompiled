@@ -14,7 +14,13 @@ extern void* lbl_804415B8[];
 
 // Per-frame entry table (0x24-byte entries) and the two words reset alongside
 // lbl_804482A0. Names are descriptive guesses.
-extern u8 lbl_804416A0[];
+struct FxEntryConfig {
+    u32 flags;              // 0x00
+    char name[4];           // 0x04
+    u32 params[6];          // 0x08
+    u32 value;              // 0x20
+};
+extern FxEntryConfig lbl_804416A0[];
 // Values already applied for the current key (0x804482A0, 0xA0 bytes; retail addresses it from one base).
 struct AppliedList {
     int key;                // 0x00
@@ -335,6 +341,8 @@ unsigned int* FxDispatchScrollSource(unsigned int* key)
     return key;
 }
 
+// Retail calls this out of line from FxApplyEntryFlags.
+#pragma auto_inline off
 // Stores the six configuration words into the scroll source selected by the
 // low 12 bits of the caller's key. Names are descriptive guesses.
 // fn_80088BA0
@@ -361,6 +369,7 @@ extern "C" void fn_80088BA0(unsigned int key, unsigned int v04, unsigned int v08
     lbl_804D4700[index]->unk14 = v14;
     lbl_804D4700[index]->unk18 = v18;
 }
+#pragma auto_inline on
 
 // Scroll-source list head: the entry index most recently linked in, or -1 when
 // the list is empty. Names are descriptive guesses.
@@ -486,6 +495,8 @@ struct ScrollNameHandlerEntry {
     unsigned int unk0C;          // 0x0c
 };
 
+// Retail calls this out of line from FxApplyEntryFlags.
+#pragma auto_inline off
 // Stores the caller's value in the scroll source selected by the low 12 bits of
 // the key, then notifies it through its handler with a zero argument. Names are
 // descriptive guesses. Kept under its fn_ placeholder name because other units
@@ -519,7 +530,10 @@ extern "C" void fn_80088E68(unsigned int key, unsigned int value)
         handler(source, 0);
     }
 }
+#pragma auto_inline on
 
+// Retail calls this out of line from FxApplyEntryFlags.
+#pragma auto_inline off
 // FxSetScrollSourceUsable: sets or clears the "usable" flag of the scroll
 // source selected by the low 12 bits of the caller's key, and updates the
 // matching engine object flag. Names are descriptive guesses. Kept under its
@@ -552,7 +566,10 @@ extern "C" void fn_80088F0C(unsigned int key, int usable)
         fn_800102C8(index, flags & 0xfffbffffu);
     }
 }
+#pragma auto_inline on
 
+// Retail calls this out of line from FxApplyEntryFlags.
+#pragma auto_inline off
 // FxSetScrollSourceActive: links the scroll source selected by the low 12 bits
 // of the caller's key into the active list, or unlinks it, depending on the
 // caller's flag. Nothing happens while the scroll system is disabled or when
@@ -609,6 +626,7 @@ extern "C" void fn_80088FB0(unsigned int key, int active)
         lbl_804D4700[index]->flags &= ~1;
     }
 }
+#pragma auto_inline on
 
 // Accumulated scroll clock in milliseconds. Names are descriptive guesses.
 extern int lbl_804D470C;
@@ -2523,12 +2541,10 @@ int ClearEntryFlags(unsigned int param)
 int IsEntryFlagSet(unsigned int param)
 {
     int idx;
-    u32* entry;
 
     idx = (int)(param >> 16) / 8;
     if (idx >= 0 && idx < 0x300) {
-        entry = (u32*)((u8*)lbl_804416A0 + idx * 0x24);
-        if ((*entry & 1) != 0) {
+        if ((lbl_804416A0[idx].flags & 1) != 0) {
             return 1;
         }
     }
@@ -2542,33 +2558,27 @@ int IsEntryFlagSet(unsigned int param)
 // guesses.
 unsigned int FxApplyEntryFlags(unsigned int key, int value)
 {
-    u32* entry;
-    u32 flags;
     int index;
-    int count;
-    int* pending;
+    FxEntryConfig* entry;
+    u32 flags;
+    int i;
 
     index = (int)(key >> 16) / 8;
     if (index < 0 || index >= 0x300) {
         return -1;
     }
-    if (lbl_804482A0.key == key) {
-        count = lbl_804482A0.count;
-        if (count > 0) {
-            pending = lbl_804482A0.values;
-            do {
-                if (*pending == value) {
-                    return 0;
-                }
-                pending++;
-            } while (--count != 0);
+    if (lbl_804482A0.key == (int)key) {
+        for (i = 0; i < lbl_804482A0.count; i++) {
+            if (lbl_804482A0.values[i] == value) {
+                return 0;
+            }
         }
     }
-    entry = (u32*)((u8*)lbl_804416A0 + index * 0x24);
-    flags = *entry;
+    entry = &lbl_804416A0[index];
+    flags = entry->flags;
     if ((flags & 0x2) != 0) {
         fn_80088F0C(value, 1);
-        *entry |= 1;
+        entry->flags |= 1;
     } else if ((flags & 0x4) != 0) {
         fn_80088F0C(value, 0);
     }
@@ -2578,14 +2588,17 @@ unsigned int FxApplyEntryFlags(unsigned int key, int value)
         fn_80088FB0(value, 0);
     }
     if ((flags & 0x40) != 0) {
-        fn_80088C10(value, (const char*)&entry[1], entry[2], entry[3], entry[4],
-                    entry[5], entry[6], entry[7]);
+        fn_80088C10(value, entry->name, lbl_804416A0[index].params[0],
+                    lbl_804416A0[index].params[1], lbl_804416A0[index].params[2],
+                    lbl_804416A0[index].params[3], lbl_804416A0[index].params[4],
+                    lbl_804416A0[index].params[5]);
     } else if ((flags & 0x80) != 0) {
-        fn_80088BA0(value, entry[2], entry[3], entry[4], entry[5],
-                                entry[6], entry[7]);
+        fn_80088BA0(value, lbl_804416A0[index].params[0], lbl_804416A0[index].params[1],
+                    lbl_804416A0[index].params[2], lbl_804416A0[index].params[3],
+                    lbl_804416A0[index].params[4], lbl_804416A0[index].params[5]);
     }
     if ((flags & 0x20) != 0) {
-        fn_80088E68(value, entry[8]);
+        fn_80088E68(value, lbl_804416A0[index].value);
     }
     if (lbl_804482A0.count < 0x20) {
         lbl_804482A0.values[lbl_804482A0.count] = value;
