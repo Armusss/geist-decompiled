@@ -332,39 +332,39 @@ int HostUpdateBehaviour(void* owner)
     behaviour->field20 = behaviour->field1c - host->field904;
     behaviour->field1c = host->field904;
 
-    if (HasCondition(host->field270, 10) == 0 &&
-        HasCondition(host->field270, 9) == 0 &&
-        HasCondition(host->field270, 0xb) == 0) {
-        fn_80162658(host, host->field894);
-        if ((behaviour->flags & 4) != 0) {
-            fn_80162658(weapon, (u8*)weapon + 0x894);
-        }
-        if (0.0f != host->field904) {
-            host->f5c8 = lbl_804DA600 / (lbl_804DA604 * host->field904);
-            if (lbl_804DA608 < host->f5c8) {
-                host->f5c8 = lbl_804DA608;
-            }
-        }
-        behaviour->timer = behaviour->timer + host->field138;
-        if (lbl_803C2B38[behaviour->state].update(host) != 0) {
-            int index = HostPickBehaviourState(host);
-            if (lbl_803C2B38[behaviour->state].check(host) != 0) {
-                lbl_803C2B38[index].action(host);
-                ConditionSetBit(host->field270, 0x40, 0);
-                ConditionSetBit(host->field270, 0x41, 0);
-                ConditionSetBit(host->field270, 0x43, 0);
-                ConditionSetBit(host->field270, 0x42, 0);
-            }
-        }
+    if (HasCondition(host->field270, 10) != 0 ||
+        HasCondition(host->field270, 9) != 0 ||
+        HasCondition(host->field270, 0xb) != 0) {
+        host->i288 = 0;
+        host->i26c = 0;
+        host->f28c = 0.0f;
+        host->f240 = 0.0f;
+        host->f244 = 0.0f;
+        host->f248 = 0.0f;
         return 1;
     }
 
-    host->i288 = 0;
-    host->i26c = 0;
-    host->f28c = 0.0f;
-    host->f240 = 0.0f;
-    host->f244 = 0.0f;
-    host->f248 = 0.0f;
+    fn_80162658(host, host->field894);
+    if ((behaviour->flags & 4) != 0) {
+        fn_80162658(weapon, (u8*)weapon + 0x894);
+    }
+    if (0.0f != host->field904) {
+        host->f5c8 = lbl_804DA600 / (lbl_804DA604 * host->field904);
+        if (host->f5c8 > lbl_804DA608) {
+            host->f5c8 = lbl_804DA608;
+        }
+    }
+    behaviour->timer = behaviour->timer + host->field138;
+    if (lbl_803C2B38[behaviour->state].update(host) != 0) {
+        int index = HostPickBehaviourState(host);
+        if (lbl_803C2B38[behaviour->state].check(host) != 0) {
+            lbl_803C2B38[index].action(host);
+            ConditionSetBit(host->field270, 0x40, 0);
+            ConditionSetBit(host->field270, 0x41, 0);
+            ConditionSetBit(host->field270, 0x43, 0);
+            ConditionSetBit(host->field270, 0x42, 0);
+        }
+    }
     return 1;
 }
 
