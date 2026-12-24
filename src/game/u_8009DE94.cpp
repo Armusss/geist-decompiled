@@ -9,6 +9,12 @@ static const char* sActionNames[] = {
 // Names of the first agent definitions: empty until NeoAgentSystemCreate looks up the second one.
 const char* lbl_8039B650[3] = { "", "", "" };
 
+// Names of the agent states. The table is not used, only its strings are left in retail: they come before the
+// save code's strings, long before the display code that has its own two tables.
+static const char* sStateNames[] = {
+    "Asleep", "Awake", "Doze", "Braindead", "Dying", "Flatline", "Dead", "Broken",
+};
+
 struct Mtx34 { float m[12]; };
 struct Vec3 { float x, y, z; };
 struct PlaceF;
@@ -2352,9 +2358,9 @@ int AINeoAgentSaveLoad(NeoAgentStream* s)
     NeoAgentRecord* rec;
     NeoAgent* agent;
     void* chunk;
-    unsigned int id;
     int limit;
     int count;
+    unsigned int id;
     int diff;
     int i;
     int name[2];
@@ -3668,49 +3674,46 @@ static inline unsigned int AgentHandle(void* agent)
 // 0x800A5558: an agent's zone event: `phase` 0 enter, 1 stay, 2 leave.
 extern "C" int fn_800A5558(int phase, TouchActor* other, AgentSlot* self, float value)
 {
+    Mtx34 selfMtx;
+    Mtx34 otherMtx;
+    Msg405 enter;
+    unsigned char selfBox[0x18];
+    unsigned char otherBox[0x18];
+    Msg406 leave;
+    Msg406 stay;
+
     if (other == 0) {
         return 1;
     }
     switch (phase) {
-    case 0: {
-        Msg405 msg;
-        msg.self = self;
-        msg.selfId = AgentHandle(self);
-        msg.target = (Actor*)other;
-        msg.value = (int)value;
-        msg.reply = 1;
-        other->handler(0x405, &msg);
-        if (msg.reply == 0) {
+    case 0:
+        enter.self = self;
+        enter.selfId = AgentHandle(self);
+        enter.target = (Actor*)other;
+        enter.value = (int)value;
+        enter.reply = 1;
+        other->handler(0x405, &enter);
+        if (enter.reply == 0) {
             ZoneUnlinkNode((ZoneList*)self->zone, (unsigned long)other);
         }
         break;
-    }
-    case 2: {
-        Msg406 msg;
-        msg.self = self;
-        msg.selfId = AgentHandle(self);
-        msg.target = (Actor*)other;
-        other->handler(0x406, &msg);
+    case 2:
+        leave.self = self;
+        leave.selfId = AgentHandle(self);
+        leave.target = (Actor*)other;
+        other->handler(0x406, &leave);
         break;
-    }
-    case 1: {
-        Msg406 msg;
-        Mtx34 selfMtx;
-        Mtx34 otherMtx;
-        unsigned char selfBox[0x18];
-        unsigned char otherBox[0x18];
-
-        msg.self = self;
-        msg.selfId = AgentHandle(self);
-        msg.target = (Actor*)other;
+    case 1:
+        stay.self = self;
+        stay.selfId = AgentHandle(self);
+        stay.target = (Actor*)other;
         ActorGetMatrix(&selfMtx, (Actor*)self);
         ActorGetMatrix(&otherMtx, (Actor*)other);
         fn_8016D864(selfBox, ((TouchActor*)self)->bounds);
         fn_8016D864(otherBox, other->bounds);
-        other->handler(0x422, &msg);
+        other->handler(0x422, &stay);
         if ((int)(other->id >> 24) == 0xA &&
             !ModelBoneHitBox((Box*)selfBox, (Mtx34*)&selfMtx, (Box*)otherBox, (Mtx34*)&otherMtx)) {
-            Msg406 leave;
             leave.self = self;
             leave.selfId = AgentHandle(self);
             leave.target = (Actor*)other;
@@ -3718,7 +3721,6 @@ extern "C" int fn_800A5558(int phase, TouchActor* other, AgentSlot* self, float 
             ZoneUnlinkNode((ZoneList*)self->zone, (unsigned long)other);
         }
         break;
-    }
     }
     return 1;
 }
