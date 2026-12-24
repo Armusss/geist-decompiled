@@ -65,12 +65,18 @@ int CreditsTipVisible();
 
 extern int lbl_804D4154;
 // The exposure history of fn_8009775C.
-extern float lbl_80448340[];
+struct GlareHistory {   // lbl_80448340 (0x420 bytes)
+    float samples[256];   // 0x000: ring of the last brightness samples
+    GXTexObj tex;         // 0x400: the 16 x 16 shrunk copy as a texture
+};
+extern GlareHistory lbl_80448340;
 extern u8 lbl_80448760[];
 extern int lbl_804D4744;
 extern float lbl_804D4748;
 extern int lbl_804D2568;    // screen width
 extern int lbl_804D256C;    // screen height
+extern u8 lbl_80448B60[12][2];   // copy filter sample pattern
+extern u8 lbl_804D474C[7];       // copy filter vertical weights
 
 extern void* lbl_804D475C;
 extern int lbl_804D4760;
@@ -316,8 +322,42 @@ void fn_8009425C() {
     lbl_804D4760 = 0;
 }
 
-// TODO (not drafted yet, 0x170 bytes at 0x8009426C)
-extern "C" void fn_8009426C();
+extern "C" void fn_801062F4(float x, float y);
+
+// Draws the frame-buffer copy with two colour registers (colour0, colour1), tinted by (r, g, b).
+extern "C" void fn_8009426C(u8 r0, u8 g0, u8 b0, u8 r1, u8 g1, u8 b1, int r, int g, u8 b);
+void fn_8009426C(u8 r0, u8 g0, u8 b0, u8 r1, u8 g1, u8 b1, int r, int g, u8 b) {
+    if (lbl_804D4154 == 0) {
+        GfxFbCommit();
+        GfxSetCopyFilter(2);
+        GfxLoadTexObj((GXTexObj*)fn_80115850(0, 1, 0), 0);
+        GfxSetVtxDesc(2);
+        fn_80008D10();
+        GfxSetMaterial(0);
+
+        GXColor color0 = {0, 0, 0, 255};
+        color0.r = r0;
+        color0.g = g0;
+        color0.b = b0;
+        GXSetTevColor(GX_TEVREG0, color0);
+        GXColor color1 = {0, 0, 0, 255};
+        color1.r = r1;
+        color1.g = g1;
+        color1.b = b1;
+        GXSetTevColor(GX_TEVREG1, color1);
+
+        fn_801062F4(lbl_804D2A50 / (160.0f * lbl_804D4738), lbl_804D2A54 / 160.0f);
+        GfxSetBlendMode(0, 1, 0, 3);
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+        GfxSetCullMode(GX_CULL_FRONT);
+        fn_8009C4A4(0, r, g, b, 0xFF);
+        fn_8000FF7C();
+        fn_800097F0();
+    }
+}
 // Copies the frame buffer and draws it back through fn_80106AE0 (cell size 160.0f).
 extern "C" void fn_800943DC();
 void fn_800943DC() {
@@ -803,8 +843,33 @@ void fn_800957C4(int r, int g, int b, int a) {
         fn_800097F0();
     }
 }
-// TODO (not drafted yet, 0xFC bytes at 0x800958CC)
-extern "C" void fn_800958CC();
+int AssetFind(u32 bank, u32 name);
+void GfxResetTev();
+extern "C" void fn_8010475C(u32 phase);
+extern "C" void fn_8009A580(u8 alpha, float time, float scale);
+
+// Draws the effect of asset 0xF2E2BEB8/0x17C7B021 at the given alpha; phase scales its animation.
+extern "C" void fn_800958CC(u8 alpha, float phase);
+void fn_800958CC(u8 alpha, float phase) {
+    if (lbl_804D4154 == 0) {
+        int id = AssetFind(0xF2E2BEB8, 0x17C7B021);
+
+        GfxSetVtxDesc(2);
+        fn_80008D10();
+        GfxSetMaterial(0);
+        if (fn_80010448(id, 0) == 2) {
+            fn_80010330(id, 0);
+        }
+        GfxResetTev();
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetAlphaUpdate(GX_FALSE);
+        fn_8010475C((int)(0.5f * phase));
+        fn_8009A580(alpha, 0.0f, 1.0f);
+        fn_8000FF7C();
+        fn_800097F0();
+    }
+}
 // Draws texture tex through fn_8009925C (a, b), then darkens the screen. rect is unused (u_8003CC90.cpp passes one).
 extern "C" void fn_800959C8(GXTexObj* tex, const ScreenRect* rect, float a, float b);
 void fn_800959C8(GXTexObj* tex, const ScreenRect* rect, float a, float b) {
@@ -1117,8 +1182,36 @@ extern "C" void fn_80096B30(u8 r, u8 g, u8 b) {
         fn_800097F0();
     }
 }
-// TODO (not drafted yet, 0xE8 bytes at 0x80096C74)
-extern "C" void fn_80096C74();
+// Cube.cpp builds the filter as fn_80007254(vfilter, gamma, scale); here the two floats pass through in f1 and f2.
+extern "C" int fn_80007254(u8* vfilter, float gamma, float scale);
+extern "C" void fn_801D8A68(int mode);
+void CubeTevOneStageModulate();
+
+// Copies the frame buffer through a copy filter built from (gamma, scale) and draws it back.
+extern "C" void fn_80096C74(float gamma, float scale);
+void fn_80096C74(float gamma, float scale) {
+    fn_80007254(lbl_804D474C, gamma, scale);
+    GfxFbCommit();
+    GXSetCopyFilter(GX_FALSE, lbl_80448B60, GX_TRUE, lbl_804D474C);
+    GXTexObj* tex = (GXTexObj*)fn_80115A34(0, 1, 0);
+    if (tex != 0) {
+        GfxLoadTexObj(tex, 0);
+        GfxSetVtxDesc(2);
+        fn_80008D10();
+        GfxSetMaterial(0);
+        fn_801D8A68(1);
+        CubeTevOneStageModulate();
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetAlphaUpdate(GX_FALSE);
+        GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+        GfxSetCullMode(GX_CULL_FRONT);
+        fn_8009C4A4(0, 0xFF, 0xFF, 0xFF, 0xFF);
+        fn_8000FF7C();
+        fn_800097F0();
+        GfxSetCopyFilter(0);
+    }
+}
 // Sets the colour (144, 255, 160) scaled by f, unless drawing is disabled.
 extern "C" void fn_80096D5C(float f);
 void fn_80096D5C(float f) {
@@ -1336,8 +1429,8 @@ void fn_8009775C(float threshold, float gain, float colour, int rise, int fall) 
         float value = 0.25f * sum + 0.75f * (max * lbl_804D2A60);
         int count = value > average ? rise : fall;
         for (int j = 0; j < count; j++) {
-            lbl_804D4748 += value - lbl_80448340[lbl_804D4744];
-            lbl_80448340[lbl_804D4744] = value;
+            lbl_804D4748 += value - lbl_80448340.samples[lbl_804D4744];
+            lbl_80448340.samples[lbl_804D4744] = value;
             lbl_804D4744 = (lbl_804D4744 + 1) % 256;
         }
 
@@ -1359,10 +1452,46 @@ void fn_8009775C(float threshold, float gain, float colour, int rise, int fall) 
         fn_800097F0();
     }
 }
-// TODO (not drafted yet, 0xF4 bytes at 0x80097CDC)
-extern "C" void fn_80097CDC();
-// TODO (not drafted yet, 0x128 bytes at 0x80097DD0)
-extern "C" void fn_80097DD0();
+// Clears the glare history to 0.5 and sets up its texture; level (0..1) seeds the running sum.
+extern "C" void fn_80097CDC(float level);
+void fn_80097CDC(float level) {
+    for (int i = 0; i < 256; i++) {
+        lbl_80448340.samples[i] = 0.5f;
+    }
+    lbl_804D4744 = 0;
+    lbl_804D4748 = 256.0f * level;
+    GXInitTexObj(&lbl_80448340.tex, lbl_80448760, 16, 16, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+}
+// Adds texture texArg (or a frame-buffer copy) over the screen with the given alpha.
+extern "C" void fn_80097DD0(int texArg, float alpha);
+void fn_80097DD0(int texArg, float alpha) {
+    GXTexObj* tex;
+    if (lbl_804D4154 == 0) {
+        if (texArg != 0) {
+            tex = (GXTexObj*)texArg;
+        } else {
+            GfxSetCopyFilter(2);
+            GfxFbCommit();
+            tex = (GXTexObj*)fn_80115850(0, 1, 0);
+        }
+        if (tex != 0) {
+            GfxSetVtxDesc(2);
+            GfxSetMaterial(0);
+            CubeTevOneStageTextured();
+            fn_80008D10();
+            GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+            GXSetAlphaUpdate(GX_TRUE);
+            GXSetColorUpdate(GX_TRUE);
+            GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+            GfxSetCullMode(GX_CULL_FRONT);
+            GfxSetBlendMode(1, 2, 4, 3);
+            GfxLoadTexObj(tex, 0);
+            fn_8009C4A4(0, 0xFF, 0xFF, 0xFF, (u8)(255.0f * alpha));
+            fn_8000FF7C();
+            fn_800097F0();
+        }
+    }
+}
 // Draws texture texArg (or a frame-buffer copy) additively.
 extern "C" void fn_80097EF8(int texArg);
 void fn_80097EF8(int texArg) {
@@ -1421,8 +1550,41 @@ void fn_80097FF0(int r, int g, int b, int a, int texArg) {
         }
     }
 }
-// TODO (not drafted yet, 0x14C bytes at 0x800980F8)
-extern "C" void fn_800980F8();
+// Draws texture texArg (or a frame-buffer copy) with the alpha clamped to 0..1.
+extern "C" void fn_800980F8(int texArg, float alpha);
+void fn_800980F8(int texArg, float alpha) {
+    GXTexObj* tex;
+    if (lbl_804D4154 == 0) {
+        if (alpha > 1.0f) {
+            alpha = 1.0f;
+        } else if (alpha < 0.0f) {
+            alpha = 0.0f;
+        }
+        if (texArg != 0) {
+            tex = (GXTexObj*)texArg;
+        } else {
+            GfxSetCopyFilter(0);
+            GfxFbCommit();
+            tex = (GXTexObj*)fn_80115850(0, 1, 0);
+        }
+        if (tex != 0) {
+            GfxSetVtxDesc(2);
+            GfxSetMaterial(0);
+            CubeTevOneStageTextured();
+            fn_80008D10();
+            GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+            GXSetAlphaUpdate(GX_TRUE);
+            GXSetColorUpdate(GX_TRUE);
+            GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+            GfxSetCullMode(GX_CULL_FRONT);
+            GfxSetBlendMode(1, 4, 5, 3);
+            GfxLoadTexObj(tex, 0);
+            fn_8009C4A4(0, 0xFF, 0xFF, 0xFF, (u8)(255.0f * alpha));
+            fn_8000FF7C();
+            fn_800097F0();
+        }
+    }
+}
 // fn_80095E28's two passes over the whole screen: takes (255 - r, g, b) away and adds it back with a logic-op blend.
 void fn_80098244(int r, int g, int b) {
     if (lbl_804D4154 == 0) {
@@ -1499,8 +1661,37 @@ void fn_8009851C(u8 r, u8 g, u8 b) {
         fn_800097F0();
     }
 }
-// TODO (not drafted yet, 0x140 bytes at 0x8009863C)
-extern "C" void fn_8009863C();
+// Draws texture texArg (or a frame-buffer copy) through fn_8009925C three times, each pass 5 time units behind.
+extern "C" void fn_8009863C(int texArg, float time, float scale);
+void fn_8009863C(int texArg, float time, float scale) {
+    GXTexObj* tex;
+    if (lbl_804D4154 == 0) {
+        if (texArg != 0) {
+            tex = (GXTexObj*)texArg;
+        } else {
+            GfxFbCommit();
+            tex = (GXTexObj*)fn_80115A34(0, 1, 0);
+        }
+        if (tex != 0) {
+            GfxSetVtxDesc(2);
+            fn_80008D10();
+            GfxSetMaterial(0);
+            CubeTevOneStageTextured();
+            GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+            GXSetAlphaUpdate(GX_TRUE);
+            GXSetColorUpdate(GX_TRUE);
+            GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+            GfxSetCullMode(GX_CULL_FRONT);
+            GfxSetBlendMode(1, 4, 5, 3);
+            GfxLoadTexObj(tex, 0);
+            fn_8009925C(0xFF, time, scale);
+            fn_8009925C(0x80, time - 5.0f, scale);
+            fn_8009925C(0x40, time - 10.0f, scale);
+            fn_8000FF7C();
+            fn_800097F0();
+        }
+    }
+}
 // Draws texture texArg (or a frame-buffer copy) through fn_8009ADC8 with point filtering.
 extern "C" void fn_8009877C(const Vec3* offset, int texArg, float time, float strength);
 void fn_8009877C(const Vec3* offset, int texArg, float time, float strength) {
