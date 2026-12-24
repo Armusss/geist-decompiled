@@ -2606,13 +2606,8 @@ struct HazardTrackEvent {
     s32 state;     // 0x14
 };
 
-extern HazardTrackEvent lbl_8039F568;
+extern HazardTrackEvent lbl_8039F568[1];
 extern u32 lbl_804D2E30[1];
-
-// Tests one bit of the shared hazard flag word.
-static inline s32 HazardFlagSet(s32 bit) {
-    return lbl_804D2E30[bit / 32] & (1 << (bit & 31));
-}
 
 extern "C" s32 fn_800F8AF4(u32);
 extern "C" s32 fn_800FD424(s32);
@@ -2627,8 +2622,12 @@ s32 HazardTrackEventMsg(u32* msg, s32 id, u32 track, s32 param) {
     HazardTrackEvent* ev = 0;
     s32 found = Fn80175D60(track);
 
-    if (HazardFlagSet(0) != 0) {
-        ev = &lbl_8039F568;
+    HazardTrackEvent* slot = lbl_8039F568;
+    for (s32 i = 0; i < 1; i++, slot++) {
+        if (lbl_804D2E30[i / 32] & (1 << (i & 31))) {
+            ev = slot;
+            break;
+        }
     }
     if (ev == 0) {
         return 0;
@@ -2644,38 +2643,39 @@ s32 HazardTrackEventMsg(u32* msg, s32 id, u32 track, s32 param) {
 
     case 0x0B59E861:
         if (found == 0) {
-        s32 state;
-        switch (fn_800F8AF4(*msg)) {
-        case 0x6B4B4A10:
-            state = fn_800FD424(1);
-            break;
-        case 0x114F1979:
-            state = fn_800FD424(0);
-            break;
-        case 0x21425B82:
-            state = fn_800FD424(2);
-            break;
-        case -0x52A536D:
-            state = fn_800FD424(3);
-            break;
-        case 0x6BA1BC35:
-            state = fn_800FD424(4);
-            break;
-        case -0x2413FEB3:
-            state = fn_800FD424(5);
-            break;
-        case -0x1AB49425:
-            state = fn_800FD424(6);
-            break;
-        case 0x154F7C95:
-            state = fn_800FD424(7);
-            break;
-        default:
-            state = fn_800FD424(1);
-            break;
-        }
+            s32 state;
+            switch (fn_800F8AF4(*msg)) {
+            case 0x6B4B4A10:
+                state = fn_800FD424(1);
+                break;
+            case 0x114F1979:
+                state = fn_800FD424(0);
+                break;
+            case 0x21425B82:
+                state = fn_800FD424(2);
+                break;
+            case -0x52A536D:
+                state = fn_800FD424(3);
+                break;
+            case 0x6BA1BC35:
+                state = fn_800FD424(4);
+                break;
+            case -0x2413FEB3:
+                state = fn_800FD424(5);
+                break;
+            case -0x1AB49425:
+                state = fn_800FD424(6);
+                break;
+            case 0x154F7C95:
+                state = fn_800FD424(7);
+                break;
+            default:
+                state = fn_800FD424(1);
+                break;
+            }
 
-        fn_801633FC(track, state, fn_801409EC(0xb));
+            s32 texture = fn_801409EC(0xb);
+            fn_801633FC(track, state, texture);
         }
         break;
 
@@ -2700,6 +2700,6 @@ void HazardTrackEventShutdown(Actor* self) {
         ev->state = 0;
     }
 
-    SplineBitClearSpan((int)self->zone, (int)&lbl_8039F568, 0x18, lbl_804D2E30);
+    SplineBitClearSpan((int)self->zone, (int)lbl_8039F568, 0x18, lbl_804D2E30);
     SplineClearNameHashes(lbl_8039F580, 9);
 }
