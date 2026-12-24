@@ -566,27 +566,26 @@ void MusicMarkUnlocked(int key) {
 
 // Draws the movie / music hint list in the corner and, while a movie is selected, its title.
 void ExtrasHudDraw(int alpha) {
-    static int sFade = 0;               // 0x804D561C
     int y = 0x17C;
     int played;
-    if (gMovieBits == NULL || gMovieCount == 0) {
-        played = 0;
-    } else {
+    int lines;
+    if (gMovieBits != NULL && gMovieCount != 0) {
         played = BitsetCount(gMovieBits, gMovieCount, 1);
+    } else {
+        played = 0;
     }
+    static int sFade = 0;               // 0x804D561C
     if (gMovieBits == NULL) {
         gMenuInPage = 0;
     } else if (gMovieBusy == 0) {
         int i;
-        int fade = sFade + 1;
-        sFade = 0xFF;
-        if (fade < 0x100) {
-            sFade = fade;
-        }
-        for (i = 0; i < gHudLines - 1; i++) {
+        sFade++;
+        sFade = sFade > 0xFF ? 0xFF : sFade;
+        lines = gHudLines - 1;
+        for (i = 0; i < lines; i++) {
             int* line = fn_8014FEE4(i);
             u32 len = 0;
-            int left = line[2] - played;
+            int left = (int)(float)(u32)line[2] - played;
             if (line == NULL) {
                 break;
             }
