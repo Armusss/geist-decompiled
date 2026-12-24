@@ -1550,8 +1550,41 @@ void fn_80097FF0(int r, int g, int b, int a, int texArg) {
         }
     }
 }
-// TODO (not drafted yet, 0x14C bytes at 0x800980F8)
-extern "C" void fn_800980F8();
+// Draws texture texArg (or a frame-buffer copy) with the alpha clamped to 0..1.
+extern "C" void fn_800980F8(int texArg, float alpha);
+void fn_800980F8(int texArg, float alpha) {
+    GXTexObj* tex;
+    if (lbl_804D4154 == 0) {
+        if (alpha > 1.0f) {
+            alpha = 1.0f;
+        } else if (alpha < 0.0f) {
+            alpha = 0.0f;
+        }
+        if (texArg != 0) {
+            tex = (GXTexObj*)texArg;
+        } else {
+            GfxSetCopyFilter(0);
+            GfxFbCommit();
+            tex = (GXTexObj*)fn_80115850(0, 1, 0);
+        }
+        if (tex != 0) {
+            GfxSetVtxDesc(2);
+            GfxSetMaterial(0);
+            CubeTevOneStageTextured();
+            fn_80008D10();
+            GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+            GXSetAlphaUpdate(GX_TRUE);
+            GXSetColorUpdate(GX_TRUE);
+            GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+            GfxSetCullMode(GX_CULL_FRONT);
+            GfxSetBlendMode(1, 4, 5, 3);
+            GfxLoadTexObj(tex, 0);
+            fn_8009C4A4(0, 0xFF, 0xFF, 0xFF, (u8)(255.0f * alpha));
+            fn_8000FF7C();
+            fn_800097F0();
+        }
+    }
+}
 // fn_80095E28's two passes over the whole screen: takes (255 - r, g, b) away and adds it back with a logic-op blend.
 void fn_80098244(int r, int g, int b) {
     if (lbl_804D4154 == 0) {
@@ -1628,8 +1661,37 @@ void fn_8009851C(u8 r, u8 g, u8 b) {
         fn_800097F0();
     }
 }
-// TODO (not drafted yet, 0x140 bytes at 0x8009863C)
-extern "C" void fn_8009863C();
+// Draws texture texArg (or a frame-buffer copy) through fn_8009925C three times, each pass 5 time units behind.
+extern "C" void fn_8009863C(int texArg, float time, float scale);
+void fn_8009863C(int texArg, float time, float scale) {
+    GXTexObj* tex;
+    if (lbl_804D4154 == 0) {
+        if (texArg != 0) {
+            tex = (GXTexObj*)texArg;
+        } else {
+            GfxFbCommit();
+            tex = (GXTexObj*)fn_80115A34(0, 1, 0);
+        }
+        if (tex != 0) {
+            GfxSetVtxDesc(2);
+            fn_80008D10();
+            GfxSetMaterial(0);
+            CubeTevOneStageTextured();
+            GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+            GXSetAlphaUpdate(GX_TRUE);
+            GXSetColorUpdate(GX_TRUE);
+            GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+            GfxSetCullMode(GX_CULL_FRONT);
+            GfxSetBlendMode(1, 4, 5, 3);
+            GfxLoadTexObj(tex, 0);
+            fn_8009925C(0xFF, time, scale);
+            fn_8009925C(0x80, time - 5.0f, scale);
+            fn_8009925C(0x40, time - 10.0f, scale);
+            fn_8000FF7C();
+            fn_800097F0();
+        }
+    }
+}
 // Draws texture texArg (or a frame-buffer copy) through fn_8009ADC8 with point filtering.
 extern "C" void fn_8009877C(const Vec3* offset, int texArg, float time, float strength);
 void fn_8009877C(const Vec3* offset, int texArg, float time, float strength) {
