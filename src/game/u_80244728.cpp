@@ -175,7 +175,7 @@ void fn_800B1AB8(float f, Actor* a, int i, int n);
 int fn_800B2454(Actor* a, int i);
 int fn_800B1ED4(Actor* a, int i);
 int fn_800B8D68(int a, int b, int c);
-int fn_800B7020(int a);
+u32 fn_800B7020(int a);
 int fn_800BEF9C(int a);
 int fn_800BAF40(Actor* a);
 void fn_800BC56C(Actor* a, int n);
@@ -191,7 +191,6 @@ int fn_80049940(void);
 int fn_80049750(int p);
 int fn_8020B97C(void* p);
 int fn_8001F928(Actor* a, void* seg, u32 mask, int (*cb)(void), int n);
-int fn_800A8CDC(float f, Actor* a, void* target);
 void fn_800AA9FC(Actor* a, float* v);
 void fn_8016D440(float* dst, float* src);
 void fn_80230FA8(int p);
@@ -222,6 +221,7 @@ extern void* VAlloc(int size);
 extern int AssetFind(u32 a, u32 b);
 extern void FollowOffsetUpdate(void* p);
 extern int GrenadeSpawn(float f, int owner, Vec3* pos, Vec3* vel, int n);
+extern int FollowLineCheckActorDist(void* from, void* to, float t);
 extern int GrenadeTrue(void);
 extern "C" int fn_80247EB0(void* p);
 
@@ -1061,40 +1061,113 @@ int FoeEnterGuard(Actor* a) {
     return 1;
 }
 
-// Pick a target to retaliate against; shared by the chase update's retarget branches.
-inline int FoeFindTarget(FoeBeh* b) {
-    int found = -1;
-    if (b->unk18 != -1) {
-        if (b->targetId == -1) {
-            found = fn_800B8D68(b->unk18, 0, 0);
-        } else if ((float)rand() / 32767.0f < 0.33f) {
-            found = fn_800B8D68(b->unk18, 0, 0);
+extern "C" float __fabsf(float);
+extern "C" double __frsqrte(double);
+extern "C" float __fres(float);
+
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
+// whole unit matches: retail does the length math with ps_rsqrte/ps_res here. Returns the old length.
+static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        double x = src->x;
+        double y = src->y;
+        double z = src->z;
+        double r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// Hash of a name, upper-cased. Inline: same helper as in Extinguisher and other units; retail tests even the
+// address of a literal for null.
+inline u32 StrHash(const char* s) {
+    if (s == 0) {
+        return 0;
+    } else {
+        u32 h = 0;
+        int i;
+        for (i = 0; s[i] != 0; i++) {
+            h *= 31;
+            h += (unsigned char)toupper(s[i]);
         }
-        if (found == -1 || found == b->targetId) {
-            struct {
-                int unk0;
-                int id;
-            } q;
-            SendMsg(b->targetId, 0x41A, &q);
-            if (q.id == -1 || (found = q.id, b->unk18 != fn_800B7020(q.id))) {
-                found = fn_800B8D68(b->unk18, 0, 0);
-            }
+        h %= 0xFFFFFFFF;
+        return h;
+    }
+}
+
+// Picks the next path point of the foe's group: another one than the last, or -1 without a group. Inline: retail
+// repeats the block in both branches of the chase update that start a new path.
+inline int FoeFindTarget(Actor* a) {
+    FoeBeh* b = a->beh;
+    int found = -1;
+    if (b->unk18 == -1) {
+        return found;
+    }
+    if (b->targetId == -1 || (float)rand() / 32767.0f < 0.33f) {
+        found = fn_800B8D68(b->unk18, 0, 0);
+    }
+    if (found == -1 || found == b->targetId) {
+        struct {
+            int unk0;
+            int id;
+        } q;
+        SendMsg(b->targetId, 0x41A, &q);
+        found = q.id;
+        if (found == -1 || (u32)b->unk18 != fn_800B7020(found)) {
+            found = fn_800B8D68(b->unk18, 0, 0);
         }
     }
     return found;
 }
 
+// Reply to message 0x400.
+struct TargetReply {
+    Target* actor;          // 0x00
+    int unk4;               // 0x04
+    int unk8;               // 0x08
+    int valid;              // 0x0C
+    int unk10;              // 0x10
+    int unk14;              // 0x14
+    int mask;               // 0x18
+    int unk1C;              // 0x1C
+};
+
+// Order to walk to a path point (fn_800C725C).
+struct FoePathOrder {
+    int unk0;               // 0x00
+    int target;             // 0x04
+    int flags;              // 0x08
+    char pad0C[0x20 - 0x0C];
+};
+
+// Start and end of a visibility test, in world units.
+struct FoeSegment {
+    IVec3 from;             // 0x00
+    IVec3 to;               // 0x0C
+};
+
 // 0x802468E4: update for the chase state (target tracking, shooting decisions).
 int FoeUpdateChase(Actor* a) {
     FoeBeh* b;
     int idx;
-    int target;
-    int retarget = 0;
+    Target* target;
+    TargetReply link;
+    TargetReply reply;
+    FoeSegment seg;
     int canShoot = 1;
-    float distSq;
-    int wantBurst = 0;
-    int wantMelee = 0;
-    Target* tgt;
+    int retarget = 0;
     if (a == 0) {
         return 0;
     }
@@ -1107,16 +1180,14 @@ int FoeUpdateChase(Actor* a) {
     }
     idx = fn_800B26B8(a);
     if (a->unk21C == 0 && FollowGetTargetObj(a->flags) == 0) {
-        fn_800B261C(a, idx, &target);
+        fn_800B261C(a, idx, (int*)&target);
         if (target != 0) {
-            FollowSetTargetObj(a->flags, (void*)target);
+            FollowSetTargetObj(a->flags, target);
         }
     }
-    if (idx == 4) {
-        RangeResetPending(a->flags);
-    } else {
+    if (idx != 4) {
         if (fn_800B1EF4(a, idx) == 0) {
-            fn_800B261C(a, idx, &target);
+            fn_800B261C(a, idx, (int*)&target);
             fn_800B22F8(a, idx);
             fn_800B2418(1000000.0f, a, idx);
             fn_800B1F20(a, idx);
@@ -1124,74 +1195,102 @@ int FoeUpdateChase(Actor* a) {
         } else if (fn_800B2454(a, idx) == 0) {
             fn_800B2418(1000000.0f, a, idx);
         }
-        fn_800B261C(a, idx, &target);
-        if (target != (int)FollowGetTargetObj(a->flags) && a->unk21C == 0) {
-            FollowSetTargetObj(a->flags, (void*)target);
+        fn_800B261C(a, idx, (int*)&target);
+        if (target != FollowGetTargetObj(a->flags) && a->unk21C == 0) {
+            FollowSetTargetObj(a->flags, target);
         }
+    } else {
+        RangeResetPending(a->flags);
     }
-    target = (int)FollowGetTargetObj(a->flags);
+    target = (Target*)FollowGetTargetObj(a->flags);
+
     if (b->link != -1) {
-        int linked = 0;
-        SendMsg(b->link, 0x400, &linked);
-        if (linked == 0) {
+        Target* old;
+        link.actor = 0;
+        SendMsg(b->link, 0x400, &link);
+        old = link.actor;
+        if (old == 0) {
             b->link = -1;
         } else if (a->unk220 == 0) {
-            int next = FoeFindTarget(b);
-            Target* lt;
-            SendMsg(next, 0x400, &lt);
-            if (lt != 0) {
-                float dx = (float)lt->pos[0] - a->p84[0];
-                float dy = (float)lt->pos[1] - a->p84[1];
-                if (dx * dx + dy * dy > 0.0f) {
-                    retarget = 1;
-                    FollowSetTargetObj(a->flags, (void*)target);
-                    a->unk288 = a->unk21C;
-                    b->targetId = next;
-                    fn_80162610(a, a->sm, 0);
-                    b->link = -1;
+            float dx = (float)old->pos[0] - a->p84[0];
+            float dy = (float)old->pos[1] - a->p84[1];
+            float dz = (float)old->pos[2] - a->p84[2];
+            float distSq = dx * dx + dy * dy + dz * dz;
+            float gapSq;
+            float along;
+            int next = FoeFindTarget(a);
+            SendMsg(next, 0x400, &link);
+            if (link.actor == 0) {
+                gapSq = 0.0f;
+                along = 10000.0f;
+            } else {
+                Vec3 dir;
+                int gx = link.actor->pos[0] - old->pos[0];
+                int gy = link.actor->pos[1] - old->pos[1];
+                int gz = link.actor->pos[2] - old->pos[2];
+                gapSq = (float)(gx * gx + (gy * gy + gz * gz));
+                dir.x = (float)link.actor->pos[0];
+                dir.y = (float)link.actor->pos[1];
+                dir.z = (float)link.actor->pos[2];
+                dir.x -= a->p84[0];
+                dir.y -= a->p84[1];
+                dir.z -= a->p84[2];
+                dir.z = 0.0f;
+                VecNormalizeC(&dir, &dir);
+                dir.z = 0.0f;
+                along = ((float)old->pos[0] - a->p84[0]) * dir.x + ((float)old->pos[1] - a->p84[1]) * dir.y +
+                        ((float)old->pos[2] - a->p84[2]) * dir.z;
+            }
+            // near the linked point, and the next one is far from it and not behind it: walk on
+            if (distSq < 2890000.0f && gapSq > 2890000.0f && along < 384.0f && old->pos[2] < a->pos[2] + 0x80) {
+                FoePathOrder order;
+                memset(&order, 0, 0x20);
+                order.target = next;
+                if (a->health < 0.6f * (float)a->info->maxHealth) {
+                    order.flags = 0x13E6B;
+                } else {
+                    order.flags = 0x2889C9;
                 }
+                fn_800C725C(a, &order);
+                FollowSetTargetObj(a->flags, target);
+                retarget = 1;
+                a->unk288 = a->unk21C;
+                b->targetId = order.target;
+                fn_80162610(a, a->sm, 0);
+                b->link = -1;
             }
         }
     }
+
     if (target != 0) {
-        Vec3 seg[2];
-        seg[0].x = (float)a->pos[0];
-        seg[0].y = (float)a->pos[1];
-        seg[0].z = (float)a->pos[2];
-        seg[1].x = (float)*(int*)(target + 0x24);
-        seg[1].y = (float)*(int*)(target + 0x28);
-        seg[1].z = (float)*(int*)(target + 0x2C);
-        if (fn_8001F928(a, seg, 0x9000A200, (int (*)(void))GrenadeTrue, 0) != 0) {
-            canShoot = 0;
-        }
+        seg.from.x = a->pos[0];
+        seg.from.y = a->pos[1];
+        seg.from.z = a->pos[2];
+        seg.to.x = target->pos[0];
+        seg.to.y = target->pos[1];
+        seg.to.z = target->pos[2];
     }
-    tgt = 0;
-    if (target == 0 || SendMsg(*(int*)(target + 0x38), 0x400, &tgt) == 0 || tgt == 0 ||
-        (((u32*)tgt)[0x10 / 4 + 0] & 2) == 0) {
-        u32 h = 0;
-        const unsigned char* name = (const unsigned char*)"onLostTarget";
-        const unsigned char* p = name;
-        const unsigned char* q;
+    if (target != 0 && fn_8001F928(a, &seg, 0x9000A200, GrenadeTrue, 0) != 0) {
+        canShoot = 0;
+    }
+
+    if (target == 0 || SendMsg(target->id, 0x400, &reply) == 0 || reply.valid == 0 || (reply.mask & 2) == 0) {
         ConditionUpdateBit(a->flags, 0x15, 0);
         RangeResetPending(a->flags);
-        for (q = name; *q != 0; q++) {
-            u32 c;
-            if (*p == 0xFF) {
-                c = 0xFFFFFFFF;
-            } else {
-                c = gCharMap[*p];
-            }
-            h = h * 31 + (c & 0xFF);
-            p++;
-        }
-        ActorPlayAnim(a->handle, h % 0xFFFFFFFF, a->handle);
+        ActorPlayAnim(a->handle, StrHash("onLostTarget"), a->handle);
     } else {
-        float dx = (float)*(int*)(target + 0x24) - a->p84[0];
-        float dy = (float)*(int*)(target + 0x28) - a->p84[1];
-        float dz = (float)*(int*)(target + 0x2C) - a->p84[2];
-        b->timerA = b->timerA - a->dt;
-        b->timerB = b->timerB - a->dt;
-        distSq = dz * dz + dx * dx + dy * dy;
+        int wantMelee = 0;
+        int wantBurst = 0;
+        float dx;
+        float dy;
+        float dz;
+        float distSq;
+        b->timerA -= a->dt;
+        b->timerB -= a->dt;
+        dx = (float)target->pos[0] - a->p84[0];
+        dy = (float)target->pos[1] - a->p84[1];
+        dz = (float)target->pos[2] - a->p84[2];
+        distSq = dx * dx + dy * dy + dz * dz;
         if (HasCondition(a->flags, 0x10) == 0) {
             if (fn_80162940(a->sm, 2) != 0 && fn_80162940(a->sm, 8) != 0 && a->unk288 == 0 && canShoot != 0 &&
                 fn_8008EA9C(a->unkD4, 1) == 0) {
@@ -1207,53 +1306,59 @@ int FoeUpdateChase(Actor* a) {
             ConditionSetBit(a->flags, 0x30, 1);
             return 1;
         }
-        if (a->health <= 0.667f * (float)a->info->maxHealth) {
-            if (a->health <= 0.333f * (float)a->info->maxHealth) {
-                if (fn_800A8CDC(0.8f, a, FollowGetTargetObj(a->flags)) == 0) {
-                    if (wantBurst) {
+        if (a->health > 0.667f * (float)a->info->maxHealth) {
+            if (FollowLineCheckActorDist(a, FollowGetTargetObj(a->flags), 0.8f) != 0) {
+                if (b->timerA <= 0.0f) {
+                    if (wantBurst != 0 && b->timerA < 0.0f &&
+                        (float)rand() / 32767.0f < lbl_804D3570 + b->unk20) {
                         fn_80162610(a, a->sm, 2);
-                        b->timerA = 500.0f * ((float)rand() / 32767.0f) + 1000.0f;
-                    } else {
-                        canShoot = 0;
-                    }
-                } else if (b->timerA <= 0.0f) {
-                    if (wantBurst && (float)rand() / 32767.0f < lbl_804D3570 + b->unk20) {
-                        fn_80162610(a, a->sm, 2);
-                        b->timerA = 500.0f * ((float)rand() / 32767.0f) + 1000.0f;
+                        b->timerA = 1000.0f * ((float)rand() / 32767.0f) + 3000.0f;
                         b->unk20 = 0.0f;
-                    } else if (wantMelee) {
+                    } else if (wantMelee != 0) {
                         ConditionSetBit(a->flags, 0x2F, 1);
                         fn_80162610(a, a->sm, 1);
-                        b->timerA = 350.0f * ((float)rand() / 32767.0f) + 250.0f;
+                        b->timerA = 1400.0f * ((float)rand() / 32767.0f) + 1600.0f;
                     }
                 }
-            } else if (fn_800A8CDC(0.8f, a, FollowGetTargetObj(a->flags)) == 0) {
+            } else {
                 canShoot = 0;
-            } else if (b->timerA <= 0.0f) {
-                if (wantBurst && (float)rand() / 32767.0f < lbl_804D3570 + b->unk20) {
+            }
+        } else if (a->health > 0.333f * (float)a->info->maxHealth) {
+            if (FollowLineCheckActorDist(a, FollowGetTargetObj(a->flags), 0.8f) != 0) {
+                if (b->timerA <= 0.0f) {
+                    if (wantBurst != 0 && (float)rand() / 32767.0f < lbl_804D3570 + b->unk20) {
+                        fn_80162610(a, a->sm, 2);
+                        b->timerA = 1500.0f * ((float)rand() / 32767.0f) + 1500.0f;
+                        b->unk20 = 0.0f;
+                    } else if (wantMelee != 0) {
+                        ConditionSetBit(a->flags, 0x2F, 1);
+                        fn_80162610(a, a->sm, 1);
+                        b->timerA = 800.0f * ((float)rand() / 32767.0f) + 800.0f;
+                    }
+                }
+            } else {
+                canShoot = 0;
+            }
+        } else if (FollowLineCheckActorDist(a, FollowGetTargetObj(a->flags), 0.8f) != 0) {
+            if (b->timerA <= 0.0f) {
+                if (wantBurst != 0 && (float)rand() / 32767.0f < lbl_804D3570 + b->unk20) {
                     fn_80162610(a, a->sm, 2);
-                    b->timerA = 1500.0f * ((float)rand() / 32767.0f) + 1500.0f;
+                    b->timerA = 500.0f * ((float)rand() / 32767.0f) + 1000.0f;
                     b->unk20 = 0.0f;
-                } else if (wantMelee) {
+                } else if (wantMelee != 0) {
                     ConditionSetBit(a->flags, 0x2F, 1);
                     fn_80162610(a, a->sm, 1);
-                    b->timerA = 800.0f * ((float)rand() / 32767.0f) + 800.0f;
+                    b->timerA = 350.0f * ((float)rand() / 32767.0f) + 250.0f;
                 }
             }
-        } else if (fn_800A8CDC(0.8f, a, FollowGetTargetObj(a->flags)) == 0) {
+        } else if (wantBurst != 0) {
+            fn_80162610(a, a->sm, 2);
+            b->timerA = 500.0f * ((float)rand() / 32767.0f) + 1000.0f;
+        } else {
             canShoot = 0;
-        } else if (b->timerA <= 0.0f) {
-            if (wantBurst && b->timerA < 0.0f && (float)rand() / 32767.0f < lbl_804D3570 + b->unk20) {
-                fn_80162610(a, a->sm, 2);
-                b->timerA = 1000.0f * ((float)rand() / 32767.0f) + 3000.0f;
-                b->unk20 = 0.0f;
-            } else if (wantMelee) {
-                ConditionSetBit(a->flags, 0x2F, 1);
-                fn_80162610(a, a->sm, 1);
-                b->timerA = 1400.0f * ((float)rand() / 32767.0f) + 1600.0f;
-            }
         }
     }
+
     if ((fn_8016325C(a->sm) == 5 && retarget == 0) || HasCondition(a->flags, 0x10) != 0) {
         return 0;
     }
@@ -1272,20 +1377,19 @@ int FoeUpdateChase(Actor* a) {
         a->unk21C = 0;
         a->unk288 = 0;
         if (canShoot == 0 && b->link == -1) {
-            struct {
-                char pad[8];
-                int target;
-                int unk;
-                int flags;
-            } msg;
-            memset(&msg, 0, 0x20);
-            msg.target = FoeFindTarget(b);
-            msg.flags = (0.6f * (float)a->info->maxHealth <= a->health) ? 0x2889C9 : 0x13E6B;
-            fn_800C725C(a, &msg);
-            FollowSetTargetObj(a->flags, (void*)target);
+            FoePathOrder order;
+            memset(&order, 0, 0x20);
+            order.target = FoeFindTarget(a);
+            if (a->health < 0.6f * (float)a->info->maxHealth) {
+                order.flags = 0x13E6B;
+            } else {
+                order.flags = 0x2889C9;
+            }
+            fn_800C725C(a, &order);
+            FollowSetTargetObj(a->flags, target);
             a->unk288 = a->unk21C;
             fn_800BC56C(a, (int)a->unk22C);
-            b->targetId = msg.target;
+            b->targetId = order.target;
             if ((float)rand() / 32767.0f < 0.33f) {
                 RangeResetPending(a->flags);
             }
