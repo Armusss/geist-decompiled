@@ -90,28 +90,97 @@ inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned c
 
 // ---- team base actors (coloured spawn pads) ---------------------------------------------
 
+// One bone pose of the pad's model (0x1C bytes).
+struct TeamPose {
+    Quat rot;               // 0x00
+    Vec3 pos;               // 0x10
+};
+
+// Settings of one spray emitter of a team pad (0xEC bytes; only the fields set here are named).
+struct TeamEmitterDesc {
+    Vec3 pos;               // 0x00
+    Quat rot;               // 0x0C
+    int unk1C;              // 0x1C
+    u8 pad20[4];
+    float unk24;            // 0x24
+    int unk28;              // 0x28
+    int texture;            // 0x2C
+    u8 unk30;               // 0x30
+    u8 pad31[0x6C - 0x31];
+    float size;             // 0x6C
+    float height;           // 0x70
+    float unk74;            // 0x74
+    float unk78;            // 0x78
+    int count;              // 0x7C
+    float unk80;            // 0x80
+    u8 pad84[4];
+    int unk88;              // 0x88
+    u8 pad8C[4];
+    float life;             // 0x90
+    float unk94;            // 0x94
+    int unk98;              // 0x98
+    int unk9C;              // 0x9C
+    int unkA0;              // 0xA0
+    int unkA4;              // 0xA4
+    int unkA8;              // 0xA8
+    float unkAC;            // 0xAC
+    float unkB0;            // 0xB0
+    float unkB4;            // 0xB4
+    float alpha;            // 0xB8
+    float unkBC;            // 0xBC
+    float unkC0;            // 0xC0
+    float unkC4;            // 0xC4
+    float unkC8;            // 0xC8
+    u8 color[4];            // 0xCC
+    u8 padD0[4];
+    int unkD4;              // 0xD4
+    int unkD8;              // 0xD8
+    u8 padDC[0xEC - 0xDC];
+};
+
 struct TeamBaseData {
     float timer;            // 0x00: time until the next colour roll
     int team;               // 0x04: current team colour (-1 = neutral)
     int owner;              // 0x08
     int slot[6];            // 0x0C ids of the emitters attached
-    u8 pad24[0x5AC - 0x24];
+    TeamEmitterDesc emitter[6];  // 0x24
     int active;             // 0x5AC
     float cooldown;         // 0x5B0
+};
+
+// The placement descriptor of a team pad (only the fields read here).
+struct TeamBaseDesc {
+    int* hash;              // 0x00: placement name hash
+    u8 pad04[0x94 - 0x04];
+    int anim94;             // 0x94: -1 none
+};
+
+// Payload of message 0xC04.
+struct TeamAnimMsg {
+    int pad0;
+    int anim;
+    int unk8;
+    int unkC;
+    int unk10;
+    int unk14;
+    int unk18;
+    int unk1C;
 };
 
 struct TeamBase {
     u8 pad00[0x38];
     int handle;             // 0x38
     u8 pad3C[0x84 - 0x3C];
-    int** desc;             // 0x84: descriptor (first word = placement hash)
+    TeamBaseDesc* desc;     // 0x84
     u8 pad88[4];
     int id;                 // 0x8C
     int model;              // 0x90
     u8 pad94[0x9C - 0x94];
-    int bone;               // 0x9C
+    int bone;               // 0x9C (the model's bone poses)
     u8 padA0[4];
     TeamBaseData* data;     // 0xA4
+    u8 padA8[0x110 - 0xA8];
+    int anim110;            // 0x110
 };
 
 int AssetFind(u32 a, u32 b);
@@ -154,6 +223,10 @@ int fn_80019F88(int* m, TeamBase* a);
 void ActorUpdate(float dt, void* a);
 }
 void ModelNodeSetup(int model, int node, int a, int b);
+extern "C" {
+void* memset(void* dst, int c, unsigned long n);
+int fn_80090EA4(int handle, int model);
+}
 void EmitterDestroy(int id);                                        // 0x800D3694
 
 // Hides the team colour nodes and clears the spline slots when the pad is destroyed.
@@ -385,7 +458,7 @@ int TeamBaseCreate(TeamBase* a) {
     ModelNodeSetup(a->model, AssetFind(0xD9044CBB, 0xC9F6A49B), 0, 1);
     ModelNodeSetup(a->model, AssetFind(0xD9044CBB, 0xFD49E9DC), 0, 1);
     {
-        int hash = **a->desc;
+        int hash = *a->desc->hash;
         int team = -2;
         if (hash == 0x2D9BAFB7) {
             team = 2;
@@ -486,6 +559,120 @@ void TeamBaseActivate(TeamBase* a) {
         d->slot[i] = EmitterCreate(e + 0x24);
         e += 0xEC;
     }
+}
+
+// Fills one spray emitter from a bone pose of the pad's model.
+extern int lbl_804D2D78;
+static inline void TeamEmitterSetup(TeamEmitterDesc* e, const TeamPose* pose, int count, float size, float height,
+                                    float life, float alpha) {
+    e->unk94 = 0.0f;
+    e->color[0] = 0xA9;
+    e->color[1] = 0xC1;
+    e->color[2] = 0xFF;
+    e->color[3] = 0xFF;
+    e->unk98 = 1;
+    e->count = count;
+    e->unkA8 = 0;
+    e->unkA4 = 0;
+    e->unk88 = 0;
+    e->unkA0 = 0;
+    e->unk9C = 0;
+    e->size = size;
+    e->unkD8 = -1;
+    e->unkD4 = -1;
+    e->life = life;
+    e->unk28 = 1;
+    e->texture = lbl_804D2D78;
+    e->unk30 = 0xFF;
+    e->unkBC = 0.0f;
+    e->unkC4 = 0.0f;
+    e->unkC0 = 0.0f;
+    e->unkC8 = 0.0f;
+    e->rot.x = pose->rot.x;
+    e->rot.y = pose->rot.y;
+    e->rot.z = pose->rot.z;
+    e->rot.w = pose->rot.w;
+    e->pos.x = pose->pos.x;
+    e->pos.y = pose->pos.y;
+    e->pos.z = pose->pos.z;
+    e->unk24 = -1.0f;
+    e->unk80 = 4.0f;
+    e->unkAC = 0.0f;
+    e->unkB4 = 0.0f;
+    e->unkB0 = 0.0f;
+    e->alpha = alpha;
+    e->unk78 = 10.0f;
+    e->unk1C = 1;
+    e->unk74 = 1.935f;
+    e->height = height;
+}
+
+// 0x800FB630: sets up the pad's six spray emitters on their model nodes and hides the team colour nodes.
+extern "C" void fn_800FB630(TeamBase* a) {
+    TeamBaseData* d = a->data;
+    TeamPose poses[6];
+    int ids[6];
+    u8* nodes;
+    int i;
+
+    lbl_804D2D78 = AssetFind(0xF2E2BEB8, 0xC4F263C6);
+    if (a->anim110 == -1) {
+        a->anim110 = fn_80090EA4(a->handle, a->model);
+    }
+    nodes = (u8*)ModelAnimate(a->model, 0, 0);
+    ids[0] = AssetFind(0xF1754BF2, 0xD0716E95);
+    ids[1] = AssetFind(0xF1754BF2, 0xD0716E96);
+    ids[2] = AssetFind(0xF1754BF2, 0xD0716E97);
+    ids[3] = AssetFind(0xF1754BF2, 0xD0716E98);
+    ids[4] = AssetFind(0xF1754BF2, 0xD0716E99);
+    ids[5] = AssetFind(0xF1754BF2, 0xD0716E9A);
+    for (i = 0; i < 6; i++) {
+        if (ids[i] >= 0 && nodes[ids[i]] != 0xFF) {
+            poses[i] = ((TeamPose*)a->bone)[nodes[ids[i]]];
+        } else {
+            poses[i].rot.x = 0.0f;
+            poses[i].rot.y = 0.0f;
+            poses[i].rot.z = 0.0f;
+            poses[i].rot.w = 1.0f;
+            poses[i].pos.x = 0.0f;
+            poses[i].pos.y = 0.0f;
+            poses[i].pos.z = 0.0f;
+        }
+    }
+    memset(d->emitter, 0, sizeof(d->emitter));
+    TeamEmitterSetup(&d->emitter[0], &poses[0], 100, 102.485f, 107.365f, 1.33333f, 1.0f);
+    TeamEmitterSetup(&d->emitter[1], &poses[1], 10, 17.4224f, 24.4577f, 0.4f, 0.3f);
+    TeamEmitterSetup(&d->emitter[2], &poses[2], 10, 17.4224f, 24.4577f, 0.4f, 0.3f);
+    TeamEmitterSetup(&d->emitter[3], &poses[3], 10, 17.4224f, 24.4577f, 0.4f, 0.3f);
+    TeamEmitterSetup(&d->emitter[4], &poses[4], 10, 17.4224f, 24.4577f, 0.4f, 0.3f);
+    TeamEmitterSetup(&d->emitter[5], &poses[5], 10, 17.4224f, 24.4577f, 0.4f, 0.3f);
+    lbl_804D4BC0 = a->desc->anim94;
+    if (lbl_804D4BC0 != -1) {
+        TeamAnimMsg msg;
+        msg.anim = lbl_804D4BC0;
+        msg.unk8 = 0;
+        msg.unkC = 0;
+        msg.unk10 = 0x1000;
+        msg.unk14 = 0;
+        msg.unk18 = 0;
+        SendMsg(a->id, 0xC04, &msg);
+    }
+    gTeamNode0 = AssetFind(0xD9044CBB, 0xE2AFE3CC);
+    gTeamNode1 = AssetFind(0xD9044CBB, 0x0F924ABF);
+    gTeamNode2 = AssetFind(0xD9044CBB, 0x739589B1);
+    gTeamNode3 = AssetFind(0xD9044CBB, 0x1D1EFF66);
+    gTeamNode4 = AssetFind(0xD9044CBB, 0xDAAF90EA);
+    gTeamNode5 = AssetFind(0xD9044CBB, 0xDAAF90FA);
+    gTeamNode6 = AssetFind(0xD9044CBB, 0xDAAF90EF);
+    gTeamNode7 = AssetFind(0xD9044CBB, 0xDAAF9101);
+    ModelNodeSetup(a->model, gTeamNode0, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode1, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode2, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode3, 0, 1);
+    ModelNodeSetup(a->model, gTeamNode4, 1, 1);
+    ModelNodeSetup(a->model, gTeamNode5, 1, 1);
+    ModelNodeSetup(a->model, gTeamNode6, 1, 1);
+    ModelNodeSetup(a->model, gTeamNode7, 1, 1);
 }
 
 // Message handler for the team pads' variable messages: the colour of the pad (0x9BD4EF06), the minigame's
