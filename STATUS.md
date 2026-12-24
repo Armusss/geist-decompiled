@@ -1227,6 +1227,21 @@ Part B:
   CastSphere come from the frame size; fn_8001AAB8 reads move+0xC..0x24, so that argument is probably a record.
 - Not drafted here (not in the task): fn_802A12BC, 1568, 2C94, 3688, 3EFC, 5814.
 
+### 2026-12-23 opus-1 p73 (Phase 1 first source: 18 functions of game/u_8008DCDC; not flipped)
+- unit.py: 25/67 -> 28/67 match. Matched: fn_8008EE1C, fn_8008F8C4, fn_8009352C. No function got worse;
+  fn_80090DF8 15 -> 13.
+- Drafts (unit.py positional diffs): Fn8008E33C 156, fn_8008E5CC 121, AnimApply 153, fn_8008FBD8 247, fn_80090778 /
+  fn_80090974 / fn_80090B74 39 each, fn_80090EA4 13, Fn800910FC 131, fn_800914AC 136, fn_8009180C 246,
+  fn_80091BF4 45, fn_80091E60 286, fn_800925C8 100 (registers and stack slots), fn_800929C0 286 (C FastSqrt
+  stand-in).
+- Recurring: where the record index is a variable, retail keeps &items in a saved register across
+  BufferArray<AnimItem>::Resize (as in fn_8008DE4C).
+- Types: AnimTrack {anim, prevTime, time}, AnimRequest (AnimItem 0x28 and 0x40), AnimKey, AnimTrackInfo, AnimRotKey,
+  AnimRot, AnimEntry arrays 0x24-0x4E, AnimBonePose, AnimMask, AnimEndMsg (0xC06), AnimNodeMsg (0xC02).
+- Signature questions (symbols.txt unchanged): Fn800910FC__Fiif takes a Vec3* as its second int; AnimApply__FiPcii's
+  third int is the bone map ModelAnimate returns. fn_800914AC has exits with no return value.
+- fn_80091BF4's "%s" strings sit at retail pool offsets only once the earlier printing functions are drafted.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
