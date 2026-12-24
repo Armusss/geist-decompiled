@@ -2534,7 +2534,7 @@ int AINeoAgentSaveWrite(NeoAgentStream* s)
 }
 
 // The definition with the given name hash, or 0.
-static inline AgentTemplate* AgentFindDef(unsigned long key)
+static inline AgentTemplate* AgentFindDef(unsigned int key)
 {
     for (int i = 0; i < lbl_804D47CC; i++) {
         if (key == ((AgentTemplate*)lbl_804D47D4)[i].key) {
@@ -2584,9 +2584,8 @@ extern "C" int fn_800A2DE8(AgentSpawn* spawn, int* health, int unused1, int unus
         AgentSetHealth(&lbl_804D47D0[gNeoAgentExtraCount + slot], health);
     }
 
-    AgentSlot* agent = &lbl_804D47D0[gNeoAgentExtraCount + slot];
-    if (fn_800A1F94(AgentLiveId(agent))) {
-        return AgentLiveId(agent);
+    if (fn_800A1F94(AgentLiveId(&lbl_804D47D0[gNeoAgentExtraCount + slot]))) {
+        return AgentLiveId(&lbl_804D47D0[gNeoAgentExtraCount + slot]);
     }
     return -1;
 }
