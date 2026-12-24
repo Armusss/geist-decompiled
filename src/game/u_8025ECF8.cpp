@@ -203,7 +203,7 @@ struct Actor {
     char pad288[0x2B0 - 0x288];
     float f2B0;         // 0x2B0
     char pad2B4[0x5F4 - 0x2B4];
-    int h5F4;           // 0x5F4
+    void* h5F4;         // 0x5F4: effect
     char pad5F8[0x658 - 0x5F8];
     char zones[0x894 - 0x658];  // 0x658: ZoneList
     char animState[0x70];   // 0x894
@@ -289,7 +289,7 @@ void fn_8016D440(Vec3* angles, Vec3* v);
 int fn_8016325C(void* anim);
 int fn_8016F120(int fx, int* pos);
 void fn_8016EEF4(int fx);
-void fn_801D55CC(int h);
+void fn_801D55CC(void* effect);
 void fn_8008DE4C(int anim, int slot, int a, int b);
 void fn_80090138(int anim);
 void fn_8008F4F0(int anim, int a, float f);
