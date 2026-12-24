@@ -1772,25 +1772,25 @@ int HostFollowLineCarryUpdate(void* owner)
     void* target;
 
     int type = fn_800B26B8();
-    if (type == 4) {
+    if (type != 4) {
+        if (fn_800B1EF4(host, type) == 0) {
+            fn_800B22F8(host, type);
+            fn_800B261C(host, type, &target);
+            if (target == 0 || fn_800B22F8(host, type) > 1) {
+                RangeResetPending(host->field270);
+                return 1;
+            }
+            fn_800B2418(lbl_804DA624, host, type);
+            fn_800B1F20(host, type);
+            fn_800B1AB8(lbl_804DA628, host, type, 1);
+        }
+
+        if (fn_800B2454(host, type) == 0) {
+            fn_800B2418(lbl_804DA624, host, type);
+        }
+    } else {
         RangeResetPending(host->field270);
         return 1;
-    }
-
-    if (fn_800B1EF4(host, type) == 0) {
-        fn_800B22F8(host, type);
-        fn_800B261C(host, type, &target);
-        if (target == 0 || fn_800B22F8(host, type) > 1) {
-            RangeResetPending(host->field270);
-            return 1;
-        }
-        fn_800B2418(lbl_804DA624, host, type);
-        fn_800B1F20(host, type);
-        fn_800B1AB8(lbl_804DA628, host, type, 1);
-    }
-
-    if (fn_800B2454(host, type) == 0) {
-        fn_800B2418(lbl_804DA624, host, type);
     }
 
     target = FollowGetTargetObj(host->field270);
@@ -1798,26 +1798,24 @@ int HostFollowLineCarryUpdate(void* owner)
         return 1;
     }
 
-    if ((behaviour->flags & 4) == 0) {
+    if ((behaviour->flags & 4) != 0) {
+        if (FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
+            if ((float)rand() / lbl_804DA610 < lbl_804DA630 &&
+                fn_80162940(weapon->field894, 2) != 0 &&
+                fn_80162940(weapon->field894, 8) != 0) {
+                fn_80162610(weapon, weapon->field894, 2);
+                behaviour->mode = 2;
+            } else if (fn_80162940(weapon->field894, 1) != 0 &&
+                       fn_80162940(weapon->field894, 4) != 0) {
+                fn_80162610(weapon, weapon->field894, 1);
+                behaviour->mode = 2;
+            }
+        }
+    } else {
         behaviour->field34 = behaviour->field34 - host->field138 / host->field91c;
         if (behaviour->field34 < 0.0f &&
             FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
             return 1;
-        }
-    } else {
-        if (FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
-            if (lbl_804DA630 <= (float)rand() / lbl_804DA610 ||
-                fn_80162940((u8*)weapon + 0x894, 2) == 0 ||
-                fn_80162940((u8*)weapon + 0x894, 8) == 0) {
-                if (fn_80162940((u8*)weapon + 0x894, 1) != 0 &&
-                    fn_80162940((u8*)weapon + 0x894, 4) != 0) {
-                    fn_80162610(weapon, (u8*)weapon + 0x894, 1);
-                    behaviour->mode = 2;
-                }
-            } else {
-                fn_80162610(weapon, (u8*)weapon + 0x894, 2);
-                behaviour->mode = 2;
-            }
         }
     }
 
@@ -1888,7 +1886,7 @@ int HostFollowLineCarryUpdate(void* owner)
     if (behaviour->field14 <= 0.0f) {
         return 1;
     }
-    return OwnerValue((Owner*)host, target) < lbl_804DA624;
+    return OwnerValue((Owner*)host, target) > lbl_804DA624;
 }
 
 // 0x80293DB0: leave the carrier's drop state. Releases the movement helper,
