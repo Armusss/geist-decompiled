@@ -1242,6 +1242,19 @@ Part B:
   third int is the bone map ModelAnimate returns. fn_800914AC has exits with no return value.
 - fn_80091BF4's "%s" strings sit at retail pool offsets only once the earlier printing functions are drafted.
 
+### 2026-12-23 opus-1 p74 (Phase 1 first drafts of eight large functions; no unit flipped; Sonnet)
+- u_800265C8 fn_8002828C: first draft, 332 diffs (fmadds operand order, int->float slot order, k=0/1 code shape).
+  fn_8009FC6C concatenates into an uninitialised Mtx34, as retail does.
+- AppMain fn_80086B9C: first draft, 152 diffs. Retail passes the level buffer to AppSystemsInit__Fv (the name may
+  be wrong; not changed). FontDesc moved to include/game/fontdesc.h; AppDrawStartFrames shared with fn_80088574.
+- u_8012C5A0 fn_8012CB60: 24 diffs (saved register swap). MineTrigger also took fn_8012D2A8 from 284 to 131.
+- u_8012E648 fn_80130368: matches.
+- Msx fn_80175030: only 5 string-pool offset diffs.
+- u_801AE50C fn_801AF7EC: 92 diffs (probe-loop register order, a few stack/load-order swaps). Retail passes
+  boxes[10], one past the end, to its second ray test.
+- u_801DE7A0 fn_801DF948: 438 diffs (register names, allocator indexing forms).
+- u_80294548 fn_80294564: only 8 string-pool offset diffs.
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision
