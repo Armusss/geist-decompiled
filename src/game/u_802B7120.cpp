@@ -173,25 +173,46 @@ extern int lbl_804D3958;
 int ActorDamageHandler802B7710(Actor* a, int* data);
 
 // Lazy type-name hash: uppercase-folded characters, 31-base accumulate.
+static inline int TypeToUpper(int c)
+{
+    if (c == -1) {
+        return -1;
+    }
+    return __upper_map[(unsigned char)c];
+}
+
 static inline unsigned long TypeNameHash(const char* name)
 {
-    unsigned long hash = 0;
+    unsigned long hash;
+    int i;
 
-    if (name) {
-        const char* p = name;
-        while (*p) {
-            int c;
-            if (*p == -1)
-                c = -1;
-            else
-                c = __upper_map[(unsigned char)*p];
-            hash *= 31;
-            hash += c & 0xFF;
-            p++;
-        }
-        hash %= 0xFFFFFFFF;
+    if (name == 0) {
+        return 0;
     }
+    hash = 0;
+    for (i = 0; name[i] != 0; i++) {
+        hash *= 31;
+        hash += (unsigned char)TypeToUpper(name[i]);
+    }
+    hash %= 0xFFFFFFFF;
     return hash;
+}
+
+// Consumes the save tag from the message's byte buffer and checks it. Retail sets a 1/0 result and tests it
+// again after the branch: an inline.
+static inline int ReadSaveTag(int* data)
+{
+    if (data[3] < 4) {
+        return 0;
+    }
+    unsigned int* p = (unsigned int*)data[2];
+    data[3] += 4;
+    data[1] -= 4;
+    data[2] += 4;
+    if (*p == TypeNameHash("[HRMSAVE]")) {
+        return 1;
+    }
+    return 0;
 }
 
 int ActorMessageHandler802B7120(int msg, int* data)
@@ -223,30 +244,68 @@ int ActorMessageHandler802B7120(int msg, int* data)
         else
             data[3] = 0;
         return 1;
-    case 0x407:
-        return ActorDamageHandler802B7710(a, data);
+    case 0x7102: {
+        extra = a->extra;
+        if (extra != 0) {
+            if (data[1] < 0x48) {
+                data[4] = 0;
+                return 1;
+            }
+            unsigned long hash = TypeNameHash("[HRMSAVE]");
+            memcpy((void*)data[2], &hash, 4);
+            data[3] += 4;
+            data[1] -= 4;
+            data[2] += 4;
+            memcpy((void*)data[2], extra, 0x44);
+            data[3] += 0x44;
+            data[1] -= 0x44;
+            data[2] += 0x44;
+            return 1;
+        }
+        return 1;
+    }
+    case 0x7103: {
+        extra = a->extra;
+        if (extra != 0) {
+            if (data[3] < 0x48) {
+                data[4] = 0;
+                return 1;
+            }
+            if (!ReadSaveTag(data)) {
+                return 1;
+            }
+            memcpy(extra, (void*)data[2], 0x44);
+            data[3] -= 0x44;
+            data[2] += 0x44;
+            return 1;
+        }
+        return 1;
+    }
     case 0x41d:
         extra = a->extra;
         if (fn_80019F88(data, (void*)a) != 0)
             return 1;
-        if (data[1] != 0x79e72438)
-            return 0;
-        extra->slot = -1;
-        fn_800BDA0C((void*)a, ActorFindSendSlot802B7EFC, (void*)a);
-        if (extra->slot != -1) {
-            if (SendMsg(lbl_803C44F0[extra->slot].id, 0x400, reply) != 0 &&
-                reply[0] != 0)
-                FollowSetTargetObj(a->mem270, (void*)reply[0]);
+        switch (data[1]) {
+        case 0x79e72438:
+            extra->slot = -1;
+            fn_800BDA0C((void*)a, ActorFindSendSlot802B7EFC, (void*)a);
+            if (extra->slot != -1) {
+                if (SendMsg(lbl_803C44F0[extra->slot].id, 0x400, reply) != 0 && reply[0] != 0)
+                    FollowSetTargetObj(a->mem270, (void*)reply[0]);
+            }
+            return 1;
         }
-        return 1;
+        return 0;
     case 0x41e:
         return ActorQueryHandler802B79DC(a, data);
+    case 0x407:
+        return ActorDamageHandler802B7710(a, data);
     case 0xc14: {
         unsigned int n;
         int i;
         extra = a->extra;
-        if (data[3] != (int)0x90F54CD9)
-            return 0;
+        switch (data[3]) {
+        case (int)0x90F4B327:
         extra->remaining--;
         n = (unsigned int)extra->size >> 2;
         for (i = 0; i < n; i++) {
@@ -276,57 +335,8 @@ int ActorMessageHandler802B7120(int msg, int* data)
             ConditionSetBit(a->mem270, 9, 1);
         }
         return 0;
-    }
-    case 0x7102: {
-        const char* name;
-        unsigned long hash;
-        extra = a->extra;
-        if (extra == 0)
-            return 1;
-        if (data[1] < 0x48) {
-            data[4] = 0;
-            return 1;
         }
-        name = "[HRMSAVE]";
-        hash = TypeNameHash(name);
-        memcpy((void*)data[2], &hash, 4);
-        data[3] += 4;
-        data[1] -= 4;
-        data[2] += 4;
-        memcpy((void*)data[2], extra, 0x44);
-        data[3] += 0x44;
-        data[1] -= 0x44;
-        data[2] += 0x44;
-        return 1;
-    }
-    case 0x7103: {
-        const char* name;
-        int size;
-        int ok;
-        extra = a->extra;
-        if (extra == 0)
-            return 1;
-        size = data[3];
-        if (size < 0x48) {
-            data[4] = 0;
-            return 1;
-        }
-        if (size < 4) {
-            ok = 0;
-        } else {
-            unsigned int* p = (unsigned int*)data[2];
-            data[3] += 4;
-            data[1] -= 4;
-            data[2] += 4;
-            name = "[HRMSAVE]";
-            ok = (*p == TypeNameHash(name));
-        }
-        if (!ok)
-            return 1;
-        memcpy(extra, (void*)data[2], 0x44);
-        data[3] -= 0x44;
-        data[2] += 0x44;
-        return 1;
+        return 0;
     }
     default:
         return 0;
