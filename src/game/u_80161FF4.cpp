@@ -1600,6 +1600,19 @@ struct HudPose {
 };
 
 // Creates the HUD views and models once and resets the element.
+// Puts a HUD view above the centre of the views, looking down. Retail has this block, with the same stack vector,
+// in both fn_801656E4 and fn_80168BB8 (where its vector lies below the locals of the caller).
+static inline void HudPlaceView(int view) {
+    Vec3 dir = { 0.0f, 1.0f, 0.0f };
+    lbl_8046E14C[view].place.pos.x = dir.x * lbl_804D2F94 + lbl_803A7BC0.x;
+    lbl_8046E14C[view].place.pos.y = dir.y * lbl_804D2F94 + lbl_803A7BC0.y;
+    lbl_8046E14C[view].place.pos.z = dir.z * lbl_804D2F94 + lbl_803A7BC0.z;
+    dir.x = -dir.x;
+    dir.y = -dir.y;
+    dir.z = -dir.z;
+    fn_8009F7A8((Mtx34*)&lbl_8046E14C[view], &dir);
+}
+
 extern "C" void fn_801656E4(Hud* hud, HudElem* e) {
     if (lbl_804D4ED4 == 0) {
         fn_80169FF0();
@@ -1636,15 +1649,8 @@ extern "C" void fn_801656E4(Hud* hud, HudElem* e) {
             lbl_8046E14C[i].unk50 = 8;
             lbl_8046E14C[i].unk54 = 0x10;
             fn_8016D6A8(&lbl_8046E2DC[i]);
-            Vec3 dir = { 0.0f, 1.0f, 0.0f };
             lbl_8046E2DC[i].z = -180.0f;
-            lbl_8046E14C[i].place.pos.x = dir.x * lbl_804D2F94 + lbl_803A7BC0.x;
-            lbl_8046E14C[i].place.pos.y = dir.y * lbl_804D2F94 + lbl_803A7BC0.y;
-            lbl_8046E14C[i].place.pos.z = dir.z * lbl_804D2F94 + lbl_803A7BC0.z;
-            dir.x = -dir.x;
-            dir.y = -dir.y;
-            dir.z = -dir.z;
-            fn_8009F7A8((Mtx34*)&lbl_8046E14C[i], &dir);
+            HudPlaceView(i);
         }
         lbl_804D4ECC = 1;
     }
@@ -2574,14 +2580,14 @@ extern "C" void fn_80168988(int model, int alpha, char* bones, int anim) {
 
     lbl_804D4F1C = ModelBoneCount(model);
     if (lbl_804D4F1C > -1) {
-        float m[4][4];
-        MtxSetEuler((Mtx34*)m, &lbl_8046E3DC);
-        ((PlaceF*)m)->pos.x = 0.0f;
-        ((PlaceF*)m)->pos.y = 0.0f;
-        ((PlaceF*)m)->pos.z = 0.0f;
+        Mtx34 m;
+        MtxSetEuler(&m, &lbl_8046E3DC);
+        ((PlaceF*)&m)->pos.x = 0.0f;
+        ((PlaceF*)&m)->pos.y = 0.0f;
+        ((PlaceF*)&m)->pos.z = 0.0f;
         pose = ModelAnimate(model, bones, 1);
         AnimApply(anim, bones, (int)pose, ModelBoneCount(model));
-        ModelSetMatrix(model, (Mtx34*)m, bones);
+        ModelSetMatrix(model, &m, bones);
         pose = (char*)fn_8003A1F0(model, bones, pose);
     } else {
         pose = 0;
@@ -2658,14 +2664,7 @@ extern "C" int fn_80168BB8(Hud* hud, HudElem* e, int arg, int view) {
         health = hud->unk1500 / HudMusicLimit();
     }
 
-    Vec3 dir = { 0.0f, 1.0f, 0.0f };
-    lbl_8046E14C[view].place.pos.x = dir.x * lbl_804D2F94 + lbl_803A7BC0.x;
-    lbl_8046E14C[view].place.pos.y = dir.y * lbl_804D2F94 + lbl_803A7BC0.y;
-    lbl_8046E14C[view].place.pos.z = dir.z * lbl_804D2F94 + lbl_803A7BC0.z;
-    dir.x = -dir.x;
-    dir.y = -dir.y;
-    dir.z = -dir.z;
-    fn_8009F7A8((Mtx34*)&lbl_8046E14C[view], &dir);
+    HudPlaceView(view);
 
     if (inHost) {
         float pulse = 1.0f;
@@ -2721,17 +2720,18 @@ extern "C" int fn_80168BB8(Hud* hud, HudElem* e, int arg, int view) {
 
     if (arg == 0 && lbl_804D2F98 != 0) {
         Vec3 lightDir = { 0.0f, 0.8f, 0.2f };
-        int weapon;
         short model;
+        char* frames;
+        int weapon;
         if (hud->unk68 != -1) {
             weapon = hud->unk68;
             model = hud->unk26E4->unk84->unkE8;
-            char* frames = ModelAnimate(model, hud->unk140C, 1);
+            frames = ModelAnimate(model, hud->unk140C, 1);
             AnimApply(hud->unkD4, hud->unk140C, (int)frames, ModelBoneCount(model));
         } else {
             model = hud->unk58;
             weapon = fn_80064608(hud, 6);
-            char* frames = ModelAnimate(model, hud->unk140C, 1);
+            frames = ModelAnimate(model, hud->unk140C, 1);
             AnimApply(hud->unkD4, hud->unk140C, (int)frames, ModelBoneCount(model));
         }
         switch (hud->unk78) {
@@ -2748,10 +2748,10 @@ extern "C" int fn_80168BB8(Hud* hud, HudElem* e, int arg, int view) {
         case 1: {
             PlaceQuery query;
             Mtx34 m;
-            int own[3];
-            int other[3];
             Vec3 ownDir;
             Vec3 otherDir;
+            int own[3];
+            int other[3];
             query.unk04 = 0;
             SendMsg(hud->unk1BA0->id, 0x402, &query);
             ActorGetMatrix(&m, (Actor*)&query.place);
@@ -2782,10 +2782,10 @@ extern "C" int fn_80168BB8(Hud* hud, HudElem* e, int arg, int view) {
         PlaceF* bones = fn_800644B4(hud, 1, weapon, PlayerInHost((Actor*)hud));
         if (lbl_804D4F04 != 0) {
             char* map = ModelAnimate(hud->unk54, 0, 0);
-            int bone = (u8)map[hud->unk12B4];
-            lbl_803A7BF0.x = (int)bones[bone].pos.x;
-            lbl_803A7BF0.y = (int)bones[bone].pos.y;
-            lbl_803A7BF0.z = (int)bones[bone].pos.z;
+            Vec3* pos = &bones[(u8)map[hud->unk12B4]].pos;
+            lbl_803A7BF0.x = (int)pos->x;
+            lbl_803A7BF0.y = (int)pos->y;
+            lbl_803A7BF0.z = (int)pos->z;
         } else {
             lbl_803A7BE4.x = (int)bones[0].pos.x;
             lbl_803A7BE4.y = (int)bones[0].pos.y;
@@ -2820,12 +2820,9 @@ extern "C" int fn_80168BB8(Hud* hud, HudElem* e, int arg, int view) {
         }
         msg.lights.light[0].color[3] = lbl_804D4EE8 / 255.0f;
         msg.lights.light[0].unk38 = -0x20;
-        msg.lights.light[0].dir.x = lightDir.x;
-        msg.lights.light[0].dir.y = lightDir.y;
-        msg.lights.light[0].dir.z = lightDir.z;
-        msg.lights.specDir.x = lightDir.x;
-        msg.lights.specDir.y = lightDir.y;
-        msg.lights.specDir.z = lightDir.z;
+        msg.lights.specDir.x = msg.lights.light[0].dir.x = lightDir.x;
+        msg.lights.specDir.y = msg.lights.light[0].dir.y = lightDir.y;
+        msg.lights.specDir.z = msg.lights.light[0].dir.z = lightDir.z;
 
         if (inHost) {
             fn_800071CC(lbl_804D4EF8, lbl_804D4EFC);
@@ -2849,9 +2846,11 @@ extern "C" int fn_80168BB8(Hud* hud, HudElem* e, int arg, int view) {
                 msg.lights.ambient[3] = 1;
                 msg.lights.light[0].color[3] = 0.01f;
             }
+            int node;
+            int old;
             if (lbl_804D4EDC == 0) {
-                int node = AssetFind(0xD9044CBB, 0x50EC64DA);
-                int old = fn_800388A4(weapon, node);
+                node = AssetFind(0xD9044CBB, 0x50EC64DA);
+                old = fn_800388A4(weapon, node);
                 ModelNodeSetup(weapon, node, 1, 1);
                 fn_8006228C(hud, weapon, hud->unk120, bones, &msg, 0, 1.0f);
                 ModelNodeSetup(weapon, node, old, 1);
@@ -2860,8 +2859,8 @@ extern "C" int fn_80168BB8(Hud* hud, HudElem* e, int arg, int view) {
                 ModelNodeSetup(weapon, node, 1, 1);
                 ModelNodeSetup(weapon, node, old, 1);
             } else if (lbl_804D4EDC == 1) {
-                int node = AssetFind(0xD9044CBB, 0x50EC64DA);
-                int old = fn_800388A4(weapon, node);
+                node = AssetFind(0xD9044CBB, 0x50EC64DA);
+                old = fn_800388A4(weapon, node);
                 ModelNodeSetup(weapon, node, 1, 1);
                 int flies = AssetFind(0xD9044CBB, 0x098E3BF0);
                 int oldFlies = fn_800388A4(weapon, node);  // retail asks for the first node again
@@ -2870,8 +2869,8 @@ extern "C" int fn_80168BB8(Hud* hud, HudElem* e, int arg, int view) {
                 ModelNodeSetup(weapon, node, old, 1);
                 ModelNodeSetup(weapon, flies, oldFlies, 1);
             } else {
-                int node = AssetFind(0xD9044CBB, 0x098E3BF0);
-                int old = fn_800388A4(weapon, node);
+                node = AssetFind(0xD9044CBB, 0x098E3BF0);
+                old = fn_800388A4(weapon, node);
                 ModelNodeSetup(weapon, node, 1, 1);
                 fn_8006228C(hud, weapon, hud->unk120, bones, &msg, 1, 1.0f);
                 ModelNodeSetup(weapon, node, old, 1);
