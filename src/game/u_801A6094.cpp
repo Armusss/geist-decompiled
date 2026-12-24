@@ -900,15 +900,18 @@ int GeistA28A4StateQuery(Actor* actor) {
         return 7;
 
     if (ai->unk0C != actor->unk288) {
-        if (actor->unk288 == 3)
-            return 0x10;
-        if (actor->unk288 > 0 && actor->unk288 < 3)
+        switch (actor->unk288) {
+        case 1:
+        case 2:
             return 0x0f;
-        if (MemFlagIsSet(&actor->conditions, 0x0f) != 0)
-            return 3;
-        if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
-            return 2;
-        return 0;
+        case 3:
+            return 0x10;
+        case 0:
+        default:
+            if (MemFlagIsSet(&actor->conditions, 0x0f) != 0)
+                return 3;
+            return MemFlagIsSet(&actor->conditions, 0x0e) != 0 ? 2 : 0;
+        }
     }
 
     if (ai->state < 2) {
