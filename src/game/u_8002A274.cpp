@@ -3022,10 +3022,10 @@ extern "C" int fn_80032D34(Vec3* org, void* b, Rec18* p18, Mtx34* p30, int count
 // Half size and centre of a box {min, max}; used for both boxes of fn_80032FD4.
 inline void BoxHalfCenter(Vec3* half, Vec3* center, const CollBox* box) {
     half->x = 0.5f * (box->max.x - box->min.x);
-    center->x = box->max.x - half->x;
     half->y = 0.5f * (box->max.y - box->min.y);
-    center->y = box->max.y - half->y;
     half->z = 0.5f * (box->max.z - box->min.z);
+    center->x = box->max.x - half->x;
+    center->y = box->max.y - half->y;
     center->z = box->max.z - half->z;
 }
 
