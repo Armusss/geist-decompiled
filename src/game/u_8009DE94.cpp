@@ -30,11 +30,6 @@ struct ActorMtx { int m[12]; };
 
 extern "C" void fn_800E0CB8(int* out, int* in = 0);
 
-extern const float lbl_804D6AA0;  // Q12 fixed-point -> float scale
-extern const float lbl_804D6AA4;  // float -> Q12 fixed-point scale (4096.0f)
-extern const float lbl_804D6AB0;  // epsilon
-extern const float lbl_804D6AB4;  // 0.0f
-extern const float lbl_804D6AB8;  // 1.0f
 extern Vec3 lbl_80398628[3];  // default orthonormal right/up/forward basis
 extern int lbl_80449038[12];  // shared global Q12 3x4 transform
 
@@ -58,7 +53,7 @@ void MtxInvert(Mtx34* dst, Mtx34* src)
     c = p->m[4] * p->m[8] - p->m[5] * p->m[7];
     det = p->m[2] * (p->m[3] * p->m[7] - p->m[4] * p->m[6]) +
           (p->m[0] * c - p->m[1] * (p->m[3] * p->m[8] - p->m[5] * p->m[6]));
-    if (lbl_804D6AB0 <= fabsf(det)) {
+    if (1.1920929e-7f <= fabsf(det)) {
         dst->m[0] = c / det;
         dst->m[1] = -(p->m[1] * p->m[8] - p->m[7] * p->m[2]) / det;
         dst->m[2] = (p->m[1] * p->m[5] - p->m[4] * p->m[2]) / det;
@@ -81,11 +76,11 @@ void MtxInvert(Mtx34* dst, Mtx34* src)
 
 static inline void NormalizeVec3(Vec3* v)
 {
-    if (fabsf(v->x) <= lbl_804D6AB0 && fabsf(v->y) <= lbl_804D6AB0 &&
-        fabsf(v->z) <= lbl_804D6AB0) {
-        v->x = lbl_804D6AB4;
-        v->y = lbl_804D6AB4;
-        v->z = lbl_804D6AB4;
+    if (fabsf(v->x) <= 1.1920929e-7f && fabsf(v->y) <= 1.1920929e-7f &&
+        fabsf(v->z) <= 1.1920929e-7f) {
+        v->x = 0.0f;
+        v->y = 0.0f;
+        v->z = 0.0f;
     } else {
         float s = 1.0f / sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);
         v->x = v->x * s;
@@ -112,10 +107,10 @@ void BasisFromVecs(float* out, Vec3* right, Vec3* up, Vec3* fwd)
                 a = *right;
                 NormalizeVec3(&a);
                 if (fabsf(a.x * lbl_80398628[2].x + a.y * lbl_80398628[2].y +
-                          a.z * lbl_80398628[2].z) <= lbl_804D6AB8) {
+                          a.z * lbl_80398628[2].z) <= 0.9f) {
                     b.x = -a.y;
                     b.y = a.x;
-                    b.z = lbl_804D6AB4;
+                    b.z = 0.0f;
                 } else {
                     b = lbl_80398628[1];
                 }
@@ -132,10 +127,10 @@ void BasisFromVecs(float* out, Vec3* right, Vec3* up, Vec3* fwd)
             NormalizeVec3(&c);
             if (right == 0) {
                 if (fabsf(c.x * lbl_80398628[2].x + c.y * lbl_80398628[2].y +
-                          c.z * lbl_80398628[2].z) <= lbl_804D6AB8) {
+                          c.z * lbl_80398628[2].z) <= 0.9f) {
                     a.x = c.y;
                     a.y = -c.x;
-                    a.z = lbl_804D6AB4;
+                    a.z = 0.0f;
                 } else {
                     a = lbl_80398628[0];
                 }
@@ -157,10 +152,10 @@ void BasisFromVecs(float* out, Vec3* right, Vec3* up, Vec3* fwd)
         if (fwd == 0) {
             if (right == 0) {
                 if (fabsf(b.x * lbl_80398628[2].x + b.y * lbl_80398628[2].y +
-                          b.z * lbl_80398628[2].z) <= lbl_804D6AB8) {
+                          b.z * lbl_80398628[2].z) <= 0.9f) {
                     a.x = b.y;
                     a.y = -b.x;
-                    a.z = lbl_804D6AB4;
+                    a.z = 0.0f;
                 } else {
                     a = lbl_80398628[0];
                 }
@@ -180,10 +175,10 @@ void BasisFromVecs(float* out, Vec3* right, Vec3* up, Vec3* fwd)
             NormalizeVec3(&c);
             if (right == 0) {
                 if (fabsf(c.x * lbl_80398628[2].x + c.y * lbl_80398628[2].y +
-                          c.z * lbl_80398628[2].z) <= lbl_804D6AB8) {
+                          c.z * lbl_80398628[2].z) <= 0.9f) {
                     a.x = c.y;
                     a.y = -c.x;
-                    a.z = lbl_804D6AB4;
+                    a.z = 0.0f;
                 } else {
                     a = lbl_80398628[0];
                 }
@@ -265,15 +260,15 @@ void ActorGetMatrix(Mtx34* mtx, Actor* actor)
 {
     ActorMtx* src = (ActorMtx*)actor;
 
-    mtx->m[0] = lbl_804D6AA0 * (float)src->m[0];
-    mtx->m[1] = lbl_804D6AA0 * (float)src->m[1];
-    mtx->m[2] = lbl_804D6AA0 * (float)src->m[2];
-    mtx->m[3] = lbl_804D6AA0 * (float)src->m[3];
-    mtx->m[4] = lbl_804D6AA0 * (float)src->m[4];
-    mtx->m[5] = lbl_804D6AA0 * (float)src->m[5];
-    mtx->m[6] = lbl_804D6AA0 * (float)src->m[6];
-    mtx->m[7] = lbl_804D6AA0 * (float)src->m[7];
-    mtx->m[8] = lbl_804D6AA0 * (float)src->m[8];
+    mtx->m[0] = (1.0f / 4096.0f) * (float)src->m[0];
+    mtx->m[1] = (1.0f / 4096.0f) * (float)src->m[1];
+    mtx->m[2] = (1.0f / 4096.0f) * (float)src->m[2];
+    mtx->m[3] = (1.0f / 4096.0f) * (float)src->m[3];
+    mtx->m[4] = (1.0f / 4096.0f) * (float)src->m[4];
+    mtx->m[5] = (1.0f / 4096.0f) * (float)src->m[5];
+    mtx->m[6] = (1.0f / 4096.0f) * (float)src->m[6];
+    mtx->m[7] = (1.0f / 4096.0f) * (float)src->m[7];
+    mtx->m[8] = (1.0f / 4096.0f) * (float)src->m[8];
     mtx->m[9] = (float)src->m[9];
     mtx->m[10] = (float)src->m[10];
     mtx->m[11] = (float)src->m[11];
@@ -288,15 +283,15 @@ void PlacementToMatrix(Mtx34* mtx, PlaceF* place)
     int* dst = (int*)mtx;
     float* src = (float*)place;
 
-    dst[0] = (int)(lbl_804D6AA4 * src[0]);
-    dst[1] = (int)(lbl_804D6AA4 * src[1]);
-    dst[2] = (int)(lbl_804D6AA4 * src[2]);
-    dst[3] = (int)(lbl_804D6AA4 * src[3]);
-    dst[4] = (int)(lbl_804D6AA4 * src[4]);
-    dst[5] = (int)(lbl_804D6AA4 * src[5]);
-    dst[6] = (int)(lbl_804D6AA4 * src[6]);
-    dst[7] = (int)(lbl_804D6AA4 * src[7]);
-    dst[8] = (int)(lbl_804D6AA4 * src[8]);
+    dst[0] = (int)(4096.0f * src[0]);
+    dst[1] = (int)(4096.0f * src[1]);
+    dst[2] = (int)(4096.0f * src[2]);
+    dst[3] = (int)(4096.0f * src[3]);
+    dst[4] = (int)(4096.0f * src[4]);
+    dst[5] = (int)(4096.0f * src[5]);
+    dst[6] = (int)(4096.0f * src[6]);
+    dst[7] = (int)(4096.0f * src[7]);
+    dst[8] = (int)(4096.0f * src[8]);
     dst[9] = (int)src[9];
     dst[10] = (int)src[10];
     dst[11] = (int)src[11];
@@ -527,13 +522,12 @@ extern "C" void fn_8009F76C(int* m)
     m[11] = 0;
 }
 
-extern const float lbl_804D6ABC;  // 1.0f
 
 // Non-zero when any component of v is larger in magnitude than the epsilon.
 static inline int Vec3NonZero(const Vec3* v)
 {
-    return (lbl_804D6AB0 < fabsf(v->x)) + (lbl_804D6AB0 < fabsf(v->y)) +
-           (lbl_804D6AB0 < fabsf(v->z));
+    return (1.1920929e-7f < fabsf(v->x)) + (1.1920929e-7f < fabsf(v->y)) +
+           (1.1920929e-7f < fabsf(v->z));
 }
 
 // Build an orthonormal float basis from a forward direction. The direction is
@@ -553,23 +547,23 @@ extern "C" void fn_8009F7A8(Mtx34* m, const Vec3* dir)
         fwd.y = fwd.y * s;
         fwd.z = fwd.z * s;
     } else {
-        fwd.x = lbl_804D6AB4;
-        fwd.y = lbl_804D6AB4;
-        fwd.z = lbl_804D6AB4;
+        fwd.x = 0.0f;
+        fwd.y = 0.0f;
+        fwd.z = 0.0f;
     }
 
     m->m[3] = fwd.x;
     m->m[4] = fwd.y;
     m->m[5] = fwd.z;
 
-    if (fwd.y == lbl_804D6AB4 && fwd.x == lbl_804D6AB4) {
-        right.x = lbl_804D6ABC;
-        right.y = lbl_804D6AB4;
-        right.z = lbl_804D6AB4;
+    if (fwd.y == 0.0f && fwd.x == 0.0f) {
+        right.x = 1.0f;
+        right.y = 0.0f;
+        right.z = 0.0f;
     } else {
         right.x = fwd.y;
         right.y = -fwd.x;
-        right.z = lbl_804D6AB4;
+        right.z = 0.0f;
         if (Vec3NonZero(&right)) {
             s = 1.0f / sqrtf(right.x * right.x + right.y * right.y +
                              right.z * right.z);
@@ -577,9 +571,9 @@ extern "C" void fn_8009F7A8(Mtx34* m, const Vec3* dir)
             right.y = right.y * s;
             right.z = right.z * s;
         } else {
-            right.x = lbl_804D6AB4;
-            right.y = lbl_804D6AB4;
-            right.z = lbl_804D6AB4;
+            right.x = 0.0f;
+            right.y = 0.0f;
+            right.z = 0.0f;
         }
     }
 
@@ -603,7 +597,7 @@ void MtxSetAxisAngle(Mtx34* m, Vec3* axis, float angle)
     float x = axis->x;
     float y = axis->y;
     float z = axis->z;
-    float k = lbl_804D6ABC - c;
+    float k = 1.0f - c;
     float xs = x * s;
     float ys = y * s;
     float zs = z * s;
@@ -617,9 +611,9 @@ void MtxSetAxisAngle(Mtx34* m, Vec3* axis, float angle)
     m->m[2] = k * (x * z) + ys;
     m->m[7] = k * (y * z) + xs;
     m->m[5] = k * (y * z) - xs;
-    m->m[9] = lbl_804D6AB4;
-    m->m[10] = lbl_804D6AB4;
-    m->m[11] = lbl_804D6AB4;
+    m->m[9] = 0.0f;
+    m->m[10] = 0.0f;
+    m->m[11] = 0.0f;
 }
 
 extern "C" void fn_800A0FC4(float* out, const float* in);
@@ -642,7 +636,7 @@ void MtxSetEuler(Mtx34* m, Vec3* euler)
     float sz, sx, cz, cx, sy, cy;
 
     SetAnglePair(zx, euler->z, euler->x);
-    SetAnglePair(y0, euler->y, lbl_804D6AB4);
+    SetAnglePair(y0, euler->y, 0.0f);
 
     fn_800A0FC4(zx, zx);
     fn_800A0FC4(y0, y0);
@@ -670,9 +664,6 @@ void MtxSetEuler(Mtx34* m, Vec3* euler)
     m->m[8] = cx * cy;
 }
 
-extern const float lbl_804D6AC0;  // -1.0f
-extern const float lbl_804D6AC4;  // pi / 2
-extern const float lbl_804D6AC8;  // -pi / 2
 extern "C" float fn_800A109C(float x);           // acos
 extern "C" float fn_800A1128(float y, float x);  // atan2
 
@@ -681,19 +672,19 @@ extern "C" float fn_800A1128(float y, float x);  // atan2
 // pin z and derive y from the first row instead.
 void MtxGetEuler(Vec3* angles, Mtx34* mtx)
 {
-    if (mtx->m[5] < lbl_804D6ABC) {
-        if (mtx->m[5] > lbl_804D6AC0) {
+    if (mtx->m[5] < 1.0f) {
+        if (mtx->m[5] > -1.0f) {
             angles->z = fn_800A1128(-mtx->m[3], mtx->m[4]);
-            angles->x = lbl_804D6AC4 - fn_800A109C(mtx->m[5]);
+            angles->x = 90.0f - fn_800A109C(mtx->m[5]);
             angles->y = fn_800A1128(-mtx->m[2], mtx->m[8]);
         } else {
-            angles->z = lbl_804D6AB4;
-            angles->x = lbl_804D6AC8;
+            angles->z = 0.0f;
+            angles->x = -90.0f;
             angles->y = fn_800A1128(mtx->m[1], mtx->m[0]);
         }
     } else {
-        angles->z = lbl_804D6AB4;
-        angles->x = lbl_804D6AC4;
+        angles->z = 0.0f;
+        angles->x = 90.0f;
         angles->y = fn_800A1128(-mtx->m[1], mtx->m[0]);
     }
 }
@@ -866,7 +857,7 @@ extern "C" void fn_800A02C0(Vec3* arr, const Vec3* v, int index)
 // rotation basis.
 void Mtx34SetTranslation(Mtx34* m, const Vec3* v)
 {
-    float zero = lbl_804D6AB4;
+    float zero = 0.0f;
 
     m->m[0] = v->x;
     m->m[1] = zero;
@@ -887,18 +878,18 @@ void LinkInfoInit(void* p)
 {
     Mtx34* m = (Mtx34*)p;
 
-    m->m[0] = lbl_804D6ABC;
-    m->m[1] = lbl_804D6AB4;
-    m->m[2] = lbl_804D6AB4;
-    m->m[3] = lbl_804D6AB4;
-    m->m[4] = lbl_804D6ABC;
-    m->m[5] = lbl_804D6AB4;
-    m->m[6] = lbl_804D6AB4;
-    m->m[7] = lbl_804D6AB4;
-    m->m[8] = lbl_804D6ABC;
-    m->m[9] = lbl_804D6AB4;
-    m->m[10] = lbl_804D6AB4;
-    m->m[11] = lbl_804D6AB4;
+    m->m[0] = 1.0f;
+    m->m[1] = 0.0f;
+    m->m[2] = 0.0f;
+    m->m[3] = 0.0f;
+    m->m[4] = 1.0f;
+    m->m[5] = 0.0f;
+    m->m[6] = 0.0f;
+    m->m[7] = 0.0f;
+    m->m[8] = 1.0f;
+    m->m[9] = 0.0f;
+    m->m[10] = 0.0f;
+    m->m[11] = 0.0f;
 }
 
 // Clear a 3x4 float matrix to all zeroes.
@@ -906,22 +897,20 @@ void LinkInfoClear(void* p)
 {
     Mtx34* m = (Mtx34*)p;
 
-    m->m[0] = lbl_804D6AB4;
-    m->m[1] = lbl_804D6AB4;
-    m->m[2] = lbl_804D6AB4;
-    m->m[3] = lbl_804D6AB4;
-    m->m[4] = lbl_804D6AB4;
-    m->m[5] = lbl_804D6AB4;
-    m->m[6] = lbl_804D6AB4;
-    m->m[7] = lbl_804D6AB4;
-    m->m[8] = lbl_804D6AB4;
-    m->m[9] = lbl_804D6AB4;
-    m->m[10] = lbl_804D6AB4;
-    m->m[11] = lbl_804D6AB4;
+    m->m[0] = 0.0f;
+    m->m[1] = 0.0f;
+    m->m[2] = 0.0f;
+    m->m[3] = 0.0f;
+    m->m[4] = 0.0f;
+    m->m[5] = 0.0f;
+    m->m[6] = 0.0f;
+    m->m[7] = 0.0f;
+    m->m[8] = 0.0f;
+    m->m[9] = 0.0f;
+    m->m[10] = 0.0f;
+    m->m[11] = 0.0f;
 }
 
-extern const float lbl_804D6AD0;  // 0.5f: half-angle factor
-extern const float lbl_804D6AD4;  // 0.0f
 extern "C" void fn_800A0FC4(float* out, const float* in);
 
 // Build a quaternion from an axis and an angle: xyz = axis * sin(a/2), w = cos(a/2).
@@ -930,8 +919,8 @@ extern "C" void fn_800A039C(float angle, float* out, const Vec3* axis)
 {
     float sc[3];  // in: half angle; out: sc[0] = sin, sc[2] = cos
 
-    sc[0] = lbl_804D6AD0 * angle;
-    sc[1] = lbl_804D6AD4;
+    sc[0] = 0.5f * angle;
+    sc[1] = 0.0f;
     fn_800A0FC4(sc, sc);
     float s = sc[0];
     out[0] = axis->x * s;
@@ -940,8 +929,6 @@ extern "C" void fn_800A039C(float angle, float* out, const Vec3* axis)
     out[3] = sc[2];
 }
 
-extern const float lbl_804D6AE0;  // 1/4096: Q12 fixed-point -> float
-extern const float lbl_804D6AE4;  // 4096.0f: float -> Q12 fixed-point
 extern "C" void PSQUATNormalize(float* dst, float* src);
 extern "C" double sqrt(double);
 
@@ -1016,19 +1003,17 @@ extern "C" void fn_800A0420(int* out, const int* in)
             break;
         }
     }
-    q[0] = lbl_804D6AE0 * (float)out[0];
-    q[1] = lbl_804D6AE0 * (float)out[1];
-    q[2] = lbl_804D6AE0 * (float)out[2];
-    q[3] = lbl_804D6AE0 * (float)out[3];
+    q[0] = (1.0f / 4096.0f) * (float)out[0];
+    q[1] = (1.0f / 4096.0f) * (float)out[1];
+    q[2] = (1.0f / 4096.0f) * (float)out[2];
+    q[3] = (1.0f / 4096.0f) * (float)out[3];
     PSQUATNormalize(q, q);
-    out[0] = (int)(lbl_804D6AE4 * q[0]);
-    out[1] = (int)(lbl_804D6AE4 * q[1]);
-    out[2] = (int)(lbl_804D6AE4 * q[2]);
-    out[3] = (int)(lbl_804D6AE4 * q[3]);
+    out[0] = (int)(4096.0f * q[0]);
+    out[1] = (int)(4096.0f * q[1]);
+    out[2] = (int)(4096.0f * q[2]);
+    out[3] = (int)(4096.0f * q[3]);
 }
 
-extern const float lbl_804D6AD8;  // 1.0f
-extern const float lbl_804D6ADC;  // 2.0f
 
 // Build a Q12 fixed-point 3x3 rotation matrix (row-major, nine words) from a
 // Q12 quaternion (x, y, z, w). The products are Q24, so the unit term is
@@ -1080,15 +1065,15 @@ void BoneWorldMatrix(Mtx34* m, Bone* bone, float* pos)
     float zz = z * z;
     float zw = z * w;
 
-    m->m[0] = -(lbl_804D6ADC * (yy + zz) - lbl_804D6AD8);
-    m->m[1] = lbl_804D6ADC * (xy - zw);
-    m->m[2] = lbl_804D6ADC * (xz + yw);
-    m->m[3] = lbl_804D6ADC * (xy + zw);
-    m->m[4] = -(lbl_804D6ADC * (xx + zz) - lbl_804D6AD8);
-    m->m[5] = lbl_804D6ADC * (yz - xw);
-    m->m[6] = lbl_804D6ADC * (xz - yw);
-    m->m[7] = lbl_804D6ADC * (yz + xw);
-    m->m[8] = -(lbl_804D6ADC * (xx + yy) - lbl_804D6AD8);
+    m->m[0] = -(2.0f * (yy + zz) - 1.0f);
+    m->m[1] = 2.0f * (xy - zw);
+    m->m[2] = 2.0f * (xz + yw);
+    m->m[3] = 2.0f * (xy + zw);
+    m->m[4] = -(2.0f * (xx + zz) - 1.0f);
+    m->m[5] = 2.0f * (yz - xw);
+    m->m[6] = 2.0f * (xz - yw);
+    m->m[7] = 2.0f * (yz + xw);
+    m->m[8] = -(2.0f * (xx + yy) - 1.0f);
     m->m[9] = pos[0];
     m->m[10] = pos[1];
     m->m[11] = pos[2];
@@ -1110,14 +1095,14 @@ void BoneSetMatrix(void* outQuat, Mtx34* m)
     float s;
     int axis;
 
-    if (trace > lbl_804D6AD4) {
-        n = lbl_804D6AD8 + trace;
-        len = lbl_804D6AD4;
-        if (lbl_804D6AD4 < n) {
+    if (trace > 0.0f) {
+        n = 1.0f + trace;
+        len = 0.0f;
+        if (0.0f < n) {
             len = sqrtf(n);
         }
-        s = lbl_804D6AD0 / len;
-        q[3] = lbl_804D6AD0 * len;
+        s = 0.5f / len;
+        q[3] = 0.5f * len;
         q[0] = s * (m->m[7] - m->m[5]);
         q[1] = s * (m->m[2] - m->m[6]);
         q[2] = s * (m->m[3] - m->m[1]);
@@ -1128,37 +1113,37 @@ void BoneSetMatrix(void* outQuat, Mtx34* m)
         }
         switch (axis) {
         case 0:
-            n = lbl_804D6AD8 + m0 - m4 - m8;
-            len = lbl_804D6AD4;
-            if (lbl_804D6AD4 < n) {
+            n = 1.0f + m0 - m4 - m8;
+            len = 0.0f;
+            if (0.0f < n) {
                 len = sqrtf(n);
             }
-            s = lbl_804D6AD0 / len;
-            q[0] = lbl_804D6AD0 * len;
+            s = 0.5f / len;
+            q[0] = 0.5f * len;
             q[1] = s * (m->m[3] + m->m[1]);
             q[2] = s * (m->m[6] + m->m[2]);
             q[3] = s * (m->m[7] - m->m[5]);
             break;
         case 1:
-            n = lbl_804D6AD8 + m4 - m8 - m0;
-            len = lbl_804D6AD4;
-            if (lbl_804D6AD4 < n) {
+            n = 1.0f + m4 - m8 - m0;
+            len = 0.0f;
+            if (0.0f < n) {
                 len = sqrtf(n);
             }
-            s = lbl_804D6AD0 / len;
-            q[1] = lbl_804D6AD0 * len;
+            s = 0.5f / len;
+            q[1] = 0.5f * len;
             q[2] = s * (m->m[7] + m->m[5]);
             q[0] = s * (m->m[1] + m->m[3]);
             q[3] = s * (m->m[2] - m->m[6]);
             break;
         case 2:
-            n = lbl_804D6AD8 + m8 - m0 - m4;
-            len = lbl_804D6AD4;
-            if (lbl_804D6AD4 < n) {
+            n = 1.0f + m8 - m0 - m4;
+            len = 0.0f;
+            if (0.0f < n) {
                 len = sqrtf(n);
             }
-            s = lbl_804D6AD0 / len;
-            q[2] = lbl_804D6AD0 * len;
+            s = 0.5f / len;
+            q[2] = 0.5f * len;
             q[0] = s * (m->m[2] + m->m[6]);
             q[1] = s * (m->m[5] + m->m[7]);
             q[3] = s * (m->m[3] - m->m[1]);
@@ -1189,7 +1174,7 @@ void QuatRotateVec(Vec3* out, float* q, Vec3* v)
     conj[1] = -q[1];
     conj[2] = -q[2];
     conj[3] = q[3];
-    SetQuat(p, v->x, v->y, v->z, lbl_804D6AD4);
+    SetQuat(p, v->x, v->y, v->z, 0.0f);
 
     PSQUATMultiply(p, conj, tmp);
     PSQUATMultiply(q, tmp, conj);
@@ -1212,7 +1197,7 @@ void QuatRotateVecNorm(Vec3* out, float* q, Vec3* v)
     conj[2] = -q[2];
     conj[3] = q[3];
     PSQUATNormalize(conj, conj);
-    SetQuat(p, v->x, v->y, v->z, lbl_804D6AD4);
+    SetQuat(p, v->x, v->y, v->z, 0.0f);
 
     PSQUATMultiply(p, conj, tmp);
     PSQUATMultiply(q, tmp, conj);
@@ -1240,15 +1225,15 @@ void BoneGetMatrix(Mtx34* m, void* qv)
     float zz = z * z;
     float zw = z * w;
 
-    m->m[0] = -(lbl_804D6ADC * (yy + zz) - lbl_804D6AD8);
-    m->m[1] = lbl_804D6ADC * (xy - zw);
-    m->m[2] = lbl_804D6ADC * (xz + yw);
-    m->m[3] = lbl_804D6ADC * (xy + zw);
-    m->m[4] = -(lbl_804D6ADC * (xx + zz) - lbl_804D6AD8);
-    m->m[5] = lbl_804D6ADC * (yz - xw);
-    m->m[6] = lbl_804D6ADC * (xz - yw);
-    m->m[7] = lbl_804D6ADC * (yz + xw);
-    m->m[8] = -(lbl_804D6ADC * (xx + yy) - lbl_804D6AD8);
+    m->m[0] = -(2.0f * (yy + zz) - 1.0f);
+    m->m[1] = 2.0f * (xy - zw);
+    m->m[2] = 2.0f * (xz + yw);
+    m->m[3] = 2.0f * (xy + zw);
+    m->m[4] = -(2.0f * (xx + zz) - 1.0f);
+    m->m[5] = 2.0f * (yz - xw);
+    m->m[6] = 2.0f * (xz - yw);
+    m->m[7] = 2.0f * (yz + xw);
+    m->m[8] = -(2.0f * (xx + yy) - 1.0f);
 }
 
 // Angles in this file are degrees. The cosine is evaluated as the odd Taylor
@@ -1277,16 +1262,16 @@ static inline float CosSeries(float deg)
     float u7;
     float u9;
 
-    p = fabsf(deg) * lbl_804D6AF0;
-    wrapped = p - ((p + lbl_804D6AFC) - lbl_804D6AFC);
-    u = fabsf(wrapped - lbl_804D6AF8 * lbl_804D6B00) - lbl_804D6B00;
+    p = fabsf(deg) * (1.0f / 360.0f);
+    wrapped = p - ((p + 12582912.0f) - 12582912.0f);
+    u = fabsf(wrapped - 2.0f * 0.25f) - 0.25f;
     u2 = u * u;
     u3 = u * u2;
     u5 = u3 * u2;
     u7 = u5 * u2;
     u9 = u7 * u2;
-    return u9 * lbl_804D6B14 + u7 * lbl_804D6B10 + u5 * lbl_804D6B0C
-         + u3 * lbl_804D6B08 + u * lbl_804D6B04;
+    return u9 * 39.71066f + u7 * -76.57496f + u5 * 81.602226f
+         + u3 * -41.34167f + u * 6.283185f;
 }
 
 // out[0..1] become the sines of the two angles, out[2..3] their cosines.
@@ -1295,20 +1280,12 @@ extern "C" void fn_800A0FC4(float* out, const float* in)
     float a0 = in[0];
     float a1 = in[1];
 
-    out[0] = CosSeries(a0 - lbl_804D6AF4);
-    out[1] = CosSeries(a1 - lbl_804D6AF4);
+    out[0] = CosSeries(a0 - 90.0f);
+    out[1] = CosSeries(a1 - 90.0f);
     out[2] = CosSeries(a0);
     out[3] = CosSeries(a1);
 }
 
-extern const float lbl_804D6B18;  // -1.0f
-extern const float lbl_804D6B1C;  // 180.0f
-extern const float lbl_804D6B20;  // 1.0f
-extern const float lbl_804D6B24;  // 0.0f
-extern const float lbl_804D6B28;  // 89.99613f
-extern const float lbl_804D6B2C;  // -12.15326f
-extern const float lbl_804D6B30;  // 4.254842f
-extern const float lbl_804D6B34;  // -1.073110f
 
 // Inverse cosine in degrees: sqrt(1 - x) times a cubic fit on [-1, 1], folded
 // through 180 degrees for negative inputs and saturated outside the domain.
@@ -1319,51 +1296,23 @@ extern "C" float fn_800A109C(float x)
     float ax;
 
     neg = false;
-    if (x < lbl_804D6B18)
-        return lbl_804D6B1C;
-    if (x > lbl_804D6B20)
-        return lbl_804D6B24;
-    if (x < lbl_804D6B24) {
+    if (x < -1.0f)
+        return 180.0f;
+    if (x > 1.0f)
+        return 0.0f;
+    if (x < 0.0f) {
         x = -x;
         neg = true;
     }
     x2 = x * x;
-    ax = lbl_804D6B34 * x * x2 + lbl_804D6B30 * x2 + lbl_804D6B2C * x
-       + lbl_804D6B28;
-    ax = ax * sqrtf(lbl_804D6B20 - x);
+    ax = -1.0731099f * x * x2 + 4.254842f * x2 + -12.15326f * x
+       + 89.99613f;
+    ax = ax * sqrtf(1.0f - x);
     if (neg)
-        return lbl_804D6B1C - ax;
+        return 180.0f - ax;
     return ax;
 }
 
-extern const float lbl_804D6B38;   // -90.0f
-extern const float lbl_804D6B3C;   // pi
-extern const float lbl_804D6B40;   // -pi
-extern double lbl_804D6B48;  // 0.0 (double)
-extern const float lbl_804D6B50;   // tan(3*pi/8) = 2.41421366f
-extern const float lbl_804D6B54;   // pi/2
-extern const float lbl_804D6B58;   // tan(pi/8) = 0.41421357f
-extern const float lbl_804D6B5C;   // pi/4
-extern const float lbl_804D6B60;   // arctangent polynomial, constant term
-extern const float lbl_804D6B64;   // arctangent polynomial, s^3 coefficient
-extern const float lbl_804D6B68;   // arctangent polynomial, s^2 coefficient
-extern const float lbl_804D6B6C;   // arctangent polynomial, s coefficient
-extern const float lbl_804D6B70;   // 180/pi: radians -> degrees
-extern const float lbl_804D6B74;   // pi/180: degrees -> radians
-extern const float lbl_804D6B78;   // 4/pi: radians -> quarter turns
-extern double lbl_804D6B80;  // 1.0 (double)
-extern const float lbl_804D6B88;   // pi/4 split, high part
-extern const float lbl_804D6B8C;   // pi/4 split, middle part
-extern const float lbl_804D6B90;   // pi/4 split, low part
-extern double lbl_804D6B98;  // 1e-4: below this tan(x) == x
-extern const float lbl_804D6BA0;   // tangent polynomial coefficients
-extern const float lbl_804D6BA4;
-extern const float lbl_804D6BA8;
-extern const float lbl_804D6BAC;
-extern const float lbl_804D6BB0;
-extern const float lbl_804D6BB4;
-extern double lbl_804D6BB8;  // -1.0 (double)
-extern double lbl_804D6BC0;  // 2^52 + 2^31: int -> float conversion magic
 
 // atan2(y, x) in degrees. The ratio is folded into one of three ranges
 // (|v| <= tan(pi/8), <= tan(3*pi/8), > tan(3*pi/8)), evaluated with the
@@ -1371,54 +1320,54 @@ extern double lbl_804D6BC0;  // 2^52 + 2^31: int -> float conversion magic
 extern "C" float fn_800A1128(float y, float x)
 {
     int quadrant = 0;
-    if (x < lbl_804D6B24)
+    if (x < 0.0f)
         quadrant = 2;
-    if (y < lbl_804D6B24)
+    if (y < 0.0f)
         quadrant |= 1;
-    if (x == lbl_804D6B24) {
+    if (x == 0.0f) {
         if (quadrant & 1)
-            return lbl_804D6B38;
-        if (y != lbl_804D6B24)
-            return lbl_804D6AF4;
-        return lbl_804D6B24;
+            return -90.0f;
+        if (y != 0.0f)
+            return 90.0f;
+        return 0.0f;
     }
-    if (y == lbl_804D6B24) {
+    if (y == 0.0f) {
         if ((quadrant & 2) == 0)
-            return lbl_804D6B24;
-        return lbl_804D6B1C;
+            return 0.0f;
+        return 180.0f;
     }
     float offset;
     if (quadrant == 2)
-        offset = lbl_804D6B3C;
+        offset = 3.1415927f;
     else if (quadrant == 3)
-        offset = lbl_804D6B40;
+        offset = -3.1415927f;
     else
-        offset = lbl_804D6B24;
+        offset = 0.0f;
     float v = y / x;
     int neg = 0;
-    if (v < lbl_804D6B48) {
+    if (v < 0.0) {
         neg = -1;
         v = -v;
     }
     float angle;
-    if (v > lbl_804D6B50) {
-        angle = lbl_804D6B54;
-        v = -(lbl_804D6B20 / v);
-    } else if (v > lbl_804D6B58) {
-        angle = lbl_804D6B5C;
-        v = (v - lbl_804D6B20) / (lbl_804D6B20 + v);
+    if (v > 2.4142136f) {
+        angle = 1.5707964f;
+        v = -(1.0f / v);
+    } else if (v > 0.41421357f) {
+        angle = 0.7853982f;
+        v = (v - 1.0f) / (1.0f + v);
     } else {
-        angle = lbl_804D6B24;
+        angle = 0.0f;
     }
     float s = v * v;
-    float p = lbl_804D6B64 * s - lbl_804D6B68;
-    p = p * s + lbl_804D6B60;
-    p = s * p - lbl_804D6B6C;
+    float p = 0.080537446f * s - 0.13877685f;
+    p = p * s + 0.19977711f;
+    p = s * p - 0.3333295f;
     angle = angle + (v * (s * p) + v);
     if (neg < 0)
         angle = -angle;
     angle = angle + offset;
-    return lbl_804D6B70 * angle;
+    return 57.29578f * angle;
 }
 
 // Tangent of an angle in degrees. The angle is reduced to |r| <= pi/4 with a
@@ -1427,30 +1376,30 @@ extern "C" float fn_800A1128(float y, float x)
 extern "C" float fn_800A127C(float degrees)
 {
     int neg = 0;
-    float rad = lbl_804D6B74 * degrees;
+    float rad = 0.017453292f * degrees;
     float a = rad;
-    if (rad < lbl_804D6B48) {
+    if (rad < 0.0) {
         a = -rad;
         neg = -1;
     }
-    int n = (int)(lbl_804D6B78 * a);
+    int n = (int)(1.2732395f * a);
     float nf = (float)n;
     if (n & 1) {
         n++;
-        nf = nf + lbl_804D6B80;
+        nf = nf + 1.0;
     }
-    float r = a - lbl_804D6B88 * nf - lbl_804D6B8C * nf - lbl_804D6B90 * nf;
+    float r = a - 0.78515625f * nf - 0.00024187565f * nf - 3.774895e-08f * nf;
     float s = r * r;
     float t;
-    if (a > lbl_804D6B98) {
+    if (a > 1e-4) {
         t = r + r * s
-          * (((((lbl_804D6BA0 * s + lbl_804D6BA4) * s + lbl_804D6BA8) * s
-               + lbl_804D6BAC) * s + lbl_804D6BB0) * s + lbl_804D6BB4);
+          * (((((0.009385402f * s + 0.0031199222f) * s + 0.024430135f) * s
+               + 0.05341128f) * s + 0.133388f) * s + 0.33333156f);
     } else {
         t = r;
     }
     if (n & 2)
-        t = lbl_804D6BB8 / t;
+        t = -1.0 / t;
     if (neg < 0)
         t = -t;
     return t;
@@ -2728,7 +2677,6 @@ extern "C" int fn_800A31A0(NeoAgent* agent)
 extern "C" int fn_802A1D04(void);
 extern "C" void fn_801D55CC(void* p);
 extern "C" void* memset(void* dst, int value, unsigned long size);
-extern const float lbl_804D6BD0;
 void VFree(void* p);
 void DebugPrintf(const char* fmt, ...);
 void ActorPlayAnim(int id, unsigned long anim, int flag);
@@ -2918,7 +2866,6 @@ extern int gNeoAgentCursor;   // round-robin agent cursor
 extern unsigned int lbl_80449098[];          // per-agent allocated bitmap
 extern const float lbl_804D6BD4;          // flatline threshold
 
-extern const float lbl_804D6BC8;          // 2^31, constant used by the raw hits
 extern const float lbl_804D6BD8;          // initial flatline timer
 extern const float lbl_804D6BDC;          // frame speed divisor
 extern const float lbl_804D6BE0;          // flatline timer after an RTLP message
