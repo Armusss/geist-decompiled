@@ -235,14 +235,20 @@ extern "C" void fn_8009EC5C(int* out)
 // part is scaled out of Q12; the translation row is already integral.
 void ActorGetMatrix(Mtx34* mtx, Actor* actor)
 {
-    ActorMtx* src;
-    int i;
+    ActorMtx* src = (ActorMtx*)actor;
 
-    src = (ActorMtx*)actor;
-    for (i = 0; i < 9; i++)
-        mtx->m[i] = (float)src->m[i] * lbl_804D6AA0;
-    for (; i < 12; i++)
-        mtx->m[i] = (float)src->m[i];
+    mtx->m[0] = (float)src->m[0] * lbl_804D6AA0;
+    mtx->m[1] = (float)src->m[1] * lbl_804D6AA0;
+    mtx->m[2] = (float)src->m[2] * lbl_804D6AA0;
+    mtx->m[3] = (float)src->m[3] * lbl_804D6AA0;
+    mtx->m[4] = (float)src->m[4] * lbl_804D6AA0;
+    mtx->m[5] = (float)src->m[5] * lbl_804D6AA0;
+    mtx->m[6] = (float)src->m[6] * lbl_804D6AA0;
+    mtx->m[7] = (float)src->m[7] * lbl_804D6AA0;
+    mtx->m[8] = (float)src->m[8] * lbl_804D6AA0;
+    mtx->m[9] = (float)src->m[9];
+    mtx->m[10] = (float)src->m[10];
+    mtx->m[11] = (float)src->m[11];
 }
 #pragma auto_inline on
 
@@ -251,16 +257,21 @@ void ActorGetMatrix(Mtx34* mtx, Actor* actor)
 // is already integral and copied through.
 void PlacementToMatrix(Mtx34* mtx, PlaceF* place)
 {
-    int* dst;
-    float* src;
-    int i;
+    int* dst = (int*)mtx;
+    float* src = (float*)place;
 
-    dst = (int*)mtx;
-    src = (float*)place;
-    for (i = 0; i < 9; i++)
-        dst[i] = (int)(lbl_804D6AA4 * src[i]);
-    for (; i < 12; i++)
-        dst[i] = (int)src[i];
+    dst[0] = (int)(lbl_804D6AA4 * src[0]);
+    dst[1] = (int)(lbl_804D6AA4 * src[1]);
+    dst[2] = (int)(lbl_804D6AA4 * src[2]);
+    dst[3] = (int)(lbl_804D6AA4 * src[3]);
+    dst[4] = (int)(lbl_804D6AA4 * src[4]);
+    dst[5] = (int)(lbl_804D6AA4 * src[5]);
+    dst[6] = (int)(lbl_804D6AA4 * src[6]);
+    dst[7] = (int)(lbl_804D6AA4 * src[7]);
+    dst[8] = (int)(lbl_804D6AA4 * src[8]);
+    dst[9] = (int)src[9];
+    dst[10] = (int)src[10];
+    dst[11] = (int)src[11];
 }
 
 // Q12 sine/cosine lookups of the Euler angle unit.
