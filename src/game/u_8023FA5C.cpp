@@ -1875,95 +1875,16 @@ ChildNodeTree* ChildNodeTreeInit(ChildNodeTree* tree, int nodeSize, int count)
 // node.  Stops and returns 1 as soon as the visitor returns non-zero; when the
 // visitor is null nothing is visited and 0 is returned.
 // Descriptive name (0x80242E58).
-u8 WalkChildNodes(ChildNode* node, ChildNodeVisitor visitor, void* arg)
+inline u8 WalkChildNodes(ChildNode* node, ChildNodeVisitor visitor, void* arg)
 {
-    u8 r;
-
-    if (!visitor)
-        return 0;
-
-    for (ChildNode* a = node->mFirst; a != 0;a = a->mNext) {
-        if (!visitor) {
-            r = 0;
-        } else {
-            for (ChildNode* b = a->mFirst; b != 0;b = b->mNext) {
-                if (!visitor) {
-                    r = 0;
-                } else {
-                    for (ChildNode* c = b->mFirst; c != 0;c = c->mNext) {
-                        if (!visitor) {
-                            r = 0;
-                        } else {
-                            for (ChildNode* d = c->mFirst; d != 0;d = d->mNext) {
-                                if (!visitor) {
-                                    r = 0;
-                                } else {
-                                    for (ChildNode* e = d->mFirst; e != 0;e = e->mNext) {
-                                        if (!visitor) {
-                                            r = 0;
-                                        } else {
-                                            for (ChildNode* g = e->mFirst; g != 0;g = g->mNext) {
-                                                if (!visitor) {
-                                                    r = 0;
-                                                } else {
-                                                    for (ChildNode* h = g->mFirst; h != 0;h = h->mNext) {
-                                                        if (!visitor) {
-                                                            r = 0;
-                                                        } else {
-                                                            for (ChildNode* i = h->mFirst; i != 0;i = i->mNext) {
-                                                                if (!visitor) {
-                                                                    r = 0;
-                                                                } else {
-                                                                    for (ChildNode* j = i->mFirst; j != 0;j = j->mNext) {
-                                                                        if (!visitor) {
-                                                                            r = 0;
-                                                                        } else {
-                                                                            r = WalkChildNodes(j, visitor, arg);
-                                                                        }
-                                                                        if (r)
-                                                                            return 1;
-                                                                    }
-                                                                    r = visitor(i, arg);
-                                                                }
-                                                                if (r)
-                                                                    return 1;
-                                                            }
-                                                            r = visitor(h, arg);
-                                                        }
-                                                        if (r)
-                                                            return 1;
-                                                    }
-                                                    r = visitor(g, arg);
-                                                }
-                                                if (r)
-                                                    return 1;
-                                            }
-                                            r = visitor(e, arg);
-                                        }
-                                        if (r)
-                                            return 1;
-                                    }
-                                    r = visitor(d, arg);
-                                }
-                                if (r)
-                                    return 1;
-                            }
-                            r = visitor(c, arg);
-                        }
-                        if (r)
-                            return 1;
-                    }
-                    r = visitor(b, arg);
-                }
-                if (r)
-                    return 1;
-            }
-            r = visitor(a, arg);
+    if (visitor) {
+        for (ChildNode* child = node->mFirst; child != 0; child = child->mNext) {
+            if (WalkChildNodes(child, visitor, arg))
+                return 1;
         }
-        if (r)
-            return 1;
+        return visitor(node, arg);
     }
-    return visitor(node, arg);
+    return 0;
 }
 
 // Depth-first search over a child-node tree.  Tests the given node, then
