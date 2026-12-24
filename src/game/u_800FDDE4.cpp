@@ -1296,54 +1296,50 @@ int HudNotifySet(void* state, void* data) {
 
 // Smoothly moves the notification position and length towards the values the HUD manager
 // reports, and latches the "expanding" flag used by the draw code.
+float __fabsf(float x);
+
+// One frame's step of a displayed value toward its target: `rate` covers the
+// full range in 7000 time units.  Retail inlines it three times (the rate is
+// read before the difference is tested).
+static inline float HudBarStep(float diff, float rate, float dt) {
+    float step = 0.0f;
+
+    if (0.0f != diff) {
+        float mag = __fabsf(diff);
+
+        step = rate / 7000.0f * dt;
+        if (step > mag) {
+            step = mag;
+        }
+        if (0.0f != mag) {
+            step = step * (diff / mag);
+        }
+    }
+    return step;
+}
+
 void HudNotifyBar(float dt) {
-    int buf[8];
-    int found = 0;
+    Msg400 targetReply;
     QueryMsg q;
-    float f0 = 0.0f;
+    int found = 0;
 
     if (lbl_8045E740.handle >> 24 == 0x13) {
         int actor = ActorGet(0);
+        Msg400 reply;
         int sub;
 
-        SendMsg(lbl_8045E740.handle, 0x400, buf);
-        sub = *(int*)(buf[0] + 0x5EC);
+        SendMsg(lbl_8045E740.handle, 0x400, &reply);
+        sub = *(int*)((char*)reply.actor + 0x5EC);
         if (sub != 0 && *(int*)(sub + 0xBC) == *(int*)(actor + 0x38)) {
-            float target = *(float*)(sub + 8) - lbl_8045E740.f14;
-            float step = f0;
-
-            if (f0 != target) {
-                float mag = target < f0 ? -target : target;
-
-                step = *(float*)(sub + 0x0C) / 7000.0f * dt;
-                if (mag < step) {
-                    step = mag;
-                }
-                if (f0 != mag) {
-                    step = step * (target / mag);
-                }
-            }
+            lbl_8045E740.f14 += HudBarStep(*(float*)(sub + 8) - lbl_8045E740.f14,
+                                           *(float*)(sub + 0x0C), dt);
             found = 1;
-            lbl_8045E740.f14 = lbl_8045E740.f14 + step;
         }
     }
     if (!found) {
-        if (SendMsg(lbl_8045E740.handle, 0x401, &q) != 0) {
-            float target = *(float*)&q - lbl_8045E740.f14;
-            float step = f0;
-
-            if (f0 != target) {
-                float mag = target < f0 ? -target : target;
-
-                step = (*(float*)((char*)&q + 4) / 7000.0f) * dt;
-                if (mag < step) {
-                    step = mag;
-                }
-                if (f0 != mag) {
-                    step = step * (target / mag);
-                }
-            }
-            lbl_8045E740.f14 = lbl_8045E740.f14 + step;
+        if (SendMsg(lbl_8045E740.handle, 0x401, &targetReply) != 0) {
+            lbl_8045E740.f14 +=
+                HudBarStep(targetReply.f10 - lbl_8045E740.f14, targetReply.f14, dt);
         }
     }
     {
@@ -1354,30 +1350,17 @@ void HudNotifyBar(float dt) {
         *(int*)&q.result = 0;
         q.unk8 = 0;
         SendMsg(lbl_8045E740.handle, 0x41E, &q);
-        v0 = (float)(u32)q.result.name.mData;
+        v0 = (float)*(int*)&q.result;
         q.hash = 0xB81E9CA6;
         *(int*)&q.result = 0;
         q.unk8 = 0;
         SendMsg(lbl_8045E740.handle, 0x41E, &q);
-        v1 = (float)(u32)q.result.name.mData;
-        if (v1 != f0) {
+        v1 = (float)*(int*)&q.result;
+        if (v1 != 0.0f) {
             float old = lbl_8045E740.f18;
-            float target = v0 - old;
-            float step = f0;
 
-            if (f0 != target) {
-                float mag = target < f0 ? -target : target;
-
-                step = v1 / 7000.0f * dt;
-                if (mag < step) {
-                    step = mag;
-                }
-                if (f0 != mag) {
-                    step = step * (target / mag);
-                }
-            }
-            lbl_8045E740.f18 = old + step;
-            if (old < v0 || v0 == f0) {
+            lbl_8045E740.f18 += HudBarStep(v0 - old, v1, dt);
+            if (old < v0 || v0 == 0.0f) {
                 lbl_8045E740.f1C = 1;
             } else {
                 lbl_8045E740.f1C = 0;
