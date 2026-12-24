@@ -607,76 +607,76 @@ void RulesUpdate(float dt, Game* g) {
     int i;
 
     if (lbl_804D5480 != 0) {
-        if (lbl_804A28A0.phase == 2) {
-            int done = 0;
-
-            for (i = 0; i < g->count; i++) {
-                if ((g->handle[i] >> 24) == 2 && OwnerGetInfo(g->handle[i])->f358 == 1 && g->handle[i] != 0xFFFFFFFF) {
-                    EventMsg m;
-
-                    m.arg = 1;
-                    m.from = 0x4B000000;
-                    m.key = 0xF8629C97;
-                    SendMsg(g->handle[i], 0xC14, &m);
+        switch (lbl_804A28A0.phase) {
+        default:
+            lbl_804A28A0.phase = 2;
+            break;
+        case 0:
+            lbl_804A28A0.fade -= dt;
+            if (lbl_804A28A0.fade <= 0.0f) {
+                lbl_804A28A0.phase = 1;
+                lbl_804A28A0.fade = 1200.0f;
+            }
+            break;
+        case 1:
+            lbl_804A28A0.fade -= dt;
+            if (lbl_804A28A0.fade <= 0.0f) {
+                lbl_804A28A0.fade = 0.0f;
+                lbl_804A28A0.phase = 2;
+                for (i = 0; i < g->count; i++) {
+                    ItemColorSendMode0(i);
                 }
             }
-            if (lbl_803BE310.timed != 0) {
-                lbl_804A28A0.timeLeft -= dt;
-                if (lbl_804A28A0.timeLeft <= 0.0f) {
-                    lbl_804A28A0.timeLeft = 0.0f;
-                    done = 1;
+            break;
+        case 2: {
+                int done = 0;
+
+                for (i = 0; i < g->count; i++) {
+                    if ((g->handle[i] >> 24) == 2 && OwnerGetInfo(g->handle[i])->f358 == 1 && g->handle[i] != 0xFFFFFFFF) {
+                        EventMsg m;
+
+                        m.arg = 1;
+                        m.from = 0x4B000000;
+                        m.key = 0xF8629C97;
+                        SendMsg(g->handle[i], 0xC14, &m);
+                    }
                 }
-            }
-            if (lbl_803BE310.scoreLimit > 0) {
-                for (i = 0; i < 8; i++) {
-                    if ((g->mask & (4 << i)) != 0) {
-                        if (lbl_803BE310.scoreLimit <= (int)StatGet(0xE2D6A9C0, 1, i)) {
-                            done = 1;
+                if (lbl_803BE310.timed != 0) {
+                    lbl_804A28A0.timeLeft -= dt;
+                    if (lbl_804A28A0.timeLeft <= 0.0f) {
+                        lbl_804A28A0.timeLeft = 0.0f;
+                        done = 1;
+                    }
+                }
+                if (lbl_803BE310.scoreLimit > 0) {
+                    for (i = 0; i < 8; i++) {
+                        if ((g->mask & (4 << i)) != 0) {
+                            if (lbl_803BE310.scoreLimit <= (int)StatGet(0xE2D6A9C0, 1, i)) {
+                                done = 1;
+                            }
                         }
                     }
                 }
-            }
-            if (done) {
-                EventMsg m;
+                if (done == 1) {
+                    EventMsg m;
 
-                for (i = 0; i < g->count; i++) {
-                    ItemColorSendMode1(i);
-                    SendVar(g->handle[i], 0x640D1F4D, 0);
-                }
-                HudSlotFlagSet(-1);
-                lbl_804A28A0.fade = 5000.0f;
-                lbl_804A28A0.phase = 3;
-                m.arg = 0x1E0B3621;
-                m.from = 0x4B000000;
-                m.key = 0xF8629C97;
-                SendMsg(0x20000000, 0xC14, &m);
-            }
-        } else {
-            switch (lbl_804A28A0.phase) {
-            case 0:
-                lbl_804A28A0.fade -= dt;
-                if (lbl_804A28A0.fade <= 0.0f) {
-                    lbl_804A28A0.phase = 1;
-                    lbl_804A28A0.fade = 1200.0f;
-                }
-                break;
-            case 1:
-                lbl_804A28A0.fade -= dt;
-                if (lbl_804A28A0.fade <= 0.0f) {
-                    lbl_804A28A0.fade = 0.0f;
-                    lbl_804A28A0.phase = 2;
                     for (i = 0; i < g->count; i++) {
-                        ItemColorSendMode0(i);
+                        ItemColorSendMode1(i);
+                        SendVar(g->handle[i], 0x640D1F4D, 0);
                     }
+                    HudSlotFlagSet(-1);
+                    lbl_804A28A0.fade = 5000.0f;
+                    lbl_804A28A0.phase = 3;
+                    m.arg = 0x1E0B3621;
+                    m.from = 0x4B000000;
+                    m.key = 0xF8629C97;
+                    SendMsg(0x20000000, 0xC14, &m);
                 }
-                break;
-            case 3:
-                RulesEnd(g);
-                break;
-            default:
-                lbl_804A28A0.phase = 2;
-                break;
-            }
+            break;
+        }
+        case 3:
+            RulesEnd(g);
+            break;
         }
     }
 }
