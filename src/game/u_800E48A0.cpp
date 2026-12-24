@@ -461,8 +461,10 @@ static inline u32 StrHashFrom(const char* s, u32 h) {
     return h;
 }
 
-// The handlers of four messages. Evidence for the inlines: retail copies the zero of the loop counter to the
-// loop offset (`li r27, 0; mr r25, r27`) in each of them.
+// The message handlers, inlined into ActorDefaultMsg. Evidence for the inlines: in 0xC00, 0xC02, 0x7207 and 0x7208
+// retail copies the zero of the loop counter to the loop offset (`li r27, 0; mr r25, r27`). The others have no such
+// copy; for them the evidence is the whole function (each handler has its own ascending run of stack slots, and call
+// results go straight to their register), which matches with every handler inline.
 // 0xC02 (a: node, b: on)
 static inline int ActorNodeShow(ActorWordsMsg* m) {
     Actor* a = m->actor;
