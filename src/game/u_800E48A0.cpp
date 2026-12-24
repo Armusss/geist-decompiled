@@ -465,10 +465,13 @@ static inline u32 StrHashFrom(const char* s, u32 h) {
 // loop offset (`li r27, 0; mr r25, r27`) in each of them.
 // 0xC02 (a: node, b: on)
 static inline int ActorNodeShow(ActorWordsMsg* m) {
-    Actor* a = m->actor;
+    int model;
     int i;
-    int model = a->model;
-    int node = ModelNodeIndex(model, m->a);
+    Actor* a = m->actor;
+    int node;
+
+    model = a->model;
+    node = ModelNodeIndex(model, m->a);
 
     if (node >= 0 && node < a->unk98) {
         int count = ModelBoneCount(model);
@@ -583,10 +586,9 @@ static inline int ActorDraw(ActorDrawMsg* m) {
 // 9
 static inline int ActorDrawDebug(ActorWordsMsg* m) {
     Actor* a = m->actor;
-    int i;
-    PlaceF* place;
-    int model;
     PlaceF* places;
+    int model;
+    int i;
 
     if (lbl_8039B780.handle != -1 && lbl_8039B780.handle != (int)(a->handle & 0xFFFFFF)) {
         return 1;
@@ -594,12 +596,10 @@ static inline int ActorDrawDebug(ActorWordsMsg* m) {
     model = fn_800390D8(a->model, a->model);
     places = (PlaceF*)fn_8003A1F0(model, a->bones, ModelAnimate(a->model, 0, 0));
     if (lbl_8039B780.axes != 0) {
-        place = places;
         for (i = 0; i < a->boneCount; i++) {
             if (lbl_8039B780.bone == -1 || lbl_8039B780.bone == i) {
-                DebugDrawAxes(&place->pos, place, 128.0f);
+                DebugDrawAxes(&places[i].pos, &places[i], 128.0f);
             }
-            place++;
         }
     }
     if (lbl_8039B780.bones != 0) {
@@ -746,9 +746,9 @@ static inline int ActorBoxHit(ActorBoxHitMsg* m) {
 
 // 3
 static inline int ActorSphereHit(ActorSphereHitMsg* m) {
-    int flags;
-    void* places;
     Actor* a = m->actor;
+    void* places;
+    int flags;
 
     flags = m->flags & ~0x20000000;
     if ((int)(m->source->handle >> 24) == 0x13) {
@@ -766,9 +766,9 @@ static inline int ActorSphereHit(ActorSphereHitMsg* m) {
 
 // 4
 static inline int ActorEllipsoidHit(ActorEllipsoidHitMsg* m) {
-    int flags;
-    void* places;
     Actor* a = m->actor;
+    void* places;
+    int flags;
 
     flags = m->flags & ~0x20000000;
     if (!(a->flags & 0x20000000)) {
