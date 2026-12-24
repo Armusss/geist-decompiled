@@ -482,10 +482,29 @@ struct AnimBonePose {
     Vec3 pos;                 // 0x10
 };
 
-// One bit per bone: whether the rotation / position was already written by an earlier track.
+// One bit per bone.
+struct AnimBoneBits {
+    u32 bits[8];
+
+    void Clear() {
+        for (int k = 0; k < 8; k++) bits[k] = 0;
+    }
+    int Test(int bone) const { return (1 << (bone & 0x1F)) & bits[bone / 32]; }
+    void Set(int bone) { bits[bone / 32] |= 1 << (bone & 0x1F); }
+    // Returns whether the bit was already set, and sets it.
+    int TestSet(int bone) {
+        if (Test(bone)) {
+            return 1;
+        }
+        Set(bone);
+        return 0;
+    }
+};
+
+// Whether the rotation / position of each bone was already written by an earlier track.
 struct AnimMask {
-    u32 rot[8];
-    u32 pos[8];
+    AnimBoneBits rot;         // 0x00
+    AnimBoneBits pos;         // 0x20
 };
 
 extern "C" void fn_8008FBD8(AnimTrack* track, const u8* map, AnimBonePose* pose, AnimMask* mask, float weight);
@@ -644,9 +663,8 @@ void AnimApply(int set, char* bones, int map, int count) {
         if (r->active != 0) {
             for (u32 i = 0; i < r->items.Count(); i++) {
                 AnimMask mask;
-                int k;
-                for (k = 0; k < 8; k++) mask.rot[k] = 0;
-                for (k = 0; k < 8; k++) mask.pos[k] = 0;
+                mask.rot.Clear();
+                mask.pos.Clear();
                 if (fn_8008F8C4(&r->items[i], (const u8*)map, pose, &mask) != 0) {
                     float weight = r->items[i].unk58;
                     if (weight > 0.0f) {
@@ -654,13 +672,13 @@ void AnimApply(int set, char* bones, int map, int count) {
                             AnimBonePose* src = pose;
                             AnimBonePose* dst = (AnimBonePose*)bones;
                             for (int b = 0; b < count; src++, dst++, b++) {
-                                if ((1 << (b & 0x1F)) & mask.rot[b / 32]) {
+                                if (mask.rot.Test(b)) {
                                     dst->rot.x = src->rot.x;
                                     dst->rot.y = src->rot.y;
                                     dst->rot.z = src->rot.z;
                                     dst->rot.w = src->rot.w;
                                 }
-                                if ((1 << (b & 0x1F)) & mask.pos[b / 32]) {
+                                if (mask.pos.Test(b)) {
                                     dst->pos.x = src->pos.x;
                                     dst->pos.y = src->pos.y;
                                     dst->pos.z = src->pos.z;
@@ -671,10 +689,10 @@ void AnimApply(int set, char* bones, int map, int count) {
                             AnimBonePose* dst = (AnimBonePose*)bones;
                             AnimBonePose* src = pose;
                             for (int b = 0; b < count; dst++, src++, b++) {
-                                if ((1 << (b & 0x1F)) & mask.rot[b / 32]) {
+                                if (mask.rot.Test(b)) {
                                     C_QUATSlerp(&dst->rot, &src->rot, &dst->rot, weight);
                                 }
-                                if ((1 << (b & 0x1F)) & mask.pos[b / 32]) {
+                                if (mask.pos.Test(b)) {
                                     dst->pos.x = dst->pos.x * inv + src->pos.x * weight;
                                     dst->pos.y = dst->pos.y * inv + src->pos.y * weight;
                                     dst->pos.z = dst->pos.z * inv + src->pos.z * weight;
@@ -736,21 +754,12 @@ int fn_8008F8C4(AnimItem* item, const u8* map, AnimBonePose* pose, AnimMask* mas
 
 extern "C" void fn_800929C0(AnimEntry* e, int track, Quat* out, float t);
 
-// Returns whether the bone's bit was already set, and sets it.
-static inline int AnimMaskTestSet(u32* bits, int word, int shift) {
-    if (bits[word] & (1 << shift)) {
-        return 1;
-    }
-    bits[word] |= 1 << shift;
-    return 0;
-}
-
 // Writes the clip's tracks at track->time into pose (bones mapped by map), blending by weight.
 void fn_8008FBD8(AnimTrack* track, const u8* map, AnimBonePose* pose, AnimMask* mask, float weight) {
     int anim = track->anim;
     AnimTable* t = lbl_804D4718;
     AnimEntry* e = &t->entries[anim];
-    if (t != 0 && anim >= 0 && anim < t->count && e->type == 1) {
+    if (ANIM_VALID(t, anim) && e->type == 1) {
         if (e->data == 0) {
             return;
         }
@@ -760,8 +769,8 @@ void fn_8008FBD8(AnimTrack* track, const u8* map, AnimBonePose* pose, AnimMask* 
                 if (map == 0) {
                     fn_800929C0(e, 0, &pose->rot, time);
                     fn_80092E88(e, 0, &pose->pos, time);
-                    mask->rot[0] |= 1;
-                    mask->pos[0] |= 1;
+                    mask->rot.Set(0);
+                    mask->pos.Set(0);
                 } else {
                     int count = e->unk42;
                     AnimTrackInfo* info = e->tracks;
@@ -773,22 +782,22 @@ void fn_8008FBD8(AnimTrack* track, const u8* map, AnimBonePose* pose, AnimMask* 
                                 AnimBonePose* p = &pose[bone];
                                 fn_800929C0(e, i, &p->rot, time);
                                 fn_80092E88(e, i, &p->pos, time);
-                                mask->rot[bone / 32] |= 1 << (bone & 0x1F);
-                                mask->pos[bone / 32] |= 1 << (bone & 0x1F);
+                                mask->rot.Set(bone);
+                                mask->pos.Set(bone);
                             }
                         }
                     }
                 }
             } else {
                 if (map == 0) {
-                    if (AnimMaskTestSet(mask->rot, 0, 0)) {
+                    if (mask->rot.TestSet(0)) {
                         Quat rot;
                         fn_800929C0(e, 0, &rot, time);
                         C_QUATSlerp(&pose->rot, &rot, &pose->rot, weight);
                     } else {
                         fn_800929C0(e, 0, &pose->rot, time);
                     }
-                    if (AnimMaskTestSet(mask->pos, 0, 0)) {
+                    if (mask->pos.TestSet(0)) {
                         Vec3 pos;
                         fn_80092E88(e, 0, &pos, time);
                         float inv = 1.0f - weight;
@@ -808,14 +817,14 @@ void fn_8008FBD8(AnimTrack* track, const u8* map, AnimBonePose* pose, AnimMask* 
                             int bone = map[index];
                             if (bone != 0xFF) {
                                 AnimBonePose* p = &pose[bone];
-                                if (AnimMaskTestSet(mask->rot, bone / 32, bone & 0x1F)) {
+                                if (mask->rot.TestSet(bone)) {
                                     Quat rot;
                                     fn_800929C0(e, i, &rot, time);
                                     C_QUATSlerp(&p->rot, &rot, &p->rot, weight);
                                 } else {
                                     fn_800929C0(e, i, &p->rot, time);
                                 }
-                                if (AnimMaskTestSet(mask->pos, bone / 32, bone & 0x1F)) {
+                                if (mask->pos.TestSet(bone)) {
                                     Vec3 pos;
                                     fn_80092E88(e, i, &pos, time);
                                     p->pos.x = p->pos.x * inv + pos.x * weight;
