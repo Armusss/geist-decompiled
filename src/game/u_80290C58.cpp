@@ -183,7 +183,7 @@ int HasCondition(void* state, int condition);
 // From a shared header: names of the ghost actions (the table itself is unused here). It opens this
 // file's string pool at 0x8034B5D8; the firing messages and demon FX names follow.
 static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN", "",
 };
 
 // 0x80290CCC: message handler of the host actor.
