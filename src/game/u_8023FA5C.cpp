@@ -1448,39 +1448,29 @@ int SkinnedActorOnHitEvent(int* event)
 {
     Actor* actor = (Actor*)event[0];
     Behaviour* beh = actor->mBehaviour;
-    u32 hash = (u32)event[5];
     int bone;
     int guarded;
     float* elapsed;
     float limit;
-    u32 value;
+    int value;
 
-    if (hash == 0xA349664Au) {
+    if ((u32)event[5] == 0xA349664Au || (u32)event[5] == 0x11A6Bu) {
         return 1;
     }
-    if (hash == 0x11A6Bu) {
-        return 1;
-    }
-    if (hash != 0x6CA5F172u) {
+
+    if ((u32)event[5] != 0x6CA5F172u) {
         guarded = 0;
         bone = ModelBoneName(actor->mSkin, event[0x11]);
         if (beh->mFlags & 2) {
-            if (bone == lbl_803BE6C8[0]) {
-                guarded = 1;
-            } else if (bone == lbl_803BE6C8[1]) {
-                guarded = 1;
-            } else if (bone == lbl_803BE6C8[2]) {
-                guarded = 1;
-            } else if (bone == lbl_803BE6C8[3]) {
-                guarded = 1;
-            } else if (bone == lbl_803BE6C8[4]) {
-                guarded = 1;
-            } else if (bone == lbl_803BE6C8[5]) {
-                guarded = 1;
+            for (int i = 0; i < 6; i++) {
+                if (bone == lbl_803BE6C8[i]) {
+                    guarded = 1;
+                    break;
+                }
             }
         }
         if (guarded == 0) {
-            if (((u32)event[2] >> 24) == 2) {
+            if ((int)((u32)event[2] >> 24) == 2) {
                 fn_8016F120(lbl_804D352C, actor->mMsgBlock24);
             }
             event[0x16] = 1;
@@ -1497,18 +1487,15 @@ int SkinnedActorOnHitEvent(int* event)
 
     if (MemFlagIsSet(actor->mCondition, 0xa) != 0) {
         limit = actor->mUnk904 - 1.0f;
-        if (*elapsed < limit) {
-            limit = *elapsed;
-        }
-        *elapsed = limit;
+        *elapsed = *elapsed < limit ? *elapsed : limit;
     }
 
-    if (((u32)event[2] >> 24) == 2) {
+    if ((int)((u32)event[2] >> 24) == 2) {
         beh->mFlags |= 4;
         fn_8016F120(lbl_804D3524, actor->mMsgBlock24);
     }
 
-    value = actor->mDataC4->mValue30;
+    value = (int)actor->mDataC4->mValue30;
     limit = 0.5f * (float)value;
     if (actor->mUnk904 > limit && actor->mUnk904 - *elapsed <= limit) {
         ActorPlayAnim(actor->mModel, 0x24AE8385UL, event[2]);
@@ -1521,10 +1508,8 @@ int SkinnedActorOnHitEvent(int* event)
 
     actor->mUnk904 = actor->mUnk904 - *elapsed;
     actor->mUnk214 = event[0x11];
-    limit = (float)actor->mDataC4->mValue30;
-    if (actor->mUnk904 >= limit) {
-        actor->mUnk904 = limit;
-    }
+    limit = (float)(int)actor->mDataC4->mValue30;
+    actor->mUnk904 = actor->mUnk904 < limit ? actor->mUnk904 : limit;
 
     beh->mTime18 = 0.0f;
     if (actor->mUnk904 <= 0.0f && actor->mMode != 4 &&
@@ -1535,12 +1520,12 @@ int SkinnedActorOnHitEvent(int* event)
             fn_80090390(actor->mUnkD4, 0);
         }
         ConditionSetBit(actor->mCondition, 9, 1);
-        if (hash == 0x6CA5F172u) {
+        if ((u32)event[5] == 0x6CA5F172u) {
             ConditionSetBit(actor->mCondition, 0xf, 1);
         }
     }
 
-    if (hash != 0x6CA5F172u) {
+    if ((u32)event[5] != 0x6CA5F172u) {
         if (actor->mUnk904 > 0.0f &&
             HasCondition(actor->mCondition, 0x20) == 0) {
             ConditionSetBit(actor->mCondition, 4, 1);
