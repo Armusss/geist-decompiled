@@ -2092,6 +2092,30 @@ struct NeoAgentSaveHeader {
     int dynamicCount;
 };
 
+struct NeoAgent;
+
+// Where the agent is heading (Waypoint in u_800BAA14.cpp); saved with the agent.
+struct WaypointVec {
+    int x;
+    int y;
+    int z;
+};
+
+union WaypointPos {
+    WaypointVec pos;
+    NeoAgent* target;
+    int handle;       // the target in a save
+};
+
+struct Waypoint {
+    WaypointPos at;   // 0x00
+    int kind;         // 0x0C (1 = position, 2 = actor)
+    int leg;          // 0x10
+    int edge;         // 0x14
+    int dir;          // 0x18
+    int edge0;        // 0x1C
+};
+
 // Serialised AINeoAgentDATA chunk (0x11C bytes).
 struct NeoAgentRecord {
     int unk00;
@@ -2105,14 +2129,7 @@ struct NeoAgentRecord {
     int state;
     int unk24;
     unsigned char rest[0xBC];
-    int fE4;
-    int fE8;
-    int fEC;
-    int fF0;
-    int fF4;
-    int fF8;
-    int fFC;
-    int f100;
+    Waypoint goal;  // 0xE4
     int f104;
     int f108;
     float f10C;
@@ -2127,7 +2144,10 @@ struct NeoAgent {
     int f24;
     int f28;
     int f2c;
-    unsigned char unk30[0x54];
+    int (*handler)(int msg, void* data); // 0x30
+    int unk34;
+    int handle;       // 0x38
+    unsigned char unk3C[0x48];
     float f84;
     float f88;
     float f8c;
@@ -2143,14 +2163,7 @@ struct NeoAgent {
     unsigned char f240[0x30];
     unsigned char f270[0x50];
     unsigned char unk2c0[0x1FC];
-    int f4bc;
-    int f4c0;
-    int f4c4;
-    int f4c8;
-    int f4cc;
-    int f4d0;
-    int f4d4;
-    int f4d8;
+    Waypoint goal;  // 0x4BC
     unsigned char unk4dc[0x3B8];
     float f894;
     float f898;
@@ -2283,7 +2296,7 @@ int AINeoAgentSaveLoad(NeoAgentStream* s)
         return 1;
     }
     hdr = (NeoAgentSaveHeader*)StreamTake(s, 0xC);
-    if (hdr->staticCount != gNeoAgentExtraCount) {
+    if (gNeoAgentExtraCount != hdr->staticCount) {
         return 1;
     }
     for (i = 0; i < hdr->dynamicCount; i++) {
@@ -2348,14 +2361,7 @@ int AINeoAgentSaveLoad(NeoAgentStream* s)
         memcpy(agent->f214, rec->rest, 0x2C);
         memcpy(agent->f240, rec->rest + 0x2C, 0x30);
         memcpy(agent->f270, rec->rest + 0x5C, 0x50);
-        agent->f4bc = rec->fE4;
-        agent->f4c0 = rec->fE8;
-        agent->f4c4 = rec->fEC;
-        agent->f4c8 = rec->fF0;
-        agent->f4cc = rec->fF4;
-        agent->f4d0 = rec->fF8;
-        agent->f4d4 = rec->fFC;
-        agent->f4d8 = rec->f100;
+        agent->goal = rec->goal;
         if (*(int*)(agent->f214 + 0x0C) == 2) {
             if (*(int*)(agent->f214 + 0x18) == -1) {
                 *(int*)(agent->f214 + 0x18) = 0;
@@ -2372,11 +2378,11 @@ int AINeoAgentSaveLoad(NeoAgentStream* s)
                 *(int*)(agent->f270 + 0x44) = *(int*)msg;
             }
         }
-        if (agent->f4c8 == 2) {
-            if (agent->f4bc == -1) {
-                agent->f4bc = 0;
+        if (agent->goal.kind == 2) {
+            if (agent->goal.at.handle == -1) {
+                agent->goal.at.target = 0;
             } else {
-                agent->f4bc = OwnerGetInfo((unsigned long)agent->f4bc);
+                agent->goal.at.handle = OwnerGetInfo(agent->goal.at.handle);
             }
         }
     }
@@ -2396,6 +2402,7 @@ int AINeoAgentSaveWrite(NeoAgentStream* s)
     NeoAgentRecord* rec;
     NeoAgent* agent;
     int name[2];
+    Msg400 msg;
     int entry;
     int i;
 
@@ -2459,14 +2466,7 @@ int AINeoAgentSaveWrite(NeoAgentStream* s)
         memcpy(rec->rest + 0x5C, agent->f270, 0x50);
         memcpy(rec->rest + 0xAC, (unsigned char*)agent + 0x5A0, 0x10);
 
-        rec->fE4 = agent->f4bc;
-        rec->fE8 = agent->f4c0;
-        rec->fEC = agent->f4c4;
-        rec->fF0 = agent->f4c8;
-        rec->fF4 = agent->f4cc;
-        rec->fF8 = agent->f4d0;
-        rec->fFC = agent->f4d4;
-        rec->f100 = agent->f4d8;
+        rec->goal = agent->goal;
 
         if (agent->f8ec != -1) {
             rec->f108 = fn_800F81EC(agent->f8ec);
@@ -2496,32 +2496,30 @@ int AINeoAgentSaveWrite(NeoAgentStream* s)
         // A type-2 sub-record holds either -1 or an owner object; the owner is
         // asked for the handle that the loader later resolves again.
         if (*(int*)(rec->rest + 0x0C) == 2) {
-            int owner = *(int*)(rec->rest + 0x18);
+            NeoAgent* owner = *(NeoAgent**)(rec->rest + 0x18);
             if (owner == 0) {
                 *(int*)(rec->rest + 0x18) = -1;
             } else {
-                int msg[2];
-                msg[0] = owner;
-                ((void (*)(int, int*))(*(void**)((unsigned char*)(unsigned long)owner + 0x30)))(0x400, msg);
-                *(int*)(rec->rest + 0x18) = msg[1];
+                msg.actor = (Actor*)owner;
+                owner->handler(0x400, &msg);
+                *(int*)(rec->rest + 0x18) = msg.ownerId;
             }
         }
         if (*(int*)(rec->rest + 0x7C) == 2) {
-            int owner = *(int*)(rec->rest + 0xA0);
+            NeoAgent* owner = *(NeoAgent**)(rec->rest + 0xA0);
             if (owner == 0) {
                 *(int*)(rec->rest + 0xA0) = -1;
             } else {
-                int msg[2];
-                msg[0] = owner;
-                ((void (*)(int, int*))(*(void**)((unsigned char*)(unsigned long)owner + 0x30)))(0x400, msg);
-                *(int*)(rec->rest + 0xA0) = msg[1];
+                msg.actor = (Actor*)owner;
+                owner->handler(0x400, &msg);
+                *(int*)(rec->rest + 0xA0) = msg.ownerId;
             }
         }
-        if (rec->fF0 == 2) {
-            if (rec->fE4 == 0) {
-                rec->fE4 = -1;
+        if (rec->goal.kind == 2) {
+            if (rec->goal.at.target == 0) {
+                rec->goal.at.handle = -1;
             } else {
-                rec->fE4 = *(int*)((unsigned char*)(unsigned long)rec->fE4 + 0x38);
+                rec->goal.at.handle = rec->goal.at.target->handle;
             }
         }
     }
@@ -3519,8 +3517,9 @@ HashList::~HashList() {
 }
 
 struct AgentSaveMsg {
-    void* slot;
-    int value;
+    void* slot;       // 0x00
+    int value;        // 0x04
+    int unk08[3];     // 0x08 (size from the stack frame of the sender)
 };
 
 int SaveIsBusy(void);
