@@ -1032,7 +1032,20 @@ struct AnimEndMsg {
     void* owner;              // 0x08
     int id;                   // 0x0C (the record set's unk08)
     int model;                // 0x10 (the record set's owner)
+    int unk14[3];             // 0x14 (not set; message 0xC06 is 0x20 bytes in every other user)
 };
+
+// Sends message 0xC06 for a clip event. Retail loads every value before it fills the message, at each of the three
+// places that send it (an inlined helper's parameters).
+static inline int AnimEventSend(int target, u32 event, void* owner, int id, int model) {
+    AnimEndMsg msg;
+    msg.sender = 0;
+    msg.event = event;
+    msg.owner = owner;
+    msg.id = id;
+    msg.model = model;
+    return SendMsg(target, 0xC06, &msg);
+}
 
 extern "C" void fn_8009180C(AnimRecSet* r, AnimItem* item, Vec3* delta, float t);
 
@@ -1042,8 +1055,8 @@ void Fn800910FC(int set, int out, float t) {
     float y = 0.0f;
     float z = 0.0f;
     if (set >= 0 && set < 300) {
-        AnimRecSet* r = &lbl_804D4724[set];
-        if (r->active != 0 && !(r->items[0].request.flags & 0x10000)) {
+        if (lbl_804D4724[set].active != 0 && !(lbl_804D4724[set].items[0].request.flags & 0x10000)) {
+            AnimRecSet* r = &lbl_804D4724[set];
             for (u32 i = 0; i < r->items.Count(); i++) {
                 if (lbl_804D4718 != 0 && r->items[i].next.anim >= 0 && r->items[i].next.anim < lbl_804D4718->count) {
                     int model = r->owner;
@@ -1052,13 +1065,7 @@ void Fn800910FC(int set, int out, float t) {
                         if (r->items[i].request.callback != 0) {
                             r->items[i].request.callback(0x35C59BC5, r->items[i].request.owner);
                         } else if (r->items[i].request.msgTarget != -1) {
-                            AnimEndMsg msg;
-                            msg.event = 0x35C59BC5;
-                            msg.sender = 0;
-                            msg.owner = r->items[i].request.owner;
-                            msg.id = id;
-                            msg.model = model;
-                            SendMsg(r->items[i].request.msgTarget, 0xC06, &msg);
+                            AnimEventSend(r->items[i].request.msgTarget, 0x35C59BC5, r->items[i].request.owner, id, model);
                         }
                     }
                     fn_80091BF4(&r->items[i]);
@@ -1182,10 +1189,10 @@ extern "C" void fn_80092428(Vec3* out, AnimTrack* track);
 
 // Plays the record forward by t: runs the clip events, ends or chains clips and adds the root movement to delta.
 void fn_8009180C(AnimRecSet* r, AnimItem* item, Vec3* delta, float t) {
+    AnimEntry* e = &lbl_804D4718->entries[item->request.anim];
     delta->x = 0.0f;
     delta->y = 0.0f;
     delta->z = 0.0f;
-    AnimEntry* e = &lbl_804D4718->entries[item->request.anim];
     if (!(lbl_804D4718 != 0 && item->request.anim >= 0 && item->request.anim < lbl_804D4718->count &&
           lbl_804D4718->entries[item->request.anim].type == 1 && lbl_804D4718->entries[item->request.anim].data != 0)) {
         item->state = 3;
@@ -1219,13 +1226,7 @@ void fn_8009180C(AnimRecSet* r, AnimItem* item, Vec3* delta, float t) {
             if (item->request.callback != 0) {
                 item->request.callback(0x1B83833F, item->request.owner);
             } else if (item->request.msgTarget != -1) {
-                AnimEndMsg msg;
-                msg.sender = 0;
-                msg.event = 0x1B83833F;
-                msg.owner = item->request.owner;
-                msg.id = r->unk08;
-                msg.model = r->owner;
-                SendMsg(item->request.msgTarget, 0xC06, &msg);
+                AnimEventSend(item->request.msgTarget, 0x1B83833F, item->request.owner, r->unk08, r->owner);
             }
             r->items[0].request.flags &= ~0x10000;
         }
@@ -1466,13 +1467,7 @@ void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model) {
                 u32* name = lbl_804D4718->entries[track->anim].eventNames;
                 for (; events != 0; events >>= 1, name++) {
                     if (events & 1) {
-                        AnimEndMsg msg;
-                        msg.sender = 0;
-                        msg.event = *name;
-                        msg.owner = request->owner;
-                        msg.id = id;
-                        msg.model = model;
-                        if (SendMsg(request->msgTarget, 0xC06, &msg) == 0) {
+                        if (AnimEventSend(request->msgTarget, *name, request->owner, id, model) == 0) {
                             return;
                         }
                     }
