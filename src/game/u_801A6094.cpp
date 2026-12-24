@@ -545,10 +545,44 @@ int DogActorTickAiAndGetState(Actor* actor) {
     return ai->state;
 }
 
+// Plays entry `sub` (negative: random) of the current state's animation set. Retail has this block inlined in
+// several state entries, each reloading actor->ai and bounds-checking the constant or computed index.
+static inline void DogActorPlayStateAnim(Actor* actor, int sub) {
+    AiStateMachine* anim = actor->ai;
+
+    if (HasCondition(&actor->conditions, 0x0c) != 0) {
+        ConditionSetBit(&actor->conditions, 0x0c, 0);
+        ConditionSetBit(&actor->conditions, 0x0e, 1);
+        fn_8008F4E8(actor->zone, 0);
+        fn_8008F378(actor->zone);
+        fn_8008F4EC(actor->zone, 0);
+    }
+
+    int count = AnimBankGetSetCount(actor->context->value14,
+                                    actor->context->value1C,
+                                    lbl_803AAAD8[anim->state].unk00);
+    if (count == 0)
+        return;
+    if (sub < 0)
+        sub = rand() % count;
+    else if (sub > count)
+        return;
+
+    anim->unk04 = fn_800A1BC8(actor->context->value14,
+                              actor->context->value1C,
+                              lbl_803AAAD8[anim->state].unk00, sub, 0);
+    fn_8008F230(actor->zone, 0, 1, 100.0f);
+    ConditionSetBit(&actor->conditions, 0, 0);
+    fn_80090974(actor->zone, 0, anim->unk04, 1.0f, 1, lbl_803AAAD8[anim->state].unk10, actor);
+    if (anim->unk28 != -1 && anim->state != 0 && anim->state != 1) {
+        fn_8016EEF4(anim->unk28);
+        anim->unk28 = -1;
+    }
+}
+
 // Picks the AI sub-state for this frame: handles the queued hit/death reactions
 // first, then follows the zone direction and the behaviour condition flags.
 int DogActorChooseAiSubState(Actor* actor) {
-    AiStateMachine* anim;
     AiStateMachine* ai = actor->ai;
     DogActorUpdateMove(actor);
 
@@ -564,7 +598,7 @@ int DogActorChooseAiSubState(Actor* actor) {
             return 0x16;
     }
 
-    u8 direction = ZoneClassifyDirection(actor, &actor->unk240);
+    int direction = ZoneClassifyDirection(actor, &actor->unk240);
     if (ZoneClassifyDirection(actor, &actor->unk240) == 3 && actor->unk288 != 0)
         return 0x11;
 
@@ -578,53 +612,30 @@ int DogActorChooseAiSubState(Actor* actor) {
         if (state->unk30 == 3)
             state->unk30 = 0;
 
-        u8 subState = state->unk30;
-        anim = actor->ai;
-        if (HasCondition(&actor->conditions, 0x0c) != 0) {
-            ConditionSetBit(&actor->conditions, 0x0c, 0);
-            ConditionSetBit(&actor->conditions, 0x0e, 1);
-            fn_8008F4E8(actor->zone, 0);
-            fn_8008F378(actor->zone);
-            fn_8008F4EC(actor->zone, 0);
-        }
-
-        int count = AnimBankGetSetCount(actor->context->value14,
-                                        actor->context->value1C,
-                                        lbl_803AAAD8[anim->state].unk00);
-        if (count != 0 && subState <= count) {
-            if (subState < 0)
-                subState = rand() % count;
-            anim->unk04 = fn_800A1BC8(actor->context->value14,
-                                      actor->context->value1C,
-                                      lbl_803AAAD8[anim->state].unk00,
-                                      subState, 0);
-            fn_8008F230(actor->zone, 0, 1, 100.0f);
-            ConditionSetBit(&actor->conditions, 0, 0);
-            fn_80090974(actor->zone, 0, anim->unk04, 1.0f, 1, lbl_803AAAD8[anim->state].unk10, actor);
-            if (anim->unk28 != -1 && anim->state != 0 && anim->state != 1) {
-                fn_8016EEF4(anim->unk28);
-                anim->unk28 = -1;
-            }
-        }
+        DogActorPlayStateAnim(actor, state->unk30);
     }
 
-    int zone = actor->unk288;
-    if (ai->unk0C == zone)
-        return ai->state;
-    else if (zone == 3)
-        return 0x10;
-    else if (zone < 3 && zone != 0 && zone > -1)
-        return 0x0f;
-
-    if (MemFlagIsSet(&actor->conditions, 8) != 0)
-        return 7;
-    if (MemFlagIsSet(&actor->conditions, 9) != 0)
-        return 8;
-    if (MemFlagIsSet(&actor->conditions, 0x0f) != 0)
-        return 3;
-    if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
-        return 2;
-    return MemFlagIsSet(&actor->conditions, 0x10) != 0 ? 4 : 0;
+    if (ai->unk0C != actor->unk288) {
+        switch (actor->unk288) {
+        case 1:
+        case 2:
+            return 0x0f;
+        case 3:
+            return 0x10;
+        case 0:
+        default:
+            if (MemFlagIsSet(&actor->conditions, 8) != 0)
+                return 7;
+            if (MemFlagIsSet(&actor->conditions, 9) != 0)
+                return 8;
+            if (MemFlagIsSet(&actor->conditions, 0x0f) != 0)
+                return 3;
+            if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
+                return 2;
+            return MemFlagIsSet(&actor->conditions, 0x10) != 0 ? 4 : 0;
+        }
+    }
+    return ai->state;
 }
 
 // Returns the condition-selected state id: 0x14 while condition 0x0d is set,
