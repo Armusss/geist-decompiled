@@ -2534,14 +2534,29 @@ int AINeoAgentSaveWrite(NeoAgentStream* s)
 }
 
 // The definition with the given name hash, or 0.
-static inline AgentTemplate* AgentFindDef(unsigned int key)
+static inline AgentTemplate* AgentFindDef(unsigned long key)
 {
+    AgentTemplate* defs = (AgentTemplate*)lbl_804D47D4;
+
     for (int i = 0; i < lbl_804D47CC; i++) {
-        if (key == ((AgentTemplate*)lbl_804D47D4)[i].key) {
-            return &((AgentTemplate*)lbl_804D47D4)[i];
+        if (key == defs[i].key) {
+            return defs + i;
         }
     }
     return 0;
+    return 0;
+}
+
+static inline void AgentSpawnCopy(AgentSpawn* dst, const AgentSpawn* src)
+{
+    dst->flags = src->flags;
+    dst->f04 = src->f04;
+    dst->f0C = src->f0C;
+    dst->key = src->key;
+    dst->pos.x = src->pos.x;
+    dst->pos.y = src->pos.y;
+    dst->pos.z = src->pos.z;
+    fn_8016D68C(&dst->rot, (void*)&src->rot);
 }
 
 static inline void AgentSetHealth(AgentSlot* agent, int* health)
@@ -2569,16 +2584,8 @@ extern "C" int fn_800A2DE8(AgentSpawn* spawn, int* health, int unused1, int unus
     gNeoAgentDynamicCount++;
     BitSet(lbl_804D47E0, slot);
 
-    AgentSpawn* copy = &lbl_804490AC[slot];
-    copy->flags = spawn->flags;
-    copy->f04 = spawn->f04;
-    copy->f0C = spawn->f0C;
-    copy->key = spawn->key;
-    copy->pos.x = spawn->pos.x;
-    copy->pos.y = spawn->pos.y;
-    copy->pos.z = spawn->pos.z;
-    fn_8016D68C(&copy->rot, &spawn->rot);
-    fn_800A6198(gNeoAgentExtraCount + slot, copy);
+    AgentSpawnCopy(&lbl_804490AC[slot], spawn);
+    fn_800A6198(gNeoAgentExtraCount + slot, &lbl_804490AC[slot]);
 
     if (health != 0) {
         AgentSetHealth(&lbl_804D47D0[gNeoAgentExtraCount + slot], health);
