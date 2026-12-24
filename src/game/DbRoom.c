@@ -332,13 +332,12 @@ extern "C" int fn_80019BA8(void* link, Actor* actor) {
     Box box;
     Box box2;
     int i;
-    int off;
 
     ActorGetMatrix(&m, actor);
     LinkInfoInit(&id);
     fn_8016D864(&box, link);
-    for (i = 0, off = 0; i < lbl_804D41D8; i++, off += 0x48) {
-        fn_8016D864(&box2, (char*)lbl_804D41DC + off + 0x20);
+    for (i = 0; i < lbl_804D41D8; i++) {
+        fn_8016D864(&box2, &lbl_804D41DC[i].box);
         if (ModelBoneHitBox(&box, &m, &box2, &id)) {
             return lbl_804D41DC[i].result;
         }
