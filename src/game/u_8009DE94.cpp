@@ -945,6 +945,15 @@ extern "C" void fn_800A039C(float angle, float* out, const Vec3* axis)
 extern "C" void PSQUATNormalize(float* dst, float* src);
 extern "C" double sqrt(double);
 
+// Integer square root, zero for anything not positive.
+static inline int IntSqrt(int n)
+{
+    if (n <= 0) {
+        return 0;
+    }
+    return (int)(float)sqrt((double)n);
+}
+
 // Convert a Q12 fixed-point 3x3 rotation matrix (in[0..8]) into a normalized
 // Q12 quaternion (out[0..3]).  Standard "pick the largest diagonal" method:
 // the largest of the four candidate components is solved from the square root
@@ -963,39 +972,33 @@ extern "C" void fn_800A0420(int* out, const int* in)
     trace = in[0] + in[4] + in[8];
     if (trace >= 0) {
         n = (trace + 0x1000) * 0x1000;
-        len = 0;
-        if (n > 0) {
-            len = (int)sqrt((double)n);
-        }
+        len = IntSqrt(n);
         scale = 0x800000 / len;
         out[3] = len / 2;
         out[0] = (scale * (in[7] - in[5])) / 4096;
         out[1] = (scale * (in[2] - in[6])) / 4096;
         out[2] = (scale * (in[3] - in[1])) / 4096;
     } else {
-        axis = (in[0] < in[4]);
-        if (in[axis * 4] < in[8]) {
+        axis = 0;
+        if (in[4] > in[0]) {
+            axis = 1;
+        }
+        if (in[8] > ((const int(*)[3])in)[axis][axis]) {
             axis = 2;
         }
         switch (axis) {
         case 0:
             n = (in[0] + 0x1000 - in[4] - in[8]) * 0x1000;
-            len = 0;
-            if (n > 0) {
-                len = (int)sqrt((double)n);
-            }
+            len = IntSqrt(n);
             scale = 0x800000 / len;
             out[0] = len / 2;
-            out[1] = (scale * (in[1] + in[3])) / 4096;
-            out[2] = (scale * (in[2] + in[6])) / 4096;
+            out[1] = (scale * (in[3] + in[1])) / 4096;
+            out[2] = (scale * (in[6] + in[2])) / 4096;
             out[3] = (scale * (in[7] - in[5])) / 4096;
             break;
         case 1:
             n = (in[4] + 0x1000 - in[8] - in[0]) * 0x1000;
-            len = 0;
-            if (n > 0) {
-                len = (int)sqrt((double)n);
-            }
+            len = IntSqrt(n);
             scale = 0x800000 / len;
             out[1] = len / 2;
             out[2] = (scale * (in[7] + in[5])) / 4096;
@@ -1004,10 +1007,7 @@ extern "C" void fn_800A0420(int* out, const int* in)
             break;
         case 2:
             n = (in[8] + 0x1000 - in[0] - in[4]) * 0x1000;
-            len = 0;
-            if (n > 0) {
-                len = (int)sqrt((double)n);
-            }
+            len = IntSqrt(n);
             scale = 0x800000 / len;
             out[2] = len / 2;
             out[0] = (scale * (in[2] + in[6])) / 4096;
