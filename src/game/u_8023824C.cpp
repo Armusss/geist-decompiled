@@ -309,12 +309,7 @@ int FollowSearchStateUpdate(void* p) {
     case 0x3529A482:
         return 1;
     case 0x3147A953: {
-        NameQuery query;
-        query.hash = 0x33032FA9;
-        query.unk08 = 0;
-        query.name.mData = 0;
-        SendMsg(state->msgTarget, 0x41E, &query);
-        void* handle = query.name.mData;
+        void* handle = LookupQuery(state->msgTarget, 0x33032FA9, 0);
         if (handle == (void*)1) {
             NameQuery second;
             second.hash = 0x7C18FE9E;
@@ -1078,15 +1073,7 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
     Owner* owner = (Owner*)p;
     msg->unk54 = 1;
     float value = 0.0f;
-    int handle;
-    {
-        NameQuery query;
-        query.hash = 0x0E83B88B;
-        query.unk08 = 0;
-        query.name.mData = 0;
-        SendMsg(0x4B000000, 0x41E, &query);
-        handle = (int)query.name.mData;
-    }
+    int handle = (int)LookupQuery(0x4B000000, 0x0E83B88B, 0);
     if (handle == 0 && msg->handle != OwnerId(owner)) {
         int team = PlayerTeam(HandleToPlayer(msg->handle));
         if (PlayerTeam(HandleToPlayer(OwnerId(owner))) == team) {
@@ -1148,15 +1135,7 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
                     fn_80090390(owner->unkD4, 0);
                 }
                 ConditionSetBit(&owner->followTarget, 9, 1);
-                int target;
-                {
-                    NameQuery query;
-                    query.hash = 0x2D88B734;
-                    query.unk08 = 0;
-                    query.name.mData = 0;
-                    SendMsg(0x4B000000, 0x41E, &query);
-                    target = (int)query.name.mData;
-                }
+                int target = (int)LookupQuery(0x4B000000, 0x2D88B734, 0);
                 if (target != 0) {
                     fn_8013F4B8(owner, owner->unk38);
                 }
@@ -1400,15 +1379,7 @@ int FollowMarkerUpdate(Owner* owner, FollowMarkerState* state, int flag) {
     pos.z = (float)owner->z;
     pos.z += 450.0f;
 
-    void* found;
-    {
-        NameQuery query;
-        query.name.mData = 0;
-        query.hash = 0x896F8C7F;
-        query.unk08 = 0;
-        SendMsg(0x4B000000, 0x41E, &query);
-        found = query.name.mData;
-    }
+    void* found = LookupQuery(0x4B000000, 0x896F8C7F, 0);
     if (found == 0) {
         int drawId = fn_801409EC(5);
         ItemColorDrawQuad(drawId, (int)&pos, 0x60, 0x60, color);
