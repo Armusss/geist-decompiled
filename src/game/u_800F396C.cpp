@@ -2,7 +2,7 @@
 // Keeps the current weather type per zone slot (clear, cloud, rain, ...), ramps the effect
 // parameters.  Names are descriptive guesses; unmatched
 // against retail so far.  Of the large update and draw functions,
-// fn_800F39E0 and fn_800F4F0C are not drafted.
+// fn_800F4F0C is not drafted.
 
 #include <dolphin/gx.h>
 
@@ -22,14 +22,17 @@ void fn_800F4EE0(void);
 }
 extern int lbl_804D2C70;
 float fn_80017084(float x);
+extern "C" double cos(double x);
+extern "C" int rand(void);
 
 extern int AssetFind(u32 a, u32 b);
 
+extern int lbl_804D2C68;        // strength of the drip layers
 extern int lbl_804D4A84;        // weather Mode
 extern int lbl_804D4A88;        // weather ParamA
 extern int lbl_804D4A8C;        // weather Flag
 extern float lbl_804D4A90;      // weather Fade
-extern int lbl_804D4A94;        // weather ArgA
+extern void (*lbl_804D4A94)(int);  // called with lbl_804D4A98 once fade 3 ends
 extern int lbl_804D4A98;        // weather ArgB
 extern int lbl_804D4A68;        // weather AssetA
 extern int lbl_804D4A6C;        // weather AssetB
@@ -113,7 +116,7 @@ void WeatherSetClear(int a, int b) {
     }
     lbl_804D4A84 = 3;
     lbl_804D4A90 = 1000.0f;
-    lbl_804D4A94 = a;
+    lbl_804D4A94 = (void (*)(int))a;
     lbl_804D4A98 = b;
 }
 
@@ -133,6 +136,104 @@ void WeatherSetDefault(void) {
     lbl_804D4A84 = 1;
     lbl_804D4A90 = 1000.0f;
     lbl_804D4A88 = 0;
+}
+
+// Pushes the current layer intensity (lbl_804D4A88) to the sky layers of the current weather variant.
+// Inline evidence: retail repeats this whole block five times in fn_800F39E0.
+static inline void WeatherApplyLayers(void) {
+    switch (lbl_804D4A80) {
+    case 0:
+        fn_80088C10(lbl_804D4A68, "NODRAW", 0, 0, 0, 0x40, 0, 0);
+        fn_80088C10(lbl_804D4A6C, "CLOUD", 18000, 0, lbl_804D4A88, 1, 1, lbl_804D4A7C);
+        fn_80088C10(lbl_804D4A70, "CLOUD", 0x4844, 0, lbl_804D4A88, -1, -1, lbl_804D4A7C);
+        fn_80088C10(lbl_804D4A74, "TDRIL", 8000, 14000, lbl_804D4A88, 4, 1, 0x1000);
+        fn_80088FB0(lbl_804D4A68, 0);
+        fn_80088FB0(lbl_804D4A6C, 1);
+        fn_80088FB0(lbl_804D4A70, 1);
+        fn_80088FB0(lbl_804D4A74, 1);
+        break;
+    case 1:
+        fn_80088C10(lbl_804D4A68, "ALPHA", 0, 0, 0, lbl_804D4A88 * 64 / 4096, 0, 0);
+        fn_80088C10(lbl_804D4A6C, "RIPPLE", 0x1000, 0, lbl_804D4A88, 0, 0, 0);
+        fn_80088C10(lbl_804D4A70, "RIPPLE", 0x2000, 0, lbl_804D4A88, 0, 0, 0);
+        fn_80088C10(lbl_804D4A74, "NODRAW", 0x800, 0x2000, 0, 0, 1, 0);
+        fn_80088FB0(lbl_804D4A68, 0);
+        fn_80088FB0(lbl_804D4A6C, 1);
+        fn_80088FB0(lbl_804D4A70, 1);
+        fn_80088FB0(lbl_804D4A74, 0);
+        break;
+    }
+}
+
+// 0x800F39E0: advances the current weather fade by `dt` and applies the layers.
+extern "C" void fn_800F39E0(float dt) {
+    switch (lbl_804D4A84) {
+    case 4:
+        lbl_804D4A90 -= dt;
+        if (lbl_804D4A8C != 0) {
+            if (lbl_804D4A90 < 0.0f) {
+                lbl_804D4A8C = 0;
+                lbl_804D4A90 = 150.0f;
+            } else {
+                lbl_804D4A88 = 4096.0f * lbl_804D4A90 / 150.0f;
+                WeatherApplyLayers();
+            }
+        } else if (lbl_804D4A90 < 0.0f) {
+            lbl_804D4A90 = 0.0f;
+            lbl_804D4A88 = 0x1000;
+            lbl_804D4A84 = 2;
+            WeatherApplyLayers();
+        } else {
+            lbl_804D4A88 = 4096.0f * (150.0f - lbl_804D4A90) / 150.0f;
+            WeatherApplyLayers();
+        }
+        break;
+    case 5:
+        lbl_804D4A90 -= dt;
+        if (lbl_804D4A90 > 0.0f) {
+            lbl_804D2C68 = __abs((int)(1024.0f * (float)cos(3.1415927f * lbl_804D4A90 / 5000.0f))) + 0xC00;
+        } else {
+            lbl_804D2C68 = 0x1000;
+            lbl_804D4A84 = 2;
+        }
+        fn_80088C10(lbl_804D4A74, "TDRIL", 8000, 14000, lbl_804D4A88, 4, 1, lbl_804D2C68);
+        fn_80088C10(lbl_804D4A78, "TDRIL", 12000, 18000, 0x1000, 4, 1, lbl_804D2C68);
+        break;
+    case 1:
+        lbl_804D4A90 -= dt;
+        if (lbl_804D4A90 < 0.0f) {
+            lbl_804D4A90 = 0.0f;
+            lbl_804D4A88 = 0x1000;
+            lbl_804D4A84 = 2;
+        } else if (lbl_804D4A90 > 850.0f) {
+            if ((rand() & 7) > 2) {
+                lbl_804D4A88 = 0x1000 - (rand() & 0xFF);
+            } else {
+                lbl_804D4A88 = 0;
+            }
+        } else {
+            lbl_804D4A88 = 4096.0f * (1000.0f - lbl_804D4A90) / 1000.0f;
+        }
+        WeatherApplyLayers();
+        break;
+    case 3:
+        lbl_804D4A90 -= dt;
+        if (lbl_804D4A90 < 0.0f) {
+            lbl_804D4A88 = 0;
+            lbl_804D4A90 = 0.0f;
+            if (lbl_804D4A94 != 0) {
+                lbl_804D4A94(lbl_804D4A98);
+                lbl_804D4A94 = 0;
+                lbl_804D4A98 = 0;
+            }
+        } else {
+            lbl_804D4A88 = 4096.0f * lbl_804D4A90 / 1000.0f;
+        }
+        WeatherApplyLayers();
+        break;
+    case 2:
+        return;
+    }
 }
 
 // 0x800F45F8: register the sky layers.

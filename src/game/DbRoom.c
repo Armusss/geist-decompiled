@@ -1114,7 +1114,7 @@ void StreamCancelAll(void);
 void StreamFlushQueues(void);
 void ModelFlushRequests(void);
 extern "C" {
-void fn_8001C6F4(void* dst, void* src, int n);
+void fn_8001C6F4(u32* bits, u32* covered, int n);
 void fn_8001C8D0(u32* bits, u32* loaded, int n);
 int fn_80007138(void);
 void fn_80007158(void);
@@ -1311,7 +1311,7 @@ extern int lbl_804D4240;
 extern int lbl_804D4244;
 
 extern "C" {
-void fn_8001C6F4(void* dst, void* src, int n);
+void fn_8001C6F4(u32* bits, u32* covered, int n);
 void fn_8001D89C(void);
 void fn_80012F78(void);
 void fn_8003CF98(void);
@@ -1330,6 +1330,123 @@ typedef struct ActorRoomMsg {
     int on;        // 0x04
     int pad08[2];
 } ActorRoomMsg;
+
+void TurfZoneTick(int room);
+void TurfZoneStep(int room);
+void StreamSlotTick(int slot);
+void StreamSlotStep(int slot);
+
+// fn_8001C6F4: for every room of `bits`, releases its turf zone and portal streams and turns off the actors of
+// its lists that no room of `covered` still holds; every listed actor also loses flag 0x80 and gets
+// message 0x7206.
+extern "C" void fn_8001C6F4(u32* bits, u32* covered, int n) {
+    int rooms[0x400];
+    int count;
+    int i;
+
+    count = BitsetToIndices(rooms, 0x400, bits, n);
+    for (i = 0; i < count; i++) {
+        int index = rooms[i];
+        Room* room;
+        Portal* portal;
+        int portalCount;
+        int layer;
+        int j;
+
+        TurfZoneTick(index);
+        room = &lbl_804D41D4[index];
+        portal = room->portals;
+        portalCount = room->portalCount;
+        for (j = 0; j < portalCount; j++) {
+            StreamSlotTick(portal->id);
+            portal++;
+        }
+        for (layer = 0; layer != 3; layer++) {
+            for (j = lbl_804D41D4[index].head[layer]; j != -1; j = lbl_804D41EC[j].next) {
+                ActorRoomMsg leave;
+                int off = 1;
+                Actor* actor = lbl_804D41EC[j].actor;
+                if (actor->flags & 0x20) {
+                    int m;
+                    for (m = actor->objIndex; m != -1; m = lbl_804D41EC[m].next) {
+                        int owner = lbl_804D41EC[m].owner;
+                        if (covered[owner / 32] & (1 << (owner & 31))) {
+                            off = 0;
+                            break;
+                        }
+                    }
+                    if (off != 0 && actor->msgFn != 0) {
+                        ActorRoomMsg msg;
+                        msg.actor = actor;
+                        msg.on = 0;
+                        if (actor->flags & 0x40) {
+                            actor->msgFn(6, &msg);
+                            ActorPlayAnim(actor->id, 0xB22A9C2C, 0x24000000);
+                        }
+                        actor->flags &= ~0x40;
+                    }
+                }
+                leave.actor = actor;
+                actor->flags &= ~0x80;
+                actor->msgFn(0x7206, &leave);
+            }
+        }
+    }
+}
+
+// fn_8001C8D0: the counterpart for rooms being loaded: turns on the actors of their lists that no room of `loaded`
+// already holds, and adds each room to `loaded`.
+extern "C" void fn_8001C8D0(u32* bits, u32* loaded, int n) {
+    int rooms[0x400];
+    int count;
+    int i;
+
+    count = BitsetToIndices(rooms, 0x400, bits, n);
+    for (i = 0; i < count; i++) {
+        int index = rooms[i];
+        Room* room;
+        Portal* portal;
+        int portalCount;
+        int layer;
+        int j;
+
+        TurfZoneStep(index);
+        room = &lbl_804D41D4[index];
+        portal = room->portals;
+        portalCount = room->portalCount;
+        for (j = 0; j < portalCount; j++) {
+            StreamSlotStep(portal->id);
+            portal++;
+        }
+        for (layer = 0; layer != 3; layer++) {
+            for (j = lbl_804D41D4[index].head[layer]; j != -1; j = lbl_804D41EC[j].next) {
+                Actor* actor = lbl_804D41EC[j].actor;
+                if (actor->flags & 0x20) {
+                    int on = 1;
+                    int m;
+                    for (m = actor->objIndex; m != -1; m = lbl_804D41EC[m].next) {
+                        int owner = lbl_804D41EC[m].owner;
+                        if (loaded[owner / 32] & (1 << (owner & 31))) {
+                            on = 0;
+                            break;
+                        }
+                    }
+                    if (on != 0 && actor->msgFn != 0) {
+                        ActorRoomMsg msg;
+                        msg.actor = actor;
+                        msg.on = 1;
+                        if (!(actor->flags & 0x40)) {
+                            actor->msgFn(6, &msg);
+                            ActorPlayAnim(actor->id, 0xD29DED53, 0x24000000);
+                        }
+                        actor->flags |= 0x40;
+                    }
+                }
+            }
+        }
+        loaded[index / 32] |= 1 << (index & 31);
+    }
+}
 
 // RoomActorUpdate: tells an actor when the rooms it is in (its own list) stop or start being loaded. loaded is the
 // bitset of rooms being added, released the one of rooms being dropped, n bits each.

@@ -370,7 +370,7 @@ void fn_8014BB20(float dt);
 void fn_8014BD5C();
 void fn_8014C0C0(float dt);
 void fn_8014C4BC(SettingList* a, SettingList* b, SettingList* c);
-void fn_8014CC10();
+int fn_8014CC10(void* self, int msg, QueryMsg* m);
 void fn_8014CF5C(void* self, int pass);
 void fn_8014DCCC(int x, int y, int w, int h, int r, int g, int b, int a);
 void fn_8014E46C();
@@ -3346,7 +3346,32 @@ extern "C" void fn_8014C858()
 }
 
 
-// TODO (not drafted yet, 0xA4 bytes at 0x8014CC10): level progress / game state routine
+// 0x8014CC10: message handler of the menu bot: 0x41D carries the two commands keyed by their name hash.
+extern "C" int fn_8014CC10(void* self, int msg, QueryMsg* m)
+{
+    switch (msg) {
+    case 0x41E:
+        return 0;
+    case 0x41D:
+        switch (m->hash) {
+        case 0x99488D00:
+            lbl_804D4DA8 = 0;
+            lbl_804D2EBC = lbl_804D2EC0;
+            return 1;
+        case 0x3ED25761:
+            if (*(int*)&m->result == 0) {
+                lbl_804D4DE8 = 1;
+            } else if (*(int*)&m->result == 1) {
+                lbl_804D4DE8 = 0;
+            }
+            return 1;
+        default:
+            return 0;
+        }
+    default:
+        return 0;
+    }
+}
 
 // TODO (not drafted yet, 0xF4 bytes at 0x8014CCB4): level progress / game state routine
 extern "C" void fn_8014CCB4();
