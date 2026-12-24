@@ -1548,15 +1548,30 @@ struct HazardAimSweep {
     f32 dist;      // 0x38, its squared distance
 };
 
+// The point at `t` along a segment. The same block is expanded for the path and for the capsule, here and in
+// fn_8012EC3C (u_8012E648).
+static inline void SegmentPoint(Vec3* out, const Vec3* from, const Vec3* to, f32 t) {
+    out->x = to->x - from->x;
+    out->y = to->y - from->y;
+    out->z = to->z - from->z;
+    out->x *= t;
+    out->y *= t;
+    out->z *= t;
+    out->x += from->x;
+    out->y += from->y;
+    out->z += from->z;
+}
+
 // Sums a steering direction away from the tracked targets ahead of the hazard and returns the accumulated
 // weight. Writes the direction into out (0 when none).
 f32 HazardTargetAimDir(HazardTrackActor* self, Vec3* out) {
+    s32 i;
     HazardTrackOwner* owner = self->owner;
+    HazardTargetList* list = owner->list;
 
     if (self == 0) {
         return 0.0f;
     }
-    HazardTargetList* list = owner->list;
     if (list == 0) {
         return 0.0f;
     }
@@ -1569,7 +1584,7 @@ f32 HazardTargetAimDir(HazardTrackActor* self, Vec3* out) {
     out->y = 0.0f;
     out->z = 0.0f;
 
-    for (s32 i = 0; i < list->count; i++) {
+    for (i = 0; i < list->count; i++) {
         HazardAimSweep sweep;
         Mtx34 matrix;
         HazardTargetProbe probe;
@@ -1611,46 +1626,32 @@ f32 HazardTargetAimDir(HazardTrackActor* self, Vec3* out) {
         top.x = 0.0f;
         top.y = 0.0f;
         top.z = 0.0f;
-        top.x += bottom.x;
-        top.y += bottom.y;
-        top.z += bottom.z;
+        top.x = bottom.x + top.x;
+        top.y = bottom.y + top.y;
+        top.z = bottom.z + top.z;
 
         f32 dist = SegmentClosestSquaredDist(&sweep.start.x, &sweep.end.x, &bottom.x, &top.x, &t);
         f32 reach = 4500.0f + sweep.radius;
-        if (dist < reach * reach * 1.5f && t < sweep.t && t > 0.0f) {
+        reach *= reach;
+        reach *= 1.5f;
+        if (dist < reach && t < sweep.t && t > 0.0f) {
             sweep.t = t;
             sweep.dist = dist;
             sweep.bottom = bottom;
             sweep.top = top;
         }
 
-        near.x = sweep.end.x - sweep.start.x;
-        near.y = sweep.end.y - sweep.start.y;
-        near.z = sweep.end.z - sweep.start.z;
-        near.x *= sweep.t;
-        near.y *= sweep.t;
-        near.z *= sweep.t;
-        near.x += sweep.start.x;
-        near.y += sweep.start.y;
-        near.z += sweep.start.z;
-        side.x = sweep.top.x - sweep.bottom.x;
-        side.y = sweep.top.y - sweep.bottom.y;
-        side.z = sweep.top.z - sweep.bottom.z;
-        side.x *= sweep.t;
-        side.y *= sweep.t;
-        side.z *= sweep.t;
-        side.x += sweep.bottom.x;
-        side.y += sweep.bottom.y;
-        side.z += sweep.bottom.z;
+        SegmentPoint(&near, &sweep.start, &sweep.end, sweep.t);
+        SegmentPoint(&side, &sweep.bottom, &sweep.top, sweep.t);
 
         ActorGetMatrix(&matrix, (Actor*)self);
         fn_800A0030(&near, &matrix, &near);
         fn_800A0030(&side, &matrix, &side);
 
-        f32 dy = side.y - near.y;
         push.x = 0.0f;
         push.y = 0.0f;
         push.z = 0.0f;
+        f32 dy = side.y - near.y;
         if (dy > 5.0f) {
             push.y = -512.0f;
         } else if (dy < -5.0f) {
@@ -2374,83 +2375,81 @@ s32 HazardTrackReleaseMsg(s32 msg, void* p) {
 
 // Handler of the track-state messages: reads (set != 0) or writes the fields of
 // the owner's target list that the message names.
-s32 HazardTrackStateMsg(void* self, s32 msg, void* p, s32 set) {
+s32 HazardTrackStateMsg(void* self, s32 msg, void* data, s32 set) {
     HazardTargetList* list = ((HazardTrackOwner*)self)->list;
-    s32* data = (s32*)p;
 
     if (set == 0) {
         switch (msg) {
+        case 0x315c41d: {
+            Msg400 q;
+
+            list->target = *(s32*)data;
+            list->goalKind = 2;
+            SendMsg(list->target, 0x400, &q);
+            break;
+        }
         case 0x329c15b:
             list->pos.x = ((f32*)data)[0];
             list->pos.y = ((f32*)data)[1];
             list->pos.z = ((f32*)data)[2];
             list->goalKind = 1;
-            return 1;
+            break;
         case 0x33fa508:
             list->limit = *(f32*)data;
-            return 1;
-        case 0x315c41d: {
-            HazardMsgData notify;
-
-            list->target = *data;
-            list->goalKind = 2;
-            SendMsg(list->target, 0x400, &notify);
-            return 1;
-        }
+            break;
         case 0xfba23962:
-            list->state = *data;
-            return 1;
+            list->state = *(s32*)data;
+            break;
         case 0x4d4915e6:
-            list->handle = *data;
-            return 1;
+            list->handle = *(s32*)data;
+            break;
+        case 0x7b88da40:
+            if (*(s32*)data == 1) {
+                list->flags |= 4;
+            } else {
+                list->flags &= ~4;
+            }
+            break;
         case 0x4a6c281e:
             if ((s32)data == 1) {
                 list->flags |= 1;
             } else {
-                list->flags &= ~1u;
+                list->flags &= ~1;
             }
-            break;
-        case 0x7b88da40:
-            if (*data == 1) {
-                list->flags |= 4;
-            } else {
-                list->flags &= ~4u;
-            }
-            return 1;
+            // Falls into the next case, as compiled.
         case 0x99a725c:
+            if ((s32)data == 1) {
+                list->flags |= 2;
+            } else {
+                list->flags &= ~2;
+            }
+        default:
+            return 0;
+        }
+    } else {
+        switch (msg) {
+        case 0x315c41d:
+            *(s32*)data = list->target;
+            break;
+        case 0x329c15b:
+            ((f32*)data)[0] = list->pos.x;
+            ((f32*)data)[1] = list->pos.y;
+            ((f32*)data)[2] = list->pos.z;
+            break;
+        case 0x33fa508:
+            *(f32*)data = list->limit;
+            break;
+        case 0xfba23962:
+            *(s32*)data = list->state;
+            break;
+        case 0x4d4915e6:
+            *(s32*)data = list->handle;
             break;
         default:
             return 0;
         }
-        if ((s32)data == 1) {
-            list->flags |= 2;
-        } else {
-            list->flags &= ~2u;
-        }
-        return 0;
     }
-
-    switch (msg) {
-    case 0x329c15b:
-        ((f32*)data)[0] = list->pos.x;
-        ((f32*)data)[1] = list->pos.y;
-        ((f32*)data)[2] = list->pos.z;
-        return 1;
-    case 0x33fa508:
-        *(f32*)data = list->limit;
-        return 1;
-    case 0x315c41d:
-        *data = list->target;
-        return 1;
-    case 0xfba23962:
-        *data = list->state;
-        return 1;
-    case 0x4d4915e6:
-        *data = list->handle;
-        return 1;
-    default:
-        return 0;
-    }
+    return 1;
 }
 
 // One entry of the per-state callback table at lbl_8039F528 (5 states).
@@ -2508,24 +2507,22 @@ static inline s32 HazardTrackStatePick(void* owner, HazardTrackStateActor* self)
     }
 
     HazardTrackStateList* list = self->list;
-    if (list->goalKind == 0) {
-        return 0;
-    }
-
-    if (list->state == -1 && list->queued == -1) {
-        if (list->count <= 0) {
-            return 1;
+    if (list->goalKind != 0) {
+        if (list->state != -1 || list->queued != -1) {
+            if (list->queued != -1) {
+                list->state = list->queued;
+            }
+            return 2;
         }
-        if (list->timer >= 0.0f) {
+        if (list->count > 0) {
+            if (list->timer < 0.0f) {
+                return 4;
+            }
             return 3;
         }
-        return 4;
+        return 1;
     }
-
-    if (list->queued != -1) {
-        list->state = list->queued;
-    }
-    return 2;
+    return 0;
 }
 
 // Runs the state callback of the frame, then moves the list to the state it
@@ -2545,9 +2542,8 @@ s32 HazardTrackStateUpdate(void* owner, void* p) {
 
     if (lbl_8039F528[list->index].update(owner, self) != 0) {
         s32 next = HazardTrackStatePick(owner, self);
-        s32 cur = list->index;
-        if (next != cur || next == 2) {
-            if (lbl_8039F528[cur].leave(owner, self) != 0) {
+        if (next != list->index || next == 2) {
+            if (lbl_8039F528[list->index].leave(owner, self) != 0) {
                 lbl_8039F528[next].enter(owner, self);
             }
         }
@@ -2628,9 +2624,9 @@ s32 Fn80175D60(u32);
 // Message handler of the hazard track actor: maps the hashed name in the
 // message payload to one of the seven animation states of the track.
 s32 HazardTrackEventMsg(u32* msg, s32 id, u32 track, s32 param) {
+    HazardTrackEvent* ev = 0;
     s32 found = Fn80175D60(track);
 
-    HazardTrackEvent* ev = 0;
     if (HazardFlagSet(0) != 0) {
         ev = &lbl_8039F568;
     }
@@ -2644,20 +2640,17 @@ s32 HazardTrackEventMsg(u32* msg, s32 id, u32 track, s32 param) {
             ev->state = 0;
         }
         fn_800FC764(ev->actor->handle, param);
-        return 1;
+        break;
 
     case 0x0B59E861:
-        if (found != 0) {
-            return 1;
-        }
-
+        if (found == 0) {
         s32 state;
         switch (fn_800F8AF4(*msg)) {
-        case 0x114F1979:
-            state = fn_800FD424(0);
-            break;
         case 0x6B4B4A10:
             state = fn_800FD424(1);
+            break;
+        case 0x114F1979:
+            state = fn_800FD424(0);
             break;
         case 0x21425B82:
             state = fn_800FD424(2);
@@ -2683,11 +2676,13 @@ s32 HazardTrackEventMsg(u32* msg, s32 id, u32 track, s32 param) {
         }
 
         fn_801633FC(track, state, fn_801409EC(0xb));
-        return 1;
+        }
+        break;
 
     default:
         return 0;
     }
+    return 1;
 }
 
 // Nine name-hash entries the hazard track event registers and clears.
