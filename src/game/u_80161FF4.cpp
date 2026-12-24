@@ -1728,13 +1728,13 @@ extern "C" void fn_80165DB4(Hud* hud, HudElem* e, int view) {
     }
     if (inHost) {
         fn_80037EC0(lbl_8046DFA8[6].instance, AssetFind(0xD9044CBB, 0x54EF8F2D), 1, 0xFF, 0xFF, 0xFF,
-                    (u8)(int)(180.0f * (3.0f * e->unkB8.value * 0.25f + 0.25f)));
+                    (u8)(int)(180.0f * (3.0f * e->unkB8.value / 4.0f + 0.25f)));
         fn_80037EC0(lbl_8046DFA8[6].instance, AssetFind(0xD9044CBB, 0x490256A5), 1, 0xFF, 0xFF, 0xFF,
-                    (u8)(int)(180.0f * (3.0f * e->unkB8.value * 0.25f + 0.25f)));
+                    (u8)(int)(180.0f * (3.0f * e->unkB8.value / 4.0f + 0.25f)));
         fn_80037EC0(lbl_8046DFA8[6].instance, AssetFind(0xD9044CBB, 0xBCD0BC0C), 1, 0xFF, 0xFF, 0xFF,
-                    (u8)(int)(180.0f * (3.0f * e->unkC0.value * 0.25f + 0.25f)));
+                    (u8)(int)(180.0f * (3.0f * e->unkC0.value / 4.0f + 0.25f)));
         fn_80037EC0(lbl_8046DFA8[6].instance, AssetFind(0xD9044CBB, 0xDD46C5A6), 1, 0xFF, 0xFF, 0xFF,
-                    (u8)(int)(180.0f * (3.0f * e->unkC0.value * 0.25f + 0.25f)));
+                    (u8)(int)(180.0f * (3.0f * e->unkC0.value / 4.0f + 0.25f)));
         fn_80037EC0(lbl_8046DFA8[6].instance, AssetFind(0xD9044CBB, 0xC25C3FA9), 1, 0xFF, 0xFF, 0xFF,
                     (u8)(int)(180.0f * e->unkB8.value));
         fn_80037EC0(lbl_8046DFA8[6].instance, AssetFind(0xD9044CBB, 0xCA0DE508), 1, 0xFF, 0xFF, 0xFF,
@@ -1869,7 +1869,7 @@ extern "C" void fn_80165DB4(Hud* hud, HudElem* e, int view) {
         fn_80037EC0(lbl_8046DFA8[2].instance, AssetFind(0xD9044CBB, 0x15473FD1), 1, 0xFF, 0xFF, 0xFF,
                     (u8)(int)(255.0f * e->unkB8.value));
         fn_80037EC0(lbl_8046DFA8[2].instance, AssetFind(0xD9044CBB, 0x77117CF0), 1, 0xFF, 0xFF, 0xFF,
-                    (u8)(int)(255.0f * (e->unkB8.value * 0.5f + 0.5f)));
+                    (u8)(int)(255.0f * (e->unkB8.value / 2.0f + 0.5f)));
         fn_8016A3D0(2, 0xFF, -1, view, 0);
         if (text >= 0) {
             fn_8013EB40(0xB6EFF582, &l);
