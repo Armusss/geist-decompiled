@@ -285,6 +285,17 @@ static inline void* LookupQuery(int target, u32 hash, u32 kind) {
     return query.name.mData;
 }
 
+// The same lookup when the caller also needs to know whether it was handled.
+static inline int LookupQuerySent(int target, u32 hash, u32 kind, int* out) {
+    NameQuery query;
+    query.hash = hash;
+    query.name.mData = 0;
+    query.unk08 = kind;
+    int sent = SendMsg(target, 0x41E, &query);
+    *out = (int)query.name.mData;
+    return sent;
+}
+
 extern "C" void fn_801174B0(void* owner, void* obj);
 extern "C" void fn_800CE96C();
 extern "C" void fn_800CF064();
@@ -302,21 +313,11 @@ int FollowSearchStateUpdate(void* p) {
         return 1;
     }
     switch (state->stateId) {
-    case 0x30A0D567:
-        return 1;
-    case -0x53413F58:  // 0xACBFC0A8
-        return 1;
-    case 0x3529A482:
-        return 1;
     case 0x3147A953: {
         void* handle = LookupQuery(state->msgTarget, 0x33032FA9, 0);
         if (handle == (void*)1) {
-            NameQuery second;
-            second.hash = 0x7C18FE9E;
-            second.unk08 = 0;
-            second.name.mData = 0;
-            int found = SendMsg(state->msgTarget, 0x41E, &second);
-            int target = (int)second.name.mData;
+            int target;
+            int found = LookupQuerySent(state->msgTarget, 0x7C18FE9E, 0, &target);
             if (found != 0 && target != -1) {
                 MsgData msg;
                 SendMsg(target, 0x400, &msg);
@@ -333,10 +334,21 @@ int FollowSearchStateUpdate(void* p) {
         }
         return 1;
     }
+    case 0x30A0D567:
+        return 1;
+    case -0x53413F58:  // 0xACBFC0A8
+        return 1;
+    case 0x3529A482:
+        return 1;
+    case 0x6D5846FD:
+        break;
     default:
         break;
     }
-    return state->msgTarget == -1;
+    if (state->msgTarget == -1) {
+        return 1;
+    }
+    return 0;
 }
 
 // Tiny state predicate: always reports the state as still active.
