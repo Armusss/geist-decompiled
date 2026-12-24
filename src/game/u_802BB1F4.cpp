@@ -3,6 +3,8 @@
 // FSHSVE actor: behaviour state machine, scale/gravity handling and the
 // possession message protocol. Names are descriptive guesses.
 
+#include "game/string.h"
+
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned long u32;
@@ -101,27 +103,6 @@ union MsgArg {
     void* p;
 };
 
-// Engine string object (constructor/destructor live in another unit).
-class Buffer {
-public:
-    Buffer();                                        // 0x8028BA9C
-    virtual ~Buffer();                               // 0x8028B9C0
-    virtual void Release(char* p);
-
-    char* data;
-    int length;
-    int unk0C;
-    int owned;
-};
-
-class String : public Buffer {
-public:
-    String();                                        // 0x8028C500
-    String(const char* text);                        // 0x8028C400
-    ~String() {}
-    virtual void Release(char* p);
-};
-
 // The receiver of message 0x41E overwrites the first word of the string with
 // its answer.
 struct FshStrResult {
@@ -181,7 +162,7 @@ extern u8    __upper_map[];
 extern u32 fn_80049940(void);
 extern s32 fn_801625C8(void* self, void* list, int msg, void* args);
 extern u32 fn_80019F88(MsgArg* args, Actor* self);
-extern void fn_8028C188(void* out, u32 a, u32 b);
+extern void fn_8028C188(void* out, char* data, int length);
 void* memcpy(void* dst, const void* src, unsigned long n);
 String operator+(const String& a, const String& b);
 extern void fn_800C99E8(Actor* self, u32 a, u32 b, s32 c, s32 d);
@@ -339,7 +320,7 @@ u32 fn_802BB1F4(int msg, MsgArg* args)
             String s1(gFshSveStates[bd->state].name);
             String s2("\n");
             const String& s3 = s1 + s2;
-            fn_8028C188(&args[3], (u32)s3.data, s3.length);
+            fn_8028C188(&args[3], s3.mData, s3.mLength);
             return 0;
         }
         case 0x2EAA5F62:
