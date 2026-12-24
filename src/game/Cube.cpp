@@ -993,8 +993,66 @@ extern "C" void fn_80009E44(int arg, int skip) {
     }
 }
 
-// Functions not drafted yet (symbol names are still the placeholders):
-// TODO (not drafted yet, 0x180 bytes at 0x800065D8): fn_800065D8
+extern GXRenderModeObj* lbl_804D4020;   // video mode in use
+extern float lbl_804D2564;
+extern void* lbl_804D3FF0;   // external frame buffers
+extern void* lbl_804D3FF4;
+extern void* lbl_804D3FF8;   // the one being copied to
+extern int lbl_804D4044;     // display copy gamma
+extern int lbl_804D257C;     // nonzero: display lists do not save the GX context
+extern u32 lbl_804D402C;     // retrace count of the last swap
+extern int lbl_804D2524;     // VI is still blanked
+extern "C" {
+int fn_80007254(u8* vfilter, float gamma, float scale);
+void fn_8000B970(void);
+}
+
+// Sets up the EFB to XFB copy from the current video mode and gamma. Retail has this same block in fn_800065D8 and
+// fn_8000C030.
+static inline void DispCopySetup() {
+    u8 vfilter[7];
+    float gamma;
+
+    GXSetDispCopyGamma((GXGamma)lbl_804D4044);
+    GXSetDispCopySrc(0, 0, lbl_804D4020->fbWidth, lbl_804D4020->efbHeight);
+    GXSetDispCopyDst(lbl_804D4020->fbWidth, lbl_804D4020->xfbHeight);
+    GXSetDispCopyYScale((float)lbl_804D4020->xfbHeight / (float)lbl_804D4020->efbHeight);
+    gamma = lbl_804D2560 + lbl_804D4094;
+    if (gamma < 0.0f) {
+        gamma = 0.0f;
+    } else if (gamma > 2.0f) {
+        gamma = 2.0f;
+    }
+    fn_80007254(vfilter, gamma, lbl_804D2564);
+    GXSetCopyFilter(lbl_804D4020->aa, lbl_804D4020->sample_pattern, GX_TRUE, vfilter);
+}
+
+// Copies the frame buffer out to the screen and switches buffers (the system thread's frame end).
+// retail calls this out of line (fn_800067F8)
+#pragma auto_inline off
+extern "C" void fn_800065D8(void) {
+    lbl_804D4070 = 1;
+    DispCopySetup();
+    GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
+    GXSetColorUpdate(GX_TRUE);
+    GXCopyDisp(lbl_804D3FF8, lbl_804D2580 & 1);
+    lbl_804D402C = VIGetRetraceCount();
+    VISetNextFrameBuffer(lbl_804D3FF8);
+    if (lbl_804D2524 != 0) {
+        VISetBlack(FALSE);
+        lbl_804D2524 = 0;
+    }
+    VIFlush();
+    lbl_804D3FF8 = lbl_804D3FF8 == lbl_804D3FF0 ? lbl_804D3FF4 : lbl_804D3FF0;
+    if (lbl_804D257C != 0) {
+        GXSetMisc(GX_MT_DL_SAVE_CONTEXT, 0);
+    } else {
+        GXSetMisc(GX_MT_DL_SAVE_CONTEXT, 1);
+    }
+    fn_8000B970();
+}
+#pragma auto_inline on
+
 struct TrailBuffer {
     float* verts;   // 0x00: xyz vertex ring
     int count;      // 0x04
@@ -1169,7 +1227,46 @@ extern "C" void fn_80006D2C(int mode, int bright) {
     Draw2DEnd();
     lbl_804D411C += 5;
 }
-// TODO (not drafted yet, 0x1AC bytes at 0x80007254): fn_80007254
+// Builds the 7-tap vertical copy filter: `gamma` times 64 is the total weight, `scale` of it goes to the middle
+// three taps and the rest to the four side taps; the first taps of each group take the remainder. Returns whether
+// every tap fits in 6 bits.
+extern "C" int fn_80007254(u8* vfilter, float gamma, float scale) {
+    float total = gamma * 64.0f;
+    float middle = total * scale;
+    float side = total - middle;
+    int middleExtra = (int)middle % 3;
+    u8 middleShare = middle / 3.0f;
+    int sideExtra = (int)side % 4;
+    u8 sideShare = side * 0.25f;
+
+    u8 sideTap[4];
+    u8 middleTap[3];
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        if (i < sideExtra) {
+            sideTap[i] = sideShare + 1;
+        } else {
+            sideTap[i] = sideShare;
+        }
+    }
+    for (i = 0; i < 3; i++) {
+        if (i < middleExtra) {
+            middleTap[i] = middleShare + 1;
+        } else {
+            middleTap[i] = middleShare;
+        }
+    }
+    vfilter[0] = sideTap[0];
+    vfilter[1] = sideTap[2];
+    vfilter[2] = middleTap[0];
+    vfilter[3] = middleTap[1];
+    vfilter[4] = middleTap[2];
+    vfilter[5] = sideTap[1];
+    vfilter[6] = sideTap[3];
+    return ((vfilter[0] | vfilter[1] | vfilter[2] | vfilter[3] | vfilter[4] | vfilter[5] | vfilter[6]) & ~0x3F) == 0;
+}
+
 extern "C" int fn_80010448(int id, int a);
 
 // A screen rectangle in unit coordinates.
@@ -1488,35 +1585,6 @@ extern "C" void fn_80008304(int status) {
     fn_800ECB18();
     lbl_804D4068 = 0;
 }
-// TODO (not drafted yet, 0x158 bytes at 0x800087E8): fn_800087E8
-// TODO (not drafted yet, 0x17C bytes at 0x8000895C): fn_8000895C
-// TODO (not drafted yet, 0x158 bytes at 0x80008F64): fn_80008F64
-// Puts the current view matrix (lbl_803CFFE4) in front of count matrices and builds their normal matrices.
-extern "C" void fn_800091D4(Mtx* src, Mtx* dst, f32 (*nrm)[3][3], int count) {
-    Mtx inv;
-
-    if (count == 0) {
-        return;
-    }
-    if (count > 1) {
-        PSMTXConcatArray((float(*)[4])lbl_803CFFE4, src, dst, count);
-    } else {
-        PSMTXConcat((float(*)[4])lbl_803CFFE4, src[0], dst[0]);
-    }
-    for (int i = 0; i < count; i++) {
-        PSMTXInvXpose(dst[i], inv);
-        nrm[i][0][0] = inv[0][0];
-        nrm[i][0][1] = inv[0][1];
-        nrm[i][0][2] = inv[0][2];
-        nrm[i][1][0] = inv[1][0];
-        nrm[i][1][1] = inv[1][1];
-        nrm[i][1][2] = inv[1][2];
-        nrm[i][2][0] = inv[2][0];
-        nrm[i][2][1] = inv[2][1];
-        nrm[i][2][2] = inv[2][2];
-    }
-}
-// TODO (not drafted yet, 0x140 bytes at 0x80009398): fn_80009398
 extern GXColor lbl_804D2528;   // fog off colour (black)
 extern int lbl_804D252C;
 extern float lbl_804D2534;
@@ -1554,6 +1622,137 @@ static inline void FogLoad() {
         lbl_804D406C = 0;
         TevSetLevel(1);
     }
+}
+
+extern GXColor lbl_804D255C;   // fog colour saved by fn_800087E8
+
+// Sets the fog colour for the current draw mode (mode 0: reload the stored fog settings).
+extern "C" void fn_800087E8(int mode, u8 r, u8 g, u8 b) {
+    GXColor color = {0, 0, 0, 255};
+
+    color.r = r;
+    color.g = g;
+    color.b = b;
+    if (lbl_804D252C != 0) {
+        lbl_804D406C = mode;
+        lbl_804D255C.r = color.r;
+        lbl_804D255C.g = color.g;
+        lbl_804D255C.b = color.b;
+        lbl_804D255C.a = color.a;
+        if (mode != 0) {
+            GXSetFog(GX_FOG_LIN, lbl_804D2538, lbl_804D253C, 8.0f, 48000.0f + lbl_804D2534, color);
+        } else {
+            FogLoad();
+        }
+    }
+}
+
+// FogSetParams: stores the settings and loads them if any of them changed.
+extern "C" void fn_8000895C(FogParams* in) {
+    if (lbl_804D252C != in->b || *(int*)lbl_804D4040 != *(int*)in->color || lbl_804D2538 != in->c ||
+        lbl_804D253C != in->d || lbl_804D254C != in->a) {
+        lbl_804D252C = lbl_804D2578 != 0 ? in->b : 0;
+        lbl_804D4040[0] = in->color[0];
+        lbl_804D4040[1] = in->color[1];
+        lbl_804D4040[2] = in->color[2];
+        lbl_804D4040[3] = in->color[3];
+        lbl_804D2538 = in->c;
+        lbl_804D253C = in->d;
+        lbl_804D254C = in->a;
+        FogLoad();
+    }
+}
+
+void Draw3DBeginLine(int texture, void* xf, float width);
+void DrawLine(float* a, float* b, unsigned char r0, unsigned char g0, unsigned char b0, unsigned char a0,
+              unsigned char r1, unsigned char g1, unsigned char b1, unsigned char a1);
+void DrawDisableTexOffsets();
+
+// Draws the queued debug lines.
+extern "C" void fn_80008F64(void) {
+    if (lbl_804D4034 != 0) {
+        Draw3DBeginLine(-4, 0, 2.0f);
+        for (int i = 0; i < lbl_804D4034; i++) {
+            DebugLine* l = &lbl_803D0114[i];
+            float from[3];
+            float to[3];
+            from[0] = l->from[0];
+            from[1] = l->from[1];
+            from[2] = l->from[2];
+            to[0] = l->to[0];
+            to[1] = l->to[1];
+            to[2] = l->to[2];
+            DrawLine(from, to, l->r, l->g, l->b, 0xFF, l->r, l->g, l->b, 0xFF);
+        }
+        DrawDisableTexOffsets();
+    }
+}
+
+// Puts the current view matrix (lbl_803CFFE4) in front of count matrices and builds their normal matrices.
+extern "C" void fn_800091D4(Mtx* src, Mtx* dst, f32 (*nrm)[3][3], int count) {
+    Mtx inv;
+
+    if (count == 0) {
+        return;
+    }
+    if (count > 1) {
+        PSMTXConcatArray((float(*)[4])lbl_803CFFE4, src, dst, count);
+    } else {
+        PSMTXConcat((float(*)[4])lbl_803CFFE4, src[0], dst[0]);
+    }
+    for (int i = 0; i < count; i++) {
+        PSMTXInvXpose(dst[i], inv);
+        nrm[i][0][0] = inv[0][0];
+        nrm[i][0][1] = inv[0][1];
+        nrm[i][0][2] = inv[0][2];
+        nrm[i][1][0] = inv[1][0];
+        nrm[i][1][1] = inv[1][1];
+        nrm[i][1][2] = inv[1][2];
+        nrm[i][2][0] = inv[2][0];
+        nrm[i][2][1] = inv[2][1];
+        nrm[i][2][2] = inv[2][2];
+    }
+}
+extern "C" int fn_800094D8(int id, int value);
+
+// The float form of GfxSetting (below): gets (value -2) or sets the fog distances and the field of view; other
+// settings are passed on as integers.
+extern "C" float fn_80009398(float value, int id) {
+    switch (id) {
+    case 3:
+        if (value == -2.0f) {
+            return lbl_804D2534;
+        }
+        lbl_804D2534 = value;
+        break;
+    case 8:
+        if (value == -2.0f) {
+            return lbl_804D2538;
+        }
+        lbl_804D2538 = value;
+        break;
+    case 9:
+        if (value == -2.0f) {
+            return lbl_804D253C;
+        }
+        lbl_804D253C = value;
+        break;
+    case 2:
+        if (value == -2.0f) {
+            return lbl_804D2540;
+        }
+        {
+            float fov = 1.0f > value ? 1.0f : value;
+            fov *= lbl_804D2558;
+            fov = fov * gAspectScale < 159.0f ? fov : 159.0f / gAspectScale;
+            lbl_804D2540 = fov;
+            lbl_804D2544 = 3.1415927f * fov / 180.0f;
+        }
+        break;
+    default:
+        return (float)fn_800094D8(id, (int)value);
+    }
+    return 0.0f;
 }
 
 // GfxSetting: gets (value -2) or sets one of the renderer's settings.
@@ -1710,7 +1909,55 @@ extern "C" void fn_800098B8(CameraView* view) {
     ModelSaveBlockB((int*)&v.right);
     DeferSetEye(&eye);
 }
-// TODO (not drafted yet, 0x148 bytes at 0x80009EE0): GfxFrameBegin__Fv
+void ScreenPrintf(const char* fmt, ...);
+void GunNoOp8017BD74();
+void TextDebugFlush();
+void AsyncDrawKick();
+extern "C" int fn_8000D084(int y);
+extern GXFifoObj* lbl_804D401C;
+extern int lbl_804D408C;    // show the FIFO statistics
+extern int lbl_804D4100;    // peak FIFO use in bytes
+extern char lbl_804D4104;   // set once lbl_804D4100 has been initialised
+
+// Start of a frame: resets the frame state, draws the overlays and optionally prints the FIFO statistics.
+void GfxFrameBegin(void) {
+    lbl_804D2548 = -2;
+    DeferFlush0to2();
+    fn_80013F50();
+    fn_80040600();
+    MeshNop0();
+    fn_8000BC5C(0);
+    fn_8000D084(0x1D1);
+    GunNoOp8017BD74();
+    if (lbl_804D2580 & 4) {
+        fn_80006D2C(-3, lbl_804D2580 & 8);
+    }
+    TextDebugFlush();
+    fn_801EAEAC();
+    fn_8000BC5C(-1);
+    GXSetDrawSync(0x123);
+    lbl_804D4070 = 0;
+    if (lbl_804D408C != 0) {
+        void* read;
+        void* write;
+        if (lbl_804D4104 == 0) {
+            lbl_804D4100 = 0;
+            lbl_804D4104 = 1;
+        }
+        GXGetFifoPtrs(lbl_804D401C, &read, &write);
+        int used = (int)write - (int)read;
+        if ((int)read > (int)write) {
+            used = 0xA8000 - (int)read + (int)write;
+        }
+        if (used > lbl_804D4100) {
+            lbl_804D4100 = used;
+        }
+        ScreenPrintf("FIFO used %d (%.1f%%)\n", used, 100.0f * (float)used / 688128.0f);
+        ScreenPrintf("     peak %d\n", lbl_804D4100);
+    }
+    AsyncDrawKick();
+}
+
 void PadUpdateAll(float dt);
 int PadPressed(int pad, int a, int button);
 int PadFindPressedPlayer(int a, int button);
@@ -1802,7 +2049,28 @@ void GfxFrameSwap(void) {
 }
 // SystemPoll: the reset-button check other modules call while busy.
 void SystemPoll(void) { SystemResetPoll(); }
-// TODO (not drafted yet, 0x170 bytes at 0x8000AC60): fn_8000AC60
+// SystemReset: recalibrates the pads and resets the console. The same code as the inner block of SystemResetPoll,
+// which is inlined earlier in the file, so it cannot call this function.
+extern "C" void fn_8000AC60(void) {
+    PADRecalibrate(0xF0000000);
+    MusicStop();
+    if (lbl_804D405C != 0) {
+        lbl_804D405C(lbl_804D4060);
+    }
+    VISetBlack(TRUE);
+    VIFlush();
+    VIWaitForRetrace();
+    if (DVDCheckDisk()) {
+        OSReport("Resetting: code=%d\n", lbl_804D2550);
+        PadStopRumble();
+        OSResetSystem(0, lbl_804D2550, 0);
+    } else {
+        PadStopRumble();
+        OSReport("Resetting: Hot Reset\n", lbl_804D2550);
+        OSResetSystem(1, 0, 0);
+    }
+}
+
 // Waits for the asynchronous draw (adding the wait to the frame counter) and sets the copy clear colour.
 void GfxFrameEnd(void)
 {
@@ -2075,8 +2343,47 @@ extern "C" void fn_8000B604(GXRenderModeObj* mode) {
     VISetBlack(FALSE);
     MemFree(tmpFifo, "Cube.cpp", 0x6F2);
 }
-// TODO (not drafted yet, 0x11C bytes at 0x8000B970): fn_8000B970
-// TODO (not drafted yet, 0x1D0 bytes at 0x8000BA8C): fn_8000BA8C
+extern int lbl_804D4028;    // collect GP performance metrics
+void fn_801D8994(int mode);
+
+// Prepares GX for the next frame after a copy: metrics, view rectangle, caches and fog.
+extern float lbl_804D2554;
+extern int gWideScreen;
+void AnimSetRect(float x0, float y0, float x1, float y1);
+extern "C" void fn_8000BC5C(int index);
+
+extern "C" void fn_8000B970(void) {
+    if (lbl_804D4028 != 0) {
+        GXSetDrawSync(0xFEEB);
+        GXClearGPMetric();
+    }
+    fn_8000BC5C(-1);
+    GXInvalidateVtxCache();
+    GXInvalidateTexAll();
+    FogLoad();
+    fn_801D8994(0);
+}
+
+// Sets the viewport, scissor, aspect and screen rectangle from a view in fractions of the frame buffer.
+extern "C" void fn_8000BA8C(float x, float y, float w, float h, float aspect, float fovScale) {
+    AnimSetRect(x, y, x + w, y + h);
+    x *= lbl_804D2568;
+    w *= lbl_804D2568;
+    y *= lbl_804D256C;
+    h *= lbl_804D256C;
+    GXSetViewport(x, y, w, h, 0.0f, 1.0f);
+    int left = (int)x;
+    int top = (int)y;
+    GXSetScissor(left, top, (u32)(int)w, (u32)(int)h);
+    lbl_804D2554 = aspect;
+    gAspectScale = gWideScreen != 0 ? 1.7f * lbl_804D2554 : 1.28f * lbl_804D2554;
+    lbl_804D2558 = fovScale;
+    lbl_804D400C.x0 = left;
+    lbl_804D400C.x1 = (short)(x + w);
+    lbl_804D400C.y0 = top;
+    lbl_804D400C.y1 = (short)(y + h);
+}
+
 // One of the view rectangles fn_8000BC5C can select (in fractions of the frame buffer).
 struct ViewRect {
     float x, y, w, h;
@@ -2171,7 +2478,7 @@ void ClockFreeTexturePages();
 extern "C" {
 void fn_8000C93C(void);
 void fn_8000CE28(void);
-void fn_80007254(u8* vfilter, float gamma, float scale);
+int fn_80007254(u8* vfilter, float gamma, float scale);
 }
 
 // Retail has this same block in fn_8000C384 and fn_8000C93C.
@@ -2193,26 +2500,6 @@ static inline void ShowFrame() {
     VIFlush();
     VIWaitForRetrace();
     lbl_804D3FF8 = lbl_804D3FF8 == lbl_804D3FF0 ? lbl_804D3FF4 : lbl_804D3FF0;
-}
-
-// Sets up the EFB to XFB copy from the current video mode and gamma. Retail has this same block in fn_800065D8 and
-// fn_8000C030.
-static inline void DispCopySetup() {
-    u8 vfilter[7];
-    float gamma;
-
-    GXSetDispCopyGamma((GXGamma)lbl_804D4044);
-    GXSetDispCopySrc(0, 0, lbl_804D4020->fbWidth, lbl_804D4020->efbHeight);
-    GXSetDispCopyDst(lbl_804D4020->fbWidth, lbl_804D4020->xfbHeight);
-    GXSetDispCopyYScale((float)lbl_804D4020->xfbHeight / (float)lbl_804D4020->efbHeight);
-    gamma = lbl_804D2560 + lbl_804D4094;
-    if (gamma < 0.0f) {
-        gamma = 0.0f;
-    } else if (gamma > 2.0f) {
-        gamma = 2.0f;
-    }
-    fn_80007254(vfilter, gamma, lbl_804D2564);
-    GXSetCopyFilter(lbl_804D4020->aa, lbl_804D4020->sample_pattern, GX_TRUE, vfilter);
 }
 
 // Copies the frame out and shows it, loading textures while GX finishes drawing.

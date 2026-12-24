@@ -1295,6 +1295,21 @@ Report fuzzy % (unit.py diff counts where not matched). No existing function got
   Actor62UpdatePath; Vec3Blend and PosOrZero are copies of its static inlines.
 - u_802D4D18 RideHostUpdate: 0 -> 97.8, registers and one load order. Sibling of fn_80297CDC.
 
+### 2026-12-24 p84 (Phase 1 drafts; diffs = tools/matching/unit.py)
+All were undrafted before. Nothing flipped; no function got worse (report.json).
+- Cube: matched fn_800065D8, fn_800087E8, fn_8000895C, fn_80008F64, fn_8000B970, fn_8000BA8C. Open: fn_80007254 53
+  (register use in the tap loops), fn_80009398 48 (fov clamp registers, as fn_800094D8), GfxFrameBegin 37 (one missing
+  `mr r4,r3` of the FIFO use), fn_8000AC60 2 (string-pool offsets). auto_inline off around fn_800065D8.
+- DbRoom: fn_8001BC84 31 (callee-saved registers; retail recomputes owner/32).
+- u_8002A274: fn_8002CBE4 90 (FastSqrt C stand-in), fn_80032E54 65 (stack copy of the point), fn_800345BC 119 (FPR
+  saves), fn_80034F74 48 (load order), fn_80036020 118 (early loads, f30/f31), fn_80036BF0 37 (scheduling).
+  auto_inline off around fn_8002CBE4 and fn_80034F74 (retail calls them).
+- ModInfo: fn_800390F4 47 (retail recomputes the slot address after VFree).
+- u_80093BF0: matched fn_8009426C, fn_800958CC, fn_80096C74, fn_80097DD0, fn_800980F8, fn_8009863C. Open: fn_80097CDC
+  58 (retail reaches lbl_80448760 from the lbl_80448340 base: the objects look defined in this unit).
+- Msx: matched fn_80170B14. fn_80170F64 9 and fn_801710E4 9 (r3/r4 swap), over a shared SongQAdd static inline
+  (identical retail bodies; name from the error string).
+
 ## 6. Archive
 
 `STATUS-archive.md` holds the full original STATUS.md unchanged (plus a one-line header): the pause plan, all user decision

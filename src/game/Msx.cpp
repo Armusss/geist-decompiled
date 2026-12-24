@@ -1295,6 +1295,39 @@ extern "C" void fn_80170AA4(void) {
     }
 }
 
+void* FileLoad(const char* path, int* size, int flags);
+extern "C" int fn_801738D8(void);
+extern "C" int fn_801719BC(void* arg);
+extern u8 lbl_8046E798[0x1000];   // the loader thread's stack
+
+// SoundLoad: loads Fear.M3D (the sound definitions), then loads the sound data, on the loader thread when
+// useThread is set.
+extern "C" void fn_80170B14(int useThread) {
+    int size;
+    int* header;
+
+    fn_801738D8();
+    size = 0;
+    header = (int*)FileLoad("Fear.M3D", &size, 0);
+    if (header != 0) {
+        int* h = size > 0 ? header : 0;
+        if (h[0] == 3) {
+            bool fits = size - 8 > 0 && h[1] * sizeof(SoundDef) > 0;
+            lbl_804D4F68 = fits ? (SoundDef*)(header + 2) : 0;
+        }
+    }
+    if (useThread != 0) {
+        lbl_804D4FB4 = 1;
+        OSCreateThread(&lbl_8046E480, (void* (*)(void*))fn_801719BC, 0, lbl_8046E798 + sizeof(lbl_8046E798),
+                       sizeof(lbl_8046E798), 0x11, 0);
+        OSYieldThread();
+        OSResumeThread(&lbl_8046E480);
+    } else {
+        lbl_804D4FB4 = 0;
+        fn_801719BC(0);
+    }
+}
+
 extern "C" double modf(double x, double* ip);
 
 // RoundToInt: rounds half up through modf.
@@ -1337,6 +1370,69 @@ extern "C" void fn_80170E60(int pause) {
 
 // SongStop
 extern "C" void fn_80170EFC(int song) { SongStopInline(song); }
+
+// A queued song change (0x10 bytes).
+struct SongRequest {
+    int song;      // 0x00
+    int fadeOut;   // 0x04: crossfade time of the playing song
+    int fadeIn;    // 0x08: fade time of this song
+    int volume;    // 0x0C
+};
+
+extern SongRequest lbl_80490FA0[8];   // song request ring
+extern int lbl_804D4FE8;   // ring write index
+extern int lbl_804D4FEC;   // ring read index
+extern int lbl_804D4FF0;   // a crossfade is running
+extern int lbl_804D4FF4;   // a new song is starting
+extern int lbl_804D4FF8;   // song being faded out
+extern int lbl_804D2FFC;   // free ring entries
+extern int lbl_804D4F7C;   // show the song overlay
+
+void DebugPrintf(const char* fmt, ...);
+extern char** lbl_804D4F44;   // song names
+
+// SongQAdd: queues a song change for SongUpdate (volume 0 means full). A pause still pending is cancelled first.
+static inline void SongQAdd(int song, int fadeOut, int fadeIn, int volume) {
+    if (lbl_804D4FFC != 0) {
+        lbl_804D4FFC = 0;
+        if (lbl_804D3000 != -1) {
+            sndSeqStop(lbl_804D3000);
+            lbl_804D4F6C[lbl_804D3000].seq = -1;
+        }
+        lbl_804D4FE8 = 0;
+        lbl_804D4FEC = 0;
+        lbl_804D4FF0 = 0;
+        lbl_804D4FF4 = 0;
+    }
+    int level = volume;
+    if (volume == 0) {
+        level = 0x7F;
+    }
+    if (song > -1 && song < lbl_804D4F54) {
+        if (lbl_804D4F6C[song].data != 0) {
+            if (lbl_804D2FFC != 0) {
+                lbl_80490FA0[lbl_804D4FE8].song = song;
+                lbl_80490FA0[lbl_804D4FE8].fadeOut = fadeOut;
+                lbl_80490FA0[lbl_804D4FE8].fadeIn = fadeIn;
+                lbl_80490FA0[lbl_804D4FE8++].volume = level;
+                lbl_804D2FFC--;
+                lbl_804D4FE8 &= 7;
+            } else {
+                DebugPrintf("SongQAdd '%s' failed, queue is full\n", lbl_804D4F44[song]);
+            }
+        } else {
+            DebugPrintf("Song '%s' is missing\n", lbl_804D4F44[song]);
+        }
+    } else {
+        DebugPrintf("Invalid song id %d passed to SongQAdd\n", song);
+    }
+}
+
+// SongCrossfade: queues a song with a crossfade.
+extern "C" void fn_80170F64(int song, int fadeOut, int fadeIn, int volume) { SongQAdd(song, fadeOut, fadeIn, volume); }
+
+// SongPlay: queues a song to start.
+extern "C" void fn_801710E4(int song, int volume) { SongQAdd(song, 0, 0, volume); }
 
 void* FileLoad(const char* path, int* size, int flags);
 extern "C" int sprintf(char* dst, const char* fmt, ...);
@@ -1406,23 +1502,6 @@ extern "C" int fn_80171250(char* name) {
 
 int FileReadSync(void* file, void* dst, int size, int offset);
 extern "C" int fn_8000786C(void* file, void* dst, int size, int offset);
-
-// A queued song change (0x10 bytes).
-struct SongRequest {
-    int song;      // 0x00
-    int fadeOut;   // 0x04: crossfade time of the playing song
-    int fadeIn;    // 0x08: fade time of this song
-    int volume;    // 0x0C
-};
-
-extern SongRequest lbl_80490FA0[8];   // song request ring
-extern int lbl_804D4FE8;   // ring write index
-extern int lbl_804D4FEC;   // ring read index
-extern int lbl_804D4FF0;   // a crossfade is running
-extern int lbl_804D4FF4;   // a new song is starting
-extern int lbl_804D4FF8;   // song being faded out
-extern int lbl_804D2FFC;   // free ring entries
-extern int lbl_804D4F7C;   // show the song overlay
 
 // SongUpdate: tracks the running song and crossfade, starts the next queued song, and draws the song overlay.
 extern "C" void fn_80171618(float dt) {
@@ -1513,7 +1592,7 @@ extern "C" void fn_801740EC(void);
 
 // SoundSystemInit: allocates the slot table, starts MusyX with the game's heap, sets up the studios and loads the
 // common sound groups.
-extern "C" int fn_801719BC(void) {
+extern "C" int fn_801719BC(void* arg) {
     SND_HOOKS hooks = {fn_80175000, fn_80174FD0};
     int i;
 
@@ -1875,9 +1954,6 @@ extern "C" void* fn_80175000(size_t size) { return MemAlloc(size, "Msx.cpp", 0x4
 // Functions not drafted yet (symbol names are still the placeholders):
 // TODO (not drafted yet, 0x2C bytes at 0x8016E578): fn_8016E578
 // TODO (not drafted yet, 0x134 bytes at 0x8016E5A4): fn_8016E5A4
-// TODO (not drafted yet, 0x114 bytes at 0x80170B14): fn_80170B14
-// TODO (not drafted yet, 0x180 bytes at 0x80170F64): fn_80170F64
-// TODO (not drafted yet, 0x16C bytes at 0x801710E4): fn_801710E4
 extern float lbl_80488910[2][SND_AUX_BLOCKSIZE];   // reverb work buffers (left, right)
 
 

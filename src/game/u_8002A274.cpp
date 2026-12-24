@@ -37,7 +37,8 @@ struct StreamSlot {
     /*0x04*/ int count4;
     /*0x08*/ int linkCount;
     /*0x0C*/ void* buffer;
-    /*0x10*/ u8 unk10[0x28 - 0x10];
+    /*0x10*/ Vec3 posScale;    // box-tree units to world, for node centres
+    /*0x1C*/ Vec3 sizeScale;   // and for node half sizes
     /*0x28*/ void* data28;
     /*0x2C*/ void* data2C;
     /*0x30*/ u16 state;
@@ -709,6 +710,7 @@ extern "C" int fn_8002B11C(int model, CollBox* box, PlaceF* places, Vec3* start,
 
 extern "C" {
 void fn_800A0094(Vec3* out, Vec3* in);
+void fn_800A0030(Vec3* out, PlaceF* place, Vec3* in);
 void fn_800A0100(PlaceF* m);
 }
 
@@ -964,6 +966,33 @@ void MtxInvert(Mtx34* dst, Mtx34* src);
 extern "C" void fn_8002D11C(CollBox* out, Vec3* start, Vec3* delta, Vec3* axisX, Vec3* axisY, Vec3* axisZ);
 extern "C" int fn_8002E438(Vec3* start, Vec3* delta, Vec3* worldDelta, PlaceF* world, PlaceF* toUnit, Vec3* poly,
                            int count, Vec3* outPoint, Vec3* outCenter, Vec3* outNormal, float* outT);
+
+// 0x8002CBE4: the inverse of PlaneToLocal: a point given in the plane's frame (u, v) back in space.
+// retail calls this out of line (fn_8002E438)
+#pragma auto_inline off
+extern "C" void fn_8002CBE4(Vec3* out, const Plane* plane, const Vec3* in) {
+    float ux, uy, uz;
+    Vec3 v;
+
+    if (__fabsf(plane->n.x) > __fabsf(plane->n.y)) {
+        float len = FastSqrt(plane->n.x * plane->n.x + plane->n.z * plane->n.z);
+        ux = plane->n.z / len;
+        uy = 0.0f;
+        uz = -plane->n.x / len;
+    } else {
+        float len = FastSqrt(plane->n.y * plane->n.y + plane->n.z * plane->n.z);
+        ux = 0.0f;
+        uy = plane->n.z / len;
+        uz = -plane->n.y / len;
+    }
+    v.x = uy * plane->n.z - uz * plane->n.y;
+    v.y = uz * plane->n.x - ux * plane->n.z;
+    v.z = ux * plane->n.y - uy * plane->n.x;
+    VecSet(out, ux * in->x, uy * in->x, uz * in->x);
+    VecAddScaled(out, out, &v, in->y);
+    VecAddScaled(out, out, &plane->n, -plane->d);
+}
+#pragma auto_inline on
 
 // 0x8002CD5C: ellipsoid (half axes axisX/Y/Z) moving from start by delta against the collision mesh of a stream slot;
 // faces with surface bit 8 are skipped. Stores every contact (up to max); returns their number.
@@ -2660,23 +2689,14 @@ extern "C" int fn_80032200() {
 // ---- Functions not drafted yet (declarations only; retail assembly is used for them) ----
 
 // ---- Functions not drafted yet ----
-// TODO (not drafted yet, 0x178 bytes at 0x8002CBE4)
 // TODO (not drafted yet, 0x120 bytes at 0x80032D34)
-// TODO (not drafted yet, 0x180 bytes at 0x80032E54)
-extern "C" void fn_80032E54();
 // TODO (not drafted yet, 0x70 bytes at 0x800333E0)
 // TODO (not drafted yet, 0x54 bytes at 0x80033450)
-// TODO (not drafted yet, 0x1BC bytes at 0x800345BC)
-extern "C" void fn_800345BC();
 // TODO (not drafted yet, 0x144 bytes at 0x80034E30)
-// TODO (not drafted yet, 0x1A8 bytes at 0x80034F74)
 // TODO (not drafted yet, 0xC8 bytes at 0x80035330)
-// TODO (not drafted yet, 0x1E0 bytes at 0x80036020)
 extern "C" int fn_80036020(s16* pos, u16* size);
 // TODO (not drafted yet, 0x3C bytes at 0x8003664C)
 // TODO (not drafted yet, 0x138 bytes at 0x800368CC)
-// TODO (not drafted yet, 0x1D4 bytes at 0x80036BF0)
-extern "C" void fn_80036BF0();
 
 
 // Model records (declared the same way in u_8003CC90.cpp).
@@ -3012,6 +3032,37 @@ inline void BoxHalfCenter(Vec3* half, Vec3* center, const CollBox* box) {
 extern "C" {
 int fn_80033AE0(Vec3* halfA, Vec3* centerA, Vec3* axesA, Vec3* halfB, Vec3* centerB, Vec3* axesB);
 int fn_80034134(Vec3* seg, Vec3* box, Vec3* pos, Vec3* nrm, float* t);
+}
+
+// Adds the square of how far v lies outside [lo, hi] (retail repeats this block for x, y and z).
+static inline void AxisDistSq(float* sum, float v, float lo, float hi) {
+    if (v < lo) {
+        *sum += (v - lo) * (v - lo);
+    } else if (v > hi) {
+        *sum += (v - hi) * (v - hi);
+    }
+}
+
+// 0x80032E54: does a sphere touch a box? With a placement, the centre is first taken into the box's frame.
+extern "C" int fn_80032E54(CollBox* box, PlaceF* place, float radius, Vec3* center) {
+    float distSq = 0.0f;
+    float radiusSq = radius * radius;
+    Vec3 local;
+    Vec3 p;
+
+    if (place != 0) {
+        local.x = center->x - place->pos.x;
+        local.y = center->y - place->pos.y;
+        local.z = center->z - place->pos.z;
+        fn_800A0030(&local, place, &local);
+    } else {
+        VecCopy(&local, center);
+    }
+    VecCopy(&p, &local);
+    AxisDistSq(&distSq, p.x, box->min.x, box->max.x);
+    AxisDistSq(&distSq, p.y, box->min.y, box->max.y);
+    AxisDistSq(&distSq, p.z, box->min.z, box->max.z);
+    return distSq <= radiusSq;
 }
 
 // 0x80032FD4: do two placed boxes overlap? Builds centre, half size and axes of both.
@@ -3526,6 +3577,44 @@ inline int PlaneBoxOverlap(const Vec3* normal, float d, const Vec3* half) {
     return 0;
 }
 
+// 0x800345BC: segment or ray org + t * dir against the triangle tri[0..2] (both faces): t and the barycentric (u, v).
+extern "C" int fn_800345BC(Vec3** tri, Vec3* org, Vec3* dir, float* t, float* u, float* v) {
+    Vec3* v0 = tri[0];
+    Vec3* v1 = tri[1];
+    Vec3* v2 = tri[2];
+    float e2x = v2->x - v0->x;
+    float e2y = v2->y - v0->y;
+    float e2z = v2->z - v0->z;
+    float e1x = v1->x - v0->x;
+    float e1y = v1->y - v0->y;
+    float e1z = v1->z - v0->z;
+    float px = dir->z * e2y - dir->y * e2z;
+    float py = dir->x * e2z - dir->z * e2x;
+    float pz = dir->y * e2x - dir->x * e2y;
+    float det = e1x * px + e1y * py + e1z * pz;
+    float inv;
+    float tx, ty, tz;
+    float qx, qy, qz;
+
+    if (det > -0.0001f && det < 0.0001f)
+        return 0;
+    inv = 1.0f / det;
+    tx = org->x - v0->x;
+    ty = org->y - v0->y;
+    tz = org->z - v0->z;
+    *u = inv * (tx * px + ty * py + tz * pz);
+    if (*u < 0.0f || *u > 1.0f)
+        return 0;
+    qx = e1y * tz - e1z * ty;
+    qy = e1z * tx - e1x * tz;
+    qz = e1x * ty - e1y * tx;
+    *v = inv * (dir->x * qx + dir->y * qy + dir->z * qz);
+    if (*v < 0.0f || *u + *v > 1.0f)
+        return 0;
+    *t = inv * (e2x * qx + e2y * qy + e2z * qz);
+    return 1;
+}
+
 // 0x80034778: does the triangle tri[3] overlap the box {center, half}? Separating-axis test after Akenine-Moller.
 extern "C" int fn_80034778(Vec3* center, Vec3* half, Vec3* tri) {
     Vec3 normal;
@@ -3652,6 +3741,33 @@ inline int QueryOverlaps(float cx, float cy, float cz, float hx, float hy, float
         return 0;
     return 1;
 }
+
+extern "C" void fn_8003511C(int tri);
+
+// 0x80034F74: walk the box tree of the current slot, adding the triangles of the nodes that overlap the query box.
+// A child word is a triangle index (bit 0 set, index above it) or a node pointer.
+// retail calls this out of line (itself, with no expanded recursion)
+#pragma auto_inline off
+extern "C" void fn_80034F74(void* node) {
+    StreamLink* link = (StreamLink*)node;
+    StreamSlot* s = lbl_804D42F8;
+
+    if (QueryOverlaps(link->pos[0] * s->posScale.x, link->pos[1] * s->posScale.y, link->pos[2] * s->posScale.z,
+                      link->size[0] * s->sizeScale.x, link->size[1] * s->sizeScale.y,
+                      link->size[2] * s->sizeScale.z)) {
+        if (link->a & 1) {
+            fn_8003511C((u32)link->a >> 1);
+        } else {
+            fn_80034F74((void*)(link->a & ~1));
+        }
+        if (link->b & 1) {
+            fn_8003511C((u32)link->b >> 1);
+        } else {
+            fn_80034F74((void*)(link->b & ~1));
+        }
+    }
+}
+#pragma auto_inline on
 
 // 0x8003511C: add a triangle to the query list when its bounds overlap the query box (surface bit 12: never).
 extern "C" void fn_8003511C(int tri) {
@@ -3856,6 +3972,37 @@ extern "C" void fn_80035A84(StreamLink* node) {
     }
 }
 
+// 0x80036020: does the current ray segment touch the box of a tree node? Separating-axis test (box faces, then the
+// segment crossed with each axis).
+extern "C" int fn_80036020(s16* pos, u16* size) {
+    StreamSlot* s = lbl_804D42F8;
+    float cx = pos[0] * s->posScale.x;
+    float hx = size[0] * s->sizeScale.x;
+    float cy = pos[1] * s->posScale.y;
+    float hy = size[1] * s->sizeScale.y;
+    float cz = pos[2] * s->posScale.z;
+    float hz = size[2] * s->sizeScale.z;
+    float dx, dy, dz;
+
+    dx = lbl_803DE5D8.mid.x - cx;
+    if (__fabsf(dx) > hx + lbl_803DE5D8.absHalf.x)
+        return 0;
+    dy = lbl_803DE5D8.mid.y - cy;
+    if (__fabsf(dy) > hy + lbl_803DE5D8.absHalf.y)
+        return 0;
+    dz = lbl_803DE5D8.mid.z - cz;
+    if (__fabsf(dz) > hz + lbl_803DE5D8.absHalf.z)
+        return 0;
+    if (__fabsf(lbl_803DE5D8.half.y * dz - lbl_803DE5D8.half.z * dy) >
+        hy * lbl_803DE5D8.absHalf.z + hz * lbl_803DE5D8.absHalf.y)
+        return 0;
+    if (__fabsf(lbl_803DE5D8.half.z * dx - lbl_803DE5D8.half.x * dz) >
+        hx * lbl_803DE5D8.absHalf.z + hz * lbl_803DE5D8.absHalf.x)
+        return 0;
+    return !(__fabsf(lbl_803DE5D8.half.x * dy - lbl_803DE5D8.half.y * dx) >
+             hx * lbl_803DE5D8.absHalf.y + hy * lbl_803DE5D8.absHalf.x);
+}
+
 // 0x80036200: test the current ray against one triangle of the mesh at lbl_804D42F4
 extern "C" int fn_80036200(int tri) {
     return RayTriTest(tri);
@@ -4048,6 +4195,52 @@ inline int ClipTest(float denom, float numer, float* t0, float* t1) {
         return 1;
     }
     return numer <= 0.0f;
+}
+
+extern "C" int fn_80036DC4(const Vec3* org, const Vec3* dir, const Vec3* half, float* t0, float* t1);
+
+// 0x80036BF0: segment from-to against the box: the parameter and point where it crosses the box's surface.
+// Returns what the clip returns; t and pos may be null.
+extern "C" int fn_80036BF0(Vec3* from, Vec3* to, CollBox* box, float* t, Vec3* pos) {
+    Vec3 dir;
+    Vec3 org;
+    Vec3 half;
+    Vec3 center;
+    float t0;
+    float t1;
+    int hit;
+
+    half.x = 0.5f * (box->max.x - box->min.x);
+    half.y = 0.5f * (box->max.y - box->min.y);
+    half.z = 0.5f * (box->max.z - box->min.z);
+    center.x = 0.5f * (box->max.x + box->min.x);
+    center.y = 0.5f * (box->max.y + box->min.y);
+    center.z = 0.5f * (box->max.z + box->min.z);
+    VecDiff(&org, from, &center);
+    VecDiff(&dir, to, from);
+    t0 = 0.0f;
+    t1 = 1.0f;
+    hit = fn_80036DC4(&org, &dir, &half, &t0, &t1);
+    if (hit != 0) {
+        if (t0 > 0.0f) {
+            if (t != 0)
+                *t = t0;
+            if (pos != 0) {
+                pos->x = t0 * dir.x + from->x;
+                pos->y = t0 * dir.y + from->y;
+                pos->z = t0 * dir.z + from->z;
+            }
+        } else if (t1 < 1.0f) {
+            if (t != 0)
+                *t = t1;
+            if (pos != 0) {
+                pos->x = t1 * dir.x + from->x;
+                pos->y = t1 * dir.y + from->y;
+                pos->z = t1 * dir.z + from->z;
+            }
+        }
+    }
+    return hit;
 }
 
 // 0x80036DC4: clip the line org + t * dir, t in [t0, t1], against the box of half size `half` around the origin.

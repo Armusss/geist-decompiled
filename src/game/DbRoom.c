@@ -1170,6 +1170,75 @@ extern "C" void fn_8001BB00(void) {
 // RoomRequestRefresh
 extern "C" void fn_8001BC78(void) { lbl_804D425C = 1; }
 
+// Message 6 (on/off) and the room-visibility messages 0x7207/0x7208 send these to the actor.
+typedef struct ActorRoomMsg {
+    Actor* actor;  // 0x00
+    int on;        // 0x04
+    int pad08[2];
+} ActorRoomMsg;
+
+int StreamSlotIdle(int index);
+int BitsetToIndices(int* out, int outMax, u32* bits, int n);
+void BitClear(u32* bits, int n);
+
+// Sends 0x7207 to the actors of each room whose portal streams have all gone idle, once all of an actor's rooms
+// are loaded, and marks the room as no longer resident.
+extern "C" void fn_8001BC84(void) {
+    int idx[0x400];
+    int count = BitsetToIndices(idx, 0x400, sRoomsResident, 0x400);
+    int i;
+
+    for (i = 0; i < count; i++) {
+        int room = idx[i];
+        Room* r = &lbl_804D41D4[room];
+        int portalCount = r->portalCount;
+        Portal* portal = r->portals;
+        int j;
+        int idle = 1;
+
+        for (j = 0; j < portalCount; j++) {
+            if (!StreamSlotIdle(portal->id)) {
+                idle = 0;
+                break;
+            }
+            portal++;
+        }
+        if (idle) {
+            int node;
+
+            BitClear(sRoomsResident, room);
+            for (node = lbl_804D41D4[room].head[0]; node != -1; node = lbl_804D41EC[node].next) {
+                Actor* actor = lbl_804D41EC[node].actor;
+
+                if (actor->msgFn != 0) {
+                    int link = actor->objIndex;
+                    int all = 1;
+
+                    while (link != -1) {
+                        ObjNode* e = &lbl_804D41EC[link];
+                        if (sRoomsResident[e->owner / 32] & (1 << (e->owner & 31))) {
+                            all = 0;
+                            break;
+                        }
+                        if (!(sRoomsLoaded[e->owner / 32] & (1 << (e->owner & 31)))) {
+                            all = 0;
+                            break;
+                        }
+                        link = e->next;
+                    }
+                    if (all) {
+                        ActorRoomMsg msg;
+
+                        msg.actor = actor;
+                        actor->flags |= 0x80;
+                        actor->msgFn(0x7207, &msg);
+                    }
+                }
+            }
+        }
+    }
+}
+
 extern "C" float fn_800E1020(Vec3* v);                          // length
 void BitsetCopy(void* dst, void* src, int n);
 int BitsetToIndices(int* out, int outMax, u32* bits, int n);
@@ -1324,12 +1393,6 @@ void TextureFlushReleases(void);
 
 void ActorPlayAnim(int actor, u32 anim, int flags);
 
-// Message 6 (on/off) and the room-visibility messages 0x7207/0x7208 send these to the actor.
-typedef struct ActorRoomMsg {
-    Actor* actor;  // 0x00
-    int on;        // 0x04
-    int pad08[2];
-} ActorRoomMsg;
 
 void TurfZoneTick(int room);
 void TurfZoneStep(int room);
@@ -3610,7 +3673,6 @@ extern "C" void fn_80021D64(Room* room, void* probe) {
 }
 
 // Functions not drafted yet (symbol names are still the placeholders):
-// TODO (not drafted yet, 0x1B0 bytes at 0x8001BC84): fn_8001BC84
 // TODO (not drafted yet, 0x1DC bytes at 0x8001C6F4): fn_8001C6F4
 // TODO (not drafted yet, 0x1DC bytes at 0x8001C8D0): fn_8001C8D0
 // TODO (not drafted yet, 0x218 bytes at 0x8001CE28): fn_8001CE28
