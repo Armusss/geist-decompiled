@@ -4530,19 +4530,19 @@ extern "C" void fn_80075560(u8* p, float dt)
 
 // Turns a velocity into the ground plane, keeping its length and never pointing down. Inline: retail repeats
 // the whole block in fn_800758E4.
-static inline void PlayerGroundVelocity(Vec3* out, Player* player, float dt)
+static inline void PlayerGroundVelocity(Vec3* out, const float* v, const PlayerGroundState* g, float dt)
 {
-    float nx = 0.000244140625f * player->ground.normal[0];
-    float ny = 0.000244140625f * player->ground.normal[1];
-    float nz = 0.000244140625f * player->ground.normal[2];
-    float cz = player->ground.velocity.x * ny - player->ground.velocity.y * nx;
-    float cx = player->ground.velocity.y * nz - player->ground.velocity.z * ny;
-    float cy = player->ground.velocity.z * nx - player->ground.velocity.x * nz;
+    float nx = 0.000244140625f * g->normal[0];
+    float ny = 0.000244140625f * g->normal[1];
+    float nz = 0.000244140625f * g->normal[2];
+    float cz = v[0] * ny - v[1] * nx;
+    float cx = v[1] * nz - v[2] * ny;
+    float cy = v[2] * nx - v[0] * nz;
 
     out->y = nz * cx - nx * cz;
     out->z = nx * cy - ny * cx;
     out->x = ny * cz - nz * cy;
-    fn_800E1098(dt * fn_800E1020(&player->ground.velocity.x), &out->x, &out->x);
+    fn_800E1098(dt * fn_800E1020((float*)v), &out->x, &out->x);
     out->z = (0.0f > out->z) ? 0.0f : out->z;
 }
 
@@ -4569,12 +4569,12 @@ extern "C" int fn_800758E4(u8* p, PlayerGroundState* g, int flag, float dt)
     fn_8009F50C(&local.x, &normal.x);
 
     {
-        float az = __fabsf(((Player*)p)->ground.velocity.z);
-        float ax = __fabsf(((Player*)p)->ground.velocity.x);
-        float ay = __fabsf(((Player*)p)->ground.velocity.y);
+        float az = __fabsf(*(float*)(p + 0x658));
+        float ax = __fabsf(*(float*)(p + 0x650));
+        float ay = __fabsf(*(float*)(p + 0x654));
 
         if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) != 0)
-            PlayerGroundVelocity(&before, (Player*)p, dt);
+            PlayerGroundVelocity(&before, (float*)(p + 0x650), g, dt);
         else
             before.z = 0.0f;
     }
@@ -4602,7 +4602,7 @@ extern "C" int fn_800758E4(u8* p, PlayerGroundState* g, int flag, float dt)
     }
     if (found != 0)
     {
-        PlayerGroundVelocity(&after, (Player*)p, dt);
+        PlayerGroundVelocity(&after, (float*)(p + 0x650), g, dt);
         if (__fabsf(g->floor - floor) > 3.0f)
             g->floor = floor;
     }
