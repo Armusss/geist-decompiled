@@ -1317,7 +1317,7 @@ extern GXColor lbl_804D2DCC;               // ambient colour used without one
 static const GXColor gTevErrorColor = {0xFF, 0x00, 0xFF, 0xFF};   // 0x804D75D4: too many stages or coordinates
 
 // One stage's colour or alpha environment with the inputs and the operation given apart. fn_8010D258 has this pair of
-// writes 22 times, each time combining the register byte with the inputs first and with the operation last. Macros:
+// writes for every stage, each time combining the register byte with the inputs first and with the operation last. Macros:
 // as inline functions CW stops expanding them partway through the function, and TevStageWords combines the words in
 // another order.
 #define TEV_STAGE_COLOR(stage, in, op)                         \

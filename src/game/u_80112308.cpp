@@ -8,7 +8,7 @@
 // Keeps a cached copy of the colour channel setup (lighting enable bits, ambient and material
 // colours, colour sources) and pushes only the changes to GX; GfxSetMaterial applies a whole
 // material description (and resets it when called with null).  Names are descriptive guesses;
-// unmatched against retail so far.  Only the small helpers at the start of the file are drafted.
+// every function has a draft, not all match yet.
 
 #include <dolphin/gx.h>
 #include <dolphin/os.h>
