@@ -1210,8 +1210,16 @@ extern "C" void fn_80164138(Hud* hud, int arg) {
         int tex = SplineAssetResolve(lbl_803A7B58, 2, 0);
         HudLayout l;
         fn_8013EB40(0xE85604FC, &l);
-        int x[4] = { l.x, 640 - l.x, 320, 320 };
-        int y[4] = { 240, 240, l.y, 480 - l.y };
+        int y[4];
+        int x[4];
+        x[0] = l.x;
+        y[0] = 240;
+        x[1] = 640 - l.x;
+        y[1] = 240;
+        x[3] = 320;
+        y[3] = 480 - l.y;
+        x[2] = 320;
+        y[2] = l.y;
         for (int i = 0; i < 4; i++) {
             if (e->unk14[i] > 0.0f) {
                 GhostShotDrawBeam(tex, angles[i], 1.0f, 1.0f, 1.0f, 1.0f, x[i], y[i], l.w, l.h, l.r, l.g, l.b,
@@ -1223,8 +1231,7 @@ extern "C" void fn_80164138(Hud* hud, int arg) {
     QueryGet(&emitter, owner->id, 0x2DA8293C);
     HudLayout row;
     fn_8013EB40(0xB6791659, &row);
-    int i;
-    for (i = 0; i < 6; i++) {
+    for (int i = 0; i < 6; i++) {
         int count = fn_800F7D28(emitter, lbl_803A7B78[i].row);
         if (e->unk60[i] == 0 && count != 0) {
             e->unk60[i] = 1;
@@ -1233,12 +1240,12 @@ extern "C" void fn_80164138(Hud* hud, int arg) {
         }
     }
     float offset = 0.0f;
-    for (i = 0; i < 6; i++) {
+    for (int i = 0; i < 6; i++) {
         if (e->unk60[i] != 0) {
             int count = fn_800F7D28(emitter, lbl_803A7B78[i].row);
-            float ratio = count / fn_800F7920(lbl_803A7B78[i].row, 0xB7EA3D94);
+            float max = fn_800F7920(lbl_803A7B78[i].row, 0xB7EA3D94);
             GhostShotDrawSprite(lbl_803A7B78[i].tex, row.x, row.y + (int)offset, row.w, row.w, row.r, row.g, row.b,
-                                (u8)(int)(row.a * ratio), 1.0f, 1.0f, 1.0f, 1.0f);
+                                (u8)(int)(row.a * (count / max)), 1.0f, 1.0f, 1.0f, 1.0f);
             offset += 1.4f * row.w;
         }
     }
