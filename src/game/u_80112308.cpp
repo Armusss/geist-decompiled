@@ -319,15 +319,15 @@ static int gTevFxKind4[16];   // 0x8045E9DC
 static int gTevFxKind5[22];   // 0x8045EA1C
 static int gTevFxKind0;          // 0x804D4C4C (kind 0: a single id)
 
-// Fits a screen position to the display's aspect ratio. Inline in retail: the kind 4 loop of fn_8010FE6C tests the
-// address of a marker's own fields for null, which only a pointer parameter explains.
+// Fits a screen position to the display's aspect ratio (either pointer may be null). Inline in retail: the same block
+// nine times in fn_8010FE6C, and the kind 4 loop tests the addresses of a marker's own fields for null.
 static inline void TevFxAspect(float* x, float* y) {
     if (gAspectScale >= 1.0f) {
-        if (x != 0) {
+        if (x) {
             *x = 1.3333334f * (*x / gAspectScale);
         }
     } else {
-        if (y != 0) {
+        if (y) {
             *y = *y * gAspectScale / 1.3333334f;
         }
     }
@@ -343,8 +343,6 @@ extern "C" void fn_8010FE6C(void* p) {
     float y;
     float* color;
     float falloff;
-    int i;
-    int tex;
     int mode = fn_802A1D04();
 
     if (fn_802A1D04() != 0 && MinigameGetScratch() != 0 && fn_800FC3B8(1) == 0) {
@@ -383,22 +381,22 @@ extern "C" void fn_8010FE6C(void* p) {
     } else {
         float px;
         float py;
-        tex = VarFindInt(0x486A4EA9, o->hash, mode == 3 ? 0xC13BEEED : 0x5EBDED02);
+        int tex = VarFindInt(0x486A4EA9, o->hash, mode == 3 ? 0xC13BEEED : 0x5EBDED02);
         px = o->layout.x;
         py = o->layout.y;
         TevFxAspect(&px, &py);
         if (tex >= 0) {
             GhostShotDrawSprite(tex, (int)px, (int)py, o->layout.w, o->layout.h, o->layout.r, o->layout.g, o->layout.b,
-                                (u8)(o->layout.a * fade), 1.0f, 1.0f, 1.0f, 1.0f);
+                                (u8)(int)(o->layout.a * fade), 1.0f, 1.0f, 1.0f, 1.0f);
         }
     }
 
-    for (i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++) {
         if (gTevFxKind2[i] != -1 && o->id != gTevFxKind2[i] && o->kind2[i].active == 1) {
             if (o->kind2[i].state == 0) {
                 o->kind2[i].state = 1;
             }
-            tex = VarFindInt(0x486A4EA9, o->hash, o->kind2[i].tex);
+            int tex = VarFindInt(0x486A4EA9, o->hash, o->kind2[i].tex);
             if (tex >= 0) {
                 if (inHost != 0 && plain != 0) {
                     white[0] = 0.75f;
@@ -448,18 +446,18 @@ extern "C" void fn_8010FE6C(void* p) {
                 x = o->layout.x + (int)o->kind2[i].x;
                 y = o->layout.y + (int)o->kind2[i].y;
                 TevFxAspect(&x, &y);
-                GhostShotDrawSprite(tex, (int)x, (int)y, lbl_8039EC80[o->level].w, lbl_8039EC80[o->level].h, (u8)(255.0f * color[0]),
-                                    (u8)(255.0f * color[1]), (u8)(255.0f * color[2]), (u8)(190.0f * (color[3] * fade)), 1.0f, 1.0f,
+                GhostShotDrawSprite(tex, (int)x, (int)y, lbl_8039EC80[o->level].w, lbl_8039EC80[o->level].h, (u8)(int)(255.0f * color[0]),
+                                    (u8)(int)(255.0f * color[1]), (u8)(int)(255.0f * color[2]), (u8)(int)(190.0f * (color[3] * fade)), 1.0f, 1.0f,
                                     1.0f, 1.0f);
             }
         }
     }
-    for (i = 0; i < 7; i++) {
+    for (int i = 0; i < 7; i++) {
         if (gTevFxKind3[i] != -1 && o->kind3[i].active == 1) {
             if (o->kind3[i].state == 0) {
                 o->kind3[i].state = 1;
             }
-            tex = VarFindInt(0x486A4EA9, o->hash, o->kind3[i].tex);
+            int tex = VarFindInt(0x486A4EA9, o->hash, o->kind3[i].tex);
             if (tex >= 0) {
                 if (inHost != 0 && plain != 0) {
                     white[0] = 0.75f;
@@ -509,14 +507,14 @@ extern "C" void fn_8010FE6C(void* p) {
                 x = o->layout.x + (int)o->kind3[i].x;
                 y = o->layout.y + (int)o->kind3[i].y;
                 TevFxAspect(&x, &y);
-                GhostShotDrawSprite(tex, (int)x, (int)y, (int)(float)lbl_8039EC80[o->level].w, (int)(float)lbl_8039EC80[o->level].h, (u8)(255.0f * color[0]),
-                                    (u8)(255.0f * color[1]), (u8)(255.0f * color[2]), (u8)(255.0f * (color[3] * fade)), 1.0f, 1.0f,
+                GhostShotDrawSprite(tex, (int)x, (int)y, (int)(float)lbl_8039EC80[o->level].w, (int)(float)lbl_8039EC80[o->level].h, (u8)(int)(255.0f * color[0]),
+                                    (u8)(int)(255.0f * color[1]), (u8)(int)(255.0f * color[2]), (u8)(int)(255.0f * (color[3] * fade)), 1.0f, 1.0f,
                                     1.0f, 1.0f);
             }
         }
     }
     if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
-        for (i = 0; i < 22; i++) {
+        for (int i = 0; i < 22; i++) {
             if (gTevFxKind5[i] != -1 && o->kind5[i].active == 1) {
                 if (o->kind5[i].state == 0) {
                     o->kind5[i].state = 1;
@@ -525,19 +523,19 @@ extern "C" void fn_8010FE6C(void* p) {
                 white[1] = 0.75f;
                 white[2] = 0.75f;
                 white[3] = 1.0f;
-                tex = VarFindInt(0x486A4EA9, o->hash, o->kind5[i].tex);
+                int tex = VarFindInt(0x486A4EA9, o->hash, o->kind5[i].tex);
                 x = o->layout.x + (int)o->kind5[i].x;
                 y = o->layout.y + (int)o->kind5[i].y;
                 TevFxAspect(&x, &y);
-                GhostShotDrawSprite(tex, (int)x, (int)y, lbl_8039EC80[o->level].w, lbl_8039EC80[o->level].h, (u8)(255.0f * white[0]),
-                                    (u8)(255.0f * white[1]), (u8)(255.0f * white[2]), (u8)(255.0f * (white[3] * fade)), 1.0f, 1.0f,
+                GhostShotDrawSprite(tex, (int)x, (int)y, lbl_8039EC80[o->level].w, lbl_8039EC80[o->level].h, (u8)(int)(255.0f * white[0]),
+                                    (u8)(int)(255.0f * white[1]), (u8)(int)(255.0f * white[2]), (u8)(int)(255.0f * (white[3] * fade)), 1.0f, 1.0f,
                                     1.0f, 1.0f);
             }
         }
     }
-    for (i = 0; i < 8; i++) {
+    for (int i = 0; i < 8; i++) {
         if (gTevFxKind1[i] != -1) {
-            tex = VarFindInt(0x486A4EA9, o->hash, o->kind1[i].tex);
+            int tex = VarFindInt(0x486A4EA9, o->hash, o->kind1[i].tex);
             if (o->kind1[i].active == 1 && tex >= 0) {
                 if (o->kind1[i].state == 0) {
                     o->kind1[i].state = 1;
@@ -578,15 +576,15 @@ extern "C" void fn_8010FE6C(void* p) {
                 x = o->layout.x + (int)o->kind1[i].x;
                 y = o->layout.y + (int)o->kind1[i].y;
                 TevFxAspect(&x, &y);
-                GhostShotDrawSprite(tex, (int)x, (int)y, lbl_8039EC80[o->level].w, lbl_8039EC80[o->level].h, (u8)(255.0f * color[0]),
-                                    (u8)(255.0f * color[1]), (u8)(255.0f * color[2]), (u8)(255.0f * (color[3] * fade)), 1.0f, 1.0f,
+                GhostShotDrawSprite(tex, (int)x, (int)y, lbl_8039EC80[o->level].w, lbl_8039EC80[o->level].h, (u8)(int)(255.0f * color[0]),
+                                    (u8)(int)(255.0f * color[1]), (u8)(int)(255.0f * color[2]), (u8)(int)(255.0f * (color[3] * fade)), 1.0f, 1.0f,
                                     1.0f, 1.0f);
             }
         }
     }
-    for (i = 0; i < 16; i++) {
+    for (int i = 0; i < 16; i++) {
         if (gTevFxKind4[i] != -1) {
-            tex = VarFindInt(0x486A4EA9, o->hash, 0x79032027);
+            int tex = VarFindInt(0x486A4EA9, o->hash, 0x79032027);
             if (o->kind4[i].active == 1 && tex >= 0) {
                 if (o->kind4[i].state == 0) {
                     o->kind4[i].state = 1;
@@ -600,7 +598,7 @@ extern "C" void fn_8010FE6C(void* p) {
                 scale = scale > 1.5f ? 1.5f : scale;
                 GhostShotDrawSprite(tex, (int)x, (int)y, (int)(scale * lbl_8039EC80[o->level].w),
                                     (int)(scale * lbl_8039EC80[o->level].h), 0xE0, 0x10, 0x10,
-                                    (u8)(fade * (float)__fabs(o->kind4[i].alpha)), 1.0f, 1.0f, 1.0f, 1.0f);
+                                    (u8)(int)(fade * (float)__fabs(o->kind4[i].alpha)), 1.0f, 1.0f, 1.0f, 1.0f);
             }
         }
     }
@@ -608,7 +606,7 @@ extern "C" void fn_8010FE6C(void* p) {
         if (o->extra.state == 0) {
             o->extra.state = 1;
         }
-        tex = VarFindInt(0x486A4EA9, o->hash, o->extra.tex);
+        int tex = VarFindInt(0x486A4EA9, o->hash, o->extra.tex);
         if (tex >= 0) {
             if (inHost != 0 && plain != 0) {
                 single[0] = 0.75f;
@@ -657,8 +655,8 @@ extern "C" void fn_8010FE6C(void* p) {
             x = o->layout.x + (int)o->extra.x;
             y = o->layout.y + (int)o->extra.y;
             TevFxAspect(&x, &y);
-            GhostShotDrawSprite(tex, (int)x, (int)y, lbl_8039EC80[o->level].w, lbl_8039EC80[o->level].h, (u8)(255.0f * color[0]),
-                                (u8)(255.0f * color[1]), (u8)(255.0f * color[2]), (u8)(255.0f * (color[3] * fade)), 1.0f, 1.0f,
+            GhostShotDrawSprite(tex, (int)x, (int)y, lbl_8039EC80[o->level].w, lbl_8039EC80[o->level].h, (u8)(int)(255.0f * color[0]),
+                                (u8)(int)(255.0f * color[1]), (u8)(int)(255.0f * color[2]), (u8)(int)(255.0f * (color[3] * fade)), 1.0f, 1.0f,
                                 1.0f, 1.0f);
         }
     }
