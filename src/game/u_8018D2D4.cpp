@@ -229,13 +229,15 @@ static inline float RandUnit(void) {
 
 // The homing point is the target plus a random offset. Both helpers appear twice in GhostShotUpdateAll
 // as identical blocks: once before the flight loop and once at the end of every step.
-static inline void GhostShotAimAtActor(GhostShot* o, const ShotTarget* target) {
+static inline void GhostShotAimAtActor(GhostShot* o, const Msg400* info) {
+    const ShotTarget* target;
     float dx, dy, dz;
 
     if (o->i4d0 == 0) {
         dx = 2.0f * o->f4b0 * RandUnit() - o->f4b0;
         dy = 2.0f * o->f4b0 * RandUnit() - o->f4b0;
         dz = 2.0f * o->f4b0 * RandUnit() - o->f4b0;
+        target = (ShotTarget*)info->actor;
         o->v420.x = (float)target->pos.x;
         o->v420.y = (float)target->pos.y;
         o->v420.z = (float)target->pos.z;
@@ -246,6 +248,7 @@ static inline void GhostShotAimAtActor(GhostShot* o, const ShotTarget* target) {
         dx = o->f4b0 * 0.5f * RandUnit() - o->f4b0 * 0.25f;
         dy = o->f4b0 * 0.5f * RandUnit() - o->f4b0 * 0.25f;
         dz = o->f4b0 * 0.5f * RandUnit() - o->f4b0 * 0.25f;
+        target = (ShotTarget*)info->actor;
         o->v420.x = (float)target->pos.x;
         o->v420.y = (float)target->pos.y;
         o->v420.z = (float)target->pos.z;
@@ -283,13 +286,14 @@ int GhostShotUpdateAll(float dt) {
     for (i = 0; i < 64; i++) {
         if ((sShotActive[i / 32] & (1 << (i & 31))) && sShots[i]->f478 > 0.0f) {
             float t = dt / 1000.0f;
-            float dx = sShots[i]->v468.x * t;
-            float dy = sShots[i]->v468.y * t;
-            float dz = sShots[i]->v468.z * t;
+            GhostShot* o = sShots[i];
+            float dx = o->v468.x * t;
+            float dy = o->v468.y * t;
+            float dz = o->v468.z * t;
 
-            sShots[i]->v45c.x += dx;
-            sShots[i]->v45c.y += dy;
-            sShots[i]->v45c.z += dz;
+            o->v45c.x += dx;
+            o->v45c.y += dy;
+            o->v45c.z += dz;
             sShots[i]->f478 -= dt;
         }
         if (sShotActive[i / 32] & (1 << (i & 31))) {
@@ -298,7 +302,7 @@ int GhostShotUpdateAll(float dt) {
             Msg400 info;
             IVec3 cell;
             Vec3 pos;
-            Vec3 last;
+            float lastX, lastY, lastZ;
             float radiusSq;
             int blocked;
 
@@ -324,13 +328,14 @@ int GhostShotUpdateAll(float dt) {
                     ListRemoveFree(o, (void**)sShots, sShotActive, 64);
                     continue;
                 }
-                GhostShotAimAtActor(o, (ShotTarget*)info.actor);
+                GhostShotAimAtActor(o, &info);
             } else {
                 GhostShotAimAtPoint(o);
             }
 
-            last = o->v450;
-            pos = last;
+            pos.x = lastX = o->v450.x;
+            pos.y = lastY = o->v450.y;
+            pos.z = lastZ = o->v450.z;
             blocked = 0;
             radiusSq = o->f4d4 * o->f4d4;
             while (dist > 1.1920929e-7f && o->f4a8 < 1.0f && blocked == 0) {
@@ -343,10 +348,12 @@ int GhostShotUpdateAll(float dt) {
                 SplineHermiteEval(o->f4a8, &o->v408, &o->v414, &o->v420, &o->v438, &pos);
                 TrailBufferPush(&o->trailA.buf, &pos.x);
                 TrailBufferPush(&o->trailB.buf, &pos.x);
-                delta.x = pos.x - last.x;
-                delta.y = pos.y - last.y;
-                delta.z = pos.z - last.z;
-                last = pos;
+                delta.x = pos.x - lastX;
+                delta.y = pos.y - lastY;
+                delta.z = pos.z - lastZ;
+                lastX = pos.x;
+                lastY = pos.y;
+                lastZ = pos.z;
                 dist -= fn_800E1020(&delta);
                 if (o->state != -2) {
                     cell.x = (int)pos.x;
@@ -396,7 +403,7 @@ int GhostShotUpdateAll(float dt) {
                     }
                 }
                 if (o->state != -2) {
-                    GhostShotAimAtActor(o, (ShotTarget*)info.actor);
+                    GhostShotAimAtActor(o, &info);
                 } else {
                     GhostShotAimAtPoint(o);
                 }
