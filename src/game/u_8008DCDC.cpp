@@ -821,8 +821,19 @@ void fn_8008FBD8(AnimTrack* track, const u8* map, AnimBonePose* pose, AnimMask* 
         }
     }
 }
-// TODO (not drafted yet, 0x13C bytes at 0x8008FFFC)
-extern "C" void fn_8008FFFC();
+// Restarts record index of set `set` if it had ended (state 2 -> 1). Retail does not check the record for null.
+extern "C" void fn_8008FFFC(int set, int index);
+void fn_8008FFFC(int set, int index) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item->state == 2) {
+                item->state = 1;
+            }
+        }
+    }
+}
 //@@80090138
 extern "C" void fn_80090138(int i);
 void fn_80090138(int i) {
@@ -839,12 +850,60 @@ void fn_80090138(int i) {
     }
 }
 //@@end
-// TODO (not drafted yet, 0x144 bytes at 0x800901AC): already named Fn800901AC__Fii in symbols.txt; real C++ signature still to be written
-// Fn800901AC__Fii
-// TODO (not drafted yet, 0xA0 bytes at 0x800902F0)
-extern "C" void fn_800902F0();
-// TODO (not drafted yet, 0x160 bytes at 0x80090390)
-extern "C" void fn_80090390();
+// Ends record index of set `set` (state 1 -> 2).
+void Fn800901AC(int set, int index) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item != 0) {
+                if (item->state == 1) {
+                    item->state = 2;
+                }
+            }
+        }
+    }
+}
+// Stops every record of set `set`.
+extern "C" void fn_800902F0(int set);
+void fn_800902F0(int set) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            for (u32 i = 0; i < r->items.Count(); i++) {
+                if (set >= 0 && set < 300 && lbl_804D4724[set].active != 0) {
+                    AnimItem* item = &r->items[i];
+                    item->state = 0;
+                    item->request.anim = -1;
+                    item->next.anim = -1;
+                    item->prev.anim = -1;
+                    item->cur.anim = -1;
+                }
+            }
+        }
+    }
+}
+// Stops record index of set `set` and returns the clip it had requested (-1 when the set is not in use).
+extern "C" int fn_80090390(int set, int index);
+int fn_80090390(int set, int index) {
+    int anim = -1;
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item == 0) {
+                return 0;
+            }
+            anim = item->request.anim;
+            item->state = 0;
+            item->request.anim = -1;
+            item->next.anim = -1;
+            item->prev.anim = -1;
+            item->cur.anim = -1;
+        }
+    }
+    return anim;
+}
 // TODO (not drafted yet, 0x144 bytes at 0x800904F0)
 extern "C" void fn_800904F0();
 // TODO (not drafted yet, 0x144 bytes at 0x80090634)
