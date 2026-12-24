@@ -719,7 +719,17 @@ void fn_80193AB4(Player* p) {
     FxStart(lbl_804D3074, 0, 0);
 }
 
-// TODO (not drafted yet, 0x128 bytes at 0x80193BF4)
+// Plays effect 0x9791AF51 between the two names the player's handle answers. Retail passes the buffer without
+// filling it.
+void fn_80193BF4(Player* p) {
+    int first;
+    int second;
+    char buf[0x60];
+
+    QueryNameOut(&first, p->handle, 0x2DA8293C);
+    QueryNameOut(&second, p->handle, 0xDFF3097A);
+    Fn800F7F5C(first, second, 0x9791AF51, fn_800498D0(p), buf, p->unk14FC);
+}
 
 // TODO (not drafted yet, 0x144 bytes at 0x80193D1C)
 
@@ -807,7 +817,17 @@ void fn_80194444(Player* p) {
     p->animLoop2 = 1;
 }
 
-// TODO (not drafted yet, 0x138 bytes at 0x801944F8)
+// Like fn_80193BF4 for effect 0x96224FCC, with the player's own buffer filled first.
+void fn_801944F8(Player* p) {
+    int first;
+    int second;
+
+    QueryNameOut(&first, p->handle, 0x2DA8293C);
+    QueryNameOut(&second, p->handle, 0xDFF3097A);
+    fn_80048BA8(p, p->unk1D04, 1);
+    Fn800F7F5C(first, second, 0x96224FCC, fn_800498D0(p), p->unk1D04, p->unk14FC);
+}
+
 
 void fn_80194630(Player* p, float dt) {
     p->unk638 = 1;

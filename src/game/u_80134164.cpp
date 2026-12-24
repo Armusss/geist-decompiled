@@ -618,7 +618,18 @@ extern "C" void fn_80135B5C(Actor* a, float dt) {
 }
 
 // TODO (not drafted yet, 0xBC bytes at 0x80135C44): game logic
-extern "C" void fn_80135C44();
+// Starts the animations of table row 1 for the actor's variant, with PlayerGunAction as the action callback.
+extern "C" void fn_80135C44(Actor* a) {
+    int idx = PlayerInHost(a);
+    int v = a->variant;
+
+    a->anim98 = fn_800A1BC8(a->set[idx]->a14, a->set[idx]->a18, lbl_803A00D0[1].byVariant[v], 0, 0);
+    a->animFlagA4 = 1;
+    a->animF0 = fn_800A1BC8(a->set[idx]->a14, a->set[idx]->a1C, lbl_803A00D0[1].byVariant[v], 0, 0);
+    a->cbE4 = (void*)PlayerGunAction;
+    a->animFlagFC = 1;
+    a->unk7D0 = 0;
+}
 
 void AiState80135D00(Actor* a) {
     PlayerResetGunTimer(a);

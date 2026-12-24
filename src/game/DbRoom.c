@@ -1099,6 +1099,74 @@ extern "C" void fn_8001BAA8(int unlock) {
 // RoomRefresh
 extern "C" void fn_8001BAE0(void) { fn_8001C4B4(); }
 
+int BitsetAndAcc(u32* dst, u32* a, u32* b, int n);
+void BitsetNot(u32* dst, u32* src, int n);
+void BitsetOr(u32* dst, u32* a, u32* b, int n);
+void BitsetNandClear(u32* a, u32* b, int n);
+void BitsetClear(void* bits, int n);
+void TextureFlushReleases(void);
+void TextureFlushRequests(void);
+void TurfReleaseFinished(void);
+void TurfStartPending(void);
+void StreamSlotsRelease(void);
+void StreamSlotsStartPending(void);
+void StreamCancelAll(void);
+void StreamFlushQueues(void);
+void ModelFlushRequests(void);
+extern "C" {
+void fn_8001C6F4(void* dst, void* src, int n);
+void fn_8001C8D0(u32* bits, u32* loaded, int n);
+int fn_80007138(void);
+void fn_80007158(void);
+void fn_8003CF98(void);
+void fn_80093180(void);
+void fn_800930D0(void);
+}
+void BitClear(u32* bits, int n);
+extern "C" void fn_8001BC84(void);
+extern "C" void fn_8001BE34(u32* outAround, u32* bits, int n, Vec3* pos);
+
+void BitsetCopy(void* dst, void* src, int n);
+
+// RoomReloadAll: unloads every room, works out the wanted ones as RoomsRefresh does, and loads them all.
+extern "C" void fn_8001BB00(void) {
+    u32 none[0x400 / 32];
+    u32 allowed[0x400 / 32];
+    Vec3 pos;
+
+    BitClear(none, 0x400);
+    fn_8001C6F4(sRoomsLoaded, none, 0x400);
+    BitsetClear(sRoomsLoaded, 0x400);
+    if (lbl_804D4260 != 0) {
+        pos.x = (float)lbl_804D4260->x;
+        pos.y = (float)lbl_804D4260->y;
+        pos.z = (float)lbl_804D4260->z;
+    } else {
+        PlaceF* cam = (PlaceF*)fn_800C6448();
+        pos.x = cam->pos.x;
+        pos.y = cam->pos.y;
+        pos.z = cam->pos.z;
+    }
+    fn_8001BE34(0, sRoomsLoaded, 0x400, &pos);
+    BitsetOr(sRoomsLoaded, sRoomsLoaded, sRoomsForceLoad, 0x400);
+    BitsetNot(allowed, sRoomsForceUnload, 0x400);
+    BitsetAndAcc(sRoomsLoaded, sRoomsLoaded, allowed, 0x400);
+    fn_8001C8D0(sRoomsLoaded, none, 0x400);
+    BitsetCopy(sRoomsResident, sRoomsLoaded, 0x400);
+    fn_8001BC84();
+    TurfReleaseFinished();
+    fn_8003CF98();
+    TextureFlushReleases();
+    StreamSlotsRelease();
+    fn_80093180();
+    TurfStartPending();
+    ModelFlushRequests();
+    TextureFlushRequests();
+    StreamSlotsStartPending();
+    fn_800930D0();
+    StreamFlushQueues();
+}
+
 // RoomRequestRefresh
 extern "C" void fn_8001BC78(void) { lbl_804D425C = 1; }
 
@@ -1172,30 +1240,6 @@ extern "C" void fn_8001BE34(u32* outAround, u32* bits, int n, Vec3* pos) {
             }
         }
     }
-}
-
-int BitsetAndAcc(u32* dst, u32* a, u32* b, int n);
-void BitsetNot(u32* dst, u32* src, int n);
-void BitsetOr(u32* dst, u32* a, u32* b, int n);
-void BitsetNandClear(u32* a, u32* b, int n);
-void BitsetClear(void* bits, int n);
-void TextureFlushReleases(void);
-void TextureFlushRequests(void);
-void TurfReleaseFinished(void);
-void TurfStartPending(void);
-void StreamSlotsRelease(void);
-void StreamSlotsStartPending(void);
-void StreamCancelAll(void);
-void StreamFlushQueues(void);
-void ModelFlushRequests(void);
-extern "C" {
-void fn_8001C6F4(void* dst, void* src, int n);
-void fn_8001C8D0(u32* bits, u32* loaded, int n);
-int fn_80007138(void);
-void fn_80007158(void);
-void fn_8003CF98(void);
-void fn_80093180(void);
-void fn_800930D0(void);
 }
 
 // RoomsRefresh: works out which rooms should be loaded (those around the camera or the override position, plus
@@ -3449,7 +3493,6 @@ extern "C" void fn_80021D64(Room* room, void* probe) {
 }
 
 // Functions not drafted yet (symbol names are still the placeholders):
-// TODO (not drafted yet, 0x178 bytes at 0x8001BB00): fn_8001BB00
 // TODO (not drafted yet, 0x1B0 bytes at 0x8001BC84): fn_8001BC84
 // TODO (not drafted yet, 0x1DC bytes at 0x8001C6F4): fn_8001C6F4
 // TODO (not drafted yet, 0x1DC bytes at 0x8001C8D0): fn_8001C8D0

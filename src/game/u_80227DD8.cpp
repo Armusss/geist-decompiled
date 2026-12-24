@@ -565,8 +565,22 @@ extern "C" void fn_80228688(void) {
     fn_800097F0();
 }
 //@@end
-// TODO (not drafted yet, 0xC0 bytes at 0x80228A0C)
-// fn_80228A0C
+// Ages the 64 objects of the list and frees the ones whose life has run out (life 0: they stay).
+extern "C" void fn_80228A0C(float dt) {
+    int i;
+
+    for (i = 0; i < 64; i++) {
+        Actor* actor = lbl_804D5418[i];
+        if (actor != 0) {
+            actor->age += dt;
+            if (actor->life > 0.0f && actor->age >= actor->life) {
+                ActorUnlinkOwnerObjects(actor);
+                lbl_804D5418[actor->handle & 0xFFFFFF] = 0;
+                VFree(actor);
+            }
+        }
+    }
+}
 //@@80228ACC
 extern "C" void fn_80228ACC(void);
 void fn_80228ACC(void) {
