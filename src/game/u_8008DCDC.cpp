@@ -192,16 +192,14 @@ extern "C" void fn_80091BF4(AnimItem* item);
 void Fn8008E33C(int set, int index, float t);
 
 // Record index of a set, growing the record array up to it. Retail has this block four times in fn_8008DE4C.
-static inline void AnimRecordsResize(AnimRecordArray* items, int count) {
-    items->Resize(count);
-}
-
 static inline AnimItem* AnimRecSetItem(AnimRecSet* r, int index) {
     if (index < 0) {
         return 0;
     }
     if (index >= r->items.Count()) {
-        AnimRecordsResize(&r->items, index + 1);
+        AnimRecordArray* items = &r->items;   // retail keeps this pointer in a register over the resize only
+
+        items->Resize(index + 1);
         if (index >= r->items.Count()) {
             return 0;
         }
