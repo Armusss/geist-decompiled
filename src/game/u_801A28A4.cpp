@@ -307,37 +307,38 @@ void GeistA28A4DogFetchInit(int self)
 // its four sub-objects; otherwise it updates the owner's slots normally.
 int GeistA28A4DogFetchCheck(int actor)
 {
-    if (actor == 0)
+    if ((char*)actor == 0)
         return 0;
 
-    char* state = *(char**)(actor + 0x130);
+    char* self = (char*)actor;
+    char* state = *(char**)(self + 0x130);
 
-    if (fn_800A7B78(actor + 0x270, 5) != 0) {
-        OwnerUpdateSlots((Owner*)actor);
-        return 1;
-    }
+    if (fn_800A7B78((int)self + 0x270, 5) == 0) {
+        fn_800B2E34((int)self, 0, 0);
+        fn_800B3164((int)self, 0, 0);
 
-    fn_800B2E34(actor, 0, 0);
-    fn_800B3164(actor, 0, 0);
+        char* slot = self;
+        for (int i = 0; i < 4; i++, slot += 0x28) {
+            if (*(int*)(state + 0x10) != -1) {
+                if (*(u32*)(slot + 0x158) & 0x40)
+                    continue;
+            } else if ((*(u32*)(slot + 0x158) & 0x40) == 0 && (*(u32*)(slot + 0x158) & 1) != 0) {
+                *(int*)(slot + 0x150) = 4;
+                int owner = *(int*)(self + 0x38);
+                String name;
+                int msg[4];
 
-    char* slot = (char*)actor;
-    for (int i = 0; i < 4; i++, slot += 0x28) {
-        if (*(int*)(state + 0x10) == -1 && (*(u32*)(slot + 0x158) & 0x40) == 0 &&
-            (*(u32*)(slot + 0x158) & 1) != 0) {
-            int owner;
-            String name;
-            int msg[4];
-
-            *(int*)(slot + 0x150) = 4;
-            owner = *(int*)(actor + 0x38);
-            msg[1] = (int)0xF9D0235B;
-            msg[2] = 0;
-            msg[3] = 1;
-            SendMsg(owner, 0x41D, msg);
+                msg[1] = (int)0xF9D0235B;
+                msg[2] = 0;
+                msg[3] = 1;
+                SendMsg(owner, 0x41D, msg);
+            }
         }
-    }
 
-    fn_800CECCC(actor);
+        fn_800CECCC((int)self);
+    } else {
+        OwnerUpdateSlots((Owner*)self);
+    }
     return 1;
 }
 
