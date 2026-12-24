@@ -2115,10 +2115,10 @@ struct NeoAgentRecord {
     int f100;
     int f104;
     int f108;
-    int f10C;
-    int f110;
-    int f114;
-    int f118;
+    float f10C;
+    float f110;
+    float f114;
+    float f118;
 };
 
 // The in-memory AINeoAgent slot (0x928 bytes).
@@ -2131,7 +2131,9 @@ struct NeoAgent {
     float f84;
     float f88;
     float f8c;
-    unsigned char unk90[0x90];
+    unsigned char unk90[0x38];
+    void* spawn;      // 0xC8: the AgentSpawn the agent was made from
+    unsigned char unkCC[0x54];
     void* f120;
     void* f124;
     int f128;
@@ -2150,16 +2152,17 @@ struct NeoAgent {
     int f4d4;
     int f4d8;
     unsigned char unk4dc[0x3B8];
-    int f894;
-    int f898;
-    int f89c;
-    int f8a0;
+    float f894;
+    float f898;
+    float f89c;
+    float f8a0;
     unsigned char unk8a4[0x48];
     int f8ec;
     unsigned char unk8f0[8];
     int state;
     unsigned char unk8fc[8];
     float f904;
+    unsigned char unk908[0x20];
 };
 
 extern unsigned char __upper_map[256];
@@ -2191,47 +2194,65 @@ void ActorFn80022D98(Actor* actor, int value);
 int OwnerGetInfo(unsigned long id);
 int Fn800F8A98(unsigned long id);
 
-static inline int ToUpper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
-// Upper-case-map name hash used by the chunk tags.
-static inline unsigned int AINeoNameHash(const char* name)
+// The engine's case-insensitive name hash.
+inline unsigned int StrHash(const char* s)
 {
-    unsigned int hash;
-    const char* p;
-    const char* q;
+    int i;
+    unsigned int h;
 
-    if (name == 0) {
-        hash = 0;
-    } else {
-        hash = 0;
-        q = name;
-        for (p = name; *q != '\0'; q++) {
-            hash *= 31;
-            hash += (unsigned char)ToUpper(*p);
-            p++;
-        }
-        hash %= 0xFFFFFFFF;
+    if (s == 0) {
+        return 0;
     }
-    return hash;
+    h = 0;
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
 }
 
-// Begins a chunk: checks that the block is at least `minSize` bytes, reads its
-// four-byte tag and compares it with the hashed name.
-static inline int AINeoChunkTag(NeoAgentStream* s, const char* name, int minSize)
+// Take `size` bytes from the stream and return the data they started at.
+static inline void* StreamTake(NeoAgentStream* s, int size)
 {
-    unsigned int tag;
+    void* data = s->cur;
+    s->end += size;
+    s->remaining -= size;
+    s->cur += size;
+    return data;
+}
 
-    if (s->end < minSize) {
-        return 0;
-    }
+// Reads the leading tag of a block; 0 when it is not the hash of `name`.
+static inline int StreamCheckTag(NeoAgentStream* s, const char* name)
+{
     if (s->end < 4) {
         return 0;
+    } else {
+        unsigned int* tag = (unsigned int*)StreamTake(s, 4);
+        if (*tag == StrHash(name)) {
+            return 1;
+        } else {
+            return 0;
+        }
     }
-    tag = *(unsigned int*)s->cur;
-    s->end += 4;
-    s->remaining -= 4;
-    s->cur += 4;
-    return tag == AINeoNameHash(name);
+}
+
+// Copies `size` bytes to the stream.
+static inline void StreamWrite(NeoAgentStream* s, const void* data, int size)
+{
+    memcpy(s->cur, data, size);
+    s->end += size;
+    s->remaining -= size;
+    s->cur += size;
+}
+
+// Writes the hash of a block's name.
+static inline void StreamWriteTag(NeoAgentStream* s, const char* name)
+{
+    unsigned int tag = StrHash(name);
+    StreamWrite(s, &tag, 4);
 }
 
 int AINeoAgentSaveLoad(NeoAgentStream* s)
@@ -2240,14 +2261,12 @@ int AINeoAgentSaveLoad(NeoAgentStream* s)
     NeoAgentSaveHeader* hdr;
     NeoAgentRecord* rec;
     NeoAgent* agent;
-    unsigned char* chunk;
+    void* chunk;
     unsigned int id;
     int limit;
     int count;
     int diff;
-    int offset;
     int i;
-    int total;
     int name[2];
     unsigned char msg[0x24];
 
@@ -2257,40 +2276,38 @@ int AINeoAgentSaveLoad(NeoAgentStream* s)
     if (fn_800B4690(s) == 0) {
         return 0;
     }
-    if (!AINeoChunkTag(s, "[AINeoAgentSAVE]", 0x10)) {
+    if (s->end < 0x10) {
         return 1;
     }
-    hdr = (NeoAgentSaveHeader*)s->cur;
-    s->end += 0xC;
-    s->remaining -= 0xC;
-    s->cur += 0xC;
+    if (!StreamCheckTag(s, "[AINeoAgentSAVE]")) {
+        return 1;
+    }
+    hdr = (NeoAgentSaveHeader*)StreamTake(s, 0xC);
     if (hdr->staticCount != gNeoAgentExtraCount) {
         return 1;
     }
     for (i = 0; i < hdr->dynamicCount; i++) {
-        if (!AINeoChunkTag(s, "[AINeoAgentRTLP]", 0x38)) {
+        if (s->end < 0x38) {
             return 1;
         }
-        chunk = s->cur;
-        s->end += 0x34;
-        s->remaining -= 0x34;
-        s->cur += 0x34;
+        if (!StreamCheckTag(s, "[AINeoAgentRTLP]")) {
+            return 1;
+        }
+        chunk = StreamTake(s, 0x34);
         limit = 1000;
         if (((ReadChunkFn)&fn_800A2DE8)(chunk, &limit, 0, 0) == 0) {
             return 1;
         }
     }
-    total = hdr->staticCount + hdr->dynamicCount;
-    offset = 0;
-    for (i = 0; i < total; i++) {
-        if (!AINeoChunkTag(s, "[AINeoAgentDATA]", 0x120)) {
+    for (i = 0; i < hdr->staticCount + hdr->dynamicCount; i++) {
+        if (s->end < 0x120) {
             return 1;
         }
-        rec = (NeoAgentRecord*)s->cur;
-        s->end += 0x11C;
-        s->remaining -= 0x11C;
-        s->cur += 0x11C;
-        agent = (NeoAgent*)((unsigned char*)lbl_804D47D0 + offset);
+        if (!StreamCheckTag(s, "[AINeoAgentDATA]")) {
+            return 1;
+        }
+        rec = (NeoAgentRecord*)StreamTake(s, 0x11C);
+        agent = &((NeoAgent*)lbl_804D47D0)[i];
         fn_8009F028((int*)agent, (int*)rec);
         agent->f24 = rec->x;
         agent->f28 = rec->y;
@@ -2311,7 +2328,7 @@ int AINeoAgentSaveLoad(NeoAgentStream* s)
                 diff = fn_800F7D28(agent->f8ec, id);
                 if (name[1] < diff) {
                     fn_800F825C(agent->f8ec, id, diff - name[1]);
-                } else if (diff < name[1]) {
+                } else if (name[1] > diff) {
                     fn_800F825C(agent->f8ec, id, name[1] - diff);
                 }
             }
@@ -2362,7 +2379,6 @@ int AINeoAgentSaveLoad(NeoAgentStream* s)
                 agent->f4bc = OwnerGetInfo((unsigned long)agent->f4bc);
             }
         }
-        offset += 0x928;
     }
     return 1;
 }
@@ -2374,24 +2390,13 @@ int AINeoAgentSaveLoad(NeoAgentStream* s)
 // the output buffer cannot hold the next block the stream's error flag is
 // cleared and the function bails out early.
 
-static inline void AINeoStreamWrite(NeoAgentStream* s, const void* src, int size)
-{
-    memcpy(s->cur, src, size);
-    s->end += size;
-    s->remaining -= size;
-    s->cur += size;
-}
-
 int AINeoAgentSaveWrite(NeoAgentStream* s)
 {
     NeoAgentSaveHeader* hdr;
     NeoAgentRecord* rec;
     NeoAgent* agent;
-    unsigned int tag;
     int name[2];
     int entry;
-    int count;
-    int bit;
     int i;
 
     if (fn_800B3818() == 0) {
@@ -2407,50 +2412,37 @@ int AINeoAgentSaveWrite(NeoAgentStream* s)
         return 1;
     }
 
-    tag = AINeoNameHash("[AINeoAgentSAVE]");
-    AINeoStreamWrite(s, &tag, 4);
-    hdr = (NeoAgentSaveHeader*)s->cur;
-    s->end += 0xC;
-    s->remaining -= 0xC;
-    s->cur += 0xC;
+    StreamWriteTag(s, "[AINeoAgentSAVE]");
+    hdr = (NeoAgentSaveHeader*)StreamTake(s, 0xC);
     hdr->version = 2;
     hdr->staticCount = gNeoAgentExtraCount;
     hdr->dynamicCount = 0;
 
     for (i = 0; i < 16; i++) {
-        if (!(lbl_804D47E0[0] & (1 << i))) {
+        if (!BitTest(lbl_804D47E0, i)) {
             continue;
         }
-        agent = (NeoAgent*)((unsigned char*)lbl_804D47D0 +
-                            (i + gNeoAgentExtraCount) * 0x928);
-        hdr->dynamicCount = hdr->dynamicCount + 1;
+        agent = &((NeoAgent*)lbl_804D47D0)[i + gNeoAgentExtraCount];
+        hdr->dynamicCount++;
         if (s->remaining < 0x38) {
             s->error = 0;
             return 1;
         }
-        tag = AINeoNameHash("[AINeoAgentRTLP]");
-        AINeoStreamWrite(s, &tag, 4);
-        AINeoStreamWrite(s, (unsigned char*)agent + 0xC8, 0x34);
+        StreamWriteTag(s, "[AINeoAgentRTLP]");
+        StreamWrite(s, agent->spawn, 0x34);
     }
 
     for (i = 0; i < gNeoAgentExtraCount + 0x10; i++) {
-        if (i >= gNeoAgentExtraCount) {
-            bit = i - gNeoAgentExtraCount;
-            if (!(lbl_804D47E0[bit / 32] & (1 << (bit & 31)))) {
-                continue;
-            }
+        agent = &((NeoAgent*)lbl_804D47D0)[i];
+        if (i >= gNeoAgentExtraCount && !BitTest(lbl_804D47E0, i - gNeoAgentExtraCount)) {
+            continue;
         }
-        agent = (NeoAgent*)((unsigned char*)lbl_804D47D0 + i * 0x928);
         if (s->remaining < 0x120) {
             s->error = 0;
             return 1;
         }
-        tag = AINeoNameHash("[AINeoAgentDATA]");
-        AINeoStreamWrite(s, &tag, 4);
-        rec = (NeoAgentRecord*)s->cur;
-        s->end += 0x11C;
-        s->remaining -= 0x11C;
-        s->cur += 0x11C;
+        StreamWriteTag(s, "[AINeoAgentDATA]");
+        rec = (NeoAgentRecord*)StreamTake(s, 0x11C);
 
         fn_8009F190((int*)rec, (int*)agent);
         rec->x = agent->f24;
@@ -2477,14 +2469,13 @@ int AINeoAgentSaveWrite(NeoAgentStream* s)
         rec->f100 = agent->f4d8;
 
         if (agent->f8ec != -1) {
-            count = fn_800F81EC(agent->f8ec);
-            rec->f108 = count;
-            for (entry = 0; entry < count; entry++) {
+            rec->f108 = fn_800F81EC(agent->f8ec);
+            for (entry = 0; entry < rec->f108; entry++) {
                 int handle;
                 handle = fn_800F8130(agent->f8ec, entry);
                 name[0] = fn_800F8AF4(handle);
                 name[1] = fn_800F7D28(agent->f8ec, handle);
-                AINeoStreamWrite(s, name, 8);
+                StreamWrite(s, name, 8);
             }
         }
 
@@ -3808,7 +3799,7 @@ extern "C" void fn_8029B070(void* owner, unsigned long key);
 // 0x800A59B0: the movement and callbacks of one agent for this frame.
 extern "C" void fn_800A59B0(AgentSlot* agent)
 {
-    static unsigned int sToolHash = AINeoNameHash("TOOL");
+    static unsigned int sToolHash = StrHash("TOOL");
     int i;
 
     if (agent->f128 != sToolHash) {
@@ -4264,7 +4255,7 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
         center.y = 0.0f;
         center.z = middle;
         agent->phys = fn_801D5694(agent->f900, 1.2f * (float)(agent->bounds2[5] - agent->bounds2[2]), agent->id, -1,
-                                  AINeoNameHash("STEEL"), fn_801D54E8(), 2, &center, 1);
+                                  StrHash("STEEL"), fn_801D54E8(), 2, &center, 1);
         ActorGetMatrix(&physMtx, (Actor*)agent);
         fn_801D52E0(agent->phys, &physMtx);
         fn_801D556C(agent->phys);
