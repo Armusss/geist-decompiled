@@ -2,6 +2,7 @@
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include "game/types.h"
+#include "game/string.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -120,20 +121,6 @@ public:
     float unk91C;                // 0x91C
 };
 
-class Buffer {
-public:
-    virtual ~Buffer();
-};
-
-class String : public Buffer {
-public:
-    String(const char* str);
-    String(const String& a, const String& b);
-    u32 unk04;                   // 0x04
-    u32 unk08;                   // 0x08
-    u8 unk0C[8];                 // 0x0C
-};
-
 // Per-state descriptor table at lbl_803AAD30, 16 bytes per entry.
 struct StateEntry {
     int (*unk00)(Actor*);        // 0x00
@@ -199,7 +186,7 @@ extern "C" int fn_800BEF9C(int id);
 extern "C" int fn_800BAF40(Actor* actor);
 extern "C" void fn_800C99E8(Actor* actor, float radius, int a, int b, int c, int d);
 extern "C" float fn_802A2080(void);
-extern "C" void fn_8028C188(void* dst, u32 a, u32 b);
+extern "C" void fn_8028C188(void* dst, char* data, int length);
 extern "C" void fn_8028C258(void* dst, const char* str);
 int FSHSVEVisualUpdate(int* args);
 int FSHSVETargetFollowCheck(int* args);
@@ -332,8 +319,8 @@ int HandleFSHSVEMessages(int msg, int* args)
             {
                 String strName(lbl_803AAD30[st->unk00].unk0C);
                 String strNewline(lbl_80348490.newline);
-                String text(strName, strNewline);
-                fn_8028C188(&args[3], text.unk04, text.unk08);
+                String text = strName + strNewline;
+                fn_8028C188(&args[3], text.mData, text.mLength);
             }
             if (st->unk24 & 4) {
                 fn_8028C258(&args[3], lbl_80348490.standAttack);
