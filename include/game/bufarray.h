@@ -59,6 +59,17 @@ public:
     T* End() const { return (T*)((char*)mUnk0C + mLength); }
     T& operator[](int i) const { return ((T*)mUnk0C)[i]; }   // u_80185A9C: an inline index temp ranks the regs
     BufferArray& operator=(const BufferArray& src);
+
+    // Sets the length to count elements without running the construct loop (u_8008DCDC's record lookup).
+    void Resize(int count)
+    {
+        unsigned long bytes = count * sizeof(T);
+
+        if (mOwned < bytes + GetSpan()) {
+            fn_8028B5FC(this, bytes, 1);
+        }
+        mLength = bytes;
+    }
 };
 
 // Assignment (u_8029B070's slot copies): like the copy constructor, but sized from the source's text range

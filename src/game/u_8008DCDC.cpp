@@ -38,7 +38,11 @@ struct AnimEntry {
     void* data;               // 0x20
     int unk24[7];             // 0x24
     u16 unk40;                // 0x40
-    u8 pad42[0x50 - 0x42];    // 0x42
+    u16 unk42;                // 0x42
+    u16 unk44;                // 0x44
+    u16 unk46;                // 0x46
+    u16 unk48;                // 0x48
+    u8 pad4A[0x50 - 0x4A];    // 0x4A
 };
 
 // The table file (magic 50, count, then the entries).
@@ -137,8 +141,102 @@ void GunStateStep8017BBBC(void* p);        // 0x8017BBBC
 void GunStateAbort8017BB74(void* p);       // 0x8017BB74
 void GunStateAbort8017BB98(void* p);       // 0x8017BB98
 
-// TODO (not drafted yet, 0x4F0 bytes at 0x8008DE4C): animation start helper called by the wrapper below
-extern "C" void fn_8008DE4C(int a, int b, int c, int d);
+extern "C" void fn_80091BF4(AnimItem* item);
+void Fn8008E33C(int set, int index, float t);
+
+// Record index of a set, growing the record array up to it. Retail has this block four times in fn_8008DE4C.
+static inline void AnimRecordsResize(AnimRecordArray* items, int count) {
+    items->Resize(count);
+}
+
+static inline AnimItem* AnimRecSetItem(AnimRecSet* r, int index) {
+    if (index < 0) {
+        return 0;
+    }
+    if (index >= r->items.Count()) {
+        AnimRecordsResize(&r->items, index + 1);
+        if (index >= r->items.Count()) {
+            return 0;
+        }
+    }
+    return &r->items[index];
+}
+
+static inline AnimItem* AnimItemGet(int set, int index) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            return AnimRecSetItem(r, index);
+        }
+    }
+    return 0;
+}
+
+static inline void AnimItemReset(int set, int index) {
+    AnimItem* item = AnimItemGet(set, index);
+    if (item != 0) {
+        item->state = 0;
+        item->unk28 = -1;
+        item->unk40 = -1;
+        item->unk10 = -1;
+        item->unk1C = -1;
+    }
+}
+
+// Queues anim on the record if the clip has frames.
+static inline void AnimItemQueue(AnimRecSet* r, int set, int index, int anim, int flags) {
+    AnimTable* t = lbl_804D4718;
+    if (t != 0 && anim >= 0 && anim < t->count) {
+        if ((t->entries[anim].unk40 != 0 && t->entries[anim].unk42 != 0) || t->entries[anim].unk44 != 0 ||
+            t->entries[anim].unk46 != 0 || t->entries[anim].unk48 != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item != 0) {
+                int stored = flags;
+                if (flags & 0x10000) {
+                    stored &= ~0x10000;
+                }
+                item->unk40 = anim;
+                item->unk44 = stored;
+                item->unk48 = 0.0f;
+                item->unk4C = 0;
+                item->unk50 = -1;
+                item->unk54 = 0;
+                r->unk04 = 0;
+            }
+        }
+    }
+}
+
+static inline void AnimItemSetNext(int set, int index, int anim, int flags) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0 && lbl_804D4718 != 0 && anim >= 0 && anim < lbl_804D4718->count) {
+            AnimItemQueue(r, set, index, anim, flags);
+        }
+    }
+}
+
+// Starts animation anim (or, with -1, only restarts the current one) in record index of record set `set`.
+extern "C" void fn_8008DE4C(int set, int index, int anim, int flags);
+void fn_8008DE4C(int set, int index, int anim, int flags) {
+    if (set >= 0 && set < 300) {
+        if (lbl_804D4724[set].active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item != 0) {
+                if (anim != -1) {
+                    AnimItemReset(set, index);
+                    AnimItemSetNext(set, index, anim, flags);
+                    fn_80091BF4(item);
+                }
+                Fn8008E33C(set, index, 0.0f);
+                AnimItem* started = AnimItemGet(set, index);
+                if (started != 0 && started->state == 1) {
+                    started->state = 2;
+                }
+            }
+        }
+    }
+}
 
 // TODO (not drafted yet, 0x14C bytes at 0x8008DCDC)
 extern "C" void fn_8008DCDC();
@@ -322,8 +420,7 @@ float fn_800917A0(void* clip, float t) {
 //@@end
 // TODO (not drafted yet, 0x3E8 bytes at 0x8009180C)
 extern "C" void fn_8009180C();
-// TODO (not drafted yet, 0x26C bytes at 0x80091BF4)
-extern "C" void fn_80091BF4();
+// TODO (not drafted yet, 0x26C bytes at 0x80091BF4): fn_80091BF4(AnimItem*), declared above
 // TODO (not drafted yet, 0x5C8 bytes at 0x80091E60)
 extern "C" void fn_80091E60();
 // TODO (not drafted yet, 0x1A0 bytes at 0x80092428)
