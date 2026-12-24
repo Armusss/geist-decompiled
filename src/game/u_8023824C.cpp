@@ -273,6 +273,18 @@ struct NameQuery {
     String name;  // 0x0c
 };
 
+// The 0x41E lookup.  Retail shows it inlined at every user: the reply String is
+// built and destroyed around the send, and the handle is read before the
+// destructor's null test.
+static inline void* LookupQuery(int target, u32 hash, u32 kind) {
+    NameQuery query;
+    query.hash = hash;
+    query.name.mData = 0;
+    query.unk08 = kind;
+    SendMsg(target, 0x41E, &query);
+    return query.name.mData;
+}
+
 extern "C" void fn_801174B0(void* owner, void* obj);
 extern "C" void fn_800CE96C();
 extern "C" void fn_800CF064();
@@ -386,15 +398,7 @@ static inline int FollowPickRandomTarget(void* p) {
     fn_80116E08(owner);
     float dist = 2000.0f;
     int team = PlayerTeam(HandleToPlayer(OwnerId(owner)));
-    void* handle;
-    {
-        NameQuery query;
-        query.hash = 0x31809F6F;
-        query.name.mData = 0;
-        query.unk08 = 2;
-        SendMsg(0x4B000000, 0x41E, &query);
-        handle = query.name.mData;
-    }
+    void* handle = LookupQuery(0x4B000000, 0x31809F6F, 2);
     u32 table[3];
     switch (team) {
     case 1:
