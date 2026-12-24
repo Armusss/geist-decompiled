@@ -2076,6 +2076,14 @@ struct NodeHdr {
     int d;
 };
 
+// One spark of a type-0x61 node (158 of them fill +0xC8..+0xF98).
+struct ListSpark {
+    Vec3 pos;       // 0x00
+    float life;     // 0x0C: distance left to travel, 0 when unused
+    float angle;    // 0x10: degrees
+    float scale;    // 0x14
+};
+
 // A node of the type-0x61 list (the twin of the type-0x62 actors of u_802A815C).
 struct ListNode {
     NodeHdr hdr;                  // 0x00
@@ -2100,7 +2108,7 @@ struct ListNode {
     Vec3 vA4;                     // 0xA4
     Vec3 vB0;                     // 0xB0
     Vec3 vBC;                     // 0xBC
-    char path[0xF98 - 0xC8];      // 0xC8
+    ListSpark path[158];          // 0xC8
     float fF98;                   // 0xF98
     float fF9C;                   // 0xF9C
     float fFA0;                   // 0xFA0
@@ -2419,7 +2427,231 @@ extern "C" int fn_802A2A7C(int id, int* data) {
     return 0;
 }
 
-// TODO (not drafted yet, 0x95C bytes at 0x802A2C94): not analysed
+// What the sweep of fn_8001F928 hit; the actor comes first.
+struct SweepActor {
+    char pad00[0x38];
+    int id;             // 0x38
+};
+
+struct SweepHit {
+    SweepActor* actor;  // 0x00
+    char pad04[0x2C];
+    IVec3 point;        // 0x30: where it was hit
+    IVec3 normal;       // 0x3C
+};
+
+extern "C" void fn_80122108(float a, float b, float c, float d, float e, float f, int h, int id, Vec3* pos, int k,
+                            float g, int id2);
+extern float lbl_804D3870;
+extern float lbl_804D3874;
+int StructCopy18(u32* src, u32* dst);
+int fn_800201E4(void* actor, Vec3* seg, u32 mask, int (*callback)(u32*, u32*), void* context);
+void ViewBezierPoint(double t, int* path, Vec3* out);
+extern "C" void fn_8009F7A8(Mtx34* m, Vec3* dir);
+extern "C" float fn_800E1020(Vec3* v);
+extern "C" void fn_800E1098(Vec3* out, Vec3* in, float length);
+extern "C" int rand(void);
+void ActorRelinkOwners(Actor* a);
+// Number of components of v that are not zero.
+static inline int VecNonZero(const Vec3* v) {
+    return (__fabsf(v->x) > 1.1920929e-7f) + (__fabsf(v->y) > 1.1920929e-7f) + (__fabsf(v->z) > 1.1920929e-7f);
+}
+
+// Approximate normalize (the form used by u_801CC6D0 and others).
+static inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    double x, y, z, len;
+    float inv;
+
+    if (VecNonZero(src) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        return 0.0f;
+    }
+    x = (double)src->x;
+    y = (double)src->y;
+    z = (double)src->z;
+    {
+        double xx = x * x;
+        double yy = y * y;
+        double zz = z * z;
+
+        len = xx + yy + zz;
+    }
+    inv = __frsqrte((float)len);
+    dst->x = (float)(x * inv);
+    dst->y = (float)(y * inv);
+    dst->z = (float)(z * inv);
+    return __fres(inv);
+}
+
+// A point of the node's Bezier path with its distance from the start.
+struct PathSample {
+    Vec3 pos;       // 0x00
+    float dist;     // 0x0C
+};
+
+// Moves v towards target by the weights; fn_802A2C94 does this twice with identical code.
+static inline void VecBlend(Vec3* v, float keep, const Vec3* target, float take) {
+    v->x = v->x * keep + target->x * take;
+    v->y = v->y * keep + target->y * take;
+    v->z = v->z * keep + target->z * take;
+}
+
+// Unlinks and frees a node. Retail tests the node for null again here, after the caller already has.
+static inline void ListRemove(ListNode* n) {
+    if (n != 0) {
+        fn_8000F60C(AssetFind(0xF2E2BEB8, 0xFAC4DCB6));
+        ActorUnlinkOwnerObjects((Actor*)n);
+        if (n->next != 0) {
+            n->next->prev = n->prev;
+        }
+        if (n->prev != 0) {
+            n->prev->next = n->next;
+        }
+        if (lbl_804D5740 == n) {
+            lbl_804D5740 = n->next;
+        }
+        VFree(n);
+    }
+}
+
+// msg 0x414: per-frame update of a node's sparks along its path; frees a finished node.
+extern "C" int fn_802A2C94(int id, int* data, int owner) {
+    id &= 0xFFFFFF;
+    ListNode* n = ListFind(id);
+    if (n != 0) {
+        PathSample samples[32];
+        SweepHit hit;
+        Mtx34 basis;
+        MsgResult reply;
+        Vec3 seg[2];
+
+        reply.p = 0;
+        SendMsg(owner, 0x400, &reply);
+
+        float dt = *(float*)(data + 1);
+        lbl_804D5748 = dt;
+        VecBlend(&n->v8C, 0.8f, &n->vB0, 0.2f);
+        VecBlend(&n->v98, 0.9f, &n->vBC, 0.1f);
+
+        int i;
+        if (n->state == 1) {
+            n->fF98 += dt;
+            float rate = 158.0f / n->fFA4;
+            float step = n->fFA8 / n->fFA4;
+            int count = (int)(n->fF98 * rate);
+            float span = (float)count / rate;
+            n->fF98 -= span;
+            for (i = 0; i < 158 && count != 0; i++) {
+                if (0.0f == n->path[i].life) {
+                    count--;
+                    n->path[i].life = n->fFA8 - step * (span / (float)count);
+                    n->path[i].angle = rand() % 360;
+                    n->path[i].scale = 1.0f - (float)(rand() % 50 - 25) / 100.0f;
+                }
+            }
+        }
+
+        int alive = 0;
+        for (i = 0; i < 158; i++) {
+            float life = n->path[i].life - dt * (n->fFA8 / n->fFA4);
+            n->path[i].life = life > 0.0f ? life : 0.0f;
+            if (n->path[i].life > 0.0f) {
+                alive = 1;
+            }
+        }
+
+        samples[0].pos.x = n->v80.x;
+        samples[0].pos.y = n->v80.y;
+        samples[0].pos.z = n->v80.z;
+        samples[0].dist = 0.0f;
+        float tStep = 0.03125f;
+        float t = tStep;
+        for (i = 1; i < 32; i++) {
+            ViewBezierPoint(t, (int*)&n->ptr70, &samples[i].pos);
+            Vec3 d;
+            d.x = samples[i].pos.x - samples[i - 1].pos.x;
+            d.y = samples[i].pos.y - samples[i - 1].pos.y;
+            d.z = samples[i].pos.z - samples[i - 1].pos.z;
+            samples[i].dist = samples[i - 1].dist + fn_800E1020(&d);
+            t += tStep;
+        }
+
+        seg[0].x = samples[0].pos.x;
+        seg[0].y = samples[0].pos.y;
+        seg[0].z = samples[0].pos.z;
+        seg[1].x = samples[31].pos.x;
+        seg[1].y = samples[31].pos.y;
+        seg[1].z = samples[31].pos.z;
+        if (fn_800201E4(reply.p, seg, 0x10000000, StructCopy18, &hit) != 0) {
+            Vec3 normal;
+            Vec3 toHit;
+
+            normal.x = hit.normal.x;
+            normal.y = hit.normal.y;
+            normal.z = hit.normal.z;
+            VecNormalize(&normal, &normal);
+            fn_8009F7A8(&basis, &normal);
+            toHit.x = (float)hit.point.x - seg[0].x;
+            toHit.y = (float)hit.point.y - seg[0].y;
+            toHit.z = (float)hit.point.z - seg[0].z;
+            float reach = fn_800E1020(&toHit) - 32.0f;
+            reach = reach > 0.0f ? reach : 0.0f;
+            if (0.0f == reach) {
+                for (i = 1; i < 32; i++) {
+                    samples[i].pos.x = samples[0].pos.x;
+                    samples[i].pos.y = samples[0].pos.y;
+                    samples[i].pos.z = samples[0].pos.z;
+                }
+            } else {
+                for (i = 1; i < 32; i++) {
+                    // retail adds 0.0f to the reach here
+                    if (samples[i].dist >= 0.0f + reach) {
+                        samples[i].dist = 0.0f;
+                    }
+                }
+            }
+        }
+
+        for (i = 0; i < 158; i++) {
+            if (n->path[i].life > 0.0f) {
+                float travelled = n->fFA8 - n->path[i].life;
+                for (int j = 1; j < 32; j++) {
+                    if (samples[j].dist >= travelled) {
+                        Vec3 d;
+                        d.x = samples[j].pos.x - samples[j - 1].pos.x;
+                        d.y = samples[j].pos.y - samples[j - 1].pos.y;
+                        d.z = samples[j].pos.z - samples[j - 1].pos.z;
+                        fn_800E1098(&d, &d, travelled - samples[j - 1].dist);
+                        n->path[i].pos.x = d.x + samples[j - 1].pos.x;
+                        n->path[i].pos.y = d.y + samples[j - 1].pos.y;
+                        n->path[i].pos.z = d.z + samples[j - 1].pos.z;
+                        break;
+                    }
+                }
+            }
+        }
+
+        for (i = 0; i < 158; i++) {
+            Vec3* pos = &n->path[i].pos;
+            if (n->path[i].life > 0.0f && n->iFAC == 0 && i % 40 == 0) {
+                float size = (1.0f - n->path[i].life / n->fFA8) * (n->fFA0 - n->fF9C) + n->fF9C;
+                fn_80122108(1.0f, 0.75f * size, lbl_804D3870 * 0.125f, lbl_804D3874 * 0.125f, 0.75f, 0.4f,
+                            (int)reply.p, owner, pos, 0x11A6B, 1.0f, 0);
+            }
+        }
+
+        ActorRelinkOwners((Actor*)n);
+        if (alive == 0 && n->state == 2) {
+            ListRemove(n);
+            return 0;
+        }
+        return 1;
+    }
+    return 0;
+}
+
 // A 0x48-byte state block, copied out whole.
 struct Block48 {
     int f0, f1, f2, f3, f4, f5, f6, f7, f8, f9;  // 0x00
@@ -2681,19 +2913,6 @@ void EmptyRangeLoopB(void* begin, void* end) {
 }
 
 // TODO (not drafted yet, 0x84 bytes at 0x802A3EFC): not analysed
-// What the sweep of fn_8001F928 hit; the actor comes first.
-struct SweepActor {
-    char pad00[0x38];
-    int id;             // 0x38
-};
-
-struct SweepHit {
-    SweepActor* actor;  // 0x00
-    char pad04[0x2C];
-    IVec3 point;        // 0x30: where it was hit
-    IVec3 normal;       // 0x3C
-};
-
 struct SweepContext {
     SweepHit* hit;      // 0x00
     int id;             // 0x04: actor left out of the sweep
@@ -2744,8 +2963,6 @@ extern "C" int fn_8001F928(void* obj, int* box, u32 mask, void* callback, void* 
 extern "C" int fn_80183DD0();
 extern "C" int fn_80049940();
 extern "C" void fn_8016F120(int sound, IVec3* pos);
-extern "C" void fn_80122108(float a, float b, float c, float d, float e, float f, int h, int id, Vec3* pos, int k,
-                            float g, int id2);
 
 // Moves a projectile to its target point: a hook or the impact effect when something is in the way.
 extern "C" bool fn_802A3F80(const void* behp, void* hostp) {
@@ -2791,39 +3008,6 @@ extern "C" bool fn_802A3F80(const void* behp, void* hostp) {
 extern "C" int fn_800B42E0(float* pos, int actor, int priority, u32 flags, float value);
 extern "C" void fn_8016D440(Vec3* out, Vec3* in);
 void fn_80184A70(Vec3* dir, Vec3* normal, Vec3* out);
-
-// Number of components of v that are not zero.
-static inline int VecNonZero(const Vec3* v) {
-    return (__fabsf(v->x) > 1.1920929e-7f) + (__fabsf(v->y) > 1.1920929e-7f) + (__fabsf(v->z) > 1.1920929e-7f);
-}
-
-// Approximate normalize (the form used by u_801CC6D0 and others).
-static inline float VecNormalize(Vec3* dst, const Vec3* src) {
-    double x, y, z, len;
-    float inv;
-
-    if (VecNonZero(src) == 0) {
-        dst->x = 0.0f;
-        dst->y = 0.0f;
-        dst->z = 0.0f;
-        return 0.0f;
-    }
-    x = (double)src->x;
-    y = (double)src->y;
-    z = (double)src->z;
-    {
-        double xx = x * x;
-        double yy = y * y;
-        double zz = z * z;
-
-        len = xx + yy + zz;
-    }
-    inv = __frsqrte((float)len);
-    dst->x = (float)(x * inv);
-    dst->y = (float)(y * inv);
-    dst->z = (float)(z * inv);
-    return __fres(inv);
-}
 
 static inline int VecDiffers(const Vec3* a, const Vec3* b) {
     return (__fabsf(a->x - b->x) > 1.1920929e-7f) + (__fabsf(a->y - b->y) > 1.1920929e-7f) +
