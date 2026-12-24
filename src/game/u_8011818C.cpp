@@ -1309,15 +1309,15 @@ int ItemSetupNearest(void* arg)
         }
     }
     info->target = result;
-    if (info->target != -1) {
-        value = 2000.0f;
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xF1C37C5C);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
-        fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    SetupItemDrop((int)owner);
+    value = 2000.0f;
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0xF1C37C5C);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
+    fn_80118084(owner->state, 0x033FA508, (int*)&value);
     return 1;
 }
 
@@ -1455,15 +1455,15 @@ int ItemUseBeginDrop(void* arg)
             info->target = ((TargetActor*)slot)->owner;
         }
     }
-    if (info->target != -1) {
-        value = 300.0f;
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xF1C37C5C);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
-        fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    SetupItemDrop((int)owner);
+    value = 300.0f;
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0xF1C37C5C);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
+    fn_80118084(owner->state, 0x033FA508, (int*)&value);
     return 1;
 }
 
@@ -1482,15 +1482,15 @@ int ItemUseBeginDropFromStore(void* arg)
     info->unk0 = 6;
     info->type = 0;
     info->target = QueryName(0x4B000000, 0xCC991E05);
-    if (info->target != -1) {
-        value = 300.0f;
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xF1C37C5C);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
-        fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    SetupItemDrop((int)owner);
+    value = 300.0f;
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0xF1C37C5C);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
+    fn_80118084(owner->state, 0x033FA508, (int*)&value);
     return 1;
 }
 
@@ -1600,11 +1600,7 @@ int ItemSetupDropStoredTarget(void* arg)
 {
     EventOwner* owner = (EventOwner*)arg;
     EventInfo* info;
-    EventState* state;
-    float factor;
     float value;
-    int result;
-    int kind;
 
     if (arg == 0) {
         return 0;
@@ -1613,62 +1609,13 @@ int ItemSetupDropStoredTarget(void* arg)
     info->unk0 = 4;
     info->type = 0;
     info->target = ItemStorePickRandomHandle(arg);
-    if (info->target != -1) {
-        value = 800.0f;
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0x469ABA3B);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
-        fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    if (arg == 0) {
-        return 1;
-    }
-    info = owner->info;
-    info->unk0 = 0xD;
-    info->type = 0;
-    if (fn_80116E08(owner) != 0) {
-        factor = owner->state->f64;
-    } else {
-        factor = owner->state->f0C;
-    }
-    kind = owner->f5D0;
-    switch (kind) {
-    case 0: {
-        value = 2000.0f;
-        result = PickItemId<8>(lbl_80345828);
-        break;
-    }
-    case 2:
-    case 3: {
-        value = 2000.0f;
-        result = PickItemId<16>(lbl_80345848);
-        break;
-    }
-    default:
-        if (owner->f5B4 <= 0.75f) {
-            if (owner->f904 <= 0.9f * factor ||
-                owner->f5B8 <= 0.5f) {
-                value = 2000.0f;
-                result = PickItemId<8>(lbl_80345828);
-            } else {
-                value = 2000.0f;
-                result = PickItemId<16>(lbl_80345848);
-            }
-        } else {
-            value = 2000.0f;
-            result = PickItemId<16>(lbl_80345848);
-        }
-        break;
-    }
-    info->target = result;
+    value = 800.0f;
     ClearStateMachine(arg);
-    state = owner->state;
-    if (state->fBC != -1) {
-        SetStateMachineState(arg, 0xF1C37C5C);
-    } else {
-        SetStateMachineState(arg, 0x469ABA3B);
-    }
+    SetStateMachineState(arg, 0x469ABA3B);
     fn_80118084(owner->state, 0x0315C41D, &info->target);
     fn_80118084(owner->state, 0x033FA508, (int*)&value);
     return 1;
@@ -1695,15 +1642,15 @@ int ItemSetupDropPending3(void* arg)
     info->unk0 = 3;
     info->type = 0;
     info->target = ItemStorePickPreferredHandle(arg);
-    if (info->target != -1) {
-        value = 800.0f;
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0x469ABA3B);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
-        fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    SetupItemDrop((int)owner);
+    value = 800.0f;
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0x469ABA3B);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
+    fn_80118084(owner->state, 0x033FA508, (int*)&value);
     return 1;
 }
 
@@ -1724,15 +1671,15 @@ int ItemSetupDropPending2(void* arg)
     info->unk0 = 2;
     info->type = 0;
     info->target = ItemStorePickClosestHandle(arg);
-    if (info->target != -1) {
-        value = 800.0f;
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0x469ABA3B);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
-        fn_80118084(owner->state, 0x033FA508, (int*)&value);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    SetupItemDrop((int)owner);
+    value = 800.0f;
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0x469ABA3B);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
+    fn_80118084(owner->state, 0x033FA508, (int*)&value);
     return 1;
 }
 
