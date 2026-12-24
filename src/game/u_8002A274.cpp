@@ -968,6 +968,8 @@ extern "C" int fn_8002E438(Vec3* start, Vec3* delta, Vec3* worldDelta, PlaceF* w
                            int count, Vec3* outPoint, Vec3* outCenter, Vec3* outNormal, float* outT);
 
 // 0x8002CBE4: the inverse of PlaneToLocal: a point given in the plane's frame (u, v) back in space.
+// retail calls this out of line (fn_8002E438)
+#pragma auto_inline off
 extern "C" void fn_8002CBE4(Vec3* out, const Plane* plane, const Vec3* in) {
     float ux, uy, uz;
     Vec3 v;
@@ -990,6 +992,7 @@ extern "C" void fn_8002CBE4(Vec3* out, const Plane* plane, const Vec3* in) {
     VecAddScaled(out, out, &v, in->y);
     VecAddScaled(out, out, &plane->n, -plane->d);
 }
+#pragma auto_inline on
 
 // 0x8002CD5C: ellipsoid (half axes axisX/Y/Z) moving from start by delta against the collision mesh of a stream slot;
 // faces with surface bit 8 are skipped. Stores every contact (up to max); returns their number.
