@@ -1885,6 +1885,7 @@ int ItemStorePickPreferredHandle(void* owner)
     for (i = 0; i < count; i++) {
         int handle = handles[i];
         int target;
+        void* actor;
         int kind;
         float dist;
 
@@ -1892,29 +1893,28 @@ int ItemStorePickPreferredHandle(void* owner)
             continue;
         }
         target = QueryName(handle, 0x7C18FE9E);
-        if (target == -1 || ((unsigned int)target >> 24) != 0x13) {
+        if (target == -1 || (int)((unsigned int)target >> 24) != 0x13) {
             continue;
         }
-        if (SendMsg(target, 0x400, &reply) == 0) {
+        SendMsg(target, 0x400, &reply);
+        actor = reply.actor;
+        if (actor == 0 || reply.state == 0) {
             continue;
         }
-        if (reply.actor == 0 || reply.state == 0) {
+        if (*(int*)((char*)actor + 0x2C4) == -1) {
             continue;
         }
-        if (*(int*)((char*)reply.actor + 0x2C4) == -1) {
+        if (fn_800BBF9C(owner, actor) == 0) {
             continue;
         }
-        if (fn_800BBF9C(owner, reply.actor) == 0) {
+        if (MemFlagIsSet((char*)actor + 0x270, 0xB) != 0) {
             continue;
         }
-        if (MemFlagIsSet((char*)reply.actor + 0x270, 0xB) != 0) {
-            continue;
-        }
-        if (QueryName(*(int*)((char*)reply.actor + 0x38), 0xFF3C0C68) != 0) {
+        if (QueryName(*(int*)((char*)actor + 0x38), 0xFF3C0C68) != 0) {
             continue;
         }
         dist = OwnerValue((Owner*)owner, reply.actor);
-        kind = fn_800F8AF4(*(int*)((char*)reply.actor + 0x8F0));
+        kind = fn_800F8AF4(*(int*)((char*)actor + 0x8F0));
         switch (kind) {
         case 0x020C054A:
         case -0x59FD581A:
@@ -1938,13 +1938,10 @@ int ItemStorePickPreferredHandle(void* owner)
             break;
         }
     }
-    if (foundCarried == -1) {
-        foundCarried = foundPlain;
-        if (foundSpecial != -1) {
-            foundCarried = foundSpecial;
-        }
+    if (foundCarried != -1) {
+        return foundCarried;
     }
-    return foundCarried;
+    return foundSpecial != -1 ? foundSpecial : foundPlain;
 }
 
 // Item-store query used when an item needs a drop target: walks the shared item
@@ -1967,30 +1964,30 @@ int ItemStorePickRandomHandle(void* owner)
     for (i = start; i < start + count; i++) {
         int handle = handles[i % count];
         int target;
+        void* actor;
 
         if (QueryName(handle, 0x33032FA9) != 1) {
             continue;
         }
         target = QueryName(handle, 0x7C18FE9E);
-        if (target == -1 || ((unsigned int)target >> 24) != 0x13) {
+        if (target == -1 || (int)((unsigned int)target >> 24) != 0x13) {
             continue;
         }
-        if (SendMsg(target, 0x400, &reply) == 0) {
+        SendMsg(target, 0x400, &reply);
+        actor = reply.actor;
+        if (actor == 0 || reply.state == 0) {
             continue;
         }
-        if (reply.actor == 0 || reply.state == 0) {
+        if (*(int*)((char*)actor + 0x2C4) == -1) {
             continue;
         }
-        if (*(int*)((char*)reply.actor + 0x2C4) == -1) {
+        if (fn_800BBF9C(owner, actor) == 0) {
             continue;
         }
-        if (fn_800BBF9C(owner, reply.actor) == 0) {
+        if (MemFlagIsSet((char*)actor + 0x270, 0xB) != 0) {
             continue;
         }
-        if (MemFlagIsSet((char*)reply.actor + 0x270, 0xB) != 0) {
-            continue;
-        }
-        if (QueryName(*(int*)((char*)reply.actor + 0x38), 0xFF3C0C68) != 0) {
+        if (QueryName(*(int*)((char*)actor + 0x38), 0xFF3C0C68) != 0) {
             continue;
         }
         return handle;
@@ -2018,31 +2015,31 @@ int ItemStorePickClosestHandle(void* arg)
     for (i = 0; i < count; i++) {
         int handle = handles[i];
         int target;
+        void* actor;
         float dist;
 
         if (QueryName(handle, 0x33032FA9) != 1) {
             continue;
         }
         target = QueryName(handle, 0x7C18FE9E);
-        if (target == -1 || ((unsigned int)target >> 24) != 0x13) {
+        if (target == -1 || (int)((unsigned int)target >> 24) != 0x13) {
             continue;
         }
-        if (SendMsg(target, 0x400, &reply) == 0) {
+        SendMsg(target, 0x400, &reply);
+        actor = reply.actor;
+        if (actor == 0 || reply.state == 0) {
             continue;
         }
-        if (reply.actor == 0 || reply.state == 0) {
+        if (MemFlagIsSet((char*)actor + 0x270, 0xB) != 0) {
             continue;
         }
-        if (MemFlagIsSet((char*)reply.actor + 0x270, 0xB) != 0) {
+        if (*(int*)((char*)actor + 0x2C4) == -1) {
             continue;
         }
-        if (*(int*)((char*)reply.actor + 0x2C4) == -1) {
+        if (fn_800BBF9C(arg, actor) == 0) {
             continue;
         }
-        if (fn_800BBF9C(arg, reply.actor) == 0) {
-            continue;
-        }
-        if (QueryName(*(int*)((char*)reply.actor + 0x38), 0xFF3C0C68) != 0) {
+        if (QueryName(*(int*)((char*)actor + 0x38), 0xFF3C0C68) != 0) {
             continue;
         }
         dist = OwnerValue((Owner*)arg, reply.actor);
