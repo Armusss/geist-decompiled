@@ -184,6 +184,19 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-24 opus-1 p88 (complete half-written game functions; all units stay NonMatching; report fuzzy % before -> after):
+  - u_802A9824: AllyTargetFilter 30.4->56.9, AllyMsg 16.6->81.9, AllyUpdate 54.4->93.0 (C copies of the VecNormalize and
+    FastSqrt stand-ins from u_8022A180). u_802BB1F4: fn_802BB1F4 ->88.1. u_802C30A4: BossInit 70.6->70.5 (explicit AssetFind
+    calls; callback fixed to BossUpdate; .data base lbl_803C4D18 and BufferArray<Pv> double vtable store still differ).
+  - u_800D32E8: PadChannelUpdate 35.2->69.0 (trigger compare is cmplw vs cmpw), EmitterCreate 38.9->75.4. CubeTev:
+    CubeTevSetupRingBlend15 57.5->88.7. Script: fn_80083534 53.3->83.8 (case 0x8F09 keeps stores retail drops).
+  - u_800776FC: FlickerMsgThunk 33.1->68.5, FlickerLightMsg 45.7->81.1. u_8028DA1C: HostDriveUpdate 62.4->91.8.
+  - u_800B1834: fn_800B1AB8 69.9->86.7, fn_800B21EC 59.7->89.9, fn_800B22F8 62.7->92.4, fn_800B26B8 68.5->74.4 (owner
+    String in ActorQuery; OwnerFindSight/SoundTarget also rose).
+  - u_80100EB0: SplineSetup 68.0->95.7, SplineSceneUnload 55.1->80.2 (each query/set send has its own String).
+  - u_8002A274: fn_80035A84 85.6->99.9. Msx: fn_8016F120 24.8->65.3 (retail keeps the Vec3 in memory; ours scalarises).
+    u_8009DE94: fn_8009F63C 42.3->45.2 (same size, instruction order differs). u_8028703C: AramMapVirtualRange
+    59.3->93.6 (getters kept out of line). u_8025ECF8: ShellCrabEvent 70.4->89.1.
 - 2026-12-24 opus-1 p80 (first drafts and tidy-up; all units stay NonMatching; numbers are unit.py diffs):
   - Match (0): u_800C99E8 fn_800CEB84, fn_800CECCC; u_8029E714 fn_802A12BC, fn_802A1568; u_80294548 fn_80296EF4;
     DbRoom fn_8001C6F4, fn_8001C8D0.
