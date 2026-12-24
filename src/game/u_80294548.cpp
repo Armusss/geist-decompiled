@@ -100,10 +100,28 @@ struct CarrierBehState {
 
 // Type data at owner +0xC4 (animation bank and set).
 struct CarrierInfo {
-    u8 pad00[0x14];
+    u8 pad00[0x8];
+    float maxPitch;     // 0x08: limit of the pitch kept at owner +0x24C
+    u8 pad0C[0x14 - 0xC];
     int bank;           // 0x14
     int sounds;         // 0x18
     int set;            // 0x1C
+    u8 pad20[0xC0 - 0x20];
+    float turnRate;     // 0xC0: per second
+};
+
+// The model's bone block (owner +0xF0) as this file uses it: the root bone's translation.
+struct CarrierBones {
+    u8 pad00[0x10];
+    Vec3 root;          // 0x10
+};
+
+// The condition block at owner +0x270 also holds the steering inputs.
+struct CarrierInput {
+    u8 pad00[0xC];
+    float pitch;        // 0x0C
+    u8 pad10[4];
+    float yaw;          // 0x14
 };
 
 // Payload of this file's message handlers.
@@ -127,7 +145,7 @@ struct CarrierStateDef {
 extern CarrierStateDef lbl_803C2CE0[];
 
 extern "C" {
-int fn_80297CDC(void* p);
+void fn_80297CDC(void* p);
 void fn_80294564(CarrierData* d, void* p);
 void fn_80298718(void* p, int a, int b, float t);
 }
@@ -248,6 +266,20 @@ extern "C" void fn_801D55CC(void* p);
 struct ExtraMsg;
 void ExtraTrailApply(ExtraHolder* h, ExtraMsg* msg);
 extern "C" int fn_802A1D04(void);
+extern "C" float fn_800CC2D0(Owner* o, int a, int* b, int c);
+extern "C" float fn_800E1020(Vec3* v);
+extern "C" void fn_800E1098(Vec3* out, Vec3* in, float length);
+extern "C" void fn_8016D4EC(Vec3* out, Vec3* angles);
+extern "C" void fn_8016D648(Vec3* out, Vec3* a, Vec3* b);
+extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
+extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
+int MemFlagIsSet(void* flags, int bit);
+void BoneGetMatrix(Mtx34* m, void* bone);
+void MtxGetEuler(Vec3* out, Mtx34* m);
+void MtxSetEuler(Mtx34* m, Vec3* euler);
+void PlacementToMatrix(Mtx34* m, PlaceF* p);
+void EulerNormalize(Vec3* out, Vec3* in);
+void Vec3Set(Vec3* v, float x, float y, float z);
 extern "C" int fn_8020B97C(Actor* a);
 extern "C" void fn_800B20B8(Owner* o, u32 handle);
 bool SpawnEffectParticleTinted(int* start, int* dir);
@@ -1678,8 +1710,182 @@ extern "C" int fn_80297BF4(void* p) {
     return 1;
 }
 //@@end
-// TODO (not drafted yet, 0x874 bytes at 0x80297CDC)
-// fn_80297CDC
+// The carrier's per-frame movement: follows the animation, turns by the steering inputs and keeps the carried
+// host's placement.
+void fn_80297CDC(void* p) {
+    CarrierData* d;
+    CarrierBones* bones;
+    Owner* o = (Owner*)p;
+
+    d = (CarrierData*)o->unk134;
+
+    if (!CarrierInState11(o)) {
+        PlaceF place;
+        Vec3 face;
+        Vec3 vel;
+
+        fn_800913EC(o->unkD4, o->dt, &vel);
+        int frame = ModelAnimate(o->model, (char*)o->nodeF0, 1);
+
+        AnimApply(o->unkD4, (char*)o->nodeF0, frame, o->anim);
+        if (!HasCondition(o->conditions, 0xD) && !HasCondition(o->conditions, 0xC)) {
+            CarrierInfo* info = (CarrierInfo*)o->info;
+            float height;
+
+            float pitchNow = o->rot.x;
+            float limit = info->maxPitch;
+
+            o->rot.x = pitchNow < -limit ? -limit : (pitchNow > limit ? limit : pitchNow);
+            if (HasCondition(o->conditions, 0xA)) {
+                ActorGetMatrix((Mtx34*)&place, (Actor*)o);
+                bones = (CarrierBones*)o->nodeF0;
+                bones->root.x = 0.0f;
+                bones->root.y = 0.0f;
+                bones->root.z = 0.0f;
+                ModelSetMatrix(o->model, (Mtx34*)&place, (char*)o->nodeF0);
+                return;
+            }
+            if (d->hosted) {
+                CarriedData* c = (CarriedData*)d->owner->unk134;
+                PlaceF bone;
+                Vec3 boneRot;
+                Vec3 ownRot;
+
+                bone.pos.x = o->pos.x;
+                bone.pos.y = o->pos.y;
+                bone.pos.z = o->pos.z;
+                BoneGetMatrix((Mtx34*)&bone, (void*)o->nodeF0);
+                MtxGetEuler(&boneRot, (Mtx34*)&bone);
+                ActorGetMatrix((Mtx34*)&bone, (Actor*)o);
+                MtxGetEuler(&ownRot, (Mtx34*)&bone);
+                fn_8016D648(&boneRot, &boneRot, &ownRot);
+                MtxSetEuler((Mtx34*)&bone, &boneRot);
+                PlacementToMatrix((Mtx34*)&c->place, &bone);
+            }
+            height = fn_800CC2D0(o, 1, &d->unk3C, 0);
+            if (height != -999999.0f) {
+                o->pos.z = height + ((CarrierBones*)o->nodeF0)->root.z;
+            }
+            o->place.pos.z = o->pos.z;
+            bones = (CarrierBones*)o->nodeF0;
+            bones->root.x = 0.0f;
+            bones->root.y = 0.0f;
+            bones->root.z = 0.0f;
+            if (HasCondition(o->conditions, 0)) {
+                PlaceF turn;
+                float perSecond;
+
+                d->unk5C.x += vel.x;
+                d->unk5C.y += vel.y;
+                d->unk5C.z += vel.z;
+                ActorGetMatrix((Mtx34*)&turn, (Actor*)o);
+                fn_800A0168((Mtx34*)&turn, (Mtx34*)&turn);
+                fn_800A0030(&vel, (Mtx34*)&turn, &vel);
+                o->moveDir.x = vel.x;
+                o->moveDir.y = vel.y;
+                o->moveDir.z = vel.z;
+                o->moveDir.z = 0.0f;
+                perSecond = 1000.0f / o->dt;
+                o->moveDir.x *= perSecond;
+                o->moveDir.y *= perSecond;
+                o->moveDir.z *= perSecond;
+            } else {
+                float yaw = ((CarrierInput*)o->conditions)->yaw;
+                float pitch = ((CarrierInput*)o->conditions)->pitch;
+
+                if (yaw > 1.1920929e-7f) {
+                    float step = ((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f;
+                    o->rot.z += step < yaw ? step : yaw;
+                } else if (yaw < -1.1920929e-7f) {
+                    float step = -(((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f);
+                    o->rot.z += step > yaw ? step : yaw;
+                }
+                if (pitch > 1.1920929e-7f) {
+                    float step = ((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f;
+                    o->rot.x += step < pitch ? step : pitch;
+                } else if (pitch < -1.1920929e-7f) {
+                    float step = -(((CarrierInfo*)o->info)->turnRate * o->dt / 1000.0f);
+                    o->rot.x += step > pitch ? step : pitch;
+                }
+            }
+            EulerNormalize(&o->rot, &o->rot);
+            if (d->unk24 == 0 && !HasCondition(o->conditions, 0) && !MemFlagIsSet(o->conditions, 4)) {
+                float speed = fn_800E1020(&o->moveDir);
+
+                fn_8016D4EC(&o->moveDir, &o->rot);
+                fn_800E1098(&o->moveDir, &o->moveDir, speed);
+            }
+            Vec3Set(&face, o->rot.z, 0.0f, 0.0f);
+            EulerNormalize(&face, &face);
+            MtxSetEuler((Mtx34*)&place, &face);
+            place.pos.x = o->place.pos.x;
+            place.pos.y = o->place.pos.y;
+            place.pos.z = o->place.pos.z;
+            PlacementToMatrix((Mtx34*)o, &place);
+            ModelSetMatrix(o->model, (Mtx34*)&place, (char*)o->nodeF0);
+        } else if (HasCondition(o->conditions, 0xC)) {
+            fn_800CC2D0(o, 1, &d->unk3C, 0);
+            if (fn_8008EA9C(o->unkD4, 0)) {
+                if (HasCondition(o->conditions, 0xC)) {
+                    BoneGetMatrix((Mtx34*)&place, (void*)o->nodeF0);
+                    MtxGetEuler(&o->rot, (Mtx34*)&place);
+                    PlacementToMatrix((Mtx34*)o, &place);
+                    bones = (CarrierBones*)o->nodeF0;
+                    o->pos.x = bones->root.x;
+                    o->pos.y = bones->root.y;
+                    o->pos.z = bones->root.z;
+                    bones = (CarrierBones*)o->nodeF0;
+                    o->place.pos.x = bones->root.x;
+                    o->place.pos.y = bones->root.y;
+                    o->place.pos.z = bones->root.z;
+                } else {
+                    Vec3Set(&face, o->rot.z, 0.0f, 0.0f);
+                    EulerNormalize(&face, &face);
+                    MtxSetEuler((Mtx34*)&place, &face);
+                    place.pos.x = o->place.pos.x;
+                    place.pos.y = o->place.pos.y;
+                    place.pos.z = o->place.pos.z;
+                    PlacementToMatrix((Mtx34*)o, &place);
+                }
+            }
+            ModelSetMatrix(o->model, 0, (char*)o->nodeF0);
+        } else {
+            PlaceF turn;
+            float height;
+            float perSecond;
+
+            height = fn_800CC2D0(o, 1, &d->unk3C, 0);
+            if (height != -999999.0f) {
+                o->pos.z = height + ((CarrierBones*)o->nodeF0)->root.z;
+                ((CarrierBones*)o->nodeF0)->root.z = 0.0f;
+            }
+            o->place.pos.z = o->pos.z;
+            bones = (CarrierBones*)o->nodeF0;
+            bones->root.x = 0.0f;
+            bones->root.y = 0.0f;
+            bones->root.z = 0.0f;
+            ActorGetMatrix((Mtx34*)&turn, (Actor*)o);
+            fn_800A0168((Mtx34*)&turn, (Mtx34*)&turn);
+            fn_800A0030(&vel, (Mtx34*)&turn, &vel);
+            o->moveDir.x = vel.x;
+            o->moveDir.y = vel.y;
+            o->moveDir.z = vel.z;
+            o->moveDir.z = 0.0f;
+            perSecond = 1000.0f / o->dt;
+            o->moveDir.x *= perSecond;
+            o->moveDir.y *= perSecond;
+            o->moveDir.z *= perSecond;
+            Vec3Set(&face, o->rot.z, 0.0f, 0.0f);
+            EulerNormalize(&face, &face);
+            MtxSetEuler((Mtx34*)&place, &face);
+            place.pos.x = o->place.pos.x;
+            place.pos.y = o->place.pos.y;
+            place.pos.z = o->place.pos.z;
+            PlacementToMatrix((Mtx34*)o, &place);
+            ModelSetMatrix(o->model, (Mtx34*)&place, (char*)o->nodeF0);
+        }
+    }
+}
 // Message handler of the state 11 effect actor: keeps the carried host at the carrier.
 extern "C" int fn_80298550(void* p) {
     Owner* o = (Owner*)p;

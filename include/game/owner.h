@@ -92,7 +92,8 @@ struct Owner {
     void* target;                              // 0x22C: u_80251CB8, u_8023E7E0
     char pad230[0x10];                         // 0x230
     Vec3 moveDir;                              // 0x240: u_80294548 (cleared, ZoneClassifyDirection)
-    char pad24C[0x1C];                         // 0x24C
+    Vec3 rot;                                  // 0x24C: u_80294548 (pitch, roll, yaw in radians)
+    char pad258[0x10];                         // 0x258
     int unk268;                                // 0x268: u_802DB9D0
     int unk26C;                                // 0x26C: u_802DB9D0
     char conditions[0x18];                     // 0x270: condition bits, passed by address (ThermoBeh, NoBot)
