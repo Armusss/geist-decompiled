@@ -456,12 +456,13 @@ struct TrackedActor {
     int z; // 0x2C
 };
 
+TrackedActor* OwnerGetInfo(unsigned long handle);
+
 extern "C" {
 int rand();
 int fn_80117FB4();
 int fn_80117FF8(void* state, unsigned long hash, int* out);
 void fn_80118084(void* state, unsigned long hash, int* out);
-TrackedActor* fn_8002394C();
 int fn_800BC01C(void* owner, float* pos);
 int fn_800A1F94(int id);
 int fn_800B949C(int hash, int* out, int count, int arg);
@@ -493,49 +494,50 @@ int HandleItemStatusEvent(void* arg)
     }
     SendMsg(info->target, 0x400, &reply);
     switch (info->type) {
-    case 0x3529A482:
-    case -0x16D6524A: // 0xE929ADB6
-    case -0x454EF93F: // 0xBAB106C1
-    case -0x53413F58: // 0xACBEC0A8
     case 0x3147A953:
+        return 1;
+    case 0xBAB106C1:
+        return 1;
+    case 0xACBEC0A8:
+        return 1;
+    case 0x3529A482:
+        return 1;
+    case 0xE929ADB6:
+        return 1;
     case 0x7A16C04F:
         return 1;
     case 0x5A19E256:
     case 0x64F367A2:
         value = -1;
-        limit = 0.4f +
-                (20.0f * ((float)rand() / 32767.0f)) / 100.0f;
-        if (owner->f5BC < limit) {
-            limit = (owner->state->fBC == -1) ? owner->state->f0C
-                                              : owner->state->f64;
-            if (0.33f * limit < owner->f904) {
-                limit = (30.0f * ((float)rand() / 32767.0f)) /
-                        100.0f;
-                if (limit < owner->f5B4) {
+        if (owner->f5BC < 0.4f + 20.0f * (rand() / 32767.0f) / 100.0f) {
+            limit = (owner->state->fBC != -1) ? owner->state->f64
+                                              : owner->state->f0C;
+            if (owner->f904 > 0.33f * limit) {
+                if (owner->f5B4 > 30.0f * (rand() / 32767.0f) / 100.0f) {
                     fn_80117FF8(owner->state, 0x4D4915E6, &value);
                     if (value == -1) {
                         fn_80117FF8(owner->state, 0xFBA23962, &value);
                     }
-                    if (value == -1) {
+                    if (value != -1) {
+                        target = OwnerGetInfo(value);
+                        pos[0] = (float)target->x;
+                        pos[1] = (float)target->y;
+                        pos[2] = (float)target->z;
+                        if (fn_800BC01C(owner, pos) != 0) {
+                            ClearStateMachine(owner);
+                            SetStateMachineState(owner, 0xDF1271D9);
+                            fn_80118084(owner->state, 0x0315C41D, &value);
+                        }
+                    } else {
                         return 1;
-                    }
-                    target = fn_8002394C();
-                    pos[0] = (float)target->x;
-                    pos[1] = (float)target->y;
-                    pos[2] = (float)target->z;
-                    if (fn_800BC01C(owner, pos) != 0) {
-                        ClearStateMachine(owner);
-                        SetStateMachineState(owner, 0xDF1271D9);
-                        fn_80118084(owner->state, 0x0315C41D, &value);
                     }
                     info->type = 0;
                 }
             }
         }
-        return 0;
-    default:
-        return 0;
+        break;
     }
+    return 0;
 }
 
 // ---------------------------------------------------------------------------
