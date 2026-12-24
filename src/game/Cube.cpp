@@ -1812,7 +1812,12 @@ extern void* lbl_804D3FF8;   // the one being copied to
 extern void* lbl_804D4018;   // GX FIFO
 extern GXFifoObj* lbl_804D401C;
 extern u8* lbl_804D2584;     // system thread stack
-extern u8 lbl_803D88C0[0x1800];
+// The idle thread's stack; the use of the other 0x800 bytes of the symbol is not known.
+struct IdleStackArea {
+    u8 stack[0x1000];
+    u8 rest[0x800];
+};
+extern IdleStackArea lbl_803D88C0;
 extern void* gPresetVMemBlock;
 extern GXDrawSyncCallback sTickHook;
 extern int lbl_804D40E0;
@@ -1910,7 +1915,7 @@ extern "C" void fn_8000B034(GXRenderModeObj* mode) {
     gPresetVMemBlock = (void*)0x7E000000;
     DebugPrintf("Virtual memory of %d bytes initialized at ARAM address 0x%08x\n", 0x6C0000, aram);
     AramSetTransferCallback((void (*)(u32, void*, int, u32, int))fn_8000C354);
-    OSSetIdleFunction((OSIdleFunction)fn_8000C334, 0, lbl_803D88C0 + 0x1000, 0x1000);
+    OSSetIdleFunction((OSIdleFunction)fn_8000C334, 0, lbl_803D88C0.stack + sizeof(lbl_803D88C0.stack), sizeof(lbl_803D88C0.stack));
 
     u8* lo = (u8*)OSGetArenaLo();
     u8* hi = (u8*)OSGetArenaHi();
