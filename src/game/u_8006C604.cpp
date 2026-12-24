@@ -69,6 +69,16 @@ struct PlayerHeldSlots
     /*0x4C*/ u8 pad4C[0xC];
 };
 
+// Message 0xC02: attach an asset to an object (0x1C bytes).
+struct AssetMsg
+{
+    Actor* actor;               // 0x00
+    int asset;                  // 0x04
+    int unk08;                  // 0x08
+    int unk0C;                  // 0x0C
+    u8 pad10[0xC];
+};
+
 // Speeds and accelerations of a motion set.
 struct PlayerMotionSet
 {
@@ -108,7 +118,9 @@ struct Player
     /*0x12C*/ PlayerHeldSlots heldC;
     /*0x184*/ u8 pad184[0x1C0 - 0x184];
     /*0x1C0*/ Mtx34 viewMtx;
-    /*0x1F0*/ u8 pad1F0[0x31C - 0x1F0];
+    /*0x1F0*/ u8 pad1F0[0x58];
+    /*0x248*/ int camera;
+    /*0x24C*/ u8 pad24C[0x31C - 0x24C];
     /*0x31C*/ int unk31C;       // selects the faster of the two run speeds
     /*0x320*/ u8 pad320[8];
     /*0x328*/ int unk328;
@@ -130,7 +142,11 @@ struct Player
     /*0x740*/ u8 pad740[8];
     /*0x748*/ int unk748;
     /*0x74C*/ int unk74C;
-    /*0x750*/ u8 pad750[0x7A4 - 0x750];
+    /*0x750*/ u8 pad750[0x794 - 0x750];
+    /*0x794*/ int spinning;
+    /*0x798*/ float spinSpeed;
+    /*0x79C*/ float spinAngle;
+    /*0x7A0*/ float spinTimer;
     /*0x7A4*/ int state;
     /*0x7A8*/ int nextState;
     /*0x7AC*/ int unk7AC;
@@ -151,7 +167,19 @@ struct Player
     /*0x9E4*/ int unk9E4;
     /*0x9E8*/ u8 pad9E8[4];
     /*0x9EC*/ void* bees;            // slows the player down while set
-    /*0x9F0*/ u8 pad9F0[0x265C - 0x9F0];
+    /*0x9F0*/ u8 pad9F0[0x1400 - 0x9F0];
+    /*0x1400*/ float* bones;          // model pose: rotation, position, then the bones
+    /*0x1404*/ u8 pad1404[0x40];
+    /*0x1444*/ IVec3 fixedPos;
+    /*0x1450*/ float modelRot[9];
+    /*0x1474*/ Vec3 modelPos;
+    /*0x1480*/ u8 pad1480[0x1BA0 - 0x1480];
+    /*0x1BA0*/ Actor* viewActor;
+    /*0x1BA4*/ int unk1BA4;
+    /*0x1BA8*/ Vec3 viewPos;
+    /*0x1BB4*/ u8 pad1BB4[0x3C];
+    /*0x1BF0*/ float viewRot[4];
+    /*0x1C00*/ u8 pad1C00[0x265C - 0x1C00];
     /*0x265C*/ float slowTimerB;
     /*0x2660*/ float slowTimerC;
     /*0x2664*/ float stopTimer;
@@ -905,103 +933,83 @@ extern "C" int rand(void);
 
 // Handles one gun/held-item message (message ids and offsets are transcribed
 // from retail; names are guesses). Returns 0 for an unknown message.
+extern "C" float lbl_804D4558;
+
+// Tells whether the override timer runs. Inline: retail reloads the timer for each test.
+static inline bool OverrideActive()
+{
+    return lbl_804D2988 > 0.0f;
+}
+
 int PlayerHandleGunEvent(void* owner, void* data)
 {
-    u8* p = (u8*)owner;
-    u8* d = (u8*)data;
-    int msg = *(int*)(d + 4);
+    Player* p = (Player*)owner;
+    Msg41D* msg = (Msg41D*)data;
 
-    if (msg == 0x3B99A50D)
+    switch (msg->cmd)
     {
-        *(float*)(p + 0x7A0) = (float)*(u32*)(d + 0xC);
+    case 0xAA24D309:
+        if (msg->arg != 0)
+        {
+            p->spinSpeed = lbl_804D4558;
+            p->spinAngle = 360.0f * ((float)rand() / 32767.0f);
+            p->spinTimer = -1.0f;
+            if (p->spinning == 0)
+            {
+                ActorPlayAnim(p->id, 0x7B3A7CF7, p->id);
+                p->spinning = 1;
+            }
+        }
+        else if (p->spinning != 0)
+        {
+            WeatherSetF98(0.0f);
+            ActorPlayAnim(p->id, 0xEC152137, p->id);
+            p->spinning = 0;
+        }
         return 1;
-    }
 
-    if (msg < 0x3B99A50D)
-    {
-        if (msg == (int)0xE65BB939)
-        {
-            lbl_804D2960 = *(int*)(d + 0xC) != 0;
-            return 1;
-        }
+    case 0x3A90169B:
+        p->spinAngle = msg->arg;
+        return 1;
 
-        if (msg < (int)0xE65BB939)
-        {
-            if (msg == (int)0xAD6DA4DD)
-            {
-                if (*(int*)(d + 0xC) < 1)
-                {
-                    lbl_804D298C = -1.0f;
-                    lbl_804D2988 = lbl_804D298C;
-                }
-                else
-                {
-                    lbl_804D2978 = lbl_804D296C;
-                    lbl_804D297C = lbl_804D2970;
-                    lbl_804D298C = (float)*(u32*)(d + 0xC);
-                    lbl_804D2988 = lbl_804D298C;
-                }
-                return 1;
-            }
+    case 0x61ACC3D8:
+        p->spinSpeed = msg->arg;
+        return 1;
 
-            if (msg < (int)0xAD6DA4DD && msg == (int)0xAA25D309)
-            {
-                if (*(int*)(d + 0xC) != 0)
-                {
-                    *(float*)(p + 0x798) = -1.0f;
-                    *(float*)(p + 0x79C) =
-                        360.0f * ((float)(u32)rand() / 32767.0f);
-                    *(float*)(p + 0x7A0) = -1.0f;
-                    if (*(int*)(p + 0x794) == 0)
-                    {
-                        ActorPlayAnim(*(int*)(p + 0x38), 0x7B3A7CF7,
-                                      *(int*)(p + 0x38));
-                        *(int*)(p + 0x794) = 1;
-                    }
-                }
-                else if (*(int*)(p + 0x794) != 0)
-                {
-                    WeatherSetF98(0.0f);
-                    ActorPlayAnim(*(int*)(p + 0x38), 0xEC152137,
-                                  *(int*)(p + 0x38));
-                    *(int*)(p + 0x794) = 0;
-                }
-                return 1;
-            }
-        }
-        else if (msg == 0x3A90169B)
-        {
-            *(float*)(p + 0x79C) = (float)*(u32*)(d + 0xC);
-            return 1;
-        }
-    }
-    else
-    {
-        if (msg == 0x7386CCFC)
-        {
-            if (lbl_804D2988 > 0.0f)
-                lbl_804D2984 = (float)*(u32*)(d + 0xC);
-            else
-                lbl_804D2970 = (float)*(u32*)(d + 0xC);
-            return 1;
-        }
+    case 0x7386CDEA:
+        if (OverrideActive())
+            lbl_804D2980 = msg->arg;
+        if (!OverrideActive())
+            lbl_804D296C = msg->arg;
+        return 1;
 
-        if (msg < 0x7386CCFC)
+    case 0x7386CCFC:
+        if (OverrideActive())
+            lbl_804D2984 = msg->arg;
+        if (!OverrideActive())
+            lbl_804D2970 = msg->arg;
+        return 1;
+
+    case 0xAD6DA4DD:
+        if (msg->arg <= 0)
         {
-            if (msg == 0x61ACC3D8)
-            {
-                *(float*)(p + 0x798) = (float)*(u32*)(d + 0xC);
-                return 1;
-            }
+            lbl_804D2988 = lbl_804D298C = -1.0f;
         }
-        else if (msg == 0x7386CDEA)
+        else
         {
-            if (lbl_804D2988 > 0.0f)
-                lbl_804D2980 = (float)*(u32*)(d + 0xC);
-            else
-                lbl_804D296C = (float)*(u32*)(d + 0xC);
-            return 1;
+            lbl_804D2978 = lbl_804D296C;
+            lbl_804D297C = lbl_804D2970;
+            lbl_804D2988 = lbl_804D298C = msg->arg;
         }
+        return 1;
+
+    case 0x3B99A50D:
+        p->spinTimer = msg->arg;
+        return 1;
+
+    case 0xE65BB939:
+        lbl_804D2960 = msg->arg != 0;
+        return 1;
     }
 
     return 0;
@@ -1409,132 +1417,114 @@ extern "C" void fn_800C6D08(float);
 // field meanings are guesses.
 void PlayerModelAnimUpdate(float dt, void* owner)
 {
-    u8* p = (u8*)owner;
-    float stream[3];
+    Player* p = (Player*)owner;
     Mtx34 mtx;
-    int animData;
-    int boneCount;
-    int state;
+    AssetMsg msg;
+    Vec3 step;
+    char* anim;
+    float* pose;
 
-    if ((*(u32*)(p + 0x50) & 0x4000) != 0 || (*(u32*)(p + 0x50) & 0x8000) != 0)
+    if ((p->unk050 & 0x4000) != 0 || (p->unk050 & 0x8000) != 0)
     {
-        float f0;
-        float f1;
-        float f2;
-        float f3;
-        float* anim = (float*)*(int*)(p + 0x1400);
+        float x, y, z, w;
 
-        fn_800913EC(*(int*)(p + 0x7C), dt, stream);
-        animData = (int)ModelAnimate(*(int*)(p + 0x54), (char*)anim, 1);
-        f0 = anim[0];
-        f1 = anim[1];
-        f2 = anim[2];
-        f3 = anim[3];
-        boneCount = ModelBoneCount(*(int*)(p + 0x54));
-        AnimApply(*(int*)(p + 0x7C), (char*)anim, animData, boneCount);
-        anim[0] = f0;
-        anim[1] = f1;
-        anim[2] = f2;
-        anim[3] = f3;
-        goto after_anim;
+        fn_800913EC(p->held.handle, dt, &step);
+        anim = ModelAnimate(p->model, (char*)p->bones, 1);
+        pose = p->bones;
+        x = pose[0];
+        y = pose[1];
+        z = pose[2];
+        w = pose[3];
+        AnimApply(p->held.handle, (char*)p->bones, (int)anim, ModelBoneCount(p->model));
+        pose = p->bones;
+        pose[0] = x;
+        pose[1] = y;
+        pose[2] = z;
+        pose[3] = w;
     }
-
-    if (*(u32*)(p + 0x4C) & 1)
+    else if (p->unk04C & 1)
     {
-        u8 msg[0x10];
-
-        boneCount = ModelBoneCount(*(int*)(p + 0x54));
-        AnimTrackAnimate(*(int*)(p + 0x38), *(int*)(p + 0x54), boneCount,
-                    *(void**)(p + 0x1400));
+        AnimTrackAnimate(p->id, p->model, ModelBoneCount(p->model), p->bones);
         if (PlayerInHost((Actor*)p) == 0)
         {
-            *(int*)(msg + 4) = AssetFind(0xD9044CBB, 0x50EC64DA);
-            *(int*)(msg + 8) = 1;
-            *(int*)(msg + 12) = 1;
-            SendMsg(*(int*)(p + 0x38), 0xC02, msg);
+            msg.asset = AssetFind(0xD9044CBB, 0x50EC64DA);
+            msg.unk08 = 1;
+            msg.unk0C = 1;
+            SendMsg(p->id, 0xC02, &msg);
         }
-        goto finished;
-    }
-
-    fn_800913EC(*(int*)(p + 0x7C), dt, stream);
-    animData = (int)ModelAnimate(*(int*)(p + 0x54), *(char**)(p + 0x1400), 1);
-    if (*(u32*)(p + 0x50) & 0x200)
-    {
-        float g0;
-        float g1;
-        float g2;
-        float g3;
-        float* anim = (float*)*(int*)(p + 0x1400);
-
-        g0 = anim[0];
-        g1 = anim[1];
-        g2 = anim[2];
-        g3 = anim[3];
-        boneCount = ModelBoneCount(*(int*)(p + 0x54));
-        AnimApply(*(int*)(p + 0x7C), (char*)anim, animData, boneCount);
-        anim[0] = g0;
-        anim[1] = g1;
-        anim[2] = g2;
-        anim[3] = g3;
-        *(int*)(p + 0x78) = 0;
-        *(u32*)(p + 0x50) &= ~0x200u;
+        return;
     }
     else
     {
-        boneCount = ModelBoneCount(*(int*)(p + 0x54));
-        AnimApply(*(int*)(p + 0x7C), *(char**)(p + 0x1400), animData, boneCount);
-    }
-
-after_anim:
-    state = *(int*)(p + 0x78);
-    if (state == 1)
-    {
-        float* anim;
-
-        ActorGetMatrix(&mtx, (Actor*)*(int*)(p + 0x1BA0));
-        if (*(u32*)(p + 0x50) & 0x4000)
+        fn_800913EC(p->held.handle, dt, &step);
+        anim = ModelAnimate(p->model, (char*)p->bones, 1);
+        if (p->unk050 & 0x200)
         {
-            anim = (float*)*(int*)(p + 0x1400);
-            anim[0] = *(float*)(p + 0x1BF0);
-            anim[1] = *(float*)(p + 0x1BF4);
-            anim[2] = *(float*)(p + 0x1BF8);
-            anim[3] = *(float*)(p + 0x1BFC);
-            anim = (float*)*(int*)(p + 0x1400);
-            anim[4] = *(float*)(p + 0x1BA8);
-            anim[5] = *(float*)(p + 0x1BAC);
-            anim[6] = *(float*)(p + 0x1BB0);
+            float x, y, z, w;
+
+            pose = p->bones;
+            x = pose[0];
+            y = pose[1];
+            z = pose[2];
+            w = pose[3];
+            AnimApply(p->held.handle, (char*)p->bones, (int)anim, ModelBoneCount(p->model));
+            pose = p->bones;
+            pose[0] = x;
+            pose[1] = y;
+            pose[2] = z;
+            pose[3] = w;
+            p->viewState = 0;
+            p->unk050 &= ~0x200u;
         }
-        else if (*(u32*)(p + 0x50) & 0x8000)
+        else
         {
-            *(float*)(p + 0x1474) = *(float*)(p + 0x1BA8);
-            *(float*)(p + 0x1478) = *(float*)(p + 0x1BAC);
-            *(float*)(p + 0x147C) = *(float*)(p + 0x1BB0);
-            *(int*)(p + 0x1444) = (int)*(float*)(p + 0x1BA8);
-            *(int*)(p + 0x1448) = (int)*(float*)(p + 0x1BAC);
-            *(int*)(p + 0x144C) = (int)*(float*)(p + 0x1BB0);
+            AnimApply(p->held.handle, (char*)p->bones, (int)anim, ModelBoneCount(p->model));
         }
-        ModelSetMatrix(*(int*)(p + 0x54), &mtx, *(char**)(p + 0x1400));
-    }
-    else if (state >= 0)
-    {
-        float* anim = (float*)*(int*)(p + 0x1400);
-
-        anim[4] = 0.0f;
-        anim[5] = 0.0f;
-        anim[6] = 0.0f;
-        ModelSetMatrix(*(int*)(p + 0x54), (Mtx34*)(p + 0x1450),
-                       *(char**)(p + 0x1400));
     }
 
-    if (*(int*)(p + 0x7A4) == 0xC || (*(u32*)(p + 0x50) & 0x8000) != 0)
+    switch (p->viewState)
     {
-        PlayerModelUpdate((Player*)p);
-        fn_800C64FC(*(int*)(p + 0x248));
+    case 0:
+        pose = p->bones;
+        pose[4] = 0.0f;
+        pose[5] = 0.0f;
+        pose[6] = 0.0f;
+        ModelSetMatrix(p->model, (Mtx34*)p->modelRot, (char*)p->bones);
+        break;
+
+    case 1:
+        ActorGetMatrix(&mtx, p->viewActor);
+        if (p->unk050 & 0x4000)
+        {
+            pose = p->bones;
+            pose[0] = p->viewRot[0];
+            pose[1] = p->viewRot[1];
+            pose[2] = p->viewRot[2];
+            pose[3] = p->viewRot[3];
+            pose = p->bones;
+            pose[4] = p->viewPos.x;
+            pose[5] = p->viewPos.y;
+            pose[6] = p->viewPos.z;
+        }
+        else if (p->unk050 & 0x8000)
+        {
+            p->modelPos.x = p->viewPos.x;
+            p->modelPos.y = p->viewPos.y;
+            p->modelPos.z = p->viewPos.z;
+            p->fixedPos.x = (int)p->viewPos.x;
+            p->fixedPos.y = (int)p->viewPos.y;
+            p->fixedPos.z = (int)p->viewPos.z;
+        }
+        ModelSetMatrix(p->model, &mtx, (char*)p->bones);
+        break;
+    }
+
+    if (p->state == 0xC || (p->unk050 & 0x8000) != 0)
+    {
+        PlayerModelUpdate(p);
+        fn_800C64FC(p->camera);
         fn_800C6D08(1.0f);
     }
-
-finished:
-    ;
 }
 
 // Applies the animation of the secondary (0x12C) model when it has one.
