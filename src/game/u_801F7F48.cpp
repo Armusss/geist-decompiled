@@ -971,8 +971,6 @@ void CrouchAdvance(Actor* a) {
     Vec3 heading;
     Vec3 step;
     int anim;
-    int base;
-    int tip;
 
     if (a->pose == 0) {
         return;
@@ -980,9 +978,9 @@ void CrouchAdvance(Actor* a) {
     fn_800913EC(a->unkD4, &step, a->dt);
     anim = ModelAnimate(a->model, (char*)a->pose, 1);
     AnimApply(a->unkD4, (char*)a->pose, anim, a->unkD0);
-    base = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x922BF04E));
-    tip = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x21C5E0));
-    SplineQuatRotateRamp(a->rot.x, &a->pose->rot.x, base, tip, a->info->type);
+    int base = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x922BF04E));
+    int tip = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x21C5E0));
+    SplineQuatRotateRamp(a->rot.x, (float*)a->pose, base, tip, a->info->type);
     if (HasCondition(a->flags, 0xD) == 0 && HasCondition(a->flags, 0xC) == 0) {
         if ((b->flags & 4) != 0) {
             // The animation moves the actor: take its placement from the root bone.
