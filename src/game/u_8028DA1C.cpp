@@ -192,7 +192,7 @@ void fn_800913EC(float dt, int anim, float* out);
 void fn_8008F630(int anim, Node* n, int a, int b);
 int fn_8008EA9C(int anim, int a);
 int fn_8008E964(int anim);
-int fn_8016DFBC(void* p);
+extern "C" void fn_8016DFBC(void* out, const void* in);   // box merge
 int fn_800C8198(void);
 int fn_800C7E80(void* p);
 void fn_80090634(int anim, int a, int b, int c);
@@ -246,7 +246,12 @@ int ModelFindBone(int model, int key);
 void ActorPlayAnim(int id, u32 key, int arg);
 void ActorUpdateBoneBounds(void* p);
 void ActorAim(int* out, Actor* a, int b);
-int OwnerGetInfo(u32 handle);
+// Object info record of a handle.
+struct HostInfo {
+    char pad00[0x3C];
+    void* box;              // 0x3C
+};
+HostInfo* OwnerGetInfo(u32 handle);
 int ZoneFindNearestHit(void* zone, Vec3* from, Vec3* to, float* dist, int* hit, float* frac, int flags);
 void VecSwapXY(IVec3* a, IVec3* b);
 void FixedToRad(Vec3* out, const IVec3* in);
@@ -540,6 +545,26 @@ static inline int CondAny(Actor* a) {
 }
 
 // 0x8028E334: per-frame update of the actor.
+// Reply of the 0x1C1A4CC9 variable query: the answer overwrites the first word of the String.
+struct HostLinkQuery {
+    int unk00;
+    u32 key;                // 0x04
+    int unk08;              // 0x08
+    String result;          // 0x0C
+};
+
+static inline int HostQueryLink(int target, u32* out) {
+    HostLinkQuery m;
+    int ok;
+
+    *(u32*)&m.result = 0;
+    m.key = 0x1C1A4CC9;
+    m.unk08 = 0;
+    ok = SendMsg(target, 0x41E, &m);
+    *out = *(u32*)&m.result;
+    return ok;
+}
+
 int HostDriveUpdate(Actor* a) {
     Beh* b;
     int next;
@@ -561,51 +586,55 @@ int HostDriveUpdate(Actor* a) {
             ConditionSetBit(a->st, 0x1D, 1);
         }
     }
-    if (b->linked == -1) {
-        b->prevA = 0.0f;
-        b->prevB = 0.0f;
-    } else {
-        Msg41E m;
-        int ok;
+    if (b->linked != -1) {
         u32 other;
-        float ta;
+        int ok = HostQueryLink(b->linked, &other);
         float tb;
+        float ta;
 
-        m.key = 0x1C1A4CC9;
-        m.unk08 = 0;
-        ok = SendMsg(b->linked, 0x41E, &m);
-        other = *(u32*)&m.result;
-        if (ok == 0 || other == 0xFFFFFFFF || (other >> 24) != 2) {
-            b->prevA = 0.0f;
-            b->prevB = 0.0f;
-        } else {
+        if (ok != 0 && other != 0xFFFFFFFF && (other >> 24) == 2) {
             int info[9];
 
             if (SendMsg(other, 0x400, info) == 0 || info[0] == 0) {
-                ta = 0.0f;
                 tb = 0.0f;
+                ta = 0.0f;
             } else {
                 int kind = *(int*)(info[0] + 0x588);
 
                 if (kind == 0xB || kind == 3) {
-                    ta = *(float*)(info[0] + 0x394);
                     tb = *(float*)(info[0] + 0x390);
-                } else if (kind == 2) {
                     ta = *(float*)(info[0] + 0x394);
+                } else if (kind == 2) {
                     tb = *(float*)(info[0] + 0x38C);
+                    ta = *(float*)(info[0] + 0x394);
                 } else {
-                    ta = 0.0f;
                     tb = 0.0f;
+                    ta = 0.0f;
                 }
             }
-            if (tb > -0.5f && b->prevA <= -0.5f) {
+            if (tb <= -0.5f && b->prevA > -0.5f) {
                 ActorPlayAnim(a->id, 0x15466978, 0x2000000);
             } else if (tb >= 0.5f && b->prevA < 0.5f) {
                 ActorPlayAnim(a->id, 0x93DD26AB, 0x2000000);
+            } else if (__fabsf(tb) < 0.5f && __fabsf(b->prevA) >= 0.5f) {
+                ActorPlayAnim(a->id, 0xF5D9578C, 0x2000000);
+            }
+            if (ta <= -0.5f && b->prevB > -0.5f) {
+                ActorPlayAnim(a->id, 0xA1420B94, 0x2000000);
+            } else if (ta >= 0.5f && b->prevB < 0.5f) {
+                ActorPlayAnim(a->id, 0x1541CE58, 0x2000000);
+            } else if (__fabsf(ta) < 0.5f && __fabsf(b->prevB) >= 0.5f) {
+                ActorPlayAnim(a->id, 0xDA70951A, 0x2000000);
             }
             b->prevA = tb;
             b->prevB = ta;
+        } else {
+            b->prevA = 0.0f;
+            b->prevB = 0.0f;
         }
+    } else {
+        b->prevA = 0.0f;
+        b->prevB = 0.0f;
     }
     if (a->state220 == 4) {
         HostDriveAnimate(a);
@@ -617,6 +646,12 @@ int HostDriveUpdate(Actor* a) {
         lbl_803C2AA8[next].enter(a);
     }
     ActorUpdateBoneBounds(a);
+    if (b->linked != -1) {
+        HostInfo* info = OwnerGetInfo(b->linked);
+        if (info != 0 && info->box != 0) {
+            fn_8016DFBC((u8*)a + 0x90, info->box);
+        }
+    }
     return 1;
 }
 

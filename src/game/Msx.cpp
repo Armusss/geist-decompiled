@@ -818,7 +818,7 @@ extern "C" int fn_8016F120(int id, int* pos) {
     p.x = pos[0];
     p.y = pos[1];
     p.z = pos[2];
-    return fn_8016F25C(id, &p, 0, 0);
+    return SoundPlay3dInline(id, &p, 0, 0);
 }
 
 extern "C" int fn_8016F25C(int id, Vec3* pos, void (*onStop)(void*), void* arg) {

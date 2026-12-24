@@ -112,9 +112,7 @@ struct EmitterSlotData {
 // One emitter instance descriptor; the pool at lbl_804D495C holds 0x100 of
 // these (0xEC bytes each).
 struct EmitterDesc {
-    float posX;             // 0x00
-    float posY;             // 0x04
-    float posZ;             // 0x08
+    Vec3 pos;               // 0x00 (copied as words: a struct member)
     float rot[4];           // 0x0C
     u8 pad1C[4];            // 0x1C
     int state;              // 0x20
@@ -137,22 +135,10 @@ struct EmitterDesc {
     EmitterParticle* listA0; // 0xA0
     int countA4;            // 0xA4
     EmitterParticle* listA8; // 0xA8
-    float fieldAC;          // 0xAC
-    float fieldB0;          // 0xB0
-    float fieldB4;          // 0xB4
-    float fieldB8;          // 0xB8
-    float fieldBC;          // 0xBC
-    float fieldC0;          // 0xC0
-    float fieldC4;          // 0xC4
-    float fieldC8;          // 0xC8
-    u8 byteCC;              // 0xCC
-    u8 byteCD;              // 0xCD
-    u8 byteCE;              // 0xCE
-    u8 byteCF;              // 0xCF
-    u8 byteD0;              // 0xD0
-    u8 byteD1;              // 0xD1
-    u8 byteD2;              // 0xD2
-    u8 byteD3;              // 0xD3
+    float rampA[4];         // 0xAC (copied as words: arrays)
+    float rampB[4];         // 0xBC
+    u8 colorA[4];           // 0xCC
+    u8 colorB[4];           // 0xD0
     u8 padD4[8];            // 0xD4
     int fieldDC;            // 0xDC
     int fieldE0;            // 0xE0
@@ -291,11 +277,13 @@ extern "C" Mtx34 lbl_80451F00[];
 extern "C" int rand(void);
 extern "C" float sqrtf(float);
 extern "C" float fabsf(float);
+float __fabsf(float x);
 extern "C" double exp(double);
 extern "C" void* memcpy(void* dst, const void* src, u32 n);
 int Rand(void);
 
 extern "C" float fn_800A1418(float angle);
+extern "C" float fn_800A1128(float y, float x);  // atan2 in degrees
 extern "C" float fn_800A1394(float angle);
 extern "C" void PSQUATMultiply(const float* a, const float* b, float* out);
 void BoneGetMatrix(Mtx34* mtx, void* quat);
@@ -559,13 +547,13 @@ void EmitterDescBlend(float t, u32 handle, Actor* actor, EmitterDesc* from,
     }
     s = 1.0f - tt;
 
-    v.x = from->posX * s + to->posX * tt;
-    v.y = from->posY * s + to->posY * tt;
-    v.z = from->posZ * s + to->posZ * tt;
+    v.x = from->pos.x * s + to->pos.x * tt;
+    v.y = from->pos.y * s + to->pos.y * tt;
+    v.z = from->pos.z * s + to->pos.z * tt;
     fn_800A0030(&v, &mtx, &v);
-    sub->posX = v.x + mtx.m[3][0];
-    sub->posY = v.y + mtx.m[3][1];
-    sub->posZ = v.z + mtx.m[3][2];
+    sub->pos.x = v.x + mtx.m[3][0];
+    sub->pos.y = v.y + mtx.m[3][1];
+    sub->pos.z = v.z + mtx.m[3][2];
 
     C_QUATSlerp(tt, from->rot, to->rot, sub->rot);
 
@@ -580,22 +568,22 @@ void EmitterDescBlend(float t, u32 handle, Actor* actor, EmitterDesc* from,
     sub->field8C = from->field8C * s + to->field8C * tt;
     sub->field90 = from->field90 * s + to->field90 * tt;
     sub->field94 = from->field94 * s + to->field94 * tt;
-    sub->fieldAC = from->fieldAC * s + to->fieldAC * tt;
-    sub->fieldB0 = from->fieldB0 * s + to->fieldB0 * tt;
-    sub->fieldB4 = from->fieldB4 * s + to->fieldB4 * tt;
-    sub->fieldB8 = from->fieldB8 * s + to->fieldB8 * tt;
-    sub->fieldBC = from->fieldBC * s + to->fieldBC * tt;
-    sub->fieldC0 = from->fieldC0 * s + to->fieldC0 * tt;
-    sub->fieldC4 = from->fieldC4 * s + to->fieldC4 * tt;
-    sub->fieldC8 = from->fieldC8 * s + to->fieldC8 * tt;
-    sub->byteCC = (u8)(from->byteCC * s + to->byteCC * tt);
-    sub->byteCD = (u8)(from->byteCD * s + to->byteCD * tt);
-    sub->byteCE = (u8)(from->byteCE * s + to->byteCE * tt);
-    sub->byteCF = (u8)(from->byteCF * s + to->byteCF * tt);
-    sub->byteD0 = (u8)(from->byteD0 * s + to->byteD0 * tt);
-    sub->byteD1 = (u8)(from->byteD1 * s + to->byteD1 * tt);
-    sub->byteD2 = (u8)(from->byteD2 * s + to->byteD2 * tt);
-    sub->byteD3 = (u8)(from->byteD3 * s + to->byteD3 * tt);
+    sub->rampA[0] = from->rampA[0] * s + to->rampA[0] * tt;
+    sub->rampA[1] = from->rampA[1] * s + to->rampA[1] * tt;
+    sub->rampA[2] = from->rampA[2] * s + to->rampA[2] * tt;
+    sub->rampA[3] = from->rampA[3] * s + to->rampA[3] * tt;
+    sub->rampB[0] = from->rampB[0] * s + to->rampB[0] * tt;
+    sub->rampB[1] = from->rampB[1] * s + to->rampB[1] * tt;
+    sub->rampB[2] = from->rampB[2] * s + to->rampB[2] * tt;
+    sub->rampB[3] = from->rampB[3] * s + to->rampB[3] * tt;
+    sub->colorA[0] = (u8)(from->colorA[0] * s + to->colorA[0] * tt);
+    sub->colorA[1] = (u8)(from->colorA[1] * s + to->colorA[1] * tt);
+    sub->colorA[2] = (u8)(from->colorA[2] * s + to->colorA[2] * tt);
+    sub->colorA[3] = (u8)(from->colorA[3] * s + to->colorA[3] * tt);
+    sub->colorB[0] = (u8)(from->colorB[0] * s + to->colorB[0] * tt);
+    sub->colorB[1] = (u8)(from->colorB[1] * s + to->colorB[1] * tt);
+    sub->colorB[2] = (u8)(from->colorB[2] * s + to->colorB[2] * tt);
+    sub->colorB[3] = (u8)(from->colorB[3] * s + to->colorB[3] * tt);
 
     EmitterSubScaleParams(sub);
 }
@@ -839,12 +827,12 @@ static inline void EmitterSubScaleGroups(EmitterSub* sub)
     float rate = 96.0f;
     int i;
 
-    sub->fieldAC = sub->fieldAC * s;
-    sub->fieldB0 = sub->fieldB0 * s;
-    sub->fieldB4 = sub->fieldB4 * range;
-    sub->fieldB8 = sub->fieldB8 * range;
-    sub->fieldC4 = sub->fieldC4 * range;
-    sub->fieldC8 = sub->fieldC8 * range;
+    sub->rampA[0] = sub->rampA[0] * s;
+    sub->rampA[1] = sub->rampA[1] * s;
+    sub->rampA[2] = sub->rampA[2] * range;
+    sub->rampA[3] = sub->rampA[3] * range;
+    sub->rampB[2] = sub->rampB[2] * range;
+    sub->rampB[3] = sub->rampB[3] * range;
     sub->field8C = sub->field8C * range;
     sub->field78 = sub->field78 * rate;
     sub->field74 = sub->field74 * rate;
@@ -1058,9 +1046,9 @@ void EmitterParticleUpdate(Emitter* em, float t)
             invRot[3] = sub->rot[3];
             PSQUATMultiply(desc->rot, invRot, quat);
             BoneGetMatrix(&basis[i], quat);
-            delta.x = desc->posX - sub->posX;
-            delta.y = desc->posY - sub->posY;
-            delta.z = desc->posZ - sub->posZ;
+            delta.x = desc->posX - sub->pos.x;
+            delta.y = desc->posY - sub->pos.y;
+            delta.z = desc->posZ - sub->pos.z;
             BoneGetMatrix(&subMtx, sub->rot);
             fn_800A0030((Vec3*)basis[i].m[3], &subMtx, &delta);
         }
@@ -1074,9 +1062,9 @@ void EmitterParticleUpdate(Emitter* em, float t)
             invRot[3] = sub->rot[3];
             PSQUATMultiply(desc->rot, invRot, quat);
             BoneGetMatrix(&lbl_80451F00[i], quat);
-            delta.x = desc->posX - sub->posX;
-            delta.y = desc->posY - sub->posY;
-            delta.z = desc->posZ - sub->posZ;
+            delta.x = desc->posX - sub->pos.x;
+            delta.y = desc->posY - sub->pos.y;
+            delta.z = desc->posZ - sub->pos.z;
             BoneGetMatrix(&subMtx, sub->rot);
             fn_800A0030((Vec3*)lbl_80451F00[i].m[3], &subMtx, &delta);
         }
@@ -1188,11 +1176,11 @@ void EmitterParticleUpdate(Emitter* em, float t)
             {
                 float radius = sub->field80;
 
-                if (radius < sub->fieldB0) {
-                    radius = sub->fieldB0;
+                if (radius < sub->rampA[1]) {
+                    radius = sub->rampA[1];
                 }
-                if (radius < sub->fieldAC) {
-                    radius = sub->fieldAC;
+                if (radius < sub->rampA[0]) {
+                    radius = sub->rampA[0];
                 }
                 bounds.min.x -= radius;
                 bounds.min.y -= radius;
@@ -1298,17 +1286,17 @@ void EmitterSpawnSample(float t, Emitter* em, EmitterBank* bank, EmitterSub* sub
         spare->id = group->id;
         spare->field04 = sub->field80;
         spare->field08 = sub->field80;
-        spare->byte0C = sub->byteCC;
-        spare->byte0D = sub->byteCD;
-        spare->byte0E = sub->byteCE;
+        spare->byte0C = sub->colorA[0];
+        spare->byte0D = sub->colorA[1];
+        spare->byte0E = sub->colorA[2];
         spare->byte0F = group->byte04;
     }
     if (sub->state == 0) {
         spare->field04 = sub->field84;
-        spare->byte10 = sub->byteD0;
-        spare->byte11 = sub->byteD1;
-        spare->byte12 = sub->byteD2;
-        spare->byte13 = sub->byteD3;
+        spare->byte10 = sub->colorB[0];
+        spare->byte11 = sub->colorB[1];
+        spare->byte12 = sub->colorB[2];
+        spare->byte13 = sub->colorB[3];
     }
 }
 
@@ -1540,10 +1528,10 @@ void EmitterSlotRefresh(Emitter* em, EmitterParticleState* particle,
     t = total - particle->clock;
 
     if ((em->flags & 8) != 0) {
-        spare->byte0C = sub->byteCC;
-        spare->byte0D = sub->byteCD;
-        spare->byte0E = sub->byteCE;
-        spare->byte0F = sub->byteCF;
+        spare->byte0C = sub->colorA[0];
+        spare->byte0D = sub->colorA[1];
+        spare->byte0E = sub->colorA[2];
+        spare->byte0F = sub->colorA[3];
     }
 
     value = 1.0f;
@@ -1552,12 +1540,12 @@ void EmitterSlotRefresh(Emitter* em, EmitterParticleState* particle,
             value = (float)sub->groups[i].byte04 / 255.0f;
         }
     }
-    value = EmitterRampParam(t, total, sub->fieldC4, sub->fieldC8,
-                             sub->fieldBC, value, sub->fieldC0);
+    value = EmitterRampParam(t, total, sub->rampB[2], sub->rampB[3],
+                             sub->rampB[0], value, sub->rampB[1]);
     spare->byte0F = (u8)(int)(255.0f * value);
 
     if (sub->state == 0) {
-        value = (float)sub->byteD3;
+        value = (float)sub->colorB[3];
         if (255.0f == value) {
             for (i = 0; i < sub->field28; i++) {
                 if (sub->groups[i].id == spare->id) {
@@ -1566,18 +1554,18 @@ void EmitterSlotRefresh(Emitter* em, EmitterParticleState* particle,
             }
         }
         value /= 255.0f;
-        value = EmitterRampParam(t, total, sub->fieldC4, sub->fieldC8,
-                                 sub->fieldBC, value, sub->fieldC0);
+        value = EmitterRampParam(t, total, sub->rampB[2], sub->rampB[3],
+                                 sub->rampB[0], value, sub->rampB[1]);
         spare->byte13 = (u8)(int)(255.0f * value);
-        spare->field08 = (int)EmitterRampParam(t, total, sub->fieldB4,
-                                               sub->fieldB8, sub->fieldAC,
-                                               sub->field80, sub->fieldB0);
-        spare->field04 = (int)EmitterRampParam(t, total, sub->fieldB4,
-                                               sub->fieldB8, sub->fieldAC,
-                                               sub->field84, sub->fieldB0);
+        spare->field08 = (int)EmitterRampParam(t, total, sub->rampA[2],
+                                               sub->rampA[3], sub->rampA[0],
+                                               sub->field80, sub->rampA[1]);
+        spare->field04 = (int)EmitterRampParam(t, total, sub->rampA[2],
+                                               sub->rampA[3], sub->rampA[0],
+                                               sub->field84, sub->rampA[1]);
     } else {
-        value = EmitterRampParam(t, total, sub->fieldB4, sub->fieldB8,
-                                 sub->fieldAC, sub->field80, sub->fieldB0);
+        value = EmitterRampParam(t, total, sub->rampA[2], sub->rampA[3],
+                                 sub->rampA[0], sub->field80, sub->rampA[1]);
         spare->field08 = (int)value;
         spare->field04 = (int)value;
     }
@@ -2079,10 +2067,10 @@ int EmitterMsgHandler(u32 arg, int msg, int* data)
         em = (Emitter*)data[0];
         if (em->state < 2 && em->state >= 0) {
             sub = em->bank->sub;
-            sub->byteCC = ((u8*)data)[0x0C];
-            sub->byteCD = ((u8*)data)[0x0D];
-            sub->byteCE = ((u8*)data)[0x0E];
-            sub->byteCF = ((u8*)data)[0x0F];
+            sub->colorA[0] = ((u8*)data)[0x0C];
+            sub->colorA[1] = ((u8*)data)[0x0D];
+            sub->colorA[2] = ((u8*)data)[0x0E];
+            sub->colorA[3] = ((u8*)data)[0x0F];
             if (data[1] != -1) {
                 em->flags |= 8;
             }
@@ -2784,8 +2772,8 @@ extern "C" void fn_800D8664(u32 fileId, int* data, int size)
         for (j = 0; j < 8; j++) {
             fn_800070C0(&sub->groups[j].byte04);
         }
-        fn_800070C0(&sub->byteCC);
-        fn_800070C0(&sub->byteD0);
+        fn_800070C0(sub->colorA);
+        fn_800070C0(sub->colorB);
         sub->listA0 = cursorA;
         sub->listA8 = cursorB;
         cursorA += sub->count9C;
@@ -2861,9 +2849,9 @@ Emitter* EmitterBuildFromSub(EmitterDesc* sub)
     em->fieldA8 = 0.0f;
 
     BoneGetMatrix(&matrix, sub->rot);
-    matrix.m[3][0] = sub->posX;
-    matrix.m[3][1] = sub->posY;
-    matrix.m[3][2] = sub->posZ;
+    matrix.m[3][0] = sub->pos.x;
+    matrix.m[3][1] = sub->pos.y;
+    matrix.m[3][2] = sub->pos.z;
     PlacementToMatrix(&placement, (PlaceF*)&matrix);
     fn_800A0168(em->matrix, &matrix);
 
@@ -3873,18 +3861,14 @@ struct PadStatusEntry {
     int connected;              // 0x00
     unsigned short buttons;     // 0x04
     signed char sticks[4];      // 0x06  x, y, sub x, sub y
-    u8 triggerL;                // 0x0A
-    u8 triggerR;                // 0x0B
+    u8 trigger[2];              // 0x0A  L, R
     u8 pad0C[4];                // 0x0C
 };
 
 // Per-channel pad runtime state (0x8C bytes per channel).
 struct PadRuntimeChannel {
     int active;                 // 0x00
-    int hold[7];                // 0x04  face buttons
-    int field20;                // 0x20
-    int hold2[6];               // 0x24  shoulder buttons
-    int repeat[8];              // 0x3C  two auto-repeat counters per axis
+    int count[22];              // 0x04  hold counters: 0-6 face, 8-13 shoulder, 14-21 stick repeat
     int triggerCount[2];        // 0x5C
     float stickX;               // 0x64
     float stickY;               // 0x68
@@ -3900,7 +3884,6 @@ struct PadRuntimeChannel {
 };
 
 extern "C" int lbl_804D4994;
-extern "C" float fn_800A1128(void);
 void ScreenPrintf(const char* fmt, ...);
 
 // Resets the pad curve table to its default breakpoints and clears the
@@ -3937,6 +3920,39 @@ void PadManagerInit(void)
     lbl_80452500[23] = 1.0f;
 }
 
+// One axis of the stick pair in analogue mode: the combined magnitude of the pair over the
+// stick's range, clamped, signed like the axis and scaled by sin(angle)/sin(45).
+// Retail repeats this block four times (x,y and y,x for each stick), hence an inline.
+static inline float PadStickAxis(signed char x, signed char y, float range)
+{
+    float sign = ((float)x < 0.0f) ? -1.0f : 1.0f;
+    float ax = __fabsf(x);
+    float ay = __fabsf(y);
+    float amount = (ax + ay) / range;
+    float angle = fn_800A1128(ay, ax);
+
+    if (amount > 1.0f) {
+        amount = 1.0f;
+    } else if (amount < -1.0f) {
+        amount = -1.0f;
+    }
+    float ratio = fn_800A1418(angle) / fn_800A1418(45.0f);
+    return sign * amount * ((ratio < 1.0f) ? ratio : 1.0f);
+}
+
+// Digital-mode axis: the raw value scaled into -1..1 (retail repeats it four times).
+static inline float PadStickRaw(signed char value, float range)
+{
+    float v = (float)value / range;
+
+    if (v < -1.0f) {
+        v = -1.0f;
+    } else if (v > 1.0f) {
+        v = 1.0f;
+    }
+    return v;
+}
+
 // Updates one pad channel from this frame's status snapshot: the button hold
 // counters, the analogue stick vectors (or their digital fallback), the
 // trigger levels and the stick auto-repeat counters.
@@ -3946,9 +3962,7 @@ void PadChannelUpdate(int channel, float value)
         (PadStatusEntry*)((u8*)&lbl_80452790 + channel * 0x10);
     PadRuntimeChannel* ch = (PadRuntimeChannel*)&lbl_80452560[channel];
     float* sticks = (float*)&ch->stickX;
-    float magnitude;
     int i;
-    int j;
 
     (void)value;
 
@@ -3961,112 +3975,79 @@ void PadChannelUpdate(int channel, float value)
     // Face buttons: a button that stays down keeps counting up, a fresh press
     // starts the counter at one.
     for (i = 0; i < 7; i++) {
-        ch->hold[i] = (status->buttons & (1 << i))
-                          ? (ch->hold[i] != 0 ? ch->hold[i] + 1 : 1)
-                          : 0;
+        ch->count[i] = (status->buttons & (1 << i))
+                           ? (ch->count[i] != 0 ? ch->count[i] + 1 : 1)
+                           : 0;
     }
 
     // Triggers: only restart the counter ten units above the recorded peak and
     // while the value has not dropped twenty units below the recorded trough.
     for (i = 0; i < 2; i++) {
-        u8 v = (i == 0) ? status->triggerL : status->triggerR;
+        u8 v = status->trigger[i];
         int prev = ch->triggerCount[i];
         int next;
+        u8 pressed = 0;
 
-        if (v != 0 && ch->trigB[i] + 10 < v &&
-            (int)ch->trigA[i] - 20 <= (int)v) {
-            next = (prev != 0) ? prev + 1 : 1;
-            if (prev == 0) {
+        if (v > 0 && v > ch->trigB[i] + 10 && v >= ch->trigA[i] - 20) {
+            pressed = 1;
+        }
+        if (pressed) {
+            if (prev != 0) {
+                next = prev + 1;
+                ch->trigA[i] = (v > ch->trigA[i]) ? v : ch->trigA[i];
+            } else {
                 ch->trigA[i] = v;
-            } else if (ch->trigA[i] < v) {
-                ch->trigA[i] = v;
+                next = 1;
             }
         } else {
             next = 0;
-            if (prev == 0) {
-                if (v < ch->trigB[i]) {
-                    ch->trigB[i] = v;
-                }
-            } else {
+            if (prev != 0) {
                 ch->trigB[i] = v;
                 ch->trigA[i] = 0;
+            } else {
+                ch->trigB[i] = (v < ch->trigB[i]) ? v : ch->trigB[i];
             }
         }
         ch->triggerCount[i] = next;
     }
 
     // Shoulder buttons.
-    for (i = 0; i < 6; i++) {
-        ch->hold2[i] = (status->buttons & (1 << (i + 8)))
-                           ? (ch->hold2[i] != 0 ? ch->hold2[i] + 1 : 1)
+    for (i = 8; i < 14; i++) {
+        ch->count[i] = (status->buttons & (1 << i))
+                           ? (ch->count[i] != 0 ? ch->count[i] + 1 : 1)
                            : 0;
     }
 
     if (lbl_804D4994 == 1) {
-        // Analogue mode: scale each axis pair by its combined magnitude,
-        // clamped to the unit range and jittered by a random factor.
-        for (i = 0; i < 4; i += 2) {
-            float divisor = (i == 0) ? 72.0f : 59.0f;
-
-            magnitude = (fabsf(sticks[i]) + fabsf(sticks[i + 1])) / divisor;
-            for (j = 0; j < 2; j++) {
-                float sign =
-                    (sticks[i + j] < 0.0f) ? -1.0f : 1.0f;
-                float random = fn_800A1128();
-                float amount = magnitude;
-                float ratio;
-                float scale;
-
-                if (amount > 1.0f) {
-                    amount = 1.0f;
-                }
-                if (amount < -1.0f) {
-                    amount = -1.0f;
-                }
-                ratio = fn_800A1418(random) / fn_800A1418(45.0f);
-                scale = (ratio < 1.0f) ? ratio : 1.0f;
-                sticks[i + j] = (sign * amount) * scale;
-            }
-        }
+        ch->stickX = PadStickAxis(status->sticks[0], status->sticks[1], 72.0f);
+        ch->stickY = PadStickAxis(status->sticks[1], status->sticks[0], 72.0f);
+        ch->subStickX = PadStickAxis(status->sticks[2], status->sticks[3], 59.0f);
+        ch->subStickY = PadStickAxis(status->sticks[3], status->sticks[2], 59.0f);
     } else {
         // Digital mode: the raw axis values scaled into -1..1.
-        for (i = 0; i < 4; i++) {
-            float divisor = (i < 2) ? 40.0f : 31.0f;
-            float v = (float)status->sticks[i] / divisor;
-
-            if (v < -1.0f) {
-                v = -1.0f;
-            } else if (v > 1.0f) {
-                v = 1.0f;
-            }
-            sticks[i] = v;
-        }
+        ch->stickX = PadStickRaw(status->sticks[0], 40.0f);
+        ch->stickY = PadStickRaw(status->sticks[1], 40.0f);
+        ch->subStickX = PadStickRaw(status->sticks[2], 31.0f);
+        ch->subStickY = PadStickRaw(status->sticks[3], 31.0f);
     }
 
     if (lbl_804D4998 != 0) {
-        ScreenPrintf("%d %d %d %d\n", (int)status->sticks[0],
-                     (int)status->sticks[1], (int)status->sticks[2],
-                     (int)status->sticks[3]);
-        ScreenPrintf("%.2f %.2f %.2f %.2f\n", sticks[0], sticks[1], sticks[2],
-                     sticks[3]);
+        ScreenPrintf("%d %d %d %d\n", status->sticks[0], status->sticks[1],
+                     status->sticks[2], status->sticks[3]);
+        ScreenPrintf("%.2f %.2f %.2f %.2f\n", ch->stickX, ch->stickY, ch->subStickX,
+                     ch->subStickY);
     }
 
-    ch->triggerR = (float)status->triggerR / 255.0f;
-    ch->triggerL = (float)status->triggerL / 255.0f;
+    ch->triggerR = (float)status->trigger[1] / 255.0f;
+    ch->triggerL = (float)status->trigger[0] / 255.0f;
 
     // Two auto-repeat counters per axis: one counts while the axis is below
-    // the positive threshold, the other while it is above the negative one.
-    for (i = 0; i < 4; i++) {
-        float v = sticks[i];
+    // the negative threshold, the other while it is above the positive one.
+    for (i = 14; i < 22; i++) {
+        float v = sticks[(i - 14) / 2];
+        int pressed = ((i - 14) & 1) ? (v > 0.29f) : (v < -0.29f);
 
-        ch->repeat[i * 2] =
-            (v >= -0.29f)
-                ? 0
-                : (ch->repeat[i * 2] != 0 ? ch->repeat[i * 2] + 1 : 1);
-        ch->repeat[i * 2 + 1] =
-            (0.29f < v)
-                ? (ch->repeat[i * 2 + 1] != 0 ? ch->repeat[i * 2 + 1] + 1 : 1)
-                : 0;
+        ch->count[i] = pressed ? (ch->count[i] != 0 ? ch->count[i] + 1 : 1) : 0;
     }
 }
 

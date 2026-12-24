@@ -179,9 +179,10 @@ extern FshSveState gFshSveStates[];
 extern u8    __upper_map[];
 
 extern u32 fn_80049940(void);
-extern s32 fn_800C5654(u32 a, s32 b, s32 c);
+extern s32 fn_801625C8(void* self, void* list, int msg, void* args);
 extern u32 fn_80019F88(MsgArg* args, Actor* self);
 extern void fn_8028C188(void* out, u32 a, u32 b);
+void* memcpy(void* dst, const void* src, unsigned long n);
 String operator+(const String& a, const String& b);
 extern void fn_800C99E8(Actor* self, u32 a, u32 b, s32 c, s32 d);
 extern f32 fn_802A2080(void);
@@ -193,6 +194,7 @@ extern void fn_800A7A54(void* obj, s32 a, s32 b);
 }
 
 extern int OwnerId(Owner* owner);
+int ActorPlayAnim(int owner, u32 anim, int arg);
 void OwnerUpdateSlots(Owner* owner);
 
 // follow helpers, already named in symbols.txt
@@ -243,151 +245,179 @@ u32 FshSveNextState(Actor* self);
 u32 FshSveUpdatePossession(void* p);
 u32 FshSveCheckTargetId(void* self, u32 targetId);
 
+// Upper-cased name hash (the save data tag).
+static inline u32 FshNameHash(u32 hash, const char* name) {
+    if (name == 0) {
+        return 0;
+    }
+    for (const char* cp = name; *cp != 0; cp++) {
+        char c = *name;
+        u32 v = (c == '\xFF') ? 0xFFFFFFFFu : (u32)__upper_map[(u8)c];
+        hash = hash * 0x1F + (v & 0xFF);
+        name++;
+    }
+    return hash % 0xFFFFFFFFu;
+}
+
 // message handler / query entry point
 u32 fn_802BB1F4(int msg, MsgArg* args)
 {
     Actor* self = (Actor*)args[0].p;
     BehData* bd;
-    MsgArg send[3];
-    f32 limit;
-    u32 hash;
-    const u8* p;
-    s32 r;
-    s32 state;
 
-    if (msg == 0x40A)
-        return FshSveQueryResponse(args);
+    switch (msg) {
+    case 0x400:
+        args[1].i = OwnerId((Owner*)self);
+        args[3].i = (0.0f < self->unk904);
+        args[4].f = 1.0f;
+        args[5].f = 1.0f;
+        args[6].i = 3 - ((__cntlzw(fn_80049940()) >> 5) & 1);
+        args[7].i = 0;
+        return 1;
 
-    if (msg < 0x40A) {
-        if (msg == 0x400) {
-            args[1].i = OwnerId((Owner*)self);
-            args[3].i = (0.0f < self->unk904);
-            args[4].f = 1.0f;
-            args[5].f = 1.0f;
-            args[6].i = 3 - ((__cntlzw(fn_80049940()) >> 5) & 1);
-            args[7].i = 0;
-            return 1;
-        }
-        if (msg < 0x400) {
-            if (msg == 0)
-                return FshSveFrameUpdate(args);
-            return 0;
-        }
-        if (msg == 0x408)
-            return 0;
-        if (msg > 0x408) {
-            // 0x409: possession request
-            r = fn_800C5654((u32)OwnerId((Owner*)self), args[3].i, args[2].i);
-            if (r != 0)
-                return 1;
-            if (args[3].i != 0x272CAC)
-                return 0;
-            send[0].u = (u32)fn_800C5654((u32)self->unk38, 0xDC35206A, args[2].i);
-            send[1].p = self->unk38;
-            if (args[2].i != -1) {
-                send[2].u = 0xAF699ED0;
-                SendMsg(args[2].i, 0xC14, send);
-            }
-            return 1;
-        }
-        // 0x407: scale pulse
-        bd = self->beh;
-        if ((u32)args[2].i >> 24 != 2)
-            return 1;
-        if (args[5].u == 0x2EFC66CA) {
-            bd->unk40 = 0.0f;
-            self->unk91C = 1.0f;
-        } else if (args[5].u < 0x2EFC66CA && args[5].u == 0xB9FC42F5 &&
-                   bd->unk50 == 0) {
-            args[3].i = (s32)(lbl_804D39C0 * (f32)self->unkC4->unk30);
-        }
-        if (args[5].u != 0x403548D0)
-            bd->unk2C = bd->unk2C + (f32)args[3].i;
-        limit = lbl_804D39C4 * (f32)self->unkC4->unk30;
-        if (limit < bd->unk2C) {
-            bd->unk2C = bd->unk2C - limit;
-            bd->unk30 = 1;
-        }
-        bd->unk50 = 0;
-        return 0;
-    }
+    case 0:
+        return FshSveFrameUpdate(args);
 
-    if (msg == 0xC14) {
-        bd = self->beh;
-        if (args[3].u == 0x39CB0CB0) {
-            if ((u32)args[2].i >> 24 == 0x13)
-                bd->unk50 = 1;
-            return 0;
-        }
-        if (args[3].u < 0x39CB0CB0 && args[3].u == 0x2EFC66CA) {
-            bd->unk14 = 0.0f;
-            self->unk91C = 1.0f;
-            bd->unk18 = 1;
-            return 0;
-        }
-        return 0;
-    }
-
-    if (msg < 0xC14) {
-        if (msg == 0x41E) {
-            if (args[1].u == 0xAD8576FA) {
-                String s1(gFshSveStates[self->beh->state].name);
-                String s2("\n");
-                String s3 = s1 + s2;
-                fn_8028C188(&args[3], (u32)s3.data, s3.length);
-                return 0;
-            }
-            if (args[1].u < 0xAD8576FA) {
-                if (args[1].u == 0x832DF50A) {
-                    args[3].i = lbl_804D3970;
-                    return 1;
-                }
-            } else if (args[1].u == 0x2EAA5F62) {
-                args[3].i = (1.0f < self->unk91C);
-                return 1;
-            }
-            return 0;
-        }
-        if (msg > 0x41C) {
-            r = fn_80019F88(args, self);
-            return r != 0;
-        }
-        return 0;
-    }
-
-    if (msg == 0x7102) {
+    case 0x7102:
         bd = self->beh;
         if (bd != 0) {
             if (args[1].i < 0x58) {
                 args[4].i = 0;
                 return 1;
-            }
-            if (args[1].i < 4)
-                return 1;
-            {
-                u32* value = (u32*)args[2].p;
+            } else {
+                u32 tag = FshNameHash(0, "[FSHSVE]");
+                memcpy(args[2].p, &tag, 4);
                 args[3].i += 4;
                 args[1].i -= 4;
                 args[2].p = (u8*)args[2].p + 4;
-                hash = 0;
-                for (p = (const u8*)"[FSHSVE]"; *p != 0; p++) {
-                    u32 c = (*p == 0xFF) ? 0xFFFFFFFF : (u8)__upper_map[*p];
-                    hash = hash * 0x1F + (c & 0xFF);
-                }
-                if (*value != hash)
-                    return 1;
+                memcpy(args[2].p, bd, 0x54);
+                args[3].i += 0x54;
+                args[1].i -= 0x54;
+                args[2].p = (u8*)args[2].p + 0x54;
+                return 1;
             }
         }
         return 1;
+
+    case 0x7103:
+        bd = self->beh;
+        if (bd != 0) {
+            if (args[3].i < 0x58) {
+                args[4].i = 0;
+                return 1;
+            } else {
+                u32* value = (u32*)args[2].p;
+                int ok;
+                if (args[3].i < 4) {
+                    ok = 0;
+                } else {
+                    args[3].i += 4;
+                    args[1].i -= 4;
+                    args[2].p = (u8*)args[2].p + 4;
+                    ok = (*value == FshNameHash(0, "[FSHSVE]"));
+                }
+                if (ok) {
+                    memcpy(bd, args[2].p, 0x54);
+                    args[3].i -= 0x54;
+                    args[2].p = (u8*)args[2].p + 0x54;
+                }
+                return 1;
+            }
+        }
+        return 1;
+
+    case 0x41D:
+        return fn_80019F88(args, self) != 0;
+
+    case 0x41E:
+        bd = self->beh;
+        switch (args[1].i) {
+        case 0x832DF50A:
+            args[3].i = lbl_804D3970;
+            return 1;
+        case 0xAD8576FA: {
+            String s1(gFshSveStates[bd->state].name);
+            String s2("\n");
+            const String& s3 = s1 + s2;
+            fn_8028C188(&args[3], (u32)s3.data, s3.length);
+            return 0;
+        }
+        case 0x2EAA5F62:
+            args[3].i = (1.0f < self->unk91C);
+            return 1;
+        }
+        return 0;
+
+    case 0x40A:
+        return FshSveQueryResponse(args);
+
+    case 0x409: {
+        if (ActorPlayAnim(OwnerId((Owner*)self), args[3].i, args[2].i) != 0) {
+            return 1;
+        }
+        switch (args[3].i) {
+        case 0x272CAC: {
+            struct {
+                s32 unk00;
+                s32 who;
+                void* what;
+                u32 type;
+            } ack;
+            ack.who = ActorPlayAnim((int)self->unk38, 0xDC35206A, args[2].i);
+            ack.what = self->unk38;
+            if (args[2].i != -1) {
+                ack.type = 0xAF699ED0;
+                SendMsg(args[2].i, 0xC14, &ack);
+            }
+            return 1;
+        }
+        }
+        return 0;
     }
 
-    // 0x7103
-    bd = self->beh;
-    if (bd != 0) {
-        state = bd->state;
-        args[4].i = state;
+    case 0xC14:
+        bd = self->beh;
+        switch (args[3].i) {
+        case 0x2EFC66CA:
+            bd->unk14 = 0.0f;
+            self->unk91C = 1.0f;
+            bd->unk18 = 1;
+            return 0;
+        case 0x39CB0CB0:
+            if ((u32)args[2].i >> 24 == 0x13)
+                bd->unk50 = 1;
+            return 0;
+        }
+        return 0;
+
+    case 0x407:
+        bd = self->beh;
+        if ((u32)args[2].i >> 24 != 2)
+            return 1;
+        switch (args[5].i) {
+        case 0x2EFC66CA:
+            bd->unk40 = 0.0f;
+            self->unk91C = 1.0f;
+            break;
+        case 0xB9FC42F5:
+            if (bd->unk50 == 0)
+                args[3].f = lbl_804D39C0 * (f32)self->unkC4->unk30;
+            break;
+        }
+        if (args[5].u != 0x403548D0)
+            bd->unk2C = bd->unk2C + args[3].f;
+        {
+            f32 limit = lbl_804D39C4 * (f32)self->unkC4->unk30;
+            if (bd->unk2C > limit) {
+                bd->unk2C = bd->unk2C - limit;
+                bd->unk30 = 1;
+            }
+        }
+        bd->unk50 = 0;
+        return 0;
     }
-    return 1;
+
+    return fn_801625C8(self, self->unk894, msg, args) != 0;
 }
 
 // per-frame behaviour update

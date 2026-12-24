@@ -269,24 +269,35 @@ void OwnerUpdateSlots(Owner* owner)
     }
 }
 
-// Payload of the 0x41e owner-resolution query.
+// Payload of the 0x41e owner-resolution query. The answer overwrites the first word of the String.
 struct ActorQuery {
-    int result;     // 0x00 written by the handler
+    int result;     // 0x00
     u32 hash;       // 0x04
     int unk;        // 0x08
-    int ownerId;    // 0x0c
+    String owner;   // 0x0c
 };
 
-// Resolve an actor id to its owning actor through message 0x41e.
-static inline int ResolveOwner(int actor)
+// Ask `actor` who owns it; the String is released before the answer is used (retail repeats its null check).
+static inline int QueryOwner(int actor, int* out)
 {
     ActorQuery q;
-    q.ownerId = 0;
+    int ret;
+
+    *(int*)&q.owner = 0;
     q.hash = 0x6C47D293;
     q.unk = 0;
-    int ret = SendMsg(actor, 0x41e, &q);
-    if (ret != 0 && q.ownerId != -1) {
-        return q.ownerId;
+    ret = SendMsg(actor, 0x41e, &q);
+    *out = *(int*)&q.owner;
+    return ret;
+}
+
+// Resolve an actor id to its owning actor.
+static inline int ResolveOwner(int actor)
+{
+    int owner;
+    int ret = QueryOwner(actor, &owner);
+    if (ret != 0 && owner != -1) {
+        return owner;
     }
     return actor;
 }
@@ -568,7 +579,8 @@ extern "C" void fn_800B20B8(Owner* owner, u32 data)
 // Look up the animation entry registered for the resolved actor and report
 // its animation id through the out-parameter. Returns 1 when it was found.
 // fn_800B21EC
-extern "C" int fn_800B21EC(Owner* owner, int actorId, int* limit)
+// The lookup behind fn_800B21EC: retail repeats it inside fn_800B26B8.
+static inline int FindAnimEntry(Owner* owner, int actorId, int* limit)
 {
     if (owner == 0) {
         return 4;
@@ -585,6 +597,14 @@ extern "C" int fn_800B21EC(Owner* owner, int actorId, int* limit)
     }
     return 0;
 }
+
+// Retail calls this out of line from the two target searches.
+#pragma auto_inline off
+extern "C" int fn_800B21EC(Owner* owner, int actorId, int* limit)
+{
+    return FindAnimEntry(owner, actorId, limit);
+}
+#pragma auto_inline on
 
 // Highest animation index that the given behaviour slot may still play: the
 // smaller of the slot's own limit and the animation of the resolved actor.
@@ -778,7 +798,7 @@ extern "C" int fn_800B26B8(Owner* owner)
             }
         }
 
-        int found = fn_800B21EC(owner, slot->actorId, &kind);
+        int found = FindAnimEntry(owner, slot->actorId, &kind);
 
         if ((found == 0 || kind != 5) &&
             (kind != bestKind ||

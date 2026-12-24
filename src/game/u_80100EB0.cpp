@@ -62,13 +62,6 @@ struct SplineQueryMsg {
     String result;
 };
 
-// Generic option message: hash plus a value word.
-struct SplineOptMsg {
-    int unk0;
-    u32 hash;
-    int unk8;
-    int value;
-};
 
 extern int lbl_8039F6B0[25];       // spline configuration table
 extern int lbl_804D4C0C;
@@ -94,7 +87,7 @@ void TextSizeScaled(int a);
 void DebugTextPos(int a, int b, int c);
 extern "C" void fn_8010FE64(int actor, int hash);
 extern "C" void fn_8010FE38(int actor, int a);
-extern "C" int fn_802A2024(u32 id);
+int ActorGet(int i);
 void Fn80140778();
 extern "C" void Fn801408C8();
 extern "C" void Fn801ED0C8();
@@ -111,10 +104,10 @@ int FxFind(const char* s);
 extern "C" void FxStart(int a, int b, int c);
 extern "C" void fn_8013E998(u32 hash, void* out);
 extern "C" void fn_800B949C(u32 hash, void* out, int a, int b);
-extern "C" int fn_800A3990();
+extern "C" int fn_800A3990(u32 id);
 int GameEvent(int a, int b);
-extern "C" void fn_80120D28(float a, int b, int c, int d, int e, int f);
-extern "C" void fn_80120AC0(float a, int b, int c, int d);
+void StatRegister(int hash, int a, int b, float v, void (*cb)(void*), void* arg);
+void StatSet(int hash, int a, int b, float v);
 extern "C" void sprintf(void* out, int a, int b, int c, int d);
 
 // Quaternion helpers from the SDK and neighbours.
@@ -494,8 +487,7 @@ struct SplineGroup {
     int ids[0x28];
     int unkC4;
     char padC8[0x40];
-    int unk108;
-    char pad10C[0x1c];
+    int unk108[8];          // 0x108
     int unk128;
 };
 
@@ -511,6 +503,26 @@ extern int lbl_8045E7BC[8];
 extern int lbl_8045E7DC[8];
 int OwnerGetInfo(u32 id);
 void HudSlotFlagSet(int a);
+
+// Variable query (0x41E) and set (0x41D) messages: retail constructs and releases the String reply word
+// around every send, so these are inlines.
+static inline void SplineGetVar(int target, u32 hash) {
+    SplineQueryMsg q;
+
+    *(int*)&q.result = 0;
+    q.hash = hash;
+    q.unk8 = 0;
+    SendMsg(target, 0x41e, &q);
+}
+
+static inline void SplineSetVar(int target, u32 hash, int value, int mode) {
+    SplineQueryMsg q;
+
+    q.hash = hash;
+    *(int*)&q.result = value;
+    q.unk8 = mode;
+    SendMsg(target, 0x41d, &q);
+}
 
 void SplineSceneUnload(SplineGroup* g);
 void SplineResetState(void);
@@ -865,88 +877,62 @@ void SplineShutdown(void) {
 }
 
 extern "C" void fn_80127D7C();
-extern "C" void Fn80140918();
+extern "C" void fn_80140918();
 
 // Sets up the spline race from a configuration block (same object layout as SplineGroup).
 void SplineSetup(int* cfg) {
     SplineGroup* g = (SplineGroup*)cfg;
-    SplineQueryMsg q;
-    SplineOptMsg s;
     int i;
     int v;
 
     if (lbl_804D4C08 == 0) {
         return;
     }
-    q.hash = 0x31809f6f;
-    q.unk8 = 2;
-    *(int*)&q.result = 0xf34bfda9;
-    SendMsg(0x4b000000, 0x41d, &q);
-
-    q.hash = 0x02d7303a;
-    q.unk8 = 0;
-    *(int*)&q.result = lbl_8045E768.count;
-    SendMsg(0x4b000000, 0x41d, &q);
-
-    q.hash = 0xa8f9c0ee;
-    q.unk8 = 0;
-    *(int*)&q.result = 0x12c;
-    SendMsg(0x4b000000, 0x41d, &q);
-
-    q.hash = 0xf90653ca;
-    q.unk8 = 0;
-    *(int*)&q.result = 0x8;
-    SendMsg(0x4b000000, 0x41d, &q);
+    SplineSetVar(0x4b000000, 0x31809f6f, 0xf34bfda9, 2);
+    SplineSetVar(0x4b000000, 0x02d7303a, lbl_8045E768.count, 0);
+    SplineSetVar(0x4b000000, 0xa8f9c0ee, 0x12c, 0);
+    SplineSetVar(0x4b000000, 0xf90653ca, 0x8, 0);
 
     if (cfg[2] != 0) {
+        SplineQueryMsg s;
+
         v = cfg[5];
-        if (v != 0) {
+        if (v == 0) {
+            lbl_8039F6B0[1] = 0;
+        } else {
+            lbl_8039F6B0[1] = 1;
             lbl_8039F6B0[2] = v * 0x3c;
         }
-        lbl_8039F6B0[1] = (v != 0);
-        lbl_8039F6B0[0] = 99;
-        if (cfg[4] != 0) {
-            lbl_8039F6B0[0] = cfg[4];
-        }
+        lbl_8039F6B0[0] = cfg[4];
+        lbl_8039F6B0[0] = (cfg[4] != 0) ? cfg[4] : 99;
         s.hash = 0xf0fb92df;
-        s.value = cfg[6];
+        *(int*)&s.result = cfg[6];
         fn_80127274(0, &s);
         for (i = 0; i < 0x15; i++) {
             switch (i) {
-            case 2: {
-                SplineQueryMsg qm;
-                qm.hash = 0x0e84b88b;
-                qm.unk8 = 0;
-                *(int*)&qm.result = (cfg[3] >> 2) & 1;
-                SendMsg(0x4b000000, 0x41d, &qm);
+            case 2:
+                SplineSetVar(0x4b000000, 0x0e84b88b, (cfg[3] >> 2) & 1, 0);
                 break;
-            }
             case 3:
                 lbl_8039F6B0[16] = (cfg[3] >> 3) & 1;
                 break;
-            case 9: {
-                SplineOptMsg om;
-                om.value = (cfg[3] >> 9) & 1;
-                om.hash = 0x9c3699ce;
-                fn_80127274(0, &om);
-                om.hash = 0x6e9f5fb8;
-                fn_80127274(0, &om);
+            case 9:
+                s.hash = 0x9c3699ce;
+                *(int*)&s.result = (cfg[3] >> 9) & 1;
+                fn_80127274(0, &s);
+                s.hash = 0x6e9f5fb8;
+                fn_80127274(0, &s);
                 break;
-            }
-            case 10: {
-                SplineOptMsg om;
-                om.hash = 0xe90b5145;
-                om.value = (cfg[3] >> 10) & 1;
-                fn_80127274(0, &om);
+            case 10:
+                s.hash = 0xe90b5145;
+                *(int*)&s.result = (cfg[3] >> 10) & 1;
+                fn_80127274(0, &s);
                 break;
-            }
-            case 11: {
-                SplineOptMsg om;
-                om.hash = 0x78f38f77;
-                om.value = (cfg[3] >> 11) & 1;
-                fn_80127274(0, &om);
+            case 11:
+                s.hash = 0x78f38f77;
+                *(int*)&s.result = (cfg[3] >> 11) & 1;
+                fn_80127274(0, &s);
                 break;
-            }
             case 12:
                 lbl_8039F6B0[12] = (cfg[3] >> 12) & 1;
                 break;
@@ -960,37 +946,37 @@ void SplineSetup(int* cfg) {
         }
     }
     {
-        int b1[9];
-        int b2[2];
+        int b1;
+        int b2;
         fn_80127D7C();
-        Fn80140918();
+        fn_80140918();
         for (i = 0; i < g->count; i++) {
-            fn_80120D28(0.0f, 0x7bfb940d, 0, i, 0, 0);
-            fn_80120D28(0.0f, 0xe2d6a9c0, 0, i, 0, 0);
+            StatRegister(0x7bfb940d, 0, i, 0.0f, 0, 0);
+            StatRegister(0xe2d6a9c0, 0, i, 0.0f, 0, 0);
         }
-        fn_800B949C(0x5a9b315c, b1, 1, 1);
+        fn_800B949C(0x5a9b315c, &b1, 1, 1);
         for (i = 0; i < g->count; i++) {
             if ((u32)g->ids[i] >> 24 == 0x13) {
-                int a = fn_800A3990();
-                int r = GameEvent(-1, b1[0]);
+                int a = fn_800A3990(g->ids[i]);
+                int r = GameEvent(-1, b1);
                 *(int*)(*(int*)(a + 200) + 0xc) = r;
             }
         }
-        fn_800B949C(0x5a9b315c, b2, 1, 1);
+        fn_800B949C(0x5a9b315c, &b2, 1, 1);
         for (i = 0; i < g->count; i++) {
             if ((u32)g->ids[i] >> 24 == 0x13) {
-                int a = fn_800A3990();
-                int r = GameEvent(-1, b2[0]);
+                int a = fn_800A3990(g->ids[i]);
+                int r = GameEvent(-1, b2);
                 *(int*)(*(int*)(a + 200) + 0xc) = r;
             }
         }
         for (i = 0; i < fn_800A3854(); i++) {
-            fn_80120D28(0.0f, 0x7bfb940d, 3, i, 0, 0);
+            StatRegister(0x7bfb940d, 3, i, 0.0f, 0, 0);
         }
     }
     for (i = 0; i < 8; i++) {
         if ((g->unk128 & (4 << i)) != 0) {
-            fn_80120D28(0.0f, 0xe2d6a9c0, 1, i, 0, 0);
+            StatRegister(0xe2d6a9c0, 1, i, 0.0f, 0, 0);
         }
     }
 }
@@ -1015,7 +1001,6 @@ void SplineResetState(void) {
 // slot tables.
 void SplineSceneUnload(SplineGroup* g) {
     int i;
-    SplineQueryMsg q;
     SplineCmdMsg cmd;
 
     lbl_8045E768.unk00 = 0;
@@ -1028,35 +1013,23 @@ void SplineSceneUnload(SplineGroup* g) {
         fn_800FC764((i & 0xffffff) | 0x13000000, 0);
     }
     for (i = 0; i < g->count; i++) {
-        fn_80120AC0(0.0f, 0x7bfb940d, 0, i);
-        fn_80120AC0(0.0f, 0xe2d6a9c0, 0, i);
+        StatSet(0x7bfb940d, 0, i, 0.0f);
+        StatSet(0xe2d6a9c0, 0, i, 0.0f);
         if ((u32)g->ids[i] >> 24 == 0x13) {
             cmd.a = 1;
             SendMsg(g->ids[i], 0xc00, &cmd);
         } else {
-            int a = fn_802A2024(g->ids[i] & 0xffffff);
+            int a = ActorGet(g->ids[i] & 0xffffff);
             fn_800FC764(g->ids[i], 0);
             fn_8010FE64(a, 0x2d3432c);
             fn_8010FE38(a, 1);
         }
-        q.hash = 0x7c18fe9e;
-        q.unk8 = 0;
-        *(int*)&q.result = 0;
-        SendMsg(g->ids[i], 0x41e, &q);
-        q.hash = 0x0c343772;
-        q.unk8 = 0;
-        *(int*)&q.result = g->unk108;
-        SendMsg(g->ids[i], 0x41d, &q);
+        SplineGetVar(g->ids[i], 0x7c18fe9e);
+        SplineSetVar(g->ids[i], 0x0c343772, g->unk108[i], 0);
     }
-    q.hash = 0xf90653ca;
-    q.unk8 = 0;
-    *(int*)&q.result = g->unkC4;
-    SendMsg(0x4b000000, 0x41d, &q);
+    SplineSetVar(0x4b000000, 0xf90653ca, g->unkC4, 0);
     if (lbl_8045E768.count < g->unkC4 && lbl_8039F6B0[3] == 0) {
-        q.hash = 0xe90b5145;
-        q.unk8 = 0;
-        *(int*)&q.result = 1;
-        SendMsg(0x4b000000, 0x41d, &q);
+        SplineSetVar(0x4b000000, 0xe90b5145, 1, 0);
     }
     for (i = 0; i < 8; i++) {
         lbl_8039EA78.unkF8[i] = 0;
@@ -1260,7 +1233,7 @@ int SplineEntryAttach(int owner, int a, int b) {
                 add = lbl_8039F6B0[0] - cur;
             }
             fn_80120C80((float)add, 0xe2d6a9c0, 0, h);
-            fn_80120AC0(0.0f, 0x7bfb940d, 0, h);
+            StatSet(0x7bfb940d, 0, h, 0.0f);
             fn_80120C80((float)add, 0xe2d6a9c0, 1, team);
             q.hash = 0x372c8784;
             q.unk8 = 0;

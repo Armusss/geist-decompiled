@@ -881,7 +881,7 @@ void BossInit(int unused, void* bArg) {
     if (bArg == NULL)
         return;
     Boss* b = (Boss*)bArg;
-    *(void**)((u8*)b + 0x110) = (void*)BossMsgHandler;
+    *(void**)((u8*)b + 0x110) = (void*)BossUpdate;
     *(void**)((u8*)b + 0x118) = (void*)fn_800CDD10;
     s = (BossState*)VAlloc(sizeof(BossState));
     if (s == NULL) {
@@ -924,13 +924,22 @@ void BossInit(int unused, void* bArg) {
         lbl_803C4DF0[11] = AssetFind(0xD9044CBB, 0xB6135425);
         lbl_804D3AB0 = AssetFind(0xD9044CBB, 0x8FAF0157);
         lbl_804D3AB4 = AssetFind(0xD9044CBB, 0x3D36D22A);
-        {
-            int i;
-            for (i = 0; i < 9; i++)
-                lbl_803C4DF0[12 + i] = AssetFind(0xD9044CBB, 0x81F567 + i);
-            for (i = 0; i < 7; i++)
-                lbl_803C4DF0[21 + i] = AssetFind(0xD9044CBB, 0x81F585 + i);
-        }
+        lbl_803C4DF0[12] = AssetFind(0xD9044CBB, 0x81F567);
+        lbl_803C4DF0[13] = AssetFind(0xD9044CBB, 0x81F568);
+        lbl_803C4DF0[14] = AssetFind(0xD9044CBB, 0x81F569);
+        lbl_803C4DF0[15] = AssetFind(0xD9044CBB, 0x81F56A);
+        lbl_803C4DF0[16] = AssetFind(0xD9044CBB, 0x81F56B);
+        lbl_803C4DF0[17] = AssetFind(0xD9044CBB, 0x81F56C);
+        lbl_803C4DF0[18] = AssetFind(0xD9044CBB, 0x81F56D);
+        lbl_803C4DF0[19] = AssetFind(0xD9044CBB, 0x81F56E);
+        lbl_803C4DF0[20] = AssetFind(0xD9044CBB, 0x81F56F);
+        lbl_803C4DF0[21] = AssetFind(0xD9044CBB, 0x81F585);
+        lbl_803C4DF0[22] = AssetFind(0xD9044CBB, 0x81F586);
+        lbl_803C4DF0[23] = AssetFind(0xD9044CBB, 0x81F587);
+        lbl_803C4DF0[24] = AssetFind(0xD9044CBB, 0x81F588);
+        lbl_803C4DF0[25] = AssetFind(0xD9044CBB, 0x81F589);
+        lbl_803C4DF0[26] = AssetFind(0xD9044CBB, 0x81F58A);
+        lbl_803C4DF0[27] = AssetFind(0xD9044CBB, 0x81F58B);
         lbl_804D3AC4 = AssetFind(0xD9044CBB, 0x2DF40732);
         lbl_804D3AC0 = AssetFind(0x87DE5E6A, 0x1159B855);
         lbl_804D3AB8 = FxFind("demon_fire");
