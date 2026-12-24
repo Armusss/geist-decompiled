@@ -8,7 +8,7 @@
 // Keeps a cached copy of the colour channel setup (lighting enable bits, ambient and material
 // colours, colour sources) and pushes only the changes to GX; GfxSetMaterial applies a whole
 // material description (and resets it when called with null).  Names are descriptive guesses;
-// unmatched against retail so far.  Only the small helpers at the start of the file are drafted.
+// every function has a draft, not all match yet.
 
 #include <dolphin/gx.h>
 #include <dolphin/os.h>
@@ -53,6 +53,13 @@ extern int lbl_804D2DE8;      // gGfxAmbientOnly
 extern "C" void fn_80114EC8(void);    // applies the colour channel setup
 extern void GfxFlushState(void);      // 0x8010F7C0
 
+// A hardware light of a material with the id it was built for.
+struct TevLightObj {
+    int id;             // 0x00: GX_LIGHT_NULL when unused
+    GXLightObj obj;     // 0x04
+    int index;          // 0x44: indexed load when >= 0
+};
+
 // Caller-visible material description (0xE8 bytes or so); only the used fields are named.
 struct GfxMaterial {
     int enable;             // 0x00
@@ -71,11 +78,7 @@ struct GfxMaterial {
     int unk34;              // 0x34
     int unk38;              // 0x38
     GXColor ambient;        // 0x3C
-    struct {
-        GXLightID id;       // 0x00: GX_LIGHT_NULL when unused
-        GXLightObj obj;     // 0x04
-        int index;          // 0x44: indexed load when >= 0
-    } lights[8];            // 0x40
+    TevLightObj lights[8];  // 0x40
 };
 
 // The viewer of a screen effect (only the fields read here).
@@ -96,9 +99,23 @@ struct TevFxMark {
     float alpha;        // 0x14
 };
 
-// The viewer's markers, one group per effect kind.
+// Screen position, size and colour of a HUD element (HudLayout of u_8013CA38.cpp, filled by fn_8013EB40).
+struct TevFxLayout {
+    int x, y, w, h;         // 0x00
+    u8 r, g, b, a;          // 0x10
+};
+
+// The viewer's markers, one group per effect kind, and the HUD element they are drawn on.
 struct TevFxSlots {
-    char pad0[0x1614];
+    char pad0[0x38];
+    int id;                 // 0x38
+    char pad3C[0x14CC];
+    int hudBlock[2];        // 0x1508
+    char pad1510[0xE4];
+    int hash;               // 0x15F4: texture group
+    u32 level;              // 0x15F8
+    TevFxLayout layout;     // 0x15FC
+    int unk1610;            // 0x1610: cleared once the HUD block is ready
     int reset;              // 0x1614
     TevFxMark kind0;        // 0x1618
     TevFxMark kind2[4];     // 0x1630
@@ -256,8 +273,8 @@ struct TevFxOwner {
 };
 // Per-level effect settings (0x8039EC80).
 struct TevFxLevel {
-    int unk0;
-    int unk4;
+    int w;         // 0x0: marker size on screen
+    int h;         // 0x4
     float scale;   // 0x8
 };
 extern TevFxLevel lbl_8039EC80[3];   // gTevFxLevels
@@ -275,10 +292,383 @@ extern "C" void fn_8010FE64(TevFxOwner* o, int hash) {   // called from other un
     o->hash = hash;
 }
 
-// TODO (not drafted yet, 0x1570 bytes at 0x8010FE6C): main effect draw
-void GfxUndrafted_8010FE6C();
-
 extern "C" void fn_8011184C(void* p);
+extern "C" int fn_800FC3B8(int id);
+extern "C" int fn_800C5E6C(void);
+extern "C" int fn_802A1E90(void);                             // screen layout
+extern "C" float* fn_800FD424(int team);                      // RGBA colour of a team
+extern "C" float fn_8013E988(void);                           // HUD fade
+extern "C" int fn_8013EB40(u32 key, TevFxLayout* out);        // looks a HUD element up
+int MinigameGetScratch();
+int VarFindInt(unsigned long group, unsigned long def, unsigned long name);
+int PlayerHud(Actor* player);
+int PlayerTeam(int player);
+int HudBlockReady(void* unused, int* block);
+void GhostShotDrawSprite(int tex, int x, int y, int w, int h, u8 r, u8 g, u8 b, u8 a, float u0, float v0, float u1,
+                         float v1);
+extern int gWideScreen;          // 0x804D4008
+extern float gAspectScale;       // 0x804D2520
+extern float lbl_804D2DDC;       // size falloff of the kind 4 markers
+extern float lbl_804D2DE0;       // the same with the long marker range
+
+extern "C" float __fabsf(float);
+extern "C" double __fabs(double);
+
+// Effect id lists, one per kind (fn_80111F58 adds, fn_80111DF4 removes; -1 = free slot).
+static int gTevFxKind3[7];    // 0x8045E990
+static int gTevFxKind2[4];    // 0x8045E9AC
+static int gTevFxKind1[8];    // 0x8045E9BC
+static int gTevFxKind4[16];   // 0x8045E9DC
+static int gTevFxKind5[22];   // 0x8045EA1C
+static int gTevFxKind0;          // 0x804D4C4C (kind 0: a single id)
+
+// Fits a screen position to the display's aspect ratio (either pointer may be null). Inline in retail: the same block
+// nine times in fn_8010FE6C, and the kind 4 loop tests the addresses of a marker's own fields for null.
+static inline void TevFxAspect(float* x, float* y) {
+    if (gAspectScale >= 1.0f) {
+        if (x) {
+            *x = 1.3333334f * (*x / gAspectScale);
+        }
+    } else {
+        if (y) {
+            *y = *y * gAspectScale / 1.3333334f;
+        }
+    }
+}
+
+// 0x8010FE6C draws the marker panel and every marker on it, coloured by team.
+extern "C" void fn_8010FE6C(void* p) {
+    TevFxSlots* o = (TevFxSlots*)p;
+    float white[4];
+    float grey[4];
+    float single[4];
+    float x;
+    float y;
+    float* color;
+    float falloff;
+    int mode = fn_802A1D04();
+
+    if (fn_802A1D04() != 0 && MinigameGetScratch() != 0 && fn_800FC3B8(1) == 0) {
+        return;
+    }
+    if (fn_800C5E6C() != -1 && (fn_802A1E90() == 5 || fn_802A1E90() == 1) && gWideScreen == 1 && fn_802A1D04() == 3) {
+        lbl_804D4C54 = 1;
+        falloff = lbl_804D2DE0;
+    } else {
+        lbl_804D4C54 = 0;
+        falloff = lbl_804D2DDC;
+    }
+
+    int plain;      // object 0x4B000000's property 0x896F8C7F: no team colours for the host's side
+    {
+        QueryMsg q;
+        q.hash = 0x896F8C7F;
+        *(int*)&q.result = 0;
+        q.unk8 = 0;
+        SendMsg(0x4B000000, 0x41E, &q);
+        plain = *(int*)&q.result;
+    }
+    if (mode == 3) {
+        plain = 0;
+    }
+    int inHost = PlayerInHost((Actor*)o);
+    if (o->reset == 1) {
+        o->reset = 0;
+        fn_8011184C(o);
+    }
+
+    float fade = fn_8013E988();
+    fn_8013EB40(0x04A21AE6, &o->layout);
+    if (o->kind0.state == 0) {
+        o->kind0.state = 1;
+    } else {
+        float px;
+        float py;
+        int tex = VarFindInt(0x486A4EA9, o->hash, mode == 3 ? 0xC13BEEED : 0x5EBDED02);
+        px = o->layout.x;
+        py = o->layout.y;
+        TevFxAspect(&px, &py);
+        if (tex >= 0) {
+            GhostShotDrawSprite(tex, (int)px, (int)py, o->layout.w, o->layout.h, o->layout.r, o->layout.g, o->layout.b,
+                                (u8)(int)(o->layout.a * fade), 1.0f, 1.0f, 1.0f, 1.0f);
+        }
+    }
+
+    for (int i = 0; i < 4; i++) {
+        if (gTevFxKind2[i] != -1 && o->id != gTevFxKind2[i] && o->kind2[i].active == 1) {
+            if (o->kind2[i].state == 0) {
+                o->kind2[i].state = 1;
+            }
+            int tex = VarFindInt(0x486A4EA9, o->hash, o->kind2[i].tex);
+            if (tex >= 0) {
+                if (inHost != 0 && plain != 0) {
+                    white[0] = 0.75f;
+                    white[1] = 0.75f;
+                    white[2] = 0.75f;
+                    white[3] = 1.0f;
+                    color = white;
+                } else {
+                    switch ((int)o->kind2[i].tex) {
+                    case 0x010843B8:
+                    case 0xA78FF993:
+                        color = fn_800FD424(0);
+                        break;
+                    case 0xFF13CD01:
+                    case 0x8EB9A32A:
+                        color = fn_800FD424(1);
+                        break;
+                    case 0xB8343BCF:
+                    case 0xEF89229C:
+                        color = fn_800FD424(2);
+                        break;
+                    case 0x05C6D2AD:
+                    case 0x69AC8DDE:
+                        color = fn_800FD424(3);
+                        break;
+                    case 0x027AF47C:
+                    case 0xC062204F:
+                        color = fn_800FD424(4);
+                        break;
+                    case 0xF7D0EA64:
+                    case 0x9F01CD67:
+                        color = fn_800FD424(5);
+                        break;
+                    case 0x6D4CC9F5:
+                    case 0xF2E57F96:
+                        color = fn_800FD424(6);
+                        break;
+                    case 0x59F980AF:
+                    case 0x9BCFA01C:
+                        color = fn_800FD424(7);
+                        break;
+                    default:
+                        color = fn_800FD424(PlayerTeam(PlayerHud((Actor*)o)));
+                        break;
+                    }
+                }
+                x = o->layout.x + (int)o->kind2[i].x;
+                y = o->layout.y + (int)o->kind2[i].y;
+                TevFxAspect(&x, &y);
+                GhostShotDrawSprite(tex, (int)x, (int)y, lbl_8039EC80[o->level].w, lbl_8039EC80[o->level].h, (u8)(int)(255.0f * color[0]),
+                                    (u8)(int)(255.0f * color[1]), (u8)(int)(255.0f * color[2]), (u8)(int)(190.0f * (color[3] * fade)), 1.0f, 1.0f,
+                                    1.0f, 1.0f);
+            }
+        }
+    }
+    for (int i = 0; i < 7; i++) {
+        if (gTevFxKind3[i] != -1 && o->kind3[i].active == 1) {
+            if (o->kind3[i].state == 0) {
+                o->kind3[i].state = 1;
+            }
+            int tex = VarFindInt(0x486A4EA9, o->hash, o->kind3[i].tex);
+            if (tex >= 0) {
+                if (inHost != 0 && plain != 0) {
+                    white[0] = 0.75f;
+                    white[1] = 0.75f;
+                    white[2] = 0.75f;
+                    white[3] = 1.0f;
+                    color = white;
+                } else {
+                    switch ((int)o->kind3[i].tex) {
+                    case 0x010843B8:
+                    case 0xA78FF993:
+                        color = fn_800FD424(0);
+                        break;
+                    case 0xFF13CD01:
+                    case 0x8EB9A32A:
+                        color = fn_800FD424(1);
+                        break;
+                    case 0xB8343BCF:
+                    case 0xEF89229C:
+                        color = fn_800FD424(2);
+                        break;
+                    case 0x05C6D2AD:
+                    case 0x69AC8DDE:
+                        color = fn_800FD424(3);
+                        break;
+                    case 0x027AF47C:
+                    case 0xC062204F:
+                        color = fn_800FD424(4);
+                        break;
+                    case 0xF7D0EA64:
+                    case 0x9F01CD67:
+                        color = fn_800FD424(5);
+                        break;
+                    case 0x6D4CC9F5:
+                    case 0xF2E57F96:
+                        color = fn_800FD424(6);
+                        break;
+                    case 0x59F980AF:
+                    case 0x9BCFA01C:
+                        color = fn_800FD424(7);
+                        break;
+                    default:
+                        color = fn_800FD424(PlayerTeam(PlayerHud((Actor*)o)));
+                        break;
+                    }
+                }
+                x = o->layout.x + (int)o->kind3[i].x;
+                y = o->layout.y + (int)o->kind3[i].y;
+                TevFxAspect(&x, &y);
+                GhostShotDrawSprite(tex, (int)x, (int)y, (int)(float)lbl_8039EC80[o->level].w,
+                                    (int)(float)lbl_8039EC80[o->level].h, (u8)(int)(255.0f * color[0]),
+                                    (u8)(int)(255.0f * color[1]), (u8)(int)(255.0f * color[2]), (u8)(int)(255.0f * (color[3] * fade)), 1.0f, 1.0f,
+                                    1.0f, 1.0f);
+            }
+        }
+    }
+    if (fn_802A1D04() == 2 || fn_802A1D04() == 1) {
+        for (int i = 0; i < 22; i++) {
+            if (gTevFxKind5[i] != -1 && o->kind5[i].active == 1) {
+                if (o->kind5[i].state == 0) {
+                    o->kind5[i].state = 1;
+                }
+                white[0] = 0.75f;
+                white[1] = 0.75f;
+                white[2] = 0.75f;
+                white[3] = 1.0f;
+                int tex = VarFindInt(0x486A4EA9, o->hash, o->kind5[i].tex);
+                x = o->layout.x + (int)o->kind5[i].x;
+                y = o->layout.y + (int)o->kind5[i].y;
+                TevFxAspect(&x, &y);
+                GhostShotDrawSprite(tex, (int)x, (int)y, lbl_8039EC80[o->level].w, lbl_8039EC80[o->level].h, (u8)(int)(255.0f * white[0]),
+                                    (u8)(int)(255.0f * white[1]), (u8)(int)(255.0f * white[2]), (u8)(int)(255.0f * (white[3] * fade)), 1.0f, 1.0f,
+                                    1.0f, 1.0f);
+            }
+        }
+    }
+    for (int i = 0; i < 8; i++) {
+        if (gTevFxKind1[i] != -1) {
+            int tex = VarFindInt(0x486A4EA9, o->hash, o->kind1[i].tex);
+            if (o->kind1[i].active == 1 && tex >= 0) {
+                if (o->kind1[i].state == 0) {
+                    o->kind1[i].state = 1;
+                }
+                switch ((int)o->kind1[i].tex) {
+                case 0x188FEED7:
+                    color = fn_800FD424(0);
+                    break;
+                case 0xFE19D120:
+                    color = fn_800FD424(1);
+                    break;
+                case 0x0704EDEE:
+                    color = fn_800FD424(2);
+                    break;
+                case 0x5FDBBEFD:
+                    color = fn_800FD424(3);
+                    break;
+                case 0x0891A39B:
+                    color = fn_800FD424(4);
+                    break;
+                case 0xA1900183:
+                    color = fn_800FD424(5);
+                    break;
+                case 0xC41DE8B5:
+                    color = fn_800FD424(6);
+                    break;
+                case 0x949BEF3B:
+                    color = fn_800FD424(7);
+                    break;
+                default:
+                    grey[0] = 0.5f;
+                    grey[1] = 0.5f;
+                    grey[2] = 0.5f;
+                    grey[3] = 1.0f;
+                    color = grey;
+                    break;
+                }
+                x = o->layout.x + (int)o->kind1[i].x;
+                y = o->layout.y + (int)o->kind1[i].y;
+                TevFxAspect(&x, &y);
+                GhostShotDrawSprite(tex, (int)x, (int)y, lbl_8039EC80[o->level].w, lbl_8039EC80[o->level].h, (u8)(int)(255.0f * color[0]),
+                                    (u8)(int)(255.0f * color[1]), (u8)(int)(255.0f * color[2]), (u8)(int)(255.0f * (color[3] * fade)), 1.0f, 1.0f,
+                                    1.0f, 1.0f);
+            }
+        }
+    }
+    for (int i = 0; i < 16; i++) {
+        if (gTevFxKind4[i] != -1) {
+            int tex = VarFindInt(0x486A4EA9, o->hash, 0x79032027);
+            if (o->kind4[i].active == 1 && tex >= 0) {
+                if (o->kind4[i].state == 0) {
+                    o->kind4[i].state = 1;
+                }
+                x = o->layout.x + (int)o->kind4[i].x;
+                y = o->layout.y + (int)o->kind4[i].y;
+                TevFxAspect(&x, &y);
+                TevFxAspect(&o->kind4[i].x, &o->kind4[i].y);
+                // Markers shrink with the distance from the viewer.
+                float dist2 = __fabsf(o->kind4[i].x * o->kind4[i].x + o->kind4[i].y * o->kind4[i].y);
+                float scale = 1.5f - dist2 * falloff;
+                scale = scale > 1.5f ? 1.5f : scale;
+                GhostShotDrawSprite(tex, (int)x, (int)y, (int)(scale * lbl_8039EC80[o->level].w),
+                                    (int)(scale * lbl_8039EC80[o->level].h), 0xE0, 0x10, 0x10,
+                                    (u8)(int)(fade * (float)__fabs(o->kind4[i].alpha)), 1.0f, 1.0f, 1.0f, 1.0f);
+            }
+        }
+    }
+    if (gTevFxKind0 != -1 && o->extra.active == 1) {
+        if (o->extra.state == 0) {
+            o->extra.state = 1;
+        }
+        int tex = VarFindInt(0x486A4EA9, o->hash, o->extra.tex);
+        if (tex >= 0) {
+            if (inHost != 0 && plain != 0) {
+                single[0] = 0.75f;
+                single[1] = 0.75f;
+                single[2] = 0.75f;
+                single[3] = 1.0f;
+                color = single;
+            } else {
+                switch ((int)o->extra.tex) {
+                case 0x114F1979:
+                    color = fn_800FD424(0);
+                    break;
+                case 0x6B4B4A10:
+                    color = fn_800FD424(1);
+                    break;
+                case 0x21425B82:
+                    color = fn_800FD424(2);
+                    break;
+                case 0xFAD5AC93:
+                    color = fn_800FD424(3);
+                    break;
+                case 0x6BA1BC35:
+                    color = fn_800FD424(4);
+                    break;
+                case 0xDBEC014D:
+                    color = fn_800FD424(5);
+                    break;
+                case 0xE54B6BDB:
+                    color = fn_800FD424(6);
+                    break;
+                case 0x154F7C95:
+                    color = fn_800FD424(7);
+                    break;
+                case 0xEAFE2C46:
+                    single[0] = 0.75f;
+                    single[1] = 0.75f;
+                    single[2] = 0.75f;
+                    single[3] = 1.0f;
+                    color = single;
+                    break;
+                default:
+                    color = fn_800FD424(PlayerTeam(PlayerHud((Actor*)o)));
+                    break;
+                }
+            }
+            x = o->layout.x + (int)o->extra.x;
+            y = o->layout.y + (int)o->extra.y;
+            TevFxAspect(&x, &y);
+            GhostShotDrawSprite(tex, (int)x, (int)y, lbl_8039EC80[o->level].w, lbl_8039EC80[o->level].h, (u8)(int)(255.0f * color[0]),
+                                (u8)(int)(255.0f * color[1]), (u8)(int)(255.0f * color[2]), (u8)(int)(255.0f * (color[3] * fade)), 1.0f, 1.0f,
+                                1.0f, 1.0f);
+        }
+    }
+    if (o->unk1610 != 0 && HudBlockReady(o, o->hudBlock) != 0) {
+        o->unk1610 = 0;
+    }
+}
 
 // 0x801113DC runs fn_8011184C on a non-null object.
 extern "C" void fn_801113DC(void* p) {
@@ -341,13 +731,6 @@ extern "C" void fn_80111654(TevFxOwner* o) {   // called from other units, keeps
     }
 }
 
-// Effect id lists, one per kind (fn_80111F58 adds, fn_80111DF4 removes; -1 = free slot).
-static int gTevFxKind3[7];    // 0x8045E990
-static int gTevFxKind2[4];    // 0x8045E9AC
-static int gTevFxKind1[8];    // 0x8045E9BC
-static int gTevFxKind4[16];   // 0x8045E9DC
-static int gTevFxKind5[22];   // 0x8045EA1C
-static int gTevFxKind0;          // 0x804D4C4C (kind 0: a single id)
 extern "C" void fn_80026660(int type, void* handler, int arg);
 extern "C" int fn_80111D94(int id, int msg, struct TevMsgC14* m);
 
@@ -928,7 +1311,7 @@ int GfxSetMaterial(void* p) {
             lbl_804D2DEC.b = m->ambient.b;
             lbl_804D2DEC.a = m->ambient.a;
             for (i = 0; i < 8; i++) {
-                GXLightID id = m->lights[i].id;
+                GXLightID id = (GXLightID)m->lights[i].id;
                 if (id != GX_LIGHT_NULL) {
                     if (m->lights[i].index > -1) {
                         GXLoadLightObjIndx(m->lights[i].index, id);
@@ -988,66 +1371,33 @@ extern int lbl_804D4C74;        // gLightsCalced
 extern u8* lbl_804D4C6C;           // gLightsBuf
 extern u8 lbl_8045EA78[];         // gLightsPool
 struct TevLightParams;
+extern GXColor lbl_804D2DF8;          // full ambient / material colour used by the channel setup
+extern "C" void fn_80113AF4(TevLightObj* l, TevLightParams* p, int id, int useColor);
+extern "C" void fn_80113DBC(TevLightObj* l, TevLightParams* p, int id, int useColor);
+int GfxLightSlot(int id);
 extern "C" void fn_801145FC(int idx);
 extern "C" void fn_801140E8(int idx);
 extern "C" void fn_8011498C(GXLightObj* obj, TevLightParams* p, int useColor);
 extern "C" void fn_80114C4C(GXLightObj* obj, TevLightParams* p, int useColor);
 void GfxLightsFlush(GXLightObj* obj, TevLightParams* p, int useColor);
 
-// 0x80113A10: start a new lighting frame.
-void GfxLightsBeginFrame(void) {
-    lbl_8046B5B4[0] = 0;
-    lbl_8046B5B4[1] = 0;
-    lbl_8046B5B4[2] = 0;
-    lbl_8046B5B4[3] = 0;
-    lbl_8046B5B4[4] = 0;
-    lbl_8046B5B4[5] = 0;
-    lbl_8046B5B4[6] = 0;
-    if (lbl_804D4C7C != 0) {
-        ScreenPrintf("Lights Loaded %d (set %d)\n", lbl_804D4C74, lbl_804D4C70);
-        ScreenPrintf("Lights Calced %d\n", lbl_804D4C78);
-    }
-    lbl_804D4C78 = 0;
-    lbl_804D4C74 = 0;
-    lbl_804D4C70 = (lbl_804D4C70 + 1) & 3;
-    lbl_804D4C6C = lbl_8045EA78 + lbl_804D4C70 * 0x3200;
-    GXSetArray((GXAttr)24, lbl_804D4C6C, 0x40);
-}
-
-// 0x80113ACC: clear the second statistics block.
-void GfxLightsClearStats(void) {
-    lbl_8046B598[0] = 0;
-    lbl_8046B598[1] = 0;
-    lbl_8046B598[2] = 0;
-    lbl_8046B598[3] = 0;
-    lbl_8046B598[4] = 0;
-    lbl_8046B598[5] = 0;
-    lbl_8046B598[6] = 0;
-}
-
 // Parameters of one light as the file stores them.
 struct TevLightParams {
     int type;           // 0x00: 0 specular (two slots), 1 point, 2 spot
     float dist;         // 0x04
     float spot;         // 0x08
-    int unkC;
+    int useAlpha;       // 0x0C: the light also takes part in the alpha channel
     float color[4];     // 0x10
     Vec3 pos;           // 0x20
     Vec3 dir;           // 0x2C
+    int slot;           // 0x38: hardware slot + 1 (fn_80112188), 0 when none
 };
-// A hardware light with the id it was built for.
-struct TevLightObj {
-    int id;             // 0x00
-    GXLightObj obj;     // 0x04
-};
-
 extern "C" void fn_80008F24(Vec3* in, Vec3* out);   // position transform
 extern "C" void fn_80008EF0(Vec3* in, Vec3* out);   // direction transform
 extern float lbl_804D2DFC;       // distance attenuation reference brightness
 extern float lbl_804D2E00;
 extern GXDistAttnFn lbl_804D2E04;
 extern "C" double sqrt(double);
-extern "C" float __fabsf(float);
 
 // Stand-in for the shared VecNormalize asm helper (game/vecnorm.h, as in u_800265C8): that helper may only be
 // used once the unit fully matches. Returns the length.
@@ -1092,14 +1442,20 @@ static inline void TevLightColor(GXLightObj* obj, TevLightParams* p, int useColo
 
 // Places the light at its transformed position.
 static inline void TevLightPosition(GXLightObj* obj, TevLightParams* p) {
-    Vec3 pos = p->pos;
+    Vec3 pos;
+    pos.x = p->pos.x;
+    pos.y = p->pos.y;
+    pos.z = p->pos.z;
     fn_80008F24(&pos, &pos);
     GXInitLightPos(obj, pos.x, pos.y, pos.z);
 }
 
 // Aims a spot light along its transformed direction.
 static inline void TevLightAim(GXLightObj* obj, TevLightParams* p) {
-    Vec3 dir = p->dir;
+    Vec3 dir;
+    dir.x = p->dir.x;
+    dir.y = p->dir.y;
+    dir.z = p->dir.z;
     fn_80008EF0(&dir, &dir);
     VecNormalize(&dir, &dir);
     GXInitLightDir(obj, dir.x, dir.y, dir.z);
@@ -1107,7 +1463,10 @@ static inline void TevLightAim(GXLightObj* obj, TevLightParams* p) {
 
 // The same for a specular light.
 static inline void TevLightSpecularAim(GXLightObj* obj, TevLightParams* p) {
-    Vec3 dir = p->dir;
+    Vec3 dir;
+    dir.x = p->dir.x;
+    dir.y = p->dir.y;
+    dir.z = p->dir.z;
     fn_80008EF0(&dir, &dir);
     VecNormalize(&dir, &dir);
     GXInitSpecularDir(obj, dir.x, dir.y, dir.z);
@@ -1115,6 +1474,308 @@ static inline void TevLightSpecularAim(GXLightObj* obj, TevLightParams* p) {
 
 static inline void TevLightDistance(GXLightObj* obj, TevLightParams* p) {
     GXInitLightDistAttn(obj, p->dist * lbl_804D2DFC, lbl_804D2E00, lbl_804D2E04);
+}
+
+// A set of lights and the colours of the thing they shine on (ModelLights of u_8003CC90.cpp, ScrollItemAnim of
+// u_800886C8.cpp).
+struct TevLightSet {
+    int useAmbient;         // 0x00
+    GXColor ambient;        // 0x04
+    int count;              // 0x08
+    int useSpecular;        // 0x0C: with option 2, the first hardware light is a specular one along specDir
+    GXColor specular;       // 0x10
+    Vec3 specDir;           // 0x14
+    TevLightParams lights[8];   // 0x20
+};
+
+// Sets a colour from its components. Inline in retail: fn_80112D84 loads the four components last to first before
+// storing any of them, the order of by-value arguments of an inlined call.
+static inline void GfxColorSet(GXColor* c, u8 r, u8 g, u8 b, u8 a) {
+    c->r = r;
+    c->g = g;
+    c->b = b;
+    c->a = a;
+}
+
+// The light's colour as the ambient colour of `out`.
+static inline void GfxAmbientFromLight(GfxMaterial* out, TevLightParams* l) {
+    out->ambient.r = TevColorByte(l->color[0]);
+    out->ambient.g = TevColorByte(l->color[1]);
+    out->ambient.b = TevColorByte(l->color[2]);
+    out->ambient.a = TevColorByte(l->color[3]);
+}
+
+// 0x80112D84 builds the material of a light set (null: unlit). Option bits: 1 specular lights, 2 the set's own
+// specular light, 4 point and spot lights, 0x10 only the first light, black, with its colour in the ambient colour,
+// 0x20 vertex material colours, 0x40/0x80 full ambient from the register/vertices, 0x100 the set's ambient colour.
+extern "C" void fn_80112D84(TevLightSet* set, int options, GfxMaterial* out, float specScale) {
+    out->enable = 0;
+    out->lightMask = 0;
+    out->unk10 = 0;
+    out->specular = 0;
+    out->ambSrc0 = 1;
+    out->ambSrc1 = 1;
+    out->ambColor.r = lbl_804D2DF8.r;
+    out->ambColor.g = lbl_804D2DF8.g;
+    out->ambColor.b = lbl_804D2DF8.b;
+    out->ambColor.a = lbl_804D2DF8.a;
+    out->matSrc0 = 1;
+    out->matSrc1 = 1;
+    out->matColor.r = gGfxBlack.r;
+    out->matColor.g = gGfxBlack.g;
+    out->matColor.b = gGfxBlack.b;
+    out->matColor.a = gGfxBlack.a;
+    out->matDefault.r = gGfxBlack.r;
+    out->matDefault.g = gGfxBlack.g;
+    out->matDefault.b = gGfxBlack.b;
+    out->matDefault.a = gGfxBlack.a;
+    out->unk38 = 0;
+    out->ambient.r = gGfxBlack.r;
+    out->ambient.g = gGfxBlack.g;
+    out->ambient.b = gGfxBlack.b;
+    out->ambient.a = gGfxBlack.a;
+    for (int i = 0; i < 8; i++) {
+        out->lights[i].id = GX_LIGHT_NULL;
+    }
+    if (set == 0) {
+        return;
+    }
+
+    out->enable = 1;
+    out->useAmb = 1;
+    out->useSpec = 0;
+    if (options & 0x40) {
+        out->ambSrc0 = 0;
+        out->ambSrc1 = 0;
+        out->ambColor.r = lbl_804D2DF8.r;
+        out->ambColor.g = lbl_804D2DF8.g;
+        out->ambColor.b = lbl_804D2DF8.b;
+        out->ambColor.a = lbl_804D2DF8.a;
+    } else if (options & 0x80) {
+        out->ambSrc0 = 1;
+        out->ambSrc1 = 1;
+        out->ambColor.r = lbl_804D2DF8.r;
+        out->ambColor.g = lbl_804D2DF8.g;
+        out->ambColor.b = lbl_804D2DF8.b;
+        out->ambColor.a = lbl_804D2DF8.a;
+    } else if (options & 0x100) {
+        out->ambSrc0 = 0;
+        out->ambSrc1 = 0;
+        GfxColorSet(&out->ambColor, set->ambient.r, set->ambient.g, set->ambient.b, set->ambient.a);
+    } else if (set->useAmbient != 0) {
+        out->ambSrc0 = 0;
+        out->ambSrc1 = 0;
+        out->ambColor.r = set->ambient.r;
+        out->ambColor.g = set->ambient.g;
+        out->ambColor.b = set->ambient.b;
+        out->ambColor.a = set->ambient.a;
+    } else {
+        out->ambSrc0 = 0;
+        out->ambSrc1 = 0;
+        out->ambColor.r = lbl_804D2DF8.r;
+        out->ambColor.g = lbl_804D2DF8.g;
+        out->ambColor.b = lbl_804D2DF8.b;
+        out->ambColor.a = lbl_804D2DF8.a;
+    }
+    if (options & 0x20) {
+        out->matSrc0 = 1;
+        out->matSrc1 = 1;
+    } else if (options & 0x80) {
+        out->matSrc0 = 0;
+        out->matSrc1 = 1;
+    } else {
+        out->matSrc0 = 0;
+        out->matSrc1 = 0;
+    }
+    out->matColor.r = gGfxBlack.r;
+    out->matColor.g = gGfxBlack.g;
+    out->matColor.b = gGfxBlack.b;
+    out->matColor.a = gGfxBlack.a;
+    float scale = specScale < 0.0f ? 0.0f : (specScale > 1.0f ? 1.0f : specScale);
+    out->matDefault.r = (int)(set->specular.r * scale);
+    out->matDefault.g = (int)(set->specular.g * scale);
+    out->matDefault.b = (int)(set->specular.b * scale);
+    out->matDefault.a = 0xFF;
+
+    if (!(options & 0x10)) {
+        TevLightParams* l;
+        int count = set->count;
+        int id = 1;
+        int i = 0;
+        int n = 0;
+        if ((options & 2) && set->useSpecular != 0) {
+            GXLightObj* obj = &out->lights[0].obj;
+            out->unk10 |= 1;
+            out->lights[0].index = -0x20;
+            out->lights[0].id = GX_LIGHT0;
+            GXInitLightColor(obj, gGfxBlack);
+            Vec3 dir;
+            dir.x = set->specDir.x;
+            dir.y = set->specDir.y;
+            dir.z = set->specDir.z;
+            fn_80008EF0(&dir, &dir);
+            VecNormalize(&dir, &dir);
+            GXInitSpecularDir(obj, dir.x, dir.y, dir.z);
+            GXInitLightAttn(obj, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);
+            GXInitLightAttn(obj, 0.0f, 0.0f, 1.0f, 24.0f, 0.0f, -23.0f);
+            id <<= 1;
+            n = 1;
+        }
+        // Retail bug: a light of an unknown type is never skipped, so the loop would not end.
+        for (;;) {
+            if (id >= 0x100 || i >= count) {
+                break;
+            }
+            l = &set->lights[i];
+            TevLightObj* light = &out->lights[n];
+            lbl_804D4C74++;
+            light->index = -0x20;
+            switch (l->type) {
+            case 0:
+                if (options & 1) {
+                    out->lightMask |= id;
+                    if (l->useAlpha != 0) {
+                        out->specular |= id;
+                    }
+                    light->index = GfxLightSlot(l->slot);
+                    if (light->index > -1) {
+                        light->id = id;
+                    } else {
+                        fn_80113DBC(light, l, id, 1);
+                        lbl_804D4C78++;
+                    }
+                    id <<= 1;
+                    n++;
+                }
+                i++;
+                break;
+            case 1:
+                if (options & 4) {
+                    out->lightMask |= id;
+                    if (l->useAlpha != 0) {
+                        out->specular |= id;
+                    }
+                    light->index = GfxLightSlot(l->slot);
+                    if (light->index > -1) {
+                        light->id = id;
+                    } else {
+                        light->id = id;
+                        TevLightColor(&light->obj, l, 1);
+                        TevLightPosition(&light->obj, l);
+                        TevLightDistance(&light->obj, l);
+                        GXInitLightSpot(&light->obj, 180.0f, GX_SP_FLAT);
+                        lbl_804D4C78++;
+                    }
+                    id <<= 1;
+                    n++;
+                }
+                i++;
+                break;
+            case 2:
+                if (options & 4) {
+                    out->lightMask |= id;
+                    if (l->useAlpha != 0) {
+                        out->specular |= id;
+                    }
+                    light->index = GfxLightSlot(l->slot);
+                    if (light->index > -1) {
+                        light->id = id;
+                    } else {
+                        fn_80113AF4(light, l, id, 1);
+                        lbl_804D4C78++;
+                    }
+                    id <<= 1;
+                    n++;
+                }
+                i++;
+                break;
+            }
+        }
+    } else {
+        out->unk38 = 1;
+        out->ambient.r = gGfxBlack.r;
+        out->ambient.g = gGfxBlack.g;
+        out->ambient.b = gGfxBlack.b;
+        out->ambient.a = gGfxBlack.a;
+        int count = set->count;
+        int id = 1;
+        int i = 0;
+        int n = 0;
+        for (;;) {
+            if (id > 1 || i >= count) {
+                break;
+            }
+            TevLightParams* l = &set->lights[i];
+            TevLightObj* light = &out->lights[n];
+            lbl_804D4C74++;
+            lbl_804D4C78++;
+            switch (l->type) {
+            case 0:
+                if (options & 1) {
+                    out->lightMask |= id;
+                    fn_80113DBC(light, l, id, 0);
+                    GfxAmbientFromLight(out, l);
+                    id <<= 1;
+                    n++;
+                }
+                break;
+            case 1:
+                if (options & 4) {
+                    out->lightMask |= id;
+                    light->id = id;
+                    TevLightColor(&light->obj, l, 0);
+                    TevLightPosition(&light->obj, l);
+                    TevLightDistance(&light->obj, l);
+                    GXInitLightSpot(&light->obj, 180.0f, GX_SP_FLAT);
+                    GfxAmbientFromLight(out, l);
+                    id <<= 1;
+                    n++;
+                }
+                break;
+            case 2:
+                if (options & 4) {
+                    out->lightMask |= id;
+                    fn_80113AF4(light, l, id, 0);
+                    GfxAmbientFromLight(out, l);
+                    id <<= 1;
+                    n++;
+                }
+                break;
+            }
+            i++;
+        }
+    }
+}
+
+// 0x80113A10: start a new lighting frame.
+void GfxLightsBeginFrame(void) {
+    lbl_8046B5B4[0] = 0;
+    lbl_8046B5B4[1] = 0;
+    lbl_8046B5B4[2] = 0;
+    lbl_8046B5B4[3] = 0;
+    lbl_8046B5B4[4] = 0;
+    lbl_8046B5B4[5] = 0;
+    lbl_8046B5B4[6] = 0;
+    if (lbl_804D4C7C != 0) {
+        ScreenPrintf("Lights Loaded %d (set %d)\n", lbl_804D4C74, lbl_804D4C70);
+        ScreenPrintf("Lights Calced %d\n", lbl_804D4C78);
+    }
+    lbl_804D4C78 = 0;
+    lbl_804D4C74 = 0;
+    lbl_804D4C70 = (lbl_804D4C70 + 1) & 3;
+    lbl_804D4C6C = lbl_8045EA78 + lbl_804D4C70 * 0x3200;
+    GXSetArray((GXAttr)24, lbl_804D4C6C, 0x40);
+}
+
+// 0x80113ACC: clear the second statistics block.
+void GfxLightsClearStats(void) {
+    lbl_8046B598[0] = 0;
+    lbl_8046B598[1] = 0;
+    lbl_8046B598[2] = 0;
+    lbl_8046B598[3] = 0;
+    lbl_8046B598[4] = 0;
+    lbl_8046B598[5] = 0;
+    lbl_8046B598[6] = 0;
 }
 
 // 0x80113AF4 builds a spot light.
@@ -1224,8 +1885,6 @@ extern "C" void fn_80114C4C(GXLightObj* obj, TevLightParams* p, int useColor) {
     TevLightSpecularAim(obj, p);
     GXInitLightAttn(obj, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f);
 }
-
-extern GXColor lbl_804D2DF8;          // full ambient / material colour used by the channel setup
 
 // 0x80114EC8 applies every colour channel setting from the cached state.
 extern "C" void fn_80114EC8(void) {
