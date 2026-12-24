@@ -1442,14 +1442,20 @@ static inline void TevLightColor(GXLightObj* obj, TevLightParams* p, int useColo
 
 // Places the light at its transformed position.
 static inline void TevLightPosition(GXLightObj* obj, TevLightParams* p) {
-    Vec3 pos = p->pos;
+    Vec3 pos;
+    pos.x = p->pos.x;
+    pos.y = p->pos.y;
+    pos.z = p->pos.z;
     fn_80008F24(&pos, &pos);
     GXInitLightPos(obj, pos.x, pos.y, pos.z);
 }
 
 // Aims a spot light along its transformed direction.
 static inline void TevLightAim(GXLightObj* obj, TevLightParams* p) {
-    Vec3 dir = p->dir;
+    Vec3 dir;
+    dir.x = p->dir.x;
+    dir.y = p->dir.y;
+    dir.z = p->dir.z;
     fn_80008EF0(&dir, &dir);
     VecNormalize(&dir, &dir);
     GXInitLightDir(obj, dir.x, dir.y, dir.z);
@@ -1457,7 +1463,10 @@ static inline void TevLightAim(GXLightObj* obj, TevLightParams* p) {
 
 // The same for a specular light.
 static inline void TevLightSpecularAim(GXLightObj* obj, TevLightParams* p) {
-    Vec3 dir = p->dir;
+    Vec3 dir;
+    dir.x = p->dir.x;
+    dir.y = p->dir.y;
+    dir.z = p->dir.z;
     fn_80008EF0(&dir, &dir);
     VecNormalize(&dir, &dir);
     GXInitSpecularDir(obj, dir.x, dir.y, dir.z);
@@ -1501,8 +1510,6 @@ static inline void GfxAmbientFromLight(GfxMaterial* out, TevLightParams* l) {
 // 0x20 vertex material colours, 0x40/0x80 full ambient from the register/vertices, 0x100 the set's ambient colour.
 extern "C" void fn_80112D84(TevLightSet* set, int options, GfxMaterial* out, float specScale) {
     int i;
-    int n;
-    int id;
 
     out->enable = 0;
     out->lightMask = 0;
@@ -1594,16 +1601,19 @@ extern "C" void fn_80112D84(TevLightSet* set, int options, GfxMaterial* out, flo
 
     if (!(options & 0x10)) {
         int count = set->count;
-        id = 1;
-        i = 0;
-        n = 0;
+        int id = 1;
+        int i = 0;
+        int n = 0;
         if ((options & 2) && set->useSpecular != 0) {
             GXLightObj* obj = &out->lights[0].obj;
             out->unk10 |= 1;
             out->lights[0].index = -0x20;
             out->lights[0].id = GX_LIGHT0;
             GXInitLightColor(obj, gGfxBlack);
-            Vec3 dir = set->specDir;
+            Vec3 dir;
+            dir.x = set->specDir.x;
+            dir.y = set->specDir.y;
+            dir.z = set->specDir.z;
             fn_80008EF0(&dir, &dir);
             VecNormalize(&dir, &dir);
             GXInitSpecularDir(obj, dir.x, dir.y, dir.z);
@@ -1613,7 +1623,10 @@ extern "C" void fn_80112D84(TevLightSet* set, int options, GfxMaterial* out, flo
             n = 1;
         }
         // Retail bug: a light of an unknown type is never skipped, so the loop would not end.
-        while (id < 0x100 && i < count) {
+        for (;;) {
+            if (id >= 0x100 || i >= count) {
+                break;
+            }
             TevLightParams* l = &set->lights[i];
             TevLightObj* light = &out->lights[n];
             lbl_804D4C74++;
@@ -1685,10 +1698,14 @@ extern "C" void fn_80112D84(TevLightSet* set, int options, GfxMaterial* out, flo
         out->ambient.g = gGfxBlack.g;
         out->ambient.b = gGfxBlack.b;
         out->ambient.a = gGfxBlack.a;
+        int id = 1;
+        int i = 0;
+        int n = 0;
         int count = set->count;
-        id = 1;
-        n = 0;
-        for (i = 0; id <= 1 && i < count; i++) {
+        for (;;) {
+            if (id > 1 || i >= count) {
+                break;
+            }
             TevLightParams* l = &set->lights[i];
             TevLightObj* light = &out->lights[n];
             lbl_804D4C74++;
@@ -1726,6 +1743,7 @@ extern "C" void fn_80112D84(TevLightSet* set, int options, GfxMaterial* out, flo
                 }
                 break;
             }
+            i++;
         }
     }
 }
