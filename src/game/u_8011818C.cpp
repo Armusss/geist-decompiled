@@ -1709,6 +1709,7 @@ int ItemRankCode(void* arg, void* other)
 struct ItemStateReply {
     int unk00;     // 0x00
     int itemState; // 0x04
+    int unk08[2];  // 0x08
 };
 
 // Reply of the 0x401 position query: the two floats it reports.
@@ -1716,6 +1717,7 @@ struct PosReply {
     unsigned char pad00[0x10];
     float f10; // 0x10
     float f14; // 0x14
+    unsigned char pad18[8];
 };
 
 TrackedActor* OwnerGetInfo(unsigned long handle);
@@ -1729,9 +1731,11 @@ int FindItemTarget(void* arg, int mode)
 {
     EventOwner* owner = (EventOwner*)arg;
     EventInfo* info;
+    int found[9];
     Msg400 reply;
-    ItemStateReply stateReply;
     PosReply posReply;
+    Msg400 targetReply;
+    ItemStateReply stateReply;
     TrackedActor* actor;
     float pos[3];
     float bestPos = 9999999.0f;
@@ -1739,7 +1743,6 @@ int FindItemTarget(void* arg, int mode)
     int count = 0;
     float bestValue = 1000000.0f;
     int result = -1;
-    int found[9];
     int handle;
     int named;
     int i;
@@ -1801,9 +1804,9 @@ int FindItemTarget(void* arg, int mode)
             }
             break;
         default:
-            SendMsg(handle, 0x400, &reply);
+            SendMsg(handle, 0x400, &targetReply);
             {
-                float value = OwnerValue((Owner*)arg, reply.actor);
+                float value = OwnerValue((Owner*)arg, targetReply.actor);
 
                 if (value < bestValue) {
                     bestValue = value;
