@@ -503,41 +503,45 @@ int FollowScanBestTarget(void* owner);
 // mode, and when nothing was found it re-enters the behaviour with a randomly
 // chosen target.
 int FollowTargetValidateTick(void* p) {
-    if (p == 0) {
+    Owner* owner = (Owner*)p;
+    if (owner == 0) {
         return 0;
     }
-    Owner* owner = (Owner*)p;
     FollowState* state = owner->state;
     state->stateKind = 0;
     state->stateId = 0;
-    FollowHandleObj* handle = (FollowHandleObj*)owner->unk5EC;
-    int kind = owner->unk5D0;
     int result;
-    if (kind == 2) {
-        if (owner->unk5B8 <= 0.7f || owner->unk5B4 <= 0.6f ||
-            owner->unk904 <= 0.5f * handle->unk0C) {
-            result = FollowScanNearestTarget(owner);
-        } else {
-            result = FollowScanBestTarget(owner);
-        }
-    } else if (kind == 0) {
+    switch (owner->unk5D0) {
+    case 0:
         result = FollowScanRandomTarget(owner);
-    } else if (kind >= 2 && kind < 4) {
-        if (owner->unk904 < 0.75f * handle->unk0C) {
-            result = FollowScanNearestTarget(owner);
-        } else {
-            result = FollowScanBestTarget(owner);
-        }
-    } else {
+        break;
+    default:
         if (owner->unk5B8 < 0.2f) {
             result = FollowScanRandomTarget(owner);
-        } else if (owner->unk5B8 <= 0.8f ||
-                   owner->unk5B4 <= 0.6f ||
-                   owner->unk904 <= 0.75f * handle->unk0C) {
+        } else if (owner->unk5B8 > 0.8f &&
+                   owner->unk5B4 > 0.6f &&
+                   owner->unk904 > 0.75f * ((FollowHandleObj*)owner->unk5EC)->unk0C) {
+            result = FollowScanBestTarget(owner);
+        } else {
+            result = FollowScanNearestTarget(owner);
+        }
+        break;
+    case 2:
+        if (owner->unk5B8 > 0.7f &&
+            owner->unk5B4 > 0.6f &&
+            owner->unk904 > 0.5f * ((FollowHandleObj*)owner->unk5EC)->unk0C) {
+            result = FollowScanBestTarget(owner);
+        } else {
+            result = FollowScanNearestTarget(owner);
+        }
+        break;
+    case 3:
+        if (owner->unk904 < 0.75f * ((FollowHandleObj*)owner->unk5EC)->unk0C) {
             result = FollowScanNearestTarget(owner);
         } else {
             result = FollowScanBestTarget(owner);
         }
+        break;
     }
     state->msgTarget = result;
     if (state->msgTarget == -1) {
