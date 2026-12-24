@@ -1385,9 +1385,10 @@ int FshSveThrowBegin(Actor* self)
         fn_800B1F20(self, mode);
         fn_800B1AB8(-1.0f, self, mode, 1);
         fn_800B261C(self, mode, &target);
-        if (target == 0)
+        if (target != 0)
+            FollowSetTargetObj(self->unk270, target);
+        else
             return 0;
-        FollowSetTargetObj(self->unk270, target);
     }
     return 1;
 }
