@@ -301,8 +301,8 @@ static inline int QueryFloat(int actor, u32 hash, float* out)
     QueryMsg q;
     int sent;
 
-    *(float*)&q.result = 0.0f;
     q.hash = hash;
+    *(float*)&q.result = 0.0f;
     q.unk8 = 1;
     sent = SendMsg(actor, 0x41e, &q);
     *out = *(float*)&q.result;
@@ -1255,19 +1255,9 @@ extern "C" int fn_800B3818(StreamData* stream)
 }
 
 // ---- owner sight search ---------------------------------------------------
-// Tunables of the sight search.
-extern float lbl_804D6D60;
-extern float lbl_804D6D64;
-extern float lbl_804D6D68;
-extern float lbl_804D6D6C;
-extern float lbl_804D6D70;
-extern float lbl_804D6D74;
-extern float lbl_804D6D78;
-extern float lbl_804D6D7C;
 extern s32   lbl_804D4820;    // first word of the 16-bit sight-slot enable mask
 
 extern "C" float fn_800A1418(float value);
-extern "C" float sqrtf(float value);
 extern "C" void* fn_8003A3F0(int model, int field, int anim);
 extern "C" int   fn_80049940(void);
 extern "C" int   fn_80019A04(void);
@@ -1282,10 +1272,64 @@ int  NeoAgentIsCurrent(int value);
 int  HandleToPlayer(int handle);
 int  PlayerTeam(int player);
 
-static inline float AbsF(float value)
+float  __fabsf(float x);
+double __frsqrte(double x);
+
+// C stand-in for the shared VecNormalize of include/game/vecnorm.h (retail's ps_rsqrte/ps_res asm block), which may
+// only be used once the whole unit flips to Matching: replace this with the include then.
+inline float VecNormalize(Vec3* dst, const Vec3* src)
 {
-    return value < 0.0f ? -value : value;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        return 0.0f;
+    }
+
+    double x = src->x;
+    double y = src->y;
+    double z = src->z;
+    double xx = x * x;
+    double yy = y * y;
+    double zz = z * z;
+    double lengthSq = xx + yy + zz;
+    double inv = __frsqrte(lengthSq);
+    dst->x = (float)(x * inv);
+    dst->y = (float)(y * inv);
+    dst->z = (float)(z * inv);
+    return (float)(lengthSq * inv);
 }
+
+// Squared length; retail adds the three products without contraction.
+static inline float LengthSq(const Vec3* v)
+{
+    float xx = v->x * v->x;
+    float yy = v->y * v->y;
+    float zz = v->z * v->z;
+    return xx + yy + zz;
+}
+
+// One bit of a flag array.
+static inline u32 FlagTest(u32* flags, int bit)
+{
+    return flags[bit / 32] & (1 << (bit & 31));
+}
+
+// A bone matrix: 3x3 rotation, then the position in world units.
+struct SightMtx {
+    int rot[3][3];  // 0x00
+    int pos[3];     // 0x24
+};
+
+// The two end points of a line of sight test.
+struct SightLine {
+    int from[3];  // 0x00
+    int to[3];    // 0x0c
+};
 
 // Pick the best visible actor out of the 16 AI_NEO_SIGHT_DATA entries: the
 // entry with the lowest priority value whose position is inside the sight
@@ -1293,82 +1337,71 @@ static inline float AbsF(float value)
 // visibility callback. Returns non-zero when an entry was accepted.
 // fn_800B39DC
 int OwnerFindSightTarget(Owner* owner, int* actorId, float* outPos,
-                         int* outPriority, u32* outFlags, int a, int b)
+                         int* outPriority, u32* outFlags, int requiredFlags, int excludedFlags)
 {
+    int i;
+    Vec3 offset;
+    Vec3 dir;
+    int aim[3];
+    float maxDistSq;
+    float minCos;
 
-    float maxDist;
-    float maxCos;
     if (MemFlagIsSet(owner->flags270, 0x1c) != 0) {
-        maxDist = lbl_804D6D60;
-        maxCos = lbl_804D6D64;
+        maxDistSq = 350000.0f * 350000.0f;
+        minCos = -1.0f;
     } else if (MemFlagIsSet(owner->flags270, 0x1b) != 0) {
-        maxDist = lbl_804D6D68;
-        maxCos = fn_800A1418(lbl_804D6D6C);
+        maxDistSq = 3500.0f * 3500.0f;
+        minCos = fn_800A1418(60.0f);
     } else {
-        maxDist = lbl_804D6D60;
-        maxCos = fn_800A1418(owner->aim->viewAngle);
+        maxDistSq = 350000.0f * 350000.0f;
+        minCos = fn_800A1418(owner->aim->viewAngle);
     }
 
-    float bestDist = maxDist;
+    float bestDistSq = maxDistSq;
     int bestPriority = 6;
-    int lastResult = 0;
+    int bestResult;  // not initialised in retail either
 
-    int anim = ModelAnimate(owner->model, 0, 0);
-    u8* animBase = (u8*)fn_8003A3F0(owner->model, owner->modelField, anim);
+    SightMtx* bones = (SightMtx*)fn_8003A3F0(owner->model, owner->modelField, ModelAnimate(owner->model, 0, 0));
 
-    // Ask the owner which bone/actor it is aiming at.
+    // Look from the eye bone when the actor names one, else from the actor's own position.
+    int eyeX;
+    int eyeY;
+    int eyeZ;
     int bone;
-    int boneOk = QueryNameSent(owner->id, 0x832DF50A, &bone);
-
-    u32 cellX;
-    u32 cellY;
-    u32 cellZ;
-    int aimPos[3];
-    if (boneOk == 0 || bone == -1) {
-        cellX = owner->cellX;
-        cellY = owner->cellY;
-        cellZ = owner->cellZ;
-        ActorAim(aimPos, (Actor*)owner, 1);
+    if (QueryNameSent(owner->id, 0x832DF50A, &bone) != 0 && bone != -1) {
+        SightMtx* eye = &bones[ModelFindBone(owner->model, bone)];
+        eyeX = eye->pos[0];
+        eyeY = eye->pos[1];
+        eyeZ = eye->pos[2];
+        ActorAim(aim, (Actor*)eye, 1);
     } else {
-        int index = ModelFindBone(owner->model, bone);
-        u8* boneEntry = animBase + index * 0x30;
-        cellX = ((u32*)boneEntry)[0x24 / 4];
-        cellY = ((u32*)boneEntry)[0x28 / 4];
-        cellZ = ((u32*)boneEntry)[0x2c / 4];
-        ActorAim(aimPos, (Actor*)boneEntry, 1);
+        eyeX = owner->cellX;
+        eyeY = owner->cellY;
+        eyeZ = owner->cellZ;
+        ActorAim(aim, (Actor*)owner, 1);
     }
 
-    // Second query: the handler returns the height to look from.
-    float aimReply;
-    int aimOk = QueryFloat(owner->id, 0x52AB9E79, &aimReply);
-    u32 aimHeight = cellZ;
-    if (aimOk != 0) {
-        aimHeight = (u32)aimReply;
+    // The actor can also give the height to look from.
+    float height;
+    if (QueryFloat(owner->id, 0x52AB9E79, &height) != 0) {
+        eyeZ = (int)height;
     }
 
-    float aimX = (float)(s32)cellX;
-    float aimY = (float)(s32)cellY;
-    float aimZ = (float)(s32)aimHeight;
-    float dirX = lbl_804D6D74 * (float)aimPos[0];
-    float dirY = lbl_804D6D74 * (float)aimPos[1];
-    float dirZ = lbl_804D6D74 * (float)aimPos[2];
+    float fromX = (float)eyeX;
+    float fromY = (float)eyeY;
+    float fromZ = (float)eyeZ;
+    aim[2] = 0;
+    dir.x = (float)aim[0] * (1.0f / 4096.0f);
+    dir.y = (float)aim[1] * (1.0f / 4096.0f);
+    dir.z = (float)aim[2] * (1.0f / 4096.0f);
 
-    ResetSlot1* record = lbl_80449610;
-    u32* sightFlags = (u32*)&lbl_804D4820;
-
-    for (int i = 0; i < 16; i++, record++) {
-        if ((sightFlags[i >> 5] & (1u << (i & 31))) == 0) {
+    for (i = 0; i < 16; i++) {
+        ResetSlot1* record = &lbl_80449610[i];
+        if (!FlagTest((u32*)&lbl_804D4820, i)) {
             continue;
         }
-
-        u32 flags = record->flags;
-        if ((flags & (u32)b) != 0) {
-            continue;
-        }
-        if ((u32)a != ((u32)a & flags)) {
-            continue;
-        }
-        if (owner->id == record->actor) {
+        if ((excludedFlags & record->flags) != 0 || requiredFlags != (requiredFlags & record->flags) ||
+            owner->id == record->actor) {
             continue;
         }
 
@@ -1378,11 +1411,9 @@ int OwnerFindSightTarget(Owner* owner, int* actorId, float* outPos,
             continue;
         }
 
-        // Resolve the entry's owner through the 0x41e query.
         int target;
-        int targetOk = QueryNameSent(record->actor, 0x273A5D, &target);
-        if (targetOk != 0 && owner->target != 0 && target != 0) {
-            if ((int)owner->target == target) {
+        if (QueryNameSent(record->actor, 0x273A5D, &target) != 0 && owner->target != 0 && target != 0) {
+            if (owner->target == (void*)target) {
                 continue;
             }
             if (priority > 1) {
@@ -1391,12 +1422,12 @@ int OwnerFindSightTarget(Owner* owner, int* actorId, float* outPos,
         }
 
         if (fn_80049940() != 0) {
-            int entryTeam = PlayerTeam(HandleToPlayer(record->actor));
-            int ownerTeam = PlayerTeam(HandleToPlayer(OwnerId(owner)));
-            if (entryTeam == ownerTeam) {
+            int team = PlayerTeam(HandleToPlayer(record->actor));
+            int ownTeam = PlayerTeam(HandleToPlayer(OwnerId(owner)));
+            if (ownTeam == team) {
                 continue;
             }
-            if (priority > 1 && (flags & 0x80) == 0) {
+            if (priority > 1 && (record->flags & 0x80) == 0) {
                 priority = 1;
             }
         }
@@ -1404,73 +1435,47 @@ int OwnerFindSightTarget(Owner* owner, int* actorId, float* outPos,
         if (priority > bestPriority) {
             continue;
         }
-        if (record->actor != -1 && owner->callback != 0 &&
-            owner->callback(owner, record->actor) == 0) {
+        if (record->actor != -1 && owner->callback != 0 && owner->callback(owner, record->actor) == 0) {
             continue;
         }
 
-        // Horizontal offset from the aim position and its squared length.
-        float dx = record->pos.x - aimX;
-        float dy = record->pos.y - aimY;
-        float dz = record->pos.z - aimZ;
-        dz = lbl_804D6D70;
-        float distSq = dx * dx + dy * dy + lbl_804D6D70 * lbl_804D6D70;
+        // Horizontal distance only.
+        offset.x = record->pos.x - fromX;
+        offset.y = record->pos.y - fromY;
+        offset.z = record->pos.z - fromZ;
+        offset.z = 0.0f;
+        float distSq = LengthSq(&offset);
         if (owner->aim->typeId == 0x12EC1 && owner->field128 != 0x12EC1) {
-            distSq *= lbl_804D6D78;
+            distSq *= 0.1f;
         }
-        if (distSq > maxDist) {
+        if (distSq > maxDistSq) {
             continue;
         }
-        if (priority == bestPriority && priority == 1 &&
-            distSq > owner->radius * owner->radius) {
-            if ((result == 0 && lastResult == 1) ||
-                (result == lastResult && distSq > bestDist)) {
-                continue;
-            }
-        }
-
-        // Normalize the offset and the aim direction, then test the view cone.
-        float offsetX = dx;
-        float offsetY = dy;
-        float offsetZ = lbl_804D6D70;
-        if (AbsF(offsetX) <= lbl_804D6D7C && AbsF(offsetY) <= lbl_804D6D7C &&
-            AbsF(lbl_804D6D70) <= lbl_804D6D7C) {
-            offsetX = lbl_804D6D70;
-            offsetY = lbl_804D6D70;
-            offsetZ = lbl_804D6D70;
-        } else {
-            float inv = 1.0f / sqrtf(offsetX * offsetX + offsetY * offsetY +
-                                     lbl_804D6D70 * lbl_804D6D70);
-            offsetX *= inv;
-            offsetY *= inv;
-            offsetZ = lbl_804D6D70 * inv;
-        }
-        if (AbsF(dirX) <= lbl_804D6D7C && AbsF(dirY) <= lbl_804D6D7C &&
-            AbsF(dirZ) <= lbl_804D6D7C) {
-            dirX = lbl_804D6D70;
-            dirY = lbl_804D6D70;
-            dirZ = lbl_804D6D70;
-        } else {
-            float inv = 1.0f / sqrtf(dirX * dirX + dirY * dirY + dirZ * dirZ);
-            dirX *= inv;
-            dirY *= inv;
-            dirZ *= inv;
-        }
-        float dot = offsetX * dirX + offsetY * dirY + offsetZ * dirZ;
-        if ((flags & 0x80) != 0) {
-            maxCos = lbl_804D6D64;
-        }
-        if (dot < maxCos) {
+        if (priority == bestPriority && priority == 1 && distSq > owner->radius * owner->radius &&
+            ((result == 0 && bestResult == 1) || (result == bestResult && distSq > bestDistSq))) {
             continue;
         }
 
-        int info[6];
-        info[0] = bone;
-        info[1] = (int)cellX;
-        info[2] = (int)cellY;
-        info[3] = (int)record->pos.x;
-        info[4] = (int)record->pos.y;
-        info[5] = (int)record->pos.z;
+        // The view cone.
+        offset.z = 0.0f;
+        dir.z = 0.0f;
+        VecNormalize(&offset, &offset);
+        VecNormalize(&dir, &dir);
+        float dot = offset.x * dir.x + offset.y * dir.y + offset.z * dir.z;
+        if ((record->flags & 0x80) != 0) {
+            minCos = -1.0f;
+        }
+        if (!(dot >= minCos)) {
+            continue;
+        }
+
+        SightLine line;
+        line.from[0] = (int)fromX;
+        line.from[1] = (int)fromY;
+        line.from[2] = (int)fromZ;
+        line.to[0] = (int)record->pos.x;
+        line.to[1] = (int)record->pos.y;
+        line.to[2] = (int)record->pos.z;
 
         if (NeoAgentIsCurrent((int)owner) == 0) {
             continue;
@@ -1481,47 +1486,40 @@ int OwnerFindSightTarget(Owner* owner, int* actorId, float* outPos,
             continue;
         }
 
-        u32 visFlags = 0x2000A200;
-        int blocked = 0;
-        if (owner->slots[2].actorId == record->actor && (owner->slots[2].flags & 1) != 0) {
-            int v = (owner->id & 0xFFFFFF) + fn_80019A04();
-            if (v % 8 != 0) {
-                blocked = 1;
-            }
+        // The current target is only checked every eighth frame.
+        u32 traceFlags = 0x2000A200;
+        int skip = 0;
+        if (owner->slots[2].actorId == record->actor && (owner->slots[2].flags & 1) != 0 &&
+            ((owner->id & 0xFFFFFF) + fn_80019A04()) % 8 != 0) {
+            skip = 1;
         }
-        if ((flags & 0x80) != 0) {
-            visFlags = 0xA000A200;
+        if ((record->flags & 0x80) != 0) {
+            traceFlags |= 0x80000000;
         }
-
-        if (blocked == 0) {
+        if (skip == 0) {
             void* callback = owner->visCallback;
             if (callback == 0) {
                 callback = (void*)fn_800B466C;
             }
-            if (fn_8001F928(owner, info, visFlags, callback, (int)msg.actor) != 0) {
+            if (fn_8001F928(owner, &line, traceFlags, callback, (int)msg.actor) != 0) {
                 continue;
             }
         }
 
+        bestResult = result;
+        bestDistSq = distSq;
+        bestPriority = priority;
         *outPriority = priority;
-        *outFlags = flags;
+        *outFlags = record->flags;
         *actorId = record->actor;
         outPos[0] = record->pos.x;
         outPos[1] = record->pos.y;
         outPos[2] = record->pos.z;
-        bestDist = distSq;
-        lastResult = result;
-        bestPriority = priority;
     }
 
     return bestPriority != 6;
 }
 
-// One bit of a flag array.
-static inline u32 FlagTest(u32* flags, int bit)
-{
-    return flags[bit / 32] & (1 << (bit & 31));
-}
 
 static inline void FlagSet(u32* flags, int bit)
 {
@@ -1695,7 +1693,8 @@ int OwnerFindSoundTarget(Owner* owner, int* actorId, float* pos, float* outPos,
 
         if (fn_80049940() != 0) {
             int team = PlayerTeam(HandleToPlayer(record->actor));
-            if (PlayerTeam(HandleToPlayer(OwnerId(owner))) == team) {
+            int ownTeam = PlayerTeam(HandleToPlayer(OwnerId(owner)));
+            if (ownTeam == team) {
                 continue;
             }
             if (priority > 1) {
@@ -1721,13 +1720,9 @@ int OwnerFindSoundTarget(Owner* owner, int* actorId, float* pos, float* outPos,
         if (distSq > record->radius * record->radius) {
             continue;
         }
-        if (priority == bestPriority && priority == 1 && distSq > owner->radius * owner->radius) {
-            if (result == 0 && bestResult == 1) {
-                continue;
-            }
-            if (result == bestResult && bestValue < record->value) {
-                continue;
-            }
+        if (priority == bestPriority && priority == 1 && distSq > owner->radius * owner->radius &&
+            ((result == 0 && bestResult == 1) || (result == bestResult && bestValue < record->value))) {
+            continue;
         }
 
         bestResult = result;
