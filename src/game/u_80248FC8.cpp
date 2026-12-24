@@ -1400,6 +1400,7 @@ int CordEnterIdle(Actor* a) {
 }
 
 float __fabsf(float x);
+inline float fabsf(float x) { return __fabsf(x); }
 
 inline float ClampF(float lo, float v, float hi) {
     if (v < lo) {
@@ -1417,6 +1418,12 @@ inline float MinF(float a, float b) {
 
 inline float MaxF(float a, float b) {
     return (a > b) ? a : b;
+}
+
+// The same helper as in u_801BF578 and u_801B8FC0: retail keeps -limit in the register of the result.
+inline float ClampMotion(float value, float limit) {
+    float lo = -limit;
+    return value < lo ? lo : (value > limit ? limit : value);
 }
 
 inline float SignF(float v) {
@@ -1532,14 +1539,14 @@ void CordAdvance(Actor* a) {
         SetXyz(&a->pose->pos, 0.0f, 0.0f, 0.0f);
         if (MemFlagIsSet(a->flags, 0x16) != 0 || 0.0f != a->heading) {
             // Swing the upper body towards the target heading, braking in time to stop there.
+            float goal;
             float diff = a->targetHeading - a->heading;
-            float target;
             int sign = 1;
 
             if ((int)diff < 0) {
                 sign = -1;
             }
-            if (__fabsf(diff) > 0.5f * __fabsf(a->turnRate * a->turnRate) / 200.0f) {
+            if (fabsf(diff) > 0.5f * fabsf(a->turnRate * a->turnRate) / 200.0f) {
                 a->turnRate += 0.001f * (a->dt * (200.0f * SignF(diff)));
             } else if (a->turnRate > 1.1920929e-7f) {
                 a->turnRate = MaxF(0.0f, a->turnRate - 0.001f * (200.0f * a->dt));
@@ -1550,9 +1557,9 @@ void CordAdvance(Actor* a) {
             }
             a->turnRate = ClampF(-300.0f, a->turnRate, 300.0f);
             a->heading += 0.001f * (a->turnRate * a->dt);
-            target = a->targetHeading;
-            if (sign != SignF(target - a->heading) || __fabsf(a->heading - target) < 2.0f) {
-                a->heading = target;
+            goal = a->targetHeading;
+            if (sign != SignF(goal - a->heading) || fabsf(a->heading - goal) < 2.0f) {
+                a->heading = goal;
                 a->turnRate = 0.0f;
             }
         }
@@ -1568,7 +1575,7 @@ void CordAdvance(Actor* a) {
         if (b->state == 0x1B || b->state == 0x1D || b->state == 0x1C) {
             speed = 90.0f;
         } else if (a->unk26C == 1) {
-            speed = a->info->turnSpeed * 0.5f;
+            speed = a->info->turnSpeed / 2.0f;
         } else if (a->unk26C == 0) {
             speed = 4.5f * a->info->turnSpeed;
         } else if (HasCondition(a->flags, 0x28) != 0) {
@@ -1589,8 +1596,8 @@ void CordAdvance(Actor* a) {
         } else if (pitch < -1.1920929e-7f) {
             a->rot.x += MaxF(-(pitchSpeed * a->dt / 1000.0f), pitch);
         }
-        a->rot.x = ClampF(-a->info->unk08, a->rot.x, a->info->unk08);
-        if (__fabsf(yaw) > 1.1920929e-7f) {
+        a->rot.x = ClampMotion(a->rot.x, a->info->unk08);
+        if (fabsf(yaw) > 1.1920929e-7f) {
             a->heading = a->targetHeading;
         }
         if (HasCondition(a->flags, 0) != 0) {
