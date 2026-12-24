@@ -1525,12 +1525,14 @@ void ObjSetState(int id, int on) {
                 fn_80201DC0(n);
             }
             n = n + 1;
-            for (p = &lbl_8049D6C0[n]; n < lbl_804D5374 && e->group != p->group; p++) {
+            for (p = &lbl_8049D6C0[n]; n < lbl_804D5374; p++, n++) {
+                if (e->group == p->group) {
+                    break;
+                }
                 if (on != 0) {
                     fn_80201DC0(n);
                 }
                 p->state = on;
-                n++;
             }
         } else {
             fn_80201DC0(ObjFindIndex(id));
