@@ -1307,10 +1307,17 @@ struct SelectSlotEntry {
     int value;                         // 0x44, per-slot value
 };
 
+struct SelectSlotHandlers {
+    void (*enter)(void*);              // 0x00
+    void (*update)(void*);             // 0x04
+    unsigned char unk08[0x48 - 0x08];  // 0x08
+};
+
 struct SelectGlobalData {
     union {
         unsigned char unk000[0x51C];   // 0x000
         SelectSlotEntry slot[0x12];    // 0x000, per-slot select table
+        SelectSlotHandlers handlers[0x12]; // 0x000, the same entries, leading callbacks
     };
     unsigned int selectValue[0x12];    // 0x51C, per-slot value, select state
     unsigned int hostValue[0x24];      // 0x564, per-slot value, possession host
@@ -1837,6 +1844,19 @@ void PossessSelectFrameUpdate(void* self, float dt)
     }
 }
 
+// guesses.
+// Requests a name through message 0x41E; the receiver leaves it in the first word of the reply.
+inline void PossessQueryText(int* out, int target, unsigned int hash)
+{
+    PossessTextQuery q;
+
+    q.hash = hash;
+    *(int*)&q.text = 0;
+    q.unk08 = 0;
+    SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.text;
+}
+
 // Posts the two host property queries out of the possession-select state and
 // clears the live select value; the counterpart of PossessSelectEnterHostValue.
 // Name and field meaning are guesses.
@@ -1844,24 +1864,11 @@ void PossessSelectResetHostValue(void* self)
 {
     PossessUpdateObj* obj = (PossessUpdateObj*)self;
 
-    {
-        int host = obj->unk38;
-        PossessTextQuery q;
+    int first;
+    int second;
 
-        q.hash = 0x2DA8293C;
-        *(int*)&q.text = 0;
-        q.unk08 = 0;
-        SendMsg(host, 0x41E, &q);
-    }
-    {
-        int host = obj->unk38;
-        PossessTextQuery q;
-
-        q.hash = 0xDFF3097A;
-        *(int*)&q.text = 0;
-        q.unk08 = 0;
-        SendMsg(host, 0x41E, &q);
-    }
+    PossessQueryText(&first, obj->unk38, 0x2DA8293C);
+    PossessQueryText(&second, obj->unk38, 0xDFF3097A);
 
     PlayerInHost((Actor*)self);
     obj->unk98 = -1;
@@ -1962,19 +1969,6 @@ struct PossessEventObj {
 // Possession-select event dispatch: asks the possessed host for its handle and
 // for its state-name value, then reports the possession event with those
 // values and drives the value block. Name, signature and field meaning are
-// guesses.
-// Requests a name through message 0x41E; the receiver leaves it in the first word of the reply.
-inline void PossessQueryText(int* out, int target, unsigned int hash)
-{
-    PossessTextQuery q;
-
-    q.hash = hash;
-    *(int*)&q.text = 0;
-    q.unk08 = 0;
-    SendMsg(target, 0x41E, &q);
-    *out = *(int*)&q.text;
-}
-
 int PossessSelectEventDispatch(int event, void* self)
 {
     PossessEventObj* obj = (PossessEventObj*)self;
@@ -2064,11 +2058,6 @@ void SelectSlotUpdate(PlayerSelectObj* obj)
 
 // Leading callback view of the per-slot select table at lbl_803BB9E0: each
 // 0x48-byte entry starts with two handlers that take the player-select object.
-struct SelectSlotHandlers {
-    void (*enter)(void*);              // 0x00
-    void (*update)(void*);             // 0x04
-    unsigned char unk08[0x48 - 0x08];  // 0x08
-};
 
 // Player-select object as seen by the per-slot animation callback: the three
 // aim extents, the host state and the possessed host actor. Field meaning is a
@@ -2112,7 +2101,7 @@ void PossessSelectSlotAnimUpdate(void* self)
 {
     PossessSlotAnimObj* obj = (PossessSlotAnimObj*)self;
     SelectSlotHandlers* entry =
-        &((SelectSlotHandlers*)&lbl_803BB9E0)[obj->unk7A4];
+        &lbl_803BB9E0.handlers[obj->unk7A4];
     int state;
 
     if (entry->update != 0) {
@@ -2135,7 +2124,7 @@ void PossessSelectSlotEnter(void* self)
 {
     PossessSlotAnimObj* obj = (PossessSlotAnimObj*)self;
     SelectSlotHandlers* entry =
-        &((SelectSlotHandlers*)&lbl_803BB9E0)[obj->unk7A4];
+        &lbl_803BB9E0.handlers[obj->unk7A4];
 
     if (entry->enter != 0) {
         entry->enter(self);
