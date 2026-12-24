@@ -36,7 +36,21 @@ struct AnimKey {
 // One bone track of a clip (0xC bytes).
 struct AnimTrackInfo {
     s16 bone;                 // 0x00 (model bone, -1 none)
-    u8 pad02[0x0C - 0x02];    // 0x02
+    u8 pad02[0x04 - 0x02];    // 0x02
+    u16 rotFirst;             // 0x04 (first rotation key)
+    u16 rotCount;             // 0x06
+    u8 pad08[0x0C - 0x08];    // 0x08
+};
+
+// One rotation key: from frame time on, rotation number index.
+struct AnimRotKey {
+    u16 time;                 // 0x00
+    u16 index;                // 0x02
+};
+
+// A packed unit quaternion: x, y, z in 1/32768, w rebuilt from them.
+struct AnimRot {
+    s16 x, y, z;
 };
 
 // One animation table entry (0x50 bytes; only the fields used here). Starts with a stream entry header.
@@ -51,8 +65,8 @@ struct AnimEntry {
     AnimKey* data;            // 0x20 (the key frames)
     AnimTrackInfo* tracks;    // 0x24
     u8* unk28;                // 0x28 (0xC-byte entries)
-    u8* unk2C;                // 0x2C (6-byte entries, padded to a word)
-    u8* unk30;                // 0x30 (words)
+    AnimRot* rots;            // 0x2C (padded to a word)
+    AnimRotKey* rotKeys;      // 0x30
     int* nodes;               // 0x34 (model node ids)
     u32* eventNames;          // 0x38 (name hash per event bit)
     u8* visData;              // 0x3C
@@ -1191,7 +1205,52 @@ void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model) {
         }
     }
 }
-// TODO (not drafted yet, 0x4C8 bytes at 0x800929C0): fn_800929C0, declared above
+extern "C" double __frsqrte(double);
+extern "C" float __fres(float);
+
+// Square root through the reciprocal square root estimate. Retail has the paired-single asm block
+// (ps_rsqrte/ps_res); kept in C while the unit does not fully match (as in u_8013CA38).
+inline float FastSqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = __fres(__frsqrte(x));
+    }
+    return r;
+}
+
+// Unpacks a rotation; retail repeats this block four times.
+static inline void AnimRotUnpack(Quat* q, const AnimRot* rot) {
+    q->x = rot->x * 3.0517578125e-05f;
+    q->y = rot->y * 3.0517578125e-05f;
+    q->z = rot->z * 3.0517578125e-05f;
+    float w2 = 1.0f - (q->x * q->x + q->y * q->y + q->z * q->z);
+    q->w = FastSqrt(0.0f > w2 ? 0.0f : w2);
+}
+
+// Rotation of clip track `track` at `time`, interpolated between its keys.
+void fn_800929C0(AnimEntry* e, int track, Quat* out, float time) {
+    AnimTrackInfo* info = &e->tracks[track];
+    AnimRotKey* keys = e->rotKeys + info->rotFirst;
+    int count = info->rotCount;
+    float t = 0.0f > time ? 0.0f : time;
+    int i;
+    for (i = 0; i < count && t > (float)keys[i].time; i++) {
+    }
+    if (i == count) {
+        AnimRotUnpack(out, &e->rots[keys[i - 1].index]);
+    } else if (t == (float)keys[i].time) {
+        AnimRotUnpack(out, &e->rots[keys[i].index]);
+    } else {
+        Quat from;
+        Quat to;
+        AnimRotUnpack(&from, &e->rots[keys[i - 1].index]);
+        AnimRotUnpack(&to, &e->rots[keys[i].index]);
+        float ratio = ClampF((t - (float)keys[i - 1].time) / (float)(keys[i].time - keys[i - 1].time), 0.0f, 1.0f);
+        C_QUATSlerp(&from, &to, out, ratio);
+    }
+}
 // TODO (not drafted yet, 0x1D4 bytes at 0x80092E88)
 // (declared above)
 //@@8009305C
@@ -1334,7 +1393,7 @@ int fn_8009352C(AnimEntry* e, u8* data, int size) {
     size -= bytes;
     data += bytes;
     bytes = e->unk48 * 4;
-    e->unk30 = AnimChunk(data, size, bytes);
+    e->rotKeys = (AnimRotKey*)AnimChunk(data, size, bytes);
     size -= bytes;
     data += bytes;
     bytes = e->unk44 * 0xC;
@@ -1342,7 +1401,7 @@ int fn_8009352C(AnimEntry* e, u8* data, int size) {
     size -= bytes;
     data += bytes;
     bytes = (e->unk46 * 6 + 3) & ~3;
-    e->unk2C = AnimChunk(data, size, bytes);
+    e->rots = (AnimRot*)AnimChunk(data, size, bytes);
     size -= bytes;
     data += bytes;
     bytes = e->numNodes * 4;
