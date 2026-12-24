@@ -2635,7 +2635,7 @@ extern int lbl_804D4EF0;             // screen offset of the weapon view outside
 extern int lbl_804D4EF4;
 extern int lbl_804D4F08;             // phase of the green and blue pulse
 void ActorAim(int* out, Actor* actor, int row);
-int ModelNodeSetup(int model, int node, int value, int children);
+void ModelNodeSetup(int model, int node, int value, int children);
 extern "C" void fn_8006228C(Hud* player, int model, int count, PlaceF* bones, ModelDrawMsg* msg, int kind, float alpha);
 extern "C" PlaceF* fn_800644B4(Hud* player, int which, int model, int alt);
 extern "C" int fn_80064608(Hud* player, int level);
