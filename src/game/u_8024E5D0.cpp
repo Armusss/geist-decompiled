@@ -1581,19 +1581,15 @@ extern const float lbl_804D9DB4;
 int HostBehaviourUpdateState0(void* actorArg)
 {
     int same;
-    int oldAnim;
-    int count;
-    HostAssetSet* set;
     HostBehaviour* beh2;
     HostBehaviour* beh;
-    HostActor* actor;
+    HostActor* actor = (HostActor*)actorArg;
+    int count;
+    int oldAnim;
+    HostAssetSet* set;
 
-    same = 0;
-    actor = (HostActor*)actorArg;
     beh = actor->beh;
-
-    beh->state = 0;
-    beh->unk14 = 0;
+    beh->unk14 = beh->state = same = 0;
     beh2 = actor->beh;
     ConditionSetBit(actor->cond, 0xd, 0);
     if (HasCondition(actor->cond, 0xc) != 0) {
@@ -1610,11 +1606,14 @@ int HostBehaviourUpdateState0(void* actorArg)
         beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
                                   lbl_803BEB88[beh2->state].unk00,
                                   rand() % count, 0);
-        if (HasCondition(actor->cond, 0xe) == 0 && oldAnim != beh2->unk04) {
-            fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
-        } else {
+        if (oldAnim == beh2->unk04) {
+            same = 1;
+        }
+        if (HasCondition(actor->cond, 0xe) != 0 || same != 0) {
             fn_8008F230(actor->unk0d4, 0, 0, lbl_804D9D74);
             ConditionSetBit(actor->cond, 0xe, 0);
+        } else {
+            fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
         }
         ConditionSetBit(actor->cond, 0, 1);
         fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 9, lbl_803BEB88[beh2->state].unk10, actor);
