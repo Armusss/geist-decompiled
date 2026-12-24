@@ -87,6 +87,7 @@ struct MenuTexture {
 
 struct MenuColor {
     u8 r, g, b, a;
+    MenuColor(u8 red, u8 green, u8 blue, u8 alpha) : r(red), g(green), b(blue), a(alpha) {}
 };
 
 // A save slot's panel on the save screen.
@@ -343,6 +344,7 @@ extern float lbl_804D2F0C;  // time before the join screen takes input
 
 // This file's functions that are used before their definition.
 extern "C" {
+MenuColor fn_80143668(int row);
 void fn_80144634();
 void fn_80144A8C();
 void fn_80144D8C(float dt);
@@ -929,73 +931,9 @@ extern "C" void fn_80142E9C()
         GhostShotDrawSprite(box, gColumnX[4], gRowY[i], 145, 96, 255, 255, 255, lbl_804D2EE0, 1.0f, 1.0f, 1.0f, 1.0f);
     }
     for (i = 0; i < ROSTER_COUNT; i++) {
-        MenuColor color;
+        MenuColor color = fn_80143668(i);
         int left;
 
-        switch (gRosterCharacter[i]) {
-        case 0:
-            color.r = 0x80;
-            color.g = 0x80;
-            color.b = 0x80;
-            color.a = lbl_804D2EE0;
-            break;
-        case 1:
-        case 9:
-        case 10:
-            color.r = 0x87;
-            color.g = 0xC3;
-            color.b = 0xFF;
-            color.a = lbl_804D2EE0;
-            break;
-        case 2:
-        case 11:
-        case 12:
-            color.r = 0xFF;
-            color.g = 0x87;
-            color.b = 0xAC;
-            color.a = lbl_804D2EE0;
-            break;
-        case 3:
-        case 13:
-        case 14:
-            color.r = 0x99;
-            color.g = 0xFF;
-            color.b = 0x87;
-            color.a = lbl_804D2EE0;
-            break;
-        case 4:
-        case 15:
-        case 16:
-            color.r = 0xFF;
-            color.g = 0xEF;
-            color.b = 0x87;
-            color.a = lbl_804D2EE0;
-            break;
-        case 5:
-            color.r = 0xA3;
-            color.g = 0x8F;
-            color.b = 0x36;
-            color.a = lbl_804D2EE0;
-            break;
-        case 6:
-            color.r = 0xFF;
-            color.g = 0x91;
-            color.b = 0;
-            color.a = lbl_804D2EE0;
-            break;
-        case 7:
-            color.r = 0xC6;
-            color.g = 0x47;
-            color.b = 0xFF;
-            color.a = lbl_804D2EE0;
-            break;
-        case 8:
-            color.r = 0xEB;
-            color.g = 0x3E;
-            color.b = 0xF1;
-            color.a = lbl_804D2EE0;
-            break;
-        }
         if (gRosterKind[i] == ROSTER_PLAYER) {
             GhostShotDrawSprite(playerIcon, gColumnX[0], gRowY[i], 51, 51, color.r, color.g, color.b, color.a,
                                 1.0f, 1.0f, 1.0f, 1.0f);
@@ -1073,8 +1011,38 @@ extern "C" void fn_80142E9C()
     }
 }
 
-// TODO (not drafted yet, 0x16C bytes at 0x80143668): level progress / game state routine
-extern "C" void fn_80143668();
+// 0x80143668: the color of the character in a roster row.
+extern "C" MenuColor fn_80143668(int row)
+{
+    switch (gRosterCharacter[row]) {
+    case 0:
+        return MenuColor(0x80, 0x80, 0x80, lbl_804D2EE0);
+    case 1:
+    case 9:
+    case 10:
+        return MenuColor(0x87, 0xC3, 0xFF, lbl_804D2EE0);
+    case 2:
+    case 11:
+    case 12:
+        return MenuColor(0xFF, 0x87, 0xAC, lbl_804D2EE0);
+    case 3:
+    case 13:
+    case 14:
+        return MenuColor(0x99, 0xFF, 0x87, lbl_804D2EE0);
+    case 4:
+    case 15:
+    case 16:
+        return MenuColor(0xFF, 0xEF, 0x87, lbl_804D2EE0);
+    case 5:
+        return MenuColor(0xA3, 0x8F, 0x36, lbl_804D2EE0);
+    case 6:
+        return MenuColor(0xFF, 0x91, 0, lbl_804D2EE0);
+    case 7:
+        return MenuColor(0xC6, 0x47, 0xFF, lbl_804D2EE0);
+    case 8:
+        return MenuColor(0xEB, 0x3E, 0xF1, lbl_804D2EE0);
+    }
+}
 
 // Is another player's cursor on this roster row? (retail repeats the block in both cursor moves of fn_801437D4)
 static inline int RosterRowTaken(int row)
@@ -1796,9 +1764,24 @@ int VolumeGetB()
     return fn_80170CBC();
 }
 
-// TODO (not drafted yet, 0xF0 bytes at 0x80145C78): level progress / game state routine
+// 0x80145C78: toggles the hints option (kept by the actor 0x4B000000)
+extern "C" void fn_80145C78(int step)
+{
+    int on;
 
-// TODO (not drafted yet, 0x8C bytes at 0x80145D68): level progress / game state routine
+    KeyQuerySend(&on, 0x4B000000, 0xC6D2473B);
+    on = on != 1;
+    SetVarInt(0x4B000000, 0xC6D2473B, on);
+}
+
+// 0x80145D68: the hints option
+extern "C" int fn_80145D68(int id)
+{
+    int on;
+
+    KeyQuerySend(&on, 0x4B000000, 0xC6D2473B);
+    return on;
+}
 
 // 0x80145DF4: toggles a two-state option
 void OptionToggle(int delta)
