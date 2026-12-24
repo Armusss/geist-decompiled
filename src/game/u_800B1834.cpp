@@ -292,6 +292,9 @@ static inline int QueryFloat(int actor, u32 hash, float* out)
 // The body of fn_800B22F8; retail also expands it in fn_800B1AB8 and fn_800B1F20.
 static inline int SlotAnimLimit(void* ownerArg, int slotIndex)
 {
+    int actorId;
+    int reply;
+
     if (ownerArg == 0) {
         return 4;
     }
@@ -302,8 +305,7 @@ static inline int SlotAnimLimit(void* ownerArg, int slotIndex)
         return 4;
     }
 
-    int actorId = id;
-    int reply;
+    actorId = id;
     if (QueryNameSent(id, 0x6C47D293, &reply) != 0 && reply != -1) {
         actorId = reply;
     }
@@ -320,15 +322,18 @@ static inline int SlotAnimLimit(void* ownerArg, int slotIndex)
 
 extern "C" void fn_800B1AB8(float time, void* ownerArg, int slotIndex, int anim)
 {
+    Owner* owner;
+    OwnerSlot* slot;
+    int actorId;
     int i;
     int found = 0;
     if (ownerArg == 0) {
         return;
     }
 
-    Owner* owner = (Owner*)ownerArg;
-    OwnerSlot* slot = &owner->slots[slotIndex];
-    int actorId = slot->actorId;
+    owner = (Owner*)ownerArg;
+    slot = &owner->slots[slotIndex];
+    actorId = slot->actorId;
 
     if (SlotAnimLimit(owner, slotIndex) > anim) {
         ActorPlayAnim(OwnerId(owner), lbl_80344930[anim], slot->actorId);
@@ -463,8 +468,7 @@ extern "C" void fn_800B1F20(void* ownerArg, int index)
         ActorPlayAnim(OwnerId(owner), anim, slot->actorId);
     }
 
-    int limit = SlotAnimLimit(owner, index);
-    ActorPlayAnim(OwnerId(owner), lbl_80344930[limit], slot->actorId);
+    ActorPlayAnim(OwnerId(owner), lbl_80344930[SlotAnimLimit(owner, index)], slot->actorId);
 }
 
 // Point behaviour slot 1 at a new target actor: resolve the target through
@@ -535,6 +539,8 @@ static inline int FindAnimEntry(void* ownerArg, int actorId, int* limit)
 #pragma auto_inline off
 extern "C" int fn_800B21EC(void* ownerArg, int actorId, int* limit)
 {
+    int i;
+
     if (ownerArg == 0) {
         return 4;
     }
@@ -544,13 +550,10 @@ extern "C" int fn_800B21EC(void* ownerArg, int actorId, int* limit)
     if (QueryNameSent(actorId, 0x6C47D293, &reply) != 0 && reply != -1) {
         actorId = reply;
     }
-    for (int i = 0; i < 4; i++) {
+    for (i = 0; i < 4; i++) {
         if (owner->anims[i].actorId == actorId) {
-            if (limit != 0) {
-                int current = *limit;
-                if (current > owner->anims[i].anim) {
-                    *limit = owner->anims[i].anim;
-                }
+            if (limit != 0 && *limit > owner->anims[i].anim) {
+                *limit = owner->anims[i].anim;
             }
             return 1;
         }
@@ -561,6 +564,8 @@ extern "C" int fn_800B21EC(void* ownerArg, int actorId, int* limit)
 
 extern "C" int fn_800B22F8(void* ownerArg, int slotIndex)
 {
+    int i;
+
     if (ownerArg == 0) {
         return 4;
     }
@@ -576,14 +581,11 @@ extern "C" int fn_800B22F8(void* ownerArg, int slotIndex)
     if (QueryNameSent(id, 0x6C47D293, &reply) != 0 && reply != -1) {
         actorId = reply;
     }
-    for (int i = 0; i < 4; i++) {
+    for (i = 0; i < 4; i++) {
         if (owner->anims[i].actorId == actorId) {
             int limit = slot->unk0C;
             int anim = owner->anims[i].anim;
-            if (limit < anim) {
-                return limit;
-            }
-            return anim;
+            return limit < anim ? limit : anim;
         }
     }
     return slot->unk0C;
