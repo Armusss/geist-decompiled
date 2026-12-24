@@ -2767,8 +2767,13 @@ static inline void PlayerQueryName(int* out, int target, unsigned long hash)
     *out = *(int*)&q.result;
 }
 
+static inline float Abs(float x)
+{
+    return __fabsf(x);
+}
+
 // Moves `value` towards `goal` by `rate` per time unit without passing it.
-static inline void Approach(float* value, float goal, float rate, float dt)
+static inline void Approach(float* value, const float& goal, float rate, float dt)
 {
     if (*value != goal)
     {
@@ -2797,15 +2802,6 @@ static inline void PlayerLand(Player* p)
     p->ground.velocity[2] = 0.0f;
     p->ground.height = p->ground.floor;
     p->ground.fallSpeed = 0.0f;
-}
-
-// Plays the landing sound of the current host.
-static inline void PlayerLandSound(Player* p)
-{
-    int host = PlayerInHost((Actor*)p);
-    int sound = VarFindInt(0x7982059C, p->hostInfo[host]->type, 0xCD35FA9D);
-
-    fn_800495BC(p, sound, 0);
 }
 
 static inline void PlayerSetMotionKind(Player* p, int kind)
@@ -2844,7 +2840,10 @@ int PlayerUpdateMotionInput(float dt, void* owner)
 
     if (p->flags & 0x1000)
     {
-        PlayerLandSound(p);
+        int host = PlayerInHost((Actor*)p);
+        int sound = VarFindInt(0x7982059C, p->hostInfo[host]->type, 0xCD35FA9D);
+
+        fn_800495BC(p, sound, 0);
         PlayerLand(p);
         return 1;
     }
@@ -2863,23 +2862,23 @@ int PlayerUpdateMotionInput(float dt, void* owner)
 
     if (p->inputY > 0.0f)
     {
-        move.y = __fabsf(p->inputY) * forward;
+        move.y = Abs(p->inputY) * forward;
         PlayerResetGunTimer(p);
     }
     else if (p->inputY < 0.0f)
     {
-        move.y = -__fabsf(p->inputY) * forward;
+        move.y = -Abs(p->inputY) * forward;
         PlayerResetGunTimer(p);
     }
 
     if (p->inputX < 0.0f)
     {
-        move.x = -__fabsf(p->inputX) * side;
+        move.x = -Abs(p->inputX) * side;
         PlayerResetGunTimer(p);
     }
     else if (p->inputX > 0.0f)
     {
-        move.x = __fabsf(p->inputX) * side;
+        move.x = Abs(p->inputX) * side;
         PlayerResetGunTimer(p);
     }
 
@@ -2949,7 +2948,10 @@ int PlayerUpdateMotionSeek(float dt, void* owner)
 
     if (p->flags & 0x1000)
     {
-        PlayerLandSound(p);
+        int host = PlayerInHost((Actor*)p);
+        int sound = VarFindInt(0x7982059C, p->hostInfo[host]->type, 0xCD35FA9D);
+
+        fn_800495BC(p, sound, 0);
         PlayerLand(p);
         return 1;
     }
@@ -3188,6 +3190,7 @@ int PlayerUpdateMotionPath(void* owner, float dt)
     switch (p->jumpState)
     {
     case 0:
+    case 3:
         break;
 
     case 1:
@@ -3211,7 +3214,10 @@ int PlayerUpdateMotionPath(void* owner, float dt)
 
     if ((p->flags & 0x1000) && p->ground.velocity[2] <= 0.0f)
     {
-        PlayerLandSound(p);
+        int host = PlayerInHost((Actor*)p);
+        int sound = VarFindInt(0x7982059C, p->hostInfo[host]->type, 0xCD35FA9D);
+
+        fn_800495BC(p, sound, 0);
         p->jumpState = 0;
         PlayerLand(p);
         return 1;
@@ -3221,9 +3227,9 @@ int PlayerUpdateMotionPath(void* owner, float dt)
     Mtx34 mtx;
     int name;
     Vec3 vel;
+    float acceleration;
     float forward;
     float side;
-    float acceleration;
     float moveY;
     float moveX;
     int boost;
@@ -3311,24 +3317,24 @@ int PlayerUpdateMotionPath(void* owner, float dt)
     moveY = 0.0f;
     if (p->inputY > 0.0f)
     {
-        moveY = __fabsf(p->inputY) * forward;
+        moveY = Abs(p->inputY) * forward;
         PlayerResetGunTimer(p);
     }
     else if (p->inputY < 0.0f)
     {
-        moveY = -__fabsf(p->inputY) * forward;
+        moveY = -Abs(p->inputY) * forward;
         PlayerResetGunTimer(p);
     }
 
     moveX = 0.0f;
     if (p->inputX < 0.0f)
     {
-        moveX = -__fabsf(p->inputX) * side;
+        moveX = -Abs(p->inputX) * side;
         PlayerResetGunTimer(p);
     }
     else if (p->inputX > 0.0f)
     {
-        moveX = __fabsf(p->inputX) * side;
+        moveX = Abs(p->inputX) * side;
         PlayerResetGunTimer(p);
     }
 
