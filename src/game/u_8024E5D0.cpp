@@ -428,6 +428,32 @@ struct SpawnMsg {
     u8  unk10[0x10];  // 0x10
 };
 
+// Upper-casing string hash, inlined: retail tests the literal for null before the loop.
+inline int HostToUpper(int c)
+{
+    if (c == -1) {
+        return -1;
+    }
+    return __upper_map[(unsigned char)c];
+}
+
+inline unsigned int HostStrHash(const char* s)
+{
+    unsigned int h;
+    int i;
+
+    if (s == 0) {
+        return 0;
+    }
+    h = 0;
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)HostToUpper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
 // Effect/asset message handler of the host-ride actor (descriptive name).
 int HostRideEffectMsgHandler(int msg, void* data)
 {
@@ -443,46 +469,25 @@ int HostRideEffectMsgHandler(int msg, void* data)
         lbl_803BEB88[beh->state].check(actor, beh->unk14);
         lbl_803BEB88[beh->unk14].enter(actor);
         break;
-    case (int)0x8E6AAEC8:
-        {
-            unsigned int hash = 0;
-            const char* name = "BODY";
-            const char* p = name;
-
-            while (*p != 0) {
-                unsigned int c;
-                if ((signed char)*name == -1) {
-                    c = 0xFFFFFFFF;
-                } else {
-                    c = __upper_map[(unsigned char)*name];
-                }
-                hash = hash * 31 + (c & 0xFF);
-                p++;
-                name++;
-            }
-            ModelNodeSetup(actor->unk0cc, AssetFind(0xD9044CBB, hash % 0xFFFFFFFFu), 0, 1);
-        }
-        break;
     case (int)0xB9FC42F5:
         {
             SpawnQuery q;
             SpawnNode* node;
 
             if (beh->stream != -1) {
-                return 1;
+                break;
             }
             if (fn_800C8198() == 0) {
-                return 1;
+                break;
             }
             memset(&q, 0, sizeof(q));
-            q.unk1c = lbl_804D35E0;
             q.unk20 = 0;
+            q.unk1c = lbl_804D35E0;
             q.unk28 = lbl_804D35E4;
             {
-                unsigned int r = (unsigned int)rand();
-                float t = (float)r;
-                Vec3Set(&q.unk0c, lbl_804D9D7C * (t / lbl_804D9D78) - lbl_804D9D80, lbl_804D9D74,
-                        lbl_804D9D74);
+                float t = (float)rand() / lbl_804D9D78;
+
+                Vec3Set(&q.unk0c, lbl_804D9D7C * t - lbl_804D9D80, lbl_804D9D74, lbl_804D9D74);
             }
             q.pos = actor->pos;
             q.pos.z = lbl_804D9D84 + actor->unk918;
@@ -491,12 +496,15 @@ int HostRideEffectMsgHandler(int msg, void* data)
                 SpawnMsg m;
 
                 memset(&m, 0, sizeof(m));
-                m.unk0c = 0x18;
                 m.unk04 = q.unk28;
+                m.unk0c = 0x18;
                 SendMsg(node->unk38, 0xc04, &m);
             }
             beh->stream = node->unk38;
         }
+        break;
+    case (int)0x8E69AEC8:
+        ModelNodeSetup(actor->unk0cc, AssetFind(0xD9044CBB, HostStrHash("BODY")), 0, 1);
         break;
     case 0x04A5C9FC:
     case 0x239807:
