@@ -3575,7 +3575,17 @@ struct AINeoAgentDef {
     int key;                 // 0x00
     int field04;             // 0x04
     float field08;           // 0x08
-    int field0C[11];         // 0x0C
+    int field0C;             // 0x0C
+    int field10;             // 0x10
+    int field14;             // 0x14
+    int field18;             // 0x18
+    int field1C;             // 0x1C
+    int field20;             // 0x20
+    int field24;             // 0x24
+    int field28;             // 0x28
+    int field2C;             // 0x2C
+    int field30;             // 0x30
+    int field34;             // 0x34
     float field38;           // 0x38
     unsigned int data1[33];  // 0x3C
     float fieldC0;           // 0xC0
@@ -3587,15 +3597,7 @@ struct AINeoAgentDef {
     float fieldD8;           // 0xD8
     float fieldDC;           // 0xDC
     float fieldE0;           // 0xE0
-    int fieldE4;             // 0xE4
-    int fieldE8;             // 0xE8
-    int fieldEC;             // 0xEC
-    int fieldF0;             // 0xF0
-    int fieldF4;             // 0xF4
-    int fieldF8;             // 0xF8
-    int fieldFC;             // 0xFC
-    int field100;            // 0x100
-    int field104;            // 0x104
+    int fieldE4[9];          // 0xE4
     float field108;          // 0x108
     unsigned int data2[27];  // 0x10C
 };
@@ -3612,9 +3614,6 @@ void* OLTFindValueByKey(unsigned long key, unsigned long value);
 // AI agent definition record and rebuilds the static agent slots.
 void NeoAgentSystemCreate(void)
 {
-    int offset;
-    int i;
-
     lbl_804D47A0 = 0;
     lbl_804D47A4 = 0;
     lbl_804D47AC = 0;
@@ -3650,10 +3649,8 @@ void NeoAgentSystemCreate(void)
         lbl_804493EC = *(AINeoAgentDef*)lbl_804D47D4;
     }
 
-    offset = 0;
-    for (i = 0; i < gNeoAgentExtraCount; i++) {
-        fn_800A6198(i, (AgentSpawn*)(lbl_804D47D8 + offset));
-        offset += 0x34;
+    for (int i = 0; i < gNeoAgentExtraCount; i++) {
+        fn_800A6198(i, &((AgentSpawn*)lbl_804D47D8)[i]);
     }
 }
 
