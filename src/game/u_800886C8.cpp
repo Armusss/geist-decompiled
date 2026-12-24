@@ -1947,13 +1947,9 @@ int FxDrawStripWave(void* owner, void* data, void* state)
         u32 n2 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex2) + 2;
         u32 colIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].colIndex);
         u32 texIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].texIndex);
-        f32* p0 = (f32*)(strip->positions + posIdx * 0xc);
-        f32* v0 = (f32*)(strip->vectors + n0 * 0xc);
-        f32* v1 = (f32*)(strip->vectors + n1 * 0xc);
-        f32* v2 = (f32*)(strip->vectors + n2 * 0xc);
         u8* col = strip->colors + colIdx * 4;
         s16* uv = (s16*)(strip->texcoords + texIdx * 4);
-        f32 len = sqrtf(p0[0] * p0[0] + p0[2] * p0[2]);
+        f32 len = sqrtf(((Vec3*)strip->positions)[posIdx].x * ((Vec3*)strip->positions)[posIdx].x + ((Vec3*)strip->positions)[posIdx].z * ((Vec3*)strip->positions)[posIdx].z);
         f32 osc = 0.0f;
         f32 sn;
         u8 alpha;
@@ -1964,15 +1960,15 @@ int FxDrawStripWave(void* owner, void* data, void* state)
                            (f32)waveState->unk00 * 0.00390625f);
         }
 
+        GXWGFifo.u8 = ((FxStripStream*)strip->stream)->vertices[i].mtxIndex;
+        GXPosition3f32(((Vec3*)strip->positions)[posIdx].x, ((Vec3*)strip->positions)[posIdx].y, ((Vec3*)strip->positions)[posIdx].z);
+        GXPosition3f32(((Vec3*)strip->vectors)[n0].x, ((Vec3*)strip->vectors)[n0].y, ((Vec3*)strip->vectors)[n0].z);
+        GXPosition3f32(((Vec3*)strip->vectors)[n1].x, ((Vec3*)strip->vectors)[n1].y, ((Vec3*)strip->vectors)[n1].z);
+        GXPosition3f32(((Vec3*)strip->vectors)[n2].x, ((Vec3*)strip->vectors)[n2].y, ((Vec3*)strip->vectors)[n2].z);
         sn = (f32)sin(3.1415927f * (len / 6e+03f));
         alpha = (u8)(int)((2.0f * osc + 128.0f) *
                           (sn * sn * sn));
 
-        GXWGFifo.u8 = ((FxStripStream*)strip->stream)->vertices[i].mtxIndex;
-        GXPosition3f32(p0[0], p0[1], p0[2]);
-        GXPosition3f32(v0[0], v0[1], v0[2]);
-        GXPosition3f32(v1[0], v1[1], v1[2]);
-        GXPosition3f32(v2[0], v2[1], v2[2]);
         GXColor4u8(col[0], col[1], col[2], alpha);
         GXTexCoord2s16(uv[0], uv[1]);
     }
@@ -2020,13 +2016,9 @@ int FxDrawStripDisplaced(void* owner, void* data, void* state)
         u32 n2 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex2) + 2;
         u32 colIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].colIndex);
         u32 texIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].texIndex);
-        f32* p0 = (f32*)(strip->positions + posIdx * 0xc);
-        f32* v0 = (f32*)(strip->vectors + n0 * 0xc);
-        f32* v1 = (f32*)(strip->vectors + n1 * 0xc);
-        f32* v2 = (f32*)(strip->vectors + n2 * 0xc);
         u8* col = strip->colors + colIdx * 4;
         s16* uv = (s16*)(strip->texcoords + texIdx * 4);
-        f32 len = sqrtf(p0[0] * p0[0] + p0[2] * p0[2]);
+        f32 len = sqrtf(((Vec3*)strip->positions)[posIdx].x * ((Vec3*)strip->positions)[posIdx].x + ((Vec3*)strip->positions)[posIdx].z * ((Vec3*)strip->positions)[posIdx].z);
         f32 dx = 0.0f;
         f32 dy = 0.0f;
         f32 dz = 0.0f;
@@ -2038,17 +2030,17 @@ int FxDrawStripDisplaced(void* owner, void* data, void* state)
             f32 c = 48.0f *
                     (f32)cos((f32)disp->time * 0.00390625f + t);
 
-            dx = p0[0] / len * c;
-            dz = p0[2] / len * c;
+            dx = ((Vec3*)strip->positions)[posIdx].x / len * c;
+            dz = ((Vec3*)strip->positions)[posIdx].z / len * c;
             dy = 48.0f *
                  (f32)cos((f32)disp->time * 0.00390625f + t);
         }
 
         GXWGFifo.u8 = ((FxStripStream*)strip->stream)->vertices[i].mtxIndex;
-        GXPosition3f32(p0[0] + dx, p0[1] + dy, p0[2] + dz);
-        GXPosition3f32(v0[0], v0[1], v0[2]);
-        GXPosition3f32(v1[0], v1[1], v1[2]);
-        GXPosition3f32(v2[0], v2[1], v2[2]);
+        GXPosition3f32(((Vec3*)strip->positions)[posIdx].x + dx, ((Vec3*)strip->positions)[posIdx].y + dy, ((Vec3*)strip->positions)[posIdx].z + dz);
+        GXPosition3f32(((Vec3*)strip->vectors)[n0].x, ((Vec3*)strip->vectors)[n0].y, ((Vec3*)strip->vectors)[n0].z);
+        GXPosition3f32(((Vec3*)strip->vectors)[n1].x, ((Vec3*)strip->vectors)[n1].y, ((Vec3*)strip->vectors)[n1].z);
+        GXPosition3f32(((Vec3*)strip->vectors)[n2].x, ((Vec3*)strip->vectors)[n2].y, ((Vec3*)strip->vectors)[n2].z);
 
         sn = (f32)sin(3.1415927f * (len / 6e+03f));
         alpha = (u8)((int)((2.0f * dy + 128.0f) * (sn * sn)) *
