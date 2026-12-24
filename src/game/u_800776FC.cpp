@@ -1793,20 +1793,47 @@ void fn_8007AFBC(void) {
     fn_8003E5B0();
 }
 
+// Flicker light definition in the level chunk (0x90 bytes).
+struct FlickerDef {
+    Actor base;             // 0x00 (the actor is constructed in place)
+    u8 pad50[0xC];
+    int model5C;            // 0x5C
+    int enabled;            // 0x60
+    int kind;               // 0x64 (set by the pattern ops 21-31)
+    int unk68;              // 0x68
+    int p1[3];              // 0x6C
+    int unk78;              // 0x78
+    int p2[3];              // 0x7C
+    int unk88;              // 0x88
+    u32 select;             // 0x8C
+};
+
+// One step (0x1C bytes) of a flicker pattern (tables at 0x80394AA8-0x80395154).
+struct FlickerStep {
+    float time;             // 0x00
+    u32 op;                 // 0x04
+    int i08;                // 0x08 (target step of the ops 0, 5, 8 and 11)
+    int i0C;                // 0x0C
+    int i10;                // 0x10
+    int i14;                // 0x14
+    int i18;                // 0x18
+};
+
 // One running pattern (0x44 bytes) in the flicker pool.
 struct FlickerEntry {
     int key;                // 0x00
-    char* buf;              // 0x04
+    FlickerStep* steps;     // 0x04
     int pos;                // 0x08
     int len;                // 0x0C
-    int params[6];          // 0x10
+    float timeScale;        // 0x10 (op 11 multiplies the step values by these)
+    int scale[5];           // 0x14
     int (*cb)(int, int, FlickerEntry*); // 0x28
     FlickerEntry* cbArg;    // 0x2C
     int target;             // 0x30
     int cbData;             // 0x34
     int next;               // 0x38
     int prev;               // 0x3C
-    int owner;              // 0x40
+    FlickerDef* owner;      // 0x40
 };
 
 struct FlickerPattern {
@@ -1828,7 +1855,7 @@ int FlickerUpdateAll(double dt) {
     while (i != -1) {
         int next = lbl_80423870[i].next;
         if (FlickerEntryRun(dt, &lbl_80423870[i]) == 0) {
-            lbl_80423870[i].buf = NULL;
+            lbl_80423870[i].steps = NULL;
             if (lbl_804D4598 == i)
                 lbl_804D4598 = lbl_80423870[i].next;
             else
@@ -1842,15 +1869,6 @@ int FlickerUpdateAll(double dt) {
     }
     return 1;
 }
-
-// Flicker light definition in the level chunk (0x90 bytes).
-struct FlickerDef {
-    Actor base;             // 0x00 (the actor is constructed in place)
-    u8 pad50[0x3C];
-    int model5C;            // 0x5C
-    int unk60;              // 0x60
-    u8 pad64[0x2C];
-};
 
 int FlickerLightMsg(int msg, Msg* m);
 void FlickerLoad(int unused, void* data);
@@ -1931,7 +1949,7 @@ void FlickerLoad(int unused, void* data) {
 // Unlinks pattern `i` from the active list and returns it to the free list.
 static inline void FlickerRelease(int i) {
     FlickerEntry* e = &lbl_80423870[i];
-    e->buf = NULL;
+    e->steps = NULL;
     if (lbl_804D4598 == i)
         lbl_804D4598 = e->next;
     else
@@ -2023,21 +2041,21 @@ int FlickerStart(Msg* m, void* def, int (*cb)(int, int, FlickerEntry*), FlickerE
         return -1;
     e = &lbl_80423870[idx];
     lbl_804D4594 = e->next;
-    e->buf = lbl_80423CB0[idx];
+    e->steps = (FlickerStep*)lbl_80423CB0[idx];
     e->pos = 0;
     e->key = w[3];
-    memcpy(e->buf, lbl_80395154[k].data, lbl_80395154[k].len);
+    memcpy(e->steps, lbl_80395154[k].data, lbl_80395154[k].len);
     e->len = lbl_80395154[k].len;
-    e->params[0] = w[6];
-    e->params[1] = w[7];
-    e->params[2] = w[8];
-    e->params[3] = w[9];
-    e->params[4] = w[10];
-    e->params[5] = w[11];
+    e->timeScale = *(float*)&w[6];
+    e->scale[0] = w[7];
+    e->scale[1] = w[8];
+    e->scale[2] = w[9];
+    e->scale[3] = w[10];
+    e->scale[4] = w[11];
     e->cb = cb;
     e->cbArg = cbArg;
     e->target = w[1];
-    e->owner = (int)def;
+    e->owner = (FlickerDef*)def;
     cur = lbl_804D4598;
     if (cur == -1) {
         lbl_804D4598 = idx;
@@ -2065,8 +2083,253 @@ int FlickerStart(Msg* m, void* def, int (*cb)(int, int, FlickerEntry*), FlickerE
     return idx;
 }
 
-// TODO (not drafted yet, 0xB1C bytes at 0x8007BAAC): advances one flicker pattern by dt, returns 0 when finished.
-int FlickerEntryRun(double dt, FlickerEntry* e);
+int Rand(void);
+
+// Runs the current step of a flicker pattern for dt; returns 0 when the pattern is finished.
+int FlickerEntryRun(double dt, FlickerEntry* e) {
+    FlickerStep* step = &e->steps[e->pos];
+
+    switch (step->op) {
+    case 0:     // jump
+        e->pos = step->i08;
+        return FlickerEntryRun(dt, e);
+    case 1:     // end
+        if (e->cb != NULL)
+            e->cb(0, 0, e->cbArg);
+        return 0;
+    case 8: {   // set a step to random values between the next two steps
+        FlickerStep* dst = &e->steps[step->i08];
+        FlickerStep* lo = &e->steps[e->pos + 1];
+        FlickerStep* hi = &e->steps[e->pos + 2];
+        float timeRange = hi->time - lo->time;
+        int range;
+
+        if (0.0f != timeRange)
+            dst->time = lo->time + Rand() % (int)timeRange;
+        range = hi->i08 - lo->i08;
+        if (range != 0)
+            dst->i08 = lo->i08 + Rand() % range;
+        range = hi->i0C - lo->i0C;
+        if (range != 0)
+            dst->i0C = lo->i0C + Rand() % range;
+        range = hi->i10 - lo->i10;
+        if (range != 0)
+            dst->i10 = lo->i10 + Rand() % range;
+        range = hi->i14 - lo->i14;
+        if (range != 0)
+            dst->i14 = lo->i14 + Rand() % range;
+        range = hi->i18 - lo->i18;
+        if (range != 0)
+            dst->i18 = lo->i18 + Rand() % range;
+        e->pos += 3;
+        return FlickerEntryRun(dt, e);
+    }
+    case 5: {   // copy the next step to a step
+        FlickerStep* dst = &e->steps[step->i08];
+        FlickerStep* src = &e->steps[e->pos + 1];
+
+        dst->time = src->time;
+        dst->i08 = src->i08;
+        dst->i0C = src->i0C;
+        dst->i10 = src->i10;
+        dst->i14 = src->i14;
+        dst->i18 = src->i18;
+        e->pos += 2;
+        return FlickerEntryRun(dt, e);
+    }
+    case 11: {  // set a step to the next step times the caller's scales
+        FlickerStep* dst = &e->steps[step->i08];
+        FlickerStep* src = &e->steps[e->pos + 1];
+
+        if (0.0f != src->time)
+            dst->time = e->timeScale * src->time;
+        if (src->i08 != 0)
+            dst->i08 = e->scale[0] * src->i08;
+        if (src->i0C != 0)
+            dst->i0C = e->scale[1] * src->i0C;
+        if (src->i10 != 0)
+            dst->i10 = e->scale[2] * src->i10;
+        if (src->i14 != 0)
+            dst->i14 = e->scale[3] * src->i14;
+        if (src->i18 != 0)
+            dst->i18 = e->scale[4] * src->i18;
+        e->pos += 2;
+        return FlickerEntryRun(dt, e);
+    }
+    case 2: {   // add to the previous step until it passes the next one
+        FlickerStep* cur = &e->steps[e->pos - 1];
+        FlickerStep* end = &e->steps[e->pos + 1];
+        int done = 0;
+
+        cur->time += step->time;
+        if (step->time < 0.0f) {
+            if (cur->time < end->time)
+                done = 1;
+        } else if (step->time > 0.0f) {
+            if (cur->time > end->time)
+                done = 1;
+        }
+        cur->i08 += step->i08;
+        if (step->i08 < 0) {
+            if (cur->i08 < end->i08)
+                done = 1;
+        } else if (step->i08 > 0) {
+            if (cur->i08 > end->i08)
+                done = 1;
+        }
+        cur->i0C += step->i0C;
+        if (step->i0C < 0) {
+            if (cur->i0C < end->i0C)
+                done = 1;
+        } else if (step->i0C > 0) {
+            if (cur->i0C > end->i0C)
+                done = 1;
+        }
+        cur->i10 += step->i10;
+        if (step->i10 < 0) {
+            if (cur->i10 < end->i10)
+                done = 1;
+        } else if (step->i10 > 0) {
+            if (cur->i10 > end->i10)
+                done = 1;
+        }
+        cur->i14 += step->i14;
+        if (step->i14 < 0) {
+            if (cur->i14 < end->i14)
+                done = 1;
+        } else if (step->i14 > 0) {
+            if (cur->i14 > end->i14)
+                done = 1;
+        }
+        cur->i18 += step->i18;
+        if (step->i18 < 0) {
+            if (cur->i18 < end->i18)
+                done = 1;
+        } else if (step->i18 > 0) {
+            if (cur->i18 > end->i18)
+                done = 1;
+        }
+        if (done == 1)
+            e->pos += 2;
+        else
+            e->pos -= 1;
+        return FlickerEntryRun(dt, e);
+    }
+    case 13: {  // add to the previous step at a rate per unit of time (Q12)
+        FlickerStep* cur = &e->steps[e->pos - 1];
+
+        cur->time = (float)dt - 0.5f;
+        if (step->i08 != 0)
+            cur->i08 += (int)((float)dt * step->i08) / 4096;
+        if (step->i0C != 0)
+            cur->i0C += (int)((float)dt * step->i0C) / 4096;
+        if (step->i10 != 0)
+            cur->i10 += (int)((float)dt * step->i10) / 4096;
+        if (step->i14 != 0)
+            cur->i14 += (int)((float)dt * step->i14) / 4096;
+        if (step->i18 != 0)
+            cur->i18 += (int)((float)dt * step->i18) / 4096;
+        e->pos += 1;
+        return FlickerEntryRun(dt, e);
+    }
+    case 4:     // ask the callback whether to go on
+        if (e->cb != NULL) {
+            if (e->cb(1, 0, e->cbArg) == 0)
+                return 0;
+            return FlickerEntryRun(dt, e);
+        }
+        // fall through
+    case 20:    // turn the owner on or off
+        if (step->i08 != 0) {
+            if (e->owner->enabled == 0) {
+                ActorFn80022D98(&e->owner->base, 1);
+                e->owner->enabled = 1;
+            }
+        } else {
+            if (e->owner->enabled == 1) {
+                ActorFn80022D98(&e->owner->base, 0);
+                e->owner->enabled = 0;
+            }
+        }
+        e->pos += 1;
+        return FlickerEntryRun(dt, e);
+    case 21:
+        e->owner->kind = 0;
+        e->owner->p1[0] = step->i10;
+        e->owner->p1[1] = step->i14;
+        e->owner->p1[2] = step->i18;
+        break;
+    case 22:
+        e->owner->kind = 1;
+        e->owner->p1[0] = step->i10;
+        e->owner->p1[1] = step->i14;
+        e->owner->p1[2] = step->i18;
+        break;
+    case 23:
+        e->owner->kind = 2;
+        e->owner->p1[0] = step->i10;
+        e->owner->p1[1] = step->i14;
+        e->owner->p1[2] = step->i18;
+        e->owner->p2[0] = step->i10 / 2;
+        e->owner->p2[1] = step->i14 / 2;
+        e->owner->p2[2] = step->i18 / 2;
+        break;
+    case 24:
+        e->owner->kind = 3;
+        e->owner->p1[0] = step->i10;
+        e->owner->p1[1] = step->i14;
+        e->owner->p1[2] = step->i18;
+        e->owner->p2[0] = step->i10 / 2;
+        e->owner->p2[1] = step->i14 / 2;
+        e->owner->p2[2] = step->i18 / 2;
+        break;
+    case 25:
+        e->owner->kind = 4;
+        break;
+    case 26:
+        e->owner->kind = 0x45;
+        e->owner->p1[0] = step->i08 / 32;
+        break;
+    case 27: {
+        float level = step->i0C * (fn_800A1624(step->i08) / 4096.0f) / 4096.0f;
+
+        e->owner->kind = 0x45;
+        e->owner->p1[0] = (int)(127.0f * level);
+        break;
+    }
+    case 28:
+        e->owner->kind = 0x47;
+        e->owner->p1[0] = step->i08;
+        break;
+    case 29: {
+        float level = step->i0C * ((fn_800A1624(step->i08) + 0x1000) / 8192.0f) / 4096.0f;
+
+        e->owner->kind = 0x47;
+        e->owner->p1[0] = (int)(7.0f * level) + 2;
+        break;
+    }
+    case 30:
+        e->owner->kind = 0x46;
+        e->owner->p1[0] = step->i08;
+        e->owner->p1[1] = step->i0C;
+        break;
+    case 31:
+        e->owner->kind = 0x48;
+        e->owner->p1[0] = step->i08;
+        e->owner->p1[1] = step->i0C;
+        break;
+    }
+
+    step->time -= (float)dt;
+    if (step->time < 0.0f) {
+        dt = -step->time;
+        step->time = 0.0f;
+        e->pos += 1;
+        if (dt > 1.0f)
+            return FlickerEntryRun(dt, e);
+    }
+    return 1;
+}
 
 struct Particle;
 int ParticleStep(double dt, Particle* p, u32 mask);
