@@ -1313,10 +1313,9 @@ int fn_80200670(int title) {
 }
 // 0x80200D28 state update: fades the first pending entry from its "new" colour to the "done" colour.
 int fn_80200D28(float dt) {
-    int i;
     u8 fr, fg, fb, tr, tg, tb;
 
-    for (i = 0; i < lbl_804D5380->Count() && i < 1; i++) {
+    for (int i = 0; i < lbl_804D5380->Count() && i < 1; i++) {
         ObjEntry* e = &lbl_8049D6C0[*(int*)lbl_804D5380->mUnk0C];
         e->flag = (float)e->flag + dt;
         float t = ((float)e->flag - lbl_804D338C) / lbl_804D3388;
