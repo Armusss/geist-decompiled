@@ -128,9 +128,9 @@ struct Msg411 {
     /*0x00*/ int unk00;
     /*0x04*/ int id;
     /*0x08*/ u8 unk08[0x34 - 0x08];
-    /*0x34*/ u32 x;
-    /*0x38*/ u32 y;
-    /*0x3C*/ u32 z;
+    /*0x34*/ int x;
+    /*0x38*/ int y;
+    /*0x3C*/ int z;
 };
 
 // Reply to message 0x400 sent to a potential collision target.
@@ -628,6 +628,8 @@ void StoneMenActorInit(void* unused, void* owner)
 
 // State message handler for the stone men: handles the walk/jump messages,
 // the stun and laser messages, and the fall-damage message.
+static inline float Clamp(float x, float lo, float hi) { return (x < lo) ? lo : (x > hi) ? hi : x; }
+
 int StoneMenStateMessage(int msg, void* owner)
 {
     Actor* self;
@@ -656,6 +658,11 @@ int StoneMenStateMessage(int msg, void* owner)
     ctrl = self->control;
 
     switch (msg) {
+    case 0x1B84833F:
+        lbl_803C51F8[ctrl->state].fn08((Actor*)owner, ctrl->pending);
+        lbl_803C51F8[ctrl->pending].fn04((Actor*)owner);
+        break;
+
     case 0x20EE36:
     case 0xF829DB93:
         if (fn_8016325C(self->field894) == 4) {
@@ -666,11 +673,6 @@ int StoneMenStateMessage(int msg, void* owner)
         }
         break;
 
-    case 0x1B84833F:
-        lbl_803C51F8[ctrl->state].fn08(self, ctrl->pending);
-        lbl_803C51F8[ctrl->pending].fn04(self);
-        break;
-
     case 0x395E188C:
     case 0xF2BB5A17:
     case 0xB8834E2B:
@@ -679,21 +681,21 @@ int StoneMenStateMessage(int msg, void* owner)
         f31 = fn_800CC2D0(self, 1, 0, 0);
         if (msg == 0x395E188C) {
             f30 = lbl_804D3B58;
-            m.x = lbl_804D3BD4;
+            m.id = lbl_804D3BD4;
             f29 = lbl_804D3B5C;
         } else if (msg == 0xF2BB5A17) {
             f30 = lbl_804D3B58;
-            m.x = lbl_804D3BD8;
+            m.id = lbl_804D3BD8;
             f29 = lbl_804D3B5C;
         } else if (msg == 0xB8834E2B) {
             flag = 1;
             f30 = lbl_804D3B60;
-            m.x = lbl_804D3BD4;
+            m.id = lbl_804D3BD4;
             f29 = lbl_804D3B64;
         } else if (msg == 0x583CD858) {
             flag = 1;
             f30 = lbl_804D3B60;
-            m.x = lbl_804D3BD8;
+            m.id = lbl_804D3BD8;
             f29 = lbl_804D3B64;
         }
         SendMsg(self->field038, 0x411, &m);
@@ -707,7 +709,7 @@ int StoneMenStateMessage(int msg, void* owner)
                            6000.0f, 0.75f, 0.4f,
                            200.0f);
         fn_8016F120(lbl_804D3BEC, &self->field024);
-        if (ctrl->field14 == 0 || flag) {
+        if (ctrl->field14 == 0 || flag == 1) {
             fn_802D1640(self, &vec, 0xE0490B9B, 0, 0, f30, f29,
                         lbl_804D3B68, lbl_804D3B6C,
                         0.0f, 0.0f, 0.0f,
@@ -720,11 +722,7 @@ int StoneMenStateMessage(int msg, void* owner)
         rel.z = player->z - vec.z;
         t = fn_800E1020(&rel);
         t = 1.0f - (t - lbl_804D3B94) / (lbl_804D3B98 - lbl_804D3B94);
-        if (t < 0.0f) {
-            t = 0.0f;
-        } else if (t > 1.0f) {
-            t = 1.0f;
-        }
+        t = Clamp(t, 0.0f, 1.0f);
         a1 = (int)(t * (lbl_804D3BA0 - lbl_804D3B9C) + lbl_804D3B9C);
         a2 = (int)(t * (lbl_804D3BA8 - lbl_804D3BA4) + lbl_804D3BA4);
         fn_800C5E00(player->field248, 1, a1, a2, 0);
@@ -1358,7 +1356,6 @@ extern "C" int rand(void);
 // pattern of these helpers (both values loaded first, then one branch per select).
 static inline float Min(float a, float b) { return (a < b) ? a : b; }
 static inline float Max(float a, float b) { return (a > b) ? a : b; }
-static inline float Clamp(float x, float lo, float hi) { return (x < lo) ? lo : (x > hi) ? hi : x; }
 
 // Shared per-tick state update: aims the actor, drives the animation and the
 // model matrix, integrates the turn/lean rates of the current state and
