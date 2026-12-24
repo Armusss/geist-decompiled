@@ -1099,6 +1099,38 @@ extern "C" void fn_801D8FC8();
 extern "C" void fn_8010F7EC();
 extern "C" void fn_800097F0();
 
+// Clears the alpha and depth behind a HUD model with a quad far away. Inline in retail: fn_80164138 and fn_8016A3D0
+// have this block with the same two colour constants (0x804D7EE8, 0x804D7EEC) and different sizes, and their colour
+// slots ascend (an inline's locals; docs/matching-tricks.md).
+static inline void HudClearView(HudCamera* camera, float size) {
+    GXColor maskColor = { 0xFF, 0xFF, 0xFF, 0x00 };
+    GXColor restoreColor = { 0xFF, 0xFF, 0xFF, 0xFF };
+    Mtx34 viewMtx;
+    fn_8004320C(camera, &viewMtx);
+    fn_80009324(&viewMtx, 0);
+    GfxSetVtxDesc(5);
+    GfxSetMaterial(0);
+    GXSetTevKColor(GX_KCOLOR0, maskColor);
+    fn_8010CF00();
+    fn_801D8A68(1);
+    GXSetAlphaUpdate(1);
+    GXSetColorUpdate(0);
+    GfxSetCullMode(0);
+    GXSetZMode(1, GX_ALWAYS, 1);
+    GXBegin(GX_QUADS, GX_VTXFMT5, 4);
+    GXPosition3f32(-size, 65535.0f, -size);
+    GXPosition3f32(-size, 65535.0f, size);
+    GXPosition3f32(size, 65535.0f, size);
+    GXPosition3f32(size, 65535.0f, -size);
+    GXSetTevKColor(GX_KCOLOR0, restoreColor);
+    GXSetAlphaUpdate(1);
+    GXSetColorUpdate(1);
+    fn_8000FF7C();
+    fn_801D8FC8();
+    fn_8010F7EC();
+    fn_800097F0();
+}
+
 // Camera message 0x1C01 (0x30 bytes): `mask` selects the fields to fill (0x40: the view). As in FearActor.
 struct CameraQuery {
     int unk00;                // 0x00
@@ -1167,32 +1199,7 @@ extern "C" void fn_80164138(Hud* hud, int arg) {
         fn_8010FE6C(owner);
     }
     if (owner->unk26E4 != 0 && (int)((u32)owner->unk26E4->id >> 24) == 1 && owner->unk26E4->unk84->unkE4 != -1) {
-        GXColor maskColor = { 0xFF, 0xFF, 0xFF, 0x00 };
-        GXColor restoreColor = { 0xFF, 0xFF, 0xFF, 0xFF };
-        Mtx34 viewMtx;
-        fn_8004320C(&lbl_8046E37C, &viewMtx);
-        fn_80009324(&viewMtx, 0);
-        GfxSetVtxDesc(5);
-        GfxSetMaterial(0);
-        GXSetTevKColor(GX_KCOLOR0, maskColor);
-        fn_8010CF00();
-        fn_801D8A68(1);
-        GXSetAlphaUpdate(1);
-        GXSetColorUpdate(0);
-        GfxSetCullMode(0);
-        GXSetZMode(1, GX_ALWAYS, 1);
-        GXBegin(GX_QUADS, GX_VTXFMT5, 4);
-        GXPosition3f32(-10000.0f, 65535.0f, -10000.0f);
-        GXPosition3f32(-10000.0f, 65535.0f, 10000.0f);
-        GXPosition3f32(10000.0f, 65535.0f, 10000.0f);
-        GXPosition3f32(10000.0f, 65535.0f, -10000.0f);
-        GXSetTevKColor(GX_KCOLOR0, restoreColor);
-        GXSetAlphaUpdate(1);
-        GXSetColorUpdate(1);
-        fn_8000FF7C();
-        fn_801D8FC8();
-        fn_8010F7EC();
-        fn_800097F0();
+        HudClearView(&lbl_8046E37C, 10000.0f);
         fn_80168988(owner->unk64, 0xFF, owner->unk1418, owner->unk12C);
     }
     int gun;
@@ -1208,7 +1215,7 @@ extern "C" void fn_80164138(Hud* hud, int arg) {
         for (int i = 0; i < 4; i++) {
             if (e->unk14[i] > 0.0f) {
                 GhostShotDrawBeam(tex, angles[i], 1.0f, 1.0f, 1.0f, 1.0f, x[i], y[i], l.w, l.h, l.r, l.g, l.b,
-                                  l.a * (e->unk14[i] / 1000.0f));
+                                  (u8)(int)(l.a * (e->unk14[i] / 1000.0f)));
             }
         }
     }
@@ -1231,7 +1238,7 @@ extern "C" void fn_80164138(Hud* hud, int arg) {
             int count = fn_800F7D28(emitter, lbl_803A7B78[i].row);
             float ratio = count / fn_800F7920(lbl_803A7B78[i].row, 0xB7EA3D94);
             GhostShotDrawSprite(lbl_803A7B78[i].tex, row.x, row.y + (int)offset, row.w, row.w, row.r, row.g, row.b,
-                                row.a * ratio, 1.0f, 1.0f, 1.0f, 1.0f);
+                                (u8)(int)(row.a * ratio), 1.0f, 1.0f, 1.0f, 1.0f);
             offset += 1.4f * row.w;
         }
     }
@@ -1240,7 +1247,7 @@ extern "C" void fn_80164138(Hud* hud, int arg) {
         (owner->unk7D0 == 1 || !PlayerInHost((Actor*)owner)) && HudBlockReady(owner, owner->elem.ready) &&
         !fn_8020B97C(owner) && (!fn_801E65E8() || fn_802A1D04() != 0)) {
         GhostShotDrawSprite(e->unk84, 320, 240, 64, 64, owner->unk1CE4[0], owner->unk1CE4[1], owner->unk1CE4[2],
-                            255.0f * fn_8013E988(), 1.0f, 1.0f, 1.0f, 1.0f);
+                            (u8)(int)(255.0f * fn_8013E988()), 1.0f, 1.0f, 1.0f, 1.0f);
     }
     switch (fn_802A1D04()) {
     case 1:
@@ -1812,7 +1819,7 @@ extern "C" void fn_80165DB4(Hud* hud, HudElem* e, int view) {
     }
     fn_8013EB40(0x08F12AC2, &l);
     GhostShotDrawBeam(AssetFind(0xF2E2BEB8, 0xB598594C), 0.75f, 0.5f, 1.0f, 1.0f, 1.0f, l.x, l.y, l.w, l.h, l.r, l.g,
-                      l.b, l.a * 0.5f);
+                      l.b, (u8)(int)(l.a * 0.5f));
     if (hud->unk26E4 != 0 && hud->unk26C8 != 0 &&
         (hud->unk26C8->unk00 == 0x1091C || hud->unk26C8->unk00 == 0xA7F71344)) {
         hostAction = 1;
@@ -1830,7 +1837,7 @@ extern "C" void fn_80165DB4(Hud* hud, HudElem* e, int view) {
         if (text >= 0) {
             unsigned long action = e->unk3C;
             HudTarget* target = hud->unk1D68;
-            if (action != 0x1379C466 && action != 0x7F044060 && action != 0xA53F7E23 && action != 0x57C7DC37) {
+            if (action != 0x1379C466 && action != 0x7F044060 && action != 0xA53F7E23 && action != 0x57C8DC37) {
                 e->unkB8.target = 1.0f;
             } else if (target != 0 && GhostSlotCanPossess((GhostSlot*)&hud->unk26E0, (GhostActor*)target)) {
                 e->unkB8.target = 1.0f;
@@ -2607,32 +2614,7 @@ extern "C" void fn_8016A3D0(int index, int alpha, int anim, int view, int split)
         fn_800071CC(l.x, l.y);
         fn_800C6834(lbl_8046E2CC[view]);
         fn_800C5E9C(0);
-        GXColor restoreColor = { 0xFF, 0xFF, 0xFF, 0xFF };
-        GXColor maskColor = { 0xFF, 0xFF, 0xFF, 0xFF };
-        float viewMtx[4][4];
-        fn_8004320C(&lbl_8046E14C[view], (Mtx34*)viewMtx);
-        fn_80009324((Mtx34*)viewMtx, 0);
-        GfxSetVtxDesc(5);
-        GfxSetMaterial(0);
-        GXSetTevKColor(GX_KCOLOR0, maskColor);
-        fn_8010CF00();
-        fn_801D8A68(1);
-        GXSetAlphaUpdate(1);
-        GXSetColorUpdate(0);
-        GfxSetCullMode(0);
-        GXSetZMode(1, GX_ALWAYS, 1);
-        GXBegin(GX_QUADS, GX_VTXFMT5, 4);
-        GXPosition3f32(-32767.0f, 65535.0f, -32767.0f);
-        GXPosition3f32(-32767.0f, 65535.0f, 32767.0f);
-        GXPosition3f32(32767.0f, 65535.0f, 32767.0f);
-        GXPosition3f32(32767.0f, 65535.0f, -32767.0f);
-        GXSetTevKColor(GX_KCOLOR0, restoreColor);
-        GXSetAlphaUpdate(1);
-        GXSetColorUpdate(1);
-        fn_8000FF7C();
-        fn_801D8FC8();
-        fn_8010F7EC();
-        fn_800097F0();
+        HudClearView(&lbl_8046E14C[view], 32767.0f);
 
         char* pose;
         lbl_804D4ED0 = ModelBoneCount(model);
