@@ -599,6 +599,24 @@ int fn_8002CD5C(int index, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3* axisZ, V
                 int max);
 void fn_8001B5E8(IBox* out, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3* axisZ, Vec3* delta);
 }
+
+// The hit filter at the end of each cast query (retail repeats the block in all of them).
+static inline int CastFilterHits(int (*filter)(void*, int), int arg) {
+    if (filter != 0) {
+        int result = 0;
+        int k;
+
+        for (k = 0; k < lbl_804D4268; k++) {
+            result |= filter(&((CastHit*)lbl_804D4264)[k].info, arg);
+            if (result & 1) {
+                return 1;
+            }
+        }
+        return (result >> 1) & 1;
+    }
+    return lbl_804D4268 > 0;
+}
+
 extern "C" void fn_8001A684(Room* room, CastQuery* q, int* count, int flags);
 extern "C" int fn_8001AAB8(int portal, CastQuery* q, int* count, int flags);
 
@@ -690,18 +708,7 @@ extern "C" int fn_8001A30C(int self, Vec3* pos, Vec3* move, int flags, int (*fil
         }
     }
 
-    if (filter != 0) {
-        int k;
-        int result = 0;
-        for (k = 0; k < lbl_804D4268; k++) {
-            result |= filter(&((CastHit*)lbl_804D4264)[k].info, arg);
-            if (result & 1) {
-                return 1;
-            }
-        }
-        return (result >> 1) & 1;
-    }
-    return lbl_804D4268 > 0;
+    return CastFilterHits(filter, arg);
 }
 
 // What an actor's query callback is given: message 3 (sphere cast) and 4 (box cast).
@@ -908,18 +915,7 @@ extern "C" int fn_8001ACD4(int self, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3
         }
     }
 
-    if (filter != 0) {
-        int k;
-        int result = 0;
-        for (k = 0; k < lbl_804D4268; k++) {
-            result |= filter(&((CastHit*)lbl_804D4264)[k].info, arg);
-            if (result & 1) {
-                return 1;
-            }
-        }
-        return (result >> 1) & 1;
-    }
-    return lbl_804D4268 > 0;
+    return CastFilterHits(filter, arg);
 }
 
 // Asks the actors of a room near the swept ellipsoid for their contacts.
