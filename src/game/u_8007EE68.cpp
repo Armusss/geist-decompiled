@@ -93,21 +93,7 @@ struct Font {
     int prev;          // 0x40
 };
 
-struct FontDesc {
-    int unk0;          // 0x00
-    int target;        // 0x04
-    int unk8;          // 0x08
-    int layer;         // 0x0C
-    int id;            // 0x10
-    const char* name;  // 0x14
-    float scale;       // 0x18
-    int a;             // 0x1C
-    int b;             // 0x20
-    int c;             // 0x24
-    int d;             // 0x28
-    int e;             // 0x2C
-    int handle;        // 0x30
-};
+#include "game/fontdesc.h"
 
 struct FontDef {
     const char* name;
