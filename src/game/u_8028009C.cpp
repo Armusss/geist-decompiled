@@ -1711,7 +1711,6 @@ extern int gCheatCount;         // 0x804D55E8
 // Builds the unlock bitsets of the extras menu (bonus, art, music, movies, secrets, cheats)
 // from the variable tables and looks up the menu sounds and arrow textures.
 void fn_802846F0(void) {
-    int bytes;
     int i;
     gMenuFxMove = FxFind("Navigate");
     gMenuFxSelect = FxFind("Select");
@@ -1722,7 +1721,7 @@ void fn_802846F0(void) {
     lbl_804A3278[3] = AssetFind(0xF2E2BEB8, 0x66979E2C);
     if (gBonusBits == NULL && VarExists(0x5E130113, 0, 0) != 0) {
         gBonusCount = VarGroupObjCount(0x5E130113);
-        bytes = ((gBonusCount + 0x1F) / 32) * 4;
+        int bytes = ((gBonusCount + 0x1F) / 32) * 4;
         gBonusCountB = gBonusCount;
         gBonusCount2 = gBonusCount;
         gBonusBits = (u32*)VAlloc(bytes);
@@ -1747,7 +1746,7 @@ void fn_802846F0(void) {
     if (gArtBitsB == NULL && VarExists(0x80EDD05C, 0, 0) != 0) {
         int skipped = 0;
         gArtCountB = VarGroupObjCount(0x80EDD05C);
-        bytes = ((gArtCountB + 0x1F) / 32) * 4;
+        int bytes = ((gArtCountB + 0x1F) / 32) * 4;
         gArtCountA = gArtCountB;
         gArtBitsB = (u32*)VAlloc(bytes);
         gArtBitsA = (u32*)VAlloc(bytes);
@@ -1776,7 +1775,7 @@ void fn_802846F0(void) {
     }
     if (gMusicBits == NULL && VarExists(0x258124CE, 0, 0) != 0) {
         gMusicCount = VarGroupObjCount(0x258124CE);
-        bytes = ((gMusicCount + 0x1F) / 32) * 4;
+        int bytes = ((gMusicCount + 0x1F) / 32) * 4;
         gMusicBits = (u32*)VAlloc(bytes);
         for (i = 0; i < gMusicCount; i++) {
             const char* d = VarObjData(0x258124CE, i);
@@ -1790,7 +1789,7 @@ void fn_802846F0(void) {
     }
     if (gMovieBits == NULL && VarExists(0xD8E68AB7, 0, 0) != 0) {
         gMovieCount = VarGroupObjCount(0xD8E68AB7);
-        bytes = ((gMovieCount + 0x1F) / 32) * 4;
+        int bytes = ((gMovieCount + 0x1F) / 32) * 4;
         gMovieBits = (u32*)VAlloc(bytes);
         for (i = 0; i < gMovieCount; i++) {
             const char* d = VarObjData(0xD8E68AB7, i);
@@ -1805,7 +1804,7 @@ void fn_802846F0(void) {
     }
     if (gSecretBits == NULL && VarExists(0x5EB7A22E, 0, 0) != 0) {
         gSecretCount = VarGroupObjCount(0x5EB7A22E);
-        bytes = ((gSecretCount + 0x1F) / 32) * 4;
+        int bytes = ((gSecretCount + 0x1F) / 32) * 4;
         gSecretBits = (u32*)VAlloc(bytes);
         for (i = 0; i < gSecretCount; i++) {
             const char* d = VarObjData(0x5EB7A22E, i);
@@ -1819,7 +1818,7 @@ void fn_802846F0(void) {
     }
     if (gCheatBits == NULL && VarExists(0x872E838C, 0, 0) != 0) {
         gCheatCount = VarGroupObjCount(0x872E838C);
-        bytes = ((gCheatCount + 0x1F) / 32) * 4;
+        int bytes = ((gCheatCount + 0x1F) / 32) * 4;
         gCheatBits = (u32*)VAlloc(bytes);
         if (gCheatBits != NULL) {
             memset(gCheatBits, 0, bytes);
