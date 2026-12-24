@@ -502,6 +502,12 @@ int RideApplyDamage(void* argp)
     return 1;
 }
 
+// The step limiters of RideHostUpdate: retail uses the same branch shape for the blend factor and the pitch,
+// in both halves of the function.
+static inline f32 RideClamp(f32 v, f32 lo, f32 hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
 // Per-frame update of the four primary part visuals: toggles each part's node,
 // fades a part out while its respawn timer runs down and drives the behaviour
 // type state machine (enter type 3, idle, then update/transition).
@@ -528,12 +534,7 @@ int RideUpdatePartVisuals(void* argp)
             }
         }
         if (beh->value[i + 4] > 0.0f) {
-            f32 t = 3.0f * (beh->value[i + 4] / lbl_804D3D0C);
-            if (t < 0.0f) {
-                t = 0.0f;
-            } else if (t > 1.0f) {
-                t = 1.0f;
-            }
+            f32 t = RideClamp(3.0f * (beh->value[i + 4] / lbl_804D3D0C), 0.0f, 1.0f);
             f32 r = fn_800A1394(9e+01f * t);
             u8 shade = (u8)(s32)(255.0f * (1.0f - r));
             fn_80037EC0(a->model, show[i], 1, 0xFF, shade, shade, 0xFF);
@@ -551,7 +552,7 @@ int RideUpdatePartVisuals(void* argp)
     }
 
     if (HasCondition(a->unk270, 0x1C) != 0 ||
-        (fn_8008EA9C(a->unk0D4, 0) != 0 && fn_8008EA9C(a->unk0D4, 0) != 2)) {
+        fn_8008EA9C(a->unk0D4, 0) == 0 || fn_8008EA9C(a->unk0D4, 0) == 2) {
         if (HasCondition(a->unk270, 0xD) == 0 && HasCondition(a->unk270, 9) == 0 &&
             HasCondition(a->unk270, 0xA) == 0 && HasCondition(a->unk270, 0xB) == 0) {
             types[beh->type].unk04(a);
@@ -983,12 +984,6 @@ int RideEnterIdleType(void* argp)
 
     RidePlayTypeAnim(a, -1);
     return 1;
-}
-
-// The step limiters of RideHostUpdate: retail uses the same branch shape for the blend factor and the pitch,
-// in both halves of the function.
-static inline f32 RideClamp(f32 v, f32 lo, f32 hi) {
-    return v < lo ? lo : (v > hi ? hi : v);
 }
 
 // Per-frame ride pose/physics update: turns by the steering input, follows the animation and writes the
