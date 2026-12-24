@@ -672,20 +672,20 @@ int CrouchUpdateCower(Actor* a) {
         return 0;
     }
     b = a->beh;
-    if (HasCondition(a->flags, 9) == 0 || HasCondition(a->flags, 10) != 0 || HasCondition(a->flags, 0xB) != 0) {
-        if (HasCondition(a->flags, 4) != 0 && HasCondition(a->flags, 9) == 0 &&
-            HasCondition(a->flags, 10) == 0 && b->state != 7) {
-            if (b->timer2 <= 0.0f) {
-                ConditionSetBit(a->flags, 4, 0);
-                if (b->state != 0) {
-                    fn_801BE5D4(a);
-                }
+    if (HasCondition(a->flags, 9) != 0 && HasCondition(a->flags, 10) == 0 && HasCondition(a->flags, 0xB) == 0) {
+        return 8;
+    }
+    if (HasCondition(a->flags, 4) != 0 && HasCondition(a->flags, 9) == 0 && HasCondition(a->flags, 10) == 0 &&
+        b->state != 7) {
+        if (b->timer2 <= 0.0f) {
+            ConditionSetBit(a->flags, 4, 0);
+            if (b->state != 0) {
+                fn_801BE5D4(a);
             }
         }
-        CrouchAdvance(a);
-        return b->state;
     }
-    return 8;
+    CrouchAdvance(a);
+    return b->state;
 }
 
 // 0x801F8E44: update for the wait states.
@@ -749,10 +749,10 @@ int CrouchEnterHit(Actor* a) {
     ConditionSetBit(a->flags, 0, 1);
     ConditionSetBit(a->flags, 9, 1);
     if (a->unk5F0 == 0 || fn_80212730(a->handle) != -1) {
-        if ((b->flags & 8) == 0) {
-            CrouchPlayAnim(a, 0);
-        } else {
+        if ((b->flags & 8) != 0) {
             CrouchPlayAnim(a, 1);
+        } else {
+            CrouchPlayAnim(a, 0);
         }
     }
     return 1;
@@ -799,10 +799,10 @@ int CrouchEnterState5(Actor* a) {
     b->next = 2;
     a->unk26C = 0;
     b->flags &= ~4;
-    if ((b->flags & 8) == 0) {
-        CrouchPlayAnim(a, 0);
-    } else {
+    if ((b->flags & 8) != 0) {
         CrouchPlayAnim(a, 1);
+    } else {
+        CrouchPlayAnim(a, 0);
     }
     return 1;
 }
@@ -818,10 +818,10 @@ int CrouchEnterState4(Actor* a) {
     b->next = 4;
     a->unk26C = 0;
     b->flags &= ~4;
-    if ((b->flags & 8) == 0) {
-        CrouchPlayAnim(a, 0);
-    } else {
+    if ((b->flags & 8) != 0) {
         CrouchPlayAnim(a, 1);
+    } else {
+        CrouchPlayAnim(a, 0);
     }
     ConditionSetBit(a->flags, 8, 0);
     return 1;

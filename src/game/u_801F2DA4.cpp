@@ -291,8 +291,7 @@ inline void FearPlayAnim(Actor* a, int variant, int mode) {
     }
     if (variant < 0) {
         int count = AnimBankGetSetCount(b->hash, b->animSet, gFearStates[b->state].hash);
-        variant = rand();
-        variant = variant - (variant / count) * count;
+        variant = rand() % count;
     }
     anim = fn_800A1BC8(b->hash, b->animSet, gFearStates[b->state].hash, variant, 0);
     if (fn_8008E7D0() != 0) {
@@ -754,18 +753,18 @@ int FearUpdateCower(Actor* a) {
         return 0;
     }
     b = a->beh;
-    if (HasCondition(a->flags, 9) == 0 || HasCondition(a->flags, 10) != 0 || HasCondition(a->flags, 0xB) != 0) {
-        if (HasCondition(a->flags, 4) != 0 && HasCondition(a->flags, 9) == 0 &&
-            HasCondition(a->flags, 10) == 0 && b->state != 8) {
-            if (b->timer2 <= 0.0f) {
-                ConditionSetBit(a->flags, 4, 0);
-                fn_801BE5D4(a);
-            }
-        }
-        FearAdvance(a);
-        return b->state;
+    if (HasCondition(a->flags, 9) != 0 && HasCondition(a->flags, 10) == 0 && HasCondition(a->flags, 0xB) == 0) {
+        return 9;
     }
-    return 9;
+    if (HasCondition(a->flags, 4) != 0 && HasCondition(a->flags, 9) == 0 && HasCondition(a->flags, 10) == 0 &&
+        b->state != 8) {
+        if (b->timer2 <= 0.0f) {
+            ConditionSetBit(a->flags, 4, 0);
+            fn_801BE5D4(a);
+        }
+    }
+    FearAdvance(a);
+    return b->state;
 }
 
 // 0x801F3ED0: update for the idle states.
@@ -776,33 +775,33 @@ int FearUpdateWait(Actor* a) {
     }
     b = a->beh;
     FearAdvance(a);
-    if (HasCondition(a->flags, 9) == 0 || HasCondition(a->flags, 10) != 0 || HasCondition(a->flags, 0xB) != 0) {
-        if (HasCondition(a->flags, 4) != 0 && HasCondition(a->flags, 9) == 0 &&
-            HasCondition(a->flags, 10) == 0 && b->timer2 <= 0.0f) {
-            ConditionSetBit(a->flags, 4, 0);
-            fn_801BE5D4(a);
-        }
-        if (Fn800F7DEC(a->unk8EC, a->unk8F0, 0x20EE36, a->handle, 0) != -0x3F413082 &&
-            Fn800F7DEC(a->unk8EC, a->unk8F0, 0xF829DB93, a->handle, 0) != -0x3F413082) {
-            if ((b->flags & 1) != 0) {
-                return 1;
-            }
-            if (b->state != 3) {
-                if (HasCondition(a->flags, 0x1A) == 0) {
-                    b->timer -= a->dt;
-                    if (b->timer <= 0.0f) {
-                        return 3;
-                    }
-                }
-                if (MemFlagIsSet(a->flags, 3) != 0) {
-                    return 4;
-                }
-            }
-            return b->state;
-        }
+    if (HasCondition(a->flags, 9) != 0 && HasCondition(a->flags, 10) == 0 && HasCondition(a->flags, 0xB) == 0) {
+        return 9;
+    }
+    if (HasCondition(a->flags, 4) != 0 && HasCondition(a->flags, 9) == 0 && HasCondition(a->flags, 10) == 0 &&
+        b->timer2 <= 0.0f) {
+        ConditionSetBit(a->flags, 4, 0);
+        fn_801BE5D4(a);
+    }
+    if (Fn800F7DEC(a->unk8EC, a->unk8F0, 0x20EE36, a->handle, 0) == -0x3F413082 ||
+        Fn800F7DEC(a->unk8EC, a->unk8F0, 0xF829DB93, a->handle, 0) == -0x3F413082) {
         return 7;
     }
-    return 9;
+    if ((b->flags & 1) != 0) {
+        return 1;
+    }
+    if (b->state != 3) {
+        if (HasCondition(a->flags, 0x1A) == 0) {
+            b->timer -= a->dt;
+            if (b->timer <= 0.0f) {
+                return 3;
+            }
+        }
+        if (MemFlagIsSet(a->flags, 3) != 0) {
+            return 4;
+        }
+    }
+    return b->state;
 }
 
 // 0x801F4098: enter the dead state.
@@ -839,14 +838,14 @@ int FearEnterHit(Actor* a) {
     ConditionSetBit(a->flags, 9, 1);
     if (a->unk5F0 == 0 || fn_80212730(a->handle) != -1) {
         b->flags |= 4;
-        if (prev - 4U < 2 || prev == 6) {
-            if ((b->flags & 8) == 0) {
-                FearPlayAnim(a, 2, 9);
-            } else {
+        if (prev == 4 || prev == 5 || prev == 6) {
+            if ((b->flags & 8) != 0) {
                 FearPlayAnim(a, 3, 9);
+            } else {
+                FearPlayAnim(a, 2, 9);
             }
         } else {
-            FearPlayAnim(a, RandBit(), 9);
+            FearPlayAnim(a, rand() % 2, 9);
         }
     }
     return 1;
@@ -855,21 +854,19 @@ int FearEnterHit(Actor* a) {
 // 0x801F4674: enter the stagger state.
 int FearEnterStagger(Actor* a) {
     FearBeh* b;
-    int prev;
     int variant;
     if (a == 0) {
         return 0;
     }
     b = a->beh;
-    prev = b->state;
-    if (prev == 4 || prev == 5 || prev == 6) {
-        if ((b->flags & 8) == 0) {
-            variant = 2;
-        } else {
+    if (b->state == 4 || b->state == 5 || b->state == 6) {
+        if ((b->flags & 8) != 0) {
             variant = 3;
+        } else {
+            variant = 2;
         }
     } else {
-        variant = RandBit();
+        variant = rand() % 2;
     }
     b->next = b->state;
     b->state = 8;
@@ -908,10 +905,10 @@ int FearEnterState6(Actor* a) {
     b->next = 2;
     a->unk26C = 0;
     b->flags |= 4;
-    if ((b->flags & 8) == 0) {
-        FearPlayAnim(a, 0, 9);
-    } else {
+    if ((b->flags & 8) != 0) {
         FearPlayAnim(a, 1, 9);
+    } else {
+        FearPlayAnim(a, 0, 9);
     }
     return 1;
 }
@@ -927,10 +924,10 @@ int FearEnterState5(Actor* a) {
     b->next = 5;
     a->unk26C = 0;
     b->flags |= 4;
-    if ((b->flags & 8) == 0) {
-        FearPlayAnim(a, 0, 9);
-    } else {
+    if ((b->flags & 8) != 0) {
         FearPlayAnim(a, 1, 9);
+    } else {
+        FearPlayAnim(a, 0, 9);
     }
     ConditionSetBit(a->flags, 8, 0);
     return 1;
