@@ -2885,11 +2885,38 @@ extern "C" int fn_80168BB8(Hud* hud, HudElem* e, int arg, int view) {
 
 // TODO (not drafted yet, 0x158 bytes at 0x801633FC): HUD marker sprite by player kind
 extern "C" void fn_801633FC(u32 id, float* color, int arg);
-// TODO (not drafted yet, 0x168 bytes at 0x80169FF0)
-extern "C" void fn_80169FF0();
 extern int lbl_804D4ED8;     // view mode: 1 rigid, 2 off (see modeNames)
 extern float lbl_804D4EE4;   // damping factor
 extern float lbl_804D2F9C;   // 500.0f
+
+// Sets the weapon view and its four cameras to their defaults.
+extern "C" void fn_80169FF0(void) {
+    lbl_804D4ED8 = 0;
+    lbl_804D2F9C = 500.0f;
+    lbl_804D4EE4 = 0.15f;
+    lbl_803A7BFC[2] = -446;
+    lbl_803A7BFC[0] = 0;
+    lbl_803A7BFC[1] = -2048;
+    lbl_804D4EE8 = 200;
+    lbl_804D4EEC = 92;
+    lbl_804D4EF0 = 256;
+    lbl_804D4EF4 = -140;
+    lbl_804D4EE0 = 2968.0f;
+    lbl_804D4EF8 = 286;
+    lbl_804D4EFC = -124;
+    fn_8016A158(0, 0);
+    lbl_8046E36C[0] = fn_800C6AE8(&lbl_8046E30C, 0, 0, 0);
+    lbl_8046E36C[1] = fn_800C6AE8(&lbl_8046E30C, 0, 0, 1);
+    lbl_8046E36C[2] = fn_800C6AE8(&lbl_8046E30C, 0, 0, 2);
+    lbl_8046E36C[3] = fn_800C6AE8(&lbl_8046E30C, 0, 0, 3);
+    lbl_8046E30C.unk34 = 50.0f;
+    lbl_8046E30C.unk40 = 40000.0f;
+    lbl_8046E30C.unk44 = 39500.0f;
+    lbl_8046E30C.unk48 = 40000.0f;
+    lbl_8046E30C.unk4C = 0;
+    lbl_8046E30C.unk50 = 8;
+    lbl_8046E30C.unk54 = 16;
+}
 
 // Places the sixth HUD view from the stored angles, following the owner's yaw.
 extern "C" void fn_8016A158(Vec3* rotation, HudElem* e) {

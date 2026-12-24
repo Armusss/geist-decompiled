@@ -1092,8 +1092,31 @@ void fn_800967B8(int height) {
         fn_800097F0();
     }
 }
-// TODO (not drafted yet, 0x144 bytes at 0x80096B30)
-extern "C" void fn_80096B30();
+// Draws a full-screen quad in colour (r, g, b) with the current TEV blend mode (source * 0, dest + source).
+extern "C" void fn_80096B30(u8 r, u8 g, u8 b) {
+    if (lbl_804D4154 == 0) {
+        GfxSetVtxDesc(5);
+        GfxSetMaterial(0);
+        fn_8010CF00();
+        fn_80008D10();
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+        GfxSetCullMode(1);
+        GfxSetBlendMode(1, 0, 2, 3);
+
+        GXColor color = {0, 0, 0, 255};
+        color.r = r;
+        color.g = g;
+        color.b = b;
+        GXSetTevKColor(GX_KCOLOR0, color);
+        DrawScreenQuad(0);
+
+        fn_8000FF7C();
+        fn_800097F0();
+    }
+}
 // TODO (not drafted yet, 0xE8 bytes at 0x80096C74)
 extern "C" void fn_80096C74();
 // Sets the colour (144, 255, 160) scaled by f, unless drawing is disabled.
