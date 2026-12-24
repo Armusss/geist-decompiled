@@ -172,8 +172,8 @@ extern int gArtHidden;          // 0x804D5588
 extern int gMusicVisible;       // 0x804D55A8
 extern int gMovieVisible;       // 0x804D55C0
 extern int gSecretVisible;      // 0x804D55D8
-extern int gArrowTexUp;         // 0x804A3280
-extern int gArrowTexDown;       // 0x804A3284
+// Arrow textures: left, right, up, down.
+extern int lbl_804A3278[4];
 extern float gOne2;             // 0x804DA418
 extern float gZero2;            // 0x804DA41C
 
@@ -208,14 +208,14 @@ int ExtrasMenuDraw(int unused, int alpha) {
         sTitleFade = fade;
     }
     if (gWideScreen == 0) {
-        GhostShotDrawBeam(gArrowTexUp, gOne2, gZero2, gZero2, gZero2, gZero2, 400, 0x1C2, 0x1DD, 0x5A,
+        GhostShotDrawBeam(lbl_804A3278[2], gOne2, gZero2, gZero2, gZero2, gZero2, 400, 0x1C2, 0x1DD, 0x5A,
                           0xFF, 0xFF, 0xFF, sTitleFade);
-        GhostShotDrawBeam(gArrowTexDown, gOne2, gZero2, gZero2, gZero2, gZero2, 0x50, 0xF0, 0x8E, 0x1E0,
+        GhostShotDrawBeam(lbl_804A3278[3], gOne2, gZero2, gZero2, gZero2, gZero2, 0x50, 0xF0, 0x8E, 0x1E0,
                           0xFF, 0xFF, 0xFF, sTitleFade);
     } else {
-        GhostShotDrawBeam(gArrowTexUp, gOne2, gZero2, gZero2, gZero2, gZero2, 400, 0x1C2, 0x26C, 0x5A,
+        GhostShotDrawBeam(lbl_804A3278[2], gOne2, gZero2, gZero2, gZero2, gZero2, 400, 0x1C2, 0x26C, 0x5A,
                           0xFF, 0xFF, 0xFF, sTitleFade);
-        GhostShotDrawBeam(gArrowTexDown, gOne2, gZero2, gZero2, gZero2, gZero2, 0x50, 0xF0, 200, 0x1E0,
+        GhostShotDrawBeam(lbl_804A3278[3], gOne2, gZero2, gZero2, gZero2, gZero2, 0x50, 0xF0, 200, 0x1E0,
                           0xFF, 0xFF, 0xFF, sTitleFade);
     }
     TextBegin();
@@ -1490,8 +1490,6 @@ int sprintf(char* s, const char* fmt, ...);
 void DrawTexQuad(int tex, float x0, float y0, float x1, float y1, u8 r, u8 g, u8 b, u8 a);  // 0x8013C308
 void Draw2DEnd(void);                                               // 0x8013C6C4
 void Draw2DBegin(void);                                             // 0x8013C6F0
-extern int gArrowTexL;          // 0x804A3278
-extern int gArrowTexR;          // 0x804A327C
 
 // Draws one window of a list page: the title of the current entry, up to six rows with their
 // icons (`iconFn`), the "This Level (n of m)" counter and the scroll arrows.
@@ -1569,10 +1567,10 @@ void ExtrasListDraw(u32 sel, int count, int (*iconFn)(u32), int alpha, u32 table
             }
             Draw2DEnd();
             if (arrows & 1) {
-                GhostShotDrawSprite(gArrowTexL, 600, 0x1B8, 0x2E, 0x1B, 0xFF, 0xFF, 0xFF, 0xFF, 1.0f, 1.0f, 1.0f, 1.0f);
+                GhostShotDrawSprite(lbl_804A3278[0], 600, 0x1B8, 0x2E, 0x1B, 0xFF, 0xFF, 0xFF, 0xFF, 1.0f, 1.0f, 1.0f, 1.0f);
             }
             if (arrows & 2) {
-                GhostShotDrawSprite(gArrowTexR, 0x118, 0x1B8, 0x2E, 0x1B, 0xFF, 0xFF, 0xFF, 0xFF, 1.0f, 1.0f, 1.0f, 1.0f);
+                GhostShotDrawSprite(lbl_804A3278[1], 0x118, 0x1B8, 0x2E, 0x1B, 0xFF, 0xFF, 0xFF, 0xFF, 1.0f, 1.0f, 1.0f, 1.0f);
             }
         }
     }
@@ -1699,8 +1697,8 @@ int VarGroupObjCount(u32 table);                                    // 0x800DED9
 int VarExists(u32 table, u32 a, u32 b);                             // 0x800DF080
 void* VAlloc(int size);
 int FxFind(const char* name);                                       // 0x80170834
-extern int gArrowTexUp;         // 0x804A3280
-extern int gArrowTexDown;       // 0x804A3284
+// Arrow textures: left, right, up, down.
+extern int lbl_804A3278[4];
 extern int gBonusUnlockCount;   // 0x804D5560
 extern u32* gBonusBitsB;        // 0x804D5564
 extern int gBonusCountB;        // 0x804D5568
@@ -1718,10 +1716,10 @@ void fn_802846F0(void) {
     gMenuFxMove = FxFind("Navigate");
     gMenuFxSelect = FxFind("Select");
     gMenuFxBack = FxFind("Back");
-    gArrowTexR = AssetFind(0xF2E2BEB8, 0x3FD6348D);
-    gArrowTexL = AssetFind(0xF2E2BEB8, 0x1651D499);
-    gArrowTexUp = AssetFind(0xF2E2BEB8, 0xD141D32E);
-    gArrowTexDown = AssetFind(0xF2E2BEB8, 0x66979E2C);
+    lbl_804A3278[1] = AssetFind(0xF2E2BEB8, 0x3FD6348D);
+    lbl_804A3278[0] = AssetFind(0xF2E2BEB8, 0x1651D499);
+    lbl_804A3278[2] = AssetFind(0xF2E2BEB8, 0xD141D32E);
+    lbl_804A3278[3] = AssetFind(0xF2E2BEB8, 0x66979E2C);
     if (gBonusBits == NULL && VarExists(0x5E130113, 0, 0) != 0) {
         gBonusCount = VarGroupObjCount(0x5E130113);
         bytes = ((gBonusCount + 0x1F) / 32) * 4;
@@ -1755,15 +1753,17 @@ void fn_802846F0(void) {
         gArtBitsA = (u32*)VAlloc(bytes);
         for (i = 0; i < gArtCountB; i++) {
             const char* d = VarObjData(0x80EDD05C, i);
-            if (d == NULL || *d == 0) {
+            if (d != NULL && *d != 0) {
+                if (skipped > 0) {
+                    skipped++;
+                } else {
+                    gArtHidden++;
+                }
+            } else {
                 int ev = GameEvent(0xBAA22E62, Fn800DF3B8(0x80EDD05C, i, 0x198917DC));
                 if (ev == -0x404C527A) {
                     skipped++;
                 }
-            } else if (skipped < 1) {
-                gArtHidden++;
-            } else {
-                skipped++;
             }
         }
         gArtCountB = gArtCountB - skipped;
