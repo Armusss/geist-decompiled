@@ -1141,9 +1141,8 @@ float fn_800914AC(AnimItem* item, float height) {
             t->entries[item->cur.anim].unk48 != 0) &&
            item->cur.time >= 0.0f && item->cur.time <= (float)t->entries[item->cur.anim].unk1C))) {
         if (t != 0 && item->cur.anim >= 0 && item->cur.anim < t->count) {
-            AnimEntry* e = &t->entries[item->cur.anim];
-            if (e->type == 1) {
-                if (e->data == 0) {
+            if (t->entries[item->cur.anim].type == 1) {
+                if (t->entries[item->cur.anim].data == 0) {
                     return height;
                 }
                 if (item->unk04.z > 0.0f && t != 0 && item->prev.anim >= 0 && item->prev.anim < t->count &&
@@ -1163,7 +1162,7 @@ float fn_800914AC(AnimItem* item, float height) {
                     float ratio = ClampF(item->unk04.z / item->unk04.y, 0.0f, 1.0f);
                     return ratio * prevHeight + (1.0f - ratio) * curHeight;
                 }
-                return fn_800917A0(e, item->cur.time);
+                return fn_800917A0(&t->entries[item->cur.anim], item->cur.time);
             }
         }
     }
