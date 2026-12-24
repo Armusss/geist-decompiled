@@ -15,7 +15,8 @@ static const char* sStateNames[] = {
     "Asleep", "Awake", "Doze", "Braindead", "Dying", "Flatline", "Dead", "Broken",
 };
 
-struct Mtx34 { float m[12]; };
+// 3x3 rotation, then the translation.
+struct Mtx34 { float m[9]; float t[3]; };
 struct Vec3 { float x, y, z; };
 struct IVec3 { int x, y, z; };
 struct PlaceF;
@@ -82,9 +83,9 @@ void MtxInvert(Mtx34* dst, Mtx34* src)
         dst->m[6] = (p->m[3] * p->m[7] - p->m[4] * p->m[6]) / det;
         dst->m[7] = -(p->m[0] * p->m[7] - p->m[1] * p->m[6]) / det;
         dst->m[8] = (p->m[0] * p->m[4] - p->m[1] * p->m[3]) / det;
-        dst->m[9] = -(p->m[9] * dst->m[0] + p->m[10] * dst->m[1] + p->m[11] * dst->m[2]);
-        dst->m[10] = -(p->m[9] * dst->m[3] + p->m[10] * dst->m[4] + p->m[11] * dst->m[5]);
-        dst->m[11] = -(p->m[9] * dst->m[6] + p->m[10] * dst->m[7] + p->m[11] * dst->m[8]);
+        dst->t[0] = -(p->t[0] * dst->m[0] + p->t[1] * dst->m[1] + p->t[2] * dst->m[2]);
+        dst->t[1] = -(p->t[0] * dst->m[3] + p->t[1] * dst->m[4] + p->t[2] * dst->m[5]);
+        dst->t[2] = -(p->t[0] * dst->m[6] + p->t[1] * dst->m[7] + p->t[2] * dst->m[8]);
     }
 }
 
@@ -266,9 +267,9 @@ void ActorGetMatrix(Mtx34* mtx, Actor* actor)
     mtx->m[6] = (1.0f / 4096.0f) * (float)src->m[6];
     mtx->m[7] = (1.0f / 4096.0f) * (float)src->m[7];
     mtx->m[8] = (1.0f / 4096.0f) * (float)src->m[8];
-    mtx->m[9] = (float)src->m[9];
-    mtx->m[10] = (float)src->m[10];
-    mtx->m[11] = (float)src->m[11];
+    mtx->t[0] = (float)src->m[9];
+    mtx->t[1] = (float)src->m[10];
+    mtx->t[2] = (float)src->m[11];
 }
 #pragma auto_inline on
 
@@ -577,9 +578,9 @@ void MtxSetAxisAngle(Mtx34* m, Vec3* axis, float angle)
     m->m[2] = k * (x * z) + ys;
     m->m[7] = k * (y * z) + xs;
     m->m[5] = k * (y * z) - xs;
-    m->m[9] = 0.0f;
-    m->m[10] = 0.0f;
-    m->m[11] = 0.0f;
+    m->t[0] = 0.0f;
+    m->t[1] = 0.0f;
+    m->t[2] = 0.0f;
 }
 
 extern "C" void fn_800A0FC4(float* out, const float* in);
@@ -671,13 +672,13 @@ extern "C" void fn_8009FC6C(Mtx34* dst, const Mtx34* a, const Mtx34* b)
     out.m[6] = a->m[6] * b->m[0] + a->m[7] * b->m[3] + a->m[8] * b->m[6];
     out.m[7] = a->m[6] * b->m[1] + a->m[7] * b->m[4] + a->m[8] * b->m[7];
     out.m[8] = a->m[6] * b->m[2] + a->m[7] * b->m[5] + a->m[8] * b->m[8];
-    float tx = dst->m[9];
-    float ty = dst->m[10];
-    float tz = dst->m[11];
+    float tx = dst->t[0];
+    float ty = dst->t[1];
+    float tz = dst->t[2];
     *dst = out;
-    dst->m[9] = tx;
-    dst->m[10] = ty;
-    dst->m[11] = tz;
+    dst->t[0] = tx;
+    dst->t[1] = ty;
+    dst->t[2] = tz;
 }
 
 // Concatenate two 3x4 affine transforms: out = a * b. The product is built in a
@@ -696,9 +697,9 @@ extern "C" void fn_8009FE18(Mtx34* out, const Mtx34* a, const Mtx34* b)
     local.m[6] = a->m[6] * b->m[0] + a->m[7] * b->m[3] + a->m[8] * b->m[6];
     local.m[7] = a->m[6] * b->m[1] + a->m[7] * b->m[4] + a->m[8] * b->m[7];
     local.m[8] = a->m[6] * b->m[2] + a->m[7] * b->m[5] + a->m[8] * b->m[8];
-    local.m[9] = a->m[9] + (a->m[0] * b->m[9] + a->m[1] * b->m[10] + a->m[2] * b->m[11]);
-    local.m[10] = a->m[10] + (a->m[3] * b->m[9] + a->m[4] * b->m[10] + a->m[5] * b->m[11]);
-    local.m[11] = a->m[11] + (a->m[6] * b->m[9] + a->m[7] * b->m[10] + a->m[8] * b->m[11]);
+    local.t[0] = a->t[0] + (a->m[0] * b->t[0] + a->m[1] * b->t[1] + a->m[2] * b->t[2]);
+    local.t[1] = a->t[1] + (a->m[3] * b->t[0] + a->m[4] * b->t[1] + a->m[5] * b->t[2]);
+    local.t[2] = a->t[2] + (a->m[6] * b->t[0] + a->m[7] * b->t[1] + a->m[8] * b->t[2]);
 
     *out = local;
 }
@@ -747,9 +748,9 @@ extern "C" void fn_800A0100(const Mtx34* m)
     lbl_80449068.m[2] = m->m[6];
     lbl_80449068.m[5] = m->m[7];
     lbl_80449068.m[8] = m->m[8];
-    lbl_80449068.m[9] = m->m[9];
-    lbl_80449068.m[10] = m->m[10];
-    lbl_80449068.m[11] = m->m[11];
+    lbl_80449068.t[0] = m->t[0];
+    lbl_80449068.t[1] = m->t[1];
+    lbl_80449068.t[2] = m->t[2];
 }
 
 // Copy the 3x3 basis of a 3x4 matrix with its rows and columns swapped. The
@@ -775,9 +776,9 @@ extern "C" void fn_800A0168(Mtx34* dst, const Mtx34* src)
 // Extract the translation column (element 9..11) of a 3x4 matrix.
 void Mtx34GetTranslation(Vec3* out, const Mtx34* m)
 {
-    out->x = m->m[9];
-    out->y = m->m[10];
-    out->z = m->m[11];
+    out->x = m->t[0];
+    out->y = m->t[1];
+    out->z = m->t[2];
 }
 
 // Copy column `col` of a row-major 3x4 float matrix into a vector.
@@ -799,9 +800,9 @@ extern "C" void fn_800A025C(Vec3* out, const Vec3* arr, int index)
 // 3x4 float matrix.
 void Mtx34StoreTranslation(Mtx34* m, const Vec3* v)
 {
-    m->m[9] = v->x;
-    m->m[10] = v->y;
-    m->m[11] = v->z;
+    m->t[0] = v->x;
+    m->t[1] = v->y;
+    m->t[2] = v->z;
 }
 
 // Store a vector into column `col` of a row-major 3x4 float matrix.
@@ -834,9 +835,9 @@ void Mtx34SetTranslation(Mtx34* m, const Vec3* v)
     m->m[6] = zero;
     m->m[7] = zero;
     m->m[8] = v->z;
-    m->m[9] = zero;
-    m->m[10] = zero;
-    m->m[11] = zero;
+    m->t[0] = zero;
+    m->t[1] = zero;
+    m->t[2] = zero;
 }
 
 // Set a 3x4 float matrix to identity.
@@ -853,9 +854,9 @@ void LinkInfoInit(void* p)
     m->m[6] = 0.0f;
     m->m[7] = 0.0f;
     m->m[8] = 1.0f;
-    m->m[9] = 0.0f;
-    m->m[10] = 0.0f;
-    m->m[11] = 0.0f;
+    m->t[0] = 0.0f;
+    m->t[1] = 0.0f;
+    m->t[2] = 0.0f;
 }
 
 // Clear a 3x4 float matrix to all zeroes.
@@ -872,9 +873,9 @@ void LinkInfoClear(void* p)
     m->m[6] = 0.0f;
     m->m[7] = 0.0f;
     m->m[8] = 0.0f;
-    m->m[9] = 0.0f;
-    m->m[10] = 0.0f;
-    m->m[11] = 0.0f;
+    m->t[0] = 0.0f;
+    m->t[1] = 0.0f;
+    m->t[2] = 0.0f;
 }
 
 extern "C" void fn_800A0FC4(float* out, const float* in);
@@ -1040,9 +1041,9 @@ void BoneWorldMatrix(Mtx34* m, Bone* bone, float* pos)
     m->m[6] = 2.0f * (xz - yw);
     m->m[7] = 2.0f * (yz + xw);
     m->m[8] = -(2.0f * (xx + yy) - 1.0f);
-    m->m[9] = pos[0];
-    m->m[10] = pos[1];
-    m->m[11] = pos[2];
+    m->t[0] = pos[0];
+    m->t[1] = pos[1];
+    m->t[2] = pos[2];
 }
 
 // Convert the 3x3 rotation part of a row-major 3x4 matrix into a normalized
@@ -1203,39 +1204,66 @@ extern const float lbl_804D6B0C;  // (2*pi)^5/5!
 extern const float lbl_804D6B10;  // -(2*pi)^7/7!
 extern const float lbl_804D6B14;  // (2*pi)^9/9!
 
-static inline float CosSeries(float deg)
-{
-    float p;
-    float wrapped;
-    float u;
-    float u2;
-    float u3;
-    float u5;
-    float u7;
-    float u9;
-
-    p = __fabsf(deg) * 0.0027777776f;
-    wrapped = p - ((p + 12582912.0f) - 12582912.0f);
-    u = __fabsf(wrapped - 2.0f * 0.25f) - 0.25f;
-    u2 = u * u;
-    u3 = u * u2;
-    u5 = u3 * u2;
-    u7 = u5 * u2;
-    u9 = u7 * u2;
-    return u9 * 39.71066f + u7 * -76.57496f + u5 * 81.602226f
-         + u3 * -41.34167f + u * 6.283185f;
-}
-
 // out[0..1] become the sines of the two angles, out[2..3] their cosines.
-extern "C" void fn_800A0FC4(float* out, const float* in)
+// Hand-written paired-single assembly in retail, like fn_800A1394 / fn_800A1418 below (AGENTS asm rule): both
+// angles are evaluated at once, with mtfsb1/mtfsb0 31 around the phase wrap to switch the FPSCR rounding mode.
+extern "C" asm void fn_800A0FC4(register float* out, register const float* in)
 {
-    float a0 = in[0];
-    float a1 = in[1];
-
-    out[0] = CosSeries(a0 - 90.0f);
-    out[1] = CosSeries(a1 - 90.0f);
-    out[2] = CosSeries(a0);
-    out[3] = CosSeries(a1);
+    nofralloc
+    lfs f2, lbl_804D6AF0
+    lfs f8, lbl_804D6AF4
+    lfs f9, lbl_804D6AF8
+    lfs f10, lbl_804D6AFC
+    lfs f11, lbl_804D6B00
+    mtfsb1 31
+    psq_l f3, 0(r4), 0, 0
+    ps_mr f4, f3
+    ps_sub f3, f3, f8
+    ps_abs f4, f4
+    ps_abs f3, f3
+    ps_muls0 f0, f4, f2
+    ps_muls0 f1, f3, f2
+    ps_add f0, f0, f10
+    ps_add f1, f1, f10
+    ps_sub f0, f0, f10
+    ps_sub f1, f1, f10
+    ps_msub f0, f4, f2, f0
+    ps_msub f1, f3, f2, f1
+    ps_nmsub f4, f9, f11, f0
+    ps_nmsub f3, f9, f11, f1
+    ps_abs f4, f4
+    ps_abs f3, f3
+    ps_sub f4, f4, f11
+    ps_sub f3, f3, f11
+    mtfsb0 31
+    lfs f2, lbl_804D6B04
+    ps_mul f6, f4, f4
+    lfs f8, lbl_804D6B08
+    ps_mul f7, f3, f3
+    ps_muls0 f1, f3, f2
+    lfs f9, lbl_804D6B0C
+    ps_muls0 f0, f4, f2
+    ps_mul f3, f3, f7
+    lfs f10, lbl_804D6B10
+    ps_mul f2, f4, f6
+    lfs f11, lbl_804D6B14
+    ps_mul f5, f3, f7
+    ps_madds0 f1, f3, f8, f1
+    ps_mul f4, f2, f6
+    ps_madds0 f0, f2, f8, f0
+    ps_mul f3, f5, f7
+    ps_madds0 f1, f5, f9, f1
+    ps_mul f2, f4, f6
+    ps_madds0 f0, f4, f9, f0
+    ps_mul f5, f3, f7
+    ps_madds0 f1, f3, f10, f1
+    ps_mul f4, f2, f6
+    ps_madds0 f0, f2, f10, f0
+    ps_madds0 f7, f5, f11, f1
+    ps_madds0 f6, f4, f11, f0
+    psq_st f7, 0(r3), 0, 0
+    psq_st f6, 8(r3), 0, 0
+    blr
 }
 
 
@@ -4116,9 +4144,9 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
     fn_800B6D04(agent, (void*)fn_800B5028);
     {
         MtxSetEuler(&place, &agent->spawn->rot);
-        place.m[9] = agent->spawn->pos.x;
-        place.m[10] = agent->spawn->pos.y;
-        place.m[11] = agent->spawn->pos.z;
+        place.t[0] = agent->spawn->pos.x;
+        place.t[1] = agent->spawn->pos.y;
+        place.t[2] = agent->spawn->pos.z;
         PlacementToMatrix((Mtx34*)agent, (PlaceF*)&place);
     }
     ActorFn800231A8((Actor*)agent);
