@@ -501,30 +501,24 @@ void HudMessageN(int slot, const char* text, u32 len, float r, float g, float b,
         }
         if (i == 4) {
             if (idx < 0) {
-                if (s->entries[0].state == 1) {
-                    s->entries[0].state = 0;
-                }
-                for (i = 1; i < 4; i++) {
-                    memcpy(&s->entries[i - 1], &s->entries[i], sizeof(HudSlotEntry));
-                }
-                memset(&s->entries[3], 0, sizeof(HudSlotEntry));
+                HudExpireEntry(slot, 0);
                 idx = 3;
-            } else if (s->entries[idx].state == 1) {
-                s->entries[idx].state = 0;
+            } else if (lbl_8045D9F0[slot].entries[idx].state == 1) {
+                lbl_8045D9F0[slot].entries[idx].state = 0;
             }
         }
         if (idx < 0) {
             return;
         }
         memcpy(s->entries[idx].text, text, 0xAE);
-        s->entries[idx].textHandle = (int)len;   // 0xCC: explicit character count
-        s->entries[idx].timer = 3000.0f;
-        s->entries[idx].colorR = r;
-        s->entries[idx].colorG = g;
-        s->entries[idx].colorB = b;
-        s->entries[idx].scale = scale;
-        s->entries[idx].hash = hash;
-        s->entries[idx].state = 1;
+        lbl_8045D9F0[slot].entries[idx].textHandle = (int)len;   // 0xCC: explicit character count
+        lbl_8045D9F0[slot].entries[idx].timer = 3000.0f;
+        lbl_8045D9F0[slot].entries[idx].colorR = r;
+        lbl_8045D9F0[slot].entries[idx].colorG = g;
+        lbl_8045D9F0[slot].entries[idx].colorB = b;
+        lbl_8045D9F0[slot].entries[idx].scale = scale;
+        lbl_8045D9F0[slot].entries[idx].hash = hash;
+        lbl_8045D9F0[slot].entries[idx].state = 1;
     }
 }
 
