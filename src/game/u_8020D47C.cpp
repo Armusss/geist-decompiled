@@ -3,25 +3,12 @@
 // Function and field names are descriptive guesses based on what the code does.
 
 #include "game/types.h"
+#include "game/msg.h"
 
 struct Bone {
     unsigned char unk0[0x10];          // 0x00
     float unk10;                       // 0x10, start of the rotation
     unsigned char unk14[0x1C - 0x14];  // 0x14
-};
-
-// Engine text helper: String derives from Buffer. The constructor and the base
-// destructor live in another unit; only the layout is mirrored here.
-class Buffer {
-public:
-    virtual ~Buffer();                 // vptr at 0x00
-};
-
-class String : public Buffer {
-public:
-    String();
-    int unk04;                         // 0x04
-    int unk08;                         // 0x08
 };
 
 // Object that owns a possession state block; only the fields the handlers
@@ -207,7 +194,7 @@ extern "C" void fn_80283864(int state);
 extern "C" void fn_80283A44(int state);
 extern "C" void fn_80283DC4(int state);
 extern "C" void fn_8028BF80(String* text, const char* format, ...);
-extern "C" void fn_8028C188(unsigned int* out, int a, int b);
+extern "C" void fn_8028C188(unsigned int* out, char* data, int length);
 
 // fn_8020D47C: blend rate used while possession is active. Still called from
 // other units under its placeholder name, so the C name is kept for now.
@@ -557,7 +544,7 @@ extern "C" int fn_8020DF98(int* param) {
         String text;
         fn_8028BF80(&text, "Health: %d / %d", (int)info->unk10,
                     (int)actor->data->unk30);
-        fn_8028C188(&q->value, text.unk04, text.unk08);
+        fn_8028C188(&q->value, text.mData, text.mLength);
         return 0;
     }
     case 0x7D45BF64:
@@ -1443,8 +1430,6 @@ struct PossessActionQuery {
 
 struct PossessTextReply {
     String s;
-    int pad0C;
-    int pad10;
 };
 
 struct PossessTextQuery {
