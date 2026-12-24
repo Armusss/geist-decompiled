@@ -152,6 +152,7 @@ struct HostFireMsg {
 struct HostNotify {
     void* object;                 // 0x00
     s32 value;                    // 0x04
+    s32 unk08[2];                 // 0x08, size from the sender's stack frame
 };
 
 struct Owner;
@@ -186,122 +187,127 @@ static const char* sActionNames[] = {
 };
 
 // 0x80290CCC: message handler of the host actor.
+// Retail re-reads host->behaviour for this, and repeats it in several message cases: an inline helper.
+static inline void HostSetFiring(Host* host, int firing)
+{
+    HostBehaviour* behaviour = host->behaviour;
+
+    if (firing) {
+        if ((behaviour->flags & 0x40) != 0 && (behaviour->flags & 1) != 0) {
+            behaviour->flags &= ~1;
+            behaviour->timer = 0.0f;
+            fn_802997B0(host, lbl_804D3808);
+        }
+    } else {
+        if ((behaviour->flags & 1) == 0 && (behaviour->flags & 0x80) == 0) {
+            behaviour->flags |= 1;
+            behaviour->timer = 0.0f;
+            fn_802997B0(host, lbl_804D3804);
+        }
+    }
+}
+
+// The query reply's 0/1 byte is normalised again at the call site.
+static inline unsigned char HostFireBlocked(HostBehaviour* behaviour)
+{
+    unsigned char blocked = 0;
+
+    if ((behaviour->flags & 1) != 0 || (behaviour->flags & 4) != 0) {
+        blocked = 1;
+    }
+    return blocked;
+}
+
 int HostHandleMessage(int msg, void* payload)
 {
     HostMsg* data = (HostMsg*)payload;
     Host* host = data->host;
     HostBehaviour* behaviour = host->behaviour;
 
-    if (msg == 0x41d) {
+    switch (msg) {
+    case 0xc00:
+        if ((behaviour->flags & 4) != 0) {
+            HostNotify notify;
+            notify.object = behaviour->weapon;
+            notify.value = data->hash;
+            SendMsg(behaviour->target, 0xc00, &notify);
+        }
+        return 0;
+    case 0x401:
+        data->f10 = data->host->field904;
+        data->f14 = (float)data->host->anim->unk30;
+        return 1;
+    case 0x400:
+        data->hash = OwnerId((Owner*)data->host);
+        data->value = host->field904 > 0.0f ? 1 : 0;
+        data->f10 = (float)(HostFireBlocked(behaviour) != 0);
+        data->f14 = lbl_804DA5F0;
+        data->i18 = 2;
+        data->i1c = 0;
+        return 1;
+    case 0x41d:
         if (fn_80019F88(payload) != 0) {
             return 1;
         }
-        if (data->hash == -0xa5b8d44) {
-            if (data->value == 0) {
-                behaviour->flags &= ~0x80;
-            } else {
+        switch (data->hash) {
+        case 0x34bccf8d:
+            HostSetFiring(host, data->value);
+            return 1;
+        case (int)0xf5a472bc:
+            if (data->value != 0) {
                 behaviour->flags |= 0x40;
                 behaviour->flags |= 0x80;
-                if ((behaviour->flags & 0x40) != 0 && (behaviour->flags & 1) != 0) {
-                    behaviour->flags &= ~1;
-                    behaviour->timer = 0.0f;
-                    fn_802997B0(host, lbl_804D3808);
-                }
-            }
-            return 1;
-        }
-        if (data->hash == -0x274ecbf0) {
-            if (data->value == 0) {
-                behaviour->flags &= ~0x40;
-                if ((behaviour->flags & 1) == 0 && (behaviour->flags & 0x80) == 0) {
-                    behaviour->flags |= 1;
-                    behaviour->timer = 0.0f;
-                    fn_802997B0(host, lbl_804D3804);
-                }
+                HostSetFiring(host, 1);
             } else {
-                behaviour->flags |= 0x40;
+                behaviour->flags &= ~0x80;
             }
             return 1;
-        }
-        if (data->hash == 0x34bccf8d) {
-            if (data->value == 0) {
-                if ((behaviour->flags & 1) == 0 && (behaviour->flags & 0x80) == 0) {
-                    behaviour->flags |= 1;
-                    behaviour->timer = 0.0f;
-                    fn_802997B0(host, lbl_804D3804);
-                }
-            } else if ((behaviour->flags & 0x40) != 0 && (behaviour->flags & 1) != 0) {
-                behaviour->flags &= ~1;
-                behaviour->timer = 0.0f;
-                fn_802997B0(host, lbl_804D3808);
+        case (int)0xd8b13410:
+            if (data->value != 0) {
+                behaviour->flags |= 0x40;
+            } else {
+                behaviour->flags &= ~0x40;
+                HostSetFiring(host, 0);
             }
             return 1;
         }
         return 0;
-    }
-
-    if (msg < 0x41d) {
-        if (msg == 0x400) {
-            data->hash = OwnerId((Owner*)host);
-            data->value = 0.0f < host->field904;
-            bool firing = ((behaviour->flags & 1) != 0) || ((behaviour->flags & 4) != 0);
-            data->f10 = (float)firing;
-            data->f14 = lbl_804DA5F0;
-            data->i18 = 2;
-            data->i1c = 0;
-            return 1;
-        }
-        if (msg < 0x400) {
-            if (msg == 6) {
-                HostFireMsg fire;
-                fire.host = host;
-                fire.unk04 = data->hash;
-                fire.unk08 = data->unk08;
-                fire.unk0c = data->value;
-                if (behaviour->weapon != 0) {
-                    SendMsg(*(int*)((u8*)behaviour->weapon + 0x38), 6, &fire);
-                }
-                if (fire.unk04 == 0) {
-                    AnimBankUnref(host->anim->bank, host->anim->anim);
-                } else {
-                    fn_800A1860(host->anim->bank, host->anim->anim);
-                }
-                return 0;
-            }
-        } else if (msg < 0x402) {
-            data->f10 = host->field904;
-            data->f14 = (float)host->anim->unk30;
-            return 1;
-        }
-    } else {
-        if (msg == 0xc00) {
-            if ((behaviour->flags & 4) != 0) {
-                HostNotify notify;
-                notify.object = behaviour->weapon;
-                notify.value = data->hash;
-                SendMsg(behaviour->target, 0xc00, &notify);
-            }
-            return 0;
-        }
-        if (msg < 0x41f) {
-            if (data->hash != -0x527a8906) {
-                return 0;
-            }
+    case 0x41e:
+        switch (data->hash) {
+        case (int)0xad8576fa: {
             // The retail code keeps this String alive across the append below.
             String name;
             {
                 String stateName((const char*)lbl_803C2B38[behaviour->state].typeName);
                 String prefix("\n");
-                String text = stateName + prefix;
-                fn_8028C188((u8*)data + 0xc, text.mData, text.mLength);
+                const String& text = stateName + prefix;
+                fn_8028C188(&data->value, text.mData, text.mLength);
             }
-            if (behaviour->mode == 2) {
-                fn_8028C258((u8*)data + 0xc, "Host is firing\n");
-            } else if (behaviour->mode > 0 && behaviour->mode < 2) {
-                fn_8028C258((u8*)data + 0xc, "Carrier is firing\n");
+            switch (behaviour->mode) {
+            case 2:
+                fn_8028C258(&data->value, "Host is firing\n");
+                break;
+            case 1:
+                fn_8028C258(&data->value, "Carrier is firing\n");
+                break;
             }
             return 0;
         }
+        }
+        return 0;
+    case 6: {
+        HostFireMsg fire = *(HostFireMsg*)payload;
+
+        if (behaviour->weapon != 0) {
+            SendMsg(*(int*)((u8*)behaviour->weapon + 0x38), 6, &fire);
+        }
+        if (fire.unk04 != 0) {
+            fn_800A1860(host->anim->bank, host->anim->anim);
+        } else {
+            AnimBankUnref(host->anim->bank, host->anim->anim);
+        }
+        return 0;
+    }
     }
     return 0;
 }
