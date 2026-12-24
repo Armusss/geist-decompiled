@@ -134,7 +134,7 @@ struct TypeNameData {
     u8 unk00[0x48];              // 0x00
     char name[9];                // 0x48 "[FSHSVE]"
     char newline[2];             // 0x51 "\n"
-    char standAttack[13];        // 0x53 "Stand Attack\n"
+    char standAttack[14];        // 0x53 "Stand Attack\n"
     char dashin[7];              // 0x61 "dashin"
     char dashout[8];             // 0x68 "dashout"
     char shMove[8];              // 0x70 "SH_Move"
