@@ -513,6 +513,31 @@ void TurretAimUpdate(void* owner, float dt)
     ActorSetPlacement(self, &place);
 }
 
+// Handler for the turret's light/weapon sub-messages (message 0xc14).
+// Plays the state's animation unless it is already running. Retail reloads self->beh for it and its message
+// payload sits in a separate slot at each use: an inline.
+static inline void TurretPlayStateAnim(Actor* self)
+{
+    int idx;
+
+    if (self->beh->state == 1 || self->beh->state == 2 || self->beh->state == 3) {
+        idx = 0x11;
+    } else {
+        idx = 8;
+    }
+    if (self->cls->data[idx] != fn_8008EBE0(self->stream, 0) || fn_8008EA9C(self->stream, 0) != 1) {
+        self->beh->unk44 = 0;
+        MsgC10 m;
+        m.id = self->cls->data[idx];
+        m.unk08 = 0;
+        m.unk0c = 1;
+        m.unk10 = 0x1000;
+        m.fn = 0;
+        m.owner = 0;
+        SendMsg(self->id, 0xc10, &m);
+    }
+}
+
 // Fire control: periodically aim, test the line of sight and trigger the
 // next animation step of the turret.
 void TurretFireUpdate(void* owner, float dt)
@@ -521,7 +546,7 @@ void TurretFireUpdate(void* owner, float dt)
     TurretBeh* beh = self->beh;
     int dead = 0;
 
-    if (beh->ownerId == 0 || beh->ownerId == (u32)-1 || beh->fieldB4 == -1 ||
+    if ((int)beh->ownerId == 0 || (int)beh->ownerId == -1 || beh->fieldB4 == -1 ||
         beh->fieldB8 != 1 || (beh->flags & 1) != 0) {
         dead = 1;
     } else {
@@ -534,7 +559,7 @@ void TurretFireUpdate(void* owner, float dt)
             SendMsg(self->id, 0x402, &msg);
 
             Actor* target = (Actor*)OwnerGetInfo(beh->ownerId);
-            if ((beh->ownerId >> 24) == 2 && PlayerInHost(target) == 0) {
+            if ((int)(beh->ownerId >> 24) == 2 && PlayerInHost(target) == 0) {
                 dead = 1;
             }
             if (!dead) {
@@ -631,20 +656,7 @@ void TurretFireUpdate(void* owner, float dt)
     if (dead) {
         ActorClass* cls = self->cls;
         if (cls->typeId == 0x6B87B566) {
-            TurretBeh* b = self->beh;
-            int idx = (b->state == 1 || b->state == 2 || b->state == 3) ? 0x11 : 8;
-            if (cls->data[idx] != fn_8008EBE0(self->stream, 0) ||
-                fn_8008EA9C(self->stream, 0) != 1) {
-                self->beh->unk44 = 0;
-                MsgC10 m;
-                m.id = cls->data[idx];
-                m.unk08 = 0;
-                m.unk0c = 1;
-                m.unk10 = 0x1000;
-                m.fn = 0;
-                m.owner = 0;
-                SendMsg(self->id, 0xC10, &m);
-            }
+            TurretPlayStateAnim(self);
         } else if (self != 0 && self->beh != 0) {
             self->beh->unk44 = 1;
         }
@@ -1110,31 +1122,6 @@ int TurretWeaponUpdate(TurretWeaponMsg* m)
         beh->f14 = 0.0f;
     }
     return 1;
-}
-
-// Handler for the turret's light/weapon sub-messages (message 0xc14).
-// Plays the state's animation unless it is already running. Retail reloads self->beh for it and its message
-// payload sits in a separate slot at each use: an inline.
-static inline void TurretPlayStateAnim(Actor* self)
-{
-    int idx;
-
-    if (self->beh->state == 1 || self->beh->state == 2 || self->beh->state == 3) {
-        idx = 0x11;
-    } else {
-        idx = 8;
-    }
-    if (self->cls->data[idx] != fn_8008EBE0(self->stream, 0) || fn_8008EA9C(self->stream, 0) != 1) {
-        self->beh->unk44 = 0;
-        MsgC10 m;
-        m.id = self->cls->data[idx];
-        m.unk08 = 0;
-        m.unk0c = 1;
-        m.unk10 = 0x1000;
-        m.fn = 0;
-        m.owner = 0;
-        SendMsg(self->id, 0xc10, &m);
-    }
 }
 
 int TurretWeaponMessage(void* data)
