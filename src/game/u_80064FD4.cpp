@@ -1020,12 +1020,23 @@ struct PoseHit {
     char pad3C[0xC];
 };
 
+// Limits a value to a range. Retail loads the upper tuning bound before the first compare, as for an inline's
+// argument, in both noise loops of PlayerPoseUpdate.
+static inline float ClampF(float v, float lo, float hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+// Random value 0..1 (the same helper as in u_800D32E8 and u_802317E4).
+static inline float RandUnit() { return (float)rand() / 32767.0f; }
+
+static inline float fabsf(float x) { return __fabsf(x); }
+
 // Head bob and body sway. On foot without the possession flags: a slow idle bob plus the lean; in a host of type
 // 0xFFF5: a hover that shrinks near walls (three traces); otherwise the walk cycle and its footstep events.
 void PlayerPoseUpdate(Player* p, float dt) {
     if (PlayerInHost((Actor*)p) == 0 && !(p->state & 0x10000) && p->unk74C == 0) {
         p->unk1FC.z = 0.0f;
-        float lean = __fabsf(p->unk394);
+        float lean = fabsf(p->unk394);
         if (lean > 0.61f) {
             p->unk258 = -310.0f * ((lean - 0.61f) / 0.39f);
         } else {
@@ -1061,12 +1072,16 @@ void PlayerPoseUpdate(Player* p, float dt) {
         while (p->stepPhase > 4095.0f) {
             p->stepPhase -= 4095.0f;
         }
+        int bob;
         if (p->unk750 != 0) {
-            p->unk1FC.z += (int)(sCfg14 * fn_800A1624((int)p->stepPhase));
+            bob = (int)(sCfg14 * fn_800A1624((int)p->stepPhase));
+            p->unk1FC.z += bob;
         } else if (p->flags7B4 & 0x08000000) {
-            p->unk1FC.z += (int)(sCfg13 * fn_800A1624((int)p->stepPhase));
+            bob = (int)(sCfg13 * fn_800A1624((int)p->stepPhase));
+            p->unk1FC.z += bob;
         } else {
-            p->unk1FC.z += (int)(sCfg12 * fn_800A1624((int)p->stepPhase));
+            bob = (int)(sCfg12 * fn_800A1624((int)p->stepPhase));
+            p->unk1FC.z += bob;
         }
         if (lean > 0.61f) {
             if (p->unk2FC != 0) {
@@ -1161,9 +1176,9 @@ void PlayerPoseUpdate(Player* p, float dt) {
             float len = fn_800E1020(&d);
             dist = dist < len ? dist : len;
         }
-        dist = dist < 256.0f ? 256.0f : (dist > 1250.0f ? 1250.0f : dist);
+        dist = ClampF(dist, 256.0f, 1250.0f);
         float scale = (dist - 256.0f) / 994.0f;
-        scale = scale < 0.1f ? 0.1f : (scale > 1.0f ? 1.0f : scale);
+        scale = ClampF(scale, 0.1f, 1.0f);
 
         p->swayPhase += dt * sCfg04;
         while (p->swayPhase > 4095.0f) {
@@ -1171,8 +1186,8 @@ void PlayerPoseUpdate(Player* p, float dt) {
             noise = fn_80017084(0.003f * time);
             noise *= sCfg10;
             sCfg07Copy += noise;
-            sCfg07Copy = sCfg07Copy < sCfg06 ? sCfg06 : (sCfg07Copy > sCfg07 ? sCfg07 : sCfg07Copy);
-            sCfg04 = (sCfg01 - sCfg00) * ((float)rand() / 32767.0f) + sCfg00;
+            sCfg07Copy = ClampF(sCfg07Copy, sCfg06, sCfg07);
+            sCfg04 = sCfg00 + (sCfg01 - sCfg00) * RandUnit();
         }
         sway.x = scale * (float)fn_800A1624((int)p->stepPhase) / sCfg07Copy;
         sway.y = 0.0f;
@@ -1190,8 +1205,8 @@ void PlayerPoseUpdate(Player* p, float dt) {
             noise = fn_80017084(0.003f * (500.0f + time));
             noise *= sCfg11;
             sCfg09Copy += noise;
-            sCfg09Copy = sCfg09Copy < sCfg08 ? sCfg08 : (sCfg09Copy > sCfg09 ? sCfg09 : sCfg09Copy);
-            sCfg05 = (sCfg03 - sCfg02) * ((float)rand() / 32767.0f) + sCfg02;
+            sCfg09Copy = ClampF(sCfg09Copy, sCfg08, sCfg09);
+            sCfg05 = sCfg02 + (sCfg03 - sCfg02) * RandUnit();
         }
         p->unk1FC.z -= scale * ((float)fn_800A1624((int)p->stepPhase) / sCfg09Copy);
     } else if (!(p->flags & 0x4000) && !(p->flags7B4 & 0x40000)) {
@@ -1221,9 +1236,9 @@ void PlayerPoseUpdate(Player* p, float dt) {
         if (0.0f != p->unk738->bobDiv) {
             p->unk1FC.z = (float)fn_800A1624((int)phase) / p->unk738->bobDiv;
             if (firstHalf == 0) {
-                p->unk23C = (float)fn_800A1624((int)(phase * 0.5f)) / p->unk738->swayDiv;
+                p->unk23C = (float)fn_800A1624((int)(phase / 2.0f)) / p->unk738->swayDiv;
             } else {
-                p->unk23C = (float)-fn_800A1624((int)(phase * 0.5f)) / p->unk738->swayDiv;
+                p->unk23C = (float)-fn_800A1624((int)(phase / 2.0f)) / p->unk738->swayDiv;
             }
         } else {
             p->unk1FC.z = 0.0f;
