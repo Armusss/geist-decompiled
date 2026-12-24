@@ -1091,16 +1091,18 @@ void OwnerUpdateSlot1(Owner* owner)
 // Clear all four behaviour slots and reset the animation entries.
 extern "C" void fn_800B35D0(void* ownerArg)
 {
+    int i;
+
     if (ownerArg == 0) {
         return;
     }
     Owner* owner = (Owner*)ownerArg;
-    for (int i = 0; i < 4; i++) {
+    for (i = 0; i < 4; i++) {
         BitClear(&owner->slots[i].flags, 0);
         owner->slots[i].actorId = -1;
         owner->slots[i].state = 0;
     }
-    for (int i = 0; i < 4; i++) {
+    for (i = 0; i < 4; i++) {
         owner->anims[i].actorId = -1;
         owner->anims[i].anim = 6;
     }
@@ -1108,9 +1110,7 @@ extern "C" void fn_800B35D0(void* ownerArg)
 
 // One 0x20-byte entry of the AI_NEO_SOUND_DATA target table.
 struct ResetSlot2 {
-    float x;         // 0x00
-    float y;         // 0x04
-    float z;         // 0x08
+    Vec3  pos;       // 0x00
     float value;     // 0x0c selection value, smaller wins
     int   priority;  // 0x10
     float radius;    // 0x14
@@ -1176,7 +1176,8 @@ static inline int StreamCheckTag(StreamData* stream, const char* name)
     if (stream->position < 4) {
         return 0;
     }
-    if (*(u32*)StreamTake(stream, 4) == StrHash(name)) {
+    u32* tag = (u32*)StreamTake(stream, 4);
+    if (*tag == StrHash(name)) {
         return 1;
     }
     return 0;
@@ -1625,7 +1626,8 @@ extern "C" void fn_800B4414(float dt)
             if (FlagTest((u32*)&lbl_804D4820, i)) {
                 ResetSlot1* sphere = &lbl_80449610[i];
                 u8* c = colors[sphere->priority];
-                DebugDrawSphere(c[0], c[1], c[2], c[3], sphere->pos.x, sphere->pos.y, sphere->pos.z, 1000.0f);
+                DebugDrawSphere(c[0], c[1], c[2], c[3], sphere->pos.x, sphere->pos.y, sphere->pos.z,
+                                1000.0f);
             }
         }
     }
@@ -1742,9 +1744,9 @@ int OwnerFindSoundTarget(Owner* ownerPtr, int* actorId, float* pos, float* outPo
         }
 
         // Squared distance from the search position.
-        float dx = pos[0] - record->x;
-        float dy = pos[1] - record->y;
-        float dz = pos[2] - record->z;
+        float dx = pos[0] - record->pos.x;
+        float dy = pos[1] - record->pos.y;
+        float dz = pos[2] - record->pos.z;
         float distSq = dx * dx + dy * dy + dz * dz;
         if (*(int*)(owner->aimAgent + 0x0c) == 0x12EC1 &&
             owner->field128 != 0x12EC1) {
@@ -1767,9 +1769,9 @@ int OwnerFindSoundTarget(Owner* ownerPtr, int* actorId, float* pos, float* outPo
         *outPriority = priority;
         *outFlags = record->flags;
         *actorId = record->actor;
-        outPos[0] = record->x;
-        outPos[1] = record->y;
-        outPos[2] = record->z;
+        outPos[0] = record->pos.x;
+        outPos[1] = record->pos.y;
+        outPos[2] = record->pos.z;
     }
 
     return bestPriority != 6;
@@ -1787,9 +1789,9 @@ extern "C" int fn_800B4C50(float* pos, int actor, int priority, u32 flags, float
             lbl_804497D0[i].priority == priority && lbl_804497D0[i].radius == radius &&
             lbl_804497D0[i].flags == flags) {
             lbl_804497D0[i].value = value;
-            lbl_804497D0[i].x = pos[0];
-            lbl_804497D0[i].y = pos[1];
-            lbl_804497D0[i].z = pos[2];
+            lbl_804497D0[i].pos.x = pos[0];
+            lbl_804497D0[i].pos.y = pos[1];
+            lbl_804497D0[i].pos.z = pos[2];
             return 1;
         }
     }
@@ -1800,9 +1802,9 @@ extern "C" int fn_800B4C50(float* pos, int actor, int priority, u32 flags, float
             lbl_804497D0[i].radius = radius;
             lbl_804497D0[i].flags = flags;
             lbl_804497D0[i].actor = actor;
-            lbl_804497D0[i].x = pos[0];
-            lbl_804497D0[i].y = pos[1];
-            lbl_804497D0[i].z = pos[2];
+            lbl_804497D0[i].pos.x = pos[0];
+            lbl_804497D0[i].pos.y = pos[1];
+            lbl_804497D0[i].pos.z = pos[2];
             FlagSet((u32*)&lbl_804D4828, i);
             return 1;
         }
@@ -1831,7 +1833,7 @@ extern "C" void fn_800B4D94(float dt)
             if (FlagTest((u32*)&lbl_804D4828, i)) {
                 ResetSlot2* sphere = &lbl_804497D0[i];
                 u8* c = colors[sphere->priority];
-                DebugDrawSphere(c[0], c[1], c[2], c[3], sphere->x, sphere->y, sphere->z,
+                DebugDrawSphere(c[0], c[1], c[2], c[3], sphere->pos.x, sphere->pos.y, sphere->pos.z,
                                 sphere->radius);
             }
         }
