@@ -455,7 +455,9 @@ struct StatePlayer {
     float unk390;         // 0x390
     float unk394;         // 0x394
     float unk398;         // 0x398
-    u8 pad39C[0x29C];
+    u8 pad39C[0x254];
+    int unk5F0;           // 0x5F0: actor told about action 8 (-1 = none)
+    u8 pad5F4[0x44];
     int unk638;           // 0x638
     u8 pad63C[0x3C];
     int unk678;           // 0x678
@@ -2731,7 +2733,33 @@ int StructCopy18(u32* src, u32* dst) {
     return 1;
 }
 
-// TODO (not drafted yet, 0xF0 bytes at 0x802A3688): not analysed
+void Draw3DBegin(int texture, void* arg);
+void Draw3DEnd(void);
+void DrawWorldQuadFlipped(float size, float angle, float* pos, u8 r, u8 g, u8 b, u8 a);
+
+// Draws the sparks of a type-0x61 node: each one grows from fF9C to fFA0 and fades out as its distance runs out.
+extern "C" void fn_802A3688(void* node) {
+    ListNode* n = (ListNode*)node;
+    int i;
+
+    if (n != 0) {
+        Draw3DBegin(AssetFind(0xF2E2BEB8, 0xFAC4DCB6), 0);
+        for (i = 0; i < 158; i++) {
+            ListSpark* spark = &n->path[i];
+
+            if (spark->life > 0.0f) {
+                float t = 1.0f - spark->life / n->fFA8;
+                float size = n->fF9C + t * (n->fFA0 - n->fF9C);
+
+                size *= spark->scale;
+                DrawWorldQuadFlipped(size, spark->angle, &spark->pos.x, 255, 255, 255,
+                                     (int)(255.0f * (1.0f - t)));
+            }
+        }
+        Draw3DEnd();
+    }
+}
+
 struct FxRec;
 extern "C" int fn_800C5B6C(float* pos, float radius);
 extern "C" int fn_802A3864(void* rec, int kind, float* pos, float* color);
@@ -2976,7 +3004,16 @@ void EmptyRangeLoopB(void* begin, void* end) {
     }
 }
 
-// TODO (not drafted yet, 0x84 bytes at 0x802A3EFC): not analysed
+// Adds an effect record of kind 0 at the object's position (the first argument is not used).
+extern "C" int fn_802A3EFC(void* unused, HostObj* o) {
+    Vec3 pos;
+
+    pos.x = o->pos24;
+    pos.y = o->pos28;
+    pos.z = o->pos2C;
+    return fn_802A3778(&pos.x, 0);
+}
+
 struct SweepContext {
     SweepHit* hit;      // 0x00
     int id;             // 0x04: actor left out of the sweep
@@ -3522,7 +3559,43 @@ void HostStateEnter7A8(HostObj* o, float dt) {
     DashUpdate((Actor*)o);
 }
 
-// TODO (not drafted yet, 0x10C bytes at 0x802A5814): not analysed
+extern int lbl_804D3880;
+
+// Message 0xC14: an event with its sender.
+struct HostEventMsg {
+    int unk00;            // 0x00
+    int unk04;            // 0x04
+    int sender;           // 0x08
+    u32 event;            // 0x0C
+};
+
+// Starts the animations of state 8 and tells the actor in unk5F0 about it.
+extern "C" void fn_802A5814(StatePlayer* p) {
+    int idx = PlayerInHost((Actor*)p);
+    int v = p->animVariant;
+    int target;
+    int self;
+
+    p->anim = fn_800A1BC8(p->hosts[idx]->model, p->hosts[idx]->animSet, gHostTypes[8].anims[v], 0, 0);
+    p->animDone = (void*)HostAction;
+    p->animLoop = 0x11;
+    p->anim2 = fn_800A1BC8(p->hosts[idx]->model, p->hosts[idx]->animSet2, gHostTypes[8].anims[v], 0, 0);
+    p->animLoop2 = 0x11;
+    if (lbl_804D3880 != 0 && p->unk5F0 != -1) {
+        p->flags50 |= 2;
+    }
+    target = p->unk5F0;
+    self = p->handle;
+    if (target != -1) {
+        HostEventMsg msg;
+
+        msg.sender = self;
+        msg.event = 0x0021C664;
+        msg.unk04 = 0;
+        SendMsg(target, 0xC14, &msg);
+    }
+}
+
 // Held-slot reaction for one hand: true when the action named by the two host values takes the player over.  Inline
 // evidence: retail holds the result in r0 and tests it after the block (fn_802A5C5C); fn_802A5920 repeats the second
 // one's code.
