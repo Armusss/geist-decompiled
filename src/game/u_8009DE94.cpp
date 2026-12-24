@@ -30,10 +30,14 @@ struct ActorMtx { int m[12]; };
 
 extern "C" void fn_800E0CB8(int* out, int* in = 0);
 
-extern Vec3 lbl_80398628[3];  // default orthonormal right/up/forward basis
+// Default axes.
+static Vec3 sAxisX = { 1.0f, 0.0f, 0.0f };
+static Vec3 sAxisY = { 0.0f, 1.0f, 0.0f };
+static Vec3 sAxisZ = { 0.0f, 0.0f, 1.0f };
 extern int lbl_80449038[12];  // shared global Q12 3x4 transform
 
 extern "C" float fabsf(float);
+float __fabsf(float x);
 extern "C" float sqrtf(float);
 
 // Square root through the paired-single estimates (stand-in for the FastSqrt asm block, which may only be
@@ -87,19 +91,46 @@ void MtxInvert(Mtx34* dst, Mtx34* src)
     }
 }
 
-static inline void NormalizeVec3(Vec3* v)
-{
-    if (fabsf(v->x) <= 1.1920929e-7f && fabsf(v->y) <= 1.1920929e-7f &&
-        fabsf(v->z) <= 1.1920929e-7f) {
-        v->x = 0.0f;
-        v->y = 0.0f;
-        v->z = 0.0f;
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
+// whole unit matches: retail does the length math with ps_rsqrte/ps_res here.
+static inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
     } else {
-        float s = 1.0f / sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);
-        v->x = v->x * s;
-        v->y = v->y * s;
-        v->z = v->z * s;
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
     }
+    return len;
+}
+
+static inline void Vec3Set(Vec3* v, float x, float y, float z)
+{
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
+static inline void Vec3Cross(Vec3* out, const Vec3* a, const Vec3* b)
+{
+    Vec3Set(out, a->y * b->z - a->z * b->y, a->z * b->x - a->x * b->z, a->x * b->y - a->y * b->x);
+}
+
+static inline float Vec3Dot(const Vec3* a, const Vec3* b)
+{
+    return a->x * b->x + a->y * b->y + a->z * b->z;
 }
 
 // Build an orthonormal right/up/forward basis from any subset of the three
@@ -110,106 +141,62 @@ void BasisFromVecs(float* out, Vec3* right, Vec3* up, Vec3* fwd)
     Vec3 b;
     Vec3 c;
 
-    if (up == 0) {
-        if (fwd == 0) {
-            if (right == 0) {
-                a = lbl_80398628[0];
-                b = lbl_80398628[1];
-                c = lbl_80398628[2];
-            } else {
-                a = *right;
-                NormalizeVec3(&a);
-                if (fabsf(a.x * lbl_80398628[2].x + a.y * lbl_80398628[2].y +
-                          a.z * lbl_80398628[2].z) <= 0.9f) {
-                    b.x = -a.y;
-                    b.y = a.x;
-                    b.z = 0.0f;
-                } else {
-                    b = lbl_80398628[1];
-                }
-                NormalizeVec3(&b);
-                c.x = a.y * b.z - a.z * b.y;
-                c.y = a.z * b.x - a.x * b.z;
-                c.z = a.x * b.y - a.y * b.x;
-                b.x = c.y * a.z - c.z * a.y;
-                b.y = c.z * a.x - c.x * a.z;
-                b.z = c.x * a.y - c.y * a.x;
-            }
-        } else {
-            c = *fwd;
-            NormalizeVec3(&c);
-            if (right == 0) {
-                if (fabsf(c.x * lbl_80398628[2].x + c.y * lbl_80398628[2].y +
-                          c.z * lbl_80398628[2].z) <= 0.9f) {
-                    a.x = c.y;
-                    a.y = -c.x;
-                    a.z = 0.0f;
-                } else {
-                    a = lbl_80398628[0];
-                }
-                NormalizeVec3(&a);
-            } else {
-                a = *right;
-                NormalizeVec3(&a);
-            }
-            b.x = c.y * a.z - c.z * a.y;
-            b.y = c.z * a.x - c.x * a.z;
-            b.z = c.x * a.y - c.y * a.x;
-            a.x = b.y * c.z - b.z * c.y;
-            a.y = b.z * c.x - b.x * c.z;
-            a.z = b.x * c.y - b.y * c.x;
-        }
-    } else {
+    if (up != 0) {
         b = *up;
-        NormalizeVec3(&b);
-        if (fwd == 0) {
-            if (right == 0) {
-                if (fabsf(b.x * lbl_80398628[2].x + b.y * lbl_80398628[2].y +
-                          b.z * lbl_80398628[2].z) <= 0.9f) {
-                    a.x = b.y;
-                    a.y = -b.x;
-                    a.z = 0.0f;
-                } else {
-                    a = lbl_80398628[0];
-                }
-                NormalizeVec3(&a);
-            } else {
-                a = *right;
-                NormalizeVec3(&a);
-            }
-            c.x = a.y * b.z - a.z * b.y;
-            c.y = a.z * b.x - a.x * b.z;
-            c.z = a.x * b.y - a.y * b.x;
-            a.x = b.y * c.z - b.z * c.y;
-            a.y = b.z * c.x - b.x * c.z;
-            a.z = b.x * c.y - b.y * c.x;
-        } else {
+        VecNormalize(&b, &b);
+        if (fwd != 0) {
             c = *fwd;
-            NormalizeVec3(&c);
-            if (right == 0) {
-                if (fabsf(c.x * lbl_80398628[2].x + c.y * lbl_80398628[2].y +
-                          c.z * lbl_80398628[2].z) <= 0.9f) {
-                    a.x = c.y;
-                    a.y = -c.x;
-                    a.z = 0.0f;
-                } else {
-                    a = lbl_80398628[0];
-                }
-                NormalizeVec3(&a);
+            VecNormalize(&c, &c);
+            Vec3Cross(&a, &b, &c);
+            Vec3Cross(&c, &a, &b);
+        } else if (right != 0) {
+            a = *right;
+            VecNormalize(&a, &a);
+            Vec3Cross(&c, &a, &b);
+            Vec3Cross(&a, &b, &c);
+        } else {
+            if (__fabsf(Vec3Dot(&b, &sAxisZ)) > 0.9f) {
+                a = sAxisX;
             } else {
-                a = *right;
-                NormalizeVec3(&a);
+                Vec3Set(&a, b.y, -b.x, 0.0f);
             }
-            b.x = c.y * a.z - c.z * a.y;
-            b.y = c.z * a.x - c.x * a.z;
-            b.z = c.x * a.y - c.y * a.x;
-            a.x = b.y * c.z - b.z * c.y;
-            a.y = b.z * c.x - b.x * c.z;
-            a.z = b.x * c.y - b.y * c.x;
-            c.x = a.y * b.z - a.z * b.y;
-            c.y = a.z * b.x - a.x * b.z;
-            c.z = a.x * b.y - a.y * b.x;
+            VecNormalize(&a, &a);
+            Vec3Cross(&c, &a, &b);
+            Vec3Cross(&a, &b, &c);
         }
+    } else if (fwd != 0) {
+        c = *fwd;
+        VecNormalize(&c, &c);
+        if (right != 0) {
+            a = *right;
+            VecNormalize(&a, &a);
+            Vec3Cross(&b, &c, &a);
+            Vec3Cross(&a, &b, &c);
+        } else {
+            if (__fabsf(Vec3Dot(&c, &sAxisZ)) > 0.9f) {
+                a = sAxisX;
+            } else {
+                Vec3Set(&a, c.y, -c.x, 0.0f);
+            }
+            VecNormalize(&a, &a);
+            Vec3Cross(&b, &c, &a);
+            Vec3Cross(&a, &b, &c);
+        }
+    } else if (right != 0) {
+        a = *right;
+        VecNormalize(&a, &a);
+        if (__fabsf(Vec3Dot(&a, &sAxisZ)) > 0.9f) {
+            b = sAxisY;
+        } else {
+            Vec3Set(&b, -a.y, a.x, 0.0f);
+        }
+        VecNormalize(&b, &b);
+        Vec3Cross(&c, &a, &b);
+        Vec3Cross(&b, &c, &a);
+    } else {
+        a = sAxisX;
+        b = sAxisY;
+        c = sAxisZ;
     }
     out[0] = a.x;
     out[1] = a.y;
@@ -536,66 +523,35 @@ extern "C" void fn_8009F76C(int* m)
 }
 
 
-// Non-zero when any component of v is larger in magnitude than the epsilon.
-static inline int Vec3NonZero(const Vec3* v)
-{
-    return (1.1920929e-7f < fabsf(v->x)) + (1.1920929e-7f < fabsf(v->y)) +
-           (1.1920929e-7f < fabsf(v->z));
-}
-
 // Build an orthonormal float basis from a forward direction. The direction is
 // normalised into the second row of the matrix, the first row is a
 // perpendicular in the XY plane and the third row is their cross product.
 // fn_8009F7A8
 extern "C" void fn_8009F7A8(Mtx34* m, const Vec3* dir)
 {
-    Vec3 fwd;
     Vec3 right;
-    float s;
+    Vec3 fwd;
 
-    fwd = *dir;
-    if (Vec3NonZero(&fwd)) {
-        s = 1.0f / sqrtf(fwd.x * fwd.x + fwd.y * fwd.y + fwd.z * fwd.z);
-        fwd.x = fwd.x * s;
-        fwd.y = fwd.y * s;
-        fwd.z = fwd.z * s;
-    } else {
-        fwd.x = 0.0f;
-        fwd.y = 0.0f;
-        fwd.z = 0.0f;
-    }
-
+    VecNormalize(&fwd, dir);
     m->m[3] = fwd.x;
     m->m[4] = fwd.y;
     m->m[5] = fwd.z;
 
-    if (fwd.y == 0.0f && fwd.x == 0.0f) {
-        right.x = 1.0f;
-        right.y = 0.0f;
-        right.z = 0.0f;
-    } else {
+    if (fwd.y != 0.0f || fwd.x != 0.0f) {
         right.x = fwd.y;
         right.y = -fwd.x;
         right.z = 0.0f;
-        if (Vec3NonZero(&right)) {
-            s = 1.0f / sqrtf(right.x * right.x + right.y * right.y +
-                             right.z * right.z);
-            right.x = right.x * s;
-            right.y = right.y * s;
-            right.z = right.z * s;
-        } else {
-            right.x = 0.0f;
-            right.y = 0.0f;
-            right.z = 0.0f;
-        }
+        VecNormalize(&right, &right);
+    } else {
+        right.x = 1.0f;
+        right.y = 0.0f;
+        right.z = 0.0f;
     }
 
     m->m[0] = right.x;
     m->m[1] = right.y;
     m->m[2] = right.z;
-    m->m[6] = right.y * fwd.z - right.z * fwd.y;
-    m->m[7] = right.z * fwd.x - right.x * fwd.z;
-    m->m[8] = right.x * fwd.y - right.y * fwd.x;
+    Vec3Cross((Vec3*)&m->m[6], &right, &fwd);
 }
 
 extern "C" float fn_800A1418(float angle);
