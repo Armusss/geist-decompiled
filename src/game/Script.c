@@ -339,10 +339,11 @@ extern int lbl_804D467C;            // size of the script data
 int ScriptRun(ScriptFunc* func, ScriptVM* vm);
 
 // Read argument `off` / 4 of a native call from the script stack (left unchanged when misaligned).
-static inline void ScriptGetArg(ScriptVM* vm, int off, int* out) {
+// The out pointer is a void*: with a typed int* CodeWarrior drops the unused argument reads retail keeps.
+static inline void ScriptGetArg(ScriptVM* vm, int off, void* out) {
     u8* p = (u8*)vm->r[1] + off;
     if (!((u32)p & 3))
-        *out = *(int*)p;
+        *(int*)out = *(int*)p;
 }
 
 // Find a function of the loaded script by its entry address.
