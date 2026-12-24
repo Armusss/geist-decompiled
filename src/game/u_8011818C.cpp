@@ -198,6 +198,19 @@ static inline int QueryName(int target, unsigned long hash)
     return *(int*)&q.result;
 }
 
+// Same query, storing the answer straight into the caller's variable (retail
+// stores it before the reply's String destructor runs).
+static inline void QueryNameInto(int target, unsigned long hash, int* out)
+{
+    QueryMsg q;
+
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.result;
+}
+
 // Returns 1 when the handle is a valid attack target for the owner: alive,
 // not on the owner's own team, and neither flagged as protected nor owned by
 // a shielded actor.
@@ -1437,8 +1450,8 @@ int ItemUseBeginDrop(void* arg)
 {
     EventOwner* owner = (EventOwner*)arg;
     EventInfo* info;
-    void* slot;
     float value;
+    void* slot;
     int handle;
 
     if (arg == 0) {
@@ -1481,7 +1494,7 @@ int ItemUseBeginDropFromStore(void* arg)
     info = owner->info;
     info->unk0 = 6;
     info->type = 0;
-    info->target = QueryName(0x4B000000, 0xCC991E05);
+    QueryNameInto(0x4B000000, 0xCC991E05, &info->target);
     if (info->target == -1) {
         SetupItemDrop((int)owner);
         return 1;
