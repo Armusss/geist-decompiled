@@ -45,7 +45,7 @@ struct PlayerGroundState
     /*0x38*/ int unk38;
     /*0x3C*/ int unk3C[3];
     /*0x48*/ float offset;
-    /*0x4C*/ float velocity[3]; // the owner's 0x650
+    /*0x4C*/ Vec3 velocity;     // the owner's 0x650
     /*0x58*/ int unk58[7];
     /*0x74*/ u32 moveFlags;     // the owner's 0x678
     /*0x78*/ int unk78[2];
@@ -2806,7 +2806,7 @@ static inline void PlayerLand(Player* p)
     p->flags &= ~0x8000000u;
     p->flags &= ~0x4000000u;
     p->flags &= ~8u;
-    p->ground.velocity[2] = 0.0f;
+    p->ground.velocity.z = 0.0f;
     p->ground.height = p->ground.floor;
     p->ground.fallSpeed = 0.0f;
 }
@@ -2861,7 +2861,7 @@ int PlayerUpdateMotionInput(float dt, void* owner)
 
     PlayerResetGunTimer(p);
     ActorGetMatrix(&mtx, (Actor*)p);
-    fn_800A0030(&vel, &mtx, p->ground.velocity);
+    fn_800A0030(&vel, &mtx, &p->ground.velocity.x);
 
     move.x = 0.0f;
     move.y = 0.0f;
@@ -2911,16 +2911,16 @@ int PlayerUpdateMotionInput(float dt, void* owner)
         vel.z = -(p->motionSet->gravity * dt);
 
     fn_800A0168(&back, &mtx);
-    fn_800A0030(p->ground.velocity, &back, &vel);
+    fn_800A0030(&p->ground.velocity.x, &back, &vel);
 
-    if (p->ground.velocity[2] > -20.0f)
+    if (p->ground.velocity.z > -20.0f)
     {
-        if (p->ground.velocity[2] < -20.0f)
-            p->ground.velocity[2] = -20.0f;
+        if (p->ground.velocity.z < -20.0f)
+            p->ground.velocity.z = -20.0f;
     }
     else
     {
-        p->ground.velocity[2] = -20.0f;
+        p->ground.velocity.z = -20.0f;
     }
 
     PlayerSetMotionKind(p, 4);
@@ -2969,7 +2969,7 @@ int PlayerUpdateMotionSeek(float dt, void* owner)
 
     PlayerResetGunTimer(p);
     ActorGetMatrix(&mtx, (Actor*)p);
-    fn_800A0030(&vel, &mtx, p->ground.velocity);
+    fn_800A0030(&vel, &mtx, &p->ground.velocity.x);
 
     if (fn_800E1020(&vel.x) > limit)
         fn_800E1098(limit, &vel.x, &vel.x);
@@ -2992,16 +2992,16 @@ int PlayerUpdateMotionSeek(float dt, void* owner)
         vel.z = -(p->motionSet->gravity * dt);
 
     fn_800A0168(&back, &mtx);
-    fn_800A0030(p->ground.velocity, &back, &vel);
+    fn_800A0030(&p->ground.velocity.x, &back, &vel);
 
-    if (p->ground.velocity[2] > -20.0f)
+    if (p->ground.velocity.z > -20.0f)
     {
-        if (p->ground.velocity[2] < -20.0f)
-            p->ground.velocity[2] = -20.0f;
+        if (p->ground.velocity.z < -20.0f)
+            p->ground.velocity.z = -20.0f;
     }
     else
     {
-        p->ground.velocity[2] = -20.0f;
+        p->ground.velocity.z = -20.0f;
     }
 
     PlayerSetMotionKind(p, 4);
@@ -3080,10 +3080,10 @@ int PlayerApplyFrameOffset(Player* player)
     fn_800A0168(&mtx, &player->viewMtx);
     fn_800A0030(&offset, &mtx, &offset);
 
-    player->ground.velocity[0] += offset.x;
-    player->ground.velocity[1] += offset.y;
-    player->ground.velocity[2] += offset.z;
-    player->ground.velocity[2] += player->motionSet->jumpUp;
+    player->ground.velocity.x += offset.x;
+    player->ground.velocity.y += offset.y;
+    player->ground.velocity.z += offset.z;
+    player->ground.velocity.z += player->motionSet->jumpUp;
 
     int host = PlayerInHost((Actor*)player);
     int value = VarFindInt(0x7982059C, player->hostInfo[host]->type, 0x22EC2E);
@@ -3147,36 +3147,36 @@ int PlayerUpdateMotionBrake(void* owner, int mode, float dt)
     if (p->flags & 0x1000)
     {
         bounced = 1;
-        p->ground.velocity[2] = -(0.5f * p->ground.velocity[2]);
+        p->ground.velocity.z = -(0.5f * p->ground.velocity.z);
         p->flags &= ~0x1000u;
     }
 
     PlayerResetGunTimer(p);
     ActorGetMatrix(&mtx, (Actor*)p);
-    fn_800A0030(&vel, &mtx, p->ground.velocity);
+    fn_800A0030(&vel, &mtx, &p->ground.velocity.x);
     fn_800A0168(&inv, &mtx);
-    fn_800A0030(p->ground.velocity, &inv, &vel);
+    fn_800A0030(&p->ground.velocity.x, &inv, &vel);
 
-    speed = p->ground.velocity[2];
+    speed = p->ground.velocity.z;
     if (speed > -20.0f)
     {
         if (!floating)
-            p->ground.velocity[2] = speed - p->motionSet->gravity * dt;
+            p->ground.velocity.z = speed - p->motionSet->gravity * dt;
         else
-            p->ground.velocity[2] = speed - 0.85f * (p->motionSet->gravity * dt);
+            p->ground.velocity.z = speed - 0.85f * (p->motionSet->gravity * dt);
 
-        if (bounced == 1 && speed > 0.0f && p->ground.velocity[2] < 0.0f)
+        if (bounced == 1 && speed > 0.0f && p->ground.velocity.z < 0.0f)
         {
             PlayerLand(p);
             return 1;
         }
 
-        if (p->ground.velocity[2] < -20.0f)
-            p->ground.velocity[2] = -20.0f;
+        if (p->ground.velocity.z < -20.0f)
+            p->ground.velocity.z = -20.0f;
     }
     else
     {
-        p->ground.velocity[2] = -20.0f;
+        p->ground.velocity.z = -20.0f;
     }
 
     PlayerSetMotionKind(p, 4);
@@ -3201,7 +3201,7 @@ int PlayerUpdateMotionPath(void* owner, float dt)
         break;
 
     case 1:
-        if (p->ground.velocity[2] <= 0.0f)
+        if (p->ground.velocity.z <= 0.0f)
         {
             p->jumpState = 2;
             p->jumpTimer = 0.0f;
@@ -3214,12 +3214,12 @@ int PlayerUpdateMotionPath(void* owner, float dt)
         {
             p->jumpTimer = 0.0f;
             p->jumpState = 3;
-            p->ground.velocity[2] = -0.1f;
+            p->ground.velocity.z = -0.1f;
         }
         break;
     }
 
-    if ((p->flags & 0x1000) && p->ground.velocity[2] <= 0.0f)
+    if ((p->flags & 0x1000) && p->ground.velocity.z <= 0.0f)
     {
         int host = PlayerInHost((Actor*)p);
         int sound = VarFindInt(0x7982059C, p->hostInfo[host]->type, 0xCD35FA9D);
@@ -3320,7 +3320,7 @@ int PlayerUpdateMotionPath(void* owner, float dt)
 
     PlayerResetGunTimer(p);
     ActorGetMatrix(&mtx, (Actor*)p);
-    fn_800A0030(&vel, &mtx, p->ground.velocity);
+    fn_800A0030(&vel, &mtx, &p->ground.velocity.x);
 
     input = p->inputY;
     moveY = 0.0f;
@@ -3352,24 +3352,24 @@ int PlayerUpdateMotionPath(void* owner, float dt)
     Approach(&vel.y, moveY, acceleration, dt);
 
     fn_800A0168(&inv, &mtx);
-    fn_800A0030(p->ground.velocity, &inv, &vel);
+    fn_800A0030(&p->ground.velocity.x, &inv, &vel);
 
     if (p->jumpState == 1 || p->jumpState == 3)
     {
-        if (p->ground.velocity[2] > -20.0f)
+        if (p->ground.velocity.z > -20.0f)
         {
-            p->ground.velocity[2] -= p->motionSet->gravity * dt;
-            if (p->ground.velocity[2] < -20.0f)
-                p->ground.velocity[2] = -20.0f;
+            p->ground.velocity.z -= p->motionSet->gravity * dt;
+            if (p->ground.velocity.z < -20.0f)
+                p->ground.velocity.z = -20.0f;
         }
         else
         {
-            p->ground.velocity[2] = -20.0f;
+            p->ground.velocity.z = -20.0f;
         }
     }
     else if (p->jumpState == 2)
     {
-        p->ground.velocity[2] = 0.0f;
+        p->ground.velocity.z = 0.0f;
     }
 
     PlayerSetMotionKind(p, 4);
@@ -3557,7 +3557,7 @@ int PlayerUpdateGunSway(void* owner, int useInput, float dt)
 
     PlayerResetGunTimer(p);
     ActorGetMatrix(&mtx, (Actor*)p);
-    fn_800A0030(&vel, &mtx, p->ground.velocity);
+    fn_800A0030(&vel, &mtx, &p->ground.velocity.x);
 
     input = p->inputY;
     moveY = 0.0f;
@@ -3592,7 +3592,7 @@ int PlayerUpdateGunSway(void* owner, int useInput, float dt)
     Approach(&vel.y, moveY, acceleration, dt);
 
     fn_800A0168(&inv, &mtx);
-    fn_800A0030(p->ground.velocity, &inv, &vel);
+    fn_800A0030(&p->ground.velocity.x, &inv, &vel);
 
     if (p->unk050 & 0x20000000)
     {
@@ -3606,24 +3606,24 @@ int PlayerUpdateGunSway(void* owner, int useInput, float dt)
         {
             float half = 0.75f * p->pushSpeed;
 
-            fn_800E1098(half * (p->pushTimer / p->pushTime) + half, p->ground.velocity, &p->pushDir.x);
-            p->ground.velocity[2] = p->pushSpeed * (p->pushTimer / p->pushTime) / p->pushDrop;
+            fn_800E1098(half * (p->pushTimer / p->pushTime) + half, &p->ground.velocity.x, &p->pushDir.x);
+            p->ground.velocity.z = p->pushSpeed * (p->pushTimer / p->pushTime) / p->pushDrop;
         }
     }
 
-    if (p->ground.velocity[2] > -20.0f && (p->unk050 & 0x20000000) == 0)
+    if (p->ground.velocity.z > -20.0f && (p->unk050 & 0x20000000) == 0)
     {
         if (!floating)
-            p->ground.velocity[2] -= p->motionSet->gravity * dt;
+            p->ground.velocity.z -= p->motionSet->gravity * dt;
         else
-            p->ground.velocity[2] -= 0.85f * (p->motionSet->gravity * dt);
+            p->ground.velocity.z -= 0.85f * (p->motionSet->gravity * dt);
 
-        if (p->ground.velocity[2] < -20.0f)
-            p->ground.velocity[2] = -20.0f;
+        if (p->ground.velocity.z < -20.0f)
+            p->ground.velocity.z = -20.0f;
     }
     else if ((p->unk050 & 0x20000000) == 0)
     {
-        p->ground.velocity[2] = -20.0f;
+        p->ground.velocity.z = -20.0f;
     }
 
     PlayerSetMotionKind(p, 4);
@@ -3664,9 +3664,9 @@ int PlayerSlideByVar(void* owner)
             ActorGetMatrix(&mtx, (Actor*)p);
             fn_800A0168(&mtx, &mtx);
             fn_800A0030(&push, &mtx, &push);
-            p->ground.velocity[0] += push.x;
-            p->ground.velocity[1] += push.y;
-            p->ground.velocity[2] += push.z;
+            p->ground.velocity.x += push.x;
+            p->ground.velocity.y += push.y;
+            p->ground.velocity.z += push.z;
         }
 
         p->flags |= 0x40000;
@@ -4471,7 +4471,7 @@ extern "C" void fn_80075560(u8* p, float dt)
     }
 
     if (g->result == 1 ||
-        (g->result == 0 && (*(u32*)(p + 0x7B4) & 8) && (*(u32*)(p + 0x7B4) & 0x40000) && g->velocity[2] < 0.0f))
+        (g->result == 0 && (*(u32*)(p + 0x7B4) & 8) && (*(u32*)(p + 0x7B4) & 0x40000) && g->velocity.z < 0.0f))
     {
         *(u32*)(p + 0x678) |= 0x400;
         *(float*)(p + 0x728) += g->lastHeight - g->height;
@@ -4535,14 +4535,14 @@ static inline void PlayerGroundVelocity(Vec3* out, Player* player, float dt)
     float nx = 0.000244140625f * player->ground.normal[0];
     float ny = 0.000244140625f * player->ground.normal[1];
     float nz = 0.000244140625f * player->ground.normal[2];
-    float cz = player->ground.velocity[0] * ny - player->ground.velocity[1] * nx;
-    float cx = player->ground.velocity[1] * nz - player->ground.velocity[2] * ny;
-    float cy = player->ground.velocity[2] * nx - player->ground.velocity[0] * nz;
+    float cz = player->ground.velocity.x * ny - player->ground.velocity.y * nx;
+    float cx = player->ground.velocity.y * nz - player->ground.velocity.z * ny;
+    float cy = player->ground.velocity.z * nx - player->ground.velocity.x * nz;
 
     out->y = nz * cx - nx * cz;
     out->z = nx * cy - ny * cx;
     out->x = ny * cz - nz * cy;
-    fn_800E1098(dt * fn_800E1020(player->ground.velocity), &out->x, &out->x);
+    fn_800E1098(dt * fn_800E1020(&player->ground.velocity.x), &out->x, &out->x);
     out->z = (0.0f > out->z) ? 0.0f : out->z;
 }
 
@@ -4569,9 +4569,9 @@ extern "C" int fn_800758E4(u8* p, PlayerGroundState* g, int flag, float dt)
     fn_8009F50C(&local.x, &normal.x);
 
     {
-        float az = __fabsf(*(float*)(p + 0x658));
-        float ax = __fabsf(*(float*)(p + 0x650));
-        float ay = __fabsf(*(float*)(p + 0x654));
+        float az = __fabsf(((Player*)p)->ground.velocity.z);
+        float ax = __fabsf(((Player*)p)->ground.velocity.x);
+        float ay = __fabsf(((Player*)p)->ground.velocity.y);
 
         if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) != 0)
             PlayerGroundVelocity(&before, (Player*)p, dt);
