@@ -1318,41 +1318,15 @@ extern "C" float fn_800A109C(float x)
 }
 
 
-// Arctangent in radians (Cephes atanf: three ranges, minimax polynomial).
-static inline float ArcTan(float v)
-{
-    int neg = 0;
-    float angle;
-
-    if (v < 0.0) {
-        neg = -1;
-        v = -v;
-    }
-    if (v > 2.4142136f) {
-        angle = 1.5707964f;
-        v = -(1.0f / v);
-    } else if (v > 0.41421357f) {
-        angle = 0.7853982f;
-        v = (v - 1.0f) / (1.0f + v);
-    } else {
-        angle = 0.0f;
-    }
-    float s = v * v;
-    float p = 0.080537446f * s - 0.13877685f;
-    p = p * s + 0.19977711f;
-    p = s * p - 0.3333295f;
-    angle = angle + (v * (s * p) + v);
-    if (neg < 0)
-        angle = -angle;
-    return angle;
-}
-
 // atan2(y, x) in degrees. The ratio is folded into one of three ranges
 // (|v| <= tan(pi/8), <= tan(3*pi/8), > tan(3*pi/8)), evaluated with the
 // usual minimax arctangent polynomial, and then rotated into its quadrant.
 extern "C" float fn_800A1128(float y, float x)
 {
+    float angle, offset, v, z;
     int quadrant = 0;
+    int sign;
+
     if (x < 0.0f)
         quadrant = 2;
     if (y < 0.0f)
@@ -1369,7 +1343,6 @@ extern "C" float fn_800A1128(float y, float x)
             return 180.0f;
         return 0.0f;
     }
-    float offset;
     switch (quadrant) {
     case 0:
     case 1:
@@ -1383,7 +1356,27 @@ extern "C" float fn_800A1128(float y, float x)
         offset = -3.1415927f;
         break;
     }
-    return 57.29578f * (ArcTan(y / x) + offset);
+    v = y / x;
+    sign = 0;
+    if (v < 0.0) {
+        sign = -1;
+        v = -v;
+    }
+    if (v > 2.4142136f) {
+        angle = 1.5707964f;
+        v = -(1.0f / v);
+    } else if (v > 0.41421357f) {
+        angle = 0.7853982f;
+        v = (v - 1.0f) / (1.0f + v);
+    } else {
+        angle = 0.0f;
+    }
+    z = v * v;
+    angle += (((0.080537446f * z - 0.13877685f) * z + 0.19977711f) * z - 0.3333295f) * z * v + v;
+    if (sign < 0)
+        angle = -angle;
+    angle += offset;
+    return 57.29578f * angle;
 }
 
 // Tangent of an angle in degrees. The angle is reduced to |r| <= pi/4 with a
@@ -1391,45 +1384,47 @@ extern "C" float fn_800A1128(float y, float x)
 // above 1e-4, and every other quarter turn inverts the result.
 extern "C" float fn_800A127C(float degrees)
 {
-    int neg = 0;
-    float rad = 0.017453292f * degrees;
-    float a = rad;
-    if (rad < 0.0) {
-        a = -rad;
-        neg = -1;
+    float y, x, z, zz;
+    int j, sign;
+
+    degrees = 0.017453292f * degrees;
+    x = degrees;
+    sign = 0;
+    if (degrees < 0.0) {
+        x = -degrees;
+        sign = -1;
     }
-    int n = (int)(1.2732395f * a);
-    float nf = (float)n;
-    if (n & 1) {
-        n++;
-        nf += 1.0;
+    j = (int)(1.2732395f * x);
+    y = (float)j;
+    if (j & 1) {
+        j++;
+        y += 1.0;
     }
-    float r = a - 0.78515625f * nf;
-    r -= 0.00024187565f * nf;
-    r -= 3.774895e-08f * nf;
-    float s = r * r;
-    float t;
-    if (a <= 1e-4) {
-        t = r;
+    z = x - 0.78515625f * y;
+    z -= 0.00024187565f * y;
+    z -= 3.774895e-08f * y;
+    zz = z * z;
+    if (x <= 1e-4) {
+        y = z;
     } else {
-        t = 0.009385402f * s;
-        t += 0.0031199222f;
-        t *= s;
-        t += 0.024430135f;
-        t *= s;
-        t += 0.05341128f;
-        t *= s;
-        t += 0.133388f;
-        t *= s;
-        t += 0.33333156f;
-        t *= s * r;
-        t += r;
+        y = 0.009385402f * zz;
+        y += 0.0031199222f;
+        y *= zz;
+        y += 0.024430135f;
+        y *= zz;
+        y += 0.05341128f;
+        y *= zz;
+        y += 0.133388f;
+        y *= zz;
+        y += 0.33333156f;
+        y *= zz * z;
+        y += z;
     }
-    if (n & 2)
-        t = -1.0 / t;
-    if (neg < 0)
-        t = -t;
-    return t;
+    if (j & 2)
+        y = -1.0 / y;
+    if (sign < 0)
+        y = -y;
+    return y;
 }
 
 // fn_800A1394 / fn_800A1418 are hand-written paired-single assembly in retail (ps_abs/ps_msub/ps_nmsub/ps_madd, and
