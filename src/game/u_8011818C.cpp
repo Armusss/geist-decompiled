@@ -1430,74 +1430,6 @@ int ItemSetupFromHandleType1(void* arg)
 // Item-use setup.
 // ---------------------------------------------------------------------------
 
-// Second half of the item-use setup functions: picks the id of the item to drop
-// from one of the loot tables and starts the matching drop state. Written as an
-// inline helper, which is why every inlined copy re-checks the owner pointer.
-// Returns 1 even when handed a null owner.
-static inline int SetupItemDropForUse(void* arg)
-{
-    EventOwner* owner;
-    EventInfo* info;
-    EventState* state;
-    float factor;
-    float value;
-    int result;
-    int kind;
-
-    if (arg == 0) {
-        return 1;
-    }
-    owner = (EventOwner*)arg;
-    info = owner->info;
-    info->unk0 = 0xD;
-    info->type = 0;
-    if (fn_80116E08(owner) != 0) {
-        factor = owner->state->f64;
-    } else {
-        factor = owner->state->f0C;
-    }
-    kind = owner->f5D0;
-    switch (kind) {
-    case 0: {
-        value = 2000.0f;
-        result = PickItemId<8>(lbl_80345828);
-        break;
-    }
-    case 2:
-    case 3: {
-        value = 2000.0f;
-        result = PickItemId<16>(lbl_80345848);
-        break;
-    }
-    default:
-        if (owner->f5B4 <= 0.75f) {
-            if (owner->f904 <= 0.9f * factor ||
-                owner->f5B8 <= 0.5f) {
-                value = 2000.0f;
-                result = PickItemId<8>(lbl_80345828);
-            } else {
-                value = 2000.0f;
-                result = PickItemId<16>(lbl_80345848);
-            }
-        } else {
-            value = 2000.0f;
-            result = PickItemId<16>(lbl_80345848);
-        }
-        break;
-    }
-    info->target = result;
-    ClearStateMachine(arg);
-    state = owner->state;
-    if (state->fBC != -1) {
-        SetStateMachineState(arg, 0xF1C37C5C);
-    } else {
-        SetStateMachineState(arg, 0x469ABA3B);
-    }
-    fn_80118084(owner->state, 0x0315C41D, &info->target);
-    fn_80118084(owner->state, 0x033FA508, (int*)&value);
-    return 1;
-}
-
 // Item-use setup: takes the item handle the actor already carries when the
 // pending slot resolves, otherwise falls back to picking an item from the loot
 // tables and starting the drop state. Returns 0 without an owner.
@@ -1531,7 +1463,8 @@ int ItemUseBeginDrop(void* arg)
         fn_80118084(owner->state, 0x033FA508, (int*)&value);
         return 1;
     }
-    return SetupItemDropForUse(arg);
+    SetupItemDrop((int)owner);
+    return 1;
 }
 
 // Item-use setup for the shielded item: asks the shared item store for the
@@ -1557,7 +1490,8 @@ int ItemUseBeginDropFromStore(void* arg)
         fn_80118084(owner->state, 0x033FA508, (int*)&value);
         return 1;
     }
-    return SetupItemDropForUse(arg);
+    SetupItemDrop((int)owner);
+    return 1;
 }
 
 // Scans the tracked actor handles for a live one and starts the item drop state
@@ -1769,7 +1703,8 @@ int ItemSetupDropPending3(void* arg)
         fn_80118084(owner->state, 0x033FA508, (int*)&value);
         return 1;
     }
-    return SetupItemDropForUse(arg);
+    SetupItemDrop((int)owner);
+    return 1;
 }
 
 // Item-setup event: asks the item store for a pending handle (kind 2) and
@@ -1797,7 +1732,8 @@ int ItemSetupDropPending2(void* arg)
         fn_80118084(owner->state, 0x033FA508, (int*)&value);
         return 1;
     }
-    return SetupItemDropForUse(arg);
+    SetupItemDrop((int)owner);
+    return 1;
 }
 
 // Item predicate used by the behaviour table: always true.
