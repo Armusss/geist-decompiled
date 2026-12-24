@@ -594,7 +594,7 @@ typedef struct BoxCastQuery {
 } BoxCastQuery;
 
 extern "C" {
-int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, CollHit* out, int max, float radius);
+int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, float radius, CollHit* out, int max);
 int fn_8002CD5C(int index, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3* axisZ, Vec3* delta, int mask, CollHit* out,
                 int max);
 void fn_8001B5E8(IBox* out, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3* axisZ, Vec3* delta);
@@ -838,8 +838,8 @@ extern "C" int fn_8001AAB8(int portal, CastQuery* q, int* count, int flags) {
     if (*count >= 0x80) {
         return *count;
     }
-    n = fn_8002AD50(portal, &q->sphere->pos, q->move, flags, (CollHit*)lbl_804D4210, 0x80 - *count,
-                    q->sphere->radius);
+    n = fn_8002AD50(portal, &q->sphere->pos, q->move, flags, q->sphere->radius, (CollHit*)lbl_804D4210,
+                    0x80 - *count);
     for (i = 0; i < n; i++) {
         CastHitInsert(0, &((CollHit*)lbl_804D4210)[i]);
     }

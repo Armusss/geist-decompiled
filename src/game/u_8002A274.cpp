@@ -552,7 +552,7 @@ inline void SweptSphereBox(CollBox* box, const Vec3* start, const Vec3* delta, f
 
 // 0x8002AD50: sphere moving from start by delta against the collision mesh of a stream slot: gathers the triangles of
 // the swept box and stores every contact (up to max); returns their number.
-extern "C" int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, CollHit* out, int max, float radius) {
+extern "C" int fn_8002AD50(int index, Vec3* start, Vec3* delta, int mask, float radius, CollHit* out, int max) {
     Vec3 tri[3];
     CollBox box;
     Vec3 point;
