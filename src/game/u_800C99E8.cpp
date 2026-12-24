@@ -405,7 +405,7 @@ struct NearCount {
     int arg;          // 0x04
     int count;        // 0x08
 };
-extern "C" int fn_800CA080(MoveOwner* o, NearCount* ctx);
+extern "C" int fn_800CA080(void* actor, NearCount* ctx);
 extern "C" int fn_800C9FC0(MoveOwner* self, int arg, float radius) {
     NearCount ctx;
     int mode;
@@ -431,7 +431,8 @@ extern "C" void fn_800B20B8(MoveOwner* o, int actor);
 
 // One actor in range of fn_800C9FC0: unless it is the caller itself, of the caller's kind or shares a flag with it,
 // it is told about the actor `arg` stands for.
-extern "C" int fn_800CA080(MoveOwner* o, NearCount* ctx) {
+extern "C" int fn_800CA080(void* actor, NearCount* ctx) {
+    MoveOwner* o = (MoveOwner*)actor;
     if (OwnerId((Owner*)o) != -1) {
         Msg400 theirs;
         Msg400 mine;
@@ -1571,18 +1572,19 @@ extern "C" float fn_800CDBE0(MoveOwner* o, Vec3* out) {
     if (target == 0) {
         return 0.0f;
     }
-    int dx = o->pos[0] - target->pos[0];
-    int dy = o->pos[1] - target->pos[1];
-    int dz = o->pos[2] - target->pos[2];
-    if ((dx | dy | dz) == 0) {
+    IVec3 d;
+    d.x = o->pos[0] - target->pos[0];
+    d.y = o->pos[1] - target->pos[1];
+    d.z = o->pos[2] - target->pos[2];
+    if ((d.x | d.y | d.z) == 0) {
         return 0.0f;
     }
     if (o->kind != 0) {
         length = o->kind->followDist;
     }
-    out->x = dx;
-    out->y = dy;
-    out->z = dz;
+    out->x = d.x;
+    out->y = d.y;
+    out->z = d.z;
     fn_800E1098(&out->x, &out->x, length);
     return 0.7f;
 }
