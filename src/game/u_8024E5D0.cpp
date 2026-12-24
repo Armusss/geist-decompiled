@@ -914,18 +914,20 @@ int HostBehaviourEnterPulseState(void* actorArg)
 // value and picks a random animation from the state's bank (descriptive name).
 int HostBehaviourEnterWaitState(void* actorArg)
 {
+    int same;
+    HostBehaviour* beh2;
+    HostBehaviour* beh;
     HostActor* actor = (HostActor*)actorArg;
-    HostBehaviour* beh = actor->beh;
-    HostAssetSet* set;
     int count;
     int oldAnim;
-    int same = 0;
+    HostAssetSet* set;
 
+    beh = actor->beh;
     beh->state = 0xb;
     beh->unk14 = 0xd;
-    beh->unk0c = 0;
+    beh->unk0c = same = 0;
     actor->unk904 = lbl_804D9DA0;
-    beh = actor->beh;
+    beh2 = actor->beh;
     ConditionSetBit(actor->cond, 0xd, 0);
     if (HasCondition(actor->cond, 0xc) != 0) {
         ConditionSetBit(actor->cond, 0xc, 0);
@@ -934,18 +936,14 @@ int HostBehaviourEnterWaitState(void* actorArg)
         fn_8008F378(actor->unk0d4);
         fn_8008F4EC(actor->unk0d4, 0);
     }
-    set = actor->unk0c4;
-    count = AnimBankGetSetCount(set->unk014, set->unk01c, lbl_803BEB88[beh->state].unk00);
+    count = AnimBankGetSetCount(actor->unk0c4->unk014, actor->unk0c4->unk01c, lbl_803BEB88[beh2->state].unk00);
     if (count != 0) {
-        oldAnim = beh->unk04;
-        {
-            int r = rand();
-
-            beh->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
-                                     lbl_803BEB88[beh->state].unk00,
-                                     r - (r / count) * count, 0);
-        }
-        if (oldAnim == beh->unk04) {
+        oldAnim = beh2->unk04;
+        set = actor->unk0c4;
+        beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
+                                  lbl_803BEB88[beh2->state].unk00,
+                                  rand() % count, 0);
+        if (oldAnim == beh2->unk04) {
             same = 1;
         }
         if (HasCondition(actor->cond, 0xe) != 0 || same != 0) {
@@ -955,7 +953,7 @@ int HostBehaviourEnterWaitState(void* actorArg)
             fn_8008F230(actor->unk0d4, 0, 1, lbl_804D9D9C);
         }
         ConditionSetBit(actor->cond, 0, 1);
-        fn_80090974(actor->unk0d4, 0, beh->unk04, lbl_804D9D70, 0x18, lbl_803BEB88[beh->state].unk10, actor);
+        fn_80090974(actor->unk0d4, 0, beh2->unk04, lbl_804D9D70, 0x18, lbl_803BEB88[beh2->state].unk10, actor);
     }
     if (beh->unk28 != -1) {
         fn_8016EEF4(beh->unk28);
