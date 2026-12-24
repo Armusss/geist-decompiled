@@ -722,6 +722,17 @@ extern "C" int fn_800FD3EC(void);
 extern "C" int fn_800FD6EC(int index);
 float StatGet(int stat, int index, int player);
 
+// The float flavour of the lookup: the handler writes a distance over the
+// reply string's first word.
+static inline float LookupRange(int target, u32 hash, u32 kind) {
+    FloatQuery query;
+    query.hash = hash;
+    *(float*)&query.value = 0.0f;
+    query.unk08 = kind;
+    SendMsg(target, 0x41E, &query);
+    return *(float*)&query.value;
+}
+
 // Selects the follow behaviour's next target.  It first reads the distance the
 // world associates with the owner (0x41E message), then measures how far the
 // players' per-player statistics spread apart and derives a search mode from
@@ -732,12 +743,7 @@ int FollowSelectTarget(void* p, void* s) {
     Owner* owner = (Owner*)p;
     FollowState* state = (FollowState*)s;
 
-    FloatQuery query;
-    query.hash = 0xD1DA12E7;
-    query.unk08 = 1;
-    *(float*)&query.value = 0.0f;
-    SendMsg(0x4B000000, 0x41E, &query);
-    float range = *(float*)&query.value;
+    float range = LookupRange(0x4B000000, 0xD1DA12E7, 1);
 
     int player = HandleToPlayer(OwnerId(owner));
     int base = (int)StatGet(0xE2D6A9C0, 0, player);
@@ -775,31 +781,26 @@ int FollowSelectTarget(void* p, void* s) {
 
     // The owner keeps a four-entry table of candidate handles; the first live
     // entry whose 0x400 event payload reports a usable object is returned.
-    int index = 0;
-    int remaining = 4;
-    do {
-        int* entry = &owner->unk1E4[index * 3];
-        if (entry[0] == -1) {
-            index++;
-            remaining--;
-            continue;
-        }
-        int id = entry[0];
-        int handle;
-        if (((u32)id >> 24) == 1) {
-            handle = (int)LookupQuery(id, 0x1C1A4CC9, 0);
-        } else {
-            handle = (int)LookupQuery(id, 0x6C47D293, 0);
-        }
-        if (handle == -1 || handle == 0) {
-            MsgDataEx msg;
-            if (SendMsg(id, 0x400, &msg) != 0 && msg.obj != 0 &&
-                msg.unk04[2] == 1) {
-                return id;
+    int* slots = owner->unk1E4;
+    for (int index = 0; index < 4; index++) {
+        if (slots[index * 3] != -1) {
+            int id = slots[index * 3];
+            int handle;
+            if (((u32)id >> 24) == 1) {
+                handle = (int)LookupQuery(id, 0x1C1A4CC9, 0);
+            } else {
+                handle = (int)LookupQuery(id, 0x6C47D293, 0);
             }
+            if (handle == -1 || handle == 0) {
+                MsgDataEx msg;
+                if (SendMsg(slots[index * 3], 0x400, &msg) != 0 && msg.obj != 0 &&
+                    msg.unk04[2] == 1) {
+                    return slots[index * 3];
+                }
+            }
+            break;
         }
-        break;
-    } while (remaining != 0);
+    }
 
     int target = state->targetId;
     if (target != -1) {
@@ -820,11 +821,8 @@ int FollowSelectTarget(void* p, void* s) {
         switch (mode) {
         case 0:
             return id;
-        case 2:
-            if ((float)bestScore < StatGet(0xE2D6A9C0, 0, i)) {
-                picked = id;
-                bestScore = (int)StatGet(0xE2D6A9C0, 0, i);
-            }
+        case 4:
+            found[foundCount++] = id;
             break;
         case 3: {
             MsgDataEx msg;
@@ -835,8 +833,11 @@ int FollowSelectTarget(void* p, void* s) {
             }
             break;
         }
-        case 4:
-            found[foundCount++] = id;
+        case 2:
+            if ((float)bestScore < StatGet(0xE2D6A9C0, 0, i)) {
+                picked = id;
+                bestScore = (int)StatGet(0xE2D6A9C0, 0, i);
+            }
             break;
         default: {
             MsgDataEx msg;
