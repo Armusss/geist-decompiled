@@ -477,60 +477,58 @@ extern "C" int fn_8020DD08(int* param) {
     PossessionInfo* info = actor->possess;
 
     switch (q->msg) {
+    case 0x7EB3AEC0:
+        if (q->value != 0) {
+            info->flags |= 6;
+        } else {
+            info->flags &= ~6;
+        }
+        return 1;
     case 0x2CAD3C2E:
         info->unk2C = info->unk2C ? 0 : 0x2CAD3C2E;
         return 1;
-    case 0x9CB281D0:
-        fn_80283864(actor->data->unk00);
+    case 0x4A1B522D:
+        if (q->value != 0) {
+            info->flags |= 8;
+        } else {
+            info->flags &= ~8;
+        }
+        return 1;
+    case 0x1C1A4CC9:
+        info->unkC = q->value;
         return 1;
     case 0x98DE0283:
         info->unk20 = q->value;
         if (info->owner != 0) {
-            PossessOwner* owner = (PossessOwner*)info->owner;
-            if (info->unk20 == 0) {
-                owner->unk12C = GameEvent(0xF2E2BEB8, actor->data->unkB4);
+            if (info->unk20 != 0) {
+                ((PossessOwner*)info->owner)->unk12C = info->unk20;
             } else {
-                owner->unk12C = info->unk20;
+                ((PossessOwner*)info->owner)->unk12C = GameEvent(0xF2E2BEB8, actor->data->unkB4);
             }
         }
         return 1;
     case 0x98D8F9CF:
         info->unk1C = q->value;
         if (info->owner != 0) {
-            PossessOwner* owner = (PossessOwner*)info->owner;
-            if (info->unk1C == 0) {
-                owner->unk130 = GameEvent(0xF2E2BEB8, actor->data->unkB0);
+            if (info->unk1C != 0) {
+                ((PossessOwner*)info->owner)->unk130 = info->unk1C;
             } else {
-                owner->unk130 = info->unk1C;
+                ((PossessOwner*)info->owner)->unk130 = GameEvent(0xF2E2BEB8, actor->data->unkB0);
             }
         }
-        return 1;
-    case 0x1C1A4CC9:
-        info->unkC = q->value;
         return 1;
     case 0xC8AAF374:
         info->unk24 = lbl_804D93E8;
         info->unk28 = (float)q->value;
         return 1;
-    case 0x7EB3AEC0:
-        if (q->value == 0) {
-            info->flags &= ~6;
-        } else {
-            info->flags |= 6;
-        }
-        return 1;
-    case 0x4A1B522D:
-        if (q->value == 0) {
-            info->flags &= ~8;
-        } else {
-            info->flags |= 8;
-        }
-        return 1;
-    case 0x776B88B9:
-        fn_80283DC4(actor->data->unk00);
+    case 0x9CB281D0:
+        fn_80283864(actor->data->unk00);
         return 1;
     case 0x7EC1614D:
         fn_80283A44(actor->data->unk00);
+        return 1;
+    case 0x776B88B9:
+        fn_80283DC4(actor->data->unk00);
         return 1;
     default:
         return 0;
