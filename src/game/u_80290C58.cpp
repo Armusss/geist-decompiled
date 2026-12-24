@@ -1165,25 +1165,25 @@ int HostFollowLineCheckUpdate(void* owner)
     void* target;
 
     int type = fn_800B26B8();
-    if (type == 4) {
+    if (type != 4) {
+        if (fn_800B1EF4(host, type) == 0) {
+            fn_800B22F8(host, type);
+            fn_800B261C(host, type, &target);
+            if (target == 0 || fn_800B22F8(host, type) > 1) {
+                RangeResetPending(host->field270);
+                return 1;
+            }
+            fn_800B2418(lbl_804DA624, host, type);
+            fn_800B1F20(host, type);
+            fn_800B1AB8(lbl_804DA628, host, type, 1);
+        }
+
+        if (fn_800B2454(host, type) == 0) {
+            fn_800B2418(lbl_804DA624, host, type);
+        }
+    } else {
         RangeResetPending(host->field270);
         return 1;
-    }
-
-    if (fn_800B1EF4(host, type) == 0) {
-        fn_800B22F8(host, type);
-        fn_800B261C(host, type, &target);
-        if (target == 0 || fn_800B22F8(host, type) > 1) {
-            RangeResetPending(host->field270);
-            return 1;
-        }
-        fn_800B2418(lbl_804DA624, host, type);
-        fn_800B1F20(host, type);
-        fn_800B1AB8(lbl_804DA628, host, type, 1);
-    }
-
-    if (fn_800B2454(host, type) == 0) {
-        fn_800B2418(lbl_804DA624, host, type);
     }
 
     target = FollowGetTargetObj(host->field270);
@@ -1191,26 +1191,24 @@ int HostFollowLineCheckUpdate(void* owner)
         return 1;
     }
 
-    if ((behaviour->flags & 4) == 0) {
+    if (behaviour->flags & 4) {
+        if (FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
+            if ((float)rand() / lbl_804DA610 < lbl_804DA630 &&
+                fn_80162940((u8*)weapon + 0x894, 2) != 0 &&
+                fn_80162940((u8*)weapon + 0x894, 8) != 0) {
+                fn_80162610(weapon, (u8*)weapon + 0x894, 2);
+                behaviour->mode = 2;
+            } else if (fn_80162940((u8*)weapon + 0x894, 1) != 0 &&
+                       fn_80162940((u8*)weapon + 0x894, 4) != 0) {
+                fn_80162610(weapon, (u8*)weapon + 0x894, 1);
+                behaviour->mode = 2;
+            }
+        }
+    } else {
         behaviour->field34 = behaviour->field34 - host->field138 / host->field91c;
         if (behaviour->field34 < 0.0f &&
             FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
             return 1;
-        }
-    } else {
-        if (FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
-            if (lbl_804DA630 <= (float)rand() / lbl_804DA610 ||
-                fn_80162940((u8*)weapon + 0x894, 2) == 0 ||
-                fn_80162940((u8*)weapon + 0x894, 8) == 0) {
-                if (fn_80162940((u8*)weapon + 0x894, 1) != 0 &&
-                    fn_80162940((u8*)weapon + 0x894, 4) != 0) {
-                    fn_80162610(weapon, (u8*)weapon + 0x894, 1);
-                    behaviour->mode = 2;
-                }
-            } else {
-                fn_80162610(weapon, (u8*)weapon + 0x894, 2);
-                behaviour->mode = 2;
-            }
         }
     }
 
@@ -1218,7 +1216,21 @@ int HostFollowLineCheckUpdate(void* owner)
         return 1;
     }
 
-    if ((behaviour->flags & 0x10) == 0) {
+    if (behaviour->flags & 0x10) {
+        fn_800CCFE8(host, &behaviour->field08, 500);
+        behaviour->field14 = behaviour->field14 - host->field138 / host->field91c;
+        if (behaviour->field14 <= 0.0f ||
+            FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
+            fn_800BC56C(host, target);
+            host->i288 = 1;
+            if ((behaviour->flags & 4) == 0) {
+                host->i288 = 2;
+            }
+            behaviour->field08 = 0;
+            behaviour->flags &= ~0x10;
+            behaviour->field14 = 500.0f;
+        }
+    } else {
         if (fn_800BAF40(host) == -1) {
             fn_800BC56C(host, target);
             if (fn_800BAF40(host) == -1) {
@@ -1234,20 +1246,6 @@ int HostFollowLineCheckUpdate(void* owner)
             behaviour->field14 = 500.0f;
             behaviour->flags |= 0x10;
         }
-    } else {
-        fn_800CCFE8(host, &behaviour->field08, 500);
-        behaviour->field14 = behaviour->field14 - host->field138 / host->field91c;
-        if (behaviour->field14 <= 0.0f ||
-            FollowLineCheckActorDist(host, target, lbl_804DA5F0) != 0) {
-            fn_800BC56C(host, target);
-            host->i288 = 1;
-            if ((behaviour->flags & 4) == 0) {
-                host->i288 = 2;
-            }
-            behaviour->field08 = 0;
-            behaviour->flags &= ~0x10;
-            behaviour->field14 = 500.0f;
-        }
     }
 
     if ((behaviour->flags & 4) == 0) {
@@ -1260,9 +1258,9 @@ int HostFollowLineCheckUpdate(void* owner)
         }
     }
 
-    if (0.0f < behaviour->field20 && (behaviour->flags & 4) == 0 &&
+    if (behaviour->field20 > 0.0f && (behaviour->flags & 4) == 0 &&
         fn_8000DDD0() % 1000 < 300) {
-        if (lbl_803C2B38[behaviour->state].check(host) != 0) {
+        if (lbl_803C2B38[host->behaviour->state].check(host) != 0) {
             lbl_803C2B38[5].action(host);
         }
     }
