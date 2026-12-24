@@ -643,7 +643,7 @@ struct LevelGate {
 
 extern LevelGate gLevelGates[13];       // 0x8034B0D8
 extern int gProgressLevel;              // 0x804D55F8
-extern int gRepeatTimer;                // 0x804D5600
+extern u32 gRepeatTimer;                // 0x804D5600
 
 extern "C" {
 void Vec3Set(float* v, float x, float y, float z);                  // 0x8016D67C
@@ -775,11 +775,13 @@ void ExtrasMoviePage(float dt) {
             }
         }
         gRepeatTimer++;
-        if (gMovieSel < 1) {
-            gMovieSel = 1;
-        } else if (gMovieSel > gMovieCount - 1) {
-            gMovieSel = gMovieCount - 1;
+        int sel = gMovieSel;
+        if (sel < 1) {
+            sel = 1;
+        } else if (sel > gMovieCount - 1) {
+            sel = gMovieCount - 1;
         }
+        gMovieSel = sel;
         if (PadPressed(0, 0, 3) == 1 && gMovieSel != -1 && BitTest(gMovieBits, gMovieSel) != 0) {
             int ev = GameEvent(0x2F9DF01F, Fn800DF3B8(0xD8E68AB7, gMovieSel, 0xD83EE6B4));
             if (ev == 0) {
@@ -901,11 +903,13 @@ void ExtrasMusicPage(float dt) {
             }
         }
         gRepeatTimer++;
-        if (gMusicSel < 1) {
-            gMusicSel = 1;
-        } else if (gMusicSel > gMusicCount - 1) {
-            gMusicSel = gMusicCount - 1;
+        int sel = gMusicSel;
+        if (sel < 1) {
+            sel = 1;
+        } else if (sel > gMusicCount - 1) {
+            sel = gMusicCount - 1;
         }
+        gMusicSel = sel;
         if (PadPressed(0, 0, 3) == 1 && gMusicSel != -1 && BitTest(gMusicBits, gMusicSel) != 0) {
             int ev = GameEvent(0x2F9DF01F, Fn800DF3B8(0x258124CE, gMusicSel, 0xD83EE6B4));
             if (ev == 0) {
@@ -1027,11 +1031,13 @@ void ExtrasArtPage(float dt) {
             }
         }
         gRepeatTimer++;
-        if (gArtSel < 1) {
-            gArtSel = 1;
-        } else if (gArtSel > gArtCountB - 1) {
-            gArtSel = gArtCountB - 1;
+        int sel = gArtSel;
+        if (sel < 1) {
+            sel = 1;
+        } else if (sel > gArtCountB - 1) {
+            sel = gArtCountB - 1;
         }
+        gArtSel = sel;
         if (PadPressed(0, 0, 3) == 1 && gArtSel != -1 && BitTest(gArtBitsB, gArtSel) != 0) {
             int ev = GameEvent(0x2F9DF01F, Fn800DF3B8(0x80EDD05C, gArtSel, 0xD83EE6B4));
             if (ev == 0) {
