@@ -1554,10 +1554,7 @@ u32 GeistA28A4DogFetchPickState(int actor)
     int owner;
     float value;
 
-    if (actor == 0)
-        return 0;
-    state = *(u8**)(actor + 0x130);
-    if (state == 0)
+    if (actor == 0 || (state = *(u8**)(actor + 0x130)) == 0)
         return 0;
 
     if (state[0x15] & 2) {
@@ -1581,34 +1578,15 @@ u32 GeistA28A4DogFetchPickState(int actor)
     }
 
     owner = ConditionGetOwner((void*)(actor + 0x270));
-    if (owner == 1) {
-        float pos[3];
-
-        FollowGetTargetPos((void*)(actor + 0x270), pos);
-        value = OwnerValue((Owner*)actor, (Vec3*)pos);
-        if (value < 750.0f)
-            return 6;
-        if (value < 1350.0f)
-            return 5;
-        if (value < 2300.0f)
-            return 4 - (state[0x16] == 0);
-        if (value < 4000.0f)
-            return 2;
-        return 0;
-    }
-    if (owner < 1 || owner > 2)
-        return 0;
-
-    {
-        int target = FollowGetTargetObj((void*)(actor + 0x270));
-
-        value = OwnerValue((Owner*)actor, (void*)target);
+    switch (owner) {
+    case 2: {
+        value = OwnerValue((Owner*)actor, (void*)FollowGetTargetObj((void*)(actor + 0x270)));
         if (state[0x16] == 1) {
             if (state[0x14] == 9)
                 return 0;
-            if (value < (float)*(u32*)(*(int*)(actor + 0xc4) + 0xcc))
+            if (value < (float)*(int*)(*(int*)(actor + 0xc4) + 0xcc))
                 return 7;
-            if (value < (float)*(u32*)(*(int*)(actor + 0xc4) + 0xc8))
+            if (value < (float)*(int*)(*(int*)(actor + 0xc4) + 0xc8))
                 return 9;
             return 8;
         }
@@ -1620,6 +1598,24 @@ u32 GeistA28A4DogFetchPickState(int actor)
             return 3;
         if (value < 4000.0f)
             return 2;
+        return 0;
+    }
+    case 1: {
+        float pos[3];
+
+        FollowGetTargetPos((void*)(actor + 0x270), pos);
+        value = OwnerValue((Owner*)actor, (Vec3*)pos);
+        if (value < 750.0f)
+            return 6;
+        if (value < 1350.0f)
+            return 5;
+        if (value < 2300.0f)
+            return state[0x16] == 0 ? 3 : 4;
+        if (value < 4000.0f)
+            return 2;
+        return 0;
+    }
+    default:
         return 0;
     }
 }
