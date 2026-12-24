@@ -66,8 +66,8 @@ struct CarriedData {
 
 // Payload of the hit message (same layout as the trail message of ExtraTrailApply).
 struct ExtraMsg {
-    u32 unk00;          // 0x00
-    u32 unk04;          // 0x04
+    Owner* actor;       // 0x00: the one that was hit
+    Owner* source;      // 0x04: cached OwnerGetInfo(handle)
     int handle;         // 0x08
     float value;        // 0x0C
     u8 pad10[4];        // 0x10
@@ -106,7 +106,9 @@ struct CarrierInfo {
     int bank;           // 0x14
     int sounds;         // 0x18
     int set;            // 0x1C
-    u8 pad20[0xC0 - 0x20];
+    u8 pad20[0x30 - 0x20];
+    int maxHealth;      // 0x30
+    u8 pad34[0xC0 - 0x34];
     float turnRate;     // 0xC0: per second
 };
 
@@ -162,7 +164,7 @@ int Rand(void);
 extern "C" int rand(void);
 extern "C" int SendMsg(int to, int msg, void* data);
 extern "C" int fn_80295398(CarrierMsg* m);
-extern "C" int fn_80298A60(Owner* o);
+extern "C" int fn_80298A60(Owner* o, struct ExtraMsg* hit);
 struct ExtraMsg;
 extern "C" int fn_80299588(Owner* o, ExtraMsg* hit);
 extern "C" void fn_800A1860(unsigned long bank, unsigned long anim);
@@ -517,7 +519,7 @@ extern "C" int fn_80294CBC(int msg, void* data) {
         return 0;
     }
     case 0x407:
-        return fn_80298A60(o);
+        return fn_80298A60(o, (ExtraMsg*)m);
     case 0x41E: {
         CarrierData* d = (CarrierData*)o->unk134;
         switch (m->arg) {
@@ -2035,8 +2037,307 @@ void fn_80298718(void* p, int a, int flags, float t) {
         d->prevAnim = d->anim;
     }
 }
-// TODO (not drafted yet, 0xB28 bytes at 0x80298A60)
-// fn_80298A60
+extern float lbl_804D3834;   // damage factors of three hit types
+extern float lbl_804D3838;
+extern float lbl_804D383C;
+extern EmitterForce lbl_804A4514[2];
+extern "C" int fn_800C5210(int to, int msg, void* data);
+extern "C" int fn_80084540(int to, int msg, void* data, void* out);
+extern "C" void fn_8009F7A8(Mtx34* m, Vec3* dir);
+extern "C" void fn_80090390(int fx, int a);
+extern "C" void fn_802C2AEC(int* pos, int* vec, void* color, int mgr, int a, int b, int c, float f1,
+                            float f2, float f3, float f4);
+void* OwnerGetInfo(unsigned long id);
+void BoneSetMatrix(void* out, Mtx34* m);
+
+// Stores three components. Inline: retail converts all of a hit position before storing any of it.
+static inline void CarrierSetVec(Vec3* v, float x, float y, float z) {
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
+// Starts one of the hit emitters and remembers it. Inline: retail repeats the block once per emitter.
+static inline void CarrierStartEmitter(CarrierData* d, EmitterDesc* desc, int time) {
+    u32 emitter = EmitterCreate(desc);
+
+    EmitterSetEnabled(emitter, 1);
+
+    CarrierEmitter* e = (CarrierEmitter*)d->emitters->Insert((char*)d->emitters->End(), sizeof(CarrierEmitter));
+
+    e->handle = emitter;
+    e->time = time;
+}
+
+// Hit handler of the carrier: scales the damage by the hit type, throws the hit particles and takes the health
+// off; breaks the armour when the health gets low.
+extern "C" int fn_80298A60(Owner* o, ExtraMsg* hit) {
+    int result = fn_800C5210(o->id, 0x407, hit);
+    if (result != 0) {
+        return result;
+    }
+    int reply;
+    result = fn_80084540(o->id, 0x407, hit, &reply);
+    if (result != 0) {
+        return result;
+    }
+    if (o == 0) {
+        return 0;
+    }
+    CarrierData* d = (CarrierData*)o->unk134;
+    CarrierBehState* b = (CarrierBehState*)o->state;
+
+    hit->handled = 1;
+    float damage = hit->value;
+
+    if ((int)((u32)hit->handle >> 24) == 0x13) {
+        Owner* source = (Owner*)OwnerGetInfo(hit->handle);
+        if (source == 0) {
+            return 1;
+        }
+        u32 kind = *(u32*)source->info;
+        if (kind == 0x0D028AC2 || kind == 0x2889735F) {
+            return 1;
+        }
+    }
+    switch (hit->type) {
+    case 0xC8759B80:
+        damage *= lbl_804D3834;
+        break;
+    case 0x6D57DA0A:
+        damage *= lbl_804D3838;
+        break;
+    case 0xCF0262AA:
+        damage *= lbl_804D383C;
+        break;
+    }
+    if (MemFlagIsSet(o->conditions, 0xA)) {
+        damage = 0.0f;
+    }
+    fn_800B20B8(o, hit->handle);
+    if (d->hosted) {
+        return 1;
+    }
+    if (!(b->flags & 1) || b->unk28 < 500.0f) {
+        return 1;
+    }
+    if (o->health <= 0.0f) {
+        return 1;
+    }
+    if (d->hosted && o->health <= ((CarrierInfo*)o->info)->maxHealth - 10.0f) {
+        HostUpdateBehaviourState(o);
+        if (!(b->flags & 1)) {
+            b->flags |= 1;
+            b->unk28 = 0.0f;
+        }
+    }
+    if (hit->source == 0) {
+        hit->source = (Owner*)OwnerGetInfo(hit->handle);
+    }
+
+    PlaceF place;
+    Vec3 v;
+    Owner* source = hit->source;
+    Owner* actor = hit->actor;
+
+    CarrierSetVec(&v, actor->place.pos.x - source->place.pos.x, actor->place.pos.y - source->place.pos.y,
+                  actor->place.pos.z - source->place.pos.z);
+    fn_8009F7A8((Mtx34*)&place, &v);
+    CarrierSetVec(&v, hit->pos.x, hit->pos.y, hit->pos.z);
+    place.pos = v;
+
+    Vec3 ang;
+    Mtx34 rot;
+    CarrierSetVec(&ang, -90.0f, 0.0f, 0.0f);
+    MtxSetEuler(&rot, &ang);
+    fn_8009FC6C((Mtx34*)&place, &rot, (Mtx34*)&place);
+
+    EmitterDesc desc;
+
+    CarrierSetVec(&desc.pos, hit->pos.x, hit->pos.y, hit->pos.z);
+    BoneSetMatrix(desc.rot, (Mtx34*)&place);
+    desc.f1c = 0;
+    desc.f20 = 2;
+    desc.f24 = -107374176.0f;
+    desc.count = 2;
+    desc.tex0 = lbl_804A44F8[1];
+    desc.alpha0 = 0xFE;
+    desc.tex1 = lbl_804A44F8[2];
+    desc.alpha1 = 0xFE;
+    desc.f6c = 11.8f;
+    desc.f70 = 11.8f;
+    desc.f74 = 5.0f;
+    desc.f78 = 15.0f;
+    desc.f7c = 100;
+    desc.f80 = 25.0f;
+    desc.f84 = 1.0f;
+    desc.f88 = 0x10;
+    desc.f8c = 0.0f;
+    desc.f90 = 0.5f;
+    desc.f94 = 837.0f;
+    desc.f98 = 1;
+    desc.f9c = 1;
+    CarrierSetVec(&desc.pos, hit->pos.x, hit->pos.y, hit->pos.z);
+    BoneSetMatrix(&lbl_804A4514[0].f0c, (Mtx34*)&place);
+    lbl_804A4514[0].f1c = 0;
+    lbl_804A4514[0].f20 = 2.0f;
+    lbl_804A4514[0].f24 = 0.0f;
+    desc.force = &lbl_804A4514[0];
+    desc.fa4 = 0;
+    desc.fac = 1.0f;
+    desc.fb0 = 0.0f;
+    desc.fb4 = 0.233f;
+    desc.fb8 = 0.0f;
+    desc.fbc = 1.0f;
+    desc.fc0 = 0.0f;
+    desc.fc4 = 0.0f;
+    desc.fc8 = 0.55f;
+    desc.color[0] = 0xD6;
+    desc.color[1] = 0xE4;
+    desc.color[2] = 0x99;
+    desc.color[3] = 0xFF;
+    desc.color[4] = 0xD6;
+    desc.color[5] = 0xE4;
+    desc.color[6] = 0x99;
+    desc.color[7] = 0xFF;
+    desc.fd4 = -1;
+    desc.fd8 = -1;
+    desc.fdc = 0;
+    desc.fe0 = 0;
+    desc.fe4 = 0;
+    CarrierStartEmitter(d, &desc, 0x190);
+
+    CarrierSetVec(&desc.pos, hit->pos.x, hit->pos.y, hit->pos.z);
+    BoneSetMatrix(desc.rot, (Mtx34*)&place);
+    desc.f1c = 0;
+    desc.f20 = 2;
+    desc.f24 = -107374176.0f;
+    desc.count = 1;
+    desc.tex0 = lbl_804A44F8[0];
+    desc.alpha0 = 0xFE;
+    desc.f6c = 4.838f;
+    desc.f70 = 5.379f;
+    desc.f74 = 0.0f;
+    desc.f78 = 0.5f;
+    desc.f7c = 1;
+    desc.f80 = 45.0f;
+    desc.f84 = 1.0f;
+    desc.f88 = 0x10;
+    desc.f8c = 0.0f;
+    desc.f90 = 0.167f;
+    desc.f94 = 837.0f;
+    desc.f98 = 0;
+    desc.f9c = 0;
+    desc.fa4 = 0;
+    desc.fac = 1.0f;
+    desc.fb0 = 0.0f;
+    desc.fb4 = 0.167f;
+    desc.fb8 = 0.0f;
+    desc.fbc = 0.0f;
+    desc.fc0 = 0.0f;
+    desc.fc4 = 0.0f;
+    desc.fc8 = 0.1f;
+    desc.color[0] = 0xD6;
+    desc.color[1] = 0xE4;
+    desc.color[2] = 0x99;
+    desc.color[3] = 0xFF;
+    desc.color[4] = 0xD6;
+    desc.color[5] = 0xE4;
+    desc.color[6] = 0x99;
+    desc.color[7] = 0xFF;
+    desc.fd4 = -1;
+    desc.fd8 = -1;
+    desc.fdc = 0;
+    desc.fe0 = 0;
+    desc.fe4 = 0;
+    CarrierStartEmitter(d, &desc, 0x64);
+
+    CarrierSetVec(&desc.pos, hit->pos.x, hit->pos.y, hit->pos.z);
+    BoneSetMatrix(desc.rot, (Mtx34*)&place);
+    desc.f1c = 0;
+    desc.f20 = 2;
+    desc.f24 = -107374176.0f;
+    desc.count = 3;
+    desc.tex0 = lbl_804A44F8[3];
+    desc.alpha0 = 0xFE;
+    desc.tex1 = lbl_804A44F8[4];
+    desc.alpha1 = 0xFE;
+    desc.tex2 = lbl_804A44F8[5];
+    desc.alpha2 = 0xFE;
+    desc.f6c = 11.8f;
+    desc.f70 = 11.8f;
+    desc.f74 = 11.3f;
+    desc.f78 = 20.0f;
+    desc.f7c = 6;
+    desc.f80 = 4.0f;
+    desc.f84 = 1.0f;
+    desc.f88 = 0x10;
+    desc.f8c = 0.0f;
+    desc.f90 = 1.0f;
+    desc.f94 = 837.0f;
+    desc.f98 = 1;
+    desc.f9c = 1;
+    CarrierSetVec(&lbl_804A4514[1].pos, hit->pos.x, hit->pos.y, hit->pos.z);
+    // Turns the first emitter's force again, not the second's (retail does the same).
+    BoneSetMatrix(&lbl_804A4514[0].f0c, (Mtx34*)&place);
+    lbl_804A4514[1].f1c = 0;
+    lbl_804A4514[1].f20 = 2.0f;
+    lbl_804A4514[1].f24 = 0.0f;
+    desc.force = &lbl_804A4514[1];
+    desc.fa4 = 0;
+    desc.fac = 0.0f;
+    desc.fb0 = 0.0f;
+    desc.fb4 = 0.0f;
+    desc.fb8 = 0.0f;
+    desc.fbc = 0.0f;
+    desc.fc0 = 0.0f;
+    desc.fc4 = 0.0f;
+    desc.fc8 = 0.333f;
+    desc.color[0] = 0xD6;
+    desc.color[1] = 0xE4;
+    desc.color[2] = 0x99;
+    desc.color[3] = 0xFF;
+    desc.color[4] = 0xD6;
+    desc.color[5] = 0xE4;
+    desc.color[6] = 0x99;
+    desc.color[7] = 0xFF;
+    desc.fd4 = -1;
+    desc.fd8 = -1;
+    desc.fdc = 0;
+    desc.fe0 = 0;
+    desc.fe4 = 0;
+    CarrierStartEmitter(d, &desc, 0x2BC);
+
+    u8 color[4];
+    color[0] = 0x18;
+    color[1] = 0x11;
+    color[2] = 0xB0;
+    color[3] = 0xFF;
+    fn_802C2AEC(&hit->pos.x, &hit->dir.x, color, lbl_804D5708, 0xFF, 0x32, 1, 500.0f, 800.0f, 300.0f, 15.0f);
+
+    if (!(b->flags & 1) && o->health <= ((CarrierInfo*)o->info)->maxHealth - 10.0f) {
+        b->flags |= 1;
+        b->unk28 = 0.0f;
+    }
+    o->health -= damage;
+    o->unk214 = hit->bone;
+    o->health = o->health < ((CarrierInfo*)o->info)->maxHealth ? o->health : ((CarrierInfo*)o->info)->maxHealth;
+    if (o->health <= 0.0f) {
+        if (HasCondition(o->conditions, 0xC)) {
+            ConditionSetBit(o->conditions, 0xC, 0);
+            fn_80090390(o->unkD4, 0);
+        }
+        ConditionSetBit(o->conditions, 9, 1);
+        hit->handled = 0;
+    } else {
+        ConditionSetBit(o->conditions, 4, 1);
+    }
+    if (hit->type != 0x6CA5F172) {
+        fn_800B20B8(o, hit->handle);
+    }
+    return 1;
+}
+
 // Hit handler of the carried host: damages the carrier.
 extern "C" int fn_80299588(Owner* o, ExtraMsg* hit) {
     Owner* carrier;
