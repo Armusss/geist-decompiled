@@ -18,6 +18,11 @@ struct Vec2f {
     float x, y;
 };
 
+// Integer bounding box (as in u_8016D6BC.cpp).
+struct IBox {
+    IVec3 min, max;
+};
+
 // The textured triangle meshes this unit draws (64 slots in lbl_804D5418). The position, colour and texture
 // coordinate arrays follow the object in one allocation (fn_80228D0C).
 struct Actor {
@@ -45,7 +50,7 @@ struct SpotTexture {
 
 extern Actor** lbl_804D5418;     // 64 slots, indexed by the low 24 bits of the handle
 extern SpotTexture lbl_8049EF60;
-extern float lbl_8049F380[6];    // bounding box shared by all of them
+extern IBox lbl_8049F380;        // bounding box shared by all of them
 
 void PlacementToMatrix(Mtx34* m, PlaceF* place);
 void ActorGetMatrix(Mtx34* m, Actor* actor);
@@ -71,7 +76,8 @@ void fn_80010330(int tex, int mode);
 int fn_80010448(int tex, int mode);
 int fn_801D89A4(int mode);
 float fn_800A1394(float deg);
-void fn_8016E1E4(float* bounds);
+void fn_8016E1E4(IBox* bounds);
+void fn_8016E13C(IBox* bounds, const IVec3* pts, int count);
 int fn_80228F14(int mode, Actor** pp);
 }
 
@@ -272,13 +278,202 @@ extern int lbl_804D5420;
 extern int lbl_804D5424;
 extern int lbl_804D5428;
 
-// TODO (not drafted yet, 0x800 bytes at 0x80227DD8)
-// fn_80227DD8
-//@@802285D8
-extern "C" void fn_80227DD8(int a, int b, int c, int d, int e, float f, float x, float y, float z, int g);
-extern "C" void fn_802285D8(int a, int b, int c, int d, int e, float f);
-void fn_802285D8(int a, int b, int c, int d, int e, float f) {
-    fn_80227DD8(a, b, c, d, e, f, 0.0f, 0.0f, 0.0f, -1);
+extern "C" int fn_800C5B6C(float radius, Vec3* pos);
+extern "C" float fn_800C5A44(Vec3* normal);
+extern "C" float fn_800C5920(Vec3* pos);
+extern "C" void fn_8016D4EC(Vec3* out, Vec3* angles);
+extern "C" void fn_800A0030(Vec3* out, PlaceF* m, Vec3* in);
+extern "C" void fn_800A0168(PlaceF* out, PlaceF* in);
+extern "C" void fn_800E1098(float scale, Vec3* out, Vec3* in);
+extern "C" int rand(void);
+extern "C" Actor* fn_80228D0C(int count, PlaceF* place);
+extern "C" float __fres(float);
+float __fabsf(float x);
+void LinkInfoInit(void* info);
+void Vec3Set(Vec3* v, float x, float y, float z);
+void BasisFromVecs(float* m, Vec3* a, Vec3* b, Vec3* facing);
+
+// C stand-in for the shared VecNormalize asm block (include/game/vecnorm.h; same copy as in u_801DE7A0 and
+// u_800BAA14), which may only be used once the whole unit matches.
+static inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// Component stores. Inline: retail loads the three (two) source components last to first and then stores them
+// first to last, as for the arguments of an inlined set(x, y, z).
+static inline void VecSet(Vec3& v, float x, float y, float z) {
+    v.x = x;
+    v.y = y;
+    v.z = z;
+}
+
+static inline void UvSet(Vec2f& t, float u, float v) {
+    t.x = u;
+    t.y = v;
+}
+
+static inline void ColorSet(GXColor& c, u8 r, u8 g, u8 b, u8 a) {
+    c.r = r;
+    c.g = g;
+    c.b = b;
+    c.a = a;
+}
+
+// One vertex of the flat quad. Inline: retail repeats the block for each of its six vertices.
+static inline void SetVertex(Actor* actor, int i, const Vec3& p, float u, float v, u8 r, u8 g, u8 b) {
+    Vec3& pos = actor->pos[i];
+    pos.x = p.x;
+    pos.y = p.y;
+    pos.z = p.z;
+    UvSet(actor->uv[i], u, v);
+    ColorSet(actor->color[i], r, g, b, 0xFF);
+}
+
+// Puts a mark of the given size on the surface at pos. Small ones are a flat quad turned by a random angle;
+// large ones are projected onto the level triangles around them (Decal).
+extern "C" void fn_80227DD8(float size, Vec3* pos, Vec3* normal, u8 r, u8 g, u8 b, float fadeIn, float life,
+                            float fadeOut, int texture) {
+    float lift = 3.0f;
+
+    if (fn_800C5B6C(size, pos) == 0) {
+        return;
+    }
+    if (fn_800C5A44(normal) > 0.0f) {
+        return;
+    }
+    if (fn_800C5920(pos) > 100000000.0f) {
+        lift = 64.0f;
+        if (life <= 0.0f) {
+            life = 5000.0f;
+            fadeOut = 2000.0f;
+        }
+    }
+    if (lbl_804D5418 == NULL || pos == NULL || normal == NULL) {
+        return;
+    }
+    float reach = 0.5f * size;
+    if (reach > lbl_8049F380.max.x) {
+        IVec3 extent = { 0, 0, 0 };
+        extent.x = extent.y = extent.z = (int)reach;
+        fn_8016E13C(&lbl_8049F380, &extent, 1);
+        extent.x = -extent.x;
+        extent.y = -extent.y;
+        extent.z = -extent.z;
+        fn_8016E13C(&lbl_8049F380, &extent, 1);
+    }
+
+    PlaceF place;
+    LinkInfoInit(&place);
+    fn_800E1098(lift, &place.pos, normal);
+    place.pos.x += pos->x;
+    place.pos.y += pos->y;
+    place.pos.z += pos->z;
+
+    Actor* actor;
+    if (size < 48.0f) {
+        actor = fn_80228D0C(6, &place);
+        if (actor == NULL) {
+            return;
+        }
+        float half = FastSqrt(2.0f * (size * size));
+
+        Vec3 n;
+        VecNormalize(&n, normal);
+        PlaceF basis;
+        BasisFromVecs(&basis.rot.m[0][0], NULL, NULL, &n);
+        fn_800A0168(&basis, &basis);
+        basis.pos.x = place.pos.x;
+        basis.pos.y = place.pos.y;
+        basis.pos.z = place.pos.z;
+
+        Vec3 angles;
+        Vec3Set(&angles, 360.0f * (rand() / 32767.0f), 0.0f, 0.0f);
+        fn_8016D4EC(&n, &angles);
+        Vec3 c0;
+        fn_800A0030(&c0, &basis, &n);
+        fn_800E1098(half, &c0, &c0);
+        angles.z += 90.0f;
+        fn_8016D4EC(&n, &angles);
+        Vec3 c1;
+        fn_800A0030(&c1, &basis, &n);
+        fn_800E1098(half, &c1, &c1);
+        angles.z += 90.0f;
+        fn_8016D4EC(&n, &angles);
+        Vec3 c2;
+        fn_800A0030(&c2, &basis, &n);
+        fn_800E1098(half, &c2, &c2);
+        angles.z += 90.0f;
+        fn_8016D4EC(&n, &angles);
+        Vec3 c3;
+        fn_800A0030(&c3, &basis, &n);
+        fn_800E1098(half, &c3, &c3);
+
+        SetVertex(actor, 0, c0, 0.0f, 0.0f, r, g, b);
+        SetVertex(actor, 1, c1, 0.0f, 1.0f, r, g, b);
+        SetVertex(actor, 2, c2, 1.0f, 1.0f, r, g, b);
+        SetVertex(actor, 3, c0, 0.0f, 0.0f, r, g, b);
+        SetVertex(actor, 4, c2, 1.0f, 1.0f, r, g, b);
+        SetVertex(actor, 5, c3, 1.0f, 0.0f, r, g, b);
+    } else {
+        Vec3 at;
+        VecSet(at, pos->x, pos->y, pos->z);
+        Vec3 facing;
+        VecSet(facing, normal->x, normal->y, normal->z);
+        PlaceF basis;
+        BasisFromVecs(&basis.rot.m[0][0], NULL, NULL, normal);
+        Vec3 right;
+        right.x = basis.rot.m[0][0];
+        right.y = basis.rot.m[0][1];
+        right.z = basis.rot.m[1][2];   // sic: not the third element of the same row or column
+        Decal decal(at, facing, right, size, size, size);
+
+        actor = fn_80228D0C(decal.numTris * 3, &place);
+        if (actor == NULL) {
+            return;
+        }
+        for (int i = 0; i != decal.numTris; i++) {
+            for (int k = 0; k < 3; k++) {
+                int n = i * 3 + k;
+                const DecalPoint& p = decal.pos[decal.tris[i].v[k]];
+                VecSet(actor->pos[n], p.x, p.y, p.z);
+                Vec3& d = actor->pos[n];
+                d.x -= pos->x;
+                d.y -= pos->y;
+                d.z -= pos->z;
+                ColorSet(actor->color[n], r, g, b, 255.0f * decal.color[decal.tris[i].v[k]].w);
+                const DecalTexCoord& t = decal.uv[decal.tris[i].v[k]];
+                UvSet(actor->uv[n], t.x, t.y);
+            }
+        }
+    }
+    actor->texture = texture;
+    actor->fadeIn = fadeIn;
+    actor->fadeOut = fadeOut;
+    actor->life = life;
+}
+
+extern "C" void fn_802285D8(float size, Vec3* pos, Vec3* normal, u8 r, u8 g, u8 b);
+void fn_802285D8(float size, Vec3* pos, Vec3* normal, u8 r, u8 g, u8 b) {
+    fn_80227DD8(size, pos, normal, r, g, b, 0.0f, 0.0f, 0.0f, -1);
 }
 //@@end
 // Frees every mesh and the slot table.
@@ -405,7 +600,7 @@ extern "C" void fn_80228AE4(void) {
     GXInitTexObj(&lbl_8049EF60.obj, lbl_8049EF60.data, 32, 32, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
     GXInitTexObjLOD(&lbl_8049EF60.obj, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
     DCFlushRange(lbl_8049EF60.data, sizeof(lbl_8049EF60.data));
-    fn_8016E1E4(lbl_8049F380);
+    fn_8016E1E4(&lbl_8049F380);
 }
 //@@end
 //@@80228D0C
@@ -449,8 +644,8 @@ extern "C" Actor* fn_80228D0C(int count, PlaceF* place) {
     actor->life = 0.0f;
     actor->texture = -1;
     PlacementToMatrix(&mtx, place);
-    ActorFn8002378C(actor, (slot & 0xFFFFFF) | 0x19000000, (int)&mtx, (int)fn_80228F14, (int)lbl_8049F380,
-                    (int)lbl_8049F380, 0);
+    ActorFn8002378C(actor, (slot & 0xFFFFFF) | 0x19000000, (int)&mtx, (int)fn_80228F14, (int)&lbl_8049F380,
+                    (int)&lbl_8049F380, 0);
     if (!ActorSetOwnerLayer(actor, 2)) {
         VFree(actor);
         return NULL;
