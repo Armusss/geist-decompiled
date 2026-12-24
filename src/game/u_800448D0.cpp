@@ -42,6 +42,7 @@ struct MeshPrim {
     int type;
     union {
         s16 idx[4];
+        int line[2]; // MESH_LINE: the two vertex indices
         struct {
             int start;
             int count;
@@ -90,9 +91,19 @@ void MeshEnable(void) { sMeshEnabled = 1; }
 
 void MeshDrawDeferred(void* p);
 
+// Appends a vertex to a list and returns its index. Inline: retail keeps a running count next to each loop counter,
+// stores the old count as the new index, and does not unroll the 3-vertex loop.
+inline int MeshAddVertex(MeshVertex* list, int* count, const MeshVertex* v) {
+    int index = (*count)++;
+
+    list[index] = *v;
+    return index;
+}
+
 void MeshDeferPrim(MeshPrim* prim, MeshVertex* verts) {
     int n;
     int i;
+    int numCopied;
     MeshPrim* copy;
     MeshVertex* dv;
 
@@ -120,36 +131,35 @@ void MeshDeferPrim(MeshPrim* prim, MeshVertex* verts) {
     copy = (MeshPrim*)ScratchBAlloc(n * sizeof(MeshVertex) + sizeof(MeshPrim));
     dv = (MeshVertex*)(copy + 1);
     *copy = *prim;
+    numCopied = 0;
 
     switch (prim->type) {
     case MESH_TRIANGLE:
         for (i = 0; i < 3; i++) {
-            dv[i] = verts[prim->idx[i]];
-            copy->idx[i] = i;
+            copy->idx[i] = MeshAddVertex(dv, &numCopied, &verts[prim->idx[i]]);
         }
         break;
     case MESH_STRIP:
         copy->range.start = 0;
         for (i = 0; i < prim->range.count; i++) {
-            dv[i] = verts[prim->range.start + i];
+            MeshAddVertex(dv, &numCopied, &verts[prim->range.start + i]);
         }
         break;
     case MESH_FAN:
         copy->range.start = 0;
         for (i = 0; i < prim->range.count; i++) {
-            dv[i] = verts[prim->range.start + i];
+            MeshAddVertex(dv, &numCopied, &verts[prim->range.start + i]);
         }
         break;
     case MESH_LINE:
-        dv[0] = verts[prim->range.start];
-        copy->range.start = 0;
-        dv[1] = verts[prim->range.count];
-        copy->range.count = 1;
+        for (i = 0; i < 2; i++) {
+            copy->line[i] = MeshAddVertex(dv, &numCopied, &verts[prim->line[i]]);
+        }
         break;
     case MESH_LINESTRIP:
         copy->range.start = 0;
         for (i = 0; i < prim->range.count; i++) {
-            dv[i] = verts[prim->range.start + i];
+            MeshAddVertex(dv, &numCopied, &verts[prim->range.start + i]);
         }
         break;
     }

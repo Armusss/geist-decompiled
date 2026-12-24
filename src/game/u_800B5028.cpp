@@ -2235,7 +2235,7 @@ int SaveIsBusy(void);
 // Sends `type` to group `i`. Inlined: retail copies the payload's zero through a register (li r30,0; mr r31,r30).
 
 
-static inline void GroupSend(int i, u32 type)
+static inline void GroupSend(int i, int type)
 {
     GroupSaveMsg msg;
     msg.value = 0;
@@ -2249,7 +2249,13 @@ static inline void GroupSend(int i, u32 type)
 // NeoAgentSaveNotify.
 extern "C" void fn_800B985C(void)
 {
-    int type = SaveIsBusy() ? 0x803 : 0x800;
+    int type;
+
+    if (SaveIsBusy()) {
+        type = 0x803;
+    } else {
+        type = 0x800;
+    }
 
     for (int i = 0; i < lbl_804D4838; i++) {
         GroupSend(i, type);

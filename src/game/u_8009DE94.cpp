@@ -1,8 +1,24 @@
 // u_8009DE94.cpp: matrix/euler helpers and the AI agent ("NeoAgent") table code (0x8009DE94-0x800A6F18).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
-struct Mtx34 { float m[12]; };
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
+// Names of the first agent definitions: empty until NeoAgentSystemCreate looks up the second one.
+const char* lbl_8039B650[3] = { "", "", "" };
+
+// Names of the agent states. The table is not used, only its strings are left in retail: they come before the
+// save code's strings, long before the display code that has its own two tables.
+static const char* sStateNames[] = {
+    "Asleep", "Awake", "Doze", "Braindead", "Dying", "Flatline", "Dead", "Broken",
+};
+
+// 3x3 rotation, then the translation.
+struct Mtx34 { float m[9]; float t[3]; };
 struct Vec3 { float x, y, z; };
+struct IVec3 { int x, y, z; };
 struct PlaceF;
 struct Bone;
 struct Actor;
@@ -15,16 +31,27 @@ struct ActorMtx { int m[12]; };
 
 extern "C" void fn_800E0CB8(int* out, int* in = 0);
 
-extern const float lbl_804D6AA0;  // Q12 fixed-point -> float scale
-extern const float lbl_804D6AA4;  // float -> Q12 fixed-point scale (4096.0f)
-extern const float lbl_804D6AB0;  // epsilon
-extern const float lbl_804D6AB4;  // 0.0f
-extern const float lbl_804D6AB8;  // 1.0f
-extern Vec3 lbl_80398628[3];  // default orthonormal right/up/forward basis
+// Default axes.
+static Vec3 sAxisX = { 1.0f, 0.0f, 0.0f };
+static Vec3 sAxisY = { 0.0f, 1.0f, 0.0f };
+static Vec3 sAxisZ = { 0.0f, 0.0f, 1.0f };
 extern int lbl_80449038[12];  // shared global Q12 3x4 transform
 
-extern "C" float fabsf(float);
+float __fabsf(float x);
 extern "C" float sqrtf(float);
+
+// Square root through the paired-single estimates (stand-in for the FastSqrt asm block, which may only be
+// used once the whole unit matches).
+static inline float FastSqrt(float x)
+{
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = (float)__fres((float)__frsqrte(x));
+    }
+    return r;
+}
 
 // 3x4 affine matrix inverse; the source row-vector basis is copied to a local
 // first when dst and src alias.
@@ -35,15 +62,18 @@ void MtxInvert(Mtx34* dst, Mtx34* src)
     float det;
     float c;
 
-    p = src;
     if (dst == src) {
         local = *src;
         p = &local;
+    } else {
+        p = src;
     }
     c = p->m[4] * p->m[8] - p->m[5] * p->m[7];
     det = p->m[2] * (p->m[3] * p->m[7] - p->m[4] * p->m[6]) +
           (p->m[0] * c - p->m[1] * (p->m[3] * p->m[8] - p->m[5] * p->m[6]));
-    if (lbl_804D6AB0 <= fabsf(det)) {
+    if (__fabsf(det) < 1.1920929e-7f) {
+        *dst = *src;
+    } else {
         dst->m[0] = c / det;
         dst->m[1] = -(p->m[1] * p->m[8] - p->m[7] * p->m[2]) / det;
         dst->m[2] = (p->m[1] * p->m[5] - p->m[4] * p->m[2]) / det;
@@ -53,30 +83,52 @@ void MtxInvert(Mtx34* dst, Mtx34* src)
         dst->m[6] = (p->m[3] * p->m[7] - p->m[4] * p->m[6]) / det;
         dst->m[7] = -(p->m[0] * p->m[7] - p->m[1] * p->m[6]) / det;
         dst->m[8] = (p->m[0] * p->m[4] - p->m[1] * p->m[3]) / det;
-        dst->m[9] = -(p->m[11] * dst->m[2] + p->m[9] * dst->m[0] +
-                      p->m[10] * dst->m[1]);
-        dst->m[10] = -(p->m[11] * dst->m[5] + p->m[9] * dst->m[3] +
-                       p->m[10] * dst->m[4]);
-        dst->m[11] = -(p->m[11] * dst->m[8] + p->m[9] * dst->m[6] +
-                       p->m[10] * dst->m[7]);
-    } else {
-        *dst = *src;
+        dst->t[0] = -(p->t[0] * dst->m[0] + p->t[1] * dst->m[1] + p->t[2] * dst->m[2]);
+        dst->t[1] = -(p->t[0] * dst->m[3] + p->t[1] * dst->m[4] + p->t[2] * dst->m[5]);
+        dst->t[2] = -(p->t[0] * dst->m[6] + p->t[1] * dst->m[7] + p->t[2] * dst->m[8]);
     }
 }
 
-static inline void NormalizeVec3(Vec3* v)
-{
-    if (fabsf(v->x) <= lbl_804D6AB0 && fabsf(v->y) <= lbl_804D6AB0 &&
-        fabsf(v->z) <= lbl_804D6AB0) {
-        v->x = lbl_804D6AB4;
-        v->y = lbl_804D6AB4;
-        v->z = lbl_804D6AB4;
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the
+// whole unit matches: retail does the length math with ps_rsqrte/ps_res here.
+static inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
     } else {
-        float s = 1.0f / sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);
-        v->x = v->x * s;
-        v->y = v->y * s;
-        v->z = v->z * s;
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
     }
+    return len;
+}
+
+static inline void Vec3Set(Vec3* v, float x, float y, float z)
+{
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
+static inline void Vec3Cross(Vec3* out, const Vec3* a, const Vec3* b)
+{
+    Vec3Set(out, a->y * b->z - a->z * b->y, a->z * b->x - a->x * b->z, a->x * b->y - a->y * b->x);
+}
+
+static inline float Vec3Dot(const Vec3* a, const Vec3* b)
+{
+    return a->x * b->x + a->y * b->y + a->z * b->z;
 }
 
 // Build an orthonormal right/up/forward basis from any subset of the three
@@ -87,106 +139,62 @@ void BasisFromVecs(float* out, Vec3* right, Vec3* up, Vec3* fwd)
     Vec3 b;
     Vec3 c;
 
-    if (up == 0) {
-        if (fwd == 0) {
-            if (right == 0) {
-                a = lbl_80398628[0];
-                b = lbl_80398628[1];
-                c = lbl_80398628[2];
-            } else {
-                a = *right;
-                NormalizeVec3(&a);
-                if (fabsf(a.x * lbl_80398628[2].x + a.y * lbl_80398628[2].y +
-                          a.z * lbl_80398628[2].z) <= lbl_804D6AB8) {
-                    b.x = -a.y;
-                    b.y = a.x;
-                    b.z = lbl_804D6AB4;
-                } else {
-                    b = lbl_80398628[1];
-                }
-                NormalizeVec3(&b);
-                c.x = a.y * b.z - a.z * b.y;
-                c.y = a.z * b.x - a.x * b.z;
-                c.z = a.x * b.y - a.y * b.x;
-                b.x = c.y * a.z - c.z * a.y;
-                b.y = c.z * a.x - c.x * a.z;
-                b.z = c.x * a.y - c.y * a.x;
-            }
-        } else {
-            c = *fwd;
-            NormalizeVec3(&c);
-            if (right == 0) {
-                if (fabsf(c.x * lbl_80398628[2].x + c.y * lbl_80398628[2].y +
-                          c.z * lbl_80398628[2].z) <= lbl_804D6AB8) {
-                    a.x = c.y;
-                    a.y = -c.x;
-                    a.z = lbl_804D6AB4;
-                } else {
-                    a = lbl_80398628[0];
-                }
-                NormalizeVec3(&a);
-            } else {
-                a = *right;
-                NormalizeVec3(&a);
-            }
-            b.x = c.y * a.z - c.z * a.y;
-            b.y = c.z * a.x - c.x * a.z;
-            b.z = c.x * a.y - c.y * a.x;
-            a.x = b.y * c.z - b.z * c.y;
-            a.y = b.z * c.x - b.x * c.z;
-            a.z = b.x * c.y - b.y * c.x;
-        }
-    } else {
+    if (up != 0) {
         b = *up;
-        NormalizeVec3(&b);
-        if (fwd == 0) {
-            if (right == 0) {
-                if (fabsf(b.x * lbl_80398628[2].x + b.y * lbl_80398628[2].y +
-                          b.z * lbl_80398628[2].z) <= lbl_804D6AB8) {
-                    a.x = b.y;
-                    a.y = -b.x;
-                    a.z = lbl_804D6AB4;
-                } else {
-                    a = lbl_80398628[0];
-                }
-                NormalizeVec3(&a);
-            } else {
-                a = *right;
-                NormalizeVec3(&a);
-            }
-            c.x = a.y * b.z - a.z * b.y;
-            c.y = a.z * b.x - a.x * b.z;
-            c.z = a.x * b.y - a.y * b.x;
-            a.x = b.y * c.z - b.z * c.y;
-            a.y = b.z * c.x - b.x * c.z;
-            a.z = b.x * c.y - b.y * c.x;
-        } else {
+        VecNormalize(&b, &b);
+        if (fwd != 0) {
             c = *fwd;
-            NormalizeVec3(&c);
-            if (right == 0) {
-                if (fabsf(c.x * lbl_80398628[2].x + c.y * lbl_80398628[2].y +
-                          c.z * lbl_80398628[2].z) <= lbl_804D6AB8) {
-                    a.x = c.y;
-                    a.y = -c.x;
-                    a.z = lbl_804D6AB4;
-                } else {
-                    a = lbl_80398628[0];
-                }
-                NormalizeVec3(&a);
+            VecNormalize(&c, &c);
+            Vec3Cross(&a, &b, &c);
+            Vec3Cross(&c, &a, &b);
+        } else if (right != 0) {
+            a = *right;
+            VecNormalize(&a, &a);
+            Vec3Cross(&c, &a, &b);
+            Vec3Cross(&a, &b, &c);
+        } else {
+            if (__fabsf(Vec3Dot(&b, &sAxisZ)) > 0.9f) {
+                a = sAxisX;
             } else {
-                a = *right;
-                NormalizeVec3(&a);
+                Vec3Set(&a, b.y, -b.x, 0.0f);
             }
-            b.x = c.y * a.z - c.z * a.y;
-            b.y = c.z * a.x - c.x * a.z;
-            b.z = c.x * a.y - c.y * a.x;
-            a.x = b.y * c.z - b.z * c.y;
-            a.y = b.z * c.x - b.x * c.z;
-            a.z = b.x * c.y - b.y * c.x;
-            c.x = a.y * b.z - a.z * b.y;
-            c.y = a.z * b.x - a.x * b.z;
-            c.z = a.x * b.y - a.y * b.x;
+            VecNormalize(&a, &a);
+            Vec3Cross(&c, &a, &b);
+            Vec3Cross(&a, &b, &c);
         }
+    } else if (fwd != 0) {
+        c = *fwd;
+        VecNormalize(&c, &c);
+        if (right != 0) {
+            a = *right;
+            VecNormalize(&a, &a);
+            Vec3Cross(&b, &c, &a);
+            Vec3Cross(&a, &b, &c);
+        } else {
+            if (__fabsf(Vec3Dot(&c, &sAxisZ)) > 0.9f) {
+                a = sAxisX;
+            } else {
+                Vec3Set(&a, c.y, -c.x, 0.0f);
+            }
+            VecNormalize(&a, &a);
+            Vec3Cross(&b, &c, &a);
+            Vec3Cross(&a, &b, &c);
+        }
+    } else if (right != 0) {
+        a = *right;
+        VecNormalize(&a, &a);
+        if (__fabsf(Vec3Dot(&a, &sAxisZ)) > 0.9f) {
+            b = sAxisY;
+        } else {
+            Vec3Set(&b, -a.y, a.x, 0.0f);
+        }
+        VecNormalize(&b, &b);
+        Vec3Cross(&c, &a, &b);
+        Vec3Cross(&b, &c, &a);
+    } else {
+        a = sAxisX;
+        b = sAxisY;
+        c = sAxisZ;
     }
     out[0] = a.x;
     out[1] = a.y;
@@ -199,34 +207,47 @@ void BasisFromVecs(float* out, Vec3* right, Vec3* up, Vec3* fwd)
     out[8] = c.z;
 }
 
+// Cross product of two Q12 vectors, rounded.
+static inline void Q12Cross(int* out, const int* a, const int* b)
+{
+    int ax = a[0];
+    int ay = a[1];
+    int az = a[2];
+    int bx = b[0];
+    int by = b[1];
+    int bz = b[2];
+
+    out[0] = (0x800 + ay * bz - az * by) / 0x1000;
+    out[1] = (0x800 + az * bx - ax * bz) / 0x1000;
+    out[2] = (0x800 + ax * by - ay * bx) / 0x1000;
+}
+
 // Fill a 9-word Q12 basis from one input axis: the axis itself in words 3..5,
 // a perpendicular axis in words 0..2 and their cross product in words 6..8.
 // fn_8009EC5C
-extern "C" void fn_8009EC5C(int* out)
+extern "C" void fn_8009EC5C(int* out, int* in)
 {
-    int a[3];
     int b[3];
+    int a[3];
 
-    fn_800E0CB8(a);
+    fn_800E0CB8(a, in);
     out[3] = a[0];
     out[4] = a[1];
     out[5] = a[2];
-    if (a[1] == 0 && a[0] == 0) {
-        b[0] = 0x1000;
-        b[1] = 0;
-        b[2] = 0;
-    } else {
+    if (a[1] | a[0]) {
         b[0] = a[1];
         b[1] = -a[0];
         b[2] = 0;
         fn_800E0CB8(b, b);
+    } else {
+        b[0] = 0x1000;
+        b[1] = 0;
+        b[2] = 0;
     }
     out[0] = b[0];
     out[1] = b[1];
     out[2] = b[2];
-    out[6] = (b[1] * a[2] + 0x800 - b[2] * a[1]) / 0x1000;
-    out[7] = (b[2] * a[0] + 0x800 - b[0] * a[2]) / 0x1000;
-    out[8] = (b[0] * a[1] + 0x800 - b[1] * a[0]) / 0x1000;
+    Q12Cross(&out[6], b, a);
 }
 
 // Retail calls this from fn_800A5558 (bl, not expanded), so it is not an auto-inline candidate there.
@@ -237,42 +258,45 @@ void ActorGetMatrix(Mtx34* mtx, Actor* actor)
 {
     ActorMtx* src = (ActorMtx*)actor;
 
-    mtx->m[0] = (float)src->m[0] * lbl_804D6AA0;
-    mtx->m[1] = (float)src->m[1] * lbl_804D6AA0;
-    mtx->m[2] = (float)src->m[2] * lbl_804D6AA0;
-    mtx->m[3] = (float)src->m[3] * lbl_804D6AA0;
-    mtx->m[4] = (float)src->m[4] * lbl_804D6AA0;
-    mtx->m[5] = (float)src->m[5] * lbl_804D6AA0;
-    mtx->m[6] = (float)src->m[6] * lbl_804D6AA0;
-    mtx->m[7] = (float)src->m[7] * lbl_804D6AA0;
-    mtx->m[8] = (float)src->m[8] * lbl_804D6AA0;
-    mtx->m[9] = (float)src->m[9];
-    mtx->m[10] = (float)src->m[10];
-    mtx->m[11] = (float)src->m[11];
+    mtx->m[0] = (1.0f / 4096.0f) * (float)src->m[0];
+    mtx->m[1] = (1.0f / 4096.0f) * (float)src->m[1];
+    mtx->m[2] = (1.0f / 4096.0f) * (float)src->m[2];
+    mtx->m[3] = (1.0f / 4096.0f) * (float)src->m[3];
+    mtx->m[4] = (1.0f / 4096.0f) * (float)src->m[4];
+    mtx->m[5] = (1.0f / 4096.0f) * (float)src->m[5];
+    mtx->m[6] = (1.0f / 4096.0f) * (float)src->m[6];
+    mtx->m[7] = (1.0f / 4096.0f) * (float)src->m[7];
+    mtx->m[8] = (1.0f / 4096.0f) * (float)src->m[8];
+    mtx->t[0] = (float)src->m[9];
+    mtx->t[1] = (float)src->m[10];
+    mtx->t[2] = (float)src->m[11];
 }
 #pragma auto_inline on
 
 // Convert a placement's floating-point 3x4 transform into the Q12 fixed-point
 // form used by actors: the rotation part is scaled by 4096, the translation row
 // is already integral and copied through.
+// Retail calls this out of line from fn_800A6198.
+#pragma auto_inline off
 void PlacementToMatrix(Mtx34* mtx, PlaceF* place)
 {
     int* dst = (int*)mtx;
     float* src = (float*)place;
 
-    dst[0] = (int)(lbl_804D6AA4 * src[0]);
-    dst[1] = (int)(lbl_804D6AA4 * src[1]);
-    dst[2] = (int)(lbl_804D6AA4 * src[2]);
-    dst[3] = (int)(lbl_804D6AA4 * src[3]);
-    dst[4] = (int)(lbl_804D6AA4 * src[4]);
-    dst[5] = (int)(lbl_804D6AA4 * src[5]);
-    dst[6] = (int)(lbl_804D6AA4 * src[6]);
-    dst[7] = (int)(lbl_804D6AA4 * src[7]);
-    dst[8] = (int)(lbl_804D6AA4 * src[8]);
+    dst[0] = (int)(4096.0f * src[0]);
+    dst[1] = (int)(4096.0f * src[1]);
+    dst[2] = (int)(4096.0f * src[2]);
+    dst[3] = (int)(4096.0f * src[3]);
+    dst[4] = (int)(4096.0f * src[4]);
+    dst[5] = (int)(4096.0f * src[5]);
+    dst[6] = (int)(4096.0f * src[6]);
+    dst[7] = (int)(4096.0f * src[7]);
+    dst[8] = (int)(4096.0f * src[8]);
     dst[9] = (int)src[9];
     dst[10] = (int)src[10];
     dst[11] = (int)src[11];
 }
+#pragma auto_inline on
 
 // Q12 sine/cosine lookups of the Euler angle unit.
 // fn_800A1688
@@ -283,17 +307,20 @@ extern "C" int fn_800A1624(int angle);
 // Build a Q12 3x3 rotation matrix from the three Euler angles (x, y, z), all
 // in the fixed-point angle unit. The result is nine words of Q12.
 // fn_8009F028
-extern "C" void fn_8009F028(int* out, int* angles)
+extern "C" void fn_8009F028(int* out, const int* angles)
 {
+    int x = angles[0];
+    int y = angles[1];
+    int z = angles[2];
     int cosZ, sinZ, cosX, sinX, cosY, sinY;
     int t1, t2, t3, t4;
 
-    cosZ = fn_800A1688(angles[2]);
-    sinZ = fn_800A1624(angles[2]);
-    cosX = fn_800A1688(angles[0]);
-    sinX = fn_800A1624(angles[0]);
-    cosY = fn_800A1688(angles[1]);
-    sinY = fn_800A1624(angles[1]);
+    cosZ = fn_800A1688(z);
+    sinZ = fn_800A1624(z);
+    cosX = fn_800A1688(x);
+    sinX = fn_800A1624(x);
+    cosY = fn_800A1688(y);
+    sinY = fn_800A1624(y);
     fn_800A1688(0);
     fn_800A1624(0);
 
@@ -325,14 +352,14 @@ extern "C" int fn_800A1494(int value);
 extern "C" void fn_8009F190(int* angles, const int* mtx)
 {
     if (mtx[5] < 0x1000) {
-        if (mtx[5] < -0xFFF) {
-            angles[2] = 0;
-            angles[0] = -0x400;
-            angles[1] = fn_800A1558(-mtx[1], mtx[0]);
-        } else {
+        if (mtx[5] > -0x1000) {
             angles[2] = fn_800A1558(-mtx[3], mtx[4]);
             angles[0] = fn_800A1494(mtx[5]);
             angles[1] = fn_800A1558(-mtx[2], mtx[8]);
+        } else {
+            angles[2] = 0;
+            angles[0] = -0x400;
+            angles[1] = fn_800A1558(mtx[1], mtx[0]);
         }
     } else {
         angles[2] = 0;
@@ -341,28 +368,29 @@ extern "C" void fn_8009F190(int* angles, const int* mtx)
     }
 }
 
+// Fixed-point 3x4 matrix.
+struct IntMtx34 {
+    int m[12];
+};
+
 // Multiply two Q12 3x3 rotation matrices (row-major) with rounded division by
 // 4096. The destination's translation words are read first and written back
 // unchanged, so the rotation part can be rebuilt in place.
 void MtxMulQ12(int* out, int* a, int* b)
 {
-    int a0 = a[0], a1 = a[1], a2 = a[2];
-    int a3 = a[3], a4 = a[4], a5 = a[5];
-    int a6 = a[6], a7 = a[7], a8 = a[8];
-    int b0 = b[0], b1 = b[1], b2 = b[2];
-    int b3 = b[3], b4 = b[4], b5 = b[5];
-    int b6 = b[6], b7 = b[7], b8 = b[8];
+    IntMtx34 product;
     int m9 = out[9], m10 = out[10], m11 = out[11];
 
-    out[0] = (a0 * b0 + a1 * b3 + a2 * b6 + 0x800) / 0x1000;
-    out[1] = (a0 * b1 + a1 * b4 + a2 * b7 + 0x800) / 0x1000;
-    out[2] = (a0 * b2 + a1 * b5 + a2 * b8 + 0x800) / 0x1000;
-    out[3] = (a3 * b0 + a4 * b3 + a5 * b6 + 0x800) / 0x1000;
-    out[4] = (a3 * b1 + a4 * b4 + a5 * b7 + 0x800) / 0x1000;
-    out[5] = (a3 * b2 + a4 * b5 + a5 * b8 + 0x800) / 0x1000;
-    out[6] = (a6 * b0 + a7 * b3 + a8 * b6 + 0x800) / 0x1000;
-    out[7] = (a6 * b1 + a7 * b4 + a8 * b7 + 0x800) / 0x1000;
-    out[8] = (a6 * b2 + a7 * b5 + a8 * b8 + 0x800) / 0x1000;
+    product.m[0] = (0x800 + a[0] * b[0] + a[1] * b[3] + a[2] * b[6]) / 0x1000;
+    product.m[1] = (0x800 + a[0] * b[1] + a[1] * b[4] + a[2] * b[7]) / 0x1000;
+    product.m[2] = (0x800 + a[0] * b[2] + a[1] * b[5] + a[2] * b[8]) / 0x1000;
+    product.m[3] = (0x800 + a[3] * b[0] + a[4] * b[3] + a[5] * b[6]) / 0x1000;
+    product.m[4] = (0x800 + a[3] * b[1] + a[4] * b[4] + a[5] * b[7]) / 0x1000;
+    product.m[5] = (0x800 + a[3] * b[2] + a[4] * b[5] + a[5] * b[8]) / 0x1000;
+    product.m[6] = (0x800 + a[6] * b[0] + a[7] * b[3] + a[8] * b[6]) / 0x1000;
+    product.m[7] = (0x800 + a[6] * b[1] + a[7] * b[4] + a[8] * b[7]) / 0x1000;
+    product.m[8] = (0x800 + a[6] * b[2] + a[7] * b[5] + a[8] * b[8]) / 0x1000;
+    *(IntMtx34*)out = product;
     out[9] = m9;
     out[10] = m10;
     out[11] = m11;
@@ -371,30 +399,29 @@ void MtxMulQ12(int* out, int* a, int* b)
 // Transform a Q12 fixed-point point by a Q12 fixed-point 3x4 matrix (the
 // rotation rows only), rounding each result back to whole units.
 // fn_8009F44C
-extern "C" void fn_8009F44C(int* out, const int* mtx, int* vec)
+extern "C" void fn_8009F44C(int* out, const int* mtx, const int* vec)
 {
     int x = vec[0];
     int y = vec[1];
     int z = vec[2];
-
-    out[0] = (mtx[0] * x + mtx[1] * y + mtx[2] * z + 0x800) / 0x1000;
-    out[1] = (mtx[3] * x + mtx[4] * y + mtx[5] * z + 0x800) / 0x1000;
-    out[2] = (mtx[6] * x + mtx[7] * y + mtx[8] * z + 0x800) / 0x1000;
+    out[0] = (0x800 + mtx[0] * x + mtx[1] * y + mtx[2] * z) / 0x1000;
+    out[1] = (0x800 + mtx[3] * x + mtx[4] * y + mtx[5] * z) / 0x1000;
+    out[2] = (0x800 + mtx[6] * x + mtx[7] * y + mtx[8] * z) / 0x1000;
 }
 
 // Same as fn_8009F44C, but the matrix is the shared global Q12
 // transform, not a caller-supplied one.
 // fn_8009F50C
-extern "C" void fn_8009F50C(int* out, int* vec)
+extern "C" void fn_8009F50C(int* out, const int* vec)
 {
     int x = vec[0];
     int y = vec[1];
     int z = vec[2];
     int* m = lbl_80449038;
 
-    out[0] = (m[0] * x + m[1] * y + m[2] * z + 0x800) / 0x1000;
-    out[1] = (m[3] * x + m[4] * y + m[5] * z + 0x800) / 0x1000;
-    out[2] = (m[6] * x + m[7] * y + m[8] * z + 0x800) / 0x1000;
+    out[0] = (0x800 + m[0] * x + m[1] * y + m[2] * z) / 0x1000;
+    out[1] = (0x800 + m[3] * x + m[4] * y + m[5] * z) / 0x1000;
+    out[2] = (0x800 + m[6] * x + m[7] * y + m[8] * z) / 0x1000;
 }
 
 // Load the shared world transform from a Q12 3x4 matrix. The matrix is stored
@@ -419,16 +446,11 @@ extern "C" void fn_8009F5B0(const int* src)
     d[11] = src[11];
 }
 
-// Fixed-point 3x4 matrix.
-struct IntMtx34 {
-    int m[12];
-};
-
 // Copy the 3x3 Q12 rotation of a 3x4 matrix into a 3x3 destination, transposing
 // it. The whole 12-word source is staged in a local so an aliasing caller is
 // handled; the destination's trailing words are left alone.
 // fn_8009F63C
-extern "C" void fn_8009F63C(int* dst, int* src)
+extern "C" void fn_8009F63C(int* dst, const int* src)
 {
     IntMtx34 tmp = *(IntMtx34*)src;
 
@@ -478,11 +500,9 @@ extern "C" void fn_8009F724(int* m, const int* v, int col)
 // Copies three words of v into row `row` of the 3x3 integer matrix m.
 void Mtx3SetRow(int* m, int* v, int row)
 {
-    int* d = m + row * 3;
-
-    d[0] = v[0];
-    d[1] = v[1];
-    d[2] = v[2];
+    m[row * 3] = v[0];
+    m[row * 3 + 1] = v[1];
+    m[row * 3 + 2] = v[2];
 }
 
 // Set a 3x4 fixed-point (Q12) matrix to identity.
@@ -503,68 +523,36 @@ extern "C" void fn_8009F76C(int* m)
     m[11] = 0;
 }
 
-extern const float lbl_804D6ABC;  // 1.0f
-
-// Non-zero when any component of v is larger in magnitude than the epsilon.
-static inline int Vec3NonZero(const Vec3* v)
-{
-    return (lbl_804D6AB0 < fabsf(v->x)) + (lbl_804D6AB0 < fabsf(v->y)) +
-           (lbl_804D6AB0 < fabsf(v->z));
-}
 
 // Build an orthonormal float basis from a forward direction. The direction is
 // normalised into the second row of the matrix, the first row is a
 // perpendicular in the XY plane and the third row is their cross product.
 // fn_8009F7A8
-extern "C" void fn_8009F7A8(Mtx34* m, Vec3* dir)
+extern "C" void fn_8009F7A8(Mtx34* m, const Vec3* dir)
 {
-    Vec3 fwd;
     Vec3 right;
-    float s;
+    Vec3 fwd;
 
-    fwd = *dir;
-    if (Vec3NonZero(&fwd)) {
-        s = 1.0f / sqrtf(fwd.x * fwd.x + fwd.y * fwd.y + fwd.z * fwd.z);
-        fwd.x = fwd.x * s;
-        fwd.y = fwd.y * s;
-        fwd.z = fwd.z * s;
-    } else {
-        fwd.x = lbl_804D6AB4;
-        fwd.y = lbl_804D6AB4;
-        fwd.z = lbl_804D6AB4;
-    }
-
+    VecNormalize(&fwd, dir);
     m->m[3] = fwd.x;
     m->m[4] = fwd.y;
     m->m[5] = fwd.z;
 
-    if (fwd.y == lbl_804D6AB4 && fwd.x == lbl_804D6AB4) {
-        right.x = lbl_804D6ABC;
-        right.y = lbl_804D6AB4;
-        right.z = lbl_804D6AB4;
-    } else {
+    if (fwd.y != 0.0f || fwd.x != 0.0f) {
         right.x = fwd.y;
         right.y = -fwd.x;
-        right.z = lbl_804D6AB4;
-        if (Vec3NonZero(&right)) {
-            s = 1.0f / sqrtf(right.x * right.x + right.y * right.y +
-                             right.z * right.z);
-            right.x = right.x * s;
-            right.y = right.y * s;
-            right.z = right.z * s;
-        } else {
-            right.x = lbl_804D6AB4;
-            right.y = lbl_804D6AB4;
-            right.z = lbl_804D6AB4;
-        }
+        right.z = 0.0f;
+        VecNormalize(&right, &right);
+    } else {
+        right.x = 1.0f;
+        right.y = 0.0f;
+        right.z = 0.0f;
     }
 
     m->m[0] = right.x;
     m->m[1] = right.y;
     m->m[2] = right.z;
-    m->m[6] = right.y * fwd.z - right.z * fwd.y;
-    m->m[7] = right.z * fwd.x - right.x * fwd.z;
-    m->m[8] = right.x * fwd.y - right.y * fwd.x;
+    Vec3Cross((Vec3*)&m->m[6], &right, &fwd);
 }
 
 extern "C" float fn_800A1418(float angle);
@@ -579,23 +567,33 @@ void MtxSetAxisAngle(Mtx34* m, Vec3* axis, float angle)
     float x = axis->x;
     float y = axis->y;
     float z = axis->z;
-    float k = lbl_804D6ABC - c;
+    float k = 1.0f - c;
+    float xs = x * s;
+    float ys = y * s;
+    float zs = z * s;
 
-    m->m[0] = k * x * x + c;
-    m->m[4] = k * y * y + c;
-    m->m[8] = k * z * z + c;
-    m->m[3] = k * x * y + z * s;
-    m->m[1] = k * x * y - z * s;
-    m->m[6] = k * x * z - y * s;
-    m->m[2] = k * x * z + y * s;
-    m->m[7] = k * y * z + x * s;
-    m->m[5] = k * y * z - x * s;
-    m->m[9] = lbl_804D6AB4;
-    m->m[10] = lbl_804D6AB4;
-    m->m[11] = lbl_804D6AB4;
+    m->m[0] = k * (x * x) + c;
+    m->m[4] = k * (y * y) + c;
+    m->m[8] = k * (z * z) + c;
+    m->m[3] = k * (x * y) + zs;
+    m->m[1] = k * (x * y) - zs;
+    m->m[6] = k * (x * z) - ys;
+    m->m[2] = k * (x * z) + ys;
+    m->m[7] = k * (y * z) + xs;
+    m->m[5] = k * (y * z) - xs;
+    m->t[0] = 0.0f;
+    m->t[1] = 0.0f;
+    m->t[2] = 0.0f;
 }
 
-extern "C" void fn_800A0FC4(float* out, float* in);
+extern "C" void fn_800A0FC4(float* out, const float* in);
+
+// Load the two input angles of fn_800A0FC4.
+static inline void SetAnglePair(float* sc, float a, float b)
+{
+    sc[0] = a;
+    sc[1] = b;
+}
 
 // Build a rotation matrix from the (x, y, z) Euler angles of `euler`. Each pair
 // of angles is turned into sines and cosines by one call to fn_800A0FC4: the
@@ -607,10 +605,8 @@ void MtxSetEuler(Mtx34* m, Vec3* euler)
     float zx[4];
     float sz, sx, cz, cx, sy, cy;
 
-    zx[0] = euler->z;
-    zx[1] = euler->x;
-    y0[0] = euler->y;
-    y0[1] = lbl_804D6AB4;
+    SetAnglePair(zx, euler->z, euler->x);
+    SetAnglePair(y0, euler->y, 0.0f);
 
     fn_800A0FC4(zx, zx);
     fn_800A0FC4(y0, y0);
@@ -622,20 +618,22 @@ void MtxSetEuler(Mtx34* m, Vec3* euler)
     sy = y0[0];
     cy = y0[2];
 
-    m->m[0] = -(sz * sy * sx - cz * cy);
-    m->m[1] = cz * sy * sx + sz * cy;
+    float ss = sz * sy;
+    float cs = cz * sy;
+    float sc = sz * cy;
+    float cc = cz * cy;
+
+    m->m[0] = -(ss * sx - cc);
+    m->m[1] = cs * sx + sc;
     m->m[2] = -cx * sy;
     m->m[3] = -sz * cx;
     m->m[4] = cz * cx;
     m->m[5] = sx;
-    m->m[6] = sz * cy * sx + cz * sy;
-    m->m[7] = -(cz * cy * sx - sz * sy);
+    m->m[6] = sc * sx + cs;
+    m->m[7] = -(cc * sx - ss);
     m->m[8] = cx * cy;
 }
 
-extern const float lbl_804D6AC0;  // -1.0f
-extern const float lbl_804D6AC4;  // pi / 2
-extern const float lbl_804D6AC8;  // -pi / 2
 extern "C" float fn_800A109C(float x);           // acos
 extern "C" float fn_800A1128(float y, float x);  // atan2
 
@@ -644,25 +642,27 @@ extern "C" float fn_800A1128(float y, float x);  // atan2
 // pin z and derive y from the first row instead.
 void MtxGetEuler(Vec3* angles, Mtx34* mtx)
 {
-    if (lbl_804D6ABC <= mtx->m[5]) {
-        angles->z = lbl_804D6AB4;
-        angles->x = lbl_804D6AC4;
-        angles->y = fn_800A1128(-mtx->m[1], mtx->m[0]);
-    } else if (mtx->m[5] <= lbl_804D6AC0) {
-        angles->z = lbl_804D6AB4;
-        angles->x = lbl_804D6AC8;
-        angles->y = fn_800A1128(mtx->m[1], mtx->m[0]);
+    if (mtx->m[5] < 1.0f) {
+        if (mtx->m[5] > -1.0f) {
+            angles->z = fn_800A1128(-mtx->m[3], mtx->m[4]);
+            angles->x = 90.0f - fn_800A109C(mtx->m[5]);
+            angles->y = fn_800A1128(-mtx->m[2], mtx->m[8]);
+        } else {
+            angles->z = 0.0f;
+            angles->x = -90.0f;
+            angles->y = fn_800A1128(mtx->m[1], mtx->m[0]);
+        }
     } else {
-        angles->z = fn_800A1128(-mtx->m[3], mtx->m[4]);
-        angles->x = lbl_804D6AC4 - fn_800A109C(mtx->m[5]);
-        angles->y = fn_800A1128(-mtx->m[2], mtx->m[8]);
+        angles->z = 0.0f;
+        angles->x = 90.0f;
+        angles->y = fn_800A1128(-mtx->m[1], mtx->m[0]);
     }
 }
 
 // Concatenate two 3x3 rotations: dst's rotation becomes a * b, while the
 // translation column already in dst is kept.
 // fn_8009FC6C
-extern "C" void fn_8009FC6C(Mtx34* dst, Mtx34* a, Mtx34* b)
+extern "C" void fn_8009FC6C(Mtx34* dst, const Mtx34* a, const Mtx34* b)
 {
     Mtx34 out;
 
@@ -675,16 +675,19 @@ extern "C" void fn_8009FC6C(Mtx34* dst, Mtx34* a, Mtx34* b)
     out.m[6] = a->m[6] * b->m[0] + a->m[7] * b->m[3] + a->m[8] * b->m[6];
     out.m[7] = a->m[6] * b->m[1] + a->m[7] * b->m[4] + a->m[8] * b->m[7];
     out.m[8] = a->m[6] * b->m[2] + a->m[7] * b->m[5] + a->m[8] * b->m[8];
-    out.m[9] = dst->m[9];
-    out.m[10] = dst->m[10];
-    out.m[11] = dst->m[11];
+    float tx = dst->t[0];
+    float ty = dst->t[1];
+    float tz = dst->t[2];
     *dst = out;
+    dst->t[0] = tx;
+    dst->t[1] = ty;
+    dst->t[2] = tz;
 }
 
 // Concatenate two 3x4 affine transforms: out = a * b. The product is built in a
 // local first so out may alias either input.
 // fn_8009FE18
-extern "C" void fn_8009FE18(Mtx34* out, Mtx34* a, Mtx34* b)
+extern "C" void fn_8009FE18(Mtx34* out, const Mtx34* a, const Mtx34* b)
 {
     Mtx34 local;
 
@@ -697,23 +700,24 @@ extern "C" void fn_8009FE18(Mtx34* out, Mtx34* a, Mtx34* b)
     local.m[6] = a->m[6] * b->m[0] + a->m[7] * b->m[3] + a->m[8] * b->m[6];
     local.m[7] = a->m[6] * b->m[1] + a->m[7] * b->m[4] + a->m[8] * b->m[7];
     local.m[8] = a->m[6] * b->m[2] + a->m[7] * b->m[5] + a->m[8] * b->m[8];
-    local.m[9] = a->m[9] + a->m[0] * b->m[9] + a->m[1] * b->m[10] + a->m[2] * b->m[11];
-    local.m[10] = a->m[10] + a->m[3] * b->m[9] + a->m[4] * b->m[10] + a->m[5] * b->m[11];
-    local.m[11] = a->m[11] + a->m[6] * b->m[9] + a->m[7] * b->m[10] + a->m[8] * b->m[11];
+    local.t[0] = a->t[0] + (a->m[0] * b->t[0] + a->m[1] * b->t[1] + a->m[2] * b->t[2]);
+    local.t[1] = a->t[1] + (a->m[3] * b->t[0] + a->m[4] * b->t[1] + a->m[5] * b->t[2]);
+    local.t[2] = a->t[2] + (a->m[6] * b->t[0] + a->m[7] * b->t[1] + a->m[8] * b->t[2]);
 
     *out = local;
 }
 
 // Rotate a vector by the 3x3 part of a 3x4 transform (translation ignored).
 // fn_800A0030
-extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* v)
+extern "C" void fn_800A0030(Vec3* out, const Mtx34* m, const Vec3* v)
 {
-    Vec3 t;
+    float x = v->x;
+    float y = v->y;
+    float z = v->z;
 
-    t.x = m->m[0] * v->x + m->m[1] * v->y + m->m[2] * v->z;
-    t.y = m->m[3] * v->x + m->m[4] * v->y + m->m[5] * v->z;
-    t.z = m->m[6] * v->x + m->m[7] * v->y + m->m[8] * v->z;
-    *out = t;
+    out->x = m->m[0] * x + m->m[1] * y + m->m[2] * z;
+    out->y = m->m[3] * x + m->m[4] * y + m->m[5] * z;
+    out->z = m->m[6] * x + m->m[7] * y + m->m[8] * z;
 }
 
 // Shared global basis matrix (rows: right/up/forward), written by
@@ -747,9 +751,9 @@ extern "C" void fn_800A0100(const Mtx34* m)
     lbl_80449068.m[2] = m->m[6];
     lbl_80449068.m[5] = m->m[7];
     lbl_80449068.m[8] = m->m[8];
-    lbl_80449068.m[9] = m->m[9];
-    lbl_80449068.m[10] = m->m[10];
-    lbl_80449068.m[11] = m->m[11];
+    lbl_80449068.t[0] = m->t[0];
+    lbl_80449068.t[1] = m->t[1];
+    lbl_80449068.t[2] = m->t[2];
 }
 
 // Copy the 3x3 basis of a 3x4 matrix with its rows and columns swapped. The
@@ -775,9 +779,9 @@ extern "C" void fn_800A0168(Mtx34* dst, const Mtx34* src)
 // Extract the translation column (element 9..11) of a 3x4 matrix.
 void Mtx34GetTranslation(Vec3* out, const Mtx34* m)
 {
-    out->x = m->m[9];
-    out->y = m->m[10];
-    out->z = m->m[11];
+    out->x = m->t[0];
+    out->y = m->t[1];
+    out->z = m->t[2];
 }
 
 // Copy column `col` of a row-major 3x4 float matrix into a vector.
@@ -799,9 +803,9 @@ extern "C" void fn_800A025C(Vec3* out, const Vec3* arr, int index)
 // 3x4 float matrix.
 void Mtx34StoreTranslation(Mtx34* m, const Vec3* v)
 {
-    m->m[9] = v->x;
-    m->m[10] = v->y;
-    m->m[11] = v->z;
+    m->t[0] = v->x;
+    m->t[1] = v->y;
+    m->t[2] = v->z;
 }
 
 // Store a vector into column `col` of a row-major 3x4 float matrix.
@@ -823,7 +827,7 @@ extern "C" void fn_800A02C0(Vec3* arr, const Vec3* v, int index)
 // rotation basis.
 void Mtx34SetTranslation(Mtx34* m, const Vec3* v)
 {
-    float zero = lbl_804D6AB4;
+    float zero = 0.0f;
 
     m->m[0] = v->x;
     m->m[1] = zero;
@@ -834,9 +838,9 @@ void Mtx34SetTranslation(Mtx34* m, const Vec3* v)
     m->m[6] = zero;
     m->m[7] = zero;
     m->m[8] = v->z;
-    m->m[9] = zero;
-    m->m[10] = zero;
-    m->m[11] = zero;
+    m->t[0] = zero;
+    m->t[1] = zero;
+    m->t[2] = zero;
 }
 
 // Set a 3x4 float matrix to identity.
@@ -844,18 +848,18 @@ void LinkInfoInit(void* p)
 {
     Mtx34* m = (Mtx34*)p;
 
-    m->m[0] = lbl_804D6ABC;
-    m->m[1] = lbl_804D6AB4;
-    m->m[2] = lbl_804D6AB4;
-    m->m[3] = lbl_804D6AB4;
-    m->m[4] = lbl_804D6ABC;
-    m->m[5] = lbl_804D6AB4;
-    m->m[6] = lbl_804D6AB4;
-    m->m[7] = lbl_804D6AB4;
-    m->m[8] = lbl_804D6ABC;
-    m->m[9] = lbl_804D6AB4;
-    m->m[10] = lbl_804D6AB4;
-    m->m[11] = lbl_804D6AB4;
+    m->m[0] = 1.0f;
+    m->m[1] = 0.0f;
+    m->m[2] = 0.0f;
+    m->m[3] = 0.0f;
+    m->m[4] = 1.0f;
+    m->m[5] = 0.0f;
+    m->m[6] = 0.0f;
+    m->m[7] = 0.0f;
+    m->m[8] = 1.0f;
+    m->t[0] = 0.0f;
+    m->t[1] = 0.0f;
+    m->t[2] = 0.0f;
 }
 
 // Clear a 3x4 float matrix to all zeroes.
@@ -863,32 +867,30 @@ void LinkInfoClear(void* p)
 {
     Mtx34* m = (Mtx34*)p;
 
-    m->m[0] = lbl_804D6AB4;
-    m->m[1] = lbl_804D6AB4;
-    m->m[2] = lbl_804D6AB4;
-    m->m[3] = lbl_804D6AB4;
-    m->m[4] = lbl_804D6AB4;
-    m->m[5] = lbl_804D6AB4;
-    m->m[6] = lbl_804D6AB4;
-    m->m[7] = lbl_804D6AB4;
-    m->m[8] = lbl_804D6AB4;
-    m->m[9] = lbl_804D6AB4;
-    m->m[10] = lbl_804D6AB4;
-    m->m[11] = lbl_804D6AB4;
+    m->m[0] = 0.0f;
+    m->m[1] = 0.0f;
+    m->m[2] = 0.0f;
+    m->m[3] = 0.0f;
+    m->m[4] = 0.0f;
+    m->m[5] = 0.0f;
+    m->m[6] = 0.0f;
+    m->m[7] = 0.0f;
+    m->m[8] = 0.0f;
+    m->t[0] = 0.0f;
+    m->t[1] = 0.0f;
+    m->t[2] = 0.0f;
 }
 
-extern const float lbl_804D6AD0;  // 0.5f: half-angle factor
-extern const float lbl_804D6AD4;  // 0.0f
-extern "C" void fn_800A0FC4(float* out, float* in);
+extern "C" void fn_800A0FC4(float* out, const float* in);
 
 // Build a quaternion from an axis and an angle: xyz = axis * sin(a/2), w = cos(a/2).
 // fn_800A039C
-extern "C" void fn_800A039C(float angle, float* out, Vec3* axis)
+extern "C" void fn_800A039C(float angle, float* out, const Vec3* axis)
 {
     float sc[3];  // in: half angle; out: sc[0] = sin, sc[2] = cos
 
-    sc[0] = lbl_804D6AD0 * angle;
-    sc[1] = lbl_804D6AD4;
+    sc[0] = 0.5f * angle;
+    sc[1] = 0.0f;
     fn_800A0FC4(sc, sc);
     float s = sc[0];
     out[0] = axis->x * s;
@@ -897,10 +899,17 @@ extern "C" void fn_800A039C(float angle, float* out, Vec3* axis)
     out[3] = sc[2];
 }
 
-extern const float lbl_804D6AE0;  // 1/4096: Q12 fixed-point -> float
-extern const float lbl_804D6AE4;  // 4096.0f: float -> Q12 fixed-point
 extern "C" void PSQUATNormalize(float* dst, float* src);
 extern "C" double sqrt(double);
+
+// Integer square root, zero for anything not positive.
+static inline int IntSqrt(int n)
+{
+    if (n <= 0) {
+        return 0;
+    }
+    return (int)(float)sqrt((double)n);
+}
 
 // Convert a Q12 fixed-point 3x3 rotation matrix (in[0..8]) into a normalized
 // Q12 quaternion (out[0..3]).  Standard "pick the largest diagonal" method:
@@ -920,39 +929,33 @@ extern "C" void fn_800A0420(int* out, const int* in)
     trace = in[0] + in[4] + in[8];
     if (trace >= 0) {
         n = (trace + 0x1000) * 0x1000;
-        len = 0;
-        if (n > 0) {
-            len = (int)sqrt((double)n);
-        }
+        len = IntSqrt(n);
         scale = 0x800000 / len;
         out[3] = len / 2;
         out[0] = (scale * (in[7] - in[5])) / 4096;
         out[1] = (scale * (in[2] - in[6])) / 4096;
         out[2] = (scale * (in[3] - in[1])) / 4096;
     } else {
-        axis = (in[0] < in[4]);
-        if (in[axis * 4] < in[8]) {
+        axis = 0;
+        if (in[4] > in[0]) {
+            axis = 1;
+        }
+        if (in[8] > ((const int(*)[3])in)[axis][axis]) {
             axis = 2;
         }
         switch (axis) {
         case 0:
             n = (in[0] + 0x1000 - in[4] - in[8]) * 0x1000;
-            len = 0;
-            if (n > 0) {
-                len = (int)sqrt((double)n);
-            }
+            len = IntSqrt(n);
             scale = 0x800000 / len;
             out[0] = len / 2;
-            out[1] = (scale * (in[1] + in[3])) / 4096;
-            out[2] = (scale * (in[2] + in[6])) / 4096;
+            out[1] = (scale * (in[3] + in[1])) / 4096;
+            out[2] = (scale * (in[6] + in[2])) / 4096;
             out[3] = (scale * (in[7] - in[5])) / 4096;
             break;
         case 1:
             n = (in[4] + 0x1000 - in[8] - in[0]) * 0x1000;
-            len = 0;
-            if (n > 0) {
-                len = (int)sqrt((double)n);
-            }
+            len = IntSqrt(n);
             scale = 0x800000 / len;
             out[1] = len / 2;
             out[2] = (scale * (in[7] + in[5])) / 4096;
@@ -961,10 +964,7 @@ extern "C" void fn_800A0420(int* out, const int* in)
             break;
         case 2:
             n = (in[8] + 0x1000 - in[0] - in[4]) * 0x1000;
-            len = 0;
-            if (n > 0) {
-                len = (int)sqrt((double)n);
-            }
+            len = IntSqrt(n);
             scale = 0x800000 / len;
             out[2] = len / 2;
             out[0] = (scale * (in[2] + in[6])) / 4096;
@@ -973,19 +973,17 @@ extern "C" void fn_800A0420(int* out, const int* in)
             break;
         }
     }
-    q[0] = lbl_804D6AE0 * (float)out[0];
-    q[1] = lbl_804D6AE0 * (float)out[1];
-    q[2] = lbl_804D6AE0 * (float)out[2];
-    q[3] = lbl_804D6AE0 * (float)out[3];
+    q[0] = (1.0f / 4096.0f) * (float)out[0];
+    q[1] = (1.0f / 4096.0f) * (float)out[1];
+    q[2] = (1.0f / 4096.0f) * (float)out[2];
+    q[3] = (1.0f / 4096.0f) * (float)out[3];
     PSQUATNormalize(q, q);
-    out[0] = (int)(lbl_804D6AE4 * q[0]);
-    out[1] = (int)(lbl_804D6AE4 * q[1]);
-    out[2] = (int)(lbl_804D6AE4 * q[2]);
-    out[3] = (int)(lbl_804D6AE4 * q[3]);
+    out[0] = (int)(4096.0f * q[0]);
+    out[1] = (int)(4096.0f * q[1]);
+    out[2] = (int)(4096.0f * q[2]);
+    out[3] = (int)(4096.0f * q[3]);
 }
 
-extern const float lbl_804D6AD8;  // 1.0f
-extern const float lbl_804D6ADC;  // 2.0f
 
 // Build a Q12 fixed-point 3x3 rotation matrix (row-major, nine words) from a
 // Q12 quaternion (x, y, z, w). The products are Q24, so the unit term is
@@ -1027,19 +1025,28 @@ void BoneWorldMatrix(Mtx34* m, Bone* bone, float* pos)
     float y = q[1];
     float z = q[2];
     float w = q[3];
+    float xx = x * x;
+    float xy = x * y;
+    float xz = x * z;
+    float xw = x * w;
+    float yy = y * y;
+    float yz = y * z;
+    float yw = y * w;
+    float zz = z * z;
+    float zw = z * w;
 
-    m->m[0] = -(lbl_804D6ADC * (y * y + z * z) - lbl_804D6AD8);
-    m->m[1] = lbl_804D6ADC * (x * y - z * w);
-    m->m[2] = lbl_804D6ADC * (x * z + y * w);
-    m->m[3] = lbl_804D6ADC * (x * y + z * w);
-    m->m[4] = -(lbl_804D6ADC * (x * x + z * z) - lbl_804D6AD8);
-    m->m[5] = lbl_804D6ADC * (y * z - x * w);
-    m->m[6] = lbl_804D6ADC * (x * z - y * w);
-    m->m[7] = lbl_804D6ADC * (y * z + x * w);
-    m->m[8] = -(lbl_804D6ADC * (x * x + y * y) - lbl_804D6AD8);
-    m->m[9] = pos[0];
-    m->m[10] = pos[1];
-    m->m[11] = pos[2];
+    m->m[0] = -(2.0f * (yy + zz) - 1.0f);
+    m->m[1] = 2.0f * (xy - zw);
+    m->m[2] = 2.0f * (xz + yw);
+    m->m[3] = 2.0f * (xy + zw);
+    m->m[4] = -(2.0f * (xx + zz) - 1.0f);
+    m->m[5] = 2.0f * (yz - xw);
+    m->m[6] = 2.0f * (xz - yw);
+    m->m[7] = 2.0f * (yz + xw);
+    m->m[8] = -(2.0f * (xx + yy) - 1.0f);
+    m->t[0] = pos[0];
+    m->t[1] = pos[1];
+    m->t[2] = pos[2];
 }
 
 // Convert the 3x3 rotation part of a row-major 3x4 matrix into a normalized
@@ -1052,61 +1059,47 @@ void BoneSetMatrix(void* outQuat, Mtx34* m)
     float m0 = m->m[0];
     float m4 = m->m[4];
     float m8 = m->m[8];
-    float trace = m8 + m0 + m4;
-    float n;
+    float trace = m0 + m4 + m8;
     float len;
     float s;
     int axis;
 
-    if (trace > lbl_804D6AD4) {
-        n = lbl_804D6AD8 + trace;
-        len = lbl_804D6AD4;
-        if (lbl_804D6AD4 < n) {
-            len = sqrtf(n);
-        }
-        s = lbl_804D6AD0 / len;
-        q[3] = lbl_804D6AD0 * len;
+    if (trace > 0.0f) {
+        len = FastSqrt(1.0f + trace);
+        s = 0.5f / len;
+        q[3] = 0.5f * len;
         q[0] = s * (m->m[7] - m->m[5]);
         q[1] = s * (m->m[2] - m->m[6]);
         q[2] = s * (m->m[3] - m->m[1]);
     } else {
-        axis = (m0 < m4);
-        if (m->m[axis * 4] < m8) {
+        axis = 0;
+        if (m4 > m0) {
+            axis = 1;
+        }
+        if (m8 > ((float(*)[3])m)[axis][axis]) {
             axis = 2;
         }
         switch (axis) {
         case 0:
-            n = lbl_804D6AD8 + m0 - m4 - m8;
-            len = lbl_804D6AD4;
-            if (lbl_804D6AD4 < n) {
-                len = sqrtf(n);
-            }
-            s = lbl_804D6AD0 / len;
-            q[0] = lbl_804D6AD0 * len;
+            len = FastSqrt(1.0f + m0 - m4 - m8);
+            s = 0.5f / len;
+            q[0] = 0.5f * len;
             q[1] = s * (m->m[3] + m->m[1]);
             q[2] = s * (m->m[6] + m->m[2]);
             q[3] = s * (m->m[7] - m->m[5]);
             break;
         case 1:
-            n = lbl_804D6AD8 + m4 - m8 - m0;
-            len = lbl_804D6AD4;
-            if (lbl_804D6AD4 < n) {
-                len = sqrtf(n);
-            }
-            s = lbl_804D6AD0 / len;
-            q[1] = lbl_804D6AD0 * len;
+            len = FastSqrt(1.0f + m4 - m8 - m0);
+            s = 0.5f / len;
+            q[1] = 0.5f * len;
             q[2] = s * (m->m[7] + m->m[5]);
             q[0] = s * (m->m[1] + m->m[3]);
             q[3] = s * (m->m[2] - m->m[6]);
             break;
         case 2:
-            n = lbl_804D6AD8 + m8 - m0 - m4;
-            len = lbl_804D6AD4;
-            if (lbl_804D6AD4 < n) {
-                len = sqrtf(n);
-            }
-            s = lbl_804D6AD0 / len;
-            q[2] = lbl_804D6AD0 * len;
+            len = FastSqrt(1.0f + m8 - m0 - m4);
+            s = 0.5f / len;
+            q[2] = 0.5f * len;
             q[0] = s * (m->m[2] + m->m[6]);
             q[1] = s * (m->m[5] + m->m[7]);
             q[3] = s * (m->m[3] - m->m[1]);
@@ -1118,21 +1111,26 @@ void BoneSetMatrix(void* outQuat, Mtx34* m)
 
 extern "C" void PSQUATMultiply(float* qa, float* qb, float* qr);
 
+static inline void SetQuat(float* q, float x, float y, float z, float w)
+{
+    q[0] = x;
+    q[1] = y;
+    q[2] = z;
+    q[3] = w;
+}
+
 // Rotate a vector by a quaternion: out = q * (v, 0) * conj(q).
 void QuatRotateVec(Vec3* out, float* q, Vec3* v)
 {
-    float conj[4];
-    float p[4];
     float tmp[4];
+    float p[4];
+    float conj[4];
 
     conj[0] = -q[0];
     conj[1] = -q[1];
     conj[2] = -q[2];
     conj[3] = q[3];
-    p[0] = v->x;
-    p[1] = v->y;
-    p[2] = v->z;
-    p[3] = lbl_804D6AD4;
+    SetQuat(p, v->x, v->y, v->z, 0.0f);
 
     PSQUATMultiply(p, conj, tmp);
     PSQUATMultiply(q, tmp, conj);
@@ -1146,19 +1144,16 @@ void QuatRotateVec(Vec3* out, float* q, Vec3* v)
 // out = q * (v, 0) * conj(q / |q|).
 void QuatRotateVecNorm(Vec3* out, float* q, Vec3* v)
 {
-    float conj[4];
-    float p[4];
     float tmp[4];
+    float p[4];
+    float conj[4];
 
     conj[0] = -q[0];
     conj[1] = -q[1];
     conj[2] = -q[2];
     conj[3] = q[3];
     PSQUATNormalize(conj, conj);
-    p[0] = v->x;
-    p[1] = v->y;
-    p[2] = v->z;
-    p[3] = lbl_804D6AD4;
+    SetQuat(p, v->x, v->y, v->z, 0.0f);
 
     PSQUATMultiply(p, conj, tmp);
     PSQUATMultiply(q, tmp, conj);
@@ -1176,16 +1171,25 @@ void BoneGetMatrix(Mtx34* m, void* qv)
     float y = q[1];
     float z = q[2];
     float w = q[3];
+    float xx = x * x;
+    float xy = x * y;
+    float xz = x * z;
+    float xw = x * w;
+    float yy = y * y;
+    float yz = y * z;
+    float yw = y * w;
+    float zz = z * z;
+    float zw = z * w;
 
-    m->m[0] = -(lbl_804D6ADC * (y * y + z * z) - lbl_804D6AD8);
-    m->m[1] = lbl_804D6ADC * (x * y - z * w);
-    m->m[2] = lbl_804D6ADC * (x * z + y * w);
-    m->m[3] = lbl_804D6ADC * (x * y + z * w);
-    m->m[4] = -(lbl_804D6ADC * (x * x + z * z) - lbl_804D6AD8);
-    m->m[5] = lbl_804D6ADC * (y * z - x * w);
-    m->m[6] = lbl_804D6ADC * (x * z - y * w);
-    m->m[7] = lbl_804D6ADC * (y * z + x * w);
-    m->m[8] = -(lbl_804D6ADC * (x * x + y * y) - lbl_804D6AD8);
+    m->m[0] = -(2.0f * (yy + zz) - 1.0f);
+    m->m[1] = 2.0f * (xy - zw);
+    m->m[2] = 2.0f * (xz + yw);
+    m->m[3] = 2.0f * (xy + zw);
+    m->m[4] = -(2.0f * (xx + zz) - 1.0f);
+    m->m[5] = 2.0f * (yz - xw);
+    m->m[6] = 2.0f * (xz - yw);
+    m->m[7] = 2.0f * (yz + xw);
+    m->m[8] = -(2.0f * (xx + yy) - 1.0f);
 }
 
 // Angles in this file are degrees. The cosine is evaluated as the odd Taylor
@@ -1203,159 +1207,154 @@ extern const float lbl_804D6B0C;  // (2*pi)^5/5!
 extern const float lbl_804D6B10;  // -(2*pi)^7/7!
 extern const float lbl_804D6B14;  // (2*pi)^9/9!
 
-static inline float CosSeries(float deg)
-{
-    float p;
-    float wrapped;
-    float u;
-    float u2;
-    float u3;
-    float u5;
-    float u7;
-    float u9;
-
-    p = fabsf(deg) * lbl_804D6AF0;
-    wrapped = p - ((p + lbl_804D6AFC) - lbl_804D6AFC);
-    u = fabsf(wrapped - lbl_804D6AF8 * lbl_804D6B00) - lbl_804D6B00;
-    u2 = u * u;
-    u3 = u * u2;
-    u5 = u3 * u2;
-    u7 = u5 * u2;
-    u9 = u7 * u2;
-    return u9 * lbl_804D6B14 + u7 * lbl_804D6B10 + u5 * lbl_804D6B0C
-         + u3 * lbl_804D6B08 + u * lbl_804D6B04;
-}
-
 // out[0..1] become the sines of the two angles, out[2..3] their cosines.
-extern "C" void fn_800A0FC4(float* out, float* in)
+// Hand-written paired-single assembly in retail, like fn_800A1394 / fn_800A1418 below (AGENTS asm rule): both
+// angles are evaluated at once, with mtfsb1/mtfsb0 31 around the phase wrap to switch the FPSCR rounding mode.
+extern "C" asm void fn_800A0FC4(register float* out, register const float* in)
 {
-    float a0 = in[0];
-    float a1 = in[1];
-
-    out[0] = CosSeries(a0 - lbl_804D6AF4);
-    out[1] = CosSeries(a1 - lbl_804D6AF4);
-    out[2] = CosSeries(a0);
-    out[3] = CosSeries(a1);
+    nofralloc
+    lfs f2, lbl_804D6AF0
+    lfs f8, lbl_804D6AF4
+    lfs f9, lbl_804D6AF8
+    lfs f10, lbl_804D6AFC
+    lfs f11, lbl_804D6B00
+    mtfsb1 31
+    psq_l f3, 0(r4), 0, 0
+    ps_mr f4, f3
+    ps_sub f3, f3, f8
+    ps_abs f4, f4
+    ps_abs f3, f3
+    ps_muls0 f0, f4, f2
+    ps_muls0 f1, f3, f2
+    ps_add f0, f0, f10
+    ps_add f1, f1, f10
+    ps_sub f0, f0, f10
+    ps_sub f1, f1, f10
+    ps_msub f0, f4, f2, f0
+    ps_msub f1, f3, f2, f1
+    ps_nmsub f4, f9, f11, f0
+    ps_nmsub f3, f9, f11, f1
+    ps_abs f4, f4
+    ps_abs f3, f3
+    ps_sub f4, f4, f11
+    ps_sub f3, f3, f11
+    mtfsb0 31
+    lfs f2, lbl_804D6B04
+    ps_mul f6, f4, f4
+    lfs f8, lbl_804D6B08
+    ps_mul f7, f3, f3
+    ps_muls0 f1, f3, f2
+    lfs f9, lbl_804D6B0C
+    ps_muls0 f0, f4, f2
+    ps_mul f3, f3, f7
+    lfs f10, lbl_804D6B10
+    ps_mul f2, f4, f6
+    lfs f11, lbl_804D6B14
+    ps_mul f5, f3, f7
+    ps_madds0 f1, f3, f8, f1
+    ps_mul f4, f2, f6
+    ps_madds0 f0, f2, f8, f0
+    ps_mul f3, f5, f7
+    ps_madds0 f1, f5, f9, f1
+    ps_mul f2, f4, f6
+    ps_madds0 f0, f4, f9, f0
+    ps_mul f5, f3, f7
+    ps_madds0 f1, f3, f10, f1
+    ps_mul f4, f2, f6
+    ps_madds0 f0, f2, f10, f0
+    ps_madds0 f7, f5, f11, f1
+    ps_madds0 f6, f4, f11, f0
+    psq_st f7, 0(r3), 0, 0
+    psq_st f6, 8(r3), 0, 0
+    blr
 }
 
-extern const float lbl_804D6B18;  // -1.0f
-extern const float lbl_804D6B1C;  // 180.0f
-extern const float lbl_804D6B20;  // 1.0f
-extern const float lbl_804D6B24;  // 0.0f
-extern const float lbl_804D6B28;  // 89.99613f
-extern const float lbl_804D6B2C;  // -12.15326f
-extern const float lbl_804D6B30;  // 4.254842f
-extern const float lbl_804D6B34;  // -1.073110f
 
 // Inverse cosine in degrees: sqrt(1 - x) times a cubic fit on [-1, 1], folded
 // through 180 degrees for negative inputs and saturated outside the domain.
 extern "C" float fn_800A109C(float x)
 {
-    bool neg;
+    int neg = 0;
     float x2;
-    float ax;
+    float angle;
 
-    neg = false;
-    if (x < lbl_804D6B18)
-        return lbl_804D6B1C;
-    if (x > lbl_804D6B20)
-        return lbl_804D6B24;
-    if (x < lbl_804D6B24) {
+    if (x < -1.0f)
+        return 180.0f;
+    if (x > 1.0f)
+        return 0.0f;
+    if (x < 0.0f) {
         x = -x;
-        neg = true;
+        neg = 1;
     }
     x2 = x * x;
-    ax = lbl_804D6B34 * x * x2 + lbl_804D6B30 * x2 + lbl_804D6B2C * x
-       + lbl_804D6B28;
-    ax = ax * sqrtf(lbl_804D6B20 - x);
+    angle = -12.15326f * x + 89.99613f + 4.254842f * x2 + x * -1.0731099f * x2;
+    // stand-in for the ps_rsqrte/ps_res pair on a register value
+    angle *= (float)__fres((float)__frsqrte(1.0f - x));
     if (neg)
-        return lbl_804D6B1C - ax;
-    return ax;
+        return 180.0f - angle;
+    return angle;
 }
 
-extern const float lbl_804D6B38;   // -90.0f
-extern const float lbl_804D6B3C;   // pi
-extern const float lbl_804D6B40;   // -pi
-extern double lbl_804D6B48;  // 0.0 (double)
-extern const float lbl_804D6B50;   // tan(3*pi/8) = 2.41421366f
-extern const float lbl_804D6B54;   // pi/2
-extern const float lbl_804D6B58;   // tan(pi/8) = 0.41421357f
-extern const float lbl_804D6B5C;   // pi/4
-extern const float lbl_804D6B60;   // arctangent polynomial, constant term
-extern const float lbl_804D6B64;   // arctangent polynomial, s^3 coefficient
-extern const float lbl_804D6B68;   // arctangent polynomial, s^2 coefficient
-extern const float lbl_804D6B6C;   // arctangent polynomial, s coefficient
-extern const float lbl_804D6B70;   // 180/pi: radians -> degrees
-extern const float lbl_804D6B74;   // pi/180: degrees -> radians
-extern const float lbl_804D6B78;   // 4/pi: radians -> quarter turns
-extern double lbl_804D6B80;  // 1.0 (double)
-extern const float lbl_804D6B88;   // pi/4 split, high part
-extern const float lbl_804D6B8C;   // pi/4 split, middle part
-extern const float lbl_804D6B90;   // pi/4 split, low part
-extern double lbl_804D6B98;  // 1e-4: below this tan(x) == x
-extern const float lbl_804D6BA0;   // tangent polynomial coefficients
-extern const float lbl_804D6BA4;
-extern const float lbl_804D6BA8;
-extern const float lbl_804D6BAC;
-extern const float lbl_804D6BB0;
-extern const float lbl_804D6BB4;
-extern double lbl_804D6BB8;  // -1.0 (double)
-extern double lbl_804D6BC0;  // 2^52 + 2^31: int -> float conversion magic
 
 // atan2(y, x) in degrees. The ratio is folded into one of three ranges
 // (|v| <= tan(pi/8), <= tan(3*pi/8), > tan(3*pi/8)), evaluated with the
 // usual minimax arctangent polynomial, and then rotated into its quadrant.
 extern "C" float fn_800A1128(float y, float x)
 {
+    float angle, offset, v, z;
     int quadrant = 0;
-    if (x < lbl_804D6B24)
+    int sign;
+
+    if (x < 0.0f)
         quadrant = 2;
-    if (y < lbl_804D6B24)
+    if (y < 0.0f)
         quadrant |= 1;
-    if (x == lbl_804D6B24) {
+    if (x == 0.0f) {
         if (quadrant & 1)
-            return lbl_804D6B38;
-        if (y != lbl_804D6B24)
-            return lbl_804D6AF4;
-        return lbl_804D6B24;
+            return -90.0f;
+        if (y == 0.0f)
+            return 0.0f;
+        return 90.0f;
     }
-    if (y == lbl_804D6B24) {
-        if ((quadrant & 2) == 0)
-            return lbl_804D6B24;
-        return lbl_804D6B1C;
+    if (y == 0.0f) {
+        if (quadrant & 2)
+            return 180.0f;
+        return 0.0f;
     }
-    float offset;
-    if (quadrant == 2)
-        offset = lbl_804D6B3C;
-    else if (quadrant == 3)
-        offset = lbl_804D6B40;
-    else
-        offset = lbl_804D6B24;
-    float v = y / x;
-    int neg = 0;
-    if (v < lbl_804D6B48) {
-        neg = -1;
+    switch (quadrant) {
+    case 0:
+    case 1:
+    default:
+        offset = 0.0f;
+        break;
+    case 2:
+        offset = 3.1415927f;
+        break;
+    case 3:
+        offset = -3.1415927f;
+        break;
+    }
+    v = y / x;
+    sign = 0;
+    if (v < 0.0) {
+        sign = -1;
         v = -v;
     }
-    float angle;
-    if (v > lbl_804D6B50) {
-        angle = lbl_804D6B54;
-        v = -(lbl_804D6B20 / v);
-    } else if (v > lbl_804D6B58) {
-        angle = lbl_804D6B5C;
-        v = (v - lbl_804D6B20) / (lbl_804D6B20 + v);
+    if (v > 2.4142136f) {
+        angle = 1.5707964f;
+        v = -(1.0f / v);
+    } else if (v > 0.41421357f) {
+        angle = 0.7853982f;
+        v = (v - 1.0f) / (1.0f + v);
     } else {
-        angle = lbl_804D6B24;
+        angle = 0.0f;
     }
-    float s = v * v;
-    float p = lbl_804D6B64 * s - lbl_804D6B68;
-    p = p * s + lbl_804D6B60;
-    p = s * p - lbl_804D6B6C;
-    angle = angle + (v * (s * p) + v);
-    if (neg < 0)
+    z = v * v;
+    angle += (((0.080537446f * z - 0.13877685f) * z + 0.19977711f) * z - 0.3333295f) * z * v + v;
+    if (sign < 0)
         angle = -angle;
-    angle = angle + offset;
-    return lbl_804D6B70 * angle;
+    angle += offset;
+    return 57.29578f * angle;
 }
 
 // Tangent of an angle in degrees. The angle is reduced to |r| <= pi/4 with a
@@ -1363,34 +1362,47 @@ extern "C" float fn_800A1128(float y, float x)
 // above 1e-4, and every other quarter turn inverts the result.
 extern "C" float fn_800A127C(float degrees)
 {
-    int neg = 0;
-    float rad = lbl_804D6B74 * degrees;
-    float a = rad;
-    if (rad < lbl_804D6B48) {
-        a = -rad;
-        neg = -1;
+    float y, x, z, zz;
+    int j, sign;
+
+    degrees = 0.017453292f * degrees;
+    x = degrees;
+    sign = 0;
+    if (degrees < 0.0) {
+        x = -degrees;
+        sign = -1;
     }
-    int n = (int)(lbl_804D6B78 * a);
-    float nf = (float)n;
-    if (n & 1) {
-        n++;
-        nf = nf + lbl_804D6B80;
+    j = (int)(1.2732395f * x);
+    y = (float)j;
+    if (j & 1) {
+        j++;
+        y += 1.0;
     }
-    float r = a - lbl_804D6B88 * nf - lbl_804D6B8C * nf - lbl_804D6B90 * nf;
-    float s = r * r;
-    float t;
-    if (a > lbl_804D6B98) {
-        t = r + r * s
-          * (((((lbl_804D6BA0 * s + lbl_804D6BA4) * s + lbl_804D6BA8) * s
-               + lbl_804D6BAC) * s + lbl_804D6BB0) * s + lbl_804D6BB4);
+    z = x - 0.78515625f * y;
+    z -= 0.00024187565f * y;
+    z -= 3.774895e-08f * y;
+    zz = z * z;
+    if (x <= 1e-4) {
+        y = z;
     } else {
-        t = r;
+        y = 0.009385402f * zz;
+        y += 0.0031199222f;
+        y *= zz;
+        y += 0.024430135f;
+        y *= zz;
+        y += 0.05341128f;
+        y *= zz;
+        y += 0.133388f;
+        y *= zz;
+        y += 0.33333156f;
+        y *= zz * z;
+        y += z;
     }
-    if (n & 2)
-        t = lbl_804D6BB8 / t;
-    if (neg < 0)
-        t = -t;
-    return t;
+    if (j & 2)
+        y = -1.0 / y;
+    if (sign < 0)
+        y = -y;
+    return y;
 }
 
 // fn_800A1394 / fn_800A1418 are hand-written paired-single assembly in retail (ps_abs/ps_msub/ps_nmsub/ps_madd, and
@@ -1523,35 +1535,35 @@ extern short lbl_80398650[];  // Q12 arctangent table, 0x400 entries
 // fn_800A1558
 extern "C" int fn_800A1558(int y, int x)
 {
-    int yNeg = 0;
     int xNeg = 0;
+    int yNeg = 0;
     int angle;
 
-    if (y == 0 && x == 0)
+    if ((x | y) == 0)
         return 0;
-    if (y < 0) {
-        y = -y;
-        yNeg = 1;
-    }
     if (x < 0) {
         x = -x;
         xNeg = 1;
     }
-    if (y < x) {
-        if (y > 0x1FFFFF)
-            y = 0x1FFFFF;
-        angle = 0x400 - lbl_80398650[(y << 10) / x];
-    } else if (x < y) {
+    if (y < 0) {
+        y = -y;
+        yNeg = 1;
+    }
+    if (x < y) {
         if (x > 0x1FFFFF)
             x = 0x1FFFFF;
-        angle = lbl_80398650[(x << 10) / y];
+        angle = 0x400 - lbl_80398650[(x << 10) / y];
+    } else if (y < x) {
+        if (y > 0x1FFFFF)
+            y = 0x1FFFFF;
+        angle = lbl_80398650[(y << 10) / x];
     } else {
         angle = 0x200;
     }
-    if (yNeg)
-        angle = 0x800 - angle;
     if (xNeg)
-        return -angle;
+        angle = 0x800 - angle;
+    if (yNeg)
+        angle = -angle;
     return angle;
 }
 
@@ -1607,7 +1619,7 @@ int AlwaysTrue(void)
 extern int FileAddHandler(int id, int (*handler)(void*, void*), void* data);
 extern struct AnimBank* lbl_804D4790;
 
-int AnimBankInit(short* data, int size);
+bool AnimBankInit(short* data, int size);
 
 // Register this unit's file handler (id 0x2c) and clear its state word.
 int ActorFileHandlerInit(void)
@@ -1621,34 +1633,60 @@ int ActorFileHandlerInit(void)
 // holds subgroups, each subgroup holds sets, and each set holds leaf entries
 // with an animation index. All nodes are 8-byte counted arrays.
 struct AnimEntry {
-    short index;
-    short flags;
-    short anim;
-    short pad;
+    short index;           // 0x00
+    short flags;           // 0x02
+    short anim;            // 0x04
+    unsigned short pad;    // 0x06
 };
 
-struct AnimSet {
-    unsigned short id;
-    short count;
-    AnimEntry* items;
+// One node of the tree. The search for a child by its id is inlined at every level in retail.
+template <class T>
+struct AnimNode {
+    unsigned short id;  // 0x00
+    short count;        // 0x02
+    T* items;           // 0x04
+
+    // Evidence for the iterator: the walks test `index != count` on the copied node pointer and start the byte offset as a copy of the index.
+    struct Iterator {
+        AnimNode* node;
+        int index;
+
+        Iterator(AnimNode* n) : node(n), index(0) {}
+        T* operator*() { return node->Get(index); }
+        void operator++() { index++; }
+        bool More() { return index != node->count; }
+    };
+    T* Get(int i) { return &items[i]; }
+
+    T* Find(unsigned short childId)
+    {
+        for (int i = 0; i < count; i++) {
+            if (childId == Get(i)->id) {
+                return Get(i);
+            }
+        }
+        return 0;
+    }
 };
 
-struct AnimSub {
-    unsigned short id;
-    short count;
-    AnimSet* items;
-};
-
-struct AnimGroup {
-    unsigned short id;
-    short count;
-    AnimSub* items;
-};
+typedef AnimNode<AnimEntry> AnimSet;
+typedef AnimNode<AnimSet> AnimSub;
+typedef AnimNode<AnimSub> AnimGroup;
 
 struct AnimBank {
-    short unk0;
-    short count;
-    AnimGroup* items;
+    short version;      // 0x00
+    short count;        // 0x02
+    AnimGroup* items;   // 0x04
+
+    AnimGroup* Find(unsigned short id)
+    {
+        for (int i = 0; i < count; i++) {
+            if (id == items[i].id) {
+                return &items[i];
+            }
+        }
+        return 0;
+    }
 };
 
 extern AnimBank* lbl_804D4790;
@@ -1660,81 +1698,45 @@ extern void AnimRef(int anim);
 // Returns 0 if the bank or group is unknown, 1 if the entries were released.
 int AnimBankUnref(unsigned long bankId, unsigned long groupId)
 {
-    AnimGroup* group;
-    AnimSub* sub;
-    AnimSet* set;
-    int i;
-    int j;
-
-    group = 0;
-    for (i = 0; i < lbl_804D4790->count; i++) {
-        if ((unsigned short)bankId == lbl_804D4790->items[i].id) {
-            group = &lbl_804D4790->items[i];
-            break;
+    AnimGroup* group = lbl_804D4790->Find(bankId);
+    if (group != 0) {
+        AnimSub* sub = group->Find(groupId);
+        if (sub != 0) {
+            for (AnimSub::Iterator it(sub); it.More(); ++it) {
+                AnimSet* set = *it;
+                if (set != 0) {
+                    for (AnimSet::Iterator jt(set); jt.More(); ++jt) {
+                        AnimUnref((*jt)->anim);
+                    }
+                }
+            }
+            return 1;
         }
     }
-    if (group == 0)
-        return 0;
-
-    sub = 0;
-    for (i = 0; i < group->count; i++) {
-        if ((unsigned short)groupId == group->items[i].id) {
-            sub = &group->items[i];
-            break;
-        }
-    }
-    if (sub == 0)
-        return 0;
-
-    for (i = 0; i < sub->count; i++) {
-        set = &sub->items[i];
-        if (set) {
-            for (j = 0; j < set->count; j++)
-                AnimUnref(set->items[j].anim);
-        }
-    }
-    return 1;
+    return 0;
 }
 
 // Reference every animation in bank `bankId`, group `groupId` (same walk as
 // AnimBankUnref). Returns 0 if the bank or group is unknown, 1 otherwise.
 // fn_800A1860
-extern "C" int fn_800A1860(unsigned short bankId, unsigned short groupId)
+extern "C" int fn_800A1860(unsigned long bankId, unsigned long groupId)
 {
-    AnimGroup* group;
-    AnimSub* sub;
-    AnimSet* set;
-    int i;
-    int j;
-
-    group = 0;
-    for (i = 0; i < lbl_804D4790->count; i++) {
-        if (bankId == lbl_804D4790->items[i].id) {
-            group = &lbl_804D4790->items[i];
-            break;
+    AnimGroup* group = lbl_804D4790->Find(bankId);
+    if (group != 0) {
+        AnimSub* sub = group->Find(groupId);
+        if (sub != 0) {
+            for (AnimSub::Iterator it(sub); it.More(); ++it) {
+                AnimSet* set = *it;
+                if (set != 0) {
+                    for (AnimSet::Iterator jt(set); jt.More(); ++jt) {
+                        AnimRef((*jt)->anim);
+                    }
+                }
+            }
+            return 1;
         }
     }
-    if (group == 0)
-        return 0;
-
-    sub = 0;
-    for (i = 0; i < group->count; i++) {
-        if (groupId == group->items[i].id) {
-            sub = &group->items[i];
-            break;
-        }
-    }
-    if (sub == 0)
-        return 0;
-
-    for (i = 0; i < sub->count; i++) {
-        set = &sub->items[i];
-        if (set) {
-            for (j = 0; j < set->count; j++)
-                AnimRef(set->items[j].anim);
-        }
-    }
-    return 1;
+    return 0;
 }
 
 extern "C" void fn_80093478(int anim, int flag);
@@ -1743,1165 +1745,128 @@ extern "C" void fn_80093478(int anim, int flag);
 // Returns 0 if the bank or group is unknown, 1 if the entries were flagged.
 int AnimBankActivate(unsigned long bankId, unsigned long groupId)
 {
-    AnimGroup* group;
-    AnimSub* sub;
-    AnimSet* set;
-    int i;
-    int j;
-
-    group = 0;
-    for (i = 0; i < lbl_804D4790->count; i++) {
-        if ((unsigned short)bankId == lbl_804D4790->items[i].id) {
-            group = &lbl_804D4790->items[i];
-            break;
+    AnimGroup* group = lbl_804D4790->Find(bankId);
+    if (group != 0) {
+        AnimSub* sub = group->Find(groupId);
+        if (sub != 0) {
+            for (AnimSub::Iterator it(sub); it.More(); ++it) {
+                AnimSet* set = *it;
+                if (set != 0) {
+                    for (AnimSet::Iterator jt(set); jt.More(); ++jt) {
+                        fn_80093478((*jt)->anim, 1);
+                    }
+                }
+            }
+            return 1;
         }
     }
-    if (group == 0)
-        return 0;
-
-    sub = 0;
-    for (i = 0; i < group->count; i++) {
-        if ((unsigned short)groupId == group->items[i].id) {
-            sub = &group->items[i];
-            break;
-        }
-    }
-    if (sub == 0)
-        return 0;
-
-    for (i = 0; i < sub->count; i++) {
-        set = &sub->items[i];
-        if (set) {
-            for (j = 0; j < set->count; j++)
-                fn_80093478(set->items[j].anim, 1);
-        }
-    }
-    return 1;
+    return 0;
 }
 
 // Look up bank `bankId`, group `groupId`, set `setId` and return the number of
 // animation entries in that set, or 0 if any level is missing.
 int AnimBankGetSetCount(int bankId, int groupId, int setId)
 {
-    AnimGroup* group;
-    AnimSub* sub;
-    AnimSet* set;
-    int i;
-
-    group = 0;
-    for (i = 0; i < lbl_804D4790->count; i++) {
-        if (bankId == lbl_804D4790->items[i].id) {
-            group = &lbl_804D4790->items[i];
-            break;
+    AnimGroup* group = lbl_804D4790->Find(bankId);
+    if (group != 0) {
+        AnimSub* sub = group->Find(groupId);
+        if (sub != 0) {
+            AnimSet* set = sub->Find(setId);
+            if (set != 0) {
+                return set->count;
+            }
         }
     }
-    if (group == 0)
-        return 0;
-
-    sub = 0;
-    for (i = 0; i < group->count; i++) {
-        if (groupId == group->items[i].id) {
-            sub = &group->items[i];
-            break;
-        }
-    }
-    if (sub == 0)
-        return 0;
-
-    set = 0;
-    for (i = 0; i < sub->count; i++) {
-        if (setId == sub->items[i].id) {
-            set = &sub->items[i];
-            break;
-        }
-    }
-    if (set == 0)
-        return 0;
-
-    return set->count;
+    return 0;
 }
 
 // Look up the animation entry at `index` for bank `bankId`, group `groupId`.
 // When `out` is non-null the entry's pad word is stored there; the entry's
 // animation index is returned, or -1 if any level of the tree is missing.
 // fn_800A1BC8
-extern "C" int fn_800A1BC8(unsigned short bankId, unsigned short groupId, unsigned short setId, int index, unsigned int* out)
+extern "C" int fn_800A1BC8(int bankId, int groupId, int setId, int index, unsigned int* out)
 {
-    AnimGroup* group;
-    AnimSub* sub;
-    AnimSet* set;
-    int i;
-
-    if (out != 0)
+    if (out != 0) {
         *out = 0;
-
-    group = 0;
-    for (i = 0; i < lbl_804D4790->count; i++) {
-        if (bankId == lbl_804D4790->items[i].id) {
-            group = &lbl_804D4790->items[i];
-            break;
+    }
+    AnimGroup* group = lbl_804D4790->Find(bankId);
+    if (group != 0) {
+        AnimSub* sub = group->Find(groupId);
+        if (sub != 0) {
+            AnimSet* set = sub->Find(setId);
+            if (set != 0) {
+                if (set->count <= 0) {
+                    return -1;
+                }
+                index = index % set->count;
+                if (out != 0) {
+                    *out = set->items[index].pad;
+                }
+                return set->items[index].anim;
+            }
         }
     }
-    if (group == 0)
-        return -1;
-
-    sub = 0;
-    for (i = 0; i < group->count; i++) {
-        if (groupId == group->items[i].id) {
-            sub = &group->items[i];
-            break;
-        }
-    }
-    if (sub == 0)
-        return -1;
-
-    set = 0;
-    for (i = 0; i < sub->count; i++) {
-        if (setId == sub->items[i].id) {
-            set = &sub->items[i];
-            break;
-        }
-    }
-    if (set == 0)
-        return -1;
-
-    if (set->count <= 0)
-        return -1;
-
-    index = index % set->count;
-    if (out != 0)
-        *out = (unsigned short)set->items[index].pad;
-    return set->items[index].anim;
+    return -1;
 }
 
 extern "C" void fn_800070E0(void);
+
+static inline bool BankHas(int size, int bytes)
+{
+    return size > 0 && bytes > 0;
+}
+
+// Cuts the next `bytes` bytes off the bank image. Retail has it inlined at all four levels and the header.
+static inline void* BankTake(char*& data, int& size, int bytes)
+{
+    void* piece = BankHas(size, bytes) ? data : 0;
+    data += bytes;
+    size -= bytes;
+    return piece;
+}
 
 // Read an animation bank file image: an 8-byte header followed by a four-level
 // tree of 8-byte counted arrays (groups, subgroups, sets, entries). Every node
 // stores the byte size its children will occupy. Returns 1 when the image size
 // accounted for the whole tree exactly, else 0.
-int AnimBankInit(short* data, int size)
+bool AnimBankInit(short* data, int size)
 {
-    AnimBank* bank;
-    AnimGroup* group;
-    AnimSub* sub;
-    AnimSet* set;
-    short* p;
-    int rem;
-    int count;
+    char* cursor = (char*)data;
+    int left;
     int i;
-    int j;
-    int k;
-    bool valid;
 
     fn_800070E0();
 
-    bank = (size > 0) ? (AnimBank*)data : 0;
-    lbl_804D4790 = bank;
-    p = data + 4;
-    rem = size - 8;
-    if (bank->unk0 != 0xf)
+    left = size;
+
+    lbl_804D4790 = (AnimBank*)BankTake(cursor, left, sizeof(AnimBank));
+    if (lbl_804D4790->version != 0xf) {
         return 0;
+    }
 
-    count = bank->count;
-    valid = false;
-    if (rem > 0 && count * 8 > 0)
-        valid = true;
-    bank->items = valid ? (AnimGroup*)p : 0;
-    p += count * 4;
-    rem -= count * 8;
-
+    lbl_804D4790->items = (AnimGroup*)BankTake(cursor, left, lbl_804D4790->count * sizeof(AnimGroup));
     for (i = 0; i < lbl_804D4790->count; i++) {
-        count = lbl_804D4790->items[i].count;
-        valid = false;
-        if (rem > 0 && count * 8 > 0)
-            valid = true;
-        lbl_804D4790->items[i].items = valid ? (AnimSub*)p : 0;
-        p += count * 4;
-        rem -= count * 8;
+        AnimGroup* group = &lbl_804D4790->items[i];
+        group->items = (AnimSub*)BankTake(cursor, left, group->count * sizeof(AnimSub));
     }
-
     for (i = 0; i < lbl_804D4790->count; i++) {
-        group = &lbl_804D4790->items[i];
-        for (j = 0; j < group->count; j++) {
-            count = group->items[j].count;
-            valid = false;
-            if (rem > 0 && count * 8 > 0)
-                valid = true;
-            group->items[j].items = valid ? (AnimSet*)p : 0;
-            p += count * 4;
-            rem -= count * 8;
+        AnimGroup* group = &lbl_804D4790->items[i];
+        for (int j = 0; j < group->count; j++) {
+            AnimSub* sub = &group->items[j];
+            sub->items = (AnimSet*)BankTake(cursor, left, sub->count * sizeof(AnimSet));
         }
     }
-
     for (i = 0; i < lbl_804D4790->count; i++) {
-        group = &lbl_804D4790->items[i];
-        for (j = 0; j < group->count; j++) {
-            sub = &group->items[j];
-            for (k = 0; k < sub->count; k++) {
-                count = sub->items[k].count;
-                valid = false;
-                if (rem > 0 && count * 8 > 0)
-                    valid = true;
-                sub->items[k].items = valid ? (AnimEntry*)p : 0;
-                p += count * 4;
-                rem -= count * 8;
+        AnimGroup* group = &lbl_804D4790->items[i];
+        for (int j = 0; j < group->count; j++) {
+            AnimSub* sub = &group->items[j];
+            for (int k = 0; k < sub->count; k++) {
+                AnimSet* set = &sub->items[k];
+                set->items = (AnimEntry*)BankTake(cursor, left, set->count * sizeof(AnimEntry));
             }
         }
     }
-
-    return rem == 0;
-}
-
-// Live-agent query for a 24-bit agent handle: 0 when the handle is out of the
-// active range (or outside the allocated bitmap), otherwise nonzero unless the
-// agent's state field says it is dead (state 7).
-extern int gNeoAgentExtraCount;      // agent slots beyond the 16 fixed ones
-extern void* lbl_804D47D0;           // agent slot base
-extern unsigned int lbl_804D47E0[1]; // per-slot allocated bitmap
-
-// fn_800A1F94
-extern "C" int fn_800A1F94(int id)
-{
-    id &= 0xFFFFFF;
-    if (lbl_804D47D0 == 0) {
-        return 0;
-    }
-    if (id < 0 || id > gNeoAgentExtraCount + 0x10) {
-        return 0;
-    }
-    if (id >= gNeoAgentExtraCount) {
-        int bit = id - gNeoAgentExtraCount;
-        if (!(lbl_804D47E0[bit / 32] & (1 << (bit & 31)))) {
-            return 0;
-        }
-    }
-    return *(int*)((char*)lbl_804D47D0 + id * 0x928 + 0x8F8) != 7;
-}
-
-// ---------------------------------------------------------------------------
-// AINeoAgent save loader.
-//
-// The reader object used by the save/load code: [0] the agent being built,
-// [1] bytes left in the parent block, [2] the cursor and [3] the running
-// chunk budget that each read advances.
-struct NeoAgentStream {
-    int* owner;
-    int remaining;
-    unsigned char* cur;
-    int end;
-    int error;        // cleared by the save writer whenever it runs out of room
-};
-
-// Header of the "AINeoAgentSAVE" chunk: static slot count, first slot index
-// and the number of dynamic agents whose RTLP chunks follow.
-struct NeoAgentSaveHeader {
-    int version;
-    int staticCount;
-    int dynamicCount;
-};
-
-// Serialised AINeoAgentDATA chunk (0x11C bytes).
-struct NeoAgentRecord {
-    int unk00;
-    int unk04;
-    int unk08;
-    int x;
-    int y;
-    int z;
-    int unk18;
-    int unk1c;
-    int state;
-    int unk24;
-    unsigned char rest[0xBC];
-    int fE4;
-    int fE8;
-    int fEC;
-    int fF0;
-    int fF4;
-    int fF8;
-    int fFC;
-    int f100;
-    int f104;
-    int f108;
-    int f10C;
-    int f110;
-    int f114;
-    int f118;
-};
-
-// The in-memory AINeoAgent slot (0x928 bytes).
-struct NeoAgent {
-    int unk00[9];
-    int f24;
-    int f28;
-    int f2c;
-    unsigned char unk30[0x54];
-    float f84;
-    float f88;
-    float f8c;
-    unsigned char unk90[0x90];
-    void* f120;
-    void* f124;
-    int f128;
-    int f12c;
-    unsigned char unk128[0xE4];
-    unsigned char f214[0x2C];
-    unsigned char f240[0x30];
-    unsigned char f270[0x50];
-    unsigned char unk2c0[0x1FC];
-    int f4bc;
-    int f4c0;
-    int f4c4;
-    int f4c8;
-    int f4cc;
-    int f4d0;
-    int f4d4;
-    int f4d8;
-    unsigned char unk4dc[0x3B8];
-    int f894;
-    int f898;
-    int f89c;
-    int f8a0;
-    unsigned char unk8a4[0x48];
-    int f8ec;
-    unsigned char unk8f0[8];
-    int state;
-    unsigned char unk8fc[8];
-    float f904;
-};
-
-extern unsigned char __upper_map[256];
-extern "C" int fn_800B365C(void);
-extern "C" int fn_800B4690(void* stream);
-extern "C" int fn_800F7D28(int, int);
-extern "C" void fn_800F825C(int, int, int);
-extern "C" int SendMsg(int to, int msg, void* data);
-extern "C" void* memcpy(void* dst, const void* src, unsigned long n);
-// fn_800A2DE8
-extern "C" int fn_800A2DE8(int* def, unsigned int* time);
-struct AgentSpawn;
-extern "C" void fn_800A6198(int slot, AgentSpawn* spawn);
-extern "C" int fn_800B3818(void);
-extern "C" int fn_800B47EC(void* stream);
-extern "C" int fn_800F81EC(int handle);
-extern "C" int fn_800F8130(int handle, int index);
-extern "C" int fn_800F8AF4(int entry);
-extern "C" void fn_8016D68C(void* dst, void* src);
-extern unsigned char* lbl_804D47D4;   // AI agent definition table
-extern int lbl_804D47CC;              // number of definition records
-extern int gNeoAgentDynamicCount;              // number of allocated dynamic slots
-extern unsigned char lbl_804490AC[];  // per-slot agent save records
-int BitsetFirstClear(unsigned long* set, int start, int count);
-int ActorIsActive(Actor* actor);
-// fn_8009F028
-extern "C" void fn_8009F028(int* mtx, int* euler);
-void ActorRelinkOwners(Actor* actor);
-void ActorFn80022D98(Actor* actor, int value);
-int OwnerGetInfo(unsigned long id);
-int Fn800F8A98(unsigned long id);
-
-static inline int ToUpper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
-
-// Upper-case-map name hash used by the chunk tags.
-static inline unsigned int AINeoNameHash(const char* name)
-{
-    unsigned int hash;
-    const char* p;
-    const char* q;
-
-    if (name == 0) {
-        hash = 0;
-    } else {
-        hash = 0;
-        q = name;
-        for (p = name; *q != '\0'; q++) {
-            hash *= 31;
-            hash += (unsigned char)ToUpper(*p);
-            p++;
-        }
-        hash %= 0xFFFFFFFF;
-    }
-    return hash;
-}
-
-// Begins a chunk: checks that the block is at least `minSize` bytes, reads its
-// four-byte tag and compares it with the hashed name.
-static inline int AINeoChunkTag(NeoAgentStream* s, const char* name, int minSize)
-{
-    unsigned int tag;
-
-    if (s->end < minSize) {
-        return 0;
-    }
-    if (s->end < 4) {
-        return 0;
-    }
-    tag = *(unsigned int*)s->cur;
-    s->end += 4;
-    s->remaining -= 4;
-    s->cur += 4;
-    return tag == AINeoNameHash(name);
-}
-
-int AINeoAgentSaveLoad(NeoAgentStream* s)
-{
-    typedef int (*ReadChunkFn)(void*, void*, int, int);
-    NeoAgentSaveHeader* hdr;
-    NeoAgentRecord* rec;
-    NeoAgent* agent;
-    unsigned char* chunk;
-    unsigned int id;
-    int limit;
-    int count;
-    int diff;
-    int offset;
-    int i;
-    int total;
-    int name[2];
-    unsigned char msg[0x24];
-
-    if (fn_800B365C() == 0) {
-        return 0;
-    }
-    if (fn_800B4690(s) == 0) {
-        return 0;
-    }
-    if (!AINeoChunkTag(s, "AINeoAgentSAVE", 0x10)) {
-        return 1;
-    }
-    hdr = (NeoAgentSaveHeader*)s->cur;
-    s->end += 0xC;
-    s->remaining -= 0xC;
-    s->cur += 0xC;
-    if (hdr->staticCount != gNeoAgentExtraCount) {
-        return 1;
-    }
-    for (i = 0; i < hdr->dynamicCount; i++) {
-        if (!AINeoChunkTag(s, "AINeoAgentRTLP", 0x38)) {
-            return 1;
-        }
-        chunk = s->cur;
-        s->end += 0x34;
-        s->remaining -= 0x34;
-        s->cur += 0x34;
-        limit = 1000;
-        if (((ReadChunkFn)&fn_800A2DE8)(chunk, &limit, 0, 0) == 0) {
-            return 1;
-        }
-    }
-    total = hdr->staticCount + hdr->dynamicCount;
-    offset = 0;
-    for (i = 0; i < total; i++) {
-        if (!AINeoChunkTag(s, "AINeoAgentDATA", 0x120)) {
-            return 1;
-        }
-        rec = (NeoAgentRecord*)s->cur;
-        s->end += 0x11C;
-        s->remaining -= 0x11C;
-        s->cur += 0x11C;
-        agent = (NeoAgent*)((unsigned char*)lbl_804D47D0 + offset);
-        fn_8009F028((int*)agent, (int*)rec);
-        agent->f24 = rec->x;
-        agent->f28 = rec->y;
-        agent->f2c = rec->z;
-        agent->f84 = (float)rec->x;
-        agent->f88 = (float)rec->y;
-        agent->f8c = (float)rec->z;
-        ActorRelinkOwners((Actor*)agent);
-        ActorFn80022D98((Actor*)agent, rec->f104);
-        agent->state = rec->state;
-        agent->f904 = (float)rec->unk24;
-        if (agent->f8ec != -1) {
-            for (count = 0; count < rec->f108; count++) {
-                memcpy(name, s->cur, 8);
-                s->end -= 8;
-                s->cur += 8;
-                id = Fn800F8A98(name[0]);
-                diff = fn_800F7D28(agent->f8ec, id);
-                if (name[1] < diff) {
-                    fn_800F825C(agent->f8ec, id, diff - name[1]);
-                } else if (diff < name[1]) {
-                    fn_800F825C(agent->f8ec, id, name[1] - diff);
-                }
-            }
-        }
-        agent->f894 = rec->f10C;
-        agent->f898 = rec->f110;
-        agent->f89c = rec->f114;
-        agent->f8a0 = rec->f118;
-        if (agent->f120 != 0) {
-            s->owner = (int*)agent;
-            ((void (*)(int, void*))agent->f120)(0x7103, s);
-        }
-        if (agent->f124 != 0) {
-            s->owner = (int*)agent;
-            ((void (*)(int, void*))agent->f124)(0x7103, s);
-        }
-        memcpy(agent->f214, rec->rest, 0x2C);
-        memcpy(agent->f240, rec->rest + 0x2C, 0x30);
-        memcpy(agent->f270, rec->rest + 0x5C, 0x50);
-        agent->f4bc = rec->fE4;
-        agent->f4c0 = rec->fE8;
-        agent->f4c4 = rec->fEC;
-        agent->f4c8 = rec->fF0;
-        agent->f4cc = rec->fF4;
-        agent->f4d0 = rec->fF8;
-        agent->f4d4 = rec->fFC;
-        agent->f4d8 = rec->f100;
-        if (*(int*)(agent->f214 + 0x0C) == 2) {
-            if (*(int*)(agent->f214 + 0x18) == -1) {
-                *(int*)(agent->f214 + 0x18) = 0;
-            } else {
-                SendMsg(*(int*)(agent->f214 + 0x18), 0x400, msg);
-                *(int*)(agent->f214 + 0x18) = *(int*)msg;
-            }
-        }
-        if (*(int*)(agent->f270 + 0x20) == 2) {
-            if (*(int*)(agent->f270 + 0x44) == -1) {
-                *(int*)(agent->f270 + 0x44) = 0;
-            } else {
-                SendMsg(*(int*)(agent->f270 + 0x44), 0x400, msg);
-                *(int*)(agent->f270 + 0x44) = *(int*)msg;
-            }
-        }
-        if (agent->f4c8 == 2) {
-            if (agent->f4bc == -1) {
-                agent->f4bc = 0;
-            } else {
-                agent->f4bc = OwnerGetInfo((unsigned long)agent->f4bc);
-            }
-        }
-        offset += 0x928;
-    }
-    return 1;
-}
-
-// ---------------------------------------------------------------------------
-// AINeoAgent save writer: the mirror image of the loader above.  It writes an
-// "AINeoAgentSAVE" header, one "AINeoAgentRTLP" block for every dynamic agent
-// slot and one "AINeoAgentDATA" record for every live agent.  Returns 1; when
-// the output buffer cannot hold the next block the stream's error flag is
-// cleared and the function bails out early.
-
-static inline void AINeoStreamWrite(NeoAgentStream* s, const void* src, int size)
-{
-    memcpy(s->cur, src, size);
-    s->end += size;
-    s->remaining -= size;
-    s->cur += size;
-}
-
-int AINeoAgentSaveWrite(NeoAgentStream* s)
-{
-    NeoAgentSaveHeader* hdr;
-    NeoAgentRecord* rec;
-    NeoAgent* agent;
-    unsigned int tag;
-    int name[2];
-    int entry;
-    int count;
-    int bit;
-    int i;
-
-    if (fn_800B3818() == 0) {
-        s->error = 0;
-        return 1;
-    }
-    if (fn_800B47EC(s) == 0) {
-        s->error = 0;
-        return 1;
-    }
-    if (s->remaining < 0x10) {
-        s->error = 0;
-        return 1;
-    }
-
-    tag = AINeoNameHash("AINeoAgentSAVE");
-    AINeoStreamWrite(s, &tag, 4);
-    hdr = (NeoAgentSaveHeader*)s->cur;
-    s->end += 0xC;
-    s->remaining -= 0xC;
-    s->cur += 0xC;
-    hdr->version = 2;
-    hdr->staticCount = gNeoAgentExtraCount;
-    hdr->dynamicCount = 0;
-
-    for (i = 0; i < 16; i++) {
-        if (!(lbl_804D47E0[0] & (1 << i))) {
-            continue;
-        }
-        agent = (NeoAgent*)((unsigned char*)lbl_804D47D0 +
-                            (i + gNeoAgentExtraCount) * 0x928);
-        hdr->dynamicCount = hdr->dynamicCount + 1;
-        if (s->remaining < 0x38) {
-            s->error = 0;
-            return 1;
-        }
-        tag = AINeoNameHash("AINeoAgentRTLP");
-        AINeoStreamWrite(s, &tag, 4);
-        AINeoStreamWrite(s, (unsigned char*)agent + 0xC8, 0x34);
-    }
-
-    for (i = 0; i < gNeoAgentExtraCount + 0x10; i++) {
-        if (i >= gNeoAgentExtraCount) {
-            bit = i - gNeoAgentExtraCount;
-            if (!(lbl_804D47E0[bit / 32] & (1 << (bit & 31)))) {
-                continue;
-            }
-        }
-        agent = (NeoAgent*)((unsigned char*)lbl_804D47D0 + i * 0x928);
-        if (s->remaining < 0x120) {
-            s->error = 0;
-            return 1;
-        }
-        tag = AINeoNameHash("AINeoAgentDATA");
-        AINeoStreamWrite(s, &tag, 4);
-        rec = (NeoAgentRecord*)s->cur;
-        s->end += 0x11C;
-        s->remaining -= 0x11C;
-        s->cur += 0x11C;
-
-        fn_8009F190((int*)rec, (int*)agent);
-        rec->x = agent->f24;
-        rec->y = agent->f28;
-        rec->z = agent->f2c;
-        rec->unk18 = agent->f128;
-        rec->unk1c = agent->f12c;
-        rec->state = agent->state;
-        rec->unk24 = (int)agent->f904;
-        rec->f104 = ActorIsActive((Actor*)agent);
-
-        memcpy(rec->rest, agent->f214, 0x2C);
-        memcpy(rec->rest + 0x2C, agent->f240, 0x30);
-        memcpy(rec->rest + 0x5C, agent->f270, 0x50);
-        memcpy(rec->rest + 0xAC, (unsigned char*)agent + 0x5A0, 0x10);
-
-        rec->fE4 = agent->f4bc;
-        rec->fE8 = agent->f4c0;
-        rec->fEC = agent->f4c4;
-        rec->fF0 = agent->f4c8;
-        rec->fF4 = agent->f4cc;
-        rec->fF8 = agent->f4d0;
-        rec->fFC = agent->f4d4;
-        rec->f100 = agent->f4d8;
-
-        if (agent->f8ec != -1) {
-            count = fn_800F81EC(agent->f8ec);
-            rec->f108 = count;
-            for (entry = 0; entry < count; entry++) {
-                int handle;
-                handle = fn_800F8130(agent->f8ec, entry);
-                name[0] = fn_800F8AF4(handle);
-                name[1] = fn_800F7D28(agent->f8ec, handle);
-                AINeoStreamWrite(s, name, 8);
-            }
-        }
-
-        rec->f10C = agent->f894;
-        rec->f110 = agent->f898;
-        rec->f114 = agent->f89c;
-        rec->f118 = agent->f8a0;
-
-        if (agent->f120 != 0) {
-            s->owner = (int*)agent;
-            ((void (*)(int, void*))agent->f120)(0x7102, s);
-        }
-        if (agent->f124 != 0) {
-            s->owner = (int*)agent;
-            ((void (*)(int, void*))agent->f124)(0x7102, s);
-        }
-
-        // A type-2 sub-record holds either -1 or an owner object; the owner is
-        // asked for the handle that the loader later resolves again.
-        if (*(int*)(rec->rest + 0x0C) == 2) {
-            int owner = *(int*)(rec->rest + 0x18);
-            if (owner == 0) {
-                *(int*)(rec->rest + 0x18) = -1;
-            } else {
-                int msg[2];
-                msg[0] = owner;
-                ((void (*)(int, int*))(*(void**)((unsigned char*)(unsigned long)owner + 0x30)))(0x400, msg);
-                *(int*)(rec->rest + 0x18) = msg[1];
-            }
-        }
-        if (*(int*)(rec->rest + 0x7C) == 2) {
-            int owner = *(int*)(rec->rest + 0xA0);
-            if (owner == 0) {
-                *(int*)(rec->rest + 0xA0) = -1;
-            } else {
-                int msg[2];
-                msg[0] = owner;
-                ((void (*)(int, int*))(*(void**)((unsigned char*)(unsigned long)owner + 0x30)))(0x400, msg);
-                *(int*)(rec->rest + 0xA0) = msg[1];
-            }
-        }
-        if (rec->fF0 == 2) {
-            if (rec->fE4 == 0) {
-                rec->fE4 = -1;
-            } else {
-                rec->fE4 = *(int*)((unsigned char*)(unsigned long)rec->fE4 + 0x38);
-            }
-        }
-    }
-    return 1;
-}
-
-// Definition record of one AI agent as it arrives from the agent table.
-// The three angles at 0x18 are single-precision floats; the 0x10-byte tail at
-// 0x24 is copied verbatim into the runtime slot.
-struct NeoAgentDef {
-    int unk00;
-    int unk04;
-    int unk08;
-    int unk0c;
-    int unk10;
-    int unk14;
-    float f18;
-    float f1c;
-    float f20;
-    unsigned char ext[0x10];
-};
-
-// Per-slot save record kept for every dynamically allocated agent.
-struct NeoAgentSlot {
-    int unk00;
-    int unk04;
-    int unk08;
-    int unk0c;
-    int unk10;
-    int unk14;
-    float f18;
-    float f1c;
-    float f20;
-    unsigned char ext[0x10];
-};
-
-// Allocates a dynamic agent slot for the definition record `def`, fills the
-// per-slot save record and hands the new agent to the agent system.  `time`
-// (when given) overrides the agent's timestamp.  Returns the agent's 24-bit
-// handle when it is in the "active" state, or -1.
-// fn_800A2DE8
-extern "C" int fn_800A2DE8(int* def, unsigned int* time)
-{
-    NeoAgentDef* record;
-    NeoAgentSlot* slot;
-    NeoAgent* agent;
-    unsigned char* table;
-    unsigned int state;
-    int slotId;
-    int found;
-    int i;
-
-    if (def == 0) {
-        return 0xFFFFFFFF;
-    }
-    record = (NeoAgentDef*)def;
-
-    table = lbl_804D47D4;
-    found = 0;
-    for (i = 0; i < lbl_804D47CC; i++) {
-        if (record->unk00 == *(int*)table) {
-            found = 1;
-            break;
-        }
-        table += 0x178;
-    }
-    if (!found) {
-        return 0xFFFFFFFF;
-    }
-
-    slotId = BitsetFirstClear((unsigned long*)lbl_804D47E0, 1, 0x10);
-    if (slotId == -1) {
-        return 0xFFFFFFFF;
-    }
-    gNeoAgentDynamicCount += 1;
-    lbl_804D47E0[slotId / 32] |= 1 << (slotId & 31);
-
-    slot = (NeoAgentSlot*)(lbl_804490AC + slotId * 0x34);
-    slot->unk00 = record->unk00;
-    slot->unk04 = record->unk04;
-    slot->unk08 = record->unk08;
-    slot->unk0c = record->unk0c;
-    slot->f18 = record->f18;
-    slot->f1c = record->f1c;
-    slot->f20 = record->f20;
-    fn_8016D68C(slot->ext, record->ext);
-    ((void (*)(int, void*))fn_800A6198)(gNeoAgentExtraCount + slotId, slot);
-
-    agent = (NeoAgent*)((unsigned char*)lbl_804D47D0 +
-                        (gNeoAgentExtraCount + slotId) * 0x928);
-    if (time != 0) {
-        agent->f904 = (float)*time;
-    }
-
-    // Only agents whose handle is in the "active" state (0x13) and still live
-    // are reported back to the caller.
-    state = *(unsigned int*)((unsigned char*)agent + 0x38);
-    if ((state >> 24) != 0x13) {
-        return 0xFFFFFFFF;
-    }
-    if (!fn_800A1F94(state & 0xFFFFFF)) {
-        return 0xFFFFFFFF;
-    }
-    return state;
-}
-
-void BitClear(unsigned long* set, int bit);
-extern "C" void NeoAgentRelease(void* agent);
-
-// Release one dynamic agent slot: tear the agent down, clear its bit in the
-// dynamic-agent bitmap and drop the live-agent count. Returns 1.
-// fn_800A31A0
-extern "C" int fn_800A31A0(NeoAgent* agent)
-{
-    int slot;
-
-    NeoAgentRelease(agent);
-    slot = ((int)agent - (int)lbl_804D47D0) / 0x928;
-    BitClear((unsigned long*)lbl_804D47E0, slot - gNeoAgentExtraCount);
-    gNeoAgentDynamicCount--;
-    return 1;
-}
-
-extern "C" int fn_802A1D04(void);
-extern "C" void fn_801D55CC(void* p);
-extern "C" void* memset(void* dst, int value, unsigned long size);
-extern const float lbl_804D6BD0;
-void VFree(void* p);
-void DebugPrintf(const char* fmt, ...);
-void ActorPlayAnim(int id, unsigned long anim, int flag);
-
-// Replace a dead agent: when the agent is still active, in state 4 or 6, and its
-// definition record is still resident, a new agent is created from that
-// definition and every per-agent field is copied over to it. The original slot
-// is then released and every owner reference to it is invalidated. Returns 1.
-// fn_800A3210
-extern "C" int fn_800A3210(NeoAgent* agent)
-{
-    NeoAgentDef def;
-    NeoAgent* dst;
-    unsigned int id;
-    int handle;
-    int i;
-    int offset;
-    int msg[4];
-    int* s;
-    int* d;
-    float* sf;
-    float* df;
-
-    if (fn_802A1D04() == 0 && ActorIsActive((Actor*)agent) != 0 &&
-        (*(int*)((char*)agent + 0x8F8) == 4 ||
-         *(int*)((char*)agent + 0x8F8) == 6)) {
-        memset(&def, 0, 0x34);
-        def.unk00 = *(int*)(*(int**)((char*)agent + 0xC8));
-        def.f18 = *(float*)((char*)agent + 0x84);
-        def.f1c = *(float*)((char*)agent + 0x88);
-        def.f20 = *(float*)((char*)agent + 0x8C);
-        handle = fn_800A2DE8((int*)&def, 0);
-        if (handle != -1) {
-            id = (unsigned int)handle & 0xFFFFFF;
-            dst = fn_800A1F94((int)id)
-                      ? (NeoAgent*)((char*)lbl_804D47D0 + id * 0x928)
-                      : 0;
-            s = (int*)agent;
-            d = (int*)dst;
-            sf = (float*)agent;
-            df = (float*)dst;
-
-            d[0x23E] = s[0x23E];
-            d[0x00] = s[0x00];
-            d[0x01] = s[0x01];
-            d[0x02] = s[0x02];
-            d[0x03] = s[0x03];
-            d[0x04] = s[0x04];
-            d[0x05] = s[0x05];
-            d[0x06] = s[0x06];
-            d[0x07] = s[0x07];
-            d[0x08] = s[0x08];
-            d[0x09] = s[0x09];
-            d[0x0A] = s[0x0A];
-            d[0x0B] = s[0x0B];
-            d[0x90] = s[0x90];
-            d[0x91] = s[0x91];
-            d[0x92] = s[0x92];
-            d[0x93] = s[0x93];
-            d[0x94] = s[0x94];
-            d[0x95] = s[0x95];
-            df[0x96] = sf[0x96];
-            df[0x97] = sf[0x97];
-            df[0x98] = sf[0x98];
-            df[0x99] = sf[0x99];
-            d[0x9A] = s[0x9A];
-            d[0x9B] = s[0x9B];
-            d[0x9C] = s[0x9C];
-            d[0x9D] = s[0x9D];
-            d[0x9E] = s[0x9E];
-            d[0x9F] = s[0x9F];
-            d[0xA0] = s[0xA0];
-            d[0xA1] = s[0xA1];
-            d[0xA2] = s[0xA2];
-            df[0xA3] = sf[0xA3];
-            d[0xA4] = s[0xA4];
-            d[0xA5] = s[0xA5];
-            d[0xA6] = s[0xA6];
-            d[0xA7] = s[0xA7];
-            d[0xA8] = s[0xA8];
-            d[0xA9] = s[0xA9];
-            df[0xAA] = sf[0xAA];
-            df[0xAB] = sf[0xAB];
-            df[0xAC] = sf[0xAC];
-            d[0xAD] = s[0xAD];
-            d[0xAE] = s[0xAE];
-            d[0xAF] = s[0xAF];
-            df[0x23F] = sf[0x23F];
-            df[0x241] = lbl_804D6BD0;
-
-            if (*(int*)((char*)dst + 0xF0) != 0) {
-                VFree(*(void**)((char*)dst + 0xF0));
-            }
-            *(int*)((char*)dst + 0xF0) = *(int*)((char*)agent + 0xF0);
-            *(int*)((char*)agent + 0xF0) = 0;
-            *(int*)((char*)dst + 0xD0) = *(int*)((char*)agent + 0xD0);
-
-            handle = *(int*)((char*)dst + 0xCC);
-            *(int*)((char*)dst + 0xCC) = *(int*)((char*)agent + 0xCC);
-            *(int*)((char*)agent + 0xCC) = handle;
-
-            if (*(int*)((char*)dst + 0x5F4) != 0) {
-                fn_801D55CC(*(void**)((char*)dst + 0x5F4));
-                *(int*)((char*)dst + 0x5F4) = 0;
-            }
-            if (*(int*)((char*)dst + 0x5F0) != 0 &&
-                *(int*)((char*)agent + 0x5F0) != 0) {
-                int* pd;
-                int* ps;
-
-                pd = *(int**)((char*)dst + 0x5F0);
-                ps = pd;
-                *(int**)((char*)dst + 0x5F0) =
-                    *(int**)((char*)agent + 0x5F0);
-                *(int**)((char*)agent + 0x5F0) = ps;
-
-                pd = *(int**)((char*)dst + 0x5F0);
-                pd[0] = *(int*)((char*)dst + 0x38);
-                pd = *(int**)((char*)dst + 0x5F0);
-                pd[4] = *(int*)((char*)dst + 0xF0);
-                pd = *(int**)((char*)dst + 0x5F0);
-                pd[1] = *(int*)((char*)dst + 0xCC);
-
-                ps = *(int**)((char*)agent + 0x5F0);
-                ps[0] = *(int*)((char*)agent + 0x38);
-                ps = *(int**)((char*)agent + 0x5F0);
-                ps[1] = *(int*)((char*)agent + 0xCC);
-                ps = *(int**)((char*)agent + 0x5F0);
-                ps[2] = 0;
-                ps = *(int**)((char*)agent + 0x5F0);
-                ps[4] = 0;
-                ps = *(int**)((char*)agent + 0x5F0);
-                ps[6] = 0;
-            }
-
-            DebugPrintf("copying dead guy %08x to %08x ",
-                        *(int*)((char*)agent + 0x38),
-                        *(int*)((char*)dst + 0x38));
-        }
-    }
-
-    NeoAgentRelease(agent);
-    fn_800A6198(((int)agent - (int)lbl_804D47D0) / 0x928,
-                *(AgentSpawn**)((char*)agent + 0xC8));
-
-    offset = 0;
-    for (i = 0; i < gNeoAgentExtraCount + 0x10; i++) {
-        if (fn_800A1F94(i | 0x13000000)) {
-            int* owners;
-
-            owners = (int*)((char*)lbl_804D47D0 + offset + 0x1E4);
-            if (*(int*)((char*)agent + 0x38) == owners[0])
-                owners[0] = -1;
-            if (*(int*)((char*)agent + 0x38) == owners[3])
-                owners[3] = -1;
-            if (*(int*)((char*)agent + 0x38) == owners[6])
-                owners[6] = -1;
-            if (*(int*)((char*)agent + 0x38) == owners[9])
-                owners[9] = -1;
-        }
-        offset += 0x928;
-    }
-
-    msg[1] = 0;
-    msg[2] = *(int*)((char*)agent + 0x38);
-    msg[3] = 0x6C345908;
-    SendMsg(0x4B000000, 0xC14, msg);
-    ActorPlayAnim(*(int*)((char*)agent + 0x38), 0xD3EE4649,
-                  *(int*)((char*)agent + 0x38));
-    return 1;
-}
-
-extern "C" int fn_800BA7FC(int id);
-extern unsigned int gNeoAgentCursor;    // id of the currently controlled agent slot
-
-// Whether the given agent is the one the game currently controls: the slot
-// must match gNeoAgentCursor, and the game must report a valid controlled state.
-int NeoAgentIsCurrent(int agent)
-{
-    int slot;
-
-    if (fn_800BA7FC(0x33) != 0) {
-        slot = (agent - (int)lbl_804D47D0) / 0x928;
-        if (gNeoAgentCursor == slot) {
-            return 1;
-        }
-        return 0;
-    }
-    return 1;
-}
-
-// Whether the given agent slot is the currently controlled one.
-bool NeoAgentIsCurrentSlot(int agent)
-{
-    return gNeoAgentCursor == (agent - (int)lbl_804D47D0) / 0x928;
-}
-
-// Searches the global AI agent definition table for the record whose leading
-// key word matches `key`.  Each record is 0x178 bytes.  Returns the matching
-// record or null when the key is not registered.
-unsigned char* NeoAgentFindRecord(void* key)
-{
-    unsigned char* record;
-    unsigned char* base;
-    int i;
-
-    record = base = lbl_804D47D4;
-
-    for (i = 0; i < lbl_804D47CC; i++) {
-        if (key == *(void**)record) {
-            return base + i * 0x178;
-        }
-        record += 0x178;
-    }
-    return 0;
-}
-
-// Returns the pointer kept at offset 0xC4 of `obj` (callers treat it as the
-// per-object host/attachment record).
-// fn_800A384C
-extern "C" void* fn_800A384C(void* obj)
-{
-    return *(void**)((unsigned char*)obj + 0xC4);
-}
-
-// Number of dynamic agent slots currently allocated; the static slots below
-// gNeoAgentExtraCount are not counted.
-// fn_800A3854
-extern "C" int fn_800A3854()
-{
-    return gNeoAgentDynamicCount;
-}
-
-extern unsigned int GameEvent(int from, int event);
-
-// Scans the agent slots for a live agent whose game-event record (queried with
-// GameEvent(-1, slot)) equals `event`.  Each slot's id word at 0x38 carries the
-// handle in its low 24 bits, tagged 0x13 in the top byte.  Returns the slot's id
-// word, or -1 when no live slot reports that event.
-unsigned int AINeoAgentFindByEvent(unsigned int event)
-{
-    int i = 0;
-    int offset = 0;
-
-    while (i < gNeoAgentExtraCount) {
-        unsigned int slot = *(unsigned int*)((char*)lbl_804D47D0 + offset + 0x38);
-        int ok;
-
-        if ((slot >> 24) != 0x13) {
-            ok = 0;
-        } else {
-            int id = slot & 0xFFFFFF;
-            if (lbl_804D47D0 == 0) {
-                ok = 0;
-            } else if (id < 0 || id > gNeoAgentExtraCount + 0x10) {
-                ok = 0;
-            } else if (id < gNeoAgentExtraCount ||
-                       (lbl_804D47E0[(id - gNeoAgentExtraCount) / 32] &
-                        (1 << ((id - gNeoAgentExtraCount) & 31)))) {
-                ok = *(int*)((char*)lbl_804D47D0 + id * 0x928 + 0x8F8) != 7;
-            } else {
-                ok = 0;
-            }
-        }
-        if (!ok)
-            slot = 0xFFFFFFFF;
-        if (GameEvent(-1, slot) == event)
-            return slot;
-        offset += 0x928;
-        i++;
-    }
-    return 0xFFFFFFFF;
-}
-
-// Typed view of the AI state word at offset 0x8F8 of an agent slot.
-struct SlotStateView {
-    unsigned char pad[0x8F8];
-    int state;
-};
-
-// Returns the agent slot pointer for a 24-bit agent handle when the slot is
-// live, or null when the handle is out of range or the agent is dead.
-// fn_800A3990
-extern "C" void* fn_800A3990(int handle)
-{
-    int id = handle & 0xFFFFFF;
-    int live;
-
-    if (lbl_804D47D0 == 0) {
-        live = 0;
-    } else if (id < 0 || id > gNeoAgentExtraCount + 0x10) {
-        live = 0;
-    } else if (id >= gNeoAgentExtraCount &&
-               !(lbl_804D47E0[(id - gNeoAgentExtraCount) / 32] &
-                 (1 << ((id - gNeoAgentExtraCount) & 31)))) {
-        live = 0;
-    } else if (((SlotStateView*)((char*)lbl_804D47D0 + id * 0x928))->state == 7) {
-        live = 0;
-    } else {
-        live = 1;
-    }
-    if (!live) {
-        return 0;
-    }
-    return (char*)lbl_804D47D0 + id * 0x928;
-}
-
-// Returns the 24-bit agent handle stored in an owner's id word at offset 0x38,
-// or -1 when the word does not name a live agent.
-unsigned int OwnerId(Owner* owner)
-{
-    unsigned int slot = *(unsigned int*)((unsigned char*)owner + 0x38);
-    int id;
-    int live;
-
-    if ((slot >> 24) != 0x13) {
-        return 0xFFFFFFFF;
-    }
-    id = slot & 0xFFFFFF;
-    if (lbl_804D47D0 == 0) {
-        live = 0;
-    } else if (id < 0 || id > gNeoAgentExtraCount + 0x10) {
-        live = 0;
-    } else if (id < gNeoAgentExtraCount ||
-               (lbl_804D47E0[(id - gNeoAgentExtraCount) / 32] &
-                (1 << ((id - gNeoAgentExtraCount) & 31)))) {
-        live = *(int*)((char*)lbl_804D47D0 + id * 0x928 + 0x8F8) != 7;
-    } else {
-        live = 0;
-    }
-    if (!live) {
-        return 0xFFFFFFFF;
-    }
-    return slot;
+    return left == 0;
 }
 
 // One entry of a definition's model table.
@@ -2964,9 +1929,7 @@ class HashList;
 // timer, 0x8F8 the AI state and 0x914 a per-frame scratch word.
 struct AgentSlot {
     unsigned char pad00[0x24];
-    int ix;                        // 0x24
-    int iy;                        // 0x28
-    int iz;                        // 0x2C
+    IVec3 pos;                     // 0x24
     void (*handler)(int msg, void* data);  // 0x30
     unsigned char pad34[0x04];
     unsigned int id;               // 0x38
@@ -2975,9 +1938,7 @@ struct AgentSlot {
     unsigned char pad50[0x27];
     unsigned char f77;             // 0x77
     unsigned char pad78[0x0C];
-    float posX;                    // 0x84
-    float posY;                    // 0x88
-    float posZ;                    // 0x8C
+    Vec3 worldPos;                 // 0x84  the same, as floats
     int bounds[6];                 // 0x90  box: min x, y, z, max x, y, z
     int bounds2[6];                // 0xA8  the same, second box
     void* boneBoxes;               // 0xC0
@@ -3017,9 +1978,7 @@ struct AgentSlot {
     unsigned char pad224[0x14];
     int f238;                      // 0x238  attached object handle
     unsigned char pad23C[0x04];
-    float velX;                    // 0x240
-    float velY;                    // 0x244
-    float velZ;                    // 0x248
+    Vec3 velocity;                 // 0x240  units per second
     float f24C;                    // 0x24C
     float f250;                    // 0x250
     float f254;                    // 0x254
@@ -3035,7 +1994,7 @@ struct AgentSlot {
     int (*f604)(void*, unsigned int); // 0x604
     int f608;                      // 0x608
     int f60C;                      // 0x60C  actor this agent rides on (-1 = none)
-    int rideX, rideY, rideZ;       // 0x610  that actor's position last frame
+    IVec3 ridePos;                 // 0x610  that actor's position last frame
     unsigned char pad61C[0x04];
     int f620;                      // 0x620  picked at random from the definition's four
     unsigned char pad624[0x04];
@@ -3061,6 +2020,838 @@ struct AgentSlot {
     int f924;                      // 0x924
 };
 
+// One bit of a flag array.
+static inline unsigned int BitTest(unsigned int* flags, int bit)
+{
+    return flags[bit / 32] & (1 << (bit & 31));
+}
+
+static inline void BitSet(unsigned int* flags, int bit)
+{
+    flags[bit / 32] |= 1 << (bit & 31);
+}
+
+// Live-agent query for a 24-bit agent handle: 0 when the handle is out of the
+// active range (or outside the allocated bitmap), otherwise nonzero unless the
+// agent's state field says it is dead (state 7).
+extern int gNeoAgentExtraCount;      // agent slots beyond the 16 fixed ones
+extern AgentSlot* lbl_804D47D0;         // agent slot base
+extern unsigned int lbl_804D47E0[1]; // per-slot allocated bitmap
+
+// fn_800A1F94
+extern "C" int fn_800A1F94(int handle)
+{
+    int id = handle & 0xFFFFFF;
+
+    if (lbl_804D47D0 == 0) {
+        return 0;
+    }
+    if (id < 0 || id > gNeoAgentExtraCount + 0x10) {
+        return 0;
+    }
+    if (id >= gNeoAgentExtraCount && !BitTest(lbl_804D47E0, id - gNeoAgentExtraCount)) {
+        return 0;
+    }
+    if (lbl_804D47D0[id].state == 7) {
+        return 0;
+    }
+    return 1;
+}
+
+// The handle itself when it names a live agent, else -1. Retail has it inlined in OwnerId, AINeoAgentFindByEvent and
+// the save code.
+static inline unsigned int AgentLiveHandle(unsigned int handle)
+{
+    if ((int)(handle >> 24) == 0x13 && fn_800A1F94(handle)) {
+        return handle;
+    }
+    return 0xFFFFFFFF;
+}
+
+static inline unsigned int AgentLiveId(AgentSlot* agent)
+{
+    if ((int)(agent->id >> 24) == 0x13 && fn_800A1F94(agent->id)) {
+        return agent->id;
+    }
+    return 0xFFFFFFFF;
+}
+
+// ---------------------------------------------------------------------------
+// AINeoAgent save loader.
+//
+// The reader object used by the save/load code: [0] the agent being built,
+// [1] bytes left in the parent block, [2] the cursor and [3] the running
+// chunk budget that each read advances.
+struct NeoAgentStream {
+    int* owner;
+    int remaining;
+    unsigned char* cur;
+    int end;
+    int error;        // cleared by the save writer whenever it runs out of room
+};
+
+// Header of the "AINeoAgentSAVE" chunk: static slot count, first slot index
+// and the number of dynamic agents whose RTLP chunks follow.
+struct NeoAgentSaveHeader {
+    int version;
+    int staticCount;
+    int dynamicCount;
+};
+
+struct NeoAgent;
+
+// Where the agent is heading (Waypoint in u_800BAA14.cpp); saved with the agent.
+union WaypointPos {
+    IVec3 pos;
+    NeoAgent* target;
+    int handle;       // the target in a save
+};
+
+struct Waypoint {
+    WaypointPos at;   // 0x00
+    int kind;         // 0x0C (1 = position, 2 = actor)
+    int leg;          // 0x10
+    int edge;         // 0x14
+    int dir;          // 0x18
+    int edge0;        // 0x1C
+};
+
+// Target of the agent's current action.
+struct AgentTarget {
+    int unk00[3];
+    int kind;         // 0x0C  2: `target` names an actor
+    int unk10[2];
+    WaypointPos at;   // 0x18
+    int unk24[2];
+};
+
+// Movement state.
+struct AgentMotion {
+    Vec3 velocity;    // 0x00
+    Vec3 unk0C;
+    float unk18;
+    float unk1C;
+    float unk20;
+    float unk24;
+    int unk28;
+    int unk2C;
+};
+
+// The behaviour the agent runs and what it is aimed at.
+struct AgentGoal {
+    Vec3 unk00;
+    Vec3 unk0C;
+    int unk18;
+    float unk1C;
+    int kind;         // 0x20  2: `target` names an actor
+    int unk24[5];
+    float unk38;
+    float unk3C;
+    float unk40;
+    WaypointPos at;   // 0x44
+};
+
+// Actor the agent has hit or was hit by.
+struct AgentContact {
+    int actor;        // 0x00  handle, -1 for none
+    int unk04;
+    int unk08;
+};
+
+// Placement: a rotation in 20.12 fixed point and a position.
+struct AgentPlace {
+    int rot[9];       // 0x00
+    IVec3 pos;  // 0x24
+};
+
+// Serialised AINeoAgentDATA chunk (0x11C bytes).
+struct NeoAgentRecord {
+    int unk00;
+    int unk04;
+    int unk08;
+    int x;
+    int y;
+    int z;
+    int unk18;
+    int unk1c;
+    int state;
+    int unk24;
+    AgentTarget target;   // 0x28
+    AgentMotion motion;   // 0x54
+    AgentGoal aim;        // 0x84
+    int cooldowns[4];     // 0xD4
+    Waypoint goal;  // 0xE4
+    int f104;
+    int f108;
+    float f10C;
+    float f110;
+    float f114;
+    float f118;
+};
+
+// Object at 0x5F0 of an agent (only the words the copy code sets).
+struct AgentTrail {
+    int agent;        // 0x00  handle
+    int fCC;          // 0x04
+    int unk08;
+    int unk0C;
+    void* bones;      // 0x10
+    int unk14;
+    int unk18;
+};
+
+// The in-memory AINeoAgent slot (0x928 bytes).
+struct NeoAgent {
+    AgentPlace place; // 0x00
+    int (*handler)(int msg, void* data); // 0x30
+    int unk34;
+    int handle;       // 0x38
+    unsigned char unk3C[0x48];
+    float f84;
+    float f88;
+    float f8c;
+    unsigned char unk90[0x38];
+    AgentSpawn* spawn; // 0xC8: the record the agent was made from
+    int fCC;
+    int fD0;
+    unsigned char unkD4[0x1C];
+    void* bones;      // 0xF0
+    unsigned char unkF4[0x2C];
+    void* f120;
+    void* f124;
+    int f128;
+    int f12c;
+    unsigned char unk128[0xB4];
+    AgentContact contacts[4]; // 0x1E4
+    AgentTarget target;       // 0x214
+    AgentMotion motion;       // 0x240
+    AgentGoal aim;            // 0x270
+    unsigned char unk2c0[0x1FC];
+    Waypoint goal;  // 0x4BC
+    unsigned char unk4dc[0xC4];
+    int cooldowns[4]; // 0x5A0
+    unsigned char unk5b0[0x40];
+    AgentTrail* trail; // 0x5F0
+    void* phys;       // 0x5F4
+    unsigned char unk5f8[0x29C];
+    float f894;
+    float f898;
+    float f89c;
+    float f8a0;
+    unsigned char unk8a4[0x48];
+    int f8ec;
+    unsigned char unk8f0[8];
+    int state;
+    float f8fc;
+    unsigned char unk900[4];
+    float f904;
+    unsigned char unk908[0x20];
+};
+
+extern unsigned char __upper_map[256];
+extern "C" int fn_800B365C(void);
+extern "C" int fn_800B4690(void* stream);
+extern "C" int fn_800F7D28(int, int);
+extern "C" void fn_800F825C(int, int, int);
+extern "C" int SendMsg(int to, int msg, void* data);
+extern "C" void* memcpy(void* dst, const void* src, unsigned long n);
+// fn_800A2DE8
+extern "C" int fn_800A2DE8(AgentSpawn* spawn, int* health, int unused1, int unused2);
+extern "C" void fn_800A6198(int slot, AgentSpawn* spawn);
+extern "C" int fn_800B3818(void);
+extern "C" int fn_800B47EC(void* stream);
+extern "C" int fn_800F81EC(int handle);
+extern "C" int fn_800F8130(int handle, int index);
+extern "C" int fn_800F8AF4(int entry);
+extern "C" void fn_8016D68C(void* dst, void* src);
+extern AgentTemplate* lbl_804D47D4;   // AI agent definition table
+extern int lbl_804D47CC;              // number of definition records
+extern int gNeoAgentDynamicCount;              // number of allocated dynamic slots
+extern AgentSpawn lbl_804490AC[16];  // spawn records of the dynamic agents
+int BitsetFirstClear(unsigned long* set, int start, int count);
+int ActorIsActive(Actor* actor);
+// fn_8009F028
+extern "C" void fn_8009F028(int* mtx, const int* euler);
+void ActorRelinkOwners(Actor* actor);
+void ActorFn80022D98(Actor* actor, int value);
+int OwnerGetInfo(unsigned long id);
+int Fn800F8A98(unsigned long id);
+
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+// The engine's case-insensitive name hash.
+inline unsigned int StrHash(const char* s)
+{
+    int i;
+    unsigned int h;
+
+    if (s == 0) {
+        return 0;
+    }
+    h = 0;
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
+// Take `size` bytes from the stream and return the data they started at.
+static inline void* StreamTake(NeoAgentStream* s, int size)
+{
+    void* data = s->cur;
+    s->end += size;
+    s->remaining -= size;
+    s->cur += size;
+    return data;
+}
+
+// Reads the leading tag of a block; 0 when it is not the hash of `name`.
+static inline int StreamCheckTag(NeoAgentStream* s, const char* name)
+{
+    if (s->end < 4) {
+        return 0;
+    } else {
+        unsigned int* tag = (unsigned int*)StreamTake(s, 4);
+        if (*tag == StrHash(name)) {
+            return 1;
+        } else {
+            return 0;
+        }
+    }
+}
+
+// Copies `size` bytes to the stream.
+static inline void StreamWrite(NeoAgentStream* s, const void* data, int size)
+{
+    memcpy(s->cur, data, size);
+    s->end += size;
+    s->remaining -= size;
+    s->cur += size;
+}
+
+// Writes the hash of a block's name.
+static inline void StreamWriteTag(NeoAgentStream* s, const char* name)
+{
+    unsigned int tag = StrHash(name);
+    StreamWrite(s, &tag, 4);
+}
+
+int AINeoAgentSaveLoad(NeoAgentStream* s)
+{
+    NeoAgentSaveHeader* hdr;
+    NeoAgentRecord* rec;
+    NeoAgent* agent;
+    void* chunk;
+    int limit;
+    int count;
+    unsigned int id;
+    int diff;
+    int i;
+    int name[2];
+    unsigned char msg[0x24];
+
+    if (fn_800B365C() == 0) {
+        return 0;
+    }
+    if (fn_800B4690(s) == 0) {
+        return 0;
+    }
+    if (s->end < 0x10) {
+        return 1;
+    }
+    if (!StreamCheckTag(s, "[AINeoAgentSAVE]")) {
+        return 1;
+    }
+    hdr = (NeoAgentSaveHeader*)StreamTake(s, 0xC);
+    if (gNeoAgentExtraCount != hdr->staticCount) {
+        return 1;
+    }
+    for (i = 0; i < hdr->dynamicCount; i++) {
+        if (s->end < 0x38) {
+            return 1;
+        }
+        if (!StreamCheckTag(s, "[AINeoAgentRTLP]")) {
+            return 1;
+        }
+        chunk = StreamTake(s, 0x34);
+        limit = 1000;
+        if (fn_800A2DE8((AgentSpawn*)chunk, &limit, 0, 0) == 0) {
+            return 1;
+        }
+    }
+    for (i = 0; i < hdr->staticCount + hdr->dynamicCount; i++) {
+        if (s->end < 0x120) {
+            return 1;
+        }
+        if (!StreamCheckTag(s, "[AINeoAgentDATA]")) {
+            return 1;
+        }
+        rec = (NeoAgentRecord*)StreamTake(s, 0x11C);
+        agent = &((NeoAgent*)lbl_804D47D0)[i];
+        fn_8009F028((int*)agent, (int*)rec);
+        agent->place.pos.x = rec->x;
+        agent->place.pos.y = rec->y;
+        agent->place.pos.z = rec->z;
+        agent->f84 = (float)rec->x;
+        agent->f88 = (float)rec->y;
+        agent->f8c = (float)rec->z;
+        ActorRelinkOwners((Actor*)agent);
+        ActorFn80022D98((Actor*)agent, rec->f104);
+        agent->state = rec->state;
+        agent->f904 = (float)rec->unk24;
+        if (agent->f8ec != -1) {
+            for (count = 0; count < rec->f108; count++) {
+                memcpy(name, s->cur, 8);
+                s->end -= 8;
+                s->cur += 8;
+                id = Fn800F8A98(name[0]);
+                diff = fn_800F7D28(agent->f8ec, id);
+                if (name[1] < diff) {
+                    fn_800F825C(agent->f8ec, id, diff - name[1]);
+                } else if (name[1] > diff) {
+                    fn_800F825C(agent->f8ec, id, name[1] - diff);
+                }
+            }
+        }
+        agent->f894 = rec->f10C;
+        agent->f898 = rec->f110;
+        agent->f89c = rec->f114;
+        agent->f8a0 = rec->f118;
+        if (agent->f120 != 0) {
+            s->owner = (int*)agent;
+            ((void (*)(int, void*))agent->f120)(0x7103, s);
+        }
+        if (agent->f124 != 0) {
+            s->owner = (int*)agent;
+            ((void (*)(int, void*))agent->f124)(0x7103, s);
+        }
+        memcpy(&agent->target, &rec->target, 0x2C);
+        memcpy(&agent->motion, &rec->motion, 0x30);
+        memcpy(&agent->aim, &rec->aim, 0x50);
+        agent->goal = rec->goal;
+        if (agent->target.kind == 2) {
+            if (agent->target.at.handle == -1) {
+                agent->target.at.handle = 0;
+            } else {
+                SendMsg(agent->target.at.handle, 0x400, msg);
+                agent->target.at.handle = *(int*)msg;
+            }
+        }
+        if (agent->aim.kind == 2) {
+            if (agent->aim.at.handle == -1) {
+                agent->aim.at.handle = 0;
+            } else {
+                SendMsg(agent->aim.at.handle, 0x400, msg);
+                agent->aim.at.handle = *(int*)msg;
+            }
+        }
+        if (agent->goal.kind == 2) {
+            if (agent->goal.at.handle == -1) {
+                agent->goal.at.target = 0;
+            } else {
+                agent->goal.at.handle = OwnerGetInfo(agent->goal.at.handle);
+            }
+        }
+    }
+    return 1;
+}
+
+// ---------------------------------------------------------------------------
+// AINeoAgent save writer: the mirror image of the loader above.  It writes an
+// "AINeoAgentSAVE" header, one "AINeoAgentRTLP" block for every dynamic agent
+// slot and one "AINeoAgentDATA" record for every live agent.  Returns 1; when
+// the output buffer cannot hold the next block the stream's error flag is
+// cleared and the function bails out early.
+
+int AINeoAgentSaveWrite(NeoAgentStream* s)
+{
+    NeoAgentSaveHeader* hdr;
+    NeoAgentRecord* rec;
+    NeoAgent* agent;
+    int name[2];
+    Msg400 msg;
+    int entry;
+    int i;
+
+    if (fn_800B3818() == 0) {
+        s->error = 0;
+        return 1;
+    }
+    if (fn_800B47EC(s) == 0) {
+        s->error = 0;
+        return 1;
+    }
+    if (s->remaining < 0x10) {
+        s->error = 0;
+        return 1;
+    }
+
+    StreamWriteTag(s, "[AINeoAgentSAVE]");
+    hdr = (NeoAgentSaveHeader*)StreamTake(s, 0xC);
+    hdr->version = 2;
+    hdr->staticCount = gNeoAgentExtraCount;
+    hdr->dynamicCount = 0;
+
+    for (i = 0; i < 16; i++) {
+        if (!BitTest(lbl_804D47E0, i)) {
+            continue;
+        }
+        agent = &((NeoAgent*)lbl_804D47D0)[i + gNeoAgentExtraCount];
+        hdr->dynamicCount++;
+        if (s->remaining < 0x38) {
+            s->error = 0;
+            return 1;
+        }
+        StreamWriteTag(s, "[AINeoAgentRTLP]");
+        StreamWrite(s, agent->spawn, 0x34);
+    }
+
+    for (i = 0; i < gNeoAgentExtraCount + 0x10; i++) {
+        agent = &((NeoAgent*)lbl_804D47D0)[i];
+        if (i >= gNeoAgentExtraCount && !BitTest(lbl_804D47E0, i - gNeoAgentExtraCount)) {
+            continue;
+        }
+        if (s->remaining < 0x120) {
+            s->error = 0;
+            return 1;
+        }
+        StreamWriteTag(s, "[AINeoAgentDATA]");
+        rec = (NeoAgentRecord*)StreamTake(s, 0x11C);
+
+        fn_8009F190((int*)rec, (int*)agent);
+        rec->x = agent->place.pos.x;
+        rec->y = agent->place.pos.y;
+        rec->z = agent->place.pos.z;
+        rec->unk18 = agent->f128;
+        rec->unk1c = agent->f12c;
+        rec->state = agent->state;
+        rec->unk24 = (int)agent->f904;
+        rec->f104 = ActorIsActive((Actor*)agent);
+
+        memcpy(&rec->target, &agent->target, 0x2C);
+        memcpy(&rec->motion, &agent->motion, 0x30);
+        memcpy(&rec->aim, &agent->aim, 0x50);
+        memcpy(rec->cooldowns, agent->cooldowns, 0x10);
+
+        rec->goal = agent->goal;
+
+        if (agent->f8ec != -1) {
+            rec->f108 = fn_800F81EC(agent->f8ec);
+            for (entry = 0; entry < rec->f108; entry++) {
+                int handle;
+                handle = fn_800F8130(agent->f8ec, entry);
+                name[0] = fn_800F8AF4(handle);
+                name[1] = fn_800F7D28(agent->f8ec, handle);
+                StreamWrite(s, name, 8);
+            }
+        }
+
+        rec->f10C = agent->f894;
+        rec->f110 = agent->f898;
+        rec->f114 = agent->f89c;
+        rec->f118 = agent->f8a0;
+
+        if (agent->f120 != 0) {
+            s->owner = (int*)agent;
+            ((void (*)(int, void*))agent->f120)(0x7102, s);
+        }
+        if (agent->f124 != 0) {
+            s->owner = (int*)agent;
+            ((void (*)(int, void*))agent->f124)(0x7102, s);
+        }
+
+        // A type-2 sub-record holds either -1 or an owner object; the owner is
+        // asked for the handle that the loader later resolves again.
+        if (rec->target.kind == 2) {
+            NeoAgent* owner = rec->target.at.target;
+            if (owner == 0) {
+                rec->target.at.handle = -1;
+            } else {
+                msg.actor = (Actor*)owner;
+                owner->handler(0x400, &msg);
+                rec->target.at.handle = msg.ownerId;
+            }
+        }
+        if (rec->aim.kind == 2) {
+            NeoAgent* owner = rec->aim.at.target;
+            if (owner == 0) {
+                rec->aim.at.handle = -1;
+            } else {
+                msg.actor = (Actor*)owner;
+                owner->handler(0x400, &msg);
+                rec->aim.at.handle = msg.ownerId;
+            }
+        }
+        if (rec->goal.kind == 2) {
+            if (rec->goal.at.target == 0) {
+                rec->goal.at.handle = -1;
+            } else {
+                rec->goal.at.handle = rec->goal.at.target->handle;
+            }
+        }
+    }
+    return 1;
+}
+
+// The definition with the given name hash, or 0.
+static inline AgentTemplate* AgentFindDef(unsigned long key)
+{
+    for (int i = 0; i < lbl_804D47CC; i++) {
+        if (key == lbl_804D47D4[i].key) {
+            return &lbl_804D47D4[i];
+        }
+    }
+    return 0;
+    return 0;
+}
+
+static inline void AgentSpawnCopy(AgentSpawn* dst, const AgentSpawn* src)
+{
+    dst->flags = src->flags;
+    dst->f04 = src->f04;
+    dst->f0C = src->f0C;
+    dst->key = src->key;
+    dst->pos.x = src->pos.x;
+    dst->pos.y = src->pos.y;
+    dst->pos.z = src->pos.z;
+    fn_8016D68C(&dst->rot, (void*)&src->rot);
+}
+
+static inline void AgentSetHealth(AgentSlot* agent, int* health)
+{
+    if (agent != 0 && health != 0) {
+        agent->f904 = *health;
+    }
+}
+
+// Allocates a dynamic agent slot, keeps a copy of the spawn record and sets the agent up from it.
+// `health` (when given) replaces the definition's. Returns the agent's handle, or -1.
+extern "C" int fn_800A2DE8(AgentSpawn* spawn, int* health, int unused1, int unused2)
+{
+    if (spawn == 0) {
+        return -1;
+    }
+    if (AgentFindDef(spawn->key) == 0) {
+        return -1;
+    }
+
+    int slot = BitsetFirstClear((unsigned long*)lbl_804D47E0, 1, 0x10);
+    if (slot == -1) {
+        return -1;
+    }
+    gNeoAgentDynamicCount++;
+    BitSet(lbl_804D47E0, slot);
+
+    AgentSpawnCopy(&lbl_804490AC[slot], spawn);
+    fn_800A6198(gNeoAgentExtraCount + slot, &lbl_804490AC[slot]);
+
+    if (health != 0) {
+        AgentSetHealth(&lbl_804D47D0[gNeoAgentExtraCount + slot], health);
+    }
+
+    if (fn_800A1F94(AgentLiveId(&lbl_804D47D0[gNeoAgentExtraCount + slot]))) {
+        return AgentLiveId(&lbl_804D47D0[gNeoAgentExtraCount + slot]);
+    }
+    return -1;
+}
+
+void BitClear(unsigned long* set, int bit);
+extern "C" void NeoAgentRelease(void* agent);
+
+// Release one dynamic agent slot: tear the agent down, clear its bit in the
+// dynamic-agent bitmap and drop the live-agent count. Returns 1.
+// fn_800A31A0
+extern "C" int fn_800A31A0(NeoAgent* agent)
+{
+    int slot;
+
+    NeoAgentRelease(agent);
+    slot = ((int)agent - (int)lbl_804D47D0) / 0x928;
+    BitClear((unsigned long*)lbl_804D47E0, slot - gNeoAgentExtraCount);
+    gNeoAgentDynamicCount--;
+    return 1;
+}
+
+extern "C" int fn_802A1D04(void);
+extern "C" void fn_801D55CC(void* p);
+extern "C" void* memset(void* dst, int value, unsigned long size);
+void VFree(void* p);
+void DebugPrintf(const char* fmt, ...);
+void ActorPlayAnim(int id, unsigned long anim, int flag);
+
+// The live agent in slot `id`, or 0.
+static inline NeoAgent* AgentFromId(int id)
+{
+    if (fn_800A1F94(id)) {
+        return &((NeoAgent*)lbl_804D47D0)[id];
+    }
+    return 0;
+}
+
+// Replace a dead agent: when the agent is still active, in state 4 or 6, and its
+// definition record is still resident, a new agent is created from that
+// definition and every per-agent field is copied over to it. The original slot
+// is then released and every owner reference to it is invalidated. Returns 1.
+// fn_800A3210
+extern "C" int fn_800A3210(NeoAgent* agent)
+{
+    if (fn_802A1D04() == 0 && ActorIsActive((Actor*)agent) != 0 && (agent->state == 4 || agent->state == 6)) {
+        AgentSpawn spawn;
+        memset(&spawn, 0, sizeof(spawn));
+        spawn.key = agent->spawn->key;
+        spawn.pos.x = agent->f84;
+        spawn.pos.y = agent->f88;
+        spawn.pos.z = agent->f8c;
+        int handle = fn_800A2DE8(&spawn, 0, 0, 0);
+        if (handle != -1) {
+            NeoAgent* copy = AgentFromId(handle & 0xFFFFFF);
+            copy->state = agent->state;
+            copy->place = agent->place;
+            copy->motion = agent->motion;
+            copy->aim = agent->aim;
+            copy->f8fc = agent->f8fc;
+            copy->f904 = -1.0f;
+
+            // The new agent takes over the bones and the trail.
+            if (copy->bones != 0) {
+                VFree(copy->bones);
+            }
+            copy->bones = agent->bones;
+            agent->bones = 0;
+            copy->fD0 = agent->fD0;
+            int fCC = copy->fCC;
+            copy->fCC = agent->fCC;
+            agent->fCC = fCC;
+
+            if (copy->phys != 0) {
+                fn_801D55CC(copy->phys);
+                copy->phys = 0;
+            }
+            if (copy->trail != 0 && agent->trail != 0) {
+                AgentTrail* trail = copy->trail;
+                copy->trail = agent->trail;
+                agent->trail = trail;
+                copy->trail->agent = copy->handle;
+                copy->trail->bones = copy->bones;
+                copy->trail->fCC = copy->fCC;
+                agent->trail->agent = agent->handle;
+                agent->trail->fCC = agent->fCC;
+                agent->trail->unk08 = 0;
+                agent->trail->bones = 0;
+                agent->trail->unk18 = 0;
+            }
+            DebugPrintf("copying dead guy %08x to %08x\n", agent->handle, copy->handle);
+        }
+    }
+
+    NeoAgentRelease(agent);
+    fn_800A6198(agent - (NeoAgent*)lbl_804D47D0, agent->spawn);
+
+    for (int i = 0; i < gNeoAgentExtraCount + 0x10; i++) {
+        if (fn_800A1F94(i | 0x13000000)) {
+            AgentContact* contacts = ((NeoAgent*)lbl_804D47D0)[i].contacts;
+            for (int k = 0; k < 4; k++) {
+                if (agent->handle == contacts[k].actor) {
+                    contacts[k].actor = -1;
+                }
+            }
+        }
+    }
+
+    int msg[4];
+    msg[2] = agent->handle;
+    msg[3] = 0x6C345908;
+    msg[1] = 0;
+    SendMsg(0x4B000000, 0xC14, msg);
+    ActorPlayAnim(agent->handle, 0xD3EE4649, agent->handle);
+    return 1;
+}
+
+extern "C" int fn_800BA7FC(int id);
+extern int gNeoAgentCursor;    // id of the currently controlled agent slot
+
+// Whether the given agent is the one the game currently controls: the slot
+// must match gNeoAgentCursor, and the game must report a valid controlled state.
+int NeoAgentIsCurrent(int agent)
+{
+    if (fn_800BA7FC(0x33) == 0 || gNeoAgentCursor == (AgentSlot*)agent - lbl_804D47D0) {
+        return 1;
+    }
+    return 0;
+}
+
+// Whether the given agent slot is the currently controlled one.
+bool NeoAgentIsCurrentSlot(int agent)
+{
+    return gNeoAgentCursor == (agent - (int)lbl_804D47D0) / 0x928;
+}
+
+// Searches the global AI agent definition table for the record whose leading
+// key word matches `key`.  Each record is 0x178 bytes.  Returns the matching
+// record or null when the key is not registered.
+unsigned char* NeoAgentFindRecord(void* key)
+{
+    for (int i = 0; i < lbl_804D47CC; i++) {
+        if ((unsigned long)key == lbl_804D47D4[i].key) {
+            return (unsigned char*)&lbl_804D47D4[i];
+        }
+    }
+    return 0;
+}
+
+// Returns the pointer kept at offset 0xC4 of `obj` (callers treat it as the
+// per-object host/attachment record).
+// fn_800A384C
+extern "C" void* fn_800A384C(void* obj)
+{
+    return *(void**)((unsigned char*)obj + 0xC4);
+}
+
+// Number of dynamic agent slots currently allocated; the static slots below
+// gNeoAgentExtraCount are not counted.
+// fn_800A3854
+extern "C" int fn_800A3854()
+{
+    return gNeoAgentDynamicCount;
+}
+
+extern unsigned int GameEvent(int from, int event);
+
+// Scans the agent slots for a live agent whose game-event record (queried with
+// GameEvent(-1, slot)) equals `event`.  Each slot's id word at 0x38 carries the
+// handle in its low 24 bits, tagged 0x13 in the top byte.  Returns the slot's id
+// word, or -1 when no live slot reports that event.
+unsigned int AINeoAgentFindByEvent(unsigned int event)
+{
+    for (int i = 0; i < gNeoAgentExtraCount; i++) {
+        unsigned int id = AgentLiveId(&lbl_804D47D0[i]);
+        if (event == GameEvent(-1, id)) {
+            return id;
+        }
+    }
+    return 0xFFFFFFFF;
+}
+
+// Returns the agent slot pointer for a 24-bit agent handle when the slot is
+// live, or null when the handle is out of range or the agent is dead.
+// fn_800A3990
+extern "C" void* fn_800A3990(int handle)
+{
+    if (fn_800A1F94(handle)) {
+        return &lbl_804D47D0[handle & 0xFFFFFF];
+    }
+    return 0;
+}
+
+// Returns the 24-bit agent handle stored in an owner's id word at offset 0x38,
+// or -1 when the word does not name a live agent.
+unsigned int OwnerId(Owner* owner)
+{
+    return AgentLiveId((AgentSlot*)owner);
+}
+
 // Default state tallies, copied into a local each frame.
 struct AgentStateCounts {
     int v[8];
@@ -3071,11 +2862,10 @@ extern AgentStateCounts lbl_803443A0;
 extern int lbl_804D4798;            // global AI detail level
 extern int lbl_804D479C;            // detail level at the last switch
 extern int gNeoAgentDynamicCount;            // number of dynamic agents
-extern unsigned int gNeoAgentCursor;   // round-robin agent cursor
-extern int lbl_80449098[];          // per-agent allocated bitmap
+extern int gNeoAgentCursor;   // round-robin agent cursor
+extern unsigned int lbl_80449098[];          // per-agent allocated bitmap
 extern const float lbl_804D6BD4;          // flatline threshold
 
-extern const float lbl_804D6BC8;          // 2^31, constant used by the raw hits
 extern const float lbl_804D6BD8;          // initial flatline timer
 extern const float lbl_804D6BDC;          // frame speed divisor
 extern const float lbl_804D6BE0;          // flatline timer after an RTLP message
@@ -3122,85 +2912,57 @@ void NeoAgentStateActivate(AgentSlot* agent);
 
 int NeoAgentUpdate(AgentSlot* agent, float dt);
 
-// Turn an agent handle word into the handle to report, or -1 when it does not
-// name a live agent.
-static inline unsigned int AgentLiveHandle(unsigned int handle)
-{
-    unsigned int n;
-    bool live;
-
-    if ((handle >> 24) != 0x13)
-        return 0xFFFFFFFF;
-    n = handle & 0xFFFFFF;
-    if (lbl_804D47D0 == 0) {
-        live = false;
-    } else if ((int)n > gNeoAgentExtraCount + 0x10) {
-        live = false;
-    } else if ((int)n < gNeoAgentExtraCount ||
-               (lbl_804D47E0[(n - gNeoAgentExtraCount) / 32] &
-                (1u << ((n - gNeoAgentExtraCount) & 31)))) {
-        live = ((AgentSlot*)((char*)lbl_804D47D0 + n * 0x928))->state != 7;
-    } else {
-        live = false;
-    }
-    return live ? handle : 0xFFFFFFFF;
-}
-
 // One frame of the AI system: update every allocated agent, tally the agents
 // per AI state, report the selected agent's position and state when the debug
 // keys ask for it, advance the round-robin cursor and keep the global detail
 // level's screen filter in sync.
 void NeoAgentFrameUpdate(float dt)
 {
-    AgentStateCounts counts;
-    AgentSlot* agent;
     int i;
-    int index;
-    unsigned int next;
+    AgentStateCounts counts = lbl_803443A0;
 
-    counts = lbl_803443A0;
     lbl_804D4798 = 4;
-    if (!fn_800BA7F4())
+    if (fn_800BA7F4() == 0) {
         return;
-    if (gNeoAgentDynamicCount > 0x90)
+    }
+    if (gNeoAgentDynamicCount > 0x90) {
         return;
-
-    index = 0;
-    for (i = 0; i < gNeoAgentExtraCount + 0x10; i++) {
-        agent = (AgentSlot*)((char*)lbl_804D47D0 + index);
-        agent->f914 = 0;
-        if ((agent->flags & 0x400) == 0) {
-            NeoAgentUpdate(agent, dt);
-            if (fn_800BA7FC(0x34)) {
-                int state = agent->state;
-                if (state == 2) {
-                    if (lbl_804D6BD4 <= agent->f13C)
-                        counts.v[2]++;
-                    else
-                        counts.v[1]++;
-                } else if ((unsigned int)state < 8) {
-                    counts.v[state]++;
-                }
-            }
-        } else {
-            agent->flags &= ~0x400u;
-        }
-        index += 0x928;
     }
 
-    index = fn_800BA84C(4);
-    if (index >= 0 && index < gNeoAgentExtraCount + 0x10) {
-        agent = (AgentSlot*)((char*)lbl_804D47D0 + index * 0x928);
-        if (fn_800BA7FC(0x38)) {
-            ScreenPrintf("%0.02f %0.02f %0.02f\n", (double)agent->posX, (double)agent->posY,
-                        (double)agent->posZ);
+    for (i = 0; i < gNeoAgentExtraCount + 0x10; i++) {
+        AgentSlot* agent = &lbl_804D47D0[i];
+        agent->f914 = 0;
+        if (agent->flags & 0x400) {
+            agent->flags &= ~0x400;
+        } else {
+            NeoAgentUpdate(agent, dt);
+            if (fn_800BA7FC(0x34) != 0) {
+                switch (agent->state) {
+                case 2:
+                    if (agent->f13C < lbl_804D6BD4) {
+                        counts.v[1]++;
+                    } else {
+                        counts.v[2]++;
+                    }
+                    break;
+                default:
+                    counts.v[agent->state]++;
+                    break;
+                }
+            }
         }
-        if (fn_800BA7FC(0x39)) {
-            ScreenPrintf("%0.02f %0.02f %0.02f\n", (double)agent->f24C, (double)agent->f254,
-                        (double)agent->f250);
+    }
+
+    int selected = fn_800BA84C(4);
+    if (selected >= 0 && selected < gNeoAgentExtraCount + 0x10) {
+        AgentSlot* agent = &lbl_804D47D0[selected];
+        if (fn_800BA7FC(0x38) != 0) {
+            ScreenPrintf("%0.02f %0.02f %0.02f\n", agent->worldPos.x, agent->worldPos.y, agent->worldPos.z);
         }
-        if (fn_800BA7FC(0x3A)) {
-            // Local name table: retail copies its initializer (0x803443C0) to the stack.
+        if (fn_800BA7FC(0x39) != 0) {
+            ScreenPrintf("%0.02f %0.02f %0.02f\n", agent->f254, agent->f24C, agent->f250);
+        }
+        if (fn_800BA7FC(0x3A) != 0) {
             const char* names[8] = {
                 "Asleep", "Awake", "Doze", "Braindead", "Dying", "Flatline", "Dead", "Broken",
             };
@@ -3208,49 +2970,43 @@ void NeoAgentFrameUpdate(float dt)
         }
     }
 
-    next = gNeoAgentCursor;
+    // The next allocated agent gets the expensive checks on the next frame.
     if (gNeoAgentDynamicCount > 0) {
-        int count = gNeoAgentExtraCount + 0x10;
-        unsigned int cur = (gNeoAgentCursor + 1) % count;
+        int cur = (gNeoAgentCursor + 1) % (gNeoAgentExtraCount + 0x10);
         while (cur != gNeoAgentCursor) {
-            next = cur;
-            if (lbl_80449098[(int)cur / 32] & (1 << ((int)cur & 31)))
+            if (BitTest(lbl_80449098, cur)) {
+                gNeoAgentCursor = cur;
                 break;
-            cur = (cur + 1) % count;
+            }
+            cur = (cur + 1) % (gNeoAgentExtraCount + 0x10);
         }
     }
-    gNeoAgentCursor = next;
 
-    if (lbl_804D4798 < 2 && lbl_804D479C > 1)
+    if (lbl_804D4798 <= 1 && lbl_804D479C > 1) {
         ActorPlayAnim(0x2000000, 0xd4025a1b, 0x30000000);
+    }
     if (lbl_804D4798 != lbl_804D479C) {
         lbl_804D479C = lbl_804D4798;
-        switch (lbl_804D4798) {
-        case 0:
+        if (lbl_804D479C == 0) {
             ActorPlayAnim(0x23000000, 0xb0f4705f, 0x13000000);
-            break;
-        case 1:
+        } else if (lbl_804D479C == 1) {
             ActorPlayAnim(0x23000000, 0x34b5171a, 0x13000000);
-            break;
-        case 2:
+        } else if (lbl_804D479C == 2) {
             ActorPlayAnim(0x23000000, 0x3e2ebe98, 0x13000000);
-            break;
-        case 3:
+        } else if (lbl_804D479C == 3) {
             ActorPlayAnim(0x23000000, 0x82640e55, 0x13000000);
-            break;
-        case 4:
+        } else if (lbl_804D479C == 4) {
             ActorPlayAnim(0x23000000, 0x6af713df, 0x13000000);
-            break;
         }
     }
 
-    if (fn_800BA7FC(0x34)) {
-        // Second copy of the table (initializer at 0x803443E0).
+    if (fn_800BA7FC(0x34) != 0) {
         const char* names[8] = {
             "Asleep", "Awake", "Doze", "Braindead", "Dying", "Flatline", "Dead", "Broken",
         };
-        for (i = 0; i < 8; i++)
+        for (i = 0; i < 8; i++) {
             ScreenPrintf("%s:  %i\n", names[i], counts.v[i]);
+        }
     }
 }
 
@@ -3383,17 +3139,17 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
                         agent->cb110(agent);
                     if (agent->extra == 0 || fn_80212730(agent->id) != -1) {
                         speed = agent->f138 / lbl_804D6BDC;
-                        agent->posX = agent->velX * speed + agent->posX;
-                        agent->posY = agent->velY * speed + agent->posY;
-                        agent->posZ = agent->velZ * speed + agent->posZ;
-                        agent->ix = (int)agent->posX;
-                        agent->iy = (int)agent->posY;
-                        agent->iz = (int)agent->posZ;
+                        agent->worldPos.x = agent->velocity.x * speed + agent->worldPos.x;
+                        agent->worldPos.y = agent->velocity.y * speed + agent->worldPos.y;
+                        agent->worldPos.z = agent->velocity.z * speed + agent->worldPos.z;
+                        agent->pos.x = (int)agent->worldPos.x;
+                        agent->pos.y = (int)agent->worldPos.y;
+                        agent->pos.z = (int)agent->worldPos.z;
                     } else {
                         fn_80230B1C((double)agent->f138, agent->extra);
-                        agent->posX = (float)agent->ix;
-                        agent->posY = (float)agent->iy;
-                        agent->posZ = (float)agent->iz;
+                        agent->worldPos.x = (float)agent->pos.x;
+                        agent->worldPos.y = (float)agent->pos.y;
+                        agent->worldPos.z = (float)agent->pos.z;
                         if (fn_802A1D04() == 0 &&
                             fn_80230450(agent->extra) == 1) {
                             cap = lbl_804D6BDC;
@@ -3462,9 +3218,9 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
                     } else if (agent->extra != 0 &&
                                fn_80212730(agent->id) == -1) {
                         fn_80230B1C((double)agent->f138, agent->extra);
-                        agent->posX = (float)agent->ix;
-                        agent->posY = (float)agent->iy;
-                        agent->posZ = (float)agent->iz;
+                        agent->worldPos.x = (float)agent->pos.x;
+                        agent->worldPos.y = (float)agent->pos.y;
+                        agent->worldPos.z = (float)agent->pos.z;
                     }
                     fn_80025CFC(lbl_80449098, index);
                     break;
@@ -3504,17 +3260,17 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
             agent->cb110(agent);
         if (agent->extra == 0 || fn_80212730(agent->id) != -1) {
             speed = agent->f138 / lbl_804D6BDC;
-            agent->posX = agent->velX * speed + agent->posX;
-            agent->posY = agent->velY * speed + agent->posY;
-            agent->posZ = agent->velZ * speed + agent->posZ;
-            agent->ix = (int)agent->posX;
-            agent->iy = (int)agent->posY;
-            agent->iz = (int)agent->posZ;
+            agent->worldPos.x = agent->velocity.x * speed + agent->worldPos.x;
+            agent->worldPos.y = agent->velocity.y * speed + agent->worldPos.y;
+            agent->worldPos.z = agent->velocity.z * speed + agent->worldPos.z;
+            agent->pos.x = (int)agent->worldPos.x;
+            agent->pos.y = (int)agent->worldPos.y;
+            agent->pos.z = (int)agent->worldPos.z;
         } else {
             fn_80230B1C((double)agent->f138, agent->extra);
-            agent->posX = (float)agent->ix;
-            agent->posY = (float)agent->iy;
-            agent->posZ = (float)agent->iz;
+            agent->worldPos.x = (float)agent->pos.x;
+            agent->worldPos.y = (float)agent->pos.y;
+            agent->worldPos.z = (float)agent->pos.z;
             if (fn_802A1D04() == 0 && fn_80230450(agent->extra) == 1) {
                 cap = lbl_804D6BDC;
                 if (agent->f8FC < lbl_804D6BDC)
@@ -3569,9 +3325,9 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
             }
         } else if (agent->extra != 0 && fn_80212730(agent->id) == -1) {
             fn_80230B1C((double)agent->f138, agent->extra);
-            agent->posX = (float)agent->ix;
-            agent->posY = (float)agent->iy;
-            agent->posZ = (float)agent->iz;
+            agent->worldPos.x = (float)agent->pos.x;
+            agent->worldPos.y = (float)agent->pos.y;
+            agent->worldPos.z = (float)agent->pos.z;
         }
     }
     return 0;
@@ -3583,7 +3339,7 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
 // lbl_804D47D0 is the base of the dynamic agent slot array (0x928 bytes per
 // slot); the first gNeoAgentExtraCount slots are static and the following sixteen are
 // claimed through the allocated bitmap lbl_804D47E0.
-extern int lbl_804D47D8;  // static agent slot count (0 when there are none)
+extern AgentSpawn* lbl_804D47D8;  // spawn records of the static agents
 
 extern "C" int fn_8021284C(void* handle);
 extern "C" void fn_801BDDA4(void* agent);
@@ -3703,8 +3459,9 @@ HashList::~HashList() {
 }
 
 struct AgentSaveMsg {
-    void* slot;
-    int value;
+    void* slot;       // 0x00
+    int value;        // 0x04
+    int unk08[3];     // 0x08 (size from the stack frame of the sender)
 };
 
 int SaveIsBusy(void);
@@ -3713,18 +3470,19 @@ int SaveIsBusy(void);
 // save is over (0x800), handing it the address of its own slot.
 void NeoAgentSaveNotify(void)
 {
-    AgentSaveMsg msg;
-    int offset;
     int type;
-    int i;
 
-    type = SaveIsBusy() ? 0x803 : 0x800;
-    offset = 0;
-    for (i = 0; i < gNeoAgentExtraCount; i++) {
+    if (SaveIsBusy()) {
+        type = 0x803;
+    } else {
+        type = 0x800;
+    }
+
+    for (int i = 0; i < gNeoAgentExtraCount; i++) {
+        AgentSaveMsg msg;
+        msg.slot = &lbl_804D47D0[i];
         msg.value = 0;
-        msg.slot = (char*)lbl_804D47D0 + offset;
         SendMsg((i & 0xFFFFFF) | 0x13000000, type, &msg);
-        offset += 0x928;
     }
 }
 
@@ -3755,7 +3513,17 @@ struct AINeoAgentDef {
     int key;                 // 0x00
     int field04;             // 0x04
     float field08;           // 0x08
-    int field0C[11];         // 0x0C
+    int field0C;             // 0x0C
+    int field10;             // 0x10
+    int field14;             // 0x14
+    int field18;             // 0x18
+    int field1C;             // 0x1C
+    int field20;             // 0x20
+    int field24;             // 0x24
+    int field28;             // 0x28
+    int field2C;             // 0x2C
+    int field30;             // 0x30
+    int field34;             // 0x34
     float field38;           // 0x38
     unsigned int data1[33];  // 0x3C
     float fieldC0;           // 0xC0
@@ -3767,28 +3535,15 @@ struct AINeoAgentDef {
     float fieldD8;           // 0xD8
     float fieldDC;           // 0xDC
     float fieldE0;           // 0xE0
-    int fieldE4;             // 0xE4
-    int fieldE8;             // 0xE8
-    int fieldEC;             // 0xEC
-    int fieldF0;             // 0xF0
-    int fieldF4;             // 0xF4
-    int fieldF8;             // 0xF8
-    int fieldFC;             // 0xFC
-    int field100;            // 0x100
-    int field104;            // 0x104
+    int fieldE4[9];          // 0xE4
     float field108;          // 0x108
     unsigned int data2[27];  // 0x10C
 };
 
 // Data object whose second word receives the value looked up in the agent
 // definition object list.
-struct AINeoDefListObject {
-    void* vtable;   // 0x00
-    void* value;    // 0x04
-};
 
 extern AINeoAgentDef lbl_804493EC;       // copy of the first definition record
-extern AINeoDefListObject lbl_8039B650;  // definition-list singleton
 
 void* VAlloc(int size);
 void* OLTFindValueByKey(unsigned long key, unsigned long value);
@@ -3797,9 +3552,6 @@ void* OLTFindValueByKey(unsigned long key, unsigned long value);
 // AI agent definition record and rebuilds the static agent slots.
 void NeoAgentSystemCreate(void)
 {
-    int offset;
-    int i;
-
     lbl_804D47A0 = 0;
     lbl_804D47A4 = 0;
     lbl_804D47AC = 0;
@@ -3819,9 +3571,9 @@ void NeoAgentSystemCreate(void)
     lbl_804D47C0 = 0;
 
     if (gNeoAgentExtraCount > 0) {
-        lbl_804D47D0 = VAlloc((gNeoAgentExtraCount + 0x10) * 0x928);
+        lbl_804D47D0 = (AgentSlot*)VAlloc((gNeoAgentExtraCount + 0x10) * 0x928);
     } else {
-        lbl_804D47D0 = VAlloc(0x9280);
+        lbl_804D47D0 = (AgentSlot*)VAlloc(0x9280);
     }
 
     lbl_80449098[0] = 0;
@@ -3831,21 +3583,18 @@ void NeoAgentSystemCreate(void)
     lbl_80449098[4] = 0;
 
     if (lbl_804D47CC > 0) {
-        lbl_8039B650.value =
-            OLTFindValueByKey(0xC0A77187, *(unsigned long*)lbl_804D47D4);
+        lbl_8039B650[1] = (const char*)OLTFindValueByKey(0xC0A77187, lbl_804D47D4->key);
         lbl_804493EC = *(AINeoAgentDef*)lbl_804D47D4;
     }
 
-    offset = 0;
-    for (i = 0; i < gNeoAgentExtraCount; i++) {
-        fn_800A6198(i, (AgentSpawn*)(lbl_804D47D8 + offset));
-        offset += 0x34;
+    for (int i = 0; i < gNeoAgentExtraCount; i++) {
+        fn_800A6198(i, &lbl_804D47D8[i]);
     }
 }
 
 extern "C" void fn_80026680(int id, void* handler, int arg);
 extern "C" void fn_80026660(int id, void (*handler)(void), int arg);
-extern "C" void fn_800A6054(int type, unsigned char* data, int size);
+extern "C" void fn_800A6054(int type, void* data, int size);
 extern "C" void fn_800AB2B0(void);
 
 // Resets the agent system and registers the two callbacks that live in this
@@ -3871,12 +3620,14 @@ struct Msg405 {
     int selfId;                    // 0x08
     int value;                     // 0x0C
     int reply;                     // 0x10
+    int pad14[3];                  // 0x14  not set
 };
 
 struct Msg406 {
     Actor* target;                 // 0x00
     void* self;                    // 0x04
     int selfId;                    // 0x08
+    int pad0C;                     // 0x0C  not set
 };
 
 // The part of the touched actor used here.
@@ -3895,86 +3646,91 @@ struct Box;
 int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 extern "C" void fn_8016D864(void* out, void* src);
 
-// The handle of a live agent, or -1. Retail expands this in fn_800A5558 (four times) and fn_800A59B0.
-static inline unsigned int AgentHandle(void* agent)
-{
-    unsigned int handle = *(unsigned int*)((char*)agent + 0x38);
-
-    if ((int)(handle >> 24) == 0x13 && fn_800A1F94(handle)) {
-        return handle;
-    }
-    return 0xFFFFFFFF;
-}
-
 // 0x800A5558: an agent's zone event: `phase` 0 enter, 1 stay, 2 leave.
 extern "C" int fn_800A5558(int phase, TouchActor* other, AgentSlot* self, float value)
 {
+    Mtx34 selfMtx;
+    Mtx34 otherMtx;
+    Msg405 enter;
+    unsigned char selfBox[0x18];
+    unsigned char otherBox[0x18];
+    Msg406 leave;
+    Msg406 stay;
+
     if (other == 0) {
         return 1;
     }
     switch (phase) {
-    case 0: {
-        Msg405 msg;
-        msg.self = self;
-        msg.selfId = AgentHandle(self);
-        msg.target = (Actor*)other;
-        msg.value = (int)value;
-        msg.reply = 1;
-        other->handler(0x405, &msg);
-        if (msg.reply == 0) {
+    case 0:
+        enter.self = self;
+        enter.selfId = AgentLiveId(self);
+        enter.target = (Actor*)other;
+        enter.reply = 1;
+        enter.value = (int)value;
+        other->handler(0x405, &enter);
+        if (enter.reply == 0) {
             ZoneUnlinkNode((ZoneList*)self->zone, (unsigned long)other);
         }
         break;
-    }
-    case 2: {
-        Msg406 msg;
-        msg.self = self;
-        msg.selfId = AgentHandle(self);
-        msg.target = (Actor*)other;
-        other->handler(0x406, &msg);
+    case 2:
+        leave.self = self;
+        leave.selfId = AgentLiveId(self);
+        leave.target = (Actor*)other;
+        other->handler(0x406, &leave);
         break;
-    }
-    case 1: {
-        Msg406 msg;
-        Mtx34 selfMtx;
-        Mtx34 otherMtx;
-        unsigned char selfBox[0x18];
-        unsigned char otherBox[0x18];
-
-        msg.self = self;
-        msg.selfId = AgentHandle(self);
-        msg.target = (Actor*)other;
+    case 1:
+        stay.self = self;
+        stay.selfId = AgentLiveId(self);
+        stay.target = (Actor*)other;
         ActorGetMatrix(&selfMtx, (Actor*)self);
         ActorGetMatrix(&otherMtx, (Actor*)other);
         fn_8016D864(selfBox, ((TouchActor*)self)->bounds);
         fn_8016D864(otherBox, other->bounds);
-        other->handler(0x422, &msg);
+        other->handler(0x422, &stay);
         if ((int)(other->id >> 24) == 0xA &&
             !ModelBoneHitBox((Box*)selfBox, (Mtx34*)&selfMtx, (Box*)otherBox, (Mtx34*)&otherMtx)) {
-            Msg406 leave;
             leave.self = self;
-            leave.selfId = AgentHandle(self);
+            leave.selfId = AgentLiveId(self);
             leave.target = (Actor*)other;
             other->handler(0x406, &leave);
             ZoneUnlinkNode((ZoneList*)self->zone, (unsigned long)other);
         }
         break;
     }
-    }
     return 1;
 }
 
-// Square root through the paired-single estimates (stand-in for the FastSqrt asm block, which may only be
-// used once the whole unit matches).
-static inline float NeoAgentSqrt(float x)
+static inline void Vec3Scale(Vec3* v, float scale)
 {
-    float r;
-    if (x <= 0.0f) {
-        r = 0.0f;
-    } else {
-        r = __fres((float)__frsqrte(x));
-    }
-    return r;
+    v->x *= scale;
+    v->y *= scale;
+    v->z *= scale;
+}
+
+static inline void Vec3Add(Vec3* out, const Vec3* a, const Vec3* b)
+{
+    out->x = a->x + b->x;
+    out->y = a->y + b->y;
+    out->z = a->z + b->z;
+}
+
+static inline void IVec3Add(IVec3* out, const IVec3* a, const IVec3* b)
+{
+    out->x = a->x + b->x;
+    out->y = a->y + b->y;
+    out->z = a->z + b->z;
+}
+
+static inline void IVec3Sub(IVec3* out, const IVec3* a, const IVec3* b)
+{
+    out->x = a->x - b->x;
+    out->y = a->y - b->y;
+    out->z = a->z - b->z;
+}
+
+static inline float FMax(float a, float b)
+{
+    return a > b ? a : b;
 }
 
 struct NeoAgentEventMsg {
@@ -3985,7 +3741,6 @@ struct NeoAgentEventMsg {
 };
 
 extern "C" void SoundSetMove(void* set, float* pos, float dt);
-struct IVec3;
 void ZoneUpdate(void* zone, IVec3* pos);
 struct ZoneObject;
 void ZoneObjectSetSlot18(ZoneObject* obj, float value);
@@ -3997,23 +3752,24 @@ extern "C" void fn_8029B070(void* owner, unsigned long key);
 // 0x800A59B0: the movement and callbacks of one agent for this frame.
 extern "C" void fn_800A59B0(AgentSlot* agent)
 {
-    static unsigned int sToolHash = AINeoNameHash("TOOL");
+    static unsigned int sToolHash = StrHash("TOOL");
     int i;
 
     if (agent->f128 != sToolHash) {
-        float vx = agent->velX;
-        float vy = agent->velY;
-        float vz = agent->velZ;
-        float radius;
+        float vx = agent->velocity.x;
+        float vy = agent->velocity.y;
+        float vz = agent->velocity.z;
 
         if (fn_80049940() == 0) {
             vx *= 5.0f;
             vy *= 5.0f;
             vz *= 5.0f;
         }
-        radius = (1024.0f > agent->f900) ? 1024.0f : agent->f900;
-        ZoneObjectSetSlot18((ZoneObject*)agent->zone, NeoAgentSqrt(vx * vx + vy * vy + vz * vz) + radius);
-        ZoneUpdate(agent->zone, (IVec3*)&agent->ix);
+        float speedSq = vx * vx + vy * vy + vz * vz;
+        float radius = FMax(1024.0f, agent->f900);
+        float speed = FastSqrt(speedSq);
+        ZoneObjectSetSlot18((ZoneObject*)agent->zone, speed + radius);
+        ZoneUpdate(agent->zone, &agent->pos);
     }
     if (agent->cbFC != 0) {
         agent->cbFC(agent);
@@ -4021,7 +3777,7 @@ extern "C" void fn_800A59B0(AgentSlot* agent)
 
     for (i = 0; i < agent->stepCount; i++) {
         agent->step = i;
-        if (agent->step != agent->stepCount - 1 && agent->id != 0xFFFFFFFF) {
+        if (agent->step != agent->stepCount - 1 && (int)agent->id != -1) {
             NeoAgentEventMsg msg;
             msg.target = agent->id;
             msg.key = 0xD21816DE;
@@ -4044,9 +3800,9 @@ extern "C" void fn_800A59B0(AgentSlot* agent)
             agent->cb110(agent);
         }
         if (agent->extra != 0 && ExtraTrailUpdate((ExtraHolder*)agent->extra, agent->f138) != 0) {
-            agent->posX = (float)agent->ix;
-            agent->posY = (float)agent->iy;
-            agent->posZ = (float)agent->iz;
+            agent->worldPos.x = (float)agent->pos.x;
+            agent->worldPos.y = (float)agent->pos.y;
+            agent->worldPos.z = (float)agent->pos.z;
         }
         if (gNeoAgentCursor == ((char*)agent - (char*)lbl_804D47D0) / 0x928 &&
             HasCondition(agent->sub270, 0x1B) == 0 && agent->step == agent->stepCount - 1) {
@@ -4059,29 +3815,25 @@ extern "C" void fn_800A59B0(AgentSlot* agent)
                 agent->f140 = 0.0f;
             }
         } else {
-            float scale = agent->f138 / 1000.0f;
-            agent->posX = agent->velX * scale + agent->posX;
-            agent->posY = agent->velY * scale + agent->posY;
-            agent->posZ = agent->velZ * scale + agent->posZ;
-            agent->ix = (int)agent->posX;
-            agent->iy = (int)agent->posY;
-            agent->iz = (int)agent->posZ;
+            Vec3 move;
+            move.x = agent->velocity.x;
+            move.y = agent->velocity.y;
+            move.z = agent->velocity.z;
+            Vec3Scale(&move, agent->f138 / 1000.0f);
+            Vec3Add(&agent->worldPos, &move, &agent->worldPos);
+            agent->pos.x = (int)agent->worldPos.x;
+            agent->pos.y = (int)agent->worldPos.y;
+            agent->pos.z = (int)agent->worldPos.z;
         }
         if (agent->f60C != -1) {
             Msg400 reply;
             if (SendMsg(agent->f60C, 0x400, &reply) != 0 && reply.actor != 0) {
-                agent->rideX = ((AgentSlot*)reply.actor)->ix - agent->rideX;
-                agent->rideY = ((AgentSlot*)reply.actor)->iy - agent->rideY;
-                agent->rideZ = ((AgentSlot*)reply.actor)->iz - agent->rideZ;
-                agent->ix += agent->rideX;
-                agent->iy += agent->rideY;
-                agent->iz += agent->rideZ;
-                agent->posX = (float)agent->ix;
-                agent->posY = (float)agent->iy;
-                agent->posZ = (float)agent->iz;
-                agent->rideX = ((AgentSlot*)reply.actor)->ix;
-                agent->rideY = ((AgentSlot*)reply.actor)->iy;
-                agent->rideZ = ((AgentSlot*)reply.actor)->iz;
+                IVec3Sub(&agent->ridePos, &((AgentSlot*)reply.actor)->pos, &agent->ridePos);
+                IVec3Add(&agent->pos, &agent->pos, &agent->ridePos);
+                agent->worldPos.x = (float)agent->pos.x;
+                agent->worldPos.y = (float)agent->pos.y;
+                agent->worldPos.z = (float)agent->pos.z;
+                agent->ridePos = ((AgentSlot*)reply.actor)->pos;
             }
         }
     }
@@ -4095,11 +3847,11 @@ extern "C" void fn_800A59B0(AgentSlot* agent)
         }
         fn_8029B070(agent, 0);
         if (HasCondition(agent->sub270, 0xF) == 0) {
-            TalkPlay((void*)AgentHandle(agent), 8);
+            TalkPlay((void*)AgentLiveId(agent), 8);
         }
         ActorPlayAnim(agent->id, 0xDC0E188E, agent->id);
     }
-    SoundSetMove(agent->sound, &agent->posX, agent->f138);
+    SoundSetMove(agent->sound, &agent->worldPos.x, agent->f138);
     ActorRelinkOwners((Actor*)agent);
 }
 
@@ -4111,16 +3863,33 @@ struct NeoAgentTableHeader {
 };
 
 void FatalError(const char* message);
+
+static inline bool TableHas(int size, const int& count, unsigned int entrySize)
+{
+    return size > 0 && count * entrySize > 0;
+}
+
+// Cuts the next `count` records off the file image.
+template <class T>
+static inline T* TableTake(char*& data, int& size, const int& count)
+{
+    T* records = (T*)(TableHas(size, count, sizeof(T)) ? data : 0);
+    data += count * sizeof(T);
+    size -= count * sizeof(T);
+    return records;
+}
 extern "C" void FileFlushBuffer(void* data, int size);
 
 // 0x800A6054: chunk handler of the AI agent table (type 0x13).
-extern "C" void fn_800A6054(int type, unsigned char* data, int size)
+extern "C" void fn_800A6054(int type, void* data, int size)
 {
     if (type == 0x13) {
-        NeoAgentTableHeader* hdr = (size > 0) ? (NeoAgentTableHeader*)data : 0;
+        int left = size;
+        char* cursor = (char*)data;
+        NeoAgentTableHeader* hdr = (NeoAgentTableHeader*)(left > 0 ? cursor : 0);
+        cursor += sizeof(NeoAgentTableHeader);
+        left -= sizeof(NeoAgentTableHeader);
 
-        data += sizeof(NeoAgentTableHeader);
-        size -= sizeof(NeoAgentTableHeader);
         FileFlushBuffer(hdr, sizeof(NeoAgentTableHeader));
         if (hdr->version < 0x18) {
             FatalError("AI Template format changed:  rebuild the level");
@@ -4130,20 +3899,11 @@ extern "C" void fn_800A6054(int type, unsigned char* data, int size)
             gNeoAgentExtraCount = gNeoAgentDynamicCount = hdr->dynamicCount;
             lbl_804D47CC = hdr->count;
             if (lbl_804D47CC > 0) {
-                bool valid = false;
-                if (size > 0 && lbl_804D47CC * sizeof(AINeoAgentDef) > 0) {
-                    valid = true;
-                }
-                lbl_804D47D4 = valid ? data : 0;
-                data += lbl_804D47CC * sizeof(AINeoAgentDef);
-                size -= lbl_804D47CC * sizeof(AINeoAgentDef);
-                FileFlushBuffer(lbl_804D47D4, lbl_804D47CC * sizeof(AINeoAgentDef));
-                valid = false;
-                if (size > 0 && gNeoAgentDynamicCount * sizeof(NeoAgentSlot) > 0) {
-                    valid = true;
-                }
-                lbl_804D47D8 = valid ? (int)data : 0;
-                FileFlushBuffer((void*)lbl_804D47D8, gNeoAgentDynamicCount * sizeof(NeoAgentSlot));
+                lbl_804D47D4 = TableTake<AgentTemplate>(cursor, left, lbl_804D47CC);
+                FileFlushBuffer(lbl_804D47D4, lbl_804D47CC * sizeof(AgentTemplate));
+
+                lbl_804D47D8 = TableTake<AgentSpawn>(cursor, left, gNeoAgentDynamicCount);
+                FileFlushBuffer(lbl_804D47D8, gNeoAgentDynamicCount * sizeof(AgentSpawn));
             }
         }
     }
@@ -4255,29 +4015,29 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
     int allowed;
 
     for (i = 0; i < lbl_804D47CC; i++) {
-        if (spawn->key == ((AgentTemplate*)lbl_804D47D4)[i].key) {
+        if (spawn->key == lbl_804D47D4[i].key) {
             found = i;
             break;
         }
     }
-    if (found < 0 || found >= lbl_804D47CC || ((AgentTemplate*)lbl_804D47D4)[found].f0C == 0 ||
-        ((AgentTemplate*)lbl_804D47D4)[found].f10 == 0 || ((AgentTemplate*)lbl_804D47D4)[found].f14 == 0) {
-        ((AgentSlot*)lbl_804D47D0)[slot].state = 7;
+    if (found < 0 || found >= lbl_804D47CC || lbl_804D47D4[found].f0C == 0 ||
+        lbl_804D47D4[found].f10 == 0 || lbl_804D47D4[found].f14 == 0) {
+        lbl_804D47D0[slot].state = 7;
         return;
     }
 
     mode = fn_802A1D04();
     if (mode == 2 || mode == 1) {
         if (MinigameGetScratch() != 0 && fn_800FC3B8(8) == 0) {
-            unsigned long key = ((AgentTemplate*)lbl_804D47D4)[found].key;
+            unsigned long key = lbl_804D47D4[found].key;
             if (key == 0xF83F8EF6 || key == 0x70E9C213 || key == 0x570B183D || key == 0xF63E7769 ||
                 key == 0x745A81AE || key == 0x8FA80B9E || key == 0x0BE90C1A || key == 0x3585F2ED ||
                 key == 0xBEA8CA88 || key == 0x80F3B697) {
-                ((AgentSlot*)lbl_804D47D0)[slot].state = 7;
+                lbl_804D47D0[slot].state = 7;
                 return;
             }
         }
-        switch ((int)((AgentTemplate*)lbl_804D47D4)[found].key) {
+        switch ((int)lbl_804D47D4[found].key) {
         case 0x3585F2ED:
         case (int)0xF63E7769:
             allowed = ZoneHasFlags("RaimiAndRabbit", mode == 2 ? 1 : 2);
@@ -4303,14 +4063,14 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
             break;
         }
         if (allowed == 0) {
-            ((AgentSlot*)lbl_804D47D0)[slot].state = 7;
+            lbl_804D47D0[slot].state = 7;
             return;
         }
     }
 
-    AgentSlot* agent = &((AgentSlot*)lbl_804D47D0)[slot];
+    AgentSlot* agent = &lbl_804D47D0[slot];
     agent->spawn = spawn;
-    agent->def = &((AgentTemplate*)lbl_804D47D4)[found];
+    agent->def = &lbl_804D47D4[found];
     agent->f904 = (float)agent->def->f30;
     agent->f908 = 0;
     agent->f91C = 1.0f;
@@ -4364,12 +4124,12 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
     agent->f600 = 0;
     agent->f77 = 0;
     const Vec3* start = &agent->spawn->pos;
-    agent->posX = start->x;
-    agent->posY = start->y;
-    agent->posZ = start->z;
-    agent->ix = (int)agent->posX;
-    agent->iy = (int)agent->posY;
-    agent->iz = (int)agent->posZ;
+    agent->worldPos.x = start->x;
+    agent->worldPos.y = start->y;
+    agent->worldPos.z = start->z;
+    agent->pos.x = (int)agent->worldPos.x;
+    agent->pos.y = (int)agent->worldPos.y;
+    agent->pos.z = (int)agent->worldPos.z;
     {
         int second = AgentQueryName(agent->id, 0xDFF3097A);
         int first = AgentQueryName(agent->id, 0x2DA8293C);
@@ -4387,9 +4147,9 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
     fn_800B6D04(agent, (void*)fn_800B5028);
     {
         MtxSetEuler(&place, &agent->spawn->rot);
-        place.m[9] = agent->spawn->pos.x;
-        place.m[10] = agent->spawn->pos.y;
-        place.m[11] = agent->spawn->pos.z;
+        place.t[0] = agent->spawn->pos.x;
+        place.t[1] = agent->spawn->pos.y;
+        place.t[2] = agent->spawn->pos.z;
         PlacementToMatrix((Mtx34*)agent, (PlaceF*)&place);
     }
     ActorFn800231A8((Actor*)agent);
@@ -4427,7 +4187,7 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
     agent->f138 = 0.0f;
     agent->f13C = 1e20f;
     agent->f140 = 0.0f;
-    ZoneInit(agent->zone, (Actor*)agent, (IVec3*)&agent->ix, agent->zoneList, 0x20, agent->f900);
+    ZoneInit(agent->zone, (Actor*)agent, &agent->pos, agent->zoneList, 0x20, agent->f900);
     ZoneObjectSetSlot14((ZoneObject*)agent->zone, 0);
     ZoneSetCallback(agent->zone, (int)fn_800A5558, (int (*)(int, Actor*, Actor*))fn_800A5558, (int)fn_800A5558,
                     (Actor*)agent);
@@ -4453,7 +4213,7 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
         center.y = 0.0f;
         center.z = middle;
         agent->phys = fn_801D5694(agent->f900, 1.2f * (float)(agent->bounds2[5] - agent->bounds2[2]), agent->id, -1,
-                                  AINeoNameHash("STEEL"), fn_801D54E8(), 2, &center, 1);
+                                  StrHash("STEEL"), fn_801D54E8(), 2, &center, 1);
         ActorGetMatrix(&physMtx, (Actor*)agent);
         fn_801D52E0(agent->phys, &physMtx);
         fn_801D556C(agent->phys);
@@ -4466,9 +4226,9 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
     }
     agent->f5EC = 0;
     agent->f5F8 = 0;
-    def = &((AgentTemplate*)lbl_804D47D4)[found];
+    def = &lbl_804D47D4[found];
     fn_801BDE6C(def->f0C, agent);
-    def = &((AgentTemplate*)lbl_804D47D4)[found];
+    def = &lbl_804D47D4[found];
     fn_801BEABC(def->f10, def->f1C, agent);
     if (agent->def->f134 != 0 || agent->def->f138 != 0) {
         asset.f0C = 1;

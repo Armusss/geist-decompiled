@@ -11,12 +11,9 @@ int TargetSlotUsable(int** slot, int* other)
 {
     int* p = *slot;
 
-    if (p == other || p == 0 || (int)((unsigned)p[14] >> 24) == 0x13)
-    {
-        if (p != 0)
-            return 0;
-    }
-    return 1;
+    if ((p != other && p != 0 && (int)((unsigned)p[14] >> 24) != 0x13) || p == 0)
+        return 1;
+    return 0;
 }
 
 typedef unsigned long u32;
@@ -40,22 +37,21 @@ void PlayerUpdateStun(float dt, void* owner, void* arg)
     fn_80064EE4(p + 0xD4);
 
     u32 flags = *(u32*)(p + 0x7B4);
-    if ((flags & 0x80000) == 0 || (flags & 0x2000000) != 0 || PlayerGunVecNonZero(p) == 0)
-    {
-        *(float*)(p + 0x804) = 5000.0f;
-    }
-    else
+    if ((flags & 0x80000) != 0 && (flags & 0x2000000) == 0 && PlayerGunVecNonZero(p) != 0)
     {
         *(float*)(p + 0x804) -= dt;
         if (*(float*)(p + 0x804) <= 0.0f)
         {
-            String s;
-            int data[2];
-            data[1] = 0x7FFCFD4F;
-            *(int*)&s = 0xE6669026;
-            SendMsg(fn_800498D0(p), 0x41D, data);
+            QueryMsg m;
+            m.hash = 0x7FFCFD4F;
+            *(int*)&m.result = 0xE6669026;
+            SendMsg(fn_800498D0(p), 0x41D, &m);
             *(float*)(p + 0x804) = 10000.0f;
         }
+    }
+    else
+    {
+        *(float*)(p + 0x804) = 5000.0f;
     }
 
     if (*(u32*)(p + 0x7B4) & 1)
@@ -947,7 +943,7 @@ extern "C" float fabsf(float);
 void PlayerCollisionMove(void*, float*);
 void PlayerGunFxUpdate(float, void*);
 extern "C" void fn_80075F94(float dt, u8* p, float* move);
-extern "C" void fn_80075560(float dt, u8* p);
+extern "C" void fn_80075560(u8* p, float dt);
 
 // Per-frame motion update of a player holding an item: advances the streamed
 // slot offsets, integrates the drift/random walk of the hand, moves the model
@@ -1112,7 +1108,7 @@ void PlayerUpdateGunMotion(float dt, void* owner)
         else if (move[2] < 0.0f)
             *(float*)(p + 0x684) += move[2];
 
-        fn_80075560(dt, p);
+        fn_80075560(p, dt);
 
         if ((*(u32*)(p + 0x50) & 0x20000) == 0)
         {
@@ -1446,6 +1442,29 @@ extern "C" void fn_8016F018(int handle, int value);
 extern "C" int lbl_804D452C;
 extern "C" int lbl_804D4530;
 
+// Moves a loop volume towards `limit` (at most 0x1000) by 1.25 per time unit.
+static inline void PlayerFxVolumeApproach(int* volume, int limit, float dt)
+{
+    int target = 0x1000;
+    int cur;
+
+    if (limit < 0x1000)
+        target = limit;
+    cur = *volume;
+    if (target < cur)
+    {
+        *volume = cur - (int)(1.25f * dt);
+        if (*volume < target)
+            *volume = target;
+    }
+    else
+    {
+        *volume = cur + (int)(1.25f * dt);
+        if (*volume > target)
+            *volume = target;
+    }
+}
+
 // Ticks the two effect handles a player carries while holding an item (the
 // charge sparkle at 0x708 and the pick-up glow at 0x710): starts / stops the
 // effects and ramps their intensity toward a speed-dependent cap. Field
@@ -1455,10 +1474,8 @@ void PlayerGunFxUpdate(float dt, void* owner)
 {
     u8* p = (u8*)owner;
     int limit;
-    int target;
-    int cur;
 
-    if (PlayerInHost((Actor*)owner) != 0)
+    if (PlayerInHost((Actor*)p) != 0)
     {
         if (*(int*)(p + 0x708) != -1)
         {
@@ -1475,23 +1492,7 @@ void PlayerGunFxUpdate(float dt, void* owner)
             limit = (int)(1500.0f +
                           (2596.0f * *(float*)(p + 0x65C)) /
                               *(float*)(*(int*)(p + 0x738) + 8));
-            target = 0x1000;
-            if (limit < 0x1000)
-                target = limit;
-
-            cur = *(int*)(p + 0x714);
-            if (target < cur)
-            {
-                *(int*)(p + 0x714) = cur - (int)(1.25f * dt);
-                if (*(int*)(p + 0x714) < target)
-                    *(int*)(p + 0x714) = target;
-            }
-            else
-            {
-                *(int*)(p + 0x714) = cur + (int)(1.25f * dt);
-                if (*(int*)(p + 0x714) > target)
-                    *(int*)(p + 0x714) = target;
-            }
+            PlayerFxVolumeApproach((int*)(p + 0x714), limit, dt);
 
             if (*(int*)(p + 0x314) != 0)
                 *(int*)(p + 0x714) = 0;
@@ -1525,23 +1526,7 @@ void PlayerGunFxUpdate(float dt, void* owner)
         limit = (int)(3200.0f +
                       (896.0f * *(float*)(p + 0x65C)) /
                           *(float*)(*(int*)(p + 0x738) + 8));
-        target = 0x1000;
-        if (limit < 0x1000)
-            target = limit;
-
-        cur = *(int*)(p + 0x70C);
-        if (target < cur)
-        {
-            *(int*)(p + 0x70C) = cur - (int)(1.25f * dt);
-            if (*(int*)(p + 0x70C) < target)
-                *(int*)(p + 0x70C) = target;
-        }
-        else
-        {
-            *(int*)(p + 0x70C) = cur + (int)(1.25f * dt);
-            if (*(int*)(p + 0x70C) > target)
-                *(int*)(p + 0x70C) = target;
-        }
+        PlayerFxVolumeApproach((int*)(p + 0x70C), limit, dt);
 
         if (*(int*)(p + 0x708) != -1)
             fn_8016F018(*(int*)(p + 0x708), *(int*)(p + 0x70C));
@@ -3077,9 +3062,7 @@ int PlayerApplyFrameOffset(Player* player)
     Mtx34 mtx;
     int host;
 
-    offset[1] = *(float*)(*(u8**)(p + 0x738) + 0x74);
-    offset[0] = 0.0f;
-    offset[2] = 0.0f;
+    VecSet((Vec3*)offset, 0.0f, *(float*)(*(u8**)(p + 0x738) + 0x74), 0.0f);
 
     fn_800A0168(&mtx, (Mtx34*)(p + 0x1C0));
     fn_800A0030(offset, &mtx, offset);
@@ -3472,6 +3455,19 @@ int PlayerStartGunCharge(void* owner)
         return 1;
     }
     return 0;
+}
+
+// Asks `target` for the name stored under `hash` (message 0x41E). The same query is an inline helper in
+// u_800D14A8 and u_80136884; retail shows its inlined String destructor here.
+static inline void PlayerQueryName(int* out, int target, unsigned long hash)
+{
+    QueryMsg q;
+
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.result;
 }
 
 // Asks `target` for the name stored under `hash` (message 0x41E) and returns its first word. Inline: retail
@@ -4636,13 +4632,13 @@ extern "C" float lbl_804D2924;
 extern "C" float lbl_804D2928;
 
 // Per-frame ground follow and fall damage of a player-like object. Name is a guess.
-extern "C" void fn_80075560(float dt, u8* p)
+extern "C" void fn_80075560(u8* p, float dt)
 {
     PlayerGroundState* g = (PlayerGroundState*)(p + 0x604);
     int reply = 0;
 
     if (*(u8**)(p + 0x26E4) != 0)
-        reply = PlayerQueryName(*(int*)(*(u8**)(p + 0x26E4) + 0x38), 0x41E, 0x7D45BF64);
+        PlayerQueryName(&reply, *(int*)(*(u8**)(p + 0x26E4) + 0x38), 0x7D45BF64);
 
     if (g->active != 0 && reply == 0)
     {
@@ -4714,13 +4710,18 @@ extern "C" void fn_80075560(float dt, u8* p)
             }
             else if (fall >= middle)
             {
-                msg.damage = (fall - middle) / (high - middle) * (*(float*)(p + 0x2734) / 2.0f) +
-                             *(float*)(p + 0x2734) / 2.0f;
+                float half = *(float*)(p + 0x2734) / 2.0f;
+                float part = (fall - middle) / (high - middle);
+
+                msg.damage = part * half + half;
                 SendMsg(*(int*)(p + 0x38), 0x407, &msg);
             }
             else if (fall > low)
             {
-                msg.damage = (fall - low) / (middle - low) * (*(float*)(p + 0x2734) / 2.0f);
+                float half = *(float*)(p + 0x2734) / 2.0f;
+                float part = (fall - low) / (middle - low);
+
+                msg.damage = part * half;
                 SendMsg(*(int*)(p + 0x38), 0x407, &msg);
             }
         }
@@ -5451,19 +5452,6 @@ extern "C" int fn_800FC3B8(int);
 int PlayerInHost(Actor* actor);
 void ActorGetMatrix(Mtx34* out, Actor* actor);
 extern "C" void fn_800A0030(void*, void*, void*);
-
-// Asks `target` for the name stored under `hash` (message 0x41E). The same query is an inline helper in
-// u_800D14A8 and u_80136884; retail shows its inlined String destructor here.
-static inline void PlayerQueryName(int* out, int target, unsigned long hash)
-{
-    QueryMsg q;
-
-    q.hash = hash;
-    *(int*)&q.result = 0;
-    q.unk8 = 0;
-    SendMsg(target, 0x41E, &q);
-    *out = *(int*)&q.result;
-}
 
 // The player's local motion (the motion vector run through its matrix) as a fraction of the motion set's
 // maximum speeds (the set at 0x738 has a second pair used while flag 0x40000 is set). `rate` is the value at

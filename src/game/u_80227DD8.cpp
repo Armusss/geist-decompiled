@@ -350,8 +350,8 @@ static inline void SetVertex(Actor* actor, int i, const Vec3& p, float u, float 
 
 // Puts a mark of the given size on the surface at pos. Small ones are a flat quad turned by a random angle;
 // large ones are projected onto the level triangles around them (Decal).
-extern "C" void fn_80227DD8(float size, Vec3* pos, Vec3* normal, u8 r, u8 g, u8 b, float fadeIn, float life,
-                            float fadeOut, int texture) {
+extern "C" void fn_80227DD8(float size, Vec3* pos, Vec3* normal, u8 r, u8 g, u8 b, int texture, float fadeIn,
+                            float life, float fadeOut) {
     float lift = 3.0f;
 
     if (fn_800C5B6C(size, pos) == 0) {
@@ -473,7 +473,7 @@ extern "C" void fn_80227DD8(float size, Vec3* pos, Vec3* normal, u8 r, u8 g, u8 
 
 extern "C" void fn_802285D8(float size, Vec3* pos, Vec3* normal, u8 r, u8 g, u8 b);
 void fn_802285D8(float size, Vec3* pos, Vec3* normal, u8 r, u8 g, u8 b) {
-    fn_80227DD8(size, pos, normal, r, g, b, 0.0f, 0.0f, 0.0f, -1);
+    fn_80227DD8(size, pos, normal, r, g, b, -1, 0.0f, 0.0f, 0.0f);
 }
 //@@end
 // Frees every mesh and the slot table.
