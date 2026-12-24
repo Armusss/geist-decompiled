@@ -1937,18 +1937,18 @@ int FxDrawStripWave(void* owner, void* data, void* state)
         u32 n2 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex2) + 2;
         u32 colIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].colIndex);
         u32 texIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].texIndex);
+        GXWGFifo.u8 = ((FxStripStream*)strip->stream)->vertices[i].mtxIndex;
         f32 len = sqrtf(strip->positions[posIdx].x * strip->positions[posIdx].x + strip->positions[posIdx].z * strip->positions[posIdx].z);
         f32 osc = 0.0f;
         f32 sn;
         u8 alpha;
 
-        if (len != 0.0f) {
+        if (0.0f != len) {
             osc = 48.0f *
                   (f32)cos(len * 0.015625f +
                            (f32)waveState->unk00 * 0.00390625f);
         }
 
-        GXWGFifo.u8 = ((FxStripStream*)strip->stream)->vertices[i].mtxIndex;
         GXPosition3f32(strip->positions[posIdx].x, strip->positions[posIdx].y, strip->positions[posIdx].z);
         GXPosition3f32(strip->vectors[n0].x, strip->vectors[n0].y, strip->vectors[n0].z);
         GXPosition3f32(strip->vectors[n1].x, strip->vectors[n1].y, strip->vectors[n1].z);
@@ -2000,20 +2000,21 @@ int FxDrawStripDisplaced(void* owner, void* data, void* state)
             (u16)strip->count);
 
     for (i = 0; i < (int)strip->count; i++) {
+        f32 dx = 0.0f;
+        f32 dz = 0.0f;
+        f32 dy = 0.0f;
         u32 posIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].posIndex);
         u32 n0 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex0);
         u32 n1 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex1) + 1;
         u32 n2 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex2) + 2;
         u32 colIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].colIndex);
         u32 texIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].texIndex);
+        GXWGFifo.u8 = ((FxStripStream*)strip->stream)->vertices[i].mtxIndex;
         f32 len = sqrtf(strip->positions[posIdx].x * strip->positions[posIdx].x + strip->positions[posIdx].z * strip->positions[posIdx].z);
-        f32 dx = 0.0f;
-        f32 dy = 0.0f;
-        f32 dz = 0.0f;
         f32 sn;
         u8 alpha;
 
-        if (len != 0.0f) {
+        if (0.0f != len) {
             f32 t = len * 0.015625f;
             f32 c = 48.0f *
                     (f32)cos((f32)disp->time * 0.00390625f + t);
@@ -2024,7 +2025,6 @@ int FxDrawStripDisplaced(void* owner, void* data, void* state)
                  (f32)cos((f32)disp->time * 0.00390625f + t);
         }
 
-        GXWGFifo.u8 = ((FxStripStream*)strip->stream)->vertices[i].mtxIndex;
         GXPosition3f32(strip->positions[posIdx].x + dx, strip->positions[posIdx].y + dy, strip->positions[posIdx].z + dz);
         GXPosition3f32(strip->vectors[n0].x, strip->vectors[n0].y, strip->vectors[n0].z);
         GXPosition3f32(strip->vectors[n1].x, strip->vectors[n1].y, strip->vectors[n1].z);
