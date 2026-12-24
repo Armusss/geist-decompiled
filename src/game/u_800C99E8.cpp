@@ -1422,7 +1422,8 @@ struct SlotQuery {
 };
 
 // u_800B1834's OwnerUpdateSlot1 without its actor-class test; `clearEvent` also drops flag 1 afterwards
-// (only fn_800CE538 does). Inlined into the four functions below, each repeating its own null check.
+// (only fn_800CE538 and fn_800CEB84 do). Inlined into the four per-frame functions below, each repeating its own
+// null check, and into fn_800CEB84 / fn_800CECCC.
 static inline void MoveUpdateSlot1(MoveOwner* o, int clearEvent) {
     if (o == 0) {
         return;
@@ -1528,10 +1529,13 @@ extern "C" int fn_800CE96C(MoveOwner* o) {
     MoveReportTarget(o, 0x12);
     return 1;
 }
-// TODO (not drafted yet, 0x148 bytes at 0x800CEB84)
-// fn_800CEB84
-// TODO (not drafted yet, 0x13C bytes at 0x800CECCC)
-// fn_800CECCC
+// Behaviour slot 1 update on its own, with and without dropping the event flag.
+extern "C" void fn_800CEB84(MoveOwner* o) {
+    MoveUpdateSlot1(o, 1);
+}
+extern "C" void fn_800CECCC(MoveOwner* o) {
+    MoveUpdateSlot1(o, 0);
+}
 // Whether actor `id` answers message 0x400 as a valid target: ghosts (0x13) and class 2 must be flagged
 // active and in a nonzero state, and a ghost must not have condition 0xB.
 extern "C" int fn_800CEE08(void* self, u32 id) {
