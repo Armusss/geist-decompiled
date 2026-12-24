@@ -641,8 +641,30 @@ extern "C" ModelNode* fn_8003A1C0(u32 model) {
     return 0;
 }
 
-// TODO (not drafted yet, 0xE8 bytes at 0x800390F4)
-extern "C" void fn_800390F4();
+// 0x800390F4: free a draw slot and reset it. Returns the handle's model part (a handle without a slot is returned
+// unchanged).
+extern "C" int fn_800390F4(u32 handle) {
+    int slot = handle >> 16;
+    if (slot > 0 && slot < 0x300) {
+        BitClear(lbl_803F9998, slot);
+        u8** data = &lbl_803E4998[slot].data;
+        if (*data != 0) {
+            VFree(*data);
+            *data = 0;
+        }
+        ModelSlot* s = &lbl_803E4998[slot];
+        s->model = -1;
+        s->field04 = 0;
+        s->color[0] = s->color[1] = s->color[2] = s->color[3] = 0xFF;
+        BitsetClear(s->bitsA, 0xFE);
+        BitsetSetAll(s->bitsB, 0xFE);
+        BitsetClear(s->bitsC, 0xFE);
+        *data = 0;
+        return (u16)handle;
+    }
+    return handle;
+}
+
 // 0x80039958: the world bounds of a draw slot's node boxes under the matrices of a posed model. The first box
 // covers every node, the second only the nodes whose slot bit is clear or that have no bit.
 extern "C" void fn_80039958(u32 handle, Mtx34* root, Mtx34* matrices, IBox* bounds, IBox* shownBounds) {
