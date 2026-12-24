@@ -331,7 +331,7 @@ extern "C" void fn_8010576C(u32 phase) {   // called from other units
     TexGen(2, 1, 4, 0x24, 0, 0x7D);
     TexGen(3, 1, 4, 0x27, 0, 0x7D);
     PSMTXRotRad(base, 'z', -1.5707964f);
-    PSMTXRotRad(m, 'z', 0.017453292f * 360.0f * ((float)(int)(phase & 0x3FFF) / 16383.0f));
+    PSMTXRotRad(m, 'z', 0.017453292f * (360.0f * ((float)(int)(phase & 0x3FFF) / 16383.0f)));
     GXLoadTexMtxImm(m, 0x24, GX_MTX2x4);
     PSMTXConcat(m, base, m);
     GXLoadTexMtxImm(m, 0x1E, GX_MTX2x4);
@@ -373,19 +373,20 @@ extern "C" void fn_80105D84(u32 phase) {   // called from other units
     GfxSetChannelEnables(1, 0, 0);
     TexGen(0, 1, 4, 0x1E, 0, 0x7D);
     TexGen(1, 1, 4, 0x21, 0, 0x7D);
-    PSMTXRotRad(m, 'z', 0.017453292f * 360.0f * ((float)(int)(phase & 0x3FFF) / 16383.0f));
+    PSMTXRotRad(m, 'z', 0.017453292f * (360.0f * ((float)(int)(phase & 0x3FFF) / 16383.0f)));
     GXLoadTexMtxImm(m, 0x1E, GX_MTX2x4);
     PSMTXTrans(m, 0.0f, (float)(int)(phase & 0x1FFF) / 8191.0f, 0.0f);
     GXLoadTexMtxImm(m, 0x21, GX_MTX2x4);
-    TevStageSelect(0);
-    TevOrder(0, 0, 0, 0xff);
-    TevStageWords(0, 0x08FC8F, 0x08FA70);
-    TevStageSelect(1);
-    TevOrder(1, 1, 0, 0xff);
-    TevStageWords(1, 0x08F08F, 0x08E270);
-    TevStageSelect(2);
-    TevOrder(2, 0xff, 0xff, 4);
-    TevStageWords(2, 0x08F0AF, 0x08E2F0);
+    int stage = -1;
+    TevStageSelect(++stage);
+    TevOrder(stage, 0, 0, 0xff);
+    TevStageWords(stage, 0x08FC8F, 0x08FA70);
+    TevStageSelect(++stage);
+    TevOrder(stage, 1, 0, 0xff);
+    TevStageWords(stage, 0x08F08F, 0x08E270);
+    TevStageSelect(++stage);
+    TevOrder(stage, 0xff, 0xff, 4);
+    TevStageWords(stage, 0x08F0AF, 0x08E2F0);
 }
 
 // 0x801060C4 indirect "heat haze" warp: a texture object distorts the second texture coordinate.
