@@ -1291,28 +1291,26 @@ void HazardBlockRangeReset(u8* start, u8* end) {
 
 // --- hazard target selection (descriptive names; the retail names are unknown) ---
 
-// Reply of the 0x400 "describe target" message.
-struct HazardTargetInfo {
-    u32 size;   // 0x00, filled in by SendMsg
-    s32 unk04;  // 0x04
-    s32 unk08;  // 0x08
-    s32 kind;   // 0x0C
-    s32 unk10;  // 0x10
-    s32 unk14;  // 0x14
-    u32 flags;  // 0x18
-};
+// Asks the target's 0x41E handler for the value stored under a name hash (the same helper as in u_8012E648).
+static inline void QueryNameOut(int* out, int target, u32 hash) {
+    QueryMsg q;
 
-// Payload of the 0x41e "look an object up by type name" message.
-struct HazardTypeQuery {
-    u32 size;   // 0x00, filled in by SendMsg
-    s32 hash;   // 0x04
-    s32 unk08;  // 0x08
-    s32 value;  // 0x0C, reply
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.result;
+}
+
+// Type data of a character; only the kind word is named.
+struct OwnerInfo {
+    u8 pad00[0x174];
+    u32 kind;  // 0x174
 };
 
 struct Owner {
     u8 pad00[0xC4];
-    u8* type;  // 0xC4
+    OwnerInfo* info;  // 0xC4
 };
 
 s32 OwnerId(Owner*);
@@ -1320,75 +1318,40 @@ s32 HandleToPlayer(s32);
 s32 PlayerTeam(s32);
 int FollowLineCheck(void* self, void* target);
 
-// Returns 1 when `handle` is a live, hostile target of `self`.
+// Returns 1 when `handle` is a live, hostile target of `self`. Twin of fn_8012E648 and IsValidAttackTarget.
 s32 HazardCheckTarget(Owner* self, s32 handle) {
     if (handle == OwnerId(self)) {
         return 0;
     }
-
-    HazardTargetInfo info;
-    if (SendMsg(handle, 0x400, &info) == 0) {
-        return 0;
-    }
-    if (info.size == 0) {
-        return 0;
-    }
-    if (info.kind != 1) {
-        return 0;
-    }
-
-    s32 team = PlayerTeam(HandleToPlayer(handle));
-    if (PlayerTeam(HandleToPlayer(OwnerId(self))) == team) {
-        return 0;
-    }
-
-    if (PlayerTeam(HandleToPlayer(handle)) == -1) {
-        String name;
-        HazardTypeQuery q;
-        q.size = 0;
-        q.hash = -0x23ec0755;
-        q.unk08 = 0;
-        q.value = 0;
-        SendMsg(handle, 0x41e, &q);
-        s32 found = q.value;
-        if (found != 0) {
+    Msg400 q;
+    if (SendMsg(handle, 0x400, &q) != 0 && q.actor != 0 && q.state == 1) {
+        if (PlayerTeam(HandleToPlayer(OwnerId(self))) == PlayerTeam(HandleToPlayer(handle))) {
             return 0;
         }
-
-        String name2;
-        HazardTypeQuery q2;
-        q2.size = 0;
-        q2.hash = -0x93b82d6d;
-        q2.unk08 = 0;
-        q2.value = 0;
-        SendMsg(handle, 0x41e, &q2);
-        found = q2.value;
-
-        if (found == -1) {
-            String name3;
-            HazardTypeQuery q3;
-            q3.size = 0;
-            q3.hash = 0x01e4326a;
-            q3.unk08 = 0;
-            q3.value = 0;
-            SendMsg(handle, 0x41e, &q3);
-            found = q3.value;
+        if (PlayerTeam(HandleToPlayer(handle)) == -1) {
+            int value;
+            QueryNameOut(&value, handle, 0xDC13F8AB);
+            if (value != 0) {
+                return 0;
+            }
+            int other;
+            QueryNameOut(&other, handle, 0x6C47D293);
+            if (other == -1) {
+                QueryNameOut(&other, handle, 0x01E4326A);
+            }
+            if (other == -1) {
+                return 0;
+            }
+            if (PlayerTeam(HandleToPlayer(OwnerId(self))) == PlayerTeam(HandleToPlayer(other))) {
+                return 0;
+            }
         }
-        if (found == -1) {
-            return 0;
+        if (self->info->kind == 0xA5AB0748) {
+            return 1;
         }
-
-        s32 otherTeam = PlayerTeam(HandleToPlayer(found));
-        if (PlayerTeam(HandleToPlayer(OwnerId(self))) == otherTeam) {
-            return 0;
+        if (q.flags & 2) {
+            return 1;
         }
-    }
-
-    if (*(s32*)(self->type + 0x174) == -0x5a54f8b8) {
-        return 1;
-    }
-    if (info.flags & 2) {
-        return 1;
     }
     return 0;
 }
@@ -1404,13 +1367,15 @@ struct HazardTargetMsg {
     s32 handle;  // 0x04
 };
 
+// What the tracker keeps at +0xE0. The leading words are the state and the goal it was given: a position
+// (goalKind 1) or an object handle (goalKind 2).
 struct HazardTargetList {
     s32 unk00;     // 0x00
-    s32 active;    // 0x04, 0 = idle, 1/2 = tracking mode
-    f32 limit;     // 0x08, distance at which the target is dropped
+    s32 goalKind;  // 0x04
+    f32 limit;     // 0x08, distance at which the goal counts as reached
     union {
-        Vec3 pos;   // 0x0C, target position while active == 1
-        s32 target; // 0x0C, target handle while active == 2
+        Vec3 pos;   // 0x0C, goalKind 1
+        s32 target; // 0x0C, goalKind 2
     };
     s32 state;     // 0x18
     s32 handle;    // 0x1C
@@ -1470,7 +1435,7 @@ void RangeResetPending(void* range);
 void ActorGetMatrix(Mtx34*, Actor*);
 
 // Controller helpers.
-extern "C" s32 fn_800B26B8();
+extern "C" s32 fn_800B26B8(void*);
 extern "C" void fn_800B261C(void*, s32, HazardTargetActor**);
 extern "C" s32 fn_800B1EF4(void*, s32);
 extern "C" void fn_800B1F20(void*, s32);
@@ -1479,73 +1444,6 @@ extern "C" void fn_800B1AB8(f32, void*, s32, s32);
 extern "C" s32 fn_80162940(void*, s32);
 extern "C" void fn_80162610(void*, void*, s32);
 extern "C" s32 rand();
-
-// Keeps the owner's list of up to four tracked targets up to date.
-s32 HazardTrackTarget(f32 dist, s32 type, HazardMsgPort* port, HazardTrackActor* actor) {
-    HazardTargetList* list = actor->owner->list;
-    f32 range = (f32)dist;
-
-    HazardTargetMsg msg;
-    msg.port = port;
-    port->send(0x400, &msg);
-
-    if (type >= 0 && type < 2) {
-        s32 handle = msg.handle;
-        String name;
-        HazardTypeQuery q;
-        q.size = 0;
-        q.hash = 0x5c8f66f9;
-        q.unk08 = 0;
-        q.value = 0;
-        SendMsg(handle, 0x41e, &q);
-        s32 result = q.value;
-
-        if (msg.port != 0 && result == -0x41718503) {
-            s32 found = 0;
-            for (s32 i = 0; i < list->count; i++) {
-                if (list->items[i] == handle) {
-                    found = 1;
-                    break;
-                }
-            }
-
-            if (!found) {
-                f32 d = 0.0f;
-                if (0.0f < range) {
-                    d = sqrtf(range);
-                }
-                if (d < 5500.0f && FollowLineCheck(actor, msg.port) != 0) {
-                    if (list->count != 4) {
-                        list->items[list->count] = handle;
-                        list->count++;
-                    }
-                }
-            } else {
-                f32 d = 0.0f;
-                if (0.0f < range) {
-                    d = sqrtf(range);
-                }
-                if (d > 5500.0f) {
-                    s32 index = -1;
-                    for (s32 i = 0; i < list->count; i++) {
-                        if (list->items[i] == handle) {
-                            index = i;
-                            break;
-                        }
-                    }
-                    if (index != -1) {
-                        for (s32 i = index; i < list->count - 1; i++) {
-                            list->items[i] = list->items[i + 1];
-                        }
-                        list->count--;
-                        list->items[list->count] = -1;
-                    }
-                }
-            }
-        }
-    }
-    return 1;
-}
 
 f32 HazardTargetAimDir(HazardTrackActor* self, Vec3* out);
 
@@ -1558,8 +1456,8 @@ struct HazardTargetProbe {
 // Engine/actor helpers used by the target tracking code below.
 extern "C" s32 fn_800A1F94(u32 handle);
 void* FollowGetTargetObj(void* range);
-float OwnerValue(Owner* owner, Vec3* vec);
-f32 OwnerValue(Owner*, void*);
+f32 OwnerValue(Owner* owner, Vec3* pos);
+f32 OwnerValue(Owner* owner, void* actor);
 int FollowLineCheckPos(void* self, float* pos);
 typedef void (*HazardCallback)(void*, void*);
 extern "C" void fn_800B6CAC(void*, HazardCallback);
@@ -1568,19 +1466,39 @@ extern "C" void fn_800BC5A8(void*, void*);
 extern "C" void fn_800BC56C(void*, void*);
 extern "C" void* memset(void*, int, unsigned long);
 
+// Whether a handle is in the target list.
+static inline s32 HazardTargetFind(HazardTargetList* list, s32 handle) {
+    for (s32 i = 0; i < list->count; i++) {
+        if (handle == list->items[i]) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Adds a handle to the target list (up to four).
+static inline void HazardTargetAdd(HazardTargetList* list, s32 handle) {
+    if (list->count != 4) {
+        list->items[list->count] = handle;
+        list->count++;
+    }
+}
+
 // Removes a handle from the target list; false when it is not in it. Retail expands this block where a
 // target stops answering.
 static inline s32 HazardTargetRemove(HazardTargetList* list, s32 handle) {
+    s32 i;
     s32 index = -1;
 
-    for (s32 i = 0; i < list->count; i++) {
-        if (list->items[i] == handle) {
+    for (i = 0; i < list->count; i++) {
+        if (handle == list->items[i]) {
             index = i;
             break;
         }
     }
     if (index != -1) {
-        for (; index < list->count - 1; index++) {
+        // The original copies the same entry every time around (index, not i), as compiled.
+        for (i = index; i < list->count - 1; i++) {
             list->items[index] = list->items[index + 1];
         }
         list->count--;
@@ -1588,6 +1506,35 @@ static inline s32 HazardTargetRemove(HazardTargetList* list, s32 handle) {
         return 1;
     }
     return 0;
+}
+
+// Keeps the owner's list of up to four tracked targets up to date. Twin of fn_8012E9C0 (u_8012E648).
+s32 HazardTrackTarget(f32 distSq, s32 type, HazardMsgPort* port, HazardTrackActor* actor) {
+    HazardTrackOwner* owner = actor->owner;
+    Msg400 q;
+
+    q.actor = (Actor*)port;
+    port->send(0x400, &q);
+    switch (type) {
+    case 0:
+    case 1: {
+        int name;
+        QueryNameOut(&name, q.ownerId, 0x5C8F66F9);
+        if (q.actor != 0 && name == 0xBE8E7AFD) {
+            if (!HazardTargetFind(owner->list, q.ownerId)) {
+                if (HazardSqrt(distSq) < 5500.0f && FollowLineCheck(actor, q.actor) != 0) {
+                    HazardTargetAdd(owner->list, q.ownerId);
+                }
+            } else if (HazardSqrt(distSq) > 5500.0f) {
+                HazardTargetRemove(owner->list, q.ownerId);
+            }
+        }
+        break;
+    }
+    case 2:
+        break;
+    }
+    return 1;
 }
 
 // The swept segment ahead of the hazard and the closest target capsule found along it.
@@ -1739,6 +1686,80 @@ f32 HazardTargetAimDir(HazardTrackActor* self, Vec3* out) {
     return 0.0f;
 }
 
+// Distance to the goal, -1 when there is none or it does not answer. The three goal helpers below are each
+// repeated in HazardTrackListUpdateMain, HazardTrackListUpdateAlt and HazardTrackListRefresh.
+static inline f32 HazardGoalDistance(HazardTrackActor* self, HazardTargetList* list) {
+    switch (list->goalKind) {
+    case 2: {
+        Msg400 q;
+
+        if (list->target != -1 && SendMsg(list->target, 0x400, &q) != 0 && q.actor != 0) {
+            return OwnerValue((Owner*)self, q.actor);
+        }
+        return -1.0f;
+    }
+    case 1:
+        return OwnerValue((Owner*)self, &list->pos);
+    case 0:
+    default:
+        return -1.0f;
+    }
+}
+
+// Whether the goal is in a clear line.
+static inline s32 HazardGoalVisible(HazardTrackActor* self, HazardTargetList* list) {
+    switch (list->goalKind) {
+    case 2: {
+        Msg400 q;
+
+        memset(&q, 0, sizeof(q));
+        if (SendMsg(list->target, 0x400, &q) != 0) {
+            return FollowLineCheck(self, q.actor);
+        }
+        return 0;
+    }
+    case 1:
+        return FollowLineCheckPos(self, &list->pos.x);
+    case 0:
+    default:
+        return 0;
+    }
+}
+
+// Sends the tracker towards the goal.
+static inline void HazardGoalMoveTo(HazardTrackActor* self, HazardTargetList* list) {
+    switch (list->goalKind) {
+    case 2: {
+        Msg400 q;
+
+        memset(&q, 0, sizeof(q));
+        if (SendMsg(list->target, 0x400, &q) != 0) {
+            fn_800BC56C(self, q.actor);
+        }
+        break;
+    }
+    case 1:
+        fn_800BC5A8(self, &list->pos);
+        break;
+    case 0:
+    default:
+        break;
+    }
+}
+
+// Name query that also reports whether the target handled it (as in u_8011818C).
+static inline int QueryNameSent(int target, u32 hash, int* out) {
+    QueryMsg q;
+    int sent;
+
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    sent = SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.result;
+    return sent;
+}
+
 // Keeps the hazard's list of tracked targets current: adopts the target the
 // controller points at and drops entries that no longer answer the 0x400 query.
 // With a target in the list the hazard also ages the list timer and checks the
@@ -1749,7 +1770,7 @@ s32 HazardTrackListUpdate(HazardTrackActor* self, HazardTrackOwner* owner) {
     }
 
     HazardTargetList* list = owner->list;
-    s32 slot = fn_800B26B8();
+    s32 slot = fn_800B26B8(self);
     HazardTargetActor* target;
 
     fn_800B261C(self, slot, &target);
@@ -1763,8 +1784,9 @@ s32 HazardTrackListUpdate(HazardTrackActor* self, HazardTrackOwner* owner) {
             owner->send(0x7a16c04f, self);
         } else {
             s32 team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)self)));
+            s32 other = PlayerTeam(HandleToPlayer(target->handle));
 
-            if (PlayerTeam(HandleToPlayer(target->handle)) != team) {
+            if (other != team) {
                 list->handle = target->handle;
                 if (slot == 1) {
                     owner->send(0x64f367a2, self);
@@ -1782,37 +1804,22 @@ s32 HazardTrackListUpdate(HazardTrackActor* self, HazardTrackOwner* owner) {
     }
 
     while (list->count > 0) {
-        HazardTargetProbe probe;
+        Msg400 q;
 
-        if (SendMsg(list->items[0], 0x400, &probe) == 1) {
-            FollowSetTargetObj(self->pad270, probe.object);
+        if (SendMsg(list->items[0], 0x400, &q) == 1) {
+            FollowSetTargetObj(self->pad270, q.actor);
             break;
         }
-
-        HazardTargetList* targets = owner->list;
-        s32 index = -1;
-
-        for (s32 i = 0; i < targets->count; i++) {
-            if (targets->items[i] == list->items[0]) {
-                index = i;
-                break;
-            }
-        }
-        if (index == -1) {
+        if (!HazardTargetRemove(owner->list, list->items[0])) {
             RangeResetPending(self->pad270);
             return 1;
         }
-        for (; index < targets->count - 1; index++) {
-            targets->items[index] = targets->items[index + 1];
-        }
-        targets->count--;
-        targets->items[targets->count] = -1;
     }
 
-    if (list->active == 0) {
+    if (list->goalKind == 0) {
         return 1;
     }
-    if (list->count < 1) {
+    if (list->count <= 0) {
         return 1;
     }
     if (fn_80162940(self->pad894, 0x1000) != 0) {
@@ -1820,7 +1827,7 @@ s32 HazardTrackListUpdate(HazardTrackActor* self, HazardTrackOwner* owner) {
         return 1;
     }
     if (fn_80162940(self->pad894, 2) != 0 && fn_80162940(self->pad894, 8) != 0 &&
-        self->reach5B8 > (f32)(u32)rand() / 32767.0f) {
+        self->reach5B8 > (f32)rand() / 32767.0f) {
         fn_80162610(self, self->pad894, 2);
     } else if (fn_80162940(self->pad894, 1) != 0 && fn_80162940(self->pad894, 4) != 0) {
         fn_80162610(self, self->pad894, 1);
@@ -1838,8 +1845,6 @@ s32 HazardTrackListUpdate(HazardTrackActor* self, HazardTrackOwner* owner) {
 
 // --- hazard target tracking (continued) ---
 
-extern "C" f32 fn_800AA050(void*);
-
 // Per-frame update of the hazard's target tracking state: adopts the target the
 // controller points at, ages the target distance limit, drops targets that stop
 // answering the 0x400 query and drives the target call-out messages. Returns 1
@@ -1851,14 +1856,14 @@ s32 HazardTrackListUpdateMain(HazardTrackActor* self, HazardTrackOwner* owner) {
 
     HazardTargetList* list = owner->list;
 
-    if ((list->state >> 24) == 0x13 && fn_800A1F94(list->state) == 0) {
+    if ((s32)((u32)list->state >> 24) == 0x13 && fn_800A1F94(list->state) == 0) {
         list->state = -1;
         RangeResetPending(self->pad270);
         return 1;
     }
 
     FollowGetTargetObj(self->pad270);
-    s32 slot = fn_800B26B8();
+    s32 slot = fn_800B26B8(self);
     HazardTargetActor* target;
 
     fn_800B261C(self, slot, &target);
@@ -1872,87 +1877,49 @@ s32 HazardTrackListUpdateMain(HazardTrackActor* self, HazardTrackOwner* owner) {
             owner->send(0x7a16c04f, self);
         } else {
             s32 team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)self)));
+            s32 other = PlayerTeam(HandleToPlayer(target->handle));
 
-            if (PlayerTeam(HandleToPlayer(target->handle)) == team) {
-                if (slot == 1) {
-                    owner->send(0xbedce15e, self);
-                } else if (slot == 2) {
-                    owner->send(0xcd30830a, self);
-                }
-            } else {
+            if (other != team) {
                 list->handle = target->handle;
                 if (slot == 1) {
                     owner->send(0x64f367a2, self);
                 } else if (slot == 2) {
                     owner->send(0x5a19e256, self);
                 }
+            } else {
+                if (slot == 1) {
+                    owner->send(0xbedce15e, self);
+                } else if (slot == 2) {
+                    owner->send(0xcd30830a, self);
+                }
             }
         }
     }
 
-    if (list->active == 0) {
+    if (list->goalKind == 0) {
         return 1;
     }
-    if (list->count < 1) {
+    if (list->count <= 0) {
         fn_800B6CAC(self, (HazardCallback)HazardTargetAimDir);
         return 1;
     }
 
-    f32 dist;
-
-    if (list->active == 1) {
-        dist = OwnerValue((Owner*)self, (Vec3*)&list->items[0]);
-    } else if (list->active < 1 || list->active > 2) {
-        dist = -1.0f;
-    } else {
-        HazardTargetProbe probe;
-
-        if (list->items[0] == -1 || SendMsg(list->items[0], 0x400, &probe) == 0 ||
-            probe.object == 0) {
-            dist = -1.0f;
-        } else {
-            dist = fn_800AA050(self);
-        }
-    }
-
-    if (dist < list->limit) {
+    if (HazardGoalDistance(self, list) < list->limit) {
         owner->send(0x3147a953, self);
-        list->active = 0;
+        list->goalKind = 0;
         RangeResetPending(self->pad270);
         return 1;
     }
 
-    s32 valid;
+    if (HazardGoalVisible(self, list)) {
+        if (list->goalKind == 2) {
+            int open;
 
-    if (list->active == 1) {
-        valid = FollowLineCheckPos(self, (float*)&list->items[0]);
-    } else if (list->active < 1 || list->active > 2) {
-        valid = 0;
-    } else {
-        HazardTargetProbe probe;
-
-        memset(&probe, 0, 0x20);
-        if (SendMsg(list->items[0], 0x400, &probe) == 0) {
-            valid = 0;
-        } else {
-            valid = FollowLineCheck(self, probe.object);
-        }
-    }
-
-    if (valid != 0) {
-        if (list->active == 2) {
-            String name;
-            HazardTypeQuery q;
-
-            q.size = 0;
-            q.hash = 0x33032fa9;
-            q.unk08 = 0;
-            q.value = 0;
-            if (SendMsg(list->items[0], 0x41e, &q) != 0) {
-                if (q.value == 0) {
-                    owner->send(0x30a0d567, self);
-                } else {
+            if (QueryNameSent(list->target, 0x33032FA9, &open)) {
+                if (open != 0) {
                     owner->send(0x6d5846fd, self);
+                } else {
+                    owner->send(0x30a0d567, self);
                 }
             }
         } else {
@@ -1968,16 +1935,7 @@ s32 HazardTrackListUpdateMain(HazardTrackActor* self, HazardTrackOwner* owner) {
     }
 
     if (fn_800BAF40(self) == -1) {
-        if (list->active == 1) {
-            fn_800BC5A8(self, &list->items[0]);
-        } else if (list->active > 0 && list->active < 3) {
-            HazardTargetProbe probe;
-
-            memset(&probe, 0, 0x20);
-            if (SendMsg(list->items[0], 0x400, &probe) != 0) {
-                fn_800BC56C(self, probe.object);
-            }
-        }
+        HazardGoalMoveTo(self, list);
         if (fn_800BAF40(self) == -1) {
             owner->send(0xacbec0a8, self);
         }
@@ -1993,59 +1951,56 @@ s32 HazardTrackListUpdateAlt(HazardTrackActor* self, HazardTrackOwner* owner) {
         return 0;
     }
 
-    HazardTargetList* list = owner->list;
+    HazardTargetActor* current;
+    s32 slot;
+    HazardTargetList* list;
+    HazardTargetActor* target;
 
-    if ((list->state >> 24) == 0x13 && fn_800A1F94(list->state) == 0) {
+    list = owner->list;
+
+    if ((s32)((u32)list->state >> 24) == 0x13 && fn_800A1F94(list->state) == 0) {
         list->state = -1;
         RangeResetPending(self->pad270);
         return 1;
     }
 
-    HazardTargetActor* current = (HazardTargetActor*)FollowGetTargetObj(self->pad270);
-    s32 slot = fn_800B26B8();
-    HazardTargetActor* target;
-
+    current = (HazardTargetActor*)FollowGetTargetObj(self->pad270);
+    slot = fn_800B26B8(self);
     fn_800B261C(self, slot, &target);
     if (slot < 4 && fn_800B1EF4(self, slot) == 0 && target != 0 && target != current &&
         HazardCheckTarget((Owner*)self, target->handle) != 0) {
-        String name;
-        HazardTypeQuery q;
-
-        q.size = 0;
-        q.hash = 0x6c47d293;
-        q.unk08 = 0;
-        q.value = 0;
-        SendMsg(target->handle, 0x41e, &q);
-        s32 found = q.value;
+        int found;
+        QueryNameOut(&found, target->handle, 0x6C47D293);
 
         fn_800B1F20(self, slot);
         if ((fn_800B1ED4(self, slot) & 0x80) == 0 &&
-            (found == -1 || ((u32)found >> 24) != 1)) {
+            (found == -1 || (s32)((u32)found >> 24) != 1)) {
             fn_800B1AB8(-1.0f, self, slot, 1);
         }
         if (fn_800B1ED4(self, slot) & 0x80) {
             owner->send(0x7a16c04f, self);
         } else {
             s32 team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)self)));
+            s32 other = PlayerTeam(HandleToPlayer(target->handle));
 
-            if (PlayerTeam(HandleToPlayer(target->handle)) == team) {
-                if (slot == 1) {
-                    owner->send(0xbedce15e, self);
-                } else if (slot == 2) {
-                    owner->send(0xcd30830a, self);
-                }
-            } else {
+            if (other != team) {
                 list->handle = target->handle;
                 if (slot == 1) {
                     owner->send(0x64f367a2, self);
                 } else if (slot == 2) {
                     owner->send(0x5a19e256, self);
                 }
+            } else {
+                if (slot == 1) {
+                    owner->send(0xbedce15e, self);
+                } else if (slot == 2) {
+                    owner->send(0xcd30830a, self);
+                }
             }
         }
     }
 
-    if (list->active == 0) {
+    if (list->goalKind == 0) {
         return 1;
     }
     if (list->state == -1) {
@@ -2056,30 +2011,13 @@ s32 HazardTrackListUpdateAlt(HazardTrackActor* self, HazardTrackOwner* owner) {
         return 1;
     }
 
-    f32 dist;
-
-    if (list->active == 1) {
-        dist = OwnerValue((Owner*)self, (Vec3*)&list->items[0]);
-    } else if (list->active < 1 || list->active > 2) {
-        dist = -1.0f;
-    } else {
-        HazardTargetProbe probe;
-
-        if (list->items[0] == -1 || SendMsg(list->items[0], 0x400, &probe) == 0 ||
-            probe.object == 0) {
-            dist = -1.0f;
-        } else {
-            dist = fn_800AA050(self);
-        }
-    }
-
-    if (dist < list->limit) {
+    if (HazardGoalDistance(self, list) < list->limit) {
         owner->send(0x3147a953, self);
-        list->active = 0;
+        list->goalKind = 0;
         return 1;
     }
 
-    if (fn_800AA050(self) > 10000.0f) {
+    if (OwnerValue((Owner*)self, current) > 10000.0f) {
         self->unk268 = 4;
         list->state = -1;
         return 1;
@@ -2089,7 +2027,7 @@ s32 HazardTrackListUpdateAlt(HazardTrackActor* self, HazardTrackOwner* owner) {
         owner->send(0xe929adb6, self);
     } else {
         if (fn_80162940(self->pad894, 2) != 0 && fn_80162940(self->pad894, 8) != 0 &&
-            (f32)(u32)rand() / 32767.0f < self->reach5B8) {
+            self->reach5B8 > (f32)rand() / 32767.0f) {
             fn_80162610(self, self->pad894, 2);
         } else if (fn_80162940(self->pad894, 1) != 0 &&
                    fn_80162940(self->pad894, 4) != 0) {
@@ -2097,37 +2035,15 @@ s32 HazardTrackListUpdateAlt(HazardTrackActor* self, HazardTrackOwner* owner) {
         }
     }
 
-    s32 valid;
+    if (HazardGoalVisible(self, list)) {
+        if (list->goalKind == 2) {
+            int open;
 
-    if (list->active == 1) {
-        valid = FollowLineCheckPos(self, (float*)&list->items[0]);
-    } else if (list->active < 1 || list->active > 2) {
-        valid = 0;
-    } else {
-        HazardTargetProbe probe;
-
-        memset(&probe, 0, 0x20);
-        if (SendMsg(list->items[0], 0x400, &probe) == 0) {
-            valid = 0;
-        } else {
-            valid = FollowLineCheck(self, probe.object);
-        }
-    }
-
-    if (valid != 0) {
-        if (list->active == 2) {
-            String name;
-            HazardTypeQuery q;
-
-            q.size = 0;
-            q.hash = 0x33032fa9;
-            q.unk08 = 0;
-            q.value = 0;
-            if (SendMsg(list->items[0], 0x41e, &q) != 0) {
-                if (q.value == 0) {
-                    owner->send(0x30a0d567, self);
-                } else {
+            if (QueryNameSent(list->target, 0x33032FA9, &open)) {
+                if (open != 0) {
                     owner->send(0x6d5846fd, self);
+                } else {
+                    owner->send(0x30a0d567, self);
                 }
             }
         } else {
@@ -2136,16 +2052,7 @@ s32 HazardTrackListUpdateAlt(HazardTrackActor* self, HazardTrackOwner* owner) {
     }
 
     if (fn_800BAF40(self) == -1) {
-        if (list->active == 1) {
-            fn_800BC5A8(self, &list->items[0]);
-        } else if (list->active > 0 && list->active < 3) {
-            HazardTargetProbe probe;
-
-            memset(&probe, 0, 0x20);
-            if (SendMsg(list->items[0], 0x400, &probe) != 0) {
-                fn_800BC56C(self, probe.object);
-            }
-        }
+        HazardGoalMoveTo(self, list);
         if (fn_800BAF40(self) == -1) {
             owner->send(0xacbec0a8, self);
         }
@@ -2153,25 +2060,11 @@ s32 HazardTrackListUpdateAlt(HazardTrackActor* self, HazardTrackOwner* owner) {
     return 0;
 }
 
-// Layout of the auto-target list shared by the hazard's tracking callbacks.
-struct HazardAutoTargetList {
-    s32 unk00;    // 0x00
-    s32 active;   // 0x04
-    f32 limit;    // 0x08, distance at which the target is dropped
-    s32 target;   // 0x0C, handle of the tracked target
-    u8 pad10[0x08];
-    u32 state;  // 0x18
-    s32 handle; // 0x1C
-    s32 count;  // 0x20
-    f32 timer;  // 0x24
-    u32 flags;  // 0x28
-};
-
 // The tracked actor's message port plus the target list it keeps alive.
 struct HazardAutoTargetOwner {
     void (*send)(u32 msg, void* self);  // 0x00
     u8 pad04[0xDC];
-    HazardAutoTargetList* list;  // 0xE0
+    HazardTargetList* list;  // 0xE0
 };
 
 extern "C" void fn_800B2418(f32, void*, s32);
@@ -2186,39 +2079,30 @@ s32 HazardTrackListRefresh(HazardTrackActor* self, HazardAutoTargetOwner* owner)
         return 0;
     }
 
-    HazardAutoTargetList* list = owner->list;
-    s32 slot = fn_800B26B8();
+    s32 slot;
+    HazardTargetList* list;
     HazardTargetActor* target;
 
+    list = owner->list;
+    slot = fn_800B26B8(self);
     fn_800B261C(self, slot, &target);
     if (slot < 4 && (list->flags & 4) == 0 && fn_800B1EF4(self, slot) == 0) {
-        if (target == 0 || HazardCheckTarget((Owner*)self, target->handle) == 0) {
-            if (slot == 3) {
-                owner->send(0x3529a482, self);
-                fn_800B1F20(self, slot);
-            }
-        } else {
-            String name;
-            HazardTypeQuery q;
-
-            q.size = 0;
-            q.hash = 0x6c47d293;
-            q.unk08 = 0;
-            q.value = 0;
-            SendMsg(target->handle, 0x41e, &q);
-            s32 found = q.value;
+        if (target != 0 && HazardCheckTarget((Owner*)self, target->handle) != 0) {
+            int found;
+            QueryNameOut(&found, target->handle, 0x6C47D293);
 
             fn_800B1F20(self, slot);
             if ((fn_800B1ED4(self, slot) & 0x80) == 0 &&
-                (found == -1 || ((u32)found >> 24) != 1)) {
+                (found == -1 || (s32)((u32)found >> 24) != 1)) {
                 fn_800B1AB8(-1.0f, self, slot, 1);
             }
             if (fn_800B1ED4(self, slot) & 0x80) {
                 owner->send(0x7a16c04f, self);
             } else {
                 s32 team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)self)));
+                s32 other = PlayerTeam(HandleToPlayer(target->handle));
 
-                if (PlayerTeam(HandleToPlayer(target->handle)) != team) {
+                if (other != team) {
                     list->state = target->handle;
                     list->handle = target->handle;
                     if (slot == 1) {
@@ -2234,71 +2118,35 @@ s32 HazardTrackListRefresh(HazardTrackActor* self, HazardAutoTargetOwner* owner)
                     owner->send(0xcd30830a, self);
                 }
             }
+        } else if (slot == 3) {
+            owner->send(0x3529a482, self);
+            fn_800B1F20(self, slot);
         }
     }
 
-    if (list->active == 0) {
+    if (list->goalKind == 0) {
         return 1;
     }
     if (list->count > 0) {
         return 1;
     }
 
-    f32 dist;
-
-    if (list->active == 1) {
-        dist = OwnerValue((Owner*)self, (Vec3*)&list->target);
-    } else if (list->active < 1 || list->active > 2) {
-        dist = -1.0f;
-    } else {
-        HazardTargetProbe probe;
-
-        if (list->target == -1 || SendMsg(list->target, 0x400, &probe) == 0 ||
-            probe.object == 0) {
-            dist = -1.0f;
-        } else {
-            dist = OwnerValue((Owner*)self, probe.object);
-        }
-    }
-
-    if (dist < list->limit) {
+    if (HazardGoalDistance(self, list) < list->limit) {
         owner->send(0x3147a953, self);
-        list->active = 0;
+        list->goalKind = 0;
         RangeResetPending(self->pad270);
         return 1;
     }
 
-    s32 valid;
+    if (HazardGoalVisible(self, list)) {
+        if (list->goalKind == 2) {
+            int open;
 
-    if (list->active == 1) {
-        valid = FollowLineCheckPos(self, (float*)&list->target);
-    } else if (list->active < 1 || list->active > 2) {
-        valid = 0;
-    } else {
-        HazardTargetProbe probe;
-
-        memset(&probe, 0, 0x20);
-        if (SendMsg(list->target, 0x400, &probe) == 0) {
-            valid = 0;
-        } else {
-            valid = FollowLineCheck(self, probe.object);
-        }
-    }
-
-    if (valid != 0) {
-        if (list->active == 2) {
-            String name;
-            HazardTypeQuery q;
-
-            q.size = 0;
-            q.hash = 0x33032fa9;
-            q.unk08 = 0;
-            q.value = 0;
-            if (SendMsg(list->target, 0x41e, &q) != 0) {
-                if (q.value == 0) {
-                    owner->send(0x30a0d567, self);
-                } else {
+            if (QueryNameSent(list->target, 0x33032FA9, &open)) {
+                if (open != 0) {
                     owner->send(0x6d5846fd, self);
+                } else {
+                    owner->send(0x30a0d567, self);
                 }
             }
         } else {
@@ -2307,16 +2155,7 @@ s32 HazardTrackListRefresh(HazardTrackActor* self, HazardAutoTargetOwner* owner)
     }
 
     if (fn_800BAF40(self) == -1) {
-        if (list->active == 1) {
-            fn_800BC5A8(self, &list->target);
-        } else if (list->active > 0 && list->active < 3) {
-            HazardTargetProbe probe;
-
-            memset(&probe, 0, 0x20);
-            if (SendMsg(list->target, 0x400, &probe) != 0) {
-                fn_800BC56C(self, probe.object);
-            }
-        }
+        HazardGoalMoveTo(self, list);
         if (fn_800BAF40(self) == -1) {
             owner->send(0xacbec0a8, self);
         }
@@ -2332,11 +2171,11 @@ s32 HazardTrackSlotStart(HazardTrackActor* self, HazardAutoTargetOwner* owner) {
     }
 
     s32 slot;
-    HazardAutoTargetList* list;
+    HazardTargetList* list;
     HazardTargetActor* target;
 
     list = owner->list;
-    slot = fn_800B26B8();
+    slot = fn_800B26B8(self);
     fn_800B261C(self, slot, &target);
     if (slot == 1) {
         if (fn_800B1EF4(self, slot) == 0) {
@@ -2347,7 +2186,7 @@ s32 HazardTrackSlotStart(HazardTrackActor* self, HazardAutoTargetOwner* owner) {
         }
         fn_800B2454(self, slot);
     }
-    if (list->active != 0) {
+    if (list->goalKind != 0) {
         return 1;
     }
     return 0;
@@ -2442,7 +2281,7 @@ void FollowSetTargetVec(void* range, Vec3* vec);
 // Restarts the hazard's target tracking in mode 1: resets the target list,
 // re-enables the tracking helper and resolves the current target's object.
 s32 HazardTargetStartTrack(HazardTrackActor* self, HazardAutoTargetOwner* owner) {
-    HazardAutoTargetList* list;
+    HazardTargetList* list;
 
     if (self == 0) {
         return 0;
@@ -2453,15 +2292,22 @@ s32 HazardTargetStartTrack(HazardTrackActor* self, HazardAutoTargetOwner* owner)
     ConditionUpdateBit(self->pad270, 3, 1);
     ConditionUpdateBit(self->pad270, 4, 0);
     self->unk288 = 3;
-    if (list->active == 1) {
-        FollowSetTargetVec(self->pad270, (Vec3*)&list->target);
-    } else if (list->active > 1 && list->active < 3) {
-        HazardTargetProbe probe;
+    switch (list->goalKind) {
+    case 2: {
+        Msg400 q;
 
-        memset(&probe, 0, 0x20);
-        if (SendMsg(list->target, 0x400, &probe) != 0) {
-            FollowSetTargetObj(self->pad270, probe.object);
+        memset(&q, 0, sizeof(q));
+        if (SendMsg(list->target, 0x400, &q) != 0) {
+            FollowSetTargetObj(self->pad270, q.actor);
         }
+        break;
+    }
+    case 1:
+        FollowSetTargetVec(self->pad270, &list->pos);
+        break;
+    case 0:
+    default:
+        break;
     }
     return 1;
 }
@@ -2538,7 +2384,7 @@ s32 HazardTrackStateMsg(void* self, s32 msg, void* p, s32 set) {
             list->pos.x = ((f32*)data)[0];
             list->pos.y = ((f32*)data)[1];
             list->pos.z = ((f32*)data)[2];
-            list->active = 1;
+            list->goalKind = 1;
             return 1;
         case 0x33fa508:
             list->limit = *(f32*)data;
@@ -2547,7 +2393,7 @@ s32 HazardTrackStateMsg(void* self, s32 msg, void* p, s32 set) {
             HazardMsgData notify;
 
             list->target = *data;
-            list->active = 2;
+            list->goalKind = 2;
             SendMsg(list->target, 0x400, &notify);
             return 1;
         }
@@ -2618,7 +2464,7 @@ struct HazardStateFns {
 // current state, 0x18/0x1C hold a requested transition.
 struct HazardTrackStateList {
     s32 index;    // 0x00, index into lbl_8039F528
-    s32 active;   // 0x04
+    s32 goalKind; // 0x04
     f32 speed;    // 0x08
     s32 target;   // 0x0C, -1 while there is no target
     u8 pad10[0x08];
@@ -2662,7 +2508,7 @@ static inline s32 HazardTrackStatePick(void* owner, HazardTrackStateActor* self)
     }
 
     HazardTrackStateList* list = self->list;
-    if (list->active == 0) {
+    if (list->goalKind == 0) {
         return 0;
     }
 
@@ -2738,7 +2584,7 @@ void HazardTrackStateInit(void* owner, void* p) {
     float speed = 1000.0f;
     list->index = 0;
     list->target = -1;
-    list->active = 0;
+    list->goalKind = 0;
     list->speed = speed;
     list->state = -1;
     list->queued = -1;
