@@ -1,6 +1,11 @@
 // u_8009DE94.cpp: matrix/euler helpers and the AI agent ("NeoAgent") table code (0x8009DE94-0x800A6F18).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 struct Mtx34 { float m[12]; };
 struct Vec3 { float x, y, z; };
 struct PlaceF;
@@ -2249,7 +2254,7 @@ int AINeoAgentSaveLoad(NeoAgentStream* s)
     if (fn_800B4690(s) == 0) {
         return 0;
     }
-    if (!AINeoChunkTag(s, "AINeoAgentSAVE", 0x10)) {
+    if (!AINeoChunkTag(s, "[AINeoAgentSAVE]", 0x10)) {
         return 1;
     }
     hdr = (NeoAgentSaveHeader*)s->cur;
@@ -2260,7 +2265,7 @@ int AINeoAgentSaveLoad(NeoAgentStream* s)
         return 1;
     }
     for (i = 0; i < hdr->dynamicCount; i++) {
-        if (!AINeoChunkTag(s, "AINeoAgentRTLP", 0x38)) {
+        if (!AINeoChunkTag(s, "[AINeoAgentRTLP]", 0x38)) {
             return 1;
         }
         chunk = s->cur;
@@ -2275,7 +2280,7 @@ int AINeoAgentSaveLoad(NeoAgentStream* s)
     total = hdr->staticCount + hdr->dynamicCount;
     offset = 0;
     for (i = 0; i < total; i++) {
-        if (!AINeoChunkTag(s, "AINeoAgentDATA", 0x120)) {
+        if (!AINeoChunkTag(s, "[AINeoAgentDATA]", 0x120)) {
             return 1;
         }
         rec = (NeoAgentRecord*)s->cur;
@@ -2399,7 +2404,7 @@ int AINeoAgentSaveWrite(NeoAgentStream* s)
         return 1;
     }
 
-    tag = AINeoNameHash("AINeoAgentSAVE");
+    tag = AINeoNameHash("[AINeoAgentSAVE]");
     AINeoStreamWrite(s, &tag, 4);
     hdr = (NeoAgentSaveHeader*)s->cur;
     s->end += 0xC;
@@ -2420,7 +2425,7 @@ int AINeoAgentSaveWrite(NeoAgentStream* s)
             s->error = 0;
             return 1;
         }
-        tag = AINeoNameHash("AINeoAgentRTLP");
+        tag = AINeoNameHash("[AINeoAgentRTLP]");
         AINeoStreamWrite(s, &tag, 4);
         AINeoStreamWrite(s, (unsigned char*)agent + 0xC8, 0x34);
     }
@@ -2437,7 +2442,7 @@ int AINeoAgentSaveWrite(NeoAgentStream* s)
             s->error = 0;
             return 1;
         }
-        tag = AINeoNameHash("AINeoAgentDATA");
+        tag = AINeoNameHash("[AINeoAgentDATA]");
         AINeoStreamWrite(s, &tag, 4);
         rec = (NeoAgentRecord*)s->cur;
         s->end += 0x11C;
@@ -2785,7 +2790,7 @@ extern "C" int fn_800A3210(NeoAgent* agent)
                 ps[6] = 0;
             }
 
-            DebugPrintf("copying dead guy %08x to %08x ",
+            DebugPrintf("copying dead guy %08x to %08x\n",
                         *(int*)((char*)agent + 0x38),
                         *(int*)((char*)dst + 0x38));
         }
@@ -2923,7 +2928,7 @@ extern int lbl_804D4798;            // global AI detail level
 extern int lbl_804D479C;            // detail level at the last switch
 extern int gNeoAgentDynamicCount;            // number of dynamic agents
 extern int gNeoAgentCursor;   // round-robin agent cursor
-extern int lbl_80449098[];          // per-agent allocated bitmap
+extern unsigned int lbl_80449098[];          // per-agent allocated bitmap
 extern const float lbl_804D6BD4;          // flatline threshold
 
 extern const float lbl_804D6BC8;          // 2^31, constant used by the raw hits
@@ -2979,55 +2984,51 @@ int NeoAgentUpdate(AgentSlot* agent, float dt);
 // level's screen filter in sync.
 void NeoAgentFrameUpdate(float dt)
 {
-    AgentStateCounts counts;
-    AgentSlot* agent;
     int i;
-    int index;
-    unsigned int next;
+    AgentStateCounts counts = lbl_803443A0;
 
-    counts = lbl_803443A0;
     lbl_804D4798 = 4;
-    if (!fn_800BA7F4())
+    if (fn_800BA7F4() == 0) {
         return;
-    if (gNeoAgentDynamicCount > 0x90)
+    }
+    if (gNeoAgentDynamicCount > 0x90) {
         return;
-
-    index = 0;
-    for (i = 0; i < gNeoAgentExtraCount + 0x10; i++) {
-        agent = (AgentSlot*)((char*)lbl_804D47D0 + index);
-        agent->f914 = 0;
-        if ((agent->flags & 0x400) == 0) {
-            NeoAgentUpdate(agent, dt);
-            if (fn_800BA7FC(0x34)) {
-                int state = agent->state;
-                if (state == 2) {
-                    if (lbl_804D6BD4 <= agent->f13C)
-                        counts.v[2]++;
-                    else
-                        counts.v[1]++;
-                } else if ((unsigned int)state < 8) {
-                    counts.v[state]++;
-                }
-            }
-        } else {
-            agent->flags &= ~0x400u;
-        }
-        index += 0x928;
     }
 
-    index = fn_800BA84C(4);
-    if (index >= 0 && index < gNeoAgentExtraCount + 0x10) {
-        agent = (AgentSlot*)((char*)lbl_804D47D0 + index * 0x928);
-        if (fn_800BA7FC(0x38)) {
-            ScreenPrintf("%0.02f %0.02f %0.02f\n", (double)agent->posX, (double)agent->posY,
-                        (double)agent->posZ);
+    for (i = 0; i < gNeoAgentExtraCount + 0x10; i++) {
+        AgentSlot* agent = &lbl_804D47D0[i];
+        agent->f914 = 0;
+        if (agent->flags & 0x400) {
+            agent->flags &= ~0x400;
+        } else {
+            NeoAgentUpdate(agent, dt);
+            if (fn_800BA7FC(0x34) != 0) {
+                switch (agent->state) {
+                case 2:
+                    if (agent->f13C < lbl_804D6BD4) {
+                        counts.v[1]++;
+                    } else {
+                        counts.v[2]++;
+                    }
+                    break;
+                default:
+                    counts.v[agent->state]++;
+                    break;
+                }
+            }
         }
-        if (fn_800BA7FC(0x39)) {
-            ScreenPrintf("%0.02f %0.02f %0.02f\n", (double)agent->f24C, (double)agent->f254,
-                        (double)agent->f250);
+    }
+
+    int selected = fn_800BA84C(4);
+    if (selected >= 0 && selected < gNeoAgentExtraCount + 0x10) {
+        AgentSlot* agent = &lbl_804D47D0[selected];
+        if (fn_800BA7FC(0x38) != 0) {
+            ScreenPrintf("%0.02f %0.02f %0.02f\n", agent->posX, agent->posY, agent->posZ);
         }
-        if (fn_800BA7FC(0x3A)) {
-            // Local name table: retail copies its initializer (0x803443C0) to the stack.
+        if (fn_800BA7FC(0x39) != 0) {
+            ScreenPrintf("%0.02f %0.02f %0.02f\n", agent->f254, agent->f24C, agent->f250);
+        }
+        if (fn_800BA7FC(0x3A) != 0) {
             const char* names[8] = {
                 "Asleep", "Awake", "Doze", "Braindead", "Dying", "Flatline", "Dead", "Broken",
             };
@@ -3035,49 +3036,43 @@ void NeoAgentFrameUpdate(float dt)
         }
     }
 
-    next = gNeoAgentCursor;
+    // The next allocated agent gets the expensive checks on the next frame.
     if (gNeoAgentDynamicCount > 0) {
-        int count = gNeoAgentExtraCount + 0x10;
-        unsigned int cur = (gNeoAgentCursor + 1) % count;
+        int cur = (gNeoAgentCursor + 1) % (gNeoAgentExtraCount + 0x10);
         while (cur != gNeoAgentCursor) {
-            next = cur;
-            if (lbl_80449098[(int)cur / 32] & (1 << ((int)cur & 31)))
+            if (BitTest(lbl_80449098, cur)) {
+                gNeoAgentCursor = cur;
                 break;
-            cur = (cur + 1) % count;
+            }
+            cur = (cur + 1) % (gNeoAgentExtraCount + 0x10);
         }
     }
-    gNeoAgentCursor = next;
 
-    if (lbl_804D4798 < 2 && lbl_804D479C > 1)
+    if (lbl_804D4798 <= 1 && lbl_804D479C > 1) {
         ActorPlayAnim(0x2000000, 0xd4025a1b, 0x30000000);
+    }
     if (lbl_804D4798 != lbl_804D479C) {
         lbl_804D479C = lbl_804D4798;
-        switch (lbl_804D4798) {
-        case 0:
+        if (lbl_804D479C == 0) {
             ActorPlayAnim(0x23000000, 0xb0f4705f, 0x13000000);
-            break;
-        case 1:
+        } else if (lbl_804D479C == 1) {
             ActorPlayAnim(0x23000000, 0x34b5171a, 0x13000000);
-            break;
-        case 2:
+        } else if (lbl_804D479C == 2) {
             ActorPlayAnim(0x23000000, 0x3e2ebe98, 0x13000000);
-            break;
-        case 3:
+        } else if (lbl_804D479C == 3) {
             ActorPlayAnim(0x23000000, 0x82640e55, 0x13000000);
-            break;
-        case 4:
+        } else if (lbl_804D479C == 4) {
             ActorPlayAnim(0x23000000, 0x6af713df, 0x13000000);
-            break;
         }
     }
 
-    if (fn_800BA7FC(0x34)) {
-        // Second copy of the table (initializer at 0x803443E0).
+    if (fn_800BA7FC(0x34) != 0) {
         const char* names[8] = {
             "Asleep", "Awake", "Doze", "Braindead", "Dying", "Flatline", "Dead", "Broken",
         };
-        for (i = 0; i < 8; i++)
+        for (i = 0; i < 8; i++) {
             ScreenPrintf("%s:  %i\n", names[i], counts.v[i]);
+        }
     }
 }
 
