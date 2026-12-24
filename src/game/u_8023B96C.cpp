@@ -491,20 +491,6 @@ void RulesDraw(Game* g, int sel) {
 
     if (lbl_804D5480 != 0 && sel == -1) {
         switch (lbl_804A28A0.phase) {
-        case 2:
-            if (lbl_804D5494 == 0) {
-                if (lbl_804D548C == 1) {
-                    lbl_804D548C = 0;
-                    for (i = 0; i < g->count; i++) {
-                        SendVar(fn_800FD6EC(i), 0xDE3EAAD7, 1);
-                    }
-                }
-                lbl_804D5494 = 1;
-            }
-            if (lbl_803BE310.timed != 0) {
-                fn_801403D0(lbl_804A28A0.timeLeft, 0, 0);
-            }
-            break;
         case 0:
             if (lbl_804D5488 == 0) {
                 lbl_804D5488 = 1;
@@ -540,6 +526,20 @@ void RulesDraw(Game* g, int sel) {
                 DebugText((const char*)StrFindKeySkip(0xBAAC35AB));
             }
             break;
+        case 2:
+            if (lbl_804D5494 == 0) {
+                if (lbl_804D548C == 1) {
+                    lbl_804D548C = 0;
+                    for (i = 0; i < g->count; i++) {
+                        SendVar(fn_800FD6EC(i), 0xDE3EAAD7, 1);
+                    }
+                }
+                lbl_804D5494 = 1;
+            }
+            if (lbl_803BE310.timed != 0) {
+                fn_801403D0(lbl_804A28A0.timeLeft, 0, 0);
+            }
+            break;
         case 3:
             if (lbl_804D5484 == 1) {
                 lbl_804D5484 = 0;
@@ -552,7 +552,7 @@ void RulesDraw(Game* g, int sel) {
             u32 h = fn_800FD6EC(i);
 
             if ((h >> 24) == 2) {
-                int pos[3];
+                int pos[4];
                 int score;
                 float* col;
 
@@ -567,14 +567,14 @@ void RulesDraw(Game* g, int sel) {
                     score = (int)StatGet(0xE2D6A9C0, 1, team);
                 }
                 switch (i) {
-                case 2:
-                    fn_8013E998(0x1D65CCEC, pos);
-                    break;
                 case 0:
                     fn_8013E998(0x4DA3732E, pos);
                     break;
                 case 1:
                     fn_8013E998(0xB584A00D, pos);
+                    break;
+                case 2:
+                    fn_8013E998(0x1D65CCEC, pos);
                     break;
                 case 3:
                     fn_8013E998(0x8546F9CB, pos);
@@ -593,7 +593,7 @@ void RulesDraw(Game* g, int sel) {
                 TextBegin();
                 TextSetColor((int)(255.0f * col[0]) & 0xFF, (int)(255.0f * col[1]) & 0xFF,
                              (int)(255.0f * col[2]) & 0xFF, 0xFF);
-                TextSizeScaled(pos[2]);
+                TextSizeScaled(pos[3]);
                 DebugTextPos(pos[0], pos[1], 2);
                 DebugText("%02d", score);
             }
