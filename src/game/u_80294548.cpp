@@ -923,8 +923,39 @@ extern "C" int fn_80296168(int msg, void* p) {
     }
     return 1;
 }
-// TODO (not drafted yet, 0x14C bytes at 0x802962FC)
-// fn_802962FC
+// Animation-end handler while the carrier puts its host down: the host leaves its behaviour, plays its own animation
+// once (condition 10), and the state table moves on to the next state.
+extern "C" int fn_802962FC(int msg, void* p) {
+    if (p == 0) {
+        return 0;
+    }
+    Owner* o = (Owner*)p;
+    switch (msg) {
+    case 0x1B83833F: {
+        Owner* carried;
+        CarrierData* d;
+        CarrierBehState* bs = (CarrierBehState*)o->state;
+
+        d = (CarrierData*)o->unk134;
+        carried = d->owner;
+        if (bs->unk30 == 2 && fn_8016325C(&carried->beh) != 0) {
+            fn_80162610(carried, &carried->beh, 0x1B83833F);
+        }
+        d->hosted = 0;
+        ((CarrierBehState*)o->state)->flags &= ~4;
+        bs->unk18 = 2;
+        bs->unk30 = 0;
+        if (HasCondition(carried->conditions, 10) == 0) {
+            ConditionSetBit(carried->conditions, 10, 1);
+            ActorPlayAnim(carried->id, 0xDC04E3D5, carried->id);
+        }
+        lbl_803C2CE0[d->state].leave(o, d->next);
+        lbl_803C2CE0[d->next].enter(o);
+        break;
+    }
+    }
+    return 1;
+}
 // Message handler of the carrier's state table: attack and spike commands.
 extern "C" int fn_80296448(int msg, void* p) {
     Owner* o = (Owner*)p;
