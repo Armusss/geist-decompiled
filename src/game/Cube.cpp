@@ -619,6 +619,20 @@ static inline void Ortho2D(float t, float b, float l, float r) {
     lbl_804D4038 = 0;
 }
 
+// Ortho2D over the unit square. A copy of Ortho2D with the two matrices declared the other way round: the callers
+// (fn_800067F8, fn_80007400, fn_8000761C) have retail's stack order only so, fn_80008CA4/D10 only the other way.
+static inline void Begin2DUnit() {
+    Mtx44 m;
+    Mtx44 id;
+
+    C_MTXOrtho(m, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, -1.0f);
+    GXSetProjection(m, GX_ORTHOGRAPHIC);
+    PSMTX44Identity(id);
+    GXLoadPosMtxImm((float(*)[4])id, 0);
+    GXSetCurrentMtx(0);
+    lbl_804D4038 = 0;
+}
+
 // Draw2DBegin640x480
 extern "C" void fn_80008CA4(void) { Ortho2D(480.0f, 0.0f, 0.0f, 640.0f); }
 
@@ -1074,15 +1088,7 @@ extern "C" void fn_800067F8(void) {
             GfxSetVtxDesc(2);
             GfxSetMaterial(0);
             CubeTevOneStageTextured();
-            // written out: retail's stack order differs from what inlining Ortho2D gives here
-            Mtx44 id;
-            Mtx44 ortho;
-            C_MTXOrtho(ortho, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, -1.0f);
-            GXSetProjection(ortho, GX_ORTHOGRAPHIC);
-            PSMTX44Identity(id);
-            GXLoadPosMtxImm((float(*)[4])id, 0);
-            GXSetCurrentMtx(0);
-            lbl_804D4038 = 0;
+            Begin2DUnit();
             GXSetAlphaUpdate(GX_FALSE);
             GXSetColorUpdate(GX_TRUE);
             GfxSetCullMode(0);
@@ -1159,8 +1165,59 @@ extern "C" void fn_80006D2C(int mode, int bright) {
     lbl_804D411C += 5;
 }
 // TODO (not drafted yet, 0x1AC bytes at 0x80007254): fn_80007254
-// TODO (not drafted yet, 0x21C bytes at 0x80007400): fn_80007400
-// TODO (not drafted yet, 0x200 bytes at 0x8000761C): fn_8000761C
+extern "C" int fn_80010448(int id, int a);
+
+// A screen rectangle in unit coordinates.
+struct UnitRect {
+    float x0, y0, x1, y1;
+};
+
+// Fills count rectangles of the screen with black (z = 0.1).
+extern "C" void fn_80007400(int count, UnitRect* rects) {
+    int verts = count * 4;
+
+    GfxSetVtxDesc(2);
+    GfxSetMaterial(0);
+    Begin2DUnit();
+    fn_80010448(-3, 0);
+    GXBegin(GX_QUADS, GX_VTXFMT2, verts);
+    for (int i = count; i != 0; i--) {
+        GXPosition3f32(rects->x0, rects->y0, 0.1f);
+        GXColor4u8(0, 0, 0, 0xFF);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXPosition3f32(rects->x0, rects->y1, 0.1f);
+        GXColor4u8(0, 0, 0, 0xFF);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXPosition3f32(rects->x1, rects->y1, 0.1f);
+        GXColor4u8(0, 0, 0, 0xFF);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXPosition3f32(rects->x1, rects->y0, 0.1f);
+        GXColor4u8(0, 0, 0, 0xFF);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXTexCoord2f32(0.0f, 0.0f);
+        rects++;
+    }
+}
+// Draws count black line segments (two points each) over the screen.
+extern "C" void fn_8000761C(int count, float (*points)[2]) {
+    GfxSetVtxDesc(2);
+    GfxSetMaterial(0);
+    Begin2DUnit();
+    fn_80010448(-3, 0);
+    int verts = count * 2;
+    GXSetLineWidth(6, GX_TO_ZERO);
+    GXBegin(GX_LINES, GX_VTXFMT2, verts);
+    for (int i = verts; i != 0; i--) {
+        GXPosition3f32((*points)[0], (*points)[1], 0.1f);
+        GXColor4u8(0, 0, 0, 0xFF);
+        GXTexCoord2f32(0.0f, 0.0f);
+        GXTexCoord2f32(0.0f, 0.0f);
+        points++;
+    }
+}
 //@@8000781C
 // Debug text output, compiled out in retail (the body is empty; only the varargs spill remains).
 void DebugPrintf(const char* fmt, ...)
