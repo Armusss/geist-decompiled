@@ -660,7 +660,7 @@ static inline int ItemUseRoll(EventOwner* owner, int percent)
         return 0;
     }
     handle = fn_8011D7E4(owner, 0);
-    if ((handle >> 24) == 0x13 && SendMsg(handle, 0x400, &reply) != 0 &&
+    if ((int)(handle >> 24) == 0x13 && SendMsg(handle, 0x400, &reply) != 0 &&
         reply.actor != 0 && OwnerIsFollowing(reply.actor) == 0) {
         return 1;
     }
@@ -678,15 +678,17 @@ static inline int ItemUseRoll(EventOwner* owner, int percent)
 
 // Fetches the owner's and the target's eye positions and asks the line-of-sight
 // query whether the owner can see the target.
-static inline int ItemCanSeeTarget(EventOwner* owner, EventOwner* target)
+static inline int ItemCanSeeTarget(EventOwner* owner, Msg400* reply)
 {
     TargetFilter filter = owner->filter;
+    EventOwner* target;
     AssetQuery query;
     TwoPositions pos;
 
     if (filter == 0) {
         filter = IsSameTeamOtherActor;
     }
+    target = (EventOwner*)reply->actor;
     query.asset = AssetFind(0xF1754BF2, 0x21C5E0);
     if (SendMsg(owner->handle, 0x411, &query) != 0) {
         pos.a[0] = query.posX;
@@ -752,7 +754,7 @@ int HandleItemActionEvent(void* arg)
             return 0;
         }
         if (OwnerValue((Owner*)owner, reply.actor) <= 2000.0f) {
-            if (ItemCanSeeTarget(owner, (EventOwner*)reply.actor) == 0) {
+            if (ItemCanSeeTarget(owner, &reply) == 0) {
                 skip = 1;
             } else {
                 info->type = 0;
@@ -787,7 +789,7 @@ int HandleItemActionEvent(void* arg)
         return 0;
     }
     if (((StateMachine*)owner->state)->state == 0x362FC3C7) {
-        if (ItemCanSeeTarget(owner, (EventOwner*)reply.actor) == 0) {
+        if (ItemCanSeeTarget(owner, &reply) == 0) {
             skip = 1;
         }
     }
