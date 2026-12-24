@@ -1116,7 +1116,7 @@ void fn_8004320C(PlaceF* src, Mtx34* dst);
 void fn_80009324(Mtx34* view, int mode);
 int fn_80010448(int tex, int mode);
 void fn_80010330(int tex, int mode);
-void fn_800F1138(int a, float* v, void (*cb)(Actor*));
+void fn_800F1138(int a, float* v, void (*cb)(Actor*), Actor* arg);
 void fn_8000F874(void);
 }
 void CrouchDrawA(Actor* a);
@@ -1132,16 +1132,16 @@ void CrouchSpawnFx(Actor* a, int kind) {
     v[2] = (float)a->pos.z;
     switch (kind) {
     case 1:
-        fn_800F1138(lbl_804D3354, v, CrouchDrawA);
+        fn_800F1138(lbl_804D3354, v, CrouchDrawA, a);
         break;
     case 2:
-        fn_800F1138(lbl_804D3354, v, CrouchDrawB);
+        fn_800F1138(lbl_804D3354, v, CrouchDrawB, a);
         break;
     case 3:
-        fn_800F1138(lbl_804D3354, v, CrouchDrawC);
+        fn_800F1138(lbl_804D3354, v, CrouchDrawC, a);
         break;
     default:
-        fn_800F1138(lbl_804D3354, v, CrouchDrawD);
+        fn_800F1138(lbl_804D3354, v, CrouchDrawD, a);
         break;
     }
 }
@@ -1239,7 +1239,9 @@ void CrouchDrawA(Actor* a) {
         for (i = 0; i < 60; i++) {
             float f = (float)(600 - i * 10) / 600.0f;
             float w = fn_800A1394(90.0f * f);
-            float lift = w * (s * (192.0f * (w * w)));
+            float lift = 192.0f * (w * w);
+            lift *= s;
+            lift *= w;
             float ang = phase + (float)(i * 10);
             float q = fn_800A1394(90.0f * (f * s));
             q = q * q;
