@@ -1549,13 +1549,75 @@ void ExtrasListDraw(u32 sel, int count, int (*iconFn)(u32), int alpha, u32 table
     }
 }
 
-// Shows the 3D model of the selected extra with the given alpha.
+struct Vec3 {
+    float x, y, z;
+};
+
+// The lights of a model draw message (same layout as in u_80161FF4 and FearActor).
+struct ModelLight {
+    int type;                 // 0x00
+    float range;              // 0x04
+    float angle;              // 0x08
+    int applyAlpha;           // 0x0C
+    float color[4];           // 0x10
+    Vec3 origin;              // 0x20
+    Vec3 dir;                 // 0x2C
+    int unk38;                // 0x38
+};
+
+struct ModelLights {
+    int applyAmbient;         // 0x000
+    u8 ambient[4];            // 0x004
+    int count;                // 0x008
+    int applySpecular;        // 0x00C
+    u8 specular[4];           // 0x010
+    Vec3 specDir;             // 0x014
+    ModelLight light[8];      // 0x020
+};                            // size 0x200
+
+// Message 0: draw the model.
+struct ModelDrawMsg {
+    int unk00[4];             // 0x00
+    ModelLights lights;       // 0x10
+};                            // size 0x210
+
+// Shows the 3D model of the selected extra with the given alpha, lit by one white light.
 void ExtrasModelShow(int model, u8 alpha) {
     if (fn_80007138() == 0 && model != 0) {
-        int msg[0x88];
+        ModelDrawMsg msg;
+        Vec3 dir = { 0.1f, -0.5f, -0.4f };
+
+        msg.lights.applyAmbient = 1;
+        msg.lights.ambient[0] = 0x80;
+        msg.lights.ambient[1] = 0x80;
+        msg.lights.ambient[2] = 0x80;
+        msg.lights.ambient[3] = 0xFF;
+        msg.lights.applySpecular = 1;
+        msg.lights.specular[0] = alpha;
+        msg.lights.specular[1] = alpha;
+        msg.lights.specular[2] = alpha;
+        msg.lights.specular[3] = alpha;
+        msg.lights.count = 1;
+        msg.lights.light[0].type = 0;
+        msg.lights.light[0].applyAlpha = 0;
+        msg.lights.light[0].color[0] = 1.0f;
+        msg.lights.light[0].color[1] = 1.0f;
+        msg.lights.light[0].color[2] = 1.0f;
+        msg.lights.light[0].color[3] = 1.0f;
+        msg.lights.light[0].unk38 = -0x20;
+        msg.lights.light[0].dir.x = dir.x;
+        msg.lights.light[0].dir.y = dir.y;
+        msg.lights.light[0].dir.z = dir.z;
+        msg.lights.light[0].origin.x = 0.0f;
+        msg.lights.light[0].origin.y = 0.0f;
+        msg.lights.light[0].origin.z = 0.0f;
+        msg.lights.light[0].range = 16384.0f;
+        msg.lights.specDir.x = dir.x;
+        msg.lights.specDir.y = dir.y;
+        msg.lights.specDir.z = dir.z;
         fn_800C6834(gExtrasCam);
         fn_800C5FB4(gExtrasZoom, 0);
-        SendMsg(model, 0, msg);
+        SendMsg(model, 0, &msg);
         DeferFlush3();
         DeferFlush4();
         fn_80009E10();
