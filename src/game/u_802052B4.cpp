@@ -157,6 +157,13 @@ struct MsgC02 {
 };
 
 // Payload of light message 0xC15.
+// String tables unreferenced in the DOL, but their strings open this file's pool at 0x80349508 (the
+// "gunopen" literal is at +0x61 and "Light_Off" at +0x57, before any code that uses them).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+static const char* sGunNames[] = {"Security Camera", "Light_Off"};
+
 struct MsgC15 {
     u32 unk00;      // 0x00
     s32 fx;         // 0x04
@@ -1248,9 +1255,9 @@ int TurretQueryState(void* data)
     case 0xAD8576FA:
         {
             String s;
-            fn_8028BF80(&s, "Yaw: %f Pitch: %f", beh->rot.z, beh->rot.x);
+            fn_8028BF80(&s, "Yaw: %f\nPitch: %f\n", beh->rot.z, beh->rot.x);
             fn_8028C188(&msg->value, s.mData, s.mLength);
-            fn_8028BF80(&s, "axis: %d, %d", self->mat[0], self->mat[1]);
+            fn_8028BF80(&s, "axis: %d, %d\n", self->mat[0], self->mat[1]);
             fn_8028C188(&msg->value, s.mData, s.mLength);
         }
         return fn_8020DF98(data);
@@ -1286,6 +1293,69 @@ extern "C" int fn_800398A8(const char* name);
 extern "C" int fn_8020DD08(void* data);
 void ModelNodeSetup(int model, int node, int a, int b);
 
+// Retail reloads self->beh inside this block and tests pointers/targets again in the next two: inline helpers.
+static inline void TurretPlayOpen(Actor* self)
+{
+    TurretBeh* beh = self->beh;
+
+    FxStart(FxFind("gunopen"), 0, 0);
+    beh->unk44 = 0;
+
+    MsgC10 m;
+    m.id = self->cls->data[0x13];
+    m.unk08 = 0;
+    m.unk0c = 0x10;
+    m.unk10 = 0x1000;
+    m.fn = (void*)TurretGunStateMsg;
+    m.owner = self;
+    SendMsg(self->id, 0xC10, &m);
+
+    if (beh->field0c != -1) {
+        m.fn = (void*)self->id;
+        m.owner = 0;
+        SendMsg(beh->field0c, 0xC04, &m);
+    }
+}
+
+static inline void TurretSendC14(s32 target, u32 id, u32 hash)
+{
+    if (target != -1) {
+        MsgC14Cmd m;
+        m.id = id;
+        m.hash = hash;
+        m.unk04 = 0;
+        SendMsg(target, 0xC14, &m);
+    }
+}
+
+static inline int TurretSetOwner(Actor* self, s32 owner)
+{
+    if (self != 0) {
+        TurretBeh* beh = self->beh;
+        if (beh != 0) {
+            if ((s32)beh->ownerId == owner) {
+                return 1;
+            }
+            beh->ownerId = owner;
+            if ((s32)beh->ownerId != 0 && (s32)beh->ownerId != -1) {
+                beh->mode = 2;
+                ModelNodeSetup(self->model, fn_800398A8("Light_On"), 0, 1);
+                ModelNodeSetup(self->model, fn_800398A8("Light_Off"), 1, 1);
+            } else {
+                beh->mode = 1;
+                beh->ownerId = 0;
+                ModelNodeSetup(self->model, fn_800398A8("Light_On"), 1, 1);
+                ModelNodeSetup(self->model, fn_800398A8("Light_Off"), 0, 1);
+                if (self != 0 && self->beh != 0) {
+                    self->beh->unk44 = 1;
+                }
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
 // Gun command handler (message 0x41d): opens/closes the gun, changes its owner
 // and answers state queries.
 int TurretGunCommand(void* data)
@@ -1293,40 +1363,51 @@ int TurretGunCommand(void* data)
     TurretCmd* msg = (TurretCmd*)data;
     Actor* self = msg->self;
     TurretBeh* beh = self->beh;
-    s32 state;
 
     if (fn_80019F88(data, self) != 0) {
         return 1;
     }
 
     switch (msg->cmd) {
-    case 0x032C46E5:
-        beh->f3c = (float)msg->value;
-        return 1;
-
-    case 0xF8C4B41D:
-        state = beh->state;
-        if (state == 0) {
+    case 0x084505BB:
+        if (beh->state == 0) {
             return 1;
         }
-        if (msg->value == 1 && state != 2) {
+        if (msg->value == 1 && beh->state != 1) {
+            if (beh->state != 2 &&
+                (fn_8008EBE0(self->stream, 0) != self->cls->data[0x13] ||
+                 fn_8008EA9C(self->stream, 0) != 1)) {
+                TurretPlayOpen(self);
+            }
+            beh->state = 1;
+            beh->flags |= 8;
+            return 1;
+        }
+        if (msg->value == 0 && beh->state == 1) {
+            beh->state = 2;
+            beh->flags &= ~8;
+            return 1;
+        }
+        break;
+
+    case 0xF8C4B41D:
+        if (beh->state == 0) {
+            return 1;
+        }
+        if (msg->value == 1 && beh->state != 2) {
             beh->state = 3;
             beh->f38 = 3001.0f;
-            if (beh->field0c != -1 && (beh->field0c >> 24) == 2) {
-                MsgC14Cmd m;
-                m.unk04 = 0;
-                m.id = self->id;
-                m.hash = 0x771E036F;
-                SendMsg(beh->field0c, 0xC14, &m);
+            if (beh->field0c != -1 && (int)((u32)beh->field0c >> 24) == 2) {
+                TurretSendC14(beh->field0c, self->id, 0x771E036F);
             }
             return 1;
         }
-        if (msg->value == 0 && state != 5) {
+        if (msg->value == 0 && beh->state != 5) {
             beh->state = 4;
             if (beh->field0c == -1) {
                 beh->f38 = 3001.0f;
             } else {
-                beh->f38 = 5e+03f;
+                beh->f38 = 5000.0f;
             }
             beh->flags &= ~8;
             return 1;
@@ -1334,74 +1415,15 @@ int TurretGunCommand(void* data)
         break;
 
     case 0x93116591:
-        self = msg->self;
-        if (self == 0) {
-            return 0;
-        }
-        beh = self->beh;
-        if (beh == 0) {
-            return 0;
-        }
-        if (beh->ownerId == (u32)msg->value) {
-            return 1;
-        }
-        beh->ownerId = (u32)msg->value;
-        if (beh->ownerId == 0 || beh->ownerId == 0xFFFFFFFF) {
-            beh->mode = 1;
-            beh->ownerId = 0;
-            ModelNodeSetup(self->model, fn_800398A8("Light_On"), 1, 1);
-            ModelNodeSetup(self->model, fn_800398A8("Light_Off"), 0, 1);
-            if (self != 0 && self->beh != 0) {
-                self->beh->unk44 = 1;
-            }
-        } else {
-            beh->mode = 2;
-            ModelNodeSetup(self->model, fn_800398A8("Light_On"), 0, 1);
-            ModelNodeSetup(self->model, fn_800398A8("Light_Off"), 1, 1);
-        }
-        return 1;
+        return TurretSetOwner(msg->self, msg->value);
 
     case 0x73B1E248:
-        self->beh->fieldB8 = msg->value;
+        msg->self->beh->fieldB8 = msg->value;
         return 1;
 
-    case 0x084505BB:
-        state = beh->state;
-        if (state == 0) {
-            return 1;
-        }
-        if (msg->value == 1 && state != 1) {
-            if (state != 2 &&
-                (fn_8008EBE0(self->stream, 0) != self->cls->data[0x13] ||
-                 fn_8008EA9C(self->stream, 0) != 1)) {
-                FxStart(FxFind("gunopen"), 0, 0);
-                beh->unk44 = 0;
-
-                MsgC10 m;
-                m.id = self->cls->data[0x13];
-                m.unk08 = 0;
-                m.unk0c = 0x10;
-                m.unk10 = 0x1000;
-                m.fn = (void*)TurretGunStateMsg;
-                m.owner = self;
-                SendMsg(self->id, 0xC10, &m);
-
-                if (beh->field0c != -1) {
-                    m.fn = (void*)self->id;
-                    m.owner = 0;
-                    SendMsg(beh->field0c, 0xC04, &m);
-                }
-            }
-            beh->state = 1;
-            beh->flags |= 8;
-            return 1;
-        }
-        if (msg->value == 0 && state == 1) {
-            beh->state = 2;
-            beh->flags &= ~8;
-            return 1;
-        }
-        break;
+    case 0x032C46E5:
+        beh->f3c = (float)msg->value;
+        return 1;
     }
     return fn_8020DD08(data);
 }
