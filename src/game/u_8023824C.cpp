@@ -109,12 +109,6 @@ struct Owner {
 };
 
 extern float lbl_804D34D0;
-extern float lbl_804D99A0;
-extern float lbl_804D99A4;
-extern float lbl_804D99A8;
-extern float lbl_804D99AC;
-extern float lbl_804D99B0;
-extern float lbl_804D99B4;
 
 int OwnerId(Owner* owner);
 int HandleToPlayer(int handle);
@@ -152,7 +146,7 @@ int FollowStateTimerUpdate(void* p) {
     if (index < 4 && state->timer > lbl_804D34D0 &&
         fn_80237F68(owner, obj->ownerId) != 0) {
         fn_800B1F20(owner, index);
-        fn_800B1AB8(lbl_804D99A0, owner, index, 1);
+        fn_800B1AB8(-1.0f, owner, index, 1);
         if (PlayerTeam(HandleToPlayer(obj->ownerId)) !=
             PlayerTeam(HandleToPlayer(OwnerId(owner)))) {
             Vector3f pos;
@@ -160,7 +154,7 @@ int FollowStateTimerUpdate(void* p) {
             pos.y = (float)obj->y;
             pos.z = (float)obj->z;
             if (fn_800BC01C(owner, &pos) != 0 ||
-                FollowLineCheckActorDist(owner, obj, lbl_804D99A4) != 0) {
+                FollowLineCheckActorDist(owner, obj, 1.0f) != 0) {
                 state->targetId = obj->ownerId;
                 return 1;
             }
@@ -233,8 +227,8 @@ bool FollowStateRandUpdate(void* p) {
         return 1;
     case 0x64F367A2: {
         int id = -1;
-        float unit = (float)rand() / lbl_804D99A8;
-        if (owner->unk5BC < lbl_804D99AC + (lbl_804D99B0 * unit) / lbl_804D99B4) {
+        float unit = (float)rand() / 32767.0f;
+        if (owner->unk5BC < 0.3f + (20.0f * unit) / 100.0f) {
             fn_80117FF8(owner->unk5EC, 0x4D4915E6, &id);
             if (id == -1) {
                 fn_80117FF8(owner->unk5EC, 0xFBA23962, &id);
@@ -363,8 +357,6 @@ int FollowClearMsgTargetAlt(void* p) {
     return 1;
 }
 
-extern float lbl_804D99B8;
-extern float lbl_804D99BC;
 extern "C" int fn_80116E08(void* owner);
 int FollowSelectTarget(void* p, void* s);
 extern "C" int fn_800B93DC(void* table, int count, void* out, int size, int flag);
@@ -392,7 +384,7 @@ static inline int FollowPickRandomTarget(void* p) {
     state->stateKind = 2;
     state->stateId = 0;
     fn_80116E08(owner);
-    float dist = lbl_804D99B8;
+    float dist = 2000.0f;
     int team = PlayerTeam(HandleToPlayer(OwnerId(owner)));
     void* handle;
     {
@@ -438,7 +430,7 @@ static inline int FollowPickRandomTarget(void* p) {
     }
     state->msgTarget = (int)entries[Rand() % count];
     state->targetId = -1;
-    state->timer = lbl_804D99BC;
+    state->timer = 0.0f;
     ClearStateMachine(owner);
     if (((FollowHandleObj*)owner->unk5EC)->unkBC == -1) {
         SetStateMachineState(owner, 0x469ABA3B);
@@ -484,14 +476,6 @@ int FollowCheckTargetState(void* p) {
     return 1;
 }
 
-extern float lbl_804D99C0;
-extern float lbl_804D99C4;
-extern float lbl_804D99C8;
-extern float lbl_804D99CC;
-extern float lbl_804D99D0;
-extern float lbl_804D99D4;
-extern float lbl_804D99D8;
-extern float lbl_804D99E0;
 extern u32 lbl_8034A0C8[4];
 
 int FollowScanRandomTarget(void* owner);
@@ -518,8 +502,8 @@ int FollowTargetValidateTick(void* p) {
     int kind = owner->unk5D0;
     int result;
     if (kind == 2) {
-        if (owner->unk5B8 <= lbl_804D99D0 || owner->unk5B4 <= lbl_804D99C8 ||
-            owner->unk904 <= lbl_804D99D4 * handle->unk0C) {
+        if (owner->unk5B8 <= 0.7f || owner->unk5B4 <= 0.6f ||
+            owner->unk904 <= 0.5f * handle->unk0C) {
             result = FollowScanNearestTarget(owner);
         } else {
             result = FollowScanBestTarget(owner);
@@ -527,17 +511,17 @@ int FollowTargetValidateTick(void* p) {
     } else if (kind == 0) {
         result = FollowScanRandomTarget(owner);
     } else if (kind >= 2 && kind < 4) {
-        if (owner->unk904 < lbl_804D99CC * handle->unk0C) {
+        if (owner->unk904 < 0.75f * handle->unk0C) {
             result = FollowScanNearestTarget(owner);
         } else {
             result = FollowScanBestTarget(owner);
         }
     } else {
-        if (owner->unk5B8 < lbl_804D99C0) {
+        if (owner->unk5B8 < 0.2f) {
             result = FollowScanRandomTarget(owner);
-        } else if (owner->unk5B8 <= lbl_804D99C4 ||
-                   owner->unk5B4 <= lbl_804D99C8 ||
-                   owner->unk904 <= lbl_804D99CC * handle->unk0C) {
+        } else if (owner->unk5B8 <= 0.8f ||
+                   owner->unk5B4 <= 0.6f ||
+                   owner->unk904 <= 0.75f * handle->unk0C) {
             result = FollowScanNearestTarget(owner);
         } else {
             result = FollowScanBestTarget(owner);
@@ -547,7 +531,7 @@ int FollowTargetValidateTick(void* p) {
     if (state->msgTarget == -1) {
         FollowPickRandomTarget(owner);
     } else {
-        float dist = lbl_804D99D8;
+        float dist = 800.0f;
         ClearStateMachine(owner);
         SetStateMachineState(owner, 0x469ABA3B);
         fn_80118084(owner->unk5EC, 0x315C41D, &state->msgTarget);
@@ -563,9 +547,9 @@ int FollowScanBestTarget(void* p) {
     u32 table[4] = {lbl_8034A0C8[0], lbl_8034A0C8[1], lbl_8034A0C8[2],
                     lbl_8034A0C8[3]};
     u32 entries[32];
-    float bestAny = lbl_804D99E0;
-    float bestTypeA = lbl_804D99E0;
-    float bestTypeB = lbl_804D99E0;
+    float bestAny = 100000.0f;
+    float bestTypeA = 100000.0f;
+    float bestTypeB = 100000.0f;
     int idAny = -1;
     int idTypeA = -1;
     int idTypeB = -1;
@@ -705,7 +689,7 @@ int FollowScanNearestTarget(void* p) {
     u32 table[4] = {lbl_8034A0A8[0], lbl_8034A0A8[1], lbl_8034A0A8[2],
                     lbl_8034A0A8[3]};
     u32 entries[32];
-    float bestDist = lbl_804D99E0;
+    float bestDist = 100000.0f;
     int best = -1;
     int count = fn_800B93DC(table, 4, entries, 0x20, 1);
     if (count == 0) {
@@ -778,12 +762,6 @@ struct MsgDataEx {
     u32 unk1C;      // 0x1C
 };
 
-extern float lbl_804D99DC;
-extern float lbl_804D99E4;
-extern float lbl_804D99E8;
-extern float lbl_804D99EC;
-extern float lbl_804D99F0;
-extern float lbl_804D99F4;
 extern "C" int fn_800FD3EC(void);
 extern "C" int fn_800FD6EC(int index);
 float StatGet(int stat, int index, int player);
@@ -801,7 +779,7 @@ int FollowSelectTarget(void* p, void* s) {
     FloatQuery query;
     query.hash = 0xD1DA12E7;
     query.unk08 = 1;
-    *(float*)&query.value = lbl_804D99BC;
+    *(float*)&query.value = 0.0f;
     SendMsg(0x4B000000, 0x41E, &query);
     float range = *(float*)&query.value;
 
@@ -822,17 +800,17 @@ int FollowSelectTarget(void* p, void* s) {
             return -1;
         }
         mode = 4;
-    } else if (owner->unk5B4 < lbl_804D99E4) {
+    } else if (owner->unk5B4 < 0.1f) {
         mode = 3;
-    } else if (owner->unk5B4 > lbl_804D99E8) {
-        if (range < lbl_804D99EC || spread > 3) {
+    } else if (owner->unk5B4 > 0.9f) {
+        if (range < 60000.0f || spread > 3) {
             mode = 2;
         } else {
             mode = 1;
         }
     } else {
         float scale = *(float*)(owner->unk5EC + 0x64);
-        if (owner->unk904 < lbl_804D99D4 * scale) {
+        if (owner->unk904 < 0.5f * scale) {
             mode = 3;
         } else {
             mode = 1;
@@ -882,8 +860,8 @@ int FollowSelectTarget(void* p, void* s) {
         return target;
     }
 
-    float bestTime = lbl_804D99DC;
-    float bestDist = lbl_804D99F0;
+    float bestTime = 100000000.0f;
+    float bestDist = 1000000.0f;
     int bestScore = -100000;
     int found[8];
     int foundCount = 0;
@@ -905,7 +883,7 @@ int FollowSelectTarget(void* p, void* s) {
         case 3: {
             MsgDataEx msg;
             SendMsg(id, 0x401, &msg);
-            if (msg.unk14 > lbl_804D99BC && msg.unk10 < bestTime) {
+            if (msg.unk14 > 0.0f && msg.unk10 < bestTime) {
                 bestTime = msg.unk10;
                 picked = id;
             }
@@ -965,14 +943,14 @@ void Fn800F840C(int a, int type, int value);
 // to the owner through the message handler or records the event on the owner's
 // event sink, depending on the reported type.
 int FollowProximityMessageCheck(Owner* owner, ProximityMsg* msg) {
-    if (owner->unk904 <= lbl_804D99BC) {
+    if (owner->unk904 <= 0.0f) {
         return 0;
     }
     float dy = (float)owner->y - msg->y;
     float dx = (float)owner->x - msg->x;
     float dz = (float)owner->z - msg->z;
     float distSq = dy * dy + dx * dx + dz * dz;
-    if (distSq > lbl_804D99F4 || distSq < -lbl_804D99F4) {
+    if (distSq > 90000.0f || distSq < -90000.0f) {
         return 0;
     }
     if (msg->obj == 0) {
@@ -1005,7 +983,7 @@ int FollowProximityMessageCheck(Owner* owner, ProximityMsg* msg) {
         }
         HitMsg hit;
         hit.obj = msg->unk00;
-        hit.value = lbl_804D99A4;
+        hit.value = 1.0f;
         owner->unk30(0xC0A, &hit);
         return hit.result != 1;
     }
@@ -1015,7 +993,7 @@ int FollowProximityMessageCheck(Owner* owner, ProximityMsg* msg) {
         }
         HitMsg hit;
         hit.obj = msg->unk00;
-        hit.value = lbl_804D99E4;
+        hit.value = 0.1f;
         owner->unk30(0xC0A, &hit);
         return hit.result != 1;
     }
@@ -1025,7 +1003,7 @@ int FollowProximityMessageCheck(Owner* owner, ProximityMsg* msg) {
         }
         HitMsg hit;
         hit.obj = msg->unk00;
-        hit.value = lbl_804D99AC;
+        hit.value = 0.3f;
         owner->unk30(0xC0A, &hit);
         return hit.result != 1;
     }
@@ -1035,7 +1013,7 @@ int FollowProximityMessageCheck(Owner* owner, ProximityMsg* msg) {
         }
         HitMsg hit;
         hit.obj = msg->unk00;
-        hit.value = lbl_804D99D4;
+        hit.value = 0.5f;
         owner->unk30(0xC0A, &hit);
         return hit.result != 1;
     }
@@ -1061,7 +1039,6 @@ struct ExtraMsg {
 
 struct ExtraHolder;
 
-extern float lbl_804D99F8;
 
 int ModelBoneName(int model, int id);
 unsigned long AssetFind(unsigned long, unsigned long);
@@ -1095,7 +1072,7 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
     }
     Owner* owner = (Owner*)p;
     msg->unk54 = 1;
-    float value = lbl_804D99BC;
+    float value = 0.0f;
     int handle;
     {
         NameQuery query;
@@ -1113,11 +1090,11 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
     }
     int bone = (int)AssetFind(0xF1754BF2UL, 0x21C5E0UL);
     if (ModelBoneName(owner->unkCC, msg->unk44) == bone) {
-        *(float*)&msg->value = lbl_804D99F8 * *(float*)&msg->value;
+        *(float*)&msg->value = 3.0f * *(float*)&msg->value;
     }
     if (fn_800F7C64(owner->unk8EC, 0x32819B90UL) != 0 ||
         fn_800FC3B8(0x13) != 0) {
-        *(float*)&msg->value = lbl_804D99D4 * *(float*)&msg->value;
+        *(float*)&msg->value = 0.5f * *(float*)&msg->value;
     }
     switch (msg->stateId) {
     case 0x2EFC66CA:
@@ -1135,7 +1112,7 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
         break;
     case 0x403548D0:
         if (fn_80116E08(owner) == 0) {
-            value = *(float*)&msg->value * lbl_804D99D4;
+            value = *(float*)&msg->value * 0.5f;
         }
         break;
     case 0x75715902:
@@ -1145,7 +1122,7 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
         }
         break;
     case 0x672F35C2:
-        if (owner->unk904 <= lbl_804D99BC) {
+        if (owner->unk904 <= 0.0f) {
             fn_800FC764(OwnerId(owner), 0);
             return 1;
         }
@@ -1154,11 +1131,11 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
         value = *(float*)&msg->value;
         break;
     }
-    if (owner->unk904 > lbl_804D99BC) {
-        if (value > lbl_804D99BC) {
+    if (owner->unk904 > 0.0f) {
+        if (value > 0.0f) {
             owner->unk904 = owner->unk904 - value;
             owner->unk214 = msg->unk44;
-            if (owner->unk904 > lbl_804D99BC) {
+            if (owner->unk904 > 0.0f) {
                 ConditionSetBit(&owner->followTarget, 4, 1);
             } else {
                 if (HasCondition(&owner->followTarget, 0xC) != 0) {
@@ -1272,7 +1249,7 @@ int ExtraMsgStateChange(void* p, ExtraMsg* msg) {
         msg->value = 1;
         return 1;
     case 0x5ED5BF20: {
-        if (owner->unk904 <= lbl_804D99BC) {
+        if (owner->unk904 <= 0.0f) {
             msg->value = -1;
             return 1;
         }
@@ -1368,7 +1345,6 @@ extern "C" void fn_80026B50(void* block, int a, int b);
 extern "C" int fn_801409EC(int index);
 extern "C" float* fn_800FD424(int player);
 
-extern float lbl_804D9990;
 extern double lbl_804D9998;
 
 // Per-frame update of the follow marker: tints the marker for the local player
@@ -1417,7 +1393,7 @@ int FollowMarkerUpdate(Owner* owner, FollowMarkerState* state, int flag) {
     pos.x = (float)owner->x;
     pos.y = (float)owner->y;
     pos.z = (float)owner->z;
-    pos.z += lbl_804D9990;
+    pos.z += 450.0f;
 
     void* found;
     {
@@ -1498,7 +1474,6 @@ struct FollowQuery {
     u32 name;     // 0x0C - lookup hash
 };
 
-extern float lbl_804D99FC;
 
 extern "C" int fn_80019F88(void* msg, void* owner);
 extern "C" void fn_800CD5D8(void* block, int value);
@@ -1534,9 +1509,9 @@ int FollowBehaviourMessage(int msg, void* data) {
             return 0;
         }
         m->id = OwnerId(owner);
-        m->value = owner->unk904 > lbl_804D99BC;
-        m->unk10 = lbl_804D99A4;
-        m->unk14 = lbl_804D99A4;
+        m->value = owner->unk904 > 0.0f;
+        m->unk10 = 1.0f;
+        m->unk14 = 1.0f;
         m->unk18 = (sink->handle == -1) ? 1 : 2;
         m->unk1C = 0;
         return 1;
@@ -1545,7 +1520,7 @@ int FollowBehaviourMessage(int msg, void* data) {
     case 0x407:
         return ExtraApplyDamageTick(owner, (ExtraMsg*)m);
     case 0x40A:
-        if (owner->unk904 <= lbl_804D99BC) {
+        if (owner->unk904 <= 0.0f) {
             return 0;
         }
         if (m->obj != 0x3CA34BD6) {
@@ -1647,7 +1622,7 @@ static inline int FollowResolveTarget(void* p) {
     pos.y = (float)obj->y;
     pos.z = (float)obj->z;
     if (fn_800BC01C(owner, &pos) != 0 ||
-        FollowLineCheckActorDist(owner, obj, lbl_804D99A4) != 0) {
+        FollowLineCheckActorDist(owner, obj, 1.0f) != 0) {
         state->targetId = id;
         return 1;
     }
@@ -1664,7 +1639,7 @@ int FollowBehaviourTick(void* p) {
     }
     Owner* owner = (Owner*)p;
     FollowState* state = owner->state;
-    if (owner->unk904 <= lbl_804D99BC) {
+    if (owner->unk904 <= 0.0f) {
         fn_80162658(owner, owner->unk894);
         return 1;
     }
@@ -1673,9 +1648,9 @@ int FollowBehaviourTick(void* p) {
         lbl_803BE260[state->stateKind].enter(owner);
     }
     if (((FollowSink*)owner->unk5EC)->handle == -1) {
-        fn_800B42E0(owner->unk84, owner->unk38, 1, 1, lbl_804D99FC);
+        fn_800B42E0(owner->unk84, owner->unk38, 1, 1, 101.0f);
     } else {
-        fn_800B42E0(owner->unk84, owner->unk38, 1, 2, lbl_804D99FC);
+        fn_800B42E0(owner->unk84, owner->unk38, 1, 2, 101.0f);
     }
     ZoneUpdate(((FollowSink*)owner->unk5EC)->zoneBlock, (IVec3*)&owner->x);
     int result = lbl_803BE260[state->stateKind].update(owner);
@@ -1717,7 +1692,6 @@ void FollowBehaviourRelease(void* p) {
 struct ZoneList;
 
 extern unsigned long lbl_804D34D4;
-extern float lbl_804D9A00;
 void* VAlloc(int size);
 void ConditionUpdateBit(void*, int, int);
 void ZoneFlagSet(ZoneList* zone, int index, int flag);
@@ -1759,9 +1733,9 @@ void FollowBehaviourInit(void* p) {
     ConditionUpdateBit(&owner->followTarget, 6, 0);
     ConditionUpdateBit(&owner->followTarget, 0, 0);
     ConditionUpdateBit(&owner->followTarget, 0x23, 1);
-    state->unk14 = lbl_804D9A00;
+    state->unk14 = 750.0f;
     state->targetId = -1;
-    state->timer = lbl_804D99BC;
+    state->timer = 0.0f;
     ExtraEventData data;
     data.ownerId = owner->unk38;
     data.hash = 0x2840341C;
