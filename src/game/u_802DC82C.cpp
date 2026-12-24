@@ -373,8 +373,6 @@ extern int lbl_804D5854;
 
 extern float gAspectScale;  // owned by another unit
 
-static const TrailVecs sTrailDirs0 = {{0}};
-static const TrailVecs sTrailPos0 = {{0}};
 static const IVec3 sZeroVec = {0, 0, 0};
 
 static TrailTarget sTrailTarget;
@@ -761,8 +759,6 @@ void HostAction(Actor* a) {
 
 // 0x802DD534: play the death sequence.
 void HostDie(Actor* a) {
-    TrailVecs dirs;
-    TrailVecs pos;
     FxPosMsg msg;
     Mtx34 v120;
     SpawnDesc desc;
@@ -862,32 +858,17 @@ void HostDie(Actor* a) {
         v1 = v2 = (float)(-a->unk9A8) * c;
         v2 *= 0.9f;
         v3 = (float)(-a->unk9A8) * fn_800A127C(ang);
-        dirs = sTrailDirs0;
-        dirs.f[0] = v2;
-        dirs.f[3] = -v2;
-        dirs.f[7] = v2;
-        dirs.f[10] = -v2;
-        dirs.f[14] = v3;
-        dirs.f[17] = (-v1) / 2.0f + -50.0f - (a->unk1494 - a->unk1488);
-        pos = sTrailPos0;
-        pos.f[0] = v2;
-        pos.f[1] = v2;
-        pos.f[2] = v2;
-        pos.f[3] = v2;
-        pos.f[4] = v2;
-        pos.f[5] = v2;
-        pos.f[6] = v2;
-        pos.f[7] = v2;
-        pos.f[8] = v2;
-        pos.f[9] = v2;
-        pos.f[10] = v2;
-        pos.f[11] = v2;
-        pos.f[12] = v2;
-        pos.f[13] = v2;
-        pos.f[14] = v3;
-        pos.f[15] = v2;
-        pos.f[16] = v2;
-        pos.f[17] = v1;
+        float dirs[6][3] = {
+            { v2, 0.0f, 0.0f },
+            { -v2, 0.0f, 0.0f },
+            { 0.0f, v2, 0.0f },
+            { 0.0f, -v2, 0.0f },
+            { 0.0f, 0.0f, v3 },
+            { 0.0f, 0.0f, -v1 / 2.0f + -50.0f - (a->unk1494 - a->unk1488) },
+        };
+        float pos[6][3] = {
+            { v2, v2, v2 }, { v2, v2, v2 }, { v2, v2, v2 }, { v2, v2, v2 }, { v2, v2, v3 }, { v2, v2, v1 },
+        };
         desc.unk1C = 0;
         desc.unk28 = -1;
         desc.unk18 = 0;
@@ -899,9 +880,9 @@ void HostDie(Actor* a) {
         a->unk9A4 = (SpawnObj*)fn_800C7E80(&desc);
         for (i = 0; i < 6; i++) {
             handle = fn_801D54E8();
-            a->parts[i] = fn_801D5810(pos.f[i * 3], pos.f[i * 3 + 1], pos.f[i * 3 + 2],
+            a->parts[i] = fn_801D5810(pos[i][0], pos[i][1], pos[i][2],
                                       a->unk9A4->model, -1, 0x04B8D9AB, handle,
-                                      &dirs.f[i * 3], 1);
+                                      dirs[i], 1);
             BoneWorldMatrix(&boneMtx, a->unk9A4->bone, &a->unk9A4->bone->unk10);
             fn_800A0168(&boneMtx, &boneMtx);
             fn_801D52E0(a->parts[i], &boneMtx);
