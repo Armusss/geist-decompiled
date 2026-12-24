@@ -146,12 +146,14 @@ static inline void BitSet(u32* bits, int i) {
 }
 
 extern "C" {
-void GhostShotDrawBeam(float a, float b, float c, float d, float e, int tex, int x0, int y0, int x1,
-                       int y1, u8 r, u8 g, u8 bl, u8 al);           // 0x8018F56C
 int sprintf(char* s, const char* fmt, ...);
-void TextDrawStr(const char* s);                                    // 0x801EB188
 }
+void GhostShotDrawBeam(int tex, float t, float v0, float v1, float u0, float u1, int x, int y, int w, int h, u8 r,
+                       u8 g, u8 b, u8 a);                          // 0x8018F56C
+void GhostShotDrawSprite(int tex, int x, int y, int w, int h, u8 r, u8 g, u8 b, u8 a, float u0, float v0,
+                         float u1, float v1);                      // 0x8018F880
 const char* StrFindKeySkip(u32 key);                                // 0x80086364
+void DebugText(const char* fmt, ...);                             // 0x801EB188
 void DrawTexQuad(int tex, float x0, float y0, float x1, float y1, u8 r, u8 g, u8 b, u8 a);  // 0x8013C308
 void Draw2DEnd(void);                                               // 0x8013C6C4
 void Draw2DBegin(void);                                             // 0x8013C6F0
@@ -206,14 +208,14 @@ int ExtrasMenuDraw(int unused, int alpha) {
         sTitleFade = fade;
     }
     if (gWideScreen == 0) {
-        GhostShotDrawBeam(gOne2, gZero2, gZero2, gZero2, gZero2, gArrowTexUp, 400, 0x1C2, 0x1DD, 0x5A,
+        GhostShotDrawBeam(gArrowTexUp, gOne2, gZero2, gZero2, gZero2, gZero2, 400, 0x1C2, 0x1DD, 0x5A,
                           0xFF, 0xFF, 0xFF, sTitleFade);
-        GhostShotDrawBeam(gOne2, gZero2, gZero2, gZero2, gZero2, gArrowTexDown, 0x50, 0xF0, 0x8E, 0x1E0,
+        GhostShotDrawBeam(gArrowTexDown, gOne2, gZero2, gZero2, gZero2, gZero2, 0x50, 0xF0, 0x8E, 0x1E0,
                           0xFF, 0xFF, 0xFF, sTitleFade);
     } else {
-        GhostShotDrawBeam(gOne2, gZero2, gZero2, gZero2, gZero2, gArrowTexUp, 400, 0x1C2, 0x26C, 0x5A,
+        GhostShotDrawBeam(gArrowTexUp, gOne2, gZero2, gZero2, gZero2, gZero2, 400, 0x1C2, 0x26C, 0x5A,
                           0xFF, 0xFF, 0xFF, sTitleFade);
-        GhostShotDrawBeam(gOne2, gZero2, gZero2, gZero2, gZero2, gArrowTexDown, 0x50, 0xF0, 200, 0x1E0,
+        GhostShotDrawBeam(gArrowTexDown, gOne2, gZero2, gZero2, gZero2, gZero2, 0x50, 0xF0, 200, 0x1E0,
                           0xFF, 0xFF, 0xFF, sTitleFade);
     }
     TextBegin();
@@ -223,19 +225,19 @@ int ExtrasMenuDraw(int unused, int alpha) {
     TextSetBox(10, 0xA0, 0x15E, 0x1A4);
     pct = (gBonusBits == NULL) ? 0 : (BitsetCount(gBonusBits, gBonusCount, 1) * 100) / gBonusUnlockCount;
     sprintf(buf, "%s\n%d%", StrFindKeySkip(0x98280222), pct);
-    TextDrawStr(buf);
+    DebugText(buf);
     TextSetBox(10, 0xA0, 0x10E, 0x154);
     pct = (gArtBitsB == NULL) ? 0 : (BitsetCount(gArtBitsB, gArtCountB, 1) * 100) / gArtHidden;
     sprintf(buf, "%s\n%d%", StrFindKeySkip(0x89C6C9AB), pct);
-    TextDrawStr(buf);
+    DebugText(buf);
     TextSetBox(10, 0xA0, 0xBE, 0x104);
     pct = (gMusicBits == NULL || gMusicTotal == 0) ? 0 : (BitsetCount(gMusicBits, gMusicCount, 1) * 100) / gMusicTotal;
     sprintf(buf, "%s\n%d%", StrFindKeySkip(0x1AA0E630), pct);
-    TextDrawStr(buf);
+    DebugText(buf);
     TextSetBox(10, 0xA0, 0x6E, 0xB4);
     pct = (gMovieBits == NULL || gMovieVisible == 0) ? 0 : (BitsetCount(gMovieBits, gMovieCount, 1) * 100) / gMovieVisible;
     sprintf(buf, "%s\n%d%", StrFindKeySkip(0x695DB0A5), pct);
-    TextDrawStr(buf);
+    DebugText(buf);
     TextSetBox(10, 0xA0, 0x1E, 100);
     if (gSecretBits == NULL) {
         pct = 0;
@@ -243,7 +245,7 @@ int ExtrasMenuDraw(int unused, int alpha) {
         pct = (int)(float)((BitsetCount(gSecretBits, gSecretCount, 1) * 100) / gSecretVisible);
     }
     sprintf(buf, "%s\n%d%", StrFindKeySkip(0x98CCA33D), pct);
-    TextDrawStr(buf);
+    DebugText(buf);
     Draw2DBegin();
     DrawTexQuad(-3, (float)sRowX, (float)(gMenuPage * -0x50 + 0x15E), (float)sRowY,
                 (float)(gMenuPage * -0x50 + 0x160), 0x2C, 0x8F, 0x6D, sTitleFade);
@@ -362,7 +364,7 @@ int ExtrasMenuDraw(int unused, int alpha) {
                 TextSetSize(0xD);
                 TextSetBox(400, 0x26C, 0x50, 0x168);
                 TextDraw(StrGetIndex(title, &len), len);
-                TextDrawStr(cbuf);
+                DebugText(cbuf);
             }
             ExtrasModelShow(gMusicModel, sFade);
         }
@@ -1484,9 +1486,6 @@ void SecretShow(u32 idx) {
 }
 
 extern "C" {
-void GhostShotDrawSprite(float a, float b, float c, float d, int tex, int x, int y, int w, int h,
-                         u8 r, u8 g, u8 bl, u8 al);                 // 0x8018F880
-void TextDrawStr(const char* s);                                    // 0x801EB188
 int sprintf(char* s, const char* fmt, ...);
 }
 void DrawTexQuad(int tex, float x0, float y0, float x1, float y1, u8 r, u8 g, u8 b, u8 a);  // 0x8013C308
@@ -1499,7 +1498,7 @@ extern int gArrowTexR;          // 0x804A327C
 // icons (`iconFn`), the "This Level (n of m)" counter and the scroll arrows.
 void ExtrasListDraw(u32 sel, int count, int (*iconFn)(u32), int alpha, u32 table, u32 nameKey,
                     u32* bits) {
-    u32 first = 0xFFFFFFFF;
+    int first = -1;
     const char* data;
     if (iconFn == NULL) {
         return;
@@ -1509,13 +1508,17 @@ void ExtrasListDraw(u32 sel, int count, int (*iconFn)(u32), int alpha, u32 table
         u32 len = 0;
         int total = 0;
         int have = 0;
-        if (first != 0xFFFFFFFF) {
-            int more = 0;
+        int number = sel - first;
+        int arrows = 0;
+        if (first != -1) {
             u32 i;
             u32 start;
             u32 end = count;
             u32 a8;
             Draw2DBegin();
+            if (first != 0) {
+                arrows |= 2;
+            }
             TextBegin();
             TextSetMode(0);
             TextSetColor(0xFF, 0xFF, 0xFF, 0xFF);
@@ -1551,28 +1554,26 @@ void ExtrasListDraw(u32 sel, int count, int (*iconFn)(u32), int alpha, u32 table
             }
             if (total > 0) {
                 char buf[68];
-                sprintf(buf, "This Level (%d of %d)    Item Number %d", have, total, sel - first);
+                sprintf(buf, "This Level (%d of %d)    Item Number %d", have, total, number);
                 TextBegin();
                 TextSetMode(0);
                 TextSetColor(0xFF, 0xFF, 0xFF, 0xFF);
                 TextSetSize(0xD);
                 TextSetBox(0xA5, 600, 0x17C, 400);
-                TextDrawStr(buf);
+                DebugText(buf);
             }
             if ((int)i < (int)end) {
                 int ev = GameEvent(0xBAA22E62, Fn800DF3B8(table, i, nameKey));
                 if (ev != (int)gLevelGates[gProgressLevel + 1].event) {
-                    more = 1;
+                    arrows |= 1;
                 }
             }
             Draw2DEnd();
-            if (more) {
-                GhostShotDrawSprite(0.0f, 0.0f, 0.0f, 0.0f, gArrowTexL, 600, 0x1B8, 0x2E, 0x1B, 0xFF, 0xFF,
-                                    0xFF, 0xFF);
+            if (arrows & 1) {
+                GhostShotDrawSprite(gArrowTexL, 600, 0x1B8, 0x2E, 0x1B, 0xFF, 0xFF, 0xFF, 0xFF, 1.0f, 1.0f, 1.0f, 1.0f);
             }
-            if (first != 0) {
-                GhostShotDrawSprite(0.0f, 0.0f, 0.0f, 0.0f, gArrowTexR, 0x118, 0x1B8, 0x2E, 0x1B, 0xFF, 0xFF,
-                                    0xFF, 0xFF);
+            if (arrows & 2) {
+                GhostShotDrawSprite(gArrowTexR, 0x118, 0x1B8, 0x2E, 0x1B, 0xFF, 0xFF, 0xFF, 0xFF, 1.0f, 1.0f, 1.0f, 1.0f);
             }
         }
     }
