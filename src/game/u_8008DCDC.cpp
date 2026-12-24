@@ -191,6 +191,14 @@ void GunStateAbort8017BB98(void* p);       // 0x8017BB98
 extern "C" void fn_80091BF4(AnimItem* item);
 void Fn8008E33C(int set, int index, float t);
 
+// Clip tests. Retail repeats these blocks, each with its own null and range check of the table, in most functions
+// of the file (e.g. both in a row in fn_8008E5CC); an inline function would leave a flag test, so they were macros.
+#define ANIM_VALID(t, i) ((t) != 0 && (i) >= 0 && (i) < (t)->count)
+// Whether the clip has any key frames, tracks or events.
+#define ANIM_HAS_CONTENT(t, i) \
+    (ANIM_VALID(t, i) && (((t)->entries[i].unk40 != 0 && (t)->entries[i].unk42 != 0) || (t)->entries[i].unk44 != 0 || \
+                          (t)->entries[i].unk46 != 0 || (t)->entries[i].unk48 != 0))
+
 // Record index of a set, growing the record array up to it. Retail has this block four times in fn_8008DE4C.
 static inline AnimItem* AnimRecSetItem(AnimRecSet* r, int index) {
     if (index < 0) {
@@ -208,23 +216,40 @@ static inline AnimItem* AnimRecSetItem(AnimRecSet* r, int index) {
 }
 
 static inline AnimItem* AnimItemGet(int set, int index) {
-    if (set >= 0 && set < 300) {
-        AnimRecSet* r = &lbl_804D4724[set];
-        if (r->active != 0) {
-            return AnimRecSetItem(r, index);
-        }
+    if (set >= 0 && set < 300 && lbl_804D4724[set].active != 0) {
+        return AnimRecSetItem(&lbl_804D4724[set], index);
     }
     return 0;
 }
 
 static inline void AnimItemReset(int set, int index) {
-    AnimItem* item = AnimItemGet(set, index);
-    if (item != 0) {
-        item->state = 0;
-        item->request.anim = -1;
-        item->next.anim = -1;
-        item->prev.anim = -1;
-        item->cur.anim = -1;
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item != 0) {
+                item->state = 0;
+                item->request.anim = -1;
+                item->next.anim = -1;
+                item->prev.anim = -1;
+                item->cur.anim = -1;
+            }
+        }
+    }
+}
+
+// Ends record index of set `set` (state 1 -> 2). Retail has this block in fn_8008DE4C and as Fn800901AC.
+static inline void AnimItemEnd(int set, int index) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item != 0) {
+                if (item->state == 1) {
+                    item->state = 2;
+                }
+            }
+        }
     }
 }
 
@@ -233,30 +258,25 @@ static inline void AnimItemReset(int set, int index) {
 static inline int AnimItemSetNext(int set, int index, int anim, int flags, float speed, AnimEventFn callback, int msg,
                                   void* owner) {
     if (set >= 0 && set < 300) {
-        AnimRecSet* r = &lbl_804D4724[set];
-        if (r->active != 0 && lbl_804D4718 != 0 && anim >= 0 && anim < lbl_804D4718->count) {
-            AnimTable* t = lbl_804D4718;
-            if (t != 0 && anim >= 0 && anim < t->count) {
-                if ((t->entries[anim].unk40 != 0 && t->entries[anim].unk42 != 0) || t->entries[anim].unk44 != 0 ||
-                    t->entries[anim].unk46 != 0 || t->entries[anim].unk48 != 0) {
-                    AnimItem* item = AnimItemGet(set, index);
-                    if (item == 0) {
-                        return 0;
-                    }
-                    int stored = flags;
-                    if (flags & 0x10000) {
-                        stored &= ~0x10000;
-                    }
-                    item->next.anim = anim;
-                    item->next.flags = stored;
-                    item->next.speed = speed;
-                    item->next.callback = callback;
-                    item->next.msgTarget = msg;
-                    item->next.owner = owner;
-                    r->unk04 = 0;
-                    return 1;
-                }
+        if (lbl_804D4724[set].active != 0 && ANIM_VALID(lbl_804D4718, anim) && ANIM_HAS_CONTENT(lbl_804D4718, anim)) {
+            AnimRecSet* r = &lbl_804D4724[set];
+            int stored;
+            AnimItem* item = AnimItemGet(set, index);
+            if (item == 0) {
+                return 0;
             }
+            stored = flags;
+            if (flags & 0x10000) {
+                stored &= ~0x10000;
+            }
+            item->next.anim = anim;
+            item->next.flags = stored;
+            item->next.speed = speed;
+            item->next.callback = callback;
+            item->next.msgTarget = msg;
+            item->next.owner = owner;
+            r->unk04 = 0;
+            return 1;
         }
     }
     return 0;
@@ -275,10 +295,7 @@ void fn_8008DE4C(int set, int index, int anim, int flags) {
                     fn_80091BF4(item);
                 }
                 Fn8008E33C(set, index, 0.0f);
-                AnimItem* started = AnimItemGet(set, index);
-                if (started != 0 && started->state == 1) {
-                    started->state = 2;
-                }
+                AnimItemEnd(set, index);
             }
         }
     }
@@ -323,25 +340,21 @@ void Fn8008E33C(int set, int index, float t) {
         if (r->active != 0) {
             AnimItem* item = AnimItemGet(set, index);
             if (item != 0) {
+                AnimEntry* e;
                 int anim = item->request.anim;
-                if (lbl_804D4718 != 0 && anim >= 0 && anim < lbl_804D4718->count) {
-                    AnimEntry* e = &lbl_804D4718->entries[anim];
-                    if (e->type == 1 && e->data != 0) {
-                        AnimTable* table = lbl_804D4718;
-                        if (table != 0 && anim >= 0 && anim < table->count) {
-                            if ((e->unk40 != 0 && e->unk42 != 0) || table->entries[anim].unk44 != 0 ||
-                                table->entries[anim].unk46 != 0 || table->entries[anim].unk48 != 0) {
-                                float frac = ClampF(t, 0.0f, 1.0f);
-                                float time = ClampF(e->unk1C * frac, 0.0f, e->unk1C);
-                                item->prev.anim = -1;
-                                item->unk04.z = 0.0f;
-                                item->cur.anim = anim;
-                                item->cur.prevTime = time;
-                                item->cur.time = time;
-                                fn_80091E60(&item->cur, r->owner, r->unk08);
-                                r->unk04 = 0;
-                            }
-                        }
+                if (ANIM_VALID(lbl_804D4718, anim)) {
+                    e = &lbl_804D4718->entries[anim];
+                    if (e->type == 1 && e->data != 0 && ANIM_HAS_CONTENT(lbl_804D4718, anim)) {
+                        float frac = ClampF(t, 0.0f, 1.0f);
+                        float time = e->unk1C * frac;
+                        time = ClampF(time, 0.0f, e->unk1C);
+                        item->prev.anim = -1;
+                        item->unk04.z = 0.0f;
+                        item->cur.anim = anim;
+                        item->cur.prevTime = time;
+                        item->cur.time = time;
+                        fn_80091E60(&item->cur, r->owner, r->unk08);
+                        r->unk04 = 0;
                     }
                 }
             }
@@ -359,17 +372,12 @@ float fn_8008E5CC(int set, int index) {
             if (item == 0) {
                 return 0.0f;
             }
+            AnimEntry* e;
             int anim = item->request.anim;
-            if (lbl_804D4718 != 0 && anim >= 0 && anim < lbl_804D4718->count) {
-                AnimEntry* e = &lbl_804D4718->entries[anim];
-                if (e->type == 1 && e->data != 0) {
-                    AnimTable* table = lbl_804D4718;
-                    if (table != 0 && anim >= 0 && anim < table->count) {
-                        if ((e->unk40 != 0 && e->unk42 != 0) || table->entries[anim].unk44 != 0 ||
-                            table->entries[anim].unk46 != 0 || table->entries[anim].unk48 != 0) {
-                            return item->cur.time / (float)e->unk1C;
-                        }
-                    }
+            if (ANIM_VALID(lbl_804D4718, anim)) {
+                e = &lbl_804D4718->entries[anim];
+                if (e->type == 1 && e->data != 0 && ANIM_HAS_CONTENT(lbl_804D4718, anim)) {
+                    return item->cur.time / (float)e->unk1C;
                 }
             }
         }
@@ -407,8 +415,8 @@ void fn_8008E824(int set, int index, float speed) {
 extern "C" int fn_8008E964(int set);
 int fn_8008E964(int set) {
     if (set >= 0 && set < 300) {
-        AnimRecSet* r = &lbl_804D4724[set];
-        if (r->active != 0) {
+        if (lbl_804D4724[set].active != 0) {
+            AnimRecSet* r = &lbl_804D4724[set];
             for (u32 i = 0; i < r->items.Count(); i++) {
                 AnimItem* item = &r->items[i];
                 AnimTable* t = lbl_804D4718;
@@ -591,8 +599,8 @@ void fn_8008F230(int set, int index, int blend, float time) {
 extern "C" int fn_8008F378(int set);
 int fn_8008F378(int set) {
     if (set >= 0 && set < 300) {
-        AnimRecSet* r = &lbl_804D4724[set];
-        if (r->active != 0) {
+        if (lbl_804D4724[set].active != 0) {
+            AnimRecSet* r = &lbl_804D4724[set];
             float value = r->unk10;
             r->unk10 = 0.0f;
             AnimItemReset(set, 0);
@@ -835,38 +843,27 @@ void fn_8008FFFC(int set, int index) {
 }
 extern "C" void fn_80090138(int i);
 void fn_80090138(int i) {
-    int off;
-    AnimRecSet* r;
-    u32 k;
     if (i >= 0 && i < 300) {
-        r = &lbl_804D4724[i];
+        AnimRecSet* r = &lbl_804D4724[i];
         if (r->active != 0) {
-            for (k = 0, off = 0; k < r->items.Count(); k++, off += sizeof(AnimItem)) {
-                if (*(s16*)((u8*)r->items.Begin() + off) == 1) *(s16*)((u8*)r->items.Begin() + off) = 2;
+            for (u32 k = 0; k < r->items.Count(); k++) {
+                if (r->items[k].state == 1) {
+                    r->items[k].state = 2;
+                }
             }
         }
     }
 }
 // Ends record index of set `set` (state 1 -> 2).
 void Fn800901AC(int set, int index) {
-    if (set >= 0 && set < 300) {
-        AnimRecSet* r = &lbl_804D4724[set];
-        if (r->active != 0) {
-            AnimItem* item = AnimItemGet(set, index);
-            if (item != 0) {
-                if (item->state == 1) {
-                    item->state = 2;
-                }
-            }
-        }
-    }
+    AnimItemEnd(set, index);
 }
 // Stops every record of set `set`.
 extern "C" void fn_800902F0(int set);
 void fn_800902F0(int set) {
     if (set >= 0 && set < 300) {
-        AnimRecSet* r = &lbl_804D4724[set];
-        if (r->active != 0) {
+        if (lbl_804D4724[set].active != 0) {
+            AnimRecSet* r = &lbl_804D4724[set];
             for (u32 i = 0; i < r->items.Count(); i++) {
                 if (set >= 0 && set < 300 && lbl_804D4724[set].active != 0) {
                     AnimItem* item = &r->items[i];
@@ -969,11 +966,8 @@ void fn_80090D6C(int i) {
     }
 }
 static inline void AnimRecSetResetItems(AnimRecSet* r) {
-    AnimItem* it;
-    u32 k;
-    int off;
-    for (k = 0, off = 0; k < r->items.Count(); k++, off += sizeof(AnimItem)) {
-        it = (AnimItem*)((u8*)r->items.Begin() + off);
+    for (u32 k = 0; k < r->items.Count(); k++) {
+        AnimItem* it = &r->items[k];
         it->state = 0;
         it->request.anim = -1;
         it->next.anim = -1;
