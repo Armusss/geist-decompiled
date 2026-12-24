@@ -913,14 +913,14 @@ int TurretPossessableMsg(Actor* self, int msg, void* data, int arg)
         } else {
             int anim = ModelAnimate(a->model, 0, 0);
             int base = fn_8003A3F0(a->model, a->field9c, anim);
-            if (m->index == -1 || ((u8*)anim)[m->index] == 0xff) {
+            if (m->index != -1 && ((u8*)anim)[m->index] != 0xff) {
+                m->mat = ((Mat*)base)[((u8*)anim)[m->index]];
+                m->anim = base;
+                m->base = anim;
+            } else {
                 m->mat = *(Mat*)a->mat;
                 m->anim = 0;
                 m->base = 0;
-            } else {
-                m->mat = ((Mat*)base)[m->index];
-                m->anim = base;
-                m->base = anim;
             }
         }
         return 1;
