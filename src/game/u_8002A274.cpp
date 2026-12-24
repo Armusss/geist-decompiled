@@ -37,7 +37,8 @@ struct StreamSlot {
     /*0x04*/ int count4;
     /*0x08*/ int linkCount;
     /*0x0C*/ void* buffer;
-    /*0x10*/ u8 unk10[0x28 - 0x10];
+    /*0x10*/ Vec3 posScale;    // box-tree units to world, for node centres
+    /*0x1C*/ Vec3 sizeScale;   // and for node half sizes
     /*0x28*/ void* data28;
     /*0x2C*/ void* data2C;
     /*0x30*/ u16 state;
@@ -2689,7 +2690,6 @@ extern "C" int fn_80032200() {
 // TODO (not drafted yet, 0x70 bytes at 0x800333E0)
 // TODO (not drafted yet, 0x54 bytes at 0x80033450)
 // TODO (not drafted yet, 0x144 bytes at 0x80034E30)
-// TODO (not drafted yet, 0x1A8 bytes at 0x80034F74)
 // TODO (not drafted yet, 0xC8 bytes at 0x80035330)
 // TODO (not drafted yet, 0x1E0 bytes at 0x80036020)
 extern "C" int fn_80036020(s16* pos, u16* size);
@@ -3741,6 +3741,33 @@ inline int QueryOverlaps(float cx, float cy, float cz, float hx, float hy, float
         return 0;
     return 1;
 }
+
+extern "C" void fn_8003511C(int tri);
+
+// 0x80034F74: walk the box tree of the current slot, adding the triangles of the nodes that overlap the query box.
+// A child word is a triangle index (bit 0 set, index above it) or a node pointer.
+// retail calls this out of line (itself, with no expanded recursion)
+#pragma auto_inline off
+extern "C" void fn_80034F74(void* node) {
+    StreamLink* link = (StreamLink*)node;
+    StreamSlot* s = lbl_804D42F8;
+
+    if (QueryOverlaps(link->pos[0] * s->posScale.x, link->pos[1] * s->posScale.y, link->pos[2] * s->posScale.z,
+                      link->size[0] * s->sizeScale.x, link->size[1] * s->sizeScale.y,
+                      link->size[2] * s->sizeScale.z)) {
+        if (link->a & 1) {
+            fn_8003511C((u32)link->a >> 1);
+        } else {
+            fn_80034F74((void*)(link->a & ~1));
+        }
+        if (link->b & 1) {
+            fn_8003511C((u32)link->b >> 1);
+        } else {
+            fn_80034F74((void*)(link->b & ~1));
+        }
+    }
+}
+#pragma auto_inline on
 
 // 0x8003511C: add a triangle to the query list when its bounds overlap the query box (surface bit 12: never).
 extern "C" void fn_8003511C(int tri) {
