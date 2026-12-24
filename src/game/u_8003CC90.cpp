@@ -667,7 +667,7 @@ static inline void ModelSelectParams(int set) {
 }
 
 // While `on`, renders with parameter set 5; turning it off restores the set that was selected before.
-void fn_8003DCBC(int on) {
+extern "C" void fn_8003DCBC(int on) {
     static int saved = -1;
 
     if (on != 0) {
