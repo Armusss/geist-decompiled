@@ -1634,19 +1634,17 @@ struct AnimNode {
     short count;        // 0x02
     T* items;           // 0x04
 
-    // Evidence for the iterator: the walks test `index != count` and start the byte offset as a copy of the index.
+    // Evidence for the iterator: the walks test `index != count` on the copied node pointer and start the byte offset as a copy of the index.
     struct Iterator {
         AnimNode* node;
         int index;
 
-        Iterator(AnimNode* n, int i) : node(n), index(i) {}
+        Iterator(AnimNode* n) : node(n), index(0) {}
         T* operator*() { return node->Get(index); }
         void operator++() { index++; }
-        bool operator!=(const Iterator& other) { return index != other.index; }
+        bool More() { return index != node->count; }
     };
     T* Get(int i) { return &items[i]; }
-    Iterator Begin() { return Iterator(this, 0); }
-    Iterator End() { return Iterator(this, count); }
 
     T* Find(unsigned short childId)
     {
@@ -1692,10 +1690,10 @@ int AnimBankUnref(unsigned long bankId, unsigned long groupId)
     if (group != 0) {
         AnimSub* sub = group->Find(groupId);
         if (sub != 0) {
-            for (AnimSub::Iterator it = sub->Begin(); it != sub->End(); ++it) {
+            for (AnimSub::Iterator it(sub); it.More(); ++it) {
                 AnimSet* set = *it;
                 if (set != 0) {
-                    for (AnimSet::Iterator jt = set->Begin(); jt != set->End(); ++jt) {
+                    for (AnimSet::Iterator jt(set); jt.More(); ++jt) {
                         AnimUnref((*jt)->anim);
                     }
                 }
@@ -1715,10 +1713,10 @@ extern "C" int fn_800A1860(unsigned long bankId, unsigned long groupId)
     if (group != 0) {
         AnimSub* sub = group->Find(groupId);
         if (sub != 0) {
-            for (AnimSub::Iterator it = sub->Begin(); it != sub->End(); ++it) {
+            for (AnimSub::Iterator it(sub); it.More(); ++it) {
                 AnimSet* set = *it;
                 if (set != 0) {
-                    for (AnimSet::Iterator jt = set->Begin(); jt != set->End(); ++jt) {
+                    for (AnimSet::Iterator jt(set); jt.More(); ++jt) {
                         AnimRef((*jt)->anim);
                     }
                 }
@@ -1739,10 +1737,10 @@ int AnimBankActivate(unsigned long bankId, unsigned long groupId)
     if (group != 0) {
         AnimSub* sub = group->Find(groupId);
         if (sub != 0) {
-            for (AnimSub::Iterator it = sub->Begin(); it != sub->End(); ++it) {
+            for (AnimSub::Iterator it(sub); it.More(); ++it) {
                 AnimSet* set = *it;
                 if (set != 0) {
-                    for (AnimSet::Iterator jt = set->Begin(); jt != set->End(); ++jt) {
+                    for (AnimSet::Iterator jt(set); jt.More(); ++jt) {
                         fn_80093478((*jt)->anim, 1);
                     }
                 }
