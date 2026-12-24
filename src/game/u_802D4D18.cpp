@@ -602,6 +602,7 @@ extern "C" f32 lbl_804D3D08;
 // seeds the part health, cooldown timers and node visibility.
 void RideInitBehaviour(void* arg0, void* argp)
 {
+    RideActorTables* t = &lbl_803C54D8;
     RideActor* a = (RideActor*)argp;
 
     if (a == 0) {
@@ -625,8 +626,6 @@ void RideInitBehaviour(void* arg0, void* argp)
         beh->type = 0;
         beh->unk04 = 0;
     }
-
-    RideActorTables* t = &lbl_803C54D8;
 
     // Primary part node ids (shown while intact, hidden once broken).
     t->nodeShow4[0] = (s32)AssetFind(0xD9044CBB, 0xA05ECF4F);
