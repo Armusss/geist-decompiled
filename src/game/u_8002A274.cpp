@@ -709,6 +709,7 @@ extern "C" int fn_8002B11C(int model, CollBox* box, PlaceF* places, Vec3* start,
 
 extern "C" {
 void fn_800A0094(Vec3* out, Vec3* in);
+void fn_800A0030(Vec3* out, PlaceF* place, Vec3* in);
 void fn_800A0100(PlaceF* m);
 }
 
@@ -2685,8 +2686,6 @@ extern "C" int fn_80032200() {
 
 // ---- Functions not drafted yet ----
 // TODO (not drafted yet, 0x120 bytes at 0x80032D34)
-// TODO (not drafted yet, 0x180 bytes at 0x80032E54)
-extern "C" void fn_80032E54();
 // TODO (not drafted yet, 0x70 bytes at 0x800333E0)
 // TODO (not drafted yet, 0x54 bytes at 0x80033450)
 // TODO (not drafted yet, 0x1BC bytes at 0x800345BC)
@@ -3035,6 +3034,37 @@ inline void BoxHalfCenter(Vec3* half, Vec3* center, const CollBox* box) {
 extern "C" {
 int fn_80033AE0(Vec3* halfA, Vec3* centerA, Vec3* axesA, Vec3* halfB, Vec3* centerB, Vec3* axesB);
 int fn_80034134(Vec3* seg, Vec3* box, Vec3* pos, Vec3* nrm, float* t);
+}
+
+// Adds the square of how far v lies outside [lo, hi] (retail repeats this block for x, y and z).
+static inline void AxisDistSq(float* sum, float v, float lo, float hi) {
+    if (v < lo) {
+        *sum += (v - lo) * (v - lo);
+    } else if (v > hi) {
+        *sum += (v - hi) * (v - hi);
+    }
+}
+
+// 0x80032E54: does a sphere touch a box? With a placement, the centre is first taken into the box's frame.
+extern "C" int fn_80032E54(CollBox* box, PlaceF* place, float radius, Vec3* center) {
+    float distSq = 0.0f;
+    float radiusSq = radius * radius;
+    Vec3 local;
+    Vec3 p;
+
+    if (place != 0) {
+        local.x = center->x - place->pos.x;
+        local.y = center->y - place->pos.y;
+        local.z = center->z - place->pos.z;
+        fn_800A0030(&local, place, &local);
+    } else {
+        VecCopy(&local, center);
+    }
+    VecCopy(&p, &local);
+    AxisDistSq(&distSq, p.x, box->min.x, box->max.x);
+    AxisDistSq(&distSq, p.y, box->min.y, box->max.y);
+    AxisDistSq(&distSq, p.z, box->min.z, box->max.z);
+    return distSq <= radiusSq;
 }
 
 // 0x80032FD4: do two placed boxes overlap? Builds centre, half size and axes of both.
