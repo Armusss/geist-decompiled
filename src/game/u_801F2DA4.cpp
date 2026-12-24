@@ -4,6 +4,7 @@
 // state-name query, forwards hits to the damage code and stashes one pending 0x1800 message to
 // replay when the state machine ends.  Names are descriptive guesses; unmatched against retail so far.
 
+#include "game/msg.h"
 #include "game/string.h"
 #include "game/types.h"
 
@@ -87,15 +88,15 @@ struct Actor {
     int unk8EC;             // 0x8EC
     int unk8F0;             // 0x8F0
     char pad8F4[0x908 - 0x8F4];
-    char* unk908;           // 0x908
+    u32 unk908;             // 0x908
     char pad90C[0x918 - 0x90C];
     float unk918;           // 0x918
 };
 
-typedef void (*EnterFn)(Actor*);
+typedef int (*EnterFn)(Actor*);
 typedef int (*LeaveFn)(Actor*, int);
 typedef int (*UpdateFn)(Actor*);
-typedef int (*HandlerFn)(int, Actor*);
+typedef int (*HandlerFn)(int, void*);
 
 struct StateDef {
     u32 hash;               // 0x00 animation set hash
@@ -105,8 +106,6 @@ struct StateDef {
     HandlerFn handler;      // 0x10
     const char* name;       // 0x14
 };
-
-extern StateDef gFearStates[10];
 
 // Behaviour block (VAlloc'd, 0x68 bytes).
 struct FearBeh {
@@ -139,6 +138,20 @@ struct ActorMsg {
     int unk14;              // 0x14
 };
 
+// Message 0x407: the actor is hit.
+struct HitMsg {
+    Actor* actor;           // 0x00
+    int unk04;              // 0x04
+    int from;               // 0x08
+    float damage;           // 0x0C
+    int unk10;              // 0x10
+    u32 type;               // 0x14
+    IVec3 pos;              // 0x18
+    IVec3 dir;              // 0x24
+    char pad30[0x14];       // 0x30
+    int bone;               // 0x44
+};
+
 struct EventMsg {
     int unk0;
     int value;              // 0x04
@@ -150,6 +163,7 @@ extern "C" {
 int fn_800CBAA0(void* msg, int a, int b);
 int fn_800C5210(int id, int msg, void* data);
 void fn_802C24E4(void* a, void* b);
+void fn_8028C188(Buffer* b, char* data, int len);
 void fn_801BE690(Actor* a);
 void fn_801BD7D4(Actor* a);
 void fn_801BE5D4(Actor* a);
@@ -162,7 +176,8 @@ void fn_80090634(int a, int b, int c, int d);
 void fn_800CDD10(void);
 float fn_800CC2D0(Actor* a, int n, int* p, int* q);
 }
-extern int OwnerId(Actor* a);
+struct Owner;
+extern int OwnerId(Owner* o);
 extern int ModelBoneName(int model, int bone);
 extern void AnimBankUnref(u32 a, u32 b);
 extern void AnimBankActivate(u32 a, u32 b);
@@ -179,7 +194,7 @@ int fn_800A1BC8(int a, int b, u32 hash, int c, int d);
 int AnimBankGetSetCount(int a, int b, int hash);
 int fn_8008E7D0(void);
 void fn_8008F4F0(float f, int h, int n);
-void fn_80090974(float f, int h, int n, int v, int m, int (*cb)(int, Actor*), Actor* a);
+void fn_80090974(float f, int h, int n, int v, int m, int (*cb)(int, void*), Actor* a);
 void fn_8008F4E8(int h, int n);
 void fn_8008F378(int h);
 void fn_8008F4EC(int h, int n);
@@ -217,6 +232,44 @@ extern int lbl_804D3338;      // sFearUnk
 extern int lbl_804D333C;     // sFearBone
 
 int FearUpdate(Actor* a);
+int FearSmHandlerA(int msg, void* p);
+int FearSmHandlerB(int msg, void* p);
+int FearLeaveClear(Actor* a);
+int FearLeaveCower(Actor* a, int next);
+int FearLeaveDefault(Actor* a, int next);
+int FearGetState(Actor* a);
+int FearUpdateAdvance(Actor* a);
+int FearUpdateIdle(Actor* a);
+int FearUpdateRun(Actor* a);
+int FearUpdateCower(Actor* a);
+int FearUpdateWait(Actor* a);
+int FearEnterDead(Actor* a);
+int FearEnterHit(Actor* a);
+int FearEnterStagger(Actor* a);
+int FearEnterCower(Actor* a);
+int FearEnterState6(Actor* a);
+int FearEnterState5(Actor* a);
+int FearEnterState4(Actor* a);
+int FearEnterState3(Actor* a);
+int FearEnterState2(Actor* a);
+int FearEnterState1(Actor* a);
+int FearEnterState0(Actor* a);
+
+// The states (0x803b9b30).
+static StateDef gFearStates[11] = {
+    { 0x3333CFE5, FearEnterState0, FearLeaveDefault, FearUpdateCower, FearSmHandlerB, "" },
+    { 0xA933A480, FearEnterState1, FearLeaveDefault, FearUpdateCower, FearSmHandlerA, "" },
+    { 0x3333CFE5, FearEnterState2, FearLeaveCower, FearUpdateWait, FearSmHandlerB, "" },
+    { 0x0025695B, FearEnterState3, FearLeaveCower, FearUpdateWait, FearSmHandlerB, "" },
+    { 0x73133600, FearEnterState4, FearLeaveDefault, FearUpdateCower, FearSmHandlerB, "" },
+    { 0x04B38BFF, FearEnterState5, FearLeaveCower, FearUpdateRun, FearSmHandlerB, "" },
+    { 0xEF53A1B3, FearEnterState6, FearLeaveDefault, FearUpdateCower, FearSmHandlerB, "" },
+    { 0x8FDD7599, FearEnterCower, FearLeaveCower, FearUpdateIdle, FearSmHandlerB, "" },
+    { 0x806E6EB5, FearEnterStagger, FearLeaveDefault, FearUpdateCower, FearSmHandlerB, "" },
+    { 0x03DE9A54, FearEnterHit, FearLeaveCower, FearUpdateAdvance, FearSmHandlerB, "" },
+    { 0x001FF464, FearEnterDead, (LeaveFn)FearLeaveClear, FearGetState, 0, "" },
+};
+
 void FearAdvance(Actor* a);
 
 // Start an animation of the current state's set and blend to it.
@@ -242,7 +295,7 @@ inline void FearPlayAnim(Actor* a, int variant, int mode) {
     anim = fn_800A1BC8(b->hash, b->animSet, gFearStates[b->state].hash, variant, 0);
     if (fn_8008E7D0() != 0) {
         ConditionSetBit(a->flags, 0x1C, 0);
-        fn_80090974(1.0f, a->unkD4, 0, anim, mode, (int (*)(int, Actor*))gFearStates[b->state].handler, a);
+        fn_80090974(1.0f, a->unkD4, 0, anim, mode, gFearStates[b->state].handler, a);
         if (HasCondition(a->flags, 0xE) != 0 || b->anim == anim) {
             fn_8008F230(0.0f, a->unkD4, 0, 0);
             ConditionSetBit(a->flags, 0xE, 0);
@@ -259,50 +312,125 @@ inline int RandBit(void) {
     return rand() % 2;
 }
 
-// 0x801F2DA4: actor message handler.
-int FearMsg(int msg, void* p) {
-    ActorMsg* m = (ActorMsg*)p;
-    Actor* a;
-    FearBeh* b;
-    switch (msg) {
-    case 0:
-        return fn_800CBAA0(m, 0, 0);
-    case 10:
-        return fn_800CBAA0(m, 0, 1);
-    case 0x7300:
-        return fn_800CBAA0(m, 1, 0);
-    case 0x41E:
-        if (m->unk04 == -0x527A8906) {
-            String s1(gFearStates[m->actor->beh->state].name);
-            String s2("");
-        }
-        break;
-    case 0x1800:
-        b = m->actor->beh;
-        if (b->pendingMsg != -1) {
-            b->pendingMsg = -1;
-            VFree(b->pendingData);
-        }
-        b->pendingMsg = 0x1800;
-        b->pendingData = VAlloc(0x20);
-        memcpy(b->pendingData, m, 0x20);
+// Asks `source` for its kind (message 0x41E, hash 0x273A5D). An inline: retail gives the query the lowest stack
+// slot and repeats the destructor's null check, as in u_801C02FC.
+static inline int FearQueryKind(int source, u32* kind) {
+    QueryMsg q;
+    int ok;
+
+    q.hash = 0x273A5D;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    ok = SendMsg(source, 0x41E, &q);
+    *kind = *(u32*)&q.result;
+    return ok;
+}
+
+// State name reply of the 0x41E query. An inline: the String slots ascend (docs/matching-tricks.md).
+static inline void FearStateName(Buffer* out, const char* s) {
+    String name(s);
+    String newline("\n");
+    const String& text = name + newline;
+
+    fn_8028C188(out, text.mData, text.mLength);
+}
+
+// Message 0xC14: a keyed event of the actor.
+static inline int FearEvent(ActorMsg* m) {
+    Actor* a = m->actor;
+    FearBeh* b = a->beh;
+
+    switch (m->unk0C) {
+    case 0x93F5146E:
         b->flags |= 1;
         return 1;
-    case 0xC14: {
-        int key = m->unk0C;
-        a = m->actor;
-        b = a->beh;
-        if (key == 0x672F35C2) {
-            ConditionSetBit(a->flags, 0xE, 1);
-            fn_8008DE4C(a->unkD4, 0, b->anim, 0x18);
-            fn_801BE690(a);
-            fn_801BD7D4(a);
-        } else if (key < 0x672F35C2 && key == -0x6C0AEB92) {
-            b->flags |= 1;
+    case 0x672F35C2:
+        ConditionSetBit(a->flags, 0xE, 1);
+        fn_8008DE4C(a->unkD4, 0, b->anim, 0x18);
+        fn_801BE690(a);
+        fn_801BD7D4(a);
+        break;
+    }
+    return 0;
+}
+
+// Message 0x1800: kept until the state machine ends.
+static inline int FearStash(ActorMsg* m) {
+    FearBeh* b = m->actor->beh;
+
+    if (b->pendingMsg != -1) {
+        b->pendingMsg = -1;
+        VFree(b->pendingData);
+    }
+    b->pendingMsg = 0x1800;
+    b->pendingData = VAlloc(0x20);
+    memcpy(b->pendingData, m, 0x20);
+    b->flags |= 1;
+    return 1;
+}
+
+// Message 0x407. An inline: retail gives its message blocks lower stack slots than the state-name Strings.
+static inline int FearHit(HitMsg* m) {
+    Actor* a = m->actor;
+
+    if (fn_800C5210(OwnerId((Owner*)a), 0x407, m) != 0) {
+        return 1;
+    }
+    // Hits from actors of the same kind are ignored.
+    if (a->unk908 != 0 && m->from != a->handle) {
+        u32 kind;
+
+        if (FearQueryKind(m->from, &kind) != 0 && kind == a->unk908) {
             return 1;
+        }
+    }
+    if (m->type == 0x672F35C2) {
+        ConditionSetBit(a->flags, 0xB, 0);
+        return 0;
+    }
+    if (m->type == 0x75715902) {
+        fn_802C24E4(&m->pos, &m->dir);
+    } else if (m->type == 0x403548D0) {
+        Msg400 info;
+
+        SendMsg(a->handle, 0x400, &info);
+        if ((info.flags & ~1) != 0) {
+            return 1;
+        }
+    }
+    // Triple damage on the weak bone.
+    if (lbl_804D333C == ModelBoneName(a->model, m->bone) && MemFlagIsSet(a->flags, 0x22) == 0) {
+        m->damage *= 3.0f;
+    }
+    return 0;
+}
+
+// 0x801F2DA4: actor message handler.
+int FearMsg(int msg, void* p) {
+    switch (msg) {
+    case 0:
+        return fn_800CBAA0(p, 0, 0);
+    case 10:
+        return fn_800CBAA0(p, 0, 1);
+    case 0x7300:
+        return fn_800CBAA0(p, 1, 0);
+    case 0x41E: {
+        Msg41E* query = (Msg41E*)p;
+        FearBeh* b = query->actor->beh;
+
+        switch (query->cmd) {
+        case 0xAD8576FA:
+            FearStateName(&query->result, gFearStates[b->state].name);
+            return 0;
         }
         return 0;
     }
+    case 0xC14:
+        return FearEvent((ActorMsg*)p);
+    case 0x1800:
+        return FearStash((ActorMsg*)p);
+    case 0x407:
+        return FearHit((HitMsg*)p);
     }
     return 0;
 }

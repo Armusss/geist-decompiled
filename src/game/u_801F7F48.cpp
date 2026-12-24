@@ -5,6 +5,7 @@
 // replay when the state machine ends.  Names are descriptive guesses; unmatched against retail so far.
 
 #include <dolphin/gx.h>
+#include "game/msg.h"
 #include "game/string.h"
 #include "game/types.h"
 
@@ -90,15 +91,15 @@ struct Actor {
     int unk8EC;             // 0x8EC
     int unk8F0;             // 0x8F0
     char pad8F4[0x908 - 0x8F4];
-    char* unk908;           // 0x908
+    u32 unk908;             // 0x908
     char pad90C[0x918 - 0x90C];
     float unk918;           // 0x918
 };
 
-typedef void (*EnterFn)(Actor*);
+typedef int (*EnterFn)(Actor*);
 typedef int (*LeaveFn)(Actor*, int);
 typedef int (*UpdateFn)(Actor*);
-typedef int (*HandlerFn)(int, Actor*);
+typedef int (*HandlerFn)(int, void*);
 
 struct StateDef {
     u32 hash;               // 0x00 animation set hash
@@ -108,8 +109,6 @@ struct StateDef {
     HandlerFn handler;      // 0x10
     const char* name;       // 0x14
 };
-
-extern StateDef gCrouchStates[10];
 
 // Behaviour block (VAlloc'd, 0x34 bytes).
 struct CrouchBeh {
@@ -138,6 +137,20 @@ struct ActorMsg {
     int unk14;              // 0x14
 };
 
+// Message 0x407: the actor is hit.
+struct HitMsg {
+    Actor* actor;           // 0x00
+    int unk04;              // 0x04
+    int from;               // 0x08
+    float damage;           // 0x0C
+    int unk10;              // 0x10
+    u32 type;               // 0x14
+    IVec3 pos;              // 0x18
+    IVec3 dir;              // 0x24
+    char pad30[0x14];       // 0x30
+    int bone;               // 0x44
+};
+
 struct EventMsg {
     int unk0;
     int value;              // 0x04
@@ -149,6 +162,7 @@ extern "C" {
 int fn_800CBAA0(void* msg, int a, int b);
 int fn_800C5210(int id, int msg, void* data);
 void fn_802C24E4(void* a, void* b);
+void fn_8028C188(Buffer* b, char* data, int len);
 void fn_801BE690(Actor* a);
 void fn_801BD7D4(Actor* a);
 void fn_801BE5D4(Actor* a);
@@ -161,7 +175,8 @@ void fn_80090634(int a, int b, int c, int d);
 void fn_800CDD10(void);
 float fn_800CC2D0(Actor* a, int n, int* p, int* q);
 }
-extern int OwnerId(Actor* a);
+struct Owner;
+extern int OwnerId(Owner* o);
 extern int ModelBoneName(int model, int bone);
 extern void AnimBankUnref(u32 a, u32 b);
 extern void AnimBankActivate(u32 a, u32 b);
@@ -178,7 +193,7 @@ int fn_800A1BC8(int a, int b, u32 hash, int c, int d);
 int fn_800A1AC4(int a, int b, u32 hash);
 int fn_8008E7D0(void);
 void fn_8008F4F0(float f, int h, int n);
-void fn_80090974(float f, int h, int n, int v, int m, int (*cb)(int, Actor*), Actor* a);
+void fn_80090974(float f, int h, int n, int v, int m, int (*cb)(int, void*), Actor* a);
 void fn_8008F4E8(int h, int n);
 void fn_8008F378(int h);
 void fn_8008F4EC(int h, int n);
@@ -217,6 +232,42 @@ extern int lbl_804D3348;      // sCrouchUnk
 extern int lbl_804D334C;     // sCrouchBone
 
 int CrouchUpdate(Actor* a);
+int CrouchSmHandlerA(int msg, void* p);
+int CrouchSmHandlerB(int msg, void* p);
+int CrouchLeaveClear(Actor* a);
+int CrouchLeaveCower(Actor* a, int next);
+int CrouchLeaveDefault(Actor* a, int next);
+int CrouchGetState(Actor* a);
+int CrouchUpdateAdvance(Actor* a);
+int CrouchUpdateIdle(Actor* a);
+int CrouchUpdateRun(Actor* a);
+int CrouchUpdateCower(Actor* a);
+int CrouchUpdateWait(Actor* a);
+int CrouchEnterDead(Actor* a);
+int CrouchEnterHit(Actor* a);
+int CrouchEnterStagger(Actor* a);
+bool CrouchEnterCower(Actor* a);
+int CrouchEnterState5(Actor* a);
+int CrouchEnterState4(Actor* a);
+int CrouchEnterState3(Actor* a);
+int CrouchEnterState2(Actor* a);
+int CrouchEnterState1(Actor* a);
+int CrouchEnterState0(Actor* a);
+
+// The states (0x803b9ce8).
+static StateDef gCrouchStates[10] = {
+    { 0xFBF3054B, CrouchEnterState0, CrouchLeaveDefault, CrouchUpdateCower, CrouchSmHandlerB, "" },
+    { 0x826DBBC8, CrouchEnterState1, CrouchLeaveDefault, CrouchUpdateCower, CrouchSmHandlerA, "" },
+    { 0x3333CFE5, CrouchEnterState2, CrouchLeaveCower, CrouchUpdateWait, CrouchSmHandlerB, "" },
+    { 0x73133600, CrouchEnterState3, CrouchLeaveDefault, CrouchUpdateCower, CrouchSmHandlerB, "" },
+    { 0x0020EE36, CrouchEnterState4, CrouchLeaveCower, CrouchUpdateRun, CrouchSmHandlerB, "" },
+    { 0xEF53A1B3, CrouchEnterState5, CrouchLeaveDefault, CrouchUpdateCower, CrouchSmHandlerB, "" },
+    { 0x8FDD7599, (EnterFn)CrouchEnterCower, CrouchLeaveCower, CrouchUpdateIdle, CrouchSmHandlerB, "" },
+    { 0x806E6EB5, CrouchEnterStagger, CrouchLeaveDefault, CrouchUpdateCower, CrouchSmHandlerB, "" },
+    { 0x03E7CF0D, CrouchEnterHit, CrouchLeaveCower, CrouchUpdateAdvance, CrouchSmHandlerB, "" },
+    { 0x001FF464, CrouchEnterDead, (LeaveFn)CrouchLeaveClear, CrouchGetState, CrouchSmHandlerB, "" },
+};
+
 void CrouchAdvance(Actor* a);
 
 // Start an animation of the current state's set and blend to it.
@@ -237,7 +288,7 @@ inline void CrouchPlayAnim(Actor* a, int variant) {
     anim = fn_800A1BC8(b->hash, b->animSet, gCrouchStates[b->state].hash, variant, 0);
     if (fn_8008E7D0() != 0) {
         ConditionSetBit(a->flags, 0x1C, 0);
-        fn_80090974(1.0f, a->unkD4, 0, anim, 9, (int (*)(int, Actor*))gCrouchStates[b->state].handler, a);
+        fn_80090974(1.0f, a->unkD4, 0, anim, 9, gCrouchStates[b->state].handler, a);
         if (HasCondition(a->flags, 0xE) != 0 || b->anim == anim) {
             fn_8008F230(0.0f, a->unkD4, 0, 0);
             ConditionSetBit(a->flags, 0xE, 0);
@@ -248,50 +299,125 @@ inline void CrouchPlayAnim(Actor* a, int variant) {
     }
 }
 
-// 0x801F7F48: actor message handler.
-int CrouchMsg(int msg, void* p) {
-    ActorMsg* m = (ActorMsg*)p;
-    Actor* a;
-    CrouchBeh* b;
-    switch (msg) {
-    case 0:
-        return fn_800CBAA0(m, 0, 0);
-    case 10:
-        return fn_800CBAA0(m, 0, 1);
-    case 0x7300:
-        return fn_800CBAA0(m, 1, 0);
-    case 0x41E:
-        if (m->unk04 == -0x527A8906) {
-            String s1(gCrouchStates[m->actor->beh->state].name);
-            String s2("");
-        }
-        break;
-    case 0x1800:
-        b = m->actor->beh;
-        if (b->pendingMsg != -1) {
-            b->pendingMsg = -1;
-            VFree(b->pendingData);
-        }
-        b->pendingMsg = 0x1800;
-        b->pendingData = VAlloc(0x20);
-        memcpy(b->pendingData, m, 0x20);
+// Asks `source` for its kind (message 0x41E, hash 0x273A5D). An inline: retail gives the query the lowest stack
+// slot and repeats the destructor's null check, as in u_801C02FC.
+static inline int CrouchQueryKind(int source, u32* kind) {
+    QueryMsg q;
+    int ok;
+
+    q.hash = 0x273A5D;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    ok = SendMsg(source, 0x41E, &q);
+    *kind = *(u32*)&q.result;
+    return ok;
+}
+
+// State name reply of the 0x41E query. An inline: the String slots ascend (docs/matching-tricks.md).
+static inline void CrouchStateName(Buffer* out, const char* s) {
+    String name(s);
+    String newline("\n");
+    const String& text = name + newline;
+
+    fn_8028C188(out, text.mData, text.mLength);
+}
+
+// Message 0xC14: a keyed event of the actor.
+static inline int CrouchEvent(ActorMsg* m) {
+    Actor* a = m->actor;
+    CrouchBeh* b = a->beh;
+
+    switch (m->unk0C) {
+    case 0x93F5146E:
         b->flags |= 1;
         return 1;
-    case 0xC14: {
-        int key = m->unk0C;
-        a = m->actor;
-        b = a->beh;
-        if (key == 0x672F35C2) {
-            ConditionSetBit(a->flags, 0xE, 1);
-            fn_8008DE4C(a->unkD4, 0, b->anim, 0x18);
-            fn_801BE690(a);
-            fn_801BD7D4(a);
-        } else if (key < 0x672F35C2 && key == -0x6C0AEB92) {
-            b->flags |= 1;
+    case 0x672F35C2:
+        ConditionSetBit(a->flags, 0xE, 1);
+        fn_8008DE4C(a->unkD4, 0, b->anim, 0x18);
+        fn_801BE690(a);
+        fn_801BD7D4(a);
+        break;
+    }
+    return 0;
+}
+
+// Message 0x1800: kept until the state machine ends.
+static inline int CrouchStash(ActorMsg* m) {
+    CrouchBeh* b = m->actor->beh;
+
+    if (b->pendingMsg != -1) {
+        b->pendingMsg = -1;
+        VFree(b->pendingData);
+    }
+    b->pendingMsg = 0x1800;
+    b->pendingData = VAlloc(0x20);
+    memcpy(b->pendingData, m, 0x20);
+    b->flags |= 1;
+    return 1;
+}
+
+// Message 0x407. An inline: retail gives its message blocks lower stack slots than the state-name Strings.
+static inline int CrouchHit(HitMsg* m) {
+    Actor* a = m->actor;
+
+    if (fn_800C5210(OwnerId((Owner*)a), 0x407, m) != 0) {
+        return 1;
+    }
+    // Hits from actors of the same kind are ignored.
+    if (a->unk908 != 0 && m->from != a->handle) {
+        u32 kind;
+
+        if (CrouchQueryKind(m->from, &kind) != 0 && kind == a->unk908) {
             return 1;
+        }
+    }
+    if (m->type == 0x672F35C2) {
+        ConditionSetBit(a->flags, 0xB, 0);
+        return 0;
+    }
+    if (m->type == 0x75715902) {
+        fn_802C24E4(&m->pos, &m->dir);
+    } else if (m->type == 0x403548D0) {
+        Msg400 info;
+
+        SendMsg(a->handle, 0x400, &info);
+        if ((info.flags & ~1) != 0) {
+            return 1;
+        }
+    }
+    // Triple damage on the weak bone.
+    if (lbl_804D334C == ModelBoneName(a->model, m->bone) && MemFlagIsSet(a->flags, 0x22) == 0) {
+        m->damage *= 3.0f;
+    }
+    return 0;
+}
+
+// 0x801F7F48: actor message handler.
+int CrouchMsg(int msg, void* p) {
+    switch (msg) {
+    case 0:
+        return fn_800CBAA0(p, 0, 0);
+    case 10:
+        return fn_800CBAA0(p, 0, 1);
+    case 0x7300:
+        return fn_800CBAA0(p, 1, 0);
+    case 0x41E: {
+        Msg41E* query = (Msg41E*)p;
+        CrouchBeh* b = query->actor->beh;
+
+        switch (query->cmd) {
+        case 0xAD8576FA:
+            CrouchStateName(&query->result, gCrouchStates[b->state].name);
+            return 0;
         }
         return 0;
     }
+    case 0xC14:
+        return CrouchEvent((ActorMsg*)p);
+    case 0x1800:
+        return CrouchStash((ActorMsg*)p);
+    case 0x407:
+        return CrouchHit((HitMsg*)p);
     }
     return 0;
 }
