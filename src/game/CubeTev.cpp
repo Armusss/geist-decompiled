@@ -1316,21 +1316,26 @@ extern int lbl_804D2DC0;                   // colour scale of the ambient-only s
 extern GXColor lbl_804D2DCC;               // ambient colour used without one
 static const GXColor gTevErrorColor = {0xFF, 0x00, 0xFF, 0xFF};   // 0x804D75D4: too many stages or coordinates
 
-// TevStageWords with the inputs and the operation of each environment given apart, as GXSetTevColorIn/ColorOp do.
-// Retail combines the register byte with the inputs first and then with the operation.
-static inline void TevStageInOp(int stage, u32 colorIn, u32 colorOp, u32 alphaIn, u32 alphaOp) {
-    int s2 = stage * 2;
-    u32 c = ((0xC0 + s2) << 24) | colorIn | colorOp;
-    u32 a = ((0xC1 + s2) << 24) | alphaIn | alphaOp;
-    BpWrite(c);
-    GxState* g = __GXData;
-    g->tevc[stage] = c;
-    g->bpSentNot = 0;
-    BpWrite(a);
-    g = __GXData;
-    g->teva[stage] = a;
-    g->bpSentNot = 0;
-}
+// One stage's colour or alpha environment with the inputs and the operation given apart. fn_8010D258 has this pair of
+// writes 22 times, each time combining the register byte with the inputs first and with the operation last. Macros:
+// as inline functions CW stops expanding them partway through the function, and TevStageWords combines the words in
+// another order.
+#define TEV_STAGE_COLOR(stage, in, op)                         \
+    {                                                          \
+        u32 c = ((0xC0 + (stage) * 2) << 24) | (in) | (op);    \
+        BpWrite(c);                                            \
+        GxState* g = __GXData;                                 \
+        g->tevc[stage] = c;                                    \
+        g->bpSentNot = 0;                                      \
+    }
+#define TEV_STAGE_ALPHA(stage, in, op)                         \
+    {                                                          \
+        u32 a = ((0xC1 + (stage) * 2) << 24) | (in) | (op);    \
+        BpWrite(a);                                            \
+        GxState* g = __GXData;                                 \
+        g->teva[stage] = a;                                    \
+        g->bpSentNot = 0;                                      \
+    }
 
 // Remembers the program's key; true when it is the loaded one already.
 static inline int TevProgramLoaded(int mask, int color) {
@@ -1348,8 +1353,19 @@ static inline int TevProgramLoaded(int mask, int color) {
 extern "C" void fn_8010D258(int mask) {   // called from other units, keeps its placeholder name
     int color;          // colour and alpha input holding the light so far
     int alpha;
-    int lightScale = lbl_804D2DC0;
-    GXColor* ambient = fn_80112158();
+    int scale;
+    int toonStage;
+    int bumpStage;
+    int bumpStage2;
+    int bumpColor;
+    int bumpAlpha;
+    GXColor* ambient;
+    int stage;
+    int lightScale;
+    int coord;
+
+    ambient = fn_80112158();
+    lightScale = lbl_804D2DC0;
 
     if (ambient != 0) {
         GXSetTevKColor(GX_KCOLOR0, *ambient);
@@ -1365,19 +1381,17 @@ extern "C" void fn_8010D258(int mask) {   // called from other units, keeps its 
         return;
     }
 
-    int stage = 0;
-    int coord = 0;
-    int scale = 0;
-    int toonStage;
-    int bumpStage;
-    int bumpStage2;
+    stage = 0;
+    scale = 0;
+    coord = stage;
     GXSetTevSwapModeTable(GX_TEV_SWAP1, GX_CH_ALPHA, GX_CH_ALPHA, GX_CH_ALPHA, GX_CH_RED);
     GXSetTevSwapModeTable(GX_TEV_SWAP2, GX_CH_RED, GX_CH_RED, GX_CH_RED, GX_CH_RED);
     if (ambient != 0) {
         TevStageSelect(stage);
         TevOrder(stage, 0xFF, 0xFF, 4);
         GXSetTevKColorSel((GXTevStageID)stage, GX_TEV_KCSEL_K0);
-        TevStageInOp(stage, 0xFACE, 0xF80000, 0xF770, 0xC80000);
+        TEV_STAGE_COLOR(stage, 0xFACE, 0xF80000);
+        TEV_STAGE_ALPHA(stage, 0xF770, 0xC80000);
         scale = lightScale;
         stage++;
     }
@@ -1386,8 +1400,8 @@ extern "C" void fn_8010D258(int mask) {   // called from other units, keeps its 
         color = GX_CC_CPREV;
         alpha = GX_CA_APREV;
     }
-    int bumpColor = color;
-    int bumpAlpha = alpha;
+    bumpColor = color;
+    bumpAlpha = alpha;
     if (mask & 0x10) {
         bumpStage = stage++;
         bumpStage2 = stage++;
@@ -1399,7 +1413,8 @@ extern "C" void fn_8010D258(int mask) {   // called from other units, keeps its 
         TexGen(0, 1, 5, 0x3C, 0, 0x7D);
         TevStageSelect(stage);
         TevOrder(stage, 0, 6, 4);
-        TevStageInOp(stage, (color << 12) | 0xFF8, 0x80000, (alpha << 13) | 0x1FF0, 0x80000);
+        TEV_STAGE_COLOR(stage, (color << 12) | 0xFF8, 0x80000);
+        TEV_STAGE_ALPHA(stage, (alpha << 13) | 0x1FF0, 0x80000);
         color = GX_CC_CPREV;
         alpha = GX_CA_APREV;
         stage++;
@@ -1409,7 +1424,8 @@ extern "C" void fn_8010D258(int mask) {   // called from other units, keeps its 
         TexGen(0, 1, 0, 0x30, 0, 0x7D);
         TevStageSelect(stage);
         TevOrder(stage, 0, 6, 4);
-        TevStageInOp(stage, (color << 12) | 0xFF8, 0x80000, (alpha << 13) | 0x1FF0, 0x80000);
+        TEV_STAGE_COLOR(stage, (color << 12) | 0xFF8, 0x80000);
+        TEV_STAGE_ALPHA(stage, (alpha << 13) | 0x1FF0, 0x80000);
         color = GX_CC_CPREV;
         alpha = GX_CA_APREV;
         stage++;
@@ -1419,7 +1435,8 @@ extern "C" void fn_8010D258(int mask) {   // called from other units, keeps its 
         TexGen(coord, 1, 4, 0x1E, 0, 0x7D);
         TevStageSelect(stage);
         TevOrder(stage, coord, 1, 4);
-        TevStageInOp(stage, (color << 12) | 0xFFF, 0x80000, (alpha << 7) | 0xF078, 0x80000);
+        TEV_STAGE_COLOR(stage, (color << 12) | 0xFFF, 0x80000);
+        TEV_STAGE_ALPHA(stage, (alpha << 7) | 0xF078, 0x80000);
         color = GX_CC_CPREV;
         alpha = GX_CA_APREV;
         stage++;
@@ -1432,30 +1449,35 @@ extern "C" void fn_8010D258(int mask) {   // called from other units, keeps its 
             TexGen(coord, 0, 0, 0x39, 0, 0x79);
             TevStageSelect(stage);
             TevOrder(stage, coord, 3, 4);
-            TevStageInOp(stage, (color << 4) | 0xF80F, 0x480000, 0xFFF4, 0x480000);
+            TEV_STAGE_COLOR(stage, (color << 4) | 0xF80F, 0x480000);
+            TEV_STAGE_ALPHA(stage, 0xFFF4, 0x480000);
             stage++;
             coord++;
             TexGen(coord, 1, 4, 0x24, 0, 0x7D);
             TevStageSelect(stage);
             TevOrder(stage, coord, 2, 0xFF);
-            TevStageInOp(stage, 0xF82F, 0x880000, 0xFFF0, 0x880000);
+            TEV_STAGE_COLOR(stage, 0xF82F, 0x880000);
+            TEV_STAGE_ALPHA(stage, 0xFFF0, 0x880000);
             stage++;
             coord++;
             TevStageSelect(stage);
             TevOrder(stage, 0xFF, 0xFF, 0xFF);
-            TevStageInOp(stage, 0xFD24, 0x840000, 0xFFF0, 0x880000);
+            TEV_STAGE_COLOR(stage, 0xFD24, 0x840000);
+            TEV_STAGE_ALPHA(stage, 0xFFF0, 0x880000);
             stage++;
             TexGen(coord, 1, 4, 0x1E, 0, 0x7D);
             TevStageSelect(stage);
             TevOrder(stage, coord, 0, 4);
-            TevStageInOp(stage, (color << 4) | 0xF804, (scale << 20) | 0x80000, (alpha << 7) | 0xF070, 0x80000);
+            TEV_STAGE_COLOR(stage, (color << 4) | 0xF804, (scale << 20) | 0x80000);
+            TEV_STAGE_ALPHA(stage, (alpha << 7) | 0xF070, 0x80000);
             stage++;
             coord++;
         } else {
             TexGen(coord, 1, 4, 0x1E, 0, 0x7D);
             TevStageSelect(stage);
             TevOrder(stage, coord, 0, 4);
-            TevStageInOp(stage, (color << 4) | 0xF80F, (scale << 20) | 0x80000, (alpha << 7) | 0xF070, 0x80000);
+            TEV_STAGE_COLOR(stage, (color << 4) | 0xF80F, (scale << 20) | 0x80000);
+            TEV_STAGE_ALPHA(stage, (alpha << 7) | 0xF070, 0x80000);
             stage++;
             coord++;
         }
@@ -1464,28 +1486,33 @@ extern "C" void fn_8010D258(int mask) {   // called from other units, keeps its 
         TexGen(coord, 0, 0, 0x39, 0, 0x79);
         TevStageSelect(stage);
         TevOrder(stage, coord, 3, 4);
-        TevStageInOp(stage, (color << 4) | 0xF80F, 0x480000, 0xFFF4, 0x480000);
+        TEV_STAGE_COLOR(stage, (color << 4) | 0xF80F, 0x480000);
+        TEV_STAGE_ALPHA(stage, 0xFFF4, 0x480000);
         stage++;
         coord++;
         TexGen(coord, 1, 4, 0x24, 0, 0x7D);
         TevStageSelect(stage);
         TevOrder(stage, coord, 2, 0xFF);
-        TevStageInOp(stage, 0xF82F, 0x880000, 0xFFF0, 0x880000);
+        TEV_STAGE_COLOR(stage, 0xF82F, 0x880000);
+        TEV_STAGE_ALPHA(stage, 0xFFF0, 0x880000);
         stage++;
         coord++;
         TevStageSelect(stage);
         TevOrder(stage, 0xFF, 0xFF, 0xFF);
-        TevStageInOp(stage, 0xFD24, 0x840000, 0xFFF0, 0x880000);
+        TEV_STAGE_COLOR(stage, 0xFD24, 0x840000);
+        TEV_STAGE_ALPHA(stage, 0xFFF0, 0x880000);
         stage++;
         TevStageSelect(stage);
         TevOrder(stage, coord, 0xFF, 4);
-        TevStageInOp(stage, (color << 12) | 0xFF4, (scale << 20) | 0x80000, (alpha << 7) | 0xF070, 0x80000);
+        TEV_STAGE_COLOR(stage, (color << 12) | 0xFF4, (scale << 20) | 0x80000);
+        TEV_STAGE_ALPHA(stage, (alpha << 7) | 0xF070, 0x80000);
         stage++;
     } else if (color == GX_CC_RASC || color == GX_CC_C2) {
         // Nothing has used the light yet: pass it on.
         TevStageSelect(stage);
         TevOrder(stage, 0xFF, 0xFF, 4);
-        TevStageInOp(stage, (color << 12) | 0xFFF, (scale << 20) | 0x80000, (alpha << 13) | 0x1FF0, 0x80000);
+        TEV_STAGE_COLOR(stage, (color << 12) | 0xFFF, (scale << 20) | 0x80000);
+        TEV_STAGE_ALPHA(stage, (alpha << 13) | 0x1FF0, 0x80000);
         stage++;
     }
 
@@ -1495,13 +1522,15 @@ extern "C" void fn_8010D258(int mask) {   // called from other units, keeps its 
             TevStageSelect(stage);
             TevOrder(stage, coord, 7, 5);
             GXSetTevKColorSel((GXTevStageID)stage, GX_TEV_KCSEL_K2);
-            TevStageInOp(stage, 0xF8EA, 0x480000, 0xFFF2, 0x480000);
+            TEV_STAGE_COLOR(stage, 0xF8EA, 0x480000);
+            TEV_STAGE_ALPHA(stage, 0xFFF2, 0x480000);
             stage++;
             coord++;
             TexGen(coord, 1, 4, 0x2A, 0, 0x7D);
             TevStageSelect(stage);
             TevOrder(stage, coord, 4, 5);
-            TevStageInOp(stage, 0xF280, 0x80000, 0xF60A, 0x80000);
+            TEV_STAGE_COLOR(stage, 0xF280, 0x80000);
+            TEV_STAGE_ALPHA(stage, 0xF60A, 0x80000);
             stage++;
             coord++;
         } else if (mask & 0x80) {
@@ -1509,13 +1538,15 @@ extern "C" void fn_8010D258(int mask) {   // called from other units, keeps its 
             TevStageSelect(stage);
             TevOrder(stage, coord, 7, 5);
             GXSetTevKColorSel((GXTevStageID)stage, GX_TEV_KCSEL_K2);
-            TevStageInOp(stage, 0xF8EA, 0x480000, 0xFFF2, 0x480000);
+            TEV_STAGE_COLOR(stage, 0xF8EA, 0x480000);
+            TEV_STAGE_ALPHA(stage, 0xFFF2, 0x480000);
             stage++;
             coord++;
             TexGen(coord, 1, 4, 0x2A, 0, 0x7D);
             TevStageSelect(stage);
             TevOrder(stage, coord, 4, 5);
-            TevStageInOp(stage, 0xF280, 0x80000, 0xF60A, 0x80000);
+            TEV_STAGE_COLOR(stage, 0xF280, 0x80000);
+            TEV_STAGE_ALPHA(stage, 0xF60A, 0x80000);
             stage++;
             coord++;
         }
@@ -1524,20 +1555,23 @@ extern "C" void fn_8010D258(int mask) {   // called from other units, keeps its 
             TevStageSelect(stage);
             TevOrder(stage, coord, 7, 5);
             GXSetTevKColorSel((GXTevStageID)stage, GX_TEV_KCSEL_K2);
-            TevStageInOp(stage, 0xF8EA, 0x480000, 0xFFF2, 0x480000);
+            TEV_STAGE_COLOR(stage, 0xF8EA, 0x480000);
+            TEV_STAGE_ALPHA(stage, 0xFFF2, 0x480000);
             stage++;
             coord++;
             TexGen(coord, 1, 4, 0x2A, 0, 0x7D);
             TevStageSelect(stage);
             TevOrder(stage, coord, 4, 5);
-            TevStageInOp(stage, 0xF280, 0x80000, 0xF60A, 0x80000);
+            TEV_STAGE_COLOR(stage, 0xF280, 0x80000);
+            TEV_STAGE_ALPHA(stage, 0xF60A, 0x80000);
             stage++;
             coord++;
         } else {
             TexGen(coord, 1, 4, 0x2A, 0, 0x7D);
             TevStageSelect(stage);
             TevOrder(stage, coord, 4, 5);
-            TevStageInOp(stage, 0xFA80, 0x80000, 0xF60A, 0x80000);
+            TEV_STAGE_COLOR(stage, 0xFA80, 0x80000);
+            TEV_STAGE_ALPHA(stage, 0xF60A, 0x80000);
             stage++;
             coord++;
         }
@@ -1549,13 +1583,15 @@ extern "C" void fn_8010D258(int mask) {   // called from other units, keeps its 
         TevStageSelect(bumpStage);
         TevOrder(bumpStage, coord, 5, 4);
         GXSetTevKColorSel((GXTevStageID)bumpStage, GX_TEV_KCSEL_K1);
-        TevStageInOp(bumpStage, bumpColor | 0xF8E0, 0, (bumpAlpha << 13) | 0x1FF0, 0);
+        TEV_STAGE_COLOR(bumpStage, bumpColor | 0xF8E0, 0);
+        TEV_STAGE_ALPHA(bumpStage, (bumpAlpha << 13) | 0x1FF0, 0);
         coord++;
         TexGen(coord, 2, coord + 0xB, 0x3C, 0, 0x7D);
         TevStageSelect(bumpStage2);
         TevOrder(bumpStage2, coord, 5, 0xFF);
         GXSetTevKColorSel((GXTevStageID)bumpStage2, GX_TEV_KCSEL_K1);
-        TevStageInOp(bumpStage2, 0xF8E0, 0xC0000, 0x1FF0, 0);
+        TEV_STAGE_COLOR(bumpStage2, 0xF8E0, 0xC0000);
+        TEV_STAGE_ALPHA(bumpStage2, 0x1FF0, 0);
         coord++;
     }
     if (mask & 0x10000) {
@@ -1564,7 +1600,8 @@ extern "C" void fn_8010D258(int mask) {   // called from other units, keeps its 
         TevStageSelect(toonStage);
         TevOrder(toonStage, coord, 5, 5);
         GXSetTevKColorSel((GXTevStageID)toonStage, GX_TEV_KCSEL_5_8);
-        TevStageInOp(toonStage, 0xEA8F, 0x80000, 0xBFF0, 0x80000);
+        TEV_STAGE_COLOR(toonStage, 0xEA8F, 0x80000);
+        TEV_STAGE_ALPHA(toonStage, 0xBFF0, 0x80000);
         coord++;
     }
     if (lbl_804D4C24 != 0) {
@@ -1572,19 +1609,22 @@ extern "C" void fn_8010D258(int mask) {   // called from other units, keeps its 
         TevOrder(stage, 0xFF, 0xFF, 0xFF);
         GXSetTevKColorSel((GXTevStageID)stage, GX_TEV_KCSEL_K3);
         GXSetTevKAlphaSel((GXTevStageID)stage, GX_TEV_KASEL_K3_A);
-        TevStageInOp(stage, 0xF0EF, 0x80000, 0xE370, 0x80000);
+        TEV_STAGE_COLOR(stage, 0xF0EF, 0x80000);
+        TEV_STAGE_ALPHA(stage, 0xE370, 0x80000);
         stage++;
     }
     if (mask & 0x40000) {
         TevStageSelect(stage);
         TevOrder(stage, 0xFF, 0xFF, 0xFF);
-        TevStageInOp(stage, 0xF01F, 0x80000, 0xDFF0, 0x80000);
+        TEV_STAGE_COLOR(stage, 0xF01F, 0x80000);
+        TEV_STAGE_ALPHA(stage, 0xDFF0, 0x80000);
         stage++;
     }
     if (mask & 0x80000) {
         TevStageSelect(stage);
         TevOrder(stage, 0xFF, 0xFF, 0xFF);
-        TevStageInOp(stage, 0x1F0C, 0xC0000, 0xDFF0, 0x80000);
+        TEV_STAGE_COLOR(stage, 0x1F0C, 0xC0000);
+        TEV_STAGE_ALPHA(stage, 0xDFF0, 0x80000);
         stage++;
     }
 
