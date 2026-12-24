@@ -101,6 +101,15 @@ struct MoveBone {
     Vec3 pos;  // 0x10
 };
 
+// The kind record of an owner (only the fields read here).
+struct MoveKind {
+    u32 hash;          // 0x00
+    u8 pad04[0xBC];
+    float turnRate;    // 0xC0
+    u8 pad0C4[0x20];
+    float leap[1];     // 0xE4: vertical leap speed per state288 (name is a guess)
+};
+
 struct MoveOwner {
     u8 pad000[0x24];
     int pos[3];        // 0x024
@@ -118,7 +127,7 @@ struct MoveOwner {
     u8 pad090[0x2C];
     int height;        // 0x0BC
     u8 pad0C0[0x4];
-    u32* kind;         // 0x0C4: the kind hash first
+    struct MoveKind* kind;  // 0x0C4
     struct MoveName* name;  // 0x0C8
     int model;         // 0x0CC
     int boneCount;     // 0x0D0
@@ -251,6 +260,8 @@ void fn_800BAFF8(MoveOwner* o, Vec3* step, int cell, int side, Vec3* target, flo
 void fn_800BAF78(Vec3* out, u32 mask, int cell, int side);
 }
 float __fabsf(float x);
+int NeoAgentIsCurrent(int value);
+float fn_800A109C(float x);
 void BitClear(u32* bits, int bit);
 struct Owner;
 void OwnerUpdateSlots(Owner* owner);
@@ -603,8 +614,204 @@ extern "C" void fn_800CAD0C(MoveOwner* o, u8 stop) {
         fn_800E1098(o->vel, o->vel, speed);
     }
 }
-// TODO (not drafted yet, 0xADC bytes at 0x800CADE0)
-// fn_800CADE0
+// Square-root normalize, C stand-in for the VecNormalize asm block (only usable once the unit matches).
+static inline float VecNormalizeC(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// Leap handling of a moving owner: when a leap is pending (condition 0x26), tests whether the target can be
+// reached from here by the start or end of the turn and flags it (0x27, with 0x28 for the end); then keeps or
+// drops those flags. Returns 1 when a neo agent should look for another route.
+extern "C" int fn_800CADE0(MoveOwner* o) {
+    int result = 0;
+    if (HasCondition(o->cond270, 0x26) && o->kind->leap[o->state288] > 0.0f) {
+        u8 blocked = 1;
+        Vec3 mid = {0.0f, 0.0f, 0.0f};
+        Vec3 up = {0.0f, 0.0f, 1.0f};
+        Vec3 forward;
+        fn_8016D4EC(&forward.x, o->dir);
+        ConditionSetBit(o->cond270, 0x26, 0);
+        float reach = 57.29578f * o->kind->leap[o->state288] / o->kind->turnRate;
+        float near = 0.25f * reach;
+        Vec3 pos;
+        pos.x = o->x84;
+        pos.y = o->y88;
+        pos.z = o->z8C;
+        Vec3 target;
+        fn_800BB8B8(o, &target);
+        Vec3 toTarget;
+        toTarget.x = target.x - pos.x;
+        toTarget.y = target.y - pos.y;
+        toTarget.z = target.z - pos.z;
+        Vec3 unitForward;
+        fn_800E1098(&unitForward.x, &forward.x, 1.0f);
+        Vec3 unitTarget;
+        fn_800E1098(&unitTarget.x, &toTarget.x, 1.0f);
+        Vec3 side;
+        side.x = toTarget.y * forward.z - toTarget.z * forward.y;
+        side.y = toTarget.z * forward.x - toTarget.x * forward.z;
+        side.z = toTarget.x * forward.y - toTarget.y * forward.x;
+        float dot = unitTarget.x * unitForward.x + unitTarget.y * unitForward.y + unitTarget.z * unitForward.z;
+        float sign;
+        if (side.z > 0.0f) {
+            sign = 1.0f;
+            side.x = forward.y * up.z - forward.z * up.y;
+            side.y = forward.z * up.x - forward.x * up.z;
+            side.z = forward.x * up.y - forward.y * up.x;
+        } else {
+            sign = -1.0f;
+            side.x = up.y * forward.z - up.z * forward.y;
+            side.y = up.z * forward.x - up.x * forward.z;
+            side.z = up.x * forward.y - up.y * forward.x;
+        }
+        fn_800E1098(&side.x, &side.x, reach);
+        float farX = pos.x + side.x;
+        float farY = pos.y + side.y;
+        float farZ = pos.z + side.z;
+        fn_800E1098(&side.x, &side.x, near);
+        Vec3 toFar;
+        toFar.x = target.x - farX;
+        toFar.y = target.y - farY;
+        toFar.z = target.z - farZ;
+        float nearX = pos.x + side.x;
+        float nearY = pos.y + side.y;
+        float nearZ = pos.z + side.z;
+        float lengthFar = fn_800E1020(&toFar.x);
+        Vec3 toNear;
+        toNear.x = target.x - nearX;
+        toNear.y = target.y - nearY;
+        toNear.z = target.z - nearZ;
+        float lengthNear = fn_800E1020(&toNear.x);
+        float ratioFar = reach / lengthFar;
+        float ratioNear = near / lengthNear;
+
+        Vec3 end;
+        if (ratioFar < 1.0f) {
+            float angle = fn_800A109C(ratioFar);
+            Vec3 angles;
+            fn_8016D440(&angles, &toFar);
+            angles.z += sign * angle;
+            EulerNormalize(&angles, &angles);
+            fn_8016D4EC(&end.x, &angles.x);
+            fn_800E1098(&end.x, &end.x, reach);
+            end.x += farX;
+            end.y += farY;
+            end.z += farZ;
+            if ((pos.x - end.x) * forward.x + (pos.y - end.y) * forward.y + (pos.z - end.z) * forward.z < 0.0f
+                || dot > 0.999f) {
+                float slopeForward = forward.y / forward.x;
+                mid.z = 128.0f;
+                float slopeEnd = (end.y - target.y) / (end.x - target.x);
+                float baseForward = pos.y - slopeForward * pos.x;
+                float baseEnd = end.y - slopeEnd * end.x;
+                mid.x = (baseEnd - baseForward) / (slopeForward - slopeEnd);
+                mid.y = slopeForward * mid.x + baseForward;
+                float frac;
+                int cell;
+                int edge;
+                if ((!fn_800BB218(o->radius900, o, o->unk2C4, &pos, &end.x, o, &frac, &cell, &edge)
+                        && !fn_800BB218(o->radius900, o, o->unk2C4, &pos, &mid.x, o, &frac, &cell, &edge)
+                        && !fn_800BB218(o->radius900, o, o->unk2C4, &mid, &end.x, o, &frac, &cell, &edge))
+                    || dot > 0.999f) {
+                    ConditionSetBit(o->cond270, 0x27, 1);
+                    ConditionSetBit(o->cond270, 0x28, 0);
+                    blocked = 0;
+                }
+            }
+        }
+
+        if (blocked) {
+            float angle = fn_800A109C(ratioNear);
+            Vec3 angles;
+            fn_8016D440(&angles, &toNear);
+            angles.z += sign * angle;
+            EulerNormalize(&angles, &angles);
+            fn_8016D4EC(&end.x, &angles.x);
+            fn_800E1098(&end.x, &end.x, near);
+            end.x += nearX;
+            end.y += nearY;
+            end.z += nearZ;
+            if ((pos.x - end.x) * (end.x - target.x) + (pos.y - end.y) * (end.y - target.y)
+                        + (pos.z - end.z) * (end.z - target.z)
+                    > 0.0f
+                || dot > 0.999f) {
+                float slopeForward = forward.y / forward.x;
+                mid.z = 128.0f;
+                float slopeEnd = (end.y - target.y) / (end.x - target.x);
+                float baseForward = pos.y - slopeForward * pos.x;
+                float baseEnd = end.y - slopeEnd * end.x;
+                mid.x = (baseEnd - baseForward) / (slopeForward - slopeEnd);
+                mid.y = slopeForward * mid.x + baseForward;
+                float frac;
+                int cell;
+                int edge;
+                if (dot > 0.999f
+                    || (!fn_800BB218(o->radius900, o, o->unk2C4, &pos, &end.x, o, &frac, &cell, &edge)
+                        && !fn_800BB218(o->radius900, o, o->unk2C4, &pos, &mid.x, o, &frac, &cell, &edge)
+                        && !fn_800BB218(o->radius900, o, o->unk2C4, &mid, &end.x, o, &frac, &cell, &edge))) {
+                    ConditionSetBit(o->cond270, 0x27, 1);
+                    ConditionSetBit(o->cond270, 0x28, 1);
+                }
+            }
+        }
+    }
+
+    if (HasCondition(o->cond270, 0x27)) {
+        Vec3 heading;
+        fn_8016D4EC(&heading.x, o->dir);
+        Vec3 toGoal;
+        fn_800BB8B8(o, &toGoal);
+        toGoal.x -= o->x84;
+        toGoal.y -= o->y88;
+        toGoal.z -= o->z8C;
+        VecNormalizeC(&heading, &heading);
+        VecNormalizeC(&toGoal, &toGoal);
+        if (heading.x * toGoal.x + heading.y * toGoal.y + heading.z * toGoal.z > 0.9999f) {
+            ConditionSetBit(o->cond270, 0x27, 0);
+            ConditionSetBit(o->cond270, 0x28, 0);
+        }
+    }
+    if (HasCondition(o->cond270, 0x40)) {
+        ConditionSetBit(o->cond270, 0x27, 0);
+        ConditionSetBit(o->cond270, 0x28, 0);
+    }
+    if (NeoAgentIsCurrent((int)o) && !HasCondition(o->cond270, 0x27) && !HasCondition(o->cond270, 0x28)
+        && !HasCondition(o->cond270, 0x40)) {
+        Vec3 toGoal;
+        fn_800BB8B8(o, &toGoal);
+        toGoal.x -= o->x84;
+        toGoal.y -= o->y88;
+        toGoal.z -= o->z8C;
+        Vec3 unitVel;
+        fn_800E1098(&unitVel.x, o->vel, 1.0f);
+        Vec3 unitGoal;
+        fn_800E1098(&unitGoal.x, &toGoal.x, 1.0f);
+        if (unitGoal.x * unitVel.x + unitGoal.y * unitVel.y + unitGoal.z * unitVel.z < 0.999f
+            && fn_800BAF40(o) != -2 && fn_800BAF40(o) != -1) {
+            result = 1;
+        }
+    }
+    return result;
+}
 // Ambient sound of a move kind: the message id of the kind, its variable and the radius it is heard in.
 struct MoveSoundDef {
     int kind;      // 0x00
@@ -714,7 +921,7 @@ extern "C" int fn_800CBAA0(MoveDraw* draw, int force, int skip) {
     if (force == 0 && fn_80158AFC(OwnerId((Owner*)o), draw) != 0) {
         return 1;
     }
-    u32 kind = *o->kind;
+    u32 kind = o->kind->hash;
     if ((kind == 0x39FB0DAD || kind == 0xFE14BFB5) && skip) {
         return 1;
     }
@@ -768,7 +975,7 @@ extern "C" int fn_800CBAA0(MoveDraw* draw, int force, int skip) {
         return 1;
     }
     if (!HasCondition(o->cond270, 0x21)) {
-        if (state >= 6 || *o->kind == 0x39FB0DAD || Fn80080FA8() || HasCondition(o->cond270, 9)
+        if (state >= 6 || o->kind->hash == 0x39FB0DAD || Fn80080FA8() || HasCondition(o->cond270, 9)
             || HasCondition(o->cond270, 0xA) || skip) {
             return 1;
         }
@@ -798,7 +1005,7 @@ extern "C" int fn_800CBAA0(MoveDraw* draw, int force, int skip) {
                 return 1;
             }
             int type = (int)((u32)host->id >> 24);
-            if (type != 1 && !(type == 0x13 && IsMoveKind(*host->kind))) {
+            if (type != 1 && !(type == 0x13 && IsMoveKind(host->kind->hash))) {
                 return 1;
             }
         }
