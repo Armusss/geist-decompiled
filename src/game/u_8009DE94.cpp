@@ -298,7 +298,7 @@ extern "C" int fn_800A1624(int angle);
 // Build a Q12 3x3 rotation matrix from the three Euler angles (x, y, z), all
 // in the fixed-point angle unit. The result is nine words of Q12.
 // fn_8009F028
-extern "C" void fn_8009F028(int* out, int* angles)
+extern "C" void fn_8009F028(int* out, const int* angles)
 {
     int cosZ, sinZ, cosX, sinX, cosY, sinY;
     int t1, t2, t3, t4;
@@ -386,7 +386,7 @@ void MtxMulQ12(int* out, int* a, int* b)
 // Transform a Q12 fixed-point point by a Q12 fixed-point 3x4 matrix (the
 // rotation rows only), rounding each result back to whole units.
 // fn_8009F44C
-extern "C" void fn_8009F44C(int* out, const int* mtx, int* vec)
+extern "C" void fn_8009F44C(int* out, const int* mtx, const int* vec)
 {
     int x = vec[0];
     int y = vec[1];
@@ -400,7 +400,7 @@ extern "C" void fn_8009F44C(int* out, const int* mtx, int* vec)
 // Same as fn_8009F44C, but the matrix is the shared global Q12
 // transform, not a caller-supplied one.
 // fn_8009F50C
-extern "C" void fn_8009F50C(int* out, int* vec)
+extern "C" void fn_8009F50C(int* out, const int* vec)
 {
     int x = vec[0];
     int y = vec[1];
@@ -443,7 +443,7 @@ struct IntMtx34 {
 // it. The whole 12-word source is staged in a local so an aliasing caller is
 // handled; the destination's trailing words are left alone.
 // fn_8009F63C
-extern "C" void fn_8009F63C(int* dst, int* src)
+extern "C" void fn_8009F63C(int* dst, const int* src)
 {
     IntMtx34 tmp = *(IntMtx34*)src;
 
@@ -531,7 +531,7 @@ static inline int Vec3NonZero(const Vec3* v)
 // normalised into the second row of the matrix, the first row is a
 // perpendicular in the XY plane and the third row is their cross product.
 // fn_8009F7A8
-extern "C" void fn_8009F7A8(Mtx34* m, Vec3* dir)
+extern "C" void fn_8009F7A8(Mtx34* m, const Vec3* dir)
 {
     Vec3 fwd;
     Vec3 right;
@@ -610,7 +610,7 @@ void MtxSetAxisAngle(Mtx34* m, Vec3* axis, float angle)
     m->m[11] = lbl_804D6AB4;
 }
 
-extern "C" void fn_800A0FC4(float* out, float* in);
+extern "C" void fn_800A0FC4(float* out, const float* in);
 
 // Build a rotation matrix from the (x, y, z) Euler angles of `euler`. Each pair
 // of angles is turned into sines and cosines by one call to fn_800A0FC4: the
@@ -677,7 +677,7 @@ void MtxGetEuler(Vec3* angles, Mtx34* mtx)
 // Concatenate two 3x3 rotations: dst's rotation becomes a * b, while the
 // translation column already in dst is kept.
 // fn_8009FC6C
-extern "C" void fn_8009FC6C(Mtx34* dst, Mtx34* a, Mtx34* b)
+extern "C" void fn_8009FC6C(Mtx34* dst, const Mtx34* a, const Mtx34* b)
 {
     Mtx34 out;
 
@@ -699,7 +699,7 @@ extern "C" void fn_8009FC6C(Mtx34* dst, Mtx34* a, Mtx34* b)
 // Concatenate two 3x4 affine transforms: out = a * b. The product is built in a
 // local first so out may alias either input.
 // fn_8009FE18
-extern "C" void fn_8009FE18(Mtx34* out, Mtx34* a, Mtx34* b)
+extern "C" void fn_8009FE18(Mtx34* out, const Mtx34* a, const Mtx34* b)
 {
     Mtx34 local;
 
@@ -721,7 +721,7 @@ extern "C" void fn_8009FE18(Mtx34* out, Mtx34* a, Mtx34* b)
 
 // Rotate a vector by the 3x3 part of a 3x4 transform (translation ignored).
 // fn_800A0030
-extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* v)
+extern "C" void fn_800A0030(Vec3* out, const Mtx34* m, const Vec3* v)
 {
     Vec3 t;
 
@@ -894,11 +894,11 @@ void LinkInfoClear(void* p)
 
 extern const float lbl_804D6AD0;  // 0.5f: half-angle factor
 extern const float lbl_804D6AD4;  // 0.0f
-extern "C" void fn_800A0FC4(float* out, float* in);
+extern "C" void fn_800A0FC4(float* out, const float* in);
 
 // Build a quaternion from an axis and an angle: xyz = axis * sin(a/2), w = cos(a/2).
 // fn_800A039C
-extern "C" void fn_800A039C(float angle, float* out, Vec3* axis)
+extern "C" void fn_800A039C(float angle, float* out, const Vec3* axis)
 {
     float sc[3];  // in: half angle; out: sc[0] = sin, sc[2] = cos
 
@@ -1242,7 +1242,7 @@ static inline float CosSeries(float deg)
 }
 
 // out[0..1] become the sines of the two angles, out[2..3] their cosines.
-extern "C" void fn_800A0FC4(float* out, float* in)
+extern "C" void fn_800A0FC4(float* out, const float* in)
 {
     float a0 = in[0];
     float a1 = in[1];
@@ -2274,7 +2274,7 @@ extern AgentSpawn lbl_804490AC[16];  // spawn records of the dynamic agents
 int BitsetFirstClear(unsigned long* set, int start, int count);
 int ActorIsActive(Actor* actor);
 // fn_8009F028
-extern "C" void fn_8009F028(int* mtx, int* euler);
+extern "C" void fn_8009F028(int* mtx, const int* euler);
 void ActorRelinkOwners(Actor* actor);
 void ActorFn80022D98(Actor* actor, int value);
 int OwnerGetInfo(unsigned long id);
