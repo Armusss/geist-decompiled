@@ -2088,7 +2088,8 @@ extern "C" int SendMsg(int to, int msg, void* data);
 extern "C" void* memcpy(void* dst, const void* src, unsigned long n);
 // fn_800A2DE8
 extern "C" int fn_800A2DE8(int* def, unsigned int* time);
-extern "C" void fn_800A6198(int slot, void* data);
+struct AgentSpawn;
+extern "C" void fn_800A6198(int slot, AgentSpawn* spawn);
 extern "C" int fn_800B3818(void);
 extern "C" int fn_800B47EC(void* stream);
 extern "C" int fn_800F81EC(int handle);
@@ -2108,6 +2109,8 @@ void ActorFn80022D98(Actor* actor, int value);
 int OwnerGetInfo(unsigned long id);
 int Fn800F8A98(unsigned long id);
 
+static inline int ToUpper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
 // Upper-case-map name hash used by the chunk tags.
 static inline unsigned int AINeoNameHash(const char* name)
 {
@@ -2115,22 +2118,19 @@ static inline unsigned int AINeoNameHash(const char* name)
     const char* p;
     const char* q;
 
-    hash = 0;
-    if (name != 0) {
+    if (name == 0) {
+        hash = 0;
+    } else {
+        hash = 0;
         q = name;
         for (p = name; *q != '\0'; q++) {
-            unsigned int c;
-            if (*p == -1) {
-                c = 0xFFFFFFFF;
-            } else {
-                c = __upper_map[(unsigned char)*p];
-            }
-            hash = hash * 31;
-            hash = hash + (c & 0xFF);
+            hash *= 31;
+            hash += (unsigned char)ToUpper(*p);
             p++;
         }
+        hash %= 0xFFFFFFFF;
     }
-    return hash % 0xFFFFFFFF;
+    return hash;
 }
 
 // Begins a chunk: checks that the block is at least `minSize` bytes, reads its
@@ -2719,7 +2719,7 @@ extern "C" int fn_800A3210(NeoAgent* agent)
 
     NeoAgentRelease(agent);
     fn_800A6198(((int)agent - (int)lbl_804D47D0) / 0x928,
-                *(void**)((char*)agent + 0xC8));
+                *(AgentSpawn**)((char*)agent + 0xC8));
 
     offset = 0;
     for (i = 0; i < gNeoAgentExtraCount + 0x10; i++) {
@@ -3846,7 +3846,7 @@ void NeoAgentSystemCreate(void)
 
     offset = 0;
     for (i = 0; i < gNeoAgentExtraCount; i++) {
-        fn_800A6198(i, (void*)(lbl_804D47D8 + offset));
+        fn_800A6198(i, (AgentSpawn*)(lbl_804D47D8 + offset));
         offset += 0x34;
     }
 }
@@ -4232,22 +4232,33 @@ static inline int AgentSlotHandle(AgentSlot* agent)
     return ((((char*)agent - (char*)lbl_804D47D0) / 0x928) & 0xFFFFFF) | 0x13000000;
 }
 
-// Message 0xC02: attach (or detach) an asset.
+// Message 0xC00: the agent goes live.
+struct AgentSetupMsg {
+    AgentSlot* agent;              // 0x00
+    int f04;                       // 0x04
+    int pad08[2];                  // 0x08  not set
+};
+
+// Message 0xC02: attach an asset (0x1C bytes, as in u_801E241C and u_80116B28).
 struct AgentAssetMsg {
     int sender;                    // 0x00  not set
     int asset;                     // 0x04
     int f08;                       // 0x08
     int f0C;                       // 0x0C
+    int pad10[3];                  // 0x10  not set
 };
 
-// 0x800A6198: sets up agent slot `slot` from the spawn record `data`. The slot is marked dead (state 7) when the
+// 0x800A6198: sets up agent slot `slot` from its spawn record. The slot is marked dead (state 7) when the
 // definition is missing, or when the unlocked mini-game set does not have its character.
-extern "C" void fn_800A6198(int slot, void* data)
+extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
 {
-    AgentSpawn* spawn = (AgentSpawn*)data;
-    AgentSlot* agent;
-    int found = -1;
+    AgentTemplate* def;
+    Mtx34 place;
+    Mtx34 boneMtx;
+    Mtx34 physMtx;
+    AgentAssetMsg asset;
     int i;
+    int found = -1;
     int mode;
     int allowed;
 
@@ -4305,7 +4316,7 @@ extern "C" void fn_800A6198(int slot, void* data)
         }
     }
 
-    agent = &((AgentSlot*)lbl_804D47D0)[slot];
+    AgentSlot* agent = &((AgentSlot*)lbl_804D47D0)[slot];
     agent->spawn = spawn;
     agent->def = &((AgentTemplate*)lbl_804D47D4)[found];
     agent->f904 = (float)agent->def->f30;
@@ -4344,7 +4355,8 @@ extern "C" void fn_800A6198(int slot, void* data)
     } else {
         agent->f8F0 = 0;
     }
-    agent->f620 = Fn800DF814(0xE6BCD867, agent->def->f10C[Rand() % 4]);
+    int pick = Rand() % 4;
+    agent->f620 = Fn800DF814(0xE6BCD867, agent->def->f10C[pick]);
     agent->cb10C = (void (*)(AgentSlot*))FollowOffsetUpdate;
     agent->cb108 = (void (*)(AgentSlot*))NavTrack;
     agent->cb100 = fn_800B5E10;
@@ -4359,9 +4371,10 @@ extern "C" void fn_800A6198(int slot, void* data)
     agent->f5FC = 0;
     agent->f600 = 0;
     agent->f77 = 0;
-    agent->posX = agent->spawn->pos.x;
-    agent->posY = agent->spawn->pos.y;
-    agent->posZ = agent->spawn->pos.z;
+    const Vec3* start = &agent->spawn->pos;
+    agent->posX = start->x;
+    agent->posY = start->y;
+    agent->posZ = start->z;
     agent->ix = (int)agent->posX;
     agent->iy = (int)agent->posY;
     agent->iz = (int)agent->posZ;
@@ -4381,7 +4394,6 @@ extern "C" void fn_800A6198(int slot, void* data)
     fn_800B6D04(agent, (void*)fn_800B5BF8);
     fn_800B6D04(agent, (void*)fn_800B5028);
     {
-        Mtx34 place;
         MtxSetEuler(&place, &agent->spawn->rot);
         place.m[9] = agent->spawn->pos.x;
         place.m[10] = agent->spawn->pos.y;
@@ -4406,14 +4418,14 @@ extern "C" void fn_800A6198(int slot, void* data)
             }
         }
         if (count > 0) {
-            Mtx34 m;
             agent->bones = (char*)VAlloc(count * 0x1C);
-            ActorGetMatrix(&m, (Actor*)agent);
+            ActorGetMatrix(&boneMtx, (Actor*)agent);
             ModelAnimate(agent->models[4].model, agent->bones, 1);
-            ((Vec3*)(agent->bones + 0x10))->x = 0.0f;
-            ((Vec3*)(agent->bones + 0x10))->y = 0.0f;
-            ((Vec3*)(agent->bones + 0x10))->z = 0.0f;
-            ModelSetMatrix(agent->models[4].model, &m, agent->bones);
+            Vec3* root = (Vec3*)(agent->bones + 0x10);
+            root->x = 0.0f;
+            root->y = 0.0f;
+            root->z = 0.0f;
+            ModelSetMatrix(agent->models[4].model, &boneMtx, agent->bones);
             agent->fD0 = count;
         }
     }
@@ -4432,9 +4444,9 @@ extern "C" void fn_800A6198(int slot, void* data)
     ZoneFlagSet((ZoneList*)agent->zone, 0x13, 0);
     ZoneFlagSet((ZoneList*)agent->zone, 10, 0);
     if (agent->flags & 0x10000) {
-        AgentSaveMsg msg;
-        msg.slot = agent;
-        msg.value = 0;
+        AgentSetupMsg msg;
+        msg.agent = agent;
+        msg.f04 = 0;
         agent->handler(0xC00, &msg);
     }
     agent->f608 = AssetFind(0xFFFFFFFF, spawn->f0C);
@@ -4443,15 +4455,15 @@ extern "C" void fn_800A6198(int slot, void* data)
     agent->f914 = 0;
     agent->phys = 0;
     if (fn_80049940() == 0) {
-        Mtx34 m;
         Vec3 center;
+        float middle = (float)(agent->bounds2[2] + agent->bounds2[5]) * 0.5f;
         center.x = 0.0f;
         center.y = 0.0f;
-        center.z = (float)(agent->bounds2[2] + agent->bounds2[5]) * 0.5f;
+        center.z = middle;
         agent->phys = fn_801D5694(agent->f900, 1.2f * (float)(agent->bounds2[5] - agent->bounds2[2]), agent->id, -1,
                                   AINeoNameHash("STEEL"), fn_801D54E8(), 2, &center, 1);
-        ActorGetMatrix(&m, (Actor*)agent);
-        fn_801D52E0(agent->phys, &m);
+        ActorGetMatrix(&physMtx, (Actor*)agent);
+        fn_801D52E0(agent->phys, &physMtx);
         fn_801D556C(agent->phys);
     }
     if (agent->def->f16C != 0) {
@@ -4462,31 +4474,32 @@ extern "C" void fn_800A6198(int slot, void* data)
     }
     agent->f5EC = 0;
     agent->f5F8 = 0;
-    fn_801BDE6C(((AgentTemplate*)lbl_804D47D4)[found].f0C, agent);
-    fn_801BEABC(((AgentTemplate*)lbl_804D47D4)[found].f10, ((AgentTemplate*)lbl_804D47D4)[found].f1C, agent);
+    def = &((AgentTemplate*)lbl_804D47D4)[found];
+    fn_801BDE6C(def->f0C, agent);
+    def = &((AgentTemplate*)lbl_804D47D4)[found];
+    fn_801BEABC(def->f10, def->f1C, agent);
     if (agent->def->f134 != 0 || agent->def->f138 != 0) {
-        AgentAssetMsg msg;
-        msg.f0C = 1;
-        msg.f08 = 0;
-        msg.asset = AssetFind(0xD9044CBB, 0x4A2FB1A9);
-        SendMsg(agent->id, 0xC02, &msg);
-        msg.asset = AssetFind(0xD9044CBB, 0xEAB66145);
-        SendMsg(agent->id, 0xC02, &msg);
-        msg.f08 = 1;
-        msg.asset = AssetFind(0xD9044CBB, agent->def->f134);
-        SendMsg(agent->id, 0xC02, &msg);
-        msg.f0C = 0;
-        msg.asset = AssetFind(0xD9044CBB, agent->def->f138);
-        SendMsg(agent->id, 0xC02, &msg);
+        asset.f0C = 1;
+        asset.f08 = 0;
+        asset.asset = AssetFind(0xD9044CBB, 0x4A2FB1A9);
+        SendMsg(agent->id, 0xC02, &asset);
+        asset.asset = AssetFind(0xD9044CBB, 0xEAB66145);
+        SendMsg(agent->id, 0xC02, &asset);
+        asset.f08 = 1;
+        asset.asset = AssetFind(0xD9044CBB, agent->def->f134);
+        SendMsg(agent->id, 0xC02, &asset);
+        asset.f0C = 0;
+        asset.asset = AssetFind(0xD9044CBB, agent->def->f138);
+        SendMsg(agent->id, 0xC02, &asset);
     }
     agent->fD8 = AssetFind(0xF1754BF2, agent->def->f13C);
     agent->fDC = AssetFind(0xF1754BF2, agent->def->f140);
     agent->fE0 = AssetFind(0xF1754BF2, agent->def->f144);
     agent->fE4 = AssetFind(0xD9044CBB, agent->def->f144);
     {
-        int asset = AssetFind(0xFFFFFFFF, spawn->f10);
-        int sound = AssetFind(0xF1754BF2, spawn->f14);
-        fn_80212814(agent->id, asset, sound, 1, 0, 0);
+        int first = AssetFind(0xFFFFFFFF, spawn->f10);
+        int second = AssetFind(0xF1754BF2, spawn->f14);
+        fn_80212814(agent->id, first, second, 1, 0, 0);
     }
     if ((slot & 0xFFFFFF) < gNeoAgentExtraCount && SelectionSetTest(spawn->selection) == 0) {
         ActorRefreshHostState((Actor*)agent, 0);
