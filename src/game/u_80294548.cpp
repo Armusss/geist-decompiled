@@ -497,8 +497,7 @@ extern "C" void fn_80294564(CarrierData* d, void* p) {
 }
 
 // Message handler of the carrier in its normal form.
-extern "C" int fn_80294CBC(int msg, void* data) {
-    CarrierMsg* m = (CarrierMsg*)data;
+extern "C" int fn_80294CBC(int msg, CarrierMsg* m) {
     Owner* o = m->owner;
     CarrierBehState* bs = (CarrierBehState*)o->state;
 
