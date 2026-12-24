@@ -1,6 +1,8 @@
 // u_80290C58.cpp: host follow, offset and carrier states (0x80290C58-0x80294548).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include "game/string.h"
+
 // u_80290C58.cpp: host actor behaviour-state dispatch and message handling.
 // Type and function names are descriptive guesses based on the code.
 
@@ -154,22 +156,6 @@ struct HostNotify {
 
 struct Owner;
 
-// String objects are 0x14 bytes: Buffer's vptr plus four words of storage.
-class Buffer {
-public:
-    virtual ~Buffer();
-    u8* data;                     // 0x04
-    u32 length;                   // 0x08
-    u32 capacity;                 // 0x0c
-    u32 flags;                    // 0x10
-};
-
-class String : public Buffer {
-public:
-    String();
-    String(const char* text);
-};
-
 String operator+(const String& left, const String& right);
 
 // Shared functions that are still fn_/lbl_ placeholders in symbols.txt.
@@ -307,7 +293,7 @@ int HostHandleMessage(int msg, void* payload)
                 String stateName((const char*)lbl_803C2B38[behaviour->state].typeName);
                 String prefix("\n");
                 String text = stateName + prefix;
-                fn_8028C188((u8*)data + 0xc, (const char*)text.data, text.length);
+                fn_8028C188((u8*)data + 0xc, text.mData, text.mLength);
             }
             if (behaviour->mode == 2) {
                 fn_8028C258((u8*)data + 0xc, "Host is firing\n");
