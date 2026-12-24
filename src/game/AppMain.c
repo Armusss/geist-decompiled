@@ -1421,7 +1421,7 @@ void HookFalse1(float dt);
 void EmittersUpdate(float dt);
 void EmitterUpdate(float dt);
 void ActorPendingMsgsFlush(float dt);
-void FlickerUpdateAll(double dt);
+void FlickerUpdateAll(float dt);
 void TimerUpdate(float dt);
 void FxListUpdate(double dt);
 void HazardSplineUpdateAll(float dt);

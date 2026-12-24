@@ -1848,9 +1848,9 @@ extern FlickerPattern lbl_80395154[11];
 extern int lbl_804D4594;
 extern int lbl_804D4598;
 
-int FlickerEntryRun(double dt, FlickerEntry* e);
+int FlickerEntryRun(float dt, FlickerEntry* e);
 
-int FlickerUpdateAll(double dt) {
+int FlickerUpdateAll(float dt) {
     int i = lbl_804D4598;
     while (i != -1) {
         int next = lbl_80423870[i].next;
@@ -2086,7 +2086,7 @@ int FlickerStart(Msg* m, void* def, int (*cb)(int, int, FlickerEntry*), FlickerE
 int Rand(void);
 
 // Runs the current step of a flicker pattern for dt; returns 0 when the pattern is finished.
-int FlickerEntryRun(double dt, FlickerEntry* e) {
+int FlickerEntryRun(float dt, FlickerEntry* e) {
     FlickerStep* step = &e->steps[e->pos];
 
     switch (step->op) {
@@ -2218,17 +2218,17 @@ int FlickerEntryRun(double dt, FlickerEntry* e) {
     case 13: {  // add to the previous step at a rate per unit of time (Q12)
         FlickerStep* cur = &e->steps[e->pos - 1];
 
-        cur->time = (float)dt - 0.5f;
+        cur->time = dt - 0.5f;
         if (step->i08 != 0)
-            cur->i08 += (int)((float)dt * step->i08) / 4096;
+            cur->i08 += (int)(dt * step->i08) / 4096;
         if (step->i0C != 0)
-            cur->i0C += (int)((float)dt * step->i0C) / 4096;
+            cur->i0C += (int)(dt * step->i0C) / 4096;
         if (step->i10 != 0)
-            cur->i10 += (int)((float)dt * step->i10) / 4096;
+            cur->i10 += (int)(dt * step->i10) / 4096;
         if (step->i14 != 0)
-            cur->i14 += (int)((float)dt * step->i14) / 4096;
+            cur->i14 += (int)(dt * step->i14) / 4096;
         if (step->i18 != 0)
-            cur->i18 += (int)((float)dt * step->i18) / 4096;
+            cur->i18 += (int)(dt * step->i18) / 4096;
         e->pos += 1;
         return FlickerEntryRun(dt, e);
     }
@@ -2320,7 +2320,7 @@ int FlickerEntryRun(double dt, FlickerEntry* e) {
         break;
     }
 
-    step->time -= (float)dt;
+    step->time -= dt;
     if (step->time < 0.0f) {
         dt = -step->time;
         step->time = 0.0f;
