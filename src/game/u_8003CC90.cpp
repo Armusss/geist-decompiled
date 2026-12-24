@@ -810,10 +810,20 @@ void fn_8003E5B0() {
 }
 
 // The body of fn_8004320C (defined at the end of the file), transposing the rotation; retail inlines it here.
-static inline void PlaceToMtxTranspose(const PlaceF* src, Mtx34* dst) {
-    float a = src->rot.m[1][0], b = src->rot.m[2][0], c = src->rot.m[0][1], d = src->rot.m[1][1];
-    float e = src->rot.m[2][1], f = src->rot.m[0][2], g = src->rot.m[1][2], h = src->rot.m[2][2];
-    float tx = src->pos.x, ty = src->pos.y, tz = src->pos.z;
+static inline void PlaceToMtxTranspose(Mtx34* dst, const PlaceF* src) {
+    float tz, ty, tx, h, g, f, e, d, c, b, a;
+
+    a = src->rot.m[1][0];
+    b = src->rot.m[2][0];
+    c = src->rot.m[0][1];
+    d = src->rot.m[1][1];
+    e = src->rot.m[2][1];
+    f = src->rot.m[0][2];
+    g = src->rot.m[1][2];
+    h = src->rot.m[2][2];
+    tx = src->pos.x;
+    ty = src->pos.y;
+    tz = src->pos.z;
     dst->m[0][0] = src->rot.m[0][0];
     dst->m[0][1] = a;
     dst->m[0][2] = b;
@@ -831,6 +841,7 @@ static inline void PlaceToMtxTranspose(const PlaceF* src, Mtx34* dst) {
 // Queues an instance of a model for drawing with the bone placements `places`: converts them to matrices in
 // scratch B and records the instance.
 extern "C" void fn_8003E620(u32 model, PlaceF* places, int count, int anim, IVec3* color0, IVec3* color1) {
+    PlaceF* src;
     u32 size;
     u32 nsize;
     Mtx34* mtx;
@@ -844,8 +855,10 @@ extern "C" void fn_8003E620(u32 model, PlaceF* places, int count, int anim, IVec
         nsize = count * sizeof(Mtx33);
         nrm = (Mtx33*)ScratchBAlloc(nsize);
         work = (Mtx34*)ScratchAAlloc(0x20000);
+        src = places;
         for (i = 0; i < count; i++) {
-            PlaceToMtxTranspose(&places[i], &work[i]);
+            PlaceToMtxTranspose(&work[i], src);
+            src++;
         }
         fn_800091D4(work, mtx, nrm, count);
         lbl_804D4338 += count;
@@ -933,7 +946,13 @@ extern GXColor lbl_804D620C;
 // sized and tilted to cover `box`; it fades out with the distance from the camera. Each layer is counted into the
 // destination alpha (front faces, back faces, front faces) and then blended onto the picture through it.
 extern "C" void fn_8003E8DC(int model, IBox* box, PlaceF* place, ModelLights* lights) {
+    int right;
+    int left;
+    int top;
+    int bottom;
     ModelMesh* mesh;
+    int alpha;
+    int i;
     Vec3 delta;
     Mtx34 mtx;
     Mtx34 scale;
@@ -946,8 +965,6 @@ extern "C" void fn_8003E8DC(int model, IBox* box, PlaceF* place, ModelLights* li
     float width;
     float height;
     float size;
-    int alpha;
-    int i;
 
     if (lbl_804D26C8 == 0 || box == 0 || place == 0) {
         return;
@@ -971,12 +988,16 @@ extern "C" void fn_8003E8DC(int model, IBox* box, PlaceF* place, ModelLights* li
         fade = 1.0f;
     }
     alpha = (int)(64.0f * fade / lbl_804D2694);
-    width = 0.5f * (__fabsf(box->max.x) + __fabsf(box->min.x));
-    height = 0.5f * (__fabsf(box->max.y) + __fabsf(box->min.y));
+    right = box->max.x;
+    left = box->min.x;
+    top = box->max.y;
+    bottom = box->min.y;
+    width = 0.5f * (__fabsf(right) + __fabsf(left));
+    height = 0.5f * (__fabsf(top) + __fabsf(bottom));
     size = width > height ? width : height;
-    PlaceToMtxTranspose(place, &mtx);
-    PSMTXRotRad(&rotX, 'X', 0.017453292f * (-90.0f * (0.5f * (box->max.y + box->min.y) / height)));
-    PSMTXRotRad(&rotY, 'Y', 0.017453292f * (90.0f * (0.5f * (box->max.x + box->min.x) / width)));
+    PlaceToMtxTranspose(&mtx, place);
+    PSMTXRotRad(&rotX, 'X', 0.017453292f * (-90.0f * (0.5f * (top + bottom) / height)));
+    PSMTXRotRad(&rotY, 'Y', 0.017453292f * (90.0f * (0.5f * (right + left) / width)));
     PSMTXConcat(&rotY, &rotX, &rot);
     PSMTXScale(&scale, 0.14375f * (0.65f * width + 0.35f * height), 0.14375f * (0.35f * width + 0.65f * height),
                0.14375f * (0.5f * size));
