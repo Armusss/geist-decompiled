@@ -607,15 +607,15 @@ void MtxSetAxisAngle(Mtx34* m, Vec3* axis, float angle)
     float z = axis->z;
     float k = lbl_804D6ABC - c;
 
-    m->m[0] = k * x * x + c;
-    m->m[4] = k * y * y + c;
-    m->m[8] = k * z * z + c;
-    m->m[3] = k * x * y + z * s;
-    m->m[1] = k * x * y - z * s;
-    m->m[6] = k * x * z - y * s;
-    m->m[2] = k * x * z + y * s;
-    m->m[7] = k * y * z + x * s;
-    m->m[5] = k * y * z - x * s;
+    m->m[0] = k * (x * x) + c;
+    m->m[4] = k * (y * y) + c;
+    m->m[8] = k * (z * z) + c;
+    m->m[3] = k * (x * y) + z * s;
+    m->m[1] = k * (x * y) - z * s;
+    m->m[6] = k * (x * z) - y * s;
+    m->m[2] = k * (x * z) + y * s;
+    m->m[7] = k * (y * z) + x * s;
+    m->m[5] = k * (y * z) - x * s;
     m->m[9] = lbl_804D6AB4;
     m->m[10] = lbl_804D6AB4;
     m->m[11] = lbl_804D6AB4;
@@ -633,9 +633,12 @@ void MtxSetEuler(Mtx34* m, Vec3* euler)
     float zx[4];
     float sz, sx, cz, cx, sy, cy;
 
-    zx[0] = euler->z;
-    zx[1] = euler->x;
-    y0[0] = euler->y;
+    float x = euler->x;
+    float y = euler->y;
+    float z = euler->z;
+    zx[0] = z;
+    zx[1] = x;
+    y0[0] = y;
     y0[1] = lbl_804D6AB4;
 
     fn_800A0FC4(zx, zx);
@@ -670,18 +673,20 @@ extern "C" float fn_800A1128(float y, float x);  // atan2
 // pin z and derive y from the first row instead.
 void MtxGetEuler(Vec3* angles, Mtx34* mtx)
 {
-    if (lbl_804D6ABC <= mtx->m[5]) {
+    if (mtx->m[5] < lbl_804D6ABC) {
+        if (mtx->m[5] > lbl_804D6AC0) {
+            angles->z = fn_800A1128(-mtx->m[3], mtx->m[4]);
+            angles->x = lbl_804D6AC4 - fn_800A109C(mtx->m[5]);
+            angles->y = fn_800A1128(-mtx->m[2], mtx->m[8]);
+        } else {
+            angles->z = lbl_804D6AB4;
+            angles->x = lbl_804D6AC8;
+            angles->y = fn_800A1128(mtx->m[1], mtx->m[0]);
+        }
+    } else {
         angles->z = lbl_804D6AB4;
         angles->x = lbl_804D6AC4;
         angles->y = fn_800A1128(-mtx->m[1], mtx->m[0]);
-    } else if (mtx->m[5] <= lbl_804D6AC0) {
-        angles->z = lbl_804D6AB4;
-        angles->x = lbl_804D6AC8;
-        angles->y = fn_800A1128(mtx->m[1], mtx->m[0]);
-    } else {
-        angles->z = fn_800A1128(-mtx->m[3], mtx->m[4]);
-        angles->x = lbl_804D6AC4 - fn_800A109C(mtx->m[5]);
-        angles->y = fn_800A1128(-mtx->m[2], mtx->m[8]);
     }
 }
 
@@ -691,6 +696,9 @@ void MtxGetEuler(Vec3* angles, Mtx34* mtx)
 extern "C" void fn_8009FC6C(Mtx34* dst, const Mtx34* a, const Mtx34* b)
 {
     Mtx34 out;
+    float tx = dst->m[9];
+    float ty = dst->m[10];
+    float tz = dst->m[11];
 
     out.m[0] = a->m[0] * b->m[0] + a->m[1] * b->m[3] + a->m[2] * b->m[6];
     out.m[1] = a->m[0] * b->m[1] + a->m[1] * b->m[4] + a->m[2] * b->m[7];
@@ -701,10 +709,10 @@ extern "C" void fn_8009FC6C(Mtx34* dst, const Mtx34* a, const Mtx34* b)
     out.m[6] = a->m[6] * b->m[0] + a->m[7] * b->m[3] + a->m[8] * b->m[6];
     out.m[7] = a->m[6] * b->m[1] + a->m[7] * b->m[4] + a->m[8] * b->m[7];
     out.m[8] = a->m[6] * b->m[2] + a->m[7] * b->m[5] + a->m[8] * b->m[8];
-    out.m[9] = dst->m[9];
-    out.m[10] = dst->m[10];
-    out.m[11] = dst->m[11];
     *dst = out;
+    dst->m[9] = tx;
+    dst->m[10] = ty;
+    dst->m[11] = tz;
 }
 
 // Concatenate two 3x4 affine transforms: out = a * b. The product is built in a
@@ -736,9 +744,13 @@ extern "C" void fn_800A0030(Vec3* out, const Mtx34* m, const Vec3* v)
 {
     Vec3 t;
 
-    t.x = m->m[0] * v->x + m->m[1] * v->y + m->m[2] * v->z;
-    t.y = m->m[3] * v->x + m->m[4] * v->y + m->m[5] * v->z;
-    t.z = m->m[6] * v->x + m->m[7] * v->y + m->m[8] * v->z;
+    float x = v->x;
+    float y = v->y;
+    float z = v->z;
+
+    t.x = m->m[0] * x + m->m[1] * y + m->m[2] * z;
+    t.y = m->m[3] * x + m->m[4] * y + m->m[5] * z;
+    t.z = m->m[6] * x + m->m[7] * y + m->m[8] * z;
     *out = t;
 }
 
