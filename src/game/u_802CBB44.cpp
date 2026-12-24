@@ -137,6 +137,7 @@ struct Msg411 {
 struct CollisionReply400 {
     /*0x00*/ u8 unk00[0x18];
     /*0x18*/ u32 flags;
+    /*0x1C*/ u8 unk1C[4];
 };
 
 // Small reply filled in by message 0x400 in CollisionSplashFx.
@@ -531,21 +532,17 @@ int ActorCollisionHitCallback(void* result, void* arg)
     CollisionReply400 reply;
     HitMessage407 msg;
 
-    if (result == 0)
-        return 0;
     hit = (CollisionRecord*)result;
     if (hit->actor == 0)
         return 0;
-    if (SendMsg(hit->actor->field038, 0x400, &reply) == 0)
-        return 0;
-    if ((reply.flags & 2) == 0)
+    if (SendMsg(hit->actor->field038, 0x400, &reply) == 0 || (reply.flags & 2) == 0)
         return 0;
 
     other = (Actor*)arg;
     msg.actor = hit->actor;
     msg.target = other;
     msg.field08 = other->field038;
-    msg.field0C = 0.001f * 500.0f * other->field138;
+    msg.field0C = 0.001f * (500.0f * other->field138);
     msg.hash = 0x44dc6ab;
     msg.field4C = 1.0f;
     msg.dX = hit->actor->field024 - other->field024;
