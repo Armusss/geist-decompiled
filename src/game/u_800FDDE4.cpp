@@ -1323,13 +1323,13 @@ void HudNotifyBar(float dt) {
     QueryMsg q;
     int found = 0;
 
-    if (lbl_8045E740.handle >> 24 == 0x13) {
+    if ((int)(lbl_8045E740.handle >> 24) == 0x13) {
         int actor = ActorGet(0);
         Msg400 reply;
-        int sub;
+        u8* sub;
 
         SendMsg(lbl_8045E740.handle, 0x400, &reply);
-        sub = *(int*)((char*)reply.actor + 0x5EC);
+        sub = *(u8**)((char*)reply.actor + 0x5EC);
         if (sub != 0 && *(int*)(sub + 0xBC) == *(int*)(actor + 0x38)) {
             lbl_8045E740.f14 += HudBarStep(*(float*)(sub + 8) - lbl_8045E740.f14,
                                            *(float*)(sub + 0x0C), dt);
@@ -1346,14 +1346,12 @@ void HudNotifyBar(float dt) {
         float v0;
         float v1;
 
-        q.hash = 0x6B22F882;
         *(int*)&q.result = 0;
-        q.unk8 = 0;
+        q.hash = 0x6B22F882;
         SendMsg(lbl_8045E740.handle, 0x41E, &q);
         v0 = (float)*(int*)&q.result;
-        q.hash = 0xB81E9CA6;
         *(int*)&q.result = 0;
-        q.unk8 = 0;
+        q.hash = 0xB81E9CA6;
         SendMsg(lbl_8045E740.handle, 0x41E, &q);
         v1 = (float)*(int*)&q.result;
         if (v1 != 0.0f) {
