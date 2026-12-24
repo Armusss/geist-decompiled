@@ -46,10 +46,11 @@ struct PlayerGroundState
     /*0x3C*/ int unk3C[3];
     /*0x48*/ float offset;
     /*0x4C*/ Vec3 velocity;     // the owner's 0x650
-    /*0x58*/ int unk58[7];
+    /*0x58*/ float speed;       // length of the velocity
+    /*0x5C*/ IVec3 step;        // root motion of this frame, in the player's frame
+    /*0x68*/ IVec3 worldStep;   // the same in world space
     /*0x74*/ u32 moveFlags;     // the owner's 0x678
-    /*0x78*/ int unk78[2];
-    /*0x80*/ float position;
+    /*0x78*/ Vec3 position;
 };
 
 typedef void (*SlotEventFn)();
@@ -79,6 +80,15 @@ struct AssetMsg
     u8 pad10[0xC];
 };
 
+// Message 0x402: asks an actor for the placement of a bone (0x40 bytes).
+struct AimQuery
+{
+    int unk00;                  // 0x00
+    short flag;                 // 0x04
+    u8 pad06[0xA];
+    Placement place;            // 0x10
+};
+
 // Callbacks of a held item.
 struct PlayerSlotCallbacks
 {
@@ -95,7 +105,9 @@ struct PlayerSlotCallbacks
 // Speeds and accelerations of a motion set.
 struct PlayerMotionSet
 {
-    /*0x00*/ u8 pad00[0x10];
+    /*0x00*/ u8 pad00[8];
+    /*0x08*/ float unk08;
+    /*0x0C*/ u8 pad0C[4];
     /*0x10*/ float speedForward;
     /*0x14*/ float speedSide;
     /*0x18*/ u8 pad18[0x14];
@@ -110,7 +122,8 @@ struct PlayerMotionSet
 
 struct PlayerHostInfo
 {
-    /*0x000*/ u8 pad000[0x15C];
+    /*0x000*/ u32 unk000;
+    /*0x004*/ u8 pad004[0x158];
     /*0x15C*/ u32 type;
     /*0x160*/ u8 pad160[0x14];
     /*0x174*/ const void* slotId;
@@ -119,7 +132,8 @@ struct PlayerHostInfo
 // The player, as far as the functions of this file name its fields. Names are guesses from use.
 struct Player
 {
-    /*0x000*/ u8 pad000[0x38];
+    /*0x000*/ Placement place;
+    /*0x030*/ u8 pad030[8];
     /*0x038*/ int id;
     /*0x03C*/ u8 pad03C[0x10];
     /*0x04C*/ u32 unk04C;
@@ -131,9 +145,11 @@ struct Player
     /*0x07C*/ PlayerHeldSlots held;
     /*0x0D4*/ PlayerHeldSlots heldB;
     /*0x12C*/ PlayerHeldSlots heldC;
-    /*0x184*/ u8 pad184[0x1C0 - 0x184];
+    /*0x184*/ int unk184;
+    /*0x188*/ u8 pad188[0x1C0 - 0x188];
     /*0x1C0*/ Mtx34 viewMtx;
-    /*0x1F0*/ u8 pad1F0[0x58];
+    /*0x1F0*/ float aimPitch;
+    /*0x1F4*/ u8 pad1F4[0x54];
     /*0x248*/ int camera;
     /*0x24C*/ u8 pad24C[0x31C - 0x24C];
     /*0x31C*/ int unk31C;       // selects the faster of the two run speeds
@@ -145,7 +161,10 @@ struct Player
     /*0x394*/ float inputY;
     /*0x398*/ u8 pad398[0x604 - 0x398];
     /*0x604*/ PlayerGroundState ground;
-    /*0x688*/ u8 pad688[0x720 - 0x688];
+    /*0x688*/ u8 pad688[0x6CC - 0x688];
+    /*0x6CC*/ Vec3 lastMove;
+    /*0x6D8*/ Vec3 lastPosition;
+    /*0x6E4*/ u8 pad6E4[0x720 - 0x6E4];
     /*0x720*/ int jumpState;       // 0 none, 1 rising, 2 hanging, 3 falling
     /*0x724*/ float jumpTimer;
     /*0x728*/ float fallHeight;
@@ -180,14 +199,21 @@ struct Player
     /*0x9E4*/ int unk9E4;
     /*0x9E8*/ u8 pad9E8[4];
     /*0x9EC*/ void* bees;            // slows the player down while set
-    /*0x9F0*/ u8 pad9F0[0x1400 - 0x9F0];
+    /*0x9F0*/ u8 pad9F0[0x12B4 - 0x9F0];
+    /*0x12B4*/ int spineBoneB;       // indices into the bone map of the body model
+    /*0x12B8*/ int headBone;
+    /*0x12BC*/ u8 pad12BC[8];
+    /*0x12C4*/ int spineBoneA;
+    /*0x12C8*/ u8 pad12C8[0x1400 - 0x12C8];
     /*0x1400*/ float* bones;          // model pose: rotation, position, then the bones
-    /*0x1404*/ u8 pad1404[0x40];
+    /*0x1404*/ u8 pad1404[8];
+    /*0x140C*/ float* bodyBones;      // the same for the body model
+    /*0x1410*/ u8 pad1410[0x34];
     /*0x1444*/ IVec3 fixedPos;
     /*0x1450*/ float modelRot[9];
     /*0x1474*/ Vec3 modelPos;
     /*0x1480*/ u8 pad1480[0x1BA0 - 0x1480];
-    /*0x1BA0*/ Actor* viewActor;
+    /*0x1BA0*/ Player* viewActor;
     /*0x1BA4*/ int unk1BA4;
     /*0x1BA8*/ Vec3 viewPos;
     /*0x1BB4*/ u8 pad1BB4[0x3C];
@@ -207,6 +233,26 @@ struct Player
     /*0x27E4*/ float pushDrop;
     /*0x27E8*/ Vec3 pushDir;
 };
+
+extern "C" float __fabsf(float);
+
+// Retail loads all three values before the first store (same helper as in u_8002A274 and u_80068004).
+static inline void VecSet(Vec3* v, float x, float y, float z)
+{
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
+// Tells whether a vector is (nearly) zero. Inline: same test and name as in u_8002A274; retail repeats the block.
+static inline int VecIsZero(const Vec3* v)
+{
+    float az = __fabsf(v->z);
+    float ay = __fabsf(v->y);
+    float ax = __fabsf(v->x);
+
+    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
+}
 
 // Per-frame update of the stun/freeze timers of a player-like object
 // (name is a guess; offsets are transcribed from the retail code).
@@ -1064,7 +1110,11 @@ extern "C" void fn_800E1098(float, float*, float*);
 extern "C" void fn_8008F4EC(int, int);
 extern "C" int fn_800F94C8(int);
 extern "C" int fn_800C64E4(void);
-extern "C" float fabsf(float);
+inline float fabsf(float x) { return __fabsf(x); }
+
+// Random value 0..1 (the same helper as in u_80064FD4, u_800D32E8 and u_802317E4).
+static inline float RandUnit() { return (float)rand() / 32767.0f; }
+
 void PlayerCollisionMove(void*, float*);
 void PlayerGunFxUpdate(float, void*);
 extern "C" void fn_80075F94(float dt, u8* p, float* move);
@@ -1076,287 +1126,275 @@ extern "C" void fn_80075560(u8* p, float dt);
 // retail; the name and the field meanings are guesses.
 void PlayerUpdateGunMotion(float dt, void* owner)
 {
-    u8* p = (u8*)owner;
-    float streamPos[3];
-    float move[3];
-    float delta[3];
-    float pred[3];
-    float vx;
-    float vy;
-    float vz;
-    Mtx34 mtx;
-    int i;
+    Player* p = (Player*)owner;
+    Vec3 step;
+    Vec3 move;
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    char* anim;
 
-    streamPos[0] = 0.0f;
-    streamPos[1] = 0.0f;
-    streamPos[2] = 0.0f;
-    move[0] = 0.0f;
-    move[1] = 0.0f;
-    move[2] = 0.0f;
+    step.x = 0.0f;
+    step.y = 0.0f;
+    step.z = 0.0f;
+    move.x = 0.0f;
+    move.y = 0.0f;
+    move.z = 0.0f;
 
-    *(int*)(p + 0x660) = 0;
-    *(int*)(p + 0x664) = 0;
-    *(int*)(p + 0x668) = 0;
-    *(int*)(p + 0x640) = 0;
+    p->ground.step.x = 0;
+    p->ground.step.y = 0;
+    p->ground.step.z = 0;
+    p->ground.unk3C[0] = 0;
 
-    if (p != 0 && (*(u32*)(p + 0x4C) & 1) != 0)
+    if (p != 0 && (p->unk04C & 1) != 0)
     {
         int handle = fn_800498D0(p);
-        int boneCount = ModelBoneCount(*(int*)(p + 0x58));
-        char* anim;
-        int place;
+        PlaceF* bone;
 
-        AnimTrackAnimate(handle, *(int*)(p + 0x58), boneCount, *(void**)(p + 0x140C));
-        anim = ModelAnimate(*(int*)(p + 0x58), 0, 0);
-        place = fn_8003A1F0(*(int*)(p + 0x58), *(int*)(p + 0x140C), (int)anim);
-        PlacementToMatrix((Mtx34*)p, (PlaceF*)place);
+        AnimTrackAnimate(handle, p->bodyModel, ModelBoneCount(p->bodyModel), p->bodyBones);
+        anim = ModelAnimate(p->bodyModel, 0, 0);
+        bone = (PlaceF*)fn_8003A1F0(p->bodyModel, (int)p->bodyBones, (int)anim);
+        PlacementToMatrix((Mtx34*)p, bone);
 
-        *(float*)(p + 0x67C) = (float)*(int*)(p + 0x24);
-        *(float*)(p + 0x680) = (float)*(int*)(p + 0x28);
-        *(float*)(p + 0x684) = (float)*(int*)(p + 0x2C);
+        p->ground.position.x = p->place.pos.x;
+        p->ground.position.y = p->place.pos.y;
+        p->ground.position.z = p->place.pos.z;
         return;
     }
 
-    fn_800913EC(*(int*)(p + 0xD4), dt, streamPos);
-    *(int*)(p + 0x660) += (int)streamPos[0];
-    *(int*)(p + 0x664) += (int)streamPos[1];
+    fn_800913EC(p->heldB.handle, dt, &step);
+    p->ground.step.x += (int)step.x;
+    p->ground.step.y += (int)step.y;
 
-    if ((*(u32*)(p + 0x50) & 4) == 0)
+    if ((p->unk050 & 4) == 0)
     {
+        Mtx34 mtx;
+
         fn_8009F63C(&mtx, p);
 
-        vx = *(float*)(p + 0x650);
-        vy = *(float*)(p + 0x654);
-        vz = *(float*)(p + 0x658);
-        if (vx != 0.0f || vy != 0.0f || vz != 0.0f)
+        if (0.0f != p->ground.velocity.x || 0.0f != p->ground.velocity.y || 0.0f != p->ground.velocity.z)
         {
-            move[0] = vx * dt;
-            move[1] = vy * dt;
-            move[2] = vz * dt;
+            x = p->ground.velocity.x * dt;
+            y = p->ground.velocity.y * dt;
+            z = p->ground.velocity.z * dt;
         }
 
-        if (*(u32*)(p + 0x7B4) & 0x20)
-            *(int*)(p + 0x660) = 0;
-        if (*(u32*)(p + 0x7B4) & 0x40)
-            *(int*)(p + 0x664) = 0;
+        if (p->flags & 0x20)
+            p->ground.step.x = 0;
+        if (p->flags & 0x40)
+            p->ground.step.y = 0;
 
-        fn_8009F44C((void*)(p + 0x66C), &mtx, (void*)(p + 0x660));
+        fn_8009F44C(&p->ground.worldStep, &mtx, &p->ground.step);
 
-        if (fabsf(move[0]) > 0.0f || fabsf(move[1]) > 0.0f ||
-            fabsf(move[2]) > 1.0f)
+        move.x = x;
+        move.y = y;
+        move.z = z;
+
+        if (fabsf(move.x) > 1.1920929e-7f || fabsf(move.y) > 1.1920929e-7f || fabsf(move.z) > 1.0f)
         {
-            *(float*)(p + 0x6CC) = move[0];
-            *(float*)(p + 0x6D0) = move[1];
-            *(float*)(p + 0x6D4) = move[2];
-            PlayerCollisionMove(p, move);
+            p->lastMove.x = move.x;
+            p->lastMove.y = move.y;
+            p->lastMove.z = move.z;
+            PlayerCollisionMove(p, &move.x);
 
-            if (!(fabsf(*(float*)(p + 0x650)) > 0.0f ||
-                  fabsf(*(float*)(p + 0x654)) > 0.0f ||
-                  fabsf(*(float*)(p + 0x658)) > 0.0f))
+            if (VecIsZero(&p->ground.velocity))
             {
-                move[0] = 0.0f;
-                move[1] = 0.0f;
-                move[2] = 0.0f;
+                move.x = 0.0f;
+                move.y = 0.0f;
+                move.z = 0.0f;
             }
         }
-        else if ((PlayerInHost((Actor*)p) == 0 ||
-                  (*(u32*)(*(int*)(p + 0x26E4) + 0x38) >> 24) != 1) &&
-                 *(int*)(p + 0x7A4) != 0xC)
+        else if ((PlayerInHost((Actor*)p) == 0 || (int)((u32)p->linked->id >> 24) != 1) && p->state != 0xC)
         {
-            delta[0] = *(float*)(p + 0x67C) - *(float*)(p + 0x6D8);
-            delta[1] = *(float*)(p + 0x680) - *(float*)(p + 0x6DC);
-            delta[2] = *(float*)(p + 0x684) - *(float*)(p + 0x6E0);
+            // Standing still: push the player out of whatever moved into him.
+            Vec3 delta;
 
-            if (fn_800E1020(delta) < 0.01f)
+            delta.x = p->ground.position.x - p->lastPosition.x;
+            delta.y = p->ground.position.y - p->lastPosition.y;
+            delta.z = p->ground.position.z - p->lastPosition.z;
+
+            if (fn_800E1020(&delta.x) < 0.01f)
             {
-                delta[0] = *(float*)(p + 0x6CC);
-                delta[1] = *(float*)(p + 0x6D0);
-                delta[2] = *(float*)(p + 0x6D4);
+                delta.x = p->lastMove.x;
+                delta.y = p->lastMove.y;
+                delta.z = p->lastMove.z;
             }
 
-            if (fn_800E1020(delta) < 0.01f)
+            if (fn_800E1020(&delta.x) < 0.01f)
             {
-                float randA = (float)rand() / 32767.0f;
-                float randB = (float)rand() / 32767.0f;
+                float randY = RandUnit();
+                float randX = RandUnit();
 
-                delta[2] = -1.0f;
-                delta[1] = randA / 20.0f - 0.1f;
-                delta[0] = randB / 20.0f - 0.1f;
+                delta.x = randX / 20.0f - 0.1f;
+                delta.y = randY / 20.0f - 0.1f;
+                delta.z = -1.0f;
             }
 
-            fn_800E1098(0.75f, delta, delta);
-            PlayerCollisionMove(p, delta);
+            fn_800E1098(0.75f, &delta.x, &delta.x);
+            PlayerCollisionMove(p, &delta.x);
 
-            if (fn_800E1020(delta) > 1.0f)
+            if (fn_800E1020(&delta.x) > 1.0f)
             {
-                move[0] = delta[0];
-                move[1] = delta[1];
-                move[2] = delta[2];
+                move.x = delta.x;
+                move.y = delta.y;
+                move.z = delta.z;
             }
             else
             {
-                move[0] = 0.0f;
-                move[1] = 0.0f;
-                move[2] = 0.0f;
+                move.x = 0.0f;
+                move.y = 0.0f;
+                move.z = 0.0f;
             }
         }
 
-        *(float*)(p + 0x6D8) = *(float*)(p + 0x67C);
-        *(float*)(p + 0x6DC) = *(float*)(p + 0x680);
-        *(float*)(p + 0x6E0) = *(float*)(p + 0x684);
+        p->lastPosition.x = p->ground.position.x;
+        p->lastPosition.y = p->ground.position.y;
+        p->lastPosition.z = p->ground.position.z;
 
-        if (dt == 0.0f)
+        if (0.0f == dt)
         {
-            *(float*)(p + 0x650) = 0.0f;
-            *(float*)(p + 0x654) = 0.0f;
-            *(float*)(p + 0x658) = 0.0f;
+            p->ground.velocity.x = 0.0f;
+            p->ground.velocity.y = 0.0f;
+            p->ground.velocity.z = 0.0f;
         }
         else
         {
             float scale = 1.0f / dt;
 
-            *(float*)(p + 0x650) = move[0] * scale;
-            *(float*)(p + 0x654) = move[1] * scale;
-            *(float*)(p + 0x658) = move[2] * scale;
+            p->ground.velocity.x = move.x * scale;
+            p->ground.velocity.y = move.y * scale;
+            p->ground.velocity.z = move.z * scale;
         }
 
-        pred[0] = move[0] + (float)*(int*)(p + 0x66C);
-        pred[1] = move[1] + (float)*(int*)(p + 0x670);
-        pred[2] = move[2] + (float)*(int*)(p + 0x674);
-
-        fn_80075F94(dt, p, pred);
-
-        *(float*)(p + 0x67C) += move[0] + (float)*(int*)(p + 0x66C);
-        *(float*)(p + 0x680) += move[1] + (float)*(int*)(p + 0x670);
-        if ((*(u32*)(p + 0x7B4) & 0x100) == 0)
-            *(float*)(p + 0x684) += move[2];
-        else if (move[2] < 0.0f)
-            *(float*)(p + 0x684) += move[2];
-
-        fn_80075560(p, dt);
-
-        if ((*(u32*)(p + 0x50) & 0x20000) == 0)
         {
-            *(int*)(p + 0x24) = (int)*(float*)(p + 0x67C);
-            *(int*)(p + 0x28) = (int)*(float*)(p + 0x680);
-            *(int*)(p + 0x2C) = (int)*(float*)(p + 0x684);
+            Vec3 total;
+
+            float wx = p->ground.worldStep.x;
+            float wy = p->ground.worldStep.y;
+            float wz = p->ground.worldStep.z;
+
+            total.x = move.x + wx;
+            total.y = move.y + wy;
+            total.z = move.z + wz;
+            fn_80075F94(dt, (u8*)p, &total.x);
+        }
+
+        p->ground.position.x += move.x + (float)p->ground.worldStep.x;
+        p->ground.position.y += move.y + (float)p->ground.worldStep.y;
+        if ((p->flags & 0x100) == 0)
+            p->ground.position.z += move.z;
+        else if (move.z < 0.0f)
+            p->ground.position.z += move.z;
+
+        fn_80075560((u8*)p, dt);
+
+        if ((p->unk050 & 0x20000) == 0)
+        {
+            p->place.pos.x = (int)p->ground.position.x;
+            p->place.pos.y = (int)p->ground.position.y;
+            p->place.pos.z = (int)p->ground.position.z;
         }
         else
         {
-            *(float*)(p + 0x1474) = *(float*)(p + 0x67C);
-            *(float*)(p + 0x1478) = *(float*)(p + 0x680);
-            *(float*)(p + 0x147C) = *(float*)(p + 0x684);
-            *(int*)(p + 0x1444) = (int)*(float*)(p + 0x67C);
-            *(int*)(p + 0x1448) = (int)*(float*)(p + 0x680);
-            *(int*)(p + 0x144C) = (int)*(float*)(p + 0x684);
+            p->modelPos.x = p->ground.position.x;
+            p->modelPos.y = p->ground.position.y;
+            p->modelPos.z = p->ground.position.z;
+            p->fixedPos.x = (int)p->ground.position.x;
+            p->fixedPos.y = (int)p->ground.position.y;
+            p->fixedPos.z = (int)p->ground.position.z;
         }
 
-        if (*(u32*)(p + 0x678) & 0x20)
+        if (p->ground.moveFlags & 0x20)
         {
-            fn_8008F4EC(*(int*)(p + 0x7C), 0);
-            *(u32*)(p + 0x678) &= ~0x20u;
+            fn_8008F4EC(p->held.handle, 0);
+            p->ground.moveFlags &= ~0x20u;
         }
     }
 
-    *(float*)(p + 0x65C) = fn_800E1020((float*)(p + 0x650));
+    p->ground.speed = fn_800E1020(&p->ground.velocity.x);
 
     {
-        char* anim = *(char**)(p + 0x140C);
-        int animData;
-        int boneCount;
+        float* pose = p->bodyBones;
+        int host;
 
-        *(float*)(anim + 0x10) = *(float*)(p + 0x67C);
-        *(float*)(anim + 0x14) = *(float*)(p + 0x680);
-        *(float*)(anim + 0x18) = *(float*)(p + 0x684);
+        pose[4] = p->ground.position.x;
+        pose[5] = p->ground.position.y;
+        pose[6] = p->ground.position.z;
+        anim = ModelAnimate(p->bodyModel, (char*)p->bodyBones, 1);
+        AnimApply(p->heldB.handle, (char*)p->bodyBones, (int)anim, ModelBoneCount(p->bodyModel));
 
-        animData = (int)ModelAnimate(*(int*)(p + 0x58), anim, 1);
-        boneCount = ModelBoneCount(*(int*)(p + 0x58));
-        AnimApply(*(int*)(p + 0xD4), anim, animData, boneCount);
+        if ((p->flags & 0x80) == 0)
+            p->ground.unk38 = (int)step.z;
 
-        if ((*(u32*)(p + 0x7B4) & 0x100) == 0)
-            *(int*)(p + 0x63C) = (int)streamPos[2];
-
-        i = *(int*)(p + 0x78);
-        if (i == 1)
+        switch (p->viewState)
         {
-            u8 msgData[0x18];
-
-            *(short*)(msgData + 4) = 0;
-            SendMsg(*(int*)(*(int*)(p + 0x1BA0) + 0x38), 0x402, msgData);
-            ActorGetMatrix(&mtx, (Actor*)(msgData + 0x10));
-            ModelSetMatrix(*(int*)(p + 0x58), &mtx, anim);
-        }
-        else if (i == 0)
+        case 0:
         {
-            int host;
-            int value;
+            Mtx34 mtx;
 
-            *(float*)(anim + 0x10) = 0.0f;
-            *(float*)(anim + 0x14) = 0.0f;
-            *(float*)(anim + 0x18) = 0.0f;
+            pose = p->bodyBones;
+            pose[4] = 0.0f;
+            pose[5] = 0.0f;
+            pose[6] = 0.0f;
 
-            if (anim[*(int*)(p + 0x12C4)] != (char)0xFF &&
-                anim[*(int*)(p + 0x12B4)] != (char)0xFF)
+            if ((u8)anim[p->spineBoneA] != 0xFF && (u8)anim[p->spineBoneB] != 0xFF)
             {
-                if (fn_802A1D04() == 0)
+                if (fn_802A1D04() == 0 && fn_800C64E4() == fn_800F94C8(p->unk184))
                 {
-                    value = fn_800F94C8(*(int*)(p + 0x184));
-                    if (fn_800C64E4() == value)
-                    {
-                        host = PlayerInHost((Actor*)p);
-                        SplineQuatRotateRamp(
-                            (float*)anim, *(float*)(p + 0x1F0),
-                            (u8)anim[*(int*)(p + 0x12C4)],
-                            (u8)anim[*(int*)(p + 0x12B4)],
-                            *(u32*)(*(int*)(p + 0x26C4 + host * 4)));
-                        goto matrix_done;
-                    }
+                    host = PlayerInHost((Actor*)p);
+                    SplineQuatRotateRamp(p->bodyBones, p->aimPitch, (u8)anim[p->spineBoneA], (u8)anim[p->spineBoneB],
+                                         p->hostInfo[host]->unk000);
                 }
-
-                if (fn_802A1D04() != 0)
+                else if (fn_802A1D04() != 0)
                 {
-                    float val = *(float*)(p + 0x1F0) * 0.5f;
-                    int bone = (u8)anim[*(int*)(p + 0x12C4)];
+                    float pitch = p->aimPitch;
+                    int bone = (u8)anim[p->spineBoneA];
 
                     host = PlayerInHost((Actor*)p);
-                    SplineQuatRotateRange(val, (float*)anim, bone, bone,
-                                          *(u32*)(*(int*)(p + 0x26C4 + host * 4)));
-                    bone = (u8)anim[*(int*)(p + 0x12B8)];
-                    host = PlayerInHost((Actor*)p);
-                    SplineQuatRotateRange(val, (float*)anim, bone, bone,
-                                          *(u32*)(*(int*)(p + 0x26C4 + host * 4)));
+                    pitch *= 0.5f;
+                    SplineQuatRotateRange(pitch, p->bodyBones, bone, bone, p->hostInfo[host]->unk000);
+                    bone = (u8)anim[p->headBone];
+                    SplineQuatRotateRange(pitch, p->bodyBones, bone, bone,
+                                          p->hostInfo[PlayerInHost((Actor*)p)]->unk000);
                 }
             }
 
-        matrix_done:
             ActorGetMatrix(&mtx, (Actor*)p);
-            ModelSetMatrix(*(int*)(p + 0x58), &mtx, anim);
+            ModelSetMatrix(p->bodyModel, &mtx, (char*)p->bodyBones);
+            break;
+        }
+
+        case 1:
+        {
+            AimQuery query;
+            Mtx34 mtx;
+
+            query.flag = 0;
+            SendMsg(p->viewActor->id, 0x402, &query);
+            ActorGetMatrix(&mtx, (Actor*)&query.place);
+            ModelSetMatrix(p->bodyModel, &mtx, (char*)p->bodyBones);
+            break;
+        }
         }
     }
 
-    if (PlayerInHost((Actor*)p) != 0 &&
-        *(float*)(*(int*)(p + 0x738) + 8) > 0.0f)
+    if (PlayerInHost((Actor*)p) != 0 && p->motionSet->unk08 > 0.0f)
     {
-        if (ActorPlayAnim(*(int*)(*(int*)(p + 0x26E4) + 0x38), 0xFB2744AA,
-                          *(int*)(p + 0x38)) == 0)
+        if (ActorPlayAnim(p->linked->id, 0xFB2744AA, p->id) == 0)
         {
-            u32* dst = (u32*)*(int*)(p + 0x26E4);
-            const u32* src = (const u32*)p;
+            Player* linked = p->linked;
 
-            for (i = 0; i < 0xC; i++)
-                dst[i] = src[i];
-            ActorRelinkOwners((Actor*)p);
+            linked->place = p->place;
+            ActorRelinkOwners((Actor*)linked);
         }
     }
 
     PlayerGunFxUpdate(dt, p);
 
-    if (*(float*)(p + 0x734) < 1.0f)
+    if (p->speedScale < 1.0f)
     {
-        float timer = *(float*)(p + 0x734) + dt / 4000.0f;
-
-        *(float*)(p + 0x734) = timer;
-        *(float*)(p + 0x734) = timer < 1.0f ? timer : 1.0f;
+        p->speedScale += dt / 4000.0f;
+        p->speedScale = (p->speedScale < 1.0f) ? p->speedScale : 1.0f;
     }
 }
 
@@ -1488,7 +1526,7 @@ void PlayerModelAnimUpdate(float dt, void* owner)
         break;
 
     case 1:
-        ActorGetMatrix(&mtx, p->viewActor);
+        ActorGetMatrix(&mtx, (Actor*)p->viewActor);
         if (p->unk050 & 0x4000)
         {
             pose = p->bones;
@@ -1662,16 +1700,6 @@ static const char* sActionNames[] = {
     "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
 };
 
-// Tells whether a vector is (nearly) zero. Inline: same test and name as in u_8002A274; retail repeats the block.
-static inline int VecIsZero(const Vec3* v)
-{
-    float az = __fabsf(v->z);
-    float ay = __fabsf(v->y);
-    float ax = __fabsf(v->x);
-
-    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0;
-}
-
 extern "C" int lbl_804D4518;   // prints the collision steps
 extern "C" int lbl_804D451C;   // number of normals in lbl_80394A28
 extern "C" int lbl_804D4520;
@@ -1743,14 +1771,6 @@ static inline float Max(float a, float b)
 static inline float Clamp(float x, float lo, float hi)
 {
     return (x < lo) ? lo : (x > hi) ? hi : x;
-}
-
-// Retail loads all three values before the first store (same helper as in u_8002A274 and u_80068004).
-static inline void VecSet(Vec3* v, float x, float y, float z)
-{
-    v->x = x;
-    v->y = y;
-    v->z = z;
 }
 
 // Dot product. Inline: the collision functions below repeat the same y, x, z multiply-add chain.
@@ -4445,12 +4465,12 @@ extern "C" void fn_80075560(u8* p, float dt)
         if ((flags & 8) || (flags & 0x08000000))
         {
             fn_800758E4(p, g, 1, dt);
-            g->height = g->position - g->offset;
+            g->height = g->position.z - g->offset;
             g->result = 0;
             if (g->height < g->floor)
             {
                 g->height = g->floor;
-                g->position = g->height + g->offset;
+                g->position.z = g->height + g->offset;
                 *(u32*)(p + 0x7B4) |= 0x1000;
             }
             else
@@ -4461,7 +4481,7 @@ extern "C" void fn_80075560(u8* p, float dt)
         else if ((*(u32*)(p + 0x50) & 0x04000000) == 0)
         {
             g->result = fn_800758E4(p, g, 1, dt);
-            g->position = (float)g->unk38 + (g->height + g->offset);
+            g->position.z = (float)g->unk38 + (g->height + g->offset);
         }
     }
     else if (*(u32*)(p + 0x7B4) & 8)
