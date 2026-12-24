@@ -1089,7 +1089,6 @@ int GeistA81D0EnterState19(void* p) {
     if (actor == 0)
         return 0;
 
-    AiStateMachine* anim;
     AiStateMachine* ai = actor->ai;
     ai->state = 0x13;
     ai->unk14 = 0x13;
@@ -1097,30 +1096,7 @@ int GeistA81D0EnterState19(void* p) {
     ai->unk10 = ai->unk0C;
     ai->unk0C = 0;
 
-    anim = actor->ai;
-    if (HasCondition(&actor->conditions, 0x0c) != 0) {
-        ConditionSetBit(&actor->conditions, 0x0c, 0);
-        ConditionSetBit(&actor->conditions, 0x0e, 1);
-        fn_8008F4E8(actor->zone, 0);
-        fn_8008F378(actor->zone);
-        fn_8008F4EC(actor->zone, 0);
-    }
-
-    int count = AnimBankGetSetCount(actor->context->value14,
-                                    actor->context->value1C,
-                                    lbl_803AAAD8[anim->state].unk00);
-    if (count != 0 && count >= 0) {
-        anim->unk04 = fn_800A1BC8(actor->context->value14,
-                                  actor->context->value1C,
-                                  lbl_803AAAD8[anim->state].unk00, 0, 0);
-        fn_8008F230(actor->zone, 0, 1, 100.0f);
-        ConditionSetBit(&actor->conditions, 0, 0);
-        fn_80090974(actor->zone, 0, anim->unk04, 1.0f, 1, lbl_803AAAD8[anim->state].unk10, actor);
-        if (anim->unk28 != -1 && anim->state != 0 && anim->state != 1) {
-            fn_8016EEF4(anim->unk28);
-            anim->unk28 = -1;
-        }
-    }
+    DogActorPlayStateAnim(actor, 0);
     return 1;
 }
 
