@@ -178,6 +178,7 @@ extern float gZero2;            // 0x804DA41C
 // Draws the extras menu: the arrows and the five category percentages on the left, the
 // highlight bar for the current page and then the page itself.
 int ExtrasMenuDraw(int unused, int alpha) {
+    const char* data;
     static int sRowX = 10;              // 0x804D5624
     static int sRowY = 0x94;            // 0x804D562C
     static int sFade = 0;               // 0x804D5634
@@ -645,13 +646,39 @@ extern int gRepeatTimer;                // 0x804D5600
 
 extern "C" {
 void Vec3Set(float* v, float x, float y, float z);                  // 0x8016D67C
-int fn_800C7E80(float* spawn);
+int fn_800C7E80(struct ExtrasSpawn* spawn);
 void fn_800C7B14(int model);
 void ActorRender(void);                                             // 0x800C7CE8
 void fn_80093424(void);
 }
 void AnimRef(int id);
 float VarGetFloat(u32 table, int index, u32 key);                   // 0x800DF2C8
+
+// Placement record read by fn_800C7E80 (0x34 bytes on the stack of the model pages).
+struct ExtrasSpawn {
+    float pos[3];       // 0x00
+    float rot[3];       // 0x0c
+    int unk18;          // 0x18
+    int unk1C;          // 0x1c
+    int unk20;          // 0x20
+    int unk24;          // 0x24
+    int unk28;          // 0x28
+    int unk2C;          // 0x2c
+    int unk30;          // 0x30
+};
+
+// Payload of message 6 sent to a spawned preview actor.
+struct ExtrasShowArgs {
+    int unk0;
+    int unk4;
+};
+
+// Retail evaluates the three table reads before it stores any of the three coordinates.
+static inline void ExtrasSetPos(float* v, float x, float y, float z) {
+    v[0] = x;
+    v[1] = y;
+    v[2] = z;
+}
 
 // Is list entry `i` of `table` hidden (no data record)?
 static inline int ExtrasHidden(u32 table, int i) {
@@ -677,6 +704,7 @@ static inline int ExtrasGateFor(u32 table, u32 key, int i) {
 // Movie list page: moves the highlight with the pad skipping locked rows, starts the preview model of the chosen entry and shows it.
 void ExtrasMoviePage(float dt) {
     int old = gMovieSel;
+    const char* data;
     if (gMovieBits == NULL) {
         gMenuInPage = 0;
         return;
@@ -687,7 +715,7 @@ void ExtrasMoviePage(float dt) {
                 return;
             }
             gMovieSel--;
-            if (ExtrasHidden(0xD8E68AB7, gMovieSel)) {
+            if (((data = VarObjData(0xD8E68AB7, gMovieSel)) == NULL || *data == 0)) {
                 gMovieSel--;
             }
         }
@@ -696,11 +724,11 @@ void ExtrasMoviePage(float dt) {
                 return;
             }
             gMovieSel++;
-            if (gMovieSel < gMovieCount && ExtrasHidden(0xD8E68AB7, gMovieSel)) {
+            if (gMovieSel < gMovieCount && ((data = VarObjData(0xD8E68AB7, gMovieSel)) == NULL || *data == 0)) {
                 int i = gMovieSel;
                 int found = -1;
                 for (; i >= 0; i--) {
-                    if (ExtrasHidden(0xD8E68AB7, i) && ExtrasGateFor(0xD8E68AB7, 0x273D2D, i) != -1) {
+                    if (((data = VarObjData(0xD8E68AB7, i)) == NULL || *data == 0) && ExtrasGateFor(0xD8E68AB7, 0x273D2D, i) != -1) {
                         found = i;
                         break;
                     }
@@ -716,7 +744,7 @@ void ExtrasMoviePage(float dt) {
             int i;
             gRepeatTimer = 0;
             for (i = gMovieSel; i < gMovieCount - 1; i++) {
-                if (ExtrasHidden(0xD8E68AB7, i)) {
+                if (((data = VarObjData(0xD8E68AB7, i)) == NULL || *data == 0)) {
                     break;
                 }
             }
@@ -727,7 +755,7 @@ void ExtrasMoviePage(float dt) {
             int seen = 0;
             gRepeatTimer = 0;
             for (i = gMovieSel; i >= 0; i--) {
-                if (ExtrasHidden(0xD8E68AB7, i)) {
+                if (((data = VarObjData(0xD8E68AB7, i)) == NULL || *data == 0)) {
                     if (seen) {
                         gMovieSel = i + 1;
                         break;
@@ -747,21 +775,24 @@ void ExtrasMoviePage(float dt) {
             if (ev == 0) {
                 gExtrasModel = 0;
             } else {
-                float spawn[12];
-                float pos[3];
-                spawn[0] = 0.0f;
-                spawn[1] = 0.0f;
-                *(int*)&spawn[2] = ev;
-                pos[2] = VarGetFloat(0xD8E68AB7, gMovieSel, 0x5A);
-                pos[1] = VarGetFloat(0xD8E68AB7, gMovieSel, 0x59);
-                pos[0] = VarGetFloat(0xD8E68AB7, gMovieSel, 0x58);
-                Vec3Set(&spawn[6], VarGetFloat(0xD8E68AB7, gMovieSel, 0x5A3309E2), VarGetFloat(0xD8E68AB7, gMovieSel, 0x489CB20), 0.0f);
+                ExtrasSpawn spawn;
+                spawn.unk18 = 0;
+                spawn.unk1C = 0;
+                spawn.unk20 = ev;
+                spawn.unk24 = 0;
+                spawn.unk28 = 0;
+                spawn.unk2C = 0;
+                spawn.unk30 = 0;
+                ExtrasSetPos(spawn.pos, VarGetFloat(0xD8E68AB7, gMovieSel, 0x58), VarGetFloat(0xD8E68AB7, gMovieSel, 0x59), VarGetFloat(0xD8E68AB7, gMovieSel, 0x5A));
+                Vec3Set(spawn.rot, VarGetFloat(0xD8E68AB7, gMovieSel, 0x5A3309E2), VarGetFloat(0xD8E68AB7, gMovieSel, 0x489CB20), 0.0f);
                 {
-                    int act = fn_800C7E80(pos);
+                    int act = fn_800C7E80(&spawn);
                     if (act == 0) {
                         gExtrasModel = 0;
                     } else {
-                        SendMsg(*(int*)(act + 0x38), 6, spawn);
+                        ExtrasShowArgs args;
+                        args.unk4 = 1;
+                        SendMsg(*(int*)(act + 0x38), 6, &args);
                         gExtrasModel = *(int*)(act + 0x38);
                     }
                 }
@@ -802,6 +833,7 @@ void ExtrasMoviePage(float dt) {
 
 // Music list page (same layout as the movie page).
 void ExtrasMusicPage(float dt) {
+    const char* data;
     int old = gMusicSel;
     if (gMusicBits == NULL) {
         gMenuInPage = 0;
@@ -813,7 +845,7 @@ void ExtrasMusicPage(float dt) {
                 return;
             }
             gMusicSel--;
-            if (ExtrasHidden(0x258124CE, gMusicSel)) {
+            if (((data = VarObjData(0x258124CE, gMusicSel)) == NULL || *data == 0)) {
                 gMusicSel--;
             }
         }
@@ -822,11 +854,11 @@ void ExtrasMusicPage(float dt) {
                 return;
             }
             gMusicSel++;
-            if (gMusicSel < gMusicCount && ExtrasHidden(0x258124CE, gMusicSel)) {
+            if (gMusicSel < gMusicCount && ((data = VarObjData(0x258124CE, gMusicSel)) == NULL || *data == 0)) {
                 int i = gMusicSel;
                 int found = -1;
                 for (; i >= 0; i--) {
-                    if (ExtrasHidden(0x258124CE, i) && ExtrasGateFor(0x258124CE, 0x273D2D, i) != -1) {
+                    if (((data = VarObjData(0x258124CE, i)) == NULL || *data == 0) && ExtrasGateFor(0x258124CE, 0x273D2D, i) != -1) {
                         found = i;
                         break;
                     }
@@ -842,7 +874,7 @@ void ExtrasMusicPage(float dt) {
             int i;
             gRepeatTimer = 0;
             for (i = gMusicSel; i < gMusicCount - 1; i++) {
-                if (ExtrasHidden(0x258124CE, i)) {
+                if (((data = VarObjData(0x258124CE, i)) == NULL || *data == 0)) {
                     break;
                 }
             }
@@ -853,7 +885,7 @@ void ExtrasMusicPage(float dt) {
             int seen = 0;
             gRepeatTimer = 0;
             for (i = gMusicSel; i >= 0; i--) {
-                if (ExtrasHidden(0x258124CE, i)) {
+                if (((data = VarObjData(0x258124CE, i)) == NULL || *data == 0)) {
                     if (seen) {
                         gMusicSel = i + 1;
                         break;
@@ -873,21 +905,24 @@ void ExtrasMusicPage(float dt) {
             if (ev == 0) {
                 gMusicModel = 0;
             } else {
-                float spawn[12];
-                float pos[3];
-                spawn[0] = 0.0f;
-                spawn[1] = 0.0f;
-                *(int*)&spawn[2] = ev;
-                pos[2] = VarGetFloat(0x258124CE, gMusicSel, 0x5A);
-                pos[1] = VarGetFloat(0x258124CE, gMusicSel, 0x59);
-                pos[0] = VarGetFloat(0x258124CE, gMusicSel, 0x58);
-                Vec3Set(&spawn[6], VarGetFloat(0x258124CE, gMusicSel, 0x5A3309E2), VarGetFloat(0x258124CE, gMusicSel, 0x489CB20), 0.0f);
+                ExtrasSpawn spawn;
+                spawn.unk18 = 0;
+                spawn.unk1C = 0;
+                spawn.unk20 = ev;
+                spawn.unk24 = 0;
+                spawn.unk28 = 0;
+                spawn.unk2C = 0;
+                spawn.unk30 = 0;
+                ExtrasSetPos(spawn.pos, VarGetFloat(0x258124CE, gMusicSel, 0x58), VarGetFloat(0x258124CE, gMusicSel, 0x59), VarGetFloat(0x258124CE, gMusicSel, 0x5A));
+                Vec3Set(spawn.rot, VarGetFloat(0x258124CE, gMusicSel, 0x5A3309E2), VarGetFloat(0x258124CE, gMusicSel, 0x489CB20), 0.0f);
                 {
-                    int act = fn_800C7E80(pos);
+                    int act = fn_800C7E80(&spawn);
                     if (act == 0) {
                         gMusicModel = 0;
                     } else {
-                        SendMsg(*(int*)(act + 0x38), 6, spawn);
+                        ExtrasShowArgs args;
+                        args.unk4 = 1;
+                        SendMsg(*(int*)(act + 0x38), 6, &args);
                         gMusicModel = *(int*)(act + 0x38);
                     }
                 }
@@ -928,6 +963,7 @@ void ExtrasMusicPage(float dt) {
 
 // Concept art list page (same layout as the movie page).
 void ExtrasArtPage(float dt) {
+    const char* data;
     int old = gArtSel;
     if (gArtBitsB == NULL) {
         gMenuInPage = 0;
@@ -939,7 +975,7 @@ void ExtrasArtPage(float dt) {
                 return;
             }
             gArtSel--;
-            if (ExtrasHidden(0x80EDD05C, gArtSel)) {
+            if (((data = VarObjData(0x80EDD05C, gArtSel)) == NULL || *data == 0)) {
                 gArtSel--;
             }
         }
@@ -948,11 +984,11 @@ void ExtrasArtPage(float dt) {
                 return;
             }
             gArtSel++;
-            if (gArtSel < gArtCountB && ExtrasHidden(0x80EDD05C, gArtSel)) {
+            if (gArtSel < gArtCountB && ((data = VarObjData(0x80EDD05C, gArtSel)) == NULL || *data == 0)) {
                 int i = gArtSel;
                 int found = -1;
                 for (; i >= 0; i--) {
-                    if (ExtrasHidden(0x80EDD05C, i) && ExtrasGateFor(0x80EDD05C, 0x198917DC, i) != -1) {
+                    if (((data = VarObjData(0x80EDD05C, i)) == NULL || *data == 0) && ExtrasGateFor(0x80EDD05C, 0x198917DC, i) != -1) {
                         found = i;
                         break;
                     }
@@ -968,7 +1004,7 @@ void ExtrasArtPage(float dt) {
             int i;
             gRepeatTimer = 0;
             for (i = gArtSel; i < gArtCountB - 1; i++) {
-                if (ExtrasHidden(0x80EDD05C, i)) {
+                if (((data = VarObjData(0x80EDD05C, i)) == NULL || *data == 0)) {
                     break;
                 }
             }
@@ -979,7 +1015,7 @@ void ExtrasArtPage(float dt) {
             int seen = 0;
             gRepeatTimer = 0;
             for (i = gArtSel; i >= 0; i--) {
-                if (ExtrasHidden(0x80EDD05C, i)) {
+                if (((data = VarObjData(0x80EDD05C, i)) == NULL || *data == 0)) {
                     if (seen) {
                         gArtSel = i + 1;
                         break;
@@ -999,21 +1035,24 @@ void ExtrasArtPage(float dt) {
             if (ev == 0) {
                 gArtModel = 0;
             } else {
-                float spawn[12];
-                float pos[3];
-                spawn[0] = 0.0f;
-                spawn[1] = 0.0f;
-                *(int*)&spawn[2] = ev;
-                pos[2] = VarGetFloat(0x80EDD05C, gArtSel, 0x5A);
-                pos[1] = VarGetFloat(0x80EDD05C, gArtSel, 0x59);
-                pos[0] = VarGetFloat(0x80EDD05C, gArtSel, 0x58);
-                Vec3Set(&spawn[6], VarGetFloat(0x80EDD05C, gArtSel, 0x5A3309E2), VarGetFloat(0x80EDD05C, gArtSel, 0x489CB20), 0.0f);
+                ExtrasSpawn spawn;
+                spawn.unk18 = 0;
+                spawn.unk1C = 0;
+                spawn.unk20 = ev;
+                spawn.unk24 = 0;
+                spawn.unk28 = 0;
+                spawn.unk2C = 0;
+                spawn.unk30 = 0;
+                ExtrasSetPos(spawn.pos, VarGetFloat(0x80EDD05C, gArtSel, 0x58), VarGetFloat(0x80EDD05C, gArtSel, 0x59), VarGetFloat(0x80EDD05C, gArtSel, 0x5A));
+                Vec3Set(spawn.rot, VarGetFloat(0x80EDD05C, gArtSel, 0x5A3309E2), VarGetFloat(0x80EDD05C, gArtSel, 0x489CB20), 0.0f);
                 {
-                    int act = fn_800C7E80(pos);
+                    int act = fn_800C7E80(&spawn);
                     if (act == 0) {
                         gArtModel = 0;
                     } else {
-                        SendMsg(*(int*)(act + 0x38), 6, spawn);
+                        ExtrasShowArgs args;
+                        args.unk4 = 1;
+                        SendMsg(*(int*)(act + 0x38), 6, &args);
                         gArtModel = *(int*)(act + 0x38);
                     }
                 }
@@ -1054,6 +1093,7 @@ void ExtrasArtPage(float dt) {
 
 // Bonus (weapon) list page: like the movie page, but the preview is a weapon firing its muzzle flash.
 void ExtrasBonusPage(float dt) {
+    const char* data;
     int old = gBonusSel;
     if (gBonusBits == NULL) {
         gMenuInPage = 0;
@@ -1065,7 +1105,7 @@ void ExtrasBonusPage(float dt) {
                 return;
             }
             gBonusSel--;
-            if (ExtrasHidden(0x5E130113, gBonusSel)) {
+            if (((data = VarObjData(0x5E130113, gBonusSel)) == NULL || *data == 0)) {
                 gBonusSel--;
             }
         }
@@ -1074,11 +1114,11 @@ void ExtrasBonusPage(float dt) {
                 return;
             }
             gBonusSel++;
-            if (gBonusSel < gBonusCount && ExtrasHidden(0x5E130113, gBonusSel)) {
+            if (gBonusSel < gBonusCount && ((data = VarObjData(0x5E130113, gBonusSel)) == NULL || *data == 0)) {
                 int i = gBonusSel;
                 int found = -1;
                 for (; i >= 0; i--) {
-                    if (ExtrasHidden(0x5E130113, i) && ExtrasGateFor(0x5E130113, 0x198917DC, i) != -1) {
+                    if (((data = VarObjData(0x5E130113, i)) == NULL || *data == 0) && ExtrasGateFor(0x5E130113, 0x198917DC, i) != -1) {
                         found = i;
                         break;
                     }
@@ -1094,7 +1134,7 @@ void ExtrasBonusPage(float dt) {
             int i;
             gRepeatTimer = 0;
             for (i = gBonusSel; i < gBonusCount - 1; i++) {
-                if (ExtrasHidden(0x5E130113, i)) {
+                if (((data = VarObjData(0x5E130113, i)) == NULL || *data == 0)) {
                     break;
                 }
             }
@@ -1105,7 +1145,7 @@ void ExtrasBonusPage(float dt) {
             int seen = 0;
             gRepeatTimer = 0;
             for (i = gBonusSel; i >= 0; i--) {
-                if (ExtrasHidden(0x5E130113, i)) {
+                if (((data = VarObjData(0x5E130113, i)) == NULL || *data == 0)) {
                     if (seen) {
                         gBonusSel = i + 1;
                         break;
@@ -1122,24 +1162,26 @@ void ExtrasBonusPage(float dt) {
         }
         if (PadPressed(0, 0, 3) == 1 && gBonusSel != -1 && BitTest(gBonusBits, gBonusSel) != 0) {
             int sel = gBonusSel;
-            float spawn[12];
-            float pos[3];
+            ExtrasSpawn spawn;
+            ExtrasShowArgs args;
             int act;
             int fx[8];
             int gun[2];
-            spawn[0] = 0.0f;
-            *(int*)&spawn[1] = Fn800DF3B8(0x5E130113, sel, 0x2D143A0B);
-            spawn[2] = 0.0f;
-            *(int*)&spawn[4] = Fn800DF3B8(0x5E130113, sel, 0x6F9E1166);
-            pos[2] = VarGetFloat(0x5E130113, sel, 0x5A);
-            pos[1] = VarGetFloat(0x5E130113, sel, 0x59);
-            pos[0] = VarGetFloat(0x5E130113, sel, 0x58);
-            Vec3Set(&spawn[8], VarGetFloat(0x5E130113, sel, 0x5A3309E2), VarGetFloat(0x5E130113, sel, 0x489CB20), 0.0f);
-            act = fn_800C7E80(pos);
+            spawn.unk18 = 0;
+            spawn.unk1C = Fn800DF3B8(0x5E130113, sel, 0x2D143A0B);
+            spawn.unk20 = 0;
+            spawn.unk24 = 0;
+            spawn.unk28 = Fn800DF3B8(0x5E130113, sel, 0x6F9E1166);
+            spawn.unk2C = 0;
+            spawn.unk30 = 0;
+            ExtrasSetPos(spawn.pos, VarGetFloat(0x5E130113, sel, 0x58), VarGetFloat(0x5E130113, sel, 0x59), VarGetFloat(0x5E130113, sel, 0x5A));
+            Vec3Set(spawn.rot, VarGetFloat(0x5E130113, sel, 0x5A3309E2), VarGetFloat(0x5E130113, sel, 0x489CB20), 0.0f);
+            act = fn_800C7E80(&spawn);
             if (act != 0) {
-                SendMsg(*(int*)(act + 0x38), 6, gun);
+                args.unk4 = 1;
+                SendMsg(*(int*)(act + 0x38), 6, &args);
             }
-            AnimRef(*(int*)&spawn[4]);
+            AnimRef(spawn.unk28);
             memset(fx, 0, 0x20);
             SendMsg(*(int*)(act + 0x38), 0xC04, fx);
             gun[0] = AssetFind(0xD9044CBB, StrHash(0, "MUZZLEFLASH"));
@@ -1183,6 +1225,7 @@ void ExtrasBonusPage(float dt) {
 
 // Secrets page of the extras menu (same navigation as the list pages, no preview model).
 void ExtrasSecretPage(void) {
+    const char* data;
     int old = gSecretSel;
     if (gSecretBits == NULL) {
         gMenuInPage = 0;
@@ -1199,7 +1242,7 @@ void ExtrasSecretPage(void) {
                 return;
             }
             gSecretSel--;
-            if (ExtrasHidden(0x5EB7A22E, gSecretSel)) {
+            if (((data = VarObjData(0x5EB7A22E, gSecretSel)) == NULL || *data == 0)) {
                 gSecretSel--;
             }
         }
@@ -1208,11 +1251,11 @@ void ExtrasSecretPage(void) {
                 return;
             }
             gSecretSel++;
-            if (gSecretSel < gSecretCount && ExtrasHidden(0x5EB7A22E, gSecretSel)) {
+            if (gSecretSel < gSecretCount && ((data = VarObjData(0x5EB7A22E, gSecretSel)) == NULL || *data == 0)) {
                 int i = gSecretSel;
                 int found = -1;
                 for (; i >= 0; i--) {
-                    if (ExtrasHidden(0x5EB7A22E, i) && ExtrasGateFor(0x5EB7A22E, 0x273D2D, i) != -1) {
+                    if (((data = VarObjData(0x5EB7A22E, i)) == NULL || *data == 0) && ExtrasGateFor(0x5EB7A22E, 0x273D2D, i) != -1) {
                         found = i;
                         break;
                     }
@@ -1228,7 +1271,7 @@ void ExtrasSecretPage(void) {
             int i;
             gRepeatTimer = 0;
             for (i = gSecretSel; i < gSecretCount - 1; i++) {
-                if (ExtrasHidden(0x5EB7A22E, i)) {
+                if (((data = VarObjData(0x5EB7A22E, i)) == NULL || *data == 0)) {
                     break;
                 }
             }
@@ -1239,7 +1282,7 @@ void ExtrasSecretPage(void) {
             int seen = 0;
             gRepeatTimer = 0;
             for (i = gSecretSel; i >= 0; i--) {
-                if (ExtrasHidden(0x5EB7A22E, i)) {
+                if (((data = VarObjData(0x5EB7A22E, i)) == NULL || *data == 0)) {
                     if (seen) {
                         gSecretSel = i + 1;
                         break;
