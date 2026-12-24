@@ -712,7 +712,7 @@ int ShardClip(char* shard, float* rect) {
     int n = (u8)shard[0xD5];
     int i;
     if (n == 0 || n > 6) {
-        DebugPrintf("ACK!!! vert ct : %d \n", n);
+        DebugPrintf("ACK!!! vert ct : %d\n", n);
     }
     if (n != 3) {
         return 0;
@@ -773,7 +773,7 @@ int ShardClip(char* shard, float* rect) {
                             out[++outCount] = in[next];
                         }
                         if (outCount > 6) {
-                            DebugPrintf("NOT ENOUGH ROOM! : %d \n", outCount);
+                            DebugPrintf("NOT ENOUGH ROOM! : %d\n", outCount);
                             shard[0xD5] = 0;
                             return 0;
                         }
