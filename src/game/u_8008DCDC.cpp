@@ -444,8 +444,60 @@ void fn_8008F4EC() {}
 
 // TODO (not drafted yet, 0x140 bytes at 0x8008F4F0)
 extern "C" void fn_8008F4F0();
-// TODO (not drafted yet, 0x294 bytes at 0x8008F630): already named AnimApply__FiPcii in symbols.txt; real C++ signature still to be written
-// AnimApply__FiPcii
+extern "C" int fn_8008F8C4(AnimItem* item, const u8* map, AnimBonePose* pose, AnimMask* mask);
+extern "C" void C_QUATSlerp(const Quat* p, const Quat* q, Quat* r, float t);
+
+// Poses count bones of record set `set`: every record's clips are sampled and blended over bones by its weight.
+void AnimApply(int set, char* bones, int map, int count) {
+    AnimBonePose* pose = (AnimBonePose*)ScratchAAlloc(254 * sizeof(AnimBonePose));
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            for (u32 i = 0; i < r->items.Count(); i++) {
+                AnimMask mask;
+                int k;
+                for (k = 0; k < 8; k++) mask.rot[k] = 0;
+                for (k = 0; k < 8; k++) mask.pos[k] = 0;
+                if (fn_8008F8C4(&r->items[i], (const u8*)map, pose, &mask) != 0) {
+                    float weight = r->items[i].unk58;
+                    if (weight > 0.0f) {
+                        if (weight >= 1.0f) {
+                            AnimBonePose* src = pose;
+                            AnimBonePose* dst = (AnimBonePose*)bones;
+                            for (int b = 0; b < count; src++, dst++, b++) {
+                                if ((1 << (b & 0x1F)) & mask.rot[b / 32]) {
+                                    dst->rot.x = src->rot.x;
+                                    dst->rot.y = src->rot.y;
+                                    dst->rot.z = src->rot.z;
+                                    dst->rot.w = src->rot.w;
+                                }
+                                if ((1 << (b & 0x1F)) & mask.pos[b / 32]) {
+                                    dst->pos.x = src->pos.x;
+                                    dst->pos.y = src->pos.y;
+                                    dst->pos.z = src->pos.z;
+                                }
+                            }
+                        } else {
+                            float inv = 1.0f - weight;
+                            AnimBonePose* dst = (AnimBonePose*)bones;
+                            AnimBonePose* src = pose;
+                            for (int b = 0; b < count; dst++, src++, b++) {
+                                if ((1 << (b & 0x1F)) & mask.rot[b / 32]) {
+                                    C_QUATSlerp(&dst->rot, &src->rot, &dst->rot, weight);
+                                }
+                                if ((1 << (b & 0x1F)) & mask.pos[b / 32]) {
+                                    dst->pos.x = dst->pos.x * inv + src->pos.x * weight;
+                                    dst->pos.y = dst->pos.y * inv + src->pos.y * weight;
+                                    dst->pos.z = dst->pos.z * inv + src->pos.z * weight;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 // Samples the record's clips into pose: the previous clip first while blending out of it.
 extern "C" int fn_8008F8C4(AnimItem* item, const u8* map, AnimBonePose* pose, AnimMask* mask);
 int fn_8008F8C4(AnimItem* item, const u8* map, AnimBonePose* pose, AnimMask* mask) {
@@ -493,7 +545,6 @@ int fn_8008F8C4(AnimItem* item, const u8* map, AnimBonePose* pose, AnimMask* mas
     return 0;
 }
 
-extern "C" void C_QUATSlerp(const Quat* p, const Quat* q, Quat* r, float t);
 extern "C" void fn_800929C0(AnimEntry* e, int track, Quat* out, float t);
 
 // Returns whether the bone's bit was already set, and sets it.
