@@ -278,8 +278,16 @@ struct HudTexture {
     int row;                  // 0x04 (variable row of type, filled by fn_8016523C)
     int tex;                  // 0x08
 };
-// The unit's .data (0x803A7A80-0x803A7C38). fn_80168BB8 addresses all of it from one pooled base, with a separate
-// address for each object below.
+// The settings of the HUD views.
+struct HudViewData {
+    Vec3 center;              // 0x00 (centre of the HUD views)
+    const char* modeNames[3]; // 0x0C (names of lbl_804D4ED8)
+    const char* partNames[3]; // 0x18 (names of lbl_804D4EDC)
+    IVec3 weaponCenter;       // 0x24 (centre of the weapon view)
+    IVec3 boneCenter;         // 0x30 (the same when lbl_804D4F04 is set)
+};                            // size 0x3C
+
+// The unit's .data (0x803A7A80-0x803A7C38). fn_80168BB8 addresses all of it from one pooled base.
 HudAction lbl_803A7A80[9] = {
     { "POSSESS", 0, 1000, 1600.0f, 3600.0f, 0 },
     { "GHOSTACTION", 0, 1000, 1600.0f, 3600.0f, 0 },
@@ -299,11 +307,13 @@ HudTexture lbl_803A7B78[6] = {
     { 0x1F5A5ED3, 0, 0 }, { 0x8B267329, 0, 0 }, { 0x3BFF94C2, 0, 0 },
     { 0x20A5AA68, 0, 0 }, { 0x32819B90, 0, 0 }, { 0xDC95C315, 0, 0 },
 };
-Vec3 lbl_803A7BC0 = { 0.0f, 0.0f, 0.0f };                                       // centre of the HUD views
-const char* lbl_803A7BCC[3] = { "Damped", "Rigid", "Compass" };                 // names of lbl_804D4ED8
-const char* lbl_803A7BD8[3] = { "All", "Model only", "Fireflies only" };        // names of lbl_804D4EDC
-IVec3 lbl_803A7BE4 = { 0, 0, 500 };                                             // centre of the weapon view
-IVec3 lbl_803A7BF0 = { 0, 0, 500 };                                             // the same when lbl_804D4F04 is set
+HudViewData lbl_803A7BC0 = {
+    { 0.0f, 0.0f, 0.0f },
+    { "Damped", "Rigid", "Compass" },
+    { "All", "Model only", "Fireflies only" },
+    { 0, 0, 500 },
+    { 0, 0, 500 },
+};
 int lbl_803A7BFC[3] = { 0, 0, 0 };                                              // angles of the weapon view
 Vec3 lbl_803A7C08[4] = { { 0.0f, 0.0f, 0.0f } };                                // only the first is used
 
@@ -1605,9 +1615,9 @@ struct HudPose {
 // in both fn_801656E4 and fn_80168BB8 (where its vector lies below the locals of the caller).
 static inline void HudPlaceView(int view) {
     Vec3 dir = { 0.0f, 1.0f, 0.0f };
-    lbl_8046E14C[view].place.pos.x = dir.x * lbl_804D2F94 + lbl_803A7BC0.x;
-    lbl_8046E14C[view].place.pos.y = dir.y * lbl_804D2F94 + lbl_803A7BC0.y;
-    lbl_8046E14C[view].place.pos.z = dir.z * lbl_804D2F94 + lbl_803A7BC0.z;
+    lbl_8046E14C[view].place.pos.x = dir.x * lbl_804D2F94 + lbl_803A7BC0.center.x;
+    lbl_8046E14C[view].place.pos.y = dir.y * lbl_804D2F94 + lbl_803A7BC0.center.y;
+    lbl_8046E14C[view].place.pos.z = dir.z * lbl_804D2F94 + lbl_803A7BC0.center.z;
     dir.x = -dir.x;
     dir.y = -dir.y;
     dir.z = -dir.z;
@@ -2781,13 +2791,13 @@ extern "C" int fn_80168BB8(Hud* hud, HudElem* e, int arg, int view) {
         if (lbl_804D4F04 != 0) {
             char* map = ModelAnimate(hud->unk54, 0, 0);
             Vec3* pos = &bones[(u8)map[hud->unk12B4]].pos;
-            lbl_803A7BF0.x = (int)pos->x;
-            lbl_803A7BF0.y = (int)pos->y;
-            lbl_803A7BF0.z = (int)pos->z;
+            lbl_803A7BC0.boneCenter.x = (int)pos->x;
+            lbl_803A7BC0.boneCenter.y = (int)pos->y;
+            lbl_803A7BC0.boneCenter.z = (int)pos->z;
         } else {
-            lbl_803A7BE4.x = (int)bones[0].pos.x;
-            lbl_803A7BE4.y = (int)bones[0].pos.y;
-            lbl_803A7BE4.z = (int)bones[0].pos.z;
+            lbl_803A7BC0.weaponCenter.x = (int)bones[0].pos.x;
+            lbl_803A7BC0.weaponCenter.y = (int)bones[0].pos.y;
+            lbl_803A7BC0.weaponCenter.z = (int)bones[0].pos.z;
         }
         fn_8016A158(&hud->unk688, e);
         fn_800A0100((Mtx34*)&lbl_8046E30C);
@@ -2927,10 +2937,10 @@ extern "C" void fn_8016A158(Vec3* rotation, HudElem* e) {
     IVec3* offset;
     if (lbl_804D4F04 != 0) {
         dist = lbl_804D2F9C;
-        offset = &lbl_803A7BF0;
+        offset = &lbl_803A7BC0.boneCenter;
     } else {
         dist = lbl_804D4EE0;
-        offset = &lbl_803A7BE4;
+        offset = &lbl_803A7BC0.weaponCenter;
     }
     lbl_8046E30C.place.pos.x = out.x * dist + offset->x;
     lbl_8046E30C.place.pos.y = out.y * dist + offset->y;
