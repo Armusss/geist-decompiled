@@ -48,7 +48,7 @@ extern "C" void fn_8008DE4C(s32 handle, int a, s32 b, int c);
 extern "C" int fn_8008E7D0(void);
 extern "C" void fn_8008F230(u32 handle, int a, int b, f32 v);
 extern "C" void fn_80090974(u32 handle, int a, int b, f32 v, int c, u32 callback, void* owner);
-extern "C" int fn_800A1BC8(u32 bank, u32 set, u16 anim, int frame, int a);
+extern "C" int fn_800A1BC8(u32 bank, u32 set, int anim, int frame, int a);
 void VFree(void* p);
 int Rand();
 int AnimBankGetSetCount(int bank, int set, int anim);
@@ -858,19 +858,11 @@ int RideStartHandler(void* argp)
     return 1;
 }
 
-// Enters the "broken" behaviour type (3): flags the actor as destroyed, then
-// picks and plays one of the animation sets of that behaviour type.
-int RideEnterBrokenType(void* argp)
+// Plays an animation set of the current behaviour type (a random one when idx is out of range). Retail repeats
+// this block, with its own null test, in the four type enters below: an inline.
+static inline void RidePlayTypeAnim(RideActor* a, int idx)
 {
-    RideActor* a = (RideActor*)argp;
-    RideBehaviour* beh = a->behaviour;
-
-    beh->type = 3;
-    beh->unk04 = 4;
-    a->unk220 = 0;
-    ConditionSetBit(a->unk270, 0, 1);
-    ConditionSetBit(a->unk270, 9, 1);
-    if ((a->unk5F0 == 0 || fn_80212730(a->unk038) != -1) && a != 0) {
+    if (a != 0) {
         RideBehaviour* b = a->behaviour;
         if (HasCondition(a->unk270, 0xC) != 0) {
             ConditionSetBit(a->unk270, 0xC, 0);
@@ -879,12 +871,12 @@ int RideEnterBrokenType(void* argp)
             fn_8008F378(a->unk0D4);
             fn_8008F4EC(a->unk0D4, 0);
         }
-        int count = AnimBankGetSetCount(a->state->unk14, a->state->unk1C,
-                                        lbl_803C5664[b->type].unk00);
+        int count = AnimBankGetSetCount(a->state->unk14, a->state->unk1C, lbl_803C5664[b->type].unk00);
         if (count != 0) {
-            int idx = Rand() % count;
-            int anim = fn_800A1BC8(a->state->unk14, a->state->unk1C,
-                                   lbl_803C5664[b->type].unk00, idx, 0);
+            if (idx < 0 || idx >= count) {
+                idx = Rand() % count;
+            }
+            int anim = fn_800A1BC8(a->state->unk14, a->state->unk1C, lbl_803C5664[b->type].unk00, idx, 0);
             if (fn_8008E7D0() != 0) {
                 ConditionSetBit(a->unk270, 0x1C, 0);
                 if (HasCondition(a->unk270, 0xE) == 0 && anim != b->unk08) {
@@ -897,6 +889,23 @@ int RideEnterBrokenType(void* argp)
                 b->unk08 = anim;
             }
         }
+    }
+}
+
+// Enters the "broken" behaviour type (3): flags the actor as destroyed, then
+// picks and plays one of the animation sets of that behaviour type.
+int RideEnterBrokenType(void* argp)
+{
+    RideActor* a = (RideActor*)argp;
+    RideBehaviour* beh = a->behaviour;
+
+    beh->type = 3;
+    beh->unk04 = 4;
+    a->unk220 = 0;
+    ConditionSetBit(a->unk270, 0, 1);
+    ConditionSetBit(a->unk270, 9, 1);
+    if (a->unk5F0 == 0 || fn_80212730(a->unk038) != -1) {
+        RidePlayTypeAnim(a, -1);
     }
     return 1;
 }
@@ -910,37 +919,7 @@ int RideEnterDamagedType(void* argp)
 
     beh->type = 2;
     beh->unk04 = 1;
-    int idx = beh->lastPart;
-    if (a != 0) {
-        RideBehaviour* b = a->behaviour;
-        if (HasCondition(a->unk270, 0xC) != 0) {
-            ConditionSetBit(a->unk270, 0xC, 0);
-            ConditionSetBit(a->unk270, 0xE, 1);
-            fn_8008F4E8(a->unk0D4, 0);
-            fn_8008F378(a->unk0D4);
-            fn_8008F4EC(a->unk0D4, 0);
-        }
-        int count = AnimBankGetSetCount(a->state->unk14, a->state->unk1C,
-                                        lbl_803C5664[b->type].unk00);
-        if (count != 0) {
-            if (idx < 0 || idx >= count) {
-                idx = Rand() % count;
-            }
-            int anim = fn_800A1BC8(a->state->unk14, a->state->unk1C,
-                                   lbl_803C5664[b->type].unk00, idx, 0);
-            if (fn_8008E7D0() != 0) {
-                ConditionSetBit(a->unk270, 0x1C, 0);
-                if (HasCondition(a->unk270, 0xE) == 0 && anim != b->unk08) {
-                    fn_8008F230(a->unk0D4, 0, 1, 1.5e+02f);
-                } else {
-                    fn_8008F230(a->unk0D4, 0, 0, 0.0f);
-                    ConditionSetBit(a->unk270, 0xE, 0);
-                }
-                fn_80090974(a->unk0D4, 0, anim, 1.0f, 9, lbl_803C5664[b->type].unk10, a);
-                b->unk08 = anim;
-            }
-        }
-    }
+    RidePlayTypeAnim(a, beh->lastPart);
     return 1;
 }
 
@@ -972,36 +951,7 @@ int RideEnterIntactType(void* argp)
         idx = 0;
     }
 
-    if (a != 0) {
-        RideBehaviour* b = a->behaviour;
-        if (HasCondition(a->unk270, 0xC) != 0) {
-            ConditionSetBit(a->unk270, 0xC, 0);
-            ConditionSetBit(a->unk270, 0xE, 1);
-            fn_8008F4E8(a->unk0D4, 0);
-            fn_8008F378(a->unk0D4);
-            fn_8008F4EC(a->unk0D4, 0);
-        }
-        int count = AnimBankGetSetCount(a->state->unk14, a->state->unk1C,
-                                        lbl_803C5664[b->type].unk00);
-        if (count != 0) {
-            if (count <= idx) {
-                idx = rand() % count;
-            }
-            int anim = fn_800A1BC8(a->state->unk14, a->state->unk1C,
-                                   lbl_803C5664[b->type].unk00, idx, 0);
-            if (fn_8008E7D0() != 0) {
-                ConditionSetBit(a->unk270, 0x1C, 0);
-                if (HasCondition(a->unk270, 0xE) == 0 && anim != b->unk08) {
-                    fn_8008F230(a->unk0D4, 0, 1, 1.5e+02f);
-                } else {
-                    fn_8008F230(a->unk0D4, 0, 0, 0.0f);
-                    ConditionSetBit(a->unk270, 0xE, 0);
-                }
-                fn_80090974(a->unk0D4, 0, anim, 1.0f, 9, lbl_803C5664[b->type].unk10, a);
-                b->unk08 = anim;
-            }
-        }
-    }
+    RidePlayTypeAnim(a, idx);
     return 1;
 }
 
@@ -1016,34 +966,7 @@ int RideEnterIdleType(void* argp)
     beh->type = 0;
     beh->unk04 = 0;
 
-    if (a != 0) {
-        RideBehaviour* b = a->behaviour;
-        if (HasCondition(a->unk270, 0xC) != 0) {
-            ConditionSetBit(a->unk270, 0xC, 0);
-            ConditionSetBit(a->unk270, 0xE, 1);
-            fn_8008F4E8(a->unk0D4, 0);
-            fn_8008F378(a->unk0D4);
-            fn_8008F4EC(a->unk0D4, 0);
-        }
-        int count = AnimBankGetSetCount(a->state->unk14, a->state->unk1C,
-                                        lbl_803C5664[b->type].unk00);
-        if (count != 0) {
-            int idx = Rand() % count;
-            int anim = fn_800A1BC8(a->state->unk14, a->state->unk1C,
-                                   lbl_803C5664[b->type].unk00, idx, 0);
-            if (fn_8008E7D0() != 0) {
-                ConditionSetBit(a->unk270, 0x1C, 0);
-                if (HasCondition(a->unk270, 0xE) == 0 && anim != b->unk08) {
-                    fn_8008F230(a->unk0D4, 0, 1, 1.5e+02f);
-                } else {
-                    fn_8008F230(a->unk0D4, 0, 0, 0.0f);
-                    ConditionSetBit(a->unk270, 0xE, 0);
-                }
-                fn_80090974(a->unk0D4, 0, anim, 1.0f, 9, lbl_803C5664[b->type].unk10, a);
-                b->unk08 = anim;
-            }
-        }
-    }
+    RidePlayTypeAnim(a, -1);
     return 1;
 }
 
