@@ -1631,7 +1631,7 @@ int FshSveBehCheckDetach(Actor* self)
 {
     BehData* beh;
     int state;
-    int keep[3];
+    void* target;
 
     if (self == 0) {
         return 0;
@@ -1639,7 +1639,7 @@ int FshSveBehCheckDetach(Actor* self)
     beh = self->beh;
     state = fn_800B26B8(self);
     if (state != 4) {
-        fn_800B261C(self, state, keep);
+        fn_800B261C(self, state, &target);
         if (fn_800B1ED4(self, state) & 0x200) {
             beh->unk40 = 1.0f;
             beh->unk48 = 1;
@@ -1652,12 +1652,15 @@ int FshSveBehCheckDetach(Actor* self)
                 beh->unk44 = fn_8016F120(lbl_804D3974, self->unk24);
             }
         }
-        if (keep[0] != 0) {
+        if (target != 0) {
             self->unk268 = fn_800B22F8(self, state);
             return 1;
         }
     }
-    return self->unk220 != 0;
+    if (self->unk220 != 0) {
+        return 1;
+    }
+    return 0;
 }
 
 // Query callback that always reports "yes".
@@ -1859,11 +1862,7 @@ u32 FshSveCheckTargetId(void*, u32 targetId)
     type = targetId >> 24;
     switch (type) {
     case 0x13:
-        if (HasCondition((u8*)q.obj + 0x270, 0xb) != 0)
-            return 0;
-        if (q.alive == 0)
-            return 0;
-        if ((q.flags & 1) != 0)
+        if (HasCondition((u8*)q.obj + 0x270, 0xb) != 0 || q.alive == 0 || (q.flags & 1) != 0)
             return 0;
         return (q.flags >> 1) & 1;
     case 2:
