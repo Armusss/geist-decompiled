@@ -95,6 +95,12 @@ struct MoveSlot {
     int actorId;    // 0x18
     float pos[3];
 };
+// One bone pose of an owner (0x1C bytes).
+struct MoveBone {
+    Quat rot;  // 0x00
+    Vec3 pos;  // 0x10
+};
+
 struct MoveOwner {
     u8 pad000[0x24];
     int pos[3];        // 0x024
@@ -121,7 +127,7 @@ struct MoveOwner {
     int node;          // 0x0E4
     struct MoveLink* link;  // 0x0E8
     u8 pad0EC[0x4];
-    void* bones;       // 0x0F0: boneCount 0x1C-byte poses
+    struct MoveBone* bones;  // 0x0F0: boneCount 0x1C-byte poses
     u8 pad0F4[0x44];
     float time138;     // 0x138: step time in ms
     float timer13C;    // 0x13C
@@ -130,11 +136,14 @@ struct MoveOwner {
     u8 pad194[0xAC];
     float vel[3];      // 0x240
     float dir[3];      // 0x24C
-    u8 pad258[0x14];
+    float aimYaw;      // 0x258: current yaw of the aimed bone chain (degrees)
+    u8 pad25C[0x10];
     int type26C;       // 0x26C
     u8 cond270[0x18];  // 0x270: condition bits
     int state288;      // 0x288
-    u8 pad28C[0x34];
+    u8 pad28C[0x24];
+    float aimYawGoal;  // 0x2B0
+    u8 pad2B4[0xC];
     int state2C0;      // 0x2C0
     u32 unk2C4;        // 0x2C4: handed to fn_800BB218
     u8 pad2C8[0x330];
@@ -179,6 +188,16 @@ struct PoseSnapList : public BufferArray<PoseSnap> {
 
 extern "C" float fn_802A2080(void);
 extern "C" void* memcpy(void* dst, const void* src, unsigned long n);
+float __fabsf(float x);
+extern "C" void PSQUATMultiply(const Quat* p, const Quat* q, Quat* pq);
+void QuatRotateVec(Vec3* out, float* q, Vec3* v);
+void BoneSetMatrix(void* bone, Mtx34* m);
+void BoneGetMatrix(Mtx34* m, void* bone);
+void MtxGetEuler(Vec3* rot, Mtx34* m);
+void EulerNormalize(Vec3* in, Vec3* out);
+extern "C" void fn_8016D440(Vec3* out, Vec3* in);
+extern "C" void fn_800A039C(Quat* out, Vec3* axis, float angle);
+extern "C" Vec3 lbl_8039B8AC;  // .data: (0, 0, 1)
 static PoseSnap sEmptySnap;    // 0x804D48F8: the value new list entries start from
 
 struct Bone;
@@ -374,8 +393,154 @@ extern "C" int fn_800C9FC0(MoveOwner* self, int arg, float radius) {
 }
 // TODO (not drafted yet, 0x130 bytes at 0x800CA080)
 // fn_800CA080
-// TODO (not drafted yet, 0x998 bytes at 0x800CA1B0)
-// fn_800CA1B0
+// Conjugate of a unit quaternion. Inline: retail repeats the same block six times in fn_800CA1B0, each copy with
+// its own element pointer.
+static inline void QuatConjugate(Quat* out, const Quat* in) {
+    out->x = -in->x;
+    out->y = -in->y;
+    out->z = -in->z;
+    out->w = in->w;
+}
+
+// Turn the bone chain `base`..`tip` of an owner in yaw towards `target` (or back to the pose given by `root`),
+// at 175 degrees per second.
+extern "C" void fn_800CA1B0(MoveOwner* o, int base, int tip, PlaceF* root, Vec3* target) {
+    if (tip < 16) {
+        MoveBone bones[16];
+        Quat qa[16];
+        Quat qb[16];
+        PlaceF place;
+        MoveBone pose;
+        Vec3 euler;
+        int i;
+
+        if (root != 0) {
+            BoneSetMatrix(&pose, (Mtx34*)root);
+            pose.pos.x = root->pos.x;
+            pose.pos.y = root->pos.y;
+            pose.pos.z = root->pos.z;
+        } else {
+            pose.rot.x = 0.0f;
+            pose.rot.y = 0.0f;
+            pose.rot.z = 0.0f;
+            pose.rot.w = 1.0f;
+            pose.pos.x = 0.0f;
+            pose.pos.y = 0.0f;
+            pose.pos.z = 0.0f;
+        }
+        memcpy(bones, o->bones, (tip + 1) * sizeof(MoveBone));
+        PSQUATMultiply(&bones[0].rot, &pose.rot, &bones[0].rot);
+        {
+            Quat inv;
+            QuatConjugate(&inv, &pose.rot);
+            QuatRotateVec(&bones[0].pos, &inv.x, &bones[0].pos);
+        }
+        bones[0].pos.x += pose.pos.x;
+        bones[0].pos.y += pose.pos.y;
+        bones[0].pos.z += pose.pos.z;
+        for (i = 1; i <= tip; i++) {
+            Quat inv;
+            PSQUATMultiply(&bones[i].rot, &bones[i - 1].rot, &bones[i].rot);
+            QuatConjugate(&inv, &bones[i - 1].rot);
+            QuatRotateVec(&bones[i].pos, &inv.x, &bones[i].pos);
+            bones[i].pos.x += bones[i - 1].pos.x;
+            bones[i].pos.y += bones[i - 1].pos.y;
+            bones[i].pos.z += bones[i - 1].pos.z;
+        }
+        BoneGetMatrix((Mtx34*)&place, &bones[tip]);
+        place.pos.x = bones[tip].pos.x;
+        place.pos.y = bones[tip].pos.y;
+        place.pos.z = bones[tip].pos.z;
+        MtxGetEuler(&euler, (Mtx34*)&place);
+        EulerNormalize(&euler, &euler);
+        if (target != 0) {
+            Vec3 dir;
+            Vec3 diff;
+            diff.x = target->x - place.pos.x;
+            diff.y = target->y - place.pos.y;
+            diff.z = target->z - place.pos.z;
+            fn_8016D440(&dir, &diff);
+            o->aimYawGoal = dir.z;
+        } else {
+            o->aimYawGoal = euler.z;
+        }
+        float yaw = euler.z;
+        float turn = o->aimYawGoal - yaw;
+        if (turn >= 180.0f) {
+            turn -= 360.0f;
+        } else if (turn < -180.0f) {
+            turn += 360.0f;
+        }
+        float dist = __fabsf(turn);
+        if (dist < 5.0f) {
+            if (target == 0) {
+                o->aimYaw = yaw;
+                return;
+            }
+        } else if (dist > 120.0f) {
+            o->aimYawGoal = yaw;
+        } else if (dist > 90.0f) {
+            o->aimYawGoal = 90.0f * (turn < 0.0f ? -1.0f : 1.0f) + yaw;
+        }
+        float delta = o->aimYawGoal - o->aimYaw;
+        if (delta >= 180.0f) {
+            delta -= 360.0f;
+        } else if (delta < -180.0f) {
+            delta += 360.0f;
+        }
+        if (delta > 1.1920929e-7f) {
+            float step = 175.0f * o->time138 / 1000.0f;
+            step = step < delta ? step : delta;
+            o->aimYaw += step;
+        } else if (delta < -1.1920929e-7f) {
+            float step = -(175.0f * o->time138 / 1000.0f);
+            step = step > delta ? step : delta;
+            o->aimYaw += step;
+        }
+        if (o->aimYaw >= 180.0f) {
+            o->aimYaw -= 360.0f;
+        } else if (o->aimYaw < -180.0f) {
+            o->aimYaw += 360.0f;
+        }
+        float rest = o->aimYaw - euler.z;
+        if (rest >= 180.0f) {
+            rest -= 360.0f;
+        } else if (rest < -180.0f) {
+            rest += 360.0f;
+        }
+        float share = rest / (float)(tip - base + 1);
+
+        // conjugate rotations of the unturned chain
+        for (i = 0; i <= tip; i++) {
+            QuatConjugate(&qa[i], &o->bones[i].rot);
+        }
+        qb[0].x = qa[0].x;
+        qb[0].y = qa[0].y;
+        qb[0].z = qa[0].z;
+        qb[0].w = qa[0].w;
+        for (i = 1; i <= tip; i++) {
+            PSQUATMultiply(&qb[i - 1], &qa[i], &qb[i]);
+        }
+        for (i = base; i <= tip; i++) {
+            Quat turnQuat;
+            fn_800A039C(&turnQuat, &lbl_8039B8AC, share * (float)(i + 1));
+            PSQUATMultiply(&turnQuat, &qb[i], &qb[i]);
+        }
+        qa[0].x = qb[0].x;
+        qa[0].y = qb[0].y;
+        qa[0].z = qb[0].z;
+        qa[0].w = qb[0].w;
+        for (i = 1; i <= tip; i++) {
+            Quat inv;
+            QuatConjugate(&inv, &qb[i - 1]);
+            PSQUATMultiply(&inv, &qb[i], &qa[i]);
+        }
+        for (i = base; i <= tip; i++) {
+            QuatConjugate(&o->bones[i].rot, &qa[i]);
+        }
+    }
+}
+
 // Walks the zone nodes against the line through the owner's (x84, y88) and the point `p`
 // (y = slope * x + offset); fn_800CABE8 clears `result` on a hit.
 struct LineCtx {
