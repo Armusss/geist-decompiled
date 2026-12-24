@@ -17,6 +17,7 @@ static const char* sStateNames[] = {
 
 struct Mtx34 { float m[12]; };
 struct Vec3 { float x, y, z; };
+struct IVec3 { int x, y, z; };
 struct PlaceF;
 struct Bone;
 struct Actor;
@@ -1931,9 +1932,7 @@ class HashList;
 // timer, 0x8F8 the AI state and 0x914 a per-frame scratch word.
 struct AgentSlot {
     unsigned char pad00[0x24];
-    int ix;                        // 0x24
-    int iy;                        // 0x28
-    int iz;                        // 0x2C
+    IVec3 pos;                     // 0x24
     void (*handler)(int msg, void* data);  // 0x30
     unsigned char pad34[0x04];
     unsigned int id;               // 0x38
@@ -1942,9 +1941,7 @@ struct AgentSlot {
     unsigned char pad50[0x27];
     unsigned char f77;             // 0x77
     unsigned char pad78[0x0C];
-    float posX;                    // 0x84
-    float posY;                    // 0x88
-    float posZ;                    // 0x8C
+    Vec3 worldPos;                 // 0x84  the same, as floats
     int bounds[6];                 // 0x90  box: min x, y, z, max x, y, z
     int bounds2[6];                // 0xA8  the same, second box
     void* boneBoxes;               // 0xC0
@@ -1984,9 +1981,7 @@ struct AgentSlot {
     unsigned char pad224[0x14];
     int f238;                      // 0x238  attached object handle
     unsigned char pad23C[0x04];
-    float velX;                    // 0x240
-    float velY;                    // 0x244
-    float velZ;                    // 0x248
+    Vec3 velocity;                 // 0x240  units per second
     float f24C;                    // 0x24C
     float f250;                    // 0x250
     float f254;                    // 0x254
@@ -2002,7 +1997,7 @@ struct AgentSlot {
     int (*f604)(void*, unsigned int); // 0x604
     int f608;                      // 0x608
     int f60C;                      // 0x60C  actor this agent rides on (-1 = none)
-    int rideX, rideY, rideZ;       // 0x610  that actor's position last frame
+    IVec3 ridePos;                 // 0x610  that actor's position last frame
     unsigned char pad61C[0x04];
     int f620;                      // 0x620  picked at random from the definition's four
     unsigned char pad624[0x04];
@@ -2109,14 +2104,8 @@ struct NeoAgentSaveHeader {
 struct NeoAgent;
 
 // Where the agent is heading (Waypoint in u_800BAA14.cpp); saved with the agent.
-struct WaypointVec {
-    int x;
-    int y;
-    int z;
-};
-
 union WaypointPos {
-    WaypointVec pos;
+    IVec3 pos;
     NeoAgent* target;
     int handle;       // the target in a save
 };
@@ -2175,7 +2164,7 @@ struct AgentContact {
 // Placement: a rotation in 20.12 fixed point and a position.
 struct AgentPlace {
     int rot[9];       // 0x00
-    WaypointVec pos;  // 0x24
+    IVec3 pos;  // 0x24
 };
 
 // Serialised AINeoAgentDATA chunk (0x11C bytes).
@@ -2973,7 +2962,7 @@ void NeoAgentFrameUpdate(float dt)
     if (selected >= 0 && selected < gNeoAgentExtraCount + 0x10) {
         AgentSlot* agent = &lbl_804D47D0[selected];
         if (fn_800BA7FC(0x38) != 0) {
-            ScreenPrintf("%0.02f %0.02f %0.02f\n", agent->posX, agent->posY, agent->posZ);
+            ScreenPrintf("%0.02f %0.02f %0.02f\n", agent->worldPos.x, agent->worldPos.y, agent->worldPos.z);
         }
         if (fn_800BA7FC(0x39) != 0) {
             ScreenPrintf("%0.02f %0.02f %0.02f\n", agent->f254, agent->f24C, agent->f250);
@@ -3155,17 +3144,17 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
                         agent->cb110(agent);
                     if (agent->extra == 0 || fn_80212730(agent->id) != -1) {
                         speed = agent->f138 / lbl_804D6BDC;
-                        agent->posX = agent->velX * speed + agent->posX;
-                        agent->posY = agent->velY * speed + agent->posY;
-                        agent->posZ = agent->velZ * speed + agent->posZ;
-                        agent->ix = (int)agent->posX;
-                        agent->iy = (int)agent->posY;
-                        agent->iz = (int)agent->posZ;
+                        agent->worldPos.x = agent->velocity.x * speed + agent->worldPos.x;
+                        agent->worldPos.y = agent->velocity.y * speed + agent->worldPos.y;
+                        agent->worldPos.z = agent->velocity.z * speed + agent->worldPos.z;
+                        agent->pos.x = (int)agent->worldPos.x;
+                        agent->pos.y = (int)agent->worldPos.y;
+                        agent->pos.z = (int)agent->worldPos.z;
                     } else {
                         fn_80230B1C((double)agent->f138, agent->extra);
-                        agent->posX = (float)agent->ix;
-                        agent->posY = (float)agent->iy;
-                        agent->posZ = (float)agent->iz;
+                        agent->worldPos.x = (float)agent->pos.x;
+                        agent->worldPos.y = (float)agent->pos.y;
+                        agent->worldPos.z = (float)agent->pos.z;
                         if (fn_802A1D04() == 0 &&
                             fn_80230450(agent->extra) == 1) {
                             cap = lbl_804D6BDC;
@@ -3234,9 +3223,9 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
                     } else if (agent->extra != 0 &&
                                fn_80212730(agent->id) == -1) {
                         fn_80230B1C((double)agent->f138, agent->extra);
-                        agent->posX = (float)agent->ix;
-                        agent->posY = (float)agent->iy;
-                        agent->posZ = (float)agent->iz;
+                        agent->worldPos.x = (float)agent->pos.x;
+                        agent->worldPos.y = (float)agent->pos.y;
+                        agent->worldPos.z = (float)agent->pos.z;
                     }
                     fn_80025CFC(lbl_80449098, index);
                     break;
@@ -3276,17 +3265,17 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
             agent->cb110(agent);
         if (agent->extra == 0 || fn_80212730(agent->id) != -1) {
             speed = agent->f138 / lbl_804D6BDC;
-            agent->posX = agent->velX * speed + agent->posX;
-            agent->posY = agent->velY * speed + agent->posY;
-            agent->posZ = agent->velZ * speed + agent->posZ;
-            agent->ix = (int)agent->posX;
-            agent->iy = (int)agent->posY;
-            agent->iz = (int)agent->posZ;
+            agent->worldPos.x = agent->velocity.x * speed + agent->worldPos.x;
+            agent->worldPos.y = agent->velocity.y * speed + agent->worldPos.y;
+            agent->worldPos.z = agent->velocity.z * speed + agent->worldPos.z;
+            agent->pos.x = (int)agent->worldPos.x;
+            agent->pos.y = (int)agent->worldPos.y;
+            agent->pos.z = (int)agent->worldPos.z;
         } else {
             fn_80230B1C((double)agent->f138, agent->extra);
-            agent->posX = (float)agent->ix;
-            agent->posY = (float)agent->iy;
-            agent->posZ = (float)agent->iz;
+            agent->worldPos.x = (float)agent->pos.x;
+            agent->worldPos.y = (float)agent->pos.y;
+            agent->worldPos.z = (float)agent->pos.z;
             if (fn_802A1D04() == 0 && fn_80230450(agent->extra) == 1) {
                 cap = lbl_804D6BDC;
                 if (agent->f8FC < lbl_804D6BDC)
@@ -3341,9 +3330,9 @@ int NeoAgentUpdate(AgentSlot* agent, float dt)
             }
         } else if (agent->extra != 0 && fn_80212730(agent->id) == -1) {
             fn_80230B1C((double)agent->f138, agent->extra);
-            agent->posX = (float)agent->ix;
-            agent->posY = (float)agent->iy;
-            agent->posZ = (float)agent->iz;
+            agent->worldPos.x = (float)agent->pos.x;
+            agent->worldPos.y = (float)agent->pos.y;
+            agent->worldPos.z = (float)agent->pos.z;
         }
     }
     return 0;
@@ -3724,9 +3713,42 @@ static inline float NeoAgentSqrt(float x)
     if (x <= 0.0f) {
         r = 0.0f;
     } else {
-        r = __fres((float)__frsqrte(x));
+        r = (float)__fres((float)__frsqrte(x));
     }
     return r;
+}
+
+static inline void Vec3Scale(Vec3* v, float scale)
+{
+    v->x *= scale;
+    v->y *= scale;
+    v->z *= scale;
+}
+
+static inline void Vec3Add(Vec3* out, const Vec3* a, const Vec3* b)
+{
+    out->x = a->x + b->x;
+    out->y = a->y + b->y;
+    out->z = a->z + b->z;
+}
+
+static inline void IVec3Add(IVec3* out, const IVec3* a, const IVec3* b)
+{
+    out->x = a->x + b->x;
+    out->y = a->y + b->y;
+    out->z = a->z + b->z;
+}
+
+static inline void IVec3Sub(IVec3* out, const IVec3* a, const IVec3* b)
+{
+    out->x = a->x - b->x;
+    out->y = a->y - b->y;
+    out->z = a->z - b->z;
+}
+
+static inline float FMax(float a, float b)
+{
+    return a > b ? a : b;
 }
 
 struct NeoAgentEventMsg {
@@ -3737,7 +3759,6 @@ struct NeoAgentEventMsg {
 };
 
 extern "C" void SoundSetMove(void* set, float* pos, float dt);
-struct IVec3;
 void ZoneUpdate(void* zone, IVec3* pos);
 struct ZoneObject;
 void ZoneObjectSetSlot18(ZoneObject* obj, float value);
@@ -3753,19 +3774,20 @@ extern "C" void fn_800A59B0(AgentSlot* agent)
     int i;
 
     if (agent->f128 != sToolHash) {
-        float vx = agent->velX;
-        float vy = agent->velY;
-        float vz = agent->velZ;
-        float radius;
+        float vx = agent->velocity.x;
+        float vy = agent->velocity.y;
+        float vz = agent->velocity.z;
 
         if (fn_80049940() == 0) {
             vx *= 5.0f;
             vy *= 5.0f;
             vz *= 5.0f;
         }
-        radius = (1024.0f > agent->f900) ? 1024.0f : agent->f900;
-        ZoneObjectSetSlot18((ZoneObject*)agent->zone, NeoAgentSqrt(vx * vx + vy * vy + vz * vz) + radius);
-        ZoneUpdate(agent->zone, (IVec3*)&agent->ix);
+        float speedSq = vx * vx + vy * vy + vz * vz;
+        float radius = FMax(1024.0f, agent->f900);
+        float speed = NeoAgentSqrt(speedSq);
+        ZoneObjectSetSlot18((ZoneObject*)agent->zone, speed + radius);
+        ZoneUpdate(agent->zone, &agent->pos);
     }
     if (agent->cbFC != 0) {
         agent->cbFC(agent);
@@ -3773,7 +3795,7 @@ extern "C" void fn_800A59B0(AgentSlot* agent)
 
     for (i = 0; i < agent->stepCount; i++) {
         agent->step = i;
-        if (agent->step != agent->stepCount - 1 && agent->id != 0xFFFFFFFF) {
+        if (agent->step != agent->stepCount - 1 && (int)agent->id != -1) {
             NeoAgentEventMsg msg;
             msg.target = agent->id;
             msg.key = 0xD21816DE;
@@ -3796,9 +3818,9 @@ extern "C" void fn_800A59B0(AgentSlot* agent)
             agent->cb110(agent);
         }
         if (agent->extra != 0 && ExtraTrailUpdate((ExtraHolder*)agent->extra, agent->f138) != 0) {
-            agent->posX = (float)agent->ix;
-            agent->posY = (float)agent->iy;
-            agent->posZ = (float)agent->iz;
+            agent->worldPos.x = (float)agent->pos.x;
+            agent->worldPos.y = (float)agent->pos.y;
+            agent->worldPos.z = (float)agent->pos.z;
         }
         if (gNeoAgentCursor == ((char*)agent - (char*)lbl_804D47D0) / 0x928 &&
             HasCondition(agent->sub270, 0x1B) == 0 && agent->step == agent->stepCount - 1) {
@@ -3811,29 +3833,25 @@ extern "C" void fn_800A59B0(AgentSlot* agent)
                 agent->f140 = 0.0f;
             }
         } else {
-            float scale = agent->f138 / 1000.0f;
-            agent->posX = agent->velX * scale + agent->posX;
-            agent->posY = agent->velY * scale + agent->posY;
-            agent->posZ = agent->velZ * scale + agent->posZ;
-            agent->ix = (int)agent->posX;
-            agent->iy = (int)agent->posY;
-            agent->iz = (int)agent->posZ;
+            Vec3 move;
+            move.x = agent->velocity.x;
+            move.y = agent->velocity.y;
+            move.z = agent->velocity.z;
+            Vec3Scale(&move, agent->f138 / 1000.0f);
+            Vec3Add(&agent->worldPos, &move, &agent->worldPos);
+            agent->pos.x = (int)agent->worldPos.x;
+            agent->pos.y = (int)agent->worldPos.y;
+            agent->pos.z = (int)agent->worldPos.z;
         }
         if (agent->f60C != -1) {
             Msg400 reply;
             if (SendMsg(agent->f60C, 0x400, &reply) != 0 && reply.actor != 0) {
-                agent->rideX = ((AgentSlot*)reply.actor)->ix - agent->rideX;
-                agent->rideY = ((AgentSlot*)reply.actor)->iy - agent->rideY;
-                agent->rideZ = ((AgentSlot*)reply.actor)->iz - agent->rideZ;
-                agent->ix += agent->rideX;
-                agent->iy += agent->rideY;
-                agent->iz += agent->rideZ;
-                agent->posX = (float)agent->ix;
-                agent->posY = (float)agent->iy;
-                agent->posZ = (float)agent->iz;
-                agent->rideX = ((AgentSlot*)reply.actor)->ix;
-                agent->rideY = ((AgentSlot*)reply.actor)->iy;
-                agent->rideZ = ((AgentSlot*)reply.actor)->iz;
+                IVec3Sub(&agent->ridePos, &((AgentSlot*)reply.actor)->pos, &agent->ridePos);
+                IVec3Add(&agent->pos, &agent->pos, &agent->ridePos);
+                agent->worldPos.x = (float)agent->pos.x;
+                agent->worldPos.y = (float)agent->pos.y;
+                agent->worldPos.z = (float)agent->pos.z;
+                agent->ridePos = ((AgentSlot*)reply.actor)->pos;
             }
         }
     }
@@ -3851,7 +3869,7 @@ extern "C" void fn_800A59B0(AgentSlot* agent)
         }
         ActorPlayAnim(agent->id, 0xDC0E188E, agent->id);
     }
-    SoundSetMove(agent->sound, &agent->posX, agent->f138);
+    SoundSetMove(agent->sound, &agent->worldPos.x, agent->f138);
     ActorRelinkOwners((Actor*)agent);
 }
 
@@ -4124,12 +4142,12 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
     agent->f600 = 0;
     agent->f77 = 0;
     const Vec3* start = &agent->spawn->pos;
-    agent->posX = start->x;
-    agent->posY = start->y;
-    agent->posZ = start->z;
-    agent->ix = (int)agent->posX;
-    agent->iy = (int)agent->posY;
-    agent->iz = (int)agent->posZ;
+    agent->worldPos.x = start->x;
+    agent->worldPos.y = start->y;
+    agent->worldPos.z = start->z;
+    agent->pos.x = (int)agent->worldPos.x;
+    agent->pos.y = (int)agent->worldPos.y;
+    agent->pos.z = (int)agent->worldPos.z;
     {
         int second = AgentQueryName(agent->id, 0xDFF3097A);
         int first = AgentQueryName(agent->id, 0x2DA8293C);
@@ -4187,7 +4205,7 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
     agent->f138 = 0.0f;
     agent->f13C = 1e20f;
     agent->f140 = 0.0f;
-    ZoneInit(agent->zone, (Actor*)agent, (IVec3*)&agent->ix, agent->zoneList, 0x20, agent->f900);
+    ZoneInit(agent->zone, (Actor*)agent, &agent->pos, agent->zoneList, 0x20, agent->f900);
     ZoneObjectSetSlot14((ZoneObject*)agent->zone, 0);
     ZoneSetCallback(agent->zone, (int)fn_800A5558, (int (*)(int, Actor*, Actor*))fn_800A5558, (int)fn_800A5558,
                     (Actor*)agent);
