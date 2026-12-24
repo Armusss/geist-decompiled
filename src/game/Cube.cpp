@@ -1028,6 +1028,8 @@ static inline void DispCopySetup() {
 }
 
 // Copies the frame buffer out to the screen and switches buffers (the system thread's frame end).
+// retail calls this out of line (fn_800067F8)
+#pragma auto_inline off
 extern "C" void fn_800065D8(void) {
     lbl_804D4070 = 1;
     DispCopySetup();
@@ -1049,6 +1051,7 @@ extern "C" void fn_800065D8(void) {
     }
     fn_8000B970();
 }
+#pragma auto_inline on
 
 struct TrailBuffer {
     float* verts;   // 0x00: xyz vertex ring
@@ -2046,7 +2049,28 @@ void GfxFrameSwap(void) {
 }
 // SystemPoll: the reset-button check other modules call while busy.
 void SystemPoll(void) { SystemResetPoll(); }
-// TODO (not drafted yet, 0x170 bytes at 0x8000AC60): fn_8000AC60
+// SystemReset: recalibrates the pads and resets the console. The same code as the inner block of SystemResetPoll,
+// which is inlined earlier in the file, so it cannot call this function.
+extern "C" void fn_8000AC60(void) {
+    PADRecalibrate(0xF0000000);
+    MusicStop();
+    if (lbl_804D405C != 0) {
+        lbl_804D405C(lbl_804D4060);
+    }
+    VISetBlack(TRUE);
+    VIFlush();
+    VIWaitForRetrace();
+    if (DVDCheckDisk()) {
+        OSReport("Resetting: code=%d\n", lbl_804D2550);
+        PadStopRumble();
+        OSResetSystem(0, lbl_804D2550, 0);
+    } else {
+        PadStopRumble();
+        OSReport("Resetting: Hot Reset\n", lbl_804D2550);
+        OSResetSystem(1, 0, 0);
+    }
+}
+
 // Waits for the asynchronous draw (adding the wait to the frame counter) and sets the copy clear colour.
 void GfxFrameEnd(void)
 {
@@ -2319,8 +2343,47 @@ extern "C" void fn_8000B604(GXRenderModeObj* mode) {
     VISetBlack(FALSE);
     MemFree(tmpFifo, "Cube.cpp", 0x6F2);
 }
-// TODO (not drafted yet, 0x11C bytes at 0x8000B970): fn_8000B970
-// TODO (not drafted yet, 0x1D0 bytes at 0x8000BA8C): fn_8000BA8C
+extern int lbl_804D4028;    // collect GP performance metrics
+void fn_801D8994(int mode);
+
+// Prepares GX for the next frame after a copy: metrics, view rectangle, caches and fog.
+extern float lbl_804D2554;
+extern int gWideScreen;
+void AnimSetRect(float x0, float y0, float x1, float y1);
+extern "C" void fn_8000BC5C(int index);
+
+extern "C" void fn_8000B970(void) {
+    if (lbl_804D4028 != 0) {
+        GXSetDrawSync(0xFEEB);
+        GXClearGPMetric();
+    }
+    fn_8000BC5C(-1);
+    GXInvalidateVtxCache();
+    GXInvalidateTexAll();
+    FogLoad();
+    fn_801D8994(0);
+}
+
+// Sets the viewport, scissor, aspect and screen rectangle from a view in fractions of the frame buffer.
+extern "C" void fn_8000BA8C(float x, float y, float w, float h, float aspect, float fovScale) {
+    AnimSetRect(x, y, x + w, y + h);
+    x *= lbl_804D2568;
+    w *= lbl_804D2568;
+    y *= lbl_804D256C;
+    h *= lbl_804D256C;
+    GXSetViewport(x, y, w, h, 0.0f, 1.0f);
+    int left = (int)x;
+    int top = (int)y;
+    GXSetScissor(left, top, (u32)(int)w, (u32)(int)h);
+    lbl_804D2554 = aspect;
+    gAspectScale = gWideScreen != 0 ? 1.7f * lbl_804D2554 : 1.28f * lbl_804D2554;
+    lbl_804D2558 = fovScale;
+    lbl_804D400C.x0 = left;
+    lbl_804D400C.x1 = (short)(x + w);
+    lbl_804D400C.y0 = top;
+    lbl_804D400C.y1 = (short)(y + h);
+}
+
 // One of the view rectangles fn_8000BC5C can select (in fractions of the frame buffer).
 struct ViewRect {
     float x, y, w, h;
