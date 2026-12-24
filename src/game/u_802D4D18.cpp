@@ -734,18 +734,20 @@ int RideHandleBehaviourMsg(int msg, void* argp)
 // collision events to the shared impact routine.
 int RideHostMsgHandler(int msg, void* argp)
 {
-    if (argp == 0) {
+    RideActor* a = (RideActor*)argp;
+
+    if (a == 0) {
         return 0;
     }
-
-    RideActor* a = (RideActor*)argp;
     RideBehaviour* beh = a->behaviour;
 
     switch (msg) {
-    case 0x04A5C9FC:
-    case 0x00239807:
-    case 0x46341C3A:
-        fn_800CB8BC(a, a->state, beh->unk0C, a->unk26C);
+    case 0x1B83833F:
+        lbl_803C5664[beh->type].unk08(a, beh->unk04);
+        lbl_803C5664[beh->unk04].unk04(a);
+        if (fn_8016325C(a->stream) != 0) {
+            fn_80162610(a, a->stream, 0x1B83833F);
+        }
         break;
     case 0x20EE36:
     case 0xF829DB93:
@@ -755,12 +757,10 @@ int RideHostMsgHandler(int msg, void* argp)
             fn_80162610(a, a->stream, 0xF829DB93);
         }
         break;
-    case 0x1B83833F:
-        lbl_803C5664[beh->type].unk08(a, beh->unk04);
-        lbl_803C5664[beh->unk04].unk04(a);
-        if (fn_8016325C(a->stream) != 0) {
-            fn_80162610(a, a->stream, 0x1B83833F);
-        }
+    case 0x04A5C9FC:
+    case 0x00239807:
+    case 0x46341C3A:
+        fn_800CB8BC(a, a->state, beh->unk0C, a->unk26C);
         break;
     }
     return 1;
