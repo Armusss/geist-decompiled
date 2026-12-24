@@ -67,6 +67,15 @@ struct PlayerHeldSlots
     /*0x4C*/ u8 pad4C[0xC];
 };
 
+// Speeds and accelerations of a motion set.
+struct PlayerMotionSet
+{
+    /*0x00*/ u8 pad00[0x74];
+    /*0x74*/ float jumpForward;
+    /*0x78*/ float jumpUp;
+    /*0x7C*/ float gravity;
+};
+
 // The player, as far as the functions of this file name its fields. Names are guesses from use.
 struct Player
 {
@@ -76,9 +85,13 @@ struct Player
     /*0x07C*/ PlayerHeldSlots held;
     /*0x0D4*/ PlayerHeldSlots heldB;
     /*0x12C*/ PlayerHeldSlots heldC;
-    /*0x184*/ u8 pad184[0x604 - 0x184];
+    /*0x184*/ u8 pad184[0x1C0 - 0x184];
+    /*0x1C0*/ Mtx34 viewMtx;
+    /*0x1F0*/ u8 pad1F0[0x604 - 0x1F0];
     /*0x604*/ PlayerGroundState ground;
-    /*0x688*/ u8 pad688[0x7A4 - 0x688];
+    /*0x688*/ u8 pad688[0x738 - 0x688];
+    /*0x738*/ PlayerMotionSet* motionSet;
+    /*0x73C*/ u8 pad73C[0x7A4 - 0x73C];
     /*0x7A4*/ int state;
     /*0x7A8*/ int nextState;
     /*0x7AC*/ int unk7AC;
@@ -3104,28 +3117,23 @@ void PlayerCalcMotionTarget(float dt, Player* player, float* out)
 // retail (0x80072B90); the name is a guess.
 int PlayerApplyFrameOffset(Player* player)
 {
-    u8* p = (u8*)player;
-    float offset[3];
+    Vec3 offset;
     Mtx34 mtx;
-    int host;
 
-    VecSet((Vec3*)offset, 0.0f, *(float*)(*(u8**)(p + 0x738) + 0x74), 0.0f);
+    VecSet(&offset, 0.0f, player->motionSet->jumpForward, 0.0f);
 
-    fn_800A0168(&mtx, (Mtx34*)(p + 0x1C0));
-    fn_800A0030(offset, &mtx, offset);
+    fn_800A0168(&mtx, &player->viewMtx);
+    fn_800A0030(&offset, &mtx, &offset);
 
-    *(float*)(p + 0x650) = *(float*)(p + 0x650) + offset[0];
-    *(float*)(p + 0x654) = *(float*)(p + 0x654) + offset[1];
-    *(float*)(p + 0x658) = *(float*)(p + 0x658) + offset[2];
-    *(float*)(p + 0x658) = *(float*)(p + 0x658) +
-                           *(float*)(*(u8**)(p + 0x738) + 0x78);
+    player->ground.velocity[0] += offset.x;
+    player->ground.velocity[1] += offset.y;
+    player->ground.velocity[2] += offset.z;
+    player->ground.velocity[2] += player->motionSet->jumpUp;
 
-    host = PlayerInHost((Actor*)p);
-    int value = VarFindInt(0x7982059C,
-                           *(u32*)(((int*)(p + 0x26C4))[host] + 0x15C),
-                           0x22EC2E);
+    int host = PlayerInHost((Actor*)player);
+    int value = VarFindInt(0x7982059C, *(u32*)(((int*)((u8*)player + 0x26C4))[host] + 0x15C), 0x22EC2E);
 
-    fn_800495BC(p, value, 0);
+    fn_800495BC(player, value, 0);
     return 1;
 }
 
