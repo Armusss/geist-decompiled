@@ -88,6 +88,10 @@ struct AnimTable {
     AnimEntry* entries;       // 0x0C
 };
 
+// Debug listing strings (unreferenced in the DOL; kept for their slots at the start of this file's pool,
+// 0x803440B8).
+static const char* sAnimDebugText[] = {"%d:\n", "%s\n", "[ANISTREAM.]"};
+
 extern AnimTable* lbl_804D4718;
 extern int lbl_804D4720;
 extern int lbl_804D471C;
@@ -1745,18 +1749,26 @@ int fn_8009352C(AnimEntry* e, u8* data, int size, int unused) {
     e->visData = AnimChunk(data, size, bytes);
     return 1;
 }
+// Finishes every entry's stream. An inlined helper in retail: the loop copies its zero (li r31,0; mr r30,r31) as
+// fn_80093180's loop, inlined after it, does.
+static inline void AnimFinishStreams() {
+    int i;
+    for (i = 0; i < lbl_804D4718->count; i++) {
+        GunStateFinish8017BC5C(&lbl_804D4718->entries[i]);
+    }
+}
+
 // Shuts the animation system down: finishes every stream entry, frees the clips and the record sets.
 extern "C" void fn_80093710();
 void fn_80093710() {
     lbl_804D4720 = 1;
-    for (int i = 0; i < lbl_804D4718->count; i++) {
-        GunStateFinish8017BC5C(&lbl_804D4718->entries[i]);
-    }
+    AnimFinishStreams();
     fn_80093180();
     if (lbl_804D4724 != 0) {
         for (int j = 0; j < 300; j++) {
-            AnimRecordArray* items = &lbl_804D4724[j].items;
-            AnimItem* first = items->Begin();
+            AnimRecSet* r = &lbl_804D4724[j];
+            AnimRecordArray* items = &r->items;
+            AnimItem* first = r->items.Begin();
             AnimItem* last = items->End();
             items->Erase((char*)first, (last - first) * sizeof(AnimItem));
             lbl_804D4724[j].items.~AnimRecordArray();
