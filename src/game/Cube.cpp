@@ -1224,12 +1224,10 @@ extern "C" void fn_8000761C(int count, float (*points)[2]) {
         points++;
     }
 }
-//@@8000781C
 // Debug text output, compiled out in retail (the body is empty; only the varargs spill remains).
 void DebugPrintf(const char* fmt, ...)
 {
 }
-//@@end
 extern int lbl_804D4068;
 extern "C" void fn_80008304(int status);
 extern "C" void fn_80007F14(void);
@@ -1806,7 +1804,6 @@ void GfxFrameSwap(void) {
 // SystemPoll: the reset-button check other modules call while busy.
 void SystemPoll(void) { SystemResetPoll(); }
 // TODO (not drafted yet, 0x170 bytes at 0x8000AC60): fn_8000AC60
-//@@8000ADDC
 // Waits for the asynchronous draw (adding the wait to the frame counter) and sets the copy clear colour.
 void GfxFrameEnd(void)
 {
@@ -1814,7 +1811,6 @@ void GfxFrameEnd(void)
     lbl_804D40DC += AsyncDrawWait();
     GXSetCopyClear(c, 0xFFFFFF);
 }
-//@@end
 void ReflectAddTime(float dt);
 void ModelFrameBegin(float dt);
 void GfxAdvanceTimer(float dt);
