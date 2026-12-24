@@ -600,10 +600,10 @@ void MtxSetAxisAngle(Mtx34* m, Vec3* axis, float angle)
 {
     float c = fn_800A1418(angle);
     float s = fn_800A1394(angle);
-    float k = lbl_804D6ABC - c;
     float x = axis->x;
     float y = axis->y;
     float z = axis->z;
+    float k = lbl_804D6ABC - c;
 
     m->m[0] = k * (x * x) + c;
     m->m[4] = k * (y * y) + c;
@@ -651,14 +651,19 @@ void MtxSetEuler(Mtx34* m, Vec3* euler)
     sy = y0[0];
     cy = y0[2];
 
-    m->m[0] = -(sz * sy * sx - cz * cy);
-    m->m[1] = cz * sy * sx + sz * cy;
+    float ss = sz * sy;
+    float cs = cz * sy;
+    float sc = sz * cy;
+    float cc = cz * cy;
+
+    m->m[0] = -(ss * sx - cc);
+    m->m[1] = cs * sx + sc;
     m->m[2] = -cx * sy;
     m->m[3] = -sz * cx;
     m->m[4] = cz * cx;
     m->m[5] = sx;
-    m->m[6] = sz * cy * sx + cz * sy;
-    m->m[7] = -(cz * cy * sx - sz * sy);
+    m->m[6] = sc * sx + cs;
+    m->m[7] = -(cc * sx - ss);
     m->m[8] = cx * cy;
 }
 
@@ -742,16 +747,13 @@ extern "C" void fn_8009FE18(Mtx34* out, const Mtx34* a, const Mtx34* b)
 // fn_800A0030
 extern "C" void fn_800A0030(Vec3* out, const Mtx34* m, const Vec3* v)
 {
-    Vec3 t;
-
     float x = v->x;
     float y = v->y;
     float z = v->z;
 
-    t.x = m->m[0] * x + m->m[1] * y + m->m[2] * z;
-    t.y = m->m[3] * x + m->m[4] * y + m->m[5] * z;
-    t.z = m->m[6] * x + m->m[7] * y + m->m[8] * z;
-    *out = t;
+    out->x = m->m[0] * x + m->m[1] * y + m->m[2] * z;
+    out->y = m->m[3] * x + m->m[4] * y + m->m[5] * z;
+    out->z = m->m[6] * x + m->m[7] * y + m->m[8] * z;
 }
 
 // Shared global basis matrix (rows: right/up/forward), written by
@@ -1065,16 +1067,25 @@ void BoneWorldMatrix(Mtx34* m, Bone* bone, float* pos)
     float y = q[1];
     float z = q[2];
     float w = q[3];
+    float xx = x * x;
+    float yy = y * y;
+    float zz = z * z;
+    float xy = x * y;
+    float xz = x * z;
+    float xw = x * w;
+    float yz = y * z;
+    float yw = y * w;
+    float zw = z * w;
 
-    m->m[0] = -(lbl_804D6ADC * (y * y + z * z) - lbl_804D6AD8);
-    m->m[1] = lbl_804D6ADC * (x * y - z * w);
-    m->m[2] = lbl_804D6ADC * (x * z + y * w);
-    m->m[3] = lbl_804D6ADC * (x * y + z * w);
-    m->m[4] = -(lbl_804D6ADC * (x * x + z * z) - lbl_804D6AD8);
-    m->m[5] = lbl_804D6ADC * (y * z - x * w);
-    m->m[6] = lbl_804D6ADC * (x * z - y * w);
-    m->m[7] = lbl_804D6ADC * (y * z + x * w);
-    m->m[8] = -(lbl_804D6ADC * (x * x + y * y) - lbl_804D6AD8);
+    m->m[0] = -(lbl_804D6ADC * (yy + zz) - lbl_804D6AD8);
+    m->m[1] = lbl_804D6ADC * (xy - zw);
+    m->m[2] = lbl_804D6ADC * (xz + yw);
+    m->m[3] = lbl_804D6ADC * (xy + zw);
+    m->m[4] = -(lbl_804D6ADC * (xx + zz) - lbl_804D6AD8);
+    m->m[5] = lbl_804D6ADC * (yz - xw);
+    m->m[6] = lbl_804D6ADC * (xz - yw);
+    m->m[7] = lbl_804D6ADC * (yz + xw);
+    m->m[8] = -(lbl_804D6ADC * (xx + yy) - lbl_804D6AD8);
     m->m[9] = pos[0];
     m->m[10] = pos[1];
     m->m[11] = pos[2];
@@ -1212,16 +1223,29 @@ void QuatRotateVecNorm(Vec3* out, float* q, Vec3* v)
 void BoneGetMatrix(Mtx34* m, void* qv)
 {
     float* q = (float*)qv;
+    float x = q[0];
+    float y = q[1];
+    float z = q[2];
+    float w = q[3];
+    float xx = x * x;
+    float yy = y * y;
+    float zz = z * z;
+    float xy = x * y;
+    float xz = x * z;
+    float xw = x * w;
+    float yz = y * z;
+    float yw = y * w;
+    float zw = z * w;
 
-    m->m[0] = -(lbl_804D6ADC * (q[1] * q[1] + q[2] * q[2]) - lbl_804D6AD8);
-    m->m[1] = lbl_804D6ADC * (q[0] * q[1] - q[2] * q[3]);
-    m->m[2] = lbl_804D6ADC * (q[0] * q[2] + q[1] * q[3]);
-    m->m[3] = lbl_804D6ADC * (q[0] * q[1] + q[2] * q[3]);
-    m->m[4] = -(lbl_804D6ADC * (q[0] * q[0] + q[2] * q[2]) - lbl_804D6AD8);
-    m->m[5] = lbl_804D6ADC * (q[1] * q[2] - q[0] * q[3]);
-    m->m[6] = lbl_804D6ADC * (q[0] * q[2] - q[1] * q[3]);
-    m->m[7] = lbl_804D6ADC * (q[1] * q[2] + q[0] * q[3]);
-    m->m[8] = -(lbl_804D6ADC * (q[0] * q[0] + q[1] * q[1]) - lbl_804D6AD8);
+    m->m[0] = -(lbl_804D6ADC * (yy + zz) - lbl_804D6AD8);
+    m->m[1] = lbl_804D6ADC * (xy - zw);
+    m->m[2] = lbl_804D6ADC * (xz + yw);
+    m->m[3] = lbl_804D6ADC * (xy + zw);
+    m->m[4] = -(lbl_804D6ADC * (xx + zz) - lbl_804D6AD8);
+    m->m[5] = lbl_804D6ADC * (yz - xw);
+    m->m[6] = lbl_804D6ADC * (xz - yw);
+    m->m[7] = lbl_804D6ADC * (yz + xw);
+    m->m[8] = -(lbl_804D6ADC * (xx + yy) - lbl_804D6AD8);
 }
 
 // Angles in this file are degrees. The cosine is evaluated as the odd Taylor
