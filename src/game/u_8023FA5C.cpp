@@ -416,10 +416,10 @@ int SkinnedActorUpdateBehaviour(void* owner)
     }
 
     if (beh->mFxHandle != -1) {
-        float t = beh->mFxTimer;
-        Vec4 color = lbl_8034A1F0;
-        BoneQuery buf;
         Vec3 pos;
+        BoneQuery buf;
+        Vec4 color = lbl_8034A1F0;
+        float t = beh->mFxTimer;
 
         color.x = lbl_804D353C * t;
         color.y = lbl_804D54B0 * t;
