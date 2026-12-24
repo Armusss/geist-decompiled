@@ -96,7 +96,7 @@ unsigned long GhostPossess(GhostSlot* self, GhostSlot* target, int mode);
 
 struct Actor;
 
-int ActorAim(int* out, Actor* actor, int flag);
+int ActorAim(int* out, const Actor* actor, int flag);
 void VecToAngles(IVec3* out, const IVec3* in);
 void VecSwapXY2(IVec3* out, IVec3* in);
 
@@ -1552,9 +1552,9 @@ void GhostSystemReset(void)
 struct Player;
 struct Place;
 
-void ActorGetMatrix(Mtx34* mtx, Actor* actor);
-void MtxGetEuler(Vec3* euler, Mtx34* mtx);
-void MtxSetEuler(Mtx34* mtx, Vec3* euler);
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
+void MtxGetEuler(Vec3* euler, const Mtx34* mtx);
+void MtxSetEuler(Mtx34* mtx, const Vec3* euler);
 void EulerNormalize(Vec3* out, Vec3* in);
 void RadToFixed(IVec3* out, const Vec3* in);
 void VecSwapXY2(IVec3* out, IVec3* in);
@@ -1890,7 +1890,7 @@ extern "C" void* fn_800C6414(int value);
 extern "C" void fn_8016ED08(Mtx34* mtx);
 extern "C" void AudioUpdate(float dt);
 extern "C" void fn_8016F950(float dt);
-void PlacementToMatrix(Mtx34* mtx, Place* place);
+void PlacementToMatrix(Mtx34* mtx, const Place* place);
 void fn_8007F0D4(float dt);
 
 // 0x80157610: per-frame ghost-system update, installed as the callback of

@@ -65,7 +65,7 @@ extern "C" {
     void fn_801D902C(void* mtx, u32 target, Actor* self, void* view);
 }
 
-void ActorGetMatrix(Mtx34* mtx, Actor* actor);
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
 void Fn80211AA4(Actor* actor, float dt);
 int ActorVisibleFlag(Actor* actor);
 u32 VarFindHash(u32 a, u32 b, u32 c);

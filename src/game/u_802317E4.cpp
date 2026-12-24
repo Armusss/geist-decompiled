@@ -60,7 +60,7 @@ extern unsigned char __upper_map[256];
 float fn_802A2080(void);
 void fn_80026660(int msg, void* fn, int arg);
 int fn_800F1138(int a, void* pos, void* fn, void* arg);
-void ActorGetMatrix(void* m, void* actor);
+void ActorGetMatrix(void* m, const void* actor);
 void fn_80122370(void);
 void fn_8021284C(int id);
 void fn_8000F874(int tex);
@@ -203,7 +203,7 @@ void ViewPlaneFromNormal(float* plane, const Vec3* n, const Vec3* p);           
 int HazardCreateSpline(Actor* actor, int id, Vec3* pos, int hash, float a, float b, float c, float d, float e,
                        float f, float g);                                                 // 0x80121D60
 void ActorFn8002378C(Actor* actor, int id, int place, int handler, int a, int b, int c); // 0x8002378C
-void PlacementToMatrix(Mtx34* out, PlaceF* place);                                       // 0x8009EF04
+void PlacementToMatrix(Mtx34* out, const PlaceF* place);                                       // 0x8009EF04
 float DistPointLineSq(const float* p, const float* a, const float* b, float* t, float* u); // 0x8002388C
 void LinkInfoInit(void* m);
 int ShardGetId(ShardPool* p, float* out);

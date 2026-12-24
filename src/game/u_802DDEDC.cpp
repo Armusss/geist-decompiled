@@ -1825,7 +1825,7 @@ int ModelFindBone(int model, int bone);
 void* VAlloc(int size);
 void VFree(void* p);
 int AssetFind(u32 a, u32 b);
-void ActorGetMatrix(Mtx34* m, void* actor);
+void ActorGetMatrix(Mtx34* m, const void* actor);
 void Mtx34StoreColumn(Mtx34* m, const Vec3* v, int col);
 extern "C" {
 int rand(void);

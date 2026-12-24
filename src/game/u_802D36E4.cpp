@@ -102,7 +102,7 @@ void Fn80211AA4(Actor* a, float dt);                     // 0x80211AA4
 int AssetFind(unsigned long table, unsigned long key);
 int ModelFindBone(int model, int bone);                  // 0x80018AD4
 int ModelAnimate(int model, char* name, int a);          // 0x8003AA9C
-void ActorGetMatrix(Mtx34* out, Actor* actor);           // 0x8009ED70
+void ActorGetMatrix(Mtx34* out, const Actor* actor);           // 0x8009ED70
 extern "C" int fn_8003A3F0(int model, int node, int anim); // 0x8003A3F0
 extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int index); // 0x800A025C
 extern "C" void fn_800A0168(Mtx33* out, Mtx34* m);       // 0x800A0168

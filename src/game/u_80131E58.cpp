@@ -47,7 +47,7 @@ int PlayerGetPossessor(int arg);
 void ModelLoadIds(short* ids, int count);
 void ModelFreeIds(short* ids, int count);
 void Fn800F7F5C(int a, int b, int c, int d, void* e, float f);
-void ActorAim(int* out, Actor* a, int b);
+void ActorAim(int* out, const Actor* a, int b);
 void PlayerAnimOffUpdate(Player* p, float dt);
 
 // From a shared header: names of the ghost actions (the table itself is unused here).

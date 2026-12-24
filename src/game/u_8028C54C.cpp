@@ -233,7 +233,7 @@ int ActorPlayAnim(int handle, u32 anim, int arg);            // 0x800C5654
 Target* OwnerGetInfo(u32 id);                                // 0x8002394C
 void* VAlloc(int size);                                      // 0x8009DA68
 void VFree(void* p);                                         // 0x8009DA3C
-void ActorAim(int* out, Actor* actor, int arg);              // 0x800B1A40
+void ActorAim(int* out, const Actor* actor, int arg);              // 0x800B1A40
 
 static int sAsset[2] = { -1, 0 };
 

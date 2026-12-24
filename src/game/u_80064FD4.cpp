@@ -255,11 +255,11 @@ struct ModelCtx {
 
 struct Actor;
 
-void MtxSetEuler(Mtx34* m, Vec3* rot);                     // 0x8009FAC0
+void MtxSetEuler(Mtx34* m, const Vec3* rot);                     // 0x8009FAC0
 void BoneSetMatrix(void* bone, Mtx34* m);                  // 0x800A0AC4
 void BoneGetMatrix(Mtx34* m, void* bone);                  // 0x800A0EF0
-void ActorGetMatrix(Mtx34* m, Actor* a);                   // 0x8009ED70
-void PlacementToMatrix(Mtx34* m, PlaceF* p);               // 0x8009EF04
+void ActorGetMatrix(Mtx34* m, const Actor* a);                   // 0x8009ED70
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);               // 0x8009EF04
 void RadToFixed(IVec3* out, const Vec3* in);                     // 0x8016D220
 void VecSwapXY2(IVec3* out, IVec3* in);                    // 0x8016D18C
 void MakeVec(IVec3* out, int x, int y, int z);             // 0x8016D430
@@ -313,7 +313,7 @@ void LinkInfoInit(void* info);
 void Vec3Set(Vec3* v, float x, float y, float z);
 void DebugPrintf(const char* format, ...);
 int PlayerInHost(Actor* a);                                // 0x80049750
-void ActorAim(int* out, Actor* a, int idx);                // 0x8009F700
+void ActorAim(int* out, const Actor* a, int idx);                // 0x8009F700
 float fn_80017084(float angle);                            // 0x80017084
 
 // Other functions of this file (forward declarations; the base at 0x80064FD4 calls the later ones).

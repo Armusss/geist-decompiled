@@ -1429,7 +1429,7 @@ void ActorsUpdate(float dt);
 void CamTuneUpdate(float dt);
 void AudioPauseAll(void);
 void AnimTrackUpdate(void);
-void PlacementToMatrix(Mtx34* m, PlaceF* place);
+void PlacementToMatrix(Mtx34* m, const PlaceF* place);
 void fn_8007F0D4(float dt);
 void ChunkNop(float dt);
 void LevelFlagRestore(void);

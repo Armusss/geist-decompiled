@@ -159,8 +159,8 @@ struct FollowTargetObj {
 
 struct Actor;
 
-void ActorGetMatrix(Mtx34* mtx, Actor* actor);
-void MtxGetEuler(Vec3* out, Mtx34* mtx);
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
+void MtxGetEuler(Vec3* out, const Mtx34* mtx);
 void EulerNormalize(Vec3* out, Vec3* in);
 void* AssetFind(unsigned long, unsigned long);
 
@@ -1139,7 +1139,7 @@ extern "C" void fn_8009F724(void* dst, void* src, int index);
 extern "C" void fn_8009F50C(void* dst, void* src);
 extern unsigned long lbl_80449038[12];
 
-void ActorAim(int* out, Actor* actor, int mode);
+void ActorAim(int* out, const Actor* actor, int mode);
 
 // Round an accumulated 12-bit fixed-point value back to an integer.
 static inline int RoundFixed12(unsigned int v)
@@ -2502,8 +2502,8 @@ void ModelSetMatrix(int model, Mtx34* m, char* pose);
 void ActorRelinkOwners(Actor* actor);
 void ModelNodeSetup(int model, int node, int a, int b);
 int AnimTrackAnimate(int actor, int model, int count, void* out);
-void PlacementToMatrix(Mtx34* m, PlaceF* place);
-void Mtx3SetRow(int* m, int* v, int row);
+void PlacementToMatrix(Mtx34* m, const PlaceF* place);
+void Mtx3SetRow(int* m, const int* v, int row);
 int ActorFn80022FD8(Actor* actor);
 void ActorFn800231A8(Actor* actor);
 void ActorRefreshHostState(Actor* actor, int state);
@@ -3923,7 +3923,7 @@ static inline int QueryGetFloat(float* out, int target, unsigned long hash) {
     return ret;
 }
 
-void ActorAim(int* out, Actor* actor, int mode);
+void ActorAim(int* out, const Actor* actor, int mode);
 int ModelFindBone(int model, int bone);
 int fn_8003A3F0(int model, char* name, int anim);
 void VecToAngles(IVec3* out, const IVec3* in);

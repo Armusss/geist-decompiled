@@ -106,10 +106,10 @@ struct RingPlayer {
     Vec3 pos;                                  // 0x67C
 };
 
-void ActorAim(int* out, Actor* a, int mode);
+void ActorAim(int* out, const Actor* a, int mode);
 void EulerNormalize(Vec3* out, Vec3* in);
-void MtxSetEuler(Mtx34* m, Vec3* e);
-void PlacementToMatrix(Mtx34* m, PlaceF* p);
+void MtxSetEuler(Mtx34* m, const Vec3* e);
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);
 void Vec3Set(Vec3* v, float x, float y, float z);
 void FontRelease(int h);
 RingPlayer* GetPlayer();
@@ -592,7 +592,7 @@ struct RingRayMsg {
     IVec3 normal;                              // 0x3C
 };
 
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 extern "C" {
 void fn_800A025C(Vec3* out, Mtx34* m, int row);
 int fn_8002A274(Vec3* start, Vec3* end, Vec3* center, Vec3* axis, Vec3* out, float radius, float width);

@@ -231,9 +231,9 @@ int TurretGunOpenMsg(int msg, void* data);
 
 Actor* OwnerGetInfo(u32 id);
 int PlayerInHost(Actor* a);
-void PlacementToMatrix(Mtx34* m, PlaceF* place);
-void ActorAim(int* out, Actor* a, int idx);
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void PlacementToMatrix(Mtx34* m, const PlaceF* place);
+void ActorAim(int* out, const Actor* a, int idx);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 void WrapAngle(IVec3* out, IVec3* in);
 void EulerNormalize(Vec3* out, Vec3* in);
 void ActorSetPlacement(Actor* a, PlaceF* place);
@@ -371,7 +371,7 @@ struct Msg401Times {
 };
 
 u32 AssetFind(u32 parent, u32 id);
-void MtxSetEuler(Mtx34* m, Vec3* euler);
+void MtxSetEuler(Mtx34* m, const Vec3* euler);
 void ModelSetMatrix(int model, Mtx34* m, char* name);
 extern "C" void fn_8016D6A8(void* v);
 extern "C" int fn_80019F88(void* msg, Actor* a);

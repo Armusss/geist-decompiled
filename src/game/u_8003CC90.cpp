@@ -287,7 +287,7 @@ extern "C" float __fabsf(float x);
 extern "C" double sqrt(double x);
 void ScratchAReset();
 void* ScratchAAlloc(int size);
-void BoneWorldMatrix(Mtx34* out, Bone* bone, float* pos);
+void BoneWorldMatrix(Mtx34* out, const Bone* bone, const float* pos);
 void MtxExpandPacked(float* src, float* dst);
 extern "C" void fn_8009FE18(PlaceF* out, PlaceF* link, Mtx34* m);
 extern "C" void fn_800091D4(Mtx34* src, Mtx34* mtx, Mtx33* nrm, int count);

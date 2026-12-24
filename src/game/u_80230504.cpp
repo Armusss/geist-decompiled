@@ -89,8 +89,8 @@ void* VAlloc(int size);
 void VFree(void* p);
 void* OwnerGetInfo(u32 handle);
 int ModelAnimate(int model, char* name, int a);
-void ActorGetMatrix(Mtx34* m, Actor* a);
-void PlacementToMatrix(Mtx34* m, PlaceF* p);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);
 
 extern "C" {
 void fn_800E1098(Vec3* out, const Vec3* in, float length);       // 0x800E1098

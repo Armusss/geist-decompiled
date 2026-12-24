@@ -198,7 +198,7 @@ int ExtraGetId(ExtraHolder* h);
 void ExtraTrailAttach(ExtraHolder* h);
 void ExtraTrailApply(ExtraHolder* h, ExtraMsg* msg);
 void TextureLoad(short* tex, int a);
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 void BoneSetMatrix(void* out, Mtx34* m);
 
 struct EmitterForce {

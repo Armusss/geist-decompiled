@@ -30,8 +30,8 @@ struct Mtx34 {
     float m[3][4];
 };
 struct Actor;
-void ActorGetMatrix(Mtx34* mtx, Actor* actor);
-void MtxGetEuler(Vec3* out, Mtx34* mtx);
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
+void MtxGetEuler(Vec3* out, const Mtx34* mtx);
 
 void* VAlloc(int size);
 void Fn800F840C(int emitter, int a, int b);

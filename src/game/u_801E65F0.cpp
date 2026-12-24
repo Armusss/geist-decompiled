@@ -33,7 +33,7 @@ void fn_80163854(int player, int a, int b);
 struct Actor;
 struct Player;
 void PlayerAnimOffUpdate(Player* p, float dt);
-void ActorAim(int* out, Actor* a, int b);
+void ActorAim(int* out, const Actor* a, int b);
 int PlayerGetPossessor(int arg);
 void ModelLoadIds(short* ids, int count);
 void ModelFreeIds(short* ids, int count);

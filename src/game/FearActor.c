@@ -793,7 +793,7 @@ struct Player;
 float MusicProgress(void);
 extern "C" void* fn_800F94C8(int camera);
 extern "C" PlaceF* fn_800C6510(void* camera);
-void PlacementToMatrix(Mtx34* m, PlaceF* p);
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);
 extern "C" void fn_8009F190(IVec3* out, void* src);
 void VecSwapXY2(IVec3* dst, IVec3* src);
 int ActorPlayAnim(int actor, u32 anim, int arg);
@@ -824,7 +824,7 @@ int ModelBoneCount(int model);
 extern "C" int fn_80037C20(int model);
 float ModelBoneMotionZ(int model);
 int Fn800DF814(u32 table, int key);
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 int ModelAnimate(int model, char* bone, int a);
 void ModelSetMatrix(int model, Mtx34* m, char* bone);
 void PlayerCallCallback824(void* owner);
@@ -1666,7 +1666,7 @@ extern "C" void fn_800F7AF0(int a, int b);
 int ModelAnimate(int model, char* bone, int a);
 int ModelBoneCount(int model);
 void AnimApply(int anim, char* bone, int a, int b);
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 void ModelSetMatrix(int model, Mtx34* m, char* bone);
 extern "C" int fn_8003A1F0(int model, char* bone, int anim);
 // Bounding box (min, max).
@@ -1770,7 +1770,7 @@ extern "C" u32 fn_800F7A90(int id);
 extern "C" int fn_800F7D28(int emitter, int id);
 extern "C" void fn_800F825C(int emitter, int id, int count);
 int Fn800F840C(int emitter, int id, int count);
-void PlacementToMatrix(Mtx34* m, PlaceF* p);
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);
 extern "C" void fn_8016D68C(Vec3* out, Vec3* in);
 void GhostNotify(void* p, int a, int b);
 extern "C" void fn_80155A84(void* ghost, Actor* target, int a);
@@ -1947,7 +1947,7 @@ int ModelFindBone(int model, int bone);
 void HudMsgDispatch(void* a, int msg, void* data, int b);
 void fn_800A02C0(Mtx34* m, Vec3* v, int col);
 void Mtx34StoreTranslation(Mtx34* m, const Vec3* pos);
-void ActorAim(int* out, Actor* a, int b);
+void ActorAim(int* out, const Actor* a, int b);
 
 // 0x80048BA8: works out where the player's weapon points: from the hand (or the view) through the cursor to the
 // first thing hit, as a matrix, a start and a direction
@@ -3009,7 +3009,7 @@ extern "C" IBox* fn_8003A18C(int model);
 extern "C" IBox* fn_8003A1C0(int model);
 SBox* ModelBoneBoxes(int model);
 float ModelBoneMotionZ(int model);
-void MtxGetEuler(Vec3* rot, Mtx34* m);
+void MtxGetEuler(Vec3* rot, const Mtx34* m);
 extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
 int ActorPlayAnim(int actor, u32 anim, int arg);
@@ -4134,7 +4134,7 @@ extern "C" void fn_8004F5C0(Actor* p)
 
 extern "C" void* fn_800F94C8(int camera);
 extern "C" PlaceF* fn_800C6510(void* camera);
-void MtxSetEuler(Mtx34* m, Vec3* euler);
+void MtxSetEuler(Mtx34* m, const Vec3* euler);
 extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
 
@@ -7662,7 +7662,7 @@ struct PlayerReachArgs {
     int mTarget;      // 0x08
     int mBlocked;     // 0x0C set when the target is out of view or something is in the way
 };
-void ActorAim(int* out, Actor* a, int b);
+void ActorAim(int* out, const Actor* a, int b);
 extern "C" float fn_800A109C(float x);
 extern "C" int fn_800BA7FC(int flag);
 extern "C" void fn_80009170(int* from, int* to, u8 r, u8 g, u8 b);
@@ -8016,7 +8016,7 @@ static inline void ICross(IVec3* out, const IVec3* a, const IVec3* b)
 void PlayerUpdateGunMotion(float dt, void* owner);
 void WrapAngle(IVec3* out, IVec3* in);
 extern "C" void fn_800E0CB8(IVec3* out, IVec3* in);
-void Mtx3SetRow(int* m, int* v, int row);
+void Mtx3SetRow(int* m, const int* v, int row);
 void HudBlockSet(void* unused, int* block, int value);
 void Fn8008E33C(int anim, int a, float f);
 

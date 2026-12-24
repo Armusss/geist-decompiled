@@ -166,7 +166,7 @@ int AssetFind(u32 table, u32 key);                          // 0x8007EB34
 void* FxFind(const char* name);                             // 0x80170834
 void VFree(void* p);                                        // 0x8009DA3C
 int PlayerInHost(Actor* a);                                 // 0x800A45AC
-void ActorGetMatrix(Mtx34* m, Actor* a);                    // 0x8009ED70
+void ActorGetMatrix(Mtx34* m, const Actor* a);                    // 0x8009ED70
 void TextureLoad(short* tex, int a);                        // 0x80010A58
 int Fn800F7DEC(int a, int b, int c, int d, void* e);        // 0x800F7DEC
 void Fn800F7F5C(int a, int b, int c, int d, void* e, float f); // 0x800F7F5C

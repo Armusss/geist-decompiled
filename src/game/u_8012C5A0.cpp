@@ -306,7 +306,7 @@ struct MineInfo {
     float radius;    // 0x34
 };
 
-void MtxSetEuler(Mtx34* m, Vec3* rot);
+void MtxSetEuler(Mtx34* m, const Vec3* rot);
 extern "C" void fn_800A025C(Vec3* out, void* m, int row);
 int ActorInitBase(Actor* a);
 
@@ -434,8 +434,8 @@ extern "C" int fn_8007C5C8(float dt, Vec3* pos, u32 mask);
 extern "C" void fn_8016D440(Vec3* out, Vec3* in);
 extern "C" Actor* fn_800A3990(int handle);
 extern "C" int fn_8001ED98(int* target, int radius, int (*cb)(Actor*, void*), void* ctx, void* mask);
-void PlacementToMatrix(Mtx34* m, PlaceF* place);
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void PlacementToMatrix(Mtx34* m, const PlaceF* place);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 void ActorUpdate(Actor* a, float dt);
 int ActorFn80022FD8(Actor* a);
 int MineActorTouch(Actor* self, void* p);

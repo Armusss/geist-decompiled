@@ -264,7 +264,7 @@ Vec3* PlayerGetGunVec(void* owner);
 
 unsigned long AssetFind(unsigned long table, unsigned long key);
 void ModelNodeSetup(int a, int b, int c, int d);
-void ActorGetMatrix(Mtx34* mtx, Actor* actor);
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
 unsigned long Fn80175D60(unsigned long id);
 
 // ---------------------------------------------------------------------------------------------

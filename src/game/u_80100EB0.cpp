@@ -15,8 +15,8 @@ extern "C" float fn_800A127C(float x);
 
 int AssetFind(u32 group, u32 id);
 void BoneGetMatrix(Mtx34* out, void* bone);
-void MtxGetEuler(Vec3* out, Mtx34* mtx);
-void MtxSetEuler(Mtx34* mtx, Vec3* euler);
+void MtxGetEuler(Vec3* out, const Mtx34* mtx);
+void MtxSetEuler(Mtx34* mtx, const Vec3* euler);
 void BoneSetMatrix(void* bone, Mtx34* mtx);
 void EulerNormalize(Vec3* out, Vec3* in);
 

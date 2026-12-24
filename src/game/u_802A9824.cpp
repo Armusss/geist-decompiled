@@ -189,7 +189,7 @@ int ActorPlayAnim(int handle, u32 hash, int arg);
 void ActorAimOffset2D(void* actor, float* pos, float* a, float* b);
 float OwnerValue(void* owner);
 float OwnerValue(void* owner, void* other);
-void ActorGetMatrix(Mtx34* m, Actor* actor);
+void ActorGetMatrix(Mtx34* m, const Actor* actor);
 void EulerNormalize(Vec3* dst, Vec3* src);
 
 extern "C" {
@@ -267,8 +267,8 @@ extern float lbl_804D38CC;         // gAllyPosZ
 float __fabsf(float x);
 extern "C" double __frsqrte(double);
 extern "C" float __fres(float);
-void ActorAim(int* out, Actor* a, int idx);
-void MtxGetEuler(Vec3* dst, Mtx34* m);
+void ActorAim(int* out, const Actor* a, int idx);
+void MtxGetEuler(Vec3* dst, const Mtx34* m);
 extern float lbl_804D38A0;
 extern float lbl_804D38A4;
 extern int lbl_804D38A8;

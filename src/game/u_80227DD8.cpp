@@ -52,8 +52,8 @@ extern Actor** lbl_804D5418;     // 64 slots, indexed by the low 24 bits of the 
 extern SpotTexture lbl_8049EF60;
 extern IBox lbl_8049F380;        // bounding box shared by all of them
 
-void PlacementToMatrix(Mtx34* m, PlaceF* place);
-void ActorGetMatrix(Mtx34* m, Actor* actor);
+void PlacementToMatrix(Mtx34* m, const PlaceF* place);
+void ActorGetMatrix(Mtx34* m, const Actor* actor);
 void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
 int ActorSetOwnerLayer(Actor* actor, int layer);
 void ActorUnlinkOwnerObjects(Actor* actor);

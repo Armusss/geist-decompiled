@@ -248,10 +248,10 @@ int TrailCreate(TrailDesc* desc);                                // 0x801DE960
 void TrailDestroy(int trail);                                    // 0x801DE904
 int EmitterCreate(EmitterDesc* desc);                            // 0x800D3D88
 void EmitterDestroy(int handle);                                 // 0x800D3694
-void MtxSetEuler(Mtx34* m, Vec3* rot);                           // 0x8009FAC0
+void MtxSetEuler(Mtx34* m, const Vec3* rot);                           // 0x8009FAC0
 void EulerNormalize(Vec3* in, Vec3* out);                        // 0x8016D55C
 void BoneSetMatrix(void* bone, Mtx34* m);                        // 0x800A0AC4
-void ActorGetMatrix(Mtx34* m, Actor* a);                         // 0x8009ED70
+void ActorGetMatrix(Mtx34* m, const Actor* a);                         // 0x8009ED70
 void ActorRender(Actor* a);                                      // 0x800C7CE8
 void GhostNotify(void* ghost, int a, int b);                     // 0x80154594
 void ActorRefreshHostState(Actor* actor, int a);                // 0x80022B1C

@@ -13,7 +13,7 @@
 #include "game/msg.h"
 
 struct Actor;
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 void ActorFn800231A8(Actor* a);
 void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
 void DeferAdd(int priority, Vec3* pos, void (*draw)(void*), void* arg);

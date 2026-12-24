@@ -115,7 +115,7 @@ void PSMTXConcat(Mtx34* a, Mtx34* b, Mtx34* out);
 
 void GfxSetCullMode(GXCullMode mode);
 void GfxSetCopyFilter(int mode);
-void ActorGetMatrix(Mtx34* out, Actor* actor);
+void ActorGetMatrix(Mtx34* out, const Actor* actor);
 
 void ReflectAddTime(float dt) {
     lbl_804D5160 += (int)dt;

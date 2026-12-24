@@ -78,8 +78,8 @@ void GfxSetMaterial(void* material);
 void GfxSetCullMode(GXCullMode mode);
 int Fn80080FA8(void);
 struct Actor* GetPlayer(void);
-void ActorGetMatrix(Mtx34* m, struct Actor* a);                 // 0x8009ED70
-void MtxSetEuler(Mtx34* m, Vec3* rot);                          // 0x8009FAC0
+void ActorGetMatrix(Mtx34* m, const struct Actor* a);                 // 0x8009ED70
+void MtxSetEuler(Mtx34* m, const Vec3* rot);                          // 0x8009FAC0
 int ModelAnimate(int model, char* bones, int a);                // 0x8003AA9C
 void ModelSetMatrix(int model, Mtx34* m, char* bones);          // 0x8003A66C
 void* VAlloc(int size);                                         // 0x8009DA68

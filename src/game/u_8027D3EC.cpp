@@ -341,7 +341,7 @@ extern s32 lbl_804D5548;
 extern s32 lbl_804D554C;
 
 void ActorRender(Actor* actor);
-void ActorGetMatrix(Mtx34* mtx, Actor* actor);
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
 void ActorSetPlacement(Actor* actor, PlaceF* place);
 int ActorFn80022FD8(Actor* actor);
 void PossessableUpdate(Actor* actor, f32 dt);

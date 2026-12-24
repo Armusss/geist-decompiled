@@ -304,7 +304,7 @@ struct Obj44 {
 };
 
 u32 AssetFind(u32 id, u32 mask);
-void ActorGetMatrix(Mtx34* mtx, Actor* actor);
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
 void Draw3DBeginLine(int mode, void* p, float f);
 void DrawLine(float* a, float* b, u8 c0, u8 c1, u8 c2, u8 c3, u8 c4, u8 c5,
               u8 c6, u8 c7);
@@ -742,7 +742,7 @@ extern "C" void* fn_80027A8C(float scale, int mode, Vec3* a, Vec3* b,
 extern "C" void fn_800E0E9C(Vec3i* out, Vec3i* in, int amount);
 s32 EmitterCreate(EmitterDesc* desc);
 void EmitterSetEnabled(u32 emitter, int enabled);
-void ActorAim(int* out, Actor* actor, int mode);
+void ActorAim(int* out, const Actor* actor, int mode);
 
 // Starts the scannable rail's fire-loop effect: the remote effect first, then
 // the two local emitters placed at the actor's aim points. 0x8024DBF8.

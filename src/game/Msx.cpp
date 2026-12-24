@@ -200,7 +200,7 @@ void LevelSetSky(char* name) {}
 
 extern "C" void fn_8016E764(void) {}
 
-void ActorGetMatrix(Mtx34* out, Actor* actor);
+void ActorGetMatrix(Mtx34* out, const Actor* actor);
 
 // A playing sound (0xA0 bytes); handles are (generation << 24) | slot index.
 struct SoundSlot {

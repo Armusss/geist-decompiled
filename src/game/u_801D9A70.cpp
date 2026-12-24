@@ -225,7 +225,7 @@ int AssetFind(u32 a, u32 b);
 extern "C" {
 void fn_800B1F20(Creature* c, int slot);
 void fn_800B1AB8(float a, Creature* c, int slot, int n);
-void fn_800B1DCC(Creature* c, int slot, void* cb, void* target, int n);
+void OwnerSlotAdd(void* owner, int slot, u32 callback, u32 target, u32 time);
 int SendMsg(int to, int msg, void* data);
 }
 int ActorPlayAnim(int to, u32 msg, int from);
@@ -240,7 +240,7 @@ struct QueryMsg {
 };
 
 extern "C" {
-int fn_800A87A0(Creature* c);
+int FollowLineCheck(void* self, void* target);
 u32 fn_800B1ED4(Creature* c, int slot);
 float fn_800AA050(Creature* c, void* target);
 void fn_800BBCA8(Creature* c);
@@ -264,7 +264,7 @@ int OwnerId(Owner* o);
 int PlayerInHost(Actor* player);
 int ActorAnimState(int owner, u32 anim);
 float OwnerValue(Owner* o, void* arg);
-int ActorAim(int* out, Actor* actor, int arg);
+int ActorAim(int* out, const Actor* actor, int arg);
 float ActorAimAngleToPos(void* actor, Vec3* pos);
 float ActorAngleToPos(void* actor, Vec3* pos);
 void ActorAimOffset3D(void* owner, float* pos, float* yaw, float* dist);
@@ -877,7 +877,7 @@ int CreatureStartCharge(Creature* c) {
         q.c = 0;
         SendMsg(*(int*)((u8*)c + 0x38), 0x41D, &q);
     }
-    fn_800B1DCC(c, slot, (void*)CreatureChargeCallback, target, 0x28);
+    OwnerSlotAdd(c, slot, (u32)CreatureChargeCallback, (u32)target, 0x28);
     if (c->unk220 == 4)
         c->unk220 = 0;
     return 1;
@@ -927,7 +927,7 @@ int CreatureStartShoot(void* p) {
     fn_800B261C(c, slot, who);
     if (who[0] == 0)
         return 0;
-    if (fn_800A87A0(c) == 0)
+    if (FollowLineCheck(c, who[0]) == 0)
         return 0;
     fn_800B1F20(c, slot);
     if (ActorPlayAnim(*(int*)((u8*)c + 0x38), 0x7C794AB6, *(int*)((u8*)who[0] + 0x38)) != 0)
@@ -941,7 +941,7 @@ int CreatureStartShoot(void* p) {
     ConditionUpdateBit(&c->flags270, 4, 1);
     ConditionUpdateBit(&c->flags270, 0x16, 1);
     ConditionUpdateBit(&c->flags270, 9, 1);
-    fn_800B1DCC(c, slot, (void*)CreatureShootCallback, who[0], 0x3C);
+    OwnerSlotAdd(c, slot, (u32)CreatureShootCallback, (u32)who[0], 0x3C);
     if (c->unk220 == 4)
         c->unk220 = 0;
     return 1;
@@ -1271,7 +1271,7 @@ int CreatureStartSeek(void* p) {
     ConditionUpdateBit(&c->flags270, 3, 1);
     ConditionUpdateBit(&c->flags270, 0x16, 1);
     FollowSetTargetObj(&c->flags270, who[0]);
-    fn_800B1DCC(c, slot, (void*)CreatureSeekCallback, who[0], 0x50);
+    OwnerSlotAdd(c, slot, (u32)CreatureSeekCallback, (u32)who[0], 0x50);
     fn_800B1AB8(-1.0f, c, slot, 3);
     fn_800DDA24(*(int*)((u8*)c + 0x38), 4);
     if (c->unk220 == 4)

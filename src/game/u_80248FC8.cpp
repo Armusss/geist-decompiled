@@ -148,10 +148,10 @@ void fn_80090974(int h, int n, int v, float f, int m, int (*cb)(int, void*), Act
 void fn_8008DE4C(int a, int b, int c, int d);
 }
 extern void RangeResetFields(void* p);
-extern void ActorGetMatrix(Mtx34* m, Actor* a);
-extern void MtxSetEuler(Mtx34* m, Vec3* e);
-extern void MtxGetEuler(Vec3* e, Mtx34* m);
-extern void PlacementToMatrix(Mtx34* m, PlaceF* place);
+extern void ActorGetMatrix(Mtx34* m, const Actor* a);
+extern void MtxSetEuler(Mtx34* m, const Vec3* e);
+extern void MtxGetEuler(Vec3* e, const Mtx34* m);
+extern void PlacementToMatrix(Mtx34* m, const PlaceF* place);
 extern void ModelSetMatrix(int model, Mtx34* m, char* pose);
 extern void BoneGetMatrix(Mtx34* m, void* p);
 extern void EulerNormalize(Vec3* dst, Vec3* src);

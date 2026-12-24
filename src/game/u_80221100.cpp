@@ -114,13 +114,13 @@ void fn_8028B2D4(BeeList* list);
 }
 
 int PlayerInHost(Actor* actor);
-void ActorAim(int* out, Actor* actor, int flag);
+void ActorAim(int* out, const Actor* actor, int flag);
 void ActorRender(Actor* actor);
 void TrailDestroy(int trail);
 void VFree(void* p);
 void* VAlloc(int size);
 void ActorPlayAnim(int handle, u32 anim, int arg);
-void ActorGetMatrix(Mtx34* out, Actor* actor);
+void ActorGetMatrix(Mtx34* out, const Actor* actor);
 void Vec3Set(Vec3* v, float x, float y, float z);
 struct Box;
 int ModelBoneHitSphere(Vec3* from, Vec3* to, Box* box, Mtx34* mtx, Vec3* pos, Vec3* normal);

@@ -920,9 +920,9 @@ struct PlaceF;
 int ModelBoneCount(int model);
 char* ModelAnimate(int model, char* anim, int flag);
 void AnimApply(int slots, char* anim, int animData, int boneCount);
-void PlacementToMatrix(Mtx34* mtx, PlaceF* place);
+void PlacementToMatrix(Mtx34* mtx, const PlaceF* place);
 int PlayerInHost(Actor* actor);
-void ActorGetMatrix(Mtx34* out, Actor* actor);
+void ActorGetMatrix(Mtx34* out, const Actor* actor);
 void ModelSetMatrix(int model, Mtx34* mtx, char* anim);
 void ActorRelinkOwners(Actor* actor);
 void SplineQuatRotateRamp(float* anim, float value, int boneA, int boneB,
@@ -1534,7 +1534,7 @@ void PlayerGunFxUpdate(float dt, void* owner)
 }
 
 void* OwnerGetInfo(u32);
-void ActorAim(int*, Actor*, int);
+void ActorAim(int*, const Actor*, int);
 void DebugPrintf(const char* fmt, ...);
 extern "C" int fn_8001ACD4(void*, float*, float*, float*, float*, float*, u32,
                            u32 (*)(int*, float*), void*);
@@ -3902,7 +3902,7 @@ extern "C" int fn_80073E80(u8* p)
 }
 
 extern "C" float fn_800A1418(float degrees);
-void MtxSetEuler(Mtx34* mtx, Vec3* euler);
+void MtxSetEuler(Mtx34* mtx, const Vec3* euler);
 
 // The owner's 0x407 message: damage.
 struct PlayerDamageMsg
@@ -4364,7 +4364,7 @@ extern "C" void fn_80074018(u8* p, int mode, float dt)
 
 int ActorPlayAnim(int actor, unsigned long anim, int arg);
 void EulerNormalize(Vec3* out, Vec3* in);
-void MtxGetEuler(Vec3* euler, Mtx34* mtx);
+void MtxGetEuler(Vec3* euler, const Mtx34* mtx);
 void WeatherSetF98(float value);
 float fn_80017084(float value);
 extern "C" float fn_800A1394(float degrees);
@@ -5450,7 +5450,7 @@ int PlayerGunVecNonZero(void* owner)
 extern "C" int fn_800F7C64(void*, unsigned long);
 extern "C" int fn_800FC3B8(int);
 int PlayerInHost(Actor* actor);
-void ActorGetMatrix(Mtx34* out, Actor* actor);
+void ActorGetMatrix(Mtx34* out, const Actor* actor);
 extern "C" void fn_800A0030(void*, void*, void*);
 
 // The player's local motion (the motion vector run through its matrix) as a fraction of the motion set's

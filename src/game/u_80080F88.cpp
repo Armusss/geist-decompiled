@@ -147,7 +147,7 @@ struct Actor {
 char* ModelAnimate(int model, char* boneMap, int arg);
 void ModelSetMatrix(int model, Mtx34* mtx, char* data);
 
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 int HookFalse0(void);
 
 extern float lbl_804D6820;

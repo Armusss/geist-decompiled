@@ -299,10 +299,10 @@ extern "C" int fn_80088F0C(int, int);
 extern "C" int fn_80088E68(int, int);
 int Rand();
 extern "C" int fn_800E0DBC(int*);
-void ActorGetMatrix(Mtx34*, Actor*);
+void ActorGetMatrix(Mtx34*, const Actor*);
 extern "C" void fn_8016D864(void*, void*);
 extern "C" int fn_80018674(void*, Mtx34*, void*, Mtx34*);
-int ActorAim(int*, Actor*, int);
+int ActorAim(int*, const Actor*, int);
 extern "C" int stricmp(const char*, const char*);
 void DebugPrintf(const char*, ...);
 

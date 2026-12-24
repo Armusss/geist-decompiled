@@ -166,7 +166,7 @@ extern "C" float fabsf(float x);
 extern "C" void fn_800E1098(float* out, const float* in, float scale);
 extern "C" void fn_800A02C0(void* record, float* row, int index);
 
-void ActorGetMatrix(Mtx34* out, Actor* actor);
+void ActorGetMatrix(Mtx34* out, const Actor* actor);
 
 
 // Placeholder name kept: called from other units. Allocates one of the first eight

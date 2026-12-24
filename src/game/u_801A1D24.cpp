@@ -157,9 +157,9 @@ void* PoolAlloc(void* pool, int size, void* used, int count); // 0x800249A8
 void PoolFree(void* p, void* pool, int size, void* used);    // 0x80024978
 extern "C" int SendMsg(int target, int msg, void* data);                // 0x800265D4
 int AssetFind(u32 bank, u32 key);                            // 0x8007EB34
-void ActorGetMatrix(Mtx34* m, Actor* a);                     // 0x8009ED70
-void PlacementToMatrix(Mtx34* m, PlaceF* p);                 // 0x8009EF04
-void MtxSetEuler(Mtx34* m, Vec3* rot);                       // 0x8009FAC0
+void ActorGetMatrix(Mtx34* m, const Actor* a);                     // 0x8009ED70
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);                 // 0x8009EF04
+void MtxSetEuler(Mtx34* m, const Vec3* rot);                       // 0x8009FAC0
 int ActorPlayAnim(int handle, u32 anim, int arg);            // 0x800C5654
 void ActorUpdate(Actor* a, float dt);                        // 0x800E48A0
 int ActorDefaultMsg(Actor* actor, int msg, void* data, int arg); // 0x800E4C64

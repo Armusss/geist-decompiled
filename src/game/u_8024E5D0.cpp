@@ -1554,14 +1554,14 @@ struct HostPlace {
     float z;            // 0x18
 };
 
-void PlacementToMatrix(Mtx34* mtx, PlaceF* place);
+void PlacementToMatrix(Mtx34* mtx, const PlaceF* place);
 void ModelSetMatrix(int model, Mtx34* mtx, char* bone);
 int ModelAnimate(int model, char* bone, int flag);
 void AnimApply(int handle, char* bone, int anim, int arg);
 void BoneGetMatrix(Mtx34* mtx, void* bone);
-void ActorGetMatrix(Mtx34* mtx, Actor* actor);
-void MtxGetEuler(Vec3* euler, Mtx34* mtx);
-void MtxSetEuler(Mtx34* mtx, Vec3* euler);
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
+void MtxGetEuler(Vec3* euler, const Mtx34* mtx);
+void MtxSetEuler(Mtx34* mtx, const Vec3* euler);
 void EulerNormalize(Vec3* a, Vec3* b);
 extern "C" void fn_800913EC(int handle, float value, Vec3* out);
 extern "C" float fn_800CC308(void* actor, int a, int b, int c, int d);

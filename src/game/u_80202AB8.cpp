@@ -89,7 +89,7 @@ struct Actor {
     s32 unk2740;
 };
 
-void ActorGetMatrix(Mtx34* out, Actor* actor);
+void ActorGetMatrix(Mtx34* out, const Actor* actor);
 struct Box;
 int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 int ModelBoneHitNearest(int a, int b, int handle, int asset, int* out, Vec3* v0, Vec3* v1,
@@ -172,7 +172,7 @@ extern "C" void fn_800E48A0(f32 value, Actor* actor);
 
 extern void ActorUpdate(Actor* actor, float dt);
 extern int ActorPlayAnim(int id, u32 anim, int flag);
-extern void ActorAim(int* out, Actor* actor, int angle);
+extern void ActorAim(int* out, const Actor* actor, int angle);
 extern Actor* GetPlayer();
 extern int PlayerInHost(Actor* actor);
 extern void Fn8008E33C(int a, int b, float c);

@@ -254,9 +254,9 @@ extern "C" void fn_8009EC5C(int* out, int* in)
 #pragma auto_inline off
 // Convert an actor's fixed-point 3x4 matrix to floating point. The rotation
 // part is scaled out of Q12; the translation row is already integral.
-void ActorGetMatrix(Mtx34* mtx, Actor* actor)
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor)
 {
-    ActorMtx* src = (ActorMtx*)actor;
+    const ActorMtx* src = (const ActorMtx*)actor;
 
     mtx->m[0] = (1.0f / 4096.0f) * (float)src->m[0];
     mtx->m[1] = (1.0f / 4096.0f) * (float)src->m[1];
@@ -278,10 +278,10 @@ void ActorGetMatrix(Mtx34* mtx, Actor* actor)
 // is already integral and copied through.
 // Retail calls this out of line from fn_800A6198.
 #pragma auto_inline off
-void PlacementToMatrix(Mtx34* mtx, PlaceF* place)
+void PlacementToMatrix(Mtx34* mtx, const PlaceF* place)
 {
     int* dst = (int*)mtx;
-    float* src = (float*)place;
+    const float* src = (const float*)place;
 
     dst[0] = (int)(4096.0f * src[0]);
     dst[1] = (int)(4096.0f * src[1]);
@@ -479,9 +479,9 @@ extern "C" void fn_8009F6E4(int* out, const Actor* actor)
 
 // Copy one 3-word row of an actor's fixed-point 3x4 matrix into a vector. The
 // row index is in words (three) per step of twelve bytes.
-void ActorAim(int* out, Actor* actor, int row)
+void ActorAim(int* out, const Actor* actor, int row)
 {
-    ActorMtx* m = (ActorMtx*)actor;
+    const ActorMtx* m = (const ActorMtx*)actor;
 
     out[0] = m->m[row * 3];
     out[1] = m->m[row * 3 + 1];
@@ -498,7 +498,7 @@ extern "C" void fn_8009F724(int* m, const int* v, int col)
 }
 
 // Copies three words of v into row `row` of the 3x3 integer matrix m.
-void Mtx3SetRow(int* m, int* v, int row)
+void Mtx3SetRow(int* m, const int* v, int row)
 {
     m[row * 3] = v[0];
     m[row * 3 + 1] = v[1];
@@ -599,7 +599,7 @@ static inline void SetAnglePair(float* sc, float a, float b)
 // of angles is turned into sines and cosines by one call to fn_800A0FC4: the
 // first two words hold the angles on entry and become their sines, followed by
 // their cosines. The (z, x) pair is evaluated together with the (y, 0) pair.
-void MtxSetEuler(Mtx34* m, Vec3* euler)
+void MtxSetEuler(Mtx34* m, const Vec3* euler)
 {
     float y0[4];
     float zx[4];
@@ -640,7 +640,7 @@ extern "C" float fn_800A1128(float y, float x);  // atan2
 // Extract the Euler angles (x = pitch, y = yaw, z = roll) from a row-major 3x4
 // float rotation matrix. m[5] is the sine of the pitch; the two gimbal cases
 // pin z and derive y from the first row instead.
-void MtxGetEuler(Vec3* angles, Mtx34* mtx)
+void MtxGetEuler(Vec3* angles, const Mtx34* mtx)
 {
     if (mtx->m[5] < 1.0f) {
         if (mtx->m[5] > -1.0f) {
@@ -1018,9 +1018,9 @@ extern "C" void fn_800A089C(int* out, const int* q)
 // Build the 3x4 world matrix of a bone from its orientation quaternion and
 // position: the 3x3 rotation part comes from the quaternion, the translation
 // row is copied straight from the position.
-void BoneWorldMatrix(Mtx34* m, Bone* bone, float* pos)
+void BoneWorldMatrix(Mtx34* m, const Bone* bone, const float* pos)
 {
-    float* q = (float*)bone;
+    const float* q = (const float*)bone;
     float x = q[0];
     float y = q[1];
     float z = q[2];
@@ -1109,7 +1109,7 @@ void BoneSetMatrix(void* outQuat, Mtx34* m)
     PSQUATNormalize(q, q);
 }
 
-extern "C" void PSQUATMultiply(float* qa, float* qb, float* qr);
+extern "C" void PSQUATMultiply(const float* qa, const float* qb, float* qr);
 
 static inline void SetQuat(float* q, float x, float y, float z, float w)
 {
@@ -1120,7 +1120,7 @@ static inline void SetQuat(float* q, float x, float y, float z, float w)
 }
 
 // Rotate a vector by a quaternion: out = q * (v, 0) * conj(q).
-void QuatRotateVec(Vec3* out, float* q, Vec3* v)
+void QuatRotateVec(Vec3* out, const float* q, const Vec3* v)
 {
     float tmp[4];
     float p[4];
@@ -1142,7 +1142,7 @@ void QuatRotateVec(Vec3* out, float* q, Vec3* v)
 
 // Rotate a vector by a quaternion whose conjugate is normalized first:
 // out = q * (v, 0) * conj(q / |q|).
-void QuatRotateVecNorm(Vec3* out, float* q, Vec3* v)
+void QuatRotateVecNorm(Vec3* out, const float* q, const Vec3* v)
 {
     float tmp[4];
     float p[4];

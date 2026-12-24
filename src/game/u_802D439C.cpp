@@ -158,7 +158,7 @@ void VFree(void* ptr);
 void* AssetFind(u32 a, u32 b);
 void* FxFind(const char* name);
 extern "C" void FxStart(void* fx, int a, int b);
-void ActorGetMatrix(Mtx34* mtx, Actor* actor);
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
 void BoneGetMatrix(Mtx34* mtx, void* quat);
 
 static const Vec3 sZero = {0.0f, 0.0f, 0.0f};

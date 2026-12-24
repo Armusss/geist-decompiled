@@ -414,8 +414,8 @@ extern "C" int fn_80116E08(Actor* a);
 extern "C" int fn_800E0DBC(void* v);
 
 struct Actor;
-void ActorGetMatrix(Mtx34* mtx, Actor* actor);
-void MtxGetEuler(Vec3* out, Mtx34* mtx);
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
+void MtxGetEuler(Vec3* out, const Mtx34* mtx);
 void EulerNormalize(Vec3* out, Vec3* in);
 void Vec3Set(Vec3* v, float x, float y, float z);
 float ActorAngleToPos(void* self, Vec3* pos);
@@ -717,7 +717,7 @@ int EnemyHitFilter(HitQuery* q, int* out) {
     return 2;
 }
 
-void PlacementToMatrix(Mtx34* m, PlaceF* place);
+void PlacementToMatrix(Mtx34* m, const PlaceF* place);
 void FollowSetTargetVec(void* follow, Vec3* vec);
 extern "C" int fn_80117FB4(void);
 extern "C" void fn_800E1098(Vec3* out, Vec3* in, float length);

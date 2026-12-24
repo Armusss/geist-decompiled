@@ -185,7 +185,7 @@ bool fn_8029A5E4(const void* type, void* proj) {
 //@@end
 //@@8029A8BC
 struct Actor;
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 extern "C" void fn_8003F15C(int model, Mtx34* m, int a, int b, int c, float t);
 extern "C" void fn_8029A8BC(void* self, Projectile* o);
 void fn_8029A8BC(void* self, Projectile* o) {

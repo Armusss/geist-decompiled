@@ -114,8 +114,8 @@ u8* ModelAnimate(int model, char* anim, int mode);
 int ModelBoneCount(int model);
 void AnimApply(int model, char* anim, int frame, int bones);
 void ModelSetMatrix(int model, Mtx34* mtx, char* anim);
-void ActorGetMatrix(Mtx34* out, Actor* actor);
-void MtxSetEuler(Mtx34* mtx, Vec3* euler);
+void ActorGetMatrix(Mtx34* out, const Actor* actor);
+void MtxSetEuler(Mtx34* mtx, const Vec3* euler);
 void BoneSetMatrix(void* out, Mtx34* mtx);
 extern "C" void PSQUATMultiply(void* a, void* b, void* out);
 

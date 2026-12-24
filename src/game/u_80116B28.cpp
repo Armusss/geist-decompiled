@@ -295,7 +295,7 @@ int OwnerId(Owner* owner);
 void VecSwapXY2(IVec3* dst, IVec3* src);
 void VecToAngles(IVec3* dst, const IVec3* src);
 void MemCopyVec3(float* dst, float* src);
-void ActorAim(int* out, Actor* actor, int flag);
+void ActorAim(int* out, const Actor* actor, int flag);
 void ModelNodeSetup(int a, int b, int c, int d);
 int PlayerTeam(int handle);
 void ActorPlayAnim(int handle, unsigned long anim, int target);

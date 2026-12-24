@@ -164,7 +164,7 @@ void fn_8009F7A8(Mtx34* out, Vec3* dir);
 void fn_800E1098(double scale, Vec3* in, Vec3* out);
 int fn_800C7E80(Vec3* pos);
 }
-void MtxGetEuler(Vec3* out, Mtx34* m);
+void MtxGetEuler(Vec3* out, const Mtx34* m);
 
 void VFree(void* p);
 extern "C" {
@@ -310,12 +310,12 @@ int fn_8008EA9C(int anim, int a);
 double fn_800CC2D0(Boss* b, int a, int c, int d);
 void fn_800A0168(void* a, void* b);
 void fn_800A0030(void* out, void* a, void* b);
-void ActorGetMatrix(Mtx34* m, Boss* a);
+void ActorGetMatrix(Mtx34* m, const Boss* a);
 }
 void Vec3Set(Vec3* v, float x, float y, float z);
-void PlacementToMatrix(Mtx34* m, PlaceF* p);
-void MtxSetEuler(Mtx34* m, Vec3* rot);
-void MtxGetEuler(Vec3* out, Mtx34* m);
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);
+void MtxSetEuler(Mtx34* m, const Vec3* rot);
+void MtxGetEuler(Vec3* out, const Mtx34* m);
 void ModelSetMatrix(int model, Mtx34* m, char* bone);
 void EulerNormalize(Vec3* a, Vec3* b);
 void BoneGetMatrix(Mtx34* m, void* b);

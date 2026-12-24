@@ -139,7 +139,7 @@ struct DamageMsg {
     int result;           // 0x58: set to 1 by the target to deflect the projectile
 };
 
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 int ModelBoneCount(int model);
 unsigned char* ModelAnimate(int model, char* bones, int a);
 void ModelSetMatrix(int model, Mtx34* m, char* bones);
@@ -151,8 +151,8 @@ int VarFindInt(unsigned long group, unsigned long def, unsigned long name);
 int PlayerInHost(Actor* a);
 int HandleToPlayer(int handle);
 int PlayerTeam(int player);
-void MtxSetEuler(Mtx34* m, Vec3* rot);                          // 0x8009FAC0
-void PlacementToMatrix(Mtx34* m, PlaceF* p);                    // 0x8009EF04
+void MtxSetEuler(Mtx34* m, const Vec3* rot);                          // 0x8009FAC0
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);                    // 0x8009EF04
 int ClockEmitParticlePageFromInts(int* a, int* b, int type, void* owner); // 0x802899B8
 
 extern "C" {

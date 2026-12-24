@@ -131,7 +131,7 @@ void VFree(void* p);                                // 0x8009DA3C
 int HasCondition(void* conditions, int which);      // 0x800A7AC4
 int AssetFind(u32 bank, u32 name);                  // 0x8007EB34
 Target* OwnerGetInfo(u32 handle);                   // 0x8002394C
-void ActorAim(int* out, Actor* actor, int flag);    // 0x8009F700
+void ActorAim(int* out, const Actor* actor, int flag);    // 0x8009F700
 int ActorPlayAnim(int owner, u32 anim, int arg);    // 0x800C5654
 
 // Still-unnamed helpers.
