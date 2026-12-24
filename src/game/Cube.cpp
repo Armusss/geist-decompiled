@@ -804,10 +804,11 @@ extern int lbl_804D4078;
 
 struct CameraState {
     u8 pad0[0x64];
-    Mtx pos;      // 0x64
-    Mtx nrm;      // 0xA4 (stride 0x40)
+    Mtx44 pos;       // 0x64: view matrix
+    Mtx nrm;         // 0xA4 (stride 0x40)
     u8 pad_[0xE4 - 0xA4 - sizeof(Mtx)];
-    Mtx44 proj;   // 0xE4
+    Mtx44 proj;      // 0xE4
+    float frustum[1];  // 0x124: written by ViewFrustumUpdate
 };
 extern CameraState lbl_803CFF80;
 
@@ -1534,6 +1535,28 @@ int fn_801D89A4(int mode);
 void fn_8003DCBC(int value);
 }
 
+// Loads the current fog settings into GX. Retail has this same block in fn_800094D8 and fn_800098B8.
+static inline void FogLoad() {
+    if (lbl_804D252C != 0) {
+        GXColor color = *(GXColor*)lbl_804D4040;
+        GXSetFog(GX_FOG_LIN, lbl_804D2538, lbl_804D253C, 8.0f, 48000.0f + lbl_804D2534, color);
+        lbl_804D406C = 0;
+        if (lbl_804D254C < 0.25f) {
+            TevSetLevel(3);
+        } else if (lbl_804D254C < 0.75f) {
+            TevSetLevel(0);
+        } else if (lbl_804D254C < 1.25f) {
+            TevSetLevel(1);
+        } else {
+            TevSetLevel(2);
+        }
+    } else {
+        GXSetFog(GX_FOG_NONE, 0.0f, 0.0f, 0.0f, 0.0f, lbl_804D2528);
+        lbl_804D406C = 0;
+        TevSetLevel(1);
+    }
+}
+
 // GfxSetting: gets (value -2) or sets one of the renderer's settings.
 extern "C" int fn_800094D8(int id, int value) {
     switch (id) {
@@ -1552,24 +1575,7 @@ extern "C" int fn_800094D8(int id, int value) {
         {
             u8 on = value != 0 && lbl_804D2578 != 0;
             lbl_804D252C = on != 0;
-            if (on != 0) {
-                GXColor color = *(GXColor*)lbl_804D4040;
-                GXSetFog(GX_FOG_LIN, lbl_804D2538, lbl_804D253C, 8.0f, 48000.0f + lbl_804D2534, color);
-                lbl_804D406C = 0;
-                if (lbl_804D254C < 0.25f) {
-                    TevSetLevel(3);
-                } else if (lbl_804D254C < 0.75f) {
-                    TevSetLevel(0);
-                } else if (lbl_804D254C < 1.25f) {
-                    TevSetLevel(1);
-                } else {
-                    TevSetLevel(2);
-                }
-            } else {
-                GXSetFog(GX_FOG_NONE, 0.0f, 0.0f, 0.0f, 0.0f, lbl_804D2528);
-                lbl_804D406C = 0;
-                TevSetLevel(1);
-            }
+            FogLoad();
         }
         break;
     case 8:
@@ -1612,7 +1618,99 @@ extern "C" int fn_800094D8(int id, int value) {
     }
     return 0;
 }
-// TODO (not drafted yet, 0x558 bytes at 0x800098B8): fn_800098B8
+// Camera placement handed to fn_800098B8.
+struct CameraView {
+    Vec right;    // 0x00
+    Vec forward;  // 0x0C
+    Vec up;       // 0x18
+    Vec pos;      // 0x24
+};
+
+// C stand-in for the shared VecNormalize block (include/game/vecnorm.h), which may only be used once the whole
+// unit matches (retail uses ps_rsqrte/ps_res here); copied from u_80068004.
+static inline void VecNormalizeC(Vec* dst, const Vec* src) {
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+    }
+}
+
+void FxSetScrollPoints(float* from, float* to);
+void ViewFrustumUpdate(float* out, const Vec* eye, const Vec* side, const Vec* fwd, float angle, float fov,
+                       float nearDist, float farDist);
+struct ShadowLightInfo;
+void ShadowSetLight(ShadowLightInfo* info);
+void TurfSetDef(int huntArg, int* def);
+void ModelSaveBlockB(int* src);
+void DeferSetEye(Vec* eye);
+extern float lbl_804D2544;
+
+// Builds the view and projection matrices for a camera, reloads fog and matrices, and passes the camera on to the
+// frustum, shadow, turf, model and defer code.
+extern "C" void fn_800098B8(CameraView* view) {
+    CameraState* c = &lbl_803CFF80;
+    CameraView v = *view;
+    Vec right, up, dir, pos, eye;
+
+    dir = v.forward;
+    FxSetScrollPoints(&dir.x, &v.pos.x);
+    right = v.right;
+    up = v.up;
+    dir.x = -v.forward.x;
+    dir.y = -v.forward.y;
+    dir.z = -v.forward.z;
+    pos = v.pos;
+    c->pos[0][0] = right.x;
+    c->pos[0][1] = right.y;
+    c->pos[0][2] = right.z;
+    c->pos[0][3] = -PSVECDotProduct(&right, &pos);
+    c->pos[1][0] = up.x;
+    c->pos[1][1] = up.y;
+    c->pos[1][2] = up.z;
+    c->pos[1][3] = -PSVECDotProduct(&up, &pos);
+    c->pos[2][0] = dir.x;
+    c->pos[2][1] = dir.y;
+    c->pos[2][2] = dir.z;
+    c->pos[2][3] = -PSVECDotProduct(&dir, &pos);
+    c->pos[3][0] = 0.0f;
+    c->pos[3][1] = 0.0f;
+    c->pos[3][2] = 0.0f;
+    c->pos[3][3] = 1.0f;
+    C_MTXPerspective(c->proj, lbl_804D2540, gAspectScale, 8.0f, 48000.0f + lbl_804D2534);
+    if (lbl_804D2534 > 500000.0f) {
+        PSMTXScaleApply(c->proj, c->proj, 1.0f, 1.0f, 3.0f);
+    }
+    GXSetProjection(c->proj, GX_PERSPECTIVE);
+    FogLoad();
+    GXLoadPosMtxImm(c->pos, 0);
+    GXSetCurrentMtx(0);
+    lbl_804D4038 = 0;
+    PSMTXInvXpose(c->pos, c->nrm);
+    GXLoadNrmMtxImm(c->nrm, 0);
+    eye = view->pos;
+    up = v.up;
+    dir = v.forward;
+    VecNormalizeC(&up, &up);
+    VecNormalizeC(&dir, &dir);
+    ViewFrustumUpdate(c->frustum, &eye, &up, &dir, lbl_804D2540 + 20.0f, gAspectScale, 8.0f,
+                      48000.0f + lbl_804D2534 - 1.0f);
+    ShadowSetLight((ShadowLightInfo*)c->frustum);
+    TurfSetDef((int)c->frustum, (int*)&v.right);
+    ModelSaveBlockB((int*)&v.right);
+    DeferSetEye(&eye);
+}
 // TODO (not drafted yet, 0x148 bytes at 0x80009EE0): GfxFrameBegin__Fv
 // TODO (not drafted yet, 0x9B8 bytes at 0x8000A028): GfxFrameSwap__Fv
 // SystemPoll: the reset-button check other modules call while busy.
