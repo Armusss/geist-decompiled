@@ -51,21 +51,26 @@ struct Actor {
     /*0x8C*/ f32 unk8C;
     /*0x90*/ f32 unk90;
     /*0x94*/ f32 unk94;
-    /*0x98*/ u8 unk98[0xB4 - 0x98];
+    /*0x98*/ f32 targetColor[4];  // faded to over colorTime (unk94)
+    /*0xA8*/ u8 unkA8[0xB4 - 0xA8];
     /*0xB4*/ f32 sphere[3];
     /*0xC0*/ f32 dir[3];
     /*0xCC*/ f32 color[4];
     /*0xDC*/ f32 savedColor[4];
     /*0xEC*/ u8 level;
     /*0xED*/ u8 maxLevel;
-    /*0xEE*/ u16 index;
+    /*0xEE*/ s16 index;
     /*0xF0*/ f32 rate;
     /*0xF4*/ u8 unkF4[0xF8 - 0xF4];
     /*0xF8*/ f32 fieldF8;
     /*0xFC*/ f32 radius;
     /*0x100*/ f32 field100;
     /*0x104*/ f32 field104;
-    /*0x108*/ u8 unk108[0x1BC - 0x108];
+    /*0x108*/ u8 bone[0x118 - 0x108];  // bone record read by AnimApply/BoneGetMatrix when unk7C is set
+    /*0x118*/ Vec3 bonePos;
+    /*0x124*/ u8 unk124[0x154 - 0x124];
+    /*0x154*/ PlaceF offset;
+    /*0x184*/ u8 unk184[0x1BC - 0x184];
     /*0x1BC*/ s32 field1BC;
     /*0x1C0*/ s32 field1C0;
     /*0x1C4*/ u32 selection;
@@ -177,7 +182,7 @@ void fn_8016D864(Vec3* out, void* in);
 void fn_8021284C(u32);
 void fn_80029F4C(Actor* a, void* pos);
 void fn_800277E0(int id, float* pos, void* pos2, float* color, int* delay, float* extra);
-void fn_8002828C(float dt, Actor* a, int b, int c);
+int fn_8002828C(float dt, Actor* a, int b, PlaceF* place);
 void fn_80028A98(int index);
 void fn_80029080(int msg, void* data);
 float fn_800A109C(float value);
@@ -188,6 +193,10 @@ void fn_800A02C0(Mtx34* m, Vec3* v, int column);
 extern "C" void fn_80026680(int, ChunkHandler, void*);
 extern "C" void fn_80026660(int, MsgHandler, void*);
 int fn_80112188(void* p);
+void fn_800913EC(double dt, int handle, void* out);
+int fn_8008EA9C(int handle, int flag);
+void fn_8009FC6C(Mtx34* out, Mtx34* a, Mtx34* b);
+float fn_802A2080(void);
 }
 void VFree(void* p);
 void* VAlloc(int size);
@@ -209,6 +218,9 @@ void ObjSendC00(void* object, int value);
 int SelectionSetTest(u32 set);
 int AssetFind(u32 type, u32 id);
 void PlacementToMatrix(Mtx34* m, PlaceF* p);
+float fn_80017084(float angle);
+void AnimApply(int anim, char* bones, int a, int count);
+void BoneGetMatrix(Mtx34* m, void* bone);
 
 static inline int Clamp(int v, int lo, int hi) {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -743,6 +755,164 @@ int ActorsUpdate(float dt) {
         }
     }
     lbl_804D4298 += (int)dt;
+    return 1;
+}
+
+// 0x8002828C: per-frame update of one light: run its timed effects, follow its bone or placement, and refresh
+// its render record
+extern "C" int fn_8002828C(float dt, Actor* a, int unused, PlaceF* place) {
+    if (a->flags & 2) {
+        int index = a - lbl_804D4280;
+        if (index < 0 || index >= lbl_804D4288) {
+            return 0;
+        }
+        if (!(a->actorFlags & 0x20000)) {
+            dt *= fn_802A2080();
+        }
+        if (a->flags & 0x400) {
+            if (dt >= a->unk94) {
+                a->color[0] = a->targetColor[0];
+                a->color[1] = a->targetColor[1];
+                a->color[2] = a->targetColor[2];
+                a->color[3] = a->targetColor[3];
+                a->flags &= ~0x400;
+            } else {
+                float t = dt / a->unk94;
+                a->color[0] += (a->targetColor[0] - a->color[0]) * t;
+                a->color[1] += (a->targetColor[1] - a->color[1]) * t;
+                a->color[2] += (a->targetColor[2] - a->color[2]) * t;
+                a->color[3] += (a->targetColor[3] - a->color[3]) * t;
+                a->unk94 -= dt;
+            }
+            a->flags |= 0x20000000;
+        }
+        if (a->flags & 0x800) {
+            if (dt >= a->unk84) {
+                a->field74 = a->unk88;
+                a->flags &= ~0x800;
+            } else {
+                a->field74 += (a->unk88 - a->field74) * dt / a->unk84;
+                a->unk84 -= dt;
+            }
+            a->flags |= 0x60000000;
+        }
+        if (a->flags & 0x1000) {
+            if (dt >= a->unk8C) {
+                a->field78 = a->unk90;
+                a->flags &= ~0x1000;
+            } else {
+                a->field78 += (a->unk90 - a->field78) * dt / a->unk8C;
+                a->unk8C -= dt;
+            }
+            a->flags |= 0x60000000;
+        }
+        if (a->flags & 0x40) {
+            float s = fn_80017084((float)lbl_804D4298 * a->rate / 4096.0f + (float)(a->index << 11));
+            float k;
+            if (a->flags & 0x2000) {
+                k = (s <= 0.0f) ? 0.0f : 1.0f;
+            } else {
+                k = 0.01f * a->level + 0.5f * (1.0f + s) * (0.01f * (a->maxLevel - a->level));
+            }
+            a->color[0] = a->savedColor[0] * k;
+            a->color[1] = a->savedColor[1] * k;
+            a->color[2] = a->savedColor[2] * k;
+            a->color[3] = 1.0f;
+            a->flags |= 0x20000000;
+        }
+        if (a->unk7C != -1 && (fn_800913EC(dt, a->unk7C, 0), fn_8008EA9C(a->unk7C, 0)) != 0) {
+            Mtx34 m;
+            PlaceF bone;
+            AnimApply(a->unk7C, (char*)a->bone, 0, 1);
+            BoneGetMatrix((Mtx34*)&bone, a->bone);
+            bone.pos.x = a->bonePos.x;
+            bone.pos.y = a->bonePos.y;
+            bone.pos.z = a->bonePos.z;
+            if (a->flags & 0x100) {
+                if (place != 0) {
+                    a->offset = *place;
+                }
+                // m is never set and its result is never read; retail does the same.
+                fn_8009FC6C(&m, &m, (Mtx34*)&a->offset);
+            }
+            PlacementToMatrix((Mtx34*)a, &bone);
+            a->flags |= 0x60000000;
+        } else if (place != 0) {
+            PlacementToMatrix((Mtx34*)a, place);
+            a->flags |= 0x60000000;
+        }
+        if (a->flags & 0x20000000) {
+            a->flags &= ~0x20000000;
+            {
+                Actor* b = &lbl_804D4280[index];
+                LightRender* r = &lbl_804D4284[index];
+                b->field78 = Clamp(b->field78, 0.0f, 90.0f);
+                if (b->field78 > 0.0f) {
+                    r->invCone = 1.0f / b->field78;
+                } else {
+                    r->invCone = 1.0f;
+                }
+            }
+            {
+                LightRender* r = &lbl_804D4284[index];
+                r->luma = GfxLuma(lbl_804D4280[index].color);
+            }
+            {
+                Actor* b = &lbl_804D4280[index];
+                LightRender* r = &lbl_804D4284[index];
+                r->params.type = b->owner;
+                r->params.radius = b->field74;
+                r->params.cone = b->field78;
+                r->params.flag = (b->flags >> 7) & 1;
+                r->params.color[0] = b->color[0];
+                r->params.color[1] = b->color[1];
+                r->params.color[2] = b->color[2];
+                r->params.color[3] = b->color[3];
+                r->params.pos[0] = b->sphere[0];
+                r->params.pos[1] = b->sphere[1];
+                r->params.pos[2] = b->sphere[2];
+                r->params.dir[0] = b->dir[0];
+                r->params.dir[1] = b->dir[1];
+                r->params.dir[2] = b->dir[2];
+            }
+            if (a->flags & 0x40000000) {
+                int aim[3];
+                int radius;
+
+                a->sphere[0] = (float)a->ipos[0];
+                a->sphere[1] = (float)a->ipos[1];
+                a->sphere[2] = (float)a->ipos[2];
+                ActorAim(aim, a, 2);
+                aim[0] = -aim[0];
+                aim[1] = -aim[1];
+                aim[2] = -aim[2];
+                a->dir[0] = 0.000244140625f * aim[0];
+                a->dir[1] = 0.000244140625f * aim[1];
+                a->dir[2] = 0.000244140625f * aim[2];
+                if (lbl_804D4280[index].field74 > 0.0f) {
+                    lbl_804D4284[index].invRadius = 1.0f / lbl_804D4280[index].field74;
+                } else {
+                    lbl_804D4284[index].invRadius = 1.0f;
+                }
+                radius = (int)a->field74;
+                switch (a->owner) {
+                    case 1:
+                        a->boundsMin[0] = a->boundsMin[1] = a->boundsMin[2] = -radius;
+                        a->boundsMax[0] = a->boundsMax[1] = a->boundsMax[2] = radius;
+                        break;
+                    case 2: {
+                        int width = (int)(a->field74 * fn_800A1394(a->field78));
+                        a->boundsMin[0] = a->boundsMin[1] = -width;
+                        a->boundsMin[2] = -radius;
+                        a->boundsMax[0] = a->boundsMax[1] = width;
+                        a->boundsMax[2] = 0;
+                        break;
+                    }
+                }
+                ActorRelinkOwners(a);
+            }
+        }
+    }
     return 1;
 }
 

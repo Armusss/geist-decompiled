@@ -271,8 +271,197 @@ int fn_80294548(Owner* o, int* best) {
     return 1;
 }
 //@@end
-// TODO (not drafted yet, 0x758 bytes at 0x80294564)
-// fn_80294564
+extern unsigned char __upper_map[256];
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+inline u32 StrHash(const char* s) {
+    int i;
+    u32 h;
+
+    if (s == 0) {
+        return 0;
+    }
+    h = 0;
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
+// Particle emitter description (same layout as in u_802C9818.cpp).
+struct EmitterForce {
+    Vec3 pos;           // 0x00
+    f32 f0c, f10, f14, f18;
+    int f1c;
+    f32 f20, f24;
+    int f28;
+};
+
+struct EmitterDesc {
+    Vec3 pos;           // 0x00
+    f32 rot[4];         // 0x0c
+    s32 f1c;            // 0x1c
+    s32 f20;            // 0x20
+    f32 f24;            // 0x24
+    s32 count;          // 0x28: textures used
+    s32 tex0;           // 0x2c
+    u8 alpha0;          // 0x30
+    s32 tex1;           // 0x34
+    u8 alpha1;          // 0x38
+    s32 tex2;           // 0x3c
+    u8 alpha2;          // 0x40
+    u8 pad41[0x2b];     // 0x41
+    f32 f6c, f70, f74, f78;
+    s32 f7c;            // 0x7c
+    f32 f80, f84;
+    s32 f88;            // 0x88
+    f32 f8c, f90, f94;
+    s32 f98, f9c;
+    EmitterForce* force;  // 0xa0
+    s32 fa4;
+    f32 fa8, fac, fb0, fb4, fb8, fbc, fc0, fc4, fc8;
+    u8 color[8];        // 0xcc
+    s32 fd4, fd8, fdc, fe0, fe4;
+    s32 fe8;            // never set here; the size gives retail's stack spacing
+};
+
+u32 EmitterCreate(EmitterDesc* desc);
+extern EmitterForce lbl_804A456C;
+
+// Reply of message 0x412: where the owner's bone `asset` is.
+struct CarrierBoneQuery {
+    void* owner;         // 0x00
+    int asset;           // 0x04: in
+    Placement* bones;    // 0x08
+    u8* remap;           // 0x0C
+    Placement place;     // 0x10
+};
+
+// Data of emitter message 0x415.
+struct CarrierFlameMsg {
+    int unk0;            // 0x00
+    int owner;           // 0x04
+    int asset;           // 0x08
+    int unkC;            // 0x0C
+    Placement place;     // 0x10: not set here (retail's stack leaves room for it)
+};
+
+// Puts the flame on one of the four leg bones, or at the carrier when the owner does not answer. Inline:
+// retail repeats the block once per bone.
+static inline void CarrierFlamePlace(EmitterDesc* desc, CarrierFlameMsg* msg, CarrierBoneQuery* q, Owner* o,
+                                     const char* bone, float x, float y, float z) {
+    q->asset = msg->asset = desc->fe4 = AssetFind(0xF1754BF2, StrHash(bone));
+    q->owner = o;
+    if (SendMsg(o->id, 0x412, q) != 0) {
+        desc->pos.x = q->place.pos.x;
+        desc->pos.y = q->place.pos.y;
+        desc->pos.z = q->place.pos.z;
+    } else {
+        desc->pos.x = x;
+        desc->pos.y = y;
+        desc->pos.z = z;
+    }
+}
+
+// Every so often (6, 12, 18 or 24 calls apart) starts a flame on a random leg and remembers its emitter.
+extern "C" void fn_80294564(CarrierData* d, void* p) {
+    Owner* o = (Owner*)p;
+    int leg = Rand() % 4;
+    static int sDelay = 0;
+
+    if (sDelay <= d->unk50++) {
+        sDelay = (Rand() % 4 + 1) * 6;
+        d->unk50 = 0;
+
+        float x = o->place.pos.x;
+        float y = o->place.pos.y;
+        float z = o->place.pos.z;
+        EmitterDesc desc;
+        CarrierFlameMsg msg;
+        CarrierBoneQuery q;
+
+        memset(&desc, 0, sizeof(desc));
+        desc.rot[0] = -1.0f;
+        desc.rot[1] = -0.0f;
+        desc.rot[2] = 0.0f;
+        desc.rot[3] = 0.0f;
+        desc.f1c = 0;
+        desc.f20 = 2;
+        desc.f24 = -107374176.0f;
+        desc.count = 1;
+        desc.tex0 = lbl_804A44F8[6];
+        desc.alpha0 = 0xFE;
+        desc.f6c = 4.081f;
+        desc.f70 = 3.061f;
+        desc.f74 = 3.865f;
+        desc.f78 = 20.0f;
+        desc.f7c = 50;
+        desc.f80 = 30.0f;
+        desc.f84 = 1.0f;
+        desc.f88 = 2;
+        desc.f8c = 0.0f;
+        desc.f90 = 0.333f;
+        desc.f94 = 0.0f;
+        desc.f98 = 1;
+        desc.f9c = 1;
+        lbl_804A456C.pos.x = 0.0f;
+        lbl_804A456C.pos.y = 0.0f;
+        lbl_804A456C.pos.z = 0.0f;
+        lbl_804A456C.f0c = -1.0f;
+        lbl_804A456C.f10 = 0.0f;
+        lbl_804A456C.f14 = 0.0f;
+        lbl_804A456C.f18 = 0.0f;
+        lbl_804A456C.f1c = 0;
+        lbl_804A456C.f20 = 5.0f;
+        lbl_804A456C.f24 = 0.0f;
+        desc.force = &lbl_804A456C;
+        desc.fac = 2.0f;
+        desc.fb4 = 0.333f;
+        desc.fc8 = 0.333f;
+        desc.color[0] = 0xFF;
+        desc.color[1] = 0xFF;
+        desc.color[2] = 0xFF;
+        desc.color[3] = 0xFF;
+        desc.color[4] = 0xFF;
+        desc.color[5] = 0xFF;
+        desc.color[6] = 0xFF;
+        desc.color[7] = 0xFF;
+        desc.fd4 = -1;
+        desc.fd8 = -1;
+        desc.fe0 = o->id;
+
+        switch (leg) {
+        case 0:
+            CarrierFlamePlace(&desc, &msg, &q, o, "BONE_RIGHTREARLEG01", x, y, z);
+            break;
+        case 1:
+            CarrierFlamePlace(&desc, &msg, &q, o, "BONE_LEFTREARLEG01", x, y, z);
+            break;
+        case 2:
+            CarrierFlamePlace(&desc, &msg, &q, o, "BONE_LOWLEFT_ARM01", x, y, z);
+            break;
+        case 3:
+            CarrierFlamePlace(&desc, &msg, &q, o, "BONE_LOWLEFT_ARM02", x, y, z);
+            break;
+        }
+
+        u32 emitter = EmitterCreate(&desc);
+
+        EmitterSetEnabled(emitter, 1);
+        msg.unkC = 0;
+        msg.owner = desc.fe0;
+        SendMsg(emitter, 0x415, &msg);
+
+        CarrierEmitter* e =
+            (CarrierEmitter*)d->list->Insert((char*)d->list->End(), sizeof(CarrierEmitter));
+
+        e->handle = emitter;
+        e->time = 0x258;
+    }
+}
+
 // Message handler of the carrier in its normal form.
 extern "C" int fn_80294CBC(int msg, void* data) {
     CarrierMsg* m = (CarrierMsg*)data;

@@ -88,7 +88,7 @@ struct TrailNode {
     Vec3 pos;            // 0x00
     Vec3 unk0C;          // 0x0C
     Vec3 unk18;          // 0x18
-    u8 pad24[0x30 - 0x24];
+    Vec3 dir;            // 0x24: direction from the node before it
     short age;           // 0x30
     short next;          // 0x32
 };
@@ -584,7 +584,191 @@ extern "C" int fn_801DF840(int msg, void* data) {
 }
 //@@end
 
-// TODO (not drafted yet, 0x778 bytes at 0x801DF948)
+float fn_80017084(float degrees);
+extern "C" void PSVECCrossProduct(const Vec3* a, const Vec3* b, Vec3* out);
+
+extern "C" float __fres(float);
+float __fabsf(float x);
+
+// Normalizes src into dst and returns the old length (0 for a near-zero vector). Retail uses the shared asm
+// VecNormalize (include/game/vecnorm.h); kept in C while the unit does not fully match.
+static inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// Takes a node from the pool and makes it the trail's newest one. Inline: retail repeats the block for the
+// first node and in the loop.
+static inline TrailNode* TrailNodeAlloc(Trail* t) {
+    int i = lbl_804D520C;
+
+    if (i != -1) {
+        lbl_804D520C = lbl_804D5208[i].next;
+        lbl_804D5208[i].age = 0;
+        if (t->tail == -1) {
+            lbl_804D5208[i].next = -1;
+            t->head = i;
+            t->tail = i;
+            return &lbl_804D5208[i];
+        } else {
+            lbl_804D5208[i].next = t->head;
+            t->head = i;
+            return &lbl_804D5208[i];
+        }
+    }
+    return NULL;
+}
+
+//@@801DF948
+// Extends a trail to pos. A smoothed trail gets up to four nodes per step, placed on a Hermite curve from the
+// previous node. Returns the newest node, NULL if the pool is empty.
+extern "C" TrailNode* fn_801DF948(Trail* t, Vec3* pos) {
+    TrailNode* n;
+    int isOnly = 0;
+    int hasPrev = 1;
+    TrailNode* prev;
+
+    if (t->head != -1) {
+        prev = &lbl_804D5208[t->head];
+        if (t->head == t->tail) {
+            isOnly = 1;
+        }
+    } else {
+        prev = NULL;
+        hasPrev = 0;
+    }
+
+    n = TrailNodeAlloc(t);
+    if (n != NULL) {
+        int failed = 0;
+        TrailNode* nodes[4];
+        int i;
+
+        if (!isOnly && hasPrev && (t->drawFlags & 4)) {
+            if (t->unk78 > 4) {
+                t->unk78 = 4;
+            }
+            nodes[0] = n;
+            for (i = 1; i < t->unk78; i++) {
+                nodes[i] = TrailNodeAlloc(t);
+                if (nodes[i] == NULL) {
+                    failed = 1;
+                    for (; i < t->unk78; i++) {
+                        nodes[i] = NULL;
+                    }
+                    break;
+                }
+            }
+            if (!failed) {
+                n = nodes[t->unk78 - 1];
+            }
+        }
+        n->pos.x = pos->x;
+        n->pos.y = pos->y;
+        n->pos.z = pos->z;
+        if (t->unk8C != 0.0f) {
+            int phase = t->handle << 5;
+
+            n->pos.x += t->unk8C * fn_80017084(0.01f * (float)lbl_804D51F8 + (float)phase);
+            n->pos.y += t->unk8C * fn_80017084(5.0f + (0.01f * (float)lbl_804D51F8 + (float)phase));
+            n->pos.z += t->unk8C * fn_80017084(7.0f + (0.01f * (float)lbl_804D51F8 + (float)phase));
+        }
+        if (hasPrev) {
+            Vec3 diff;
+            Vec3 dir;
+
+            PSVECSubtract(&n->pos, &prev->pos, &diff);
+            float length = VecNormalize(&dir, &diff);
+
+            if (dir.z != 1.0f) {
+                Vec3 up = {0.0f, 0.0f, 1.0f};
+
+                PSVECCrossProduct(&dir, &up, &n->unk0C);
+            } else {
+                n->unk0C.x = 1.0f;
+                n->unk0C.y = 0.0f;
+                n->unk0C.z = 0.0f;
+            }
+            PSVECCrossProduct(&n->unk0C, &dir, &n->unk18);
+            n->dir.x = dir.x;
+            n->dir.y = dir.y;
+            n->dir.z = dir.z;
+            if (isOnly) {
+                lbl_804D5208[t->tail].unk0C.x = n->unk0C.x;
+                lbl_804D5208[t->tail].unk0C.y = n->unk0C.y;
+                lbl_804D5208[t->tail].unk0C.z = n->unk0C.z;
+                lbl_804D5208[t->tail].unk18.x = n->unk18.x;
+                lbl_804D5208[t->tail].unk18.y = n->unk18.y;
+                lbl_804D5208[t->tail].unk18.z = n->unk18.z;
+            }
+            if (!isOnly && (t->drawFlags & 4)) {
+                if (failed) {
+                    for (i = 1; i < t->unk78; i++) {
+                        if (nodes[i] != NULL) {
+                            nodes[i]->pos.x = nodes[0]->pos.x;
+                            nodes[i]->pos.y = nodes[0]->pos.y;
+                            nodes[i]->pos.z = nodes[0]->pos.z;
+                            nodes[i]->unk0C.x = nodes[0]->unk0C.x;
+                            nodes[i]->unk0C.y = nodes[0]->unk0C.y;
+                            nodes[i]->unk0C.z = nodes[0]->unk0C.z;
+                            nodes[i]->unk18.x = nodes[0]->unk18.x;
+                            nodes[i]->unk18.y = nodes[0]->unk18.y;
+                            nodes[i]->unk18.z = nodes[0]->unk18.z;
+                            nodes[i]->dir.x = nodes[0]->dir.x;
+                            nodes[i]->dir.y = nodes[0]->dir.y;
+                            nodes[i]->dir.z = nodes[0]->dir.z;
+                            nodes[i]->age = nodes[0]->age;
+                        }
+                    }
+                } else {
+                    for (i = 0; i < t->unk78 - 1; i++) {
+                        TrailNode* m = nodes[i];
+                        float f = (float)(i + 1) / (1.0f + (float)t->unk78);
+                        float f2 = f * f;
+                        float f3 = f * f2;
+                        float r = 1.0f - f;
+                        float h01 = -2.0f * f3 + 3.0f * f2;
+                        float h11 = f3 - f2;
+                        float h10 = f + (f3 - 2.0f * f2);
+
+                        m->pos.x = prev->pos.x + length * (n->dir.x * h11 + (n->dir.x * h01 + prev->dir.x * h10));
+                        m->pos.y = prev->pos.y + length * (n->dir.y * h11 + (n->dir.y * h01 + prev->dir.y * h10));
+                        m->pos.z = prev->pos.z + length * (n->dir.z * h11 + (n->dir.z * h01 + prev->dir.z * h10));
+                        m->dir.x = prev->dir.x * r + n->dir.x * f;
+                        m->dir.y = prev->dir.y * r + n->dir.y * f;
+                        m->dir.z = prev->dir.z * r + n->dir.z * f;
+                        m->unk18.x = prev->unk18.x * r + n->unk18.x * f;
+                        m->unk18.y = prev->unk18.y * r + n->unk18.y * f;
+                        m->unk18.z = prev->unk18.z * r + n->unk18.z * f;
+                        m->unk0C.x = prev->unk0C.x * r + n->unk0C.x * f;
+                        m->unk0C.y = prev->unk0C.y * r + n->unk0C.y * f;
+                        m->unk0C.z = prev->unk0C.z * r + n->unk0C.z * f;
+                    }
+                }
+            }
+        }
+    }
+    return n;
+}
+//@@end
 
 // One cross-section of a trail: the node, two points either side along each of its axes, and its colour.
 struct TrailRing {

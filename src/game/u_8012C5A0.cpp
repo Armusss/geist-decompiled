@@ -73,15 +73,24 @@ struct Actor {
     int anim98;      // 0x98
     u8 pad9C[0xA4 - 0x9C];
     int animFlagA4;  // 0xA4
-    u8 padA8[0xC4 - 0xA8];
+    u8 padA8[4];
+    u32 flagsAC;     // 0xAC: world-object flags (mine actor)
+    u8 padB0[0xC4 - 0xB0];
     int animC4;      // 0xC4
-    u8 padC8[0xE4 - 0xC8];
-    void* cbE4;      // 0xE4
-    u8 padE8[0xF0 - 0xE8];
-    int animF0;      // 0xF0
-    u8 padF4[0xFC - 0xF4];
-    int animFlagFC;  // 0xFC
-    u8 pad100[0x11C - 0x100];
+    u8 padC8[0xE0 - 0xC8];
+    union {
+        Mtx34 matrix; // 0xE0: world matrix (mine actor)
+        struct {
+            u8 padE0[4];
+            void* cbE4;      // 0xE4
+            u8 padE8[0xF0 - 0xE8];
+            int animF0;      // 0xF0
+            u8 padF4[0xFC - 0xF4];
+            int animFlagFC;  // 0xFC
+        };
+    };
+    u8 pad110[0x118 - 0x110];
+    float unk118;    // 0x118: the mine's z position
     int anim11C;     // 0x11C
     u8 pad120[0x2F4 - 0x120];
     u8 sub2F4[0x20]; // 0x2F4
@@ -109,7 +118,9 @@ struct Actor {
     int unk7D0;      // 0x7D0
     int unk7D4;      // 0x7D4
     float unk7D8;    // 0x7D8
-    u8 pad7DC[0x14FC - 0x7DC];
+    u8 pad7DC[0x8F8 - 0x7DC];
+    int unk8F8;      // 0x8F8
+    u8 pad8FC[0x14FC - 0x8FC];
     float unk14FC;   // 0x14FC
     u8 pad1500[0x1D04 - 0x1500];
     u8 unk1D04[0x26B0 - 0x1D04];
@@ -380,14 +391,132 @@ inline void MineExplode(void* p) {
 
 void MineDetonate(void* p);
 
-// TODO (not drafted yet, 0x748 bytes at 0x8012CB60): game logic
-extern "C" void fn_8012CB60();
-
 extern "C" int fn_800F7994(int a, u32 b);
 extern "C" void fn_8016F25C(int a, Vec3* pos, void (*cb)(void*), void* arg);
 int Fn800F8A98(u32 hash);
 int ActorDefaultMsg(Actor* a, int msg, void* data, int arg);
 void MineDetonate(void* p);
+
+// Sets the mine off: with a delayed sound when flag2C80 is set, else at once. Retail has this block twice in
+// fn_8012CB60 and once in the message handler.
+inline void MineTrigger(Actor* a) {
+    MineSlot* slot = (MineSlot*)a->animFlagA4;
+
+    if (!slot->flags2C20) {
+        slot->flag2C40 = 1;
+        slot->flags2C20 = 1;
+        if (slot->flag2C80) {
+            fn_8016F25C(fn_800F7994(Fn800F8A98(((MineSpawnDesc*)a->def80)->kind), 0xD0A983F0), &slot->pos38,
+                        MineDetonate, a);
+        } else {
+            MineExplode(a);
+        }
+    }
+}
+
+// Like the block in fn_8012CB60 that starts the slot's second stage.
+inline void MineArm(Actor* a) {
+    MineSlot* slot = (MineSlot*)a->animFlagA4;
+
+    slot->mode = 2;
+    fn_8016F25C(fn_800F7994(Fn800F8A98(((MineSpawnDesc*)a->def80)->kind), 0x7F4C2645), &slot->pos38, 0, 0);
+}
+
+struct MineSeg {
+    int a[3];
+    int b[3];
+};
+
+struct MineHit;
+extern "C" int fn_8012DC68(MineHit* hit, Actor* mine);
+extern "C" int fn_8001F928(Actor* from, void* seg, int mask, int (*filter)(u32*, u32), void* ignore);
+extern "C" int fn_8007C5C8(float dt, Vec3* pos, u32 mask);
+extern "C" void fn_8016D440(Vec3* out, Vec3* in);
+extern "C" Actor* fn_800A3990(int handle);
+extern "C" int fn_8001ED98(int* target, int radius, int (*cb)(Actor*, void*), void* ctx, void* mask);
+void PlacementToMatrix(Mtx34* m, PlaceF* place);
+void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorUpdate(Actor* a, float dt);
+int ActorFn80022FD8(Actor* a);
+int MineActorTouch(Actor* self, void* p);
+
+// 0x8012CB60: the mine's update: timers, flight, sticking to a character, and going off
+extern "C" void fn_8012CB60(Actor* a, float dt) {
+    MineSlot* slot = (MineSlot*)a->animFlagA4;
+
+    if (slot != 0) {
+        if (slot->f30 > 0.0f) {
+            slot->f30 -= dt;
+            if (slot->f30 <= 0.0f) {
+                MineArm(a);
+            }
+        }
+        if (slot->f34 > 0.0f) {
+            slot->f34 -= dt;
+            if (slot->f34 <= 0.0f) {
+                slot->flag2C40 = 1;
+            }
+        }
+        if (slot->mode == 0) {
+            MineSeg seg;
+            Vec3 rot;
+            PlaceF place;
+            int x = a->px;
+            int y = a->py;
+            int z = a->pz;
+
+            fn_8007C5C8(dt, &slot->pos38, 0);
+            fn_8016D440(&rot, &slot->rot44);
+            MtxSetEuler((Mtx34*)&place, &rot);
+            PlacementToMatrix((Mtx34*)a, &place);
+            a->px = (int)slot->pos38.x;
+            a->py = (int)slot->pos38.y;
+            a->pz = (int)slot->pos38.z;
+            seg.a[0] = x;
+            seg.a[1] = y;
+            seg.a[2] = z;
+            seg.b[0] = a->px;
+            seg.b[1] = a->py;
+            seg.b[2] = a->pz;
+            if (fn_8001F928(a, &seg, 0x12002000, (int (*)(u32*, u32))fn_8012DC68, a) != 0) {
+                slot->f30 = 1000.0f;
+                slot->mode = 1;
+            }
+            ActorGetMatrix(&a->matrix, a);
+            a->unk118 = (float)a->pz;
+            a->flagsAC |= 0x800000;
+        } else {
+            slot->pos38.x = (float)a->px;
+            slot->pos38.y = (float)a->py;
+            slot->pos38.z = (float)a->pz;
+        }
+        int target = slot->f08;
+        Actor* other;
+        if (target != -1 && (int)((u32)target >> 24) == 0x13 && (other = fn_800A3990(target)) != 0 && other->unk8F8 == 0) {
+            MineTrigger(a);
+        } else {
+            ActorUpdate(a, dt);
+            if (ActorFn80022FD8(a) == 0) {
+                MineMsg msg;
+                msg.target = slot->handle;
+                msg.event = 0x505DC9AA;
+                SendMsg(msg.target, 0xC14, &msg);
+            } else {
+                if (slot->mode == 2) {
+                    slot->f1C -= dt;
+                }
+                if (!(slot->f1C > 0.0f)) {
+                    if (!slot->flag2C04) {
+                        fn_8001ED98(&a->px, (int)(0.5f * (float)slot->f28), MineActorTouch, a, 0);
+                    }
+                    if (slot->flag2C40) {
+                        MineTrigger(a);
+                    }
+                }
+            }
+        }
+    }
+}
 
 // Payload of the mine's messages (the fields each message uses).
 struct MineMsgData {
@@ -472,16 +601,7 @@ extern "C" int fn_8012D2A8(Actor* a, int msg, void* data, int arg) {
     case 0xC14:
         if (d->unkC == 0x3700759A) {
             if (d->unk8 == slot->state || d->unk8 == slot->handle) {
-                if (!slot->flags2C20) {
-                    slot->flag2C40 = 1;
-                    slot->flags2C20 = 1;
-                    if (slot->flag2C80) {
-                        fn_8016F25C(fn_800F7994(Fn800F8A98(((MineSpawnDesc*)actor->def80)->kind), 0xD0A983F0),
-                                    &slot->pos38, MineDetonate, actor);
-                    } else {
-                        MineExplode(actor);
-                    }
-                }
+                MineTrigger(actor);
                 return 1;
             }
         } else if (d->unkC == 0x505DC9AA) {
@@ -557,13 +677,7 @@ void MineDetonate(void* p) {
 int MineHitFilter(u32* ignore, u32 target);
 int OwnerIsFollowing(void* owner);
 extern "C" int fn_80116E08(void* owner);
-extern "C" int fn_8001F928(Actor* from, void* seg, int mask, int (*filter)(u32*, u32), void* ignore);
 int PlayerInHost(Actor* player);
-
-struct MineSeg {
-    int a[3];
-    int b[3];
-};
 
 // A character walked into a mine: arm it and play the reaction on the character if nothing blocks the line.
 int MineActorTouch(Actor* self, void* p) {

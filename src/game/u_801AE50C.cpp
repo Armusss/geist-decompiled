@@ -980,8 +980,204 @@ extern "C" int fn_801AF71C(EnemyObj* o) {
     return (d->f18 -= o->f138) <= 0.0f;
 }
 
-// TODO (not drafted yet, 0x790 bytes at 0x801AF7EC): game logic
-extern "C" void fn_801AF7EC();
+// Message 0x407 (damage); same layout as u_80181644's DamageMsg.
+struct EnemyDamageMsg {
+    void* target;    // 0x00
+    void* source;    // 0x04
+    int owner;       // 0x08
+    float amount;    // 0x0C
+    float f10;       // 0x10
+    int hash;        // 0x14
+    IVec3 pos;       // 0x18
+    IVec3 normal;    // 0x24
+    IVec3 dir;       // 0x30
+    int material;    // 0x3C
+    int f40;         // 0x40
+    int bone;        // 0x44
+    int surface;     // 0x48
+    float force;     // 0x4C
+    float f50;       // 0x50
+    int f54;         // 0x54: set to 1 on entry, 0 on death
+    int result;      // 0x58
+};
+
+extern "C" void fn_8016D4EC(Vec3* out, Vec3* in);
+extern "C" void* memset(void* dst, int value, unsigned long size);
+extern "C" void* fn_800A3990(int handle);
+
+struct Owner;
+float OwnerValue(Owner* o, void* target);        // 0x800AA050
+
+// The mode 1 target search over list 0x53FA489C; each helper is inlined twice in fn_801B0F14, the second also in fn_801AF7EC.
+static inline int EnemyRandomSpot() {
+    int list[16];
+    int n = fn_800B949C(0x53FA489C, list, 0x10, 1);
+    if (n == 0) {
+        return -1;
+    }
+    return list[Rand() % n];
+}
+
+static inline int EnemyNearestSpot(EnemyObj* o) {
+    float best = 3.4028235e38f;
+    int found = -1;
+    int list[16];
+    int n = fn_800B949C(0x53FA489C, list, 0x10, 1);
+    if (n == 0) {
+        return -1;
+    }
+    for (int i = 0; i < n; i++) {
+        EnemyObj* msg[8];
+        SendMsg(list[i], 0x400, msg);
+        float value = OwnerValue((Owner*)o, msg[0]);
+        if (value < best) {
+            best = value;
+            found = list[i];
+        }
+    }
+    return found;
+}
+
+// An angle in degrees with whole turns removed (the same block appears twice in fn_801AF7EC).
+static inline float EnemyWrapDegrees(float a) {
+    return a - 360.0f * (float)(int)(a / 360.0f);
+}
+
+extern float lbl_804D319C;
+
+// The part of a followed body used below: its float placement.
+struct EnemyBodyPlace {
+    u8 pad00[0x1C0];
+    PlaceF place;    // 0x1C0
+};
+
+// Per-frame update while following: picks a new spot now and then, hurts itself on another timer, and
+// steers towards the clearest of ten probe rays.
+extern "C" int fn_801AF7EC(void* oArg) {
+    if (oArg == 0) {
+        return 0;
+    }
+    EnemyObj* o = (EnemyObj*)oArg;
+    EnemyData* d = o->data;
+    if (fn_80117FB4() == 0) {
+        return 1;
+    }
+    switch (d->f0) {
+    case 0x3147A953:
+        return 1;
+    case 0xACBEC0A8:
+        return 1;
+    }
+    if (o->link->fBC == -1) {
+        return 1;
+    }
+    if ((d->f18 -= o->f138) <= 0.0f) {
+        d->f18 = 7000.0f * ((float)rand() / 32767.0f) + 1500.0f;
+        d->f8 = EnemyNearestSpot(o);
+    }
+    if ((d->f1C -= o->f138) <= 0.0f && o->health > 0.0f) {
+        EnemyDamageMsg damage;
+        memset(&damage, 0, sizeof(damage));
+        damage.target = o;
+        damage.amount = 30.0f;
+        damage.hash = 0x8E6B7D5C;
+        damage.source = o;
+        damage.owner = o->handle;
+        damage.pos = o->pos;
+        SendMsg(o->handle, 0x407, &damage);
+        if (o->link->fBC == -1) {
+            return 1;
+        }
+        d->f1C = 200.0f;
+    }
+
+    IVec3 reach[10] = {
+        {0, 10000, 0},     {0, -10000, 0},     {0, 10000, 600},    {0, 10000, -600},    {600, 10000, 0},
+        {-600, 10000, 0},  {600, 10000, 600},  {-600, 10000, 600}, {600, 10000, -600},  {-600, 10000, -600},
+    };
+    int i;
+    int best = -1;
+    int bestIndex = -1;
+    ConditionUpdateBit(&o->follow, 4, 1);
+    d->f48 += o->f138 * ((float)rand() / 32767.0f);
+
+    Placement frame;
+    IVec3 eye;
+    if ((int)((u32)o->link->fBC >> 24) == 2) {
+        EnemyBodyPlace* msg[8];
+        SendMsg(o->link->fBC, 0x400, msg);
+        EnemyBodyPlace* body = msg[0];
+        PlacementToMatrix((Mtx34*)&frame, &body->place);
+        fn_8009F63C((Mtx34*)&frame, (Mtx34*)&frame);
+        eye.x = (int)body->place.pos.x;
+        eye.y = (int)body->place.pos.y;
+        eye.z = (int)body->place.pos.z;
+    } else {
+        frame = *(Placement*)fn_800A3990(o->link->fBC);
+        eye = frame.pos;
+    }
+
+    int boxes[10][6];
+    int hit;
+    for (i = 0; i < 10; i++) {
+        fn_8009F44C(&reach[i], &frame, &reach[i]);
+        boxes[i][3] = eye.x + reach[i].x;
+        boxes[i][4] = eye.y + reach[i].y;
+        boxes[i][5] = eye.z + reach[i].z;
+        boxes[i][0] = eye.x;
+        boxes[i][1] = eye.y;
+        boxes[i][2] = eye.z;
+        if (fn_8001F928(o, boxes[i], 0x20000000, (void*)EnemyHitFilter, &hit) != 0 && hit > best) {
+            best = hit;
+            bestIndex = i;
+        }
+    }
+
+    Vec3 unused;
+    Vec3 first;
+    first.x = (float)reach[0].x;
+    first.y = (float)reach[0].y;
+    first.z = (float)reach[0].z;
+    fn_8016D440(&unused, &first);
+    if (bestIndex > -1) {
+        Vec3 dir;
+        dir.x = (float)reach[bestIndex].x;
+        dir.y = (float)reach[bestIndex].y;
+        dir.z = (float)reach[bestIndex].z;
+        float length = fn_800E1020(&dir);
+        Vec3 angles;
+        fn_8016D440(&angles, &dir);
+        Vec3 turn;
+        fn_8016D614(&turn, &angles, (Vec3*)&o->pitch);
+        turn.z = 4.0f * (turn.z / __fabsf(turn.z));
+        turn.x = 4.0f * (turn.x / __fabsf(turn.x));
+        if (EnemyWrapDegrees(0.3f * d->f48) < lbl_804D319C) {
+            turn.x *= -1.0f;
+        }
+        if (EnemyWrapDegrees(0.5f * d->f48) < lbl_804D319C) {
+            turn.z *= -1.0f;
+        }
+        fn_8016D648(&angles, (Vec3*)&o->pitch, &turn);
+        fn_8016D4EC(&dir, &angles);
+        fn_800E1098(&dir, &dir, length);
+        boxes[bestIndex][3] = eye.x + (int)dir.x;
+        boxes[bestIndex][4] = eye.y + (int)dir.y;
+        boxes[bestIndex][5] = eye.z + (int)dir.z;
+        boxes[bestIndex][0] = eye.x;
+        boxes[bestIndex][1] = eye.y;
+        boxes[bestIndex][2] = eye.z;
+        // Retail passes boxes[i] with i left at 10 by the loop, one past the end.
+        fn_8001F928(o, boxes[i], 0x20000000, (void*)EnemyHitFilter, &hit);
+        dir.x = (float)boxes[bestIndex][3];
+        dir.y = (float)boxes[bestIndex][4];
+        dir.z = (float)boxes[bestIndex][5];
+        dir.x += (float)(o->pos.x - eye.x);
+        dir.y += (float)(o->pos.y - eye.y);
+        dir.z += (float)(o->pos.z - eye.z);
+        FollowSetTargetVec(&o->follow, &dir);
+    }
+    return 0;
+}
 
 int ConditionSetBit(void* cond, int bit, int set);
 extern "C" int fn_801174B0(EnemyObj* o, EnemyObj* other);
@@ -1285,39 +1481,6 @@ extern "C" int fn_801B0D5C(void* oArg) {
     fn_80118084(o->link, 0x315C41D, &d->f8);
     fn_80118084(o->link, 0x33FA508, &speed);
     return 1;
-}
-
-struct Owner;
-float OwnerValue(Owner* o, void* target);        // 0x800AA050
-
-// The mode 1 target search over list 0x53FA489C; each helper is inlined twice in fn_801B0F14.
-static inline int EnemyRandomSpot() {
-    int list[16];
-    int n = fn_800B949C(0x53FA489C, list, 0x10, 1);
-    if (n == 0) {
-        return -1;
-    }
-    return list[Rand() % n];
-}
-
-static inline int EnemyNearestSpot(EnemyObj* o) {
-    float best = 3.4028235e38f;
-    int found = -1;
-    int list[16];
-    int n = fn_800B949C(0x53FA489C, list, 0x10, 1);
-    if (n == 0) {
-        return -1;
-    }
-    for (int i = 0; i < n; i++) {
-        EnemyObj* msg[8];
-        SendMsg(list[i], 0x400, msg);
-        float value = OwnerValue((Owner*)o, msg[0]);
-        if (value < best) {
-            best = value;
-            found = list[i];
-        }
-    }
-    return found;
 }
 
 // Enters mode 1: heads for a spot picked by difficulty; falls back to mode 3 without one.
@@ -1641,27 +1804,6 @@ extern "C" int fn_801B2168(EnemyObj* o) {
     return 0;
 }
 #pragma auto_inline on
-
-// Message 0x407 (damage); same layout as u_80181644's DamageMsg.
-struct EnemyDamageMsg {
-    void* target;    // 0x00
-    void* source;    // 0x04
-    int owner;       // 0x08
-    float amount;    // 0x0C
-    float f10;       // 0x10
-    int hash;        // 0x14
-    IVec3 pos;       // 0x18
-    IVec3 normal;    // 0x24
-    IVec3 dir;       // 0x30
-    int material;    // 0x3C
-    int f40;         // 0x40
-    int bone;        // 0x44
-    int surface;     // 0x48
-    float force;     // 0x4C
-    float f50;       // 0x50
-    int f54;         // 0x54: set to 1 on entry, 0 on death
-    int result;      // 0x58
-};
 
 extern "C" int fn_800F7C64(int state, u32 hash);
 extern "C" int fn_800FC3B8(int arg);

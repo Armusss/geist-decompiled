@@ -8,6 +8,7 @@
 
 #include "game/types.h"
 #include "game/msg.h"
+#include "game/fontdesc.h"
 extern "C" int SendMsg(int to, int msg, void* data);
 
 typedef unsigned char u8;
@@ -397,7 +398,308 @@ void LinkObjSysInit(void);
 void LinkObjSysShutdown(void);
 extern "C" void fn_80087428(void);
 
-// TODO (not drafted yet, 0x720 bytes at 0x80086B9C): fn_80086B9C, the "AppMain" loop (pre-load, fade in, FPS counter, fade out)
+struct ViewSet;
+
+// Callees of the "AppMain" loop.
+void ModInfoResetCount(void);
+void SelectionSetAdd(char* name);
+void LevelNameSet(const char* name);
+void Fn8021E654(int on);
+void MemPrintStatus(void);
+void DebugPrintf(const char* format, ...);
+void ScreenPrintf(const char* format, ...);
+void PadRecordFrame(float* dt);
+void FrameCounterAdd(float dt);
+int RunActiveStackEntry(float dt);
+void AppRenderFrame(float dt);
+int AppSystemsStart(void);
+int AppSystemsInit(void);
+void AppSystemsShutdown(void);
+int FileLoadOLC(const char* name);
+void RoomsLoadedReset(void);
+void LevelFlagsInit(void);
+void GfxFrameEnd(void);
+void GfxFrameSwap(void);
+void GfxFrameBegin(void);
+void TextSetBox(int x, int y, int w, int h);
+void TextSetStyle(int r, int g, int b, int a, int font, int c, int d, int e, int f, int g2, int h, int i);
+void TextDraw(const char* s, u32 len);
+void Draw2DBegin(void);
+void Draw2DEnd(void);
+void DrawTexQuad(int tex, float x0, float y0, float x1, float y1, u8 r, u8 g, u8 b, u8 a);
+void GfxGetViewportRect(short* rect);
+void GfxSetCopyFilter(int on);
+float LoadingTime(void);
+void StreamUpdate(void);
+void StreamHeapFlush(void);
+void SystemIdle(void);
+void SystemPoll(void);
+void PadUpdateAll(float dt);
+void fn_8007F0D4(float dt);
+int AssetFind(unsigned long a, unsigned long b);
+int fn_80142E94(void);
+#ifdef __cplusplus
+extern "C" {
+#endif
+unsigned long strlen(const char* s);
+char* strncpy(char* dst, const char* src, unsigned long n);
+ViewSet* fn_802A1EBC(int layout);
+int fn_802A1D04(void);
+void fn_80005A64(float dt);
+int fn_800059D0(u32 key);
+void fn_8000AC60(void);
+int fn_80087BB0(float dt);
+void fn_80088700(void* callback, void* arg);
+void* fn_800886C8(void);
+void fn_800886F0(void);
+void fn_800E2300(int a);
+void fn_801EB060(int arg);
+void fn_8000F874(int tex);
+void fn_80007158(void);
+int fn_80007138(void);
+void fn_800087D8(int r, int g, int b);
+void fn_80008940(int r, int g, int b);
+void fn_8000ADD8(void);
+void fn_80009E10(void);
+void fn_801EAEAC(void);
+void fn_80115A34(int a, int b, short* rect);
+void fn_80006D20(void);
+void fn_80006558(int a);
+void fn_800E1BD8(int a, int b, int c, int d, int e);
+void fn_8000706C(int mask, int set);
+void fn_800872BC(int channel, const char* format, ...);
+#ifdef __cplusplus
+}
+#endif
+
+extern int lbl_804D46C4;             // cleared to leave the game loop
+extern int lbl_804D46C8;             // set by message 0x6002: the fade out is done
+extern char lbl_80441388[0x100];     // level being run
+extern char lbl_80441488[0x100];     // name of the level to load
+extern int* lbl_804D46C0;
+extern int lbl_804D46D0;
+extern int lbl_804D46D4;
+extern int lbl_804D46E4;             // frame counter
+extern int lbl_804D46E8;             // show the frame rate
+extern float lbl_804D29E8;           // time scale while lbl_804D46D0 is set
+extern float lbl_804D29EC;           // fixed time step while lbl_804D46D4 is set
+extern const char* lbl_804D2A04[2];  // text drawn on the start-up frames
+extern int lbl_804D2A00;             // texture of the start-up frames (-1 = none)
+extern int gWideScreen;
+extern const float lbl_804D686C;
+extern const float lbl_804D687C;
+extern const float lbl_804D6880;
+extern const float lbl_804D6884;
+extern const float lbl_804D6888;
+
+// How long the reset buttons of each controller have been held. Retail addresses it from the same base as
+// the two level names (0x80441588); symbols.txt counts it as part of lbl_80441488.
+static float sResetHold[4];
+
+// Draws the two start-up frames (text and picture) and restores the viewport. Retail has this whole block
+// twice: inside fn_80086B9C and as fn_80088574.
+static inline void AppDrawStartFrames(void)
+{
+    int i;
+    const char** text;
+    short rect[4];
+    GfxFrameEnd();
+    i = 0;
+    text = lbl_804D2A04;
+    for (; i != 2; i++) {
+        GfxFrameSwap();
+        TextSetBox(0x1B8, 0x26C, 0x14, 0x3C);
+        TextSetStyle(0xFF, 0xFF, 0xFF, 0xFF, 0xE, 0, 0, 0, 2, 0, 0, 0);
+        TextDraw(text[0], strlen(text[0]) + 1);
+        Draw2DBegin();
+        if (lbl_804D2A00 != -1) {
+            if (gWideScreen != 0) {
+                DrawTexQuad(lbl_804D2A00, lbl_804D687C, lbl_804D686C, lbl_804D6880, lbl_804D6884, 0xFF, 0xFF, 0xFF, 0xFF);
+            } else {
+                DrawTexQuad(lbl_804D2A00, lbl_804D686C, lbl_804D686C, lbl_804D6888, lbl_804D6884, 0xFF, 0xFF, 0xFF, 0xFF);
+            }
+        }
+        Draw2DEnd();
+        GfxFrameBegin();
+    }
+    GfxGetViewportRect(rect);
+    fn_80009E10();
+    fn_801EAEAC();
+    GfxSetCopyFilter(0);
+    fn_80115A34(0, 1, rect);
+    fn_80006D20();
+    fn_80006558(1);
+}
+
+// 0x80086B9C ("AppMain"): loads `level`, runs the game loop until it is told to leave, fades out, and
+// returns the name of the next level (or null).
+extern "C" const char* fn_80086B9C(const char* level, int* arg)
+{
+    float dt = 10.0f;
+    FontDesc text;
+    int i;
+
+    lbl_804D46C4 = 1;
+    fn_802A1EBC(0);
+    LevelFlagsInit();
+    fn_800872BC(0x7FFFFFFF, "");
+    fn_800872BC(0x7FFFFFFF, "AppMain : %s", level);
+    fn_800872BC(0x7FFFFFFF, "");
+    strncpy(lbl_80441388, level, 0x100);
+    lbl_80441388[0xFF] = 0;
+    LevelNameSet(lbl_80441388);
+    lbl_804D46C0 = arg;
+    fn_80088700((void*)fn_80087BB0, 0);
+    fn_80005A64(10.0f);
+    PadUpdateAll(10.0f);
+    Fn8021E654(0);
+    if (AppSystemsStart() != 0) {
+        DebugPrintf("Pre-load ");
+        MemPrintStatus();
+        if (FileLoadOLC(lbl_80441388) != 0) {
+            fn_800E2300(0);
+            switch (fn_802A1D04()) {
+            case 1:
+                ModInfoResetCount();
+                SelectionSetAdd("HOST");
+                break;
+            case 2:
+                ModInfoResetCount();
+                SelectionSetAdd("DM");
+                break;
+            case 3:
+            default:
+                ModInfoResetCount();
+                break;
+            case 4:
+                break;
+            }
+            if (AppSystemsInit() != 0) {
+                GfxFrameSwap();
+                GfxFrameBegin();
+                GfxFrameSwap();
+                GfxFrameBegin();
+                switch (fn_802A1D04()) {
+                case 4:
+                    fn_801EB060(3);
+                    break;
+                default:
+                    fn_801EB060(2);
+                    break;
+                }
+                DebugPrintf("Post-load ");
+                MemPrintStatus();
+                text.target = -1;
+                text.layer = 0;
+                text.id = -1;
+                text.name = "Fade In";
+                text.scale = 0.0f;
+                text.c = 12;
+                text.d = 12;
+                text.e = 12;
+                SendMsg(0x3D000000, 0x6000, &text);
+                LoadingTime();
+                do {
+                    float time = LoadingTime();
+                    dt = time > 1.0f ? time : 1.0f;
+                    PadRecordFrame(&dt);
+                    FrameCounterAdd(dt);
+                    lbl_804D46E4++;
+                    if (lbl_804D46E8 != 0) {
+                        ScreenPrintf("FPS %8.2f\n", 1000.0f / dt);
+                    }
+                    if (lbl_804D46D0 != 0) {
+                        dt *= lbl_804D29E8;
+                    } else if (lbl_804D46D4 != 0) {
+                        dt = lbl_804D29EC;
+                    }
+                    lbl_804D46C4 &= RunActiveStackEntry(dt);
+                    AppRenderFrame(dt);
+                    for (i = 0; i < 4; i++) {
+                        int first = fn_800059D0((i << 16) | 0x17);
+                        int second = fn_800059D0((i << 16) | 0x13);
+                        if (first + (second + fn_800059D0((i << 16) | 0x15)) == 6) {
+                            sResetHold[i] += dt;
+                            if (sResetHold[i] >= 500.0f) {
+                                fn_8000AC60();
+                            }
+                        } else {
+                            sResetHold[i] = 0.0f;
+                        }
+                    }
+                } while (lbl_804D46C4 != 0);
+                fn_800886F0();
+                lbl_804D46C8 = 0;
+                text.layer = 0;
+                text.id = -1;
+                text.name = "Fade Out";
+                text.scale = 0.0f;
+                text.c = 12;
+                text.d = 12;
+                text.e = 12;
+                text.target = 0x38000000;
+                SendMsg(0x3D000000, 0x6000, &text);
+                if (text.handle != -1) {
+                    while (lbl_804D46C8 == 0) {
+                        dt = LoadingTime();
+                        if (dt < 1.0f) {
+                            dt = 1.0f;
+                        }
+                        fn_8007F0D4(dt);
+                        AppRenderFrame(dt);
+                    }
+                    fn_800087D8(0, 0, 0);
+                    fn_80008940(0, 0, 0);
+                }
+                GfxFrameEnd();
+                GfxFrameSwap();
+                GfxFrameBegin();
+                fn_8000ADD8();
+                GfxFrameEnd();
+                GfxFrameSwap();
+                GfxFrameBegin();
+                fn_8000ADD8();
+                {
+                    int variant = fn_80142E94();
+                    if (variant == 0) {
+                        lbl_804D2A00 = AssetFind(0xF2E2BEB8, 0x9B3FBEA1);
+                    } else if (variant == 1) {
+                        lbl_804D2A00 = AssetFind(0xF2E2BEB8, 0x8068D2BF);
+                    } else if (variant == 2) {
+                        lbl_804D2A00 = AssetFind(0xF2E2BEB8, 0x7E8005CB);
+                    } else {
+                        lbl_804D2A00 = AssetFind(0xF2E2BEB8, 0x69D26248);
+                    }
+                }
+                if (lbl_804D2A00 == -1) {
+                    lbl_804D2A00 = AssetFind(0xF2E2BEB8, 0x69D26248);
+                }
+                if (lbl_804D2A00 != -1) {
+                    RoomsLoadedReset();
+                    fn_8000F874(lbl_804D2A00);
+                    fn_80007158();
+                    while (fn_80007138() != 0) {
+                        StreamUpdate();
+                        StreamHeapFlush();
+                        SystemIdle();
+                        SystemPoll();
+                    }
+                }
+                AppDrawStartFrames();
+            }
+        }
+    }
+    fn_800E1BD8(0, 0, 1, 0, 0);
+    fn_800E1BD8(1, 0, 1, 0, 0);
+    fn_800E1BD8(2, 0, 1, 0, 0);
+    fn_800E1BD8(3, 0, 1, 0, 0);
+    fn_8000706C(0xC, 0);
+    while (fn_800886C8() != 0) {
+        fn_800886F0();
+    }
+    AppSystemsShutdown();
+    return strlen(lbl_80441488) != 0 ? lbl_80441488 : 0;
+}
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -979,38 +1281,10 @@ int fn_800880F8(int from, int msg, int* data, int arg)
     }
 }
 
-// Draws the two start-up frames (text and picture) and restores the viewport.
+// 0x80088574
 extern "C" void fn_80088574(void)
 {
-    const char** text;
-    int i;
-    short rect[8];
-    GfxFrameEnd();
-    i = 0;
-    text = lbl_804D2A04;
-    for (; i != 2; i++) {
-        GfxFrameSwap();
-        TextSetBox(0x1B8, 0x26C, 0x14, 0x3C);
-        TextSetStyle(0xFF, 0xFF, 0xFF, 0xFF, 0xE, 0, 0, 0, 2, 0, 0, 0);
-        TextDraw(text[0], strlen(text[0]) + 1);
-        Draw2DBegin();
-        if (lbl_804D2A00 != -1) {
-            if (gWideScreen != 0) {
-                DrawTexQuad(lbl_804D2A00, lbl_804D687C, lbl_804D686C, lbl_804D6880, lbl_804D6884, 0xFF, 0xFF, 0xFF, 0xFF);
-            } else {
-                DrawTexQuad(lbl_804D2A00, lbl_804D686C, lbl_804D686C, lbl_804D6888, lbl_804D6884, 0xFF, 0xFF, 0xFF, 0xFF);
-            }
-        }
-        Draw2DEnd();
-        GfxFrameBegin();
-    }
-    GfxGetViewportRect(rect);
-    fn_80009E10();
-    fn_801EAEAC();
-    GfxSetCopyFilter(0);
-    fn_80115A34(0, 1, rect);
-    fn_80006D20();
-    fn_80006558(1);
+    AppDrawStartFrames();
 }
 
 // Layout of one split-screen configuration (count of views, one value per view, then the two overlays).
