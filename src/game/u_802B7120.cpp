@@ -119,6 +119,7 @@ struct DamageReply {
     float factor;               // 0x0c
     int unk10;
     int hash;                   // 0x14
+    int unk18[18];              // 0x18, size from the sender's stack frame
 };
 
 extern SendTarget lbl_803C44F0[];
@@ -350,66 +351,68 @@ int ActorMessageHandler802B7120(int msg, int* data)
     }
 }
 
+static inline float Clamp(float value, float low, float high)
+{
+    return value < low ? low : (value > high ? high : value);
+}
+
 int ActorDamageHandler802B7710(Actor* a, int* data)
 {
     ExtraState* extra = a->extra;
 
-    if (extra->remaining > 0) {
-        if (MemFlagIsSet(a->mem270, 10)) {
-            data[0x16] = 1;
-        } else if (data[2] != a->id) {
-            int hash = data[5];
-            unsigned int rnd;
-            unsigned int limit;
-            float max;
+    if (extra->remaining <= 0) {
+        return 1;
+    }
+    if (MemFlagIsSet(a->mem270, 10)) {
+        data[0x16] = 1;
+        return 1;
+    }
+    if (data[2] == a->id) {
+        return 1;
+    }
 
-            if (hash == (int)0xCF0262AA)
-                *(float*)(data + 3) *= lbl_804D3954;
-            else if (hash < (int)0xCF0262AA) {
-                if (hash == -0x378A6480)
-                    *(float*)(data + 3) *= lbl_804D394C;
-            } else if (hash == 0x6D57DA0A) {
-                *(float*)(data + 3) *= lbl_804D3950;
-            }
-            if (data[5] == -0x4603BD0B)
-                *(float*)(data + 3) = (*(float*)(data + 3) < 3000.0f)
-                                          ? *(float*)(data + 3)
-                                          : 3000.0f;
-            rnd = fn_800BA84C(6);
-            *(float*)(data + 3) =
-                *(float*)(data + 3) * (0.01f * (float)rnd);
-            a->i214 = data[0x11];
-            a->health -= *(float*)(data + 3);
-            max = (float)a->vitals->max;
-            {
-                float h = a->health;
-                float out = 0.0f;
-                if (h >= 0.0f) {
-                    out = (h <= max) ? h : max;
-                }
-                a->health = out;
-            }
-            ConditionSetBit(a->mem270, 4, 1);
-            if (ActorPlayAnim(a->id, data[5], data[2]) == 0)
-                ActorPlayAnim(a->id, 0xA464660E, data[2]);
-            if ((unsigned int)data[2] >> 24 == 1)
-                extra->selected = data[2];
-            limit = (unsigned int)(extra->remaining *
-                                   (a->vitals->max / extra->total));
-            if (a->health < (float)limit) {
-                DamageReply reply;
-                reply.owner = a;
-                reply.id = a->id;
-                reply.factor = 10000.0f;
-                reply.hash = 0x6CA5F172;
-                if (extra->selected == -1) {
-                    unsigned int r = Rand();
-                    unsigned int count = (unsigned int)extra->size >> 2;
-                    SendMsg(extra->list[r % count], 0x407, &reply);
-                } else {
-                    SendMsg(extra->selected, 0x407, &reply);
-                }
-            }
+    int rnd;
+    int limit;
+    float max;
+
+    switch (data[5]) {
+    case (int)0xC8759B80:
+        *(float*)(data + 3) *= lbl_804D394C;
+        break;
+    case 0x6D57DA0A:
+        *(float*)(data + 3) *= lbl_804D3950;
+        break;
+    case (int)0xCF0262AA:
+        *(float*)(data + 3) *= lbl_804D3954;
+        break;
+    }
+    if ((unsigned int)data[5] == 0xB9FC42F5)
+        *(float*)(data + 3) = (*(float*)(data + 3) < 3000.0f)
+                                  ? *(float*)(data + 3)
+                                  : 3000.0f;
+    rnd = fn_800BA84C(6);
+    *(float*)(data + 3) *= 0.01f * (float)rnd;
+    a->i214 = data[0x11];
+    a->health -= *(float*)(data + 3);
+    max = (float)a->vitals->max;
+    a->health = Clamp(a->health, 0.0f, max);
+    ConditionSetBit(a->mem270, 4, 1);
+    if (ActorPlayAnim(a->id, data[5], data[2]) == 0)
+        ActorPlayAnim(a->id, 0xA464660E, data[2]);
+    if ((int)((unsigned int)data[2] >> 24) == 1)
+        extra->selected = data[2];
+    limit = extra->remaining * (a->vitals->max / extra->total);
+    if (a->health < (float)limit) {
+        DamageReply reply;
+        reply.owner = a;
+        reply.id = a->id;
+        reply.factor = 10000.0f;
+        reply.hash = 0x6CA5F172;
+        if (extra->selected != -1) {
+            SendMsg(extra->selected, 0x407, &reply);
+        } else {
+            unsigned int r = Rand();
+            SendMsg(extra->list[r % ((unsigned int)extra->size >> 2)], 0x407, &reply);
         }
     }
     return 1;
