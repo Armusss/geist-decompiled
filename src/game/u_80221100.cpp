@@ -17,27 +17,14 @@ typedef unsigned char u8;
 typedef unsigned long u32;
 
 #include "game/bufarray.h"
-
-struct Vec3 {
-    float x, y, z;
-};
-
-// Orientation (3x3) followed by the position, as the actor matrices are laid out.
-struct Mtx34 {
-    float rot[9];
-    Vec3 pos;
-};
-
-struct Place {
-    int w[12];
-};
+#include "game/types.h"
 
 // Reply buffer of the 0x411 placement query.
 struct PlaceQuery {
     int unk0;
     u32 hash;
     int pad[2];
-    Place place;
+    Placement place;
 };
 
 // Descriptor for SendMsg(0x6300) / (0x6303) sound-like effect messages.
@@ -96,10 +83,7 @@ struct HitDesc {
 struct ShowMsg {
     int unk0;
     int show;
-};
-
-struct IVec3 {
-    int x, y, z;
+    int unk8[2];
 };
 
 // From a shared header: names of the ghost actions (the table itself is unused here).
@@ -209,22 +193,26 @@ struct BeesState {
 };
 
 struct Actor {
-    int rot[9];              // 0x00
-    int pos[3];              // 0x24
+    Mtx33 rot;               // 0x00
+    IVec3 pos;               // 0x24
     u8 unk30[0x38 - 0x30];
     int handle;              // 0x38
     u8 unk3c[0x40 - 0x3c];
     int unk40;               // 0x40
     u8 unk44[0x4c - 0x44];
     u32 flags;               // 0x4c
-    u8 unk50[0x9ec - 0x50];
+    u8 unk50[0xac - 0x50];
+    u32 flags2;              // 0xac
+    u8 unkb0[0x118 - 0xb0];
+    float unk118;            // 0x118
+    u8 unk11c[0x9ec - 0x11c];
     BeesState* bees;         // 0x9ec
     u8 unk9f0[0x14fc - 0x9f0];
     float dt;                // 0x14fc
     u8 unk1500[0x1c68 - 0x1500];
     int unk1c68;             // 0x1c68
     u8 unk1c6c[0x26e4 - 0x1c6c];
-    u8* unk26e4;             // 0x26e4
+    Actor* link;             // 0x26e4  the actor the player is linked to
 };
 
 struct Msg {
@@ -233,6 +221,25 @@ struct Msg {
     int unk08;      // 0x08
     int value;      // 0x0c
 };
+
+inline float VecLengthSq(const Vec3* v)
+{
+    float lengthSq = v->x * v->x + v->y * v->y + v->z * v->z;
+    return lengthSq;
+}
+
+// Squared length. Two forms: the component one is contracted to fmadds in retail (distance to the owner), the
+// vector one is not (distance to the swarm centre).
+inline float LengthSq(float x, float y, float z)
+{
+    return x * x + y * y + z * z;
+}
+
+// Random value from 0 to 1. The same inline is in u_8022ED88 (swarm).
+inline float RandUnit()
+{
+    return (float)rand() / 32767.0f;
+}
 
 inline float Clamp01(float t)
 {
@@ -293,26 +300,31 @@ int BeesGetTimeMsg(Msg* m)
     }
 }
 
-// Non-zero test and approximate normalize.
+// Number of components whose magnitude is above the float epsilon.
 inline int VecNonZero(const Vec3* v)
 {
-    return (fabs(v->x) > 1.1920929e-7f) + (fabs(v->y) > 1.1920929e-7f) + (fabs(v->z) > 1.1920929e-7f);
+    float az = __fabsf(v->z);
+    float ay = __fabsf(v->y);
+    float ax = __fabsf(v->x);
+
+    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f);
 }
 
-inline float VecNormalize(Vec3* v)
-{
-    double x, y, z, len;
-    float inv;
+// C stand-in for the shared VecNormalize of include/game/vecnorm.h (retail's ps_rsqrte/ps_res asm block), which may
+// only be used once the whole unit flips to Matching: replace this with the include then. BeesUpdate, and with it
+// every function of the unit, is exact with the include. Returns the (approximate) length.
+inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    double x, y, z, len, inv;
 
-    if (VecNonZero(v) == 0) {
-        v->x = 0.0f;
-        v->y = 0.0f;
-        v->z = 0.0f;
+    if (VecNonZero(src) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
         return 0.0f;
     }
-    x = (double)v->x;
-    y = (double)v->y;
-    z = (double)v->z;
+    x = (double)src->x;
+    y = (double)src->y;
+    z = (double)src->z;
     {
         double xx = x * x;
         double yy = y * y;
@@ -320,11 +332,11 @@ inline float VecNormalize(Vec3* v)
 
         len = xx + yy + zz;
     }
-    inv = __frsqrte((float)len);
-    v->x = (float)(x * inv);
-    v->y = (float)(y * inv);
-    v->z = (float)(z * inv);
-    return __fres(inv);
+    inv = __frsqrte(len);
+    dst->x = (float)(x * inv);
+    dst->y = (float)(y * inv);
+    dst->z = (float)(z * inv);
+    return __fres(len);
 }
 
 // Frees the swarm's bees and resets the counters.
@@ -355,28 +367,39 @@ void BeesSpawn(Actor* actor, BeesState* s, int count);
 // Tells every bee actor to show or hide itself (message 0xC00) when the swarm's hidden flag changes.
 inline void BeesShow(BeesState* s, int show)
 {
-    if (show != !((s->flags >> 1) & 1)) {
-        if ((s->flags & 1) != 0) {
-            Bee** p;
-            ShowMsg m;
-            m.show = show;
-            for (p = s->bees.Begin(); p != s->bees.End(); p++) {
-                SendMsg((*p)->actor->handle, 0xC00, &m);
-            }
-        }
-        if (show) {
-            s->flags &= ~2;
-        } else {
-            s->flags |= 2;
+    if (((s->flags & 2) ? 0 : 1) == show) {
+        return;
+    }
+    if (s->flags & 1) {
+        Bee** p = s->bees.Begin();
+        ShowMsg m;
+
+        m.show = show;
+        for (; p != s->bees.End(); p++) {
+            SendMsg((*p)->actor->handle, 0xC00, &m);
         }
     }
+    if (show) {
+        s->flags &= ~2;
+    } else {
+        s->flags |= 2;
+    }
+}
+
+// Moves an actor to a float position. Inline: retail loads the actor once for the three stores and again after them.
+inline void ActorSetPos(Actor* a, const Vec3* pos)
+{
+    a->pos.x = (int)pos->x;
+    a->pos.y = (int)pos->y;
+    a->pos.z = (int)pos->z;
 }
 
 int BeesUpdate(Actor* a)
 {
+    Bee** p;
     BeesState* s = a->bees;
+    Placement place;
     PlaceQuery q;
-    Place place;
     if (s == 0 || fn_80049940() != 0 || (a->flags & 1) != 0 || lbl_804D3460 == 0) {
         return 1;
     }
@@ -385,7 +408,7 @@ int BeesUpdate(Actor* a)
     if (SendMsg(a->handle, 0x411, &q) != 0) {
         place = q.place;
     } else {
-        place = *(Place*)a;
+        place = *(Placement*)a;
     }
     if (PlayerInHost(a) != 0 || s->unk38 < 0.0f) {
         switch (s->state) {
@@ -402,11 +425,11 @@ int BeesUpdate(Actor* a)
                 s->timer = 0.0f;
                 s->state = 4;
             } else {
-                float cx = (float)place.w[9];
-                float cy = (float)place.w[10];
-                float cz = (float)place.w[11];
-                int ang[3];
+                float cx = (float)place.pos.x;
+                float cy = (float)place.pos.y;
+                float cz = (float)place.pos.z;
                 Vec3 aim;
+                int ang[3];
                 Bee** p;
                 ActorAim(ang, (Actor*)&place, 1);
                 aim.x = (float)ang[0];
@@ -425,9 +448,9 @@ int BeesUpdate(Actor* a)
             }
             break;
         case 4: {
-            float cx = (float)place.w[9];
-            float cy = (float)place.w[10];
-            float cz = (float)place.w[11];
+            float cx = (float)place.pos.x;
+            float cy = (float)place.pos.y;
+            float cz = (float)place.pos.z;
             Bee** p;
             for (p = s->bees.Begin(); p != s->bees.End(); p++) {
                 Bee* b = *p;
@@ -453,9 +476,9 @@ int BeesUpdate(Actor* a)
             break;
         case 1:
         case 2: {
-            float cx = (float)place.w[9];
-            float cy = (float)place.w[10];
-            float cz = (float)place.w[11];
+            float cx = (float)place.pos.x;
+            float cy = (float)place.pos.y;
+            float cz = (float)place.pos.z;
             Bee** p;
             for (p = s->bees.Begin(); p != s->bees.End(); p++) {
                 Bee* b = *p;
@@ -471,15 +494,15 @@ int BeesUpdate(Actor* a)
                 float interval = 60000.0f / (float)s->unk58;
                 s->spawnTimer += a->dt;
                 while (s->spawnTimer > interval) {
-                    s->spawnTimer = s->spawnTimer - interval;
+                    s->spawnTimer -= interval;
                     BeesSpawn(a, s, 1);
                 }
             }
-            if ((float)rand() / 32767.0f < s->unka4) {
+            if (RandUnit() < s->unka4) {
                 u32 r = rand();
+                int k = r % s->bees.Count();
                 Bee* pick = 0;
                 Bee** p2 = s->bees.Begin();
-                u32 k = r % s->bees.Count();
                 Bee** end = s->bees.End();
                 for (; p2 != end; p2++) {
                     if (k == 0) {
@@ -502,11 +525,10 @@ int BeesUpdate(Actor* a)
         }
     }
     if ((s->flags & 1) != 0) {
-        float scale;
         float sx, sy, sz;
-        Mtx34 aMtx;
+        float scale;
+        PlaceF aMtx;
         char camMtx[24];
-        Bee** p;
         if (PlayerInHost(a) == 0) {
             float a2 = s->unk80 * s->unk80;
             float u = Clamp01((s->sumDist - a2) / (s->unk84 * s->unk84 - a2));
@@ -514,47 +536,56 @@ int BeesUpdate(Actor* a)
         } else {
             scale = s->unk8c;
         }
-        sx = sy = sz = s->sumDist = 0.0f;
+        sx = 0.0f;
+        sy = 0.0f;
+        sz = 0.0f;
+        s->sumDist = 0.0f;
         s->minDist = 3.4028235e38f;
         s->maxDist = 0.0f;
         fn_8016D864(camMtx, a->unk40);
-        ActorGetMatrix(&aMtx, a);
+        ActorGetMatrix((Mtx34*)&aMtx, a);
         for (p = s->bees.Begin(); p != s->bees.End(); p++) {
             Bee* b = *p;
-            Vec3 oldPos;
-            Vec3 toBee;
-            Vec3 toCenter;
             Vec3 force[3];
-            float w[3];
+            PlaceF m;
+            Vec3 oldPos;
             Vec3 acc;
+            float w[3];
+            Vec3 toCenter;
+            Vec3 toBee;
             Vec3 rnd;
             Vec3 hitA, hitB;
-            Mtx34 m;
+            float beeX, beeY, beeZ;
             int i;
-            oldPos = b->pos;
-            toBee.x = oldPos.x - aMtx.pos.x;
-            toBee.y = oldPos.y - aMtx.pos.y;
-            toBee.z = oldPos.z - aMtx.pos.z;
+            oldPos.x = b->pos.x;
+            oldPos.y = b->pos.y;
+            oldPos.z = b->pos.z;
+            beeX = oldPos.x - aMtx.pos.x;
+            beeY = oldPos.y - aMtx.pos.y;
+            beeZ = oldPos.z - aMtx.pos.z;
             w[0] = scale * s->unk90;
-            force[0] = b->steer;
-            force[1].x = s->center.x - b->pos.x;
+            force[0].x = b->steer.x;
+            force[0].y = b->steer.y;
+            force[0].z = b->steer.z;
+            force[1].x = s->center.x - oldPos.x;
+            force[1].y = s->center.y - oldPos.y;
+            force[1].z = s->center.z - oldPos.z;
+            w[1] = scale * s->unk98;
+            w[1] *= VecLengthSq(&force[1]) / (s->unk94 * s->unk94);
             toCenter.x = s->center.x - aMtx.pos.x;
-            force[1].y = s->center.y - b->pos.y;
             toCenter.y = s->center.y - aMtx.pos.y;
-            force[1].z = s->center.z - b->pos.z;
             toCenter.z = s->center.z - aMtx.pos.z;
-            w[1] = (scale * s->unk98)
-                   * ((force[1].z * force[1].z + (force[1].x * force[1].x + force[1].y * force[1].y))
-                      / (s->unk94 * s->unk94));
-            VecNormalize(&toCenter);
-            VecNormalize(&toBee);
+            toBee.x = beeX;
+            toBee.y = beeY;
+            toBee.z = beeZ;
+            VecNormalize(&toCenter, &toCenter);
+            VecNormalize(&toBee, &toBee);
             w[2] = s->unk9c * ((1.0f / s->unka0)
-                               * ((toCenter.z * toBee.z + (toCenter.x * toBee.x + toCenter.y * toBee.y))
+                               * ((toCenter.x * toBee.x + toCenter.y * toBee.y + toCenter.z * toBee.z)
                                   - s->unka0));
             if (w[2] > 0.0f) {
-                float r1 = (float)rand() / 32767.0f;
-                float r2 = (float)rand() / 32767.0f;
-                Vec3Set(&rnd, 360.0f * r2, 90.0f * r1 - 45.0f, 0.0f);
+                float r1 = RandUnit();
+                Vec3Set(&rnd, 360.0f * RandUnit(), 90.0f * r1 - 45.0f, 0.0f);
                 fn_8016D4EC(&force[2], &rnd);
             }
             if (b->speed > s->speed) {
@@ -566,12 +597,13 @@ int BeesUpdate(Actor* a)
             acc.y = 0.0f;
             acc.z = 0.0f;
             for (i = 0; i < 3; i++) {
-                if (w[i] > 0.0f && VecNonZero(&force[i]) != 0) {
-                    fn_800E1098(&force[i], &force[i], w[i]);
-                    acc.x += force[i].x;
-                    acc.y += force[i].y;
-                    acc.z += force[i].z;
+                if (w[i] <= 0.0f || VecNonZero(&force[i]) == 0) {
+                    continue;
                 }
+                fn_800E1098(&force[i], &force[i], w[i]);
+                acc.x += force[i].x;
+                acc.y += force[i].y;
+                acc.z += force[i].z;
             }
             if (VecNonZero(&acc) != 0) {
                 fn_800E1098(&acc, &acc, 0.001f * (s->unk50 * a->dt));
@@ -584,9 +616,12 @@ int BeesUpdate(Actor* a)
             }
             {
                 float dtk = 0.001f * a->dt;
-                b->pos.x += b->vel.x * dtk;
-                b->pos.y += b->vel.y * dtk;
-                b->pos.z += b->vel.z * dtk;
+                float moveX = b->vel.x * dtk;
+                float moveY = b->vel.y * dtk;
+                float moveZ = b->vel.z * dtk;
+                b->pos.x += moveX;
+                b->pos.y += moveY;
+                b->pos.z += moveZ;
             }
             if (b->speed > s->speed) {
                 b->speed = b->speed - 0.2f * a->dt;
@@ -603,16 +638,16 @@ int BeesUpdate(Actor* a)
                 float dx = b->pos.x - aMtx.pos.x;
                 float dy = b->pos.y - aMtx.pos.y;
                 float dz = b->pos.z - aMtx.pos.z;
-                float d2 = dx * dx + dy * dy + dz * dz;
-                s->minDist = s->minDist < d2 ? s->minDist : d2;
-                s->maxDist = s->maxDist > d2 ? s->maxDist : d2;
-                s->sumDist = s->sumDist + d2;
+                float dist2 = LengthSq(dx, dy, dz);
+                s->minDist = s->minDist < dist2 ? s->minDist : dist2;
+                s->maxDist = s->maxDist > dist2 ? s->maxDist : dist2;
+                s->sumDist += dist2;
             }
             sx += b->pos.x;
             sy += b->pos.y;
             sz += b->pos.z;
             if (a->unk1c68 == 0 && PlayerInHost(a) == 0
-                && ModelBoneHitSphere((Vec3*)&b->pos, (Vec3*)&oldPos, (Box*)camMtx, (Mtx34*)&aMtx, (Vec3*)&hitA, (Vec3*)&hitB)
+                && ModelBoneHitSphere(&b->pos, &oldPos, (Box*)camMtx, (Mtx34*)&aMtx, &hitA, &hitB)
                        != 0) {
                 HitDesc hd;
                 float u;
@@ -624,13 +659,11 @@ int BeesUpdate(Actor* a)
                 hd.amount *= s->unk78 * u + (1.0f - u);
                 SendMsg(a->handle, 0x407, &hd);
             }
-            b->actor->pos[0] = (int)b->pos.x;
-            b->actor->pos[1] = (int)b->pos.y;
-            b->actor->pos[2] = (int)b->pos.z;
-            *(float*)((u8*)b->actor + 0x118) = b->pos.z;
-            *(u32*)((u8*)b->actor + 0xac) |= 0x800000;
-            ActorGetMatrix(&m, b->actor);
-            ActorSetPlacement(b->actor, (PlaceF*)&m);
+            ActorSetPos(b->actor, &b->pos);
+            b->actor->unk118 = b->pos.z;
+            b->actor->flags2 |= 0x800000;
+            ActorGetMatrix((Mtx34*)&m, b->actor);
+            ActorSetPlacement(b->actor, &m);
             if (ActorFn80022FD8(b->actor) == 0) {
                 ActorFn800231A8(b->actor);
             }
@@ -642,7 +675,7 @@ int BeesUpdate(Actor* a)
             s->center.z = sz * inv;
         }
         s->sumDist = s->sumDist / (float)s->bees.Count();
-        if (PlayerInHost(a) != 0 && (*(u32*)(a->unk26e4 + 0x38) >> 24) != 1) {
+        if (PlayerInHost(a) != 0 && (int)((u32)a->link->handle >> 24) != 1) {
             BeesShow(s, 0);
         } else {
             BeesShow(s, 1);
@@ -714,9 +747,9 @@ void BeesInit(Actor* a)
 
 void BeesSpawn(Actor* actor, BeesState* s, int count)
 {
-    float px = (float)actor->pos[0];
-    float py = (float)actor->pos[1];
-    float pz = (float)actor->pos[2];
+    float px = (float)actor->pos.x;
+    float py = (float)actor->pos.y;
+    float pz = (float)actor->pos.z;
     SpawnDesc sd;
     TrailDesc td;
     FxMsgA fa;
@@ -763,9 +796,8 @@ void BeesSpawn(Actor* actor, BeesState* s, int count)
         slot = (Bee**)s->bees.Insert((char*)s->bees.End(), 4);
         *slot = b;
         {
-            float r1 = (float)rand() / 32767.0f;
-            float r2 = (float)rand() / 32767.0f;
-            Vec3Set(&rnd, 360.0f * r2, 20.0f * r1 - 10.0f, 0.0f);
+            float r1 = RandUnit();
+            Vec3Set(&rnd, 360.0f * RandUnit(), 20.0f * r1 - 10.0f, 0.0f);
         }
         fn_8016D4EC(&b->pos, &rnd);
         fn_800E1098(&b->pos, &b->pos, s->unk3c);
