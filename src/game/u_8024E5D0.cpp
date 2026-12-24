@@ -1826,17 +1826,29 @@ void HostRideEffectUpdate(void* actorArg)
     }
 }
 
+// Retail holds this clamp twice in the skin update (bounds in f1/f3, the value copied last).
+static inline float HostClamp01(float v)
+{
+    if (v < lbl_804D9D74) {
+        return lbl_804D9D74;
+    }
+    if (v > lbl_804D9D70) {
+        return lbl_804D9D70;
+    }
+    return v;
+}
+
 // Per-frame skin tint and ride-glow update of the host-ride behaviour
 // (descriptive name).
 int HostRideSkinUpdate(void* msgArg, int arg)
 {
     HostMsg* msg = (HostMsg*)msgArg;
     HostActor* actor = msg->actor;
-    HostBehaviour* beh = actor->beh;
-    HostGlowMsg glow;
-    Skin* skin;
     int anim;
+    HostBehaviour* beh = actor->beh;
     int blend;
+    Skin* skin;
+    HostGlowMsg glow;
     float alpha = lbl_804D9D70;
 
     if (actor->unk13c > lbl_804D9DB8) {
@@ -1847,24 +1859,12 @@ int HostRideSkinUpdate(void* msgArg, int arg)
     blend = fn_8003A1F0(anim, actor->unk0f0, ModelAnimate(actor->unk0cc, 0, 0));
     skin = (Skin*)&msg->unk10;
     if (beh->unk31 != 0) {
-        float t = (float)beh->unk31 / lbl_804D9D84 * lbl_804D9DBC;
-
-        if (t < lbl_804D9D74) {
-            t = lbl_804D9D74;
-        } else if (t > lbl_804D9D70) {
-            t = lbl_804D9D70;
-        }
-        blend = SkinBlendTint(skin, 0, 0, 0xff, t);
+        blend = SkinBlendTint(skin, 0, 0, 0xff, HostClamp01((float)beh->unk31 / lbl_804D9D84 * lbl_804D9DBC));
     }
     if (actor->unk8f8 == 6) {
-        int total = fn_800BA84C(9);
-        float ratio = ((float)total - actor->unk8fc) / (float)total;
+        float total = (float)fn_800BA84C(9);
+        float ratio = HostClamp01((total - actor->unk8fc) / total);
 
-        if (ratio < lbl_804D9D74) {
-            ratio = lbl_804D9D74;
-        } else if (ratio > lbl_804D9D70) {
-            ratio = lbl_804D9D70;
-        }
         alpha = ratio;
         if (ratio == lbl_804D9D74) {
             return 1;
