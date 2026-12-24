@@ -294,21 +294,21 @@ void RulesVarChanged(int key) {
     switch (key) {
     case 0x02D7303A:
         break;
-    case 0xE90B5145:
-        SendVar(0, 0xE90B5145, lbl_803BE310.opt20);
-        break;
     case 0xA8F9C0EE:
         lbl_804A28A0.timeLeft = 1000.0f * (float)lbl_803BE310.timeLimit;
-        break;
-    case 0xF0FB92DF:
-        SendVar(0, 0xF0FB92DF, lbl_803BE310.opt28);
-        break;
-    case 0x78F28F77:
-        SendVar(0, 0x78F28F77, lbl_803BE310.opt24);
         break;
     case 0x31809F6F:
         RulesSyncMenu();
         return;
+    case 0xE90B5145:
+        SendVar(lbl_804A28A0.list[0], 0xE90B5145, lbl_803BE310.opt20);
+        break;
+    case 0x78F28F77:
+        SendVar(lbl_804A28A0.list[0], 0x78F28F77, lbl_803BE310.opt24);
+        break;
+    case 0xF0FB92DF:
+        SendVar(lbl_804A28A0.list[0], 0xF0FB92DF, lbl_803BE310.opt28);
+        break;
     }
     if (lbl_804D34D8 == 0x77297F71) {
         lbl_803BE354.scoreLimit = lbl_803BE310.scoreLimit;
