@@ -1013,10 +1013,10 @@ struct ExtraEventData {
 // remaining distance by the message value and drives the extra trail effect.
 // Returns whether the behaviour should keep running.  Names are guesses.
 int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
-    if (p == 0) {
+    Owner* owner = (Owner*)p;
+    if (owner == 0) {
         return 0;
     }
-    Owner* owner = (Owner*)p;
     msg->unk54 = 1;
     float value = 0.0f;
     int handle = (int)LookupQuery(0x4B000000, 0x0E83B88B, 0);
@@ -1096,11 +1096,13 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
             if (target != 0) {
                 fn_8013F4B8(owner, owner->unk38);
             }
-            ExtraEventData data;
-            data.handle = msg->handle;
-            data.ownerId = OwnerId(owner);
-            data.hash = 0x001FF464;
+            int attacker = msg->handle;
+            int ownerId = OwnerId(owner);
             if (msg->handle != -1) {
+                ExtraEventData data;
+                data.ownerId = ownerId;
+                data.hash = 0x001FF464;
+                data.handle = attacker;
                 SendMsg(msg->handle, 0xC14, &data);
             }
             msg->unk54 = 0;
@@ -1111,7 +1113,7 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
                     owner->unk5F4 = 0;
                 }
             }
-                    } else {
+        } else {
             ConditionSetBit(&owner->followTarget, 4, 1);
         }
         if (fn_80116E08(owner) != 0) {
