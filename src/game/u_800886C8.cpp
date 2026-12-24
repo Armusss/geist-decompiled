@@ -1589,6 +1589,12 @@ struct FxStripVertex {
     u8 texIndex[2];  // 0x0b
 };
 
+// The stream buffer: an 11-byte header followed by the vertex entries.
+struct FxStripStream {
+    u8 header[0x0b];           // 0x00
+    FxStripVertex vertices[1]; // 0x0b
+};
+
 // The data a strip draw is built from: a vertex stream plus the shared
 // position/normal/colour/texcoord arrays it indexes. Names are descriptive
 // guesses.
@@ -1607,9 +1613,9 @@ struct FxStripDraw {
 void GfxSetVtxDesc(int desc);        // 0x80008DAC
 
 // Reads an unaligned big-endian 16-bit index out of the vertex stream.
-static inline u16 FxReadStreamIndex(const u8* p)
+static inline u32 FxReadStreamIndex(const u8* p)
 {
-    return (u16)(((u32)p[0] << 8) | (u32)p[1]);
+    return ((u32)p[0] << 8) | (u32)p[1];
 }
 
 // Draws a triangle strip/fan from the strip's vertex stream: one byte, four
@@ -1781,17 +1787,20 @@ int FxDrawStripProjected(void* owner, void* data, void* state)
             (u16)strip->count);
 
     for (i = 0; i < (int)strip->count; i++) {
-        u8* rec = strip->stream + i * 13 + 0xb;
-        f32* p0 = (f32*)(strip->positions + FxReadStreamIndex(rec + 1) * 0xc);
-        f32* v0 = (f32*)(strip->vectors + FxReadStreamIndex(rec + 3) * 0xc);
-        f32* v1 = (f32*)(strip->vectors + (FxReadStreamIndex(rec + 5) + 1) * 0xc);
-        f32* v2 = (f32*)(strip->vectors + (FxReadStreamIndex(rec + 7) + 2) * 0xc);
+        u32 posIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].posIndex);
+        u32 n0 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex0);
+        u32 n1 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex1) + 1;
+        u32 n2 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex2) + 2;
+        f32* p0 = (f32*)(strip->positions + posIdx * 0xc);
+        f32* v0 = (f32*)(strip->vectors + n0 * 0xc);
+        f32* v1 = (f32*)(strip->vectors + n1 * 0xc);
+        f32* v2 = (f32*)(strip->vectors + n2 * 0xc);
         int offset = s->unk1C * s->unk14;
         int u = (int)((float)s->unk10 * (2.0f * p0[0]) +
                       0.01f * (float)offset);
         int v = (int)(2.0f * p0[2] + (float)offset);
 
-        GXWGFifo.u8 = rec[0];
+        GXWGFifo.u8 = ((FxStripStream*)strip->stream)->vertices[i].mtxIndex;
         GXPosition3f32(p0[0], p0[1], p0[2]);
         GXPosition3f32(v0[0], v0[1], v0[2]);
         GXPosition3f32(v1[0], v1[1], v1[2]);
@@ -1858,11 +1867,14 @@ int FxDrawStripScreenTex(void* owner, void* data, void* state)
             (u16)strip->count);
 
     for (i = 0; i < (int)strip->count; i++) {
-        u8* rec = strip->stream + i * 13 + 0xb;
-        f32* p0 = (f32*)(strip->positions + FxReadStreamIndex(rec + 1) * 0xc);
-        f32* v0 = (f32*)(strip->vectors + FxReadStreamIndex(rec + 3) * 0xc);
-        f32* v1 = (f32*)(strip->vectors + (FxReadStreamIndex(rec + 5) + 1) * 0xc);
-        f32* v2 = (f32*)(strip->vectors + (FxReadStreamIndex(rec + 7) + 2) * 0xc);
+        u32 posIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].posIndex);
+        u32 n0 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex0);
+        u32 n1 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex1) + 1;
+        u32 n2 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex2) + 2;
+        f32* p0 = (f32*)(strip->positions + posIdx * 0xc);
+        f32* v0 = (f32*)(strip->vectors + n0 * 0xc);
+        f32* v1 = (f32*)(strip->vectors + n1 * 0xc);
+        f32* v2 = (f32*)(strip->vectors + n2 * 0xc);
         f32 su = scaleU * p0[0];
         f32 sv = scaleV * p0[2];
         int cu = fn_800A1688(s->unk1C +
@@ -1874,7 +1886,7 @@ int FxDrawStripScreenTex(void* owner, void* data, void* state)
         s16 tu = (s16)(lbl_804D2A30 + s->unk18 * ((int)(f32)cu / 2) / 0x1000);
         s16 tv = (s16)(lbl_804D4714 + s->unk18 * ((int)(f32)cv / 2) / 0x1000);
 
-        GXWGFifo.u8 = rec[0];
+        GXWGFifo.u8 = ((FxStripStream*)strip->stream)->vertices[i].mtxIndex;
         GXPosition3f32(p0[0], p0[1], p0[2]);
         GXPosition3f32(v0[0], v0[1], v0[2]);
         GXPosition3f32(v1[0], v1[1], v1[2]);
@@ -1927,13 +1939,18 @@ int FxDrawStripWave(void* owner, void* data, void* state)
             (u16)strip->count);
 
     for (i = 0; i < (int)strip->count; i++) {
-        u8* rec = strip->stream + i * 13 + 0xb;
-        f32* p0 = (f32*)(strip->positions + FxReadStreamIndex(rec + 1) * 0xc);
-        f32* v0 = (f32*)(strip->vectors + FxReadStreamIndex(rec + 3) * 0xc);
-        f32* v1 = (f32*)(strip->vectors + (FxReadStreamIndex(rec + 5) + 1) * 0xc);
-        f32* v2 = (f32*)(strip->vectors + (FxReadStreamIndex(rec + 7) + 2) * 0xc);
-        u8* col = strip->colors + FxReadStreamIndex(rec + 9) * 4;
-        s16* uv = (s16*)(strip->texcoords + FxReadStreamIndex(rec + 11) * 4);
+        u32 posIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].posIndex);
+        u32 n0 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex0);
+        u32 n1 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex1) + 1;
+        u32 n2 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex2) + 2;
+        u32 colIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].colIndex);
+        u32 texIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].texIndex);
+        f32* p0 = (f32*)(strip->positions + posIdx * 0xc);
+        f32* v0 = (f32*)(strip->vectors + n0 * 0xc);
+        f32* v1 = (f32*)(strip->vectors + n1 * 0xc);
+        f32* v2 = (f32*)(strip->vectors + n2 * 0xc);
+        u8* col = strip->colors + colIdx * 4;
+        s16* uv = (s16*)(strip->texcoords + texIdx * 4);
         f32 len = sqrtf(p0[0] * p0[0] + p0[2] * p0[2]);
         f32 osc = 0.0f;
         f32 sn;
@@ -1949,7 +1966,7 @@ int FxDrawStripWave(void* owner, void* data, void* state)
         alpha = (u8)(int)((2.0f * osc + 128.0f) *
                           (sn * sn * sn));
 
-        GXWGFifo.u8 = rec[0];
+        GXWGFifo.u8 = ((FxStripStream*)strip->stream)->vertices[i].mtxIndex;
         GXPosition3f32(p0[0], p0[1], p0[2]);
         GXPosition3f32(v0[0], v0[1], v0[2]);
         GXPosition3f32(v1[0], v1[1], v1[2]);
@@ -1995,13 +2012,18 @@ int FxDrawStripDisplaced(void* owner, void* data, void* state)
             (u16)strip->count);
 
     for (i = 0; i < (int)strip->count; i++) {
-        u8* rec = strip->stream + i * 13 + 0xb;
-        f32* p0 = (f32*)(strip->positions + FxReadStreamIndex(rec + 1) * 0xc);
-        f32* v0 = (f32*)(strip->vectors + FxReadStreamIndex(rec + 3) * 0xc);
-        f32* v1 = (f32*)(strip->vectors + (FxReadStreamIndex(rec + 5) + 1) * 0xc);
-        f32* v2 = (f32*)(strip->vectors + (FxReadStreamIndex(rec + 7) + 2) * 0xc);
-        u8* col = strip->colors + FxReadStreamIndex(rec + 9) * 4;
-        s16* uv = (s16*)(strip->texcoords + FxReadStreamIndex(rec + 11) * 4);
+        u32 posIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].posIndex);
+        u32 n0 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex0);
+        u32 n1 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex1) + 1;
+        u32 n2 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex2) + 2;
+        u32 colIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].colIndex);
+        u32 texIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].texIndex);
+        f32* p0 = (f32*)(strip->positions + posIdx * 0xc);
+        f32* v0 = (f32*)(strip->vectors + n0 * 0xc);
+        f32* v1 = (f32*)(strip->vectors + n1 * 0xc);
+        f32* v2 = (f32*)(strip->vectors + n2 * 0xc);
+        u8* col = strip->colors + colIdx * 4;
+        s16* uv = (s16*)(strip->texcoords + texIdx * 4);
         f32 len = sqrtf(p0[0] * p0[0] + p0[2] * p0[2]);
         f32 dx = 0.0f;
         f32 dy = 0.0f;
@@ -2020,7 +2042,7 @@ int FxDrawStripDisplaced(void* owner, void* data, void* state)
                  (f32)cos((f32)disp->time * 0.00390625f + t);
         }
 
-        GXWGFifo.u8 = rec[0];
+        GXWGFifo.u8 = ((FxStripStream*)strip->stream)->vertices[i].mtxIndex;
         GXPosition3f32(p0[0] + dx, p0[1] + dy, p0[2] + dz);
         GXPosition3f32(v0[0], v0[1], v0[2]);
         GXPosition3f32(v1[0], v1[1], v1[2]);
@@ -2072,20 +2094,24 @@ int FxDrawStripConstColor(void* owner, void* data, void* state)
             (u16)strip->count);
 
     for (i = 0; i < (int)strip->count; i++) {
-        u8* rec = strip->stream + i * 13 + 0xb;
-        f32* p0 = (f32*)(strip->positions + FxReadStreamIndex(rec + 1) * 0xc);
-        f32* v0 = (f32*)(strip->vectors + FxReadStreamIndex(rec + 3) * 0xc);
-        f32* v1 = (f32*)(strip->vectors + (FxReadStreamIndex(rec + 5) + 1) * 0xc);
-        f32* v2 = (f32*)(strip->vectors + (FxReadStreamIndex(rec + 7) + 2) * 0xc);
-        u8* col = strip->colors + FxReadStreamIndex(rec + 9) * 4;
-        s16* uv = (s16*)(strip->texcoords + FxReadStreamIndex(rec + 11) * 4);
+        u32 pos = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].posIndex);
+        u32 n0 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex0);
+        u32 n1 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex1) + 1;
+        u32 n2 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex2) + 2;
+        u32 col = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].colIndex);
+        u32 tex = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].texIndex);
 
-        GXWGFifo.u8 = rec[0];
-        GXPosition3f32(p0[0], p0[1], p0[2]);
-        GXPosition3f32(v0[0], v0[1], v0[2]);
-        GXPosition3f32(v1[0], v1[1], v1[2]);
-        GXPosition3f32(v2[0], v2[1], v2[2]);
-        GXColor4u8(s->red, s->green, s->blue, col[3]);
+        GXWGFifo.u8 = ((FxStripStream*)strip->stream)->vertices[i].mtxIndex;
+        Vec3* p = &((Vec3*)strip->positions)[pos];
+        GXPosition3f32(p->x, p->y, p->z);
+        Vec3* q = &((Vec3*)strip->vectors)[n0];
+        GXPosition3f32(q->x, q->y, q->z);
+        q = &((Vec3*)strip->vectors)[n1];
+        GXPosition3f32(q->x, q->y, q->z);
+        q = &((Vec3*)strip->vectors)[n2];
+        GXPosition3f32(q->x, q->y, q->z);
+        GXColor4u8(s->red, s->green, s->blue, strip->colors[col * 4 + 3]);
+        s16* uv = (s16*)(strip->texcoords + tex * 4);
         GXTexCoord2s16(uv[0], uv[1]);
     }
 
@@ -2138,6 +2164,21 @@ int FxDrawStripStateAlpha(void* owner, void* data, void* state)
     return 0;
 }
 
+// One record of a dual-texcoord strip and the stream that holds them after a
+// 12-byte header.
+struct FxStripDualVertex {
+    u16 posIndex;  // 0x00
+    u16 vecIndex;  // 0x02
+    u16 colIndex;  // 0x04
+    u16 texIndex0; // 0x06
+    u16 texIndex1; // 0x08
+};
+
+struct FxStripDualStream {
+    u8 header[0x0c];               // 0x00
+    FxStripDualVertex vertices[1]; // 0x0c
+};
+
 // The data a dual-texcoord strip draw is built from: 10-byte records that
 // index a position, a vector, a vertex colour and two texture coordinates.
 // Names and layout are descriptive guesses.
@@ -2168,17 +2209,21 @@ int FxDrawStripDualTexcoord(void* owner, void* data, void* state)
             (u16)strip->count);
 
     for (i = 0; i < (int)strip->count; i++) {
-        u16* rec = (u16*)(strip->stream + i * 10 + 0xc);
-        f32* p0 = (f32*)(strip->positions + rec[0] * 0xc);
-        f32* v0 = (f32*)(strip->vectors + rec[1] * 0xc);
-        u8* col = strip->colors + rec[2] * 4;
-        s16* uv0 = (s16*)(strip->texcoords + rec[3] * 4);
-        s16* uv1 = (s16*)(strip->texcoords + rec[4] * 4);
+        u32 pos = ((FxStripDualStream*)strip->stream)->vertices[i].posIndex;
+        u32 vec = ((FxStripDualStream*)strip->stream)->vertices[i].vecIndex;
+        u32 col = ((FxStripDualStream*)strip->stream)->vertices[i].colIndex;
+        u32 tex0 = ((FxStripDualStream*)strip->stream)->vertices[i].texIndex0;
+        u32 tex1 = ((FxStripDualStream*)strip->stream)->vertices[i].texIndex1;
 
-        GXPosition3f32(p0[0], p0[1], p0[2]);
-        GXPosition3f32(v0[0], v0[1], v0[2]);
-        GXColor4u8(col[0], col[1], col[2], s->alpha);
+        Vec3* p = &((Vec3*)strip->positions)[pos];
+        GXPosition3f32(p->x, p->y, p->z);
+        Vec3* v = &((Vec3*)strip->vectors)[vec];
+        GXPosition3f32(v->x, v->y, v->z);
+        GXColor* c = &((GXColor*)strip->colors)[col];
+        GXColor4u8(c->r, c->g, c->b, s->alpha);
+        s16* uv0 = (s16*)(strip->texcoords + tex0 * 4);
         GXTexCoord2s16(uv0[0], uv0[1]);
+        s16* uv1 = (s16*)(strip->texcoords + tex1 * 4);
         GXTexCoord2s16(uv1[0], uv1[1]);
     }
 
