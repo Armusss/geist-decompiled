@@ -651,12 +651,16 @@ extern float lbl_804D3A38;
 extern float lbl_804D3A6C, lbl_804D3A70, lbl_804D3A74, lbl_804D3A78, lbl_804D3A7C, lbl_804D3A80;
 extern float lbl_804D3A84, lbl_804D3A88, lbl_804D3A8C, lbl_804D3A90, lbl_804D3A94, lbl_804D3A98;
 
+// 0..1 (same helper as in u_80064FD4). Retail repeats it in every random pick of BossUpdate, each time loading the
+// divisor after the rand call.
+static inline float RandUnit() { return (float)rand() / 32767.0f; }
+
 // Sends one setting, named by its hash, to `target` (message 0x41D; same helper as in u_8013CA38). Retail repeats
 // this block 19 times in BossUpdate, with the value worked out before the message's String is built.
 static inline void BossSendSetting(int target, u32 hash, int value) {
     QueryMsg q;
-    *(int*)&q.result = value;
     q.hash = hash;
+    *(int*)&q.result = value;
     q.unk8 = 0;
     SendMsg(target, 0x41D, &q);
 }
@@ -683,7 +687,7 @@ static inline int BossSpawnRing(Boss* b, Vec3* pos) {
         }
         mask[bit / 32] |= 1 << (bit & 31);
     }
-    speed = (lbl_804D3A50 - lbl_804D3A4C) * ((float)rand() / 32767.0f) + lbl_804D3A4C;
+    speed = lbl_804D3A4C + (lbl_804D3A50 - lbl_804D3A4C) * RandUnit();
     if (Rand() % 2) {
         speed *= -1.0f;
     }
@@ -695,14 +699,14 @@ static inline int BossSpawnRing(Boss* b, Vec3* pos) {
 // Per-frame boss update: runs the state table callbacks, the burn marks, the quake cycle, the falling rings and the
 // ring attacks, and counts the hit flash timers down.
 int BossUpdate(Boss* b) {
-    BossState* s;
-    int next;
-    int i;
-
     if (b == NULL) {
         return 0;
     }
-    s = b->state;
+
+    BossState* s = b->state;
+    int next;
+    int i;
+
     if (HasCondition(&b->flags270, 0x1C) || fn_8008EA9C(b->anim, 0) == 0 || fn_8008EA9C(b->anim, 0) == 2) {
         if (!HasCondition(&b->flags270, 0xD) && !HasCondition(&b->flags270, 9) && !HasCondition(&b->flags270, 0xA) &&
             !HasCondition(&b->flags270, 0xB)) {
@@ -749,7 +753,7 @@ int BossUpdate(Boss* b) {
         if (s->shotState == 2) {
             if ((s->shotDelay -= b->dt) < 0.0f) {
                 BossSendSetting(player->handle, 0xAA24D309, 0);
-                s->shotDelay = (lbl_804D3A68 - lbl_804D3A64) * ((float)rand() / 32767.0f) + lbl_804D3A64;
+                s->shotDelay = lbl_804D3A64 + (lbl_804D3A68 - lbl_804D3A64) * RandUnit();
                 s->shotState = 0;
                 if (lbl_804D3AC8 != -1) {
                     fn_8016EEF4(lbl_804D3AC8);
@@ -759,7 +763,7 @@ int BossUpdate(Boss* b) {
         } else if (s->shotState == 1) {
             if ((s->shotDelay -= b->dt) < 0.0f) {
                 s->shotState++;
-                s->shotDelay = (lbl_804D3A88 - lbl_804D3A84) * ((float)rand() / 32767.0f) + lbl_804D3A84;
+                s->shotDelay = lbl_804D3A84 + (lbl_804D3A88 - lbl_804D3A84) * RandUnit();
                 BossSendSetting(player->handle, 0x3B99A50D, (int)s->shotDelay);
                 BossSendSetting(player->handle, 0xAD6DA4DD, 0);
                 BossSendSetting(player->handle, 0x7386CDEA, (int)lbl_804D3A8C);
@@ -771,7 +775,7 @@ int BossUpdate(Boss* b) {
         } else {
             if ((s->shotDelay -= b->dt) < 0.0f) {
                 s->shotState++;
-                s->shotDelay = (lbl_804D3A70 - lbl_804D3A6C) * ((float)rand() / 32767.0f) + lbl_804D3A6C;
+                s->shotDelay = lbl_804D3A6C + (lbl_804D3A70 - lbl_804D3A6C) * RandUnit();
                 BossSendSetting(player->handle, 0xAA24D309, 1);
                 BossSendSetting(player->handle, 0x3B99A50D, (int)(100.0f + s->shotDelay));
                 BossSendSetting(player->handle, 0xAD6DA4DD, 0);
@@ -790,7 +794,7 @@ int BossUpdate(Boss* b) {
 
         if (s->shotState != 0) {
             BossSendSetting(player->handle, 0xAA24D309, 0);
-            s->shotDelay = (lbl_804D3A68 - lbl_804D3A64) * ((float)rand() / 32767.0f) + lbl_804D3A64;
+            s->shotDelay = lbl_804D3A64 + (lbl_804D3A68 - lbl_804D3A64) * RandUnit();
             s->shotState = 0;
         }
         if (lbl_804D3AC8 != -1) {
@@ -800,12 +804,8 @@ int BossUpdate(Boss* b) {
     }
 
     // Drop the rings that are gone from the front of the list.
-    while ((u32)s->list.mLength >> 2 != 0) {
-        Msg400 info;
-
-        if (SendMsg(*(int*)s->list.mUnk0C, 0x400, &info)) {
-            break;
-        }
+    Msg400 ring0;
+    while ((u32)s->list.mLength >> 2 != 0 && !SendMsg(*(int*)s->list.mUnk0C, 0x400, &ring0)) {
         s->list.Erase(s->list.mUnk0C, 4);
     }
 
@@ -890,7 +890,7 @@ void BossInit(int unused, void* bArg) {
         ::new (&s->list) BossBuf;
         s->type = 0;
         s->next = 0;
-        s->shotDelay = (lbl_804D3A68 - lbl_804D3A64) * ((float)rand() / 32767.0f) + lbl_804D3A64;
+        s->shotDelay = lbl_804D3A64 + (lbl_804D3A68 - lbl_804D3A64) * RandUnit();
         s->stunHp = lbl_804D3A08;
         s->attackA = 0;
         s->attackC = 0.0f;
@@ -1416,17 +1416,8 @@ int BossEnterPhaseOut(Boss* b) {
     s->heartFlash = -1.0f;
     s->fade2 = 0.0f;
     while ((u32)s->list.mLength >> 2 != 0) {
-        int target = *(int*)s->list.mUnk0C;
-        struct {
-            int a;
-            int hash;
-            int c;
-        } q;
-        String name;
-        q.hash = 0x1FF464;
-        q.c = 0;
-        SendMsg(target, 0x41D, &q);
-        ((Buffer*)&s->list)->Erase((char*)((void*)s->list.mUnk0C), 4);
+        BossSendSetting(*(int*)s->list.mUnk0C, 0x1FF464, 1);
+        s->list.Erase(s->list.mUnk0C, 4);
     }
     GetPlayer();
     fn_8006DB74(lbl_804D3A44);
@@ -1494,37 +1485,18 @@ void BossPartInit(Boss* b) {
     BossState* s = b->state;
     int i;
     while ((u32)s->list.mLength >> 2 != 0) {
-        int target = *(int*)s->list.mUnk0C;
-        struct {
-            int a;
-            int hash;
-            int c;
-        } q;
-        String name;
-        q.hash = 0x1FF464;
-        q.c = 0;
-        SendMsg(target, 0x41D, &q);
-        ((Buffer*)&s->list)->Erase((char*)((void*)s->list.mUnk0C), 4);
+        BossSendSetting(*(int*)s->list.mUnk0C, 0x1FF464, 1);
+        s->list.Erase(s->list.mUnk0C, 4);
     }
     for (i = 0; i < lbl_804D3A40; i++) {
         Vec3 pos;
         int fx;
 
         pos = b->pos;
-        pos.z = lbl_804D3A2C * (float)i + pos.z + lbl_804D3A1C;
+        pos.z += lbl_804D3A2C * (float)i + lbl_804D3A1C;
         fx = BossSpawnRing(b, &pos);
-        *(int*)((Buffer*)&s->list)->Insert((char*)((void*)(s->list.mUnk0C + s->list.mLength)), 4) = fx;
-        {
-            struct {
-                int a;
-                int hash;
-                int c;
-            } q2;
-            String name2;
-            q2.hash = 0xCD52CF56;
-            q2.c = 0;
-            SendMsg(((int*)s->list.mUnk0C)[i], 0x41D, &q2);
-        }
+        *(int*)s->list.Insert(s->list.mUnk0C + s->list.mLength, 4) = fx;
+        BossSendSetting(((int*)s->list.mUnk0C)[i], 0xCD52CF56, 1);
     }
     s->maxFloat70 = 1000.0f * (lbl_804D3A2C / lbl_804D3A30);
 }
