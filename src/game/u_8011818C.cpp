@@ -211,6 +211,20 @@ static inline void QueryNameInto(int target, unsigned long hash, int* out)
     *out = *(int*)&q.result;
 }
 
+// Name query that also reports whether the target handled the message.
+static inline int QueryNameSent(int target, unsigned long hash, int* out)
+{
+    QueryMsg q;
+    int sent;
+
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    sent = SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.result;
+    return sent;
+}
+
 // Returns 1 when the handle is a valid attack target for the owner: alive,
 // not on the owner's own team, and neither flagged as protected nor owned by
 // a shielded actor.
@@ -985,15 +999,15 @@ void fn_800CF064();
 
 int HandleItemFocusEvent(void* arg)
 {
-    EventOwner* owner = (EventOwner*)arg;
+    EventOwner* owner;
     EventInfo* info;
-    int sent;
     int target;
     Msg400 reply;
 
     if (arg == 0) {
         return 0;
     }
+    owner = (EventOwner*)arg;
     info = owner->info;
     if (fn_80117FB4() == 0) {
         return 1;
@@ -1001,21 +1015,15 @@ int HandleItemFocusEvent(void* arg)
     switch (info->type) {
     case 0x3147A953:
         if (QueryName(info->target, 0x33032FA9) == 1) {
-            QueryMsg q;
-
-            q.hash = 0x7C18FE9E;
-            *(int*)&q.result = 0;
-            q.unk8 = 0;
-            sent = SendMsg(info->target, 0x41E, &q);
-            target = *(int*)&q.result;
-            if (sent != 0 && target != -1) {
+            if (QueryNameSent(info->target, 0x7C18FE9E, &target) != 0 && target != -1) {
                 SendMsg(target, 0x400, &reply);
-                if (reply.actor != 0 &&
-                    ((unsigned int)reply.ownerId >> 24) == 0x13) {
-                    fn_801174B0(arg, (int)reply.actor);
-                    if (((Owner*)reply.actor)->info->type == 0x9B934DE4) {
-                        *(void**)((char*)arg + 0xFC) = (void*)fn_800CE96C;
-                        *(void**)((char*)arg + 0x604) = (void*)fn_800CF064;
+                Owner* actor = (Owner*)reply.actor;
+                if (actor != 0 &&
+                    (int)((unsigned int)reply.ownerId >> 24) == 0x13) {
+                    fn_801174B0(owner, (int)actor);
+                    if (actor->info->type == 0x9B934DE4) {
+                        owner->unkFC = (void (*)())fn_800CE96C;
+                        owner->unk604 = (void (*)())fn_800CF064;
                     }
                     return 1;
                 }
@@ -1028,10 +1036,13 @@ int HandleItemFocusEvent(void* arg)
         return 1;
     case 0x3529A482:
         return 1;
-    default:
+    case 0x6D5846FD:
         break;
     }
-    return info->target == -1;
+    if (info->target == -1) {
+        return 1;
+    }
+    return 0;
 }
 
 // Item predicate used by the behaviour table: this item is always usable.
