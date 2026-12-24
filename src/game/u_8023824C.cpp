@@ -1035,15 +1035,23 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
         *(float*)&msg->value = 0.5f * *(float*)&msg->value;
     }
     switch (msg->stateId) {
+    case 0x75715902:
+        if (fn_80116E08(owner) != 0) {
+            fn_802C24E4((char*)msg + 0x18, (char*)msg + 0x24);
+            value = *(float*)&msg->value;
+        }
+        break;
+    case 0xB9FC42F5:
+        if (fn_80116E08(owner) != 0) {
+            value = *(float*)&msg->value;
+        }
+        break;
     case 0x2EFC66CA:
         if (fn_80116E08(owner) != 0) {
             fn_80116E30(owner);
         }
         break;
-    case 0xEA32D667:
-    case 0xB9FC42F5:
-    case 0x8FC151EE:
-    case 0x0020EE36:
+    case 0xEA31D667:
         if (fn_80116E08(owner) != 0) {
             value = *(float*)&msg->value;
         }
@@ -1053,70 +1061,70 @@ int ExtraApplyDamageTick(void* p, ExtraMsg* msg) {
             value = *(float*)&msg->value * 0.5f;
         }
         break;
-    case 0x75715902:
-        if (fn_80116E08(owner) != 0) {
-            fn_802C24E4((char*)msg + 0x18, (char*)msg + 0x24);
-            value = *(float*)&msg->value;
-        }
-        break;
     case 0x672F35C2:
         if (owner->unk904 <= 0.0f) {
             fn_800FC764(OwnerId(owner), 0);
             return 1;
         }
         break;
+    case 0x8FC151EE:
+    case 0x0020EE36:
+        if (fn_80116E08(owner) != 0) {
+            value = *(float*)&msg->value;
+        }
+        break;
     default:
         value = *(float*)&msg->value;
         break;
     }
-    if (owner->unk904 > 0.0f) {
-        if (value > 0.0f) {
-            owner->unk904 = owner->unk904 - value;
-            owner->unk214 = msg->unk44;
-            if (owner->unk904 > 0.0f) {
-                ConditionSetBit(&owner->followTarget, 4, 1);
-            } else {
-                if (HasCondition(&owner->followTarget, 0xC) != 0) {
-                    ConditionSetBit(&owner->followTarget, 0xC, 0);
-                    fn_80090390(owner->unkD4, 0);
-                }
-                ConditionSetBit(&owner->followTarget, 9, 1);
-                int target = (int)LookupQuery(0x4B000000, 0x2D88B734, 0);
-                if (target != 0) {
-                    fn_8013F4B8(owner, owner->unk38);
-                }
-                ExtraEventData data;
-                data.handle = msg->handle;
-                data.ownerId = OwnerId(owner);
-                data.hash = 0x001FF464;
-                if (msg->handle != -1) {
-                    SendMsg(msg->handle, 0xC14, &data);
-                }
-                msg->unk54 = 0;
-                if (owner->unk5F0 != 0) {
-                    ExtraTrailAttach((ExtraHolder*)owner->unk5F0);
-                    if (owner->unk5F4 != 0) {
-                        fn_801D55CC();
-                        owner->unk5F4 = 0;
-                    }
-                }
-            }
-            if (fn_80116E08(owner) != 0) {
-                *(float*)((char*)owner->unk5EC + 0x60) = owner->unk904;
-            } else {
-                *(float*)((char*)owner->unk5EC + 0x08) = owner->unk904;
-            }
-            if (msg->stateId != 0x6CA5F172) {
-                fn_800B20B8(owner, msg->handle);
-                if (owner->unk5F0 != 0) {
-                    ExtraTrailApply((ExtraHolder*)owner->unk5F0, msg);
-                }
-            }
+    if (owner->unk904 <= 0.0f) {
+        if (owner->unk5F0 != 0) {
+            ExtraTrailApply((ExtraHolder*)owner->unk5F0, msg);
         }
         return 1;
     }
-    if (owner->unk5F0 != 0) {
-        ExtraTrailApply((ExtraHolder*)owner->unk5F0, msg);
+    if (value > 0.0f) {
+        owner->unk904 = owner->unk904 - value;
+        owner->unk214 = msg->unk44;
+        if (owner->unk904 <= 0.0f) {
+            if (HasCondition(&owner->followTarget, 0xC) != 0) {
+                ConditionSetBit(&owner->followTarget, 0xC, 0);
+                fn_80090390(owner->unkD4, 0);
+            }
+            ConditionSetBit(&owner->followTarget, 9, 1);
+            int target = (int)LookupQuery(0x4B000000, 0x2D88B734, 0);
+            if (target != 0) {
+                fn_8013F4B8(owner, owner->unk38);
+            }
+            ExtraEventData data;
+            data.handle = msg->handle;
+            data.ownerId = OwnerId(owner);
+            data.hash = 0x001FF464;
+            if (msg->handle != -1) {
+                SendMsg(msg->handle, 0xC14, &data);
+            }
+            msg->unk54 = 0;
+            if (owner->unk5F0 != 0) {
+                ExtraTrailAttach((ExtraHolder*)owner->unk5F0);
+                if (owner->unk5F4 != 0) {
+                    fn_801D55CC();
+                    owner->unk5F4 = 0;
+                }
+            }
+                    } else {
+            ConditionSetBit(&owner->followTarget, 4, 1);
+        }
+        if (fn_80116E08(owner) != 0) {
+            *(float*)((char*)owner->unk5EC + 0x60) = owner->unk904;
+        } else {
+            *(float*)((char*)owner->unk5EC + 0x08) = owner->unk904;
+        }
+        if (msg->stateId != 0x6CA5F172) {
+            fn_800B20B8(owner, msg->handle);
+            if (owner->unk5F0 != 0) {
+                ExtraTrailApply((ExtraHolder*)owner->unk5F0, msg);
+            }
+        }
     }
     return 1;
 }
