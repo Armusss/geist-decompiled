@@ -1509,8 +1509,6 @@ static inline void GfxAmbientFromLight(GfxMaterial* out, TevLightParams* l) {
 // specular light, 4 point and spot lights, 0x10 only the first light, black, with its colour in the ambient colour,
 // 0x20 vertex material colours, 0x40/0x80 full ambient from the register/vertices, 0x100 the set's ambient colour.
 extern "C" void fn_80112D84(TevLightSet* set, int options, GfxMaterial* out, float specScale) {
-    int i;
-
     out->enable = 0;
     out->lightMask = 0;
     out->unk10 = 0;
@@ -1536,7 +1534,7 @@ extern "C" void fn_80112D84(TevLightSet* set, int options, GfxMaterial* out, flo
     out->ambient.g = gGfxBlack.g;
     out->ambient.b = gGfxBlack.b;
     out->ambient.a = gGfxBlack.a;
-    for (i = 0; i < 8; i++) {
+    for (int i = 0; i < 8; i++) {
         out->lights[i].id = GX_LIGHT_NULL;
     }
     if (set == 0) {
@@ -1600,6 +1598,7 @@ extern "C" void fn_80112D84(TevLightSet* set, int options, GfxMaterial* out, flo
     out->matDefault.a = 0xFF;
 
     if (!(options & 0x10)) {
+        TevLightParams* l;
         int count = set->count;
         int id = 1;
         int i = 0;
@@ -1627,7 +1626,7 @@ extern "C" void fn_80112D84(TevLightSet* set, int options, GfxMaterial* out, flo
             if (id >= 0x100 || i >= count) {
                 break;
             }
-            TevLightParams* l = &set->lights[i];
+            l = &set->lights[i];
             TevLightObj* light = &out->lights[n];
             lbl_804D4C74++;
             light->index = -0x20;
@@ -1698,10 +1697,10 @@ extern "C" void fn_80112D84(TevLightSet* set, int options, GfxMaterial* out, flo
         out->ambient.g = gGfxBlack.g;
         out->ambient.b = gGfxBlack.b;
         out->ambient.a = gGfxBlack.a;
+        int count = set->count;
         int id = 1;
         int i = 0;
         int n = 0;
-        int count = set->count;
         for (;;) {
             if (id > 1 || i >= count) {
                 break;
