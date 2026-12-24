@@ -109,6 +109,7 @@ struct ShadowLightBlock {
 
 class ShadowModel {
 public:
+    static void operator delete(void* p) { VFree(p); }
     ShadowModel() {
         edges = 0;
         Reset();

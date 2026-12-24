@@ -725,6 +725,7 @@ int ConditionGetOwner(void* cond);
 void OwnerSlotGetPosition(int actor, int slot, float* pos);
 class Owner;
 float OwnerValue(Owner* owner, void* p);
+float OwnerValue(Owner* owner, Vec3* v);
 
 int GeistA28A4FetchTrackUpdate(int actor)
 {
@@ -900,7 +901,7 @@ int GeistA28A4FetchRangeUpdate(int actor)
     }
     if (ConditionGetOwner((void*)(actor + 0x270)) != 0) {
         FollowGetTargetPos((void*)(actor + 0x270), pos);
-        if (OwnerValue((Owner*)actor, pos) > 750.0f)
+        if (OwnerValue((Owner*)actor, (Vec3*)pos) > 750.0f)
             return 1;
     }
     return 0;
@@ -1541,7 +1542,6 @@ void DrawLine(float* from, float* to, u8, u8, u8, u8, u8, u8, u8, u8);
 void DrawDisableTexOffsets(void);
 extern "C" void fn_8016D440(float* out, Vec3* v);
 extern "C" void fn_8016D4EC(Vec3* v, float* s);
-float OwnerValue(Owner* owner, Vec3* v);
 
 // Debug/interaction sub-message handler (0x801A5934), dispatched by the unit's
 // 0xC14 message handler. 0x21C664 re-queries the fetch target and drops the

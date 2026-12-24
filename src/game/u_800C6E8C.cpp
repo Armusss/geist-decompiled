@@ -612,16 +612,17 @@ extern "C" int fn_800C748C(Actor* a)
     }
     return 1;
 }
-//@@800C78F0
+// Retail calls both wrappers out of line (fn_800C843C, fn_800C8EC8).
+#pragma auto_inline off
 extern "C" void fn_800C78F0(void) {
     MineSlotsFree();
 }
-//@@end
-//@@800C7910
+#pragma auto_inline on
+#pragma auto_inline off
 extern "C" void fn_800C7910(void) {
     MineSlotsClear();
 }
-//@@end
+#pragma auto_inline on
 //@@800C7930
 int ActorTypeRegister(ActorType* t);
 extern ActorType gAmmoRefillType;
