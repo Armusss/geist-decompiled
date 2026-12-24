@@ -3711,10 +3711,10 @@ extern "C" int fn_80034E30(int index, float* box, int mask) {
     root = &tris[s->count4];
     lbl_804D42FC = 0;
     m->center.x = 0.5f * (box[0] + box[3]);
-    m->half.x = 0.5f * (box[3] - box[0]);
     m->center.y = 0.5f * (box[1] + box[4]);
-    m->half.y = 0.5f * (box[4] - box[1]);
     m->center.z = 0.5f * (box[2] + box[5]);
+    m->half.x = 0.5f * (box[3] - box[0]);
+    m->half.y = 0.5f * (box[4] - box[1]);
     m->half.z = 0.5f * (box[5] - box[2]);
     m->mask = mask;
     m->tris = tris;
