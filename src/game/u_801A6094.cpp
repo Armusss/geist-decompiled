@@ -153,9 +153,9 @@ struct ActorMsgData {
     u32 unk24;          // 0x24
     u32 unk28;          // 0x28
     u32 unk2C;          // 0x2c
-    u32 posX;           // 0x30
-    u32 posY;           // 0x34
-    u32 posZ;           // 0x38
+    int posX;           // 0x30
+    int posY;           // 0x34
+    int posZ;           // 0x38
 };
 
 extern StateEntry lbl_803AAAD8[];
@@ -168,6 +168,13 @@ extern u32 lbl_804D30A8;
 extern u32 lbl_804D30AC;
 extern u32 lbl_804D30B0;
 extern u32 lbl_804D30B4;
+
+// String tables unreferenced in the DOL, but their strings open this file's pool at 0x803483F0 (the "\n"
+// used by the state query is at +0x64).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+static const char* sDogAnimNames[] = {"Dog_Stand_ToCower", "Dog_Cower", ""};
 
 void VFree(void* ptr);
 void* VAlloc(int size);
@@ -234,26 +241,6 @@ int GeistA28A4StateMessage(int msg, int* data) {
     ActorMsgData* m = (ActorMsgData*)data;
 
     switch (msg) {
-    case 0x41e: {
-        Actor* actor = m->actor;
-        AiStateMachine* ai = actor->ai;
-        if (m->unk04 == -0x527a8906) {
-            {
-                String stateName(lbl_803AAAD8[ai->state].name);
-                String suffix("\n");
-                const String& text = stateName + suffix;
-                fn_8028C188(&m->unk0C, text.mData, text.mLength);
-            }
-            {
-                const char* value = OLTFindValue(0x2fa2416fUL, ai->unk04);
-                String valueString(value);
-                String suffix("\n");
-                const String& text = valueString + suffix;
-                fn_8028C188(&m->unk0C, text.mData, text.mLength);
-            }
-        }
-        break;
-    }
     case 0x0000:
         return fn_800CBAA0(data, 0, 0);
     case 0x000a:
@@ -263,35 +250,62 @@ int GeistA28A4StateMessage(int msg, int* data) {
     case 0x407: {
         Actor* actor = m->actor;
         AiStateMachine* ai = actor->ai;
-        if (m->unk14 != 0x672f35c2) {
-            Vec3 pos;
-            pos.x = -(float)m->posX;
-            pos.y = -(float)m->posY;
-            pos.z = -(float)m->posZ;
-            ai->unk30 = ZoneClassifyDirection(actor, &pos);
+        if (m->unk14 == 0x672f35c2) {
+            fn_80090390(actor->zone, 0);
+            fn_80090390(actor->zone, 1);
+            ConditionSetBit(&actor->conditions, 0x0d, 0);
+            ConditionSetBit(&actor->conditions, 0x0c, 0);
+            ConditionSetBit(&actor->conditions, 0x0e, 1);
+            if (ai->state != 7) {
+                lbl_803AAAD8[ai->state].change(actor, 7);
+                lbl_803AAAD8[7].update(actor);
+            }
+            ConditionUpdateBit(&actor->conditions, 0x0b, 0);
+            return 1;
+        }
+        Vec3 pos;
+        pos.x = (float)m->posX;
+        pos.y = (float)m->posY;
+        pos.z = (float)m->posZ;
+        pos.x = -pos.x;
+        pos.y = -pos.y;
+        pos.z = -pos.z;
+        ai->unk30 = ZoneClassifyDirection(actor, &pos);
+        return 0;
+    }
+    case 0x41e: {
+        AiStateMachine* ai = m->actor->ai;
+        switch (m->unk04) {
+        case (int)0xad8576fa: {
+            {
+                String stateName(lbl_803AAAD8[ai->state].name);
+                String suffix("\n");
+                const String& text = stateName + suffix;
+                fn_8028C188(&m->unk0C, text.mData, text.mLength);
+            }
+            {
+                String valueString((const char*)OLTFindValue(0x2fa2416fUL, ai->unk04));
+                String suffix("\n");
+                const String& text = valueString + suffix;
+                fn_8028C188(&m->unk0C, text.mData, text.mLength);
+            }
             return 0;
         }
-        fn_80090390(actor->zone, 0);
-        fn_80090390(actor->zone, 1);
-        ConditionSetBit(&actor->conditions, 0x0d, 0);
-        ConditionSetBit(&actor->conditions, 0x0c, 0);
-        ConditionSetBit(&actor->conditions, 0x0e, 1);
-        if (ai->state != 7) {
-            lbl_803AAAD8[ai->state].change(actor, 7);
-            lbl_803AAAD8[7].update(actor);
         }
-        ConditionUpdateBit(&actor->conditions, 0x0b, 0);
-        return 1;
+        return 0;
     }
     case 0xc14: {
-        int type = m->unk0C;
         Actor* actor = m->actor;
-        if (type == 0x672f35c2) {
-            lbl_803AAAD8[actor->ai->state].change(actor, 0x15);
-            lbl_803AAAD8[0x15].update(actor);
-        } else if (type == 0x39cb0cb0) {
-            lbl_803AAAD8[actor->ai->state].change(actor, 7);
+        AiStateMachine* ai = actor->ai;
+        switch (m->unk0C) {
+        case 0x39cb0cb0:
+            lbl_803AAAD8[ai->state].change(actor, 7);
             lbl_803AAAD8[7].update(actor);
+            break;
+        case 0x672f35c2:
+            lbl_803AAAD8[ai->state].change(actor, 0x15);
+            lbl_803AAAD8[0x15].update(actor);
+            break;
         }
         break;
     }
