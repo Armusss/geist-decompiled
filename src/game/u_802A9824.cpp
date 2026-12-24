@@ -66,7 +66,7 @@ struct AllyBeh {
     int targetId;           // 0x18
     float unk1C;            // 0x1C
     u32 flags;              // 0x20
-    int unk24;              // 0x24
+    float unk24;            // 0x24: fade in 0..1
     float pos[3];           // 0x28
     float unk34;            // 0x34
     float unk38f;           // 0x38: draw fade timer
@@ -89,6 +89,15 @@ struct AllySkin {
     int unk04;
     u32 count;              // 0x08 (count << 3)
     AllySkinEntry* entries; // 0x0C
+};
+
+// The actor the companion rides or follows: placement, attach matrix and eye position.
+struct AllySource {
+    Placement place;        // 0x00
+    u8 pad30[0x1C0 - 0x30];
+    Mtx34 mtx;              // 0x1C0
+    u8 pad1F0[0x67C - 0x1F0];
+    Vec3 pos;               // 0x67C
 };
 
 struct Actor {
@@ -119,7 +128,9 @@ struct Actor {
     int mode;               // 0x220
     u8 pad224[0x22C - 0x224];
     Actor* other;           // 0x22C
-    u8 pad230[0x268 - 0x230];
+    u8 pad230[0x24C - 0x230];
+    Vec3 euler;             // 0x24C
+    u8 pad258[0x268 - 0x258];
     int unk268;             // 0x268
     int unk26C;             // 0x26C
     char conds[0x288 - 0x270]; // 0x270
@@ -257,6 +268,25 @@ float __fabsf(float x);
 extern "C" double __frsqrte(double);
 extern "C" float __fres(float);
 void ActorAim(int* out, Actor* a, int idx);
+void MtxGetEuler(Vec3* dst, Mtx34* m);
+extern float lbl_804D38A0;
+extern float lbl_804D38A4;
+extern int lbl_804D38A8;
+extern int lbl_804D38AC;
+extern float lbl_804D26F0;
+extern float lbl_804D26F4;
+
+// Square root through the reciprocal estimate, C stand-in for the shared paired-single asm block
+// (same copy as in u_8022A180): the asm one is only allowed in a unit that fully matches.
+static inline float FastSqrt(float x) {
+    float r;
+    if (x <= 0.0f) {
+        r = 0.0f;
+    } else {
+        r = __fres(__frsqrte(x));
+    }
+    return r;
+}
 
 // C stand-in for the shared VecNormalize asm block (include/game/vecnorm.h; same copy as in u_8022A180):
 // the asm one is only allowed in a unit that fully matches.
@@ -1306,15 +1336,13 @@ int AllyMsg(int msg, int* m) {
 int AllyUpdate(Actor* a) {
     AllyBeh* b;
     int canGo;
-    float t0;
-    float scale;
 
     if (a == NULL) {
         return 0;
     }
     b = a->beh;
     fn_800C99E8(25.0f, a, 0x4B, 0x96, 2, 2);
-    if ((b->flags & 1) == 0 && b->unk24 == 0 && HasCondition(a->conds, 9) == 0 &&
+    if ((a->beh->flags & 1) == 0 && 1.0f == a->beh->unk24 && HasCondition(a->conds, 9) == 0 &&
         HasCondition(a->conds, 10) == 0) {
         canGo = 1;
     } else {
@@ -1322,122 +1350,134 @@ int AllyUpdate(Actor* a) {
     }
     if (canGo) {
         AllyBeh* bb = a->beh;
-        if ((bb->flags & 1) == 0 && 1.0f == bb->unk1C) {
+        if ((bb->flags & 1) == 0 && 1.0f == bb->unk24) {
             bb->flags |= 1;
         }
     }
-    if (0.0f <= *(float*)((int*)b + 0xE)) {
-        *(float*)((int*)b + 0xE) -= a->dt;
+    if (b->unk38f >= 0.0f) {
+        b->unk38f -= a->dt;
     }
     if (a->owner->controller == -1 && b->targetId == -1) {
-        float step = a->dt / a->timeScale;
-        float k = step / fn_802A2080();
-        float cur = fn_802A2080();
+        float k = a->dt / a->timeScale / fn_802A2080();
         float norm;
-        if (1.0f <= cur) {
-            norm = (a->timeScale - 1.0f) / (15.0f - 1.0f);
+        if (fn_802A2080() < 1.0f) {
+            norm = (a->timeScale - 1.0f) / (lbl_804D38A0 - 1.0f);
         } else {
-            norm = (a->timeScale - 1.0f) / (50.0f - 1.0f);
+            norm = (a->timeScale - 1.0f) / (lbl_804D38A4 - 1.0f);
         }
-        if ((b->state & 1) == 0) {
-            if (*(float*)((int*)b + 9) < 1.0f) {
-                float v = *(float*)((int*)b + 9) + a->dt / 200.0f;
-                if (v >= 1.0f) {
-                    v = 1.0f;
+        if ((b->flags & 1) != 0) {
+            if (norm < 1.0f) {
+                norm += k / (float)lbl_804D38AC;
+                if (norm >= 1.0f) {
+                    norm = 1.0f;
                 }
-                *(float*)((int*)b + 9) = v;
             }
-            a->dt = a->dt * fn_802A2080();
-            norm = 0.0f;
-        } else if (norm < 1.0f) {
-            float v = norm + k / 1500.0f;
-            norm = (v < 1.0f) ? v : 1.0f;
-        }
-        if (norm < 0.0f) {
-            norm = 0.0f;
-        } else if (norm > 1.0f) {
-            norm = 1.0f;
-        }
-        if (1.0f <= fn_802A2080()) {
-            a->timeScale = norm * (15.0f - 1.0f) + 1.0f;
         } else {
-            a->timeScale = norm * (50.0f - 1.0f) + 1.0f;
+            if (b->unk24 < 1.0f) {
+                b->unk24 += a->dt / (float)lbl_804D38A8;
+                b->unk24 = (b->unk24 < 1.0f) ? b->unk24 : 1.0f;
+            }
+            a->dt *= fn_802A2080();
+            norm = 0.0f;
+        }
+        norm = (norm < 0.0f) ? 0.0f : ((norm > 1.0f) ? 1.0f : norm);
+        if (fn_802A2080() < 1.0f) {
+            a->timeScale = norm * (lbl_804D38A0 - 1.0f) + 1.0f;
+        } else {
+            a->timeScale = norm * (lbl_804D38A4 - 1.0f) + 1.0f;
         }
     } else {
-        *(float*)((int*)b + 9) = 0.0f;
+        b->unk24 = 0.0f;
         a->timeScale = 1.0f;
     }
-    if (HasCondition(a->conds, 10) == 0 && HasCondition(a->conds, 9) == 0) {
-        u32 owner;
-        if (b->state == -1) {
-            b->state = AllyPickState(a);
-            gAllyStates[b->state].enter(a);
+    if (HasCondition(a->conds, 10) != 0 || HasCondition(a->conds, 9) != 0) {
+        fn_80162658(a, (int*)a + 0x225);
+        return 1;
+    }
+    if (b->state == -1) {
+        b->state = AllyPickState(a);
+        gAllyStates[b->state].enter(a);
+    }
+    if (a->owner->controller != -1) {
+        if ((u32)a->owner->controller >> 24 == 2) {
+            ActorInfoMsg info;
+            AllySource* src;
+            SendMsg(a->owner->controller, 0x400, &info);
+            src = (AllySource*)info.actor;
+            a->fpos[0] = src->pos.x;
+            a->fpos[1] = src->pos.y;
+            a->fpos[2] = src->pos.z;
+            a->fpos[2] += 200.0f;
+            a->pos[0] = (int)a->fpos[0];
+            a->pos[1] = (int)a->fpos[1];
+            a->pos[2] = (int)a->fpos[2];
+            MtxGetEuler(&a->euler, &src->mtx);
+            *(Placement*)a = src->place;
         }
-        owner = (u32)a->owner->controller;
-        if (owner == 0xFFFFFFFF) {
-            if (b->targetId != -1) {
-                SendMsg(b->targetId, 0x400, NULL);
-                if ((u32)b->targetId >> 24 == 2) {
-                    /* mirror the target's position and basis */
-                }
-            }
-        } else if (owner >> 24 == 2) {
-            /* follow the owner's position, lifted by 200 */
+    } else if (b->targetId != -1) {
+        ActorInfoMsg info;
+        SendMsg(b->targetId, 0x400, &info);
+        if ((u32)b->targetId >> 24 == 2) {
+            AllySource* src = (AllySource*)info.actor;
+            a->fpos[0] = src->pos.x;
+            a->fpos[1] = src->pos.y;
+            a->fpos[2] = src->pos.z;
+            a->pos[0] = (int)a->fpos[0];
+            a->pos[1] = (int)a->fpos[1];
+            a->pos[2] = (int)a->fpos[2];
+            MtxGetEuler(&a->euler, &src->mtx);
+            *(Placement*)a = src->place;
         }
-        if (a->owner->controller == -1 && b->unk04 > 0.0f) {
-            b->unk04 = b->unk04 - a->dt;
-        }
-        canGo = gAllyStates[b->state].update(a);
-        if (*(int*)((char*)a + 0x128) == -0x508DA753) {
-            fn_80162658(a, (int*)a + 0x225);
-            if (canGo != 0) {
-                int next = AllyPickState(a);
-                if (gAllyStates[b->state].canLeave(a) != 0) {
-                    int old = b->state;
-                    if (gAllyStates[next].enter(a) == 0) {
-                        gAllyStates[old].enter(a);
-                    }
-                    ConditionSetBit(a->conds, 0x40, 0);
-                    ConditionSetBit(a->conds, 0x41, 0);
-                    ConditionSetBit(a->conds, 0x43, 0);
-                    ConditionSetBit(a->conds, 0x42, 0);
-                }
-            }
-            if (a->owner->controller == -1) {
-                int i;
-                for (i = 0; i < ActorCount(); i++) {
-                    Actor* o = (Actor*)ActorGet(i);
-                    if (PlayerInHost(o) != 0) {
-                        float dx = a->fpos[0] - (float)o->pos[0];
-                        float dy = a->fpos[1] - (float)o->pos[1];
-                        float dz = a->fpos[2] - (float)o->pos[2];
-                        float d2 = dz * dz + dx * dx + dy * dy;
-                        if (d2 < 6553600.0f) {
-                            float d = 0.0f;
-                            if (0.0f < d2) {
-                                d = 1.0f / (1.0f / sqrtf(d2));
-                            }
-                            if (o->handle != -1) {
-                                struct {
-                                    int unk;
-                                    int src;
-                                    u32 type;
-                                    int amount;
-                                } hit;
-                                hit.amount = (int)(((2560.0f - d) / 2560.0f) * 20.0f);
-                                hit.type = 0x23D64AF0;
-                                hit.src = *(int*)((char*)a + 0x38);
-                                SendMsg(o->handle, 0xC14, &hit);
-                            }
-                        }
-                    }
-                }
-            }
-            return 1;
-        }
+    }
+    if (a->owner->controller == -1 && b->unk04 > 0.0f) {
+        b->unk04 = b->unk04 - a->dt;
+    }
+    canGo = gAllyStates[b->state].update(a);
+    if (*(int*)((char*)a + 0x128) != -0x508DA753) {
         return 1;
     }
     fn_80162658(a, (int*)a + 0x225);
+    if (canGo != 0) {
+        int next = AllyPickState(a);
+        if (gAllyStates[b->state].canLeave(a) != 0) {
+            int old = b->state;
+            if (gAllyStates[next].enter(a) == 0) {
+                gAllyStates[old].enter(a);
+            }
+            ConditionSetBit(a->conds, 0x40, 0);
+            ConditionSetBit(a->conds, 0x41, 0);
+            ConditionSetBit(a->conds, 0x43, 0);
+            ConditionSetBit(a->conds, 0x42, 0);
+        }
+    }
+    if (a->owner->controller == -1) {
+        int i;
+        for (i = 0; i < ActorCount(); i++) {
+            Actor* o = (Actor*)ActorGet(i);
+            if (PlayerInHost(o) != 0) {
+                float dx = a->fpos[0] - (float)o->pos[0];
+                float dy = a->fpos[1] - (float)o->pos[1];
+                float dz = a->fpos[2] - (float)o->pos[2];
+                float d2 = dz * dz + (dx * dx + dy * dy);
+                if (d2 < lbl_804D26F4) {
+                    float amount =
+                        (lbl_804D26F0 - FastSqrt(d2)) / lbl_804D26F0 * 20.0f;
+                    if (o->handle != -1) {
+                        struct {
+                            int unk00;
+                            int amount;
+                            int src;
+                            u32 type;
+                        } hit;
+                        hit.src = a->handle;
+                        hit.amount = (int)amount;
+                        hit.type = 0x23D64AF0;
+                        SendMsg(o->handle, 0xC14, &hit);
+                    }
+                }
+            }
+        }
+    }
     return 1;
 }
 
@@ -1465,7 +1505,7 @@ void AllyCreate(Actor* a) {
     b->state = -1;
     b->unk04 = 0.0f;
     b->flags = 0;
-    *(float*)((int*)b + 9) = 1.0f;
+    b->unk24 = 1.0f;
     b->unk10 = 0;
     b->targetId = -1;
     *(float*)((int*)b + 0xE) = -1.0f;
@@ -1597,7 +1637,7 @@ int AllyHit(int* m) {
         if ((a->beh->flags & 1) != 0) {
             a->beh->flags &= ~1;
         }
-        *(float*)((int*)b + 9) = 0.0f;
+        b->unk24 = 0.0f;
         fn_8029B070(a, 0x55F3E922);
         fn_8029B070(a, 0xB3D49C39);
         *(void**)((char*)a + 0x604) = (void*)fn_800CEEC8;
