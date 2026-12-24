@@ -497,12 +497,12 @@ extern "C" void C_QUATSlerp(const Quat* p, const Quat* q, Quat* r, float t);
 extern "C" void fn_800929C0(AnimEntry* e, int track, Quat* out, float t);
 
 // Returns whether the bone's bit was already set, and sets it.
-static inline bool AnimMaskTestSet(u32& word, u32 bit) {
-    if (word & bit) {
-        return true;
+static inline int AnimMaskTestSet(u32* bits, int word, int shift) {
+    if (bits[word] & (1 << shift)) {
+        return 1;
     }
-    word |= bit;
-    return false;
+    bits[word] |= 1 << shift;
+    return 0;
 }
 
 // Writes the clip's tracks at track->time into pose (bones mapped by map), blending by weight.
@@ -525,30 +525,30 @@ void fn_8008FBD8(AnimTrack* track, const u8* map, AnimBonePose* pose, AnimMask* 
                 } else {
                     int count = e->unk42;
                     AnimTrackInfo* info = e->tracks;
-                    for (int i = 0; i < count; i++, info++) {
-                        if (info->bone >= 0) {
-                            int bone = map[info->bone];
+                    for (int i = 0; i < count; info++, i++) {
+                        int index = info->bone;
+                        if (index >= 0) {
+                            int bone = map[index];
                             if (bone != 0xFF) {
                                 AnimBonePose* p = &pose[bone];
                                 fn_800929C0(e, i, &p->rot, time);
                                 fn_80092E88(e, i, &p->pos, time);
-                                u32 bit = 1 << (bone & 0x1F);
-                                mask->rot[bone / 32] |= bit;
-                                mask->pos[bone / 32] |= bit;
+                                mask->rot[bone / 32] |= 1 << (bone & 0x1F);
+                                mask->pos[bone / 32] |= 1 << (bone & 0x1F);
                             }
                         }
                     }
                 }
             } else {
                 if (map == 0) {
-                    if (AnimMaskTestSet(mask->rot[0], 1)) {
+                    if (AnimMaskTestSet(mask->rot, 0, 0)) {
                         Quat rot;
                         fn_800929C0(e, 0, &rot, time);
                         C_QUATSlerp(&pose->rot, &rot, &pose->rot, weight);
                     } else {
                         fn_800929C0(e, 0, &pose->rot, time);
                     }
-                    if (AnimMaskTestSet(mask->pos[0], 1)) {
+                    if (AnimMaskTestSet(mask->pos, 0, 0)) {
                         Vec3 pos;
                         fn_80092E88(e, 0, &pos, time);
                         float inv = 1.0f - weight;
@@ -562,19 +562,20 @@ void fn_8008FBD8(AnimTrack* track, const u8* map, AnimBonePose* pose, AnimMask* 
                     float inv = 1.0f - weight;
                     int count = e->unk42;
                     AnimTrackInfo* info = e->tracks;
-                    for (int i = 0; i < count; i++, info++) {
-                        if (info->bone >= 0) {
-                            int bone = map[info->bone];
+                    for (int i = 0; i < count; info++, i++) {
+                        int index = info->bone;
+                        if (index >= 0) {
+                            int bone = map[index];
                             if (bone != 0xFF) {
                                 AnimBonePose* p = &pose[bone];
-                                if (AnimMaskTestSet(mask->rot[bone / 32], 1 << (bone & 0x1F))) {
+                                if (AnimMaskTestSet(mask->rot, bone / 32, bone & 0x1F)) {
                                     Quat rot;
                                     fn_800929C0(e, i, &rot, time);
                                     C_QUATSlerp(&p->rot, &rot, &p->rot, weight);
                                 } else {
                                     fn_800929C0(e, i, &p->rot, time);
                                 }
-                                if (AnimMaskTestSet(mask->pos[bone / 32], 1 << (bone & 0x1F))) {
+                                if (AnimMaskTestSet(mask->pos, bone / 32, bone & 0x1F)) {
                                     Vec3 pos;
                                     fn_80092E88(e, i, &pos, time);
                                     p->pos.x = p->pos.x * inv + pos.x * weight;
