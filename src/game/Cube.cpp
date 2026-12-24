@@ -1003,7 +1003,7 @@ extern int lbl_804D257C;     // nonzero: display lists do not save the GX contex
 extern u32 lbl_804D402C;     // retrace count of the last swap
 extern int lbl_804D2524;     // VI is still blanked
 extern "C" {
-void fn_80007254(u8* vfilter, float gamma, float scale);
+int fn_80007254(u8* vfilter, float gamma, float scale);
 void fn_8000B970(void);
 }
 
@@ -1224,7 +1224,46 @@ extern "C" void fn_80006D2C(int mode, int bright) {
     Draw2DEnd();
     lbl_804D411C += 5;
 }
-// TODO (not drafted yet, 0x1AC bytes at 0x80007254): fn_80007254
+// Builds the 7-tap vertical copy filter: `gamma` times 64 is the total weight, `scale` of it goes to the middle
+// three taps and the rest to the four side taps; the first taps of each group take the remainder. Returns whether
+// every tap fits in 6 bits.
+extern "C" int fn_80007254(u8* vfilter, float gamma, float scale) {
+    float total = gamma * 64.0f;
+    float middle = total * scale;
+    float side = total - middle;
+    int middleExtra = (int)middle % 3;
+    u8 middleShare = middle / 3.0f;
+    int sideExtra = (int)side % 4;
+    u8 sideShare = side * 0.25f;
+
+    u8 sideTap[4];
+    u8 middleTap[3];
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        if (i < sideExtra) {
+            sideTap[i] = sideShare + 1;
+        } else {
+            sideTap[i] = sideShare;
+        }
+    }
+    for (i = 0; i < 3; i++) {
+        if (i < middleExtra) {
+            middleTap[i] = middleShare + 1;
+        } else {
+            middleTap[i] = middleShare;
+        }
+    }
+    vfilter[0] = sideTap[0];
+    vfilter[1] = sideTap[2];
+    vfilter[2] = middleTap[0];
+    vfilter[3] = middleTap[1];
+    vfilter[4] = middleTap[2];
+    vfilter[5] = sideTap[1];
+    vfilter[6] = sideTap[3];
+    return ((vfilter[0] | vfilter[1] | vfilter[2] | vfilter[3] | vfilter[4] | vfilter[5] | vfilter[6]) & ~0x3F) == 0;
+}
+
 extern "C" int fn_80010448(int id, int a);
 
 // A screen rectangle in unit coordinates.
@@ -2226,7 +2265,7 @@ void ClockFreeTexturePages();
 extern "C" {
 void fn_8000C93C(void);
 void fn_8000CE28(void);
-void fn_80007254(u8* vfilter, float gamma, float scale);
+int fn_80007254(u8* vfilter, float gamma, float scale);
 }
 
 // Retail has this same block in fn_8000C384 and fn_8000C93C.
