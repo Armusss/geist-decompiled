@@ -2356,6 +2356,8 @@ static inline int EnemyMayTouch(EnemyObj* o, EnemyObj* other) {
     return 0;
 }
 
+// The per-message helpers below are guesses at inlined functions: retail re-reads o->data in each and re-tests o
+// (or the payload) for null although the handler already dereferenced both.
 // Message 1.
 static inline int EnemyMayBeHeld(EnemyObj* o) {
     if (o == 0) {
