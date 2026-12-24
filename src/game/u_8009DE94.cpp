@@ -6,6 +6,9 @@ static const char* sActionNames[] = {
     "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
 };
 
+// Names of the first agent definitions: empty until NeoAgentSystemCreate looks up the second one.
+const char* lbl_8039B650[3] = { "", "", "" };
+
 struct Mtx34 { float m[12]; };
 struct Vec3 { float x, y, z; };
 struct PlaceF;
@@ -3599,13 +3602,8 @@ struct AINeoAgentDef {
 
 // Data object whose second word receives the value looked up in the agent
 // definition object list.
-struct AINeoDefListObject {
-    void* vtable;   // 0x00
-    void* value;    // 0x04
-};
 
 extern AINeoAgentDef lbl_804493EC;       // copy of the first definition record
-extern AINeoDefListObject lbl_8039B650;  // definition-list singleton
 
 void* VAlloc(int size);
 void* OLTFindValueByKey(unsigned long key, unsigned long value);
@@ -3648,8 +3646,7 @@ void NeoAgentSystemCreate(void)
     lbl_80449098[4] = 0;
 
     if (lbl_804D47CC > 0) {
-        lbl_8039B650.value =
-            OLTFindValueByKey(0xC0A77187, *(unsigned long*)lbl_804D47D4);
+        lbl_8039B650[1] = (const char*)OLTFindValueByKey(0xC0A77187, *(unsigned long*)lbl_804D47D4);
         lbl_804493EC = *(AINeoAgentDef*)lbl_804D47D4;
     }
 
