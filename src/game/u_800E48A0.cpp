@@ -23,7 +23,6 @@ int fn_800390D8(int model, int part);
 int fn_8003A1F0(int model, void* bones, char* anim);
 void fn_8003F15C(int model, int skin, int count, void* a, int* block, float f);
 void fn_800C60C4(int time, int arg);
-extern char lbl_80455810[];
 }
 extern "C" {
 int fn_80019F88(void* data, Actor* actor);
@@ -226,8 +225,861 @@ void ActorUpdate(Actor* a, float dt) {
         }
     }
 }
-// TODO (not drafted yet, 0x17E0 bytes at 0x800E4C64)
-// ActorDefaultMsg__FP5ActoriPvi
+// A model light, and the light set a model is drawn with (as in u_8003CC90 and FearActor).
+struct ModelLight {
+    int type;                   // 0x00
+    float range;                // 0x04
+    float angle;                // 0x08
+    int applyAlpha;             // 0x0C
+    float color[4];             // 0x10
+    Vec3 origin;                // 0x20
+    Vec3 dir;                   // 0x2C
+    int unk38;                  // 0x38
+};
+struct ModelLights {
+    int applyAmbient;           // 0x000
+    unsigned char ambient[4];   // 0x004
+    int count;                  // 0x008
+    int applySpecular;          // 0x00C
+    unsigned char specular[4];  // 0x010
+    Vec3 specDir;               // 0x014
+    ModelLight light[8];        // 0x020
+};
+
+// Which debug shapes message 9 draws, and for which object.
+struct ActorDebug {
+    int box40;                  // 0x00: the box at actor +0x40
+    int box3C;                  // 0x04: the box at actor +0x3C
+    int bones;                  // 0x08
+    int axes;                   // 0x0C
+    int bone;                   // 0x10: only this bone, -1 for all
+    int unk14;                  // 0x14
+    int handle;                 // 0x18: only this object, -1 for all
+};
+extern ActorDebug lbl_8039B780;
+extern ModelLights lbl_80455810;     // the lights fn_800E77BC draws with
+
+// The messages ActorDefaultMsg answers; every payload starts with the actor. Most layouts are the ones of the
+// character's handler in u_800A6F18.
+// 0: draw the model.
+struct ActorDrawMsg {
+    Actor* actor;               // 0x00
+    int unk04[3];               // 0x04
+    ModelLights lights;         // 0x10
+};
+// 1: a segment against the model's bones.
+struct ActorRayHitMsg {
+    Actor* actor;               // 0x00
+    int* segment;               // 0x04: start and end point as integers
+    u32 flags;                  // 0x08
+    unsigned int unk0C;         // 0x0C
+    int unk10;                  // 0x10
+    int bone;                   // 0x14
+    int unk18;                  // 0x18
+    int model;                  // 0x1C
+    int unk20[4];               // 0x20
+    IVec3 pos;                  // 0x30
+    IVec3 normal;               // 0x3C: 4.12 fixed point
+};
+// 2: a box against the model's bones.
+struct ActorBoxHitMsg {
+    Actor* actor;               // 0x00
+    int* box;                   // 0x04
+    Actor* place;               // 0x08: placement of the box
+};
+// 3: a moving sphere.
+struct ActorSphereHitMsg {
+    Actor* actor;               // 0x00
+    Vec4* start;                // 0x04: w is the radius
+    Vec3* delta;                // 0x08
+    int flags;                  // 0x0C
+    Actor* source;              // 0x10
+    void* hits;                 // 0x14
+    int max;                    // 0x18
+};
+// 4: a moving ellipsoid.
+struct ActorEllipsoidHitMsg {
+    Actor* actor;               // 0x00
+    Vec3* start;                // 0x04
+    Vec3* axisX;                // 0x08
+    Vec3* axisY;                // 0x0C
+    Vec3* axisZ;                // 0x10
+    Vec3* delta;                // 0x14
+    int flags;                  // 0x18
+    int unk1C[4];               // 0x1C
+    void* hits;                 // 0x2C
+    int max;                    // 0x30
+};
+// 0x400: general information.
+struct ActorInfoMsg {
+    Actor* actor;               // 0x00
+    int id;                     // 0x04
+    int unk08;                  // 0x08
+    int unk0C;                  // 0x0C
+    float unk10;                // 0x10: 1 while active
+    float unk14;                // 0x14
+    int unk18;                  // 0x18
+    Actor* unk1C;               // 0x1C
+};
+// 0x402 and 0x403: placement of a bone given by index.
+struct ActorBoneMsg {
+    Actor* actor;               // 0x00
+    short bone;                 // 0x04
+    Placement* places;          // 0x08: filled in: placements of all bones
+    int unk0C;                  // 0x0C
+    Placement place;            // 0x10: filled in
+};
+// 0x411 and 0x412: placement of a bone given by its place in the model's bone table.
+struct ActorNodeMsg {
+    Actor* actor;               // 0x00
+    int node;                   // 0x04: -1 for none
+    Placement* places;          // 0x08: filled in: placements of all bones
+    unsigned char* bones;       // 0x0C: filled in: bone of each node, 0xFF for none
+    Placement place;            // 0x10: filled in
+};
+// 0x413: a new placement.
+struct ActorPlaceMsg {
+    Actor* actor;               // 0x00
+    Placement* place;           // 0x04
+};
+// 0xC15: a color of one node, or of the whole model.
+struct ActorColorMsg {
+    Actor* actor;               // 0x00
+    int node;                   // 0x04
+    int mode;                   // 0x08
+    u8 r, g, b, a;              // 0x0C
+};
+// 0xC0C: a value set on one of the animation's layers.
+struct ActorAnimValueMsg {
+    Actor* actor;               // 0x00
+    float value;                // 0x04
+    int unk08;                  // 0x08
+    int unk0C;                  // 0x0C
+};
+// 0x7403: the blast as received by one actor.
+struct ActorBlastMsg {
+    Actor* actor;               // 0x00
+    int unk04[3];               // 0x04
+    Vec3 pos;                   // 0x10
+    Vec3 force;                 // 0x1C
+    Vec3 spin;                  // 0x28
+};
+// 0x7405: a new velocity as direction and length.
+struct ActorPushMsg {
+    Actor* actor;               // 0x00
+    Vec3 dir;                   // 0x04
+    float speed;                // 0x10
+};
+// The messages that only carry a few words.
+struct ActorWordsMsg {
+    Actor* actor;               // 0x00
+    int a;                      // 0x04
+    int b;                      // 0x08
+    int c;                      // 0x0C
+    int d;                      // 0x10
+};
+
+struct ActorCommand;
+struct ActorMove;
+struct ActorPreload;
+struct ActorShot;
+struct ActorAnimArgs;
+extern "C" {
+int fn_800E6AD4(ActorCommand* c);
+void fn_800E6D58(Actor* a);
+int fn_800E6D88(ActorMove* m);
+int fn_800E708C(ActorPreload* p);
+int fn_800E7214(ActorShot* s);
+int fn_800E75C0(int msg, ActorAnimArgs* args);
+void fn_800E77BC(Actor* a);
+int fn_8002B11C(int model, Box* box, void* places, Vec4* start, Vec3* delta, int flags, void* hits, int max,
+                float radius);
+int fn_8002D4E0(int model, Box* box, Mtx34* place, void* places, Vec3* start, Vec3* axisX, Vec3* axisY, Vec3* axisZ,
+                Vec3* delta, int flags, void* hits, int max);
+void fn_8016D864(Box* out, void* box);
+Placement* fn_8003A3F0(int model, void* bones, char* anim);
+void fn_80037EC0(int model, int node, int mode, u8 r, u8 g, u8 b, u8 a);
+void fn_800381F8(int model, int mode, u8 r, u8 g, u8 b, u8 a);
+void fn_8008DE28(int anim, int a, int b);
+void fn_8008F230(int anim, float value, int a, int b);
+void fn_800902F0(int anim);
+void fn_80090390(int anim, int layer);
+int fn_800C7B78(Actor* a);
+void fn_800E1098(Vec3* out, Vec3* in, float length);
+void fn_801D4DC4(void* effect, const Vec3* v);
+void fn_801D4EC4(void* effect, const Vec3* v, const Vec3* at);
+void fn_801D5298(void* effect, Vec3* v);
+void fn_801D550C(void* effect);
+int fn_801D902C(PlaceF* place, Actor* exclude, Actor* source, void* blast);
+int fn_801D9114(PlaceF* place, Actor* exclude, Actor* source, u32 id);
+int fn_802127A0(int handle, int a, int b, void* data, int c, int d, int e);
+int fn_80212814(int handle, int a, int b, int c, int d, int e);
+int fn_8021284C(int handle);
+void SoundSetPlay(void* set, int slot, int id, Vec3* pos);
+void SoundSetStop(void* set, int slot);
+void SoundSetVolume(void* set, int slot, int volume);
+int sprintf(char* out, const char* format, ...);
+unsigned int strlen(const char* s);
+}
+int ModelBoneHitNearest(int start, int end, int model, int places, int* bone, Vec3* pos, Vec3* normal,
+                        unsigned int* unk);
+int ModelBoneHitTest(int model, char* places, int box, int place);
+int ModelNodeIndex(int model, int node);
+void DebugDrawAxes(Vec3* pos, void* mtx, float size);
+void DebugDrawModelBones(int model, int count, unsigned char* places, int bone);
+void DebugDrawBoneBox(Vec3* box, void* mtx, int r, int g, int b);
+void DeferAdd(int priority, Vec3* pos, void (*draw)(void*), void* arg);
+void WeatherSetClear(int done, int arg);
+void WeatherSetFast(void);
+void WeatherSetDefault(void);
+Actor* OwnerGetInfo(u32 handle);
+void ActorRefreshHostState(Actor* a, int host);
+void ActorFn80022D98(Actor* a, int on);
+
+struct Box {
+    Vec3 min;
+    Vec3 max;
+};
+
+// Hash of `s` continuing from `h` (the seeded form of the upper-case name hash, as in FearActor).
+static inline u32 StrHashFrom(const char* s, u32 h) {
+    int i;
+
+    if (s == 0) {
+        return 0;
+    }
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (unsigned char)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
+    return h;
+}
+
+// 0x800E4C64: what every actor does with a message its own handler does not answer.
+int ActorDefaultMsg(Actor* actor, int msg, void* data, int arg) {
+    switch (msg) {
+    case 0: {
+        ActorDrawMsg* m = (ActorDrawMsg*)data;
+        Actor* a = m->actor;
+
+        if (lbl_8039B780.handle != -1 && lbl_8039B780.handle != (int)(a->handle & 0xFFFFFF)) {
+            return 1;
+        }
+        if (a->flags & 0x2000000) {
+            return 1;
+        }
+        if (a->flags & 0x80000) {
+            Vec3 pos;
+
+            pos.x = a->place.pos.x;
+            pos.y = a->place.pos.y;
+            pos.z = a->place.pos.z;
+            lbl_80455810 = m->lights;
+            DeferAdd(3, &pos, (void (*)(void*))fn_800E77BC, a);
+        } else {
+            ModelBlock blk;
+            int model = fn_800390D8(a->model, a->model);
+            int skin = fn_8003A1F0(model, a->bones, ModelAnimate(a->model, 0, 0));
+
+            ModelLoadBlockA((int*)&blk);
+            blk.col[0] = 0xFF;
+            blk.col[1] = 0;
+            blk.col[2] = 0;
+            blk.col[3] = 0xFF;
+            blk.col[4] = 0;
+            blk.col[5] = 0;
+            blk.col[6] = 0xFF;
+            blk.col[7] = 0xFF;
+            fn_8003F15C(model, skin, a->boneCount, &m->lights, (int*)&blk, a->scanRange);
+        }
+        a->flags &= ~0x8000000;
+        return 1;
+    }
+    case 9: {
+        Actor* a = ((ActorWordsMsg*)data)->actor;
+        int model;
+        PlaceF* places;
+
+        if (lbl_8039B780.handle != -1 && lbl_8039B780.handle != (int)(a->handle & 0xFFFFFF)) {
+            return 1;
+        }
+        model = fn_800390D8(a->model, a->model);
+        places = (PlaceF*)fn_8003A1F0(model, a->bones, ModelAnimate(a->model, 0, 0));
+        if (lbl_8039B780.axes != 0) {
+            PlaceF* place = places;
+            int i;
+
+            for (i = 0; i < a->boneCount; i++) {
+                if (lbl_8039B780.bone == -1 || lbl_8039B780.bone == i) {
+                    DebugDrawAxes(&place->pos, place, 128.0f);
+                }
+                place++;
+            }
+        }
+        if (lbl_8039B780.bones != 0) {
+            DebugDrawModelBones(a->model, a->boneCount, (unsigned char*)places, lbl_8039B780.bone);
+        }
+        if (lbl_8039B780.box40 != 0) {
+            Mtx34 mtx;
+            Box box;
+
+            fn_8016D864(&box, *(void**)&a->pad3C[4]);
+            ActorGetMatrix(&mtx, a);
+            DebugDrawBoneBox(&box.min, &mtx, 0, 0xFF, 0);
+        }
+        if (lbl_8039B780.box3C != 0) {
+            Mtx34 mtx;
+            Box box;
+
+            fn_8016D864(&box, *(void**)&a->pad3C[0]);
+            ActorGetMatrix(&mtx, a);
+            DebugDrawBoneBox(&box.min, &mtx, 0, 0, 0xFF);
+        }
+        return 1;
+    }
+    case 0x3300: {
+        Actor* a = ((ActorWordsMsg*)data)->actor;
+
+        if (lbl_8039B780.handle != -1 && lbl_8039B780.handle != (int)(a->handle & 0xFFFFFF)) {
+            return 1;
+        }
+        if (a->flags & 0x2000000) {
+            return 1;
+        }
+        a->flags &= ~0x8000000;
+        return 1;
+    }
+    case 0x407:
+        return fn_800E7214((ActorShot*)data);
+    case 0x3000: {
+        Actor* a = ((ActorWordsMsg*)data)->actor;
+
+        a->flags4C |= 1;
+        if (a->flags & 0x200000) {
+            a->flags4C |= 0x1000;
+        }
+        a->flags &= ~0xC0000000;
+        a->flags |= 0x80000000;
+        if (a->anim == -1) {
+            a->anim = fn_80090EA4(a->id, a->model);
+            if (a->anim == -1) {
+                return 0;
+            }
+        } else {
+            fn_800902F0(a->anim);
+        }
+        return 1;
+    }
+    case 0x3001: {
+        Actor* a = ((ActorWordsMsg*)data)->actor;
+
+        if (a->flags4C & 1) {
+            PlaceF* places;
+
+            a->flags4C &= ~1;
+            a->flags4C &= ~0x1000;
+            a->flags &= ~0x80000000;
+            AnimTrackAnimate(a->id, a->model, a->boneCount, a->bones);
+            places = (PlaceF*)fn_8003A1F0(a->model, a->bones, ModelAnimate(a->model, 0, 0));
+            PlacementToMatrix((Mtx34*)a, places);
+            ActorSetPlacement(a, places);
+        }
+        return 1;
+    }
+    case 0x300B: {
+        Actor* a = ((ActorWordsMsg*)data)->actor;
+
+        a->flags4C &= ~1;
+        a->flags4C &= ~0x1000;
+        return 1;
+    }
+    case 0xC02: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;    // a: node, b: on
+        Actor* a = m->actor;
+        int model = a->model;
+        int node = ModelNodeIndex(model, m->a);
+
+        if (node >= 0 && node < a->unk98) {
+            int count = ModelBoneCount(model);
+            unsigned short* names = fn_80037B6C(model);
+            int link = 0;
+            int i;
+
+            for (i = 0; i != count; i++) {
+                if (fn_80037230(model, names[i]) & 0x10000) {
+                    if (m->a == ModelBoneName(model, i)) {
+                        if (m->b != 0) {
+                            fn_801D556C(a->links[link].effect);
+                        } else {
+                            fn_801D550C(a->links[link].effect);
+                        }
+                    }
+                    link++;
+                }
+            }
+        }
+        ModelNodeSetup(a->model, m->a, m->b, m->c);
+        return 1;
+    }
+    case 0xC15: {
+        ActorColorMsg* m = (ActorColorMsg*)data;
+        Actor* a = m->actor;
+
+        if (m->node != -1) {
+            fn_80037EC0(a->model, m->node, m->mode, m->r, m->g, m->b, m->a);
+        } else {
+            fn_800381F8(a->model, m->mode, m->r, m->g, m->b, m->a);
+        }
+        return 1;
+    }
+    case 0xC04:
+    case 0xC09:
+    case 0xC0D:
+    case 0xC10:
+    case 0xC11:
+    case 0xC12:
+        return fn_800E75C0(msg, (ActorAnimArgs*)data);
+    case 0xC13: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;
+        Actor* a = m->actor;
+
+        if (a->anim == -1) {
+            a->anim = fn_80090EA4(a->id, a->model);
+            if (a->anim == -1) {
+                return 0;
+            }
+        }
+        fn_8008DE28(a->anim, m->b, m->a);
+        a->flags |= 0x800000;
+        return 1;
+    }
+    case 0xC05:
+        fn_80090390(((ActorWordsMsg*)data)->actor->anim, 0);
+        return 1;
+    case 0xC0C: {
+        ActorAnimValueMsg* m = (ActorAnimValueMsg*)data;
+
+        fn_8008F230(m->actor->anim, m->value, m->unk08, m->unk0C);
+        return 1;
+    }
+    case 0xC00: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;    // a: on
+        Actor* a = m->actor;
+        int i;
+
+        for (i = 0; i != a->linkCount; i++) {
+            if (a->links[i].effect != 0) {
+                if (m->a != 0) {
+                    fn_801D556C(a->links[i].effect);
+                } else {
+                    fn_801D550C(a->links[i].effect);
+                }
+            }
+        }
+        ActorFn80022D98(m->actor, m->a);
+        return 1;
+    }
+    case 0x400: {
+        ActorInfoMsg* m = (ActorInfoMsg*)data;
+        Actor* a = m->actor;
+
+        m->id = a->id;
+        m->unk0C = 1;
+        m->unk10 = ActorIsActive(a) != 0 ? 1.0f : 0.0f;
+        m->unk14 = 0.0f;
+        m->unk1C = a;
+        m->unk08 = 0;
+        m->unk18 = -1;
+        return 1;
+    }
+    case 1: {
+        ActorRayHitMsg* m = (ActorRayHitMsg*)data;
+        Actor* a = m->actor;
+
+        if (!(a->flags & 0x20000000)) {
+            int places;
+            Vec3 normal;
+            Vec3 pos;
+            Vec3 end;
+            Vec3 start;
+
+            m->model = a->model;
+            if ((m->flags & 0x20000000) && !(a->flags & 0x100000)) {
+                return 1;
+            }
+            places = fn_8003A1F0(a->model, a->bones, ModelAnimate(a->model, 0, 0));
+            start.x = m->segment[0];
+            start.y = m->segment[1];
+            start.z = m->segment[2];
+            end.x = m->segment[3];
+            end.y = m->segment[4];
+            end.z = m->segment[5];
+            if (ModelBoneHitNearest((int)&start, (int)&end, a->model, places, &m->bone, &pos, &normal,
+                                    &m->unk0C) != 0) {
+                m->pos.x = pos.x;
+                m->pos.y = pos.y;
+                m->pos.z = pos.z;
+                m->normal.x = 4096.0f * normal.x;
+                m->normal.y = 4096.0f * normal.y;
+                m->normal.z = 4096.0f * normal.z;
+                return 1;
+            }
+        }
+        return 0;
+    }
+    case 2: {
+        ActorBoxHitMsg* m = (ActorBoxHitMsg*)data;
+        Actor* a = m->actor;
+
+        if (!(a->flags & 0x20000000)) {
+            Mtx34 mtx;
+            Box box;
+            int places = fn_8003A1F0(a->model, a->bones, ModelAnimate(a->model, 0, 0));
+
+            ActorGetMatrix(&mtx, m->place);
+            fn_8016D864(&box, m->box);
+            return ModelBoneHitTest(a->model, (char*)places, (int)&box, (int)&mtx);
+        }
+        return 0;
+    }
+    case 3: {
+        ActorSphereHitMsg* m = (ActorSphereHitMsg*)data;
+        Actor* a = m->actor;
+        int flags = m->flags & ~0x20000000;
+
+        if ((int)(m->source->handle >> 24) == 0x13) {
+            return 0;
+        }
+        if (!(a->flags & 0x20000000)) {
+            Box box;
+            void* places = (void*)fn_8003A1F0(a->model, a->bones, ModelAnimate(a->model, 0, 0));
+
+            fn_8016D864(&box, a->unk50);
+            return fn_8002B11C(a->model, &box, places, m->start, m->delta, flags, m->hits, m->max, m->start->w);
+        }
+        return 0;
+    }
+    case 4: {
+        ActorEllipsoidHitMsg* m = (ActorEllipsoidHitMsg*)data;
+        Actor* a = m->actor;
+        int flags = m->flags & ~0x20000000;
+
+        if (!(a->flags & 0x20000000)) {
+            Mtx34 mtx;
+            Box box;
+            void* places = (void*)fn_8003A1F0(a->model, a->bones, ModelAnimate(a->model, 0, 0));
+
+            fn_8016D864(&box, a->unk50);
+            ActorGetMatrix(&mtx, a);
+            return fn_8002D4E0(a->model, &box, &mtx, places, m->start, m->axisX, m->axisY, m->axisZ, m->delta, flags,
+                               m->hits, m->max);
+        }
+        return 0;
+    }
+    case 0x402:
+    case 0x403: {
+        ActorBoneMsg* m = (ActorBoneMsg*)data;
+        Actor* a = m->actor;
+        Placement* places;
+
+        if (a == 0) {
+            return 0;
+        }
+        places = fn_8003A3F0(a->model, a->bones, ModelAnimate(a->model, 0, 0));
+        m->places = places;
+        if (m->bone >= 0 && m->bone < a->boneCount) {
+            m->place = places[m->bone];
+        } else {
+            m->place = a->place;
+        }
+        return 1;
+    }
+    case 0x411:
+    case 0x412: {
+        ActorNodeMsg* m = (ActorNodeMsg*)data;
+        Actor* a = m->actor;
+
+        if (a == 0) {
+            return 0;
+        }
+        if (m->node == -1 || a->model == -1) {
+            m->place = a->place;
+            m->places = 0;
+            m->bones = 0;
+        } else {
+            unsigned char* bones = (unsigned char*)ModelAnimate(a->model, 0, 0);
+            Placement* places = fn_8003A3F0(a->model, a->bones, (char*)bones);
+
+            if (bones[m->node] != 0xFF) {
+                m->place = places[bones[m->node]];
+                m->places = places;
+                m->bones = bones;
+            } else {
+                m->place = a->place;
+                m->places = 0;
+                m->bones = 0;
+            }
+        }
+        return 1;
+    }
+    case 0x410: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;
+        Actor* a = m->actor;
+
+        m->a = a->model;
+        m->b = (int)a->bones;
+        return 1;
+    }
+    case 0x40A: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;
+
+        return ActorPlayAnim((int)actor, StrHashFrom("QUERY", m->b), m->a);
+    }
+    case 0x409: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;
+
+        return ActorPlayAnim((int)actor, m->c, m->b);
+    }
+    case 0x41A: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;
+
+        m->a = (int)AssetFind(-1, ((ActorAssetDef*)m->actor->def)->asset);
+        return 1;
+    }
+    case 0x2400: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;
+        Actor* a = m->actor;
+        Vec3 pos;
+
+        pos.x = a->place.pos.x;
+        pos.y = a->place.pos.y;
+        pos.z = a->place.pos.z;
+        SoundSetPlay(a->unkB0, m->b, m->a, &pos);
+        return 1;
+    }
+    case 0x2401: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;
+
+        SoundSetStop(m->actor->unkB0, m->b);
+        return 1;
+    }
+    case 0x241B: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;
+
+        SoundSetVolume(m->actor->unkB0, m->b, m->c);
+        return 1;
+    }
+    case 0x7000: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;
+        Actor* a = m->actor;
+
+        switch (m->a) {
+        case 0xC31D4FBA:
+            a->flags |= 0x20000000;
+            return 1;
+        case 0x0E6DCCB5:
+            a->flags &= ~0x20000000;
+            return 1;
+        case 0x7319B1FA:
+            WeatherSetDefault();
+            return 1;
+        case 0xAE7F414F:
+            WeatherSetFast();
+            return 1;
+        case 0x8168323F:
+            WeatherSetClear((int)fn_800E6D58, (int)a);
+            return 1;
+        default:
+            return 0;
+        }
+    }
+    case 0x41E: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;    // a: query, c: answer
+        Actor* a = m->actor;
+
+        if (a == 0) {
+            return 0;
+        }
+        switch (m->a) {
+        case 0x7C18FE9E:
+            m->c = a->unkA8;
+            return 1;
+        case 0x03D3B158:
+            if (a->type != 0) {
+                m->c = StrHashName(a->type->name);
+            } else {
+                m->c = -1;
+            }
+            return 1;
+        case 0xBBF856E1:
+            m->c = (unsigned char)!(a->flags & 0x20000000);
+            return 1;
+        case 0xCD52CF56:
+            m->c = a->flags4C & 0x20000;
+            return 1;
+        case 0x7BFEA567:
+            m->c = 255.0f * a->scanRange;
+            return 1;
+        case 0xAD8576FA: {
+            char text[0x80] = "";
+            int state = fn_8008EA9C(a->anim, 0);
+            const char* name = state == 0   ? "Stopped"
+                               : state == 1 ? "Playing"
+                               : state == 2 ? "Paused"
+                               : state == 3 ? "Loading"
+                                            : "ERROR";
+
+            sprintf(text + strlen(text), "\nAnim:%i, Handle:%i, %s\n", *(int*)a->pad114, a->anim, name);
+            if (text[0] != 0) {
+                return 1;
+            }
+            return 0;
+        }
+        default:
+            return 0;
+        }
+    }
+    case 0x41D:
+        return fn_800E6AD4((ActorCommand*)data);
+    case 0xC14: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;
+        Actor* a = m->actor;
+
+        switch (m->c) {
+        case 0x6C345908:
+            return fn_800C7B78(a);
+        }
+        return 0;
+    }
+    case 0xC07:
+        return fn_800E6D88((ActorMove*)data);
+    case 0x413: {
+        ActorPlaceMsg* m = (ActorPlaceMsg*)data;
+        Actor* a = m->actor;
+
+        if (a != 0) {
+            PlaceF place;
+
+            a->place = *m->place;
+            ActorGetMatrix((Mtx34*)&place, (Actor*)m->place);
+            ActorSetPlacement(a, &place);
+            if (a->effect != 0) {
+                fn_800A0168((Mtx34*)&place, (Mtx34*)&place);
+                fn_801D52E0(a->effect, &place);
+            }
+            a->flags |= 0x800000;
+            return 1;
+        }
+        return 0;
+    }
+    case 0xC01:
+        return ActorIsActive(((ActorWordsMsg*)data)->actor);
+    case 5:
+        return 1;
+    case 6:
+        return fn_800E708C((ActorPreload*)data);
+    case 0x415: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;
+        Actor* a = m->actor;
+
+        if (m->a != -1) {
+            if (m->c != 0) {
+                return fn_802127A0(a->handle, m->a, m->b, &m->d, 1, 0, 0);
+            }
+            return fn_80212814(a->handle, m->a, m->b, 1, 0, 0);
+        }
+        return fn_8021284C(a->handle);
+    }
+    case 0x7203: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;
+
+        ActorRefreshHostState(m->actor, m->a);
+        return 1;
+    }
+    case 0x7400: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;
+        Actor* a = m->actor;
+
+        if (a->effect == 0) {
+            a->effect = fn_801D93F4(a, m->b);
+        }
+        return 1;
+    }
+    case 0x7401: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;    // a: source handle, b: blast kind
+        Actor* a = m->actor;
+        PlaceF place;
+
+        ActorGetMatrix((Mtx34*)&place, a);
+        fn_801D9114(&place, a, OwnerGetInfo(m->a), m->b);
+        return 1;
+    }
+    case 0x7402: {
+        ActorWordsMsg* m = (ActorWordsMsg*)data;    // the blast parameters follow the source handle
+        Actor* a = m->actor;
+        PlaceF place;
+
+        ActorGetMatrix((Mtx34*)&place, a);
+        fn_801D902C(&place, a, OwnerGetInfo(m->a), m);
+        return 1;
+    }
+    case 0x7403: {
+        ActorBlastMsg* m = (ActorBlastMsg*)data;
+        Actor* a = m->actor;
+
+        if (a->effect != 0) {
+            fn_801D4EC4(a->effect, &m->force, &m->pos);
+            fn_801D4DC4(a->effect, &m->spin);
+        }
+        return 1;
+    }
+    case 0x7405: {
+        ActorPushMsg* m = (ActorPushMsg*)data;
+        Actor* a = m->actor;
+        Vec3 velocity;
+
+        fn_800E1098(&velocity, &m->dir, m->speed);
+        if (a->effect != 0) {
+            fn_801D5298(a->effect, &velocity);
+        }
+        return 1;
+    }
+    case 0x7207: {
+        Actor* a = ((ActorWordsMsg*)data)->actor;
+        int i;
+
+        if (a->effect != 0) {
+            fn_801D556C(a->effect);
+        }
+        for (i = 0; i != a->linkCount; i++) {
+            if (a->links != 0 && a->links[i].effect != 0) {
+                fn_801D556C(a->links[i].effect);
+            }
+        }
+        return 1;
+    }
+    case 0x7208: {
+        Actor* a = ((ActorWordsMsg*)data)->actor;
+        int i;
+
+        if (a->effect != 0) {
+            fn_801D550C(a->effect);
+        }
+        for (i = 0; i != a->linkCount; i++) {
+            if (a->links != 0 && a->links[i].effect != 0) {
+                fn_801D550C(a->links[i].effect);
+            }
+        }
+        return 1;
+    }
+    case 0x401:
+    case 0x408:
+    case 0x414:
+    default:
+        return 0;
+    }
+}
 // Two corners of a model's integer bounding box (the first 0x18 bytes of a model node; actor +0x50/+0x68).
 struct BoundsCorner {
     int x, y, z;
@@ -742,7 +1594,7 @@ extern "C" void fn_800E77BC(Actor* a) {
     blk.col[6] = 0xFF;
     blk.col[7] = 0xFF;
     fn_800C60C4(500000, 1);
-    fn_8003F15C(model, skin, a->boneCount, lbl_80455810, (int*)&blk, a->scanRange);
+    fn_8003F15C(model, skin, a->boneCount, &lbl_80455810, (int*)&blk, a->scanRange);
 }
 // 0x800E7890 returns the actor's model (the second argument is unused).
 extern "C" int fn_800E7890(Actor* a, int* out) {
