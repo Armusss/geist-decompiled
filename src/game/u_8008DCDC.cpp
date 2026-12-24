@@ -92,8 +92,19 @@ struct AnimTrack {
     float time;               // 0x08
 };
 
-// Called when a record's clip ends, with the event's name hash and the owner given when the clip was queued.
-typedef void (*AnimEventFn)(u32 event, void* owner);
+// Called for a clip event (and when the clip ends) with the event's name hash and the owner of the request;
+// returning 0 stops the remaining events.
+typedef int (*AnimEventFn)(u32 event, void* owner);
+
+// A playback request: which clip, how fast, and who hears about its events (0x18 bytes).
+struct AnimRequest {
+    int anim;                 // 0x00 (-1 none)
+    int flags;                // 0x04
+    float speed;              // 0x08
+    AnimEventFn callback;     // 0x0C
+    int msgTarget;            // 0x10 (message 0xC06 goes here when there is no callback; -1 none)
+    void* owner;              // 0x14
+};
 
 // One 0x5C-byte record of a record set.
 struct AnimItem {
@@ -102,31 +113,21 @@ struct AnimItem {
     Vec3 unk04;               // 0x04 (x, y: blend-out length; z: blend time left)
     AnimTrack prev;           // 0x10 (the clip blended out)
     AnimTrack cur;            // 0x1C
-    int anim;                 // 0x28 (the current request: clip, flags, speed, end event)
-    int flags;                // 0x2C
-    float speed;              // 0x30
-    AnimEventFn callback;     // 0x34
-    int msgTarget;            // 0x38 (message 0xC06 goes here when there is no callback; -1 none)
-    void* owner;              // 0x3C
-    int nextAnim;             // 0x40 (the queued request, same fields)
-    int nextFlags;            // 0x44
-    float nextSpeed;          // 0x48
-    AnimEventFn nextCallback; // 0x4C
-    int nextMsgTarget;        // 0x50
-    void* nextOwner;          // 0x54
+    AnimRequest request;      // 0x28
+    AnimRequest next;     // 0x40
     float unk58;              // 0x58 (blend weight)
 
     AnimItem() {
-        anim = -1;
-        speed = 0.0f;
-        callback = 0;
-        msgTarget = -1;
-        owner = 0;
-        nextAnim = -1;
-        nextSpeed = 0.0f;
-        nextCallback = 0;
-        nextMsgTarget = -1;
-        nextOwner = 0;
+        request.anim = -1;
+        request.speed = 0.0f;
+        request.callback = 0;
+        request.msgTarget = -1;
+        request.owner = 0;
+        next.anim = -1;
+        next.speed = 0.0f;
+        next.callback = 0;
+        next.msgTarget = -1;
+        next.owner = 0;
         state = 0;
         unk02 = 0;
         unk04.x = 0.0f;
@@ -205,8 +206,8 @@ static inline void AnimItemReset(int set, int index) {
     AnimItem* item = AnimItemGet(set, index);
     if (item != 0) {
         item->state = 0;
-        item->anim = -1;
-        item->nextAnim = -1;
+        item->request.anim = -1;
+        item->next.anim = -1;
         item->prev.anim = -1;
         item->cur.anim = -1;
     }
@@ -231,12 +232,12 @@ static inline int AnimItemSetNext(int set, int index, int anim, int flags, float
                     if (flags & 0x10000) {
                         stored &= ~0x10000;
                     }
-                    item->nextAnim = anim;
-                    item->nextFlags = stored;
-                    item->nextSpeed = speed;
-                    item->nextCallback = callback;
-                    item->nextMsgTarget = msg;
-                    item->nextOwner = owner;
+                    item->next.anim = anim;
+                    item->next.flags = stored;
+                    item->next.speed = speed;
+                    item->next.callback = callback;
+                    item->next.msgTarget = msg;
+                    item->next.owner = owner;
                     r->unk04 = 0;
                     return 1;
                 }
@@ -291,7 +292,7 @@ void Fn8008E33C(int set, int index, float t) {
         if (r->active != 0) {
             AnimItem* item = AnimItemGet(set, index);
             if (item != 0) {
-                int anim = item->anim;
+                int anim = item->request.anim;
                 if (lbl_804D4718 != 0 && anim >= 0 && anim < lbl_804D4718->count) {
                     AnimEntry* e = &lbl_804D4718->entries[anim];
                     if (e->type == 1 && e->data != 0) {
@@ -327,7 +328,7 @@ float fn_8008E5CC(int set, int index) {
             if (item == 0) {
                 return 0.0f;
             }
-            int anim = item->anim;
+            int anim = item->request.anim;
             if (lbl_804D4718 != 0 && anim >= 0 && anim < lbl_804D4718->count) {
                 AnimEntry* e = &lbl_804D4718->entries[anim];
                 if (e->type == 1 && e->data != 0) {
@@ -725,8 +726,8 @@ static inline void AnimRecSetResetItems(AnimRecSet* r) {
     for (k = 0, off = 0; k < r->items.Count(); k++, off += sizeof(AnimItem)) {
         it = (AnimItem*)((u8*)r->items.Begin() + off);
         it->state = 0;
-        it->anim = -1;
-        it->nextAnim = -1;
+        it->request.anim = -1;
+        it->next.anim = -1;
         it->prev.anim = -1;
         it->cur.anim = -1;
         it->unk04.x = 0.0f;
@@ -796,29 +797,29 @@ void Fn800910FC(int set, int out, float t) {
     float z = 0.0f;
     if (set >= 0 && set < 300) {
         AnimRecSet* r = &lbl_804D4724[set];
-        if (r->active != 0 && !(r->items[0].flags & 0x10000)) {
+        if (r->active != 0 && !(r->items[0].request.flags & 0x10000)) {
             for (u32 i = 0; i < r->items.Count(); i++) {
-                if (lbl_804D4718 != 0 && r->items[i].nextAnim >= 0 && r->items[i].nextAnim < lbl_804D4718->count) {
+                if (lbl_804D4718 != 0 && r->items[i].next.anim >= 0 && r->items[i].next.anim < lbl_804D4718->count) {
                     int model = r->owner;
                     int id = r->unk08;
-                    if (lbl_804D4718 != 0 && r->items[i].anim >= 0 && r->items[i].anim < lbl_804D4718->count) {
-                        if (r->items[i].callback != 0) {
-                            r->items[i].callback(0x35C59BC5, r->items[i].owner);
-                        } else if (r->items[i].msgTarget != -1) {
+                    if (lbl_804D4718 != 0 && r->items[i].request.anim >= 0 && r->items[i].request.anim < lbl_804D4718->count) {
+                        if (r->items[i].request.callback != 0) {
+                            r->items[i].request.callback(0x35C59BC5, r->items[i].request.owner);
+                        } else if (r->items[i].request.msgTarget != -1) {
                             AnimEndMsg msg;
                             msg.event = 0x35C59BC5;
                             msg.sender = 0;
-                            msg.owner = r->items[i].owner;
+                            msg.owner = r->items[i].request.owner;
                             msg.id = id;
                             msg.model = model;
-                            SendMsg(r->items[i].msgTarget, 0xC06, &msg);
+                            SendMsg(r->items[i].request.msgTarget, 0xC06, &msg);
                         }
                     }
                     fn_80091BF4(&r->items[i]);
                 } else {
                     AnimItem* item = &r->items[i];
-                    if (item->state == 3 && lbl_804D4718 != 0 && item->anim >= 0 && item->anim < lbl_804D4718->count) {
-                        AnimEntry* e = &lbl_804D4718->entries[item->anim];
+                    if (item->state == 3 && lbl_804D4718 != 0 && item->request.anim >= 0 && item->request.anim < lbl_804D4718->count) {
+                        AnimEntry* e = &lbl_804D4718->entries[item->request.anim];
                         if (e->type == 1 && e->data != 0) {
                             item->state = 1;
                         }
@@ -827,12 +828,12 @@ void Fn800910FC(int set, int out, float t) {
                 switch (r->items[i].state) {
                 case 1: {
                     AnimItem* item = &r->items[i];
-                    if (lbl_804D4718 != 0 && item->anim >= 0 && item->anim < lbl_804D4718->count &&
-                        lbl_804D4718->entries[item->anim].type == 1 && lbl_804D4718->entries[item->anim].data != 0) {
+                    if (lbl_804D4718 != 0 && item->request.anim >= 0 && item->request.anim < lbl_804D4718->count &&
+                        lbl_804D4718->entries[item->request.anim].type == 1 && lbl_804D4718->entries[item->request.anim].data != 0) {
                         r->unk04 = 0;
                         Vec3 delta;
                         fn_8009180C(r, &r->items[i], &delta, t);
-                        if (r->items[i].flags & 8) {
+                        if (r->items[i].request.flags & 8) {
                             float weight = r->items[i].unk58;
                             float inv = 1.0f - weight;
                             x = x * inv + delta.x * weight;
@@ -909,7 +910,7 @@ float fn_800917A0(void* clip, float t) {
 }
 //@@end
 // TODO (not drafted yet, 0x3E8 bytes at 0x8009180C)
-extern "C" void fn_800925C8(int* request, AnimTrack* track, int id, int model);
+extern "C" void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model);
 extern "C" void fn_80092428(Vec3* out, AnimTrack* track);
 
 // Plays the record forward by t: runs the clip events, ends or chains clips and adds the root movement to delta.
@@ -917,13 +918,13 @@ void fn_8009180C(AnimRecSet* r, AnimItem* item, Vec3* delta, float t) {
     delta->x = 0.0f;
     delta->y = 0.0f;
     delta->z = 0.0f;
-    AnimEntry* e = &lbl_804D4718->entries[item->anim];
-    if (!(lbl_804D4718 != 0 && item->anim >= 0 && item->anim < lbl_804D4718->count &&
-          lbl_804D4718->entries[item->anim].type == 1 && lbl_804D4718->entries[item->anim].data != 0)) {
+    AnimEntry* e = &lbl_804D4718->entries[item->request.anim];
+    if (!(lbl_804D4718 != 0 && item->request.anim >= 0 && item->request.anim < lbl_804D4718->count &&
+          lbl_804D4718->entries[item->request.anim].type == 1 && lbl_804D4718->entries[item->request.anim].data != 0)) {
         item->state = 3;
         return;
     }
-    float step = t * item->speed;
+    float step = t * item->request.speed;
     if (item->unk04.z > 0.0f) {
         if (item->unk04.z > step) {
             item->unk04.z -= step;
@@ -937,34 +938,34 @@ void fn_8009180C(AnimRecSet* r, AnimItem* item, Vec3* delta, float t) {
     while (item->state == 1 && time >= length) {
         item->cur.prevTime = item->cur.time;
         item->cur.time = length;
-        fn_800925C8(&item->anim, &item->cur, r->unk08, r->owner);
+        fn_800925C8(&item->request, &item->cur, r->unk08, r->owner);
         fn_80091E60(&item->cur, r->owner, r->unk08);
-        if (item->flags & 8) {
+        if (item->request.flags & 8) {
             Vec3 move;
             fn_80092428(&move, &item->cur);
             delta->x += move.x;
             delta->y += move.y;
             delta->z += move.z;
         }
-        if (lbl_804D4718 != 0 && item->anim >= 0 && item->anim < lbl_804D4718->count) {
-            r->items[0].flags |= 0x10000;
-            if (item->callback != 0) {
-                item->callback(0x1B83833F, item->owner);
-            } else if (item->msgTarget != -1) {
+        if (lbl_804D4718 != 0 && item->request.anim >= 0 && item->request.anim < lbl_804D4718->count) {
+            r->items[0].request.flags |= 0x10000;
+            if (item->request.callback != 0) {
+                item->request.callback(0x1B83833F, item->request.owner);
+            } else if (item->request.msgTarget != -1) {
                 AnimEndMsg msg;
                 msg.sender = 0;
                 msg.event = 0x1B83833F;
-                msg.owner = item->owner;
+                msg.owner = item->request.owner;
                 msg.id = r->unk08;
                 msg.model = r->owner;
-                SendMsg(item->msgTarget, 0xC06, &msg);
+                SendMsg(item->request.msgTarget, 0xC06, &msg);
             }
-            r->items[0].flags &= ~0x10000;
+            r->items[0].request.flags &= ~0x10000;
         }
-        if (lbl_804D4718 != 0 && item->nextAnim >= 0 && item->nextAnim < lbl_804D4718->count) {
+        if (lbl_804D4718 != 0 && item->next.anim >= 0 && item->next.anim < lbl_804D4718->count) {
             fn_80091BF4(item);
             time -= length;
-            length = lbl_804D4718->entries[item->anim].unk1C;
+            length = lbl_804D4718->entries[item->request.anim].unk1C;
             if (item->unk04.z > 0.0f) {
                 if (item->unk04.z > time) {
                     item->unk04.z -= time;
@@ -973,8 +974,8 @@ void fn_8009180C(AnimRecSet* r, AnimItem* item, Vec3* delta, float t) {
                 time -= item->unk04.z;
                 item->unk04.z = 0.0f;
             }
-        } else if (lbl_804D4718 != 0 && item->anim >= 0 && item->anim < lbl_804D4718->count && !(item->flags & 0x10) &&
-                   (lbl_804D4718->entries[item->anim].unk40 != 1 || lbl_804D4718->entries[item->anim].unk1C != 0)) {
+        } else if (lbl_804D4718 != 0 && item->request.anim >= 0 && item->request.anim < lbl_804D4718->count && !(item->request.flags & 0x10) &&
+                   (lbl_804D4718->entries[item->request.anim].unk40 != 1 || lbl_804D4718->entries[item->request.anim].unk1C != 0)) {
             time -= length;
             item->cur.prevTime = 0.0f;
             item->cur.time = 0.0f;
@@ -985,9 +986,9 @@ void fn_8009180C(AnimRecSet* r, AnimItem* item, Vec3* delta, float t) {
     if (item->state == 1) {
         item->cur.prevTime = item->cur.time;
         item->cur.time = time;
-        fn_800925C8(&item->anim, &item->cur, r->unk08, r->owner);
+        fn_800925C8(&item->request, &item->cur, r->unk08, r->owner);
         fn_80091E60(&item->cur, r->owner, r->unk08);
-        if (item->flags & 8) {
+        if (item->request.flags & 8) {
             Vec3 move;
             fn_80092428(&move, &item->cur);
             delta->x += move.x;
@@ -1008,7 +1009,7 @@ void fn_80091BF4(AnimItem* item) {
          lbl_804D4718->entries[item->prev.anim].unk44 != 0 || lbl_804D4718->entries[item->prev.anim].unk46 != 0 ||
          lbl_804D4718->entries[item->prev.anim].unk48 != 0) &&
         item->prev.time >= 0.0f && item->prev.time <= (float)lbl_804D4718->entries[item->prev.anim].unk1C &&
-        item->unk04.x != 0.0f && item->anim != item->nextAnim) {
+        item->unk04.x != 0.0f && item->request.anim != item->next.anim) {
         item->unk04.y = item->unk04.x;
         item->unk04.z = item->unk04.x;
     } else {
@@ -1016,20 +1017,20 @@ void fn_80091BF4(AnimItem* item) {
         item->unk04.z = 0.0f;
     }
 
-    item->anim = item->nextAnim;
-    item->flags = item->nextFlags;
-    item->speed = item->nextSpeed;
-    item->callback = item->nextCallback;
-    item->msgTarget = item->nextMsgTarget;
-    item->owner = item->nextOwner;
-    item->nextAnim = -1;
-    item->cur.anim = item->anim;
+    item->request.anim = item->next.anim;
+    item->request.flags = item->next.flags;
+    item->request.speed = item->next.speed;
+    item->request.callback = item->next.callback;
+    item->request.msgTarget = item->next.msgTarget;
+    item->request.owner = item->next.owner;
+    item->next.anim = -1;
+    item->cur.anim = item->request.anim;
     item->cur.prevTime = 0.0f;
     item->cur.time = 0.0f;
 
-    if (0.0f == lbl_804D4718->entries[item->anim].unk1C) {
+    if (0.0f == lbl_804D4718->entries[item->request.anim].unk1C) {
         char text[0x100];
-        const char* name = OLTFindValue(0x2FA2416F, item->anim);
+        const char* name = OLTFindValue(0x2FA2416F, item->request.anim);
         if (name != 0) {
             sprintf(text, "Bad empty animation ( TotalTime = 0 ) - %s\n", name);
         } else {
@@ -1037,7 +1038,7 @@ void fn_80091BF4(AnimItem* item) {
         }
         item->state = 2;
     } else {
-        item->state = fn_8008E7D0(item->anim) ? 1 : 3;
+        item->state = fn_8008E7D0(item->request.anim) ? 1 : 3;
     }
 }
 // Payload of message 0xC02: a clip changes the visibility of a model node.
