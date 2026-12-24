@@ -62,7 +62,9 @@ struct FoeObj {
     int (*handler)(int msg, void* data); // 0x30
     u8 pad34[4];
     int handle38;    // 0x38
-    u8 pad3C[0xC4 - 0x3C];
+    u8 pad3C[0x84 - 0x3C];
+    Vec3 fpos;       // 0x84: float position
+    u8 pad90[0xC4 - 0x90];
     FoeKind* kindC4; // 0xC4
     u8 padC8[0x130 - 0xC8];
     void* p130;      // 0x130
@@ -78,10 +80,14 @@ struct FoeObj {
     int f288;        // 0x288
     u8 pad28C[0x2AC - 0x28C];
     float f2AC;      // 0x2AC: steering scale
-    u8 pad2B0[0x5B4 - 0x2B0];
+    u8 pad2B0[0x2C4 - 0x2B0];
+    int cell2C4;     // 0x2C4: navigation cell the object is in
+    u8 pad2C8[0x5B4 - 0x2C8];
     float f5B4;      // 0x5B4
     float f5B8;      // 0x5B8
-    u8 pad5BC[0x5EC - 0x5BC];
+    u8 pad5BC[0x5D0 - 0x5BC];
+    int f5D0;        // 0x5D0
+    u8 pad5D4[0x5EC - 0x5D4];
     FoeBeh* beh;     // 0x5EC
     u8 pad5F0[0x894 - 0x5F0];
     u8 pad894[4];    // 0x894
@@ -614,8 +620,136 @@ extern "C" int fn_8012FFCC(FoeObj* o, FoeBeh* b) {
     return 0;
 }
 
-// TODO (not drafted yet, 0x76C bytes at 0x80130368): game logic
-extern "C" void fn_80130368();
+extern "C" void fn_800B4C50(float a, float b, Vec3* pos, int id, int one, int zero);
+int fn_800BB218(float radius, FoeObj* o, int cell, Vec3* from, Vec3* to, FoeObj* self, float* frac, int* hit, int* part);
+extern "C" int fn_800BF2D0(Vec3* pos);
+float OwnerValue(Owner* owner, void* target);
+
+// 0x80130368: update of the attack state: uses the object's weapon slot on the target it finds, then keeps
+// following the current target
+extern "C" int fn_80130368(FoeObj* o, FoeBeh* b) {
+    if (o == 0) {
+        return 0;
+    }
+    FoeData* d = b->data;
+    if ((int)((u32)d->h4 >> 24) == 0x13 && fn_800A1F94(d->h4) == 0) {
+        d->h4 = -1;
+        RangeResetPending(o->cond);
+        return 1;
+    }
+    FoeObj* target = (FoeObj*)FollowGetTargetObj(o->cond);
+    if (fn_80162940(o->pad894, 0x1000) != 0) {
+        b->notify(0xE929ADB6, o);
+        return 1;
+    }
+    d->f1C -= o->dt138;
+    if (d->f1C <= 0.0f) {
+        fn_800B4C50(1000.0f, 32000.0f, &o->fpos, o->handle38, 1, 0);
+    }
+    int slot = fn_800B26B8(o);
+    FoeObj* hit;
+    fn_800B261C(o, slot, &hit);
+    if (slot < 4 && fn_800B1EF4(o, slot) == 0) {
+        if (hit != 0 && fn_8012E648(o, hit->handle38) != 0) {
+            Msg400 q;
+            int other;
+
+            q.actor = (Actor*)hit;
+            hit->handler(0x400, &q);
+            QueryNameOut(&other, hit->handle38, 0x6C47D293);
+            fn_800B1F20(o, slot);
+            if (!(fn_800B1ED4(o, slot) & 0x80) && (other == -1 || (int)((u32)other >> 24) != 1)) {
+                fn_800B1AB8(-1.0f, o, slot, 1);
+            }
+            if (fn_800B1ED4(o, slot) & 0x80) {
+                b->notify(0x7A16C04F, o);
+            } else {
+                int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+                if (PlayerTeam(HandleToPlayer(q.ownerId)) != team) {
+                    d->f10 = q.ownerId;
+                    if (slot == 1) {
+                        b->notify(0x64F367A2, o);
+                    } else if (slot == 2) {
+                        b->notify(0x5A19E256, o);
+                    }
+                } else if (slot == 1) {
+                    b->notify(0xBEDCE15E, o);
+                } else if (slot == 2) {
+                    b->notify(0xCD30830A, o);
+                }
+            }
+        } else if (d->f1C <= 0.0f && slot == 3) {
+            b->notify(0x3529A482, o);
+            fn_800B1F20(o, slot);
+            d->f1C = 10000.0f;
+        }
+    }
+    {
+        Msg400 q;
+        q.actor = (Actor*)target;
+        target->handler(0x400, &q);
+    }
+    if (d->h4 == -1) {
+        return 1;
+    }
+    if (target == 0 || fn_8012E648(o, target->handle38) == 0) {
+        b->notify(0x30A0D567, o);
+        return 1;
+    }
+    if (d->count > 0) {
+        return 1;
+    }
+    Vec3 pos;
+    pos.x = (float)target->pos.x;
+    pos.y = (float)target->pos.y;
+    pos.z = (float)target->pos.z;
+    if (FollowLineCheckActorDist(o, target, 1.0f) != 0) {
+        d->f1C = 10000.0f;
+        ConditionUpdateBit(o->cond, 4, 1);
+        float value = OwnerValue((Owner*)o, target);
+        int sameTeam = 0;
+        if (fn_802A1D04() == 3) {
+            int team = PlayerTeam(HandleToPlayer(d->h4));
+            if (PlayerTeam(HandleToPlayer(OwnerId((Owner*)o))) == team) {
+                sameTeam = 1;
+            }
+        }
+        if ((d->f2C & 1) || o->f5B8 > (float)rand() / 32767.0f || sameTeam) {
+            if (!(d->f2C & 2) && fn_80162940(o->pad894, 2) != 0 && fn_80162940(o->pad894, 8) != 0) {
+                fn_80162610(o, o->pad894, 2);
+                if (o->f5B8 > (float)rand() / 32767.0f) {
+                    return 1;
+                }
+            }
+        } else if (!(d->f2C & 1) && fn_80162940(o->pad894, 1) != 0 && fn_80162940(o->pad894, 4) != 0) {
+            fn_80162610(o, o->pad894, 1);
+            if (o->f5B8 > (float)rand() / 32767.0f) {
+                return 1;
+            }
+        }
+        if (value < 4000.0f) {
+            return 1;
+        }
+    } else {
+        float frac;
+        int hitA;
+        int hitB;
+        if (fn_800BB218(o->f900, o, o->cell2C4, &o->fpos, &pos, o, &frac, &hitA, &hitB) == 0 &&
+            o->cell2C4 == fn_800BF2D0(&pos)) {
+            b->notify(0xACBEC0A8, o);
+            return 1;
+        }
+        if (fn_80162940(o->pad894, 0x10) != 0 && o->f5D0 != 0 && o->f5B8 > (float)rand() / 32767.0f) {
+            fn_80162610(o, o->pad894, 3);
+        } else if (fn_80162940(o->pad894, 0x20) != 0 && o->f5D0 != 0 && o->f5B8 > (float)rand() / 32767.0f) {
+            fn_80162610(o, o->pad894, 4);
+        }
+    }
+    if (fn_800BAF40(o) == -1) {
+        b->notify(0xACBEC0A8, o);
+    }
+    return 0;
+}
 
 int FoeCheckDown(FoeObj* o, FoeBeh* b) {
     int r;
