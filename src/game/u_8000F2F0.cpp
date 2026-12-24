@@ -41,8 +41,8 @@ struct TexSlot {
 
 // Loaded streaming resource: the stream entry is embedded at +8 (priority at +10).
 struct TexRes {
-    int tex;            // 0x00: texture data once bound
-    int data;           // 0x04: raw data, set when the stream finishes
+    GXTexObj* tex;      // 0x00: the data once its GX objects are built
+    GXTexObj* data;     // 0x04: set when the stream finishes: a GX object per frame, then the images
     short pad08;
     char prio;          // 0x0A
     char pad0B;
@@ -336,12 +336,12 @@ void GfxLoadTexObj(GXTexObj* obj, int map) {
 // Builds the GX texture objects in front of a texture's streamed data (one per frame when it is animated).
 // 0 while the data has not arrived. Retail has this same block in fn_8000F990 and nine times in fn_80010AEC.
 static inline int TextureBuild(TexEntry* e) {
-    GXTexObj* obj = (GXTexObj*)e->res->data;
+    GXTexObj* obj = e->res->data;
 
     if (obj != 0) {
         GXTexFmt fmt;
 
-        e->res->tex = (int)obj;
+        e->res->tex = obj;
         if (e->flags & 0x40) {
             fmt = GX_TF_I4;
         } else if (e->flags & 0x20000) {
@@ -384,7 +384,13 @@ static inline int TextureBuild(TexEntry* e) {
 
 // Whether a texture can be bound, building its GX objects on first use.
 static inline int TextureReady(TexEntry* e) {
-    return e->res->tex != 0 || TextureBuild(e) != 0;
+    if (e->res->tex != 0) {
+        return 1;
+    }
+    if (TextureBuild(e)) {
+        return 1;
+    }
+    return 0;
 }
 
 // The GX object of a texture (0 while it is not loaded).
@@ -395,7 +401,7 @@ int fn_8000F990(int id) {
     }
     if (id >= 0 && id < lbl_804D4134) {
         if (TextureReady(&lbl_804D4130[id])) {
-            return lbl_804D4130[id].res->tex;
+            return (int)lbl_804D4130[id].res->tex;
         }
     }
     return 0;
@@ -935,7 +941,7 @@ static inline int TextureFrame(TexEntry* e, int frame) {
     }
     if ((e->flags & 0x10) == 0) {
         short* times = (short*)e->unk20;
-        int total = times[0];
+        short total = times[0];
         int time = 0;
 
         if (total != 0) {
@@ -967,9 +973,9 @@ static inline void TextureBind(int index, int frame, GXTexMapID map) {
 
     if (TextureReady(e)) {
         if (lbl_804D25D4 != 0) {
-            GXLoadTexObj((GXTexObj*)e->res->tex + frame, map);
+            GXLoadTexObj(e->res->tex + frame, map);
         } else {
-            GXTexObj obj = ((GXTexObj*)e->res->tex)[frame];
+            GXTexObj obj = e->res->tex[frame];
             GXInitTexObjLOD(&obj, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
             GXLoadTexObj(&obj, map);
         }
