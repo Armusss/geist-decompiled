@@ -1475,6 +1475,34 @@ static inline void CordAddStep(Actor* a, Vec3* step, Mtx34* inv, PlaceF* place) 
     place->pos.z = step->z + place->pos.z;
 }
 
+// Swings the upper body towards the target heading, braking in time to stop there. Inline: the identical block is in
+// fn_801C7D78 (u_801C02FC).
+inline void CordSwingHeading(Actor* a) {
+    float diff = a->targetHeading - a->heading;
+    int sign = 1;
+    float goal;
+
+    if ((int)diff < 0) {
+        sign = -1;
+    }
+    if (fabsf(diff) > 0.5f * fabsf(a->turnRate * a->turnRate) / 200.0f) {
+        a->turnRate += 0.001f * (a->dt * (200.0f * SignF(diff)));
+    } else if (a->turnRate > 1.1920929e-7f) {
+        a->turnRate = MaxF(0.0f, a->turnRate - 0.001f * (200.0f * a->dt));
+    } else if (a->turnRate < 1.1920929e-7f) {
+        a->turnRate = MinF(0.0f, a->turnRate + 0.001f * (200.0f * a->dt));
+    } else {
+        a->turnRate = 0.0f;
+    }
+    a->turnRate = ClampF(-300.0f, a->turnRate, 300.0f);
+    a->heading += 0.001f * (a->turnRate * a->dt);
+    goal = a->targetHeading;
+    if (sign != SignF(goal - a->heading) || fabsf(a->heading - goal) < 2.0f) {
+        a->heading = goal;
+        a->turnRate = 0.0f;
+    }
+}
+
 // 0x8024BB18: per-frame movement/animation step shared by all states.
 void CordAdvance(Actor* a) {
     CordBeh* b = a->beh;
@@ -1538,30 +1566,7 @@ void CordAdvance(Actor* a) {
         a->pos.z = (int)a->p84.z;
         SetXyz(&a->pose->pos, 0.0f, 0.0f, 0.0f);
         if (MemFlagIsSet(a->flags, 0x16) != 0 || 0.0f != a->heading) {
-            // Swing the upper body towards the target heading, braking in time to stop there.
-            float goal;
-            float diff = a->targetHeading - a->heading;
-            int sign = 1;
-
-            if ((int)diff < 0) {
-                sign = -1;
-            }
-            if (fabsf(diff) > 0.5f * fabsf(a->turnRate * a->turnRate) / 200.0f) {
-                a->turnRate += 0.001f * (a->dt * (200.0f * SignF(diff)));
-            } else if (a->turnRate > 1.1920929e-7f) {
-                a->turnRate = MaxF(0.0f, a->turnRate - 0.001f * (200.0f * a->dt));
-            } else if (a->turnRate < 1.1920929e-7f) {
-                a->turnRate = MinF(0.0f, a->turnRate + 0.001f * (200.0f * a->dt));
-            } else {
-                a->turnRate = 0.0f;
-            }
-            a->turnRate = ClampF(-300.0f, a->turnRate, 300.0f);
-            a->heading += 0.001f * (a->turnRate * a->dt);
-            goal = a->targetHeading;
-            if (sign != SignF(goal - a->heading) || fabsf(a->heading - goal) < 2.0f) {
-                a->heading = goal;
-                a->turnRate = 0.0f;
-            }
+            CordSwingHeading(a);
         }
         if (HasCondition(a->flags, 0) == 0 && MemFlagIsSet(a->flags, 4) == 0 && MemFlagIsSet(a->flags, 0x17) == 0 &&
             HasCondition(a->flags, 0x40) == 0) {
