@@ -95,14 +95,27 @@ struct HitMsg {
     int one;                 // 0x4
     int unk8;                // 0x8
     int unkC;                // 0xc
-    int x;                   // 0x10
-    int y;                   // 0x14
-    int z;                   // 0x18
+    IVec3 pos;               // 0x10
     int unk1C;               // 0x1c
     int unk20;               // 0x20
     int unk24;               // 0x24
-    int unk28;               // 0x28
 };
+
+// The segment of a downward collision probe.
+struct KeyProbe {
+    IVec3 start;
+    IVec3 end;
+};
+
+static inline void KeySetPos(IVec3* out, const float* p) {
+    int x = (int)p[0];
+    int y = (int)p[1];
+    int z = (int)p[2];
+
+    out->x = x;
+    out->y = y;
+    out->z = z;
+}
 
 // Effect spawn request (0xC04).
 struct FxSpawnMsg {
@@ -302,8 +315,8 @@ int PickupKeyInit(Actor* actor) {
     KeyData* d;
     KeyData* d2;
     int answer;
-    int probe[6];
-    int hit[3];
+    KeyProbe probe;
+    IVec3 hit;
     int asset;
     float* c;
     ShowMsg m1;
@@ -379,19 +392,15 @@ int PickupKeyInit(Actor* actor) {
     m2.unk8 = actor->id;
     m2.unkC = 0x2840341C;
     SendMsg(0x4B000000, 0xC14, &m2);
-    probe[0] = actor->place.pos.x;
-    probe[1] = actor->place.pos.y;
-    probe[2] = actor->place.pos.z;
-    probe[3] = actor->place.pos.x;
-    probe[4] = actor->place.pos.y;
-    probe[5] = actor->place.pos.z - 0x7FFF;
-    if (fn_8001F928(actor, probe, 0x80000000,
-                    (void (*)())PickupKeyProbeHit, hit) != 0) {
-        hm.actor = actor;
+    probe.start = actor->place.pos;
+    probe.end = actor->place.pos;
+    probe.end.z -= 0x7FFF;
+    if (fn_8001F928(actor, &probe.start.x, 0x80000000,
+                    (void (*)())PickupKeyProbeHit, &hit.x) != 0) {
+        hm.pos = hit;
+        hm.pos.z += 0x190;
         hm.one = 1;
-        hm.x = hit[0];
-        hm.y = hit[1];
-        hm.z = hit[2] + 0x190;
+        hm.actor = actor;
         actor->handler(0xC07, &hm);
     }
     if (*(int*)(((u8*)actor->info) + 0x94) != -1) {
@@ -464,6 +473,50 @@ struct KeyEventMsg {
     u32 cmd;                 // 0xc
 };
 
+static inline void KeyNodeColor(int model, int asset, float r, float g, float b, float a) {
+    fn_80037EC0(model, asset, 1, (int)r & 0xFF, (int)g & 0xFF, (int)b & 0xFF, (int)a & 0xFF);
+}
+
+// Shows the key's model in the colour of asset `value`, unless the game says the key is hidden.
+static inline void KeySetAsset(Actor* actor, int value) {
+    KeyData* d = (KeyData*)actor->data;
+
+    if (d != 0) {
+        int answer;
+        int asset;
+        float* c;
+
+        KeyQuerySend(&answer, 0x4B000000, 0x56CF46F2);
+        if (answer != 0) {
+            ModelNodeSetup(actor->model,
+                           AssetFind(0xD9044CBB, 0x3691C91A), 0, 1);
+            ModelNodeSetup(actor->model,
+                           AssetFind(0xD9044CBB, 0xD1EB3B71), 1, 1);
+        } else {
+            asset = AssetFind(0xD9044CBB, 0x3691C91A);
+            ModelNodeSetup(actor->model, asset, 1, 1);
+            c = fn_800FD3FC(value);
+            KeyNodeColor(actor->model, asset, 255.0 * c[0], 255.0 * c[1], 255.0 * c[2], 255.0 * c[3]);
+            ModelNodeSetup(actor->model,
+                           AssetFind(0xD9044CBB, 0xD1EB3B71), 0, 1);
+        }
+        d->asset = value;
+    }
+}
+
+// Whether a downward probe from the key finds a slot owner.
+static inline bool KeyOverSlot(Actor* actor) {
+    KeyProbe probe;
+    int handle;
+
+    probe.start = actor->place.pos;
+    probe.end = actor->place.pos;
+    probe.end.z -= 0x7FFF;
+    bool over = fn_8001F928(actor, &probe.start.x, 0x40000000,
+                            (void (*)())PickupKeySlotProbe, &handle);
+    return over;
+}
+
 // Sub-message handler of the pickup key (message 0xC14). 0x6C345908 re-probes the ground
 // under a caller-supplied position and picks one of the available asset variants;
 // 0x56CF46F2 refreshes the model colours from the currently selected asset.
@@ -478,10 +531,8 @@ int PickupKeyCmdMsg(Actor* actor, int* dataPtr) {
         HitMsg dropHit;
         HitMsg groundHit;
         ShowMsg show;
-        int hitPos[3];
-        int probe[6];
-        int found;
-        int handle;
+        IVec3 hitPos;
+        KeyProbe probe;
 
         if (pos == 0) {
             return 1;
@@ -490,105 +541,37 @@ int PickupKeyCmdMsg(Actor* actor, int* dataPtr) {
             count = 1;
         }
         d->unk10 = 0;
-        dropHit.actor = actor;
+        KeySetPos(&dropHit.pos, pos);
         dropHit.one = 1;
-        dropHit.x = (int)pos[0];
-        dropHit.y = (int)pos[1];
-        dropHit.z = (int)pos[2];
+        dropHit.actor = actor;
         actor->handler(0xC07, &dropHit);
 
-        probe[0] = actor->place.pos.x;
-        probe[1] = actor->place.pos.y;
-        probe[2] = actor->place.pos.z;
-        probe[3] = actor->place.pos.x;
-        probe[4] = actor->place.pos.y;
-        probe[5] = actor->place.pos.z - 0x7FFF;
-        if (fn_8001F928(actor, probe, 0x80000000,
-                        (void (*)())PickupKeyProbeHit, hitPos) != 0) {
-            groundHit.actor = actor;
+        probe.start = actor->place.pos;
+        probe.end = actor->place.pos;
+        probe.end.z -= 0x7FFF;
+        if (fn_8001F928(actor, &probe.start.x, 0x80000000,
+                        (void (*)())PickupKeyProbeHit, &hitPos.x) != 0) {
+            groundHit.pos = hitPos;
+            groundHit.pos.z += 0x190;
             groundHit.one = 1;
-            groundHit.x = hitPos[0];
-            groundHit.y = hitPos[1];
-            groundHit.z = hitPos[2] + 0x190;
+            groundHit.actor = actor;
             actor->handler(0xC07, &groundHit);
         }
         show.unk4 = 1;
         SendMsg(actor->id, 0xC00, &show);
         d->unkC = -1;
 
-        probe[0] = actor->place.pos.x;
-        probe[1] = actor->place.pos.y;
-        probe[2] = actor->place.pos.z;
-        probe[3] = actor->place.pos.x;
-        probe[4] = actor->place.pos.y;
-        probe[5] = actor->place.pos.z - 0x7FFF;
-        found = fn_8001F928(actor, probe, 0x40000000,
-                            (void (*)())PickupKeySlotProbe, &handle);
-        if (found != 0) {
+        if (KeyOverSlot(actor)) {
             return 1;
         }
         if (*(int*)((u8*)actor->info) == (int)0xBA60EF56) {
-            int value = Rand() % count;
-            KeyData* dd = (KeyData*)actor->data;
-
-            if (dd != 0) {
-                int answer;
-                int asset;
-                float* c;
-
-                KeyQuerySend(&answer, 0x4B000000, 0x56CF46F2);
-                if (answer == 0) {
-                    asset = AssetFind(0xD9044CBB, 0x3691C91A);
-                    ModelNodeSetup(actor->model, asset, 1, 1);
-                    c = fn_800FD3FC(value);
-                    fn_80037EC0(actor->model, asset, 1,
-                                (int)(255.0 * c[0]) & 0xFF,
-                                (int)(255.0 * c[1]) & 0xFF,
-                                (int)(255.0 * c[2]) & 0xFF,
-                                (int)(255.0 * c[3]) & 0xFF);
-                    ModelNodeSetup(actor->model,
-                                   AssetFind(0xD9044CBB, 0xD1EB3B71), 0, 1);
-                } else {
-                    ModelNodeSetup(actor->model,
-                                   AssetFind(0xD9044CBB, 0x3691C91A), 0, 1);
-                    ModelNodeSetup(actor->model,
-                                   AssetFind(0xD9044CBB, 0xD1EB3B71), 1, 1);
-                }
-                dd->asset = value;
-            }
+            KeySetAsset(actor, Rand() % count);
         }
         return 0;
     }
-    case 0x56CF46F2: {
-        KeyData* d = (KeyData*)actor->data;
-
-        if (d != 0) {
-            int answer;
-            int asset;
-            float* c;
-
-            KeyQuerySend(&answer, 0x4B000000, 0x56CF46F2);
-            if (answer != 0) {
-                ModelNodeSetup(actor->model,
-                               AssetFind(0xD9044CBB, 0x3691C91A), 0, 1);
-                ModelNodeSetup(actor->model,
-                               AssetFind(0xD9044CBB, 0xD1EB3B71), 1, 1);
-            } else {
-                asset = AssetFind(0xD9044CBB, 0x3691C91A);
-                ModelNodeSetup(actor->model, asset, 1, 1);
-                c = fn_800FD3FC(0);
-                fn_80037EC0(actor->model, asset, 1,
-                            (int)(255.0 * c[0]) & 0xFF,
-                            (int)(255.0 * c[1]) & 0xFF,
-                            (int)(255.0 * c[2]) & 0xFF,
-                            (int)(255.0 * c[3]) & 0xFF);
-                ModelNodeSetup(actor->model,
-                               AssetFind(0xD9044CBB, 0xD1EB3B71), 0, 1);
-            }
-            d->asset = 0;
-        }
+    case 0x56CF46F2:
+        KeySetAsset(actor, 0);
         break;
-    }
     }
     return ActorDefaultMsg((Actor*)actor->id, 0xC14, msg, 0);
 }
