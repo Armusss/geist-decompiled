@@ -9,6 +9,12 @@
 #include "game/msg.h"
 #include "game/bufarray.h"
 
+// From a shared header: names of the ghost actions (the table itself is unreferenced in the DOL; its strings open
+// this file's string pool at 0x803445D8).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
 // Range synchronisation helpers, defined later in this file.
 void RangeSyncWords(void* start, void* end);    // fn_800A6FC8
 void RangeTouchWords(void* start, void* end);   // fn_800A6FE8
@@ -2035,7 +2041,7 @@ int HandleFindAndCall(unsigned int id, void* arg, int* out)
 // object's two scripted callback slots, then the generic message handler.
 // Callbacks return -999999 to mean "handled, stop".
 extern "C" int fn_800AB604(int msg, int* data);
-extern "C" int fn_800AD314(int object, int* data);
+extern "C" int fn_800AD314(Actor* actor, Msg41E* msg);
 extern "C" int fn_800BA84C(int type);
 
 int ActorMessageDispatch(int msg, int* data)
@@ -2049,7 +2055,7 @@ int ActorMessageDispatch(int msg, int* data)
         return 1;
     }
     if (msg == 0x41e && data[1] == (int)0xAD8576FA) {
-        return fn_800AD314(object, data);
+        return fn_800AD314((Actor*)object, (Msg41E*)data);
     }
     result = 0;
     if (*(int (**)(int, int*))((char*)object + 0x120) != 0) {
@@ -2122,12 +2128,6 @@ int MsgObjectResolve(int, int msg, int* data)
     return 0;
 }
 
-// TODO fn_800AB604 (0x1D10 bytes): not drafted yet; the empty body keeps the file building (unit is NonMatching).
-extern "C" int fn_800AB604(int msg, int* data) { return 0; }
-
-// TODO fn_800AD314 (0xB90 bytes): not drafted yet; the empty body keeps the file building (unit is NonMatching).
-extern "C" int fn_800AD314(int object, int* data) { return 0; }
-
 // The character object these handlers work on (game/owner.h describes the same object as Owner; this unit
 // already has another `Owner` type, so it is the unit's `Actor` here). Only the fields used below are named.
 struct ActorSlot {
@@ -2139,6 +2139,20 @@ struct ActorSlot {
     int unk14;                // 0x14
     int target;               // 0x18: handle of the character the slot follows
     Vec3 pos;                 // 0x1C
+};
+
+// What a character thinks of another one.
+struct ActorOpinion {
+    int target;               // 0x00: handle, -1 for none
+    int state;                // 0x04: same values as ActorSlot::state
+    int unk08;                // 0x08
+};
+
+// The running behaviour (Beh in game/owner.h); only its state is read here.
+struct ActorBeh {
+    char pad0[0x10];          // 0x00
+    int state;                // 0x10
+    char pad14[0x44];         // 0x14
 };
 
 // One level of detail of a character: the model and the distance from which it is used.
@@ -2167,7 +2181,8 @@ struct Actor {
     int flags4C;              // 0x04C
     char pad50[0x34];         // 0x050
     Vec3 fpos;                // 0x084
-    char pad90[0x34];         // 0x090
+    char pad90[0x30];         // 0x090
+    SBox* boneBoxes;          // 0x0C0: one box per bone
     void* info;               // 0x0C4: OwnerInfo
     int* unkC8;               // 0x0C8
     int model;                // 0x0CC
@@ -2179,27 +2194,52 @@ struct Actor {
     struct ActorLod* lods;    // 0x0E8
     int lod;                  // 0x0EC: lowest level used so far
     int nodeF0;               // 0x0F0
-    char padF4[0x34];         // 0x0F4
+    char padF4[0x2C];         // 0x0F4
+    int (*typeHandler)(int msg, void* data);  // 0x120: asked first by ActorMessageDispatch
+    int (*behHandler)(int msg, void* data);   // 0x124: asked second
     unsigned long type;       // 0x128
-    char pad12C[0x10];        // 0x12C
+    unsigned long behType;    // 0x12C: name hash
+    char pad130[0xC];         // 0x130
     float unk13C;             // 0x13C: grows while the character is not drawn
     char pad140[4];           // 0x140
     ActorSlot slots[4];       // 0x144
-    char pad1E4[0x30];        // 0x1E4
+    ActorOpinion opinions[4]; // 0x1E4
     int hitBone;              // 0x214: bone of the last damage message
-    char pad218[0x24];        // 0x218
+    char pad218[8];           // 0x218
+    int unk220;               // 0x220: 2: follows `script`, 4: plays an animation on request
+    char pad224[8];           // 0x224
+    Actor* script;            // 0x22C
+    char pad230[0xC];         // 0x230
     int unk23C;               // 0x23C: handle
-    char pad240[0x30];        // 0x240
+    char pad240[0xC];         // 0x240
+    Vec3 angles;              // 0x24C
+    char pad258[0x18];        // 0x258
     char conditions[0x18];    // 0x270
-    char pad288[0x360];       // 0x288
+    int unk288;               // 0x288
+    char pad28C[0x328];       // 0x28C
+    float aggression;         // 0x5B4: these eight are named by the debug text of fn_800AD314
+    float intelligence;       // 0x5B8
+    float focus;              // 0x5BC
+    float assholeLevel;       // 0x5C0
+    float aimDeviation;       // 0x5C4
+    float damageMultiplier;   // 0x5C8
+    float headshotPercent;    // 0x5CC
+    int aimDeviationInt;      // 0x5D0
+    char pad5D4[0x14];        // 0x5D4
     int unk5E8;               // 0x5E8
     struct ActorHold* hold;   // 0x5EC
     void* trail;              // 0x5F0: ExtraHolder
     void* unk5F4;             // 0x5F4
     char pad5F8[0x10];        // 0x5F8
     int unk608;               // 0x608
-    char pad60C[0x288];       // 0x60C
-    char beh[0x58];           // 0x894
+    char pad60C[0x10];        // 0x60C
+    int speech;               // 0x61C: handle of the line being spoken
+    int speechSet;            // 0x620
+    short talkKind;           // 0x624
+    short unk626;             // 0x626: -1 when nothing is being said
+    char sounds[0x30];        // 0x628: SoundSet
+    char pad658[0x23C];       // 0x658
+    ActorBeh beh;             // 0x894
     int unk8EC;               // 0x8EC
     int unk8F0;               // 0x8F0
     char pad8F4[4];           // 0x8F4
@@ -2211,6 +2251,7 @@ struct Actor {
     BufferArray<unsigned long>* known;  // 0x90C: list of team hashes
     int variant;              // 0x910
     unsigned long tint;       // 0x914: red, green, blue and strength (percent), one byte each; 0 for none
+    float unk918;             // 0x918: set to -999999 when the character is moved by a message
 };
 
 // The type data a character points to (Actor::info), as far as these handlers read it. Names are guesses.
@@ -2247,10 +2288,254 @@ struct OwnerInfo {
     int extraModel;              // 0x124
     char pad128[0x28];           // 0x128
     int anim150;                 // 0x150
+    char pad154[0x20];           // 0x154
+    unsigned long behName;       // 0x174: name hash for BehName
 };
 
 struct ExtraHolder;
 struct AgentSlot;
+
+extern unsigned char __upper_map[];
+
+// Name hash of the engine (the same inline helpers as in u_8018B31C).
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+
+inline unsigned int StrHash(const char* s) {
+    unsigned int h;
+    if (s == 0) {
+        h = 0;
+    } else {
+        int i;
+        h = 0;
+        for (i = 0; s[i] != 0; i++) {
+            h *= 31;
+            h += (unsigned char)toupper(s[i]);
+        }
+        h %= 0xFFFFFFFF;
+    }
+    return h;
+}
+
+// TODO fn_800AB604: draft follows in the next commit.
+extern "C" int fn_800AB604(int msg, int* data) { return 0; }
+
+extern "C" int fn_8008EBE0(int anim, int index);
+extern "C" void fn_8028BF80(String* s, const char* format, ...);
+extern "C" void fn_8028C188(Buffer* b, char* data, int len);
+extern "C" void fn_8028C258(Buffer* b, const char* text);
+extern "C" String fn_801BD74C(unsigned long type);
+extern "C" String fn_801BE974(unsigned long hash);
+extern "C" void* fn_800EB21C(int id);
+extern "C" int fn_800F7D28(int items, int item);
+extern "C" int fn_800AFD48(Actor* actor, int* out, int coarser);
+extern "C" int fn_800B26B8(Actor* actor);
+extern "C" int fn_8016F47C(int handle);
+String BehName(unsigned long id);
+const char* TalkName(int kind);
+void* OLTFindValueByKey(unsigned long table, unsigned long key);
+
+// The weapon data fn_800EB21C returns, as far as it is read here.
+struct ActorWeaponDef {
+    int unk00;       // 0x00
+    int ammo;        // 0x04: item that counts the shots left
+};
+
+// Name of a slot's or an opinion's state. Retail expands the same chain twice in fn_800AD314.
+static inline const char* ActorStateName(int state) {
+    return state == 0   ? "Panic"
+           : state == 1 ? "Threatened"
+           : state == 2 ? "Alarmed"
+           : state == 3 ? "Suspicious"
+           : state == 4 ? "Normal"
+                        : "ERROR ";
+}
+
+// Debug text of a character (query 0xAD8576FA): appends one block per debug switch that is on.
+extern "C" int fn_800AD314(Actor* actor, Msg41E* msg) {
+    Buffer* out = &msg->result;
+    String text;
+
+    if (fn_800BA7FC(0) != 0) {
+        fn_8028BF80(&text, "%d / %d\n", (int)actor->health, ((OwnerInfo*)actor->info)->maxHealth);
+        fn_8028C188(out, text.mData, text.mLength);
+    }
+    if (fn_800BA7FC(1) != 0) {
+        String name(fn_801BD74C(actor->type));
+        String newline("\n");
+        const String& line = name + newline;
+
+        fn_8028C188(out, line.mData, line.mLength);
+    }
+    if (fn_800BA7FC(2) != 0) {
+        if (actor->typeHandler != 0) {
+            actor->typeHandler(0x41e, msg);
+        }
+    }
+    if (fn_800BA7FC(3) != 0) {
+        String name(fn_801BE974(actor->behType));
+        String newline("\n");
+        const String& line = name + newline;
+
+        fn_8028C188(out, line.mData, line.mLength);
+    }
+    if (fn_800BA7FC(4) != 0) {
+        fn_8028BF80(&text, "Anim: %i, %i, %i\n", fn_8008EBE0(actor->unkD4, 0), fn_8008EBE0(actor->unkD4, 1),
+                    fn_8008EBE0(actor->unkD4, 2));
+        fn_8028C188(out, text.mData, text.mLength);
+    }
+    if (fn_800BA7FC(5) != 0) {
+        if (actor->behHandler != 0) {
+            actor->behHandler(0x41e, msg);
+        }
+    }
+    if (fn_800BA7FC(6) != 0) {
+        String name(BehName(((OwnerInfo*)actor->info)->behName));
+        String newline("\n");
+        const String& line = name + newline;
+
+        fn_8028C188(out, line.mData, line.mLength);
+    }
+    if (fn_800BA7FC(7) != 0) {
+        const char* states[] = {
+            "IDLE", "CHARGE1", "CHARGE2", "CHARGE3", "FIRE_PRI", "FIRE_ALT", "RELOAD_PRI", "RELOAD_ALT",
+        };
+
+        fn_8028C258(out, "Weapon: ");
+        fn_8028C258(out, states[actor->beh.state]);
+        fn_8028C258(out, "\n");
+    }
+    if (fn_800BA7FC(8) != 0) {
+        ActorWeaponDef* weapon = (ActorWeaponDef*)fn_800EB21C(actor->unk8F0);
+
+        fn_8028BF80(&text, "Ammo Count: %d\n", fn_800F7D28(actor->unk8EC, weapon->ammo));
+        fn_8028C188(out, text.mData, text.mLength);
+    }
+    if (fn_800BA7FC(0xa) != 0) {
+        fn_8028C258(out, "Script Controlled: ");
+        fn_8028C258(out, MemFlagIsSet(actor->conditions, 5) != 0 ? "Yes" : "No");
+        fn_8028C258(out, "\n");
+    }
+    if (fn_800BA7FC(0xb) != 0) {
+        if ((actor->slots[1].flags & 1) && (actor->slots[1].flags & 0x10)) {
+            fn_8028BF80(&text, "Attack: %08x\n", actor->slots[1].target);
+            fn_8028C188(out, text.mData, text.mLength);
+        }
+        if (actor->unk220 == 2 && actor->script != 0) {
+            fn_8028BF80(&text, "Script: %08x\n", actor->script->id);
+            fn_8028C188(out, text.mData, text.mLength);
+        }
+    }
+    if (fn_800BA7FC(0xc) != 0) {
+        fn_8028C258(out, "Team: ");
+        if (actor->team == 0x8CD18EE1) {
+            fn_8028C258(out, "Player\n");
+        } else if (actor->team == 0x03F0D768) {
+            fn_8028C258(out, "Enemy\n");
+        } else {
+            fn_8028BF80(&text, "0x%08x\n", actor->team);
+            fn_8028C188(out, text.mData, text.mLength);
+        }
+    }
+    if (fn_800BA7FC(0x14) != 0) {
+        int lod;
+        int model = fn_800AFD48(actor, &lod, 0);
+
+        fn_8028BF80(&text, "LOD: %d (%d)\n", lod, (unsigned short)model);
+        fn_8028C188(out, text.mData, text.mLength);
+    }
+    if (fn_800BA7FC(0xd) != 0) {
+        for (int i = 0; i < 4; i++) {
+            int state = actor->slots[i].state;
+
+            if (actor->slots[i].flags & 1) {
+                if (i == fn_800B26B8(actor)) {
+                    fn_8028C258(out, "* ");
+                }
+                fn_8028C258(out, i == 0   ? "Script: "
+                                 : i == 1 ? "Damage: "
+                                 : i == 2 ? "Vision: "
+                                 : i == 3 ? "Sound: "
+                                          : "ERROR: ");
+                fn_8028BF80(&text, "%02X.%03X ", (unsigned long)actor->slots[i].target >> 24,
+                            actor->slots[i].target & 0xFFFFFF);
+                fn_8028C188(out, text.mData, text.mLength);
+                fn_8028C258(out, ActorStateName(state));
+                if (actor->slots[i].flags & 2) {
+                    fn_8028C258(out, "New ");
+                }
+                if (actor->slots[i].flags & 4) {
+                    fn_8028C258(out, "Ghosted ");
+                }
+                if (actor->slots[i].flags & 8) {
+                    fn_8028C258(out, "Spirit ");
+                }
+                fn_8028C258(out, "\n");
+            }
+        }
+    }
+    if (fn_800BA7FC(0xe) != 0) {
+        for (int i = 0; i < 4; i++) {
+            if (actor->opinions[i].target != -1) {
+                fn_8028BF80(&text, "0x%08x\t%s\n", actor->opinions[i].target,
+                            ActorStateName(actor->opinions[i].state));
+                fn_8028C188(out, text.mData, text.mLength);
+            }
+        }
+    }
+    if (fn_800BA7FC(0xf) != 0) {
+        if (actor->unk626 > 0 && fn_8016F47C(actor->speech) == 1) {
+            fn_8028BF80(&text, "%s %i\n", TalkName(actor->talkKind), actor->unk626);
+            fn_8028C188(out, text.mData, text.mLength);
+        } else {
+            actor->unk626 = -1;
+        }
+    }
+    if (fn_800BA7FC(0x10) != 0) {
+        fn_8028BF80(&text, "Speech Set: %i\n", actor->speechSet);
+        fn_8028C188(out, text.mData, text.mLength);
+    }
+    if (fn_800BA7FC(0x11) != 0) {
+        fn_8028BF80(&text,
+                    "Aggression: %0.2f\nIntelligence: %0.2f\nFocus: %0.2f\nAsshole Level: %0.2f\n"
+                    "Aim Deviation: %0.2f\nDamage Multiplier: %0.2f\nHeadshot Percent: %0.2f\nAim Deviation: %d\n",
+                    actor->aggression, actor->intelligence, actor->focus, actor->assholeLevel, actor->aimDeviation,
+                    actor->damageMultiplier, actor->headshotPercent, actor->aimDeviationInt);
+        fn_8028C188(out, text.mData, text.mLength);
+    }
+    if (fn_800BA7FC(0x12) != 0) {
+        if (HasCondition(actor->conditions, 0x28) != 0) {
+            fn_8028C258(&msg->result, "Fixing Small Circle\n");
+        } else if (HasCondition(actor->conditions, 0x27) != 0) {
+            fn_8028C258(&msg->result, "Fixing Big Circle\n");
+        } else {
+            fn_8028C258(&msg->result, "Not Fixing\n");
+        }
+        if (MemFlagIsSet(actor->conditions, 0x17) != 0) {
+            fn_8028C258(&msg->result, "Strafe: On\n");
+        } else {
+            fn_8028C258(&msg->result, "Strafe: Off\n");
+        }
+        if (HasCondition(actor->conditions, 0) != 0) {
+            fn_8028C258(&msg->result, "Anim Motion: On\n");
+        } else {
+            fn_8028C258(&msg->result, "Anim Motion: Off\n");
+        }
+        if (MemFlagIsSet(actor->conditions, 4) != 0) {
+            fn_8028C258(&msg->result, "Face Target: On\n");
+        } else {
+            fn_8028C258(&msg->result, "Face Target: Off\n");
+        }
+    }
+    if (fn_800BA7FC(0x13) != 0) {
+        String name((const char*)OLTFindValueByKey(0xC0A77187, ((OwnerInfo*)actor->info)->type));
+        String newline("\n");
+        const String& line = name + newline;
+
+        fn_8028C188(&msg->result, line.mData, line.mLength);
+    }
+    return 1;
+}
+
 
 extern "C" int fn_802A1D04(void);
 extern "C" void fn_800A1860(unsigned long bank, unsigned long anim);
@@ -2938,7 +3223,7 @@ extern "C" int fn_800AF5D0(Actor* actor, ActorDrawMsg* msg) {
     Mtx34* place = (Mtx34*)fn_8003A1F0(model, (char*)actor->nodeF0, ModelAnimate(actor->model, 0, 0));
 
     if (!(actor->flags4C & 1)) {
-        if (fn_80162940(actor->beh, 0x100000) != 0) {
+        if (fn_80162940(&actor->beh, 0x100000) != 0) {
             int node = ModelNodeIndex(actor->model, actor->nodeE4);
             int bone = ModelFindBone(actor->model, actor->boneE0);
 
@@ -3023,27 +3308,7 @@ extern "C" int fn_800AF5D0(Actor* actor, ActorDrawMsg* msg) {
     return 1;
 }
 
-extern unsigned char __upper_map[];
 extern int __float_nan[];
-
-// Name hash of the engine (the same inline helpers as in u_8018B31C).
-inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
-
-inline unsigned int StrHash(const char* s) {
-    unsigned int h;
-    if (s == 0) {
-        h = 0;
-    } else {
-        int i;
-        h = 0;
-        for (i = 0; s[i] != 0; i++) {
-            h *= 31;
-            h += (unsigned char)toupper(s[i]);
-        }
-        h %= 0xFFFFFFFF;
-    }
-    return h;
-}
 
 // fpclassify and sqrtf as in u_80272060.
 static inline int FpClassifyF(float x)
