@@ -203,8 +203,6 @@ extern "C" void fn_800B1AB8(float time, void* ownerArg, int slotIndex, int anim)
 
 void OwnerUpdateSlots(Owner* owner)
 {
-    int i;
-
     if (owner == 0) {
         return;
     }
@@ -233,7 +231,7 @@ void OwnerUpdateSlots(Owner* owner)
         }
     }
 
-    for (i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++) {
         if ((owner->slots[i].flags & 0x10) == 0) {
             BitClear(&owner->slots[i].flags, 0);
             owner->slots[i].actorId = -1;
@@ -289,21 +287,6 @@ static inline int QueryFloat(int actor, u32 hash, float* out)
     return sent;
 }
 
-// Resolve an actor id to its owning actor.
-static inline int ResolveOwner(int actor)
-{
-    int owner;
-    if (QueryNameSent(actor, 0x6C47D293, &owner) != 0 && owner != -1) {
-        actor = owner;
-    }
-    return actor;
-}
-
-static inline int Min(int a, int b)
-{
-    return a < b ? a : b;
-}
-
 // Highest animation index that the given behaviour slot may still play: the
 // smaller of the slot's own limit and the animation of the resolved actor.
 // The body of fn_800B22F8; retail also expands it in fn_800B1AB8 and fn_800B1F20.
@@ -319,10 +302,17 @@ static inline int SlotAnimLimit(void* ownerArg, int slotIndex)
         return 4;
     }
 
-    id = ResolveOwner(id);
+    int actorId = id;
+    int reply;
+    if (QueryNameSent(id, 0x6C47D293, &reply) != 0 && reply != -1) {
+        actorId = reply;
+    }
     for (int i = 0; i < 4; i++) {
-        if (owner->anims[i].actorId == id) {
-            return Min(slot->unk0C, owner->anims[i].anim);
+        if (owner->anims[i].actorId == actorId) {
+            if (slot->unk0C < owner->anims[i].anim) {
+                return slot->unk0C;
+            }
+            return owner->anims[i].anim;
         }
     }
     return slot->unk0C;
@@ -340,11 +330,14 @@ extern "C" void fn_800B1AB8(float time, void* ownerArg, int slotIndex, int anim)
     OwnerSlot* slot = &owner->slots[slotIndex];
     int actorId = slot->actorId;
 
-    if (SlotAnimLimit(ownerArg, slotIndex) > anim) {
+    if (SlotAnimLimit(owner, slotIndex) > anim) {
         ActorPlayAnim(OwnerId(owner), lbl_80344930[anim], slot->actorId);
     }
 
-    actorId = ResolveOwner(actorId);
+    int reply;
+    if (QueryNameSent(actorId, 0x6C47D293, &reply) != 0 && reply != -1) {
+        actorId = reply;
+    }
 
     for (i = 0; i < 4; i++) {
         if (owner->anims[i].actorId == actorId) {
@@ -523,7 +516,10 @@ static inline int FindAnimEntry(void* ownerArg, int actorId, int* limit)
     }
 
     Owner* owner = (Owner*)ownerArg;
-    actorId = ResolveOwner(actorId);
+    int reply;
+    if (QueryNameSent(actorId, 0x6C47D293, &reply) != 0 && reply != -1) {
+        actorId = reply;
+    }
     for (int i = 0; i < 4; i++) {
         if (owner->anims[i].actorId == actorId) {
             if (limit != 0 && *limit > owner->anims[i].anim) {
@@ -539,13 +535,58 @@ static inline int FindAnimEntry(void* ownerArg, int actorId, int* limit)
 #pragma auto_inline off
 extern "C" int fn_800B21EC(void* ownerArg, int actorId, int* limit)
 {
-    return FindAnimEntry(ownerArg, actorId, limit);
+    if (ownerArg == 0) {
+        return 4;
+    }
+
+    Owner* owner = (Owner*)ownerArg;
+    int reply;
+    if (QueryNameSent(actorId, 0x6C47D293, &reply) != 0 && reply != -1) {
+        actorId = reply;
+    }
+    for (int i = 0; i < 4; i++) {
+        if (owner->anims[i].actorId == actorId) {
+            if (limit != 0) {
+                int current = *limit;
+                if (current > owner->anims[i].anim) {
+                    *limit = owner->anims[i].anim;
+                }
+            }
+            return 1;
+        }
+    }
+    return 0;
 }
 #pragma auto_inline on
 
 extern "C" int fn_800B22F8(void* ownerArg, int slotIndex)
 {
-    return SlotAnimLimit(ownerArg, slotIndex);
+    if (ownerArg == 0) {
+        return 4;
+    }
+    Owner* owner = (Owner*)ownerArg;
+    OwnerSlot* slot = &owner->slots[slotIndex];
+    int id = slot->actorId;
+    if (id == -1) {
+        return 4;
+    }
+
+    int actorId = id;
+    int reply;
+    if (QueryNameSent(id, 0x6C47D293, &reply) != 0 && reply != -1) {
+        actorId = reply;
+    }
+    for (int i = 0; i < 4; i++) {
+        if (owner->anims[i].actorId == actorId) {
+            int limit = slot->unk0C;
+            int anim = owner->anims[i].anim;
+            if (limit < anim) {
+                return limit;
+            }
+            return anim;
+        }
+    }
+    return slot->unk0C;
 }
 
 // Store `value` into behaviour slot `index`, but only when it lies above the
@@ -637,11 +678,14 @@ extern "C" int fn_800B261C(u32 owner, int index, int* out)
 // flags, by whether the animation entry was found for the slot's actor, and by
 // the squared distance between the slot position and the owner position.
 // Kept as fn_800B26B8: other units still call it by this placeholder name.
-extern "C" int fn_800B26B8(Owner* owner)
+extern "C" int fn_800B26B8(void* ownerArg)
 {
-    if (owner == 0) {
+    if (ownerArg == 0) {
         return 4;
     }
+
+    Owner* owner = (Owner*)ownerArg;
+    int i;
 
     float bestDist = 3.4028235e38f;
     int result = 4;
@@ -649,7 +693,7 @@ extern "C" int fn_800B26B8(Owner* owner)
     OwnerSlot* bestSlot = 0;
     int bestFound = 0;
 
-    for (int i = 0; i < 4; i++) {
+    for (i = 0; i < 4; i++) {
         OwnerSlot* slot = &owner->slots[i];
         int kind = slot->unk0C;
         if ((slot->flags & 1) != 0 &&
@@ -757,6 +801,12 @@ extern "C" void fn_800B2BA4(void)
 }
 //@@end
 
+// Reply of the 0x416 player query (0x10 bytes by the stack frame).
+struct ActorReply {
+    u8* actor;        // 0x00
+    u8  pad04[0x0C];
+};
+
 // Age the four animation entries: each entry's timer counts down with the
 // owner frame time and, once it expires, the entry's actor reference is
 // dropped unless the actor is still alive.
@@ -775,13 +825,15 @@ int OwnerExpireAnimActors(Owner* owner)
             }
         }
 
-        int kind = (u32)owner->anims[i].actorId >> 24;
+        int id = owner->anims[i].actorId;
+        int kind = (u32)id >> 24;
         if (kind == 0x13) {
-            u8* actor = 0;
-            SendMsg(owner->anims[i].actorId, 0x416, &actor);
-            if (actor == 0) {
+            ActorReply reply;
+            reply.actor = 0;
+            SendMsg(id, 0x416, &reply);
+            if (reply.actor == 0) {
                 owner->anims[i].actorId = -1;
-            } else if (HasCondition(actor + 0x270, 0xb)) {
+            } else if (HasCondition(reply.actor + 0x270, 0xb)) {
                 owner->anims[i].actorId = -1;
             }
         }
@@ -828,19 +880,18 @@ extern "C" int fn_800B2DC8(void* object)
 // while the target stays valid the slot is kept, otherwise its timer runs down
 // and the slot is cleared when it expires.
 // fn_800B2E34
-extern "C" void fn_800B2E34(void* owner_, int a, int b)
+extern "C" void fn_800B2E34(void* ownerArg, int a, int b)
 {
-    if (owner_ == 0) {
+    if (ownerArg == 0) {
         return;
     }
-    Owner* owner = (Owner*)owner_;
-
+    Owner* owner = (Owner*)ownerArg;
     OwnerSlot* slot = &owner->slots[3];
 
-    float pos[3];
-    pos[0] = (float)owner->cellX;
-    pos[1] = (float)owner->cellY;
-    pos[2] = (float)owner->cellZ;
+    Vec3 pos;
+    pos.x = (int)owner->cellX;
+    pos.y = (int)owner->cellY;
+    pos.z = (int)owner->cellZ;
 
     int active;
     if (slot->actorId == -1 || owner->callback == 0 || owner->callback(owner, slot->actorId) != 0) {
@@ -849,66 +900,64 @@ extern "C" void fn_800B2E34(void* owner_, int a, int b)
         active = 0;
     }
 
-    int foundActorId;
-    float foundPos[3];
-    int foundUnk0C;
-    u32 foundUnk14;
+    Vec3 foundPos;
+    u32 flags;
+    int actorId;
+    int priority;
 
-    int result = OwnerFindSoundTarget(owner, &foundActorId, pos, foundPos,
-                                      &foundUnk0C, &foundUnk14, a, b);
-
-    if (result != 0) {
+    if (OwnerFindSoundTarget(owner, &actorId, &pos.x, &foundPos.x, &priority, &flags, a, b) != 0) {
         slot->state = 1;
-        if ((slot->flags & 1) == 0) {
-            slot->flags |= 1;
-            slot->flags |= 2;
-            BitClear(&slot->flags, 2);
-            slot->actorId = foundActorId;
-            slot->unk0C = foundUnk0C;
-            slot->timer = 0.0f;
-            slot->unk14 = foundUnk14;
-            slot->pos.x = foundPos[0];
-            slot->pos.y = foundPos[1];
-            slot->pos.z = foundPos[2];
-        } else if (slot->actorId == foundActorId && slot->unk14 == foundUnk14 &&
-                   slot->unk0C == foundUnk0C && active) {
-            BitClear(&slot->flags, 2);
-            slot->timer = slot->unk04;
-            slot->pos.x = foundPos[0];
-            slot->pos.y = foundPos[1];
-            slot->pos.z = foundPos[2];
-        } else if (foundUnk0C > slot->unk0C) {
-            if (slot->timer <= 0.0f || !active) {
+        if ((slot->flags & 1) != 0) {
+            if (slot->actorId == actorId && slot->unk14 == flags && slot->unk0C == priority && active == 1) {
+                BitClear(&slot->flags, 2);
+                slot->timer = slot->unk04;
+                slot->pos.x = foundPos.x;
+                slot->pos.y = foundPos.y;
+                slot->pos.z = foundPos.z;
+            } else if (priority > slot->unk0C) {
+                if (slot->timer > 0.0f && active == 1) {
+                    slot->timer -= owner->dt;
+                } else {
+                    slot->flags |= 1;
+                    slot->flags |= 2;
+                    BitClear(&slot->flags, 2);
+                    slot->actorId = actorId;
+                    slot->unk0C = priority;
+                    slot->unk14 = flags;
+                    slot->timer = 0.0f;
+                    slot->pos.x = foundPos.x;
+                    slot->pos.y = foundPos.y;
+                    slot->pos.z = foundPos.z;
+                }
+            } else {
                 slot->flags |= 1;
                 slot->flags |= 2;
                 BitClear(&slot->flags, 2);
-                slot->actorId = foundActorId;
-                slot->unk0C = foundUnk0C;
+                slot->actorId = actorId;
+                slot->unk0C = priority;
                 slot->timer = 0.0f;
-                slot->unk14 = foundUnk14;
-                slot->pos.x = foundPos[0];
-                slot->pos.y = foundPos[1];
-                slot->pos.z = foundPos[2];
-            } else {
-                slot->timer -= owner->dt;
+                slot->unk14 = flags;
+                slot->pos.x = foundPos.x;
+                slot->pos.y = foundPos.y;
+                slot->pos.z = foundPos.z;
             }
         } else {
             slot->flags |= 1;
             slot->flags |= 2;
             BitClear(&slot->flags, 2);
-            slot->actorId = foundActorId;
-            slot->unk0C = foundUnk0C;
+            slot->actorId = actorId;
+            slot->unk0C = priority;
             slot->timer = 0.0f;
-            slot->unk14 = foundUnk14;
-            slot->pos.x = foundPos[0];
-            slot->pos.y = foundPos[1];
-            slot->pos.z = foundPos[2];
+            slot->unk14 = flags;
+            slot->pos.x = foundPos.x;
+            slot->pos.y = foundPos.y;
+            slot->pos.z = foundPos.z;
         }
     } else if ((slot->flags & 1) != 0) {
         if (slot->timer >= 0.0f) {
             slot->flags |= 4;
             slot->timer -= owner->dt;
-            if (slot->timer <= 0.0f || !active) {
+            if (slot->timer <= 0.0f || active == 0) {
                 BitClear(&slot->flags, 0);
                 BitClear(&slot->flags, 2);
             }
@@ -918,14 +967,12 @@ extern "C" void fn_800B2E34(void* owner_, int a, int b)
 
 // Refresh behaviour slot 2: the target search only runs while the owner is
 // flagged as ready, and the slot is tracked and timed out like slot 3.
-// fn_800B3164
-extern "C" void fn_800B3164(void* owner_, int a, int b)
+extern "C" void fn_800B3164(void* ownerArg, int a, int b)
 {
-    Owner* owner = (Owner*)owner_;
-    if (owner == 0) {
+    if (ownerArg == 0) {
         return;
     }
-
+    Owner* owner = (Owner*)ownerArg;
     OwnerSlot* slot = &owner->slots[2];
 
     int active;
@@ -936,69 +983,67 @@ extern "C" void fn_800B3164(void* owner_, int a, int b)
     }
 
     if (fn_800A3758(owner) != 0) {
-        int foundActorId;
-        float foundPos[3];
-        int foundUnk0C;
-        u32 foundUnk14;
+        Vec3 foundPos;
+        u32 flags;
+        int actorId;
+        int priority;
 
-        int result = OwnerFindSightTarget(owner, &foundActorId, foundPos, &foundUnk0C,
-                                 &foundUnk14, a, b);
-
-        if (result != 0) {
+        if (OwnerFindSightTarget(owner, &actorId, &foundPos.x, &priority, &flags, a, b) != 0) {
             slot->state = 2;
-            if ((slot->flags & 1) == 0) {
-                slot->flags |= 1;
-                slot->flags |= 2;
-                BitClear(&slot->flags, 2);
-                slot->unk0C = foundUnk0C;
-                slot->actorId = foundActorId;
-                slot->timer = 0.0f;
-                slot->unk14 = foundUnk14;
-                slot->pos.x = foundPos[0];
-                slot->pos.y = foundPos[1];
-                slot->pos.z = foundPos[2];
-            } else if (slot->actorId == foundActorId && slot->unk14 == foundUnk14 &&
-                       slot->unk0C == foundUnk0C && active) {
-                BitClear(&slot->flags, 2);
-                slot->timer = slot->unk04;
-            } else if (foundUnk0C > slot->unk0C) {
-                if (slot->timer <= 0.0f || !active) {
+            if ((slot->flags & 1) != 0) {
+                if (slot->actorId == actorId && slot->unk14 == flags && slot->unk0C == priority && active == 1) {
+                    BitClear(&slot->flags, 2);
+                    slot->timer = slot->unk04;
+                } else if (priority > slot->unk0C) {
+                    if (slot->timer > 0.0f && active == 1) {
+                        slot->timer -= owner->dt;
+                    } else {
+                        slot->flags |= 1;
+                        slot->flags |= 2;
+                        BitClear(&slot->flags, 2);
+                        slot->unk0C = priority;
+                        slot->actorId = actorId;
+                        slot->timer = 0.0f;
+                        slot->unk14 = flags;
+                        slot->pos.x = foundPos.x;
+                        slot->pos.y = foundPos.y;
+                        slot->pos.z = foundPos.z;
+                    }
+                } else {
                     slot->flags |= 1;
                     slot->flags |= 2;
                     BitClear(&slot->flags, 2);
-                    slot->unk0C = foundUnk0C;
-                    slot->actorId = foundActorId;
+                    slot->unk0C = priority;
+                    slot->actorId = actorId;
                     slot->timer = 0.0f;
-                    slot->unk14 = foundUnk14;
-                    slot->pos.x = foundPos[0];
-                    slot->pos.y = foundPos[1];
-                    slot->pos.z = foundPos[2];
-                } else {
-                    slot->timer -= owner->dt;
+                    slot->unk14 = flags;
+                    slot->pos.x = foundPos.x;
+                    slot->pos.y = foundPos.y;
+                    slot->pos.z = foundPos.z;
                 }
             } else {
                 slot->flags |= 1;
                 slot->flags |= 2;
                 BitClear(&slot->flags, 2);
-                slot->unk0C = foundUnk0C;
-                slot->actorId = foundActorId;
+                slot->unk0C = priority;
+                slot->actorId = actorId;
                 slot->timer = 0.0f;
-                slot->unk14 = foundUnk14;
-                slot->pos.x = foundPos[0];
-                slot->pos.y = foundPos[1];
-                slot->pos.z = foundPos[2];
+                slot->unk14 = flags;
+                slot->pos.x = foundPos.x;
+                slot->pos.y = foundPos.y;
+                slot->pos.z = foundPos.z;
             }
         } else if ((slot->flags & 1) != 0) {
             slot->flags |= 4;
             slot->timer -= owner->dt;
-            if (slot->timer <= 0.0f || !active) {
+            if (slot->timer <= 0.0f || active == 0) {
                 BitClear(&slot->flags, 0);
                 BitClear(&slot->flags, 2);
             }
         }
     } else if ((slot->flags & 4) != 0) {
         slot->timer -= owner->dt;
-        if (slot->timer <= 0.0f || !active) {
+        if (slot->timer <= 0.0f || active == 0) {
             BitClear(&slot->flags, 0);
             BitClear(&slot->flags, 2);
         }
@@ -1106,18 +1151,21 @@ static inline u8* StreamTake(StreamData* stream, int size)
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
-// The engine's case-insensitive name hash (same inline as in Retinal.cpp and its siblings).
-inline u32 StrHash(const char* s, u32 h)
+// The engine's case-insensitive name hash.
+inline u32 StrHash(const char* s)
 {
-    int i;
+    u32 h;
 
     if (s == 0) {
-        return 0;
+        h = 0;
+    } else {
+        h = 0;
+        for (int i = 0; s[i] != 0; i++) {
+            h = h * 31 + (u8)toupper(s[i]);
+        }
+        h %= 0xFFFFFFFF;
     }
-    for (i = 0; s[i] != 0; i++) {
-        h = h * 31 + (u8)toupper(s[i]);
-    }
-    return h % 0xFFFFFFFF;
+    return h;
 }
 
 // Reads the leading tag of a block; 0 when it is not the hash of `name`.
@@ -1126,8 +1174,7 @@ static inline int StreamCheckTag(StreamData* stream, const char* name)
     if (stream->position < 4) {
         return 0;
     }
-    u32* tag = (u32*)StreamTake(stream, 4);
-    if (*tag == StrHash(name, 0)) {
+    if (*(u32*)StreamTake(stream, 4) == StrHash(name)) {
         return 1;
     }
     return 0;
@@ -1174,7 +1221,7 @@ extern "C" int fn_800B3818(StreamData* stream)
         return 1;
     }
 
-    u32 hash = StrHash(lbl_804D2B80, 0);
+    u32 hash = StrHash(lbl_804D2B80);
     StreamWrite(stream, &hash, 4);
     for (int i = 0; i < 16; i++) {
         *(ResetSlot1*)StreamTake(stream, sizeof(ResetSlot1)) = lbl_80449610[i];
@@ -1616,7 +1663,7 @@ extern "C" int fn_800B47EC(StreamData* stream)
         return 1;
     }
 
-    u32 hash = StrHash(lbl_804D2B88, 0);
+    u32 hash = StrHash(lbl_804D2B88);
     StreamWrite(stream, &hash, 4);
     StreamWrite(stream, &lbl_804D4828, 4);
     StreamWrite(stream, lbl_804497D0, 0x200);
