@@ -904,10 +904,40 @@ int fn_80090390(int set, int index) {
     }
     return anim;
 }
-// TODO (not drafted yet, 0x144 bytes at 0x800904F0)
-extern "C" void fn_800904F0();
-// TODO (not drafted yet, 0x144 bytes at 0x80090634)
-extern "C" void fn_80090634();
+// Returns the callback of record index of set `set`'s request (0 when there is none).
+extern "C" AnimEventFn fn_800904F0(int set, int index);
+AnimEventFn fn_800904F0(int set, int index) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item == 0) {
+                return 0;
+            }
+            return item->request.callback;
+        }
+    }
+    return 0;
+}
+// Sets the callback and its owner on both the current and the queued request of record index of set `set`.
+extern "C" int fn_80090634(int set, int index, AnimEventFn callback, void* owner);
+int fn_80090634(int set, int index, AnimEventFn callback, void* owner) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item == 0) {
+                return 0;
+            }
+            item->request.callback = callback;
+            item->request.owner = owner;
+            item->next.callback = callback;
+            item->next.owner = owner;
+            return 1;
+        }
+    }
+    return 0;
+}
 // Queues anim on record index of set `set` with a playback speed, a message id and its owner.
 extern "C" int fn_80090778(int set, int index, int anim, int flags, int msg, void* owner, float speed);
 int fn_80090778(int set, int index, int anim, int flags, int msg, void* owner, float speed) {
@@ -1081,13 +1111,37 @@ void Fn800910FC(int set, int out, float t) {
     }
 }
 
-// TODO (not drafted yet, 0xC0 bytes at 0x800913EC)
-extern "C" void fn_800913EC();
-// Height change of the record's clip so far, blended with the old clip while blending out of it. Retail sets no
-// return value when there is no loaded clip to read.
+extern "C" float fn_800914AC(AnimItem* item, float height);
+
+// Advances set `set` by t; out receives the root movement, with z replaced by the clip's height change.
+extern "C" void fn_800913EC(int set, Vec3* out, float t);
+void fn_800913EC(int set, Vec3* out, float t) {
+    Vec3 delta;
+    delta.x = 0.0f;
+    delta.y = 0.0f;
+    delta.z = 0.0f;
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = r->items.Begin();
+            if (!(item->request.flags & 0x10000)) {
+                Fn800910FC(set, (int)&delta, t);
+                r->unk10 = fn_800914AC(item, r->unk10);
+                delta.z = r->unk10;
+            }
+        }
+    }
+    if (out != 0) {
+        out->x = delta.x;
+        out->y = delta.y;
+        out->z = delta.z;
+    }
+}
+
+// Height change of the record's clip so far, blended with the old clip while blending out of it. Without a
+// loaded clip to read, height (the previous value) is kept.
 extern "C" float fn_800917A0(void* clip, float t);
-extern "C" float fn_800914AC(AnimItem* item);
-float fn_800914AC(AnimItem* item) {
+float fn_800914AC(AnimItem* item, float height) {
     AnimTable* t = lbl_804D4718;
     if (!(!(t != 0 && item->cur.anim >= 0 && item->cur.anim < t->count) &&
           (t != 0 && item->cur.anim >= 0 && item->cur.anim < t->count &&
@@ -1099,7 +1153,7 @@ float fn_800914AC(AnimItem* item) {
             AnimEntry* e = &t->entries[item->cur.anim];
             if (e->type == 1) {
                 if (e->data == 0) {
-                    return;
+                    return height;
                 }
                 if (item->unk04.z > 0.0f && t != 0 && item->prev.anim >= 0 && item->prev.anim < t->count &&
                     t != 0 && item->prev.anim >= 0 && item->prev.anim < t->count &&
@@ -1114,14 +1168,15 @@ float fn_800914AC(AnimItem* item) {
                         return fn_800917A0(&lbl_804D4718->entries[item->cur.anim], item->cur.time);
                     }
                     float prevHeight = fn_800917A0(&t->entries[item->prev.anim], item->prev.time);
-                    float height = fn_800917A0(&lbl_804D4718->entries[item->cur.anim], item->cur.time);
+                    float curHeight = fn_800917A0(&lbl_804D4718->entries[item->cur.anim], item->cur.time);
                     float ratio = ClampF(item->unk04.z / item->unk04.y, 0.0f, 1.0f);
-                    return ratio * prevHeight + (1.0f - ratio) * height;
+                    return ratio * prevHeight + (1.0f - ratio) * curHeight;
                 }
                 return fn_800917A0(e, item->cur.time);
             }
         }
     }
+    return height;
 }
 //@@800917A0
 // Height change of clip track 0 between time 0 and time t.
