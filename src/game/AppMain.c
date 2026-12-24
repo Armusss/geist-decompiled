@@ -502,7 +502,7 @@ static inline void AppDrawStartFrames(void)
 {
     int i;
     const char** text;
-    short rect[8];
+    short rect[4];
     GfxFrameEnd();
     i = 0;
     text = lbl_804D2A04;
@@ -616,9 +616,9 @@ extern "C" const char* fn_80086B9C(const char* level, int* arg)
                     lbl_804D46C4 &= RunActiveStackEntry(dt);
                     AppRenderFrame(dt);
                     for (i = 0; i < 4; i++) {
-                        if (fn_800059D0((i << 16) | 0x17) + fn_800059D0((i << 16) | 0x13) +
-                                fn_800059D0((i << 16) | 0x15) ==
-                            6) {
+                        int first = fn_800059D0((i << 16) | 0x17);
+                        int second = fn_800059D0((i << 16) | 0x13);
+                        if (first + (second + fn_800059D0((i << 16) | 0x15)) == 6) {
                             sResetHold[i] += dt;
                             if (sResetHold[i] >= 500.0f) {
                                 fn_8000AC60();
