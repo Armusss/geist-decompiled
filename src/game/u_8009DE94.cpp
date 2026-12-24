@@ -217,9 +217,16 @@ void BasisFromVecs(float* out, Vec3* right, Vec3* up, Vec3* fwd)
 // Cross product of two Q12 vectors, rounded.
 static inline void Q12Cross(int* out, const int* a, const int* b)
 {
-    out[0] = (0x800 + a[1] * b[2] - a[2] * b[1]) / 0x1000;
-    out[1] = (0x800 + a[2] * b[0] - a[0] * b[2]) / 0x1000;
-    out[2] = (0x800 + a[0] * b[1] - a[1] * b[0]) / 0x1000;
+    int ax = a[0];
+    int ay = a[1];
+    int az = a[2];
+    int bx = b[0];
+    int by = b[1];
+    int bz = b[2];
+
+    out[0] = (0x800 + ay * bz - az * by) / 0x1000;
+    out[1] = (0x800 + az * bx - ax * bz) / 0x1000;
+    out[2] = (0x800 + ax * by - ay * bx) / 0x1000;
 }
 
 // Fill a 9-word Q12 basis from one input axis: the axis itself in words 3..5,
@@ -306,15 +313,18 @@ extern "C" int fn_800A1624(int angle);
 // fn_8009F028
 extern "C" void fn_8009F028(int* out, const int* angles)
 {
+    int x = angles[0];
+    int y = angles[1];
+    int z = angles[2];
     int cosZ, sinZ, cosX, sinX, cosY, sinY;
     int t1, t2, t3, t4;
 
-    cosZ = fn_800A1688(angles[2]);
-    sinZ = fn_800A1624(angles[2]);
-    cosX = fn_800A1688(angles[0]);
-    sinX = fn_800A1624(angles[0]);
-    cosY = fn_800A1688(angles[1]);
-    sinY = fn_800A1624(angles[1]);
+    cosZ = fn_800A1688(z);
+    sinZ = fn_800A1624(z);
+    cosX = fn_800A1688(x);
+    sinX = fn_800A1624(x);
+    cosY = fn_800A1688(y);
+    sinY = fn_800A1624(y);
     fn_800A1688(0);
     fn_800A1624(0);
 
@@ -346,14 +356,14 @@ extern "C" int fn_800A1494(int value);
 extern "C" void fn_8009F190(int* angles, const int* mtx)
 {
     if (mtx[5] < 0x1000) {
-        if (mtx[5] < -0xFFF) {
-            angles[2] = 0;
-            angles[0] = -0x400;
-            angles[1] = fn_800A1558(-mtx[1], mtx[0]);
-        } else {
+        if (mtx[5] > -0x1000) {
             angles[2] = fn_800A1558(-mtx[3], mtx[4]);
             angles[0] = fn_800A1494(mtx[5]);
             angles[1] = fn_800A1558(-mtx[2], mtx[8]);
+        } else {
+            angles[2] = 0;
+            angles[0] = -0x400;
+            angles[1] = fn_800A1558(mtx[1], mtx[0]);
         }
     } else {
         angles[2] = 0;
@@ -373,23 +383,17 @@ struct IntMtx34 {
 void MtxMulQ12(int* out, int* a, int* b)
 {
     IntMtx34 product;
-    int a0 = a[0], a1 = a[1], a2 = a[2];
-    int a3 = a[3], a4 = a[4], a5 = a[5];
-    int a6 = a[6], a7 = a[7], a8 = a[8];
-    int b0 = b[0], b1 = b[1], b2 = b[2];
-    int b3 = b[3], b4 = b[4], b5 = b[5];
-    int b6 = b[6], b7 = b[7], b8 = b[8];
     int m9 = out[9], m10 = out[10], m11 = out[11];
 
-    product.m[0] = (0x800 + a0 * b0 + a1 * b3 + a2 * b6) / 0x1000;
-    product.m[1] = (0x800 + a0 * b1 + a1 * b4 + a2 * b7) / 0x1000;
-    product.m[2] = (0x800 + a0 * b2 + a1 * b5 + a2 * b8) / 0x1000;
-    product.m[3] = (0x800 + a3 * b0 + a4 * b3 + a5 * b6) / 0x1000;
-    product.m[4] = (0x800 + a3 * b1 + a4 * b4 + a5 * b7) / 0x1000;
-    product.m[5] = (0x800 + a3 * b2 + a4 * b5 + a5 * b8) / 0x1000;
-    product.m[6] = (0x800 + a6 * b0 + a7 * b3 + a8 * b6) / 0x1000;
-    product.m[7] = (0x800 + a6 * b1 + a7 * b4 + a8 * b7) / 0x1000;
-    product.m[8] = (0x800 + a6 * b2 + a7 * b5 + a8 * b8) / 0x1000;
+    product.m[0] = (0x800 + a[0] * b[0] + a[1] * b[3] + a[2] * b[6]) / 0x1000;
+    product.m[1] = (0x800 + a[0] * b[1] + a[1] * b[4] + a[2] * b[7]) / 0x1000;
+    product.m[2] = (0x800 + a[0] * b[2] + a[1] * b[5] + a[2] * b[8]) / 0x1000;
+    product.m[3] = (0x800 + a[3] * b[0] + a[4] * b[3] + a[5] * b[6]) / 0x1000;
+    product.m[4] = (0x800 + a[3] * b[1] + a[4] * b[4] + a[5] * b[7]) / 0x1000;
+    product.m[5] = (0x800 + a[3] * b[2] + a[4] * b[5] + a[5] * b[8]) / 0x1000;
+    product.m[6] = (0x800 + a[6] * b[0] + a[7] * b[3] + a[8] * b[6]) / 0x1000;
+    product.m[7] = (0x800 + a[6] * b[1] + a[7] * b[4] + a[8] * b[7]) / 0x1000;
+    product.m[8] = (0x800 + a[6] * b[2] + a[7] * b[5] + a[8] * b[8]) / 0x1000;
     *(IntMtx34*)out = product;
     out[9] = m9;
     out[10] = m10;
