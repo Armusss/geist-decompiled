@@ -20,6 +20,23 @@ static const char* sActionNames[] = {
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
+// Case-insensitive hash of a name, as in the other units (h * 31, modulo 2^32 - 1).
+inline u32 StrHash(const char* s) {
+    u32 h;
+    if (s == 0) {
+        h = 0;
+    } else {
+        int i;
+        h = 0;
+        for (i = 0; s[i] != 0; i++) {
+            h *= 31;
+            h += (unsigned char)toupper(s[i]);
+        }
+        h %= 0xFFFFFFFF;
+    }
+    return h;
+}
+
 extern "C" {
 int rand(void);
 int SendMsg(int to, int msg, void* data);
@@ -492,10 +509,6 @@ void CrouchCreate(int unused, void* aArg) {
         if (b == 0) {
             a->beh = 0;
         } else {
-            u32 h = 0;
-            const char* name = "FearAI_AnimWayCrouch";
-            const char* p = name;
-            const char* q = name;
             a->beh = b;
             b->state = 0;
             b->next = 2;
@@ -509,17 +522,7 @@ void CrouchCreate(int unused, void* aArg) {
             b->ground = fn_800CC2D0(a, 1, &b->unk14, &b->unk18);
             lbl_804D3348 = AssetFind(0xF2E2BEB8, 0x154CDE5C);
             lbl_804D334C = AssetFind(0xF1754BF2, 0x21C5E0);
-            for (; *q != 0; q++) {
-                u32 c;
-                if ((unsigned char)*p == 0xFF) {
-                    c = 0xFFFFFFFF;
-                } else {
-                    c = __upper_map[(unsigned char)*p];
-                }
-                h = h * 31 + (c & 0xFF);
-                p++;
-            }
-            b->hash = h % 0xFFFFFFFF;
+            b->hash = StrHash("FearAI_AnimWayCrouch");
             b->animSet = a->info->animSet;
             AnimBankActivate(b->hash, b->animSet);
             fn_80090634(a->unkD4, 0, 0, 0);

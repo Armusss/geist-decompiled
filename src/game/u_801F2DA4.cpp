@@ -19,6 +19,23 @@ static const char* sActionNames[] = {
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
+// Case-insensitive hash of a name, as in the other units (h * 31, modulo 2^32 - 1).
+inline u32 StrHash(const char* s) {
+    u32 h;
+    if (s == 0) {
+        h = 0;
+    } else {
+        int i;
+        h = 0;
+        for (i = 0; s[i] != 0; i++) {
+            h *= 31;
+            h += (unsigned char)toupper(s[i]);
+        }
+        h %= 0xFFFFFFFF;
+    }
+    return h;
+}
+
 extern "C" {
 void* memcpy(void* dst, const void* src, unsigned long n);
 int rand(void);
@@ -309,10 +326,6 @@ inline void FearPlayAnim(Actor* a, int variant, int mode) {
     }
 }
 
-inline int RandBit(void) {
-    return rand() % 2;
-}
-
 // Asks `source` for its kind (message 0x41E, hash 0x273A5D). An inline: retail gives the query the lowest stack
 // slot and repeats the destructor's null check, as in u_801C02FC.
 static inline int FearQueryKind(int source, u32* kind) {
@@ -513,10 +526,6 @@ void FearCreateA(int unused, Actor* a) {
         if (b == 0) {
             a->beh = 0;
         } else {
-            u32 h = 0;
-            const char* name = "FearAI_AnimWayCorner";
-            const char* p = name;
-            const char* q = name;
             a->beh = b;
             b->state = 0;
             b->next = 2;
@@ -526,17 +535,7 @@ void FearCreateA(int unused, Actor* a) {
             b->timer2 = 0.0f;
             b->pendingMsg = -1;
             b->pendingData = 0;
-            for (; *q != 0; q++) {
-                u32 c;
-                if ((unsigned char)*p == 0xFF) {
-                    c = 0xFFFFFFFF;
-                } else {
-                    c = __upper_map[(unsigned char)*p];
-                }
-                h = h * 31 + (c & 0xFF);
-                p++;
-            }
-            b->hash = h % 0xFFFFFFFF;
+            b->hash = StrHash("FearAI_AnimWayCorner");
             a->unk918 = -999999.0f;
             b->unk58 = fn_800CC2D0(a, 1, &b->unk14, &b->unk18);
             lbl_804D3338 = AssetFind(0xF2E2BEB8, 0x154CDE5C);
@@ -547,10 +546,14 @@ void FearCreateA(int unused, Actor* a) {
         }
     }
     b = a->beh;
-    if (a != 0 && b != 0) {
-        b->animSet = a->info->animSetA;
-        AnimBankActivate(b->hash, b->animSet);
+    if (a == 0) {
+        return;
     }
+    if (b == 0) {
+        return;
+    }
+    b->animSet = a->info->animSetA;
+    AnimBankActivate(b->hash, b->animSet);
 }
 
 // 0x801F3678: create (variant B).
@@ -563,10 +566,6 @@ void FearCreateB(int unused, Actor* a) {
         if (b == 0) {
             a->beh = 0;
         } else {
-            u32 h = 0;
-            const char* name = "FearAI_AnimWayCorner";
-            const char* p = name;
-            const char* q = name;
             a->beh = b;
             b->state = 0;
             b->next = 2;
@@ -576,17 +575,7 @@ void FearCreateB(int unused, Actor* a) {
             b->timer2 = 0.0f;
             b->pendingMsg = -1;
             b->pendingData = 0;
-            for (; *q != 0; q++) {
-                u32 c;
-                if ((unsigned char)*p == 0xFF) {
-                    c = 0xFFFFFFFF;
-                } else {
-                    c = __upper_map[(unsigned char)*p];
-                }
-                h = h * 31 + (c & 0xFF);
-                p++;
-            }
-            b->hash = h % 0xFFFFFFFF;
+            b->hash = StrHash("FearAI_AnimWayCorner");
             a->unk918 = -999999.0f;
             b->unk58 = fn_800CC2D0(a, 1, &b->unk14, &b->unk18);
             lbl_804D3338 = AssetFind(0xF2E2BEB8, 0x154CDE5C);
@@ -597,10 +586,14 @@ void FearCreateB(int unused, Actor* a) {
         }
     }
     b = a->beh;
-    if (a != 0 && b != 0) {
-        b->animSet = a->info->animSetB;
-        AnimBankActivate(b->hash, b->animSet);
+    if (a == 0) {
+        return;
     }
+    if (b == 0) {
+        return;
+    }
+    b->animSet = a->info->animSetB;
+    AnimBankActivate(b->hash, b->animSet);
 }
 
 // 0x801F3880: state-machine handler A (arms the finish flag on the end-of-state message).
