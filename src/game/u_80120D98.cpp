@@ -2,6 +2,10 @@
 // (0x80120D98-0x80125DE4). Names are descriptive guesses; the code is matched
 // against the retail DOL.
 
+#include "game/string.h"
+#include "game/msg.h"
+#include "game/types.h"
+
 // --- shared types for this unit (names/types are descriptive guesses) ---
 typedef unsigned char u8;
 typedef signed char s8;
@@ -11,12 +15,6 @@ typedef unsigned long u32;
 typedef int s32;
 typedef float f32;
 
-struct IVec3 {
-    f32 x, y, z;
-};
-struct Vec3 {
-    f32 x, y, z;
-};
 struct ZoneList;
 struct SplineNameEntry {
     u32 unk[4]; // 0x10 bytes each
@@ -147,27 +145,20 @@ struct HazardMsgData {
     s32 state;     // 0x18
 };
 
+// Zone record filled in by ZoneInit (u_800D14A8.cpp).
+struct ZoneObject {
+    u8 pad00[0x14];
+    u32 slot14;     // 0x14
+    f32 radius;     // 0x18
+    u8 pad1C[0x20];
+};
+
 // One 0x14C-byte spline slot as handed out by SplineSlotAlloc.
 struct HazardSpline {
     s32 color;          // 0x00
     s32 unk04;          // 0x04
-    u8 zoneObj[0x3C];   // 0x08
+    ZoneObject zoneObj; // 0x08
     u8 zoneCtx[0x108];  // 0x44
-};
-
-// Engine String/Buffer, used only while registering the hazard type.
-class Buffer {
-public:
-    Buffer();
-    virtual ~Buffer();
-    char* Erase(char* pos, int size);  // 0x8028B35C
-    char* Insert(char* pos, int size); // 0x8028B3BC
-    void Free();                       // 0x8028B960
-};
-class String : public Buffer {
-public:
-    String();
-    virtual ~String();
 };
 
 // Registration message sent once when the first hazard is created.
@@ -178,7 +169,6 @@ struct HazardRegMsg {
     s32 value;  // 0x0C
 };
 
-struct ZoneObject;
 void ZoneObjectSetSlot18(ZoneObject*, f32);
 void ZoneObjectSetSlot14(ZoneObject*, u32);
 void ZoneListInit(ZoneList*);
@@ -192,9 +182,6 @@ extern "C" s32 fn_80019F88(void*, Actor*);
 extern "C" s32 fn_800FC3B8(s32);
 extern "C" float* fn_800FD3FC(s32);
 extern "C" void fn_80037EC0(s32, s32, s32, s32, s32, s32, s32);
-extern double lbl_804D77F8;
-extern double lbl_804D7800;
-extern float lbl_804D7808;
 extern s32 lbl_804D4CB0;
 extern s8 lbl_804D4CB4;
 
@@ -213,13 +200,13 @@ static inline void HazardSetSprite(Actor* self, HazardSpline* slot, s32 index) {
         f32* rgba = fn_800FD3FC(index);
 
         fn_80037EC0(self->model, (s32)asset, 1,
-                    (s32)(f32)(lbl_804D77F8 * rgba[0]) & 0xff,
-                    (s32)(f32)(lbl_804D77F8 * rgba[1]) & 0xff,
-                    (s32)(f32)(lbl_804D77F8 * rgba[2]) & 0xff,
-                    (s32)(f32)(lbl_804D77F8 * rgba[3]) & 0xff);
+                    (s32)(f32)(255.0 * rgba[0]) & 0xff,
+                    (s32)(f32)(255.0 * rgba[1]) & 0xff,
+                    (s32)(f32)(255.0 * rgba[2]) & 0xff,
+                    (s32)(f32)(255.0 * rgba[3]) & 0xff);
     }
     slot->color = (ready != 0) ? index : -1;
-    ZoneListInit((ZoneList*)slot->zoneObj);
+    ZoneListInit((ZoneList*)&slot->zoneObj);
 }
 
 // Message handler of the hazard actor.
@@ -323,8 +310,8 @@ s32 HazardActorInit(Actor* self) {
         break;
     }
 
-    ZoneInit(slot->zoneObj, self, &self->pos, slot->zoneCtx, 0x10, lbl_804D7808);
-    ZoneObjectSetSlot14((ZoneObject*)slot->zoneObj, 0);
+    ZoneInit(&slot->zoneObj, self, &self->pos, slot->zoneCtx, 0x10, 2200.0f);
+    ZoneObjectSetSlot14(&slot->zoneObj, 0);
     return base;
 }
 
@@ -446,37 +433,36 @@ struct HazardSplineZone;
 s32 HazardSplineZoneCheck(f32, HazardSplineActor*, HazardSplineZone*);
 void ZoneSetCallback(void*, s32, s32 (*)(s32, Actor*, Actor*), s32, Actor*);
 
-// Base of the hazard spline-instance list: releases the engine-side resources.
+// Dynamic list of hazard spline instances. The file's vtables 0x8039F4E8 (base array) and 0x8039F508 (this
+// list) hold the four overrides below; see BufferPtrArray in game/bufarray.h for the shared shape.
 class HazardZoneBase : public Buffer {
 public:
     HazardZoneBase() {}
-    virtual void Clear(s32 flag);
     virtual ~HazardZoneBase() { Free(); }
-};
 
-// Dynamic list of hazard spline instances; the third virtual clears the list.
-void VFree(void* p);
+    u32 Count() const { return (u32)mLength >> 2; }
+    void Resize(int bytes)
+    {
+        if (mOwned < (u32)(bytes + GetSpan())) {
+            fn_8028B5FC(this, bytes, 1);
+        }
+        mLength = bytes;
+    }
+    HazardSplineZone** Begin() const { return (HazardSplineZone**)mUnk0C; }
+    HazardSplineZone** End() const { return (HazardSplineZone**)(mUnk0C + mLength); }
+};
 class HazardZoneBuffer : public HazardZoneBase {
 public:
-    static void operator delete(void* p) { VFree(p); }
     HazardZoneBuffer() {}
     virtual ~HazardZoneBuffer();
-    virtual u32 GetSize();         // bytes the list needs with the current contents
-    u32 unk04Data;                 // 0x04
-    u32 len;                       // 0x08
-    s32 used;                      // 0x0C
-    u32 capacity;                  // 0x10
 };
 extern HazardZoneBuffer* lbl_804D4CC8;
 extern s32 lbl_804D4CCC;
-extern float lbl_804D7810;
-extern float lbl_804D7814;
-extern float lbl_804D7818;
 
 // The 0x4CC-byte hazard spline instance created for one zone.
 struct HazardSplineZone {
     s32 id;          // 0x000
-    IVec3 pos;       // 0x004
+    Vec3 pos;        // 0x004
     s32 unk10;       // 0x010
     f32 unk14;       // 0x014
     f32 unk18;       // 0x018
@@ -484,7 +470,7 @@ struct HazardSplineZone {
     f32 unk20;       // 0x020
     f32 unk24;       // 0x024
     f32 unk28;       // 0x028
-    u8 zone[0x3C];   // 0x02C
+    ZoneObject zone; // 0x02C
     s32 unk68;       // 0x068
     s32 unk6C;       // 0x06C
     f32 unk70;       // 0x070
@@ -508,7 +494,7 @@ s32 HazardSplineZoneCreate(f32 p1, f32 p2, f32 p3, f32 p4, Actor* owner, s32 fla
     if (obj == 0) {
         return -1;
     }
-    HazardSplineZone** slot = (HazardSplineZone**)((Buffer*)lbl_804D4CC8)->Insert((char*)(lbl_804D4CC8->used + lbl_804D4CC8->len), 4);
+    HazardSplineZone** slot = (HazardSplineZone**)lbl_804D4CC8->Insert((char*)lbl_804D4CC8->End(), 4);
     *slot = obj;
 
     s32 id = ++lbl_804D4CCC;
@@ -516,13 +502,13 @@ s32 HazardSplineZoneCreate(f32 p1, f32 p2, f32 p3, f32 p4, Actor* owner, s32 fla
     obj->unk10 = 1;
     obj->unk14 = p3;
     obj->unk18 = p4;
-    obj->unk28 = lbl_804D7810;
+    obj->unk28 = 0.0f;
     obj->unk68 = flag8;
-    obj->unk24 = lbl_804D7814;
+    obj->unk24 = 3.4028235e38f;
     obj->unk6C = flag6;
     obj->unk484 = p1;
     obj->unk488 = p2;
-    obj->unk48C = lbl_804D7818;
+    obj->unk48C = 1.0f;
     obj->unk78 = 1;
     obj->unk7C = 0;
     obj->unk80 = 0;
@@ -535,10 +521,10 @@ s32 HazardSplineZoneCreate(f32 p1, f32 p2, f32 p3, f32 p4, Actor* owner, s32 fla
     iv[1] = (s32)vec[1];
     iv[2] = (s32)vec[2];
 
-    ZoneInit(obj->zone, owner, (IVec3*)iv, obj->buf84, 0x40, p2);
-    ZoneSetCallback(obj->zone, (s32)HazardSplineZoneCheck,
+    ZoneInit(&obj->zone, owner, (IVec3*)iv, obj->buf84, 0x40, p2);
+    ZoneSetCallback(&obj->zone, (s32)HazardSplineZoneCheck,
                     (s32(*)(s32, Actor*, Actor*))HazardSplineZoneCheck, 0, (Actor*)obj);
-    ZoneObjectSetSlot14((ZoneObject*)obj->zone, 0);
+    ZoneObjectSetSlot14(&obj->zone, 0);
     return lbl_804D4CCC;
 }
 
@@ -551,10 +537,10 @@ s32 HazardCreateSpline(Actor* owner, s32 typeA, Vec3* vec, s32 typeB, f32 p1, f3
     if (obj == 0) {
         return -1;
     }
-    HazardSplineZone** slot = (HazardSplineZone**)((Buffer*)lbl_804D4CC8)->Insert((char*)(lbl_804D4CC8->used + lbl_804D4CC8->len), 4);
+    HazardSplineZone** slot = (HazardSplineZone**)lbl_804D4CC8->Insert((char*)lbl_804D4CC8->End(), 4);
     *slot = obj;
 
-    f32 base = lbl_804D7810;
+    f32 base = 0.0f;
     s32 id = ++lbl_804D4CCC;
     obj->id = id;
     obj->unk10 = 0;
@@ -583,9 +569,9 @@ s32 HazardCreateSpline(Actor* owner, s32 typeA, Vec3* vec, s32 typeB, f32 p1, f3
     iv[1] = (s32)vec->y;
     iv[2] = (s32)vec->z;
 
-    ZoneInit(obj->zone, owner, (IVec3*)iv, obj->buf84, 0x40, p1);
-    ZoneSetCallback(obj->zone, (s32)HazardSplineZoneCheck, 0, 0, (Actor*)obj);
-    ZoneObjectSetSlot14((ZoneObject*)obj->zone, 0);
+    ZoneInit(&obj->zone, owner, (IVec3*)iv, obj->buf84, 0x40, p1);
+    ZoneSetCallback(&obj->zone, (s32)HazardSplineZoneCheck, 0, 0, (Actor*)obj);
+    ZoneObjectSetSlot14(&obj->zone, 0);
     return lbl_804D4CCC;
 }
 
@@ -598,7 +584,7 @@ s32 HazardCreate(Actor* owner, s32 typeA, Vec3* vec, s32 typeB, s32 typeC, f32 p
     if (obj == 0) {
         return -1;
     }
-    HazardSplineZone** slot = (HazardSplineZone**)((Buffer*)lbl_804D4CC8)->Insert((char*)(lbl_804D4CC8->used + lbl_804D4CC8->len), 4);
+    HazardSplineZone** slot = (HazardSplineZone**)lbl_804D4CC8->Insert((char*)lbl_804D4CC8->End(), 4);
     *slot = obj;
 
     s32 id = ++lbl_804D4CCC;
@@ -606,13 +592,13 @@ s32 HazardCreate(Actor* owner, s32 typeA, Vec3* vec, s32 typeB, s32 typeC, f32 p
     obj->unk10 = 1;
     obj->unk14 = p3;
     obj->unk18 = p4;
-    obj->unk28 = lbl_804D7810;
+    obj->unk28 = 0.0f;
     obj->unk68 = typeB;
-    obj->unk24 = lbl_804D7814;
+    obj->unk24 = 3.4028235e38f;
     obj->unk6C = typeA;
     obj->unk484 = p1;
     obj->unk488 = p2;
-    obj->unk48C = lbl_804D7818;
+    obj->unk48C = 1.0f;
     obj->unk78 = 1;
     obj->unk7C = typeC;
     obj->unk80 = 0;
@@ -625,10 +611,10 @@ s32 HazardCreate(Actor* owner, s32 typeA, Vec3* vec, s32 typeB, s32 typeC, f32 p
     iv[1] = (s32)vec->y;
     iv[2] = (s32)vec->z;
 
-    ZoneInit(obj->zone, owner, (IVec3*)iv, obj->buf84, 0x40, p2);
-    ZoneSetCallback(obj->zone, (s32)HazardSplineZoneCheck, (s32(*)(s32, Actor*, Actor*))HazardSplineZoneCheck, 0,
+    ZoneInit(&obj->zone, owner, (IVec3*)iv, obj->buf84, 0x40, p2);
+    ZoneSetCallback(&obj->zone, (s32)HazardSplineZoneCheck, (s32(*)(s32, Actor*, Actor*))HazardSplineZoneCheck, 0,
                     (Actor*)obj);
-    ZoneObjectSetSlot14((ZoneObject*)obj->zone, 0);
+    ZoneObjectSetSlot14(&obj->zone, 0);
     return lbl_804D4CCC;
 }
 
@@ -643,10 +629,10 @@ extern "C" s32 fn_80122108(Actor* owner, s32 typeA, Vec3* vec, s32 typeB, s32 ty
     if (obj == 0) {
         return -1;
     }
-    HazardSplineZone** slot = (HazardSplineZone**)((Buffer*)lbl_804D4CC8)->Insert((char*)(lbl_804D4CC8->used + lbl_804D4CC8->len), 4);
+    HazardSplineZone** slot = (HazardSplineZone**)lbl_804D4CC8->Insert((char*)lbl_804D4CC8->End(), 4);
     *slot = obj;
 
-    f32 base = lbl_804D7810;
+    f32 base = 0.0f;
     s32 id = ++lbl_804D4CCC;
     obj->id = id;
     obj->unk10 = 0;
@@ -675,9 +661,9 @@ extern "C" s32 fn_80122108(Actor* owner, s32 typeA, Vec3* vec, s32 typeB, s32 ty
     iv[1] = (s32)vec->y;
     iv[2] = (s32)vec->z;
 
-    ZoneInit(obj->zone, owner, (IVec3*)iv, obj->buf84, 0x40, p1);
-    ZoneSetCallback(obj->zone, (s32)HazardSplineZoneCheck, 0, 0, (Actor*)obj);
-    ZoneObjectSetSlot14((ZoneObject*)obj->zone, 0);
+    ZoneInit(&obj->zone, owner, (IVec3*)iv, obj->buf84, 0x40, p1);
+    ZoneSetCallback(&obj->zone, (s32)HazardSplineZoneCheck, 0, 0, (Actor*)obj);
+    ZoneObjectSetSlot14(&obj->zone, 0);
     return lbl_804D4CCC;
 }
 
@@ -686,9 +672,9 @@ void ZoneFlagSet(ZoneList*, s32, s32);
 // Sets the given flags on the hazard spline zone with the given serial number.
 void HazardSetFlag(s32 id, s32 flagA, s32 flagB) {
     HazardSplineZone* found = 0;
-    HazardSplineZone** end = (HazardSplineZone**)(lbl_804D4CC8->used + lbl_804D4CC8->len);
+    HazardSplineZone** end = lbl_804D4CC8->End();
     HazardSplineZone* z;
-    HazardSplineZone** p = (HazardSplineZone**)lbl_804D4CC8->used;
+    HazardSplineZone** p = lbl_804D4CC8->Begin();
 
     for (; p != end; p++) {
         z = *p;
@@ -698,22 +684,20 @@ void HazardSetFlag(s32 id, s32 flagA, s32 flagB) {
         }
     }
     if (found != 0) {
-        ZoneFlagSet((ZoneList*)found->zone, flagA, flagB);
+        ZoneFlagSet((ZoneList*)&found->zone, flagA, flagB);
     }
 }
 
-void VFree(void*);
-
 // Frees the hazard spline with serial number id and removes it from the list.
 void HazardDestroy(s32 id) {
-    HazardSplineZone** p = (HazardSplineZone**)lbl_804D4CC8->used;
-    HazardSplineZone** end = (HazardSplineZone**)(lbl_804D4CC8->used + lbl_804D4CC8->len);
+    HazardSplineZone** p = lbl_804D4CC8->Begin();
+    HazardSplineZone** end = lbl_804D4CC8->End();
 
     while (p != end) {
         HazardSplineZone* obj = *p;
         if (obj->id - id == 0) {
             VFree(obj);
-            ((Buffer*)lbl_804D4CC8)->Erase((char*)p, 4);
+            lbl_804D4CC8->Erase((char*)p, 4);
             return;
         }
         p++;
@@ -723,16 +707,16 @@ void HazardDestroy(s32 id) {
 // Moves the hazard spline with serial number id to the given position.
 void HazardMove(s32 id, Vec3* pos) {
     HazardSplineZone* found = 0;
-    HazardSplineZone** p = (HazardSplineZone**)lbl_804D4CC8->used;
-    HazardSplineZone** end = (HazardSplineZone**)(lbl_804D4CC8->used + lbl_804D4CC8->len);
+    HazardSplineZone** end = lbl_804D4CC8->End();
+    HazardSplineZone* z;
+    HazardSplineZone** p = lbl_804D4CC8->Begin();
 
-    while (p != end) {
-        HazardSplineZone* obj = *p;
-        if (obj->id - id == 0) {
-            found = obj;
+    for (; p != end; p++) {
+        z = *p;
+        if (z->id - id == 0) {
+            found = z;
             break;
         }
-        p++;
     }
     if (found != 0) {
         found->pos.x = pos->x;
@@ -744,16 +728,16 @@ void HazardMove(s32 id, Vec3* pos) {
 // Enables or disables the hazard spline with serial number id.
 void HazardSetActive(s32 id, s32 active) {
     HazardSplineZone* found = 0;
-    HazardSplineZone** p = (HazardSplineZone**)lbl_804D4CC8->used;
-    HazardSplineZone** end = (HazardSplineZone**)(lbl_804D4CC8->used + lbl_804D4CC8->len);
+    HazardSplineZone** end = lbl_804D4CC8->End();
+    HazardSplineZone* z;
+    HazardSplineZone** p = lbl_804D4CC8->Begin();
 
-    while (p != end) {
-        HazardSplineZone* obj = *p;
-        if (obj->id - id == 0) {
-            found = obj;
+    for (; p != end; p++) {
+        z = *p;
+        if (z->id - id == 0) {
+            found = z;
             break;
         }
-        p++;
     }
     if (found == 0) {
         return;
@@ -767,9 +751,9 @@ void HazardSetActive(s32 id, s32 active) {
 
 // Frees every hazard spline instance and clears the list.
 void HazardSplineClearAll() {
-    while (lbl_804D4CC8->len >> 2 != 0) {
-        VFree(*(void**)lbl_804D4CC8->used);
-        ((Buffer*)lbl_804D4CC8)->Erase((char*)((void*)lbl_804D4CC8->used), 4);
+    while (lbl_804D4CC8->Count() != 0) {
+        VFree(*lbl_804D4CC8->Begin());
+        lbl_804D4CC8->Erase((char*)lbl_804D4CC8->Begin(), 4);
     }
     delete lbl_804D4CC8;
 }
@@ -785,42 +769,34 @@ HazardZoneBuffer::~HazardZoneBuffer() {
 extern s32 lbl_804D4CD0;
 void DebugDrawSphereWire(int, int, int, f32, f32, f32, f32);
 
-// The part of a hazard spline instance the debug view reads.
-struct HazardDrawEntry {
-    u8 pad00[4];
-    f32 x;          // 0x04
-    f32 y;          // 0x08
-    f32 z;          // 0x0C
-    u8 pad10[0x34];
-    f32 radius;     // 0x44
-    u8 pad48[0x30];
-    s32 active;     // 0x78
-};
-
 void HazardDebugDrawSpheres() {
+    HazardSplineZone** p = lbl_804D4CC8->Begin();
+
     if (lbl_804D4CD0 == 0) {
         return;
     }
+    for (; p != lbl_804D4CC8->End(); p++) {
+        HazardSplineZone* obj = *p;
+        s32 r;
+        s32 g;
+        s32 b;
 
-    HazardDrawEntry** p = (HazardDrawEntry**)lbl_804D4CC8->used;
-    HazardDrawEntry** end = (HazardDrawEntry**)(lbl_804D4CC8->used + lbl_804D4CC8->len);
-
-    while (p != end) {
-        HazardDrawEntry* obj = *p;
-
-        if (obj->active == 1) {
-            DebugDrawSphereWire(0xff, 0xa0, 0, obj->x, obj->y, obj->z, obj->radius);
+        if (obj->unk78 == 1) {
+            r = 0xff;
+            g = 0xa0;
+            b = 0;
         } else {
-            DebugDrawSphereWire(0xa0, 0xff, 0, obj->x, obj->y, obj->z, obj->radius);
+            r = 0xa0;
+            g = 0xff;
+            b = 0;
         }
-        p++;
+        DebugDrawSphereWire(r, g, b, obj->pos.x, obj->pos.y, obj->pos.z, obj->zone.radius);
     }
 }
 
 // --- per-frame update of every live hazard spline instance ---
 
 extern float lbl_804D2E28;   // global time scale / last delta
-extern float lbl_804D781C;   // reset value for a spline's expiry timer
 extern Vec3 lbl_80345980;    // shared constant vector
 extern "C" float fn_802A2080();
 extern "C" void fn_800D1798(f32, u8*);
@@ -836,8 +812,8 @@ s32 HazardSplineUpdateAll(f32 dt) {
     u32 offset = 0;
 
     lbl_804D2E28 = dt;
-    for (u32 i = 0; i < (u32)lbl_804D4CC8->len >> 2; i++, offset += 4) {
-        HazardSplineZone* obj = *(HazardSplineZone**)(lbl_804D4CC8->used + offset);
+    for (u32 i = 0; i < lbl_804D4CC8->Count(); i++, offset += 4) {
+        HazardSplineZone* obj = lbl_804D4CC8->Begin()[i];
         s32 iv[3];
 
         if (obj->unk78 == 0) {
@@ -852,12 +828,12 @@ s32 HazardSplineUpdateAll(f32 dt) {
             iv[0] = (s32)obj->pos.x;
             iv[1] = (s32)obj->pos.y;
             iv[2] = (s32)obj->pos.z;
-            ZoneUpdate(obj->zone, (IVec3*)iv);
+            ZoneUpdate(&obj->zone, (IVec3*)iv);
         } else if (obj->unk10 == 2) {
             iv[0] = (s32)obj->pos.x;
             iv[1] = (s32)obj->pos.y;
             iv[2] = (s32)obj->pos.z;
-            ZoneUpdate(obj->zone, (IVec3*)iv);
+            ZoneUpdate(&obj->zone, (IVec3*)iv);
         } else {
             Vec3 zero = lbl_80345980;
             f32 value = obj->unk48C * (obj->unk28 / obj->unk24) + obj->unk484;
@@ -865,31 +841,31 @@ s32 HazardSplineUpdateAll(f32 dt) {
             iv[0] = (s32)obj->pos.x;
             iv[1] = (s32)obj->pos.y;
             iv[2] = (s32)obj->pos.z;
-            fn_800D1798(value, obj->zone);
-            ZoneUpdate(obj->zone, (IVec3*)iv);
+            fn_800D1798(value, (u8*)&obj->zone);
+            ZoneUpdate(&obj->zone, (IVec3*)iv);
             if (obj->unk74 != -1) {
-                if (lbl_804D7810 < obj->unk70) {
+                if (0.0f < obj->unk70) {
                     obj->unk70 -= dt;
                 } else {
                     fn_8001A30C(value, 0, (u8*)&obj->pos.x, &zero, 0x82000000,
                                 (void*)HazardSplineProximityFx, obj);
-                    obj->unk70 = lbl_804D781C;
+                    obj->unk70 = 120.0f;
                 }
             }
         }
     }
 
-    HazardSplineZone** p = (HazardSplineZone**)lbl_804D4CC8->used;
-    HazardSplineZone** end = (HazardSplineZone**)(lbl_804D4CC8->used + lbl_804D4CC8->len);
+    HazardSplineZone** p = lbl_804D4CC8->Begin();
+    HazardSplineZone** end = lbl_804D4CC8->End();
 
     while (p != end) {
         f32 life = (*p)->unk24;
 
-        if (lbl_804D7814 == life || (*p)->unk28 < life) {
+        if (3.4028235e38f == life || (*p)->unk28 < life) {
             p++;
         } else {
             fn_8009DA3C();
-            ((Buffer*)lbl_804D4CC8)->Erase((char*)p, 4);
+            lbl_804D4CC8->Erase((char*)p, 4);
         }
     }
     return 1;
@@ -900,24 +876,11 @@ void HazardSplineNoop() {}
 
 // Initialises the global list of hazard spline instances: allocates the list
 // object, sizes it and clears its used length.
-extern "C" void fn_8028B5FC(void* list, s32 offset, s32 size);
-
 s32 HazardZoneBufferInit() {
     lbl_804D4CCC = 0;
 
-    HazardZoneBuffer* list = (HazardZoneBuffer*)VAlloc(0x14);
-
-    if (list != 0) {
-        list->HazardZoneBuffer();
-    }
-    lbl_804D4CC8 = list;
-
-    u32 size = list->GetSize();
-
-    if (list->capacity < size) {
-        fn_8028B5FC(list, 0, 1);
-    }
-    list->len = 0;
+    lbl_804D4CC8 = new HazardZoneBuffer;
+    lbl_804D4CC8->Resize(0);
     return 1;
 }
 
@@ -939,38 +902,34 @@ HazardZoneList::~HazardZoneList() {
 // near, while from/to become the two endpoints of the spawned effect.
 struct HazardSplineQuery {
     u8 pad00[0x10];
-    IVec3 near;  // 0x10
-    IVec3 from;  // 0x1C
-    IVec3 to;    // 0x28
+    Vec3 near;  // 0x10
+    Vec3 from;  // 0x1C
+    Vec3 to;    // 0x28
 };
 
 extern "C" int rand(void);
-extern "C" void fn_80227DD8(IVec3*, IVec3*, f32, f32, f32, f32, s32, s32, s32, s32);
-extern float lbl_804D7820;
-extern float lbl_804D7824;
-extern float lbl_804D7828;
-extern float lbl_804D782C;
+extern "C" void fn_80227DD8(Vec3*, Vec3*, f32, f32, f32, f32, s32, s32, s32, s32);
 extern float lbl_804D2E20;
 extern float lbl_804D2E24;
 
 // Spawns the spline's proximity effect when the queried point lies inside the
 // spline's current radius. Returns 1.
 s32 HazardSplineProximityFx(HazardSplineQuery* query, HazardSplineZone* zone) {
-    IVec3 from = query->from;
-    IVec3 to = query->to;
+    Vec3 from = query->from;
+    Vec3 to = query->to;
     f32 dx = zone->pos.x - query->near.x;
     f32 dy = zone->pos.y - query->near.y;
     f32 dz = zone->pos.z - query->near.z;
     f32 reach = zone->unk48C * (zone->unk28 / zone->unk24) + zone->unk484;
     f32 spread = reach * reach - (dz * dz + dy * dy + dx * dx);
-    f32 scale = lbl_804D7810;
+    f32 scale = 0.0f;
 
-    if (lbl_804D7810 < spread) {
+    if (0.0f < spread) {
         scale = (f32)(1.0 / (1.0 / sqrt((double)spread)));
     }
     u8 color = rand() % 16 + 16;
 
-    fn_80227DD8(&from, &to, scale, lbl_804D7820, lbl_804D7824, lbl_804D7828, color, color, color,
+    fn_80227DD8(&from, &to, scale, 500.0f, 5000.0f, 3000.0f, color, color, color,
                 zone->unk74);
     return 1;
 }
@@ -1055,14 +1014,9 @@ struct SplineHitData {
     s32 unk1C;     // 0x1C
     s32 unk20;     // 0x20
     s32 unk24;     // 0x24
-    s32 unk28;     // 0x28
-    s32 unk2C;     // 0x2C
-    s32 unk30;     // 0x30
-    s32 unk34;     // 0x34
+    Vec4 unk28;    // 0x28: copied as one 16-byte struct
     s32 unk38;     // 0x38
-    s32 unk3C;     // 0x3C
-    s32 unk40;     // 0x40
-    s32 unk44;     // 0x44
+    Vec3 unk3C;    // 0x3C: copied as one 12-byte struct
 };
 
 // Context registered with the collision test: the spline zone, the actor that
@@ -1100,14 +1054,14 @@ s32 HazardSplineZoneCheck(f32 dist, HazardSplineActor* actor, HazardSplineZone* 
     f32 outer = zone->unk488;
     f32 reach;
 
-    if (dist > lbl_804D7810) {
+    if (dist > 0.0f) {
         reach = (f32)(1.0 / (1.0 / sqrt((double)dist)));
     } else {
-        reach = lbl_804D7810;
+        reach = 0.0f;
     }
     reach -= RangeValueDistance2D(actor);
-    if (reach < lbl_804D7810) {
-        reach = lbl_804D7810;
+    if (reach < 0.0f) {
+        reach = 0.0f;
     }
     if (reach > outer) {
         return 1;
@@ -1119,19 +1073,19 @@ s32 HazardSplineZoneCheck(f32 dist, HazardSplineActor* actor, HazardSplineZone* 
     if (reach > inner) {
         f32 t = (reach - inner) / (outer - inner);
 
-        if (t < lbl_804D7810) {
-            t = lbl_804D7810;
-        } else if (t > lbl_804D7818) {
-            t = lbl_804D7818;
+        if (t < 0.0f) {
+            t = 0.0f;
+        } else if (t > 1.0f) {
+            t = 1.0f;
         }
-        v1 = zone->unk14 * (lbl_804D7818 - t) + zone->unk18 * t;
-        v2 = zone->unk1C * (lbl_804D7818 - t) + zone->unk20 * t;
+        v1 = zone->unk14 * (1.0f - t) + zone->unk18 * t;
+        v2 = zone->unk1C * (1.0f - t) + zone->unk20 * t;
     } else {
         v1 = zone->unk14;
         v2 = zone->unk1C;
     }
     if (zone->unk10 == 1) {
-        v1 *= lbl_804D782C * lbl_804D2E28;
+        v1 *= 0.001f * lbl_804D2E28;
     }
 
     s32 reply = 0;
@@ -1154,7 +1108,7 @@ s32 HazardSplineZoneCheck(f32 dist, HazardSplineActor* actor, HazardSplineZone* 
     ctx.result = &result;
 
     if (zone->unk68 == 0x2efc66ca && (actor->kind >> 24) != 2) {
-        v1 = lbl_804D7810;
+        v1 = 0.0f;
     }
 
     SplineQueryMsg query;
@@ -1212,11 +1166,6 @@ s32 HazardSplineZoneCheck(f32 dist, HazardSplineActor* actor, HazardSplineZone* 
     return 1;
 }
 
-// Row-major 3x4 transform, as produced by the actor matrix helpers.
-struct Mtx34 {
-    f32 m[3][4];
-};
-
 // Bone-local probe point filled in by the collision test (0x18 bytes).
 struct HazardProbePoint {
     f32 pos[3];     // 0x00
@@ -1252,7 +1201,7 @@ s32 HazardSplineProbeFilter(SplineHitData* hit, SplineHitCtx* ctx) {
         ActorGetMatrix(&matrix, (Actor*)actor);
         fn_8016D864(&point, *(s32*)((u8*)actor + 0x40));
         if (actor != ctx->actor && (s32)actor->kind != ctx->zone->unk7C &&
-            ModelBoneHitCapsule((Box*)&point, &matrix, lbl_804D7810,
+            ModelBoneHitCapsule((Box*)&point, &matrix, 0.0f,
                                 (Vec3*)&ctx->zone->pos) == 0) {
             return 1;
         }
@@ -1263,17 +1212,11 @@ s32 HazardSplineProbeFilter(SplineHitData* hit, SplineHitCtx* ctx) {
 
 // Quiesces the hazard spline storage pool, then releases the 4-byte-aligned
 // range [start, start + size).
-// Base Commit/Append (0x8028BC2C / 0x8028BC28) of the Buffer classes in u_8028A8D4.cpp, which the
-// array overrides here call directly. Class and member names are guesses.
-class ScreenEffectBuffer {
-public:
-    void Commit(int start, unsigned long size);
-    void Append(unsigned char* data, unsigned long size);
-};
+// The array overrides call the ScreenEffectBuffer versions directly.
 void HazardSplineRangeReset(u8* start, u8* end);
 
 void HazardSplineBufferClear(s32 self, u8* start, u32 size) {
-    ((ScreenEffectBuffer*)self)->Commit((int)start, size);
+    ((ScreenEffectBuffer*)self)->ScreenEffectBuffer::Commit((int)start, size);
     HazardSplineRangeReset(start, start + (size & 0xfffffffc));
 }
 
@@ -1285,7 +1228,7 @@ void HazardBlockCopy(void* dst, u8* src, u32 size) {
     u32 start = (u32)src;
 
     HazardBlockRangeReset((u8*)start, (u8*)(start + (size & 0xfffffffc)));
-    ((ScreenEffectBuffer*)dst)->Append((unsigned char*)src, size);
+    ((ScreenEffectBuffer*)dst)->ScreenEffectBuffer::Append((unsigned char*)src, size);
 }
 
 // Granularity, in bytes, of the block copy helpers above.
@@ -1477,23 +1420,6 @@ struct HazardTrackActor {
     f32 field900;  // 0x900
 };
 
-extern float lbl_804D7830;
-extern float lbl_804D7834;
-extern float lbl_804D7838;
-extern float lbl_804D783C;
-extern float lbl_804D7840;
-extern const float lbl_804D7844;
-extern float lbl_804D7848;
-extern float lbl_804D784C;
-extern float lbl_804D7850;
-extern float lbl_804D7854;
-extern float lbl_804D7858;
-extern float lbl_804D785C;
-extern float lbl_804D7860;
-extern float lbl_804D7864;
-extern float lbl_804D7868;
-extern float lbl_804D7878;
-extern float lbl_804D787C;
 extern "C" f32 sqrtf(f32);
 
 // Engine helpers used by the hazard aim/pad code below.
@@ -1546,22 +1472,22 @@ s32 HazardTrackTarget(f32 dist, s32 type, HazardMsgPort* port, HazardTrackActor*
             }
 
             if (!found) {
-                f32 d = lbl_804D7830;
-                if (lbl_804D7830 < range) {
+                f32 d = 0.0f;
+                if (0.0f < range) {
                     d = sqrtf(range);
                 }
-                if (d < lbl_804D7834 && FollowLineCheck(actor, msg.port) != 0) {
+                if (d < 5500.0f && FollowLineCheck(actor, msg.port) != 0) {
                     if (list->count != 4) {
                         list->items[list->count] = handle;
                         list->count++;
                     }
                 }
             } else {
-                f32 d = lbl_804D7830;
-                if (lbl_804D7830 < range) {
+                f32 d = 0.0f;
+                if (0.0f < range) {
                     d = sqrtf(range);
                 }
-                if (d > lbl_804D7834) {
+                if (d > 5500.0f) {
                     s32 index = -1;
                     for (s32 i = 0; i < list->count; i++) {
                         if (list->items[i] == handle) {
@@ -1793,7 +1719,7 @@ s32 HazardTrackListUpdate(HazardTrackActor* self, HazardTrackOwner* owner) {
         HazardCheckTarget((Owner*)self, target->handle) != 0) {
         fn_800B1F20(self, slot);
         if ((fn_800B1ED4(self, slot) & 0x80) == 0) {
-            fn_800B1AB8(lbl_804D7878, self, slot, 1);
+            fn_800B1AB8(-1.0f, self, slot, 1);
         }
         if (fn_800B1ED4(self, slot) & 0x80) {
             owner->send(0x7a16c04f, self);
@@ -1856,7 +1782,7 @@ s32 HazardTrackListUpdate(HazardTrackActor* self, HazardTrackOwner* owner) {
         return 1;
     }
     if (fn_80162940(self->pad894, 2) != 0 && fn_80162940(self->pad894, 8) != 0 &&
-        self->reach5B8 > (f32)(u32)rand() / lbl_804D787C) {
+        self->reach5B8 > (f32)(u32)rand() / 32767.0f) {
         fn_80162610(self, self->pad894, 2);
     } else if (fn_80162940(self->pad894, 1) != 0 && fn_80162940(self->pad894, 4) != 0) {
         fn_80162610(self, self->pad894, 1);
@@ -1865,8 +1791,8 @@ s32 HazardTrackListUpdate(HazardTrackActor* self, HazardTrackOwner* owner) {
     f32 t = list->timer - self->timerCut;
 
     list->timer = t;
-    if (t < lbl_804D7830) {
-        list->timer = lbl_804D7844;
+    if (t < 0.0f) {
+        list->timer = 5000.0f;
         return 1;
     }
     return 0;
@@ -1875,7 +1801,6 @@ s32 HazardTrackListUpdate(HazardTrackActor* self, HazardTrackOwner* owner) {
 // --- hazard target tracking (continued) ---
 
 extern "C" f32 fn_800AA050(void*);
-extern float lbl_804D7880;
 
 // Per-frame update of the hazard's target tracking state: adopts the target the
 // controller points at, ages the target distance limit, drops targets that stop
@@ -1903,7 +1828,7 @@ s32 HazardTrackListUpdateMain(HazardTrackActor* self, HazardTrackOwner* owner) {
         HazardCheckTarget((Owner*)self, target->handle) != 0) {
         fn_800B1F20(self, slot);
         if ((fn_800B1ED4(self, slot) & 0x80) == 0) {
-            fn_800B1AB8(lbl_804D7878, self, slot, 1);
+            fn_800B1AB8(-1.0f, self, slot, 1);
         }
         if (fn_800B1ED4(self, slot) & 0x80) {
             owner->send(0x7a16c04f, self);
@@ -1940,13 +1865,13 @@ s32 HazardTrackListUpdateMain(HazardTrackActor* self, HazardTrackOwner* owner) {
     if (list->active == 1) {
         dist = OwnerValue((Owner*)self, (Vec3*)&list->items[0]);
     } else if (list->active < 1 || list->active > 2) {
-        dist = lbl_804D7878;
+        dist = -1.0f;
     } else {
         HazardTargetProbe probe;
 
         if (list->items[0] == -1 || SendMsg(list->items[0], 0x400, &probe) == 0 ||
             probe.object == 0) {
-            dist = lbl_804D7878;
+            dist = -1.0f;
         } else {
             dist = fn_800AA050(self);
         }
@@ -2000,7 +1925,7 @@ s32 HazardTrackListUpdateMain(HazardTrackActor* self, HazardTrackOwner* owner) {
     f32 timer = list->timer - self->timerCut;
 
     list->timer = timer;
-    if (timer < lbl_804D7830) {
+    if (timer < 0.0f) {
         return 1;
     }
 
@@ -2058,7 +1983,7 @@ s32 HazardTrackListUpdateAlt(HazardTrackActor* self, HazardTrackOwner* owner) {
         fn_800B1F20(self, slot);
         if ((fn_800B1ED4(self, slot) & 0x80) == 0 &&
             (found == -1 || ((u32)found >> 24) != 1)) {
-            fn_800B1AB8(lbl_804D7878, self, slot, 1);
+            fn_800B1AB8(-1.0f, self, slot, 1);
         }
         if (fn_800B1ED4(self, slot) & 0x80) {
             owner->send(0x7a16c04f, self);
@@ -2098,13 +2023,13 @@ s32 HazardTrackListUpdateAlt(HazardTrackActor* self, HazardTrackOwner* owner) {
     if (list->active == 1) {
         dist = OwnerValue((Owner*)self, (Vec3*)&list->items[0]);
     } else if (list->active < 1 || list->active > 2) {
-        dist = lbl_804D7878;
+        dist = -1.0f;
     } else {
         HazardTargetProbe probe;
 
         if (list->items[0] == -1 || SendMsg(list->items[0], 0x400, &probe) == 0 ||
             probe.object == 0) {
-            dist = lbl_804D7878;
+            dist = -1.0f;
         } else {
             dist = fn_800AA050(self);
         }
@@ -2116,7 +2041,7 @@ s32 HazardTrackListUpdateAlt(HazardTrackActor* self, HazardTrackOwner* owner) {
         return 1;
     }
 
-    if (fn_800AA050(self) > lbl_804D7880) {
+    if (fn_800AA050(self) > 10000.0f) {
         self->unk268 = 4;
         list->state = -1;
         return 1;
@@ -2126,7 +2051,7 @@ s32 HazardTrackListUpdateAlt(HazardTrackActor* self, HazardTrackOwner* owner) {
         owner->send(0xe929adb6, self);
     } else {
         if (fn_80162940(self->pad894, 2) != 0 && fn_80162940(self->pad894, 8) != 0 &&
-            (f32)(u32)rand() / lbl_804D787C < self->reach5B8) {
+            (f32)(u32)rand() / 32767.0f < self->reach5B8) {
             fn_80162610(self, self->pad894, 2);
         } else if (fn_80162940(self->pad894, 1) != 0 &&
                    fn_80162940(self->pad894, 4) != 0) {
@@ -2211,7 +2136,6 @@ struct HazardAutoTargetOwner {
     HazardAutoTargetList* list;  // 0xE0
 };
 
-extern float lbl_804D7884;
 extern "C" void fn_800B2418(f32, void*, s32);
 extern "C" s32 fn_800B22F8(void*, s32);
 extern "C" void fn_800B2454(void*, s32);
@@ -2249,7 +2173,7 @@ s32 HazardTrackListRefresh(HazardTrackActor* self, HazardAutoTargetOwner* owner)
             fn_800B1F20(self, slot);
             if ((fn_800B1ED4(self, slot) & 0x80) == 0 &&
                 (found == -1 || ((u32)found >> 24) != 1)) {
-                fn_800B1AB8(lbl_804D7878, self, slot, 1);
+                fn_800B1AB8(-1.0f, self, slot, 1);
             }
             if (fn_800B1ED4(self, slot) & 0x80) {
                 owner->send(0x7a16c04f, self);
@@ -2287,13 +2211,13 @@ s32 HazardTrackListRefresh(HazardTrackActor* self, HazardAutoTargetOwner* owner)
     if (list->active == 1) {
         dist = OwnerValue((Owner*)self, (Vec3*)&list->target);
     } else if (list->active < 1 || list->active > 2) {
-        dist = lbl_804D7878;
+        dist = -1.0f;
     } else {
         HazardTargetProbe probe;
 
         if (list->target == -1 || SendMsg(list->target, 0x400, &probe) == 0 ||
             probe.object == 0) {
-            dist = lbl_804D7878;
+            dist = -1.0f;
         } else {
             dist = OwnerValue((Owner*)self, probe.object);
         }
@@ -2379,7 +2303,7 @@ s32 HazardTrackSlotStart(HazardTrackActor* self, HazardAutoTargetOwner* owner) {
     if (slot == 1) {
         if (fn_800B1EF4(self, slot) == 0) {
             fn_800B1F20(self, slot);
-            fn_800B2418(lbl_804D7884, self, slot);
+            fn_800B2418(15000.0f, self, slot);
             self->unk268 = fn_800B22F8(self, slot);
             return 1;
         }
@@ -2399,7 +2323,6 @@ s32 HazardTrackReset(HazardTrackActor* self) {
 }
 
 int ConditionUpdateBit(void* cond, int bit, int set);
-extern const float lbl_804D7888;
 
 // Restarts the hazard's target tracking: resets the list entry and its timer,
 // re-enables the tracking helper and resolves the current target's object.
@@ -2412,7 +2335,7 @@ s32 HazardTrackRestart(HazardTrackActor* self, HazardTrackOwner* owner) {
     list = owner->list;
     list->unk00 = 4;
     list->handle = -1;
-    list->timer = lbl_804D7888;
+    list->timer = 3000.0f;
     ConditionUpdateBit(self->pad270, 3, 1);
     ConditionUpdateBit(self->pad270, 4, 1);
     self->unk288 = 0;
@@ -2438,7 +2361,7 @@ s32 HazardTargetStartMode(HazardTrackActor* self, HazardTrackOwner* owner) {
     HazardTargetList* list = owner->list;
     list->unk00 = 3;
     list->handle = -1;
-    list->timer = lbl_804D7844;
+    list->timer = 5000.0f;
     ConditionUpdateBit(self->pad270, 3, 1);
     ConditionUpdateBit(self->pad270, 4, 1);
     self->unk288 = 3;
@@ -2709,7 +2632,7 @@ static inline s32 HazardTrackStatePick(void* owner, HazardTrackStateActor* self)
         if (list->count <= 0) {
             return 1;
         }
-        if (list->timer >= lbl_804D7830) {
+        if (list->timer >= 0.0f) {
             return 3;
         }
         return 4;
@@ -2774,14 +2697,14 @@ void HazardTrackStateInit(void* owner, void* p) {
 
     self->update = HazardTrackStateUpdate;
     self->list = list;
-    float speed = lbl_804D785C;
+    float speed = 1000.0f;
     list->index = 0;
     list->target = -1;
     list->active = 0;
     list->speed = speed;
     list->state = -1;
     list->queued = -1;
-    list->timer = lbl_804D7844;
+    list->timer = 5000.0f;
     list->count = 0;
     list->unk28 = 0;
     list->unk2C = -1;
