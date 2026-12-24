@@ -718,8 +718,13 @@ static inline void AnimRecSetResetItems(AnimRecSet* r) {
     for (k = 0, off = 0; k < r->items.Count(); k++, off += sizeof(AnimItem)) {
         it = (AnimItem*)((u8*)r->items.Begin() + off);
         it->state = 0;
-        it->anim = it->nextAnim = it->prev.anim = it->cur.anim = -1;
-        it->unk04.x = it->unk04.y = it->unk04.z = 0.0f;
+        it->anim = -1;
+        it->nextAnim = -1;
+        it->prev.anim = -1;
+        it->cur.anim = -1;
+        it->unk04.x = 0.0f;
+        it->unk04.y = 0.0f;
+        it->unk04.z = 0.0f;
         it->unk58 = 1.0f;
     }
 }
@@ -738,8 +743,32 @@ int fn_80090DF8(int i, int owner) {
     return -1;
 }
 //@@end
-// TODO (not drafted yet, 0x258 bytes at 0x80090EA4)
-extern "C" void fn_80090EA4();
+// Takes a free record set for model (-2: a single record), gives it one record and returns its index or -1.
+extern "C" int fn_80090EA4(int owner, int model);
+int fn_80090EA4(int owner, int model) {
+    AnimRecSet* r;
+    int found = -1;
+    if ((model != -2 ? ModelBoneCount(model) : 1) <= 0) {
+        return -1;
+    }
+    for (int i = 0; i < 300; i++) {
+        if (lbl_804D4724[i].active == 0) {
+            found = i;
+            break;
+        }
+    }
+    if (found == -1) {
+        return -1;
+    }
+    r = &lbl_804D4724[found];
+    r->active = 1;
+    r->items.Resize(1);
+    r->unk08 = owner;
+    r->owner = model;
+    AnimRecSetResetItems(r);
+    r->unk10 = 0.0f;
+    return found;
+}
 // Payload of message 0xC06, sent when a record's clip ends and no callback is set.
 struct AnimEndMsg {
     int sender;               // 0x00
