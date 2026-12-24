@@ -2035,6 +2035,8 @@ extern int lbl_804D4FAC;   // skip positional sounds that start out of range
 // 0x80175030: starts sound `fx` (positional when pos is given) in slot `handle`, or in a new slot when it is
 // -1. Returns the slot handle, or -1 when it cannot play (onStop then runs at once).
 extern "C" int fn_80175030(int fx, int* pos, void (*onStop)(void*), void* arg, int handle) {
+    int id;
+    SoundDef* def;
     int paused = 0;
 
     if (lbl_804D4F68 == 0) {
@@ -2050,8 +2052,8 @@ extern "C" int fn_80175030(int fx, int* pos, void (*onStop)(void*), void* arg, i
             return -1;
         }
     }
-    int id = fx & 0x7FFFFFFF;
-    SoundDef* def = &lbl_804D4F68[id];
+    id = fx & 0x7FFFFFFF;
+    def = &lbl_804D4F68[id];
     if (lbl_804D4FA0 & (1 << def->group)) {
         if (!(def->flags & 1)) {
             if (onStop != 0) {
@@ -2143,6 +2145,7 @@ extern "C" int fn_80175030(int fx, int* pos, void (*onStop)(void*), void* arg, i
             DebugPrintf("Play3d %d (%s) %d %d %d (%d)\n", id, lbl_804D4F3C[id], pos[0], pos[1], pos[2],
                         lbl_804D4FBC[handle].dist);
         }
+        return handle | (lbl_804D4FBC[handle].gen << 24);
     } else {
         if (lbl_804D4F70 != 0) {
             DebugPrintf("Play2d %d (%s)\n", id, lbl_804D4F3C[id]);
