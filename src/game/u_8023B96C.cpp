@@ -830,17 +830,17 @@ void RulesEnd(Game* g) {
         StatSet(0x7BFB940D, 0, i, 0.0f);
         StatSet(0xE2D6A9C0, 0, i, 0.0f);
         h = g->handle[i];
-        if ((h >> 24) == 0x13) {
-            int m[2];
-
-            m[1] = 1;
-            SendMsg(h, 0xC00, m);
-        } else {
+        if ((int)(h >> 24) != 0x13) {
             int a = ActorGet(h & 0xFFFFFF);
 
             fn_800FC764(g->handle[i], 0);
             fn_8010FE64(a, 0x2D3432C);
             fn_8010FE38(a, 1);
+        } else {
+            int m[2];
+
+            m[1] = 1;
+            SendMsg(h, 0xC00, m);
         }
         SendVar(g->handle[i], 0x0C343772, g->ids[i]);
     }
