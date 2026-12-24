@@ -822,7 +822,7 @@ void RulesEnd(Game* g) {
             fn_8010FE64(a, 0x2D3432C);
             fn_8010FE38(a, 1);
         } else {
-            int m[2];
+            int m[4];
 
             m[1] = 1;
             SendMsg(h, 0xC00, m);
@@ -830,7 +830,7 @@ void RulesEnd(Game* g) {
         SendVar(g->handle[i], 0x0C343772, g->ids[i]);
     }
     for (i = lbl_804A28A0.count - 1; i >= 0; i--) {
-        int m[2];
+        int m[4];
 
         m[1] = 0;
         SendMsg(lbl_804A28A0.list[i], 0xC00, m);
