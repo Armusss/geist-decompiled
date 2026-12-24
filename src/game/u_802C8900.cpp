@@ -2,6 +2,7 @@
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include "game/types.h"
+#include "game/string.h"
 
 // Actor helpers for the effect-emitter state kept in Actor::field_0xA4.
 // Names are descriptive guesses.
@@ -16,22 +17,6 @@ static const char* sActionNames[] = {
 };
 
 class Actor;
-
-class Buffer {
-public:
-    virtual ~Buffer();
-
-    char* data;
-    int length;
-    int unk0C;
-    int owned;
-};
-
-class String : public Buffer {
-public:
-    String();
-    ~String() {}
-};
 
 // Draw parameters of a model pass (0x3C bytes): flags, offset and two RGBA colours.
 struct Skin {
@@ -382,7 +367,7 @@ int FxEmitterHandleMessage(Actor* self, int msg, void* data, int arg4)
                 String s;
 
                 fn_8028BF80(&s, "Parent: 0x%08x\n", fn_80212730(*(u32*)(owner + 0x38)));
-                fn_8028C188(d + 3, s.data, s.length);
+                fn_8028C188(d + 3, s.mData, s.mLength);
             }
             result = 0;
             break;
