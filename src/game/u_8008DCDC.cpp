@@ -29,7 +29,7 @@ void StreamFree(void* p);                                                       
 // One key frame of a clip (8 bytes).
 struct AnimKey {
     u16 time;                 // 0x00 (frame number)
-    u16 pad02;                // 0x02
+    u16 events;               // 0x02 (one bit per clip event)
     signed char* vis;         // 0x04 (per node: visibility state)
 };
 
@@ -54,7 +54,7 @@ struct AnimEntry {
     u8* unk2C;                // 0x2C (6-byte entries, padded to a word)
     u8* unk30;                // 0x30 (words)
     int* nodes;               // 0x34 (model node ids)
-    u8* unk38;                // 0x38 (words)
+    u32* eventNames;          // 0x38 (name hash per event bit)
     u8* visData;              // 0x3C
     u16 unk40;                // 0x40 (key count)
     u16 unk42;                // 0x42 (track count)
@@ -1135,7 +1135,62 @@ void fn_80091E60(AnimTrack* track, int owner, int id) {
     }
 }
 // TODO (not drafted yet, 0x1A0 bytes at 0x80092428): fn_80092428(Vec3*, AnimTrack*), declared above
-// TODO (not drafted yet, 0x3F8 bytes at 0x800925C8): fn_800925C8, declared above
+// Fires the clip events of the key frames passed since the previous step, to the request's callback or, as
+// message 0xC06, to its message target.
+void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model) {
+    AnimTable* t = lbl_804D4718;
+    if (t != 0 && request->anim >= 0 && request->anim < t->count && t != 0 && track->anim >= 0 &&
+        track->anim < t->count && t != 0 && track->anim >= 0 && track->anim < t->count &&
+        ((t->entries[track->anim].unk40 != 0 && t->entries[track->anim].unk42 != 0) ||
+         t->entries[track->anim].unk44 != 0 || t->entries[track->anim].unk46 != 0 ||
+         t->entries[track->anim].unk48 != 0) &&
+        track->time >= 0.0f && track->time <= (float)t->entries[track->anim].unk1C) {
+        AnimEntry* e = &t->entries[track->anim];
+        int key;
+        int prevKey;
+        if (0.0f == track->prevTime) {
+            prevKey = -1;
+            key = AnimKeyAt(e, track->time);
+        } else {
+            prevKey = AnimKeyAt(e, track->prevTime);
+            key = AnimKeyAt(e, track->time);
+            if (key == prevKey) {
+                return;
+            }
+        }
+        if (request->callback != 0) {
+            for (int k = prevKey + 1; k <= key; k++) {
+                u32 events = lbl_804D4718->entries[track->anim].data[k].events;
+                u32* name = lbl_804D4718->entries[track->anim].eventNames;
+                for (; events != 0; events >>= 1, name++) {
+                    if (events & 1) {
+                        if (request->callback(*name, request->owner) == 0) {
+                            return;
+                        }
+                    }
+                }
+            }
+        } else if (request->msgTarget != -1) {
+            for (int k = prevKey + 1; k <= key; k++) {
+                u32 events = lbl_804D4718->entries[track->anim].data[k].events;
+                u32* name = lbl_804D4718->entries[track->anim].eventNames;
+                for (; events != 0; events >>= 1, name++) {
+                    if (events & 1) {
+                        AnimEndMsg msg;
+                        msg.sender = 0;
+                        msg.event = *name;
+                        msg.owner = request->owner;
+                        msg.id = id;
+                        msg.model = model;
+                        if (SendMsg(request->msgTarget, 0xC06, &msg) == 0) {
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 // TODO (not drafted yet, 0x4C8 bytes at 0x800929C0): fn_800929C0, declared above
 // TODO (not drafted yet, 0x1D4 bytes at 0x80092E88)
 // (declared above)
@@ -1295,7 +1350,7 @@ int fn_8009352C(AnimEntry* e, u8* data, int size) {
     size -= bytes;
     data += bytes;
     bytes = e->unk4C * 4;
-    e->unk38 = AnimChunk(data, size, bytes);
+    e->eventNames = (u32*)AnimChunk(data, size, bytes);
     size -= bytes;
     data += bytes;
     bytes = e->visBytes;
