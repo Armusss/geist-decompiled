@@ -783,7 +783,8 @@ void ExtrasMoviePage(float dt) {
         }
         gMovieSel = sel;
         if (PadPressed(0, 0, 3) == 1 && gMovieSel != -1 && BitTest(gMovieBits, gMovieSel) != 0) {
-            int ev = GameEvent(0x2F9DF01F, Fn800DF3B8(0xD8E68AB7, gMovieSel, 0xD83EE6B4));
+            int sel = gMovieSel;
+            int ev = GameEvent(0x2F9DF01F, Fn800DF3B8(0xD8E68AB7, sel, 0xD83EE6B4));
             if (ev == 0) {
                 gExtrasModel = 0;
             } else {
@@ -795,8 +796,8 @@ void ExtrasMoviePage(float dt) {
                 spawn.unk28 = 0;
                 spawn.unk2C = 0;
                 spawn.unk30 = 0;
-                ExtrasSetPos(spawn.pos, VarGetFloat(0xD8E68AB7, gMovieSel, 0x58), VarGetFloat(0xD8E68AB7, gMovieSel, 0x59), VarGetFloat(0xD8E68AB7, gMovieSel, 0x5A));
-                Vec3Set(spawn.rot, VarGetFloat(0xD8E68AB7, gMovieSel, 0x5A3309E2), VarGetFloat(0xD8E68AB7, gMovieSel, 0x489CB20), 0.0f);
+                ExtrasSetPos(spawn.pos, VarGetFloat(0xD8E68AB7, sel, 0x58), VarGetFloat(0xD8E68AB7, sel, 0x59), VarGetFloat(0xD8E68AB7, sel, 0x5A));
+                Vec3Set(spawn.rot, VarGetFloat(0xD8E68AB7, sel, 0x5A3309E2), VarGetFloat(0xD8E68AB7, sel, 0x489CB20), 0.0f);
                 {
                     int act = fn_800C7E80(&spawn);
                     if (act == 0) {
@@ -911,7 +912,8 @@ void ExtrasMusicPage(float dt) {
         }
         gMusicSel = sel;
         if (PadPressed(0, 0, 3) == 1 && gMusicSel != -1 && BitTest(gMusicBits, gMusicSel) != 0) {
-            int ev = GameEvent(0x2F9DF01F, Fn800DF3B8(0x258124CE, gMusicSel, 0xD83EE6B4));
+            int sel = gMusicSel;
+            int ev = GameEvent(0x2F9DF01F, Fn800DF3B8(0x258124CE, sel, 0xD83EE6B4));
             if (ev == 0) {
                 gMusicModel = 0;
             } else {
@@ -923,8 +925,8 @@ void ExtrasMusicPage(float dt) {
                 spawn.unk28 = 0;
                 spawn.unk2C = 0;
                 spawn.unk30 = 0;
-                ExtrasSetPos(spawn.pos, VarGetFloat(0x258124CE, gMusicSel, 0x58), VarGetFloat(0x258124CE, gMusicSel, 0x59), VarGetFloat(0x258124CE, gMusicSel, 0x5A));
-                Vec3Set(spawn.rot, VarGetFloat(0x258124CE, gMusicSel, 0x5A3309E2), VarGetFloat(0x258124CE, gMusicSel, 0x489CB20), 0.0f);
+                ExtrasSetPos(spawn.pos, VarGetFloat(0x258124CE, sel, 0x58), VarGetFloat(0x258124CE, sel, 0x59), VarGetFloat(0x258124CE, sel, 0x5A));
+                Vec3Set(spawn.rot, VarGetFloat(0x258124CE, sel, 0x5A3309E2), VarGetFloat(0x258124CE, sel, 0x489CB20), 0.0f);
                 {
                     int act = fn_800C7E80(&spawn);
                     if (act == 0) {
@@ -1039,7 +1041,8 @@ void ExtrasArtPage(float dt) {
         }
         gArtSel = sel;
         if (PadPressed(0, 0, 3) == 1 && gArtSel != -1 && BitTest(gArtBitsB, gArtSel) != 0) {
-            int ev = GameEvent(0x2F9DF01F, Fn800DF3B8(0x80EDD05C, gArtSel, 0xD83EE6B4));
+            int sel = gArtSel;
+            int ev = GameEvent(0x2F9DF01F, Fn800DF3B8(0x80EDD05C, sel, 0xD83EE6B4));
             if (ev == 0) {
                 gArtModel = 0;
             } else {
@@ -1051,8 +1054,8 @@ void ExtrasArtPage(float dt) {
                 spawn.unk28 = 0;
                 spawn.unk2C = 0;
                 spawn.unk30 = 0;
-                ExtrasSetPos(spawn.pos, VarGetFloat(0x80EDD05C, gArtSel, 0x58), VarGetFloat(0x80EDD05C, gArtSel, 0x59), VarGetFloat(0x80EDD05C, gArtSel, 0x5A));
-                Vec3Set(spawn.rot, VarGetFloat(0x80EDD05C, gArtSel, 0x5A3309E2), VarGetFloat(0x80EDD05C, gArtSel, 0x489CB20), 0.0f);
+                ExtrasSetPos(spawn.pos, VarGetFloat(0x80EDD05C, sel, 0x58), VarGetFloat(0x80EDD05C, sel, 0x59), VarGetFloat(0x80EDD05C, sel, 0x5A));
+                Vec3Set(spawn.rot, VarGetFloat(0x80EDD05C, sel, 0x5A3309E2), VarGetFloat(0x80EDD05C, sel, 0x489CB20), 0.0f);
                 {
                     int act = fn_800C7E80(&spawn);
                     if (act == 0) {
