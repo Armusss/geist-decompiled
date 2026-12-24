@@ -2166,8 +2166,10 @@ struct AgentContact {
     int unk08;
 };
 
-struct AgentMtx {
-    int m[9];
+// Placement: a rotation in 20.12 fixed point and a position.
+struct AgentPlace {
+    int rot[9];       // 0x00
+    WaypointVec pos;  // 0x24
 };
 
 // Serialised AINeoAgentDATA chunk (0x11C bytes).
@@ -2208,8 +2210,7 @@ struct AgentTrail {
 
 // The in-memory AINeoAgent slot (0x928 bytes).
 struct NeoAgent {
-    AgentMtx rot;     // 0x00
-    WaypointVec pos;  // 0x24
+    AgentPlace place; // 0x00
     int (*handler)(int msg, void* data); // 0x30
     int unk34;
     int handle;       // 0x38
@@ -2398,9 +2399,9 @@ int AINeoAgentSaveLoad(NeoAgentStream* s)
         rec = (NeoAgentRecord*)StreamTake(s, 0x11C);
         agent = &((NeoAgent*)lbl_804D47D0)[i];
         fn_8009F028((int*)agent, (int*)rec);
-        agent->pos.x = rec->x;
-        agent->pos.y = rec->y;
-        agent->pos.z = rec->z;
+        agent->place.pos.x = rec->x;
+        agent->place.pos.y = rec->y;
+        agent->place.pos.z = rec->z;
         agent->f84 = (float)rec->x;
         agent->f88 = (float)rec->y;
         agent->f8c = (float)rec->z;
@@ -2528,9 +2529,9 @@ int AINeoAgentSaveWrite(NeoAgentStream* s)
         rec = (NeoAgentRecord*)StreamTake(s, 0x11C);
 
         fn_8009F190((int*)rec, (int*)agent);
-        rec->x = agent->pos.x;
-        rec->y = agent->pos.y;
-        rec->z = agent->pos.z;
+        rec->x = agent->place.pos.x;
+        rec->y = agent->place.pos.y;
+        rec->z = agent->place.pos.z;
         rec->unk18 = agent->f128;
         rec->unk1c = agent->f12c;
         rec->state = agent->state;
@@ -2689,11 +2690,9 @@ void VFree(void* p);
 void DebugPrintf(const char* fmt, ...);
 void ActorPlayAnim(int id, unsigned long anim, int flag);
 
-// The agent a handle names, or 0.
-static inline NeoAgent* AgentFromHandle(unsigned int handle)
+// The live agent in slot `id`, or 0.
+static inline NeoAgent* AgentFromId(int id)
 {
-    int id = handle & 0xFFFFFF;
-
     if (fn_800A1F94(id)) {
         return &((NeoAgent*)lbl_804D47D0)[id];
     }
@@ -2716,10 +2715,9 @@ extern "C" int fn_800A3210(NeoAgent* agent)
         spawn.pos.z = agent->f8c;
         int handle = fn_800A2DE8(&spawn, 0, 0, 0);
         if (handle != -1) {
-            NeoAgent* copy = AgentFromHandle(handle);
+            NeoAgent* copy = AgentFromId(handle & 0xFFFFFF);
             copy->state = agent->state;
-            copy->rot = agent->rot;
-            copy->pos = agent->pos;
+            copy->place = agent->place;
             copy->motion = agent->motion;
             copy->aim = agent->aim;
             copy->f8fc = agent->f8fc;
@@ -2772,9 +2770,9 @@ extern "C" int fn_800A3210(NeoAgent* agent)
     }
 
     int msg[4];
-    msg[1] = 0;
     msg[2] = agent->handle;
     msg[3] = 0x6C345908;
+    msg[1] = 0;
     SendMsg(0x4B000000, 0xC14, msg);
     ActorPlayAnim(agent->handle, 0xD3EE4649, agent->handle);
     return 1;
