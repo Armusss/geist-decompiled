@@ -2202,7 +2202,7 @@ extern "C" int fn_800F81EC(int handle);
 extern "C" int fn_800F8130(int handle, int index);
 extern "C" int fn_800F8AF4(int entry);
 extern "C" void fn_8016D68C(void* dst, void* src);
-extern unsigned char* lbl_804D47D4;   // AI agent definition table
+extern AgentTemplate* lbl_804D47D4;   // AI agent definition table
 extern int lbl_804D47CC;              // number of definition records
 extern int gNeoAgentDynamicCount;              // number of allocated dynamic slots
 extern AgentSpawn lbl_804490AC[16];  // spawn records of the dynamic agents
@@ -2536,11 +2536,9 @@ int AINeoAgentSaveWrite(NeoAgentStream* s)
 // The definition with the given name hash, or 0.
 static inline AgentTemplate* AgentFindDef(unsigned long key)
 {
-    AgentTemplate* defs = (AgentTemplate*)lbl_804D47D4;
-
     for (int i = 0; i < lbl_804D47CC; i++) {
-        if (key == defs[i].key) {
-            return defs + i;
+        if (key == lbl_804D47D4[i].key) {
+            return &lbl_804D47D4[i];
         }
     }
     return 0;
@@ -2814,17 +2812,10 @@ bool NeoAgentIsCurrentSlot(int agent)
 // record or null when the key is not registered.
 unsigned char* NeoAgentFindRecord(void* key)
 {
-    unsigned char* record;
-    unsigned char* base;
-    int i;
-
-    record = base = lbl_804D47D4;
-
-    for (i = 0; i < lbl_804D47CC; i++) {
-        if (key == *(void**)record) {
-            return base + i * 0x178;
+    for (int i = 0; i < lbl_804D47CC; i++) {
+        if ((unsigned long)key == lbl_804D47D4[i].key) {
+            return (unsigned char*)&lbl_804D47D4[i];
         }
-        record += 0x178;
     }
     return 0;
 }
@@ -3612,7 +3603,7 @@ void NeoAgentSystemCreate(void)
     lbl_80449098[4] = 0;
 
     if (lbl_804D47CC > 0) {
-        lbl_8039B650[1] = (const char*)OLTFindValueByKey(0xC0A77187, *(unsigned long*)lbl_804D47D4);
+        lbl_8039B650[1] = (const char*)OLTFindValueByKey(0xC0A77187, lbl_804D47D4->key);
         lbl_804493EC = *(AINeoAgentDef*)lbl_804D47D4;
     }
 
@@ -3912,7 +3903,7 @@ extern "C" void fn_800A6054(int type, unsigned char* data, int size)
                 if (size > 0 && lbl_804D47CC * sizeof(AINeoAgentDef) > 0) {
                     valid = true;
                 }
-                lbl_804D47D4 = valid ? data : 0;
+                lbl_804D47D4 = valid ? (AgentTemplate*)data : 0;
                 data += lbl_804D47CC * sizeof(AINeoAgentDef);
                 size -= lbl_804D47CC * sizeof(AINeoAgentDef);
                 FileFlushBuffer(lbl_804D47D4, lbl_804D47CC * sizeof(AINeoAgentDef));
@@ -4033,13 +4024,13 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
     int allowed;
 
     for (i = 0; i < lbl_804D47CC; i++) {
-        if (spawn->key == ((AgentTemplate*)lbl_804D47D4)[i].key) {
+        if (spawn->key == lbl_804D47D4[i].key) {
             found = i;
             break;
         }
     }
-    if (found < 0 || found >= lbl_804D47CC || ((AgentTemplate*)lbl_804D47D4)[found].f0C == 0 ||
-        ((AgentTemplate*)lbl_804D47D4)[found].f10 == 0 || ((AgentTemplate*)lbl_804D47D4)[found].f14 == 0) {
+    if (found < 0 || found >= lbl_804D47CC || lbl_804D47D4[found].f0C == 0 ||
+        lbl_804D47D4[found].f10 == 0 || lbl_804D47D4[found].f14 == 0) {
         lbl_804D47D0[slot].state = 7;
         return;
     }
@@ -4047,7 +4038,7 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
     mode = fn_802A1D04();
     if (mode == 2 || mode == 1) {
         if (MinigameGetScratch() != 0 && fn_800FC3B8(8) == 0) {
-            unsigned long key = ((AgentTemplate*)lbl_804D47D4)[found].key;
+            unsigned long key = lbl_804D47D4[found].key;
             if (key == 0xF83F8EF6 || key == 0x70E9C213 || key == 0x570B183D || key == 0xF63E7769 ||
                 key == 0x745A81AE || key == 0x8FA80B9E || key == 0x0BE90C1A || key == 0x3585F2ED ||
                 key == 0xBEA8CA88 || key == 0x80F3B697) {
@@ -4055,7 +4046,7 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
                 return;
             }
         }
-        switch ((int)((AgentTemplate*)lbl_804D47D4)[found].key) {
+        switch ((int)lbl_804D47D4[found].key) {
         case 0x3585F2ED:
         case (int)0xF63E7769:
             allowed = ZoneHasFlags("RaimiAndRabbit", mode == 2 ? 1 : 2);
@@ -4088,7 +4079,7 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
 
     AgentSlot* agent = &lbl_804D47D0[slot];
     agent->spawn = spawn;
-    agent->def = &((AgentTemplate*)lbl_804D47D4)[found];
+    agent->def = &lbl_804D47D4[found];
     agent->f904 = (float)agent->def->f30;
     agent->f908 = 0;
     agent->f91C = 1.0f;
@@ -4244,9 +4235,9 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
     }
     agent->f5EC = 0;
     agent->f5F8 = 0;
-    def = &((AgentTemplate*)lbl_804D47D4)[found];
+    def = &lbl_804D47D4[found];
     fn_801BDE6C(def->f0C, agent);
-    def = &((AgentTemplate*)lbl_804D47D4)[found];
+    def = &lbl_804D47D4[found];
     fn_801BEABC(def->f10, def->f1C, agent);
     if (agent->def->f134 != 0 || agent->def->f138 != 0) {
         asset.f0C = 1;
