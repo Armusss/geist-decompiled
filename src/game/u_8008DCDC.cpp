@@ -50,13 +50,20 @@ struct AnimEntry {
     u32 unk1C;                // 0x1C
     AnimKey* data;            // 0x20 (the key frames)
     AnimTrackInfo* tracks;    // 0x24
-    int unk28[6];             // 0x28
+    u8* unk28;                // 0x28 (0xC-byte entries)
+    u8* unk2C;                // 0x2C (6-byte entries, padded to a word)
+    u8* unk30;                // 0x30 (words)
+    int* nodes;               // 0x34 (model node ids)
+    u8* unk38;                // 0x38 (words)
+    u8* visData;              // 0x3C
     u16 unk40;                // 0x40 (key count)
     u16 unk42;                // 0x42 (track count)
     u16 unk44;                // 0x44
     u16 unk46;                // 0x46
     u16 unk48;                // 0x48
-    u8 pad4A[0x50 - 0x4A];    // 0x4A
+    u16 numNodes;             // 0x4A
+    u16 unk4C;                // 0x4C
+    u16 visBytes;             // 0x4E
 };
 
 // The table file (magic 50, count, then the entries).
@@ -1157,8 +1164,50 @@ void AnimRef(int i) {
     }
 }
 
-// TODO (not drafted yet, 0x1E4 bytes at 0x8009352C)
-extern "C" void fn_8009352C();
+// Retail repeats this check for each of the clip's eight arrays (an inlined helper).
+static inline u8* AnimChunk(u8* data, int size, int bytes) {
+    bool ok = false;
+    if (size > 0 && bytes > 0) {
+        ok = true;
+    }
+    return ok ? data : 0;
+}
+
+// Points the entry's arrays into the loaded clip data.
+extern "C" int fn_8009352C(AnimEntry* e, u8* data, int size);
+int fn_8009352C(AnimEntry* e, u8* data, int size) {
+    int bytes = e->unk40 * sizeof(AnimKey);
+    e->data = (AnimKey*)AnimChunk(data, size, bytes);
+    size -= bytes;
+    data += bytes;
+    bytes = e->unk42 * sizeof(AnimTrackInfo);
+    e->tracks = (AnimTrackInfo*)AnimChunk(data, size, bytes);
+    size -= bytes;
+    data += bytes;
+    bytes = e->unk48 * 4;
+    e->unk30 = AnimChunk(data, size, bytes);
+    size -= bytes;
+    data += bytes;
+    bytes = e->unk44 * 0xC;
+    e->unk28 = AnimChunk(data, size, bytes);
+    size -= bytes;
+    data += bytes;
+    bytes = (e->unk46 * 6 + 3) & ~3;
+    e->unk2C = AnimChunk(data, size, bytes);
+    size -= bytes;
+    data += bytes;
+    bytes = e->numNodes * 4;
+    e->nodes = (int*)AnimChunk(data, size, bytes);
+    size -= bytes;
+    data += bytes;
+    bytes = e->unk4C * 4;
+    e->unk38 = AnimChunk(data, size, bytes);
+    size -= bytes;
+    data += bytes;
+    bytes = e->visBytes;
+    e->visData = AnimChunk(data, size, bytes);
+    return 1;
+}
 // TODO (not drafted yet, 0x1B0 bytes at 0x80093710)
 extern "C" void fn_80093710();
 
