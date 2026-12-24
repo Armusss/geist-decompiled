@@ -1117,12 +1117,14 @@ extern const ItemIdTable lbl_80345848;
 int fn_800B93DC(void* table, int count, int* out, int maxOut, int arg);
 }
 
-// Copies a loot table and lets the game pick up to maxOut of its entries;
+// Copies a loot table and lets the game pick up to N of its entries;
 // returns one of the picked ids, or -1 when the table is empty.
-static inline int PickItemId(const ItemIdTable& src, int* out, int maxOut)
+template <int N>
+static inline int PickItemId(const ItemIdTable& src)
 {
+    int out[N];
     ItemIdTable table = src;
-    int n = fn_800B93DC(&table, 4, out, maxOut, 1);
+    int n = fn_800B93DC(&table, 4, out, N, 1);
 
     if (n == 0) {
         return -1;
@@ -1137,7 +1139,7 @@ static inline int PickItemId(const ItemIdTable& src, int* out, int maxOut)
 // matching drop state. Returns 1, or 0 without an owner.
 int ItemSetupDrop(int arg)
 {
-    EventOwner* owner = (EventOwner*)arg;
+    EventOwner* owner;
     EventInfo* info;
     EventState* state;
     float factor;
@@ -1145,58 +1147,51 @@ int ItemSetupDrop(int arg)
     int result;
     int kind;
 
-    if (arg == 0) {
+    if ((void*)arg == 0) {
         return 0;
     }
+    owner = (EventOwner*)arg;
     info = owner->info;
     info->unk0 = 0xD;
     info->type = 0;
-    if (fn_80116E08(owner) == 0) {
-        factor = ((EventState*)owner->state)->f0C;
+    if (fn_80116E08(owner) != 0) {
+        factor = owner->state->f64;
     } else {
-        factor = ((EventState*)owner->state)->f64;
+        factor = owner->state->f0C;
     }
     kind = owner->f5D0;
     switch (kind) {
     case 0: {
-        int out[8];
         value = 2000.0f;
-        result = PickItemId(lbl_80345828, out, 8);
-        break;
-    }
-    case 2:
-    case 3: {
-        int out[16];
-        value = 2000.0f;
-        result = PickItemId(lbl_80345848, out, 16);
+        result = PickItemId<8>(lbl_80345828);
         break;
     }
     default:
-        if (owner->f5B4 <= 0.75f) {
-            if (owner->f904 <= 0.9f * factor ||
-                owner->f5B8 <= 0.5f) {
-                int out[8];
-                value = 2000.0f;
-                result = PickItemId(lbl_80345828, out, 8);
-            } else {
-                int out[16];
-                value = 2000.0f;
-                result = PickItemId(lbl_80345848, out, 16);
-            }
-        } else {
-            int out[16];
+        if (owner->f5B4 > 0.75f) {
             value = 2000.0f;
-            result = PickItemId(lbl_80345848, out, 16);
+            result = PickItemId<16>(lbl_80345848);
+        } else if (owner->f904 > 0.9f * factor && owner->f5B8 > 0.5f) {
+            value = 2000.0f;
+            result = PickItemId<16>(lbl_80345848);
+        } else {
+            value = 2000.0f;
+            result = PickItemId<8>(lbl_80345828);
         }
         break;
+    case 2:
+    case 3: {
+        value = 2000.0f;
+        result = PickItemId<16>(lbl_80345848);
+        break;
+    }
     }
     info->target = result;
     ClearStateMachine(owner);
     state = (EventState*)owner->state;
-    if (state->fBC == -1) {
-        SetStateMachineState(owner, 0x469ABA3B);
-    } else {
+    if (state->fBC != -1) {
         SetStateMachineState(owner, 0xF1C37C5C);
+    } else {
+        SetStateMachineState(owner, 0x469ABA3B);
     }
     fn_80118084(owner->state, 0x0315C41D, &info->target);
     fn_80118084(owner->state, 0x033FA508, (int*)&value);
@@ -1207,7 +1202,7 @@ int ItemSetupDrop(int arg)
 // one of the loot tables and starts the matching drop state. Written as an
 // inline helper, which is why every inlined copy re-checks the owner pointer.
 // Returns 0 only when handed a null owner.
-static inline int SetupItemDrop(void* arg)
+static inline int SetupItemDrop(int arg)
 {
     EventOwner* owner;
     EventInfo* info;
@@ -1217,59 +1212,51 @@ static inline int SetupItemDrop(void* arg)
     int result;
     int kind;
 
-    if (arg == 0) {
+    if ((void*)arg == 0) {
         return 0;
     }
     owner = (EventOwner*)arg;
     info = owner->info;
     info->unk0 = 0xD;
     info->type = 0;
-    if (fn_80116E08(owner) == 0) {
-        factor = owner->state->f0C;
-    } else {
+    if (fn_80116E08(owner) != 0) {
         factor = owner->state->f64;
+    } else {
+        factor = owner->state->f0C;
     }
     kind = owner->f5D0;
     switch (kind) {
     case 0: {
-        int out[8];
         value = 2000.0f;
-        result = PickItemId(lbl_80345828, out, 8);
-        break;
-    }
-    case 2:
-    case 3: {
-        int out[16];
-        value = 2000.0f;
-        result = PickItemId(lbl_80345848, out, 16);
+        result = PickItemId<8>(lbl_80345828);
         break;
     }
     default:
-        if (owner->f5B4 <= 0.75f) {
-            if (owner->f904 <= 0.9f * factor ||
-                owner->f5B8 <= 0.5f) {
-                int out[8];
-                value = 2000.0f;
-                result = PickItemId(lbl_80345828, out, 8);
-            } else {
-                int out[16];
-                value = 2000.0f;
-                result = PickItemId(lbl_80345848, out, 16);
-            }
-        } else {
-            int out[16];
+        if (owner->f5B4 > 0.75f) {
             value = 2000.0f;
-            result = PickItemId(lbl_80345848, out, 16);
+            result = PickItemId<16>(lbl_80345848);
+        } else if (owner->f904 > 0.9f * factor && owner->f5B8 > 0.5f) {
+            value = 2000.0f;
+            result = PickItemId<16>(lbl_80345848);
+        } else {
+            value = 2000.0f;
+            result = PickItemId<8>(lbl_80345828);
         }
         break;
+    case 2:
+    case 3: {
+        value = 2000.0f;
+        result = PickItemId<16>(lbl_80345848);
+        break;
+    }
     }
     info->target = result;
-    ClearStateMachine(arg);
+    ClearStateMachine(owner);
     state = owner->state;
-    if (state->fBC == -1) {
-        SetStateMachineState(arg, 0x469ABA3B);
+    if (state->fBC != -1) {
+        SetStateMachineState(owner, 0xF1C37C5C);
     } else {
-        SetStateMachineState(arg, 0xF1C37C5C);
+        SetStateMachineState(owner, 0x469ABA3B);
     }
     fn_80118084(owner->state, 0x0315C41D, &info->target);
     fn_80118084(owner->state, 0x033FA508, (int*)&value);
@@ -1330,7 +1317,7 @@ int ItemSetupNearest(void* arg)
         fn_80118084(owner->state, 0x033FA508, (int*)&value);
         return 1;
     }
-    SetupItemDrop(arg);
+    SetupItemDrop((int)owner);
     return 1;
 }
 
@@ -1351,13 +1338,13 @@ int ItemSetupFromHandle(void* arg)
     info->type = 0;
     result = fn_8011D7E4(arg, 4);
     info->target = result;
-    if (info->target != -1) {
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xDF1271D9);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    SetupItemDrop(arg);
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0xDF1271D9);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
     return 1;
 }
 
@@ -1374,13 +1361,13 @@ int ItemSetupFromHandleType2(void* arg)
     info->type = 0;
     result = fn_8011D7E4(arg, 2);
     info->target = result;
-    if (info->target != -1) {
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xDF1271D9);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    SetupItemDrop(arg);
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0xDF1271D9);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
     return 1;
 }
 
@@ -1401,13 +1388,13 @@ int ItemSetupFromHandleType3(void* arg)
     info->type = 0;
     result = fn_8011D7E4(arg, 3);
     info->target = result;
-    if (info->target != -1) {
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xDF1271D9);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    SetupItemDrop(arg);
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0xDF1271D9);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
     return 1;
 }
 
@@ -1429,13 +1416,13 @@ int ItemSetupFromHandleType1(void* arg)
     info->type = 0;
     result = fn_8011D7E4(arg, 1);
     info->target = result;
-    if (info->target != -1) {
-        ClearStateMachine(arg);
-        SetStateMachineState(arg, 0xDF1271D9);
-        fn_80118084(owner->state, 0x0315C41D, &info->target);
+    if (info->target == -1) {
+        SetupItemDrop((int)owner);
         return 1;
     }
-    SetupItemDrop(arg);
+    ClearStateMachine(arg);
+    SetStateMachineState(arg, 0xDF1271D9);
+    fn_80118084(owner->state, 0x0315C41D, &info->target);
     return 1;
 }
 
@@ -1464,52 +1451,47 @@ static inline int SetupItemDropForUse(void* arg)
     info = owner->info;
     info->unk0 = 0xD;
     info->type = 0;
-    if (fn_80116E08(owner) == 0) {
-        factor = owner->state->f0C;
-    } else {
+    if (fn_80116E08(owner) != 0) {
         factor = owner->state->f64;
+    } else {
+        factor = owner->state->f0C;
     }
     kind = owner->f5D0;
     switch (kind) {
     case 0: {
-        int out[8];
         value = 2000.0f;
-        result = PickItemId(lbl_80345828, out, 8);
+        result = PickItemId<8>(lbl_80345828);
         break;
     }
     case 2:
     case 3: {
-        int out[16];
         value = 2000.0f;
-        result = PickItemId(lbl_80345848, out, 16);
+        result = PickItemId<16>(lbl_80345848);
         break;
     }
     default:
         if (owner->f5B4 <= 0.75f) {
             if (owner->f904 <= 0.9f * factor ||
                 owner->f5B8 <= 0.5f) {
-                int out[8];
                 value = 2000.0f;
-                result = PickItemId(lbl_80345828, out, 8);
+                result = PickItemId<8>(lbl_80345828);
             } else {
-                int out[16];
                 value = 2000.0f;
-                result = PickItemId(lbl_80345848, out, 16);
+                result = PickItemId<16>(lbl_80345848);
             }
         } else {
-            int out[16];
             value = 2000.0f;
-            result = PickItemId(lbl_80345848, out, 16);
+            result = PickItemId<16>(lbl_80345848);
         }
         break;
     }
     info->target = result;
     ClearStateMachine(arg);
     state = owner->state;
-    if (state->fBC == -1) {
-        SetStateMachineState(arg, 0x469ABA3B);
-    } else {
+    if (state->fBC != -1) {
         SetStateMachineState(arg, 0xF1C37C5C);
+    } else {
+        SetStateMachineState(arg, 0x469ABA3B);
     }
     fn_80118084(owner->state, 0x0315C41D, &info->target);
     fn_80118084(owner->state, 0x033FA508, (int*)&value);
@@ -1624,52 +1606,47 @@ int ItemSetupDropScanTargets(void* arg)
     info = owner->info;
     info->unk0 = 0xD;
     info->type = 0;
-    if (fn_80116E08(owner) == 0) {
-        factor = owner->state->f0C;
-    } else {
+    if (fn_80116E08(owner) != 0) {
         factor = owner->state->f64;
+    } else {
+        factor = owner->state->f0C;
     }
     kind = owner->f5D0;
     switch (kind) {
     case 0: {
-        int out[8];
         value = 2000.0f;
-        result = PickItemId(lbl_80345828, out, 8);
+        result = PickItemId<8>(lbl_80345828);
         break;
     }
     case 2:
     case 3: {
-        int out[16];
         value = 2000.0f;
-        result = PickItemId(lbl_80345848, out, 16);
+        result = PickItemId<16>(lbl_80345848);
         break;
     }
     default:
         if (owner->f5B4 <= 0.75f) {
             if (owner->f904 <= 0.9f * factor ||
                 owner->f5B8 <= 0.5f) {
-                int out[8];
                 value = 2000.0f;
-                result = PickItemId(lbl_80345828, out, 8);
+                result = PickItemId<8>(lbl_80345828);
             } else {
-                int out[16];
                 value = 2000.0f;
-                result = PickItemId(lbl_80345848, out, 16);
+                result = PickItemId<16>(lbl_80345848);
             }
         } else {
-            int out[16];
             value = 2000.0f;
-            result = PickItemId(lbl_80345848, out, 16);
+            result = PickItemId<16>(lbl_80345848);
         }
         break;
     }
     info->target = result;
     ClearStateMachine(arg);
     state = owner->state;
-    if (state->fBC == -1) {
-        SetStateMachineState(arg, 0x469ABA3B);
-    } else {
+    if (state->fBC != -1) {
         SetStateMachineState(arg, 0xF1C37C5C);
+    } else {
+        SetStateMachineState(arg, 0x469ABA3B);
     }
     fn_80118084(owner->state, 0x0315C41D, &info->target);
     fn_80118084(owner->state, 0x033FA508, (int*)&value);
@@ -1716,52 +1693,47 @@ int ItemSetupDropStoredTarget(void* arg)
     info = owner->info;
     info->unk0 = 0xD;
     info->type = 0;
-    if (fn_80116E08(owner) == 0) {
-        factor = owner->state->f0C;
-    } else {
+    if (fn_80116E08(owner) != 0) {
         factor = owner->state->f64;
+    } else {
+        factor = owner->state->f0C;
     }
     kind = owner->f5D0;
     switch (kind) {
     case 0: {
-        int out[8];
         value = 2000.0f;
-        result = PickItemId(lbl_80345828, out, 8);
+        result = PickItemId<8>(lbl_80345828);
         break;
     }
     case 2:
     case 3: {
-        int out[16];
         value = 2000.0f;
-        result = PickItemId(lbl_80345848, out, 16);
+        result = PickItemId<16>(lbl_80345848);
         break;
     }
     default:
         if (owner->f5B4 <= 0.75f) {
             if (owner->f904 <= 0.9f * factor ||
                 owner->f5B8 <= 0.5f) {
-                int out[8];
                 value = 2000.0f;
-                result = PickItemId(lbl_80345828, out, 8);
+                result = PickItemId<8>(lbl_80345828);
             } else {
-                int out[16];
                 value = 2000.0f;
-                result = PickItemId(lbl_80345848, out, 16);
+                result = PickItemId<16>(lbl_80345848);
             }
         } else {
-            int out[16];
             value = 2000.0f;
-            result = PickItemId(lbl_80345848, out, 16);
+            result = PickItemId<16>(lbl_80345848);
         }
         break;
     }
     info->target = result;
     ClearStateMachine(arg);
     state = owner->state;
-    if (state->fBC == -1) {
-        SetStateMachineState(arg, 0x469ABA3B);
-    } else {
+    if (state->fBC != -1) {
         SetStateMachineState(arg, 0xF1C37C5C);
+    } else {
+        SetStateMachineState(arg, 0x469ABA3B);
     }
     fn_80118084(owner->state, 0x0315C41D, &info->target);
     fn_80118084(owner->state, 0x033FA508, (int*)&value);
