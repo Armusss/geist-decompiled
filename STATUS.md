@@ -183,6 +183,15 @@ Notes are in `docs/matching-tricks.md` unless a tools path is given.
 
 Ranked flip queue (all NonMatching units, what's left, data split yes/no): ~/geist-work/ds/lead/flipqueue.txt (2026-12-06).
 
+- 2026-12-24 opus-1 p80 (first drafts and tidy-up; all units stay NonMatching; numbers are unit.py diffs):
+  - Match (0): u_800C99E8 fn_800CEB84, fn_800CECCC; u_8029E714 fn_802A12BC, fn_802A1568; u_80294548 fn_80296EF4;
+    DbRoom fn_8001C6F4, fn_8001C8D0.
+  - Near: u_800EBBB8 fn_800EBBB8 2 (lis/xoris order; float temps tried). u_80142E88 fn_8014CC10 4 (registers in case
+    0x99488D00). u_800F396C fn_800F39E0 4 (__abs register swap; int local and operand order tried).
+  - First drafts: u_800C99E8 fn_800CADE0 689 (retail frame 0x230, ours 0x1e0; C VecNormalize copy; MoveKind.leap name
+    guess). u_80259AB0 fn_8025A3BC 456 (shield branches, ternary orders tried), fn_8025CCAC 700 (not tuned).
+    u_80294548 fn_80298A60 121 (operand order of the vector subtraction, a few registers); its caller fn_80294CBC
+    now passes the message on (diffs 181 -> 178, report 98.25 -> 97.48).
 - 2026-12-23 opus-1 p66 (first drafts in game/u_8002A274, game/u_80142E88, game/DbRoom; all stay NonMatching; main.dol
   unchanged), 20 functions; numbers are unit.py diffs:
   - u_8002A274: fn_80036DC4 matches (int return, u8 result). fn_800353F8 249, fn_800357E0 131, fn_800362E0 217 (retail
