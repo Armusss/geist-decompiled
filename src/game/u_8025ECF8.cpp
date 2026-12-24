@@ -1023,9 +1023,6 @@ u32 EmitterCreate(ShellEmitter* e);                             // 0x800D3D88
 void EmitterSetEnabled(u32 e, int on);                          // 0x800D3430
 extern "C" void BoneSetMatrix(float* out, Mtx34* m);            // 0x800A0AC4
 extern "C" void fn_800A02C0(Mtx34* m, Vec3* v, int col);
-extern float lbl_804D9FD0;
-extern float lbl_804D9FD4;
-extern float lbl_804D9FD8;
 
 struct ShellHandleRec {
     u32 handle;
@@ -1049,9 +1046,9 @@ int ShellRollDustStart(Actor* a, Vec3* euler) {
     fn_8009F7A8(&m, euler);
     fn_800A025C(&right, &m, 1);
     fn_800A025C(&up, &m, 2);
-    right.x *= lbl_804D9FD8;
-    right.y *= lbl_804D9FD8;
-    right.z *= lbl_804D9FD8;
+    right.x *= -1.0f;
+    right.y *= -1.0f;
+    right.z *= -1.0f;
     fn_800A02C0(&m, &right, 2);
     fn_800A02C0(&m, &up, 1);
     p.x = a->f84;
@@ -1062,7 +1059,7 @@ int ShellRollDustStart(Actor* a, Vec3* euler) {
     BoneSetMatrix(e.rot, &m);
     e.i1C = 0;
     e.i20 = 2;
-    e.f24 = lbl_804D9FD4;
+    e.f24 = 1.0f;
     e.groupCount = 3;
     e.groups[0].asset = lbl_804D3760;
     e.groups[0].alpha = 0xFF;
@@ -1119,7 +1116,7 @@ int ShellRollDustStart(Actor* a, Vec3* euler) {
     BoneSetMatrix(e2.rot, &m);
     e2.i1C = 0;
     e2.i20 = 2;
-    e2.f24 = lbl_804D9FD4;
+    e2.f24 = 1.0f;
     e2.groupCount = 3;
     e2.groups[0].asset = lbl_804D3760;
     e2.groups[0].alpha = 0xFF;
