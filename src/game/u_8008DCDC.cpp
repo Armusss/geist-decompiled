@@ -26,6 +26,13 @@ struct StreamEntry;
 int StreamRead(int type, StreamEntry* e, void (*cb)(int, void*, void*), void* arg);   // 0x8017C32C
 void StreamFree(void* p);                                                            // 0x8017C1F4
 
+// One key frame of a clip (8 bytes).
+struct AnimKey {
+    u16 time;                 // 0x00 (frame number)
+    u16 pad02;                // 0x02
+    signed char* vis;         // 0x04 (per node: visibility state)
+};
+
 // One animation table entry (0x50 bytes; only the fields used here). Starts with a stream entry header.
 struct AnimEntry {
     u16 type;                 // 0x00 (1 = loaded clip, 2 = load requested, 3 = loaded and freeable, 4)
@@ -35,9 +42,9 @@ struct AnimEntry {
     int size;                 // 0x08
     u8 pad0C[0x1C - 0x0C];    // 0x0C
     u32 unk1C;                // 0x1C
-    void* data;               // 0x20
+    AnimKey* data;            // 0x20 (the key frames)
     int unk24[7];             // 0x24
-    u16 unk40;                // 0x40
+    u16 unk40;                // 0x40 (key count)
     u16 unk42;                // 0x42
     u16 unk44;                // 0x44
     u16 unk46;                // 0x46
@@ -60,9 +67,15 @@ extern int lbl_804D2A48;
 
 // One playback position of a record: the clip, the frame time and the frame time of the previous step.
 struct AnimTrack {
+    AnimTrack() {
+        anim = 0;
+        prevTime = 0.0f;
+        time = 0.0f;
+    }
+
     int anim;                 // 0x00 (table index, -1 none)
-    float time;               // 0x04
-    float last;               // 0x08
+    float prevTime;           // 0x04
+    float time;               // 0x08
 };
 
 // One 0x5C-byte record of a record set.
@@ -87,12 +100,6 @@ struct AnimItem {
     float unk58;              // 0x58
 
     AnimItem() {
-        prev.anim = 0;
-        prev.time = 0.0f;
-        prev.last = 0.0f;
-        cur.anim = 0;
-        cur.time = 0.0f;
-        cur.last = 0.0f;
         unk28 = -1;
         unk30 = 0.0f;
         unk34 = 0;
@@ -277,8 +284,8 @@ void Fn8008E33C(int set, int index, float t) {
                                 item->prev.anim = -1;
                                 item->unk04.z = 0.0f;
                                 item->cur.anim = anim;
+                                item->cur.prevTime = time;
                                 item->cur.time = time;
-                                item->cur.last = time;
                                 fn_80091E60(&item->cur, r->owner, r->unk08);
                                 r->unk04 = 0;
                             }
@@ -308,7 +315,7 @@ float fn_8008E5CC(int set, int index) {
                     if (table != 0 && anim >= 0 && anim < table->count) {
                         if ((e->unk40 != 0 && e->unk42 != 0) || table->entries[anim].unk44 != 0 ||
                             table->entries[anim].unk46 != 0 || table->entries[anim].unk48 != 0) {
-                            return item->cur.last / (float)e->unk1C;
+                            return item->cur.time / (float)e->unk1C;
                         }
                     }
                 }
@@ -341,8 +348,56 @@ extern "C" void fn_8008EA9C();
 extern "C" void fn_8008EBE0();
 // TODO (not drafted yet, 0xEC bytes at 0x8008ED30)
 extern "C" void fn_8008ED30();
-// TODO (not drafted yet, 0x238 bytes at 0x8008EE1C)
-extern "C" void fn_8008EE1C();
+// The pose of one bone as the clip sampler builds it (0x1C bytes; 254 fit the 0x1BC8-byte scratch buffer).
+struct AnimBonePose {
+    Quat rot;                 // 0x00
+    Vec3 pos;                 // 0x10
+};
+
+// One bit per bone: whether the rotation / position was already written by an earlier track.
+struct AnimMask {
+    u32 rot[8];
+    u32 pos[8];
+};
+
+extern "C" void fn_8008FBD8(AnimTrack* track, const u8* map, AnimBonePose* pose, AnimMask* mask, float weight);
+
+u8* ModelAnimate(int model, char* bones, int mode);
+int ModelBoneCount(int model);
+void* ScratchAAlloc(int size);
+
+// Samples key frame `frame` of clip anim for model, writing each bone's position and rotation.
+extern "C" int fn_8008EE1C(int anim, int frame, int model, Vec3* pos, Quat* rot);
+int fn_8008EE1C(int anim, int frame, int model, Vec3* pos, Quat* rot) {
+    AnimBonePose* pose = (AnimBonePose*)ScratchAAlloc(254 * sizeof(AnimBonePose));
+    if (lbl_804D4718 != 0 && anim >= 0 && anim < lbl_804D4718->count) {
+        AnimTable* t = lbl_804D4718;
+        if (t != 0 && anim >= 0 && anim < t->count) {
+            if (t->entries[anim].type == 1 && t->entries[anim].data != 0 && frame >= 0 &&
+                frame < t->entries[anim].unk40) {
+                AnimTrack track;
+                AnimMask mask;
+                u8* map = ModelAnimate(model, (char*)pose, 1);
+                track.anim = anim;
+                track.prevTime = 0.0f;
+                track.time = lbl_804D4718->entries[anim].data[frame].time;
+                fn_8008FBD8(&track, map, pose, &mask, 1.0f);
+                int count = ModelBoneCount(model);
+                for (int i = 0; i < count; i++) {
+                    rot[i].x = pose[i].rot.x;
+                    rot[i].y = pose[i].rot.y;
+                    rot[i].z = pose[i].rot.z;
+                    rot[i].w = pose[i].rot.w;
+                    pos[i].x = pose[i].pos.x;
+                    pos[i].y = pose[i].pos.y;
+                    pos[i].z = pose[i].pos.z;
+                }
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
 
 // Returns the 16-bit field at +0x40 of animation i, or 0.
 extern "C" int fn_8008F054(int i);
@@ -384,8 +439,7 @@ extern "C" void fn_8008F4F0();
 // AnimApply__FiPcii
 // TODO (not drafted yet, 0x314 bytes at 0x8008F8C4)
 extern "C" void fn_8008F8C4();
-// TODO (not drafted yet, 0x424 bytes at 0x8008FBD8)
-extern "C" void fn_8008FBD8();
+// TODO (not drafted yet, 0x424 bytes at 0x8008FBD8): fn_8008FBD8, declared above
 // TODO (not drafted yet, 0x13C bytes at 0x8008FFFC)
 extern "C" void fn_8008FFFC();
 //@@80090138
