@@ -147,33 +147,28 @@ void HudRefreshSlots(HudState* s);
 int HudNotifySet(void* state, void* data);
 int HudMenuUpdate(const char* title, float dt);
 
-// Message hook of the HUD system: lets the active HUD interface pre-empt, then handles
-// the notification messages and forwards the menu queries.
-int HudMsgDispatch(void* owner, int msg, void* data, int arg) {
-    int r;
+// Runs the active HUD interface's check.  Inlined in the message hook: retail
+// keeps a separate zero result for the path without a check.
+static inline int HudRunModeCheck() {
     int idx = lbl_8039E748.mode;
 
-    r = 0;
     if (idx >= 0 && (u32)idx < 6) {
         HudCheck* check = lbl_8039E730[idx];
         if (check != 0 && check->run != 0) {
-            r = check->run(&lbl_8039E748);
+            return check->run(&lbl_8039E748);
         }
     }
-    if (r != 0) {
-        return 1;
-    }
-    if (fn_80128DE0(owner, msg, data, arg) == 1) {
-        return 1;
-    }
-    switch (msg) {
-    case 0xC14: {
-        int i;
-        int count;
+    return 0;
+}
 
-        if (*(int*)((char*)data + 0xC) != 0x515632E0) {
-            break;
-        }
+// Message 0xC14: rebuilds the list of player entries.  Inlined in the message
+// hook (retail tests its always-zero result against 1).
+static inline int HudBuildPlayerList(void* data) {
+    int i;
+    int count;
+
+    switch (*(int*)((char*)data + 0xC)) {
+    case 0x515632E0:
         count = ActorCount();
         lbl_8039E748.count = lbl_8039E748.field20 + count;
         for (i = 0; i < count; i++) {
@@ -193,6 +188,19 @@ int HudMsgDispatch(void* owner, int msg, void* data, int arg) {
         }
         break;
     }
+    return 0;
+}
+
+// Message hook of the HUD system: lets the active HUD interface pre-empt, then handles
+// the notification messages and forwards the menu queries.
+int HudMsgDispatch(void* owner, int msg, void* data, int arg) {
+    if (HudRunModeCheck() != 0) {
+        return 1;
+    }
+    if (fn_80128DE0(owner, msg, data, arg) == 1) {
+        return 1;
+    }
+    switch (msg) {
     case 0x41D:
         if (HudMsgSet(&lbl_8039E748, data) == 1) {
             return 1;
@@ -200,6 +208,11 @@ int HudMsgDispatch(void* owner, int msg, void* data, int arg) {
         break;
     case 0x41E:
         if (HudMsgQuery(&lbl_8039E748, data) == 1) {
+            return 1;
+        }
+        break;
+    case 0xC14:
+        if (HudBuildPlayerList(data) == 1) {
             return 1;
         }
         break;
@@ -1280,8 +1293,8 @@ int HudNotifySet(void* state, void* data) {
         n->handle = m->value == -1 ? 0 : m->value;
         n->f20 = 0x9AD44CDB;
         if (n->handle != 0) {
-            QueryMsg q;
             Msg400 reply;
+            QueryMsg q;
 
             if (SendMsg(n->handle, 0x401, &reply) != 0) {
                 lbl_8045E740.f14 = reply.f10;
