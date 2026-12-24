@@ -110,7 +110,7 @@ u32 fn_800FD6EC(int i);
 float* fn_800FD424(void);
 }
 void HudSlotFlagSet(int a);
-void HudMessagePush(float a, float b, float c, float d, int handle, ...);
+void HudMessagePush(int slot, const char* text, float r, float g, float b, float scale);
 
 int HandleToPlayer(int handle);
 int PlayerTeam(int player);
@@ -427,23 +427,15 @@ int RulesPlayerMsg(int from, u32 key, int arg1, int arg2) {
         if (pa == -1) {
             fn_8013FCF0(from, -1, pb);
         } else {
-            u32 name = StrFindKeySkip(0xCEFFE6B);
+            const char* name = (const char*)StrFindKeySkip(0xCEFFE6B);
 
-            HudMessagePush(1.0f, 1.0f, 1.0f, 22.0f, pb, name);
+            HudMessagePush(pb, name, 1.0f, 1.0f, 1.0f, 22.0f);
         }
         sc = GetVar(arg1, 0x9BD4EF06);
         StatAdd(0xE2D6A9C0, 0, pb, -1.0f);
         StatAdd(0xE2D6A9C0, 1, sc, -1.0f);
         return 1;
     }
-    case 0x901EEFA2:
-        if (arg2 != 0x1AF27550) {
-            return 0;
-        }
-        if (lbl_804A28A0.count < 16) {
-            lbl_804A28A0.list[lbl_804A28A0.count++] = arg1;
-        }
-        return 1;
     case 0x7C3F4E3E: {
         int pa = HandleToPlayer(arg2);
         int ta = PlayerTeam(pa);
@@ -463,9 +455,7 @@ int RulesPlayerMsg(int from, u32 key, int arg1, int arg2) {
                 if (lbl_803BE310.opt2C == 0) {
                     x = h;
                 } else {
-                    int a = h < 0 ? -h : h;
-
-                    x = (h / a) * (1 << a);
+                    x = (h / __abs(h)) * (1 << __abs(h));
                 }
                 StatAdd(0xE2D6A9C0, 1, tb, (float)x);
                 StatAdd(0xE2D6A9C0, 0, pb, (float)x);
@@ -482,6 +472,15 @@ int RulesPlayerMsg(int from, u32 key, int arg1, int arg2) {
         }
         return 1;
     }
+    case 0x901EEFA2:
+        switch (arg2) {
+        case 0x1AF27550:
+            if (lbl_804A28A0.count < 16) {
+                lbl_804A28A0.list[lbl_804A28A0.count++] = arg1;
+            }
+            return 1;
+        }
+        return 0;
     }
     return 0;
 }
