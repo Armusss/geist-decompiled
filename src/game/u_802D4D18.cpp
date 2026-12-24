@@ -39,6 +39,9 @@ extern "C" int fn_8008EA9C(u32 handle, int a);
 extern "C" int fn_8008E964(u32 handle);
 extern "C" f32 fn_800A1394(f32 x);
 void RideHostUpdate(void* argp);
+extern "C" s32 lbl_804D3CF0;
+extern "C" s32 lbl_804D3CF4;
+extern "C" s32 lbl_804D3CF8;
 extern "C" int fn_80212730(s32 entity);
 extern "C" void fn_8008DE4C(s32 handle, int a, s32 b, int c);
 extern "C" int fn_8008E7D0(void);
@@ -150,7 +153,7 @@ struct RideBehaviour {
     s32 unk04;             // 0x04  type-specific state (passed to the handlers)
     s32 unk08;             // 0x08  ride effect node/id
     s32 unk0C;             // 0x0C
-    u8  pad10[0x14 - 0x10];
+    s32 unk10;             // 0x10
     f32 unk14;             // 0x14
     s32 lastPart;          // 0x18  part that broke most recently
     f32 value[19];         // 0x1C  part health [0..3], cooldowns [4..7],
@@ -161,27 +164,34 @@ struct RideBehaviour {
 
 // Object at RideActor::state; it also holds the animation bank/set ids.
 struct RideState {
-    u8  pad00[0x14];
+    u8  pad00[0x8];
+    f32 maxPitch;          // 0x08: limit of the pitch at owner +0x24C
+    u8  pad0C[0x14 - 0xC];
     u32 unk14;             // 0x14  animation bank id
     u8  pad18[0x1C - 0x18];
     u32 unk1C;             // 0x1C  animation set id
     u8  pad20[0x30 - 0x20];
     u32 unk30;             // 0x30
+    u8  pad34[0xC0 - 0x34];
+    f32 turnRate;          // 0xC0: fastest turn, per second
 };
 
 // Host-ride actor. Every gap is padded to keep the retail offsets.
 struct RideActor {
     u8  pad000[0x024];
-    u8  unk024[0x14];      // 0x024  transform/target passed to fn_8016F120
+    IVec3 cell;            // 0x024  fixed-point position (also passed to fn_8016F120)
+    u8  pad030[0x38 - 0x30];
     s32 unk038;            // 0x038  entity id
-    u8  pad03C[0xC4 - 0x03C];
+    u8  pad03C[0x84 - 0x03C];
+    Vec3 pos;              // 0x084  float world position
+    u8  pad090[0xC4 - 0x090];
     RideState* state;      // 0x0C4
     u8  pad0C8[0xCC - 0x0C8];
     s32 model;             // 0x0CC  model instance
     s32 unk0D0;            // 0x0D0
     s32 unk0D4;            // 0x0D4
     u8  pad0D8[0x0F0 - 0x0D8];
-    s32 unk0F0;            // 0x0F0
+    RideAnim* unk0F0;      // 0x0F0  model bone block
     u8  pad0F4[0x10C - 0x0F4];
     void (*unk10C)(void*); // 0x10C  per-type range field reset callback
     s32 unk110;            // 0x110
@@ -193,7 +203,10 @@ struct RideActor {
     f32 unk13C;            // 0x13C
     u8  pad140[0x220 - 0x140];
     s32 unk220;            // 0x220
-    u8  pad224[0x26C - 0x224];
+    u8  pad224[0x240 - 0x224];
+    Vec3 moveDir;          // 0x240
+    Vec3 rot;              // 0x24C  pitch, roll, yaw in radians
+    u8  pad258[0x26C - 0x258];
     s32 unk26C;            // 0x26C
     u8  unk270[0x288 - 0x270];  // 0x270  condition/flag block
     s32 unk288;                 // 0x288  ride link word (0 = no ride target)
@@ -202,6 +215,15 @@ struct RideActor {
     u8  unk5F4[0x894 - 0x5F4];  // 0x5F4  rest of the condition/flag block
     u8  stream[0x904 - 0x894];  // 0x894  ride state stream object
     f32 unk904;                 // 0x904
+    u8  pad908[0x920 - 0x908];
+    s16 unk920;                 // 0x920
+    s16 unk922;                 // 0x922: the frame the model is moved on is unk920 - 1
+};
+
+// The condition block at +0x270 also holds the steering input.
+struct RideInput {
+    u8  pad00[0x14];
+    f32 yaw;                    // 0x14
 };
 
 // Event structure handed to the actor's message handler.
@@ -263,7 +285,7 @@ int RideEventHandler(int msg, void* argp)
         a->unk13C = 0.0f;
         int h = fn_800AFD20(a);
         int anim = ModelAnimate(a->model, 0, 0);
-        int r = fn_8003A1F0(h, a->unk0F0, anim);
+        int r = fn_8003A1F0(h, (u32)a->unk0F0, anim);
         fn_8003F15C(1.0f, h, r, a->unk0D0, &e->unk10, 0);
         return 1;
     }
@@ -312,7 +334,7 @@ int RideEventHandler(int msg, void* argp)
             if (beh->value[11] > 0.0f) {
                 ModelNodeSetup(a->model, lbl_803C560C[3], 1, 1);
             }
-            fn_8016F120(lbl_804D3D18, a->unk024);
+            fn_8016F120(lbl_804D3D18, &a->cell);
             break;
         case 0x1B83833F:
             if ((fn_8008DCDC(a->unk0D4, 0, 0, 0) & 0x10) != 0) {
@@ -450,7 +472,7 @@ int RideApplyDamage(void* argp)
                 ActorPlayAnim(a->unk038, 0xAE7A5E2B, e->ref.u);
             }
         }
-        fn_8016F120(lbl_804D3D10, a->unk024);
+        fn_8016F120(lbl_804D3D10, &a->cell);
         return 1;
     }
 
@@ -474,7 +496,7 @@ int RideApplyDamage(void* argp)
         return 1;
     }
 
-    fn_8016F120(lbl_804D3D14, a->unk024);
+    fn_8016F120(lbl_804D3D14, &a->cell);
     e->unk58 = 1;
     return 1;
 }
@@ -1044,9 +1066,177 @@ int RideEnterIdleType(void* argp)
     return 1;
 }
 
-// Per-frame ride pose/physics update. It advances the rider's transform from
-// the animation delta, applies the slope/elevation forces and writes the
-// resulting bone matrix back to the model. Called from the actor tick paths.
-// TODO RideHostUpdate (0x924 bytes): the DeepSeek draft did not compile (unknown RideActor fields); the
-// empty body keeps the file building (unit is NonMatching).
-void RideHostUpdate(void* argp);
+// The step limiters of RideHostUpdate: retail uses the same branch shape for the blend factor and the pitch,
+// in both halves of the function.
+static inline f32 RideClamp(f32 v, f32 lo, f32 hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+// Per-frame ride pose/physics update: turns by the steering input, follows the animation and writes the
+// resulting matrix back to the model.
+void RideHostUpdate(void* argp) {
+    RideActor* a = (RideActor*)argp;
+    RideBehaviour* beh = a->behaviour;
+
+    if (a->unk0F0 != 0) {
+        PlaceF place;
+        Vec3 face;
+        Vec3 vel;
+
+        fn_800913EC(a->unk0D4, &vel, a->unk138);
+        if (a->unk922 == a->unk920 - 1) {
+            int frame = ModelAnimate(a->model, (char*)a->unk0F0, 1);
+
+            AnimApply(a->unk0D4, (char*)a->unk0F0, frame, a->unk0D0);
+        }
+        if (!HasCondition(a->unk270, 0xD) && !HasCondition(a->unk270, 0xC)) {
+            PlaceF turn;
+
+            if (a->unk922 == a->unk920 - 1) {
+                f32 height = fn_800CC2D0(a, 0, &beh->unk0C, &beh->unk10);
+
+                if (height != -999999.0f) {
+                    a->pos.z = height + (a->unk0F0)->unk18;
+                }
+            }
+            a->cell.z = a->pos.z;
+            RideAnim* anim = a->unk0F0;
+            anim->unk10 = 0.0f;
+            anim->unk14 = 0.0f;
+            anim->unk18 = 0.0f;
+
+            f32 yaw = ((RideInput*)a->unk270)->yaw;
+            f32 blend = RideClamp((__fabsf(yaw) - lbl_804D3CF4) / (lbl_804D3CF8 - lbl_804D3CF4), 0.0f, 1.0f);
+            f32 rate = blend * (a->state->turnRate - lbl_804D3CF0) + lbl_804D3CF0;
+
+            if (yaw > 1.1920929e-7f) {
+                f32 step = rate * a->unk138 / 1000.0f;
+                step = step < yaw ? step : yaw;
+                a->rot.z += step;
+            } else if (yaw < -1.1920929e-7f) {
+                f32 step = -(rate * a->unk138 / 1000.0f);
+                step = step > yaw ? step : yaw;
+                a->rot.z += step;
+            }
+            f32 limit = a->state->maxPitch;
+            a->rot.x = RideClamp(a->rot.x, -limit, limit);
+            if (HasCondition(a->unk270, 0)) {
+                f32 perSecond;
+
+                ActorGetMatrix((Mtx34*)&turn, (Actor*)a);
+                fn_800A0168(&turn, &turn);
+                fn_800A0030(&vel, &turn, &vel);
+                a->moveDir.x = vel.x;
+                a->moveDir.y = vel.y;
+                a->moveDir.z = vel.z;
+                a->moveDir.z = 0.0f;
+                perSecond = 1000.0f / a->unk138;
+                a->moveDir.x *= perSecond;
+                a->moveDir.y *= perSecond;
+                a->moveDir.z *= perSecond;
+            }
+            f32 speed = fn_800E1020(&a->moveDir);
+            fn_8016D4EC(&a->moveDir, &a->rot);
+            fn_800E1098(&a->moveDir, &a->moveDir, speed);
+            EulerNormalize(&a->rot, &a->rot);
+            Vec3Set(&face, a->rot.z, 0.0f, 0.0f);
+            EulerNormalize(&face, &face);
+            MtxSetEuler((Mtx34*)&place, &face);
+            place.pos.x = a->cell.x;
+            place.pos.y = a->cell.y;
+            place.pos.z = a->cell.z;
+            PlacementToMatrix((Mtx34*)a, &place);
+            ActorGetMatrix((Mtx34*)&turn, (Actor*)a);
+            fn_800A0168(&turn, &turn);
+            vel.y = 0.0f;
+            vel.z = 0.0f;
+            fn_800A0030(&vel, &turn, &vel);
+            place.pos.x += vel.x;
+            place.pos.y += vel.y;
+            place.pos.z += vel.z;
+            if (a->unk922 == a->unk920 - 1) {
+                ModelSetMatrix(a->model, (Mtx34*)&place, (char*)a->unk0F0);
+            }
+        } else if (HasCondition(a->unk270, 0xC)) {
+            if (a->unk922 == a->unk920 - 1) {
+                fn_800CC2D0(a, 1, &beh->unk0C, &beh->unk10);
+            }
+            if (fn_8008EA9C(a->unk0D4, 0)) {
+                if (HasCondition(a->unk270, 0xC)) {
+                    BoneGetMatrix((Mtx34*)&place, (void*)a->unk0F0);
+                    MtxGetEuler(&a->rot, (Mtx34*)&place);
+                    PlacementToMatrix((Mtx34*)a, &place);
+                    RideAnim* anim = a->unk0F0;
+                    a->pos.x = anim->unk10;
+                    a->pos.y = anim->unk14;
+                    a->pos.z = anim->unk18;
+                    anim = a->unk0F0;
+                    a->cell.x = anim->unk10;
+                    a->cell.y = anim->unk14;
+                    a->cell.z = anim->unk18;
+                } else {
+                    Vec3Set(&face, a->rot.z, 0.0f, 0.0f);
+                    EulerNormalize(&face, &face);
+                    MtxSetEuler((Mtx34*)&place, &face);
+                    place.pos.x = a->cell.x;
+                    place.pos.y = a->cell.y;
+                    place.pos.z = a->cell.z;
+                    PlacementToMatrix((Mtx34*)a, &place);
+                }
+            }
+            if (a->unk922 == a->unk920 - 1) {
+                ModelSetMatrix(a->model, 0, (char*)a->unk0F0);
+            }
+        } else {
+            PlaceF turn2;
+
+            a->rot.x = 0.0f;
+            if (a->unk922 == a->unk920 - 1) {
+                f32 height = fn_800CC2D0(a, 0, &beh->unk0C, &beh->unk10);
+
+                if (height != -999999.0f) {
+                    a->pos.z = height + (a->unk0F0)->unk18;
+                    (a->unk0F0)->unk18 = 0.0f;
+                }
+            }
+            a->cell.z = a->pos.z;
+
+            f32 yaw = ((RideInput*)a->unk270)->yaw;
+            f32 blend = RideClamp((__fabsf(yaw) - lbl_804D3CF4) / (lbl_804D3CF8 - lbl_804D3CF4), 0.0f, 1.0f);
+            f32 rate = blend * (a->state->turnRate - lbl_804D3CF0) + lbl_804D3CF0;
+
+            if (yaw > 1.1920929e-7f) {
+                f32 step = rate * a->unk138 / 1000.0f;
+                step = step < yaw ? step : yaw;
+                a->rot.z += step;
+            } else if (yaw < -1.1920929e-7f) {
+                f32 step = -(rate * a->unk138 / 1000.0f);
+                step = step > yaw ? step : yaw;
+                a->rot.z += step;
+            }
+            f32 limit = a->state->maxPitch;
+            a->rot.x = RideClamp(a->rot.x, -limit, limit);
+            ActorGetMatrix((Mtx34*)&turn2, (Actor*)a);
+            fn_800A0168(&turn2, &turn2);
+            fn_800A0030(&vel, &turn2, &vel);
+            a->pos.x += vel.x;
+            a->pos.y += vel.y;
+            a->pos.z += vel.z;
+            a->cell.x = a->pos.x;
+            a->cell.y = a->pos.y;
+            a->cell.z = a->pos.z;
+            RideAnim* anim = a->unk0F0;
+            anim->unk10 = 0.0f;
+            anim->unk14 = 0.0f;
+            anim->unk18 = 0.0f;
+            Vec3Set(&face, a->rot.z, 0.0f, 0.0f);
+            EulerNormalize(&face, &face);
+            MtxSetEuler((Mtx34*)&place, &face);
+            place.pos.x = a->cell.x;
+            place.pos.y = a->cell.y;
+            place.pos.z = a->cell.z;
+            PlacementToMatrix((Mtx34*)a, &place);
+            ModelSetMatrix(a->model, (Mtx34*)&place, (char*)a->unk0F0);
+        }
+    }
+}
