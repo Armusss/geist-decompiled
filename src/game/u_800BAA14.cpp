@@ -508,6 +508,52 @@ extern "C" int fn_800BAFF8(Actor* actor, Vec3* dir, int leg, int edge, Vec3* out
     return 0;
 }
 
+// Asks the actor behind `target` (message 0x41E) for the handle stored under a name hash.
+static inline int NavQueryName(int* out, int target, unsigned long hash) {
+    QueryMsg q;
+    q.hash = hash;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    int ok = SendMsg(target, 0x41E, &q);
+    *out = *(int*)&q.result;
+    return ok;
+}
+
+// NavSweep: whether the segment crosses an outline of the route. The links the actor and its owner are about to go
+// through are left out.
+extern "C" int fn_800BB218(Actor* actor, int route, Vec3* from, Vec3* to, Actor* self, float* t, int* leg, int* edge,
+                           float radius) {
+    RouteInfo* info;
+    RouteLink* own;
+    RouteLink* other = 0;
+    int owner;
+    if (route != -1) {
+        info = gRouteList[route];
+        if (actor != 0) {
+            if (actor->navPathIndex != -1) {
+                own = (RouteLink*)actor->query.pathArgs[actor->navPathIndex];
+            } else {
+                own = 0;
+            }
+        } else {
+            own = 0;
+        }
+        if (NavQueryName(&owner, actor->handle, 0x1C1A4CC9) != 0 && owner != -1 && (int)((u32)owner >> 24) == 0x13) {
+            MsgResult reply;
+            if (SendMsg(owner, 0x400, &reply) != 0) {
+                Actor* target = (Actor*)reply.p;
+                if (target != 0 && target->navPathIndex != -1) {
+                    other = (RouteLink*)target->query.pathArgs[target->navPathIndex];
+                }
+            }
+        }
+        if (fn_800C30FC(info, own, other, from, to, t, leg, edge, radius) != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 // RouteScan: inline copy of the route search used by NavUpdateRoute, fn_800BC5E4 and fn_800BCE68.
 static inline int RouteScan(Vec3* pos) {
     Vec3 p;
@@ -1656,10 +1702,6 @@ int NavUpdateRoute(void* owner) {
 void NavNop() {
 }
 
-// TODO (not drafted yet, 0x188 bytes at 0x800BB218): sweep a segment against the route geometry
-extern "C" int fn_800BB218(Actor* actor, int route, Vec3* from, Vec3* to, Actor* self, float* t, int* leg, int* edge,
-                           float radius);
-
 // NavReplan: search a route for the actor with a caller-supplied goal test and build its waypoint list.
 extern "C" void fn_800BDA0C(void* owner, int (*test)(int, int, void*), void* arg) {
     Actor* actor;
@@ -2607,17 +2649,6 @@ extern "C" void fn_800C2514(Vec3* from, Vec3* to) {
 #define NAV_MIN(a, b) ((a) < (b) ? (a) : (b))
 #define NAV_MAX(a, b) ((a) > (b) ? (a) : (b))
 #define NAV_ABS(x) ((x) < 0.0f ? -(x) : (x))
-
-// Asks the actor behind `target` (message 0x41E) for the handle stored under a name hash.
-static inline int NavQueryName(int* out, int target, unsigned long hash) {
-    QueryMsg q;
-    *(int*)&q.result = 0;
-    q.hash = hash;
-    q.unk8 = 0;
-    int ok = SendMsg(target, 0x41E, &q);
-    *out = *(int*)&q.result;
-    return ok;
-}
 
 // NavNextEdge: step round the leg's outline from `edge` until the point that goes round an edge is on a route and
 // can be walked to; -1 when the walk comes back to the start.
