@@ -701,13 +701,20 @@ static inline int ExtrasGateFor(u32 table, u32 key, int i) {
 // Pages of the extras list menu (movies, music, concept art).  Each moves the highlight with
 // the pad skipping locked rows, starts the preview model of the chosen entry and shows it.
 
-// Last entry at or below i that has no data record but passes a level gate, -1 if none. Retail joins the found and
-// not-found paths the way an inlined function with two returns does.
+// Finds the first entry at or below i that has no data record: its index if a level gate lists it, else -1. Retail
+// joins the paths the way an inlined function with several returns does.
 static inline int ExtrasFindGatedBelow(u32 table, u32 key, int i) {
     for (; i > -1; i--) {
         const char* data;
-        if (((data = VarObjData(table, i)) == NULL || *data == 0) && ExtrasGateFor(table, key, i) != -1) {
-            return i;
+        if ((data = VarObjData(table, i)) == NULL || *data == 0) {
+            int ev = GameEvent(0xBAA22E62, Fn800DF3B8(table, i, key));
+            int k;
+            for (k = 0; k < 13; k++) {
+                if (ev == (int)gLevelGates[k].event && k < gProgressLevel + 1) {
+                    return i;
+                }
+            }
+            return -1;
         }
     }
     return -1;
