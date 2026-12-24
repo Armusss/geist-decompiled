@@ -10,7 +10,7 @@ typedef signed int s32;
 
 // From a shared header: names of the ghost actions (the table itself is unused here).
 static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN", "",
 };
 
 extern u8 __upper_map[];
@@ -65,125 +65,120 @@ u32 GeistA28A4DogFetchPickState(int actor);
 String operator+(const String& a, const String& b); // 0x800225C8
 
 // Message handler for the actor this unit belongs to.
+// Payload of the 0x400 state query the handler sends to its own actor.
+struct GeistA28A4QueryMsg {
+    int actor;
+    int owner;
+    int unk08[4];
+    int flags; // 0x18
+    int unk1C;
+};
+
 int u801A28A4MsgHandler(int msg, int* p)
 {
-    if (msg == 0x41D) {
-        u8* state = (u8*)*(int*)(p[0] + 0x130);
-        if (fn_80019F88(p) != 0)
-            return 1;
-        if (p[1] != 0x2DD2C39C) {
-            if (p[1] < 0x2DD2C39C && p[1] == 0x1EFEB8) {
-                if (p[3] == 0)
-                    state[0x15] &= ~2;
-                else
-                    state[0x15] |= 2;
-                state[0x15] |= 1;
-                return 0;
-            }
-            return 0;
-        }
-        *(int*)(state + 0x10) = p[3];
-        state[0x15] |= 1;
-        return 1;
-    }
-
-    if (msg >= 0x41D) {
-        if (msg == 0xC14)
-            return GeistA28A4SplineDebugMsg(p);
-        if (msg < 0xC14) {
-            if (msg < 0x41F) {
-                u8* state;
-                if (p[1] != (int)0xAD8576FA)
-                    return 0;
-                state = (u8*)*(int*)(p[0] + 0x130);
-                String first(lbl_803AAA08[state[0x14]].name);
-                String second("\n");
-                const String& joined = first + second;
-                fn_8028C188(&p[3], joined.mData, joined.mLength);
-                return 0;
-            }
-            return 0;
-        }
-        if (msg == 0x1800) {
-            int actor = p[0];
-            if (*(char*)(*(int*)(actor + 0x130) + 0x14) == 0x0A) {
-                int buf[8];
-                fn_800050B4(buf, 0, 0x20);
-                if (fn_800265D4(p[1], 0x400, buf) != 0 && buf[0] != 0) {
-                    fn_800A78A0(actor + 0x270, buf[0]);
-                    fn_800BC56C(actor, buf[0]);
-                    *(int*)(actor + 0x224) = p[3];
-                    *(int*)(actor + 0x228) = p[4];
-                }
-                return 1;
-            }
-            return 0;
-        }
-        return 0;
-    }
-
-    if (msg == 0x408)
-        return 0;
-    if (msg >= 0x408) {
-        if (msg == 0x40A) {
-            int actor = p[0];
-            int arg[2];
-            int flags;
-            u32 hash;
-            arg[0] = actor;
-            arg[1] = fn_800A3A40(actor);
-            (*(void (**)(int, void*))(*(int*)actor + 0x30))(0x400, arg);
-            hash = StrHash("QUERY", p[2]);
-            if (fn_800C5654(fn_800A3A40(actor), hash, p[1]) != 0) {
-                p[3] = 0;
-                return 1;
-            }
-            if (fn_800A7B78(actor + 0x270, 0xB) != 0)
-                return 1;
-            if (0.0f < *(float*)(actor + 0x904)) {
-                flags = 0;
-                if (p[2] == 0x3CA34BD6 && (flags & 1) == 0) {
-                    p[3] = 0x1379C466;
-                    return 1;
-                }
-                if (p[2] == 0x7C44EC3D && (flags & 1) == 0 && fn_80049940() != 0) {
-                    p[3] = (int)0xA53F7E23;
-                    return 1;
-                }
-            }
-            return 0;
-        }
-        if (msg < 0x40A) {
-            int actor = p[0];
-            u8* state = (u8*)*(int*)(actor + 0x130);
-            if (0.0f <= *(float*)(state + 0xC)) {
-                fn_800A7B08(actor + 0x270, 4, 0);
-            } else {
-                fn_800A7A54(actor + 0x270, 0x12, 1);
-                fn_800A78A0(actor + 0x270, p[1]);
-                fn_800A7B08(actor + 0x270, 4, 1);
-                *(float*)(state + 0xC) = 60000.0f;
-            }
-            return 0;
-        }
-        return 0;
-    }
-
-    if (msg == 0x400) {
+    switch (msg) {
+    case 0x400: {
         int actor = p[0];
-        float v;
         p[1] = *(int*)(actor + 0x38);
-        p[3] = (0.0f < *(float*)(actor + 0x904));
-        v = 1.0f;
-        ((float*)p)[4] = v;
-        ((float*)p)[5] = v;
+        p[3] = *(float*)(actor + 0x904) > 0.0f ? 1 : 0;
+        ((float*)p)[4] = 1.0f;
+        ((float*)p)[5] = 1.0f;
         p[6] = 2;
         p[7] = 0;
         return 1;
     }
-    if (msg > 0x406) {
+    case 0x41E: {
+        u8* state = (u8*)*(int*)(p[0] + 0x130);
+        switch (p[1]) {
+        case (int)0xAD8576FA: {
+            String first(lbl_803AAA08[state[0x14]].name);
+            String second("\n");
+            const String& joined = first + second;
+            fn_8028C188(&p[3], joined.mData, joined.mLength);
+            return 0;
+        }
+        }
+        return 0;
+    }
+    case 0x41D: {
+        u8* state = (u8*)*(int*)(p[0] + 0x130);
+        if (fn_80019F88(p) != 0)
+            return 1;
+        switch (p[1]) {
+        case 0x1EFEB8:
+            if (p[3] != 0)
+                state[0x15] |= 2;
+            else
+                state[0x15] &= ~2;
+            state[0x15] |= 1;
+            return 0;
+        case 0x2DD2C39C:
+            *(int*)(state + 0x10) = p[3];
+            state[0x15] |= 1;
+            return 1;
+        }
+        return 0;
+    }
+    case 0x407:
         *(u8*)(*(int*)(p[0] + 0x130) + 0x15) |= 1;
         return 0;
+    case 0x40A: {
+        int actor = p[0];
+        GeistA28A4QueryMsg arg;
+        u32 hash;
+        arg.actor = actor;
+        arg.owner = fn_800A3A40(actor);
+        (*(void (**)(int, void*))(p[0] + 0x30))(0x400, &arg);
+        hash = StrHash("QUERY", p[2]);
+        if (fn_800C5654(fn_800A3A40(actor), hash, p[1]) != 0) {
+            p[3] = 0;
+            return 1;
+        }
+        if (fn_800A7B78(actor + 0x270, 0xB) != 0)
+            return 1;
+        if (*(float*)(actor + 0x904) > 0.0f) {
+            if (p[2] == 0x3CA34BD6 && (arg.flags & 1) == 0) {
+                p[3] = 0x1379C466;
+                return 1;
+            }
+            if (p[2] == 0x7C44EC3D && (arg.flags & 1) == 0 && fn_80049940() != 0) {
+                p[3] = (int)0xA53F7E23;
+                return 1;
+            }
+        }
+        return 0;
+    }
+    case 0x409: {
+        int actor = p[0];
+        u8* state = (u8*)*(int*)(actor + 0x130);
+        int target = p[1];
+        if (*(float*)(state + 0xC) < 0.0f) {
+            fn_800A7A54(actor + 0x270, 0x12, 1);
+            fn_800A78A0(actor + 0x270, target);
+            fn_800A7B08(actor + 0x270, 4, 1);
+            *(float*)(state + 0xC) = 60000.0f;
+        } else {
+            fn_800A7B08(actor + 0x270, 4, 0);
+        }
+        return 0;
+    }
+    case 0xC14:
+        return GeistA28A4SplineDebugMsg(p);
+    case 0x1800: {
+        int actor = p[0];
+        if (*(u8*)(*(int*)(actor + 0x130) + 0x14) == 0x0A) {
+            u32 buf[8];
+            fn_800050B4(buf, 0, 0x20);
+            if (fn_800265D4(p[1], 0x400, buf) != 0 && buf[0] != 0) {
+                fn_800A78A0(actor + 0x270, buf[0]);
+                fn_800BC56C(actor, buf[0]);
+                *(int*)(actor + 0x224) = p[3];
+                *(int*)(actor + 0x228) = p[4];
+            }
+            return 1;
+        }
+        return 0;
+    }
     }
     return 0;
 }
