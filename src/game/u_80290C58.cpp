@@ -540,9 +540,8 @@ int HostAppearUpdate(void* owner)
 
 // Helpers used by the carrier's lunge state (still fn_/lbl_ placeholders).
 extern "C" int  fn_800BAF40(void* owner);
-extern "C" int  fn_800BB218(float speed, void* owner, int filter, float* origin,
-                            float* direction, void* context, float* outScale,
-                            int* outA, int* outB);
+extern "C" int  fn_800BB218(void* owner, int filter, float* origin, float* direction, void* context,
+                            float* outScale, int* outA, int* outB, float speed);
 extern "C" void fn_800BC5A8(void* owner, float* position);
 extern "C" void fn_800E1098(float length, float* direction, float* out);
 extern "C" void FollowGetTargetPos(void* state, float* out);
@@ -592,8 +591,8 @@ int HostLungeUpdate(void* owner)
                 target[1] = target[1] + direction[1];
                 target[2] = target[2] + direction[2];
                 ConditionUpdateBit(host->field270, 4, 0);
-                if (fn_800BB218(host->f900, host, host->i2c4, &host->x84,
-                                target, host, &scale, &outA, &outB) != 0) {
+                if (fn_800BB218(host, host->i2c4, &host->x84,
+                                target, host, &scale, &outA, &outB, host->f900) != 0) {
                     scale = lbl_804DA620 * scale;
                     target[0] = (target[0] - host->x84) * scale + host->x84;
                     target[1] = (target[1] - host->y88) * scale + host->y88;
@@ -1812,8 +1811,8 @@ int HostFollowLineCarryUpdate(void* owner)
         float scale;
         int outA;
         int outB;
-        if (fn_800BB218(host->f900, host, host->i2c4, &host->x84,
-                        (float*)&position, host, &scale, &outA, &outB) != 0) {
+        if (fn_800BB218(host, host->i2c4, &host->x84,
+                        (float*)&position, host, &scale, &outA, &outB, host->f900) != 0) {
             float norm = fn_800E1020(&offset);
             fn_800BAFF8(host, (float*)&offset, outA, outB, (float*)&position,
                         scale, norm * (lbl_804DA5F0 - scale));
@@ -1928,8 +1927,8 @@ int HostRecoilAction(void* owner)
         float scale;
         int outA;
         int outB;
-        if (fn_800BB218(host->f900, host, host->i2c4, &host->x84,
-                        (float*)&position, host, &scale, &outA, &outB) != 0) {
+        if (fn_800BB218(host, host->i2c4, &host->x84,
+                        (float*)&position, host, &scale, &outA, &outB, host->f900) != 0) {
             float norm = fn_800E1020(&offset);
             fn_800BAFF8(host, (float*)&offset, outA, outB, (float*)&position,
                         scale, norm * (lbl_804DA5F0 - scale));
