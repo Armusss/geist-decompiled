@@ -1626,12 +1626,13 @@ static inline u32 FxReadStreamIndex(const u8* p)
 int FxDrawStrip(void* owner, void* data)
 {
     FxStripDraw* strip = (FxStripDraw*)data;
-    int total = strip->count * 13;
+    int total;
     int i;
 
     GfxSetVtxDesc(1);
     GXBegin((strip->flags & 1) ? GX_TRIANGLES : GX_TRIANGLESTRIP, GX_VTXFMT1,
             (u16)strip->count);
+    total = strip->count * 13;
     if (0.0f == lbl_804D2A18) {
         for (i = 0; i < total; i += 13) {
             u8* rec = strip->stream + i + 0xb;
@@ -1656,11 +1657,6 @@ int FxDrawStrip(void* owner, void* data)
         for (i = 0; i < total; i += 13) {
             u8* rec = strip->stream + i + 0xb;
             f32* p0 = (f32*)(strip->positions + FxReadStreamIndex(rec + 1) * 0xc);
-            f32* p1 = (f32*)(strip->vectors + FxReadStreamIndex(rec + 3) * 0xc);
-            f32* p2 = (f32*)(strip->vectors + FxReadStreamIndex(rec + 5) * 0xc);
-            f32* p3 = (f32*)(strip->vectors + FxReadStreamIndex(rec + 7) * 0xc);
-            u8* col = strip->colors + FxReadStreamIndex(rec + 9) * 4;
-            s16* uv = (s16*)(strip->texcoords + FxReadStreamIndex(rec + 11) * 4);
             float d0;
             float d1;
             float d2;
@@ -1676,6 +1672,12 @@ int FxDrawStrip(void* owner, void* data)
                     ((0.25f * d0 + 0.5f) *
                      (0.25f * d1 + 0.5f) *
                      (0.25f * d2 + 0.5f))) + 0x7f);
+
+            f32* p1 = (f32*)(strip->vectors + FxReadStreamIndex(rec + 3) * 0xc);
+            f32* p2 = (f32*)(strip->vectors + FxReadStreamIndex(rec + 5) * 0xc);
+            f32* p3 = (f32*)(strip->vectors + FxReadStreamIndex(rec + 7) * 0xc);
+            u8* col = strip->colors + FxReadStreamIndex(rec + 9) * 4;
+            s16* uv = (s16*)(strip->texcoords + FxReadStreamIndex(rec + 11) * 4);
 
             GXWGFifo.u8 = rec[0];
             GXPosition3f32(p0[0] + d0, p0[1] + d1, p0[2] + d2);
