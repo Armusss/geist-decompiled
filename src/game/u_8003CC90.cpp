@@ -1,9 +1,9 @@
 // u_8003CC90.cpp: model table (0x8003CC90-0x800448D0).
 // The model counterpart of the texture table in u_8000F2F0.cpp: entries of 0x68 bytes with a list
 // of texture ids and a disc streaming slot, load / free / prefetch by id, plus the larger model
-// loading, bone and instance code that follows.  Only the small id and bookkeeping functions are
-// drafted so far; the rest are declared with TODO comments.
-// Names are descriptive guesses; unmatched against retail so far.
+// loading, bone, instance and drawing code that follows.  Every function is written; the larger drawing
+// functions do not match retail yet.
+// Names are descriptive guesses.
 
 #include <dolphin/gx.h>
 #include "game/types.h"
