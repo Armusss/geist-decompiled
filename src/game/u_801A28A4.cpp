@@ -827,7 +827,7 @@ int GeistA28A4FollowTargetRangeCheck(int actor)
 {
     int target = FollowGetTargetObj((void*)(actor + 0x270));
 
-    if (GeistA28A4RefreshFollowSlot(actor)) {
+    if (GeistA28A4RefreshFollowSlot(actor) > 0) {
         if (ConditionGetOwner((void*)(actor + 0x270)) == 2) {
             target = FollowGetTargetObj((void*)(actor + 0x270));
             fn_800BC56C(actor, target);
@@ -835,11 +835,11 @@ int GeistA28A4FollowTargetRangeCheck(int actor)
             FollowSetTargetObj((void*)(actor + 0x270), (void*)target);
         }
     }
-    if (target == 0)
+    if ((void*)target == 0)
         return 1;
     {
         float value = OwnerValue((Owner*)actor, (void*)target);
-        float range = (float)*(u32*)(*(int*)(actor + 0xc4) + 0xcc);
+        float range = (float)*(int*)(*(int*)(actor + 0xc4) + 0xcc);
 
         return value >= range;
     }
