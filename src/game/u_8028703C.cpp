@@ -135,17 +135,23 @@ void AramTransferPage(u32 addr)
     }
 }
 
+// Retail calls this out of line from AramMapVirtualRange.
+#pragma auto_inline off
 // Reads the pending page count of the last ARAM transfer.
 u32 AramGetPendingPageCount(void)
 {
     return lbl_804D3798;
 }
+#pragma auto_inline on
 
+// Retail calls this out of line from AramMapVirtualRange.
+#pragma auto_inline off
 // Reads the ARAM manager's current page state.
 u32 AramGetPageState(void)
 {
     return lbl_804D5660;
 }
+#pragma auto_inline on
 
 // AramGetTransferState: returns the ARAM transfer state word polled by the
 // audio driver. Kept under its placeholder name because u_80285ACC.cpp calls it.
