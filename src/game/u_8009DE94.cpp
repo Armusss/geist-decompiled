@@ -214,34 +214,40 @@ void BasisFromVecs(float* out, Vec3* right, Vec3* up, Vec3* fwd)
     out[8] = c.z;
 }
 
+// Cross product of two Q12 vectors, rounded.
+static inline void Q12Cross(int* out, const int* a, const int* b)
+{
+    out[0] = (0x800 + a[1] * b[2] - a[2] * b[1]) / 0x1000;
+    out[1] = (0x800 + a[2] * b[0] - a[0] * b[2]) / 0x1000;
+    out[2] = (0x800 + a[0] * b[1] - a[1] * b[0]) / 0x1000;
+}
+
 // Fill a 9-word Q12 basis from one input axis: the axis itself in words 3..5,
 // a perpendicular axis in words 0..2 and their cross product in words 6..8.
 // fn_8009EC5C
-extern "C" void fn_8009EC5C(int* out)
+extern "C" void fn_8009EC5C(int* out, int* in)
 {
-    int a[3];
     int b[3];
+    int a[3];
 
-    fn_800E0CB8(a);
+    fn_800E0CB8(a, in);
     out[3] = a[0];
     out[4] = a[1];
     out[5] = a[2];
-    if (a[1] == 0 && a[0] == 0) {
-        b[0] = 0x1000;
-        b[1] = 0;
-        b[2] = 0;
-    } else {
+    if (a[1] | a[0]) {
         b[0] = a[1];
         b[1] = -a[0];
         b[2] = 0;
         fn_800E0CB8(b, b);
+    } else {
+        b[0] = 0x1000;
+        b[1] = 0;
+        b[2] = 0;
     }
     out[0] = b[0];
     out[1] = b[1];
     out[2] = b[2];
-    out[6] = (b[1] * a[2] + 0x800 - b[2] * a[1]) / 0x1000;
-    out[7] = (b[2] * a[0] + 0x800 - b[0] * a[2]) / 0x1000;
-    out[8] = (b[0] * a[1] + 0x800 - b[1] * a[0]) / 0x1000;
+    Q12Cross(&out[6], b, a);
 }
 
 // Retail calls this from fn_800A5558 (bl, not expanded), so it is not an auto-inline candidate there.
@@ -356,11 +362,17 @@ extern "C" void fn_8009F190(int* angles, const int* mtx)
     }
 }
 
+// Fixed-point 3x4 matrix.
+struct IntMtx34 {
+    int m[12];
+};
+
 // Multiply two Q12 3x3 rotation matrices (row-major) with rounded division by
 // 4096. The destination's translation words are read first and written back
 // unchanged, so the rotation part can be rebuilt in place.
 void MtxMulQ12(int* out, int* a, int* b)
 {
+    IntMtx34 product;
     int a0 = a[0], a1 = a[1], a2 = a[2];
     int a3 = a[3], a4 = a[4], a5 = a[5];
     int a6 = a[6], a7 = a[7], a8 = a[8];
@@ -369,15 +381,16 @@ void MtxMulQ12(int* out, int* a, int* b)
     int b6 = b[6], b7 = b[7], b8 = b[8];
     int m9 = out[9], m10 = out[10], m11 = out[11];
 
-    out[0] = (a0 * b0 + a1 * b3 + a2 * b6 + 0x800) / 0x1000;
-    out[1] = (a0 * b1 + a1 * b4 + a2 * b7 + 0x800) / 0x1000;
-    out[2] = (a0 * b2 + a1 * b5 + a2 * b8 + 0x800) / 0x1000;
-    out[3] = (a3 * b0 + a4 * b3 + a5 * b6 + 0x800) / 0x1000;
-    out[4] = (a3 * b1 + a4 * b4 + a5 * b7 + 0x800) / 0x1000;
-    out[5] = (a3 * b2 + a4 * b5 + a5 * b8 + 0x800) / 0x1000;
-    out[6] = (a6 * b0 + a7 * b3 + a8 * b6 + 0x800) / 0x1000;
-    out[7] = (a6 * b1 + a7 * b4 + a8 * b7 + 0x800) / 0x1000;
-    out[8] = (a6 * b2 + a7 * b5 + a8 * b8 + 0x800) / 0x1000;
+    product.m[0] = (0x800 + a0 * b0 + a1 * b3 + a2 * b6) / 0x1000;
+    product.m[1] = (0x800 + a0 * b1 + a1 * b4 + a2 * b7) / 0x1000;
+    product.m[2] = (0x800 + a0 * b2 + a1 * b5 + a2 * b8) / 0x1000;
+    product.m[3] = (0x800 + a3 * b0 + a4 * b3 + a5 * b6) / 0x1000;
+    product.m[4] = (0x800 + a3 * b1 + a4 * b4 + a5 * b7) / 0x1000;
+    product.m[5] = (0x800 + a3 * b2 + a4 * b5 + a5 * b8) / 0x1000;
+    product.m[6] = (0x800 + a6 * b0 + a7 * b3 + a8 * b6) / 0x1000;
+    product.m[7] = (0x800 + a6 * b1 + a7 * b4 + a8 * b7) / 0x1000;
+    product.m[8] = (0x800 + a6 * b2 + a7 * b5 + a8 * b8) / 0x1000;
+    *(IntMtx34*)out = product;
     out[9] = m9;
     out[10] = m10;
     out[11] = m11;
@@ -391,10 +404,9 @@ extern "C" void fn_8009F44C(int* out, const int* mtx, const int* vec)
     int x = vec[0];
     int y = vec[1];
     int z = vec[2];
-
-    out[0] = (mtx[0] * x + mtx[1] * y + mtx[2] * z + 0x800) / 0x1000;
-    out[1] = (mtx[3] * x + mtx[4] * y + mtx[5] * z + 0x800) / 0x1000;
-    out[2] = (mtx[6] * x + mtx[7] * y + mtx[8] * z + 0x800) / 0x1000;
+    out[0] = (0x800 + mtx[0] * x + mtx[1] * y + mtx[2] * z) / 0x1000;
+    out[1] = (0x800 + mtx[3] * x + mtx[4] * y + mtx[5] * z) / 0x1000;
+    out[2] = (0x800 + mtx[6] * x + mtx[7] * y + mtx[8] * z) / 0x1000;
 }
 
 // Same as fn_8009F44C, but the matrix is the shared global Q12
@@ -407,9 +419,9 @@ extern "C" void fn_8009F50C(int* out, const int* vec)
     int z = vec[2];
     int* m = lbl_80449038;
 
-    out[0] = (m[0] * x + m[1] * y + m[2] * z + 0x800) / 0x1000;
-    out[1] = (m[3] * x + m[4] * y + m[5] * z + 0x800) / 0x1000;
-    out[2] = (m[6] * x + m[7] * y + m[8] * z + 0x800) / 0x1000;
+    out[0] = (0x800 + m[0] * x + m[1] * y + m[2] * z) / 0x1000;
+    out[1] = (0x800 + m[3] * x + m[4] * y + m[5] * z) / 0x1000;
+    out[2] = (0x800 + m[6] * x + m[7] * y + m[8] * z) / 0x1000;
 }
 
 // Load the shared world transform from a Q12 3x4 matrix. The matrix is stored
@@ -433,11 +445,6 @@ extern "C" void fn_8009F5B0(const int* src)
     d[10] = src[10];
     d[11] = src[11];
 }
-
-// Fixed-point 3x4 matrix.
-struct IntMtx34 {
-    int m[12];
-};
 
 // Copy the 3x3 Q12 rotation of a 3x4 matrix into a 3x3 destination, transposing
 // it. The whole 12-word source is staged in a local so an aliasing caller is
