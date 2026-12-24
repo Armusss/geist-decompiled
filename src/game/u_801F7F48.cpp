@@ -1279,8 +1279,9 @@ inline void CrouchDrawStrip(const GXColor& col, float phase, bool down, float s,
     for (int i = 0; i < 20; i++) {
         float f = (float)(200 - i * 10) / 200.0f;
         float ang = phase + (float)(down ? -(i * 10) : i * 10);
-        float x = lbl_804D52D0 * fn_800A1394(ang) + lbl_804D52DC;
-        float y = lbl_804D52D4 * fn_800A1418(ang) + lbl_804D52E0;
+        float y, x;
+        x = lbl_804D52D0 * fn_800A1394(ang) + lbl_804D52DC;
+        y = lbl_804D52D4 * fn_800A1418(ang) + lbl_804D52E0;
         GXPosition3f32(x, y, grow * (lbl_804D52D8 * fn_800A1394(0.75f * ang)) + lbl_804D52E4);
         GXColor4u8(col.r, col.g, col.b, (u8)(255.0f * (s * f)));
         GXTexCoord2f32(0.0f, f);
