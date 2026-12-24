@@ -1906,7 +1906,55 @@ extern "C" void fn_800098B8(CameraView* view) {
     ModelSaveBlockB((int*)&v.right);
     DeferSetEye(&eye);
 }
-// TODO (not drafted yet, 0x148 bytes at 0x80009EE0): GfxFrameBegin__Fv
+void ScreenPrintf(const char* fmt, ...);
+void GunNoOp8017BD74();
+void TextDebugFlush();
+void AsyncDrawKick();
+extern "C" int fn_8000D084(int y);
+extern GXFifoObj* lbl_804D401C;
+extern int lbl_804D408C;    // show the FIFO statistics
+extern int lbl_804D4100;    // peak FIFO use in bytes
+extern char lbl_804D4104;   // set once lbl_804D4100 has been initialised
+
+// Start of a frame: resets the frame state, draws the overlays and optionally prints the FIFO statistics.
+void GfxFrameBegin(void) {
+    lbl_804D2548 = -2;
+    DeferFlush0to2();
+    fn_80013F50();
+    fn_80040600();
+    MeshNop0();
+    fn_8000BC5C(0);
+    fn_8000D084(0x1D1);
+    GunNoOp8017BD74();
+    if (lbl_804D2580 & 4) {
+        fn_80006D2C(-3, lbl_804D2580 & 8);
+    }
+    TextDebugFlush();
+    fn_801EAEAC();
+    fn_8000BC5C(-1);
+    GXSetDrawSync(0x123);
+    lbl_804D4070 = 0;
+    if (lbl_804D408C != 0) {
+        void* read;
+        void* write;
+        if (lbl_804D4104 == 0) {
+            lbl_804D4100 = 0;
+            lbl_804D4104 = 1;
+        }
+        GXGetFifoPtrs(lbl_804D401C, &read, &write);
+        int used = (int)write - (int)read;
+        if ((int)read > (int)write) {
+            used = 0xA8000 - (int)read + (int)write;
+        }
+        if (used > lbl_804D4100) {
+            lbl_804D4100 = used;
+        }
+        ScreenPrintf("FIFO used %d (%.1f%%)\n", used, 100.0f * (float)used / 688128.0f);
+        ScreenPrintf("     peak %d\n", lbl_804D4100);
+    }
+    AsyncDrawKick();
+}
+
 void PadUpdateAll(float dt);
 int PadPressed(int pad, int a, int button);
 int PadFindPressedPlayer(int a, int button);
