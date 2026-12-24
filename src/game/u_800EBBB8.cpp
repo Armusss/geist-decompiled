@@ -30,6 +30,8 @@ void fn_8010D024(void);
 // The colors of the frame's box (lbl_804D2C3C) and of its inside (lbl_804D2C38).
 extern GXColor lbl_804D2C38;
 extern GXColor lbl_804D2C3C;
+// Colour of the pulsing spot (fn_800EBBB8).
+extern GXColor lbl_804D2C40;
 
 void fn_800ED4CC(void);
 void fn_800ECE14(GXColor color, float x, float y, float width, float height, float radius);
@@ -126,6 +128,27 @@ static inline void OpenBox(int x, int y, int width, int height) {
         int bottom = y + (current - height) / 2;
         DrawBox(x, bottom, width, current);
     }
+}
+
+void fn_800ECB60(GXColor color, float x, float y, float width, float height);
+
+// Draws a spot at (x, y) whose size pulses between 1 and 9, advancing by `speed`.
+void fn_800EBBB8(int x, int y, float speed) {
+    static float sPulse = 0.0f;
+    static float sDirection = 1.0f;
+
+    sPulse += 0.003f * speed * sDirection;
+    if (sPulse <= 0.0f) {
+        sDirection = -sDirection;
+        sPulse = -sPulse;
+    }
+    if (sPulse >= 1.0f) {
+        sDirection = -sDirection;
+        sPulse = 1.0f - (sPulse - 1.0f);
+    }
+
+    float size = 8.0f * sPulse + 1.0f;
+    fn_800ECB60(lbl_804D2C40, x, y, size, size);
 }
 
 // Closes a centered box.
