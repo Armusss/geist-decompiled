@@ -1455,22 +1455,26 @@ static inline void ShellCrabCount(ShellBeh* b) {
 int ShellCrabEvent(int msg, Actor* a) {
     ShellBeh* b = a->beh;
 
-    if (b->state == 1 && msg == 0x1B83833F) {
-        if (b->state == 1) {
-            int n = b->next;
-            if (n != 1) {
-                if (n == 0x23 && b->f94 > 1.1920929e-07f) {
-                    b->next = 1;
-                } else if (n == 0x16 && b->i90 == 3) {
-                    b->next = 1;
+    if (b->state == 1) {
+        switch (msg) {
+        case 0x1B83833F:
+            if (b->state == 1) {
+                int n = b->next;
+                if (n != 1) {
+                    if (n == 0x23 && b->f94 > 1.1920929e-07f) {
+                        b->next = 1;
+                    } else if (n == 0x16 && b->i90 == 3) {
+                        b->next = 1;
+                    }
                 }
+                ShellCrabCount(b);
+                lbl_803BFB70[b->state].setState(a, b->next);
+                lbl_803BFB70[b->next].enter(a);
+            } else {
+                ShellCrabCount(b);
+                fn_80265ACC(a, 0x10);
             }
-            ShellCrabCount(b);
-            lbl_803BFB70[b->state].setState(a, b->next);
-            lbl_803BFB70[b->next].enter(a);
-        } else {
-            ShellCrabCount(b);
-            fn_80265ACC(a, 0x10);
+            break;
         }
     }
     return 1;
@@ -1525,19 +1529,20 @@ int ShellCrabAnimCb(int msg, void* p) {
 
 int ShellEnterBoneSnap(Actor* a, int next) {
     ShellBeh* b = a->beh;
-    Mtx34 m;
     PlaceF place;
 
     a->f240 = 0.0f;
     a->f244 = 0.0f;
     a->f248 = 0.0f;
-    BoneGetMatrix(&m, a->bones);
-    MtxGetEuler(&a->euler, &m);
-    Vec3 p = a->bones->pos;
-    PlacementToMatrix((Mtx34*)a, (PlaceF*)&m);
-    a->f84 = p.x;
-    a->f88 = p.y;
-    a->f8C = p.z;
+    BoneGetMatrix((Mtx34*)&place, a->bones);
+    MtxGetEuler(&a->euler, (Mtx34*)&place);
+    place.pos.x = a->bones->pos.x;
+    place.pos.y = a->bones->pos.y;
+    place.pos.z = a->bones->pos.z;
+    PlacementToMatrix((Mtx34*)a, &place);
+    a->f84 = place.pos.x;
+    a->f88 = place.pos.y;
+    a->f8C = place.pos.z;
     ConditionSetBit(a->conditions, 0x33, 0);
     b->next = next;
     b->flags &= ~4;
