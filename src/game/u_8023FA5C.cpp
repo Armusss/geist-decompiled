@@ -702,6 +702,7 @@ struct Mtx34 {
 struct TargetBoneReply {
     u8 mUnk00[0x18];  // 0x00
     u32 mFlags;       // 0x18
+    u32 mUnk1C;       // 0x1C
 };
 
 // 0x18 byte transform of the target handed to the bone hit test.
@@ -790,11 +791,14 @@ int HydraGetNextState(Actor* actor)
         int sent = SendMsg(target->mModel, 0x400, &reply);
 
         if (sent != 0 && (reply.mFlags & 2) != 0) {
-            Vec3 offset = {100.0f, 100.0f, 100.0f};
+            Vec3 offset;
             Mtx34 mtx;
             TargetBoneXform xform;
             Box pos;
 
+            offset.x = 100.0f;
+            offset.y = 100.0f;
+            offset.z = 100.0f;
             ActorGetMatrix(&mtx, target);
             fn_8016D864(&xform, *(int*)((u8*)target + 0x40));
 
@@ -827,32 +831,26 @@ int HydraGetNextState(Actor* actor)
 
             if (found) {
                 AimAtBoneMsg msg;
-                BoneHitBox* hitBox = (BoneHitBox*)(hitBoxes + bone * 0x30);
-                int* targetOffset = (int*)target->mMsgBlock24;
-                int hx;
-                int hy;
-                int hz;
+                BoneHitBox* hitBox;
+                int* targetOffset;
 
                 memset(&msg, 0, 0x5c);
                 msg.mUnk14 = 0x1f336d;
                 msg.mUnk4C = 1.0f;
-                msg.mUnk3C = -1;
-                msg.mUnk40 = -1;
-                msg.mUnk44 = -1;
+                msg.mUnk3C = msg.mUnk40 = msg.mUnk44 = -1;
                 msg.mUnk0C = 0.001f * (10000.0f * actor->mDeltaTime);
                 msg.mTarget = target;
                 msg.mOwner = actor;
                 msg.mModel = actor->mModel;
 
-                hx = (int)hitBox->mPosX;
-                hy = (int)hitBox->mPosY;
-                hz = (int)hitBox->mPosZ;
-                msg.mBonePosX = hx;
-                msg.mBonePosY = hy;
-                msg.mBonePosZ = hz;
-                msg.mDeltaX = targetOffset[0] - hx;
-                msg.mDeltaY = targetOffset[1] - hy;
-                msg.mDeltaZ = targetOffset[2] - hz;
+                hitBox = (BoneHitBox*)(hitBoxes + bone * 0x30);
+                msg.mBonePosX = (int)hitBox->mPosX;
+                msg.mBonePosY = (int)hitBox->mPosY;
+                msg.mBonePosZ = (int)hitBox->mPosZ;
+                targetOffset = (int*)target->mMsgBlock24;
+                msg.mDeltaX = targetOffset[0] - msg.mBonePosX;
+                msg.mDeltaY = targetOffset[1] - msg.mBonePosY;
+                msg.mDeltaZ = targetOffset[2] - msg.mBonePosZ;
 
                 SendMsg(target->mModel, 0x407, &msg);
             }
