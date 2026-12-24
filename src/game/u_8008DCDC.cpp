@@ -10,7 +10,6 @@
 //   constructor loop, which reads this pool's 0.0f) and is called from Append (0x80093AC4), so it stays here.
 // G4 note: fn_80092E88 has the GC/2.0 pre-stwu load fingerprint (lwz r6,0x24(r3) / lfs before stwu); the file
 // stays on GC/1.3.2 (per-file compiler changes need the user's approval).
-// The undrafted functions are declared with a TODO.
 // Names are descriptive guesses; unmatched against retail unless noted.
 
 typedef unsigned char u8;
@@ -549,7 +548,6 @@ int fn_8008F054(int i) {
     return 0;
 }
 
-//@@8008F090
 // Returns the word at +0x1C of animation i as a float, or -1.
 extern "C" float fn_8008F090(int i);
 float fn_8008F090(int i) {
@@ -559,7 +557,6 @@ float fn_8008F090(int i) {
     }
     return t->entries[i].unk1C;
 }
-//@@end
 // Returns the blend time left on record index of set `set`.
 extern "C" float fn_8008F0EC(int set, int index);
 float fn_8008F0EC(int set, int index) {
@@ -838,7 +835,6 @@ void fn_8008FFFC(int set, int index) {
         }
     }
 }
-//@@80090138
 extern "C" void fn_80090138(int i);
 void fn_80090138(int i) {
     int off;
@@ -853,7 +849,6 @@ void fn_80090138(int i) {
         }
     }
 }
-//@@end
 // Ends record index of set `set` (state 1 -> 2).
 void Fn800901AC(int set, int index) {
     if (set >= 0 && set < 300) {
@@ -960,7 +955,6 @@ int fn_80090B74(int set, int index, int anim, int flags, float speed) {
     return AnimItemSetNext(set, index, anim, flags, speed, 0, -1, 0);
 }
 
-//@@80090D6C
 // Releases record set i and erases its records.
 extern "C" void fn_80090D6C(int i);
 void fn_80090D6C(int i) {
@@ -976,8 +970,6 @@ void fn_80090D6C(int i) {
         }
     }
 }
-//@@end
-//@@80090DF8
 static inline void AnimRecSetResetItems(AnimRecSet* r) {
     AnimItem* it;
     u32 k;
@@ -1009,7 +1001,6 @@ int fn_80090DF8(int i, int owner) {
     }
     return -1;
 }
-//@@end
 // Takes a free record set for model (-2: a single record), gives it one record and returns its index or -1.
 extern "C" int fn_80090EA4(int owner, int model);
 int fn_80090EA4(int owner, int model) {
@@ -1182,7 +1173,6 @@ float fn_800914AC(AnimItem* item, float height) {
     }
     return height;
 }
-//@@800917A0
 // Height change of clip track 0 between time 0 and time t.
 extern "C" float fn_800917A0(AnimEntry* clip, float t);
 float fn_800917A0(AnimEntry* clip, float t) {
@@ -1192,7 +1182,6 @@ float fn_800917A0(AnimEntry* clip, float t) {
     fn_80092E88(clip, 0, &end, t);
     return end.z - start.z;
 }
-//@@end
 extern "C" void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model);
 extern "C" void fn_80092428(Vec3* out, AnimTrack* track);
 
@@ -1575,7 +1564,6 @@ void fn_80092E88(AnimEntry* e, int track, Vec3* out, float time) {
         out->z = z;
     }
 }
-//@@8009305C
 // Sums the sizes of all animations (total, and loaded ones of type 1 or 4).
 extern "C" void fn_8009305C(int* loaded, int* total);
 void fn_8009305C(int* loaded, int* total) {
@@ -1595,8 +1583,6 @@ void fn_8009305C(int* loaded, int* total) {
     if (loaded != 0) *loaded = sumLoaded;
     if (total != 0) *total = sumTotal;
 }
-//@@end
-//@@800930D0
 // Requests a stream load for every animation in state 2.
 extern "C" void fn_80093250(int, void*, void*);
 extern "C" void fn_800930D0();
@@ -1613,7 +1599,6 @@ void fn_800930D0() {
         }
     }
 }
-//@@end
 // Zeroes the eight pointers into an entry's clip data. Retail repeats this block, null check included, in
 // fn_80093180, fn_80093250 (three times) and, through fn_80093180, fn_80093710.
 static inline void AnimEntryClearData(AnimEntry* e) {
@@ -1622,7 +1607,6 @@ static inline void AnimEntryClearData(AnimEntry* e) {
         for (k = 0; k < 8; k++) ((int*)&e->data)[k] = 0;
     }
 }
-//@@80093180
 // Frees the data of every animation in state 3; flags a retry when one has none.
 extern "C" void fn_80093180();
 void fn_80093180() {
@@ -1645,7 +1629,6 @@ void fn_80093180() {
         }
     }
 }
-//@@end
 extern "C" int fn_8009352C(AnimEntry* e, u8* data, int size, int unused);
 
 // Stream callback of an animation: status > 0 with the loaded data, < 0 while the block is being cleared,
@@ -1793,7 +1776,6 @@ void fn_80093710() {
 extern "C" void fn_800938C0();
 void fn_800938C0() {}
 
-//@@800938C4
 // Allocates the 300 record sets and registers the animation table loader (file type 7).
 typedef int (*FileHandlerFn)(void*, int, void*);
 void FileAddHandler(int type, FileHandlerFn fn, void* ctx);
@@ -1813,8 +1795,6 @@ int fn_800938C4() {
     FileAddHandler(7, (FileHandlerFn)fn_80093990, 0);
     return 1;
 }
-//@@end
-//@@80093990
 // Installs the animation table file (magic 50); the entries follow the 16-byte header.
 extern "C" int fn_80093990(void* data, int size);
 int fn_80093990(void* data, int size) {
@@ -1831,4 +1811,3 @@ int fn_80093990(void* data, int size) {
     lbl_804D4718->entries = ok ? (AnimEntry*)((u8*)data + 16) : 0;
     return 1;
 }
-//@@end
