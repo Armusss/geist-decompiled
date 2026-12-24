@@ -2,6 +2,7 @@
 // Drafted from the retail assembly; type and member names are descriptive guesses.
 
 #include "game/types.h"
+#include "game/msg.h"
 #include "game/string.h"
 
 typedef unsigned char u8;
@@ -15,6 +16,7 @@ class Owner;
 
 int   OwnerId(Owner* owner);
 float OwnerValue(Owner* owner, Vec3* pos);
+float OwnerValue(Owner* owner, void* actor);
 void  BitClear(u32* flags, int bit);
 void  ActorPlayAnim(int actor, u32 anim, int arg);
 
@@ -129,11 +131,6 @@ extern "C" u32 fn_800BF2D0(void* p);
 u32 AssetFind(u32 tag, u32 id);
 
 extern u32   lbl_80344930[];   // animation ids, indexed by animation slot
-extern float lbl_804D6D30;     // slot owner-value thresholds / timers
-extern float lbl_804D6D34;
-extern float lbl_804D6D38;
-extern float lbl_804D6D3C;
-extern float lbl_804D6D40;
 
 // One of four behaviour slots, stride 0x28, starting at owner+0x144.
 struct OwnerSlot {
@@ -144,9 +141,7 @@ struct OwnerSlot {
     s32   state;      // 0x10
     s32   unk14;      // 0x14
     s32   actorId;    // 0x18
-    float posX;       // 0x1c
-    float posY;       // 0x20
-    float posZ;       // 0x24
+    Vec3  pos;        // 0x1c
 };
 
 // One of four animation entries, stride 0xc, starting at owner+0x1e4.
@@ -187,14 +182,6 @@ static inline OwnerSlot* GetSlot(Owner* owner, int index)
     return (OwnerSlot*)((u8*)owner + index * 0x28 + 0x144);
 }
 
-// Payload of the 0x400 owner query.
-struct OwnerMsg {
-    void* actor;      // 0x00
-    u32   unk04;      // 0x04
-    u32   unk08;      // 0x08
-    int   unk0C;      // 0x0c
-};
-
 // Full 0x20-byte payload of the 0x400 owner query.
 struct OwnerQuery {
     void* actor;      // 0x00
@@ -204,10 +191,20 @@ struct OwnerQuery {
     u8    pad10[0x10];
 };
 
-extern "C" void fn_800B1AB8(float time, Owner* owner, int slotIndex, int anim);
+// Clears the flags of an active slot (retail repeats the three calls at every exit).
+static inline void SlotDeactivate(OwnerSlot* slot)
+{
+    BitClear(&slot->flags, 2);
+    BitClear(&slot->flags, 0);
+    BitClear(&slot->flags, 1);
+}
+
+extern "C" void fn_800B1AB8(float time, void* ownerArg, int slotIndex, int anim);
 
 void OwnerUpdateSlots(Owner* owner)
 {
+    int i;
+
     if (owner == 0) {
         return;
     }
@@ -215,175 +212,147 @@ void OwnerUpdateSlots(Owner* owner)
     int id = owner->field23c;
     if (id != -1) {
         OwnerSlot* slot = &owner->slots[2];
-        OwnerMsg msg;
-        int ok = SendMsg(id, 0x400, &msg);
-        if (ok != 0 && msg.actor != 0) {
-            float value = OwnerValue(owner, (Vec3*)msg.actor);
-            if (slot->actorId == id && value > lbl_804D6D30) {
+        OwnerQuery msg;
+        if (SendMsg(id, 0x400, &msg) != 0 && msg.actor != 0) {
+            float value = OwnerValue(owner, msg.actor);
+            if (slot->actorId == id && value > 3500.0f) {
                 BitClear(&slot->flags, 0);
                 slot->actorId = -1;
                 slot->state = 0;
                 owner->slots[1].flags |= 2;
-            } else if (slot->actorId != id && value < lbl_804D6D34) {
+            } else if (slot->actorId != id && value < 2500.0f) {
                 slot->state = 2;
-                slot->timer = lbl_804D6D38;
                 slot->actorId = id;
+                slot->timer = 3.4028235e38f;
                 slot->flags |= 2;
                 slot->flags |= 1;
                 slot->flags |= 0x10;
                 slot->unk0C = 1;
-                fn_800B1AB8(lbl_804D6D3C, owner, 2, 1);
+                fn_800B1AB8(-1.0f, owner, 2, 1);
             }
         }
     }
 
-    for (int i = 0; i < 4; i++) {
-        OwnerSlot* slot = &owner->slots[i];
-        if ((slot->flags & 0x10) == 0) {
-            BitClear(&slot->flags, 0);
-            slot->actorId = -1;
-            slot->state = 0;
-        } else if ((slot->flags & 1) != 0) {
-            if (slot->actorId == -1 || owner->callback == 0 || owner->callback(owner, slot->actorId) != 0) {
-                OwnerMsg msg;
-                SendMsg(slot->actorId, 0x400, &msg);
-                u32 kind = (u32)slot->actorId >> 24;
-                if ((kind == 2 || kind == 0x13) && msg.unk0C == 0) {
-                    BitClear(&slot->flags, 2);
-                    BitClear(&slot->flags, 0);
-                    BitClear(&slot->flags, 1);
-                } else if ((slot->flags & 4) != 0) {
-                    slot->timer -= owner->dt;
-                    if (slot->timer <= lbl_804D6D40) {
-                        BitClear(&slot->flags, 2);
-                        BitClear(&slot->flags, 0);
-                        BitClear(&slot->flags, 1);
+    for (i = 0; i < 4; i++) {
+        if ((owner->slots[i].flags & 0x10) == 0) {
+            BitClear(&owner->slots[i].flags, 0);
+            owner->slots[i].actorId = -1;
+            owner->slots[i].state = 0;
+        } else {
+            OwnerSlot* slot = &owner->slots[i];
+            if ((slot->flags & 1) != 0) {
+                if (slot->actorId != -1 && owner->callback != 0 && owner->callback(owner, slot->actorId) == 0) {
+                    SlotDeactivate(slot);
+                } else {
+                    OwnerQuery msg;
+                    SendMsg(slot->actorId, 0x400, &msg);
+                    int kind = (u32)slot->actorId >> 24;
+                    if ((kind == 2 || kind == 0x13) && msg.unk0C == 0) {
+                        SlotDeactivate(slot);
+                    } else if ((slot->flags & 4) != 0) {
+                        slot->timer -= owner->dt;
+                        if (slot->timer <= 0.0f) {
+                            SlotDeactivate(slot);
+                        }
                     }
                 }
-            } else {
-                BitClear(&slot->flags, 2);
-                BitClear(&slot->flags, 0);
-                BitClear(&slot->flags, 1);
             }
         }
     }
 }
 
-// Payload of the 0x41e owner-resolution query. The answer overwrites the first word of the String.
-struct ActorQuery {
-    int result;     // 0x00
-    u32 hash;       // 0x04
-    int unk;        // 0x08
-    String owner;   // 0x0c
-};
-
-// Ask `actor` who owns it; the String is released before the answer is used (retail repeats its null check).
-static inline int QueryOwner(int actor, int* out)
+// Asks an actor for the value it knows by hash; returns what the handler returned. The String reply is released
+// before the answer is used (retail repeats its null check). Same helper as in u_8011818C.
+static inline int QueryNameSent(int target, u32 hash, int* out)
 {
-    ActorQuery q;
-    int ret;
+    QueryMsg q;
+    int sent;
 
-    *(int*)&q.owner = 0;
-    q.hash = 0x6C47D293;
-    q.unk = 0;
-    ret = SendMsg(actor, 0x41e, &q);
-    *out = *(int*)&q.owner;
-    return ret;
-}
-
-// The same query for any value the actor knows by hash, as an int or as a float.
-static inline int QueryInt(int actor, u32 hash, int* out)
-{
-    ActorQuery q;
-    int ret;
-
-    *(int*)&q.owner = 0;
     q.hash = hash;
-    q.unk = 0;
-    ret = SendMsg(actor, 0x41e, &q);
-    *out = *(int*)&q.owner;
-    return ret;
+    *(int*)&q.result = 0;
+    q.unk8 = 0;
+    sent = SendMsg(target, 0x41e, &q);
+    *out = *(int*)&q.result;
+    return sent;
 }
 
 static inline int QueryFloat(int actor, u32 hash, float* out)
 {
-    ActorQuery q;
-    int ret;
+    QueryMsg q;
+    int sent;
 
-    *(float*)&q.owner = 0.0f;
+    *(float*)&q.result = 0.0f;
     q.hash = hash;
-    q.unk = 1;
-    ret = SendMsg(actor, 0x41e, &q);
-    *out = *(float*)&q.owner;
-    return ret;
+    q.unk8 = 1;
+    sent = SendMsg(actor, 0x41e, &q);
+    *out = *(float*)&q.result;
+    return sent;
 }
 
 // Resolve an actor id to its owning actor.
 static inline int ResolveOwner(int actor)
 {
     int owner;
-    int ret = QueryOwner(actor, &owner);
-    if (ret != 0 && owner != -1) {
-        return owner;
+    if (QueryNameSent(actor, 0x6C47D293, &owner) != 0 && owner != -1) {
+        actor = owner;
     }
     return actor;
 }
 
-// Highest animation index that the slot may still request.
-static inline int SlotAnimLimit(Owner* owner, int slotIndex)
+static inline int Min(int a, int b)
 {
-    int limit;
-    if (owner != 0) {
-        OwnerSlot* slot = &owner->slots[slotIndex];
-        int id = slot->actorId;
-        if (id == -1) {
-            limit = 4;
-        } else {
-            id = ResolveOwner(id);
-            int i;
-            for (i = 0; i < 4; i++) {
-                if (owner->anims[i].actorId == id) {
-                    limit = owner->anims[i].anim;
-                    if (slot->unk0C < limit) {
-                        limit = slot->unk0C;
-                    }
-                    break;
-                }
-            }
-            if (i == 4) {
-                limit = slot->unk0C;
-            }
-        }
-    } else {
-        limit = 4;
-    }
-    return limit;
+    return a < b ? a : b;
 }
 
-extern "C" void fn_800B1AB8(float time, Owner* owner, int slotIndex, int anim)
+// Highest animation index that the given behaviour slot may still play: the
+// smaller of the slot's own limit and the animation of the resolved actor.
+// The body of fn_800B22F8; retail also expands it in fn_800B1AB8 and fn_800B1F20.
+static inline int SlotAnimLimit(void* ownerArg, int slotIndex)
 {
-    bool found = false;
-    if (owner == 0) {
+    if (ownerArg == 0) {
+        return 4;
+    }
+    Owner* owner = (Owner*)ownerArg;
+    OwnerSlot* slot = &owner->slots[slotIndex];
+    int id = slot->actorId;
+    if (id == -1) {
+        return 4;
+    }
+
+    id = ResolveOwner(id);
+    for (int i = 0; i < 4; i++) {
+        if (owner->anims[i].actorId == id) {
+            return Min(slot->unk0C, owner->anims[i].anim);
+        }
+    }
+    return slot->unk0C;
+}
+
+extern "C" void fn_800B1AB8(float time, void* ownerArg, int slotIndex, int anim)
+{
+    int i;
+    int found = 0;
+    if (ownerArg == 0) {
         return;
     }
 
+    Owner* owner = (Owner*)ownerArg;
     OwnerSlot* slot = &owner->slots[slotIndex];
     int actorId = slot->actorId;
 
-    if (SlotAnimLimit(owner, slotIndex) > anim) {
+    if (SlotAnimLimit(ownerArg, slotIndex) > anim) {
         ActorPlayAnim(OwnerId(owner), lbl_80344930[anim], slot->actorId);
     }
 
     actorId = ResolveOwner(actorId);
 
-    int i;
     for (i = 0; i < 4; i++) {
         if (owner->anims[i].actorId == actorId) {
-            if (anim < owner->anims[i].anim) {
+            if (owner->anims[i].anim > anim) {
                 owner->anims[i].anim = anim;
             }
-            found = true;
             owner->anims[i].time = time;
+            found = 1;
             break;
         }
     }
@@ -448,13 +417,12 @@ void OwnerSlotAdd(void* ownerArg, int index, u32 a, u32 b, u32 c)
     lbl_804495E8 = owner->slots[index];
 
     for (int i = 0; i < 8; i++) {
-        OwnerSlotEntry* entry = &lbl_80449568[i];
-        if (entry->id == -1 || entry->id == OwnerId(owner)) {
-            lbl_804D2B78 = lbl_804D6D44;
-            entry->id = OwnerId(owner);
-            entry->a = a;
-            entry->b = b;
-            entry->c = c;
+        if (lbl_80449568[i].id == -1 || lbl_80449568[i].id == OwnerId(owner)) {
+            lbl_80449568[i].id = OwnerId(owner);
+            lbl_80449568[i].a = a;
+            lbl_80449568[i].b = b;
+            lbl_80449568[i].c = c;
+            lbl_804D2B78 = 2001.0f;
             return;
         }
     }
@@ -482,110 +450,52 @@ extern "C" u32 fn_800B1EF4(Owner* owner, int index)
 // Per-behaviour-slot animation entry: animation ids by slot index.
 extern s32 lbl_80344920[];
 
-// Payload of the 0x41e owner-resolution query. The retail code passes a
-// four-word record; the handler fills the last word.
-struct TypeQuery {
-    u32 result;   // 0x00 out
-    u32 hash;     // 0x04 type-name hash
-    u32 zero;     // 0x08
-    u32 name;     // 0x0c resolved actor id
-};
-
-// Highest animation index the slot may still play: the smaller of the slot's
-// own limit and the animation registered for the resolved actor.
-static inline int SlotAnimLimit2(Owner* owner, int index)
-{
-    if (owner == 0) {
-        return 4;
-    }
-
-    OwnerSlot* slot = &owner->slots[index];
-    s32 id = slot->actorId;
-    if (id == -1) {
-        return 4;
-    }
-
-    TypeQuery q;
-    q.name = 0;
-    q.hash = 0x6C47D293;
-    q.zero = 0;
-    int ok = SendMsg(id, 0x41e, &q);
-    if (ok != 0 && q.name != 0xffffffff) {
-        id = q.name;
-    }
-
-    for (int i = 0; i < 4; i++) {
-        if (owner->anims[i].actorId == id) {
-            int anim = owner->anims[i].anim;
-            if (slot->unk0C < anim) {
-                return slot->unk0C;
-            }
-            return anim;
-        }
-    }
-    return slot->unk0C;
-}
-
 // Fire the queued animation of behaviour slot `index`: play the slot's
 // animation id when it has one, then play the slot's current animation.
-extern "C" void fn_800B1F20(Owner* owner, int index)
+extern "C" void fn_800B1F20(void* ownerArg, int index)
 {
-    if (owner == 0) {
+    if (ownerArg == 0) {
         return;
     }
 
+    Owner* owner = (Owner*)ownerArg;
     OwnerSlot* slot = &owner->slots[index];
     if ((slot->flags & 2) == 0) {
         return;
     }
     BitClear(&slot->flags, 1);
 
-    s32 anim = lbl_80344920[index];
-    if (anim != -1) {
+    u32 anim = lbl_80344920[index];
+    if (anim != 0xFFFFFFFF) {
         ActorPlayAnim(OwnerId(owner), anim, slot->actorId);
     }
 
-    int limit = SlotAnimLimit2(owner, index);
+    int limit = SlotAnimLimit(owner, index);
     ActorPlayAnim(OwnerId(owner), lbl_80344930[limit], slot->actorId);
 }
-
-extern float lbl_804D6D48;
 
 // Point behaviour slot 1 at a new target actor: resolve the target through
 // the 0x41e query, ignore the update when the target is unchanged, otherwise
 // start the slot's "new target" timer.
-// fn_800B20B8
-extern "C" void fn_800B20B8(Owner* owner, u32 data)
+extern "C" void fn_800B20B8(Owner* owner, int actorId)
 {
     if (owner == 0) {
         return;
     }
 
     OwnerSlot* slot = &owner->slots[1];
-
-    TypeQuery q;
-    q.name = 0;
-    q.hash = 0x273A5D;
-    q.zero = 0;
-    int ok = SendMsg((s32)data, 0x41e, &q);
-    void* target = (void*)q.name;
-    if (ok == 0) {
+    int target;
+    if (QueryNameSent(actorId, 0x273A5D, &target) == 0) {
         target = 0;
     }
 
-    if ((data >> 24) == 0x13) {
-        void* cur = owner->target;
-        if (cur == 0) {
+    int kind = (u32)actorId >> 24;
+    if (kind == 0x13) {
+        if (owner->target == 0 || target == 0 || owner->target == (void*)target) {
             return;
         }
-        if (target == 0) {
-            return;
-        }
-        if (cur == target) {
-            return;
-        }
-    } else if ((data >> 24) == 2) {
-        if (owner->target == target) {
+    } else if (kind == 2) {
+        if (owner->target == (void*)target) {
             return;
         }
     }
@@ -595,27 +505,27 @@ extern "C" void fn_800B20B8(Owner* owner, u32 data)
     }
 
     slot->state = 2;
-    slot->actorId = (s32)data;
-    slot->timer = lbl_804D6D48;
+    slot->actorId = actorId;
+    slot->timer = 101.0f;
     slot->flags |= 2;
     slot->flags |= 1;
     BitClear(&slot->flags, 4);
     slot->unk0C = 1;
 }
 
-// Look up the animation entry registered for the resolved actor and report
-// its animation id through the out-parameter. Returns 1 when it was found.
-// fn_800B21EC
-// The lookup behind fn_800B21EC: retail repeats it inside fn_800B26B8.
-static inline int FindAnimEntry(Owner* owner, int actorId, int* limit)
+// Look up the animation entry registered for the resolved actor and lower
+// `*limit` to its animation id. Returns 1 when it was found.
+// The body of fn_800B21EC: retail repeats it inside fn_800B26B8.
+static inline int FindAnimEntry(void* ownerArg, int actorId, int* limit)
 {
-    if (owner == 0) {
+    if (ownerArg == 0) {
         return 4;
     }
 
-    int id = ResolveOwner(actorId);
+    Owner* owner = (Owner*)ownerArg;
+    actorId = ResolveOwner(actorId);
     for (int i = 0; i < 4; i++) {
-        if (owner->anims[i].actorId == id) {
+        if (owner->anims[i].actorId == actorId) {
             if (limit != 0 && *limit > owner->anims[i].anim) {
                 *limit = owner->anims[i].anim;
             }
@@ -627,44 +537,22 @@ static inline int FindAnimEntry(Owner* owner, int actorId, int* limit)
 
 // Retail calls this out of line from the two target searches.
 #pragma auto_inline off
-extern "C" int fn_800B21EC(Owner* owner, int actorId, int* limit)
+extern "C" int fn_800B21EC(void* ownerArg, int actorId, int* limit)
 {
-    return FindAnimEntry(owner, actorId, limit);
+    return FindAnimEntry(ownerArg, actorId, limit);
 }
 #pragma auto_inline on
 
-// Highest animation index that the given behaviour slot may still play: the
-// smaller of the slot's own limit and the animation of the resolved actor.
 extern "C" int fn_800B22F8(void* ownerArg, int slotIndex)
 {
-    if (ownerArg == 0) {
-        return 4;
-    }
-    Owner* owner = (Owner*)ownerArg;
-
-    OwnerSlot* slot = &owner->slots[slotIndex];
-    s32 id = slot->actorId;
-    if (id == -1) {
-        return 4;
-    }
-
-    id = ResolveOwner(id);
-    for (int i = 0; i < 4; i++) {
-        if (owner->anims[i].actorId == id) {
-            if (owner->anims[i].anim < slot->unk0C) {
-                return owner->anims[i].anim;
-            }
-            return slot->unk0C;
-        }
-    }
-    return slot->unk0C;
+    return SlotAnimLimit(ownerArg, slotIndex);
 }
 
 // Store `value` into behaviour slot `index`, but only when it lies above the
 // shared threshold. Returns 1 when the slot was written.
 extern "C" int fn_800B2418(float value, Owner* owner, int index)
 {
-    if (owner == 0 || value <= lbl_804D6D40) {
+    if (owner == 0 || value <= 0.0f) {
         return 0;
     }
     OwnerSlot* slot = &owner->slots[index];
@@ -687,67 +575,36 @@ extern "C" u32 fn_800B2454(Owner* owner, int index)
     return armed;
 }
 
-// Behaviour slot as seen by the position query: flags at 0x00, the actor id
-// at 0x18 and the slot's stored position at 0x1c.
-struct QuerySlot {
-    u32   flags;     // 0x00
-    u8    pad04[0x14];
-    s32   actorId;   // 0x18
-    float x;         // 0x1c
-    float y;         // 0x20
-    float z;         // 0x24
-};
-
-struct QuerySlotTable {
-    u8        pad000[0x144];
-    QuerySlot slots[4];
-};
-
-// Fixed-point actor position at 0x24.
-struct QueryActor {
-    u8  pad024[0x24];
-    s32 x;   // 0x24
-    s32 y;   // 0x28
-    s32 z;   // 0x2c
-};
-
 // Read the world position of behaviour slot `index` into `out`. Returns 1 when
 // the slot is active, 0 otherwise; the position is written in both cases.
-int OwnerSlotGetPosition(int owner, int index, float* out)
+int OwnerSlotGetPosition(int ownerArg, int index, float* out)
 {
+    Owner* owner = (Owner*)ownerArg;
     if (owner == 0 || out == 0 || index >= 4 || index < 0) {
         return 0;
     }
 
-    QuerySlot* slot = &((QuerySlotTable*)owner)->slots[index];
+    OwnerSlot* slot = &owner->slots[index];
     if ((slot->flags & 1) != 0) {
         if (out != 0) {
-            if (index == 3 || slot->actorId == -1) {
-                out[0] = slot->x;
-                out[1] = slot->y;
-                out[2] = slot->z;
+            OwnerQuery msg;
+            if (index != 3 && slot->actorId != -1 && SendMsg(slot->actorId, 0x400, &msg) != 0 && msg.actor != 0) {
+                Owner* actor = (Owner*)msg.actor;
+                out[0] = (int)actor->cellX;
+                out[1] = (int)actor->cellY;
+                out[2] = (int)actor->cellZ;
             } else {
-                int msg[16];
-                int ok = SendMsg(slot->actorId, 0x400, msg);
-                if (ok == 0 || msg[0] == 0) {
-                    out[0] = slot->x;
-                    out[1] = slot->y;
-                    out[2] = slot->z;
-                } else {
-                    QueryActor* pos = (QueryActor*)msg[0];
-                    out[0] = (float)pos->x;
-                    out[1] = (float)pos->y;
-                    out[2] = (float)pos->z;
-                }
+                out[0] = slot->pos.x;
+                out[1] = slot->pos.y;
+                out[2] = slot->pos.z;
             }
         }
         return 1;
     }
 
-    QueryActor* pos = (QueryActor*)owner;
-    out[0] = (float)pos->x;
-    out[1] = (float)pos->y;
-    out[2] = (float)pos->z;
+    out[0] = (int)owner->cellX;
+    out[1] = (int)owner->cellY;
+    out[2] = (int)owner->cellZ;
     return 0;
 }
 
@@ -759,7 +616,7 @@ extern "C" int fn_800B261C(u32 owner, int index, int* out)
         return 0;
     }
 
-    QuerySlot* slot = &((QuerySlotTable*)owner)->slots[index];
+    OwnerSlot* slot = &((Owner*)owner)->slots[index];
     if ((slot->flags & 1) != 0 && out != 0) {
         void* msg[8];
         int ok = SendMsg(slot->actorId, 0x400, msg);
@@ -786,34 +643,26 @@ extern "C" int fn_800B26B8(Owner* owner)
         return 4;
     }
 
-    float bestDist = lbl_804D6D38;
-    int bestKind = 6;
+    float bestDist = 3.4028235e38f;
     int result = 4;
+    int bestKind = 6;
     OwnerSlot* bestSlot = 0;
     int bestFound = 0;
 
     for (int i = 0; i < 4; i++) {
         OwnerSlot* slot = &owner->slots[i];
         int kind = slot->unk0C;
-        if ((slot->flags & 1) == 0) {
-            continue;
-        }
-        if (slot->actorId != -1 && owner->callback != 0 && owner->callback(owner, slot->actorId) == 0) {
-            continue;
-        }
+        if ((slot->flags & 1) != 0 &&
+            (slot->actorId == -1 || owner->callback == 0 || owner->callback(owner, slot->actorId) != 0)) {
+            float dx = slot->pos.x - owner->posX;
+            float dy = slot->pos.y - owner->posY;
+            float dz = slot->pos.z - owner->posZ;
+            int dist = (int)(dx * dx + dy * dy + dz * dz);
 
-        float dx = slot->posX - owner->posX;
-        float dy = slot->posY - owner->posY;
-        float dz = slot->posZ - owner->posZ;
-        u32 mag = (u32)(dx * dx + dy * dy + dz * dz);
-        float dist = (float)mag;
-
-        if (kind > bestKind) {
-            continue;
-        }
-
-        if (kind == 1) {
-            if (dist < owner->radius * owner->radius) {
+            if (kind > bestKind) {
+                continue;
+            }
+            if (kind == 1 && dist < owner->radius * owner->radius) {
                 if (dist < bestDist) {
                     result = i;
                     bestKind = kind;
@@ -823,25 +672,31 @@ extern "C" int fn_800B26B8(Owner* owner)
                 }
                 continue;
             }
-        }
 
-        int found = FindAnimEntry(owner, slot->actorId, &kind);
-
-        if ((found == 0 || kind != 5) &&
-            (kind != bestKind ||
-             (((found != 0 || bestFound != 1) &&
-               ((slot->flags & 2) != 0 || (bestSlot->flags & 2) == 0)) &&
-              ((slot->flags & 4) == 0 || (bestSlot->flags & 4) != 0))) &&
-            (kind < bestKind ||
-             ((((slot->flags & 4) == 0) && ((bestSlot->flags & 4) != 0)) ||
-              (found == 1 && bestFound == 0) ||
-              (((slot->flags & 2) != 0 && (bestSlot->flags & 2) == 0) ||
-               (dist < bestDist))))) {
-            bestDist = dist;
-            bestFound = found;
-            bestSlot = slot;
-            bestKind = kind;
-            result = i;
+            int found = FindAnimEntry(owner, slot->actorId, &kind);
+            if (found != 0 && kind == 5) {
+                continue;
+            }
+            if (kind == bestKind) {
+                if (found == 0 && bestFound == 1) {
+                    continue;
+                }
+                if ((slot->flags & 2) == 0 && (bestSlot->flags & 2) != 0) {
+                    continue;
+                }
+                if ((slot->flags & 4) != 0 && (bestSlot->flags & 4) == 0) {
+                    continue;
+                }
+            }
+            if (kind < bestKind || ((slot->flags & 4) == 0 && (bestSlot->flags & 4) != 0) ||
+                (found == 1 && bestFound == 0) || ((slot->flags & 2) != 0 && (bestSlot->flags & 2) == 0) ||
+                dist < bestDist) {
+                result = i;
+                bestKind = kind;
+                bestSlot = slot;
+                bestFound = found;
+                bestDist = dist;
+            }
         }
     }
     return result;
@@ -863,13 +718,13 @@ extern "C" int fn_800B29FC(float dt)
             for (i = 0; i < 8; i++) {
                 OwnerSlotEntry* entry = &lbl_80449568[i];
                 if (entry->id != -1 && SendMsg(entry->id, 0x400, &query) != 0 && query.actor != 0) {
-                    float value = OwnerValue((Owner*)query.actor, (Vec3*)&lbl_804495E8.posX);
+                    float value = OwnerValue((Owner*)query.actor, &lbl_804495E8.pos);
                     if (entry->c > bestPriority) {
                         bestValue = value;
                         bestPriority = entry->c;
                         best = i;
                     } else if (bestPriority == entry->c && value < bestValue) {
-                        bestValue = OwnerValue((Owner*)query.actor, (Vec3*)&lbl_804495E8.posX);
+                        bestValue = OwnerValue((Owner*)query.actor, &lbl_804495E8.pos);
                         best = i;
                     }
                 }
@@ -894,7 +749,7 @@ extern "C" void fn_800B2BA4(void)
 {
     int i;
 
-    lbl_804D2B78 = lbl_804D6D3C;
+    lbl_804D2B78 = -1.0f;
     for (i = 0; i < 8; i++) {
         lbl_80449568[i].id = -1;
         lbl_80449568[i].a = 0;
@@ -911,24 +766,23 @@ int OwnerExpireAnimActors(Owner* owner)
         return 0;
     }
 
-    float limit = lbl_804D6D40;
     for (int i = 0; i < 4; i++) {
-        AnimEntry* entry = &owner->anims[i];
-        if (entry->time > limit) {
-            entry->time -= owner->dt;
-            if (entry->time <= limit) {
-                entry->actorId = -1;
+        if (owner->anims[i].time > 0.0f) {
+            owner->anims[i].time -= owner->dt;
+            if (owner->anims[i].time <= 0.0f) {
+                owner->anims[i].actorId = -1;
                 continue;
             }
         }
 
-        if (((u32)entry->actorId >> 24) == 0x13) {
-            u32 actor = 0;
-            SendMsg(entry->actorId, 0x416, &actor);
+        int kind = (u32)owner->anims[i].actorId >> 24;
+        if (kind == 0x13) {
+            u8* actor = 0;
+            SendMsg(owner->anims[i].actorId, 0x416, &actor);
             if (actor == 0) {
-                entry->actorId = -1;
-            } else if (HasCondition((u8*)actor + 0x270, 0xb)) {
-                entry->actorId = -1;
+                owner->anims[i].actorId = -1;
+            } else if (HasCondition(actor + 0x270, 0xb)) {
+                owner->anims[i].actorId = -1;
             }
         }
     }
@@ -1011,30 +865,30 @@ extern "C" void fn_800B2E34(void* owner_, int a, int b)
             BitClear(&slot->flags, 2);
             slot->actorId = foundActorId;
             slot->unk0C = foundUnk0C;
-            slot->timer = lbl_804D6D40;
+            slot->timer = 0.0f;
             slot->unk14 = foundUnk14;
-            slot->posX = foundPos[0];
-            slot->posY = foundPos[1];
-            slot->posZ = foundPos[2];
+            slot->pos.x = foundPos[0];
+            slot->pos.y = foundPos[1];
+            slot->pos.z = foundPos[2];
         } else if (slot->actorId == foundActorId && slot->unk14 == foundUnk14 &&
                    slot->unk0C == foundUnk0C && active) {
             BitClear(&slot->flags, 2);
             slot->timer = slot->unk04;
-            slot->posX = foundPos[0];
-            slot->posY = foundPos[1];
-            slot->posZ = foundPos[2];
+            slot->pos.x = foundPos[0];
+            slot->pos.y = foundPos[1];
+            slot->pos.z = foundPos[2];
         } else if (foundUnk0C > slot->unk0C) {
-            if (slot->timer <= lbl_804D6D40 || !active) {
+            if (slot->timer <= 0.0f || !active) {
                 slot->flags |= 1;
                 slot->flags |= 2;
                 BitClear(&slot->flags, 2);
                 slot->actorId = foundActorId;
                 slot->unk0C = foundUnk0C;
-                slot->timer = lbl_804D6D40;
+                slot->timer = 0.0f;
                 slot->unk14 = foundUnk14;
-                slot->posX = foundPos[0];
-                slot->posY = foundPos[1];
-                slot->posZ = foundPos[2];
+                slot->pos.x = foundPos[0];
+                slot->pos.y = foundPos[1];
+                slot->pos.z = foundPos[2];
             } else {
                 slot->timer -= owner->dt;
             }
@@ -1044,17 +898,17 @@ extern "C" void fn_800B2E34(void* owner_, int a, int b)
             BitClear(&slot->flags, 2);
             slot->actorId = foundActorId;
             slot->unk0C = foundUnk0C;
-            slot->timer = lbl_804D6D40;
+            slot->timer = 0.0f;
             slot->unk14 = foundUnk14;
-            slot->posX = foundPos[0];
-            slot->posY = foundPos[1];
-            slot->posZ = foundPos[2];
+            slot->pos.x = foundPos[0];
+            slot->pos.y = foundPos[1];
+            slot->pos.z = foundPos[2];
         }
     } else if ((slot->flags & 1) != 0) {
-        if (slot->timer >= lbl_804D6D40) {
+        if (slot->timer >= 0.0f) {
             slot->flags |= 4;
             slot->timer -= owner->dt;
-            if (slot->timer <= lbl_804D6D40 || !active) {
+            if (slot->timer <= 0.0f || !active) {
                 BitClear(&slot->flags, 0);
                 BitClear(&slot->flags, 2);
             }
@@ -1098,27 +952,27 @@ extern "C" void fn_800B3164(void* owner_, int a, int b)
                 BitClear(&slot->flags, 2);
                 slot->unk0C = foundUnk0C;
                 slot->actorId = foundActorId;
-                slot->timer = lbl_804D6D40;
+                slot->timer = 0.0f;
                 slot->unk14 = foundUnk14;
-                slot->posX = foundPos[0];
-                slot->posY = foundPos[1];
-                slot->posZ = foundPos[2];
+                slot->pos.x = foundPos[0];
+                slot->pos.y = foundPos[1];
+                slot->pos.z = foundPos[2];
             } else if (slot->actorId == foundActorId && slot->unk14 == foundUnk14 &&
                        slot->unk0C == foundUnk0C && active) {
                 BitClear(&slot->flags, 2);
                 slot->timer = slot->unk04;
             } else if (foundUnk0C > slot->unk0C) {
-                if (slot->timer <= lbl_804D6D40 || !active) {
+                if (slot->timer <= 0.0f || !active) {
                     slot->flags |= 1;
                     slot->flags |= 2;
                     BitClear(&slot->flags, 2);
                     slot->unk0C = foundUnk0C;
                     slot->actorId = foundActorId;
-                    slot->timer = lbl_804D6D40;
+                    slot->timer = 0.0f;
                     slot->unk14 = foundUnk14;
-                    slot->posX = foundPos[0];
-                    slot->posY = foundPos[1];
-                    slot->posZ = foundPos[2];
+                    slot->pos.x = foundPos[0];
+                    slot->pos.y = foundPos[1];
+                    slot->pos.z = foundPos[2];
                 } else {
                     slot->timer -= owner->dt;
                 }
@@ -1128,23 +982,23 @@ extern "C" void fn_800B3164(void* owner_, int a, int b)
                 BitClear(&slot->flags, 2);
                 slot->unk0C = foundUnk0C;
                 slot->actorId = foundActorId;
-                slot->timer = lbl_804D6D40;
+                slot->timer = 0.0f;
                 slot->unk14 = foundUnk14;
-                slot->posX = foundPos[0];
-                slot->posY = foundPos[1];
-                slot->posZ = foundPos[2];
+                slot->pos.x = foundPos[0];
+                slot->pos.y = foundPos[1];
+                slot->pos.z = foundPos[2];
             }
         } else if ((slot->flags & 1) != 0) {
             slot->flags |= 4;
             slot->timer -= owner->dt;
-            if (slot->timer <= lbl_804D6D40 || !active) {
+            if (slot->timer <= 0.0f || !active) {
                 BitClear(&slot->flags, 0);
                 BitClear(&slot->flags, 2);
             }
         }
     } else if ((slot->flags & 4) != 0) {
         slot->timer -= owner->dt;
-        if (slot->timer <= lbl_804D6D40 || !active) {
+        if (slot->timer <= 0.0f || !active) {
             BitClear(&slot->flags, 0);
             BitClear(&slot->flags, 2);
         }
@@ -1223,18 +1077,19 @@ struct ResetSlot1 {
     Vec3  pos;        // 0x00
     s32   actor;      // 0x0c
     float value;      // 0x10 time left
-    int   color;      // 0x14
-    u8    pad18[0x04];
+    int   priority;   // 0x14
+    u32   flags;      // 0x18
 };
 extern ResetSlot1 lbl_80449610[16];
 
-// Stream fields used by the sight-data loader: cursor, remaining bytes and
-// the running position that the reader advances on every take.
+// Save stream: remaining bytes, cursor, the running position that the reader advances on every take, and the
+// status word the writers clear when the block does not fit in the remaining space.
 struct StreamData {
     u8  pad00[4];
     int remaining;   // 0x04
     u8* cursor;      // 0x08
     int position;    // 0x0c
+    int status;      // 0x10
 };
 
 // Take `size` bytes from the stream and return the data they started at.
@@ -1243,124 +1098,86 @@ static inline u8* StreamTake(StreamData* stream, int size)
     u8* data = stream->cursor;
     stream->position += size;
     stream->remaining -= size;
-    stream->cursor = data + size;
+    stream->cursor += size;
     return data;
 }
 
 // Character mapping table of the CodeWarrior runtime (lower -> upper case).
-extern u8 __upper_map[];
+extern unsigned char __upper_map[256];
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
-// Type name of the AI_NEO_SIGHT_DATA entity; the loader hashes it lazily.
+// The engine's case-insensitive name hash (same inline as in Retinal.cpp and its siblings).
+inline u32 StrHash(const char* s, u32 h)
+{
+    int i;
+
+    if (s == 0) {
+        return 0;
+    }
+    for (i = 0; s[i] != 0; i++) {
+        h = h * 31 + (u8)toupper(s[i]);
+    }
+    return h % 0xFFFFFFFF;
+}
+
+// Reads the leading tag of a block; 0 when it is not the hash of `name`.
+static inline int StreamCheckTag(StreamData* stream, const char* name)
+{
+    if (stream->position < 4) {
+        return 0;
+    }
+    u32* tag = (u32*)StreamTake(stream, 4);
+    if (*tag == StrHash(name, 0)) {
+        return 1;
+    }
+    return 0;
+}
+
+extern "C" void* memcpy(void* dst, const void* src, u32 size);
+
+// Copies `size` bytes to the stream.
+static inline void StreamWrite(StreamData* stream, const void* data, int size)
+{
+    memcpy(stream->cursor, data, size);
+    stream->position += size;
+    stream->remaining -= size;
+    stream->cursor += size;
+}
+
+// Type name of the AI_NEO_SIGHT_DATA entity.
 extern const char* lbl_804D2B80;
 
 // Load the AI_NEO_SIGHT_DATA block from `stream`: the leading word is the hash
 // of the type name, followed by 16 0x1c-byte sight records copied into the
 // global table. Returns 1 in every case.
-// fn_800B365C
-extern "C" int fn_800B365C(void* streamPtr)
+extern "C" int fn_800B365C(StreamData* stream)
 {
-    StreamData* stream = (StreamData*)streamPtr;
-    const char* name = lbl_804D2B80;
-    int avail = stream->position;
-    if (avail < 0x1c4) {
+    if (stream->position < 0x1c4) {
         return 1;
     }
-
-    bool ok;
-    if (avail < 4) {
-        ok = false;
-    } else {
-        u8* header = StreamTake(stream, 4);
-        u32 hash;
-        if (name == 0) {
-            hash = 0;
-        } else {
-            hash = 0;
-            const char* p = name;
-            while (*p != 0) {
-                char c = *p;
-                u32 value;
-                if (c == -1) {
-                    value = 0xffffffff;
-                } else {
-                    value = (u8)__upper_map[(u8)c];
-                }
-                hash = hash * 31;
-                hash += value & 0xff;
-                p++;
-            }
-            hash = hash % 0xffffffff;
-        }
-        ok = (*(u32*)header == hash);
-    }
-
-    if (!ok) {
+    if (!StreamCheckTag(stream, lbl_804D2B80)) {
         return 1;
     }
-
-    for (int i = 0; i < 8; i++) {
-        u8* p = StreamTake(stream, 0x1c);
-        *(ResetSlot1*)&lbl_80449610[i * 2] = *(ResetSlot1*)p;
-        p = StreamTake(stream, 0x1c);
-        *(ResetSlot1*)&lbl_80449610[i * 2 + 1] = *(ResetSlot1*)p;
+    for (int i = 0; i < 16; i++) {
+        lbl_80449610[i] = *(ResetSlot1*)StreamTake(stream, sizeof(ResetSlot1));
     }
     return 1;
 }
 
-extern "C" void* memcpy(void* dst, const void* src, u32 size);
-
-// Writer stream: the reader layout of StreamData plus the status word the
-// writer clears when the block does not fit in the remaining space.
-struct WriteStream {
-    u8  pad00[4];
-    int remaining;   // 0x04
-    u8* cursor;      // 0x08
-    int position;    // 0x0c
-    int status;      // 0x10
-};
-
 // Serialize the AI_NEO_SIGHT_DATA block into `stream`: the leading word is the
 // hash of the type name, followed by the 16 0x1c-byte sight records taken from
 // the global table. This is the writer counterpart of fn_800B365C; returns 1.
-// fn_800B3818 (kept under its placeholder name: u_8009DE94 calls it)
-extern "C" int fn_800B3818(void* streamPtr)
+extern "C" int fn_800B3818(StreamData* stream)
 {
-    WriteStream* stream = (WriteStream*)streamPtr;
     if (stream->remaining < 0x1c4) {
         stream->status = 0;
         return 1;
     }
 
-    u32 hash;
-    const char* name = lbl_804D2B80;
-    if (name == 0) {
-        hash = 0;
-    } else {
-        hash = 0;
-        const char* p = name;
-        while (*p != 0) {
-            char c = *p;
-            u32 value;
-            if (c == -1) {
-                value = 0xffffffff;
-            } else {
-                value = (u8)__upper_map[(u8)c];
-            }
-            hash = hash * 31;
-            hash += value & 0xff;
-            p++;
-        }
-        hash = hash % 0xffffffff;
-    }
-
-    memcpy(stream->cursor, &hash, 4);
-    StreamTake((StreamData*)stream, 4);
-
-    for (int i = 0; i < 8; i++) {
-        u8* p = StreamTake((StreamData*)stream, 0x1c);
-        *(ResetSlot1*)p = lbl_80449610[i * 2];
-        p = StreamTake((StreamData*)stream, 0x1c);
-        *(ResetSlot1*)p = lbl_80449610[i * 2 + 1];
+    u32 hash = StrHash(lbl_804D2B80, 0);
+    StreamWrite(stream, &hash, 4);
+    for (int i = 0; i < 16; i++) {
+        *(ResetSlot1*)StreamTake(stream, sizeof(ResetSlot1)) = lbl_80449610[i];
     }
     return 1;
 }
@@ -1473,7 +1290,7 @@ int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
 
     // Ask the owner which bone/actor it is aiming at.
     int bone;
-    int boneOk = QueryInt(owner->id, 0x832DF50A, &bone);
+    int boneOk = QueryNameSent(owner->id, 0x832DF50A, &bone);
 
     u32 cellX;
     u32 cellY;
@@ -1535,7 +1352,7 @@ int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
 
         // Resolve the entry's owner through the 0x41e query.
         int target;
-        int targetOk = QueryInt(record->actor, 0x273A5D, &target);
+        int targetOk = QueryNameSent(record->actor, 0x273A5D, &target);
         if (targetOk != 0 && owner->target != 0 && target != 0) {
             if ((int)owner->target == target) {
                 continue;
@@ -1631,7 +1448,7 @@ int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
             continue;
         }
 
-        OwnerMsg msg;
+        OwnerQuery msg;
         if (SendMsg(record->actor, 0x400, &msg) == 0 || msg.actor == 0) {
             continue;
         }
@@ -1672,40 +1489,46 @@ int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
     return bestPriority != 6;
 }
 
+// One bit of a flag array.
+static inline u32 FlagTest(u32* flags, int bit)
+{
+    return flags[bit / 32] & (1 << (bit & 31));
+}
+
+static inline void FlagSet(u32* flags, int bit)
+{
+    flags[bit / 32] |= 1 << (bit & 31);
+}
+
 // Store a sight entry: refresh the entry whose actor/priority/flags triple
 // matches, otherwise take the first free slot of the 16-entry table. Returns 1
 // when the entry was stored, 0 when the table is full.
 // fn_800B42E0: the float goes last in the source (every retail caller loads its ints before the lfs of the value)
 extern "C" int fn_800B42E0(float* pos, int actor, int priority, u32 flags, float value)
 {
-    SightRecord* records = (SightRecord*)lbl_80449610;
-    u32* mask = (u32*)&lbl_804D4820;
+    int i;
 
-    SightRecord* record = records;
-    for (int i = 0; i < 16; i++, record++) {
-        if ((mask[i / 32] & (1u << (i & 31))) != 0) {
-            if (actor == record->actor &&
-                priority == record->priority &&
-                flags == record->flags) {
-                record->x = pos[0];
-                record->y = pos[1];
-                record->z = pos[2];
-                record->unk10 = value;
-                return 1;
-            }
+    for (i = 0; i < 16; i++) {
+        if (FlagTest((u32*)&lbl_804D4820, i) && lbl_80449610[i].actor == actor &&
+            lbl_80449610[i].priority == priority && lbl_80449610[i].flags == flags) {
+            lbl_80449610[i].pos.x = pos[0];
+            lbl_80449610[i].pos.y = pos[1];
+            lbl_80449610[i].pos.z = pos[2];
+            lbl_80449610[i].value = value;
+            return 1;
         }
     }
 
-    for (int i = 0; i < 16; i++) {
-        if ((mask[i / 32] & (1u << (i & 31))) == 0) {
-            records[i].actor = actor;
-            records[i].priority = priority;
-            records[i].flags = flags;
-            records[i].unk10 = value;
-            records[i].x = pos[0];
-            records[i].y = pos[1];
-            records[i].z = pos[2];
-            mask[i / 32] |= (1u << (i & 31));
+    for (i = 0; i < 16; i++) {
+        if (!FlagTest((u32*)&lbl_804D4820, i)) {
+            lbl_80449610[i].actor = actor;
+            lbl_80449610[i].priority = priority;
+            lbl_80449610[i].flags = flags;
+            lbl_80449610[i].value = value;
+            lbl_80449610[i].pos.x = pos[0];
+            lbl_80449610[i].pos.y = pos[1];
+            lbl_80449610[i].pos.z = pos[2];
+            FlagSet((u32*)&lbl_804D4820, i);
             return 1;
         }
     }
@@ -1721,14 +1544,6 @@ extern "C" int fn_800B466C(u32* p, u32 value)
     }
     return 0;
 }
-
-// One bit of a flag array.
-static inline u32 FlagTest(u32* flags, int bit)
-{
-    return flags[bit / 32] & (1 << (bit & 31));
-}
-
-extern s32 lbl_804D4820;
 
 // Ages the actor spheres, moves them to their actor's cell and draws them when the debug view is on.
 extern "C" void fn_800B4414(float dt)
@@ -1760,61 +1575,25 @@ extern "C" void fn_800B4414(float dt)
         for (i = 0; i < 16; i++) {
             if (FlagTest((u32*)&lbl_804D4820, i)) {
                 ResetSlot1* sphere = &lbl_80449610[i];
-                u8* c = colors[sphere->color];
+                u8* c = colors[sphere->priority];
                 DebugDrawSphere(c[0], c[1], c[2], c[3], sphere->pos.x, sphere->pos.y, sphere->pos.z, 1000.0f);
             }
         }
     }
 }
 
-// Sound-data block written back into the global tables: the leading word is
-// compared against the hash of the AI_NEO_SOUND_DATA type name, then the
-// stream supplies the count word and the 0x200-byte sound slot table.
-// fn_800B4690
+// Type name of the AI_NEO_SOUND_DATA entity and the mask of its active records.
 extern const char* lbl_804D2B88;
-extern s32        lbl_804D4828;
+extern s32         lbl_804D4828;
 
-extern ResetSlot2 lbl_804497D0[16];
-
-// fn_800B4690
-extern "C" int fn_800B4690(void* streamPtr)
+// Load the AI_NEO_SOUND_DATA block: the type-name hash, the active-entry mask and the 0x200-byte target table.
+// The position runs backwards after the tag, as compiled.
+extern "C" int fn_800B4690(StreamData* stream)
 {
-    StreamData* stream = (StreamData*)streamPtr;
-    int avail = stream->position;
-    if (avail < 0x208) {
+    if (stream->position < 0x208) {
         return 1;
     }
-
-    bool ok;
-    if (avail < 4) {
-        ok = false;
-    } else {
-        u8* header = StreamTake(stream, 4);
-        const char* name = lbl_804D2B88;
-        u32 hash;
-        if (name == 0) {
-            hash = 0;
-        } else {
-            hash = 0;
-            const char* p = name;
-            while (*p != 0) {
-                char c = *p;
-                u32 value;
-                if (c == -1) {
-                    value = 0xffffffff;
-                } else {
-                    value = (u8)__upper_map[(u8)c];
-                }
-                hash = hash * 31;
-                hash += value & 0xff;
-                p++;
-            }
-            hash = hash % 0xffffffff;
-        }
-        ok = (*(u32*)header == hash);
-    }
-
-    if (!ok) {
+    if (!StreamCheckTag(stream, lbl_804D2B88)) {
         return 1;
     }
 
@@ -1829,51 +1608,18 @@ extern "C" int fn_800B4690(void* streamPtr)
 
 // Write the AI_NEO_SOUND_DATA block back into `stream`: the type-name hash,
 // the active-entry mask and the 16 0x20-byte target records. Returns 1 in
-// every case. The symbol keeps its placeholder name because another unit
-// (u_8009DE94) calls it; descriptive name: NeoSoundDataSave.
-extern "C" int fn_800B47EC(void* streamPtr)
+// every case.
+extern "C" int fn_800B47EC(StreamData* stream)
 {
-    StreamData* stream = (StreamData*)streamPtr;
     if (stream->remaining < 0x208) {
-        stream->position = 0;
+        stream->status = 0;
         return 1;
     }
 
-    const char* name = lbl_804D2B88;
-    u32 hash;
-    if (name == 0) {
-        hash = 0;
-    } else {
-        hash = 0;
-        const char* p = name;
-        while (*p != 0) {
-            char c = *p;
-            u32 value;
-            if (c == -1) {
-                value = 0xffffffff;
-            } else {
-                value = (u8)__upper_map[(u8)c];
-            }
-            hash = hash * 31;
-            hash += value & 0xff;
-            p++;
-        }
-        hash = hash % 0xffffffff;
-    }
-    memcpy(stream->cursor, &hash, 4);
-    stream->position += 4;
-    stream->remaining -= 4;
-    stream->cursor += 4;
-
-    memcpy(stream->cursor, &lbl_804D4828, 4);
-    stream->position += 4;
-    stream->remaining -= 4;
-    stream->cursor += 4;
-
-    memcpy(stream->cursor, lbl_804497D0, 0x200);
-    stream->position += 0x200;
-    stream->remaining -= 0x200;
-    stream->cursor += 0x200;
+    u32 hash = StrHash(lbl_804D2B88, 0);
+    StreamWrite(stream, &hash, 4);
+    StreamWrite(stream, &lbl_804D4828, 4);
+    StreamWrite(stream, lbl_804497D0, 0x200);
     return 1;
 }
 
@@ -1916,12 +1662,8 @@ int OwnerFindSoundTarget(Owner* ownerPtr, int* actorId, float* pos, float* outPo
         }
 
         // Resolve the entry's actor through the 0x41e query.
-        TypeQuery query;
-        query.name = 0;
-        query.hash = 0x273A5D;
-        query.zero = 0;
-        int targetOk = SendMsg(record->actor, 0x41e, &query);
-        int target = (int)query.name;
+        int target;
+        int targetOk = QueryNameSent(record->actor, 0x273A5D, &target);
         if (targetOk != 0 && owner->target != 0 && target != 0) {
             if ((int)owner->target == target) {
                 continue;
@@ -1987,41 +1729,32 @@ int OwnerFindSoundTarget(Owner* ownerPtr, int* actorId, float* pos, float* outPo
 // Register a sound target: update the active record matching actor, priority,
 // radius and flags, or fill the first free slot. Returns 1 on success.
 // fn_800B4C50 (descriptive name: SoundTargetAdd)
-extern "C" int fn_800B4C50(float value, float radius, float* pos, int actor,
-                           int priority, u32 flags)
+extern "C" int fn_800B4C50(float* pos, int actor, int priority, u32 flags, float value, float radius)
 {
-    u32* mask = (u32*)&lbl_804D4828;
-    for (int i = 0; i < 16; i++) {
-        if ((mask[i / 32] & (1 << (i & 31))) != 0) {
-            ResetSlot2* record = &lbl_804497D0[i];
-            if (record->actor == actor) {
-                if (record->priority == priority) {
-                    if (record->radius == radius) {
-                        if (record->flags == flags) {
-                            record->value = value;
-                            record->x = pos[0];
-                            record->y = pos[1];
-                            record->z = pos[2];
-                            return 1;
-                        }
-                    }
-                }
-            }
+    int i;
+
+    for (i = 0; i < 16; i++) {
+        if (FlagTest((u32*)&lbl_804D4828, i) && lbl_804497D0[i].actor == actor &&
+            lbl_804497D0[i].priority == priority && lbl_804497D0[i].radius == radius &&
+            lbl_804497D0[i].flags == flags) {
+            lbl_804497D0[i].value = value;
+            lbl_804497D0[i].x = pos[0];
+            lbl_804497D0[i].y = pos[1];
+            lbl_804497D0[i].z = pos[2];
+            return 1;
         }
     }
-    for (int i = 0; i < 16; i++) {
-        u32 bit = 1u << (i & 31);
-        if ((mask[i / 32] & bit) == 0) {
-            ResetSlot2* record = &lbl_804497D0[i];
-            record->value = value;
-            record->priority = priority;
-            record->radius = radius;
-            record->flags = flags;
-            record->actor = actor;
-            record->x = pos[0];
-            record->y = pos[1];
-            record->z = pos[2];
-            mask[i / 32] |= bit;
+    for (i = 0; i < 16; i++) {
+        if (!FlagTest((u32*)&lbl_804D4828, i)) {
+            lbl_804497D0[i].value = value;
+            lbl_804497D0[i].priority = priority;
+            lbl_804497D0[i].radius = radius;
+            lbl_804497D0[i].flags = flags;
+            lbl_804497D0[i].actor = actor;
+            lbl_804497D0[i].x = pos[0];
+            lbl_804497D0[i].y = pos[1];
+            lbl_804497D0[i].z = pos[2];
+            FlagSet((u32*)&lbl_804D4828, i);
             return 1;
         }
     }
