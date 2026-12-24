@@ -1606,7 +1606,7 @@ extern "C" float lbl_804D33A0;
 
 void LinkInfoClear(void* info);
 extern "C" int fn_800F8A98(int type);
-extern "C" void fn_800F7F5C(double a, int b, int c, int msg, u32 id, void* info);
+extern "C" void fn_800F7F5C(float a, int b, int c, int msg, u32 id, void* info);
 extern "C" int fn_800EB1B8(int fx, int idx);
 void Fn800F840C(int a, int handle, int value);
 extern "C" int fn_80027A58(int a, Vec3* pos, void* rot, int seed, int count);
@@ -1697,6 +1697,24 @@ struct FxAnchor {
 
 extern "C" FxAnchor lbl_8049E0C0;
 
+// Fills the link record from the turret towards its possessor. Retail tests
+// the owner again here, right after the caller's test.
+static inline void TurretSetupLink(TurretLinkInfo* info, Actor* owner, int id, const Vec3& pos)
+{
+    if (owner != 0) {
+        info->owner = owner;
+        info->f4c = 1.0f;
+        info->f50 = 1.0f;
+        info->f54 = lbl_804D33A0;
+        info->id = id;
+        LinkInfoClear(info);
+        info->pos = pos;
+        info->delta.x = (float)owner->mat[9] - pos.x;
+        info->delta.y = (float)owner->mat[10] - pos.y;
+        info->delta.z = (float)owner->mat[11] - pos.z;
+    }
+}
+
 // Message handler (0x1b83833f / 0x20ee36): reports the gun's open state and,
 // on 0x20ee36, links the gun to its owner and kicks off the muzzle effect.
 int TurretGunOpenMsg(int msg, void* data)
@@ -1704,63 +1722,52 @@ int TurretGunOpenMsg(int msg, void* data)
     Actor* self = (Actor*)data;
     TurretBeh* beh = self->beh;
 
-    if (msg == 0x1B83833F) {
-        if (beh->unk44 != 0) {
+    switch (msg) {
+    case 0x1B83833F:
+        if ((int)beh->unk44 != 0) {
             u8 buf[0x10];
             SendMsg(self->id, 0xC05, buf);
         }
-        return 1;
-    }
-    if (msg != 0x20EE36) {
-        return 1;
-    }
+        break;
+    case 0x20EE36: {
+        Msg402 out;
+        out.id = (u16)beh->fieldB4;
+        SendMsg(self->id, 0x402, &out);
 
-    Msg402 out;
-    out.id = (u16)beh->fieldB4;
-    SendMsg(self->id, 0x402, &out);
+        Vec3 pos;
+        pos.x = (float)out.mtx[9];
+        pos.y = (float)out.mtx[10];
+        pos.z = (float)out.mtx[11];
 
-    Vec3 pos;
-    pos.x = (float)out.mtx[9];
-    pos.y = (float)out.mtx[10];
-    pos.z = (float)out.mtx[11];
+        Actor* owner = OwnerGetInfo(beh->ownerId);
+        if (owner != 0) {
+            TurretLinkInfo info;
+            TurretSetupLink(&info, owner, self->id, pos);
 
-    Actor* owner = OwnerGetInfo(beh->ownerId);
-    if (owner == 0) {
-        return 1;
-    }
+            int fx = fn_800F8A98(self->cls->f18);
+            if (fx != -1) {
+                fn_800F7F5C(32.0f, beh->f04, fx, 0x20EE36, self->id, &info);
+                fn_800F7F5C(32.0f, beh->f04, fx, 0xE6B71BCC, self->id, &info);
+                int handle = fn_800EB1B8(fx, 0);
+                if (handle != -1) {
+                    Fn800F840C(beh->f04, handle, 9999);
+                }
+            }
 
-    TurretLinkInfo info;
-    info.owner = owner;
-    info.f4c = 1.0f;
-    info.f50 = 1.0f;
-    info.f54 = lbl_804D33A0;
-    info.id = self->id;
-    LinkInfoClear(&info);
-    info.pos = pos;
-    info.delta.x = (float)owner->mat[9] - pos.x;
-    info.delta.y = (float)owner->mat[10] - pos.y;
-    info.delta.z = (float)owner->mat[11] - pos.z;
+            int seed = (int)(8e+02f * ((float)rand() / 32767.0f) +
+                             1.8e+03f);
+            Vec4 rot;
+            rot.x = 1.0f;
+            rot.y = 0.3f * ((float)rand() / 32767.0f) + 0.4f;
+            rot.z = 0.0f;
+            rot.w = 1.0f;
 
-    int fx = fn_800F8A98(self->cls->f18);
-    if (fx != -1) {
-        fn_800F7F5C(32.0f, beh->f04, fx, 0x20EE36, self->id, &info);
-        fn_800F7F5C(32.0f, beh->f04, fx, 0xE6B71BCC, self->id, &info);
-        int handle = fn_800EB1B8(fx, 0);
-        if (handle != -1) {
-            Fn800F840C(beh->f04, handle, 9999);
+            if (beh->fieldB0 == -1) {
+                beh->fieldB0 = fn_80027A58(1, &pos, &rot, seed, 9);
+            }
         }
+        break;
     }
-
-    int seed = (int)(8e+02f * ((float)rand() / 32767.0f) +
-                     1.8e+03f);
-    Vec4 rot;
-    rot.x = 1.0f;
-    rot.y = 0.3f * ((float)rand() / 32767.0f) + 0.4f;
-    rot.z = 0.0f;
-    rot.w = 1.0f;
-
-    if (beh->fieldB0 == -1) {
-        beh->fieldB0 = fn_80027A58(1, &pos, &rot, seed, 9);
     }
     return 1;
 }
