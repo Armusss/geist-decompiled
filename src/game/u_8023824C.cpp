@@ -465,17 +465,17 @@ int FollowPickRandomTargetState(void* p) {
 // one and falls back to a random target search when that fails.  When a target
 // exists it re-enters the chase state and records it in the behaviour table.
 int FollowCheckTargetState(void* p) {
-    if (p == 0) {
+    Owner* owner = (Owner*)p;
+    if (owner == 0) {
         return 0;
     }
-    Owner* owner = (Owner*)p;
     FollowState* state = owner->state;
     state->stateKind = 1;
     state->stateId = 0;
-    if (state->targetId == -1) {
-        state->msgTarget = FollowSelectTarget(owner, state);
-    } else {
+    if (state->targetId != -1) {
         state->msgTarget = state->targetId;
+    } else {
+        state->msgTarget = FollowSelectTarget(owner, state);
     }
     state->targetId = -1;
     if (state->msgTarget == -1) {
