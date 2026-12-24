@@ -419,36 +419,28 @@ extern "C" void fn_8009F5B0(const int* src)
     d[11] = src[11];
 }
 
+// Fixed-point 3x4 matrix.
+struct IntMtx34 {
+    int m[12];
+};
+
 // Copy the 3x3 Q12 rotation of a 3x4 matrix into a 3x3 destination, transposing
 // it. The whole 12-word source is staged in a local so an aliasing caller is
 // handled; the destination's trailing words are left alone.
 // fn_8009F63C
 extern "C" void fn_8009F63C(int* dst, int* src)
 {
-    int tmp[12];
+    IntMtx34 tmp = *(IntMtx34*)src;
 
-    tmp[0] = src[0];
-    tmp[1] = src[1];
-    tmp[2] = src[2];
-    tmp[3] = src[3];
-    tmp[4] = src[4];
-    tmp[5] = src[5];
-    tmp[6] = src[6];
-    tmp[7] = src[7];
-    tmp[8] = src[8];
-    tmp[9] = src[9];
-    tmp[10] = src[10];
-    tmp[11] = src[11];
-
-    dst[0] = tmp[0];
-    dst[3] = tmp[1];
-    dst[6] = tmp[2];
-    dst[1] = tmp[3];
-    dst[4] = tmp[4];
-    dst[7] = tmp[5];
-    dst[2] = tmp[6];
-    dst[5] = tmp[7];
-    dst[8] = tmp[8];
+    dst[0] = tmp.m[0];
+    dst[3] = tmp.m[1];
+    dst[6] = tmp.m[2];
+    dst[1] = tmp.m[3];
+    dst[4] = tmp.m[4];
+    dst[7] = tmp.m[5];
+    dst[2] = tmp.m[6];
+    dst[5] = tmp.m[7];
+    dst[8] = tmp.m[8];
 }
 
 // Copy the translation row (words 9..11) of an actor's fixed-point 3x4 matrix
