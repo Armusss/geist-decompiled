@@ -211,78 +211,76 @@ int HostStateMsgHandler(int msg, void* data)
     HostActor* a = p->actor;
     HostBehaviour* b = a->beh;
 
-    if (msg == 0x41e) {
-        if (p->hash != (int)0xAD856AFA) {
-            return 0;
+    int buf[8];
+
+    switch (msg) {
+    case 0x407:
+        switch (p->hash2) {
+        case (int)0xC8759B80:
+            p->value.f *= lbl_804D35D0;
+            break;
+        case 0x6d57da0a:
+            p->value.f *= lbl_804D35D4;
+            break;
+        case (int)0xCF0262AA:
+            p->value.f *= lbl_804D35D8;
+            break;
+        case 0x75715902:
+            p->value.f *= lbl_804D35DC;
+            break;
         }
-        {
-            String name(lbl_803BEB88[b->state].name);
-            String suffix("\n");
-            const String& text = name + suffix;
-            fn_8028C188(&p->value, text.mData, text.mLength);
+        if (p->value.f >= a->unk904) {
+            switch (b->state) {
+            case 2:
+            case 5:
+                p->value.f = a->unk904 - lbl_804D9D70;
+                break;
+            }
+            if (a->unk904 > lbl_804D9D74 && p->value.f >= a->unk904) {
+                HostMsg41eOut out;
+                out.hash = 0x7c3f4e3e;
+                out.unk04 = a->unk038;
+                out.unk08 = p->unk08;
+                SendMsg(0x4B000000, 0xc14, &out);
+            }
         }
         return 0;
-    }
-    if (msg < 0x41e) {
-        if (msg == 0x407) {
-            int h = p->hash2;
-
-            if (h == 0x6d57da0a) {
-                p->value.f *= lbl_804D35D4;
-            } else if (h < 0x6d57da0a) {
-                if (h == (int)0xCF0262AA) {
-                    p->value.f *= lbl_804D35D8;
-                } else if (h < (int)0xCF0262AA && h == (int)0xC8769B80) {
-                    p->value.f *= lbl_804D35D0;
-                }
-            } else if (h == 0x75715902) {
-                p->value.f *= lbl_804D35DC;
-            }
-
-            if (a->unk904 <= p->value.f) {
-                int state = b->state;
-                if (state == 5 || state == 2) {
-                    p->value.f = a->unk904 - lbl_804D9D70;
-                }
-                if (a->unk904 > lbl_804D9D74 && a->unk904 <= p->value.f) {
-                    HostMsg41eOut out;
-                    out.unk04 = a->unk038;
-                    out.unk08 = p->unk08;
-                    out.hash = 0x7c3f4e3e;
-                    SendMsg(0x4B000000, 0xc14, &out);
-                }
-            }
-            return 0;
-        }
-        if (msg < 0x407) {
-            if (msg == 0) {
-                return HostRideSkinUpdate(data, 0);
-            }
-        } else if (msg > 0x41c) {
-            if (p->hash != 0x56d8c010) {
-                return 0;
-            }
+    case 0x41d:
+        switch (p->hash) {
+        case 0x56d8c010:
             lbl_803BEB88[b->state].check(a, b->unk14);
             lbl_803BEB88[7].enter(a);
             b->unk31 = 100;
             return 1;
         }
-    } else {
-        if (msg == 0x7300) {
-            return HostRideSkinUpdate(data, 1);
+        return 0;
+    case 0x41e:
+        switch (p->hash) {
+        case (int)0xAD8576FA: {
+            String name(lbl_803BEB88[b->state].name);
+            String suffix("\n");
+            const String& text = name + suffix;
+
+            fn_8028C188(&p->value, text.mData, text.mLength);
+            return 0;
         }
-        if (msg < 0x7300 && msg == 0xc14) {
-            if (p->value.i != (int)0xFCFCA566) {
-                return 0;
-            }
+        }
+        return 0;
+    case 0xc14:
+        switch (p->value.i) {
+        case (int)0xFCFCA566:
             if (b->stream != -1) {
-                int buf[12];
                 SendMsg(b->stream, 0x400, buf);
                 ActorRender((Actor*)buf[0]);
                 b->stream = -1;
             }
             return 1;
         }
+        return 0;
+    case 0:
+        return HostRideSkinUpdate(data, 0);
+    case 0x7300:
+        return HostRideSkinUpdate(data, 1);
     }
     return 0;
 }
