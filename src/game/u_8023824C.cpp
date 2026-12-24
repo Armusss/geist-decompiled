@@ -213,7 +213,7 @@ int FollowStateTimerUpdate(void* p) {
 
 // State tick that uses a random threshold to decide whether to pick a new
 // target, then reports whether the message target handle is still unset.
-int FollowStateRandUpdate(void* p) {
+bool FollowStateRandUpdate(void* p) {
     if (p == 0) {
         return 0;
     }
