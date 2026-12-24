@@ -1449,22 +1449,32 @@ void ShellCrabFree(Actor* a) {
     }
 }
 
+// Steps the crab's four-way counter and remembers the old value. Retail repeats this in both branches below.
+static inline void ShellCrabCount(ShellBeh* b) {
+    lbl_804D54FC = b->i90;
+    b->i90 = (b->i90 + 1) % 4;
+}
+
 int ShellCrabEvent(int msg, Actor* a) {
     ShellBeh* b = a->beh;
 
     if (b->state == 1 && msg == 0x1B83833F) {
-        int n = b->next;
-        if (n != 1) {
-            if (n == 0x23 && b->f94 > 1.1920929e-07f) {
-                b->next = 1;
-            } else if (n == 0x16 && b->i90 == 3) {
-                b->next = 1;
+        if (b->state == 1) {
+            int n = b->next;
+            if (n != 1) {
+                if (n == 0x23 && b->f94 > 1.1920929e-07f) {
+                    b->next = 1;
+                } else if (n == 0x16 && b->i90 == 3) {
+                    b->next = 1;
+                }
             }
+            ShellCrabCount(b);
+            lbl_803BFB70[b->state].setState(a, b->next);
+            lbl_803BFB70[b->next].enter(a);
+        } else {
+            ShellCrabCount(b);
+            fn_80265ACC(a, 0x10);
         }
-        lbl_804D54FC = b->i90;
-        b->i90 = (b->i90 + 1) % 4;
-        lbl_803BFB70[b->state].setState(a, b->next);
-        lbl_803BFB70[b->next].enter(a);
     }
     return 1;
 }
