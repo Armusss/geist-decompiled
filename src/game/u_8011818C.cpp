@@ -1753,19 +1753,23 @@ int FindItemTarget(void* arg, int mode)
          info->unk0 == 0xB)) {
         return -1;
     }
-    for (i = 0; i < 4; i++) {
-        if (owner->slots[i].handle != -1) {
-            if ((unsigned long)owner->slots[i].handle >> 24 == 1) {
-                named = QueryName(owner->slots[i].handle, 0x1C1A4CC9);
-            } else {
-                named = QueryName(owner->slots[i].handle, 0x6C47D293);
+    {
+        ItemSlot* slots = owner->slots;
+
+        for (i = 0; i < 4; i++) {
+            if (slots[i].handle != -1) {
+                if ((unsigned long)slots[i].handle >> 24 == 1) {
+                    named = QueryName(slots[i].handle, 0x1C1A4CC9);
+                } else {
+                    named = QueryName(slots[i].handle, 0x6C47D293);
+                }
+                if ((named == -1 || named == 0) &&
+                    SendMsg(slots[i].handle, 0x400, &reply) != 0 &&
+                    reply.actor != 0 && reply.state == 1) {
+                    return slots[i].handle;
+                }
+                break;
             }
-            if ((named == -1 || named == 0) &&
-                SendMsg(owner->slots[i].handle, 0x400, &reply) != 0 &&
-                reply.actor != 0 && reply.state == 1) {
-                return owner->slots[i].handle;
-            }
-            break;
         }
     }
     for (i = 0; i < fn_800FD3EC(); i++) {
@@ -1790,12 +1794,6 @@ int FindItemTarget(void* arg, int mode)
                 return handle;
             }
             break;
-        case 3:
-            if ((float)bestStat < StatGet(0xE2D6A9C0, 0, i)) {
-                bestStat = (int)StatGet(0xE2D6A9C0, 0, i);
-                result = handle;
-            }
-            break;
         case 4:
             SendMsg(handle, 0x401, &posReply);
             if (posReply.f14 > 0.0f && posReply.f10 < bestPos) {
@@ -1803,6 +1801,13 @@ int FindItemTarget(void* arg, int mode)
                 result = handle;
             }
             break;
+        case 3:
+            if ((float)bestStat < StatGet(0xE2D6A9C0, 0, i)) {
+                bestStat = (int)StatGet(0xE2D6A9C0, 0, i);
+                result = handle;
+            }
+            break;
+        case 2:
         default:
             SendMsg(handle, 0x400, &targetReply);
             {
