@@ -2238,7 +2238,6 @@ int FxDrawStripWarp(void* owner, void* data, void* state)
     int fade = 0xff - s->fade;
     int amp = 0x20;
     int i;
-    int offset = 0;
 
     if (fade < 0x20) {
         amp = fade;
@@ -2249,23 +2248,24 @@ int FxDrawStripWarp(void* owner, void* data, void* state)
             (u16)strip->count);
 
     for (i = 0; i < (int)strip->count; i++) {
-        u16* rec = (u16*)(strip->stream + offset + 0xc);
-        f32* p0 = (f32*)&strip->positions[rec[0]];
-        f32* v0 = (f32*)&strip->vectors[rec[1]];
-        u8* col = strip->colors + rec[2] * 4;
-        s16* uv0 = (s16*)(strip->texcoords + rec[3] * 4);
-        s16* uv1 = (s16*)(strip->texcoords + rec[4] * 4);
+        u32 pos = ((FxStripDualStream*)strip->stream)->vertices[i].posIndex;
+        u32 vec = ((FxStripDualStream*)strip->stream)->vertices[i].vecIndex;
+        u32 colIdx = ((FxStripDualStream*)strip->stream)->vertices[i].colIndex;
+        u32 tex0 = ((FxStripDualStream*)strip->stream)->vertices[i].texIndex0;
+        u32 tex1 = ((FxStripDualStream*)strip->stream)->vertices[i].texIndex1;
         int tex = fn_800A1624(fade * 8 +
-                              (s->height / 2 + (int)p0[0]) / 16 + 0x980) +
+                              (s->height / 2 + (int)strip->positions[pos].x) / 16 + 0x980) +
                   0x1000;
-        u32 disp = tex * (s->height / 2 + (int)p0[0]) / s->height * amp / 32 * 2;
+        int disp = tex * (s->height / 2 + (int)strip->positions[pos].x) / s->height * amp / 32 * 2;
 
-        offset += 10;
-
-        GXPosition3f32(p0[0] - (f32)disp, p0[1], p0[2] + (f32)disp);
-        GXPosition3f32(v0[0], v0[1], v0[2]);
+        GXPosition3f32(strip->positions[pos].x - (f32)disp, strip->positions[pos].y,
+                       strip->positions[pos].z + (f32)disp);
+        GXPosition3f32(strip->vectors[vec].x, strip->vectors[vec].y, strip->vectors[vec].z);
+        u8* col = strip->colors + colIdx * 4;
         GXColor4u8(col[0], col[1], col[2], col[3]);
+        s16* uv0 = (s16*)(strip->texcoords + tex0 * 4);
         GXTexCoord2s16(uv0[0], uv0[1]);
+        s16* uv1 = (s16*)(strip->texcoords + tex1 * 4);
         GXTexCoord2s16(uv1[0], uv1[1]);
     }
 
