@@ -265,15 +265,15 @@ void ActorGetMatrix(Mtx34* mtx, Actor* actor)
 {
     ActorMtx* src = (ActorMtx*)actor;
 
-    mtx->m[0] = (float)src->m[0] * lbl_804D6AA0;
-    mtx->m[1] = (float)src->m[1] * lbl_804D6AA0;
-    mtx->m[2] = (float)src->m[2] * lbl_804D6AA0;
-    mtx->m[3] = (float)src->m[3] * lbl_804D6AA0;
-    mtx->m[4] = (float)src->m[4] * lbl_804D6AA0;
-    mtx->m[5] = (float)src->m[5] * lbl_804D6AA0;
-    mtx->m[6] = (float)src->m[6] * lbl_804D6AA0;
-    mtx->m[7] = (float)src->m[7] * lbl_804D6AA0;
-    mtx->m[8] = (float)src->m[8] * lbl_804D6AA0;
+    mtx->m[0] = lbl_804D6AA0 * (float)src->m[0];
+    mtx->m[1] = lbl_804D6AA0 * (float)src->m[1];
+    mtx->m[2] = lbl_804D6AA0 * (float)src->m[2];
+    mtx->m[3] = lbl_804D6AA0 * (float)src->m[3];
+    mtx->m[4] = lbl_804D6AA0 * (float)src->m[4];
+    mtx->m[5] = lbl_804D6AA0 * (float)src->m[5];
+    mtx->m[6] = lbl_804D6AA0 * (float)src->m[6];
+    mtx->m[7] = lbl_804D6AA0 * (float)src->m[7];
+    mtx->m[8] = lbl_804D6AA0 * (float)src->m[8];
     mtx->m[9] = (float)src->m[9];
     mtx->m[10] = (float)src->m[10];
     mtx->m[11] = (float)src->m[11];
@@ -504,11 +504,9 @@ extern "C" void fn_8009F724(int* m, const int* v, int col)
 // Copies three words of v into row `row` of the 3x3 integer matrix m.
 void Mtx3SetRow(int* m, int* v, int row)
 {
-    int* d = m + row * 3;
-
-    d[0] = v[0];
-    d[1] = v[1];
-    d[2] = v[2];
+    m[row * 3] = v[0];
+    m[row * 3 + 1] = v[1];
+    m[row * 3 + 2] = v[2];
 }
 
 // Set a 3x4 fixed-point (Q12) matrix to identity.
@@ -602,10 +600,10 @@ void MtxSetAxisAngle(Mtx34* m, Vec3* axis, float angle)
 {
     float c = fn_800A1418(angle);
     float s = fn_800A1394(angle);
+    float k = lbl_804D6ABC - c;
     float x = axis->x;
     float y = axis->y;
     float z = axis->z;
-    float k = lbl_804D6ABC - c;
 
     m->m[0] = k * (x * x) + c;
     m->m[4] = k * (y * y) + c;
@@ -623,6 +621,13 @@ void MtxSetAxisAngle(Mtx34* m, Vec3* axis, float angle)
 
 extern "C" void fn_800A0FC4(float* out, const float* in);
 
+// Load the two input angles of fn_800A0FC4.
+static inline void SetAnglePair(float* sc, float a, float b)
+{
+    sc[0] = a;
+    sc[1] = b;
+}
+
 // Build a rotation matrix from the (x, y, z) Euler angles of `euler`. Each pair
 // of angles is turned into sines and cosines by one call to fn_800A0FC4: the
 // first two words hold the angles on entry and become their sines, followed by
@@ -633,13 +638,8 @@ void MtxSetEuler(Mtx34* m, Vec3* euler)
     float zx[4];
     float sz, sx, cz, cx, sy, cy;
 
-    float x = euler->x;
-    float y = euler->y;
-    float z = euler->z;
-    zx[0] = z;
-    zx[1] = x;
-    y0[0] = y;
-    y0[1] = lbl_804D6AB4;
+    SetAnglePair(zx, euler->z, euler->x);
+    SetAnglePair(y0, euler->y, lbl_804D6AB4);
 
     fn_800A0FC4(zx, zx);
     fn_800A0FC4(y0, y0);
@@ -1156,21 +1156,26 @@ void BoneSetMatrix(void* outQuat, Mtx34* m)
 
 extern "C" void PSQUATMultiply(float* qa, float* qb, float* qr);
 
+static inline void SetQuat(float* q, float x, float y, float z, float w)
+{
+    q[0] = x;
+    q[1] = y;
+    q[2] = z;
+    q[3] = w;
+}
+
 // Rotate a vector by a quaternion: out = q * (v, 0) * conj(q).
 void QuatRotateVec(Vec3* out, float* q, Vec3* v)
 {
-    float conj[4];
-    float p[4];
     float tmp[4];
+    float p[4];
+    float conj[4];
 
     conj[0] = -q[0];
     conj[1] = -q[1];
     conj[2] = -q[2];
     conj[3] = q[3];
-    p[0] = v->x;
-    p[1] = v->y;
-    p[2] = v->z;
-    p[3] = lbl_804D6AD4;
+    SetQuat(p, v->x, v->y, v->z, lbl_804D6AD4);
 
     PSQUATMultiply(p, conj, tmp);
     PSQUATMultiply(q, tmp, conj);
@@ -1184,19 +1189,16 @@ void QuatRotateVec(Vec3* out, float* q, Vec3* v)
 // out = q * (v, 0) * conj(q / |q|).
 void QuatRotateVecNorm(Vec3* out, float* q, Vec3* v)
 {
-    float conj[4];
-    float p[4];
     float tmp[4];
+    float p[4];
+    float conj[4];
 
     conj[0] = -q[0];
     conj[1] = -q[1];
     conj[2] = -q[2];
     conj[3] = q[3];
     PSQUATNormalize(conj, conj);
-    p[0] = v->x;
-    p[1] = v->y;
-    p[2] = v->z;
-    p[3] = lbl_804D6AD4;
+    SetQuat(p, v->x, v->y, v->z, lbl_804D6AD4);
 
     PSQUATMultiply(p, conj, tmp);
     PSQUATMultiply(q, tmp, conj);
@@ -1210,20 +1212,16 @@ void QuatRotateVecNorm(Vec3* out, float* q, Vec3* v)
 void BoneGetMatrix(Mtx34* m, void* qv)
 {
     float* q = (float*)qv;
-    float x = q[0];
-    float y = q[1];
-    float z = q[2];
-    float w = q[3];
 
-    m->m[0] = -(lbl_804D6ADC * (y * y + z * z) - lbl_804D6AD8);
-    m->m[1] = lbl_804D6ADC * (x * y - z * w);
-    m->m[2] = lbl_804D6ADC * (x * z + y * w);
-    m->m[3] = lbl_804D6ADC * (x * y + z * w);
-    m->m[4] = -(lbl_804D6ADC * (x * x + z * z) - lbl_804D6AD8);
-    m->m[5] = lbl_804D6ADC * (y * z - x * w);
-    m->m[6] = lbl_804D6ADC * (x * z - y * w);
-    m->m[7] = lbl_804D6ADC * (y * z + x * w);
-    m->m[8] = -(lbl_804D6ADC * (x * x + y * y) - lbl_804D6AD8);
+    m->m[0] = -(lbl_804D6ADC * (q[1] * q[1] + q[2] * q[2]) - lbl_804D6AD8);
+    m->m[1] = lbl_804D6ADC * (q[0] * q[1] - q[2] * q[3]);
+    m->m[2] = lbl_804D6ADC * (q[0] * q[2] + q[1] * q[3]);
+    m->m[3] = lbl_804D6ADC * (q[0] * q[1] + q[2] * q[3]);
+    m->m[4] = -(lbl_804D6ADC * (q[0] * q[0] + q[2] * q[2]) - lbl_804D6AD8);
+    m->m[5] = lbl_804D6ADC * (q[1] * q[2] - q[0] * q[3]);
+    m->m[6] = lbl_804D6ADC * (q[0] * q[2] - q[1] * q[3]);
+    m->m[7] = lbl_804D6ADC * (q[1] * q[2] + q[0] * q[3]);
+    m->m[8] = -(lbl_804D6ADC * (q[0] * q[0] + q[1] * q[1]) - lbl_804D6AD8);
 }
 
 // Angles in this file are degrees. The cosine is evaluated as the odd Taylor
