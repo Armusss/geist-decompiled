@@ -1,20 +1,11 @@
 // u_8024E5D0.cpp: host-ride behaviour state machine (0x8024E5D0-0x80251CB8).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include "game/string.h"
+
 typedef unsigned char u8;
 
 class Actor;
-
-class String {
-public:
-    String();
-    String(const char* text);
-    ~String();
-    void* vtbl;      // 0x00
-    int   unk04;     // 0x04
-    int   unk08;     // 0x08
-    u8    unk0c[8];  // 0x0c
-};
 
 struct HostBehaviour;
 
@@ -143,7 +134,7 @@ struct HostMsg41eOut {
 extern "C" int SendMsg(int to, int msg, void* data);
 extern "C" int fn_8008EA9C(int handle, int mode);
 String operator+(const String& a, const String& b);
-extern "C" void fn_8028C188(void* out, int a, int b);
+extern "C" void fn_8028C188(void* out, char* data, int length);
 void HostRideEffectUpdate(void* actor);
 int HostRideSkinUpdate(void* msg, int arg);
 
@@ -228,7 +219,7 @@ int HostStateMsgHandler(int msg, void* data)
             String name(lbl_803BEB88[b->state].name);
             String suffix("\n");
             const String& text = name + suffix;
-            fn_8028C188(&p->value, text.unk04, text.unk08);
+            fn_8028C188(&p->value, text.mData, text.mLength);
         }
         return 0;
     }
