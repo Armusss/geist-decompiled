@@ -215,6 +215,23 @@ static inline int ReadSaveTag(int* data)
     return 0;
 }
 
+// Drops every copy of the value from the list. The value is read through a reference each pass, as a container's
+// Remove(const T&) does.
+static inline void RemoveListEntry(ExtraState* extra, const int& value)
+{
+    int* list = extra->list;
+    int* end = (int*)((char*)list + extra->size);
+    int* dst = list;
+
+    for (int* p = list; p != end; p++) {
+        if (*p != value) {
+            *dst = *p;
+            dst++;
+        }
+    }
+    ((Buffer*)extra->unk24)->Erase((char*)dst, (end - dst) * 4);
+}
+
 int ActorMessageHandler802B7120(int msg, int* data)
 {
     Actor* a = (Actor*)data[0];
@@ -239,10 +256,10 @@ int ActorMessageHandler802B7120(int msg, int* data)
         *(float*)(data + 5) = 1.0f;
         data[6] = 2;
         data[7] = 0;
-        if (!HasCondition(a->mem270, 9) && !HasCondition(a->mem270, 10))
-            data[3] = 1;
-        else
+        if (HasCondition(a->mem270, 9) || HasCondition(a->mem270, 10))
             data[3] = 0;
+        else
+            data[3] = 1;
         return 1;
     case 0x7102: {
         extra = a->extra;
@@ -290,7 +307,7 @@ int ActorMessageHandler802B7120(int msg, int* data)
             extra->slot = -1;
             fn_800BDA0C((void*)a, ActorFindSendSlot802B7EFC, (void*)a);
             if (extra->slot != -1) {
-                if (SendMsg(lbl_803C44F0[extra->slot].id, 0x400, reply) != 0 && reply[0] != 0)
+                if (SendMsg(lbl_803C44F0[extra->slot].id, 0x400, reply) != 0 && (void*)reply[0] != 0)
                     FollowSetTargetObj(a->mem270, (void*)reply[0]);
             }
             return 1;
@@ -310,17 +327,7 @@ int ActorMessageHandler802B7120(int msg, int* data)
         n = (unsigned int)extra->size >> 2;
         for (i = 0; i < n; i++) {
             if (data[2] == extra->list[i]) {
-                int* list = extra->list;
-                int* end = (int*)((char*)list + extra->size);
-                int* dst = list;
-                int* p;
-                for (p = list; p != end; p++) {
-                    if (*p != extra->list[i]) {
-                        *dst = *p;
-                        dst++;
-                    }
-                }
-                ((Buffer*)extra->unk24)->Erase((char*)dst, (end - dst) * 4);
+                RemoveListEntry(extra, extra->list[i]);
                 break;
             }
         }
