@@ -315,7 +315,7 @@ int FollowSearchStateUpdate(void* p) {
     switch (state->stateId) {
     case 0x3147A953: {
         void* handle = LookupQuery(state->msgTarget, 0x33032FA9, 0);
-        if (handle == (void*)1) {
+        if ((int)handle == 1) {
             int target;
             int found = LookupQuerySent(state->msgTarget, 0x7C18FE9E, 0, &target);
             if (found != 0 && target != -1) {
