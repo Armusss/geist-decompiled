@@ -202,7 +202,7 @@ extern float lbl_804D35D0;
 extern float lbl_804D35D4;
 extern float lbl_804D35D8;
 extern float lbl_804D35DC;
-extern float lbl_804D9D70;
+extern const float lbl_804D9D70;
 extern const float lbl_804D9D74;
 
 int HostStateMsgHandler(int msg, void* data)
@@ -385,12 +385,12 @@ extern "C" void* fn_800C7E80(Vec3* pos);
 extern "C" void fn_800CB8BC(void* actor, HostAssetSet* set, int a, int b);
 extern "C" void* memset(void* dst, int value, unsigned long size);
 extern unsigned char __upper_map[];
-extern float lbl_804D9D78;
-extern float lbl_804D9D7C;
-extern float lbl_804D9D80;
+extern const float lbl_804D9D78;
+extern const float lbl_804D9D7C;
+extern const float lbl_804D9D80;
 extern const float lbl_804D9D84;
-extern float lbl_804D9D9C;
-extern float lbl_804D9DA0;
+extern const float lbl_804D9D9C;
+extern const float lbl_804D9DA0;
 
 extern "C" void fn_8008F4E8(int handle, int arg);
 extern "C" void fn_8008F378(int handle);
@@ -585,7 +585,7 @@ int HostRideTrySetTargetState(void* actorArg, int target)
 }
 
 extern const float lbl_804D9D90;
-extern float lbl_804D9D94;
+extern const float lbl_804D9D94;
 
 // Stores the requested target state and a randomised delay for it (descriptive name).
 int HostRideStateRandomWait(void* actorArg, int target)
@@ -625,7 +625,7 @@ int HostRideUpdateState(HostActor* actor)
 extern "C" int fn_8016325C(void* area);
 extern "C" int fn_8016F120(int handle, void* pos);
 int MemFlagIsSet(void* cond, int bit);
-extern float lbl_804D9D98;
+extern const float lbl_804D9D98;
 
 // Chooses the next host-ride state from the actor's condition bits and target state,
 // resetting the behaviour timer with a fresh random delay when it expires (descriptive name).
@@ -1246,19 +1246,19 @@ int HostBehaviourEnterState6(void* actorArg)
     return 1;
 }
 
-extern float lbl_804D9DA4;
+extern const float lbl_804D9DA4;
 
 // Enters state 5 of the host-ride behaviour: resets the state, picks a random animation
 // from the state's bank and restarts the effect (descriptive name).
 int HostBehaviourEnterState5(void* actorArg)
 {
+    int same = 0;
     HostActor* actor = (HostActor*)actorArg;
     HostBehaviour* beh = actor->beh;
     HostBehaviour* beh2;
     HostAssetSet* set;
     int count;
     int oldAnim;
-    int same = 0;
 
     beh->unk18 = lbl_804D9DA4;
     beh->state = 5;
@@ -1273,17 +1273,13 @@ int HostBehaviourEnterState5(void* actorArg)
         fn_8008F378(actor->unk0d4);
         fn_8008F4EC(actor->unk0d4, 0);
     }
-    set = actor->unk0c4;
-    count = AnimBankGetSetCount(set->unk014, set->unk01c, lbl_803BEB88[beh2->state].unk00);
+    count = AnimBankGetSetCount(actor->unk0c4->unk014, actor->unk0c4->unk01c, lbl_803BEB88[beh2->state].unk00);
     if (count != 0) {
         oldAnim = beh2->unk04;
-        {
-            int r = rand();
-
-            beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
-                                      lbl_803BEB88[beh2->state].unk00,
-                                      r - (r / count) * count, 0);
-        }
+        set = actor->unk0c4;
+        beh2->unk04 = fn_800A1BC8(set->unk014, set->unk01c,
+                                  lbl_803BEB88[beh2->state].unk00,
+                                  rand() % count, 0);
         if (oldAnim == beh2->unk04) {
             same = 1;
         }
@@ -1565,11 +1561,11 @@ extern "C" void fn_800A0030(void* out, void* a, void* b);
 extern "C" float fn_800E1020(void* p);
 extern "C" void fn_800E1098(void* out, void* in, float value);
 extern "C" void fn_8016D4EC(void* a, void* b);
-extern float lbl_804D9DA8;
-extern float lbl_804D9DAC;
-extern float lbl_804D9D94;
-extern float lbl_804D9DB0;
-extern float lbl_804D9DB4;
+extern const float lbl_804D9DA8;
+extern const float lbl_804D9DAC;
+extern const float lbl_804D9D94;
+extern const float lbl_804D9DB0;
+extern const float lbl_804D9DB4;
 
 // Per-frame update of host-ride state 0: resets the state, picks a random animation
 // from the state's bank and restarts the effect (descriptive name).
@@ -1640,9 +1636,9 @@ struct HostGlowMsg {
     u8  unk0f;  // 0x0f
 };
 
-extern float lbl_804D9DB8;
-extern float lbl_804D9DBC;
-extern float lbl_804D9DC0;
+extern const float lbl_804D9DB8;
+extern const float lbl_804D9DBC;
+extern const float lbl_804D9DC0;
 extern "C" int fn_800AFD20(void* actor);
 extern "C" int fn_8003A1F0(int anim, void* bone, int index);
 extern "C" void fn_8003F15C(float value, int anim, int blend, int handle,
