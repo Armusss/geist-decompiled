@@ -97,10 +97,10 @@ struct Actor {
     float unk904;           // 0x904
 };
 
-typedef void (*EnterFn)(Actor*);
+typedef int (*EnterFn)(Actor*);
 typedef int (*LeaveFn)(Actor*, int);
 typedef int (*UpdateFn)(Actor*);
-typedef int (*HandlerFn)(int, Actor*);
+typedef int (*HandlerFn)(int, void*);
 
 struct StateDef {
     u32 hash;               // 0x00 animation set hash
@@ -177,7 +177,6 @@ extern float lbl_804D3598;     // gCordFall
 extern float lbl_804D359C;  // gCordFallDiv
 extern float lbl_804D54C8; // sCordRiseRate
 extern float lbl_804D54CC; // sCordFallRate
-extern u32 gCordAnimHash[]; // 0x803BE9E0
 extern void ActorPlayAnim(int h, u32 hash, int h2);
 extern int TextureLoad(short* id, int n);
 extern int HasCondition(void* flags, int bit);
@@ -212,7 +211,9 @@ void fn_80122108(float a, float b, float c, float d, float e, float f, float g, 
 int fn_80212730(int h);
 void fn_800CDD10(void);
 }
-extern int GetPlayerHandle(void);
+struct Player;
+extern Player* GetPlayer(void);
+extern "C" void fn_8028C188(Buffer* out, char* data, int length);
 extern float lbl_804D35A0; // sCordLandSpeed
 extern void fn_8007EF48(int a, int b, const char* s, int c, int d, int e, int f, int g, int h, int i);
 
@@ -226,130 +227,241 @@ extern int lbl_804D35BC;    // sCordFxBeep
 extern int lbl_804D35C0;   // sCordFxPower
 extern int lbl_804D35C4;   // sCordFxMelee
 
-// Stream take: advances the stream block and returns the old pointer.
-inline void* StreamTake(ActorMsg* m, int n) {
-    void* p = m->data;
+// Hash of a name, upper-cased. Inline: same helper as in Extinguisher and other units; retail tests even the
+// address of a literal for null.
+inline u32 StrHash(const char* s) {
+    if (s == 0) {
+        return 0;
+    } else {
+        u32 h = 0;
+        int i;
+        for (i = 0; s[i] != 0; i++) {
+            h *= 31;
+            h += (unsigned char)toupper(s[i]);
+        }
+        h %= 0xFFFFFFFF;
+        return h;
+    }
+}
+
+// Appends a block to the save stream.
+inline void StreamPut(ActorMsg* m, const void* src, int n) {
+    memcpy(m->data, src, n);
     m->size += n;
     m->arg -= n;
     m->data += n;
-    return p;
 }
 
-// Hash of the stream signature string (0x8034A4B8), via a character translation table.
-extern unsigned char gCharMap[];
-inline u32 SigHash(const unsigned char* s) {
-    u32 h = 0;
-    const unsigned char* p = s;
-    const unsigned char* q = s;
-    for (; *q != 0; q++) {
-        u32 c;
-        if (*p == 0xFF) {
-            c = 0xFFFFFFFF;
-        } else {
-            c = gCharMap[*p];
-        }
-        h = h * 31 + (c & 0xFF);
-        p++;
+// Tells whether the save stream goes on with the hash of `name`, and skips it (retail adds to the size here
+// instead of subtracting). Inline: retail turns the result into 0/1 before testing it.
+inline int StreamCheckName(ActorMsg* m, const char* name) {
+    u32* sig;
+    if (m->size < 4) {
+        return 0;
     }
-    return h % 0xFFFFFFFF;
+    sig = (u32*)m->data;
+    m->size += 4;
+    m->arg -= 4;
+    m->data += 4;
+    if (*sig == StrHash(name)) {
+        return 1;
+    }
+    return 0;
 }
-extern unsigned char gSig[];
+
+// State name reply of the 0x41E query. An inline: the String slots ascend (docs/matching-tricks.md).
+static inline void CordStateName(Buffer* out, const char* s) {
+    String name(s);
+    String newline("\n");
+    const String& text = name + newline;
+
+    fn_8028C188(out, text.mData, text.mLength);
+}
+
+// Stops the looping effect and sound of the current state and resets the sub state machine. Inline: retail
+// repeats the block in two message cases.
+static inline void CordStop(Actor* a, CordBeh* b) {
+    if (b->fx != 0) {
+        fn_8015A10C(b->fx);
+        b->fx = 0;
+    }
+    if (b->sound != -1) {
+        fn_80027690(b->sound);
+        b->sound = -1;
+    }
+    fn_80162610(a, a->sm, 0xD19E338);
+    fn_80162610(a, a->sm, 0);
+}
+
 extern u32 gCordVec0[4];
 extern u32 gCordVec1[4];
+
+int CordEnterIdle(Actor* a);
+int CordLeaveDefault(Actor* a, int next);
+int CordUpdateCrouch(Actor* a);
+int CordHandlerBasic(int msg, void* a);
+int CordEnterIdleRun(Actor* a);
+int CordEnterWalkIdle(Actor* a);
+int CordEnterIdleA(Actor* a);
+int CordUpdateIdle(Actor* a);
+int CordEnterRunA(Actor* a);
+int CordEnterStrafeA(Actor* a);
+int CordEnterStrafeB(Actor* a);
+int CordEnterStrafeC(Actor* a);
+int CordEnterStrafeD(Actor* a);
+int CordEnterStandB(Actor* a);
+int CordUpdateWalk(Actor* a);
+int CordEnterRunB(Actor* a);
+int CordEnterWalkB(Actor* a);
+int CordEnterStandStart(Actor* a);
+int CordUpdateRun(Actor* a);
+int CordHandlerAttack(int msg, void* a);
+int CordEnterRunStart(Actor* a);
+int CordEnterWalkStart(Actor* a);
+int CordEnterDrop(Actor* a);
+int CordUpdateLedge(Actor* a);
+int CordEnterLedge(Actor* a);
+int CordLeaveFx(Actor* a, int next);
+int CordEnterMelee(Actor* a);
+int CordUpdateAdvance(Actor* a);
+int CordEnterGrenadeA(Actor* a);
+int CordLeaveClear(Actor* a, int next);
+int CordEnterGrenadeB(Actor* a);
+int CordEnterHurt(Actor* a);
+int CordUpdateRecover(Actor* a);
+int CordEnterAlert(Actor* a);
+int CordEnterTurnA(Actor* a);
+int CordEnterTurnB(Actor* a);
+int CordEnterRecoverA(Actor* a);
+int CordLeaveNotify(Actor* a, int next);
+int CordEnterRecoverB(Actor* a);
+int CordUpdateAdvance2(Actor* a);
+int CordEnterDown(Actor* a);
+int CordUpdateDead(Actor* a);
+int CordEnterDead(Actor* a);
+int CordGetState(Actor* a);
+
+// The 34 states (0x803BE7D0). The names are empty in retail.
+StateDef gCordStates[34] = {
+    {0xA8BE217B, CordEnterIdle, CordLeaveDefault, CordUpdateCrouch, CordHandlerBasic, ""},  // 0
+    {0x91F31742, CordEnterIdleRun, CordLeaveDefault, CordUpdateCrouch, CordHandlerBasic, ""},  // 1
+    {0x29D70F30, CordEnterWalkIdle, CordLeaveDefault, CordUpdateCrouch, CordHandlerBasic, ""},  // 2
+    {0x02A1A099, CordEnterIdleA, CordLeaveDefault, CordUpdateIdle, CordHandlerBasic, ""},  // 3
+    {0x02575C20, CordEnterRunA, CordLeaveDefault, CordUpdateIdle, CordHandlerBasic, ""},  // 4
+    {0x5514778E, CordEnterStrafeA, CordLeaveDefault, CordUpdateIdle, CordHandlerBasic, ""},  // 5
+    {0xF9DEA4FF, CordEnterStrafeB, CordLeaveDefault, CordUpdateIdle, CordHandlerBasic, ""},  // 6
+    {0xB058F42A, CordEnterStrafeC, CordLeaveDefault, CordUpdateIdle, CordHandlerBasic, ""},  // 7
+    {0x0A32E1DF, CordEnterStrafeD, CordLeaveDefault, CordUpdateIdle, CordHandlerBasic, ""},  // 8
+    {0x38243A5E, CordEnterStandB, CordLeaveDefault, CordUpdateWalk, CordHandlerBasic, ""},  // 9
+    {0x2F25EFB7, CordEnterRunB, CordLeaveDefault, CordUpdateWalk, CordHandlerBasic, ""},  // 10
+    {0x340C4209, CordEnterWalkB, CordLeaveDefault, CordUpdateWalk, CordHandlerBasic, ""},  // 11
+    {0x340C4209, CordEnterWalkB, CordLeaveDefault, CordUpdateWalk, CordHandlerBasic, ""},  // 12
+    {0x340C4209, CordEnterWalkB, CordLeaveDefault, CordUpdateWalk, CordHandlerBasic, ""},  // 13
+    {0x340C4209, CordEnterWalkB, CordLeaveDefault, CordUpdateWalk, CordHandlerBasic, ""},  // 14
+    {0x235DAF00, CordEnterStandStart, CordLeaveDefault, CordUpdateRun, CordHandlerAttack, ""},  // 15
+    {0x9CF52BF9, CordEnterRunStart, CordLeaveDefault, CordUpdateRun, CordHandlerAttack, ""},  // 16
+    {0x5D8FEACB, CordEnterWalkStart, CordLeaveDefault, CordUpdateRun, CordHandlerAttack, ""},  // 17
+    {0x5D8FEACB, CordEnterWalkStart, CordLeaveDefault, CordUpdateRun, CordHandlerAttack, ""},  // 18
+    {0x5D8FEACB, CordEnterWalkStart, CordLeaveDefault, CordUpdateRun, CordHandlerAttack, ""},  // 19
+    {0x5D8FEACB, CordEnterWalkStart, CordLeaveDefault, CordUpdateRun, CordHandlerAttack, ""},  // 20
+    {0x04BE8B4E, CordEnterDrop, CordLeaveDefault, CordUpdateLedge, CordHandlerBasic, ""},  // 21
+    {0x0D026C9F, CordEnterLedge, CordLeaveFx, CordUpdateRun, CordHandlerAttack, ""},  // 22
+    {0x0664FB71, CordEnterMelee, CordLeaveDefault, CordUpdateAdvance, CordHandlerBasic, ""},  // 23
+    {0x21DD8801, CordEnterGrenadeA, CordLeaveClear, CordUpdateAdvance, CordHandlerAttack, ""},  // 24
+    {0xC63A8A62, CordEnterGrenadeB, CordLeaveClear, CordUpdateAdvance, CordHandlerAttack, ""},  // 25
+    {0xFF33CDF2, CordEnterHurt, CordLeaveDefault, CordUpdateRecover, CordHandlerBasic, ""},  // 26
+    {0xBACEBA73, CordEnterAlert, CordLeaveDefault, CordUpdateRecover, CordHandlerBasic, ""},  // 27
+    {0xBACEBA73, CordEnterTurnA, CordLeaveDefault, CordUpdateRecover, CordHandlerBasic, ""},  // 28
+    {0xBACEBA73, CordEnterTurnB, CordLeaveDefault, CordUpdateRecover, CordHandlerBasic, ""},  // 29
+    {0xE7460801, CordEnterRecoverA, CordLeaveNotify, CordUpdateAdvance, CordHandlerBasic, ""},  // 30
+    {0x806E6EB5, CordEnterRecoverB, CordLeaveNotify, CordUpdateAdvance2, CordHandlerBasic, ""},  // 31
+    {0x03E7CF0D, CordEnterDown, CordLeaveDefault, CordUpdateDead, CordHandlerBasic, ""},  // 32
+    {0x001FF464, CordEnterDead, CordLeaveDefault, CordGetState, CordHandlerBasic, ""},  // 33
+};
 
 // 0x80248FC8: actor message handler.
 int CordMsg(int msg, void* p) {
     ActorMsg* m = (ActorMsg*)p;
-    Actor* a;
-    CordBeh* b;
     switch (msg) {
     case 0xC06: {
-        a = m->actor;
+        Actor* a = m->actor;
+        CordBeh* b = a->beh;
         u32 id = m->arg;
         if (id == 0x46341C3A || id == 0x239807 || id == 0x4A5C9FC) {
-            fn_800CB8BC(a, (int)a->info, a->beh->fxId, a->unk26C);
+            fn_800CB8BC(a, (int)a->info, b->fxId, a->unk26C);
         }
         return 0;
-    }
-    case 0x803:
-        if (m->actor->beh != 0) {
-            gCordStates[m->actor->beh->state].enter(m->actor);
-        }
-        return 0;
-    case 0x41E:
-        if (m->arg != -0x527A8906) {
-            return 0;
-        }
-        {
-            String s1(gCordStates[m->actor->beh->state].name);
-            String s2("");
-            return 0;
-        }
-    case 0xC00:
-    case 0x3000:
-        a = m->actor;
-        b = a->beh;
-        if (msg == 0x3000 || m->arg == 0) {
-            if (b->fx != 0) {
-                fn_8015A10C(b->fx);
-                b->fx = 0;
-            }
-            if (b->sound != -1) {
-                fn_80027690(b->sound);
-                b->sound = -1;
-            }
-            fn_80162610(a, a->sm, 0xD19E338);
-            fn_80162610(a, a->sm, 0);
-        }
-        return 0;
-    case 0xC14: {
-        int pl = GetPlayerHandle();
-        if (m->size != 0x7BDA2B92) {
-            return 0;
-        }
-        fn_8007EF48(*(int*)(pl + 0x248), 1, "Blur Hit", 0, 0, 0, 0, 0, 0, pl);
-        return 1;
     }
     case 0x7102: {
-        CordBeh* beh = m->actor->beh;
-        u32 sig;
-        if (beh == 0) {
+        CordBeh* b = m->actor->beh;
+        if (b != 0) {
+            u32 sig;
+            if (m->arg < 0x3C) {
+                m->unk10 = 0;
+                return 1;
+            }
+            sig = StrHash("[FCOSVE]");
+            StreamPut(m, &sig, 4);
+            StreamPut(m, b, 0x38);
             return 1;
         }
-        if (m->arg < 0x3C) {
-            m->unk10 = 0;
-            return 1;
-        }
-        sig = SigHash(gSig);
-        memcpy(m->data, &sig, 4);
-        m->size += 4;
-        m->arg -= 4;
-        m->data += 4;
-        memcpy(m->data, beh, 0x38);
-        m->size += 0x38;
-        m->arg -= 0x38;
-        m->data += 0x38;
         return 1;
     }
     case 0x7103: {
-        CordBeh* beh = m->actor->beh;
-        if (beh == 0) {
-            return 1;
-        }
-        if (m->size < 0x3C) {
-            m->unk10 = 0;
-            return 1;
-        }
-        {
-            u32* got = (u32*)StreamTake(m, 4);
-            if (*got != SigHash(gSig)) {
+        CordBeh* b = m->actor->beh;
+        if (b != 0) {
+            if (m->size < 0x3C) {
+                m->unk10 = 0;
                 return 1;
             }
+            if (StreamCheckName(m, "[FCOSVE]") == 0) {
+                return 1;
+            }
+            memcpy(b, m->data, 0x38);
+            m->size -= 0x38;
+            m->data += 0x38;
+            return 1;
         }
-        memcpy(beh, m->data, 0x38);
-        m->size -= 0x38;
-        m->data += 0x38;
         return 1;
+    }
+    case 0x803: {
+        Actor* a = m->actor;
+        CordBeh* b = a->beh;
+        if (b != 0) {
+            gCordStates[b->state].enter(a);
+        }
+        return 0;
+    }
+    case 0x41E: {
+        CordBeh* b = m->actor->beh;
+        switch (m->arg) {
+        case 0xAD8576FA:
+            CordStateName((Buffer*)&m->size, gCordStates[b->state].name);
+            return 0;
+        }
+        return 0;
+    }
+    case 0xC14: {
+        char* player = (char*)GetPlayer();
+        switch (m->size) {
+        case 0x7BDA2B92:
+            fn_8007EF48(*(int*)(player + 0x248), 1, "Blur Hit", 0, 0, 0, 0, 0, 0, (int)player);
+            return 1;
+        }
+        return 0;
+    }
+    case 0x3000: {
+        Actor* a = m->actor;
+        CordStop(a, a->beh);
+        return 0;
+    }
+    case 0xC00: {
+        Actor* a = m->actor;
+        CordBeh* b = a->beh;
+        if (m->arg == 0) {
+            CordStop(a, b);
+        }
+        return 0;
     }
     }
     return 0;
@@ -1604,8 +1716,8 @@ void CordPlayAnim(Actor* a, int variant) {
         if (HasCondition(a->flags, 0xE) == 0 && anim != b->anim) {
             float t = 150.0f;
             if ((b->state == 0x17 || b->state == 0x18) &&
-                (b->anim == fn_800A1BC8(a->info->unk14, a->info->unk1C, gCordAnimHash[0], 0, 0) ||
-                 b->anim == fn_800A1BC8(a->info->unk14, a->info->unk1C, gCordAnimHash[0], 1, 0))) {
+                (b->anim == fn_800A1BC8(a->info->unk14, a->info->unk1C, gCordStates[22].hash, 0, 0) ||
+                 b->anim == fn_800A1BC8(a->info->unk14, a->info->unk1C, gCordStates[22].hash, 1, 0))) {
                 t = 400.0f * blend;
             }
             fn_8008F230(t, a->unkD4, 0, 1);
