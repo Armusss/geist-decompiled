@@ -41,6 +41,25 @@ int ModelBoneCount(int model);
 int ModelNodeSetup(int model, int node, int a, int b);
 void DebugPrintf(const char* fmt, ...);                         // 0x8000781C
 int LevelFlagCurrent(void);
+int GameEvent(int event, int arg);                              // 0x8007EA84
+int RoomFindByHash(unsigned long hash);
+extern unsigned char __upper_map[256];
+inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
+inline u32 StrHash(const char* s) {
+    u32 h;
+    if (s == 0) {
+        h = 0;
+    } else {
+        int i;
+        h = 0;
+        for (i = 0; s[i] != 0; i++) {
+            h *= 31;
+            h += (unsigned char)toupper(s[i]);
+        }
+        h %= 0xFFFFFFFF;
+    }
+    return h;
+}
 const char* StrGetIndexSkip(int index);
 void TextBegin(void);
 void TextSetColor(int r, int g, int b, int a);
@@ -181,7 +200,7 @@ int fn_800391DC(int model);
 // DebugPrintf), and its message sits in the .rodata pool before fn_801FDC84's "FearMap2.c" (+0x47 < +0x7C),
 // i.e. it is defined above fn_801FDC84.
 void fn_80026660(int msg, void* fn, int arg);
-static void MapSetRoomColor(u32 room, u8 r, u8 g, u8 b) {
+static void MapSetRoomColor(u32 room, int r, int g, int b) {
     int bone = ModelFindBone(lbl_804D3378[0], AssetFind(0xF1754BF2, room));
     if (bone > -1 && bone < lbl_804D5318) {
         if (bone == lbl_804D336C) {
@@ -320,7 +339,9 @@ void fn_800092CC(void);
 void fn_80009E10(void);
 void fn_800C5E9C(int arg);
 void fn_801D8A68(int a);
-void fn_801FE2D0(void);
+struct MapMsg;
+int fn_801FE2D0(void* obj, int msg, struct MapMsg* m);
+int fn_8001A14C(void* obj, int id);
 void fn_801FFD78(PlaceF* place, u8 r, u8 g, u8 b);
 u32 ObjActorFlag10(struct ObjActor* a);
 Vec3* fn_801FF9A4(PlaceF* bones);
@@ -545,7 +566,124 @@ void fn_801FE068(void) {
     lbl_804D5310 = 0;
     lbl_804D530C = (MapMarker*)VAlloc(0x400);
 }
-// TODO (not drafted yet, 0x7FC bytes at 0x801FE2D0)
+// The argument block of the map screen's messages (0x7600-0x7605); the words are reused per message.
+typedef struct MapMsg {
+    int unk0;           // 0x00
+    union {
+        int id;         // 0x04: a model id (0x7600), an event name (0x7601/2/5) or a room name (0x7603/4)
+        const char* name;
+    } u;
+    int arg8;           // 0x08
+    int argC;           // 0x0C
+    int arg10;          // 0x10
+    int arg14;          // 0x14
+} MapMsg;
+
+// Shows or hides the map room of bone node `id` and counts the marked actors standing in `room`; returns the bone
+// index, -1 when the model has none. Retail repeats the block for messages 0x7601, 0x7602 and 0x7605.
+static inline int MapShowBone(int id, int room, int show) {
+    int j;
+    int i;
+
+    for (i = 0; i < lbl_804D5318; i++) {
+        if (id == lbl_804D531C[i]) {
+            if (show != 0) {
+                if (!(lbl_803B9FB8.mask[i / 32] & (1 << (i & 31)))) {
+                    lbl_803B9FB8.mask[i / 32] |= 1 << (i & 31);
+                    if (room != 0) {
+                        for (j = 0; j < lbl_804D5310; j++) {
+                            if (fn_8001A14C(lbl_804D530C[j].actor, room) != 0) {
+                                lbl_804D530C[j].shown++;
+                            }
+                        }
+                    }
+                    ModelNodeSetup(lbl_8049D2B0[0], id, 1, 0);
+                }
+            } else {
+                if (lbl_803B9FB8.mask[i / 32] & (1 << (i & 31))) {
+                    lbl_803B9FB8.mask[i / 32] &= ~(1 << (i & 31));
+                    if (room != 0) {
+                        for (j = 0; j < lbl_804D5310; j++) {
+                            if (fn_8001A14C(lbl_804D530C[j].actor, room) != 0) {
+                                lbl_804D530C[j].shown--;
+                            }
+                        }
+                    }
+                    ModelNodeSetup(lbl_8049D2B0[0], id, 0, 0);
+                }
+            }
+            return i;
+        }
+    }
+    return -1;
+}
+
+// Highlights (or un-highlights) the room of bone node `id` in the given colour.
+static inline int MapHighlightBone(int id, int on, int r, int g, int b) {
+    int i;
+
+    if (on != 0) {
+        for (i = 0; i < lbl_804D5318; i++) {
+            if (id == lbl_804D531C[i]) {
+                break;
+            }
+        }
+        if (i != lbl_804D5318) {
+            if (lbl_804D336C != -1) {
+                lbl_804D5304[lbl_804D336C] = lbl_804D5308;
+            }
+            lbl_804D336C = i;
+            lbl_804D5308 = lbl_804D5304[i];
+            lbl_804D5304[lbl_804D336C].r = r;
+            lbl_804D5304[lbl_804D336C].g = g;
+            lbl_804D5304[lbl_804D336C].b = b;
+            return 1;
+        }
+    } else {
+        for (i = 0; i < lbl_804D5318; i++) {
+            if (id == lbl_804D531C[i]) {
+                break;
+            }
+        }
+        if (i == lbl_804D336C) {
+            lbl_804D5304[lbl_804D336C] = lbl_804D5308;
+            lbl_804D336C = -1;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// 0x801FE2D0 handles the map screen's messages.
+int fn_801FE2D0(void* obj, int msg, MapMsg* m) {
+    switch (msg) {
+    case 0x7600:
+        fn_801FDC84(m->u.id);
+        return 1;
+    case 0x7601: {
+        int room = RoomFindByHash(GameEvent(0xD9044CBB, m->u.id));
+        return MapShowBone(m->u.id, room, 1) != -1;
+    }
+    case 0x7602: {
+        int room = RoomFindByHash(GameEvent(0xD9044CBB, m->u.id));
+        if (m->arg8 != 0) {
+            MapShowBone(m->u.id, room, m->arg8);
+        }
+        return MapHighlightBone(m->u.id, m->arg8, m->argC, m->arg10, m->arg14);
+    }
+    case 0x7603:
+        MapSetRoomColor(StrHash(m->u.name), m->arg8, m->argC, m->arg10);
+        return 1;
+    case 0x7604:
+        MapSetRoomColor(StrHash(m->u.name), 0x3C, 0xAF, 0xFF);
+        return 1;
+    case 0x7605: {
+        int room = RoomFindByHash(GameEvent(0xD9044CBB, m->u.id));
+        return MapShowBone(m->u.id, room, 0) != -1;
+    }
+    }
+    return 0;
+}
 // TODO (not drafted yet, 0x7E4 bytes at 0x801FEACC)
 // 0x801FF2B0 draws the map: the model with its room colours, the room crosses, the marked actors and the
 // player's arrow.
