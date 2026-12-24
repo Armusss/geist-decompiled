@@ -909,11 +909,11 @@ extern "C" void  fn_80294548(void*);
 // the traced floor height and the fall is reported to the effect helper.
 int HostCarrierDropUpdate(void* owner)
 {
-    Host* host = (Host*)owner;
-
-    if (host == 0) {
+    if (owner == 0) {
         return 0;
     }
+
+    Host* host = (Host*)owner;
 
     HostBehaviour* behaviour = host->behaviour;
 
@@ -927,16 +927,15 @@ int HostCarrierDropUpdate(void* owner)
     Vec3i position;
     fn_8009F44C(&position, target, (u8*)target + 0x24);
 
-    int value = rand();
-    int drop = value % 2000 + 0x5dc + (int)host->f900;
+    int drop = rand() % 2000 + 0x5dc + (int)host->f900;
     if (rand() % 1000 < 100) {
-        drop = -drop;
+        drop *= -1;
     }
     position.y = position.y + drop;
 
-    Vec3i scratch;
-    fn_8009F63C(&scratch, target);
-    fn_8009F44C(&position, &scratch, &position);
+    float rotation[3][4];
+    fn_8009F63C(&rotation, target);
+    fn_8009F44C(&position, &rotation, &position);
 
     HostTraceBox box;
     box.topX = position.x;
