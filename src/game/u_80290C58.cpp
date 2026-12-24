@@ -840,6 +840,7 @@ int HostTimerCountdownUpdate(void* owner)
                 lbl_803C2B38[7].action(host);
             }
         }
+        return 0;
     }
     return 0;
 }
@@ -1005,7 +1006,7 @@ int HostFleeEnterState(void* owner)
     host->i288 = 1;
 
     float random = (float)rand();
-    behaviour->field14 = lbl_804DA614 * (random / lbl_804DA610) + lbl_804DA614;
+    behaviour->field14 = (random / lbl_804DA610) * lbl_804DA614 + lbl_804DA614;
     behaviour->timer = 0.0f;
 
     fn_800BBCA8(host);
