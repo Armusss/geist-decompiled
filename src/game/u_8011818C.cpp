@@ -2414,7 +2414,7 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
         }
         break;
     case 0x8FC151EE:
-    case 0x0021EE36:
+    case 0x0020EE36:
         if (fn_80116E08(owner) != 0) {
             value = msg->f0C;
         }
@@ -2429,12 +2429,10 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
         }
         return 1;
     }
-    if (value > 0.0f) {
+    if (value > 1.1920929e-07f) {
         owner->condition = owner->condition - value;
         owner->unk214 = msg->bone;
-        if (owner->condition > 0.0f) {
-            ConditionSetBit(owner->cond, 4, 1);
-        } else {
+        if (owner->condition <= 0.0f) {
             if (HasCondition(owner->cond, 0xC) != 0) {
                 ConditionSetBit(owner->cond, 0xC, 0);
                 fn_80090390((void*)owner->unkD4, 0);
@@ -2459,6 +2457,8 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
                     owner->trailOwner = 0;
                 }
             }
+                } else {
+            ConditionSetBit(owner->cond, 4, 1);
         }
         if (fn_80116E08(owner) == 0) {
             *(float*)((char*)owner->state + 8) = owner->condition;
