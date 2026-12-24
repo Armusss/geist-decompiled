@@ -316,9 +316,10 @@ int FollowSearchStateUpdate(void* p) {
             if (found != 0 && target != -1) {
                 MsgData msg;
                 SendMsg(target, 0x400, &msg);
-                if (msg.obj != 0 && (msg.unk04[0] >> 24) == 0x13) {
-                    fn_801174B0(owner, msg.obj);
-                    if (*(s32*)(*(s32*)((char*)msg.obj + 0xC4) + 0x174) ==
+                void* obj = msg.obj;
+                if (obj != 0 && (int)(msg.unk04[0] >> 24) == 0x13) {
+                    fn_801174B0(owner, obj);
+                    if (*(s32*)(*(s32*)((char*)obj + 0xC4) + 0x174) ==
                         -0x646CB21C) {
                         owner->unkFC = fn_800CE96C;
                         owner->unk604 = fn_800CF064;
@@ -567,9 +568,8 @@ int FollowScanBestTarget(void* p) {
         return -1;
     }
     for (int i = 0; i < count; i++) {
-        int id = (int)entries[i];
-        int handle = (int)LookupQuery(id, 0x33032FA9, 0);
-        int target = (int)LookupQuery(id, 0x7C18FE9E, 0);
+        int handle = (int)LookupQuery(entries[i], 0x33032FA9, 0);
+        int target = (int)LookupQuery(entries[i], 0x7C18FE9E, 0);
         if (handle != 1 || target == -1 || (int)((u32)target >> 24) != 0x13) {
             continue;
         }
@@ -592,16 +592,16 @@ int FollowScanBestTarget(void* p) {
         int kind = fn_800F8AF4(*(void**)(obj + 0x8F0));
         if (kind == 0x020C054A) {
             if (dist < bestTypeA) {
-                idTypeA = id;
+                idTypeA = entries[i];
                 bestTypeA = dist;
             }
         } else if (kind < 0x020C054A && kind == -0x7477138) {
             if (dist < bestTypeB) {
-                idTypeB = id;
+                idTypeB = entries[i];
                 bestTypeB = dist;
             }
         } else if (dist < bestAny) {
-            idAny = id;
+            idAny = entries[i];
             bestAny = dist;
         }
     }
@@ -669,9 +669,8 @@ int FollowScanNearestTarget(void* p) {
         return -1;
     }
     for (int i = 0; i < count; i++) {
-        int id = (int)entries[i];
-        int handle = (int)LookupQuery(id, 0x33032FA9, 0);
-        int target = (int)LookupQuery(id, 0x7C18FE9E, 0);
+        int handle = (int)LookupQuery(entries[i], 0x33032FA9, 0);
+        int target = (int)LookupQuery(entries[i], 0x7C18FE9E, 0);
         if (handle != 1 || target == -1 || (int)((u32)target >> 24) != 0x13) {
             continue;
         }
@@ -693,7 +692,7 @@ int FollowScanNearestTarget(void* p) {
         float dist = OwnerValue((Owner*)p, msg.obj);
         if (dist < bestDist) {
             bestDist = dist;
-            best = id;
+            best = entries[i];
         }
     }
     return best;
