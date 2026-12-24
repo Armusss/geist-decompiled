@@ -2,6 +2,7 @@
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include "game/types.h"
+#include "game/string.h"
 
 typedef unsigned char u8;
 typedef unsigned long u32;
@@ -252,20 +253,8 @@ bool FollowStateRandUpdate(void* p) {
     return state->msgTarget == -1;
 }
 
-// Minimal stand-in for the engine's String class; the real constructor and
-// destructor live in another unit.  Only the leading handle word is used here.
-class String {
-public:
-    String();
-    String(const char* text);
-    ~String();
-    void* mData;   // 0x00 - handle written back by the message handler
-    u32 mHash;     // 0x04
-    u32 mUnk08;    // 0x08
-};
-
 // Payload for the 0x41E lookup message: a three-word header followed by the
-// String the handler fills in.
+// String the handler fills in (it writes its answer over the first word).
 struct NameQuery {
     u32 unk00;    // 0x00
     u32 hash;     // 0x04 - lookup hash
@@ -279,20 +268,20 @@ struct NameQuery {
 static inline void* LookupQuery(int target, u32 hash, u32 kind) {
     NameQuery query;
     query.hash = hash;
-    query.name.mData = 0;
+    *(void**)&query.name = 0;
     query.unk08 = kind;
     SendMsg(target, 0x41E, &query);
-    return query.name.mData;
+    return *(void**)&query.name;
 }
 
 // The same lookup when the caller also needs to know whether it was handled.
 static inline int LookupQuerySent(int target, u32 hash, u32 kind, int* out) {
     NameQuery query;
     query.hash = hash;
-    query.name.mData = 0;
+    *(void**)&query.name = 0;
     query.unk08 = kind;
     int sent = SendMsg(target, 0x41E, &query);
-    *out = (int)query.name.mData;
+    *out = (int)*(void**)&query.name;
     return sent;
 }
 
@@ -796,16 +785,16 @@ int FollowSelectTarget(void* p, void* s) {
             NameQuery nameQuery;
             nameQuery.hash = 0x1C1A4CC9;
             nameQuery.unk08 = 0;
-            nameQuery.name.mData = 0;
+            *(void**)&nameQuery.name = 0;
             SendMsg(id, 0x41E, &nameQuery);
-            handle = (int)nameQuery.name.mData;
+            handle = (int)*(void**)&nameQuery.name;
         } else {
             NameQuery nameQuery;
             nameQuery.hash = 0x6C47D293;
             nameQuery.unk08 = 0;
-            nameQuery.name.mData = 0;
+            *(void**)&nameQuery.name = 0;
             SendMsg(id, 0x41E, &nameQuery);
-            handle = (int)nameQuery.name.mData;
+            handle = (int)*(void**)&nameQuery.name;
         }
         if (handle == -1 || handle == 0) {
             MsgDataEx msg;
@@ -1150,7 +1139,6 @@ struct Actor;
 Actor* GetPlayer();
 int PlayerInHost(Actor* actor);
 extern "C" void fn_8028C188(void*, u32, u32);
-String operator+(const String& a, const String& b);
 
 // State-transition handler of the extra behaviour: turns the message id into
 // the next state hash and returns whether the state handled the message.  Names
@@ -1170,7 +1158,7 @@ int ExtraMsgStateChange(void* p, ExtraMsg* msg) {
         String base(stateName);
         String suffix("\n");
         String full = base + suffix;
-        fn_8028C188((char*)msg + 0x0C, full.mHash, full.mUnk08);
+        fn_8028C188((char*)msg + 0x0C, (u32)full.mData, full.mLength);
         return 0;
     }
     case 0x9BD4EF06:
@@ -1350,11 +1338,11 @@ int FollowMarkerUpdate(Owner* owner, FollowMarkerState* state, int flag) {
     void* target;
     {
         NameQuery query;
-        query.name.mData = 0;
+        *(void**)&query.name = 0;
         query.hash = 0xBDEDC248;
         query.unk08 = 0;
         SendMsg(0x4B000000, 0x41E, &query);
-        target = query.name.mData;
+        target = *(void**)&query.name;
     }
     if (target != 0) {
         int rank;
