@@ -4,7 +4,7 @@
 //   the stream state machine.
 // - A small cache of the current texture, fog / tint / blend settings that is flushed to GX by
 //   the big frame-state setup function at the end.
-// Names are descriptive guesses; unmatched against retail so far.
+// Names are descriptive guesses.
 
 #include <dolphin/gx.h>
 
@@ -80,7 +80,7 @@ extern int lbl_804D413C;
 extern int lbl_804D4140;
 extern int lbl_804D4144;
 extern int lbl_804D2608;
-extern u32 lbl_804D414C;
+extern int lbl_804D414C;
 extern int lbl_804D25C8;
 extern int lbl_804D261C;   // use the mipmaps
 extern int lbl_804D4150;   // smallest mipmap level to use
@@ -476,7 +476,7 @@ void GfxSetFogC(int v) {
 }
 
 int GfxFlag1Set() {
-    return (-lbl_804D414C | lbl_804D414C) >> 31;
+    return lbl_804D414C != 0;
 }
 
 extern u8 lbl_804D2614[8];
@@ -682,35 +682,74 @@ void TextureSystemInit() {
                     GX_ANISO_1);
 }
 
-// Simpler variant of fn_80010448: always flushes the cached state.
-int fn_80010330(int id, int alpha) {
+extern int lbl_804D4154;                // draw everything in one flat colour
+extern int lbl_804D4158;                // draw everything untextured
+extern const GXColor lbl_804D6000;      // the flat colours of fn_80010448 and fn_80010330
+extern const GXColor lbl_804D6004;
+
+// Render state -3: vertex colours only, no texture. Retail has this same block five times in fn_80010330 and
+// fn_80010448.
+static inline void SetupUntextured(int alpha) {
+    int mode = 0;
+
+    lbl_804D25C8 = -3;
+    if (alpha != 0) {
+        mode |= 8;
+    } else {
+        mode |= 1;
+    }
+    fn_801D8A68(mode);
+    fn_8010D024();
+}
+
+// Simpler variant of fn_80010448: only the special modes, no check of the texture itself.
+int fn_80010330(int textureId, int alpha) {
+    int id = textureId;
     int idx = id & 0xFFF;
     if (idx != 0xFFF) {
         id = idx;
     }
     if (lbl_804D4130 == 0) {
-        lbl_804D25C8 = -3;
-        fn_801D8A68(alpha != 0 ? 8 : 1);
-        fn_8010D024();
+        SetupUntextured(alpha);
         return 1;
     }
-    if ((lbl_804D414C & 8) == 0) {
-        fn_80010AEC(id, alpha);
-        if ((lbl_804D4130[id].flags2 & 0x40000) == 0) {
-            return 1;
-        }
-        return 8;
+    if (lbl_804D414C & 8) {
+        return 0;
     }
-    return 0;
+    if (lbl_804D4154 != 0) {
+        GXSetTevKColor(GX_KCOLOR0, lbl_804D6004);
+        fn_8010CF00();
+        return 1;
+    }
+    if (lbl_804D4158 != 0) {
+        if (lbl_804D25C8 != -3) {
+            SetupUntextured(alpha);
+        }
+        return 1;
+    }
+    fn_80010AEC(textureId, alpha);
+    if ((lbl_804D4130[id].flags2 & 0x40000) == 0) {
+        return 1;
+    }
+    return 8;
 }
 
 // Select the render state for a texture id; returns the GX blend mode to use.
 int fn_80010448(int id, int alpha) {
     if (lbl_804D4130 == 0) {
-        lbl_804D25C8 = -3;
-        fn_801D8A68(alpha != 0 ? 8 : 1);
-        fn_8010D024();
+        SetupUntextured(alpha);
         return 1;
+    }
+    if (lbl_804D4158 != 0) {
+        id = -3;
+    }
+    if (lbl_804D4154 != 0) {
+        GXSetTevKColor(GX_KCOLOR0, lbl_804D6000);
+        fn_8010CF00();
+        return 1;
+    }
+    if (lbl_804D4158 != 0) {
+        id = -3;
     }
     int idx = id;
     if ((id & 0xFFF) != 0xFFF) {
@@ -731,11 +770,10 @@ int fn_80010448(int id, int alpha) {
                     if ((e->flags & 0xF00) != 0) {
                         return 0;
                     }
-                    short k = lbl_804D4130[idx].kind;
-                    if (k != 5 && k != 1) {
-                        return 1;
+                    if (lbl_804D4130[idx].kind == 5 || lbl_804D4130[idx].kind == 1) {
+                        return 0;
                     }
-                    return 0;
+                    return 1;
                 }
             }
             return 0;
@@ -779,60 +817,52 @@ int fn_80010448(int id, int alpha) {
             if ((e->flags & 0xF00) != 0) {
                 return 2;
             }
-            if (e->kind == 5 || e->kind == 1) {
+            if (lbl_804D4130[idx].kind == 5 || lbl_804D4130[idx].kind == 1) {
                 return 2;
             }
             if (e->unk02 > 2) {
                 return 2;
             }
             fn_80010AEC(id, alpha);
-            if ((lbl_804D4130[idx].flags2 & 0x40000) != 0) {
-                return 8;
+            if ((lbl_804D4130[idx].flags2 & 0x40000) == 0) {
+                return 1;
             }
-            return 1;
+            return 8;
         }
     }
-    if (id == -3) {
+    switch (id) {
+    case -2:
+        lbl_804D25C8 = -2;
+        fn_801D8A68(2);
+        fn_8010D024();
+        return 1;
+    case -3:
         if (lbl_804D25C8 != -3) {
-            lbl_804D25C8 = -3;
-            fn_801D8A68(alpha != 0 ? 8 : 1);
+            SetupUntextured(alpha);
+        }
+        return 1;
+    case -4:
+        if (lbl_804D25C8 != -4) {
+            lbl_804D25C8 = -4;
+            fn_801D8A68(2);
             fn_8010D024();
         }
         return 1;
-    }
-    if (id < -3) {
-        if (id == -5) {
-            if (lbl_804D25C8 != -5) {
-                lbl_804D25C8 = -5;
-                fn_801D8A68(4);
-                fn_8010D024();
-            }
-            return 1;
-        }
-        if (id > -6) {
-            if (lbl_804D25C8 != -4) {
-                lbl_804D25C8 = -4;
-                fn_801D8A68(2);
-                fn_8010D024();
-            }
-            return 1;
-        }
-    } else {
-        if (id == -1) {
-            if (lbl_804D25C8 != -1) {
-                lbl_804D25C8 = -1;
-                GXLoadTexObj(&lbl_803DA920, GX_TEXMAP0);
-                fn_801D8A68(8);
-                GfxResetTev();
-            }
-            return 1;
-        }
-        if (id < -1) {
-            lbl_804D25C8 = -2;
-            fn_801D8A68(2);
+    case -5:
+        if (lbl_804D25C8 != -5) {
+            lbl_804D25C8 = -5;
+            fn_801D8A68(4);
             fn_8010D024();
-            return 1;
         }
+        return 1;
+    case -1:
+        if (lbl_804D25C8 != -1) {
+            lbl_804D25C8 = -1;
+            GXLoadTexObj(&lbl_803DA920, GX_TEXMAP0);
+            fn_801D8A68(8);
+            GfxResetTev();
+        }
+        return 1;
     }
     return 0;
 }
