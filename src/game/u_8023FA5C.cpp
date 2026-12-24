@@ -3,6 +3,11 @@
 
 #include "game/string.h"
 
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN", "",
+};
+
 // Retail calls small helpers (MemBlockInit, BlockPoolFree, ...) out of line.
 #pragma auto_inline off
 
@@ -136,7 +141,7 @@ extern "C" void fn_8003F15C(float, int, int, int, Skin*, int);
 extern "C" int fn_8008EA9C(int, int);
 extern "C" int fn_800AFD20(Actor* actor);
 extern "C" void fn_8016EEF4(int handle);
-extern "C" void fn_8028C188(int* out, int, int);
+extern "C" void fn_8028C188(int* out, char* data, int length);
 int SkinnedActorOnHitEvent(int* event);
 extern "C" void fn_800913EC(int handle, Vec3* out, float time);
 extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
@@ -323,9 +328,9 @@ int SkinnedActorOnMessage(int msg, void* p)
         }
         if (data->mHash == 0xad8576fa) {
             String stateName(lbl_803BE590[beh->mState].mName);
-            String prefix("");
-            const String& full = stateName + prefix;
-            fn_8028C188(&data->mOut1, ((int*)&full)[1], ((int*)&full)[2]);
+            String newline("\n");
+            const String& full = stateName + newline;
+            fn_8028C188(&data->mOut1, full.mData, full.mLength);
             return 0;
         }
         if (data->mHash == 0x7d45bf64) {
