@@ -1061,6 +1061,15 @@ float OwnerValue(Owner* owner, void* target);
 extern const float lbl_804DA624;
 extern const float lbl_804DA628;
 
+// Counts the follow time down and reports whether it has run out.
+static inline int HostCountDown(Host* host, HostBehaviour* behaviour) {
+    behaviour->field14 = behaviour->field14 - host->field138 / host->field91c;
+    if (behaviour->field14 <= 0.0f) {
+        return 1;
+    }
+    return 0;
+}
+
 // 0x8029252C: follow-line check update of the carrier's behaviour. Keeps the
 // actor's follow target in sync and runs the line-of-sight check while the
 // behaviour's 0x34 timer has not run out.
@@ -1076,25 +1085,25 @@ int HostFollowLineUpdate(void* owner)
     int type = fn_800B26B8();
     void* target;
 
-    if (type == 4) {
+    if (type != 4) {
+        if (fn_800B1EF4(host, type) == 0) {
+            fn_800B22F8(host, type);
+            fn_800B261C(host, type, &target);
+            if (target == 0 || fn_800B22F8(host, type) > 1) {
+                RangeResetPending(host->field270);
+                return 1;
+            }
+            fn_800B2418(lbl_804DA624, host, type);
+            fn_800B1F20(host, type);
+            fn_800B1AB8(lbl_804DA628, host, type, 1);
+        }
+
+        if (fn_800B2454(host, type) == 0) {
+            fn_800B2418(lbl_804DA624, host, type);
+        }
+    } else {
         RangeResetPending(host->field270);
         return 1;
-    }
-
-    if (fn_800B1EF4(host, type) == 0) {
-        fn_800B22F8(host, type);
-        fn_800B261C(host, type, &target);
-        if (target == 0 || fn_800B22F8(host, type) > 1) {
-            RangeResetPending(host->field270);
-            return 1;
-        }
-        fn_800B2418(lbl_804DA624, host, type);
-        fn_800B1F20(host, type);
-        fn_800B1AB8(lbl_804DA628, host, type, 1);
-    }
-
-    if (fn_800B2454(host, type) == 0) {
-        fn_800B2418(lbl_804DA624, host, type);
     }
 
     target = FollowGetTargetObj(host->field270);
@@ -1109,15 +1118,14 @@ int HostFollowLineUpdate(void* owner)
             return 1;
         }
     }
-    if (lbl_804DA61C < value) {
-        FollowLineCheck(host, target);
-        behaviour->field14 = behaviour->field14 - host->field138 / host->field91c;
-        return behaviour->field14 <= 0.0f;
+    if (value <= lbl_804DA61C) {
+        host->f240 = 0.0f;
+        host->f244 = 0.0f;
+        host->f248 = 0.0f;
+        return 1;
     }
-    host->f240 = 0.0f;
-    host->f244 = 0.0f;
-    host->f248 = 0.0f;
-    return 1;
+    FollowLineCheck(host, target);
+    return HostCountDown(host, behaviour);
 }
 
 // 0x80292738: leave the carrier's follow-line state. The movement callback is
