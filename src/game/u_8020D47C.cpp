@@ -80,10 +80,10 @@ public:
     unsigned int unkAC;                // 0xAC
 };
 
-extern "C" float lbl_804D93E8;
-extern "C" float lbl_804D93EC;
+extern "C" const float lbl_804D93E8;
+extern "C" const float lbl_804D93EC;
 extern "C" const float lbl_804D93F0;
-extern "C" float lbl_804D93F4;
+extern "C" const float lbl_804D93F4;
 
 extern "C" void* memset(void*, int, unsigned long);
 void VFree(void* ptr);
@@ -153,9 +153,9 @@ struct PossessFireMsg {
     int bone;                          // 0x44
 };
 
-extern "C" float lbl_804D93F8;
-extern "C" float lbl_804D93FC;
-extern "C" float lbl_804D9400;
+extern "C" const float lbl_804D93F8;
+extern "C" const float lbl_804D93FC;
+extern "C" const float lbl_804D9400;
 
 int ModelBoneName(int model, int bone);
 int ModelBoneCount(int model);
@@ -649,12 +649,12 @@ struct Rot2 {
     float y;                            // 0x04
 };
 
-extern "C" float lbl_804D9418;
-extern "C" float lbl_804D941C;
-extern "C" float lbl_804D9420;
-extern "C" float lbl_804D9424;
-extern "C" float lbl_804D9428;
-extern "C" float lbl_804D942C;
+extern "C" const float lbl_804D9418;
+extern "C" const float lbl_804D941C;
+extern "C" const float lbl_804D9420;
+extern "C" const float lbl_804D9424;
+extern "C" const float lbl_804D9428;
+extern "C" const float lbl_804D942C;
 extern "C" int lbl_804D3408;
 extern "C" float lbl_804D340C;
 extern "C" int lbl_804D26B8;
@@ -1709,7 +1709,7 @@ struct PossessUpdateObj {
     void* unk26E4;                        // 0x26E4, possessed host actor
 };
 
-extern "C" float lbl_804D9430;
+extern "C" const float lbl_804D9430;
 extern "C" void fn_8008E824(int handle, int arg);
 extern "C" int fn_800498D0(void* self);
 int PadPressed(int pad, int arg, int button);
@@ -2075,8 +2075,8 @@ struct PossessSlotAnimObj {
     void* unk26E4;                       // 0x26E4, possessed host actor
 };
 
-extern "C" float lbl_804D9434;
-extern "C" float lbl_804D9438;
+extern "C" const float lbl_804D9434;
+extern "C" const float lbl_804D9438;
 
 // Plays the aim animation matching how far the extent is from zero: the low
 // animation below the first threshold, the high one above the second.

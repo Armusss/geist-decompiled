@@ -403,11 +403,11 @@ int FxFind(const char* name);
 void ConditionUpdateBit(void* state, int bit, int value);
 
 extern s32    lbl_804D3800;
-extern float  lbl_804DA60C;
+extern const float  lbl_804DA60C;
 extern double lbl_804DA5F8;
 extern const float lbl_804DA610;
 extern const float lbl_804DA614;
-extern float  lbl_804DA618;
+extern const float  lbl_804DA618;
 
 // Scratch transform handed to the effect helper.
 struct FxTransform {
