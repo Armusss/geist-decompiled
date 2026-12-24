@@ -1843,8 +1843,6 @@ void fn_8000C384(int a);
 // Picks the video mode (mode, or one for the TV format) and derives the vertical filter weights. Retail has this
 // same block in fn_8000B034 and fn_8000B604.
 static inline void RenderModeSetup(GXRenderModeObj* mode) {
-    CameraState* c = &lbl_803CFF80;
-
     DebugPrintf("Boot progressive SRAM status:  %d\n", OSGetProgressiveMode());
     if (mode != 0) {
         lbl_804D4020 = mode;
@@ -1853,8 +1851,8 @@ static inline void RenderModeSetup(GXRenderModeObj* mode) {
         case VI_NTSC:
             lbl_804D4020 = sProgressive != 0 ? &GXNtsc480Prog : &GXNtsc480IntDf;
             DebugPrintf("CubeReInit: Progressive=%d\n");
-            GXAdjustForOverscan(lbl_804D4020, &c->mode, 0, 16);
-            lbl_804D4020 = &c->mode;
+            GXAdjustForOverscan(lbl_804D4020, &lbl_803CFF80.mode, 0, 16);
+            lbl_804D4020 = &lbl_803CFF80.mode;
             break;
         case VI_PAL:
             DebugPrintf("CubeReInit: PAL mode\n");
@@ -2077,7 +2075,8 @@ extern int lbl_804D4044;    // display copy gamma
 extern int lbl_804D4028;
 extern int lbl_804D40F4;    // frame swap in progress
 extern char lbl_804D40F8;   // set once lbl_804D40F4 has been initialised
-extern int lbl_804D402C;    // retrace count of the last swap
+extern u32 lbl_804D402C;    // retrace count of the last swap
+extern u32 lbl_804D4030;    // retraces to wait before aborting a frame
 extern int lbl_804D2524;    // VI is still blanked
 extern int lbl_804D40D4;    // tick of the last swap
 extern int lbl_804D40D8;    // frame time in ticks
@@ -2087,7 +2086,29 @@ void StreamHeapFlush();
 void ClockFreeTexturePages();
 extern "C" {
 void fn_8000C93C(void);
+void fn_8000CE28(void);
 void fn_80007254(u8* vfilter, float gamma, float scale);
+}
+
+// Retail has this same block in fn_8000C384 and fn_8000C93C.
+static inline void DispCopyModeSetup() {
+    GXSetDispCopySrc(0, 0, lbl_804D4020->fbWidth, lbl_804D4020->efbHeight);
+    GXSetDispCopyDst(lbl_804D4020->fbWidth, lbl_804D4020->xfbHeight);
+    GXSetDispCopyYScale((float)lbl_804D4020->xfbHeight / (float)lbl_804D4020->efbHeight);
+    GXSetCopyFilter(lbl_804D4020->aa, lbl_804D4020->sample_pattern, GX_TRUE, lbl_804D4020->vfilter);
+}
+
+// Shows the frame just copied and switches to the other frame buffer. Retail has this same block in fn_8000C030 and
+// fn_8000C93C.
+static inline void ShowFrame() {
+    VISetNextFrameBuffer(lbl_804D3FF8);
+    if (lbl_804D2524 != 0) {
+        VISetBlack(FALSE);
+        lbl_804D2524 = 0;
+    }
+    VIFlush();
+    VIWaitForRetrace();
+    lbl_804D3FF8 = lbl_804D3FF8 == lbl_804D3FF0 ? lbl_804D3FF4 : lbl_804D3FF0;
 }
 
 // Sets up the EFB to XFB copy from the current video mode and gamma. Retail has this same block in fn_800065D8 and
@@ -2155,14 +2176,7 @@ extern "C" void fn_8000C030(void) {
         } else {
             lbl_804D402C = VIGetRetraceCount();
         }
-        VISetNextFrameBuffer(lbl_804D3FF8);
-        if (lbl_804D2524 != 0) {
-            VISetBlack(FALSE);
-            lbl_804D2524 = 0;
-        }
-        VIFlush();
-        VIWaitForRetrace();
-        lbl_804D3FF8 = lbl_804D3FF8 == lbl_804D3FF0 ? lbl_804D3FF4 : lbl_804D3FF0;
+        ShowFrame();
         lbl_804D40D4 = OSGetTick();
     }
     ClockFreeTexturePages();
@@ -2173,10 +2187,7 @@ extern "C" void fn_8000C030(void) {
 extern "C" void fn_8000C384(int partial) {
     GXSetViewport(0.0f, 0.0f, lbl_804D4020->fbWidth, lbl_804D4020->efbHeight, 0.0f, 1.0f);
     GXSetScissor(0, 0, lbl_804D4020->fbWidth, lbl_804D4020->efbHeight);
-    GXSetDispCopySrc(0, 0, lbl_804D4020->fbWidth, lbl_804D4020->efbHeight);
-    GXSetDispCopyDst(lbl_804D4020->fbWidth, lbl_804D4020->xfbHeight);
-    GXSetDispCopyYScale((float)lbl_804D4020->xfbHeight / (float)lbl_804D4020->efbHeight);
-    GXSetCopyFilter(lbl_804D4020->aa, lbl_804D4020->sample_pattern, GX_TRUE, lbl_804D4020->vfilter);
+    DispCopyModeSetup();
     if (partial == 0) {
         GXSetPixelFmt(GX_PF_RGBA6_Z24, GX_ZC_LINEAR);
         GXCopyDisp(lbl_804D3FF8, GX_TRUE);
@@ -2260,6 +2271,86 @@ extern "C" void fn_8000C384(int partial) {
         GXSetVtxAttrFmt(GX_VTXFMT5, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
     }
 }
-// TODO (not drafted yet, 0x4EC bytes at 0x8000C93C): fn_8000C93C
-// TODO (not drafted yet, 0x1FC bytes at 0x8000CE28): fn_8000CE28
+// Waits for GX to finish the frame; after lbl_804D4030 retraces it aborts the frame and re-initialises GX and VI.
+extern "C" void fn_8000C93C(void) {
+    int aborted = 0;
+
+    GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
+    GXSetColorUpdate(GX_TRUE);
+    DispCopyModeSetup();
+    GXCopyDisp(lbl_804D3FF8, GX_TRUE);
+    GXSetDrawSync(0xB00B);
+    lbl_804D402C = 0;
+    while (GXReadDrawSync() != 0xB00B && !aborted) {
+        if (lbl_804D402C >= lbl_804D4030) {
+            OSReport("---------WARNING : ABORTING FRAME----------\n");
+            aborted = 1;
+            fn_8000CE28();
+
+            GXRenderModeObj* mode = lbl_804D4020;
+            void* buffer = MemAlloc(0x10000, "Cube.cpp", 0x6DF);
+            GXFifoObj* cpuFifo = GXGetCPUFifo();
+            void* base = GXGetFifoBase(cpuFifo);
+            u32 size = GXGetFifoSize(cpuFifo);
+            GXFifoObj fifo;
+
+            GXAbortFrame();
+            GXInitFifoBase(&fifo, buffer, 0x10000);
+            GXSetCPUFifo(&fifo);
+            GXSetGPFifo(&fifo);
+            RenderModeSetup(mode);
+            lbl_804D401C = GXInit(base, size);
+            fn_8000C384(0);
+            VIConfigure(lbl_804D4020);
+            VISetNextFrameBuffer(lbl_804D3FF0);
+            lbl_804D3FF8 = lbl_804D3FF4;
+            VISetBlack(TRUE);
+            VIFlush();
+            VIWaitForRetrace();
+            VIWaitForRetrace();
+            VIWaitForRetrace();
+            VISetBlack(FALSE);
+            MemFree(buffer, "Cube.cpp", 0x6F2);
+
+            GXSetGPMetric((GXPerf0)0x23, (GXPerf1)0x16);
+            // raw BP and XF register loads
+            GXWGFifo.u8 = 0x61;
+            GXWGFifo.u32 = 0x2402C004;
+            GXWGFifo.u8 = 0x61;
+            GXWGFifo.u32 = 0x23000020;
+            GXWGFifo.u8 = 0x10;
+            GXWGFifo.u16 = 0;
+            GXWGFifo.u16 = 0x1006;
+            GXWGFifo.u32 = 0x84400;
+        }
+    }
+    ShowFrame();
+}
+// Diagnoses a GP hang from the XF/rasterizer metrics and the FIFO status (as the SDK demo library does).
+extern "C" void fn_8000CE28(void) {
+    u32 xfWaitOut0, xfWaitIn0, clocks0, rasBusy0;
+    u32 xfWaitOut1, xfWaitIn1, clocks1, rasBusy1;
+    GXBool readIdle, cmdIdle, junk;
+    GXBool xfOutStopped, xfInStopped, clocksRunning, rasRunning;
+
+    GXReadXfRasMetric(&xfWaitIn0, &xfWaitOut0, &rasBusy0, &clocks0);
+    GXReadXfRasMetric(&xfWaitIn1, &xfWaitOut1, &rasBusy1, &clocks1);
+    xfOutStopped = (xfWaitOut1 - xfWaitOut0) == 0;
+    xfInStopped = (xfWaitIn1 - xfWaitIn0) == 0;
+    clocksRunning = (clocks1 - clocks0) != 0;
+    rasRunning = (rasBusy1 - rasBusy0) != 0;
+    GXGetGPStatus(&junk, &junk, &readIdle, &cmdIdle, &junk);
+    OSReport("GP status %d%d%d%d%d%d --> ", readIdle, cmdIdle, xfOutStopped, xfInStopped, clocksRunning, rasRunning);
+    if (!xfInStopped && clocksRunning) {
+        OSReport("GP hang due to XF stall bug.\n");
+    } else if (!xfOutStopped && xfInStopped && clocksRunning) {
+        OSReport("GP hang due to unterminated primitive.\n");
+    } else if (!cmdIdle && xfOutStopped && xfInStopped && clocksRunning) {
+        OSReport("GP hang due to illegal instruction.\n");
+    } else if (readIdle && cmdIdle && xfOutStopped && xfInStopped && clocksRunning && rasRunning) {
+        OSReport("GP appears to be not hung (waiting for input).\n");
+    } else {
+        OSReport("GP is in unknown state.\n");
+    }
+}
 // TODO (not drafted yet, 0xBA0 bytes at 0x8000D084): fn_8000D084
