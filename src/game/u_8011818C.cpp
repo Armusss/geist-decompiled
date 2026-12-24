@@ -233,7 +233,6 @@ int IsValidAttackTarget(Owner* self, int handle)
     Msg400 info;
     int type;
     int result;
-    int targetTeam;
 
     if (handle == OwnerId(self)) {
         return 0;
@@ -241,7 +240,7 @@ int IsValidAttackTarget(Owner* self, int handle)
     if (SendMsg(handle, 0x400, &info) &&
         info.actor != 0 &&
         info.state == 1) {
-        targetTeam = PlayerTeam(HandleToPlayer(handle));
+        int targetTeam = PlayerTeam(HandleToPlayer(handle));
         if (PlayerTeam(HandleToPlayer(OwnerId(self))) == targetTeam) {
             return 0;
         }
@@ -255,7 +254,7 @@ int IsValidAttackTarget(Owner* self, int handle)
             }
             result = QueryName(handle, 0x6C47D293);
             if (result == -1) {
-                result = QueryName(handle, 0x01E4326A);
+                QueryNameInto(handle, 0x01E4326A, &result);
             }
             if (result == -1) {
                 return 0;
