@@ -259,7 +259,7 @@ static inline void AnimItemEnd(int set, int index) {
 
 // Queues anim on record index of set `set` if the clip has frames. speed, callback, msg and owner are stored with
 // the request.
-static inline int AnimItemSetNext(int set, int index, int anim, int flags, float speed, AnimEventFn callback, int msg,
+static inline int AnimItemSetNext(int set, int index, int anim, float speed, int flags, AnimEventFn callback, int msg,
                                   void* owner) {
     if (set >= 0 && set < 300) {
         if (lbl_804D4724[set].active != 0 && ANIM_VALID(lbl_804D4718, anim) && ANIM_HAS_CONTENT(lbl_804D4718, anim)) {
@@ -295,7 +295,7 @@ void fn_8008DE4C(int set, int index, int anim, int flags) {
             if (item != 0) {
                 if (anim != -1) {
                     AnimItemReset(set, index);
-                    AnimItemSetNext(set, index, anim, flags, 0.0f, 0, -1, 0);
+                    AnimItemSetNext(set, index, anim, 0.0f, flags, 0, -1, 0);
                     fn_80091BF4(item);
                 }
                 Fn8008E33C(set, index, 0.0f);
@@ -954,19 +954,19 @@ int fn_80090634(int set, int index, AnimEventFn callback, void* owner) {
 // Queues anim on record index of set `set` with a playback speed, a message id and its owner.
 extern "C" int fn_80090778(int set, int index, int anim, int flags, int msg, void* owner, float speed);
 int fn_80090778(int set, int index, int anim, int flags, int msg, void* owner, float speed) {
-    return AnimItemSetNext(set, index, anim, flags, speed, 0, msg, owner);
+    return AnimItemSetNext(set, index, anim, speed, flags, 0, msg, owner);
 }
 
 // Queues anim on record index of set `set` with a playback speed, a callback and its owner.
 extern "C" int fn_80090974(int set, int index, int anim, float speed, int flags, AnimEventFn callback, void* owner);
 int fn_80090974(int set, int index, int anim, float speed, int flags, AnimEventFn callback, void* owner) {
-    return AnimItemSetNext(set, index, anim, flags, speed, callback, -1, owner);
+    return AnimItemSetNext(set, index, anim, speed, flags, callback, -1, owner);
 }
 
 // Queues anim on record index of set `set` with a playback speed only.
 extern "C" int fn_80090B74(int set, int index, int anim, int flags, float speed);
 int fn_80090B74(int set, int index, int anim, int flags, float speed) {
-    return AnimItemSetNext(set, index, anim, flags, speed, 0, -1, 0);
+    return AnimItemSetNext(set, index, anim, speed, flags, 0, -1, 0);
 }
 
 // Releases record set i and erases its records.
