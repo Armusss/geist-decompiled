@@ -313,8 +313,10 @@ int OwnerId(Owner* o);
 extern "C" int fn_800C2B0C(Vec3* pos, RouteInfo* route, float* outDist);
 extern "C" void fn_80026660(int kind, void* cb, int arg);
 extern "C" void fn_80026680(int kind, void* cb, int arg);
-// TODO (not drafted yet, 0x184 bytes at 0x800C451C): load the item records
-void NavItemsLoad(int kind, int* data, int size);
+// Load the item records (registered for data kind 0x11).
+extern "C" void fn_800C451C(int kind, u8* data, int size);
+int NavItemMsg(int index, int msg, RouteMsg* out);
+int NavRouteMsg(int index, int msg, RouteMsg* out);
 // Load the route records (registered for data kind 0x12).
 extern "C" void fn_800C411C(int kind, u8* data, int size);
 extern "C" int fn_800B9388(u32 id, int skipUnused);
@@ -1174,6 +1176,24 @@ extern "C" void fn_800BF428() {
         GraphDestroy(gNavGraph);
         gNavGraph = -1;
     }
+}
+
+// NavInitRoutes: clear the route, item and member tables, create the route graph and register the loaders and message
+// handlers of the item (0x11) and route (0x12) records.
+extern "C" void fn_800BF4B0() {
+    int i;
+    for (i = 0; i < 64; i++) {
+        gRouteItems[i] = 0;
+    }
+    fn_80026680(0x11, (void*)fn_800C451C, 0);
+    fn_80026660(0x11, (void*)NavItemMsg, 0);
+    for (i = 0; i < 128; i++) {
+        gRouteList[i] = 0;
+        gRouteBlocks[i].list = 0;
+    }
+    gNavGraphB = GraphCreate();
+    fn_80026680(0x12, (void*)fn_800C411C, 0);
+    fn_80026660(0x12, (void*)NavRouteMsg, 0);
 }
 
 // NavBuildLink: link two graph nodes whose data match the given ids (building the graph on first use).
