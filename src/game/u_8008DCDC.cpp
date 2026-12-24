@@ -1338,6 +1338,7 @@ struct AnimNodeMsg {
     int node;                 // 0x04
     int visible;              // 0x08
     int unk0C;                // 0x0C
+    int unk10[4];             // 0x10 (not set; the frame of fn_80091E60 holds 0x20 bytes, as for message 0xC06)
 };
 
 void ModelNodeSetup(int model, int node, int value, int children);
@@ -1357,39 +1358,41 @@ static inline int AnimKeyAt(AnimEntry* e, float t) {
     return i - 1;
 }
 
+// Points each key of a clip at its row of node visibilities.
+static inline void AnimEntryLinkVis(AnimEntry* e) {
+    if (e != 0) {
+        int count = e->unk40;
+        if (count > 0) {
+            int off = 0;
+            int numNodes = e->numNodes;
+            for (int i = 0; i < count; i++) {
+                e->data[i].vis = (signed char*)e->visData + off;
+                off += (numNodes + 3) & ~3;
+            }
+        }
+    }
+}
+
 // Applies the node visibility changes of the clip between the track's previous and current frame to model owner;
 // the actor id may override each one through message 0xC02.
 void fn_80091E60(AnimTrack* track, int owner, int id) {
+    AnimNodeMsg msg;
     if (owner != -2 && lbl_804D4718 != 0 && track->anim >= 0 && track->anim < lbl_804D4718->count) {
         AnimTable* t = lbl_804D4718;
-        int anim = track->anim;
-        if (t != 0 && anim >= 0 && anim < t->count && t != 0 && anim >= 0 && anim < t->count &&
-            t->entries[anim].type == 1 && t->entries[anim].data != 0) {
-            AnimEntry* e = &t->entries[anim];
-            if (e != 0) {
-                int count = e->unk40;
-                if (count > 0) {
-                    int off = 0;
-                    int numNodes = e->numNodes;
-                    for (int i = 0; i < count; i++) {
-                        e->data[i].vis = (signed char*)e->visData + off;
-                        off += (numNodes + 3) & ~3;
-                    }
-                }
-            }
+        if (ANIM_VALID(t, track->anim) && ANIM_VALID(t, track->anim) && t->entries[track->anim].type == 1 &&
+            t->entries[track->anim].data != 0) {
+            AnimEntryLinkVis(&t->entries[track->anim]);
         }
         if (0.0f != track->prevTime) {
-            AnimEntry* e = &lbl_804D4718->entries[track->anim];
-            int prevKey = AnimKeyAt(e, track->prevTime);
-            int key = AnimKeyAt(e, track->time);
+            int anim = track->anim;
+            int prevKey = AnimKeyAt(&lbl_804D4718->entries[track->anim], track->prevTime);
+            int key = AnimKeyAt(&lbl_804D4718->entries[track->anim], track->time);
             for (int i = 0; i < lbl_804D4718->entries[anim].numNodes; i++) {
-                AnimEntry* clip = &lbl_804D4718->entries[anim];
-                int visible = clip->data[key].vis[i];
-                int prev = clip->data[prevKey].vis[i];
+                int visible = lbl_804D4718->entries[anim].data[key].vis[i];
+                int prev = lbl_804D4718->entries[anim].data[prevKey].vis[i];
                 if (prev != visible && visible != 0) {
-                    int on = visible != -1;
-                    AnimNodeMsg msg;
-                    msg.node = clip->nodes[i];
+                    int on = visible != -1 ? 1 : 0;
+                    msg.node = lbl_804D4718->entries[anim].nodes[i];
                     msg.visible = on;
                     msg.unk0C = 0;
                     if (SendMsg(id, 0xC02, &msg) == 0) {
@@ -1398,23 +1401,20 @@ void fn_80091E60(AnimTrack* track, int owner, int id) {
                 }
             }
         } else {
-            AnimEntry* e = &lbl_804D4718->entries[track->anim];
-            int key = AnimKeyAt(e, track->time);
+            int anim = track->anim;
+            int key = AnimKeyAt(&lbl_804D4718->entries[track->anim], track->time);
             for (int i = 0; i < lbl_804D4718->entries[anim].numNodes; i++) {
-                AnimEntry* clip = &lbl_804D4718->entries[anim];
-                int visible = clip->data[key].vis[i];
+                int visible = lbl_804D4718->entries[anim].data[key].vis[i];
                 if (visible != 0) {
                     if (visible == -1) {
-                        AnimNodeMsg msg;
-                        msg.node = clip->nodes[i];
+                        msg.node = lbl_804D4718->entries[anim].nodes[i];
                         msg.visible = 0;
                         msg.unk0C = 0;
                         if (SendMsg(id, 0xC02, &msg) == 0) {
                             ModelNodeSetup(owner, lbl_804D4718->entries[anim].nodes[i], 0, 0);
                         }
                     } else if (visible == 1) {
-                        AnimNodeMsg msg;
-                        msg.node = clip->nodes[i];
+                        msg.node = lbl_804D4718->entries[anim].nodes[i];
                         msg.visible = 1;
                         msg.unk0C = 0;
                         if (SendMsg(id, 0xC02, &msg) == 0) {
