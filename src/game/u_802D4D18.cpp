@@ -16,7 +16,7 @@ typedef double f64;
 // From a shared header: names of the ghost actions (the table itself is unused here). It opens this
 // file's string pool at 0x8034C308; the file's own strings follow from +0x48.
 static const char* sActionNames[] = {
-    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN", "",
 };
 
 extern "C" void* memcpy(void* dst, const void* src, u32 n);
@@ -238,80 +238,63 @@ extern "C" void* lbl_804D3D18;
 int RideApplyDamage(void* arg);
 
 // 31-based hash of an upper-cased name string, as used by the name lookups.
+static inline int RideToUpper(int c)
+{
+    if (c == -1) {
+        return -1;
+    }
+    return __upper_map[(u8)c];
+}
+
 static inline u32 RideNameHash(const char* name)
 {
-    u32 hash = 0;
-    if (name != 0) {
-        const char* p = name;
-        while (*p != 0) {
-            u32 c;
-            if (*p == -1) {
-                c = 0xffffffff;
-            } else {
-                c = __upper_map[(u8)*p];
-            }
-            hash = hash * 31 + (c & 0xff);
-            p++;
-        }
-        hash = hash % 0xffffffff;
+    u32 hash;
+    int i;
+
+    if (name == 0) {
+        return 0;
     }
+    hash = 0;
+    for (i = 0; name[i] != 0; i++) {
+        hash *= 31;
+        hash += (u8)RideToUpper(name[i]);
+    }
+    hash %= 0xFFFFFFFF;
     return hash;
+}
+
+// Consumes the block tag from the event's byte buffer and checks it. Retail sets a 1/0 result and tests it
+// again after the branch: an inline.
+static inline int RideReadTag(RideEvent* e)
+{
+    if (e->word.i < 4) {
+        return 0;
+    }
+    u8* p = e->ref.p;
+    e->word.i += 4;
+    e->name -= 4;
+    e->ref.p += 4;
+    if (*(u32*)p == RideNameHash("[FCOSVE]")) {
+        return 1;
+    }
+    return 0;
 }
 
 // Actor message handler. Message ids are engine event codes; the 0x71xx pair
 // streams the behaviour block in and out of a byte buffer.
 int RideEventHandler(int msg, void* argp)
 {
+    RideActor* a;
     RideEvent* e = (RideEvent*)argp;
 
     switch (msg) {
-    case 0: {
-        RideActor* a = e->owner;
-        a->unk13C = 0.0f;
-        int h = fn_800AFD20(a);
-        int anim = ModelAnimate(a->model, 0, 0);
-        int r = fn_8003A1F0(h, (u32)a->unk0F0, anim);
-        fn_8003F15C(1.0f, h, r, a->unk0D0, &e->unk10, 0);
-        return 1;
-    }
-    case 0x407:
-        return RideApplyDamage(e);
-    case 0x41D: {
-        RideBehaviour* beh = e->owner->behaviour;
-        if (e->name == -0x5CF85AE8) {
-            beh->unk6C = e->word.i;
-        }
-        return 0;
-    }
-    case 0x41E: {
-        if (e->name != -0x527A8906) {
-            return 0;
-        }
-        RideBehaviour* beh = e->owner->behaviour;
-        String a(lbl_803C5664[beh->type].name);
-        String b("\n");
-        String c = a + b;
-        fn_8028C188(&e->word, c.mData, c.mLength);
-        return 0;
-    }
-    case 0x803: {
-        RideBehaviour* beh = e->owner->behaviour;
-        if (beh != 0) {
-            lbl_803C5664[beh->type].unk04(e->owner);
-        }
-        return 0;
-    }
     case 0xC06: {
-        RideActor* a = e->owner;
+        a = e->owner;
         RideBehaviour* beh = a->behaviour;
         if (e->word.i != a->unk038) {
             return 1;
         }
         switch (e->name) {
-        case 0x119A6C2D:
-            ModelNodeSetup(a->model, lbl_803C560C[2], 0, 1);
-            ModelNodeSetup(a->model, lbl_803C560C[3], 0, 1);
-            break;
         case -0x30FB04BF:
             if (beh->value[10] > 0.0f) {
                 ModelNodeSetup(a->model, lbl_803C560C[2], 1, 1);
@@ -320,6 +303,10 @@ int RideEventHandler(int msg, void* argp)
                 ModelNodeSetup(a->model, lbl_803C560C[3], 1, 1);
             }
             fn_8016F120(lbl_804D3D18, &a->cell);
+            break;
+        case 0x119A6C2D:
+            ModelNodeSetup(a->model, lbl_803C560C[2], 0, 1);
+            ModelNodeSetup(a->model, lbl_803C560C[3], 0, 1);
             break;
         case 0x1B83833F:
             if ((fn_8008DCDC(a->unk0D4, 0, 0, 0) & 0x10) != 0) {
@@ -342,50 +329,80 @@ int RideEventHandler(int msg, void* argp)
     }
     case 0x7102: {
         RideBehaviour* beh = e->owner->behaviour;
-        if (beh == 0) {
+        if (beh != 0) {
+            if (e->name < 0x74) {
+                e->unk10 = 0;
+                return 1;
+            }
+            u32 hash = RideNameHash("[FCOSVE]");
+            memcpy(e->ref.p, &hash, 4);
+            e->word.i += 4;
+            e->name -= 4;
+            e->ref.p += 4;
+            memcpy(e->ref.p, beh, 0x70);
+            e->word.i += 0x70;
+            e->name -= 0x70;
+            e->ref.p += 0x70;
             return 1;
         }
-        if (e->name < 0x74) {
-            e->unk10 = 0;
-            return 1;
-        }
-        u32 hash = RideNameHash("[FCOSVE]");
-        memcpy(e->ref.p, &hash, 4);
-        e->word.i += 4;
-        e->name -= 4;
-        e->ref.p += 4;
-        memcpy(e->ref.p, beh, 0x70);
-        e->word.i += 0x70;
-        e->name -= 0x70;
-        e->ref.p += 0x70;
         return 1;
     }
     case 0x7103: {
         RideBehaviour* beh = e->owner->behaviour;
-        if (beh == 0) {
+        if (beh != 0) {
+            if (e->word.i < 0x74) {
+                e->unk10 = 0;
+                return 1;
+            }
+            if (!RideReadTag(e)) {
+                return 1;
+            }
+            memcpy(beh, e->ref.p, 0x70);
+            e->word.i -= 0x70;
+            e->ref.p += 0x70;
             return 1;
         }
-        s32 size = e->word.i;
-        bool ok;
-        if (size < 0x74) {
-            e->unk10 = 0;
-            return 1;
+        return 1;
+    }
+    case 0x803: {
+        RideBehaviour* beh = e->owner->behaviour;
+        if (beh != 0) {
+            lbl_803C5664[beh->type].unk04(e->owner);
         }
-        if (size < 4) {
-            ok = false;
-        } else {
-            u8* p = e->ref.p;
-            e->word.i = size + 4;
-            e->name -= 4;
-            e->ref.p = p + 4;
-            ok = (*(u32*)p == RideNameHash("[FCOSVE]"));
+        return 0;
+    }
+    case 0x41D: {
+        RideBehaviour* beh = e->owner->behaviour;
+        switch (e->name) {
+        case -0x5CF85AE8:
+            beh->unk6C = e->word.i;
+            break;
         }
-        if (!ok) {
-            return 1;
+        return 0;
+    }
+    case 0x41E: {
+        RideBehaviour* beh = e->owner->behaviour;
+        switch (e->name) {
+        case -0x527A8906: {
+            String name(lbl_803C5664[beh->type].name);
+            String suffix("\n");
+            const String& text = name + suffix;
+
+            fn_8028C188(&e->word, text.mData, text.mLength);
+            return 0;
         }
-        memcpy(beh, e->ref.p, 0x70);
-        e->word.i -= 0x70;
-        e->ref.p += 0x70;
+        }
+        return 0;
+    }
+    case 0x407:
+        return RideApplyDamage(e);
+    case 0: {
+        a = e->owner;
+        a->unk13C = 0.0f;
+        int h = fn_800AFD20(a);
+        int anim = ModelAnimate(a->model, 0, 0);
+        int r = fn_8003A1F0(h, (u32)a->unk0F0, anim);
+        fn_8003F15C(1.0f, h, r, a->unk0D0, &e->unk10, 0);
         return 1;
     }
     }
