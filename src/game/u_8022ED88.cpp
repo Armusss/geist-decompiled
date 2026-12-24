@@ -298,10 +298,35 @@ inline float RandUnit() {
     return (float)rand() / 32767.0f;
 }
 
+// Shows or hides all the bees of the swarm. Inline: retail repeats the whole block for the two cases and compares the
+// inverted flag as 0/1 with the wanted state.
+inline void SwarmShow(Actor* a, int show) {
+    SwarmData* d = (SwarmData*)a->data;
+    Actor** p = (Actor**)d->children.data;
+
+    if (!(d->flags & 2) == show) {
+        return;
+    }
+    if (d->flags & 1) {
+        HideMsg m;
+
+        m.hide = show;
+        for (; p != (Actor**)(d->children.data + d->children.size); p++) {
+            SendMsg((*p)->handle, 0xC00, &m);
+        }
+    }
+    if (show) {
+        d->flags &= ~2;
+    } else {
+        d->flags |= 2;
+    }
+}
+
 void SwarmUpdate(Actor* a, float dt) {
     SwarmData* d = (SwarmData*)a->data;
     Actor** p;
     Actor* child;
+    Actor* player;
     SpinData* cd;
     Vec3 v[3];
     Vec3 ndelta;
@@ -313,6 +338,7 @@ void SwarmUpdate(Actor* a, float dt) {
     float px, py, pz;
     float cx, cy, cz;
     float dx, dy, dz;
+    float goalX, goalY, goalZ;
     float blend;
     float step, accel;
     float sumX, sumY, sumZ;
@@ -392,20 +418,24 @@ void SwarmUpdate(Actor* a, float dt) {
         v[1].x = ax - cx;
         v[1].y = ay - cy;
         v[1].z = az - cz;
-        weights[1] = blend * d->weightCenter *
-                     ((v[1].x * v[1].x + v[1].y * v[1].y + v[1].z * v[1].z) / (d->radius * d->radius));
+        weights[1] = blend * d->weightCenter;
+        weights[1] *= (v[1].x * v[1].x + v[1].y * v[1].y + v[1].z * v[1].z) / (d->radius * d->radius);
 
         ndelta.x = dx;
         ndelta.y = dy;
         ndelta.z = dz;
-        cdir.x = cx - px;
-        cdir.y = cy - py;
-        cdir.z = cz - pz;
+        goalX = cx - px;
+        goalY = cy - py;
+        goalZ = cz - pz;
+        cdir.x = goalX;
+        cdir.y = goalY;
+        cdir.z = goalZ;
         VecNormalize(&ndelta);
         VecNormalize(&cdir);
 
         if (VecNonZero(&ndelta) != 0) {
-            weights[2] = d->weightAlign * ((ndelta.x * cdir.x + ndelta.y * cdir.y + ndelta.z * cdir.z - d->alignBias) / d->alignBias);
+            weights[2] = d->weightAlign * ((1.0f / d->alignBias) *
+                                           (ndelta.x * cdir.x + ndelta.y * cdir.y + ndelta.z * cdir.z - d->alignBias));
         } else {
             weights[2] = d->weightAlign;
         }
@@ -436,7 +466,7 @@ void SwarmUpdate(Actor* a, float dt) {
         }
 
         if (VecNonZero(&force) != 0) {
-            fn_800E1098(&force, &force, d->forceScale * dt * 0.001f);
+            fn_800E1098(&force, &force, 0.001f * (d->forceScale * dt));
         }
         cd->vel.x += force.x;
         cd->vel.y += force.y;
@@ -461,13 +491,9 @@ void SwarmUpdate(Actor* a, float dt) {
             }
         }
 
-        dist2 = cdir.x * cdir.x + cdir.y * cdir.y + cdir.z * cdir.z;
-        if (d->minDist > dist2) {
-            d->minDist = dist2;
-        }
-        if (d->maxDist < dist2) {
-            d->maxDist = dist2;
-        }
+        dist2 = goalX * goalX + goalY * goalY + goalZ * goalZ;
+        d->minDist = (d->minDist < dist2) ? d->minDist : dist2;
+        d->maxDist = (d->maxDist > dist2) ? d->maxDist : dist2;
         sumX += cx;
         sumY += cy;
         sumZ += cz;
@@ -504,42 +530,11 @@ void SwarmUpdate(Actor* a, float dt) {
         a->z = (int)avgZ;
     }
 
-    {
-        Actor* player = GetPlayer();
-
-        if (!PlayerInHost(player) || (((Player*)player)->state->flags >> 24) == 1) {
-            SwarmData* w = (SwarmData*)a->data;
-
-            if (w->flags & 2) {
-                if (w->flags & 1) {
-                    HideMsg m;
-                    char* q = w->children.data;
-
-                    m.hide = 1;
-                    while (q != w->children.data + w->children.size) {
-                        SendMsg((*(Actor**)q)->handle, 0xC00, &m);
-                        q += 4;
-                    }
-                }
-                w->flags &= ~2;
-            }
-        } else {
-            SwarmData* w = (SwarmData*)a->data;
-
-            if (!(w->flags & 2)) {
-                if (w->flags & 1) {
-                    HideMsg m;
-                    char* q = w->children.data;
-
-                    m.hide = 0;
-                    while (q != w->children.data + w->children.size) {
-                        SendMsg((*(Actor**)q)->handle, 0xC00, &m);
-                        q += 4;
-                    }
-                }
-                w->flags |= 2;
-            }
-        }
+    player = GetPlayer();
+    if (PlayerInHost(player) && (((Player*)player)->state->flags >> 24) != 1) {
+        SwarmShow(a, 0);
+    } else {
+        SwarmShow(a, 1);
     }
 }
 
