@@ -1525,24 +1525,24 @@ static inline int FollowResolveTarget(void* p) {
     }
     Owner* owner = (Owner*)p;
     FollowState* state = owner->state;
-    if (fn_80116E08(owner) == 0) {
-        return 0;
-    }
-    int id = FollowSelectTarget(owner, state);
-    if (id == -1) {
+    if (fn_80116E08(owner) != 0) {
+        int id = FollowSelectTarget(owner, state);
+        if (id != -1) {
+            FollowObject* obj = OwnerGetInfo(id);
+            Vector3f pos;
+            pos.x = (float)obj->x;
+            pos.y = (float)obj->y;
+            pos.z = (float)obj->z;
+            if (fn_800BC01C(owner, &pos) != 0 ||
+                FollowLineCheckActorDist(owner, obj, 1.0f) != 0) {
+                state->targetId = id;
+                return 1;
+            }
+            return 2;
+        }
         return 2;
     }
-    FollowObject* obj = OwnerGetInfo(id);
-    Vector3f pos;
-    pos.x = (float)obj->x;
-    pos.y = (float)obj->y;
-    pos.z = (float)obj->z;
-    if (fn_800BC01C(owner, &pos) != 0 ||
-        FollowLineCheckActorDist(owner, obj, 1.0f) != 0) {
-        state->targetId = id;
-        return 1;
-    }
-    return 2;
+    return 0;
 }
 
 // Per-frame tick of the follow behaviour: on the first tick it resolves the
@@ -1555,32 +1555,32 @@ int FollowBehaviourTick(void* p) {
     }
     Owner* owner = (Owner*)p;
     FollowState* state = owner->state;
-    if (owner->unk904 <= 0.0f) {
-        fn_80162658(owner, owner->unk894);
-        return 1;
-    }
-    if (state->stateKind == -1) {
-        state->stateKind = FollowResolveTarget(owner);
-        lbl_803BE260[state->stateKind].enter(owner);
-    }
-    if (((FollowSink*)owner->unk5EC)->handle == -1) {
-        fn_800B42E0(owner->unk84, owner->unk38, 1, 1, 101.0f);
-    } else {
-        fn_800B42E0(owner->unk84, owner->unk38, 1, 2, 101.0f);
-    }
-    ZoneUpdate(((FollowSink*)owner->unk5EC)->zoneBlock, (IVec3*)&owner->x);
-    int result = lbl_803BE260[state->stateKind].update(owner);
-    fn_80162658(owner, owner->unk894);
-    if (result != 0) {
-        int kind = FollowResolveTarget(owner);
-        if (lbl_803BE260[state->stateKind].check(owner) != 0) {
-            lbl_803BE260[kind].enter(owner);
+    if (owner->unk904 > 0.0f) {
+        if (state->stateKind == -1) {
+            state->stateKind = FollowResolveTarget(owner);
+            lbl_803BE260[state->stateKind].enter(owner);
         }
-    }
-    if (fn_800BAF40(owner) != -1) {
-        owner->unk288 = 3;
+        if (((FollowSink*)owner->unk5EC)->handle == -1) {
+            fn_800B42E0(owner->unk84, owner->unk38, 1, 1, 101.0f);
+        } else {
+            fn_800B42E0(owner->unk84, owner->unk38, 1, 2, 101.0f);
+        }
+        ZoneUpdate(((FollowSink*)owner->unk5EC)->zoneBlock, (IVec3*)&owner->x);
+        int result = lbl_803BE260[state->stateKind].update(owner);
+        fn_80162658(owner, owner->unk894);
+        if (result != 0) {
+            int kind = FollowResolveTarget(owner);
+            if (lbl_803BE260[state->stateKind].check(owner) != 0) {
+                lbl_803BE260[kind].enter(owner);
+            }
+        }
+        if (fn_800BAF40(owner) != -1) {
+            owner->unk288 = 3;
+        } else {
+            owner->unk288 = 0;
+        }
     } else {
-        owner->unk288 = 0;
+        fn_80162658(owner, owner->unk894);
     }
     return 1;
 }
