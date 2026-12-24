@@ -308,29 +308,29 @@ struct Player {
 };
 
 // Walk-state tuning values (all loaded with lfs).
-extern float lbl_804D3B58;
-extern float lbl_804D3B5C;
-extern float lbl_804D3B60;
-extern float lbl_804D3B64;
-extern float lbl_804D3B68;
-extern float lbl_804D3B6C;
-extern float lbl_804D3B70;
-extern float lbl_804D3B94;
-extern float lbl_804D3B98;
-extern float lbl_804D3B9C;
-extern float lbl_804D3BA0;
-extern float lbl_804D3BA4;
-extern float lbl_804D3BA8;
-extern float lbl_804D3BAC;
-extern float lbl_804D3BB0;
-extern float lbl_804D3BB4;
-extern float lbl_804D3BB8;
-extern float lbl_804D3BBC;
-extern float lbl_804D3BC0;
-extern float lbl_804D3BC4;
-extern float lbl_804D3BC8;
-extern float lbl_804D3BCC;
-extern float lbl_804D3BD0;
+extern const float lbl_804D3B58;
+extern const float lbl_804D3B5C;
+extern const float lbl_804D3B60;
+extern const float lbl_804D3B64;
+extern const float lbl_804D3B68;
+extern const float lbl_804D3B6C;
+extern const float lbl_804D3B70;
+extern const float lbl_804D3B94;
+extern const float lbl_804D3B98;
+extern const float lbl_804D3B9C;
+extern const float lbl_804D3BA0;
+extern const float lbl_804D3BA4;
+extern const float lbl_804D3BA8;
+extern const float lbl_804D3BAC;
+extern const float lbl_804D3BB0;
+extern const float lbl_804D3BB4;
+extern const float lbl_804D3BB8;
+extern const float lbl_804D3BBC;
+extern const float lbl_804D3BC0;
+extern const float lbl_804D3BC4;
+extern const float lbl_804D3BC8;
+extern const float lbl_804D3BCC;
+extern const float lbl_804D3BD0;
 extern const float lbl_804DAFC8;
 extern const float lbl_804DAFCC;
 
@@ -378,72 +378,73 @@ int MessageHandler802CBB44(int msg, void* data)
     int* d = (int*)data;
 
     switch (msg) {
-    case 0:
-        return StoneMenTick(data);
-
     case 0x41e:
         actor = (Actor*)d[0];
         ctrl = actor->control;
         if (fn_80019F88(data) != 0)
             return 1;
-        if (d[1] != (int)0xad8576fa)
-            return 0;
-        {
+        switch (d[1]) {
+        case (int)0xad8576fa: {
             String name1(lbl_803C51F8[ctrl->state].name);
             String name2("\n");
-            String name3 = name1 + name2;
+            const String& name3 = name1 + name2;
 
             fn_8028C188((char*)data + 0xc, name3.mData, name3.mLength);
+            return 0;
+        }
         }
         return 0;
-
-    case 0xc09:
-        actor = (Actor*)d[0];
-        ctrl = actor->control;
-        if (HasCondition(actor->conditions, 9) == 0)
-            return 0;
-        ctrl->pending = 8;
-        lbl_803C51F8[ctrl->state].fn08(actor, ctrl->pending);
-        lbl_803C51F8[ctrl->pending].fn04(actor);
-        ctrl->arg = d[1];
-        ConditionSetBit(actor->conditions, 0xe, 1);
-        fn_8008F230(actor->field0D4, 0, 1, 0.0f);
-        actor->field220 = 4;
-        ConditionSetBit(actor->conditions, 0xd, 1);
-        fn_80090974(actor->field0D4, 0, ctrl->arg, 1.0f, 0x58, lbl_803C51F8[ctrl->state].fn10, actor);
-        RangeResetPending(actor->conditions);
-        ConditionSetBit(actor->conditions, 0xc, 1);
-        ConditionSetBit(actor->conditions, 0xd, 1);
-        actor->field13C = 0.0f;
-        fn_800913EC(actor->field0D4, 0, 0.0f);
-        return 1;
 
     case 0xc14:
         actor = (Actor*)d[0];
         ctrl = actor->control;
-        if (d[3] != (int)0xcad7de50)
-            return 0;
-        {
-            int buf[16];
+        switch (d[3]) {
+        case (int)0xcad6de50: {
+            int buf[8];
 
             if (ctrl->state == 2) {
                 if (SendMsg(actor->field608, 0x400, buf) != 0 && buf[3] != 0) {
                     int lo = lbl_804D3B74;
-                    int hi = lbl_804D3B78;
 
-                    ctrl->field18 = lo + Rand() % (hi - lo);
+                    ctrl->field18 = lo + Rand() % (lbl_804D3B78 - lo);
                 } else {
                     int lo = lbl_804D3B84;
-                    int hi = lbl_804D3B88;
 
-                    ctrl->field18 = lo + Rand() % (hi - lo);
+                    ctrl->field18 = lo + Rand() % (lbl_804D3B88 - lo);
                 }
             } else {
                 ctrl->field18 = 1;
                 ctrl->field14 = 0;
             }
+            return 1;
         }
-        return 1;
+        }
+        return 0;
+
+    case 0:
+        return StoneMenTick(data);
+
+    case 0xc09:
+        actor = (Actor*)d[0];
+        ctrl = actor->control;
+        if (HasCondition(actor->conditions, 9) != 0) {
+            ctrl->pending = 8;
+            lbl_803C51F8[ctrl->state].fn08(actor, ctrl->pending);
+            lbl_803C51F8[ctrl->pending].fn04(actor);
+            ctrl->arg = d[1];
+            ConditionSetBit(actor->conditions, 0xe, 1);
+            fn_8008F230(actor->field0D4, 0, 1, 0.0f);
+            actor->field220 = 4;
+            ConditionSetBit(actor->conditions, 0xd, 1);
+            fn_80090974(actor->field0D4, 0, ctrl->arg, 1.0f, 0x58, lbl_803C51F8[ctrl->state].fn10, actor);
+            RangeResetPending(actor->conditions);
+            ConditionSetBit(actor->conditions, 0xc, 1);
+            ConditionSetBit(actor->conditions, 0xd, 1);
+            actor->field13C = 0.0f;
+            fn_800913EC(actor->field0D4, 0, 0.0f);
+            return 1;
+        }
+        return 0;
     }
     return 0;
 }
