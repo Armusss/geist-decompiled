@@ -879,11 +879,11 @@ static inline void RidePlayTypeAnim(RideActor* a, int idx)
             int anim = fn_800A1BC8(a->state->unk14, a->state->unk1C, lbl_803C5664[b->type].unk00, idx, 0);
             if (fn_8008E7D0() != 0) {
                 ConditionSetBit(a->unk270, 0x1C, 0);
-                if (HasCondition(a->unk270, 0xE) == 0 && anim != b->unk08) {
-                    fn_8008F230(a->unk0D4, 0, 1, 1.5e+02f);
-                } else {
+                if (HasCondition(a->unk270, 0xE) != 0 || anim == b->unk08) {
                     fn_8008F230(a->unk0D4, 0, 0, 0.0f);
                     ConditionSetBit(a->unk270, 0xE, 0);
+                } else {
+                    fn_8008F230(a->unk0D4, 0, 1, 1.5e+02f);
                 }
                 fn_80090974(a->unk0D4, 0, anim, 1.0f, 9, lbl_803C5664[b->type].unk10, a);
                 b->unk08 = anim;
