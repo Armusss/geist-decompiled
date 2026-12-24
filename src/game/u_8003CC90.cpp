@@ -2626,4 +2626,82 @@ extern "C" void fn_800434FC(ModelEntry* entry, void* data) {
         }
     }
 }
-// TODO (not drafted yet, 0xF94 bytes at 0x8004393C)
+
+// Position index of the display list vertex at byte offset `offset` (the 13-byte vertices start at +11: matrix
+// index, then 16-bit position, normal, binormal, tangent, colour and texture indices). Inline (the same bytes are
+// combined three times in each of fn_8004393C's two strip loops).
+static inline u16 ModelVertexIndex(ModelPrim* prim, int offset) {
+    u8* v = &prim->recs[offset + 11];
+
+    return (v[1] << 8) | v[2];
+}
+
+// Sends one display list vertex as direct data, half transparent. Inline (retail repeats this block, with every
+// pointer of the primitive read again, twelve times in fn_8004393C).
+static inline void ModelVertexSend(ModelPrim* prim, int offset) {
+    u8* v = &prim->recs[offset + 11];
+    Vec3* pos = (Vec3*)prim->verts + ((v[1] << 8) | v[2]);
+    Vec3* normal = &prim->normals[(v[3] << 8) | v[4]];
+    Vec3* binormal = &prim->normals[(v[5] << 8) | v[6]];
+    Vec3* tangent = &prim->normals[(v[7] << 8) | v[8]];
+    GXColor* color = &prim->colors[(v[9] << 8) | v[10]];
+    short* uv = &prim->uvs[((v[11] << 8) | v[12]) * 2];
+
+    GXMatrixIndex1u8(v[0]);
+    GXPosition3f32(pos->x, pos->y, pos->z);
+    GXNormal3f32(normal->x, normal->y, normal->z);
+    GXNormal3f32(binormal->x, binormal->y, binormal->z);
+    GXNormal3f32(tangent->x, tangent->y, tangent->z);
+    GXColor4u8(color->r, color->g, color->b, 0x7F);
+    GXTexCoord2s16(uv[0], uv[1]);
+}
+
+// Draws the edges of a primitive's triangles as lines (the wireframe mode of ModelPrimDraw): a strip (flag 2)
+// without its degenerate triangles, or a triangle list.
+extern "C" void fn_8004393C(ModelPrim* prim) {
+    int triangles = 0;
+    int i;
+
+    if (prim->flags & 2) {
+        for (i = 0; i < (prim->count - 2) * 13; i += 13) {
+            u16 a = ModelVertexIndex(prim, i);
+            u16 b = ModelVertexIndex(prim, i + 13);
+            u16 c = ModelVertexIndex(prim, i + 26);
+
+            if (a != b && b != c && c != a) {
+                triangles++;
+            }
+        }
+    } else {
+        triangles = prim->count / 3;
+    }
+    GfxSetVtxDesc(1);
+    GXSetLineWidth(12, GX_TO_ONE);
+    GXBegin(GX_LINES, GX_VTXFMT1, triangles * 6);
+    if (prim->flags & 2) {
+        for (i = 0; i < (prim->count - 2) * 13; i += 13) {
+            u16 a = ModelVertexIndex(prim, i);
+            u16 b = ModelVertexIndex(prim, i + 13);
+            u16 c = ModelVertexIndex(prim, i + 26);
+
+            if (a != b && b != c && c != a) {
+                ModelVertexSend(prim, i);
+                ModelVertexSend(prim, i + 13);
+                ModelVertexSend(prim, i + 13);
+                ModelVertexSend(prim, i + 26);
+                ModelVertexSend(prim, i + 26);
+                ModelVertexSend(prim, i);
+            }
+        }
+    } else {
+        for (i = 0; i < prim->count * 13; i += 39) {
+            ModelVertexSend(prim, i);
+            ModelVertexSend(prim, i + 13);
+            ModelVertexSend(prim, i + 13);
+            ModelVertexSend(prim, i + 26);
+            ModelVertexSend(prim, i + 26);
+            ModelVertexSend(prim, i);
+        }
+    }
+    GfxSetVtxDesc(7);
+}
