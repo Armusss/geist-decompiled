@@ -455,8 +455,10 @@ public:
 };
 
 // Dynamic list of hazard spline instances; the third virtual clears the list.
+void VFree(void* p);
 class HazardZoneBuffer : public HazardZoneBase {
 public:
+    static void operator delete(void* p) { VFree(p); }
     HazardZoneBuffer() {}
     virtual ~HazardZoneBuffer();
     virtual u32 GetSize();         // bytes the list needs with the current contents

@@ -1673,6 +1673,7 @@ public:
 // is the extra field that brings it up to the allocation size).
 class RegistryBuffer : public ActorRegistry {
 public:
+    static void operator delete(void* p) { VFree(p); }
     void* operator new(unsigned long size) { return VAlloc((int)size); }
     virtual ~RegistryBuffer();                      // 0x00 vptr
 };

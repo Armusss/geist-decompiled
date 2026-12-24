@@ -1779,7 +1779,7 @@ void RoomsSelectCurrent(void) {
 // RoomsFrame: advances the frame counter and refreshes the rooms once a camera exists.
 void RoomsFrame(void) {
     lbl_804D41F8++;
-    if (lbl_804D41D4 != 0 && fn_800C6448() != 0) {
+    if (lbl_804D41D4 != 0 && fn_800C64AC() != 0) {
         fn_8001D89C();
     }
 }
