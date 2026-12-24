@@ -1838,36 +1838,36 @@ extern int gPadStickTimer;      // 0x804D5614 (function static)
 // Turns the stick axes into edge-triggered up/down/left/right presses (0 idle, 1 pressed,
 // 2 held) with a repeat delay.
 void ExtrasPadUpdate(void) {
-    static int sRepeat = 0;             // 0x804D5614
+    static u32 sRepeat = 0;             // 0x804D5614
     float v;
     if (gPadEdge.left == 0) {
         v = fn_800D8BE4(0, 0, 1, 0);
         if (v < -0.65f) {
-            sRepeat = 0;
             gPadEdge.left = 1;
+            sRepeat = 0;
         }
     } else if (gPadEdge.left == 1) {
         v = fn_800D8BE4(0, 0, 1, 0);
-        if (v <= -0.55f) {
-            gPadEdge.left = 2;
-        } else {
+        if (v > -0.55f) {
             gPadEdge.left = 0;
+        } else {
+            gPadEdge.left = 2;
         }
     } else if (sRepeat > 10) {
         gPadEdge.left = 0;
     }
     if (gPadEdge.right == 0) {
         v = fn_800D8BE4(0, 0, 1, 0);
-        if (0.65f < v) {
+        if (v > 0.65f) {
             gPadEdge.right = 1;
             sRepeat = 0;
         }
     } else if (gPadEdge.right == 1) {
         v = fn_800D8BE4(0, 0, 1, 0);
-        if (0.55f <= v) {
-            gPadEdge.right = 2;
-        } else {
+        if (v < 0.55f) {
             gPadEdge.right = 0;
+        } else {
+            gPadEdge.right = 2;
         }
     } else if (sRepeat > 10) {
         gPadEdge.right = 0;
@@ -1879,28 +1879,28 @@ void ExtrasPadUpdate(void) {
         }
     } else if (gPadEdge.up == 1) {
         v = fn_800D8BE4(0, 0, 2, 0);
-        if (v <= -0.55f) {
-            gPadEdge.up = 2;
-        } else {
+        if (v > -0.55f) {
             gPadEdge.up = 0;
+        } else {
+            gPadEdge.up = 2;
         }
     } else {
         v = fn_800D8BE4(0, 0, 2, 0);
-        if (-0.55f < v) {
+        if (v > -0.55f) {
             gPadEdge.up = 0;
         }
     }
     if (gPadEdge.down == 0) {
         v = fn_800D8BE4(0, 0, 2, 0);
-        if (0.65f < v) {
+        if (v > 0.65f) {
             gPadEdge.down = 1;
         }
     } else if (gPadEdge.down == 1) {
         v = fn_800D8BE4(0, 0, 2, 0);
-        if (0.55f <= v) {
-            gPadEdge.down = 2;
-        } else {
+        if (v < 0.55f) {
             gPadEdge.down = 0;
+        } else {
+            gPadEdge.down = 2;
         }
     } else {
         v = fn_800D8BE4(0, 0, 2, 0);
