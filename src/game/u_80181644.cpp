@@ -306,7 +306,8 @@ bool fn_80181644(void* behp, void* hostp) {
         msg.material = hit.material;
         target = hit.obj;
         msg.target = target;
-        if ((int)(target->handle >> 24) == 0x13 && (int)((u32)owner >> 24) == 2) {
+        int type = target->handle >> 24;
+        if (type == 0x13 && (int)((u32)owner >> 24) == 2) {
             int handled = 0;
             SweepHit h = hit;
             int v;
@@ -332,7 +333,7 @@ bool fn_80181644(void* behp, void* hostp) {
             if (!handled) {
                 fn_801ED8CC(300.0f, 100.0f, 1, &h, 2000, 1, &dist, 0, 1);
             }
-        } else if ((int)(target->handle >> 24) == 2 && (int)((u32)p->id >> 24) == 2 &&
+        } else if (type == 2 && (int)((u32)p->id >> 24) == 2 &&
                    (int)target->handle != p->id) {
             HitTarget* t = target;
             SweepHit h = hit;
