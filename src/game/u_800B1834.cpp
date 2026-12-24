@@ -151,26 +151,48 @@ struct AnimEntry {
     float time;       // 0x08
 };
 
+// The aim settings of the actor type.
+struct AimInfo {
+    u8    pad00[0x0C];
+    s32   typeId;     // 0x0c
+    u8    pad10[0x28];
+    float viewAngle;  // 0x38
+};
+
 class Owner {
 public:
     u8        pad000[0x24];
     u32       cellX;             // 0x24  integer cell coordinates, converted to
     u32       cellY;             // 0x28  float when the owner is searched for
     u32       cellZ;             // 0x2c
-    u8        pad030[0x54];
+    u8        pad030[0x08];
+    s32       id;                // 0x38
+    u8        pad03C[0x48];
     float     posX;              // 0x84
     float     posY;              // 0x88
     float     posZ;              // 0x8c
-    u8        pad090[0xA8];
+    u8        pad090[0x34];
+    AimInfo*  aim;               // 0xc4
+    u8        pad0C8[0x04];
+    s32       model;             // 0xcc
+    u8        pad0D0[0x20];
+    s32       modelField;        // 0xf0
+    u8        pad0F4[0x34];
+    s32       field128;          // 0x128
+    u8        pad12C[0x0C];
     float     dt;                // 0x138
     u8        pad13C[0x8];
     OwnerSlot slots[4];          // 0x144
     AnimEntry anims[4];          // 0x1e4
     u8        pad214[0x28];
     s32       field23c;          // 0x23c
-    u8        pad240[0x394];
+    u8        pad240[0x30];
+    u8        flags270[8];       // 0x270
+    u8        pad278[0x35C];
     float     radius;            // 0x5d4
-    u8        pad5D8[0x2C];
+    u8        pad5D8[0x24];
+    void*     visCallback;       // 0x5fc
+    u8        pad600[0x04];
     int     (*callback)(Owner*, int); // 0x604
     u8        pad608[0x300];
     void*     target;            // 0x908
@@ -1265,58 +1287,14 @@ static inline float AbsF(float value)
     return value < 0.0f ? -value : value;
 }
 
-// Owner fields the sight search reads, with the offsets the retail code uses.
-struct SightOwner {
-    u8    pad000[0x24];
-    u32   cellX;                     // 0x24
-    u32   cellY;                     // 0x28
-    u32   cellZ;                     // 0x2c
-    u8    pad030[0x08];
-    int   id;                        // 0x38
-    u8    pad03C[0x88];
-    u8*   aimAgent;                  // 0xc4
-    u8    pad0C8[0x04];
-    int   model;                     // 0xcc
-    u8    pad0D0[0x20];
-    int   modelField;                // 0xf0
-    u8    pad0F4[0x34];
-    int   field128;                  // 0x128
-    u8    pad12C[0x68];
-    u32   field194;                  // 0x194
-    u8    pad198[0x14];
-    int   field1ac;                  // 0x1ac
-    u8    pad1B0[0xC0];
-    u8    flags270[8];               // 0x270
-    u8    pad278[0x35C];
-    float radius;                    // 0x5d4
-    u8    pad5D8[0x24];
-    void* field5fc;                  // 0x5fc
-    u8    pad600[0x04];
-    int (*callback)(SightOwner*, int); // 0x604
-    u8    pad608[0x300];
-    void* target;                    // 0x908
-};
-
-// One 0x1c-byte entry of the AI_NEO_SIGHT_DATA table, seen as float fields.
-struct SightRecord {
-    float x;          // 0x00
-    float y;          // 0x04
-    float z;          // 0x08
-    int   actor;      // 0x0c
-    float unk10;      // 0x10
-    int   priority;   // 0x14
-    u32   flags;      // 0x18
-};
-
 // Pick the best visible actor out of the 16 AI_NEO_SIGHT_DATA entries: the
 // entry with the lowest priority value whose position is inside the sight
 // range and inside the view cone, has a live agent and passes the owner's
 // visibility callback. Returns non-zero when an entry was accepted.
 // fn_800B39DC
-int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
+int OwnerFindSightTarget(Owner* owner, int* actorId, float* outPos,
                          int* outPriority, u32* outFlags, int a, int b)
 {
-    SightOwner* owner = (SightOwner*)ownerPtr;
 
     float maxDist;
     float maxCos;
@@ -1328,7 +1306,7 @@ int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
         maxCos = fn_800A1418(lbl_804D6D6C);
     } else {
         maxDist = lbl_804D6D60;
-        maxCos = fn_800A1418(*(float*)(owner->aimAgent + 0x38));
+        maxCos = fn_800A1418(owner->aim->viewAngle);
     }
 
     float bestDist = maxDist;
@@ -1375,7 +1353,7 @@ int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
     float dirY = lbl_804D6D74 * (float)aimPos[1];
     float dirZ = lbl_804D6D74 * (float)aimPos[2];
 
-    SightRecord* record = (SightRecord*)lbl_80449610;
+    ResetSlot1* record = lbl_80449610;
     u32* sightFlags = (u32*)&lbl_804D4820;
 
     for (int i = 0; i < 16; i++, record++) {
@@ -1395,7 +1373,7 @@ int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
         }
 
         int priority = record->priority;
-        int result = fn_800B21EC(ownerPtr, record->actor, &priority);
+        int result = fn_800B21EC(owner, record->actor, &priority);
         if (result != 0 && priority == 5) {
             continue;
         }
@@ -1414,7 +1392,7 @@ int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
 
         if (fn_80049940() != 0) {
             int entryTeam = PlayerTeam(HandleToPlayer(record->actor));
-            int ownerTeam = PlayerTeam(HandleToPlayer(OwnerId(ownerPtr)));
+            int ownerTeam = PlayerTeam(HandleToPlayer(OwnerId(owner)));
             if (entryTeam == ownerTeam) {
                 continue;
             }
@@ -1432,12 +1410,12 @@ int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
         }
 
         // Horizontal offset from the aim position and its squared length.
-        float dx = record->x - aimX;
-        float dy = record->y - aimY;
-        float dz = record->z - aimZ;
+        float dx = record->pos.x - aimX;
+        float dy = record->pos.y - aimY;
+        float dz = record->pos.z - aimZ;
         dz = lbl_804D6D70;
         float distSq = dx * dx + dy * dy + lbl_804D6D70 * lbl_804D6D70;
-        if (*(int*)(owner->aimAgent + 0x0c) == 0x12EC1 && owner->field128 != 0x12EC1) {
+        if (owner->aim->typeId == 0x12EC1 && owner->field128 != 0x12EC1) {
             distSq *= lbl_804D6D78;
         }
         if (distSq > maxDist) {
@@ -1490,11 +1468,11 @@ int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
         info[0] = bone;
         info[1] = (int)cellX;
         info[2] = (int)cellY;
-        info[3] = (int)record->x;
-        info[4] = (int)record->y;
-        info[5] = (int)record->z;
+        info[3] = (int)record->pos.x;
+        info[4] = (int)record->pos.y;
+        info[5] = (int)record->pos.z;
 
-        if (NeoAgentIsCurrent((int)ownerPtr) == 0) {
+        if (NeoAgentIsCurrent((int)owner) == 0) {
             continue;
         }
 
@@ -1505,7 +1483,7 @@ int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
 
         u32 visFlags = 0x2000A200;
         int blocked = 0;
-        if (owner->field1ac == record->actor && (owner->field194 & 1) != 0) {
+        if (owner->slots[2].actorId == record->actor && (owner->slots[2].flags & 1) != 0) {
             int v = (owner->id & 0xFFFFFF) + fn_80019A04();
             if (v % 8 != 0) {
                 blocked = 1;
@@ -1516,11 +1494,11 @@ int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
         }
 
         if (blocked == 0) {
-            void* callback = owner->field5fc;
+            void* callback = owner->visCallback;
             if (callback == 0) {
                 callback = (void*)fn_800B466C;
             }
-            if (fn_8001F928(ownerPtr, info, visFlags, callback, (int)msg.actor) != 0) {
+            if (fn_8001F928(owner, info, visFlags, callback, (int)msg.actor) != 0) {
                 continue;
             }
         }
@@ -1528,9 +1506,9 @@ int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
         *outPriority = priority;
         *outFlags = flags;
         *actorId = record->actor;
-        outPos[0] = record->x;
-        outPos[1] = record->y;
-        outPos[2] = record->z;
+        outPos[0] = record->pos.x;
+        outPos[1] = record->pos.y;
+        outPos[2] = record->pos.z;
         bestDist = distSq;
         lastResult = result;
         bestPriority = priority;
@@ -1680,43 +1658,34 @@ extern "C" int fn_800B47EC(StreamData* stream)
 // owner's visibility callback. Writes the winner's actor id, position,
 // priority and flags. Returns non-zero when an entry was accepted.
 // fn_800B4944 (descriptive name: OwnerFindSoundTarget)
-int OwnerFindSoundTarget(Owner* ownerPtr, int* actorId, float* pos, float* outPos,
+int OwnerFindSoundTarget(Owner* owner, int* actorId, float* pos, float* outPos,
                          int* outPriority, u32* outFlags, u32 requiredFlags,
                          u32 excludedFlags)
 {
-    SightOwner* owner = (SightOwner*)ownerPtr;
-    ResetSlot2* record = lbl_804497D0;
-    u32* mask = (u32*)&lbl_804D4828;
-
-    float bestValue = lbl_804D6D90;
+    int i;
+    float bestValue = 0.0f;
     int bestPriority = 6;
-    int bestResult = 0;
+    int bestResult;  // not initialised in retail either
 
-    for (int i = 0; i < 16; i++, record++) {
-        if ((mask[i >> 5] & (1u << (i & 31))) == 0) {
+    for (i = 0; i < 16; i++) {
+        ResetSlot2* record = &lbl_804497D0[i];
+        if (!FlagTest((u32*)&lbl_804D4828, i)) {
             continue;
         }
-        if ((excludedFlags & record->flags) != 0) {
-            continue;
-        }
-        if (requiredFlags != (requiredFlags & record->flags)) {
-            continue;
-        }
-        if (owner->id == record->actor) {
+        if ((excludedFlags & record->flags) != 0 || requiredFlags != (requiredFlags & record->flags) ||
+            owner->id == record->actor) {
             continue;
         }
 
         int priority = record->priority;
-        int result = fn_800B21EC(ownerPtr, record->actor, &priority);
+        int result = fn_800B21EC(owner, record->actor, &priority);
         if (result != 0 && priority == 5) {
             continue;
         }
 
-        // Resolve the entry's actor through the 0x41e query.
         int target;
-        int targetOk = QueryNameSent(record->actor, 0x273A5D, &target);
-        if (targetOk != 0 && owner->target != 0 && target != 0) {
-            if ((int)owner->target == target) {
+        if (QueryNameSent(record->actor, 0x273A5D, &target) != 0 && owner->target != 0 && target != 0) {
+            if (owner->target == (void*)target) {
                 continue;
             }
             if (priority > 1) {
@@ -1725,9 +1694,8 @@ int OwnerFindSoundTarget(Owner* ownerPtr, int* actorId, float* pos, float* outPo
         }
 
         if (fn_80049940() != 0) {
-            int entryTeam = PlayerTeam(HandleToPlayer(record->actor));
-            int ownerTeam = PlayerTeam(HandleToPlayer(OwnerId(ownerPtr)));
-            if (entryTeam == ownerTeam) {
+            int team = PlayerTeam(HandleToPlayer(record->actor));
+            if (PlayerTeam(HandleToPlayer(OwnerId(owner))) == team) {
                 continue;
             }
             if (priority > 1) {
@@ -1738,8 +1706,7 @@ int OwnerFindSoundTarget(Owner* ownerPtr, int* actorId, float* pos, float* outPo
         if (priority > bestPriority) {
             continue;
         }
-        if (record->actor != -1 && owner->callback != 0 &&
-            owner->callback(owner, record->actor) == 0) {
+        if (record->actor != -1 && owner->callback != 0 && owner->callback(owner, record->actor) == 0) {
             continue;
         }
 
@@ -1748,17 +1715,17 @@ int OwnerFindSoundTarget(Owner* ownerPtr, int* actorId, float* pos, float* outPo
         float dy = pos[1] - record->pos.y;
         float dz = pos[2] - record->pos.z;
         float distSq = dx * dx + dy * dy + dz * dz;
-        if (*(int*)(owner->aimAgent + 0x0c) == 0x12EC1 &&
-            owner->field128 != 0x12EC1) {
-            distSq *= lbl_804D6D94;
+        if (owner->aim->typeId == 0x12EC1 && owner->field128 != 0x12EC1) {
+            distSq *= 0.01f;
         }
         if (distSq > record->radius * record->radius) {
             continue;
         }
-        if (priority == bestPriority && priority == 1 &&
-            distSq > owner->radius * owner->radius) {
-            if ((result == 0 && bestResult == 1) ||
-                (result == bestResult && bestValue < record->value)) {
+        if (priority == bestPriority && priority == 1 && distSq > owner->radius * owner->radius) {
+            if (result == 0 && bestResult == 1) {
+                continue;
+            }
+            if (result == bestResult && bestValue < record->value) {
                 continue;
             }
         }
