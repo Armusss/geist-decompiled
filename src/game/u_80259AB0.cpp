@@ -115,7 +115,8 @@ struct Rico {
     u8 padC8[0xCC - 0xC8];     // 0xC8
     int unkCC;                 // 0xCC
     int unkD0;                 // 0xD0: model animation handle
-    u8 padD4[0xF0 - 0xD4];     // 0xD4
+    int unkD4;                 // 0xD4
+    u8 padD8[0xF0 - 0xD8];     // 0xD8
     int unkF0;                 // 0xF0
     u8 padF4[0xFC - 0xF4];     // 0xF4
     ActorFn unkFC;             // 0xFC
@@ -128,7 +129,9 @@ struct Rico {
     u8 pad134[0x138 - 0x134];  // 0x134
     float dt;                  // 0x138
     float unk13C;              // 0x13C
-    u8 pad140[0x24C - 0x140];  // 0x140
+    u8 pad140[0x214 - 0x140];  // 0x140
+    int unk214;                // 0x214: bone of the last hit
+    u8 pad218[0x24C - 0x218];  // 0x218
     Vec3 euler;                // 0x24C
     float unk258;              // 0x258
     u8 pad25C[0x268 - 0x25C];  // 0x25C
@@ -145,7 +148,9 @@ struct Rico {
     ActorFn unk600;            // 0x600
     ActorFn unk604;            // 0x604
     u8 pad608[0x894 - 0x608];  // 0x608
-    u8 beh[0x904 - 0x894];     // 0x894
+    u8 beh[0x8F8 - 0x894];     // 0x894
+    int unk8F8;                // 0x8F8
+    u8 pad8FC[0x904 - 0x8FC];  // 0x8FC
     float unk904;              // 0x904
 };
 
@@ -287,7 +292,6 @@ extern float lbl_804D3640;   // sdata float globals
 extern int lbl_804D3698;
 
 extern "C" int fn_8025A138(Rico* a, void* data);
-// TODO (not drafted yet, 0x9D4 bytes at 0x8025A3BC): damage handling of the message handler
 extern "C" int fn_8025A3BC(Rico* a, void* data);
 extern "C" int fn_8025AD90(void* p);
 // TODO (not drafted yet, 0xB00 bytes at 0x8025CCAC): state update with several sub-states
@@ -564,6 +568,196 @@ extern "C" int fn_8025A138(Rico* a, void* data) {
     }
 }
 //@@end
+
+// Payload of the hit message (0x407).
+struct RicoHitMsg {
+    u32 unk00;              // 0x00
+    u32 unk04;              // 0x04
+    int attacker;           // 0x08: passed on to the flinch animation
+    float damage;           // 0x0C
+    u8 pad10[4];            // 0x10
+    u32 type;               // 0x14
+    u8 pad18[0x44 - 0x18];  // 0x18
+    int bone;               // 0x44
+    u8 pad48[0x58 - 0x48];  // 0x48
+    int handled;            // 0x58
+};
+
+int fn_800BA84C(int stat);
+int ModelBoneName(int model, int bone);
+extern "C" void fn_80090390(int anim, int value);
+void ActorPlayAnim(int id, u32 hash, int arg);   // 0x800C5654
+extern float lbl_804D36BC;
+extern float lbl_804D36C0;
+extern float lbl_804D3678;
+extern float lbl_804D367C;
+extern int lbl_804D368C;
+extern int lbl_804D3690;
+
+// Damage handling of the message handler: shields and states first (flags 4 and 2), then the normal hit on the
+// armoured bones; knocks the character out when its health is gone.
+extern "C" int fn_8025A3BC(Rico* a, void* data) {
+    RicoData* d = a->data;
+    RicoHitMsg* hit = (RicoHitMsg*)data;
+
+    if (a->unk8F8 == 6) {
+        return 1;
+    }
+    if (hit->type == 0xA349664A || hit->type == 0x12DD2E2A || hit->type == 0x20EE36 || hit->type == 0x11A6B) {
+        return 1;
+    }
+    hit->damage *= 0.01f * fn_800BA84C(6);
+    if (MemFlagIsSet(a->cond, 0xA)) {
+        float limit = a->unk904 - 1.0f;
+        hit->damage = hit->damage < limit ? hit->damage : limit;
+    }
+    a->unk214 = hit->bone;
+
+    if (d->flags & 4) {
+        int killed = 0;
+        if ((hit->type != 0x6CA5F172 || (d->flags & 0x20)) && d->state != 8) {
+            hit->handled = 1;
+            return 1;
+        }
+        if (hit->type == 0x6CA5F172) {
+            fn_80158C3C((IVec3*)a->pos, 0x3BB8992E, -1, -1, -1, -1, -1);
+        }
+        if (d->state == 8 || d->unk60 >= lbl_804D3688) {
+            if (hit->type == 0xB9FC42F5) {
+                a->unk904 -= 0.05f * a->info->unk30;
+                d->flags |= 0x10;
+                d->unk90 = 0.0f;
+            } else if (hit->type == 0x6CA5F172) {
+                killed = 1;
+                a->unk904 -= 0.1f * a->info->unk30;
+            } else {
+                a->unk904 -= a->info->unk30 * lbl_804D36C0;
+                d->flags |= 0x10;
+                d->unk90 = 0.0f;
+            }
+        } else {
+            int maxHealth = a->info->unk30;
+            a->unk904 = d->unk7C - (a->unk904 > 0.7f * maxHealth ? 0.2f : 0.1f) * maxHealth;
+            d->unk60++;
+        }
+        int limitHealth = a->info->unk30;
+        int health = a->unk904;
+        if (health < limitHealth) {
+            limitHealth = health;
+        }
+        a->unk904 = limitHealth;
+        d->unk48++;
+        if (d->state == 6) {
+            d->unk0C = d->unk04 / 6.0f;
+            d->unk10 = d->unk04 / 6.0f;
+            d->unk14 = d->unk04 / 6.0f;
+            d->unk18 = d->unk04 / 6.0f;
+            d->unk1C = d->unk04 / 6.0f;
+            d->unk20 = d->unk04 / 6.0f;
+            ConditionSetBit(a->cond, 4, 1);
+            ConditionSetBit(a->cond, 5, 0);
+            d->flags &= ~4;
+        } else if (d->state == 8 && killed == 1) {
+            ConditionSetBit(a->cond, 4, 1);
+            ConditionSetBit(a->cond, 5, 0);
+            d->flags &= ~4;
+            ConditionSetBit(a->cond, 0x25, 1);
+            d->unk8C = 2000.0f * ((float)rand() / 32767.0f) + 10000.0f;
+        }
+        if (a->unk904 <= 0.0f && a->unk8F8 != 4 && a->unk8F8 != 6 && !HasCondition(a->cond, 9)
+            && !HasCondition(a->cond, 0xA)) {
+            d->unk08 = 0.0f;
+            if (HasCondition(a->cond, 0xC)) {
+                ConditionSetBit(a->cond, 0xC, 0);
+                fn_80090390(a->unkD4, 0);
+            }
+            d->unk28 = 0;
+            d->unk34 = 0;
+            d->unk40 = 0;
+            ConditionSetBit(a->cond, 9, 1);
+            if (hit->type == 0x6CA5F172) {
+                ConditionSetBit(a->cond, 0xF, 1);
+            }
+        }
+    } else if (d->flags & 2) {
+        if (d->unk60 >= lbl_804D3688) {
+            if (hit->type == 0xB9FC42F5 && d->state == 8
+                && (HasCondition(a->cond, 0x24) || HasCondition(a->cond, 0x25))) {
+                hit->damage = 0.05f * a->info->unk30;
+            } else {
+                hit->damage = a->info->unk30 * lbl_804D36C0;
+            }
+            d->flags |= 0x10;
+            d->unk90 = 0.0f;
+            if (d->state != 0xA) {
+                a->unk904 -= hit->damage;
+            } else {
+                hit->handled = 1;
+            }
+            if (a->unk904 <= 0.0f && a->unk8F8 != 4 && a->unk8F8 != 6 && !HasCondition(a->cond, 9)
+                && !HasCondition(a->cond, 0xA)) {
+                d->unk08 = 0.0f;
+                if (HasCondition(a->cond, 0xC)) {
+                    ConditionSetBit(a->cond, 0xC, 0);
+                    fn_80090390(a->unkD4, 0);
+                }
+                d->unk28 = 0;
+                ConditionSetBit(a->cond, 9, 1);
+                if (hit->type == 0x6CA5F172) {
+                    ConditionSetBit(a->cond, 0xF, 1);
+                }
+            }
+            if (d->unk08 <= 0.0f) {
+                d->unk84 = 2000.0f * ((float)rand() / 32767.0f) + 8000.0f;
+                d->flags |= 4;
+                ConditionSetBit(a->cond, 0x24, 0);
+                ConditionSetBit(a->cond, 0x25, 0);
+                ConditionSetBit(a->cond, 4, 1);
+                ActorPlayAnim(a->id, 0x2288A7B4, hit->attacker);
+            } else {
+                ActorPlayAnim(a->id, 0x047DCD34, hit->attacker);
+            }
+        } else {
+            hit->handled = 1;
+        }
+    } else if (d->flags & 0x40) {
+        hit->handled = 1;
+        return 1;
+    } else {
+        int bone = ModelBoneName(a->unkCC, hit->bone);
+        if (bone == lbl_804D54E4 || bone == lbl_804D54EC || bone == lbl_804D54E8 || bone == lbl_804D54F0
+            || bone == lbl_804D54F4) {
+            d->flags |= 0x10;
+            d->unk90 = 0.0f;
+            int maxHealth = a->info->unk30;
+            if (d->unk78 < maxHealth * (a->unk904 > 0.7f * maxHealth ? 0.2f : 0.1f)) {
+                float left = maxHealth * (a->unk904 > 0.7f * maxHealth ? 0.2f : 0.1f) - d->unk78;
+                float cap = maxHealth * lbl_804D36BC;
+                hit->damage = cap < left ? cap : left;
+                a->unk904 -= hit->damage;
+                d->unk74 += hit->damage;
+                d->unk78 += hit->damage;
+            }
+            if (d->unk08 > d->unk04 * lbl_804D3678) {
+                lbl_804D54E0 = 0;
+            } else if (d->unk08 > d->unk04 * lbl_804D367C) {
+                lbl_804D54E0 = lbl_804D368C;
+            } else {
+                lbl_804D54E0 = lbl_804D3690;
+            }
+            if (d->unk08 <= 0.0f) {
+                ActorPlayAnim(a->id, 0x2288A7B4, hit->attacker);
+            } else {
+                ActorPlayAnim(a->id, 0x047DCD34, hit->attacker);
+            }
+            ConditionSetBit(a->cond, 4, 1);
+        } else {
+            hit->handled = 1;
+        }
+        return 1;
+    }
+    return 1;
+}
 
 //@@8025AD90
 // Per-frame update: fades the three tint values, runs the current state and switches states.
