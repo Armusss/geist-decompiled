@@ -1311,7 +1311,308 @@ void GfxResetTev() {
     TevStageWords(0, 0x08FA8F, 0x08F670);
 }
 
-// TODO (not drafted yet, 0x179C bytes at 0x8010D258): builds a TEV program from a bit mask of features (dynamic stage count, registers and texgens)
+extern "C" GXColor* fn_80112158(void);     // ambient colour while only ambient light is applied, else null
+extern int lbl_804D2DC0;                   // colour scale of the ambient-only stage
+extern GXColor lbl_804D2DCC;               // ambient colour used without one
+static const GXColor gTevErrorColor = {0xFF, 0x00, 0xFF, 0xFF};   // 0x804D75D4: too many stages or coordinates
+
+// TevStageWords with the inputs and the operation of each environment given apart, as GXSetTevColorIn/ColorOp do.
+// Retail combines the register byte with the inputs first and then with the operation.
+static inline void TevStageInOp(int stage, u32 colorIn, u32 colorOp, u32 alphaIn, u32 alphaOp) {
+    int s2 = stage * 2;
+    u32 c = ((0xC0 + s2) << 24) | colorIn | colorOp;
+    u32 a = ((0xC1 + s2) << 24) | alphaIn | alphaOp;
+    BpWrite(c);
+    GxState* g = __GXData;
+    g->tevc[stage] = c;
+    g->bpSentNot = 0;
+    BpWrite(a);
+    g = __GXData;
+    g->teva[stage] = a;
+    g->bpSentNot = 0;
+}
+
+// Remembers the program's key; true when it is the loaded one already.
+static inline int TevProgramLoaded(int mask, int color) {
+    if (lbl_804D2DC4 == mask && lbl_804D2DC8 == color) {
+        return true;
+    }
+    lbl_804D2DC4 = mask;
+    lbl_804D2DC8 = color;
+    return false;
+}
+
+// 0x8010D258 builds a TEV program from a mask of features: 1 base texture, 2 second texture, 4 detail bump,
+// 8 gloss with a reflection (0x40 or 0x80, and 0x200 for the sky), 0x10 embossed bump, 0x20 or 0x100 light map,
+// 0x10000 toon ramp, 0x40000 and 0x80000 final colour changes. The feature names are guesses.
+extern "C" void fn_8010D258(int mask) {   // called from other units, keeps its placeholder name
+    int color;          // colour and alpha input holding the light so far
+    int alpha;
+    int lightScale = lbl_804D2DC0;
+    GXColor* ambient = fn_80112158();
+
+    if (ambient != 0) {
+        GXSetTevKColor(GX_KCOLOR0, *ambient);
+        color = GX_CC_C2;
+        alpha = GX_CA_RASA;
+    } else {
+        color = GX_CC_RASC;
+        alpha = GX_CA_RASA;
+        ambient = &lbl_804D2DCC;
+        lightScale = 0;
+    }
+    if (TevProgramLoaded(mask, *(int*)ambient)) {
+        return;
+    }
+
+    int stage = 0;
+    int coord = 0;
+    int scale = 0;
+    int toonStage;
+    int bumpStage;
+    int bumpStage2;
+    GXSetTevSwapModeTable(GX_TEV_SWAP1, GX_CH_ALPHA, GX_CH_ALPHA, GX_CH_ALPHA, GX_CH_RED);
+    GXSetTevSwapModeTable(GX_TEV_SWAP2, GX_CH_RED, GX_CH_RED, GX_CH_RED, GX_CH_RED);
+    if (ambient != 0) {
+        TevStageSelect(stage);
+        TevOrder(stage, 0xFF, 0xFF, 4);
+        GXSetTevKColorSel((GXTevStageID)stage, GX_TEV_KCSEL_K0);
+        TevStageInOp(stage, 0xFACE, 0xF80000, 0xF770, 0xC80000);
+        scale = lightScale;
+        stage++;
+    }
+    if (mask & 0x10000) {
+        toonStage = stage++;
+        color = GX_CC_CPREV;
+        alpha = GX_CA_APREV;
+    }
+    int bumpColor = color;
+    int bumpAlpha = alpha;
+    if (mask & 0x10) {
+        bumpStage = stage++;
+        bumpStage2 = stage++;
+        color = GX_CC_CPREV;
+        alpha = GX_CA_APREV;
+    }
+
+    if (mask & 0x20) {
+        TexGen(0, 1, 5, 0x3C, 0, 0x7D);
+        TevStageSelect(stage);
+        TevOrder(stage, 0, 6, 4);
+        TevStageInOp(stage, (color << 12) | 0xFF8, 0x80000, (alpha << 13) | 0x1FF0, 0x80000);
+        color = GX_CC_CPREV;
+        alpha = GX_CA_APREV;
+        stage++;
+        coord = 1;
+        scale = lbl_804D2DBC;
+    } else if (mask & 0x100) {
+        TexGen(0, 1, 0, 0x30, 0, 0x7D);
+        TevStageSelect(stage);
+        TevOrder(stage, 0, 6, 4);
+        TevStageInOp(stage, (color << 12) | 0xFF8, 0x80000, (alpha << 13) | 0x1FF0, 0x80000);
+        color = GX_CC_CPREV;
+        alpha = GX_CA_APREV;
+        stage++;
+        coord = 1;
+    }
+    if (mask & 2) {
+        TexGen(coord, 1, 4, 0x1E, 0, 0x7D);
+        TevStageSelect(stage);
+        TevOrder(stage, coord, 1, 4);
+        TevStageInOp(stage, (color << 12) | 0xFFF, 0x80000, (alpha << 7) | 0xF078, 0x80000);
+        color = GX_CC_CPREV;
+        alpha = GX_CA_APREV;
+        stage++;
+        coord++;
+    }
+
+    if (mask & 1) {
+        if (mask & 4) {
+            GXLoadTexObj(&gTevTexObjsLo[0], GX_TEXMAP3);
+            TexGen(coord, 0, 0, 0x39, 0, 0x79);
+            TevStageSelect(stage);
+            TevOrder(stage, coord, 3, 4);
+            TevStageInOp(stage, (color << 4) | 0xF80F, 0x480000, 0xFFF4, 0x480000);
+            stage++;
+            coord++;
+            TexGen(coord, 1, 4, 0x24, 0, 0x7D);
+            TevStageSelect(stage);
+            TevOrder(stage, coord, 2, 0xFF);
+            TevStageInOp(stage, 0xF82F, 0x880000, 0xFFF0, 0x880000);
+            stage++;
+            coord++;
+            TevStageSelect(stage);
+            TevOrder(stage, 0xFF, 0xFF, 0xFF);
+            TevStageInOp(stage, 0xFD24, 0x840000, 0xFFF0, 0x880000);
+            stage++;
+            TexGen(coord, 1, 4, 0x1E, 0, 0x7D);
+            TevStageSelect(stage);
+            TevOrder(stage, coord, 0, 4);
+            TevStageInOp(stage, (color << 4) | 0xF804, (scale << 20) | 0x80000, (alpha << 7) | 0xF070, 0x80000);
+            stage++;
+            coord++;
+        } else {
+            TexGen(coord, 1, 4, 0x1E, 0, 0x7D);
+            TevStageSelect(stage);
+            TevOrder(stage, coord, 0, 4);
+            TevStageInOp(stage, (color << 4) | 0xF80F, (scale << 20) | 0x80000, (alpha << 7) | 0xF070, 0x80000);
+            stage++;
+            coord++;
+        }
+    } else if (mask & 4) {
+        GXLoadTexObj(&gTevTexObjsLo[0], GX_TEXMAP3);
+        TexGen(coord, 0, 0, 0x39, 0, 0x79);
+        TevStageSelect(stage);
+        TevOrder(stage, coord, 3, 4);
+        TevStageInOp(stage, (color << 4) | 0xF80F, 0x480000, 0xFFF4, 0x480000);
+        stage++;
+        coord++;
+        TexGen(coord, 1, 4, 0x24, 0, 0x7D);
+        TevStageSelect(stage);
+        TevOrder(stage, coord, 2, 0xFF);
+        TevStageInOp(stage, 0xF82F, 0x880000, 0xFFF0, 0x880000);
+        stage++;
+        coord++;
+        TevStageSelect(stage);
+        TevOrder(stage, 0xFF, 0xFF, 0xFF);
+        TevStageInOp(stage, 0xFD24, 0x840000, 0xFFF0, 0x880000);
+        stage++;
+        TevStageSelect(stage);
+        TevOrder(stage, coord, 0xFF, 4);
+        TevStageInOp(stage, (color << 12) | 0xFF4, (scale << 20) | 0x80000, (alpha << 7) | 0xF070, 0x80000);
+        stage++;
+    } else if (color == GX_CC_RASC || color == GX_CC_C2) {
+        // Nothing has used the light yet: pass it on.
+        TevStageSelect(stage);
+        TevOrder(stage, 0xFF, 0xFF, 4);
+        TevStageInOp(stage, (color << 12) | 0xFFF, (scale << 20) | 0x80000, (alpha << 13) | 0x1FF0, 0x80000);
+        stage++;
+    }
+
+    if (mask & 8) {
+        if (mask & 0x40) {
+            TexGen(coord, 0, 1, 0x36, 1, 0x76);
+            TevStageSelect(stage);
+            TevOrder(stage, coord, 7, 5);
+            GXSetTevKColorSel((GXTevStageID)stage, GX_TEV_KCSEL_K2);
+            TevStageInOp(stage, 0xF8EA, 0x480000, 0xFFF2, 0x480000);
+            stage++;
+            coord++;
+            TexGen(coord, 1, 4, 0x2A, 0, 0x7D);
+            TevStageSelect(stage);
+            TevOrder(stage, coord, 4, 5);
+            TevStageInOp(stage, 0xF280, 0x80000, 0xF60A, 0x80000);
+            stage++;
+            coord++;
+        } else if (mask & 0x80) {
+            TexGen(coord, 1, 1, 0x33, 1, 0x76);
+            TevStageSelect(stage);
+            TevOrder(stage, coord, 7, 5);
+            GXSetTevKColorSel((GXTevStageID)stage, GX_TEV_KCSEL_K2);
+            TevStageInOp(stage, 0xF8EA, 0x480000, 0xFFF2, 0x480000);
+            stage++;
+            coord++;
+            TexGen(coord, 1, 4, 0x2A, 0, 0x7D);
+            TevStageSelect(stage);
+            TevOrder(stage, coord, 4, 5);
+            TevStageInOp(stage, 0xF280, 0x80000, 0xF60A, 0x80000);
+            stage++;
+            coord++;
+        }
+        if (mask & 0x200) {
+            TexGen(coord, 0, 0, 0x39, 1, 0x73);
+            TevStageSelect(stage);
+            TevOrder(stage, coord, 7, 5);
+            GXSetTevKColorSel((GXTevStageID)stage, GX_TEV_KCSEL_K2);
+            TevStageInOp(stage, 0xF8EA, 0x480000, 0xFFF2, 0x480000);
+            stage++;
+            coord++;
+            TexGen(coord, 1, 4, 0x2A, 0, 0x7D);
+            TevStageSelect(stage);
+            TevOrder(stage, coord, 4, 5);
+            TevStageInOp(stage, 0xF280, 0x80000, 0xF60A, 0x80000);
+            stage++;
+            coord++;
+        } else {
+            TexGen(coord, 1, 4, 0x2A, 0, 0x7D);
+            TevStageSelect(stage);
+            TevOrder(stage, coord, 4, 5);
+            TevStageInOp(stage, 0xFA80, 0x80000, 0xF60A, 0x80000);
+            stage++;
+            coord++;
+        }
+    }
+
+    // The bump and toon stages come first in the program but use the coordinates after the others.
+    if (mask & 0x10) {
+        TexGen(coord, 1, 4, 0x2D, 0, 0x7D);
+        TevStageSelect(bumpStage);
+        TevOrder(bumpStage, coord, 5, 4);
+        GXSetTevKColorSel((GXTevStageID)bumpStage, GX_TEV_KCSEL_K1);
+        TevStageInOp(bumpStage, bumpColor | 0xF8E0, 0, (bumpAlpha << 13) | 0x1FF0, 0);
+        coord++;
+        TexGen(coord, 2, coord + 0xB, 0x3C, 0, 0x7D);
+        TevStageSelect(bumpStage2);
+        TevOrder(bumpStage2, coord, 5, 0xFF);
+        GXSetTevKColorSel((GXTevStageID)bumpStage2, GX_TEV_KCSEL_K1);
+        TevStageInOp(bumpStage2, 0xF8E0, 0xC0000, 0x1FF0, 0);
+        coord++;
+    }
+    if (mask & 0x10000) {
+        GXLoadTexObj(&gTevTexObjsLo[2], GX_TEXMAP5);
+        TexGen(coord, 0xA, 0x13, 0x3C, 0, 0x7D);
+        TevStageSelect(toonStage);
+        TevOrder(toonStage, coord, 5, 5);
+        GXSetTevKColorSel((GXTevStageID)toonStage, GX_TEV_KCSEL_5_8);
+        TevStageInOp(toonStage, 0xEA8F, 0x80000, 0xBFF0, 0x80000);
+        coord++;
+    }
+    if (lbl_804D4C24 != 0) {
+        TevStageSelect(stage);
+        TevOrder(stage, 0xFF, 0xFF, 0xFF);
+        GXSetTevKColorSel((GXTevStageID)stage, GX_TEV_KCSEL_K3);
+        GXSetTevKAlphaSel((GXTevStageID)stage, GX_TEV_KASEL_K3_A);
+        TevStageInOp(stage, 0xF0EF, 0x80000, 0xE370, 0x80000);
+        stage++;
+    }
+    if (mask & 0x40000) {
+        TevStageSelect(stage);
+        TevOrder(stage, 0xFF, 0xFF, 0xFF);
+        TevStageInOp(stage, 0xF01F, 0x80000, 0xDFF0, 0x80000);
+        stage++;
+    }
+    if (mask & 0x80000) {
+        TevStageSelect(stage);
+        TevOrder(stage, 0xFF, 0xFF, 0xFF);
+        TevStageInOp(stage, 0x1F0C, 0xC0000, 0xDFF0, 0x80000);
+        stage++;
+    }
+
+    if (stage >= 16 || coord >= 8) {
+        // Too many stages or coordinates for the hardware: draw in the error colour.
+        TevStateReset();
+        GXSetNumTevStages(1);
+        GXSetNumIndStages(0);
+        GXSetNumChans(0);
+        GXSetNumTexGens(0);
+        GfxSetChannelEnables(0, 0, 0);
+        GXSetTevColor(GX_TEVREG0, gTevErrorColor);
+        TevStageSelect(0);
+        TevOrder(0, 0, 0, 0xFF);
+        TevStageWords(0, 0x082FFF, 0x08DFF0);
+        return;
+    }
+    GXSetNumTevStages(stage);
+    GXSetNumIndStages(0);
+    GXSetNumTexGens(coord);
+    if (mask & 0x10018) {
+        GXSetNumChans(2);
+        GfxSetChannelEnables(1, 1, 0);
+    } else {
+        GXSetNumChans(1);
+        GfxSetChannelEnables(1, 0, 0);
+    }
+}
 
 // 0x8010E9F4 picks the quality level: a forced level (0-3) wins over the caller's.
 void TevSetLevel(int level) {
@@ -1616,8 +1917,6 @@ extern "C" void fn_8010F110(void) {   // called from other units, keeps its plac
     GXLoadTexMtxImm(m, 0x79, GX_MTX3x4);
     GXLoadTexMtxImm(lbl_8039EC50, 0x76, GX_MTX3x4);
 }
-
-extern "C" void fn_8010D258(int mask);
 
 // 0x8010F7C0 rebuilds the TEV program for the last feature mask, if one was set.
 extern "C" void fn_8010F7C0(void) {   // called from other units, keeps its placeholder name
