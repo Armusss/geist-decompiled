@@ -702,7 +702,7 @@ extern "C" int fn_800B1ED4(void* owner, int mode);
 extern "C" void fn_800E1098(float scale, Vec3* io, Vec3* in);
 extern "C" void fn_800BC5A8(void* owner, Vec3* pos);
 struct Actor;
-int ActorAim(int* out, Actor* actor, int arg);
+int ActorAim(int* out, const Actor* actor, int arg);
 float ActorAimAngleToPos(void* actor, Vec3* pos);
 float ActorAngleToPos(void* actor, Vec3* pos);
 inline float fabsf(float x) { return __fabsf(x); }

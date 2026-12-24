@@ -307,7 +307,7 @@ float SegmentClosestSquaredDist(float* p1, float* p2, float* p3, float* p4, floa
 extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
 extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
 class Actor;
-void ActorGetMatrix(Mtx34* out, Actor* actor);
+void ActorGetMatrix(Mtx34* out, const Actor* actor);
 extern "C" void fn_800E1098(Vec3* out, Vec3* in, float length);
 
 // The swept segment ahead of the object and the closest target capsule found along it (the same layout as

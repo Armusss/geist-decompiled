@@ -219,10 +219,10 @@ void fn_8008F4EC(int h, int n);
 void fn_8008F230(int h, int a, int b, float f);
 void fn_800BBCA8(Actor* a);
 }
-extern void ActorGetMatrix(Mtx34* m, Actor* actor);
-extern void MtxSetEuler(Mtx34* m, Vec3* e);
-extern void MtxGetEuler(Vec3* e, Mtx34* m);
-extern void PlacementToMatrix(Mtx34* m, PlaceF* place);
+extern void ActorGetMatrix(Mtx34* m, const Actor* actor);
+extern void MtxSetEuler(Mtx34* m, const Vec3* e);
+extern void MtxGetEuler(Vec3* e, const Mtx34* m);
+extern void PlacementToMatrix(Mtx34* m, const PlaceF* place);
 extern void ModelSetMatrix(int model, Mtx34* m, char* pose);
 extern void BoneGetMatrix(Mtx34* m, void* p);
 extern void BoneSetMatrix(void* quat, Mtx34* m);
@@ -244,7 +244,7 @@ void PSQUATMultiply(const Quat* p, const Quat* q, Quat* pq);
 void C_QUATSlerp(const Quat* p, const Quat* q, Quat* r, float t);
 }
 struct Bone;
-extern void BoneWorldMatrix(Mtx34* out, Bone* bone, float* pos);
+extern void BoneWorldMatrix(Mtx34* out, const Bone* bone, const float* pos);
 extern void ActorPlayAnim(int h, u32 hash, int h2);
 extern int SendMsgOut(int to, int msg, void* data);
 extern int lbl_804D3338;      // sFearUnk

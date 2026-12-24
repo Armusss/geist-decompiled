@@ -1210,7 +1210,7 @@ struct HazardProbePoint {
     f32 unk0C[3];   // 0x0C
 };
 
-void ActorGetMatrix(Mtx34*, Actor*);
+void ActorGetMatrix(Mtx34*, const Actor*);
 struct Box;
 int ModelBoneHitCapsule(Box* box, Mtx34* mtx, f32 radius, Vec3* center);
 extern "C" void fn_8016D864(HazardProbePoint*, s32);
@@ -1432,7 +1432,7 @@ extern "C" void fn_800A0168(Mtx34*, Mtx34*);
 extern "C" void fn_800E1098(Vec3*, Vec3*, f32);
 void FollowSetTargetObj(void* range, void* obj);
 void RangeResetPending(void* range);
-void ActorGetMatrix(Mtx34*, Actor*);
+void ActorGetMatrix(Mtx34*, const Actor*);
 
 // Controller helpers.
 extern "C" s32 fn_800B26B8(void*);

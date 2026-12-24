@@ -51,7 +51,7 @@ void ReflectActorNotify(Actor* a, int value);
 void fn_8009F190(IVec3* out, void* place);
 void VecSwapXY2(IVec3* out, IVec3* in);
 void VecSwapXY(IVec3* out, IVec3* in);
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 void ActorFn800C7B5C(Actor* a, void* out);
 int ActorIsActive(Actor* a);
 void ActorRelinkOwners(Actor* a);
@@ -68,10 +68,10 @@ void ModelNodeSetup(int model, int node, int a, int b);
 struct Box;
 SBox* ModelBoneBoxes(int model);
 void ShortBoxToBox(Box* out, const SBox* in);
-void BoneWorldMatrix(Mtx34* out, Bone* bone, float* pos);
+void BoneWorldMatrix(Mtx34* out, const Bone* bone, const float* pos);
 void ShotFire(Actor* a, int model, int node, float f, float g, Vec3* pos, Mtx34* m, Vec3* hit, Vec3* vel);
 void LinkInfoInit(void* p);
-void PlacementToMatrix(Mtx34* m, PlaceF* place);
+void PlacementToMatrix(Mtx34* m, const PlaceF* place);
 void SoundSetMove(void* sound, Vec3* pos, float dt);
 int AnimTrackAnimate(int actor, int model, int count, void* out);
 extern "C" {
@@ -88,7 +88,7 @@ void* fn_801D5810(u32 handle, int bone, u32 material, void* owner, Vec3* offset,
 void* fn_801D93F4(Actor* a, u32 kind);
 void fn_8016D6BC(Vec3* out, Vec3* in);
 }
-void MtxSetEuler(Mtx34* m, Vec3* angles);
+void MtxSetEuler(Mtx34* m, const Vec3* angles);
 void ActorFn8002378C(Actor* a, int id, int placement, int cb, int p1, int p2, int p3);
 int ActorFn80022FD8(Actor* a);
 void ActorFn800231A8(Actor* a);

@@ -153,11 +153,11 @@ void fn_8016D920(Vec3* out, Box* box, int corner);  // corner of a box
 void fn_800A02C0(PlaceF* place, Vec3* v, int col);  // sets a column of the rotation
 void fn_8016DE2C(IBox* out, const IBox* in, const Mtx34* m);  // box transformed by a fixed matrix
 }
-void PlacementToMatrix(Mtx34* m, PlaceF* place);
+void PlacementToMatrix(Mtx34* m, const PlaceF* place);
 extern "C" double __frsqrte(double);
 extern "C" float __fres(float);
 extern "C" float __fabsf(float);
-void ActorGetMatrix(Mtx34* out, Actor* actor);
+void ActorGetMatrix(Mtx34* out, const Actor* actor);
 void LinkInfoInit(void* p);
 int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 

@@ -71,14 +71,14 @@ void PossessableDestroy(Actor* a);                       // 0x8020D4E0
 int PossessableInit(Actor* a);                           // 0x8020D554
 int PossessableMsg(Actor* a, int msg, void* data, int arg); // 0x8020D738
 void ActorRender(Actor* a);                              // 0x800C7CE8
-void ActorAim(int* dir, Actor* a, int a2);               // 0x8009F700
+void ActorAim(int* dir, const Actor* a, int a2);               // 0x8009F700
 int ModelBoneCount(int model);                           // 0x80037BEC
 int ModelBoneName(int model, int bone);                  // 0x80018B44
 int ModelNodeFind(int model, int name);                  // 0x80037464
 SBox* ModelBoneBoxes(int model);                     // 0x8003A14C
 struct Box;
 void ShortBoxToBox(Box* out, const SBox* in);                      // 0x8016D7A8
-void BoneWorldMatrix(Mtx34* out, Bone* bone, float* pos); // 0x800A09A8
+void BoneWorldMatrix(Mtx34* out, const Bone* bone, const float* pos); // 0x800A09A8
 void ModelNodeSetup(int model, int node, int a, int b);  // 0x80038AE8
 void ShotFire(Actor* a, int model, int node, float speed, float size, Vec3* org, Mtx34* m, Vec3* pos, Vec3* dir); // 0x80231984
 void GhostNotify(void* ghost, int a, int b);             // 0x80154594

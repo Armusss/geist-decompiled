@@ -19,7 +19,7 @@ struct HomeTarget {
 };
 
 // The host object the behaviour runs on (only the fields used here).
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 void TrailDestroy(int trail);
 void VFree(void* p);
 struct BehHost {
@@ -143,8 +143,8 @@ struct TrailDesc {
     char pad37[5];       // 0x37
 };
 
-void MtxSetEuler(Mtx34* m, Vec3* rot);
-void PlacementToMatrix(Mtx34* m, PlaceF* p);
+void MtxSetEuler(Mtx34* m, const Vec3* rot);
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);
 void EulerNormalize(Vec3* dst, Vec3* src);
 int AssetFind(u32 group, u32 name);
 int TrailCreate(TrailDesc* desc);

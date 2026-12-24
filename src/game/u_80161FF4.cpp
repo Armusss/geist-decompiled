@@ -331,7 +331,7 @@ extern "C" void fn_80090D6C(int id);
 extern "C" int SendMsg(int to, int msg, void* data);
 int Fn800F7DEC(int a, int b, int c, int d, void* e);               // 0x800F7DEC
 float OwnerValue(Owner* owner, void* target);                     // 0x800AA050
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
 float __fabsf(float x);
@@ -2641,7 +2641,7 @@ struct PlaceQuery {
     Placement place;          // 0x10
 };
 
-void MtxSetEuler(Mtx34* m, Vec3* angles);
+void MtxSetEuler(Mtx34* m, const Vec3* angles);
 void AnimApply(int anim, char* bones, int pose, int count);
 void DeferFlush3();
 extern "C" Mtx34* fn_8003A1F0(int model, char* bones, char* pose);
@@ -2735,7 +2735,7 @@ extern int lbl_804D4EEC;             // ambient alpha of the weapon view
 extern int lbl_804D4EF0;             // screen offset of the weapon view outside a host
 extern int lbl_804D4EF4;
 extern int lbl_804D4F08;             // phase of the green and blue pulse
-void ActorAim(int* out, Actor* actor, int row);
+void ActorAim(int* out, const Actor* actor, int row);
 void ModelNodeSetup(int model, int node, int value, int children);
 extern "C" void fn_8006228C(Hud* player, int model, int count, PlaceF* bones, ModelDrawMsg* msg, int kind, float alpha);
 extern "C" PlaceF* fn_800644B4(Hud* player, int which, int model, int alt);

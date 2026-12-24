@@ -1335,7 +1335,7 @@ struct PlaceF {
     /*0x24*/ Vec3 pos;
 };
 
-void ActorAim(int* out, Actor* actor, int arg);
+void ActorAim(int* out, const Actor* actor, int arg);
 int ModelFindBone(int model, int asset);
 void BoneAddRotX(void* model, int bone, float angle);
 void SplineQuatRotateRamp(float* out, float angle, int boneA, int boneB,
@@ -1343,13 +1343,13 @@ void SplineQuatRotateRamp(float* out, float angle, int boneA, int boneB,
 int AnimBankGetSetCount(int a, int b, int c);
 void AnimApply(int handle, char* name, int a, int b);
 void ModelSetMatrix(int model, Mtx34* mtx, char* name);
-void ActorGetMatrix(Mtx34* mtx, Actor* actor);
-void MtxSetEuler(Mtx34* mtx, Vec3* euler);
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
+void MtxSetEuler(Mtx34* mtx, const Vec3* euler);
 void EulerNormalize(Vec3* out, Vec3* in);
 void Vec3Set(Vec3* out, float x, float y, float z);
-void PlacementToMatrix(Mtx34* mtx, PlaceF* place);
+void PlacementToMatrix(Mtx34* mtx, const PlaceF* place);
 void BoneGetMatrix(Mtx34* mtx, void* bone);
-void MtxGetEuler(Vec3* euler, Mtx34* mtx);
+void MtxGetEuler(Vec3* euler, const Mtx34* mtx);
 extern "C" void fn_800A0168(Mtx34* a, Mtx34* b);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* mtx, Vec3* in);
 extern "C" void fn_800E1098(float scale, Vec3* out, Vec3* in);

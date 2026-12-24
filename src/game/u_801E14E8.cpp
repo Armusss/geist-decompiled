@@ -126,7 +126,7 @@ extern "C" void fn_80037EC0(int model, int node, int a, int b, int c, int d, int
 int BarrierKindRegistryMsg(void* actor, void* data);
 extern "C" int rand(void);
 
-void ActorGetMatrix(Mtx34* out, Actor* actor);
+void ActorGetMatrix(Mtx34* out, const Actor* actor);
 struct Box;
 int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 int ActorDefaultMsg(Actor* actor, int msg, void* data, int arg);

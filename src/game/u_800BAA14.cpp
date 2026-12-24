@@ -218,7 +218,7 @@ struct RouteTable {
 extern "C" void* memset(void* dst, int val, u32 n);
 extern "C" void FileFlushBuffer(void* dst, int size); // byte-swaps a block of words
 extern "C" void fn_8009F76C(int* rot);
-void ActorGetMatrix(Mtx34* m, Actor* actor);
+void ActorGetMatrix(Mtx34* m, const Actor* actor);
 int ConditionUpdateBit(void* cond, int bit, int set);
 int HasCondition(void* cond, int bit);
 extern "C" int fn_8001F45C(Actor* actor, RouteBounds* box, Actor* self, u32 mask, int a, int b);

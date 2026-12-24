@@ -610,7 +610,7 @@ struct Actor;
 
 void ActorRelinkOwners(Actor* actor);
 int OwnerGetInfo(u32 ownerId);
-void ActorGetMatrix(Mtx34* out, Actor* actor);
+void ActorGetMatrix(Mtx34* out, const Actor* actor);
 
 extern "C" Mtx34* fn_800C6448(void);
 extern "C" void fn_800A025C(float* out, Mtx34* mtx, int axis);

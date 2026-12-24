@@ -49,7 +49,7 @@ struct SweepCtx {
     int id;
 };
 
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 
 extern "C" {
 int fn_8001F928(void* obj, int* box, u32 mask, void* callback, void* ctx);

@@ -149,11 +149,11 @@ extern "C" void fn_800A0030(Vec3* out, Mtx34* mtx, Vec3* in);
 int MemFlagIsSet(void* owner, int flag);
 void AnimApply(int handle, char* name, int anim, int arg);
 void ModelSetMatrix(int model, Mtx34* mtx, char* name);
-void MtxSetEuler(Mtx34* mtx, Vec3* euler);
-void MtxGetEuler(Vec3* euler, Mtx34* mtx);
+void MtxSetEuler(Mtx34* mtx, const Vec3* euler);
+void MtxGetEuler(Vec3* euler, const Mtx34* mtx);
 void BoneGetMatrix(Mtx34* mtx, void* bone);
-void ActorGetMatrix(Mtx34* mtx, Actor* actor);
-void PlacementToMatrix(Place* place, Mtx34* mtx);
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
+void PlacementToMatrix(Place* place, const Mtx34* mtx);
 void Vec3Set(Vec3* v, float x, float y, float z);
 void EulerNormalize(Vec3* out, Vec3* in);
 void SkinnedActorUpdateModel(Actor* actor);
@@ -667,7 +667,7 @@ int HydraGetBehaviourState(Actor* actor)
     return 0;
 }
 
-void ActorAim(int* out, Actor* actor, int target);
+void ActorAim(int* out, const Actor* actor, int target);
 void FollowSetTargetVec(void* owner, Vec3* target);
 
 // Aims the hydra at its follow target (in thousandths) and returns the
@@ -758,7 +758,7 @@ struct SBox {
     short v[6];
 };
 SBox* ModelBoneBoxes(int model);
-void ActorGetMatrix(Mtx34* mtx, Actor* actor);
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
 void ShortBoxToBox(Box* dst, const SBox* src);
 int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 extern "C" void fn_8016D864(void* out, int value);

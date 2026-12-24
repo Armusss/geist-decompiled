@@ -181,7 +181,7 @@ int rand(void);
 int FollowBoneMatrix(void* self, Mtx34* mtx, int flag);
 void* FollowGetTargetObj(void* range);
 
-void MtxSetEuler(Mtx34* m, Vec3* rot);
+void MtxSetEuler(Mtx34* m, const Vec3* rot);
 int GhostShotFire(float a, float b, float c, int d, Vec3* p5, Vec3* p6, Vec3* p7, Vec3* p8, Vec4* p9,
                   Vec4* p10, int k, int l, int m, int n, Vec3* opt);
 

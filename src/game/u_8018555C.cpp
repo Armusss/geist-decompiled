@@ -69,7 +69,7 @@ struct SweepCtx {
     int id;
 };
 
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 int Fn800F8A98(unsigned long hash);
 void Draw3DBegin(int texture, void* arg);
 void DrawWorldQuadFlipped(float size, float angle, float* pos, u8 r, u8 g, u8 b, u8 a);

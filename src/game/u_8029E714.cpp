@@ -214,7 +214,7 @@ void PlayerSelectCollisionUpdate(void* o, float dt);   // 0x80072058
 void PlayerSetValue4(void* sub, int v);                 // 0x8006D17C
 void PlayerResetGunTimer(void* p);                      // 0x8006D76C
 int DashUpdate(Actor* a);                               // 0x80243DC8
-void ActorGetMatrix(void* m, Actor* a);                 // 0x8009ED70
+void ActorGetMatrix(void* m, const Actor* a);                 // 0x8009ED70
 int ConditionUpdateBit(void* cond, int bit, int set);   // 0x800A7B08
 extern float lbl_804DA8C4;
 extern float lbl_804DA8E8;

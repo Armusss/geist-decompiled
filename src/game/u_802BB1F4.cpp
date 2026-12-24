@@ -725,7 +725,7 @@ extern void fn_800BC5A8(Actor* self, void* vec);
 
 extern void FollowSetTargetObj(void* obj, void* target);
 extern f32  ActorAimAngleToPos(void* target, Vec3* pos);
-extern void ActorGetMatrix(Mtx34* mtx, Actor* actor);
+extern void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
 extern void EulerNormalize(Vec3* out, Vec3* in);
 extern "C" double fabs(double x);
 

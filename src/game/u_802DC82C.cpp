@@ -344,10 +344,10 @@ int ModelAnimate(int model, char* bones, int a);                  // 0x8003AA9C
 int ModelBoneCount(int model);                                    // 0x80037BEC
 void AnimApply(int anim, char* bones, int a, int count);          // 0x8008F630
 void ModelSetMatrix(int model, Mtx34* m, char* bones);            // 0x8003A66C
-void ActorGetMatrix(Mtx34* m, Actor* a);                          // 0x8009ED70
-void BoneWorldMatrix(Mtx34* m, Bone* bone, float* f);             // 0x800A09A8
-void MtxGetEuler(Vec3* rot, Mtx34* m);                            // 0x8009FB94
-void MtxSetEuler(Mtx34* m, Vec3* rot);                            // 0x8009FAC0
+void ActorGetMatrix(Mtx34* m, const Actor* a);                          // 0x8009ED70
+void BoneWorldMatrix(Mtx34* m, const Bone* bone, const float* f);             // 0x800A09A8
+void MtxGetEuler(Vec3* rot, const Mtx34* m);                            // 0x8009FB94
+void MtxSetEuler(Mtx34* m, const Vec3* rot);                            // 0x8009FAC0
 int FxFind(const char* name);                                     // 0x80170834
 void* OwnerGetInfo(u32 handle);                                   // 0x8002394C
 void FontRelease(int font);                                       // 0x8007F0A8

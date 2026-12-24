@@ -39,7 +39,7 @@ struct OwnerInfo {
 
 extern "C" int SendMsg(int target, int msg, void* data);            // 0x800265D4
 int AssetFind(u32 bank, u32 name);                        // 0x8007EB34
-void MtxSetEuler(Mtx34* m, Vec3* rot);                    // 0x8009FAC0
+void MtxSetEuler(Mtx34* m, const Vec3* rot);                    // 0x8009FAC0
 void Fn80175D60(u32 owner);                               // 0x80175D60
 void Vec3Set(Vec3* v, float x, float y, float z);         // 0x8016D67C
 OwnerInfo* OwnerGetInfo(u32 owner);                       // 0x8002394C

@@ -264,7 +264,7 @@ int OwnerId(Owner* o);
 int PlayerInHost(Actor* player);
 int ActorAnimState(int owner, u32 anim);
 float OwnerValue(Owner* o, void* arg);
-int ActorAim(int* out, Actor* actor, int arg);
+int ActorAim(int* out, const Actor* actor, int arg);
 float ActorAimAngleToPos(void* actor, Vec3* pos);
 float ActorAngleToPos(void* actor, Vec3* pos);
 void ActorAimOffset3D(void* owner, float* pos, float* yaw, float* dist);

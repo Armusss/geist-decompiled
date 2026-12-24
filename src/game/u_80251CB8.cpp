@@ -151,7 +151,7 @@ int HasCondition(void* conditions, int which);      // 0x800A7AC4
 float OwnerValue(Owner* o, void* value);            // 0x800AA050
 int ActorPlayAnim(int owner, u32 anim, int arg);    // 0x800C5654
 void* FxFind(const char* name);
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 struct Box;
 int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
 

@@ -166,7 +166,7 @@ struct Box {
     Vec3 max;
 };
 void ShortBoxToBox(Box* dst, const SBox* src);
-void BoneWorldMatrix(Mtx34* dst, Bone* bone, float* rot);
+void BoneWorldMatrix(Mtx34* dst, const Bone* bone, const float* rot);
 void ModelNodeSetup(int model, int node, int a, int b);
 void ModelLoadIds(short* ids, int count);
 void ModelFreeIds(short* ids, int count);

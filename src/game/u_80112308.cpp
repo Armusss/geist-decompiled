@@ -129,7 +129,7 @@ struct TevFxSlots {
 extern "C" int SendMsg(int to, int msg, void* data);   // 0x800265D4
 extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
 struct Actor;
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 int fn_802A1D04();
 extern float lbl_804D2DD0;       // marker fade rate
 extern float lbl_804D2DD4;       // squared range in split screen mode 3

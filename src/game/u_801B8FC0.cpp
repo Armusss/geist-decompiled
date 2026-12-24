@@ -1026,12 +1026,12 @@ extern "C" int fn_801BB4D8(Actor* actor) {
     return 1;
 }
 
-void PlacementToMatrix(Mtx34* m, PlaceF* p);
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);
 void SplineQuatRotateRamp(float* pose, float f, int a, int b, u32 id);
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 void BoneGetMatrix(Mtx34* m, void* bone);
-void MtxGetEuler(Vec3* rot, Mtx34* m);
-void MtxSetEuler(Mtx34* m, Vec3* rot);
+void MtxGetEuler(Vec3* rot, const Mtx34* m);
+void MtxSetEuler(Mtx34* m, const Vec3* rot);
 void EulerNormalize(Vec3* in, Vec3* out);
 int ModelAnimate(int model, char* bones, int a);
 int ModelFindBone(int model, int name);

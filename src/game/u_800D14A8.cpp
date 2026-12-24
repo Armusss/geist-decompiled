@@ -495,7 +495,7 @@ struct ZoneHitBox {
     u32 data[6];
 };
 
-void ActorGetMatrix(Mtx34* mtx, Actor* actor);
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
 extern "C" void fn_8016D864(ZoneHitBox* out, void* src);
 struct Box;
 int ModelBoneHitBox(Box* boxA, Mtx34* mtxA, Box* boxB, Mtx34* mtxB);
@@ -637,8 +637,8 @@ struct ZoneRefHandler {
 
 extern void* lbl_804D4948;
 
-void MtxSetEuler(Mtx34* m, Vec3* rot);        // 0x8009FAC0
-void PlacementToMatrix(Mtx34* m, PlaceF* p);  // 0x8009EF04
+void MtxSetEuler(Mtx34* m, const Vec3* rot);        // 0x8009FAC0
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);  // 0x8009EF04
 int PlayerInHost(Actor* actor);               // 0x80049750
 void ActorPlayAnim(int id, u32 anim, int owner);  // 0x800C5654
 int DashSendAnim(Actor* actor, int anim);     // 0x80266208
@@ -862,7 +862,7 @@ extern float lbl_804D7044;
 extern float lbl_804D7048;    // minimum focus range
 
 int ModelFindBone(int model, int bone);           // 0x80018AD4
-void ActorAim(int* out, Actor* actor, int flag);  // 0x8009F700
+void ActorAim(int* out, const Actor* actor, int flag);  // 0x8009F700
 extern "C" PlaceF* fn_800C6448(void);             // 0x800C6448
 extern "C" void fn_800E0CB8(void* out, const void* in);  // 0x800E0CB8
 extern "C" float fn_800E797C(Actor* actor, int target);  // 0x800E797C

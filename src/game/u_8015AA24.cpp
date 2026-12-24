@@ -16,8 +16,8 @@ typedef float f32;
 struct Actor;
 struct Vec3;
 
-void ActorAim(int*, Actor*, int);
-void ActorGetMatrix(Mtx34*, Actor*);
+void ActorAim(int*, const Actor*, int);
+void ActorGetMatrix(Mtx34*, const Actor*);
 void SplineHermiteEval(f32 t, Vec3* p0, Vec3* t0, Vec3* p1, Vec3* t1, Vec3* out);
 void Draw3DBeginLine(int texture, void* xf, f32 width);
 void DrawTrailStrip(f32 len, f32 step, f32 w0, f32 w1, f32 tile, int start, u8 r0, u8 g0, u8 b0, u8 a0, u8 r1, u8 g1,

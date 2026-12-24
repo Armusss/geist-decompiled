@@ -60,7 +60,7 @@ void* GetPlayer();                                              // 0x80049948
 int ModelFindBone(int model, int bone);                         // 0x80018AD4
 int ModelAnimate(int model, char* name, int a);                 // 0x8003AA9C
 void ModelNodeSetup(int a, int b, int c, int d);                // 0x80038AE8
-void ActorGetMatrix(Mtx34* out, Actor* actor);                  // 0x8009ED70
+void ActorGetMatrix(Mtx34* out, const Actor* actor);                  // 0x8009ED70
 int HasCondition(void* owner, int id);                          // 0x800A7AC4
 void* VAlloc(int size);                                         // 0x8009DA68
 void VFree(void* p);                                            // 0x8009DA3C

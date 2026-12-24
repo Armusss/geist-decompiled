@@ -182,7 +182,7 @@ void* VAlloc(int size);                                            // 0x8009DA68
 void Vec3Set(Vec3* v, float x, float y, float z);                  // 0x8016BBD0
 int AssetFind(u32 table, u32 key);                                 // 0x8007EB34
 int TrailCreate(TrailDesc* desc);                                  // 0x801DEA28
-void ActorGetMatrix(Mtx34* mtx, Actor* a);                         // 0x800F0D6C
+void ActorGetMatrix(Mtx34* mtx, const Actor* a);                         // 0x800F0D6C
 void ActorRender(Actor* a);                                        // 0x800E0A90
 int ActorFn80022FD8(Actor* a);                                     // 0x8022FD8
 void ActorFn800231A8(Actor* a);                                    // 0x80231A8

@@ -854,11 +854,11 @@ extern "C" void C_QUATSlerp(Quat* a, Quat* b, Quat* out, float t);
 extern "C" float lbl_804D33F8;
 extern "C" float lbl_804D33FC;
 
-void MtxSetEuler(Mtx34* mtx, Vec3* euler);
-void MtxGetEuler(Vec3* euler, Mtx34* mtx);
+void MtxSetEuler(Mtx34* mtx, const Vec3* euler);
+void MtxGetEuler(Vec3* euler, const Mtx34* mtx);
 void BoneSetMatrix(void* out, Mtx34* mtx);
 void BoneGetMatrix(Mtx34* mtx, void* in);
-void PlacementToMatrix(PlaceF* place, Mtx34* mtx);
+void PlacementToMatrix(PlaceF* place, const Mtx34* mtx);
 void WhiteOutEffectQuery(int arg);
 
 // Normalises the vector, or clears it when it has no usable direction.

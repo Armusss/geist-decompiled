@@ -349,10 +349,10 @@ void fn_80163854(int player, int a, int b);
 }
 
 int Fn80175D60(unsigned long arg);
-void ActorAim(int* out, Actor* a, int b);
+void ActorAim(int* out, const Actor* a, int b);
 void PlayerAnimOffUpdate(Player* p, float dt);
 int PlayerGetPossessor(int arg);
-void MtxGetEuler(Vec3* rot, Mtx34* m);
+void MtxGetEuler(Vec3* rot, const Mtx34* m);
 int GrenadeThrow(int a, Vec3* pos, Vec3* rot, int duration, float power);
 void ModelLoadIds(short* ids, int count);
 void ModelFreeIds(short* ids, int count);

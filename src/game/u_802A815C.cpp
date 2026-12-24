@@ -100,7 +100,7 @@ u32 Actor62SpawnMsg(u32 id, int* data);
 u32 Actor62UpdatePath(u32 id, int* data, int owner);
 
 // Fills a 3x3 rotation + translation block (PlaceF layout) from an actor.
-void ActorGetMatrix(Mtx34*, Actor*);
+void ActorGetMatrix(Mtx34*, const Actor*);
 // Per-actor handler trampoline and the msg 0x413 transform update.
 void Actor62Dispatch(int msg, int* data);
 u32 Actor62SetupTransform(u32 id, int* data);

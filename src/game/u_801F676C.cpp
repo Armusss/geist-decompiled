@@ -245,7 +245,7 @@ int ActorPlayAnim(int handle, u32 anim, int arg);            // 0x800C5654
 Target* OwnerGetInfo(u32 id);                                // 0x8002394C
 void* VAlloc(int size);                                      // 0x8009DA68
 void VFree(void* p);                                         // 0x8009DA3C
-void ActorGetMatrix(Mtx34* m, Actor* actor);                 // 0x8009ED70
+void ActorGetMatrix(Mtx34* m, const Actor* actor);                 // 0x8009ED70
 int ModelFindBone(int model, int bone);                      // 0x80018AD4
 int ModelAnimate(int model, char* p, int anim);              // 0x8003AA9C
 int PlayerInHost(Actor* player);                             // 0x80049750

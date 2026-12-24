@@ -386,10 +386,10 @@ void ShakeJitter(Shake* s, int* pos) {
     pos[11] += out[2];
 }
 
-void PlacementToMatrix(Mtx34* out, PlaceF* in);
-void ActorGetMatrix(Mtx34* out, Actor* in);
+void PlacementToMatrix(Mtx34* out, const PlaceF* in);
+void ActorGetMatrix(Mtx34* out, const Actor* in);
 void MakeVec(IVec3* v, int x, int y, int z);
-void MtxSetEuler(Mtx34* m, Vec3* euler);
+void MtxSetEuler(Mtx34* m, const Vec3* euler);
 
 // Shake functions by kind (1-based).
 void (*gShakeFns[])(Shake* s, int* m) = { ShakeJitter, ShakeSlide, ShakeRoll, 0 };

@@ -438,7 +438,7 @@ extern "C" void fn_800C6664(void* handle);
 extern "C" void fn_800C6834(void* handle);
 extern "C" void fn_8010CF00();
 void GfxSetCopyFilter(int mode);
-extern void ActorGetMatrix(Mtx34* mtx, Actor* actor);
+extern void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
 extern void ViewPlaneFromNormal(float* plane, const Vec3* normal,
                                 const Vec3* point);
 

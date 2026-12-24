@@ -30,7 +30,7 @@ void fn_80175DE8(void* p, float dt);
 struct Actor;
 struct Player;
 void PlayerAnimOffUpdate(Player* p, float dt);
-void ActorAim(int* out, Actor* a, int b);
+void ActorAim(int* out, const Actor* a, int b);
 void Fn800F7F5C(int a, int b, int c, int d, void* e, float f);
 
 void* VAlloc(int size);

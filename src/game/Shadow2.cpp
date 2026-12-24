@@ -39,7 +39,7 @@ extern "C" void MemFree(void* p, const char* file, int line);
 void* ScratchAAlloc(int size);
 void VFree(void* p);
 void LinkInfoInit(void* info);
-void BoneWorldMatrix(Mtx34* out, Bone* bone, float* pos);
+void BoneWorldMatrix(Mtx34* out, const Bone* bone, const float* pos);
 void DebugPrintf(const char* format, ...);
 void ScreenPrintf(const char* format, ...);
 

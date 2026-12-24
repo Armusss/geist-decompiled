@@ -96,7 +96,7 @@ void fn_801D9580(Blast* blast);
 float VarFindFloat(u32 set, u32 id, u32 key);
 u32 VarFindHash(u32 a, u32 b, u32 c);
 int ActorVisibleFlag(Actor* actor);
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 int* ViewOctahedronBounds(int* verts, const void* mtx);
 int ViewFrustumTestOctahedron(const int* planes, const int* shape);
 void fn_800167EC(float* out, const Vec3* pos, const Vec3* a, const Vec3* b, float f1, float f2);

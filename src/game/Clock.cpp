@@ -43,15 +43,15 @@ struct Actor {
 int ActorDefaultMsg(Actor* actor, int msg, void* data, int arg); // 0x800E4C64
 int ActorInitBase(Actor* a);                              // 0x800E6444
 int AssetFind(u32 bank, u32 name);                        // 0x8007EB34
-void ActorGetMatrix(Mtx34* m, Actor* a);                  // 0x8009ED70
+void ActorGetMatrix(Mtx34* m, const Actor* a);                  // 0x8009ED70
 int ModelAnimate(int model, char* bones, int a);          // 0x8003AA9C
 void AnimApply(int anim, char* bones, int a, int count);  // 0x8008F630
 void ModelSetMatrix(int model, Mtx34* m, char* bones);    // 0x8003A66C
 int ModelFindBone(int model, int name);                   // 0x80018AD4
 void BoneGetMatrix(Mtx34* m, void* bone);                 // 0x800A0EF0
-void MtxGetEuler(Vec3* rot, Mtx34* m);                    // 0x8009FB94
+void MtxGetEuler(Vec3* rot, const Mtx34* m);                    // 0x8009FB94
 void EulerNormalize(Vec3* in, Vec3* out);                 // 0x8016D55C
-void MtxSetEuler(Mtx34* m, Vec3* rot);                    // 0x8009FAC0
+void MtxSetEuler(Mtx34* m, const Vec3* rot);                    // 0x8009FAC0
 void BoneSetMatrix(void* bone, Mtx34* m);                 // 0x800A0AC4
 
 int ClockMsg(Actor* a, int msg, void* data, int arg);

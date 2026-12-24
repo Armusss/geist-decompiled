@@ -234,7 +234,7 @@ int HasCondition(void* cond, int bit);
 void* VAlloc(int size);
 void VFree(void* p);
 u32 AssetFind(u32 table, u32 key);
-void ActorGetMatrix(Mtx34* out, Actor* a);
+void ActorGetMatrix(Mtx34* out, const Actor* a);
 int ModelAnimate(int model, char* name, int a);
 void HazardDestroy(int handle);
 void DeferAdd(int a, Vec3* pos, void (*fn)(void*), void* arg);

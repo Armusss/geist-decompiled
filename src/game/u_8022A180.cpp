@@ -62,7 +62,7 @@ extern "C" int SendMsg(int to, int msg, void* data);      // 0x800265D4
 int BehTarget(Beh* b);                                    // 0x8016334C
 int ModelFindBone(int model, int bone);                   // 0x80018AD4
 int ModelAnimate(int model, char* name, int a);           // 0x8003AA9C
-void ActorGetMatrix(Mtx34* out, Actor* actor);            // 0x8009ED70
+void ActorGetMatrix(Mtx34* out, const Actor* actor);            // 0x8009ED70
 void Mtx34StoreColumn(Mtx34* m, const Vec3* v, int col);  // 0x800A02C0
 extern "C" int fn_8003A3F0(int model, int node, int anim); // 0x8003A3F0
 extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int col); // 0x800A025C

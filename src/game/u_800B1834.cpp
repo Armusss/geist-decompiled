@@ -120,7 +120,7 @@ extern "C" int fn_800BA7FC(int type);
 void DebugDrawSphere(int r, int g, int b, int a, float x, float y, float z, float radius);
 
 void BoneGetMatrix(Mtx34* out, void* bone);
-void PlacementToMatrix(Mtx34* out, PlaceF* in);
+void PlacementToMatrix(Mtx34* out, const PlaceF* in);
 void ActorFn800231A8(Actor* actor);
 void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
 void ActorRefreshHostState(Actor* actor, int state);
@@ -1273,7 +1273,7 @@ class Actor;
 int  MemFlagIsSet(void* flags, int bit);
 int  ModelAnimate(int model, char* name, int arg);
 int  ModelFindBone(int model, int bone);
-void ActorAim(int* out, Actor* actor, int arg);
+void ActorAim(int* out, const Actor* actor, int arg);
 int  NeoAgentIsCurrent(int value);
 int  HandleToPlayer(int handle);
 int  PlayerTeam(int player);

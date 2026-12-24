@@ -89,7 +89,7 @@ int ViewFrustumClassifyPoints(const int* planes, const Vec3* pts, u32* out, int 
 void ViewFrustumUpdate(float* out, const Vec3* eye, const Vec3* side, const Vec3* fwd, float angle, float fov,
                        float nearD, float farD);
 struct Actor;
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 int ActorPlayAnim(int actor, u32 anim, int arg);
 
 int SensorHandler(int id, int msg, void* data, int arg);

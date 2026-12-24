@@ -80,10 +80,10 @@ struct ProjHitMsg {
     int unk50[3];         // 0x50
 };
 
-void ActorGetMatrix(Mtx34* m, Actor* a);
-void MtxSetEuler(Mtx34* m, Vec3* rot);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
+void MtxSetEuler(Mtx34* m, const Vec3* rot);
 int AssetFind(u32 group, u32 name);
-void PlacementToMatrix(Mtx34* m, PlaceF* p);
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);
 void GunTrailEntryInit8017AFA4(void* block, void* sample, float dt);
 
 extern "C" {

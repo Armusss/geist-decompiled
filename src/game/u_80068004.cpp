@@ -148,7 +148,7 @@ void fn_8016F018(int fx, int level);
 void fn_80163918(double a, double b, double c, double d, double e, Player* p, void* at);
 }
 void WeatherSetB0(int v);
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);
 int TargetSlotUsable(int** slot, int* arg);
 
@@ -160,7 +160,7 @@ extern int lbl_804D4500;
 extern int lbl_804D4504;
 int FxFind(const char* name);
 
-void ActorAim(int* out, Actor* a, int b);
+void ActorAim(int* out, const Actor* a, int b);
 int FollowGetTargetPos(void* conditions, Vec3* out);
 extern "C" int SendMsg(int to, int msg, void* data);
 int PlayerInHost(Actor* a);

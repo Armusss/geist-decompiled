@@ -66,11 +66,11 @@ void RangeResetFields(void* argp);
 struct PlaceF;
 struct Actor;
 
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 void BoneGetMatrix(Mtx34* m, void* bone);
-void PlacementToMatrix(Mtx34* m, PlaceF* place);
-void MtxGetEuler(Vec3* rot, Mtx34* m);
-void MtxSetEuler(Mtx34* m, Vec3* rot);
+void PlacementToMatrix(Mtx34* m, const PlaceF* place);
+void MtxGetEuler(Vec3* rot, const Mtx34* m);
+void MtxSetEuler(Mtx34* m, const Vec3* rot);
 void EulerNormalize(Vec3* out, Vec3* in);
 void Vec3Set(Vec3* v, f32 x, f32 y, f32 z);
 void ModelSetMatrix(int model, Mtx34* m, char* data);

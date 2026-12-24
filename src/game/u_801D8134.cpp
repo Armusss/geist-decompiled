@@ -61,8 +61,8 @@ void VFree(void* p);
 int SaveIsBusy(void);
 unsigned long AssetFind(unsigned long type, unsigned long id);
 void TextureLoad(short* ids, int n);
-void MtxSetEuler(Mtx34* m, Vec3* rot);
-void PlacementToMatrix(Mtx34* m, PlaceF* place);
+void MtxSetEuler(Mtx34* m, const Vec3* rot);
+void PlacementToMatrix(Mtx34* m, const PlaceF* place);
 int ActorFn8002378C(Actor* a, int id, int a2, int a3, int a4, int a5, int a6);
 int ActorFn80022D98(Actor* a, int arg);
 

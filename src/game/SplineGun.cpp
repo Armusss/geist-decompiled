@@ -39,7 +39,7 @@ void Fn800F840C(int emitter, int a, int b);
 void Fn800F7F5C(int emitter, int id, int msg, int arg, void* info, float dt);
 int Fn80175D60(unsigned long arg);
 struct Actor;
-void ActorAim(int* out, Actor* a, int b);
+void ActorAim(int* out, const Actor* a, int b);
 void* FxFind(const char* name);
 int PlayerGetPossessor(int arg);
 int AssetFind(u32 table, u32 key);

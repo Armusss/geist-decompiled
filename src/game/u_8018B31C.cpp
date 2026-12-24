@@ -118,7 +118,7 @@ void* fn_800C6448(void);
 }
 int Fn80175D60(unsigned long arg);
 Vec3* PlayerGetGunVec(void* owner);
-void MtxSetEuler(Mtx34* m, Vec3* rot);
+void MtxSetEuler(Mtx34* m, const Vec3* rot);
 extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
 extern "C" void fn_8009FC6C(Mtx34* out, Mtx34* a, Mtx34* b);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* in);

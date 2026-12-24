@@ -173,15 +173,15 @@ int AssetFind(u32 a, u32 b);
 void MtxMulQ12(int*, int*, int*);
 void* VAlloc(int size);
 void VFree(void* p);
-void MtxSetEuler(Mtx34* m, Vec3* rot);
-void PlacementToMatrix(Mtx34* m, PlaceF* p);
+void MtxSetEuler(Mtx34* m, const Vec3* rot);
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);
 void ActorFn8002378C(Actor* a, int id, int placement, int cb, int p1, int p2, int p3);
 void ActorFn800231A8(Actor* a);
 int SelectionSetTest(u32 sel);
 void ActorRefreshHostState(Actor* a, int v);
 int AnimApply(int handle, char* out, int a, int b);
 void BoneGetMatrix(Mtx34* m, void* q);
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 void ActorRelinkOwners(Actor* a);
 void ObjSendC00(void* o, int v);
 int LightFxMsg(int msg, Msg* m);
@@ -1050,7 +1050,7 @@ int fn_8016F120(int fx, void* pos);
 void fn_800A0030(void* out, void* a, void* b);
 }
 extern "C" char* lbl_804D29A8;
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 void* GetPlayer();
 int PlayerInHost(Actor* a);
 int ActorIsActive(Actor* a);
@@ -1667,7 +1667,7 @@ double fmod(double a, double b);
 void* memcpy(void* d, const void* s, u32 n);
 }
 int ModelBoneCount(int v);
-void ActorGetMatrix(Mtx34* m, Actor* a);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
 int TimerAdd(int a, float (*cb)(void*), void* arg, float delay);
 
 // Fades a music/fx handle in or out each tick; returns the delay until the next call.

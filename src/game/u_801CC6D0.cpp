@@ -73,8 +73,8 @@ int ActorDefaultMsg(Actor* actor, int msg, void* data, int arg); // 0x800E4C64
 int ActorInitBase(Actor* actor);                                // 0x800E6444
 void ActorUpdate(Actor* actor, float dt);                       // 0x800E48A0
 void ActorSetPlacement(Actor* actor, PlaceF* p);
-void ActorGetMatrix(Mtx34* m, Actor* a);
-void PlacementToMatrix(Mtx34* m, PlaceF* p);                    // 0x8009EF04
+void ActorGetMatrix(Mtx34* m, const Actor* a);
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);                    // 0x8009EF04
 void* VAlloc(int size);
 void VFree(void* p);
 

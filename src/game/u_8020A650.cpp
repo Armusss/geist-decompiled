@@ -83,7 +83,7 @@ static inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(uns
 
 extern "C" void PSQUATMultiply(Quat* a, Quat* b, Quat* out);
 void Mtx34StoreTranslation(Mtx34* mtx, const Vec3* v);
-void QuatRotateVec(Vec3* out, float* q, Vec3* in);
+void QuatRotateVec(Vec3* out, const float* q, const Vec3* in);
 extern "C" void fn_801D5110(void* cb, int value);
 extern "C" void fn_801D513C(void* cb, void* out);
 extern "C" void fn_801D5448(void* cb);
@@ -456,7 +456,7 @@ extern "C" void fn_801D550C(void* source);
 
 void BoneSetMatrix(void* bone, Mtx34* matrix);
 void Mtx34GetTranslation(Vec3* out, const Mtx34* matrix);
-void QuatRotateVec(Vec3* out, float* quat, Vec3* vec);
+void QuatRotateVec(Vec3* out, const float* quat, const Vec3* vec);
 
 
 // Updates every live source of the list: when 'mode' is non-zero the sources are
@@ -731,7 +731,7 @@ extern "C" float sqrtf(float);
 void ModelAnimate(int modelId, char* frameBuf, int mode);
 void ModelSetMatrix(int modelId, Mtx34* mtx, char* bones);
 void BoneGetMatrix(Mtx34* mtx, void* rot);
-void QuatRotateVecNorm(Vec3* out, float* q, Vec3* in);
+void QuatRotateVecNorm(Vec3* out, const float* q, const Vec3* in);
 
 // Actor-part helpers, still only known by address.
 extern "C" void* fn_801D54E8(void);

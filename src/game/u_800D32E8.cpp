@@ -222,7 +222,7 @@ extern "C" float fn_802A2080(float t);
 extern "C" void fn_800D4754(Emitter* em, float t);
 extern "C" void fn_800D4A58(Emitter* em, float t);
 
-void ActorGetMatrix(Mtx34* mtx, Actor* actor);
+void ActorGetMatrix(Mtx34* mtx, const Actor* actor);
 void DeferAdd(int bank, Vec3* pos, void (*callback)(void*), void* data);
 
 extern "C" void fn_800A0030(Vec3* out, const Mtx34* mtx, const Vec3* in);
@@ -256,7 +256,7 @@ extern "C" void FileFlushBuffer(void* buf, u32 size);
 extern "C" void fn_800070C0(void* p);
 extern "C" void GXBegin(int prim, int fmt, int n);
 void Vec3Set(Vec3* out, float x, float y, float z);
-void MtxSetEuler(Mtx34* out, Vec3* euler);
+void MtxSetEuler(Mtx34* out, const Vec3* euler);
 int EmitterSubLookup(int handle, int arg, Emitter** out, int flag);
 int EmitterResolveHandle(int arg, Emitter** out);
 extern "C" int fn_800C5210(u32 handle);
@@ -265,7 +265,7 @@ int EmitterMsgHandler(u32 arg, int msg, int* data);
 void EmitterSubScaleParams(EmitterSub* sub);
 Emitter* EmitterBuildFromSub(EmitterDesc* sub);
 
-void PlacementToMatrix(Mtx34* out, PlaceF* place);
+void PlacementToMatrix(Mtx34* out, const PlaceF* place);
 void ActorFn8002378C(Actor* actor, int a, int b, int c, int d, int e, int f);
 void ActorFn800231A8(Actor* actor);
 int SelectionSetTest(u32 handle);

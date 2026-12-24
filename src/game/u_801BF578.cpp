@@ -117,11 +117,11 @@ struct Actor {
 int ModelAnimate(int model, char* bones, int a);               // 0x8003AA9C
 void AnimApply(int anim, char* bones, int a, int count);       // 0x8008F630
 void ModelSetMatrix(int model, Mtx34* m, char* bones);         // 0x8003A66C
-void ActorGetMatrix(Mtx34* m, Actor* a);                       // 0x8009ED70
+void ActorGetMatrix(Mtx34* m, const Actor* a);                       // 0x8009ED70
 void BoneGetMatrix(Mtx34* m, void* bone);                      // 0x800A0EF0
-void MtxGetEuler(Vec3* rot, Mtx34* m);                         // 0x8009FB94
-void MtxSetEuler(Mtx34* m, Vec3* rot);                         // 0x8009FAC0
-void PlacementToMatrix(Mtx34* m, PlaceF* p);                   // 0x8009EF04
+void MtxGetEuler(Vec3* rot, const Mtx34* m);                         // 0x8009FB94
+void MtxSetEuler(Mtx34* m, const Vec3* rot);                         // 0x8009FAC0
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);                   // 0x8009EF04
 void EulerNormalize(Vec3* in, Vec3* out);                      // 0x8016D55C
 void Vec3Set(Vec3* v, float x, float y, float z);              // 0x8016D67C
 int HasCondition(void* conditions, int which);                 // 0x800A7AC4

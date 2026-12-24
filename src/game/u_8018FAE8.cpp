@@ -69,7 +69,7 @@ void ModelFreeIds(short* ids, int count);
 
 // Model interface (definitions live in the model unit).
 int ModelBoneCount(int modelId);
-void MtxSetEuler(Mtx34* mtx, Vec3* euler);
+void MtxSetEuler(Mtx34* mtx, const Vec3* euler);
 int ModelAnimate(int modelId, char* bones, int arg);
 void ModelSetMatrix(int modelId, Mtx34* mtx, char* bones);
 void ModelLoadIds(short* ids, int count);

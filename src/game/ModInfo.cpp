@@ -153,11 +153,11 @@ void FileAddHandler(int type, FileHandlerFn fn, void* ctx);
 extern "C" {
 void fn_8003AE54(int count, ModelBone* bones, Mtx34* root, Vec3* positions, Quat* rotations, Mtx34* out);
 }
-void BoneWorldMatrix(Mtx34* out, Bone* bone, float* pos);
+void BoneWorldMatrix(Mtx34* out, const Bone* bone, const float* pos);
 void BoneGetMatrix(Mtx34* m, void* q);
 void BoneSetMatrix(void* outQuat, Mtx34* m);
-void QuatRotateVec(Vec3* out, float* q, Vec3* v);
-void PlacementToMatrix(Mtx34* m, PlaceF* place);
+void QuatRotateVec(Vec3* out, const float* q, const Vec3* v);
+void PlacementToMatrix(Mtx34* m, const PlaceF* place);
 void Mtx34GetTranslation(Vec3* out, const Mtx34* m);
 void Mtx34StoreTranslation(Mtx34* m, const Vec3* v);
 extern "C" double __frsqrte(double);

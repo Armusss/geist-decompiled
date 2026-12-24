@@ -46,7 +46,7 @@ void Fn800F840C(int emitter, int a, int b);
 int Fn80175D60(unsigned long arg);
 int Fn800F8A98(unsigned long id);
 void Fn800F7F5C(int a, int b, int c, int d, void* e, float f);
-void ActorAim(int* out, Actor* a, int b);
+void ActorAim(int* out, const Actor* a, int b);
 void PlayerAnimOffUpdate(Player* p, float dt);
 int PlayerGetPossessor(int arg);
 int PlayerInHost(Actor* a);

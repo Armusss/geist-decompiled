@@ -78,7 +78,7 @@ struct Mtx34 {
     float m[3][4];
 };
 
-void MtxSetEuler(Mtx34* m, Vec3* rot);
+void MtxSetEuler(Mtx34* m, const Vec3* rot);
 void Vec3Set(Vec3* v, float x, float y, float z);
 
 struct QueryResult {

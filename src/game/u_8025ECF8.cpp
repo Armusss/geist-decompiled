@@ -247,9 +247,9 @@ struct FxMsg {
 // Mangled C++ callees.
 int ModelAnimate(int model, char* bones, int a);               // 0x8003AA9C
 void BoneGetMatrix(Mtx34* m, void* bone);                       // 0x800A0EF0
-void MtxGetEuler(Vec3* rot, Mtx34* m);                          // 0x8009FB94
-void PlacementToMatrix(Mtx34* m, PlaceF* p);                    // 0x8009EF04
-void ActorAim(int* out, Actor* a, int n);                       // 0x8009F700
+void MtxGetEuler(Vec3* rot, const Mtx34* m);                          // 0x8009FB94
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);                    // 0x8009EF04
+void ActorAim(int* out, const Actor* a, int n);                       // 0x8009F700
 void FollowSetTargetVec(void* follow, Vec3* v);                 // 0x800A78E4
 int HasCondition(void* conditions, int which);                  // 0x800A7AC4
 int ConditionSetBit(void* cond, int bit, int set);              // 0x800A7A54
@@ -260,7 +260,7 @@ void VFree(void* p);                                            // 0x8009DA3C
 u32 AssetFind(u32 table, u32 key);                              // 0x8007EB34
 int FxFind(const char* name);                                   // 0x80170834
 int ActorPlayAnim(int actor, u32 anim, int arg);
-void ActorGetMatrix(Mtx34* m, Actor* a);                         // 0x8009ED70                // 0x800C5654
+void ActorGetMatrix(Mtx34* m, const Actor* a);                         // 0x8009ED70                // 0x800C5654
 void FontRelease(int id);                                       // 0x8007EEA4
 int ActorCount(void);                                           // 0x80049930
 struct ShellPlayer;
@@ -271,7 +271,7 @@ void ZoneWalkNodes(ZoneList* list, ZoneWalkFn fn, int arg);     // 0x800D1534
 int AnimBankGetSetCount(int bank, int set, int type);           // 0x800A1AC4
 void Vec3Set(Vec3* v, float x, float y, float z);               // 0x8016D67C
 void EulerNormalize(Vec3* out, Vec3* in);                       // 0x8016D55C
-void MtxSetEuler(Mtx34* m, Vec3* rot);                          // 0x8009FAC0
+void MtxSetEuler(Mtx34* m, const Vec3* rot);                          // 0x8009FAC0
 void ModelSetMatrix(int model, Mtx34* m, char* bones);          // 0x8003A66C
 void AnimApply(int anim, char* bones, int a, int count);        // 0x8008F630
 void Fn8008E33C(int anim, int slot, float f);                   // 0x8008E33C

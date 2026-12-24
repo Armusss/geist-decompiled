@@ -79,9 +79,9 @@ struct ProjHitMsg {
     int unk50[3];         // 0x50
 };
 
-void ActorGetMatrix(Mtx34* m, Actor* a);
-void MtxSetEuler(Mtx34* m, Vec3* rot);
-void PlacementToMatrix(Mtx34* m, PlaceF* p);
+void ActorGetMatrix(Mtx34* m, const Actor* a);
+void MtxSetEuler(Mtx34* m, const Vec3* rot);
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);
 void GunTrailStateStart8017AF78(void* block);
 void GunTrailEntryInit8017AFA4(void* block, void* sample, float dt);
 void* GunTrailSpawn8017B060(int effect);

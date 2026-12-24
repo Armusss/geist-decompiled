@@ -191,7 +191,7 @@ void OwnerSlotAdd(void* owner, int index, u32 a, u32 b, u32 c);  // 0x800B1DCC
 float ActorAimAngleToPos(void* self, Vec3* pos);                // 0x800AA6C4
 float ActorAngleToPos(void* self, Vec3* pos);                   // 0x800AA9FC
 void ActorAimOffset3D(void* self, float* pos, float* yaw, float* dist);  // 0x800AAE5C
-void ActorAim(int* out, Actor* target, int a);                  // 0x8009F700
+void ActorAim(int* out, const Actor* target, int a);                  // 0x8009F700
 float GfxOwnerBrightness(u32 id);                               // 0x80115F68
 int MemFlagIsSet(void* bits, int index);
 int ConditionUpdateBit(void* cond, int bit, int set);

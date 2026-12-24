@@ -201,7 +201,7 @@ extern "C" void fn_800CC984();
 extern "C" void fn_80037EC0(int model, int anim, int a, int r, int g, int b, int c);
 extern "C" void* fn_800C7E80(void* info);
 
-void ActorGetMatrix(Mtx34* m, Actor* a);                        // 0x8009ED70
+void ActorGetMatrix(Mtx34* m, const Actor* a);                        // 0x8009ED70
 
 struct Owner;
 struct Skin;
@@ -238,7 +238,7 @@ void fn_80158C3C(IVec3* pos, u32 hash, int a, int b, int c, int d, int e);
 }
 extern "C" float __fabsf(float);
 extern int lbl_804D3630;
-void MtxGetEuler(Vec3* rot, Mtx34* m);                          // 0x8009FB94
+void MtxGetEuler(Vec3* rot, const Mtx34* m);                          // 0x8009FB94
 
 // Spawn request passed to fn_800C7E80 (0x38 bytes).
 struct SpawnInfo {

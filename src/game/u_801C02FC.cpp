@@ -315,7 +315,7 @@ int fn_80049940(void);
 int fn_801C0950(Msg41D* m);
 int fn_801C0C14(HostHitMsg* m);
 }
-void ActorGetMatrix(Mtx34* m, Actor* a);                       // 0x8009ED70
+void ActorGetMatrix(Mtx34* m, const Actor* a);                       // 0x8009ED70
 
 // The state-name reply of message 0x41E. An inline so the String locals get ascending stack slots, as in
 // retail (docs/matching-tricks.md, state-name String blocks).
@@ -3661,9 +3661,9 @@ int ModelFindBone(int model, int name);
 void BoneAddRotX(void* pose, int bone, float angle);
 void SplineQuatRotateRamp(float* pose, float angle, int boneA, int boneB, u32 type);
 void EulerNormalize(Vec3* out, Vec3* in);                       // 0x8016D55C
-void MtxSetEuler(Mtx34* m, Vec3* rot);                          // 0x8009FAC0
-void MtxGetEuler(Vec3* rot, Mtx34* m);                          // 0x8009FB94
-void PlacementToMatrix(Mtx34* m, PlaceF* p);                    // 0x8009EF04
+void MtxSetEuler(Mtx34* m, const Vec3* rot);                          // 0x8009FAC0
+void MtxGetEuler(Vec3* rot, const Mtx34* m);                          // 0x8009FB94
+void PlacementToMatrix(Mtx34* m, const PlaceF* p);                    // 0x8009EF04
 void BoneGetMatrix(Mtx34* m, void* bone);                       // 0x800A0EF0
 void ModelSetMatrix(int model, Mtx34* m, char* pose);           // 0x8003A66C
 

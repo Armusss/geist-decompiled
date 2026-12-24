@@ -395,7 +395,7 @@ int FollowGetTargetObj(void* follow);
 extern "C" int FollowGetTargetPos(void* follow, void* pos);
 extern "C" void FollowSetTargetVec(void* follow, void* pos);
 void ActorAimOffset2D(void* actor, float* pos, float* yaw, float* pitch);
-extern "C" void ActorGetMatrix(void* mtx, void* actor);
+extern "C" void ActorGetMatrix(void* mtx, const void* actor);
 int ActorPlayAnim(int actor, u32 anim, int arg);
 extern "C" void fn_800A025C(float* out, void* mtx, int idx);
 extern "C" void fn_800E1098(float* dst, float* src, float scale);
@@ -1309,7 +1309,7 @@ int GeistA28A4State0Enter(int actor)
 
 struct Actor;
 
-void ActorAim(int* out, Actor* actor, int mode);
+void ActorAim(int* out, const Actor* actor, int mode);
 
 extern "C" float fn_800E1020(float* v);
 extern "C" void fn_800E1BD8(int a, int b, int c, int d, int e);

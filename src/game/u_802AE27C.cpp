@@ -143,9 +143,9 @@ extern "C" void fn_8016D440(Vec3* out, Vec3* in);
 extern "C" void fn_8016F120(void* cam, void* pos);
 void* GetPlayer();
 void EulerNormalize(Vec3* out, Vec3* in);
-void MtxSetEuler(Mtx34* mtx, Vec3* vec);
+void MtxSetEuler(Mtx34* mtx, const Vec3* vec);
 void* OwnerGetInfo(unsigned long id);
-void PlacementToMatrix(Place* place, Mtx34* mtx);
+void PlacementToMatrix(Place* place, const Mtx34* mtx);
 
 // Lazy name hash used to tag the serialised behaviour block: h = h * 31 + upper(c).
 static inline unsigned int BehNameHash(const char* str)
@@ -1726,10 +1726,10 @@ int ModelAnimate(int model, char* node, int loop);
 void AnimApply(int handle, char* node, int anim, int arg);
 extern "C" float fn_800CC308(void* actor, int a, int b, int c, void* out);
 void BoneGetMatrix(Mtx34* mtx, void* node);
-void MtxGetEuler(Vec3* out, Mtx34* mtx);
+void MtxGetEuler(Vec3* out, const Mtx34* mtx);
 void Vec3Set(Vec3* v, float x, float y, float z);
 void ModelSetMatrix(int model, Mtx34* mtx, char* node);
-extern "C" void ActorGetMatrix(Mtx34* mtx, void* actor);
+extern "C" void ActorGetMatrix(Mtx34* mtx, const void* actor);
 extern "C" void fn_800A0168(Mtx34* out, Mtx34* in);
 extern "C" void fn_800A0030(Vec3* out, Mtx34* m, Vec3* v);  // MtxTransformVec3 (u_8009DE94)
 extern "C" void fn_800A025C(Mtx34* out, Mtx34* in, int flag);

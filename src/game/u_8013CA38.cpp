@@ -133,7 +133,7 @@ void fn_800E0E9C(int* out, int* in, int scale);
 }
 struct Player;
 void PlayerAnimOffUpdate(Player* player, float amount);
-void ActorAim(int* out, struct Actor* actor, int flag);
+void ActorAim(int* out, const struct Actor* actor, int flag);
 extern "C" void fn_8016EDD8(int handle, int* pos);
 int fn_800F7D28(int emitter, int id);
 void* PlayerGetGunVec(void* owner);
