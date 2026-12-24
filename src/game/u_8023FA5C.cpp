@@ -1218,8 +1218,9 @@ int HydraEnterBehaviourState3(Actor* actor)
             }
         }
         if (beh->mPad22 <= 0) {
-            actor->mBehaviour->mState = 5;
-            actor->mBehaviour->mNextState = 0;
+            Behaviour* current = actor->mBehaviour;
+            current->mState = 5;
+            current->mNextState = 0;
             SkinnedActorPlayAnimSet(actor, 0x19, 0);
             fn_8016F120(lbl_804D3520, actor->mMsgBlock24);
             ConditionSetBit(actor->mCondition, 7, 1);
