@@ -1938,8 +1938,6 @@ int FxDrawStripWave(void* owner, void* data, void* state)
         u32 n2 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex2) + 2;
         u32 colIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].colIndex);
         u32 texIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].texIndex);
-        u8* col = strip->colors + colIdx * 4;
-        s16* uv = (s16*)(strip->texcoords + texIdx * 4);
         f32 len = sqrtf(strip->positions[posIdx].x * strip->positions[posIdx].x + strip->positions[posIdx].z * strip->positions[posIdx].z);
         f32 osc = 0.0f;
         f32 sn;
@@ -1960,7 +1958,9 @@ int FxDrawStripWave(void* owner, void* data, void* state)
         alpha = (u8)(int)((2.0f * osc + 128.0f) *
                           (sn * sn * sn));
 
+        u8* col = strip->colors + colIdx * 4;
         GXColor4u8(col[0], col[1], col[2], alpha);
+        s16* uv = (s16*)(strip->texcoords + texIdx * 4);
         GXTexCoord2s16(uv[0], uv[1]);
     }
 
@@ -2007,8 +2007,6 @@ int FxDrawStripDisplaced(void* owner, void* data, void* state)
         u32 n2 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex2) + 2;
         u32 colIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].colIndex);
         u32 texIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].texIndex);
-        u8* col = strip->colors + colIdx * 4;
-        s16* uv = (s16*)(strip->texcoords + texIdx * 4);
         f32 len = sqrtf(strip->positions[posIdx].x * strip->positions[posIdx].x + strip->positions[posIdx].z * strip->positions[posIdx].z);
         f32 dx = 0.0f;
         f32 dy = 0.0f;
@@ -2037,7 +2035,9 @@ int FxDrawStripDisplaced(void* owner, void* data, void* state)
         alpha = (u8)((int)((2.0f * dy + 128.0f) * (sn * sn)) *
                      disp->alpha / 4096);
 
+        u8* col = strip->colors + colIdx * 4;
         GXColor4u8(col[0], col[1], col[2], alpha);
+        s16* uv = (s16*)(strip->texcoords + texIdx * 4);
         GXTexCoord2s16(uv[0], uv[1]);
     }
 
@@ -2131,15 +2131,15 @@ int FxDrawStripStateAlpha(void* owner, void* data, void* state)
         u32 n2 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex2) + 2;
         u32 colIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].colIndex);
         u32 texIdx = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].texIndex);
-        u8* col = strip->colors + colIdx * 4;
-        s16* uv = (s16*)(strip->texcoords + texIdx * 4);
 
         GXWGFifo.u8 = ((FxStripStream*)strip->stream)->vertices[i].mtxIndex;
         GXPosition3f32(strip->positions[posIdx].x, strip->positions[posIdx].y, strip->positions[posIdx].z);
         GXPosition3f32(strip->vectors[n0].x, strip->vectors[n0].y, strip->vectors[n0].z);
         GXPosition3f32(strip->vectors[n1].x, strip->vectors[n1].y, strip->vectors[n1].z);
         GXPosition3f32(strip->vectors[n2].x, strip->vectors[n2].y, strip->vectors[n2].z);
+        u8* col = strip->colors + colIdx * 4;
         GXColor4u8(col[0], col[1], col[2], s->alpha);
+        s16* uv = (s16*)(strip->texcoords + texIdx * 4);
         GXTexCoord2s16(uv[0], uv[1]);
     }
 
