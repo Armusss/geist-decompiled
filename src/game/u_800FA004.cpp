@@ -150,7 +150,7 @@ struct TeamBaseData {
 
 // The placement descriptor of a team pad (only the fields read here).
 struct TeamBaseDesc {
-    int* hash;              // 0x00: placement name hash
+    int hash;               // 0x00: placement name hash
     u8 pad04[0x94 - 0x04];
     int anim94;             // 0x94: -1 none
 };
@@ -452,7 +452,6 @@ static inline void TeamSendEvent(int to, int kind, int id, u32 hash) {
 int TeamBaseCreate(TeamBase* a) {
     static int sInit = (int)0.0f;               // 0x804D4BCC
     TeamBaseData* d;
-    int hash;
     if (sInit == 0) {
         SetVarInt(0x4B000000, 0xE90B5145, 1);
         SetVarInt(0x4B000000, 0x78F28F77, 0);
@@ -472,8 +471,7 @@ int TeamBaseCreate(TeamBase* a) {
     ModelNodeSetup(a->model, AssetFind(0xD9044CBB, 0x8CA6B9AA), 0, 1);
     ModelNodeSetup(a->model, AssetFind(0xD9044CBB, 0xC9F6A49B), 0, 1);
     ModelNodeSetup(a->model, AssetFind(0xD9044CBB, 0xFD49E9DC), 0, 1);
-    hash = *a->desc->hash;
-    switch (hash) {
+    switch (a->desc->hash) {
     case 0x2D9BAFB7:
         TeamBaseSetTeam(a, 2);
         break;
