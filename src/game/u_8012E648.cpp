@@ -620,8 +620,8 @@ extern "C" int fn_8012FFCC(FoeObj* o, FoeBeh* b) {
     return 0;
 }
 
-extern "C" void fn_800B4C50(float a, float b, Vec3* pos, int id, int one, int zero);
-int fn_800BB218(float radius, FoeObj* o, int cell, Vec3* from, Vec3* to, FoeObj* self, float* frac, int* hit, int* part);
+extern "C" void fn_800B4C50(Vec3* pos, int actor, int priority, u32 flags, float value, float radius);
+int fn_800BB218(FoeObj* o, int cell, Vec3* from, Vec3* to, FoeObj* self, float* frac, int* hit, int* part, float radius);
 extern "C" int fn_800BF2D0(Vec3* pos);
 float OwnerValue(Owner* owner, void* target);
 
@@ -631,6 +631,7 @@ extern "C" int fn_80130368(FoeObj* o, FoeBeh* b) {
     if (o == 0) {
         return 0;
     }
+    int slot;
     FoeData* d = b->data;
     if ((int)((u32)d->h4 >> 24) == 0x13 && fn_800A1F94(d->h4) == 0) {
         d->h4 = -1;
@@ -644,9 +645,9 @@ extern "C" int fn_80130368(FoeObj* o, FoeBeh* b) {
     }
     d->f1C -= o->dt138;
     if (d->f1C <= 0.0f) {
-        fn_800B4C50(1000.0f, 32000.0f, &o->fpos, o->handle38, 1, 0);
+        fn_800B4C50(&o->fpos, o->handle38, 1, 0, 1000.0f, 32000.0f);
     }
-    int slot = fn_800B26B8(o);
+    slot = fn_800B26B8(o);
     FoeObj* hit;
     fn_800B261C(o, slot, &hit);
     if (slot < 4 && fn_800B1EF4(o, slot) == 0) {
@@ -665,7 +666,8 @@ extern "C" int fn_80130368(FoeObj* o, FoeBeh* b) {
                 b->notify(0x7A16C04F, o);
             } else {
                 int team = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
-                if (PlayerTeam(HandleToPlayer(q.ownerId)) != team) {
+                int enemy = PlayerTeam(HandleToPlayer(q.ownerId));
+                if (enemy != team) {
                     d->f10 = q.ownerId;
                     if (slot == 1) {
                         b->notify(0x64F367A2, o);
@@ -710,7 +712,8 @@ extern "C" int fn_80130368(FoeObj* o, FoeBeh* b) {
         int sameTeam = 0;
         if (fn_802A1D04() == 3) {
             int team = PlayerTeam(HandleToPlayer(d->h4));
-            if (PlayerTeam(HandleToPlayer(OwnerId((Owner*)o))) == team) {
+            int mine = PlayerTeam(HandleToPlayer(OwnerId((Owner*)o)));
+            if (mine == team) {
                 sameTeam = 1;
             }
         }
@@ -734,7 +737,7 @@ extern "C" int fn_80130368(FoeObj* o, FoeBeh* b) {
         float frac;
         int hitA;
         int hitB;
-        if (fn_800BB218(o->f900, o, o->cell2C4, &o->fpos, &pos, o, &frac, &hitA, &hitB) == 0 &&
+        if (fn_800BB218(o, o->cell2C4, &o->fpos, &pos, o, &frac, &hitA, &hitB, o->f900) == 0 &&
             o->cell2C4 == fn_800BF2D0(&pos)) {
             b->notify(0xACBEC0A8, o);
             return 1;
