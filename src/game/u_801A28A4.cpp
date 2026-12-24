@@ -927,7 +927,7 @@ int GeistA28A4FetchResetBits(int actor)
     return 1;
 }
 
-extern "C" void fn_800B4C50(float, float, int, int, int, int);
+extern "C" void fn_800B4C50(int pos, int actor, int priority, int flags, float value, float radius);
 
 // Fetch-slot check (0x801A45C0): while the state timer is past the start
 // threshold it refreshes the follow target, then reports whether the target
@@ -940,12 +940,9 @@ int GeistA28A4FetchSlotCheck(int actor)
         return 0;
 
     if (GeistA28A4RefreshFollowSlot(actor) > 0)
-        fn_800B4C50(201.0f, 5000.0f, actor + 0x84, *(int*)(actor + 0x38), 2, 0x12);
+        fn_800B4C50(actor + 0x84, *(int*)(actor + 0x38), 2, 0x12, 201.0f, 5000.0f);
 
-    if (ConditionGetOwner((void*)(actor + 0x270)) == 0)
-        return 1;
-
-    {
+    if (ConditionGetOwner((void*)(actor + 0x270)) != 0) {
         float pos[3];
         float value;
 
@@ -953,6 +950,8 @@ int GeistA28A4FetchSlotCheck(int actor)
         value = OwnerValue((Owner*)actor, pos);
         if (value < 750.0f || value > 1350.0f)
             return 1;
+    } else {
+        return 1;
     }
     return 0;
 }
