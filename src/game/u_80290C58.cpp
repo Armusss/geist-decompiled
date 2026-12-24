@@ -600,10 +600,7 @@ int HostLungeUpdate(void* owner)
     if (HasCondition(host->field270, 0x2e) != 0) {
         fn_800BBCA8(host);
         host->i288 = 0;
-        return 0;
-    }
-
-    if (HasCondition(host->field270, 0x2f) != 0) {
+    } else if (HasCondition(host->field270, 0x2f) != 0) {
         if (fn_800BAF40(host) == -1) {
             if ((behaviour->flags & 0x20) == 0) {
                 float target[3];
@@ -624,9 +621,15 @@ int HostLungeUpdate(void* owner)
                 if (fn_800BB218(host, host->i2c4, &host->x84,
                                 target, host, &scale, &outA, &outB, host->f900) != 0) {
                     scale = lbl_804DA620 * scale;
-                    target[0] = (target[0] - host->x84) * scale + host->x84;
-                    target[1] = (target[1] - host->y88) * scale + host->y88;
-                    target[2] = (target[2] - host->z8c) * scale + host->z8c;
+                    target[0] -= host->x84;
+                    target[1] -= host->y88;
+                    target[2] -= host->z8c;
+                    target[0] *= scale;
+                    target[1] *= scale;
+                    target[2] *= scale;
+                    target[0] += host->x84;
+                    target[1] += host->y88;
+                    target[2] += host->z8c;
                 }
                 fn_800BC5A8(host, target);
                 host->i288 = 3;
@@ -635,16 +638,14 @@ int HostLungeUpdate(void* owner)
                 host->i288 = 0;
             }
         }
-        return 0;
-    }
-
-    if (HasCondition(host->field270, 5) != 0) {
+    } else if (HasCondition(host->field270, 5) != 0) {
         fn_800BBCA8(host);
         host->i288 = 0;
-        return 0;
+    } else {
+        return 1;
     }
 
-    return 1;
+    return 0;
 }
 
 // 0x80291A38: check callback of the carrier's lunge state.
