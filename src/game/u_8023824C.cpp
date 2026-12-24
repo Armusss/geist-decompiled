@@ -575,26 +575,15 @@ int FollowScanBestTarget(void* p) {
     }
     for (int i = 0; i < count; i++) {
         int id = (int)entries[i];
-        NameQuery first;
-        first.hash = 0x33032FA9;
-        first.unk08 = 0;
-        first.name.mData = 0;
-        SendMsg(id, 0x41E, &first);
-        void* handle = first.name.mData;
-        NameQuery second;
-        second.hash = 0x7C18FE9E;
-        second.unk08 = 0;
-        second.name.mData = 0;
-        SendMsg(id, 0x41E, &second);
-        void* target = second.name.mData;
-        if (handle != (void*)1 || target == (void*)-1 ||
-            ((u32)target >> 24) != 0x13) {
+        int handle = (int)LookupQuery(id, 0x33032FA9, 0);
+        int target = (int)LookupQuery(id, 0x7C18FE9E, 0);
+        if (handle != 1 || target == -1 || (int)((u32)target >> 24) != 0x13) {
             continue;
         }
         MsgData msg;
-        SendMsg((int)target, 0x400, &msg);
+        SendMsg(target, 0x400, &msg);
         u8* obj = (u8*)msg.obj;
-        if (obj == 0 || msg.unk04[2] == 0) {
+        if (obj == 0 || (int)msg.unk04[2] == 0) {
             continue;
         }
         if (MemFlagIsSet(obj + 0x270, 0xB) != 0) {
@@ -604,12 +593,7 @@ int FollowScanBestTarget(void* p) {
             continue;
         }
         float dist = OwnerValue((Owner*)p, obj);
-        NameQuery third;
-        third.hash = 0xFF3C0C68;
-        third.unk08 = 0;
-        third.name.mData = 0;
-        SendMsg(*(u32*)(obj + 0x38), 0x41E, &third);
-        if (third.name.mData != 0) {
+        if (LookupQuery(*(u32*)(obj + 0x38), 0xFF3C0C68, 0) != 0) {
             continue;
         }
         int kind = fn_800F8AF4(*(void**)(obj + 0x8F0));
@@ -655,26 +639,15 @@ int FollowScanRandomTarget(void* p) {
     int end = start + count;
     for (int i = start; i < end; i++) {
         int id = (int)entries[i % count];
-        NameQuery first;
-        first.hash = 0x33032FA9;
-        first.unk08 = 0;
-        first.name.mData = 0;
-        SendMsg(id, 0x41E, &first);
-        void* handle = first.name.mData;
-        NameQuery second;
-        second.hash = 0x7C18FE9E;
-        second.unk08 = 0;
-        second.name.mData = 0;
-        SendMsg(id, 0x41E, &second);
-        void* target = second.name.mData;
-        if (handle != (void*)1 || target == (void*)-1 ||
-            ((u32)target >> 24) != 0x13) {
+        int handle = (int)LookupQuery(id, 0x33032FA9, 0);
+        int target = (int)LookupQuery(id, 0x7C18FE9E, 0);
+        if (handle != 1 || target == -1 || (int)((u32)target >> 24) != 0x13) {
             continue;
         }
         MsgData msg;
-        SendMsg((int)target, 0x400, &msg);
+        SendMsg(target, 0x400, &msg);
         u8* obj = (u8*)msg.obj;
-        if (obj == 0 || msg.unk04[2] == 0) {
+        if (obj == 0 || (int)msg.unk04[2] == 0) {
             continue;
         }
         if (MemFlagIsSet(obj + 0x270, 0xB) != 0) {
@@ -683,12 +656,7 @@ int FollowScanRandomTarget(void* p) {
         if (*(s32*)(obj + 0x2C4) == -1 || fn_800BBF9C(p, (int)obj) == 0) {
             continue;
         }
-        NameQuery third;
-        third.hash = 0xFF3C0C68;
-        third.unk08 = 0;
-        third.name.mData = 0;
-        SendMsg(*(u32*)(obj + 0x38), 0x41E, &third);
-        if (third.name.mData != 0) {
+        if (LookupQuery(*(u32*)(obj + 0x38), 0xFF3C0C68, 0) != 0) {
             continue;
         }
         best = id;
@@ -713,26 +681,15 @@ int FollowScanNearestTarget(void* p) {
     }
     for (int i = 0; i < count; i++) {
         int id = (int)entries[i];
-        NameQuery first;
-        first.hash = 0x33032FA9;
-        first.unk08 = 0;
-        first.name.mData = 0;
-        SendMsg(id, 0x41E, &first);
-        void* handle = first.name.mData;
-        NameQuery second;
-        second.hash = 0x7C18FE9E;
-        second.unk08 = 0;
-        second.name.mData = 0;
-        SendMsg(id, 0x41E, &second);
-        void* target = second.name.mData;
-        if (handle != (void*)1 || target == (void*)-1 ||
-            ((u32)target >> 24) != 0x13) {
+        int handle = (int)LookupQuery(id, 0x33032FA9, 0);
+        int target = (int)LookupQuery(id, 0x7C18FE9E, 0);
+        if (handle != 1 || target == -1 || (int)((u32)target >> 24) != 0x13) {
             continue;
         }
         MsgData msg;
-        SendMsg((int)target, 0x400, &msg);
+        SendMsg(target, 0x400, &msg);
         u8* obj = (u8*)msg.obj;
-        if (obj == 0 || msg.unk04[2] == 0) {
+        if (obj == 0 || (int)msg.unk04[2] == 0) {
             continue;
         }
         if (MemFlagIsSet(obj + 0x270, 0xB) != 0) {
@@ -741,12 +698,7 @@ int FollowScanNearestTarget(void* p) {
         if (*(s32*)(obj + 0x2C4) == -1 || fn_800BBF9C(p, (int)obj) == 0) {
             continue;
         }
-        NameQuery third;
-        third.hash = 0xFF3C0C68;
-        third.unk08 = 0;
-        third.name.mData = 0;
-        SendMsg(*(u32*)(obj + 0x38), 0x41E, &third);
-        if (third.name.mData != 0) {
+        if (LookupQuery(*(u32*)(obj + 0x38), 0xFF3C0C68, 0) != 0) {
             continue;
         }
         float dist = OwnerValue((Owner*)p, msg.obj);
