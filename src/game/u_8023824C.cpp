@@ -390,21 +390,22 @@ static inline int FollowPickRandomTarget(void* p) {
     {
         NameQuery query;
         query.hash = 0x31809F6F;
+        query.name.mData = 0;
         query.unk08 = 2;
         SendMsg(0x4B000000, 0x41E, &query);
         handle = query.name.mData;
     }
     u32 table[3];
     switch (team) {
-    case 0:
-    case 5:
-        table[0] = 0xA2C244AB;
-        table[1] = 0x5BE2B379;
-        table[2] = 0x0D5B0588;
-        break;
     case 1:
     case 4:
         table[0] = 0xA4B6BB62;
+        table[1] = 0x5BE2B379;
+        table[2] = 0x0D5B0588;
+        break;
+    case 0:
+    case 5:
+        table[0] = 0xA2C244AB;
         table[1] = 0x5BE2B379;
         table[2] = 0x0D5B0588;
         break;
