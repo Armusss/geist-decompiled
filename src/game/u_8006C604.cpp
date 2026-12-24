@@ -5215,21 +5215,6 @@ extern "C" float lbl_804D4540;
 extern "C" float lbl_804D4544;
 extern "C" float lbl_804D4554;
 
-// Difference of two angles in degrees, taken the short way round.
-static inline float AngleDifference(float a, float b)
-{
-    float from = a;
-
-    if (__fabsf(a - b) > 180.0f)
-    {
-        if (a < b)
-            from = a + 360.0f;
-        else
-            b += 360.0f;
-    }
-    return from - b;
-}
-
 // Restarts the turn acceleration ramp. Inline: retail repeats the four stores at each use.
 static inline void PlayerResetTurnRamp(u8* p)
 {
@@ -5378,7 +5363,7 @@ extern "C" void fn_800769A0(u8* p, float dt)
             {
                 float rest = dt - *(float*)(p + 0x6FC);
                 *(float*)(p + 0x6FC) = 0.0f;
-                *(float*)(p + 0x704) = *(float*)(p + 0x704) - rest;
+                *(float*)(p + 0x704) -= rest;
             }
             else
             {
@@ -5432,9 +5417,20 @@ extern "C" void fn_800769A0(u8* p, float dt)
     if (360.0f != arc)
     {
         float center = *(float*)(p + 0x718);
-        float off = AngleDifference(center, *(float*)(p + 0x690));
-        float half = arc / 2.0f;
+        float yaw = *(float*)(p + 0x690);
+        float base = center;
+        float half;
+        float off;
 
+        if (__fabsf(center - yaw) > 180.0f)
+        {
+            if (center < yaw)
+                base = center + 360.0f;
+            else
+                yaw += 360.0f;
+        }
+        off = base - yaw;
+        half = arc / 2.0f;
         if (off > half)
         {
             *(float*)(p + 0x690) = center - half;
