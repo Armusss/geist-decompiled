@@ -39,7 +39,8 @@ struct AnimTrackInfo {
     u8 pad02[0x04 - 0x02];    // 0x02
     u16 rotFirst;             // 0x04 (first rotation key)
     u16 rotCount;             // 0x06
-    u8 pad08[0x0C - 0x08];    // 0x08
+    u16 posFirst;             // 0x08 (first position key)
+    u16 posCount;             // 0x0A
 };
 
 // One rotation key: from frame time on, rotation number index.
@@ -64,7 +65,7 @@ struct AnimEntry {
     u32 unk1C;                // 0x1C
     AnimKey* data;            // 0x20 (the key frames)
     AnimTrackInfo* tracks;    // 0x24
-    u8* unk28;                // 0x28 (0xC-byte entries)
+    Vec3* positions;          // 0x28
     AnimRot* rots;            // 0x2C (padded to a word)
     AnimRotKey* rotKeys;      // 0x30
     int* nodes;               // 0x34 (model node ids)
@@ -176,7 +177,7 @@ struct AnimRecSet {
 
 extern AnimRecSet* lbl_804D4724;
 
-extern "C" void fn_80092E88(void* clip, int track, Vec3* out, float t);
+extern "C" void fn_80092E88(AnimEntry* e, int track, Vec3* out, float time);
 struct AnimBonePose;
 struct AnimMask;
 
@@ -1140,7 +1141,7 @@ void fn_800913EC(int set, Vec3* out, float t) {
 
 // Height change of the record's clip so far, blended with the old clip while blending out of it. Without a
 // loaded clip to read, height (the previous value) is kept.
-extern "C" float fn_800917A0(void* clip, float t);
+extern "C" float fn_800917A0(AnimEntry* clip, float t);
 float fn_800914AC(AnimItem* item, float height) {
     AnimTable* t = lbl_804D4718;
     if (!(!(t != 0 && item->cur.anim >= 0 && item->cur.anim < t->count) &&
@@ -1180,8 +1181,8 @@ float fn_800914AC(AnimItem* item, float height) {
 }
 //@@800917A0
 // Height change of clip track 0 between time 0 and time t.
-extern "C" float fn_800917A0(void* clip, float t);
-float fn_800917A0(void* clip, float t) {
+extern "C" float fn_800917A0(AnimEntry* clip, float t);
+float fn_800917A0(AnimEntry* clip, float t) {
     Vec3 end;
     Vec3 start;
     fn_80092E88(clip, 0, &start, 0.0f);
@@ -1413,7 +1414,30 @@ void fn_80091E60(AnimTrack* track, int owner, int id) {
         }
     }
 }
-// TODO (not drafted yet, 0x1A0 bytes at 0x80092428): fn_80092428(Vec3*, AnimTrack*), declared above
+// Root movement of the track's clip between its previous and current time (zero when it cannot be read).
+void fn_80092428(Vec3* out, AnimTrack* track) {
+    AnimTable* t = lbl_804D4718;
+    if (t != 0 && track->anim >= 0 && track->anim < t->count && t != 0 && track->anim >= 0 &&
+        track->anim < t->count &&
+        ((t->entries[track->anim].unk40 != 0 && t->entries[track->anim].unk42 != 0) ||
+         t->entries[track->anim].unk44 != 0 || t->entries[track->anim].unk46 != 0 ||
+         t->entries[track->anim].unk48 != 0) &&
+        track->time >= 0.0f && track->time <= (float)t->entries[track->anim].unk1C && t != 0 && track->anim >= 0 &&
+        track->anim < t->count && t->entries[track->anim].type == 1 && t->entries[track->anim].data != 0) {
+        AnimEntry* e = &t->entries[track->anim];
+        Vec3 start;
+        Vec3 end;
+        fn_80092E88(e, 0, &start, track->prevTime);
+        fn_80092E88(e, 0, &end, track->time);
+        out->x = end.x - start.x;
+        out->y = end.y - start.y;
+        out->z = end.z - start.z;
+    } else {
+        out->x = 0.0f;
+        out->y = 0.0f;
+        out->z = 0.0f;
+    }
+}
 // Fires the clip events of the key frames passed since the previous step, to the request's callback or, as
 // message 0xC06, to its message target.
 void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model) {
@@ -1516,8 +1540,35 @@ void fn_800929C0(AnimEntry* e, int track, Quat* out, float time) {
         C_QUATSlerp(&from, &to, out, ratio);
     }
 }
-// TODO (not drafted yet, 0x1D4 bytes at 0x80092E88)
-// (declared above)
+// Position of clip track `track` at `time`, interpolated between its keys.
+void fn_80092E88(AnimEntry* e, int track, Vec3* out, float time) {
+    AnimTrackInfo* info = &e->tracks[track];
+    AnimRotKey* keys = e->rotKeys + info->posFirst;
+    int count = info->posCount;
+    float t = 0.0f > time ? 0.0f : time;
+    int i;
+    for (i = 0; i < count && t > (float)keys[i].time; i++) {
+    }
+    if (i == count) {
+        const Vec3* p = &e->positions[keys[i - 1].index];
+        out->x = p->x;
+        out->y = p->y;
+        out->z = p->z;
+    } else if (t == (float)keys[i].time) {
+        const Vec3* p = &e->positions[keys[i].index];
+        out->x = p->x;
+        out->y = p->y;
+        out->z = p->z;
+    } else {
+        const Vec3* from = &e->positions[keys[i - 1].index];
+        const Vec3* to = &e->positions[keys[i].index];
+        float ratio = ClampF((t - (float)keys[i - 1].time) / (float)(keys[i].time - keys[i - 1].time), 0.0f, 1.0f);
+        float inv = 1.0f - ratio;
+        out->x = from->x * inv + to->x * ratio;
+        out->y = from->y * inv + to->y * ratio;
+        out->z = from->z * inv + to->z * ratio;
+    }
+}
 //@@8009305C
 // Sums the sizes of all animations (total, and loaded ones of type 1 or 4).
 extern "C" void fn_8009305C(int* loaded, int* total);
@@ -1662,7 +1713,7 @@ int fn_8009352C(AnimEntry* e, u8* data, int size) {
     size -= bytes;
     data += bytes;
     bytes = e->unk44 * 0xC;
-    e->unk28 = AnimChunk(data, size, bytes);
+    e->positions = (Vec3*)AnimChunk(data, size, bytes);
     size -= bytes;
     data += bytes;
     bytes = (e->unk46 * 6 + 3) & ~3;
