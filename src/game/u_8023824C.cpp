@@ -1140,38 +1140,6 @@ int ExtraMsgStateChange(void* p, ExtraMsg* msg) {
     Owner* owner = (Owner*)p;
     FollowState* state = owner->state;
     switch (msg->id) {
-    case 0x0C343772:
-        msg->value = owner->unk5D0;
-        return 1;
-    case 0xAD8576FA: {
-        const char* stateName = lbl_803BE260[state->stateKind].name;
-        String base(stateName);
-        String suffix("\n");
-        String full = base + suffix;
-        fn_8028C188((char*)msg + 0x0C, (u32)full.mData, full.mLength);
-        return 0;
-    }
-    case 0x9BD4EF06:
-        msg->value = PlayerTeam(HandleToPlayer(OwnerId(owner)));
-        return 1;
-    case 0x8132F1B1:
-        msg->value = 1;
-        return 1;
-    case 0xDFFA4206:
-        if (fn_80116E08(owner) == 0) {
-            if (PlayerInHost(GetPlayer()) != 0) {
-                msg->value = 0;
-            } else {
-                msg->value = 1;
-            }
-        }
-        return 1;
-    case 0x5A32795A:
-        msg->value = 0;
-        return 1;
-    case 0x365F2878:
-        msg->value = 1;
-        return 1;
     case 0x5ED5BF20: {
         if (owner->unk904 <= 0.0f) {
             msg->value = -1;
@@ -1179,18 +1147,18 @@ int ExtraMsgStateChange(void* p, ExtraMsg* msg) {
         }
         int team = PlayerTeam(HandleToPlayer(OwnerId(owner)));
         switch (team) {
-        case 0:
-            if (fn_80116E08(owner) != 0) {
-                msg->value = 0xA78FF993;
-            } else {
-                msg->value = 0x010843B8;
-            }
-            break;
         case 1:
             if (fn_80116E08(owner) != 0) {
                 msg->value = 0x8EB9A32A;
             } else {
                 msg->value = 0xFF13CD01;
+            }
+            break;
+        case 0:
+            if (fn_80116E08(owner) != 0) {
+                msg->value = 0xA78FF993;
+            } else {
+                msg->value = 0x010843B8;
             }
             break;
         case 2:
@@ -1241,6 +1209,38 @@ int ExtraMsgStateChange(void* p, ExtraMsg* msg) {
         }
         return 1;
     }
+    case 0x9BD4EF06:
+        msg->value = PlayerTeam(HandleToPlayer(OwnerId(owner)));
+        return 1;
+    case 0x0C343772:
+        msg->value = owner->unk5D0;
+        return 1;
+    case 0x365F2878:
+        msg->value = 1;
+        return 1;
+    case 0xAD8576FA: {
+        const char* stateName = lbl_803BE260[state->stateKind].name;
+        String base(stateName);
+        String suffix("\n");
+        String full = base + suffix;
+        fn_8028C188((char*)msg + 0x0C, (u32)full.mData, full.mLength);
+        return 0;
+    }
+    case 0xDFFA4206:
+        if (fn_80116E08(owner) == 0) {
+            if (PlayerInHost(GetPlayer()) != 0) {
+                msg->value = 0;
+            } else {
+                msg->value = 1;
+            }
+        }
+        return 1;
+    case 0x8132F1B1:
+        msg->value = 1;
+        return 1;
+    case 0x5A32795A:
+        msg->value = 0;
+        return 1;
     default:
         return 0;
     }
