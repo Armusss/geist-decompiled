@@ -752,7 +752,6 @@ int DogActorChooseIndexedSubState(Actor* actor) {
 // the memory-flag state.
 int DogActorChooseZoneSubState(Actor* actor) {
     AiStateMachine* ai = actor->ai;
-    int zone;
 
     DogActorUpdateMove(actor);
     if (HasCondition(&actor->conditions, 0x0d) != 0)
@@ -767,10 +766,21 @@ int DogActorChooseZoneSubState(Actor* actor) {
             return 0x16;
     }
 
-    zone = actor->unk288;
-    if (ai->unk0C == zone) {
-        if (MemFlagIsSet(&actor->conditions, 8) != 0)
-            return ai->state;
+    if (ai->unk0C != actor->unk288) {
+        switch (actor->unk288) {
+        case 1:
+        case 2:
+            return 0x0f;
+        case 3:
+            return 0x10;
+        case 0:
+        default:
+            if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
+                return 2;
+            return 0;
+        }
+    }
+    if (MemFlagIsSet(&actor->conditions, 8) == 0) {
         if (MemFlagIsSet(&actor->conditions, 9) != 0)
             return 8;
         if (MemFlagIsSet(&actor->conditions, 0x0f) != 0)
@@ -779,13 +789,7 @@ int DogActorChooseZoneSubState(Actor* actor) {
             return 2;
         return MemFlagIsSet(&actor->conditions, 0x10) != 0 ? 4 : 0;
     }
-    if (zone == 3)
-        return 0x10;
-    if (zone < 3 && zone != 0 && zone > 0)
-        return 0x0f;
-    if (MemFlagIsSet(&actor->conditions, 0x0e) != 0)
-        return 2;
-    return 0;
+    return ai->state;
 }
 
 // Picks the AI sub-state from the queued hit/death conditions, the zone
