@@ -316,8 +316,42 @@ void fn_8009425C() {
     lbl_804D4760 = 0;
 }
 
-// TODO (not drafted yet, 0x170 bytes at 0x8009426C)
-extern "C" void fn_8009426C();
+extern "C" void fn_801062F4(float x, float y);
+
+// Draws the frame-buffer copy with two colour registers (colour0, colour1), tinted by (r, g, b).
+extern "C" void fn_8009426C(u8 r0, u8 g0, u8 b0, u8 r1, u8 g1, u8 b1, int r, int g, u8 b);
+void fn_8009426C(u8 r0, u8 g0, u8 b0, u8 r1, u8 g1, u8 b1, int r, int g, u8 b) {
+    if (lbl_804D4154 == 0) {
+        GfxFbCommit();
+        GfxSetCopyFilter(2);
+        GfxLoadTexObj((GXTexObj*)fn_80115850(0, 1, 0), 0);
+        GfxSetVtxDesc(2);
+        fn_80008D10();
+        GfxSetMaterial(0);
+
+        GXColor color0 = {0, 0, 0, 255};
+        color0.r = r0;
+        color0.g = g0;
+        color0.b = b0;
+        GXSetTevColor(GX_TEVREG0, color0);
+        GXColor color1 = {0, 0, 0, 255};
+        color1.r = r1;
+        color1.g = g1;
+        color1.b = b1;
+        GXSetTevColor(GX_TEVREG1, color1);
+
+        fn_801062F4(lbl_804D2A50 / (160.0f * lbl_804D4738), lbl_804D2A54 / 160.0f);
+        GfxSetBlendMode(0, 1, 0, 3);
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetAlphaUpdate(GX_TRUE);
+        GXSetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+        GfxSetCullMode(GX_CULL_FRONT);
+        fn_8009C4A4(0, r, g, b, 0xFF);
+        fn_8000FF7C();
+        fn_800097F0();
+    }
+}
 // Copies the frame buffer and draws it back through fn_80106AE0 (cell size 160.0f).
 extern "C" void fn_800943DC();
 void fn_800943DC() {
@@ -803,8 +837,33 @@ void fn_800957C4(int r, int g, int b, int a) {
         fn_800097F0();
     }
 }
-// TODO (not drafted yet, 0xFC bytes at 0x800958CC)
-extern "C" void fn_800958CC();
+int AssetFind(u32 bank, u32 name);
+void GfxResetTev();
+extern "C" void fn_8010475C(u32 phase);
+extern "C" void fn_8009A580(u8 alpha, float time, float scale);
+
+// Draws the effect of asset 0xF2E2BEB8/0x17C7B021 at the given alpha; phase scales its animation.
+extern "C" void fn_800958CC(u8 alpha, float phase);
+void fn_800958CC(u8 alpha, float phase) {
+    if (lbl_804D4154 == 0) {
+        int id = AssetFind(0xF2E2BEB8, 0x17C7B021);
+
+        GfxSetVtxDesc(2);
+        fn_80008D10();
+        GfxSetMaterial(0);
+        if (fn_80010448(id, 0) == 2) {
+            fn_80010330(id, 0);
+        }
+        GfxResetTev();
+        GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+        GXSetColorUpdate(GX_TRUE);
+        GXSetAlphaUpdate(GX_FALSE);
+        fn_8010475C((int)(0.5f * phase));
+        fn_8009A580(alpha, 0.0f, 1.0f);
+        fn_8000FF7C();
+        fn_800097F0();
+    }
+}
 // Draws texture tex through fn_8009925C (a, b), then darkens the screen. rect is unused (u_8003CC90.cpp passes one).
 extern "C" void fn_800959C8(GXTexObj* tex, const ScreenRect* rect, float a, float b);
 void fn_800959C8(GXTexObj* tex, const ScreenRect* rect, float a, float b) {
