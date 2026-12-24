@@ -1873,11 +1873,10 @@ int FxDrawStripScreenTex(void* owner, void* data, void* state)
         int cu = fn_800A1688(s->unk1C +
                              (int)(2.0f * (su - biasU) *
                                    (sv * (f32)lbl_804D2A28)));
+        s16 tu = (s16)(lbl_804D2A30 + s->unk18 * ((int)(f32)cu / 2) / 0x1000);
         int cv = fn_800A1624(s->unk20 +
                              (int)(2.0f * (sv - biasV) *
                                    (su * (f32)lbl_804D2A2C)));
-        s16 tu = (s16)(lbl_804D2A30 + s->unk18 * ((int)(f32)cu / 2) / 0x1000);
-        s16 tv = (s16)(lbl_804D4714 + s->unk18 * ((int)(f32)cv / 2) / 0x1000);
 
         GXWGFifo.u8 = ((FxStripStream*)strip->stream)->vertices[i].mtxIndex;
         GXPosition3f32(strip->positions[posIdx].x, strip->positions[posIdx].y, strip->positions[posIdx].z);
@@ -1885,7 +1884,7 @@ int FxDrawStripScreenTex(void* owner, void* data, void* state)
         GXPosition3f32(strip->vectors[n1].x, strip->vectors[n1].y, strip->vectors[n1].z);
         GXPosition3f32(strip->vectors[n2].x, strip->vectors[n2].y, strip->vectors[n2].z);
         GXColor4u8(lbl_804D2A3C, lbl_804D2A40, lbl_804D2A44, alpha);
-        GXTexCoord2s16(tu, tv);
+        GXTexCoord2s16(tu, (s16)(lbl_804D4714 + s->unk18 * ((int)(f32)cv / 2) / 0x1000));
     }
 
     GfxSetVtxDesc(7);
