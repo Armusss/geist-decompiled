@@ -16,8 +16,28 @@ typedef int s32;
 typedef float f32;
 
 struct ZoneList;
+// A named asset: looked up by name hash and cached.
 struct SplineNameEntry {
-    u32 unk[4]; // 0x10 bytes each
+    const char* name; // 0x00
+    u32 group;        // 0x04
+    u32 hash;         // 0x08
+    s32 asset;        // 0x0C
+};
+
+// Zone record filled in by ZoneInit (u_800D14A8.cpp).
+struct ZoneObject {
+    u8 pad00[0x14];
+    u32 slot14;     // 0x14
+    f32 radius;     // 0x18
+    u8 pad1C[0x20];
+};
+
+// One 0x14C-byte spline slot as handed out by SplineSlotAlloc.
+struct HazardSpline {
+    s32 color;          // 0x00
+    s32 unk04;          // 0x04
+    ZoneObject zoneObj; // 0x08
+    u8 zoneCtx[0x108];  // 0x44
 };
 
 struct Actor {
@@ -29,18 +49,16 @@ struct Actor {
     s32 handle;       // 0x8C
     s32 model;        // 0x90
     u8 pad94[0x10];   // 0x94
-    u8* zone;         // 0xA4
+    HazardSpline* zone; // 0xA4
     u8 padA8[0x4];    // 0xA8
     u32 flags;        // 0xAC
 };
 
 // Data owned by other units; placeholders where no name exists yet.
-extern u8 lbl_803458D8[];                // shared string pool
-extern u8 lbl_8039EED8[];                // spline span/bit table
-extern SplineNameEntry lbl_8039F408[9];  // spline name-hash entries
-extern u32 lbl_804D2E18;
+extern HazardSpline lbl_8039EED8[4];     // spline slots, handed out by the bits of lbl_804D2E1C
+extern s32 lbl_804D2E18;
 extern u32 lbl_804D2E1C[1];
-extern u32 lbl_804D4CB8;
+extern s32 lbl_804D4CB8;
 extern s8 lbl_804D4CBC;
 extern s32 lbl_804D4CC0;
 extern s8 lbl_804D4CC4;
@@ -71,15 +89,63 @@ struct MsgEvent {
     u32 event;
 };
 
+// From a shared header: names of the ghost actions (the table itself is unused here).
+static const char* sActionNames[] = {
+    "POSSESS", "GHOSTACTION", "SLIP", "HIJACK", "HOSTACTION", "EXCHANGE", "H_HIJACK", "TALK", "SCAN",
+};
+
+// 0x8039F408: assets of the capture shields and their hum.
+SplineNameEntry lbl_8039F408[9] = {
+    {"SHEILD_BLUE", 0xD9044CBB},
+    {"SHEILD_RED", 0xD9044CBB},
+    {"SHEILD_GREEN", 0xD9044CBB},
+    {"SHEILD_YELLOW", 0xD9044CBB},
+    {"CAPTURE_hum", 0x92234D44},
+};
+
+struct HazardMsgData;
+s32 HazardMsgHandler(Actor* self, s32 msg, HazardMsgData* data);
+void HazardUpdate(Actor* self, f32 dt);
+s32 HazardActorInit(Actor* self);
+void HazardSplineReset(Actor* self);
+
+// 0x8039F498: actor type.
+struct HazardActorType {
+    s32 unk0;
+    const char* name;
+    s32 (*msg)(Actor*, s32, HazardMsgData*);
+    void (*update)(Actor*, f32);
+    s32 (*init)(Actor*);
+    void* unk14;
+    void (*destroy)(Actor*);
+    void* unk1C[5];
+};
+HazardActorType lbl_8039F498 = {
+    0, "Base Object Shield", HazardMsgHandler, HazardUpdate, HazardActorInit, 0, HazardSplineReset,
+};
+
 // Clears the actor's spline span and the shared spline name-hash table.
 void HazardSplineReset(Actor* self) {
     SplineBitClearSpan((int)self->zone, (int)lbl_8039EED8, 0x14c, lbl_804D2E1C);
     SplineClearNameHashes(lbl_8039F408, 9);
 }
 
+// Tells the holder that the shield was captured (on) or released. Retail loads both handles before the test at
+// both call sites, so this is an inline taking them as arguments.
+static inline void HazardNotify(s32 to, s32 target, s32 on) {
+    if (to != -1) {
+        MsgEvent ev;
+
+        ev.target = target;
+        ev.event = 0xeb9ee198;
+        ev.on = on;
+        SendMsg(to, 0xc14, &ev);
+    }
+}
+
 // Per-frame hazard update: zone walk, capture-hum sound, base actor update.
 void HazardUpdate(Actor* self, f32 dt) {
-    u8* zone = self->zone;
+    HazardSpline* zone = self->zone;
 
     if (lbl_804D4CBC == 0) {
         lbl_804D4CB8 = 1;
@@ -93,32 +159,18 @@ void HazardUpdate(Actor* self, f32 dt) {
         MsgReply reply;
 
         self->flags &= 0xddffffff;
-        ZoneUpdate(zone + 8, &self->pos);
-        ZoneWalkNodes((ZoneList*)(zone + 8), HazardZoneNodeCheck, (int)self);
+        ZoneUpdate(&zone->zoneObj, &self->pos);
+        ZoneWalkNodes((ZoneList*)&zone->zoneObj, HazardZoneNodeCheck, (int)self);
         SendMsg(self->handle, 0x41a, &reply);
         if ((self->flags & 0x22000000) == 0x22000000) {
-            if (reply.sender != -1) {
-                MsgEvent ev;
-
-                ev.target = self->handle;
-                ev.event = 0xeb9ee198;
-                ev.on = 1;
-                SendMsg(reply.sender, 0xc14, &ev);
-            }
+            HazardNotify(reply.sender, self->handle, 1);
             if (lbl_804D4CB8 != 0) {
                 MineSlotsNotify(self->handle);
                 fn_8016EEF4(lbl_804D4CC0);
             }
             lbl_804D4CB8 = 0;
         } else {
-            if (reply.sender != -1) {
-                MsgEvent ev;
-
-                ev.target = self->handle;
-                ev.event = 0xeb9ee198;
-                ev.on = 0;
-                SendMsg(reply.sender, 0xc14, &ev);
-            }
+            HazardNotify(reply.sender, self->handle, 0);
             if (lbl_804D4CB8 == 0) {
                 lbl_804D4CB8 = 1;
                 lbl_804D2E18 = 0x898;
@@ -145,36 +197,12 @@ struct HazardMsgData {
     s32 state;     // 0x18
 };
 
-// Zone record filled in by ZoneInit (u_800D14A8.cpp).
-struct ZoneObject {
-    u8 pad00[0x14];
-    u32 slot14;     // 0x14
-    f32 radius;     // 0x18
-    u8 pad1C[0x20];
-};
-
-// One 0x14C-byte spline slot as handed out by SplineSlotAlloc.
-struct HazardSpline {
-    s32 color;          // 0x00
-    s32 unk04;          // 0x04
-    ZoneObject zoneObj; // 0x08
-    u8 zoneCtx[0x108];  // 0x44
-};
-
-// Registration message sent once when the first hazard is created.
-struct HazardRegMsg {
-    u32 size;   // 0x00, filled in by SendMsg
-    s32 hash;   // 0x04
-    s32 unk08;  // 0x08
-    s32 value;  // 0x0C
-};
-
 void ZoneObjectSetSlot18(ZoneObject*, f32);
 void ZoneObjectSetSlot14(ZoneObject*, u32);
 void ZoneListInit(ZoneList*);
 void ZoneInit(void*, Actor*, IVec3*, void*, int, f32);
 void* SplineSlotAlloc(void*, int, u32*, int);
-u32 AssetFind(u32, u32);
+s32 AssetFind(u32, u32);
 void ModelNodeSetup(s32, s32, s32, s32);
 s32 ActorDefaultMsg(Actor*, s32, void*);
 s32 ActorInitBase(Actor*);
@@ -186,26 +214,26 @@ extern s32 lbl_804D4CB0;
 extern s8 lbl_804D4CB4;
 
 // Gives the hazard's sprite the colour of the given variant (inlined per site).
-static inline void HazardSetSprite(Actor* self, HazardSpline* slot, s32 index) {
+static inline void HazardSetSprite(HazardSpline* slot, Actor* self, s32 index) {
     s32 ready = fn_800FC3B8(10);
 
     if (slot == 0) {
         return;
     }
-    u32 asset = AssetFind(0xd9044cbb, 0x46266b2);
+    s32 asset = AssetFind(0xd9044cbb, 0x46266b2);
 
     if (ready == 0) {
-        fn_80037EC0(self->model, (s32)asset, 1, 0x80, 0x80, 0x80, 0xff);
+        fn_80037EC0(self->model, asset, 1, 0x80, 0x80, 0x80, 0xff);
     } else {
         f32* rgba = fn_800FD3FC(index);
 
-        fn_80037EC0(self->model, (s32)asset, 1,
-                    (s32)(f32)(255.0 * rgba[0]) & 0xff,
-                    (s32)(f32)(255.0 * rgba[1]) & 0xff,
-                    (s32)(f32)(255.0 * rgba[2]) & 0xff,
-                    (s32)(f32)(255.0 * rgba[3]) & 0xff);
+        fn_80037EC0(self->model, asset, 1,
+                    (u8)(s32)(f32)(255.0 * rgba[0]),
+                    (u8)(s32)(f32)(255.0 * rgba[1]),
+                    (u8)(s32)(f32)(255.0 * rgba[2]),
+                    (u8)(s32)(f32)(255.0 * rgba[3]));
     }
-    slot->color = (ready != 0) ? index : -1;
+    slot->color = (ready == 0) ? -1 : index;
     ZoneListInit((ZoneList*)&slot->zoneObj);
 }
 
@@ -214,46 +242,55 @@ s32 HazardMsgHandler(Actor* self, s32 msg, HazardMsgData* data) {
     Actor* owner = data->owner;
 
     switch (msg) {
-    case 0x400:
-        ActorDefaultMsg(self, msg, data);
-        data->state = 2;
-        return 1;
-    case 0x41d:
-        if (fn_80019F88(data, owner) != 0) {
-            return 1;
-        }
-        if (data->hash == -0x167d1e20) {
-            lbl_804D2E18 = data->value;
-            for (s32 i = 0; i < 4; i++) {
-                if (lbl_804D2E1C[i >> 5] & (1 << i)) {
-                    ZoneObjectSetSlot18((ZoneObject*)(lbl_8039EED8 + i * 0x14c + 8),
-                                        (f32)lbl_804D2E18);
-                }
-            }
-            return 1;
-        }
-        if (data->hash == -0x642b10fa) {
-            HazardSetSprite(owner, (HazardSpline*)owner->zone, data->value);
-            return 1;
-        }
-        return 0;
     case 0x41e:
         if (owner->zone == 0) {
             return -1;
         }
-        if (data->hash == 0x5c8f66f9) {
-            data->value = 0x6ce2b7e8;
+        switch (data->hash) {
+        case 0x9BD4EF06:
+            data->value = owner->zone->color;
             return 1;
-        }
-        if (data->hash == -0x642b10fa) {
-            data->value = *(s32*)owner->zone;
+        case 0x5C8F66F9:
+            data->value = 0x6CE2B7E8;
             return 1;
         }
         return 0;
+    case 0x41d:
+        if (fn_80019F88(data, owner) != 0) {
+            return 1;
+        }
+        switch (data->hash) {
+        case 0x9BD4EF06:
+            HazardSetSprite(owner->zone, owner, data->value);
+            return 1;
+        case 0xE982E1E0:
+            lbl_804D2E18 = data->value;
+            for (s32 i = 0; i < 4; i++) {
+                if ((1 << (i & 31)) & lbl_804D2E1C[i / 32]) {
+                    ZoneObjectSetSlot18(&lbl_8039EED8[i].zoneObj, (f32)lbl_804D2E18);
+                }
+            }
+            return 1;
+        }
+        return 0;
+    case 0x400:
+        ActorDefaultMsg(self, msg, data);
+        data->state = 2;
+        return 1;
     case 0xc14:
     default:
         return ActorDefaultMsg(self, msg, data);
     }
+}
+
+// Sends a keyed integer (message 0x41D). The payload's String reply is destroyed before the caller's next store.
+static inline void HazardSendValue(s32 to, u32 hash, s32 value) {
+    QueryMsg msg;
+
+    msg.hash = hash;
+    *(s32*)&msg.result = value;
+    msg.unk8 = 0;
+    SendMsg(to, 0x41d, &msg);
 }
 
 // Creates the hazard's spline slot, models and zone.
@@ -263,61 +300,54 @@ s32 HazardActorInit(Actor* self) {
         lbl_804D4CB4 = 1;
     }
     if (lbl_804D4CB0 == 0) {
-        String name;
-        HazardRegMsg msg;
-
-        msg.size = 0;
-        msg.hash = -0x167d1e20;
-        msg.unk08 = 0;
-        msg.value = 0x898;
-        SendMsg(0x4b000000, 0x41d, &msg);
+        HazardSendValue(0x4b000000, 0xE982E1E0, 0x898);
         lbl_804D4CB0 = 1;
     }
 
-    s32 base = ActorInitBase(self);
-    if (base == 0) {
+    s32 result = ActorInitBase(self);
+    if (result == 0) {
         return 0;
     }
 
-    HazardSpline* slot = (HazardSpline*)SplineSlotAlloc(lbl_8039EED8, 0x14c, lbl_804D2E1C, 4);
+    HazardSpline* slot = (HazardSpline*)SplineSlotAlloc(lbl_8039EED8, sizeof(HazardSpline), lbl_804D2E1C, 4);
     if (slot == 0) {
         return -1;
     }
     slot->unk04 = -1;
-    self->zone = (u8*)slot;
+    self->zone = slot;
 
-    ModelNodeSetup(self->model, (s32)AssetFind(0xd9044cbb, 0xbe327ee8), 0, 1);
-    ModelNodeSetup(self->model, (s32)AssetFind(0xd9044cbb, 0x8201dc23), 0, 1);
-    ModelNodeSetup(self->model, (s32)AssetFind(0xd9044cbb, 0x08665215), 0, 1);
-    ModelNodeSetup(self->model, (s32)AssetFind(0xd9044cbb, 0x22674382), 0, 1);
+    ModelNodeSetup(self->model, AssetFind(0xd9044cbb, 0xbe327ee8), 0, 1);
+    ModelNodeSetup(self->model, AssetFind(0xd9044cbb, 0x8201dc23), 0, 1);
+    ModelNodeSetup(self->model, AssetFind(0xd9044cbb, 0x08665215), 0, 1);
+    ModelNodeSetup(self->model, AssetFind(0xd9044cbb, 0x22674382), 0, 1);
 
     switch (*self->typeId) {
-    case -0xb89c2f6:
-    case 0x366e03db:
-        HazardSetSprite(self, slot, 0);
+    case 0xBF29ECA3:
+    case 0xBC2AFFF2:
+        HazardSetSprite(self->zone, self, 2);
         break;
-    case -0x2676e5c0:
-    case 0x6c0d7f31:
-        HazardSetSprite(self, slot, 1);
+    case 0xA9FDE824:
+    case 0x4D1F3EB5:
+        HazardSetSprite(self->zone, self, 3);
         break;
-    case -0x40d6135d:
-    case -0x43d5000e:
-        HazardSetSprite(self, slot, 2);
+    case 0xD9891A40:
+    case 0x6C0D7F31:
+        HazardSetSprite(self->zone, self, 1);
         break;
-    case -0x560217dc:
-    case 0x4d1f3eb5:
-        HazardSetSprite(self, slot, 3);
+    case 0xF4763D0A:
+    case 0x366E03DB:
+        HazardSetSprite(self->zone, self, 0);
         break;
     }
 
     ZoneInit(&slot->zoneObj, self, &self->pos, slot->zoneCtx, 0x10, 2200.0f);
     ZoneObjectSetSlot14(&slot->zoneObj, 0);
-    return base;
+    return result;
 }
 
 // --- zone-node walk callback ---
 
-extern "C" s32 fn_800F7A90();
+extern "C" s32 fn_800F7A90(s32);
 extern "C" s32 fn_800F81EC(s32);
 extern "C" s32 fn_800F8130(s32, s32);
 extern "C" double sqrt(double);
@@ -327,6 +357,7 @@ u32 Fn800F8A98(u32);
 struct HazardWalkTarget {
     u8 pad00[0x30];
     s32 (*query)(s32, void*);  // 0x30
+    u8 pad34[4];               // 0x34
     u32 kind;                  // 0x38
     u8 pad3C[0x5F0];
     s32 handle;                // 0x62C
@@ -337,9 +368,55 @@ struct HazardWalkOwner {
     u8 pad00[0x38];
     s32 handle;   // 0x38
     u8 pad3C[0x68];
-    u8* zone;     // 0xA4
+    HazardSpline* zone; // 0xA4
     u8 padA8[0x4];
     u32 flags;    // 0xAC
+};
+
+// Whole distance of a squared one (0 when it is not positive).
+static inline s32 DistFromSquared(f32 squared) {
+    s32 value = (s32)squared;
+
+    if (value <= 0) {
+        return 0;
+    }
+    return (s32)(f32)sqrt((double)value);
+}
+
+// Name hash of the key that opens the hazard: by colour when the option is on, the shared key otherwise.
+static inline s32 HazardKeyHash(HazardSpline* slot) {
+    if (slot == 0) {
+        return -1;
+    }
+    if (fn_800FC3B8(10) == 0) {
+        return fn_800F7A90(Fn800F8A98(0x6b4b4a10));
+    }
+    switch ((u32)slot->color) {
+    default:
+    case 1:
+        return Fn800F8A98(0x6b4b4a10);
+    case 0:
+        return Fn800F8A98(0x114f1979);
+    case 2:
+        return Fn800F8A98(0x21425b82);
+    case 3:
+        return Fn800F8A98(0xfad5ac93);
+    case 4:
+        return Fn800F8A98(0x6ba1bc35);
+    case 5:
+        return Fn800F8A98(0xdbec014d);
+    case 6:
+        return Fn800F8A98(0xe54b6bdb);
+    case 7:
+        return Fn800F8A98(0x154f7c95);
+    }
+}
+
+// Message 0x6705: asks a character for its key inventory.
+struct HazardKeyQuery {
+    HazardWalkTarget* actor; // 0x00
+    s32 inventory;           // 0x04, reply
+    s32 unk08[2];            // 0x08
 };
 
 // Zone-node walk callback: refreshes the hazard radius from the walker's
@@ -347,74 +424,35 @@ struct HazardWalkOwner {
 s32 HazardZoneNodeCheck(s32 unused, f32 dist, void* walkerPtr, void* ownerPtr) {
     HazardWalkTarget* walker = (HazardWalkTarget*)walkerPtr;
     HazardWalkOwner* owner = (HazardWalkOwner*)ownerPtr;
-    s32 query[2];
-    s32 hash;
+    HazardKeyQuery query;
 
     if (owner == 0) {
         return -1;
     }
     if (dist > (f32)(lbl_804D2E18 * lbl_804D2E18)) {
-        if ((walker->kind >> 24) == 2) {
+        if ((s32)(walker->kind >> 24) == 2) {
             if (walker->handle != owner->handle) {
                 return 1;
             }
-            s32 v = (s32)dist;
-            if (v < 1) {
-                lbl_804D2E18 = 0;
-            } else {
-                lbl_804D2E18 = (s32)(f32)sqrt((double)v);
-            }
+            lbl_804D2E18 = DistFromSquared(dist);
         }
     }
-    query[0] = (s32)walker;
-    if (walker->query(0x6705, query) != 0) {
-        HazardSpline* slot = (HazardSpline*)owner->zone;
+    query.actor = walker;
+    if (walker->query(0x6705, &query) != 0) {
+        s32 inventory = query.inventory;
+        s32 hash = HazardKeyHash(owner->zone);
+        s32 count = fn_800F81EC(inventory);
 
-        if (slot == 0) {
-            hash = -1;
-        } else if (fn_800FC3B8(10) == 0) {
-            Fn800F8A98(0x6b4b4a10);
-            hash = fn_800F7A90();
-        } else {
-            switch ((u32)slot->color) {
-            case 0:
-                hash = Fn800F8A98(0x114f1979);
-                break;
-            case 2:
-                hash = Fn800F8A98(0x21425b82);
-                break;
-            case 3:
-                hash = Fn800F8A98(0xfad5ac93);
-                break;
-            case 4:
-                hash = Fn800F8A98(0x6ba1bc35);
-                break;
-            case 5:
-                hash = Fn800F8A98(0xdbec014d);
-                break;
-            case 6:
-                hash = Fn800F8A98(0xe54b6bdb);
-                break;
-            case 7:
-                hash = Fn800F8A98(0x154f7c95);
-                break;
-            default:
-                hash = Fn800F8A98(0x6b4b4a10);
-                break;
-            }
-        }
-        s32 count = fn_800F81EC(query[1]);
         if (fn_800FC3B8(10) == 0) {
             for (s32 i = 0; i < count; i++) {
-                fn_800F8130(query[1], i);
-                if (hash == fn_800F7A90()) {
+                if (hash == fn_800F7A90(fn_800F8130(inventory, i))) {
                     owner->flags |= 0x22000000;
                     return 0;
                 }
             }
         } else {
             for (s32 i = 0; i < count; i++) {
-                if (hash == fn_800F8130(query[1], i)) {
+                if (hash == fn_800F8130(inventory, i)) {
                     owner->flags |= 0x22000000;
                     return 0;
                 }
