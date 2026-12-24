@@ -2028,6 +2028,11 @@ static inline unsigned int BitTest(unsigned int* flags, int bit)
     return flags[bit / 32] & (1 << (bit & 31));
 }
 
+static inline void BitSet(unsigned int* flags, int bit)
+{
+    flags[bit / 32] |= 1 << (bit & 31);
+}
+
 // Live-agent query for a 24-bit agent handle: 0 when the handle is out of the
 // active range (or outside the allocated bitmap), otherwise nonzero unless the
 // agent's state field says it is dead (state 7).
@@ -2067,7 +2072,10 @@ static inline unsigned int AgentLiveHandle(unsigned int handle)
 
 static inline unsigned int AgentLiveId(AgentSlot* agent)
 {
-    return AgentLiveHandle(agent->id);
+    if ((int)(agent->id >> 24) == 0x13 && fn_800A1F94(agent->id)) {
+        return agent->id;
+    }
+    return 0xFFFFFFFF;
 }
 
 // ---------------------------------------------------------------------------
@@ -2186,7 +2194,7 @@ extern "C" void fn_800F825C(int, int, int);
 extern "C" int SendMsg(int to, int msg, void* data);
 extern "C" void* memcpy(void* dst, const void* src, unsigned long n);
 // fn_800A2DE8
-extern "C" int fn_800A2DE8(int* def, unsigned int* time);
+extern "C" int fn_800A2DE8(AgentSpawn* spawn, int* health, int unused1, int unused2);
 extern "C" void fn_800A6198(int slot, AgentSpawn* spawn);
 extern "C" int fn_800B3818(void);
 extern "C" int fn_800B47EC(void* stream);
@@ -2197,7 +2205,7 @@ extern "C" void fn_8016D68C(void* dst, void* src);
 extern unsigned char* lbl_804D47D4;   // AI agent definition table
 extern int lbl_804D47CC;              // number of definition records
 extern int gNeoAgentDynamicCount;              // number of allocated dynamic slots
-extern unsigned char lbl_804490AC[];  // per-slot agent save records
+extern AgentSpawn lbl_804490AC[16];  // spawn records of the dynamic agents
 int BitsetFirstClear(unsigned long* set, int start, int count);
 int ActorIsActive(Actor* actor);
 // fn_8009F028
@@ -2270,7 +2278,6 @@ static inline void StreamWriteTag(NeoAgentStream* s, const char* name)
 
 int AINeoAgentSaveLoad(NeoAgentStream* s)
 {
-    typedef int (*ReadChunkFn)(void*, void*, int, int);
     NeoAgentSaveHeader* hdr;
     NeoAgentRecord* rec;
     NeoAgent* agent;
@@ -2308,7 +2315,7 @@ int AINeoAgentSaveLoad(NeoAgentStream* s)
         }
         chunk = StreamTake(s, 0x34);
         limit = 1000;
-        if (((ReadChunkFn)&fn_800A2DE8)(chunk, &limit, 0, 0) == 0) {
+        if (fn_800A2DE8((AgentSpawn*)chunk, &limit, 0, 0) == 0) {
             return 1;
         }
     }
@@ -2526,104 +2533,62 @@ int AINeoAgentSaveWrite(NeoAgentStream* s)
     return 1;
 }
 
-// Definition record of one AI agent as it arrives from the agent table.
-// The three angles at 0x18 are single-precision floats; the 0x10-byte tail at
-// 0x24 is copied verbatim into the runtime slot.
-struct NeoAgentDef {
-    int unk00;
-    int unk04;
-    int unk08;
-    int unk0c;
-    int unk10;
-    int unk14;
-    float f18;
-    float f1c;
-    float f20;
-    unsigned char ext[0x10];
-};
-
-// Per-slot save record kept for every dynamically allocated agent.
-struct NeoAgentSlot {
-    int unk00;
-    int unk04;
-    int unk08;
-    int unk0c;
-    int unk10;
-    int unk14;
-    float f18;
-    float f1c;
-    float f20;
-    unsigned char ext[0x10];
-};
-
-// Allocates a dynamic agent slot for the definition record `def`, fills the
-// per-slot save record and hands the new agent to the agent system.  `time`
-// (when given) overrides the agent's timestamp.  Returns the agent's 24-bit
-// handle when it is in the "active" state, or -1.
-// fn_800A2DE8
-extern "C" int fn_800A2DE8(int* def, unsigned int* time)
+// The definition with the given name hash, or 0.
+static inline AgentTemplate* AgentFindDef(unsigned long key)
 {
-    NeoAgentDef* record;
-    NeoAgentSlot* slot;
-    NeoAgent* agent;
-    unsigned char* table;
-    unsigned int state;
-    int slotId;
-    int found;
-    int i;
-
-    if (def == 0) {
-        return 0xFFFFFFFF;
-    }
-    record = (NeoAgentDef*)def;
-
-    table = lbl_804D47D4;
-    found = 0;
-    for (i = 0; i < lbl_804D47CC; i++) {
-        if (record->unk00 == *(int*)table) {
-            found = 1;
-            break;
+    for (int i = 0; i < lbl_804D47CC; i++) {
+        if (key == ((AgentTemplate*)lbl_804D47D4)[i].key) {
+            return &((AgentTemplate*)lbl_804D47D4)[i];
         }
-        table += 0x178;
     }
-    if (!found) {
-        return 0xFFFFFFFF;
+    return 0;
+}
+
+static inline void AgentSetHealth(AgentSlot* agent, int* health)
+{
+    if (agent != 0 && health != 0) {
+        agent->f904 = *health;
+    }
+}
+
+// Allocates a dynamic agent slot, keeps a copy of the spawn record and sets the agent up from it.
+// `health` (when given) replaces the definition's. Returns the agent's handle, or -1.
+extern "C" int fn_800A2DE8(AgentSpawn* spawn, int* health, int unused1, int unused2)
+{
+    if (spawn == 0) {
+        return -1;
+    }
+    if (AgentFindDef(spawn->key) == 0) {
+        return -1;
     }
 
-    slotId = BitsetFirstClear((unsigned long*)lbl_804D47E0, 1, 0x10);
-    if (slotId == -1) {
-        return 0xFFFFFFFF;
+    int slot = BitsetFirstClear((unsigned long*)lbl_804D47E0, 1, 0x10);
+    if (slot == -1) {
+        return -1;
     }
-    gNeoAgentDynamicCount += 1;
-    lbl_804D47E0[slotId / 32] |= 1 << (slotId & 31);
+    gNeoAgentDynamicCount++;
+    BitSet(lbl_804D47E0, slot);
 
-    slot = (NeoAgentSlot*)(lbl_804490AC + slotId * 0x34);
-    slot->unk00 = record->unk00;
-    slot->unk04 = record->unk04;
-    slot->unk08 = record->unk08;
-    slot->unk0c = record->unk0c;
-    slot->f18 = record->f18;
-    slot->f1c = record->f1c;
-    slot->f20 = record->f20;
-    fn_8016D68C(slot->ext, record->ext);
-    ((void (*)(int, void*))fn_800A6198)(gNeoAgentExtraCount + slotId, slot);
+    AgentSpawn* copy = &lbl_804490AC[slot];
+    copy->flags = spawn->flags;
+    copy->f04 = spawn->f04;
+    copy->f0C = spawn->f0C;
+    copy->key = spawn->key;
+    copy->pos.x = spawn->pos.x;
+    copy->pos.y = spawn->pos.y;
+    copy->pos.z = spawn->pos.z;
+    fn_8016D68C(&copy->rot, &spawn->rot);
+    fn_800A6198(gNeoAgentExtraCount + slot, copy);
 
-    agent = (NeoAgent*)((unsigned char*)lbl_804D47D0 +
-                        (gNeoAgentExtraCount + slotId) * 0x928);
-    if (time != 0) {
-        agent->f904 = (float)*time;
+    if (health != 0) {
+        AgentSetHealth(&lbl_804D47D0[gNeoAgentExtraCount + slot], health);
     }
 
-    // Only agents whose handle is in the "active" state (0x13) and still live
-    // are reported back to the caller.
-    state = *(unsigned int*)((unsigned char*)agent + 0x38);
-    if ((state >> 24) != 0x13) {
-        return 0xFFFFFFFF;
+    AgentSlot* agent = &lbl_804D47D0[gNeoAgentExtraCount + slot];
+    if (fn_800A1F94(AgentLiveId(agent))) {
+        return AgentLiveId(agent);
     }
-    if (!fn_800A1F94(state & 0xFFFFFF)) {
-        return 0xFFFFFFFF;
-    }
-    return state;
+    return -1;
 }
 
 void BitClear(unsigned long* set, int bit);
@@ -2658,7 +2623,7 @@ void ActorPlayAnim(int id, unsigned long anim, int flag);
 // fn_800A3210
 extern "C" int fn_800A3210(NeoAgent* agent)
 {
-    NeoAgentDef def;
+    AgentSpawn def;
     NeoAgent* dst;
     unsigned int id;
     int handle;
@@ -2674,11 +2639,11 @@ extern "C" int fn_800A3210(NeoAgent* agent)
         (*(int*)((char*)agent + 0x8F8) == 4 ||
          *(int*)((char*)agent + 0x8F8) == 6)) {
         memset(&def, 0, 0x34);
-        def.unk00 = *(int*)(*(int**)((char*)agent + 0xC8));
-        def.f18 = *(float*)((char*)agent + 0x84);
-        def.f1c = *(float*)((char*)agent + 0x88);
-        def.f20 = *(float*)((char*)agent + 0x8C);
-        handle = fn_800A2DE8((int*)&def, 0);
+        def.key = *(int*)(*(int**)((char*)agent + 0xC8));
+        def.pos.x = *(float*)((char*)agent + 0x84);
+        def.pos.y = *(float*)((char*)agent + 0x88);
+        def.pos.z = *(float*)((char*)agent + 0x8C);
+        handle = fn_800A2DE8(&def, 0, 0, 0);
         if (handle != -1) {
             id = (unsigned int)handle & 0xFFFFFF;
             dst = fn_800A1F94((int)id)
@@ -3946,11 +3911,11 @@ extern "C" void fn_800A6054(int type, unsigned char* data, int size)
                 size -= lbl_804D47CC * sizeof(AINeoAgentDef);
                 FileFlushBuffer(lbl_804D47D4, lbl_804D47CC * sizeof(AINeoAgentDef));
                 valid = false;
-                if (size > 0 && gNeoAgentDynamicCount * sizeof(NeoAgentSlot) > 0) {
+                if (size > 0 && gNeoAgentDynamicCount * sizeof(AgentSpawn) > 0) {
                     valid = true;
                 }
                 lbl_804D47D8 = valid ? (int)data : 0;
-                FileFlushBuffer((void*)lbl_804D47D8, gNeoAgentDynamicCount * sizeof(NeoAgentSlot));
+                FileFlushBuffer((void*)lbl_804D47D8, gNeoAgentDynamicCount * sizeof(AgentSpawn));
             }
         }
     }
