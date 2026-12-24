@@ -511,11 +511,40 @@ int HostRideEffectMsgHandler(int msg, void* data)
 
 extern "C" int fn_802A1D04();
 extern "C" int fn_8020B97C(Actor* player);
-// Called with two and with three arguments in this unit.
-extern "C" int fn_80162610(void* obj, void* target, ...);
+// Calls the behaviour's handler; the message argument is passed through.
+extern "C" int fn_80162610(void* obj, void* target, int msg);
 Actor* GetPlayer();
 void ConditionUpdateBit(void* cond, int bit, int value);
 void ConditionSetBit(void* cond, int bit, int value);
+
+static inline int HostMin(int a, int b)
+{
+    return (a > b) ? b : a;
+}
+
+// Drains up to 20 points of pending damage and clears the hurt conditions once none is left. The flinch enter
+// runs it on a copied actor register (mr r27,r28) and reloads the behaviour, then jumps to the common
+// return: an inline. The hit message
+// handler has the same block with its own early return.
+static inline void HostDrainDamage(HostActor* actor)
+{
+    HostBehaviour* beh = actor->beh;
+
+    if (fn_802A1D04() == 0 && fn_8020B97C(GetPlayer()) != 0) {
+        return;
+    }
+    if (beh->unk31 != 0) {
+        int step = HostMin(beh->unk31, 20);
+
+        beh->unk31 -= step;
+        fn_80162610(actor, actor->unk894, 0xF829DB93);
+    }
+    if (beh->unk31 == 0) {
+        ConditionUpdateBit(actor->cond, 3, 0);
+        ConditionUpdateBit(actor->cond, 0, 0);
+        ConditionSetBit(actor->cond, 5, 1);
+    }
+}
 
 // Hit/damage message handler of the host-ride actor (descriptive name).
 int HostRideHitMsgHandler(int msg, void* data)
@@ -525,27 +554,26 @@ int HostRideHitMsgHandler(int msg, void* data)
 
     switch (msg) {
     case 0x1B83833F:
-        fn_80162610(actor, actor->unk894);
+        fn_80162610(actor, actor->unk894, 0x1B83833F);
         lbl_803BEB88[beh->state].check(actor, beh->unk14);
         lbl_803BEB88[beh->unk14].enter(actor);
         break;
     case 0x20EE36:
-    case (int)0xF82ADB93:
+    case (int)0xF829DB93:
         if (fn_802A1D04() == 0 && fn_8020B97C(GetPlayer()) != 0) {
             return 1;
         }
         if (beh->unk31 != 0) {
-            u8 step = (beh->unk31 > 20) ? 20 : beh->unk31;
+            int step = HostMin(beh->unk31, 20);
 
-            beh->unk31 = beh->unk31 - step;
-            fn_80162610(actor, actor->unk894, 0xF82ADB93);
+            beh->unk31 -= step;
+            fn_80162610(actor, actor->unk894, 0xF829DB93);
         }
-        if (beh->unk31 != 0) {
-            return 1;
+        if (beh->unk31 == 0) {
+            ConditionUpdateBit(actor->cond, 3, 0);
+            ConditionUpdateBit(actor->cond, 0, 0);
+            ConditionSetBit(actor->cond, 5, 1);
         }
-        ConditionUpdateBit(actor->cond, 3, 0);
-        ConditionUpdateBit(actor->cond, 0, 0);
-        ConditionSetBit(actor->cond, 5, 1);
         break;
     case 0x04A5C9FC:
     case 0x239807:
@@ -1068,7 +1096,6 @@ int HostBehaviourEnterFlinchState(void* actorArg)
     int count;
     int oldAnim;
     HostAssetSet* set;
-    HostBehaviour* beh3;
 
     beh = actor->beh;
     if (beh->state != 8) {
@@ -1108,23 +1135,7 @@ int HostBehaviourEnterFlinchState(void* actorArg)
         fn_8016EEF4(beh->unk28);
         beh->unk28 = -1;
     }
-    beh3 = actor->beh;
-    if (fn_802A1D04() == 0) {
-        if (fn_8020B97C(GetPlayer()) != 0) {
-            return 1;
-        }
-    }
-    if (beh3->unk31 != 0) {
-        u8 step = (beh3->unk31 > 20) ? 20 : beh3->unk31;
-
-        beh3->unk31 = beh3->unk31 - step;
-        fn_80162610(actor, actor->unk894, 0xF829DB93);
-    }
-    if (beh3->unk31 == 0) {
-        ConditionUpdateBit(actor->cond, 3, 0);
-        ConditionUpdateBit(actor->cond, 0, 0);
-        ConditionSetBit(actor->cond, 5, 1);
-    }
+    HostDrainDamage(actor);
     return 1;
 }
 
