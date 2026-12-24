@@ -1224,15 +1224,12 @@ void DebugPrintf(const char* fmt, ...)
 {
 }
 //@@end
-// TODO (not drafted yet, 0x354 bytes at 0x8000786C): fn_8000786C
-// TODO (not drafted yet, 0x300 bytes at 0x80007BC0): FileReadSync__FPvPvii
-//@@80007EC0
 extern int lbl_804D4068;
 extern "C" void fn_80008304(void);
 extern "C" void fn_80007F14(void);
-// Polls the drive while idle: runs the disc-error handler when the cover is open and no disc is in.
-void SystemIdle(void)
-{
+// The disc check while idle. Retail has it inside FileReadSync, ahead of SystemIdle's own definition, so it is an
+// inline helper.
+static inline void SystemDiscCheck() {
     int status;
     if (lbl_804D4068 == 0) {
         status = DVDGetDriveStatus();
@@ -1242,7 +1239,79 @@ void SystemIdle(void)
         }
     }
 }
-//@@end
+
+extern OSMutex gDVDMutex;
+
+// Reads from the disc and waits for it, handling disc errors and the reset button meanwhile.
+extern "C" int fn_8000786C(DVDFileInfo* fi, void* dst, int size, int offset) {
+    int status;
+
+    OSLockMutex(&gDVDMutex);
+    DVDGetDriveStatus();
+    fn_80008304();
+    DVDReadAsyncPrio(fi, dst, size, offset, 0, 2);
+    do {
+        status = DVDGetCommandBlockStatus(&fi->cb);
+        switch (status) {
+        case DVD_STATE_FATAL_ERROR:
+        case DVD_STATE_NO_DISK:
+        case DVD_STATE_COVER_OPEN:
+        case DVD_STATE_WRONG_DISK:
+        case DVD_STATE_RETRY:
+            OSUnlockMutex(&gDVDMutex);
+            int done = 0;
+            while (done == 0) {
+                OSYieldThread();
+                status = DVDGetCommandBlockStatus(&fi->cb);
+                switch (status) {
+                case DVD_STATE_FATAL_ERROR:
+                case DVD_STATE_NO_DISK:
+                case DVD_STATE_COVER_OPEN:
+                case DVD_STATE_WRONG_DISK:
+                case DVD_STATE_RETRY:
+                    break;
+                default:
+                    done = 1;
+                    break;
+                }
+            }
+            OSLockMutex(&gDVDMutex);
+            break;
+        }
+        SystemResetPoll();
+    } while (status != 0);
+    OSUnlockMutex(&gDVDMutex);
+    return size;
+}
+
+extern int lbl_804D2588;
+
+// Same wait as fn_8000786C, also running the disc check every pass.
+int FileReadSync(void* file, void* dst, int size, int offset) {
+    int wait = 100000;
+    int status;
+
+    OSLockMutex(&gDVDMutex);
+    DVDGetDriveStatus();
+    fn_80008304();
+    DVDReadAsyncPrio((DVDFileInfo*)file, dst, size, offset, 0, 2);
+    do {
+        status = DVDGetCommandBlockStatus(&((DVDFileInfo*)file)->cb);
+        fn_80008304();
+        SystemDiscCheck();
+        SystemResetPoll();
+        if (wait <= 0) {
+            wait = lbl_804D2588;
+        } else {
+            wait--;
+        }
+    } while (status != 0);
+    OSUnlockMutex(&gDVDMutex);
+    return size;
+}
+
+// Polls the drive while idle: runs the disc-error handler when the cover is open and no disc is in.
+void SystemIdle(void) { SystemDiscCheck(); }
 // TODO (not drafted yet, 0x3F0 bytes at 0x80007F14): fn_80007F14
 // TODO (not drafted yet, 0x48C bytes at 0x80008304): fn_80008304
 // TODO (not drafted yet, 0x158 bytes at 0x800087E8): fn_800087E8
