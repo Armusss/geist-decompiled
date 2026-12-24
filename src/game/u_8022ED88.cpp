@@ -67,14 +67,15 @@ struct Actor {
     float f118;        // 0x118
 };
 
-struct PlayerState {
+// The actor the player is linked to.
+struct LinkObj {
     char pad0[0x38];
-    u32 flags;
+    u32 handle;    // 0x38
 };
 
 struct Player {
     char pad0[0x26E4];
-    PlayerState* state;
+    LinkObj* link;
 };
 
 // Per-bee state (0x28 bytes).
@@ -127,9 +128,16 @@ struct CountMsg {
     char pad0C[0x4];
 };
 
+// Reply of message 0x400: the actor behind a handle (0x20 bytes on the stack in retail).
+struct ActorReply {
+    Actor* actor;     // 0x00
+    char pad04[0x1C]; // 0x04
+};
+
 struct HideMsg {
     int unk0;   // 0x00
     int hide;   // 0x04
+    int unk8[2];
 };
 
 struct TrailDesc {
@@ -261,24 +269,32 @@ int SpinMsg(Actor* a, int msg, void* data, int arg) {
     return ret == -999999 ? 0 : ret;
 }
 
+float __fabsf(float x);
+
 // Number of components whose magnitude is above the float epsilon.
-inline int VecNonZero(Vec3* v) {
-    return (fabs(v->x) > 1.1920929e-7f) + (fabs(v->y) > 1.1920929e-7f) + (fabs(v->z) > 1.1920929e-7f);
+inline int VecNonZero(const Vec3* v) {
+    float az = __fabsf(v->z);
+    float ay = __fabsf(v->y);
+    float ax = __fabsf(v->x);
+
+    return (ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f);
 }
 
-// Normalizes the vector in place; returns the (approximate) length.
-inline float VecNormalize(Vec3* v) {
+// C stand-in for the shared VecNormalize of include/game/vecnorm.h (retail's ps_rsqrte/ps_res asm block), which may
+// only be used once the whole unit flips to Matching: replace this with the include then. With it SwarmUpdate has 7
+// diffs left. Returns the (approximate) length.
+inline float VecNormalize(Vec3* dst, const Vec3* src) {
     double x, y, z, len, inv;
 
-    if (VecNonZero(v) == 0) {
-        v->x = 0.0f;
-        v->y = 0.0f;
-        v->z = 0.0f;
+    if (VecNonZero(src) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
         return 0.0f;
     }
-    x = (double)v->x;
-    y = (double)v->y;
-    z = (double)v->z;
+    x = (double)src->x;
+    y = (double)src->y;
+    z = (double)src->z;
     {
         double xx = x * x;
         double yy = y * y;
@@ -287,9 +303,9 @@ inline float VecNormalize(Vec3* v) {
         len = xx + yy + zz;
     }
     inv = __frsqrte(len);
-    v->x = (float)(x * inv);
-    v->y = (float)(y * inv);
-    v->z = (float)(z * inv);
+    dst->x = (float)(x * inv);
+    dst->y = (float)(y * inv);
+    dst->z = (float)(z * inv);
     return __fres(len);
 }
 
@@ -298,24 +314,61 @@ inline float RandUnit() {
     return (float)rand() / 32767.0f;
 }
 
-void SwarmUpdate(Actor* a, float dt) {
+inline float ClampF(float lo, float v, float hi) {
+    if (v < lo) {
+        return lo;
+    }
+    if (v > hi) {
+        return hi;
+    }
+    return v;
+}
+
+// Shows or hides all the bees of the swarm. Inline: retail repeats the whole block for the two cases and compares the
+// inverted flag as 0/1 with the wanted state.
+inline void SwarmShow(Actor* a, int show) {
     SwarmData* d = (SwarmData*)a->data;
+    Actor** p = (Actor**)d->children.data;
+
+    if (((d->flags & 2) ? 0 : 1) == show) {
+        return;
+    }
+    if (d->flags & 1) {
+        HideMsg m;
+
+        m.hide = show;
+        for (; p != (Actor**)(d->children.data + d->children.size); p++) {
+            SendMsg((*p)->handle, 0xC00, &m);
+        }
+    }
+    if (show) {
+        d->flags &= ~2;
+    } else {
+        d->flags |= 2;
+    }
+}
+
+void SwarmUpdate(Actor* a, float dt) {
     Actor** p;
+    SwarmData* d = (SwarmData*)a->data;
     Actor* child;
+    Actor* player;
     SpinData* cd;
     Vec3 v[3];
+    Vec3 force;
+    float weights[3];
     Vec3 ndelta;
     Vec3 cdir;
     Vec3 euler;
-    Vec3 force;
-    float weights[3];
     float ax, ay, az;
+    float sumX, sumY, sumZ;
     float px, py, pz;
     float cx, cy, cz;
     float dx, dy, dz;
-    float blend;
     float step, accel;
-    float sumX, sumY, sumZ;
+    float blend;
+    float goalX, goalY, goalZ;
+    float newX, newY, newZ;
     float inv, avgX, avgY, avgZ;
     float dist2;
     float t;
@@ -340,28 +393,30 @@ void SwarmUpdate(Actor* a, float dt) {
     }
 
     t = (d->dist - d->blendInner * d->blendInner) / (d->blendOuter * d->blendOuter - d->blendInner * d->blendInner);
-    t = (t < 0.0f) ? 0.0f : ((t > 1.0f) ? 1.0f : t);
+    t = ClampF(0.0f, t, 1.0f);
     blend = d->blendNear * (1.0f - t) + d->blendFar * t;
-
-    d->dist = 0.0f;
-    d->minDist = 3.4028235e38f;
-    d->maxDist = 0.0f;
 
     ax = (float)a->x;
     ay = (float)a->y;
     az = (float)a->z;
+    sumX = 0.0f;
+    sumY = 0.0f;
+    sumZ = 0.0f;
+    d->dist = 0.0f;
+    d->minDist = 3.4028235e38f;
+    d->maxDist = 0.0f;
 
     if (d->flags & 4) {
         px = d->goal.point.x;
         py = d->goal.point.y;
         pz = d->goal.point.z;
     } else if (d->flags & 8) {
-        Actor* target;
+        ActorReply reply;
 
-        if (SendMsg(d->goal.target, 0x400, &target)) {
-            px = (float)target->x;
-            py = (float)target->y;
-            pz = (float)target->z;
+        if (SendMsg(d->goal.target, 0x400, &reply)) {
+            px = (float)reply.actor->x;
+            py = (float)reply.actor->y;
+            pz = (float)reply.actor->z;
         }
     } else {
         px = ax;
@@ -374,9 +429,6 @@ void SwarmUpdate(Actor* a, float dt) {
     dz = az - pz;
     step = 0.001f * dt;
     accel = 0.2f * dt;
-    sumX = 0.0f;
-    sumY = 0.0f;
-    sumZ = 0.0f;
 
     for (p = (Actor**)d->children.data; p != (Actor**)(d->children.data + d->children.size); p++) {
         child = *p;
@@ -392,20 +444,25 @@ void SwarmUpdate(Actor* a, float dt) {
         v[1].x = ax - cx;
         v[1].y = ay - cy;
         v[1].z = az - cz;
-        weights[1] = blend * d->weightCenter *
-                     ((v[1].x * v[1].x + v[1].y * v[1].y + v[1].z * v[1].z) / (d->radius * d->radius));
+        weights[1] = blend * d->weightCenter;
+        dist2 = v[1].x * v[1].x + v[1].y * v[1].y + v[1].z * v[1].z;
+        weights[1] *= dist2 / (d->radius * d->radius);
 
         ndelta.x = dx;
         ndelta.y = dy;
         ndelta.z = dz;
-        cdir.x = cx - px;
-        cdir.y = cy - py;
-        cdir.z = cz - pz;
-        VecNormalize(&ndelta);
-        VecNormalize(&cdir);
+        goalX = cx - px;
+        goalY = cy - py;
+        goalZ = cz - pz;
+        cdir.x = goalX;
+        cdir.y = goalY;
+        cdir.z = goalZ;
+        VecNormalize(&ndelta, &ndelta);
+        VecNormalize(&cdir, &cdir);
 
         if (VecNonZero(&ndelta) != 0) {
-            weights[2] = d->weightAlign * ((ndelta.x * cdir.x + ndelta.y * cdir.y + ndelta.z * cdir.z - d->alignBias) / d->alignBias);
+            weights[2] = d->weightAlign * ((1.0f / d->alignBias) *
+                                           (ndelta.x * cdir.x + ndelta.y * cdir.y + ndelta.z * cdir.z - d->alignBias));
         } else {
             weights[2] = d->weightAlign;
         }
@@ -427,16 +484,17 @@ void SwarmUpdate(Actor* a, float dt) {
         force.y = 0.0f;
         force.z = 0.0f;
         for (i = 0; i < 3; i++) {
-            if (weights[i] > 0.0f && VecNonZero(&v[i]) != 0) {
-                fn_800E1098(&v[i], &v[i], weights[i]);
-                force.x += v[i].x;
-                force.y += v[i].y;
-                force.z += v[i].z;
+            if (weights[i] <= 0.0f || VecNonZero(&v[i]) == 0) {
+                continue;
             }
+            fn_800E1098(&v[i], &v[i], weights[i]);
+            force.x += v[i].x;
+            force.y += v[i].y;
+            force.z += v[i].z;
         }
 
         if (VecNonZero(&force) != 0) {
-            fn_800E1098(&force, &force, d->forceScale * dt * 0.001f);
+            fn_800E1098(&force, &force, 0.001f * (d->forceScale * dt));
         }
         cd->vel.x += force.x;
         cd->vel.y += force.y;
@@ -445,9 +503,15 @@ void SwarmUpdate(Actor* a, float dt) {
             fn_800E1098(&cd->vel, &cd->vel, cd->speed);
         }
 
-        child->x = (int)(cx + cd->vel.x * step);
-        child->y = (int)(cy + cd->vel.y * step);
-        child->z = (int)(cz + cd->vel.z * step);
+        newX = cd->vel.x * step;
+        newY = cd->vel.y * step;
+        newZ = cd->vel.z * step;
+        newX += cx;
+        newY += cy;
+        newZ += cz;
+        child->x = (int)newX;
+        child->y = (int)newY;
+        child->z = (int)newZ;
 
         if (cd->speed > d->targetSpeed) {
             cd->speed -= accel;
@@ -461,27 +525,23 @@ void SwarmUpdate(Actor* a, float dt) {
             }
         }
 
-        dist2 = cdir.x * cdir.x + cdir.y * cdir.y + cdir.z * cdir.z;
-        if (d->minDist > dist2) {
-            d->minDist = dist2;
-        }
-        if (d->maxDist < dist2) {
-            d->maxDist = dist2;
-        }
+        dist2 = goalX * goalX + goalY * goalY + goalZ * goalZ;
+        d->minDist = (d->minDist < dist2) ? d->minDist : dist2;
+        d->maxDist = (d->maxDist > dist2) ? d->maxDist : dist2;
         sumX += cx;
         sumY += cy;
         sumZ += cz;
         d->dist += dist2;
 
         if (d->flags & 8) {
-            Actor* target;
+            ActorReply reply;
 
-            if (SendMsg(d->goal.target, 0x400, &target) && target) {
+            if (SendMsg(d->goal.target, 0x400, &reply) && reply.actor) {
                 float buf[6];
                 Mtx34 mtx;
 
-                fn_8016D864(buf, target->f40);
-                ActorGetMatrix(&mtx, target);
+                fn_8016D864(buf, reply.actor->f40);
+                ActorGetMatrix(&mtx, reply.actor);
             }
         }
 
@@ -504,42 +564,11 @@ void SwarmUpdate(Actor* a, float dt) {
         a->z = (int)avgZ;
     }
 
-    {
-        Actor* player = GetPlayer();
-
-        if (!PlayerInHost(player) || (((Player*)player)->state->flags >> 24) == 1) {
-            SwarmData* w = (SwarmData*)a->data;
-
-            if (w->flags & 2) {
-                if (w->flags & 1) {
-                    HideMsg m;
-                    char* q = w->children.data;
-
-                    m.hide = 1;
-                    while (q != w->children.data + w->children.size) {
-                        SendMsg((*(Actor**)q)->handle, 0xC00, &m);
-                        q += 4;
-                    }
-                }
-                w->flags &= ~2;
-            }
-        } else {
-            SwarmData* w = (SwarmData*)a->data;
-
-            if (!(w->flags & 2)) {
-                if (w->flags & 1) {
-                    HideMsg m;
-                    char* q = w->children.data;
-
-                    m.hide = 0;
-                    while (q != w->children.data + w->children.size) {
-                        SendMsg((*(Actor**)q)->handle, 0xC00, &m);
-                        q += 4;
-                    }
-                }
-                w->flags |= 2;
-            }
-        }
+    player = GetPlayer();
+    if (PlayerInHost(player) && (int)(((Player*)player)->link->handle >> 24) != 1) {
+        SwarmShow(a, 0);
+    } else {
+        SwarmShow(a, 1);
     }
 }
 

@@ -215,9 +215,9 @@ void fn_8016D4EC(float* a, float* b);
 void fn_8016D440(float* out, void* st);
 void fn_8016D614(float* a, float* b, float* c);
 int fn_800A1BC8(int a, int b, u32 key, int c, int d);
-void fn_8008F230(float f, int anim, int a, int b);
-void fn_80090974(float f, int anim, int a, int b, int c, void* fn, void* arg);
-void fn_8008F4F0(float f, int anim, int a);
+void fn_8008F230(int anim, int a, int b, float f);
+void fn_80090974(int anim, int a, int b, float f, int c, void* fn, void* arg);
+void fn_8008F4F0(int anim, int a, float f);
 void fn_800A0EF0(Mtx34* out, Node* n);
 int fn_8008E7D0(int a);
 void fn_800B3164(Actor* a, int b, int c);
@@ -1289,10 +1289,10 @@ void HostDriveAnimate(Actor* a) {
 
                     b->leanSide = side;
                     anim = fn_800A1BC8(a->type->boneA, a->type->boneB, lbl_803C2AA8[b->state].key, side, 0);
-                    fn_8008F230(0.0f, a->anim, 1, 0);
-                    fn_80090974(1.0f, a->anim, 1, anim, 1, 0, 0);
+                    fn_8008F230(a->anim, 1, 0, 0.0f);
+                    fn_80090974(a->anim, 1, anim, 1.0f, 1, 0, 0);
                 }
-                fn_8008F4F0(ClampF(__fabsf(b->lean) / 30.0f, 0.0f, 1.0f), a->anim, 1);
+                fn_8008F4F0(a->anim, 1, ClampF(__fabsf(b->lean) / 30.0f, 0.0f, 1.0f));
             }
             Vec3Set(euler, a->spin, 0.0f, 0.0f);
             EulerNormalize(euler, euler);
@@ -1421,15 +1421,15 @@ void HostDriveSetAnim(Actor* a) {
     if (fn_8008E7D0(anim) != 0) {
         ConditionSetBit(a->st, 0x1C, 0);
         if (HasCondition(a->st, 0xE) == 0 && anim != b->anim) {
-            fn_8008F230(150.0f, a->anim, 0, 1);
+            fn_8008F230(a->anim, 0, 1, 150.0f);
         } else {
-            fn_8008F230(0.0f, a->anim, 0, 0);
+            fn_8008F230(a->anim, 0, 0, 0.0f);
             ConditionSetBit(a->st, 0xE, 0);
         }
-        fn_80090974(1.0f, a->anim, 0, anim, 9, (void*)lbl_803C2AA8[b->state].onAnim, a);
-        fn_8008F230(0.0f, a->anim, 1, 0);
-        fn_80090974(1.0f, a->anim, 1, anim2, 1, 0, 0);
-        fn_8008F4F0(blend, a->anim, 1);
+        fn_80090974(a->anim, 0, anim, 1.0f, 9, (void*)lbl_803C2AA8[b->state].onAnim, a);
+        fn_8008F230(a->anim, 1, 0, 0.0f);
+        fn_80090974(a->anim, 1, anim2, 1.0f, 1, 0, 0);
+        fn_8008F4F0(a->anim, 1, blend);
         b->anim = anim;
         b->leanSide = side;
     }

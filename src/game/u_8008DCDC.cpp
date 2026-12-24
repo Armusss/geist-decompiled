@@ -9,7 +9,7 @@
 // - BufferDestroy<AnimItem> (0x80093BCC, empty destructor loop over 0x5C-byte records, no data) is the partner of fn_80093B3C (the
 //   constructor loop, which reads this pool's 0.0f) and is called from Append (0x80093AC4), so it stays here.
 // G4 note: fn_80092E88 has the GC/2.0 pre-stwu load fingerprint (lwz r6,0x24(r3) / lfs before stwu); the file
-// stays on GC/1.3.2 (per-file compiler changes need the user's approval).
+// is built with GC/2.0 (approved by the user).
 // Names are descriptive guesses; unmatched against retail unless noted.
 
 typedef unsigned char u8;
@@ -87,6 +87,10 @@ struct AnimTable {
     int count;                // 0x08
     AnimEntry* entries;       // 0x0C
 };
+
+// Debug listing strings (unreferenced in the DOL; kept for their slots at the start of this file's pool,
+// 0x803440B8).
+static const char* sAnimDebugText[] = {"%d:\n", "%s\n", "[ANISTREAM.]"};
 
 extern AnimTable* lbl_804D4718;
 extern int lbl_804D4720;
@@ -191,17 +195,23 @@ void GunStateAbort8017BB98(void* p);       // 0x8017BB98
 extern "C" void fn_80091BF4(AnimItem* item);
 void Fn8008E33C(int set, int index, float t);
 
-// Record index of a set, growing the record array up to it. Retail has this block four times in fn_8008DE4C.
-static inline void AnimRecordsResize(AnimRecordArray* items, int count) {
-    items->Resize(count);
-}
+// Clip tests. Retail repeats these blocks, each with its own null and range check of the table, in most functions
+// of the file (e.g. both in a row in fn_8008E5CC); an inline function would leave a flag test, so they were macros.
+#define ANIM_VALID(t, i) ((t) != 0 && (i) >= 0 && (i) < (t)->count)
+// Whether the clip has any key frames, tracks or events.
+#define ANIM_HAS_CONTENT(t, i) \
+    (ANIM_VALID(t, i) && (((t)->entries[i].unk40 != 0 && (t)->entries[i].unk42 != 0) || (t)->entries[i].unk44 != 0 || \
+                          (t)->entries[i].unk46 != 0 || (t)->entries[i].unk48 != 0))
 
+// Record index of a set, growing the record array up to it. Retail has this block four times in fn_8008DE4C.
 static inline AnimItem* AnimRecSetItem(AnimRecSet* r, int index) {
     if (index < 0) {
         return 0;
     }
     if (index >= r->items.Count()) {
-        AnimRecordsResize(&r->items, index + 1);
+        AnimRecordArray* items = &r->items;   // retail keeps this pointer in a register over the resize only
+
+        items->Resize(index + 1);
         if (index >= r->items.Count()) {
             return 0;
         }
@@ -210,55 +220,67 @@ static inline AnimItem* AnimRecSetItem(AnimRecSet* r, int index) {
 }
 
 static inline AnimItem* AnimItemGet(int set, int index) {
-    if (set >= 0 && set < 300) {
-        AnimRecSet* r = &lbl_804D4724[set];
-        if (r->active != 0) {
-            return AnimRecSetItem(r, index);
-        }
+    if (set >= 0 && set < 300 && lbl_804D4724[set].active != 0) {
+        return AnimRecSetItem(&lbl_804D4724[set], index);
     }
     return 0;
 }
 
 static inline void AnimItemReset(int set, int index) {
-    AnimItem* item = AnimItemGet(set, index);
-    if (item != 0) {
-        item->state = 0;
-        item->request.anim = -1;
-        item->next.anim = -1;
-        item->prev.anim = -1;
-        item->cur.anim = -1;
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item != 0) {
+                item->state = 0;
+                item->request.anim = -1;
+                item->next.anim = -1;
+                item->prev.anim = -1;
+                item->cur.anim = -1;
+            }
+        }
+    }
+}
+
+// Ends record index of set `set` (state 1 -> 2). Retail has this block in fn_8008DE4C and as Fn800901AC.
+static inline void AnimItemEnd(int set, int index) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item != 0) {
+                if (item->state == 1) {
+                    item->state = 2;
+                }
+            }
+        }
     }
 }
 
 // Queues anim on record index of set `set` if the clip has frames. speed, callback, msg and owner are stored with
 // the request.
-static inline int AnimItemSetNext(int set, int index, int anim, int flags, float speed, AnimEventFn callback, int msg,
+static inline int AnimItemSetNext(int set, int index, int anim, float speed, int flags, AnimEventFn callback, int msg,
                                   void* owner) {
     if (set >= 0 && set < 300) {
-        AnimRecSet* r = &lbl_804D4724[set];
-        if (r->active != 0 && lbl_804D4718 != 0 && anim >= 0 && anim < lbl_804D4718->count) {
-            AnimTable* t = lbl_804D4718;
-            if (t != 0 && anim >= 0 && anim < t->count) {
-                if ((t->entries[anim].unk40 != 0 && t->entries[anim].unk42 != 0) || t->entries[anim].unk44 != 0 ||
-                    t->entries[anim].unk46 != 0 || t->entries[anim].unk48 != 0) {
-                    AnimItem* item = AnimItemGet(set, index);
-                    if (item == 0) {
-                        return 0;
-                    }
-                    int stored = flags;
-                    if (flags & 0x10000) {
-                        stored &= ~0x10000;
-                    }
-                    item->next.anim = anim;
-                    item->next.flags = stored;
-                    item->next.speed = speed;
-                    item->next.callback = callback;
-                    item->next.msgTarget = msg;
-                    item->next.owner = owner;
-                    r->unk04 = 0;
-                    return 1;
-                }
+        if (lbl_804D4724[set].active != 0 && ANIM_VALID(lbl_804D4718, anim) && ANIM_HAS_CONTENT(lbl_804D4718, anim)) {
+            AnimRecSet* r = &lbl_804D4724[set];
+            int stored;
+            AnimItem* item = AnimItemGet(set, index);
+            if (item == 0) {
+                return 0;
             }
+            stored = flags;
+            if (flags & 0x10000) {
+                stored &= ~0x10000;
+            }
+            item->next.anim = anim;
+            item->next.flags = stored;
+            item->next.speed = speed;
+            item->next.callback = callback;
+            item->next.msgTarget = msg;
+            item->next.owner = owner;
+            r->unk04 = 0;
+            return 1;
         }
     }
     return 0;
@@ -273,14 +295,11 @@ void fn_8008DE4C(int set, int index, int anim, int flags) {
             if (item != 0) {
                 if (anim != -1) {
                     AnimItemReset(set, index);
-                    AnimItemSetNext(set, index, anim, flags, 0.0f, 0, -1, 0);
+                    AnimItemSetNext(set, index, anim, 0.0f, flags, 0, -1, 0);
                     fn_80091BF4(item);
                 }
                 Fn8008E33C(set, index, 0.0f);
-                AnimItem* started = AnimItemGet(set, index);
-                if (started != 0 && started->state == 1) {
-                    started->state = 2;
-                }
+                AnimItemEnd(set, index);
             }
         }
     }
@@ -325,25 +344,21 @@ void Fn8008E33C(int set, int index, float t) {
         if (r->active != 0) {
             AnimItem* item = AnimItemGet(set, index);
             if (item != 0) {
+                AnimEntry* e;
                 int anim = item->request.anim;
-                if (lbl_804D4718 != 0 && anim >= 0 && anim < lbl_804D4718->count) {
-                    AnimEntry* e = &lbl_804D4718->entries[anim];
-                    if (e->type == 1 && e->data != 0) {
-                        AnimTable* table = lbl_804D4718;
-                        if (table != 0 && anim >= 0 && anim < table->count) {
-                            if ((e->unk40 != 0 && e->unk42 != 0) || table->entries[anim].unk44 != 0 ||
-                                table->entries[anim].unk46 != 0 || table->entries[anim].unk48 != 0) {
-                                float frac = ClampF(t, 0.0f, 1.0f);
-                                float time = ClampF(e->unk1C * frac, 0.0f, e->unk1C);
-                                item->prev.anim = -1;
-                                item->unk04.z = 0.0f;
-                                item->cur.anim = anim;
-                                item->cur.prevTime = time;
-                                item->cur.time = time;
-                                fn_80091E60(&item->cur, r->owner, r->unk08);
-                                r->unk04 = 0;
-                            }
-                        }
+                if (ANIM_VALID(lbl_804D4718, anim)) {
+                    e = &lbl_804D4718->entries[anim];
+                    if (e->type == 1 && e->data != 0 && ANIM_HAS_CONTENT(lbl_804D4718, anim)) {
+                        float frac = ClampF(t, 0.0f, 1.0f);
+                        float time = e->unk1C * frac;
+                        time = ClampF(time, 0.0f, e->unk1C);
+                        item->prev.anim = -1;
+                        item->unk04.z = 0.0f;
+                        item->cur.anim = anim;
+                        item->cur.prevTime = time;
+                        item->cur.time = time;
+                        fn_80091E60(&item->cur, r->owner, r->unk08);
+                        r->unk04 = 0;
                     }
                 }
             }
@@ -361,17 +376,12 @@ float fn_8008E5CC(int set, int index) {
             if (item == 0) {
                 return 0.0f;
             }
+            AnimEntry* e;
             int anim = item->request.anim;
-            if (lbl_804D4718 != 0 && anim >= 0 && anim < lbl_804D4718->count) {
-                AnimEntry* e = &lbl_804D4718->entries[anim];
-                if (e->type == 1 && e->data != 0) {
-                    AnimTable* table = lbl_804D4718;
-                    if (table != 0 && anim >= 0 && anim < table->count) {
-                        if ((e->unk40 != 0 && e->unk42 != 0) || table->entries[anim].unk44 != 0 ||
-                            table->entries[anim].unk46 != 0 || table->entries[anim].unk48 != 0) {
-                            return item->cur.time / (float)e->unk1C;
-                        }
-                    }
+            if (ANIM_VALID(lbl_804D4718, anim)) {
+                e = &lbl_804D4718->entries[anim];
+                if (e->type == 1 && e->data != 0 && ANIM_HAS_CONTENT(lbl_804D4718, anim)) {
+                    return item->cur.time / (float)e->unk1C;
                 }
             }
         }
@@ -409,8 +419,8 @@ void fn_8008E824(int set, int index, float speed) {
 extern "C" int fn_8008E964(int set);
 int fn_8008E964(int set) {
     if (set >= 0 && set < 300) {
-        AnimRecSet* r = &lbl_804D4724[set];
-        if (r->active != 0) {
+        if (lbl_804D4724[set].active != 0) {
+            AnimRecSet* r = &lbl_804D4724[set];
             for (u32 i = 0; i < r->items.Count(); i++) {
                 AnimItem* item = &r->items[i];
                 AnimTable* t = lbl_804D4718;
@@ -472,10 +482,31 @@ struct AnimBonePose {
     Vec3 pos;                 // 0x10
 };
 
-// One bit per bone: whether the rotation / position was already written by an earlier track.
+// One bit per bone.
+struct AnimBoneBits {
+    u32 bits[8];
+
+    void Clear() {
+        for (int k = 0; k < 8; k++) bits[k] = 0;
+    }
+    int Test(int bone) const { return (1 << (bone & 0x1F)) & bits[bone / 32]; }
+    void Set(int bone) { bits[bone / 32] |= 1 << (bone & 0x1F); }
+    // Returns whether the bit was already set, and sets it.
+    int TestSet(int bone) {
+        int word = bone / 32;
+        int shift = bone & 0x1F;
+        if (bits[word] & (1 << shift)) {
+            return 1;
+        }
+        bits[word] |= 1 << shift;
+        return 0;
+    }
+};
+
+// Whether the rotation / position of each bone was already written by an earlier track.
 struct AnimMask {
-    u32 rot[8];
-    u32 pos[8];
+    AnimBoneBits rot;         // 0x00
+    AnimBoneBits pos;         // 0x20
 };
 
 extern "C" void fn_8008FBD8(AnimTrack* track, const u8* map, AnimBonePose* pose, AnimMask* mask, float weight);
@@ -593,8 +624,8 @@ void fn_8008F230(int set, int index, int blend, float time) {
 extern "C" int fn_8008F378(int set);
 int fn_8008F378(int set) {
     if (set >= 0 && set < 300) {
-        AnimRecSet* r = &lbl_804D4724[set];
-        if (r->active != 0) {
+        if (lbl_804D4724[set].active != 0) {
+            AnimRecSet* r = &lbl_804D4724[set];
             float value = r->unk10;
             r->unk10 = 0.0f;
             AnimItemReset(set, 0);
@@ -626,45 +657,50 @@ void fn_8008F4F0(int set, int index, float weight) {
 extern "C" int fn_8008F8C4(AnimItem* item, const u8* map, AnimBonePose* pose, AnimMask* mask);
 extern "C" void C_QUATSlerp(const Quat* p, const Quat* q, Quat* r, float t);
 
+static inline void AnimPoseCopy(AnimBonePose* src, AnimBonePose* dst, AnimMask* mask, int count) {
+    for (int b = 0; b < count; src++, dst++, b++) {
+        if (mask->rot.Test(b)) {
+            dst->rot.x = src->rot.x;
+            dst->rot.y = src->rot.y;
+            dst->rot.z = src->rot.z;
+            dst->rot.w = src->rot.w;
+        }
+        if (mask->pos.Test(b)) {
+            dst->pos.x = src->pos.x;
+            dst->pos.y = src->pos.y;
+            dst->pos.z = src->pos.z;
+        }
+    }
+}
+
 // Poses count bones of record set `set`: every record's clips are sampled and blended over bones by its weight.
 void AnimApply(int set, char* bones, int map, int count) {
+    AnimBonePose* dst;
+    AnimBonePose* src;
+    AnimRecSet* r;
+    int b;
     AnimBonePose* pose = (AnimBonePose*)ScratchAAlloc(254 * sizeof(AnimBonePose));
     if (set >= 0 && set < 300) {
-        AnimRecSet* r = &lbl_804D4724[set];
+        r = &lbl_804D4724[set];
         if (r->active != 0) {
             for (u32 i = 0; i < r->items.Count(); i++) {
                 AnimMask mask;
-                int k;
-                for (k = 0; k < 8; k++) mask.rot[k] = 0;
-                for (k = 0; k < 8; k++) mask.pos[k] = 0;
+                mask.rot.Clear();
+                mask.pos.Clear();
                 if (fn_8008F8C4(&r->items[i], (const u8*)map, pose, &mask) != 0) {
                     float weight = r->items[i].unk58;
                     if (weight > 0.0f) {
                         if (weight >= 1.0f) {
-                            AnimBonePose* src = pose;
-                            AnimBonePose* dst = (AnimBonePose*)bones;
-                            for (int b = 0; b < count; src++, dst++, b++) {
-                                if ((1 << (b & 0x1F)) & mask.rot[b / 32]) {
-                                    dst->rot.x = src->rot.x;
-                                    dst->rot.y = src->rot.y;
-                                    dst->rot.z = src->rot.z;
-                                    dst->rot.w = src->rot.w;
-                                }
-                                if ((1 << (b & 0x1F)) & mask.pos[b / 32]) {
-                                    dst->pos.x = src->pos.x;
-                                    dst->pos.y = src->pos.y;
-                                    dst->pos.z = src->pos.z;
-                                }
-                            }
+                            AnimPoseCopy(pose, (AnimBonePose*)bones, &mask, count);
                         } else {
                             float inv = 1.0f - weight;
-                            AnimBonePose* dst = (AnimBonePose*)bones;
-                            AnimBonePose* src = pose;
-                            for (int b = 0; b < count; dst++, src++, b++) {
-                                if ((1 << (b & 0x1F)) & mask.rot[b / 32]) {
+                            dst = (AnimBonePose*)bones;
+                            src = pose;
+                            for (b = 0; b < count; dst++, src++, b++) {
+                                if (mask.rot.Test(b)) {
                                     C_QUATSlerp(&dst->rot, &src->rot, &dst->rot, weight);
                                 }
-                                if ((1 << (b & 0x1F)) & mask.pos[b / 32]) {
+                                if (mask.pos.Test(b)) {
                                     dst->pos.x = dst->pos.x * inv + src->pos.x * weight;
                                     dst->pos.y = dst->pos.y * inv + src->pos.y * weight;
                                     dst->pos.z = dst->pos.z * inv + src->pos.z * weight;
@@ -726,94 +762,83 @@ int fn_8008F8C4(AnimItem* item, const u8* map, AnimBonePose* pose, AnimMask* mas
 
 extern "C" void fn_800929C0(AnimEntry* e, int track, Quat* out, float t);
 
-// Returns whether the bone's bit was already set, and sets it.
-static inline int AnimMaskTestSet(u32* bits, int word, int shift) {
-    if (bits[word] & (1 << shift)) {
-        return 1;
-    }
-    bits[word] |= 1 << shift;
-    return 0;
-}
-
 // Writes the clip's tracks at track->time into pose (bones mapped by map), blending by weight.
 void fn_8008FBD8(AnimTrack* track, const u8* map, AnimBonePose* pose, AnimMask* mask, float weight) {
     int anim = track->anim;
     AnimTable* t = lbl_804D4718;
     AnimEntry* e = &t->entries[anim];
-    if (t != 0 && anim >= 0 && anim < t->count && e->type == 1) {
-        if (e->data == 0) {
-            return;
-        }
-        float time = track->time;
-        if (weight > 0.0f) {
-            if (weight >= 1.0f) {
-                if (map == 0) {
-                    fn_800929C0(e, 0, &pose->rot, time);
-                    fn_80092E88(e, 0, &pose->pos, time);
-                    mask->rot[0] |= 1;
-                    mask->pos[0] |= 1;
-                } else {
-                    int count = e->unk42;
-                    AnimTrackInfo* info = e->tracks;
-                    for (int i = 0; i < count; info++, i++) {
-                        int index = info->bone;
-                        if (index >= 0) {
-                            int bone = map[index];
-                            if (bone != 0xFF) {
-                                AnimBonePose* p = &pose[bone];
-                                fn_800929C0(e, i, &p->rot, time);
-                                fn_80092E88(e, i, &p->pos, time);
-                                mask->rot[bone / 32] |= 1 << (bone & 0x1F);
-                                mask->pos[bone / 32] |= 1 << (bone & 0x1F);
-                            }
+    if (!(ANIM_VALID(t, anim) && e->type == 1 && e->data != 0)) {
+        return;
+    }
+    float time = track->time;
+    if (weight > 0.0f) {
+        if (weight >= 1.0f) {
+            if (map == 0) {
+                fn_800929C0(e, 0, &pose->rot, time);
+                fn_80092E88(e, 0, &pose->pos, time);
+                mask->rot.Set(0);
+                mask->pos.Set(0);
+            } else {
+                int count = e->unk42;
+                AnimTrackInfo* info = e->tracks;
+                for (int i = 0; i < count; info++, i++) {
+                    int index = info->bone;
+                    if (index >= 0) {
+                        int bone = map[index];
+                        if (bone != 0xFF) {
+                            AnimBonePose* p = &pose[bone];
+                            fn_800929C0(e, i, &p->rot, time);
+                            fn_80092E88(e, i, &p->pos, time);
+                            mask->rot.Set(bone);
+                            mask->pos.Set(bone);
                         }
                     }
                 }
-            } else {
-                if (map == 0) {
-                    if (AnimMaskTestSet(mask->rot, 0, 0)) {
-                        Quat rot;
-                        fn_800929C0(e, 0, &rot, time);
-                        C_QUATSlerp(&pose->rot, &rot, &pose->rot, weight);
-                    } else {
-                        fn_800929C0(e, 0, &pose->rot, time);
-                    }
-                    if (AnimMaskTestSet(mask->pos, 0, 0)) {
-                        Vec3 pos;
-                        fn_80092E88(e, 0, &pos, time);
-                        float inv = 1.0f - weight;
-                        pose->pos.x = pose->pos.x * inv + pos.x * weight;
-                        pose->pos.y = pose->pos.y * inv + pos.y * weight;
-                        pose->pos.z = pose->pos.z * inv + pos.z * weight;
-                    } else {
-                        fn_80092E88(e, 0, &pose->pos, time);
-                    }
+            }
+        } else {
+            if (map == 0) {
+                if (mask->rot.TestSet(0)) {
+                    Quat rot;
+                    fn_800929C0(e, 0, &rot, time);
+                    C_QUATSlerp(&pose->rot, &rot, &pose->rot, weight);
                 } else {
+                    fn_800929C0(e, 0, &pose->rot, time);
+                }
+                if (mask->pos.TestSet(0)) {
+                    Vec3 pos;
+                    fn_80092E88(e, 0, &pos, time);
                     float inv = 1.0f - weight;
-                    int count = e->unk42;
-                    AnimTrackInfo* info = e->tracks;
-                    for (int i = 0; i < count; info++, i++) {
-                        int index = info->bone;
-                        if (index >= 0) {
-                            int bone = map[index];
-                            if (bone != 0xFF) {
-                                AnimBonePose* p = &pose[bone];
-                                if (AnimMaskTestSet(mask->rot, bone / 32, bone & 0x1F)) {
-                                    Quat rot;
-                                    fn_800929C0(e, i, &rot, time);
-                                    C_QUATSlerp(&p->rot, &rot, &p->rot, weight);
-                                } else {
-                                    fn_800929C0(e, i, &p->rot, time);
-                                }
-                                if (AnimMaskTestSet(mask->pos, bone / 32, bone & 0x1F)) {
-                                    Vec3 pos;
-                                    fn_80092E88(e, i, &pos, time);
-                                    p->pos.x = p->pos.x * inv + pos.x * weight;
-                                    p->pos.y = p->pos.y * inv + pos.y * weight;
-                                    p->pos.z = p->pos.z * inv + pos.z * weight;
-                                } else {
-                                    fn_80092E88(e, i, &p->pos, time);
-                                }
+                    pose->pos.x = pose->pos.x * inv + pos.x * weight;
+                    pose->pos.y = pose->pos.y * inv + pos.y * weight;
+                    pose->pos.z = pose->pos.z * inv + pos.z * weight;
+                } else {
+                    fn_80092E88(e, 0, &pose->pos, time);
+                }
+            } else {
+                float inv = 1.0f - weight;
+                int count = e->unk42;
+                AnimTrackInfo* info = e->tracks;
+                for (int i = 0; i < count; info++, i++) {
+                    int index = info->bone;
+                    if (index >= 0) {
+                        int bone = map[index];
+                        if (bone != 0xFF) {
+                            AnimBonePose* p = &pose[bone];
+                            if (mask->rot.TestSet(bone)) {
+                                Quat rot;
+                                fn_800929C0(e, i, &rot, time);
+                                C_QUATSlerp(&p->rot, &rot, &p->rot, weight);
+                            } else {
+                                fn_800929C0(e, i, &p->rot, time);
+                            }
+                            if (mask->pos.TestSet(bone)) {
+                                Vec3 pos;
+                                fn_80092E88(e, i, &pos, time);
+                                p->pos.x = p->pos.x * inv + pos.x * weight;
+                                p->pos.y = p->pos.y * inv + pos.y * weight;
+                                p->pos.z = p->pos.z * inv + pos.z * weight;
+                            } else {
+                                fn_80092E88(e, i, &p->pos, time);
                             }
                         }
                     }
@@ -837,38 +862,27 @@ void fn_8008FFFC(int set, int index) {
 }
 extern "C" void fn_80090138(int i);
 void fn_80090138(int i) {
-    int off;
-    AnimRecSet* r;
-    u32 k;
     if (i >= 0 && i < 300) {
-        r = &lbl_804D4724[i];
+        AnimRecSet* r = &lbl_804D4724[i];
         if (r->active != 0) {
-            for (k = 0, off = 0; k < r->items.Count(); k++, off += sizeof(AnimItem)) {
-                if (*(s16*)((u8*)r->items.Begin() + off) == 1) *(s16*)((u8*)r->items.Begin() + off) = 2;
+            for (u32 k = 0; k < r->items.Count(); k++) {
+                if (r->items[k].state == 1) {
+                    r->items[k].state = 2;
+                }
             }
         }
     }
 }
 // Ends record index of set `set` (state 1 -> 2).
 void Fn800901AC(int set, int index) {
-    if (set >= 0 && set < 300) {
-        AnimRecSet* r = &lbl_804D4724[set];
-        if (r->active != 0) {
-            AnimItem* item = AnimItemGet(set, index);
-            if (item != 0) {
-                if (item->state == 1) {
-                    item->state = 2;
-                }
-            }
-        }
-    }
+    AnimItemEnd(set, index);
 }
 // Stops every record of set `set`.
 extern "C" void fn_800902F0(int set);
 void fn_800902F0(int set) {
     if (set >= 0 && set < 300) {
-        AnimRecSet* r = &lbl_804D4724[set];
-        if (r->active != 0) {
+        if (lbl_804D4724[set].active != 0) {
+            AnimRecSet* r = &lbl_804D4724[set];
             for (u32 i = 0; i < r->items.Count(); i++) {
                 if (set >= 0 && set < 300 && lbl_804D4724[set].active != 0) {
                     AnimItem* item = &r->items[i];
@@ -940,19 +954,19 @@ int fn_80090634(int set, int index, AnimEventFn callback, void* owner) {
 // Queues anim on record index of set `set` with a playback speed, a message id and its owner.
 extern "C" int fn_80090778(int set, int index, int anim, int flags, int msg, void* owner, float speed);
 int fn_80090778(int set, int index, int anim, int flags, int msg, void* owner, float speed) {
-    return AnimItemSetNext(set, index, anim, flags, speed, 0, msg, owner);
+    return AnimItemSetNext(set, index, anim, speed, flags, 0, msg, owner);
 }
 
 // Queues anim on record index of set `set` with a playback speed, a callback and its owner.
-extern "C" int fn_80090974(int set, int index, int anim, int flags, AnimEventFn callback, void* owner, float speed);
-int fn_80090974(int set, int index, int anim, int flags, AnimEventFn callback, void* owner, float speed) {
-    return AnimItemSetNext(set, index, anim, flags, speed, callback, -1, owner);
+extern "C" int fn_80090974(int set, int index, int anim, float speed, int flags, AnimEventFn callback, void* owner);
+int fn_80090974(int set, int index, int anim, float speed, int flags, AnimEventFn callback, void* owner) {
+    return AnimItemSetNext(set, index, anim, speed, flags, callback, -1, owner);
 }
 
 // Queues anim on record index of set `set` with a playback speed only.
 extern "C" int fn_80090B74(int set, int index, int anim, int flags, float speed);
 int fn_80090B74(int set, int index, int anim, int flags, float speed) {
-    return AnimItemSetNext(set, index, anim, flags, speed, 0, -1, 0);
+    return AnimItemSetNext(set, index, anim, speed, flags, 0, -1, 0);
 }
 
 // Releases record set i and erases its records.
@@ -971,11 +985,8 @@ void fn_80090D6C(int i) {
     }
 }
 static inline void AnimRecSetResetItems(AnimRecSet* r) {
-    AnimItem* it;
-    u32 k;
-    int off;
-    for (k = 0, off = 0; k < r->items.Count(); k++, off += sizeof(AnimItem)) {
-        it = (AnimItem*)((u8*)r->items.Begin() + off);
+    for (u32 k = 0; k < r->items.Count(); k++) {
+        AnimItem* it = &r->items[k];
         it->state = 0;
         it->request.anim = -1;
         it->next.anim = -1;
@@ -1036,9 +1047,34 @@ struct AnimEndMsg {
     void* owner;              // 0x08
     int id;                   // 0x0C (the record set's unk08)
     int model;                // 0x10 (the record set's owner)
+    int unk14[3];             // 0x14 (not set; message 0xC06 is 0x20 bytes in every other user)
 };
 
+// Sends message 0xC06 for a clip event. Retail loads every value before it fills the message, at each of the three
+// places that send it (an inlined helper's parameters).
+static inline int AnimEventSend(int target, u32 event, void* owner, int id, int model) {
+    AnimEndMsg msg;
+    msg.sender = 0;
+    msg.event = event;
+    msg.owner = owner;
+    msg.id = id;
+    msg.model = model;
+    return SendMsg(target, 0xC06, &msg);
+}
+
 extern "C" void fn_8009180C(AnimRecSet* r, AnimItem* item, Vec3* delta, float t);
+
+// Tells the owner of a request that is about to be replaced. An inlined helper: retail loads both ids before the
+// clip test, though only the message needs them.
+static inline void AnimRequestInterrupted(AnimRequest* request, int id, int model) {
+    if (ANIM_VALID(lbl_804D4718, request->anim)) {
+        if (request->callback != 0) {
+            request->callback(0x35C59BC5, request->owner);
+        } else if (request->msgTarget != -1) {
+            AnimEventSend(request->msgTarget, 0x35C59BC5, request->owner, id, model);
+        }
+    }
+}
 
 // Advances every record of set `set` by t, ending and starting clips; out receives the blended root movement.
 void Fn800910FC(int set, int out, float t) {
@@ -1046,25 +1082,12 @@ void Fn800910FC(int set, int out, float t) {
     float y = 0.0f;
     float z = 0.0f;
     if (set >= 0 && set < 300) {
-        AnimRecSet* r = &lbl_804D4724[set];
-        if (r->active != 0 && !(r->items[0].request.flags & 0x10000)) {
-            for (u32 i = 0; i < r->items.Count(); i++) {
+        if (lbl_804D4724[set].active != 0 && !(lbl_804D4724[set].items[0].request.flags & 0x10000)) {
+            u32 i;
+            AnimRecSet* r = &lbl_804D4724[set];
+            for (i = 0; i < r->items.Count(); i++) {
                 if (lbl_804D4718 != 0 && r->items[i].next.anim >= 0 && r->items[i].next.anim < lbl_804D4718->count) {
-                    int model = r->owner;
-                    int id = r->unk08;
-                    if (lbl_804D4718 != 0 && r->items[i].request.anim >= 0 && r->items[i].request.anim < lbl_804D4718->count) {
-                        if (r->items[i].request.callback != 0) {
-                            r->items[i].request.callback(0x35C59BC5, r->items[i].request.owner);
-                        } else if (r->items[i].request.msgTarget != -1) {
-                            AnimEndMsg msg;
-                            msg.event = 0x35C59BC5;
-                            msg.sender = 0;
-                            msg.owner = r->items[i].request.owner;
-                            msg.id = id;
-                            msg.model = model;
-                            SendMsg(r->items[i].request.msgTarget, 0xC06, &msg);
-                        }
-                    }
+                    AnimRequestInterrupted(&r->items[i].request, r->unk08, r->owner);
                     fn_80091BF4(&r->items[i]);
                 } else {
                     AnimItem* item = &r->items[i];
@@ -1077,24 +1100,27 @@ void Fn800910FC(int set, int out, float t) {
                 }
                 switch (r->items[i].state) {
                 case 1: {
-                    AnimItem* item = &r->items[i];
-                    if (lbl_804D4718 != 0 && item->request.anim >= 0 && item->request.anim < lbl_804D4718->count &&
-                        lbl_804D4718->entries[item->request.anim].type == 1 && lbl_804D4718->entries[item->request.anim].data != 0) {
+                    if (ANIM_VALID(lbl_804D4718, r->items[i].request.anim) &&
+                        lbl_804D4718->entries[r->items[i].request.anim].type == 1 &&
+                        lbl_804D4718->entries[r->items[i].request.anim].data != 0) {
                         r->unk04 = 0;
                         Vec3 delta;
                         fn_8009180C(r, &r->items[i], &delta, t);
                         if (r->items[i].request.flags & 8) {
                             float weight = r->items[i].unk58;
-                            float inv = 1.0f - weight;
-                            x = x * inv + delta.x * weight;
-                            y = y * inv + delta.y * weight;
-                            z = z * inv + delta.z * weight;
+                            x = x * (1.0f - weight) + delta.x * weight;
+                            y = y * (1.0f - weight) + delta.y * weight;
+                            z = z * (1.0f - weight) + delta.z * weight;
                         }
                     } else {
-                        item->state = 3;
+                        r->items[i].state = 3;
                     }
                     break;
                 }
+                case 0:
+                case 2:
+                case 3:
+                    break;
                 }
             }
         }
@@ -1145,9 +1171,8 @@ float fn_800914AC(AnimItem* item, float height) {
             t->entries[item->cur.anim].unk48 != 0) &&
            item->cur.time >= 0.0f && item->cur.time <= (float)t->entries[item->cur.anim].unk1C))) {
         if (t != 0 && item->cur.anim >= 0 && item->cur.anim < t->count) {
-            AnimEntry* e = &t->entries[item->cur.anim];
-            if (e->type == 1) {
-                if (e->data == 0) {
+            if (t->entries[item->cur.anim].type == 1) {
+                if (t->entries[item->cur.anim].data == 0) {
                     return height;
                 }
                 if (item->unk04.z > 0.0f && t != 0 && item->prev.anim >= 0 && item->prev.anim < t->count &&
@@ -1167,7 +1192,7 @@ float fn_800914AC(AnimItem* item, float height) {
                     float ratio = ClampF(item->unk04.z / item->unk04.y, 0.0f, 1.0f);
                     return ratio * prevHeight + (1.0f - ratio) * curHeight;
                 }
-                return fn_800917A0(e, item->cur.time);
+                return fn_800917A0(&t->entries[item->cur.anim], item->cur.time);
             }
         }
     }
@@ -1187,10 +1212,10 @@ extern "C" void fn_80092428(Vec3* out, AnimTrack* track);
 
 // Plays the record forward by t: runs the clip events, ends or chains clips and adds the root movement to delta.
 void fn_8009180C(AnimRecSet* r, AnimItem* item, Vec3* delta, float t) {
+    AnimEntry* e = &lbl_804D4718->entries[item->request.anim];
     delta->x = 0.0f;
     delta->y = 0.0f;
     delta->z = 0.0f;
-    AnimEntry* e = &lbl_804D4718->entries[item->request.anim];
     if (!(lbl_804D4718 != 0 && item->request.anim >= 0 && item->request.anim < lbl_804D4718->count &&
           lbl_804D4718->entries[item->request.anim].type == 1 && lbl_804D4718->entries[item->request.anim].data != 0)) {
         item->state = 3;
@@ -1224,13 +1249,7 @@ void fn_8009180C(AnimRecSet* r, AnimItem* item, Vec3* delta, float t) {
             if (item->request.callback != 0) {
                 item->request.callback(0x1B83833F, item->request.owner);
             } else if (item->request.msgTarget != -1) {
-                AnimEndMsg msg;
-                msg.sender = 0;
-                msg.event = 0x1B83833F;
-                msg.owner = item->request.owner;
-                msg.id = r->unk08;
-                msg.model = r->owner;
-                SendMsg(item->request.msgTarget, 0xC06, &msg);
+                AnimEventSend(item->request.msgTarget, 0x1B83833F, item->request.owner, r->unk08, r->owner);
             }
             r->items[0].request.flags &= ~0x10000;
         }
@@ -1319,6 +1338,7 @@ struct AnimNodeMsg {
     int node;                 // 0x04
     int visible;              // 0x08
     int unk0C;                // 0x0C
+    int unk10[4];             // 0x10 (not set; the frame of fn_80091E60 holds 0x20 bytes, as for message 0xC06)
 };
 
 void ModelNodeSetup(int model, int node, int value, int children);
@@ -1332,44 +1352,47 @@ static inline int AnimKeyAt(AnimEntry* e, float t) {
         return e->unk40 - 1;
     }
     int i;
-    for (i = 0; i < e->unk40 && t > (float)e->data[i].time; i++) {
+    int count = e->unk40;
+    for (i = 0; i < count && t > (float)e->data[i].time; i++) {
     }
     return i - 1;
+}
+
+// Points each key of a clip at its row of node visibilities.
+static inline void AnimEntryLinkVis(AnimEntry* e) {
+    if (e != 0) {
+        int count = e->unk40;
+        if (count > 0) {
+            int off = 0;
+            int numNodes = e->numNodes;
+            for (int i = 0; i < count; i++) {
+                e->data[i].vis = (signed char*)e->visData + off;
+                off += (numNodes + 3) & ~3;
+            }
+        }
+    }
 }
 
 // Applies the node visibility changes of the clip between the track's previous and current frame to model owner;
 // the actor id may override each one through message 0xC02.
 void fn_80091E60(AnimTrack* track, int owner, int id) {
+    AnimNodeMsg msg;
     if (owner != -2 && lbl_804D4718 != 0 && track->anim >= 0 && track->anim < lbl_804D4718->count) {
         AnimTable* t = lbl_804D4718;
-        int anim = track->anim;
-        if (t != 0 && anim >= 0 && anim < t->count && t != 0 && anim >= 0 && anim < t->count &&
-            t->entries[anim].type == 1 && t->entries[anim].data != 0) {
-            AnimEntry* e = &t->entries[anim];
-            if (e != 0) {
-                int count = e->unk40;
-                if (count > 0) {
-                    int off = 0;
-                    int numNodes = e->numNodes;
-                    for (int i = 0; i < count; i++) {
-                        e->data[i].vis = (signed char*)e->visData + off;
-                        off += (numNodes + 3) & ~3;
-                    }
-                }
-            }
+        if (ANIM_VALID(t, track->anim) && ANIM_VALID(t, track->anim) && t->entries[track->anim].type == 1 &&
+            t->entries[track->anim].data != 0) {
+            AnimEntryLinkVis(&t->entries[track->anim]);
         }
         if (0.0f != track->prevTime) {
-            AnimEntry* e = &lbl_804D4718->entries[track->anim];
-            int prevKey = AnimKeyAt(e, track->prevTime);
-            int key = AnimKeyAt(e, track->time);
+            int anim = track->anim;
+            int prevKey = AnimKeyAt(&lbl_804D4718->entries[track->anim], track->prevTime);
+            int key = AnimKeyAt(&lbl_804D4718->entries[track->anim], track->time);
             for (int i = 0; i < lbl_804D4718->entries[anim].numNodes; i++) {
-                AnimEntry* clip = &lbl_804D4718->entries[anim];
-                int visible = clip->data[key].vis[i];
-                int prev = clip->data[prevKey].vis[i];
+                int visible = lbl_804D4718->entries[anim].data[key].vis[i];
+                int prev = lbl_804D4718->entries[anim].data[prevKey].vis[i];
                 if (prev != visible && visible != 0) {
-                    int on = visible != -1;
-                    AnimNodeMsg msg;
-                    msg.node = clip->nodes[i];
+                    int on = visible != -1 ? 1 : 0;
+                    msg.node = lbl_804D4718->entries[anim].nodes[i];
                     msg.visible = on;
                     msg.unk0C = 0;
                     if (SendMsg(id, 0xC02, &msg) == 0) {
@@ -1378,23 +1401,20 @@ void fn_80091E60(AnimTrack* track, int owner, int id) {
                 }
             }
         } else {
-            AnimEntry* e = &lbl_804D4718->entries[track->anim];
-            int key = AnimKeyAt(e, track->time);
+            int anim = track->anim;
+            int key = AnimKeyAt(&lbl_804D4718->entries[track->anim], track->time);
             for (int i = 0; i < lbl_804D4718->entries[anim].numNodes; i++) {
-                AnimEntry* clip = &lbl_804D4718->entries[anim];
-                int visible = clip->data[key].vis[i];
+                int visible = lbl_804D4718->entries[anim].data[key].vis[i];
                 if (visible != 0) {
                     if (visible == -1) {
-                        AnimNodeMsg msg;
-                        msg.node = clip->nodes[i];
+                        msg.node = lbl_804D4718->entries[anim].nodes[i];
                         msg.visible = 0;
                         msg.unk0C = 0;
                         if (SendMsg(id, 0xC02, &msg) == 0) {
                             ModelNodeSetup(owner, lbl_804D4718->entries[anim].nodes[i], 0, 0);
                         }
                     } else if (visible == 1) {
-                        AnimNodeMsg msg;
-                        msg.node = clip->nodes[i];
+                        msg.node = lbl_804D4718->entries[anim].nodes[i];
                         msg.visible = 1;
                         msg.unk0C = 0;
                         if (SendMsg(id, 0xC02, &msg) == 0) {
@@ -1441,6 +1461,9 @@ void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model) {
          t->entries[track->anim].unk48 != 0) &&
         track->time >= 0.0f && track->time <= (float)t->entries[track->anim].unk1C) {
         AnimEntry* e = &t->entries[track->anim];
+        u32 events;
+        int k;
+        u32* name;
         int key;
         int prevKey;
         if (0.0f == track->prevTime) {
@@ -1454,9 +1477,9 @@ void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model) {
             }
         }
         if (request->callback != 0) {
-            for (int k = prevKey + 1; k <= key; k++) {
-                u32 events = lbl_804D4718->entries[track->anim].data[k].events;
-                u32* name = lbl_804D4718->entries[track->anim].eventNames;
+            for (k = prevKey + 1; k <= key; k++) {
+                name = lbl_804D4718->entries[track->anim].eventNames;
+                events = lbl_804D4718->entries[track->anim].data[k].events;
                 for (; events != 0; events >>= 1, name++) {
                     if (events & 1) {
                         if (request->callback(*name, request->owner) == 0) {
@@ -1466,18 +1489,12 @@ void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model) {
                 }
             }
         } else if (request->msgTarget != -1) {
-            for (int k = prevKey + 1; k <= key; k++) {
-                u32 events = lbl_804D4718->entries[track->anim].data[k].events;
-                u32* name = lbl_804D4718->entries[track->anim].eventNames;
+            for (k = prevKey + 1; k <= key; k++) {
+                name = lbl_804D4718->entries[track->anim].eventNames;
+                events = lbl_804D4718->entries[track->anim].data[k].events;
                 for (; events != 0; events >>= 1, name++) {
                     if (events & 1) {
-                        AnimEndMsg msg;
-                        msg.sender = 0;
-                        msg.event = *name;
-                        msg.owner = request->owner;
-                        msg.id = id;
-                        msg.model = model;
-                        if (SendMsg(request->msgTarget, 0xC06, &msg) == 0) {
+                        if (AnimEventSend(request->msgTarget, *name, request->owner, id, model) == 0) {
                             return;
                         }
                     }
@@ -1753,18 +1770,26 @@ int fn_8009352C(AnimEntry* e, u8* data, int size, int unused) {
     e->visData = AnimChunk(data, size, bytes);
     return 1;
 }
+// Finishes every entry's stream. An inlined helper in retail: the loop copies its zero (li r31,0; mr r30,r31) as
+// fn_80093180's loop, inlined after it, does.
+static inline void AnimFinishStreams() {
+    int i;
+    for (i = 0; i < lbl_804D4718->count; i++) {
+        GunStateFinish8017BC5C(&lbl_804D4718->entries[i]);
+    }
+}
+
 // Shuts the animation system down: finishes every stream entry, frees the clips and the record sets.
 extern "C" void fn_80093710();
 void fn_80093710() {
     lbl_804D4720 = 1;
-    for (int i = 0; i < lbl_804D4718->count; i++) {
-        GunStateFinish8017BC5C(&lbl_804D4718->entries[i]);
-    }
+    AnimFinishStreams();
     fn_80093180();
     if (lbl_804D4724 != 0) {
         for (int j = 0; j < 300; j++) {
-            AnimRecordArray* items = &lbl_804D4724[j].items;
-            AnimItem* first = items->Begin();
+            AnimRecSet* r = &lbl_804D4724[j];
+            AnimRecordArray* items = &r->items;
+            AnimItem* first = r->items.Begin();
             AnimItem* last = items->End();
             items->Erase((char*)first, (last - first) * sizeof(AnimItem));
             lbl_804D4724[j].items.~AnimRecordArray();

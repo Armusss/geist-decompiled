@@ -99,11 +99,6 @@ struct TrailTarget {
     char pad28[8];
 };
 
-// Six Vec3 used to place the six death-trail particles.
-struct TrailVecs {
-    float f[18];
-};
-
 // The actor spawned for the death effect.
 struct SpawnObj {
     char pad0[0x8C];
@@ -298,7 +293,7 @@ int fn_802A1D04(void);
 void fn_800A0168(Mtx34* out, Mtx34* in);
 void fn_800A0030(void* out, void* m, void* in);
 int fn_80212730(int id);
-void fn_80090974(int anim, int a, int b, int c, int d, Actor* actor, float f);
+void fn_80090974(int anim, int a, int b, float f, int c, int d, Actor* actor);
 void fn_8009F63C(void* out, Actor* actor);
 void fn_8009F44C(void* out, void* in, void* in2);
 void fn_8009F190(void* out, Actor* actor);
@@ -312,7 +307,7 @@ void fn_8006811C(Actor* a, u32 hash);
 void fn_80158AAC(int a, Actor* actor, int b);
 void fn_80158990(int a, Actor* actor);
 void fn_80048A34(Actor* a, int b);
-void fn_8008F230(int anim, float f, int a, int b);
+void fn_8008F230(int anim, int a, int b, float f);
 void fn_800913EC(int anim, float f, void* buf);
 float fn_800C63A0(int a);
 float fn_800A127C(float f);
@@ -373,8 +368,6 @@ extern int lbl_804D5854;
 
 extern float gAspectScale;  // owned by another unit
 
-static const TrailVecs sTrailDirs0 = {{0}};
-static const TrailVecs sTrailPos0 = {{0}};
 static const IVec3 sZeroVec = {0, 0, 0};
 
 static TrailTarget sTrailTarget;
@@ -655,7 +648,7 @@ void HostExtra(Actor* a) {
     if (a->unk978 != -1) {
         a->unk638 = 1;
         a->flags &= ~4;
-        fn_80090974(a->anim, 0, a->unk978, 0x58, 0, a, 1.0f);
+        fn_80090974(a->anim, 0, a->unk978, 1.0f, 0x58, 0, a);
     } else if (a->unk26C8 != 0 && a->unk26C8->unk16C != 0) {
         ExtraFree(&a->extra);
         ExtraTrailAttach(&a->extra);
@@ -761,8 +754,6 @@ void HostAction(Actor* a) {
 
 // 0x802DD534: play the death sequence.
 void HostDie(Actor* a) {
-    TrailVecs dirs;
-    TrailVecs pos;
     FxPosMsg msg;
     Mtx34 v120;
     SpawnDesc desc;
@@ -862,32 +853,17 @@ void HostDie(Actor* a) {
         v1 = v2 = (float)(-a->unk9A8) * c;
         v2 *= 0.9f;
         v3 = (float)(-a->unk9A8) * fn_800A127C(ang);
-        dirs = sTrailDirs0;
-        dirs.f[0] = v2;
-        dirs.f[3] = -v2;
-        dirs.f[7] = v2;
-        dirs.f[10] = -v2;
-        dirs.f[14] = v3;
-        dirs.f[17] = (-v1) / 2.0f + -50.0f - (a->unk1494 - a->unk1488);
-        pos = sTrailPos0;
-        pos.f[0] = v2;
-        pos.f[1] = v2;
-        pos.f[2] = v2;
-        pos.f[3] = v2;
-        pos.f[4] = v2;
-        pos.f[5] = v2;
-        pos.f[6] = v2;
-        pos.f[7] = v2;
-        pos.f[8] = v2;
-        pos.f[9] = v2;
-        pos.f[10] = v2;
-        pos.f[11] = v2;
-        pos.f[12] = v2;
-        pos.f[13] = v2;
-        pos.f[14] = v3;
-        pos.f[15] = v2;
-        pos.f[16] = v2;
-        pos.f[17] = v1;
+        Vec3 dirs[6] = {
+            { v2, 0.0f, 0.0f },
+            { -v2, 0.0f, 0.0f },
+            { 0.0f, v2, 0.0f },
+            { 0.0f, -v2, 0.0f },
+            { 0.0f, 0.0f, v3 },
+            { 0.0f, 0.0f, -v1 / 2.0f + -50.0f - (a->unk1494 - a->unk1488) },
+        };
+        Vec3 pos[6] = {
+            { v2, v2, v2 }, { v2, v2, v2 }, { v2, v2, v2 }, { v2, v2, v2 }, { v2, v2, v3 }, { v2, v2, v1 },
+        };
         desc.unk1C = 0;
         desc.unk28 = -1;
         desc.unk18 = 0;
@@ -899,9 +875,9 @@ void HostDie(Actor* a) {
         a->unk9A4 = (SpawnObj*)fn_800C7E80(&desc);
         for (i = 0; i < 6; i++) {
             handle = fn_801D54E8();
-            a->parts[i] = fn_801D5810(pos.f[i * 3], pos.f[i * 3 + 1], pos.f[i * 3 + 2],
+            a->parts[i] = fn_801D5810(pos[i].x, pos[i].y, pos[i].z,
                                       a->unk9A4->model, -1, 0x04B8D9AB, handle,
-                                      &dirs.f[i * 3], 1);
+                                      &dirs[i], 1);
             BoneWorldMatrix(&boneMtx, a->unk9A4->bone, &a->unk9A4->bone->unk10);
             fn_800A0168(&boneMtx, &boneMtx);
             fn_801D52E0(a->parts[i], &boneMtx);
@@ -930,7 +906,7 @@ void HostDie(Actor* a) {
     a->state = 0;
     PlayerSetHeldSlotMode(a, 1);
     a->state = 1;
-    fn_8008F230(a->anim, 0.0f, 0, 1);
+    fn_8008F230(a->anim, 0, 1, 0.0f);
     fn_800913EC(a->anim, 100.0f, buf);
     {
         int anim = ModelAnimate(a->model, a->bones, 1);

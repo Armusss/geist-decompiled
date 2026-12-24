@@ -1473,3 +1473,13 @@ game/Cube, 66/112 -> 67/112:
 - fn_8029A5E4 6: a `{ HitBlob* hit; void* owner; }` context struct filled hit-first gives 12, like the array form.
 - fn_8022DD5C 33: a value-returning copy of QueryGet for first/second gives 39.
 - fn_800E8760 21: whole body in a static inline (McgWeaponMotionSetup style) stays 21.
+
+### 2026-12-24 sonnet-1 p89 (Phase 2; not flipped)
+- u_8008DCDC: 33/67 -> 55/67 match, no function dropped. BufferArray Resize pattern solved (docs/regalloc.md, last
+  section); fn_8008F8C4 / fn_800914AC range tests are the ANIM_VALID / ANIM_HAS_CONTENT macros.
+  Left: fn_8008DE4C, fn_80090778, fn_80090974, fn_80090B74 13 each (one cause: item/stored flags swap in the inlined
+  AnimItemSetNext; declaration order, ternary, parameter reuse tried), Fn8008E33C and fn_8008E5CC 7 (index*80 / entries /
+  count registers), fn_8008E964 7 (record pointer r5/r7), fn_80091BF4 12 (inlined fn_8008E7D0 flag), fn_800925C8 6
+  (name/offset r24/r27), AnimApply 27 (r27-r30 order), fn_8008FBD8 247 (entry pointer held in r4 and r28; the rest is a
+  shift), fn_800929C0 286 (C FastSqrt stand-in: needs the asm block).
+  Message 0xC06 and 0xC02 payloads are 0x20 bytes. AnimMask is two 256-bit sets (struct AnimBoneBits).

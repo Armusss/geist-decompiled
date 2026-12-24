@@ -497,7 +497,7 @@ extern float lbl_804D74C0;    // gTeamAnimSpeed: (1.0)
 extern int lbl_804D4BC0;         // gTeamAnimId
 extern "C" {
 void fn_80090390(int a, int b);
-void fn_80090B74(float f, int a, int b, int c, int d);
+void fn_80090B74(int a, int b, int c, int d, float f);
 int EmitterCreate(void* desc);                                      // 0x800D3D88
 }
 
@@ -534,7 +534,7 @@ void TeamBaseActivate(TeamBase* a) {
     }
     d->cooldown = lbl_804D74BC;
     fn_80090390(*(int*)((char*)a + 0x110), 0);
-    fn_80090B74(lbl_804D74C0, *(int*)((char*)a + 0x110), 0, lbl_804D4BC0, 0);
+    fn_80090B74(*(int*)((char*)a + 0x110), 0, lbl_804D4BC0, 0, lbl_804D74C0);
     e = (char*)d;
     for (i = 0; i < 6; i++) {
         switch (d->team) {

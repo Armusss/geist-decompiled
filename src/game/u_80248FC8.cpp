@@ -31,7 +31,8 @@ void CordAdvance(Actor* a);
 void CordPlayAnim(Actor* a, int variant);
 
 struct ActorInfo {
-    char pad0[8];
+    u32 type;               // 0x00
+    char pad4[4];
     float unk08;            // 0x08
     char pad0C[0x14 - 0x0C];
     int unk14;              // 0x14
@@ -40,22 +41,22 @@ struct ActorInfo {
     char pad20[0x30 - 0x20];
     int maxHealth;          // 0x30
     char pad34[0xC0 - 0x34];
-    float unkC0;            // 0xC0
+    float turnSpeed;        // 0xC0
 };
 
 struct Pose {
-    char pad0[0x10];
-    float x, y, z;          // 0x10
+    Quat rot;               // 0x00
+    Vec3 pos;               // 0x10
 };
 
 // Actor (only the fields used here).
 struct Actor {
     char pad0[0x24];
-    int pos[3];             // 0x24
+    IVec3 pos;              // 0x24
     char pad30[8];          // 0x30
     int handle;             // 0x38
     char pad3C[0x84 - 0x3C];
-    float p84[3];           // 0x84
+    Vec3 p84;               // 0x84
     char pad90[0xC4 - 0x90];
     ActorInfo* info;        // 0xC4
     char padC8[4];          // 0xC8
@@ -77,8 +78,8 @@ struct Actor {
     char pad13C[0x220 - 0x13C];
     int unk220;             // 0x220
     char pad224[0x240 - 0x224];
-    float vel[3];           // 0x240
-    float rot[3];           // 0x24C
+    Vec3 vel;               // 0x240
+    Vec3 rot;               // 0x24C
     float heading;          // 0x258
     float turnRate;         // 0x25C
     char pad260[0x26C - 0x260];
@@ -126,7 +127,7 @@ struct CordBeh {
     int sound;              // 0x20
     int fxId;               // 0x24
     int unk28;              // 0x28
-    float vel[3];           // 0x2C
+    Vec3 vel;               // 0x2C
 };
 
 // Message block seen by the actor message handler (0x14+ bytes).
@@ -142,34 +143,34 @@ struct ActorMsg {
 extern "C" {
 int fn_800A1BC8(int a, int b, u32 hash, int c, int d);
 int fn_8008E7D0(void);
-void fn_8008F4F0(float f, int h, int n);
-void fn_80090974(float f, int h, int n, int v, int m, int (*cb)(int, void*), Actor* a);
+void fn_8008F4F0(int h, int n, float f);
+void fn_80090974(int h, int n, int v, float f, int m, int (*cb)(int, void*), Actor* a);
 void fn_8008DE4C(int a, int b, int c, int d);
 }
 extern void RangeResetFields(void* p);
 extern void ActorGetMatrix(Mtx34* m, Actor* a);
 extern void MtxSetEuler(Mtx34* m, Vec3* e);
 extern void MtxGetEuler(Vec3* e, Mtx34* m);
-extern void PlacementToMatrix(Actor* a, Mtx34* m);
-extern void ModelSetMatrix(int model, Mtx34* m, Pose* pose);
+extern void PlacementToMatrix(Mtx34* m, PlaceF* place);
+extern void ModelSetMatrix(int model, Mtx34* m, char* pose);
 extern void BoneGetMatrix(Mtx34* m, void* p);
 extern void EulerNormalize(Vec3* dst, Vec3* src);
 extern void Vec3Set(Vec3* v, float x, float y, float z);
 extern void BoneAddRotX(void* p, int bone, float f);
 extern void SplineQuatRotateRamp(float f, float* v, int a, int b, u32 id);
-extern void AnimApply(int h, Pose* p, int anim, int d);
+extern void AnimApply(int h, char* pose, int anim, int d);
 extern "C" {
-void fn_800913EC(float dt, int h, float* out);
+void fn_800913EC(int set, Vec3* out, float t);
 float fn_800CC2D0(Actor* a, int n, int* p, int* q);
 int fn_800CADE0(Actor* a);
 void fn_800CAD0C(Actor* a, int v);
 void fn_800A0168(Mtx34* dst, Mtx34* src);
-void fn_800A0030(float* dst, Mtx34* m, float* src);
+void fn_800A0030(Vec3* dst, Mtx34* m, Vec3* src);
 void fn_80090390(int h, int n);
 void fn_8008F4E8(int h, int n);
 void fn_8008F378(int h);
 void fn_8008F4EC(int h, int n);
-void fn_8008F230(float f, int h, int a, int b);
+void fn_8008F230(int h, int a, int b, float f);
 }
 extern float lbl_804D3590;     // gCordRise
 extern float lbl_804D3594;  // gCordRiseDiv
@@ -891,7 +892,7 @@ int CordUpdateLedge(Actor* a) {
         zero[2] = 0.0f;
         a->unk288 = 0;
         a->unk26C = 0;
-        fn_800B5004(a->vel, zero);
+        fn_800B5004(&a->vel.x, zero);
         MemCopyVec3((float*)a->flags, zero);
         fn_800BBCA8(a);
     }
@@ -906,7 +907,7 @@ int CordUpdateLedge(Actor* a) {
 int CordUpdateRun(Actor* a) {
     CordBeh* b = a->beh;
     int next = MoveClass(a);
-    int dir = ZoneClassifyDirection(a, a->vel);
+    int dir = ZoneClassifyDirection(a, &a->vel.x);
     if (b->state == 0x16 && fn_8016325C(a->sm) != 0) {
         float zero[3];
         zero[0] = 0.0f;
@@ -914,7 +915,7 @@ int CordUpdateRun(Actor* a) {
         zero[2] = 0.0f;
         a->unk288 = 0;
         a->unk26C = 0;
-        fn_800B5004(a->vel, zero);
+        fn_800B5004(&a->vel.x, zero);
         MemCopyVec3((float*)a->flags, zero);
         fn_800BBCA8(a);
     }
@@ -924,8 +925,8 @@ int CordUpdateRun(Actor* a) {
             ConditionSetBit(a->flags, 0, 0);
         }
         if (fn_8016325C(a->sm) == 0 &&
-            (next != 2 || ((1.1920929e-07f < __fabs(a->vel[0])) + (1.1920929e-07f < __fabs(a->vel[1])) +
-                           (1.1920929e-07f < __fabs(a->vel[2]))) != 0)) {
+            (next != 2 || ((1.1920929e-07f < __fabs(a->vel.x)) + (1.1920929e-07f < __fabs(a->vel.y)) +
+                           (1.1920929e-07f < __fabs(a->vel.z))) != 0)) {
             if (HasCondition(a->flags, 0x30) == 0) {
                 if (MemFlagIsSet(a->flags, 3) != 0) {
                     next = next + (dir & (int)~((next - 2) | (2 - next)) >> 31) + 3;
@@ -973,7 +974,7 @@ int CordUpdateWalk(Actor* a) {
 int CordUpdateIdle(Actor* a) {
     CordBeh* b = a->beh;
     int next = MoveClass(a);
-    int dir = ZoneClassifyDirection(a, a->vel);
+    int dir = ZoneClassifyDirection(a, &a->vel.x);
     CordAdvance(a);
     if (HasCondition(a->flags, 5) == 0) {
         if (HasCondition(a->flags, 0x30) == 0) {
@@ -983,8 +984,8 @@ int CordUpdateIdle(Actor* a) {
                     int anim = fn_800A1BC8(a->info->unk14, a->info->unk1C, 0xC5936568, 0, 0);
                     if (fn_8008E7D0() != 0) {
                         ConditionSetBit(a->flags, 0x1C, 0);
-                        fn_8008F4F0(a->unkF4, a->unkD4, 2);
-                        fn_80090974(1.0f, a->unkD4, 2, anim, 0x10, CordHitCallback, a);
+                        fn_8008F4F0(a->unkD4, 2, a->unkF4);
+                        fn_80090974(a->unkD4, 2, anim, 1.0f, 0x10, CordHitCallback, a);
                         a->unkF8 = 0.0f;
                     }
                 }
@@ -1003,8 +1004,8 @@ int CordUpdateIdle(Actor* a) {
                     pick = fn_800A1BC8(a->info->unk14, a->info->unk1C, 0xDEAFAC63, pick, 0);
                     if (fn_8008E7D0() != 0) {
                         ConditionSetBit(a->flags, 0x1C, 0);
-                        fn_8008F4F0(((CordBeh*)beh)->unk18, a->unkD4, 1);
-                        fn_80090974(1.0f, a->unkD4, 1, pick, 0x10, CordHitCallback, a);
+                        fn_8008F4F0(a->unkD4, 1, ((CordBeh*)beh)->unk18);
+                        fn_80090974(a->unkD4, 1, pick, 1.0f, 0x10, CordHitCallback, a);
                     }
                 }
             }
@@ -1398,283 +1399,257 @@ int CordEnterIdle(Actor* a) {
     return 1;
 }
 
+float __fabsf(float x);
+inline float fabsf(float x) { return __fabsf(x); }
+
+inline float ClampF(float lo, float v, float hi) {
+    if (v < lo) {
+        return lo;
+    }
+    if (v > hi) {
+        return hi;
+    }
+    return v;
+}
+
+inline float MinF(float a, float b) {
+    return (a < b) ? a : b;
+}
+
+inline float MaxF(float a, float b) {
+    return (a > b) ? a : b;
+}
+
+// The same helper as in u_801BF578 and u_801B8FC0: retail keeps -limit in the register of the result.
+inline float ClampMotion(float value, float limit) {
+    float lo = -limit;
+    return value < lo ? lo : (value > limit ? limit : value);
+}
+
+inline float SignF(float v) {
+    return (v < 0.0f) ? -1.0f : 1.0f;
+}
+
+// Inline setters: retail loads the target pointer once per vector and shares the zero between them.
+inline void SetXyz(Vec3* v, float x, float y, float z) {
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
+// Blocks that retail repeats in CordAdvance (the same helpers as in FearAdvance, u_801F2DA4).
+static inline void CordStepVelocity(Actor* a, Vec3* step, Mtx34* inv) {
+    float rate;
+
+    ActorGetMatrix(inv, a);
+    fn_800A0168(inv, inv);
+    fn_800A0030(step, inv, step);
+    a->vel.x = step->x;
+    a->vel.y = step->y;
+    a->vel.z = step->z;
+    a->vel.z = 0.0f;
+    rate = 1000.0f / a->dt;
+    a->vel.x *= rate;
+    a->vel.y *= rate;
+    a->vel.z *= rate;
+}
+
+static inline void CordFaceHeading(Actor* a, Vec3* heading, PlaceF* place) {
+    Vec3Set(heading, a->rot.z, 0.0f, 0.0f);
+    EulerNormalize(heading, heading);
+    MtxSetEuler((Mtx34*)place, heading);
+    place->pos.x = (float)a->pos.x;
+    place->pos.y = (float)a->pos.y;
+    place->pos.z = (float)a->pos.z;
+    PlacementToMatrix((Mtx34*)a, place);
+}
+
+static inline void CordAddStep(Actor* a, Vec3* step, Mtx34* inv, PlaceF* place) {
+    ActorGetMatrix(inv, a);
+    fn_800A0168(inv, inv);
+    step->y = 0.0f;
+    step->z = 0.0f;
+    fn_800A0030(step, inv, step);
+    place->pos.x = step->x + place->pos.x;
+    place->pos.y = step->y + place->pos.y;
+    place->pos.z = step->z + place->pos.z;
+}
+
+// Swings the upper body towards the target heading, braking in time to stop there. Inline: the identical block is in
+// fn_801C7D78 (u_801C02FC).
+inline void CordSwingHeading(Actor* a) {
+    float diff = a->targetHeading - a->heading;
+    int sign = 1;
+    float goal;
+
+    if ((int)diff < 0) {
+        sign = -1;
+    }
+    if (fabsf(diff) > 0.5f * fabsf(a->turnRate * a->turnRate) / 200.0f) {
+        a->turnRate += 0.001f * (a->dt * (200.0f * SignF(diff)));
+    } else if (a->turnRate > 1.1920929e-7f) {
+        a->turnRate = MaxF(0.0f, a->turnRate - 0.001f * (200.0f * a->dt));
+    } else if (a->turnRate < 1.1920929e-7f) {
+        a->turnRate = MinF(0.0f, a->turnRate + 0.001f * (200.0f * a->dt));
+    } else {
+        a->turnRate = 0.0f;
+    }
+    a->turnRate = ClampF(-300.0f, a->turnRate, 300.0f);
+    a->heading += 0.001f * (a->turnRate * a->dt);
+    goal = a->targetHeading;
+    if (sign != SignF(goal - a->heading) || fabsf(a->heading - goal) < 2.0f) {
+        a->heading = goal;
+        a->turnRate = 0.0f;
+    }
+}
+
 // 0x8024BB18: per-frame movement/animation step shared by all states.
 void CordAdvance(Actor* a) {
     CordBeh* b = a->beh;
+    PlaceF place;
+    Mtx34 inv;
+    Vec3 heading;
+    Vec3 step;
     int stand = 0;
+    int anim;
+
     if (a->pose == 0) {
         return;
     }
-    if (fn_8008EA9C(a->unkD4, 1) != 1 || (double)lbl_804D3590 <= (double)b->unk18) {
-        if (fn_8008EA9C(a->unkD4, 1) == 2) {
-            b->unk18 = 0.001 * a->dt * -lbl_804D54C8 + b->unk18;
-            if (b->unk18 > 0.0f) {
-                fn_8008F4F0(b->unk18, a->unkD4, 1);
-            } else {
-                b->unk18 = 0.0f;
-                fn_80090390(a->unkD4, 1);
-            }
-        }
-    } else {
-        b->unk18 = 0.001 * a->dt * lbl_804D54C8 + b->unk18;
-        b->unk18 = (b->unk18 < lbl_804D3590) ? b->unk18 : lbl_804D3590;
-        fn_8008F4F0(b->unk18, a->unkD4, 1);
-    }
-    a->unkF8 = 0.001 * a->dt + a->unkF8;
-    if (fn_8008EA9C(a->unkD4, 2) != 1 || (double)lbl_804D3598 <= (double)a->unkF4) {
-        if (fn_8008EA9C(a->unkD4, 2) == 2) {
-            a->unkF4 = 0.001 * a->dt * -lbl_804D54CC + a->unkF4;
-            if (a->unkF4 > 0.0f) {
-                fn_8008F4F0(a->unkF4, a->unkD4, 2);
-            } else {
-                a->unkF4 = 0.0f;
-                fn_80090390(a->unkD4, 2);
-            }
-        }
-    } else {
-        a->unkF4 = 0.001 * a->dt * lbl_804D54CC + a->unkF4;
-        a->unkF4 = (a->unkF4 < lbl_804D3598) ? a->unkF4 : lbl_804D3598;
-        fn_8008F4F0(a->unkF4, a->unkD4, 2);
-    }
-    {
-        float d[3];
-        float vel[3];
-        Mtx34 m1, m2;
-        Mtx34 m3;
-        Vec3 e;
-        float ground;
-        fn_800913EC(a->dt, a->unkD4, d);
-        AnimApply(a->unkD4, a->pose, ModelAnimate(a->model, (char*)a->pose, 1), a->unkD0);
-        if (HasCondition(a->flags, 10) == 0 && HasCondition(a->flags, 9) == 0) {
-            int bone1 = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x922BF04E));
-            int bone2 = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x21C5E0));
-            BoneAddRotX(a->pose, bone2, a->heading);
-            SplineQuatRotateRamp(a->rot[0], (float*)a->pose, bone1, bone2, *(u32*)a->info);
-        }
-        if (HasCondition(a->flags, 0xD) == 0 && HasCondition(a->flags, 0xC) == 0) {
-            ground = fn_800CC2D0(a, 1, &b->fxId, &b->unk28);
-            if (-999999.0f != ground) {
-                a->p84[2] = ground + a->pose->z;
-            }
-            a->pos[2] = (int)a->p84[2];
-            a->pose->x = 0.0f;
-            a->pose->y = 0.0f;
-            a->pose->z = 0.0f;
-            if (MemFlagIsSet(a->flags, 0x16) != 0 || 0.0f != a->heading) {
-                int sign = 1;
-                float diff = a->targetHeading - a->heading;
-                if ((int)diff < 0) {
-                    sign = -1;
-                }
-                if (__fabs(diff) <= (0.5f * __fabs(a->turnRate * a->turnRate)) / 200.0f) {
-                    if (a->turnRate <= 1.1920929e-07f) {
-                        if (1.1920929e-07f <= a->turnRate) {
-                            a->turnRate = 0.0f;
-                        } else {
-                            float t = 0.001f * 200.0f * a->dt + a->turnRate;
-                            if (t > 0.0f) {
-                                t = 0.0f;
-                            }
-                            a->turnRate = t;
-                        }
-                    } else {
-                        float t = -(0.001f * 200.0f * a->dt - a->turnRate);
-                        if (t < 0.0f) {
-                            t = 0.0f;
-                        }
-                        a->turnRate = t;
-                    }
-                } else {
-                    float dir = 1.0f;
-                    if (diff < 0.0f) {
-                        dir = -1.0f;
-                    }
-                    a->turnRate = 0.001f * a->dt * 200.0f * dir + a->turnRate;
-                }
-                {
-                    float t = a->turnRate;
-                    float lim = -300.0f;
-                    if (-300.0f <= t) {
-                        lim = t;
-                        if (300.0f < t) {
-                            lim = 300.0f;
-                        }
-                    }
-                    a->turnRate = lim;
-                }
-                a->heading = 0.001f * a->turnRate * a->dt + a->heading;
-                {
-                    float rem = a->targetHeading - a->heading;
-                    float dir = 1.0f;
-                    if (rem < 0.0f) {
-                        dir = -1.0f;
-                    }
-                    if ((float)sign != dir || __fabs(a->heading - a->targetHeading) < 2.0f) {
-                        a->heading = a->targetHeading;
-                        a->turnRate = 0.0f;
-                    }
-                }
-            }
-            if (HasCondition(a->flags, 0) == 0 && MemFlagIsSet(a->flags, 4) == 0 &&
-                MemFlagIsSet(a->flags, 0x17) == 0 && HasCondition(a->flags, 0x40) == 0) {
-                stand = fn_800CADE0(a);
-                ConditionSetBit(a->flags, 0x2D, 0);
-            } else {
-                ConditionSetBit(a->flags, 0x2D, 1);
-            }
-            {
-                double spd = a->speed;
-                double side = a->unk27C;
-                float lim = 90.0f;
-                float lim2;
-                if (b->state != 0x1B && b->state != 0x1D && b->state != 0x1C) {
-                    if (a->unk26C == 1) {
-                        lim = a->info->unkC0 * 0.5f;
-                    } else if (a->unk26C == 0) {
-                        lim = 4.5f * a->info->unkC0;
-                    } else if (HasCondition(a->flags, 0x28) != 0) {
-                        lim = 4.0f * a->info->unkC0;
-                    } else if (HasCondition(a->flags, 0x27) == 0) {
-                        lim = 5.5f * a->info->unkC0;
-                    } else {
-                        lim = a->info->unkC0;
-                    }
-                }
-                lim2 = 0.4f * lim;
-                if (spd > 1.1920929e-07f) {
-                    double step = (lim * a->dt) / 1000.0f;
-                    double use = spd;
-                    if (step < spd) {
-                        use = step;
-                    }
-                    a->rot[2] = a->rot[2] + use;
-                } else if (spd < -1.1920929e-07f) {
-                    double step = -((lim * a->dt) / 1000.0f);
-                    double use = spd;
-                    if (spd < step) {
-                        use = step;
-                    }
-                    a->rot[2] = a->rot[2] + use;
-                }
-                if (side > 1.1920929e-07f) {
-                    double step = (lim2 * a->dt) / 1000.0f;
-                    if (step < side) {
-                        side = step;
-                    }
-                    a->rot[0] = a->rot[0] + side;
-                } else if (side < -1.1920929e-07f) {
-                    double step = -((lim2 * a->dt) / 1000.0f);
-                    if (side < step) {
-                        side = step;
-                    }
-                    a->rot[0] = a->rot[0] + side;
-                }
-                {
-                    float r = a->rot[0];
-                    float hi = a->info->unk08;
-                    float lo = -hi;
-                    if (lo <= r) {
-                        lo = r;
-                        if (hi < r) {
-                            lo = hi;
-                        }
-                    }
-                    a->rot[0] = lo;
-                }
-                if (1.1920929e-07f < __fabs(spd)) {
-                    a->heading = a->targetHeading;
-                }
-                if (HasCondition(a->flags, 0) == 0) {
-                    if (HasCondition(a->flags, 0x2D) == 0) {
-                        fn_800CAD0C(a, stand);
-                    }
-                } else {
-                    b->vel[0] = b->vel[0] + d[0];
-                    b->vel[1] = b->vel[1] + d[1];
-                    b->vel[2] = b->vel[2] + d[2];
-                    ActorGetMatrix(&m3, a);
-                    fn_800A0168(&m3, &m3);
-                    fn_800A0030(d, &m3, d);
-                    a->vel[0] = d[0];
-                    a->vel[1] = d[1];
-                    a->vel[2] = d[2];
-                    a->vel[2] = 0.0f;
-                    {
-                        float inv = 1000.0f / a->dt;
-                        a->vel[0] = a->vel[0] * inv;
-                        a->vel[1] = a->vel[1] * inv;
-                        a->vel[2] = a->vel[2] * inv;
-                    }
-                }
-            }
-            EulerNormalize((Vec3*)a->rot, (Vec3*)a->rot);
-            Vec3Set(&e, a->heading, 0.0f, 0.0f);
-            EulerNormalize(&e, &e);
-            MtxSetEuler(&m1, &e);
-            {
-                float p[3];
-                p[0] = (float)a->pos[0];
-                p[1] = (float)a->pos[1];
-                p[2] = (float)a->pos[2];
-                PlacementToMatrix(a, &m1);
-                ActorGetMatrix(&m3, a);
-                fn_800A0168(&m3, &m3);
-                d[1] = 0.0f;
-                d[2] = 0.0f;
-                fn_800A0030(d, &m3, d);
-                p[0] = d[0] + p[0];
-                p[1] = d[1] + p[1];
-                p[2] = d[2] + p[2];
-            }
-            ModelSetMatrix(a->model, &m1, a->pose);
-        } else if (HasCondition(a->flags, 0xC) == 0) {
-            a->rot[0] = 0.0f;
-            ground = fn_800CC2D0(a, 1, &b->fxId, &b->unk28);
-            if (-999999.0f != ground) {
-                a->p84[2] = ground + a->pose->z;
-                a->pose->z = 0.0f;
-            }
-            a->pos[2] = (int)a->p84[2];
-            ActorGetMatrix(&m2, a);
-            fn_800A0168(&m2, &m2);
-            fn_800A0030(d, &m2, d);
-            a->vel[0] = d[0];
-            a->vel[1] = d[1];
-            a->vel[2] = d[2];
-            a->vel[2] = 0.0f;
-            {
-                float inv = 1000.0f / a->dt;
-                a->vel[0] = a->vel[0] * inv;
-                a->vel[1] = a->vel[1] * inv;
-                a->vel[2] = a->vel[2] * inv;
-            }
-            Vec3Set(&e, a->heading, 0.0f, 0.0f);
-            EulerNormalize(&e, &e);
-            MtxSetEuler(&m1, &e);
-            PlacementToMatrix(a, &m1);
-            ModelSetMatrix(a->model, &m1, a->pose);
+    if (fn_8008EA9C(a->unkD4, 1) == 1 && b->unk18 < lbl_804D3590) {
+        b->unk18 += 0.001 * a->dt * lbl_804D54C8;
+        b->unk18 = MinF(b->unk18, lbl_804D3590);
+        fn_8008F4F0(a->unkD4, 1, b->unk18);
+    } else if (fn_8008EA9C(a->unkD4, 1) == 2) {
+        b->unk18 += 0.001 * a->dt * -lbl_804D54C8;
+        if (b->unk18 <= 0.0f) {
+            b->unk18 = 0.0f;
+            fn_80090390(a->unkD4, 1);
         } else {
-            fn_800CC2D0(a, 1, &b->fxId, &b->unk28);
-            if (fn_8008EA9C(a->unkD4, 0) != 0) {
-                if (HasCondition(a->flags, 0xC) == 0) {
-                    Vec3Set(&e, a->heading, 0.0f, 0.0f);
-                    EulerNormalize(&e, &e);
-                    MtxSetEuler(&m1, &e);
-                    PlacementToMatrix(a, &m1);
-                } else {
-                    BoneGetMatrix(&m1, a->pose);
-                    MtxGetEuler((Vec3*)a->rot, &m1);
-                    PlacementToMatrix(a, &m1);
-                    a->p84[0] = a->pose->x;
-                    a->p84[1] = a->pose->y;
-                    a->p84[2] = a->pose->z;
-                    a->pos[0] = (int)a->pose->x;
-                    a->pos[1] = (int)a->pose->y;
-                    a->pos[2] = (int)a->pose->z;
-                }
-            }
-            ModelSetMatrix(a->model, 0, a->pose);
+            fn_8008F4F0(a->unkD4, 1, b->unk18);
         }
+    }
+    a->unkF8 += 0.001 * a->dt;
+    if (fn_8008EA9C(a->unkD4, 2) == 1 && a->unkF4 < lbl_804D3598) {
+        a->unkF4 += 0.001 * a->dt * lbl_804D54CC;
+        a->unkF4 = MinF(a->unkF4, lbl_804D3598);
+        fn_8008F4F0(a->unkD4, 2, a->unkF4);
+    } else if (fn_8008EA9C(a->unkD4, 2) == 2) {
+        a->unkF4 += 0.001 * a->dt * -lbl_804D54CC;
+        if (a->unkF4 <= 0.0f) {
+            a->unkF4 = 0.0f;
+            fn_80090390(a->unkD4, 2);
+        } else {
+            fn_8008F4F0(a->unkD4, 2, a->unkF4);
+        }
+    }
+    fn_800913EC(a->unkD4, &step, a->dt);
+    anim = ModelAnimate(a->model, (char*)a->pose, 1);
+    AnimApply(a->unkD4, (char*)a->pose, anim, a->unkD0);
+    if (HasCondition(a->flags, 10) == 0 && HasCondition(a->flags, 9) == 0) {
+        int base = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x922BF04E));
+        int tip = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x21C5E0));
+
+        BoneAddRotX(a->pose, tip, a->heading);
+        SplineQuatRotateRamp(a->rot.x, (float*)a->pose, base, tip, a->info->type);
+    }
+    if (HasCondition(a->flags, 0xD) == 0 && HasCondition(a->flags, 0xC) == 0) {
+        float ground = fn_800CC2D0(a, 1, &b->fxId, &b->unk28);
+        float yaw;
+        float pitch;
+        float speed;
+        float pitchSpeed;
+
+        if (-999999.0f != ground) {
+            a->p84.z = ground + a->pose->pos.z;
+        }
+        a->pos.z = (int)a->p84.z;
+        SetXyz(&a->pose->pos, 0.0f, 0.0f, 0.0f);
+        if (MemFlagIsSet(a->flags, 0x16) != 0 || 0.0f != a->heading) {
+            CordSwingHeading(a);
+        }
+        if (HasCondition(a->flags, 0) == 0 && MemFlagIsSet(a->flags, 4) == 0 && MemFlagIsSet(a->flags, 0x17) == 0 &&
+            HasCondition(a->flags, 0x40) == 0) {
+            stand = fn_800CADE0(a);
+            ConditionSetBit(a->flags, 0x2D, 0);
+        } else {
+            ConditionSetBit(a->flags, 0x2D, 1);
+        }
+        yaw = a->speed;
+        pitch = a->unk27C;
+        if (b->state == 0x1B || b->state == 0x1D || b->state == 0x1C) {
+            speed = 90.0f;
+        } else if (a->unk26C == 1) {
+            speed = a->info->turnSpeed / 2.0f;
+        } else if (a->unk26C == 0) {
+            speed = 4.5f * a->info->turnSpeed;
+        } else if (HasCondition(a->flags, 0x28) != 0) {
+            speed = 4.0f * a->info->turnSpeed;
+        } else if (HasCondition(a->flags, 0x27) == 0) {
+            speed = 5.5f * a->info->turnSpeed;
+        } else {
+            speed = a->info->turnSpeed;
+        }
+        pitchSpeed = 0.4f * speed;
+        if (yaw > 1.1920929e-7f) {
+            a->rot.z += MinF(speed * a->dt / 1000.0f, yaw);
+        } else if (yaw < -1.1920929e-7f) {
+            a->rot.z += MaxF(-(speed * a->dt / 1000.0f), yaw);
+        }
+        if (pitch > 1.1920929e-7f) {
+            a->rot.x += MinF(pitchSpeed * a->dt / 1000.0f, pitch);
+        } else if (pitch < -1.1920929e-7f) {
+            a->rot.x += MaxF(-(pitchSpeed * a->dt / 1000.0f), pitch);
+        }
+        a->rot.x = ClampMotion(a->rot.x, a->info->unk08);
+        if (fabsf(yaw) > 1.1920929e-7f) {
+            a->heading = a->targetHeading;
+        }
+        if (HasCondition(a->flags, 0) != 0) {
+            b->vel.x += step.x;
+            b->vel.y += step.y;
+            b->vel.z += step.z;
+            CordStepVelocity(a, &step, &inv);
+        } else if (HasCondition(a->flags, 0x2D) == 0) {
+            fn_800CAD0C(a, stand);
+        }
+        EulerNormalize(&a->rot, &a->rot);
+        CordFaceHeading(a, &heading, &place);
+        CordAddStep(a, &step, &inv, &place);
+        ModelSetMatrix(a->model, (Mtx34*)&place, (char*)a->pose);
+    } else if (HasCondition(a->flags, 0xC) != 0) {
+        fn_800CC2D0(a, 1, &b->fxId, &b->unk28);
+        if (fn_8008EA9C(a->unkD4, 0) != 0) {
+            if (HasCondition(a->flags, 0xC) != 0) {
+                Vec3* root;
+
+                BoneGetMatrix((Mtx34*)&place, a->pose);
+                MtxGetEuler(&a->rot, (Mtx34*)&place);
+                PlacementToMatrix((Mtx34*)a, &place);
+                a->p84 = a->pose->pos;
+                root = &a->pose->pos;
+                a->pos.x = (int)root->x;
+                a->pos.y = (int)root->y;
+                a->pos.z = (int)root->z;
+            } else {
+                CordFaceHeading(a, &heading, &place);
+            }
+        }
+        ModelSetMatrix(a->model, 0, (char*)a->pose);
+    } else {
+        Mtx34 orient;
+        float ground;
+
+        a->rot.x = 0.0f;
+        ground = fn_800CC2D0(a, 1, &b->fxId, &b->unk28);
+        if (-999999.0f != ground) {
+            a->p84.z = ground + a->pose->pos.z;
+            a->pose->pos.z = 0.0f;
+        }
+        a->pos.z = (int)a->p84.z;
+        CordStepVelocity(a, &step, &orient);
+        CordFaceHeading(a, &heading, &place);
+        ModelSetMatrix(a->model, (Mtx34*)&place, (char*)a->pose);
     }
 }
 
@@ -1700,9 +1675,9 @@ void CordPlayAnim(Actor* a, int variant) {
     if (b->state == 0x18) {
         blend = 0.6f;
     }
-    b->vel[0] = 0.0f;
-    b->vel[1] = 0.0f;
-    b->vel[2] = 0.0f;
+    b->vel.x = 0.0f;
+    b->vel.y = 0.0f;
+    b->vel.z = 0.0f;
     if (HasCondition(a->flags, 0xC) != 0) {
         ConditionSetBit(a->flags, 0xC, 0);
         ConditionSetBit(a->flags, 0xE, 1);
@@ -1720,12 +1695,12 @@ void CordPlayAnim(Actor* a, int variant) {
                  b->anim == fn_800A1BC8(a->info->unk14, a->info->unk1C, gCordStates[22].hash, 1, 0))) {
                 t = 400.0f * blend;
             }
-            fn_8008F230(t, a->unkD4, 0, 1);
+            fn_8008F230(a->unkD4, 0, 1, t);
         } else {
-            fn_8008F230(0.0f, a->unkD4, 0, 0);
+            fn_8008F230(a->unkD4, 0, 0, 0.0f);
             ConditionSetBit(a->flags, 0xE, 0);
         }
-        fn_80090974(blend, a->unkD4, 0, anim, 9, (int (*)(int, void*))gCordStates[b->state].handler, a);
+        fn_80090974(a->unkD4, 0, anim, blend, 9, (int (*)(int, void*))gCordStates[b->state].handler, a);
         b->anim = anim;
     }
 }

@@ -2532,7 +2532,7 @@ extern "C" void fn_8008F4E8(int anim, int a);
 extern "C" void fn_8008F4EC(int anim, int a);
 extern "C" void fn_800902F0(int anim);
 extern "C" void fn_80090390(int anim, int value);
-extern "C" void fn_80090778(int anim, float speed, int slot, int a, int b, int c, int d);
+extern "C" void fn_80090778(int anim, int slot, int a, int b, int c, int d, float speed);
 extern "C" int fn_80090EA4(int id, int model);
 extern "C" void fn_800913EC(int anim, float time, Vec3* out);
 extern "C" void fn_8009F028(Actor* actor, IVec3* angles);
@@ -2895,7 +2895,7 @@ extern "C" int fn_800AB604(int msg, int* data) {
         ConditionSetBit(actor->conditions, 0xc, 0);
         ConditionSetBit(actor->conditions, 0xd, 1);
         int speed = m->speed != 0 ? m->speed : 0x1000;
-        fn_80090778(actor->unkD4, speed / 4096.0f, 0, m->anim, m->unk0C, m->unk14, m->unk18);
+        fn_80090778(actor->unkD4, 0, m->anim, m->unk0C, m->unk14, m->unk18, speed / 4096.0f);
         actor->unk13C = 0.0f;
         return 1;
     }
@@ -2911,7 +2911,7 @@ extern "C" int fn_800AB604(int msg, int* data) {
         actor->unk220 = 4;
         ConditionSetBit(actor->conditions, 0xd, 1);
         int speed = m->speed != 0 ? m->speed : 0x1000;
-        fn_80090778(actor->unkD4, speed / 4096.0f, 0, m->anim, m->unk0C, m->unk14, m->unk18);
+        fn_80090778(actor->unkD4, 0, m->anim, m->unk0C, m->unk14, m->unk18, speed / 4096.0f);
         RangeResetPending(actor->conditions);
         ConditionSetBit(actor->conditions, 0xc, 1);
         ConditionSetBit(actor->conditions, 0xd, 1);

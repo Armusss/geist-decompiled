@@ -79,11 +79,11 @@ void PlayerUpdateStun(float dt, void* owner, void* arg)
         *(float*)(p + 0x64C) = (float)(-*(int*)(p + 0xA14));
 }
 
-extern "C" void fn_8008F230(float value, int slots, int index, int flag);
+extern "C" void fn_8008F230(int slots, int index, int flag, float value);
 extern "C" void fn_80090390(int slots, int index);
 extern "C" int fn_800904F0(int slots, int index);
-extern "C" void fn_80090778(float value, int slots, int index, int a, int b, int c, void* owner);
-extern "C" void fn_80090974(float value, int slots, int index, int a, int b, int c, void* owner);
+extern "C" void fn_80090778(int slots, int index, int a, int b, int c, void* owner, float value);
+extern "C" void fn_80090974(int slots, int index, int a, float value, int b, int c, void* owner);
 
 // Refreshes the two groups of three player slots from their pending values
 // (name is a guess; the offsets are transcribed from the retail code).
@@ -97,9 +97,9 @@ void PlayerUpdateHeldSlots(void* owner)
         u8* q = p + i * 4;
 
         if (*(int*)(q + 0x80) == *(int*)(q + 0x98))
-            fn_8008F230(0.0f, *(int*)(p + 0x7C), i, 1);
+            fn_8008F230(*(int*)(p + 0x7C), i, 1, 0.0f);
         else
-            fn_8008F230(100.0f, *(int*)(p + 0x7C), i, 1);
+            fn_8008F230(*(int*)(p + 0x7C), i, 1, 100.0f);
 
         if (*(int*)(q + 0x98) == -1)
         {
@@ -112,23 +112,21 @@ void PlayerUpdateHeldSlots(void* owner)
         {
             if (*(int*)(q + 0x8C) == 0)
             {
-                fn_80090778((float)*(u32*)(q + 0xB0) / 4096.0f,
-                            *(int*)(p + 0x7C), i, *(int*)(q + 0x98),
-                            *(int*)(q + 0xA4), *(int*)(p + 0x38), p);
+                fn_80090778(*(int*)(p + 0x7C), i, *(int*)(q + 0x98), *(int*)(q + 0xA4), *(int*)(p + 0x38), p,
+                            (float)*(u32*)(q + 0xB0) / 4096.0f);
             }
             else
             {
-                fn_80090974((float)*(u32*)(q + 0xB0) / 4096.0f,
-                            *(int*)(p + 0x7C), i, *(int*)(q + 0x98),
+                fn_80090974(*(int*)(p + 0x7C), i, *(int*)(q + 0x98), (float)*(u32*)(q + 0xB0) / 4096.0f,
                             *(int*)(q + 0xA4), *(int*)(q + 0x8C), p);
             }
         }
         *(int*)(q + 0x80) = *(int*)(q + 0x98);
 
         if (*(int*)(q + 0xD8) == *(int*)(q + 0xF0))
-            fn_8008F230(0.0f, *(int*)(p + 0xD4), i, 1);
+            fn_8008F230(*(int*)(p + 0xD4), i, 1, 0.0f);
         else
-            fn_8008F230(100.0f, *(int*)(p + 0xD4), i, 1);
+            fn_8008F230(*(int*)(p + 0xD4), i, 1, 100.0f);
 
         if (*(int*)(q + 0xF0) == -1)
         {
@@ -139,14 +137,12 @@ void PlayerUpdateHeldSlots(void* owner)
         {
             if (*(int*)(q + 0xE4) == 0)
             {
-                fn_80090778((float)*(u32*)(q + 0x108) / 4096.0f,
-                            *(int*)(p + 0xD4), i, *(int*)(q + 0xF0),
-                            *(int*)(q + 0xFC), *(int*)(p + 0x38), p);
+                fn_80090778(*(int*)(p + 0xD4), i, *(int*)(q + 0xF0), *(int*)(q + 0xFC), *(int*)(p + 0x38), p,
+                            (float)*(u32*)(q + 0x108) / 4096.0f);
             }
             else
             {
-                fn_80090974((float)*(u32*)(q + 0x108) / 4096.0f,
-                            *(int*)(p + 0xD4), i, *(int*)(q + 0xF0),
+                fn_80090974(*(int*)(p + 0xD4), i, *(int*)(q + 0xF0), (float)*(u32*)(q + 0x108) / 4096.0f,
                             *(int*)(q + 0xFC), *(int*)(q + 0xE4), p);
             }
         }
@@ -395,7 +391,7 @@ void fn_8006CF44(void* owner, int value, int index, unsigned int flags, int para
     {
         u8* e = p + i * 4;
 
-        fn_8008F230(0.0f, *(int*)(p + 0x12C), i, 1);
+        fn_8008F230(*(int*)(p + 0x12C), i, 1, 0.0f);
 
         if (*(int*)(e + 0x148) == -1)
         {
@@ -403,9 +399,8 @@ void fn_8006CF44(void* owner, int value, int index, unsigned int flags, int para
         }
         else
         {
-            fn_80090778((float)*(u32*)(e + 0x160) / 4096.0f,
-                        *(int*)(p + 0x12C), i, *(int*)(e + 0x148),
-                        *(int*)(e + 0x154), *(int*)(p + 0x38), p);
+            fn_80090778(*(int*)(p + 0x12C), i, *(int*)(e + 0x148), *(int*)(e + 0x154), *(int*)(p + 0x38), p,
+                        (float)*(u32*)(e + 0x160) / 4096.0f);
         }
     }
 }

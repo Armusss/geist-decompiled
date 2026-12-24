@@ -20,6 +20,23 @@ static const char* sActionNames[] = {
 extern unsigned char __upper_map[256];
 inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned char)c]; }
 
+// Case-insensitive hash of a name, as in the other units (h * 31, modulo 2^32 - 1).
+inline u32 StrHash(const char* s) {
+    u32 h;
+    if (s == 0) {
+        h = 0;
+    } else {
+        int i;
+        h = 0;
+        for (i = 0; s[i] != 0; i++) {
+            h *= 31;
+            h += (unsigned char)toupper(s[i]);
+        }
+        h %= 0xFFFFFFFF;
+    }
+    return h;
+}
+
 extern "C" {
 int rand(void);
 int SendMsg(int to, int msg, void* data);
@@ -28,15 +45,16 @@ int SendMsg(int to, int msg, void* data);
 struct CrouchBeh;
 
 struct Pose {
-    char pad0[0x10];
-    float pos[3];           // 0x10
+    Quat rot;               // 0x00
+    Vec3 pos;               // 0x10
 };
 
 struct ActorInfo {
-    char pad0[8];
+    u32 type;               // 0x00
+    char pad4[4];
     float unk08;            // 0x08
     char pad0C[0xC4 - 0x0C];
-    float unkC4;            // 0xC4
+    float turnSpeed;        // 0xC4 degrees per second
     char padC8[0x168 - 0xC8];
     u32 animSet;            // 0x168
 };
@@ -44,13 +62,13 @@ struct ActorInfo {
 // Actor (only the fields used here).
 struct Actor {
     char pad0[0x24];
-    int pos[3];             // 0x24
+    IVec3 pos;              // 0x24
     char pad30[8];          // 0x30
     int handle;             // 0x38
     char pad3C[4];          // 0x3C
     int* bounds;            // 0x40  min x, y, z then max x, y, z
     char pad44[0x84 - 0x44];
-    float p84[3];           // 0x84
+    Vec3 p84;               // 0x84
     char pad90[0xC4 - 0x90];
     ActorInfo* info;        // 0xC4
     char padC8[4];          // 0xC8
@@ -69,8 +87,8 @@ struct Actor {
     char pad13C[0x220 - 0x13C];
     int unk220;             // 0x220
     char pad224[0x240 - 0x224];
-    float vel[3];           // 0x240
-    float rot[3];           // 0x24C
+    Vec3 vel;               // 0x240
+    Vec3 rot;               // 0x24C
     float unk258;           // 0x258
     char pad25C[0x26C - 0x25C];
     int unk26C;             // 0x26C
@@ -192,41 +210,34 @@ extern "C" {
 int fn_800A1BC8(int a, int b, u32 hash, int c, int d);
 int fn_800A1AC4(int a, int b, u32 hash);
 int fn_8008E7D0(void);
-void fn_8008F4F0(float f, int h, int n);
-void fn_80090974(float f, int h, int n, int v, int m, int (*cb)(int, void*), Actor* a);
+void fn_8008F4F0(int h, int n, float f);
+void fn_80090974(int h, int n, int v, float f, int m, int (*cb)(int, void*), Actor* a);
 void fn_8008F4E8(int h, int n);
 void fn_8008F378(int h);
 void fn_8008F4EC(int h, int n);
-void fn_8008F230(float f, int h, int a, int b);
+void fn_8008F230(int h, int a, int b, float f);
 void fn_800BBCA8(Actor* a);
 }
-extern void ActorGetMatrix(Mtx34* m, int actor);
+extern void ActorGetMatrix(Mtx34* m, Actor* actor);
 extern void MtxSetEuler(Mtx34* m, Vec3* e);
 extern void MtxGetEuler(Vec3* e, Mtx34* m);
-extern void PlacementToMatrix(Actor* a, Mtx34* m);
-extern void ModelSetMatrix(int model, Mtx34* m, Pose* pose);
+extern void PlacementToMatrix(Mtx34* m, PlaceF* place);
+extern void ModelSetMatrix(int model, Mtx34* m, char* pose);
 extern void BoneGetMatrix(Mtx34* m, void* p);
-extern void BoneSetMatrix(float* q, float* v);
-extern void LinkInfoInit(Mtx34* m);
 extern void EulerNormalize(Vec3* dst, Vec3* src);
 extern void Vec3Set(Vec3* v, float x, float y, float z);
 extern int FollowGetTargetPos(void* flags, Vec3* out);
 extern int ModelAnimate(int model, char* anim, int n);
 extern int ModelFindBone(int model, int id);
-extern void AnimApply(int h, Pose* p, int anim, int d);
+extern void AnimApply(int h, char* pose, int anim, int d);
 extern "C" {
-void fn_800913EC(float dt, int h, float* out);
-void fn_801BE4B8(Actor* a);
+void fn_800913EC(int set, Vec3* out, float t);
 void fn_800A0168(Mtx34* dst, Mtx34* src);
-void fn_800A0030(float* dst, Mtx34* m, float* src);
+void fn_800A0030(Vec3* dst, Mtx34* m, Vec3* src);
 void fn_8009FC6C(Mtx34* dst, Mtx34* a, Mtx34* b);
-void fn_800CA1B0(Actor* a, int b1, int b2, Mtx34* m, void* extra);
-void PSQUATMultiply(Pose* a, float* b, float* c);
-void C_QUATSlerp(float t, float* a, float* b, Pose* out);
 }
-extern void BoneWorldMatrix(float* dst, Pose* p, float* src);
 extern void ActorPlayAnim(int h, u32 hash, int h2);
-extern void SplineQuatRotateRamp(float f, Pose* pose, int bone1, int bone2, u32 id);
+extern void SplineQuatRotateRamp(float f, float* pose, int bone1, int bone2, u32 id);
 extern int SendMsgOut(int to, int msg, void* data);
 extern int lbl_804D3348;      // sCrouchUnk
 extern int lbl_804D334C;     // sCrouchBone
@@ -288,12 +299,12 @@ inline void CrouchPlayAnim(Actor* a, int variant) {
     anim = fn_800A1BC8(b->hash, b->animSet, gCrouchStates[b->state].hash, variant, 0);
     if (fn_8008E7D0() != 0) {
         ConditionSetBit(a->flags, 0x1C, 0);
-        fn_80090974(1.0f, a->unkD4, 0, anim, 9, gCrouchStates[b->state].handler, a);
+        fn_80090974(a->unkD4, 0, anim, 1.0f, 9, gCrouchStates[b->state].handler, a);
         if (HasCondition(a->flags, 0xE) != 0 || b->anim == anim) {
-            fn_8008F230(0.0f, a->unkD4, 0, 0);
+            fn_8008F230(a->unkD4, 0, 0, 0.0f);
             ConditionSetBit(a->flags, 0xE, 0);
         } else {
-            fn_8008F230(150.0f, a->unkD4, 0, 1);
+            fn_8008F230(a->unkD4, 0, 1, 150.0f);
         }
         b->anim = anim;
     }
@@ -498,10 +509,6 @@ void CrouchCreate(int unused, void* aArg) {
         if (b == 0) {
             a->beh = 0;
         } else {
-            u32 h = 0;
-            const char* name = "FearAI_AnimWayCrouch";
-            const char* p = name;
-            const char* q = name;
             a->beh = b;
             b->state = 0;
             b->next = 2;
@@ -515,17 +522,7 @@ void CrouchCreate(int unused, void* aArg) {
             b->ground = fn_800CC2D0(a, 1, &b->unk14, &b->unk18);
             lbl_804D3348 = AssetFind(0xF2E2BEB8, 0x154CDE5C);
             lbl_804D334C = AssetFind(0xF1754BF2, 0x21C5E0);
-            for (; *q != 0; q++) {
-                u32 c;
-                if ((unsigned char)*p == 0xFF) {
-                    c = 0xFFFFFFFF;
-                } else {
-                    c = __upper_map[(unsigned char)*p];
-                }
-                h = h * 31 + (c & 0xFF);
-                p++;
-            }
-            b->hash = h % 0xFFFFFFFF;
+            b->hash = StrHash("FearAI_AnimWayCrouch");
             b->animSet = a->info->animSet;
             AnimBankActivate(b->hash, b->animSet);
             fn_80090634(a->unkD4, 0, 0, 0);
@@ -678,20 +675,20 @@ int CrouchUpdateCower(Actor* a) {
         return 0;
     }
     b = a->beh;
-    if (HasCondition(a->flags, 9) == 0 || HasCondition(a->flags, 10) != 0 || HasCondition(a->flags, 0xB) != 0) {
-        if (HasCondition(a->flags, 4) != 0 && HasCondition(a->flags, 9) == 0 &&
-            HasCondition(a->flags, 10) == 0 && b->state != 7) {
-            if (b->timer2 <= 0.0f) {
-                ConditionSetBit(a->flags, 4, 0);
-                if (b->state != 0) {
-                    fn_801BE5D4(a);
-                }
+    if (HasCondition(a->flags, 9) != 0 && HasCondition(a->flags, 10) == 0 && HasCondition(a->flags, 0xB) == 0) {
+        return 8;
+    }
+    if (HasCondition(a->flags, 4) != 0 && HasCondition(a->flags, 9) == 0 && HasCondition(a->flags, 10) == 0 &&
+        b->state != 7) {
+        if (b->timer2 <= 0.0f) {
+            ConditionSetBit(a->flags, 4, 0);
+            if (b->state != 0) {
+                fn_801BE5D4(a);
             }
         }
-        CrouchAdvance(a);
-        return b->state;
     }
-    return 8;
+    CrouchAdvance(a);
+    return b->state;
 }
 
 // 0x801F8E44: update for the wait states.
@@ -755,10 +752,10 @@ int CrouchEnterHit(Actor* a) {
     ConditionSetBit(a->flags, 0, 1);
     ConditionSetBit(a->flags, 9, 1);
     if (a->unk5F0 == 0 || fn_80212730(a->handle) != -1) {
-        if ((b->flags & 8) == 0) {
-            CrouchPlayAnim(a, 0);
-        } else {
+        if ((b->flags & 8) != 0) {
             CrouchPlayAnim(a, 1);
+        } else {
+            CrouchPlayAnim(a, 0);
         }
     }
     return 1;
@@ -805,10 +802,10 @@ int CrouchEnterState5(Actor* a) {
     b->next = 2;
     a->unk26C = 0;
     b->flags &= ~4;
-    if ((b->flags & 8) == 0) {
-        CrouchPlayAnim(a, 0);
-    } else {
+    if ((b->flags & 8) != 0) {
         CrouchPlayAnim(a, 1);
+    } else {
+        CrouchPlayAnim(a, 0);
     }
     return 1;
 }
@@ -824,10 +821,10 @@ int CrouchEnterState4(Actor* a) {
     b->next = 4;
     a->unk26C = 0;
     b->flags &= ~4;
-    if ((b->flags & 8) == 0) {
-        CrouchPlayAnim(a, 0);
-    } else {
+    if ((b->flags & 8) != 0) {
         CrouchPlayAnim(a, 1);
+    } else {
+        CrouchPlayAnim(a, 0);
     }
     ConditionSetBit(a->flags, 8, 0);
     return 1;
@@ -891,213 +888,212 @@ int CrouchEnterState0(Actor* a) {
     return 1;
 }
 
+inline float ClampF(float lo, float v, float hi) {
+    if (v < lo) {
+        return lo;
+    }
+    if (v > hi) {
+        return hi;
+    }
+    return v;
+}
+
+inline float MinF(float a, float b) {
+    return (a < b) ? a : b;
+}
+
+inline float MaxF(float a, float b) {
+    return (a > b) ? a : b;
+}
+
+// Inline setters: retail loads the target pointer once per vector and shares the zero between them.
+inline void SetXyz(Vec3* v, float x, float y, float z) {
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
+inline void SetXyzw(Quat* q, float x, float y, float z, float w) {
+    q->x = x;
+    q->y = y;
+    q->z = z;
+    q->w = w;
+}
+
+// Blocks that retail repeats in CrouchAdvance (velocity from the animation step twice, heading four times, step added
+// to the new placement twice); the same helpers as in FearAdvance (u_801F2DA4).
+static inline void CrouchStepVelocity(Actor* a, Vec3* step, Mtx34* inv) {
+    float rate;
+
+    ActorGetMatrix(inv, a);
+    fn_800A0168(inv, inv);
+    fn_800A0030(step, inv, step);
+    if (a->dt > 0.0f) {
+        a->vel.x = step->x;
+        a->vel.y = step->y;
+        a->vel.z = step->z;
+        a->vel.z = 0.0f;
+        rate = 1000.0f / a->dt;
+        a->vel.x *= rate;
+        a->vel.y *= rate;
+        a->vel.z *= rate;
+    } else {
+        a->vel.x = 0.0f;
+        a->vel.y = 0.0f;
+        a->vel.z = 0.0f;
+    }
+}
+
+static inline void CrouchFaceHeading(Actor* a, Vec3* heading, PlaceF* place) {
+    Vec3Set(heading, a->rot.z, 0.0f, 0.0f);
+    EulerNormalize(heading, heading);
+    MtxSetEuler((Mtx34*)place, heading);
+    place->pos.x = (float)a->pos.x;
+    place->pos.y = (float)a->pos.y;
+    place->pos.z = (float)a->pos.z;
+    PlacementToMatrix((Mtx34*)a, place);
+}
+
+static inline void CrouchAddStep(Actor* a, Vec3* step, Mtx34* inv, PlaceF* place) {
+    ActorGetMatrix(inv, a);
+    fn_800A0168(inv, inv);
+    step->y = 0.0f;
+    step->z = 0.0f;
+    fn_800A0030(step, inv, step);
+    place->pos.x = step->x + place->pos.x;
+    place->pos.y = step->y + place->pos.y;
+    place->pos.z = step->z + place->pos.z;
+}
+
 // 0x801FA224: per-frame movement/animation step shared by all states.
 void CrouchAdvance(Actor* a) {
     CrouchBeh* b = a->beh;
+    PlaceF place;
+    PlaceF parent;
+    Mtx34 inv;
+    Vec3 heading;
+    Vec3 step;
+    int anim;
+
     if (a->pose == 0) {
         return;
     }
-    {
-        float d[3];
-        Mtx34 mInv;
-        Mtx34 mRot;
-        Mtx34 mBone;
-        Mtx34 mPlace;
-        Mtx34 mTmp;
-        Vec3 e;
-        int msgbuf[8];
-        fn_800913EC(a->dt, a->unkD4, d);
-        AnimApply(a->unkD4, a->pose, ModelAnimate(a->model, (char*)a->pose, 1), a->unkD0);
-        {
-            int bone1 = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x922BF04E));
-            int bone2 = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x21C5E0));
-            SplineQuatRotateRamp(a->rot[0], a->pose, bone1, bone2, *(u32*)a->info);
-        }
-        if (HasCondition(a->flags, 0xD) == 0 && HasCondition(a->flags, 0xC) == 0) {
-            if ((b->flags & 4) == 0) {
-                float lim = a->info->unk08;
-                float r = a->rot[0];
-                float lo = -lim;
-                if (lo <= r) {
-                    lo = r;
-                    if (lim < r) {
-                        lo = lim;
-                    }
-                }
-                a->rot[0] = lo;
-                if (HasCondition(a->flags, 0) == 0) {
-                    float spd;
-                    float side;
-                    float step;
-                    if (-999999.0f != b->ground) {
-                        a->p84[2] = b->ground + a->pose->pos[2];
-                    }
-                    a->pos[2] = (int)a->p84[2];
-                    a->pose->pos[0] = 0.0f;
-                    a->pose->pos[1] = 0.0f;
-                    a->pose->pos[2] = 0.0f;
-                    spd = a->speed;
-                    side = a->unk27C;
-                    step = a->info->unkC4;
-                    if (spd > 1.1920929e-07f) {
-                        float t = (step * a->dt) / 1000.0f;
-                        if (t < spd) {
-                            spd = t;
-                        }
-                        a->rot[2] = a->rot[2] + spd;
-                    } else if (spd < -1.1920929e-07f) {
-                        float t = -((step * a->dt) / 1000.0f);
-                        if (spd < t) {
-                            spd = t;
-                        }
-                        a->rot[2] = a->rot[2] + spd;
-                    }
-                    if (side > 1.1920929e-07f) {
-                        float t = (step * a->dt) / 1000.0f;
-                        if (t < side) {
-                            side = t;
-                        }
-                        a->rot[0] = a->rot[0] + side;
-                    } else if (side < -1.1920929e-07f) {
-                        float t = -((step * a->dt) / 1000.0f);
-                        if (side < t) {
-                            side = t;
-                        }
-                        a->rot[0] = a->rot[0] + side;
-                    }
-                    EulerNormalize((Vec3*)a->rot, (Vec3*)a->rot);
-                    Vec3Set(&e, a->rot[2], 0.0f, 0.0f);
-                    EulerNormalize(&e, &e);
-                    MtxSetEuler(&mBone, &e);
-                    PlacementToMatrix(a, &mBone);
-                    ActorGetMatrix(&mInv, (int)a);
-                    fn_800A0168(&mInv, &mInv);
-                    d[1] = 0.0f;
-                    d[2] = 0.0f;
-                    fn_800A0030(d, &mInv, d);
-                    ModelSetMatrix(a->model, &mBone, a->pose);
-                } else {
-                    if (-999999.0f != b->ground) {
-                        a->p84[2] = b->ground + a->pose->pos[2];
-                    }
-                    a->pos[2] = (int)a->p84[2];
-                    a->pose->pos[0] = 0.0f;
-                    a->pose->pos[1] = 0.0f;
-                    a->pose->pos[2] = 0.0f;
-                    ActorGetMatrix(&mInv, (int)a);
-                    fn_800A0168(&mInv, &mInv);
-                    fn_800A0030(d, &mInv, d);
-                    if (a->dt <= 0.0f) {
-                        a->vel[0] = 0.0f;
-                        a->vel[1] = 0.0f;
-                        a->vel[2] = 0.0f;
-                    } else {
-                        float inv;
-                        a->vel[0] = d[0];
-                        a->vel[1] = d[1];
-                        a->vel[2] = d[2];
-                        a->vel[2] = 0.0f;
-                        inv = 1000.0f / a->dt;
-                        a->vel[0] = a->vel[0] * inv;
-                        a->vel[1] = a->vel[1] * inv;
-                        a->vel[2] = a->vel[2] * inv;
-                    }
-                    Vec3Set(&e, a->rot[2], 0.0f, 0.0f);
-                    EulerNormalize(&e, &e);
-                    MtxSetEuler(&mBone, &e);
-                    PlacementToMatrix(a, &mBone);
-                    ModelSetMatrix(a->model, &mBone, a->pose);
-                }
+    fn_800913EC(a->unkD4, &step, a->dt);
+    anim = ModelAnimate(a->model, (char*)a->pose, 1);
+    AnimApply(a->unkD4, (char*)a->pose, anim, a->unkD0);
+    int base = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x922BF04E));
+    int tip = ModelFindBone(a->model, AssetFind(0xF1754BF2, 0x21C5E0));
+    SplineQuatRotateRamp(a->rot.x, (float*)a->pose, base, tip, a->info->type);
+    if (HasCondition(a->flags, 0xD) == 0 && HasCondition(a->flags, 0xC) == 0) {
+        if ((b->flags & 4) != 0) {
+            // The animation moves the actor: take its placement from the root bone.
+            Msg400 info;
+            PlaceF turned;
+            Vec3 local;
+
+            a->rot.x = ClampF(-a->info->unk08, a->rot.x, a->info->unk08);
+            if (a->unk608 != -1 && SendMsg(a->unk608, 0x400, &info) != 0) {
+                ActorGetMatrix((Mtx34*)&parent, info.actor);
             } else {
-                float lim = a->info->unk08;
-                float r = a->rot[0];
-                float lo = -lim;
-                if (lo <= r) {
-                    lo = r;
-                    if (lim < r) {
-                        lo = lim;
-                    }
-                }
-                a->rot[0] = lo;
-                if (a->unk608 == -1 || SendMsg(a->unk608, 0x400, msgbuf) == 0) {
-                    ActorGetMatrix(&mPlace, (int)a);
-                } else {
-                    ActorGetMatrix(&mPlace, msgbuf[0]);
-                }
-                fn_800A0168(&mInv, &mPlace);
-                fn_800A0030(d, &mInv, a->pose->pos);
-                a->p84[0] = mPlace.m[0][3] + d[0];
-                a->p84[1] = mPlace.m[1][3] + d[1];
-                a->p84[2] = mPlace.m[2][3] + d[2];
-                if (-999999.0f != b->ground) {
-                    a->p84[2] = b->ground + a->pose->pos[2];
-                }
-                a->pos[0] = (int)a->p84[0];
-                a->pos[1] = (int)a->p84[1];
-                a->pos[2] = (int)a->p84[2];
-                BoneGetMatrix(&mBone, a->pose);
-                fn_8009FC6C(&mBone, &mBone, &mPlace);
-                MtxGetEuler((Vec3*)a->rot, &mBone);
-                a->rot[2] = a->rot[2] - 90.0f;
-                EulerNormalize((Vec3*)a->rot, (Vec3*)a->rot);
-                MtxSetEuler(&mRot, (Vec3*)a->rot);
-                PlacementToMatrix(a, &mRot);
-                a->pose->pos[0] = 0.0f;
-                a->pose->pos[1] = 0.0f;
-                a->pose->pos[2] = 0.0f;
-                ModelSetMatrix(a->model, &mBone, a->pose);
+                ActorGetMatrix((Mtx34*)&parent, a);
             }
-        } else if (HasCondition(a->flags, 0xC) == 0) {
-            fn_800913EC(a->dt, a->unkD4, d);
+            fn_800A0168(&inv, (Mtx34*)&parent);
+            fn_800A0030(&local, &inv, &a->pose->pos);
+            a->p84.x = parent.pos.x + local.x;
+            a->p84.y = parent.pos.y + local.y;
+            a->p84.z = parent.pos.z + local.z;
             if (-999999.0f != b->ground) {
-                a->p84[2] = b->ground + a->pose->pos[2];
-                a->pose->pos[2] = 0.0f;
+                a->p84.z = b->ground + a->pose->pos.z;
             }
-            a->pos[2] = (int)a->p84[2];
-            ActorGetMatrix(&mInv, (int)a);
-            fn_800A0168(&mInv, &mInv);
-            fn_800A0030(d, &mInv, d);
-            if (a->dt <= 0.0f) {
-                a->vel[0] = 0.0f;
-                a->vel[1] = 0.0f;
-                a->vel[2] = 0.0f;
-            } else {
-                float inv;
-                a->vel[0] = d[0];
-                a->vel[1] = d[1];
-                a->vel[2] = d[2];
-                a->vel[2] = 0.0f;
-                inv = 1000.0f / a->dt;
-                a->vel[0] = a->vel[0] * inv;
-                a->vel[1] = a->vel[1] * inv;
-                a->vel[2] = a->vel[2] * inv;
+            a->pos.x = (int)a->p84.x;
+            a->pos.y = (int)a->p84.y;
+            a->pos.z = (int)a->p84.z;
+            place.pos = a->p84;
+            BoneGetMatrix((Mtx34*)&place, a->pose);
+            fn_8009FC6C((Mtx34*)&place, (Mtx34*)&place, (Mtx34*)&parent);
+            MtxGetEuler(&a->rot, (Mtx34*)&place);
+            a->rot.z -= 90.0f;
+            EulerNormalize(&a->rot, &a->rot);
+            MtxSetEuler((Mtx34*)&turned, &a->rot);
+            turned.pos.x = (float)a->pos.x;
+            turned.pos.y = (float)a->pos.y;
+            turned.pos.z = (float)a->pos.z;
+            PlacementToMatrix((Mtx34*)a, &turned);
+            SetXyz(&a->pose->pos, 0.0f, 0.0f, 0.0f);
+            SetXyzw(&a->pose->rot, 0.0f, 0.0f, 0.0f, 1.0f);
+            ModelSetMatrix(a->model, (Mtx34*)&place, (char*)a->pose);
+        } else if (HasCondition(a->flags, 0) != 0) {
+            // The animation step becomes the velocity.
+            a->rot.x = ClampF(-a->info->unk08, a->rot.x, a->info->unk08);
+            if (-999999.0f != b->ground) {
+                a->p84.z = b->ground + a->pose->pos.z;
             }
-            Vec3Set(&e, a->rot[2], 0.0f, 0.0f);
-            EulerNormalize(&e, &e);
-            MtxSetEuler(&mBone, &e);
-            PlacementToMatrix(a, &mBone);
-            ModelSetMatrix(a->model, &mBone, a->pose);
+            a->pos.z = (int)a->p84.z;
+            SetXyz(&a->pose->pos, 0.0f, 0.0f, 0.0f);
+            CrouchStepVelocity(a, &step, &inv);
+            CrouchFaceHeading(a, &heading, &place);
+            CrouchAddStep(a, &step, &inv, &place);
+            ModelSetMatrix(a->model, (Mtx34*)&place, (char*)a->pose);
         } else {
-            if (fn_8008EA9C(a->unkD4, 0) != 0) {
-                if (HasCondition(a->flags, 0xC) == 0) {
-                    Vec3Set(&e, a->rot[2], 0.0f, 0.0f);
-                    EulerNormalize(&e, &e);
-                    MtxSetEuler(&mBone, &e);
-                    PlacementToMatrix(a, &mBone);
-                } else {
-                    BoneGetMatrix(&mBone, a->pose);
-                    MtxGetEuler((Vec3*)a->rot, &mBone);
-                    PlacementToMatrix(a, &mBone);
-                    a->p84[0] = a->pose->pos[0];
-                    a->p84[1] = a->pose->pos[1];
-                    a->p84[2] = a->pose->pos[2];
-                    a->pos[0] = (int)a->pose->pos[0];
-                    a->pos[1] = (int)a->pose->pos[1];
-                    a->pos[2] = (int)a->pose->pos[2];
-                }
+            // Turn towards the wanted heading, limited by the turn speed.
+            float yaw;
+            float pitch;
+            float speed;
+
+            a->rot.x = ClampF(-a->info->unk08, a->rot.x, a->info->unk08);
+            if (-999999.0f != b->ground) {
+                a->p84.z = b->ground + a->pose->pos.z;
             }
-            ModelSetMatrix(a->model, 0, a->pose);
+            a->pos.z = (int)a->p84.z;
+            SetXyz(&a->pose->pos, 0.0f, 0.0f, 0.0f);
+            yaw = a->speed;
+            pitch = a->unk27C;
+            speed = a->info->turnSpeed;
+            if (yaw > 1.1920929e-7f) {
+                a->rot.z += MinF(speed * a->dt / 1000.0f, yaw);
+            } else if (yaw < -1.1920929e-7f) {
+                a->rot.z += MaxF(-(speed * a->dt / 1000.0f), yaw);
+            }
+            if (pitch > 1.1920929e-7f) {
+                a->rot.x += MinF(speed * a->dt / 1000.0f, pitch);
+            } else if (pitch < -1.1920929e-7f) {
+                a->rot.x += MaxF(-(speed * a->dt / 1000.0f), pitch);
+            }
+            EulerNormalize(&a->rot, &a->rot);
+            CrouchFaceHeading(a, &heading, &place);
+            CrouchAddStep(a, &step, &inv, &place);
+            ModelSetMatrix(a->model, (Mtx34*)&place, (char*)a->pose);
         }
+    } else if (HasCondition(a->flags, 0xC) != 0) {
+        if (fn_8008EA9C(a->unkD4, 0) != 0) {
+            if (HasCondition(a->flags, 0xC) != 0) {
+                Vec3* root;
+
+                BoneGetMatrix((Mtx34*)&place, a->pose);
+                MtxGetEuler(&a->rot, (Mtx34*)&place);
+                PlacementToMatrix((Mtx34*)a, &place);
+                a->p84 = a->pose->pos;
+                root = &a->pose->pos;
+                a->pos.x = (int)root->x;
+                a->pos.y = (int)root->y;
+                a->pos.z = (int)root->z;
+            } else {
+                CrouchFaceHeading(a, &heading, &place);
+            }
+        }
+        ModelSetMatrix(a->model, 0, (char*)a->pose);
+    } else {
+        Mtx34 orient;
+
+        fn_800913EC(a->unkD4, &step, a->dt);
+        if (-999999.0f != b->ground) {
+            a->p84.z = b->ground + a->pose->pos.z;
+            a->pose->pos.z = 0.0f;
+        }
+        a->pos.z = (int)a->p84.z;
+        CrouchStepVelocity(a, &step, &orient);
+        CrouchFaceHeading(a, &heading, &place);
+        ModelSetMatrix(a->model, (Mtx34*)&place, (char*)a->pose);
     }
 }
 
@@ -1120,7 +1116,7 @@ void fn_8004320C(PlaceF* src, Mtx34* dst);
 void fn_80009324(Mtx34* view, int mode);
 int fn_80010448(int tex, int mode);
 void fn_80010330(int tex, int mode);
-void fn_800F1138(int a, float* v, void (*cb)(Actor*));
+void fn_800F1138(int a, float* v, void (*cb)(Actor*), Actor* arg);
 void fn_8000F874(void);
 }
 void CrouchDrawA(Actor* a);
@@ -1131,21 +1127,21 @@ void CrouchDrawD(Actor* a);
 // 0x801FAD18: spawn the effect of the given kind at the actor position.
 void CrouchSpawnFx(Actor* a, int kind) {
     float v[3];
-    v[0] = (float)a->pos[0];
-    v[1] = (float)a->pos[1];
-    v[2] = (float)a->pos[2];
+    v[0] = (float)a->pos.x;
+    v[1] = (float)a->pos.y;
+    v[2] = (float)a->pos.z;
     switch (kind) {
     case 1:
-        fn_800F1138(lbl_804D3354, v, CrouchDrawA);
+        fn_800F1138(lbl_804D3354, v, CrouchDrawA, a);
         break;
     case 2:
-        fn_800F1138(lbl_804D3354, v, CrouchDrawB);
+        fn_800F1138(lbl_804D3354, v, CrouchDrawB, a);
         break;
     case 3:
-        fn_800F1138(lbl_804D3354, v, CrouchDrawC);
+        fn_800F1138(lbl_804D3354, v, CrouchDrawC, a);
         break;
     default:
-        fn_800F1138(lbl_804D3354, v, CrouchDrawD);
+        fn_800F1138(lbl_804D3354, v, CrouchDrawD, a);
         break;
     }
 }
@@ -1243,7 +1239,9 @@ void CrouchDrawA(Actor* a) {
         for (i = 0; i < 60; i++) {
             float f = (float)(600 - i * 10) / 600.0f;
             float w = fn_800A1394(90.0f * f);
-            float lift = w * (s * (192.0f * (w * w)));
+            float lift = 192.0f * (w * w);
+            lift *= s;
+            lift *= w;
             float ang = phase + (float)(i * 10);
             float q = fn_800A1394(90.0f * (f * s));
             q = q * q;
@@ -1281,8 +1279,9 @@ inline void CrouchDrawStrip(const GXColor& col, float phase, bool down, float s,
     for (int i = 0; i < 20; i++) {
         float f = (float)(200 - i * 10) / 200.0f;
         float ang = phase + (float)(down ? -(i * 10) : i * 10);
-        float x = lbl_804D52D0 * fn_800A1394(ang) + lbl_804D52DC;
-        float y = lbl_804D52D4 * fn_800A1418(ang) + lbl_804D52E0;
+        float y, x;
+        x = lbl_804D52D0 * fn_800A1394(ang) + lbl_804D52DC;
+        y = lbl_804D52D4 * fn_800A1418(ang) + lbl_804D52E0;
         GXPosition3f32(x, y, grow * (lbl_804D52D8 * fn_800A1394(0.75f * ang)) + lbl_804D52E4);
         GXColor4u8(col.r, col.g, col.b, (u8)(255.0f * (s * f)));
         GXTexCoord2f32(0.0f, f);
@@ -1372,9 +1371,9 @@ float fn_801FC08C(Actor* a, int tex) {
     Vec3 d;
     float t;
     float fade;
-    d.x = (float)a->pos[0] - cam->pos.x;
-    d.y = (float)a->pos[1] - cam->pos.y;
-    d.z = (float)a->pos[2] - cam->pos.z;
+    d.x = (float)a->pos.x - cam->pos.x;
+    d.y = (float)a->pos.y - cam->pos.y;
+    d.z = (float)a->pos.z - cam->pos.z;
     if (lbl_804D3364 == 0) {
         t = VecNormalizeC(&d, &d) / 6000.0f;
     } else {
@@ -1409,7 +1408,7 @@ float fn_801FC08C(Actor* a, int tex) {
     {
         Mtx34 m;
         Mtx34 view;
-        ActorGetMatrix(&m, (int)a);
+        ActorGetMatrix(&m, a);
         fn_8004320C((PlaceF*)&m, &view);
         fn_80009324(&view, 0);
     }
