@@ -2354,6 +2354,7 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
 {
     UnlockMsg um;
     float value;
+    int query;
     int team;
     int asset;
     int handle;
@@ -2364,7 +2365,8 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
     }
     msg->active = 1;
     value = 0.0f;
-    if (QueryName(0x4B000000, 0x0E83B88B) == 0) {
+    query = QueryName(0x4B000000, 0x0E83B88B);
+    if (query == 0) {
         if (OwnerId((Owner*)owner) != msg->handle) {
             team = PlayerTeam(HandleToPlayer(msg->handle));
             if (team == PlayerTeam(HandleToPlayer(OwnerId((Owner*)owner)))) {
@@ -2404,7 +2406,7 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
         break;
     case 0x403548D0:
         if (fn_80116E08(owner) == 0) {
-            value = msg->f0C * 0.5f;
+            value = 0.5f * msg->f0C;
         }
         break;
     case 0x672F35C2:
@@ -2438,15 +2440,16 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
                 fn_80090390((void*)owner->unkD4, 0);
             }
             ConditionSetBit(owner->cond, 9, 1);
-            if (QueryName(0x4B000000, 0x2D88B734) != 0) {
+            query = QueryName(0x4B000000, 0x2D88B734);
+            if (query != 0) {
                 fn_8013F4B8(owner, *(int*)((char*)owner + 0x38));
             }
             handle = msg->handle;
             ownerId = OwnerId((Owner*)owner);
             if (msg->handle != -1) {
-                um.unk4 = handle;
                 um.flags = ownerId;
                 um.key = 0x1FF464;
+                um.unk4 = handle;
                 SendMsg(msg->handle, 0xC14, &um);
             }
             msg->active = 0;
@@ -2460,10 +2463,10 @@ int ItemWearMessage(WearOwner* owner, ExtraMsg* msg)
                 } else {
             ConditionSetBit(owner->cond, 4, 1);
         }
-        if (fn_80116E08(owner) == 0) {
-            *(float*)((char*)owner->state + 8) = owner->condition;
-        } else {
+        if (fn_80116E08(owner) != 0) {
             *(float*)((char*)owner->state + 0x60) = owner->condition;
+        } else {
+            *(float*)((char*)owner->state + 8) = owner->condition;
         }
         if (msg->type != 0x6CA5F172) {
             fn_800B20B8(owner, msg->handle);
