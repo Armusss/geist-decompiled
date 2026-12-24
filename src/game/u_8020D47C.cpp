@@ -980,7 +980,7 @@ struct PossessState {
     unsigned char unk34[0x38 - 0x34];   // 0x34
     float unk38;                        // 0x38
     PossessSlot slots[11];              // 0x3C
-    unsigned char unkB8[0x108 - 0xB8];  // 0xB8
+    unsigned char unkC0[0x108 - 0xC0];  // 0xC0
     float unk108;                       // 0x108
     unsigned char unk10C[0x12C - 0x10C]; // 0x10C
     int unk12C;                         // 0x12C
@@ -1027,15 +1027,25 @@ extern "C" int fn_802A1D04(void);
 
 // Allocates or releases the possession state block on the paired
 // start/finish events. Name is a guess.
+// Retail re-reads info->owner and actor->data for every access in the event below.
+static inline PossessState* PossessStateOf(PossessionInfo* info)
+{
+    return (PossessState*)info->owner;
+}
+
+static inline PossessSrcData* PossessSrcOf(Actor* actor)
+{
+    return (PossessSrcData*)actor->data;
+}
+
 int PossessStateEvent(void* data)
 {
     PossessStateMsg* msg = (PossessStateMsg*)data;
     Actor* actor = msg->actor;
     PossessionInfo* info = actor->possess;
 
-    if (msg->msg == 0x672F35C2) {
-        PossessSrcData* src = (PossessSrcData*)actor->data;
-        PossessState* state;
+    switch (msg->msg) {
+    case 0x672F35C2: {
         PossessSlot cur;
         int i;
 
@@ -1043,64 +1053,64 @@ int PossessStateEvent(void* data)
             VFree((void*)info->owner);
             info->owner = 0;
         }
-        state = (PossessState*)VAlloc(0x178);
-        info->owner = state;
-        memset(state, 0, 0x178);
+        info->owner = VAlloc(0x178);
+        memset(info->owner, 0, 0x178);
 
-        state->unk00 = src->unk00;
-        state->unk0C = src->unk04;
-        state->unk04 = src->bones[2].value;
-        state->unk174 = src->bones[2].id;
-        state->unk30 = (int)src->unk30;
-        state->unk38 = src->unk44;
-        state->unk108 = src->unk50;
+        PossessStateOf(info)->unk00 = PossessSrcOf(actor)->unk00;
+        PossessStateOf(info)->unk0C = PossessSrcOf(actor)->unk04;
+        PossessStateOf(info)->unk04 = PossessSrcOf(actor)->bones[2].value;
+        PossessStateOf(info)->unk174 = PossessSrcOf(actor)->bones[2].id;
+        PossessStateOf(info)->unk30 = (int)PossessSrcOf(actor)->unk30;
+        PossessStateOf(info)->unk38 = PossessSrcOf(actor)->unk44;
+        PossessStateOf(info)->unk108 = PossessSrcOf(actor)->unk50;
 
         if (info->unk1C != 0) {
-            state->unk130 = info->unk1C;
+            PossessStateOf(info)->unk130 = info->unk1C;
         } else {
-            state->unk130 = GameEvent(0xF2E2BEB8, src->unkB0);
+            ((PossessState*)info->owner)->unk130 = GameEvent(0xF2E2BEB8, PossessSrcOf(actor)->unkB0);
         }
         if (info->unk20 != 0) {
-            state->unk12C = info->unk20;
+            PossessStateOf(info)->unk12C = info->unk20;
         } else {
-            state->unk12C = GameEvent(0xBAA22E62, src->unkB4);
+            ((PossessState*)info->owner)->unk12C = GameEvent(0xBAA22E62, PossessSrcOf(actor)->unkB4);
         }
 
-        state->unk10 = 0xFF30E617;
-        state->unk1C = 0;
-        for (i = 0; i < 11; i++) {
-            state->slots[i].bone = -1;
-        }
-
+        PossessStateOf(info)->unk10 = 0xFF30E617;
         cur.bone = -1;
         cur.unk4 = lbl_804D942C;
-        for (i = 0; i < 7; i++) {
-            PossessSlot* slot = &state->slots[i + 4];
+        PossessStateOf(info)->unk1C = 0;
+        for (i = 0; i < 11; i++) {
+            PossessStateOf(info)->slots[i].bone = -1;
+        }
 
-            if (i < 1) {
-                PossessBoneRef* ref = &src->bones[i];
+        for (i = 4; i < 11; i++) {
+            if (i - 4 < 1) {
+                PossessBoneRef* ref = &PossessSrcOf(actor)->bones[i - 4];
 
                 if (ref->id != -1) {
-                    slot->bone = ref->id;
-                    slot->unk4 = (float)ref->value;
-                    cur = *slot;
+                    PossessStateOf(info)->slots[i].bone = ref->id;
+                    PossessStateOf(info)->slots[i].unk4 = (float)ref->value;
+                    cur = PossessStateOf(info)->slots[i];
                     continue;
                 }
             }
-            *slot = cur;
+            PossessStateOf(info)->slots[i] = cur;
         }
 
-        state->slots[3].bone = src->unkA4;
-        state->unk14C = src->unkAC;
+        PossessStateOf(info)->slots[3].bone = PossessSrcOf(actor)->unkA4;
+        PossessStateOf(info)->unk14C = PossessSrcOf(actor)->unkAC;
         info->flags |= 1;
         info->unkC = msg->unk08;
-    } else if (msg->msg < 0x672F35C2 && msg->msg == 0x39CB0CB0) {
+        break;
+    }
+    case 0x39CB0CB0:
         if (info->owner != 0 && fn_802A1D04() == 0) {
             VFree((void*)info->owner);
             info->owner = 0;
         }
         info->flags &= ~1u;
         info->unkC = -1;
+        break;
     }
     return 0;
 }
