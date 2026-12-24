@@ -1165,9 +1165,9 @@ struct StreamData {
 };
 
 // Take `size` bytes from the stream and return the data they started at.
-static inline u8* StreamTake(StreamData* stream, int size)
+static inline void* StreamTake(StreamData* stream, int size)
 {
-    u8* data = stream->cursor;
+    void* data = stream->cursor;
     stream->position += size;
     stream->remaining -= size;
     stream->cursor += size;
@@ -1181,17 +1181,18 @@ inline int toupper(int c) { return (c == -1) ? -1 : (int)__upper_map[(unsigned c
 // The engine's case-insensitive name hash.
 inline u32 StrHash(const char* s)
 {
+    int i;
     u32 h;
 
     if (s == 0) {
-        h = 0;
-    } else {
-        h = 0;
-        for (int i = 0; s[i] != 0; i++) {
-            h = h * 31 + (u8)toupper(s[i]);
-        }
-        h %= 0xFFFFFFFF;
+        return 0;
     }
+    h = 0;
+    for (i = 0; s[i] != 0; i++) {
+        h *= 31;
+        h += (u8)toupper(s[i]);
+    }
+    h %= 0xFFFFFFFF;
     return h;
 }
 
@@ -1200,12 +1201,14 @@ static inline int StreamCheckTag(StreamData* stream, const char* name)
 {
     if (stream->position < 4) {
         return 0;
+    } else {
+        u32* tag = (u32*)StreamTake(stream, 4);
+        if (*tag == StrHash(name)) {
+            return 1;
+        } else {
+            return 0;
+        }
     }
-    u32* tag = (u32*)StreamTake(stream, 4);
-    if (*tag == StrHash(name)) {
-        return 1;
-    }
-    return 0;
 }
 
 extern "C" void* memcpy(void* dst, const void* src, u32 size);
