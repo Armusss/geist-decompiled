@@ -1850,7 +1850,34 @@ bool HostClearBits(HostObj* o) {
     return true;
 }
 
-// TODO (not drafted yet, 0xD4 bytes at 0x802A1568): not analysed
+// Entry of state 0: stops the path, takes the slot's target over if it answers with flag 2, and faces it.
+extern "C" int fn_802A1568(void* oArg) {
+    HostObj* o = (HostObj*)oArg;
+    if (o == 0) {
+        return 0;
+    }
+    StateData* st = o->ptr130;
+    o->i288 = 0;
+    fn_800BBCA8(o);
+
+    int slot = fn_800B26B8(o);
+    if (slot != 4) {
+        HostObj* target;
+        fn_800B261C(o, slot, (int*)&target);
+        if (target != 0) {
+            Msg400 q;
+            if (SendMsg(target->handle38, 0x400, &q) != 0 && (q.flags & 2)) {
+                FollowSetTargetObj(o->conditions, target);
+            }
+        }
+    }
+
+    ConditionUpdateBit(o->conditions, 3, 1);
+    ConditionUpdateBit(o->conditions, 0x16, 1);
+    st->unk00 = 0;
+    return 1;
+}
+
 // Square root through the paired-single estimates (stand-in for the FastSqrt asm block, which may only be
 // used once the whole unit matches).
 static inline float HostSqrt(float x) {
