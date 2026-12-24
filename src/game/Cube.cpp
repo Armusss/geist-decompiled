@@ -1517,7 +1517,101 @@ extern "C" void fn_800091D4(Mtx* src, Mtx* dst, f32 (*nrm)[3][3], int count) {
     }
 }
 // TODO (not drafted yet, 0x140 bytes at 0x80009398): fn_80009398
-// TODO (not drafted yet, 0x2DC bytes at 0x800094D8): fn_800094D8
+extern GXColor lbl_804D2528;   // fog off colour (black)
+extern int lbl_804D252C;
+extern float lbl_804D2534;
+extern float lbl_804D2538;
+extern float lbl_804D253C;
+extern float lbl_804D2558;
+extern float lbl_804D254C;
+extern int lbl_804D2578;
+extern int lbl_804D406C;
+void TevSetLevel(int level);
+int GetDebugTextState();
+void ResetDebugTextState();
+extern "C" {
+int fn_801D89A4(int mode);
+void fn_8003DCBC(int value);
+}
+
+// GfxSetting: gets (value -2) or sets one of the renderer's settings.
+extern "C" int fn_800094D8(int id, int value) {
+    switch (id) {
+    case 6:
+        return fn_801D89A4(value);
+    case 3:
+        if (value == -2) {
+            return (int)lbl_804D2534;
+        }
+        lbl_804D2534 = (float)value;
+        break;
+    case 5:
+        if (value == -2) {
+            return lbl_804D252C;
+        }
+        {
+            u8 on = value != 0 && lbl_804D2578 != 0;
+            lbl_804D252C = on != 0;
+            if (on != 0) {
+                GXColor color = *(GXColor*)lbl_804D4040;
+                GXSetFog(GX_FOG_LIN, lbl_804D2538, lbl_804D253C, 8.0f, 48000.0f + lbl_804D2534, color);
+                lbl_804D406C = 0;
+                if (lbl_804D254C < 0.25f) {
+                    TevSetLevel(3);
+                } else if (lbl_804D254C < 0.75f) {
+                    TevSetLevel(0);
+                } else if (lbl_804D254C < 1.25f) {
+                    TevSetLevel(1);
+                } else {
+                    TevSetLevel(2);
+                }
+            } else {
+                GXSetFog(GX_FOG_NONE, 0.0f, 0.0f, 0.0f, 0.0f, lbl_804D2528);
+                lbl_804D406C = 0;
+                TevSetLevel(1);
+            }
+        }
+        break;
+    case 8:
+        if (value == -2) {
+            return (int)lbl_804D2538;
+        }
+        lbl_804D2538 = (float)value;
+        break;
+    case 9:
+        if (value == -2) {
+            return (int)lbl_804D253C;
+        }
+        lbl_804D253C = (float)value;
+        break;
+    case 2:
+        if (value == -2) {
+            return (int)lbl_804D2540;
+        }
+        {
+            float fov = 1.0f > (float)value ? 1.0f : (float)value;
+            fov *= lbl_804D2558;
+            if (fov * gAspectScale >= 159.0f) {
+                fov = 159.0f / gAspectScale;
+            }
+            lbl_804D2540 = fov;
+            lbl_804D2544 = 3.1415927f * fov / 180.0f;
+        }
+        break;
+    case 11:
+        if (value == -2) {
+            return GetDebugTextState();
+        }
+        ResetDebugTextState();
+        break;
+    case 12:
+        if (value != -2) {
+            fn_8003DCBC(value);
+        }
+        break;
+    }
+    return 0;
+}
 // TODO (not drafted yet, 0x558 bytes at 0x800098B8): fn_800098B8
 // TODO (not drafted yet, 0x148 bytes at 0x80009EE0): GfxFrameBegin__Fv
 // TODO (not drafted yet, 0x9B8 bytes at 0x8000A028): GfxFrameSwap__Fv
