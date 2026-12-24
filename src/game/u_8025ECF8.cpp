@@ -1210,14 +1210,16 @@ int ShellCrabMsg(int msg, int* data) {
     switch (msg) {
     case 0x41E: {
         ShellBeh* b = ((Actor*)data[0])->beh;
-        if (data[1] == (int)0xAD8576FA) {
+        switch (data[1]) {
+        case (int)0xAD8576FA:
             ShellAppendStateName(data, b);
             return 0;
         }
         return 0;
     }
     case 0x41D:
-        if (data[1] == -0x6DEECEFA) {
+        switch (data[1]) {
+        case -0x6DEECEFA:
             ((Actor*)data[0])->beh->i40 = 1;
             return 1;
         }
@@ -1227,6 +1229,9 @@ int ShellCrabMsg(int msg, int* data) {
         Actor* a = (Actor*)data[0];
         ShellBeh* b = a->beh;
         switch (key) {
+        case 0x1F1BB10B:
+            b->flags |= 2;
+            return 1;
         case 0x4C96D432: {
             int* blk = (int*)VAlloc(8);
             int h = fn_800A1BC8(a->data->i14, a->data->i1C, 0xA55895E6, data[1], 0);
@@ -1236,9 +1241,6 @@ int ShellCrabMsg(int msg, int* data) {
             fn_80090974(a->anim, data[1] + 3, h, 1.0f, 0x10, (void*)ShellCrabAnimCb, blk);
             return 1;
         }
-        case 0x1F1BB10B:
-            b->flags |= 2;
-            return 1;
         case -0x5B03CCA3:
             return 1;
         case 0x7BDA2B92:
@@ -1260,14 +1262,11 @@ int ShellCrabMsg(int msg, int* data) {
         return 0;
     }
     case 6: {
-        short ids[3];
-        ids[0] = lbl_804D3760;
-        ids[1] = lbl_804D3764;
-        ids[2] = lbl_804D3768;
-        if (data[1] == 0) {
-            fn_8000F550(ids, 3);
-        } else {
+        short ids[3] = { lbl_804D3760, lbl_804D3764, lbl_804D3768 };
+        if (data[1] != 0) {
             TextureLoad(ids, 3);
+        } else {
+            fn_8000F550(ids, 3);
         }
         return 0;
     }
@@ -2021,10 +2020,10 @@ int ShellUpdateTurn(Actor* a) {
             b->flags |= 8;
             fn_80265ACC(a, 0x418);
         } else if (d > 1.1920929e-07f) {
-            float lim = 0.001f * a->data->turnRate * a->dt;
+            float lim = 0.001f * (a->data->turnRate * a->dt);
             a->euler.z += lim < d ? lim : d;
         } else if (d < -1.1920929e-07f) {
-            float lim = -(0.001f * a->data->turnRate * a->dt);
+            float lim = -(0.001f * (a->data->turnRate * a->dt));
             a->euler.z += lim > d ? lim : d;
         }
         fn_80264D5C(a);
@@ -3293,7 +3292,9 @@ int ShellCrabHitCb(u32 unused, Actor* other, Actor* self) {
         memset(&hit, 0, 0x5C);
         hit.source = self->handle;
         hit.key = 0x53D456BE;
-        hit.force = 800.0f * 0.001f * self->dt;
+        hit.f4C = 10.0f;
+        hit.f50 = 1.5f;
+        hit.force = 800.0f * (0.001f * self->dt);
         hit.pos[0] = self->i24;
         hit.pos[1] = self->i28;
         hit.pos[2] = self->i2C;
@@ -3304,8 +3305,6 @@ int ShellCrabHitCb(u32 unused, Actor* other, Actor* self) {
         hit.back[0] = -hit.dir[0];
         hit.back[1] = -hit.dir[1];
         hit.back[2] = -hit.dir[2];
-        hit.f4C = 10.0f;
-        hit.f50 = 1.5f;
         SendMsg(other->handle, 0x407, &hit);
     }
     return 1;
