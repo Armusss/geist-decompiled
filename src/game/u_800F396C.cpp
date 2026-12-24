@@ -1,8 +1,7 @@
 // u_800F396C.cpp: weather / sky effect controller (0x800F396C-0x800F6CFC; the stream player after it is u_800F73C8).
 // Keeps the current weather type per zone slot (clear, cloud, rain, ...), ramps the effect
 // parameters.  Names are descriptive guesses; unmatched
-// against retail so far.  Of the large update and draw functions,
-// fn_800F4F0C is not drafted.
+// against retail so far.
 
 #include <dolphin/gx.h>
 
@@ -95,12 +94,16 @@ extern float lbl_804D2D58;
 extern float lbl_804D2D5C;      // flash effect: times
 extern float lbl_804D2D60;
 
+struct WeatherOffset {
+    float x, y, z;
+};
+
 extern "C" {
 void fn_800947C4(int mode, float t);
 void fn_80097DD0(int a, float f);
 void fn_800983FC(u8 r, u8 g, u8 b);
 void fn_80096B30(u8 r, u8 g, u8 b);
-void fn_8009877C(int mode, int texArg, float a, float b);
+void fn_8009877C(const struct WeatherOffset* offset, int texArg, float time, float strength);
 void fn_80098FB4(int a, int b);
 int fn_80010448(int id, int alpha);
 int fn_80010330(int id, int alpha);
@@ -393,9 +396,14 @@ void WeatherLatchInit(void) {
 #define WEATHER_LERP(a, b, t) ((t) * (float)((b) - (a)) + (float)(a))
 #define WEATHER_CLAMP(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
 
-struct WeatherOffset {
-    float x, y, z;
-};
+// Tints the screen by white faded towards (r, g, b) by t.
+// Inline evidence: retail repeats this whole block in fn_800F4ACC and fn_800F4F0C, blue first each time.
+static inline void WeatherTintBlend(u8 r, u8 g, u8 b, float t) {
+    b = (int)((float)b * t + 255.0f * (1.0f - t));
+    r = (int)((float)r * t + 255.0f * (1.0f - t));
+    g = (int)((float)g * t + 255.0f * (1.0f - t));
+    fn_80096B30(r, g, b);
+}
 
 // 0x800F4ACC: draw the screen effects of the current camera zone's weather.
 extern "C" void fn_800F4ACC(void) {
@@ -416,24 +424,16 @@ extern "C" void fn_800F4ACC(void) {
     if (sZoneMode[cam] == 2) {
         return;
     }
-    if (lbl_804D4AF4 != 0.0f) {
+    if (lbl_804D4AF4) {
         WeatherOffset offset;
-        u8 r;
-        u8 g;
-        u8 b;
         offset.x = 0.0f;
         offset.y = 0.0f;
         offset.z = 0.5f * lbl_804D4AF4;
-        fn_8009877C((int)&offset, 0, (float)lbl_804D4AA0 / 384.0f, 2.0f * lbl_804D4AF4);
+        fn_8009877C(&offset, 0, (float)lbl_804D4AA0 / 384.0f, 2.0f * lbl_804D4AF4);
         fn_800983FC(lbl_804D2D30, lbl_804D4B08, lbl_804D4B0C);
-        b = lbl_804D2D2C;
-        r = lbl_804D2D24;
-        g = lbl_804D2D28;
-        fn_80096B30((float)r * lbl_804D4AF4 + 255.0f * (1.0f - lbl_804D4AF4),
-                    (float)g * lbl_804D4AF4 + 255.0f * (1.0f - lbl_804D4AF4),
-                    (float)b * lbl_804D4AF4 + 255.0f * (1.0f - lbl_804D4AF4));
+        WeatherTintBlend(lbl_804D2D24, lbl_804D2D28, lbl_804D2D2C, lbl_804D4AF4);
     }
-    if (lbl_804D4AFC != 0.0f) {
+    if (lbl_804D4AFC) {
         int x = (int)WEATHER_LERP(lbl_804D2D34, lbl_804D2D38, lbl_804D4AFC);
         float strength = lbl_804D4AFC * (lbl_804D2D44 - lbl_804D2D40) + lbl_804D2D40;
         int count = (int)WEATHER_LERP(lbl_804D4B10, lbl_804D2D3C, lbl_804D4AFC);
@@ -442,7 +442,7 @@ extern "C" void fn_800F4ACC(void) {
             fn_80097DD0(0, strength);
         }
     }
-    if (lbl_804D4B00 != 0.0f) {
+    if (lbl_804D4B00) {
         float t = (lbl_804D4B00 * lbl_804D2D60 - (lbl_804D2D60 - lbl_804D2D5C)) / lbl_804D2D5C;
         int x = (int)WEATHER_LERP(lbl_804D4B14, lbl_804D2D48, lbl_804D4B00);
         float strength = lbl_804D4B00 * (lbl_804D2D54 - lbl_804D2D58) + lbl_804D2D58;
@@ -462,6 +462,422 @@ extern "C" void fn_800F4ACC(void) {
 void fn_800F4EE0(void) {
     if (lbl_804D2C70 != 0) {
         fn_800C5E6C();
+    }
+}
+
+extern "C" {
+void fn_80093DE4(float t, int mode, int texArg);
+void fn_80094030(void);
+void fn_80094150(u8 alpha);
+void fn_80094ABC(void);
+void fn_80094BD4(void);
+void fn_80094CEC(int r, int g, int b);
+void fn_80094E20(float sx, float sy, float alpha);
+void fn_80095210(u8 r, u8 g, u8 b, u8 a, float scale);
+void fn_80095344(u8 r, u8 g, u8 b, u8 a, float scale);
+void fn_80095490(void);
+void fn_80095570(u8 r, u8 g, u8 b, u8 a, float scale);
+void fn_800958CC(float time, u8 alpha);
+void fn_80096C74(float a, float b);
+void fn_80097FF0(int r, int g, int b, int a, int texArg);
+void fn_80098244(int r, int g, int b);
+void fn_8009863C(int a, float time, float strength);
+void fn_800989AC(int source, float dx, float dy);
+void fn_800770F8(struct Actor* player, float* outY, float* outX, float* outRate);
+float fn_800A1418(float x);
+void fn_800F68AC(void);
+}
+Actor* GetPlayer(void);
+
+extern int lbl_804D2C7C;        // alpha of the 0x800958CC effect
+extern int lbl_804D2CBC;        // shade before the blur passes, 0 = none
+extern int lbl_804D2CC0;        // number of blur passes
+extern int lbl_804D2CC4;        // tint colour
+extern int lbl_804D2CC8;
+extern int lbl_804D2CCC;
+extern int lbl_804D2CD0;        // 0x80098FB4 argument
+extern float lbl_804D2CD4;      // settings of the types 24, 28 and 34-37 (WeatherDrawCustom)
+extern float lbl_804D2CD8;
+extern float lbl_804D2CDC;
+extern float lbl_804D2CE0;
+extern int lbl_804D2CE4;
+extern int lbl_804D2CE8;
+extern int lbl_804D2CEC;
+extern int lbl_804D2CF0;
+extern int lbl_804D2CF4;
+extern int lbl_804D2CF8;
+extern int lbl_804D2CFC;
+extern int lbl_804D2D00;        // settings of type 27
+extern int lbl_804D2D04;
+extern int lbl_804D2D08;
+extern int lbl_804D2D0C;
+extern float lbl_804D2D10;
+extern float lbl_804D2D14;
+extern int lbl_804D2D1C;        // colour the zone tint fades to (red, blue; green is lbl_804D4B04)
+extern int lbl_804D2D20;
+extern int lbl_804D4B04;
+extern int lbl_804D2D64;        // settings of type 29
+extern float lbl_804D2D68;
+extern int lbl_804D4B20;
+extern int lbl_804D4B24;
+extern int lbl_804D4B28;
+extern float lbl_804D4AE0;
+extern int lbl_804D4AE4;
+extern int lbl_804D4AE8;
+extern int lbl_804D4B3C;        // type 28: time of the next change, and its one-time latch
+extern char lbl_804D4B40;
+extern int lbl_804D4B44;        // type 28: phase 0-3, and its one-time latch
+extern char lbl_804D4B48;
+
+// Draws the effect set up by lbl_804D2CD4-lbl_804D2CFC.
+// Inline evidence: retail repeats this whole block five times in fn_800F4F0C.
+static inline void WeatherDrawCustom(void) {
+    fn_80096C74(lbl_804D2CD4, lbl_804D2CD8);
+    for (int i = 0; i < lbl_804D2CE4; i++) {
+        fn_80097DD0(0, lbl_804D2CDC);
+    }
+    if (lbl_804D4AE4 != 0) {
+        fn_800950C8(0xFF, 0xFF, 0xFF, 0xFF, lbl_804D2CE0);
+    }
+    if (lbl_804D2CEC != 0) {
+        fn_80098FB4(lbl_804D2CEC, 0);
+    }
+    if (lbl_804D2CF0 != 0) {
+        fn_80096B30(lbl_804D2CF4, lbl_804D2CF8, lbl_804D2CFC);
+    }
+    for (int i = 0; i < lbl_804D2CE8; i++) {
+        fn_800958CC((float)lbl_804D4AA8, 0xFF);
+    }
+}
+
+// 0x800F4F0C: draws the full-screen effects of the current camera zone's weather type.
+extern "C" void fn_800F4F0C(void) {
+    int cam;
+    int i;
+
+    if (lbl_804D2C70 == 0) {
+        return;
+    }
+    cam = fn_800C5E6C();
+    if (sZoneMode[cam] != 2 && lbl_804D4AB0 == 1) {
+        fn_800958CC((float)lbl_804D4AA8, lbl_804D2C7C);
+    }
+    switch (sZoneCur[cam][sZoneMode[cam]]) {
+    case 2:
+        fn_800983FC(lbl_804D2CBC, lbl_804D2CBC, lbl_804D2CBC);
+        fn_80097DD0(0, 1.0f);
+        fn_80096B30(lbl_804D2CC4, lbl_804D2CC8, lbl_804D2CCC);
+        fn_80097DD0(0, 0.5f);
+        fn_80097DD0(0, 0.6f);
+        fn_80097DD0(0, 0.6f);
+        fn_80097DD0(0, 0.6f);
+        fn_80096DD0(0xFF, 0xFF, 0xFF, 0xC0);
+        break;
+    case 1:
+        if (lbl_804D2CBC != 0) {
+            fn_800983FC(lbl_804D2CBC, lbl_804D2CBC, lbl_804D2CBC);
+        }
+        if (lbl_804D4AE0) {
+            fn_800980F8(0, lbl_804D4AE0);
+        }
+        if (lbl_804D2CC0 > 0) {
+            fn_80097DD0(0, 1.0f);
+        }
+        fn_80096B30(lbl_804D2CC4, lbl_804D2CC8, lbl_804D2CCC);
+        if (lbl_804D2CC0 > 1) {
+            fn_80097DD0(0, 0.5f);
+            for (i = 2; i < lbl_804D2CC0; i++) {
+                fn_80097DD0(0, 0.6f);
+            }
+        }
+        break;
+    case 41:
+        fn_80096B30(0x96, 0x96, 0xFF);
+        if (lbl_804D2CBC != 0) {
+            fn_800983FC(lbl_804D2CBC, lbl_804D2CBC, lbl_804D2CBC);
+        }
+        if (lbl_804D4AE0) {
+            fn_800980F8(0, lbl_804D4AE0);
+        }
+        if (lbl_804D2CC0 > 0) {
+            fn_80097DD0(0, 1.0f);
+        }
+        if (lbl_804D2CC0 > 1) {
+            fn_80097DD0(0, 0.5f);
+            for (i = 2; i < lbl_804D2CC0; i++) {
+                fn_80097DD0(0, 0.6f);
+            }
+        }
+        break;
+    case 38:
+        if (lbl_804D2CBC != 0) {
+            fn_800983FC(lbl_804D2CBC, lbl_804D2CBC, lbl_804D2CBC);
+        }
+        if (lbl_804D4AE0) {
+            fn_800980F8(0, lbl_804D4AE0);
+        }
+        if (lbl_804D2CC0 > 0) {
+            fn_80097DD0(0, 1.0f);
+        }
+        fn_80096B30(lbl_804D2CC4, lbl_804D2CC8, lbl_804D2CCC);
+        if (lbl_804D2CC0 > 1) {
+            fn_80097DD0(0, 0.5f);
+            for (i = 2; i < lbl_804D2CC0; i++) {
+                fn_80097DD0(0, 0.6f);
+            }
+        }
+        fn_800989AC(0, lbl_804D4B30, lbl_804D4B30);
+        break;
+    case 3:
+        fn_800983FC(lbl_804D2CBC, lbl_804D2CBC, lbl_804D2CBC);
+        fn_80097DD0(0, 1.0f);
+        fn_80096B30(lbl_804D2CC4, lbl_804D2CC8, lbl_804D2CCC);
+        fn_80097EF8(0);
+        fn_80096DD0(0xFF, 0xFF, 0xFF, 0xC0);
+        break;
+    case 4:
+        fn_800983FC(lbl_804D2CC4 / 4, lbl_804D2CC8 / 4, lbl_804D2CCC / 4);
+        fn_80097EF8(0);
+        fn_80096DD0(0xFF, 0xFF, 0xFF, 0xC0);
+        break;
+    case 5:
+        fn_80098FB4(lbl_804D2CD0, 0);
+        break;
+    case 6:
+        fn_80098FB4(lbl_804D2CD0, 0);
+        fn_80097DD0(0, 0.6f);
+        fn_80097DD0(0, 0.6f);
+        fn_80097DD0(0, 0.6f);
+        break;
+    case 10:
+        fn_800983FC(0x40, 0x40, 0x40);
+        fn_80097DD0(0, 1.0f);
+        fn_800989AC(0, 5.0f, 5.0f);
+        fn_80096B30(lbl_804D2CC4, lbl_804D2CC8, lbl_804D2CCC);
+        fn_80097DD0(0, 0.5f);
+        fn_80097DD0(0, 0.6f);
+        fn_80097DD0(0, 0.6f);
+        fn_80097DD0(0, 0.6f);
+        fn_80096DD0(0xFF, 0xFF, 0xFF, 0xC0);
+        break;
+    case 11:
+        fn_800983FC(0x40, 0x40, 0x40);
+        fn_80097DD0(0, 1.0f);
+        fn_80096B30(0x89, 0x86, 0x76);
+        fn_80097DD0(0, 0.5f);
+        fn_80097DD0(0, 0.6f);
+        fn_80097DD0(0, 0.6f);
+        fn_80097DD0(0, 0.6f);
+        fn_80096DD0(0xFF, 0xFF, 0xFF, 0xC0);
+        break;
+    case 12:
+        fn_80094CEC(0xFF, 0xFA, 0xEB);
+        fn_800950C8(0xFF, 0xFF, 0xFF, 0xFF, 1.0f / 40.0f);
+        break;
+    case 8:
+        fn_80094BD4();
+        break;
+    case 9:
+        fn_80094ABC();
+        break;
+    case 13:
+        fn_80095570(0, 8, 0x10, 0xFF, 1.0f / 75.0f);
+        break;
+    case 14:
+        fn_80095344(0x10, 0x10, 0x10, 0xFF, 1.0f / 175.0f);
+        break;
+    case 15:
+        fn_800958CC((float)lbl_804D4AA8, lbl_804D2C7C);
+        fn_800980F8(0, 1.0f);
+        fn_800944D8();
+        fn_80094150(0xA5);
+        break;
+    case 16:
+        fn_800956A4(0x7E, 0xB4, 0xFF, 0xC0);
+        break;
+    case 17: {
+        float shade;
+        if (lbl_804D4ADC <= 600.0f) {
+            shade = 256.0f * (lbl_804D4ADC / 600.0f);
+            fn_80094BD4();
+        } else {
+            shade = 256.0f * ((1000.0f - lbl_804D4ADC) / 400.0f);
+        }
+        fn_800983FC(shade, shade, shade);
+        break;
+    }
+    case 18:
+        fn_80094030();
+        break;
+    case 19:
+        fn_80096B30(0, 0xFF, 0);
+        break;
+    case 20:
+        fn_800980F8(0, 1.0f);
+        break;
+    case 21:
+        fn_80097FF0(0xCB, 0xD1, 0x7A, 0xFF, 0);
+        break;
+    case 7: {
+        float x;
+        float y;
+        float rate;
+        float t;
+        fn_800770F8(GetPlayer(), &y, &x, &rate);
+        x = 1.0f - (0.5f * fn_800A1418(180.0f * x) + 0.5f);
+        rate = 1.0f - (0.5f * fn_800A1418(180.0f * rate) + 0.5f);
+        t = 1.0f - (0.75f * rate + (0.5f * (1.0f - y) + 0.5f * x));
+        t = WEATHER_CLAMP(t, 0.0f, 1.0f);
+        fn_800983FC(0, 0xC, 0x18);
+        fn_80094150((int)(180.0f * t));
+        break;
+    }
+    case 39:
+        fn_80096B30(0x80, 0xFF, 0xFF);
+        fn_80097DD0(0, 0.6f);
+        break;
+    case 28:    // the custom effect, broken up by short flashes at random times
+        if (lbl_804D4B40 == 0) {
+            lbl_804D4B3C = 0;
+            lbl_804D4B40 = 1;
+        }
+        if (lbl_804D4B48 == 0) {
+            lbl_804D4B44 = 0;
+            lbl_804D4B48 = 1;
+        }
+        if (lbl_804D4AA4 > 720) {
+            switch (lbl_804D4B44) {
+            case 0:
+                lbl_804D4190 = 0;
+                if (lbl_804D4AA4 > lbl_804D4B3C) {
+                    lbl_804D4B3C = lbl_804D4AA4 + 100 + (rand() & 0x7F);
+                    lbl_804D4B44 = 1;
+                }
+                break;
+            case 1:
+                lbl_804D4190 = 0;
+                fn_80098244(0xFF, 0xC0, 0xFF);
+                if (lbl_804D4AA4 > lbl_804D4B3C) {
+                    lbl_804D4190 = 1;
+                    lbl_804D4B3C = lbl_804D4AA4 + 500 + (rand() & 0xFF);
+                    lbl_804D4B44 = 2;
+                }
+                return;
+            case 2:
+                lbl_804D4190 = 1;
+                if (lbl_804D4AA4 > lbl_804D4B3C) {
+                    lbl_804D4B3C = lbl_804D4AA4 + 100 + (rand() & 0x7F);
+                    lbl_804D4B44 = 3;
+                }
+                break;
+            case 3:
+                lbl_804D4190 = 0;
+                fn_80098244(0xC0, 0xFF, 0xC0);
+                if (lbl_804D4AA4 > lbl_804D4B3C) {
+                    lbl_804D4190 = 1;
+                    lbl_804D4B3C = lbl_804D4AA4 + 350 + (rand() & 0x1FF);
+                    lbl_804D4B44 = 0;
+                }
+                return;
+            }
+        } else {
+            lbl_804D4B44 = lbl_804D4B3C = 0;
+        }
+        // fall through
+    case 24:
+        WeatherDrawCustom();
+        break;
+    case 25:
+        fn_800980F8(0, 1.0f);
+        fn_80096DD0(0xFF, 0xFF, 0xFF, 0xC0);
+        fn_800943DC();
+        break;
+    case 26:
+        if (0.0f != lbl_804D2D18) {
+            float size = lbl_804D2D18 * fn_800A1394((float)(lbl_804D4AA0 * 360 / 2000));
+            fn_80094E20(0.015 * size, 0.015 * size, 0.9f);
+            fn_80094E20(0.01 * size, 0.01 * size, 0.95f);
+            fn_80094E20(0.008 * size, 0.008 * size, 1.0f);
+        }
+        break;
+    case 27:
+        fn_80096B30(lbl_804D2D00, lbl_804D2D04, lbl_804D2D08);
+        if (lbl_804D4AE8 != 0) {
+            fn_80096C74(lbl_804D2D10, lbl_804D2D14);
+            if (lbl_804D2D0C != 0) {
+                fn_800946C8();
+            }
+        }
+        break;
+    case 29:
+        fn_80095210(lbl_804D4B20, lbl_804D4B24, lbl_804D4B28, lbl_804D2D64, lbl_804D2D68);
+        if (lbl_804D4B2C) {
+            float size = fn_800A1394(90.0f * lbl_804D4B2C);
+            fn_80094E20(0.015 * size, 0.015 * size, 0.9f);
+            fn_80094E20(0.01 * size, 0.01 * size, 0.95f);
+            fn_80094E20(0.008 * size, 0.008 * size, 1.0f);
+        }
+        break;
+    case 30:
+        fn_800F68AC();
+        break;
+    case 31:
+        fn_80095490();
+        fn_800946C8();
+        break;
+    case 32:
+        if (lbl_804D4B2C) {
+            if (lbl_804D4B2C > 0.8f) {
+                int shade = (int)(255.0f * (5.0f * (lbl_804D4B2C - 0.8f)));
+                fn_800983FC(shade, shade, shade);
+            }
+            fn_80093DE4(lbl_804D4B2C, lbl_804D4AA0, 0);
+            lbl_804D4B2C *= 0.95;
+            if (lbl_804D4B2C < 0.1f) {
+                lbl_804D4B2C = 0.0f;
+            }
+        }
+        break;
+    case 33:
+        if (lbl_804D4B2C) {
+            fn_8009863C(0, (float)(lbl_804D4AA0 * 3), 0.005 * lbl_804D4B2C);
+        }
+        break;
+    case 34:
+        lbl_804D4190 = 1;
+        WeatherDrawCustom();
+        break;
+    case 35:
+        lbl_804D4190 = 0;
+        fn_80098244(0xC0, 0xFF, 0xC0);
+        WeatherDrawCustom();
+        break;
+    case 36:
+        lbl_804D4190 = 0;
+        fn_80098244(0xFF, 0xFF, 0xFF);
+        WeatherDrawCustom();
+        break;
+    case 37:
+        lbl_804D4190 = 0;
+        WeatherDrawCustom();
+        break;
+    case 40:
+        fn_80096B30(0x96, 0x96, 0xFF);
+        break;
+    }
+    if (sZoneMode[cam] == 2) {
+        return;
+    }
+    if (lbl_804D4AB0 == 2) {
+        fn_800958CC((float)lbl_804D4AA8, lbl_804D2C7C);
+    }
+    if (lbl_804D4AEC) {
+        WeatherOffset offset;
+        offset.x = 0.0f;
+        offset.y = 0.0f;
+        offset.z = 0.5f * lbl_804D4AEC;
+        fn_8009877C(&offset, 0, (float)lbl_804D4AA0 / 512.0f, lbl_804D4AEC);
+        WeatherTintBlend(lbl_804D2D1C, lbl_804D4B04, lbl_804D2D20, lbl_804D4AEC);
     }
 }
 

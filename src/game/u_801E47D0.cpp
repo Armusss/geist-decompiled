@@ -57,6 +57,26 @@ extern float lbl_804D5240;    // tip timer
 extern float lbl_804D32B0;
 extern int lbl_804D524C;
 extern float lbl_804D526C;
+extern int lbl_804D32D4;      // box colour: r, g, b, a
+extern int lbl_804D32D8;
+extern int lbl_804D32DC;
+extern int lbl_804D32E0;
+extern int lbl_804D32E4;      // steps of one rounded corner
+extern float lbl_804D32E8;    // corner radius
+extern float lbl_804D32EC;    // outline width
+extern int lbl_804D5260;      // outline colour: r, g, b
+extern int lbl_804D5264;
+extern int lbl_804D5268;
+
+void Draw2DBegin(void);
+void Draw2DEnd(void);
+void DrawSetTexture(int texture);
+void DrawVertex(u8 r, u8 g, u8 b, u8 a, float x, float y, float u, float v);
+void DrawFlush(void);
+void Draw3DBeginLineSimple(float width, int mode);
+void DrawLine2D(float* p0, float* p1, u8 r0, u8 g0, u8 b0, u8 a0, u8 r1, u8 g1, u8 b1, u8 a1);
+void DrawClearTexOffsets(void);
+extern "C" float fn_800A1418(float x);   // cosine, in degrees
 
 //@@801E47D0
 extern "C" void fn_801E47D0(int on);
@@ -176,8 +196,76 @@ int fn_801E4AC4(int a, int msg, int data) {
     return 0;
 }
 //@@end
-// TODO (not drafted yet, 0xD00 bytes at 0x801E4BBC)
-// fn_801E4BBC
+// One triangle fan piece of the tip box, from the centre to the edge (x0, y0)-(x1, y1), and the outline of that edge.
+// A macro and not an inline: retail works out x1/y1 only after the vertex x0/y0 is sent, and all eight copies share one
+// pair of line end points.
+#define DRAW_TIP_EDGE(x0, y0, x1, y1)                                                            \
+    DrawSetTexture(-3);                                                                          \
+    DrawVertex(lbl_804D32D4, lbl_804D32D8, lbl_804D32DC, lbl_804D32E0, cx, cy, 1.0f, 1.0f);      \
+    DrawVertex(lbl_804D32D4, lbl_804D32D8, lbl_804D32DC, lbl_804D32E0, cx, cy, 1.0f, 1.0f);      \
+    DrawVertex(lbl_804D32D4, lbl_804D32D8, lbl_804D32DC, lbl_804D32E0, x0, y0, 1.0f, 1.0f);      \
+    DrawVertex(lbl_804D32D4, lbl_804D32D8, lbl_804D32DC, lbl_804D32E0, x1, y1, 1.0f, 1.0f);      \
+    DrawFlush();                                                                                 \
+    from[0] = x0;                                                                                \
+    from[1] = y0;                                                                                \
+    from[2] = 0.0f;                                                                              \
+    to[0] = x1;                                                                                  \
+    to[1] = y1;                                                                                  \
+    to[2] = 0.0f;                                                                                \
+    Draw3DBeginLineSimple(lbl_804D32EC, -3);                                                     \
+    DrawLine2D(from, to, lbl_804D5260, lbl_804D5264, lbl_804D5268, 255, lbl_804D5260, lbl_804D5264, lbl_804D5268, 255); \
+    DrawClearTexOffsets()
+
+// Draws the rounded box behind the tip text as pieces of a fan around its centre: first the four straight edges, then
+// the four corners together in lbl_804D32E4 steps.
+void fn_801E4BBC(void) {
+    int left = lbl_804D32C4;
+    int right = left + lbl_804D32C0;
+    float px;
+    float py;
+    float nx;
+    float ny;
+    float cx;
+    float cy;
+    float halfWidth;
+    float halfHeight;
+    float step;
+    float angle;
+    float from[3];
+    float to[3];
+    int i;
+
+    Draw2DBegin();
+    halfWidth = (right - left) / 2.0f;
+    halfHeight = lbl_804D526C / 2.0f;
+    cx = (right + left) / 2.0f;
+    cy = lbl_804D32C8 - halfHeight;
+    step = 90.0f / lbl_804D32E4;
+    angle = 0.0f;
+
+    px = lbl_804D32E8 * fn_800A1418(90.0f);
+    py = lbl_804D32E8 * fn_800A1394(90.0f);
+    DRAW_TIP_EDGE(cx + (px + halfWidth), cy + (py + halfHeight), cx + (-px - halfWidth), cy + (py + halfHeight));
+    DRAW_TIP_EDGE(cx + (px + halfWidth), cy + (-py - halfHeight), cx + (-px - halfWidth), cy + (-py - halfHeight));
+
+    px = lbl_804D32E8 * fn_800A1418(0.0f);
+    py = lbl_804D32E8 * fn_800A1394(0.0f);
+    DRAW_TIP_EDGE(cx + (px + halfWidth), cy + (py + halfHeight), cx + (px + halfWidth), cy + (-py - halfHeight));
+    DRAW_TIP_EDGE(cx + (-px - halfWidth), cy + (py + halfHeight), cx + (-px - halfWidth), cy + (-py - halfHeight));
+
+    for (i = 1; i <= lbl_804D32E4; i++) {
+        angle += step;
+        nx = lbl_804D32E8 * fn_800A1418(angle);
+        ny = lbl_804D32E8 * fn_800A1394(angle);
+        DRAW_TIP_EDGE(cx + (px + halfWidth), cy + (py + halfHeight), cx + (nx + halfWidth), cy + (ny + halfHeight));
+        DRAW_TIP_EDGE(cx + (-px - halfWidth), cy + (py + halfHeight), cx + (-nx - halfWidth), cy + (ny + halfHeight));
+        DRAW_TIP_EDGE(cx + (px + halfWidth), cy + (-py - halfHeight), cx + (nx + halfWidth), cy + (-ny - halfHeight));
+        DRAW_TIP_EDGE(cx + (-px - halfWidth), cy + (-py - halfHeight), cx + (-nx - halfWidth), cy + (-ny - halfHeight));
+        px = nx;
+        py = ny;
+    }
+    Draw2DEnd();
+}
 //@@801E58BC
 inline int Min(int a, int b) { return a > b ? b : a; }
 
