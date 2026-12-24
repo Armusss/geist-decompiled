@@ -153,10 +153,13 @@ struct HudElem {
     int unkE0;                // 0xE0 (fade state 0..3)
 };                            // size 0xE4
 
-// The animation set the player uses (only the field used here).
+// The animation set the player uses (only the fields used here).
 struct HudAnimSet {
-    u8 pad00[0x12C];          // 0x00
-    unsigned long unk12C;     // 0x12C (its id)
+    unsigned long unk00;      // 0x00 (id)
+    u8 pad04[0x0C - 0x04];    // 0x04
+    unsigned long unk0C;      // 0x0C (id)
+    u8 pad10[0x12C - 0x10];   // 0x10
+    unsigned long unk12C;     // 0x12C (key of its name)
 };
 
 // HUD owner block (only the fields used here).
@@ -177,7 +180,11 @@ struct Hud {
     int unk248;               // 0x0248 (passed to the message printer)
     u8 pad024C[0x33C - 0x24C];  // 0x024C
     int unk33C;               // 0x033C
-    u8 pad0340[0x7A4 - 0x340];  // 0x0340
+    u8 pad0340[0x508 - 0x340];  // 0x0340
+    int unk508;               // 0x0508
+    u8 pad050C[0x5E4 - 0x50C];  // 0x050C
+    int unk5E4;               // 0x05E4
+    u8 pad05E8[0x7A4 - 0x5E8];  // 0x05E8
     int unk7A4;               // 0x07A4
     u8 pad07A8[0x7B4 - 0x7A8];  // 0x07A8
     u32 unk7B4;               // 0x07B4 (state flags)
@@ -201,13 +208,18 @@ struct Hud {
     u8 pad1DA0[0x1DB4 - 0x1DA0];  // 0x1DA0
     int unk1DB4;              // 0x1DB4
     int unk1DB8;              // 0x1DB8
-    u8 pad1DBC[0x2680 - 0x1DBC];  // 0x1DBC
+    u8 pad1DBC[0x2620 - 0x1DBC];  // 0x1DBC
+    int unk2620;              // 0x2620
+    u8 pad2624[0x2680 - 0x2624];  // 0x2624
     float unk2680;            // 0x2680 (gauge, 0..1)
     u8 pad2684[0x2694 - 0x2684];  // 0x2684
     float unk2694;            // 0x2694 (struggle meter, 0..1)
-    u8 pad2698[0x26C8 - 0x2698];  // 0x2698
-    HudAnimSet* unk26C8;      // 0x26C8 (second animation set of the player)
-    u8 pad26CC[0x26E0 - 0x26CC];  // 0x26CC
+    u8 pad2698[0x26C4 - 0x2698];  // 0x2698
+    HudAnimSet* unk26C4;      // 0x26C4 (the player's own animation set)
+    HudAnimSet* unk26C8;      // 0x26C8 (the host's animation set)
+    u8 pad26CC[0x26D8 - 0x26CC];  // 0x26CC
+    int unk26D8;              // 0x26D8
+    u8 pad26DC[0x26E0 - 0x26DC];  // 0x26DC
     Hud* unk26E0;             // 0x26E0
     Hud* unk26E4;             // 0x26E4
     u8 pad26E8[0x2730 - 0x26E8];  // 0x26E8
@@ -1676,6 +1688,210 @@ extern "C" void fn_80037EC0(unsigned long handle, int texture, int set, u8 r, u8
 extern "C" void fn_80167278(Hud* hud, HudPrompt* prompt, int arg);
 extern "C" void fn_80166EE0(Hud* hud, HudPrompt* prompt);
 
+int GameEvent(int event, int arg);
+struct GhostSlot;
+struct GhostActor;
+int GhostSlotCanPossess(GhostSlot* slot, GhostActor* actor);
+const char* StrGetIndex(int index, u32* len);
+
+// Draws the names around the sight: the player's or host's name, and the name of the current action (its panel
+// fades in while there is one).
+extern "C" void fn_80165DB4(Hud* hud, HudElem* e, int view) {
+    if (fn_8020B97C(hud)) {
+        return;
+    }
+    u32 len = 0;
+    int shown = 0;
+    int key = 0;
+    int hostAction = 0;
+    int fixedName = 0;
+    int special = 0;
+    int text = -1;
+    HudLayout l;
+    int inHost = PlayerInHost((Actor*)hud);
+    TextBegin();
+    if (hud->unk26E4 != 0 && hud->unk26C8 != 0) {
+        if (hud->unk26C8->unk00 == 0xFFF5) {
+            fixedName = 1;
+        } else if (hud->unk26C8->unk0C == 0x2DF51005) {
+            special = 1;
+        } else if (hud->unk26C8->unk0C == 0x6A8F6F1F) {
+            special = 1;
+        }
+    }
+    if (inHost) {
+        fn_80037EC0(lbl_8046DFA8[6].instance, AssetFind(0xD9044CBB, 0x54EF8F2D), 1, 0xFF, 0xFF, 0xFF,
+                    (u8)(int)(180.0f * (3.0f * e->unkB8.value * 0.25f + 0.25f)));
+        fn_80037EC0(lbl_8046DFA8[6].instance, AssetFind(0xD9044CBB, 0x490256A5), 1, 0xFF, 0xFF, 0xFF,
+                    (u8)(int)(180.0f * (3.0f * e->unkB8.value * 0.25f + 0.25f)));
+        fn_80037EC0(lbl_8046DFA8[6].instance, AssetFind(0xD9044CBB, 0xBCD0BC0C), 1, 0xFF, 0xFF, 0xFF,
+                    (u8)(int)(180.0f * (3.0f * e->unkC0.value * 0.25f + 0.25f)));
+        fn_80037EC0(lbl_8046DFA8[6].instance, AssetFind(0xD9044CBB, 0xDD46C5A6), 1, 0xFF, 0xFF, 0xFF,
+                    (u8)(int)(180.0f * (3.0f * e->unkC0.value * 0.25f + 0.25f)));
+        fn_80037EC0(lbl_8046DFA8[6].instance, AssetFind(0xD9044CBB, 0xC25C3FA9), 1, 0xFF, 0xFF, 0xFF,
+                    (u8)(int)(180.0f * e->unkB8.value));
+        fn_80037EC0(lbl_8046DFA8[6].instance, AssetFind(0xD9044CBB, 0xCA0DE508), 1, 0xFF, 0xFF, 0xFF,
+                    (u8)(int)(180.0f * e->unkC0.value));
+        fn_8016A3D0(6, 0xFF, -1, view, 0);
+    }
+    if (!fn_80049940()) {
+        if (inHost) {
+            if (hud->unk5E4 != 0) {
+                if (hud->unk7B4 & 0x80000) {
+                    key = 0xB2E1A293;
+                } else {
+                    key = hud->unk26C8->unk12C;
+                }
+            }
+        } else {
+            key = hud->unk26C4->unk12C;
+        }
+        if (key != 0 && key != -1) {
+            if (fixedName == 1 || (hud->unk26E4 != 0 && (int)((u32)hud->unk26E4->id >> 24) == 1)) {
+                if (fixedName == 1) {
+                    int alpha;
+                    if (inHost) {
+                        fn_8013EB40(0xF3F255FB, &l);
+                        alpha = l.a * e->unkDC;
+                    } else {
+                        fn_8013EB40(0xDFE4446A, &l);
+                        alpha = l.a * e->unkDC;
+                    }
+                    TextSetAlign(8);
+                    TextSetColor(l.r, l.g, l.b, (u8)alpha);
+                    DebugTextPos(l.x, l.y, 2);
+                    TextSetSize(l.h);
+                    TextSetFlags(1, 0);
+                    const char* name = StrFindKey(0xA9315EDB, &len);
+                    TextDraw(name, len);
+                } else if (special) {
+                    fn_8013EB40(0xF3F255FB, &l);
+                    TextSetFlags(1, 0);
+                    TextSetAlign(8);
+                    TextSetColor(l.r, l.g, l.b, (u8)(int)(l.a * e->unkDC));
+                    DebugTextPos(l.x, l.y, 2);
+                    TextSetSize(l.h);
+                    const char* name = StrFindKey(key, &len);
+                    TextDraw(name, len);
+                } else {
+                    fn_8013EB40(0x78AB7B24, &l);
+                    TextSetFlags(1, 0);
+                    TextSetAlign(8);
+                    TextSetColor(l.r, l.g, l.b, (u8)(int)(l.a * e->unkB8.value));
+                    DebugTextPos(l.x, l.y, 2);
+                    TextSetSize(l.h);
+                    const char* name = StrFindKey(key, &len);
+                    TextDraw(name, len);
+                }
+                shown = 1;
+            } else if (inHost) {
+                fn_8013EB40(0xF3F255FB, &l);
+                TextSetFlags(1, 0);
+                TextSetAlign(8);
+                TextSetColor(l.r, l.g, l.b, (u8)(int)(l.a * e->unkDC));
+                DebugTextPos(l.x, l.y, 2);
+                TextSetSize(l.h);
+                const char* name = StrFindKey(key, &len);
+                TextDraw(name, len);
+            } else if (hud->unk508 != 0) {
+                fn_8013EB40(0xDFE4446A, &l);
+                TextSetFlags(1, 0);
+                TextSetAlign(8);
+                TextSetColor(l.r, l.g, l.b, (u8)(int)(l.a * e->unkDC));
+                DebugTextPos(l.x, l.y, 2);
+                TextSetSize(l.h);
+                const char* name = StrFindKey(key, &len);
+                TextDraw(name, len);
+            }
+        }
+        if (inHost) {
+            fn_8016A3D0(4, 255.0f * e->unkDC, -1, view, 0);
+        } else if (hud->unk508 != 0) {
+            fn_8016A3D0(3, 255.0f * e->unkDC, -1, view, 0);
+        }
+    }
+    fn_8013EB40(0x08F12AC2, &l);
+    GhostShotDrawBeam(AssetFind(0xF2E2BEB8, 0xB598594C), 0.75f, 0.5f, 1.0f, 1.0f, 1.0f, l.x, l.y, l.w, l.h, l.r, l.g,
+                      l.b, l.a * 0.5f);
+    if (hud->unk26E4 != 0 && hud->unk26C8 != 0 &&
+        (hud->unk26C8->unk00 == 0x1091C || hud->unk26C8->unk00 == 0xA7F71344)) {
+        hostAction = 1;
+    }
+    if ((e->unk3C != 0 || hostAction || hud->unk2620 != 0) && !fn_8020B97C(hud) && !shown) {
+        if (hud->unk2620 != 0) {
+            text = VarFindInt(0x47EC8EBD, hud->unk2620, 0x5182DC74);
+        } else if (e->unk3C != 0x3D831565 && e->unk3C != 0xF21581DE && e->unk3C != 0) {
+            text = VarFindInt(0x64D83F52, e->unk3C, 0x5182DC74);
+        } else if (hostAction && e->unk3C == 0) {
+            text = AssetFind(0xBAA22E62, 0x1641583B);
+        } else {
+            text = VarFindInt(0x47EC8EBD, GameEvent(0xC0A77187, hud->unk1DB4), 0x5182DC74);
+        }
+        if (text >= 0) {
+            unsigned long action = e->unk3C;
+            HudTarget* target = hud->unk1D68;
+            if (action != 0x1379C466 && action != 0x7F044060 && action != 0xA53F7E23 && action != 0x57C7DC37) {
+                e->unkB8.target = 1.0f;
+            } else if (target != 0 && GhostSlotCanPossess((GhostSlot*)&hud->unk26E0, (GhostActor*)target)) {
+                e->unkB8.target = 1.0f;
+            } else {
+                e->unkB8.target = 0.0f;
+            }
+        } else {
+            e->unkB8.target = 0.0f;
+        }
+    } else if (shown) {
+        e->unkB8.target = 1.0f;
+    } else {
+        e->unkB8.target = 0.0f;
+    }
+    if (inHost) {
+        if (text >= 0) {
+            fn_8013EB40(0x78AB7B24, &l);
+            TextSetFlags(1, 0);
+            TextSetAlign(8);
+            DebugTextPos(l.x, l.y, 2);
+            TextSetColor(l.r, l.g, l.b, (u8)(int)(l.a * e->unkB8.value));
+            TextSetSize(l.h);
+            const char* name = StrGetIndex(text, &len);
+            TextDraw(name, len);
+        }
+    } else {
+        fn_80037EC0(lbl_8046DFA8[2].instance, AssetFind(0xD9044CBB, 0xE855A40A), 1, 0xFF, 0xFF, 0xFF,
+                    (u8)(int)(255.0f * e->unkB8.value));
+        fn_80037EC0(lbl_8046DFA8[2].instance, AssetFind(0xD9044CBB, 0x15473FD1), 1, 0xFF, 0xFF, 0xFF,
+                    (u8)(int)(255.0f * e->unkB8.value));
+        fn_80037EC0(lbl_8046DFA8[2].instance, AssetFind(0xD9044CBB, 0x77117CF0), 1, 0xFF, 0xFF, 0xFF,
+                    (u8)(int)(255.0f * (e->unkB8.value * 0.5f + 0.5f)));
+        fn_8016A3D0(2, 0xFF, -1, view, 0);
+        if (text >= 0) {
+            fn_8013EB40(0xB6EFF582, &l);
+            TextSetFlags(1, 0);
+            TextSetAlign(8);
+            DebugTextPos(l.x, l.y, 2);
+            TextSetColor(l.r, l.g, l.b, (u8)(int)(l.a * e->unkB8.value));
+            TextSetSize(l.h);
+            const char* name = StrGetIndex(text, &len);
+            TextDraw(name, len);
+        }
+    }
+    if (inHost) {
+        if (hud->unk26D8 != 0) {
+            e->unkC0.target = 1.0f;
+        } else {
+            e->unkC0.target = 0.0f;
+        }
+        fn_8013EB40(0xB8A4CE21, &l);
+        TextSetFlags(1, 0);
+        TextSetAlign(8);
+        TextSetColor(l.r, l.g, l.b, (u8)(int)(l.a * e->unkC0.value));
+        DebugTextPos(l.x, l.y, 2);
+        TextSetSize(l.h);
+        const char* name = StrFindKey(0x7D8CEF7B, &len);
+        TextDraw(name, len);
+    }
+}
+
 // Per-frame update of the element's host view: asks the player for two values, updates the four host indicators of
 // the model in slot 5 and draws the two prompts.
 extern "C" void fn_80166A70(Hud* hud, HudElem* e) {
@@ -1889,7 +2105,6 @@ extern "C" int fn_800E7A64(Hud* hud, unsigned long action);
 extern "C" int fn_800E7C44(Hud* hud, unsigned long action);
 extern "C" int fn_8020B97C(Hud* hud);
 extern "C" int fn_802837C4(int id);
-int GameEvent(int event, int arg);
 
 // Draws the host action icon: the previous one shrinking and the current one growing (and pulsing).
 extern "C" void fn_801677B4(Hud* hud, HudElem* e) {
@@ -2311,8 +2526,6 @@ extern "C" void fn_80168B70(int a, int b, int c, int d, int e, int f) {
 
 // TODO (not drafted yet, 0x158 bytes at 0x801633FC): HUD marker sprite by player kind
 extern "C" void fn_801633FC(u32 id, float* color, int arg);
-// TODO (not drafted yet, 0xCBC bytes at 0x80165DB4)
-extern "C" void fn_80165DB4(Hud* hud, HudElem* e, int view);
 // TODO (not drafted yet, 0x1438 bytes at 0x80168BB8)
 extern "C" void fn_80168BB8(Hud* hud, HudElem* e, int arg, int view);
 // TODO (not drafted yet, 0x168 bytes at 0x80169FF0)
