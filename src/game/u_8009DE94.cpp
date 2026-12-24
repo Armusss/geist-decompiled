@@ -1857,30 +1857,204 @@ bool AnimBankInit(short* data, int size)
     return left == 0;
 }
 
+// One entry of a definition's model table.
+struct AgentModel {
+    int model;                     // 0x00
+    int f04;                       // 0x04
+    int f08;                       // 0x08
+};
+
+// The definition record as the agent set-up reads it (AINeoAgentDef below is the block-copy view).
+struct AgentTemplate {
+    unsigned long key;             // 0x000  name hash
+    unsigned char pad04[0x08];
+    unsigned long f0C;             // 0x00C  the record is only usable when these three are set
+    unsigned long f10;             // 0x010
+    unsigned long f14;             // 0x014
+    unsigned char pad18[0x04];
+    int f1C;                       // 0x01C
+    unsigned char pad20[0x10];
+    int f30;                       // 0x030
+    unsigned char pad34[0x08];
+    AgentModel models[10];         // 0x03C  entry 4 is the body
+    unsigned char padB4[0x2C];
+    float fE0;                     // 0x0E0  zone radius
+    unsigned char padE4[0x28];
+    int f10C[4];                   // 0x10C
+    unsigned char pad11C[0x18];
+    int f134;                      // 0x134
+    int f138;                      // 0x138
+    unsigned long f13C;            // 0x13C
+    unsigned long f140;            // 0x140
+    unsigned long f144;            // 0x144
+    unsigned char pad148[0x24];
+    int f16C;                      // 0x16C  extra trail
+    unsigned char pad170[0x04];
+    unsigned long f174;            // 0x174
+};
+
+// The record an agent is created from (0x34 bytes, one per static slot).
+struct AgentSpawn {
+    unsigned long key;             // 0x00  definition name hash
+    int f04;                       // 0x04
+    int flags;                     // 0x08
+    unsigned long f0C;             // 0x0C
+    unsigned long f10;             // 0x10
+    unsigned long f14;             // 0x14
+    Vec3 pos;                      // 0x18
+    Vec3 rot;                      // 0x24
+    unsigned long selection;       // 0x30
+};
+
+class HashList;
+
+// ---------------------------------------------------------------------------
+// Per-frame AI agent update.
+//
+// The agent slot as seen by the update: the flag word at 0x4C selects the
+// branch (0x400 marks a freed slot), 0x84/0x88/0x8C and 0x24C/0x250/0x254 are
+// the two position triples reported by the debug keys, 0x13C is the flatline
+// timer, 0x8F8 the AI state and 0x914 a per-frame scratch word.
+struct AgentSlot {
+    unsigned char pad00[0x24];
+    int ix;                        // 0x24
+    int iy;                        // 0x28
+    int iz;                        // 0x2C
+    void (*handler)(int msg, void* data);  // 0x30
+    unsigned char pad34[0x04];
+    unsigned int id;               // 0x38
+    unsigned char pad3C[0x10];
+    unsigned int flags;            // 0x4C
+    unsigned char pad50[0x27];
+    unsigned char f77;             // 0x77
+    unsigned char pad78[0x0C];
+    float posX;                    // 0x84
+    float posY;                    // 0x88
+    float posZ;                    // 0x8C
+    int bounds[6];                 // 0x90  box: min x, y, z, max x, y, z
+    int bounds2[6];                // 0xA8  the same, second box
+    void* boneBoxes;               // 0xC0
+    AgentTemplate* def;            // 0xC4  definition record
+    AgentSpawn* spawn;             // 0xC8  record the agent was created from
+    int fCC;                       // 0xCC
+    int fD0;                       // 0xD0
+    int fD4;                       // 0xD4
+    int fD8;                       // 0xD8  assets named by the definition
+    int fDC;                       // 0xDC
+    int fE0;                       // 0xE0
+    int fE4;                       // 0xE4
+    AgentModel* models;            // 0xE8  the definition's model table
+    int fEC;                       // 0xEC
+    char* bones;                   // 0xF0  bone matrices (fD0 records of 0x1C bytes)
+    float fF4;                     // 0xF4
+    float fF8;                     // 0xF8
+    void (*cbFC)(AgentSlot*);      // 0xFC
+    void (*cb100)(AgentSlot*);     // 0x100
+    int (*cb104)(AgentSlot*);      // 0x104  0 ends the agent's update
+    void (*cb108)(AgentSlot*);     // 0x108
+    void (*cb10C)(AgentSlot*);     // 0x10C
+    void (*cb110)(AgentSlot*);     // 0x110
+    void (*cb114)(AgentSlot*);     // 0x114
+    float (*cb118)(AgentSlot*);    // 0x118
+    unsigned char pad11C[0x04];
+    int f120;                      // 0x120
+    int f124;                      // 0x124
+    int f128;                      // 0x128
+    int f12C;                      // 0x12C
+    unsigned char pad130[0x08];
+    float f138;                    // 0x138
+    float f13C;                    // 0x13C
+    float f140;                    // 0x140
+    unsigned char pad144[0xDC];
+    int f220;                      // 0x220
+    unsigned char pad224[0x14];
+    int f238;                      // 0x238  attached object handle
+    unsigned char pad23C[0x04];
+    float velX;                    // 0x240
+    float velY;                    // 0x244
+    float velZ;                    // 0x248
+    float f24C;                    // 0x24C
+    float f250;                    // 0x250
+    float f254;                    // 0x254
+    unsigned char pad258[0x18];
+    unsigned char sub270[0x50];    // 0x270
+    unsigned char pad2C0[0x32C];
+    int f5EC;                      // 0x5EC
+    void* extra;                   // 0x5F0
+    void* phys;                    // 0x5F4  capsule object of the physics space
+    int f5F8;                      // 0x5F8
+    int f5FC;                      // 0x5FC
+    int f600;                      // 0x600
+    int (*f604)(void*, unsigned int); // 0x604
+    int f608;                      // 0x608
+    int f60C;                      // 0x60C  actor this agent rides on (-1 = none)
+    int rideX, rideY, rideZ;       // 0x610  that actor's position last frame
+    unsigned char pad61C[0x04];
+    int f620;                      // 0x620  picked at random from the definition's four
+    unsigned char pad624[0x04];
+    unsigned char sound[0x30];     // 0x628
+    unsigned char zone[0x3C];      // 0x658
+    unsigned char zoneList[0x200]; // 0x694  0x20 entries for the zone
+    unsigned char f894[0x58];      // 0x894
+    int emitter;                   // 0x8EC
+    int f8F0;                      // 0x8F0
+    unsigned char pad8F4[0x04];
+    int state;                     // 0x8F8
+    float f8FC;                    // 0x8FC
+    float f900;                    // 0x900  zone radius
+    float f904;                    // 0x904
+    int f908;                      // 0x908
+    HashList* hashes;              // 0x90C
+    int f910;                      // 0x910
+    int f914;                      // 0x914
+    float f918;                    // 0x918
+    float f91C;                    // 0x91C
+    short stepCount;               // 0x920  updates per frame
+    short step;                    // 0x922
+    int f924;                      // 0x924
+};
+
+// One bit of a flag array.
+static inline unsigned int BitTest(unsigned int* flags, int bit)
+{
+    return flags[bit / 32] & (1 << (bit & 31));
+}
+
 // Live-agent query for a 24-bit agent handle: 0 when the handle is out of the
 // active range (or outside the allocated bitmap), otherwise nonzero unless the
 // agent's state field says it is dead (state 7).
 extern int gNeoAgentExtraCount;      // agent slots beyond the 16 fixed ones
-extern void* lbl_804D47D0;           // agent slot base
+extern AgentSlot* lbl_804D47D0;         // agent slot base
 extern unsigned int lbl_804D47E0[1]; // per-slot allocated bitmap
 
 // fn_800A1F94
-extern "C" int fn_800A1F94(int id)
+extern "C" int fn_800A1F94(int handle)
 {
-    id &= 0xFFFFFF;
+    int id = handle & 0xFFFFFF;
+
     if (lbl_804D47D0 == 0) {
         return 0;
     }
     if (id < 0 || id > gNeoAgentExtraCount + 0x10) {
         return 0;
     }
-    if (id >= gNeoAgentExtraCount) {
-        int bit = id - gNeoAgentExtraCount;
-        if (!(lbl_804D47E0[bit / 32] & (1 << (bit & 31)))) {
-            return 0;
-        }
+    if (id >= gNeoAgentExtraCount && !BitTest(lbl_804D47E0, id - gNeoAgentExtraCount)) {
+        return 0;
     }
-    return *(int*)((char*)lbl_804D47D0 + id * 0x928 + 0x8F8) != 7;
+    if (lbl_804D47D0[id].state == 7) {
+        return 0;
+    }
+    return 1;
+}
+
+// The handle itself when it names a live agent, else -1. Retail has it inlined in OwnerId, AINeoAgentFindByEvent and
+// the save code.
+static inline unsigned int AgentLiveHandle(unsigned int handle)
+{
+    if ((int)(handle >> 24) == 0x13 && fn_800A1F94(handle)) {
+        return handle;
+    }
+    return 0xFFFFFFFF;
 }
 
 // ---------------------------------------------------------------------------
@@ -1984,7 +2158,6 @@ extern "C" int SendMsg(int to, int msg, void* data);
 extern "C" void* memcpy(void* dst, const void* src, unsigned long n);
 // fn_800A2DE8
 extern "C" int fn_800A2DE8(int* def, unsigned int* time);
-struct AgentSpawn;
 extern "C" void fn_800A6198(int slot, AgentSpawn* spawn);
 extern "C" int fn_800B3818(void);
 extern "C" int fn_800B47EC(void* stream);
@@ -2651,16 +2824,10 @@ extern unsigned int gNeoAgentCursor;    // id of the currently controlled agent 
 // must match gNeoAgentCursor, and the game must report a valid controlled state.
 int NeoAgentIsCurrent(int agent)
 {
-    int slot;
-
-    if (fn_800BA7FC(0x33) != 0) {
-        slot = (agent - (int)lbl_804D47D0) / 0x928;
-        if (gNeoAgentCursor == slot) {
-            return 1;
-        }
-        return 0;
+    if (fn_800BA7FC(0x33) == 0 || gNeoAgentCursor == (AgentSlot*)agent - lbl_804D47D0) {
+        return 1;
     }
-    return 1;
+    return 0;
 }
 
 // Whether the given agent slot is the currently controlled one.
@@ -2713,257 +2880,32 @@ extern unsigned int GameEvent(int from, int event);
 // word, or -1 when no live slot reports that event.
 unsigned int AINeoAgentFindByEvent(unsigned int event)
 {
-    int i = 0;
-    int offset = 0;
-
-    while (i < gNeoAgentExtraCount) {
-        unsigned int slot = *(unsigned int*)((char*)lbl_804D47D0 + offset + 0x38);
-        int ok;
-
-        if ((slot >> 24) != 0x13) {
-            ok = 0;
-        } else {
-            int id = slot & 0xFFFFFF;
-            if (lbl_804D47D0 == 0) {
-                ok = 0;
-            } else if (id < 0 || id > gNeoAgentExtraCount + 0x10) {
-                ok = 0;
-            } else if (id < gNeoAgentExtraCount ||
-                       (lbl_804D47E0[(id - gNeoAgentExtraCount) / 32] &
-                        (1 << ((id - gNeoAgentExtraCount) & 31)))) {
-                ok = *(int*)((char*)lbl_804D47D0 + id * 0x928 + 0x8F8) != 7;
-            } else {
-                ok = 0;
-            }
+    for (int i = 0; i < gNeoAgentExtraCount; i++) {
+        int id = AgentLiveHandle(lbl_804D47D0[i].id);
+        if (event == GameEvent(-1, id)) {
+            return id;
         }
-        if (!ok)
-            slot = 0xFFFFFFFF;
-        if (GameEvent(-1, slot) == event)
-            return slot;
-        offset += 0x928;
-        i++;
     }
     return 0xFFFFFFFF;
 }
-
-// Typed view of the AI state word at offset 0x8F8 of an agent slot.
-struct SlotStateView {
-    unsigned char pad[0x8F8];
-    int state;
-};
 
 // Returns the agent slot pointer for a 24-bit agent handle when the slot is
 // live, or null when the handle is out of range or the agent is dead.
 // fn_800A3990
 extern "C" void* fn_800A3990(int handle)
 {
-    int id = handle & 0xFFFFFF;
-    int live;
-
-    if (lbl_804D47D0 == 0) {
-        live = 0;
-    } else if (id < 0 || id > gNeoAgentExtraCount + 0x10) {
-        live = 0;
-    } else if (id >= gNeoAgentExtraCount &&
-               !(lbl_804D47E0[(id - gNeoAgentExtraCount) / 32] &
-                 (1 << ((id - gNeoAgentExtraCount) & 31)))) {
-        live = 0;
-    } else if (((SlotStateView*)((char*)lbl_804D47D0 + id * 0x928))->state == 7) {
-        live = 0;
-    } else {
-        live = 1;
+    if (fn_800A1F94(handle)) {
+        return &lbl_804D47D0[handle & 0xFFFFFF];
     }
-    if (!live) {
-        return 0;
-    }
-    return (char*)lbl_804D47D0 + id * 0x928;
+    return 0;
 }
 
 // Returns the 24-bit agent handle stored in an owner's id word at offset 0x38,
 // or -1 when the word does not name a live agent.
 unsigned int OwnerId(Owner* owner)
 {
-    unsigned int slot = *(unsigned int*)((unsigned char*)owner + 0x38);
-    int id;
-    int live;
-
-    if ((slot >> 24) != 0x13) {
-        return 0xFFFFFFFF;
-    }
-    id = slot & 0xFFFFFF;
-    if (lbl_804D47D0 == 0) {
-        live = 0;
-    } else if (id < 0 || id > gNeoAgentExtraCount + 0x10) {
-        live = 0;
-    } else if (id < gNeoAgentExtraCount ||
-               (lbl_804D47E0[(id - gNeoAgentExtraCount) / 32] &
-                (1 << ((id - gNeoAgentExtraCount) & 31)))) {
-        live = *(int*)((char*)lbl_804D47D0 + id * 0x928 + 0x8F8) != 7;
-    } else {
-        live = 0;
-    }
-    if (!live) {
-        return 0xFFFFFFFF;
-    }
-    return slot;
+    return AgentLiveHandle(((AgentSlot*)owner)->id);
 }
-
-// One entry of a definition's model table.
-struct AgentModel {
-    int model;                     // 0x00
-    int f04;                       // 0x04
-    int f08;                       // 0x08
-};
-
-// The definition record as the agent set-up reads it (AINeoAgentDef below is the block-copy view).
-struct AgentTemplate {
-    unsigned long key;             // 0x000  name hash
-    unsigned char pad04[0x08];
-    unsigned long f0C;             // 0x00C  the record is only usable when these three are set
-    unsigned long f10;             // 0x010
-    unsigned long f14;             // 0x014
-    unsigned char pad18[0x04];
-    int f1C;                       // 0x01C
-    unsigned char pad20[0x10];
-    int f30;                       // 0x030
-    unsigned char pad34[0x08];
-    AgentModel models[10];         // 0x03C  entry 4 is the body
-    unsigned char padB4[0x2C];
-    float fE0;                     // 0x0E0  zone radius
-    unsigned char padE4[0x28];
-    int f10C[4];                   // 0x10C
-    unsigned char pad11C[0x18];
-    int f134;                      // 0x134
-    int f138;                      // 0x138
-    unsigned long f13C;            // 0x13C
-    unsigned long f140;            // 0x140
-    unsigned long f144;            // 0x144
-    unsigned char pad148[0x24];
-    int f16C;                      // 0x16C  extra trail
-    unsigned char pad170[0x04];
-    unsigned long f174;            // 0x174
-};
-
-// The record an agent is created from (0x34 bytes, one per static slot).
-struct AgentSpawn {
-    unsigned long key;             // 0x00  definition name hash
-    int f04;                       // 0x04
-    int flags;                     // 0x08
-    unsigned long f0C;             // 0x0C
-    unsigned long f10;             // 0x10
-    unsigned long f14;             // 0x14
-    Vec3 pos;                      // 0x18
-    Vec3 rot;                      // 0x24
-    unsigned long selection;       // 0x30
-};
-
-class HashList;
-
-// ---------------------------------------------------------------------------
-// Per-frame AI agent update.
-//
-// The agent slot as seen by the update: the flag word at 0x4C selects the
-// branch (0x400 marks a freed slot), 0x84/0x88/0x8C and 0x24C/0x250/0x254 are
-// the two position triples reported by the debug keys, 0x13C is the flatline
-// timer, 0x8F8 the AI state and 0x914 a per-frame scratch word.
-struct AgentSlot {
-    unsigned char pad00[0x24];
-    int ix;                        // 0x24
-    int iy;                        // 0x28
-    int iz;                        // 0x2C
-    void (*handler)(int msg, void* data);  // 0x30
-    unsigned char pad34[0x04];
-    unsigned int id;               // 0x38
-    unsigned char pad3C[0x10];
-    unsigned int flags;            // 0x4C
-    unsigned char pad50[0x27];
-    unsigned char f77;             // 0x77
-    unsigned char pad78[0x0C];
-    float posX;                    // 0x84
-    float posY;                    // 0x88
-    float posZ;                    // 0x8C
-    int bounds[6];                 // 0x90  box: min x, y, z, max x, y, z
-    int bounds2[6];                // 0xA8  the same, second box
-    void* boneBoxes;               // 0xC0
-    AgentTemplate* def;            // 0xC4  definition record
-    AgentSpawn* spawn;             // 0xC8  record the agent was created from
-    int fCC;                       // 0xCC
-    int fD0;                       // 0xD0
-    int fD4;                       // 0xD4
-    int fD8;                       // 0xD8  assets named by the definition
-    int fDC;                       // 0xDC
-    int fE0;                       // 0xE0
-    int fE4;                       // 0xE4
-    AgentModel* models;            // 0xE8  the definition's model table
-    int fEC;                       // 0xEC
-    char* bones;                   // 0xF0  bone matrices (fD0 records of 0x1C bytes)
-    float fF4;                     // 0xF4
-    float fF8;                     // 0xF8
-    void (*cbFC)(AgentSlot*);      // 0xFC
-    void (*cb100)(AgentSlot*);     // 0x100
-    int (*cb104)(AgentSlot*);      // 0x104  0 ends the agent's update
-    void (*cb108)(AgentSlot*);     // 0x108
-    void (*cb10C)(AgentSlot*);     // 0x10C
-    void (*cb110)(AgentSlot*);     // 0x110
-    void (*cb114)(AgentSlot*);     // 0x114
-    float (*cb118)(AgentSlot*);    // 0x118
-    unsigned char pad11C[0x04];
-    int f120;                      // 0x120
-    int f124;                      // 0x124
-    int f128;                      // 0x128
-    int f12C;                      // 0x12C
-    unsigned char pad130[0x08];
-    float f138;                    // 0x138
-    float f13C;                    // 0x13C
-    float f140;                    // 0x140
-    unsigned char pad144[0xDC];
-    int f220;                      // 0x220
-    unsigned char pad224[0x14];
-    int f238;                      // 0x238  attached object handle
-    unsigned char pad23C[0x04];
-    float velX;                    // 0x240
-    float velY;                    // 0x244
-    float velZ;                    // 0x248
-    float f24C;                    // 0x24C
-    float f250;                    // 0x250
-    float f254;                    // 0x254
-    unsigned char pad258[0x18];
-    unsigned char sub270[0x50];    // 0x270
-    unsigned char pad2C0[0x32C];
-    int f5EC;                      // 0x5EC
-    void* extra;                   // 0x5F0
-    void* phys;                    // 0x5F4  capsule object of the physics space
-    int f5F8;                      // 0x5F8
-    int f5FC;                      // 0x5FC
-    int f600;                      // 0x600
-    int (*f604)(void*, unsigned int); // 0x604
-    int f608;                      // 0x608
-    int f60C;                      // 0x60C  actor this agent rides on (-1 = none)
-    int rideX, rideY, rideZ;       // 0x610  that actor's position last frame
-    unsigned char pad61C[0x04];
-    int f620;                      // 0x620  picked at random from the definition's four
-    unsigned char pad624[0x04];
-    unsigned char sound[0x30];     // 0x628
-    unsigned char zone[0x3C];      // 0x658
-    unsigned char zoneList[0x200]; // 0x694  0x20 entries for the zone
-    unsigned char f894[0x58];      // 0x894
-    int emitter;                   // 0x8EC
-    int f8F0;                      // 0x8F0
-    unsigned char pad8F4[0x04];
-    int state;                     // 0x8F8
-    float f8FC;                    // 0x8FC
-    float f900;                    // 0x900  zone radius
-    float f904;                    // 0x904
-    int f908;                      // 0x908
-    HashList* hashes;              // 0x90C
-    int f910;                      // 0x910
-    int f914;                      // 0x914
-    float f918;                    // 0x918
-    float f91C;                    // 0x91C
-    short stepCount;               // 0x920  updates per frame
-    short step;                    // 0x922
-    int f924;                      // 0x924
-};
 
 // Default state tallies, copied into a local each frame.
 struct AgentStateCounts {
@@ -3025,30 +2967,6 @@ extern "C" void fn_800FC764(unsigned int handle, int value);
 void NeoAgentStateActivate(AgentSlot* agent);
 
 int NeoAgentUpdate(AgentSlot* agent, float dt);
-
-// Turn an agent handle word into the handle to report, or -1 when it does not
-// name a live agent.
-static inline unsigned int AgentLiveHandle(unsigned int handle)
-{
-    unsigned int n;
-    bool live;
-
-    if ((handle >> 24) != 0x13)
-        return 0xFFFFFFFF;
-    n = handle & 0xFFFFFF;
-    if (lbl_804D47D0 == 0) {
-        live = false;
-    } else if ((int)n > gNeoAgentExtraCount + 0x10) {
-        live = false;
-    } else if ((int)n < gNeoAgentExtraCount ||
-               (lbl_804D47E0[(n - gNeoAgentExtraCount) / 32] &
-                (1u << ((n - gNeoAgentExtraCount) & 31)))) {
-        live = ((AgentSlot*)((char*)lbl_804D47D0 + n * 0x928))->state != 7;
-    } else {
-        live = false;
-    }
-    return live ? handle : 0xFFFFFFFF;
-}
 
 // One frame of the AI system: update every allocated agent, tally the agents
 // per AI state, report the selected agent's position and state when the debug
@@ -3723,9 +3641,9 @@ void NeoAgentSystemCreate(void)
     lbl_804D47C0 = 0;
 
     if (gNeoAgentExtraCount > 0) {
-        lbl_804D47D0 = VAlloc((gNeoAgentExtraCount + 0x10) * 0x928);
+        lbl_804D47D0 = (AgentSlot*)VAlloc((gNeoAgentExtraCount + 0x10) * 0x928);
     } else {
-        lbl_804D47D0 = VAlloc(0x9280);
+        lbl_804D47D0 = (AgentSlot*)VAlloc(0x9280);
     }
 
     lbl_80449098[0] = 0;
@@ -4166,7 +4084,7 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
     }
     if (found < 0 || found >= lbl_804D47CC || ((AgentTemplate*)lbl_804D47D4)[found].f0C == 0 ||
         ((AgentTemplate*)lbl_804D47D4)[found].f10 == 0 || ((AgentTemplate*)lbl_804D47D4)[found].f14 == 0) {
-        ((AgentSlot*)lbl_804D47D0)[slot].state = 7;
+        lbl_804D47D0[slot].state = 7;
         return;
     }
 
@@ -4177,7 +4095,7 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
             if (key == 0xF83F8EF6 || key == 0x70E9C213 || key == 0x570B183D || key == 0xF63E7769 ||
                 key == 0x745A81AE || key == 0x8FA80B9E || key == 0x0BE90C1A || key == 0x3585F2ED ||
                 key == 0xBEA8CA88 || key == 0x80F3B697) {
-                ((AgentSlot*)lbl_804D47D0)[slot].state = 7;
+                lbl_804D47D0[slot].state = 7;
                 return;
             }
         }
@@ -4207,12 +4125,12 @@ extern "C" void fn_800A6198(int slot, AgentSpawn* spawn)
             break;
         }
         if (allowed == 0) {
-            ((AgentSlot*)lbl_804D47D0)[slot].state = 7;
+            lbl_804D47D0[slot].state = 7;
             return;
         }
     }
 
-    AgentSlot* agent = &((AgentSlot*)lbl_804D47D0)[slot];
+    AgentSlot* agent = &lbl_804D47D0[slot];
     agent->spawn = spawn;
     agent->def = &((AgentTemplate*)lbl_804D47D4)[found];
     agent->f904 = (float)agent->def->f30;
