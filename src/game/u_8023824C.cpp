@@ -1339,15 +1339,7 @@ int FollowMarkerUpdate(Owner* owner, FollowMarkerState* state, int flag) {
         ItemColorDrawQuad(drawId, (int)&pos, 0x60, 0x60, color);
     }
 
-    void* target;
-    {
-        NameQuery query;
-        *(void**)&query.result = 0;
-        query.hash = 0xBDEDC248;
-        query.unk08 = 0;
-        SendMsg(0x4B000000, 0x41E, &query);
-        target = *(void**)&query.result;
-    }
+    void* target = LookupQuery(0x4B000000, 0xBDEDC248, 0);
     if (target != 0) {
         int rank;
         StatRank(0xE2D6A9C0, 0, &rank, 1, 1);
@@ -1425,8 +1417,8 @@ void ZoneUpdate(void* zone, IVec3* pos);
 int FollowBehaviourMessage(int msg, void* data) {
     FollowMsg* m = (FollowMsg*)data;
     Owner* owner = m->owner;
-    FollowSink* sink = (FollowSink*)owner->unk5EC;
-    if (sink->filter != 0 && sink->filter(msg, data, sink) != 0) {
+    if (((FollowSink*)owner->unk5EC)->filter != 0 &&
+        ((FollowSink*)owner->unk5EC)->filter(msg, data, (FollowSink*)owner->unk5EC) != 0) {
         return 1;
     }
     switch (msg) {
@@ -1435,12 +1427,12 @@ int FollowBehaviourMessage(int msg, void* data) {
     case 0x7300:
         return FollowMarkerUpdate(owner, (FollowMarkerState*)m, 1);
     case 10:
-        return fn_80116E08(owner) == 0;
+        return fn_80116E08(owner) == 0 ? 1 : 0;
     case 0xC14:
         switch (m->value) {
         case 0x6C345908: {
             int saved = owner->unk5D0;
-            int handle = sink->handle;
+            int handle = ((FollowSink*)owner->unk5EC)->handle;
             if (handle != -1) {
                 fn_80116E30(owner);
                 fn_800FC764(handle, 0);
@@ -1483,7 +1475,7 @@ int FollowBehaviourMessage(int msg, void* data) {
         m->value = owner->unk904 > 0.0f ? 1 : 0;
         m->unk10 = 1.0f;
         m->unk14 = 1.0f;
-        m->unk18 = (sink->handle == -1) ? 1 : 2;
+        m->unk18 = (((FollowSink*)owner->unk5EC)->handle == -1) ? 1 : 2;
         m->unk1C = 0;
         return 1;
     case 0x401:
