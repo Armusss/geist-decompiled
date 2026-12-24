@@ -2,6 +2,7 @@
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
 #include "game/types.h"
+#include "game/string.h"
 
 // u_8018FAE8.cpp: ghost hint / tutorial message system.
 // Names are descriptive guesses based on observed behaviour.
@@ -372,24 +373,6 @@ extern "C" void GhostHintFreeModelIds(void)
     }
     fn_800C6900(lbl_804D5100);
 }
-
-// Buffer/String interfaces from the container unit (layouts are guesses).
-// The retailer calls Buffer's destructor for a String local, i.e. String has
-// no destructor of its own; the buffer pointer is the first field.
-class Buffer {
-public:
-    char* mData;              // 0x00
-    int mLen;                 // 0x04
-    int mCapacity;            // 0x08
-    ~Buffer();
-};
-
-class String : public Buffer {
-public:
-    int mIndex;               // 0x0c
-    int mUnk10;               // 0x10
-    String();
-};
 
 // Query block filled in by the hint-name message (layout taken from retail).
 struct GhostHintNameQuery {
