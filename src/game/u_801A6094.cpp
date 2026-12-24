@@ -1,6 +1,8 @@
 // u_801A6094.cpp: AI state machine states and messages for one actor type (0x801A6094-0x801AADA8).
 // Names are descriptive guesses; the code is matched against the retail DOL.
 
+#include "game/string.h"
+
 // u_801A6094.cpp: actor behaviour state-machine message handler and per-frame tick.
 // Names are descriptive guesses.
 
@@ -32,22 +34,6 @@ struct Placement {
     float x;            // 0x10
     float y;            // 0x14
     float z;            // 0x18
-};
-
-class Buffer {
-public:
-    Buffer();
-    virtual ~Buffer();
-    void* mData;        // 0x04
-    u32 mSize;          // 0x08
-    u32 mCapacity;      // 0x0c
-    u32 mUnk10;         // 0x10
-};
-
-class String : public Buffer {
-public:
-    String();
-    String(const char* text);
 };
 
 String operator+(const String& a, const String& b); // 0x800225C8
@@ -214,7 +200,7 @@ int fn_800A1BC8(int a, int b, u32 c, int d, int e);
 int fn_800CDD10(Actor* actor);
 int fn_800CBAA0(void* data, int a, int b);
 void fn_80090390(void* obj, int idx);
-void fn_8028C188(void* dest, void* data, unsigned long size);
+void fn_8028C188(void* dest, char* data, int length);
 int fn_8008E964(void* zone);
 int fn_8008EA9C(void* zone, int idx);
 void fn_800913EC(void* zone, float value, Vec3* out);
@@ -256,14 +242,14 @@ int GeistA28A4StateMessage(int msg, int* data) {
                 String stateName(lbl_803AAAD8[ai->state].name);
                 String suffix("\n");
                 const String& text = stateName + suffix;
-                fn_8028C188(&m->unk0C, text.mData, text.mSize);
+                fn_8028C188(&m->unk0C, text.mData, text.mLength);
             }
             {
                 const char* value = OLTFindValue(0x2fa2416fUL, ai->unk04);
                 String valueString(value);
                 String suffix("\n");
                 const String& text = valueString + suffix;
-                fn_8028C188(&m->unk0C, text.mData, text.mSize);
+                fn_8028C188(&m->unk0C, text.mData, text.mLength);
             }
         }
         break;
