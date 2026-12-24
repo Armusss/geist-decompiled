@@ -291,11 +291,13 @@ extern "C" Mtx34 lbl_80451F00[];
 extern "C" int rand(void);
 extern "C" float sqrtf(float);
 extern "C" float fabsf(float);
+float __fabsf(float x);
 extern "C" double exp(double);
 extern "C" void* memcpy(void* dst, const void* src, u32 n);
 int Rand(void);
 
 extern "C" float fn_800A1418(float angle);
+extern "C" float fn_800A1128(float y, float x);  // atan2 in degrees
 extern "C" float fn_800A1394(float angle);
 extern "C" void PSQUATMultiply(const float* a, const float* b, float* out);
 void BoneGetMatrix(Mtx34* mtx, void* quat);
@@ -3873,18 +3875,14 @@ struct PadStatusEntry {
     int connected;              // 0x00
     unsigned short buttons;     // 0x04
     signed char sticks[4];      // 0x06  x, y, sub x, sub y
-    u8 triggerL;                // 0x0A
-    u8 triggerR;                // 0x0B
+    u8 trigger[2];              // 0x0A  L, R
     u8 pad0C[4];                // 0x0C
 };
 
 // Per-channel pad runtime state (0x8C bytes per channel).
 struct PadRuntimeChannel {
     int active;                 // 0x00
-    int hold[7];                // 0x04  face buttons
-    int field20;                // 0x20
-    int hold2[6];               // 0x24  shoulder buttons
-    int repeat[8];              // 0x3C  two auto-repeat counters per axis
+    int count[22];              // 0x04  hold counters: 0-6 face, 8-13 shoulder, 14-21 stick repeat
     int triggerCount[2];        // 0x5C
     float stickX;               // 0x64
     float stickY;               // 0x68
@@ -3900,7 +3898,6 @@ struct PadRuntimeChannel {
 };
 
 extern "C" int lbl_804D4994;
-extern "C" float fn_800A1128(void);
 void ScreenPrintf(const char* fmt, ...);
 
 // Resets the pad curve table to its default breakpoints and clears the
@@ -3937,6 +3934,39 @@ void PadManagerInit(void)
     lbl_80452500[23] = 1.0f;
 }
 
+// One axis of the stick pair in analogue mode: the combined magnitude of the pair over the
+// stick's range, clamped, signed like the axis and scaled by sin(angle)/sin(45).
+// Retail repeats this block four times (x,y and y,x for each stick), hence an inline.
+static inline float PadStickAxis(signed char x, signed char y, float range)
+{
+    float sign = ((float)x < 0.0f) ? -1.0f : 1.0f;
+    float ax = __fabsf(x);
+    float ay = __fabsf(y);
+    float amount = (ax + ay) / range;
+    float angle = fn_800A1128(ay, ax);
+
+    if (amount > 1.0f) {
+        amount = 1.0f;
+    } else if (amount < -1.0f) {
+        amount = -1.0f;
+    }
+    float ratio = fn_800A1418(angle) / fn_800A1418(45.0f);
+    return sign * amount * ((ratio < 1.0f) ? ratio : 1.0f);
+}
+
+// Digital-mode axis: the raw value scaled into -1..1 (retail repeats it four times).
+static inline float PadStickRaw(signed char value, float range)
+{
+    float v = (float)value / range;
+
+    if (v < -1.0f) {
+        v = -1.0f;
+    } else if (v > 1.0f) {
+        v = 1.0f;
+    }
+    return v;
+}
+
 // Updates one pad channel from this frame's status snapshot: the button hold
 // counters, the analogue stick vectors (or their digital fallback), the
 // trigger levels and the stick auto-repeat counters.
@@ -3946,9 +3976,7 @@ void PadChannelUpdate(int channel, float value)
         (PadStatusEntry*)((u8*)&lbl_80452790 + channel * 0x10);
     PadRuntimeChannel* ch = (PadRuntimeChannel*)&lbl_80452560[channel];
     float* sticks = (float*)&ch->stickX;
-    float magnitude;
     int i;
-    int j;
 
     (void)value;
 
@@ -3961,112 +3989,79 @@ void PadChannelUpdate(int channel, float value)
     // Face buttons: a button that stays down keeps counting up, a fresh press
     // starts the counter at one.
     for (i = 0; i < 7; i++) {
-        ch->hold[i] = (status->buttons & (1 << i))
-                          ? (ch->hold[i] != 0 ? ch->hold[i] + 1 : 1)
-                          : 0;
+        ch->count[i] = (status->buttons & (1 << i))
+                           ? (ch->count[i] != 0 ? ch->count[i] + 1 : 1)
+                           : 0;
     }
 
     // Triggers: only restart the counter ten units above the recorded peak and
     // while the value has not dropped twenty units below the recorded trough.
     for (i = 0; i < 2; i++) {
-        u8 v = (i == 0) ? status->triggerL : status->triggerR;
+        u8 v = status->trigger[i];
         int prev = ch->triggerCount[i];
         int next;
+        u8 pressed = 0;
 
-        if (v != 0 && ch->trigB[i] + 10 < v &&
-            (int)ch->trigA[i] - 20 <= (int)v) {
-            next = (prev != 0) ? prev + 1 : 1;
-            if (prev == 0) {
+        if (v > 0 && v > ch->trigB[i] + 10 && v >= ch->trigA[i] - 20) {
+            pressed = 1;
+        }
+        if (pressed) {
+            if (prev != 0) {
+                next = prev + 1;
+                ch->trigA[i] = (v > ch->trigA[i]) ? v : ch->trigA[i];
+            } else {
                 ch->trigA[i] = v;
-            } else if (ch->trigA[i] < v) {
-                ch->trigA[i] = v;
+                next = 1;
             }
         } else {
             next = 0;
-            if (prev == 0) {
-                if (v < ch->trigB[i]) {
-                    ch->trigB[i] = v;
-                }
-            } else {
+            if (prev != 0) {
                 ch->trigB[i] = v;
                 ch->trigA[i] = 0;
+            } else {
+                ch->trigB[i] = (v < ch->trigB[i]) ? v : ch->trigB[i];
             }
         }
         ch->triggerCount[i] = next;
     }
 
     // Shoulder buttons.
-    for (i = 0; i < 6; i++) {
-        ch->hold2[i] = (status->buttons & (1 << (i + 8)))
-                           ? (ch->hold2[i] != 0 ? ch->hold2[i] + 1 : 1)
+    for (i = 8; i < 14; i++) {
+        ch->count[i] = (status->buttons & (1 << i))
+                           ? (ch->count[i] != 0 ? ch->count[i] + 1 : 1)
                            : 0;
     }
 
     if (lbl_804D4994 == 1) {
-        // Analogue mode: scale each axis pair by its combined magnitude,
-        // clamped to the unit range and jittered by a random factor.
-        for (i = 0; i < 4; i += 2) {
-            float divisor = (i == 0) ? 72.0f : 59.0f;
-
-            magnitude = (fabsf(sticks[i]) + fabsf(sticks[i + 1])) / divisor;
-            for (j = 0; j < 2; j++) {
-                float sign =
-                    (sticks[i + j] < 0.0f) ? -1.0f : 1.0f;
-                float random = fn_800A1128();
-                float amount = magnitude;
-                float ratio;
-                float scale;
-
-                if (amount > 1.0f) {
-                    amount = 1.0f;
-                }
-                if (amount < -1.0f) {
-                    amount = -1.0f;
-                }
-                ratio = fn_800A1418(random) / fn_800A1418(45.0f);
-                scale = (ratio < 1.0f) ? ratio : 1.0f;
-                sticks[i + j] = (sign * amount) * scale;
-            }
-        }
+        ch->stickX = PadStickAxis(status->sticks[0], status->sticks[1], 72.0f);
+        ch->stickY = PadStickAxis(status->sticks[1], status->sticks[0], 72.0f);
+        ch->subStickX = PadStickAxis(status->sticks[2], status->sticks[3], 59.0f);
+        ch->subStickY = PadStickAxis(status->sticks[3], status->sticks[2], 59.0f);
     } else {
         // Digital mode: the raw axis values scaled into -1..1.
-        for (i = 0; i < 4; i++) {
-            float divisor = (i < 2) ? 40.0f : 31.0f;
-            float v = (float)status->sticks[i] / divisor;
-
-            if (v < -1.0f) {
-                v = -1.0f;
-            } else if (v > 1.0f) {
-                v = 1.0f;
-            }
-            sticks[i] = v;
-        }
+        ch->stickX = PadStickRaw(status->sticks[0], 40.0f);
+        ch->stickY = PadStickRaw(status->sticks[1], 40.0f);
+        ch->subStickX = PadStickRaw(status->sticks[2], 31.0f);
+        ch->subStickY = PadStickRaw(status->sticks[3], 31.0f);
     }
 
     if (lbl_804D4998 != 0) {
-        ScreenPrintf("%d %d %d %d\n", (int)status->sticks[0],
-                     (int)status->sticks[1], (int)status->sticks[2],
-                     (int)status->sticks[3]);
-        ScreenPrintf("%.2f %.2f %.2f %.2f\n", sticks[0], sticks[1], sticks[2],
-                     sticks[3]);
+        ScreenPrintf("%d %d %d %d\n", status->sticks[0], status->sticks[1],
+                     status->sticks[2], status->sticks[3]);
+        ScreenPrintf("%.2f %.2f %.2f %.2f\n", ch->stickX, ch->stickY, ch->subStickX,
+                     ch->subStickY);
     }
 
-    ch->triggerR = (float)status->triggerR / 255.0f;
-    ch->triggerL = (float)status->triggerL / 255.0f;
+    ch->triggerR = (float)status->trigger[1] / 255.0f;
+    ch->triggerL = (float)status->trigger[0] / 255.0f;
 
     // Two auto-repeat counters per axis: one counts while the axis is below
-    // the positive threshold, the other while it is above the negative one.
-    for (i = 0; i < 4; i++) {
-        float v = sticks[i];
+    // the negative threshold, the other while it is above the positive one.
+    for (i = 14; i < 22; i++) {
+        float v = sticks[(i - 14) / 2];
+        int pressed = ((i - 14) & 1) ? (v > 0.29f) : (v < -0.29f);
 
-        ch->repeat[i * 2] =
-            (v >= -0.29f)
-                ? 0
-                : (ch->repeat[i * 2] != 0 ? ch->repeat[i * 2] + 1 : 1);
-        ch->repeat[i * 2 + 1] =
-            (0.29f < v)
-                ? (ch->repeat[i * 2 + 1] != 0 ? ch->repeat[i * 2 + 1] + 1 : 1)
-                : 0;
+        ch->count[i] = pressed ? (ch->count[i] != 0 ? ch->count[i] + 1 : 1) : 0;
     }
 }
 
