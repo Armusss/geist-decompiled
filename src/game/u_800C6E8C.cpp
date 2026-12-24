@@ -931,14 +931,18 @@ extern "C" void fn_800C81DC(void)
     Mtx34 m;
     ActorMsgC0D msg;
     CollideQuery q;
-    int mode;
     int i;
+    int mode;
     Actor* a;
     int anim;
     int frame;
     int v;
 
-    mode = lbl_804D48E8 != 0 ? 0x803 : 0x800;
+    if (lbl_804D48E8 != 0) {
+        mode = 0x803;
+    } else {
+        mode = 0x800;
+    }
     for (i = 0; i < lbl_804D48E4; i++) {
         a = (Actor*)(lbl_804D48D4 + i * 0x130);
         if (((1 << (i & 0x1F)) & lbl_804D48D8[i / 32]) && !(a->flags & 0x01000000)) {
