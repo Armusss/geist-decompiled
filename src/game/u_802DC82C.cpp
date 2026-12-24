@@ -99,11 +99,6 @@ struct TrailTarget {
     char pad28[8];
 };
 
-// Six Vec3 used to place the six death-trail particles.
-struct TrailVecs {
-    float f[18];
-};
-
 // The actor spawned for the death effect.
 struct SpawnObj {
     char pad0[0x8C];
@@ -858,7 +853,7 @@ void HostDie(Actor* a) {
         v1 = v2 = (float)(-a->unk9A8) * c;
         v2 *= 0.9f;
         v3 = (float)(-a->unk9A8) * fn_800A127C(ang);
-        float dirs[6][3] = {
+        Vec3 dirs[6] = {
             { v2, 0.0f, 0.0f },
             { -v2, 0.0f, 0.0f },
             { 0.0f, v2, 0.0f },
@@ -866,7 +861,7 @@ void HostDie(Actor* a) {
             { 0.0f, 0.0f, v3 },
             { 0.0f, 0.0f, -v1 / 2.0f + -50.0f - (a->unk1494 - a->unk1488) },
         };
-        float pos[6][3] = {
+        Vec3 pos[6] = {
             { v2, v2, v2 }, { v2, v2, v2 }, { v2, v2, v2 }, { v2, v2, v2 }, { v2, v2, v3 }, { v2, v2, v1 },
         };
         desc.unk1C = 0;
@@ -880,9 +875,9 @@ void HostDie(Actor* a) {
         a->unk9A4 = (SpawnObj*)fn_800C7E80(&desc);
         for (i = 0; i < 6; i++) {
             handle = fn_801D54E8();
-            a->parts[i] = fn_801D5810(pos[i][0], pos[i][1], pos[i][2],
+            a->parts[i] = fn_801D5810(pos[i].x, pos[i].y, pos[i].z,
                                       a->unk9A4->model, -1, 0x04B8D9AB, handle,
-                                      dirs[i], 1);
+                                      &dirs[i], 1);
             BoneWorldMatrix(&boneMtx, a->unk9A4->bone, &a->unk9A4->bone->unk10);
             fn_800A0168(&boneMtx, &boneMtx);
             fn_801D52E0(a->parts[i], &boneMtx);
