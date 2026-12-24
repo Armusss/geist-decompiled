@@ -1368,11 +1368,11 @@ int fn_80200D28(float dt) {
 
 // 0x80201014 advances the per-entry timers; returns 3 when every entry is ready, else the current state.
 int ObjMenuAdvance(float dt) {
-    float t = lbl_804D537C;
-    int n = lbl_804D5374;
     ObjEntry* e = lbl_8049D6C0;
     int ok = 1;
+    int n = lbl_804D5374;
     int i;
+    float t = lbl_804D537C;
     float limit;
     for (i = 0; i < n; i++) {
         if (i != 0) {
