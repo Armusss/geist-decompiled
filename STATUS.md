@@ -5,6 +5,10 @@ Current page, as of 2026-12-04. Everything here is distilled from the old STATUS
 page is enough to start work. Paths under `~/geist-work/...` are the maintainer's private scripts and notes. Their
 public equivalents are in `tools/matching/`. "Ghidra pseudocode" means the maintainer's local study copy, never published.
 
+
+**2026-12-24: every game function has C source.** Only four compiler-generated functions have none (fn_8009D5E4, fn_80150018 =
+__sinit_u_80142E88_cpp, fn_8017D714, Actor62InitPathScale). The 33 drafts that lacked part of the original's logic were completed.
+
 ## 1. Current state
 
 - Totals at main 1c7a2c8 (2026-12-04): 4,384 game functions matched (of 7,123), 151 fully matched files, 167 partly

@@ -291,6 +291,33 @@ static inline int QueryOwner(int actor, int* out)
     return ret;
 }
 
+// The same query for any value the actor knows by hash, as an int or as a float.
+static inline int QueryInt(int actor, u32 hash, int* out)
+{
+    ActorQuery q;
+    int ret;
+
+    *(int*)&q.owner = 0;
+    q.hash = hash;
+    q.unk = 0;
+    ret = SendMsg(actor, 0x41e, &q);
+    *out = *(int*)&q.owner;
+    return ret;
+}
+
+static inline int QueryFloat(int actor, u32 hash, float* out)
+{
+    ActorQuery q;
+    int ret;
+
+    *(float*)&q.owner = 0.0f;
+    q.hash = hash;
+    q.unk = 1;
+    ret = SendMsg(actor, 0x41e, &q);
+    *out = *(float*)&q.owner;
+    return ret;
+}
+
 // Resolve an actor id to its owning actor.
 static inline int ResolveOwner(int actor)
 {
@@ -1414,14 +1441,6 @@ struct SightRecord {
     u32   flags;      // 0x18
 };
 
-// Reply payload of the second 0x41e query; the handler overwrites the float.
-struct TypeQueryF {
-    u32   result;     // 0x00
-    u32   hash;       // 0x04
-    u32   zero;       // 0x08
-    float value;      // 0x0c
-};
-
 // Pick the best visible actor out of the 16 AI_NEO_SIGHT_DATA entries: the
 // entry with the lowest priority value whose position is inside the sight
 // range and inside the view cone, has a live agent and passes the owner's
@@ -1453,12 +1472,8 @@ int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
     u8* animBase = (u8*)fn_8003A3F0(owner->model, owner->modelField, anim);
 
     // Ask the owner which bone/actor it is aiming at.
-    TypeQuery boneQuery;
-    boneQuery.name = 0;
-    boneQuery.hash = 0x832DF50A;
-    boneQuery.zero = 0;
-    int boneOk = SendMsg(owner->id, 0x41e, &boneQuery);
-    int bone = (int)boneQuery.name;
+    int bone;
+    int boneOk = QueryInt(owner->id, 0x832DF50A, &bone);
 
     u32 cellX;
     u32 cellY;
@@ -1479,12 +1494,8 @@ int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
     }
 
     // Second query: the handler returns the height to look from.
-    TypeQueryF aimQuery;
-    aimQuery.value = lbl_804D6D70;
-    aimQuery.hash = 0x52AB9E79;
-    aimQuery.zero = 1;
-    int aimOk = SendMsg(owner->id, 0x41e, &aimQuery);
-    float aimReply = aimQuery.value;
+    float aimReply;
+    int aimOk = QueryFloat(owner->id, 0x52AB9E79, &aimReply);
     u32 aimHeight = cellZ;
     if (aimOk != 0) {
         aimHeight = (u32)aimReply;
@@ -1523,12 +1534,8 @@ int OwnerFindSightTarget(Owner* ownerPtr, int* actorId, float* outPos,
         }
 
         // Resolve the entry's owner through the 0x41e query.
-        TypeQuery targetQuery;
-        targetQuery.name = 0;
-        targetQuery.hash = 0x273A5D;
-        targetQuery.zero = 0;
-        int targetOk = SendMsg(record->actor, 0x41e, &targetQuery);
-        int target = (int)targetQuery.name;
+        int target;
+        int targetOk = QueryInt(record->actor, 0x273A5D, &target);
         if (targetOk != 0 && owner->target != 0 && target != 0) {
             if ((int)owner->target == target) {
                 continue;
