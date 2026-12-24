@@ -1840,21 +1840,11 @@ void fn_80286E14(void);
 void fn_8000C384(int a);
 }
 
-// System start-up: heaps, video mode, frame buffers, GX, and the system thread.
-extern "C" void fn_8000B034(GXRenderModeObj* mode) {
+// Picks the video mode (mode, or one for the TV format) and derives the vertical filter weights. Retail has this
+// same block in fn_8000B034 and fn_8000B604.
+static inline void RenderModeSetup(GXRenderModeObj* mode) {
     CameraState* c = &lbl_803CFF80;
 
-    OSInit();
-    OSInitMutex(&gDVDMutex);
-    DVDInit();
-    VIInit();
-    CARDInit();
-    fn_80005CEC();
-    ARInit(c->arBlocks, 10);
-    ARQInit();
-    ARAlloc(0x880000);
-    TextFontInit();
-    StoreAramInit();
     DebugPrintf("Boot progressive SRAM status:  %d\n", OSGetProgressiveMode());
     if (mode != 0) {
         lbl_804D4020 = mode;
@@ -1887,8 +1877,8 @@ extern "C" void fn_8000B034(GXRenderModeObj* mode) {
         lbl_804D2560 = 1.0f;
         lbl_804D2564 = 0.75f;
     } else {
-        float total = 0.0f;
         float middle = 0.0f;
+        float total = 0.0f;
         for (int i = 0; i < 7; i++) {
             total += lbl_804D4020->vfilter[i];
         }
@@ -1898,6 +1888,24 @@ extern "C" void fn_8000B034(GXRenderModeObj* mode) {
         lbl_804D2560 = total * 0.015625f;
         lbl_804D2564 = middle / total;
     }
+}
+
+// System start-up: heaps, video mode, frame buffers, GX, and the system thread.
+extern "C" void fn_8000B034(GXRenderModeObj* mode) {
+    CameraState* c = &lbl_803CFF80;
+
+    OSInit();
+    OSInitMutex(&gDVDMutex);
+    DVDInit();
+    VIInit();
+    CARDInit();
+    fn_80005CEC();
+    ARInit(c->arBlocks, 10);
+    ARQInit();
+    ARAlloc(0x880000);
+    TextFontInit();
+    StoreAramInit();
+    RenderModeSetup(mode);
     void* aram = (void*)ARAlloc(0x6C0000);
     AramInit(0xE0A000, (u32)aram, 0x6C0000);
     AramMapVirtualRange(0x7E000000, 0x6C0000);
@@ -1959,7 +1967,32 @@ extern "C" void fn_8000B034(GXRenderModeObj* mode) {
         VISetPreRetraceCallback((VIRetraceCallback)fn_8000B5CC);
     }
 }
-// TODO (not drafted yet, 0x36C bytes at 0x8000B604): fn_8000B604
+// Rebuilds GX and the video setup with a new video mode, keeping the FIFO.
+extern "C" void fn_8000B604(GXRenderModeObj* mode) {
+    GXFifoObj tmp;
+    void* tmpFifo = MemAlloc(0x10000, "Cube.cpp", 0x6DF);
+    GXFifoObj* fifo = GXGetCPUFifo();
+    void* base = GXGetFifoBase(fifo);
+    u32 size = GXGetFifoSize(fifo);
+
+    GXAbortFrame();
+    GXInitFifoBase(&tmp, tmpFifo, 0x10000);
+    GXSetCPUFifo(&tmp);
+    GXSetGPFifo(&tmp);
+    RenderModeSetup(mode);
+    lbl_804D401C = GXInit(base, size);
+    fn_8000C384(0);
+    VIConfigure(lbl_804D4020);
+    VISetNextFrameBuffer(lbl_804D3FF0);
+    lbl_804D3FF8 = lbl_804D3FF4;
+    VISetBlack(TRUE);
+    VIFlush();
+    VIWaitForRetrace();
+    VIWaitForRetrace();
+    VIWaitForRetrace();
+    VISetBlack(FALSE);
+    MemFree(tmpFifo, "Cube.cpp", 0x6F2);
+}
 // TODO (not drafted yet, 0x11C bytes at 0x8000B970): fn_8000B970
 // TODO (not drafted yet, 0x1D0 bytes at 0x8000BA8C): fn_8000BA8C
 // TODO (not drafted yet, 0x3D4 bytes at 0x8000BC5C): fn_8000BC5C
