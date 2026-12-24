@@ -2511,6 +2511,8 @@ extern "C" void fn_801485F0(int player);
 
 // 0x801484B4: draws the join screen: the four player panels, the title, and the start line once every joined player is
 // ready.
+// Out of line in retail: fn_8014CF5C calls it.
+#pragma auto_inline off
 extern "C" void fn_801484B4()
 {
     u32 length = -1;
@@ -2534,6 +2536,7 @@ extern "C" void fn_801484B4()
         TextDraw(StrFindKey(0xB8BA03F8, &length), length);
     }
 }
+#pragma auto_inline on
 
 extern "C" void fn_80148B88(int player);
 

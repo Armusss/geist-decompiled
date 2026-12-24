@@ -546,6 +546,8 @@ static inline int NavQueryName(int* out, int target, unsigned long hash) {
 
 // NavSweep: whether the segment crosses an outline of the route. The links the actor and its owner are about to go
 // through are left out.
+// Out of line in retail: fn_800C4A30 and others call it.
+#pragma auto_inline off
 extern "C" int fn_800BB218(Actor* actor, int route, Vec3* from, Vec3* to, Actor* self, float* t, int* leg, int* edge,
                            float radius) {
     RouteInfo* info;
@@ -578,6 +580,7 @@ extern "C" int fn_800BB218(Actor* actor, int route, Vec3* from, Vec3* to, Actor*
     }
     return 0;
 }
+#pragma auto_inline on
 
 // RouteScan: inline copy of the route search used by NavUpdateRoute, fn_800BC5E4 and fn_800BCE68.
 static inline int RouteScan(Vec3* pos) {

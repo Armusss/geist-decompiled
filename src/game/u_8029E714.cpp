@@ -2768,6 +2768,8 @@ extern char lbl_804D5758;                      // set once lbl_804D5754 has its 
 extern float lbl_804D5754;
 
 // Adds an effect record when fn_800C5B6C accepts it for the range lbl_804D5754.
+// Out of line in retail: fn_802A3EFC calls it.
+#pragma auto_inline off
 extern "C" int fn_802A3778(float* pos, int kind) {
     void* rec;
     float color[4];
@@ -2794,6 +2796,7 @@ extern "C" int fn_802A3778(float* pos, int kind) {
     fn_802A3864(rec, kind, pos, color);
     return 1;
 }
+#pragma auto_inline on
 
 struct TexKey {
     u32 key;

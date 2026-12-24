@@ -1007,7 +1007,8 @@ int HuntBotScore(void* arg, u32 handle, u32 index) {
 // Tests a box (p[0..2] = min corner, p[3..5] = max corner) against the six planes (x, y, z, d) at obj+0x10: -1 when it is
 // outside one of them, 0 when it crosses one, 1 when it is inside all. For each plane ps_sel picks the corner farthest
 // along the normal and the one opposite. Written in assembly because retail works on paired singles
-// (psq_l / ps_sel / ps_madds0 / ps_sum1 / ps_cmpo1), which the compiler does not emit from C.
+// (psq_l / ps_sel / ps_madds0 / ps_sum1 / ps_cmpo1), which the compiler does not emit from C. It also uses f14 without saving it, which
+// a compiler never does: the original was assembly too.
 asm int HuntBotHit(register void* obj, register float* p) {
     nofralloc
     psq_l f5, 0(p), 0, 0
