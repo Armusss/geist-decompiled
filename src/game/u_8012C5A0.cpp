@@ -492,7 +492,7 @@ extern "C" void fn_8012CB60(Actor* a, float dt) {
         }
         int target = slot->f08;
         Actor* other;
-        if (target != -1 && ((u32)target >> 24) == 0x13 && (other = fn_800A3990(target)) != 0 && other->unk8F8 == 0) {
+        if (target != -1 && (int)((u32)target >> 24) == 0x13 && (other = fn_800A3990(target)) != 0 && other->unk8F8 == 0) {
             MineTrigger(a);
         } else {
             ActorUpdate(a, dt);
@@ -601,16 +601,7 @@ extern "C" int fn_8012D2A8(Actor* a, int msg, void* data, int arg) {
     case 0xC14:
         if (d->unkC == 0x3700759A) {
             if (d->unk8 == slot->state || d->unk8 == slot->handle) {
-                if (!slot->flags2C20) {
-                    slot->flag2C40 = 1;
-                    slot->flags2C20 = 1;
-                    if (slot->flag2C80) {
-                        fn_8016F25C(fn_800F7994(Fn800F8A98(((MineSpawnDesc*)actor->def80)->kind), 0xD0A983F0),
-                                    &slot->pos38, MineDetonate, actor);
-                    } else {
-                        MineExplode(actor);
-                    }
-                }
+                MineTrigger(actor);
                 return 1;
             }
         } else if (d->unkC == 0x505DC9AA) {
