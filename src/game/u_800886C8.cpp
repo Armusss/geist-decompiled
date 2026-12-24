@@ -1793,22 +1793,17 @@ int FxDrawStripProjected(void* owner, void* data, void* state)
         u32 n0 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex0);
         u32 n1 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex1) + 1;
         u32 n2 = FxReadStreamIndex(((FxStripStream*)strip->stream)->vertices[i].vecIndex2) + 2;
-        f32* p0 = (f32*)&strip->positions[posIdx];
-        f32* v0 = (f32*)&strip->vectors[n0];
-        f32* v1 = (f32*)&strip->vectors[n1];
-        f32* v2 = (f32*)&strip->vectors[n2];
-        int offset = s->unk1C * s->unk14;
-        int u = (int)((float)s->unk10 * (2.0f * p0[0]) +
-                      0.01f * (float)offset);
-        int v = (int)(2.0f * p0[2] + (float)offset);
 
         GXWGFifo.u8 = ((FxStripStream*)strip->stream)->vertices[i].mtxIndex;
-        GXPosition3f32(p0[0], p0[1], p0[2]);
-        GXPosition3f32(v0[0], v0[1], v0[2]);
-        GXPosition3f32(v1[0], v1[1], v1[2]);
-        GXPosition3f32(v2[0], v2[1], v2[2]);
+        GXPosition3f32(strip->positions[posIdx].x, strip->positions[posIdx].y, strip->positions[posIdx].z);
+        GXPosition3f32(strip->vectors[n0].x, strip->vectors[n0].y, strip->vectors[n0].z);
+        GXPosition3f32(strip->vectors[n1].x, strip->vectors[n1].y, strip->vectors[n1].z);
+        GXPosition3f32(strip->vectors[n2].x, strip->vectors[n2].y, strip->vectors[n2].z);
         GXColor4u8(lbl_804D2A3C, lbl_804D2A40, lbl_804D2A44, alpha);
-        GXTexCoord2s16((s16)u, (s16)v);
+        int offset = s->unk1C * s->unk14;
+        GXTexCoord2s16((s16)(int)((float)s->unk10 * (2.0f * strip->positions[posIdx].x) +
+                                  0.01f * (float)offset),
+                       (s16)(int)(2.0f * strip->positions[posIdx].z + (float)offset));
     }
 
     GfxSetVtxDesc(7);
