@@ -292,7 +292,6 @@ extern "C" int fn_8025A3BC(Rico* a, void* data);
 extern "C" int fn_8025AD90(void* p);
 // TODO (not drafted yet, 0xB00 bytes at 0x8025CCAC): state update with several sub-states
 extern "C" int fn_8025CCAC(Rico* a);
-// TODO (not drafted yet, 0x80C bytes at 0x8025D9E8): state update
 extern "C" int fn_8025D9E8(Rico* a);
 extern "C" int fn_8025EAAC(Rico* a);
 int RicoSelectState(void* p);
@@ -1071,6 +1070,166 @@ int RicoExitState1(Rico* a) {
     d->unk54++;
     d->unk80 = 0;
     return 1;
+}
+
+extern "C" void fn_800A025C(Vec3* out, Mtx34* m, int column);    // one column of the rotation
+extern "C" float __fres(float);
+extern "C" double __frsqrte(double);
+void FollowBoneMatrix(void* actor, Mtx34* m, int a);
+extern float lbl_804D3650;   // 3650
+extern float lbl_804D3658;   // 10
+extern float lbl_804D3668;
+extern float lbl_804D54DC;
+
+// C stand-in for the shared VecNormalize asm block (include/game/vecnorm.h; same copy as in u_801DE7A0 and
+// u_800BAA14), which may only be used once the whole unit matches.
+static inline float VecNormalize(Vec3* dst, const Vec3* src) {
+    float len;
+    float az = __fabsf(src->z);
+    float ay = __fabsf(src->y);
+    float ax = __fabsf(src->x);
+    if ((ax > 1.1920929e-7f) + (ay > 1.1920929e-7f) + (az > 1.1920929e-7f) == 0) {
+        dst->x = 0.0f;
+        dst->y = 0.0f;
+        dst->z = 0.0f;
+        len = 0.0f;
+    } else {
+        float x = src->x;
+        float y = src->y;
+        float z = src->z;
+        float r = __frsqrte(x * x + y * y + z * z);
+        dst->x = x * r;
+        dst->y = y * r;
+        dst->z = z * r;
+        len = __fres(r);
+    }
+    return len;
+}
+
+// State update while the player is nearby: once the rico notices the player it keeps turning its aim towards
+// them (or away, in a quick dodge) and drops back to the idle behaviour when it loses interest. The reading of
+// the individual branches is a guess.
+extern "C" int fn_8025D9E8(Rico* a) {
+    if (a == 0) {
+        return 0;
+    }
+    RicoData* d = a->data;
+    float rate = a->unk904 > 0.7f * a->info->unk30 ? 0.2f : 0.1f;
+
+    if (d->unk78 >= a->info->unk30 * rate) {
+        d->flags &= ~0x40;
+        return 1;
+    }
+
+    Actor* player = GetPlayer();
+    TargetReply reply;
+    if (player != 0 && SendMsg(player->id, 0x400, &reply) != 0 && reply.unk0C != 0 && (reply.flags & 2)) {
+        Vec3 pos;
+        pos.x = player->x;
+        pos.y = player->y;
+        pos.z = player->z;
+        float angle = ActorAngleToPos(a, &pos);
+
+        FollowSetTargetObj(a->cond, player);
+        if (MemFlagIsSet(a->cond, 3) == 1) {
+            Mtx34 mtx;
+            FollowBoneMatrix(a, &mtx, 0);
+            Vec3 fwd;
+            fn_800A025C(&fwd, &mtx, 0);
+
+            Vec3 to;
+            to.x = player->x;
+            to.y = player->y;
+            to.z = player->z;
+            const Vec3& from = ((PlaceF*)&mtx)->pos;
+            to.x -= from.x;
+            to.y -= from.y;
+            to.z -= from.z;
+            VecNormalize(&to, &to);
+            VecNormalize(&fwd, &fwd);
+            float dot = to.x * fwd.x + to.y * fwd.y + to.z * fwd.z;
+
+            d->unk68 += a->dt;
+            ConditionUpdateBit(a->cond, 4, 0);
+            d->unk84 -= a->dt;
+            if (__fabsf(angle) > 97.0f) {
+                d->unk84 = -1.0f;
+            }
+            if (dot < 0.0f) {
+                d->flags &= ~8;
+            } else {
+                d->flags |= 8;
+            }
+            if (d->unk84 > 0.0f) {
+                if (d->unk84 < lbl_804D364C && !(d->flags & 0x80)) {
+                    fn_80162610(a, a->beh, 1);
+                    float speed = __fabsf(dot);
+                    if (speed < 0.24f) {
+                        speed = 0.24f;
+                    }
+                    float turn = 0.001f * (a->dt * (lbl_804D3650 * speed));
+                    if (d->flags & 8) {
+                        turn = -turn;
+                    }
+                    a->aimAngle = a->unk258 + turn;
+                    if (__fabsf(angle) > 35.0f && angle * dot < 0.0f && d->unk80 != 0 && d->unk68 >= 500.0f &&
+                        __fabsf(dot) > 0.043619f) {
+                        d->flags |= 0x80;
+                        if (d->unk80 == 1 || (d->unk80 == 2 && rand() / 32767.0f > lbl_804D3668)) {
+                            if (angle > 0.0f) {
+                                a->aimAngle = 107.0f < 30.0f + angle ? 107.0f : 30.0f + angle;
+                            } else {
+                                a->aimAngle = -107.0f > angle - 30.0f ? -107.0f : angle - 30.0f;
+                            }
+                        } else {
+                            if (angle > 0.0f) {
+                                a->aimAngle = 107.0f < angle - 20.0f ? 107.0f : angle - 20.0f;
+                            } else {
+                                a->aimAngle = -107.0f > 20.0f + angle ? -107.0f : 20.0f + angle;
+                            }
+                        }
+                        ConditionSetBit(a->cond, 0x39, 1);
+                    }
+                } else if (d->unk84 < lbl_804D364C && (d->flags & 0x80) &&
+                           __fabsf(a->aimAngle - a->unk258) < 1.1920929e-7f) {
+                    d->flags &= ~0x80;
+                    d->unk68 = 0.0f;
+                    ConditionSetBit(a->cond, 0x39, 0);
+                }
+            } else {
+                fn_80162610(a, a->beh, 0);
+                ConditionUpdateBit(a->cond, 3, 0);
+                d->flags &= ~0x40;
+                return 1;
+            }
+        } else {
+            ConditionUpdateBit(a->cond, 4, 1);
+            a->aimAngle = angle;
+            d->unk84 -= a->dt;
+            d->unk98 = (lbl_804D3654 - d->unk84) / lbl_804D3654;
+            if (d->unk84 < 0.0f && __fabsf(angle) < lbl_804D3658) {
+                ConditionUpdateBit(a->cond, 4, 0);
+                ConditionUpdateBit(a->cond, 3, 1);
+                d->unk84 = lbl_804D54DC + lbl_804D364C;
+                a->aimAngle = angle;
+                if (__fabsf(angle) < 2.0f) {
+                    if (rand() / 32767.0f < 0.5f) {
+                        d->flags &= ~8;
+                    } else {
+                        d->flags |= 8;
+                    }
+                } else if (angle > 0.0f) {
+                    d->flags &= ~8;
+                } else {
+                    d->flags |= 8;
+                }
+            }
+        }
+    } else {
+        fn_80162610(a, a->beh, 0);
+        ConditionUpdateBit(a->cond, 3, 0);
+    }
+    return 0;
 }
 
 int RicoEnterState1(Rico* a) {
