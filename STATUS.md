@@ -1418,3 +1418,17 @@ game/Cube, 66/112 -> 67/112:
   (0x803D75A8); lbl_803D88C0 (0x1800) holds a 0x1000 thread stack, the rest unknown.
 - u_8008DCDC fn_8008DE4C: aligned 88 (ours 301 / retail 316). Retail keeps an &items pointer across the record-array
   resize and re-checks the clip index; new BufferArray<T>::Resize (game/bufarray.h) and record lookup inlines.
+
+### 2026-12-24 opus-1 p83 (Phase 1 first source: the last 22 functions of game/u_8008DCDC; not flipped)
+- unit.py: 28/67 -> 32/67 match; 0 undrafted. Matched: fn_8008ED30, fn_800913EC, fn_80092428, fn_80093250.
+- Drafts (positional diffs): fn_8008DCDC 57, fn_8008E824 72, fn_8008E964 7 (r5/r7 swap), fn_8008EA9C 75,
+  fn_8008EBE0 78, fn_8008F0EC 74, fn_8008F230 81, fn_8008F378 86, fn_8008F4F0 72, fn_8008FFFC 73,
+  Fn800901AC__Fii 75, fn_800902F0 6 (r9/r10 swap), fn_80090390 81, fn_800904F0 75, fn_80090634 55,
+  fn_80092E88 47 (GC/2.0 pre-stwu fingerprint), fn_80093710 45.
+- Most of the 70-80 diff group share one cause: retail keeps &items in a saved register across the inlined
+  BufferArray<AnimItem>::Resize (as in fn_8008DE4C); passing a reference to the resize helper did not change it.
+- fn_800914AC takes (AnimItem*, float height) and returns height when there is no loaded clip: fn_800913EC
+  passes r->unk10 in f1 and stores the result back. Report 97.5 -> 98.1%.
+- fn_8009352C takes an unused 4th int (fn_80093250 sets r6 = 0); AnimEntryClearData inline added (the zero block
+  with its null check repeats in fn_80093180/fn_80093250/fn_80093710).
+- Types: AnimTrackInfo posFirst/posCount at 8/0xA (keys shared with rotKeys), AnimEntry +0x28 Vec3* positions.

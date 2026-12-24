@@ -10,7 +10,6 @@
 //   constructor loop, which reads this pool's 0.0f) and is called from Append (0x80093AC4), so it stays here.
 // G4 note: fn_80092E88 has the GC/2.0 pre-stwu load fingerprint (lwz r6,0x24(r3) / lfs before stwu); the file
 // stays on GC/1.3.2 (per-file compiler changes need the user's approval).
-// The undrafted functions are declared with a TODO.
 // Names are descriptive guesses; unmatched against retail unless noted.
 
 typedef unsigned char u8;
@@ -39,7 +38,8 @@ struct AnimTrackInfo {
     u8 pad02[0x04 - 0x02];    // 0x02
     u16 rotFirst;             // 0x04 (first rotation key)
     u16 rotCount;             // 0x06
-    u8 pad08[0x0C - 0x08];    // 0x08
+    u16 posFirst;             // 0x08 (first position key)
+    u16 posCount;             // 0x0A
 };
 
 // One rotation key: from frame time on, rotation number index.
@@ -64,7 +64,7 @@ struct AnimEntry {
     u32 unk1C;                // 0x1C
     AnimKey* data;            // 0x20 (the key frames)
     AnimTrackInfo* tracks;    // 0x24
-    u8* unk28;                // 0x28 (0xC-byte entries)
+    Vec3* positions;          // 0x28
     AnimRot* rots;            // 0x2C (padded to a word)
     AnimRotKey* rotKeys;      // 0x30
     int* nodes;               // 0x34 (model node ids)
@@ -176,10 +176,13 @@ struct AnimRecSet {
 
 extern AnimRecSet* lbl_804D4724;
 
-extern "C" void fn_80092E88(void* clip, int track, Vec3* out, float t);
+extern "C" void fn_80092E88(AnimEntry* e, int track, Vec3* out, float time);
 struct AnimBonePose;
 struct AnimMask;
 
+int GunBlockClear8017BD20(void* p);        // 0x8017BD20
+void GunBlockClear8017BCD0(void* p);       // 0x8017BCD0
+void GunStateFinish8017BC5C(void* p);      // 0x8017BC5C
 void GunStateTimerTick8017BAD0(void* p);   // 0x8017BAD0
 void GunStateStep8017BBBC(void* p);        // 0x8017BBBC
 void GunStateAbort8017BB74(void* p);       // 0x8017BB74
@@ -283,8 +286,24 @@ void fn_8008DE4C(int set, int index, int anim, int flags) {
     }
 }
 
-// TODO (not drafted yet, 0x14C bytes at 0x8008DCDC)
-extern "C" void fn_8008DCDC();
+// Changes the request flags of record index of set `set` (clears the bits of clear, then sets those of add) and
+// returns the new flags.
+extern "C" int fn_8008DCDC(int set, int index, int add, int clear);
+int fn_8008DCDC(int set, int index, int add, int clear) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item == 0) {
+                return 0;
+            }
+            item->request.flags &= ~clear;
+            item->request.flags |= add;
+            return item->request.flags;
+        }
+    }
+    return 0;
+}
 
 // Calls fn_8008DE4C with the last argument cleared.
 extern "C" void fn_8008DE28(int a, int b, int c);
@@ -373,16 +392,80 @@ int fn_8008E7D0(int i) {
     return ok;
 }
 
-// TODO (not drafted yet, 0x140 bytes at 0x8008E824)
-extern "C" void fn_8008E824();
-// TODO (not drafted yet, 0x138 bytes at 0x8008E964)
-extern "C" void fn_8008E964();
-// TODO (not drafted yet, 0x144 bytes at 0x8008EA9C)
-extern "C" void fn_8008EA9C();
-// TODO (not drafted yet, 0x150 bytes at 0x8008EBE0)
-extern "C" void fn_8008EBE0();
-// TODO (not drafted yet, 0xEC bytes at 0x8008ED30)
-extern "C" void fn_8008ED30();
+// Sets the playback speed of record index of set `set`.
+extern "C" void fn_8008E824(int set, int index, float speed);
+void fn_8008E824(int set, int index, float speed) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item != 0) {
+                item->request.speed = speed;
+            }
+        }
+    }
+}
+// Returns whether every clip the records of set `set` play or queue is loaded.
+extern "C" int fn_8008E964(int set);
+int fn_8008E964(int set) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            for (u32 i = 0; i < r->items.Count(); i++) {
+                AnimItem* item = &r->items[i];
+                AnimTable* t = lbl_804D4718;
+                int anim = item->request.anim;
+                if (t != 0 && anim >= 0 && anim < t->count) {
+                    if (!(t != 0 && anim >= 0 && anim < t->count && t->entries[anim].type == 1 &&
+                          t->entries[anim].data != 0)) {
+                        return 0;
+                    }
+                }
+                anim = item->next.anim;
+                if (t != 0 && anim >= 0 && anim < t->count) {
+                    if (!(t != 0 && anim >= 0 && anim < t->count && t->entries[anim].type == 1 &&
+                          t->entries[anim].data != 0)) {
+                        return 0;
+                    }
+                }
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+// Returns the state of record index of set `set` (0 when there is none).
+extern "C" int fn_8008EA9C(int set, int index);
+int fn_8008EA9C(int set, int index) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item == 0) {
+                return 0;
+            }
+            return item->state;
+        }
+    }
+    return 0;
+}
+// Returns the clip record index of set `set` is playing (-1 when it is not playing).
+extern "C" int fn_8008EBE0(int set, int index);
+int fn_8008EBE0(int set, int index) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item == 0) {
+                return -1;
+            }
+            if (item->state == 1) {
+                return item->request.anim;
+            }
+        }
+    }
+    return -1;
+}
 // The pose of one bone as the clip sampler builds it (0x1C bytes; 254 fit the 0x1BC8-byte scratch buffer).
 struct AnimBonePose {
     Quat rot;                 // 0x00
@@ -400,6 +483,27 @@ extern "C" void fn_8008FBD8(AnimTrack* track, const u8* map, AnimBonePose* pose,
 u8* ModelAnimate(int model, char* bones, int mode);
 int ModelBoneCount(int model);
 void* ScratchAAlloc(int size);
+
+// Samples key frame `frame` of clip anim into pose (bones mapped by map).
+extern "C" int fn_8008ED30(int anim, int frame, AnimBonePose* pose, const u8* map);
+int fn_8008ED30(int anim, int frame, AnimBonePose* pose, const u8* map) {
+    if (lbl_804D4718 != 0 && anim >= 0 && anim < lbl_804D4718->count) {
+        AnimTable* t = lbl_804D4718;
+        if (t != 0 && anim >= 0 && anim < t->count) {
+            if (t->entries[anim].type == 1 && t->entries[anim].data != 0 && frame >= 0 &&
+                frame < t->entries[anim].unk40) {
+                AnimTrack track;
+                AnimMask mask;
+                track.anim = anim;
+                track.prevTime = 0.0f;
+                track.time = lbl_804D4718->entries[anim].data[frame].time;
+                fn_8008FBD8(&track, map, pose, &mask, 1.0f);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
 
 // Samples key frame `frame` of clip anim for model, writing each bone's position and rotation.
 extern "C" int fn_8008EE1C(int anim, int frame, int model, Vec3* pos, Quat* rot);
@@ -444,7 +548,6 @@ int fn_8008F054(int i) {
     return 0;
 }
 
-//@@8008F090
 // Returns the word at +0x1C of animation i as a float, or -1.
 extern "C" float fn_8008F090(int i);
 float fn_8008F090(int i) {
@@ -454,13 +557,52 @@ float fn_8008F090(int i) {
     }
     return t->entries[i].unk1C;
 }
-//@@end
-// TODO (not drafted yet, 0x144 bytes at 0x8008F0EC)
-extern "C" void fn_8008F0EC();
-// TODO (not drafted yet, 0x148 bytes at 0x8008F230)
-extern "C" void fn_8008F230();
-// TODO (not drafted yet, 0x170 bytes at 0x8008F378)
-extern "C" void fn_8008F378();
+// Returns the blend time left on record index of set `set`.
+extern "C" float fn_8008F0EC(int set, int index);
+float fn_8008F0EC(int set, int index) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item == 0) {
+                return 0.0f;
+            }
+            return item->unk04.z;
+        }
+    }
+    return 0.0f;
+}
+// Sets the blend-out length of record index of set `set` (0 when blend is 0).
+extern "C" void fn_8008F230(int set, int index, int blend, float time);
+void fn_8008F230(int set, int index, int blend, float time) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item != 0) {
+                if (blend != 0) {
+                    item->unk04.x = time;
+                } else {
+                    item->unk04.x = 0.0f;
+                }
+            }
+        }
+    }
+}
+// Takes the accumulated value at +0x10 of set `set` (as an int) and stops its first record.
+extern "C" int fn_8008F378(int set);
+int fn_8008F378(int set) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            float value = r->unk10;
+            r->unk10 = 0.0f;
+            AnimItemReset(set, 0);
+            return value;
+        }
+    }
+    return 0;
+}
 
 // Empty hooks called from many units.
 extern "C" void fn_8008F4E8();
@@ -468,8 +610,19 @@ void fn_8008F4E8() {}
 extern "C" void fn_8008F4EC();
 void fn_8008F4EC() {}
 
-// TODO (not drafted yet, 0x140 bytes at 0x8008F4F0)
-extern "C" void fn_8008F4F0();
+// Sets the blend weight of record index of set `set`.
+extern "C" void fn_8008F4F0(int set, int index, float weight);
+void fn_8008F4F0(int set, int index, float weight) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item != 0) {
+                item->unk58 = weight;
+            }
+        }
+    }
+}
 extern "C" int fn_8008F8C4(AnimItem* item, const u8* map, AnimBonePose* pose, AnimMask* mask);
 extern "C" void C_QUATSlerp(const Quat* p, const Quat* q, Quat* r, float t);
 
@@ -669,9 +822,19 @@ void fn_8008FBD8(AnimTrack* track, const u8* map, AnimBonePose* pose, AnimMask* 
         }
     }
 }
-// TODO (not drafted yet, 0x13C bytes at 0x8008FFFC)
-extern "C" void fn_8008FFFC();
-//@@80090138
+// Restarts record index of set `set` if it had ended (state 2 -> 1). Retail does not check the record for null.
+extern "C" void fn_8008FFFC(int set, int index);
+void fn_8008FFFC(int set, int index) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item->state == 2) {
+                item->state = 1;
+            }
+        }
+    }
+}
 extern "C" void fn_80090138(int i);
 void fn_80090138(int i) {
     int off;
@@ -686,17 +849,94 @@ void fn_80090138(int i) {
         }
     }
 }
-//@@end
-// TODO (not drafted yet, 0x144 bytes at 0x800901AC): already named Fn800901AC__Fii in symbols.txt; real C++ signature still to be written
-// Fn800901AC__Fii
-// TODO (not drafted yet, 0xA0 bytes at 0x800902F0)
-extern "C" void fn_800902F0();
-// TODO (not drafted yet, 0x160 bytes at 0x80090390)
-extern "C" void fn_80090390();
-// TODO (not drafted yet, 0x144 bytes at 0x800904F0)
-extern "C" void fn_800904F0();
-// TODO (not drafted yet, 0x144 bytes at 0x80090634)
-extern "C" void fn_80090634();
+// Ends record index of set `set` (state 1 -> 2).
+void Fn800901AC(int set, int index) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item != 0) {
+                if (item->state == 1) {
+                    item->state = 2;
+                }
+            }
+        }
+    }
+}
+// Stops every record of set `set`.
+extern "C" void fn_800902F0(int set);
+void fn_800902F0(int set) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            for (u32 i = 0; i < r->items.Count(); i++) {
+                if (set >= 0 && set < 300 && lbl_804D4724[set].active != 0) {
+                    AnimItem* item = &r->items[i];
+                    item->state = 0;
+                    item->request.anim = -1;
+                    item->next.anim = -1;
+                    item->prev.anim = -1;
+                    item->cur.anim = -1;
+                }
+            }
+        }
+    }
+}
+// Stops record index of set `set` and returns the clip it had requested (-1 when the set is not in use).
+extern "C" int fn_80090390(int set, int index);
+int fn_80090390(int set, int index) {
+    int anim = -1;
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item == 0) {
+                return 0;
+            }
+            anim = item->request.anim;
+            item->state = 0;
+            item->request.anim = -1;
+            item->next.anim = -1;
+            item->prev.anim = -1;
+            item->cur.anim = -1;
+        }
+    }
+    return anim;
+}
+// Returns the callback of record index of set `set`'s request (0 when there is none).
+extern "C" AnimEventFn fn_800904F0(int set, int index);
+AnimEventFn fn_800904F0(int set, int index) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item == 0) {
+                return 0;
+            }
+            return item->request.callback;
+        }
+    }
+    return 0;
+}
+// Sets the callback and its owner on both the current and the queued request of record index of set `set`.
+extern "C" int fn_80090634(int set, int index, AnimEventFn callback, void* owner);
+int fn_80090634(int set, int index, AnimEventFn callback, void* owner) {
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = AnimItemGet(set, index);
+            if (item == 0) {
+                return 0;
+            }
+            item->request.callback = callback;
+            item->request.owner = owner;
+            item->next.callback = callback;
+            item->next.owner = owner;
+            return 1;
+        }
+    }
+    return 0;
+}
 // Queues anim on record index of set `set` with a playback speed, a message id and its owner.
 extern "C" int fn_80090778(int set, int index, int anim, int flags, int msg, void* owner, float speed);
 int fn_80090778(int set, int index, int anim, int flags, int msg, void* owner, float speed) {
@@ -715,7 +955,6 @@ int fn_80090B74(int set, int index, int anim, int flags, float speed) {
     return AnimItemSetNext(set, index, anim, flags, speed, 0, -1, 0);
 }
 
-//@@80090D6C
 // Releases record set i and erases its records.
 extern "C" void fn_80090D6C(int i);
 void fn_80090D6C(int i) {
@@ -731,8 +970,6 @@ void fn_80090D6C(int i) {
         }
     }
 }
-//@@end
-//@@80090DF8
 static inline void AnimRecSetResetItems(AnimRecSet* r) {
     AnimItem* it;
     u32 k;
@@ -764,7 +1001,6 @@ int fn_80090DF8(int i, int owner) {
     }
     return -1;
 }
-//@@end
 // Takes a free record set for model (-2: a single record), gives it one record and returns its index or -1.
 extern "C" int fn_80090EA4(int owner, int model);
 int fn_80090EA4(int owner, int model) {
@@ -870,13 +1106,37 @@ void Fn800910FC(int set, int out, float t) {
     }
 }
 
-// TODO (not drafted yet, 0xC0 bytes at 0x800913EC)
-extern "C" void fn_800913EC();
-// Height change of the record's clip so far, blended with the old clip while blending out of it. Retail sets no
-// return value when there is no loaded clip to read.
-extern "C" float fn_800917A0(void* clip, float t);
-extern "C" float fn_800914AC(AnimItem* item);
-float fn_800914AC(AnimItem* item) {
+extern "C" float fn_800914AC(AnimItem* item, float height);
+
+// Advances set `set` by t; out receives the root movement, with z replaced by the clip's height change.
+extern "C" void fn_800913EC(int set, Vec3* out, float t);
+void fn_800913EC(int set, Vec3* out, float t) {
+    Vec3 delta;
+    delta.x = 0.0f;
+    delta.y = 0.0f;
+    delta.z = 0.0f;
+    if (set >= 0 && set < 300) {
+        AnimRecSet* r = &lbl_804D4724[set];
+        if (r->active != 0) {
+            AnimItem* item = r->items.Begin();
+            if (!(item->request.flags & 0x10000)) {
+                Fn800910FC(set, (int)&delta, t);
+                r->unk10 = fn_800914AC(item, r->unk10);
+                delta.z = r->unk10;
+            }
+        }
+    }
+    if (out != 0) {
+        out->x = delta.x;
+        out->y = delta.y;
+        out->z = delta.z;
+    }
+}
+
+// Height change of the record's clip so far, blended with the old clip while blending out of it. Without a
+// loaded clip to read, height (the previous value) is kept.
+extern "C" float fn_800917A0(AnimEntry* clip, float t);
+float fn_800914AC(AnimItem* item, float height) {
     AnimTable* t = lbl_804D4718;
     if (!(!(t != 0 && item->cur.anim >= 0 && item->cur.anim < t->count) &&
           (t != 0 && item->cur.anim >= 0 && item->cur.anim < t->count &&
@@ -888,7 +1148,7 @@ float fn_800914AC(AnimItem* item) {
             AnimEntry* e = &t->entries[item->cur.anim];
             if (e->type == 1) {
                 if (e->data == 0) {
-                    return;
+                    return height;
                 }
                 if (item->unk04.z > 0.0f && t != 0 && item->prev.anim >= 0 && item->prev.anim < t->count &&
                     t != 0 && item->prev.anim >= 0 && item->prev.anim < t->count &&
@@ -903,26 +1163,25 @@ float fn_800914AC(AnimItem* item) {
                         return fn_800917A0(&lbl_804D4718->entries[item->cur.anim], item->cur.time);
                     }
                     float prevHeight = fn_800917A0(&t->entries[item->prev.anim], item->prev.time);
-                    float height = fn_800917A0(&lbl_804D4718->entries[item->cur.anim], item->cur.time);
+                    float curHeight = fn_800917A0(&lbl_804D4718->entries[item->cur.anim], item->cur.time);
                     float ratio = ClampF(item->unk04.z / item->unk04.y, 0.0f, 1.0f);
-                    return ratio * prevHeight + (1.0f - ratio) * height;
+                    return ratio * prevHeight + (1.0f - ratio) * curHeight;
                 }
                 return fn_800917A0(e, item->cur.time);
             }
         }
     }
+    return height;
 }
-//@@800917A0
 // Height change of clip track 0 between time 0 and time t.
-extern "C" float fn_800917A0(void* clip, float t);
-float fn_800917A0(void* clip, float t) {
+extern "C" float fn_800917A0(AnimEntry* clip, float t);
+float fn_800917A0(AnimEntry* clip, float t) {
     Vec3 end;
     Vec3 start;
     fn_80092E88(clip, 0, &start, 0.0f);
     fn_80092E88(clip, 0, &end, t);
     return end.z - start.z;
 }
-//@@end
 extern "C" void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model);
 extern "C" void fn_80092428(Vec3* out, AnimTrack* track);
 
@@ -1147,7 +1406,30 @@ void fn_80091E60(AnimTrack* track, int owner, int id) {
         }
     }
 }
-// TODO (not drafted yet, 0x1A0 bytes at 0x80092428): fn_80092428(Vec3*, AnimTrack*), declared above
+// Root movement of the track's clip between its previous and current time (zero when it cannot be read).
+void fn_80092428(Vec3* out, AnimTrack* track) {
+    AnimTable* t = lbl_804D4718;
+    if (t != 0 && track->anim >= 0 && track->anim < t->count && t != 0 && track->anim >= 0 &&
+        track->anim < t->count &&
+        ((t->entries[track->anim].unk40 != 0 && t->entries[track->anim].unk42 != 0) ||
+         t->entries[track->anim].unk44 != 0 || t->entries[track->anim].unk46 != 0 ||
+         t->entries[track->anim].unk48 != 0) &&
+        track->time >= 0.0f && track->time <= (float)t->entries[track->anim].unk1C && t != 0 && track->anim >= 0 &&
+        track->anim < t->count && t->entries[track->anim].type == 1 && t->entries[track->anim].data != 0) {
+        AnimEntry* e = &t->entries[track->anim];
+        Vec3 start;
+        Vec3 end;
+        fn_80092E88(e, 0, &start, track->prevTime);
+        fn_80092E88(e, 0, &end, track->time);
+        out->x = end.x - start.x;
+        out->y = end.y - start.y;
+        out->z = end.z - start.z;
+    } else {
+        out->x = 0.0f;
+        out->y = 0.0f;
+        out->z = 0.0f;
+    }
+}
 // Fires the clip events of the key frames passed since the previous step, to the request's callback or, as
 // message 0xC06, to its message target.
 void fn_800925C8(AnimRequest* request, AnimTrack* track, int id, int model) {
@@ -1250,9 +1532,38 @@ void fn_800929C0(AnimEntry* e, int track, Quat* out, float time) {
         C_QUATSlerp(&from, &to, out, ratio);
     }
 }
-// TODO (not drafted yet, 0x1D4 bytes at 0x80092E88)
-// (declared above)
-//@@8009305C
+// Position of clip track `track` at `time`, interpolated between its keys.
+void fn_80092E88(AnimEntry* e, int track, Vec3* out, float time) {
+    AnimTrackInfo* info = &e->tracks[track];
+    AnimRotKey* keys = e->rotKeys + info->posFirst;
+    int count = info->posCount;
+    float t = 0.0f > time ? 0.0f : time;
+    int i;
+    for (i = 0; i < count && t > (float)keys[i].time; i++) {
+    }
+    if (i == count) {
+        const Vec3* p = &e->positions[keys[i - 1].index];
+        out->x = p->x;
+        out->y = p->y;
+        out->z = p->z;
+    } else if (t == (float)keys[i].time) {
+        const Vec3* p = &e->positions[keys[i].index];
+        out->x = p->x;
+        out->y = p->y;
+        out->z = p->z;
+    } else {
+        const Vec3* from = &e->positions[keys[i - 1].index];
+        const Vec3* to = &e->positions[keys[i].index];
+        float ratio = ClampF((t - (float)keys[i - 1].time) / (float)(keys[i].time - keys[i - 1].time), 0.0f, 1.0f);
+        float inv = 1.0f - ratio;
+        float x = from->x * inv + to->x * ratio;
+        float y = from->y * inv + to->y * ratio;
+        float z = from->z * inv + to->z * ratio;
+        out->x = x;
+        out->y = y;
+        out->z = z;
+    }
+}
 // Sums the sizes of all animations (total, and loaded ones of type 1 or 4).
 extern "C" void fn_8009305C(int* loaded, int* total);
 void fn_8009305C(int* loaded, int* total) {
@@ -1272,8 +1583,6 @@ void fn_8009305C(int* loaded, int* total) {
     if (loaded != 0) *loaded = sumLoaded;
     if (total != 0) *total = sumTotal;
 }
-//@@end
-//@@800930D0
 // Requests a stream load for every animation in state 2.
 extern "C" void fn_80093250(int, void*, void*);
 extern "C" void fn_800930D0();
@@ -1290,8 +1599,14 @@ void fn_800930D0() {
         }
     }
 }
-//@@end
-//@@80093180
+// Zeroes the eight pointers into an entry's clip data. Retail repeats this block, null check included, in
+// fn_80093180, fn_80093250 (three times) and, through fn_80093180, fn_80093710.
+static inline void AnimEntryClearData(AnimEntry* e) {
+    if (e != 0) {
+        int k;
+        for (k = 0; k < 8; k++) ((int*)&e->data)[k] = 0;
+    }
+}
 // Frees the data of every animation in state 3; flags a retry when one has none.
 extern "C" void fn_80093180();
 void fn_80093180() {
@@ -1305,10 +1620,7 @@ void fn_80093180() {
                     void* data;
                     e->type = 0;
                     data = e->data;
-                    if (e != 0) {
-                        int k;
-                        for (k = 0; k < 8; k++) ((int*)&e->data)[k] = 0;
-                    }
+                    AnimEntryClearData(e);
                     StreamFree(data);
                 } else {
                     lbl_804D4720 = 1;
@@ -1317,9 +1629,33 @@ void fn_80093180() {
         }
     }
 }
-//@@end
-// TODO (not drafted yet, 0x12C bytes at 0x80093250)
-// (declared above)
+extern "C" int fn_8009352C(AnimEntry* e, u8* data, int size, int unused);
+
+// Stream callback of an animation: status > 0 with the loaded data, < 0 while the block is being cleared,
+// 0 when the load failed.
+void fn_80093250(int status, void* data, void* arg) {
+    AnimEntry* e = (AnimEntry*)arg;
+    if (status > 0) {
+        if (data != 0) {
+            fn_8009352C(e, (u8*)data, e->size, 0);
+        } else {
+            AnimEntryClearData(e);
+        }
+    } else if (status < 0) {
+        int r = GunBlockClear8017BD20(e);
+        if (r == 2 || r == 1) {
+            if (e->data == 0) {
+                StreamRead(7, (StreamEntry*)e, fn_80093250, e);
+            }
+            e->type = 1;
+        } else {
+            AnimEntryClearData(e);
+        }
+    } else {
+        GunBlockClear8017BCD0(e);
+        AnimEntryClearData(e);
+    }
+}
 
 // Aborts animation i (variant A).
 void AnimAbortA(int i) {
@@ -1381,8 +1717,7 @@ static inline u8* AnimChunk(u8* data, int size, int bytes) {
 }
 
 // Points the entry's arrays into the loaded clip data.
-extern "C" int fn_8009352C(AnimEntry* e, u8* data, int size);
-int fn_8009352C(AnimEntry* e, u8* data, int size) {
+int fn_8009352C(AnimEntry* e, u8* data, int size, int unused) {
     int bytes = e->unk40 * sizeof(AnimKey);
     e->data = (AnimKey*)AnimChunk(data, size, bytes);
     size -= bytes;
@@ -1396,7 +1731,7 @@ int fn_8009352C(AnimEntry* e, u8* data, int size) {
     size -= bytes;
     data += bytes;
     bytes = e->unk44 * 0xC;
-    e->unk28 = AnimChunk(data, size, bytes);
+    e->positions = (Vec3*)AnimChunk(data, size, bytes);
     size -= bytes;
     data += bytes;
     bytes = (e->unk46 * 6 + 3) & ~3;
@@ -1415,14 +1750,32 @@ int fn_8009352C(AnimEntry* e, u8* data, int size) {
     e->visData = AnimChunk(data, size, bytes);
     return 1;
 }
-// TODO (not drafted yet, 0x1B0 bytes at 0x80093710)
+// Shuts the animation system down: finishes every stream entry, frees the clips and the record sets.
 extern "C" void fn_80093710();
+void fn_80093710() {
+    lbl_804D4720 = 1;
+    for (int i = 0; i < lbl_804D4718->count; i++) {
+        GunStateFinish8017BC5C(&lbl_804D4718->entries[i]);
+    }
+    fn_80093180();
+    if (lbl_804D4724 != 0) {
+        for (int j = 0; j < 300; j++) {
+            AnimRecordArray* items = &lbl_804D4724[j].items;
+            AnimItem* first = items->Begin();
+            AnimItem* last = items->End();
+            items->Erase((char*)first, (last - first) * sizeof(AnimItem));
+            lbl_804D4724[j].items.~AnimRecordArray();
+        }
+        VFree(lbl_804D4724);
+        lbl_804D4724 = 0;
+    }
+    lbl_804D4718 = 0;
+}
 
 // Empty hook.
 extern "C" void fn_800938C0();
 void fn_800938C0() {}
 
-//@@800938C4
 // Allocates the 300 record sets and registers the animation table loader (file type 7).
 typedef int (*FileHandlerFn)(void*, int, void*);
 void FileAddHandler(int type, FileHandlerFn fn, void* ctx);
@@ -1442,8 +1795,6 @@ int fn_800938C4() {
     FileAddHandler(7, (FileHandlerFn)fn_80093990, 0);
     return 1;
 }
-//@@end
-//@@80093990
 // Installs the animation table file (magic 50); the entries follow the 16-byte header.
 extern "C" int fn_80093990(void* data, int size);
 int fn_80093990(void* data, int size) {
@@ -1460,4 +1811,3 @@ int fn_80093990(void* data, int size) {
     lbl_804D4718->entries = ok ? (AnimEntry*)((u8*)data + 16) : 0;
     return 1;
 }
-//@@end
