@@ -74,6 +74,14 @@ struct PlayerMotionSet
     /*0x74*/ float jumpForward;
     /*0x78*/ float jumpUp;
     /*0x7C*/ float gravity;
+    /*0x80*/ float autoSpeed;
+    /*0x84*/ float autoSpeedFast;
+};
+
+struct PlayerHostInfo
+{
+    /*0x000*/ u8 pad000[0x15C];
+    /*0x15C*/ u32 type;
 };
 
 // The player, as far as the functions of this file name its fields. Names are guesses from use.
@@ -87,11 +95,18 @@ struct Player
     /*0x12C*/ PlayerHeldSlots heldC;
     /*0x184*/ u8 pad184[0x1C0 - 0x184];
     /*0x1C0*/ Mtx34 viewMtx;
-    /*0x1F0*/ u8 pad1F0[0x604 - 0x1F0];
+    /*0x1F0*/ u8 pad1F0[0x31C - 0x1F0];
+    /*0x31C*/ int unk31C;       // selects the faster of the two run speeds
+    /*0x320*/ u8 pad320[0x604 - 0x320];
     /*0x604*/ PlayerGroundState ground;
-    /*0x688*/ u8 pad688[0x738 - 0x688];
+    /*0x688*/ u8 pad688[0x72C - 0x688];
+    /*0x72C*/ float autoSpeed;
+    /*0x730*/ float autoSpeedGoal;
+    /*0x734*/ u8 pad734[4];
     /*0x738*/ PlayerMotionSet* motionSet;
-    /*0x73C*/ u8 pad73C[0x7A4 - 0x73C];
+    /*0x73C*/ u8 pad73C[0x74C - 0x73C];
+    /*0x74C*/ int unk74C;
+    /*0x750*/ u8 pad750[0x7A4 - 0x750];
     /*0x7A4*/ int state;
     /*0x7A8*/ int nextState;
     /*0x7AC*/ int unk7AC;
@@ -103,6 +118,10 @@ struct Player
     /*0x80C*/ void (*enter)(void* owner);
     /*0x810*/ void (*update)(float dt, void* owner, void* arg);
     /*0x814*/ void (*leave)(void* owner);
+    /*0x818*/ u8 pad818[0x26C4 - 0x818];
+    /*0x26C4*/ PlayerHostInfo* hostInfo[2];  // by PlayerInHost
+    /*0x26CC*/ u8 pad26CC[0x18];
+    /*0x26E4*/ Player* linked;
 };
 
 // Per-frame update of the stun/freeze timers of a player-like object
@@ -3043,72 +3062,55 @@ int PlayerUpdateMotionSeek(float dt, void* owner)
 // are transcribed from retail (0x800729E0).
 void PlayerCalcMotionTarget(float dt, Player* player, float* out)
 {
-    u8* p = (u8*)player;
-    String s;
-    int data[2];
-    int active = 0;
-    u8* state;
+    if (player->motionSet->autoSpeed > 0.0f)
+    {
+        QueryMsg m;
+        int active = 0;
 
-    if (*(float*)(*(u8**)(p + 0x738) + 0x80) <= 0.0f)
-    {
-        *(float*)(p + 0x72C) = 0.0f;
-    }
-    else
-    {
-        if (*(int*)(p + 0x26E4) != 0)
+        if (player->linked != 0)
         {
-            data[1] = 0x06AB33CB;
-            SendMsg(*(int*)(*(u8**)(p + 0x26E4) + 0x38), 0x41E, data);
-            active = *(int*)&s;
+            m.hash = 0x06AB33CB;
+            SendMsg(player->linked->id, 0x41E, &m);
+            active = *(int*)&m.result;
         }
-        else if (*(int*)(p + 0x74C) == 1)
+        else if (player->unk74C == 1)
         {
             active = 1;
         }
 
-        state = *(u8**)(p + 0x738);
-        if (*(int*)(p + 0x31C) != 0)
-        {
-            *(float*)(p + 0x730) = *(float*)(state + 0x84);
-        }
+        if (player->unk31C != 0)
+            player->autoSpeedGoal = player->motionSet->autoSpeedFast;
         else
-        {
-            *(float*)(p + 0x730) = *(float*)(state + 0x80);
-        }
+            player->autoSpeedGoal = player->motionSet->autoSpeed;
 
-        if (active == 0)
+        if (active != 0)
         {
-            *(float*)(p + 0x72C) = 0.0f;
+            if (player->autoSpeed < player->motionSet->autoSpeed)
+            {
+                player->autoSpeed = player->motionSet->autoSpeed;
+            }
+            else if (player->autoSpeed < player->autoSpeedGoal)
+            {
+                player->autoSpeed += 0.05f * dt;
+                player->autoSpeed = Min(player->autoSpeed, player->autoSpeedGoal);
+            }
+            else if (player->autoSpeed > player->autoSpeedGoal)
+            {
+                player->autoSpeed -= 0.003f * dt;
+                player->autoSpeed = Max(player->autoSpeed, player->autoSpeedGoal);
+            }
         }
         else
         {
-            state = *(u8**)(p + 0x738);
-            if (*(float*)(p + 0x72C) < *(float*)(state + 0x80))
-            {
-                *(float*)(p + 0x72C) = *(float*)(state + 0x80);
-            }
-            else if (*(float*)(p + 0x72C) < *(float*)(p + 0x730))
-            {
-                *(float*)(p + 0x72C) = *(float*)(p + 0x72C) + 0.05f * dt;
-                if (*(float*)(p + 0x72C) > *(float*)(p + 0x730))
-                {
-                    *(float*)(p + 0x72C) = *(float*)(p + 0x730);
-                }
-            }
-            else if (*(float*)(p + 0x72C) > *(float*)(p + 0x730))
-            {
-                *(float*)(p + 0x72C) = *(float*)(p + 0x72C) - 0.003f * dt;
-                if (*(float*)(p + 0x72C) < *(float*)(p + 0x730))
-                {
-                    *(float*)(p + 0x72C) = *(float*)(p + 0x730);
-                }
-            }
+            player->autoSpeed = 0.0f;
         }
     }
+    else
+    {
+        player->autoSpeed = 0.0f;
+    }
 
-    out[0] = 0.0f;
-    out[1] = *(float*)(p + 0x72C);
-    out[2] = 0.0f;
+    VecSet((Vec3*)out, 0.0f, player->autoSpeed, 0.0f);
 }
 
 // Per-frame positional offset of a player-like object: takes the host state's
@@ -3131,7 +3133,7 @@ int PlayerApplyFrameOffset(Player* player)
     player->ground.velocity[2] += player->motionSet->jumpUp;
 
     int host = PlayerInHost((Actor*)player);
-    int value = VarFindInt(0x7982059C, *(u32*)(((int*)((u8*)player + 0x26C4))[host] + 0x15C), 0x22EC2E);
+    int value = VarFindInt(0x7982059C, player->hostInfo[host]->type, 0x22EC2E);
 
     fn_800495BC(player, value, 0);
     return 1;
@@ -3847,72 +3849,46 @@ int Fn800F7DEC(int, int, int, int, void*);
 // names and offsets are guesses transcribed from the retail code.
 int PlayerSlideByVar(void* owner)
 {
-    u8* p = (u8*)owner;
+    Player* p = (Player*)owner;
     int nameA;
     int nameB;
     float scale;
     float t;
 
-    {
-        String msgName;
-        int msg[3];
-
-        msg[1] = 0x2DA8293C;
-        msg[2] = 0;
-        *(int*)&msgName = 0;
-        SendMsg(*(int*)(p + 0x38), 0x41E, msg);
-        nameA = *(int*)&msgName;
-    }
-
-    {
-        String msgName;
-        int msg[3];
-
-        msg[1] = 0xDFF3097A;
-        msg[2] = 0;
-        *(int*)&msgName = 0;
-        SendMsg(*(int*)(p + 0x38), 0x41E, msg);
-        nameB = *(int*)&msgName;
-    }
+    PlayerQueryName(&nameA, p->id, 0x2DA8293C);
+    PlayerQueryName(&nameB, p->id, 0xDFF3097A);
 
     scale = 0.0f;
-    t = (float)(u32)Fn800F7DEC(nameA, nameB, (int)0x6FAB23FE,
-                              fn_800498D0(p), 0) /
-        1500.0f;
+    t = (float)(u32)Fn800F7DEC(nameA, nameB, 0x6FAB23FE, fn_800498D0(p), 0) / 1500.0f;
     if (t > scale)
         scale = t;
 
-    if (*(int*)(p + 0x634) == 1)
-        return 0;
-
-    if (fn_800F7C64((void*)nameA, 0x3BFF94C2) == 0 && fn_800FC3B8(0xF) == 0)
+    if (p->ground.result != 1)
     {
-        float vec[3];
-        Mtx34 mtx;
+        if (fn_800F7C64((void*)nameA, 0x3BFF94C2) == 0 && fn_800FC3B8(0xF) == 0)
+        {
+            Mtx34 mtx;
+            Vec3 push;
 
-        vec[0] = 0.0f;
-        vec[1] = 4.0f * scale + 2.0f;
-        vec[2] = 2.5f * scale + 1.5f;
-        ActorGetMatrix(&mtx, (Actor*)p);
-        fn_800A0168(&mtx, &mtx);
-        fn_800A0030(vec, &mtx, vec);
-        *(float*)(p + 0x650) = *(float*)(p + 0x650) + vec[0];
-        *(float*)(p + 0x654) = *(float*)(p + 0x654) + vec[1];
-        *(float*)(p + 0x658) = *(float*)(p + 0x658) + vec[2];
-    }
+            VecSet(&push, 0.0f, 4.0f * scale + 2.0f, 2.5f * scale + 1.5f);
+            ActorGetMatrix(&mtx, (Actor*)p);
+            fn_800A0168(&mtx, &mtx);
+            fn_800A0030(&push, &mtx, &push);
+            p->ground.velocity[0] += push.x;
+            p->ground.velocity[1] += push.y;
+            p->ground.velocity[2] += push.z;
+        }
 
-    *(u32*)(p + 0x7B4) |= 0x40000;
-    *(u32*)(p + 0x7B4) &= ~0x1000u;
+        p->flags |= 0x40000;
+        p->flags &= ~0x1000u;
 
-    {
         int host = PlayerInHost((Actor*)p);
-        int id = VarFindInt(0x7982059C,
-                            *(u32*)(*(int*)(p + host * 4 + 0x26C4) + 0x15C),
-                            0x8E17604A);
-        fn_800495BC(p, id, 0);
-    }
+        int id = VarFindInt(0x7982059C, p->hostInfo[host]->type, 0x8E17604A);
 
-    return 1;
+        fn_800495BC(p, id, 0);
+        return 1;
+    }
+    return 0;
 }
 
 // Jumps from the ground: refused while another actor's 0x62C word names this player or while 0x634 is 1.
