@@ -488,7 +488,6 @@ int FollowCheckTargetState(void* p) {
     return 1;
 }
 
-extern u32 lbl_8034A0C8[4];
 
 int FollowScanRandomTarget(void* owner);
 int FollowScanNearestTarget(void* owner);
@@ -560,8 +559,7 @@ int FollowTargetValidateTick(void* p) {
 // reachable one for each candidate class and returns the best target id (-1
 // when none was reachable).
 int FollowScanBestTarget(void* p) {
-    u32 table[4] = {lbl_8034A0C8[0], lbl_8034A0C8[1], lbl_8034A0C8[2],
-                    lbl_8034A0C8[3]};
+    u32 table[4] = {0xB9A5DCC6, 0x799A5968, 0xB9F55F0F, 0xB9CCE720};
     u32 entries[32];
     float bestAny = 100000.0f;
     float bestTypeA = 100000.0f;
@@ -621,14 +619,12 @@ int FollowScanBestTarget(void* p) {
     return idTypeB;
 }
 
-extern u32 lbl_8034A0B8[4];
 
 // Candidate scan used by the follow behaviour's target-refresh state: it walks
 // the behaviour's target list starting at a random entry and returns the last
 // candidate that passes the reachability checks (-1 when none does).
 int FollowScanRandomTarget(void* p) {
-    u32 table[4] = {lbl_8034A0B8[0], lbl_8034A0B8[1], lbl_8034A0B8[2],
-                    lbl_8034A0B8[3]};
+    u32 table[4] = {0xB9A5DCC6, 0x799A5968, 0xB9F55F0F, 0xB9CCE720};
     u32 entries[32];
     int best = -1;
     int count = fn_800B93DC(table, 4, entries, 0x20, 1);
@@ -664,14 +660,12 @@ int FollowScanRandomTarget(void* p) {
     return best;
 }
 
-extern u32 lbl_8034A0A8[4];
 
 // Candidate scan used when the follow behaviour wants the nearest reachable
 // target: it walks the behaviour's target list and keeps the candidate with the
 // smallest measured distance (-1 when none is reachable).
 int FollowScanNearestTarget(void* p) {
-    u32 table[4] = {lbl_8034A0A8[0], lbl_8034A0A8[1], lbl_8034A0A8[2],
-                    lbl_8034A0A8[3]};
+    u32 table[4] = {0xB9A5DCC6, 0x799A5968, 0xB9F55F0F, 0xB9CCE720};
     u32 entries[32];
     float bestDist = 100000.0f;
     int best = -1;
